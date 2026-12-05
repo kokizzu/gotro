@@ -17,6 +17,10 @@ fn Put<K, V>(values: dictionary<K, V>&, key: K, value: V) -> bool {
     return values.insert(key, value);
 }
 
+fn Set<K, V>(values: dictionary<K, V>&, key: K, value: V) {
+    values.insert(key, value);
+}
+
 fn Delete<K, V>(values: dictionary<K, V>&, key: K) -> bool {
     return values.remove(key);
 }

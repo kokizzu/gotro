@@ -11,6 +11,12 @@ fn pretty_identity(key: u8[:], value: u8[:]) -> u8[:] {
 }
 
 fn main() {
+    var set_values = dictionary<const u8[:], i64> {};
+    M::Set(set_values, "name", 1);
+    assert(M::GetOr(set_values, "name", 0) == 1);
+    M::Set(set_values, "name", 2);
+    assert(M::GetOr(set_values, "name", 0) == 2);
+
     var numbers = dictionary<const u8[:], i64> {};
     assert(M::Put(numbers, "one", 1));
     assert(!M::Put(numbers, "one", 10));
