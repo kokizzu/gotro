@@ -11,6 +11,30 @@ fn pretty_identity(key: u8[:], value: u8[:]) -> u8[:] {
 }
 
 fn main() {
+    var bool_strings = dictionary<const u8[:], const u8[:]> {};
+    bool_strings.insert("yes", " YES ");
+    bool_strings.insert("false", " F ");
+    bool_strings.insert("no", " no ");
+    assert(M::GetBool(bool_strings, "yes"));
+    assert(!M::GetBool(bool_strings, "false"));
+    assert(M::GetBool(bool_strings, "no"));
+    assert(!M::GetBool(bool_strings, "missing"));
+
+    var bool_values = dictionary<const u8[:], bool> {};
+    bool_values.insert("true", true);
+    assert(M::GetBool(bool_values, "true"));
+    assert(!M::GetBool(bool_values, "missing"));
+
+    var int_values = dictionary<const u8[:], i64> {};
+    int_values.insert("negative", -1);
+    assert(M::GetBool(int_values, "negative"));
+    assert(!M::GetBool(int_values, "missing"));
+
+    var float_values = dictionary<const u8[:], f64> {};
+    float_values.insert("nonzero", -0.5);
+    assert(M::GetBool(float_values, "nonzero"));
+    assert(!M::GetBool(float_values, "missing"));
+
     var set_values = dictionary<const u8[:], i64> {};
     M::Set(set_values, "name", 1);
     assert(M::GetOr(set_values, "name", 0) == 1);

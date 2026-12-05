@@ -63,6 +63,32 @@ fn GetFloat(values: dictionary<const u8[:], const u8[:]>&, key: u8[:]) -> f64 {
     return S::ToF(GetOr(values, key, ""));
 }
 
+fn GetBool(values: dictionary<const u8[:], const u8[:]>&, key: u8[:]) -> bool {
+    let text = trim(GetOr(values, key, ""));
+    var normalized: u8[>..] = [];
+    for byte in text {
+        if byte >= 'A' && byte <= 'Z' { normalized.push(byte + ('a' - 'A')); }
+        else { normalized.push(byte); }
+    }
+    return !(normalized.len == 0 || normalized == "0" || normalized == "f" || normalized == "false");
+}
+
+fn GetBool(values: dictionary<const u8[:], bool>&, key: u8[:]) -> bool {
+    return GetOr(values, key, false);
+}
+
+fn GetBool(values: dictionary<const u8[:], i64>&, key: u8[:]) -> bool {
+    return GetOr(values, key, 0) != 0;
+}
+
+fn GetBool(values: dictionary<const u8[:], u64>&, key: u8[:]) -> bool {
+    return GetOr(values, key, 0) != 0;
+}
+
+fn GetBool(values: dictionary<const u8[:], f64>&, key: u8[:]) -> bool {
+    return GetOr(values, key, 0.0) != 0.0;
+}
+
 fn Keys<K, V>(values: dictionary<K, V>&) -> K[>..] {
     var result: K[>..] = [];
     values.each() { key, _ => result.push(key); };
