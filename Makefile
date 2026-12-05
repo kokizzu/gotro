@@ -40,7 +40,7 @@ goose-review:
 	bash ./scripts/goose-publish.sh review
 
 goose-commit:
-	bash ./scripts/goose-publish.sh commit "Add typed Goose SQL query builders"
+	bash ./scripts/goose-publish.sh commit "Add string Goose update-by-ID helper"
 
 goose-push:
 	bash ./scripts/goose-publish.sh push

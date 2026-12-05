@@ -40,6 +40,9 @@ fn main() {
     let update_where_query, update_where_params = D::GenUpdateWhereStrings("users", "id = 7", update_where_values);
     assert(update_where_query == "UPDATE users SET display_name = $1 WHERE id = 7");
     assert(update_where_params.len == 1 && update_where_params[0] == "Maya");
+    let update_id_strings_query, update_id_strings_params = D::GenUpdateIdStrings("users", 42, update_where_values);
+    assert(update_id_strings_query == "UPDATE users SET display_name = $1 WHERE id = 42");
+    assert(update_id_strings_params.len == 1 && update_id_strings_params[0] == "Maya");
 
     var no_strings:  const u8[:][>..] = [];
     var no_integers: i64[>..]         = [];

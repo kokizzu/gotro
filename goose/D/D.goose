@@ -69,6 +69,10 @@ fn GenUpdateId<V>(table: u8[:], id: i64, values: dictionary<const u8[:], V>&) ->
     return gen_update_where(table, str("id = ", id), values);
 }
 
+fn GenUpdateIdStrings(table: u8[:], id: i64, values: dictionary<const u8[:], const u8[:]>&) -> u8[>..], const u8[:][>..] {
+    return GenUpdateWhereStrings(table, str("id = ", id), values);
+}
+
 fn GenUpdateWhere<V>(table: u8[:], where: u8[:], values: dictionary<const u8[:], V>&) -> u8[>..], V[>..] {
     return gen_update_where(table, where, values);
 }
