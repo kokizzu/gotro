@@ -1,4 +1,5 @@
 import std;
+import binary;
 import os;
 import A from "../A";
 import json;
@@ -270,6 +271,174 @@ fn JsonToStrArr(text: u8[:]) -> A::StringList {
     let result, ok = JsonAsStrArr(text);
     if !ok { return A::NewStringList(); }
     return result;
+}
+
+fn MsgpAsIntArr(text: u8[:]) -> i64[>..], bool {
+    let count, start, header_ok = msgp_array_header(text);
+    if !header_ok || count > text.len - start { return [], false; }
+    var result: i64[>..] = [];
+    var offset = start;
+    for _ in count {
+        let value, next, ok = msgp_read_int(text, offset);
+        if !ok { return [], false; }
+        result.push(value);
+        offset = next;
+    }
+    if offset != text.len { return [], false; }
+    return result, true;
+}
+
+fn MsgpAsFloatArr(text: u8[:]) -> f64[>..], bool {
+    let count, start, header_ok = msgp_array_header(text);
+    if !header_ok || count > text.len - start { return [], false; }
+    var result: f64[>..] = [];
+    var offset = start;
+    for _ in count {
+        let value, next, ok = msgp_read_float(text, offset);
+        if !ok { return [], false; }
+        result.push(value);
+        offset = next;
+    }
+    if offset != text.len { return [], false; }
+    return result, true;
+}
+
+fn MsgpAsStrArr(text: u8[:]) -> A::StringList, bool {
+    let count, start, header_ok = msgp_array_header(text);
+    if !header_ok || count > text.len - start { return A::NewStringList(), false; }
+    var result = A::NewStringList();
+    var offset = start;
+    for _ in count {
+        let value, next, ok = msgp_read_string(text, offset);
+        if !ok { return A::NewStringList(), false; }
+        A::StringListPush(result, value);
+        offset = next;
+    }
+    if offset != text.len { return A::NewStringList(), false; }
+    return result, true;
+}
+
+fn MsgpToIntArr(text: u8[:]) -> i64[>..] {
+    let result, ok = MsgpAsIntArr(text);
+    if !ok { return []; }
+    return result;
+}
+
+fn MsgpToStrArr(text: u8[:]) -> A::StringList {
+    let result, ok = MsgpAsStrArr(text);
+    if !ok { return A::NewStringList(); }
+    return result;
+}
+
+fn msgp_array_header(text: u8[:]) -> i64, i64, bool {
+    let marker, marker_ok = binary::read_u8(text, 0);
+    if !marker_ok { return 0, 0, false; }
+    if marker >= 0x90 && marker <= 0x9F { return marker & 0x0F, 1, true; }
+    if marker == 0xDC {
+        let count, ok = binary::read_u16be(text, 1);
+        if !ok { return 0, 0, false; }
+        return count, 3, true;
+    }
+    if marker == 0xDD {
+        let count, ok = binary::read_u32be(text, 1);
+        if !ok { return 0, 0, false; }
+        return count, 5, true;
+    }
+    return 0, 0, false;
+}
+
+fn msgp_read_int(text: u8[:], offset: i64) -> i64, i64, bool {
+    let marker, marker_ok = binary::read_u8(text, offset);
+    if !marker_ok { return 0, offset, false; }
+    if marker <= 0x7F { return marker, offset + 1, true; }
+    if marker >= 0xE0 { return (marker as! i64) - 256, offset + 1, true; }
+    if marker == 0xCC {
+        let value, ok = binary::read_u8(text, offset + 1);
+        if !ok { return 0, offset, false; }
+        return value, offset + 2, true;
+    }
+    if marker == 0xCD {
+        let value, ok = binary::read_u16be(text, offset + 1);
+        if !ok { return 0, offset, false; }
+        return value, offset + 3, true;
+    }
+    if marker == 0xCE {
+        let value, ok = binary::read_u32be(text, offset + 1);
+        if !ok { return 0, offset, false; }
+        return value, offset + 5, true;
+    }
+    if marker == 0xCF {
+        let value, ok = binary::read_u64be(text, offset + 1);
+        if !ok || value > 9223372036854775807 { return 0, offset, false; }
+        return value as! i64, offset + 9, true;
+    }
+    if marker == 0xD0 {
+        let value, ok = binary::read_i8(text, offset + 1);
+        if !ok { return 0, offset, false; }
+        return value, offset + 2, true;
+    }
+    if marker == 0xD1 {
+        let value, ok = binary::read_i16be(text, offset + 1);
+        if !ok { return 0, offset, false; }
+        return value, offset + 3, true;
+    }
+    if marker == 0xD2 {
+        let value, ok = binary::read_i32be(text, offset + 1);
+        if !ok { return 0, offset, false; }
+        return value, offset + 5, true;
+    }
+    if marker == 0xD3 {
+        let value, ok = binary::read_i64be(text, offset + 1);
+        if !ok { return 0, offset, false; }
+        return value, offset + 9, true;
+    }
+    return 0, offset, false;
+}
+
+fn msgp_read_float(text: u8[:], offset: i64) -> f64, i64, bool {
+    let marker, marker_ok = binary::read_u8(text, offset);
+    if !marker_ok { return 0.0, offset, false; }
+    if marker == 0xCA {
+        let value, ok = binary::read_f32be(text, offset + 1);
+        if !ok { return 0.0, offset, false; }
+        return value, offset + 5, true;
+    }
+    if marker == 0xCB {
+        let value, ok = binary::read_f64be(text, offset + 1);
+        if !ok { return 0.0, offset, false; }
+        return value, offset + 9, true;
+    }
+    let integer, next, ok = msgp_read_int(text, offset);
+    if !ok { return 0.0, offset, false; }
+    return integer, next, true;
+}
+
+fn msgp_read_string(text: u8[:], offset: i64) -> const u8[:], i64, bool {
+    let marker, marker_ok = binary::read_u8(text, offset);
+    if !marker_ok { return text[..0], offset, false; }
+    var size: i64 = -1;
+    var start = offset + 1;
+    if marker >= 0xA0 && marker <= 0xBF { size = marker & 0x1F; }
+    else if marker == 0xD9 {
+        let value, ok = binary::read_u8(text, start);
+        if !ok { return text[..0], offset, false; }
+        size = value;
+        start += 1;
+    } else if marker == 0xDA {
+        let value, ok = binary::read_u16be(text, start);
+        if !ok { return text[..0], offset, false; }
+        size = value;
+        start += 2;
+    } else if marker == 0xDB {
+        let value, ok = binary::read_u32be(text, start);
+        if !ok { return text[..0], offset, false; }
+        size = value;
+        start += 4;
+    }
+    if size < 0 || size > text.len - start { return text[..0], offset, false; }
+    let value, ok = binary::read_bytes(text, start, size);
+    if !ok { return text[..0], offset, false; }
+    return value, start + size, true;
 }
 
 fn PadLeft(value: u8[:], padding: u8[:], target_len: i64) -> u8[>..] {

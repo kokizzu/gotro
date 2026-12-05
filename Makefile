@@ -40,7 +40,7 @@ goose-review:
 	bash ./scripts/goose-publish.sh review
 
 goose-commit:
-	bash ./scripts/goose-publish.sh commit "Add stateless Goose file template rendering"
+	bash ./scripts/goose-publish.sh commit "Add Goose MessagePack array decoders"
 
 goose-push:
 	bash ./scripts/goose-publish.sh push

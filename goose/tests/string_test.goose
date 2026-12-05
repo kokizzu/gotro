@@ -167,5 +167,62 @@ fn main() {
     let plain_json_words_bad = S::JsonToStrArr("[");
     assert(A::StringListLen(plain_json_words_bad) == 0);
 
+    let msgpack_int_bytes = A::ToMsgpIntArray([1, -2, 300]);
+    let msgpack_int_values, msgpack_int_ok = S::MsgpAsIntArr(msgpack_int_bytes);
+    assert(msgpack_int_ok && msgpack_int_values.len == 3);
+    assert(msgpack_int_values[0] == 1 && msgpack_int_values[1] == -2 && msgpack_int_values[2] == 300);
+    var many_msgpack_ints: i64[>..] = [];
+    for value in 16 { many_msgpack_ints.push(value); }
+    let many_msgpack_bytes = A::ToMsgpIntArray(many_msgpack_ints);
+    let many_msgpack_values, many_msgpack_ok = S::MsgpAsIntArr(many_msgpack_bytes);
+    assert(many_msgpack_ok && many_msgpack_values.len == 16 && many_msgpack_values[15] == 15);
+    let msgpack_edge_ints: i64[8] = [-128, -129, -32768, -32769, -2147483648, -2147483649, 65535, 65536];
+    let msgpack_edge_bytes = A::ToMsgpIntArray(msgpack_edge_ints);
+    let msgpack_edge_values, msgpack_edge_ok = S::MsgpAsIntArr(msgpack_edge_bytes);
+    assert(msgpack_edge_ok && msgpack_edge_values.len == msgpack_edge_ints.len);
+    for index in msgpack_edge_ints.len { assert(msgpack_edge_values[index] == msgpack_edge_ints[index]); }
+    let empty_msgpack_array: u8[1] = [0x90];
+    let empty_msgpack_values, empty_msgpack_ok = S::MsgpAsIntArr(empty_msgpack_array);
+    assert(empty_msgpack_ok && empty_msgpack_values.len == 0);
+    let array32_msgpack: u8[6] = [0xDD, 0, 0, 0, 1, 42];
+    let array32_values, array32_ok = S::MsgpAsIntArr(array32_msgpack);
+    assert(array32_ok && array32_values.len == 1 && array32_values[0] == 42);
+    let overflow_msgpack: u8[10] = [0x91, 0xCF, 0x80, 0, 0, 0, 0, 0, 0, 0];
+    let _, overflow_msgpack_ok = S::MsgpAsIntArr(overflow_msgpack);
+    assert(!overflow_msgpack_ok);
+    let msgpack_float_bytes = A::ToMsgpFloatArray([1.5, -2.25]);
+    let msgpack_float_values, msgpack_float_ok = S::MsgpAsFloatArr(msgpack_float_bytes);
+    assert(msgpack_float_ok && msgpack_float_values.len == 2);
+    assert(msgpack_float_values[0] == 1.5 && msgpack_float_values[1] == -2.25);
+    let float32_msgpack: u8[6] = [0x91, 0xCA, 0x3F, 0xC0, 0, 0];
+    let float32_values, float32_ok = S::MsgpAsFloatArr(float32_msgpack);
+    assert(float32_ok && float32_values.len == 1 && float32_values[0] == 1.5);
+    let int_as_float_msgpack: u8[2] = [0x91, 2];
+    let int_as_float_values, int_as_float_ok = S::MsgpAsFloatArr(int_as_float_msgpack);
+    assert(int_as_float_ok && int_as_float_values.len == 1 && int_as_float_values[0] == 2.0);
+    var msgpack_strings = A::NewStringList();
+    A::StringListPush(msgpack_strings, "alpha");
+    A::StringListPush(msgpack_strings, "this string is longer than thirty-one bytes");
+    let msgpack_string_bytes = A::ToMsgpStringList(msgpack_strings);
+    let msgpack_string_values, msgpack_string_ok = S::MsgpAsStrArr(msgpack_string_bytes);
+    assert(msgpack_string_ok && A::StringListLen(msgpack_string_values) == 2);
+    assert(A::StringListAt(msgpack_string_values, 0) == "alpha");
+    assert(A::StringListAt(msgpack_string_values, 1) == "this string is longer than thirty-one bytes");
+    let str32_msgpack: u8[7] = [0x91, 0xDB, 0, 0, 0, 1, 0x78];
+    let str32_values, str32_ok = S::MsgpAsStrArr(str32_msgpack);
+    assert(str32_ok && A::StringListLen(str32_values) == 1 && A::StringListAt(str32_values, 0) == "x");
+    let invalid_msgpack: u8[2] = [0x91, 0xC3];
+    let _, invalid_msgpack_ok = S::MsgpAsIntArr(invalid_msgpack);
+    assert(!invalid_msgpack_ok);
+    let truncated_array16: u8[2] = [0xDC, 0];
+    let _, truncated_array16_ok = S::MsgpAsIntArr(truncated_array16);
+    assert(!truncated_array16_ok);
+    let truncated_array32: u8[3] = [0xDD, 0, 0];
+    let _, truncated_array32_ok = S::MsgpAsIntArr(truncated_array32);
+    assert(!truncated_array32_ok);
+    let trailing_msgpack: u8[3] = [0x91, 0x01, 0x00];
+    let _, trailing_msgpack_ok = S::MsgpAsIntArr(trailing_msgpack);
+    assert(!trailing_msgpack_ok);
+
     print("Gotro Goose S string tests: ok");
 }
