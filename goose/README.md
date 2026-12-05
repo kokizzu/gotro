@@ -33,7 +33,7 @@ the Goose language compiler, not the unrelated Goose database migration CLI.
 | `W` | Not ported | HTTP requests/responses, Fiber server and middleware, sessions, and mail transport depend on runtime services and libraries unavailable in this Goose subset. |
 | `W2` | Not ported | The Go source generator and generated Fiber/CLI/API surfaces depend on Go type inspection and Go-specific build tooling. |
 | `X` | Statically typed scalar conversions and JSON output | Go's `any` type inspection, reflection, and arbitrary container conversions are not ported. |
-| `Z` | In-memory `#{key}` template rendering with a typed string dictionary | File reload and the Go renderer's alternate placeholder syntaxes/debug reporting are not ported. |
+| `Z` | In-memory rendering of `#{key}`, `/*!key*/`, `[/*key*/]`, and `{/*key*/}` placeholders with a typed string dictionary | File reload and debug reporting are not ported. |
 
 Goose dictionaries require fixed-size key and value types. Use a concrete type
 such as `dictionary<const u8[:], i64>` or `dictionary<const u8[:], bool>`;

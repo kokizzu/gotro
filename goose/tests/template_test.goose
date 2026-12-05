@@ -14,6 +14,27 @@ fn main() {
     assert(Z::Render("#{name} and #{name}", values) == "Tzuyu and Tzuyu");
     assert(Z::Render("#{age}", values) == "21");
     assert(Z::Render("#{this_key_is_longer_than_the_supported_thirty_two_character_limit}", values) == "#{this_key_is_longer_than_the_supported_thirty_two_character_limit}");
+    assert(Z::Render("literal {name} and broken {/*name*/x}", values) == "literal {name} and broken {/*name*/x}");
+
+    let patterns = [
+        "hi my name /*!name*/, my age /*!age*/",
+        "hi my name /*! name*/, my age /*! age*/",
+        "hi my name /*!name */, my age /*!age */",
+        "hi my name /*! name */, my age /*! age */",
+        "hi my name [/*name*/], my age [/*age*/]",
+        "hi my name [/* name*/], my age [/* age*/]",
+        "hi my name [/*name */], my age [/*age */]",
+        "hi my name [/* name */], my age [/* age */]",
+        "hi my name {/*name*/}, my age {/*age*/}",
+        "hi my name {/* name*/}, my age {/* age*/}",
+        "hi my name {/*name */}, my age {/*age */}",
+        "hi my name {/* name */}, my age {/* age */}",
+        "hi my name { /* name */ }, my age { /* age */ }",
+        "hi my name [ /* name */ ], my age [ /* age */ ]",
+    ];
+    for pattern in patterns {
+        assert(Z::Render(pattern, values) == "hi my name Tzuyu, my age 21");
+    }
 
     print("Gotro Goose Z template tests: ok");
 }

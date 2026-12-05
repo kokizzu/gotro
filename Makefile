@@ -40,7 +40,7 @@ goose-review:
 	bash ./scripts/goose-publish.sh review
 
 goose-commit:
-	bash ./scripts/goose-publish.sh commit "Verify Goose CB63 overflow behavior"
+	bash ./scripts/goose-publish.sh commit "Support Gotro template placeholders in Goose"
 
 goose-push:
 	bash ./scripts/goose-publish.sh push
