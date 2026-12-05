@@ -53,6 +53,28 @@ fn SortedStringKeys<V>(values: dictionary<const u8[:], V>&) -> const u8[:][>..] 
     return result;
 }
 
+fn SortedIntKeys<V>(values: dictionary<i64, V>&) -> i64[>..] {
+    var result: i64[>..] = [];
+    values.each() { key, _ => result.push(key); };
+    sort(result) { left, right => left < right };
+    return result;
+}
+
+fn SortedIntKeysForJson<V>(values: dictionary<i64, V>&) -> i64[>..] {
+    var result: i64[>..] = [];
+    values.each() { key, _ => result.push(key); };
+    sort(result) { left, right => IntKeyStringLess(left, right) };
+    return result;
+}
+
+fn IntKeyStringLess(left: i64, right: i64) -> bool {
+    var left_text:  u8[>..] = [];
+    var right_text: u8[>..] = [];
+    format_int(left_text, left);
+    format_int(right_text, right);
+    return StringLess(left_text, right_text);
+}
+
 fn StringLess(left: u8[:], right: u8[:]) -> bool {
     let shared_length = min(left.len, right.len);
     for index in shared_length {
@@ -222,17 +244,130 @@ fn StringFloatMapToMsgp(values: dictionary<const u8[:], f64>&) -> u8[>..] {
 fn IntStringMapToJson(values: dictionary<i64, const u8[:]>&) -> u8[>..] {
     var result: u8[>..] = [];
     result.push('{');
-    var first = true;
-    values.each() { key, value =>
-        if !first { result.push(','); }
+    let keys = SortedIntKeysForJson(values);
+    for index in keys.len {
+        if index > 0 { result.push(','); }
+        let key = keys[index];
+        let value = values.get(key);
+        guard value else { abort("sorted integer map key was not found"); }
         var key_text: u8[>..] = [];
         format_int(key_text, key);
         json_quote(result, key_text);
         result.push(':');
         json_quote(result, value);
-        first = false;
-    };
+    }
     result.push('}');
+    return result;
+}
+
+fn IntIntMapToJson(values: dictionary<i64, i64>&) -> u8[>..] {
+    var result: u8[>..] = [];
+    result.push('{');
+    let keys = SortedIntKeysForJson(values);
+    for index in keys.len {
+        if index > 0 { result.push(','); }
+        let key = keys[index];
+        let value = values.get(key);
+        guard value else { abort("sorted integer map key was not found"); }
+        var key_text: u8[>..] = [];
+        format_int(key_text, key);
+        json_quote(result, key_text);
+        result.push(':');
+        json::format_int(result, value);
+    }
+    result.push('}');
+    return result;
+}
+
+fn IntBoolMapToJson(values: dictionary<i64, bool>&) -> u8[>..] {
+    var result: u8[>..] = [];
+    result.push('{');
+    let keys = SortedIntKeysForJson(values);
+    for index in keys.len {
+        if index > 0 { result.push(','); }
+        let key = keys[index];
+        let value = values.get(key);
+        guard value else { abort("sorted integer map key was not found"); }
+        var key_text: u8[>..] = [];
+        format_int(key_text, key);
+        json_quote(result, key_text);
+        result.push(':');
+        json::format_bool(result, value);
+    }
+    result.push('}');
+    return result;
+}
+
+fn IntFloatMapToJson(values: dictionary<i64, f64>&) -> u8[>..] {
+    var result: u8[>..] = [];
+    result.push('{');
+    let keys = SortedIntKeysForJson(values);
+    for index in keys.len {
+        if index > 0 { result.push(','); }
+        let key = keys[index];
+        let value = values.get(key);
+        guard value else { abort("sorted integer map key was not found"); }
+        assert(value == value && value < 1.0e308 && value > -1.0e308);
+        var key_text: u8[>..] = [];
+        format_int(key_text, key);
+        json_quote(result, key_text);
+        result.push(':');
+        json::format_number(result, value);
+    }
+    result.push('}');
+    return result;
+}
+
+fn IntStringMapToMsgp(values: dictionary<i64, const u8[:]>&) -> u8[>..] {
+    var result: u8[>..] = [];
+    let keys = SortedIntKeys(values);
+    msgpack_map_header(result, keys.len);
+    for key in keys {
+        let value = values.get(key);
+        guard value else { abort("sorted integer map key was not found"); }
+        A::msgpack_int(result, key);
+        A::msgpack_string(result, value);
+    }
+    return result;
+}
+
+fn IntIntMapToMsgp(values: dictionary<i64, i64>&) -> u8[>..] {
+    var result: u8[>..] = [];
+    let keys = SortedIntKeys(values);
+    msgpack_map_header(result, keys.len);
+    for key in keys {
+        let value = values.get(key);
+        guard value else { abort("sorted integer map key was not found"); }
+        A::msgpack_int(result, key);
+        A::msgpack_int(result, value);
+    }
+    return result;
+}
+
+fn IntBoolMapToMsgp(values: dictionary<i64, bool>&) -> u8[>..] {
+    var result: u8[>..] = [];
+    let keys = SortedIntKeys(values);
+    msgpack_map_header(result, keys.len);
+    for key in keys {
+        let value = values.get(key);
+        guard value else { abort("sorted integer map key was not found"); }
+        A::msgpack_int(result, key);
+        if value { result.push(0xC3); } else { result.push(0xC2); }
+    }
+    return result;
+}
+
+fn IntFloatMapToMsgp(values: dictionary<i64, f64>&) -> u8[>..] {
+    var result: u8[>..] = [];
+    let keys = SortedIntKeys(values);
+    msgpack_map_header(result, keys.len);
+    for key in keys {
+        let value = values.get(key);
+        guard value else { abort("sorted integer map key was not found"); }
+        A::msgpack_int(result, key);
+        result.push(0xCB);
+        binary::write_f64be(result, value);
+    }
     return result;
 }
 

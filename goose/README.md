@@ -26,7 +26,7 @@ the Goose language compiler, not the unrelated Goose database migration CLI.
 | `D` | `WhereIn`, `WhereInStrIds`, and `WhereInIds` query text helpers | Database drivers, migrations, ORM reflection/code generation, and Docker-backed integration helpers remain Go-only. These compatibility builders do not use bound parameters. |
 | `A` | Common statically typed array helpers plus `ToJson` and `ToMsgp` overloads for homogeneous primitive arrays | Variable-length strings use `A::StringList`; `[]any` encoders are not ported. |
 | `B`, `C`, `I`, `F` | Boolean, character, integer, float, and date formatting helpers | Float and epoch date formatting have focused parity tests. |
-| `M` | Generic dictionary operations, prefix key filtering, merging, and deterministic JSON/MessagePack output for common typed string-key maps | This is the typed counterpart to Go's `map[string]any`; it does not emulate reflection or arbitrary dynamic values. |
+| `M` | Generic dictionary operations, prefix key filtering, merging, and deterministic JSON/MessagePack output for common typed string-key and integer-key maps | This is the typed counterpart to Go's `map[string]any`; it does not emulate reflection or arbitrary dynamic values. |
 | `L` | Basic file helpers, stderr error reporting, abort guards, and elapsed-time measurement | The Go logger configuration, caller/stack inspection, process launching, and resource metrics are not ported. |
 | `S` | Common string search, splitting (including predicate-based Unicode fields), slicing, validation, formatting, identifier casing, CB63 integer encoding/decoding, legacy quoting helpers, secure password generation, and typed JSON array readers | Case conversion, identifier casing, and phone digit filtering currently cover ASCII only. Predicate splits return the packed A::StringList type. JSON convenience readers are strict; Go's `json5b` extensions are not accepted. Random CB63 generation and XXH3 are not ported. The legacy Z* quoting format is not a safe substitute for bound SQL parameters. |
 | `T` | UTC date/time formatting, human-readable dates, age calculations, Unix nanosecond conversions, current UTC clock helpers, and sleep | Local time zones, `time.Time` values, random sleep, and logging-based timing trackers are not ported. |
@@ -39,8 +39,9 @@ Goose dictionaries require fixed-size key and value types. Use a concrete type
 such as `dictionary<const u8[:], i64>` or `dictionary<const u8[:], bool>`;
 Gotro's reflection-based access to arbitrary `any` values has no direct
 equivalent in this port. The JSON map serializers accept valid UTF-8 string
-keys and values. MessagePack output currently covers homogeneous arrays of
-signed/unsigned integers, floats, booleans, and strings.
+keys and values; integer keys are serialized as decimal object keys. MessagePack
+output covers homogeneous primitive arrays and maps with string or `i64` keys
+and string, `i64`, boolean, or `f64` values.
 
 `A::StringList` stores length-prefixed UTF-8 byte strings in one growable byte
 buffer because Goose does not allow nested growable arrays. The Go APIs and

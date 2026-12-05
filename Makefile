@@ -40,7 +40,7 @@ goose-review:
 	bash ./scripts/goose-publish.sh review
 
 goose-commit:
-	bash ./scripts/goose-publish.sh commit "Add Goose JSON array readers"
+	bash ./scripts/goose-publish.sh commit "Add Goose integer-key map encoders"
 
 goose-push:
 	bash ./scripts/goose-publish.sh push

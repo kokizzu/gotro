@@ -68,6 +68,38 @@ fn main() {
     M::Put(int_key_values, -2, "minus two");
     assert(M::IntStringMapToJson(int_key_values) == "{\"-2\":\"minus two\"}");
 
+    var ordered_int_strings = dictionary<i64, const u8[:]> {};
+    M::Put(ordered_int_strings, 2, "two");
+    M::Put(ordered_int_strings, 10, "ten");
+    M::Put(ordered_int_strings, -2, "negative");
+    assert(M::IntStringMapToJson(ordered_int_strings) == "{\"-2\":\"negative\",\"10\":\"ten\",\"2\":\"two\"}");
+    var int_int_json = dictionary<i64, i64> {};
+    M::Put(int_int_json, 2, -7);
+    assert(M::IntIntMapToJson(int_int_json) == "{\"2\":-7}");
+    var int_bool_json = dictionary<i64, bool> {};
+    M::Put(int_bool_json, 2, true);
+    assert(M::IntBoolMapToJson(int_bool_json) == "{\"2\":true}");
+    var int_float_json = dictionary<i64, f64> {};
+    M::Put(int_float_json, 2, 1.5);
+    assert(M::IntFloatMapToJson(int_float_json) == "{\"2\":1.5}");
+
+    var int_string_msgp = dictionary<i64, const u8[:]> {};
+    M::Put(int_string_msgp, 2, "v");
+    let encoded_int_string = M::IntStringMapToMsgp(int_string_msgp);
+    assert(encoded_int_string.len == 4 && encoded_int_string[0] == 0x81 && encoded_int_string[1] == 0x02 && encoded_int_string[2] == 0xA1 && encoded_int_string[3] == 'v');
+    var int_int_msgp = dictionary<i64, i64> {};
+    M::Put(int_int_msgp, 2, -2);
+    let encoded_int_int = M::IntIntMapToMsgp(int_int_msgp);
+    assert(encoded_int_int.len == 3 && encoded_int_int[0] == 0x81 && encoded_int_int[1] == 0x02 && encoded_int_int[2] == 0xFE);
+    var int_bool_msgp = dictionary<i64, bool> {};
+    M::Put(int_bool_msgp, 2, true);
+    let encoded_int_bool = M::IntBoolMapToMsgp(int_bool_msgp);
+    assert(encoded_int_bool.len == 3 && encoded_int_bool[0] == 0x81 && encoded_int_bool[1] == 0x02 && encoded_int_bool[2] == 0xC3);
+    var int_float_msgp = dictionary<i64, f64> {};
+    M::Put(int_float_msgp, 2, 1.5);
+    let encoded_int_float = M::IntFloatMapToMsgp(int_float_msgp);
+    assert(encoded_int_float.len == 11 && encoded_int_float[0] == 0x81 && encoded_int_float[1] == 0x02 && encoded_int_float[2] == 0xCB);
+
     var integer_map = dictionary<i64, bool> {};
     M::Put(integer_map, 2, true);
     M::Put(integer_map, -3, false);
