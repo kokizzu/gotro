@@ -40,7 +40,8 @@ goose-review:
 	bash ./scripts/goose-publish.sh review
 
 goose-commit:
-	bash ./scripts/goose-publish.sh commit "Add string Goose update-by-ID helper"
+	@test -n "$(msg)" || (echo 'Usage: make goose-commit msg="commit message"' && exit 1)
+	bash ./scripts/goose-publish.sh commit "$(msg)"
 
 goose-push:
 	bash ./scripts/goose-publish.sh push

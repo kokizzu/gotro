@@ -1,5 +1,6 @@
 import std;
 import binary;
+import dictionary;
 import os;
 import A from "../A";
 import json;
@@ -261,6 +262,34 @@ fn JsonAsStrArr(text: u8[:]) -> A::StringList, bool {
     return result, json::finish(reader);
 }
 
+fn JsonAsStrStrMap(text: u8[:], backing: u8[>..]&) -> dictionary<const u8[:], const u8[:]>, bool {
+    var result = dictionary<const u8[:], const u8[:]> {};
+    var reader = json::reader(text);
+    var scratch: u8[>..] = [];
+    json::each_member(reader) { key =>
+        let value = json::read_string(reader, scratch);
+        var key_text: u8[>..] = [];
+        key_text.push('"');
+        key_text.append(key);
+        key_text.push('"');
+        var key_reader = json::reader(key_text);
+        var key_scratch: u8[>..] = [];
+        let decoded_key = json::read_string(key_reader, key_scratch);
+        let key_start = backing.len;
+        for byte in decoded_key { backing.push(byte); }
+        let key_end = backing.len;
+        let value_start = backing.len;
+        for byte in value { backing.push(byte); }
+        let value_end = backing.len;
+        result.insert(backing[key_start..key_end], backing[value_start..value_end]);
+    };
+    if !json::finish(reader) {
+        result = dictionary<const u8[:], const u8[:]> {};
+        return result, false;
+    }
+    return result, true;
+}
+
 fn JsonToIntArr(text: u8[:]) -> i64[>..] {
     let result, ok = JsonAsIntArr(text);
     if !ok { return []; }
@@ -270,6 +299,12 @@ fn JsonToIntArr(text: u8[:]) -> i64[>..] {
 fn JsonToStrArr(text: u8[:]) -> A::StringList {
     let result, ok = JsonAsStrArr(text);
     if !ok { return A::NewStringList(); }
+    return result;
+}
+
+fn JsonToStrStrMap(text: u8[:], backing: u8[>..]&) -> dictionary<const u8[:], const u8[:]> {
+    let result, ok = JsonAsStrStrMap(text, backing);
+    if !ok { return dictionary<const u8[:], const u8[:]> {}; }
     return result;
 }
 
@@ -318,6 +353,31 @@ fn MsgpAsStrArr(text: u8[:]) -> A::StringList, bool {
     return result, true;
 }
 
+fn MsgpAsStrStrMap(text: u8[:], backing: u8[>..]&) -> dictionary<const u8[:], const u8[:]>, bool {
+    let count, start, header_ok = msgp_map_header(text);
+    if !header_ok || count > (text.len - start) / 2 {
+        return dictionary<const u8[:], const u8[:]> {}, false;
+    }
+    var result = dictionary<const u8[:], const u8[:]> {};
+    var offset = start;
+    for _ in count {
+        let key, next_key, key_ok = msgp_read_string(text, offset);
+        if !key_ok { return dictionary<const u8[:], const u8[:]> {}, false; }
+        let value, next_value, value_ok = msgp_read_string(text, next_key);
+        if !value_ok { return dictionary<const u8[:], const u8[:]> {}, false; }
+        let key_start = backing.len;
+        for byte in key { backing.push(byte); }
+        let key_end = backing.len;
+        let value_start = backing.len;
+        for byte in value { backing.push(byte); }
+        let value_end = backing.len;
+        result.insert(backing[key_start..key_end], backing[value_start..value_end]);
+        offset = next_value;
+    }
+    if offset != text.len { return dictionary<const u8[:], const u8[:]> {}, false; }
+    return result, true;
+}
+
 fn MsgpToIntArr(text: u8[:]) -> i64[>..] {
     let result, ok = MsgpAsIntArr(text);
     if !ok { return []; }
@@ -328,6 +388,29 @@ fn MsgpToStrArr(text: u8[:]) -> A::StringList {
     let result, ok = MsgpAsStrArr(text);
     if !ok { return A::NewStringList(); }
     return result;
+}
+
+fn MsgpToStrStrMap(text: u8[:], backing: u8[>..]&) -> dictionary<const u8[:], const u8[:]> {
+    let result, ok = MsgpAsStrStrMap(text, backing);
+    if !ok { return dictionary<const u8[:], const u8[:]> {}; }
+    return result;
+}
+
+fn msgp_map_header(text: u8[:]) -> i64, i64, bool {
+    let marker, marker_ok = binary::read_u8(text, 0);
+    if !marker_ok { return 0, 0, false; }
+    if marker >= 0x80 && marker <= 0x8F { return marker & 0x0F, 1, true; }
+    if marker == 0xDE {
+        let count, ok = binary::read_u16be(text, 1);
+        if !ok { return 0, 0, false; }
+        return count, 3, true;
+    }
+    if marker == 0xDF {
+        let count, ok = binary::read_u32be(text, 1);
+        if !ok { return 0, 0, false; }
+        return count, 5, true;
+    }
+    return 0, 0, false;
 }
 
 fn msgp_array_header(text: u8[:]) -> i64, i64, bool {

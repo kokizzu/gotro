@@ -1,6 +1,7 @@
 import std;
 import A from "../A";
 import json;
+import M from "../M";
 import S from "../S";
 
 fn main() {
@@ -166,6 +167,85 @@ fn main() {
     assert(A::StringListAt(plain_json_words, 1) == "blue");
     let plain_json_words_bad = S::JsonToStrArr("[");
     assert(A::StringListLen(plain_json_words_bad) == 0);
+
+    var string_map = dictionary<const u8[:], const u8[:]> {};
+    M::Put(string_map, "quote\"", "line\nslash\\");
+    M::Put(string_map, "unicode", "世界");
+    var string_map_storage: u8[>..] = [];
+    let encoded_json_map = M::StringMapToJson(string_map);
+    let decoded_json_map, decoded_json_map_ok = S::JsonAsStrStrMap(encoded_json_map, string_map_storage);
+    assert(decoded_json_map_ok);
+    let decoded_quote = decoded_json_map.get("quote\"");
+    let decoded_unicode = decoded_json_map.get("unicode");
+    assert(decoded_quote && decoded_unicode);
+    if decoded_quote { assert(decoded_quote == "line\nslash\\"); }
+    if decoded_unicode { assert(decoded_unicode == "世界"); }
+    let escaped_key_map, escaped_key_map_ok = S::JsonAsStrStrMap("{\"\\u0061\":\"first\",\"a\":\"last\"}", string_map_storage);
+    let escaped_key_value = escaped_key_map.get("a");
+    assert(escaped_key_map_ok && escaped_key_value);
+    if escaped_key_value { assert(escaped_key_value == "last"); }
+    let empty_json_map, empty_json_map_ok = S::JsonAsStrStrMap("{}", string_map_storage);
+    let empty_json_key = empty_json_map.get("any");
+    assert(empty_json_map_ok && !empty_json_key);
+    let _, wrong_json_map_value_ok = S::JsonAsStrStrMap("{\"good\":\"yes\",\"bad\":1}", string_map_storage);
+    assert(!wrong_json_map_value_ok);
+    let _, wrong_json_map_root_ok = S::JsonAsStrStrMap("[\"not an object\"]", string_map_storage);
+    assert(!wrong_json_map_root_ok);
+    let _, trailing_json_map_ok = S::JsonAsStrStrMap("{\"a\":\"b\"}x", string_map_storage);
+    assert(!trailing_json_map_ok);
+    let invalid_json_map = S::JsonToStrStrMap("{", string_map_storage);
+    let invalid_json_key = invalid_json_map.get("any");
+    assert(!invalid_json_key);
+
+    let encoded_msgpack_map = M::StringMapToMsgp(string_map);
+    let decoded_msgpack_map, decoded_msgpack_map_ok = S::MsgpAsStrStrMap(encoded_msgpack_map, string_map_storage);
+    assert(decoded_msgpack_map_ok);
+    let msgpack_quote = decoded_msgpack_map.get("quote\"");
+    let msgpack_unicode = decoded_msgpack_map.get("unicode");
+    assert(msgpack_quote && msgpack_unicode);
+    if msgpack_quote { assert(msgpack_quote == "line\nslash\\"); }
+    if msgpack_unicode { assert(msgpack_unicode == "世界"); }
+    let empty_msgpack_map_bytes: u8[1] = [0x80];
+    let empty_msgpack_map, empty_msgpack_map_ok = S::MsgpAsStrStrMap(empty_msgpack_map_bytes, string_map_storage);
+    let empty_msgpack_key = empty_msgpack_map.get("any");
+    assert(empty_msgpack_map_ok && !empty_msgpack_key);
+
+    var long_map = dictionary<const u8[:], const u8[:]> {};
+    var long_value: u8[>..] = [];
+    for _ in 40 { long_value.push('x'); }
+    M::Put(long_map, "long", long_value);
+    let long_map_bytes = M::StringMapToMsgp(long_map);
+    let long_map_decoded, long_map_ok = S::MsgpAsStrStrMap(long_map_bytes, string_map_storage);
+    let long_decoded_value = long_map_decoded.get("long");
+    assert(long_map_ok && long_decoded_value);
+    if long_decoded_value { assert(long_decoded_value.len == 40); }
+
+    let map16_bytes: u8[7] = [0xDE, 0, 1, 0xA1, 0x6B, 0xA1, 0x76];
+    let map16, map16_ok = S::MsgpAsStrStrMap(map16_bytes, string_map_storage);
+    let map16_value = map16.get("k");
+    assert(map16_ok && map16_value);
+    if map16_value { assert(map16_value == "v"); }
+    let map32_bytes: u8[9] = [0xDF, 0, 0, 0, 1, 0xA1, 0x6B, 0xA1, 0x76];
+    let map32, map32_ok = S::MsgpAsStrStrMap(map32_bytes, string_map_storage);
+    let map32_value = map32.get("k");
+    assert(map32_ok && map32_value);
+    if map32_value { assert(map32_value == "v"); }
+
+    let wrong_msgpack_key: u8[4] = [0x81, 0x01, 0xA1, 0x76];
+    let _, wrong_msgpack_key_ok = S::MsgpAsStrStrMap(wrong_msgpack_key, string_map_storage);
+    assert(!wrong_msgpack_key_ok);
+    let wrong_msgpack_value: u8[4] = [0x81, 0xA1, 0x6B, 0xC3];
+    let _, wrong_msgpack_value_ok = S::MsgpAsStrStrMap(wrong_msgpack_value, string_map_storage);
+    assert(!wrong_msgpack_value_ok);
+    let truncated_msgpack_map: u8[2] = [0x81, 0xA1];
+    let _, truncated_msgpack_map_ok = S::MsgpAsStrStrMap(truncated_msgpack_map, string_map_storage);
+    assert(!truncated_msgpack_map_ok);
+    let trailing_msgpack_map: u8[2] = [0x80, 0];
+    let _, trailing_msgpack_map_ok = S::MsgpAsStrStrMap(trailing_msgpack_map, string_map_storage);
+    assert(!trailing_msgpack_map_ok);
+    let invalid_msgpack_map = S::MsgpToStrStrMap(wrong_msgpack_value, string_map_storage);
+    let invalid_msgpack_key = invalid_msgpack_map.get("k");
+    assert(!invalid_msgpack_key);
 
     let msgpack_int_bytes = A::ToMsgpIntArray([1, -2, 300]);
     let msgpack_int_values, msgpack_int_ok = S::MsgpAsIntArr(msgpack_int_bytes);
