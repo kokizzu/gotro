@@ -29,6 +29,7 @@ verify_primary() {
 }
 
 allowed_paths=(
+  "README.md"
   "F/Float_test.go"
   "Makefile"
   "goose/README.md"

@@ -40,7 +40,7 @@ goose-review:
 	bash ./scripts/goose-publish.sh review
 
 goose-commit:
-	bash ./scripts/goose-publish.sh commit "Port Goose time tracking and random sleep"
+	bash ./scripts/goose-publish.sh commit "Document Goose port in root README"
 
 goose-push:
 	bash ./scripts/goose-publish.sh push
