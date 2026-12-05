@@ -158,6 +158,14 @@ fn main() {
     assert(A::StringListAt(json_words, 1) == "世界");
     let _, json_words_bad = S::JsonAsStrArr("[\"ok\",false]");
     assert(!json_words_bad);
+    let plain_json_ints = S::JsonToIntArr("[7,-4]");
+    assert(plain_json_ints.len == 2 && plain_json_ints[0] == 7 && plain_json_ints[1] == -4);
+    assert(S::JsonToIntArr("[").len == 0);
+    let plain_json_words = S::JsonToStrArr("[\"red\",\"blue\"]");
+    assert(A::StringListLen(plain_json_words) == 2);
+    assert(A::StringListAt(plain_json_words, 1) == "blue");
+    let plain_json_words_bad = S::JsonToStrArr("[");
+    assert(A::StringListLen(plain_json_words_bad) == 0);
 
     print("Gotro Goose S string tests: ok");
 }

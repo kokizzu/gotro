@@ -40,7 +40,7 @@ goose-review:
 	bash ./scripts/goose-publish.sh review
 
 goose-commit:
-	bash ./scripts/goose-publish.sh commit "Support Gotro template placeholders in Goose"
+	bash ./scripts/goose-publish.sh commit "Add Goose JSON array readers"
 
 goose-push:
 	bash ./scripts/goose-publish.sh push

@@ -260,6 +260,18 @@ fn JsonAsStrArr(text: u8[:]) -> A::StringList, bool {
     return result, json::finish(reader);
 }
 
+fn JsonToIntArr(text: u8[:]) -> i64[>..] {
+    let result, ok = JsonAsIntArr(text);
+    if !ok { return []; }
+    return result;
+}
+
+fn JsonToStrArr(text: u8[:]) -> A::StringList {
+    let result, ok = JsonAsStrArr(text);
+    if !ok { return A::NewStringList(); }
+    return result;
+}
+
 fn PadLeft(value: u8[:], padding: u8[:], target_len: i64) -> u8[>..] {
     if padding.len == 0 { return str(value); }
     let repeats = max(target_len - value.len, 0);
