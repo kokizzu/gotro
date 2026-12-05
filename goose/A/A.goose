@@ -269,6 +269,19 @@ fn ToJsonStringList(values: StringList&) -> u8[>..] {
     return result;
 }
 
+fn ToJson(values: i64[:]) -> u8[>..] { return ToJsonIntArray(values); }
+fn ToJson(values: u64[:]) -> u8[>..] { return ToJsonUIntArray(values); }
+fn ToJson(values: f64[:]) -> u8[>..] { return ToJsonFloatArray(values); }
+fn ToJson(values: bool[:]) -> u8[>..] { return ToJsonBoolArray(values); }
+fn ToJson(values: const u8[:][:]) -> u8[>..] { return ToJsonStringArray(values); }
+fn ToJson(values: StringList&) -> u8[>..] { return ToJsonStringList(values); }
+
+fn ToMsgp(values: i64[:]) -> u8[>..] { return ToMsgpIntArray(values); }
+fn ToMsgp(values: u64[:]) -> u8[>..] { return ToMsgpUIntArray(values); }
+fn ToMsgp(values: f64[:]) -> u8[>..] { return ToMsgpFloatArray(values); }
+fn ToMsgp(values: bool[:]) -> u8[>..] { return ToMsgpBoolArray(values); }
+fn ToMsgp(values: StringList&) -> u8[>..] { return ToMsgpStringList(values); }
+
 fn msgpack_array_header(out: u8[>..]&, count: i64) {
     assert(count >= 0 && count <= 0xFFFFFFFF);
     if count <= 15 { out.push(0x90 | (count as! u8)); }

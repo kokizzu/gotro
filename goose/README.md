@@ -23,7 +23,7 @@ the Goose language compiler, not the unrelated Goose database migration CLI.
 
 | Go package | Goose coverage | Notes |
 | --- | --- | --- |
-| `A` | Common statically typed array helpers plus JSON and MessagePack encoding for homogeneous primitive arrays | Variable-length strings use `A::StringList`; `[]any` encoders are not ported. |
+| `A` | Common statically typed array helpers plus `ToJson` and `ToMsgp` overloads for homogeneous primitive arrays | Variable-length strings use `A::StringList`; `[]any` encoders are not ported. |
 | `B`, `C`, `I`, `F` | Boolean, character, integer, float, and date formatting helpers | Float and epoch date formatting have focused parity tests. |
 | `M` | Generic dictionary operations, prefix key filtering, merging, and deterministic JSON output for common typed string-key maps | This is the typed counterpart to Go's `map[string]any`; it does not emulate reflection or arbitrary dynamic values. |
 | `L` | Basic file helpers, stderr error reporting, abort guards, and elapsed-time measurement | The Go logger configuration, caller/stack inspection, process launching, and resource metrics are not ported. |

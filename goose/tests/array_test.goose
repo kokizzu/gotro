@@ -91,6 +91,17 @@ fn main() {
     assert(A::ToJsonBoolArray([true, false]) == "[true,false]");
     assert(A::ToJsonStringArray(["a", "b\"c"]) == "[\"a\",\"b\\\"c\"]");
     assert(A::ToJsonStringList(msgpack_strings) == "[\"a\",\"world\"]");
+    assert(A::ToJson(signed) == "[1,-2,3]");
+    assert(A::ToJson(unsigned) == "[4,5]");
+    assert(A::ToJson(floats) == "[1.2,3.4]");
+    assert(A::ToJson([true, false]) == "[true,false]");
+    assert(A::ToJson(words) == "[\"satu\",\"dua\",\"tiga\"]");
+    assert(A::ToJson(msgpack_strings) == "[\"a\",\"world\"]");
+    assert(A::ToMsgp(signed) == A::ToMsgpIntArray(signed));
+    assert(A::ToMsgp(unsigned).len > 0);
+    assert(A::ToMsgp(floats).len > 0);
+    assert(A::ToMsgp([true, false]) == A::ToMsgpBoolArray([true, false]));
+    assert(A::ToMsgp(msgpack_strings) == A::ToMsgpStringList(msgpack_strings));
 
     print("Gotro Goose A array tests: ok");
 }
