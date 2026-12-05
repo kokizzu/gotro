@@ -83,6 +83,23 @@ fn main() {
     M::Put(int_float_json, 2, 1.5);
     assert(M::IntFloatMapToJson(int_float_json) == "{\"2\":1.5}");
 
+    assert(M::ToJson(string_map) == M::StringMapToJson(string_map));
+    assert(M::ToJson(numbers) == M::StringIntMapToJson(numbers));
+    assert(M::ToJson(boolean_values) == M::StringBoolMapToJson(boolean_values));
+    assert(M::ToJson(float_values) == M::StringFloatMapToJson(float_values));
+    assert(M::ToJson(int_key_values) == M::IntStringMapToJson(int_key_values));
+    assert(M::ToJson(int_int_json) == M::IntIntMapToJson(int_int_json));
+    assert(M::ToJson(int_bool_json) == M::IntBoolMapToJson(int_bool_json));
+    assert(M::ToJson(int_float_json) == M::IntFloatMapToJson(int_float_json));
+    assert(M::ToMsgp(string_map) == M::StringMapToMsgp(string_map));
+    assert(M::ToMsgp(numbers) == M::StringIntMapToMsgp(numbers));
+    assert(M::ToMsgp(boolean_values) == M::StringBoolMapToMsgp(boolean_values));
+    assert(M::ToMsgp(float_values) == M::StringFloatMapToMsgp(float_values));
+    assert(M::ToMsgp(int_key_values) == M::IntStringMapToMsgp(int_key_values));
+    assert(M::ToMsgp(int_int_json) == M::IntIntMapToMsgp(int_int_json));
+    assert(M::ToMsgp(int_bool_json) == M::IntBoolMapToMsgp(int_bool_json));
+    assert(M::ToMsgp(int_float_json) == M::IntFloatMapToMsgp(int_float_json));
+
     var int_string_msgp = dictionary<i64, const u8[:]> {};
     M::Put(int_string_msgp, 2, "v");
     let encoded_int_string = M::IntStringMapToMsgp(int_string_msgp);
@@ -149,6 +166,10 @@ fn main() {
     assert(A::StringListLen(user_keys) == 2);
     assert(A::StringListContains(user_keys, "user:1"));
     assert(A::StringListContains(user_keys, "user:2"));
+    let named_string_keys = M::SSKeysStartedWith(string_map, "quote");
+    assert(A::StringListLen(named_string_keys) == 1 && A::StringListAt(named_string_keys, 0) == "quote\"");
+    let missing_string_keys = M::SSKeysStartedWith(string_map, "missing");
+    assert(A::StringListLen(missing_string_keys) == 0);
 
     var merged = dictionary<const u8[:], i64> {};
     M::Put(merged, "keep", 1);

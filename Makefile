@@ -40,7 +40,7 @@ goose-review:
 	bash ./scripts/goose-publish.sh review
 
 goose-commit:
-	bash ./scripts/goose-publish.sh commit "Cover Goose MessagePack edge cases"
+	bash ./scripts/goose-publish.sh commit "Add typed Goose map convenience overloads"
 
 goose-push:
 	bash ./scripts/goose-publish.sh push

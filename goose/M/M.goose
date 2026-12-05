@@ -119,6 +119,10 @@ fn KeysStartedWith<V>(values: dictionary<const u8[:], V>&, prefix: u8[:]) -> A::
     return result;
 }
 
+fn SSKeysStartedWith(values: dictionary<const u8[:], const u8[:]>&, prefix: u8[:]) -> A::StringList {
+    return KeysStartedWith(values, prefix);
+}
+
 fn StringMapToJson(values: dictionary<const u8[:], const u8[:]>&) -> u8[>..] {
     var result: u8[>..] = [];
     result.push('{');
@@ -370,6 +374,24 @@ fn IntFloatMapToMsgp(values: dictionary<i64, f64>&) -> u8[>..] {
     }
     return result;
 }
+
+fn ToJson(values: dictionary<const u8[:], const u8[:]>&) -> u8[>..] { return StringMapToJson(values); }
+fn ToJson(values: dictionary<const u8[:], i64>&) -> u8[>..] { return StringIntMapToJson(values); }
+fn ToJson(values: dictionary<const u8[:], bool>&) -> u8[>..] { return StringBoolMapToJson(values); }
+fn ToJson(values: dictionary<const u8[:], f64>&) -> u8[>..] { return StringFloatMapToJson(values); }
+fn ToJson(values: dictionary<i64, const u8[:]>&) -> u8[>..] { return IntStringMapToJson(values); }
+fn ToJson(values: dictionary<i64, i64>&) -> u8[>..] { return IntIntMapToJson(values); }
+fn ToJson(values: dictionary<i64, bool>&) -> u8[>..] { return IntBoolMapToJson(values); }
+fn ToJson(values: dictionary<i64, f64>&) -> u8[>..] { return IntFloatMapToJson(values); }
+
+fn ToMsgp(values: dictionary<const u8[:], const u8[:]>&) -> u8[>..] { return StringMapToMsgp(values); }
+fn ToMsgp(values: dictionary<const u8[:], i64>&) -> u8[>..] { return StringIntMapToMsgp(values); }
+fn ToMsgp(values: dictionary<const u8[:], bool>&) -> u8[>..] { return StringBoolMapToMsgp(values); }
+fn ToMsgp(values: dictionary<const u8[:], f64>&) -> u8[>..] { return StringFloatMapToMsgp(values); }
+fn ToMsgp(values: dictionary<i64, const u8[:]>&) -> u8[>..] { return IntStringMapToMsgp(values); }
+fn ToMsgp(values: dictionary<i64, i64>&) -> u8[>..] { return IntIntMapToMsgp(values); }
+fn ToMsgp(values: dictionary<i64, bool>&) -> u8[>..] { return IntBoolMapToMsgp(values); }
+fn ToMsgp(values: dictionary<i64, f64>&) -> u8[>..] { return IntFloatMapToMsgp(values); }
 
 fn json_quote(out: u8[>..]&, value: u8[:]) {
     json::format_string(out, value);
