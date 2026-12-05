@@ -190,6 +190,8 @@ fn main() {
     let overflow_msgpack: u8[10] = [0x91, 0xCF, 0x80, 0, 0, 0, 0, 0, 0, 0];
     let _, overflow_msgpack_ok = S::MsgpAsIntArr(overflow_msgpack);
     assert(!overflow_msgpack_ok);
+    let overflow_float_values, overflow_float_ok = S::MsgpAsFloatArr(overflow_msgpack);
+    assert(overflow_float_ok && overflow_float_values.len == 1 && overflow_float_values[0] > 0.0);
     let msgpack_float_bytes = A::ToMsgpFloatArray([1.5, -2.25]);
     let msgpack_float_values, msgpack_float_ok = S::MsgpAsFloatArr(msgpack_float_bytes);
     assert(msgpack_float_ok && msgpack_float_values.len == 2);
@@ -214,6 +216,11 @@ fn main() {
     let invalid_msgpack: u8[2] = [0x91, 0xC3];
     let _, invalid_msgpack_ok = S::MsgpAsIntArr(invalid_msgpack);
     assert(!invalid_msgpack_ok);
+    let invalid_msgpack_ints = S::MsgpToIntArr(invalid_msgpack);
+    assert(invalid_msgpack_ints.len == 0);
+    let invalid_string_array: u8[2] = [0x91, 0x01];
+    let invalid_msgpack_strings = S::MsgpToStrArr(invalid_string_array);
+    assert(A::StringListLen(invalid_msgpack_strings) == 0);
     let truncated_array16: u8[2] = [0xDC, 0];
     let _, truncated_array16_ok = S::MsgpAsIntArr(truncated_array16);
     assert(!truncated_array16_ok);

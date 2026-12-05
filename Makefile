@@ -40,7 +40,7 @@ goose-review:
 	bash ./scripts/goose-publish.sh review
 
 goose-commit:
-	bash ./scripts/goose-publish.sh commit "Add Goose MessagePack array decoders"
+	bash ./scripts/goose-publish.sh commit "Cover Goose MessagePack edge cases"
 
 goose-push:
 	bash ./scripts/goose-publish.sh push

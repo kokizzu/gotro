@@ -43,8 +43,10 @@ keys and values; integer keys are serialized as decimal object keys. MessagePack
 output covers homogeneous primitive arrays and maps with string or `i64` keys
 and string, `i64`, boolean, or `f64` values.
 
-`S::MsgpAsIntArr`, `S::MsgpAsFloatArr`, and `S::MsgpAsStrArr` decode their
-matching MessagePack array types and return a success flag; `MsgpToIntArr` and
+`S::MsgpAsIntArr`, `S::MsgpAsFloatArr`, and `S::MsgpAsStrArr` decode MessagePack
+integer, numeric, and string arrays respectively and return a success flag.
+The float reader accepts integer and float encodings, converting unsigned 64-bit
+integers to `f64` with the usual precision limit. `MsgpToIntArr` and
 `MsgpToStrArr` preserve the Go convenience wrappers' empty-result-on-error
 behavior. The readers accept fixarray, array16, and array32 headers, reject
 truncated values and trailing bytes, and copy decoded strings into

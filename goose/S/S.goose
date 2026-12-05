@@ -408,6 +408,11 @@ fn msgp_read_float(text: u8[:], offset: i64) -> f64, i64, bool {
         if !ok { return 0.0, offset, false; }
         return value, offset + 9, true;
     }
+    if marker == 0xCF {
+        let value, ok = binary::read_u64be(text, offset + 1);
+        if !ok { return 0.0, offset, false; }
+        return value, offset + 9, true;
+    }
     let integer, next, ok = msgp_read_int(text, offset);
     if !ok { return 0.0, offset, false; }
     return integer, next, true;
