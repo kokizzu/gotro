@@ -1,0 +1,43 @@
+import std;
+import A from "../A";
+import L from "../L";
+import os;
+
+fn main() {
+    let suffix = str(time_ns());
+    let path = str("/tmp/gotro-goose-file-", suffix, ".txt");
+    assert(!L::FileExists(path));
+    assert(L::FileEmpty(path));
+    assert(L::CreateFile(path, "line1\nline2\nlast"));
+    assert(L::FileExists(path));
+    assert(!L::FileEmpty(path));
+    assert(L::ReadFile(path) == "line1\nline2\nlast");
+
+    let lines = L::ReadFileLines(path);
+    assert(A::StringListLen(lines) == 3);
+    assert(A::StringListAt(lines, 0) == "line1\n");
+    assert(A::StringListAt(lines, 1) == "line2\n");
+    assert(A::StringListAt(lines, 2) == "last");
+    assert(delete_file(path));
+
+    let empty_path = str("/tmp/gotro-goose-empty-", suffix, ".txt");
+    assert(L::CreateFile(empty_path, ""));
+    assert(L::FileEmpty(empty_path));
+    assert(delete_file(empty_path));
+
+    let dir = str("/tmp/gotro-goose-dir-", suffix);
+    assert(L::CreateDir(dir));
+    assert(L::FileExists(dir));
+    assert(!L::FileEmpty(dir));
+    assert(delete_dir(dir));
+
+    assert(!L::IsError(false, "ignored"));
+    assert(!L::CheckIf(false, "ignored"));
+    L::PanicIf(false, "ignored");
+    let elapsed_ms = L::TimeTrack(clock_ns() - 1000000, "test");
+    assert(elapsed_ms >= 0.0);
+    let logged_ms = L::LogTrack(clock_ns() - 1000000, "test");
+    assert(logged_ms >= 0.0);
+
+    print("Gotro Goose L file tests: ok");
+}

@@ -1,0 +1,78 @@
+import std;
+import dictionary;
+import json;
+import M from "../M";
+
+fn main() {
+    var numbers = dictionary<const u8[:], i64> {};
+    assert(M::Put(numbers, "one", 1));
+    assert(!M::Put(numbers, "one", 10));
+    assert(M::Put(numbers, "two", 2));
+    assert(M::Has(numbers, "one"));
+    assert(!M::Has(numbers, "missing"));
+    assert(M::GetOr(numbers, "two", 0) == 2);
+    assert(M::GetOr(numbers, "missing", -1) == -1);
+    let one_value = numbers.get("one");
+    assert(one_value);
+    if one_value { assert(one_value == 10); }
+
+    let keys = M::Keys(numbers);
+    assert(keys.len == 2 && contains(keys, "one") && contains(keys, "two"));
+    let values = M::Values(numbers);
+    assert(values.len == 2 && contains(values, 10) && contains(values, 2));
+
+    var string_map = dictionary<const u8[:], const u8[:]> {};
+    M::Put(string_map, "quote\"", "line\nslash\\");
+    var control: u8[>..] = [];
+    control.push(1);
+    M::Put(string_map, "ctrl", control);
+    let encoded = M::StringMapToJson(string_map);
+    var document: json::Node[>..] = [];
+    var decoded:  u8[>..]         = [];
+    let parsed, error = json::parse(encoded, document, decoded);
+    assert(error.len == 0 && parsed);
+    let quote_value, quote_ok = json::as_string(json::member(parsed, "quote\""));
+    let control_value, control_ok = json::as_string(json::member(parsed, "ctrl"));
+    assert(quote_ok && quote_value == "line\nslash\\");
+    assert(control_ok && control_value.len == 1 && control_value[0] == 1);
+
+    var integer_values = dictionary<const u8[:], i64> {};
+    M::Put(integer_values, "n", -7);
+    let integer_json = M::StringIntMapToJson(integer_values);
+    var integer_document: json::Node[>..] = [];
+    var integer_decoded:  u8[>..]         = [];
+    let integer_root, integer_error = json::parse(integer_json, integer_document, integer_decoded);
+    let integer_value, integer_ok = json::as_i64(json::member(integer_root, "n"));
+    assert(integer_error.len == 0 && integer_ok && integer_value == -7);
+
+    var boolean_values = dictionary<const u8[:], bool> {};
+    M::Put(boolean_values, "ready", true);
+    assert(M::StringBoolMapToJson(boolean_values) == "{\"ready\":true}");
+
+    var float_values = dictionary<const u8[:], f64> {};
+    M::Put(float_values, "pi", 3.5);
+    let float_json = M::StringFloatMapToJson(float_values);
+    var float_document: json::Node[>..] = [];
+    var float_decoded:  u8[>..]         = [];
+    let float_root, float_error = json::parse(float_json, float_document, float_decoded);
+    let float_value, float_ok = json::as_f64(json::member(float_root, "pi"));
+    assert(float_error.len == 0 && float_ok && float_value == 3.5);
+
+    var int_key_values = dictionary<i64, const u8[:]> {};
+    M::Put(int_key_values, -2, "minus two");
+    assert(M::IntStringMapToJson(int_key_values) == "{\"-2\":\"minus two\"}");
+
+    var integer_map = dictionary<i64, bool> {};
+    M::Put(integer_map, 2, true);
+    M::Put(integer_map, -3, false);
+    let joined = M::IntKeysConcat(integer_map, ",");
+    assert(contains(split(joined, ","), "2") && contains(split(joined, ","), "-3"));
+
+    assert(M::Delete(numbers, "one"));
+    assert(!M::Delete(numbers, "one"));
+    M::Clear(numbers);
+    assert(M::Keys(numbers).len == 0);
+    assert(M::StringMapToJson(string_map).len > 0);
+
+    print("Gotro Goose M typed map tests: ok");
+}

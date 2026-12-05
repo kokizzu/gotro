@@ -1,0 +1,48 @@
+# Gotro in Goose
+
+The existing Go packages remain the primary, complete implementation. This
+directory adds a separately compiled Goose port and test programs; it does not
+replace or generate the Go sources.
+
+## Commands
+
+Run these from the repository root:
+
+```text
+make goose-version
+make goose-check
+make goose-test
+make goose-format-check
+make verify-goose-port
+```
+
+`goose-test` checks and runs every `goose/tests/*.goose` program. The port uses
+the Goose language compiler, not the unrelated Goose database migration CLI.
+
+## Current coverage
+
+| Go package | Goose coverage | Notes |
+| --- | --- | --- |
+| `A` | Common statically typed array helpers plus JSON and MessagePack encoding for homogeneous primitive arrays | Variable-length strings use `A::StringList`; `[]any` encoders are not ported. |
+| `B`, `C`, `I`, `F` | Boolean, character, integer, float, and date formatting helpers | Float and epoch date formatting have focused parity tests. |
+| `M` | Generic dictionary operations and JSON output for common typed maps | This is the typed counterpart to Go's `map[string]any`; it does not emulate reflection or arbitrary dynamic values. |
+| `L` | Basic file helpers, stderr error reporting, abort guards, and elapsed-time measurement | The Go logger configuration, caller/stack inspection, process launching, and resource metrics are not ported. |
+| `S` | Common string search, splitting, slicing, validation, formatting, identifier casing, and typed JSON array readers | Case conversion, identifier casing, and phone digit filtering currently cover ASCII only. |
+| `T` | UTC date/time formatting, Unix nanosecond conversions, current UTC clock helpers, and sleep | Local time zones, `time.Time` values, random sleep, and logging-based timing trackers are not ported. |
+| `X` | Statically typed scalar conversions and JSON output | Go's `any` type inspection, reflection, and arbitrary container conversions are not ported. |
+| `Z` | In-memory `#{key}` template rendering with a typed string dictionary | File reload and the Go renderer's alternate placeholder syntaxes/debug reporting are not ported. |
+
+Goose dictionaries require fixed-size key and value types. Use a concrete type
+such as `dictionary<const u8[:], i64>` or `dictionary<const u8[:], bool>`;
+Gotro's reflection-based access to arbitrary `any` values has no direct
+equivalent in this port. The JSON map serializers accept valid UTF-8 string
+keys and values. MessagePack output currently covers homogeneous arrays of
+signed/unsigned integers, floats, booleans, and strings.
+
+`A::StringList` stores length-prefixed UTF-8 byte strings in one growable byte
+buffer because Goose does not allow nested growable arrays. The Go APIs and
+their behavior remain available in the original packages.
+
+Coverage is intentionally recorded here as it grows. A package appearing in
+the table means only the listed surface has been ported and tested, not that
+every exported Go symbol in that package has a Goose equivalent.

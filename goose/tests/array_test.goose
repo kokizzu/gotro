@@ -1,0 +1,96 @@
+import std;
+import binary;
+import A from "../A";
+import json;
+import math;
+
+fn main() {
+    let words = split("satu,dua,tiga", ',');
+    assert(A::StrJoin(words, "-") == "satu-dua-tiga");
+    assert(A::StrJoin(split("", ','), "-") == "");
+
+    let signed:   i64[3] = [1, -2, 3];
+    let unsigned: u64[2] = [4, 5];
+    assert(A::IntJoin(signed, "|") == "1|-2|3");
+    assert(A::UIntJoin(unsigned, ",") == "4,5");
+
+    let parsed = A::StrToInt(split("1,,invalid,2", ','));
+    assert(parsed.len == 3);
+    assert(parsed[0] == 1 && parsed[1] == 0 && parsed[2] == 2);
+    assert(A::StrToInt(split("", ',')).len == 0);
+
+    assert(A::StrContains(words, "dua"));
+    assert(!A::StrContains(words, "four"));
+    var strings = A::StrAppendIfNotExists(split("x,y", ','), "y");
+    assert(A::StringListLen(strings) == 2);
+    var additions = A::StringListFrom(split("y,z,z", ','));
+    var more_strings = A::StrsAppendIfNotExists(strings, additions);
+    assert(A::StringListLen(more_strings) == 3);
+    assert(A::StringListAt(more_strings, 0) == "x");
+    assert(A::StringListAt(more_strings, 1) == "y");
+    assert(A::StringListAt(more_strings, 2) == "z");
+
+    assert(A::IntContains(signed, -2));
+    assert(!A::IntContains(signed, 9));
+    let numbers = A::IntAppendIfNotExists(signed, 3);
+    assert(numbers.len == 3);
+    let more_numbers = A::IntsAppendIfNotExists(numbers, [3, 4, 4, 5]);
+    assert(more_numbers.len == 5);
+    assert(more_numbers[3] == 4 && more_numbers[4] == 5);
+
+    var aliases = A::ParseEmail(" a@x.com, b@y.com , , c@z.com ", "Foo,Bar.<Q>(W)");
+    assert(A::StringListLen(aliases) == 3);
+    assert(A::StringListAt(aliases, 0) == "Foo_Bar__Q__W_<a@x.com>");
+    assert(A::StringListAt(aliases, 1) == "Foo_Bar__Q__W_<b@y.com>");
+    assert(A::StringListAt(aliases, 2) == "Foo_Bar__Q__W_<c@z.com>");
+
+    let floats: f64[2] = [1.2, 3.4];
+    assert(A::FloatExist(floats, 3.4));
+    assert(!A::FloatExist(floats, 9.9));
+
+    let encoded_ints = A::ToMsgpIntArray([1, -2, 300]);
+    let expected_ints: u8[6] = [0x93, 0x01, 0xFE, 0xCD, 0x01, 0x2C];
+    assert(encoded_ints == expected_ints);
+    let encoded_bools = A::ToMsgpBoolArray([true, false]);
+    let expected_bools: u8[3] = [0x92, 0xC3, 0xC2];
+    assert(encoded_bools == expected_bools);
+    var msgpack_strings = A::StringListFrom(split("a,world", ','));
+    let encoded_strings = A::ToMsgpStringList(msgpack_strings);
+    let expected_strings: u8[9] = [0x92, 0xA1, 'a', 0xA5, 'w', 'o', 'r', 'l', 'd'];
+    assert(encoded_strings == expected_strings);
+
+    let encoded_128 = A::ToMsgpIntArray([128]);
+    assert(encoded_128.len == 3 && encoded_128[0] == 0x91 && encoded_128[1] == 0xCC && encoded_128[2] == 0x80);
+    let encoded_minus_129 = A::ToMsgpIntArray([-129]);
+    assert(encoded_minus_129.len == 4 && encoded_minus_129[1] == 0xD1 && encoded_minus_129[2] == 0xFF && encoded_minus_129[3] == 0x7F);
+    let encoded_65536 = A::ToMsgpIntArray([65536]);
+    assert(encoded_65536.len == 6 && encoded_65536[1] == 0xCE && encoded_65536[4] == 0x00 && encoded_65536[5] == 0x00);
+    let encoded_large = A::ToMsgpIntArray([4294967296]);
+    assert(encoded_large.len == 10 && encoded_large[1] == 0xCF && encoded_large[5] == 0x01);
+
+    let many_ints: i64[16] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
+    let encoded_many = A::ToMsgpIntArray(many_ints);
+    assert(encoded_many.len == 19 && encoded_many[0] == 0xDC && encoded_many[1] == 0 && encoded_many[2] == 16);
+
+    var long_strings = A::NewStringList();
+    A::StringListPush(long_strings, "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz");
+    let encoded_long_string = A::ToMsgpStringList(long_strings);
+    assert(encoded_long_string.len == 35 && encoded_long_string[1] == 0xD9 && encoded_long_string[2] == 32);
+
+    let encoded_uint = A::ToMsgpUIntArray([4294967296]);
+    assert(encoded_uint.len == 10 && encoded_uint[1] == 0xCF && encoded_uint[5] == 0x01);
+    let encoded_float = A::ToMsgpFloatArray([1.5]);
+    let expected_float: u8[10] = [0x91, 0xCB, 0x3F, 0xF8, 0, 0, 0, 0, 0, 0];
+    assert(encoded_float == expected_float);
+
+    assert(A::ToJsonIntArray([1, -2, 3]) == "[1,-2,3]");
+    assert(A::ToJsonUIntArray([0, 4294967296]) == "[0,4294967296]");
+    assert(A::ToJsonFloatArray([1.5, -2.25]) == "[1.5,-2.25]");
+    let infinity: f64 = INF;
+    assert(A::ToJsonFloatArray([infinity]) == "");
+    assert(A::ToJsonBoolArray([true, false]) == "[true,false]");
+    assert(A::ToJsonStringArray(["a", "b\"c"]) == "[\"a\",\"b\\\"c\"]");
+    assert(A::ToJsonStringList(msgpack_strings) == "[\"a\",\"world\"]");
+
+    print("Gotro Goose A array tests: ok");
+}

@@ -1,10 +1,49 @@
-.PHONY: verify-tarantool-stack verify-core verify-dependency-security status-changed-files commit-push pullpush
+.PHONY: verify-tarantool-stack verify-core verify-goose-port verify-dependency-security status-changed-files commit-push pullpush goose-version goose-check goose-test goose-format goose-format-check goose-repo-state goose-fetch-primary goose-publish-check goose-stage goose-review goose-commit goose-push
 
 verify-tarantool-stack:
 	bash ./scripts/verify-tarantool-stack.sh
 
 verify-core:
 	bash ./scripts/verify-core.sh
+
+verify-goose-port:
+	bash ./scripts/verify-goose-port.sh
+
+goose-version:
+	node scripts/goose.mjs version
+
+goose-check:
+	node scripts/goose.mjs check
+
+goose-test:
+	node scripts/goose.mjs test
+
+goose-format:
+	node scripts/goose.mjs format
+
+goose-format-check:
+	node scripts/goose.mjs format-check
+
+goose-repo-state:
+	bash ./scripts/goose-repo-state.sh
+
+goose-fetch-primary:
+	bash ./scripts/goose-fetch-primary.sh
+
+goose-publish-check:
+	bash ./scripts/goose-publish.sh check
+
+goose-stage:
+	bash ./scripts/goose-publish.sh stage
+
+goose-review:
+	bash ./scripts/goose-publish.sh review
+
+goose-commit:
+	bash ./scripts/goose-publish.sh commit "Add tested Goose core package implementations"
+
+goose-push:
+	bash ./scripts/goose-publish.sh push
 
 verify-dependency-security:
 	bash ./scripts/verify-dependency-security.sh

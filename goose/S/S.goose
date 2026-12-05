@@ -1,0 +1,550 @@
+import std;
+import A from "../A";
+import json;
+
+namespace S;
+
+fn StartsWith(value: u8[:], prefix: u8[:]) -> bool {
+    return starts_with(value, prefix);
+}
+
+fn EndsWith(value: u8[:], suffix: u8[:]) -> bool {
+    return ends_with(value, suffix);
+}
+
+fn Contains(value: u8[:], part: u8[:]) -> bool {
+    return find(value, part) >= 0;
+}
+
+fn Equals(left: u8[:], right: u8[:]) -> bool {
+    return left == right;
+}
+
+fn ToLower(value: u8[:]) -> u8[>..] {
+    var result: u8[>..] = [];
+    for byte in value {
+        if byte >= 'A' && byte <= 'Z' { result.push(byte + ('a' - 'A')); }
+        else { result.push(byte); }
+    }
+    return result;
+}
+
+fn ToUpper(value: u8[:]) -> u8[>..] {
+    var result: u8[>..] = [];
+    for byte in value {
+        if byte >= 'a' && byte <= 'z' { result.push(byte - ('a' - 'A')); }
+        else { result.push(byte); }
+    }
+    return result;
+}
+
+fn EqualsIgnoreCase(left: u8[:], right: u8[:]) -> bool {
+    return ToLower(left) == ToLower(right);
+}
+
+fn Count(value: u8[:], part: u8[:]) -> i64 {
+    if part.len == 0 {
+        var count = 1;
+        for byte in value { if (byte & 0xC0) != 0x80 { count += 1; } }
+        return count;
+    }
+    var count = 0;
+    var offset = 0;
+    while offset <= value.len - part.len {
+        let found = find(value[offset..], part);
+        if found < 0 { break; }
+        count += 1;
+        offset += found + part.len;
+    }
+    return count;
+}
+
+fn Trim(value: u8[:]) -> u8[>..] {
+    return str(trim(value));
+}
+
+fn TrimChars(value: u8[:], cutset: u8[:]) -> u8[>..] {
+    var start = 0;
+    var end = value.len;
+    while start < end && byte_in_set(value[start], cutset) { start += 1; }
+    while end > start && byte_in_set(value[end - 1], cutset) { end -= 1; }
+    return str(value[start..end]);
+}
+
+fn IndexOf(value: u8[:], part: u8[:]) -> i64 {
+    return find(value, part);
+}
+
+fn LastIndexOf(value: u8[:], part: u8[:]) -> i64 {
+    return rfind(value, part);
+}
+
+fn Replace(value: u8[:], old: u8[:], replacement: u8[:]) -> u8[>..] {
+    var result: u8[>..] = [];
+    format_replaced(result, value, old, replacement);
+    return result;
+}
+
+fn If(condition: bool, yes: u8[:]) -> u8[>..] {
+    if condition { return str(yes); }
+    return [];
+}
+
+fn IfElse(condition: bool, yes: u8[:], no: u8[:]) -> u8[>..] {
+    if condition { return str(yes); }
+    return str(no);
+}
+
+fn IfEmpty(value: u8[:], fallback: u8[:]) -> u8[>..] {
+    if value.len > 0 { return str(value); }
+    return str(fallback);
+}
+
+fn Coalesce(values: const u8[:][:]) -> u8[>..] {
+    for value in values {
+        if value.len > 0 { return str(value); }
+    }
+    return [];
+}
+
+fn ToU(value: u8[:]) -> u64 {
+    let parsed, ok = parse_uint(value, 10);
+    if ok { return parsed; }
+    return 0;
+}
+
+fn ToI(value: u8[:]) -> i64 {
+    let parsed, ok = parse_int(value, 10);
+    if ok { return parsed; }
+    return 0;
+}
+
+fn AsI(value: u8[:]) -> i64, bool {
+    return parse_int(value, 10);
+}
+
+fn ToF(value: u8[:]) -> f64 {
+    let parsed, ok = parse_flt(value);
+    if ok { return parsed; }
+    return 0.0;
+}
+
+fn AsF(value: u8[:]) -> f64, bool {
+    return parse_flt(value);
+}
+
+fn Repeat(value: u8[:], count: i64) -> u8[>..] {
+    var result: u8[>..] = [];
+    for _ in count { result.append(value); }
+    return result;
+}
+
+fn Split(value: u8[:], separator: u8[:]) -> const u8[:][>..] {
+    var result: const u8[:][>..] = [];
+    if separator.len == 0 {
+        var offset = 0;
+        while offset < value.len {
+            let length = utf8_length(value, offset);
+            result.push(value[offset..offset + length]);
+            offset += length;
+        }
+        return result;
+    }
+    var start = 0;
+    while start <= value.len {
+        let found = find(value[start..], separator);
+        if found < 0 {
+            result.push(value[start..]);
+            break;
+        }
+        result.push(value[start..start + found]);
+        start += found + separator.len;
+    }
+    return result;
+}
+
+fn SplitN(value: u8[:], chunk_size: i64) -> A::StringList {
+    assert(chunk_size > 0);
+    var result = A::NewStringList();
+    var chunk: u8[>..] = [];
+    var offset = 0;
+    var count = 0;
+    while offset < value.len {
+        let length = utf8_length(value, offset);
+        chunk.append(value[offset..offset + length]);
+        offset += length;
+        count += 1;
+        if count == chunk_size {
+            A::StringListPush(result, chunk);
+            chunk = [];
+            count = 0;
+        }
+    }
+    if chunk.len > 0 { A::StringListPush(result, chunk); }
+    return result;
+}
+
+fn CharAt(value: u8[:], index: i64) -> u8[>..] {
+    if index < 0 || index >= value.len { return []; }
+    if index > 0 && (value[index] & 0xC0) == 0x80 { return []; }
+    let length = utf8_length(value, index);
+    return str(value[index..index + length]);
+}
+
+fn RemoveCharAt(value: u8[:], index: i64) -> u8[>..] {
+    if index < 0 || index >= value.len { return str(value); }
+    if index > 0 && (value[index] & 0xC0) == 0x80 { return str(value); }
+    let length = utf8_length(value, index);
+    return str(value[..index], value[index + length..]);
+}
+
+fn LeftN(value: u8[:], count: i64) -> u8[>..] {
+    if value.len < count { return str(value); }
+    return str(value[..max(count, 0)], "...");
+}
+
+fn ToInt(value: u8[:]) -> i64 {
+    return ToI(value);
+}
+
+fn AsU(value: u8[:]) -> u64, bool {
+    let parsed, ok = parse_int(value, 10);
+    if !ok { return 0, false; }
+    return parsed as! u64, true;
+}
+
+fn JsonAsIntArr(text: u8[:]) -> i64[>..], bool {
+    var reader = json::reader(text);
+    var result: i64[>..] = [];
+    json::each_element(reader) { result.push(json::read_int(reader)); };
+    return result, json::finish(reader);
+}
+
+fn JsonAsFloatArr(text: u8[:]) -> f64[>..], bool {
+    var reader = json::reader(text);
+    var result: f64[>..] = [];
+    json::each_element(reader) { result.push(json::read_number(reader)); };
+    return result, json::finish(reader);
+}
+
+fn JsonAsStrArr(text: u8[:]) -> A::StringList, bool {
+    var reader = json::reader(text);
+    var result = A::NewStringList();
+    var scratch: u8[>..] = [];
+    json::each_element(reader) {
+        let value = json::read_string(reader, scratch);
+        A::StringListPush(result, value);
+    };
+    return result, json::finish(reader);
+}
+
+fn PadLeft(value: u8[:], padding: u8[:], target_len: i64) -> u8[>..] {
+    if padding.len == 0 { return str(value); }
+    let repeats = max(target_len - value.len, 0);
+    var result: u8[>..] = [];
+    for _ in repeats { result.append(padding); }
+    result.append(value);
+    return result;
+}
+
+fn PadRight(value: u8[:], padding: u8[:], target_len: i64) -> u8[>..] {
+    if padding.len == 0 { return str(value); }
+    let repeats = max(target_len - value.len, 0);
+    var result: u8[>..] = [];
+    result.append(value);
+    for _ in repeats { result.append(padding); }
+    return result;
+}
+
+fn LeftOf(value: u8[:], part: u8[:]) -> u8[>..] {
+    let index = find(value, part);
+    if index < 0 { return str(value); }
+    return str(value[..index]);
+}
+
+fn RightOf(value: u8[:], part: u8[:]) -> u8[>..] {
+    let index = find(value, part);
+    if index < 0 { return str(value); }
+    return str(value[index + part.len..]);
+}
+
+fn LeftOfLast(value: u8[:], part: u8[:]) -> u8[>..] {
+    let index = rfind(value, part);
+    if index < 0 { return str(value); }
+    return str(value[..index]);
+}
+
+fn RightOfLast(value: u8[:], part: u8[:]) -> u8[>..] {
+    let index = rfind(value, part);
+    if index < 0 { return str(value); }
+    return str(value[index + part.len..]);
+}
+
+fn Left(value: u8[:], count: i64) -> u8[>..] {
+    let length = min(max(count, 0), value.len);
+    return str(value[..length]);
+}
+
+fn Right(value: u8[:], count: i64) -> u8[>..] {
+    let length = min(max(count, 0), value.len);
+    return str(value[value.len - length..]);
+}
+
+fn DelLeft(value: u8[:], count: i64) -> u8[>..] {
+    if count <= 0 { return str(value); }
+    if count >= value.len { return []; }
+    return str(value[count..]);
+}
+
+fn DelRight(value: u8[:], count: i64) -> u8[>..] {
+    if count <= 0 { return str(value); }
+    if count >= value.len { return []; }
+    return str(value[..value.len - count]);
+}
+
+fn RemoveLastN(value: u8[:], count: i64) -> u8[>..] {
+    if count <= 0 { return str(value); }
+    if count >= value.len { return []; }
+    return str(value[..value.len - count]);
+}
+
+fn Mid(value: u8[:], start: i64, count: i64) -> u8[>..] {
+    let left = max(start, 0);
+    if left >= value.len || count < 0 { return []; }
+    let right = min(left + count, value.len);
+    return str(value[left..right]);
+}
+
+fn ConcatIfNotEmpty(value: u8[:], separator: u8[:]) -> u8[>..] {
+    if value.len == 0 { return []; }
+    return str(value, separator);
+}
+
+fn Q(value: u8[:]) -> u8[>..] {
+    return str("'", value, "'");
+}
+
+fn LowerFirst(value: u8[:]) -> u8[>..] {
+    if value.len == 0 { return []; }
+    let first = value[0];
+    if first >= 'A' && first <= 'Z' {
+        var result: u8[>..] = [];
+        result.push(first + ('a' - 'A'));
+        result.append(value[1..]);
+        return result;
+    }
+    return str(value);
+}
+
+fn UpperFirst(value: u8[:]) -> u8[>..] {
+    if value.len == 0 { return []; }
+    let first = value[0];
+    if first >= 'a' && first <= 'z' {
+        var result: u8[>..] = [];
+        result.push(first - ('a' - 'A'));
+        result.append(value[1..]);
+        return result;
+    }
+    return str(value);
+}
+
+fn FirstIsLower(value: u8[:]) -> bool {
+    if value.len == 0 { return false; }
+    return value[0] >= 'a' && value[0] <= 'z';
+}
+
+fn ToTitle(value: u8[:]) -> u8[>..] {
+    var result: u8[>..] = [];
+    var capitalize = true;
+    for byte in value {
+        if is_ascii_space(byte) { result.push(byte); capitalize = true; }
+        else if byte >= 'A' && byte <= 'Z' {
+            if capitalize { result.push(byte); }
+            else { result.push(byte + ('a' - 'A')); }
+            capitalize = false;
+        } else if byte >= 'a' && byte <= 'z' {
+            if capitalize { result.push(byte - ('a' - 'A')); }
+            else { result.push(byte); }
+            capitalize = false;
+        } else { result.push(byte); }
+    }
+    return result;
+}
+
+fn PascalCase(value: u8[:]) -> u8[>..] {
+    let input = trim(value);
+    var result: u8[>..] = [];
+    var capitalize = true;
+    for index in input.len {
+        var byte = input[index];
+        let is_upper = byte >= 'A' && byte <= 'Z';
+        let is_lower = byte >= 'a' && byte <= 'z';
+        if capitalize && is_lower { byte -= 'a' - 'A'; }
+        if is_upper || is_lower {
+            result.push(byte);
+            capitalize = false;
+        } else if byte >= '0' && byte <= '9' {
+            result.push(byte);
+            capitalize = true;
+        } else {
+            capitalize = byte == '_' || byte == ' ' || byte == '-' || byte == '.';
+        }
+    }
+    return result;
+}
+
+fn CamelCase(value: u8[:]) -> u8[>..] {
+    let input = trim(value);
+    var result: u8[>..] = [];
+    var capitalize = false;
+    for index in input.len {
+        var byte = input[index];
+        let is_upper = byte >= 'A' && byte <= 'Z';
+        let is_lower = byte >= 'a' && byte <= 'z';
+        if capitalize && is_lower { byte -= 'a' - 'A'; }
+        else if index == 0 && is_upper { byte += 'a' - 'A'; }
+        if is_upper || is_lower {
+            result.push(byte);
+            capitalize = false;
+        } else if byte >= '0' && byte <= '9' {
+            result.push(byte);
+            capitalize = true;
+        } else {
+            capitalize = byte == '_' || byte == ' ' || byte == '-' || byte == '.';
+        }
+    }
+    return result;
+}
+
+fn SnakeCase(value: u8[:]) -> u8[>..] {
+    let input = trim(value);
+    var result: u8[>..] = [];
+    for index in input.len {
+        var byte = input[index];
+        let is_upper = byte >= 'A' && byte <= 'Z';
+        let is_lower = byte >= 'a' && byte <= 'z';
+        if is_upper { byte += 'a' - 'A'; }
+        if index + 1 < input.len {
+            let next = input[index + 1];
+            let current_is_digit = byte >= '0' && byte <= '9';
+            let next_is_upper = next >= 'A' && next <= 'Z';
+            let next_is_lower = next >= 'a' && next <= 'z';
+            let next_is_digit = next >= '0' && next <= '9';
+            if (is_upper && (next_is_lower || next_is_digit)) || (is_lower && (next_is_upper || next_is_digit)) || (current_is_digit && (next_is_upper || next_is_lower)) {
+                if index == 0 || (input[index - 1] != ' ' && input[index - 1] != '_' && input[index - 1] != '-') {
+                    if is_upper && next_is_lower && index > 0 && input[index - 1] >= 'A' && input[index - 1] <= 'Z' {
+                        result.push('_');
+                    }
+                    result.push(byte);
+                    if is_lower || current_is_digit || next_is_digit { result.push('_'); }
+                    continue;
+                }
+            }
+        }
+        if byte == ' ' || byte == '_' || byte == '-' { result.push('_'); }
+        else { result.push(byte); }
+    }
+    return result;
+}
+
+fn ValidateFilename(value: u8[:]) -> u8[>..] {
+    var result: u8[>..] = [];
+    for byte in value {
+        if (byte >= 'a' && byte <= 'z') || (byte >= 'A' && byte <= 'Z') || (byte >= '0' && byte <= '9') || byte == '_' || byte == ' ' || byte == ',' || byte == '.' || byte == '-' {
+            result.push(byte);
+        }
+    }
+    return result;
+}
+
+fn ValidateMailContact(value: u8[:]) -> u8[>..] {
+    var result: u8[>..] = [];
+    for byte in value {
+        if byte == ',' || byte == '.' || byte == '<' || byte == '>' || byte == '(' || byte == ')' || byte == '@' {
+            result.push('_');
+        } else { result.push(byte); }
+    }
+    return result;
+}
+
+fn MergeMailContactEmails(name: u8[:], addresses: u8[:]) -> A::StringList {
+    let safe_name = ValidateMailContact(name);
+    let parts = Split(addresses, ",");
+    var result = A::NewStringList();
+    for address in parts {
+        let trimmed = trim(address);
+        if trimmed.len > 0 { A::StringListPush(result, str(safe_name, "<", trimmed, ">")); }
+    }
+    return result;
+}
+
+fn ValidateEmail(value: u8[:]) -> u8[>..] {
+    let at, domain, found = split_once(value, '@');
+    if !found || find(domain, "@") >= 0 { return []; }
+    if !all_email_local(at) || !all_email_domain(domain) { return []; }
+    return str(value);
+}
+
+fn ValidatePhone(value: u8[:]) -> u8[>..] {
+    var result: u8[>..] = [];
+    for byte in value {
+        if (byte >= '0' && byte <= '9') || byte == '+' || byte == ' ' || byte == '-' { result.push(byte); }
+    }
+    return result;
+}
+
+fn ValidateIdent(value: u8[:]) -> u8[>..] {
+    var result: u8[>..] = [];
+    for index in value.len {
+        let byte = value[index];
+        if (byte >= 'a' && byte <= 'z') || (byte >= 'A' && byte <= 'Z') || byte == '_' || (byte >= '0' && byte <= '9') {
+            result.push(byte);
+        }
+    }
+    return result;
+}
+
+fn byte_in_set(value: u8, set: u8[:]) -> bool {
+    for byte in set { if byte == value { return true; } }
+    return false;
+}
+
+fn utf8_length(value: u8[:], offset: i64) -> i64 {
+    let first = value[offset];
+    if first < 0x80 { return 1; }
+    var length = 1;
+    if first >= 0xC2 && first <= 0xDF { length = 2; }
+    else if first >= 0xE0 && first <= 0xEF { length = 3; }
+    else if first >= 0xF0 && first <= 0xF4 { length = 4; }
+    if offset + length > value.len { return 1; }
+    for index in 1..length {
+        if (value[offset + index] & 0xC0) != 0x80 { return 1; }
+    }
+    if length == 3 && first == 0xE0 && value[offset + 1] < 0xA0 { return 1; }
+    if length == 3 && first == 0xED && value[offset + 1] >= 0xA0 { return 1; }
+    if length == 4 && first == 0xF0 && value[offset + 1] < 0x90 { return 1; }
+    if length == 4 && first == 0xF4 && value[offset + 1] > 0x8F { return 1; }
+    return length;
+}
+
+fn all_email_local(value: u8[:]) -> bool {
+    for byte in value {
+        if !((byte >= 'a' && byte <= 'z') || (byte >= 'A' && byte <= 'Z') || (byte >= '0' && byte <= '9') || byte_in_set(byte, "!#$%&'*+-/=?^_{|}~.")) { return false; }
+    }
+    return true;
+}
+
+fn all_email_domain(value: u8[:]) -> bool {
+    for byte in value {
+        if !((byte >= 'a' && byte <= 'z') || (byte >= 'A' && byte <= 'Z') || (byte >= '0' && byte <= '9') || byte == '-' || byte == '.') { return false; }
+    }
+    return true;
+}
+
+fn is_ascii_space(value: u8) -> bool {
+    return value == ' ' || value == '\t' || value == '\n' || value == '\r' || value == 11 || value == 12;
+}
+
+fn QQ(value: u8[:]) -> u8[>..] {
+    return str("\"", value, "\"");
+}
