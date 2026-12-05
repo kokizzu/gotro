@@ -30,6 +30,11 @@ fn main() {
     assert(M::GetBool(int_values, "negative"));
     assert(!M::GetBool(int_values, "missing"));
 
+    var narrow_int_values = dictionary<const u8[:], u8> {};
+    narrow_int_values.insert("one", 1);
+    assert(M::GetBool(narrow_int_values, "one"));
+    assert(!M::GetBool(narrow_int_values, "missing"));
+
     var float_values = dictionary<const u8[:], f64> {};
     float_values.insert("nonzero", -0.5);
     assert(M::GetBool(float_values, "nonzero"));

@@ -77,12 +77,40 @@ fn GetBool(values: dictionary<const u8[:], bool>&, key: u8[:]) -> bool {
     return GetOr(values, key, false);
 }
 
+fn GetBool(values: dictionary<const u8[:], i8>&, key: u8[:]) -> bool {
+    return GetOr(values, key, 0) != 0;
+}
+
+fn GetBool(values: dictionary<const u8[:], i16>&, key: u8[:]) -> bool {
+    return GetOr(values, key, 0) != 0;
+}
+
+fn GetBool(values: dictionary<const u8[:], i32>&, key: u8[:]) -> bool {
+    return GetOr(values, key, 0) != 0;
+}
+
 fn GetBool(values: dictionary<const u8[:], i64>&, key: u8[:]) -> bool {
+    return GetOr(values, key, 0) != 0;
+}
+
+fn GetBool(values: dictionary<const u8[:], u8>&, key: u8[:]) -> bool {
+    return GetOr(values, key, 0) != 0;
+}
+
+fn GetBool(values: dictionary<const u8[:], u16>&, key: u8[:]) -> bool {
+    return GetOr(values, key, 0) != 0;
+}
+
+fn GetBool(values: dictionary<const u8[:], u32>&, key: u8[:]) -> bool {
     return GetOr(values, key, 0) != 0;
 }
 
 fn GetBool(values: dictionary<const u8[:], u64>&, key: u8[:]) -> bool {
     return GetOr(values, key, 0) != 0;
+}
+
+fn GetBool(values: dictionary<const u8[:], f32>&, key: u8[:]) -> bool {
+    return GetOr(values, key, 0.0) != 0.0;
 }
 
 fn GetBool(values: dictionary<const u8[:], f64>&, key: u8[:]) -> bool {
