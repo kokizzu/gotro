@@ -1,4 +1,5 @@
 import std;
+import binary;
 import dictionary;
 import json;
 import A from "../A";
@@ -165,6 +166,59 @@ fn StringFloatMapToJson(values: dictionary<const u8[:], f64>&) -> u8[>..] {
     return result;
 }
 
+fn StringMapToMsgp(values: dictionary<const u8[:], const u8[:]>&) -> u8[>..] {
+    var result: u8[>..] = [];
+    let keys = SortedStringKeys(values);
+    msgpack_map_header(result, keys.len);
+    for key in keys {
+        let value = values.get(key);
+        guard value else { abort("sorted map key was not found"); }
+        A::msgpack_string(result, key);
+        A::msgpack_string(result, value);
+    }
+    return result;
+}
+
+fn StringIntMapToMsgp(values: dictionary<const u8[:], i64>&) -> u8[>..] {
+    var result: u8[>..] = [];
+    let keys = SortedStringKeys(values);
+    msgpack_map_header(result, keys.len);
+    for key in keys {
+        let value = values.get(key);
+        guard value else { abort("sorted map key was not found"); }
+        A::msgpack_string(result, key);
+        A::msgpack_int(result, value);
+    }
+    return result;
+}
+
+fn StringBoolMapToMsgp(values: dictionary<const u8[:], bool>&) -> u8[>..] {
+    var result: u8[>..] = [];
+    let keys = SortedStringKeys(values);
+    msgpack_map_header(result, keys.len);
+    for key in keys {
+        let value = values.get(key);
+        guard value else { abort("sorted map key was not found"); }
+        A::msgpack_string(result, key);
+        if value { result.push(0xC3); } else { result.push(0xC2); }
+    }
+    return result;
+}
+
+fn StringFloatMapToMsgp(values: dictionary<const u8[:], f64>&) -> u8[>..] {
+    var result: u8[>..] = [];
+    let keys = SortedStringKeys(values);
+    msgpack_map_header(result, keys.len);
+    for key in keys {
+        let value = values.get(key);
+        guard value else { abort("sorted map key was not found"); }
+        A::msgpack_string(result, key);
+        result.push(0xCB);
+        binary::write_f64be(result, value);
+    }
+    return result;
+}
+
 fn IntStringMapToJson(values: dictionary<i64, const u8[:]>&) -> u8[>..] {
     var result: u8[>..] = [];
     result.push('{');
@@ -184,4 +238,16 @@ fn IntStringMapToJson(values: dictionary<i64, const u8[:]>&) -> u8[>..] {
 
 fn json_quote(out: u8[>..]&, value: u8[:]) {
     json::format_string(out, value);
+}
+
+fn msgpack_map_header(out: u8[>..]&, count: i64) {
+    assert(count >= 0 && count <= 0xFFFFFFFF);
+    if count <= 15 { out.push(0x80 | (count as! u8)); }
+    else if count <= 0xFFFF {
+        out.push(0xDE);
+        binary::write_u16be(out, count as! u16);
+    } else {
+        out.push(0xDF);
+        binary::write_u32be(out, count as! u32);
+    }
 }

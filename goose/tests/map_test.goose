@@ -1,4 +1,5 @@
 import std;
+import binary;
 import dictionary;
 import json;
 import A from "../A";
@@ -89,6 +90,24 @@ fn main() {
     M::Put(ordered_ints, "a", 1);
     M::Put(ordered_ints, "m", 2);
     assert(M::StringIntMapToJson(ordered_ints) == "{\"a\":1,\"m\":2,\"z\":3}");
+    let encoded_strings = M::StringMapToMsgp(ordered_strings);
+    let expected_strings: u8[9] = [0x83, 0xA1, 'a', 0xA5, 'f', 'i', 'r', 's', 't'];
+    assert(encoded_strings[0..9] == expected_strings);
+    let empty_map = dictionary<const u8[:], i64> {};
+    assert(M::StringIntMapToMsgp(empty_map).len == 1 && M::StringIntMapToMsgp(empty_map)[0] == 0x80);
+
+    var ints_for_msgp = dictionary<const u8[:], i64> {};
+    M::Put(ints_for_msgp, "a", -2);
+    let encoded_int_map = M::StringIntMapToMsgp(ints_for_msgp);
+    assert(encoded_int_map.len == 4 && encoded_int_map[0] == 0x81 && encoded_int_map[3] == 0xFE);
+    var bools_for_msgp = dictionary<const u8[:], bool> {};
+    M::Put(bools_for_msgp, "a", true);
+    let encoded_bool_map = M::StringBoolMapToMsgp(bools_for_msgp);
+    assert(encoded_bool_map.len == 4 && encoded_bool_map[3] == 0xC3);
+    var floats_for_msgp = dictionary<const u8[:], f64> {};
+    M::Put(floats_for_msgp, "a", 1.5);
+    let encoded_float_map = M::StringFloatMapToMsgp(floats_for_msgp);
+    assert(encoded_float_map.len == 12 && encoded_float_map[3] == 0xCB && encoded_float_map[4] == 0x3F);
 
     var prefixed = dictionary<const u8[:], i64> {};
     M::Put(prefixed, "user:1", 1);
