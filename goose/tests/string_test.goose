@@ -115,6 +115,14 @@ fn main() {
     assert(S::FirstIsLower("goose") && !S::FirstIsLower("Goose"));
     assert(S::ToTitle("disa dasi") == "Disa Dasi");
     assert(S::ToTitle("HELLO, WORLD!") == "Hello, World!");
+    let password = S::RandomPassword(64);
+    assert(password.len == 64);
+    for byte in password {
+        assert((byte >= 'a' && byte <= 'k') || (byte >= 'm' && byte <= 'z') ||
+            (byte >= 'A' && byte <= 'H') || (byte >= 'J' && byte <= 'N') ||
+            (byte >= 'P' && byte <= 'Z') || (byte >= '1' && byte <= '9'));
+    }
+    assert(S::RandomPassword(0).len == 0);
     assert(S::PascalCase("hello_world-test.1foo") == "HelloWorldTest1Foo");
     assert(S::CamelCase("Hello_world-test.1foo") == "helloWorldTest1Foo");
     assert(S::SnakeCase("HelloWorldJSON2Data") == "hello_world_json_2_data");

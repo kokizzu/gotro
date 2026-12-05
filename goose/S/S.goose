@@ -1,4 +1,5 @@
 import std;
+import os;
 import A from "../A";
 import json;
 
@@ -388,6 +389,24 @@ fn ToTitle(value: u8[:]) -> u8[>..] {
             else { result.push(byte); }
             capitalize = false;
         } else { result.push(byte); }
+    }
+    return result;
+}
+
+fn RandomPassword(length: i64) -> u8[>..] {
+    assert(length >= 0);
+    let characters = "abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ123456789";
+    let limit = 256 - (256 % characters.len);
+    var result: u8[>..] = [];
+    while result.len < length {
+        var entropy: u8[32] = [0; 32];
+        if !random_bytes(entropy) { abort("operating system did not provide secure random bytes"); }
+        for byte in entropy {
+            if byte < limit {
+                result.push(characters[byte % characters.len]);
+                if result.len == length { return result; }
+            }
+        }
     }
     return result;
 }

@@ -40,7 +40,7 @@ goose-review:
 	bash ./scripts/goose-publish.sh review
 
 goose-commit:
-	bash ./scripts/goose-publish.sh commit "Add typed Goose array encoders"
+	bash ./scripts/goose-publish.sh commit "Add secure Goose password generation"
 
 goose-push:
 	bash ./scripts/goose-publish.sh push
