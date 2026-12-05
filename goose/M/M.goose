@@ -392,6 +392,10 @@ fn ToJson(values: dictionary<i64, i64>&) -> u8[>..] { return IntIntMapToJson(val
 fn ToJson(values: dictionary<i64, bool>&) -> u8[>..] { return IntBoolMapToJson(values); }
 fn ToJson(values: dictionary<i64, f64>&) -> u8[>..] { return IntFloatMapToJson(values); }
 
+fn ToJsonPretty<K, V>(values: dictionary<K, V>&) -> u8[>..] {
+    return pretty_json_object(ToJson(values));
+}
+
 fn ToMsgp(values: dictionary<const u8[:], const u8[:]>&) -> u8[>..] { return StringMapToMsgp(values); }
 fn ToMsgp(values: dictionary<const u8[:], i64>&) -> u8[>..] { return StringIntMapToMsgp(values); }
 fn ToMsgp(values: dictionary<const u8[:], bool>&) -> u8[>..] { return StringBoolMapToMsgp(values); }
@@ -403,6 +407,30 @@ fn ToMsgp(values: dictionary<i64, f64>&) -> u8[>..] { return IntFloatMapToMsgp(v
 
 fn json_quote(out: u8[>..]&, value: u8[:]) {
     json::format_string(out, value);
+}
+
+fn pretty_json_object(compact: u8[:]) -> u8[>..] {
+    if compact.len <= 2 { return str(compact); }
+    var result: u8[>..] = [];
+    var inside_string = false;
+    var escaped = false;
+    for index in compact.len {
+        let byte = compact[index];
+        if index == 0 { result.push(byte); result.push('\n'); result.append("  "); continue; }
+        if index == compact.len - 1 { result.push('\n'); result.push(byte); continue; }
+        if inside_string {
+            result.push(byte);
+            if escaped { escaped = false; }
+            else if byte == '\\' { escaped = true; }
+            else if byte == '"' { inside_string = false; }
+            continue;
+        }
+        if byte == '"' { inside_string = true; result.push(byte); }
+        else if byte == ',' { result.append(",\n  "); }
+        else if byte == ':' { result.append(": "); }
+        else { result.push(byte); }
+    }
+    return result;
 }
 
 fn msgpack_map_header(out: u8[>..]&, count: i64) {

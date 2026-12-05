@@ -33,10 +33,15 @@ fn main() {
     control.push(1);
     M::Put(string_map, "ctrl", control);
     let encoded = M::StringMapToJson(string_map);
+    let pretty_encoded = M::ToJsonPretty(string_map);
     var document: json::Node[>..] = [];
     var decoded:  u8[>..]         = [];
     let parsed, error = json::parse(encoded, document, decoded);
     assert(error.len == 0 && parsed);
+    var pretty_document: json::Node[>..] = [];
+    var pretty_decoded:  u8[>..]         = [];
+    let pretty_parsed, pretty_error = json::parse(pretty_encoded, pretty_document, pretty_decoded);
+    assert(pretty_error.len == 0 && pretty_parsed);
     let quote_value, quote_ok = json::as_string(json::member(parsed, "quote\""));
     let control_value, control_ok = json::as_string(json::member(parsed, "ctrl"));
     assert(quote_ok && quote_value == "line\nslash\\");
@@ -54,9 +59,11 @@ fn main() {
     var boolean_values = dictionary<const u8[:], bool> {};
     M::Put(boolean_values, "ready", true);
     assert(M::StringBoolMapToJson(boolean_values) == "{\"ready\":true}");
+    assert(M::ToJsonPretty(boolean_values) == "{\n  \"ready\": true\n}");
 
     var float_values = dictionary<const u8[:], f64> {};
     M::Put(float_values, "pi", 3.5);
+    assert(M::ToJsonPretty(float_values) == "{\n  \"pi\": 3.5\n}");
     let float_json = M::StringFloatMapToJson(float_values);
     var float_document: json::Node[>..] = [];
     var float_decoded:  u8[>..]         = [];
@@ -135,6 +142,7 @@ fn main() {
     assert(M::StringMapToJson(ordered_strings) == "{\"a\":\"first\",\"m\":\"middle\",\"z\":\"last\"}");
     let sorted_string_keys = M::SortedKeys(ordered_strings);
     assert(sorted_string_keys.len == 3 && sorted_string_keys[0] == "a" && sorted_string_keys[1] == "m" && sorted_string_keys[2] == "z");
+    assert(M::ToJsonPretty(ordered_strings) == "{\n  \"a\": \"first\",\n  \"m\": \"middle\",\n  \"z\": \"last\"\n}");
 
     var ordered_ints = dictionary<const u8[:], i64> {};
     M::Put(ordered_ints, "z", 3);
@@ -143,14 +151,17 @@ fn main() {
     assert(M::StringIntMapToJson(ordered_ints) == "{\"a\":1,\"m\":2,\"z\":3}");
     let sorted_string_int_keys = M::SortedKeys(ordered_ints);
     assert(sorted_string_int_keys.len == 3 && sorted_string_int_keys[0] == "a" && sorted_string_int_keys[1] == "m" && sorted_string_int_keys[2] == "z");
+    assert(M::ToJsonPretty(ordered_ints) == "{\n  \"a\": 1,\n  \"m\": 2,\n  \"z\": 3\n}");
 
     let sorted_int_keys = M::SortedKeys(ordered_int_strings);
     assert(sorted_int_keys.len == 3 && sorted_int_keys[0] == -2 && sorted_int_keys[1] == 2 && sorted_int_keys[2] == 10);
+    assert(M::ToJsonPretty(ordered_int_strings) == "{\n  \"-2\": \"negative\",\n  \"10\": \"ten\",\n  \"2\": \"two\"\n}");
     let encoded_strings = M::StringMapToMsgp(ordered_strings);
     let expected_strings: u8[9] = [0x83, 0xA1, 'a', 0xA5, 'f', 'i', 'r', 's', 't'];
     assert(encoded_strings[0..9] == expected_strings);
     let empty_map = dictionary<const u8[:], i64> {};
     assert(M::StringIntMapToMsgp(empty_map).len == 1 && M::StringIntMapToMsgp(empty_map)[0] == 0x80);
+    assert(M::ToJsonPretty(empty_map) == "{}");
 
     var ints_for_msgp = dictionary<const u8[:], i64> {};
     M::Put(ints_for_msgp, "a", -2);
