@@ -45,6 +45,7 @@ allowed_paths=(
   "goose/X/X.goose"
   "goose/Z/Z.goose"
   "goose/tests/array_test.goose"
+  "goose/tests/base63_test.goose"
   "goose/tests/conversion_test.goose"
   "goose/tests/database_test.goose"
   "goose/tests/core_test.goose"

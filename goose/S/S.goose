@@ -697,3 +697,44 @@ fn UZRAW(value: u8[:]) -> u8[>..] {
     let step4 = Replace(step3, "&gt;", ">");
     return Replace(step4, "&amp;", "&");
 }
+
+fn EncodeCB63(id: u64, min_length: i64) -> u8[>..] {
+    let alphabet = cb63_alphabet();
+    var remaining = id;
+    var result: u8[>..] = [];
+    while remaining > 0 {
+        result.push(alphabet[(remaining % 64) as! i64]);
+        remaining /= 64;
+    }
+    var minimum = min_length;
+    if minimum < 1 { minimum = 1; }
+    while result.len < minimum { result.push(alphabet[0]); }
+    var left = 0;
+    var right = result.len - 1;
+    while left < right {
+        let byte = result[left];
+        result[left] = result[right];
+        result[right] = byte;
+        left += 1;
+        right -= 1;
+    }
+    return result;
+}
+
+fn DecodeCB63(value: u8[:]) -> u64, bool {
+    let alphabet = cb63_alphabet();
+    var result: u64 = 0;
+    for byte in value {
+        var digit = -1;
+        for index in alphabet.len {
+            if alphabet[index] == byte { digit = index; }
+        }
+        if digit < 0 { return 0, false; }
+        result = result * 64 + (digit as! u64);
+    }
+    return result, true;
+}
+
+fn cb63_alphabet() -> u8[:] {
+    return "-0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz";
+}

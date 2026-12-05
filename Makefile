@@ -40,7 +40,7 @@ goose-review:
 	bash ./scripts/goose-publish.sh review
 
 goose-commit:
-	bash ./scripts/goose-publish.sh commit "Port Gotro time helpers to Goose"
+	bash ./scripts/goose-publish.sh commit "Add Goose CB63 encoding and decoding"
 
 goose-push:
 	bash ./scripts/goose-publish.sh push
