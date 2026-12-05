@@ -35,6 +35,31 @@ fn main() {
     assert(M::GetBool(narrow_int_values, "one"));
     assert(!M::GetBool(narrow_int_values, "missing"));
 
+    var int8_values = dictionary<const u8[:], i8> {};
+    int8_values.insert("negative", -1);
+    assert(M::GetBool(int8_values, "negative"));
+    var int16_values = dictionary<const u8[:], i16> {};
+    int16_values.insert("negative", -1);
+    assert(M::GetBool(int16_values, "negative"));
+    var int32_values = dictionary<const u8[:], i32> {};
+    int32_values.insert("negative", -1);
+    assert(M::GetBool(int32_values, "negative"));
+
+    var uint16_values = dictionary<const u8[:], u16> {};
+    uint16_values.insert("one", 1);
+    assert(M::GetBool(uint16_values, "one"));
+    var uint32_values = dictionary<const u8[:], u32> {};
+    uint32_values.insert("one", 1);
+    assert(M::GetBool(uint32_values, "one"));
+    var uint64_values = dictionary<const u8[:], u64> {};
+    uint64_values.insert("one", 1);
+    assert(M::GetBool(uint64_values, "one"));
+
+    var float32_values = dictionary<const u8[:], f32> {};
+    float32_values.insert("nonzero", -0.5);
+    assert(M::GetBool(float32_values, "nonzero"));
+    assert(!M::GetBool(float32_values, "missing"));
+
     var float_values = dictionary<const u8[:], f64> {};
     float_values.insert("nonzero", -0.5);
     assert(M::GetBool(float_values, "nonzero"));
