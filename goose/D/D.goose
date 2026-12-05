@@ -1,4 +1,5 @@
 import std;
+import dictionary;
 import S from "../S";
 
 namespace D;
@@ -39,4 +40,77 @@ fn WhereInIds(values: i64[:]) -> u8[>..] {
     }
     result.push(')');
     return result;
+}
+
+fn GenInsert<V>(table: u8[:], values: dictionary<const u8[:], V>&) -> u8[>..], V[>..] {
+    var query:  u8[>..] = [];
+    var params: V[>..]  = [];
+    query.append("INSERT INTO ");
+    query.append(table);
+    query.append("( ");
+    var count = 0;
+    values.each() { key, value =>
+        if count > 0 { query.append(", "); }
+        query.append(key);
+        params.push(value);
+        count += 1;
+    };
+    query.append(" ) VALUES ( ");
+    for index in count {
+        if index > 0 { query.append(", "); }
+        query.push('$');
+        format_int(query, index + 1);
+    }
+    query.append(" ) RETURNING id");
+    return query, params;
+}
+
+fn GenUpdateId<V>(table: u8[:], id: i64, values: dictionary<const u8[:], V>&) -> u8[>..], V[>..] {
+    return gen_update_where(table, str("id = ", id), values);
+}
+
+fn GenUpdateWhere<V>(table: u8[:], where: u8[:], values: dictionary<const u8[:], V>&) -> u8[>..], V[>..] {
+    return gen_update_where(table, where, values);
+}
+
+fn GenUpdateWhereStrings(table: u8[:], where: u8[:], values: dictionary<const u8[:], const u8[:]>&) -> u8[>..], const u8[:][>..] {
+    var query:  u8[>..]          = [];
+    var params: const u8[:][>..] = [];
+    query.append("UPDATE ");
+    query.append(table);
+    query.append(" SET ");
+    var placeholder = 1;
+    values.each() { key, value =>
+        if key != "unique_id" || value.len > 0 {
+            if placeholder > 1 { query.append(", "); }
+            query.append(key);
+            query.append(" = $");
+            format_int(query, placeholder);
+            params.push(value);
+            placeholder += 1;
+        }
+    };
+    query.append(" WHERE ");
+    query.append(where);
+    return query, params;
+}
+
+fn gen_update_where<V>(table: u8[:], where: u8[:], values: dictionary<const u8[:], V>&) -> u8[>..], V[>..] {
+    var query:  u8[>..] = [];
+    var params: V[>..]  = [];
+    query.append("UPDATE ");
+    query.append(table);
+    query.append(" SET ");
+    var placeholder = 1;
+    values.each() { key, value =>
+        if placeholder > 1 { query.append(", "); }
+        query.append(key);
+        query.append(" = $");
+        format_int(query, placeholder);
+        params.push(value);
+        placeholder += 1;
+    };
+    query.append(" WHERE ");
+    query.append(where);
+    return query, params;
 }
