@@ -33,7 +33,7 @@ the Goose language compiler, not the unrelated Goose database migration CLI.
 | `W` | Not ported | HTTP requests/responses, Fiber server and middleware, sessions, and mail transport depend on runtime services and libraries unavailable in this Goose subset. |
 | `W2` | Not ported | The Go source generator and generated Fiber/CLI/API surfaces depend on Go type inspection and Go-specific build tooling. |
 | `X` | Statically typed scalar conversions and JSON output | Go's `any` type inspection, reflection, and arbitrary container conversions are not ported. |
-| `Z` | `TemplateChain` construction from strings or files, explicit reload, rendering and byte-buffer helpers for `#{key}`, `/*!key*/`, `[/*key*/]`, and `{/*key*/}` markers, plus stateless file rendering with typed string dictionaries | Auto-refresh checks the file on each render instead of comparing modification times. Dynamic `any` template values remain unsupported. |
+| `Z` | `TemplateChain` construction from strings or files, reparsing from a source string, explicit reload, rendering and byte-buffer helpers for `#{key}`, `/*!key*/`, `[/*key*/]`, and `{/*key*/}` markers, plus stateless file rendering with typed string dictionaries | Auto-refresh checks the file on each render instead of comparing modification times. Dynamic `any` template values remain unsupported. |
 
 The remaining Go-only exports depend on facilities outside this typed subset:
 database and web services, reflection-based ORM and struct conversion, dynamic
@@ -70,8 +70,11 @@ arena alive and unchanged for as long as any returned map is used. JSON keys,
 including escaped keys, are decoded before insertion. The readers reject
 non-string entries, malformed input, and trailing data.
 
-`Z::FromString` and `Z::ParseFile` create template chains; `Z::Reload` returns
-the latest chain and a success flag. In-memory chains reload as themselves.
+`Z::FromString` and `Z::ParseFile` create template chains; `Z::ParseTemplate`
+returns a rebuilt chain with replacement source, and `Z::Reload` returns the
+latest chain and a success flag. Goose freezes variable-sized values after
+construction, so reparsing is expressed as a returned chain rather than an
+in-place mutation. In-memory chains reload as themselves.
 File-backed chains with auto-refresh enabled read their file before each render.
 `print_debug` reports missing and unused parameter names through `L::Print`.
 

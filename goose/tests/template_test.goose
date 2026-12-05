@@ -19,12 +19,14 @@ fn main() {
     assert(Z::Render("#{age}", values) == "21");
     assert(Z::Render("#{this_key_is_longer_than_the_supported_thirty_two_character_limit}", values) == "#{this_key_is_longer_than_the_supported_thirty_two_character_limit}");
     assert(Z::Render("literal {name} and broken {/*name*/x}", values) == "literal {name} and broken {/*name*/x}");
-    let memory_chain = Z::FromString("hello #{name}");
+    var memory_chain = Z::FromString("hello #{name}");
     assert(Z::Str(memory_chain, values) == "hello Tzuyu");
+    let updated_memory_chain = Z::ParseTemplate(memory_chain, "updated #{name}");
+    assert(Z::Str(updated_memory_chain, values) == "updated Tzuyu");
     let debug_chain = Z::FromString("hello #{name}", true);
     assert(Z::Render(debug_chain, values) == "hello Tzuyu");
-    let unchanged_memory_chain, memory_reload_ok = Z::Reload(memory_chain);
-    assert(memory_reload_ok && Z::Str(unchanged_memory_chain, values) == "hello Tzuyu");
+    let unchanged_memory_chain, memory_reload_ok = Z::Reload(updated_memory_chain);
+    assert(memory_reload_ok && Z::Str(unchanged_memory_chain, values) == "updated Tzuyu");
 
     let patterns = [
         "hi my name /*!name*/, my age /*!age*/",

@@ -27,6 +27,16 @@ fn FromString(template: u8[:], print_debug: bool) -> TemplateChain {
     };
 }
 
+fn ParseTemplate(chain: TemplateChain&, source: u8[:]) -> TemplateChain {
+    return TemplateChain {
+        source:       source,
+        filename:     copy(chain.filename),
+        auto_refresh: chain.auto_refresh,
+        print_debug:  chain.print_debug,
+        in_memory:    chain.in_memory,
+    };
+}
+
 fn ParseFile(auto_refresh: bool, print_debug: bool, filename: u8[:]) -> TemplateChain, bool {
     var source: u8[>..] = [];
     if !read_file(filename, source) {
