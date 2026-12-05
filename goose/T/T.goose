@@ -98,6 +98,10 @@ fn UnixToHumanStr(unix_seconds: i64) -> u8[>..] {
     return result;
 }
 
+fn ToHumanStr(unix_seconds: i64) -> u8[>..] {
+    return UnixToHumanStr(unix_seconds);
+}
+
 fn ToEpoch(date: u8[:]) -> i64 {
     if date.len != 10 || date[4] != '-' || date[7] != '-' { return 0; }
     let year, year_ok = parse_int(date[0..4]);
@@ -130,7 +134,13 @@ fn YearDay(unix_seconds: i64) -> i64 {
 }
 
 fn AgeAt(birthdate: i64, point: i64) -> f64 {
-    return (point - birthdate) / 86400.0 / 365.25;
+    let elapsed_hours = (point - birthdate) / 3600;
+    return elapsed_hours / 24.0 / 365.25;
+}
+
+fn Age(birthdate: i64) -> f64 {
+    let elapsed_hours = (Epoch() - birthdate) / 3600;
+    return elapsed_hours / 24.0 / 365.25;
 }
 
 fn UnixNano() -> i64 {

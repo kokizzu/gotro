@@ -21,6 +21,8 @@ fn main() {
     assert(T::UnixToDateStr(86400) == "1970-01-02");
     assert(T::UnixToHumanDateStr(86400) == "2 Jan 1970");
     assert(T::UnixToHumanStr(86400) == "2-Jan-1970 00:00:00");
+    assert(T::ToHumanStr(0) == "1-Jan-1970 00:00:00");
+    assert(T::ToHumanStr(86400) == "2-Jan-1970 00:00:00");
     assert(T::ToDateTimeStr(-1) == "1969-12-31 23:59:59");
     assert(T::ToHhmmssStr(-1) == "235959");
 
@@ -32,6 +34,9 @@ fn main() {
     assert(T::IsValidTimeRange(10, 20, 15));
     assert(T::IsValidTimeRange(10, 20, 20) == false);
     assert(T::AgeAt(0, 31557600) == 1.0);
+    let age = T::Age(0);
+    let age_at_now = T::AgeAt(0, T::Epoch());
+    assert(age > age_at_now - 0.001 && age < age_at_now + 0.001);
 
     assert(T::ToIsoNanoStr(0) == "1970-01-01T00:00:00");
     assert(T::ToIsoNanoStr(123456000) == "1970-01-01T00:00:00.123456");
