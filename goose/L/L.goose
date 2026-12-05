@@ -92,3 +92,30 @@ fn TimeTrack(start_clock_ns: i64, name: u8[:]) -> f64 {
 fn LogTrack(start_clock_ns: i64, name: u8[:]) -> f64 {
     return TimeTrack(start_clock_ns, name);
 }
+
+fn PercentRAM() -> f64 {
+    var meminfo: u8[>..] = [];
+    if !read_file("/proc/meminfo", meminfo) { return -1.0; }
+    return PercentRAMFromMemInfo(meminfo);
+}
+
+fn PercentRAMFromMemInfo(meminfo: u8[:]) -> f64 {
+    var total_kib:     i64 = -1;
+    var available_kib: i64 = -1;
+    for line in split(meminfo, "\n") {
+        let colon = find(line, ":");
+        if colon < 0 { continue; }
+        let fields = words(line[colon + 1..]);
+        if fields.len == 0 { continue; }
+        let value, ok = parse_int(fields[0]);
+        if !ok { continue; }
+        let name = trim(line[..colon]);
+        if name == "MemTotal" { total_kib = value; }
+        if name == "MemAvailable" { available_kib = value; }
+    }
+    if total_kib <= 0 || available_kib < 0 || available_kib > total_kib { return -1.0; }
+    let total:     f64 = total_kib;
+    let available: f64 = available_kib;
+    let used = (total - available) / total;
+    return used * 100.0;
+}

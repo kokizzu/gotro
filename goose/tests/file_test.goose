@@ -4,6 +4,12 @@ import L from "../L";
 import os;
 
 fn main() {
+    assert(L::PercentRAMFromMemInfo("MemFree: 10 kB\nMemAvailable: 25 kB\nMemTotal: 100 kB\n") == 75.0);
+    assert(L::PercentRAMFromMemInfo("MemTotal: 100 kB\n") == -1.0);
+    assert(L::PercentRAMFromMemInfo("MemTotal: invalid kB\nMemAvailable: 25 kB\n") == -1.0);
+    let current_ram = L::PercentRAM();
+    assert(current_ram == -1.0 || (current_ram >= 0.0 && current_ram <= 100.0));
+
     let suffix = str(time_ns());
     let path = str("/tmp/gotro-goose-file-", suffix, ".txt");
     assert(!L::FileExists(path));
