@@ -25,9 +25,9 @@ the Goose language compiler, not the unrelated Goose database migration CLI.
 | --- | --- | --- |
 | `A` | Common statically typed array helpers plus JSON and MessagePack encoding for homogeneous primitive arrays | Variable-length strings use `A::StringList`; `[]any` encoders are not ported. |
 | `B`, `C`, `I`, `F` | Boolean, character, integer, float, and date formatting helpers | Float and epoch date formatting have focused parity tests. |
-| `M` | Generic dictionary operations and JSON output for common typed maps | This is the typed counterpart to Go's `map[string]any`; it does not emulate reflection or arbitrary dynamic values. |
+| `M` | Generic dictionary operations, prefix key filtering, merging, and deterministic JSON output for common typed string-key maps | This is the typed counterpart to Go's `map[string]any`; it does not emulate reflection or arbitrary dynamic values. |
 | `L` | Basic file helpers, stderr error reporting, abort guards, and elapsed-time measurement | The Go logger configuration, caller/stack inspection, process launching, and resource metrics are not ported. |
-| `S` | Common string search, splitting, slicing, validation, formatting, identifier casing, and typed JSON array readers | Case conversion, identifier casing, and phone digit filtering currently cover ASCII only. |
+| `S` | Common string search, splitting (including predicate-based Unicode fields), slicing, validation, formatting, identifier casing, and typed JSON array readers | Case conversion, identifier casing, and phone digit filtering currently cover ASCII only. Predicate splits return the packed A::StringList type. |
 | `T` | UTC date/time formatting, Unix nanosecond conversions, current UTC clock helpers, and sleep | Local time zones, `time.Time` values, random sleep, and logging-based timing trackers are not ported. |
 | `X` | Statically typed scalar conversions and JSON output | Go's `any` type inspection, reflection, and arbitrary container conversions are not ported. |
 | `Z` | In-memory `#{key}` template rendering with a typed string dictionary | File reload and the Go renderer's alternate placeholder syntaxes/debug reporting are not ported. |

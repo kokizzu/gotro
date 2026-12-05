@@ -1,6 +1,7 @@
 import std;
 import dictionary;
 import json;
+import A from "../A";
 import M from "../M";
 
 fn main() {
@@ -12,6 +13,10 @@ fn main() {
     assert(!M::Has(numbers, "missing"));
     assert(M::GetOr(numbers, "two", 0) == 2);
     assert(M::GetOr(numbers, "missing", -1) == -1);
+    let present, present_ok = M::TryGet(numbers, "two");
+    assert(present_ok && present == 2);
+    let missing, missing_ok = M::TryGet(numbers, "missing");
+    assert(!missing_ok && missing == 0);
     let one_value = numbers.get("one");
     assert(one_value);
     if one_value { assert(one_value == 10); }
@@ -73,6 +78,37 @@ fn main() {
     M::Clear(numbers);
     assert(M::Keys(numbers).len == 0);
     assert(M::StringMapToJson(string_map).len > 0);
+    var ordered_strings = dictionary<const u8[:], const u8[:]> {};
+    M::Put(ordered_strings, "z", "last");
+    M::Put(ordered_strings, "a", "first");
+    M::Put(ordered_strings, "m", "middle");
+    assert(M::StringMapToJson(ordered_strings) == "{\"a\":\"first\",\"m\":\"middle\",\"z\":\"last\"}");
+
+    var ordered_ints = dictionary<const u8[:], i64> {};
+    M::Put(ordered_ints, "z", 3);
+    M::Put(ordered_ints, "a", 1);
+    M::Put(ordered_ints, "m", 2);
+    assert(M::StringIntMapToJson(ordered_ints) == "{\"a\":1,\"m\":2,\"z\":3}");
+
+    var prefixed = dictionary<const u8[:], i64> {};
+    M::Put(prefixed, "user:1", 1);
+    M::Put(prefixed, "user:2", 2);
+    M::Put(prefixed, "system:1", 3);
+    let user_keys = M::KeysStartedWith(prefixed, "user:");
+    assert(A::StringListLen(user_keys) == 2);
+    assert(A::StringListContains(user_keys, "user:1"));
+    assert(A::StringListContains(user_keys, "user:2"));
+
+    var merged = dictionary<const u8[:], i64> {};
+    M::Put(merged, "keep", 1);
+    M::Put(merged, "replace", 2);
+    var replacements = dictionary<const u8[:], i64> {};
+    M::Put(replacements, "replace", 20);
+    M::Put(replacements, "add", 3);
+    M::Merge(merged, replacements);
+    assert(M::GetOr(merged, "keep", 0) == 1);
+    assert(M::GetOr(merged, "replace", 0) == 20);
+    assert(M::GetOr(merged, "add", 0) == 3);
 
     print("Gotro Goose M typed map tests: ok");
 }

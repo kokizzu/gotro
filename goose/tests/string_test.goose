@@ -70,6 +70,15 @@ fn main() {
     assert(pieces.len == 4 && pieces[0] == "a" && pieces[1] == "" && pieces[2] == "b" && pieces[3] == "");
     let runes = S::Split("世界", "");
     assert(runes.len == 2 && runes[0] == "世" && runes[1] == "界");
+    let fields = S::SplitFunc("one,,two;three") { it => it == ',' || it == ';' };
+    assert(A::StringListLen(fields) == 3);
+    assert(A::StringListAt(fields, 0) == "one");
+    assert(A::StringListAt(fields, 1) == "two");
+    assert(A::StringListAt(fields, 2) == "three");
+    let unicode_fields = S::SplitFunc("Alpha世Beta") { it => it == 19990 };
+    assert(A::StringListLen(unicode_fields) == 2);
+    assert(A::StringListAt(unicode_fields, 0) == "Alpha");
+    assert(A::StringListAt(unicode_fields, 1) == "Beta");
     assert(S::Split("", "").len == 0);
     let chunks = S::SplitN("abcdefg", 3);
     assert(A::StringListLen(chunks) == 3);

@@ -40,7 +40,7 @@ goose-review:
 	bash ./scripts/goose-publish.sh review
 
 goose-commit:
-	bash ./scripts/goose-publish.sh commit "Add tested Goose core package implementations"
+	bash ./scripts/goose-publish.sh commit "Add Goose string and typed map helpers"
 
 goose-push:
 	bash ./scripts/goose-publish.sh push

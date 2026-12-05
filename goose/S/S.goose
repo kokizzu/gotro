@@ -163,6 +163,27 @@ fn Split(value: u8[:], separator: u8[:]) -> const u8[:][>..] {
     return result;
 }
 
+fn SplitFunc<F: fn(i64) -> bool>(value: u8[:]) -> A::StringList {
+    var result = A::NewStringList();
+    var segment: u8[>..] = [];
+    var offset = 0;
+    while offset < value.len {
+        let length = utf8_length(value, offset);
+        let codepoint = utf8_codepoint(value, offset, length);
+        if F(codepoint) {
+            if segment.len > 0 {
+                A::StringListPush(result, segment);
+                segment = [];
+            }
+        } else {
+            segment.append(value[offset..offset + length]);
+        }
+        offset += length;
+    }
+    if segment.len > 0 { A::StringListPush(result, segment); }
+    return result;
+}
+
 fn SplitN(value: u8[:], chunk_size: i64) -> A::StringList {
     assert(chunk_size > 0);
     var result = A::NewStringList();
@@ -525,6 +546,19 @@ fn utf8_length(value: u8[:], offset: i64) -> i64 {
     if length == 4 && first == 0xF0 && value[offset + 1] < 0x90 { return 1; }
     if length == 4 && first == 0xF4 && value[offset + 1] > 0x8F { return 1; }
     return length;
+}
+
+fn utf8_codepoint(value: u8[:], offset: i64, length: i64) -> i64 {
+    let first = value[offset];
+    if length == 1 { return first; }
+    var result: i64 = 0;
+    if length == 2 { result = first & 0x1F; }
+    else if length == 3 { result = first & 0x0F; }
+    else { result = first & 0x07; }
+    for index in 1..length {
+        result = (result << 6) | (value[offset + index] & 0x3F);
+    }
+    return result;
 }
 
 fn all_email_local(value: u8[:]) -> bool {
