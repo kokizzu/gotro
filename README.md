@@ -55,9 +55,9 @@ For newer framework `W2` can achieve `20K` rps on Ryzen3 3100 without session lo
 
 ## Goose port
 
-The Go packages remain intact. A tested Goose implementation of portable,
-statically typed helpers is available in [`goose/`](goose/README.md), with its
-coverage, differences, and commands documented there.
+The Go packages remain intact. Goose implementations and package tests are
+co-located with their matching Go packages; the coverage, differences, and
+commands are documented in [`GOOSE.md`](GOOSE.md).
 
 ## Contributors
 

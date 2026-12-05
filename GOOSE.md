@@ -1,8 +1,9 @@
 # Gotro in Goose
 
-The existing Go packages remain the primary, complete implementation. This
-directory adds a separately compiled Goose port and test programs; it does not
-replace or generate the Go sources.
+The existing Go packages remain the primary, complete implementation. Goose
+source and package test programs live beside their corresponding Go files; they
+do not replace or generate the Go sources. The root `smoke_test.goose` covers
+the Goose test runner itself.
 
 ## Commands
 
@@ -16,8 +17,9 @@ make goose-format-check
 make verify-goose-port
 ```
 
-`goose-test` checks and runs every `goose/tests/*.goose` program. The port uses
-the Goose language compiler, not the unrelated Goose database migration CLI.
+`goose-test` checks and runs every `*_test.goose` program in the ported package
+directories. The port uses the Goose language compiler, not the unrelated
+Goose database migration CLI.
 
 ## Current coverage
 

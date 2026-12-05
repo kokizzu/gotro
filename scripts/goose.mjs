@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const operation = process.argv[2];
+const moduleDirectories = ['A', 'B', 'C', 'D', 'F', 'I', 'L', 'M', 'S', 'T', 'X', 'Z'];
 
 function executableCandidates() {
   if (process.env.GOOSE_BIN) return [process.env.GOOSE_BIN];
@@ -45,29 +46,35 @@ function invoke(args) {
   if (result.status !== 0) process.exit(result.status ?? 1);
 }
 
-function testFiles(directory) {
+function gooseFiles(directory) {
   const found = [];
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
     const full = path.join(directory, entry.name);
     if (entry.isDirectory() && !entry.name.startsWith('.')) {
-      found.push(...testFiles(full));
-    } else if (entry.isFile() && entry.name.endsWith('_test.goose')) {
+      found.push(...gooseFiles(full));
+    } else if (entry.isFile() && entry.name.endsWith('.goose')) {
       found.push(path.relative(root, full));
     }
   }
   return found.sort();
 }
 
+function portFiles() {
+  const found = ['smoke_test.goose'];
+  for (const directory of moduleDirectories) {
+    found.push(...gooseFiles(path.join(root, directory)));
+  }
+  return found.sort();
+}
+
 if (operation === 'version') {
   invoke(['version']);
-} else if (operation === 'format-check') {
-  invoke(['format', '--check', 'goose']);
-} else if (operation === 'format') {
-  invoke(['format', 'goose']);
+} else if (operation === 'format-check' || operation === 'format') {
+  const flag = operation === 'format-check' ? ['--check'] : [];
+  for (const file of portFiles()) invoke(['format', ...flag, file]);
 } else if (operation === 'check' || operation === 'test') {
-  const directory = path.join(root, 'goose', 'tests');
-  const files = testFiles(directory);
-  if (files.length === 0) throw new Error('No Goose *_test.goose programs found under goose/tests');
+  const files = portFiles().filter((file) => file.endsWith('_test.goose'));
+  if (files.length === 0) throw new Error('No Goose *_test.goose programs found in the ported packages');
   for (const file of files) {
     console.log(`Goose check: ${file}`);
     invoke(['check', file]);

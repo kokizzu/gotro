@@ -32,30 +32,34 @@ allowed_paths=(
   "README.md"
   "F/Float_test.go"
   "Makefile"
-  "goose/README.md"
-  "goose/A/A.goose"
-  "goose/B/B.goose"
-  "goose/C/C.goose"
-  "goose/D/D.goose"
-  "goose/F/F.goose"
-  "goose/I/I.goose"
-  "goose/L/L.goose"
-  "goose/M/M.goose"
-  "goose/S/S.goose"
-  "goose/T/T.goose"
-  "goose/X/X.goose"
-  "goose/Z/Z.goose"
-  "goose/tests/array_test.goose"
-  "goose/tests/base63_test.goose"
-  "goose/tests/conversion_test.goose"
-  "goose/tests/database_test.goose"
+  "GOOSE.md"
+  "A/A.goose"
+  "A/Array_test.goose"
+  "B/B.goose"
+  "B/Bool_test.goose"
+  "C/C.goose"
+  "C/Char_test.goose"
+  "D/D.goose"
+  "D/Database_test.goose"
+  "F/F.goose"
+  "F/Float_test.goose"
+  "I/I.goose"
+  "I/Integer_test.goose"
+  "L/L.goose"
+  "L/File_test.goose"
+  "M/M.goose"
+  "M/Map_test.goose"
+  "S/S.goose"
+  "S/CB63_test.goose"
+  "S/String_test.goose"
+  "T/T.goose"
+  "T/Time_test.goose"
+  "X/X.goose"
+  "X/Conversion_test.goose"
+  "Z/Z.goose"
+  "Z/ZTemplate_test.goose"
+  "smoke_test.goose"
   "goose/tests/core_test.goose"
-  "goose/tests/file_test.goose"
-  "goose/tests/map_test.goose"
-  "goose/tests/smoke_test.goose"
-  "goose/tests/string_test.goose"
-  "goose/tests/template_test.goose"
-  "goose/tests/time_test.goose"
   "scripts/goose.mjs"
   "scripts/verify-goose-port.sh"
   "scripts/goose-repo-state.sh"
@@ -93,7 +97,7 @@ case "$action" in
     if [[ -z "$message" ]]; then
       package=""
       while IFS= read -r path; do
-        if [[ "$path" =~ ^goose/([A-Z])/ ]]; then
+        if [[ "$path" =~ ^([A-Z])/.*\.goose$ ]]; then
           if [[ -n "$package" && "$package" != "${BASH_REMATCH[1]}" ]]; then
             package="multiple packages"
             break
@@ -111,7 +115,7 @@ case "$action" in
           done
           ((found_symbol)) || symbols+=("$symbol")
         fi
-      done < <(git diff --cached --unified=0 -- goose)
+      done < <(git diff --cached --unified=0 -- '*.goose')
       if ((${#symbols[@]})); then
         shown="${symbols[0]}"
         extra=0
