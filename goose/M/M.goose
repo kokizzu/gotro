@@ -396,6 +396,72 @@ fn ToJsonPretty<K, V>(values: dictionary<K, V>&) -> u8[>..] {
     return pretty_json_object(ToJson(values));
 }
 
+fn IntoJson(values: dictionary<const u8[:], bool>&) -> u8[>..], bool {
+    return ToJson(values), true;
+}
+
+fn IntoMsgp(values: dictionary<const u8[:], bool>&) -> u8[>..], bool {
+    return ToMsgp(values), true;
+}
+
+fn IntoJsonPretty(values: dictionary<const u8[:], bool>&) -> u8[>..], bool {
+    return ToJsonPretty(values), true;
+}
+
+fn Pretty(values: dictionary<const u8[:], const u8[:]>&, separator: u8[:]) -> u8[>..] {
+    var result: u8[>..] = [];
+    let keys = SortedStringKeys(values);
+    for index in keys.len {
+        let key = keys[index];
+        let value = values.get(key);
+        guard value else { abort("sorted map key was not found"); }
+        result.append(key);
+        result.push(' ');
+        result.append(value);
+        if index > 0 { result.append(separator); }
+    }
+    return result;
+}
+
+fn PrettyFunc<F>(values: dictionary<const u8[:], const u8[:]>&, separator: u8[:]) -> u8[>..] {
+    var result: u8[>..] = [];
+    let keys = SortedStringKeys(values);
+    for key in keys {
+        let value = values.get(key);
+        guard value else { abort("sorted map key was not found"); }
+        result.append(key);
+        result.push(' ');
+        result.append(F(key, value));
+        if result.len > 0 { result.append(separator); }
+    }
+    return result;
+}
+
+fn scylla_append_quoted(out: u8[>..]&, value: u8[:]) {
+    for index in value.len {
+        let byte = value[index];
+        if byte == 0x27 { out.append("&apos;"); }
+        else { out.push(byte); }
+    }
+}
+
+fn ToScylla(values: dictionary<const u8[:], const u8[:]>&) -> u8[>..] {
+    var result: u8[>..] = [];
+    result.push('{');
+    let keys = SortedStringKeys(values);
+    for key in keys {
+        let value = values.get(key);
+        guard value else { abort("sorted map key was not found"); }
+        result.append("'");
+        scylla_append_quoted(result, key);
+        result.append("':'");
+        scylla_append_quoted(result, value);
+        result.append("',");
+    }
+    result.append("'':''}");
+    return result;
+}
+
 fn ToMsgp(values: dictionary<const u8[:], const u8[:]>&) -> u8[>..] { return StringMapToMsgp(values); }
 fn ToMsgp(values: dictionary<const u8[:], i64>&) -> u8[>..] { return StringIntMapToMsgp(values); }
 fn ToMsgp(values: dictionary<const u8[:], bool>&) -> u8[>..] { return StringBoolMapToMsgp(values); }

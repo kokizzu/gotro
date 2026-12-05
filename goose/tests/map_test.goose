@@ -5,6 +5,10 @@ import json;
 import A from "../A";
 import M from "../M";
 
+fn pretty_identity(key: u8[:], value: u8[:]) -> u8[:] {
+    return value;
+}
+
 fn main() {
     var numbers = dictionary<const u8[:], i64> {};
     assert(M::Put(numbers, "one", 1));
@@ -143,6 +147,27 @@ fn main() {
     let sorted_string_keys = M::SortedKeys(ordered_strings);
     assert(sorted_string_keys.len == 3 && sorted_string_keys[0] == "a" && sorted_string_keys[1] == "m" && sorted_string_keys[2] == "z");
     assert(M::ToJsonPretty(ordered_strings) == "{\n  \"a\": \"first\",\n  \"m\": \"middle\",\n  \"z\": \"last\"\n}");
+
+    var display_strings = dictionary<const u8[:], const u8[:]> {};
+    M::Put(display_strings, "b", "2");
+    M::Put(display_strings, "a", "1");
+    assert(M::Pretty(display_strings, ",") == "a 1b 2,");
+    assert(M::PrettyFunc(display_strings, ",", pretty_identity) == "a 1,b 2,");
+    var scylla_strings = dictionary<const u8[:], const u8[:]> {};
+    M::Put(scylla_strings, "z'", "O'K");
+    M::Put(scylla_strings, "a", "v");
+    assert(M::ToScylla(scylla_strings) == "{'a':'v','z&apos;':'O&apos;K','':''}");
+    let empty_strings = dictionary<const u8[:], const u8[:]> {};
+    assert(M::Pretty(empty_strings, ",") == "");
+    assert(M::PrettyFunc(empty_strings, ",", pretty_identity) == "");
+    assert(M::ToScylla(empty_strings) == "{'':''}");
+
+    let into_json, into_json_ok = M::IntoJson(boolean_values);
+    assert(into_json_ok && into_json == M::ToJson(boolean_values));
+    let into_msgp, into_msgp_ok = M::IntoMsgp(boolean_values);
+    assert(into_msgp_ok && into_msgp == M::ToMsgp(boolean_values));
+    let into_pretty, into_pretty_ok = M::IntoJsonPretty(boolean_values);
+    assert(into_pretty_ok && into_pretty == M::ToJsonPretty(boolean_values));
 
     var ordered_ints = dictionary<const u8[:], i64> {};
     M::Put(ordered_ints, "z", 3);
