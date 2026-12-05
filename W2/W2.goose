@@ -1,0 +1,431 @@
+import std;
+import A from "../A";
+import http from "github.com/kaitk/goose-http@v0.5.10";
+
+namespace W2;
+
+// StructField describes a statically known field for API documentation and
+// generated route metadata. Goose requires these declarations explicitly;
+// unlike the Go implementation, this module does not inspect Go ASTs.
+struct StructField {
+    Name:    const u8[:],
+    Type:    const u8[:],
+    Tags:    const u8[:],
+    Comment: const u8[:],
+    IsArray: bool,
+    IsMap:   bool,
+}
+
+struct ErrorSpec {
+    Code:    i64,
+    Message: const u8[:],
+}
+
+struct RouteSpec {
+    Name:         const u8[:],
+    Method:       const u8[:],
+    Path:         const u8[:],
+    Handler:      const u8[:],
+    InputFields:  const StructField[:],
+    OutputFields: const StructField[:],
+    Reads:        const u8[:][:],
+    Writes:       const u8[:][:],
+    Statistics:   const u8[:][:],
+    Dependencies: const u8[:][:],
+    Errors:       const ErrorSpec[:],
+}
+
+struct ModelSpec {
+    Name:   const u8[:],
+    Fields: const StructField[:],
+}
+
+struct GeneratorConfig {
+    ProjectName:  const u8[:],
+    ApiPrefix:    const u8[:],
+    UpdatedAt:    i64,
+    Port:         i64,
+    Routes:       const RouteSpec[:],
+    Models:       const ModelSpec[:],
+    ThirdParties: const u8[:][:],
+}
+
+fn LowerFirstLetter(value: const u8[:]) -> u8[>..] {
+    if value.len == 0 { return []; }
+    var result: u8[>..] = [];
+    for index in value.len {
+        if index == 0 && value[index] >= 'A' && value[index] <= 'Z' {
+            result.push(value[index] + ('a' - 'A'));
+        } else {
+            result.push(value[index]);
+        }
+    }
+    return result;
+}
+
+fn ApiComment(field: StructField) -> u8[>..] {
+    if field.Comment.len == 0 {
+        if field.Type.len == 0 { return []; }
+        return str("// ", field.Type);
+    }
+    return str("//", field.Type, " | ", field.Comment);
+}
+
+fn RouteParameterNames(path: const u8[:]) -> A::StringList {
+    var result = A::NewStringList();
+    var start = 0;
+    while start < path.len {
+        if path[start] != '/' { start += 1; continue; }
+        start += 1;
+        var end = start;
+        while end < path.len && path[end] != '/' { end += 1; }
+        if end > start + 1 && path[start] == ':' {
+            A::StringListPush(result, path[start + 1..end]);
+        }
+        start = end;
+    }
+    return result;
+}
+
+fn RouteParameterSegment(path: const u8[:], name: const u8[:]) -> i64 {
+    var start = 0;
+    // Go's strings.Split retains the leading empty segment of a slash path.
+    var segment = 1;
+    while start < path.len {
+        if path[start] != '/' { start += 1; continue; }
+        start += 1;
+        var end = start;
+        while end < path.len && path[end] != '/' { end += 1; }
+        if end > start + 1 && path[start] == ':' && path[start + 1..end] == name {
+            return segment;
+        }
+        segment += 1;
+        start = end;
+    }
+    return -1;
+}
+
+// RouteMatches and RouteParam deliberately delegate path validation,
+// percent-encoding rules, method handling, and parameter matching to the
+// same goose-http router used by the benchmark server.
+fn RouteMatches(req: const http::Request&, method: const u8[:], path: const u8[:]) -> bool {
+    var router = http::router(req);
+    let actual_method = if method == "*" { req.method } else { method };
+    return http::on(router, actual_method, path);
+}
+
+fn RouteParam(req: const http::Request&, method: const u8[:], path: const u8[:], name: const u8[:]) -> u8[>..] {
+    var router = http::router(req);
+    let actual_method = if method == "*" { req.method } else { method };
+    if http::on(router, actual_method, path) { return str(http::param(router, name)); }
+    return "";
+}
+
+fn FindModel(models: const ModelSpec[:], name: const u8[:]) -> i64 {
+    for index in models.len {
+        if models[index].Name == name { return index; }
+    }
+    return -1;
+}
+
+fn FieldDefault(field: StructField) -> u8[:], bool {
+    if field.IsArray { return "[]", true; }
+    if field.IsMap { return "{key: 'value'}", true; }
+    if field.Type == "string" || find(field.Tags, ",string") >= 0 { return "''", true; }
+    if field.Type == "bool" { return "false", true; }
+    if field.Type == "float32" || field.Type == "float64" { return "0.0", true; }
+    return "0", true;
+}
+
+fn append_js_string(output: u8[>..]&, value: u8[:]) {
+    output.push('"');
+    for byte in value {
+        if byte == '"' || byte == '\\' { output.push('\\'); output.push(byte); }
+        else if byte == '\n' { output.append("\\n"); }
+        else if byte == '\r' { output.append("\\r"); }
+        else if byte == '\t' { output.append("\\t"); }
+        else { output.push(byte); }
+    }
+    output.push('"');
+}
+
+fn append_indent(output: u8[>..]&, depth: i64) {
+    for _ in (depth * 2) { output.push(' '); }
+}
+
+fn append_field_value(output: u8[>..]&, field: StructField, models: const ModelSpec[:], depth: i64) {
+    let model_index = FindModel(models, field.Type);
+    if model_index < 0 {
+        let value, _ = FieldDefault(field);
+        output.append(value);
+        return;
+    }
+
+    if field.IsArray { output.append("[{\n"); }
+    else { output.append("{\n"); }
+    let fields = models[model_index].Fields;
+    for index in fields.len {
+        if fields[index].Name == "Adapter" { continue; }
+        append_indent(output, depth + 1);
+        output.append(LowerFirstLetter(fields[index].Name));
+        output.append(": ");
+        let nested, _ = FieldDefault(fields[index]);
+        output.append(nested);
+        output.push(',');
+        let comment = ApiComment(fields[index]);
+        if comment.len > 0 { output.append(" "); output.append(comment); }
+        output.push('\n');
+    }
+    append_indent(output, depth);
+    if field.IsArray { output.append("}]"); }
+    else { output.push('}'); }
+}
+
+fn append_fields(output: u8[>..]&, fields: const StructField[:], models: const ModelSpec[:], depth: i64) {
+    for index in fields.len {
+        append_indent(output, depth);
+        output.append(LowerFirstLetter(fields[index].Name));
+        output.append(": ");
+        append_field_value(output, fields[index], models, depth);
+        output.push(',');
+        let comment = ApiComment(fields[index]);
+        if comment.len > 0 { output.append(" "); output.append(comment); }
+        output.push('\n');
+    }
+}
+
+fn append_string_list(output: u8[>..]&, values: const u8[:][:], depth: i64) {
+    for index in values.len {
+        append_indent(output, depth);
+        append_js_string(output, values[index]);
+        output.append(",\n");
+    }
+}
+
+fn BuildApiDocs(config: GeneratorConfig) -> u8[>..] {
+    var output: u8[>..] = [];
+    output.append("// Generated from the typed Goose route descriptors for ");
+    format(output, config.ProjectName);
+    output.append(".\nexport const LastUpdatedAt = ");
+    format(output, config.UpdatedAt);
+    output.append("\nexport const APIs = {\n");
+    for route_index in config.Routes.len {
+        let route = config.Routes[route_index];
+        output.append("  ");
+        format(output, route.Name);
+        output.append(": {\n    in: {\n");
+        append_fields(output, route.InputFields, config.Models, 3);
+        output.append("    },\n    out: {\n");
+        append_fields(output, route.OutputFields, config.Models, 3);
+        output.append("    },\n    read: [\n");
+        append_string_list(output, route.Reads, 3);
+        output.append("    ],\n    write: [\n");
+        append_string_list(output, route.Writes, 3);
+        output.append("    ],\n    stat: [\n");
+        append_string_list(output, route.Statistics, 3);
+        output.append("    ],\n    deps: [\n");
+        append_string_list(output, route.Dependencies, 3);
+        output.append("    ],\n    err: [\n");
+        for error_index in route.Errors.len {
+            append_indent(output, 3);
+            output.push('[');
+            format(output, route.Errors[error_index].Code);
+            output.append(", ");
+            append_js_string(output, route.Errors[error_index].Message);
+            output.append("],\n");
+        }
+        output.append("    ],\n  },\n");
+    }
+    output.append("}\n");
+    return output;
+}
+
+fn BuildWebRoutes(config: GeneratorConfig) -> u8[>..] {
+    var output: u8[>..] = [];
+    output.append("import http from \"github.com/kaitk/goose-http@v0.5.10\";\n\n");
+    output.append("inline fn w2_route(req: const http::Request&, body: const u8[:], out: http::Reply) {\n");
+    output.append("    var r = http::router(req);\n");
+    if config.Routes.len == 0 {
+        output.append("    http::otherwise(r, out);\n");
+    } else {
+        for route_index in config.Routes.len {
+            let route = config.Routes[route_index];
+            let full_path = str(config.ApiPrefix, route.Path);
+            output.append(if route_index == 0 { "    if " } else { "    else if " });
+            if route.Method == "*" {
+                output.append("http::on(r, req.method, ");
+                append_js_string(output, full_path);
+                output.append(") {\n");
+            } else {
+                output.append("http::on(r, ");
+                append_js_string(output, route.Method);
+                output.append(", ");
+                append_js_string(output, full_path);
+                output.append(") {\n");
+            }
+            output.append("        ");
+            output.append(route.Handler);
+            output.append("(req, body, out, r);\n    }\n");
+        }
+        output.append("    else { http::otherwise(r, out); }\n");
+    }
+    output.append("}\n\n");
+    output.append("thread_fn worker(cfg: http::Config) {\n");
+    output.append("    let err = http::serve(cfg, w2_route);\n");
+    output.append("    http::report(err);\n}\n\n");
+    output.append("fn main() {\n    http::exit_on_error(http::stop_on_signals());\n");
+    output.append("    http::run(http::Config { port: ");
+    format(output, config.Port);
+    output.append(", .. }, worker);\n}\n");
+    return output;
+}
+
+fn BuildCliArgs(config: GeneratorConfig) -> u8[>..] {
+    var output: u8[>..] = [];
+    output.append("import std;\n\nfn cliArgsRunner(args: const u8[:][:]) {\n");
+    output.append("    if args.len == 0 { return; }\n");
+    for route_index in config.Routes.len {
+        let route = config.Routes[route_index];
+        output.append(if route_index == 0 { "    if " } else { "    else if " });
+        output.append("args[0] == ");
+        append_js_string(output, route.Name);
+        output.append(" {\n        ");
+        output.append(route.Handler);
+        output.append("Cli(args[1..]);\n    }\n");
+    }
+    output.append("}\n");
+    return output;
+}
+
+fn GraphqlModelName(name: const u8[:]) -> u8[>..] {
+    var output: u8[>..] = [];
+    if name.len > 0 && name[0] >= '0' && name[0] <= '9' { output.push('_'); }
+    for index in name.len {
+        let byte = name[index];
+        if (byte >= 'a' && byte <= 'z') || (byte >= 'A' && byte <= 'Z') ||
+            (byte >= '0' && byte <= '9') || byte == '_' { output.push(byte); }
+        else { output.push('_'); }
+    }
+    return output;
+}
+
+fn graphql_type(field: StructField, models: const ModelSpec[:]) -> u8[>..] {
+    var output: u8[>..] = [];
+    let model_index = FindModel(models, field.Type);
+    if field.IsMap { output.append("String"); }
+    else if model_index >= 0 { output.append(GraphqlModelName(models[model_index].Name)); }
+    else if field.Type == "string" { output.append("String"); }
+    else if field.Type == "bool" { output.append("Boolean"); }
+    else if field.Type == "float32" || field.Type == "float64" { output.append("Float"); }
+    else if (field.Type == "int" || field.Type == "int32" || field.Type == "int64" ||
+        field.Type == "uint" || field.Type == "uint32" || field.Type == "uint64") &&
+        (ends_with(field.Name, "Id") || ends_with(field.Name, "By")) { output.append("ID"); }
+    else if field.Type == "int" || field.Type == "int32" || field.Type == "int64" ||
+        field.Type == "uint" || field.Type == "uint32" || field.Type == "uint64" { output.append("Int"); }
+    else { output.append("String"); }
+    if field.IsArray {
+        var wrapped: u8[>..] = [];
+        wrapped.push('[');
+        wrapped.append(output);
+        wrapped.push(']');
+        return wrapped;
+    }
+    if field.IsMap { return "String"; }
+    return output;
+}
+
+fn BuildGraphqlSDL(config: GeneratorConfig) -> u8[>..] {
+    var output: u8[>..] = [];
+    output.append("# Goose W2 emits GraphQL SDL; resolver/runtime wiring remains application-owned.\n");
+    var query_count = 0;
+    var mutation_count = 0;
+    for route_index in config.Routes.len {
+        if config.Routes[route_index].Writes.len > 0 { mutation_count += 1; }
+        else { query_count += 1; }
+    }
+    output.append("type Query {\n");
+    if query_count == 0 { output.append("  _empty: Boolean\n"); }
+    for route_index in config.Routes.len {
+        let route = config.Routes[route_index];
+        if route.Writes.len > 0 { continue; }
+        output.append("  ");
+        output.append(route.Name);
+        output.push('(');
+        for field_index in route.InputFields.len {
+            let field = route.InputFields[field_index];
+            if field_index > 0 { output.append(", "); }
+            output.append(LowerFirstLetter(field.Name));
+            output.append(": ");
+            output.append(graphql_type(field, config.Models));
+        }
+        output.append("): ");
+        output.append(route.Name);
+        output.append("Out!\n");
+    }
+    output.append("}\n");
+    if mutation_count > 0 {
+        output.append("\ntype Mutation {\n");
+        for route_index in config.Routes.len {
+            let route = config.Routes[route_index];
+            if route.Writes.len == 0 { continue; }
+            output.append("  ");
+            output.append(route.Name);
+            output.push('(');
+            for field_index in route.InputFields.len {
+                let field = route.InputFields[field_index];
+                if field_index > 0 { output.append(", "); }
+                output.append(LowerFirstLetter(field.Name));
+                output.append(": ");
+                output.append(graphql_type(field, config.Models));
+            }
+            output.append("): ");
+            output.append(route.Name);
+            output.append("Out!\n");
+        }
+        output.append("}\n");
+    }
+    for route_index in config.Routes.len {
+        let route = config.Routes[route_index];
+        output.append("\ntype ");
+        output.append(route.Name);
+        output.append("Out {\n");
+        for field_index in route.OutputFields.len {
+            let field = route.OutputFields[field_index];
+            output.append("  ");
+            output.append(LowerFirstLetter(field.Name));
+            output.append(": ");
+            output.append(graphql_type(field, config.Models));
+            output.push('\n');
+        }
+        output.append("}\n");
+    }
+    for model_index in config.Models.len {
+        let model = config.Models[model_index];
+        output.append("\ntype ");
+        output.append(GraphqlModelName(model.Name));
+        output.append(" {\n");
+        for field_index in model.Fields.len {
+            let field = model.Fields[field_index];
+            if field.Name == "Adapter" { continue; }
+            output.append("  ");
+            output.append(LowerFirstLetter(field.Name));
+            output.append(": ");
+            output.append(graphql_type(field, config.Models));
+            output.push('\n');
+        }
+        output.append("}\n");
+    }
+    return output;
+}
+
+fn GenerateGooseHttpAndCli(config: GeneratorConfig, web_path: const u8[:], cli_path: const u8[:]) -> bool {
+    return write_file(web_path, BuildWebRoutes(config)) && write_file(cli_path, BuildCliArgs(config));
+}
+
+fn GenerateApiDocs(config: GeneratorConfig, path: const u8[:]) -> bool {
+    return write_file(path, BuildApiDocs(config));
+}
+
+fn GenerateGraphqlSDL(config: GeneratorConfig, path: const u8[:]) -> bool {
+    return write_file(path, BuildGraphqlSDL(config));
+}

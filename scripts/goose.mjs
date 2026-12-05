@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const operation = process.argv[2];
-const moduleDirectories = ['A', 'B', 'C', 'D', 'F', 'I', 'L', 'M', 'S', 'T', 'X', 'Z'];
+const moduleDirectories = ['A', 'B', 'C', 'D', 'F', 'I', 'L', 'M', 'S', 'T', 'W2', 'X', 'Z'];
 
 function executableCandidates() {
   if (process.env.GOOSE_BIN) return [process.env.GOOSE_BIN];
@@ -69,6 +69,8 @@ function portFiles() {
 
 if (operation === 'version') {
   invoke(['version']);
+} else if (operation === 'fetch') {
+  invoke(['fetch', 'W2/W2_test.goose']);
 } else if (operation === 'format-check' || operation === 'format') {
   const flag = operation === 'format-check' ? ['--check'] : [];
   for (const file of portFiles()) invoke(['format', ...flag, file]);
@@ -86,5 +88,5 @@ if (operation === 'version') {
     }
   }
 } else {
-  throw new Error('Usage: make goose-version | goose-check | goose-test | goose-format | goose-format-check');
+  throw new Error('Usage: make goose-version | goose-fetch | goose-check | goose-test | goose-format | goose-format-check');
 }

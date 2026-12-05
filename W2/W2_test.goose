@@ -1,0 +1,120 @@
+import std;
+import http from "github.com/kaitk/goose-http@v0.5.10";
+import A from "../A";
+import W2 from "../W2";
+
+fn main() {
+    let params = W2::RouteParameterNames("/login/:userId/:encodedId");
+    assert(A::StringListLen(params) == 2);
+    assert(A::StringListAt(params, 0) == "userId");
+    assert(A::StringListAt(params, 1) == "encodedId");
+    assert(W2::RouteParameterSegment("/login/:userId/:encodedId", "userId") == 2);
+    assert(W2::RouteParameterSegment("/login/:userId/:encodedId", "missing") == -1);
+
+    let request_text = "GET /users/42 HTTP/1.1\r\nHost: example.test\r\n\r\n";
+    let req, status = http::parse(request_text);
+    assert(status == 200);
+    assert(W2::RouteMatches(req, "GET", "/users/:id"));
+    assert(W2::RouteParam(req, "GET", "/users/:id", "id") == "42");
+    assert(!W2::RouteMatches(req, "POST", "/users/:id"));
+    assert(W2::RouteParam(req, "POST", "/users/:id", "id").len == 0);
+
+    var inputs: W2::StructField[>..] = [];
+    inputs.push(W2::StructField { Name: "UserId", Type: "uint64", Tags: "json:\",string\"", Comment: "path id", .. });
+    inputs.push(W2::StructField { Name: "Name", Type: "string", .. });
+    inputs.push(W2::StructField { Name: "Tags", Type: "[]string", IsArray: true, .. });
+    inputs.push(W2::StructField { Name: "Metadata", Type: "map[string]string", IsMap: true, .. });
+    var outputs: W2::StructField[>..] = [];
+    outputs.push(W2::StructField { Name: "Ok", Type: "bool", .. });
+    outputs.push(W2::StructField { Name: "Profile", Type: "rqAuth.User", .. });
+    var model_fields: W2::StructField[>..] = [];
+    model_fields.push(W2::StructField { Name: "DisplayName", Type: "string", .. });
+    model_fields.push(W2::StructField { Name: "Adapter", Type: "any", .. });
+    var reads: const u8[:][>..] = [];
+    reads.push("Auth.Users");
+    var writes: const u8[:][>..] = [];
+    writes.push("Auth.Users");
+    var stats: const u8[:][>..] = [];
+    stats.push("Auth.LoginStat");
+    var dependencies: const u8[:][>..] = [];
+    dependencies.push("mailer");
+    var errors: W2::ErrorSpec[>..] = [];
+    errors.push(W2::ErrorSpec { Code: 400, Message: "bad request" });
+    let route = W2::RouteSpec {
+        Name:         "Login",
+        Method:       "*",
+        Path:         "/login/:userId",
+        Handler:      "handleLogin",
+        InputFields:  inputs,
+        OutputFields: outputs,
+        Reads:        reads,
+        Writes:       writes,
+        Statistics:   stats,
+        Dependencies: dependencies,
+        Errors:       errors,
+    };
+    var routes: W2::RouteSpec[>..] = [];
+    routes.push(route);
+    var models: W2::ModelSpec[>..] = [];
+    models.push(W2::ModelSpec { Name: "rqAuth.User", Fields: model_fields });
+    var third_parties: const u8[:][>..] = [];
+    third_parties.push("mailer");
+    let config = W2::GeneratorConfig {
+        ProjectName:  "gotro",
+        ApiPrefix:    "/api",
+        UpdatedAt:    1700000000,
+        Port:         8080,
+        Routes:       routes,
+        Models:       models,
+        ThirdParties: third_parties,
+    };
+
+    let docs = W2::BuildApiDocs(config);
+    assert(find(docs, "LastUpdatedAt = 1700000000") >= 0);
+    assert(find(docs, "Login: {") >= 0);
+    assert(find(docs, "userId: '', //uint64 | path id") >= 0);
+    assert(find(docs, "userId: '' //uint64 | path id,") == -1);
+    assert(find(docs, "tags: [], // []string") >= 0);
+    assert(find(docs, "metadata: {key: 'value'}, // map[string]string") >= 0);
+    assert(find(docs, "profile: {") >= 0);
+    assert(find(docs, "displayName: '', // string") >= 0);
+    assert(find(docs, "\"Auth.Users\"") >= 0);
+    assert(find(docs, "\"Auth.LoginStat\"") >= 0);
+    assert(find(docs, "\"mailer\"") >= 0);
+    assert(find(docs, "[400, \"bad request\"]") >= 0);
+
+    let web = W2::BuildWebRoutes(config);
+    assert(find(web, "github.com/kaitk/goose-http@v0.5.10") >= 0);
+    assert(find(web, "http::on(r, req.method, \"/api/login/:userId\")") >= 0);
+    assert(find(web, "handleLogin(req, body, out, r);") >= 0);
+    assert(find(web, "http::otherwise(r, out);") >= 0);
+    assert(find(web, "inline fn w2_route(req: const http::Request&") >= 0);
+    assert(find(web, "http::serve(cfg, w2_route)") >= 0);
+
+    let cli = W2::BuildCliArgs(config);
+    assert(find(cli, "args[0] == \"Login\"") >= 0);
+    assert(find(cli, "handleLoginCli(args[1..]);") >= 0);
+
+    let graphql = W2::BuildGraphqlSDL(config);
+    assert(find(graphql, "type Mutation {") >= 0);
+    assert(find(graphql, "Login(userId: ID, name: String, tags: [String], metadata: String): LoginOut!") >= 0);
+    assert(find(graphql, "type LoginOut {") >= 0);
+    assert(find(graphql, "profile: rqAuth_User") >= 0);
+    assert(find(graphql, "type rqAuth_User {") >= 0);
+    assert(find(graphql, "displayName: String") >= 0);
+
+    var no_routes: W2::RouteSpec[>..] = [];
+    var no_models: W2::ModelSpec[>..] = [];
+    let empty_config = W2::GeneratorConfig { Routes: no_routes, Models: no_models, .. };
+    let empty_web = W2::BuildWebRoutes(empty_config);
+    assert(find(empty_web, "http::otherwise(r, out);") >= 0);
+    assert(find(empty_web, "else { http::otherwise") == -1);
+    let empty_graphql = W2::BuildGraphqlSDL(empty_config);
+    assert(find(empty_graphql, "_empty: Boolean") >= 0);
+
+    assert(W2::LowerFirstLetter("UserId") == "userId");
+    assert(W2::ApiComment(W2::StructField { Type: "int64", .. }) == "// int64");
+    assert(W2::ApiComment(W2::StructField { Type: "int64", Comment: "id", .. }) == "//int64 | id");
+    assert(W2::GraphqlModelName("rqAuth.User") == "rqAuth_User");
+    print("Gotro Goose W2 tests: ok");
+}

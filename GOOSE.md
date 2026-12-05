@@ -11,15 +11,18 @@ Run these from the repository root:
 
 ```text
 make goose-version
+make goose-fetch
 make goose-check
 make goose-test
 make goose-format-check
 make verify-goose-port
 ```
 
-`goose-test` checks and runs every `*_test.goose` program in the ported package
-directories. The port uses the Goose language compiler, not the unrelated
-Goose database migration CLI.
+`goose-fetch` fetches the W2 test's pinned `goose-http` dependency. Both
+`goose-check` and `goose-test` run it as a prerequisite. `goose-test` checks and
+runs every `*_test.goose` program in the ported package directories. The port
+uses the Goose language compiler, not the unrelated Goose database migration
+CLI.
 
 ## Current coverage
 
@@ -32,8 +35,8 @@ Goose database migration CLI.
 | `L` | Basic file helpers, stderr error reporting, abort guards, elapsed-time measurement, and RAM usage parsing from Linux `/proc/meminfo` | CPU usage metrics, the Go logger configuration, caller/stack inspection, and process launching remain Go-only. |
 | `S` | Common string search, splitting (including predicate-based Unicode fields), slicing, validation, formatting, identifier casing, CB63 encoding/decoding/random generation, legacy quoting helpers, secure password generation, typed JSON/MessagePack array readers, and strict string-to-string map readers | Case conversion, identifier casing, and phone digit filtering currently cover ASCII only. Predicate splits return the packed A::StringList type. JSON convenience readers are strict; Go's `json5b` extensions are not accepted. MessagePack readers require one complete array or string map with no trailing bytes. `RandomCB63` uses OS entropy for each chunk but omits the Go process-local atomic-counter suffix, so multi-chunk output is not guaranteed unique. XXH3 is not ported. The legacy Z* quoting format is not a safe substitute for bound SQL parameters. |
 | `T` | UTC date/time formatting, human-readable dates, age calculations, Unix nanosecond conversions, current UTC clock helpers, sleep, random sleep, and closure-based elapsed-time tracking | Local time zones and `time.Time` values are not ported. |
+| `W2` | Typed route descriptors, HTTP route matching and parameter extraction using `goose-http` v0.5.10, Goose HTTP server source generation, CLI dispatch source generation, API JavaScript docs, and GraphQL SDL generation | Route/model metadata, call dependencies, errors, statistics, and handler names are provided explicitly because Goose has no Go AST/reflection equivalent. Generated handlers receive the raw request, body, response, and matched router. GraphQL runtime/resolvers and Go/Fiber domain invocation remain application-owned. |
 | `W` | Not ported | HTTP requests/responses, Fiber server and middleware, sessions, and mail transport depend on runtime services and libraries unavailable in this Goose subset. |
-| `W2` | Not ported | The Go source generator and generated Fiber/CLI/API surfaces depend on Go type inspection and Go-specific build tooling. |
 | `X` | Statically typed scalar conversions and JSON output | Go's `any` type inspection, reflection, and arbitrary container conversions are not ported. |
 | `Z` | `TemplateChain` construction from strings or files, reparsing from a source string, explicit reload, rendering and byte-buffer helpers for `#{key}`, `/*!key*/`, `[/*key*/]`, and `{/*key*/}` markers, plus stateless file rendering with typed string dictionaries | Auto-refresh checks the file on each render instead of comparing modification times. Dynamic `any` template values remain unsupported. |
 
@@ -41,6 +44,15 @@ The remaining Go-only exports depend on facilities outside this typed subset:
 database and web services, reflection-based ORM and struct conversion, dynamic
 `any` JSON/MessagePack decoding, caller/process introspection, AES and password
 hashing, XXH3, and cached template chains.
+
+The Goose W2 port uses the HTTP/router API in `github.com/kaitk/goose-http`
+`v0.5.10`, the same pinned version used by the local WebSocket benchmark. Unlike
+the Go generator, W2 route descriptors are declared explicitly in Goose code;
+they are not inferred from Go source files. Route handlers are Goose functions
+with signature `(req: const http::Request&, body: const u8[:], out: http::Reply,
+router: http::Router&)`; they can use `http::param` for matched path values.
+The CLI output expects a sibling `<handler>Cli(args: const u8[:][:])` function.
+The GraphQL output is portable SDL rather than a Go resolver implementation.
 
 Goose dictionaries require fixed-size key and value types. Use a concrete type
 such as `dictionary<const u8[:], i64>` or `dictionary<const u8[:], bool>`;

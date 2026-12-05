@@ -54,6 +54,8 @@ allowed_paths=(
   "S/String_test.goose"
   "T/T.goose"
   "T/Time_test.goose"
+  "W2/W2.goose"
+  "W2/W2_test.goose"
   "X/X.goose"
   "X/Conversion_test.goose"
   "Z/Z.goose"
@@ -74,7 +76,14 @@ case "$action" in
       echo "Refusing to stage: the index already contains changes." >&2
       exit 1
     fi
-    git add -- "${allowed_paths[@]}"
+    stage_paths=()
+    for allowed in "${allowed_paths[@]}"; do
+      if [[ -e "$allowed" || -L "$allowed" ]] || git ls-files --error-unmatch -- "$allowed" >/dev/null 2>&1; then
+        stage_paths+=("$allowed")
+      fi
+    done
+    ((${#stage_paths[@]})) || { echo "Refusing to stage: no allowed paths exist." >&2; exit 1; }
+    git add -- "${stage_paths[@]}"
     git diff --cached --check
     git status --short
     git diff --cached --stat
@@ -97,7 +106,7 @@ case "$action" in
     if [[ -z "$message" ]]; then
       package=""
       while IFS= read -r path; do
-        if [[ "$path" =~ ^([A-Z])/.*\.goose$ ]]; then
+        if [[ "$path" =~ ^([A-Z][A-Z0-9]*)/.*\.goose$ ]]; then
           if [[ -n "$package" && "$package" != "${BASH_REMATCH[1]}" ]]; then
             package="multiple packages"
             break
