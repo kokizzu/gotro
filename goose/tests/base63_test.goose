@@ -14,9 +14,11 @@ fn main() {
     let one, one_ok = S::DecodeCB63("0");
     let max_digit, max_digit_ok = S::DecodeCB63("z");
     let wide, wide_ok = S::DecodeCB63("Ezzzzzzzzzz");
+    let wrapped, wrapped_ok = S::DecodeCB63("zzzzzzzzzzz");
     assert(one_ok && one == 1);
     assert(max_digit_ok && max_digit == 63);
     assert(wide_ok && wide == 18446744073709551615);
+    assert(wrapped_ok && wrapped == 18446744073709551615);
 
     let empty, empty_ok = S::DecodeCB63("");
     let padded, padded_ok = S::DecodeCB63("--0");

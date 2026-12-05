@@ -40,7 +40,7 @@ goose-review:
 	bash ./scripts/goose-publish.sh review
 
 goose-commit:
-	bash ./scripts/goose-publish.sh commit "Add Goose CB63 encoding and decoding"
+	bash ./scripts/goose-publish.sh commit "Verify Goose CB63 overflow behavior"
 
 goose-push:
 	bash ./scripts/goose-publish.sh push
