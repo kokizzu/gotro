@@ -40,7 +40,7 @@ goose-review:
 	bash ./scripts/goose-publish.sh review
 
 goose-commit:
-	bash ./scripts/goose-publish.sh commit "Add secure Goose password generation"
+	bash ./scripts/goose-publish.sh commit "Port Goose string quoting and D IN helpers"
 
 goose-push:
 	bash ./scripts/goose-publish.sh push

@@ -601,3 +601,99 @@ fn is_ascii_space(value: u8) -> bool {
 fn QQ(value: u8[:]) -> u8[>..] {
     return str("\"", value, "\"");
 }
+
+fn BT(value: u8[:]) -> u8[>..] {
+    return str("`", value, "`");
+}
+
+fn ZB(value: bool) -> u8[>..] {
+    return str("'", value, "'");
+}
+
+fn ZI(value: i64) -> u8[>..] {
+    return str("'", value, "'");
+}
+
+fn ZU(value: u64) -> u8[>..] {
+    return str("'", value, "'");
+}
+
+fn ZZ(value: u8[:]) -> u8[>..] {
+    return str("\"", Replace(Trim(value), "\"", "&quot;"), "\"");
+}
+
+fn Z(value: u8[:]) -> u8[>..] {
+    let step1 = Replace(Trim(value), "<", "&lt;");
+    let step2 = Replace(step1, ">", "&gt;");
+    let step3 = Replace(step2, "'", "&apos;");
+    let step4 = Replace(step3, "\"", "&quot;");
+    let step5 = Replace(step4, "\\", "\\\\");
+    return str("'", step5, "'");
+}
+
+fn ZS(value: u8[:]) -> u8[>..] {
+    let step1 = Replace(value, "<", "&lt;");
+    let step2 = Replace(step1, ">", "&gt;");
+    let step3 = Replace(step2, "'", "&apos;");
+    let step4 = Replace(step3, "\"", "&quot;");
+    let step5 = Replace(step4, "\\", "\\\\");
+    return str("'", step5, "'");
+}
+
+fn ZLIKE(value: u8[:]) -> u8[>..] {
+    let step1 = Replace(Trim(value), "<", "&lt;");
+    let step2 = Replace(step1, ">", "&gt;");
+    let step3 = Replace(step2, "'", "&apos;");
+    let step4 = Replace(step3, "\"", "&quot;");
+    let step5 = Replace(step4, "\\", "\\\\");
+    let step6 = Replace(step5, "%", "\\%");
+    return str("'%", step6, "%'");
+}
+
+fn ZJLIKE(value: u8[:]) -> u8[>..] {
+    let step1 = Replace(Trim(value), "<", "&lt;");
+    let step2 = Replace(step1, ">", "&gt;");
+    let step3 = Replace(step2, "'", "&apos;");
+    let step4 = Replace(step3, "\\", "\\\\");
+    let step5 = Replace(step4, "%", "\\%");
+    return str("'%", step5, "%'");
+}
+
+fn XSS(value: u8[:]) -> u8[>..] {
+    let step1 = Replace(Trim(value), "<", "&lt;");
+    let step2 = Replace(step1, ">", "&gt;");
+    let step3 = Replace(step2, "'", "&apos;");
+    return Replace(step3, "\"", "&quot;");
+}
+
+fn ZJ(value: u8[:]) -> u8[>..] {
+    let step1 = Replace(value, "\\", "\\\\");
+    let step2 = Replace(step1, "\r", "\\r");
+    let step3 = Replace(step2, "\n", "\\n");
+    let step4 = Replace(step3, "'", "\\'");
+    return str("'", step4, "'");
+}
+
+fn ZJJ(value: u8[:]) -> u8[>..] {
+    let step1 = Replace(value, "\\", "\\\\");
+    let step2 = Replace(step1, "\r", "\\r");
+    let step3 = Replace(step2, "\n", "\\n");
+    let step4 = Replace(step3, "\"", "\\\"");
+    return str("\"", step4, "\"");
+}
+
+fn UZ(value: u8[:]) -> u8[>..] {
+    let step1 = Replace(value, "&apos;", "‘");
+    let step2 = Replace(step1, "&quot;", "ʺ");
+    let step3 = Replace(step2, "&lt;", "<");
+    let step4 = Replace(step3, "&gt;", ">");
+    return Replace(step4, "&amp;", "&");
+}
+
+fn UZRAW(value: u8[:]) -> u8[>..] {
+    let step1 = Replace(value, "&apos;", "'");
+    let step2 = Replace(step1, "&quot;", "\"");
+    let step3 = Replace(step2, "&lt;", "<");
+    let step4 = Replace(step3, "&gt;", ">");
+    return Replace(step4, "&amp;", "&");
+}

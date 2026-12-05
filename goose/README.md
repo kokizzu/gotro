@@ -23,12 +23,15 @@ the Goose language compiler, not the unrelated Goose database migration CLI.
 
 | Go package | Goose coverage | Notes |
 | --- | --- | --- |
+| `D` | `WhereIn`, `WhereInStrIds`, and `WhereInIds` query text helpers | Database drivers, migrations, ORM reflection/code generation, and Docker-backed integration helpers remain Go-only. These compatibility builders do not use bound parameters. |
 | `A` | Common statically typed array helpers plus `ToJson` and `ToMsgp` overloads for homogeneous primitive arrays | Variable-length strings use `A::StringList`; `[]any` encoders are not ported. |
 | `B`, `C`, `I`, `F` | Boolean, character, integer, float, and date formatting helpers | Float and epoch date formatting have focused parity tests. |
 | `M` | Generic dictionary operations, prefix key filtering, merging, and deterministic JSON output for common typed string-key maps | This is the typed counterpart to Go's `map[string]any`; it does not emulate reflection or arbitrary dynamic values. |
 | `L` | Basic file helpers, stderr error reporting, abort guards, and elapsed-time measurement | The Go logger configuration, caller/stack inspection, process launching, and resource metrics are not ported. |
-| `S` | Common string search, splitting (including predicate-based Unicode fields), slicing, validation, formatting, identifier casing, secure password generation, and typed JSON array readers | Case conversion, identifier casing, and phone digit filtering currently cover ASCII only. Predicate splits return the packed A::StringList type. |
+| `S` | Common string search, splitting (including predicate-based Unicode fields), slicing, validation, formatting, identifier casing, legacy quoting helpers, secure password generation, and typed JSON array readers | Case conversion, identifier casing, and phone digit filtering currently cover ASCII only. Predicate splits return the packed A::StringList type. The legacy Z* quoting format is not a safe substitute for bound SQL parameters. |
 | `T` | UTC date/time formatting, Unix nanosecond conversions, current UTC clock helpers, and sleep | Local time zones, `time.Time` values, random sleep, and logging-based timing trackers are not ported. |
+| `W` | Not ported | HTTP requests/responses, Fiber server and middleware, sessions, and mail transport depend on runtime services and libraries unavailable in this Goose subset. |
+| `W2` | Not ported | The Go source generator and generated Fiber/CLI/API surfaces depend on Go type inspection and Go-specific build tooling. |
 | `X` | Statically typed scalar conversions and JSON output | Go's `any` type inspection, reflection, and arbitrary container conversions are not ported. |
 | `Z` | In-memory `#{key}` template rendering with a typed string dictionary | File reload and the Go renderer's alternate placeholder syntaxes/debug reporting are not ported. |
 
