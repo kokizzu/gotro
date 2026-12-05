@@ -40,7 +40,7 @@ goose-review:
 	bash ./scripts/goose-publish.sh review
 
 goose-commit:
-	bash ./scripts/goose-publish.sh commit "Add typed Goose map convenience overloads"
+	bash ./scripts/goose-publish.sh commit "Port Goose time tracking and random sleep"
 
 goose-push:
 	bash ./scripts/goose-publish.sh push

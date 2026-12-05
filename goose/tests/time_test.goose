@@ -1,5 +1,7 @@
 import std;
+import A from "../A";
 import F from "../F";
+import L from "../L";
 import os;
 import T from "../T";
 
@@ -57,6 +59,11 @@ fn main() {
     assert(T::WeekdayStr().len > 0 && T::LastTwoDigitYear().len == 2);
     assert(T::Filename().len == 15);
     T::Sleep(1000000);
+    let tracked_ns = T::Track() { T::Sleep(1000000); };
+    assert(tracked_ns >= 1000000);
+    let random_sleep_start = clock_ns();
+    T::RandomSleep();
+    assert(clock_ns() - random_sleep_start >= 400000000);
 
     print("Gotro Goose T time tests: ok");
 }

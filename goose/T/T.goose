@@ -1,5 +1,6 @@
 import std;
 import F from "../F";
+import L from "../L";
 import os;
 
 namespace T;
@@ -283,6 +284,19 @@ fn Filename() -> u8[>..] {
 
 fn Sleep(duration_ns: i64) {
     if duration_ns > 0 { sleep(duration_ns / 1000000000.0); }
+}
+
+fn RandomSleep() {
+    let duration_ns = (random_seed() % 1600000000) as! i64 + 400000000;
+    Sleep(duration_ns);
+}
+
+fn Track<Task: fn()>() -> i64 {
+    let start = clock_ns();
+    Task();
+    let elapsed_ns = clock_ns() - start;
+    L::ParentDescribe(str("done in ", F::ToStr(elapsed_ns / 1000000000.0), "s"));
+    return elapsed_ns;
 }
 
 fn month_name(month: i64) -> u8[:] {
