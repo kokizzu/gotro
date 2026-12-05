@@ -26,14 +26,14 @@ the Goose language compiler, not the unrelated Goose database migration CLI.
 | `D` | Typed `GenInsert`, `GenUpdateId`, `GenUpdateIdStrings`, `GenUpdateWhere`, and `GenUpdateWhereStrings` placeholder builders plus `WhereIn`, `WhereInStrIds`, and `WhereInIds` helpers | Database drivers, migrations, ORM reflection/code generation, and Docker-backed integration helpers remain Go-only. `Gen*` returns typed parameter arrays; table names, column names, and `where` text are interpolated raw and must be trusted. The string-specific update builders preserve the Go empty-`unique_id` skip; generic `GenUpdateId`/`GenUpdateWhere` cannot inspect a static value type for that special case. The legacy `WhereIn` builders do not bind parameters. |
 | `A` | Common statically typed array helpers plus `ToJson` and `ToMsgp` overloads for homogeneous primitive arrays | Variable-length strings use `A::StringList`; `[]any` encoders are not ported. |
 | `B`, `C`, `I`, `F` | Boolean, character, integer, float, and date formatting helpers | Float and epoch date formatting have focused parity tests. |
-| `M` | Generic dictionary operations, prefix key filtering, merging, and deterministic JSON/MessagePack output for common typed string-key and integer-key maps, including `ToJson`, `ToMsgp`, and `SSKeysStartedWith` helpers | This is the typed counterpart to Go's `map[string]any`; it does not emulate reflection or arbitrary dynamic values. |
+| `M` | Generic dictionary operations, string and integer key sorting, prefix key filtering, merging, and deterministic JSON/MessagePack output for common typed maps, including `ToJson`, `ToMsgp`, and `SSKeysStartedWith` helpers | This is the typed counterpart to Go's `map[string]any`; it does not emulate reflection or arbitrary dynamic values. |
 | `L` | Basic file helpers, stderr error reporting, abort guards, elapsed-time measurement, and RAM usage parsing from Linux `/proc/meminfo` | CPU usage metrics, the Go logger configuration, caller/stack inspection, and process launching remain Go-only. |
 | `S` | Common string search, splitting (including predicate-based Unicode fields), slicing, validation, formatting, identifier casing, CB63 encoding/decoding/random generation, legacy quoting helpers, secure password generation, typed JSON/MessagePack array readers, and strict string-to-string map readers | Case conversion, identifier casing, and phone digit filtering currently cover ASCII only. Predicate splits return the packed A::StringList type. JSON convenience readers are strict; Go's `json5b` extensions are not accepted. MessagePack readers require one complete array or string map with no trailing bytes. `RandomCB63` uses OS entropy for each chunk but omits the Go process-local atomic-counter suffix, so multi-chunk output is not guaranteed unique. XXH3 is not ported. The legacy Z* quoting format is not a safe substitute for bound SQL parameters. |
 | `T` | UTC date/time formatting, human-readable dates, age calculations, Unix nanosecond conversions, current UTC clock helpers, sleep, random sleep, and closure-based elapsed-time tracking | Local time zones and `time.Time` values are not ported. |
 | `W` | Not ported | HTTP requests/responses, Fiber server and middleware, sessions, and mail transport depend on runtime services and libraries unavailable in this Goose subset. |
 | `W2` | Not ported | The Go source generator and generated Fiber/CLI/API surfaces depend on Go type inspection and Go-specific build tooling. |
 | `X` | Statically typed scalar conversions and JSON output | Go's `any` type inspection, reflection, and arbitrary container conversions are not ported. |
-| `Z` | In-memory and stateless file rendering of `#{key}`, `/*!key*/`, `[/*key*/]`, and `{/*key*/}` placeholders with a typed string dictionary | Cached template chains, automatic reload, and debug reporting are not ported. |
+| `Z` | `TemplateChain` construction from strings or files, explicit reload, rendering and byte-buffer helpers for `#{key}`, `/*!key*/`, `[/*key*/]`, and `{/*key*/}` markers, plus stateless file rendering with typed string dictionaries | Auto-refresh checks the file on each render instead of comparing modification times. Dynamic `any` template values remain unsupported. |
 
 The remaining Go-only exports depend on facilities outside this typed subset:
 database and web services, reflection-based ORM and struct conversion, dynamic
@@ -67,6 +67,11 @@ grow-only byte arena; decoded keys and values are copied there, so keep the
 arena alive and unchanged for as long as any returned map is used. JSON keys,
 including escaped keys, are decoded before insertion. The readers reject
 non-string entries, malformed input, and trailing data.
+
+`Z::FromString` and `Z::ParseFile` create template chains; `Z::Reload` returns
+the latest chain and a success flag. In-memory chains reload as themselves.
+File-backed chains with auto-refresh enabled read their file before each render.
+`print_debug` reports missing and unused parameter names through `L::Print`.
 
 `A::StringList` stores length-prefixed UTF-8 byte strings in one growable byte
 buffer because Goose does not allow nested growable arrays. The Go APIs and

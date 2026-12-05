@@ -40,7 +40,6 @@ goose-review:
 	bash ./scripts/goose-publish.sh review
 
 goose-commit:
-	@test -n "$(msg)" || (echo 'Usage: make goose-commit msg="commit message"' && exit 1)
 	bash ./scripts/goose-publish.sh commit "$(msg)"
 
 goose-push:

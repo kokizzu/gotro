@@ -81,7 +81,6 @@ case "$action" in
     ;;
   commit)
     verify_primary
-    [[ -n "$message" ]] || { echo 'Usage: make goose-publish action=commit msg="commit message"' >&2; exit 1; }
     staged="$(git diff --cached --name-only)"
     [[ -n "$staged" ]] || { echo "Refusing to commit: nothing is staged." >&2; exit 1; }
     while IFS= read -r path; do
@@ -91,6 +90,42 @@ case "$action" in
       done
       ((found)) || { echo "Refusing to commit unrelated staged path: $path" >&2; exit 1; }
     done <<< "$staged"
+    if [[ -z "$message" ]]; then
+      package=""
+      while IFS= read -r path; do
+        if [[ "$path" =~ ^goose/([A-Z])/ ]]; then
+          if [[ -n "$package" && "$package" != "${BASH_REMATCH[1]}" ]]; then
+            package="multiple packages"
+            break
+          fi
+          package="${BASH_REMATCH[1]}"
+        fi
+      done <<< "$staged"
+      symbols=()
+      while IFS= read -r line; do
+        if [[ "$line" =~ ^\+fn[[:space:]]+([A-Za-z0-9_]+) ]]; then
+          symbol="${BASH_REMATCH[1]}"
+          found_symbol=0
+          for existing in "${symbols[@]}"; do
+            [[ "$existing" == "$symbol" ]] && found_symbol=1
+          done
+          ((found_symbol)) || symbols+=("$symbol")
+        fi
+      done < <(git diff --cached --unified=0 -- goose)
+      if ((${#symbols[@]})); then
+        shown="${symbols[0]}"
+        extra=0
+        for ((i = 1; i < ${#symbols[@]}; i++)); do
+          if ((i < 2)); then shown+=", ${symbols[i]}"; else ((extra += 1)); fi
+        done
+        message="Add Goose ${package:-port} APIs: ${shown}"
+        ((extra)) && message+=" (+${extra})"
+      else
+        tree="$(git write-tree)"
+        message="Update Goose ${package:-port} (${tree:0:7})"
+      fi
+      echo "Generated commit message: ${message}"
+    fi
     git diff --cached --check
     git commit -m "$message"
     ;;

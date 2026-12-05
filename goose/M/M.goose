@@ -46,6 +46,14 @@ fn Keys<K, V>(values: dictionary<K, V>&) -> K[>..] {
     return result;
 }
 
+fn SortedKeys<V>(values: dictionary<const u8[:], V>&) -> const u8[:][>..] {
+    return SortedStringKeys(values);
+}
+
+fn SortedKeys<V>(values: dictionary<i64, V>&) -> i64[>..] {
+    return SortedIntKeys(values);
+}
+
 fn SortedStringKeys<V>(values: dictionary<const u8[:], V>&) -> const u8[:][>..] {
     var result: const u8[:][>..] = [];
     values.each() { key, _ => result.push(key); };

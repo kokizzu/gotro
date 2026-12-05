@@ -133,12 +133,19 @@ fn main() {
     M::Put(ordered_strings, "a", "first");
     M::Put(ordered_strings, "m", "middle");
     assert(M::StringMapToJson(ordered_strings) == "{\"a\":\"first\",\"m\":\"middle\",\"z\":\"last\"}");
+    let sorted_string_keys = M::SortedKeys(ordered_strings);
+    assert(sorted_string_keys.len == 3 && sorted_string_keys[0] == "a" && sorted_string_keys[1] == "m" && sorted_string_keys[2] == "z");
 
     var ordered_ints = dictionary<const u8[:], i64> {};
     M::Put(ordered_ints, "z", 3);
     M::Put(ordered_ints, "a", 1);
     M::Put(ordered_ints, "m", 2);
     assert(M::StringIntMapToJson(ordered_ints) == "{\"a\":1,\"m\":2,\"z\":3}");
+    let sorted_string_int_keys = M::SortedKeys(ordered_ints);
+    assert(sorted_string_int_keys.len == 3 && sorted_string_int_keys[0] == "a" && sorted_string_int_keys[1] == "m" && sorted_string_int_keys[2] == "z");
+
+    let sorted_int_keys = M::SortedKeys(ordered_int_strings);
+    assert(sorted_int_keys.len == 3 && sorted_int_keys[0] == -2 && sorted_int_keys[1] == 2 && sorted_int_keys[2] == 10);
     let encoded_strings = M::StringMapToMsgp(ordered_strings);
     let expected_strings: u8[9] = [0x83, 0xA1, 'a', 0xA5, 'f', 'i', 'r', 's', 't'];
     assert(encoded_strings[0..9] == expected_strings);

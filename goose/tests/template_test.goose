@@ -2,6 +2,7 @@ import std;
 import dictionary;
 import A from "../A";
 import L from "../L";
+import M from "../M";
 import Z from "../Z";
 
 fn main() {
@@ -17,6 +18,12 @@ fn main() {
     assert(Z::Render("#{age}", values) == "21");
     assert(Z::Render("#{this_key_is_longer_than_the_supported_thirty_two_character_limit}", values) == "#{this_key_is_longer_than_the_supported_thirty_two_character_limit}");
     assert(Z::Render("literal {name} and broken {/*name*/x}", values) == "literal {name} and broken {/*name*/x}");
+    let memory_chain = Z::FromString("hello #{name}");
+    assert(Z::Str(memory_chain, values) == "hello Tzuyu");
+    let debug_chain = Z::FromString("hello #{name}", true);
+    assert(Z::Render(debug_chain, values) == "hello Tzuyu");
+    let unchanged_memory_chain, memory_reload_ok = Z::Reload(memory_chain);
+    assert(memory_reload_ok && Z::Str(unchanged_memory_chain, values) == "hello Tzuyu");
 
     let patterns = [
         "hi my name /*!name*/, my age /*!age*/",
@@ -40,9 +47,25 @@ fn main() {
 
     let path = str("/tmp/gotro-goose-template-", time_ns(), ".txt");
     assert(L::CreateFile(path, "hello #{name}"));
+    let file_chain, parse_ok = Z::ParseFile(false, false, path);
+    assert(parse_ok && Z::Str(file_chain, values) == "hello Tzuyu");
+    let auto_chain, auto_parse_ok = Z::ParseFile(true, false, path);
+    assert(auto_parse_ok && Z::Render(auto_chain, values) == "hello Tzuyu");
+    let file_buffer = Z::ByteBuffer(file_chain, values);
+    assert(file_buffer == "hello Tzuyu");
+    Z::Print(file_chain);
+    assert(L::CreateFile(path, "bye #{name}"));
+    assert(Z::Str(file_chain, values) == "hello Tzuyu");
+    assert(Z::Str(auto_chain, values) == "bye Tzuyu");
+    let reloaded_chain, reload_ok = Z::Reload(file_chain);
+    assert(reload_ok && Z::Str(reloaded_chain, values) == "bye Tzuyu");
     let file_result, file_ok = Z::RenderFile(path, values);
-    assert(file_ok && file_result == "hello Tzuyu");
+    assert(file_ok && file_result == "bye Tzuyu");
     assert(delete_file(path));
+    let failed_reload, failed_reload_ok = Z::Reload(reloaded_chain);
+    assert(!failed_reload_ok && Z::Str(failed_reload, values) == "bye Tzuyu");
+    let missing_chain, missing_parse_ok = Z::ParseFile(false, false, str(path, ".missing"));
+    assert(!missing_parse_ok && Z::Str(missing_chain, values) == "");
     let missing_result, missing_ok = Z::RenderFile(str(path, ".missing"), values);
     assert(!missing_ok && missing_result.len == 0);
 
