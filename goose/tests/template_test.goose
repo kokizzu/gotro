@@ -1,5 +1,7 @@
 import std;
 import dictionary;
+import A from "../A";
+import L from "../L";
 import Z from "../Z";
 
 fn main() {
@@ -35,6 +37,14 @@ fn main() {
     for pattern in patterns {
         assert(Z::Render(pattern, values) == "hi my name Tzuyu, my age 21");
     }
+
+    let path = str("/tmp/gotro-goose-template-", time_ns(), ".txt");
+    assert(L::CreateFile(path, "hello #{name}"));
+    let file_result, file_ok = Z::RenderFile(path, values);
+    assert(file_ok && file_result == "hello Tzuyu");
+    assert(delete_file(path));
+    let missing_result, missing_ok = Z::RenderFile(str(path, ".missing"), values);
+    assert(!missing_ok && missing_result.len == 0);
 
     print("Gotro Goose Z template tests: ok");
 }

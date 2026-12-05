@@ -1,5 +1,7 @@
 import std;
 import dictionary;
+import L from "../L";
+import os;
 
 namespace Z;
 
@@ -26,6 +28,13 @@ fn Render(template: u8[:], values: dictionary<const u8[:], const u8[:]>&) -> u8[
 
 fn Str(template: u8[:], values: dictionary<const u8[:], const u8[:]>&) -> u8[>..] {
     return Render(template, values);
+}
+
+fn RenderFile(path: u8[:], values: dictionary<const u8[:], const u8[:]>&) -> u8[>..], bool {
+    if !L::FileExists(path) { return [], false; }
+    var template: u8[>..] = [];
+    if !read_file(path, template) { return [], false; }
+    return Render(template, values), true;
 }
 
 fn marker_at(template: u8[:], start: i64) -> i64, i64, i64, bool {
