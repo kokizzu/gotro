@@ -40,7 +40,7 @@ goose-review:
 	bash ./scripts/goose-publish.sh review
 
 goose-commit:
-	bash ./scripts/goose-publish.sh commit "Add Goose RAM usage helper"
+	bash ./scripts/goose-publish.sh commit "Include Goose suite in port verification"
 
 goose-push:
 	bash ./scripts/goose-publish.sh push
