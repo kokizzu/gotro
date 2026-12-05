@@ -4,6 +4,7 @@ import dictionary;
 import json;
 import A from "../A";
 import M from "../M";
+import S from "../S";
 
 fn pretty_identity(key: u8[:], value: u8[:]) -> u8[:] {
     return value;
@@ -168,6 +169,23 @@ fn main() {
     assert(into_msgp_ok && into_msgp == M::ToMsgp(boolean_values));
     let into_pretty, into_pretty_ok = M::IntoJsonPretty(boolean_values);
     assert(into_pretty_ok && into_pretty == M::ToJsonPretty(boolean_values));
+
+    var scalar_strings = dictionary<const u8[:], const u8[:]> {};
+    M::Put(scalar_strings, "int", "-12");
+    M::Put(scalar_strings, "uint", "42");
+    M::Put(scalar_strings, "float", "3.5");
+    M::Put(scalar_strings, "invalid", "not a number");
+    assert(M::GetStr(scalar_strings, "int") == "-12");
+    assert(M::GetInt(scalar_strings, "int") == -12);
+    assert(M::GetUint(scalar_strings, "uint") == 42);
+    assert(M::GetFloat(scalar_strings, "float") == 3.5);
+    assert(M::GetInt(scalar_strings, "invalid") == 0);
+    assert(M::GetUint(scalar_strings, "invalid") == 0);
+    assert(M::GetFloat(scalar_strings, "invalid") == 0.0);
+    assert(M::GetStr(scalar_strings, "missing") == "");
+    assert(M::GetInt(scalar_strings, "missing") == 0);
+    assert(M::GetUint(scalar_strings, "missing") == 0);
+    assert(M::GetFloat(scalar_strings, "missing") == 0.0);
 
     var ordered_ints = dictionary<const u8[:], i64> {};
     M::Put(ordered_ints, "z", 3);

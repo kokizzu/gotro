@@ -4,6 +4,7 @@ import A from "../A";
 import L from "../L";
 import M from "../M";
 import Z from "../Z";
+import S from "../S";
 
 fn main() {
     var values = dictionary<const u8[:], const u8[:]> {};

@@ -3,6 +3,7 @@ import binary;
 import dictionary;
 import json;
 import A from "../A";
+import S from "../S";
 
 namespace M;
 
@@ -38,6 +39,24 @@ fn TryGet<K, V>(values: dictionary<K, V>&, key: K) -> V, bool {
 
 fn Merge<K, V>(target: dictionary<K, V>&, source: dictionary<K, V>&) {
     source.each() { key, value => target.insert(key, value); };
+}
+
+// These SS getters mirror Gotro's typed string-map conversions. The dynamic
+// SX getters cannot be represented without a runtime any value.
+fn GetStr(values: dictionary<const u8[:], const u8[:]>&, key: u8[:]) -> const u8[:] {
+    return GetOr(values, key, "");
+}
+
+fn GetInt(values: dictionary<const u8[:], const u8[:]>&, key: u8[:]) -> i64 {
+    return S::ToI(GetOr(values, key, ""));
+}
+
+fn GetUint(values: dictionary<const u8[:], const u8[:]>&, key: u8[:]) -> u64 {
+    return S::ToU(GetOr(values, key, ""));
+}
+
+fn GetFloat(values: dictionary<const u8[:], const u8[:]>&, key: u8[:]) -> f64 {
+    return S::ToF(GetOr(values, key, ""));
 }
 
 fn Keys<K, V>(values: dictionary<K, V>&) -> K[>..] {
