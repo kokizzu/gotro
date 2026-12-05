@@ -29,5 +29,12 @@ fn main() {
 
     let round_trip, round_trip_ok = S::DecodeCB63(S::EncodeCB63(9223372036854775807, 1));
     assert(round_trip_ok && round_trip == 9223372036854775807);
+    assert(S::RandomCB63(0).len == 11);
+    let random_cb63 = S::RandomCB63(3);
+    assert(random_cb63.len == 33);
+    for index in 3 {
+        let _, random_chunk_ok = S::DecodeCB63(random_cb63[index * 11..index * 11 + 11]);
+        assert(random_chunk_ok);
+    }
     print("Gotro Goose S CB63 tests: ok");
 }

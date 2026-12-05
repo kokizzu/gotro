@@ -40,7 +40,7 @@ goose-review:
 	bash ./scripts/goose-publish.sh review
 
 goose-commit:
-	bash ./scripts/goose-publish.sh commit "Include Goose suite in port verification"
+	bash ./scripts/goose-publish.sh commit "Add Goose random CB63 generation"
 
 goose-push:
 	bash ./scripts/goose-publish.sh push

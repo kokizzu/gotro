@@ -921,6 +921,13 @@ fn DecodeCB63(value: u8[:]) -> u64, bool {
     return result, true;
 }
 
+fn RandomCB63(count: i64) -> u8[>..] {
+    var chunks = max(count, 1);
+    var result: u8[>..] = [];
+    for _ in chunks { result.append(EncodeCB63(random_seed(), 11)); }
+    return result;
+}
+
 fn cb63_alphabet() -> u8[:] {
     return "-0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz";
 }
