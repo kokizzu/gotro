@@ -8,6 +8,8 @@ fn main() {
     assert(F::ToS(1.0) == "1");
     assert(F::ToS(1e20) == "100000000000000000000");
     assert(F::ToS(1e-7) == "0.0000001");
+    assert(F::ToS(1.7e308) != "+Inf");
+    assert(F::ToS(-1.7e308) != "-Inf");
     assert(F::ToStr(123.456) == "123.46");
     assert(F::ToStr(3.125) == "3.12");
     assert(F::ToStr(3.375) == "3.38");

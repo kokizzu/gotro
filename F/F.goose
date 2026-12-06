@@ -15,8 +15,8 @@ fn IfElse(condition: bool, yes: f64, no: f64) -> f64 {
 
 fn ToS(value: f64) -> u8[>..] {
     if value != value { return "NaN"; }
-    if value > 1.0e308 { return "+Inf"; }
-    if value < -1.0e308 { return "-Inf"; }
+    if value > 0.0 && value / 2.0 == value { return "+Inf"; }
+    if value < 0.0 && value / 2.0 == value { return "-Inf"; }
 
     let rendered = str(value);
     var exponent = 0;
