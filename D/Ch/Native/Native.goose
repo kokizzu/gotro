@@ -52,11 +52,19 @@ const ClickHouseNativeParameterKindUInt64Array:  u8             = 7;
 const ClickHouseNativeParameterKindBoolArray:    u8             = 8;
 const ClickHouseNativeParameterKindFloat64Array: u8             = 9;
 const ClickHouseNativeParameterKindStringArray:  u8             = 10;
+const ClickHouseNativeParameterKindStringMap:    u8             = 11;
 const ClickHouseNativeEmptyInt64Values:          i64[0]         = [];
 const ClickHouseNativeEmptyUInt64Values:         u64[0]         = [];
 const ClickHouseNativeEmptyBoolValues:           bool[0]        = [];
 const ClickHouseNativeEmptyFloat64Values:        f64[0]         = [];
 const ClickHouseNativeEmptyStringValues:         const u8[:][0] = [];
+
+struct ClickHouseNativeMapEntry {
+    key:   const u8[:],
+    value: const u8[:],
+}
+
+const ClickHouseNativeEmptyMapEntries: ClickHouseNativeMapEntry[0] = [];
 
 // ClickHouseNativeSetting carries a text value and Go driver protocol flags.
 // Custom values use ClickHouse's quoted string field-dump encoding.
@@ -85,7 +93,8 @@ struct ClickHouseNativeParameter {
     uint64_values:        const u64[:]  = ClickHouseNativeEmptyUInt64Values,
     bool_values:          const bool[:] = ClickHouseNativeEmptyBoolValues,
     float64_values:       const f64[:]  = ClickHouseNativeEmptyFloat64Values,
-    const string_values: const u8[:][:] = ClickHouseNativeEmptyStringValues,
+    const string_values: const u8[:][:]                    = ClickHouseNativeEmptyStringValues,
+    const map_entries:   const ClickHouseNativeMapEntry[:] = ClickHouseNativeEmptyMapEntries,
 }
 
 fn ClickHouseNativeParameterInt64(key: const u8[:], value: i64) -> ClickHouseNativeParameter {
@@ -156,6 +165,16 @@ fn ClickHouseNativeParameterStringArray(key: const u8[:], values: const u8[:][:]
         key:           key,
         kind:          ClickHouseNativeParameterKindStringArray,
         string_values: values,
+    };
+}
+
+fn ClickHouseNativeParameterStringMap(
+    key: const u8[:], entries: const ClickHouseNativeMapEntry[:],
+) -> ClickHouseNativeParameter {
+    return ClickHouseNativeParameter {
+        key:         key,
+        kind:        ClickHouseNativeParameterKindStringMap,
+        map_entries: entries,
     };
 }
 
@@ -277,6 +296,15 @@ fn clickhouse_native_parameter_text(parameter: ClickHouseNativeParameter) -> u8[
             clickhouse_native_append_parameter_string(output, parameter.string_values[index]);
         }
         output.push(']');
+    } else if parameter.kind == ClickHouseNativeParameterKindStringMap {
+        output.append("map(");
+        for index in parameter.map_entries.len {
+            if index > 0 { output.append(", "); }
+            clickhouse_native_append_parameter_string(output, parameter.map_entries[index].key);
+            output.append(", ");
+            clickhouse_native_append_parameter_string(output, parameter.map_entries[index].value);
+        }
+        output.push(')');
     }
     else if parameter.kind == ClickHouseNativeParameterKindDateTimeUTC {
         let nanos = parameter.datetime_nanoseconds;

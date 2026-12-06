@@ -220,14 +220,26 @@ fn main() {
     let empty_string_array_parameter = Native::ClickHouseNativeParameterStringArray("empty_string_array", empty_string_array);
     let empty_string_array_text, empty_string_array_ok = Native::clickhouse_native_parameter_text(empty_string_array_parameter);
     assert(empty_string_array_ok && empty_string_array_text == "[]");
+    var map_entries: Native::ClickHouseNativeMapEntry[>..] = [];
+    map_entries.push(Native::ClickHouseNativeMapEntry { key: "first", value: "one" });
+    map_entries.push(Native::ClickHouseNativeMapEntry { key: "O'Neil", value: "C:\\temp" });
+    let map_parameter = Native::ClickHouseNativeParameterStringMap("mapping", map_entries);
+    let map_text, map_ok = Native::clickhouse_native_parameter_text(map_parameter);
+    assert(map_ok && map_text == "map('first', 'one', 'O\\'Neil', 'C:\\\\temp')");
+    var empty_map_entries: Native::ClickHouseNativeMapEntry[>..] = [];
+    let empty_map_parameter = Native::ClickHouseNativeParameterStringMap("empty_map", empty_map_entries);
+    let empty_map_text, empty_map_ok = Native::clickhouse_native_parameter_text(empty_map_parameter);
+    assert(empty_map_ok && empty_map_text == "map()");
     var simple_string_array: const u8[:][>..] = ["alpha", "beta"];
     var string_array_parameters: Native::ClickHouseNativeParameter[>..] = [
         Native::ClickHouseNativeParameterStringArray("labels", simple_string_array),
+        Native::ClickHouseNativeParameterStringMap("mapping", map_entries[..1]),
     ];
     let string_array_request, string_array_request_ok = Native::ClickHouseNativeQueryRequestWithOptions(
-        "SELECT {labels:Array(String)}", 54460, no_settings, string_array_parameters,
+        "SELECT {labels:Array(String)}, {mapping:Map(String,String)}", 54460, no_settings, string_array_parameters,
     );
     assert(string_array_request_ok && find(string_array_request, "'[\\'alpha\\', \\'beta\\']'") >= 0);
+    assert(find(string_array_request, "'map(\\'first\\', \\'one\\')'") >= 0);
     let float_zero_parameter = Native::ClickHouseNativeParameterFloat64("float_zero", 0.0);
     let float_zero_text, float_zero_ok = Native::clickhouse_native_parameter_text(float_zero_parameter);
     assert(float_zero_ok && float_zero_text == "0");

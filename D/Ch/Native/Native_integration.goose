@@ -110,11 +110,13 @@ fn main() {
     let options_error = Native::ClickHouseNativeQueryWithOptions(client, "SELECT {name:String}", settings, parameters, result);
     assert(options_error.code == 0 && result.rows == 2);
 
-    var signed_array_values:   i64[>..]         = [-42, 0, 31];
-    var unsigned_array_values: u64[>..]         = [0, 18446744073709551615];
-    var bool_array_values:     bool[>..]        = [true, false, true];
-    var float_array_values:    f64[>..]         = [0.0, 1.0, -0.5];
-    var string_array_values:   const u8[:][>..] = ["alpha", "beta"];
+    var signed_array_values:   i64[>..]                              = [-42, 0, 31];
+    var unsigned_array_values: u64[>..]                              = [0, 18446744073709551615];
+    var bool_array_values:     bool[>..]                             = [true, false, true];
+    var float_array_values:    f64[>..]                              = [0.0, 1.0, -0.5];
+    var string_array_values:   const u8[:][>..]                      = ["alpha", "beta"];
+    var map_entries:           Native::ClickHouseNativeMapEntry[>..] = [];
+    map_entries.push(Native::ClickHouseNativeMapEntry { key: "first", value: "one" });
     var typed_parameters: Native::ClickHouseNativeParameter[>..] = [
         Native::ClickHouseNativeParameterInt64("signed", -42),
         Native::ClickHouseNativeParameterUInt64("unsigned", 18446744073709551615),
@@ -126,10 +128,11 @@ fn main() {
         Native::ClickHouseNativeParameterBoolArray("bool_array", bool_array_values),
         Native::ClickHouseNativeParameterFloat64Array("float_array", float_array_values),
         Native::ClickHouseNativeParameterStringArray("labels", string_array_values),
+        Native::ClickHouseNativeParameterStringMap("mapping", map_entries),
     ];
     let typed_options_error = Native::ClickHouseNativeQueryWithOptions(
         client,
-        "SELECT {signed:Int64}, {unsigned:UInt64}, {enabled:Bool}, {ratio:Float64}, {timestamp:DateTime64(3)}, {signed_array:Array(Int64)}, {unsigned_array:Array(UInt64)}, {bool_array:Array(Bool)}, {float_array:Array(Float64)}, {labels:Array(String)}",
+        "SELECT {signed:Int64}, {unsigned:UInt64}, {enabled:Bool}, {ratio:Float64}, {timestamp:DateTime64(3)}, {signed_array:Array(Int64)}, {unsigned_array:Array(UInt64)}, {bool_array:Array(Bool)}, {float_array:Array(Float64)}, {labels:Array(String)}, {mapping:Map(String,String)}",
         settings,
         typed_parameters,
         result,
