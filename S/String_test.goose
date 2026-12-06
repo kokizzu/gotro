@@ -433,6 +433,11 @@ fn main() {
     let integer_map_value_offset, integer_map_value_ok = S::MsgpMapIntValueOffset(integer_key_map, 0, 48);
     let integer_map_value, integer_map_read_ok = S::MsgpReadValue(integer_key_map, integer_map_value_offset);
     assert(integer_map_value_ok && integer_map_read_ok && integer_map_value.kind == S::MSGP_ARRAY && integer_map_value.count == 2);
+    let integer_tree, integer_tree_ok = S::MsgpDecodeTree(integer_key_map);
+    let integer_tree_value, integer_tree_value_ok = S::MsgpTreeMapIntValue(integer_tree, 0, 48);
+    assert(integer_tree_ok && integer_tree_value_ok && integer_tree.nodes[integer_tree_value].value.kind == S::MSGP_ARRAY);
+    let integer_tree_missing, integer_tree_missing_ok = S::MsgpTreeMapIntValue(integer_tree, 0, 99);
+    assert(!integer_tree_missing_ok && integer_tree_missing == 0);
     let second_item_offset, second_item_ok = S::MsgpArrayItemOffset("\x92\x04\x05", 0, 1);
     let second_item, second_item_value_ok = S::MsgpReadValue("\x92\x04\x05", second_item_offset);
     assert(second_item_ok && second_item_value_ok && second_item.kind == S::MSGP_UINT && second_item.unsigned == 5);

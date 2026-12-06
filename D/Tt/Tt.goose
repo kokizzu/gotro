@@ -224,6 +224,49 @@ fn TarantoolSQLMetadataOffset(body: const u8[:]) -> i64, i64, bool {
     return metadata_offset, count, true;
 }
 
+// TarantoolSQLResponseTree materializes the SQL response's MessagePack values
+// into S's bounded depth-first node arena. The tree owns its node index and
+// borrows body bytes, which must remain alive while the tree is used.
+fn TarantoolSQLResponseTree(body: const u8[:]) -> S::MsgpTree, bool {
+    let tree, valid = S::MsgpDecodeTree(body);
+    if !valid || tree.nodes.len == 0 || tree.nodes[0].value.kind != S::MSGP_MAP {
+        return S::MsgpTree { .. }, false;
+    }
+    return tree, true;
+}
+
+// TarantoolSQLResponseRows returns the IPROTO_DATA node from a decoded SQL
+// response. Rows and columns are arrays of dynamic MessagePack values.
+fn TarantoolSQLResponseRows(tree: S::MsgpTree&) -> i64, bool {
+    let rows, found = S::MsgpTreeMapIntValue(tree, 0, IPROTO_DATA);
+    if !found || rows < 0 || rows >= tree.nodes.len || tree.nodes[rows].value.kind != S::MSGP_ARRAY {
+        return 0, false;
+    }
+    return rows, true;
+}
+
+fn TarantoolSQLResponseRow(tree: S::MsgpTree&, row_index: i64) -> i64, bool {
+    let rows, found = TarantoolSQLResponseRows(tree);
+    if !found { return 0, false; }
+    let row, row_ok = S::MsgpTreeChild(tree, rows, row_index);
+    if !row_ok || tree.nodes[row].value.kind != S::MSGP_ARRAY { return 0, false; }
+    return row, true;
+}
+
+fn TarantoolSQLResponseColumn(tree: S::MsgpTree&, row_index: i64, column_index: i64) -> i64, bool {
+    let row, found = TarantoolSQLResponseRow(tree, row_index);
+    if !found { return 0, false; }
+    return S::MsgpTreeChild(tree, row, column_index);
+}
+
+fn TarantoolSQLResponseMetadata(tree: S::MsgpTree&) -> i64, bool {
+    let metadata, found = S::MsgpTreeMapIntValue(tree, 0, IPROTO_METADATA);
+    if !found || metadata < 0 || metadata >= tree.nodes.len || tree.nodes[metadata].value.kind != S::MSGP_ARRAY {
+        return 0, false;
+    }
+    return metadata, true;
+}
+
 fn read_exact(socket: http::Socket, length: i64, timeout_ms: i64) -> u8[>..], i64 {
     if length < 0 || length > 67108864 { return [], -22; }
     var output:  u8[>..]  = [];

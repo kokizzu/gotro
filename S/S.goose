@@ -840,6 +840,27 @@ fn MsgpTreeMapValue(tree: MsgpTree&, node_index: i64, wanted: const u8[:]) -> i6
     return 0, false;
 }
 
+// MsgpTreeMapIntValue looks up a signed or unsigned integer map key. Positive
+// MessagePack fixints are decoded as unsigned values, while negative fixints
+// are signed, so both representations are accepted where they have the same
+// mathematical value.
+fn MsgpTreeMapIntValue(tree: MsgpTree&, node_index: i64, wanted: i64) -> i64, bool {
+    if node_index < 0 || node_index >= tree.nodes.len { return 0, false; }
+    let parent = tree.nodes[node_index];
+    if parent.value.kind != MSGP_MAP { return 0, false; }
+    var key_index = parent.first_child;
+    for _ in parent.value.count {
+        if key_index < 0 || key_index >= tree.nodes.len { return 0, false; }
+        let value_index = tree.nodes[key_index].after_subtree;
+        if value_index < 0 || value_index >= tree.nodes.len { return 0, false; }
+        let key = tree.nodes[key_index].value;
+        if key.kind == MSGP_INT && key.signed == wanted { return value_index, true; }
+        if key.kind == MSGP_UINT && wanted >= 0 && key.unsigned == wanted as! u64 { return value_index, true; }
+        key_index = tree.nodes[value_index].after_subtree;
+    }
+    return 0, false;
+}
+
 // MsgpArrayItemOffset returns the encoded value offset of one array item.
 fn MsgpArrayItemOffset(text: const u8[:], offset: i64, index: i64) -> i64, bool {
     let count, next, ok = MsgpArrayHeaderAt(text, offset);

@@ -59,6 +59,19 @@ fn main() {
     assert(sql_result[column.bytes_start..column.bytes_start + column.bytes_len] == "bar");
     let metadata_offset, metadata_count, metadata_ok = Tt::TarantoolSQLMetadataOffset(sql_result);
     assert(metadata_ok && metadata_count == 1 && metadata_offset > rows_offset);
+    let sql_tree, sql_tree_ok = Tt::TarantoolSQLResponseTree(sql_result);
+    let tree_rows, tree_rows_ok = Tt::TarantoolSQLResponseRows(sql_tree);
+    let tree_row, tree_row_ok = Tt::TarantoolSQLResponseRow(sql_tree, 1);
+    let tree_column, tree_column_ok = Tt::TarantoolSQLResponseColumn(sql_tree, 1, 1);
+    let tree_value = sql_tree.nodes[tree_column].value;
+    assert(sql_tree_ok && tree_rows_ok && tree_row_ok && tree_column_ok);
+    assert(sql_tree.nodes[tree_rows].value.kind == S::MSGP_ARRAY && sql_tree.nodes[tree_row].value.kind == S::MSGP_ARRAY);
+    assert(tree_value.kind == S::MSGP_STRING);
+    assert(sql_tree.source[tree_value.bytes_start..tree_value.bytes_start + tree_value.bytes_len] == "bar");
+    let tree_metadata, tree_metadata_ok = Tt::TarantoolSQLResponseMetadata(sql_tree);
+    assert(tree_metadata_ok && sql_tree.nodes[tree_metadata].value.kind == S::MSGP_ARRAY);
+    let bad_sql_tree, bad_sql_tree_ok = Tt::TarantoolSQLResponseTree("\x91\x00");
+    assert(!bad_sql_tree_ok && bad_sql_tree.nodes.len == 0);
     let no_rows_offset, no_row_count, no_rows_ok = Tt::TarantoolSQLRows("\x80");
     assert(!no_rows_ok && no_rows_offset == 0 && no_row_count == 0);
 
