@@ -44,7 +44,9 @@ you can use strategies in this [blog](//kokizzu.blogspot.com/2022/04/automatic-l
 program. Running that program emits Goose HTTP routes using `goose-http`, CLI
 metadata, API docs, and optional GraphQL SDL. It carries route paths, input and
 output fields, models, database reads/writes, statistics, third-party
-dependencies, and errors into typed Goose descriptors. Implement the named
+dependencies, and errors into typed Goose descriptors. Native Go map fields
+retain their key and value types in those descriptors; the current request map
+reader handles `map[string]string`. Implement the named
 Goose handler functions in the application; W2 does not translate Go business
 logic or GraphQL resolver bodies.
 

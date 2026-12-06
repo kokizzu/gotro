@@ -128,8 +128,8 @@ func GenerateGooseConfigSource(c *GeneratorConfig, options GooseSourceOptions, p
 func emitGooseFields(output *strings.Builder, variable string, fields []StructField) {
 	fmt.Fprintf(output, "    var %s: W2::StructField[>..] = [];\n", variable)
 	for _, field := range fields {
-		fmt.Fprintf(output, "    %s.push(W2::StructField { Name: %s, Type: %s, Tags: %s, Comment: %s, IsArray: %t, IsMap: %t });\n",
-			variable, gooseQuote(field.Name), gooseQuote(field.Type), gooseQuote(field.Tags), gooseQuote(field.Comment), field.IsArray, field.IsMap)
+		fmt.Fprintf(output, "    %s.push(W2::StructField { Name: %s, Type: %s, MapKeyType: %s, Tags: %s, Comment: %s, IsArray: %t, IsMap: %t });\n",
+			variable, gooseQuote(field.Name), gooseQuote(field.Type), gooseQuote(field.MapKeyType), gooseQuote(field.Tags), gooseQuote(field.Comment), field.IsArray, field.IsMap)
 	}
 }
 

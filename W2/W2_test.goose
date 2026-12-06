@@ -241,11 +241,11 @@ fn main() {
     let query_from_field = W2::RequestFieldString(body_req, parsed_input, query_field);
     let query_tag_field = W2::StructField { Name: "FallbackLabel", Type: "string", Tags: "json:\"unused\" query:\"q\"", .. };
     let query_tag_value = W2::RequestFieldString(body_req, parsed_input, query_tag_field);
-    let tags_field = W2::StructField { Name: "Tags", Type: "[]string", Tags: "json:\"tags\"", IsArray: true, .. };
-    let counts_field = W2::StructField { Name: "Counts", Type: "[]int64", Tags: "json:\"counts\"", IsArray: true, .. };
-    let ratios_field = W2::StructField { Name: "Ratios", Type: "[]float64", Tags: "json:\"ratios\"", IsArray: true, .. };
-    let flags_field = W2::StructField { Name: "Flags", Type: "[]bool", Tags: "json:\"flags\"", IsArray: true, .. };
-    let metadata_field = W2::StructField { Name: "Metadata", Type: "map[string]string", Tags: "json:\"metadata\"", IsMap: true, .. };
+    let tags_field = W2::StructField { Name: "Tags", Type: "string", Tags: "json:\"tags\"", IsArray: true, .. };
+    let counts_field = W2::StructField { Name: "Counts", Type: "int64", Tags: "json:\"counts\"", IsArray: true, .. };
+    let ratios_field = W2::StructField { Name: "Ratios", Type: "float64", Tags: "json:\"ratios\"", IsArray: true, .. };
+    let flags_field = W2::StructField { Name: "Flags", Type: "bool", Tags: "json:\"flags\"", IsArray: true, .. };
+    let metadata_field = W2::StructField { Name: "Metadata", Type: "string", MapKeyType: "string", Tags: "json:\"metadata\"", IsMap: true, .. };
     let profile_field = W2::StructField { Name: "Profile", Type: "profile", Tags: "json:\"profile\"", .. };
     var tags:   const u8[:][>..] = [];
     var counts: i64[>..]         = [];
@@ -272,12 +272,12 @@ fn main() {
     let nested_age_string_field = W2::StructField { Name: "Age", Type: "int64", Tags: "json:\"age,string\"", .. };
     let nested_score_string_field = W2::StructField { Name: "Score", Type: "float64", Tags: "json:\"score,string\"", .. };
     let nested_active_string_field = W2::StructField { Name: "Active", Type: "bool", Tags: "json:\"active,string\"", .. };
-    let nested_labels_field = W2::StructField { Name: "Labels", Type: "[]string", Tags: "json:\"labels\"", IsArray: true, .. };
-    let nested_counts_field = W2::StructField { Name: "Counts", Type: "[]int64", Tags: "json:\"counts\"", IsArray: true, .. };
-    let nested_scores_field = W2::StructField { Name: "Scores", Type: "[]float64", Tags: "json:\"scores\"", IsArray: true, .. };
-    let nested_flags_field = W2::StructField { Name: "Flags", Type: "[]bool", Tags: "json:\"flags\"", IsArray: true, .. };
-    let nested_settings_field = W2::StructField { Name: "Settings", Type: "map[string]string", Tags: "json:\"settings\"", IsMap: true, .. };
-    let members_field = W2::StructField { Name: "Members", Type: "[]Member", Tags: "json:\"members\"", IsArray: true, .. };
+    let nested_labels_field = W2::StructField { Name: "Labels", Type: "string", Tags: "json:\"labels\"", IsArray: true, .. };
+    let nested_counts_field = W2::StructField { Name: "Counts", Type: "int64", Tags: "json:\"counts\"", IsArray: true, .. };
+    let nested_scores_field = W2::StructField { Name: "Scores", Type: "float64", Tags: "json:\"scores\"", IsArray: true, .. };
+    let nested_flags_field = W2::StructField { Name: "Flags", Type: "bool", Tags: "json:\"flags\"", IsArray: true, .. };
+    let nested_settings_field = W2::StructField { Name: "Settings", Type: "string", MapKeyType: "string", Tags: "json:\"settings\"", IsMap: true, .. };
+    let members_field = W2::StructField { Name: "Members", Type: "Member", Tags: "json:\"members\"", IsArray: true, .. };
     let nested_display, nested_display_ok = W2::RequestModelString(profile_node, nested_display_field);
     let nested_age, nested_age_ok = W2::RequestModelInt(profile_node, nested_age_field);
     let nested_score, nested_score_ok = W2::RequestModelFloat(profile_node, nested_score_field);
@@ -462,8 +462,8 @@ fn main() {
     var inputs: W2::StructField[>..] = [];
     inputs.push(W2::StructField { Name: "UserId", Type: "uint64", Tags: "json:\",string\"", Comment: "path id", .. });
     inputs.push(W2::StructField { Name: "Name", Type: "string", .. });
-    inputs.push(W2::StructField { Name: "Tags", Type: "[]string", IsArray: true, .. });
-    inputs.push(W2::StructField { Name: "Metadata", Type: "map[string]string", IsMap: true, .. });
+    inputs.push(W2::StructField { Name: "Tags", Type: "string", IsArray: true, .. });
+    inputs.push(W2::StructField { Name: "Metadata", Type: "string", MapKeyType: "string", IsMap: true, .. });
     var outputs: W2::StructField[>..] = [];
     outputs.push(W2::StructField { Name: "Ok", Type: "bool", .. });
     outputs.push(W2::StructField { Name: "Ok", Type: "bool", .. });
@@ -560,6 +560,7 @@ fn main() {
     assert(S::ToU(W2::RouteParam(req, "GET", "/users/:id", "id")) == W2::RouteParamU64(req, "GET", "/users/:id", "id"));
     assert(W2::ApiComment(W2::StructField { Type: "int64", .. }) == "// int64");
     assert(W2::ApiComment(W2::StructField { Type: "int64", Comment: "id", .. }) == "//int64 | id");
+    assert(W2::ApiComment(W2::StructField { Type: "string", MapKeyType: "string", IsMap: true, .. }) == "// map[string]string");
     assert(W2::GraphqlModelName("rqAuth.User") == "rqAuth_User");
     print("Gotro Goose W2 tests: ok");
 }

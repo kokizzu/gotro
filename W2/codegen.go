@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"go/ast"
+	"go/format"
 	"go/parser"
 	"go/token"
 	"os"
@@ -120,12 +121,13 @@ func (c *GeneratorConfig) ParseRoutes(parseModelAndCalls bool) *RoutesArgs {
 }
 
 type StructField struct {
-	Name    string
-	Type    string
-	Tags    string
-	Comment string
-	IsArray bool
-	IsMap   bool
+	Name       string
+	Type       string // scalar or collection element type
+	MapKeyType string // concrete key type for native Go map fields
+	Tags       string
+	Comment    string
+	IsArray    bool
+	IsMap      bool
 }
 
 func (f StructField) LowerName() string {
@@ -133,13 +135,23 @@ func (f StructField) LowerName() string {
 }
 
 func (f StructField) ApiComment() string {
+	typeName := f.Type
+	if f.IsMap {
+		keyType := f.MapKeyType
+		if keyType == `` {
+			keyType = `?`
+		}
+		typeName = `map[` + keyType + `]` + f.Type
+	} else if f.IsArray {
+		typeName = `[]` + f.Type
+	}
 	if f.Comment == `` {
-		if f.Type == `` {
+		if typeName == `` {
 			return ``
 		}
-		return `// ` + f.Type
+		return `// ` + typeName
 	}
-	return `//` + f.Type + ` | ` + f.Comment
+	return `//` + typeName + ` | ` + f.Comment
 }
 
 type ModelArgs struct {
@@ -492,8 +504,10 @@ func parseStructFields(res []StructField, specType ast.Expr) []StructField {
 						panic(`unhandled type, type nested or not in model 3`)
 					}
 					sf.IsArray = true
-				} else if _, ok := field.Type.(*ast.MapType); ok {
+				} else if mapType, ok := field.Type.(*ast.MapType); ok {
 					sf.IsMap = true
+					sf.MapKeyType = astTypeString(mapType.Key)
+					sf.Type = astTypeString(mapType.Value)
 				} else if sel, ok := field.Type.(*ast.SelectorExpr); ok {
 					sf.Type = sel.X.(*ast.Ident).Name + `.` + sel.Sel.Name
 					if sel.Sel.Name == `MapSlice` {
@@ -514,6 +528,14 @@ func parseStructFields(res []StructField, specType ast.Expr) []StructField {
 		}
 	}
 	return res
+}
+
+func astTypeString(expr ast.Expr) string {
+	var output bytes.Buffer
+	if err := format.Node(&output, token.NewFileSet(), expr); err != nil {
+		return ""
+	}
+	return output.String()
 }
 
 func (r *RoutesArgs) Visit(n ast.Node) ast.Visitor { // parse domain
@@ -1097,7 +1119,11 @@ func (r *RoutesArgs) graphqlTypeComment(sf *StructField) string {
 		return ` []` + sf.Type
 	}
 	if sf.IsMap {
-		return ` map[?]` + sf.Type // TODO: check real case of this
+		keyType := sf.MapKeyType
+		if keyType == `` {
+			keyType = `?`
+		}
+		return ` map[` + keyType + `]` + sf.Type
 	}
 	return sf.Type
 }

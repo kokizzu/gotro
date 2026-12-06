@@ -27,6 +27,9 @@ func TestCodegenHelpers(t *testing.T) {
 	if (StructField{Type: "int", Comment: "some comment"}).ApiComment() != "//int | some comment" {
 		t.Fatalf("ApiComment with comment mismatch")
 	}
+	if (StructField{Type: "string", MapKeyType: "string", IsMap: true}).ApiComment() != "// map[string]string" {
+		t.Fatalf("ApiComment map type mismatch")
+	}
 
 	ep := ErrPair{Code: 400, Msg: `"bad"`}
 	if ep.String() != `400"bad"` {
@@ -106,10 +109,10 @@ func TestParseStructFieldsAndSplitHelpers(t *testing.T) {
 	if fields[4].Type != "rqAuth.User" || !fields[4].IsArray {
 		t.Fatalf("field E mismatch: %#v", fields[4])
 	}
-	if !fields[5].IsMap {
+	if !fields[5].IsMap || fields[5].MapKeyType != "string" || fields[5].Type != "any" {
 		t.Fatalf("field F should be map: %#v", fields[5])
 	}
-	if fields[6].Type != "rqAuth.MapSlice" || !fields[6].IsMap {
+	if fields[6].Type != "rqAuth.MapSlice" || !fields[6].IsMap || fields[6].MapKeyType != "" {
 		t.Fatalf("field G mismatch: %#v", fields[6])
 	}
 	if fields[7].Type != "time.Time" || fields[7].IsMap {
@@ -214,6 +217,7 @@ type Login_In struct {
 	UserId uint64
 	Name string ` + "`json:\",string\"`" + `
 	Profile rqAuth.User
+	Metadata map[string]string ` + "`json:\"metadata\"`" + `
 }
 
 type Login_Out struct {
@@ -354,6 +358,7 @@ type LoginStat struct {
 		`import W2 from "github.com/kokizzu/gotro/W2";`,
 		`Name: "Login", Method: "*", Path: "/login/:userId/:encodedId", Handler: "loginHandler"`,
 		`Name: "Profile", Type: "rqAuth.User"`,
+		`Name: "Metadata", Type: "string", MapKeyType: "string"`,
 		`"Auth.Foo"`, `"Auth.Bar"`, `"Auth.LoginStat"`, `"external"`,
 		`W2::GenerateGooseHttpAndCli(config, "main_routes.goose", "cli_args.goose")`,
 		`W2::GenerateApiDocs(config, "api.js")`,

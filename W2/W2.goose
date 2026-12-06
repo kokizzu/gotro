@@ -13,12 +13,13 @@ namespace W2;
 // generated route metadata. Goose requires these declarations explicitly;
 // unlike the Go implementation, this module does not inspect Go ASTs.
 struct StructField {
-    Name:    const u8[:],
-    Type:    const u8[:],
-    Tags:    const u8[:],
-    Comment: const u8[:],
-    IsArray: bool,
-    IsMap:   bool,
+    Name:       const u8[:],
+    Type:       const u8[:],
+    MapKeyType: const u8[:],
+    Tags:       const u8[:],
+    Comment:    const u8[:],
+    IsArray:    bool,
+    IsMap:      bool,
 }
 
 struct ErrorSpec {
@@ -131,11 +132,18 @@ fn LowerFirstLetter(value: const u8[:]) -> u8[>..] {
 }
 
 fn ApiComment(field: StructField) -> u8[>..] {
-    if field.Comment.len == 0 {
-        if field.Type.len == 0 { return []; }
-        return str("// ", field.Type);
+    var type_name = str(field.Type);
+    if field.IsMap {
+        let key_type = if field.MapKeyType.len == 0 { "?" } else { field.MapKeyType };
+        type_name = str("map[", key_type, "]", field.Type);
+    } else if field.IsArray {
+        type_name = str("[]", field.Type);
     }
-    return str("//", field.Type, " | ", field.Comment);
+    if field.Comment.len == 0 {
+        if type_name.len == 0 { return []; }
+        return str("// ", type_name);
+    }
+    return str("//", type_name, " | ", field.Comment);
 }
 
 fn RouteParameterNames(path: const u8[:]) -> A::StringList {
