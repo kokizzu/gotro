@@ -107,7 +107,10 @@ is not rebuilt for each field. `RequestFieldString`, `RequestFieldInt`,
 including numeric JSON values tagged with `,string`. `RequestField*` and
 `RequestModel*` readers require JSON strings when that option is present and
 JSON primitives otherwise; query and form values remain textual. These
-helpers bind individual scalar fields. `RequestFieldStringArray`, `RequestFieldIntArray`,
+helpers bind individual scalar fields. `RequestFieldStringChecked` returns a
+success flag for string fields, and `RequestFieldPresent` distinguishes a
+missing optional field from a present malformed value. `RequestFieldStringArray`,
+`RequestFieldIntArray`,
 `RequestFieldFloatArray`, `RequestFieldBoolArray`, and `RequestFieldStringMap`
 read those JSON collection shapes; `RequestFieldJsonNode` exposes nested JSON
 objects and arrays for application-specific model handling. Use

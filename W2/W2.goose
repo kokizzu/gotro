@@ -475,6 +475,60 @@ fn RequestFieldString(req: const http::Request&, input: ParsedRequestInput&, fie
     return [];
 }
 
+// RequestFieldStringChecked reports malformed present JSON/form/query values
+// while treating a missing optional string as a successful empty value.
+fn RequestFieldStringChecked(req: const http::Request&, input: ParsedRequestInput&, field: StructField) -> u8[>..], bool {
+    let json_name, json_ok = field_input_name(field, "json");
+    if input.json_body && input.json_valid && json_ok {
+        let value = json::member(input.json_nodes[0], json_name);
+        if value {
+            let text, ok = json::as_string(value);
+            if !ok { return [], false; }
+            return str(text), true;
+        }
+    }
+
+    let form_name, form_ok = field_input_name(field, "form");
+    if input.form_body && form_ok {
+        var form_value: u8[>..] = [];
+        if http::form_value(input.body, form_name, form_value) { return form_value, true; }
+    }
+
+    let query_name, query_ok = field_input_name(field, "query");
+    if query_ok {
+        let raw, found = http::query_of(req.target, query_name);
+        if found {
+            var value: u8[>..] = [];
+            if !http::decode(raw, value, true) { return [], false; }
+            return value, true;
+        }
+    }
+    return [], true;
+}
+
+// RequestFieldPresent distinguishes an omitted optional field from an invalid
+// value. Body values take precedence over query values, matching RequestField*.
+fn RequestFieldPresent(req: const http::Request&, input: ParsedRequestInput&, field: StructField) -> bool {
+    let json_name, json_ok = field_input_name(field, "json");
+    if input.json_body && input.json_valid && json_ok {
+        let value = json::member(input.json_nodes[0], json_name);
+        if value { return true; }
+    }
+
+    let form_name, form_ok = field_input_name(field, "form");
+    if input.form_body && form_ok {
+        var form_value: u8[>..] = [];
+        if http::form_value(input.body, form_name, form_value) { return true; }
+    }
+
+    let query_name, query_ok = field_input_name(field, "query");
+    if query_ok {
+        let _, found = http::query_of(req.target, query_name);
+        return found;
+    }
+    return false;
+}
+
 fn RequestFieldInt(req: const http::Request&, input: ParsedRequestInput&, field: StructField) -> i64, bool {
     let json_name, json_ok = field_input_name(field, "json");
     if input.json_body && input.json_valid && json_ok {
