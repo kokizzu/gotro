@@ -736,6 +736,19 @@ fn RequestHost(req: const http::Request&) -> u8[>..] {
     return str(http::authority(req));
 }
 
+// RequestProto matches W.Context.Proto. The caller supplies transport TLS
+// state because goose-http's parsed request does not carry it.
+fn RequestProto(req: const http::Request&, transport_tls: bool) -> u8[>..] {
+    let forwarded_proto, has_forwarded_proto = RequestHeader(req, "x-forwarded-proto");
+    if transport_tls || (has_forwarded_proto && forwarded_proto == "https") { return "https://"; }
+    return "http://";
+}
+
+// RequestHostURL combines W.Context.Proto and W.Context.Host semantics.
+fn RequestHostURL(req: const http::Request&, transport_tls: bool) -> u8[>..] {
+    return str(RequestProto(req, transport_tls), RequestHost(req));
+}
+
 // RequestIsAjax preserves W.Context.IsAjax: it reports whether the request
 // method is POST.
 fn RequestIsAjax(req: const http::Request&) -> bool {

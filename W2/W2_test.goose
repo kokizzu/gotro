@@ -63,6 +63,15 @@ fn main() {
     let api_key, has_api_key = W2::RequestHeader(metadata_req, "x-api-key");
     assert(has_api_key && api_key == "signed");
     assert(W2::RequestHost(metadata_req) == "api.example.test");
+    assert(W2::RequestProto(metadata_req, false) == "http://");
+    assert(W2::RequestProto(metadata_req, true) == "https://");
+    assert(W2::RequestHostURL(metadata_req, false) == "http://api.example.test");
+    let forwarded_req, forwarded_status = http::parse("GET / HTTP/1.1\r\nHost: api.example.test\r\nX-Forwarded-Proto: https\r\n\r\n");
+    assert(forwarded_status == 200);
+    assert(W2::RequestProto(forwarded_req, false) == "https://");
+    let uppercase_forwarded_req, uppercase_forwarded_status = http::parse("GET / HTTP/1.1\r\nHost: api.example.test\r\nX-Forwarded-Proto: HTTPS\r\n\r\n");
+    assert(uppercase_forwarded_status == 200);
+    assert(W2::RequestProto(uppercase_forwarded_req, false) == "http://");
     let body_preview = W2::RequestRawBody("request body", true, false);
     assert(body_preview == "request body");
     let full_body = W2::RequestRawBody("request body", false, true);

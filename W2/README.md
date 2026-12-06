@@ -56,7 +56,11 @@ and deduplicate repeated output fields, matching the Fiber generator.
 
 For Fiber's common request fields, W2 provides `RequestSessionToken` (decoded
 query, then JSON/form body, then cookie), `RequestUserAgent`, `RequestHeader`,
-`RequestOutputFormat`, `RequestDebug`, `RequestRawBody`, and `RequestHost`.
+`RequestOutputFormat`, `RequestDebug`, `RequestRawBody`, `RequestHost`,
+`RequestIsAjax`, and `RequestFirstPath`. `RequestProto` accepts the connection's
+TLS state explicitly because the parsed `goose-http` request does not retain
+it; it also honors the legacy exact `X-Forwarded-Proto: https` check.
+`RequestHostURL` combines that scheme with the request authority.
 `RequestRawBody` takes the configured required-header-route flag and otherwise
 keeps at most 4096 bytes for debug output. `RequestInputString`,
 `RequestInputInt`, `RequestInputUint`, `RequestInputFloat`, and
