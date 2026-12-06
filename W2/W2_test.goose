@@ -38,6 +38,70 @@ fn main() {
     assert(!W2::RouteMatches(req, "POST", "/users/:id"));
     assert(W2::RouteParam(req, "POST", "/users/:id", "id").len == 0);
 
+    let metadata_req, metadata_status = http::parse("GET /users?sessionToken=query+token&outputFormat=json&debug=TRUE HTTP/1.1\r\nHost: api.example.test\r\nUser-Agent: W2Test/1\r\nCookie: sid=cookie-token\r\nX-Api-Key: signed\r\n\r\n");
+    assert(metadata_status == 200);
+    assert(W2::RequestSessionToken(metadata_req, "", "sid") == "cookie-token");
+    assert(W2::RequestSessionToken(metadata_req, "{\"sessionToken\":\"body-token\"}", "sid") == "cookie-token");
+    assert(W2::RequestOutputFormat(metadata_req, "") == "json");
+    assert(W2::RequestDebug(metadata_req, ""));
+    assert(W2::RequestUserAgent(metadata_req) == "W2Test/1");
+    let api_key, has_api_key = W2::RequestHeader(metadata_req, "x-api-key");
+    assert(has_api_key && api_key == "signed");
+    assert(W2::RequestHost(metadata_req) == "api.example.test");
+    let body_preview = W2::RequestRawBody("request body", true, false);
+    assert(body_preview == "request body");
+    let full_body = W2::RequestRawBody("request body", false, true);
+    assert(full_body == "request body");
+    var long_body: u8[>..] = [];
+    for _ in 5000 { long_body.push('x'); }
+    assert(W2::RequestRawBody(long_body, true, false).len == 4096);
+    assert(W2::RequestRawBody(long_body, false, true).len == 5000);
+    let query_req, query_status = http::parse("GET /users?sessionToken=query%20token HTTP/1.1\r\nHost: api.example.test\r\n\r\n");
+    assert(query_status == 200);
+    assert(W2::RequestSessionToken(query_req, "", "sid") == "query token");
+
+    let body_req, body_status = http::parse("POST /users?sessionToken=query-token&outputFormat=json&debug=false HTTP/1.1\r\nHost: api.example.test\r\nContent-Type: application/json\r\n\r\n");
+    assert(body_status == 200);
+    let json_body = "{\"sessionToken\":\"body-token\",\"outputFormat\":\"html\",\"debug\":true}";
+    assert(W2::RequestSessionToken(body_req, json_body, "sid") == "body-token");
+    assert(W2::RequestOutputFormat(body_req, json_body) == "html");
+    assert(W2::RequestDebug(body_req, json_body));
+    let form_req, form_status = http::parse("POST /users?sessionToken=query-token&outputFormat=json HTTP/1.1\r\nHost: api.example.test\r\nContent-Type: application/x-www-form-urlencoded\r\n\r\n");
+    assert(form_status == 200);
+    assert(W2::RequestSessionToken(form_req, "sessionToken=form+token&outputFormat=html&debug=1", "sid") == "form token");
+    assert(W2::RequestOutputFormat(form_req, "sessionToken=form+token&outputFormat=html&debug=1") == "html");
+    assert(W2::RequestDebug(form_req, "sessionToken=form+token&outputFormat=html&debug=1"));
+
+    var response = W2::ResponseCommon { .. };
+    assert(!W2::HasError(response));
+    W2::SetError(response, 400, "bad request");
+    assert(W2::HasError(response) && response.StatusCode == 400 && response.Error == "bad request");
+    W2::SetRedirect(response, "/login");
+    assert(response.StatusCode == 303 && response.Redirect == "/login");
+    response.SessionToken = "newtoken";
+    var response_buf: u8[>..] = [];
+    var keep_alive = true;
+    var stream = http::Stream { .. };
+    var reply = http::Reply { buf: response_buf, common: "", keep_alive: keep_alive, minor: 1, head: false, stream: stream, .. };
+    let response_status = W2::BeginResponse(reply, response, W2::CookieConfig {
+        Name: "sid", Logout: "LOGOUT", Days: 30, Path: "/", HttpOnly: true, SameSite: "Lax", ..
+    });
+    http::finish(reply, http::NO_TYPE, "");
+    assert(response_status == 303);
+    assert(find(response_buf, "Location: /login\r\n") >= 0);
+    assert(find(response_buf, "Set-Cookie: sid=newtoken; Max-Age=2592000; Path=/; HttpOnly; SameSite=Lax\r\n") >= 0);
+
+    var logout_response = W2::ResponseCommon { SessionToken: "LOGOUT", .. };
+    var logout_buf: u8[>..] = [];
+    var logout_keep_alive = true;
+    var logout_stream = http::Stream { .. };
+    var logout_reply = http::Reply { buf: logout_buf, common: "", keep_alive: logout_keep_alive, minor: 1, head: false, stream: logout_stream, .. };
+    W2::BeginResponse(logout_reply, logout_response, W2::CookieConfig {
+        Name: "sid", Logout: "LOGOUT", Days: 30, Path: "/", ..
+    });
+    http::finish(logout_reply, http::NO_TYPE, "");
+    assert(find(logout_buf, "Set-Cookie: sid=; Max-Age=0; Path=/\r\n") >= 0);
+
     var inputs: W2::StructField[>..] = [];
     inputs.push(W2::StructField { Name: "UserId", Type: "uint64", Tags: "json:\",string\"", Comment: "path id", .. });
     inputs.push(W2::StructField { Name: "Name", Type: "string", .. });

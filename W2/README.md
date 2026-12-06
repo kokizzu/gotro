@@ -54,6 +54,24 @@ matches the Go generator's `S.ToU` conversion for numeric `Id` path fields.
 Missing or malformed IDs therefore become zero. API docs omit the `XXX` route
 and deduplicate repeated output fields, matching the Fiber generator.
 
+For Fiber's common request fields, W2 provides `RequestSessionToken` (decoded
+query, then JSON/form body, then cookie), `RequestUserAgent`, `RequestHeader`,
+`RequestOutputFormat`, `RequestDebug`, `RequestRawBody`, and `RequestHost`.
+`RequestRawBody` takes the configured required-header-route flag and otherwise
+keeps at most 4096 bytes for debug output. `RequestInputString` applies the
+same query-then-body precedence for a named string field. It reads JSON string
+fields or form values; full typed struct binding remains the handler's
+responsibility. The caller supplies request IDs, client IP/proxy trust, and
+tracing context. `RequestHost` returns the HTTP authority, not Fiber's
+protocol-prefixed hostname.
+
+`ResponseCommon` supplies `HasError`, `SetError`, and `SetRedirect` (303 See
+Other, matching Go Gotro).
+`BeginResponse` applies status, redirect, and configurable session-cookie
+headers; the handler then writes its body with `goose-http`'s `finish`. Dynamic
+`Debug any` serialization and automatic Go struct binding remain application
+work because Goose does not provide Go reflection.
+
 ```go
 W2.GenerateGooseConfigSource(&W2.GeneratorConfig{
     ProjectName:  PROJECT_NAME,

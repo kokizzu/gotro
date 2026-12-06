@@ -52,6 +52,26 @@ struct GeneratorConfig {
     ThirdParties: const u8[:][:],
 }
 
+// ResponseCommon mirrors the response fields that do not require Go's
+// dynamic any serialization. Use BeginResponse before http::finish.
+struct ResponseCommon {
+    SessionToken: const u8[:],
+    Error:        const u8[:],
+    StatusCode:   i32,
+    Redirect:     const u8[:],
+}
+
+// CookieConfig keeps application cookie policy explicit at the W2 boundary.
+struct CookieConfig {
+    Name:     const u8[:],
+    Logout:   const u8[:],
+    Days:     i64,
+    Path:     const u8[:],
+    Secure:   bool,
+    HttpOnly: bool,
+    SameSite: const u8[:],
+}
+
 fn LowerFirstLetter(value: const u8[:]) -> u8[>..] {
     if value.len == 0 { return []; }
     var result: u8[>..] = [];
@@ -127,6 +147,174 @@ fn RouteParam(req: const http::Request&, method: const u8[:], path: const u8[:],
 // Id: malformed or missing values become zero, as they do through S::ToU.
 fn RouteParamU64(req: const http::Request&, method: const u8[:], path: const u8[:], name: const u8[:]) -> u64 {
     return S::ToU(RouteParam(req, method, path, name));
+}
+
+// RequestQuery returns a percent-decoded query value. A '+' is a space, as in
+// Fiber's query parser.
+fn RequestQuery(req: const http::Request&, name: const u8[:]) -> u8[>..] {
+    let raw, found = http::query_of(req.target, name);
+    guard found else { return []; }
+    var value: u8[>..] = [];
+    guard http::decode(raw, value, true) else { return []; }
+    return value;
+}
+
+fn append_cookie_value(field: const u8[:], name: const u8[:], output: u8[>..]&) -> bool {
+    var start = 0;
+    while start < field.len {
+        var end = start;
+        while end < field.len && field[end] != ';' { end++; }
+        var pair_start = start;
+        var pair_end = end;
+        while pair_start < pair_end && (field[pair_start] == ' ' || field[pair_start] == '\t') { pair_start++; }
+        while pair_end > pair_start && (field[pair_end - 1] == ' ' || field[pair_end - 1] == '\t') { pair_end--; }
+        let equals = find(field[pair_start..pair_end], "=");
+        if equals > 0 {
+            let key_end = pair_start + equals;
+            var key_stop = key_end;
+            while key_stop > pair_start && (field[key_stop - 1] == ' ' || field[key_stop - 1] == '\t') { key_stop--; }
+            if field[pair_start..key_stop] == name {
+                var value_start = key_end + 1;
+                var value_end = pair_end;
+                while value_start < value_end && (field[value_start] == ' ' || field[value_start] == '\t') { value_start++; }
+                while value_end > value_start && (field[value_end - 1] == ' ' || field[value_end - 1] == '\t') { value_end--; }
+                if value_end - value_start >= 2 && field[value_start] == '"' && field[value_end - 1] == '"' {
+                    value_start++;
+                    value_end--;
+                }
+                output.append(field[value_start..value_end]);
+                return true;
+            }
+        }
+        if end == field.len { break; }
+        start = end + 1;
+    }
+    return false;
+}
+
+fn RequestCookie(req: const http::Request&, name: const u8[:]) -> u8[>..], bool {
+    var output: u8[>..] = [];
+    var found = false;
+    http::each_field(req) { field_name, field_value =>
+        if !found && http::same_name(field_name, "Cookie") {
+            found = append_cookie_value(field_value, name, output);
+        }
+    };
+    return output, found;
+}
+
+fn RequestUserAgent(req: const http::Request&) -> u8[>..] {
+    let value, _ = http::field_of(req, "User-Agent");
+    return str(value);
+}
+
+fn RequestHeader(req: const http::Request&, name: const u8[:]) -> const u8[:], bool {
+    return http::field_of(req, name);
+}
+
+fn RequestInputString(req: const http::Request&, body: const u8[:], name: const u8[:]) -> u8[>..] {
+    // Fiber parses query parameters first, then lets body fields replace them.
+    if body.len > 0 && ((body[0] == '{') || http::has_type(req, "application/json")) {
+        var tree = S::JsonTree { .. };
+        if S::JsonParseTree(tree, body) {
+            let value = S::JsonTreeMember(S::JsonTreeRoot(tree), name);
+            let text, ok = S::JsonTreeAsString(value);
+            if ok { return str(text); }
+        }
+    } else if body.len > 0 {
+        var form_value: u8[>..] = [];
+        if http::form_value(body, name, form_value) { return form_value; }
+    }
+    return RequestQuery(req, name);
+}
+
+// RequestSessionToken follows Fiber's common input order: query, then body,
+// then cookie (which FromFiberCtx applies after webApiParseInput).
+fn RequestSessionToken(req: const http::Request&, body: const u8[:], cookie_name: const u8[:]) -> u8[>..] {
+    let cookie, has_cookie = RequestCookie(req, cookie_name);
+    if has_cookie { return str(cookie); }
+    return RequestInputString(req, body, "sessionToken");
+}
+
+fn RequestOutputFormat(req: const http::Request&, body: const u8[:]) -> u8[>..] {
+    return RequestInputString(req, body, "outputFormat");
+}
+
+fn parse_bool_value(value: const u8[:]) -> bool {
+    return value == "1" || value == "t" || value == "T" || value == "true" ||
+        value == "TRUE" || value == "True";
+}
+
+fn RequestDebug(req: const http::Request&, body: const u8[:]) -> bool {
+    if body.len > 0 && ((body[0] == '{') || http::has_type(req, "application/json")) {
+        var tree = S::JsonTree { .. };
+        if S::JsonParseTree(tree, body) {
+            let value = S::JsonTreeMember(S::JsonTreeRoot(tree), "debug");
+            let debug, ok = S::JsonTreeAsBool(value);
+            if ok { return debug; }
+        }
+    }
+    return parse_bool_value(RequestInputString(req, body, "debug"));
+}
+
+// RequestRawBody preserves the complete body for a configured required-header
+// route, or the first 4096 bytes when debug logging is enabled.
+fn RequestRawBody(body: const u8[:], debug: bool, required_header_route: bool) -> u8[>..] {
+    var value: u8[>..] = [];
+    if required_header_route { value.append(body); }
+    else if debug {
+        let length = if body.len > 4096 { 4096 } else { body.len };
+        value.append(body[..length]);
+    }
+    return value;
+}
+
+// RequestHost returns the authority used by goose-http: Host for origin-form
+// requests, or the authority from an absolute-form target.
+fn RequestHost(req: const http::Request&) -> u8[>..] {
+    return str(http::authority(req));
+}
+
+fn HasError(response: const ResponseCommon&) -> bool {
+    return response.StatusCode >= 400 || response.Error.len > 0;
+}
+
+fn SetError(response: ResponseCommon&, code: i32, message: const u8[:]) {
+    response.StatusCode = code;
+    response.Error = message;
+}
+
+fn SetRedirect(response: ResponseCommon&, target: const u8[:]) {
+    response.StatusCode = 303;
+    response.Redirect = target;
+}
+
+// BeginResponse applies status, redirect, and session-cookie semantics. The
+// caller then writes its JSON or text body and ends it with http::finish.
+fn BeginResponse(out: http::Reply, response: const ResponseCommon&, cookie: CookieConfig) -> i32 {
+    let status = if response.Redirect.len > 0 && response.StatusCode > 0 { response.StatusCode }
+        else if response.Redirect.len > 0 { 303 }
+        else if response.StatusCode > 0 { response.StatusCode }
+        else { 200 };
+    http::start(out, status);
+    if response.SessionToken.len > 0 {
+        let clear_cookie = response.SessionToken == cookie.Logout;
+        let max_age = if clear_cookie { 0 }
+            else if cookie.Days > 0 { cookie.Days * 86400 }
+            else { -1 };
+        let value = if clear_cookie { "" } else { response.SessionToken };
+        http::set_cookie(out, http::Cookie {
+            name:      cookie.Name,
+            value:     value,
+            max_age:   max_age,
+            path:      cookie.Path,
+            secure:    cookie.Secure,
+            http_only: cookie.HttpOnly,
+            same_site: cookie.SameSite,
+        });
+    }
+    if response.Redirect.len > 0 { http::field(out, "Location", response.Redirect); }
+    return status;
 }
 
 fn FindModel(models: const ModelSpec[:], name: const u8[:]) -> i64 {
