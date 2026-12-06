@@ -37,6 +37,15 @@ let MSGP_ARRAY:     i64 = 7;
 let MSGP_MAP:       i64 = 8;
 let MSGP_EXTENSION: i64 = 9;
 
+let JSON_KIND_MISSING: i64 = 0;
+let JSON_KIND_NULL:    i64 = 1;
+let JSON_KIND_BOOL:    i64 = 2;
+let JSON_KIND_INT:     i64 = 3;
+let JSON_KIND_NUMBER:  i64 = 4;
+let JSON_KIND_STRING:  i64 = 5;
+let JSON_KIND_ARRAY:   i64 = 6;
+let JSON_KIND_OBJECT:  i64 = 7;
+
 // The scalar implementation below is a Goose port of github.com/zeebo/xxh3.
 // Its upstream BSD 2-Clause notice is preserved in S/XXH3-LICENSE.
 let XXH3_DEFAULT_SECRET: u8[192] = [
@@ -540,6 +549,64 @@ fn JsonTreeRoot(tree: JsonTree&) -> json::Node? {
 
 fn JsonTreeMember(parent: json::Node?, key: const u8[:]) -> json::Node? {
     return json::member(parent, key);
+}
+
+// JsonTreeKind returns a stable tag for a JSON node. Integer and fractional
+// numbers remain distinct because Goose's parser preserves that distinction.
+fn JsonTreeKind(value: json::Node?) -> i64 {
+    guard value else { return JSON_KIND_MISSING; }
+    match value.val {
+        Null => { return JSON_KIND_NULL; },
+        Bool => { return JSON_KIND_BOOL; },
+        Int => { return JSON_KIND_INT; },
+        Num => { return JSON_KIND_NUMBER; },
+        Str => { return JSON_KIND_STRING; },
+        Arr => { return JSON_KIND_ARRAY; },
+        Obj => { return JSON_KIND_OBJECT; },
+    }
+}
+
+// JsonTreeCount returns the number of array elements or object members, or -1
+// for a missing node and scalar values.
+fn JsonTreeCount(value: json::Node?) -> i64 {
+    guard value else { return -1; }
+    match value.val {
+        Arr array => { return array.count; },
+        Obj object => { return object.count; },
+        _ => { return -1; },
+    }
+}
+
+// JsonTreeElement returns an array item by zero-based index. Object keys can
+// be read from any child with JsonTreeKey while iterating JsonTreeEach.
+fn JsonTreeElement(value: json::Node?, index: i64) -> json::Node? {
+    guard value else { return null; }
+    if index < 0 { return null; }
+    match value.val { Arr => {}, _ => { return null; } }
+    var item: json::Node? = value.first;
+    for step in index {
+        let current = item;
+        guard current else { return null; }
+        let next_item = current.next;
+        item .= next_item;
+    }
+    return item;
+}
+
+// JsonTreeKey returns the decoded member name for object children and an empty
+// slice for array elements. Returned text borrows the JsonTree source/arena.
+fn JsonTreeKey(value: json::Node?) -> const u8[:] {
+    guard value else { return ""; }
+    return value.key;
+}
+
+// JsonTreeEach visits array elements or object values in source order. For an
+// object, JsonTreeKey(child) supplies each member name. Scalars return false.
+fn JsonTreeEach<F: fn(json::Node)>(value: json::Node?) -> bool {
+    guard value else { return false; }
+    match value.val { Arr => {}, Obj => {}, _ => { return false; } }
+    json::each(value) { child => F(child); };
+    return true;
 }
 
 fn JsonTreeAsString(value: json::Node?) -> const u8[:], bool {

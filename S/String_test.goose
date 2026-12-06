@@ -183,16 +183,34 @@ fn main() {
     assert(json_name_ok && json_name_text == "Ada\nLovelace");
     assert(json_active_ok && json_active && json_score_ok && json_score == 9.5);
     assert(json_count_ok && json_count == 7);
+    assert(S::JsonTreeKind(json_root) == S::JSON_KIND_OBJECT);
+    assert(S::JsonTreeCount(json_root) == 3);
+    assert(S::JsonTreeKind(json_name) == S::JSON_KIND_STRING);
+    assert(S::JsonTreeKey(json_name) == "name");
+    assert(S::JsonTreeKind(S::JsonTreeMember(json_root, "nothing")) == S::JSON_KIND_NULL);
+    assert(S::JsonTreeKind(S::JsonTreeMember(json_root, "missing")) == S::JSON_KIND_MISSING);
+    assert(S::JsonTreeCount(json_name) == -1);
     let json_tags = S::JsonTreeMember(json_user, "tags");
+    assert(S::JsonTreeKind(json_tags) == S::JSON_KIND_ARRAY && S::JsonTreeCount(json_tags) == 2);
+    let second_tag = S::JsonTreeElement(json_tags, 1);
+    let second_tag_text, second_tag_ok = S::JsonTreeAsString(second_tag);
+    assert(second_tag_ok && second_tag_text == "code");
+    assert(!S::JsonTreeElement(json_tags, -1) && !S::JsonTreeElement(json_tags, 2));
+    let empty_array = S::JsonTreeMember(json_root, "empty");
+    assert(S::JsonTreeKind(empty_array) == S::JSON_KIND_ARRAY && S::JsonTreeCount(empty_array) == 0);
     var decoded_tags = A::NewStringList();
-    if json_tags {
-        json::each(json_tags) { item =>
-            let tag, tag_ok = S::JsonTreeAsString(item);
-            assert(tag_ok);
-            A::StringListPush(decoded_tags, tag);
-        };
-    }
+    let json_tags_visited = S::JsonTreeEach(json_tags) { item =>
+        let tag, tag_ok = S::JsonTreeAsString(item);
+        assert(tag_ok);
+        A::StringListPush(decoded_tags, tag);
+    };
+    assert(json_tags_visited);
     assert(A::StringListLen(decoded_tags) == 2 && A::StringListAt(decoded_tags, 1) == "code");
+    var object_keys: A::StringList = A::NewStringList();
+    let json_root_visited = S::JsonTreeEach(json_root) { item => A::StringListPush(object_keys, S::JsonTreeKey(item)); };
+    assert(json_root_visited && A::StringListLen(object_keys) == 3);
+    assert(A::StringListAt(object_keys, 0) == "user" && A::StringListAt(object_keys, 2) == "nothing");
+    assert(!S::JsonTreeEach(json_name) { _ => {} });
     assert(!S::JsonTreeMember(json_root, "missing"));
     var invalid_json_tree = S::JsonTree { .. };
     let invalid_json_tree_ok = S::JsonParseTree(invalid_json_tree, "{\"broken\":");

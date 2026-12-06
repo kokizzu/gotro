@@ -213,6 +213,14 @@ arena alive and unchanged for as long as any returned map is used. JSON keys,
 including escaped keys, are decoded before insertion. The readers reject
 non-string entries, malformed input, and trailing data.
 
+`S::JsonTreeKind` distinguishes missing, null, boolean, integer, fractional or
+exponent number, string, array, and object nodes. `JsonTreeCount` returns a
+container's child count, `JsonTreeElement` indexes arrays, and `JsonTreeEach`
+visits array elements or object values in source order. For object children,
+`JsonTreeKey` returns the decoded key. These accessors expose mixed nested JSON
+without constructing Go-style interface maps or copying parsed values; the
+owning `JsonTree` must remain alive while its nodes or borrowed text are in use.
+
 `Z::FromString` and `Z::ParseFile` create template chains; `Z::ParseTemplate`
 returns a rebuilt chain with replacement source, and `Z::Reload` returns the
 latest chain and a success flag. The chain stores its filename, source, and
