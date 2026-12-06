@@ -522,24 +522,38 @@ async function runPostgresIntegration() {
     message('Z', Buffer.from('I')),
   ]);
   const rowDescription = (() => {
-    const name = Buffer.from('answer\0');
-    const body = Buffer.alloc(2 + name.length + 18);
+    const columns = [
+      { name: 'answer', oid: 20, size: 8 },
+      { name: 'ratio', oid: 701, size: 8 },
+      { name: 'positive_infinity', oid: 701, size: 8 },
+      { name: 'negative_infinity', oid: 701, size: 8 },
+      { name: 'nan', oid: 701, size: 8 },
+    ];
+    const body = Buffer.alloc(2 + columns.reduce((size, column) => size + Buffer.byteLength(column.name) + 1 + 18, 0));
     let offset = 0;
-    body.writeInt16BE(1, offset); offset += 2;
-    name.copy(body, offset); offset += name.length;
-    body.writeUInt32BE(0, offset); offset += 4; // table OID
-    body.writeInt16BE(0, offset); offset += 2; // attribute number
-    body.writeUInt32BE(20, offset); offset += 4; // int8 OID
-    body.writeInt16BE(8, offset); offset += 2; // type size
-    body.writeInt32BE(-1, offset); offset += 4; // type modifier
-    body.writeInt16BE(0, offset); // text format
+    body.writeInt16BE(columns.length, offset); offset += 2;
+    for (const column of columns) {
+      const name = Buffer.from(`${column.name}\0`);
+      name.copy(body, offset); offset += name.length;
+      body.writeUInt32BE(0, offset); offset += 4; // table OID
+      body.writeInt16BE(0, offset); offset += 2; // attribute number
+      body.writeUInt32BE(column.oid, offset); offset += 4;
+      body.writeInt16BE(column.size, offset); offset += 2;
+      body.writeInt32BE(-1, offset); offset += 4; // type modifier
+      body.writeInt16BE(0, offset); offset += 2; // text format
+    }
     return message('T', body);
   })();
   const dataRow = (() => {
-    const body = Buffer.alloc(2 + 4 + 2);
-    body.writeInt16BE(1, 0);
-    body.writeInt32BE(2, 2);
-    body.write('42', 6);
+    const values = ['42', '1.25', 'Infinity', '-Infinity', 'NaN'];
+    const body = Buffer.alloc(2 + values.reduce((size, value) => size + 4 + Buffer.byteLength(value), 0));
+    body.writeInt16BE(values.length, 0);
+    let offset = 2;
+    for (const value of values) {
+      const bytes = Buffer.from(value);
+      body.writeInt32BE(bytes.length, offset); offset += 4;
+      bytes.copy(body, offset); offset += bytes.length;
+    }
     return message('D', body);
   })();
   const commandComplete = message('C', Buffer.from('SELECT 1\0'));
@@ -584,7 +598,7 @@ async function runPostgresIntegration() {
         const body = pending.subarray(5, 1 + length);
         pending = pending.subarray(1 + length);
         if (kind === 'P') {
-          if (!body.includes(Buffer.from('SELECT $1::bigint AS answer'))) {
+          if (!body.includes(Buffer.from('SELECT $1::bigint AS answer, $2::float8 AS ratio, $3::float8 AS positive_infinity, $4::float8 AS negative_infinity, $5::float8 AS nan'))) {
             serverError = new Error('PostgreSQL peer received an unexpected prepared statement');
             socket.destroy();
             return;
@@ -592,7 +606,9 @@ async function runPostgresIntegration() {
           counts.parse++;
           socket.write(message('1'));
         } else if (kind === 'B') {
-          if (!body.includes(Buffer.from('42'))) {
+          if (!body.includes(Buffer.from('42')) || !body.includes(Buffer.from('1.25'))
+              || !body.includes(Buffer.from('Infinity')) || !body.includes(Buffer.from('-Infinity'))
+              || !body.includes(Buffer.from('NaN'))) {
             serverError = new Error('PostgreSQL peer received an unexpected bind value');
             socket.destroy();
             return;

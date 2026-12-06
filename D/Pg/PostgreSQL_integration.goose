@@ -1,4 +1,5 @@
 import std;
+import F from "../../F";
 import hash from "github.com/kaitk/goose-hash@v0.0.4";
 import http from "github.com/kaitk/goose-http@v0.5.10";
 import pg from "github.com/kaitk/goose-postgres@v0.0.10";
@@ -22,18 +23,34 @@ fn main() {
 
     var params = pg::Params { .. };
     pg::param(params, 42);
+    Pg::ParamFloat64(params, 1.25);
+    Pg::ParamFloat64(params, 1e308 * 2.0);
+    Pg::ParamFloat64(params, -1e308 * 2.0);
+    var zero = 0.0;
+    Pg::ParamFloat64(params, zero / zero);
     var rows_seen = 0;
     var answer = 0;
-    let row_count, query_errors = Pg::Query(adapter, "SELECT $1::bigint AS answer", params) { row =>
-        assert(Pg::FieldCount(row) == 1);
+    var ratio = 0.0;
+    var positive_infinity = 0.0;
+    var negative_infinity = 0.0;
+    var nan = 0.0;
+    let row_count, query_errors = Pg::Query(adapter, "SELECT $1::bigint AS answer, $2::float8 AS ratio, $3::float8 AS positive_infinity, $4::float8 AS negative_infinity, $5::float8 AS nan", params) { row =>
+        assert(Pg::FieldCount(row) == 5);
         assert(!Pg::IsNull(row, 0));
         answer = Pg::Int(row, 0);
+        ratio = Pg::Float64(row, 1);
+        positive_infinity = Pg::Float64(row, 2);
+        negative_infinity = Pg::Float64(row, 3);
+        nan = Pg::Float64(row, 4);
         rows_seen++;
     };
-    assert(query_errors.len == 0 && row_count == 1 && rows_seen == 1 && answer == 42);
+    assert(query_errors.len == 0 && row_count == 1 && rows_seen == 1 && answer == 42 && ratio == 1.25);
+    assert(positive_infinity / 2.0 == positive_infinity);
+    assert(negative_infinity / 2.0 == negative_infinity);
+    assert(nan != nan);
     assert(!Pg::InTransaction(adapter));
 
-    let exec_count, exec_errors = Pg::Exec(adapter, "SELECT $1::bigint AS answer", params);
+    let exec_count, exec_errors = Pg::Exec(adapter, "SELECT $1::bigint AS answer, $2::float8 AS ratio, $3::float8 AS positive_infinity, $4::float8 AS negative_infinity, $5::float8 AS nan", params);
     assert(exec_errors.len == 0 && exec_count == 1);
     Pg::Close(adapter);
     print("Gotro Goose PostgreSQL local peer integration test: ok");

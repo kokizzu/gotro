@@ -1,4 +1,5 @@
 import std;
+import F from "../../F";
 import hash from "github.com/kaitk/goose-hash@v0.0.4";
 import http from "github.com/kaitk/goose-http@v0.5.10";
 import pg from "github.com/kaitk/goose-postgres@v0.0.10";
@@ -88,6 +89,27 @@ fn Int(row: pg::Row, index: i64) -> i64 { return pg::int(row, index); }
 fn Bool(row: pg::Row, index: i64) -> bool { return pg::boolean(row, index); }
 fn Text(row: pg::Row, index: i64) -> const u8[:] { return pg::text(row, index); }
 fn Bytes(row: pg::Row, index: i64) -> const u8[:] { return pg::bytes(row, index); }
+
+// ParamFloat64 binds PostgreSQL's text representation of a float value.
+fn ParamFloat64(params: pg::Params&, value: f64) {
+    if value != value { pg::param(params, "NaN"); }
+    else if value > 0.0 && value / 2.0 == value { pg::param(params, "Infinity"); }
+    else if value < 0.0 && value / 2.0 == value { pg::param(params, "-Infinity"); }
+    else { pg::param(params, F::ToS(value)); }
+}
+
+// Float64 reads a text-format float result. It returns zero for NULL or invalid text.
+fn Float64(row: pg::Row, index: i64) -> f64 {
+    let text = pg::text(row, index);
+    if text == "NaN" {
+        var zero = 0.0;
+        return zero / zero;
+    }
+    if text == "Infinity" { return 1e308 * 2.0; }
+    if text == "-Infinity" { return -1e308 * 2.0; }
+    let value, ok = parse_flt(text);
+    return if ok { value } else { 0.0 };
+}
 
 fn pg::send(transport: Pg::Transport&, bytes: const u8[:]) -> bool {
     return transport.socket.fd >= 0 && http::send_all(transport.socket, bytes, transport.timeout_ms).code == 0;
