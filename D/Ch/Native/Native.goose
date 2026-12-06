@@ -66,6 +66,8 @@ const ClickHouseNativeParameterKindInt64Map:         u8                         
 const ClickHouseNativeParameterKindUInt64Map:        u8                                 = 20;
 const ClickHouseNativeParameterKindBoolMap:          u8                                 = 21;
 const ClickHouseNativeParameterKindFloat64Map:       u8                                 = 22;
+const ClickHouseNativeParameterKindInt32Map:         u8                                 = 23;
+const ClickHouseNativeParameterKindUInt32Map:        u8                                 = 24;
 const ClickHouseNativeEmptyInt64Values:              i64[0]                             = [];
 const ClickHouseNativeEmptyUInt64Values:             u64[0]                             = [];
 const ClickHouseNativeEmptyInt32Values:              i32[0]                             = [];
@@ -81,6 +83,8 @@ const ClickHouseNativeEmptyInt64MapEntries:          ClickHouseNativeInt64MapEnt
 const ClickHouseNativeEmptyUInt64MapEntries:         ClickHouseNativeUInt64MapEntry[0]  = [];
 const ClickHouseNativeEmptyBoolMapEntries:           ClickHouseNativeBoolMapEntry[0]    = [];
 const ClickHouseNativeEmptyFloat64MapEntries:        ClickHouseNativeFloat64MapEntry[0] = [];
+const ClickHouseNativeEmptyInt32MapEntries:          ClickHouseNativeInt32MapEntry[0]   = [];
+const ClickHouseNativeEmptyUInt32MapEntries:         ClickHouseNativeUInt32MapEntry[0]  = [];
 
 struct ClickHouseNativeDateTimeValue {
     unix_seconds: i64,
@@ -113,6 +117,16 @@ struct ClickHouseNativeBoolMapEntry {
 struct ClickHouseNativeFloat64MapEntry {
     key:   const u8[:],
     value: f64,
+}
+
+struct ClickHouseNativeInt32MapEntry {
+    key:   const u8[:],
+    value: i32,
+}
+
+struct ClickHouseNativeUInt32MapEntry {
+    key:   const u8[:],
+    value: u32,
 }
 
 const ClickHouseNativeEmptyMapEntries: ClickHouseNativeMapEntry[0] = [];
@@ -156,6 +170,8 @@ struct ClickHouseNativeParameter {
     const uint64_map_entries:  const ClickHouseNativeUInt64MapEntry[:]  = ClickHouseNativeEmptyUInt64MapEntries,
     const bool_map_entries:    const ClickHouseNativeBoolMapEntry[:]    = ClickHouseNativeEmptyBoolMapEntries,
     const float64_map_entries: const ClickHouseNativeFloat64MapEntry[:] = ClickHouseNativeEmptyFloat64MapEntries,
+    const int32_map_entries:   const ClickHouseNativeInt32MapEntry[:]   = ClickHouseNativeEmptyInt32MapEntries,
+    const uint32_map_entries:  const ClickHouseNativeUInt32MapEntry[:]  = ClickHouseNativeEmptyUInt32MapEntries,
     const datetime_values:     const ClickHouseNativeDateTimeValue[:]   = ClickHouseNativeEmptyDateTimeValues,
 }
 
@@ -356,6 +372,28 @@ fn ClickHouseNativeParameterFloat64Map(
         key:                 key,
         kind:                ClickHouseNativeParameterKindFloat64Map,
         float64_map_entries: entries,
+    };
+}
+
+// ClickHouseNativeParameterInt32Map formats a Map(String, Int32) parameter.
+fn ClickHouseNativeParameterInt32Map(
+    key: const u8[:], entries: const ClickHouseNativeInt32MapEntry[:],
+) -> ClickHouseNativeParameter {
+    return ClickHouseNativeParameter {
+        key:               key,
+        kind:              ClickHouseNativeParameterKindInt32Map,
+        int32_map_entries: entries,
+    };
+}
+
+// ClickHouseNativeParameterUInt32Map formats a Map(String, UInt32) parameter.
+fn ClickHouseNativeParameterUInt32Map(
+    key: const u8[:], entries: const ClickHouseNativeUInt32MapEntry[:],
+) -> ClickHouseNativeParameter {
+    return ClickHouseNativeParameter {
+        key:                key,
+        kind:               ClickHouseNativeParameterKindUInt32Map,
+        uint32_map_entries: entries,
     };
 }
 
@@ -573,6 +611,24 @@ fn clickhouse_native_parameter_text(parameter: ClickHouseNativeParameter) -> u8[
             clickhouse_native_append_parameter_string(output, parameter.uint64_map_entries[index].key);
             output.append(", ");
             format_uint(output, parameter.uint64_map_entries[index].value);
+        }
+        output.push(')');
+    } else if parameter.kind == ClickHouseNativeParameterKindInt32Map {
+        output.append("map(");
+        for index in parameter.int32_map_entries.len {
+            if index > 0 { output.append(", "); }
+            clickhouse_native_append_parameter_string(output, parameter.int32_map_entries[index].key);
+            output.append(", ");
+            format_int(output, parameter.int32_map_entries[index].value);
+        }
+        output.push(')');
+    } else if parameter.kind == ClickHouseNativeParameterKindUInt32Map {
+        output.append("map(");
+        for index in parameter.uint32_map_entries.len {
+            if index > 0 { output.append(", "); }
+            clickhouse_native_append_parameter_string(output, parameter.uint32_map_entries[index].key);
+            output.append(", ");
+            format_uint(output, parameter.uint32_map_entries[index].value);
         }
         output.push(')');
     } else if parameter.kind == ClickHouseNativeParameterKindBoolMap {

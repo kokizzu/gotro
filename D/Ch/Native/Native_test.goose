@@ -445,6 +445,28 @@ fn main() {
     );
     assert(float64_map_request_ok && find(float64_map_request, "SELECT {mapping:Map(String,Float64)}") >= 0);
     assert(find(float64_map_request, "'map(\\'fraction\\', -0.5, \\'large\\', 1e+06)'") >= 0);
+    var int32_map_entries: Native::ClickHouseNativeInt32MapEntry[>..] = [];
+    int32_map_entries.push(Native::ClickHouseNativeInt32MapEntry { key: "min", value: -2147483648 });
+    int32_map_entries.push(Native::ClickHouseNativeInt32MapEntry { key: "max", value: 2147483647 });
+    let int32_map_parameter = Native::ClickHouseNativeParameterInt32Map("mapping", int32_map_entries);
+    let int32_map_text, int32_map_ok = Native::clickhouse_native_parameter_text(int32_map_parameter);
+    assert(int32_map_ok && int32_map_text == "map('min', -2147483648, 'max', 2147483647)");
+    var int32_map_parameters: Native::ClickHouseNativeParameter[>..] = [int32_map_parameter];
+    let int32_map_request, int32_map_request_ok = Native::ClickHouseNativeQueryRequestWithOptions(
+        "SELECT {mapping:Map(String,Int32)}", 54460, no_settings, int32_map_parameters,
+    );
+    assert(int32_map_request_ok && find(int32_map_request, "'map(\\'min\\', -2147483648, \\'max\\', 2147483647)'") >= 0);
+    var uint32_map_entries: Native::ClickHouseNativeUInt32MapEntry[>..] = [];
+    uint32_map_entries.push(Native::ClickHouseNativeUInt32MapEntry { key: "zero", value: 0 });
+    uint32_map_entries.push(Native::ClickHouseNativeUInt32MapEntry { key: "max", value: 4294967295 });
+    let uint32_map_parameter = Native::ClickHouseNativeParameterUInt32Map("mapping", uint32_map_entries);
+    let uint32_map_text, uint32_map_ok = Native::clickhouse_native_parameter_text(uint32_map_parameter);
+    assert(uint32_map_ok && uint32_map_text == "map('zero', 0, 'max', 4294967295)");
+    var uint32_map_parameters: Native::ClickHouseNativeParameter[>..] = [uint32_map_parameter];
+    let uint32_map_request, uint32_map_request_ok = Native::ClickHouseNativeQueryRequestWithOptions(
+        "SELECT {mapping:Map(String,UInt32)}", 54460, no_settings, uint32_map_parameters,
+    );
+    assert(uint32_map_request_ok && find(uint32_map_request, "'map(\\'zero\\', 0, \\'max\\', 4294967295)'") >= 0);
     let float_zero_parameter = Native::ClickHouseNativeParameterFloat64("float_zero", 0.0);
     let float_zero_text, float_zero_ok = Native::clickhouse_native_parameter_text(float_zero_parameter);
     assert(float_zero_ok && float_zero_text == "0");
