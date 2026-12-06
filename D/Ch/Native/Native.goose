@@ -77,6 +77,7 @@ const ClickHouseNativeParameterKindDateTimeUTCMap:   u8                         
 const ClickHouseNativeParameterKindFloat32Array:     u8                                  = 31;
 const ClickHouseNativeParameterKindFloat32:          u8                                  = 32;
 const ClickHouseNativeParameterKindDecimal:          u8                                  = 33;
+const ClickHouseNativeParameterKindDecimalArray:     u8                                  = 34;
 const ClickHouseNativeEmptyInt64Values:              i64[0]                              = [];
 const ClickHouseNativeEmptyUInt64Values:             u64[0]                              = [];
 const ClickHouseNativeEmptyInt32Values:              i32[0]                              = [];
@@ -89,6 +90,7 @@ const ClickHouseNativeEmptyBoolValues:               bool[0]                    
 const ClickHouseNativeEmptyFloat64Values:            f64[0]                              = [];
 const ClickHouseNativeEmptyFloat32Values:            f32[0]                              = [];
 const ClickHouseNativeEmptyStringValues:             const u8[:][0]                      = [];
+const ClickHouseNativeEmptyDecimalValues:            const u8[:][0]                      = [];
 const ClickHouseNativeEmptyInt64MapEntries:          ClickHouseNativeInt64MapEntry[0]    = [];
 const ClickHouseNativeEmptyUInt64MapEntries:         ClickHouseNativeUInt64MapEntry[0]   = [];
 const ClickHouseNativeEmptyBoolMapEntries:           ClickHouseNativeBoolMapEntry[0]     = [];
@@ -214,6 +216,7 @@ struct ClickHouseNativeParameter {
     float64_values:       const f64[:]  = ClickHouseNativeEmptyFloat64Values,
     float32_values:       const f32[:]  = ClickHouseNativeEmptyFloat32Values,
     const string_values:        const u8[:][:]                            = ClickHouseNativeEmptyStringValues,
+    const decimal_values:       const u8[:][:]                            = ClickHouseNativeEmptyDecimalValues,
     const map_entries:          const ClickHouseNativeMapEntry[:]         = ClickHouseNativeEmptyMapEntries,
     const int64_map_entries:    const ClickHouseNativeInt64MapEntry[:]    = ClickHouseNativeEmptyInt64MapEntries,
     const uint64_map_entries:   const ClickHouseNativeUInt64MapEntry[:]   = ClickHouseNativeEmptyUInt64MapEntries,
@@ -300,6 +303,16 @@ fn ClickHouseNativeParameterFloat32(key: const u8[:], value: f32) -> ClickHouseN
 fn ClickHouseNativeParameterDecimal(key: const u8[:], value: const u8[:]) -> ClickHouseNativeParameter {
     return ClickHouseNativeParameter {
         key: key, value: value, kind: ClickHouseNativeParameterKindDecimal,
+    };
+}
+
+// Decimal array elements are exact text and remain caller-owned through
+// request encoding. The typed SQL placeholder supplies their precision/scale.
+fn ClickHouseNativeParameterDecimalArray(
+    key: const u8[:], values: const u8[:][:],
+) -> ClickHouseNativeParameter {
+    return ClickHouseNativeParameter {
+        key: key, kind: ClickHouseNativeParameterKindDecimalArray, decimal_values: values,
     };
 }
 
@@ -766,6 +779,15 @@ fn clickhouse_native_parameter_text(parameter: ClickHouseNativeParameter) -> u8[
     else if parameter.kind == ClickHouseNativeParameterKindDecimal {
         if !clickhouse_native_decimal_text_valid(parameter.value) { return [], false; }
         output.append(parameter.value);
+    } else if parameter.kind == ClickHouseNativeParameterKindDecimalArray {
+        output.push('[');
+        for index in parameter.decimal_values.len {
+            if index > 0 { output.append(", "); }
+            let value = parameter.decimal_values[index];
+            if !clickhouse_native_decimal_text_valid(value) { return [], false; }
+            output.append(value);
+        }
+        output.push(']');
     }
     else if parameter.kind == ClickHouseNativeParameterKindInt64Array {
         output.push('[');

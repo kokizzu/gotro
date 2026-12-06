@@ -177,6 +177,7 @@ fn main() {
     float64_map_entries.push(Native::ClickHouseNativeFloat64MapEntry { key: "large", value: 1e6 });
     datetime_array_values.push(Native::ClickHouseNativeDateTimeValue { unix_seconds: 0, nanoseconds: 123456789, scale: 3 });
     datetime_array_values.push(Native::ClickHouseNativeDateTimeValue { unix_seconds: -1, nanoseconds: 500000000, scale: 3 });
+    var decimal_array_values: const u8[:][>..] = ["-12345678901234.5678", "0.0000"];
     var typed_parameters: Native::ClickHouseNativeParameter[>..] = [
         Native::ClickHouseNativeParameterInt64("signed", -42),
         Native::ClickHouseNativeParameterUInt64("unsigned", 18446744073709551615),
@@ -184,6 +185,7 @@ fn main() {
         Native::ClickHouseNativeParameterFloat64("ratio", -12.5),
         Native::ClickHouseNativeParameterFloat32("ratio32", 0.1),
         Native::ClickHouseNativeParameterDecimal("amount", "-12345678901234.5678"),
+        Native::ClickHouseNativeParameterDecimalArray("amounts", decimal_array_values),
         Native::ClickHouseNativeParameterDateTimeUTC("timestamp", 0, 123456789, 3),
         Native::ClickHouseNativeParameterInt64Array("signed_array", signed_array_values),
         Native::ClickHouseNativeParameterUInt64Array("unsigned_array", unsigned_array_values),
@@ -200,7 +202,7 @@ fn main() {
     ];
     let typed_options_error = Native::ClickHouseNativeQueryWithOptions(
         client,
-        "SELECT {signed:Int64}, {unsigned:UInt64}, {enabled:Bool}, {ratio:Float64}, {ratio32:Float32}, {amount:Decimal(18, 4)}, {timestamp:DateTime64(3)}, {signed_array:Array(Int64)}, {unsigned_array:Array(UInt64)}, {bool_array:Array(Bool)}, {float_array:Array(Float64)}, {float32_array:Array(Float32)}, {labels:Array(String)}, {mapping:Map(String,String)}, {signed_mapping:Map(String,Int64)}, {unsigned_mapping:Map(String,UInt64)}, {bool_mapping:Map(String,Bool)}, {float_mapping:Map(String,Float64)}, {timestamps:Array(DateTime64(3))}",
+        "SELECT {signed:Int64}, {unsigned:UInt64}, {enabled:Bool}, {ratio:Float64}, {ratio32:Float32}, {amount:Decimal(18, 4)}, {amounts:Array(Decimal(18, 4))}, {timestamp:DateTime64(3)}, {signed_array:Array(Int64)}, {unsigned_array:Array(UInt64)}, {bool_array:Array(Bool)}, {float_array:Array(Float64)}, {float32_array:Array(Float32)}, {labels:Array(String)}, {mapping:Map(String,String)}, {signed_mapping:Map(String,Int64)}, {unsigned_mapping:Map(String,UInt64)}, {bool_mapping:Map(String,Bool)}, {float_mapping:Map(String,Float64)}, {timestamps:Array(DateTime64(3))}",
         settings,
         typed_parameters,
         result,

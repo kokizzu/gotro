@@ -27,6 +27,23 @@ fn main() {
         "SELECT {amount:Decimal(18, 4)}", 54460, decimal_settings, decimal_parameters,
     );
     assert(decimal_request_ok && find(decimal_request, "'-12345678901234.5678'") >= 0);
+    var decimal_array_values: const u8[:][>..] = ["-12345678901234.5678", "0.0000"];
+    let decimal_array_parameter = Native::ClickHouseNativeParameterDecimalArray("amounts", decimal_array_values);
+    let decimal_array_text, decimal_array_ok = Native::clickhouse_native_parameter_text(decimal_array_parameter);
+    assert(decimal_array_ok && decimal_array_text == "[-12345678901234.5678, 0.0000]");
+    var empty_decimal_array_values: const u8[:][>..] = [];
+    let empty_decimal_array_parameter = Native::ClickHouseNativeParameterDecimalArray("empty", empty_decimal_array_values);
+    let empty_decimal_array_text, empty_decimal_array_ok = Native::clickhouse_native_parameter_text(empty_decimal_array_parameter);
+    assert(empty_decimal_array_ok && empty_decimal_array_text == "[]");
+    var decimal_array_parameters: Native::ClickHouseNativeParameter[>..] = [decimal_array_parameter];
+    let decimal_array_request, decimal_array_request_ok = Native::ClickHouseNativeQueryRequestWithOptions(
+        "SELECT {amounts:Array(Decimal(18, 4))}", 54460, decimal_settings, decimal_array_parameters,
+    );
+    assert(decimal_array_request_ok && find(decimal_array_request, "[-12345678901234.5678, 0.0000]") >= 0);
+    var invalid_decimal_array_values: const u8[:][>..] = ["1.0", "bad"];
+    let invalid_decimal_array = Native::ClickHouseNativeParameterDecimalArray("invalid", invalid_decimal_array_values);
+    let _, invalid_decimal_array_ok = Native::clickhouse_native_parameter_text(invalid_decimal_array);
+    assert(!invalid_decimal_array_ok);
     let _, empty_decimal_ok = Native::clickhouse_native_parameter_text(
         Native::ClickHouseNativeParameterDecimal("invalid", ""),
     );

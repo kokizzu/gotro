@@ -427,6 +427,7 @@ async function runClickHouseIntegration() {
     ...chString('ratio'), 2, ...chString("'-12.5'"),
     ...chString('ratio32'), 2, ...chString("'0.1'"),
     ...chString('amount'), 2, ...chString("'-12345678901234.5678'"),
+    ...chString('amounts'), 2, ...chString("'[-12345678901234.5678, 0.0000]'"),
     ...chString('timestamp'), 2, ...chString("'1970-01-01 00:00:00.123'"),
     ...chString('signed_array'), 2, ...chString("'[-42, 0, 31]'"),
     ...chString('unsigned_array'), 2, ...chString("'[0, 18446744073709551615]'"),
