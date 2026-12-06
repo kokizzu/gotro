@@ -30,34 +30,43 @@ struct ClickHouseNativeClient {
     last_error: u8[>..] = [],
 }
 
-const ClickHouseNativeCellSigned:                u8             = 1;
-const ClickHouseNativeCellUnsigned:              u8             = 2;
-const ClickHouseNativeCellBool:                  u8             = 3;
-const ClickHouseNativeCellString:                u8             = 4;
-const ClickHouseNativeCellFloat32Bits:           u8             = 5;
-const ClickHouseNativeCellFloat64Bits:           u8             = 6;
-const ClickHouseNativeCellNull:                  u8             = 7;
-const ClickHouseNativeMaxResultCells:            u64            = 10000000;
-const ClickHouseNativeMaxResultText:             u64            = 67108864;
-const ClickHouseNativeSettingFlagImportant:      u64            = 1;
-const ClickHouseNativeSettingFlagCustom:         u64            = 2;
-const ClickHouseNativeParameterKindString:       u8             = 0;
-const ClickHouseNativeParameterKindInt64:        u8             = 1;
-const ClickHouseNativeParameterKindUInt64:       u8             = 2;
-const ClickHouseNativeParameterKindBool:         u8             = 3;
-const ClickHouseNativeParameterKindFloat64:      u8             = 4;
-const ClickHouseNativeParameterKindDateTimeUTC:  u8             = 5;
-const ClickHouseNativeParameterKindInt64Array:   u8             = 6;
-const ClickHouseNativeParameterKindUInt64Array:  u8             = 7;
-const ClickHouseNativeParameterKindBoolArray:    u8             = 8;
-const ClickHouseNativeParameterKindFloat64Array: u8             = 9;
-const ClickHouseNativeParameterKindStringArray:  u8             = 10;
-const ClickHouseNativeParameterKindStringMap:    u8             = 11;
-const ClickHouseNativeEmptyInt64Values:          i64[0]         = [];
-const ClickHouseNativeEmptyUInt64Values:         u64[0]         = [];
-const ClickHouseNativeEmptyBoolValues:           bool[0]        = [];
-const ClickHouseNativeEmptyFloat64Values:        f64[0]         = [];
-const ClickHouseNativeEmptyStringValues:         const u8[:][0] = [];
+const ClickHouseNativeCellSigned:                    u8             = 1;
+const ClickHouseNativeCellUnsigned:                  u8             = 2;
+const ClickHouseNativeCellBool:                      u8             = 3;
+const ClickHouseNativeCellString:                    u8             = 4;
+const ClickHouseNativeCellFloat32Bits:               u8             = 5;
+const ClickHouseNativeCellFloat64Bits:               u8             = 6;
+const ClickHouseNativeCellNull:                      u8             = 7;
+const ClickHouseNativeMaxResultCells:                u64            = 10000000;
+const ClickHouseNativeMaxResultText:                 u64            = 67108864;
+const ClickHouseNativeSettingFlagImportant:          u64            = 1;
+const ClickHouseNativeSettingFlagCustom:             u64            = 2;
+const ClickHouseNativeParameterKindString:           u8             = 0;
+const ClickHouseNativeParameterKindInt64:            u8             = 1;
+const ClickHouseNativeParameterKindUInt64:           u8             = 2;
+const ClickHouseNativeParameterKindBool:             u8             = 3;
+const ClickHouseNativeParameterKindFloat64:          u8             = 4;
+const ClickHouseNativeParameterKindDateTimeUTC:      u8             = 5;
+const ClickHouseNativeParameterKindInt64Array:       u8             = 6;
+const ClickHouseNativeParameterKindUInt64Array:      u8             = 7;
+const ClickHouseNativeParameterKindBoolArray:        u8             = 8;
+const ClickHouseNativeParameterKindFloat64Array:     u8             = 9;
+const ClickHouseNativeParameterKindStringArray:      u8             = 10;
+const ClickHouseNativeParameterKindStringMap:        u8             = 11;
+const ClickHouseNativeParameterKindDateTimeUTCArray: u8             = 12;
+const ClickHouseNativeEmptyInt64Values:              i64[0]         = [];
+const ClickHouseNativeEmptyUInt64Values:             u64[0]         = [];
+const ClickHouseNativeEmptyBoolValues:               bool[0]        = [];
+const ClickHouseNativeEmptyFloat64Values:            f64[0]         = [];
+const ClickHouseNativeEmptyStringValues:             const u8[:][0] = [];
+
+struct ClickHouseNativeDateTimeValue {
+    unix_seconds: i64,
+    nanoseconds:  i64,
+    scale:        u8,
+}
+
+const ClickHouseNativeEmptyDateTimeValues: ClickHouseNativeDateTimeValue[0] = [];
 
 struct ClickHouseNativeMapEntry {
     key:   const u8[:],
@@ -93,8 +102,9 @@ struct ClickHouseNativeParameter {
     uint64_values:        const u64[:]  = ClickHouseNativeEmptyUInt64Values,
     bool_values:          const bool[:] = ClickHouseNativeEmptyBoolValues,
     float64_values:       const f64[:]  = ClickHouseNativeEmptyFloat64Values,
-    const string_values: const u8[:][:]                    = ClickHouseNativeEmptyStringValues,
-    const map_entries:   const ClickHouseNativeMapEntry[:] = ClickHouseNativeEmptyMapEntries,
+    const string_values:   const u8[:][:]                         = ClickHouseNativeEmptyStringValues,
+    const map_entries:     const ClickHouseNativeMapEntry[:]      = ClickHouseNativeEmptyMapEntries,
+    const datetime_values: const ClickHouseNativeDateTimeValue[:] = ClickHouseNativeEmptyDateTimeValues,
 }
 
 fn ClickHouseNativeParameterInt64(key: const u8[:], value: i64) -> ClickHouseNativeParameter {
@@ -197,6 +207,16 @@ fn ClickHouseNativeParameterDateTimeUTC(
     };
 }
 
+fn ClickHouseNativeParameterDateTimeUTCArray(
+    key: const u8[:], values: const ClickHouseNativeDateTimeValue[:],
+) -> ClickHouseNativeParameter {
+    return ClickHouseNativeParameter {
+        key:             key,
+        kind:            ClickHouseNativeParameterKindDateTimeUTCArray,
+        datetime_values: values,
+    };
+}
+
 // clickhouse_native_float_text follows fmt.Sprint's general-format exponent
 // thresholds after F::ToS provides the shortest decimal digits.
 fn clickhouse_native_float_text(value: f64) -> u8[>..] {
@@ -254,6 +274,25 @@ fn clickhouse_native_append_parameter_string(output: u8[>..]&, value: const u8[:
     output.push('\'');
 }
 
+fn clickhouse_native_datetime_text(unix_seconds: i64, nanos: i64, scale: u8) -> u8[>..], bool {
+    if nanos < 0 || nanos >= 1000000000 || (scale != 0 && scale != 3 && scale != 6 && scale != 9) {
+        return [], false;
+    }
+    var output: u8[>..] = [];
+    output.append(T::UnixToDateTimeStr(unix_seconds));
+    if scale == 3 {
+        output.push('.');
+        format_int(output, nanos / 1000000, 10, 3, '0');
+    } else if scale == 6 {
+        output.push('.');
+        format_int(output, nanos / 1000, 10, 6, '0');
+    } else if scale == 9 {
+        output.push('.');
+        format_int(output, nanos, 10, 9, '0');
+    }
+    return output, true;
+}
+
 fn clickhouse_native_parameter_text(parameter: ClickHouseNativeParameter) -> u8[>..], bool {
     var output: u8[>..] = [];
     if parameter.kind == ClickHouseNativeParameterKindString { output.append(parameter.value); }
@@ -305,24 +344,25 @@ fn clickhouse_native_parameter_text(parameter: ClickHouseNativeParameter) -> u8[
             clickhouse_native_append_parameter_string(output, parameter.map_entries[index].value);
         }
         output.push(')');
+    } else if parameter.kind == ClickHouseNativeParameterKindDateTimeUTCArray {
+        output.push('[');
+        var array_scale: u8 = 0;
+        for index in parameter.datetime_values.len {
+            let item = parameter.datetime_values[index];
+            let datetime, ok = clickhouse_native_datetime_text(item.unix_seconds, item.nanoseconds, item.scale);
+            if !ok || (index > 0 && item.scale != array_scale) { return [], false; }
+            if index == 0 { array_scale = item.scale; }
+            if index > 0 { output.append(", "); }
+            clickhouse_native_append_parameter_string(output, datetime);
+        }
+        output.push(']');
     }
     else if parameter.kind == ClickHouseNativeParameterKindDateTimeUTC {
-        let nanos = parameter.datetime_nanoseconds;
-        let scale = parameter.datetime_scale;
-        if nanos < 0 || nanos >= 1000000000 || (scale != 0 && scale != 3 && scale != 6 && scale != 9) {
-            return [], false;
-        }
-        output.append(T::UnixToDateTimeStr(parameter.datetime_seconds));
-        if scale == 3 {
-            output.push('.');
-            format_int(output, nanos / 1000000, 10, 3, '0');
-        } else if scale == 6 {
-            output.push('.');
-            format_int(output, nanos / 1000, 10, 6, '0');
-        } else if scale == 9 {
-            output.push('.');
-            format_int(output, nanos, 10, 9, '0');
-        }
+        let datetime, ok = clickhouse_native_datetime_text(
+            parameter.datetime_seconds, parameter.datetime_nanoseconds, parameter.datetime_scale,
+        );
+        if !ok { return [], false; }
+        output.append(datetime);
     }
     else { return [], false; }
     return output, true;

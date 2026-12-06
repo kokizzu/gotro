@@ -13,13 +13,14 @@ close the connection so unread bytes cannot be mistaken for the next response.
 
 Native query options support string, `Int64`, `UInt64`, `Bool`, `Float64`, and
 UTC `DateTime`/`DateTime64` parameters, plus arrays of `Int64`, `UInt64`,
-`Bool`, `Float64`, and `String`, and `Map(String, String)`. Values are formatted
-and encoded using clickhouse-go's native field-dump convention. Other map key
-and value types, DateTime arrays, non-UTC timezone support, TLS, compression,
-connection pooling, nested and decimal columns, and reflection-backed ORM
-behavior have not been ported yet. Nullable wrappers around supported scalar
-result columns are implemented. The integration test uses a local
-native-protocol peer; a live ClickHouse server verification is still pending.
+`Bool`, `Float64`, and `String`, UTC `DateTime`/`DateTime64` arrays, and
+`Map(String, String)`. Values are formatted and encoded using clickhouse-go's
+native field-dump convention. Other map key and value types, non-UTC timezone
+support, TLS, compression, connection pooling, nested and decimal columns, and
+reflection-backed ORM behavior have not been ported yet. Nullable wrappers
+around supported scalar result columns are implemented. The integration test
+uses a local native-protocol peer; a live ClickHouse server verification is
+still pending.
 
 This package provides automatic migration (only when adding more columns on the last position, not for changing reordering or changing order key's data type). This package also can be used to generate ORM           
 

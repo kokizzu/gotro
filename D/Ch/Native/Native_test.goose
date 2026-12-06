@@ -185,13 +185,27 @@ fn main() {
     let negative_datetime_parameter = Native::ClickHouseNativeParameterDateTimeUTC("before_epoch", -1, 500000000, 6);
     let negative_datetime_text, negative_datetime_ok = Native::clickhouse_native_parameter_text(negative_datetime_parameter);
     assert(negative_datetime_ok && negative_datetime_text == "1969-12-31 23:59:59.500000");
+    var datetime_array_values: Native::ClickHouseNativeDateTimeValue[>..] = [];
+    datetime_array_values.push(Native::ClickHouseNativeDateTimeValue { unix_seconds: 0, nanoseconds: 123456789, scale: 3 });
+    datetime_array_values.push(Native::ClickHouseNativeDateTimeValue { unix_seconds: -1, nanoseconds: 500000000, scale: 3 });
+    let datetime_array_parameter = Native::ClickHouseNativeParameterDateTimeUTCArray("timestamps", datetime_array_values);
+    let datetime_array_text, datetime_array_ok = Native::clickhouse_native_parameter_text(datetime_array_parameter);
+    assert(datetime_array_ok && datetime_array_text == "['1970-01-01 00:00:00.123', '1969-12-31 23:59:59.500']");
+    var mixed_scale_values: Native::ClickHouseNativeDateTimeValue[>..] = [];
+    mixed_scale_values.push(Native::ClickHouseNativeDateTimeValue { unix_seconds: 0, nanoseconds: 1, scale: 3 });
+    mixed_scale_values.push(Native::ClickHouseNativeDateTimeValue { unix_seconds: 0, nanoseconds: 1, scale: 6 });
+    let mixed_scale_parameter = Native::ClickHouseNativeParameterDateTimeUTCArray("mixed", mixed_scale_values);
+    let _, mixed_scale_ok = Native::clickhouse_native_parameter_text(mixed_scale_parameter);
+    assert(!mixed_scale_ok);
     var datetime_parameters: Native::ClickHouseNativeParameter[>..] = [
         Native::ClickHouseNativeParameterDateTimeUTC("timestamp", 0, 123456789, 3),
+        datetime_array_parameter,
     ];
     let datetime_request, datetime_request_ok = Native::ClickHouseNativeQueryRequestWithOptions(
-        "SELECT {timestamp:DateTime64(3)}", 54460, no_settings, datetime_parameters,
+        "SELECT {timestamp:DateTime64(3)}, {timestamps:Array(DateTime64(3))}", 54460, no_settings, datetime_parameters,
     );
     assert(datetime_request_ok && find(datetime_request, "1970-01-01 00:00:00.123") >= 0);
+    assert(find(datetime_request, "'[\\'1970-01-01 00:00:00.123\\', \\'1969-12-31 23:59:59.500\\']'") >= 0);
     var signed_array_values: i64[>..] = [-42, 0, 31];
     let signed_array_parameter = Native::ClickHouseNativeParameterInt64Array("signed_array", signed_array_values);
     let signed_array_text, signed_array_ok = Native::clickhouse_native_parameter_text(signed_array_parameter);
