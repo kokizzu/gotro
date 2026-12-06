@@ -478,6 +478,27 @@ fn RequestModelBool(parent: json::Node?, field: StructField) -> bool, bool {
     return false, false;
 }
 
+// request_each_object validates that every array member is an object before
+// calling the visitor, so malformed arrays cannot leave partially applied
+// model updates in the caller.
+fn request_each_object<F: fn(json::Node)>(node: json::Node?) -> bool {
+    guard node else { return false; }
+    match node.val { Arr => {}, _ => { return false; } }
+    var valid = true;
+    json::each(node) { item =>
+        match item.val { Obj => {}, _ => { valid = false; } }
+    };
+    if !valid { return false; }
+    json::each(node) { item => F(item); };
+    return true;
+}
+
+// RequestModelEachObject visits each object in a nested model array. The
+// visitor may use RequestModel* readers for typed fields on each item.
+fn RequestModelEachObject<F: fn(json::Node)>(parent: json::Node?, field: StructField) -> bool {
+    return request_each_object(RequestModelFieldNode(parent, field)) { item => F(item); };
+}
+
 fn RequestModelStringArray(parent: json::Node?, field: StructField, values: const u8[:][>..]&) -> bool {
     values = [];
     let node = RequestModelFieldNode(parent, field);
@@ -622,6 +643,12 @@ fn RequestFieldStringMap(
     };
     if !valid { M::Clear(values); }
     return valid;
+}
+
+// RequestFieldEachObject visits each object in a top-level JSON array field.
+// The visitor may use RequestModel* readers to decode the item's fields.
+fn RequestFieldEachObject<F: fn(json::Node)>(input: ParsedRequestInput&, field: StructField) -> bool {
+    return request_each_object(RequestFieldJsonNode(input, field)) { item => F(item); };
 }
 
 fn RequestInputString(req: const http::Request&, body: const u8[:], name: const u8[:]) -> u8[>..] {

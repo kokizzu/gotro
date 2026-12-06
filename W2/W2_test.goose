@@ -64,7 +64,7 @@ fn main() {
 
     let body_req, body_status = http::parse("POST /users?sessionToken=query-token&outputFormat=json&debug=false&count=7&ratio=1.5&enabled=true&fallbackCount=9&fallback=query%20fallback&q=query%20value HTTP/1.1\r\nHost: api.example.test\r\nContent-Type: application/json\r\n\r\n");
     assert(body_status == 200);
-    let json_body = "{\"sessionToken\":\"body-token\",\"outputFormat\":\"html\",\"debug\":true,\"count\":42,\"ratio\":3.25,\"enabled\":false,\"userId\":\"18446744073709551615\",\"display-name\":\"JSON display\",\"tags\":[\"north\",\"south\"],\"counts\":[-2,0,7],\"ratios\":[1.25,-0.5],\"flags\":[true,false],\"metadata\":{\"region\":\"north\",\"quoted\":\"yes\"},\"profile\":{\"display\":\"Ada\",\"age\":37,\"score\":1.25,\"active\":true,\"id\":\"18446744073709551615\",\"labels\":[\"nested\",\"json\"],\"counts\":[-1,4],\"scores\":[2.5,-0.25],\"flags\":[false,true],\"settings\":{\"theme\":\"dark\",\"lang\":\"en\"}}}";
+    let json_body = "{\"sessionToken\":\"body-token\",\"outputFormat\":\"html\",\"debug\":true,\"count\":42,\"ratio\":3.25,\"enabled\":false,\"userId\":\"18446744073709551615\",\"display-name\":\"JSON display\",\"tags\":[\"north\",\"south\"],\"counts\":[-2,0,7],\"ratios\":[1.25,-0.5],\"flags\":[true,false],\"metadata\":{\"region\":\"north\",\"quoted\":\"yes\"},\"members\":[{\"name\":\"Ada\",\"age\":37},{\"name\":\"Grace\",\"age\":33}],\"profile\":{\"display\":\"Ada\",\"age\":37,\"score\":1.25,\"active\":true,\"id\":\"18446744073709551615\",\"labels\":[\"nested\",\"json\"],\"counts\":[-1,4],\"scores\":[2.5,-0.25],\"flags\":[false,true],\"settings\":{\"theme\":\"dark\",\"lang\":\"en\"},\"members\":[{\"name\":\"Ada\",\"age\":37},{\"name\":\"Grace\",\"age\":33}]}}";
     assert(W2::RequestSessionToken(body_req, json_body, "sid") == "body-token");
     assert(W2::RequestOutputFormat(body_req, json_body) == "html");
     assert(W2::RequestDebug(body_req, json_body));
@@ -135,6 +135,7 @@ fn main() {
     let nested_scores_field = W2::StructField { Name: "Scores", Type: "[]float64", Tags: "json:\"scores\"", IsArray: true, .. };
     let nested_flags_field = W2::StructField { Name: "Flags", Type: "[]bool", Tags: "json:\"flags\"", IsArray: true, .. };
     let nested_settings_field = W2::StructField { Name: "Settings", Type: "map[string]string", Tags: "json:\"settings\"", IsMap: true, .. };
+    let members_field = W2::StructField { Name: "Members", Type: "[]Member", Tags: "json:\"members\"", IsArray: true, .. };
     let nested_display, nested_display_ok = W2::RequestModelString(profile_node, nested_display_field);
     let nested_age, nested_age_ok = W2::RequestModelInt(profile_node, nested_age_field);
     let nested_score, nested_score_ok = W2::RequestModelFloat(profile_node, nested_score_field);
@@ -150,6 +151,21 @@ fn main() {
     let nested_scores_ok = W2::RequestModelFloatArray(profile_node, nested_scores_field, nested_scores);
     let nested_flags_ok = W2::RequestModelBoolArray(profile_node, nested_flags_field, nested_flags);
     let nested_settings_ok = W2::RequestModelStringMap(profile_node, nested_settings_field, nested_settings);
+    var root_member_names:   const u8[:][>..] = [];
+    var root_member_age_sum: i64              = 0;
+    let root_members_ok = W2::RequestFieldEachObject(parsed_input, members_field) { item =>
+        let name, name_ok = json::as_string(json::member(item, "name"));
+        let age, age_ok = json::as_i64(json::member(item, "age"));
+        assert(name_ok && age_ok);
+        root_member_names.push(name);
+        root_member_age_sum += age;
+    };
+    var nested_member_names: const u8[:][>..] = [];
+    let nested_members_ok = W2::RequestModelEachObject(profile_node, members_field) { item =>
+        let name, name_ok = json::as_string(json::member(item, "name"));
+        assert(name_ok);
+        nested_member_names.push(name);
+    };
     let missing_nested_field = W2::StructField { Name: "MissingAge", Type: "int64", Tags: "json:\"missingAge\"", .. };
     let _, missing_nested_ok = W2::RequestModelInt(profile_node, missing_nested_field);
     assert(nested_display_ok && nested_display == "Ada");
@@ -162,6 +178,8 @@ fn main() {
     assert(nested_scores_ok && nested_scores.len == 2 && nested_scores[0] == 2.5 && nested_scores[1] == -0.25);
     assert(nested_flags_ok && nested_flags.len == 2 && !nested_flags[0] && nested_flags[1]);
     assert(nested_settings_ok && M::GetStr(nested_settings, "theme") == "dark" && M::GetStr(nested_settings, "lang") == "en");
+    assert(root_members_ok && root_member_names.len == 2 && root_member_names[0] == "Ada" && root_member_names[1] == "Grace" && root_member_age_sum == 70);
+    assert(nested_members_ok && nested_member_names.len == 2 && nested_member_names[0] == "Ada" && nested_member_names[1] == "Grace");
     assert(!missing_nested_ok);
     let invalid_nested_body = "{\"profile\":{\"labels\":[\"ok\",2],\"settings\":{\"flag\":true}}}";
     var invalid_nested_input = W2::ParsedRequestInput { .. };
@@ -173,6 +191,18 @@ fn main() {
     M::Set(nested_settings, "stale", "value");
     assert(!W2::RequestModelStringMap(invalid_profile_node, nested_settings_field, nested_settings));
     assert(M::GetStr(nested_settings, "stale").len == 0);
+    let invalid_members_body = "{\"members\":[{\"name\":\"Ada\"},7]}";
+    var invalid_members_input = W2::ParsedRequestInput { .. };
+    assert(W2::ParseRequestInput(body_req, invalid_members_body, invalid_members_input));
+    var invalid_member_callbacks = 0;
+    assert(!W2::RequestFieldEachObject(invalid_members_input, members_field) { _ => invalid_member_callbacks++; });
+    assert(invalid_member_callbacks == 0);
+    let empty_members_body = "{\"members\":[]}";
+    var empty_members_input = W2::ParsedRequestInput { .. };
+    assert(W2::ParseRequestInput(body_req, empty_members_body, empty_members_input));
+    var empty_member_callbacks = 0;
+    assert(W2::RequestFieldEachObject(empty_members_input, members_field) { _ => empty_member_callbacks++; });
+    assert(empty_member_callbacks == 0);
     assert(count_from_field_ok && count_from_field == 42);
     assert(user_id_from_field_ok && user_id_from_field == 18446744073709551615);
     assert(display_from_field == "JSON display");
