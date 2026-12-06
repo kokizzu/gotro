@@ -1,0 +1,62 @@
+import std;
+import http from "github.com/kaitk/goose-http@v0.5.10";
+import tls from "github.com/kaitk/goose-tls@v0.0.6";
+import http.socket;
+import Native from "../Native";
+
+fn main() {
+    let zero = Native::ClickHouseVarUInt(0);
+    assert(zero.len == 1 && zero[0] == 0);
+    let one_byte = Native::ClickHouseVarUInt(127);
+    assert(one_byte.len == 1 && one_byte[0] == 127);
+    let two_bytes = Native::ClickHouseVarUInt(128);
+    assert(two_bytes.len == 2 && two_bytes[0] == 0x80 && two_bytes[1] == 1);
+
+    let hello = Native::ClickHouseNativeHello("analytics", "default", "secret");
+    assert(hello[0] == 0);
+    let hello_type, hello_end, hello_valid = Native::ClickHouseReadVarUInt(hello, 0);
+    assert(hello_valid && hello_type == 0 && hello_end == 1);
+    let client_name_length, client_name_start, name_ok = Native::ClickHouseReadVarUInt(hello, hello_end);
+    assert(name_ok && client_name_length == 17);
+    assert(hello[client_name_start..client_name_start + 17] == "gotro-goose/1.0.0");
+    let major, major_end, major_ok = Native::ClickHouseReadVarUInt(hello, client_name_start + 17);
+    let minor, minor_end, minor_ok = Native::ClickHouseReadVarUInt(hello, major_end);
+    let protocol, protocol_end, protocol_ok = Native::ClickHouseReadVarUInt(hello, minor_end);
+    assert(major_ok && major == 1 && minor_ok && minor == 0);
+    assert(protocol_ok && protocol == 54460);
+    let database_length, database_start, database_ok = Native::ClickHouseReadVarUInt(hello, protocol_end);
+    assert(database_ok && database_length == 9 && hello[database_start..database_start + 9] == "analytics");
+    let username_length, username_start, username_ok = Native::ClickHouseReadVarUInt(hello, database_start + 9);
+    assert(username_ok && username_length == 7 && hello[username_start..username_start + 7] == "default");
+    let password_length, password_start, password_ok = Native::ClickHouseReadVarUInt(hello, username_start + 7);
+    assert(password_ok && password_length == 6 && hello[password_start..password_start + 6] == "secret");
+
+    var server_hello: u8[>..] = [
+        0, 2, 'C', 'H', 24, 8, 0xBC, 0xA9, 3,
+        3, 'U', 'T', 'C', 4, 'n', 'o', 'd', 'e', 1,
+    ];
+    let revision, valid = Native::ClickHouseNativeServerRevision(server_hello);
+    assert(valid && revision == 54460);
+    var old_server_hello: u8[>..] = [0, 2, 'C', 'H', 1, 2, 0x90, 0xA6, 3];
+    let old_revision, old_valid = Native::ClickHouseNativeServerRevision(old_server_hello);
+    assert(old_valid && old_revision == 54032);
+    assert(Native::ClickHouseNativeAddendum(54457).len == 0);
+    let addendum = Native::ClickHouseNativeAddendum(54458);
+    assert(addendum.len == 1 && addendum[0] == 0);
+
+    let request = Native::ClickHouseNativeQueryRequest("SELECT 1", 54460);
+    let packet_type, packet_end, packet_ok = Native::ClickHouseReadVarUInt(request, 0);
+    assert(packet_ok && packet_type == 1 && packet_end < request.len);
+    var expected_request: u8[>..] = [
+        1, 0, 1, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0,
+        1, 0, 0, 11,
+        'g', 'o', 't', 'r', 'o', '-', 'g', 'o', 'o', 's', 'e',
+        1, 0, 0xBC, 0xA9, 3,
+        0, 0, 0, 0, 0, 0, 0, 0, 0,
+        2, 0, 8, 'S', 'E', 'L', 'E', 'C', 'T', ' ', '1', 0,
+    ];
+    assert(request.len == expected_request.len);
+    for i in request.len { assert(request[i] == expected_request[i]); }
+    print("Gotro Goose ClickHouse native protocol tests: ok");
+}
