@@ -1,0 +1,43 @@
+import std;
+import A from "../../A";
+import http from "github.com/kaitk/goose-http@v0.5.10";
+import tls from "github.com/kaitk/goose-tls@v0.0.6";
+import http.client;
+import json;
+import os;
+import Es from ".";
+
+fn main() {
+    var port_text: u8[>..] = [];
+    assert(env("GOTRO_ES_TEST_PORT", port_text));
+    var port: i64 = 0;
+    for byte in port_text {
+        assert(byte >= '0' && byte <= '9');
+        port = port * 10 + (byte - '0');
+    }
+    assert(port > 0 && port < 65536);
+    let base_url = str("http://127.0.0.1:", port);
+
+    var session = http::session(2000);
+    var ids = A::NewStringList();
+    var sources = A::NewStringList();
+    let response, error = Es::EsQueryRaw(session, base_url, "catalog", "{\"query\":{\"match\":{\"title\":\"goose\"}}}") { id, source =>
+        A::StringListPush(ids, id);
+        A::StringListPush(sources, source);
+        false
+    };
+    assert(error.code == 0 && response.status == 200);
+    assert(A::StringListLen(ids) == 2 && A::StringListAt(ids, 0) == "1" && A::StringListAt(ids, 1) == "2");
+    assert(A::StringListAt(sources, 0) == "{\"title\":\"Goose\",\"active\":true,\"nested\":{\"score\":2.5},\"tags\":[\"jazz\",\"search\"]}");
+    assert(A::StringListAt(sources, 1) == "{\"quote\":\"a\\nb\",\"unicode\":\"世界\"}");
+
+    var stopped = 0;
+    let stopped_response, stopped_error = Es::EsQueryRaw(session, base_url, "catalog", "{\"query\":{\"match\":{\"title\":\"goose\"}}}") { id, source =>
+        stopped++;
+        true
+    };
+    assert(stopped_error.code == 0 && stopped_response.status == 200 && stopped == 1);
+
+    Es::EsClose(session);
+    print("Gotro Goose Elasticsearch local HTTP integration test: ok");
+}

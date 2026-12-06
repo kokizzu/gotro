@@ -502,6 +502,75 @@ async function runMeiliIntegration() {
   }
 }
 
+async function runElasticsearchIntegration() {
+  const expectedQuery = '{"query":{"match":{"title":"goose"}}}';
+  const expected = [
+    { method: 'POST', url: '/catalog/_search', body: expectedQuery },
+    { method: 'POST', url: '/catalog/_search', body: expectedQuery },
+  ];
+  const searchResponse = JSON.stringify({
+    took: 3,
+    hits: {
+      total: { value: 2, relation: 'eq' },
+      hits: [
+        { _id: '1', _source: { title: 'Goose', active: true, nested: { score: 2.5 }, tags: ['jazz', 'search'] } },
+        { _id: '2', _source: { quote: 'a\nb', unicode: '世界' } },
+      ],
+    },
+  });
+  let requestCount = 0;
+  let serverError = null;
+  const server = httpServer.createServer((request, response) => {
+    const chunks = [];
+    request.on('data', (chunk) => chunks.push(chunk));
+    request.on('end', () => {
+      const actualBody = Buffer.concat(chunks).toString('utf8');
+      const expectedRequest = expected[requestCount];
+      const contentType = request.headers['content-type'] ?? '';
+      if (expectedRequest === undefined
+          || request.method !== expectedRequest.method
+          || request.url !== expectedRequest.url
+          || actualBody !== expectedRequest.body
+          || !contentType.startsWith('application/json')
+          || request.headers.authorization !== undefined) {
+        serverError = new Error(`Unexpected Elasticsearch request ${requestCount + 1}: ${request.method} ${request.url}`);
+        response.writeHead(500, { 'Content-Type': 'application/json' });
+        response.end('{"error":"unexpected request"}');
+        return;
+      }
+      requestCount++;
+      response.writeHead(200, { 'Content-Type': 'application/json' });
+      response.end(searchResponse);
+    });
+  });
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  const port = server.address().port;
+  const file = 'D/Es/Elasticsearch_integration.goose';
+  console.log(`Goose integration run: ${file}`);
+  let status = 1;
+  try {
+    const child = spawn(goose, ['run', file], {
+      cwd: root,
+      env: { ...process.env, GOTRO_ES_TEST_PORT: String(port) },
+      stdio: 'inherit',
+    });
+    status = await new Promise((resolve, reject) => {
+      child.once('error', reject);
+      child.once('close', (code) => resolve(code ?? 1));
+    });
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+  if (status !== 0 || requestCount !== expected.length || serverError !== null) {
+    if (requestCount !== expected.length) console.error(`Expected ${expected.length} Elasticsearch requests, got ${requestCount}`);
+    if (serverError !== null) console.error(`Unexpected Elasticsearch peer request: ${serverError.message}`);
+    process.exitCode = status || 1;
+  }
+}
+
 if (operation === 'version') {
   invoke(['version']);
 } else if (operation === 'fetch') {
@@ -532,6 +601,8 @@ if (operation === 'version') {
   await runClickHouseIntegration();
   if ((process.exitCode ?? 0) !== 0) process.exit(process.exitCode);
   await runMeiliIntegration();
+  if ((process.exitCode ?? 0) !== 0) process.exit(process.exitCode);
+  await runElasticsearchIntegration();
 } else {
   throw new Error('Usage: make goose-version | goose-fetch | goose-check | goose-test | goose-test-integration | goose-format | goose-format-check');
 }
