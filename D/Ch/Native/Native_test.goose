@@ -44,6 +44,11 @@ fn main() {
     let addendum = Native::ClickHouseNativeAddendum(54458);
     assert(addendum.len == 1 && addendum[0] == 0);
 
+    var failed_client = Native::ClickHouseNativeClient { .. };
+    let server_error = Native::clickhouse_native_server_error(failed_client, 60, "DB::Exception", "Unknown identifier");
+    assert(server_error.code == 60);
+    assert(failed_client.last_error == "DB::Exception: Unknown identifier");
+
     let request = Native::ClickHouseNativeQueryRequest("SELECT 1", 54460);
     let packet_type, packet_end, packet_ok = Native::ClickHouseReadVarUInt(request, 0);
     assert(packet_ok && packet_type == 1 && packet_end < request.len);
