@@ -12,6 +12,12 @@ import Native from "../Native";
 import T from "../../../T";
 
 fn main() {
+    let float32_parameter = Native::ClickHouseNativeParameterFloat32("ratio", 0.1);
+    let float32_text, float32_ok = Native::clickhouse_native_parameter_text(float32_parameter);
+    assert(float32_ok && float32_text == "0.1");
+    let float32_large_parameter = Native::ClickHouseNativeParameterFloat32("large", 1.0e6);
+    let float32_large_text, float32_large_ok = Native::clickhouse_native_parameter_text(float32_large_parameter);
+    assert(float32_large_ok && float32_large_text == "1e+06");
     var float32_map_entries: Native::ClickHouseNativeFloat32MapEntry[>..] = [];
     float32_map_entries.push(Native::ClickHouseNativeFloat32MapEntry { key: "fraction", value: 0.1 });
     float32_map_entries.push(Native::ClickHouseNativeFloat32MapEntry { key: "low_fixed", value: 0.0001 });
@@ -502,6 +508,12 @@ fn main() {
     );
     assert(float32_array_request_ok && find(float32_array_request, "SELECT {values:Array(Float32)}") >= 0);
     assert(find(float32_array_request, "'[0.1, 0.0001, 999999, 1e+06, 1e-05]'") >= 0);
+    var float32_parameters: Native::ClickHouseNativeParameter[>..] = [float32_parameter];
+    let float32_request, float32_request_ok = Native::ClickHouseNativeQueryRequestWithOptions(
+        "SELECT {ratio:Float32}", 54460, no_settings, float32_parameters,
+    );
+    assert(float32_request_ok && find(float32_request, "SELECT {ratio:Float32}") >= 0);
+    assert(find(float32_request, "'0.1'") >= 0);
     var int32_map_entries: Native::ClickHouseNativeInt32MapEntry[>..] = [];
     int32_map_entries.push(Native::ClickHouseNativeInt32MapEntry { key: "min", value: -2147483648 });
     int32_map_entries.push(Native::ClickHouseNativeInt32MapEntry { key: "max", value: 2147483647 });

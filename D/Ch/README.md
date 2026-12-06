@@ -15,7 +15,7 @@ values are not converted through floating point. A result is limited to
 column serialization, and non-empty Totals/Extremes blocks return an error and
 close the connection so unread bytes cannot be mistaken for the next response.
 
-Native query options support string, `Int64`, `UInt64`, `Bool`, `Float64`, and
+Native query options support string, `Int64`, `UInt64`, `Bool`, `Float32`, `Float64`, and
 UTC `DateTime`/`DateTime64` parameters. Arrays support signed and unsigned
 integers from 8 through 64 bits, `Bool`, `Float32`, `Float64`, `String`, and UTC
 `DateTime`/`DateTime64`. Maps support `String`, signed and unsigned integers

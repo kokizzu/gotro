@@ -75,6 +75,7 @@ const ClickHouseNativeParameterKindUInt16Map:        u8                         
 const ClickHouseNativeParameterKindFloat32Map:       u8                                  = 29;
 const ClickHouseNativeParameterKindDateTimeUTCMap:   u8                                  = 30;
 const ClickHouseNativeParameterKindFloat32Array:     u8                                  = 31;
+const ClickHouseNativeParameterKindFloat32:          u8                                  = 32;
 const ClickHouseNativeEmptyInt64Values:              i64[0]                              = [];
 const ClickHouseNativeEmptyUInt64Values:             u64[0]                              = [];
 const ClickHouseNativeEmptyInt32Values:              i32[0]                              = [];
@@ -196,6 +197,7 @@ struct ClickHouseNativeParameter {
     unsigned_value:       u64           = 0,
     bool_value:           bool          = false,
     float_value:          f64           = 0.0,
+    float32_value:        f32           = 0.0,
     datetime_seconds:     i64           = 0,
     datetime_nanoseconds: i64           = 0,
     datetime_scale:       u8            = 0,
@@ -279,6 +281,14 @@ fn ClickHouseNativeParameterFloat64(key: const u8[:], value: f64) -> ClickHouseN
     return ClickHouseNativeParameter {
         key:          key, kind: ClickHouseNativeParameterKindFloat64, float_value: value,
         int64_values: ClickHouseNativeEmptyInt64Values, uint64_values: ClickHouseNativeEmptyUInt64Values,
+    };
+}
+
+fn ClickHouseNativeParameterFloat32(key: const u8[:], value: f32) -> ClickHouseNativeParameter {
+    return ClickHouseNativeParameter {
+        key:           key,
+        kind:          ClickHouseNativeParameterKindFloat32,
+        float32_value: value,
     };
 }
 
@@ -717,6 +727,7 @@ fn clickhouse_native_parameter_text(parameter: ClickHouseNativeParameter) -> u8[
     else if parameter.kind == ClickHouseNativeParameterKindUInt64 { format_uint(output, parameter.unsigned_value); }
     else if parameter.kind == ClickHouseNativeParameterKindBool { output.append(if parameter.bool_value { "1" } else { "0" }); }
     else if parameter.kind == ClickHouseNativeParameterKindFloat64 { output.append(clickhouse_native_float_text(parameter.float_value)); }
+    else if parameter.kind == ClickHouseNativeParameterKindFloat32 { output.append(clickhouse_native_float32_text(parameter.float32_value)); }
     else if parameter.kind == ClickHouseNativeParameterKindInt64Array {
         output.push('[');
         for index in parameter.int64_values.len {
