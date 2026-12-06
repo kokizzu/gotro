@@ -2,6 +2,8 @@ import std;
 import A from "../A";
 import bignum from "SorinS/bigmongoose@v0.9.5";
 import bignum.aes;
+import bignum.bcrypt;
+import entropy from "SorinS/entropygoose@v0.9.5";
 import hash from "github.com/kaitk/goose-hash@v0.0.4";
 import S from "../S";
 import SCrypto from "./Crypto";
@@ -34,5 +36,21 @@ fn main() {
     let _, invalid_ok = SCrypto::DecryptAESMsgpack("not base62!", "gotro-test-key");
     assert(!invalid_ok);
 
-    print("Gotro Goose S AES MessagePack tests: ok");
+    let go_hash = "$2a$05$CCCCCCCCCCCCCCCCCCCCC.E5YPO9kmyuRGyh0XouQYb4YMJKvyOeW";
+    assert(SCrypto::CheckPassword(go_hash, "U*U"));
+    assert(!SCrypto::CheckPassword(go_hash, "wrong"));
+    assert(!SCrypto::CheckPassword("invalid bcrypt hash", "U*U"));
+
+    let generated_hash = SCrypto::EncryptPassword("myS3cret!");
+    assert(generated_hash.len == 60 && generated_hash[0..4] == "$2a$");
+    assert(bignum::bcrypt_cost(generated_hash) == 10);
+    assert(SCrypto::CheckPassword(generated_hash, "myS3cret!"));
+    assert(!SCrypto::CheckPassword(generated_hash, "incorrect"));
+    print("GOTRO_BCRYPT_HASH=", generated_hash);
+
+    var long_password: u8[>..] = [];
+    for _ in 73 { long_password.push('x'); }
+    assert(!SCrypto::CheckPassword(go_hash, long_password));
+
+    print("Gotro Goose S crypto tests: ok");
 }

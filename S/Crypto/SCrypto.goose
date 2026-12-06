@@ -1,6 +1,8 @@
 import std;
 import bignum from "SorinS/bigmongoose@v0.9.5";
 import bignum.aes;
+import bignum.bcrypt;
+import entropy from "SorinS/entropygoose@v0.9.5";
 import S from "..";
 
 namespace SCrypto;
@@ -122,4 +124,22 @@ fn DecryptAESMsgpack(encoded: const u8[:], key: const u8[:]) -> u8[>..], bool {
     let end, message_valid = S::MsgpValueEnd(message, 0);
     if !message_valid || end != message.len { return [], false; }
     return message, true;
+}
+
+// EncryptPassword creates a Go x/crypto-compatible bcrypt hash at Go's
+// DefaultCost. As with Go's EncryptPassword helper, an overlong password
+// aborts instead of returning a partial hash.
+fn EncryptPassword(password: const u8[:]) -> u8[>..] {
+    var salt: u8[16] = [0; 16];
+    if !random_bytes(salt) { abort("operating system did not provide secure random bytes"); }
+    let hash, ok = bignum::bcrypt_hash_with(password, bignum::BCRYPT_DEFAULT_COST, salt);
+    if !ok { abort("failed to encrypt password"); }
+    return hash;
+}
+
+// CheckPassword verifies a Go-compatible bcrypt hash. It returns false for
+// both a password mismatch and an invalid hash; the Go API distinguishes them
+// with errors.
+fn CheckPassword(hash: const u8[:], rawPassword: const u8[:]) -> bool {
+    return bignum::bcrypt_verify(hash, rawPassword);
 }

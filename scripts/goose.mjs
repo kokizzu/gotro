@@ -1058,7 +1058,7 @@ async function runElasticsearchIntegration() {
   }
 }
 
-function runGooseAESInteroperability() {
+function runGooseCryptoInteroperability() {
   const file = 'S/Crypto_interop.integration.goose';
   console.log(`Goose interoperability run: ${file}`);
   const gooseResult = spawnSync(goose, ['run', file], {
@@ -1073,21 +1073,34 @@ function runGooseAESInteroperability() {
     process.exitCode = gooseResult.status ?? 1;
     return;
   }
-  const matches = [...(gooseResult.stdout ?? '').matchAll(/^GOTRO_AES_CIPHERTEXT=([A-Za-z0-9]+)$/gm)];
-  if (matches.length !== 1) {
-    console.error(`Expected one Goose AES envelope marker from ${file}`);
+  const aesMatches = [...(gooseResult.stdout ?? '').matchAll(/^GOTRO_AES_CIPHERTEXT=([A-Za-z0-9]+)$/gm)];
+  const bcryptMatches = [...(gooseResult.stdout ?? '').matchAll(/^GOTRO_BCRYPT_HASH=(\$2a\$[0-9]{2}\$[./A-Za-z0-9]{53})$/gm)];
+  if (aesMatches.length !== 1 || bcryptMatches.length !== 1) {
+    console.error(`Expected one Goose AES envelope and one bcrypt hash marker from ${file}`);
     process.exitCode = 1;
     return;
   }
-  const goResult = spawnSync('go', ['test', './S', '-run', '^TestGooseAESInteroperability$', '-count=1'], {
+  const aesResult = spawnSync('go', ['test', './S', '-run', '^TestGooseAESInteroperability$', '-count=1'], {
     cwd: root,
-    env: { ...process.env, GOTRO_GOOSE_AES_CIPHERTEXT: matches[0][1] },
+    env: { ...process.env, GOTRO_GOOSE_AES_CIPHERTEXT: aesMatches[0][1] },
     encoding: 'utf8',
   });
-  if (goResult.error) throw goResult.error;
-  if (goResult.stdout) process.stdout.write(goResult.stdout);
-  if (goResult.stderr) process.stderr.write(goResult.stderr);
-  if (goResult.status !== 0) process.exitCode = goResult.status ?? 1;
+  if (aesResult.error) throw aesResult.error;
+  if (aesResult.stdout) process.stdout.write(aesResult.stdout);
+  if (aesResult.stderr) process.stderr.write(aesResult.stderr);
+  if (aesResult.status !== 0) {
+    process.exitCode = aesResult.status ?? 1;
+    return;
+  }
+  const bcryptResult = spawnSync('go', ['test', './S', '-run', '^TestGooseBcryptInteroperability$', '-count=1'], {
+    cwd: root,
+    env: { ...process.env, GOTRO_GOOSE_BCRYPT_HASH: bcryptMatches[0][1] },
+    encoding: 'utf8',
+  });
+  if (bcryptResult.error) throw bcryptResult.error;
+  if (bcryptResult.stdout) process.stdout.write(bcryptResult.stdout);
+  if (bcryptResult.stderr) process.stderr.write(bcryptResult.stderr);
+  if (bcryptResult.status !== 0) process.exitCode = bcryptResult.status ?? 1;
 }
 
 if (operation === 'version') {
@@ -1125,7 +1138,7 @@ if (operation === 'version') {
   if ((process.exitCode ?? 0) !== 0) process.exit(process.exitCode);
   await runElasticsearchIntegration();
   if ((process.exitCode ?? 0) !== 0) process.exit(process.exitCode);
-  runGooseAESInteroperability();
+  runGooseCryptoInteroperability();
 } else {
   throw new Error('Usage: make goose-version | goose-fetch | goose-check | goose-test | goose-test-integration | goose-format | goose-format-check');
 }

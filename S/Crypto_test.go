@@ -22,6 +22,19 @@ func TestGooseAESInteroperability(t *testing.T) {
 	assert.Equal(t, "Goose AES MessagePack round trip 世界", decrypted)
 }
 
+func TestGooseBcryptInteroperability(t *testing.T) {
+	hash := os.Getenv("GOTRO_GOOSE_BCRYPT_HASH")
+	if hash == "" {
+		t.Skip("Goose integration runner supplies a generated bcrypt hash")
+	}
+	if err := CheckPassword(hash, "myS3cret!"); err != nil {
+		t.Fatalf("Go could not verify Goose bcrypt hash: %v", err)
+	}
+	if err := CheckPassword(hash, "incorrect"); err == nil {
+		t.Fatal("Go accepted an incorrect password for Goose bcrypt hash")
+	}
+}
+
 func TestStringAES(t *testing.T) {
 	for z := 1; z <= 33; z++ {
 		pass := RandomPassword(int64(z))
