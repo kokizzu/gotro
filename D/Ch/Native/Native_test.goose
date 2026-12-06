@@ -467,6 +467,42 @@ fn main() {
         "SELECT {mapping:Map(String,UInt32)}", 54460, no_settings, uint32_map_parameters,
     );
     assert(uint32_map_request_ok && find(uint32_map_request, "'map(\\'zero\\', 0, \\'max\\', 4294967295)'") >= 0);
+    var int8_map_entries: Native::ClickHouseNativeInt8MapEntry[>..] = [];
+    int8_map_entries.push(Native::ClickHouseNativeInt8MapEntry { key: "min", value: -128 });
+    int8_map_entries.push(Native::ClickHouseNativeInt8MapEntry { key: "max", value: 127 });
+    let int8_map_parameter = Native::ClickHouseNativeParameterInt8Map("i8", int8_map_entries);
+    let int8_map_text, int8_map_ok = Native::clickhouse_native_parameter_text(int8_map_parameter);
+    assert(int8_map_ok && int8_map_text == "map('min', -128, 'max', 127)");
+    var uint8_map_entries: Native::ClickHouseNativeUInt8MapEntry[>..] = [];
+    uint8_map_entries.push(Native::ClickHouseNativeUInt8MapEntry { key: "zero", value: 0 });
+    uint8_map_entries.push(Native::ClickHouseNativeUInt8MapEntry { key: "max", value: 255 });
+    let uint8_map_parameter = Native::ClickHouseNativeParameterUInt8Map("u8", uint8_map_entries);
+    let uint8_map_text, uint8_map_ok = Native::clickhouse_native_parameter_text(uint8_map_parameter);
+    assert(uint8_map_ok && uint8_map_text == "map('zero', 0, 'max', 255)");
+    var int16_map_entries: Native::ClickHouseNativeInt16MapEntry[>..] = [];
+    int16_map_entries.push(Native::ClickHouseNativeInt16MapEntry { key: "min", value: -32768 });
+    int16_map_entries.push(Native::ClickHouseNativeInt16MapEntry { key: "max", value: 32767 });
+    let int16_map_parameter = Native::ClickHouseNativeParameterInt16Map("i16", int16_map_entries);
+    let int16_map_text, int16_map_ok = Native::clickhouse_native_parameter_text(int16_map_parameter);
+    assert(int16_map_ok && int16_map_text == "map('min', -32768, 'max', 32767)");
+    var uint16_map_entries: Native::ClickHouseNativeUInt16MapEntry[>..] = [];
+    uint16_map_entries.push(Native::ClickHouseNativeUInt16MapEntry { key: "zero", value: 0 });
+    uint16_map_entries.push(Native::ClickHouseNativeUInt16MapEntry { key: "max", value: 65535 });
+    let uint16_map_parameter = Native::ClickHouseNativeParameterUInt16Map("u16", uint16_map_entries);
+    let uint16_map_text, uint16_map_ok = Native::clickhouse_native_parameter_text(uint16_map_parameter);
+    assert(uint16_map_ok && uint16_map_text == "map('zero', 0, 'max', 65535)");
+    var narrow_map_parameters: Native::ClickHouseNativeParameter[>..] = [
+        int8_map_parameter, uint8_map_parameter, int16_map_parameter, uint16_map_parameter,
+    ];
+    let narrow_map_request, narrow_map_request_ok = Native::ClickHouseNativeQueryRequestWithOptions(
+        "SELECT {i8:Map(String,Int8)}, {u8:Map(String,UInt8)}, {i16:Map(String,Int16)}, {u16:Map(String,UInt16)}",
+        54460, no_settings, narrow_map_parameters,
+    );
+    assert(narrow_map_request_ok);
+    assert(find(narrow_map_request, "'map(\\'min\\', -128, \\'max\\', 127)'") >= 0);
+    assert(find(narrow_map_request, "'map(\\'zero\\', 0, \\'max\\', 255)'") >= 0);
+    assert(find(narrow_map_request, "'map(\\'min\\', -32768, \\'max\\', 32767)'") >= 0);
+    assert(find(narrow_map_request, "'map(\\'zero\\', 0, \\'max\\', 65535)'") >= 0);
     let float_zero_parameter = Native::ClickHouseNativeParameterFloat64("float_zero", 0.0);
     let float_zero_text, float_zero_ok = Native::clickhouse_native_parameter_text(float_zero_parameter);
     assert(float_zero_ok && float_zero_text == "0");
