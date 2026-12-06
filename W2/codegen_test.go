@@ -210,6 +210,7 @@ func TestGenerateFiberCliApiDocsAndGraphql(t *testing.T) {
 
 const (
 	Login_Url = "/login/:userId/:encodedId"
+	Echo_Url = "/echo/:userId/:slug"
 	ErrConst = "invalid"
 )
 
@@ -224,6 +225,15 @@ type Login_Out struct {
 	SessionToken string
 	Ok bool
 }
+
+type Echo_In struct {
+	UserId uint64 ` + "`json:\"userId,string\"`" + `
+	Slug string ` + "`json:\"slug\"`" + `
+	Count int64 ` + "`json:\"count\"`" + `
+	Enabled bool ` + "`json:\"enabled\"`" + `
+}
+
+type Echo_Out struct { Ok bool }
 
 type Domain struct {}
 
@@ -243,6 +253,8 @@ func (d *Domain) Login(in *Login_In) (out Login_Out) {
 	out.SessionToken = "tok"
 	return
 }
+
+func (d *Domain) Echo(in *Echo_In) (out Echo_Out) { return }
 `
 	if err := os.WriteFile(filepath.Join(domainDir, "login.go"), []byte(domainSrc), 0644); err != nil {
 		t.Fatalf("write domain file failed: %v", err)
@@ -336,15 +348,17 @@ type LoginStat struct {
 
 	gooseSourcePath := filepath.Join(tmp, "w2_codegen.goose")
 	err = GenerateGooseConfigSource(cfg, GooseSourceOptions{
-		GooseImportPath: "github.com/kokizzu/gotro/W2",
-		ApiPrefix:       "/api",
-		Port:            8080,
-		UpdatedAt:       1700000000,
-		HandlerNames:    map[string]string{"Login": "loginHandler"},
-		WebRoutesPath:   "main_routes.goose",
-		CliArgsPath:     "cli_args.goose",
-		ApiDocsPath:     "api.js",
-		GraphqlSDLPath:  "api.graphqls",
+		GooseImportPath:     "github.com/kokizzu/gotro/W2",
+		ApiPrefix:           "/api",
+		Port:                8080,
+		UpdatedAt:           1700000000,
+		HandlerNames:        map[string]string{"Login": "loginHandler"},
+		WebRoutesPath:       "main_routes.goose",
+		CliArgsPath:         "cli_args.goose",
+		ApiDocsPath:         "api.js",
+		GraphqlSDLPath:      "api.graphqls",
+		InputBindingsPath:   "main_input_bindings.GEN.goose",
+		InputBindingMethods: []string{"Echo"},
 	}, gooseSourcePath)
 	if err != nil {
 		t.Fatalf("GenerateGooseConfigSource failed: %v", err)
@@ -355,6 +369,9 @@ type LoginStat struct {
 	}
 	gooseText := string(gooseSource)
 	for _, want := range []string{
+		`import hash from "github.com/kaitk/goose-hash@v0.0.4";`,
+		`import A from "github.com/kokizzu/gotro/A";`,
+		`import B from "github.com/kokizzu/gotro/B";`,
 		`import W2 from "github.com/kokizzu/gotro/W2";`,
 		`Name: "Login", Method: "*", Path: "/login/:userId/:encodedId", Handler: "loginHandler"`,
 		`Name: "Profile", Type: "rqAuth.User"`,
@@ -367,5 +384,35 @@ type LoginStat struct {
 		if !strings.Contains(gooseText, want) {
 			t.Fatalf("Goose config source missing %q:\n%s", want, gooseText)
 		}
+	}
+	inputBindingsPath := filepath.Join(domainDir, "main_input_bindings.GEN.goose")
+	inputBindings, err := os.ReadFile(inputBindingsPath)
+	if err != nil {
+		t.Fatalf("read Goose input bindings failed: %v", err)
+	}
+	inputBindingsText := string(inputBindings)
+	for _, want := range []string{
+		`import http from "github.com/kaitk/goose-http@v0.5.10";`,
+		`import X from "github.com/kokizzu/gotro/X";`,
+		`root struct EchoGooseInput`,
+		`UserId: u64`,
+		`fn BindEchoInput(req: const http::Request&`,
+		`W2::RequestFieldPresent(req, parsed, field_0)`,
+		`W2::RouteParamU64(req, "*", "/api/echo/:userId/:slug", "userId")`,
+		`out.Slug = W2::RouteParam(req, "*", "/api/echo/:userId/:slug", "slug")`,
+		`out.Slug = copy(value_1)`,
+	} {
+		if !strings.Contains(inputBindingsText, want) {
+			t.Fatalf("Goose input bindings missing %q:\n%s", want, inputBindingsText)
+		}
+	}
+	_, err = gooseInputBindingsSource(&RoutesArgs{
+		methodsPkgMap:       M.SS{"Echo": "dAuth"},
+		methodsPathMap:      map[string]string{"Echo": "/echo/:userId/:slug"},
+		methodsUrlMap:       map[string][]string{"Echo": {"userId", "slug"}},
+		inputFieldsByMethod: map[string][]StructField{"Echo": {{Name: "Metadata", Type: "string", MapKeyType: "string", IsMap: true}}},
+	}, []string{"Echo"}, "github.com/kokizzu/gotro/W2", "/api")
+	if err == nil || !strings.Contains(err.Error(), "Echo field Metadata") {
+		t.Fatalf("unsupported Goose input field should fail with route context, got %v", err)
 	}
 }

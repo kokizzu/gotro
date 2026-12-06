@@ -71,6 +71,15 @@ untagged values must use the corresponding JSON primitive. Handlers still
 assign values into concrete Goose structs; generated recursive struct binding
 and Go/Fiber domain invocation remain unported.
 
+The Go AST bridge can optionally generate typed Goose input roots and checked
+binders for explicitly selected scalar-only routes. These binders support
+strings, booleans, signed and unsigned integers, and floats; malformed present
+values fail binding, body values take precedence over query values, and matched
+path parameters override both to match Fiber. Arrays, maps, nested models, and
+custom Go types fail generation with route and field context so applications
+can handle them explicitly. Mapping bound Goose values into Go domain structs
+and invoking Go/Fiber domain logic remain application-owned.
+
 ### W2 request IDs and client IP
 
 `RequestId` preserves an inbound `X-Request-ID` or generates an `r-`-prefixed

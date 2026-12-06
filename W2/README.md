@@ -50,6 +50,15 @@ reader handles `map[string]string`. Implement the named
 Goose handler functions in the application; W2 does not translate Go business
 logic or GraphQL resolver bodies.
 
+For routes with scalar-only inputs, set `InputBindingsPath` and explicitly
+select them with `InputBindingMethods` to generate route-specific root structs
+and `Bind<Method>Input` functions. The binders parse JSON/form/query values,
+return `false` for malformed present values, and apply path parameters last to
+match Fiber's generated route assignment. Strings, booleans, signed and
+unsigned integers, and floats are supported. Arrays, maps, nested models, and
+custom Go types fail generation with the route and field name; bind those in an
+application handler until the generator supports their Goose representation.
+
 Generated handlers receive the `goose-http` request, body, reply, and matched
 router. They can read path values through `W2::RouteParam`, or use
 `W2::RouteParamInt`, `W2::RouteParamU64`, and `W2::RouteParamBool` to match

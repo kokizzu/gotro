@@ -65,6 +65,7 @@ allowed_paths=(
   "T/Time_test.goose"
   "W2/W2.goose"
   "W2/W2_test.goose"
+  "W2/GooseInputBinding_test.goose"
   "W2/README.md"
   "W2/codegen.go"
   "W2/codegen_test.go"
