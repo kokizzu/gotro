@@ -241,6 +241,12 @@ async function runClickHouseIntegration() {
   const expectedParameter = Buffer.from([
     ...chString('name'), 2, 9, 0x27, 0x4F, 0x5C, 0x27, ...Buffer.from('Neil'), 0x27,
   ]);
+  const expectedTypedParameters = Buffer.from([
+    ...chString('signed'), 2, ...chString("'-42'"),
+    ...chString('unsigned'), 2, ...chString("'18446744073709551615'"),
+    ...chString('enabled'), 2, ...chString("'1'"),
+    ...chString('ratio'), 2, ...chString("'-12.5'"),
+  ]);
   const emptyBlock = [1, 1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0, 5];
   const server = net.createServer((socket) => {
     sockets.add(socket);
@@ -261,10 +267,11 @@ async function runClickHouseIntegration() {
       if (pending[0] === 1) {
         if (queryCount === 1 && (!pending.includes(expectedSetting)
             || !pending.includes(expectedCustomSetting) || !pending.includes(expectedParameter))) return;
+        if (queryCount === 2 && !pending.includes(expectedTypedParameters)) return;
         queryCount++;
         pending = Buffer.alloc(0);
-        if (queryCount === 1 || queryCount === 2) socket.write(Buffer.from(block));
-        else if (queryCount === 3) socket.end(Buffer.from(emptyBlock));
+        if (queryCount === 1 || queryCount === 2 || queryCount === 3) socket.write(Buffer.from(block));
+        else if (queryCount === 4) socket.end(Buffer.from(emptyBlock));
       }
     });
   });
@@ -290,8 +297,8 @@ async function runClickHouseIntegration() {
     for (const socket of sockets) socket.destroy();
     await new Promise((resolve) => server.close(resolve));
   }
-  if (status !== 0 || queryCount !== 3 || serverError !== null) {
-    if (queryCount !== 3) console.error(`Expected three ClickHouse queries, got ${queryCount}`);
+  if (status !== 0 || queryCount !== 4 || serverError !== null) {
+    if (queryCount !== 4) console.error(`Expected four ClickHouse queries, got ${queryCount}`);
     if (serverError !== null) console.error(`Unexpected ClickHouse peer socket error: ${serverError.code}`);
     process.exitCode = status || 1;
   }

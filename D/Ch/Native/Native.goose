@@ -39,6 +39,11 @@ const ClickHouseNativeMaxResultCells:       u64 = 10000000;
 const ClickHouseNativeMaxResultText:        u64 = 67108864;
 const ClickHouseNativeSettingFlagImportant: u64 = 1;
 const ClickHouseNativeSettingFlagCustom:    u64 = 2;
+const ClickHouseNativeParameterKindString:  u8  = 0;
+const ClickHouseNativeParameterKindInt64:   u8  = 1;
+const ClickHouseNativeParameterKindUInt64:  u8  = 2;
+const ClickHouseNativeParameterKindBool:    u8  = 3;
+const ClickHouseNativeParameterKindFloat64: u8  = 4;
 
 // ClickHouseNativeSetting carries a text value and Go driver protocol flags.
 // Custom values use ClickHouse's quoted string field-dump encoding.
@@ -49,10 +54,44 @@ struct ClickHouseNativeSetting {
     custom:    bool = false,
 }
 
-// ClickHouseNativeParameter is a named string query parameter.
+// ClickHouseNativeParameter is a named query parameter. Its zero-value kind
+// retains the string behavior; scalar constructors format values the way
+// clickhouse-go does before the native protocol encodes them as field dumps.
 struct ClickHouseNativeParameter {
-    key:   const u8[:],
-    value: const u8[:],
+    key:            const u8[:],
+    value:          const u8[:] = "",
+    kind:           u8          = ClickHouseNativeParameterKindString,
+    signed_value:   i64         = 0,
+    unsigned_value: u64         = 0,
+    bool_value:     bool        = false,
+    float_value:    f64         = 0.0,
+}
+
+fn ClickHouseNativeParameterInt64(key: const u8[:], value: i64) -> ClickHouseNativeParameter {
+    return ClickHouseNativeParameter { key: key, kind: ClickHouseNativeParameterKindInt64, signed_value: value };
+}
+
+fn ClickHouseNativeParameterUInt64(key: const u8[:], value: u64) -> ClickHouseNativeParameter {
+    return ClickHouseNativeParameter { key: key, kind: ClickHouseNativeParameterKindUInt64, unsigned_value: value };
+}
+
+fn ClickHouseNativeParameterBool(key: const u8[:], value: bool) -> ClickHouseNativeParameter {
+    return ClickHouseNativeParameter { key: key, kind: ClickHouseNativeParameterKindBool, bool_value: value };
+}
+
+fn ClickHouseNativeParameterFloat64(key: const u8[:], value: f64) -> ClickHouseNativeParameter {
+    return ClickHouseNativeParameter { key: key, kind: ClickHouseNativeParameterKindFloat64, float_value: value };
+}
+
+fn clickhouse_native_parameter_text(parameter: ClickHouseNativeParameter) -> u8[>..], bool {
+    var output: u8[>..] = [];
+    if parameter.kind == ClickHouseNativeParameterKindString { output.append(parameter.value); }
+    else if parameter.kind == ClickHouseNativeParameterKindInt64 { format_int(output, parameter.signed_value); }
+    else if parameter.kind == ClickHouseNativeParameterKindUInt64 { format_uint(output, parameter.unsigned_value); }
+    else if parameter.kind == ClickHouseNativeParameterKindBool { output.append(if parameter.bool_value { "1" } else { "0" }); }
+    else if parameter.kind == ClickHouseNativeParameterKindFloat64 { format(output, parameter.float_value); }
+    else { return [], false; }
+    return output, true;
 }
 
 struct ClickHouseNativeColumn {
@@ -398,10 +437,12 @@ fn ClickHouseNativeQueryRequestWithOptions(
     if revision >= ClickHouseNativeParametersRevision {
         for parameter in parameters {
             if parameter.key.len == 0 { return [], false; }
+            let parameter_text, parameter_ok = clickhouse_native_parameter_text(parameter);
+            if !parameter_ok { return [], false; }
             clickhouse_native_append_string(output, parameter.key);
             output.append(ClickHouseVarUInt(ClickHouseNativeSettingFlagCustom));
             var field_dump: u8[>..] = [];
-            clickhouse_native_append_field_string(field_dump, parameter.value);
+            clickhouse_native_append_field_string(field_dump, parameter_text);
             clickhouse_native_append_string(output, field_dump);
         }
         clickhouse_native_append_string(output, ""); // parameters terminator

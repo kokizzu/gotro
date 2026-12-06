@@ -11,9 +11,12 @@ the raw IEEE bit patterns of `Float32` and `Float64`. A result is limited to
 column serialization, and non-empty Totals/Extremes blocks return an error and
 close the connection so unread bytes cannot be mistaken for the next response.
 
-This is still a subset of the Go `database/sql` adapter: native parameters,
-TLS, compression, connection pooling, nested/nullable/decimal columns, and
-reflection-backed ORM behavior have not been ported yet. The integration test
+Native query options support string, `Int64`, `UInt64`, `Bool`, and `Float64`
+parameters. Scalar values are formatted and encoded using clickhouse-go's
+native field-dump convention. Array, map, and date/time parameters, TLS,
+compression, connection pooling, nested and decimal columns, and
+reflection-backed ORM behavior have not been ported yet. Nullable wrappers
+around supported scalar result columns are implemented. The integration test
 uses a local native-protocol peer; a live ClickHouse server verification is
 still pending.
 

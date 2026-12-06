@@ -102,6 +102,22 @@ fn main() {
     ];
     let options_error = Native::ClickHouseNativeQueryWithOptions(client, "SELECT {name:String}", settings, parameters, result);
     assert(options_error.code == 0 && result.rows == 2);
+
+    var typed_parameters: Native::ClickHouseNativeParameter[>..] = [
+        Native::ClickHouseNativeParameterInt64("signed", -42),
+        Native::ClickHouseNativeParameterUInt64("unsigned", 18446744073709551615),
+        Native::ClickHouseNativeParameterBool("enabled", true),
+        Native::ClickHouseNativeParameterFloat64("ratio", -12.5),
+    ];
+    let typed_options_error = Native::ClickHouseNativeQueryWithOptions(
+        client,
+        "SELECT {signed:Int64}, {unsigned:UInt64}, {enabled:Bool}, {ratio:Float64}",
+        settings,
+        typed_parameters,
+        result,
+    );
+    assert(typed_options_error.code == 0 && result.rows == 2);
+
     let exec_error = Native::ClickHouseNativeExec(client, "CREATE TABLE test (id UInt64) ENGINE = Memory");
     assert(exec_error.code == 0);
     Native::ClickHouseNativeClose(client);

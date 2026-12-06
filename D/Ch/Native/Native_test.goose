@@ -131,5 +131,36 @@ fn main() {
         8, 'r', 'e', 'a', 'd', 'o', 'n', 'l', 'y', 1,
     ];
     assert(find(legacy_request, expected_legacy_settings) >= 0);
+
+    var no_settings: Native::ClickHouseNativeSetting[>..] = [];
+    var typed_parameters: Native::ClickHouseNativeParameter[>..] = [
+        Native::ClickHouseNativeParameterInt64("signed", -42),
+        Native::ClickHouseNativeParameterUInt64("unsigned", 18446744073709551615),
+        Native::ClickHouseNativeParameterBool("enabled", true),
+        Native::ClickHouseNativeParameterFloat64("ratio", -12.5),
+    ];
+    let typed_request, typed_request_ok = Native::ClickHouseNativeQueryRequestWithOptions(
+        "SELECT {signed:Int64}, {unsigned:UInt64}, {enabled:Bool}, {ratio:Float64}",
+        54460, no_settings, typed_parameters,
+    );
+    assert(typed_request_ok);
+    var expected_signed_parameter:   u8[9]  = [6, 's', 'i', 'g', 'n', 'e', 'd', 2, 5];
+    var expected_signed_value:       u8[5]  = ['\'', '-', '4', '2', '\''];
+    var expected_unsigned_parameter: u8[11] = [8, 'u', 'n', 's', 'i', 'g', 'n', 'e', 'd', 2, 22];
+    var expected_unsigned_value: u8[22] = [
+        '\'', '1', '8', '4', '4', '6', '7', '4', '4', '0', '7', '3', '7', '0', '9', '5', '5', '1', '6', '1', '5', '\'',
+    ];
+    var expected_enabled_parameter: u8[10] = [7, 'e', 'n', 'a', 'b', 'l', 'e', 'd', 2, 3];
+    var expected_enabled_value:     u8[3]  = ['\'', '1', '\''];
+    var expected_ratio_parameter:   u8[8]  = [5, 'r', 'a', 't', 'i', 'o', 2, 7];
+    var expected_ratio_value:       u8[7]  = ['\'', '-', '1', '2', '.', '5', '\''];
+    assert(find(typed_request, expected_signed_parameter) >= 0);
+    assert(find(typed_request, expected_signed_value) >= 0);
+    assert(find(typed_request, expected_unsigned_parameter) >= 0);
+    assert(find(typed_request, expected_unsigned_value) >= 0);
+    assert(find(typed_request, expected_enabled_parameter) >= 0);
+    assert(find(typed_request, expected_enabled_value) >= 0);
+    assert(find(typed_request, expected_ratio_parameter) >= 0);
+    assert(find(typed_request, expected_ratio_value) >= 0);
     print("Gotro Goose ClickHouse native protocol tests: ok");
 }
