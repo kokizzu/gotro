@@ -158,6 +158,7 @@ fn main() {
     var unsigned_array_values: u64[>..]                                     = [0, 18446744073709551615];
     var bool_array_values:     bool[>..]                                    = [true, false, true];
     var float_array_values:    f64[>..]                                     = [0.0, 1.0, -0.5];
+    var float32_array_values:  f32[>..]                                     = [0.1, -0.5];
     var string_array_values:   const u8[:][>..]                             = ["alpha", "beta"];
     var map_entries:           Native::ClickHouseNativeMapEntry[>..]        = [];
     var int64_map_entries:     Native::ClickHouseNativeInt64MapEntry[>..]   = [];
@@ -186,6 +187,7 @@ fn main() {
         Native::ClickHouseNativeParameterUInt64Array("unsigned_array", unsigned_array_values),
         Native::ClickHouseNativeParameterBoolArray("bool_array", bool_array_values),
         Native::ClickHouseNativeParameterFloat64Array("float_array", float_array_values),
+        Native::ClickHouseNativeParameterFloat32Array("float32_array", float32_array_values),
         Native::ClickHouseNativeParameterStringArray("labels", string_array_values),
         Native::ClickHouseNativeParameterStringMap("mapping", map_entries),
         Native::ClickHouseNativeParameterInt64Map("signed_mapping", int64_map_entries),
@@ -196,7 +198,7 @@ fn main() {
     ];
     let typed_options_error = Native::ClickHouseNativeQueryWithOptions(
         client,
-        "SELECT {signed:Int64}, {unsigned:UInt64}, {enabled:Bool}, {ratio:Float64}, {timestamp:DateTime64(3)}, {signed_array:Array(Int64)}, {unsigned_array:Array(UInt64)}, {bool_array:Array(Bool)}, {float_array:Array(Float64)}, {labels:Array(String)}, {mapping:Map(String,String)}, {signed_mapping:Map(String,Int64)}, {unsigned_mapping:Map(String,UInt64)}, {bool_mapping:Map(String,Bool)}, {float_mapping:Map(String,Float64)}, {timestamps:Array(DateTime64(3))}",
+        "SELECT {signed:Int64}, {unsigned:UInt64}, {enabled:Bool}, {ratio:Float64}, {timestamp:DateTime64(3)}, {signed_array:Array(Int64)}, {unsigned_array:Array(UInt64)}, {bool_array:Array(Bool)}, {float_array:Array(Float64)}, {float32_array:Array(Float32)}, {labels:Array(String)}, {mapping:Map(String,String)}, {signed_mapping:Map(String,Int64)}, {unsigned_mapping:Map(String,UInt64)}, {bool_mapping:Map(String,Bool)}, {float_mapping:Map(String,Float64)}, {timestamps:Array(DateTime64(3))}",
         settings,
         typed_parameters,
         result,

@@ -430,6 +430,7 @@ async function runClickHouseIntegration() {
     ...chString('unsigned_array'), 2, ...chString("'[0, 18446744073709551615]'"),
     ...chString('bool_array'), 2, ...chString("'[1, 0, 1]'"),
     ...chString('float_array'), 2, ...chString("'[0, 1, -0.5]'"),
+    ...chString('float32_array'), 2, ...chString("'[0.1, -0.5]'"),
     ...chString('labels'), 2, ...chString("'[\\'alpha\\', \\'beta\\']'"),
     ...chString('mapping'), 2, ...chString("'map(\\'first\\', \\'one\\')'"),
     ...chString('signed_mapping'), 2, ...chString("'map(\\'negative\\', -1, \\'max\\', 9223372036854775807)'"),

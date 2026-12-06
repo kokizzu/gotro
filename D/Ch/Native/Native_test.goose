@@ -21,6 +21,14 @@ fn main() {
     let float32_map_parameter = Native::ClickHouseNativeParameterFloat32Map("mapping", float32_map_entries);
     let float32_map_text, float32_map_ok = Native::clickhouse_native_parameter_text(float32_map_parameter);
     assert(float32_map_ok && float32_map_text == "map('fraction', 0.1, 'low_fixed', 0.0001, 'high_fixed', 999999, 'large', 1e+06, 'tiny', 1e-05)");
+    var float32_values: f32[>..] = [0.1, 0.0001, 999999.0, 1.0e6, 1.0e-5];
+    let float32_array_parameter = Native::ClickHouseNativeParameterFloat32Array("values", float32_values);
+    let float32_array_text, float32_array_ok = Native::clickhouse_native_parameter_text(float32_array_parameter);
+    assert(float32_array_ok && float32_array_text == "[0.1, 0.0001, 999999, 1e+06, 1e-05]");
+    var empty_float32_values: f32[>..] = [];
+    let empty_float32_array_parameter = Native::ClickHouseNativeParameterFloat32Array("empty", empty_float32_values);
+    let empty_float32_array_text, empty_float32_array_ok = Native::clickhouse_native_parameter_text(empty_float32_array_parameter);
+    assert(empty_float32_array_ok && empty_float32_array_text == "[]");
     var datetime_map_entries: Native::ClickHouseNativeDateTimeMapEntry[>..] = [];
     datetime_map_entries.push(Native::ClickHouseNativeDateTimeMapEntry { key: "epoch", unix_seconds: 0, nanoseconds: 123456789 });
     datetime_map_entries.push(Native::ClickHouseNativeDateTimeMapEntry { key: "before_epoch", unix_seconds: -1, nanoseconds: 500000000 });
@@ -488,6 +496,12 @@ fn main() {
     );
     assert(float32_map_request_ok && find(float32_map_request, "SELECT {mapping:Map(String,Float32)}") >= 0);
     assert(find(float32_map_request, "'map(\\'fraction\\', 0.1, \\'low_fixed\\', 0.0001, \\'high_fixed\\', 999999, \\'large\\', 1e+06, \\'tiny\\', 1e-05)'") >= 0);
+    var float32_array_parameters: Native::ClickHouseNativeParameter[>..] = [float32_array_parameter];
+    let float32_array_request, float32_array_request_ok = Native::ClickHouseNativeQueryRequestWithOptions(
+        "SELECT {values:Array(Float32)}", 54460, no_settings, float32_array_parameters,
+    );
+    assert(float32_array_request_ok && find(float32_array_request, "SELECT {values:Array(Float32)}") >= 0);
+    assert(find(float32_array_request, "'[0.1, 0.0001, 999999, 1e+06, 1e-05]'") >= 0);
     var int32_map_entries: Native::ClickHouseNativeInt32MapEntry[>..] = [];
     int32_map_entries.push(Native::ClickHouseNativeInt32MapEntry { key: "min", value: -2147483648 });
     int32_map_entries.push(Native::ClickHouseNativeInt32MapEntry { key: "max", value: 2147483647 });
