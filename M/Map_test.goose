@@ -122,6 +122,13 @@ fn main() {
     let integer_value, integer_ok = json::as_i64(json::member(integer_root, "n"));
     assert(integer_error.len == 0 && integer_ok && integer_value == -7);
 
+    var unsigned_values = dictionary<const u8[:], u64> {};
+    M::Put(unsigned_values, "zero", 0);
+    M::Put(unsigned_values, "max", 18446744073709551615);
+    assert(M::StringUIntMapToJson(unsigned_values) == "{\"max\":18446744073709551615,\"zero\":0}");
+    assert(M::ToJson(unsigned_values) == M::StringUIntMapToJson(unsigned_values));
+    assert(M::ToJsonPretty(unsigned_values) == "{\n  \"max\": 18446744073709551615,\n  \"zero\": 0\n}");
+
     var boolean_values = dictionary<const u8[:], bool> {};
     M::Put(boolean_values, "ready", true);
     assert(M::StringBoolMapToJson(boolean_values) == "{\"ready\":true}");
@@ -149,6 +156,9 @@ fn main() {
     var int_int_json = dictionary<i64, i64> {};
     M::Put(int_int_json, 2, -7);
     assert(M::IntIntMapToJson(int_int_json) == "{\"2\":-7}");
+    var int_uint_json = dictionary<i64, u64> {};
+    M::Put(int_uint_json, 2, 18446744073709551615);
+    assert(M::IntUIntMapToJson(int_uint_json) == "{\"2\":18446744073709551615}");
     var int_bool_json = dictionary<i64, bool> {};
     M::Put(int_bool_json, 2, true);
     assert(M::IntBoolMapToJson(int_bool_json) == "{\"2\":true}");
@@ -162,14 +172,17 @@ fn main() {
     assert(M::ToJson(float_values) == M::StringFloatMapToJson(float_values));
     assert(M::ToJson(int_key_values) == M::IntStringMapToJson(int_key_values));
     assert(M::ToJson(int_int_json) == M::IntIntMapToJson(int_int_json));
+    assert(M::ToJson(int_uint_json) == M::IntUIntMapToJson(int_uint_json));
     assert(M::ToJson(int_bool_json) == M::IntBoolMapToJson(int_bool_json));
     assert(M::ToJson(int_float_json) == M::IntFloatMapToJson(int_float_json));
     assert(M::ToMsgp(string_map) == M::StringMapToMsgp(string_map));
     assert(M::ToMsgp(numbers) == M::StringIntMapToMsgp(numbers));
+    assert(M::ToMsgp(unsigned_values) == M::StringUIntMapToMsgp(unsigned_values));
     assert(M::ToMsgp(boolean_values) == M::StringBoolMapToMsgp(boolean_values));
     assert(M::ToMsgp(float_values) == M::StringFloatMapToMsgp(float_values));
     assert(M::ToMsgp(int_key_values) == M::IntStringMapToMsgp(int_key_values));
     assert(M::ToMsgp(int_int_json) == M::IntIntMapToMsgp(int_int_json));
+    assert(M::ToMsgp(int_uint_json) == M::IntUIntMapToMsgp(int_uint_json));
     assert(M::ToMsgp(int_bool_json) == M::IntBoolMapToMsgp(int_bool_json));
     assert(M::ToMsgp(int_float_json) == M::IntFloatMapToMsgp(int_float_json));
 
@@ -181,6 +194,16 @@ fn main() {
     M::Put(int_int_msgp, 2, -2);
     let encoded_int_int = M::IntIntMapToMsgp(int_int_msgp);
     assert(encoded_int_int.len == 3 && encoded_int_int[0] == 0x81 && encoded_int_int[1] == 0x02 && encoded_int_int[2] == 0xFE);
+    var string_uint_msgp = dictionary<const u8[:], u64> {};
+    M::Put(string_uint_msgp, "max", 18446744073709551615);
+    let encoded_string_uint = M::StringUIntMapToMsgp(string_uint_msgp);
+    assert(encoded_string_uint.len == 14 && encoded_string_uint[0] == 0x81 && encoded_string_uint[1] == 0xA3 && encoded_string_uint[5] == 0xCF);
+    for index in 6..14 { assert(encoded_string_uint[index] == 0xFF); }
+    var int_uint_msgp = dictionary<i64, u64> {};
+    M::Put(int_uint_msgp, 2, 18446744073709551615);
+    let encoded_int_uint = M::IntUIntMapToMsgp(int_uint_msgp);
+    assert(encoded_int_uint.len == 11 && encoded_int_uint[0] == 0x81 && encoded_int_uint[1] == 0x02 && encoded_int_uint[2] == 0xCF);
+    for index in 3..11 { assert(encoded_int_uint[index] == 0xFF); }
     var int_bool_msgp = dictionary<i64, bool> {};
     M::Put(int_bool_msgp, 2, true);
     let encoded_int_bool = M::IntBoolMapToMsgp(int_bool_msgp);

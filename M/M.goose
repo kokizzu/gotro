@@ -242,6 +242,23 @@ fn StringIntMapToJson(values: dictionary<const u8[:], i64>&) -> u8[>..] {
     return result;
 }
 
+fn StringUIntMapToJson(values: dictionary<const u8[:], u64>&) -> u8[>..] {
+    var result: u8[>..] = [];
+    result.push('{');
+    let keys = SortedStringKeys(values);
+    for index in keys.len {
+        if index > 0 { result.push(','); }
+        let key = keys[index];
+        let value = values.get(key);
+        guard value else { abort("sorted map key was not found"); }
+        json_quote(result, key);
+        result.push(':');
+        format_uint(result, value);
+    }
+    result.push('}');
+    return result;
+}
+
 fn StringBoolMapToJson(values: dictionary<const u8[:], bool>&) -> u8[>..] {
     var result: u8[>..] = [];
     result.push('{');
@@ -299,6 +316,19 @@ fn StringIntMapToMsgp(values: dictionary<const u8[:], i64>&) -> u8[>..] {
         guard value else { abort("sorted map key was not found"); }
         A::msgpack_string(result, key);
         A::msgpack_int(result, value);
+    }
+    return result;
+}
+
+fn StringUIntMapToMsgp(values: dictionary<const u8[:], u64>&) -> u8[>..] {
+    var result: u8[>..] = [];
+    let keys = SortedStringKeys(values);
+    msgpack_map_header(result, keys.len);
+    for key in keys {
+        let value = values.get(key);
+        guard value else { abort("sorted map key was not found"); }
+        A::msgpack_string(result, key);
+        A::msgpack_uint(result, value);
     }
     return result;
 }
@@ -363,6 +393,25 @@ fn IntIntMapToJson(values: dictionary<i64, i64>&) -> u8[>..] {
         json_quote(result, key_text);
         result.push(':');
         json::format_int(result, value);
+    }
+    result.push('}');
+    return result;
+}
+
+fn IntUIntMapToJson(values: dictionary<i64, u64>&) -> u8[>..] {
+    var result: u8[>..] = [];
+    result.push('{');
+    let keys = SortedIntKeysForJson(values);
+    for index in keys.len {
+        if index > 0 { result.push(','); }
+        let key = keys[index];
+        let value = values.get(key);
+        guard value else { abort("sorted integer map key was not found"); }
+        var key_text: u8[>..] = [];
+        format_int(key_text, key);
+        json_quote(result, key_text);
+        result.push(':');
+        format_uint(result, value);
     }
     result.push('}');
     return result;
@@ -433,6 +482,19 @@ fn IntIntMapToMsgp(values: dictionary<i64, i64>&) -> u8[>..] {
     return result;
 }
 
+fn IntUIntMapToMsgp(values: dictionary<i64, u64>&) -> u8[>..] {
+    var result: u8[>..] = [];
+    let keys = SortedIntKeys(values);
+    msgpack_map_header(result, keys.len);
+    for key in keys {
+        let value = values.get(key);
+        guard value else { abort("sorted integer map key was not found"); }
+        A::msgpack_int(result, key);
+        A::msgpack_uint(result, value);
+    }
+    return result;
+}
+
 fn IntBoolMapToMsgp(values: dictionary<i64, bool>&) -> u8[>..] {
     var result: u8[>..] = [];
     let keys = SortedIntKeys(values);
@@ -462,10 +524,12 @@ fn IntFloatMapToMsgp(values: dictionary<i64, f64>&) -> u8[>..] {
 
 fn ToJson(values: dictionary<const u8[:], const u8[:]>&) -> u8[>..] { return StringMapToJson(values); }
 fn ToJson(values: dictionary<const u8[:], i64>&) -> u8[>..] { return StringIntMapToJson(values); }
+fn ToJson(values: dictionary<const u8[:], u64>&) -> u8[>..] { return StringUIntMapToJson(values); }
 fn ToJson(values: dictionary<const u8[:], bool>&) -> u8[>..] { return StringBoolMapToJson(values); }
 fn ToJson(values: dictionary<const u8[:], f64>&) -> u8[>..] { return StringFloatMapToJson(values); }
 fn ToJson(values: dictionary<i64, const u8[:]>&) -> u8[>..] { return IntStringMapToJson(values); }
 fn ToJson(values: dictionary<i64, i64>&) -> u8[>..] { return IntIntMapToJson(values); }
+fn ToJson(values: dictionary<i64, u64>&) -> u8[>..] { return IntUIntMapToJson(values); }
 fn ToJson(values: dictionary<i64, bool>&) -> u8[>..] { return IntBoolMapToJson(values); }
 fn ToJson(values: dictionary<i64, f64>&) -> u8[>..] { return IntFloatMapToJson(values); }
 
@@ -541,10 +605,12 @@ fn ToScylla(values: dictionary<const u8[:], const u8[:]>&) -> u8[>..] {
 
 fn ToMsgp(values: dictionary<const u8[:], const u8[:]>&) -> u8[>..] { return StringMapToMsgp(values); }
 fn ToMsgp(values: dictionary<const u8[:], i64>&) -> u8[>..] { return StringIntMapToMsgp(values); }
+fn ToMsgp(values: dictionary<const u8[:], u64>&) -> u8[>..] { return StringUIntMapToMsgp(values); }
 fn ToMsgp(values: dictionary<const u8[:], bool>&) -> u8[>..] { return StringBoolMapToMsgp(values); }
 fn ToMsgp(values: dictionary<const u8[:], f64>&) -> u8[>..] { return StringFloatMapToMsgp(values); }
 fn ToMsgp(values: dictionary<i64, const u8[:]>&) -> u8[>..] { return IntStringMapToMsgp(values); }
 fn ToMsgp(values: dictionary<i64, i64>&) -> u8[>..] { return IntIntMapToMsgp(values); }
+fn ToMsgp(values: dictionary<i64, u64>&) -> u8[>..] { return IntUIntMapToMsgp(values); }
 fn ToMsgp(values: dictionary<i64, bool>&) -> u8[>..] { return IntBoolMapToMsgp(values); }
 fn ToMsgp(values: dictionary<i64, f64>&) -> u8[>..] { return IntFloatMapToMsgp(values); }
 
