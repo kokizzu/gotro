@@ -70,7 +70,9 @@ function portFiles() {
 if (operation === 'version') {
   invoke(['version']);
 } else if (operation === 'fetch') {
-  invoke(['fetch', 'W2/W2_test.goose']);
+  for (const file of portFiles().filter((name) => name.endsWith('_test.goose'))) {
+    invoke(['fetch', file]);
+  }
 } else if (operation === 'format-check' || operation === 'format') {
   const flag = operation === 'format-check' ? ['--check'] : [];
   for (const file of portFiles()) invoke(['format', ...flag, file]);

@@ -18,17 +18,18 @@ make goose-format-check
 make verify-goose-port
 ```
 
-`goose-fetch` fetches the W2 test's pinned `goose-http` dependency. Both
-`goose-check` and `goose-test` run it as a prerequisite. `goose-test` checks and
-runs every `*_test.goose` program in the ported package directories. The port
-uses the Goose language compiler, not the unrelated Goose database migration
-CLI.
+`goose-fetch` fetches dependencies declared by the port's Goose test programs,
+including pinned `goose-http` for W2 and `goose-http` plus `goose-tls` for the
+ClickHouse HTTP client. Both `goose-check` and `goose-test` run it as a
+prerequisite. `goose-test` checks and runs every `*_test.goose` program in the
+ported package directories. The port uses the Goose language compiler, not the
+unrelated Goose database migration CLI.
 
 ## Current coverage
 
 | Go package | Goose coverage | Notes |
 | --- | --- | --- |
-| `D` | Typed `GenInsert`, `GenUpdateId`, `GenUpdateIdStrings`, `GenUpdateWhere`, and `GenUpdateWhereStrings` placeholder builders plus `WhereIn`, `WhereInStrIds`, and `WhereInIds` helpers | Database drivers, migrations, ORM reflection/code generation, and Docker-backed integration helpers remain Go-only. `Gen*` returns typed parameter arrays; table names, column names, and `where` text are interpolated raw and must be trusted. The string-specific update builders preserve the Go empty-`unique_id` skip; generic `GenUpdateId`/`GenUpdateWhere` cannot inspect a static value type for that special case. The legacy `WhereIn` builders do not bind parameters. |
+| `D` | Typed SQL placeholder builders and legacy `WhereIn` helpers; `D/Ch` adds a Goose HTTP/1.1 ClickHouse client for single SQL requests, database selection, credentials, persistent sessions, and raw status/body responses | ClickHouse native-protocol pooling, typed rows, query parameters/settings, the Tarantool driver and MessagePack protocol, migrations, ORM generation, and Docker-backed integration helpers remain Go-only. The HTTP client uses ClickHouse's HTTP interface, not the Go driver's native protocol or `database/sql` pool. `Gen*` returns typed parameter arrays; table names, column names, and `where` text are interpolated raw and must be trusted. The string-specific update builders preserve the Go empty-`unique_id` skip; generic `GenUpdateId`/`GenUpdateWhere` cannot inspect a static value type for that special case. The legacy `WhereIn` builders do not bind parameters. |
 | `A` | Common statically typed array helpers plus `ToJson` and `ToMsgp` overloads for homogeneous primitive arrays | Variable-length strings use `A::StringList`; `[]any` encoders are not ported. |
 | `B`, `C`, `I`, `F` | Boolean, character, integer, float, and date formatting helpers | Float and epoch date formatting have focused parity tests. |
 | `M` | Generic dictionary operations including `Set`, typed `GetStr`, `GetInt`, `GetUint`, `GetFloat`, and `GetBool` accessors for supported maps, key sorting, prefix filtering, merging, `ToScylla`, `Pretty`, `PrettyFunc`, and deterministic JSON/MessagePack encoders for common typed maps | `GetBool` covers string, boolean, and numeric values with Gotro's false-value rules. `IntoJson`, `IntoJsonPretty`, and `IntoMsgp` cover the string-keyed boolean map. Dynamic `map[string]any` reflection and getters remain unsupported. |
@@ -40,11 +41,11 @@ CLI.
 | `X` | Statically typed scalar conversions and JSON output | Go's `any` type inspection, reflection, and arbitrary container conversions are not ported. |
 | `Z` | `TemplateChain` construction from strings or files, cached marker offsets for `#{key}`, `/*!key*/`, `[/*key*/]`, and `{/*key*/}`, explicit reload, and auto-refresh based on file modification time; typed string dictionary rendering and stateless file rendering | The cache is stored in one growable byte buffer and updated in place. Auto-refresh stats on each render but reads and reparses only when the mtime changes. Dynamic `any` template values remain unsupported. |
 
-The remaining Go-only exports depend on facilities outside this typed subset:
-database and web services, reflection-based ORM and struct conversion, dynamic
-`any` JSON/MessagePack decoding, caller/process introspection, AES and password
-hashing, XXH3, and dynamic template values; Goose templates use typed string
-maps.
+Other known gaps include the Tarantool and other database drivers, ClickHouse's
+native protocol and pool, migrations, reflection-based ORM and struct
+conversion, dynamic `any` JSON/MessagePack decoding, caller/process
+introspection, AES and password hashing, XXH3, and dynamic template values.
+Goose templates currently use typed string maps.
 
 The Goose W2 port uses the HTTP/router API in `github.com/kaitk/goose-http`
 `v0.5.10`, the same pinned version used by the local WebSocket benchmark. Unlike
