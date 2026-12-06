@@ -39,6 +39,19 @@ fn main() {
     assert(W2::RouteParamU64(invalid_req, "GET", "/users/:id", "id") == 0);
     assert(!W2::RouteMatches(req, "POST", "/users/:id"));
     assert(W2::RouteParam(req, "POST", "/users/:id", "id").len == 0);
+    assert(W2::RequestFirstPath(req) == "users");
+    assert(!W2::RequestIsAjax(req));
+    let ajax_req, ajax_status = http::parse("POST /submit HTTP/1.1\r\nHost: example.test\r\n\r\n");
+    assert(ajax_status == 200);
+    assert(W2::RequestIsAjax(ajax_req));
+    let head_req, head_status = http::parse("HEAD /submit HTTP/1.1\r\nHost: example.test\r\n\r\n");
+    assert(head_status == 200);
+    assert(!W2::RequestIsAjax(head_req));
+    let query_path_req, query_path_status = http::parse("GET /users?tab=active HTTP/1.1\r\nHost: example.test\r\n\r\n");
+    assert(query_path_status == 200);
+    // Match the Go W.Context.FirstPath implementation, which returns the
+    // complete URI suffix when there is no second path segment.
+    assert(W2::RequestFirstPath(query_path_req) == "users?tab=active");
 
     let metadata_req, metadata_status = http::parse("GET /users?sessionToken=query+token&outputFormat=json&debug=TRUE HTTP/1.1\r\nHost: api.example.test\r\nUser-Agent: W2Test/1\r\nCookie: sid=cookie-token\r\nX-Api-Key: signed\r\n\r\n");
     assert(metadata_status == 200);

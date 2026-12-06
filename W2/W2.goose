@@ -736,6 +736,24 @@ fn RequestHost(req: const http::Request&) -> u8[>..] {
     return str(http::authority(req));
 }
 
+// RequestIsAjax preserves W.Context.IsAjax: it reports whether the request
+// method is POST.
+fn RequestIsAjax(req: const http::Request&) -> bool {
+    return req.method == "POST";
+}
+
+// RequestFirstPath preserves W.Context.FirstPath's URI-suffix behavior. When
+// the URI has another slash, it returns the first path segment; otherwise it
+// returns everything after the first byte, including any query string.
+fn RequestFirstPath(req: const http::Request&) -> u8[>..] {
+    let target = req.target;
+    if target.len == 0 { return ""; }
+    if target.len == 1 { return ""; }
+    let next_slash = find(target[1..], "/");
+    if next_slash < 0 { return str(target[1..]); }
+    return str(target[1..next_slash + 1]);
+}
+
 fn HasError(response: const ResponseCommon&) -> bool {
     return response.StatusCode >= 400 || response.Error.len > 0;
 }
