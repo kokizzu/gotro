@@ -76,6 +76,7 @@ const ClickHouseNativeParameterKindFloat32Map:       u8                         
 const ClickHouseNativeParameterKindDateTimeUTCMap:   u8                                  = 30;
 const ClickHouseNativeParameterKindFloat32Array:     u8                                  = 31;
 const ClickHouseNativeParameterKindFloat32:          u8                                  = 32;
+const ClickHouseNativeParameterKindDecimal:          u8                                  = 33;
 const ClickHouseNativeEmptyInt64Values:              i64[0]                              = [];
 const ClickHouseNativeEmptyUInt64Values:             u64[0]                              = [];
 const ClickHouseNativeEmptyInt32Values:              i32[0]                              = [];
@@ -289,6 +290,16 @@ fn ClickHouseNativeParameterFloat32(key: const u8[:], value: f32) -> ClickHouseN
         key:           key,
         kind:          ClickHouseNativeParameterKindFloat32,
         float32_value: value,
+    };
+}
+
+// Decimal parameters keep their exact base-10 text. The SQL placeholder
+// supplies ClickHouse's Decimal precision and scale, for example
+// {amount:Decimal(18, 4)}; no binary floating-point conversion is used. The
+// caller-owned text must stay alive through request encoding.
+fn ClickHouseNativeParameterDecimal(key: const u8[:], value: const u8[:]) -> ClickHouseNativeParameter {
+    return ClickHouseNativeParameter {
+        key: key, value: value, kind: ClickHouseNativeParameterKindDecimal,
     };
 }
 
@@ -720,6 +731,30 @@ fn clickhouse_native_datetime_text(unix_seconds: i64, nanos: i64, scale: u8) -> 
     return output, true;
 }
 
+fn clickhouse_native_decimal_text_valid(value: const u8[:]) -> bool {
+    if value.len == 0 { return false; }
+    var index = 0;
+    if value[0] == '-' { index = 1; }
+    if index == value.len { return false; }
+    var integer_digits = 0;
+    var fractional_digits = 0;
+    var decimal_point = false;
+    while index < value.len {
+        let byte = value[index];
+        if byte >= '0' && byte <= '9' {
+            if decimal_point { fractional_digits++; }
+            else { integer_digits++; }
+        } else if byte == '.' && !decimal_point && integer_digits > 0 {
+            decimal_point = true;
+        } else {
+            return false;
+        }
+        index++;
+    }
+    return integer_digits > 0 && (!decimal_point || fractional_digits > 0)
+        && integer_digits + fractional_digits <= 76;
+}
+
 fn clickhouse_native_parameter_text(parameter: ClickHouseNativeParameter) -> u8[>..], bool {
     var output: u8[>..] = [];
     if parameter.kind == ClickHouseNativeParameterKindString { output.append(parameter.value); }
@@ -728,6 +763,10 @@ fn clickhouse_native_parameter_text(parameter: ClickHouseNativeParameter) -> u8[
     else if parameter.kind == ClickHouseNativeParameterKindBool { output.append(if parameter.bool_value { "1" } else { "0" }); }
     else if parameter.kind == ClickHouseNativeParameterKindFloat64 { output.append(clickhouse_native_float_text(parameter.float_value)); }
     else if parameter.kind == ClickHouseNativeParameterKindFloat32 { output.append(clickhouse_native_float32_text(parameter.float32_value)); }
+    else if parameter.kind == ClickHouseNativeParameterKindDecimal {
+        if !clickhouse_native_decimal_text_valid(parameter.value) { return [], false; }
+        output.append(parameter.value);
+    }
     else if parameter.kind == ClickHouseNativeParameterKindInt64Array {
         output.push('[');
         for index in parameter.int64_values.len {

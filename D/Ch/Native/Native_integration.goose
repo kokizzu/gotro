@@ -183,6 +183,7 @@ fn main() {
         Native::ClickHouseNativeParameterBool("enabled", true),
         Native::ClickHouseNativeParameterFloat64("ratio", -12.5),
         Native::ClickHouseNativeParameterFloat32("ratio32", 0.1),
+        Native::ClickHouseNativeParameterDecimal("amount", "-12345678901234.5678"),
         Native::ClickHouseNativeParameterDateTimeUTC("timestamp", 0, 123456789, 3),
         Native::ClickHouseNativeParameterInt64Array("signed_array", signed_array_values),
         Native::ClickHouseNativeParameterUInt64Array("unsigned_array", unsigned_array_values),
@@ -199,7 +200,7 @@ fn main() {
     ];
     let typed_options_error = Native::ClickHouseNativeQueryWithOptions(
         client,
-        "SELECT {signed:Int64}, {unsigned:UInt64}, {enabled:Bool}, {ratio:Float64}, {ratio32:Float32}, {timestamp:DateTime64(3)}, {signed_array:Array(Int64)}, {unsigned_array:Array(UInt64)}, {bool_array:Array(Bool)}, {float_array:Array(Float64)}, {float32_array:Array(Float32)}, {labels:Array(String)}, {mapping:Map(String,String)}, {signed_mapping:Map(String,Int64)}, {unsigned_mapping:Map(String,UInt64)}, {bool_mapping:Map(String,Bool)}, {float_mapping:Map(String,Float64)}, {timestamps:Array(DateTime64(3))}",
+        "SELECT {signed:Int64}, {unsigned:UInt64}, {enabled:Bool}, {ratio:Float64}, {ratio32:Float32}, {amount:Decimal(18, 4)}, {timestamp:DateTime64(3)}, {signed_array:Array(Int64)}, {unsigned_array:Array(UInt64)}, {bool_array:Array(Bool)}, {float_array:Array(Float64)}, {float32_array:Array(Float32)}, {labels:Array(String)}, {mapping:Map(String,String)}, {signed_mapping:Map(String,Int64)}, {unsigned_mapping:Map(String,UInt64)}, {bool_mapping:Map(String,Bool)}, {float_mapping:Map(String,Float64)}, {timestamps:Array(DateTime64(3))}",
         settings,
         typed_parameters,
         result,

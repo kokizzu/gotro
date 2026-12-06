@@ -18,6 +18,28 @@ fn main() {
     let float32_large_parameter = Native::ClickHouseNativeParameterFloat32("large", 1.0e6);
     let float32_large_text, float32_large_ok = Native::clickhouse_native_parameter_text(float32_large_parameter);
     assert(float32_large_ok && float32_large_text == "1e+06");
+    let decimal_parameter = Native::ClickHouseNativeParameterDecimal("amount", "-12345678901234.5678");
+    let decimal_text, decimal_ok = Native::clickhouse_native_parameter_text(decimal_parameter);
+    assert(decimal_ok && decimal_text == "-12345678901234.5678");
+    var decimal_parameters: Native::ClickHouseNativeParameter[>..] = [decimal_parameter];
+    var decimal_settings:   Native::ClickHouseNativeSetting[>..]   = [];
+    let decimal_request, decimal_request_ok = Native::ClickHouseNativeQueryRequestWithOptions(
+        "SELECT {amount:Decimal(18, 4)}", 54460, decimal_settings, decimal_parameters,
+    );
+    assert(decimal_request_ok && find(decimal_request, "'-12345678901234.5678'") >= 0);
+    let _, empty_decimal_ok = Native::clickhouse_native_parameter_text(
+        Native::ClickHouseNativeParameterDecimal("invalid", ""),
+    );
+    let _, malformed_decimal_ok = Native::clickhouse_native_parameter_text(
+        Native::ClickHouseNativeParameterDecimal("invalid", "1.2.3"),
+    );
+    let _, exponent_decimal_ok = Native::clickhouse_native_parameter_text(
+        Native::ClickHouseNativeParameterDecimal("invalid", "1e2"),
+    );
+    let _, trailing_point_decimal_ok = Native::clickhouse_native_parameter_text(
+        Native::ClickHouseNativeParameterDecimal("invalid", "1."),
+    );
+    assert(!empty_decimal_ok && !malformed_decimal_ok && !exponent_decimal_ok && !trailing_point_decimal_ok);
     var float32_map_entries: Native::ClickHouseNativeFloat32MapEntry[>..] = [];
     float32_map_entries.push(Native::ClickHouseNativeFloat32MapEntry { key: "fraction", value: 0.1 });
     float32_map_entries.push(Native::ClickHouseNativeFloat32MapEntry { key: "low_fixed", value: 0.0001 });
