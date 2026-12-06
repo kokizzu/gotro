@@ -154,20 +154,26 @@ fn main() {
     let options_error = Native::ClickHouseNativeQueryWithOptions(client, "SELECT {name:String}", settings, parameters, result);
     assert(options_error.code == 0 && result.rows == 2);
 
-    var signed_array_values:   i64[>..]                                    = [-42, 0, 31];
-    var unsigned_array_values: u64[>..]                                    = [0, 18446744073709551615];
-    var bool_array_values:     bool[>..]                                   = [true, false, true];
-    var float_array_values:    f64[>..]                                    = [0.0, 1.0, -0.5];
-    var string_array_values:   const u8[:][>..]                            = ["alpha", "beta"];
-    var map_entries:           Native::ClickHouseNativeMapEntry[>..]       = [];
-    var int64_map_entries:     Native::ClickHouseNativeInt64MapEntry[>..]  = [];
-    var uint64_map_entries:    Native::ClickHouseNativeUInt64MapEntry[>..] = [];
-    var datetime_array_values: Native::ClickHouseNativeDateTimeValue[>..]  = [];
+    var signed_array_values:   i64[>..]                                     = [-42, 0, 31];
+    var unsigned_array_values: u64[>..]                                     = [0, 18446744073709551615];
+    var bool_array_values:     bool[>..]                                    = [true, false, true];
+    var float_array_values:    f64[>..]                                     = [0.0, 1.0, -0.5];
+    var string_array_values:   const u8[:][>..]                             = ["alpha", "beta"];
+    var map_entries:           Native::ClickHouseNativeMapEntry[>..]        = [];
+    var int64_map_entries:     Native::ClickHouseNativeInt64MapEntry[>..]   = [];
+    var uint64_map_entries:    Native::ClickHouseNativeUInt64MapEntry[>..]  = [];
+    var bool_map_entries:      Native::ClickHouseNativeBoolMapEntry[>..]    = [];
+    var float64_map_entries:   Native::ClickHouseNativeFloat64MapEntry[>..] = [];
+    var datetime_array_values: Native::ClickHouseNativeDateTimeValue[>..]   = [];
     map_entries.push(Native::ClickHouseNativeMapEntry { key: "first", value: "one" });
     int64_map_entries.push(Native::ClickHouseNativeInt64MapEntry { key: "negative", value: -1 });
     int64_map_entries.push(Native::ClickHouseNativeInt64MapEntry { key: "max", value: 9223372036854775807 });
     uint64_map_entries.push(Native::ClickHouseNativeUInt64MapEntry { key: "zero", value: 0 });
     uint64_map_entries.push(Native::ClickHouseNativeUInt64MapEntry { key: "max", value: 18446744073709551615 });
+    bool_map_entries.push(Native::ClickHouseNativeBoolMapEntry { key: "enabled", value: true });
+    bool_map_entries.push(Native::ClickHouseNativeBoolMapEntry { key: "disabled", value: false });
+    float64_map_entries.push(Native::ClickHouseNativeFloat64MapEntry { key: "fraction", value: -0.5 });
+    float64_map_entries.push(Native::ClickHouseNativeFloat64MapEntry { key: "large", value: 1e6 });
     datetime_array_values.push(Native::ClickHouseNativeDateTimeValue { unix_seconds: 0, nanoseconds: 123456789, scale: 3 });
     datetime_array_values.push(Native::ClickHouseNativeDateTimeValue { unix_seconds: -1, nanoseconds: 500000000, scale: 3 });
     var typed_parameters: Native::ClickHouseNativeParameter[>..] = [
@@ -184,11 +190,13 @@ fn main() {
         Native::ClickHouseNativeParameterStringMap("mapping", map_entries),
         Native::ClickHouseNativeParameterInt64Map("signed_mapping", int64_map_entries),
         Native::ClickHouseNativeParameterUInt64Map("unsigned_mapping", uint64_map_entries),
+        Native::ClickHouseNativeParameterBoolMap("bool_mapping", bool_map_entries),
+        Native::ClickHouseNativeParameterFloat64Map("float_mapping", float64_map_entries),
         Native::ClickHouseNativeParameterDateTimeUTCArray("timestamps", datetime_array_values),
     ];
     let typed_options_error = Native::ClickHouseNativeQueryWithOptions(
         client,
-        "SELECT {signed:Int64}, {unsigned:UInt64}, {enabled:Bool}, {ratio:Float64}, {timestamp:DateTime64(3)}, {signed_array:Array(Int64)}, {unsigned_array:Array(UInt64)}, {bool_array:Array(Bool)}, {float_array:Array(Float64)}, {labels:Array(String)}, {mapping:Map(String,String)}, {signed_mapping:Map(String,Int64)}, {unsigned_mapping:Map(String,UInt64)}, {timestamps:Array(DateTime64(3))}",
+        "SELECT {signed:Int64}, {unsigned:UInt64}, {enabled:Bool}, {ratio:Float64}, {timestamp:DateTime64(3)}, {signed_array:Array(Int64)}, {unsigned_array:Array(UInt64)}, {bool_array:Array(Bool)}, {float_array:Array(Float64)}, {labels:Array(String)}, {mapping:Map(String,String)}, {signed_mapping:Map(String,Int64)}, {unsigned_mapping:Map(String,UInt64)}, {bool_mapping:Map(String,Bool)}, {float_mapping:Map(String,Float64)}, {timestamps:Array(DateTime64(3))}",
         settings,
         typed_parameters,
         result,

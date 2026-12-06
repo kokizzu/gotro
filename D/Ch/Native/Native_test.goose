@@ -383,6 +383,26 @@ fn main() {
     let empty_uint64_map_parameter = Native::ClickHouseNativeParameterUInt64Map("empty_map", empty_uint64_map_entries);
     let empty_uint64_map_text, empty_uint64_map_ok = Native::clickhouse_native_parameter_text(empty_uint64_map_parameter);
     assert(empty_uint64_map_ok && empty_uint64_map_text == "map()");
+    var bool_map_entries: Native::ClickHouseNativeBoolMapEntry[>..] = [];
+    bool_map_entries.push(Native::ClickHouseNativeBoolMapEntry { key: "enabled", value: true });
+    bool_map_entries.push(Native::ClickHouseNativeBoolMapEntry { key: "disabled", value: false });
+    let bool_map_parameter = Native::ClickHouseNativeParameterBoolMap("mapping", bool_map_entries);
+    let bool_map_text, bool_map_ok = Native::clickhouse_native_parameter_text(bool_map_parameter);
+    assert(bool_map_ok && bool_map_text == "map('enabled', 1, 'disabled', 0)");
+    var empty_bool_map_entries: Native::ClickHouseNativeBoolMapEntry[>..] = [];
+    let empty_bool_map_parameter = Native::ClickHouseNativeParameterBoolMap("empty_map", empty_bool_map_entries);
+    let empty_bool_map_text, empty_bool_map_ok = Native::clickhouse_native_parameter_text(empty_bool_map_parameter);
+    assert(empty_bool_map_ok && empty_bool_map_text == "map()");
+    var float64_map_entries: Native::ClickHouseNativeFloat64MapEntry[>..] = [];
+    float64_map_entries.push(Native::ClickHouseNativeFloat64MapEntry { key: "fraction", value: -0.5 });
+    float64_map_entries.push(Native::ClickHouseNativeFloat64MapEntry { key: "large", value: 1e6 });
+    let float64_map_parameter = Native::ClickHouseNativeParameterFloat64Map("mapping", float64_map_entries);
+    let float64_map_text, float64_map_ok = Native::clickhouse_native_parameter_text(float64_map_parameter);
+    assert(float64_map_ok && float64_map_text == "map('fraction', -0.5, 'large', 1e+06)");
+    var empty_float64_map_entries: Native::ClickHouseNativeFloat64MapEntry[>..] = [];
+    let empty_float64_map_parameter = Native::ClickHouseNativeParameterFloat64Map("empty_map", empty_float64_map_entries);
+    let empty_float64_map_text, empty_float64_map_ok = Native::clickhouse_native_parameter_text(empty_float64_map_parameter);
+    assert(empty_float64_map_ok && empty_float64_map_text == "map()");
     var simple_string_array: const u8[:][>..] = ["alpha", "beta"];
     var string_array_parameters: Native::ClickHouseNativeParameter[>..] = [
         Native::ClickHouseNativeParameterStringArray("labels", simple_string_array),
@@ -409,6 +429,22 @@ fn main() {
     );
     assert(uint64_map_request_ok && find(uint64_map_request, "SELECT {mapping:Map(String,UInt64)}") >= 0);
     assert(find(uint64_map_request, "'map(\\'zero\\', 0, \\'max\\', 18446744073709551615)'") >= 0);
+    var bool_map_parameters: Native::ClickHouseNativeParameter[>..] = [
+        Native::ClickHouseNativeParameterBoolMap("mapping", bool_map_entries),
+    ];
+    let bool_map_request, bool_map_request_ok = Native::ClickHouseNativeQueryRequestWithOptions(
+        "SELECT {mapping:Map(String,Bool)}", 54460, no_settings, bool_map_parameters,
+    );
+    assert(bool_map_request_ok && find(bool_map_request, "SELECT {mapping:Map(String,Bool)}") >= 0);
+    assert(find(bool_map_request, "'map(\\'enabled\\', 1, \\'disabled\\', 0)'") >= 0);
+    var float64_map_parameters: Native::ClickHouseNativeParameter[>..] = [
+        Native::ClickHouseNativeParameterFloat64Map("mapping", float64_map_entries),
+    ];
+    let float64_map_request, float64_map_request_ok = Native::ClickHouseNativeQueryRequestWithOptions(
+        "SELECT {mapping:Map(String,Float64)}", 54460, no_settings, float64_map_parameters,
+    );
+    assert(float64_map_request_ok && find(float64_map_request, "SELECT {mapping:Map(String,Float64)}") >= 0);
+    assert(find(float64_map_request, "'map(\\'fraction\\', -0.5, \\'large\\', 1e+06)'") >= 0);
     let float_zero_parameter = Native::ClickHouseNativeParameterFloat64("float_zero", 0.0);
     let float_zero_text, float_zero_ok = Native::clickhouse_native_parameter_text(float_zero_parameter);
     assert(float_zero_ok && float_zero_text == "0");

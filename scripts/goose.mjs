@@ -434,6 +434,8 @@ async function runClickHouseIntegration() {
     ...chString('mapping'), 2, ...chString("'map(\\'first\\', \\'one\\')'"),
     ...chString('signed_mapping'), 2, ...chString("'map(\\'negative\\', -1, \\'max\\', 9223372036854775807)'"),
     ...chString('unsigned_mapping'), 2, ...chString("'map(\\'zero\\', 0, \\'max\\', 18446744073709551615)'"),
+    ...chString('bool_mapping'), 2, ...chString("'map(\\'enabled\\', 1, \\'disabled\\', 0)'"),
+    ...chString('float_mapping'), 2, ...chString("'map(\\'fraction\\', -0.5, \\'large\\', 1e+06)'"),
     ...chString('timestamps'), 2, ...chString("'[\\'1970-01-01 00:00:00.123\\', \\'1969-12-31 23:59:59.500\\']'"),
   ]);
   const emptyBlock = [1, 1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0, 5];

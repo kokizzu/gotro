@@ -18,11 +18,12 @@ close the connection so unread bytes cannot be mistaken for the next response.
 Native query options support string, `Int64`, `UInt64`, `Bool`, `Float64`, and
 UTC `DateTime`/`DateTime64` parameters, plus arrays of `Int64`, `UInt64`,
 `Bool`, `Float64`, and `String`, UTC `DateTime`/`DateTime64` arrays, and
-`Map(String, String)`, `Map(String, Int64)`, or `Map(String, UInt64)` parameters. Map values are
+`Map(String, String)`, `Map(String, Int64)`, `Map(String, UInt64)`,
+`Map(String, Bool)`, or `Map(String, Float64)` parameters. Map values are
 formatted and encoded using clickhouse-go's native field-dump convention.
 Decimal parameters, other map key and value types, non-UTC timezone support,
-TLS, compression, connection pooling, other nested columns, and
-reflection-backed ORM behavior have not been ported yet.
+TLS, compression, connection pooling, other nested columns, and reflection-backed
+ORM behavior have not been ported yet.
 Nullable wrappers around supported scalar result columns are implemented. The
 integration test uses a local native-protocol peer; a live ClickHouse server
 verification is still pending.
