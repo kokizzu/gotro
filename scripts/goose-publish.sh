@@ -58,6 +58,8 @@ allowed_paths=(
   "I/Integer_test.goose"
   "L/L.goose"
   "L/File_test.goose"
+  "L/Process/LProcess.goose"
+  "L/Process_test.goose"
   "M/M.goose"
   "M/Map_test.goose"
   "S/S.goose"
