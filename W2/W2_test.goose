@@ -52,6 +52,10 @@ fn main() {
     // Match the Go W.Context.FirstPath implementation, which returns the
     // complete URI suffix when there is no second path segment.
     assert(W2::RequestFirstPath(query_path_req) == "users?tab=active");
+    assert(W2::RequestURL(query_path_req) == "/users?tab=active");
+    let escaped_path_req, escaped_path_status = http::parse("GET /files/a%2Fb?x=a%2Bb HTTP/1.1\r\nHost: example.test\r\n\r\n");
+    assert(escaped_path_status == 200);
+    assert(W2::RequestURL(escaped_path_req) == "/files/a%2Fb?x=a%2Bb");
 
     let metadata_req, metadata_status = http::parse("GET /users?sessionToken=query+token&outputFormat=json&debug=TRUE HTTP/1.1\r\nHost: api.example.test\r\nUser-Agent: W2Test/1\r\nCookie: sid=cookie-token\r\nX-Api-Key: signed\r\n\r\n");
     assert(metadata_status == 200);

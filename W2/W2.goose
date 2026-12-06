@@ -736,6 +736,12 @@ fn RequestHost(req: const http::Request&) -> u8[>..] {
     return str(http::authority(req));
 }
 
+// RequestURL returns the request-target exactly as received, retaining its
+// query string and percent-encoding for logging.
+fn RequestURL(req: const http::Request&) -> u8[>..] {
+    return str(req.target);
+}
+
 // RequestProto matches W.Context.Proto. The caller supplies transport TLS
 // state because goose-http's parsed request does not carry it.
 fn RequestProto(req: const http::Request&, transport_tls: bool) -> u8[>..] {
