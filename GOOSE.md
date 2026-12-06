@@ -161,7 +161,7 @@ integers, and string arrays.
 Other known gaps include Go-only database drivers (Aerospike, Cassandra,
 CockroachDB, DragonflyDB, InfluxDB, MariaDB, MinIO, MongoDB, MySQL, QLDB,
 RabbitMQ, Redpanda, rqlite, ScyllaDB, SurrealDB, and Typesense); ClickHouse
-other map key/value types, non-UTC date/time preservation, native-protocol TLS,
+other map key/value types, non-UTC date/time preservation, native-protocol
 compression, nested result types, and pooling; PostgreSQL arbitrary-precision
 numeric arithmetic and pooling (its TLS transport is TLS 1.3 only, and its
 `allow`/`prefer` modes remain plaintext); Tarantool's
