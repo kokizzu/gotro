@@ -478,6 +478,79 @@ fn RequestModelBool(parent: json::Node?, field: StructField) -> bool, bool {
     return false, false;
 }
 
+fn RequestModelStringArray(parent: json::Node?, field: StructField, values: const u8[:][>..]&) -> bool {
+    values = [];
+    let node = RequestModelFieldNode(parent, field);
+    guard node else { return false; }
+    match node.val { Arr => {}, _ => { return false; } }
+    var valid = true;
+    json::each(node) { item =>
+        let value, ok = json::as_string(item);
+        if ok { values.push(value); } else { valid = false; }
+    };
+    if !valid { values = []; }
+    return valid;
+}
+
+fn RequestModelIntArray(parent: json::Node?, field: StructField, values: i64[>..]&) -> bool {
+    values = [];
+    let node = RequestModelFieldNode(parent, field);
+    guard node else { return false; }
+    match node.val { Arr => {}, _ => { return false; } }
+    var valid = true;
+    json::each(node) { item =>
+        let value, ok = json::as_i64(item);
+        if ok { values.push(value); } else { valid = false; }
+    };
+    if !valid { values = []; }
+    return valid;
+}
+
+fn RequestModelFloatArray(parent: json::Node?, field: StructField, values: f64[>..]&) -> bool {
+    values = [];
+    let node = RequestModelFieldNode(parent, field);
+    guard node else { return false; }
+    match node.val { Arr => {}, _ => { return false; } }
+    var valid = true;
+    json::each(node) { item =>
+        let value, ok = json::as_f64(item);
+        if ok { values.push(value); } else { valid = false; }
+    };
+    if !valid { values = []; }
+    return valid;
+}
+
+fn RequestModelBoolArray(parent: json::Node?, field: StructField, values: bool[>..]&) -> bool {
+    values = [];
+    let node = RequestModelFieldNode(parent, field);
+    guard node else { return false; }
+    match node.val { Arr => {}, _ => { return false; } }
+    var valid = true;
+    json::each(node) { item =>
+        let value, ok = json::as_bool(item);
+        if ok { values.push(value); } else { valid = false; }
+    };
+    if !valid { values = []; }
+    return valid;
+}
+
+fn RequestModelStringMap(
+    parent: json::Node?, field: StructField,
+    values: dictionary<const u8[:], const u8[:]>&,
+) -> bool {
+    M::Clear(values);
+    let node = RequestModelFieldNode(parent, field);
+    guard node else { return false; }
+    match node.val { Obj => {}, _ => { return false; } }
+    var valid = true;
+    json::each(node) { item =>
+        let value, ok = json::as_string(item);
+        if ok { M::Set(values, item.key, value); } else { valid = false; }
+    };
+    if !valid { M::Clear(values); }
+    return valid;
+}
+
 fn RequestFieldStringArray(input: ParsedRequestInput&, field: StructField, values: const u8[:][>..]&) -> bool {
     values = [];
     let node = RequestFieldJsonNode(input, field);
