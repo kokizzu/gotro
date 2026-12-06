@@ -101,6 +101,12 @@ fn Exec(adapter: Adapter&, sql: const u8[:], params: const pg::Params&) -> i64, 
 fn FieldCount(row: pg::Row) -> i64 { return pg::field_count(row); }
 fn IsNull(row: pg::Row, index: i64) -> bool { return pg::is_null(row, index); }
 fn Int(row: pg::Row, index: i64) -> i64 { return pg::int(row, index); }
+// Uint64 reads a non-negative integer from PostgreSQL's text result format.
+// It returns false for NULL, negative values, malformed text, or overflow.
+fn Uint64(row: pg::Row, index: i64) -> u64, bool {
+    if pg::is_null(row, index) { return 0, false; }
+    return parse_uint(pg::text(row, index), 10);
+}
 fn Bool(row: pg::Row, index: i64) -> bool { return pg::boolean(row, index); }
 fn Text(row: pg::Row, index: i64) -> const u8[:] { return pg::text(row, index); }
 fn Bytes(row: pg::Row, index: i64) -> const u8[:] { return pg::bytes(row, index); }

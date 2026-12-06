@@ -160,3 +160,10 @@ their behavior remain available in the original packages.
 Coverage is intentionally recorded here as it grows. A package appearing in
 the table means only the listed surface has been ported and tested, not that
 every exported Go symbol in that package has a Goose equivalent.
+
+`D/Pg` additionally exposes `Pg::Uint64` for PostgreSQL text-format `numeric`
+columns. It preserves the full `u64` range and reports `false` for `NULL`,
+negative, malformed, and overflowing values. The local protocol-peer test
+covers those boundary cases; general `numeric`, date/time, UUID, and array
+decoding, pooling, migrations, ORM generation, and live-server validation
+remain unfinished.
