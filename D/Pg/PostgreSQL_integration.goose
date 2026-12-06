@@ -38,7 +38,7 @@ fn main() {
     var positive_infinity = 0.0;
     var negative_infinity = 0.0;
     var nan = 0.0;
-    let sql = "SELECT $1::bigint AS answer, $2::float8 AS ratio, $3::float8 AS positive_infinity, $4::float8 AS negative_infinity, $5::float8 AS nan, 18446744073709551615::numeric AS uint_max, -1::numeric AS negative_uint, 18446744073709551616::numeric AS uint_overflow, NULL::numeric AS null_uint, $6::numeric AS bound_uint64, 9223372036854775807::numeric AS int64_max, -9223372036854775808::numeric AS int64_min, 9223372036854775808::numeric AS int64_overflow, NULL::numeric AS null_int64, DATE '1970-01-01' AS epoch_date, DATE '2024-02-29' AS leap_day, NULL::date AS null_date, 'not-a-date'::text AS invalid_date, '0000-01-01'::text AS year_zero_date, TIMESTAMPTZ '2024-02-29 12:34:56.123456+02:30' AS timestamp_offset";
+    let sql = "SELECT $1::bigint AS answer, $2::float8 AS ratio, $3::float8 AS positive_infinity, $4::float8 AS negative_infinity, $5::float8 AS nan, 18446744073709551615::numeric AS uint_max, -1::numeric AS negative_uint, 18446744073709551616::numeric AS uint_overflow, NULL::numeric AS null_uint, $6::numeric AS bound_uint64, 9223372036854775807::numeric AS int64_max, -9223372036854775808::numeric AS int64_min, 9223372036854775808::numeric AS int64_overflow, NULL::numeric AS null_int64, DATE '1970-01-01' AS epoch_date, DATE '2024-02-29' AS leap_day, NULL::date AS null_date, 'not-a-date'::text AS invalid_date, '0000-01-01'::text AS year_zero_date, TIMESTAMPTZ '2024-02-29 12:34:56.123456+02:30' AS timestamp_offset, UUID '00112233-4455-6677-8899-aabbccddeeff' AS uuid_value, NULL::uuid AS null_uuid";
     var uint_max: u64 = 0;
     var uint_max_ok = false;
     var negative_uint_ok = true;
@@ -61,8 +61,11 @@ fn main() {
     var year_zero_date_ok = true;
     var timestamp_offset: i64 = 0;
     var timestamp_offset_ok = false;
+    var uuid_bytes: u8[16] = [0; 16];
+    var uuid_ok = false;
+    var null_uuid_ok = true;
     let row_count, query_errors = Pg::Query(adapter, sql, params) { row =>
-        assert(Pg::FieldCount(row) == 20);
+        assert(Pg::FieldCount(row) == 22);
         assert(!Pg::IsNull(row, 0));
         answer = Pg::Int(row, 0);
         ratio = Pg::Float64(row, 1);
@@ -91,6 +94,9 @@ fn main() {
         let _, invalid_date_valid = Pg::DateUnix(row, 17);
         let _, year_zero_date_valid = Pg::DateUnix(row, 18);
         timestamp_offset, timestamp_offset_ok = Pg::TimestampUnixMicros(row, 19);
+        uuid_bytes, uuid_ok = Pg::UuidBytes(row, 20);
+        let _, null_uuid_valid = Pg::UuidBytes(row, 21);
+        null_uuid_ok = null_uuid_valid;
         null_date_ok = null_date_valid;
         invalid_date_ok = invalid_date_valid;
         year_zero_date_ok = year_zero_date_valid;
@@ -108,6 +114,8 @@ fn main() {
     assert(leap_day_ok && leap_day == 1709164800);
     assert(!null_date_ok && !invalid_date_ok && !year_zero_date_ok);
     assert(timestamp_offset_ok && timestamp_offset == 1709201096123456);
+    assert(uuid_ok && uuid_bytes[0] == 0x00 && uuid_bytes[1] == 0x11 && uuid_bytes[15] == 0xFF);
+    assert(!null_uuid_ok);
     assert(positive_infinity / 2.0 == positive_infinity);
     assert(negative_infinity / 2.0 == negative_infinity);
     assert(nan != nan);

@@ -223,6 +223,40 @@ fn TimestampTextUnixMicros(text: const u8[:]) -> i64, bool {
     return unix_seconds * 1000000 + fraction_micros, true;
 }
 
+fn uuid_hex_digit(byte: u8) -> i64, bool {
+    if byte >= '0' && byte <= '9' { return byte - '0', true; }
+    if byte >= 'a' && byte <= 'f' { return byte - 'a' + 10, true; }
+    if byte >= 'A' && byte <= 'F' { return byte - 'A' + 10, true; }
+    return 0, false;
+}
+
+// UuidBytes decodes PostgreSQL's canonical 8-4-4-4-12 text form into 16
+// bytes. It returns false for NULL or malformed values.
+fn UuidBytes(row: pg::Row, index: i64) -> u8[16], bool {
+    if pg::is_null(row, index) { return [0; 16], false; }
+    return UuidTextBytes(pg::text(row, index));
+}
+
+fn UuidTextBytes(text: const u8[:]) -> u8[16], bool {
+    var result: u8[16] = [0; 16];
+    if text.len != 36 { return result, false; }
+    var position:   i64 = 0;
+    var byte_index: i64 = 0;
+    while byte_index < 16 {
+        if byte_index == 4 || byte_index == 6 || byte_index == 8 || byte_index == 10 {
+            if text[position] != '-' { return [0; 16], false; }
+            position++;
+        }
+        let high, high_ok = uuid_hex_digit(text[position]);
+        let low, low_ok = uuid_hex_digit(text[position + 1]);
+        if !high_ok || !low_ok { return [0; 16], false; }
+        result[byte_index] = (high * 16 + low) as! u8;
+        position += 2;
+        byte_index++;
+    }
+    return result, position == text.len;
+}
+
 // ParamFloat64 binds PostgreSQL's text representation of a float value.
 fn ParamFloat64(params: pg::Params&, value: f64) {
     if value != value { pg::param(params, "NaN"); }

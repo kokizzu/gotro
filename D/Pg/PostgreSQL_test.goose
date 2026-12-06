@@ -35,6 +35,13 @@ fn main() {
     let _, overprecise_ok = Pg::TimestampTextUnixMicros("2024-02-29 12:00:00.1234567");
     let _, invalid_offset_ok = Pg::TimestampTextUnixMicros("2024-02-29 12:00:00+16:00");
     assert(!invalid_date_ok && !invalid_hour_ok && !overprecise_ok && !invalid_offset_ok);
+    let uuid, uuid_ok = Pg::UuidTextBytes("00112233-4455-6677-8899-aabbccddeeff");
+    assert(uuid_ok && uuid[0] == 0x00 && uuid[1] == 0x11 && uuid[15] == 0xFF);
+    let upper_uuid, upper_uuid_ok = Pg::UuidTextBytes("00112233-4455-6677-8899-AABBCCDDEEFF");
+    assert(upper_uuid_ok && upper_uuid[0] == uuid[0] && upper_uuid[15] == uuid[15]);
+    let _, invalid_uuid_hyphens_ok = Pg::UuidTextBytes("001122334455-6677-8899-aabbccddeeff");
+    let _, invalid_uuid_hex_ok = Pg::UuidTextBytes("00112233-4455-6677-8899-aabbccddeefg");
+    assert(!invalid_uuid_hyphens_ok && !invalid_uuid_hex_ok);
 
     let _, tls_unsupported = pg::parse_url("postgres://gotro:secret@127.0.0.1:5432/gotro?sslmode=require");
     assert(!tls_unsupported);
