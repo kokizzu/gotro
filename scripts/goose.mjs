@@ -642,6 +642,46 @@ async function runPostgresIntegration() {
     return message('D', body);
   })();
   const commandComplete = message('C', Buffer.from('SELECT 1\0'));
+  const noRowsCommandComplete = message('C', Buffer.from('SELECT 0\0'));
+  const scalarQueries = new Map([
+    ['SELECT 42::bigint', { name: 'value', oid: 20, size: 8, values: ['42'] }],
+    ['SELECT NULL::bigint', { name: 'value', oid: 20, size: 8, values: [null] }],
+    ['SELECT 42::bigint WHERE FALSE', { name: 'value', oid: 20, size: 8, values: null }],
+    ['SELECT $1::bigint', { name: 'value', oid: 20, size: 8, values: ['73'], bind: ['73'] }],
+    ['SELECT $1::float8', { name: 'value', oid: 701, size: 8, values: ['1.25'], bind: ['1.25'] }],
+    ['SELECT $1::boolean', { name: 'value', oid: 16, size: 1, values: ['t'], bind: ['true', 't'] }],
+    ['SELECT $1::text', { name: 'value', oid: 25, size: -1, values: ['owned result'], bind: ['owned result'] }],
+    ['SELECT NULL::text', { name: 'value', oid: 25, size: -1, values: [null] }],
+  ]);
+  const scalarRowDescription = (scalar) => {
+    const name = Buffer.from(`${scalar.name}\0`);
+    const body = Buffer.alloc(2 + name.length + 18);
+    let offset = 0;
+    body.writeInt16BE(1, offset); offset += 2;
+    name.copy(body, offset); offset += name.length;
+    body.writeUInt32BE(0, offset); offset += 4;
+    body.writeInt16BE(0, offset); offset += 2;
+    body.writeUInt32BE(scalar.oid, offset); offset += 4;
+    body.writeInt16BE(scalar.size, offset); offset += 2;
+    body.writeInt32BE(-1, offset); offset += 4;
+    body.writeInt16BE(0, offset);
+    return message('T', body);
+  };
+  const scalarDataRow = (values) => {
+    const body = Buffer.alloc(2 + values.reduce((size, value) => size + 4 + (value === null ? 0 : Buffer.byteLength(value)), 0));
+    body.writeInt16BE(values.length, 0);
+    let offset = 2;
+    for (const value of values) {
+      if (value === null) {
+        body.writeInt32BE(-1, offset); offset += 4;
+        continue;
+      }
+      const bytes = Buffer.from(value);
+      body.writeInt32BE(bytes.length, offset); offset += 4;
+      bytes.copy(body, offset); offset += bytes.length;
+    }
+    return message('D', body);
+  };
   const server = net.createServer((socket) => {
     sockets.add(socket);
     socket.once('close', () => sockets.delete(socket));
@@ -692,6 +732,7 @@ async function runPostgresIntegration() {
           const queryEnd = body.indexOf(0, queryStart);
           currentQuery = body.subarray(queryStart, queryEnd).toString('utf8');
           if (currentQuery !== 'SELECT $1::bigint AS answer, $2::float8 AS ratio, $3::float8 AS positive_infinity, $4::float8 AS negative_infinity, $5::float8 AS nan, 18446744073709551615::numeric AS uint_max, -1::numeric AS negative_uint, 18446744073709551616::numeric AS uint_overflow, NULL::numeric AS null_uint, $6::numeric AS bound_uint64, 9223372036854775807::numeric AS int64_max, -9223372036854775808::numeric AS int64_min, 9223372036854775808::numeric AS int64_overflow, NULL::numeric AS null_int64, DATE \'1970-01-01\' AS epoch_date, DATE \'2024-02-29\' AS leap_day, NULL::date AS null_date, \'not-a-date\'::text AS invalid_date, \'0000-01-01\'::text AS year_zero_date, TIMESTAMPTZ \'2024-02-29 12:34:56.123456+02:30\' AS timestamp_offset, UUID \'00112233-4455-6677-8899-aabbccddeeff\' AS uuid_value, NULL::uuid AS null_uuid, ARRAY[\'alpha\', \'NULL\', NULL, \'\']::text[] AS text_array, ARRAY[1,-2,3]::bigint[] AS integer_array, ARRAY[true,false]::boolean[] AS boolean_array, ARRAY[1.25::float8,-2.5::float8,\'Infinity\'::float8,\'NaN\'::float8]::float8[] AS float_array, 12345678901234567890123456789012345678901234567890.0012300::numeric AS numeric_wide, -9876543210987654321098765432109876543210.012300::numeric AS numeric_negative, NULL::numeric AS numeric_null, \'NaN\'::numeric AS numeric_nan, \'Infinity\'::numeric AS numeric_positive_infinity, \'-Infinity\'::numeric AS numeric_negative_infinity'
+              && !scalarQueries.has(currentQuery)
               && !['BEGIN', 'COMMIT', 'ROLLBACK'].includes(currentQuery)) {
             serverError = new Error('PostgreSQL peer received an unexpected prepared statement');
             socket.destroy();
@@ -714,11 +755,20 @@ async function runPostgresIntegration() {
             socket.destroy();
             return;
           }
+          const scalar = scalarQueries.get(currentQuery);
+          if (scalar?.bind && !scalar.bind.some((value) => body.includes(Buffer.from(value)))) {
+            serverError = new Error('PostgreSQL peer received an unexpected scalar bind value');
+            socket.destroy();
+            return;
+          }
           counts.bind++;
           socket.write(message('2'));
         } else if (kind === 'D') {
           counts.describe++;
-          socket.write(['BEGIN', 'COMMIT', 'ROLLBACK'].includes(currentQuery) ? message('n') : rowDescription);
+          const scalar = scalarQueries.get(currentQuery);
+          socket.write(['BEGIN', 'COMMIT', 'ROLLBACK'].includes(currentQuery)
+            ? message('n')
+            : scalar ? scalarRowDescription(scalar) : rowDescription);
         } else if (kind === 'E') {
           counts.execute++;
           if (currentQuery === 'BEGIN') transactionStatus = 'T';
@@ -726,7 +776,14 @@ async function runPostgresIntegration() {
           if (['BEGIN', 'COMMIT', 'ROLLBACK'].includes(currentQuery)) {
             socket.write(message('C', Buffer.from(`${currentQuery}\0`)));
           } else {
-            socket.write(Buffer.concat([dataRow, commandComplete]));
+            const scalar = scalarQueries.get(currentQuery);
+            if (scalar) {
+              socket.write(scalar.values === null
+                ? noRowsCommandComplete
+                : Buffer.concat([scalarDataRow(scalar.values), commandComplete]));
+            } else {
+              socket.write(Buffer.concat([dataRow, commandComplete]));
+            }
           }
         } else if (kind === 'S') {
           counts.sync++;
@@ -763,11 +820,11 @@ async function runPostgresIntegration() {
   }
   if (status !== 0
       || counts.startup !== 1
-      || counts.parse !== 4
-      || counts.bind !== 6
-      || counts.describe !== 6
-      || counts.execute !== 6
-      || counts.sync !== 6
+      || counts.parse !== 12
+      || counts.bind !== 14
+      || counts.describe !== 14
+      || counts.execute !== 14
+      || counts.sync !== 14
       || serverError !== null) {
     console.error(`PostgreSQL peer counts: ${JSON.stringify(counts)}`);
     if (serverError !== null) console.error(`PostgreSQL peer error: ${serverError.message}`);

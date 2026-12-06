@@ -84,6 +84,128 @@ fn Query<F: fn(pg::Row)>(adapter: Adapter&, sql: const u8[:], params: const pg::
     return rows, errors;
 }
 
+// QInt reads the first column of the first row as a signed 64-bit integer.
+// It reports whether a non-NULL, valid value was present and returns driver
+// errors explicitly instead of panicking like the Go convenience wrapper.
+fn QInt(adapter: Adapter&, sql: const u8[:]) -> i64, bool, pg::Error[] {
+    var value: i64 = 0;
+    var seen = false;
+    var valid = false;
+    let _, errors = Query(adapter, sql) { row =>
+        if !seen {
+            seen = true;
+            value, valid = Int64(row, 0);
+        }
+    };
+    return value, seen && valid, errors;
+}
+
+fn QInt(adapter: Adapter&, sql: const u8[:], params: const pg::Params&) -> i64, bool, pg::Error[] {
+    var value: i64 = 0;
+    var seen = false;
+    var valid = false;
+    let _, errors = Query(adapter, sql, params) { row =>
+        if !seen {
+            seen = true;
+            value, valid = Int64(row, 0);
+        }
+    };
+    return value, seen && valid, errors;
+}
+
+// QFloat reads the first column of the first row as a float64. The returned
+// value is copied before Query's row buffer expires.
+fn QFloat(adapter: Adapter&, sql: const u8[:]) -> f64, bool, pg::Error[] {
+    var value = 0.0;
+    var seen = false;
+    var valid = false;
+    let _, errors = Query(adapter, sql) { row =>
+        if !seen {
+            seen = true;
+            valid = !IsNull(row, 0);
+            if valid { value = Float64(row, 0); }
+        }
+    };
+    return value, seen && valid, errors;
+}
+
+fn QFloat(adapter: Adapter&, sql: const u8[:], params: const pg::Params&) -> f64, bool, pg::Error[] {
+    var value = 0.0;
+    var seen = false;
+    var valid = false;
+    let _, errors = Query(adapter, sql, params) { row =>
+        if !seen {
+            seen = true;
+            valid = !IsNull(row, 0);
+            if valid { value = Float64(row, 0); }
+        }
+    };
+    return value, seen && valid, errors;
+}
+
+// QBool reads the first column of the first row as a boolean.
+fn QBool(adapter: Adapter&, sql: const u8[:]) -> bool, bool, pg::Error[] {
+    var value = false;
+    var seen = false;
+    var valid = false;
+    let _, errors = Query(adapter, sql) { row =>
+        if !seen {
+            seen = true;
+            valid = !IsNull(row, 0);
+            if valid { value = Bool(row, 0); }
+        }
+    };
+    return value, seen && valid, errors;
+}
+
+fn QBool(adapter: Adapter&, sql: const u8[:], params: const pg::Params&) -> bool, bool, pg::Error[] {
+    var value = false;
+    var seen = false;
+    var valid = false;
+    let _, errors = Query(adapter, sql, params) { row =>
+        if !seen {
+            seen = true;
+            valid = !IsNull(row, 0);
+            if valid { value = Bool(row, 0); }
+        }
+    };
+    return value, seen && valid, errors;
+}
+
+// QStr copies the first column of the first row into owned storage. It is
+// therefore safe to keep after Query returns, unlike Pg::Text(row, index).
+fn QStr(adapter: Adapter&, sql: const u8[:]) -> u8[>..], bool, pg::Error[] {
+    var value: u8[>..] = [];
+    var seen = false;
+    var valid = false;
+    let _, errors = Query(adapter, sql) { row =>
+        if !seen {
+            seen = true;
+            valid = !IsNull(row, 0);
+            if valid {
+                for byte in Text(row, 0) { value.push(byte); }
+            }
+        }
+    };
+    return value, seen && valid, errors;
+}
+
+fn QStr(adapter: Adapter&, sql: const u8[:], params: const pg::Params&) -> u8[>..], bool, pg::Error[] {
+    var value: u8[>..] = [];
+    var seen = false;
+    var valid = false;
+    let _, errors = Query(adapter, sql, params) { row =>
+        if !seen {
+            seen = true;
+            valid = !IsNull(row, 0);
+            if valid {
+                for byte in Text(row, 0) { value.push(byte); }
+            }
+        }
+    };
+    return value, seen && valid, errors;
+}
+
 fn Exec(adapter: Adapter&, sql: const u8[:]) -> i64, pg::Error[] {
     var rows = 0;
     let errors = pg::run() {

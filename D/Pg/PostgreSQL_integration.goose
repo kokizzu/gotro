@@ -168,6 +168,35 @@ fn main() {
     assert(nan != nan);
     assert(!Pg::InTransaction(adapter));
 
+    let first_int, first_int_ok, first_int_errors = Pg::QInt(adapter, "SELECT 42::bigint");
+    let null_int, null_int_ok, null_int_errors = Pg::QInt(adapter, "SELECT NULL::bigint");
+    let missing_int, missing_int_ok, missing_int_errors = Pg::QInt(adapter, "SELECT 42::bigint WHERE FALSE");
+    assert(first_int_errors.len == 0 && first_int_ok && first_int == 42);
+    assert(null_int_errors.len == 0 && !null_int_ok && null_int == 0);
+    assert(missing_int_errors.len == 0 && !missing_int_ok && missing_int == 0);
+
+    var q_int_params = pg::Params { .. };
+    pg::param(q_int_params, 73);
+    let bound_int, bound_int_ok, bound_int_errors = Pg::QInt(adapter, "SELECT $1::bigint", q_int_params);
+    assert(bound_int_errors.len == 0 && bound_int_ok && bound_int == 73);
+
+    var q_float_params = pg::Params { .. };
+    Pg::ParamFloat64(q_float_params, 1.25);
+    let bound_float, bound_float_ok, bound_float_errors = Pg::QFloat(adapter, "SELECT $1::float8", q_float_params);
+    assert(bound_float_errors.len == 0 && bound_float_ok && bound_float == 1.25);
+
+    var q_bool_params = pg::Params { .. };
+    pg::param(q_bool_params, true);
+    let bound_bool, bound_bool_ok, bound_bool_errors = Pg::QBool(adapter, "SELECT $1::boolean", q_bool_params);
+    assert(bound_bool_errors.len == 0 && bound_bool_ok && bound_bool);
+
+    var q_str_params = pg::Params { .. };
+    pg::param(q_str_params, "owned result");
+    let bound_str, bound_str_ok, bound_str_errors = Pg::QStr(adapter, "SELECT $1::text", q_str_params);
+    assert(bound_str_errors.len == 0 && bound_str_ok && bound_str == "owned result");
+    let null_str, null_str_ok, null_str_errors = Pg::QStr(adapter, "SELECT NULL::text");
+    assert(null_str_errors.len == 0 && !null_str_ok && null_str.len == 0);
+
     let exec_count, exec_errors = Pg::Exec(adapter, sql, params);
     assert(exec_errors.len == 0 && exec_count == 1);
     let begin_errors = Pg::Begin(adapter);
