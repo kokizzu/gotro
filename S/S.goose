@@ -1988,6 +1988,41 @@ fn RandomCB63(count: i64) -> u8[>..] {
     return result;
 }
 
+// CB63Generator provides the monotonic suffix used by Go's multi-chunk
+// RandomCB63. Callers serialize access to one initialized instance to preserve
+// one process-wide sequence without package-global mutable state.
+struct CB63Generator {
+    counter: i64 = 0,
+}
+
+// InitCB63Generator seeds the counter from the current nanosecond clock.
+fn InitCB63Generator(generator: CB63Generator&) {
+    generator.counter = time_ns();
+}
+
+// InitCB63Generator accepts an explicit positive seed for deterministic
+// callers and tests.
+fn InitCB63Generator(generator: CB63Generator&, initial_counter: i64) {
+    generator.counter = max(initial_counter, 0);
+}
+
+// RandomCB63WithGenerator uses random chunks except for the final monotonic
+// chunk when count differs from one, matching Go's uniqueness suffix rule.
+// Concurrent calls on one generator need caller synchronization.
+fn RandomCB63WithGenerator(generator: CB63Generator&, count: i64) -> u8[>..] {
+    if count == 1 { return RandomCB63(1); }
+    var chunks = max(count, 1);
+    var result: u8[>..] = [];
+    for _ in chunks - 1 { result.append(EncodeCB63(random_seed(), MaxStrLenCB63)); }
+    if generator.counter == 9223372036854775807 {
+        generator.counter = -9223372036854775808;
+    } else {
+        generator.counter += 1;
+    }
+    result.append(EncodeCB63Int64(generator.counter, MaxStrLenCB63));
+    return result;
+}
+
 fn cb63_alphabet() -> u8[:] {
     return "-0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz";
 }

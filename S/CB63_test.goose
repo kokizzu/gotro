@@ -47,5 +47,25 @@ fn main() {
         let _, random_chunk_ok = S::DecodeCB63(random_cb63[index * S::MaxStrLenCB63..index * S::MaxStrLenCB63 + S::MaxStrLenCB63]);
         assert(random_chunk_ok);
     }
+    var generator = S::CB63Generator { .. };
+    S::InitCB63Generator(generator, 100);
+    let generated_first = S::RandomCB63WithGenerator(generator, 3);
+    let generated_second = S::RandomCB63WithGenerator(generator, 3);
+    assert(generated_first.len == 3 * S::MaxStrLenCB63 && generated_second.len == generated_first.len);
+    let first_suffix, first_suffix_ok = S::DecodeCB63(generated_first[2 * S::MaxStrLenCB63..]);
+    let second_suffix, second_suffix_ok = S::DecodeCB63(generated_second[2 * S::MaxStrLenCB63..]);
+    assert(first_suffix_ok && second_suffix_ok && first_suffix == 101 && second_suffix == 102);
+    let random_only = S::RandomCB63WithGenerator(generator, 1);
+    assert(random_only.len == S::MaxStrLenCB63);
+    let generated_zero_count = S::RandomCB63WithGenerator(generator, 0);
+    let zero_count_suffix, zero_count_suffix_ok = S::DecodeCB63(generated_zero_count);
+    assert(zero_count_suffix_ok && zero_count_suffix == 103);
+    var overflow_generator = S::CB63Generator { .. };
+    S::InitCB63Generator(overflow_generator, 9223372036854775806);
+    let max_counter_id = S::RandomCB63WithGenerator(overflow_generator, 2);
+    let max_counter_suffix, max_counter_ok = S::DecodeCB63(max_counter_id[S::MaxStrLenCB63..]);
+    assert(max_counter_ok && max_counter_suffix == 9223372036854775807);
+    let wrapped_counter_id = S::RandomCB63WithGenerator(overflow_generator, 2);
+    assert(wrapped_counter_id[S::MaxStrLenCB63..] == "-----------");
     print("Gotro Goose S CB63 tests: ok");
 }
