@@ -23,6 +23,11 @@ fn main() {
     assert(T::UnixToDateStr(86400) == "1970-01-02");
     assert(T::UnixToHumanDateStr(86400) == "2 Jan 1970");
     assert(T::UnixToHumanStr(86400) == "2-Jan-1970 00:00:00");
+    assert(T::UnixToDateTimeStr(86400.75) == "1970-01-02 00:00:00");
+    assert(T::UnixToDateTimeStr(-0.5) == "1969-12-31 23:59:59");
+    assert(T::UnixToDateStr(-0.5) == "1969-12-31");
+    assert(T::UnixToHumanDateStr(-0.5) == "31 Dec 1969");
+    assert(T::UnixToHumanStr(-0.5) == "31-Dec-1969 23:59:59");
     assert(T::ToHumanStr(0) == "1-Jan-1970 00:00:00");
     assert(T::ToHumanStr(86400) == "2-Jan-1970 00:00:00");
     assert(T::ToDateTimeStr(-1) == "1969-12-31 23:59:59");
@@ -31,6 +36,7 @@ fn main() {
     assert(T::Weekday(0) == 4);
     assert(T::Weekday(86400) == 5);
     assert(T::Weekday(-86400) == 3);
+    assert(T::Weekday() == T::Weekday(T::Epoch()));
     assert(T::YearDay(1709164800) == 60);
     assert(T::IsValidTimeRange(10, 20, 10) == false);
     assert(T::IsValidTimeRange(10, 20, 15));

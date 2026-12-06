@@ -63,8 +63,16 @@ fn UnixToDateTimeStr(unix_seconds: i64) -> u8[>..] {
     return ToDateTimeStr(unix_seconds);
 }
 
+fn UnixToDateTimeStr(unix_seconds: f64) -> u8[>..] {
+    return ToDateTimeStr(floor(unix_seconds) as! i64);
+}
+
 fn UnixToDateStr(unix_seconds: i64) -> u8[>..] {
     return ToDateStr(unix_seconds);
+}
+
+fn UnixToDateStr(unix_seconds: f64) -> u8[>..] {
+    return ToDateStr(floor(unix_seconds) as! i64);
 }
 
 fn UnixToHumanDateStr(unix_seconds: i64) -> u8[>..] {
@@ -82,6 +90,10 @@ fn UnixToHumanDateStr(unix_seconds: i64) -> u8[>..] {
     return result;
 }
 
+fn UnixToHumanDateStr(unix_seconds: f64) -> u8[>..] {
+    return UnixToHumanDateStr(floor(unix_seconds) as! i64);
+}
+
 fn UnixToHumanStr(unix_seconds: i64) -> u8[>..] {
     let date = ToDateStr(unix_seconds);
     let year, year_ok = parse_int(date[0..4]);
@@ -97,6 +109,10 @@ fn UnixToHumanStr(unix_seconds: i64) -> u8[>..] {
     format_int(result, year, 10, 4, '0');
     result.append(time[10..]);
     return result;
+}
+
+fn UnixToHumanStr(unix_seconds: f64) -> u8[>..] {
+    return UnixToHumanStr(floor(unix_seconds) as! i64);
 }
 
 fn ToHumanStr(unix_seconds: i64) -> u8[>..] {
@@ -124,6 +140,10 @@ fn Weekday(unix_seconds: i64) -> i64 {
     var weekday = (days + 4) % 7;
     if weekday < 0 { weekday += 7; }
     return weekday;
+}
+
+fn Weekday() -> i64 {
+    return Weekday(Epoch());
 }
 
 fn YearDay(unix_seconds: i64) -> i64 {
