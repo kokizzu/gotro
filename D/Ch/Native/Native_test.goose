@@ -83,5 +83,49 @@ fn main() {
     assert(datetime64_kind == Native::ClickHouseNativeCellSigned && datetime64_width == 8);
     assert(empty_datetime_kind == 0 && empty_datetime_width == 0);
     assert(invalid_datetime64_kind == 0 && invalid_datetime64_width == 0);
+
+    var settings: Native::ClickHouseNativeSetting[>..] = [
+        Native::ClickHouseNativeSetting { key: "max_execution_time", value: "60", important: true, custom: false },
+        Native::ClickHouseNativeSetting { key: "custom_label", value: "O'Neil", important: false, custom: true },
+    ];
+    var parameters: Native::ClickHouseNativeParameter[>..] = [
+        Native::ClickHouseNativeParameter { key: "name", value: "O'Neil" },
+    ];
+    let request_with_options, request_with_options_ok = Native::ClickHouseNativeQueryRequestWithOptions(
+        "SELECT {name:String}", 54460, settings, parameters,
+    );
+    assert(request_with_options_ok);
+    var expected_setting: u8[>..] = [
+        18, 'm', 'a', 'x', '_', 'e', 'x', 'e', 'c', 'u', 't', 'i', 'o', 'n', '_', 't', 'i', 'm', 'e',
+        1, 2, '6', '0',
+    ];
+    var expected_parameter: u8[>..] = [
+        4, 'n', 'a', 'm', 'e', 2, 9, '\'', 'O', '\\', '\'', 'N', 'e', 'i', 'l', '\'',
+    ];
+    var expected_custom_setting: u8[>..] = [
+        12, 'c', 'u', 's', 't', 'o', 'm', '_', 'l', 'a', 'b', 'e', 'l', 2,
+        9, '\'', 'O', '\\', '\'', 'N', 'e', 'i', 'l', '\'',
+    ];
+    assert(find(request_with_options, expected_setting) >= 0);
+    assert(find(request_with_options, expected_parameter) >= 0);
+    assert(find(request_with_options, expected_custom_setting) >= 0);
+    let _, old_parameters_ok = Native::ClickHouseNativeQueryRequestWithOptions(
+        "SELECT {name:String}", 54458, settings, parameters,
+    );
+    assert(!old_parameters_ok);
+    var legacy_settings: Native::ClickHouseNativeSetting[>..] = [
+        Native::ClickHouseNativeSetting { key: "max_execution_time", value: "60", important: true, custom: false },
+        Native::ClickHouseNativeSetting { key: "readonly", value: "true", important: true, custom: false },
+    ];
+    var no_parameters: Native::ClickHouseNativeParameter[>..] = [];
+    let legacy_request, legacy_request_ok = Native::ClickHouseNativeQueryRequestWithOptions(
+        "SELECT 1", 54429, legacy_settings, no_parameters,
+    );
+    assert(legacy_request_ok);
+    var expected_legacy_settings: u8[>..] = [
+        18, 'm', 'a', 'x', '_', 'e', 'x', 'e', 'c', 'u', 't', 'i', 'o', 'n', '_', 't', 'i', 'm', 'e', 60,
+        8, 'r', 'e', 'a', 'd', 'o', 'n', 'l', 'y', 1,
+    ];
+    assert(find(legacy_request, expected_legacy_settings) >= 0);
     print("Gotro Goose ClickHouse native protocol tests: ok");
 }

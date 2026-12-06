@@ -84,6 +84,15 @@ fn main() {
     let out_of_range, out_of_range_ok = Native::ClickHouseNativeResultUInt64(result, 0, 2);
     assert(!wrong_type_ok && wrong_type == 0 && !out_of_range_ok && out_of_range == 0);
 
+    var settings: Native::ClickHouseNativeSetting[>..] = [
+        Native::ClickHouseNativeSetting { key: "max_execution_time", value: "60", important: true, custom: false },
+        Native::ClickHouseNativeSetting { key: "custom_label", value: "O'Neil", important: false, custom: true },
+    ];
+    var parameters: Native::ClickHouseNativeParameter[>..] = [
+        Native::ClickHouseNativeParameter { key: "name", value: "O'Neil" },
+    ];
+    let options_error = Native::ClickHouseNativeQueryWithOptions(client, "SELECT {name:String}", settings, parameters, result);
+    assert(options_error.code == 0 && result.rows == 2);
     let exec_error = Native::ClickHouseNativeExec(client, "CREATE TABLE test (id UInt64) ENGINE = Memory");
     assert(exec_error.code == 0);
     Native::ClickHouseNativeClose(client);

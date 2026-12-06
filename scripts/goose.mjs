@@ -229,6 +229,15 @@ async function runClickHouseIntegration() {
     ...dataBlock([99], ['bc'], [123], ['5000000000'], [0], [-2.25], [[0x57, 0x58, 0x59, 0x5A]], [20001], [10], [1700000001], [1700000001234]),
     5, // EndOfStream
   ];
+  const expectedSetting = Buffer.from([
+    ...chString('max_execution_time'), 1, ...chString('60'),
+  ]);
+  const expectedCustomSetting = Buffer.from([
+    ...chString('custom_label'), 2, 9, 0x27, 0x4F, 0x5C, 0x27, ...Buffer.from('Neil'), 0x27,
+  ]);
+  const expectedParameter = Buffer.from([
+    ...chString('name'), 2, 9, 0x27, 0x4F, 0x5C, 0x27, ...Buffer.from('Neil'), 0x27,
+  ]);
   const emptyBlock = [1, 1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0, 5];
   const server = net.createServer((socket) => {
     sockets.add(socket);
@@ -247,10 +256,12 @@ async function runClickHouseIntegration() {
       pending = Buffer.concat([pending, chunk]);
       if (pending[0] === 0) pending = pending.subarray(1); // client addendum
       if (pending[0] === 1) {
+        if (queryCount === 1 && (!pending.includes(expectedSetting)
+            || !pending.includes(expectedCustomSetting) || !pending.includes(expectedParameter))) return;
         queryCount++;
         pending = Buffer.alloc(0);
-        if (queryCount === 1) socket.write(Buffer.from(block));
-        else if (queryCount === 2) socket.end(Buffer.from(emptyBlock));
+        if (queryCount === 1 || queryCount === 2) socket.write(Buffer.from(block));
+        else if (queryCount === 3) socket.end(Buffer.from(emptyBlock));
       }
     });
   });
@@ -276,8 +287,8 @@ async function runClickHouseIntegration() {
     for (const socket of sockets) socket.destroy();
     await new Promise((resolve) => server.close(resolve));
   }
-  if (status !== 0 || queryCount !== 2 || serverError !== null) {
-    if (status === 0) console.error(`Expected two ClickHouse queries, got ${queryCount}`);
+  if (status !== 0 || queryCount !== 3 || serverError !== null) {
+    if (queryCount !== 3) console.error(`Expected three ClickHouse queries, got ${queryCount}`);
     if (serverError !== null) console.error(`Unexpected ClickHouse peer socket error: ${serverError.code}`);
     process.exitCode = status || 1;
   }

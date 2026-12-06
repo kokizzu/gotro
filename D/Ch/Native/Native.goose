@@ -28,14 +28,31 @@ struct ClickHouseNativeClient {
     last_error: u8[>..] = [],
 }
 
-const ClickHouseNativeCellSigned:      u8  = 1;
-const ClickHouseNativeCellUnsigned:    u8  = 2;
-const ClickHouseNativeCellBool:        u8  = 3;
-const ClickHouseNativeCellString:      u8  = 4;
-const ClickHouseNativeCellFloat32Bits: u8  = 5;
-const ClickHouseNativeCellFloat64Bits: u8  = 6;
-const ClickHouseNativeMaxResultCells:  u64 = 10000000;
-const ClickHouseNativeMaxResultText:   u64 = 67108864;
+const ClickHouseNativeCellSigned:           u8  = 1;
+const ClickHouseNativeCellUnsigned:         u8  = 2;
+const ClickHouseNativeCellBool:             u8  = 3;
+const ClickHouseNativeCellString:           u8  = 4;
+const ClickHouseNativeCellFloat32Bits:      u8  = 5;
+const ClickHouseNativeCellFloat64Bits:      u8  = 6;
+const ClickHouseNativeMaxResultCells:       u64 = 10000000;
+const ClickHouseNativeMaxResultText:        u64 = 67108864;
+const ClickHouseNativeSettingFlagImportant: u64 = 1;
+const ClickHouseNativeSettingFlagCustom:    u64 = 2;
+
+// ClickHouseNativeSetting carries a text value and Go driver protocol flags.
+// Custom values use ClickHouse's quoted string field-dump encoding.
+struct ClickHouseNativeSetting {
+    key:       const u8[:],
+    value:     const u8[:],
+    important: bool = true,
+    custom:    bool = false,
+}
+
+// ClickHouseNativeParameter is a named string query parameter.
+struct ClickHouseNativeParameter {
+    key:   const u8[:],
+    value: const u8[:],
+}
 
 struct ClickHouseNativeColumn {
     name_offset: i64 = 0,
@@ -235,6 +252,15 @@ fn clickhouse_native_append_string(output: u8[>..]&, value: const u8[:]) {
     output.append(value);
 }
 
+fn clickhouse_native_append_field_string(output: u8[>..]&, value: const u8[:]) {
+    output.push('\'');
+    for byte in value {
+        if byte == '\'' { output.push('\\'); }
+        output.push(byte);
+    }
+    output.push('\'');
+}
+
 fn clickhouse_native_read_string(input: const u8[:], offset: i64) -> const u8[:], i64, bool {
     let length, start, length_ok = ClickHouseReadVarUInt(input, offset);
     if !length_ok || length > 16777216 { return "", offset, false; }
@@ -293,9 +319,13 @@ fn ClickHouseNativeAddendum(revision: u64) -> u8[>..] {
     return [];
 }
 
-// ClickHouseNativeQueryRequest builds an uncompressed, parameter-free native
-// query packet compatible with the negotiated server revision.
-fn ClickHouseNativeQueryRequest(query: const u8[:], revision: u64) -> u8[>..] {
+// ClickHouseNativeQueryRequestWithOptions follows clickhouse-go's native query
+// encoding for string settings and string query parameters.
+fn ClickHouseNativeQueryRequestWithOptions(
+    query:    const u8[:], revision: u64,
+    settings: const ClickHouseNativeSetting[:], parameters: const ClickHouseNativeParameter[:],
+) -> u8[>..], bool {
+    if parameters.len > 0 && revision < ClickHouseNativeParametersRevision { return [], false; }
     var output: u8[>..] = [];
     output.append(ClickHouseVarUInt(1));
     clickhouse_native_append_string(output, ""); // query id
@@ -324,13 +354,58 @@ fn ClickHouseNativeQueryRequest(query: const u8[:], revision: u64) -> u8[>..] {
         output.append(ClickHouseVarUInt(0));
     }
 
+    for setting in settings {
+        if setting.key.len == 0 { return [], false; }
+        clickhouse_native_append_string(output, setting.key);
+        if revision <= 54429 {
+            var value: u64 = 0;
+            if setting.value == "true" { value = 1; }
+            else if setting.value == "false" { value = 0; }
+            else {
+                let parsed, valid = parse_int(setting.value);
+                if !valid { return [], false; }
+                value = parsed as! u64;
+            }
+            output.append(ClickHouseVarUInt(value));
+        } else {
+            var flags: u64 = 0;
+            if setting.important { flags |= ClickHouseNativeSettingFlagImportant; }
+            if setting.custom { flags |= ClickHouseNativeSettingFlagCustom; }
+            output.append(ClickHouseVarUInt(flags));
+            if setting.custom {
+                var field_dump: u8[>..] = [];
+                clickhouse_native_append_field_string(field_dump, setting.value);
+                clickhouse_native_append_string(output, field_dump);
+            } else {
+                clickhouse_native_append_string(output, setting.value);
+            }
+        }
+    }
     clickhouse_native_append_string(output, ""); // settings terminator
     if revision >= ClickHouseNativeInterserverSecretRevision { clickhouse_native_append_string(output, ""); }
     output.push(2); // complete query stage
     output.push(0); // compression disabled
     clickhouse_native_append_string(output, query);
-    if revision >= ClickHouseNativeParametersRevision { clickhouse_native_append_string(output, ""); }
-    return output;
+    if revision >= ClickHouseNativeParametersRevision {
+        for parameter in parameters {
+            if parameter.key.len == 0 { return [], false; }
+            clickhouse_native_append_string(output, parameter.key);
+            output.append(ClickHouseVarUInt(ClickHouseNativeSettingFlagCustom));
+            var field_dump: u8[>..] = [];
+            clickhouse_native_append_field_string(field_dump, parameter.value);
+            clickhouse_native_append_string(output, field_dump);
+        }
+        clickhouse_native_append_string(output, ""); // parameters terminator
+    }
+    return output, true;
+}
+
+// ClickHouseNativeQueryRequest keeps the simple parameter-free request API.
+fn ClickHouseNativeQueryRequest(query: const u8[:], revision: u64) -> u8[>..] {
+    var no_settings:   ClickHouseNativeSetting[>..]   = [];
+    var no_parameters: ClickHouseNativeParameter[>..] = [];
+    let request, _ = ClickHouseNativeQueryRequestWithOptions(query, revision, no_settings, no_parameters);
+    return request;
 }
 
 fn clickhouse_native_error(call: const u8[:]) -> http::Error {
@@ -684,9 +759,14 @@ fn ClickHouseNativePing(client: ClickHouseNativeClient&) -> http::Error {
 // ClickHouseNativeQuery executes a query and decodes primitive native result
 // blocks. It resets result before each call. Unsupported types and malformed
 // blocks close the socket so a later operation cannot read a partial response.
-fn clickhouse_native_run_query(client: ClickHouseNativeClient&, query: const u8[:], result: ClickHouseNativeResult&, capture_rows: bool) -> http::Error {
+fn clickhouse_native_run_query_with_options(
+    client:   ClickHouseNativeClient&, query: const u8[:],
+    settings: const ClickHouseNativeSetting[:], parameters: const ClickHouseNativeParameter[:],
+    result:   ClickHouseNativeResult&, capture_rows: bool,
+) -> http::Error {
     client.last_error = [];
-    let request = ClickHouseNativeQueryRequest(query, client.revision);
+    let request, request_ok = ClickHouseNativeQueryRequestWithOptions(query, client.revision, settings, parameters);
+    if !request_ok { return clickhouse_native_error("ClickHouse native settings or parameters are unsupported for this server revision"); }
     let send_error = http::send_all(client.socket, request, client.timeout_ms);
     if send_error.code != 0 {
         http::hangup(client.socket);
@@ -742,9 +822,26 @@ fn clickhouse_native_run_query(client: ClickHouseNativeClient&, query: const u8[
     return clickhouse_native_error("ClickHouse native response ended unexpectedly");
 }
 
+fn clickhouse_native_run_query(client: ClickHouseNativeClient&, query: const u8[:], result: ClickHouseNativeResult&, capture_rows: bool) -> http::Error {
+    var no_settings:   ClickHouseNativeSetting[>..]   = [];
+    var no_parameters: ClickHouseNativeParameter[>..] = [];
+    return clickhouse_native_run_query_with_options(client, query, no_settings, no_parameters, result, capture_rows);
+}
+
 fn ClickHouseNativeQuery(client: ClickHouseNativeClient&, query: const u8[:], result: ClickHouseNativeResult&) -> http::Error {
     clickhouse_native_reset_result(result);
     return clickhouse_native_run_query(client, query, result, true);
+}
+
+// ClickHouseNativeQueryWithOptions adds Go clickhouse-go-style settings and
+// string query parameters while preserving ClickHouseNativeQuery's simple API.
+fn ClickHouseNativeQueryWithOptions(
+    client:   ClickHouseNativeClient&, query: const u8[:],
+    settings: const ClickHouseNativeSetting[:], parameters: const ClickHouseNativeParameter[:],
+    result:   ClickHouseNativeResult&,
+) -> http::Error {
+    clickhouse_native_reset_result(result);
+    return clickhouse_native_run_query_with_options(client, query, settings, parameters, result, true);
 }
 
 // ClickHouseNativeExec consumes a query result while discarding any decoded
@@ -752,6 +849,14 @@ fn ClickHouseNativeQuery(client: ClickHouseNativeClient&, query: const u8[:], re
 fn ClickHouseNativeExec(client: ClickHouseNativeClient&, query: const u8[:]) -> http::Error {
     var empty_result = ClickHouseNativeResult { .. };
     return clickhouse_native_run_query(client, query, empty_result, false);
+}
+
+fn ClickHouseNativeExecWithOptions(
+    client:   ClickHouseNativeClient&, query: const u8[:],
+    settings: const ClickHouseNativeSetting[:], parameters: const ClickHouseNativeParameter[:],
+) -> http::Error {
+    var empty_result = ClickHouseNativeResult { .. };
+    return clickhouse_native_run_query_with_options(client, query, settings, parameters, empty_result, false);
 }
 
 fn ClickHouseNativeClose(client: ClickHouseNativeClient&) {
