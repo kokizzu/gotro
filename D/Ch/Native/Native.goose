@@ -30,31 +30,33 @@ struct ClickHouseNativeClient {
     last_error: u8[>..] = [],
 }
 
-const ClickHouseNativeCellSigned:                u8      = 1;
-const ClickHouseNativeCellUnsigned:              u8      = 2;
-const ClickHouseNativeCellBool:                  u8      = 3;
-const ClickHouseNativeCellString:                u8      = 4;
-const ClickHouseNativeCellFloat32Bits:           u8      = 5;
-const ClickHouseNativeCellFloat64Bits:           u8      = 6;
-const ClickHouseNativeCellNull:                  u8      = 7;
-const ClickHouseNativeMaxResultCells:            u64     = 10000000;
-const ClickHouseNativeMaxResultText:             u64     = 67108864;
-const ClickHouseNativeSettingFlagImportant:      u64     = 1;
-const ClickHouseNativeSettingFlagCustom:         u64     = 2;
-const ClickHouseNativeParameterKindString:       u8      = 0;
-const ClickHouseNativeParameterKindInt64:        u8      = 1;
-const ClickHouseNativeParameterKindUInt64:       u8      = 2;
-const ClickHouseNativeParameterKindBool:         u8      = 3;
-const ClickHouseNativeParameterKindFloat64:      u8      = 4;
-const ClickHouseNativeParameterKindDateTimeUTC:  u8      = 5;
-const ClickHouseNativeParameterKindInt64Array:   u8      = 6;
-const ClickHouseNativeParameterKindUInt64Array:  u8      = 7;
-const ClickHouseNativeParameterKindBoolArray:    u8      = 8;
-const ClickHouseNativeParameterKindFloat64Array: u8      = 9;
-const ClickHouseNativeEmptyInt64Values:          i64[0]  = [];
-const ClickHouseNativeEmptyUInt64Values:         u64[0]  = [];
-const ClickHouseNativeEmptyBoolValues:           bool[0] = [];
-const ClickHouseNativeEmptyFloat64Values:        f64[0]  = [];
+const ClickHouseNativeCellSigned:                u8             = 1;
+const ClickHouseNativeCellUnsigned:              u8             = 2;
+const ClickHouseNativeCellBool:                  u8             = 3;
+const ClickHouseNativeCellString:                u8             = 4;
+const ClickHouseNativeCellFloat32Bits:           u8             = 5;
+const ClickHouseNativeCellFloat64Bits:           u8             = 6;
+const ClickHouseNativeCellNull:                  u8             = 7;
+const ClickHouseNativeMaxResultCells:            u64            = 10000000;
+const ClickHouseNativeMaxResultText:             u64            = 67108864;
+const ClickHouseNativeSettingFlagImportant:      u64            = 1;
+const ClickHouseNativeSettingFlagCustom:         u64            = 2;
+const ClickHouseNativeParameterKindString:       u8             = 0;
+const ClickHouseNativeParameterKindInt64:        u8             = 1;
+const ClickHouseNativeParameterKindUInt64:       u8             = 2;
+const ClickHouseNativeParameterKindBool:         u8             = 3;
+const ClickHouseNativeParameterKindFloat64:      u8             = 4;
+const ClickHouseNativeParameterKindDateTimeUTC:  u8             = 5;
+const ClickHouseNativeParameterKindInt64Array:   u8             = 6;
+const ClickHouseNativeParameterKindUInt64Array:  u8             = 7;
+const ClickHouseNativeParameterKindBoolArray:    u8             = 8;
+const ClickHouseNativeParameterKindFloat64Array: u8             = 9;
+const ClickHouseNativeParameterKindStringArray:  u8             = 10;
+const ClickHouseNativeEmptyInt64Values:          i64[0]         = [];
+const ClickHouseNativeEmptyUInt64Values:         u64[0]         = [];
+const ClickHouseNativeEmptyBoolValues:           bool[0]        = [];
+const ClickHouseNativeEmptyFloat64Values:        f64[0]         = [];
+const ClickHouseNativeEmptyStringValues:         const u8[:][0] = [];
 
 // ClickHouseNativeSetting carries a text value and Go driver protocol flags.
 // Custom values use ClickHouse's quoted string field-dump encoding.
@@ -83,6 +85,7 @@ struct ClickHouseNativeParameter {
     uint64_values:        const u64[:]  = ClickHouseNativeEmptyUInt64Values,
     bool_values:          const bool[:] = ClickHouseNativeEmptyBoolValues,
     float64_values:       const f64[:]  = ClickHouseNativeEmptyFloat64Values,
+    const string_values: const u8[:][:] = ClickHouseNativeEmptyStringValues,
 }
 
 fn ClickHouseNativeParameterInt64(key: const u8[:], value: i64) -> ClickHouseNativeParameter {
@@ -145,6 +148,14 @@ fn ClickHouseNativeParameterFloat64Array(key: const u8[:], values: const f64[:])
         key:            key,
         kind:           ClickHouseNativeParameterKindFloat64Array,
         float64_values: values,
+    };
+}
+
+fn ClickHouseNativeParameterStringArray(key: const u8[:], values: const u8[:][:]) -> ClickHouseNativeParameter {
+    return ClickHouseNativeParameter {
+        key:           key,
+        kind:          ClickHouseNativeParameterKindStringArray,
+        string_values: values,
     };
 }
 
@@ -215,6 +226,15 @@ fn clickhouse_native_float_text(value: f64) -> u8[>..] {
     return output;
 }
 
+fn clickhouse_native_append_parameter_string(output: u8[>..]&, value: const u8[:]) {
+    output.push('\'');
+    for byte in value {
+        if byte == '\\' || byte == '\'' { output.push('\\'); }
+        output.push(byte);
+    }
+    output.push('\'');
+}
+
 fn clickhouse_native_parameter_text(parameter: ClickHouseNativeParameter) -> u8[>..], bool {
     var output: u8[>..] = [];
     if parameter.kind == ClickHouseNativeParameterKindString { output.append(parameter.value); }
@@ -248,6 +268,13 @@ fn clickhouse_native_parameter_text(parameter: ClickHouseNativeParameter) -> u8[
         for index in parameter.float64_values.len {
             if index > 0 { output.append(", "); }
             output.append(clickhouse_native_float_text(parameter.float64_values[index]));
+        }
+        output.push(']');
+    } else if parameter.kind == ClickHouseNativeParameterKindStringArray {
+        output.push('[');
+        for index in parameter.string_values.len {
+            if index > 0 { output.append(", "); }
+            clickhouse_native_append_parameter_string(output, parameter.string_values[index]);
         }
         output.push(']');
     }

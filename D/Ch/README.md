@@ -11,10 +11,11 @@ the raw IEEE bit patterns of `Float32` and `Float64`. A result is limited to
 column serialization, and non-empty Totals/Extremes blocks return an error and
 close the connection so unread bytes cannot be mistaken for the next response.
 
-Native query options support string, `Int64`, `UInt64`, `Bool`, and `Float64`
-parameters. Scalar values are formatted and encoded using clickhouse-go's
-native field-dump convention. Array, map, and date/time parameters, TLS,
-compression, connection pooling, nested and decimal columns, and
+Native query options support string, `Int64`, `UInt64`, `Bool`, `Float64`, and
+UTC `DateTime`/`DateTime64` parameters, plus arrays of `Int64`, `UInt64`,
+`Bool`, `Float64`, and `String`. Values are formatted and encoded using
+clickhouse-go's native field-dump convention. Map parameters, non-UTC timezone
+support, TLS, compression, connection pooling, nested and decimal columns, and
 reflection-backed ORM behavior have not been ported yet. Nullable wrappers
 around supported scalar result columns are implemented. The integration test
 uses a local native-protocol peer; a live ClickHouse server verification is

@@ -212,6 +212,22 @@ fn main() {
     let float_array_parameter = Native::ClickHouseNativeParameterFloat64Array("float_array", float_array_values);
     let float_array_text, float_array_ok = Native::clickhouse_native_parameter_text(float_array_parameter);
     assert(float_array_ok && float_array_text == "[1.5, -2.25, 0, 1, 100000, 1e+06, 0.0001, 1e-05]");
+    var string_array_values: const u8[:][>..] = ["alpha", "O'Neil", "C:\\temp"];
+    let string_array_parameter = Native::ClickHouseNativeParameterStringArray("string_array", string_array_values);
+    let string_array_text, string_array_ok = Native::clickhouse_native_parameter_text(string_array_parameter);
+    assert(string_array_ok && string_array_text == "['alpha', 'O\\'Neil', 'C:\\\\temp']");
+    var empty_string_array: const u8[:][>..] = [];
+    let empty_string_array_parameter = Native::ClickHouseNativeParameterStringArray("empty_string_array", empty_string_array);
+    let empty_string_array_text, empty_string_array_ok = Native::clickhouse_native_parameter_text(empty_string_array_parameter);
+    assert(empty_string_array_ok && empty_string_array_text == "[]");
+    var simple_string_array: const u8[:][>..] = ["alpha", "beta"];
+    var string_array_parameters: Native::ClickHouseNativeParameter[>..] = [
+        Native::ClickHouseNativeParameterStringArray("labels", simple_string_array),
+    ];
+    let string_array_request, string_array_request_ok = Native::ClickHouseNativeQueryRequestWithOptions(
+        "SELECT {labels:Array(String)}", 54460, no_settings, string_array_parameters,
+    );
+    assert(string_array_request_ok && find(string_array_request, "'[\\'alpha\\', \\'beta\\']'") >= 0);
     let float_zero_parameter = Native::ClickHouseNativeParameterFloat64("float_zero", 0.0);
     let float_zero_text, float_zero_ok = Native::clickhouse_native_parameter_text(float_zero_parameter);
     assert(float_zero_ok && float_zero_text == "0");
