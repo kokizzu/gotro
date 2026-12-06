@@ -55,8 +55,12 @@ const ClickHouseNativeParameterKindFloat64Array:     u8             = 9;
 const ClickHouseNativeParameterKindStringArray:      u8             = 10;
 const ClickHouseNativeParameterKindStringMap:        u8             = 11;
 const ClickHouseNativeParameterKindDateTimeUTCArray: u8             = 12;
+const ClickHouseNativeParameterKindInt32Array:       u8             = 13;
+const ClickHouseNativeParameterKindUInt32Array:      u8             = 14;
 const ClickHouseNativeEmptyInt64Values:              i64[0]         = [];
 const ClickHouseNativeEmptyUInt64Values:             u64[0]         = [];
+const ClickHouseNativeEmptyInt32Values:              i32[0]         = [];
+const ClickHouseNativeEmptyUInt32Values:             u32[0]         = [];
 const ClickHouseNativeEmptyBoolValues:               bool[0]        = [];
 const ClickHouseNativeEmptyFloat64Values:            f64[0]         = [];
 const ClickHouseNativeEmptyStringValues:             const u8[:][0] = [];
@@ -101,6 +105,8 @@ struct ClickHouseNativeParameter {
     datetime_scale:       u8            = 0,
     int64_values:         const i64[:]  = ClickHouseNativeEmptyInt64Values,
     uint64_values:        const u64[:]  = ClickHouseNativeEmptyUInt64Values,
+    int32_values:         const i32[:]  = ClickHouseNativeEmptyInt32Values,
+    uint32_values:        const u32[:]  = ClickHouseNativeEmptyUInt32Values,
     bool_values:          const bool[:] = ClickHouseNativeEmptyBoolValues,
     float64_values:       const f64[:]  = ClickHouseNativeEmptyFloat64Values,
     const string_values:   const u8[:][:]                         = ClickHouseNativeEmptyStringValues,
@@ -178,6 +184,22 @@ fn ClickHouseNativeParameterUInt64Array(key: const u8[:], values: const u64[:]) 
         kind:          ClickHouseNativeParameterKindUInt64Array,
         int64_values:  ClickHouseNativeEmptyInt64Values,
         uint64_values: values,
+    };
+}
+
+fn ClickHouseNativeParameterInt32Array(key: const u8[:], values: const i32[:]) -> ClickHouseNativeParameter {
+    return ClickHouseNativeParameter {
+        key:          key,
+        kind:         ClickHouseNativeParameterKindInt32Array,
+        int32_values: values,
+    };
+}
+
+fn ClickHouseNativeParameterUInt32Array(key: const u8[:], values: const u32[:]) -> ClickHouseNativeParameter {
+    return ClickHouseNativeParameter {
+        key:           key,
+        kind:          ClickHouseNativeParameterKindUInt32Array,
+        uint32_values: values,
     };
 }
 
@@ -339,6 +361,20 @@ fn clickhouse_native_parameter_text(parameter: ClickHouseNativeParameter) -> u8[
         for index in parameter.uint64_values.len {
             if index > 0 { output.append(", "); }
             format_uint(output, parameter.uint64_values[index]);
+        }
+        output.push(']');
+    } else if parameter.kind == ClickHouseNativeParameterKindInt32Array {
+        output.push('[');
+        for index in parameter.int32_values.len {
+            if index > 0 { output.append(", "); }
+            format_int(output, parameter.int32_values[index]);
+        }
+        output.push(']');
+    } else if parameter.kind == ClickHouseNativeParameterKindUInt32Array {
+        output.push('[');
+        for index in parameter.uint32_values.len {
+            if index > 0 { output.append(", "); }
+            format_uint(output, parameter.uint32_values[index]);
         }
         output.push(']');
     } else if parameter.kind == ClickHouseNativeParameterKindBoolArray {

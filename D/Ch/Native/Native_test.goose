@@ -214,6 +214,26 @@ fn main() {
     assert(find(narrow_integer_request, "-2147483648") >= 0);
     assert(find(narrow_integer_request, "4294967295") >= 0);
 
+    var int32_array_values:  i32[>..] = [-2147483648, 0, 2147483647];
+    var uint32_array_values: u32[>..] = [0, 4294967295];
+    let int32_array_parameter = Native::ClickHouseNativeParameterInt32Array("signed_values", int32_array_values);
+    let uint32_array_parameter = Native::ClickHouseNativeParameterUInt32Array("unsigned_values", uint32_array_values);
+    let int32_array_text, int32_array_ok = Native::clickhouse_native_parameter_text(int32_array_parameter);
+    let uint32_array_text, uint32_array_ok = Native::clickhouse_native_parameter_text(uint32_array_parameter);
+    assert(int32_array_ok && int32_array_text == "[-2147483648, 0, 2147483647]");
+    assert(uint32_array_ok && uint32_array_text == "[0, 4294967295]");
+    var integer_array_parameters: Native::ClickHouseNativeParameter[>..] = [
+        int32_array_parameter,
+        uint32_array_parameter,
+    ];
+    let integer_array_request, integer_array_request_ok = Native::ClickHouseNativeQueryRequestWithOptions(
+        "SELECT {signed_values:Array(Int32)}, {unsigned_values:Array(UInt32)}",
+        54460, no_settings, integer_array_parameters,
+    );
+    assert(integer_array_request_ok);
+    assert(find(integer_array_request, "[-2147483648, 0, 2147483647]") >= 0);
+    assert(find(integer_array_request, "[0, 4294967295]") >= 0);
+
     let datetime_parameter = Native::ClickHouseNativeParameterDateTimeUTC("second", 0, 987654321, 0);
     let datetime_text, datetime_ok = Native::clickhouse_native_parameter_text(datetime_parameter);
     assert(datetime_ok && datetime_text == "1970-01-01 00:00:00");
