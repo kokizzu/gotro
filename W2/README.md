@@ -117,8 +117,8 @@ keeps at most 4096 bytes for debug output. `RequestInputString`,
 JSON values, URL-encoded form values when the content type is
 `application/x-www-form-urlencoded`, and decoded query parameters. Large
 `uint64` JSON scalar values should use the Go `,string` form. Recursive typed
-struct binding and non-JSON array/map binding remain the handler's
-responsibility. For a body with
+struct binding remains the handler's responsibility outside the generated
+binders described above; non-JSON map binding is unsupported. For a body with
 several fields, call `ParseRequestInput` once, then use the typed accessor
 overloads that accept its `ParsedRequestInput`; its JSON tree stays alive and
 is not rebuilt for each field. `RequestFieldString`, `RequestFieldInt`,
