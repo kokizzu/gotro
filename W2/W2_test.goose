@@ -163,6 +163,10 @@ fn main() {
     assert(form_user_id_ok && form_user_id == 1845);
     assert(parsed_form_count_ok && parsed_form_count == form_count);
     assert(form_display == "form display");
+    let plain_req, plain_status = http::parse("POST /users?count=5 HTTP/1.1\r\nHost: api.example.test\r\nContent-Type: text/plain\r\n\r\n");
+    assert(plain_status == 200);
+    let plain_count, plain_count_ok = W2::RequestInputInt(plain_req, "count=99", "count");
+    assert(plain_count_ok && plain_count == 5);
 
     var response = W2::ResponseCommon { .. };
     assert(!W2::HasError(response));

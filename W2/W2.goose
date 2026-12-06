@@ -68,6 +68,7 @@ struct ResponseCommon {
 root struct ParsedRequestInput {
     body:         const u8[:],
     json_body:    bool,
+    form_body:    bool,
     json_valid:   bool,
     json_nodes:   json::Node[>..],
     json_decoded: u8[>..],
@@ -232,6 +233,7 @@ fn ParseRequestInput(req: const http::Request&, body: const u8[:], input: Parsed
     if input.json_nodes.len > 0 || input.json_decoded.len > 0 { return false; }
     input.body = body;
     input.json_body = request_body_is_json(req, body);
+    input.form_body = http::has_type(req, "application/x-www-form-urlencoded");
     input.json_valid = false;
     if input.json_body {
         let root, parse_error = json::parse(body, input.json_nodes, input.json_decoded);
@@ -248,7 +250,7 @@ fn RequestInputString(req: const http::Request&, input: ParsedRequestInput&, nam
             let text, ok = json::as_string(value);
             if ok { return str(text); }
         }
-    } else if input.body.len > 0 {
+    } else if input.form_body {
         var form_value: u8[>..] = [];
         if http::form_value(input.body, name, form_value) { return form_value; }
     }
@@ -358,7 +360,7 @@ fn RequestFieldString(req: const http::Request&, input: ParsedRequestInput&, fie
             let text, ok = json::as_string(value);
             if ok { return str(text); }
         }
-    } else if input.body.len > 0 && form_ok {
+    } else if input.form_body && form_ok {
         var form_value: u8[>..] = [];
         if http::form_value(input.body, form_name, form_value) { return form_value; }
     }

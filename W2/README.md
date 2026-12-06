@@ -61,7 +61,8 @@ query, then JSON/form body, then cookie), `RequestUserAgent`, `RequestHeader`,
 keeps at most 4096 bytes for debug output. `RequestInputString`,
 `RequestInputInt`, `RequestInputUint`, `RequestInputFloat`, and
 `RequestInputBool` apply the same precedence to named scalar fields. They read
-JSON values, URL-encoded form values, and decoded query parameters. Large
+JSON values, URL-encoded form values when the content type is
+`application/x-www-form-urlencoded`, and decoded query parameters. Large
 `uint64` JSON scalar values should use the Go `,string` form. Full typed
 struct binding and non-JSON array/map binding remain the handler's
 responsibility. For a body with
