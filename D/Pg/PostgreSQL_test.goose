@@ -18,6 +18,24 @@ fn main() {
     assert(config.password == "secret");
     assert(config.database == "gotro");
 
+    let epoch_timestamp, epoch_timestamp_ok = Pg::TimestampTextUnixMicros("1970-01-01 00:00:00");
+    assert(epoch_timestamp_ok && epoch_timestamp == 0);
+    let offset_timestamp, offset_timestamp_ok = Pg::TimestampTextUnixMicros("2024-02-29 12:34:56.123456+02:30");
+    assert(offset_timestamp_ok && offset_timestamp == 1709201096123456);
+    let compact_offset_timestamp, compact_offset_timestamp_ok = Pg::TimestampTextUnixMicros("2024-02-29 12:34:56.123456+0230");
+    assert(compact_offset_timestamp_ok && compact_offset_timestamp == offset_timestamp);
+    let utc_timestamp, utc_timestamp_ok = Pg::TimestampTextUnixMicros("2024-02-29 12:34:56.123456");
+    assert(utc_timestamp_ok && utc_timestamp == 1709210096123456);
+    let z_timestamp, z_timestamp_ok = Pg::TimestampTextUnixMicros("2024-02-29T12:34:56.1Z");
+    assert(z_timestamp_ok && z_timestamp == 1709210096100000);
+    let negative_hour_offset, negative_hour_offset_ok = Pg::TimestampTextUnixMicros("2024-02-29 12:34:56-05");
+    assert(negative_hour_offset_ok && negative_hour_offset == 1709228096000000);
+    let _, invalid_date_ok = Pg::TimestampTextUnixMicros("2024-02-30 12:00:00");
+    let _, invalid_hour_ok = Pg::TimestampTextUnixMicros("2024-02-29 24:00:00");
+    let _, overprecise_ok = Pg::TimestampTextUnixMicros("2024-02-29 12:00:00.1234567");
+    let _, invalid_offset_ok = Pg::TimestampTextUnixMicros("2024-02-29 12:00:00+16:00");
+    assert(!invalid_date_ok && !invalid_hour_ok && !overprecise_ok && !invalid_offset_ok);
+
     let _, tls_unsupported = pg::parse_url("postgres://gotro:secret@127.0.0.1:5432/gotro?sslmode=require");
     assert(!tls_unsupported);
 

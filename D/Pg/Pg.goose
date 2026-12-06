@@ -123,7 +123,10 @@ fn Bytes(row: pg::Row, index: i64) -> const u8[:] { return pg::bytes(row, index)
 // calendar range; use Text when the database date must remain a civil date.
 fn DateUnix(row: pg::Row, index: i64) -> i64, bool {
     if pg::is_null(row, index) { return 0, false; }
-    let text = pg::text(row, index);
+    return DateUnixText(pg::text(row, index));
+}
+
+fn DateUnixText(text: const u8[:]) -> i64, bool {
     if text.len != 10 { return 0, false; }
     for index in 10 {
         if index == 4 || index == 7 { continue; }
@@ -134,6 +137,90 @@ fn DateUnix(row: pg::Row, index: i64) -> i64, bool {
     let unix_seconds = T::ToEpoch(text);
     if unix_seconds == 0 && text != "1970-01-01" { return 0, false; }
     return unix_seconds, true;
+}
+
+fn timestamp_two_digits(text: const u8[:], offset: i64) -> i64, bool {
+    if offset < 0 || offset + 2 > text.len { return 0, false; }
+    let first = text[offset];
+    let second = text[offset + 1];
+    if first < '0' || first > '9' || second < '0' || second > '9' { return 0, false; }
+    return (first - '0') * 10 + (second - '0'), true;
+}
+
+// TimestampUnixMicros reads PostgreSQL timestamp text as Unix microseconds.
+// Values without a zone are interpreted as UTC. ISO offsets (+HH, +HHMM, or
+// +HH:MM) and Z are supported; BC, infinity, and named zones are not.
+fn TimestampUnixMicros(row: pg::Row, index: i64) -> i64, bool {
+    if pg::is_null(row, index) { return 0, false; }
+    return TimestampTextUnixMicros(pg::text(row, index));
+}
+
+fn TimestampTextUnixMicros(text: const u8[:]) -> i64, bool {
+    if text.len < 19 || (text[10] != ' ' && text[10] != 'T') || text[13] != ':' || text[16] != ':' {
+        return 0, false;
+    }
+    let date_seconds, date_ok = DateUnixText(text[0..10]);
+    if !date_ok { return 0, false; }
+    let hour, hour_ok = timestamp_two_digits(text, 11);
+    let minute, minute_ok = timestamp_two_digits(text, 14);
+    let second, second_ok = timestamp_two_digits(text, 17);
+    if !hour_ok || !minute_ok || !second_ok || hour > 23 || minute > 59 || second > 59 {
+        return 0, false;
+    }
+
+    var position:        i64 = 19;
+    var fraction_micros: i64 = 0;
+    if position < text.len && text[position] == '.' {
+        position++;
+        var fraction_digits: i64 = 0;
+        while position < text.len && text[position] >= '0' && text[position] <= '9' {
+            if fraction_digits >= 6 { return 0, false; }
+            fraction_micros = fraction_micros * 10 + (text[position] - '0');
+            fraction_digits++;
+            position++;
+        }
+        if fraction_digits == 0 { return 0, false; }
+        while fraction_digits < 6 {
+            fraction_micros *= 10;
+            fraction_digits++;
+        }
+    }
+
+    var offset_seconds: i64 = 0;
+    if position < text.len {
+        if text[position] == 'Z' || text[position] == 'z' {
+            position++;
+        } else if text[position] == '+' || text[position] == '-' {
+            let offset_sign: i64 = if text[position] == '+' { 1 } else { -1 };
+            position++;
+            let offset_hour, offset_hour_ok = timestamp_two_digits(text, position);
+            if !offset_hour_ok || offset_hour > 15 { return 0, false; }
+            position += 2;
+            var offset_minute: i64 = 0;
+            if position < text.len {
+                if text[position] == ':' {
+                    position++;
+                    let parsed_minute, minute_ok = timestamp_two_digits(text, position);
+                    if !minute_ok { return 0, false; }
+                    offset_minute = parsed_minute;
+                    position += 2;
+                } else if text[position] >= '0' && text[position] <= '9' {
+                    let parsed_minute, minute_ok = timestamp_two_digits(text, position);
+                    if !minute_ok { return 0, false; }
+                    offset_minute = parsed_minute;
+                    position += 2;
+                }
+            }
+            if offset_minute > 59 { return 0, false; }
+            offset_seconds = offset_sign * (offset_hour * 3600 + offset_minute * 60);
+        } else {
+            return 0, false;
+        }
+    }
+    if position != text.len { return 0, false; }
+
+    let unix_seconds = date_seconds + hour * 3600 + minute * 60 + second - offset_seconds;
+    return unix_seconds * 1000000 + fraction_micros, true;
 }
 
 // ParamFloat64 binds PostgreSQL's text representation of a float value.
