@@ -25,8 +25,8 @@ fn RunCmd(cmd: const u8[:], args: const u8[:][>..]&, opts: process::Options&) ->
     return CommandResult { status: child_result.status, code: child_result.code, output: copy(child_result.output) };
 }
 
-// PipeRunCmd captures stdout and stderr separately, writes them after the child
-// exits, then returns its status and code. Stream interleaving is not retained.
+// PipeRunCmd forwards the child's stdout and stderr as they arrive, then
+// returns its status and code. Ordering between the two streams is not retained.
 // It never invokes a shell.
 fn PipeRunCmd(cmd: const u8[:], args: const u8[:][>..]&) -> process::Outcome {
     var opts = process::options();
@@ -34,10 +34,45 @@ fn PipeRunCmd(cmd: const u8[:], args: const u8[:][>..]&) -> process::Outcome {
 }
 
 fn PipeRunCmd(cmd: const u8[:], args: const u8[:][>..]&, opts: process::Options&) -> process::Outcome {
+    var child_opts = process::options();
+    child_opts.cwd = opts.cwd;
+    child_opts.separate = true;
+    for entry in opts.env { child_opts.env.push(entry); }
+
+    let child = process::spawn(cmd, args, child_opts);
+    if child.status != process::RUNNING {
+        return process::Outcome { status: child.status };
+    }
+
     var output:       u8[>..] = [];
     var error_output: u8[>..] = [];
-    let outcome = process::run_split(cmd, args, "", opts, output, error_output);
-    write_stdout(output);
-    write_stderr(error_output);
+    let start_ns = time_ns();
+    while process::alive(child) {
+        process::read(child, output, error_output);
+        if output.len > 0 {
+            write_stdout(output);
+            flush_stdout();
+            output = [];
+        }
+        if error_output.len > 0 {
+            write_stderr(error_output);
+            error_output = [];
+        }
+
+        if opts.timeout_ms > 0 && time_ns() - start_ns >= (opts.timeout_ms as! i64) * 1000000 {
+            process::kill(child);
+        } else {
+            sleep(0.001);
+        }
+    }
+
+    let outcome = process::wait(child, 0);
+    process::read(child, output, error_output);
+    if output.len > 0 {
+        write_stdout(output);
+        flush_stdout();
+    }
+    if error_output.len > 0 { write_stderr(error_output); }
+    process::free(child);
     return outcome;
 }

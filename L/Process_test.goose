@@ -30,5 +30,12 @@ fn main() {
     let pipe_outcome = LProcess::PipeRunCmd("/usr/bin/printf", pipe_args);
     assert(pipe_outcome.status == process::ENDED && pipe_outcome.code == 0);
 
+    var pipe_sleep_args: const u8[:][>..] = [];
+    pipe_sleep_args.push("5");
+    var pipe_timeout = process::options();
+    pipe_timeout.timeout_ms = 50;
+    let timed_pipe = LProcess::PipeRunCmd("/usr/bin/sleep", pipe_sleep_args, pipe_timeout);
+    assert(timed_pipe.status == process::STOPPED);
+
     print("Gotro Goose L process tests: ok");
 }
