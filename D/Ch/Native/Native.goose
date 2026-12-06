@@ -4,6 +4,7 @@ import S from "../../../S";
 import T from "../../../T";
 import http from "github.com/kaitk/goose-http@v0.5.10";
 import http.socket;
+import tls from "github.com/kaitk/goose-tls@v0.0.6";
 
 namespace Native;
 
@@ -24,9 +25,15 @@ const ClickHouseNativeParametersRevision:          u64 = 54459;
 const ClickHouseNativeClientWriteInfoRevision:     u64 = 54420;
 
 struct ClickHouseNativeClient {
-    socket:     http::Socket,
-    timeout_ms: i64 = 5000,
-    revision:   u64 = 0,
+    socket:             http::Socket,
+    tls_ctx:            tls::Context = tls::Context { .. },
+    tls_conn:           tls::Conn    = tls::Conn { .. },
+    tls_enabled:        bool         = false,
+    tls_pending:        u8[16384]    = [0; 16384],
+    tls_pending_len:    i64          = 0,
+    tls_pending_offset: i64          = 0,
+    timeout_ms:         i64          = 5000,
+    revision:           u64          = 0,
     // last_error keeps server detail because http::Error.call is static text.
     last_error: u8[>..] = [],
 }
@@ -1560,25 +1567,87 @@ fn clickhouse_native_error(call: const u8[:]) -> http::Error {
     return http::Error { call: call, code: 22 };
 }
 
-fn clickhouse_native_read_exact(socket: http::Socket, length: i64, timeout_ms: i64) -> u8[>..], i64 {
+fn clickhouse_native_tls_flush(client: ClickHouseNativeClient&) -> bool {
+    var wire: u8[16384] = [0; 16384];
+    loop {
+        let count = tls::drain(client.tls_conn, wire);
+        if count <= 0 { return count == 0; }
+        if http::send_all(client.socket, wire[..count], client.timeout_ms).code != 0 { return false; }
+    }
+}
+
+fn clickhouse_native_send(client: ClickHouseNativeClient&, bytes: const u8[:]) -> http::Error {
+    if !client.tls_enabled { return http::send_all(client.socket, bytes, client.timeout_ms); }
+    let written = tls::write(client.tls_conn, bytes);
+    if written != bytes.len || !clickhouse_native_tls_flush(client) {
+        return http::Error { call: "ClickHouse native TLS write", code: 5 };
+    }
+    return http::Error { call: "", code: 0 };
+}
+
+fn clickhouse_native_tls_receive(client: ClickHouseNativeClient&, max_length: i64) -> u8[>..], i64 {
+    if max_length <= 0 { return [], 0; }
+    if client.tls_pending_offset < client.tls_pending_len {
+        let count = if client.tls_pending_len - client.tls_pending_offset < max_length
+            { client.tls_pending_len - client.tls_pending_offset } else { max_length };
+        var output: u8[>..] = [];
+        output.append(client.tls_pending[client.tls_pending_offset..client.tls_pending_offset + count]);
+        client.tls_pending_offset += count;
+        if client.tls_pending_offset == client.tls_pending_len {
+            client.tls_pending_len = 0;
+            client.tls_pending_offset = 0;
+        }
+        return output, count;
+    }
+    var cleartext: u8[16384] = [0; 16384];
+    var wire:      u8[16384] = [0; 16384];
+    loop {
+        let count = tls::read(client.tls_conn, cleartext);
+        if count > 0 {
+            for index in count { client.tls_pending[index] = cleartext[index]; }
+            client.tls_pending_len = count;
+            client.tls_pending_offset = 0;
+            let take = if count < max_length { count } else { max_length };
+            var output: u8[>..] = [];
+            output.append(client.tls_pending[..take]);
+            client.tls_pending_offset = take;
+            if client.tls_pending_offset == client.tls_pending_len {
+                client.tls_pending_len = 0;
+                client.tls_pending_offset = 0;
+            }
+            return output, take;
+        }
+        if count != tls::WANT_INPUT { return [], count; }
+        let wire_count = http::recv(client.socket, wire, client.timeout_ms);
+        if wire_count <= 0 || tls::feed(client.tls_conn, wire[..wire_count]) != wire_count { return [], wire_count; }
+    }
+}
+
+fn clickhouse_native_read_exact(client: ClickHouseNativeClient&, length: i64) -> u8[>..], i64 {
     if length < 0 || length > 16777216 { return [], -22; }
     var output:  u8[>..]  = [];
     var scratch: u8[4096] = [0; 4096];
     while output.len < length {
         let remaining = length - output.len;
         let request_size = if remaining > scratch.len { scratch.len } else { remaining };
-        let received = http::recv(socket, scratch[..request_size], timeout_ms);
-        if received <= 0 { return [], received; }
-        output.append(scratch[..received]);
+        if client.tls_enabled {
+            let bytes, received = clickhouse_native_tls_receive(client, request_size);
+            if received <= 0 { return [], received; }
+            output.append(bytes);
+        } else {
+            let received = http::recv(client.socket, scratch[..request_size], client.timeout_ms);
+            if received <= 0 { return [], received; }
+            output.append(scratch[..received]);
+        }
     }
     return output, 0;
 }
 
-fn clickhouse_native_read_varuint(socket: http::Socket, timeout_ms: i64) -> u64, bool {
+fn clickhouse_native_read_varuint(client: ClickHouseNativeClient&) -> u64, bool {
     var value: u64 = 0;
     var shift = 0;
     for _ in 10 {
-        let byte, code = clickhouse_native_read_exact(socket, 1, timeout_ms);
+        let byte, code = clickhouse_native_read_exact(client, 1);
         if code != 0 { return 0, false; }
         let part = (byte[0] & 0x7F) as! u64;
         if shift == 63 && part > 1 { return 0, false; }
@@ -1589,29 +1658,29 @@ fn clickhouse_native_read_varuint(socket: http::Socket, timeout_ms: i64) -> u64,
     return 0, false;
 }
 
-fn clickhouse_native_read_string(socket: http::Socket, timeout_ms: i64) -> bool {
-    let length, length_ok = clickhouse_native_read_varuint(socket, timeout_ms);
+fn clickhouse_native_read_string(client: ClickHouseNativeClient&) -> bool {
+    let length, length_ok = clickhouse_native_read_varuint(client);
     if !length_ok || length > 16777216 { return false; }
-    let _, code = clickhouse_native_read_exact(socket, length as! i64, timeout_ms);
+    let _, code = clickhouse_native_read_exact(client, length as! i64);
     return code == 0;
 }
 
-fn clickhouse_native_read_string_value(socket: http::Socket, timeout_ms: i64) -> u8[>..], bool {
-    let length, length_ok = clickhouse_native_read_varuint(socket, timeout_ms);
+fn clickhouse_native_read_string_value(client: ClickHouseNativeClient&) -> u8[>..], bool {
+    let length, length_ok = clickhouse_native_read_varuint(client);
     if !length_ok || length > 16777216 { return [], false; }
-    let value, code = clickhouse_native_read_exact(socket, length as! i64, timeout_ms);
+    let value, code = clickhouse_native_read_exact(client, length as! i64);
     if code != 0 { return [], false; }
     return value, true;
 }
 
-fn clickhouse_native_read_bool(socket: http::Socket, timeout_ms: i64) -> bool, bool {
-    let value, code = clickhouse_native_read_exact(socket, 1, timeout_ms);
+fn clickhouse_native_read_bool(client: ClickHouseNativeClient&) -> bool, bool {
+    let value, code = clickhouse_native_read_exact(client, 1);
     if code != 0 { return false, false; }
     return value[0] != 0, true;
 }
 
-fn clickhouse_native_read_int32(socket: http::Socket, timeout_ms: i64) -> i32, bool {
-    let value, code = clickhouse_native_read_exact(socket, 4, timeout_ms);
+fn clickhouse_native_read_int32(client: ClickHouseNativeClient&) -> i32, bool {
+    let value, code = clickhouse_native_read_exact(client, 4);
     if code != 0 { return 0, false; }
     let raw = value[0] | ((value[1] as! u32) << 8)
         | ((value[2] as! u32) << 16) | ((value[3] as! u32) << 24);
@@ -1627,29 +1696,29 @@ fn clickhouse_native_server_error(client: ClickHouseNativeClient&, code: i32, na
 }
 
 fn clickhouse_native_skip_progress(client: ClickHouseNativeClient&) -> bool {
-    let _, rows_ok = clickhouse_native_read_varuint(client.socket, client.timeout_ms);
-    let _, bytes_ok = clickhouse_native_read_varuint(client.socket, client.timeout_ms);
-    let _, total_ok = clickhouse_native_read_varuint(client.socket, client.timeout_ms);
+    let _, rows_ok = clickhouse_native_read_varuint(client);
+    let _, bytes_ok = clickhouse_native_read_varuint(client);
+    let _, total_ok = clickhouse_native_read_varuint(client);
     if !rows_ok || !bytes_ok || !total_ok { return false; }
     if client.revision >= ClickHouseNativeClientWriteInfoRevision {
-        let _, wrote_rows_ok = clickhouse_native_read_varuint(client.socket, client.timeout_ms);
-        let _, wrote_bytes_ok = clickhouse_native_read_varuint(client.socket, client.timeout_ms);
+        let _, wrote_rows_ok = clickhouse_native_read_varuint(client);
+        let _, wrote_bytes_ok = clickhouse_native_read_varuint(client);
         if !wrote_rows_ok || !wrote_bytes_ok { return false; }
     }
     if client.revision >= ClickHouseNativeProtocolRevision {
-        let _, elapsed_ok = clickhouse_native_read_varuint(client.socket, client.timeout_ms);
+        let _, elapsed_ok = clickhouse_native_read_varuint(client);
         if !elapsed_ok { return false; }
     }
     return true;
 }
 
 fn clickhouse_native_skip_profile_info(client: ClickHouseNativeClient&) -> bool {
-    let _, rows_ok = clickhouse_native_read_varuint(client.socket, client.timeout_ms);
-    let _, blocks_ok = clickhouse_native_read_varuint(client.socket, client.timeout_ms);
-    let _, bytes_ok = clickhouse_native_read_varuint(client.socket, client.timeout_ms);
-    let _, applied_ok = clickhouse_native_read_bool(client.socket, client.timeout_ms);
-    let _, rows_before_ok = clickhouse_native_read_varuint(client.socket, client.timeout_ms);
-    let _, calculated_ok = clickhouse_native_read_bool(client.socket, client.timeout_ms);
+    let _, rows_ok = clickhouse_native_read_varuint(client);
+    let _, blocks_ok = clickhouse_native_read_varuint(client);
+    let _, bytes_ok = clickhouse_native_read_varuint(client);
+    let _, applied_ok = clickhouse_native_read_bool(client);
+    let _, rows_before_ok = clickhouse_native_read_varuint(client);
+    let _, calculated_ok = clickhouse_native_read_bool(client);
     return rows_ok && blocks_ok && bytes_ok && applied_ok && rows_before_ok && calculated_ok;
 }
 
@@ -1658,23 +1727,23 @@ fn clickhouse_native_skip_profile_info(client: ClickHouseNativeClient&) -> bool 
 // prevents leaving unread column bytes on a connection that could be reused.
 fn clickhouse_native_skip_empty_block(client: ClickHouseNativeClient&) -> bool {
     if client.revision > 0 {
-        let _, overflow_mode_ok = clickhouse_native_read_varuint(client.socket, client.timeout_ms);
-        let _, bucket_overflow_ok = clickhouse_native_read_bool(client.socket, client.timeout_ms);
-        let _, bucket_num_ok = clickhouse_native_read_varuint(client.socket, client.timeout_ms);
-        let _, bucket_value_ok = clickhouse_native_read_int32(client.socket, client.timeout_ms);
-        let _, block_info_end_ok = clickhouse_native_read_varuint(client.socket, client.timeout_ms);
+        let _, overflow_mode_ok = clickhouse_native_read_varuint(client);
+        let _, bucket_overflow_ok = clickhouse_native_read_bool(client);
+        let _, bucket_num_ok = clickhouse_native_read_varuint(client);
+        let _, bucket_value_ok = clickhouse_native_read_int32(client);
+        let _, block_info_end_ok = clickhouse_native_read_varuint(client);
         if !overflow_mode_ok || !bucket_overflow_ok || !bucket_num_ok || !bucket_value_ok || !block_info_end_ok {
             return false;
         }
     }
-    let columns, columns_ok = clickhouse_native_read_varuint(client.socket, client.timeout_ms);
-    let rows, rows_ok = clickhouse_native_read_varuint(client.socket, client.timeout_ms);
+    let columns, columns_ok = clickhouse_native_read_varuint(client);
+    let rows, rows_ok = clickhouse_native_read_varuint(client);
     if !columns_ok || !rows_ok || columns > 100000 || rows > 1000000000 { return false; }
     for _ in columns {
-        if !clickhouse_native_read_string(client.socket, client.timeout_ms)
-            || !clickhouse_native_read_string(client.socket, client.timeout_ms) { return false; }
+        if !clickhouse_native_read_string(client)
+            || !clickhouse_native_read_string(client) { return false; }
         if client.revision >= ClickHouseNativeCustomSerializationRevision {
-            let has_custom_serialization, custom_flag_ok = clickhouse_native_read_bool(client.socket, client.timeout_ms);
+            let has_custom_serialization, custom_flag_ok = clickhouse_native_read_bool(client);
             if !custom_flag_ok || has_custom_serialization { return false; }
         }
     }
@@ -1684,14 +1753,14 @@ fn clickhouse_native_skip_empty_block(client: ClickHouseNativeClient&) -> bool {
 fn clickhouse_native_read_block_info(client: ClickHouseNativeClient&) -> bool {
     if client.revision == 0 { return true; }
     for _ in 64 {
-        let field, field_ok = clickhouse_native_read_varuint(client.socket, client.timeout_ms);
+        let field, field_ok = clickhouse_native_read_varuint(client);
         if !field_ok { return false; }
         if field == 0 { return true; }
         if field == 1 {
-            let _, overflow_ok = clickhouse_native_read_bool(client.socket, client.timeout_ms);
+            let _, overflow_ok = clickhouse_native_read_bool(client);
             if !overflow_ok { return false; }
         } else if field == 2 {
-            let _, bucket_ok = clickhouse_native_read_int32(client.socket, client.timeout_ms);
+            let _, bucket_ok = clickhouse_native_read_int32(client);
             if !bucket_ok { return false; }
         } else { return false; }
     }
@@ -1701,11 +1770,11 @@ fn clickhouse_native_read_block_info(client: ClickHouseNativeClient&) -> bool {
 fn clickhouse_native_read_string_cell(client: ClickHouseNativeClient&, result: ClickHouseNativeResult&, index: i64, fixed_width: i64) -> bool {
     var value: u8[>..] = [];
     if fixed_width == 0 {
-        let string_value, value_ok = clickhouse_native_read_string_value(client.socket, client.timeout_ms);
+        let string_value, value_ok = clickhouse_native_read_string_value(client);
         if !value_ok { return false; }
         value.append(string_value);
     } else {
-        let fixed_value, read_code = clickhouse_native_read_exact(client.socket, fixed_width, client.timeout_ms);
+        let fixed_value, read_code = clickhouse_native_read_exact(client, fixed_width);
         if read_code != 0 { return false; }
         value.append(fixed_value);
     }
@@ -1720,8 +1789,8 @@ fn clickhouse_native_read_string_cell(client: ClickHouseNativeClient&, result: C
 // the caller must close the connection because unread bytes may remain.
 fn clickhouse_native_read_block(client: ClickHouseNativeClient&, result: ClickHouseNativeResult&) -> bool {
     if !clickhouse_native_read_block_info(client) { return false; }
-    let columns, columns_ok = clickhouse_native_read_varuint(client.socket, client.timeout_ms);
-    let rows, rows_ok = clickhouse_native_read_varuint(client.socket, client.timeout_ms);
+    let columns, columns_ok = clickhouse_native_read_varuint(client);
+    let rows, rows_ok = clickhouse_native_read_varuint(client);
     if !columns_ok || !rows_ok || columns > 100000 || rows > 1000000 { return false; }
     if columns == 0 && rows != 0 { return false; }
     let known_schema = result.columns.len > 0;
@@ -1734,8 +1803,8 @@ fn clickhouse_native_read_block(client: ClickHouseNativeClient&, result: ClickHo
     let first_cell = result.cells.len;
     for _ in block_cells { result.cells.push(ClickHouseNativeCell { .. }); }
     for column_index in columns {
-        let column_name, name_ok = clickhouse_native_read_string_value(client.socket, client.timeout_ms);
-        let column_type, type_ok = clickhouse_native_read_string_value(client.socket, client.timeout_ms);
+        let column_name, name_ok = clickhouse_native_read_string_value(client);
+        let column_type, type_ok = clickhouse_native_read_string_value(client);
         if !name_ok || !type_ok { return false; }
         let nullable_inner = clickhouse_native_type_parameters(column_type, "Nullable");
         let is_nullable = nullable_inner.len > 0;
@@ -1747,7 +1816,7 @@ fn clickhouse_native_read_block(client: ClickHouseNativeClient&, result: ClickHo
             return false;
         }
         if client.revision >= ClickHouseNativeCustomSerializationRevision {
-            let custom, custom_ok = clickhouse_native_read_bool(client.socket, client.timeout_ms);
+            let custom, custom_ok = clickhouse_native_read_bool(client);
             if !custom_ok || custom {
                 client.last_error = "ClickHouse native custom column serialization is unsupported";
                 return false;
@@ -1774,7 +1843,7 @@ fn clickhouse_native_read_block(client: ClickHouseNativeClient&, result: ClickHo
 
         var null_map: u8[>..] = [];
         if is_nullable {
-            let values, read_code = clickhouse_native_read_exact(client.socket, rows as! i64, client.timeout_ms);
+            let values, read_code = clickhouse_native_read_exact(client, rows as! i64);
             if read_code != 0 { return false; }
             null_map.append(values);
             for is_null in null_map { if is_null > 1 { return false; } }
@@ -1785,7 +1854,7 @@ fn clickhouse_native_read_block(client: ClickHouseNativeClient&, result: ClickHo
             if kind == ClickHouseNativeCellString {
                 if !clickhouse_native_read_string_cell(client, result, index, width) { return false; }
             } else {
-                let value, read_code = clickhouse_native_read_exact(client.socket, width, client.timeout_ms);
+                let value, read_code = clickhouse_native_read_exact(client, width);
                 if read_code != 0 { return false; }
                 if kind == ClickHouseNativeCellDecimalBig {
                     let raw_offset, raw_length, raw_stored = clickhouse_native_append_text(result, value);
@@ -1821,11 +1890,11 @@ fn clickhouse_native_read_exception(client: ClickHouseNativeClient&) -> http::Er
     var message: u8[>..] = [];
     var complete = false;
     for depth in 32 {
-        let current_code, code_ok = clickhouse_native_read_int32(client.socket, client.timeout_ms);
-        let current_name, name_ok = clickhouse_native_read_string_value(client.socket, client.timeout_ms);
-        let current_message, message_ok = clickhouse_native_read_string_value(client.socket, client.timeout_ms);
-        let stack_ok = clickhouse_native_read_string(client.socket, client.timeout_ms);
-        let nested, nested_ok = clickhouse_native_read_bool(client.socket, client.timeout_ms);
+        let current_code, code_ok = clickhouse_native_read_int32(client);
+        let current_name, name_ok = clickhouse_native_read_string_value(client);
+        let current_message, message_ok = clickhouse_native_read_string_value(client);
+        let stack_ok = clickhouse_native_read_string(client);
+        let nested, nested_ok = clickhouse_native_read_bool(client);
         if !code_ok || !name_ok || !message_ok || !stack_ok || !nested_ok {
             return clickhouse_native_error("ClickHouse native exception packet");
         }
@@ -1847,77 +1916,132 @@ fn clickhouse_native_no_error() -> http::Error {
     return http::Error { call: "", code: 0 };
 }
 
-// ClickHouseNativeConnect opens a plaintext ClickHouse native TCP connection
-// and completes the client/server Hello exchange.
-fn ClickHouseNativeConnect(host: const u8[:], port: i64, database: const u8[:], username: const u8[:], password: const u8[:], timeout_ms: i64) -> ClickHouseNativeClient, http::Error {
+fn clickhouse_native_close_transport(client: ClickHouseNativeClient&) {
+    if tls::ok(client.tls_conn) {
+        tls::free(client.tls_conn);
+        client.tls_conn = tls::Conn { .. };
+    }
+    if tls::ok(client.tls_ctx) {
+        tls::free(client.tls_ctx);
+        client.tls_ctx = tls::Context { .. };
+    }
+    http::hangup(client.socket);
+}
+
+fn clickhouse_native_tls_handshake(client: ClickHouseNativeClient&) -> bool {
+    var wire: u8[16384] = [0; 16384];
+    loop {
+        let status = tls::handshake(client.tls_conn);
+        if !clickhouse_native_tls_flush(client) { return false; }
+        if status == 0 { return true; }
+        if status != tls::WANT_INPUT { return false; }
+        let count = http::recv(client.socket, wire, client.timeout_ms);
+        if count <= 0 || tls::feed(client.tls_conn, wire[..count]) != count { return false; }
+    }
+}
+
+fn clickhouse_native_tls_start(client: ClickHouseNativeClient&, host: const u8[:], ca_pem: const u8[:]) -> bool {
+    if ca_pem.len > 0 {
+        let context, context_ok = tls::client_trusting(ca_pem, []);
+        if !context_ok { return false; }
+        client.tls_ctx = context;
+    } else {
+        let context, context_ok = tls::client([]);
+        if !context_ok { return false; }
+        client.tls_ctx = context;
+    }
+    client.tls_conn = tls::connect(client.tls_ctx, host);
+    if !tls::ok(client.tls_conn) { return false; }
+    return clickhouse_native_tls_handshake(client);
+}
+
+fn clickhouse_native_connect(host: const u8[:], port: i64, database: const u8[:], username: const u8[:], password: const u8[:], ca_pem: const u8[:], timeout_ms: i64, use_tls: bool) -> ClickHouseNativeClient, http::Error {
     if host.len == 0 || port <= 0 || port > 65535 || timeout_ms <= 0 {
         return ClickHouseNativeClient { .. }, clickhouse_native_error("ClickHouse native arguments");
     }
     let socket, connect_error = http::connect(host, port, timeout_ms);
     if connect_error.code != 0 { return ClickHouseNativeClient { .. }, connect_error; }
+    var client = ClickHouseNativeClient { socket: socket, timeout_ms: timeout_ms, tls_enabled: use_tls };
+    if use_tls && !clickhouse_native_tls_start(client, host, ca_pem) {
+        clickhouse_native_close_transport(client);
+        return ClickHouseNativeClient { .. }, clickhouse_native_error("ClickHouse native TLS handshake or certificate verification");
+    }
     let client_hello = ClickHouseNativeHello(database, username, password);
-    let send_error = http::send_all(socket, client_hello, timeout_ms);
+    let send_error = clickhouse_native_send(client, client_hello);
     if send_error.code != 0 {
-        http::hangup(socket);
+        clickhouse_native_close_transport(client);
         return ClickHouseNativeClient { .. }, send_error;
     }
-    let packet_type, packet_ok = clickhouse_native_read_varuint(socket, timeout_ms);
+    let packet_type, packet_ok = clickhouse_native_read_varuint(client);
     if !packet_ok || packet_type != 0 {
-        http::hangup(socket);
+        clickhouse_native_close_transport(client);
         return ClickHouseNativeClient { .. }, clickhouse_native_error("ClickHouse native server Hello");
     }
-    if !clickhouse_native_read_string(socket, timeout_ms) {
-        http::hangup(socket);
+    if !clickhouse_native_read_string(client) {
+        clickhouse_native_close_transport(client);
         return ClickHouseNativeClient { .. }, clickhouse_native_error("ClickHouse native server name");
     }
-    let _, major_ok = clickhouse_native_read_varuint(socket, timeout_ms);
-    let _, minor_ok = clickhouse_native_read_varuint(socket, timeout_ms);
-    let server_revision, revision_ok = clickhouse_native_read_varuint(socket, timeout_ms);
+    let _, major_ok = clickhouse_native_read_varuint(client);
+    let _, minor_ok = clickhouse_native_read_varuint(client);
+    let server_revision, revision_ok = clickhouse_native_read_varuint(client);
     if !major_ok || !minor_ok || !revision_ok {
-        http::hangup(socket);
+        clickhouse_native_close_transport(client);
         return ClickHouseNativeClient { .. }, clickhouse_native_error("ClickHouse native server version");
     }
-    if server_revision >= ClickHouseNativeServerTimezoneRevision && !clickhouse_native_read_string(socket, timeout_ms) {
-        http::hangup(socket);
+    if server_revision >= ClickHouseNativeServerTimezoneRevision && !clickhouse_native_read_string(client) {
+        clickhouse_native_close_transport(client);
         return ClickHouseNativeClient { .. }, clickhouse_native_error("ClickHouse native server timezone");
     }
-    if server_revision >= ClickHouseNativeDisplayNameRevision && !clickhouse_native_read_string(socket, timeout_ms) {
-        http::hangup(socket);
+    if server_revision >= ClickHouseNativeDisplayNameRevision && !clickhouse_native_read_string(client) {
+        clickhouse_native_close_transport(client);
         return ClickHouseNativeClient { .. }, clickhouse_native_error("ClickHouse native server display name");
     }
     if server_revision >= ClickHouseNativeVersionPatchRevision {
-        let _, patch_ok = clickhouse_native_read_varuint(socket, timeout_ms);
+        let _, patch_ok = clickhouse_native_read_varuint(client);
         if !patch_ok {
-            http::hangup(socket);
+            clickhouse_native_close_transport(client);
             return ClickHouseNativeClient { .. }, clickhouse_native_error("ClickHouse native server patch version");
         }
     }
     if server_revision < ClickHouseNativeMinClientInfoRevision {
-        http::hangup(socket);
+        clickhouse_native_close_transport(client);
         return ClickHouseNativeClient { .. }, clickhouse_native_error("ClickHouse native server revision is too old");
     }
     let revision = if server_revision < ClickHouseNativeProtocolRevision { server_revision } else { ClickHouseNativeProtocolRevision };
     let addendum = ClickHouseNativeAddendum(revision);
     if addendum.len > 0 {
-        let addendum_error = http::send_all(socket, addendum, timeout_ms);
+        let addendum_error = clickhouse_native_send(client, addendum);
         if addendum_error.code != 0 {
-            http::hangup(socket);
+            clickhouse_native_close_transport(client);
             return ClickHouseNativeClient { .. }, addendum_error;
         }
     }
-    return ClickHouseNativeClient { socket: socket, timeout_ms: timeout_ms, revision: revision }, http::Error { call: "", code: 0 };
+    client.revision = revision;
+    return client, http::Error { call: "", code: 0 };
+}
+
+// ClickHouseNativeConnect opens a plaintext ClickHouse native TCP connection
+// and completes the client/server Hello exchange.
+fn ClickHouseNativeConnect(host: const u8[:], port: i64, database: const u8[:], username: const u8[:], password: const u8[:], timeout_ms: i64) -> ClickHouseNativeClient, http::Error {
+    return clickhouse_native_connect(host, port, database, username, password, [], timeout_ms, false);
+}
+
+// ClickHouseNativeConnectTLS opens a verified TLS ClickHouse native TCP
+// connection. A non-empty CA PEM adds those roots; empty uses system roots.
+fn ClickHouseNativeConnectTLS(host: const u8[:], port: i64, database: const u8[:], username: const u8[:], password: const u8[:], ca_pem: const u8[:], timeout_ms: i64) -> ClickHouseNativeClient, http::Error {
+    return clickhouse_native_connect(host, port, database, username, password, ca_pem, timeout_ms, true);
 }
 
 fn ClickHouseNativePing(client: ClickHouseNativeClient&) -> http::Error {
     let request = ClickHouseVarUInt(4);
-    let send_error = http::send_all(client.socket, request, client.timeout_ms);
+    let send_error = clickhouse_native_send(client, request);
     if send_error.code != 0 {
-        http::hangup(client.socket);
+        clickhouse_native_close_transport(client);
         return send_error;
     }
-    let packet_type, packet_ok = clickhouse_native_read_varuint(client.socket, client.timeout_ms);
+    let packet_type, packet_ok = clickhouse_native_read_varuint(client);
     if !packet_ok || packet_type != 4 {
-        http::hangup(client.socket);
+        clickhouse_native_close_transport(client);
         return clickhouse_native_error("ClickHouse native Pong");
     }
     return http::Error { call: "", code: 0 };
@@ -1934,56 +2058,56 @@ fn clickhouse_native_run_query_with_options(
     client.last_error = [];
     let request, request_ok = ClickHouseNativeQueryRequestWithOptions(query, client.revision, settings, parameters);
     if !request_ok { return clickhouse_native_error("ClickHouse native settings or parameters are unsupported for this server revision"); }
-    let send_error = http::send_all(client.socket, request, client.timeout_ms);
+    let send_error = clickhouse_native_send(client, request);
     if send_error.code != 0 {
-        http::hangup(client.socket);
+        clickhouse_native_close_transport(client);
         return send_error;
     }
     while true {
-        let packet_type, packet_ok = clickhouse_native_read_varuint(client.socket, client.timeout_ms);
+        let packet_type, packet_ok = clickhouse_native_read_varuint(client);
         if !packet_ok {
-            http::hangup(client.socket);
+            clickhouse_native_close_transport(client);
             return clickhouse_native_error("ClickHouse native response packet");
         }
         if packet_type == 5 { return clickhouse_native_no_error(); }
         if packet_type == 2 {
             let server_error = clickhouse_native_read_exception(client);
-            http::hangup(client.socket);
+            clickhouse_native_close_transport(client);
             return server_error;
         }
         if packet_type == 3 {
             if clickhouse_native_skip_progress(client) { continue; }
-            http::hangup(client.socket);
+            clickhouse_native_close_transport(client);
             return clickhouse_native_error("ClickHouse native progress packet");
         }
         if packet_type == 6 {
             if clickhouse_native_skip_profile_info(client) { continue; }
-            http::hangup(client.socket);
+            clickhouse_native_close_transport(client);
             return clickhouse_native_error("ClickHouse native profile packet");
         }
         if packet_type == 11 {
-            if clickhouse_native_read_string(client.socket, client.timeout_ms)
-                && clickhouse_native_read_string(client.socket, client.timeout_ms) { continue; }
-            http::hangup(client.socket);
+            if clickhouse_native_read_string(client)
+                && clickhouse_native_read_string(client) { continue; }
+            clickhouse_native_close_transport(client);
             return clickhouse_native_error("ClickHouse native table columns packet");
         }
         if packet_type == 1 {
             if capture_rows {
                 if clickhouse_native_read_block(client, result) { continue; }
-                http::hangup(client.socket);
+                clickhouse_native_close_transport(client);
                 if client.last_error.len > 0 { return clickhouse_native_error("ClickHouse native result block"); }
                 return clickhouse_native_error("ClickHouse native malformed or unsupported result block");
             }
             if clickhouse_native_skip_empty_block(client) { continue; }
-            http::hangup(client.socket);
+            clickhouse_native_close_transport(client);
             return clickhouse_native_error("ClickHouse native Exec received a non-empty result block");
         }
         if packet_type == 7 || packet_type == 8 || packet_type == 14 {
             if clickhouse_native_skip_empty_block(client) { continue; }
-            http::hangup(client.socket);
+            clickhouse_native_close_transport(client);
             return clickhouse_native_error("ClickHouse native non-empty or malformed block");
         }
-        http::hangup(client.socket);
+        clickhouse_native_close_transport(client);
         return clickhouse_native_error("ClickHouse native unexpected response packet");
     }
     return clickhouse_native_error("ClickHouse native response ended unexpectedly");
@@ -2027,5 +2151,5 @@ fn ClickHouseNativeExecWithOptions(
 }
 
 fn ClickHouseNativeClose(client: ClickHouseNativeClient&) {
-    http::hangup(client.socket);
+    clickhouse_native_close_transport(client);
 }

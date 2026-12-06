@@ -217,5 +217,28 @@ fn main() {
     let exec_error = Native::ClickHouseNativeExec(client, "CREATE TABLE test (id UInt64) ENGINE = Memory");
     assert(exec_error.code == 0);
     Native::ClickHouseNativeClose(client);
+
+    var tls_port_text: u8[>..] = [];
+    assert(env("GOTRO_CLICKHOUSE_TLS_TEST_PORT", tls_port_text));
+    var tls_port: i64 = 0;
+    for byte in tls_port_text {
+        assert(byte >= '0' && byte <= '9');
+        tls_port = tls_port * 10 + (byte - '0');
+    }
+    var ca_path: u8[>..] = [];
+    assert(env("GOTRO_CLICKHOUSE_TLS_CA", ca_path));
+    var ca_pem: u8[>..] = [];
+    assert(read_file(ca_path, ca_pem));
+    let tls_client, tls_connect_error = Native::ClickHouseNativeConnectTLS(
+        "127.0.0.1", tls_port, "default", "default", "", ca_pem, 1000,
+    );
+    assert(tls_connect_error.code == 0);
+    var tls_result = Native::ClickHouseNativeResult { .. };
+    let tls_query_error = Native::ClickHouseNativeQuery(tls_client, "SELECT id, name FROM test", tls_result);
+    assert(tls_query_error.code == 0 && tls_result.rows == 2);
+    let tls_first_id, tls_first_id_ok = Native::ClickHouseNativeResultUInt64(tls_result, 0, 0);
+    let tls_first_name, tls_first_name_ok = Native::ClickHouseNativeResultString(tls_result, 1, 0);
+    assert(tls_first_id_ok && tls_first_id == 42 && tls_first_name_ok && tls_first_name == "a");
+    Native::ClickHouseNativeClose(tls_client);
     print("Gotro Goose ClickHouse native row integration test: ok");
 }

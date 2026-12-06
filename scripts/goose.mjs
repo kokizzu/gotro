@@ -445,7 +445,7 @@ async function runClickHouseIntegration() {
     ...chString('timestamps'), 2, ...chString("'[\\'1970-01-01 00:00:00.123\\', \\'1969-12-31 23:59:59.500\\']'"),
   ]);
   const emptyBlock = [1, 1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0, 5];
-  const server = net.createServer((socket) => {
+  const handleClickHouseSocket = (socket) => {
     sockets.add(socket);
     socket.once('close', () => sockets.delete(socket));
     socket.on('error', (error) => {
@@ -467,23 +467,41 @@ async function runClickHouseIntegration() {
         if (queryCount === 2 && !pending.includes(expectedTypedParameters)) return;
         queryCount++;
         pending = Buffer.alloc(0);
-        if (queryCount === 1 || queryCount === 2 || queryCount === 3) socket.write(Buffer.from(block));
+        if (queryCount === 1 || queryCount === 2 || queryCount === 3 || queryCount === 5) socket.write(Buffer.from(block));
         else if (queryCount === 4) socket.end(Buffer.from(emptyBlock));
       }
     });
-  });
+  };
+  const certificate = testCertificate('clickhouse');
+  const server = net.createServer(handleClickHouseSocket);
+  const tlsServer = nodeTls.createServer({
+    key: readFileSync(certificate.keyPath),
+    cert: readFileSync(certificate.certificatePath),
+    minVersion: 'TLSv1.3',
+    maxVersion: 'TLSv1.3',
+  }, handleClickHouseSocket);
   await new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(0, '127.0.0.1', resolve);
   });
   const port = server.address().port;
+  await new Promise((resolve, reject) => {
+    tlsServer.once('error', reject);
+    tlsServer.listen(0, '127.0.0.1', resolve);
+  });
+  const tlsPort = tlsServer.address().port;
   const file = 'D/Ch/Native/Native_integration.goose';
   console.log(`Goose integration run: ${file}`);
   let status = 1;
   try {
     const child = spawn(goose, ['run', file], {
       cwd: root,
-      env: { ...process.env, GOTRO_CLICKHOUSE_TEST_PORT: String(port) },
+      env: {
+        ...process.env,
+        GOTRO_CLICKHOUSE_TEST_PORT: String(port),
+        GOTRO_CLICKHOUSE_TLS_TEST_PORT: String(tlsPort),
+        GOTRO_CLICKHOUSE_TLS_CA: certificate.certificatePath,
+      },
       stdio: 'inherit',
     });
     status = await new Promise((resolve, reject) => {
@@ -493,9 +511,11 @@ async function runClickHouseIntegration() {
   } finally {
     for (const socket of sockets) socket.destroy();
     await new Promise((resolve) => server.close(resolve));
+    await new Promise((resolve) => tlsServer.close(resolve));
+    rmSync(certificate.directory, { recursive: true, force: true });
   }
-  if (status !== 0 || queryCount !== 4 || serverError !== null) {
-    if (queryCount !== 4) console.error(`Expected four ClickHouse queries, got ${queryCount}`);
+  if (status !== 0 || queryCount !== 5 || serverError !== null) {
+    if (queryCount !== 5) console.error(`Expected five ClickHouse queries, got ${queryCount}`);
     if (serverError !== null) console.error(`Unexpected ClickHouse peer socket error: ${serverError.code}`);
     process.exitCode = status || 1;
   }
@@ -565,8 +585,8 @@ async function runMeiliIntegration() {
   }
 }
 
-function postgresTestCertificate() {
-  const directory = mkdtempSync(path.join(os.tmpdir(), 'gotro-pg-tls-'));
+function testCertificate(service) {
+  const directory = mkdtempSync(path.join(os.tmpdir(), `gotro-${service}-tls-`));
   const keyPath = path.join(directory, 'server.key');
   const certificatePath = path.join(directory, 'server.pem');
   const generated = spawnSync('openssl', [
@@ -576,7 +596,7 @@ function postgresTestCertificate() {
   ], { encoding: 'utf8' });
   if (generated.status !== 0) {
     rmSync(directory, { recursive: true, force: true });
-    throw new Error(`Could not create the temporary PostgreSQL TLS test certificate: ${generated.error?.message ?? generated.stderr}`);
+    throw new Error(`Could not create the temporary ${service} TLS test certificate: ${generated.error?.message ?? generated.stderr}`);
   }
   return { directory, keyPath, certificatePath };
 }
@@ -596,7 +616,7 @@ async function runPostgresIntegration() {
     message('Z', Buffer.from('I')),
   ]);
   const tlsCounts = { sslRequest: 0, handshake: 0, startup: 0 };
-  const certificate = postgresTestCertificate();
+  const certificate = testCertificate('postgres');
   const tlsContext = nodeTls.createSecureContext({
     key: readFileSync(certificate.keyPath),
     cert: readFileSync(certificate.certificatePath),
