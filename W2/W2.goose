@@ -3,6 +3,7 @@ import A from "../A";
 import json;
 import hash from "github.com/kaitk/goose-hash@v0.0.4";
 import http from "github.com/kaitk/goose-http@v0.5.10";
+import M from "../M";
 import S from "../S";
 
 namespace W2;
@@ -411,6 +412,89 @@ fn RequestFieldBool(req: const http::Request&, input: ParsedRequestInput&, field
         if string_ok { return parse_bool_value(text); }
     }
     return parse_bool_value(RequestFieldString(req, input, field));
+}
+
+// RequestFieldJsonNode returns a field's JSON node using its json tag. It
+// exposes nested objects and arrays for handlers that need application types
+// not represented by W2's scalar readers.
+fn RequestFieldJsonNode(input: ParsedRequestInput&, field: StructField) -> json::Node? {
+    if !input.json_body || !input.json_valid || input.json_nodes.len == 0 { return null; }
+    let json_name, json_ok = field_input_name(field, "json");
+    if !json_ok { return null; }
+    return json::member(input.json_nodes[0], json_name);
+}
+
+fn RequestFieldStringArray(input: ParsedRequestInput&, field: StructField, values: const u8[:][>..]&) -> bool {
+    values = [];
+    let node = RequestFieldJsonNode(input, field);
+    guard node else { return false; }
+    match node.val { Arr => {}, _ => { return false; } }
+    var valid = true;
+    json::each(node) { item =>
+        let value, ok = json::as_string(item);
+        if ok { values.push(value); } else { valid = false; }
+    };
+    if !valid { values = []; }
+    return valid;
+}
+
+fn RequestFieldIntArray(input: ParsedRequestInput&, field: StructField, values: i64[>..]&) -> bool {
+    values = [];
+    let node = RequestFieldJsonNode(input, field);
+    guard node else { return false; }
+    match node.val { Arr => {}, _ => { return false; } }
+    var valid = true;
+    json::each(node) { item =>
+        let value, ok = json::as_i64(item);
+        if ok { values.push(value); } else { valid = false; }
+    };
+    if !valid { values = []; }
+    return valid;
+}
+
+fn RequestFieldFloatArray(input: ParsedRequestInput&, field: StructField, values: f64[>..]&) -> bool {
+    values = [];
+    let node = RequestFieldJsonNode(input, field);
+    guard node else { return false; }
+    match node.val { Arr => {}, _ => { return false; } }
+    var valid = true;
+    json::each(node) { item =>
+        let value, ok = json::as_f64(item);
+        if ok { values.push(value); } else { valid = false; }
+    };
+    if !valid { values = []; }
+    return valid;
+}
+
+fn RequestFieldBoolArray(input: ParsedRequestInput&, field: StructField, values: bool[>..]&) -> bool {
+    values = [];
+    let node = RequestFieldJsonNode(input, field);
+    guard node else { return false; }
+    match node.val { Arr => {}, _ => { return false; } }
+    var valid = true;
+    json::each(node) { item =>
+        let value, ok = json::as_bool(item);
+        if ok { values.push(value); } else { valid = false; }
+    };
+    if !valid { values = []; }
+    return valid;
+}
+
+fn RequestFieldStringMap(
+    input:  ParsedRequestInput&, field: StructField,
+    values: dictionary<const u8[:], const u8[:]>&,
+) -> bool {
+    M::Clear(values);
+    let node = RequestFieldJsonNode(input, field);
+    guard node else { return false; }
+    match node.val { Obj => {}, _ => { return false; } }
+    var valid = true;
+    json::each(node) { item =>
+        let value, ok = json::as_string(item);
+        if ok { M::Set(values, item.key, value); } else { valid = false; }
+    };
+    if !valid { M::Clear(values); }
+    return valid;
 }
 
 fn RequestInputString(req: const http::Request&, body: const u8[:], name: const u8[:]) -> u8[>..] {
