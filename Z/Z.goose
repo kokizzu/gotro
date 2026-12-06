@@ -2,89 +2,91 @@ import std;
 import dictionary;
 import L from "../L";
 import M from "../M";
-import os;
 
 namespace Z;
 
-struct TemplateChain {
-    source:       u8[varint],
-    filename:     u8[varint],
-    auto_refresh: bool = false,
-    print_debug:  bool = false,
-    in_memory:    bool = false,
+struct TemplateSegment {
+    part_start: i64,
+    part_end:   i64,
+    key_start:  i64,
+    key_end:    i64,
 }
+
+// The cache is one growable tail: source bytes followed by four i64 offsets
+// per segment. Keeping it in one buffer lets Goose refresh a chain in place.
+struct TemplateChain {
+    filename_len:  i64  = 0,
+    modified_ns:   i64  = 0,
+    source_len:    i64  = 0,
+    segment_count: i64  = 0,
+    auto_refresh:  bool = false,
+    print_debug:   bool = false,
+    in_memory:     bool = false,
+    cache:         u8[>..],
+}
+
+extern fn gotro_z_file_mtime_ns(path: const u8[:], modified_ns: i64&) -> i32;
 
 fn FromString(template: u8[:]) -> TemplateChain {
     return FromString(template, false);
 }
 
 fn FromString(template: u8[:], print_debug: bool) -> TemplateChain {
-    return TemplateChain {
-        source:      template,
-        filename:    template,
-        print_debug: print_debug,
-        in_memory:   true,
+    var chain = TemplateChain {
+        filename_len: template.len,
+        print_debug:  print_debug,
+        in_memory:    true,
+        cache:        [],
     };
+    chain.cache.append(template);
+    chain.cache.push(0);
+    set_template(chain, template, 0);
+    return chain;
 }
 
 fn ParseTemplate(chain: TemplateChain&, source: u8[:]) -> TemplateChain {
-    return TemplateChain {
-        source:       source,
-        filename:     copy(chain.filename),
-        auto_refresh: chain.auto_refresh,
-        print_debug:  chain.print_debug,
-        in_memory:    chain.in_memory,
-    };
+    var updated = copy(chain);
+    set_template(updated, source, chain.modified_ns);
+    return updated;
 }
 
 fn ParseFile(auto_refresh: bool, print_debug: bool, filename: u8[:]) -> TemplateChain, bool {
-    var source: u8[>..] = [];
-    if !read_file(filename, source) {
-        return TemplateChain { filename: filename, .. }, false;
-    }
-    return TemplateChain {
-        source:       source,
-        filename:     filename,
+    var chain = TemplateChain {
+        filename_len: filename.len,
         auto_refresh: auto_refresh,
         print_debug:  print_debug,
-    }, true;
+        cache:        [],
+    };
+    chain.cache.append(filename);
+    chain.cache.push(0);
+    let modified_ns, stat_ok = file_mtime_ns(chain.cache[..chain.filename_len + 1]);
+    if !stat_ok { return chain, false; }
+    var source: u8[>..] = [];
+    if !read_file(chain.cache[..chain.filename_len], source) { return chain, false; }
+    set_template(chain, source, modified_ns);
+    return chain, true;
 }
 
 fn Reload(chain: TemplateChain&) -> TemplateChain, bool {
     if chain.in_memory { return copy(chain), true; }
+    let filename = chain.cache[..chain.filename_len];
+    let modified_ns, stat_ok = file_mtime_ns(chain.cache[..chain.filename_len + 1]);
+    if !stat_ok { return copy(chain), false; }
+    if modified_ns == chain.modified_ns { return copy(chain), true; }
+    var updated = copy(chain);
     var source: u8[>..] = [];
-    if !read_file(chain.filename, source) { return copy(chain), false; }
-    return TemplateChain {
-        source:       source,
-        filename:     copy(chain.filename),
-        auto_refresh: chain.auto_refresh,
-        print_debug:  chain.print_debug,
-    }, true;
+    if !read_file(filename, source) { return copy(chain), false; }
+    set_template(updated, source, modified_ns);
+    return updated, true;
 }
 
 fn Print(chain: TemplateChain&) {
-    L::Print(chain.source);
+    L::Print(chain.cache[chain.filename_len + 1..chain.filename_len + 1 + chain.source_len]);
 }
 
-// Render expands #{key} markers from a typed string dictionary. A missing
-// value leaves the trimmed key text in the output, matching Gotro's renderer.
 fn Render(template: u8[:], values: dictionary<const u8[:], const u8[:]>&) -> u8[>..] {
-    var result: u8[>..] = [];
-    var offset = 0;
-    while offset < template.len {
-        let key_start, key_end, token_end, found = marker_at(template, offset);
-        if !found {
-            result.push(template[offset]);
-            offset += 1;
-            continue;
-        }
-        let key = trim(template[key_start..key_end]);
-        let value = values.get(key);
-        if value { result.append(value); }
-        else { result.append(key); }
-        offset = token_end;
-    }
-    return result;
+    var chain = FromString(template);
+    return render_chain(chain, values);
 }
 
 fn Str(template: u8[:], values: dictionary<const u8[:], const u8[:]>&) -> u8[>..] {
@@ -93,10 +95,14 @@ fn Str(template: u8[:], values: dictionary<const u8[:], const u8[:]>&) -> u8[>..
 
 fn Render(chain: TemplateChain&, values: dictionary<const u8[:], const u8[:]>&) -> u8[>..] {
     if chain.auto_refresh && !chain.in_memory {
-        let refreshed, ok = Reload(chain);
-        if ok { return render_chain(refreshed, refreshed.source, values); }
+        let filename = chain.cache[..chain.filename_len];
+        let modified_ns, stat_ok = file_mtime_ns(chain.cache[..chain.filename_len + 1]);
+        if stat_ok && modified_ns != chain.modified_ns {
+            var source: u8[>..] = [];
+            if read_file(filename, source) { set_template(chain, source, modified_ns); }
+        }
     }
-    return render_chain(chain, chain.source, values);
+    return render_chain(chain, values);
 }
 
 fn Str(chain: TemplateChain&, values: dictionary<const u8[:], const u8[:]>&) -> u8[>..] {
@@ -114,28 +120,123 @@ fn RenderFile(path: u8[:], values: dictionary<const u8[:], const u8[:]>&) -> u8[
     return Render(template, values), true;
 }
 
-fn render_chain(chain: TemplateChain&, source: u8[:], values: dictionary<const u8[:], const u8[:]>&) -> u8[>..] {
-    let result = Render(source, values);
-    if !chain.print_debug { return result; }
+fn set_template(chain: TemplateChain&, source: u8[:], modified_ns: i64) {
+    let segments = parse_template(source);
+    var filename: u8[>..] = [];
+    filename.append(chain.cache[..chain.filename_len + 1]);
+    chain.cache.clear();
+    chain.cache.append(filename);
+    chain.cache.append(source);
+    for segment in segments {
+        append_cache_i64(chain, segment.part_start);
+        append_cache_i64(chain, segment.part_end);
+        append_cache_i64(chain, segment.key_start);
+        append_cache_i64(chain, segment.key_end);
+    }
+    chain.source_len = source.len;
+    chain.segment_count = segments.len;
+    chain.modified_ns = modified_ns;
+}
+
+fn append_cache_i64(chain: TemplateChain&, value: i64) {
+    let bits = value as! u64;
+    for byte in 8 { chain.cache.push((bits >> (byte * 8)) as! u8); }
+}
+
+fn cache_i64(chain: TemplateChain&, offset: i64) -> i64 {
+    var bits: u64 = 0;
+    for byte in 8 { bits |= (chain.cache[offset + byte] as u64) << (byte * 8); }
+    return bits as! i64;
+}
+
+fn parse_template(template: u8[:]) -> TemplateSegment[>..] {
+    var segments: TemplateSegment[>..] = [];
+    var part_start = 0;
+    var offset = 0;
+    while offset < template.len {
+        let key_start, key_end, token_end, found = marker_at(template, offset);
+        if !found {
+            offset += 1;
+            continue;
+        }
+        var trimmed_start = key_start;
+        var trimmed_end = key_end;
+        while trimmed_start < trimmed_end && is_space(template[trimmed_start]) { trimmed_start += 1; }
+        while trimmed_end > trimmed_start && is_space(template[trimmed_end - 1]) { trimmed_end -= 1; }
+        segments.push(TemplateSegment {
+            part_start: part_start,
+            part_end:   offset,
+            key_start:  trimmed_start,
+            key_end:    trimmed_end,
+        });
+        part_start = token_end;
+        offset = token_end;
+    }
+    segments.push(TemplateSegment {
+        part_start: part_start,
+        part_end:   template.len,
+        key_start:  -1,
+        key_end:    -1,
+    });
+    return segments;
+}
+
+fn file_mtime_ns(path: u8[:]) -> i64, bool {
+    var modified_ns = 0;
+    if gotro_z_file_mtime_ns(path, modified_ns) != 1 { return 0, false; }
+    return modified_ns, true;
+}
+
+fn render_chain(chain: TemplateChain&, values: dictionary<const u8[:], const u8[:]>&) -> u8[>..] {
+    let source = chain.cache[chain.filename_len + 1..chain.filename_len + 1 + chain.source_len];
+    var result: u8[>..] = [];
+    var record = chain.filename_len + 1 + chain.source_len;
+    if !chain.print_debug {
+        for _ in chain.segment_count {
+            let part_start = cache_i64(chain, record);
+            let part_end = cache_i64(chain, record + 8);
+            let key_start = cache_i64(chain, record + 16);
+            let key_end = cache_i64(chain, record + 24);
+            record += 32;
+            result.append(source[part_start..part_end]);
+            if key_start < 0 { continue; }
+            let key = source[key_start..key_end];
+            let value = values.get(key);
+            if value { result.append(value); }
+            else { result.append(key); }
+        }
+        return result;
+    }
 
     var used = dictionary<const u8[:], bool> {};
     var missing = dictionary<const u8[:], bool> {};
-    var offset = 0;
-    while offset < source.len {
-        let key_start, key_end, token_end, found = marker_at(source, offset);
-        if !found { offset += 1; continue; }
-        let key = trim(source[key_start..key_end]);
-        if values.get(key) { used.insert(key, true); }
-        else { missing.insert(key, true); }
-        offset = token_end;
+    for _ in chain.segment_count {
+        let part_start = cache_i64(chain, record);
+        let part_end = cache_i64(chain, record + 8);
+        let key_start = cache_i64(chain, record + 16);
+        let key_end = cache_i64(chain, record + 24);
+        record += 32;
+        result.append(source[part_start..part_end]);
+        if key_start < 0 { continue; }
+        let key = source[key_start..key_end];
+        let value = values.get(key);
+        if value {
+            result.append(value);
+            if chain.print_debug { used.insert(key, true); }
+        } else {
+            result.append(key);
+            if chain.print_debug { missing.insert(key, true); }
+        }
     }
-
-    let missing_keys = M::SortedStringKeys(missing);
-    for key in missing_keys { L::Print(str("Template parameter not found on ", chain.filename, ": ", key)); }
-    let value_keys = M::SortedStringKeys(values);
-    for key in value_keys {
-        let was_used = used.get(key);
-        if !was_used { L::Print(str("Unused template parameter on ", chain.filename, ": ", key)); }
+    if chain.print_debug {
+        let missing_keys = M::SortedStringKeys(missing);
+        let filename = chain.cache[..chain.filename_len];
+        for key in missing_keys { L::Print(str("Template parameter not found on ", filename, ": ", key)); }
+        let value_keys = M::SortedStringKeys(values);
+        for key in value_keys {
+            let was_used = used.get(key);
+            if !was_used { L::Print(str("Unused template parameter on ", filename, ": ", key)); }
+        }
     }
     return result;
 }

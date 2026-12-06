@@ -72,5 +72,20 @@ fn main() {
     let missing_result, missing_ok = Z::RenderFile(str(path, ".missing"), values);
     assert(!missing_ok && missing_result.len == 0);
 
+    let refresh_path = str("/tmp/gotro-goose-auto-refresh-", time_ns(), ".txt");
+    assert(L::CreateFile(refresh_path, "old #{name}"));
+    let parsed_auto_chain, parsed_auto_ok = Z::ParseFile(true, false, refresh_path);
+    assert(parsed_auto_ok);
+    var refresh_chain = parsed_auto_chain;
+    assert(Z::Render(refresh_chain, values) == "old Tzuyu");
+    sleep_ms(5);
+    assert(L::CreateFile(refresh_path, "new #{name}"));
+    assert(Z::Render(refresh_chain, values) == "new Tzuyu");
+    sleep_ms(5);
+    assert(L::CreateFile(refresh_path, "latest #{name}"));
+    assert(Z::Render(refresh_chain, values) == "latest Tzuyu");
+    assert(delete_file(refresh_path));
+    assert(Z::Render(refresh_chain, values) == "latest Tzuyu");
+
     print("Gotro Goose Z template tests: ok");
 }

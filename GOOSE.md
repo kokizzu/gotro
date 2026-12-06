@@ -38,12 +38,13 @@ CLI.
 | `W2` | Typed route descriptors, HTTP route matching and parameter extraction using `goose-http` v0.5.10, Goose HTTP server source generation, CLI dispatch source generation, API JavaScript docs, and GraphQL SDL generation | Route/model metadata, call dependencies, errors, statistics, and handler names are provided explicitly because Goose has no Go AST/reflection equivalent. Generated handlers receive the raw request, body, response, and matched router. GraphQL runtime/resolvers and Go/Fiber domain invocation remain application-owned. |
 | `W` | Not ported | HTTP requests/responses, Fiber server and middleware, sessions, and mail transport depend on runtime services and libraries unavailable in this Goose subset. |
 | `X` | Statically typed scalar conversions and JSON output | Go's `any` type inspection, reflection, and arbitrary container conversions are not ported. |
-| `Z` | `TemplateChain` construction from strings or files, reparsing from a source string, explicit reload, rendering and byte-buffer helpers for `#{key}`, `/*!key*/`, `[/*key*/]`, and `{/*key*/}` markers, plus stateless file rendering with typed string dictionaries | Auto-refresh checks the file on each render instead of comparing modification times. Dynamic `any` template values remain unsupported. |
+| `Z` | `TemplateChain` construction from strings or files, cached marker offsets for `#{key}`, `/*!key*/`, `[/*key*/]`, and `{/*key*/}`, explicit reload, and auto-refresh based on file modification time; typed string dictionary rendering and stateless file rendering | The cache is stored in one growable byte buffer and updated in place. Auto-refresh stats on each render but reads and reparses only when the mtime changes. Dynamic `any` template values remain unsupported. |
 
 The remaining Go-only exports depend on facilities outside this typed subset:
 database and web services, reflection-based ORM and struct conversion, dynamic
 `any` JSON/MessagePack decoding, caller/process introspection, AES and password
-hashing, XXH3, and cached template chains.
+hashing, XXH3, and dynamic template values; Goose templates use typed string
+maps.
 
 The Goose W2 port uses the HTTP/router API in `github.com/kaitk/goose-http`
 `v0.5.10`, the same pinned version used by the local WebSocket benchmark. Unlike
@@ -86,11 +87,21 @@ non-string entries, malformed input, and trailing data.
 
 `Z::FromString` and `Z::ParseFile` create template chains; `Z::ParseTemplate`
 returns a rebuilt chain with replacement source, and `Z::Reload` returns the
-latest chain and a success flag. Goose freezes variable-sized values after
-construction, so reparsing is expressed as a returned chain rather than an
-in-place mutation. In-memory chains reload as themselves.
-File-backed chains with auto-refresh enabled read their file before each render.
+latest chain and a success flag. The chain stores its filename, source, and
+compiled spans in one resizable cache buffer, so auto-refresh can replace that
+buffer in place while preserving Goose's frozen variable-size field rules.
+In-memory chains reload as themselves.
+File-backed chains with auto-refresh enabled compare the file mtime on each
+render and read/reparse only when it changes. A small `Z/zmtime.c` sidecar
+provides the metadata lookup because the Goose standard `os` API does not yet
+expose file timestamps. Parsed literal/key spans are cached and reused across
+renders.
 `print_debug` reports missing and unused parameter names through `L::Print`.
+On this Linux machine with Goose v2026.5 JIT, a warm 2,000-iteration run over
+a 32-marker template measured about 7.87 µs/render for the previous marker scan
+and 4.78 µs/render for cached spans. For file-backed rendering, read+scan was
+12.19 µs/render versus 6.10 µs/render with the mtime check and cache. These are
+single-run local measurements, not portable performance guarantees.
 
 `A::StringList` stores length-prefixed UTF-8 byte strings in one growable byte
 buffer because Goose does not allow nested growable arrays. The Go APIs and
