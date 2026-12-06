@@ -5,6 +5,16 @@
 
 ## Usage
 
+#### Goose MessagePack builder
+
+`MsgpAppendArrayHeader`, `MsgpAppendMapHeader`, `MsgpAppendNil`,
+`MsgpAppendBool`, `MsgpAppendInt`, `MsgpAppendUInt`, `MsgpAppendFloat64`,
+`MsgpAppendString`, `MsgpAppendBinary`, and `MsgpAppendExtension` append one
+typed MessagePack value to a caller-owned byte buffer. Compose the headers and
+values to encode nested arrays and maps, then read them with `MsgpDecodeTree`.
+The builder avoids runtime `any` and reflection; the tree borrows payload bytes
+from the encoded source.
+
 ```go
 const MaxStrLenCB63 = 11
 ```

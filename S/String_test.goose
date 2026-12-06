@@ -370,6 +370,44 @@ fn main() {
     let _, invalid_marker_msgpack_ok = S::MsgpValueEnd(invalid_marker_msgpack, 0);
     assert(!invalid_marker_msgpack_ok);
 
+    var encoded_msgpack: u8[>..] = [];
+    S::MsgpAppendMapHeader(encoded_msgpack, 3);
+    S::MsgpAppendString(encoded_msgpack, "answer");
+    S::MsgpAppendInt(encoded_msgpack, 42);
+    S::MsgpAppendString(encoded_msgpack, "values");
+    S::MsgpAppendArrayHeader(encoded_msgpack, 5);
+    S::MsgpAppendNil(encoded_msgpack);
+    S::MsgpAppendBool(encoded_msgpack, true);
+    S::MsgpAppendFloat64(encoded_msgpack, 1.5);
+    S::MsgpAppendBinary(encoded_msgpack, "\xA0\xFF");
+    S::MsgpAppendExtension(encoded_msgpack, 5, "\xAA\xBB");
+    S::MsgpAppendString(encoded_msgpack, "wide");
+    S::MsgpAppendUInt(encoded_msgpack, 18446744073709551615);
+    let writer_tree, writer_tree_ok = S::MsgpDecodeTree(encoded_msgpack);
+    assert(writer_tree_ok && writer_tree.nodes.len == 12);
+    let answer_node, answer_node_ok = S::MsgpTreeMapValue(writer_tree, 0, "answer");
+    let answer_value, answer_value_ok = S::MsgpTreeAsInt(writer_tree, answer_node);
+    assert(answer_node_ok && answer_value_ok && answer_value == 42);
+    let values_node, values_node_ok = S::MsgpTreeMapValue(writer_tree, 0, "values");
+    let nil_node, nil_node_ok = S::MsgpTreeChild(writer_tree, values_node, 0);
+    let bool_node, bool_node_ok = S::MsgpTreeChild(writer_tree, values_node, 1);
+    let float_node, float_node_ok = S::MsgpTreeChild(writer_tree, values_node, 2);
+    let bytes_node, bytes_node_ok = S::MsgpTreeChild(writer_tree, values_node, 3);
+    let extension_node, extension_node_ok = S::MsgpTreeChild(writer_tree, values_node, 4);
+    let encoded_bool, encoded_bool_ok = S::MsgpTreeAsBool(writer_tree, bool_node);
+    let encoded_float, encoded_float_ok = S::MsgpTreeAsFloat(writer_tree, float_node);
+    let encoded_bytes, encoded_bytes_ok = S::MsgpTreeAsBytes(writer_tree, bytes_node);
+    let encoded_extension, encoded_extension_ok = S::MsgpTreeValue(writer_tree, extension_node);
+    assert(values_node_ok && nil_node_ok && S::MsgpTreeIsNil(writer_tree, nil_node));
+    assert(bool_node_ok && encoded_bool_ok && encoded_bool);
+    assert(float_node_ok && encoded_float_ok && encoded_float == 1.5);
+    assert(bytes_node_ok && encoded_bytes_ok && encoded_bytes == "\xA0\xFF");
+    assert(extension_node_ok && encoded_extension_ok && encoded_extension.kind == S::MSGP_EXTENSION);
+    assert(encoded_extension.extension_type == 5 && writer_tree.source[encoded_extension.bytes_start..encoded_extension.bytes_start + encoded_extension.bytes_len] == "\xAA\xBB");
+    let wide_node, wide_node_ok = S::MsgpTreeMapValue(writer_tree, 0, "wide");
+    let wide_value, wide_value_ok = S::MsgpTreeAsUInt(writer_tree, wide_node);
+    assert(wide_node_ok && wide_value_ok && wide_value == 18446744073709551615);
+
     let tree_msgpack: u8[31] = [
         0x83,
         0xA4, 'n', 'a', 'm', 'e', 0xA3, 'A', 'd', 'a',

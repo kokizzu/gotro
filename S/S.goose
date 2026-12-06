@@ -618,6 +618,94 @@ fn JsonToStrStrMap(text: u8[:], backing: u8[>..]&) -> dictionary<const u8[:], co
     return result;
 }
 
+// MessagePack append helpers build nested values from statically typed data.
+// The destination remains caller-owned so arrays and maps can be composed.
+fn MsgpAppendArrayHeader(out: u8[>..]&, count: i64) {
+    A::msgpack_array_header(out, count);
+}
+
+fn MsgpAppendMapHeader(out: u8[>..]&, count: i64) {
+    msgp_append_map_header(out, count);
+}
+
+fn MsgpAppendNil(out: u8[>..]&) { out.push(0xC0); }
+
+fn MsgpAppendBool(out: u8[>..]&, value: bool) {
+    out.push(if value { 0xC3 } else { 0xC2 });
+}
+
+fn MsgpAppendInt(out: u8[>..]&, value: i64) {
+    A::msgpack_int(out, value);
+}
+
+fn MsgpAppendUInt(out: u8[>..]&, value: u64) {
+    A::msgpack_uint(out, value);
+}
+
+fn MsgpAppendFloat64(out: u8[>..]&, value: f64) {
+    out.push(0xCB);
+    binary::write_f64be(out, value);
+}
+
+fn MsgpAppendString(out: u8[>..]&, value: const u8[:]) {
+    A::msgpack_string(out, value);
+}
+
+fn MsgpAppendBinary(out: u8[>..]&, value: const u8[:]) {
+    let length = value.len;
+    assert(length <= 0xFFFFFFFF);
+    if length <= 0xFF {
+        out.push(0xC4);
+        out.push(length as! u8);
+    } else if length <= 0xFFFF {
+        out.push(0xC5);
+        binary::write_u16be(out, length as! u16);
+    } else {
+        out.push(0xC6);
+        binary::write_u32be(out, length as! u32);
+    }
+    out.append(value);
+}
+
+fn MsgpAppendExtension(out: u8[>..]&, extension_type: i8, value: const u8[:]) {
+    let length = value.len;
+    assert(length <= 0xFFFFFFFF);
+    if length == 1 {
+        out.push(0xD4);
+    } else if length == 2 {
+        out.push(0xD5);
+    } else if length == 4 {
+        out.push(0xD6);
+    } else if length == 8 {
+        out.push(0xD7);
+    } else if length == 16 {
+        out.push(0xD8);
+    } else if length <= 0xFF {
+        out.push(0xC7);
+        out.push(length as! u8);
+    } else if length <= 0xFFFF {
+        out.push(0xC8);
+        binary::write_u16be(out, length as! u16);
+    } else {
+        out.push(0xC9);
+        binary::write_u32be(out, length as! u32);
+    }
+    out.push(extension_type as! u8);
+    out.append(value);
+}
+
+fn msgp_append_map_header(out: u8[>..]&, count: i64) {
+    assert(count >= 0 && count <= 0xFFFFFFFF);
+    if count <= 15 { out.push(0x80 | (count as! u8)); }
+    else if count <= 0xFFFF {
+        out.push(0xDE);
+        binary::write_u16be(out, count as! u16);
+    } else {
+        out.push(0xDF);
+        binary::write_u32be(out, count as! u32);
+    }
+}
+
 fn MsgpAsIntArr(text: u8[:]) -> i64[>..], bool {
     let count, start, header_ok = msgp_array_header(text);
     if !header_ok || count > text.len - start { return [], false; }
