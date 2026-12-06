@@ -2,6 +2,7 @@ import std;
 import dictionary;
 import L from "../L";
 import M from "../M";
+import X from "../X";
 
 namespace Z;
 
@@ -84,16 +85,16 @@ fn Print(chain: TemplateChain&) {
     L::Print(chain.cache[chain.filename_len + 1..chain.filename_len + 1 + chain.source_len]);
 }
 
-fn Render(template: u8[:], values: dictionary<const u8[:], const u8[:]>&) -> u8[>..] {
+fn Render<V>(template: u8[:], values: dictionary<const u8[:], V>&) -> u8[>..] {
     var chain = FromString(template);
     return render_chain(chain, values);
 }
 
-fn Str(template: u8[:], values: dictionary<const u8[:], const u8[:]>&) -> u8[>..] {
+fn Str<V>(template: u8[:], values: dictionary<const u8[:], V>&) -> u8[>..] {
     return Render(template, values);
 }
 
-fn Render(chain: TemplateChain&, values: dictionary<const u8[:], const u8[:]>&) -> u8[>..] {
+fn Render<V>(chain: TemplateChain&, values: dictionary<const u8[:], V>&) -> u8[>..] {
     if chain.auto_refresh && !chain.in_memory {
         let filename = chain.cache[..chain.filename_len];
         let modified_ns, stat_ok = file_mtime_ns(chain.cache[..chain.filename_len + 1]);
@@ -105,15 +106,15 @@ fn Render(chain: TemplateChain&, values: dictionary<const u8[:], const u8[:]>&) 
     return render_chain(chain, values);
 }
 
-fn Str(chain: TemplateChain&, values: dictionary<const u8[:], const u8[:]>&) -> u8[>..] {
+fn Str<V>(chain: TemplateChain&, values: dictionary<const u8[:], V>&) -> u8[>..] {
     return Render(chain, values);
 }
 
-fn ByteBuffer(chain: TemplateChain&, values: dictionary<const u8[:], const u8[:]>&) -> u8[>..] {
+fn ByteBuffer<V>(chain: TemplateChain&, values: dictionary<const u8[:], V>&) -> u8[>..] {
     return Render(chain, values);
 }
 
-fn RenderFile(path: u8[:], values: dictionary<const u8[:], const u8[:]>&) -> u8[>..], bool {
+fn RenderFile<V>(path: u8[:], values: dictionary<const u8[:], V>&) -> u8[>..], bool {
     if !L::FileExists(path) { return [], false; }
     var template: u8[>..] = [];
     if !read_file(path, template) { return [], false; }
@@ -187,7 +188,7 @@ fn file_mtime_ns(path: u8[:]) -> i64, bool {
     return modified_ns, true;
 }
 
-fn render_chain(chain: TemplateChain&, values: dictionary<const u8[:], const u8[:]>&) -> u8[>..] {
+fn render_chain<V>(chain: TemplateChain&, values: dictionary<const u8[:], V>&) -> u8[>..] {
     let source = chain.cache[chain.filename_len + 1..chain.filename_len + 1 + chain.source_len];
     var result: u8[>..] = [];
     var record = chain.filename_len + 1 + chain.source_len;
@@ -202,7 +203,7 @@ fn render_chain(chain: TemplateChain&, values: dictionary<const u8[:], const u8[
             if key_start < 0 { continue; }
             let key = source[key_start..key_end];
             let value = values.get(key);
-            if value { result.append(value); }
+            if value { result.append(template_value_to_text(value)); }
             else { result.append(key); }
         }
         return result;
@@ -221,7 +222,7 @@ fn render_chain(chain: TemplateChain&, values: dictionary<const u8[:], const u8[
         let key = source[key_start..key_end];
         let value = values.get(key);
         if value {
-            result.append(value);
+            result.append(template_value_to_text(value));
             if chain.print_debug { used.insert(key, true); }
         } else {
             result.append(key);
@@ -240,6 +241,12 @@ fn render_chain(chain: TemplateChain&, values: dictionary<const u8[:], const u8[
     }
     return result;
 }
+
+fn template_value_to_text(value: const u8[:]) -> u8[>..] { return str(value); }
+fn template_value_to_text(value: i64) -> u8[>..] { return X::ToS(value); }
+fn template_value_to_text(value: u64) -> u8[>..] { return X::ToS(value); }
+fn template_value_to_text(value: f64) -> u8[>..] { return X::ToS(value); }
+fn template_value_to_text(value: bool) -> u8[>..] { return X::ToS(value); }
 
 fn marker_at(template: u8[:], start: i64) -> i64, i64, i64, bool {
     var kind = 0;

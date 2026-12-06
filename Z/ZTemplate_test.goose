@@ -1,9 +1,13 @@
 import std;
 import dictionary;
 import A from "../A";
+import B from "../B";
+import F from "../F";
+import I from "../I";
 import L from "../L";
 import M from "../M";
 import Z from "../Z";
+import X from "../X";
 import hash from "github.com/kaitk/goose-hash@v0.0.4";
 import S from "../S";
 
@@ -18,6 +22,19 @@ fn main() {
     assert(Z::Render("#{name", values) == "#{name");
     assert(Z::Render("#{name} and #{name}", values) == "Tzuyu and Tzuyu");
     assert(Z::Render("#{age}", values) == "21");
+    var int_values = dictionary<const u8[:], i64> {};
+    int_values.insert("count", -42);
+    assert(Z::Render("count=#{count}", int_values) == "count=-42");
+    var uint_values = dictionary<const u8[:], u64> {};
+    uint_values.insert("count", 18446744073709551615);
+    assert(Z::Str("count=#{count}", uint_values) == "count=18446744073709551615");
+    var float_values = dictionary<const u8[:], f64> {};
+    float_values.insert("ratio", 1.25);
+    assert(Z::Render("ratio=#{ratio}", float_values) == "ratio=1.25");
+    var bool_values = dictionary<const u8[:], bool> {};
+    bool_values.insert("enabled", true);
+    let typed_chain = Z::FromString("enabled=#{enabled}");
+    assert(Z::ByteBuffer(typed_chain, bool_values) == "enabled=true");
     assert(Z::Render("#{this_key_is_longer_than_the_supported_thirty_two_character_limit}", values) == "#{this_key_is_longer_than_the_supported_thirty_two_character_limit}");
     assert(Z::Render("literal {name} and broken {/*name*/x}", values) == "literal {name} and broken {/*name*/x}");
     var memory_chain = Z::FromString("hello #{name}");
@@ -65,6 +82,9 @@ fn main() {
     assert(reload_ok && Z::Str(reloaded_chain, values) == "bye Tzuyu");
     let file_result, file_ok = Z::RenderFile(path, values);
     assert(file_ok && file_result == "bye Tzuyu");
+    assert(L::CreateFile(path, "count #{count}"));
+    let int_file_result, int_file_ok = Z::RenderFile(path, int_values);
+    assert(int_file_ok && int_file_result == "count -42");
     assert(delete_file(path));
     let failed_reload, failed_reload_ok = Z::Reload(reloaded_chain);
     assert(!failed_reload_ok && Z::Str(failed_reload, values) == "bye Tzuyu");
