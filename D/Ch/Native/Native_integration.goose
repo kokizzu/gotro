@@ -1,8 +1,13 @@
 import std;
+import A from "../../../A";
+import F from "../../../F";
+import L from "../../../L";
+import os;
 import http from "github.com/kaitk/goose-http@v0.5.10";
 import tls from "github.com/kaitk/goose-tls@v0.0.6";
 import http.socket;
 import Native from "../Native";
+import T from "../../../T";
 
 fn main() {
     var port_text: u8[>..] = [];
@@ -108,10 +113,11 @@ fn main() {
         Native::ClickHouseNativeParameterUInt64("unsigned", 18446744073709551615),
         Native::ClickHouseNativeParameterBool("enabled", true),
         Native::ClickHouseNativeParameterFloat64("ratio", -12.5),
+        Native::ClickHouseNativeParameterDateTimeUTC("timestamp", 0, 123456789, 3),
     ];
     let typed_options_error = Native::ClickHouseNativeQueryWithOptions(
         client,
-        "SELECT {signed:Int64}, {unsigned:UInt64}, {enabled:Bool}, {ratio:Float64}",
+        "SELECT {signed:Int64}, {unsigned:UInt64}, {enabled:Bool}, {ratio:Float64}, {timestamp:DateTime64(3)}",
         settings,
         typed_parameters,
         result,

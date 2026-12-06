@@ -1,4 +1,5 @@
 import std;
+import T from "../../../T";
 import http from "github.com/kaitk/goose-http@v0.5.10";
 import http.socket;
 
@@ -28,22 +29,23 @@ struct ClickHouseNativeClient {
     last_error: u8[>..] = [],
 }
 
-const ClickHouseNativeCellSigned:           u8  = 1;
-const ClickHouseNativeCellUnsigned:         u8  = 2;
-const ClickHouseNativeCellBool:             u8  = 3;
-const ClickHouseNativeCellString:           u8  = 4;
-const ClickHouseNativeCellFloat32Bits:      u8  = 5;
-const ClickHouseNativeCellFloat64Bits:      u8  = 6;
-const ClickHouseNativeCellNull:             u8  = 7;
-const ClickHouseNativeMaxResultCells:       u64 = 10000000;
-const ClickHouseNativeMaxResultText:        u64 = 67108864;
-const ClickHouseNativeSettingFlagImportant: u64 = 1;
-const ClickHouseNativeSettingFlagCustom:    u64 = 2;
-const ClickHouseNativeParameterKindString:  u8  = 0;
-const ClickHouseNativeParameterKindInt64:   u8  = 1;
-const ClickHouseNativeParameterKindUInt64:  u8  = 2;
-const ClickHouseNativeParameterKindBool:    u8  = 3;
-const ClickHouseNativeParameterKindFloat64: u8  = 4;
+const ClickHouseNativeCellSigned:               u8  = 1;
+const ClickHouseNativeCellUnsigned:             u8  = 2;
+const ClickHouseNativeCellBool:                 u8  = 3;
+const ClickHouseNativeCellString:               u8  = 4;
+const ClickHouseNativeCellFloat32Bits:          u8  = 5;
+const ClickHouseNativeCellFloat64Bits:          u8  = 6;
+const ClickHouseNativeCellNull:                 u8  = 7;
+const ClickHouseNativeMaxResultCells:           u64 = 10000000;
+const ClickHouseNativeMaxResultText:            u64 = 67108864;
+const ClickHouseNativeSettingFlagImportant:     u64 = 1;
+const ClickHouseNativeSettingFlagCustom:        u64 = 2;
+const ClickHouseNativeParameterKindString:      u8  = 0;
+const ClickHouseNativeParameterKindInt64:       u8  = 1;
+const ClickHouseNativeParameterKindUInt64:      u8  = 2;
+const ClickHouseNativeParameterKindBool:        u8  = 3;
+const ClickHouseNativeParameterKindFloat64:     u8  = 4;
+const ClickHouseNativeParameterKindDateTimeUTC: u8  = 5;
 
 // ClickHouseNativeSetting carries a text value and Go driver protocol flags.
 // Custom values use ClickHouse's quoted string field-dump encoding.
@@ -58,13 +60,16 @@ struct ClickHouseNativeSetting {
 // retains the string behavior; scalar constructors format values the way
 // clickhouse-go does before the native protocol encodes them as field dumps.
 struct ClickHouseNativeParameter {
-    key:            const u8[:],
-    value:          const u8[:] = "",
-    kind:           u8          = ClickHouseNativeParameterKindString,
-    signed_value:   i64         = 0,
-    unsigned_value: u64         = 0,
-    bool_value:     bool        = false,
-    float_value:    f64         = 0.0,
+    key:                  const u8[:],
+    value:                const u8[:] = "",
+    kind:                 u8          = ClickHouseNativeParameterKindString,
+    signed_value:         i64         = 0,
+    unsigned_value:       u64         = 0,
+    bool_value:           bool        = false,
+    float_value:          f64         = 0.0,
+    datetime_seconds:     i64         = 0,
+    datetime_nanoseconds: i64         = 0,
+    datetime_scale:       u8          = 0,
 }
 
 fn ClickHouseNativeParameterInt64(key: const u8[:], value: i64) -> ClickHouseNativeParameter {
@@ -83,6 +88,23 @@ fn ClickHouseNativeParameterFloat64(key: const u8[:], value: f64) -> ClickHouseN
     return ClickHouseNativeParameter { key: key, kind: ClickHouseNativeParameterKindFloat64, float_value: value };
 }
 
+// ClickHouseNativeParameterDateTimeUTC converts a UTC Unix timestamp to the
+// textual value used by clickhouse-go's DateNamed query parameters. Use scale
+// 0 for seconds, or 3, 6, or 9 for DateTime64 precision. Nanoseconds must use
+// Go's canonical range [0, 1_000_000_000); fractional digits are truncated to
+// the selected scale, as time.Time.Format does.
+fn ClickHouseNativeParameterDateTimeUTC(
+    key: const u8[:], unix_seconds: i64, nanoseconds: i64, scale: u8,
+) -> ClickHouseNativeParameter {
+    return ClickHouseNativeParameter {
+        key:                  key,
+        kind:                 ClickHouseNativeParameterKindDateTimeUTC,
+        datetime_seconds:     unix_seconds,
+        datetime_nanoseconds: nanoseconds,
+        datetime_scale:       scale,
+    };
+}
+
 fn clickhouse_native_parameter_text(parameter: ClickHouseNativeParameter) -> u8[>..], bool {
     var output: u8[>..] = [];
     if parameter.kind == ClickHouseNativeParameterKindString { output.append(parameter.value); }
@@ -90,6 +112,24 @@ fn clickhouse_native_parameter_text(parameter: ClickHouseNativeParameter) -> u8[
     else if parameter.kind == ClickHouseNativeParameterKindUInt64 { format_uint(output, parameter.unsigned_value); }
     else if parameter.kind == ClickHouseNativeParameterKindBool { output.append(if parameter.bool_value { "1" } else { "0" }); }
     else if parameter.kind == ClickHouseNativeParameterKindFloat64 { format(output, parameter.float_value); }
+    else if parameter.kind == ClickHouseNativeParameterKindDateTimeUTC {
+        let nanos = parameter.datetime_nanoseconds;
+        let scale = parameter.datetime_scale;
+        if nanos < 0 || nanos >= 1000000000 || (scale != 0 && scale != 3 && scale != 6 && scale != 9) {
+            return [], false;
+        }
+        output.append(T::UnixToDateTimeStr(parameter.datetime_seconds));
+        if scale == 3 {
+            output.push('.');
+            format_int(output, nanos / 1000000, 10, 3, '0');
+        } else if scale == 6 {
+            output.push('.');
+            format_int(output, nanos / 1000, 10, 6, '0');
+        } else if scale == 9 {
+            output.push('.');
+            format_int(output, nanos, 10, 9, '0');
+        }
+    }
     else { return [], false; }
     return output, true;
 }

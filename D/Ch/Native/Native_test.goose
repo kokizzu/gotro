@@ -1,8 +1,13 @@
 import std;
+import A from "../../../A";
+import F from "../../../F";
+import L from "../../../L";
+import os;
 import http from "github.com/kaitk/goose-http@v0.5.10";
 import tls from "github.com/kaitk/goose-tls@v0.0.6";
 import http.socket;
 import Native from "../Native";
+import T from "../../../T";
 
 fn main() {
     let zero = Native::ClickHouseVarUInt(0);
@@ -162,5 +167,34 @@ fn main() {
     assert(find(typed_request, expected_enabled_value) >= 0);
     assert(find(typed_request, expected_ratio_parameter) >= 0);
     assert(find(typed_request, expected_ratio_value) >= 0);
+
+    let datetime_parameter = Native::ClickHouseNativeParameterDateTimeUTC("second", 0, 987654321, 0);
+    let datetime_text, datetime_ok = Native::clickhouse_native_parameter_text(datetime_parameter);
+    assert(datetime_ok && datetime_text == "1970-01-01 00:00:00");
+    let datetime3_parameter = Native::ClickHouseNativeParameterDateTimeUTC("millis", 0, 123456789, 3);
+    let datetime3_text, datetime3_ok = Native::clickhouse_native_parameter_text(datetime3_parameter);
+    assert(datetime3_ok && datetime3_text == "1970-01-01 00:00:00.123");
+    let datetime6_parameter = Native::ClickHouseNativeParameterDateTimeUTC("micros", 0, 123456789, 6);
+    let datetime6_text, datetime6_ok = Native::clickhouse_native_parameter_text(datetime6_parameter);
+    assert(datetime6_ok && datetime6_text == "1970-01-01 00:00:00.123456");
+    let datetime9_parameter = Native::ClickHouseNativeParameterDateTimeUTC("nanos", 0, 123456789, 9);
+    let datetime9_text, datetime9_ok = Native::clickhouse_native_parameter_text(datetime9_parameter);
+    assert(datetime9_ok && datetime9_text == "1970-01-01 00:00:00.123456789");
+    let negative_datetime_parameter = Native::ClickHouseNativeParameterDateTimeUTC("before_epoch", -1, 500000000, 6);
+    let negative_datetime_text, negative_datetime_ok = Native::clickhouse_native_parameter_text(negative_datetime_parameter);
+    assert(negative_datetime_ok && negative_datetime_text == "1969-12-31 23:59:59.500000");
+    var datetime_parameters: Native::ClickHouseNativeParameter[>..] = [
+        Native::ClickHouseNativeParameterDateTimeUTC("timestamp", 0, 123456789, 3),
+    ];
+    let datetime_request, datetime_request_ok = Native::ClickHouseNativeQueryRequestWithOptions(
+        "SELECT {timestamp:DateTime64(3)}", 54460, no_settings, datetime_parameters,
+    );
+    assert(datetime_request_ok && find(datetime_request, "1970-01-01 00:00:00.123") >= 0);
+    let invalid_scale_parameter = Native::ClickHouseNativeParameterDateTimeUTC("invalid_scale", 0, 0, 2);
+    let _, invalid_scale_ok = Native::clickhouse_native_parameter_text(invalid_scale_parameter);
+    assert(!invalid_scale_ok);
+    let invalid_fraction_parameter = Native::ClickHouseNativeParameterDateTimeUTC("invalid_fraction", 0, 1000000000, 9);
+    let _, invalid_fraction_ok = Native::clickhouse_native_parameter_text(invalid_fraction_parameter);
+    assert(!invalid_fraction_ok);
     print("Gotro Goose ClickHouse native protocol tests: ok");
 }

@@ -380,6 +380,7 @@ async function runClickHouseIntegration() {
     ...chString('unsigned'), 2, ...chString("'18446744073709551615'"),
     ...chString('enabled'), 2, ...chString("'1'"),
     ...chString('ratio'), 2, ...chString("'-12.5'"),
+    ...chString('timestamp'), 2, ...chString("'1970-01-01 00:00:00.123'"),
   ]);
   const emptyBlock = [1, 1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0, 5];
   const server = net.createServer((socket) => {
