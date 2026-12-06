@@ -708,6 +708,20 @@ fn request_each_object<F: fn(json::Node)>(node: json::Node?) -> bool {
     return true;
 }
 
+// request_each_model validates an array of Go-style model values before
+// visiting it. A null slice is empty, and null members represent zero values.
+fn request_each_model<F: fn(json::Node)>(node: json::Node?) -> bool {
+    guard node else { return false; }
+    match node.val { Null => { return true; }, Arr => {}, _ => { return false; } }
+    var valid = true;
+    json::each(node) { item =>
+        match item.val { Obj => {}, Null => {}, _ => { valid = false; } }
+    };
+    if !valid { return false; }
+    json::each(node) { item => F(item); };
+    return true;
+}
+
 // RequestModelEachObject visits each object in a nested model array. The
 // visitor may use RequestModel* readers for typed fields on each item.
 fn RequestModelEachObject<F: fn(json::Node)>(parent: json::Node?, field: StructField) -> bool {
@@ -1004,6 +1018,12 @@ fn RequestFieldStringMap(
 // The visitor may use RequestModel* readers to decode the item's fields.
 fn RequestFieldEachObject<F: fn(json::Node)>(input: ParsedRequestInput&, field: StructField) -> bool {
     return request_each_object(RequestFieldJsonNode(input, field)) { item => F(item); };
+}
+
+// RequestFieldEachModel visits top-level arrays of known Go model values.
+// Null slices are empty and null elements are passed through for zero-value binding.
+fn RequestFieldEachModel<F: fn(json::Node)>(input: ParsedRequestInput&, field: StructField) -> bool {
+    return request_each_model(RequestFieldJsonNode(input, field)) { item => F(item); };
 }
 
 fn RequestInputString(req: const http::Request&, body: const u8[:], name: const u8[:]) -> u8[>..] {

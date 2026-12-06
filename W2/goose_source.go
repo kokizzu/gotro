@@ -325,6 +325,21 @@ func resolveGooseInputField(method string, field StructField, models *ModelArgs,
 	if supported {
 		return parsedField, nil
 	}
+	if field.IsArray && !field.IsMap {
+		model, err := resolveGooseInputModel(method, field.Type, models, cache, visiting, order)
+		if err == nil {
+			return gooseInputField{
+				field:        field,
+				gooseType:    model.typeName + "[>..]",
+				zero:         "[]",
+				isArray:      true,
+				isModel:      true,
+				modelName:    field.Type,
+				needsStorage: model.needsStorage,
+			}, nil
+		}
+		return gooseInputField{}, fmt.Errorf("field %s (%s) uses an unsupported array or map type: %w", field.Name, field.Type, err)
+	}
 	if field.IsArray || field.IsMap {
 		return gooseInputField{}, fmt.Errorf("field %s (%s) uses an unsupported array or map type", field.Name, field.Type)
 	}
@@ -437,7 +452,9 @@ func gooseInputBindingsSource(routes *RoutesArgs, methods []string, importPath, 
 		}
 		fmt.Fprintf(&output, "root struct %s {\n", typeName)
 		for _, field := range fields {
-			if field.isModel || field.isMap {
+			if field.isModel && field.isArray {
+				fmt.Fprintf(&output, "    %s: %s = [],\n", field.field.Name, field.gooseType)
+			} else if field.isModel || field.isMap {
 				fmt.Fprintf(&output, "    %s: %s,\n", field.field.Name, field.gooseType)
 			} else if field.isArray && field.field.Type == "string" {
 				fmt.Fprintf(&output, "    %s: %s = A::NewStringList(),\n", field.field.Name, field.gooseType)
@@ -471,7 +488,15 @@ func gooseInputBindingsSource(routes *RoutesArgs, methods []string, importPath, 
 		for index, field := range fields {
 			fmt.Fprintf(&output, "    let field_%d = W2::StructField { Name: %s, Type: %s, MapKeyType: %s, Tags: %s, Comment: %s, IsArray: %t, IsMap: %t };\n",
 				index, gooseQuote(field.field.Name), gooseQuote(field.field.Type), gooseQuote(field.field.MapKeyType), gooseQuote(field.field.Tags), gooseQuote(field.field.Comment), field.field.IsArray, field.field.IsMap)
-			if field.isModel {
+			if field.isModel && field.isArray {
+				modelType := modelCache[field.modelName].typeName
+				fmt.Fprintf(&output, "    var valid_%d = true;\n", index)
+				fmt.Fprintf(&output, "    let ok_%d = W2::RequestFieldEachModel(%s, field_%d) { item_node_%d =>\n", index, inputStorage, index, index)
+				fmt.Fprintf(&output, "        var item_%d = %s { .. };\n", index, modelType)
+				fmt.Fprintf(&output, "        if !Bind%s(item_node_%d, item_%d) { valid_%d = false; } else { out.%s.push(item_%d); }\n", modelType, index, index, index, field.field.Name, index)
+				output.WriteString("    };\n")
+				fmt.Fprintf(&output, "    if W2::RequestFieldPresent(req, %s, field_%d) && (!ok_%d || !valid_%d) { out.%s = []; return false; }\n", inputStorage, index, index, index, field.field.Name)
+			} else if field.isModel {
 				fmt.Fprintf(&output, "    let nested_node_%d = W2::RequestFieldJsonNode(%s, field_%d);\n", index, inputStorage, index)
 				fmt.Fprintf(&output, "    if W2::RequestFieldPresent(req, %s, field_%d) {\n", inputStorage, index)
 				fmt.Fprintf(&output, "        guard nested_node_%d else { return false; }\n", index)

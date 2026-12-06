@@ -63,6 +63,7 @@ root struct EchoGooseInput {
     Flags:    bool[>..]     = [],
     Metadata: dictionary<const u8[:], const u8[:]>,
     Profile:  EchoGooseModel_rqAuth_User,
+    Profiles: EchoGooseModel_rqAuth_User[>..] = [],
 }
 
 fn BindEchoInput(req: const http::Request&, body: const u8[:], out: EchoGooseInput&, storage: W2::ParsedRequestInput&) -> bool {
@@ -76,6 +77,7 @@ fn BindEchoInput(req: const http::Request&, body: const u8[:], out: EchoGooseInp
     out.Flags = [];
     M::Clear(out.Metadata);
     out.Profile = EchoGooseModel_rqAuth_User { .. };
+    out.Profiles = [];
     if !W2::ParseRequestInput(req, body, storage) { return false; }
 
     let field_0 = W2::StructField { Name: "UserId", Type: "uint64", MapKeyType: "", Tags: "json:\"userId,string\" query:\"userId\"", Comment: "", IsArray: false, IsMap: false };
@@ -131,6 +133,14 @@ fn BindEchoInput(req: const http::Request&, body: const u8[:], out: EchoGooseInp
         if !BindEchoGooseModel_rqAuth_User(nested_node_9, out.Profile) { return false; }
     }
 
+    let field_10 = W2::StructField { Name: "Profiles", Type: "rqAuth.User", MapKeyType: "", Tags: "json:\"profiles\"", Comment: "", IsArray: true, IsMap: false };
+    var valid_10 = true;
+    let ok_10 = W2::RequestFieldEachModel(storage, field_10) { item_node_10 =>
+        var item_10 = EchoGooseModel_rqAuth_User { .. };
+        if !BindEchoGooseModel_rqAuth_User(item_node_10, item_10) { valid_10 = false; } else { out.Profiles.push(item_10); }
+    };
+    if W2::RequestFieldPresent(req, storage, field_10) && (!ok_10 || !valid_10) { out.Profiles = []; return false; }
+
     if W2::RouteMatches(req, "*", "/api/echo/:userId/:slug") {
         out.UserId = W2::RouteParamU64(req, "*", "/api/echo/:userId/:slug", "userId");
         out.Slug = W2::RouteParam(req, "*", "/api/echo/:userId/:slug", "slug");
@@ -143,7 +153,7 @@ fn main() {
     assert(status == 200);
     var input = EchoGooseInput { .. };
     var storage = W2::ParsedRequestInput { .. };
-    assert(BindEchoInput(request, "{\"userId\":\"9\",\"slug\":\"body\",\"count\":41,\"enabled\":true,\"tags\":[\"up\",\"down\"],\"counts\":[2,4],\"ratios\":[1.25,2.5],\"flags\":[true,false],\"metadata\":{\"region\":\"east\"},\"profile\":{\"name\":\"Ada\",\"age\":37,\"location\":{\"city\":\"Bali\"}}}", input, storage));
+    assert(BindEchoInput(request, "{\"userId\":\"9\",\"slug\":\"body\",\"count\":41,\"enabled\":true,\"tags\":[\"up\",\"down\"],\"counts\":[2,4],\"ratios\":[1.25,2.5],\"flags\":[true,false],\"metadata\":{\"region\":\"east\"},\"profile\":{\"name\":\"Ada\",\"age\":37,\"location\":{\"city\":\"Bali\"}},\"profiles\":[{\"name\":\"Grace\",\"age\":29,\"location\":{\"city\":\"Jakarta\"}},null]}", input, storage));
     assert(input.UserId == 7 && input.Slug == "from-path");
     assert(input.Count == 41 && input.Enabled);
     assert(A::StringListLen(input.Tags) == 2 && A::StringListAt(input.Tags, 0) == "up" && A::StringListAt(input.Tags, 1) == "down");
@@ -153,6 +163,8 @@ fn main() {
     let region = input.Metadata.get("region");
     assert(region && region == "east");
     assert(input.Profile.Name == "Ada" && input.Profile.Age == 37 && input.Profile.Location.City == "Bali");
+    assert(input.Profiles.len == 2 && input.Profiles[0].Name == "Grace" && input.Profiles[0].Age == 29 && input.Profiles[0].Location.City == "Jakarta");
+    assert(input.Profiles[1].Name.len == 0 && input.Profiles[1].Age == 0 && input.Profiles[1].Location.City.len == 0);
 
     let invalid_request, invalid_status = http::parse("POST /api/echo/7/from-path?count=99 HTTP/1.1\r\nHost: example.test\r\nContent-Type: application/json\r\n\r\n");
     assert(invalid_status == 200);
@@ -167,12 +179,31 @@ fn main() {
     let absent_region = input.Metadata.get("region");
     assert(A::StringListLen(input.Tags) == 0 && input.Counts.len == 0 && input.Ratios.len == 0 && input.Flags.len == 0 && !absent_region);
     assert(input.Profile.Name.len == 0 && input.Profile.Age == 0 && input.Profile.Location.City.len == 0);
+    assert(input.Profiles.len == 0);
 
     let invalid_collection_request, invalid_collection_status = http::parse("POST /api/echo/7/from-path HTTP/1.1\r\nHost: example.test\r\nContent-Type: application/json\r\n\r\n");
     assert(invalid_collection_status == 200);
     var invalid_collection_storage = W2::ParsedRequestInput { .. };
     assert(!BindEchoInput(invalid_collection_request, "{\"tags\":[\"valid\",4]}", input, invalid_collection_storage));
     assert(A::StringListLen(input.Tags) == 0);
+
+    let invalid_model_collection_request, invalid_model_collection_status = http::parse("POST /api/echo/7/from-path HTTP/1.1\r\nHost: example.test\r\nContent-Type: application/json\r\n\r\n");
+    assert(invalid_model_collection_status == 200);
+    var invalid_model_collection_storage = W2::ParsedRequestInput { .. };
+    assert(!BindEchoInput(invalid_model_collection_request, "{\"profiles\":[{\"name\":\"valid\"},7]}", input, invalid_model_collection_storage));
+    assert(input.Profiles.len == 0);
+
+    let invalid_model_field_request, invalid_model_field_status = http::parse("POST /api/echo/7/from-path HTTP/1.1\r\nHost: example.test\r\nContent-Type: application/json\r\n\r\n");
+    assert(invalid_model_field_status == 200);
+    var invalid_model_field_storage = W2::ParsedRequestInput { .. };
+    assert(!BindEchoInput(invalid_model_field_request, "{\"profiles\":[{\"name\":\"valid\"},{\"age\":\"wrong\"}]}", input, invalid_model_field_storage));
+    assert(input.Profiles.len == 0);
+
+    let null_model_collection_request, null_model_collection_status = http::parse("POST /api/echo/7/from-path HTTP/1.1\r\nHost: example.test\r\nContent-Type: application/json\r\n\r\n");
+    assert(null_model_collection_status == 200);
+    var null_model_collection_storage = W2::ParsedRequestInput { .. };
+    assert(BindEchoInput(null_model_collection_request, "{\"profiles\":null}", input, null_model_collection_storage));
+    assert(input.Profiles.len == 0);
 
     let invalid_nested_request, invalid_nested_status = http::parse("POST /api/echo/7/from-path HTTP/1.1\r\nHost: example.test\r\nContent-Type: application/json\r\n\r\n");
     assert(invalid_nested_status == 200);

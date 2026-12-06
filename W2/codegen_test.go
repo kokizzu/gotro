@@ -237,6 +237,7 @@ type Echo_In struct {
 	Flags []bool ` + "`json:\"flags\" query:\"flags\"`" + `
 	Metadata map[string]string ` + "`json:\"metadata\" query:\"metadata\"`" + `
 	Profile rqAuth.User ` + "`json:\"profile\"`" + `
+	Profiles []rqAuth.User ` + "`json:\"profiles\"`" + `
 }
 
 type Echo_Out struct { Ok bool }
@@ -421,6 +422,11 @@ type LoginStat struct {
 		`W2::RequestFieldFloatArrayInput(req, storage, field_6, values_6)`,
 		`W2::RequestFieldBoolArrayInput(req, storage, field_7, values_7)`,
 		`W2::RequestFieldStringMap(storage, field_8, out.Metadata)`,
+		`Profiles: EchoGooseModel_rqAuth_User[>..] = []`,
+		`W2::RequestFieldEachModel(storage, field_10)`,
+		`BindEchoGooseModel_rqAuth_User(item_node_10, item_10)`,
+		`out.Profiles.push(item_10)`,
+		`out.Profiles = []; return false;`,
 		`struct EchoGooseModel_rqAuth_User`,
 		`struct EchoGooseModel_rqAuth_Location`,
 		`Name: const u8[:]`,
