@@ -70,5 +70,18 @@ fn main() {
     assert(bad_fixed_kind == 0 && bad_fixed_width == 0);
     let malformed_fixed_kind, malformed_fixed_width = Native::clickhouse_native_cell_layout("FixedString(x)");
     assert(malformed_fixed_kind == 0 && malformed_fixed_width == 0);
+
+    let date_kind, date_width = Native::clickhouse_native_cell_layout("Date");
+    let date32_kind, date32_width = Native::clickhouse_native_cell_layout("Date32");
+    let datetime_kind, datetime_width = Native::clickhouse_native_cell_layout("DateTime('UTC')");
+    let datetime64_kind, datetime64_width = Native::clickhouse_native_cell_layout("DateTime64(3, 'UTC')");
+    let empty_datetime_kind, empty_datetime_width = Native::clickhouse_native_cell_layout("DateTime()");
+    let invalid_datetime64_kind, invalid_datetime64_width = Native::clickhouse_native_cell_layout("DateTime64(10)");
+    assert(date_kind == Native::ClickHouseNativeCellUnsigned && date_width == 2);
+    assert(date32_kind == Native::ClickHouseNativeCellSigned && date32_width == 4);
+    assert(datetime_kind == Native::ClickHouseNativeCellUnsigned && datetime_width == 4);
+    assert(datetime64_kind == Native::ClickHouseNativeCellSigned && datetime64_width == 8);
+    assert(empty_datetime_kind == 0 && empty_datetime_width == 0);
+    assert(invalid_datetime64_kind == 0 && invalid_datetime64_width == 0);
     print("Gotro Goose ClickHouse native protocol tests: ok");
 }

@@ -193,12 +193,14 @@ async function runClickHouseIntegration() {
   const chString = (value) => [...varUInt(Buffer.byteLength(value)), ...Buffer.from(value)];
   const int32LE = (value) => { const bytes = Buffer.alloc(4); bytes.writeInt32LE(value); return [...bytes]; };
   const int64LE = (value) => { const bytes = Buffer.alloc(8); bytes.writeBigInt64LE(BigInt(value)); return [...bytes]; };
+  const uint16LE = (value) => { const bytes = Buffer.alloc(2); bytes.writeUInt16LE(value); return [...bytes]; };
+  const uint32LE = (value) => { const bytes = Buffer.alloc(4); bytes.writeUInt32LE(value); return [...bytes]; };
   const uint64LE = (value) => { const bytes = Buffer.alloc(8); bytes.writeBigUInt64LE(BigInt(value)); return [...bytes]; };
   const float64LE = (value) => { const bytes = Buffer.alloc(8); bytes.writeDoubleLE(value); return [...bytes]; };
-  const dataBlock = (ids, names, deltas, wide, active, rates, fixed) => [
+  const dataBlock = (ids, names, deltas, wide, active, rates, fixed, dates, dates32, times, times64) => [
     1, // Data packet
     1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, // block info
-    7, ids.length,
+    11, ids.length,
     ...chString('id'), ...chString('UInt64'), 0,
     ...ids.flatMap(uint64LE),
     ...chString('name'), ...chString('String'), 0,
@@ -213,10 +215,18 @@ async function runClickHouseIntegration() {
     ...rates.flatMap(float64LE),
     ...chString('fixed'), ...chString('FixedString(4)'), 0,
     ...fixed.flat(),
+    ...chString('date'), ...chString('Date'), 0,
+    ...dates.flatMap(uint16LE),
+    ...chString('date32'), ...chString('Date32'), 0,
+    ...dates32.flatMap(int32LE),
+    ...chString('time'), ...chString("DateTime('UTC')"), 0,
+    ...times.flatMap(uint32LE),
+    ...chString('time64'), ...chString("DateTime64(3, 'UTC')"), 0,
+    ...times64.flatMap(int64LE),
   ];
   const block = [
-    ...dataBlock([42], ['a'], [-5], ['-5000000000'], [1], [1.5], [[0x41, 0, 0, 0]]),
-    ...dataBlock([99], ['bc'], [123], ['5000000000'], [0], [-2.25], [[0x57, 0x58, 0x59, 0x5A]]),
+    ...dataBlock([42], ['a'], [-5], ['-5000000000'], [1], [1.5], [[0x41, 0, 0, 0]], [20000], [-5], [1700000000], [1700000000123]),
+    ...dataBlock([99], ['bc'], [123], ['5000000000'], [0], [-2.25], [[0x57, 0x58, 0x59, 0x5A]], [20001], [10], [1700000001], [1700000001234]),
     5, // EndOfStream
   ];
   const emptyBlock = [1, 1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0, 5];

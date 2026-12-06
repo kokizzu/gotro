@@ -78,6 +78,12 @@ fn clickhouse_native_cell_layout(column_type: const u8[:]) -> u8, i64 {
     if column_type == "UInt8" || column_type == "UInt16" || column_type == "UInt32" || column_type == "UInt64" {
         return ClickHouseNativeCellUnsigned, if column_type == "UInt8" { 1 } else if column_type == "UInt16" { 2 } else if column_type == "UInt32" { 4 } else { 8 };
     }
+    if column_type == "Date" { return ClickHouseNativeCellUnsigned, 2; }
+    if column_type == "Date32" { return ClickHouseNativeCellSigned, 4; }
+    if column_type == "DateTime" || clickhouse_native_type_parameters(column_type, "DateTime").len > 0 {
+        return ClickHouseNativeCellUnsigned, 4;
+    }
+    if clickhouse_native_datetime64_scale(column_type) >= 0 { return ClickHouseNativeCellSigned, 8; }
     if column_type == "Bool" { return ClickHouseNativeCellBool, 1; }
     if column_type == "Float32" { return ClickHouseNativeCellFloat32Bits, 4; }
     if column_type == "Float64" { return ClickHouseNativeCellFloat64Bits, 8; }
@@ -85,6 +91,22 @@ fn clickhouse_native_cell_layout(column_type: const u8[:]) -> u8, i64 {
     let fixed_width = clickhouse_native_fixed_string_width(column_type);
     if fixed_width > 0 { return ClickHouseNativeCellString, fixed_width; }
     return 0, 0;
+}
+
+fn clickhouse_native_type_parameters(column_type: const u8[:], type_name: const u8[:]) -> const u8[:] {
+    if column_type.len <= type_name.len + 2 || find(column_type, type_name) != 0 { return ""; }
+    if column_type[type_name.len] != '(' || column_type[column_type.len - 1] != ')' { return ""; }
+    return column_type[type_name.len + 1..column_type.len - 1];
+}
+
+fn clickhouse_native_datetime64_scale(column_type: const u8[:]) -> i64 {
+    let parameters = clickhouse_native_type_parameters(column_type, "DateTime64");
+    if parameters.len == 0 { return -1; }
+    let comma = find(parameters, ",");
+    let scale_text = if comma < 0 { parameters } else { parameters[0..comma] };
+    let scale, valid = parse_int(scale_text);
+    if !valid || scale < 0 || scale > 9 { return -1; }
+    return scale;
 }
 
 fn clickhouse_native_fixed_string_width(column_type: const u8[:]) -> i64 {
