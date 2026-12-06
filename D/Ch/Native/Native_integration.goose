@@ -21,7 +21,7 @@ fn main() {
     let query_error = Native::ClickHouseNativeQuery(client, "SELECT id, name FROM test", result);
     assert(query_error.code == 0);
     assert(result.rows == 2);
-    assert(Native::ClickHouseNativeResultColumnCount(result) == 6);
+    assert(Native::ClickHouseNativeResultColumnCount(result) == 7);
     assert(Native::ClickHouseNativeResultColumnName(result, 0) == "id");
     assert(Native::ClickHouseNativeResultColumnType(result, 0) == "UInt64");
     assert(Native::ClickHouseNativeResultColumnName(result, 1) == "name");
@@ -34,6 +34,8 @@ fn main() {
     assert(Native::ClickHouseNativeResultColumnType(result, 4) == "Bool");
     assert(Native::ClickHouseNativeResultColumnName(result, 5) == "rate");
     assert(Native::ClickHouseNativeResultColumnType(result, 5) == "Float64");
+    assert(Native::ClickHouseNativeResultColumnName(result, 6) == "fixed");
+    assert(Native::ClickHouseNativeResultColumnType(result, 6) == "FixedString(4)");
 
     let first_id, first_id_ok = Native::ClickHouseNativeResultUInt64(result, 0, 0);
     let second_id, second_id_ok = Native::ClickHouseNativeResultUInt64(result, 0, 1);
@@ -52,8 +54,12 @@ fn main() {
     assert(first_active_ok && first_active && second_active_ok && !second_active);
     let first_rate_bits, first_rate_ok = Native::ClickHouseNativeResultFloat64Bits(result, 5, 0);
     let second_rate_bits, second_rate_ok = Native::ClickHouseNativeResultFloat64Bits(result, 5, 1);
+    let first_fixed, first_fixed_ok = Native::ClickHouseNativeResultString(result, 6, 0);
+    let second_fixed, second_fixed_ok = Native::ClickHouseNativeResultString(result, 6, 1);
     assert(first_rate_ok && first_rate_bits == 0x3FF8000000000000);
     assert(second_rate_ok && second_rate_bits == 0xC002000000000000);
+    assert(first_fixed_ok && first_fixed == "A\x00\x00\x00");
+    assert(second_fixed_ok && second_fixed == "WXYZ");
     let wrong_type, wrong_type_ok = Native::ClickHouseNativeResultInt64(result, 0, 0);
     let out_of_range, out_of_range_ok = Native::ClickHouseNativeResultUInt64(result, 0, 2);
     assert(!wrong_type_ok && wrong_type == 0 && !out_of_range_ok && out_of_range == 0);

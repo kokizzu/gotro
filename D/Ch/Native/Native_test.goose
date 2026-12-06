@@ -63,5 +63,12 @@ fn main() {
     ];
     assert(request.len == expected_request.len);
     for i in request.len { assert(request[i] == expected_request[i]); }
+
+    let fixed_kind, fixed_width = Native::clickhouse_native_cell_layout("FixedString(4)");
+    assert(fixed_kind == Native::ClickHouseNativeCellString && fixed_width == 4);
+    let bad_fixed_kind, bad_fixed_width = Native::clickhouse_native_cell_layout("FixedString(0)");
+    assert(bad_fixed_kind == 0 && bad_fixed_width == 0);
+    let malformed_fixed_kind, malformed_fixed_width = Native::clickhouse_native_cell_layout("FixedString(x)");
+    assert(malformed_fixed_kind == 0 && malformed_fixed_width == 0);
     print("Gotro Goose ClickHouse native protocol tests: ok");
 }

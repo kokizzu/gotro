@@ -82,7 +82,18 @@ fn clickhouse_native_cell_layout(column_type: const u8[:]) -> u8, i64 {
     if column_type == "Float32" { return ClickHouseNativeCellFloat32Bits, 4; }
     if column_type == "Float64" { return ClickHouseNativeCellFloat64Bits, 8; }
     if column_type == "String" { return ClickHouseNativeCellString, 0; }
+    let fixed_width = clickhouse_native_fixed_string_width(column_type);
+    if fixed_width > 0 { return ClickHouseNativeCellString, fixed_width; }
     return 0, 0;
+}
+
+fn clickhouse_native_fixed_string_width(column_type: const u8[:]) -> i64 {
+    if column_type.len < 14 || find(column_type, "FixedString(") != 0 || column_type[column_type.len - 1] != ')' {
+        return 0;
+    }
+    let width, valid = parse_int(column_type[12..column_type.len - 1]);
+    if !valid || width <= 0 || width > ClickHouseNativeMaxResultText as! i64 { return 0; }
+    return width;
 }
 
 fn clickhouse_native_little_endian(input: const u8[:], offset: i64, width: i64) -> u64, bool {
@@ -442,6 +453,23 @@ fn clickhouse_native_read_block_info(client: ClickHouseNativeClient&) -> bool {
     return false;
 }
 
+fn clickhouse_native_read_string_cell(client: ClickHouseNativeClient&, result: ClickHouseNativeResult&, index: i64, fixed_width: i64) -> bool {
+    var value: u8[>..] = [];
+    if fixed_width == 0 {
+        let string_value, value_ok = clickhouse_native_read_string_value(client.socket, client.timeout_ms);
+        if !value_ok { return false; }
+        value.append(string_value);
+    } else {
+        let fixed_value, read_code = clickhouse_native_read_exact(client.socket, fixed_width, client.timeout_ms);
+        if read_code != 0 { return false; }
+        value.append(fixed_value);
+    }
+    let text_offset, text_length, text_stored = clickhouse_native_append_text(result, value);
+    if !text_stored { return false; }
+    result.cells[index] = ClickHouseNativeCell { kind: ClickHouseNativeCellString, text_offset: text_offset, text_length: text_length };
+    return true;
+}
+
 // Reads one native Data block and appends its rows to result. The result schema
 // is fixed across blocks; unsupported column types or malformed data fail and
 // the caller must close the connection because unread bytes may remain.
@@ -500,11 +528,7 @@ fn clickhouse_native_read_block(client: ClickHouseNativeClient&, result: ClickHo
         for row in rows {
             let index = first_cell + (row as! i64) * (columns as! i64) + (column_index as! i64);
             if kind == ClickHouseNativeCellString {
-                let value, value_ok = clickhouse_native_read_string_value(client.socket, client.timeout_ms);
-                if !value_ok { return false; }
-                let text_offset, text_length, text_stored = clickhouse_native_append_text(result, value);
-                if !text_stored { return false; }
-                result.cells[index] = ClickHouseNativeCell { kind: kind, text_offset: text_offset, text_length: text_length };
+                if !clickhouse_native_read_string_cell(client, result, index, width) { return false; }
             } else {
                 let value, read_code = clickhouse_native_read_exact(client.socket, width, client.timeout_ms);
                 if read_code != 0 { return false; }

@@ -171,6 +171,7 @@ async function runTarantoolIntegration() {
 
 async function runClickHouseIntegration() {
   let queryCount = 0;
+  let serverError = null;
   const sockets = new Set();
   const serverHello = Buffer.from([
     0, 21, ...Buffer.from('clickhouse-goose-test'),
@@ -194,10 +195,10 @@ async function runClickHouseIntegration() {
   const int64LE = (value) => { const bytes = Buffer.alloc(8); bytes.writeBigInt64LE(BigInt(value)); return [...bytes]; };
   const uint64LE = (value) => { const bytes = Buffer.alloc(8); bytes.writeBigUInt64LE(BigInt(value)); return [...bytes]; };
   const float64LE = (value) => { const bytes = Buffer.alloc(8); bytes.writeDoubleLE(value); return [...bytes]; };
-  const dataBlock = (ids, names, deltas, wide, active, rates) => [
+  const dataBlock = (ids, names, deltas, wide, active, rates, fixed) => [
     1, // Data packet
     1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, // block info
-    6, ids.length,
+    7, ids.length,
     ...chString('id'), ...chString('UInt64'), 0,
     ...ids.flatMap(uint64LE),
     ...chString('name'), ...chString('String'), 0,
@@ -210,16 +211,21 @@ async function runClickHouseIntegration() {
     ...active,
     ...chString('rate'), ...chString('Float64'), 0,
     ...rates.flatMap(float64LE),
+    ...chString('fixed'), ...chString('FixedString(4)'), 0,
+    ...fixed.flat(),
   ];
   const block = [
-    ...dataBlock([42], ['a'], [-5], ['-5000000000'], [1], [1.5]),
-    ...dataBlock([99], ['bc'], [123], ['5000000000'], [0], [-2.25]),
+    ...dataBlock([42], ['a'], [-5], ['-5000000000'], [1], [1.5], [[0x41, 0, 0, 0]]),
+    ...dataBlock([99], ['bc'], [123], ['5000000000'], [0], [-2.25], [[0x57, 0x58, 0x59, 0x5A]]),
     5, // EndOfStream
   ];
   const emptyBlock = [1, 1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0, 5];
   const server = net.createServer((socket) => {
     sockets.add(socket);
     socket.once('close', () => sockets.delete(socket));
+    socket.on('error', (error) => {
+      if (error.code !== 'ECONNRESET' && error.code !== 'EPIPE') serverError = error;
+    });
     let helloReceived = false;
     let pending = Buffer.alloc(0);
     socket.on('data', (chunk) => {
@@ -260,8 +266,9 @@ async function runClickHouseIntegration() {
     for (const socket of sockets) socket.destroy();
     await new Promise((resolve) => server.close(resolve));
   }
-  if (status !== 0 || queryCount !== 2) {
+  if (status !== 0 || queryCount !== 2 || serverError !== null) {
     if (status === 0) console.error(`Expected two ClickHouse queries, got ${queryCount}`);
+    if (serverError !== null) console.error(`Unexpected ClickHouse peer socket error: ${serverError.code}`);
     process.exitCode = status || 1;
   }
 }
