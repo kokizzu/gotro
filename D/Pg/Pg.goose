@@ -257,6 +257,197 @@ fn UuidTextBytes(text: const u8[:]) -> u8[16], bool {
     return result, position == text.len;
 }
 
+// PgArray owns the decoded text for a one-dimensional PostgreSQL array and
+// stores elements as byte spans. NULL elements have no span and are identified
+// with TextArrayIsNull. Element strings remain valid for the lifetime of PgArray.
+struct PgArray {
+    // Each element is stored as a ULEB length plus one followed by bytes;
+    // zero length marks SQL NULL. A single packed buffer keeps this value
+    // returnable without a root allocation.
+    data: u8[>..] = [],
+}
+
+fn empty_pg_array() -> PgArray {
+    return PgArray { data: [] };
+}
+
+fn pg_array_null_token(value: const u8[:]) -> bool {
+    return value.len == 4
+        && (value[0] == 'N' || value[0] == 'n')
+        && (value[1] == 'U' || value[1] == 'u')
+        && (value[2] == 'L' || value[2] == 'l')
+        && (value[3] == 'L' || value[3] == 'l');
+}
+
+// TextArrayText decodes PostgreSQL's one-dimensional text array representation.
+// Quoted values, backslash escapes, empty strings, and NULL elements are
+// supported. Nested arrays and explicit dimension prefixes are rejected.
+fn TextArrayText(text: const u8[:]) -> PgArray, bool {
+    if text.len < 2 || text[0] != '{' || text[text.len - 1] != '}' {
+        return empty_pg_array(), false;
+    }
+    var result = empty_pg_array();
+    if text.len == 2 { return result, true; }
+
+    var position: i64 = 1;
+    while position < text.len - 1 {
+        var value: u8[>..] = [];
+        var is_null = false;
+        if text[position] == '"' {
+            position++;
+            var closed = false;
+            while position < text.len - 1 {
+                if text[position] == '\\' {
+                    position++;
+                    if position >= text.len - 1 { return empty_pg_array(), false; }
+                    value.push(text[position]);
+                    position++;
+                } else if text[position] == '"' {
+                    position++;
+                    closed = true;
+                    break;
+                } else {
+                    value.push(text[position]);
+                    position++;
+                }
+            }
+            if !closed { return empty_pg_array(), false; }
+        } else {
+            while position < text.len - 1 && text[position] != ',' && text[position] != '}' {
+                if text[position] == '"' || text[position] == '{' {
+                    return empty_pg_array(), false;
+                }
+                if text[position] == '\\' {
+                    position++;
+                    if position >= text.len - 1 { return empty_pg_array(), false; }
+                }
+                value.push(text[position]);
+                position++;
+            }
+            if value.len == 0 { return empty_pg_array(), false; }
+            is_null = pg_array_null_token(value);
+        }
+
+        if position >= text.len || (text[position] != ',' && text[position] != '}') {
+            return empty_pg_array(), false;
+        }
+        if is_null { format_uleb(result.data, 0); }
+        else {
+            format_uleb(result.data, value.len + 1);
+            result.data.append(value);
+        }
+
+        if text[position] == '}' {
+            if position != text.len - 1 { return empty_pg_array(), false; }
+            return result, true;
+        }
+        position++;
+        if position >= text.len - 1 { return empty_pg_array(), false; }
+    }
+    return empty_pg_array(), false;
+}
+
+// TextArray reads a text-format PostgreSQL array column. NULL columns and
+// malformed representations return false.
+fn TextArray(row: pg::Row, index: i64) -> PgArray, bool {
+    if pg::is_null(row, index) { return empty_pg_array(), false; }
+    return TextArrayText(pg::text(row, index));
+}
+
+fn TextArrayLen(array: const PgArray&) -> i64 {
+    var offset = 0;
+    var count = 0;
+    while offset < array.data.len {
+        let length, header = parse_uleb(array.data[offset..]);
+        if header <= 0 { return 0; }
+        offset += header;
+        if length > 0 { offset += length - 1; }
+        if offset > array.data.len { return 0; }
+        count++;
+    }
+    return count;
+}
+
+fn pg_array_element(array: const PgArray&, index: i64) -> i64, i64, bool, bool {
+    if index < 0 { return 0, 0, false, false; }
+    var offset = 0;
+    var current = 0;
+    while offset < array.data.len {
+        let length, header = parse_uleb(array.data[offset..]);
+        if header <= 0 { return 0, 0, false, false; }
+        offset += header;
+        let is_null = length == 0;
+        let value_length = if is_null { 0 } else { length - 1 };
+        if offset + value_length > array.data.len { return 0, 0, false, false; }
+        if current == index { return offset, value_length, is_null, true; }
+        offset += value_length;
+        current++;
+    }
+    return 0, 0, false, false;
+}
+
+fn TextArrayIsNull(array: const PgArray&, index: i64) -> bool {
+    let _, _, is_null, found = pg_array_element(array, index);
+    assert(found);
+    return is_null;
+}
+
+fn TextArrayValue(array: const PgArray&, index: i64) -> const u8[:] {
+    let offset, length, is_null, found = pg_array_element(array, index);
+    assert(found && !is_null);
+    return array.data[offset..offset + length];
+}
+
+// Int64ArrayText converts every element of a text-format PostgreSQL array.
+// NULL elements, malformed values, and overflow reject the entire array.
+fn Int64ArrayText(text: const u8[:]) -> i64[>..], bool {
+    let array, valid = TextArrayText(text);
+    if !valid { return [], false; }
+    var result: i64[>..] = [];
+    var offset = 0;
+    while offset < array.data.len {
+        let encoded_length, header = parse_uleb(array.data[offset..]);
+        if header <= 0 || encoded_length == 0 { return [], false; }
+        offset += header;
+        let value_length = encoded_length - 1;
+        if offset + value_length > array.data.len { return [], false; }
+        let value, value_valid = parse_int(array.data[offset..offset + value_length]);
+        if !value_valid { return [], false; }
+        result.push(value);
+        offset += value_length;
+    }
+    return result, true;
+}
+
+fn Uint64ArrayText(text: const u8[:]) -> u64[>..], bool {
+    let array, valid = TextArrayText(text);
+    if !valid { return [], false; }
+    var result: u64[>..] = [];
+    var offset = 0;
+    while offset < array.data.len {
+        let encoded_length, header = parse_uleb(array.data[offset..]);
+        if header <= 0 || encoded_length == 0 { return [], false; }
+        offset += header;
+        let value_length = encoded_length - 1;
+        if offset + value_length > array.data.len { return [], false; }
+        let value, value_valid = parse_uint(array.data[offset..offset + value_length], 10);
+        if !value_valid { return [], false; }
+        result.push(value);
+        offset += value_length;
+    }
+    return result, true;
+}
+
+fn Int64Array(row: pg::Row, index: i64) -> i64[>..], bool {
+    if pg::is_null(row, index) { return [], false; }
+    return Int64ArrayText(pg::text(row, index));
+}
+
+fn Uint64Array(row: pg::Row, index: i64) -> u64[>..], bool {
+    if pg::is_null(row, index) { return [], false; }
+    return Uint64ArrayText(pg::text(row, index));
+}
+
 // ParamFloat64 binds PostgreSQL's text representation of a float value.
 fn ParamFloat64(params: pg::Params&, value: f64) {
     if value != value { pg::param(params, "NaN"); }

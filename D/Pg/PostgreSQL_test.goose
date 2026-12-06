@@ -43,6 +43,32 @@ fn main() {
     let _, invalid_uuid_hex_ok = Pg::UuidTextBytes("00112233-4455-6677-8899-aabbccddeefg");
     assert(!invalid_uuid_hyphens_ok && !invalid_uuid_hex_ok);
 
+    let empty_pg_array, empty_pg_array_ok = Pg::TextArrayText("{}");
+    assert(empty_pg_array_ok && Pg::TextArrayLen(empty_pg_array) == 0);
+    let pg_array, pg_array_ok = Pg::TextArrayText("{alpha,\"comma,value\",\"quote\\\"value\",\"back\\\\slash\",\"NULL\",NULL,\"\"}");
+    assert(pg_array_ok && Pg::TextArrayLen(pg_array) == 7);
+    assert(Pg::TextArrayValue(pg_array, 0) == "alpha");
+    assert(Pg::TextArrayValue(pg_array, 1) == "comma,value");
+    assert(Pg::TextArrayValue(pg_array, 2) == "quote\"value");
+    assert(Pg::TextArrayValue(pg_array, 3) == "back\\slash");
+    assert(Pg::TextArrayValue(pg_array, 4) == "NULL" && !Pg::TextArrayIsNull(pg_array, 4));
+    assert(Pg::TextArrayIsNull(pg_array, 5));
+    assert(Pg::TextArrayValue(pg_array, 6) == "" && !Pg::TextArrayIsNull(pg_array, 6));
+    let parsed_ints, parsed_ints_ok = Pg::Int64ArrayText("{1,-2,9223372036854775807}");
+    assert(parsed_ints_ok && parsed_ints.len == 3 && parsed_ints[0] == 1 && parsed_ints[1] == -2 && parsed_ints[2] == 9223372036854775807);
+    let parsed_uints, parsed_uints_ok = Pg::Uint64ArrayText("{0,18446744073709551615}");
+    assert(parsed_uints_ok && parsed_uints.len == 2 && parsed_uints[0] == 0 && parsed_uints[1] == 18446744073709551615);
+    let _, null_integer_array_ok = Pg::Int64ArrayText("{1,NULL,3}");
+    let _, overflow_integer_array_ok = Pg::Int64ArrayText("{9223372036854775808}");
+    let _, negative_unsigned_array_ok = Pg::Uint64ArrayText("{-1}");
+    let _, overflow_unsigned_array_ok = Pg::Uint64ArrayText("{18446744073709551616}");
+    assert(!null_integer_array_ok && !overflow_integer_array_ok && !negative_unsigned_array_ok && !overflow_unsigned_array_ok);
+    let _, malformed_pg_array_ok = Pg::TextArrayText("{alpha,}");
+    let _, unclosed_pg_array_ok = Pg::TextArrayText("{\"alpha}");
+    let _, nested_pg_array_ok = Pg::TextArrayText("{{alpha,beta}}");
+    let _, dimensions_pg_array_ok = Pg::TextArrayText("[1:2]={alpha,beta}");
+    assert(!malformed_pg_array_ok && !unclosed_pg_array_ok && !nested_pg_array_ok && !dimensions_pg_array_ok);
+
     let _, tls_unsupported = pg::parse_url("postgres://gotro:secret@127.0.0.1:5432/gotro?sslmode=require");
     assert(!tls_unsupported);
 
