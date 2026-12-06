@@ -7,6 +7,32 @@ import json;
 
 namespace S;
 
+let MSGP_NIL:       i64 = 0;
+let MSGP_BOOL:      i64 = 1;
+let MSGP_INT:       i64 = 2;
+let MSGP_UINT:      i64 = 3;
+let MSGP_FLOAT:     i64 = 4;
+let MSGP_STRING:    i64 = 5;
+let MSGP_BINARY:    i64 = 6;
+let MSGP_ARRAY:     i64 = 7;
+let MSGP_MAP:       i64 = 8;
+let MSGP_EXTENSION: i64 = 9;
+
+// A non-owning view of one MessagePack value. Byte payloads are a span in the
+// caller's input; arrays and maps expose their count for lazy traversal.
+struct MsgpValue {
+    kind:           i64  = MSGP_NIL,
+    next:           i64  = 0,
+    signed:         i64  = 0,
+    unsigned:       u64  = 0,
+    floating:       f64  = 0.0,
+    boolean:        bool = false,
+    bytes_start:    i64  = 0,
+    bytes_len:      i64  = 0,
+    extension_type: i8   = 0,
+    count:          i64  = 0,
+}
+
 fn StartsWith(value: u8[:], prefix: u8[:]) -> bool {
     return starts_with(value, prefix);
 }
@@ -559,6 +585,263 @@ fn MsgpIntAt(text: const u8[:], offset: i64) -> i64, i64, bool {
 // inspect raw values that have no static Goose type yet.
 fn MsgpValueEnd(text: const u8[:], offset: i64) -> i64, bool {
     return msgp_value_end(text, offset, 0);
+}
+
+// MsgpReadValue decodes one scalar or describes one container without copying
+// its children. String, binary and extension bytes borrow from text.
+fn MsgpReadValue(text: const u8[:], offset: i64) -> MsgpValue, bool {
+    let end, valid = MsgpValueEnd(text, offset);
+    if !valid { return MsgpValue { .. }, false; }
+    let marker = text[offset];
+    var value = MsgpValue { next: end };
+    if marker <= 0x7F {
+        value.kind = MSGP_UINT;
+        value.unsigned = marker;
+        return value, true;
+    }
+    if marker >= 0xE0 {
+        value.kind = MSGP_INT;
+        value.signed = marker as! i8;
+        return value, true;
+    }
+    if marker == 0xC0 { value.kind = MSGP_NIL; return value, true; }
+    if marker == 0xC2 || marker == 0xC3 {
+        value.kind = MSGP_BOOL;
+        value.boolean = marker == 0xC3;
+        return value, true;
+    }
+    if marker == 0xCA {
+        let number, ok = binary::read_f32be(text, offset + 1);
+        if !ok { return MsgpValue { .. }, false; }
+        value.kind = MSGP_FLOAT;
+        value.floating = number;
+        return value, true;
+    }
+    if marker == 0xCB {
+        let number, ok = binary::read_f64be(text, offset + 1);
+        if !ok { return MsgpValue { .. }, false; }
+        value.kind = MSGP_FLOAT;
+        value.floating = number;
+        return value, true;
+    }
+    if marker == 0xCC || marker == 0xCD || marker == 0xCE || marker == 0xCF {
+        let number, _, ok = msgp_read_uint(text, offset);
+        if !ok { return MsgpValue { .. }, false; }
+        value.kind = MSGP_UINT;
+        value.unsigned = number;
+        return value, true;
+    }
+    if marker == 0xD0 || marker == 0xD1 || marker == 0xD2 || marker == 0xD3 {
+        let number, _, ok = msgp_read_int(text, offset);
+        if !ok { return MsgpValue { .. }, false; }
+        value.kind = MSGP_INT;
+        value.signed = number;
+        return value, true;
+    }
+    if (marker >= 0xA0 && marker <= 0xBF) || marker == 0xD9 || marker == 0xDA || marker == 0xDB {
+        let start, length, ok = msgp_string_span(text, offset);
+        if !ok { return MsgpValue { .. }, false; }
+        value.kind = MSGP_STRING;
+        value.bytes_start = start;
+        value.bytes_len = length;
+        return value, true;
+    }
+    if marker == 0xC4 || marker == 0xC5 || marker == 0xC6 {
+        let start, length, ok = msgp_read_binary(text, offset);
+        if !ok { return MsgpValue { .. }, false; }
+        value.kind = MSGP_BINARY;
+        value.bytes_start = start;
+        value.bytes_len = length;
+        return value, true;
+    }
+    if (marker >= 0x90 && marker <= 0x9F) || marker == 0xDC || marker == 0xDD {
+        let count, _, ok = MsgpArrayHeaderAt(text, offset);
+        if !ok { return MsgpValue { .. }, false; }
+        value.kind = MSGP_ARRAY;
+        value.count = count;
+        return value, true;
+    }
+    if (marker >= 0x80 && marker <= 0x8F) || marker == 0xDE || marker == 0xDF {
+        let count, _, ok = MsgpMapHeaderAt(text, offset);
+        if !ok { return MsgpValue { .. }, false; }
+        value.kind = MSGP_MAP;
+        value.count = count;
+        return value, true;
+    }
+    if marker == 0xC7 || marker == 0xC8 || marker == 0xC9 || (marker >= 0xD4 && marker <= 0xD8) {
+        let extension_type, start, length, ok = msgp_read_extension(text, offset);
+        if !ok { return MsgpValue { .. }, false; }
+        value.kind = MSGP_EXTENSION;
+        value.extension_type = extension_type;
+        value.bytes_start = start;
+        value.bytes_len = length;
+        return value, true;
+    }
+    return MsgpValue { .. }, false;
+}
+
+// MsgpArrayItemOffset returns the encoded value offset of one array item.
+fn MsgpArrayItemOffset(text: const u8[:], offset: i64, index: i64) -> i64, bool {
+    let count, next, ok = MsgpArrayHeaderAt(text, offset);
+    if !ok || index < 0 || index >= count { return offset, false; }
+    var item_offset = next;
+    for _ in index {
+        let next_item, item_ok = MsgpValueEnd(text, item_offset);
+        if !item_ok { return offset, false; }
+        item_offset = next_item;
+    }
+    return item_offset, true;
+}
+
+// MsgpMapValueOffset looks up a string key and returns its encoded value
+// offset. Non-string keys are valid MessagePack but are skipped by this helper.
+fn MsgpMapValueOffset(text: const u8[:], offset: i64, wanted: const u8[:]) -> i64, bool {
+    let count, next, ok = MsgpMapHeaderAt(text, offset);
+    if !ok { return offset, false; }
+    var item_offset = next;
+    for _ in count {
+        let key, key_ok = MsgpReadValue(text, item_offset);
+        if !key_ok { return offset, false; }
+        let value_offset = key.next;
+        let value_end, value_ok = MsgpValueEnd(text, value_offset);
+        if !value_ok { return offset, false; }
+        if key.kind == MSGP_STRING && text[key.bytes_start..key.bytes_start + key.bytes_len] == wanted { return value_offset, true; }
+        item_offset = value_end;
+    }
+    return offset, false;
+}
+
+// MsgpMapIntValueOffset looks up a signed or unsigned integer map key and
+// returns its encoded value offset.
+fn MsgpMapIntValueOffset(text: const u8[:], offset: i64, wanted: i64) -> i64, bool {
+    let count, next, ok = MsgpMapHeaderAt(text, offset);
+    if !ok { return offset, false; }
+    var item_offset = next;
+    for _ in count {
+        let key, key_ok = MsgpReadValue(text, item_offset);
+        if !key_ok { return offset, false; }
+        let value_offset = key.next;
+        let value_end, value_ok = MsgpValueEnd(text, value_offset);
+        if !value_ok { return offset, false; }
+        if key.kind == MSGP_INT && key.signed == wanted { return value_offset, true; }
+        if key.kind == MSGP_UINT && wanted >= 0 && key.unsigned == wanted as! u64 { return value_offset, true; }
+        item_offset = value_end;
+    }
+    return offset, false;
+}
+
+fn msgp_read_uint(text: const u8[:], offset: i64) -> u64, i64, bool {
+    let marker, marker_ok = binary::read_u8(text, offset);
+    if !marker_ok { return 0, offset, false; }
+    if marker <= 0x7F { return marker, offset + 1, true; }
+    if marker == 0xCC {
+        let value, ok = binary::read_u8(text, offset + 1);
+        return value, offset + 2, ok;
+    }
+    if marker == 0xCD {
+        let value, ok = binary::read_u16be(text, offset + 1);
+        return value, offset + 3, ok;
+    }
+    if marker == 0xCE {
+        let value, ok = binary::read_u32be(text, offset + 1);
+        return value, offset + 5, ok;
+    }
+    if marker == 0xCF {
+        let value, ok = binary::read_u64be(text, offset + 1);
+        return value, offset + 9, ok;
+    }
+    return 0, offset, false;
+}
+
+fn msgp_string_span(text: const u8[:], offset: i64) -> i64, i64, bool {
+    let marker, marker_ok = binary::read_u8(text, offset);
+    if !marker_ok { return 0, 0, false; }
+    if marker >= 0xA0 && marker <= 0xBF {
+        let start = offset + 1;
+        let length = marker & 0x1F;
+        return start, length, start <= text.len && length <= text.len - start;
+    }
+    if marker == 0xD9 {
+        let length, ok = binary::read_u8(text, offset + 1);
+        if !ok { return 0, 0, false; }
+        let start = offset + 2;
+        return start, length, length <= text.len - start;
+    }
+    if marker == 0xDA {
+        let length, ok = binary::read_u16be(text, offset + 1);
+        if !ok { return 0, 0, false; }
+        let start = offset + 3;
+        return start, length, length <= text.len - start;
+    }
+    if marker == 0xDB {
+        let length, ok = binary::read_u32be(text, offset + 1);
+        if !ok { return 0, 0, false; }
+        let start = offset + 5;
+        return start, length, start <= text.len && length <= text.len - start;
+    }
+    return 0, 0, false;
+}
+
+fn msgp_read_binary(text: const u8[:], offset: i64) -> i64, i64, bool {
+    let marker, marker_ok = binary::read_u8(text, offset);
+    if !marker_ok { return 0, 0, false; }
+    var length: i64 = -1;
+    var start = offset + 2;
+    if marker == 0xC4 {
+        let n, ok = binary::read_u8(text, offset + 1);
+        if !ok { return 0, 0, false; }
+        length = n;
+    } else if marker == 0xC5 {
+        let n, ok = binary::read_u16be(text, offset + 1);
+        if !ok { return 0, 0, false; }
+        length = n;
+        start += 1;
+    } else if marker == 0xC6 {
+        let n, ok = binary::read_u32be(text, offset + 1);
+        if !ok { return 0, 0, false; }
+        length = n;
+        start += 3;
+    }
+    if length < 0 || start > text.len || length > text.len - start { return 0, 0, false; }
+    return start, length, true;
+}
+
+fn msgp_read_extension(text: const u8[:], offset: i64) -> i8, i64, i64, bool {
+    let marker, marker_ok = binary::read_u8(text, offset);
+    if !marker_ok { return 0, 0, 0, false; }
+    var length: i64 = -1;
+    var type_offset = offset + 1;
+    var start = offset + 2;
+    if marker == 0xD4 { length = 1; }
+    else if marker == 0xD5 { length = 2; }
+    else if marker == 0xD6 { length = 4; }
+    else if marker == 0xD7 { length = 8; }
+    else if marker == 0xD8 { length = 16; }
+    else if marker == 0xC7 {
+        let n, ok = binary::read_u8(text, offset + 1);
+        if !ok { return 0, 0, 0, false; }
+        length = n;
+        type_offset += 1;
+        start += 1;
+    } else if marker == 0xC8 {
+        let n, ok = binary::read_u16be(text, offset + 1);
+        if !ok { return 0, 0, 0, false; }
+        length = n;
+        type_offset += 2;
+        start += 2;
+    } else if marker == 0xC9 {
+        let n, ok = binary::read_u32be(text, offset + 1);
+        if !ok { return 0, 0, 0, false; }
+        length = n;
+        type_offset += 4;
+        start += 4;
+    }
+    if length < 0 || type_offset >= text.len || start > text.len || length > text.len - start {
+        return 0, 0, 0, false;
+    }
+    let ext_type, type_ok = binary::read_i8(text, type_offset);
+    if !type_ok { return 0, 0, 0, false; }
+    return ext_type, start, length, true;
 }
 
 recursive fn msgp_value_end(text: const u8[:], offset: i64, depth: i64) -> i64, bool {

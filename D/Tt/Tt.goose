@@ -22,6 +22,8 @@ let IPROTO_EXECUTE:  u64 = 11;
 let IPROTO_PING:     u64 = 64;
 let IPROTO_SQL_TEXT: u8  = 0x40;
 let IPROTO_SQL_BIND: u8  = 0x41;
+let IPROTO_DATA:     i64 = 0x30;
+let IPROTO_METADATA: i64 = 0x32;
 
 fn no_error() -> http::Error { return http::Error { call: "", code: 0 }; }
 
@@ -192,6 +194,34 @@ fn TarantoolResponseParts(payload: const u8[:]) -> i64, u8[>..], bool {
     var body: u8[>..] = [];
     body.append(payload[offset..body_end]);
     return status, body, true;
+}
+
+// SQL responses store rows under IPROTO_DATA. These helpers return offsets
+// into the raw response body so callers can decode each tuple with S::MsgpReadValue.
+fn TarantoolSQLRows(body: const u8[:]) -> i64, i64, bool {
+    let rows_offset, found = S::MsgpMapIntValueOffset(body, 0, IPROTO_DATA);
+    if !found { return 0, 0, false; }
+    let count, _, is_array = S::MsgpArrayHeaderAt(body, rows_offset);
+    if !is_array { return 0, 0, false; }
+    return rows_offset, count, true;
+}
+
+fn TarantoolSQLRowOffset(body: const u8[:], row_index: i64) -> i64, bool {
+    let rows_offset, _, rows_ok = TarantoolSQLRows(body);
+    if !rows_ok { return 0, false; }
+    return S::MsgpArrayItemOffset(body, rows_offset, row_index);
+}
+
+fn TarantoolSQLColumnOffset(body: const u8[:], row_offset: i64, column_index: i64) -> i64, bool {
+    return S::MsgpArrayItemOffset(body, row_offset, column_index);
+}
+
+fn TarantoolSQLMetadataOffset(body: const u8[:]) -> i64, i64, bool {
+    let metadata_offset, found = S::MsgpMapIntValueOffset(body, 0, IPROTO_METADATA);
+    if !found { return 0, 0, false; }
+    let count, _, is_array = S::MsgpArrayHeaderAt(body, metadata_offset);
+    if !is_array { return 0, 0, false; }
+    return metadata_offset, count, true;
 }
 
 fn read_exact(socket: http::Socket, length: i64, timeout_ms: i64) -> u8[>..], i64 {

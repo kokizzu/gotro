@@ -340,5 +340,39 @@ fn main() {
     let _, invalid_marker_msgpack_ok = S::MsgpValueEnd(invalid_marker_msgpack, 0);
     assert(!invalid_marker_msgpack_ok);
 
+    let positive_value, positive_value_ok = S::MsgpReadValue("\x7F", 0);
+    assert(positive_value_ok && positive_value.kind == S::MSGP_UINT && positive_value.unsigned == 127 && positive_value.next == 1);
+    let negative_value, negative_value_ok = S::MsgpReadValue("\xFF", 0);
+    assert(negative_value_ok && negative_value.kind == S::MSGP_INT && negative_value.signed == -1);
+    let bool_value, bool_value_ok = S::MsgpReadValue("\xC3", 0);
+    assert(bool_value_ok && bool_value.kind == S::MSGP_BOOL && bool_value.boolean);
+    let nil_value, nil_value_ok = S::MsgpReadValue("\xC0", 0);
+    assert(nil_value_ok && nil_value.kind == S::MSGP_NIL);
+    let wide_uint, wide_uint_ok = S::MsgpReadValue("\xCF\x80\x00\x00\x00\x00\x00\x00\x00", 0);
+    assert(wide_uint_ok && wide_uint.kind == S::MSGP_UINT && wide_uint.unsigned == 0x8000000000000000);
+    let float_value, float_value_ok = S::MsgpReadValue("\xCA\x3F\xC0\x00\x00", 0);
+    assert(float_value_ok && float_value.kind == S::MSGP_FLOAT && float_value.floating == 1.5);
+    let string_msgpack = "\xA3key";
+    let string_value, string_value_ok = S::MsgpReadValue(string_msgpack, 0);
+    assert(string_value_ok && string_value.kind == S::MSGP_STRING);
+    assert(string_msgpack[string_value.bytes_start..string_value.bytes_start + string_value.bytes_len] == "key");
+    let binary_value, binary_value_ok = S::MsgpReadValue("\xC4\x02\xA0\xFF", 0);
+    assert(binary_value_ok && binary_value.kind == S::MSGP_BINARY && binary_value.bytes_len == 2);
+    let array_value, array_value_ok = S::MsgpReadValue("\x92\x01\x02", 0);
+    assert(array_value_ok && array_value.kind == S::MSGP_ARRAY && array_value.count == 2);
+    let extension_value, extension_value_ok = S::MsgpReadValue("\xC7\x02\x05\xAA\xBB", 0);
+    assert(extension_value_ok && extension_value.kind == S::MSGP_EXTENSION && extension_value.extension_type == 5 && extension_value.bytes_len == 2);
+    let map_item_offset, map_item_ok = S::MsgpMapValueOffset("\x82\xA1a\x92\x04\x05\xA1b\x01", 0, "a");
+    assert(map_item_ok);
+    let map_item, map_item_value_ok = S::MsgpReadValue("\x82\xA1a\x92\x04\x05\xA1b\x01", map_item_offset);
+    assert(map_item_value_ok && map_item.kind == S::MSGP_ARRAY && map_item.count == 2);
+    let integer_key_map = "\x82\x30\x92\x01\x02\x01\xC3";
+    let integer_map_value_offset, integer_map_value_ok = S::MsgpMapIntValueOffset(integer_key_map, 0, 48);
+    let integer_map_value, integer_map_read_ok = S::MsgpReadValue(integer_key_map, integer_map_value_offset);
+    assert(integer_map_value_ok && integer_map_read_ok && integer_map_value.kind == S::MSGP_ARRAY && integer_map_value.count == 2);
+    let second_item_offset, second_item_ok = S::MsgpArrayItemOffset("\x92\x04\x05", 0, 1);
+    let second_item, second_item_value_ok = S::MsgpReadValue("\x92\x04\x05", second_item_offset);
+    assert(second_item_ok && second_item_value_ok && second_item.kind == S::MSGP_UINT && second_item.unsigned == 5);
+
     print("Gotro Goose S string tests: ok");
 }

@@ -49,5 +49,18 @@ fn main() {
     let _, _, trailing_ok = Tt::TarantoolResponseParts(trailing_payload);
     assert(!trailing_ok);
 
+    let sql_result = "\x82\x30\x92\x92\x01\xA3foo\x92\x02\xA3bar\x32\x91\x81\xA4name\xA3foo";
+    let rows_offset, row_count, rows_ok = Tt::TarantoolSQLRows(sql_result);
+    assert(rows_ok && row_count == 2);
+    let row_offset, row_ok = Tt::TarantoolSQLRowOffset(sql_result, 1);
+    let column_offset, column_ok = Tt::TarantoolSQLColumnOffset(sql_result, row_offset, 1);
+    let column, column_read_ok = S::MsgpReadValue(sql_result, column_offset);
+    assert(row_ok && column_ok && column_read_ok && column.kind == S::MSGP_STRING);
+    assert(sql_result[column.bytes_start..column.bytes_start + column.bytes_len] == "bar");
+    let metadata_offset, metadata_count, metadata_ok = Tt::TarantoolSQLMetadataOffset(sql_result);
+    assert(metadata_ok && metadata_count == 1 && metadata_offset > rows_offset);
+    let no_rows_offset, no_row_count, no_rows_ok = Tt::TarantoolSQLRows("\x80");
+    assert(!no_rows_ok && no_rows_offset == 0 && no_row_count == 0);
+
     print("Gotro Goose Tarantool MessagePack tests: ok");
 }
