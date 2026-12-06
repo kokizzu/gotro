@@ -60,9 +60,9 @@ fn main() {
     assert(query_status == 200);
     assert(W2::RequestSessionToken(query_req, "", "sid") == "query token");
 
-    let body_req, body_status = http::parse("POST /users?sessionToken=query-token&outputFormat=json&debug=false&count=7&ratio=1.5&enabled=true&fallbackCount=9 HTTP/1.1\r\nHost: api.example.test\r\nContent-Type: application/json\r\n\r\n");
+    let body_req, body_status = http::parse("POST /users?sessionToken=query-token&outputFormat=json&debug=false&count=7&ratio=1.5&enabled=true&fallbackCount=9&fallback=query%20fallback&q=query%20value HTTP/1.1\r\nHost: api.example.test\r\nContent-Type: application/json\r\n\r\n");
     assert(body_status == 200);
-    let json_body = "{\"sessionToken\":\"body-token\",\"outputFormat\":\"html\",\"debug\":true,\"count\":42,\"ratio\":3.25,\"enabled\":false,\"userId\":\"18446744073709551615\"}";
+    let json_body = "{\"sessionToken\":\"body-token\",\"outputFormat\":\"html\",\"debug\":true,\"count\":42,\"ratio\":3.25,\"enabled\":false,\"userId\":\"18446744073709551615\",\"display-name\":\"JSON display\"}";
     assert(W2::RequestSessionToken(body_req, json_body, "sid") == "body-token");
     assert(W2::RequestOutputFormat(body_req, json_body) == "html");
     assert(W2::RequestDebug(body_req, json_body));
@@ -91,9 +91,24 @@ fn main() {
     assert(W2::RequestSessionToken(body_req, parsed_input, "sid") == "body-token");
     assert(W2::RequestOutputFormat(body_req, parsed_input) == "html");
     assert(W2::RequestDebug(body_req, parsed_input));
+    let count_field = W2::StructField { Name: "Count", Type: "int64", Tags: "json:\"count\" form:\"count\" query:\"count\"", .. };
+    let count_from_field, count_from_field_ok = W2::RequestFieldInt(body_req, parsed_input, count_field);
+    let user_id_field = W2::StructField { Name: "UserId", Type: "uint64", Tags: "json:\"userId,string\" form:\"userId\" query:\"userId\"", .. };
+    let user_id_from_field, user_id_from_field_ok = W2::RequestFieldUint(body_req, parsed_input, user_id_field);
+    let display_field = W2::StructField { Name: "DisplayName", Type: "string", Tags: "json:\"display-name\" form:\"displayName\" query:\"q\"", .. };
+    let display_from_field = W2::RequestFieldString(body_req, parsed_input, display_field);
+    let query_field = W2::StructField { Name: "Missing", Type: "string", Tags: "json:\"missing\" query:\"fallback\"", .. };
+    let query_from_field = W2::RequestFieldString(body_req, parsed_input, query_field);
+    let query_tag_field = W2::StructField { Name: "FallbackLabel", Type: "string", Tags: "json:\"unused\" query:\"q\"", .. };
+    let query_tag_value = W2::RequestFieldString(body_req, parsed_input, query_tag_field);
+    assert(count_from_field_ok && count_from_field == 42);
+    assert(user_id_from_field_ok && user_id_from_field == 18446744073709551615);
+    assert(display_from_field == "JSON display");
+    assert(query_from_field == "query fallback");
+    assert(query_tag_value == "query value");
     let form_req, form_status = http::parse("POST /users?sessionToken=query-token&outputFormat=json HTTP/1.1\r\nHost: api.example.test\r\nContent-Type: application/x-www-form-urlencoded\r\n\r\n");
     assert(form_status == 200);
-    let form_body = "sessionToken=form+token&outputFormat=html&debug=1&count=45&ratio=0.75&enabled=false&userId=1845";
+    let form_body = "sessionToken=form+token&outputFormat=html&debug=1&count=45&ratio=0.75&enabled=false&userId=1845&displayName=form+display";
     assert(W2::RequestSessionToken(form_req, form_body, "sid") == "form token");
     assert(W2::RequestOutputFormat(form_req, form_body) == "html");
     assert(W2::RequestDebug(form_req, form_body));
@@ -104,11 +119,13 @@ fn main() {
     var parsed_form = W2::ParsedRequestInput { .. };
     assert(W2::ParseRequestInput(form_req, form_body, parsed_form));
     let parsed_form_count, parsed_form_count_ok = W2::RequestInputInt(form_req, parsed_form, "count");
+    let form_display = W2::RequestFieldString(form_req, parsed_form, display_field);
     assert(form_count_ok && form_count == 45);
     assert(form_ratio_ok && form_ratio == 0.75);
     assert(form_enabled_ok && !form_enabled);
     assert(form_user_id_ok && form_user_id == 1845);
     assert(parsed_form_count_ok && parsed_form_count == form_count);
+    assert(form_display == "form display");
 
     var response = W2::ResponseCommon { .. };
     assert(!W2::HasError(response));

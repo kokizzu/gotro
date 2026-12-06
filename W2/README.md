@@ -66,9 +66,14 @@ JSON values, URL-encoded form values, and decoded query parameters. Large
 binding and arrays/maps remain the handler's responsibility. For a body with
 several fields, call `ParseRequestInput` once, then use the typed accessor
 overloads that accept its `ParsedRequestInput`; its JSON tree stays alive and
-is not rebuilt for each field. The handler still assigns those values to its
-application model. The caller supplies request IDs, client IP/proxy trust, and
-tracing context.
+is not rebuilt for each field. `RequestFieldString`, `RequestFieldInt`,
+`RequestFieldUint`, `RequestFieldFloat`, and `RequestFieldBool` accept a
+`StructField` descriptor and select its `json`, `form`, and `query` tag names,
+including numeric JSON values tagged with `,string`. These helpers bind
+individual scalar fields; handlers still assign values to their Goose model,
+and nested models, arrays, and maps still need application code because Goose
+has no Go-style runtime reflection. The caller supplies request IDs, client
+IP/proxy trust, and tracing context.
 `RequestHost` returns the HTTP authority, not Fiber's protocol-prefixed
 hostname.
 
