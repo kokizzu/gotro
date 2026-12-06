@@ -2,6 +2,7 @@ import std;
 import A from "../../A";
 import F from "../../F";
 import L from "../../L";
+import S from "../../S";
 import T from "../../T";
 import hash from "github.com/kaitk/goose-hash@v0.0.4";
 import http from "github.com/kaitk/goose-http@v0.5.10";
@@ -38,7 +39,7 @@ fn main() {
     var positive_infinity = 0.0;
     var negative_infinity = 0.0;
     var nan = 0.0;
-    let sql = "SELECT $1::bigint AS answer, $2::float8 AS ratio, $3::float8 AS positive_infinity, $4::float8 AS negative_infinity, $5::float8 AS nan, 18446744073709551615::numeric AS uint_max, -1::numeric AS negative_uint, 18446744073709551616::numeric AS uint_overflow, NULL::numeric AS null_uint, $6::numeric AS bound_uint64, 9223372036854775807::numeric AS int64_max, -9223372036854775808::numeric AS int64_min, 9223372036854775808::numeric AS int64_overflow, NULL::numeric AS null_int64, DATE '1970-01-01' AS epoch_date, DATE '2024-02-29' AS leap_day, NULL::date AS null_date, 'not-a-date'::text AS invalid_date, '0000-01-01'::text AS year_zero_date, TIMESTAMPTZ '2024-02-29 12:34:56.123456+02:30' AS timestamp_offset, UUID '00112233-4455-6677-8899-aabbccddeeff' AS uuid_value, NULL::uuid AS null_uuid, ARRAY['alpha', 'NULL', NULL, '']::text[] AS text_array, ARRAY[1,-2,3]::bigint[] AS integer_array";
+    let sql = "SELECT $1::bigint AS answer, $2::float8 AS ratio, $3::float8 AS positive_infinity, $4::float8 AS negative_infinity, $5::float8 AS nan, 18446744073709551615::numeric AS uint_max, -1::numeric AS negative_uint, 18446744073709551616::numeric AS uint_overflow, NULL::numeric AS null_uint, $6::numeric AS bound_uint64, 9223372036854775807::numeric AS int64_max, -9223372036854775808::numeric AS int64_min, 9223372036854775808::numeric AS int64_overflow, NULL::numeric AS null_int64, DATE '1970-01-01' AS epoch_date, DATE '2024-02-29' AS leap_day, NULL::date AS null_date, 'not-a-date'::text AS invalid_date, '0000-01-01'::text AS year_zero_date, TIMESTAMPTZ '2024-02-29 12:34:56.123456+02:30' AS timestamp_offset, UUID '00112233-4455-6677-8899-aabbccddeeff' AS uuid_value, NULL::uuid AS null_uuid, ARRAY['alpha', 'NULL', NULL, '']::text[] AS text_array, ARRAY[1,-2,3]::bigint[] AS integer_array, ARRAY[true,false]::boolean[] AS boolean_array, ARRAY[1.25::float8,-2.5::float8,'Infinity'::float8,'NaN'::float8]::float8[] AS float_array";
     var uint_max: u64 = 0;
     var uint_max_ok = false;
     var negative_uint_ok = true;
@@ -68,8 +69,12 @@ fn main() {
     var text_array_ok = false;
     var integer_array: i64[>..] = [];
     var integer_array_ok = false;
+    var boolean_array: bool[>..] = [];
+    var boolean_array_ok = false;
+    var float_array: f64[>..] = [];
+    var float_array_ok = false;
     let row_count, query_errors = Pg::Query(adapter, sql, params) { row =>
-        assert(Pg::FieldCount(row) == 24);
+        assert(Pg::FieldCount(row) == 26);
         assert(!Pg::IsNull(row, 0));
         answer = Pg::Int(row, 0);
         ratio = Pg::Float64(row, 1);
@@ -103,6 +108,8 @@ fn main() {
         null_uuid_ok = null_uuid_valid;
         text_array, text_array_ok = Pg::TextArray(row, 22);
         integer_array, integer_array_ok = Pg::Int64Array(row, 23);
+        boolean_array, boolean_array_ok = Pg::BoolArray(row, 24);
+        float_array, float_array_ok = Pg::Float64Array(row, 25);
         null_date_ok = null_date_valid;
         invalid_date_ok = invalid_date_valid;
         year_zero_date_ok = year_zero_date_valid;
@@ -128,6 +135,9 @@ fn main() {
     assert(Pg::TextArrayIsNull(text_array, 2));
     assert(Pg::TextArrayValue(text_array, 3) == "" && !Pg::TextArrayIsNull(text_array, 3));
     assert(integer_array_ok && integer_array.len == 3 && integer_array[0] == 1 && integer_array[1] == -2 && integer_array[2] == 3);
+    assert(boolean_array_ok && boolean_array.len == 2 && boolean_array[0] && !boolean_array[1]);
+    assert(float_array_ok && float_array.len == 4 && float_array[0] == 1.25 && float_array[1] == -2.5);
+    assert(float_array[2] / 2.0 == float_array[2] && float_array[3] != float_array[3]);
     assert(positive_infinity / 2.0 == positive_infinity);
     assert(negative_infinity / 2.0 == negative_infinity);
     assert(nan != nan);

@@ -37,7 +37,7 @@ migration CLI.
 
 | Go package | Goose coverage | Notes |
 | --- | --- | --- |
-| `D` | Typed SQL builders; Goose clients for ClickHouse (HTTP/native), Elasticsearch, Meilisearch, PostgreSQL, Tarantool, and Redis | Clients use caller-owned `goose-http` sockets; PostgreSQL uses `goose-postgres`. ClickHouse supports common scalar and nullable result types plus scalar, primitive-array, UTC date/time, and `Map(String, String)` parameters. PostgreSQL covers URL/SCRAM startup, prepared queries, typed parameters, text row values, checked integer/date/timestamp/UUID parsing, and one-dimensional text arrays with nullable string plus checked signed/unsigned integer accessors. Tarantool covers CHAP-SHA1, ping, SQL/DML, reconnect-on-next-call, and bounded MessagePack row traversal; Redis covers RESP2 strings, counters, maps, TTL, and lists. Elasticsearch and Meilisearch expose raw JSON-oriented REST operations. Remaining driver gaps are listed below. |
+| `D` | Typed SQL builders; Goose clients for ClickHouse (HTTP/native), Elasticsearch, Meilisearch, PostgreSQL, Tarantool, and Redis | Clients use caller-owned `goose-http` sockets; PostgreSQL uses `goose-postgres`. ClickHouse supports common scalar and nullable result types plus scalar, primitive-array, UTC date/time, and `Map(String, String)` parameters. PostgreSQL covers URL/SCRAM startup, prepared queries, typed parameters, text row values, checked integer/date/timestamp/UUID parsing, and one-dimensional text arrays with nullable string plus checked signed/unsigned integer, float64, and boolean accessors. Tarantool covers CHAP-SHA1, ping, SQL/DML, reconnect-on-next-call, and bounded MessagePack row traversal; Redis covers RESP2 strings, counters, maps, TTL, and lists. Elasticsearch and Meilisearch expose raw JSON-oriented REST operations. Remaining driver gaps are listed below. |
 | `A` | Common statically typed array helpers plus `ToJson` and `ToMsgp` overloads for homogeneous primitive arrays | Variable-length strings use `A::StringList`; `[]any` encoders are not ported. |
 | `B`, `C`, `I`, `F` | Boolean, character, integer, float, and date formatting helpers | Float and epoch date formatting have focused parity tests. |
 | `M` | Generic dictionary operations including `Set`, typed `GetStr`, `GetInt`, `GetUint`, `GetFloat`, and `GetBool` accessors for supported maps, key sorting, prefix filtering, merging, `ToScylla`, `Pretty`, `PrettyFunc`, and deterministic JSON/MessagePack encoders for common typed maps | `GetBool` covers string, boolean, and numeric values with Gotro's false-value rules. `IntoJson`, `IntoJsonPretty`, and `IntoMsgp` cover the string-keyed boolean map. Dynamic `map[string]any` reflection and getters remain unsupported. |
@@ -187,8 +187,11 @@ PostgreSQL text-format numeric columns, `Pg::ParamUint64` for exact decimal-text
 binding, and `Pg::DateUnix` for ISO date text. `Pg::TextArray` decodes
 one-dimensional text arrays into an owned packed value with nullable string
 element accessors; `Pg::Int64Array` and `Pg::Uint64Array` validate and convert
-every element, rejecting NULL, malformed values, and overflow. Nested arrays
-and explicit dimension bounds are not supported. The numeric readers report
+every element, rejecting NULL, malformed values, and overflow. `Pg::Float64Array`
+accepts PostgreSQL finite, `NaN`, and infinity spellings; `Pg::BoolArray`
+accepts PostgreSQL's standard true/false spellings. Both reject NULL elements
+and invalid values. Nested arrays and explicit dimension bounds are not
+supported. The numeric readers report
 `false` for `NULL`, malformed, or out-of-range values; the unsigned reader
 also rejects negatives. `DateUnix` returns UTC midnight and supports four-digit
 AD dates; use `Pg::Text` for other date representations. Bound values need a

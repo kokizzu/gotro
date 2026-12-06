@@ -4,6 +4,7 @@ import T from "../../T";
 import hash from "github.com/kaitk/goose-hash@v0.0.4";
 import http from "github.com/kaitk/goose-http@v0.5.10";
 import pg from "github.com/kaitk/goose-postgres@v0.0.10";
+import S from "../../S";
 
 namespace Pg;
 
@@ -438,6 +439,73 @@ fn Uint64ArrayText(text: const u8[:]) -> u64[>..], bool {
     return result, true;
 }
 
+fn pg_float64_array_value(text: const u8[:]) -> f64, bool {
+    if text == "NaN" {
+        var zero = 0.0;
+        return zero / zero, true;
+    }
+    if text == "Infinity" { return 1e308 * 2.0, true; }
+    if text == "-Infinity" { return -1e308 * 2.0, true; }
+    let value, valid = parse_flt(text);
+    if !valid { return value, false; }
+    if value > 0.0 && value / 2.0 == value { return value, false; }
+    if value < 0.0 && value / 2.0 == value { return value, false; }
+    return value, true;
+}
+
+// Float64ArrayText converts finite values and PostgreSQL's NaN/Infinity
+// spellings. NULL, malformed values, and overflow reject the whole array.
+fn Float64ArrayText(text: const u8[:]) -> f64[>..], bool {
+    let array, valid = TextArrayText(text);
+    if !valid { return [], false; }
+    var result: f64[>..] = [];
+    var offset = 0;
+    while offset < array.data.len {
+        let encoded_length, header = parse_uleb(array.data[offset..]);
+        if header <= 0 || encoded_length == 0 { return [], false; }
+        offset += header;
+        let value_length = encoded_length - 1;
+        if offset + value_length > array.data.len { return [], false; }
+        let value, value_valid = pg_float64_array_value(array.data[offset..offset + value_length]);
+        if !value_valid { return [], false; }
+        result.push(value);
+        offset += value_length;
+    }
+    return result, true;
+}
+
+fn pg_bool_array_value(text: const u8[:]) -> bool, bool {
+    let value = S::ToLower(text);
+    if value == "t" || value == "true" || value == "y" || value == "yes" || value == "on" || value == "1" {
+        return true, true;
+    }
+    if value == "f" || value == "false" || value == "n" || value == "no" || value == "off" || value == "0" {
+        return false, true;
+    }
+    return false, false;
+}
+
+// BoolArrayText converts PostgreSQL's text boolean spellings. NULL and
+// malformed values reject the whole array.
+fn BoolArrayText(text: const u8[:]) -> bool[>..], bool {
+    let array, valid = TextArrayText(text);
+    if !valid { return [], false; }
+    var result: bool[>..] = [];
+    var offset = 0;
+    while offset < array.data.len {
+        let encoded_length, header = parse_uleb(array.data[offset..]);
+        if header <= 0 || encoded_length == 0 { return [], false; }
+        offset += header;
+        let value_length = encoded_length - 1;
+        if offset + value_length > array.data.len { return [], false; }
+        let value, value_valid = pg_bool_array_value(array.data[offset..offset + value_length]);
+        if !value_valid { return [], false; }
+        result.push(value);
+        offset += value_length;
+    }
+    return result, true;
+}
+
 fn Int64Array(row: pg::Row, index: i64) -> i64[>..], bool {
     if pg::is_null(row, index) { return [], false; }
     return Int64ArrayText(pg::text(row, index));
@@ -446,6 +514,16 @@ fn Int64Array(row: pg::Row, index: i64) -> i64[>..], bool {
 fn Uint64Array(row: pg::Row, index: i64) -> u64[>..], bool {
     if pg::is_null(row, index) { return [], false; }
     return Uint64ArrayText(pg::text(row, index));
+}
+
+fn Float64Array(row: pg::Row, index: i64) -> f64[>..], bool {
+    if pg::is_null(row, index) { return [], false; }
+    return Float64ArrayText(pg::text(row, index));
+}
+
+fn BoolArray(row: pg::Row, index: i64) -> bool[>..], bool {
+    if pg::is_null(row, index) { return [], false; }
+    return BoolArrayText(pg::text(row, index));
 }
 
 // ParamFloat64 binds PostgreSQL's text representation of a float value.
