@@ -212,9 +212,13 @@ fn RequestHeader(req: const http::Request&, name: const u8[:]) -> const u8[:], b
     return http::field_of(req, name);
 }
 
+fn request_body_is_json(req: const http::Request&, body: const u8[:]) -> bool {
+    return body.len > 0 && ((body[0] == '{') || http::has_type(req, "application/json"));
+}
+
 fn RequestInputString(req: const http::Request&, body: const u8[:], name: const u8[:]) -> u8[>..] {
     // Fiber parses query parameters first, then lets body fields replace them.
-    if body.len > 0 && ((body[0] == '{') || http::has_type(req, "application/json")) {
+    if request_body_is_json(req, body) {
         var tree = S::JsonTree { .. };
         if S::JsonParseTree(tree, body) {
             let value = S::JsonTreeMember(S::JsonTreeRoot(tree), name);
@@ -226,6 +230,71 @@ fn RequestInputString(req: const http::Request&, body: const u8[:], name: const 
         if http::form_value(body, name, form_value) { return form_value; }
     }
     return RequestQuery(req, name);
+}
+
+fn RequestInputInt(req: const http::Request&, body: const u8[:], name: const u8[:]) -> i64, bool {
+    if request_body_is_json(req, body) {
+        var tree = S::JsonTree { .. };
+        if S::JsonParseTree(tree, body) {
+            let value = S::JsonTreeMember(S::JsonTreeRoot(tree), name);
+            let number, number_ok = S::JsonTreeAsInt(value);
+            if number_ok { return number, true; }
+            let text, string_ok = S::JsonTreeAsString(value);
+            if string_ok { return S::AsI(text); }
+        }
+    }
+    return S::AsI(RequestInputString(req, body, name));
+}
+
+fn RequestInputUint(req: const http::Request&, body: const u8[:], name: const u8[:]) -> u64, bool {
+    if request_body_is_json(req, body) {
+        var tree = S::JsonTree { .. };
+        if S::JsonParseTree(tree, body) {
+            let value = S::JsonTreeMember(S::JsonTreeRoot(tree), name);
+            let number, number_ok = S::JsonTreeAsInt(value);
+            if number_ok && number >= 0 { return number as! u64, true; }
+            let text, string_ok = S::JsonTreeAsString(value);
+            if string_ok { return parse_uint(text, 10); }
+        }
+    }
+    let text = RequestInputString(req, body, name);
+    return parse_uint(text, 10);
+}
+
+fn RequestInputFloat(req: const http::Request&, body: const u8[:], name: const u8[:]) -> f64, bool {
+    if request_body_is_json(req, body) {
+        var tree = S::JsonTree { .. };
+        if S::JsonParseTree(tree, body) {
+            let value = S::JsonTreeMember(S::JsonTreeRoot(tree), name);
+            let number, number_ok = S::JsonTreeAsFloat(value);
+            if number_ok { return number, true; }
+            let text, string_ok = S::JsonTreeAsString(value);
+            if string_ok { return S::AsF(text); }
+        }
+    }
+    return S::AsF(RequestInputString(req, body, name));
+}
+
+fn parse_bool_value(value: const u8[:]) -> bool, bool {
+    if value == "1" || value == "t" || value == "T" || value == "true" ||
+        value == "TRUE" || value == "True" { return true, true; }
+    if value == "0" || value == "f" || value == "F" || value == "false" ||
+        value == "FALSE" || value == "False" { return false, true; }
+    return false, false;
+}
+
+fn RequestInputBool(req: const http::Request&, body: const u8[:], name: const u8[:]) -> bool, bool {
+    if request_body_is_json(req, body) {
+        var tree = S::JsonTree { .. };
+        if S::JsonParseTree(tree, body) {
+            let value = S::JsonTreeMember(S::JsonTreeRoot(tree), name);
+            let parsed, parsed_ok = S::JsonTreeAsBool(value);
+            if parsed_ok { return parsed, true; }
+            let text, string_ok = S::JsonTreeAsString(value);
+            if string_ok { return parse_bool_value(text); }
+        }
+    }
+    return parse_bool_value(RequestInputString(req, body, name));
 }
 
 // RequestSessionToken follows Fiber's common input order: query, then body,
@@ -240,21 +309,9 @@ fn RequestOutputFormat(req: const http::Request&, body: const u8[:]) -> u8[>..] 
     return RequestInputString(req, body, "outputFormat");
 }
 
-fn parse_bool_value(value: const u8[:]) -> bool {
-    return value == "1" || value == "t" || value == "T" || value == "true" ||
-        value == "TRUE" || value == "True";
-}
-
 fn RequestDebug(req: const http::Request&, body: const u8[:]) -> bool {
-    if body.len > 0 && ((body[0] == '{') || http::has_type(req, "application/json")) {
-        var tree = S::JsonTree { .. };
-        if S::JsonParseTree(tree, body) {
-            let value = S::JsonTreeMember(S::JsonTreeRoot(tree), "debug");
-            let debug, ok = S::JsonTreeAsBool(value);
-            if ok { return debug; }
-        }
-    }
-    return parse_bool_value(RequestInputString(req, body, "debug"));
+    let debug, found = RequestInputBool(req, body, "debug");
+    return found && debug;
 }
 
 // RequestRawBody preserves the complete body for a configured required-header
@@ -284,8 +341,8 @@ fn SetError(response: ResponseCommon&, code: i32, message: const u8[:]) {
     response.Error = message;
 }
 
-fn SetRedirect(response: ResponseCommon&, target: const u8[:]) {
-    response.StatusCode = 303;
+fn SetRedirect(response: ResponseCommon&, target: const u8[:], status: i32 = 302) {
+    response.StatusCode = status;
     response.Redirect = target;
 }
 
@@ -293,7 +350,7 @@ fn SetRedirect(response: ResponseCommon&, target: const u8[:]) {
 // caller then writes its JSON or text body and ends it with http::finish.
 fn BeginResponse(out: http::Reply, response: const ResponseCommon&, cookie: CookieConfig) -> i32 {
     let status = if response.Redirect.len > 0 && response.StatusCode > 0 { response.StatusCode }
-        else if response.Redirect.len > 0 { 303 }
+        else if response.Redirect.len > 0 { 302 }
         else if response.StatusCode > 0 { response.StatusCode }
         else { 200 };
     http::start(out, status);

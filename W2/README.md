@@ -58,15 +58,18 @@ For Fiber's common request fields, W2 provides `RequestSessionToken` (decoded
 query, then JSON/form body, then cookie), `RequestUserAgent`, `RequestHeader`,
 `RequestOutputFormat`, `RequestDebug`, `RequestRawBody`, and `RequestHost`.
 `RequestRawBody` takes the configured required-header-route flag and otherwise
-keeps at most 4096 bytes for debug output. `RequestInputString` applies the
-same query-then-body precedence for a named string field. It reads JSON string
-fields or form values; full typed struct binding remains the handler's
-responsibility. The caller supplies request IDs, client IP/proxy trust, and
-tracing context. `RequestHost` returns the HTTP authority, not Fiber's
-protocol-prefixed hostname.
+keeps at most 4096 bytes for debug output. `RequestInputString`,
+`RequestInputInt`, `RequestInputUint`, `RequestInputFloat`, and
+`RequestInputBool` apply the same precedence to named scalar fields. They read
+JSON values, URL-encoded form values, and decoded query parameters. Large
+`uint64` JSON values should use the Go `,string` form; full typed struct
+binding and arrays/maps remain the handler's responsibility. The caller
+supplies request IDs, client IP/proxy trust, and tracing context.
+`RequestHost` returns the HTTP authority, not Fiber's protocol-prefixed
+hostname.
 
-`ResponseCommon` supplies `HasError`, `SetError`, and `SetRedirect` (303 See
-Other, matching Go Gotro).
+`ResponseCommon` supplies `HasError`, `SetError`, and `SetRedirect` (302 by
+default, matching Fiber's current W2 example; callers can request 303).
 `BeginResponse` applies status, redirect, and configurable session-cookie
 headers; the handler then writes its body with `goose-http`'s `finish`. Dynamic
 `Debug any` serialization and automatic Go struct binding remain application

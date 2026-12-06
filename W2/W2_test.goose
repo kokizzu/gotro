@@ -60,24 +60,46 @@ fn main() {
     assert(query_status == 200);
     assert(W2::RequestSessionToken(query_req, "", "sid") == "query token");
 
-    let body_req, body_status = http::parse("POST /users?sessionToken=query-token&outputFormat=json&debug=false HTTP/1.1\r\nHost: api.example.test\r\nContent-Type: application/json\r\n\r\n");
+    let body_req, body_status = http::parse("POST /users?sessionToken=query-token&outputFormat=json&debug=false&count=7&ratio=1.5&enabled=true&fallbackCount=9 HTTP/1.1\r\nHost: api.example.test\r\nContent-Type: application/json\r\n\r\n");
     assert(body_status == 200);
-    let json_body = "{\"sessionToken\":\"body-token\",\"outputFormat\":\"html\",\"debug\":true}";
+    let json_body = "{\"sessionToken\":\"body-token\",\"outputFormat\":\"html\",\"debug\":true,\"count\":42,\"ratio\":3.25,\"enabled\":false,\"userId\":\"18446744073709551615\"}";
     assert(W2::RequestSessionToken(body_req, json_body, "sid") == "body-token");
     assert(W2::RequestOutputFormat(body_req, json_body) == "html");
     assert(W2::RequestDebug(body_req, json_body));
+    let json_count, json_count_ok = W2::RequestInputInt(body_req, json_body, "count");
+    let json_ratio, json_ratio_ok = W2::RequestInputFloat(body_req, json_body, "ratio");
+    let json_enabled, json_enabled_ok = W2::RequestInputBool(body_req, json_body, "enabled");
+    let json_user_id, json_user_id_ok = W2::RequestInputUint(body_req, json_body, "userId");
+    let query_fallback, query_fallback_ok = W2::RequestInputInt(body_req, json_body, "fallbackCount");
+    assert(json_count_ok && json_count == 42);
+    assert(json_ratio_ok && json_ratio == 3.25);
+    assert(json_enabled_ok && !json_enabled);
+    assert(json_user_id_ok && json_user_id == 18446744073709551615);
+    assert(query_fallback_ok && query_fallback == 9);
     let form_req, form_status = http::parse("POST /users?sessionToken=query-token&outputFormat=json HTTP/1.1\r\nHost: api.example.test\r\nContent-Type: application/x-www-form-urlencoded\r\n\r\n");
     assert(form_status == 200);
-    assert(W2::RequestSessionToken(form_req, "sessionToken=form+token&outputFormat=html&debug=1", "sid") == "form token");
-    assert(W2::RequestOutputFormat(form_req, "sessionToken=form+token&outputFormat=html&debug=1") == "html");
-    assert(W2::RequestDebug(form_req, "sessionToken=form+token&outputFormat=html&debug=1"));
+    let form_body = "sessionToken=form+token&outputFormat=html&debug=1&count=45&ratio=0.75&enabled=false&userId=1845";
+    assert(W2::RequestSessionToken(form_req, form_body, "sid") == "form token");
+    assert(W2::RequestOutputFormat(form_req, form_body) == "html");
+    assert(W2::RequestDebug(form_req, form_body));
+    let form_count, form_count_ok = W2::RequestInputInt(form_req, form_body, "count");
+    let form_ratio, form_ratio_ok = W2::RequestInputFloat(form_req, form_body, "ratio");
+    let form_enabled, form_enabled_ok = W2::RequestInputBool(form_req, form_body, "enabled");
+    let form_user_id, form_user_id_ok = W2::RequestInputUint(form_req, form_body, "userId");
+    assert(form_count_ok && form_count == 45);
+    assert(form_ratio_ok && form_ratio == 0.75);
+    assert(form_enabled_ok && !form_enabled);
+    assert(form_user_id_ok && form_user_id == 1845);
 
     var response = W2::ResponseCommon { .. };
     assert(!W2::HasError(response));
     W2::SetError(response, 400, "bad request");
     assert(W2::HasError(response) && response.StatusCode == 400 && response.Error == "bad request");
     W2::SetRedirect(response, "/login");
-    assert(response.StatusCode == 303 && response.Redirect == "/login");
+    assert(response.StatusCode == 302 && response.Redirect == "/login");
+    var see_other = W2::ResponseCommon { .. };
+    W2::SetRedirect(see_other, "/continue", 303);
+    assert(see_other.StatusCode == 303 && see_other.Redirect == "/continue");
     response.SessionToken = "newtoken";
     var response_buf: u8[>..] = [];
     var keep_alive = true;
@@ -87,7 +109,7 @@ fn main() {
         Name: "sid", Logout: "LOGOUT", Days: 30, Path: "/", HttpOnly: true, SameSite: "Lax", ..
     });
     http::finish(reply, http::NO_TYPE, "");
-    assert(response_status == 303);
+    assert(response_status == 302);
     assert(find(response_buf, "Location: /login\r\n") >= 0);
     assert(find(response_buf, "Set-Cookie: sid=newtoken; Max-Age=2592000; Path=/; HttpOnly; SameSite=Lax\r\n") >= 0);
 
