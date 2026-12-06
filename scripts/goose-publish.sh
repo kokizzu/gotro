@@ -47,6 +47,7 @@ allowed_paths=(
   "D/Pg/PostgreSQL_integration.goose"
   "D/Pg/PostgreSQL_test.goose"
   "D/Tt/Tt.goose"
+  "D/Tt/README.md"
   "D/Tt/Tarantool_test.goose"
   "D/Tt/Tarantool_reconnect.integration.goose"
   "F/F.goose"

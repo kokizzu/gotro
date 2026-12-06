@@ -313,3 +313,18 @@ func main() {
 	model.RunMigration()
 }
 ```
+
+## Goose wire client
+
+`D/Tt/Tt.goose` provides a synchronous Tarantool IProto client over
+`goose-http` sockets. It encodes SQL and tuple DML requests as MessagePack and
+returns response bodies without converting them into Go-style `any` values.
+Use `TarantoolResponseTree` to build the bounded `S::MsgpTree`, then
+`TarantoolResponseRows`, `TarantoolResponseRow`, and
+`TarantoolResponseColumn` for array-encoded tuples. For map-encoded tuples,
+use `TarantoolResponseRowField` with a string key; read the resulting node with
+`S::MsgpTreeAsString`, `AsInt`, `AsUInt`, `AsFloat`, `AsBool`, or `AsBytes`.
+The tree borrows the response body, so keep that byte buffer alive while
+reading it. Earlier `TarantoolSQLResponse*` names remain available as aliases.
+The client remains one blocking connection without Go's connection pool,
+concurrent multiplexing, or arbitrary interface-value conversion.

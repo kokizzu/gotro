@@ -37,7 +37,7 @@ migration CLI.
 
 | Go package | Goose coverage | Notes |
 | --- | --- | --- |
-| `D` | Typed SQL builders; Goose clients for ClickHouse (HTTP/native), Elasticsearch, Meilisearch, PostgreSQL, Tarantool, and Redis | Clients use caller-owned `goose-http` sockets; PostgreSQL uses `goose-postgres`. ClickHouse supports common scalar and nullable result types plus scalar, primitive-array, UTC date/time, and `Map(String, String)` parameters. PostgreSQL covers URL/SCRAM startup, prepared queries, typed parameters, text row values, checked integer/date/timestamp/UUID parsing, and one-dimensional text arrays with nullable string plus checked signed/unsigned integer, float64, and boolean accessors. Tarantool covers CHAP-SHA1, ping, SQL/DML, reconnect-on-next-call, and bounded MessagePack row traversal; Redis covers RESP2 strings, counters, maps, TTL, and lists. Elasticsearch and Meilisearch expose raw JSON-oriented REST operations. Remaining driver gaps are listed below. |
+| `D` | Typed SQL builders; Goose clients for ClickHouse (HTTP/native), Elasticsearch, Meilisearch, PostgreSQL, Tarantool, and Redis | Clients use caller-owned `goose-http` sockets; PostgreSQL uses `goose-postgres`. ClickHouse supports common scalar and nullable result types plus scalar, primitive-array, UTC date/time, and `Map(String, String)` parameters. PostgreSQL covers URL/SCRAM startup, prepared queries, typed parameters, text row values, checked integer/date/timestamp/UUID parsing, and one-dimensional text arrays with nullable string plus checked signed/unsigned integer, float64, and boolean accessors. Tarantool covers CHAP-SHA1, ping, SQL/DML, reconnect-on-next-call, and bounded MessagePack traversal of array- and map-encoded rows; Redis covers RESP2 strings, counters, maps, TTL, and lists. Elasticsearch and Meilisearch expose raw JSON-oriented REST operations. Remaining driver gaps are listed below. |
 | `A` | Common statically typed array helpers plus `ToJson` and `ToMsgp` overloads for homogeneous primitive arrays | Variable-length strings use `A::StringList`; `[]any` encoders are not ported. |
 | `B`, `C`, `I`, `F` | Boolean, character, integer, float, and date formatting helpers | Float and epoch date formatting have focused parity tests. |
 | `M` | Generic dictionary operations including `Set`, typed `GetStr`, `GetInt`, `GetUint`, `GetFloat`, and `GetBool` accessors for supported maps, key sorting, prefix filtering, merging, `ToScylla`, `Pretty`, `PrettyFunc`, and deterministic JSON/MessagePack encoders for common typed maps | `GetBool` covers string, boolean, and numeric values with Gotro's false-value rules. `IntoJson`, `IntoJsonPretty`, and `IntoMsgp` cover the string-keyed boolean map. Dynamic `map[string]any` reflection and getters remain unsupported. |
@@ -89,9 +89,11 @@ space/index references and provide key, tuple, and operation values as complete
 MessagePack arrays. `TarantoolSelect` takes offset, limit, and iterator
 explicitly; pass the same values as the Go request builder to match its defaults
 or overrides. Responses remain raw MessagePack bytes, with the existing bounded
-`S::MsgpTree` accessors for typed reads. The connection is synchronous and
-caller-owned: this does not port Go's schema resolver, dynamic `any` decoding,
-connection pool, or concurrent request multiplexing. Unit tests compare request
+`S::MsgpTree` accessors for typed reads. Generic response helpers traverse
+`IPROTO_DATA` rows encoded as arrays or string-keyed maps; map fields and array
+columns are read through checked node accessors. The connection is synchronous
+and caller-owned: this does not port Go's schema resolver, arbitrary dynamic
+`any` conversion, connection pool, or concurrent request multiplexing. Unit tests compare request
 body encodings. The local protocol peer checks all six request types and
 bodies, echoes matching sync values for five requests, then returns a wrong sync
 for the last one to verify the client rejects the response and disconnects.

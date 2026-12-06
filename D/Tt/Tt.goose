@@ -385,9 +385,9 @@ fn TarantoolResponseParts(payload: const u8[:]) -> i64, i64, u8[>..], bool {
     return status, sync, body, true;
 }
 
-// SQL responses store rows under IPROTO_DATA. These helpers return offsets
-// into the raw response body so callers can decode each tuple with S::MsgpReadValue.
-fn TarantoolSQLRows(body: const u8[:]) -> i64, i64, bool {
+// TarantoolResponseRowsOffset returns IPROTO_DATA row offsets from the raw
+// response body so callers can decode each tuple with S::MsgpReadValue.
+fn TarantoolResponseRowsOffset(body: const u8[:]) -> i64, i64, bool {
     let rows_offset, found = S::MsgpMapIntValueOffset(body, 0, IPROTO_DATA);
     if !found { return 0, 0, false; }
     let count, _, is_array = S::MsgpArrayHeaderAt(body, rows_offset);
@@ -395,17 +395,30 @@ fn TarantoolSQLRows(body: const u8[:]) -> i64, i64, bool {
     return rows_offset, count, true;
 }
 
-fn TarantoolSQLRowOffset(body: const u8[:], row_index: i64) -> i64, bool {
-    let rows_offset, _, rows_ok = TarantoolSQLRows(body);
+// SQL-specific aliases retain compatibility with the earlier API.
+fn TarantoolSQLRows(body: const u8[:]) -> i64, i64, bool {
+    return TarantoolResponseRowsOffset(body);
+}
+
+fn TarantoolResponseRowOffset(body: const u8[:], row_index: i64) -> i64, bool {
+    let rows_offset, _, rows_ok = TarantoolResponseRowsOffset(body);
     if !rows_ok { return 0, false; }
     return S::MsgpArrayItemOffset(body, rows_offset, row_index);
 }
 
-fn TarantoolSQLColumnOffset(body: const u8[:], row_offset: i64, column_index: i64) -> i64, bool {
+fn TarantoolSQLRowOffset(body: const u8[:], row_index: i64) -> i64, bool {
+    return TarantoolResponseRowOffset(body, row_index);
+}
+
+fn TarantoolResponseColumnOffset(body: const u8[:], row_offset: i64, column_index: i64) -> i64, bool {
     return S::MsgpArrayItemOffset(body, row_offset, column_index);
 }
 
-fn TarantoolSQLMetadataOffset(body: const u8[:]) -> i64, i64, bool {
+fn TarantoolSQLColumnOffset(body: const u8[:], row_offset: i64, column_index: i64) -> i64, bool {
+    return TarantoolResponseColumnOffset(body, row_offset, column_index);
+}
+
+fn TarantoolResponseMetadataOffset(body: const u8[:]) -> i64, i64, bool {
     let metadata_offset, found = S::MsgpMapIntValueOffset(body, 0, IPROTO_METADATA);
     if !found { return 0, 0, false; }
     let count, _, is_array = S::MsgpArrayHeaderAt(body, metadata_offset);
@@ -413,10 +426,14 @@ fn TarantoolSQLMetadataOffset(body: const u8[:]) -> i64, i64, bool {
     return metadata_offset, count, true;
 }
 
-// TarantoolSQLResponseTree materializes the SQL response's MessagePack values
+fn TarantoolSQLMetadataOffset(body: const u8[:]) -> i64, i64, bool {
+    return TarantoolResponseMetadataOffset(body);
+}
+
+// TarantoolResponseTree materializes a Tarantool MessagePack response body
 // into S's bounded depth-first node arena. The tree owns its node index and
 // borrows body bytes, which must remain alive while the tree is used.
-fn TarantoolSQLResponseTree(body: const u8[:]) -> S::MsgpTree, bool {
+fn TarantoolResponseTree(body: const u8[:]) -> S::MsgpTree, bool {
     let tree, valid = S::MsgpDecodeTree(body);
     if !valid || tree.nodes.len == 0 || tree.nodes[0].value.kind != S::MSGP_MAP {
         return S::MsgpTree { .. }, false;
@@ -424,36 +441,74 @@ fn TarantoolSQLResponseTree(body: const u8[:]) -> S::MsgpTree, bool {
     return tree, true;
 }
 
-// TarantoolSQLResponseRows returns the IPROTO_DATA node from a decoded SQL
-// response. Rows and columns are arrays of dynamic MessagePack values.
-fn TarantoolSQLResponseRows(tree: S::MsgpTree&) -> i64, bool {
+fn TarantoolSQLResponseTree(body: const u8[:]) -> S::MsgpTree, bool {
+    return TarantoolResponseTree(body);
+}
+
+// TarantoolResponseData returns the IPROTO_DATA node for tuple or SQL
+// responses. The returned node can be decoded with S::MsgpTreeAs* helpers.
+fn TarantoolResponseData(tree: S::MsgpTree&) -> i64, bool {
     let rows, found = S::MsgpTreeMapIntValue(tree, 0, IPROTO_DATA);
-    if !found || rows < 0 || rows >= tree.nodes.len || tree.nodes[rows].value.kind != S::MSGP_ARRAY {
+    if !found || rows < 0 || rows >= tree.nodes.len { return 0, false; }
+    return rows, true;
+}
+
+// TarantoolResponseRows validates that IPROTO_DATA contains an array, as it
+// does for SELECT and SQL result responses.
+fn TarantoolResponseRows(tree: S::MsgpTree&) -> i64, bool {
+    let rows, found = TarantoolResponseData(tree);
+    if !found || tree.nodes[rows].value.kind != S::MSGP_ARRAY {
         return 0, false;
     }
     return rows, true;
 }
 
-fn TarantoolSQLResponseRow(tree: S::MsgpTree&, row_index: i64) -> i64, bool {
-    let rows, found = TarantoolSQLResponseRows(tree);
+fn TarantoolResponseRow(tree: S::MsgpTree&, row_index: i64) -> i64, bool {
+    let rows, found = TarantoolResponseRows(tree);
     if !found { return 0, false; }
     let row, row_ok = S::MsgpTreeChild(tree, rows, row_index);
-    if !row_ok || tree.nodes[row].value.kind != S::MSGP_ARRAY { return 0, false; }
+    if !row_ok || (tree.nodes[row].value.kind != S::MSGP_ARRAY && tree.nodes[row].value.kind != S::MSGP_MAP) {
+        return 0, false;
+    }
     return row, true;
 }
 
-fn TarantoolSQLResponseColumn(tree: S::MsgpTree&, row_index: i64, column_index: i64) -> i64, bool {
-    let row, found = TarantoolSQLResponseRow(tree, row_index);
-    if !found { return 0, false; }
+fn TarantoolResponseColumn(tree: S::MsgpTree&, row_index: i64, column_index: i64) -> i64, bool {
+    let row, found = TarantoolResponseRow(tree, row_index);
+    if !found || tree.nodes[row].value.kind != S::MSGP_ARRAY { return 0, false; }
     return S::MsgpTreeChild(tree, row, column_index);
 }
 
-fn TarantoolSQLResponseMetadata(tree: S::MsgpTree&) -> i64, bool {
+// TarantoolResponseRowField reads a named field from a map-encoded tuple.
+// Array-encoded tuples use TarantoolResponseColumn instead.
+fn TarantoolResponseRowField(tree: S::MsgpTree&, row_index: i64, name: const u8[:]) -> i64, bool {
+    let row, found = TarantoolResponseRow(tree, row_index);
+    if !found || tree.nodes[row].value.kind != S::MSGP_MAP { return 0, false; }
+    return S::MsgpTreeMapValue(tree, row, name);
+}
+
+fn TarantoolResponseMetadata(tree: S::MsgpTree&) -> i64, bool {
     let metadata, found = S::MsgpTreeMapIntValue(tree, 0, IPROTO_METADATA);
     if !found || metadata < 0 || metadata >= tree.nodes.len || tree.nodes[metadata].value.kind != S::MSGP_ARRAY {
         return 0, false;
     }
     return metadata, true;
+}
+
+fn TarantoolSQLResponseRows(tree: S::MsgpTree&) -> i64, bool {
+    return TarantoolResponseRows(tree);
+}
+
+fn TarantoolSQLResponseRow(tree: S::MsgpTree&, row_index: i64) -> i64, bool {
+    return TarantoolResponseRow(tree, row_index);
+}
+
+fn TarantoolSQLResponseColumn(tree: S::MsgpTree&, row_index: i64, column_index: i64) -> i64, bool {
+    return TarantoolResponseColumn(tree, row_index, column_index);
+}
+
+fn TarantoolSQLResponseMetadata(tree: S::MsgpTree&) -> i64, bool {
+    return TarantoolResponseMetadata(tree);
 }
 
 fn read_exact(socket: http::Socket, length: i64, timeout_ms: i64) -> u8[>..], i64 {
