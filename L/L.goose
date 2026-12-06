@@ -4,6 +4,8 @@ import os;
 
 namespace L;
 
+let WebBR: const u8[:] = "\n<br/>";
+
 root struct CpuMeter {
     previous_total:   i64 = -1,
     previous_idle:    i64 = -1,

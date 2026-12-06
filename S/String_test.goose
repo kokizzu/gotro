@@ -6,6 +6,7 @@ import hash from "github.com/kaitk/goose-hash@v0.0.4";
 import S from "../S";
 
 fn main() {
+    assert(S::WebBR == "\n<br/>");
     assert(S::StartsWith("gotro", "go"));
     assert(!S::StartsWith("gotro", "tro"));
     assert(S::EndsWith("gotro", "tro"));

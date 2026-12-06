@@ -4,6 +4,7 @@ import L from "../L";
 import os;
 
 fn main() {
+    assert(L::WebBR == "\n<br/>");
     var cpu_meter = L::CpuMeter { .. };
     assert(L::PercentCPUFromStat(cpu_meter, "cpu 100 0 30 800 20 0 0 0 90 0\n") == 0.0);
     assert(L::PercentCPUFromStat(cpu_meter, "cpu 110 0 35 830 25 0 0 0 190 0\n") == 30.0);

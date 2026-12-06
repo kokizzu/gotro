@@ -9,6 +9,8 @@ import hash from "github.com/kaitk/goose-hash@v0.0.4";
 
 namespace S;
 
+let WebBR: const u8[:] = "\n<br/>";
+
 let MSGP_NIL:       i64 = 0;
 let MSGP_BOOL:      i64 = 1;
 let MSGP_INT:       i64 = 2;
