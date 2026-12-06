@@ -21,6 +21,28 @@ fn main() {
     let float32_map_parameter = Native::ClickHouseNativeParameterFloat32Map("mapping", float32_map_entries);
     let float32_map_text, float32_map_ok = Native::clickhouse_native_parameter_text(float32_map_parameter);
     assert(float32_map_ok && float32_map_text == "map('fraction', 0.1, 'low_fixed', 0.0001, 'high_fixed', 999999, 'large', 1e+06, 'tiny', 1e-05)");
+    var datetime_map_entries: Native::ClickHouseNativeDateTimeMapEntry[>..] = [];
+    datetime_map_entries.push(Native::ClickHouseNativeDateTimeMapEntry { key: "epoch", unix_seconds: 0, nanoseconds: 123456789 });
+    datetime_map_entries.push(Native::ClickHouseNativeDateTimeMapEntry { key: "before_epoch", unix_seconds: -1, nanoseconds: 500000000 });
+    let datetime_map_parameter = Native::ClickHouseNativeParameterDateTimeUTCMap("timestamps", datetime_map_entries, 3);
+    let datetime_map_text, datetime_map_ok = Native::clickhouse_native_parameter_text(datetime_map_parameter);
+    assert(datetime_map_ok && datetime_map_text == "map('epoch', toDateTime64('1970-01-01 00:00:00.123', 3), 'before_epoch', toDateTime64('1969-12-31 23:59:59.500', 3))");
+    let datetime_seconds_map_parameter = Native::ClickHouseNativeParameterDateTimeUTCMap("timestamps", datetime_map_entries, 0);
+    let datetime_seconds_map_text, datetime_seconds_map_ok = Native::clickhouse_native_parameter_text(datetime_seconds_map_parameter);
+    assert(datetime_seconds_map_ok && datetime_seconds_map_text == "map('epoch', toDateTime('1970-01-01 00:00:00'), 'before_epoch', toDateTime('1969-12-31 23:59:59'))");
+    var empty_datetime_map_entries: Native::ClickHouseNativeDateTimeMapEntry[>..] = [];
+    let empty_datetime_map_parameter = Native::ClickHouseNativeParameterDateTimeUTCMap("empty", empty_datetime_map_entries, 0);
+    let empty_datetime_map_text, empty_datetime_map_ok = Native::clickhouse_native_parameter_text(empty_datetime_map_parameter);
+    assert(empty_datetime_map_ok && empty_datetime_map_text == "map()");
+    let invalid_datetime_map_scale = Native::ClickHouseNativeParameterDateTimeUTCMap("invalid", datetime_map_entries, 2);
+    let _, invalid_datetime_map_scale_ok = Native::clickhouse_native_parameter_text(invalid_datetime_map_scale);
+    assert(!invalid_datetime_map_scale_ok);
+    var invalid_datetime_map_entries: Native::ClickHouseNativeDateTimeMapEntry[>..] = [
+        Native::ClickHouseNativeDateTimeMapEntry { key: "invalid", unix_seconds: 0, nanoseconds: 1000000000 },
+    ];
+    let invalid_datetime_map_value = Native::ClickHouseNativeParameterDateTimeUTCMap("invalid", invalid_datetime_map_entries, 9);
+    let _, invalid_datetime_map_value_ok = Native::clickhouse_native_parameter_text(invalid_datetime_map_value);
+    assert(!invalid_datetime_map_value_ok);
     let zero = Native::ClickHouseVarUInt(0);
     assert(zero.len == 1 && zero[0] == 0);
     let one_byte = Native::ClickHouseVarUInt(127);
@@ -334,6 +356,12 @@ fn main() {
     );
     assert(datetime_request_ok && find(datetime_request, "1970-01-01 00:00:00.123") >= 0);
     assert(find(datetime_request, "'[\\'1970-01-01 00:00:00.123\\', \\'1969-12-31 23:59:59.500\\']'") >= 0);
+    var datetime_map_parameters: Native::ClickHouseNativeParameter[>..] = [datetime_map_parameter];
+    let datetime_map_request, datetime_map_request_ok = Native::ClickHouseNativeQueryRequestWithOptions(
+        "SELECT {timestamps:Map(String,DateTime64(3))}", 54460, no_settings, datetime_map_parameters,
+    );
+    assert(datetime_map_request_ok && find(datetime_map_request, "SELECT {timestamps:Map(String,DateTime64(3))}") >= 0);
+    assert(find(datetime_map_request, "toDateTime64(\\'1970-01-01 00:00:00.123\\', 3)") >= 0);
     var signed_array_values: i64[>..] = [-42, 0, 31];
     let signed_array_parameter = Native::ClickHouseNativeParameterInt64Array("signed_array", signed_array_values);
     let signed_array_text, signed_array_ok = Native::clickhouse_native_parameter_text(signed_array_parameter);
