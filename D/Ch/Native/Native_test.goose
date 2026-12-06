@@ -234,6 +234,38 @@ fn main() {
     assert(find(integer_array_request, "[-2147483648, 0, 2147483647]") >= 0);
     assert(find(integer_array_request, "[0, 4294967295]") >= 0);
 
+    var int8_array_values:   i8[>..]  = [-128, 0, 127];
+    var uint8_array_values:  u8[>..]  = [0, 255];
+    var int16_array_values:  i16[>..] = [-32768, 0, 32767];
+    var uint16_array_values: u16[>..] = [0, 65535];
+    let int8_array_parameter = Native::ClickHouseNativeParameterInt8Array("signed8", int8_array_values);
+    let uint8_array_parameter = Native::ClickHouseNativeParameterUInt8Array("unsigned8", uint8_array_values);
+    let int16_array_parameter = Native::ClickHouseNativeParameterInt16Array("signed16", int16_array_values);
+    let uint16_array_parameter = Native::ClickHouseNativeParameterUInt16Array("unsigned16", uint16_array_values);
+    let int8_array_text, int8_array_ok = Native::clickhouse_native_parameter_text(int8_array_parameter);
+    let uint8_array_text, uint8_array_ok = Native::clickhouse_native_parameter_text(uint8_array_parameter);
+    let int16_array_text, int16_array_ok = Native::clickhouse_native_parameter_text(int16_array_parameter);
+    let uint16_array_text, uint16_array_ok = Native::clickhouse_native_parameter_text(uint16_array_parameter);
+    assert(int8_array_ok && int8_array_text == "[-128, 0, 127]");
+    assert(uint8_array_ok && uint8_array_text == "[0, 255]");
+    assert(int16_array_ok && int16_array_text == "[-32768, 0, 32767]");
+    assert(uint16_array_ok && uint16_array_text == "[0, 65535]");
+    var small_integer_array_parameters: Native::ClickHouseNativeParameter[>..] = [
+        int8_array_parameter,
+        uint8_array_parameter,
+        int16_array_parameter,
+        uint16_array_parameter,
+    ];
+    let small_integer_array_request, small_integer_array_request_ok = Native::ClickHouseNativeQueryRequestWithOptions(
+        "SELECT {signed8:Array(Int8)}, {unsigned8:Array(UInt8)}, {signed16:Array(Int16)}, {unsigned16:Array(UInt16)}",
+        54460, no_settings, small_integer_array_parameters,
+    );
+    assert(small_integer_array_request_ok);
+    assert(find(small_integer_array_request, "[-128, 0, 127]") >= 0);
+    assert(find(small_integer_array_request, "[0, 255]") >= 0);
+    assert(find(small_integer_array_request, "[-32768, 0, 32767]") >= 0);
+    assert(find(small_integer_array_request, "[0, 65535]") >= 0);
+
     let datetime_parameter = Native::ClickHouseNativeParameterDateTimeUTC("second", 0, 987654321, 0);
     let datetime_text, datetime_ok = Native::clickhouse_native_parameter_text(datetime_parameter);
     assert(datetime_ok && datetime_text == "1970-01-01 00:00:00");

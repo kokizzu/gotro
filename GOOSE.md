@@ -51,9 +51,9 @@ migration CLI.
 
 ### ClickHouse native integer parameters
 
-The native named-parameter builder has scalar constructors for signed and
-unsigned 8-, 16-, 32-, and 64-bit integers, plus typed `Array(Int32)` and
-`Array(UInt32)` constructors. Values use exact decimal text; the query
+The native named-parameter builder has scalar constructors and homogeneous
+array constructors for signed and unsigned 8-, 16-, 32-, and 64-bit integers.
+Values use exact decimal text; the query
 placeholder type (`Int8`, `UInt32`, and so on) selects ClickHouse's destination
 width. Boundary values are covered by the protocol encoder tests.
 
