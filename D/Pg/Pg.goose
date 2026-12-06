@@ -4,6 +4,7 @@ import T from "../../T";
 import hash from "github.com/kaitk/goose-hash@v0.0.4";
 import http from "github.com/kaitk/goose-http@v0.5.10";
 import pg from "github.com/kaitk/goose-postgres@v0.0.10";
+import tls from "github.com/kaitk/goose-tls@v0.0.6";
 import S from "../../S";
 
 namespace Pg;
@@ -17,16 +18,66 @@ root struct Adapter {
 
 struct Transport {
     socket:     http::Socket,
-    timeout_ms: i64 = -1,
+    timeout_ms: i64          = -1,
+    tls_ctx:    tls::Context = tls::Context { .. },
+    tls_conn:   tls::Conn    = tls::Conn { .. },
+    last_error: u8[..1024]   = [],
+}
+
+// parse_connection_url removes sslmode before handing the URL to
+// goose-postgres, which currently rejects TLS modes itself. sslrootcert is
+// retained for the adapter and decoded as a URL path.
+fn parse_connection_url(url: const u8[:]) -> u8[>..], bool, u8[>..], bool {
+    let query_start = find(url, "?");
+    let base_end = if query_start < 0 { url.len } else { query_start };
+    let base = url[..base_end];
+    let query = if query_start < 0 { url[..0] } else { url[query_start + 1..] };
+    var ssl_mode:   u8[..32] = [];
+    var ca_path:    u8[>..]  = [];
+    var kept_query: u8[>..]  = [];
+    var url_valid = true;
+    each_split(query, '&') {
+        if starts_with(it, "sslmode=") {
+            ssl_mode.clear();
+            if it.len - 8 > 32 { url_valid = false; }
+            else { ssl_mode.append(it[8..]); }
+        } else {
+            if kept_query.len > 0 { kept_query.push('&'); }
+            kept_query.append(it);
+            if starts_with(it, "sslrootcert=") {
+                ca_path.clear();
+                if !pg::decode_into(ca_path, it[12..], 1024) { url_valid = false; }
+            }
+        }
+    };
+
+    var tls_required = false;
+    if ssl_mode == "" || ssl_mode == "disable" || ssl_mode == "allow" || ssl_mode == "prefer" {
+        tls_required = false;
+    } else if ssl_mode == "require" || ssl_mode == "verify-ca" || ssl_mode == "verify-full" {
+        tls_required = true;
+    } else {
+        url_valid = false;
+    }
+
+    var connect_url: u8[>..] = [];
+    connect_url.append(base);
+    if kept_query.len > 0 {
+        connect_url.push('?');
+        connect_url.append(kept_query);
+    }
+    return connect_url, tls_required && url_valid, ca_path, url_valid;
 }
 
 // Connect opens a postgres:// URL and returns SQLSTATE errors from the driver.
-// The driver supports SCRAM-SHA-256 and refuses TLS-required URLs until TLS is
-// implemented upstream.
+// TLS modes use goose-tls with system roots unless sslrootcert names a PEM CA
+// file. Hostname verification remains enabled for every TLS mode.
 fn Connect(adapter: Adapter&, url: const u8[:], timeout_ms: i64) -> pg::Error[] {
     if adapter.connected { Close(adapter); }
     let errors = pg::run() {
-        let config, valid = pg::parse_url(url);
+        let connect_url, tls_required, ca_path, url_ok = parse_connection_url(url);
+        guard url_ok else { pg::fail(pg::SQLCLIENT_UNABLE_TO_ESTABLISH_SQLCONNECTION, "invalid PostgreSQL URL or sslmode"); }
+        let config, valid = pg::parse_url(connect_url);
         guard valid else { pg::fail(pg::SQLCLIENT_UNABLE_TO_ESTABLISH_SQLCONNECTION, "invalid PostgreSQL URL"); }
         let socket, connect_error = http::connect(config.host, config.port, timeout_ms);
         guard connect_error.code == 0 else {
@@ -34,6 +85,9 @@ fn Connect(adapter: Adapter&, url: const u8[:], timeout_ms: i64) -> pg::Error[] 
         }
         adapter.db.t = Transport { socket: socket, timeout_ms: timeout_ms };
         adapter.connected = true;
+        if tls_required && !postgres_tls_start(adapter.db.t, config.host, ca_path) {
+            pg::fail(pg::SQLCLIENT_UNABLE_TO_ESTABLISH_SQLCONNECTION, adapter.db.t.last_error);
+        }
         pg::connect(adapter.db, config);
     };
     if errors.len > 0 { Close(adapter); }
@@ -740,19 +794,112 @@ fn Float64(row: pg::Row, index: i64) -> f64 {
     return if ok { value } else { 0.0 };
 }
 
+fn postgres_tls_flush(transport: Pg::Transport&) -> bool {
+    var wire: u8[16384] = [0; 16384];
+    loop {
+        let count = tls::drain(transport.tls_conn, wire);
+        if count <= 0 { return count == 0; }
+        if http::send_all(transport.socket, wire[..count], transport.timeout_ms).code != 0 { return false; }
+    }
+}
+
 fn pg::send(transport: Pg::Transport&, bytes: const u8[:]) -> bool {
-    return transport.socket.fd >= 0 && http::send_all(transport.socket, bytes, transport.timeout_ms).code == 0;
+    guard transport.socket.fd >= 0 else { return false; }
+    if !tls::ok(transport.tls_conn) {
+        return http::send_all(transport.socket, bytes, transport.timeout_ms).code == 0;
+    }
+    guard tls::write(transport.tls_conn, bytes) == bytes.len else { return false; }
+    return Pg::postgres_tls_flush(transport);
 }
 
 fn pg::receive(transport: Pg::Transport&, into: u8[>..]&) -> bool {
     guard transport.socket.fd >= 0 else { return false; }
     var buffer: u8[16384] = [0; 16384];
-    let count = http::recv(transport.socket, buffer, transport.timeout_ms);
-    guard count > 0 else { return false; }
-    into.append(buffer[..count]);
-    return true;
+    if !tls::ok(transport.tls_conn) {
+        let count = http::recv(transport.socket, buffer, transport.timeout_ms);
+        guard count > 0 else { return false; }
+        into.append(buffer[..count]);
+        return true;
+    }
+    loop {
+        let count = tls::read(transport.tls_conn, buffer);
+        if count > 0 {
+            into.append(buffer[..count]);
+            return true;
+        }
+        guard count == tls::WANT_INPUT else { return false; }
+        let wire_count = http::recv(transport.socket, buffer, transport.timeout_ms);
+        guard wire_count > 0 && tls::feed(transport.tls_conn, buffer[..wire_count]) == wire_count else { return false; }
+    }
 }
 
 fn pg::close(transport: Pg::Transport&) {
+    if tls::ok(transport.tls_conn) {
+        tls::free(transport.tls_conn);
+        transport.tls_conn = tls::Conn { .. };
+    }
+    if tls::ok(transport.tls_ctx) {
+        tls::free(transport.tls_ctx);
+        transport.tls_ctx = tls::Context { .. };
+    }
     http::hangup(transport.socket);
+}
+
+fn postgres_tls_start(transport: Pg::Transport&, host: const u8[:], ca_path: const u8[:]) -> bool {
+    if ca_path.len > 0 {
+        var ca_pem: u8[>..] = [];
+        if !read_file(ca_path, ca_pem) {
+            transport.last_error = str("PostgreSQL TLS CA file could not be read: ", ca_path);
+            return false;
+        }
+        let context, context_ok = tls::client_trusting(ca_pem, []);
+        if !context_ok {
+            transport.last_error = str("PostgreSQL TLS CA file is invalid: ", tls::error_text());
+            return false;
+        }
+        transport.tls_ctx = context;
+    } else {
+        let context, context_ok = tls::client([]);
+        if !context_ok {
+            transport.last_error = str("PostgreSQL TLS client initialization failed: ", tls::error_text());
+            return false;
+        }
+        transport.tls_ctx = context;
+    }
+
+    let ssl_request: u8[8] = [0, 0, 0, 8, 4, 210, 22, 47];
+    let send_error = http::send_all(transport.socket, ssl_request, transport.timeout_ms);
+    if send_error.code != 0 {
+        transport.last_error = str("PostgreSQL SSLRequest send failed: ", send_error.call);
+        return false;
+    }
+    var response: u8[1] = [0];
+    let response_size = http::recv(transport.socket, response, transport.timeout_ms);
+    if response_size != 1 || response[0] != 'S' {
+        transport.last_error = "PostgreSQL server refused TLS";
+        return false;
+    }
+
+    transport.tls_conn = tls::connect(transport.tls_ctx, host);
+    if !tls::ok(transport.tls_conn) {
+        transport.last_error = str("PostgreSQL TLS connection initialization failed: ", tls::error_text());
+        return false;
+    }
+    if !postgres_tls_handshake(transport) {
+        transport.last_error = str("PostgreSQL TLS handshake failed: ", tls::error_text());
+        return false;
+    }
+    return true;
+}
+
+fn postgres_tls_handshake(transport: Pg::Transport&) -> bool {
+    var wire: u8[16384] = [0; 16384];
+    loop {
+        let status = tls::handshake(transport.tls_conn);
+        if !postgres_tls_flush(transport) { return false; }
+        if status == 0 { return true; }
+        guard status == tls::WANT_INPUT else { return false; }
+        let count = http::recv(transport.socket, wire, transport.timeout_ms);
+        guard count > 0 && tls::feed(transport.tls_conn, wire[..count]) == count else { return false; }
+    }
 }

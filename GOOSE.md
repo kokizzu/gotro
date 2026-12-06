@@ -20,13 +20,14 @@ make verify-goose-port
 ```
 
 `goose-fetch` fetches dependencies declared by the port's Goose test programs,
-including pinned `goose-http` and `goose-tls` for the HTTP clients and pinned
-`goose-http` for W2. Both `goose-check` and `goose-test` run it as a
+including pinned `goose-http` and `goose-tls` for the HTTP and PostgreSQL TLS
+clients and pinned `goose-http` for W2. Both `goose-check` and `goose-test` run it as a
 prerequisite. `goose-test` checks and runs every `*_test.goose` program in the
 ported package directories. `goose-test-integration` exercises Tarantool
 connection loss and recovery, Redis RESP2 commands, ClickHouse native primitive,
 fixed-string, date/time, nullable, Decimal coefficient, settings, and string/scalar-parameter checks,
-plus PostgreSQL startup, parameterized row reads, and command completion;
+plus PostgreSQL startup, parameterized row reads, command completion, and TLS
+startup against a local PostgreSQL protocol peer;
 Elasticsearch request construction, hit traversal, and early-stop callbacks;
 and Meilisearch search, document submission, task polling, and index settings
 against local protocol or HTTP peers.
@@ -37,7 +38,7 @@ migration CLI.
 
 | Go package | Goose coverage | Notes |
 | --- | --- | --- |
-| `D` | Typed SQL builders; Goose clients for ClickHouse (HTTP/native), Elasticsearch, Meilisearch, PostgreSQL, Tarantool, and Redis | Clients use caller-owned `goose-http` sockets; PostgreSQL uses `goose-postgres`. ClickHouse supports common scalar and nullable results, including exact Decimal32/64/128/256 coefficients. Its native named parameters support strings, signed/unsigned integers, booleans, floats, UTC date/time, and exact-text Decimal scalars and arrays; maps support String, signed/unsigned integers, Bool, Float32/64, UTC DateTime/DateTime64, and exact-text Decimal values. PostgreSQL covers URL/SCRAM startup, prepared queries, typed parameters, `QInt`/`QFloat`/`QBool`/`QStr` first-row readers with explicit found and error results, text row values, exact arbitrary-precision finite NUMERIC coefficients and scales plus tagged NaN and infinity values, checked integer/date/timestamp/UUID parsing, and one-dimensional text arrays with nullable string plus checked signed/unsigned integer, float64, and boolean accessors. `QStr` copies its result so it remains valid after the row callback ends. Tarantool covers CHAP-SHA1, ping, SQL/DML, reconnect-on-next-call, and bounded MessagePack traversal of array- and map-encoded rows; Redis covers RESP2 strings, counters, maps, TTL, and lists. Elasticsearch and Meilisearch expose raw JSON-oriented REST operations. Remaining driver gaps are listed below. |
+| `D` | Typed SQL builders; Goose clients for ClickHouse (HTTP/native), Elasticsearch, Meilisearch, PostgreSQL, Tarantool, and Redis | Clients use caller-owned `goose-http` sockets; PostgreSQL uses `goose-postgres`. ClickHouse HTTP supports `http` and verified `https`; its native TCP client supports common scalar and nullable results, including exact Decimal32/64/128/256 coefficients. Native named parameters support strings, signed/unsigned integers, booleans, floats, UTC date/time, and exact-text Decimal scalars and arrays; maps support String, signed/unsigned integers, Bool, Float32/64, UTC DateTime/DateTime64, and exact-text Decimal values. PostgreSQL covers URL/SCRAM startup, TLS 1.3 for `sslmode=require`, `verify-ca`, and `verify-full`, hostname verification, system CA roots or an `sslrootcert` PEM file, prepared queries, typed parameters, `QInt`/`QFloat`/`QBool`/`QStr` first-row readers with explicit found and error results, text row values, exact arbitrary-precision finite NUMERIC coefficients and scales plus tagged NaN and infinity values, checked integer/date/timestamp/UUID parsing, and one-dimensional text arrays with nullable string plus checked signed/unsigned integer, float64, and boolean accessors. `sslmode=disable`, `allow`, and `prefer` retain the upstream client's plaintext behavior. `QStr` copies its result so it remains valid after the row callback ends. Tarantool covers CHAP-SHA1, ping, SQL/DML, reconnect-on-next-call, and bounded MessagePack traversal of array- and map-encoded rows; Redis covers RESP2 strings, counters, maps, TTL, and lists. Elasticsearch and Meilisearch expose raw JSON-oriented REST operations. Remaining driver gaps are listed below. |
 | `A` | Common statically typed array helpers plus `ToJson` and `ToMsgp` overloads for homogeneous primitive arrays | Variable-length strings use `A::StringList`; `[]any` encoders are not ported. |
 | `B`, `C`, `I`, `F` | Boolean, character, integer, float, and date formatting helpers | Float and epoch date formatting have focused parity tests. |
 | `M` | Generic dictionary operations including `Set`, typed `GetStr`, `GetInt`, `GetUint`, `GetFloat`, and `GetBool` accessors for supported maps, key sorting, prefix filtering, merging, `ToScylla`, `Pretty`, `PrettyFunc`, and deterministic JSON/MessagePack encoders for string- and integer-keyed string, signed/unsigned integer, boolean, and float maps | `GetBool` covers string, boolean, and numeric values with Gotro's false-value rules. `IntoJson`, `IntoJsonPretty`, and `IntoMsgp` cover the string-keyed boolean map. Dynamic `map[string]any` reflection and getters remain unsupported. |
@@ -159,9 +160,10 @@ integers, and string arrays.
 Other known gaps include Go-only database drivers (Aerospike, Cassandra,
 CockroachDB, DragonflyDB, InfluxDB, MariaDB, MinIO, MongoDB, MySQL, QLDB,
 RabbitMQ, Redpanda, rqlite, ScyllaDB, SurrealDB, and Typesense); ClickHouse
-other map key/value types, non-UTC date/time preservation, TLS, compression, nested
-result types, and pooling;
-PostgreSQL arbitrary-precision numeric arithmetic, TLS, and pooling; Tarantool's
+other map key/value types, non-UTC date/time preservation, native-protocol TLS,
+compression, nested result types, and pooling; PostgreSQL arbitrary-precision
+numeric arithmetic and pooling (its TLS transport is TLS 1.3 only, and its
+`allow`/`prefer` modes remain plaintext); Tarantool's
 Go-style interface-map conversion and concurrent
 request handling; migrations; reflection-based ORM and struct conversion;
 Go-style `any` JSON map/slice conversion; caller/stack introspection; AES;

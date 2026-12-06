@@ -7,6 +7,7 @@ import T from "../../T";
 import hash from "github.com/kaitk/goose-hash@v0.0.4";
 import http from "github.com/kaitk/goose-http@v0.5.10";
 import pg from "github.com/kaitk/goose-postgres@v0.0.10";
+import tls from "github.com/kaitk/goose-tls@v0.0.6";
 import Pg from ".";
 import os;
 
@@ -208,5 +209,21 @@ fn main() {
     let rollback_errors = Pg::Rollback(adapter);
     assert(rollback_errors.len == 0 && !Pg::InTransaction(adapter));
     Pg::Close(adapter);
+
+    var tls_port_text: u8[>..] = [];
+    assert(env("GOTRO_PG_TLS_TEST_PORT", tls_port_text));
+    var tls_port: i64 = 0;
+    for byte in tls_port_text {
+        assert(byte >= '0' && byte <= '9');
+        tls_port = tls_port * 10 + (byte - '0');
+    }
+    assert(tls_port > 0 && tls_port < 65536);
+    var tls_ca_path: u8[>..] = [];
+    assert(env("GOTRO_PG_TLS_TEST_CA", tls_ca_path));
+    let tls_url = str("postgres://gotro@127.0.0.1:", tls_port, "/gotro?sslmode=verify-full&sslrootcert=", tls_ca_path);
+    let tls_connect_errors = Pg::Connect(adapter, tls_url, 2000);
+    assert(tls_connect_errors.len == 0);
+    Pg::Close(adapter);
     print("Gotro Goose PostgreSQL local peer integration test: ok");
+    print("Gotro Goose PostgreSQL TLS peer integration test: ok");
 }

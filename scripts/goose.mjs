@@ -1,9 +1,10 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { accessSync, constants, readdirSync } from 'node:fs';
+import { accessSync, constants, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import httpServer from 'node:http';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import nodeTls from 'node:tls';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -564,6 +565,22 @@ async function runMeiliIntegration() {
   }
 }
 
+function postgresTestCertificate() {
+  const directory = mkdtempSync(path.join(os.tmpdir(), 'gotro-pg-tls-'));
+  const keyPath = path.join(directory, 'server.key');
+  const certificatePath = path.join(directory, 'server.pem');
+  const generated = spawnSync('openssl', [
+    'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-sha256', '-days', '1',
+    '-keyout', keyPath, '-out', certificatePath, '-subj', '/CN=127.0.0.1',
+    '-addext', 'subjectAltName=IP:127.0.0.1',
+  ], { encoding: 'utf8' });
+  if (generated.status !== 0) {
+    rmSync(directory, { recursive: true, force: true });
+    throw new Error(`Could not create the temporary PostgreSQL TLS test certificate: ${generated.error?.message ?? generated.stderr}`);
+  }
+  return { directory, keyPath, certificatePath };
+}
+
 async function runPostgresIntegration() {
   const sockets = new Set();
   const counts = { startup: 0, parse: 0, bind: 0, describe: 0, execute: 0, sync: 0 };
@@ -578,6 +595,14 @@ async function runPostgresIntegration() {
     message('R', Buffer.alloc(4)),
     message('Z', Buffer.from('I')),
   ]);
+  const tlsCounts = { sslRequest: 0, handshake: 0, startup: 0 };
+  const certificate = postgresTestCertificate();
+  const tlsContext = nodeTls.createSecureContext({
+    key: readFileSync(certificate.keyPath),
+    cert: readFileSync(certificate.certificatePath),
+    minVersion: 'TLSv1.3',
+    maxVersion: 'TLSv1.3',
+  });
   const rowDescription = (() => {
     const columns = [
       { name: 'answer', oid: 20, size: 8 },
@@ -804,13 +829,87 @@ async function runPostgresIntegration() {
     server.listen(0, '127.0.0.1', resolve);
   });
   const port = server.address().port;
+  const tlsServer = net.createServer((socket) => {
+    sockets.add(socket);
+    socket.once('close', () => sockets.delete(socket));
+    socket.once('error', (error) => {
+      if (error.code !== 'ECONNRESET' && error.code !== 'EPIPE') serverError ??= error;
+    });
+    let pending = Buffer.alloc(0);
+    const onPlainData = (chunk) => {
+      pending = Buffer.concat([pending, chunk]);
+      if (pending.length < 8) return;
+      if (pending.length !== 8 || pending.readInt32BE(0) !== 8 || pending.readInt32BE(4) !== 80877103) {
+        serverError = new Error('PostgreSQL TLS peer received an invalid SSLRequest');
+        socket.destroy();
+        return;
+      }
+      tlsCounts.sslRequest++;
+      socket.off('data', onPlainData);
+      socket.write(Buffer.from('S'));
+
+      const secured = new nodeTls.TLSSocket(socket, { isServer: true, secureContext: tlsContext });
+      sockets.add(secured);
+      secured.once('close', () => sockets.delete(secured));
+      let startup = Buffer.alloc(0);
+      let started = false;
+      let handshakeCounted = false;
+      secured.on('data', (chunk) => {
+        if (!handshakeCounted) {
+          handshakeCounted = true;
+          tlsCounts.handshake++;
+        }
+        if (!started) {
+          startup = Buffer.concat([startup, chunk]);
+          if (startup.length < 4) return;
+          const length = startup.readInt32BE(0);
+          if (length < 8 || length > 1048576) {
+            serverError = new Error('PostgreSQL TLS peer received an invalid startup message');
+            secured.destroy();
+            return;
+          }
+          if (startup.length < length) return;
+          const packet = startup.subarray(0, length);
+          if (packet.readInt32BE(4) !== 196608
+              || !packet.includes(Buffer.from('user\0gotro\0'))
+              || !packet.includes(Buffer.from('database\0gotro\0'))) {
+            serverError = new Error('PostgreSQL TLS peer received unexpected startup parameters');
+            secured.destroy();
+            return;
+          }
+          started = true;
+          tlsCounts.startup++;
+          secured.write(authAndReady);
+          return;
+        }
+        if (chunk.length > 0 && chunk[0] !== 'X'.charCodeAt(0)) {
+          serverError = new Error('PostgreSQL TLS peer received an unexpected frontend message');
+          secured.destroy();
+        }
+      });
+      secured.once('error', (error) => {
+        if (error.code !== 'ECONNRESET' && error.code !== 'EPIPE') serverError ??= error;
+      });
+    };
+    socket.on('data', onPlainData);
+  });
+  await new Promise((resolve, reject) => {
+    tlsServer.once('error', reject);
+    tlsServer.listen(0, '127.0.0.1', resolve);
+  });
+  const tlsPort = tlsServer.address().port;
   const file = 'D/Pg/PostgreSQL_integration.goose';
   console.log(`Goose integration run: ${file}`);
   let status = 1;
   try {
     const child = spawn(goose, ['run', file], {
       cwd: root,
-      env: { ...process.env, GOTRO_PG_TEST_PORT: String(port) },
+      env: {
+        ...process.env,
+        GOTRO_PG_TEST_PORT: String(port),
+        GOTRO_PG_TLS_TEST_PORT: String(tlsPort),
+        GOTRO_PG_TLS_TEST_CA: certificate.certificatePath,
+      },
       stdio: 'inherit',
     });
     status = await new Promise((resolve, reject) => {
@@ -820,6 +919,8 @@ async function runPostgresIntegration() {
   } finally {
     for (const socket of sockets) socket.destroy();
     await new Promise((resolve) => server.close(resolve));
+    await new Promise((resolve) => tlsServer.close(resolve));
+    rmSync(certificate.directory, { recursive: true, force: true });
   }
   if (status !== 0
       || counts.startup !== 1
@@ -828,9 +929,15 @@ async function runPostgresIntegration() {
       || counts.describe !== 14
       || counts.execute !== 14
       || counts.sync !== 14
+      || tlsCounts.sslRequest !== 1
+      || tlsCounts.handshake < 1
+      || tlsCounts.startup !== 1
       || serverError !== null) {
     console.error(`PostgreSQL peer counts: ${JSON.stringify(counts)}`);
     if (serverError !== null) console.error(`PostgreSQL peer error: ${serverError.message}`);
+    if (tlsCounts.sslRequest !== 1 || tlsCounts.handshake < 1 || tlsCounts.startup !== 1) {
+      console.error(`PostgreSQL TLS peer counts: ${JSON.stringify(tlsCounts)}`);
+    }
     process.exitCode = status || 1;
   }
 }

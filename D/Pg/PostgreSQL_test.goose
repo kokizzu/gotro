@@ -7,6 +7,7 @@ import T from "../../T";
 import hash from "github.com/kaitk/goose-hash@v0.0.4";
 import http from "github.com/kaitk/goose-http@v0.5.10";
 import pg from "github.com/kaitk/goose-postgres@v0.0.10";
+import tls from "github.com/kaitk/goose-tls@v0.0.6";
 import Pg from ".";
 import os;
 
@@ -18,6 +19,18 @@ fn main() {
     assert(config.user == "gotro");
     assert(config.password == "secret");
     assert(config.database == "gotro");
+
+    let plain_url, plain_tls, plain_ca, plain_url_ok = Pg::parse_connection_url(
+        "postgres://gotro@127.0.0.1/gotro?sslmode=disable&application_name=gotro-test");
+    assert(plain_url_ok && !plain_tls && plain_ca.len == 0);
+    assert(plain_url == "postgres://gotro@127.0.0.1/gotro?application_name=gotro-test");
+    let secure_url, secure_tls, secure_ca, secure_url_ok = Pg::parse_connection_url(
+        "postgres://gotro@127.0.0.1/gotro?sslmode=verify-full&sslrootcert=/tmp/root%20ca.pem&application_name=gotro-test");
+    assert(secure_url_ok && secure_tls && secure_ca == "/tmp/root ca.pem");
+    assert(secure_url == "postgres://gotro@127.0.0.1/gotro?sslrootcert=/tmp/root%20ca.pem&application_name=gotro-test");
+    let _, _, _, invalid_sslmode_ok = Pg::parse_connection_url(
+        "postgres://gotro@127.0.0.1/gotro?sslmode=bogus");
+    assert(!invalid_sslmode_ok);
 
     let epoch_timestamp, epoch_timestamp_ok = Pg::TimestampTextUnixMicros("1970-01-01 00:00:00");
     assert(epoch_timestamp_ok && epoch_timestamp == 0);
