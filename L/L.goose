@@ -44,6 +44,33 @@ fn ReadFileLines(path: u8[:]) -> A::StringList {
     return result;
 }
 
+// ReadFileLinesEach streams lines to F and stops when F returns true. Each
+// line includes its newline when present; a final unterminated line is kept.
+fn ReadFileLinesEach<F: fn(u8[:]) -> bool>(path: u8[:]) -> bool {
+    var offset = 0;
+    var line: u8[>..] = [];
+    while true {
+        var chunk: u8[>..] = [];
+        let count = read_file(path, offset, 4096, chunk);
+        if count < 0 { return false; }
+        if count == 0 { break; }
+
+        var start = 0;
+        for index in count {
+            if chunk[index] == '\n' {
+                line.append(chunk[start..index + 1]);
+                if F(line) { return true; }
+                line = [];
+                start = index + 1;
+            }
+        }
+        line.append(chunk[start..count]);
+        offset += count;
+    }
+    if line.len > 0 { F(line); }
+    return true;
+}
+
 fn Print(message: u8[:]) {
     print(message);
 }

@@ -24,6 +24,15 @@ fn main() {
     assert(A::StringListAt(lines, 0) == "line1\n");
     assert(A::StringListAt(lines, 1) == "line2\n");
     assert(A::StringListAt(lines, 2) == "last");
+    var seen = 0;
+    assert(L::ReadFileLinesEach(path) { line =>
+        seen += 1;
+        assert(line == "line1\n");
+        true
+    });
+    assert(seen == 1);
+    assert(L::ReadFileLinesEach(path) { line => false });
+    assert(L::ReadFileLinesEach(path) { line => line == "last" });
     assert(delete_file(path));
 
     let empty_path = str("/tmp/gotro-goose-empty-", suffix, ".txt");
