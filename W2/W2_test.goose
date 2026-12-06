@@ -41,6 +41,14 @@ fn main() {
     let invalid_req, invalid_status = http::parse("GET /users/not-a-number HTTP/1.1\r\nHost: example.test\r\n\r\n");
     assert(invalid_status == 200);
     assert(W2::RouteParamU64(invalid_req, "GET", "/users/:id", "id") == 0);
+    assert(W2::RouteParamInt(invalid_req, "GET", "/users/:id", "id") == 0);
+    let typed_route_req, typed_route_status = http::parse("GET /users/12.9/yes HTTP/1.1\r\nHost: example.test\r\n\r\n");
+    assert(typed_route_status == 200);
+    assert(W2::RouteParamInt(typed_route_req, "GET", "/users/:id/:active", "id") == 12);
+    assert(W2::RouteParamBool(typed_route_req, "GET", "/users/:id/:active", "active"));
+    let false_route_req, false_route_status = http::parse("GET /users/42/no HTTP/1.1\r\nHost: example.test\r\n\r\n");
+    assert(false_route_status == 200);
+    assert(!W2::RouteParamBool(false_route_req, "GET", "/users/:id/:active", "active"));
     assert(!W2::RouteMatches(req, "POST", "/users/:id"));
     assert(W2::RouteParam(req, "POST", "/users/:id", "id").len == 0);
     assert(W2::RequestFirstPath(req) == "users");

@@ -163,6 +163,14 @@ fn RouteParamU64(req: const http::Request&, method: const u8[:], path: const u8[
     return S::ToU(RouteParam(req, method, path, name));
 }
 
+fn RouteParamInt(req: const http::Request&, method: const u8[:], path: const u8[:], name: const u8[:]) -> i64 {
+    return X::ToI(RouteParam(req, method, path, name));
+}
+
+fn RouteParamBool(req: const http::Request&, method: const u8[:], path: const u8[:], name: const u8[:]) -> bool {
+    return X::ToBool(RouteParam(req, method, path, name));
+}
+
 // RequestQuery returns a percent-decoded query value. A '+' is a space, as in
 // Fiber's query parser.
 fn RequestQuery(req: const http::Request&, name: const u8[:]) -> u8[>..] {
