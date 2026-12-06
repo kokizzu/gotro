@@ -325,6 +325,89 @@ async function runRedisIntegration() {
   }
 }
 
+async function runRqliteIntegration() {
+  const username = 'tester';
+  const password = 'p@ss';
+  const basic = `Basic ${Buffer.from(`${username}:${password}`).toString('base64')}`;
+  const expected = [
+    {
+      method: 'POST', url: '/db/execute', authorization: basic,
+      body: '["CREATE TABLE songs(id INTEGER PRIMARY KEY, name TEXT)","INSERT INTO songs(name) VALUES(?)"]',
+      status: 200,
+      response: '{"results":[{"rows_affected":0},{"last_insert_id":7,"rows_affected":1}]}',
+    },
+    {
+      method: 'POST', url: '/db/query', authorization: undefined,
+      body: '[["SELECT id,name FROM songs WHERE id=?",7]]',
+      status: 200,
+      response: '{"results":[{"columns":["id","name"],"types":["integer","text"],"values":[[7,"Goose"]]}]}',
+    },
+    {
+      method: 'POST', url: '/db/query', authorization: undefined,
+      body: '["SELECT * FROM missing"]',
+      status: 200,
+      response: '{"results":[{"error":"no such table","error_v2":{"message":"no such table"}}]}',
+    },
+    {
+      method: 'POST', url: '/db/execute', authorization: basic,
+      body: '["SELECT 1"]',
+      status: 401,
+      response: '{"error":"unauthorized"}',
+    },
+  ];
+  let requestCount = 0;
+  let serverError = null;
+  const server = httpServer.createServer((request, response) => {
+    const chunks = [];
+    request.on('data', (chunk) => chunks.push(chunk));
+    request.on('end', () => {
+      const actualBody = Buffer.concat(chunks).toString('utf8');
+      const expectedRequest = expected[requestCount];
+      const contentType = request.headers['content-type'] ?? '';
+      if (expectedRequest === undefined
+          || request.method !== expectedRequest.method
+          || request.url !== expectedRequest.url
+          || actualBody !== expectedRequest.body
+          || request.headers.authorization !== expectedRequest.authorization
+          || !contentType.startsWith('application/json')) {
+        serverError = new Error(`Unexpected rqlite request ${requestCount + 1}: ${request.method} ${request.url}`);
+        response.writeHead(500, { 'Content-Type': 'application/json' });
+        response.end('{"error":"unexpected request"}');
+        return;
+      }
+      requestCount++;
+      response.writeHead(expectedRequest.status, { 'Content-Type': 'application/json' });
+      response.end(expectedRequest.response);
+    });
+  });
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  const port = server.address().port;
+  const file = 'D/Rq/Rqlite_integration.goose';
+  console.log(`Goose integration run: ${file}`);
+  let status = 1;
+  try {
+    const child = spawn(goose, ['run', file], {
+      cwd: root,
+      env: { ...process.env, GOTRO_RQLITE_TEST_PORT: String(port) },
+      stdio: 'inherit',
+    });
+    status = await new Promise((resolve, reject) => {
+      child.once('error', reject);
+      child.once('close', (code) => resolve(code ?? 1));
+    });
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+  if (status !== 0 || requestCount !== expected.length || serverError !== null) {
+    if (requestCount !== expected.length) console.error(`Expected ${expected.length} rqlite HTTP requests, got ${requestCount}`);
+    if (serverError !== null) console.error(`Unexpected rqlite peer request: ${serverError.message}`);
+    process.exitCode = status || 1;
+  }
+}
+
 async function runClickHouseIntegration() {
   let queryCount = 0;
   let serverError = null;
@@ -1129,6 +1212,8 @@ if (operation === 'version') {
   await runTarantoolIntegration();
   if ((process.exitCode ?? 0) !== 0) process.exit(process.exitCode);
   await runRedisIntegration();
+  if ((process.exitCode ?? 0) !== 0) process.exit(process.exitCode);
+  await runRqliteIntegration();
   if ((process.exitCode ?? 0) !== 0) process.exit(process.exitCode);
   await runClickHouseIntegration();
   if ((process.exitCode ?? 0) !== 0) process.exit(process.exitCode);
