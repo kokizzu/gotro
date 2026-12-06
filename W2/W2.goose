@@ -1,6 +1,8 @@
 import std;
 import A from "../A";
+import hash from "github.com/kaitk/goose-hash@v0.0.4";
 import http from "github.com/kaitk/goose-http@v0.5.10";
+import S from "../S";
 
 namespace W2;
 
@@ -121,6 +123,12 @@ fn RouteParam(req: const http::Request&, method: const u8[:], path: const u8[:],
     return "";
 }
 
+// RouteParamU64 matches W2's Fiber route generation for path fields ending in
+// Id: malformed or missing values become zero, as they do through S::ToU.
+fn RouteParamU64(req: const http::Request&, method: const u8[:], path: const u8[:], name: const u8[:]) -> u64 {
+    return S::ToU(RouteParam(req, method, path, name));
+}
+
 fn FindModel(models: const ModelSpec[:], name: const u8[:]) -> i64 {
     for index in models.len {
         if models[index].Name == name { return index; }
@@ -202,6 +210,13 @@ fn append_string_list(output: u8[>..]&, values: const u8[:][:], depth: i64) {
     }
 }
 
+fn output_field_seen(fields: const StructField[:], index: i64) -> bool {
+    for previous in index {
+        if fields[previous].Name == fields[index].Name { return true; }
+    }
+    return false;
+}
+
 fn BuildApiDocs(config: GeneratorConfig) -> u8[>..] {
     var output: u8[>..] = [];
     output.append("// Generated from the typed Goose route descriptors for ");
@@ -211,12 +226,17 @@ fn BuildApiDocs(config: GeneratorConfig) -> u8[>..] {
     output.append("\nexport const APIs = {\n");
     for route_index in config.Routes.len {
         let route = config.Routes[route_index];
+        if route.Name == "XXX" { continue; }
         output.append("  ");
         format(output, route.Name);
         output.append(": {\n    in: {\n");
         append_fields(output, route.InputFields, config.Models, 3);
         output.append("    },\n    out: {\n");
-        append_fields(output, route.OutputFields, config.Models, 3);
+        for field_index in route.OutputFields.len {
+            if !output_field_seen(route.OutputFields, field_index) {
+                append_fields(output, route.OutputFields[field_index..field_index + 1], config.Models, 3);
+            }
+        }
         output.append("    },\n    read: [\n");
         append_string_list(output, route.Reads, 3);
         output.append("    ],\n    write: [\n");

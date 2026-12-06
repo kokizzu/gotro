@@ -1,7 +1,21 @@
 import std;
+import hash from "github.com/kaitk/goose-hash@v0.0.4";
 import http from "github.com/kaitk/goose-http@v0.5.10";
 import A from "../A";
+import S from "../S";
 import W2 from "../W2";
+
+fn CountOccurrences(text: const u8[:], needle: const u8[:]) -> i64 {
+    var count = 0;
+    var offset = 0;
+    while offset < text.len {
+        let found = find(text[offset..], needle);
+        if found < 0 { break; }
+        count++;
+        offset += found + needle.len;
+    }
+    return count;
+}
 
 fn main() {
     let params = W2::RouteParameterNames("/login/:userId/:encodedId");
@@ -16,6 +30,11 @@ fn main() {
     assert(status == 200);
     assert(W2::RouteMatches(req, "GET", "/users/:id"));
     assert(W2::RouteParam(req, "GET", "/users/:id", "id") == "42");
+    assert(W2::RouteParamU64(req, "GET", "/users/:id", "id") == 42);
+    assert(W2::RouteParamU64(req, "GET", "/users/:id", "missing") == 0);
+    let invalid_req, invalid_status = http::parse("GET /users/not-a-number HTTP/1.1\r\nHost: example.test\r\n\r\n");
+    assert(invalid_status == 200);
+    assert(W2::RouteParamU64(invalid_req, "GET", "/users/:id", "id") == 0);
     assert(!W2::RouteMatches(req, "POST", "/users/:id"));
     assert(W2::RouteParam(req, "POST", "/users/:id", "id").len == 0);
 
@@ -25,6 +44,7 @@ fn main() {
     inputs.push(W2::StructField { Name: "Tags", Type: "[]string", IsArray: true, .. });
     inputs.push(W2::StructField { Name: "Metadata", Type: "map[string]string", IsMap: true, .. });
     var outputs: W2::StructField[>..] = [];
+    outputs.push(W2::StructField { Name: "Ok", Type: "bool", .. });
     outputs.push(W2::StructField { Name: "Ok", Type: "bool", .. });
     outputs.push(W2::StructField { Name: "Profile", Type: "rqAuth.User", .. });
     var model_fields: W2::StructField[>..] = [];
@@ -55,6 +75,7 @@ fn main() {
     };
     var routes: W2::RouteSpec[>..] = [];
     routes.push(route);
+    routes.push(W2::RouteSpec { Name: "XXX", Method: "*", Path: "/internal", Handler: "ignoredHandler", .. });
     var models: W2::ModelSpec[>..] = [];
     models.push(W2::ModelSpec { Name: "rqAuth.User", Fields: model_fields });
     var third_parties: const u8[:][>..] = [];
@@ -72,6 +93,8 @@ fn main() {
     let docs = W2::BuildApiDocs(config);
     assert(find(docs, "LastUpdatedAt = 1700000000") >= 0);
     assert(find(docs, "Login: {") >= 0);
+    assert(find(docs, "XXX: {") == -1);
+    assert(CountOccurrences(docs, "ok: false") == 1);
     assert(find(docs, "userId: '', //uint64 | path id") >= 0);
     assert(find(docs, "userId: '' //uint64 | path id,") == -1);
     assert(find(docs, "tags: [], // []string") >= 0);
@@ -113,6 +136,7 @@ fn main() {
     assert(find(empty_graphql, "_empty: Boolean") >= 0);
 
     assert(W2::LowerFirstLetter("UserId") == "userId");
+    assert(S::ToU(W2::RouteParam(req, "GET", "/users/:id", "id")) == W2::RouteParamU64(req, "GET", "/users/:id", "id"));
     assert(W2::ApiComment(W2::StructField { Type: "int64", .. }) == "// int64");
     assert(W2::ApiComment(W2::StructField { Type: "int64", Comment: "id", .. }) == "//int64 | id");
     assert(W2::GraphqlModelName("rqAuth.User") == "rqAuth_User");

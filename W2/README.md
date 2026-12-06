@@ -48,6 +48,12 @@ dependencies, and errors into typed Goose descriptors. Implement the named
 Goose handler functions in the application; W2 does not translate Go business
 logic or GraphQL resolver bodies.
 
+Generated handlers receive the `goose-http` request, body, reply, and matched
+router. They can read path values through `W2::RouteParam`; `W2::RouteParamU64`
+matches the Go generator's `S.ToU` conversion for numeric `Id` path fields.
+Missing or malformed IDs therefore become zero. API docs omit the `XXX` route
+and deduplicate repeated output fields, matching the Fiber generator.
+
 ```go
 W2.GenerateGooseConfigSource(&W2.GeneratorConfig{
     ProjectName:  PROJECT_NAME,
