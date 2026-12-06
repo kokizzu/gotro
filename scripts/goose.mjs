@@ -1,5 +1,6 @@
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { accessSync, constants, readdirSync } from 'node:fs';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -67,6 +68,50 @@ function portFiles() {
   return found.sort();
 }
 
+async function runTarantoolIntegration() {
+  let attempts = 0;
+  const sockets = new Set();
+  const greeting = Buffer.alloc(128, 0x20);
+  const response = Buffer.from([0xCE, 0, 0, 0, 10, 0x82, 0x00, 0x00, 0x01, 0xCE, 0, 0, 0, 1, 0x80]);
+  const server = net.createServer((socket) => {
+    const attempt = attempts++;
+    sockets.add(socket);
+    socket.once('close', () => sockets.delete(socket));
+    socket.write(greeting);
+    socket.once('data', () => {
+      if (attempt === 0) socket.destroy();
+      else if (attempt === 1) socket.end(response);
+      else socket.destroy();
+    });
+  });
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  const port = server.address().port;
+  const file = 'D/Tt/Tarantool_reconnect.integration.goose';
+  console.log(`Goose integration run: ${file}`);
+  let status = 1;
+  try {
+    const child = spawn(goose, ['run', file], {
+      cwd: root,
+      env: { ...process.env, GOTRO_TARANTOOL_TEST_PORT: String(port) },
+      stdio: 'inherit',
+    });
+    status = await new Promise((resolve, reject) => {
+      child.once('error', reject);
+      child.once('close', (code) => resolve(code ?? 1));
+    });
+  } finally {
+    for (const socket of sockets) socket.destroy();
+    await new Promise((resolve) => server.close(resolve));
+  }
+  if (status !== 0 || attempts !== 2) {
+    if (status === 0) console.error(`Expected 2 Tarantool connections, got ${attempts}`);
+    process.exitCode = status || 1;
+  }
+}
+
 if (operation === 'version') {
   invoke(['version']);
 } else if (operation === 'fetch') {
@@ -89,6 +134,8 @@ if (operation === 'version') {
       invoke(['run', file]);
     }
   }
+} else if (operation === 'test-integration') {
+  await runTarantoolIntegration();
 } else {
-  throw new Error('Usage: make goose-version | goose-fetch | goose-check | goose-test | goose-format | goose-format-check');
+  throw new Error('Usage: make goose-version | goose-fetch | goose-check | goose-test | goose-test-integration | goose-format | goose-format-check');
 }

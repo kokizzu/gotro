@@ -11,10 +11,16 @@ namespace Tt;
 // deliberately returns the response body as MessagePack bytes: decoding the
 // Go driver's arbitrary any/map result types needs a separate dynamic-value
 // layer in S.
-struct Client {
+root struct Client {
     socket:     http::Socket,
-    timeout_ms: i64 = 5000,
-    sync:       u64 = 0,
+    host:       u8[>..] = [],
+    port:       i64     = 0,
+    username:   u8[>..] = [],
+    password:   u8[>..] = [],
+    timeout_ms: i64     = 5000,
+    sync:       u64     = 0,
+    connected:  bool    = false,
+    closed:     bool    = false,
 }
 
 let IPROTO_AUTH:     u64 = 7;
@@ -296,52 +302,99 @@ fn read_response(socket: http::Socket, timeout_ms: i64) -> i64, u8[>..], http::E
     return status, body, no_error();
 }
 
-fn TarantoolConnect(host: const u8[:], port: i64, username: const u8[:], password: const u8[:], timeout_ms: i64) -> Client, http::Error {
-    if username.len == 0 && password.len > 0 { return Client { .. }, protocol_error("Tarantool username required"); }
-    let socket, connect_error = http::connect(host, port, timeout_ms);
-    if connect_error.code != 0 { return Client { .. }, connect_error; }
-    var client = Client { socket: socket, timeout_ms: timeout_ms, sync: 0 };
-    let greeting, greeting_code = read_exact(client.socket, 128, timeout_ms);
+fn TarantoolConnect(client: Client&, host: const u8[:], port: i64, username: const u8[:], password: const u8[:], timeout_ms: i64) -> http::Error {
+    if username.len == 0 && password.len > 0 { return protocol_error("Tarantool username required"); }
+    TarantoolDisconnect(client);
+    client.host.clear();
+    client.username.clear();
+    client.password.clear();
+    client.port = port;
+    client.timeout_ms = timeout_ms;
+    client.sync = 0;
+    client.closed = false;
+    client.host.append(host);
+    client.username.append(username);
+    client.password.append(password);
+    return TarantoolOpen(client);
+}
+
+fn TarantoolOpen(client: Client&) -> http::Error {
+    let socket, connect_error = http::connect(client.host, client.port, client.timeout_ms);
+    if connect_error.code != 0 { return connect_error; }
+    let greeting, greeting_code = read_exact(socket, 128, client.timeout_ms);
     if greeting_code != 0 {
-        http::hangup(client.socket);
-        return Client { .. }, http::Error { call: "Tarantool greeting", code: -greeting_code };
+        http::hangup(socket);
+        return http::Error { call: "Tarantool greeting", code: -greeting_code };
     }
-    if username.len > 0 {
-        let scramble, scramble_ok = TarantoolChapScramble(password, greeting[64..108]);
+    var next_sync: u64 = 0;
+    if client.username.len > 0 {
+        let scramble, scramble_ok = TarantoolChapScramble(client.password, greeting[64..108]);
         if !scramble_ok {
-            http::hangup(client.socket);
-            return Client { .. }, protocol_error("Tarantool greeting salt");
+            http::hangup(socket);
+            return protocol_error("Tarantool greeting salt");
         }
-        let auth_body = TarantoolAuthBody(username, scramble);
+        let auth_body = TarantoolAuthBody(client.username, scramble);
         let auth_frame, auth_frame_ok = TarantoolFrame(IPROTO_AUTH, 1, auth_body);
         if !auth_frame_ok {
-            http::hangup(client.socket);
-            return Client { .. }, protocol_error("Tarantool auth request");
+            http::hangup(socket);
+            return protocol_error("Tarantool auth request");
         }
-        let send_error = http::send_all(client.socket, auth_frame, timeout_ms);
+        let send_error = http::send_all(socket, auth_frame, client.timeout_ms);
         if send_error.code != 0 {
-            http::hangup(client.socket);
-            return Client { .. }, send_error;
+            http::hangup(socket);
+            return send_error;
         }
-        let _, _, auth_error = read_response(client.socket, timeout_ms);
+        let _, _, auth_error = read_response(socket, client.timeout_ms);
         if auth_error.code != 0 {
-            http::hangup(client.socket);
-            return Client { .. }, auth_error;
+            http::hangup(socket);
+            return auth_error;
         }
-        client.sync = 1;
+        next_sync = 1;
     }
-    return client, no_error();
+    client.socket = socket;
+    client.sync = next_sync;
+    client.connected = true;
+    return no_error();
+}
+
+fn TarantoolReconnect(client: Client&) -> http::Error {
+    if client.connected { http::hangup(client.socket); }
+    client.connected = false;
+    client.sync = 0;
+    return TarantoolOpen(client);
+}
+
+fn TarantoolEnsureConnected(client: Client&) -> http::Error {
+    if client.closed { return protocol_error("Tarantool client is closed"); }
+    if client.connected { return no_error(); }
+    return TarantoolReconnect(client);
+}
+
+fn TarantoolShouldDisconnect(error: http::Error) -> bool {
+    return error.code != 0 && error.call != "Tarantool server";
+}
+
+fn TarantoolDisconnect(client: Client&) {
+    if client.connected { http::hangup(client.socket); }
+    client.connected = false;
 }
 
 fn TarantoolExecute(client: Client&, query: const u8[:], bind_array: const u8[:]) -> i64, u8[>..], http::Error {
     let body = TarantoolSQLBodyWithBinds(query, bind_array);
     if body.len == 0 { return 0, [], protocol_error("Tarantool SQL bind array"); }
+    let connect_error = TarantoolEnsureConnected(client);
+    if connect_error.code != 0 { return 0, [], connect_error; }
     client.sync += 1;
     let frame, frame_ok = TarantoolFrame(IPROTO_EXECUTE, client.sync as! u32, body);
     if !frame_ok { return 0, [], protocol_error("Tarantool SQL request"); }
     let send_error = http::send_all(client.socket, frame, client.timeout_ms);
-    if send_error.code != 0 { return 0, [], send_error; }
-    return read_response(client.socket, client.timeout_ms);
+    if send_error.code != 0 {
+        TarantoolDisconnect(client);
+        return 0, [], send_error;
+    }
+    let status, response, response_error = read_response(client.socket, client.timeout_ms);
+    if TarantoolShouldDisconnect(response_error) { TarantoolDisconnect(client); }
+    return status, response, response_error;
 }
 
 fn TarantoolExec(client: Client&, query: const u8[:]) -> i64, u8[>..], http::Error {
@@ -349,14 +402,24 @@ fn TarantoolExec(client: Client&, query: const u8[:]) -> i64, u8[>..], http::Err
 }
 
 fn TarantoolPing(client: Client&) -> http::Error {
+    let connect_error = TarantoolEnsureConnected(client);
+    if connect_error.code != 0 { return connect_error; }
     client.sync += 1;
     let frame = TarantoolPingFrame(client.sync as! u32);
     let send_error = http::send_all(client.socket, frame, client.timeout_ms);
-    if send_error.code != 0 { return send_error; }
+    if send_error.code != 0 {
+        TarantoolDisconnect(client);
+        return send_error;
+    }
     let _, _, response_error = read_response(client.socket, client.timeout_ms);
+    if TarantoolShouldDisconnect(response_error) { TarantoolDisconnect(client); }
     return response_error;
 }
 
 fn TarantoolClose(client: Client&) {
-    http::hangup(client.socket);
+    TarantoolDisconnect(client);
+    client.closed = true;
+    client.host.clear();
+    client.username.clear();
+    client.password.clear();
 }

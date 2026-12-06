@@ -14,6 +14,7 @@ make goose-version
 make goose-fetch
 make goose-check
 make goose-test
+make goose-test-integration
 make goose-format-check
 make verify-goose-port
 ```
@@ -22,14 +23,15 @@ make verify-goose-port
 including pinned `goose-http` for W2 and `goose-http` plus `goose-tls` for the
 ClickHouse HTTP client. Both `goose-check` and `goose-test` run it as a
 prerequisite. `goose-test` checks and runs every `*_test.goose` program in the
-ported package directories. The port uses the Goose language compiler, not the
-unrelated Goose database migration CLI.
+ported package directories. `goose-test-integration` exercises Tarantool
+connection loss and recovery against a local protocol peer. The port uses the
+Goose language compiler, not the unrelated Goose database migration CLI.
 
 ## Current coverage
 
 | Go package | Goose coverage | Notes |
 | --- | --- | --- |
-| `D` | Typed SQL placeholder builders and legacy `WhereIn` helpers; `D/Ch` adds a Goose HTTP/1.1 ClickHouse client plus a native TCP Hello/Ping client, native query-packet encoder, and no-row `Exec` response loop; `D/Tt` adds a blocking Tarantool binary-protocol client with CHAP-SHA1, ping, SQL requests, raw MessagePack bind arrays, and bounded SQL response trees with row/column/metadata traversal | ClickHouse native `Exec` consumes progress, profile, table-column, and empty-block packets and preserves server exception text on the client; result-bearing queries are rejected and close the connection. Native row decoding, pooling, typed rows, parameters/settings, TLS, and compression are unfinished. Tarantool automatic reconnect/retry and pooling, migrations, ORM generation, and live database integration tests remain unported. Goose's Tarantool result tree represents dynamic MessagePack values by node index rather than Go `map[any]any`/`[]any`, and borrows byte spans from the response buffer. The clients use `goose-http` sockets and `goose-hash` SHA1. The ClickHouse HTTP client remains the row-query fallback. `Gen*` returns typed parameter arrays; table names, column names, and `where` text are interpolated raw and must be trusted. The string-specific update builders preserve the Go empty-`unique_id` skip; generic `GenUpdateId`/`GenUpdateWhere` cannot inspect a static value type for that special case. The legacy `WhereIn` builders do not bind parameters. |
+| `D` | Typed SQL placeholder builders and legacy `WhereIn` helpers; `D/Ch` adds a Goose HTTP/1.1 ClickHouse client plus a native TCP Hello/Ping client, native query-packet encoder, and no-row `Exec` response loop; `D/Tt` adds a caller-owned Tarantool `Client` that keeps reconnect settings, a blocking binary-protocol client with CHAP-SHA1, ping, SQL requests, reconnect-on-next-call after transport failure, raw MessagePack bind arrays, and bounded SQL response trees with row/column/metadata traversal | ClickHouse native `Exec` consumes progress, profile, table-column, and empty-block packets and preserves server exception text on the client; result-bearing queries are rejected and close the connection. Native row decoding, pooling, typed rows, parameters/settings, TLS, and compression are unfinished. Tarantool requests with ambiguous transport outcomes are not replayed; the next call reconnects. Connection pooling, migrations, ORM generation, and live database integration tests remain unported. Goose's Tarantool result tree represents dynamic MessagePack values by node index rather than Go `map[any]any`/`[]any`, and borrows byte spans from the response buffer. The clients use `goose-http` sockets and `goose-hash` SHA1. The ClickHouse HTTP client remains the row-query fallback. `Gen*` returns typed parameter arrays; table names, column names, and `where` text are interpolated raw and must be trusted. The string-specific update builders preserve the Go empty-`unique_id` skip; generic `GenUpdateId`/`GenUpdateWhere` cannot inspect a static value type for that special case. The legacy `WhereIn` builders do not bind parameters. |
 | `A` | Common statically typed array helpers plus `ToJson` and `ToMsgp` overloads for homogeneous primitive arrays | Variable-length strings use `A::StringList`; `[]any` encoders are not ported. |
 | `B`, `C`, `I`, `F` | Boolean, character, integer, float, and date formatting helpers | Float and epoch date formatting have focused parity tests. |
 | `M` | Generic dictionary operations including `Set`, typed `GetStr`, `GetInt`, `GetUint`, `GetFloat`, and `GetBool` accessors for supported maps, key sorting, prefix filtering, merging, `ToScylla`, `Pretty`, `PrettyFunc`, and deterministic JSON/MessagePack encoders for common typed maps | `GetBool` covers string, boolean, and numeric values with Gotro's false-value rules. `IntoJson`, `IntoJsonPretty`, and `IntoMsgp` cover the string-keyed boolean map. Dynamic `map[string]any` reflection and getters remain unsupported. |
@@ -42,7 +44,7 @@ unrelated Goose database migration CLI.
 | `Z` | `TemplateChain` construction from strings or files, cached marker offsets for `#{key}`, `/*!key*/`, `[/*key*/]`, and `{/*key*/}`, explicit reload, and auto-refresh based on file modification time; typed string dictionary rendering and stateless file rendering | The cache is stored in one growable byte buffer and updated in place. Auto-refresh stats on each render but reads and reparses only when the mtime changes. Dynamic `any` template values remain unsupported. |
 
 Other known gaps include other database drivers, ClickHouse's native result
-rows and pool, Tarantool's Go-style interface-map conversion and automatic retries, migrations, reflection-based ORM and struct
+rows and pool, Tarantool's Go-style interface-map conversion, request replay after ambiguous failures, and connection pooling, migrations, reflection-based ORM and struct
 conversion, Go-style `any` JSON map/slice conversion, caller/process
 introspection, AES and password hashing, XXH3, and dynamic template values.
 Goose templates currently use typed string maps.
