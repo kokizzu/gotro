@@ -50,6 +50,12 @@ fn main() {
     assert(delete_file(empty_path));
 
     let dir = str("/tmp/gotro-goose-dir-", suffix);
+    let nested_dir = str(dir, "/one/two");
+    assert(L::CreateDir(nested_dir));
+    assert(is_dir(nested_dir));
+    assert(delete_dir(nested_dir));
+    assert(delete_dir(str(dir, "/one")));
+    assert(delete_dir(dir));
     assert(L::CreateDir(dir));
     assert(L::FileExists(dir));
     assert(!L::FileEmpty(dir));

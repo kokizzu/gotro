@@ -27,8 +27,26 @@ fn CreateFile(path: u8[:], content: u8[:]) -> bool {
     return write_file(path, content);
 }
 
-fn CreateDir(path: u8[:]) -> bool {
-    return make_dir(path);
+fn path_parent(path: u8[:]) -> const u8[:] {
+    var separator = -1;
+    for index in path.len {
+        if path[index] == '/' || path[index] == '\\' { separator = index; }
+    }
+    if separator < 0 { return path[..0]; }
+    if separator == 0 { return path[..1]; }
+    if separator == 2 && path.len >= 3 && path[1] == ':' { return path[..3]; }
+    return path[..separator];
+}
+
+recursive fn CreateDir(path: u8[:]) -> bool {
+    if path.len == 0 { return false; }
+    if is_dir(path) { return true; }
+    if make_dir(path) { return true; }
+
+    let parent = path_parent(path);
+    if parent.len == 0 || parent == path { return false; }
+    if !CreateDir(parent) { return false; }
+    return make_dir(path) || is_dir(path);
 }
 
 fn ReadFile(path: u8[:]) -> u8[>..] {
