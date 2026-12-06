@@ -106,6 +106,18 @@ fn main() {
     let uppercase_forwarded_req, uppercase_forwarded_status = http::parse("GET / HTTP/1.1\r\nHost: api.example.test\r\nX-Forwarded-Proto: HTTPS\r\n\r\n");
     assert(uppercase_forwarded_status == 200);
     assert(W2::RequestProto(uppercase_forwarded_req, false) == "http://");
+    let id_req, id_req_status = http::parse("GET /users HTTP/1.1\r\nHost: api.example.test\r\nX-Request-ID: req-123\r\n\r\n");
+    assert(id_req_status == 200 && W2::RequestId(id_req) == "req-123");
+    let generated_id = W2::RequestId(metadata_req);
+    assert(generated_id.len == 24 && S::StartsWith(generated_id, "r-"));
+    assert(W2::RequestClientIP(metadata_req, "192.0.2.5", false) == "192.0.2.5");
+    assert(W2::RequestClientIP(metadata_req, "", false) == "0.0.0.0");
+    let proxy_req, proxy_status = http::parse("GET / HTTP/1.1\r\nHost: api.example.test\r\nX-Forwarded-For: 203.0.113.11, 10.0.0.2\r\nX-Real-IP: 203.0.113.99\r\n\r\n");
+    assert(proxy_status == 200);
+    assert(W2::RequestClientIP(proxy_req, "127.0.0.1", true) == "203.0.113.11");
+    assert(W2::RequestClientIP(proxy_req, "127.0.0.1", false) == "127.0.0.1");
+    let real_ip_req, real_ip_status = http::parse("GET / HTTP/1.1\r\nHost: api.example.test\r\nX-Real-IP: 203.0.113.99\r\n\r\n");
+    assert(real_ip_status == 200 && W2::RequestClientIP(real_ip_req, "127.0.0.1", true) == "203.0.113.99");
     let body_preview = W2::RequestRawBody("request body", true, false);
     assert(body_preview == "request body");
     let full_body = W2::RequestRawBody("request body", false, true);
@@ -301,6 +313,8 @@ fn main() {
     assert(plain_count_ok && plain_count == 5);
 
     var response = W2::ResponseCommon { .. };
+    W2::SetRequestId(response, W2::RequestId(id_req));
+    assert(response.RequestId == "req-123");
     assert(!W2::HasError(response));
     W2::SetError(response, 400, "bad request");
     assert(W2::HasError(response) && response.StatusCode == 400 && response.Error == "bad request");
@@ -320,6 +334,7 @@ fn main() {
     http::finish(reply, http::NO_TYPE, "");
     assert(response_status == 302);
     assert(find(response_buf, "Location: /login\r\n") >= 0);
+    assert(find(response_buf, "X-Request-ID: req-123\r\n") >= 0);
     assert(find(response_buf, "Set-Cookie: sid=newtoken; Max-Age=2592000; Path=/; HttpOnly; SameSite=Lax\r\n") >= 0);
 
     var renewed_session = W2::ResponseCommon {

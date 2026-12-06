@@ -68,6 +68,16 @@ updates. Visitors can use the `RequestModel*` readers for each item. Handlers
 still assign values into concrete Goose structs; generated recursive struct
 binding and Go/Fiber domain invocation remain unported.
 
+### W2 request IDs and client IP
+
+`RequestId` preserves an inbound `X-Request-ID` or generates an `r-`-prefixed
+ID with 128 random bits. `SetRequestId` stores it in `ResponseCommon`, and
+`BeginResponse` echoes it in the response header. Generated IDs are random,
+not time-ordered like Go's `lexid.ID`. `RequestClientIP` accepts the transport
+peer address from the server adapter and only trusts `X-Forwarded-For` or
+`X-Real-IP` when the caller enables forwarding-header trust; it uses the first
+forwarded address and falls back to the peer address, then `0.0.0.0`.
+
 ### Tarantool DML parity
 
 Goose `D/Tt` now encodes and sends Tarantool IProto select, insert, replace,

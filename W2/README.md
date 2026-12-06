@@ -67,6 +67,14 @@ request does not retain it; it also honors the legacy exact
 the request authority.
 `RequestQuery` returns a decoded string; `RequestQueryInt` and
 `RequestQueryFloat` provide the legacy query-only numeric conversions.
+`RequestId` preserves an inbound `X-Request-ID` or generates an `r-`-prefixed
+ID with 128 random bits. `SetRequestId` stores the ID on `ResponseCommon`, and
+`BeginResponse` echoes it in the response header. The generated ID is not
+time-ordered like the Go middleware's `lexid.ID` value. `RequestClientIP`
+accepts the transport peer address from the server adapter; it reads the first
+`X-Forwarded-For` address, then `X-Real-IP`, only when the caller explicitly
+marks forwarding headers trusted. An empty peer address falls back to
+`0.0.0.0`.
 `SessionUserAgentPrefix`, `SessionTokenCandidate`, and
 `SessionTokenMatchesUserAgent` preserve the W session's user-agent-bound token
 format. The candidate includes eight random CB63 chunks; the caller must still
@@ -103,7 +111,8 @@ strings are views into the parsed request, so keep `ParsedRequestInput` alive
 while using them. Handlers still assign fields to their Goose model, and
 generated recursive struct binding plus domain invocation remain application
 work because Goose has no Go-style runtime reflection. The caller supplies
-request IDs, client IP/proxy trust, and tracing context.
+the transport peer address, decides which proxies are trusted, and passes any
+tracing context.
 `RequestHost` returns the HTTP authority, not Fiber's protocol-prefixed
 hostname.
 

@@ -64,6 +64,7 @@ struct ResponseCommon {
     Error:                const u8[:],
     StatusCode:           i32,
     Redirect:             const u8[:],
+    RequestId:            u8[>..] = [],
 }
 
 // ParsedRequestInput owns one JSON tree so handlers can read several typed
@@ -242,6 +243,41 @@ fn RequestUserAgent(req: const http::Request&) -> u8[>..] {
 
 fn RequestHeader(req: const http::Request&, name: const u8[:]) -> const u8[:], bool {
     return http::field_of(req, name);
+}
+
+// RequestId preserves Fiber's X-Request-ID when present. Otherwise it creates
+// an r-prefixed, 128-bit random ID; unlike the Go middleware's lexid value, it
+// is random rather than time-and-counter ordered.
+fn RequestId(req: const http::Request&) -> u8[>..] {
+    let value, found = RequestHeader(req, "X-Request-ID");
+    if found && value.len > 0 { return str(value); }
+    return str("r-", S::RandomCB63(2));
+}
+
+fn request_forwarded_ip(value: const u8[:]) -> u8[>..] {
+    let comma = find(value, ",");
+    let first = if comma < 0 { value } else { value[0..comma] };
+    return str(trim(first));
+}
+
+// RequestClientIP accepts the transport peer address from the server adapter.
+// Forwarding headers are only honored when the caller explicitly trusts the
+// immediate proxy; X-Forwarded-For's first address takes precedence.
+fn RequestClientIP(req: const http::Request&, remote_ip: const u8[:], trust_forwarded_headers: bool) -> u8[>..] {
+    if trust_forwarded_headers {
+        let forwarded, has_forwarded = RequestHeader(req, "X-Forwarded-For");
+        if has_forwarded {
+            let first = request_forwarded_ip(forwarded);
+            if first.len > 0 { return first; }
+        }
+        let real_ip, has_real_ip = RequestHeader(req, "X-Real-IP");
+        if has_real_ip {
+            let candidate = request_forwarded_ip(real_ip);
+            if candidate.len > 0 { return candidate; }
+        }
+    }
+    if remote_ip.len > 0 { return str(remote_ip); }
+    return "0.0.0.0";
 }
 
 fn request_body_is_json(req: const http::Request&, body: const u8[:]) -> bool {
@@ -820,6 +856,10 @@ fn SetRedirect(response: ResponseCommon&, target: const u8[:], status: i32 = 302
     response.Redirect = target;
 }
 
+fn SetRequestId(response: ResponseCommon&, request_id: const u8[:]) {
+    response.RequestId = str(request_id);
+}
+
 // SetSessionMaxAge applies an application-derived remaining session lifetime
 // to the cookie written by BeginResponse. Zero expires it immediately.
 fn SetSessionMaxAge(response: ResponseCommon&, seconds: i64) {
@@ -853,6 +893,7 @@ fn BeginResponse(out: http::Reply, response: const ResponseCommon&, cookie: Cook
         });
     }
     if response.Redirect.len > 0 { http::field(out, "Location", response.Redirect); }
+    if response.RequestId.len > 0 { http::field(out, "X-Request-ID", response.RequestId); }
     return status;
 }
 
