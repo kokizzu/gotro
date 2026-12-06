@@ -41,6 +41,8 @@ allowed_paths=(
   "C/Char_test.goose"
   "D/D.goose"
   "D/Database_test.goose"
+  "D/Ch/Native/Native.goose"
+  "D/Ch/Native/Native_test.goose"
   "D/Pg/Pg.goose"
   "D/Pg/PostgreSQL_integration.goose"
   "D/Pg/PostgreSQL_test.goose"

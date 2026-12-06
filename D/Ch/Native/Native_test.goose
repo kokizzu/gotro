@@ -186,6 +186,34 @@ fn main() {
     assert(find(typed_request, expected_ratio_parameter) >= 0);
     assert(find(typed_request, expected_ratio_value) >= 0);
 
+    var narrow_integer_parameters: Native::ClickHouseNativeParameter[>..] = [
+        Native::ClickHouseNativeParameterInt8("i8", -128),
+        Native::ClickHouseNativeParameterUInt8("u8", 255),
+        Native::ClickHouseNativeParameterInt16("i16", -32768),
+        Native::ClickHouseNativeParameterUInt16("u16", 65535),
+        Native::ClickHouseNativeParameterInt32("i32", -2147483648),
+        Native::ClickHouseNativeParameterUInt32("u32", 4294967295),
+    ];
+    let narrow_integer_request, narrow_integer_ok = Native::ClickHouseNativeQueryRequestWithOptions(
+        "SELECT {i8:Int8}, {u8:UInt8}, {i16:Int16}, {u16:UInt16}, {i32:Int32}, {u32:UInt32}",
+        54460, no_settings, narrow_integer_parameters,
+    );
+    assert(narrow_integer_ok);
+    let i8_text, i8_ok = Native::clickhouse_native_parameter_text(narrow_integer_parameters[0]);
+    let u8_text, u8_ok = Native::clickhouse_native_parameter_text(narrow_integer_parameters[1]);
+    let i16_text, i16_ok = Native::clickhouse_native_parameter_text(narrow_integer_parameters[2]);
+    let u16_text, u16_ok = Native::clickhouse_native_parameter_text(narrow_integer_parameters[3]);
+    let i32_text, i32_ok = Native::clickhouse_native_parameter_text(narrow_integer_parameters[4]);
+    let u32_text, u32_ok = Native::clickhouse_native_parameter_text(narrow_integer_parameters[5]);
+    assert(i8_ok && i8_text == "-128");
+    assert(u8_ok && u8_text == "255");
+    assert(i16_ok && i16_text == "-32768");
+    assert(u16_ok && u16_text == "65535");
+    assert(i32_ok && i32_text == "-2147483648");
+    assert(u32_ok && u32_text == "4294967295");
+    assert(find(narrow_integer_request, "-2147483648") >= 0);
+    assert(find(narrow_integer_request, "4294967295") >= 0);
+
     let datetime_parameter = Native::ClickHouseNativeParameterDateTimeUTC("second", 0, 987654321, 0);
     let datetime_text, datetime_ok = Native::clickhouse_native_parameter_text(datetime_parameter);
     assert(datetime_ok && datetime_text == "1970-01-01 00:00:00");

@@ -122,6 +122,32 @@ fn ClickHouseNativeParameterUInt64(key: const u8[:], value: u64) -> ClickHouseNa
     };
 }
 
+// Narrow integer parameters use the same exact decimal encoding as the
+// 64-bit constructors; the query placeholder selects the ClickHouse width.
+fn ClickHouseNativeParameterInt8(key: const u8[:], value: i8) -> ClickHouseNativeParameter {
+    return ClickHouseNativeParameterInt64(key, value);
+}
+
+fn ClickHouseNativeParameterUInt8(key: const u8[:], value: u8) -> ClickHouseNativeParameter {
+    return ClickHouseNativeParameterUInt64(key, value);
+}
+
+fn ClickHouseNativeParameterInt16(key: const u8[:], value: i16) -> ClickHouseNativeParameter {
+    return ClickHouseNativeParameterInt64(key, value);
+}
+
+fn ClickHouseNativeParameterUInt16(key: const u8[:], value: u16) -> ClickHouseNativeParameter {
+    return ClickHouseNativeParameterUInt64(key, value);
+}
+
+fn ClickHouseNativeParameterInt32(key: const u8[:], value: i32) -> ClickHouseNativeParameter {
+    return ClickHouseNativeParameterInt64(key, value);
+}
+
+fn ClickHouseNativeParameterUInt32(key: const u8[:], value: u32) -> ClickHouseNativeParameter {
+    return ClickHouseNativeParameterUInt64(key, value);
+}
+
 fn ClickHouseNativeParameterBool(key: const u8[:], value: bool) -> ClickHouseNativeParameter {
     return ClickHouseNativeParameter {
         key:          key, kind: ClickHouseNativeParameterKindBool, bool_value: value,

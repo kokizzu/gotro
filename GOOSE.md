@@ -49,6 +49,13 @@ migration CLI.
 | `X` | Statically typed scalar conversions and JSON output | Go's `any` type inspection, reflection, and arbitrary container conversions are not ported. |
 | `Z` | `TemplateChain` construction from strings or files, cached marker offsets for `#{key}`, `/*!key*/`, `[/*key*/]`, and `{/*key*/}`, explicit reload, and auto-refresh based on file modification time; typed string dictionary rendering and stateless file rendering | The cache is stored in one growable byte buffer and updated in place. Auto-refresh stats on each render but reads and reparses only when the mtime changes. Dynamic `any` template values remain unsupported. |
 
+### ClickHouse native integer parameters
+
+The native named-parameter builder has scalar constructors for signed and
+unsigned 8-, 16-, 32-, and 64-bit integers. Values use exact decimal text; the
+query placeholder type (`Int8`, `UInt32`, and so on) selects ClickHouse's
+destination width. Boundary values are covered by the protocol encoder tests.
+
 ### W2 nested model readers
 
 `RequestFieldJsonNode` exposes nested objects and arrays, and the
