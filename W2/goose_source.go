@@ -172,15 +172,15 @@ func emitGooseW2Imports(output *strings.Builder, importPath string) error {
 }
 
 type gooseInputField struct {
-	field        StructField
-	gooseType    string
-	reader       string
-	zero         string
-	isArray      bool
-	isMap        bool
-	isModel      bool
-	modelName    string
-	needsStorage bool
+	field             StructField
+	gooseType         string
+	reader            string
+	zero              string
+	isArray           bool
+	isMap             bool
+	isModel           bool
+	modelName         string
+	needsStorage      bool
 }
 
 type gooseInputModel struct {
@@ -209,7 +209,8 @@ func gooseInputType(field StructField) (gooseInputField, bool) {
 		result.zero = "[]"
 		switch field.Type {
 		case "string":
-			result.gooseType = "const u8[:][>..]"
+			result.gooseType = "A::StringList"
+			result.zero = "A::NewStringList()"
 			result.reader = "StringArray"
 		case "int", "int8", "int16", "int32", "int64":
 			result.gooseType = "i64[>..]"
@@ -422,7 +423,7 @@ func gooseInputBindingsSource(routes *RoutesArgs, methods []string, importPath, 
 			}
 			fields[index] = parsedField
 			fieldByName[field.Name] = index
-			if parsedField.needsStorage || parsedField.isMap || (parsedField.isArray && field.Type == "string") {
+			if parsedField.needsStorage || parsedField.isMap {
 				needsInputStorage = true
 			}
 		}
@@ -438,6 +439,8 @@ func gooseInputBindingsSource(routes *RoutesArgs, methods []string, importPath, 
 		for _, field := range fields {
 			if field.isModel || field.isMap {
 				fmt.Fprintf(&output, "    %s: %s,\n", field.field.Name, field.gooseType)
+			} else if field.isArray && field.field.Type == "string" {
+				fmt.Fprintf(&output, "    %s: %s = A::NewStringList(),\n", field.field.Name, field.gooseType)
 			} else if field.isArray || field.gooseType == "u8[>..]" {
 				fmt.Fprintf(&output, "    %s: %s = [],\n", field.field.Name, field.gooseType)
 			} else {
@@ -475,13 +478,13 @@ func gooseInputBindingsSource(routes *RoutesArgs, methods []string, importPath, 
 				fmt.Fprintf(&output, "        if !Bind%s(nested_node_%d, out.%s) { return false; }\n", modelCache[field.modelName].typeName, index, field.field.Name)
 				output.WriteString("    }\n")
 			} else if field.isArray {
-				fmt.Fprintf(&output, "    var values_%d: %s = [];\n", index, field.gooseType)
-				fmt.Fprintf(&output, "    let ok_%d = W2::RequestField%s(%s, field_%d, values_%d);\n", index, field.reader, inputStorage, index, index)
-				fmt.Fprintf(&output, "    if W2::RequestFieldPresent(req, %s, field_%d) && !ok_%d { return false; }\n", inputStorage, index, index)
 				if field.field.Type == "string" {
-					fmt.Fprintf(&output, "    out.%s = [];\n", field.field.Name)
-					fmt.Fprintf(&output, "    out.%s = copy(values_%d);\n", field.field.Name, index)
+					fmt.Fprintf(&output, "    let ok_%d = W2::RequestFieldStringArrayInput(req, %s, field_%d, out.%s);\n", index, inputStorage, index, field.field.Name)
+					fmt.Fprintf(&output, "    if W2::RequestFieldPresent(req, %s, field_%d) && !ok_%d { return false; }\n", inputStorage, index, index)
 				} else {
+					fmt.Fprintf(&output, "    var values_%d: %s = [];\n", index, field.gooseType)
+					fmt.Fprintf(&output, "    let ok_%d = W2::RequestField%sInput(req, %s, field_%d, values_%d);\n", index, field.reader, inputStorage, index, index)
+					fmt.Fprintf(&output, "    if W2::RequestFieldPresent(req, %s, field_%d) && !ok_%d { return false; }\n", inputStorage, index, index)
 					fmt.Fprintf(&output, "    out.%s = copy(values_%d);\n", field.field.Name, index)
 				}
 			} else if field.isMap {

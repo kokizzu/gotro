@@ -457,6 +457,13 @@ fn field_json_string_option(field: StructField) -> bool {
     return false;
 }
 
+fn request_field_name_matches(raw: const u8[:], wanted: const u8[:]) -> bool {
+    var name: u8[>..] = [];
+    if !http::decode(raw, name, true) { return false; }
+    if name == wanted { return true; }
+    return name.len == wanted.len + 2 && name[..wanted.len] == wanted && name[wanted.len..] == "[]";
+}
+
 fn RequestFieldString(req: const http::Request&, input: ParsedRequestInput&, field: StructField) -> u8[>..] {
     let query_name, query_ok = field_input_name(field, "query");
     let json_name, json_ok = field_input_name(field, "json");
@@ -517,13 +524,19 @@ fn RequestFieldPresent(req: const http::Request&, input: ParsedRequestInput&, fi
 
     let form_name, form_ok = field_input_name(field, "form");
     if input.form_body && form_ok {
-        var form_value: u8[>..] = [];
-        if http::form_value(input.body, form_name, form_value) { return true; }
+        var found = false;
+        http::each_form(input.body) { raw_name, _ =>
+            if request_field_name_matches(raw_name, form_name) { found = true; }
+        };
+        if found { return true; }
     }
 
     let query_name, query_ok = field_input_name(field, "query");
     if query_ok {
-        let _, found = http::query_of(req.target, query_name);
+        var found = false;
+        http::each_query(req.target) { raw_name, _ =>
+            if request_field_name_matches(raw_name, query_name) { found = true; }
+        };
         return found;
     }
     return false;
@@ -825,6 +838,146 @@ fn RequestFieldBoolArray(input: ParsedRequestInput&, field: StructField, values:
     json::each(node) { item =>
         let value, ok = json::as_bool(item);
         if ok { values.push(value); } else { valid = false; }
+    };
+    if !valid { values = []; }
+    return valid;
+}
+
+// Visits decoded form or query values in request order. A present form field
+// replaces query values, matching Fiber's QueryParser followed by BodyParser.
+fn request_field_each_text<F: fn(const u8[:])>(
+    req: const http::Request&, input: ParsedRequestInput&, field: StructField,
+) -> bool {
+    let form_name, form_ok = field_input_name(field, "form");
+    if input.form_body && form_ok {
+        var found = false;
+        var valid = true;
+        http::each_form(input.body) { raw_name, raw_value =>
+            if request_field_name_matches(raw_name, form_name) {
+                found = true;
+                var value: u8[>..] = [];
+                if http::decode(raw_value, value, true) { F(value); } else { valid = false; }
+            }
+        };
+        if found { return valid; }
+    }
+
+    let query_name, query_ok = field_input_name(field, "query");
+    if query_ok {
+        var valid = true;
+        http::each_query(req.target) { raw_name, raw_value =>
+            if request_field_name_matches(raw_name, query_name) {
+                var value: u8[>..] = [];
+                if http::decode(raw_value, value, true) { F(value); } else { valid = false; }
+            }
+        };
+        return valid;
+    }
+    return true;
+}
+
+// Generated input binders copy string-array values so decoded form/query data
+// remains valid independently of parser scratch space.
+fn RequestFieldStringArrayInput(
+    req:    const http::Request&, input: ParsedRequestInput&, field: StructField,
+    values: A::StringList&,
+) -> bool {
+    A::StringListClear(values);
+    let node = RequestFieldJsonNode(input, field);
+    if node {
+        match node.val { Arr => {}, _ => { return false; } }
+        var valid = true;
+        json::each(node) { item =>
+            let value, ok = json::as_string(item);
+            if ok { A::StringListPush(values, value); } else { valid = false; }
+        };
+        if !valid { A::StringListClear(values); return false; }
+    } else {
+        let valid = request_field_each_text(req, input, field) { value => A::StringListPush(values, value); };
+        if !valid { A::StringListClear(values); return false; }
+    }
+    return true;
+}
+
+fn RequestFieldIntArrayInput(
+    req:    const http::Request&, input: ParsedRequestInput&, field: StructField,
+    values: i64[>..]&,
+) -> bool {
+    values = [];
+    let node = RequestFieldJsonNode(input, field);
+    if node {
+        match node.val { Arr => {}, _ => { return false; } }
+        var valid = true;
+        json::each(node) { item =>
+            let value, ok = json::as_i64(item);
+            if ok { values.push(value); } else { valid = false; }
+        };
+        if !valid { values = []; }
+        return valid;
+    }
+    var valid = true;
+    request_field_each_text(req, input, field) { text =>
+        if text.len == 0 { values.push(0); }
+        else {
+            let value, ok = S::AsI(text);
+            if ok { values.push(value); } else { valid = false; }
+        }
+    };
+    if !valid { values = []; }
+    return valid;
+}
+
+fn RequestFieldFloatArrayInput(
+    req:    const http::Request&, input: ParsedRequestInput&, field: StructField,
+    values: f64[>..]&,
+) -> bool {
+    values = [];
+    let node = RequestFieldJsonNode(input, field);
+    if node {
+        match node.val { Arr => {}, _ => { return false; } }
+        var valid = true;
+        json::each(node) { item =>
+            let value, ok = json::as_f64(item);
+            if ok { values.push(value); } else { valid = false; }
+        };
+        if !valid { values = []; }
+        return valid;
+    }
+    var valid = true;
+    request_field_each_text(req, input, field) { text =>
+        if text.len == 0 { values.push(0.0); }
+        else {
+            let value, ok = S::AsF(text);
+            if ok { values.push(value); } else { valid = false; }
+        }
+    };
+    if !valid { values = []; }
+    return valid;
+}
+
+fn RequestFieldBoolArrayInput(
+    req:    const http::Request&, input: ParsedRequestInput&, field: StructField,
+    values: bool[>..]&,
+) -> bool {
+    values = [];
+    let node = RequestFieldJsonNode(input, field);
+    if node {
+        match node.val { Arr => {}, _ => { return false; } }
+        var valid = true;
+        json::each(node) { item =>
+            let value, ok = json::as_bool(item);
+            if ok { values.push(value); } else { valid = false; }
+        };
+        if !valid { values = []; }
+        return valid;
+    }
+    var valid = true;
+    request_field_each_text(req, input, field) { text =>
+        if text.len == 0 { values.push(false); }
+        else {
+            let value, ok = parse_bool_value(text);
+            if ok { values.push(value); } else { valid = false; }
+        }
     };
     if !valid { values = []; }
     return valid;

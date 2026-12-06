@@ -29,6 +29,10 @@ fn main() {
     assert(A::StringListAt(more_strings, 0) == "x");
     assert(A::StringListAt(more_strings, 1) == "y");
     assert(A::StringListAt(more_strings, 2) == "z");
+    A::StringListClear(more_strings);
+    assert(A::StringListLen(more_strings) == 0);
+    A::StringListPush(more_strings, "reset");
+    assert(A::StringListLen(more_strings) == 1 && A::StringListAt(more_strings, 0) == "reset");
 
     assert(A::IntContains(signed, -2));
     assert(!A::IntContains(signed, 9));

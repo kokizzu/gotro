@@ -57,10 +57,10 @@ root struct EchoGooseInput {
     Slug:     u8[>..] = [],
     Count:    i64,
     Enabled:  bool,
-    Tags:     const u8[:][>..] = [],
-    Counts:   i64[>..]         = [],
-    Ratios:   f64[>..]         = [],
-    Flags:    bool[>..]        = [],
+    Tags:     A::StringList = A::NewStringList(),
+    Counts:   i64[>..]      = [],
+    Ratios:   f64[>..]      = [],
+    Flags:    bool[>..]     = [],
     Metadata: dictionary<const u8[:], const u8[:]>,
     Profile:  EchoGooseModel_rqAuth_User,
 }
@@ -70,7 +70,7 @@ fn BindEchoInput(req: const http::Request&, body: const u8[:], out: EchoGooseInp
     out.Slug = [];
     out.Count = 0;
     out.Enabled = false;
-    out.Tags = [];
+    out.Tags = A::NewStringList();
     out.Counts = [];
     out.Ratios = [];
     out.Flags = [];
@@ -98,27 +98,25 @@ fn BindEchoInput(req: const http::Request&, body: const u8[:], out: EchoGooseInp
     if W2::RequestFieldPresent(req, storage, field_3) && !ok_3 { return false; }
     out.Enabled = value_3;
 
-    let field_4 = W2::StructField { Name: "Tags", Type: "string", MapKeyType: "", Tags: "json:\"tags\" query:\"tags\"", Comment: "", IsArray: true, IsMap: false };
-    var values_4: const u8[:][>..] = [];
-    let ok_4 = W2::RequestFieldStringArray(storage, field_4, values_4);
+    let field_4 = W2::StructField { Name: "Tags", Type: "string", MapKeyType: "", Tags: "json:\"tags\" form:\"tags\" query:\"tags\"", Comment: "", IsArray: true, IsMap: false };
+    let ok_4 = W2::RequestFieldStringArrayInput(req, storage, field_4, out.Tags);
     if W2::RequestFieldPresent(req, storage, field_4) && !ok_4 { return false; }
-    out.Tags = copy(values_4);
 
-    let field_5 = W2::StructField { Name: "Counts", Type: "int64", MapKeyType: "", Tags: "json:\"counts\" query:\"counts\"", Comment: "", IsArray: true, IsMap: false };
+    let field_5 = W2::StructField { Name: "Counts", Type: "int64", MapKeyType: "", Tags: "json:\"counts\" form:\"counts\" query:\"counts\"", Comment: "", IsArray: true, IsMap: false };
     var values_5: i64[>..] = [];
-    let ok_5 = W2::RequestFieldIntArray(storage, field_5, values_5);
+    let ok_5 = W2::RequestFieldIntArrayInput(req, storage, field_5, values_5);
     if W2::RequestFieldPresent(req, storage, field_5) && !ok_5 { return false; }
     out.Counts = copy(values_5);
 
-    let field_6 = W2::StructField { Name: "Ratios", Type: "float64", MapKeyType: "", Tags: "json:\"ratios\" query:\"ratios\"", Comment: "", IsArray: true, IsMap: false };
+    let field_6 = W2::StructField { Name: "Ratios", Type: "float64", MapKeyType: "", Tags: "json:\"ratios\" form:\"ratios\" query:\"ratios\"", Comment: "", IsArray: true, IsMap: false };
     var values_6: f64[>..] = [];
-    let ok_6 = W2::RequestFieldFloatArray(storage, field_6, values_6);
+    let ok_6 = W2::RequestFieldFloatArrayInput(req, storage, field_6, values_6);
     if W2::RequestFieldPresent(req, storage, field_6) && !ok_6 { return false; }
     out.Ratios = copy(values_6);
 
-    let field_7 = W2::StructField { Name: "Flags", Type: "bool", MapKeyType: "", Tags: "json:\"flags\" query:\"flags\"", Comment: "", IsArray: true, IsMap: false };
+    let field_7 = W2::StructField { Name: "Flags", Type: "bool", MapKeyType: "", Tags: "json:\"flags\" form:\"flags\" query:\"flags\"", Comment: "", IsArray: true, IsMap: false };
     var values_7: bool[>..] = [];
-    let ok_7 = W2::RequestFieldBoolArray(storage, field_7, values_7);
+    let ok_7 = W2::RequestFieldBoolArrayInput(req, storage, field_7, values_7);
     if W2::RequestFieldPresent(req, storage, field_7) && !ok_7 { return false; }
     out.Flags = copy(values_7);
 
@@ -148,7 +146,7 @@ fn main() {
     assert(BindEchoInput(request, "{\"userId\":\"9\",\"slug\":\"body\",\"count\":41,\"enabled\":true,\"tags\":[\"up\",\"down\"],\"counts\":[2,4],\"ratios\":[1.25,2.5],\"flags\":[true,false],\"metadata\":{\"region\":\"east\"},\"profile\":{\"name\":\"Ada\",\"age\":37,\"location\":{\"city\":\"Bali\"}}}", input, storage));
     assert(input.UserId == 7 && input.Slug == "from-path");
     assert(input.Count == 41 && input.Enabled);
-    assert(input.Tags.len == 2 && input.Tags[0] == "up" && input.Tags[1] == "down");
+    assert(A::StringListLen(input.Tags) == 2 && A::StringListAt(input.Tags, 0) == "up" && A::StringListAt(input.Tags, 1) == "down");
     assert(input.Counts.len == 2 && input.Counts[0] == 2 && input.Counts[1] == 4);
     assert(input.Ratios.len == 2 && input.Ratios[0] == 1.25 && input.Ratios[1] == 2.5);
     assert(input.Flags.len == 2 && input.Flags[0] && !input.Flags[1]);
@@ -167,14 +165,14 @@ fn main() {
     assert(BindEchoInput(absent_request, "{}", input, absent_storage));
     assert(input.Count == 0 && !input.Enabled);
     let absent_region = input.Metadata.get("region");
-    assert(input.Tags.len == 0 && input.Counts.len == 0 && input.Ratios.len == 0 && input.Flags.len == 0 && !absent_region);
+    assert(A::StringListLen(input.Tags) == 0 && input.Counts.len == 0 && input.Ratios.len == 0 && input.Flags.len == 0 && !absent_region);
     assert(input.Profile.Name.len == 0 && input.Profile.Age == 0 && input.Profile.Location.City.len == 0);
 
     let invalid_collection_request, invalid_collection_status = http::parse("POST /api/echo/7/from-path HTTP/1.1\r\nHost: example.test\r\nContent-Type: application/json\r\n\r\n");
     assert(invalid_collection_status == 200);
     var invalid_collection_storage = W2::ParsedRequestInput { .. };
     assert(!BindEchoInput(invalid_collection_request, "{\"tags\":[\"valid\",4]}", input, invalid_collection_storage));
-    assert(input.Tags.len == 0);
+    assert(A::StringListLen(input.Tags) == 0);
 
     let invalid_nested_request, invalid_nested_status = http::parse("POST /api/echo/7/from-path HTTP/1.1\r\nHost: example.test\r\nContent-Type: application/json\r\n\r\n");
     assert(invalid_nested_status == 200);
@@ -193,9 +191,22 @@ fn main() {
     assert(BindEchoInput(null_profile_request, "{\"profile\":null}", input, null_profile_storage));
     assert(input.Profile.Name.len == 0 && input.Profile.Age == 0 && input.Profile.Location.City.len == 0);
 
-    let query_collection_request, query_collection_status = http::parse("POST /api/echo/7/from-path?tags=unsupported HTTP/1.1\r\nHost: example.test\r\n\r\n");
+    let query_collection_request, query_collection_status = http::parse("POST /api/echo/7/from-path?tags=first&tags[]=second&counts=3&counts=4&ratios=1.5&ratios=2.5&flags=true&flags=0 HTTP/1.1\r\nHost: example.test\r\n\r\n");
     assert(query_collection_status == 200);
     var query_collection_storage = W2::ParsedRequestInput { .. };
-    assert(!BindEchoInput(query_collection_request, "", input, query_collection_storage));
+    assert(BindEchoInput(query_collection_request, "", input, query_collection_storage));
+    assert(A::StringListLen(input.Tags) == 2 && A::StringListAt(input.Tags, 0) == "first" && A::StringListAt(input.Tags, 1) == "second");
+    assert(input.Counts.len == 2 && input.Counts[0] == 3 && input.Counts[1] == 4);
+    assert(input.Ratios.len == 2 && input.Ratios[0] == 1.5 && input.Ratios[1] == 2.5);
+    assert(input.Flags.len == 2 && input.Flags[0] && !input.Flags[1]);
+
+    let form_request, form_status = http::parse("POST /api/echo/7/from-path?tags=query&counts=1&ratios=9.5&flags=true HTTP/1.1\r\nHost: example.test\r\nContent-Type: application/x-www-form-urlencoded\r\n\r\n");
+    assert(form_status == 200);
+    var form_storage = W2::ParsedRequestInput { .. };
+    assert(BindEchoInput(form_request, "tags=form+one&tags[]=form%2Btwo&counts=7&counts=8&ratios=3.5&ratios=4.5&flags=0&flags=true", input, form_storage));
+    assert(A::StringListLen(input.Tags) == 2 && A::StringListAt(input.Tags, 0) == "form one" && A::StringListAt(input.Tags, 1) == "form+two");
+    assert(input.Counts.len == 2 && input.Counts[0] == 7 && input.Counts[1] == 8);
+    assert(input.Ratios.len == 2 && input.Ratios[0] == 3.5 && input.Ratios[1] == 4.5);
+    assert(input.Flags.len == 2 && !input.Flags[0] && input.Flags[1]);
     print("Gotro Goose W2 generated input binding tests: ok");
 }

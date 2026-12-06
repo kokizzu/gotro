@@ -14,6 +14,11 @@ fn NewStringList() -> StringList {
     return StringList { count: 0, data: [] };
 }
 
+fn StringListClear(values: StringList&) {
+    values.count = 0;
+    values.data = [];
+}
+
 fn StringListPush(values: StringList&, value: u8[:]) {
     format_uleb(values.data, value.len);
     values.data.append(value);
