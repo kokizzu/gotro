@@ -61,8 +61,9 @@ Other known gaps include remaining Go database drivers, ClickHouse native
 array/map/date-time parameters, TLS, compression, nested/decimal result types,
 and pooling; Tarantool's Go-style interface-map conversion and concurrent
 request handling; migrations; reflection-based ORM and struct conversion;
-Go-style `any` JSON map/slice conversion; caller/process introspection; AES and
-password hashing; XXH3; and dynamic template values. Ambiguous Tarantool
+Go-style `any` JSON map/slice conversion; caller/process introspection; AES;
+bcrypt-compatible password encryption/checking; architecture-specific XXH3 SIMD
+paths; and dynamic template values. Ambiguous Tarantool
 operations are intentionally not replayed.
 Goose templates currently use typed string maps.
 
