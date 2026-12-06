@@ -112,6 +112,103 @@ async function runTarantoolIntegration() {
   }
 }
 
+async function runClickHouseIntegration() {
+  let queryCount = 0;
+  const sockets = new Set();
+  const serverHello = Buffer.from([
+    0, 21, ...Buffer.from('clickhouse-goose-test'),
+    24, 8, 0xBC, 0xA9, 3,
+    3, ...Buffer.from('UTC'),
+    4, ...Buffer.from('test'),
+    1,
+  ]);
+  const varUInt = (value) => {
+    const output = [];
+    let remaining = BigInt(value);
+    while (remaining >= 0x80n) {
+      output.push(Number((remaining & 0x7Fn) | 0x80n));
+      remaining >>= 7n;
+    }
+    output.push(Number(remaining));
+    return output;
+  };
+  const chString = (value) => [...varUInt(Buffer.byteLength(value)), ...Buffer.from(value)];
+  const int32LE = (value) => { const bytes = Buffer.alloc(4); bytes.writeInt32LE(value); return [...bytes]; };
+  const int64LE = (value) => { const bytes = Buffer.alloc(8); bytes.writeBigInt64LE(BigInt(value)); return [...bytes]; };
+  const uint64LE = (value) => { const bytes = Buffer.alloc(8); bytes.writeBigUInt64LE(BigInt(value)); return [...bytes]; };
+  const float64LE = (value) => { const bytes = Buffer.alloc(8); bytes.writeDoubleLE(value); return [...bytes]; };
+  const dataBlock = (ids, names, deltas, wide, active, rates) => [
+    1, // Data packet
+    1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, // block info
+    6, ids.length,
+    ...chString('id'), ...chString('UInt64'), 0,
+    ...ids.flatMap(uint64LE),
+    ...chString('name'), ...chString('String'), 0,
+    ...names.flatMap(chString),
+    ...chString('delta'), ...chString('Int32'), 0,
+    ...deltas.flatMap(int32LE),
+    ...chString('wide'), ...chString('Int64'), 0,
+    ...wide.flatMap(int64LE),
+    ...chString('active'), ...chString('Bool'), 0,
+    ...active,
+    ...chString('rate'), ...chString('Float64'), 0,
+    ...rates.flatMap(float64LE),
+  ];
+  const block = [
+    ...dataBlock([42], ['a'], [-5], ['-5000000000'], [1], [1.5]),
+    ...dataBlock([99], ['bc'], [123], ['5000000000'], [0], [-2.25]),
+    5, // EndOfStream
+  ];
+  const emptyBlock = [1, 1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0, 5];
+  const server = net.createServer((socket) => {
+    sockets.add(socket);
+    socket.once('close', () => sockets.delete(socket));
+    let helloReceived = false;
+    let pending = Buffer.alloc(0);
+    socket.on('data', (chunk) => {
+      if (!helloReceived) {
+        helloReceived = true;
+        socket.write(serverHello);
+        return;
+      }
+      pending = Buffer.concat([pending, chunk]);
+      if (pending[0] === 0) pending = pending.subarray(1); // client addendum
+      if (pending[0] === 1) {
+        queryCount++;
+        pending = Buffer.alloc(0);
+        if (queryCount === 1) socket.write(Buffer.from(block));
+        else if (queryCount === 2) socket.end(Buffer.from(emptyBlock));
+      }
+    });
+  });
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  const port = server.address().port;
+  const file = 'D/Ch/Native/Native_integration.goose';
+  console.log(`Goose integration run: ${file}`);
+  let status = 1;
+  try {
+    const child = spawn(goose, ['run', file], {
+      cwd: root,
+      env: { ...process.env, GOTRO_CLICKHOUSE_TEST_PORT: String(port) },
+      stdio: 'inherit',
+    });
+    status = await new Promise((resolve, reject) => {
+      child.once('error', reject);
+      child.once('close', (code) => resolve(code ?? 1));
+    });
+  } finally {
+    for (const socket of sockets) socket.destroy();
+    await new Promise((resolve) => server.close(resolve));
+  }
+  if (status !== 0 || queryCount !== 2) {
+    if (status === 0) console.error(`Expected two ClickHouse queries, got ${queryCount}`);
+    process.exitCode = status || 1;
+  }
+}
+
 if (operation === 'version') {
   invoke(['version']);
 } else if (operation === 'fetch') {
@@ -136,6 +233,8 @@ if (operation === 'version') {
   }
 } else if (operation === 'test-integration') {
   await runTarantoolIntegration();
+  if ((process.exitCode ?? 0) !== 0) process.exit(process.exitCode);
+  await runClickHouseIntegration();
 } else {
   throw new Error('Usage: make goose-version | goose-fetch | goose-check | goose-test | goose-test-integration | goose-format | goose-format-check');
 }

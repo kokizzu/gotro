@@ -28,6 +28,147 @@ struct ClickHouseNativeClient {
     last_error: u8[>..] = [],
 }
 
+const ClickHouseNativeCellSigned:      u8  = 1;
+const ClickHouseNativeCellUnsigned:    u8  = 2;
+const ClickHouseNativeCellBool:        u8  = 3;
+const ClickHouseNativeCellString:      u8  = 4;
+const ClickHouseNativeCellFloat32Bits: u8  = 5;
+const ClickHouseNativeCellFloat64Bits: u8  = 6;
+const ClickHouseNativeMaxResultCells:  u64 = 10000000;
+const ClickHouseNativeMaxResultText:   u64 = 67108864;
+
+struct ClickHouseNativeColumn {
+    name_offset: i64 = 0,
+    name_length: i64 = 0,
+    type_offset: i64 = 0,
+    type_length: i64 = 0,
+    kind:        u8  = 0,
+}
+
+struct ClickHouseNativeCell {
+    kind:           u8  = 0,
+    signed_value:   i64 = 0,
+    unsigned_value: u64 = 0,
+    float_bits:     u64 = 0,
+    text_offset:    i64 = 0,
+    text_length:    i64 = 0,
+}
+
+// ClickHouseNativeResult stores one row-major cell matrix and owned text for
+// metadata and String values. Float accessors expose the IEEE bits because
+// Goose currently has no supported bit-cast operation for floats.
+root struct ClickHouseNativeResult {
+    columns: ClickHouseNativeColumn[>..] = [],
+    cells:   ClickHouseNativeCell[>..]   = [],
+    text:    u8[>..]                     = [],
+    rows:    i64                         = 0,
+}
+
+fn clickhouse_native_reset_result(result: ClickHouseNativeResult&) {
+    result.columns = [];
+    result.cells = [];
+    result.text = [];
+    result.rows = 0;
+}
+
+fn clickhouse_native_cell_layout(column_type: const u8[:]) -> u8, i64 {
+    if column_type == "Int8" || column_type == "Int16" || column_type == "Int32" || column_type == "Int64" {
+        return ClickHouseNativeCellSigned, if column_type == "Int8" { 1 } else if column_type == "Int16" { 2 } else if column_type == "Int32" { 4 } else { 8 };
+    }
+    if column_type == "UInt8" || column_type == "UInt16" || column_type == "UInt32" || column_type == "UInt64" {
+        return ClickHouseNativeCellUnsigned, if column_type == "UInt8" { 1 } else if column_type == "UInt16" { 2 } else if column_type == "UInt32" { 4 } else { 8 };
+    }
+    if column_type == "Bool" { return ClickHouseNativeCellBool, 1; }
+    if column_type == "Float32" { return ClickHouseNativeCellFloat32Bits, 4; }
+    if column_type == "Float64" { return ClickHouseNativeCellFloat64Bits, 8; }
+    if column_type == "String" { return ClickHouseNativeCellString, 0; }
+    return 0, 0;
+}
+
+fn clickhouse_native_little_endian(input: const u8[:], offset: i64, width: i64) -> u64, bool {
+    if offset < 0 || width < 1 || width > 8 || offset + width < offset || offset + width > input.len { return 0, false; }
+    var value: u64 = 0;
+    for i in width { value |= (input[offset + i] as! u64) << (i * 8); }
+    return value, true;
+}
+
+fn clickhouse_native_sign_extend(value: u64, width: i64) -> i64 {
+    if width == 8 { return value as! i64; }
+    let bits = width * 8;
+    let sign = (1 as! u64) << (bits - 1);
+    if (value & sign) != 0 {
+        let magnitude = ((1 as! u64) << bits) - value;
+        return -(magnitude as! i64);
+    }
+    return value as! i64;
+}
+
+fn clickhouse_native_append_text(result: ClickHouseNativeResult&, value: const u8[:]) -> i64, i64, bool {
+    if result.text.len as! u64 + value.len as! u64 > ClickHouseNativeMaxResultText { return 0, 0, false; }
+    let offset = result.text.len;
+    result.text.append(value);
+    return offset, value.len, true;
+}
+
+fn clickhouse_native_result_cell(result: ClickHouseNativeResult&, column: i64, row: i64) -> ClickHouseNativeCell, bool {
+    if column < 0 || column >= result.columns.len || row < 0 || row >= result.rows { return ClickHouseNativeCell { .. }, false; }
+    let index = row * result.columns.len + column;
+    if index < 0 || index >= result.cells.len { return ClickHouseNativeCell { .. }, false; }
+    return result.cells[index], true;
+}
+
+fn ClickHouseNativeResultColumnCount(result: ClickHouseNativeResult&) -> i64 {
+    return result.columns.len;
+}
+
+fn ClickHouseNativeResultColumnName(result: ClickHouseNativeResult&, column: i64) -> const u8[:] {
+    if column < 0 || column >= result.columns.len { return ""; }
+    let item = result.columns[column];
+    return result.text[item.name_offset..item.name_offset + item.name_length];
+}
+
+fn ClickHouseNativeResultColumnType(result: ClickHouseNativeResult&, column: i64) -> const u8[:] {
+    if column < 0 || column >= result.columns.len { return ""; }
+    let item = result.columns[column];
+    return result.text[item.type_offset..item.type_offset + item.type_length];
+}
+
+fn ClickHouseNativeResultInt64(result: ClickHouseNativeResult&, column: i64, row: i64) -> i64, bool {
+    let cell, found = clickhouse_native_result_cell(result, column, row);
+    if !found || cell.kind != ClickHouseNativeCellSigned { return 0, false; }
+    return cell.signed_value, true;
+}
+
+fn ClickHouseNativeResultUInt64(result: ClickHouseNativeResult&, column: i64, row: i64) -> u64, bool {
+    let cell, found = clickhouse_native_result_cell(result, column, row);
+    if !found || cell.kind != ClickHouseNativeCellUnsigned { return 0, false; }
+    return cell.unsigned_value, true;
+}
+
+fn ClickHouseNativeResultBool(result: ClickHouseNativeResult&, column: i64, row: i64) -> bool, bool {
+    let cell, found = clickhouse_native_result_cell(result, column, row);
+    if !found || cell.kind != ClickHouseNativeCellBool { return false, false; }
+    return cell.unsigned_value != 0, true;
+}
+
+fn ClickHouseNativeResultString(result: ClickHouseNativeResult&, column: i64, row: i64) -> const u8[:], bool {
+    let cell, found = clickhouse_native_result_cell(result, column, row);
+    if !found || cell.kind != ClickHouseNativeCellString { return "", false; }
+    return result.text[cell.text_offset..cell.text_offset + cell.text_length], true;
+}
+
+fn ClickHouseNativeResultFloat32Bits(result: ClickHouseNativeResult&, column: i64, row: i64) -> u32, bool {
+    let cell, found = clickhouse_native_result_cell(result, column, row);
+    if !found || cell.kind != ClickHouseNativeCellFloat32Bits { return 0, false; }
+    return cell.float_bits as! u32, true;
+}
+
+fn ClickHouseNativeResultFloat64Bits(result: ClickHouseNativeResult&, column: i64, row: i64) -> u64, bool {
+    let cell, found = clickhouse_native_result_cell(result, column, row);
+    if !found || cell.kind != ClickHouseNativeCellFloat64Bits { return 0, false; }
+    return cell.float_bits, true;
+}
+
 fn ClickHouseVarUInt(value: u64) -> u8[>..] {
     var output: u8[>..] = [];
     var remaining = value;
@@ -284,6 +425,108 @@ fn clickhouse_native_skip_empty_block(client: ClickHouseNativeClient&) -> bool {
     return rows == 0;
 }
 
+fn clickhouse_native_read_block_info(client: ClickHouseNativeClient&) -> bool {
+    if client.revision == 0 { return true; }
+    for _ in 64 {
+        let field, field_ok = clickhouse_native_read_varuint(client.socket, client.timeout_ms);
+        if !field_ok { return false; }
+        if field == 0 { return true; }
+        if field == 1 {
+            let _, overflow_ok = clickhouse_native_read_bool(client.socket, client.timeout_ms);
+            if !overflow_ok { return false; }
+        } else if field == 2 {
+            let _, bucket_ok = clickhouse_native_read_int32(client.socket, client.timeout_ms);
+            if !bucket_ok { return false; }
+        } else { return false; }
+    }
+    return false;
+}
+
+// Reads one native Data block and appends its rows to result. The result schema
+// is fixed across blocks; unsupported column types or malformed data fail and
+// the caller must close the connection because unread bytes may remain.
+fn clickhouse_native_read_block(client: ClickHouseNativeClient&, result: ClickHouseNativeResult&) -> bool {
+    if !clickhouse_native_read_block_info(client) { return false; }
+    let columns, columns_ok = clickhouse_native_read_varuint(client.socket, client.timeout_ms);
+    let rows, rows_ok = clickhouse_native_read_varuint(client.socket, client.timeout_ms);
+    if !columns_ok || !rows_ok || columns > 100000 || rows > 1000000 { return false; }
+    if columns == 0 && rows != 0 { return false; }
+    let known_schema = result.columns.len > 0;
+    if known_schema && result.columns.len != columns as! i64 { return false; }
+    if rows > 0 && columns > ClickHouseNativeMaxResultCells / rows { return false; }
+    let block_cells = columns * rows;
+    if result.cells.len as! u64 + block_cells > ClickHouseNativeMaxResultCells { return false; }
+    if result.rows as! u64 + rows > ClickHouseNativeMaxResultCells { return false; }
+
+    let first_cell = result.cells.len;
+    for _ in block_cells { result.cells.push(ClickHouseNativeCell { .. }); }
+    for column_index in columns {
+        let column_name, name_ok = clickhouse_native_read_string_value(client.socket, client.timeout_ms);
+        let column_type, type_ok = clickhouse_native_read_string_value(client.socket, client.timeout_ms);
+        if !name_ok || !type_ok { return false; }
+        let kind, width = clickhouse_native_cell_layout(column_type);
+        if kind == 0 {
+            client.last_error = [];
+            client.last_error.append("unsupported ClickHouse native column type: ");
+            client.last_error.append(column_type);
+            return false;
+        }
+        if client.revision >= ClickHouseNativeCustomSerializationRevision {
+            let custom, custom_ok = clickhouse_native_read_bool(client.socket, client.timeout_ms);
+            if !custom_ok || custom {
+                client.last_error = "ClickHouse native custom column serialization is unsupported";
+                return false;
+            }
+        }
+
+        if known_schema {
+            let previous = result.columns[column_index as! i64];
+            if previous.kind != kind
+                || result.text[previous.name_offset..previous.name_offset + previous.name_length] != column_name
+                || result.text[previous.type_offset..previous.type_offset + previous.type_length] != column_type { return false; }
+        } else {
+            let name_offset, name_length, name_stored = clickhouse_native_append_text(result, column_name);
+            let type_offset, type_length, type_stored = clickhouse_native_append_text(result, column_type);
+            if !name_stored || !type_stored { return false; }
+            result.columns.push(ClickHouseNativeColumn {
+                name_offset: name_offset,
+                name_length: name_length,
+                type_offset: type_offset,
+                type_length: type_length,
+                kind:        kind,
+            });
+        }
+
+        for row in rows {
+            let index = first_cell + (row as! i64) * (columns as! i64) + (column_index as! i64);
+            if kind == ClickHouseNativeCellString {
+                let value, value_ok = clickhouse_native_read_string_value(client.socket, client.timeout_ms);
+                if !value_ok { return false; }
+                let text_offset, text_length, text_stored = clickhouse_native_append_text(result, value);
+                if !text_stored { return false; }
+                result.cells[index] = ClickHouseNativeCell { kind: kind, text_offset: text_offset, text_length: text_length };
+            } else {
+                let value, read_code = clickhouse_native_read_exact(client.socket, width, client.timeout_ms);
+                if read_code != 0 { return false; }
+                let raw, raw_ok = clickhouse_native_little_endian(value, 0, width);
+                if !raw_ok { return false; }
+                if kind == ClickHouseNativeCellSigned {
+                    result.cells[index] = ClickHouseNativeCell { kind: kind, signed_value: clickhouse_native_sign_extend(raw, width) };
+                } else if kind == ClickHouseNativeCellUnsigned {
+                    result.cells[index] = ClickHouseNativeCell { kind: kind, unsigned_value: raw };
+                } else if kind == ClickHouseNativeCellBool {
+                    if raw > 1 { return false; }
+                    result.cells[index] = ClickHouseNativeCell { kind: kind, unsigned_value: raw };
+                } else {
+                    result.cells[index] = ClickHouseNativeCell { kind: kind, float_bits: raw };
+                }
+            }
+        }
+    }
+    result.rows += rows as! i64;
+    return true;
+}
+
 fn clickhouse_native_read_exception(client: ClickHouseNativeClient&) -> http::Error {
     var code:    i32     = 0;
     var name:    u8[>..] = [];
@@ -392,11 +635,10 @@ fn ClickHouseNativePing(client: ClickHouseNativeClient&) -> http::Error {
     return http::Error { call: "", code: 0 };
 }
 
-// ClickHouseNativeExec executes a statement that returns no rows. Progress,
-// profile, and empty metadata blocks are consumed until EndOfStream. If the
-// server returns rows, the socket is closed and the caller receives an error;
-// use the HTTP client for row queries until the native row decoder is added.
-fn ClickHouseNativeExec(client: ClickHouseNativeClient&, query: const u8[:]) -> http::Error {
+// ClickHouseNativeQuery executes a query and decodes primitive native result
+// blocks. It resets result before each call. Unsupported types and malformed
+// blocks close the socket so a later operation cannot read a partial response.
+fn clickhouse_native_run_query(client: ClickHouseNativeClient&, query: const u8[:], result: ClickHouseNativeResult&, capture_rows: bool) -> http::Error {
     client.last_error = [];
     let request = ClickHouseNativeQueryRequest(query, client.revision);
     let send_error = http::send_all(client.socket, request, client.timeout_ms);
@@ -432,18 +674,38 @@ fn ClickHouseNativeExec(client: ClickHouseNativeClient&, query: const u8[:]) -> 
             http::hangup(client.socket);
             return clickhouse_native_error("ClickHouse native table columns packet");
         }
-        if packet_type == 1 || packet_type == 7 || packet_type == 8 || packet_type == 14 {
+        if packet_type == 1 {
+            if capture_rows {
+                if clickhouse_native_read_block(client, result) { continue; }
+                http::hangup(client.socket);
+                if client.last_error.len > 0 { return clickhouse_native_error("ClickHouse native result block"); }
+                return clickhouse_native_error("ClickHouse native malformed or unsupported result block");
+            }
             if clickhouse_native_skip_empty_block(client) { continue; }
             http::hangup(client.socket);
-            if packet_type == 1 {
-                return clickhouse_native_error("ClickHouse native query returned rows; use the HTTP query API");
-            }
+            return clickhouse_native_error("ClickHouse native Exec received a non-empty result block");
+        }
+        if packet_type == 7 || packet_type == 8 || packet_type == 14 {
+            if clickhouse_native_skip_empty_block(client) { continue; }
+            http::hangup(client.socket);
             return clickhouse_native_error("ClickHouse native non-empty or malformed block");
         }
         http::hangup(client.socket);
         return clickhouse_native_error("ClickHouse native unexpected response packet");
     }
     return clickhouse_native_error("ClickHouse native response ended unexpectedly");
+}
+
+fn ClickHouseNativeQuery(client: ClickHouseNativeClient&, query: const u8[:], result: ClickHouseNativeResult&) -> http::Error {
+    clickhouse_native_reset_result(result);
+    return clickhouse_native_run_query(client, query, result, true);
+}
+
+// ClickHouseNativeExec consumes a query result while discarding any decoded
+// rows. Use ClickHouseNativeQuery when the caller needs the returned values.
+fn ClickHouseNativeExec(client: ClickHouseNativeClient&, query: const u8[:]) -> http::Error {
+    var empty_result = ClickHouseNativeResult { .. };
+    return clickhouse_native_run_query(client, query, empty_result, false);
 }
 
 fn ClickHouseNativeClose(client: ClickHouseNativeClient&) {

@@ -1,0 +1,65 @@
+import std;
+import http from "github.com/kaitk/goose-http@v0.5.10";
+import tls from "github.com/kaitk/goose-tls@v0.0.6";
+import http.socket;
+import Native from "../Native";
+
+fn main() {
+    var port_text: u8[>..] = [];
+    assert(env("GOTRO_CLICKHOUSE_TEST_PORT", port_text));
+    var port: i64 = 0;
+    for byte in port_text {
+        assert(byte >= '0' && byte <= '9');
+        port = port * 10 + (byte - '0');
+    }
+    assert(port > 0 && port < 65536);
+
+    let client, connect_error = Native::ClickHouseNativeConnect("127.0.0.1", port, "default", "default", "", 1000);
+    assert(connect_error.code == 0);
+
+    var result = Native::ClickHouseNativeResult { .. };
+    let query_error = Native::ClickHouseNativeQuery(client, "SELECT id, name FROM test", result);
+    assert(query_error.code == 0);
+    assert(result.rows == 2);
+    assert(Native::ClickHouseNativeResultColumnCount(result) == 6);
+    assert(Native::ClickHouseNativeResultColumnName(result, 0) == "id");
+    assert(Native::ClickHouseNativeResultColumnType(result, 0) == "UInt64");
+    assert(Native::ClickHouseNativeResultColumnName(result, 1) == "name");
+    assert(Native::ClickHouseNativeResultColumnType(result, 1) == "String");
+    assert(Native::ClickHouseNativeResultColumnName(result, 2) == "delta");
+    assert(Native::ClickHouseNativeResultColumnType(result, 2) == "Int32");
+    assert(Native::ClickHouseNativeResultColumnName(result, 3) == "wide");
+    assert(Native::ClickHouseNativeResultColumnType(result, 3) == "Int64");
+    assert(Native::ClickHouseNativeResultColumnName(result, 4) == "active");
+    assert(Native::ClickHouseNativeResultColumnType(result, 4) == "Bool");
+    assert(Native::ClickHouseNativeResultColumnName(result, 5) == "rate");
+    assert(Native::ClickHouseNativeResultColumnType(result, 5) == "Float64");
+
+    let first_id, first_id_ok = Native::ClickHouseNativeResultUInt64(result, 0, 0);
+    let second_id, second_id_ok = Native::ClickHouseNativeResultUInt64(result, 0, 1);
+    let first_name, first_name_ok = Native::ClickHouseNativeResultString(result, 1, 0);
+    let second_name, second_name_ok = Native::ClickHouseNativeResultString(result, 1, 1);
+    assert(first_id_ok && first_id == 42 && second_id_ok && second_id == 99);
+    assert(first_name_ok && first_name == "a" && second_name_ok && second_name == "bc");
+    let first_delta, first_delta_ok = Native::ClickHouseNativeResultInt64(result, 2, 0);
+    let second_delta, second_delta_ok = Native::ClickHouseNativeResultInt64(result, 2, 1);
+    assert(first_delta_ok && first_delta == -5 && second_delta_ok && second_delta == 123);
+    let first_wide, first_wide_ok = Native::ClickHouseNativeResultInt64(result, 3, 0);
+    let second_wide, second_wide_ok = Native::ClickHouseNativeResultInt64(result, 3, 1);
+    assert(first_wide_ok && first_wide == -5000000000 && second_wide_ok && second_wide == 5000000000);
+    let first_active, first_active_ok = Native::ClickHouseNativeResultBool(result, 4, 0);
+    let second_active, second_active_ok = Native::ClickHouseNativeResultBool(result, 4, 1);
+    assert(first_active_ok && first_active && second_active_ok && !second_active);
+    let first_rate_bits, first_rate_ok = Native::ClickHouseNativeResultFloat64Bits(result, 5, 0);
+    let second_rate_bits, second_rate_ok = Native::ClickHouseNativeResultFloat64Bits(result, 5, 1);
+    assert(first_rate_ok && first_rate_bits == 0x3FF8000000000000);
+    assert(second_rate_ok && second_rate_bits == 0xC002000000000000);
+    let wrong_type, wrong_type_ok = Native::ClickHouseNativeResultInt64(result, 0, 0);
+    let out_of_range, out_of_range_ok = Native::ClickHouseNativeResultUInt64(result, 0, 2);
+    assert(!wrong_type_ok && wrong_type == 0 && !out_of_range_ok && out_of_range == 0);
+
+    let exec_error = Native::ClickHouseNativeExec(client, "CREATE TABLE test (id UInt64) ENGINE = Memory");
+    assert(exec_error.code == 0);
+    Native::ClickHouseNativeClose(client);
+    print("Gotro Goose ClickHouse native row integration test: ok");
+}

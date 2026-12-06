@@ -1,6 +1,22 @@
 
 # Clickhouse Adapter and ORM Generator
 
+## Goose native query support
+
+The Goose native TCP client currently provides `ClickHouseNativeExec` for
+statements with no result rows and `ClickHouseNativeQuery` for bounded result
+sets. Query results expose signed and unsigned integers, `Bool`, `String`, and
+the raw IEEE bit patterns of `Float32` and `Float64`. A result is limited to
+10 million cells and 64 MiB of stored text. Unsupported column types, custom
+column serialization, and non-empty Totals/Extremes blocks return an error and
+close the connection so unread bytes cannot be mistaken for the next response.
+
+This is still a subset of the Go `database/sql` adapter: native parameters,
+TLS, compression, connection pooling, nested/nullable/decimal columns, and
+reflection-backed ORM behavior have not been ported yet. The integration test
+uses a local native-protocol peer; a live ClickHouse server verification is
+still pending.
+
 This package provides automatic migration (only when adding more columns on the last position, not for changing reordering or changing order key's data type). This package also can be used to generate ORM           
 
 ## Dependencies
