@@ -94,6 +94,50 @@ fn main() {
     assert(W2::RequestOutputFormat(metadata_req, "") == "json");
     assert(W2::RequestDebug(metadata_req, ""));
     assert(W2::RequestUserAgent(metadata_req) == "W2Test/1");
+    let metadata_context_config = W2::RequestContextConfig {
+        CookieName:            "sid",
+        RemoteIP:              "192.0.2.5",
+        HeaderName:            "X-Api-Key",
+        Now:                   1700000000,
+        TrustForwardedHeaders: false,
+        TransportTLS:          true,
+        RequiredHeaderRoute:   false,
+        ForceDebug:            false,
+    };
+    var metadata_context = W2::RequestContext { .. };
+    W2::BuildRequestContext(metadata_req, "", metadata_context_config, metadata_context);
+    assert(metadata_context.RequestId.len == 24 && S::StartsWith(metadata_context.RequestId, "r-"));
+    assert(metadata_context.SessionToken == "cookie-token");
+    assert(metadata_context.UserAgent == "W2Test/1");
+    assert(metadata_context.IpAddress == "192.0.2.5");
+    assert(metadata_context.OutputFormat == "json");
+    assert(metadata_context.Now == 1700000000);
+    assert(metadata_context.Debug && metadata_context.RawBody.len == 0);
+    assert(metadata_context.Header == "signed");
+    assert(metadata_context.Host == "https://api.example.test");
+    let raw_req, raw_status = http::parse("POST /webhook HTTP/1.1\r\nHost: api.example.test\r\n\r\n");
+    assert(raw_status == 200);
+    let route_context_config = W2::RequestContextConfig {
+        CookieName:            "sid",
+        RemoteIP:              "192.0.2.6",
+        HeaderName:            "",
+        Now:                   1700000002,
+        TrustForwardedHeaders: false,
+        TransportTLS:          false,
+        RequiredHeaderRoute:   true,
+        ForceDebug:            false,
+    };
+    var route_context = W2::RequestContext { .. };
+    route_context.Header = "stale";
+    W2::BuildRequestContext(raw_req, "signed payload", route_context_config, route_context);
+    assert(!route_context.Debug && route_context.RawBody == "signed payload");
+    assert(route_context.Header.len == 0 && route_context.Now == 1700000002);
+    var force_debug_config = route_context_config;
+    force_debug_config.RequiredHeaderRoute = false;
+    force_debug_config.ForceDebug = true;
+    var forced_context = W2::RequestContext { .. };
+    W2::BuildRequestContext(raw_req, "debug payload", force_debug_config, forced_context);
+    assert(forced_context.Debug && forced_context.RawBody == "debug payload");
     let api_key, has_api_key = W2::RequestHeader(metadata_req, "x-api-key");
     assert(has_api_key && api_key == "signed");
     assert(W2::RequestHost(metadata_req) == "api.example.test");
@@ -161,6 +205,24 @@ fn main() {
     assert(W2::RequestSessionToken(body_req, parsed_input, "sid") == "body-token");
     assert(W2::RequestOutputFormat(body_req, parsed_input) == "html");
     assert(W2::RequestDebug(body_req, parsed_input));
+    let body_context_config = W2::RequestContextConfig {
+        CookieName:            "sid",
+        RemoteIP:              "127.0.0.1",
+        HeaderName:            "",
+        Now:                   1700000001,
+        TrustForwardedHeaders: false,
+        TransportTLS:          false,
+        RequiredHeaderRoute:   false,
+        ForceDebug:            false,
+    };
+    var body_context = W2::RequestContext { .. };
+    W2::BuildRequestContext(body_req, json_body, body_context_config, body_context);
+    assert(body_context.SessionToken == "body-token");
+    assert(body_context.OutputFormat == "html" && body_context.Debug);
+    assert(body_context.RawBody == json_body);
+    assert(body_context.IpAddress == "127.0.0.1");
+    assert(body_context.Host == "http://api.example.test");
+    assert(body_context.Now == 1700000001);
     let count_field = W2::StructField { Name: "Count", Type: "int64", Tags: "json:\"count\" form:\"count\" query:\"count\"", .. };
     let count_from_field, count_from_field_ok = W2::RequestFieldInt(body_req, parsed_input, count_field);
     let count_string_field = W2::StructField { Name: "Count", Type: "int64", Tags: "json:\"count,string\"", .. };

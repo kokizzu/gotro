@@ -75,6 +75,13 @@ accepts the transport peer address from the server adapter; it reads the first
 `X-Forwarded-For` address, then `X-Real-IP`, only when the caller explicitly
 marks forwarding headers trusted. An empty peer address falls back to
 `0.0.0.0`.
+`BuildRequestContext` fills a caller-owned `RequestContext` with these request
+helpers plus the session cookie, selected output format, request body preview,
+configured header, and caller-supplied Unix time. Its config makes cookie,
+proxy, TLS, debug, and required-header-route policy explicit. The result covers
+the scalar HTTP metadata in Go's `RequestCommon`; upload saving and tracer
+context still belong to the server adapter. Goose root structs are filled via
+an output parameter rather than returned by value.
 `SessionUserAgentPrefix`, `SessionTokenCandidate`, and
 `SessionTokenMatchesUserAgent` preserve the W session's user-agent-bound token
 format. The candidate includes eight random CB63 chunks; the caller must still

@@ -78,6 +78,34 @@ root struct ParsedRequestInput {
     json_decoded: u8[>..],
 }
 
+// RequestContextConfig supplies transport and application values that a
+// parsed goose-http request does not carry by itself.
+struct RequestContextConfig {
+    CookieName:            const u8[:],
+    RemoteIP:              const u8[:],
+    HeaderName:            const u8[:],
+    Now:                   i64,
+    TrustForwardedHeaders: bool,
+    TransportTLS:          bool,
+    RequiredHeaderRoute:   bool,
+    ForceDebug:            bool,
+}
+
+// RequestContext is the statically typed request metadata subset of the Go
+// RequestCommon model. Uploads and tracing still belong to the server adapter.
+root struct RequestContext {
+    RequestId:    u8[>..] = [],
+    SessionToken: u8[>..] = [],
+    UserAgent:    u8[>..] = [],
+    IpAddress:    u8[>..] = [],
+    OutputFormat: u8[>..] = [],
+    Now:          i64,
+    Debug:        bool,
+    Header:       u8[>..] = [],
+    RawBody:      u8[>..] = [],
+    Host:         u8[>..] = [],
+}
+
 // CookieConfig keeps application cookie policy explicit at the W2 boundary.
 struct CookieConfig {
     Name:     const u8[:],
@@ -866,6 +894,27 @@ fn RequestProto(req: const http::Request&, transport_tls: bool) -> u8[>..] {
 // RequestHostURL combines W.Context.Proto and W.Context.Host semantics.
 fn RequestHostURL(req: const http::Request&, transport_tls: bool) -> u8[>..] {
     return str(RequestProto(req, transport_tls), RequestHost(req));
+}
+
+// BuildRequestContext collects the request metadata represented by Go's
+// RequestCommon. The caller supplies transport peer/TLS and app policy;
+// parsed bodies are read once, and uploads/tracing remain adapter-owned.
+fn BuildRequestContext(req: const http::Request&, body: const u8[:], config: RequestContextConfig, context: RequestContext&) {
+    var input = ParsedRequestInput { .. };
+    ParseRequestInput(req, body, input);
+    let debug = RequestDebug(req, input) || config.ForceDebug;
+    context.RequestId = RequestId(req);
+    context.SessionToken = RequestSessionToken(req, input, config.CookieName);
+    context.UserAgent = RequestUserAgent(req);
+    context.IpAddress = RequestClientIP(req, config.RemoteIP, config.TrustForwardedHeaders);
+    context.OutputFormat = RequestOutputFormat(req, input);
+    context.Now = config.Now;
+    context.Debug = debug;
+    context.Header = [];
+    let header, has_header = RequestHeader(req, config.HeaderName);
+    if has_header { context.Header = str(header); }
+    context.RawBody = RequestRawBody(body, debug, config.RequiredHeaderRoute);
+    context.Host = RequestHostURL(req, config.TransportTLS);
 }
 
 // RequestIsAjax preserves W.Context.IsAjax: it reports whether the request
