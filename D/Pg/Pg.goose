@@ -1,0 +1,107 @@
+import std;
+import hash from "github.com/kaitk/goose-hash@v0.0.4";
+import http from "github.com/kaitk/goose-http@v0.5.10";
+import pg from "github.com/kaitk/goose-postgres@v0.0.10";
+
+namespace Pg;
+
+// Adapter is one blocking PostgreSQL connection. Keep it caller-owned so
+// callers can choose connection lifetime and error boundaries explicitly.
+root struct Adapter {
+    db:        pg::Db<Transport> = pg::Db { t: Transport { .. }, .. },
+    connected: bool              = false,
+}
+
+struct Transport {
+    socket:     http::Socket,
+    timeout_ms: i64 = -1,
+}
+
+// Connect opens a postgres:// URL and returns SQLSTATE errors from the driver.
+// The driver supports SCRAM-SHA-256 and refuses TLS-required URLs until TLS is
+// implemented upstream.
+fn Connect(adapter: Adapter&, url: const u8[:], timeout_ms: i64) -> pg::Error[] {
+    if adapter.connected { Close(adapter); }
+    let errors = pg::run() {
+        let config, valid = pg::parse_url(url);
+        guard valid else { pg::fail(pg::SQLCLIENT_UNABLE_TO_ESTABLISH_SQLCONNECTION, "invalid PostgreSQL URL"); }
+        let socket, connect_error = http::connect(config.host, config.port, timeout_ms);
+        guard connect_error.code == 0 else {
+            pg::fail(pg::SQLCLIENT_UNABLE_TO_ESTABLISH_SQLCONNECTION, str("PostgreSQL socket: ", connect_error.call));
+        }
+        adapter.db.t = Transport { socket: socket, timeout_ms: timeout_ms };
+        adapter.connected = true;
+        pg::connect(adapter.db, config);
+    };
+    if errors.len > 0 { Close(adapter); }
+    return errors;
+}
+
+fn Close(adapter: Adapter&) {
+    if adapter.connected {
+        pg::close(adapter.db);
+        adapter.connected = false;
+    }
+}
+
+fn InTransaction(adapter: const Adapter&) -> bool {
+    return pg::in_transaction(adapter.db);
+}
+
+// Query gives each decoded PostgreSQL row to the caller while the row buffer
+// is live. Use Pg::Exec for commands that do not need row callbacks.
+fn Query<F: fn(pg::Row)>(adapter: Adapter&, sql: const u8[:]) -> i64, pg::Error[] {
+    var rows = 0;
+    let errors = pg::run() {
+        rows = pg::query(adapter.db, sql) { row => F(row) };
+    };
+    return rows, errors;
+}
+
+fn Query<F: fn(pg::Row)>(adapter: Adapter&, sql: const u8[:], params: const pg::Params&) -> i64, pg::Error[] {
+    var rows = 0;
+    let errors = pg::run() {
+        rows = pg::query(adapter.db, sql, params) { row => F(row) };
+    };
+    return rows, errors;
+}
+
+fn Exec(adapter: Adapter&, sql: const u8[:]) -> i64, pg::Error[] {
+    var rows = 0;
+    let errors = pg::run() {
+        rows = pg::exec(adapter.db, sql);
+    };
+    return rows, errors;
+}
+
+fn Exec(adapter: Adapter&, sql: const u8[:], params: const pg::Params&) -> i64, pg::Error[] {
+    var rows = 0;
+    let errors = pg::run() {
+        rows = pg::exec(adapter.db, sql, params);
+    };
+    return rows, errors;
+}
+
+fn FieldCount(row: pg::Row) -> i64 { return pg::field_count(row); }
+fn IsNull(row: pg::Row, index: i64) -> bool { return pg::is_null(row, index); }
+fn Int(row: pg::Row, index: i64) -> i64 { return pg::int(row, index); }
+fn Bool(row: pg::Row, index: i64) -> bool { return pg::boolean(row, index); }
+fn Text(row: pg::Row, index: i64) -> const u8[:] { return pg::text(row, index); }
+fn Bytes(row: pg::Row, index: i64) -> const u8[:] { return pg::bytes(row, index); }
+
+fn pg::send(transport: Pg::Transport&, bytes: const u8[:]) -> bool {
+    return transport.socket.fd >= 0 && http::send_all(transport.socket, bytes, transport.timeout_ms).code == 0;
+}
+
+fn pg::receive(transport: Pg::Transport&, into: u8[>..]&) -> bool {
+    guard transport.socket.fd >= 0 else { return false; }
+    var buffer: u8[16384] = [0; 16384];
+    let count = http::recv(transport.socket, buffer, transport.timeout_ms);
+    guard count > 0 else { return false; }
+    into.append(buffer[..count]);
+    return true;
+}
+
+fn pg::close(transport: Pg::Transport&) {
+    http::hangup(transport.socket);
+}

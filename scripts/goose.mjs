@@ -502,6 +502,151 @@ async function runMeiliIntegration() {
   }
 }
 
+async function runPostgresIntegration() {
+  const sockets = new Set();
+  const counts = { startup: 0, parse: 0, bind: 0, describe: 0, execute: 0, sync: 0 };
+  let serverError = null;
+  const message = (kind, body = Buffer.alloc(0)) => {
+    const header = Buffer.alloc(5);
+    header[0] = kind.charCodeAt(0);
+    header.writeInt32BE(body.length + 4, 1);
+    return Buffer.concat([header, body]);
+  };
+  const authAndReady = Buffer.concat([
+    message('R', Buffer.alloc(4)),
+    message('Z', Buffer.from('I')),
+  ]);
+  const rowDescription = (() => {
+    const name = Buffer.from('answer\0');
+    const body = Buffer.alloc(2 + name.length + 18);
+    let offset = 0;
+    body.writeInt16BE(1, offset); offset += 2;
+    name.copy(body, offset); offset += name.length;
+    body.writeUInt32BE(0, offset); offset += 4; // table OID
+    body.writeInt16BE(0, offset); offset += 2; // attribute number
+    body.writeUInt32BE(20, offset); offset += 4; // int8 OID
+    body.writeInt16BE(8, offset); offset += 2; // type size
+    body.writeInt32BE(-1, offset); offset += 4; // type modifier
+    body.writeInt16BE(0, offset); // text format
+    return message('T', body);
+  })();
+  const dataRow = (() => {
+    const body = Buffer.alloc(2 + 4 + 2);
+    body.writeInt16BE(1, 0);
+    body.writeInt32BE(2, 2);
+    body.write('42', 6);
+    return message('D', body);
+  })();
+  const commandComplete = message('C', Buffer.from('SELECT 1\0'));
+  const server = net.createServer((socket) => {
+    sockets.add(socket);
+    socket.once('close', () => sockets.delete(socket));
+    let pending = Buffer.alloc(0);
+    let started = false;
+    socket.on('data', (chunk) => {
+      pending = Buffer.concat([pending, chunk]);
+      if (!started) {
+        if (pending.length < 8) return;
+        const length = pending.readInt32BE(0);
+        if (length < 8 || length > 1048576) {
+          serverError = new Error('invalid PostgreSQL startup message length');
+          socket.destroy();
+          return;
+        }
+        if (pending.length < length) return;
+        const startup = pending.subarray(0, length);
+        if (startup.readInt32BE(4) !== 196608
+            || !startup.includes(Buffer.from('user\0gotro\0'))
+            || !startup.includes(Buffer.from('database\0gotro\0'))) {
+          serverError = new Error('unexpected PostgreSQL startup parameters');
+          socket.destroy();
+          return;
+        }
+        counts.startup++;
+        pending = pending.subarray(length);
+        started = true;
+        socket.write(authAndReady);
+      }
+      while (pending.length >= 5) {
+        const length = pending.readInt32BE(1);
+        if (length < 4 || length > 67108864) {
+          serverError = new Error('invalid PostgreSQL frontend message length');
+          socket.destroy();
+          return;
+        }
+        if (pending.length < 1 + length) return;
+        const kind = String.fromCharCode(pending[0]);
+        const body = pending.subarray(5, 1 + length);
+        pending = pending.subarray(1 + length);
+        if (kind === 'P') {
+          if (!body.includes(Buffer.from('SELECT $1::bigint AS answer'))) {
+            serverError = new Error('PostgreSQL peer received an unexpected prepared statement');
+            socket.destroy();
+            return;
+          }
+          counts.parse++;
+          socket.write(message('1'));
+        } else if (kind === 'B') {
+          if (!body.includes(Buffer.from('42'))) {
+            serverError = new Error('PostgreSQL peer received an unexpected bind value');
+            socket.destroy();
+            return;
+          }
+          counts.bind++;
+          socket.write(message('2'));
+        } else if (kind === 'D') {
+          counts.describe++;
+          socket.write(rowDescription);
+        } else if (kind === 'E') {
+          counts.execute++;
+          socket.write(Buffer.concat([dataRow, commandComplete]));
+        } else if (kind === 'S') {
+          counts.sync++;
+          socket.write(message('Z', Buffer.from('I')));
+        } else if (kind !== 'X') {
+          serverError = new Error(`unexpected PostgreSQL frontend message ${kind}`);
+          socket.destroy();
+          return;
+        }
+      }
+    });
+  });
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  const port = server.address().port;
+  const file = 'D/Pg/PostgreSQL_integration.goose';
+  console.log(`Goose integration run: ${file}`);
+  let status = 1;
+  try {
+    const child = spawn(goose, ['run', file], {
+      cwd: root,
+      env: { ...process.env, GOTRO_PG_TEST_PORT: String(port) },
+      stdio: 'inherit',
+    });
+    status = await new Promise((resolve, reject) => {
+      child.once('error', reject);
+      child.once('close', (code) => resolve(code ?? 1));
+    });
+  } finally {
+    for (const socket of sockets) socket.destroy();
+    await new Promise((resolve) => server.close(resolve));
+  }
+  if (status !== 0
+      || counts.startup !== 1
+      || counts.parse !== 1
+      || counts.bind !== 2
+      || counts.describe !== 2
+      || counts.execute !== 2
+      || counts.sync !== 2
+      || serverError !== null) {
+    console.error(`PostgreSQL peer counts: ${JSON.stringify(counts)}`);
+    if (serverError !== null) console.error(`PostgreSQL peer error: ${serverError.message}`);
+    process.exitCode = status || 1;
+  }
+}
+
 async function runElasticsearchIntegration() {
   const expectedQuery = '{"query":{"match":{"title":"goose"}}}';
   const expected = [
@@ -601,6 +746,8 @@ if (operation === 'version') {
   await runClickHouseIntegration();
   if ((process.exitCode ?? 0) !== 0) process.exit(process.exitCode);
   await runMeiliIntegration();
+  if ((process.exitCode ?? 0) !== 0) process.exit(process.exitCode);
+  await runPostgresIntegration();
   if ((process.exitCode ?? 0) !== 0) process.exit(process.exitCode);
   await runElasticsearchIntegration();
 } else {
