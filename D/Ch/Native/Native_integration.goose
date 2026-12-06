@@ -21,7 +21,7 @@ fn main() {
     let query_error = Native::ClickHouseNativeQuery(client, "SELECT id, name FROM test", result);
     assert(query_error.code == 0);
     assert(result.rows == 2);
-    assert(Native::ClickHouseNativeResultColumnCount(result) == 11);
+    assert(Native::ClickHouseNativeResultColumnCount(result) == 12);
     assert(Native::ClickHouseNativeResultColumnName(result, 0) == "id");
     assert(Native::ClickHouseNativeResultColumnType(result, 0) == "UInt64");
     assert(Native::ClickHouseNativeResultColumnName(result, 1) == "name");
@@ -44,6 +44,8 @@ fn main() {
     assert(Native::ClickHouseNativeResultColumnType(result, 9) == "DateTime('UTC')");
     assert(Native::ClickHouseNativeResultColumnName(result, 10) == "time64");
     assert(Native::ClickHouseNativeResultColumnType(result, 10) == "DateTime64(3, 'UTC')");
+    assert(Native::ClickHouseNativeResultColumnName(result, 11) == "maybe");
+    assert(Native::ClickHouseNativeResultColumnType(result, 11) == "Nullable(Int32)");
 
     let first_id, first_id_ok = Native::ClickHouseNativeResultUInt64(result, 0, 0);
     let second_id, second_id_ok = Native::ClickHouseNativeResultUInt64(result, 0, 1);
@@ -72,6 +74,10 @@ fn main() {
     let second_time, second_time_ok = Native::ClickHouseNativeResultUInt64(result, 9, 1);
     let first_time64, first_time64_ok = Native::ClickHouseNativeResultInt64(result, 10, 0);
     let second_time64, second_time64_ok = Native::ClickHouseNativeResultInt64(result, 10, 1);
+    let first_nullable, first_nullable_ok = Native::ClickHouseNativeResultInt64(result, 11, 0);
+    let second_nullable, second_nullable_ok = Native::ClickHouseNativeResultInt64(result, 11, 1);
+    let first_is_null, first_is_null_ok = Native::ClickHouseNativeResultIsNull(result, 11, 0);
+    let second_is_null, second_is_null_ok = Native::ClickHouseNativeResultIsNull(result, 11, 1);
     assert(first_rate_ok && first_rate_bits == 0x3FF8000000000000);
     assert(second_rate_ok && second_rate_bits == 0xC002000000000000);
     assert(first_fixed_ok && first_fixed == "A\x00\x00\x00");
@@ -80,6 +86,9 @@ fn main() {
     assert(first_date32_ok && first_date32 == -5 && second_date32_ok && second_date32 == 10);
     assert(first_time_ok && first_time == 1700000000 && second_time_ok && second_time == 1700000001);
     assert(first_time64_ok && first_time64 == 1700000000123 && second_time64_ok && second_time64 == 1700000001234);
+    assert(!first_nullable_ok && first_nullable == 0);
+    assert(second_nullable_ok && second_nullable == 7);
+    assert(first_is_null_ok && first_is_null && second_is_null_ok && !second_is_null);
     let wrong_type, wrong_type_ok = Native::ClickHouseNativeResultInt64(result, 0, 0);
     let out_of_range, out_of_range_ok = Native::ClickHouseNativeResultUInt64(result, 0, 2);
     assert(!wrong_type_ok && wrong_type == 0 && !out_of_range_ok && out_of_range == 0);

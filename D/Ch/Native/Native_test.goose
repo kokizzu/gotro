@@ -77,12 +77,16 @@ fn main() {
     let datetime64_kind, datetime64_width = Native::clickhouse_native_cell_layout("DateTime64(3, 'UTC')");
     let empty_datetime_kind, empty_datetime_width = Native::clickhouse_native_cell_layout("DateTime()");
     let invalid_datetime64_kind, invalid_datetime64_width = Native::clickhouse_native_cell_layout("DateTime64(10)");
+    let nullable_int_kind, nullable_int_width = Native::clickhouse_native_cell_layout("Nullable(Int32)");
+    let empty_nullable_kind, empty_nullable_width = Native::clickhouse_native_cell_layout("Nullable()");
     assert(date_kind == Native::ClickHouseNativeCellUnsigned && date_width == 2);
     assert(date32_kind == Native::ClickHouseNativeCellSigned && date32_width == 4);
     assert(datetime_kind == Native::ClickHouseNativeCellUnsigned && datetime_width == 4);
     assert(datetime64_kind == Native::ClickHouseNativeCellSigned && datetime64_width == 8);
     assert(empty_datetime_kind == 0 && empty_datetime_width == 0);
     assert(invalid_datetime64_kind == 0 && invalid_datetime64_width == 0);
+    assert(nullable_int_kind == Native::ClickHouseNativeCellSigned && nullable_int_width == 4);
+    assert(empty_nullable_kind == 0 && empty_nullable_width == 0);
 
     var settings: Native::ClickHouseNativeSetting[>..] = [
         Native::ClickHouseNativeSetting { key: "max_execution_time", value: "60", important: true, custom: false },

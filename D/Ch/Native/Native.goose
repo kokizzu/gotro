@@ -34,6 +34,7 @@ const ClickHouseNativeCellBool:             u8  = 3;
 const ClickHouseNativeCellString:           u8  = 4;
 const ClickHouseNativeCellFloat32Bits:      u8  = 5;
 const ClickHouseNativeCellFloat64Bits:      u8  = 6;
+const ClickHouseNativeCellNull:             u8  = 7;
 const ClickHouseNativeMaxResultCells:       u64 = 10000000;
 const ClickHouseNativeMaxResultText:        u64 = 67108864;
 const ClickHouseNativeSettingFlagImportant: u64 = 1;
@@ -89,23 +90,25 @@ fn clickhouse_native_reset_result(result: ClickHouseNativeResult&) {
 }
 
 fn clickhouse_native_cell_layout(column_type: const u8[:]) -> u8, i64 {
-    if column_type == "Int8" || column_type == "Int16" || column_type == "Int32" || column_type == "Int64" {
-        return ClickHouseNativeCellSigned, if column_type == "Int8" { 1 } else if column_type == "Int16" { 2 } else if column_type == "Int32" { 4 } else { 8 };
+    let nullable_inner = clickhouse_native_type_parameters(column_type, "Nullable");
+    let effective_type = if nullable_inner.len > 0 { nullable_inner } else { column_type };
+    if effective_type == "Int8" || effective_type == "Int16" || effective_type == "Int32" || effective_type == "Int64" {
+        return ClickHouseNativeCellSigned, if effective_type == "Int8" { 1 } else if effective_type == "Int16" { 2 } else if effective_type == "Int32" { 4 } else { 8 };
     }
-    if column_type == "UInt8" || column_type == "UInt16" || column_type == "UInt32" || column_type == "UInt64" {
-        return ClickHouseNativeCellUnsigned, if column_type == "UInt8" { 1 } else if column_type == "UInt16" { 2 } else if column_type == "UInt32" { 4 } else { 8 };
+    if effective_type == "UInt8" || effective_type == "UInt16" || effective_type == "UInt32" || effective_type == "UInt64" {
+        return ClickHouseNativeCellUnsigned, if effective_type == "UInt8" { 1 } else if effective_type == "UInt16" { 2 } else if effective_type == "UInt32" { 4 } else { 8 };
     }
-    if column_type == "Date" { return ClickHouseNativeCellUnsigned, 2; }
-    if column_type == "Date32" { return ClickHouseNativeCellSigned, 4; }
-    if column_type == "DateTime" || clickhouse_native_type_parameters(column_type, "DateTime").len > 0 {
+    if effective_type == "Date" { return ClickHouseNativeCellUnsigned, 2; }
+    if effective_type == "Date32" { return ClickHouseNativeCellSigned, 4; }
+    if effective_type == "DateTime" || clickhouse_native_type_parameters(effective_type, "DateTime").len > 0 {
         return ClickHouseNativeCellUnsigned, 4;
     }
-    if clickhouse_native_datetime64_scale(column_type) >= 0 { return ClickHouseNativeCellSigned, 8; }
-    if column_type == "Bool" { return ClickHouseNativeCellBool, 1; }
-    if column_type == "Float32" { return ClickHouseNativeCellFloat32Bits, 4; }
-    if column_type == "Float64" { return ClickHouseNativeCellFloat64Bits, 8; }
-    if column_type == "String" { return ClickHouseNativeCellString, 0; }
-    let fixed_width = clickhouse_native_fixed_string_width(column_type);
+    if clickhouse_native_datetime64_scale(effective_type) >= 0 { return ClickHouseNativeCellSigned, 8; }
+    if effective_type == "Bool" { return ClickHouseNativeCellBool, 1; }
+    if effective_type == "Float32" { return ClickHouseNativeCellFloat32Bits, 4; }
+    if effective_type == "Float64" { return ClickHouseNativeCellFloat64Bits, 8; }
+    if effective_type == "String" { return ClickHouseNativeCellString, 0; }
+    let fixed_width = clickhouse_native_fixed_string_width(effective_type);
     if fixed_width > 0 { return ClickHouseNativeCellString, fixed_width; }
     return 0, 0;
 }
@@ -193,6 +196,12 @@ fn ClickHouseNativeResultUInt64(result: ClickHouseNativeResult&, column: i64, ro
     let cell, found = clickhouse_native_result_cell(result, column, row);
     if !found || cell.kind != ClickHouseNativeCellUnsigned { return 0, false; }
     return cell.unsigned_value, true;
+}
+
+fn ClickHouseNativeResultIsNull(result: ClickHouseNativeResult&, column: i64, row: i64) -> bool, bool {
+    let cell, found = clickhouse_native_result_cell(result, column, row);
+    if !found { return false, false; }
+    return cell.kind == ClickHouseNativeCellNull, true;
 }
 
 fn ClickHouseNativeResultBool(result: ClickHouseNativeResult&, column: i64, row: i64) -> bool, bool {
@@ -589,6 +598,8 @@ fn clickhouse_native_read_block(client: ClickHouseNativeClient&, result: ClickHo
         let column_name, name_ok = clickhouse_native_read_string_value(client.socket, client.timeout_ms);
         let column_type, type_ok = clickhouse_native_read_string_value(client.socket, client.timeout_ms);
         if !name_ok || !type_ok { return false; }
+        let nullable_inner = clickhouse_native_type_parameters(column_type, "Nullable");
+        let is_nullable = nullable_inner.len > 0;
         let kind, width = clickhouse_native_cell_layout(column_type);
         if kind == 0 {
             client.last_error = [];
@@ -622,6 +633,14 @@ fn clickhouse_native_read_block(client: ClickHouseNativeClient&, result: ClickHo
             });
         }
 
+        var null_map: u8[>..] = [];
+        if is_nullable {
+            let values, read_code = clickhouse_native_read_exact(client.socket, rows as! i64, client.timeout_ms);
+            if read_code != 0 { return false; }
+            null_map.append(values);
+            for is_null in null_map { if is_null > 1 { return false; } }
+        }
+
         for row in rows {
             let index = first_cell + (row as! i64) * (columns as! i64) + (column_index as! i64);
             if kind == ClickHouseNativeCellString {
@@ -641,6 +660,9 @@ fn clickhouse_native_read_block(client: ClickHouseNativeClient&, result: ClickHo
                 } else {
                     result.cells[index] = ClickHouseNativeCell { kind: kind, float_bits: raw };
                 }
+            }
+            if is_nullable && null_map[row as! i64] == 1 {
+                result.cells[index] = ClickHouseNativeCell { kind: ClickHouseNativeCellNull };
             }
         }
     }
