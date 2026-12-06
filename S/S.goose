@@ -18,6 +18,216 @@ let MSGP_ARRAY:     i64 = 7;
 let MSGP_MAP:       i64 = 8;
 let MSGP_EXTENSION: i64 = 9;
 
+// The scalar implementation below is a Goose port of github.com/zeebo/xxh3.
+// Its upstream BSD 2-Clause notice is preserved in S/XXH3-LICENSE.
+let XXH3_DEFAULT_SECRET: u8[192] = [
+    0xb8, 0xfe, 0x6c, 0x39, 0x23, 0xa4, 0x4b, 0xbe, 0x7c, 0x01, 0x81, 0x2c, 0xf7, 0x21, 0xad, 0x1c,
+    0xde, 0xd4, 0x6d, 0xe9, 0x83, 0x90, 0x97, 0xdb, 0x72, 0x40, 0xa4, 0xa4, 0xb7, 0xb3, 0x67, 0x1f,
+    0xcb, 0x79, 0xe6, 0x4e, 0xcc, 0xc0, 0xe5, 0x78, 0x82, 0x5a, 0xd0, 0x7d, 0xcc, 0xff, 0x72, 0x21,
+    0xb8, 0x08, 0x46, 0x74, 0xf7, 0x43, 0x24, 0x8e, 0xe0, 0x35, 0x90, 0xe6, 0x81, 0x3a, 0x26, 0x4c,
+    0x3c, 0x28, 0x52, 0xbb, 0x91, 0xc3, 0x00, 0xcb, 0x88, 0xd0, 0x65, 0x8b, 0x1b, 0x53, 0x2e, 0xa3,
+    0x71, 0x64, 0x48, 0x97, 0xa2, 0x0d, 0xf9, 0x4e, 0x38, 0x19, 0xef, 0x46, 0xa9, 0xde, 0xac, 0xd8,
+    0xa8, 0xfa, 0x76, 0x3f, 0xe3, 0x9c, 0x34, 0x3f, 0xf9, 0xdc, 0xbb, 0xc7, 0xc7, 0x0b, 0x4f, 0x1d,
+    0x8a, 0x51, 0xe0, 0x4b, 0xcd, 0xb4, 0x59, 0x31, 0xc8, 0x9f, 0x7e, 0xc9, 0xd9, 0x78, 0x73, 0x64,
+    0xea, 0xc5, 0xac, 0x83, 0x34, 0xd3, 0xeb, 0xc3, 0xc5, 0x81, 0xa0, 0xff, 0xfa, 0x13, 0x63, 0xeb,
+    0x17, 0x0d, 0xdd, 0x51, 0xb7, 0xf0, 0xda, 0x49, 0xd3, 0x16, 0x55, 0x26, 0x29, 0xd4, 0x68, 0x9e,
+    0x2b, 0x16, 0xbe, 0x58, 0x7d, 0x47, 0xa1, 0xfc, 0x8f, 0xf8, 0xb8, 0xd1, 0x7a, 0xd0, 0x31, 0xce,
+    0x45, 0xcb, 0x3a, 0x8f, 0x95, 0x16, 0x04, 0x28, 0xaf, 0xd7, 0xfb, 0xca, 0xbb, 0x4b, 0x40, 0x7e,
+];
+
+// XXH3 returns the unseeded 64-bit hash used by the Go S package.
+fn XXH3(value: const u8[:]) -> u64 {
+    let length = value.len;
+    if length <= 16 { return xxh3_hash_0_to_16(value); }
+    if length <= 128 { return xxh3_hash_17_to_128(value); }
+    if length <= 240 { return xxh3_hash_129_to_240(value); }
+    return xxh3_hash_long(value);
+}
+
+fn xxh3_read16(input: const u8[:], offset: i64) -> u64 {
+    return input[offset] | ((input[offset + 1] as! u64) << 8);
+}
+
+fn xxh3_read32(input: const u8[:], offset: i64) -> u64 {
+    var value: u64 = 0;
+    for index in 4 { value |= (input[offset + index] as! u64) << (index * 8); }
+    return value;
+}
+
+fn xxh3_read64(input: const u8[:], offset: i64) -> u64 {
+    var value: u64 = 0;
+    for index in 8 { value |= (input[offset + index] as! u64) << (index * 8); }
+    return value;
+}
+
+fn xxh3_read_secret64(offset: i64) -> u64 {
+    return xxh3_read64(XXH3_DEFAULT_SECRET, offset);
+}
+
+fn xxh3_reverse_bytes(value: u64) -> u64 {
+    var result: u64 = 0;
+    for index in 8 { result = (result << 8) | ((value >> (index * 8)) & 0xff); }
+    return result;
+}
+
+fn xxh3_avalanche(value: u64) -> u64 {
+    var result = value;
+    result ^= result >> 37;
+    result *= 0x165667919e3779f9;
+    result ^= result >> 32;
+    return result;
+}
+
+fn xxh3_avalanche_small(value: u64) -> u64 {
+    var result = value;
+    result ^= result >> 33;
+    result *= 14029467366897019727;
+    result ^= result >> 29;
+    result *= 1609587929392839161;
+    result ^= result >> 32;
+    return result;
+}
+
+fn xxh3_rrmxmx(value: u64, length: u64) -> u64 {
+    var result = value ^ (((value << 49) | (value >> 15)) ^ ((value << 24) | (value >> 40)));
+    result *= 0x9fb21c651e98df25;
+    result ^= (result >> 35) + length;
+    result *= 0x9fb21c651e98df25;
+    result ^= result >> 28;
+    return result;
+}
+
+fn xxh3_mul_fold64(left: u64, right: u64) -> u64 {
+    let left_low = left & 0xffffffff;
+    let left_high = left >> 32;
+    let right_low = right & 0xffffffff;
+    let right_high = right >> 32;
+    let low_product = left_low * right_low;
+    let carry = left_high * right_low + (low_product >> 32);
+    let middle = (carry & 0xffffffff) + left_low * right_high;
+    let high = left_high * right_high + (carry >> 32) + (middle >> 32);
+    let low = (middle << 32) | (low_product & 0xffffffff);
+    return high ^ low;
+}
+
+fn xxh3_hash_0_to_16(input: const u8[:]) -> u64 {
+    let length = input.len;
+    if length > 8 {
+        let input_low = xxh3_read64(input, 0) ^ (xxh3_read_secret64(24) ^ xxh3_read_secret64(32));
+        let input_high = xxh3_read64(input, length - 8) ^ (xxh3_read_secret64(40) ^ xxh3_read_secret64(48));
+        return xxh3_avalanche((length as! u64) + xxh3_reverse_bytes(input_low) + input_high + xxh3_mul_fold64(input_low, input_high));
+    }
+    if length > 3 {
+        let input64 = xxh3_read32(input, length - 4) + (xxh3_read32(input, 0) << 32);
+        let keyed = input64 ^ (xxh3_read_secret64(8) ^ xxh3_read_secret64(16));
+        return xxh3_rrmxmx(keyed, length as! u64);
+    }
+    var accumulator: u64 = 0;
+    if length == 3 {
+        accumulator = (xxh3_read16(input, 0) << 16) + input[2] + (3 << 8);
+    } else if length == 2 {
+        accumulator = ((xxh3_read16(input, 0) * 16777217) >> 8) + 512;
+    } else if length == 1 {
+        accumulator = (input[0] as! u64) * 16842753 + 256;
+    } else {
+        return 0x2d06800538d394c2;
+    }
+    accumulator ^= 0x87275a9b;
+    return xxh3_avalanche_small(accumulator);
+}
+
+fn xxh3_hash_17_to_128(input: const u8[:]) -> u64 {
+    let length = input.len;
+    var accumulator = (length as! u64) * 11400714785074694791;
+    if length > 96 {
+        accumulator += xxh3_mul_fold64(xxh3_read64(input, 48) ^ xxh3_read_secret64(96), xxh3_read64(input, 56) ^ xxh3_read_secret64(104));
+        accumulator += xxh3_mul_fold64(xxh3_read64(input, length - 64) ^ xxh3_read_secret64(112), xxh3_read64(input, length - 56) ^ xxh3_read_secret64(120));
+    }
+    if length > 64 {
+        accumulator += xxh3_mul_fold64(xxh3_read64(input, 32) ^ xxh3_read_secret64(64), xxh3_read64(input, 40) ^ xxh3_read_secret64(72));
+        accumulator += xxh3_mul_fold64(xxh3_read64(input, length - 48) ^ xxh3_read_secret64(80), xxh3_read64(input, length - 40) ^ xxh3_read_secret64(88));
+    }
+    if length > 32 {
+        accumulator += xxh3_mul_fold64(xxh3_read64(input, 16) ^ xxh3_read_secret64(32), xxh3_read64(input, 24) ^ xxh3_read_secret64(40));
+        accumulator += xxh3_mul_fold64(xxh3_read64(input, length - 32) ^ xxh3_read_secret64(48), xxh3_read64(input, length - 24) ^ xxh3_read_secret64(56));
+    }
+    accumulator += xxh3_mul_fold64(xxh3_read64(input, 0) ^ xxh3_read_secret64(0), xxh3_read64(input, 8) ^ xxh3_read_secret64(8));
+    accumulator += xxh3_mul_fold64(xxh3_read64(input, length - 16) ^ xxh3_read_secret64(16), xxh3_read64(input, length - 8) ^ xxh3_read_secret64(24));
+    return xxh3_avalanche(accumulator);
+}
+
+fn xxh3_hash_129_to_240(input: const u8[:]) -> u64 {
+    let length = input.len;
+    var accumulator = (length as! u64) * 11400714785074694791;
+    for chunk in 8 {
+        let input_offset = chunk * 16;
+        let secret_offset = chunk * 16;
+        accumulator += xxh3_mul_fold64(xxh3_read64(input, input_offset) ^ xxh3_read_secret64(secret_offset), xxh3_read64(input, input_offset + 8) ^ xxh3_read_secret64(secret_offset + 8));
+    }
+    accumulator = xxh3_avalanche(accumulator);
+    let top = (length / 16) * 16;
+    var offset = 128;
+    while offset < top {
+        accumulator += xxh3_mul_fold64(xxh3_read64(input, offset) ^ xxh3_read_secret64(offset - 125), xxh3_read64(input, offset + 8) ^ xxh3_read_secret64(offset - 117));
+        offset += 16;
+    }
+    accumulator += xxh3_mul_fold64(xxh3_read64(input, length - 16) ^ xxh3_read_secret64(119), xxh3_read64(input, length - 8) ^ xxh3_read_secret64(127));
+    return xxh3_avalanche(accumulator);
+}
+
+fn xxh3_accumulate_stripe(accumulators: u64[>..]&, input: const u8[:], input_offset: i64, secret_offset: i64) {
+    for pair in 4 {
+        let lane = pair * 2;
+        let data0 = xxh3_read64(input, input_offset + lane * 8);
+        let keyed0 = data0 ^ xxh3_read_secret64(secret_offset + lane * 8);
+        let data1 = xxh3_read64(input, input_offset + (lane + 1) * 8);
+        let keyed1 = data1 ^ xxh3_read_secret64(secret_offset + (lane + 1) * 8);
+        accumulators[lane + 1] += data0;
+        accumulators[lane] += (keyed0 & 0xffffffff) * (keyed0 >> 32);
+        accumulators[lane] += data1;
+        accumulators[lane + 1] += (keyed1 & 0xffffffff) * (keyed1 >> 32);
+    }
+}
+
+fn xxh3_scramble(accumulators: u64[>..]&) {
+    for lane in 8 {
+        accumulators[lane] ^= accumulators[lane] >> 47;
+        accumulators[lane] ^= xxh3_read_secret64(128 + lane * 8);
+        accumulators[lane] *= 2654435761;
+    }
+}
+
+fn xxh3_hash_long(input: const u8[:]) -> u64 {
+    var accumulators: u64[>..] = [];
+    accumulators.push(3266489917);
+    accumulators.push(11400714785074694791);
+    accumulators.push(14029467366897019727);
+    accumulators.push(1609587929392839161);
+    accumulators.push(9650029242287828579);
+    accumulators.push(2246822519);
+    accumulators.push(2870177450012600261);
+    accumulators.push(2654435761);
+
+    var accumulator: u64 = (input.len as! u64) * 11400714785074694791;
+    var input_offset = 0;
+    var remaining = input.len;
+    while remaining > 1024 {
+        for stripe in 16 { xxh3_accumulate_stripe(accumulators, input, input_offset + stripe * 64, stripe * 8); }
+        xxh3_scramble(accumulators);
+        input_offset += 1024;
+        remaining -= 1024;
+    }
+    let stripes = (remaining - 1) / 64;
+    for stripe in stripes { xxh3_accumulate_stripe(accumulators, input, input_offset + stripe * 64, stripe * 8); }
+    xxh3_accumulate_stripe(accumulators, input, input.len - 64, 121);
+
+    accumulator += xxh3_mul_fold64(accumulators[0] ^ xxh3_read_secret64(11), accumulators[1] ^ xxh3_read_secret64(19));
+    accumulator += xxh3_mul_fold64(accumulators[2] ^ xxh3_read_secret64(27), accumulators[3] ^ xxh3_read_secret64(35));
+    accumulator += xxh3_mul_fold64(accumulators[4] ^ xxh3_read_secret64(43), accumulators[5] ^ xxh3_read_secret64(51));
+    accumulator += xxh3_mul_fold64(accumulators[6] ^ xxh3_read_secret64(59), accumulators[7] ^ xxh3_read_secret64(67));
+    return xxh3_avalanche(accumulator);
+}
+
 // A non-owning view of one MessagePack value. Byte payloads are a span in the
 // caller's input; arrays and maps expose their count for lazy traversal.
 struct MsgpValue {
