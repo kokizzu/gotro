@@ -1,9 +1,13 @@
 import std;
+import A from "../../A";
 import F from "../../F";
+import L from "../../L";
+import T from "../../T";
 import hash from "github.com/kaitk/goose-hash@v0.0.4";
 import http from "github.com/kaitk/goose-http@v0.5.10";
 import pg from "github.com/kaitk/goose-postgres@v0.0.10";
 import Pg from ".";
+import os;
 
 fn main() {
     let config, valid = pg::parse_url("postgres://gotro:secret@127.0.0.1:5432/gotro?sslmode=disable");

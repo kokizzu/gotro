@@ -1,5 +1,6 @@
 import std;
 import F from "../../F";
+import T from "../../T";
 import hash from "github.com/kaitk/goose-hash@v0.0.4";
 import http from "github.com/kaitk/goose-http@v0.5.10";
 import pg from "github.com/kaitk/goose-postgres@v0.0.10";
@@ -116,6 +117,24 @@ fn Int64(row: pg::Row, index: i64) -> i64, bool {
 fn Bool(row: pg::Row, index: i64) -> bool { return pg::boolean(row, index); }
 fn Text(row: pg::Row, index: i64) -> const u8[:] { return pg::text(row, index); }
 fn Bytes(row: pg::Row, index: i64) -> const u8[:] { return pg::bytes(row, index); }
+
+// DateUnix parses PostgreSQL's ISO date text as midnight UTC. It returns
+// false for NULL, malformed dates, and dates outside Goose T's four-digit AD
+// calendar range; use Text when the database date must remain a civil date.
+fn DateUnix(row: pg::Row, index: i64) -> i64, bool {
+    if pg::is_null(row, index) { return 0, false; }
+    let text = pg::text(row, index);
+    if text.len != 10 { return 0, false; }
+    for index in 10 {
+        if index == 4 || index == 7 { continue; }
+        if text[index] < '0' || text[index] > '9' { return 0, false; }
+    }
+    let year, year_ok = parse_int(text[0..4]);
+    if !year_ok || year < 1 { return 0, false; }
+    let unix_seconds = T::ToEpoch(text);
+    if unix_seconds == 0 && text != "1970-01-01" { return 0, false; }
+    return unix_seconds, true;
+}
 
 // ParamFloat64 binds PostgreSQL's text representation of a float value.
 fn ParamFloat64(params: pg::Params&, value: f64) {

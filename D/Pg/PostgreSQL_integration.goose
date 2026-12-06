@@ -1,5 +1,8 @@
 import std;
+import A from "../../A";
 import F from "../../F";
+import L from "../../L";
+import T from "../../T";
 import hash from "github.com/kaitk/goose-hash@v0.0.4";
 import http from "github.com/kaitk/goose-http@v0.5.10";
 import pg from "github.com/kaitk/goose-postgres@v0.0.10";
@@ -35,7 +38,7 @@ fn main() {
     var positive_infinity = 0.0;
     var negative_infinity = 0.0;
     var nan = 0.0;
-    let sql = "SELECT $1::bigint AS answer, $2::float8 AS ratio, $3::float8 AS positive_infinity, $4::float8 AS negative_infinity, $5::float8 AS nan, 18446744073709551615::numeric AS uint_max, -1::numeric AS negative_uint, 18446744073709551616::numeric AS uint_overflow, NULL::numeric AS null_uint, $6::numeric AS bound_uint64, 9223372036854775807::numeric AS int64_max, -9223372036854775808::numeric AS int64_min, 9223372036854775808::numeric AS int64_overflow, NULL::numeric AS null_int64";
+    let sql = "SELECT $1::bigint AS answer, $2::float8 AS ratio, $3::float8 AS positive_infinity, $4::float8 AS negative_infinity, $5::float8 AS nan, 18446744073709551615::numeric AS uint_max, -1::numeric AS negative_uint, 18446744073709551616::numeric AS uint_overflow, NULL::numeric AS null_uint, $6::numeric AS bound_uint64, 9223372036854775807::numeric AS int64_max, -9223372036854775808::numeric AS int64_min, 9223372036854775808::numeric AS int64_overflow, NULL::numeric AS null_int64, DATE '1970-01-01' AS epoch_date, DATE '2024-02-29' AS leap_day, NULL::date AS null_date, 'not-a-date'::text AS invalid_date, '0000-01-01'::text AS year_zero_date";
     var uint_max: u64 = 0;
     var uint_max_ok = false;
     var negative_uint_ok = true;
@@ -49,8 +52,15 @@ fn main() {
     var int64_min_ok = false;
     var int64_overflow_ok = true;
     var null_int64_ok = true;
+    var epoch_date: i64 = -1;
+    var epoch_date_ok = false;
+    var leap_day: i64 = 0;
+    var leap_day_ok = false;
+    var null_date_ok = true;
+    var invalid_date_ok = true;
+    var year_zero_date_ok = true;
     let row_count, query_errors = Pg::Query(adapter, sql, params) { row =>
-        assert(Pg::FieldCount(row) == 14);
+        assert(Pg::FieldCount(row) == 19);
         assert(!Pg::IsNull(row, 0));
         answer = Pg::Int(row, 0);
         ratio = Pg::Float64(row, 1);
@@ -73,6 +83,15 @@ fn main() {
         int64_overflow_ok = int64_overflow_valid;
         null_int64_ok = null_int64_valid;
         assert(Pg::IsNull(row, 13));
+        epoch_date, epoch_date_ok = Pg::DateUnix(row, 14);
+        leap_day, leap_day_ok = Pg::DateUnix(row, 15);
+        let _, null_date_valid = Pg::DateUnix(row, 16);
+        let _, invalid_date_valid = Pg::DateUnix(row, 17);
+        let _, year_zero_date_valid = Pg::DateUnix(row, 18);
+        null_date_ok = null_date_valid;
+        invalid_date_ok = invalid_date_valid;
+        year_zero_date_ok = year_zero_date_valid;
+        assert(Pg::IsNull(row, 16));
         rows_seen++;
     };
     assert(query_errors.len == 0 && row_count == 1 && rows_seen == 1 && answer == 42 && ratio == 1.25);
@@ -82,6 +101,9 @@ fn main() {
     assert(int64_max_ok && int64_max == 9223372036854775807);
     assert(int64_min_ok && int64_min == -9223372036854775808);
     assert(!int64_overflow_ok && !null_int64_ok);
+    assert(epoch_date_ok && epoch_date == 0);
+    assert(leap_day_ok && leap_day == 1709164800);
+    assert(!null_date_ok && !invalid_date_ok && !year_zero_date_ok);
     assert(positive_infinity / 2.0 == positive_infinity);
     assert(negative_infinity / 2.0 == negative_infinity);
     assert(nan != nan);
