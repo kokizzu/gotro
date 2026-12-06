@@ -31,48 +31,52 @@ struct ClickHouseNativeClient {
     last_error: u8[>..] = [],
 }
 
-const ClickHouseNativeCellSigned:                    u8             = 1;
-const ClickHouseNativeCellUnsigned:                  u8             = 2;
-const ClickHouseNativeCellBool:                      u8             = 3;
-const ClickHouseNativeCellString:                    u8             = 4;
-const ClickHouseNativeCellFloat32Bits:               u8             = 5;
-const ClickHouseNativeCellFloat64Bits:               u8             = 6;
-const ClickHouseNativeCellNull:                      u8             = 7;
-const ClickHouseNativeCellDecimalBig:                u8             = 8;
-const ClickHouseNativeMaxResultCells:                u64            = 10000000;
-const ClickHouseNativeMaxResultText:                 u64            = 67108864;
-const ClickHouseNativeSettingFlagImportant:          u64            = 1;
-const ClickHouseNativeSettingFlagCustom:             u64            = 2;
-const ClickHouseNativeParameterKindString:           u8             = 0;
-const ClickHouseNativeParameterKindInt64:            u8             = 1;
-const ClickHouseNativeParameterKindUInt64:           u8             = 2;
-const ClickHouseNativeParameterKindBool:             u8             = 3;
-const ClickHouseNativeParameterKindFloat64:          u8             = 4;
-const ClickHouseNativeParameterKindDateTimeUTC:      u8             = 5;
-const ClickHouseNativeParameterKindInt64Array:       u8             = 6;
-const ClickHouseNativeParameterKindUInt64Array:      u8             = 7;
-const ClickHouseNativeParameterKindBoolArray:        u8             = 8;
-const ClickHouseNativeParameterKindFloat64Array:     u8             = 9;
-const ClickHouseNativeParameterKindStringArray:      u8             = 10;
-const ClickHouseNativeParameterKindStringMap:        u8             = 11;
-const ClickHouseNativeParameterKindDateTimeUTCArray: u8             = 12;
-const ClickHouseNativeParameterKindInt32Array:       u8             = 13;
-const ClickHouseNativeParameterKindUInt32Array:      u8             = 14;
-const ClickHouseNativeParameterKindInt8Array:        u8             = 15;
-const ClickHouseNativeParameterKindUInt8Array:       u8             = 16;
-const ClickHouseNativeParameterKindInt16Array:       u8             = 17;
-const ClickHouseNativeParameterKindUInt16Array:      u8             = 18;
-const ClickHouseNativeEmptyInt64Values:              i64[0]         = [];
-const ClickHouseNativeEmptyUInt64Values:             u64[0]         = [];
-const ClickHouseNativeEmptyInt32Values:              i32[0]         = [];
-const ClickHouseNativeEmptyUInt32Values:             u32[0]         = [];
-const ClickHouseNativeEmptyInt8Values:               i8[0]          = [];
-const ClickHouseNativeEmptyUInt8Values:              u8[0]          = [];
-const ClickHouseNativeEmptyInt16Values:              i16[0]         = [];
-const ClickHouseNativeEmptyUInt16Values:             u16[0]         = [];
-const ClickHouseNativeEmptyBoolValues:               bool[0]        = [];
-const ClickHouseNativeEmptyFloat64Values:            f64[0]         = [];
-const ClickHouseNativeEmptyStringValues:             const u8[:][0] = [];
+const ClickHouseNativeCellSigned:                    u8                                = 1;
+const ClickHouseNativeCellUnsigned:                  u8                                = 2;
+const ClickHouseNativeCellBool:                      u8                                = 3;
+const ClickHouseNativeCellString:                    u8                                = 4;
+const ClickHouseNativeCellFloat32Bits:               u8                                = 5;
+const ClickHouseNativeCellFloat64Bits:               u8                                = 6;
+const ClickHouseNativeCellNull:                      u8                                = 7;
+const ClickHouseNativeCellDecimalBig:                u8                                = 8;
+const ClickHouseNativeMaxResultCells:                u64                               = 10000000;
+const ClickHouseNativeMaxResultText:                 u64                               = 67108864;
+const ClickHouseNativeSettingFlagImportant:          u64                               = 1;
+const ClickHouseNativeSettingFlagCustom:             u64                               = 2;
+const ClickHouseNativeParameterKindString:           u8                                = 0;
+const ClickHouseNativeParameterKindInt64:            u8                                = 1;
+const ClickHouseNativeParameterKindUInt64:           u8                                = 2;
+const ClickHouseNativeParameterKindBool:             u8                                = 3;
+const ClickHouseNativeParameterKindFloat64:          u8                                = 4;
+const ClickHouseNativeParameterKindDateTimeUTC:      u8                                = 5;
+const ClickHouseNativeParameterKindInt64Array:       u8                                = 6;
+const ClickHouseNativeParameterKindUInt64Array:      u8                                = 7;
+const ClickHouseNativeParameterKindBoolArray:        u8                                = 8;
+const ClickHouseNativeParameterKindFloat64Array:     u8                                = 9;
+const ClickHouseNativeParameterKindStringArray:      u8                                = 10;
+const ClickHouseNativeParameterKindStringMap:        u8                                = 11;
+const ClickHouseNativeParameterKindDateTimeUTCArray: u8                                = 12;
+const ClickHouseNativeParameterKindInt32Array:       u8                                = 13;
+const ClickHouseNativeParameterKindUInt32Array:      u8                                = 14;
+const ClickHouseNativeParameterKindInt8Array:        u8                                = 15;
+const ClickHouseNativeParameterKindUInt8Array:       u8                                = 16;
+const ClickHouseNativeParameterKindInt16Array:       u8                                = 17;
+const ClickHouseNativeParameterKindUInt16Array:      u8                                = 18;
+const ClickHouseNativeParameterKindInt64Map:         u8                                = 19;
+const ClickHouseNativeParameterKindUInt64Map:        u8                                = 20;
+const ClickHouseNativeEmptyInt64Values:              i64[0]                            = [];
+const ClickHouseNativeEmptyUInt64Values:             u64[0]                            = [];
+const ClickHouseNativeEmptyInt32Values:              i32[0]                            = [];
+const ClickHouseNativeEmptyUInt32Values:             u32[0]                            = [];
+const ClickHouseNativeEmptyInt8Values:               i8[0]                             = [];
+const ClickHouseNativeEmptyUInt8Values:              u8[0]                             = [];
+const ClickHouseNativeEmptyInt16Values:              i16[0]                            = [];
+const ClickHouseNativeEmptyUInt16Values:             u16[0]                            = [];
+const ClickHouseNativeEmptyBoolValues:               bool[0]                           = [];
+const ClickHouseNativeEmptyFloat64Values:            f64[0]                            = [];
+const ClickHouseNativeEmptyStringValues:             const u8[:][0]                    = [];
+const ClickHouseNativeEmptyInt64MapEntries:          ClickHouseNativeInt64MapEntry[0]  = [];
+const ClickHouseNativeEmptyUInt64MapEntries:         ClickHouseNativeUInt64MapEntry[0] = [];
 
 struct ClickHouseNativeDateTimeValue {
     unix_seconds: i64,
@@ -85,6 +89,16 @@ const ClickHouseNativeEmptyDateTimeValues: ClickHouseNativeDateTimeValue[0] = []
 struct ClickHouseNativeMapEntry {
     key:   const u8[:],
     value: const u8[:],
+}
+
+struct ClickHouseNativeInt64MapEntry {
+    key:   const u8[:],
+    value: i64,
+}
+
+struct ClickHouseNativeUInt64MapEntry {
+    key:   const u8[:],
+    value: u64,
 }
 
 const ClickHouseNativeEmptyMapEntries: ClickHouseNativeMapEntry[0] = [];
@@ -122,9 +136,11 @@ struct ClickHouseNativeParameter {
     uint16_values:        const u16[:]  = ClickHouseNativeEmptyUInt16Values,
     bool_values:          const bool[:] = ClickHouseNativeEmptyBoolValues,
     float64_values:       const f64[:]  = ClickHouseNativeEmptyFloat64Values,
-    const string_values:   const u8[:][:]                         = ClickHouseNativeEmptyStringValues,
-    const map_entries:     const ClickHouseNativeMapEntry[:]      = ClickHouseNativeEmptyMapEntries,
-    const datetime_values: const ClickHouseNativeDateTimeValue[:] = ClickHouseNativeEmptyDateTimeValues,
+    const string_values:      const u8[:][:]                          = ClickHouseNativeEmptyStringValues,
+    const map_entries:        const ClickHouseNativeMapEntry[:]       = ClickHouseNativeEmptyMapEntries,
+    const int64_map_entries:  const ClickHouseNativeInt64MapEntry[:]  = ClickHouseNativeEmptyInt64MapEntries,
+    const uint64_map_entries: const ClickHouseNativeUInt64MapEntry[:] = ClickHouseNativeEmptyUInt64MapEntries,
+    const datetime_values:    const ClickHouseNativeDateTimeValue[:]  = ClickHouseNativeEmptyDateTimeValues,
 }
 
 fn ClickHouseNativeParameterInt64(key: const u8[:], value: i64) -> ClickHouseNativeParameter {
@@ -279,6 +295,29 @@ fn ClickHouseNativeParameterStringMap(
         key:         key,
         kind:        ClickHouseNativeParameterKindStringMap,
         map_entries: entries,
+    };
+}
+
+// ClickHouseNativeParameterInt64Map formats a Map(String, Int64) named
+// parameter. Keys are quoted using the same field-dump rules as string maps.
+fn ClickHouseNativeParameterInt64Map(
+    key: const u8[:], entries: const ClickHouseNativeInt64MapEntry[:],
+) -> ClickHouseNativeParameter {
+    return ClickHouseNativeParameter {
+        key:               key,
+        kind:              ClickHouseNativeParameterKindInt64Map,
+        int64_map_entries: entries,
+    };
+}
+
+// ClickHouseNativeParameterUInt64Map formats a Map(String, UInt64) parameter.
+fn ClickHouseNativeParameterUInt64Map(
+    key: const u8[:], entries: const ClickHouseNativeUInt64MapEntry[:],
+) -> ClickHouseNativeParameter {
+    return ClickHouseNativeParameter {
+        key:                key,
+        kind:               ClickHouseNativeParameterKindUInt64Map,
+        uint64_map_entries: entries,
     };
 }
 
@@ -478,6 +517,24 @@ fn clickhouse_native_parameter_text(parameter: ClickHouseNativeParameter) -> u8[
             clickhouse_native_append_parameter_string(output, parameter.map_entries[index].key);
             output.append(", ");
             clickhouse_native_append_parameter_string(output, parameter.map_entries[index].value);
+        }
+        output.push(')');
+    } else if parameter.kind == ClickHouseNativeParameterKindInt64Map {
+        output.append("map(");
+        for index in parameter.int64_map_entries.len {
+            if index > 0 { output.append(", "); }
+            clickhouse_native_append_parameter_string(output, parameter.int64_map_entries[index].key);
+            output.append(", ");
+            format_int(output, parameter.int64_map_entries[index].value);
+        }
+        output.push(')');
+    } else if parameter.kind == ClickHouseNativeParameterKindUInt64Map {
+        output.append("map(");
+        for index in parameter.uint64_map_entries.len {
+            if index > 0 { output.append(", "); }
+            clickhouse_native_append_parameter_string(output, parameter.uint64_map_entries[index].key);
+            output.append(", ");
+            format_uint(output, parameter.uint64_map_entries[index].value);
         }
         output.push(')');
     } else if parameter.kind == ClickHouseNativeParameterKindDateTimeUTCArray {

@@ -363,6 +363,26 @@ fn main() {
     let empty_map_parameter = Native::ClickHouseNativeParameterStringMap("empty_map", empty_map_entries);
     let empty_map_text, empty_map_ok = Native::clickhouse_native_parameter_text(empty_map_parameter);
     assert(empty_map_ok && empty_map_text == "map()");
+    var int64_map_entries: Native::ClickHouseNativeInt64MapEntry[>..] = [];
+    int64_map_entries.push(Native::ClickHouseNativeInt64MapEntry { key: "negative", value: -1 });
+    int64_map_entries.push(Native::ClickHouseNativeInt64MapEntry { key: "max", value: 9223372036854775807 });
+    let int64_map_parameter = Native::ClickHouseNativeParameterInt64Map("mapping", int64_map_entries);
+    let int64_map_text, int64_map_ok = Native::clickhouse_native_parameter_text(int64_map_parameter);
+    assert(int64_map_ok && int64_map_text == "map('negative', -1, 'max', 9223372036854775807)");
+    var empty_int64_map_entries: Native::ClickHouseNativeInt64MapEntry[>..] = [];
+    let empty_int64_map_parameter = Native::ClickHouseNativeParameterInt64Map("empty_map", empty_int64_map_entries);
+    let empty_int64_map_text, empty_int64_map_ok = Native::clickhouse_native_parameter_text(empty_int64_map_parameter);
+    assert(empty_int64_map_ok && empty_int64_map_text == "map()");
+    var uint64_map_entries: Native::ClickHouseNativeUInt64MapEntry[>..] = [];
+    uint64_map_entries.push(Native::ClickHouseNativeUInt64MapEntry { key: "zero", value: 0 });
+    uint64_map_entries.push(Native::ClickHouseNativeUInt64MapEntry { key: "max", value: 18446744073709551615 });
+    let uint64_map_parameter = Native::ClickHouseNativeParameterUInt64Map("mapping", uint64_map_entries);
+    let uint64_map_text, uint64_map_ok = Native::clickhouse_native_parameter_text(uint64_map_parameter);
+    assert(uint64_map_ok && uint64_map_text == "map('zero', 0, 'max', 18446744073709551615)");
+    var empty_uint64_map_entries: Native::ClickHouseNativeUInt64MapEntry[>..] = [];
+    let empty_uint64_map_parameter = Native::ClickHouseNativeParameterUInt64Map("empty_map", empty_uint64_map_entries);
+    let empty_uint64_map_text, empty_uint64_map_ok = Native::clickhouse_native_parameter_text(empty_uint64_map_parameter);
+    assert(empty_uint64_map_ok && empty_uint64_map_text == "map()");
     var simple_string_array: const u8[:][>..] = ["alpha", "beta"];
     var string_array_parameters: Native::ClickHouseNativeParameter[>..] = [
         Native::ClickHouseNativeParameterStringArray("labels", simple_string_array),
@@ -373,6 +393,22 @@ fn main() {
     );
     assert(string_array_request_ok && find(string_array_request, "'[\\'alpha\\', \\'beta\\']'") >= 0);
     assert(find(string_array_request, "'map(\\'first\\', \\'one\\')'") >= 0);
+    var int64_map_parameters: Native::ClickHouseNativeParameter[>..] = [
+        Native::ClickHouseNativeParameterInt64Map("mapping", int64_map_entries),
+    ];
+    let int64_map_request, int64_map_request_ok = Native::ClickHouseNativeQueryRequestWithOptions(
+        "SELECT {mapping:Map(String,Int64)}", 54460, no_settings, int64_map_parameters,
+    );
+    assert(int64_map_request_ok && find(int64_map_request, "SELECT {mapping:Map(String,Int64)}") >= 0);
+    assert(find(int64_map_request, "'map(\\'negative\\', -1, \\'max\\', 9223372036854775807)'") >= 0);
+    var uint64_map_parameters: Native::ClickHouseNativeParameter[>..] = [
+        Native::ClickHouseNativeParameterUInt64Map("mapping", uint64_map_entries),
+    ];
+    let uint64_map_request, uint64_map_request_ok = Native::ClickHouseNativeQueryRequestWithOptions(
+        "SELECT {mapping:Map(String,UInt64)}", 54460, no_settings, uint64_map_parameters,
+    );
+    assert(uint64_map_request_ok && find(uint64_map_request, "SELECT {mapping:Map(String,UInt64)}") >= 0);
+    assert(find(uint64_map_request, "'map(\\'zero\\', 0, \\'max\\', 18446744073709551615)'") >= 0);
     let float_zero_parameter = Native::ClickHouseNativeParameterFloat64("float_zero", 0.0);
     let float_zero_text, float_zero_ok = Native::clickhouse_native_parameter_text(float_zero_parameter);
     assert(float_zero_ok && float_zero_text == "0");
