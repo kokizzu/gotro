@@ -16,19 +16,24 @@ let YY:         const u8[:] = "06";
 let YMDH:       const u8[:] = "20060102.15";
 let YMDHM:      const u8[:] = "20060102.1504";
 let HMS:        const u8[:] = "150405";
+// Go's zero time.Time represented as UTC Unix seconds.
+let EMPTY: i64 = -62135596800;
 
 // Goose time helpers use Unix seconds in UTC, which keeps the representation
 // explicit and independent of a host timezone.
 fn ToDateStr(unix_seconds: i64) -> u8[>..] {
+    if unix_seconds == EMPTY { return []; }
     return F::ToDateStr(unix_seconds);
 }
 
 fn ToIsoStr(unix_seconds: i64) -> u8[>..] {
+    if unix_seconds == EMPTY { return []; }
     let date_time = ToDateTimeStr(unix_seconds);
     return str(date_time[0..10], "T", date_time[11..]);
 }
 
 fn ToDateTimeStr(unix_seconds: i64) -> u8[>..] {
+    if unix_seconds == EMPTY { return []; }
     let date = F::ToDateStr(unix_seconds);
     let day_start = floor_div(unix_seconds, 86400) * 86400;
     let second_of_day = unix_seconds - day_start;
@@ -44,11 +49,13 @@ fn ToDateTimeStr(unix_seconds: i64) -> u8[>..] {
 }
 
 fn ToDateHourStr(unix_seconds: i64) -> u8[>..] {
+    if unix_seconds == EMPTY { return []; }
     let text = ToDateTimeStr(unix_seconds);
     return str(text[0..16]);
 }
 
 fn ToHhmmssStr(unix_seconds: i64) -> u8[>..] {
+    if unix_seconds == EMPTY { return []; }
     let day_start = floor_div(unix_seconds, 86400) * 86400;
     let second_of_day = unix_seconds - day_start;
     var result: u8[>..] = [];
@@ -128,6 +135,7 @@ fn UnixToHumanStr(unix_seconds: f64) -> u8[>..] {
 }
 
 fn ToHumanStr(unix_seconds: i64) -> u8[>..] {
+    if unix_seconds == EMPTY { return []; }
     return UnixToHumanStr(unix_seconds);
 }
 

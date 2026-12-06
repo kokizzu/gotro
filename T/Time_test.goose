@@ -17,6 +17,13 @@ fn main() {
     assert(T::YMDH == "20060102.15");
     assert(T::YMDHM == "20060102.1504");
     assert(T::HMS == "150405");
+    assert(T::EMPTY == -62135596800);
+    assert(T::ToDateStr(T::EMPTY) == "");
+    assert(T::ToIsoStr(T::EMPTY) == "");
+    assert(T::ToDateTimeStr(T::EMPTY) == "");
+    assert(T::ToDateHourStr(T::EMPTY) == "");
+    assert(T::ToHhmmssStr(T::EMPTY) == "");
+    assert(T::ToHumanStr(T::EMPTY) == "");
 
     let epoch = T::ToEpoch("1970-01-01");
     assert(epoch == 0);
