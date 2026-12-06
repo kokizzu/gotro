@@ -26,7 +26,8 @@ prerequisite. `goose-test` checks and runs every `*_test.goose` program in the
 ported package directories. `goose-test-integration` exercises Tarantool
 connection loss and recovery, Redis RESP2 commands, ClickHouse native primitive,
 fixed-string, date/time, nullable, Decimal coefficient, settings, and string/scalar-parameter checks,
-including a native query over TLS, plus PostgreSQL startup, parameterized row
+including a native TLS query and rejection of a trusted certificate with a
+mismatched IP SAN, plus PostgreSQL startup, parameterized row
 reads, command completion, and TLS startup against local protocol peers;
 Elasticsearch request construction, hit traversal, and early-stop callbacks;
 and Meilisearch search, document submission, task polling, and index settings

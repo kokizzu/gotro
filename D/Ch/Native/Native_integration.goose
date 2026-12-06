@@ -240,5 +240,21 @@ fn main() {
     let tls_first_name, tls_first_name_ok = Native::ClickHouseNativeResultString(tls_result, 1, 0);
     assert(tls_first_id_ok && tls_first_id == 42 && tls_first_name_ok && tls_first_name == "a");
     Native::ClickHouseNativeClose(tls_client);
+
+    var mismatch_port_text: u8[>..] = [];
+    assert(env("GOTRO_CLICKHOUSE_TLS_MISMATCH_PORT", mismatch_port_text));
+    var mismatch_port: i64 = 0;
+    for byte in mismatch_port_text {
+        assert(byte >= '0' && byte <= '9');
+        mismatch_port = mismatch_port * 10 + (byte - '0');
+    }
+    var mismatch_ca_path: u8[>..] = [];
+    assert(env("GOTRO_CLICKHOUSE_TLS_MISMATCH_CA", mismatch_ca_path));
+    var mismatch_ca_pem: u8[>..] = [];
+    assert(read_file(mismatch_ca_path, mismatch_ca_pem));
+    let _, mismatch_error = Native::ClickHouseNativeConnectTLS(
+        "127.0.0.1", mismatch_port, "default", "default", "", mismatch_ca_pem, 1000,
+    );
+    assert(mismatch_error.code != 0);
     print("Gotro Goose ClickHouse native row integration test: ok");
 }

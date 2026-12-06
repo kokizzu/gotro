@@ -329,6 +329,8 @@ async function runClickHouseIntegration() {
   let queryCount = 0;
   let serverError = null;
   const sockets = new Set();
+  let hostnameMismatchConnections = 0;
+  let hostnameMismatchAccepted = false;
   const serverHello = Buffer.from([
     0, 21, ...Buffer.from('clickhouse-goose-test'),
     24, 8, 0xBC, 0xA9, 3,
@@ -473,6 +475,7 @@ async function runClickHouseIntegration() {
     });
   };
   const certificate = testCertificate('clickhouse');
+  const hostnameMismatchCertificate = testCertificate('clickhouse-hostname', '127.0.0.2');
   const server = net.createServer(handleClickHouseSocket);
   const tlsServer = nodeTls.createServer({
     key: readFileSync(certificate.keyPath),
@@ -480,6 +483,17 @@ async function runClickHouseIntegration() {
     minVersion: 'TLSv1.3',
     maxVersion: 'TLSv1.3',
   }, handleClickHouseSocket);
+  const hostnameMismatchServer = nodeTls.createServer({
+    key: readFileSync(hostnameMismatchCertificate.keyPath),
+    cert: readFileSync(hostnameMismatchCertificate.certificatePath),
+    minVersion: 'TLSv1.3',
+    maxVersion: 'TLSv1.3',
+  }, (socket) => {
+    hostnameMismatchAccepted = true;
+    socket.destroy();
+  });
+  hostnameMismatchServer.on('connection', () => hostnameMismatchConnections++);
+  hostnameMismatchServer.on('tlsClientError', () => {});
   await new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(0, '127.0.0.1', resolve);
@@ -490,6 +504,11 @@ async function runClickHouseIntegration() {
     tlsServer.listen(0, '127.0.0.1', resolve);
   });
   const tlsPort = tlsServer.address().port;
+  await new Promise((resolve, reject) => {
+    hostnameMismatchServer.once('error', reject);
+    hostnameMismatchServer.listen(0, '127.0.0.1', resolve);
+  });
+  const hostnameMismatchPort = hostnameMismatchServer.address().port;
   const file = 'D/Ch/Native/Native_integration.goose';
   console.log(`Goose integration run: ${file}`);
   let status = 1;
@@ -501,6 +520,8 @@ async function runClickHouseIntegration() {
         GOTRO_CLICKHOUSE_TEST_PORT: String(port),
         GOTRO_CLICKHOUSE_TLS_TEST_PORT: String(tlsPort),
         GOTRO_CLICKHOUSE_TLS_CA: certificate.certificatePath,
+        GOTRO_CLICKHOUSE_TLS_MISMATCH_PORT: String(hostnameMismatchPort),
+        GOTRO_CLICKHOUSE_TLS_MISMATCH_CA: hostnameMismatchCertificate.certificatePath,
       },
       stdio: 'inherit',
     });
@@ -512,11 +533,17 @@ async function runClickHouseIntegration() {
     for (const socket of sockets) socket.destroy();
     await new Promise((resolve) => server.close(resolve));
     await new Promise((resolve) => tlsServer.close(resolve));
+    await new Promise((resolve) => hostnameMismatchServer.close(resolve));
     rmSync(certificate.directory, { recursive: true, force: true });
+    rmSync(hostnameMismatchCertificate.directory, { recursive: true, force: true });
   }
-  if (status !== 0 || queryCount !== 5 || serverError !== null) {
+  if (status !== 0 || queryCount !== 5 || serverError !== null
+      || hostnameMismatchConnections !== 1 || hostnameMismatchAccepted) {
     if (queryCount !== 5) console.error(`Expected five ClickHouse queries, got ${queryCount}`);
     if (serverError !== null) console.error(`Unexpected ClickHouse peer socket error: ${serverError.code}`);
+    if (hostnameMismatchConnections !== 1 || hostnameMismatchAccepted) {
+      console.error('ClickHouse native TLS peer did not reject the trusted certificate with the mismatched IP SAN');
+    }
     process.exitCode = status || 1;
   }
 }
@@ -585,14 +612,14 @@ async function runMeiliIntegration() {
   }
 }
 
-function testCertificate(service) {
+function testCertificate(service, sanIp = '127.0.0.1') {
   const directory = mkdtempSync(path.join(os.tmpdir(), `gotro-${service}-tls-`));
   const keyPath = path.join(directory, 'server.key');
   const certificatePath = path.join(directory, 'server.pem');
   const generated = spawnSync('openssl', [
     'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-sha256', '-days', '1',
-    '-keyout', keyPath, '-out', certificatePath, '-subj', '/CN=127.0.0.1',
-    '-addext', 'subjectAltName=IP:127.0.0.1',
+    '-keyout', keyPath, '-out', certificatePath, '-subj', `/CN=${sanIp}`,
+    '-addext', `subjectAltName=IP:${sanIp}`,
   ], { encoding: 'utf8' });
   if (generated.status !== 0) {
     rmSync(directory, { recursive: true, force: true });
