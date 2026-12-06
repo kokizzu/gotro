@@ -160,8 +160,9 @@ Other known gaps include Go-only database drivers (Aerospike, Cassandra,
 CockroachDB, DragonflyDB, InfluxDB, MariaDB, MinIO, MongoDB, MySQL, QLDB,
 RabbitMQ, Redpanda, rqlite, ScyllaDB, SurrealDB, and Typesense), additional ClickHouse
 array/map parameter types beyond the currently supported scalar, primitive
-array, `Map(String, String)`, `Map(String, Int64)`, `Map(String, UInt64)`,
-`Map(String, Bool)`, `Map(String, Float64)`, and UTC date/time forms, non-UTC date/time
+array, `Map(String, String)`, signed and unsigned integer maps from 8 through
+64 bits, `Map(String, Bool)`, `Map(String, Float64)`, and UTC date/time forms,
+non-UTC date/time
 preservation, TLS, compression, nested result types, and pooling;
 PostgreSQL arbitrary-precision numeric arithmetic, TLS, and pooling; Tarantool's
 Go-style interface-map conversion and concurrent
