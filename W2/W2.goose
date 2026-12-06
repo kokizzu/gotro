@@ -614,6 +614,19 @@ fn RequestModelFieldNode(parent: json::Node?, field: StructField) -> json::Node?
     return json::member(parent, json_name);
 }
 
+fn RequestModelFieldIsNull(parent: json::Node?, field: StructField) -> bool {
+    let value = RequestModelFieldNode(parent, field);
+    guard value else { return false; }
+    match value.val { Null => { return true; }, _ => { return false; } }
+}
+
+fn RequestModelStringView(parent: json::Node?, field: StructField) -> const u8[:], bool {
+    let value = RequestModelFieldNode(parent, field);
+    let text, ok = json::as_string(value);
+    if !ok { return "", false; }
+    return text, true;
+}
+
 fn RequestModelString(parent: json::Node?, field: StructField) -> u8[>..], bool {
     let value = RequestModelFieldNode(parent, field);
     let text, ok = json::as_string(value);

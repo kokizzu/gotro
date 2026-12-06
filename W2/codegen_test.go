@@ -236,6 +236,7 @@ type Echo_In struct {
 	Ratios []float64 ` + "`json:\"ratios\" query:\"ratios\"`" + `
 	Flags []bool ` + "`json:\"flags\" query:\"flags\"`" + `
 	Metadata map[string]string ` + "`json:\"metadata\" query:\"metadata\"`" + `
+	Profile rqAuth.User ` + "`json:\"profile\"`" + `
 }
 
 type Echo_Out struct { Ok bool }
@@ -267,8 +268,12 @@ func (d *Domain) Echo(in *Echo_In) (out Echo_Out) { return }
 
 	modelRqSrc := `package rqAuth
 type User struct {
-	Name string
-	Age int64
+	Name string ` + "`json:\"name\"`" + `
+	Age int64 ` + "`json:\"age\"`" + `
+	Location Location ` + "`json:\"location\"`" + `
+}
+type Location struct {
+	City string ` + "`json:\"city\"`" + `
 }
 `
 	if err := os.WriteFile(filepath.Join(modelRqDir, "user.go"), []byte(modelRqSrc), 0644); err != nil {
@@ -416,6 +421,17 @@ type LoginStat struct {
 		`W2::RequestFieldFloatArray(storage, field_6, values_6)`,
 		`W2::RequestFieldBoolArray(storage, field_7, values_7)`,
 		`W2::RequestFieldStringMap(storage, field_8, out.Metadata)`,
+		`struct EchoGooseModel_rqAuth_User`,
+		`struct EchoGooseModel_rqAuth_Location`,
+		`Name: const u8[:]`,
+		`fn BindEchoGooseModel_rqAuth_User(node: json::Node?`,
+		`fn BindEchoGooseModel_rqAuth_Location(node: json::Node?`,
+		`BindEchoGooseModel_rqAuth_Location(nested_node_2, out.Location)`,
+		`W2::RequestModelStringView(node, model_field_0)`,
+		`W2::RequestModelFieldIsNull(node, model_field_0)`,
+		`match node.val { Obj => {}, Null => { return true; }, _ => { return false; } }`,
+		`out.Profile = EchoGooseModel_rqAuth_User { .. }`,
+		`BindEchoGooseModel_rqAuth_User(nested_node_9, out.Profile)`,
 	} {
 		if !strings.Contains(inputBindingsText, want) {
 			t.Fatalf("Goose input bindings missing %q:\n%s", want, inputBindingsText)
@@ -450,5 +466,17 @@ type LoginStat struct {
 	}, []string{"Echo"}, "github.com/kokizzu/gotro/W2", "/api")
 	if err == nil || !strings.Contains(err.Error(), "Echo field Metadata") {
 		t.Fatalf("unsupported Goose map key should fail with route context, got %v", err)
+	}
+	_, err = gooseInputBindingsSource(&RoutesArgs{
+		methodsPkgMap:       M.SS{"Echo": "dAuth"},
+		methodsPathMap:      map[string]string{"Echo": "/echo"},
+		methodsUrlMap:       map[string][]string{},
+		inputFieldsByMethod: map[string][]StructField{"Echo": {{Name: "Profile", Type: "rqAuth.User"}}},
+		models: &ModelArgs{fieldsByModel: map[string][]StructField{
+			"rqAuth.User": {{Name: "Tags", Type: "string", IsArray: true}},
+		}},
+	}, []string{"Echo"}, "github.com/kokizzu/gotro/W2", "/api")
+	if err == nil || !strings.Contains(err.Error(), "nested model collections are not supported") {
+		t.Fatalf("nested Goose model collections should fail with a clear reason, got %v", err)
 	}
 }
