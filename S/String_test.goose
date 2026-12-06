@@ -311,5 +311,34 @@ fn main() {
     let _, trailing_msgpack_ok = S::MsgpAsIntArr(trailing_msgpack);
     assert(!trailing_msgpack_ok);
 
+    let nested_msgpack: u8[16] = [0x82, 0xA1, 'a', 0x91, 0xC4, 0x02, 0xAA, 0xBB, 0xA1, 'b', 0xD6, 0x01, 1, 2, 3, 4];
+    let nested_end, nested_ok = S::MsgpValueEnd(nested_msgpack, 0);
+    assert(nested_ok && nested_end == nested_msgpack.len);
+    let nested_map_count, nested_map_start, nested_map_ok = S::MsgpMapHeaderAt(nested_msgpack, 0);
+    assert(nested_map_ok && nested_map_count == 2 && nested_map_start == 1);
+    let nested_array_count, nested_array_start, nested_array_ok = S::MsgpArrayHeaderAt(nested_msgpack, 3);
+    assert(nested_array_ok && nested_array_count == 1 && nested_array_start == 4);
+    let negative_msgpack, negative_msgpack_end, negative_msgpack_ok = S::MsgpIntAt("\xD0\xFF", 0);
+    assert(negative_msgpack_ok && negative_msgpack == -1 && negative_msgpack_end == 2);
+    let map32_empty: u8[5] = [0xDF, 0, 0, 0, 0];
+    let map32_count, map32_start, map32_ok = S::MsgpMapHeaderAt(map32_empty, 0);
+    let map32_end, map32_value_ok = S::MsgpValueEnd(map32_empty, 0);
+    assert(map32_ok && map32_value_ok && map32_count == 0 && map32_start == 5 && map32_end == 5);
+    let ext8_msgpack: u8[6] = [0xC7, 0x03, 0x01, 0xAA, 0xBB, 0xCC];
+    let ext8_end, ext8_ok = S::MsgpValueEnd(ext8_msgpack, 0);
+    assert(ext8_ok && ext8_end == ext8_msgpack.len);
+    let ext16_msgpack: u8[6] = [0xC8, 0, 2, 0x01, 0xAA, 0xBB];
+    let ext16_end, ext16_ok = S::MsgpValueEnd(ext16_msgpack, 0);
+    assert(ext16_ok && ext16_end == ext16_msgpack.len);
+    let ext32_msgpack: u8[8] = [0xC9, 0, 0, 0, 2, 0x01, 0xAA, 0xBB];
+    let ext32_end, ext32_ok = S::MsgpValueEnd(ext32_msgpack, 0);
+    assert(ext32_ok && ext32_end == ext32_msgpack.len);
+    let bad_extension_msgpack: u8[3] = [0xD6, 0x01, 0x02];
+    let _, bad_extension_msgpack_ok = S::MsgpValueEnd(bad_extension_msgpack, 0);
+    assert(!bad_extension_msgpack_ok);
+    let invalid_marker_msgpack: u8[1] = [0xC1];
+    let _, invalid_marker_msgpack_ok = S::MsgpValueEnd(invalid_marker_msgpack, 0);
+    assert(!invalid_marker_msgpack_ok);
+
     print("Gotro Goose S string tests: ok");
 }

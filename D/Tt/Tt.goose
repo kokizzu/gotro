@@ -1,0 +1,289 @@
+import std;
+import binary;
+import hash from "github.com/kaitk/goose-hash@v0.0.4";
+import http from "github.com/kaitk/goose-http@v0.5.10";
+import http.socket;
+import S from "../../S";
+
+namespace Tt;
+
+// A blocking Tarantool binary-protocol connection. The first Goose version
+// deliberately returns the response body as MessagePack bytes: decoding the
+// Go driver's arbitrary any/map result types needs a separate dynamic-value
+// layer in S.
+struct Client {
+    socket:     http::Socket,
+    timeout_ms: i64 = 5000,
+    sync:       u64 = 0,
+}
+
+let IPROTO_AUTH:     u64 = 7;
+let IPROTO_EXECUTE:  u64 = 11;
+let IPROTO_PING:     u64 = 64;
+let IPROTO_SQL_TEXT: u8  = 0x40;
+let IPROTO_SQL_BIND: u8  = 0x41;
+
+fn no_error() -> http::Error { return http::Error { call: "", code: 0 }; }
+
+fn protocol_error(call: const u8[:]) -> http::Error {
+    return http::Error { call: call, code: 22 };
+}
+
+fn append_u32(out: u8[>..]&, value: u32) {
+    out.push(0xCE);
+    binary::write_u32be(out, value);
+}
+
+fn append_msgpack_string(out: u8[>..]&, value: const u8[:]) {
+    let length = value.len;
+    if length <= 31 { out.push(0xA0 | (length as! u8)); }
+    else if length <= 0xFF { out.push(0xD9); out.push(length as! u8); }
+    else if length <= 0xFFFF {
+        out.push(0xDA);
+        binary::write_u16be(out, length as! u16);
+    } else {
+        if length > 0xFFFFFFFF { abort("Tt: MessagePack string is too large"); }
+        out.push(0xDB);
+        binary::write_u32be(out, length as! u32);
+    }
+    out.append(value);
+}
+
+fn append_msgpack_bin(out: u8[>..]&, value: const u8[:]) {
+    let length = value.len;
+    if length <= 0xFF { out.push(0xC4); out.push(length as! u8); }
+    else if length <= 0xFFFF {
+        out.push(0xC5);
+        binary::write_u16be(out, length as! u16);
+    } else {
+        if length > 0xFFFFFFFF { abort("Tt: MessagePack binary is too large"); }
+        out.push(0xC6);
+        binary::write_u32be(out, length as! u32);
+    }
+    out.append(value);
+}
+
+fn TarantoolFrame(request_type: u64, sync: u32, body: const u8[:]) -> u8[>..], bool {
+    if request_type > 0x7F { return [], false; }
+    let body_end, body_ok = S::MsgpValueEnd(body, 0);
+    let _, _, is_map = S::MsgpMapHeaderAt(body, 0);
+    if !body_ok || !is_map || body_end != body.len { return [], false; }
+    var payload: u8[>..] = [];
+    payload.push(0x82);
+    payload.push(0x00);
+    payload.push(request_type as! u8);
+    payload.push(0x01);
+    append_u32(payload, sync);
+    payload.append(body);
+    if payload.len > 0xFFFFFFFF { return [], false; }
+    var frame: u8[>..] = [];
+    append_u32(frame, payload.len as! u32);
+    frame.append(payload);
+    return frame, true;
+}
+
+fn TarantoolPingFrame(sync: u32) -> u8[>..] {
+    let frame, ok = TarantoolFrame(IPROTO_PING, sync, "\x80");
+    assert(ok);
+    return frame;
+}
+
+fn TarantoolSQLBody(query: const u8[:]) -> u8[>..] {
+    return TarantoolSQLBodyWithBinds(query, "\x90");
+}
+
+// bind_array is one complete MessagePack array. This keeps the wire layer
+// independent of Go's interface{} and lets callers use a typed encoder.
+fn TarantoolSQLBodyWithBinds(query: const u8[:], bind_array: const u8[:]) -> u8[>..] {
+    let end, valid = S::MsgpValueEnd(bind_array, 0);
+    let _, _, is_array = S::MsgpArrayHeaderAt(bind_array, 0);
+    if !valid || !is_array || end != bind_array.len { return []; }
+    var body: u8[>..] = [];
+    body.push(0x82);
+    body.push(IPROTO_SQL_TEXT);
+    append_msgpack_string(body, query);
+    body.push(IPROTO_SQL_BIND);
+    body.append(bind_array);
+    return body;
+}
+
+fn TarantoolChapScramble(password: const u8[:], encoded_salt: const u8[:]) -> u8[20], bool {
+    let salt, ok = decode_salt(encoded_salt);
+    if !ok || salt.len < 20 { return [0; 20], false; }
+    let step1 = hash::sha1(password);
+    let step2 = hash::sha1(step1);
+    var input: u8[40] = [0; 40];
+    for i in 20 { input[i] = salt[i]; input[20 + i] = step2[i]; }
+    let step3 = hash::sha1(input);
+    var result: u8[20] = [0; 20];
+    for i in 20 { result[i] = step1[i] ^ step3[i]; }
+    return result, true;
+}
+
+fn decode_salt(encoded: const u8[:]) -> u8[>..], bool {
+    var decoded: u8[>..] = [];
+    if encoded.len == 0 || encoded.len % 4 != 0 { return decoded, false; }
+    var offset = 0;
+    while offset < encoded.len {
+        let a, a_ok = base64_value(encoded[offset]);
+        let b, b_ok = base64_value(encoded[offset + 1]);
+        if !a_ok || !b_ok { return [], false; }
+        let c_pad = encoded[offset + 2] == '=';
+        let d_pad = encoded[offset + 3] == '=';
+        var c = 0;
+        var c_ok = true;
+        var d = 0;
+        var d_ok = true;
+        if !c_pad { c, c_ok = base64_value(encoded[offset + 2]); }
+        if !d_pad { d, d_ok = base64_value(encoded[offset + 3]); }
+        if !c_ok || !d_ok || c_pad && !d_pad { return [], false; }
+        let word = (a << 18) | (b << 12) | (c << 6) | d;
+        decoded.push((word >> 16) as! u8);
+        if !c_pad { decoded.push((word >> 8) as! u8); }
+        if !d_pad { decoded.push(word as! u8); }
+        if (c_pad || d_pad) && offset + 4 != encoded.len { return [], false; }
+        offset += 4;
+    }
+    return decoded, decoded.len >= 20;
+}
+
+fn base64_value(byte: u8) -> i64, bool {
+    if byte >= 'A' && byte <= 'Z' { return byte - 'A', true; }
+    if byte >= 'a' && byte <= 'z' { return byte - 'a' + 26, true; }
+    if byte >= '0' && byte <= '9' { return byte - '0' + 52, true; }
+    if byte == '+' { return 62, true; }
+    if byte == '/' { return 63, true; }
+    return 0, false;
+}
+
+fn TarantoolAuthBody(username: const u8[:], scramble: u8[20]) -> u8[>..] {
+    var body: u8[>..] = [];
+    body.push(0x82);
+    body.push(0x23);
+    append_msgpack_string(body, username);
+    body.push(0x21);
+    body.push(0x92);
+    append_msgpack_string(body, "chap-sha1");
+    append_msgpack_bin(body, scramble);
+    return body;
+}
+
+fn TarantoolResponseParts(payload: const u8[:]) -> i64, u8[>..], bool {
+    let count, start, header_ok = S::MsgpMapHeaderAt(payload, 0);
+    if !header_ok { return 0, [], false; }
+    var offset = start;
+    var status = -1;
+    var found_status = false;
+    for _ in count {
+        let key, next_key, key_ok = S::MsgpIntAt(payload, offset);
+        if !key_ok { return 0, [], false; }
+        let next_value, value_ok = S::MsgpValueEnd(payload, next_key);
+        if !value_ok { return 0, [], false; }
+        if key == 0 {
+            let value, _, integer_ok = S::MsgpIntAt(payload, next_key);
+            if !integer_ok { return 0, [], false; }
+            status = value;
+            found_status = true;
+        }
+        offset = next_value;
+    }
+    let body_end, body_ok = S::MsgpValueEnd(payload, offset);
+    if !found_status || !body_ok || body_end != payload.len { return 0, [], false; }
+    var body: u8[>..] = [];
+    body.append(payload[offset..body_end]);
+    return status, body, true;
+}
+
+fn read_exact(socket: http::Socket, length: i64, timeout_ms: i64) -> u8[>..], i64 {
+    if length < 0 || length > 67108864 { return [], -22; }
+    var output:  u8[>..]  = [];
+    var scratch: u8[4096] = [0; 4096];
+    while output.len < length {
+        let remaining = length - output.len;
+        let request_size = if remaining > scratch.len { scratch.len } else { remaining };
+        let received = http::recv(socket, scratch[..request_size], timeout_ms);
+        if received == 0 { return [], -1; }
+        if received < 0 { return [], received; }
+        output.append(scratch[..received]);
+    }
+    return output, 0;
+}
+
+fn read_response(socket: http::Socket, timeout_ms: i64) -> i64, u8[>..], http::Error {
+    let prefix, read_code = read_exact(socket, 5, timeout_ms);
+    if read_code != 0 { return 0, [], http::Error { call: "Tarantool response prefix", code: -read_code }; }
+    if prefix[0] != 0xCE { return 0, [], protocol_error("Tarantool response length marker"); }
+    let length, length_ok = binary::read_u32be(prefix, 1);
+    if !length_ok || length == 0 || length > 67108864 { return 0, [], protocol_error("Tarantool response length"); }
+    let payload, payload_code = read_exact(socket, length, timeout_ms);
+    if payload_code != 0 { return 0, [], http::Error { call: "Tarantool response body", code: -payload_code }; }
+    let status, body, valid = TarantoolResponseParts(payload);
+    if !valid { return 0, [], protocol_error("Tarantool MessagePack response"); }
+    if status != 0 { return status, body, http::Error { call: "Tarantool server", code: status as! i32 }; }
+    return status, body, no_error();
+}
+
+fn TarantoolConnect(host: const u8[:], port: i64, username: const u8[:], password: const u8[:], timeout_ms: i64) -> Client, http::Error {
+    if username.len == 0 && password.len > 0 { return Client { .. }, protocol_error("Tarantool username required"); }
+    let socket, connect_error = http::connect(host, port, timeout_ms);
+    if connect_error.code != 0 { return Client { .. }, connect_error; }
+    var client = Client { socket: socket, timeout_ms: timeout_ms, sync: 0 };
+    let greeting, greeting_code = read_exact(client.socket, 128, timeout_ms);
+    if greeting_code != 0 {
+        http::hangup(client.socket);
+        return Client { .. }, http::Error { call: "Tarantool greeting", code: -greeting_code };
+    }
+    if username.len > 0 {
+        let scramble, scramble_ok = TarantoolChapScramble(password, greeting[64..108]);
+        if !scramble_ok {
+            http::hangup(client.socket);
+            return Client { .. }, protocol_error("Tarantool greeting salt");
+        }
+        let auth_body = TarantoolAuthBody(username, scramble);
+        let auth_frame, auth_frame_ok = TarantoolFrame(IPROTO_AUTH, 1, auth_body);
+        if !auth_frame_ok {
+            http::hangup(client.socket);
+            return Client { .. }, protocol_error("Tarantool auth request");
+        }
+        let send_error = http::send_all(client.socket, auth_frame, timeout_ms);
+        if send_error.code != 0 {
+            http::hangup(client.socket);
+            return Client { .. }, send_error;
+        }
+        let _, _, auth_error = read_response(client.socket, timeout_ms);
+        if auth_error.code != 0 {
+            http::hangup(client.socket);
+            return Client { .. }, auth_error;
+        }
+        client.sync = 1;
+    }
+    return client, no_error();
+}
+
+fn TarantoolExecute(client: Client&, query: const u8[:], bind_array: const u8[:]) -> i64, u8[>..], http::Error {
+    let body = TarantoolSQLBodyWithBinds(query, bind_array);
+    if body.len == 0 { return 0, [], protocol_error("Tarantool SQL bind array"); }
+    client.sync += 1;
+    let frame, frame_ok = TarantoolFrame(IPROTO_EXECUTE, client.sync as! u32, body);
+    if !frame_ok { return 0, [], protocol_error("Tarantool SQL request"); }
+    let send_error = http::send_all(client.socket, frame, client.timeout_ms);
+    if send_error.code != 0 { return 0, [], send_error; }
+    return read_response(client.socket, client.timeout_ms);
+}
+
+fn TarantoolExec(client: Client&, query: const u8[:]) -> i64, u8[>..], http::Error {
+    return TarantoolExecute(client, query, "\x90");
+}
+
+fn TarantoolPing(client: Client&) -> http::Error {
+    client.sync += 1;
+    let frame = TarantoolPingFrame(client.sync as! u32);
+    let send_error = http::send_all(client.socket, frame, client.timeout_ms);
+    if send_error.code != 0 { return send_error; }
+    let _, _, response_error = read_response(client.socket, client.timeout_ms);
+    return response_error;
+}
+
+fn TarantoolClose(client: Client&) {
+    http::hangup(client.socket);
+}

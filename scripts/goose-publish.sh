@@ -41,6 +41,8 @@ allowed_paths=(
   "C/Char_test.goose"
   "D/D.goose"
   "D/Database_test.goose"
+  "D/Tt/Tt.goose"
+  "D/Tt/Tarantool_test.goose"
   "F/F.goose"
   "F/Float_test.goose"
   "I/I.goose"
