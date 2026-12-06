@@ -24,14 +24,14 @@ type GooseSourceOptions struct {
 	ApiDocsPath         string
 	GraphqlSDLPath      string
 	InputBindingsPath   string
-	InputBindingMethods []string // selected routes with scalar-only inputs
+	InputBindingMethods []string // selected routes with supported Goose input types
 }
 
 // GenerateGooseConfigSource parses the same Go route/model metadata as the
 // existing W2 generators and writes a Goose program that feeds those typed
 // descriptors into Goose's HTTP, CLI, API-doc, and optional GraphQL SDL codegen.
 // This bridge keeps Go AST discovery automatic while generated HTTP code uses
-// goose-http. Optional scalar input binders can be generated for selected
+// goose-http. Optional typed input binders can be generated for selected
 // routes; the application still supplies its Goose handlers and domain logic.
 func GenerateGooseConfigSource(c *GeneratorConfig, options GooseSourceOptions, path string) error {
 	if c == nil {
@@ -176,13 +176,46 @@ type gooseInputField struct {
 	gooseType string
 	reader    string
 	zero      string
+	isArray   bool
+	isMap     bool
 }
 
 func gooseInputType(field StructField) (gooseInputField, bool) {
-	if field.IsArray || field.IsMap {
+	result := gooseInputField{field: field}
+	if field.IsArray && field.IsMap {
 		return gooseInputField{}, false
 	}
-	result := gooseInputField{field: field}
+	if field.IsMap {
+		if field.MapKeyType != "string" || field.Type != "string" {
+			return gooseInputField{}, false
+		}
+		result.gooseType = "dictionary<const u8[:], const u8[:]>"
+		result.reader = "StringMap"
+		result.zero = "{}"
+		result.isMap = true
+		return result, true
+	}
+	if field.IsArray {
+		result.isArray = true
+		result.zero = "[]"
+		switch field.Type {
+		case "string":
+			result.gooseType = "const u8[:][>..]"
+			result.reader = "StringArray"
+		case "int", "int8", "int16", "int32", "int64":
+			result.gooseType = "i64[>..]"
+			result.reader = "IntArray"
+		case "float32", "float64":
+			result.gooseType = "f64[>..]"
+			result.reader = "FloatArray"
+		case "bool":
+			result.gooseType = "bool[>..]"
+			result.reader = "BoolArray"
+		default:
+			return gooseInputField{}, false
+		}
+		return result, true
+	}
 	switch field.Type {
 	case "string":
 		result.gooseType = "u8[>..]"
@@ -247,45 +280,79 @@ func gooseInputBindingsSource(routes *RoutesArgs, methods []string, importPath, 
 		}
 		fields := make([]gooseInputField, len(inputFields))
 		fieldByName := make(map[string]int, len(inputFields))
+		needsInputStorage := false
 		for index, field := range inputFields {
 			parsedField, supported := gooseInputType(field)
 			if !supported {
-				return "", fmt.Errorf("W2 route %s field %s (%s) is not a supported scalar Goose input type", method, field.Name, field.Type)
+				return "", fmt.Errorf("W2 route %s field %s (%s) is not a supported Goose input type", method, field.Name, field.Type)
 			}
 			if _, duplicate := fieldByName[field.Name]; duplicate {
 				return "", fmt.Errorf("W2 route %s has duplicate input field %s", method, field.Name)
 			}
 			fields[index] = parsedField
 			fieldByName[field.Name] = index
+			if parsedField.isMap || (parsedField.isArray && field.Type == "string") {
+				needsInputStorage = true
+			}
 		}
-
 		typeName := method + "GooseInput"
 		functionName := "Bind" + method + "Input"
 		fmt.Fprintf(&output, "root struct %s {\n", typeName)
 		for _, field := range fields {
-			if field.gooseType == "u8[>..]" {
+			if field.isArray || field.gooseType == "u8[>..]" {
 				fmt.Fprintf(&output, "    %s: %s = [],\n", field.field.Name, field.gooseType)
+			} else if field.isMap {
+				fmt.Fprintf(&output, "    %s: %s,\n", field.field.Name, field.gooseType)
 			} else {
 				fmt.Fprintf(&output, "    %s: %s,\n", field.field.Name, field.gooseType)
 			}
 		}
 		output.WriteString("}\n\n")
-		fmt.Fprintf(&output, "fn %s(req: const http::Request&, body: const u8[:], out: %s&) -> bool {\n", functionName, typeName)
-		for _, field := range fields {
-			fmt.Fprintf(&output, "    out.%s = %s;\n", field.field.Name, field.zero)
+		if needsInputStorage {
+			fmt.Fprintf(&output, "fn %s(req: const http::Request&, body: const u8[:], out: %s&, storage: W2::ParsedRequestInput&) -> bool {\n", functionName, typeName)
+		} else {
+			fmt.Fprintf(&output, "fn %s(req: const http::Request&, body: const u8[:], out: %s&) -> bool {\n", functionName, typeName)
 		}
-		output.WriteString("    var parsed = W2::ParsedRequestInput { .. };\n")
-		output.WriteString("    if !W2::ParseRequestInput(req, body, parsed) { return false; }\n")
+		for _, field := range fields {
+			if field.isMap {
+				fmt.Fprintf(&output, "    M::Clear(out.%s);\n", field.field.Name)
+			} else {
+				fmt.Fprintf(&output, "    out.%s = %s;\n", field.field.Name, field.zero)
+			}
+		}
+		inputStorage := "parsed"
+		if needsInputStorage {
+			output.WriteString("    if !W2::ParseRequestInput(req, body, storage) { return false; }\n")
+			inputStorage = "storage"
+		} else {
+			output.WriteString("    var parsed = W2::ParsedRequestInput { .. };\n")
+			output.WriteString("    if !W2::ParseRequestInput(req, body, parsed) { return false; }\n")
+		}
 		for index, field := range fields {
 			fmt.Fprintf(&output, "    let field_%d = W2::StructField { Name: %s, Type: %s, MapKeyType: %s, Tags: %s, Comment: %s, IsArray: %t, IsMap: %t };\n",
 				index, gooseQuote(field.field.Name), gooseQuote(field.field.Type), gooseQuote(field.field.MapKeyType), gooseQuote(field.field.Tags), gooseQuote(field.field.Comment), field.field.IsArray, field.field.IsMap)
-			fmt.Fprintf(&output, "    let value_%d, ok_%d = W2::RequestField%s(req, parsed, field_%d);\n", index, index, field.reader, index)
-			fmt.Fprintf(&output, "    if W2::RequestFieldPresent(req, parsed, field_%d) && !ok_%d { return false; }\n", index, index)
-			value := fmt.Sprintf("value_%d", index)
-			if field.gooseType == "u8[>..]" {
-				value = "copy(" + value + ")"
+			if field.isArray {
+				fmt.Fprintf(&output, "    var values_%d: %s = [];\n", index, field.gooseType)
+				fmt.Fprintf(&output, "    let ok_%d = W2::RequestField%s(%s, field_%d, values_%d);\n", index, field.reader, inputStorage, index, index)
+				fmt.Fprintf(&output, "    if W2::RequestFieldPresent(req, %s, field_%d) && !ok_%d { return false; }\n", inputStorage, index, index)
+				if field.field.Type == "string" {
+					fmt.Fprintf(&output, "    out.%s = [];\n", field.field.Name)
+					fmt.Fprintf(&output, "    out.%s = copy(values_%d);\n", field.field.Name, index)
+				} else {
+					fmt.Fprintf(&output, "    out.%s = copy(values_%d);\n", field.field.Name, index)
+				}
+			} else if field.isMap {
+				fmt.Fprintf(&output, "    let ok_%d = W2::RequestFieldStringMap(%s, field_%d, out.%s);\n", index, inputStorage, index, field.field.Name)
+				fmt.Fprintf(&output, "    if W2::RequestFieldPresent(req, %s, field_%d) && !ok_%d { return false; }\n", inputStorage, index, index)
+			} else {
+				fmt.Fprintf(&output, "    let value_%d, ok_%d = W2::RequestField%s(req, %s, field_%d);\n", index, index, field.reader, inputStorage, index)
+				fmt.Fprintf(&output, "    if W2::RequestFieldPresent(req, %s, field_%d) && !ok_%d { return false; }\n", inputStorage, index, index)
+				value := fmt.Sprintf("value_%d", index)
+				if field.gooseType == "u8[>..]" {
+					value = "copy(" + value + ")"
+				}
+				fmt.Fprintf(&output, "    out.%s = %s;\n", field.field.Name, value)
 			}
-			fmt.Fprintf(&output, "    out.%s = %s;\n", field.field.Name, value)
 		}
 
 		params := routes.methodsUrlMap[method]

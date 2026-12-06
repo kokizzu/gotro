@@ -231,6 +231,11 @@ type Echo_In struct {
 	Slug string ` + "`json:\"slug\"`" + `
 	Count int64 ` + "`json:\"count\"`" + `
 	Enabled bool ` + "`json:\"enabled\"`" + `
+	Tags []string ` + "`json:\"tags\" query:\"tags\"`" + `
+	Counts []int64 ` + "`json:\"counts\" query:\"counts\"`" + `
+	Ratios []float64 ` + "`json:\"ratios\" query:\"ratios\"`" + `
+	Flags []bool ` + "`json:\"flags\" query:\"flags\"`" + `
+	Metadata map[string]string ` + "`json:\"metadata\" query:\"metadata\"`" + `
 }
 
 type Echo_Out struct { Ok bool }
@@ -396,23 +401,54 @@ type LoginStat struct {
 		`import X from "github.com/kokizzu/gotro/X";`,
 		`root struct EchoGooseInput`,
 		`UserId: u64`,
-		`fn BindEchoInput(req: const http::Request&`,
-		`W2::RequestFieldPresent(req, parsed, field_0)`,
+		`fn BindEchoInput(req: const http::Request&, body: const u8[:], out: EchoGooseInput&, storage: W2::ParsedRequestInput&)`,
+		`W2::RequestFieldPresent(req, storage, field_0)`,
 		`W2::RouteParamU64(req, "*", "/api/echo/:userId/:slug", "userId")`,
 		`out.Slug = W2::RouteParam(req, "*", "/api/echo/:userId/:slug", "slug")`,
 		`out.Slug = copy(value_1)`,
+		`Tags: const u8[:][>..] = []`,
+		`Counts: i64[>..] = []`,
+		`Ratios: f64[>..] = []`,
+		`Flags: bool[>..] = []`,
+		`Metadata: dictionary<const u8[:], const u8[:]>`,
+		`W2::RequestFieldStringArray(storage, field_4, values_4)`,
+		`W2::RequestFieldIntArray(storage, field_5, values_5)`,
+		`W2::RequestFieldFloatArray(storage, field_6, values_6)`,
+		`W2::RequestFieldBoolArray(storage, field_7, values_7)`,
+		`W2::RequestFieldStringMap(storage, field_8, out.Metadata)`,
 	} {
 		if !strings.Contains(inputBindingsText, want) {
 			t.Fatalf("Goose input bindings missing %q:\n%s", want, inputBindingsText)
 		}
 	}
+	scalarBindings, err := gooseInputBindingsSource(&RoutesArgs{
+		methodsPkgMap:       M.SS{"Echo": "dAuth"},
+		methodsPathMap:      map[string]string{"Echo": "/echo"},
+		methodsUrlMap:       map[string][]string{},
+		inputFieldsByMethod: map[string][]StructField{"Echo": {{Name: "Count", Type: "int64"}}},
+	}, []string{"Echo"}, "github.com/kokizzu/gotro/W2", "/api")
+	if err != nil {
+		t.Fatalf("scalar Goose input generation failed: %v", err)
+	}
+	if !strings.Contains(scalarBindings, "fn BindEchoInput(req: const http::Request&, body: const u8[:], out: EchoGooseInput&) -> bool") || strings.Contains(scalarBindings, "storage: W2::ParsedRequestInput&") {
+		t.Fatalf("scalar-only Goose input binder should keep its storage-free signature:\n%s", scalarBindings)
+	}
 	_, err = gooseInputBindingsSource(&RoutesArgs{
 		methodsPkgMap:       M.SS{"Echo": "dAuth"},
 		methodsPathMap:      map[string]string{"Echo": "/echo/:userId/:slug"},
 		methodsUrlMap:       map[string][]string{"Echo": {"userId", "slug"}},
-		inputFieldsByMethod: map[string][]StructField{"Echo": {{Name: "Metadata", Type: "string", MapKeyType: "string", IsMap: true}}},
+		inputFieldsByMethod: map[string][]StructField{"Echo": {{Name: "Profile", Type: "rqAuth.User"}}},
+	}, []string{"Echo"}, "github.com/kokizzu/gotro/W2", "/api")
+	if err == nil || !strings.Contains(err.Error(), "Echo field Profile") {
+		t.Fatalf("unsupported Goose input field should fail with route context, got %v", err)
+	}
+	_, err = gooseInputBindingsSource(&RoutesArgs{
+		methodsPkgMap:       M.SS{"Echo": "dAuth"},
+		methodsPathMap:      map[string]string{"Echo": "/echo"},
+		methodsUrlMap:       map[string][]string{},
+		inputFieldsByMethod: map[string][]StructField{"Echo": {{Name: "Metadata", Type: "string", MapKeyType: "int", IsMap: true}}},
 	}, []string{"Echo"}, "github.com/kokizzu/gotro/W2", "/api")
 	if err == nil || !strings.Contains(err.Error(), "Echo field Metadata") {
-		t.Fatalf("unsupported Goose input field should fail with route context, got %v", err)
+		t.Fatalf("unsupported Goose map key should fail with route context, got %v", err)
 	}
 }

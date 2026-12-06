@@ -50,14 +50,20 @@ reader handles `map[string]string`. Implement the named
 Goose handler functions in the application; W2 does not translate Go business
 logic or GraphQL resolver bodies.
 
-For routes with scalar-only inputs, set `InputBindingsPath` and explicitly
-select them with `InputBindingMethods` to generate route-specific root structs
-and `Bind<Method>Input` functions. The binders parse JSON/form/query values,
-return `false` for malformed present values, and apply path parameters last to
-match Fiber's generated route assignment. Strings, booleans, signed and
-unsigned integers, and floats are supported. Arrays, maps, nested models, and
-custom Go types fail generation with the route and field name; bind those in an
-application handler until the generator supports their Goose representation.
+Set `InputBindingsPath` and explicitly select routes with `InputBindingMethods`
+to generate route-specific root structs and `Bind<Method>Input` functions.
+Binders support scalar strings, booleans, signed and unsigned integers, and
+floats; JSON arrays of strings, signed integers, floats, and booleans; and
+`map[string]string` JSON objects. Malformed present values return `false`;
+scalar body values override query values, and matched
+path parameters apply last to match Fiber. Collection fields are JSON-only for
+now: a collection supplied through query or form data fails binding. Routes
+with string arrays or string maps take an extra caller-owned
+`W2::ParsedRequestInput&` argument. Initialize fresh storage for each bound
+request and keep both it and the source body alive and unchanged while using
+the bound collection strings; numeric and boolean arrays are copied into the
+output root. Nested models, unsupported array or map element types, and
+custom Go types fail generation with route and field context.
 
 Generated handlers receive the `goose-http` request, body, reply, and matched
 router. They can read path values through `W2::RouteParam`, or use
@@ -105,7 +111,7 @@ keeps at most 4096 bytes for debug output. `RequestInputString`,
 `RequestInputBool` apply the same precedence to named scalar fields. They read
 JSON values, URL-encoded form values when the content type is
 `application/x-www-form-urlencoded`, and decoded query parameters. Large
-`uint64` JSON scalar values should use the Go `,string` form. Full typed
+`uint64` JSON scalar values should use the Go `,string` form. Recursive typed
 struct binding and non-JSON array/map binding remain the handler's
 responsibility. For a body with
 several fields, call `ParseRequestInput` once, then use the typed accessor
