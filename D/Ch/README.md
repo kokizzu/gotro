@@ -17,14 +17,15 @@ close the connection so unread bytes cannot be mistaken for the next response.
 
 Native query options support strings, signed and unsigned integer parameters
 from 8 through 64 bits, `Bool`, `Float32`, `Float64`, UTC
-`DateTime`/`DateTime64`, and exact-text `Decimal` scalars and arrays. Decimal
+`DateTime`/`DateTime64`, and exact-text `Decimal` scalars, arrays, and map
+values. Decimal
 parameters preserve supplied fractional digits; the query placeholder provides
 Decimal precision and scale. Other arrays support signed and unsigned
 integers from 8 through 64 bits, `Bool`, `Float32`, `Float64`, `String`, and UTC
 `DateTime`/`DateTime64`. Maps support `String`, signed and unsigned integers
 from 8 through 64 bits, `Bool`, `Float32`, `Float64`, and UTC
 `DateTime`/`DateTime64` values. Map values use ClickHouse expressions matching
-clickhouse-go's native field-dump convention. Decimal maps, other
+clickhouse-go's native field-dump convention. Other
 map key and value types, non-UTC timezone support, TLS,
 compression, connection pooling, other nested columns, and reflection-backed
 ORM behavior have not been ported yet.

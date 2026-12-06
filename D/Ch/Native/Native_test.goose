@@ -44,6 +44,28 @@ fn main() {
     let invalid_decimal_array = Native::ClickHouseNativeParameterDecimalArray("invalid", invalid_decimal_array_values);
     let _, invalid_decimal_array_ok = Native::clickhouse_native_parameter_text(invalid_decimal_array);
     assert(!invalid_decimal_array_ok);
+    var decimal_map_entries: Native::ClickHouseNativeDecimalMapEntry[>..] = [
+        Native::ClickHouseNativeDecimalMapEntry { key: "negative", value: "-12345678901234.5678" },
+        Native::ClickHouseNativeDecimalMapEntry { key: "zero", value: "0.0000" },
+    ];
+    let decimal_map_parameter = Native::ClickHouseNativeParameterDecimalMap("amounts_by_key", decimal_map_entries);
+    let decimal_map_text, decimal_map_ok = Native::clickhouse_native_parameter_text(decimal_map_parameter);
+    assert(decimal_map_ok && decimal_map_text == "map('negative', -12345678901234.5678, 'zero', 0.0000)");
+    var decimal_map_parameters: Native::ClickHouseNativeParameter[>..] = [decimal_map_parameter];
+    let decimal_map_request, decimal_map_request_ok = Native::ClickHouseNativeQueryRequestWithOptions(
+        "SELECT {amounts_by_key:Map(String, Decimal(18, 4))}", 54460, decimal_settings, decimal_map_parameters,
+    );
+    assert(decimal_map_request_ok && find(decimal_map_request, "12345678901234.5678") >= 0);
+    var empty_decimal_map_entries: Native::ClickHouseNativeDecimalMapEntry[>..] = [];
+    let empty_decimal_map_parameter = Native::ClickHouseNativeParameterDecimalMap("empty", empty_decimal_map_entries);
+    let empty_decimal_map_text, empty_decimal_map_ok = Native::clickhouse_native_parameter_text(empty_decimal_map_parameter);
+    assert(empty_decimal_map_ok && empty_decimal_map_text == "map()");
+    var invalid_decimal_map_entries: Native::ClickHouseNativeDecimalMapEntry[>..] = [
+        Native::ClickHouseNativeDecimalMapEntry { key: "invalid", value: "1e2" },
+    ];
+    let invalid_decimal_map = Native::ClickHouseNativeParameterDecimalMap("invalid", invalid_decimal_map_entries);
+    let _, invalid_decimal_map_ok = Native::clickhouse_native_parameter_text(invalid_decimal_map);
+    assert(!invalid_decimal_map_ok);
     let _, empty_decimal_ok = Native::clickhouse_native_parameter_text(
         Native::ClickHouseNativeParameterDecimal("invalid", ""),
     );

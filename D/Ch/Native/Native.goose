@@ -78,6 +78,7 @@ const ClickHouseNativeParameterKindFloat32Array:     u8                         
 const ClickHouseNativeParameterKindFloat32:          u8                                  = 32;
 const ClickHouseNativeParameterKindDecimal:          u8                                  = 33;
 const ClickHouseNativeParameterKindDecimalArray:     u8                                  = 34;
+const ClickHouseNativeParameterKindDecimalMap:       u8                                  = 35;
 const ClickHouseNativeEmptyInt64Values:              i64[0]                              = [];
 const ClickHouseNativeEmptyUInt64Values:             u64[0]                              = [];
 const ClickHouseNativeEmptyInt32Values:              i32[0]                              = [];
@@ -180,6 +181,13 @@ struct ClickHouseNativeUInt16MapEntry {
 
 const ClickHouseNativeEmptyMapEntries: ClickHouseNativeMapEntry[0] = [];
 
+struct ClickHouseNativeDecimalMapEntry {
+    key:   const u8[:],
+    value: const u8[:],
+}
+
+const ClickHouseNativeEmptyDecimalMapEntries: ClickHouseNativeDecimalMapEntry[0] = [];
+
 // ClickHouseNativeSetting carries a text value and Go driver protocol flags.
 // Custom values use ClickHouse's quoted string field-dump encoding.
 struct ClickHouseNativeSetting {
@@ -217,6 +225,7 @@ struct ClickHouseNativeParameter {
     float32_values:       const f32[:]  = ClickHouseNativeEmptyFloat32Values,
     const string_values:        const u8[:][:]                            = ClickHouseNativeEmptyStringValues,
     const decimal_values:       const u8[:][:]                            = ClickHouseNativeEmptyDecimalValues,
+    const decimal_map_entries:  const ClickHouseNativeDecimalMapEntry[:]  = ClickHouseNativeEmptyDecimalMapEntries,
     const map_entries:          const ClickHouseNativeMapEntry[:]         = ClickHouseNativeEmptyMapEntries,
     const int64_map_entries:    const ClickHouseNativeInt64MapEntry[:]    = ClickHouseNativeEmptyInt64MapEntries,
     const uint64_map_entries:   const ClickHouseNativeUInt64MapEntry[:]   = ClickHouseNativeEmptyUInt64MapEntries,
@@ -313,6 +322,16 @@ fn ClickHouseNativeParameterDecimalArray(
 ) -> ClickHouseNativeParameter {
     return ClickHouseNativeParameter {
         key: key, kind: ClickHouseNativeParameterKindDecimalArray, decimal_values: values,
+    };
+}
+
+// Decimal map values are exact text and remain caller-owned through request
+// encoding. The typed SQL placeholder supplies their precision and scale.
+fn ClickHouseNativeParameterDecimalMap(
+    key: const u8[:], entries: const ClickHouseNativeDecimalMapEntry[:],
+) -> ClickHouseNativeParameter {
+    return ClickHouseNativeParameter {
+        key: key, kind: ClickHouseNativeParameterKindDecimalMap, decimal_map_entries: entries,
     };
 }
 
@@ -788,6 +807,17 @@ fn clickhouse_native_parameter_text(parameter: ClickHouseNativeParameter) -> u8[
             output.append(value);
         }
         output.push(']');
+    } else if parameter.kind == ClickHouseNativeParameterKindDecimalMap {
+        output.append("map(");
+        for index in parameter.decimal_map_entries.len {
+            if index > 0 { output.append(", "); }
+            let entry = parameter.decimal_map_entries[index];
+            clickhouse_native_append_parameter_string(output, entry.key);
+            output.append(", ");
+            if !clickhouse_native_decimal_text_valid(entry.value) { return [], false; }
+            output.append(entry.value);
+        }
+        output.push(')');
     }
     else if parameter.kind == ClickHouseNativeParameterKindInt64Array {
         output.push('[');
