@@ -70,9 +70,20 @@ function portFiles() {
 
 async function runTarantoolIntegration() {
   let attempts = 0;
+  let pingCount = 0;
+  let sqlCount = 0;
   const sockets = new Set();
   const greeting = Buffer.alloc(128, 0x20);
-  const response = Buffer.from([0xCE, 0, 0, 0, 10, 0x82, 0x00, 0x00, 0x01, 0xCE, 0, 0, 0, 1, 0x80]);
+  const sqlResponseBody = Buffer.from([0x81, 0x30, 0x91, 0x92, 0x2A, 0xA2, 0x6F, 0x6B]);
+  const responseFrame = (sync, body) => {
+    const syncBytes = Buffer.alloc(4);
+    syncBytes.writeUInt32BE(sync);
+    const payload = Buffer.concat([Buffer.from([0x82, 0x00, 0x00, 0x01, 0xCE]), syncBytes, body]);
+    const prefix = Buffer.alloc(5);
+    prefix[0] = 0xCE;
+    prefix.writeUInt32BE(payload.length, 1);
+    return Buffer.concat([prefix, payload]);
+  };
   const server = net.createServer((socket) => {
     const attempt = attempts++;
     sockets.add(socket);
@@ -82,10 +93,52 @@ async function runTarantoolIntegration() {
       return;
     }
     socket.write(greeting);
-    socket.once('data', () => {
-      if (attempt === 0) socket.destroy();
-      else if (attempt === 1 || attempt === 4) socket.end(response);
-      else socket.destroy();
+    let pending = Buffer.alloc(0);
+    socket.on('data', (chunk) => {
+      pending = Buffer.concat([pending, chunk]);
+      while (pending.length >= 5) {
+        if (pending[0] !== 0xCE) {
+          socket.destroy();
+          return;
+        }
+        const length = pending.readUInt32BE(1);
+        if (length < 9 || length > 67108864) {
+          socket.destroy();
+          return;
+        }
+        if (pending.length < 5 + length) return;
+        const payload = pending.subarray(5, 5 + length);
+        pending = pending.subarray(5 + length);
+        if (payload[0] !== 0x82 || payload[1] !== 0x00 || payload[3] !== 0x01 || payload[4] !== 0xCE) {
+          socket.destroy();
+          return;
+        }
+        const requestType = payload[2];
+        const sync = payload.readUInt32BE(5);
+        if (requestType === 0x40) pingCount++;
+        if (attempt === 0) {
+          socket.destroy();
+          return;
+        }
+        if (requestType === 0x40) {
+          socket.write(responseFrame(sync, Buffer.from([0x80])));
+          continue;
+        }
+        if (requestType === 0x0B) {
+          const body = payload.subarray(9);
+          const query = Buffer.from('SELECT ?');
+          const bind = Buffer.from([0x41, 0x91, 0x07]);
+          if (!body.includes(query) || !body.includes(bind)) {
+            socket.destroy();
+            return;
+          }
+          sqlCount++;
+          socket.write(responseFrame(sync, sqlResponseBody));
+          continue;
+        }
+        socket.destroy();
+        return;
+      }
     });
   });
   await new Promise((resolve, reject) => {
@@ -110,8 +163,8 @@ async function runTarantoolIntegration() {
     for (const socket of sockets) socket.destroy();
     await new Promise((resolve) => server.close(resolve));
   }
-  if (status !== 0 || attempts !== 5) {
-    if (status === 0) console.error(`Expected 5 Tarantool connections, got ${attempts}`);
+  if (status !== 0 || attempts !== 5 || pingCount !== 3 || sqlCount !== 1) {
+    if (status === 0) console.error(`Expected 5 Tarantool connections, 3 pings, and 1 bound SQL query; got ${attempts}, ${pingCount}, and ${sqlCount}`);
     process.exitCode = status || 1;
   }
 }
