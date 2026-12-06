@@ -4,6 +4,14 @@ import L from "../L";
 import os;
 
 fn main() {
+    var cpu_meter = L::CpuMeter { .. };
+    assert(L::PercentCPUFromStat(cpu_meter, "cpu 100 0 30 800 20 0 0 0 90 0\n") == 0.0);
+    assert(L::PercentCPUFromStat(cpu_meter, "cpu 110 0 35 830 25 0 0 0 190 0\n") == 30.0);
+    assert(L::PercentCPUFromStat(cpu_meter, "cpu 1 2\n") == -1.0);
+    var system_cpu_meter = L::CpuMeter { .. };
+    let current_cpu = L::PercentCPU(system_cpu_meter);
+    assert(current_cpu == -1.0 || (current_cpu >= 0.0 && current_cpu <= 100.0));
+
     assert(L::PercentRAMFromMemInfo("MemFree: 10 kB\nMemAvailable: 25 kB\nMemTotal: 100 kB\n") == 75.0);
     assert(L::PercentRAMFromMemInfo("MemTotal: 100 kB\n") == -1.0);
     assert(L::PercentRAMFromMemInfo("MemTotal: invalid kB\nMemAvailable: 25 kB\n") == -1.0);

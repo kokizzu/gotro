@@ -4,6 +4,13 @@ import os;
 
 namespace L;
 
+root struct CpuMeter {
+    previous_total:   i64 = -1,
+    previous_idle:    i64 = -1,
+    last_call_second: i64 = -1,
+    cached_percent:   f64 = 0.0,
+}
+
 fn FileExists(path: u8[:]) -> bool {
     return file_exists(path) || is_dir(path);
 }
@@ -118,6 +125,60 @@ fn TimeTrack(start_clock_ns: i64, name: u8[:]) -> f64 {
 
 fn LogTrack(start_clock_ns: i64, name: u8[:]) -> f64 {
     return TimeTrack(start_clock_ns, name);
+}
+
+// PercentCPUFromStat computes CPU utilization from Linux aggregate /proc/stat
+// snapshots. A new meter's first snapshot establishes its baseline and returns
+// zero; later samples use the delta since that baseline.
+fn PercentCPUFromStat(meter: CpuMeter&, stat: const u8[:]) -> f64 {
+    let newline = find(stat, "\n");
+    let line = if newline >= 0 { stat[..newline] } else { stat };
+    let fields = words(line);
+    if fields.len < 5 || fields[0] != "cpu" { return -1.0; }
+
+    var total: i64 = 0;
+    var idle:  i64 = 0;
+    var counters = fields.len - 1;
+    if counters > 8 { counters = 8; }
+    for index in counters {
+        let value, ok = parse_int(fields[index + 1]);
+        if !ok || value < 0 { return -1.0; }
+        total += value;
+        if index == 3 || index == 4 { idle += value; }
+    }
+
+    if meter.previous_total < 0 {
+        meter.previous_total = total;
+        meter.previous_idle = idle;
+        return 0.0;
+    }
+
+    let total_delta = total - meter.previous_total;
+    let idle_delta = idle - meter.previous_idle;
+    meter.previous_total = total;
+    meter.previous_idle = idle;
+    if total_delta <= 0 || idle_delta < 0 || idle_delta > total_delta { return -1.0; }
+
+    let total_f: f64 = total_delta;
+    let busy_f:  f64 = total_delta - idle_delta;
+    return busy_f * 100.0 / total_f;
+}
+
+// PercentCPU samples aggregate Linux CPU counters. Keep one CpuMeter per
+// caller because Goose modules do not expose Go-style mutable package globals.
+// Like Gotro's helper, repeated calls in one wall-clock second return the cache.
+fn PercentCPU(meter: CpuMeter&) -> f64 {
+    let now_second = time_ns() / 1000000000;
+    if now_second <= meter.last_call_second { return meter.cached_percent; }
+
+    var stat: u8[>..] = [];
+    if !read_file("/proc/stat", stat) { return -1.0; }
+    let percent = PercentCPUFromStat(meter, stat);
+    if percent >= 0.0 {
+        meter.last_call_second = now_second;
+        meter.cached_percent = percent;
+    }
+    return percent;
 }
 
 fn PercentRAM() -> f64 {
