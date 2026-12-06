@@ -340,6 +340,41 @@ fn main() {
     let _, invalid_marker_msgpack_ok = S::MsgpValueEnd(invalid_marker_msgpack, 0);
     assert(!invalid_marker_msgpack_ok);
 
+    let tree_msgpack: u8[31] = [
+        0x83,
+        0xA4, 'n', 'a', 'm', 'e', 0xA3, 'A', 'd', 'a',
+        0xA5, 'f', 'l', 'a', 'g', 's', 0x93, 0xC3, 0xC2, 0xC0,
+        0xA6, 'n', 'e', 's', 't', 'e', 'd', 0x81, 0xA1, 'n', 0x07,
+    ];
+    let tree, tree_ok = S::MsgpDecodeTree(tree_msgpack);
+    assert(tree_ok && tree.nodes.len == 12 && tree.nodes[0].value.kind == S::MSGP_MAP);
+    let name_node, name_ok = S::MsgpTreeMapValue(tree, 0, "name");
+    assert(name_ok && tree.nodes[name_node].value.kind == S::MSGP_STRING);
+    let name_value = tree.nodes[name_node].value;
+    assert(tree.source[name_value.bytes_start..name_value.bytes_start + name_value.bytes_len] == "Ada");
+    let flags_node, flags_ok = S::MsgpTreeMapValue(tree, 0, "flags");
+    assert(flags_ok && tree.nodes[flags_node].value.kind == S::MSGP_ARRAY);
+    let first_flag, first_flag_ok = S::MsgpTreeChild(tree, flags_node, 0);
+    let last_flag, last_flag_ok = S::MsgpTreeChild(tree, flags_node, 2);
+    assert(first_flag_ok && tree.nodes[first_flag].value.kind == S::MSGP_BOOL && tree.nodes[first_flag].value.boolean);
+    assert(last_flag_ok && tree.nodes[last_flag].value.kind == S::MSGP_NIL);
+    let nested_node, nested_ok = S::MsgpTreeMapValue(tree, 0, "nested");
+    let nested_value, nested_value_ok = S::MsgpTreeMapValue(tree, nested_node, "n");
+    assert(nested_ok && nested_value_ok && tree.nodes[nested_value].value.unsigned == 7);
+    let missing_node, missing_ok = S::MsgpTreeMapValue(tree, 0, "missing");
+    assert(!missing_ok && missing_node == 0);
+    let nested_key_node, nested_key_ok = S::MsgpTreeChild(tree, 0, 4);
+    let nested_key = tree.nodes[nested_key_node].value;
+    assert(nested_key_ok && tree.source[nested_key.bytes_start..nested_key.bytes_start + nested_key.bytes_len] == "nested");
+    let bad_tree_bytes: u8[2] = [0x81, 0xA1];
+    let _, bad_tree_ok = S::MsgpDecodeTree(bad_tree_bytes);
+    assert(!bad_tree_ok);
+    var trailing_tree_bytes: u8[>..] = [];
+    trailing_tree_bytes.append(tree_msgpack);
+    trailing_tree_bytes.push(0);
+    let _, trailing_tree_ok = S::MsgpDecodeTree(trailing_tree_bytes);
+    assert(!trailing_tree_ok);
+
     let positive_value, positive_value_ok = S::MsgpReadValue("\x7F", 0);
     assert(positive_value_ok && positive_value.kind == S::MSGP_UINT && positive_value.unsigned == 127 && positive_value.next == 1);
     let negative_value, negative_value_ok = S::MsgpReadValue("\xFF", 0);

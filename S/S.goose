@@ -33,6 +33,22 @@ struct MsgpValue {
     count:          i64  = 0,
 }
 
+// MsgpNode is one value in a flattened depth-first MessagePack tree. Scalar
+// and byte spans borrow from MsgpTree.source; child nodes occupy contiguous
+// ranges and after_subtree allows constant-time subtree skipping.
+struct MsgpNode {
+    value:         MsgpValue,
+    first_child:   i64 = 0,
+    child_count:   i64 = 0,
+    after_subtree: i64 = 0,
+}
+
+// MsgpTree owns its node index but borrows the encoded source bytes.
+struct MsgpTree {
+    source: const u8[:],
+    nodes:  MsgpNode[>..],
+}
+
 fn StartsWith(value: u8[:], prefix: u8[:]) -> bool {
     return starts_with(value, prefix);
 }
@@ -678,6 +694,96 @@ fn MsgpReadValue(text: const u8[:], offset: i64) -> MsgpValue, bool {
         return value, true;
     }
     return MsgpValue { .. }, false;
+}
+
+// MsgpDecodeTree materializes node relationships for one complete MessagePack
+// value while keeping byte payloads as borrowed spans. Nesting is capped at
+// 64 levels and the tree at one million nodes to bound hostile inputs.
+fn MsgpDecodeTree(text: const u8[:]) -> MsgpTree, bool {
+    if text.len == 0 { return MsgpTree { .. }, false; }
+    var nodes: MsgpNode[>..] = [];
+    let end, ok = msgp_tree_append(text, 0, 0, nodes);
+    if !ok || end != text.len { return MsgpTree { .. }, false; }
+    return MsgpTree { source: text, nodes: nodes }, true;
+}
+
+recursive fn msgp_tree_append(text: const u8[:], offset: i64, depth: i64, nodes: MsgpNode[>..]&) -> i64, bool {
+    if depth > 64 || nodes.len >= 1000000 { return offset, false; }
+    let value, valid = MsgpReadValue(text, offset);
+    if !valid { return offset, false; }
+    if value.kind == MSGP_ARRAY && value.count > 1000000 { return offset, false; }
+    if value.kind == MSGP_MAP && value.count > 500000 { return offset, false; }
+
+    let node_index = nodes.len;
+    let child_count = if value.kind == MSGP_MAP { value.count * 2 }
+        else if value.kind == MSGP_ARRAY { value.count }
+        else { 0 };
+    nodes.push(MsgpNode {
+        value:         value,
+        first_child:   node_index + 1,
+        child_count:   child_count,
+        after_subtree: 0,
+    });
+
+    if value.kind == MSGP_ARRAY {
+        let _, header_end, header_ok = MsgpArrayHeaderAt(text, offset);
+        if !header_ok { return offset, false; }
+        var cursor = header_end;
+        for _ in value.count {
+            let child_end, child_ok = msgp_tree_append(text, cursor, depth + 1, nodes);
+            if !child_ok { return offset, false; }
+            cursor = child_end;
+        }
+        if cursor != value.next { return offset, false; }
+    } else if value.kind == MSGP_MAP {
+        let _, header_end, header_ok = MsgpMapHeaderAt(text, offset);
+        if !header_ok { return offset, false; }
+        var cursor = header_end;
+        for _ in value.count {
+            let key_end, key_ok = msgp_tree_append(text, cursor, depth + 1, nodes);
+            if !key_ok { return offset, false; }
+            let value_end, value_ok = msgp_tree_append(text, key_end, depth + 1, nodes);
+            if !value_ok { return offset, false; }
+            cursor = value_end;
+        }
+        if cursor != value.next { return offset, false; }
+    }
+    nodes[node_index].after_subtree = nodes.len;
+    return value.next, true;
+}
+
+// MsgpTreeChild returns a direct array child, or a map child where each entry
+// is represented by its key followed by its value.
+fn MsgpTreeChild(tree: MsgpTree&, node_index: i64, child_index: i64) -> i64, bool {
+    if node_index < 0 || node_index >= tree.nodes.len { return 0, false; }
+    let parent = tree.nodes[node_index];
+    if child_index < 0 || child_index >= parent.child_count { return 0, false; }
+    var cursor = parent.first_child;
+    for _ in child_index {
+        if cursor < 0 || cursor >= tree.nodes.len { return 0, false; }
+        cursor = tree.nodes[cursor].after_subtree;
+    }
+    if cursor < 0 || cursor >= tree.nodes.len || cursor >= parent.after_subtree { return 0, false; }
+    return cursor, true;
+}
+
+// MsgpTreeMapValue looks up a string key and returns the corresponding node.
+// Other MessagePack key types remain available through MsgpTreeChild.
+fn MsgpTreeMapValue(tree: MsgpTree&, node_index: i64, wanted: const u8[:]) -> i64, bool {
+    if node_index < 0 || node_index >= tree.nodes.len { return 0, false; }
+    let parent = tree.nodes[node_index];
+    if parent.value.kind != MSGP_MAP { return 0, false; }
+    var key_index = parent.first_child;
+    for _ in parent.value.count {
+        if key_index < 0 || key_index >= tree.nodes.len { return 0, false; }
+        let value_index = tree.nodes[key_index].after_subtree;
+        if value_index < 0 || value_index >= tree.nodes.len { return 0, false; }
+        let key = tree.nodes[key_index].value;
+        if key.kind == MSGP_STRING
+            && tree.source[key.bytes_start..key.bytes_start + key.bytes_len] == wanted { return value_index, true; }
+        key_index = tree.nodes[value_index].after_subtree;
+    }
+    return 0, false;
 }
 
 // MsgpArrayItemOffset returns the encoded value offset of one array item.

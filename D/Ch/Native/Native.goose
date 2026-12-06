@@ -22,8 +22,8 @@ const ClickHouseNativeClientWriteInfoRevision:     u64 = 54420;
 
 struct ClickHouseNativeClient {
     socket:     http::Socket,
-    timeout_ms: i64     = 5000,
-    revision:   u64     = 0,
+    timeout_ms: i64 = 5000,
+    revision:   u64 = 0,
     // last_error keeps server detail because http::Error.call is static text.
     last_error: u8[>..] = [],
 }
