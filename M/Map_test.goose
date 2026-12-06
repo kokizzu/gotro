@@ -4,6 +4,7 @@ import dictionary;
 import json;
 import A from "../A";
 import M from "../M";
+import hash from "github.com/kaitk/goose-hash@v0.0.4";
 import S from "../S";
 
 fn pretty_identity(key: u8[:], value: u8[:]) -> u8[:] {

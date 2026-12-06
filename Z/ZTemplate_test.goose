@@ -4,6 +4,7 @@ import A from "../A";
 import L from "../L";
 import M from "../M";
 import Z from "../Z";
+import hash from "github.com/kaitk/goose-hash@v0.0.4";
 import S from "../S";
 
 fn main() {

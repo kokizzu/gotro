@@ -4,6 +4,7 @@ import A from "../A";
 import D from "../D";
 import M from "../M";
 import S from "../S";
+import hash from "github.com/kaitk/goose-hash@v0.0.4";
 import json;
 import os;
 

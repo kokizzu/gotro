@@ -2,8 +2,10 @@ import std;
 import binary;
 import dictionary;
 import os;
+import base64;
 import A from "../A";
 import json;
+import hash from "github.com/kaitk/goose-hash@v0.0.4";
 
 namespace S;
 
@@ -1468,6 +1470,13 @@ fn RandomPassword(length: i64) -> u8[>..] {
         }
     }
     return result;
+}
+
+fn HashPassword(password: const u8[:]) -> u8[>..] {
+    let digest = hash::sha256(password);
+    var encoded: u8[>..] = [];
+    base64::encode(encoded, digest);
+    return encoded;
 }
 
 fn PascalCase(value: u8[:]) -> u8[>..] {

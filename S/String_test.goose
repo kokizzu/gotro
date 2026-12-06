@@ -2,6 +2,7 @@ import std;
 import A from "../A";
 import json;
 import M from "../M";
+import hash from "github.com/kaitk/goose-hash@v0.0.4";
 import S from "../S";
 
 fn main() {

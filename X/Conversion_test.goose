@@ -6,6 +6,7 @@ import F from "../F";
 import I from "../I";
 import json;
 import math;
+import hash from "github.com/kaitk/goose-hash@v0.0.4";
 import S from "../S";
 import X from "../X";
 
