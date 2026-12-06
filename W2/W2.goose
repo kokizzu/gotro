@@ -5,6 +5,7 @@ import hash from "github.com/kaitk/goose-hash@v0.0.4";
 import http from "github.com/kaitk/goose-http@v0.5.10";
 import M from "../M";
 import S from "../S";
+import X from "../X";
 
 namespace W2;
 
@@ -170,6 +171,14 @@ fn RequestQuery(req: const http::Request&, name: const u8[:]) -> u8[>..] {
     var value: u8[>..] = [];
     guard http::decode(raw, value, true) else { return []; }
     return value;
+}
+
+fn RequestQueryInt(req: const http::Request&, name: const u8[:]) -> i64 {
+    return X::ToI(RequestQuery(req, name));
+}
+
+fn RequestQueryFloat(req: const http::Request&, name: const u8[:]) -> f64 {
+    return X::ToF(RequestQuery(req, name));
 }
 
 fn append_cookie_value(field: const u8[:], name: const u8[:], output: u8[>..]&) -> bool {

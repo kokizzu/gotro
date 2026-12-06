@@ -63,6 +63,8 @@ accepts the connection's TLS state explicitly because the parsed `goose-http`
 request does not retain it; it also honors the legacy exact
 `X-Forwarded-Proto: https` check. `RequestHostURL` combines that scheme with
 the request authority.
+`RequestQuery` returns a decoded string; `RequestQueryInt` and
+`RequestQueryFloat` provide the legacy query-only numeric conversions.
 `RequestRawBody` takes the configured required-header-route flag and otherwise
 keeps at most 4096 bytes for debug output. `RequestInputString`,
 `RequestInputInt`, `RequestInputUint`, `RequestInputFloat`, and

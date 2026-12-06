@@ -3,8 +3,12 @@ import hash from "github.com/kaitk/goose-hash@v0.0.4";
 import http from "github.com/kaitk/goose-http@v0.5.10";
 import json;
 import A from "../A";
+import B from "../B";
+import F from "../F";
+import I from "../I";
 import M from "../M";
 import S from "../S";
+import X from "../X";
 import W2 from "../W2";
 
 fn CountOccurrences(text: const u8[:], needle: const u8[:]) -> i64 {
@@ -56,6 +60,12 @@ fn main() {
     let escaped_path_req, escaped_path_status = http::parse("GET /files/a%2Fb?x=a%2Bb HTTP/1.1\r\nHost: example.test\r\n\r\n");
     assert(escaped_path_status == 200);
     assert(W2::RequestURL(escaped_path_req) == "/files/a%2Fb?x=a%2Bb");
+    let typed_query_req, typed_query_status = http::parse("GET /items?count=2.5&ratio=1.25&invalid=wat HTTP/1.1\r\nHost: example.test\r\n\r\n");
+    assert(typed_query_status == 200);
+    assert(W2::RequestQueryInt(typed_query_req, "count") == 2);
+    assert(W2::RequestQueryFloat(typed_query_req, "ratio") == 1.25);
+    assert(W2::RequestQueryInt(typed_query_req, "invalid") == 0);
+    assert(W2::RequestQueryFloat(typed_query_req, "missing") == 0.0);
 
     let metadata_req, metadata_status = http::parse("GET /users?sessionToken=query+token&outputFormat=json&debug=TRUE HTTP/1.1\r\nHost: api.example.test\r\nUser-Agent: W2Test/1\r\nCookie: sid=cookie-token\r\nX-Api-Key: signed\r\n\r\n");
     assert(metadata_status == 200);
