@@ -115,6 +115,12 @@ fn main() {
     assert(metadata_context.Debug && metadata_context.RawBody.len == 0);
     assert(metadata_context.Header == "signed");
     assert(metadata_context.Host == "https://api.example.test");
+    assert(metadata_context.StartedAtNs > 0);
+    assert(W2::RequestLatency(metadata_context) >= 0.0);
+    var latency_context = W2::RequestContext { .. };
+    latency_context.StartedAtNs = clock_ns() - 2000000000;
+    let elapsed_seconds = W2::RequestLatency(latency_context);
+    assert(elapsed_seconds >= 2.0 && elapsed_seconds < 3.0);
     let raw_req, raw_status = http::parse("POST /webhook HTTP/1.1\r\nHost: api.example.test\r\n\r\n");
     assert(raw_status == 200);
     let route_context_config = W2::RequestContextConfig {

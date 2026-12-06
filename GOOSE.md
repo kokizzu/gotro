@@ -111,6 +111,10 @@ peer address from the server adapter and only trusts `X-Forwarded-For` or
 `X-Real-IP` when the caller enables forwarding-header trust; it uses the first
 forwarded address and falls back to the peer address, then `0.0.0.0`.
 
+`BuildRequestContext` records a monotonic nanosecond start value on the
+caller-owned context. `RequestLatency` converts the elapsed interval to seconds,
+matching `RequestCommon.Latency` without depending on wall-clock adjustments.
+
 ### Tarantool DML parity
 
 Goose `D/Tt` now encodes and sends Tarantool IProto select, insert, replace,

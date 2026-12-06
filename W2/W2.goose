@@ -100,6 +100,7 @@ root struct RequestContext {
     UserAgent:    u8[>..] = [],
     IpAddress:    u8[>..] = [],
     OutputFormat: u8[>..] = [],
+    StartedAtNs:  i64,
     Now:          i64,
     Debug:        bool,
     Header:       u8[>..] = [],
@@ -1154,6 +1155,7 @@ fn RequestHostURL(req: const http::Request&, transport_tls: bool) -> u8[>..] {
 // RequestCommon. The caller supplies transport peer/TLS and app policy;
 // parsed bodies are read once, and uploads/tracing remain adapter-owned.
 fn BuildRequestContext(req: const http::Request&, body: const u8[:], config: RequestContextConfig, context: RequestContext&) {
+    context.StartedAtNs = clock_ns();
     var input = ParsedRequestInput { .. };
     ParseRequestInput(req, body, input);
     let debug = RequestDebug(req, input) || config.ForceDebug;
@@ -1169,6 +1171,15 @@ fn BuildRequestContext(req: const http::Request&, body: const u8[:], config: Req
     if has_header { context.Header = str(header); }
     context.RawBody = RequestRawBody(body, debug, config.RequiredHeaderRoute);
     context.Host = RequestHostURL(req, config.TransportTLS);
+}
+
+// RequestLatency reports elapsed request time in seconds, matching
+// RequestCommon.Latency. BuildRequestContext initializes the monotonic start.
+fn RequestLatency(context: const RequestContext&) -> f64 {
+    if context.StartedAtNs <= 0 { return 0.0; }
+    let elapsed_ns = clock_ns() - context.StartedAtNs;
+    if elapsed_ns <= 0 { return 0.0; }
+    return elapsed_ns / 1000000000.0;
 }
 
 // RequestIsAjax preserves W.Context.IsAjax: it reports whether the request
