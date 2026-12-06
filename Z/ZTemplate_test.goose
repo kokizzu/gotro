@@ -35,6 +35,14 @@ fn main() {
     bool_values.insert("enabled", true);
     let typed_chain = Z::FromString("enabled=#{enabled}");
     assert(Z::ByteBuffer(typed_chain, bool_values) == "enabled=true");
+    var mixed_values = dictionary<const u8[:], Z::TemplateValue> {};
+    mixed_values.insert("name", Z::ValueString("Tzuyu"));
+    mixed_values.insert("signed", Z::ValueInt(-42));
+    mixed_values.insert("unsigned", Z::ValueUint(18446744073709551615));
+    mixed_values.insert("ratio", Z::ValueFloat(1.25));
+    mixed_values.insert("enabled", Z::ValueBool(true));
+    mixed_values.insert("empty", Z::ValueNull());
+    assert(Z::Render("#{name} #{signed} #{unsigned} #{ratio} #{enabled} #{empty}", mixed_values) == "Tzuyu -42 18446744073709551615 1.25 true ");
     assert(Z::Render("#{this_key_is_longer_than_the_supported_thirty_two_character_limit}", values) == "#{this_key_is_longer_than_the_supported_thirty_two_character_limit}");
     assert(Z::Render("literal {name} and broken {/*name*/x}", values) == "literal {name} and broken {/*name*/x}");
     var memory_chain = Z::FromString("hello #{name}");
@@ -85,6 +93,9 @@ fn main() {
     assert(L::CreateFile(path, "count #{count}"));
     let int_file_result, int_file_ok = Z::RenderFile(path, int_values);
     assert(int_file_ok && int_file_result == "count -42");
+    assert(L::CreateFile(path, "#{name} is #{enabled}"));
+    let mixed_file_result, mixed_file_ok = Z::RenderFile(path, mixed_values);
+    assert(mixed_file_ok && mixed_file_result == "Tzuyu is true");
     assert(delete_file(path));
     let failed_reload, failed_reload_ok = Z::Reload(reloaded_chain);
     assert(!failed_reload_ok && Z::Str(failed_reload, values) == "bye Tzuyu");

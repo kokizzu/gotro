@@ -26,6 +26,45 @@ struct TemplateChain {
     cache:         u8[>..],
 }
 
+const TemplateValueKindNull:   i64 = 0;
+const TemplateValueKindString: i64 = 1;
+const TemplateValueKindInt:    i64 = 2;
+const TemplateValueKindUint:   i64 = 3;
+const TemplateValueKindFloat:  i64 = 4;
+const TemplateValueKindBool:   i64 = 5;
+
+struct TemplateValue {
+    kind:           i64         = TemplateValueKindNull,
+    string_value:   const u8[:] = "",
+    signed_value:   i64         = 0,
+    unsigned_value: u64         = 0,
+    float_value:    f64         = 0.0,
+    bool_value:     bool        = false,
+}
+
+fn ValueNull() -> TemplateValue { return TemplateValue {}; }
+
+// ValueString borrows its input; keep the source bytes alive through rendering.
+fn ValueString(value: const u8[:]) -> TemplateValue {
+    return TemplateValue { kind: TemplateValueKindString, string_value: value };
+}
+
+fn ValueInt(value: i64) -> TemplateValue {
+    return TemplateValue { kind: TemplateValueKindInt, signed_value: value };
+}
+
+fn ValueUint(value: u64) -> TemplateValue {
+    return TemplateValue { kind: TemplateValueKindUint, unsigned_value: value };
+}
+
+fn ValueFloat(value: f64) -> TemplateValue {
+    return TemplateValue { kind: TemplateValueKindFloat, float_value: value };
+}
+
+fn ValueBool(value: bool) -> TemplateValue {
+    return TemplateValue { kind: TemplateValueKindBool, bool_value: value };
+}
+
 extern fn gotro_z_file_mtime_ns(path: const u8[:], modified_ns: i64&) -> i32;
 
 fn FromString(template: u8[:]) -> TemplateChain {
@@ -247,6 +286,14 @@ fn template_value_to_text(value: i64) -> u8[>..] { return X::ToS(value); }
 fn template_value_to_text(value: u64) -> u8[>..] { return X::ToS(value); }
 fn template_value_to_text(value: f64) -> u8[>..] { return X::ToS(value); }
 fn template_value_to_text(value: bool) -> u8[>..] { return X::ToS(value); }
+fn template_value_to_text(value: TemplateValue) -> u8[>..] {
+    if value.kind == TemplateValueKindString { return str(value.string_value); }
+    if value.kind == TemplateValueKindInt { return X::ToS(value.signed_value); }
+    if value.kind == TemplateValueKindUint { return X::ToS(value.unsigned_value); }
+    if value.kind == TemplateValueKindFloat { return X::ToS(value.float_value); }
+    if value.kind == TemplateValueKindBool { return X::ToS(value.bool_value); }
+    return [];
+}
 
 fn marker_at(template: u8[:], start: i64) -> i64, i64, i64, bool {
     var kind = 0;
