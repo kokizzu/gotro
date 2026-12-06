@@ -168,6 +168,34 @@ fn main() {
     let plain_json_words_bad = S::JsonToStrArr("[");
     assert(A::StringListLen(plain_json_words_bad) == 0);
 
+    var json_tree = S::JsonTree { .. };
+    let json_tree_ok = S::JsonParseTree(json_tree, "{\"user\":{\"name\":\"Ada\\nLovelace\",\"active\":true,\"score\":9.5,\"count\":7,\"tags\":[\"math\",\"code\"]},\"empty\":[],\"nothing\":null}");
+    assert(json_tree_ok && S::JsonTreeError(json_tree).len == 0);
+    let json_root = S::JsonTreeRoot(json_tree);
+    let json_user = S::JsonTreeMember(json_root, "user");
+    let json_name = S::JsonTreeMember(json_user, "name");
+    let json_name_text, json_name_ok = S::JsonTreeAsString(json_name);
+    let json_active, json_active_ok = S::JsonTreeAsBool(S::JsonTreeMember(json_user, "active"));
+    let json_score, json_score_ok = S::JsonTreeAsFloat(S::JsonTreeMember(json_user, "score"));
+    let json_count, json_count_ok = S::JsonTreeAsInt(S::JsonTreeMember(json_user, "count"));
+    assert(json_name_ok && json_name_text == "Ada\nLovelace");
+    assert(json_active_ok && json_active && json_score_ok && json_score == 9.5);
+    assert(json_count_ok && json_count == 7);
+    let json_tags = S::JsonTreeMember(json_user, "tags");
+    var decoded_tags = A::NewStringList();
+    if json_tags {
+        json::each(json_tags) { item =>
+            let tag, tag_ok = S::JsonTreeAsString(item);
+            assert(tag_ok);
+            A::StringListPush(decoded_tags, tag);
+        };
+    }
+    assert(A::StringListLen(decoded_tags) == 2 && A::StringListAt(decoded_tags, 1) == "code");
+    assert(!S::JsonTreeMember(json_root, "missing"));
+    var invalid_json_tree = S::JsonTree { .. };
+    let invalid_json_tree_ok = S::JsonParseTree(invalid_json_tree, "{\"broken\":");
+    assert(!invalid_json_tree_ok && S::JsonTreeError(invalid_json_tree).len > 0 && !S::JsonTreeRoot(invalid_json_tree));
+
     var string_map = dictionary<const u8[:], const u8[:]> {};
     M::Put(string_map, "quote\"", "line\nslash\\");
     M::Put(string_map, "unicode", "世界");

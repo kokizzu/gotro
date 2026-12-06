@@ -49,6 +49,15 @@ struct MsgpTree {
     nodes:  MsgpNode[>..],
 }
 
+// JsonTree owns Goose's parsed JSON node arena and decoded escape storage;
+// unescaped string spans continue to borrow from source.
+root struct JsonTree {
+    source:  const u8[:]     = "",
+    nodes:   json::Node[>..] = [],
+    decoded: u8[>..]         = [],
+    error:   u8[>..]         = [],
+}
+
 fn StartsWith(value: u8[:], prefix: u8[:]) -> bool {
     return starts_with(value, prefix);
 }
@@ -277,6 +286,51 @@ fn AsU(value: u8[:]) -> u64, bool {
     let parsed, ok = parse_int(value, 10);
     if !ok { return 0, false; }
     return parsed as! u64, true;
+}
+
+// JsonParseTree parses RFC 8259 JSON into Goose's dynamic document tree. Parse
+// once per JsonTree; the caller keeps the owner alive while using node spans.
+fn JsonParseTree(tree: JsonTree&, text: const u8[:]) -> bool {
+    if tree.nodes.len > 0 || tree.decoded.len > 0 || tree.error.len > 0 {
+        tree.error.append("JsonTree can only be parsed once");
+        return false;
+    }
+    tree.source = text;
+    let root, parse_error = json::parse(text, tree.nodes, tree.decoded);
+    if !root || parse_error.len > 0 {
+        tree.error.append(parse_error);
+        return false;
+    }
+    return true;
+}
+
+fn JsonTreeRoot(tree: JsonTree&) -> json::Node? {
+    if tree.error.len > 0 || tree.nodes.len == 0 { return null; }
+    return tree.nodes[0];
+}
+
+fn JsonTreeMember(parent: json::Node?, key: const u8[:]) -> json::Node? {
+    return json::member(parent, key);
+}
+
+fn JsonTreeAsString(value: json::Node?) -> const u8[:], bool {
+    return json::as_string(value);
+}
+
+fn JsonTreeAsInt(value: json::Node?) -> i64, bool {
+    return json::as_i64(value);
+}
+
+fn JsonTreeAsFloat(value: json::Node?) -> f64, bool {
+    return json::as_f64(value);
+}
+
+fn JsonTreeAsBool(value: json::Node?) -> bool, bool {
+    return json::as_bool(value);
+}
+
+fn JsonTreeError(tree: JsonTree&) -> const u8[:] {
+    return tree.error;
 }
 
 fn JsonAsIntArr(text: u8[:]) -> i64[>..], bool {
