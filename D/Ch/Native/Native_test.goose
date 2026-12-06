@@ -12,6 +12,15 @@ import Native from "../Native";
 import T from "../../../T";
 
 fn main() {
+    var float32_map_entries: Native::ClickHouseNativeFloat32MapEntry[>..] = [];
+    float32_map_entries.push(Native::ClickHouseNativeFloat32MapEntry { key: "fraction", value: 0.1 });
+    float32_map_entries.push(Native::ClickHouseNativeFloat32MapEntry { key: "low_fixed", value: 0.0001 });
+    float32_map_entries.push(Native::ClickHouseNativeFloat32MapEntry { key: "high_fixed", value: 999999.0 });
+    float32_map_entries.push(Native::ClickHouseNativeFloat32MapEntry { key: "large", value: 1.0e6 });
+    float32_map_entries.push(Native::ClickHouseNativeFloat32MapEntry { key: "tiny", value: 1.0e-5 });
+    let float32_map_parameter = Native::ClickHouseNativeParameterFloat32Map("mapping", float32_map_entries);
+    let float32_map_text, float32_map_ok = Native::clickhouse_native_parameter_text(float32_map_parameter);
+    assert(float32_map_ok && float32_map_text == "map('fraction', 0.1, 'low_fixed', 0.0001, 'high_fixed', 999999, 'large', 1e+06, 'tiny', 1e-05)");
     let zero = Native::ClickHouseVarUInt(0);
     assert(zero.len == 1 && zero[0] == 0);
     let one_byte = Native::ClickHouseVarUInt(127);
@@ -445,6 +454,12 @@ fn main() {
     );
     assert(float64_map_request_ok && find(float64_map_request, "SELECT {mapping:Map(String,Float64)}") >= 0);
     assert(find(float64_map_request, "'map(\\'fraction\\', -0.5, \\'large\\', 1e+06)'") >= 0);
+    var float32_map_parameters: Native::ClickHouseNativeParameter[>..] = [float32_map_parameter];
+    let float32_map_request, float32_map_request_ok = Native::ClickHouseNativeQueryRequestWithOptions(
+        "SELECT {mapping:Map(String,Float32)}", 54460, no_settings, float32_map_parameters,
+    );
+    assert(float32_map_request_ok && find(float32_map_request, "SELECT {mapping:Map(String,Float32)}") >= 0);
+    assert(find(float32_map_request, "'map(\\'fraction\\', 0.1, \\'low_fixed\\', 0.0001, \\'high_fixed\\', 999999, \\'large\\', 1e+06, \\'tiny\\', 1e-05)'") >= 0);
     var int32_map_entries: Native::ClickHouseNativeInt32MapEntry[>..] = [];
     int32_map_entries.push(Native::ClickHouseNativeInt32MapEntry { key: "min", value: -2147483648 });
     int32_map_entries.push(Native::ClickHouseNativeInt32MapEntry { key: "max", value: 2147483647 });

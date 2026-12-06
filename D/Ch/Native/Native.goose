@@ -72,6 +72,7 @@ const ClickHouseNativeParameterKindInt8Map:          u8                         
 const ClickHouseNativeParameterKindUInt8Map:         u8                                 = 26;
 const ClickHouseNativeParameterKindInt16Map:         u8                                 = 27;
 const ClickHouseNativeParameterKindUInt16Map:        u8                                 = 28;
+const ClickHouseNativeParameterKindFloat32Map:       u8                                 = 29;
 const ClickHouseNativeEmptyInt64Values:              i64[0]                             = [];
 const ClickHouseNativeEmptyUInt64Values:             u64[0]                             = [];
 const ClickHouseNativeEmptyInt32Values:              i32[0]                             = [];
@@ -93,6 +94,7 @@ const ClickHouseNativeEmptyInt8MapEntries:           ClickHouseNativeInt8MapEntr
 const ClickHouseNativeEmptyUInt8MapEntries:          ClickHouseNativeUInt8MapEntry[0]   = [];
 const ClickHouseNativeEmptyInt16MapEntries:          ClickHouseNativeInt16MapEntry[0]   = [];
 const ClickHouseNativeEmptyUInt16MapEntries:         ClickHouseNativeUInt16MapEntry[0]  = [];
+const ClickHouseNativeEmptyFloat32MapEntries:        ClickHouseNativeFloat32MapEntry[0] = [];
 
 struct ClickHouseNativeDateTimeValue {
     unix_seconds: i64,
@@ -125,6 +127,11 @@ struct ClickHouseNativeBoolMapEntry {
 struct ClickHouseNativeFloat64MapEntry {
     key:   const u8[:],
     value: f64,
+}
+
+struct ClickHouseNativeFloat32MapEntry {
+    key:   const u8[:],
+    value: f32,
 }
 
 struct ClickHouseNativeInt32MapEntry {
@@ -204,6 +211,7 @@ struct ClickHouseNativeParameter {
     const uint8_map_entries:   const ClickHouseNativeUInt8MapEntry[:]   = ClickHouseNativeEmptyUInt8MapEntries,
     const int16_map_entries:   const ClickHouseNativeInt16MapEntry[:]   = ClickHouseNativeEmptyInt16MapEntries,
     const uint16_map_entries:  const ClickHouseNativeUInt16MapEntry[:]  = ClickHouseNativeEmptyUInt16MapEntries,
+    const float32_map_entries: const ClickHouseNativeFloat32MapEntry[:] = ClickHouseNativeEmptyFloat32MapEntries,
     const datetime_values:     const ClickHouseNativeDateTimeValue[:]   = ClickHouseNativeEmptyDateTimeValues,
 }
 
@@ -407,6 +415,17 @@ fn ClickHouseNativeParameterFloat64Map(
     };
 }
 
+// ClickHouseNativeParameterFloat32Map formats a Map(String, Float32) parameter.
+fn ClickHouseNativeParameterFloat32Map(
+    key: const u8[:], entries: const ClickHouseNativeFloat32MapEntry[:],
+) -> ClickHouseNativeParameter {
+    return ClickHouseNativeParameter {
+        key:                 key,
+        kind:                ClickHouseNativeParameterKindFloat32Map,
+        float32_map_entries: entries,
+    };
+}
+
 // ClickHouseNativeParameterInt32Map formats a Map(String, Int32) parameter.
 fn ClickHouseNativeParameterInt32Map(
     key: const u8[:], entries: const ClickHouseNativeInt32MapEntry[:],
@@ -538,6 +557,85 @@ fn clickhouse_native_float_text(value: f64) -> u8[>..] {
     if last > first + 1 {
         output.push('.');
         output.append(digits[first + 1..last]);
+    }
+    output.push('e');
+    if exponent >= 0 {
+        output.push('+');
+        format_int(output, exponent, 10, 2, '0');
+    } else {
+        output.push('-');
+        format_int(output, -exponent, 10, 2, '0');
+    }
+    return output;
+}
+
+// clickhouse_native_float32_text keeps Goose's shortest f32 decimal spelling,
+// then matches fmt.Sprint's fixed/scientific threshold and exponent width.
+fn clickhouse_native_float32_text(value: f32) -> u8[>..] {
+    let plain = str(value);
+    if plain == "NaN" || plain == "+Inf" || plain == "-Inf" {
+        var special: u8[>..] = [];
+        special.append(plain);
+        return special;
+    }
+
+    let negative = plain.len > 0 && plain[0] == '-';
+    let body = if negative { plain[1..] } else { plain };
+    var explicit_exponent = 0;
+    var mantissa = body;
+    var exponent_mark = find(body, "e");
+    if exponent_mark < 0 { exponent_mark = find(body, "E"); }
+    if exponent_mark >= 0 {
+        let parsed_exponent, exponent_ok = parse_int(body[exponent_mark + 1..]);
+        if !exponent_ok {
+            var unchanged: u8[>..] = [];
+            unchanged.append(plain);
+            return unchanged;
+        }
+        explicit_exponent = parsed_exponent;
+        mantissa = body[..exponent_mark];
+    }
+
+    let decimal = find(mantissa, ".");
+    let integer_digits = if decimal < 0 { mantissa.len } else { decimal };
+    var digits: u8[>..] = [];
+    for byte in mantissa { if byte != '.' { digits.push(byte); } }
+    var first = 0;
+    while first < digits.len && digits[first] == '0' { first += 1; }
+    if first == digits.len {
+        var zero: u8[>..] = [];
+        if negative { zero.push('-'); }
+        zero.push('0');
+        return zero;
+    }
+
+    var last = digits.len;
+    while last > first + 1 && digits[last - 1] == '0' { last -= 1; }
+    let significant = digits[first..last];
+    let decimal_position = integer_digits + explicit_exponent - first;
+    let exponent = decimal_position - 1;
+    var output: u8[>..] = [];
+    if negative { output.push('-'); }
+    if exponent >= -4 && exponent < 6 {
+        if decimal_position <= 0 {
+            output.append("0.");
+            for _ in 0..(0 - decimal_position) { output.push('0'); }
+            output.append(significant);
+        } else if decimal_position >= significant.len {
+            output.append(significant);
+            for _ in significant.len..decimal_position { output.push('0'); }
+        } else {
+            output.append(significant[..decimal_position]);
+            output.push('.');
+            output.append(significant[decimal_position..]);
+        }
+        return output;
+    }
+
+    output.push(significant[0]);
+    if significant.len > 1 {
+        output.push('.');
+        output.append(significant[1..]);
     }
     output.push('e');
     if exponent >= 0 {
@@ -741,6 +839,15 @@ fn clickhouse_native_parameter_text(parameter: ClickHouseNativeParameter) -> u8[
             clickhouse_native_append_parameter_string(output, parameter.uint16_map_entries[index].key);
             output.append(", ");
             format_uint(output, parameter.uint16_map_entries[index].value);
+        }
+        output.push(')');
+    } else if parameter.kind == ClickHouseNativeParameterKindFloat32Map {
+        output.append("map(");
+        for index in parameter.float32_map_entries.len {
+            if index > 0 { output.append(", "); }
+            clickhouse_native_append_parameter_string(output, parameter.float32_map_entries[index].key);
+            output.append(", ");
+            output.append(clickhouse_native_float32_text(parameter.float32_map_entries[index].value));
         }
         output.push(')');
     } else if parameter.kind == ClickHouseNativeParameterKindBoolMap {
