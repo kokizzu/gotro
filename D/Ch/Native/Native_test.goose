@@ -98,7 +98,9 @@ fn main() {
         Native::ClickHouseNativeSetting { key: "custom_label", value: "O'Neil", important: false, custom: true },
     ];
     var parameters: Native::ClickHouseNativeParameter[>..] = [
-        Native::ClickHouseNativeParameter { key: "name", value: "O'Neil" },
+        Native::ClickHouseNativeParameter {
+            key: "name", value: "O'Neil",
+        },
     ];
     let request_with_options, request_with_options_ok = Native::ClickHouseNativeQueryRequestWithOptions(
         "SELECT {name:String}", 54460, settings, parameters,
@@ -190,6 +192,18 @@ fn main() {
         "SELECT {timestamp:DateTime64(3)}", 54460, no_settings, datetime_parameters,
     );
     assert(datetime_request_ok && find(datetime_request, "1970-01-01 00:00:00.123") >= 0);
+    var signed_array_values: i64[>..] = [-42, 0, 31];
+    let signed_array_parameter = Native::ClickHouseNativeParameterInt64Array("signed_array", signed_array_values);
+    let signed_array_text, signed_array_ok = Native::clickhouse_native_parameter_text(signed_array_parameter);
+    assert(signed_array_ok && signed_array_text == "[-42, 0, 31]");
+    var unsigned_array_values: u64[>..] = [0, 18446744073709551615];
+    let unsigned_array_parameter = Native::ClickHouseNativeParameterUInt64Array("unsigned_array", unsigned_array_values);
+    let unsigned_array_text, unsigned_array_ok = Native::clickhouse_native_parameter_text(unsigned_array_parameter);
+    assert(unsigned_array_ok && unsigned_array_text == "[0, 18446744073709551615]");
+    var empty_signed_array: i64[>..] = [];
+    let empty_array_parameter = Native::ClickHouseNativeParameterInt64Array("empty_array", empty_signed_array);
+    let empty_array_text, empty_array_ok = Native::clickhouse_native_parameter_text(empty_array_parameter);
+    assert(empty_array_ok && empty_array_text == "[]");
     let invalid_scale_parameter = Native::ClickHouseNativeParameterDateTimeUTC("invalid_scale", 0, 0, 2);
     let _, invalid_scale_ok = Native::clickhouse_native_parameter_text(invalid_scale_parameter);
     assert(!invalid_scale_ok);
