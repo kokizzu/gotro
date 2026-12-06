@@ -107,6 +107,12 @@ fn Uint64(row: pg::Row, index: i64) -> u64, bool {
     if pg::is_null(row, index) { return 0, false; }
     return parse_uint(pg::text(row, index), 10);
 }
+// Int64 reads a signed integer from PostgreSQL's text result format. It
+// returns false for NULL, malformed text, or overflow.
+fn Int64(row: pg::Row, index: i64) -> i64, bool {
+    if pg::is_null(row, index) { return 0, false; }
+    return parse_int(pg::text(row, index));
+}
 fn Bool(row: pg::Row, index: i64) -> bool { return pg::boolean(row, index); }
 fn Text(row: pg::Row, index: i64) -> const u8[:] { return pg::text(row, index); }
 fn Bytes(row: pg::Row, index: i64) -> const u8[:] { return pg::bytes(row, index); }

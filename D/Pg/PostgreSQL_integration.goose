@@ -35,7 +35,7 @@ fn main() {
     var positive_infinity = 0.0;
     var negative_infinity = 0.0;
     var nan = 0.0;
-    let sql = "SELECT $1::bigint AS answer, $2::float8 AS ratio, $3::float8 AS positive_infinity, $4::float8 AS negative_infinity, $5::float8 AS nan, 18446744073709551615::numeric AS uint_max, -1::numeric AS negative_uint, 18446744073709551616::numeric AS uint_overflow, NULL::numeric AS null_uint, $6::numeric AS bound_uint64";
+    let sql = "SELECT $1::bigint AS answer, $2::float8 AS ratio, $3::float8 AS positive_infinity, $4::float8 AS negative_infinity, $5::float8 AS nan, 18446744073709551615::numeric AS uint_max, -1::numeric AS negative_uint, 18446744073709551616::numeric AS uint_overflow, NULL::numeric AS null_uint, $6::numeric AS bound_uint64, 9223372036854775807::numeric AS int64_max, -9223372036854775808::numeric AS int64_min, 9223372036854775808::numeric AS int64_overflow, NULL::numeric AS null_int64";
     var uint_max: u64 = 0;
     var uint_max_ok = false;
     var negative_uint_ok = true;
@@ -43,8 +43,14 @@ fn main() {
     var null_uint_ok = true;
     var bound_uint64: u64 = 0;
     var bound_uint64_ok = false;
+    var int64_max: i64 = 0;
+    var int64_max_ok = false;
+    var int64_min: i64 = 0;
+    var int64_min_ok = false;
+    var int64_overflow_ok = true;
+    var null_int64_ok = true;
     let row_count, query_errors = Pg::Query(adapter, sql, params) { row =>
-        assert(Pg::FieldCount(row) == 10);
+        assert(Pg::FieldCount(row) == 14);
         assert(!Pg::IsNull(row, 0));
         answer = Pg::Int(row, 0);
         ratio = Pg::Float64(row, 1);
@@ -60,12 +66,22 @@ fn main() {
         null_uint_ok = null_uint_valid;
         assert(Pg::IsNull(row, 8));
         bound_uint64, bound_uint64_ok = Pg::Uint64(row, 9);
+        int64_max, int64_max_ok = Pg::Int64(row, 10);
+        int64_min, int64_min_ok = Pg::Int64(row, 11);
+        let _, int64_overflow_valid = Pg::Int64(row, 12);
+        let _, null_int64_valid = Pg::Int64(row, 13);
+        int64_overflow_ok = int64_overflow_valid;
+        null_int64_ok = null_int64_valid;
+        assert(Pg::IsNull(row, 13));
         rows_seen++;
     };
     assert(query_errors.len == 0 && row_count == 1 && rows_seen == 1 && answer == 42 && ratio == 1.25);
     assert(uint_max_ok && uint_max == 18446744073709551615);
     assert(!negative_uint_ok && !uint_overflow_ok && !null_uint_ok);
     assert(bound_uint64_ok && bound_uint64 == 18446744073709551615);
+    assert(int64_max_ok && int64_max == 9223372036854775807);
+    assert(int64_min_ok && int64_min == -9223372036854775808);
+    assert(!int64_overflow_ok && !null_int64_ok);
     assert(positive_infinity / 2.0 == positive_infinity);
     assert(negative_infinity / 2.0 == negative_infinity);
     assert(nan != nan);

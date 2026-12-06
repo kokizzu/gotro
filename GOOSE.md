@@ -161,11 +161,11 @@ Coverage is intentionally recorded here as it grows. A package appearing in
 the table means only the listed surface has been ported and tested, not that
 every exported Go symbol in that package has a Goose equivalent.
 
-`D/Pg` additionally exposes `Pg::Uint64` for PostgreSQL text-format `numeric`
-columns and `Pg::ParamUint64` for exact decimal-text binding. The reader
-preserves the full `u64` range and reports `false` for `NULL`, negative,
-malformed, and overflowing values. Bound values need a compatible SQL type
-context. The local protocol-peer test covers those boundary cases and a
-maximum-`u64` round trip; general `numeric`, date/time, UUID, and array decoding,
-pooling, migrations, ORM generation, and live-server validation remain
-unfinished.
+`D/Pg` additionally exposes checked `Pg::Int64` and `Pg::Uint64` readers for
+PostgreSQL text-format numeric columns, plus `Pg::ParamUint64` for exact
+decimal-text binding. The readers report `false` for `NULL`, malformed, or
+out-of-range values; the unsigned reader also rejects negatives. Bound values
+need a compatible SQL type context. The local protocol-peer test covers signed
+and unsigned limits, overflow, `NULL`, and a maximum-`u64` round trip; general
+`numeric`, date/time, UUID, and array decoding, pooling, migrations, ORM
+generation, and live-server validation remain unfinished.
