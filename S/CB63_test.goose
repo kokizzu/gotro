@@ -16,15 +16,20 @@ fn main() {
     assert(S::EncodeCB63(64, 1) == "0-");
     assert(S::EncodeCB63(64, 0) == "0-");
     assert(S::EncodeCB63(18446744073709551615, 11) == "Ezzzzzzzzzz");
+    assert(S::EncodeCB63Int64(-1, 3) == "---");
 
     let one, one_ok = S::DecodeCB63("0");
     let max_digit, max_digit_ok = S::DecodeCB63("z");
     let wide, wide_ok = S::DecodeCB63("Ezzzzzzzzzz");
     let wrapped, wrapped_ok = S::DecodeCB63("zzzzzzzzzzz");
+    let signed_max, signed_max_ok = S::DecodeCB63Int64("6zzzzzzzzzz");
+    let signed_wrapped, signed_wrapped_ok = S::DecodeCB63Int64("Ezzzzzzzzzz");
     assert(one_ok && one == 1);
     assert(max_digit_ok && max_digit == 63);
     assert(wide_ok && wide == 18446744073709551615);
     assert(wrapped_ok && wrapped == 18446744073709551615);
+    assert(signed_max_ok && signed_max == 9223372036854775807);
+    assert(signed_wrapped_ok && signed_wrapped == -1);
 
     let empty, empty_ok = S::DecodeCB63("");
     let padded, padded_ok = S::DecodeCB63("--0");

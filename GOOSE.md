@@ -51,7 +51,10 @@ migration CLI.
 
 `S::MaxStrLenCB63` and `S::ModCB63` expose the Go CB63 chunk width and powers
 table. Goose stores `ModCB63` as a fixed-size read-only array; Go exposes a
-mutable slice.
+mutable slice. The Goose-only `EncodeCB63Int64` and `DecodeCB63Int64` helpers
+cover Go's signed generic specialization without making existing unsigned
+`EncodeCB63` calls ambiguous; signed decoding preserves Go's two's-complement
+overflow behavior, and negative signed values encode as zero.
 
 ### ClickHouse native integer parameters
 

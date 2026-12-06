@@ -1955,6 +1955,12 @@ fn EncodeCB63(id: u64, min_length: i64) -> u8[>..] {
     return result;
 }
 
+// EncodeCB63Int64 matches Go's signed CB63 encoding; negative input encodes as zero.
+fn EncodeCB63Int64(id: i64, min_length: i64) -> u8[>..] {
+    if id < 0 { return EncodeCB63(0, min_length); }
+    return EncodeCB63(id as! u64, min_length);
+}
+
 fn DecodeCB63(value: u8[:]) -> u64, bool {
     let alphabet = cb63_alphabet();
     var result: u64 = 0;
@@ -1967,6 +1973,12 @@ fn DecodeCB63(value: u8[:]) -> u64, bool {
         result = result * 64 + (digit as! u64);
     }
     return result, true;
+}
+
+// DecodeCB63Int64 returns the same two's-complement result as Go's int64 specialization.
+fn DecodeCB63Int64(value: u8[:]) -> i64, bool {
+    let result, ok = DecodeCB63(value);
+    return result as! i64, ok;
 }
 
 fn RandomCB63(count: i64) -> u8[>..] {
