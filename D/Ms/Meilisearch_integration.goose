@@ -1,0 +1,44 @@
+import std;
+import A from "../../A";
+import base64;
+import dictionary;
+import F from "../../F";
+import hash from "github.com/kaitk/goose-hash@v0.0.4";
+import http from "github.com/kaitk/goose-http@v0.5.10";
+import tls from "github.com/kaitk/goose-tls@v0.0.6";
+import http.client;
+import json;
+import L from "../../L";
+import Ms from ".";
+import os;
+import S from "../../S";
+import T from "../../T";
+
+fn main() {
+    var port_text: u8[>..] = [];
+    assert(env("GOTRO_MEILI_TEST_PORT", port_text));
+    var port: i64 = 0;
+    for byte in port_text {
+        assert(byte >= '0' && byte <= '9');
+        port = port * 10 + (byte - '0');
+    }
+    assert(port > 0 && port < 65536);
+    let base_url = str("http://127.0.0.1:", port);
+
+    var session = http::session(2000);
+    let search, search_error = Ms::MeiliSearchRaw(session, base_url, "master-key", "songs", "{\"q\":\"test\"}");
+    assert(search_error.code == 0 && search.status == 200 && search.body == "{\"hits\":[{\"id\":1}]}");
+
+    let upsert, upsert_error = Ms::MeiliUpsertOneJSON(session, base_url, "master-key", "songs", "[{\"id\":1,\"name\":\"test\"}]");
+    let upsert_status, upsert_status_ok = Ms::MeiliTaskStatus(upsert.body);
+    assert(upsert_error.code == 0 && upsert.status == 200 && upsert_status_ok && upsert_status == "succeeded");
+
+    let final_task, migrate_error = Ms::MeiliMigrateMeilisearch(session, base_url, "master-key", "fresh", "id", ["words", "typo"]);
+    let final_task_uid, final_task_uid_ok = Ms::MeiliTaskUID(final_task.body);
+    let final_status, final_status_ok = Ms::MeiliTaskStatus(final_task.body);
+    assert(migrate_error.code == 0 && final_task.status == 200);
+    assert(final_task_uid_ok && final_task_uid == 52 && final_status_ok && final_status == "succeeded");
+
+    Ms::MeiliClose(session);
+    print("Gotro Goose Meilisearch local HTTP integration test: ok");
+}

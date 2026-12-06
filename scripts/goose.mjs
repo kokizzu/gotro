@@ -1,5 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { accessSync, constants, readdirSync } from 'node:fs';
+import httpServer from 'node:http';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -437,6 +438,70 @@ async function runClickHouseIntegration() {
   }
 }
 
+async function runMeiliIntegration() {
+  const expected = [
+    { method: 'POST', url: '/indexes/songs/search', body: '{"q":"test"}', status: 200, response: '{"hits":[{"id":1}]}' },
+    { method: 'POST', url: '/indexes/songs/documents', body: '[{"id":1,"name":"test"}]', status: 202, response: '{"taskUid":41,"status":"enqueued"}' },
+    { method: 'GET', url: '/tasks/41', body: '', status: 200, response: '{"uid":41,"status":"processing"}' },
+    { method: 'GET', url: '/tasks/41', body: '', status: 200, response: '{"uid":41,"status":"succeeded"}' },
+    { method: 'POST', url: '/indexes', body: '{"uid":"fresh","primaryKey":"id"}', status: 202, response: '{"taskUid":51,"status":"enqueued"}' },
+    { method: 'GET', url: '/tasks/51', body: '', status: 200, response: '{"uid":51,"status":"succeeded"}' },
+    { method: 'PUT', url: '/indexes/fresh/settings/ranking-rules', body: '["words","typo"]', status: 202, response: '{"taskUid":52,"status":"enqueued"}' },
+    { method: 'GET', url: '/tasks/52', body: '', status: 200, response: '{"uid":52,"status":"succeeded"}' },
+  ];
+  let requestCount = 0;
+  let serverError = null;
+  const server = httpServer.createServer((request, response) => {
+    const chunks = [];
+    request.on('data', (chunk) => chunks.push(chunk));
+    request.on('end', () => {
+      const actualBody = Buffer.concat(chunks).toString('utf8');
+      const expectedRequest = expected[requestCount];
+      const contentType = request.headers['content-type'] ?? '';
+      if (expectedRequest === undefined
+          || request.method !== expectedRequest.method
+          || request.url !== expectedRequest.url
+          || request.headers.authorization !== 'Bearer master-key'
+          || actualBody !== expectedRequest.body
+          || (actualBody.length > 0 && !contentType.startsWith('application/json'))) {
+        serverError = new Error(`Unexpected Meilisearch request ${requestCount + 1}: ${request.method} ${request.url}`);
+        response.writeHead(500, { 'Content-Type': 'application/json' });
+        response.end('{"message":"unexpected request"}');
+        return;
+      }
+      requestCount++;
+      response.writeHead(expectedRequest.status, { 'Content-Type': 'application/json' });
+      response.end(expectedRequest.response);
+    });
+  });
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  const port = server.address().port;
+  const file = 'D/Ms/Meilisearch_integration.goose';
+  console.log(`Goose integration run: ${file}`);
+  let status = 1;
+  try {
+    const child = spawn(goose, ['run', file], {
+      cwd: root,
+      env: { ...process.env, GOTRO_MEILI_TEST_PORT: String(port) },
+      stdio: 'inherit',
+    });
+    status = await new Promise((resolve, reject) => {
+      child.once('error', reject);
+      child.once('close', (code) => resolve(code ?? 1));
+    });
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+  if (status !== 0 || requestCount !== expected.length || serverError !== null) {
+    if (requestCount !== expected.length) console.error(`Expected ${expected.length} Meilisearch requests, got ${requestCount}`);
+    if (serverError !== null) console.error(`Unexpected Meilisearch peer request: ${serverError.message}`);
+    process.exitCode = status || 1;
+  }
+}
+
 if (operation === 'version') {
   invoke(['version']);
 } else if (operation === 'fetch') {
@@ -465,6 +530,8 @@ if (operation === 'version') {
   await runRedisIntegration();
   if ((process.exitCode ?? 0) !== 0) process.exit(process.exitCode);
   await runClickHouseIntegration();
+  if ((process.exitCode ?? 0) !== 0) process.exit(process.exitCode);
+  await runMeiliIntegration();
 } else {
   throw new Error('Usage: make goose-version | goose-fetch | goose-check | goose-test | goose-test-integration | goose-format | goose-format-check');
 }
