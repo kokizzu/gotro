@@ -30,6 +30,7 @@ let IPROTO_SQL_TEXT: u8  = 0x40;
 let IPROTO_SQL_BIND: u8  = 0x41;
 let IPROTO_DATA:     i64 = 0x30;
 let IPROTO_METADATA: i64 = 0x32;
+const TarantoolConnectAttempts: i64 = 3;
 
 fn no_error() -> http::Error { return http::Error { call: "", code: 0 }; }
 
@@ -367,7 +368,15 @@ fn TarantoolReconnect(client: Client&) -> http::Error {
 fn TarantoolEnsureConnected(client: Client&) -> http::Error {
     if client.closed { return protocol_error("Tarantool client is closed"); }
     if client.connected { return no_error(); }
-    return TarantoolReconnect(client);
+    // Retry only connection setup: the SQL/Ping frame has not been written yet,
+    // so another handshake cannot duplicate a database operation. Once a frame
+    // is passed to send_all, its error may be ambiguous and must not be replayed.
+    var last_error = no_error();
+    for _ in TarantoolConnectAttempts {
+        last_error = TarantoolReconnect(client);
+        if last_error.code == 0 { return last_error; }
+    }
+    return last_error;
 }
 
 fn TarantoolShouldDisconnect(error: http::Error) -> bool {

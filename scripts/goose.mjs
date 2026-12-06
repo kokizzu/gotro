@@ -77,10 +77,14 @@ async function runTarantoolIntegration() {
     const attempt = attempts++;
     sockets.add(socket);
     socket.once('close', () => sockets.delete(socket));
+    if (attempt === 2 || attempt === 3) {
+      socket.destroy();
+      return;
+    }
     socket.write(greeting);
     socket.once('data', () => {
       if (attempt === 0) socket.destroy();
-      else if (attempt === 1) socket.end(response);
+      else if (attempt === 1 || attempt === 4) socket.end(response);
       else socket.destroy();
     });
   });
@@ -106,8 +110,8 @@ async function runTarantoolIntegration() {
     for (const socket of sockets) socket.destroy();
     await new Promise((resolve) => server.close(resolve));
   }
-  if (status !== 0 || attempts !== 2) {
-    if (status === 0) console.error(`Expected 2 Tarantool connections, got ${attempts}`);
+  if (status !== 0 || attempts !== 5) {
+    if (status === 0) console.error(`Expected 5 Tarantool connections, got ${attempts}`);
     process.exitCode = status || 1;
   }
 }

@@ -25,8 +25,17 @@ fn main() {
     let second_ping_error = Tt::TarantoolPing(client);
     assert(second_ping_error.code == 0 && client.connected);
 
+    var retry_client = Tt::Client { .. };
+    let initial_connect_error = Tt::TarantoolConnect(retry_client, "127.0.0.1", port, "", "", 1000);
+    assert(initial_connect_error.code != 0 && !retry_client.connected);
+    let unsent_ping_error = Tt::TarantoolPing(retry_client);
+    assert(unsent_ping_error.code == 0 && retry_client.connected);
+
     Tt::TarantoolClose(client);
     let closed_ping_error = Tt::TarantoolPing(client);
     assert(closed_ping_error.code != 0 && !client.connected);
+    Tt::TarantoolClose(retry_client);
+    let retry_closed_ping_error = Tt::TarantoolPing(retry_client);
+    assert(retry_closed_ping_error.code != 0 && !retry_client.connected);
     print("Gotro Goose Tarantool reconnect integration test: ok");
 }
