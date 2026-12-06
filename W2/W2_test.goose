@@ -49,6 +49,13 @@ fn main() {
     let false_route_req, false_route_status = http::parse("GET /users/42/no HTTP/1.1\r\nHost: example.test\r\n\r\n");
     assert(false_route_status == 200);
     assert(!W2::RouteParamBool(false_route_req, "GET", "/users/:id/:active", "active"));
+    let agent = "W2Test/1";
+    let session_prefix = W2::SessionUserAgentPrefix(agent);
+    assert(session_prefix == str(S::HashPassword(agent), "|"));
+    let session_token = str(session_prefix, "random-suffix");
+    assert(W2::SessionTokenMatchesUserAgent(session_token, agent));
+    assert(!W2::SessionTokenMatchesUserAgent(session_token, "Other/1"));
+    assert(!W2::SessionTokenMatchesUserAgent("", agent));
     assert(!W2::RouteMatches(req, "POST", "/users/:id"));
     assert(W2::RouteParam(req, "POST", "/users/:id", "id").len == 0);
     assert(W2::RequestFirstPath(req) == "users");

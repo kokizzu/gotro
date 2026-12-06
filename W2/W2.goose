@@ -714,6 +714,14 @@ fn RequestSessionToken(req: const http::Request&, input: ParsedRequestInput&, co
     return RequestInputString(req, input, "sessionToken");
 }
 
+fn SessionUserAgentPrefix(user_agent: const u8[:]) -> u8[>..] {
+    return str(S::HashPassword(user_agent), "|");
+}
+
+fn SessionTokenMatchesUserAgent(session_token: const u8[:], user_agent: const u8[:]) -> bool {
+    return S::StartsWith(session_token, SessionUserAgentPrefix(user_agent));
+}
+
 fn RequestOutputFormat(req: const http::Request&, body: const u8[:]) -> u8[>..] {
     var input = ParsedRequestInput { .. };
     ParseRequestInput(req, body, input);

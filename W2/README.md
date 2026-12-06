@@ -67,6 +67,9 @@ request does not retain it; it also honors the legacy exact
 the request authority.
 `RequestQuery` returns a decoded string; `RequestQueryInt` and
 `RequestQueryFloat` provide the legacy query-only numeric conversions.
+`SessionUserAgentPrefix` and `SessionTokenMatchesUserAgent` preserve the W
+session's user-agent-bound token prefix; storage, renewal, and logout policy
+remain application-owned.
 `RequestRawBody` takes the configured required-header-route flag and otherwise
 keeps at most 4096 bytes for debug output. `RequestInputString`,
 `RequestInputInt`, `RequestInputUint`, `RequestInputFloat`, and
