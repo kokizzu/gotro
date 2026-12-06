@@ -1165,6 +1165,7 @@ fn BuildRequestContext(req: const http::Request&, body: const u8[:], config: Req
     context.IpAddress = RequestClientIP(req, config.RemoteIP, config.TrustForwardedHeaders);
     context.OutputFormat = RequestOutputFormat(req, input);
     context.Now = config.Now;
+    if context.Now == 0 { context.Now = time_ns() / 1000000000; }
     context.Debug = debug;
     context.Header = [];
     let header, has_header = RequestHeader(req, config.HeaderName);

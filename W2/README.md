@@ -103,7 +103,8 @@ marks forwarding headers trusted. An empty peer address falls back to
 `0.0.0.0`.
 `BuildRequestContext` fills a caller-owned `RequestContext` with these request
 helpers plus the session cookie, selected output format, request body preview,
-configured header, and caller-supplied Unix time. Its config makes cookie,
+configured header, and caller-supplied Unix time (or the current Unix time when
+`Now` is zero). Its config makes cookie,
 proxy, TLS, debug, and required-header-route policy explicit. The result covers
 the scalar HTTP metadata in Go's `RequestCommon`; upload saving and tracer
 context still belong to the server adapter. It records a monotonic start time;

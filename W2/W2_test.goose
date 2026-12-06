@@ -117,6 +117,12 @@ fn main() {
     assert(metadata_context.Host == "https://api.example.test");
     assert(metadata_context.StartedAtNs > 0);
     assert(W2::RequestLatency(metadata_context) >= 0.0);
+    let now_before = time_ns() / 1000000000;
+    var default_context_config = W2::RequestContextConfig { .. };
+    var default_context = W2::RequestContext { .. };
+    W2::BuildRequestContext(metadata_req, "", default_context_config, default_context);
+    let now_after = time_ns() / 1000000000;
+    assert(default_context.Now >= now_before && default_context.Now <= now_after);
     var latency_context = W2::RequestContext { .. };
     latency_context.StartedAtNs = clock_ns() - 2000000000;
     let elapsed_seconds = W2::RequestLatency(latency_context);
