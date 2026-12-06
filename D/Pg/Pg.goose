@@ -116,10 +116,17 @@ fn Int64(row: pg::Row, index: i64) -> i64, bool {
     return parse_int(pg::text(row, index));
 }
 
-// PgNumeric keeps a finite arbitrary-precision NUMERIC value as a signed
+const PgNumericKindFinite:           u8 = 0;
+const PgNumericKindNaN:              u8 = 1;
+const PgNumericKindPositiveInfinity: u8 = 2;
+const PgNumericKindNegativeInfinity: u8 = 3;
+
+// PgNumeric keeps finite arbitrary-precision NUMERIC values as a signed
 // base-10 coefficient and decimal scale. The coefficient is text so no
 // precision is lost to a fixed-width integer or floating-point conversion.
+// PostgreSQL's NaN and infinities use kind with an empty coefficient.
 struct PgNumeric {
+    kind:        u8      = PgNumericKindFinite,
     scale:       i64     = 0,
     coefficient: u8[>..] = [],
 }
@@ -129,11 +136,14 @@ fn Numeric(row: pg::Row, index: i64) -> PgNumeric, bool {
     return NumericText(pg::text(row, index));
 }
 
-// NumericText parses finite decimal text without imposing a coefficient
-// length limit. The represented value is coefficient / (10 ^ scale).
-// PostgreSQL's NUMERIC NaN and Infinity values are intentionally rejected.
+// NumericText parses PostgreSQL NUMERIC text without imposing a finite
+// coefficient length limit. Finite values are coefficient / (10 ^ scale).
+// Special values are tagged in kind and have an empty coefficient.
 fn NumericText(text: const u8[:]) -> PgNumeric, bool {
     if text.len == 0 { return PgNumeric { .. }, false; }
+    if text == "NaN" { return PgNumeric { kind: PgNumericKindNaN }, true; }
+    if text == "Infinity" { return PgNumeric { kind: PgNumericKindPositiveInfinity }, true; }
+    if text == "-Infinity" { return PgNumeric { kind: PgNumericKindNegativeInfinity }, true; }
     var position = 0;
     var negative = false;
     if text[position] == '-' || text[position] == '+' {

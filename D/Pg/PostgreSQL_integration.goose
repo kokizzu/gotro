@@ -39,7 +39,7 @@ fn main() {
     var positive_infinity = 0.0;
     var negative_infinity = 0.0;
     var nan = 0.0;
-    let sql = "SELECT $1::bigint AS answer, $2::float8 AS ratio, $3::float8 AS positive_infinity, $4::float8 AS negative_infinity, $5::float8 AS nan, 18446744073709551615::numeric AS uint_max, -1::numeric AS negative_uint, 18446744073709551616::numeric AS uint_overflow, NULL::numeric AS null_uint, $6::numeric AS bound_uint64, 9223372036854775807::numeric AS int64_max, -9223372036854775808::numeric AS int64_min, 9223372036854775808::numeric AS int64_overflow, NULL::numeric AS null_int64, DATE '1970-01-01' AS epoch_date, DATE '2024-02-29' AS leap_day, NULL::date AS null_date, 'not-a-date'::text AS invalid_date, '0000-01-01'::text AS year_zero_date, TIMESTAMPTZ '2024-02-29 12:34:56.123456+02:30' AS timestamp_offset, UUID '00112233-4455-6677-8899-aabbccddeeff' AS uuid_value, NULL::uuid AS null_uuid, ARRAY['alpha', 'NULL', NULL, '']::text[] AS text_array, ARRAY[1,-2,3]::bigint[] AS integer_array, ARRAY[true,false]::boolean[] AS boolean_array, ARRAY[1.25::float8,-2.5::float8,'Infinity'::float8,'NaN'::float8]::float8[] AS float_array, 12345678901234567890123456789012345678901234567890.0012300::numeric AS numeric_wide, -9876543210987654321098765432109876543210.012300::numeric AS numeric_negative, NULL::numeric AS numeric_null";
+    let sql = "SELECT $1::bigint AS answer, $2::float8 AS ratio, $3::float8 AS positive_infinity, $4::float8 AS negative_infinity, $5::float8 AS nan, 18446744073709551615::numeric AS uint_max, -1::numeric AS negative_uint, 18446744073709551616::numeric AS uint_overflow, NULL::numeric AS null_uint, $6::numeric AS bound_uint64, 9223372036854775807::numeric AS int64_max, -9223372036854775808::numeric AS int64_min, 9223372036854775808::numeric AS int64_overflow, NULL::numeric AS null_int64, DATE '1970-01-01' AS epoch_date, DATE '2024-02-29' AS leap_day, NULL::date AS null_date, 'not-a-date'::text AS invalid_date, '0000-01-01'::text AS year_zero_date, TIMESTAMPTZ '2024-02-29 12:34:56.123456+02:30' AS timestamp_offset, UUID '00112233-4455-6677-8899-aabbccddeeff' AS uuid_value, NULL::uuid AS null_uuid, ARRAY['alpha', 'NULL', NULL, '']::text[] AS text_array, ARRAY[1,-2,3]::bigint[] AS integer_array, ARRAY[true,false]::boolean[] AS boolean_array, ARRAY[1.25::float8,-2.5::float8,'Infinity'::float8,'NaN'::float8]::float8[] AS float_array, 12345678901234567890123456789012345678901234567890.0012300::numeric AS numeric_wide, -9876543210987654321098765432109876543210.012300::numeric AS numeric_negative, NULL::numeric AS numeric_null, 'NaN'::numeric AS numeric_nan, 'Infinity'::numeric AS numeric_positive_infinity, '-Infinity'::numeric AS numeric_negative_infinity";
     var uint_max: u64 = 0;
     var uint_max_ok = false;
     var negative_uint_ok = true;
@@ -78,8 +78,14 @@ fn main() {
     var numeric_negative = Pg::PgNumeric { .. };
     var numeric_negative_ok = false;
     var numeric_null_ok = true;
+    var numeric_nan = Pg::PgNumeric { .. };
+    var numeric_nan_ok = false;
+    var numeric_positive_infinity = Pg::PgNumeric { .. };
+    var numeric_positive_infinity_ok = false;
+    var numeric_negative_infinity = Pg::PgNumeric { .. };
+    var numeric_negative_infinity_ok = false;
     let row_count, query_errors = Pg::Query(adapter, sql, params) { row =>
-        assert(Pg::FieldCount(row) == 29);
+        assert(Pg::FieldCount(row) == 32);
         assert(!Pg::IsNull(row, 0));
         answer = Pg::Int(row, 0);
         ratio = Pg::Float64(row, 1);
@@ -120,6 +126,9 @@ fn main() {
         let _, numeric_null_valid = Pg::Numeric(row, 28);
         numeric_null_ok = numeric_null_valid;
         assert(Pg::IsNull(row, 28));
+        numeric_nan, numeric_nan_ok = Pg::Numeric(row, 29);
+        numeric_positive_infinity, numeric_positive_infinity_ok = Pg::Numeric(row, 30);
+        numeric_negative_infinity, numeric_negative_infinity_ok = Pg::Numeric(row, 31);
         null_date_ok = null_date_valid;
         invalid_date_ok = invalid_date_valid;
         year_zero_date_ok = year_zero_date_valid;
@@ -150,6 +159,9 @@ fn main() {
     assert(float_array[2] / 2.0 == float_array[2] && float_array[3] != float_array[3]);
     assert(numeric_wide_ok && numeric_wide.coefficient == "123456789012345678901234567890123456789012345678900012300" && numeric_wide.scale == 7);
     assert(numeric_negative_ok && numeric_negative.coefficient == "-9876543210987654321098765432109876543210012300" && numeric_negative.scale == 6);
+    assert(numeric_nan_ok && numeric_nan.kind == Pg::PgNumericKindNaN);
+    assert(numeric_positive_infinity_ok && numeric_positive_infinity.kind == Pg::PgNumericKindPositiveInfinity);
+    assert(numeric_negative_infinity_ok && numeric_negative_infinity.kind == Pg::PgNumericKindNegativeInfinity);
     assert(!numeric_null_ok);
     assert(positive_infinity / 2.0 == positive_infinity);
     assert(negative_infinity / 2.0 == negative_infinity);
