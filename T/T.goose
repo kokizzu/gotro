@@ -5,6 +5,18 @@ import os;
 
 namespace T;
 
+let ISO:        const u8[:] = "2006-01-02T15:04:05.999999";
+let YMD_HM:     const u8[:] = "2006-01-02 15:04";
+let YMD_HMS:    const u8[:] = "2006-01-02 15:04:05";
+let YMD:        const u8[:] = "2006-01-02";
+let FILE:       const u8[:] = "20060102_150405";
+let HUMAN:      const u8[:] = "2-Jan-2006 15:04:05";
+let HUMAN_DATE: const u8[:] = "2 Jan 2006";
+let YY:         const u8[:] = "06";
+let YMDH:       const u8[:] = "20060102.15";
+let YMDHM:      const u8[:] = "20060102.1504";
+let HMS:        const u8[:] = "150405";
+
 // Goose time helpers use Unix seconds in UTC, which keeps the representation
 // explicit and independent of a host timezone.
 fn ToDateStr(unix_seconds: i64) -> u8[>..] {

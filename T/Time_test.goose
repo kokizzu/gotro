@@ -6,6 +6,18 @@ import os;
 import T from "../T";
 
 fn main() {
+    assert(T::ISO == "2006-01-02T15:04:05.999999");
+    assert(T::YMD_HM == "2006-01-02 15:04");
+    assert(T::YMD_HMS == "2006-01-02 15:04:05");
+    assert(T::YMD == "2006-01-02");
+    assert(T::FILE == "20060102_150405");
+    assert(T::HUMAN == "2-Jan-2006 15:04:05");
+    assert(T::HUMAN_DATE == "2 Jan 2006");
+    assert(T::YY == "06");
+    assert(T::YMDH == "20060102.15");
+    assert(T::YMDHM == "20060102.1504");
+    assert(T::HMS == "150405");
+
     let epoch = T::ToEpoch("1970-01-01");
     assert(epoch == 0);
     assert(T::ToEpoch("1970-01-02") == 86400);
