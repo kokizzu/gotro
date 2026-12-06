@@ -55,6 +55,21 @@ func TestEpochAndUnixConverters(t *testing.T) {
 	if got := UnixToHumanStr(86400); got != time.Unix(86400, 0).Format(HUMAN) {
 		t.Fatalf("UnixToHumanStr mismatch: %q", got)
 	}
+	negativeHalf := -0.5
+	negativeHalfTime := time.Unix(int64(negativeHalf), 0)
+	if got := UnixToDateTimeStr(negativeHalf); got != negativeHalfTime.Format(YMD_HMS) {
+		t.Fatalf("UnixToDateTimeStr negative fraction mismatch: %q", got)
+	}
+	if got := UnixToDateStr(negativeHalf); got != negativeHalfTime.Format(YMD) {
+		t.Fatalf("UnixToDateStr negative fraction mismatch: %q", got)
+	}
+	if got := UnixToHumanDateStr(negativeHalf); got != negativeHalfTime.Format(HUMAN_DATE) {
+		t.Fatalf("UnixToHumanDateStr negative fraction mismatch: %q", got)
+	}
+	negativeOneAndHalf := -1.5
+	if got := UnixToHumanStr(negativeOneAndHalf); got != time.Unix(int64(negativeOneAndHalf), 0).Format(HUMAN) {
+		t.Fatalf("UnixToHumanStr negative fraction mismatch: %q", got)
+	}
 }
 
 func TestNowBasedHelpers(t *testing.T) {

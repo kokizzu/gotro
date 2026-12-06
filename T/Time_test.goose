@@ -24,10 +24,11 @@ fn main() {
     assert(T::UnixToHumanDateStr(86400) == "2 Jan 1970");
     assert(T::UnixToHumanStr(86400) == "2-Jan-1970 00:00:00");
     assert(T::UnixToDateTimeStr(86400.75) == "1970-01-02 00:00:00");
-    assert(T::UnixToDateTimeStr(-0.5) == "1969-12-31 23:59:59");
-    assert(T::UnixToDateStr(-0.5) == "1969-12-31");
-    assert(T::UnixToHumanDateStr(-0.5) == "31 Dec 1969");
-    assert(T::UnixToHumanStr(-0.5) == "31-Dec-1969 23:59:59");
+    assert(T::UnixToDateTimeStr(-0.5) == "1970-01-01 00:00:00");
+    assert(T::UnixToDateStr(-0.5) == "1970-01-01");
+    assert(T::UnixToHumanDateStr(-0.5) == "1 Jan 1970");
+    assert(T::UnixToHumanStr(-0.5) == "1-Jan-1970 00:00:00");
+    assert(T::UnixToHumanStr(-1.5) == "31-Dec-1969 23:59:59");
     assert(T::ToHumanStr(0) == "1-Jan-1970 00:00:00");
     assert(T::ToHumanStr(86400) == "2-Jan-1970 00:00:00");
     assert(T::ToDateTimeStr(-1) == "1969-12-31 23:59:59");

@@ -64,7 +64,7 @@ fn UnixToDateTimeStr(unix_seconds: i64) -> u8[>..] {
 }
 
 fn UnixToDateTimeStr(unix_seconds: f64) -> u8[>..] {
-    return ToDateTimeStr(floor(unix_seconds) as! i64);
+    return ToDateTimeStr(unix_seconds as! i64);
 }
 
 fn UnixToDateStr(unix_seconds: i64) -> u8[>..] {
@@ -72,7 +72,7 @@ fn UnixToDateStr(unix_seconds: i64) -> u8[>..] {
 }
 
 fn UnixToDateStr(unix_seconds: f64) -> u8[>..] {
-    return ToDateStr(floor(unix_seconds) as! i64);
+    return ToDateStr(unix_seconds as! i64);
 }
 
 fn UnixToHumanDateStr(unix_seconds: i64) -> u8[>..] {
@@ -91,7 +91,7 @@ fn UnixToHumanDateStr(unix_seconds: i64) -> u8[>..] {
 }
 
 fn UnixToHumanDateStr(unix_seconds: f64) -> u8[>..] {
-    return UnixToHumanDateStr(floor(unix_seconds) as! i64);
+    return UnixToHumanDateStr(unix_seconds as! i64);
 }
 
 fn UnixToHumanStr(unix_seconds: i64) -> u8[>..] {
@@ -112,7 +112,7 @@ fn UnixToHumanStr(unix_seconds: i64) -> u8[>..] {
 }
 
 fn UnixToHumanStr(unix_seconds: f64) -> u8[>..] {
-    return UnixToHumanStr(floor(unix_seconds) as! i64);
+    return UnixToHumanStr(unix_seconds as! i64);
 }
 
 fn ToHumanStr(unix_seconds: i64) -> u8[>..] {
