@@ -405,6 +405,22 @@ fn field_input_name(field: StructField, tag_name: const u8[:]) -> u8[>..], bool 
     return str(field.Name), field.Name.len > 0;
 }
 
+fn field_json_string_option(field: StructField) -> bool {
+    let tag_value, has_tag = field_tag_value(field.Tags, "json");
+    if !has_tag { return false; }
+    let first_option = find(tag_value, ",");
+    if first_option < 0 { return false; }
+    var start = first_option + 1;
+    while start < tag_value.len {
+        let next_option = find(tag_value[start..], ",");
+        let end = if next_option < 0 { tag_value.len } else { start + next_option };
+        if tag_value[start..end] == "string" { return true; }
+        if next_option < 0 { break; }
+        start = end + 1;
+    }
+    return false;
+}
+
 fn RequestFieldString(req: const http::Request&, input: ParsedRequestInput&, field: StructField) -> u8[>..] {
     let query_name, query_ok = field_input_name(field, "query");
     let json_name, json_ok = field_input_name(field, "json");
@@ -427,10 +443,14 @@ fn RequestFieldInt(req: const http::Request&, input: ParsedRequestInput&, field:
     let json_name, json_ok = field_input_name(field, "json");
     if input.json_body && input.json_valid && json_ok {
         let value = json::member(input.json_nodes[0], json_name);
-        let number, number_ok = json::as_i64(value);
-        if number_ok { return number, true; }
-        let text, string_ok = json::as_string(value);
-        if string_ok { return S::AsI(text); }
+        if value {
+            if field_json_string_option(field) {
+                let text, string_ok = json::as_string(value);
+                if !string_ok { return 0, false; }
+                return S::AsI(text);
+            }
+            return json::as_i64(value);
+        }
     }
     return S::AsI(RequestFieldString(req, input, field));
 }
@@ -439,10 +459,16 @@ fn RequestFieldUint(req: const http::Request&, input: ParsedRequestInput&, field
     let json_name, json_ok = field_input_name(field, "json");
     if input.json_body && input.json_valid && json_ok {
         let value = json::member(input.json_nodes[0], json_name);
-        let number, number_ok = json::as_i64(value);
-        if number_ok && number >= 0 { return number as! u64, true; }
-        let text, string_ok = json::as_string(value);
-        if string_ok { return parse_uint(text, 10); }
+        if value {
+            if field_json_string_option(field) {
+                let text, string_ok = json::as_string(value);
+                if !string_ok { return 0, false; }
+                return parse_uint(text, 10);
+            }
+            let number, number_ok = json::as_i64(value);
+            if !number_ok || number < 0 { return 0, false; }
+            return number as! u64, true;
+        }
     }
     return parse_uint(RequestFieldString(req, input, field), 10);
 }
@@ -451,10 +477,14 @@ fn RequestFieldFloat(req: const http::Request&, input: ParsedRequestInput&, fiel
     let json_name, json_ok = field_input_name(field, "json");
     if input.json_body && input.json_valid && json_ok {
         let value = json::member(input.json_nodes[0], json_name);
-        let number, number_ok = json::as_f64(value);
-        if number_ok { return number, true; }
-        let text, string_ok = json::as_string(value);
-        if string_ok { return S::AsF(text); }
+        if value {
+            if field_json_string_option(field) {
+                let text, string_ok = json::as_string(value);
+                if !string_ok { return 0.0, false; }
+                return S::AsF(text);
+            }
+            return json::as_f64(value);
+        }
     }
     return S::AsF(RequestFieldString(req, input, field));
 }
@@ -463,10 +493,14 @@ fn RequestFieldBool(req: const http::Request&, input: ParsedRequestInput&, field
     let json_name, json_ok = field_input_name(field, "json");
     if input.json_body && input.json_valid && json_ok {
         let value = json::member(input.json_nodes[0], json_name);
-        let parsed, parsed_ok = json::as_bool(value);
-        if parsed_ok { return parsed, true; }
-        let text, string_ok = json::as_string(value);
-        if string_ok { return parse_bool_value(text); }
+        if value {
+            if field_json_string_option(field) {
+                let text, string_ok = json::as_string(value);
+                if !string_ok { return false, false; }
+                return parse_bool_value(text);
+            }
+            return json::as_bool(value);
+        }
     }
     return parse_bool_value(RequestFieldString(req, input, field));
 }
@@ -499,38 +533,48 @@ fn RequestModelString(parent: json::Node?, field: StructField) -> u8[>..], bool 
 
 fn RequestModelInt(parent: json::Node?, field: StructField) -> i64, bool {
     let value = RequestModelFieldNode(parent, field);
-    let number, number_ok = json::as_i64(value);
-    if number_ok { return number, true; }
-    let text, string_ok = json::as_string(value);
-    if string_ok { return S::AsI(text); }
-    return 0, false;
+    guard value else { return 0, false; }
+    if field_json_string_option(field) {
+        let text, string_ok = json::as_string(value);
+        if !string_ok { return 0, false; }
+        return S::AsI(text);
+    }
+    return json::as_i64(value);
 }
 
 fn RequestModelUint(parent: json::Node?, field: StructField) -> u64, bool {
     let value = RequestModelFieldNode(parent, field);
+    guard value else { return 0, false; }
+    if field_json_string_option(field) {
+        let text, string_ok = json::as_string(value);
+        if !string_ok { return 0, false; }
+        return parse_uint(text, 10);
+    }
     let number, number_ok = json::as_i64(value);
-    if number_ok && number >= 0 { return number as! u64, true; }
-    let text, string_ok = json::as_string(value);
-    if string_ok { return parse_uint(text, 10); }
-    return 0, false;
+    if !number_ok || number < 0 { return 0, false; }
+    return number as! u64, true;
 }
 
 fn RequestModelFloat(parent: json::Node?, field: StructField) -> f64, bool {
     let value = RequestModelFieldNode(parent, field);
-    let number, number_ok = json::as_f64(value);
-    if number_ok { return number, true; }
-    let text, string_ok = json::as_string(value);
-    if string_ok { return S::AsF(text); }
-    return 0.0, false;
+    guard value else { return 0.0, false; }
+    if field_json_string_option(field) {
+        let text, string_ok = json::as_string(value);
+        if !string_ok { return 0.0, false; }
+        return S::AsF(text);
+    }
+    return json::as_f64(value);
 }
 
 fn RequestModelBool(parent: json::Node?, field: StructField) -> bool, bool {
     let value = RequestModelFieldNode(parent, field);
-    let parsed, parsed_ok = json::as_bool(value);
-    if parsed_ok { return parsed, true; }
-    let text, string_ok = json::as_string(value);
-    if string_ok { return parse_bool_value(text); }
-    return false, false;
+    guard value else { return false, false; }
+    if field_json_string_option(field) {
+        let text, string_ok = json::as_string(value);
+        if !string_ok { return false, false; }
+        return parse_bool_value(text);
+    }
+    return json::as_bool(value);
 }
 
 // request_each_object validates that every array member is an object before

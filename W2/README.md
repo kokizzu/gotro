@@ -95,8 +95,10 @@ overloads that accept its `ParsedRequestInput`; its JSON tree stays alive and
 is not rebuilt for each field. `RequestFieldString`, `RequestFieldInt`,
 `RequestFieldUint`, `RequestFieldFloat`, and `RequestFieldBool` accept a
 `StructField` descriptor and select its `json`, `form`, and `query` tag names,
-including numeric JSON values tagged with `,string`. These helpers bind
-individual scalar fields. `RequestFieldStringArray`, `RequestFieldIntArray`,
+including numeric JSON values tagged with `,string`. `RequestField*` and
+`RequestModel*` readers require JSON strings when that option is present and
+JSON primitives otherwise; query and form values remain textual. These
+helpers bind individual scalar fields. `RequestFieldStringArray`, `RequestFieldIntArray`,
 `RequestFieldFloatArray`, `RequestFieldBoolArray`, and `RequestFieldStringMap`
 read those JSON collection shapes; `RequestFieldJsonNode` exposes nested JSON
 objects and arrays for application-specific model handling. Use

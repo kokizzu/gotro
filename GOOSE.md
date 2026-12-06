@@ -64,9 +64,12 @@ width. Boundary values are covered by the protocol encoder tests.
 nested object. `RequestFieldEachObject` and `RequestModelEachObject` visit
 top-level and nested arrays of objects; they validate every element before
 invoking the visitor, so a malformed element cannot leave partial model
-updates. Visitors can use the `RequestModel*` readers for each item. Handlers
-still assign values into concrete Goose structs; generated recursive struct
-binding and Go/Fiber domain invocation remain unported.
+updates. Visitors can use the `RequestModel*` readers for each item. Tagged
+scalar readers honor Go's `json:",string"` option for integers, floats,
+unsigned integers, and booleans: tagged values must be JSON strings, while
+untagged values must use the corresponding JSON primitive. Handlers still
+assign values into concrete Goose structs; generated recursive struct binding
+and Go/Fiber domain invocation remain unported.
 
 ### W2 request IDs and client IP
 
