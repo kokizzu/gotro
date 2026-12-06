@@ -75,12 +75,16 @@ including numeric JSON values tagged with `,string`. These helpers bind
 individual scalar fields. `RequestFieldStringArray`, `RequestFieldIntArray`,
 `RequestFieldFloatArray`, `RequestFieldBoolArray`, and `RequestFieldStringMap`
 read those JSON collection shapes; `RequestFieldJsonNode` exposes nested JSON
-objects and arrays for application-specific model handling. Collection strings
-are views into the parsed request, so keep `ParsedRequestInput` alive while
-using them. Handlers still assign fields to their Goose model, and recursive
-typed binding plus domain invocation remain application work because Goose has
-no Go-style runtime reflection. The caller supplies request IDs, client
-IP/proxy trust, and tracing context.
+objects and arrays for application-specific model handling. Use
+`RequestModelFieldNode`, `RequestModelString`, `RequestModelInt`,
+`RequestModelUint`, `RequestModelFloat`, and `RequestModelBool` to read tagged
+scalar fields from a nested object; handlers can compose these calls for deeper
+models and array elements. Collection strings are views into the parsed
+request, so keep `ParsedRequestInput` alive while using them. Handlers still
+assign fields to their Goose model, and generated recursive struct binding plus
+domain invocation remain application work because Goose has no Go-style runtime
+reflection. The caller supplies request IDs, client IP/proxy trust, and tracing
+context.
 `RequestHost` returns the HTTP authority, not Fiber's protocol-prefixed
 hostname.
 

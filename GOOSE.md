@@ -49,6 +49,14 @@ migration CLI.
 | `X` | Statically typed scalar conversions and JSON output | Go's `any` type inspection, reflection, and arbitrary container conversions are not ported. |
 | `Z` | `TemplateChain` construction from strings or files, cached marker offsets for `#{key}`, `/*!key*/`, `[/*key*/]`, and `{/*key*/}`, explicit reload, and auto-refresh based on file modification time; typed string dictionary rendering and stateless file rendering | The cache is stored in one growable byte buffer and updated in place. Auto-refresh stats on each render but reads and reparses only when the mtime changes. Dynamic `any` template values remain unsupported. |
 
+### W2 nested model readers
+
+`RequestFieldJsonNode` exposes nested objects and arrays, and the
+`RequestModelFieldNode` plus typed scalar readers resolve `json` tags inside a
+nested object. Handlers can compose them for deeper objects and array elements.
+They still assign values into their concrete Goose structs; automatic
+recursive struct binding and domain invocation remain unported.
+
 ### Tarantool DML parity
 
 Goose `D/Tt` now encodes and sends Tarantool IProto select, insert, replace,

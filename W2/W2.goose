@@ -426,6 +426,58 @@ fn RequestFieldJsonNode(input: ParsedRequestInput&, field: StructField) -> json:
     return json::member(input.json_nodes[0], json_name);
 }
 
+// RequestModelFieldNode resolves a tagged field inside a nested JSON object.
+// Handlers can compose these readers for statically typed nested models.
+fn RequestModelFieldNode(parent: json::Node?, field: StructField) -> json::Node? {
+    guard parent else { return null; }
+    let json_name, json_ok = field_input_name(field, "json");
+    if !json_ok { return null; }
+    return json::member(parent, json_name);
+}
+
+fn RequestModelString(parent: json::Node?, field: StructField) -> u8[>..], bool {
+    let value = RequestModelFieldNode(parent, field);
+    let text, ok = json::as_string(value);
+    if !ok { return [], false; }
+    return str(text), true;
+}
+
+fn RequestModelInt(parent: json::Node?, field: StructField) -> i64, bool {
+    let value = RequestModelFieldNode(parent, field);
+    let number, number_ok = json::as_i64(value);
+    if number_ok { return number, true; }
+    let text, string_ok = json::as_string(value);
+    if string_ok { return S::AsI(text); }
+    return 0, false;
+}
+
+fn RequestModelUint(parent: json::Node?, field: StructField) -> u64, bool {
+    let value = RequestModelFieldNode(parent, field);
+    let number, number_ok = json::as_i64(value);
+    if number_ok && number >= 0 { return number as! u64, true; }
+    let text, string_ok = json::as_string(value);
+    if string_ok { return parse_uint(text, 10); }
+    return 0, false;
+}
+
+fn RequestModelFloat(parent: json::Node?, field: StructField) -> f64, bool {
+    let value = RequestModelFieldNode(parent, field);
+    let number, number_ok = json::as_f64(value);
+    if number_ok { return number, true; }
+    let text, string_ok = json::as_string(value);
+    if string_ok { return S::AsF(text); }
+    return 0.0, false;
+}
+
+fn RequestModelBool(parent: json::Node?, field: StructField) -> bool, bool {
+    let value = RequestModelFieldNode(parent, field);
+    let parsed, parsed_ok = json::as_bool(value);
+    if parsed_ok { return parsed, true; }
+    let text, string_ok = json::as_string(value);
+    if string_ok { return parse_bool_value(text); }
+    return false, false;
+}
+
 fn RequestFieldStringArray(input: ParsedRequestInput&, field: StructField, values: const u8[:][>..]&) -> bool {
     values = [];
     let node = RequestFieldJsonNode(input, field);

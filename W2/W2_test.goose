@@ -64,7 +64,7 @@ fn main() {
 
     let body_req, body_status = http::parse("POST /users?sessionToken=query-token&outputFormat=json&debug=false&count=7&ratio=1.5&enabled=true&fallbackCount=9&fallback=query%20fallback&q=query%20value HTTP/1.1\r\nHost: api.example.test\r\nContent-Type: application/json\r\n\r\n");
     assert(body_status == 200);
-    let json_body = "{\"sessionToken\":\"body-token\",\"outputFormat\":\"html\",\"debug\":true,\"count\":42,\"ratio\":3.25,\"enabled\":false,\"userId\":\"18446744073709551615\",\"display-name\":\"JSON display\",\"tags\":[\"north\",\"south\"],\"counts\":[-2,0,7],\"ratios\":[1.25,-0.5],\"flags\":[true,false],\"metadata\":{\"region\":\"north\",\"quoted\":\"yes\"},\"profile\":{\"display\":\"Ada\"}}";
+    let json_body = "{\"sessionToken\":\"body-token\",\"outputFormat\":\"html\",\"debug\":true,\"count\":42,\"ratio\":3.25,\"enabled\":false,\"userId\":\"18446744073709551615\",\"display-name\":\"JSON display\",\"tags\":[\"north\",\"south\"],\"counts\":[-2,0,7],\"ratios\":[1.25,-0.5],\"flags\":[true,false],\"metadata\":{\"region\":\"north\",\"quoted\":\"yes\"},\"profile\":{\"display\":\"Ada\",\"age\":37,\"score\":1.25,\"active\":true,\"id\":\"18446744073709551615\"}}";
     assert(W2::RequestSessionToken(body_req, json_body, "sid") == "body-token");
     assert(W2::RequestOutputFormat(body_req, json_body) == "html");
     assert(W2::RequestDebug(body_req, json_body));
@@ -125,8 +125,24 @@ fn main() {
     assert(flags.len == 2 && flags[0] && !flags[1]);
     assert(M::GetStr(metadata, "region") == "north" && M::GetStr(metadata, "quoted") == "yes");
     let profile_node = W2::RequestFieldJsonNode(parsed_input, profile_field);
-    let nested_display, nested_display_ok = json::as_string(json::member(profile_node, "display"));
+    let nested_display_field = W2::StructField { Name: "Display", Type: "string", Tags: "json:\"display\"", .. };
+    let nested_age_field = W2::StructField { Name: "Age", Type: "int64", Tags: "json:\"age\"", .. };
+    let nested_score_field = W2::StructField { Name: "Score", Type: "float64", Tags: "json:\"score\"", .. };
+    let nested_active_field = W2::StructField { Name: "Active", Type: "bool", Tags: "json:\"active\"", .. };
+    let nested_id_field = W2::StructField { Name: "Id", Type: "uint64", Tags: "json:\"id,string\"", .. };
+    let nested_display, nested_display_ok = W2::RequestModelString(profile_node, nested_display_field);
+    let nested_age, nested_age_ok = W2::RequestModelInt(profile_node, nested_age_field);
+    let nested_score, nested_score_ok = W2::RequestModelFloat(profile_node, nested_score_field);
+    let nested_active, nested_active_ok = W2::RequestModelBool(profile_node, nested_active_field);
+    let nested_id, nested_id_ok = W2::RequestModelUint(profile_node, nested_id_field);
+    let missing_nested_field = W2::StructField { Name: "MissingAge", Type: "int64", Tags: "json:\"missingAge\"", .. };
+    let _, missing_nested_ok = W2::RequestModelInt(profile_node, missing_nested_field);
     assert(nested_display_ok && nested_display == "Ada");
+    assert(nested_age_ok && nested_age == 37);
+    assert(nested_score_ok && nested_score == 1.25);
+    assert(nested_active_ok && nested_active);
+    assert(nested_id_ok && nested_id == 18446744073709551615);
+    assert(!missing_nested_ok);
     assert(count_from_field_ok && count_from_field == 42);
     assert(user_id_from_field_ok && user_id_from_field == 18446744073709551615);
     assert(display_from_field == "JSON display");

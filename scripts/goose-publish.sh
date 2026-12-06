@@ -59,6 +59,7 @@ allowed_paths=(
   "T/Time_test.goose"
   "W2/W2.goose"
   "W2/W2_test.goose"
+  "W2/README.md"
   "X/X.goose"
   "X/Conversion_test.goose"
   "Z/Z.goose"
