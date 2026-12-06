@@ -104,12 +104,17 @@ domain structs and invoking Go/Fiber domain logic remain application-owned.
 ### W2 request IDs and client IP
 
 `RequestId` preserves an inbound `X-Request-ID` or generates an `r-`-prefixed
-ID with 128 random bits. `SetRequestId` stores it in `ResponseCommon`, and
-`BeginResponse` echoes it in the response header. Generated IDs are random,
-not time-ordered like Go's `lexid.ID`. `RequestClientIP` accepts the transport
-peer address from the server adapter and only trusts `X-Forwarded-For` or
-`X-Real-IP` when the caller enables forwarding-header trust; it uses the first
-forwarded address and falls back to the peer address, then `0.0.0.0`.
+ID with 128 random bits, which is the concurrency-safe default.
+`SetRequestId` stores it in `ResponseCommon`, and `BeginResponse` echoes it in
+the response header. For Go `lexid.ID`-style time/counter IDs, initialize one
+caller-owned `RequestIdGenerator` and use `RequestIdWithGenerator` or
+`BuildRequestContextWithGenerator`; these emit lexid's CB63 time, counter,
+separator, and identity format. Calls sharing a generator must be serialized,
+and separate processes need distinct identities. `RequestClientIP` accepts the
+transport peer address from the server adapter and only trusts
+`X-Forwarded-For` or `X-Real-IP` when the caller enables forwarding-header
+trust; it uses the first forwarded address and falls back to the peer address,
+then `0.0.0.0`.
 
 `BuildRequestContext` records a monotonic nanosecond start value on the
 caller-owned context. `RequestLatency` converts the elapsed interval to seconds,

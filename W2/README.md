@@ -94,10 +94,14 @@ the request authority.
 `RequestQuery` returns a decoded string; `RequestQueryInt` and
 `RequestQueryFloat` provide the legacy query-only numeric conversions.
 `RequestId` preserves an inbound `X-Request-ID` or generates an `r-`-prefixed
-ID with 128 random bits. `SetRequestId` stores the ID on `ResponseCommon`, and
-`BeginResponse` echoes it in the response header. The generated ID is not
-time-ordered like the Go middleware's `lexid.ID` value. `RequestClientIP`
-accepts the transport peer address from the server adapter; it reads the first
+ID with 128 random bits, a concurrency-safe default. `SetRequestId` stores the
+ID on `ResponseCommon`, and `BeginResponse` echoes it in the response header.
+For Go `lexid.ID`-style time/counter IDs, initialize one caller-owned
+`RequestIdGenerator` and use `RequestIdWithGenerator` or
+`BuildRequestContextWithGenerator`. It emits the same CB63 time, counter,
+separator, and identity format. Serialize calls that share a generator and use
+a distinct identity for each process. `RequestClientIP` accepts the transport
+peer address from the server adapter; it reads the first
 `X-Forwarded-For` address, then `X-Real-IP`, only when the caller explicitly
 marks forwarding headers trusted. An empty peer address falls back to
 `0.0.0.0`.

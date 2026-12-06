@@ -92,6 +92,18 @@ struct RequestContextConfig {
     ForceDebug:            bool,
 }
 
+// RequestIdGenerator mirrors lexid's second/counter/identity format. Keep one
+// generator per process identity and serialize access to it when requests can
+// run concurrently; Goose does not provide an atomic counter here.
+root struct RequestIdGenerator {
+    LastSecond:       i64,
+    Counter:          u32,
+    MinTimeLength:    i64,
+    MinCounterLength: i64,
+    Separator:        const u8[:],
+    Identity:         u8[>..] = [],
+}
+
 // RequestContext is the statically typed request metadata subset of the Go
 // RequestCommon model. Uploads and tracing still belong to the server adapter.
 root struct RequestContext {
@@ -289,6 +301,46 @@ fn RequestId(req: const http::Request&) -> u8[>..] {
     let value, found = RequestHeader(req, "X-Request-ID");
     if found && value.len > 0 { return str(value); }
     return str("r-", S::RandomCB63(2));
+}
+
+// InitRequestIdGenerator sets the same default widths, separator, and identity
+// as lexid.Config. Use a distinct identity for each process sharing a store.
+fn InitRequestIdGenerator(generator: RequestIdGenerator&, identity: const u8[:] = "~0") {
+    generator.LastSecond = 0;
+    generator.Counter = 0;
+    generator.MinTimeLength = S::EncodeCB63((time_ns() / 1000000000) as! u64, 0).len;
+    generator.MinCounterLength = S::EncodeCB63(4294967295, 0).len;
+    generator.Separator = "~";
+    generator.Identity = str(identity);
+}
+
+// NextLexidAt generates lexid's second/counter/identity value for the supplied
+// Unix second. The explicit time makes the counter behavior deterministic in
+// tests and is useful to callers that already have a request timestamp.
+fn NextLexidAt(generator: RequestIdGenerator&, unix_seconds: i64) -> u8[>..] {
+    if unix_seconds != generator.LastSecond {
+        generator.LastSecond = unix_seconds;
+        generator.Counter = 0;
+    }
+    if generator.Counter == 4294967295 {
+        generator.Counter = 0;
+    } else {
+        generator.Counter += 1;
+    }
+    return str(
+        S::EncodeCB63(unix_seconds as! u64, generator.MinTimeLength),
+        generator.Separator,
+        S::EncodeCB63(generator.Counter, generator.MinCounterLength),
+        generator.Identity,
+    );
+}
+
+// RequestIdWithGenerator preserves Fiber's inbound request ID and otherwise
+// creates Go lexid-compatible output with the caller-owned generator.
+fn RequestIdWithGenerator(req: const http::Request&, generator: RequestIdGenerator&) -> u8[>..] {
+    let value, found = RequestHeader(req, "X-Request-ID");
+    if found && value.len > 0 { return str(value); }
+    return str("r-", NextLexidAt(generator, time_ns() / 1000000000));
 }
 
 fn request_forwarded_ip(value: const u8[:]) -> u8[>..] {
@@ -1154,12 +1206,15 @@ fn RequestHostURL(req: const http::Request&, transport_tls: bool) -> u8[>..] {
 // BuildRequestContext collects the request metadata represented by Go's
 // RequestCommon. The caller supplies transport peer/TLS and app policy;
 // parsed bodies are read once, and uploads/tracing remain adapter-owned.
-fn BuildRequestContext(req: const http::Request&, body: const u8[:], config: RequestContextConfig, context: RequestContext&) {
-    context.StartedAtNs = clock_ns();
+fn build_request_context(
+    req:        const http::Request&, body: const u8[:], config: RequestContextConfig,
+    request_id: const u8[:], started_at_ns: i64, context: RequestContext&,
+) {
+    context.StartedAtNs = started_at_ns;
     var input = ParsedRequestInput { .. };
     ParseRequestInput(req, body, input);
     let debug = RequestDebug(req, input) || config.ForceDebug;
-    context.RequestId = RequestId(req);
+    context.RequestId = str(request_id);
     context.SessionToken = RequestSessionToken(req, input, config.CookieName);
     context.UserAgent = RequestUserAgent(req);
     context.IpAddress = RequestClientIP(req, config.RemoteIP, config.TrustForwardedHeaders);
@@ -1172,6 +1227,25 @@ fn BuildRequestContext(req: const http::Request&, body: const u8[:], config: Req
     if has_header { context.Header = str(header); }
     context.RawBody = RequestRawBody(body, debug, config.RequiredHeaderRoute);
     context.Host = RequestHostURL(req, config.TransportTLS);
+}
+
+// BuildRequestContext collects request metadata using the concurrency-safe
+// random request ID fallback.
+fn BuildRequestContext(req: const http::Request&, body: const u8[:], config: RequestContextConfig, context: RequestContext&) {
+    let started_at_ns = clock_ns();
+    let request_id = RequestId(req);
+    build_request_context(req, body, config, request_id, started_at_ns, context);
+}
+
+// BuildRequestContextWithGenerator opts into lexid-compatible request IDs.
+// Serialize calls sharing generator because Goose has no atomic counter here.
+fn BuildRequestContextWithGenerator(
+    req:     const http::Request&, body: const u8[:], config: RequestContextConfig,
+    context: RequestContext&, generator: RequestIdGenerator&,
+) {
+    let started_at_ns = clock_ns();
+    let request_id = RequestIdWithGenerator(req, generator);
+    build_request_context(req, body, config, request_id, started_at_ns, context);
 }
 
 // RequestLatency reports elapsed request time in seconds, matching

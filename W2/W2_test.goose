@@ -104,9 +104,14 @@ fn main() {
         RequiredHeaderRoute:   false,
         ForceDebug:            false,
     };
+    var request_id_generator = W2::RequestIdGenerator { .. };
+    W2::InitRequestIdGenerator(request_id_generator);
     var metadata_context = W2::RequestContext { .. };
     W2::BuildRequestContext(metadata_req, "", metadata_context_config, metadata_context);
     assert(metadata_context.RequestId.len == 24 && S::StartsWith(metadata_context.RequestId, "r-"));
+    var generator_context = W2::RequestContext { .. };
+    W2::BuildRequestContextWithGenerator(metadata_req, "", metadata_context_config, generator_context, request_id_generator);
+    assert(S::StartsWith(generator_context.RequestId, "r-") && generator_context.RequestId.len < metadata_context.RequestId.len);
     assert(metadata_context.SessionToken == "cookie-token");
     assert(metadata_context.UserAgent == "W2Test/1");
     assert(metadata_context.IpAddress == "192.0.2.5");
@@ -166,6 +171,17 @@ fn main() {
     assert(id_req_status == 200 && W2::RequestId(id_req) == "req-123");
     let generated_id = W2::RequestId(metadata_req);
     assert(generated_id.len == 24 && S::StartsWith(generated_id, "r-"));
+    let lexid_first = W2::NextLexidAt(request_id_generator, 1700000000);
+    let lexid_second = W2::NextLexidAt(request_id_generator, 1700000000);
+    let lexid_next_second = W2::NextLexidAt(request_id_generator, 1700000001);
+    assert(lexid_first == str(S::EncodeCB63(1700000000, request_id_generator.MinTimeLength), "~", S::EncodeCB63(1, request_id_generator.MinCounterLength), "~0"));
+    assert(lexid_second == str(S::EncodeCB63(1700000000, request_id_generator.MinTimeLength), "~", S::EncodeCB63(2, request_id_generator.MinCounterLength), "~0"));
+    assert(lexid_next_second == str(S::EncodeCB63(1700000001, request_id_generator.MinTimeLength), "~", S::EncodeCB63(1, request_id_generator.MinCounterLength), "~0"));
+    let generated_lexid_request = W2::RequestIdWithGenerator(metadata_req, request_id_generator);
+    assert(S::StartsWith(generated_lexid_request, "r-") && generated_lexid_request.len < generated_id.len);
+    assert(request_id_generator.Counter == 1);
+    assert(W2::RequestIdWithGenerator(id_req, request_id_generator) == "req-123");
+    assert(request_id_generator.Counter == 1);
     assert(W2::RequestClientIP(metadata_req, "192.0.2.5", false) == "192.0.2.5");
     assert(W2::RequestClientIP(metadata_req, "", false) == "0.0.0.0");
     let proxy_req, proxy_status = http::parse("GET / HTTP/1.1\r\nHost: api.example.test\r\nX-Forwarded-For: 203.0.113.11, 10.0.0.2\r\nX-Real-IP: 203.0.113.99\r\n\r\n");
