@@ -67,8 +67,10 @@ request does not retain it; it also honors the legacy exact
 the request authority.
 `RequestQuery` returns a decoded string; `RequestQueryInt` and
 `RequestQueryFloat` provide the legacy query-only numeric conversions.
-`SessionUserAgentPrefix` and `SessionTokenMatchesUserAgent` preserve the W
-session's user-agent-bound token prefix. Storage and renewal remain
+`SessionUserAgentPrefix`, `SessionTokenCandidate`, and
+`SessionTokenMatchesUserAgent` preserve the W session's user-agent-bound token
+format. The candidate includes eight random CB63 chunks; the caller must still
+check it against its session store before saving it. Storage and renewal remain
 application-owned; `SetSessionMaxAge` lets a handler pass the store's remaining
 TTL to `BeginResponse` for the session cookie.
 `RequestRawBody` takes the configured required-header-route flag and otherwise

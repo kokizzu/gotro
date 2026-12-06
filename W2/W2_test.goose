@@ -52,6 +52,11 @@ fn main() {
     let agent = "W2Test/1";
     let session_prefix = W2::SessionUserAgentPrefix(agent);
     assert(session_prefix == str(S::HashPassword(agent), "|"));
+    let session_candidate = W2::SessionTokenCandidate(agent);
+    assert(session_candidate.len == session_prefix.len + 88);
+    assert(S::StartsWith(session_candidate, session_prefix));
+    assert(W2::SessionTokenMatchesUserAgent(session_candidate, agent));
+    assert(!W2::SessionTokenMatchesUserAgent(session_candidate, "Other/1"));
     let session_token = str(session_prefix, "random-suffix");
     assert(W2::SessionTokenMatchesUserAgent(session_token, agent));
     assert(!W2::SessionTokenMatchesUserAgent(session_token, "Other/1"));

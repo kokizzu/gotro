@@ -720,6 +720,12 @@ fn SessionUserAgentPrefix(user_agent: const u8[:]) -> u8[>..] {
     return str(S::HashPassword(user_agent), "|");
 }
 
+// SessionTokenCandidate matches W's user-agent prefix and random suffix.
+// The caller must check the candidate against its session store before use.
+fn SessionTokenCandidate(user_agent: const u8[:]) -> u8[>..] {
+    return str(SessionUserAgentPrefix(user_agent), S::RandomCB63(8));
+}
+
 fn SessionTokenMatchesUserAgent(session_token: const u8[:], user_agent: const u8[:]) -> bool {
     return S::StartsWith(session_token, SessionUserAgentPrefix(user_agent));
 }
