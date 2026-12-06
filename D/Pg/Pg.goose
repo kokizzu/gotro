@@ -49,6 +49,21 @@ fn InTransaction(adapter: const Adapter&) -> bool {
     return pg::in_transaction(adapter.db);
 }
 
+fn Begin(adapter: Adapter&) -> pg::Error[] {
+    let _, errors = Exec(adapter, "BEGIN");
+    return errors;
+}
+
+fn Commit(adapter: Adapter&) -> pg::Error[] {
+    let _, errors = Exec(adapter, "COMMIT");
+    return errors;
+}
+
+fn Rollback(adapter: Adapter&) -> pg::Error[] {
+    let _, errors = Exec(adapter, "ROLLBACK");
+    return errors;
+}
+
 // Query gives each decoded PostgreSQL row to the caller while the row buffer
 // is live. Use Pg::Exec for commands that do not need row callbacks.
 fn Query<F: fn(pg::Row)>(adapter: Adapter&, sql: const u8[:]) -> i64, pg::Error[] {

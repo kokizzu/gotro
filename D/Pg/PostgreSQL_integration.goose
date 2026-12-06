@@ -52,6 +52,14 @@ fn main() {
 
     let exec_count, exec_errors = Pg::Exec(adapter, "SELECT $1::bigint AS answer, $2::float8 AS ratio, $3::float8 AS positive_infinity, $4::float8 AS negative_infinity, $5::float8 AS nan", params);
     assert(exec_errors.len == 0 && exec_count == 1);
+    let begin_errors = Pg::Begin(adapter);
+    assert(begin_errors.len == 0 && Pg::InTransaction(adapter));
+    let commit_errors = Pg::Commit(adapter);
+    assert(commit_errors.len == 0 && !Pg::InTransaction(adapter));
+    let second_begin_errors = Pg::Begin(adapter);
+    assert(second_begin_errors.len == 0 && Pg::InTransaction(adapter));
+    let rollback_errors = Pg::Rollback(adapter);
+    assert(rollback_errors.len == 0 && !Pg::InTransaction(adapter));
     Pg::Close(adapter);
     print("Gotro Goose PostgreSQL local peer integration test: ok");
 }

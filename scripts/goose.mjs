@@ -565,6 +565,9 @@ async function runPostgresIntegration() {
     socket.once('close', () => sockets.delete(socket));
     let pending = Buffer.alloc(0);
     let started = false;
+    let currentQuery = '';
+    let transactionStatus = 'I';
+    const preparedQueries = new Map();
     socket.on('data', (chunk) => {
       pending = Buffer.concat([pending, chunk]);
       if (!started) {
@@ -601,17 +604,30 @@ async function runPostgresIntegration() {
         const body = pending.subarray(5, 1 + length);
         pending = pending.subarray(1 + length);
         if (kind === 'P') {
-          if (!body.includes(Buffer.from('SELECT $1::bigint AS answer, $2::float8 AS ratio, $3::float8 AS positive_infinity, $4::float8 AS negative_infinity, $5::float8 AS nan'))) {
+          const statementNameEnd = body.indexOf(0);
+          const statementName = body.subarray(0, statementNameEnd).toString('utf8');
+          const queryStart = statementNameEnd + 1;
+          const queryEnd = body.indexOf(0, queryStart);
+          currentQuery = body.subarray(queryStart, queryEnd).toString('utf8');
+          if (currentQuery !== 'SELECT $1::bigint AS answer, $2::float8 AS ratio, $3::float8 AS positive_infinity, $4::float8 AS negative_infinity, $5::float8 AS nan'
+              && !['BEGIN', 'COMMIT', 'ROLLBACK'].includes(currentQuery)) {
             serverError = new Error('PostgreSQL peer received an unexpected prepared statement');
             socket.destroy();
             return;
           }
+          preparedQueries.set(statementName, currentQuery);
           counts.parse++;
           socket.write(message('1'));
         } else if (kind === 'B') {
-          if (!body.includes(Buffer.from('42')) || !body.includes(Buffer.from('1.25'))
+          const portalNameEnd = body.indexOf(0);
+          const statementNameStart = portalNameEnd + 1;
+          const statementNameEnd = body.indexOf(0, statementNameStart);
+          const statementName = body.subarray(statementNameStart, statementNameEnd).toString('utf8');
+          currentQuery = preparedQueries.get(statementName) ?? currentQuery;
+          if (currentQuery.startsWith('SELECT $1::bigint AS answer')
+              && (!body.includes(Buffer.from('42')) || !body.includes(Buffer.from('1.25'))
               || !body.includes(Buffer.from('Infinity')) || !body.includes(Buffer.from('-Infinity'))
-              || !body.includes(Buffer.from('NaN'))) {
+              || !body.includes(Buffer.from('NaN')))) {
             serverError = new Error('PostgreSQL peer received an unexpected bind value');
             socket.destroy();
             return;
@@ -620,13 +636,19 @@ async function runPostgresIntegration() {
           socket.write(message('2'));
         } else if (kind === 'D') {
           counts.describe++;
-          socket.write(rowDescription);
+          socket.write(['BEGIN', 'COMMIT', 'ROLLBACK'].includes(currentQuery) ? message('n') : rowDescription);
         } else if (kind === 'E') {
           counts.execute++;
-          socket.write(Buffer.concat([dataRow, commandComplete]));
+          if (currentQuery === 'BEGIN') transactionStatus = 'T';
+          else if (currentQuery === 'COMMIT' || currentQuery === 'ROLLBACK') transactionStatus = 'I';
+          if (['BEGIN', 'COMMIT', 'ROLLBACK'].includes(currentQuery)) {
+            socket.write(message('C', Buffer.from(`${currentQuery}\0`)));
+          } else {
+            socket.write(Buffer.concat([dataRow, commandComplete]));
+          }
         } else if (kind === 'S') {
           counts.sync++;
-          socket.write(message('Z', Buffer.from('I')));
+          socket.write(message('Z', Buffer.from(transactionStatus)));
         } else if (kind !== 'X') {
           serverError = new Error(`unexpected PostgreSQL frontend message ${kind}`);
           socket.destroy();
@@ -659,11 +681,11 @@ async function runPostgresIntegration() {
   }
   if (status !== 0
       || counts.startup !== 1
-      || counts.parse !== 1
-      || counts.bind !== 2
-      || counts.describe !== 2
-      || counts.execute !== 2
-      || counts.sync !== 2
+      || counts.parse !== 4
+      || counts.bind !== 6
+      || counts.describe !== 6
+      || counts.execute !== 6
+      || counts.sync !== 6
       || serverError !== null) {
     console.error(`PostgreSQL peer counts: ${JSON.stringify(counts)}`);
     if (serverError !== null) console.error(`PostgreSQL peer error: ${serverError.message}`);
