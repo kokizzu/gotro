@@ -63,8 +63,12 @@ keeps at most 4096 bytes for debug output. `RequestInputString`,
 `RequestInputBool` apply the same precedence to named scalar fields. They read
 JSON values, URL-encoded form values, and decoded query parameters. Large
 `uint64` JSON values should use the Go `,string` form; full typed struct
-binding and arrays/maps remain the handler's responsibility. The caller
-supplies request IDs, client IP/proxy trust, and tracing context.
+binding and arrays/maps remain the handler's responsibility. For a body with
+several fields, call `ParseRequestInput` once, then use the typed accessor
+overloads that accept its `ParsedRequestInput`; its JSON tree stays alive and
+is not rebuilt for each field. The handler still assigns those values to its
+application model. The caller supplies request IDs, client IP/proxy trust, and
+tracing context.
 `RequestHost` returns the HTTP authority, not Fiber's protocol-prefixed
 hostname.
 

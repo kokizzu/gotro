@@ -1,5 +1,6 @@
 import std;
 import A from "../A";
+import json;
 import hash from "github.com/kaitk/goose-hash@v0.0.4";
 import http from "github.com/kaitk/goose-http@v0.5.10";
 import S from "../S";
@@ -59,6 +60,16 @@ struct ResponseCommon {
     Error:        const u8[:],
     StatusCode:   i32,
     Redirect:     const u8[:],
+}
+
+// ParsedRequestInput owns one JSON tree so handlers can read several typed
+// fields from the same request body without parsing it again for each field.
+root struct ParsedRequestInput {
+    body:         const u8[:],
+    json_body:    bool,
+    json_valid:   bool,
+    json_nodes:   json::Node[>..],
+    json_decoded: u8[>..],
 }
 
 // CookieConfig keeps application cookie policy explicit at the W2 boundary.
@@ -216,63 +227,65 @@ fn request_body_is_json(req: const http::Request&, body: const u8[:]) -> bool {
     return body.len > 0 && ((body[0] == '{') || http::has_type(req, "application/json"));
 }
 
-fn RequestInputString(req: const http::Request&, body: const u8[:], name: const u8[:]) -> u8[>..] {
+fn ParseRequestInput(req: const http::Request&, body: const u8[:], input: ParsedRequestInput&) -> bool {
+    if input.json_nodes.len > 0 || input.json_decoded.len > 0 { return false; }
+    input.body = body;
+    input.json_body = request_body_is_json(req, body);
+    input.json_valid = false;
+    if input.json_body {
+        let root, parse_error = json::parse(body, input.json_nodes, input.json_decoded);
+        input.json_valid = root && parse_error.len == 0;
+    }
+    return !input.json_body || input.json_valid;
+}
+
+fn RequestInputString(req: const http::Request&, input: ParsedRequestInput&, name: const u8[:]) -> u8[>..] {
     // Fiber parses query parameters first, then lets body fields replace them.
-    if request_body_is_json(req, body) {
-        var tree = S::JsonTree { .. };
-        if S::JsonParseTree(tree, body) {
-            let value = S::JsonTreeMember(S::JsonTreeRoot(tree), name);
-            let text, ok = S::JsonTreeAsString(value);
+    if input.json_body {
+        if input.json_valid {
+            let value = json::member(input.json_nodes[0], name);
+            let text, ok = json::as_string(value);
             if ok { return str(text); }
         }
-    } else if body.len > 0 {
+    } else if input.body.len > 0 {
         var form_value: u8[>..] = [];
-        if http::form_value(body, name, form_value) { return form_value; }
+        if http::form_value(input.body, name, form_value) { return form_value; }
     }
     return RequestQuery(req, name);
 }
 
-fn RequestInputInt(req: const http::Request&, body: const u8[:], name: const u8[:]) -> i64, bool {
-    if request_body_is_json(req, body) {
-        var tree = S::JsonTree { .. };
-        if S::JsonParseTree(tree, body) {
-            let value = S::JsonTreeMember(S::JsonTreeRoot(tree), name);
-            let number, number_ok = S::JsonTreeAsInt(value);
-            if number_ok { return number, true; }
-            let text, string_ok = S::JsonTreeAsString(value);
-            if string_ok { return S::AsI(text); }
-        }
+fn RequestInputInt(req: const http::Request&, input: ParsedRequestInput&, name: const u8[:]) -> i64, bool {
+    if input.json_body && input.json_valid {
+        let value = json::member(input.json_nodes[0], name);
+        let number, number_ok = json::as_i64(value);
+        if number_ok { return number, true; }
+        let text, string_ok = json::as_string(value);
+        if string_ok { return S::AsI(text); }
     }
-    return S::AsI(RequestInputString(req, body, name));
+    return S::AsI(RequestInputString(req, input, name));
 }
 
-fn RequestInputUint(req: const http::Request&, body: const u8[:], name: const u8[:]) -> u64, bool {
-    if request_body_is_json(req, body) {
-        var tree = S::JsonTree { .. };
-        if S::JsonParseTree(tree, body) {
-            let value = S::JsonTreeMember(S::JsonTreeRoot(tree), name);
-            let number, number_ok = S::JsonTreeAsInt(value);
-            if number_ok && number >= 0 { return number as! u64, true; }
-            let text, string_ok = S::JsonTreeAsString(value);
-            if string_ok { return parse_uint(text, 10); }
-        }
+fn RequestInputUint(req: const http::Request&, input: ParsedRequestInput&, name: const u8[:]) -> u64, bool {
+    if input.json_body && input.json_valid {
+        let value = json::member(input.json_nodes[0], name);
+        let number, number_ok = json::as_i64(value);
+        if number_ok && number >= 0 { return number as! u64, true; }
+        let text, string_ok = json::as_string(value);
+        if string_ok { return parse_uint(text, 10); }
     }
-    let text = RequestInputString(req, body, name);
+    let text = RequestInputString(req, input, name);
     return parse_uint(text, 10);
 }
 
-fn RequestInputFloat(req: const http::Request&, body: const u8[:], name: const u8[:]) -> f64, bool {
-    if request_body_is_json(req, body) {
-        var tree = S::JsonTree { .. };
-        if S::JsonParseTree(tree, body) {
-            let value = S::JsonTreeMember(S::JsonTreeRoot(tree), name);
-            let number, number_ok = S::JsonTreeAsFloat(value);
-            if number_ok { return number, true; }
-            let text, string_ok = S::JsonTreeAsString(value);
-            if string_ok { return S::AsF(text); }
-        }
+fn RequestInputFloat(req: const http::Request&, input: ParsedRequestInput&, name: const u8[:]) -> f64, bool {
+    if input.json_body && input.json_valid {
+        let value = json::member(input.json_nodes[0], name);
+        let number, number_ok = json::as_f64(value);
+        if number_ok { return number, true; }
+        let text, string_ok = json::as_string(value);
+        if string_ok { return S::AsF(text); }
     }
-    return S::AsF(RequestInputString(req, body, name));
+    return S::AsF(RequestInputString(req, input, name));
 }
 
 fn parse_bool_value(value: const u8[:]) -> bool, bool {
@@ -283,18 +296,45 @@ fn parse_bool_value(value: const u8[:]) -> bool, bool {
     return false, false;
 }
 
-fn RequestInputBool(req: const http::Request&, body: const u8[:], name: const u8[:]) -> bool, bool {
-    if request_body_is_json(req, body) {
-        var tree = S::JsonTree { .. };
-        if S::JsonParseTree(tree, body) {
-            let value = S::JsonTreeMember(S::JsonTreeRoot(tree), name);
-            let parsed, parsed_ok = S::JsonTreeAsBool(value);
-            if parsed_ok { return parsed, true; }
-            let text, string_ok = S::JsonTreeAsString(value);
-            if string_ok { return parse_bool_value(text); }
-        }
+fn RequestInputBool(req: const http::Request&, input: ParsedRequestInput&, name: const u8[:]) -> bool, bool {
+    if input.json_body && input.json_valid {
+        let value = json::member(input.json_nodes[0], name);
+        let parsed, parsed_ok = json::as_bool(value);
+        if parsed_ok { return parsed, true; }
+        let text, string_ok = json::as_string(value);
+        if string_ok { return parse_bool_value(text); }
     }
-    return parse_bool_value(RequestInputString(req, body, name));
+    return parse_bool_value(RequestInputString(req, input, name));
+}
+
+fn RequestInputString(req: const http::Request&, body: const u8[:], name: const u8[:]) -> u8[>..] {
+    var input = ParsedRequestInput { .. };
+    ParseRequestInput(req, body, input);
+    return RequestInputString(req, input, name);
+}
+
+fn RequestInputInt(req: const http::Request&, body: const u8[:], name: const u8[:]) -> i64, bool {
+    var input = ParsedRequestInput { .. };
+    ParseRequestInput(req, body, input);
+    return RequestInputInt(req, input, name);
+}
+
+fn RequestInputUint(req: const http::Request&, body: const u8[:], name: const u8[:]) -> u64, bool {
+    var input = ParsedRequestInput { .. };
+    ParseRequestInput(req, body, input);
+    return RequestInputUint(req, input, name);
+}
+
+fn RequestInputFloat(req: const http::Request&, body: const u8[:], name: const u8[:]) -> f64, bool {
+    var input = ParsedRequestInput { .. };
+    ParseRequestInput(req, body, input);
+    return RequestInputFloat(req, input, name);
+}
+
+fn RequestInputBool(req: const http::Request&, body: const u8[:], name: const u8[:]) -> bool, bool {
+    var input = ParsedRequestInput { .. };
+    ParseRequestInput(req, body, input);
+    return RequestInputBool(req, input, name);
 }
 
 // RequestSessionToken follows Fiber's common input order: query, then body,
@@ -302,15 +342,35 @@ fn RequestInputBool(req: const http::Request&, body: const u8[:], name: const u8
 fn RequestSessionToken(req: const http::Request&, body: const u8[:], cookie_name: const u8[:]) -> u8[>..] {
     let cookie, has_cookie = RequestCookie(req, cookie_name);
     if has_cookie { return str(cookie); }
-    return RequestInputString(req, body, "sessionToken");
+    var input = ParsedRequestInput { .. };
+    ParseRequestInput(req, body, input);
+    return RequestSessionToken(req, input, cookie_name);
+}
+
+fn RequestSessionToken(req: const http::Request&, input: ParsedRequestInput&, cookie_name: const u8[:]) -> u8[>..] {
+    let cookie, has_cookie = RequestCookie(req, cookie_name);
+    if has_cookie { return str(cookie); }
+    return RequestInputString(req, input, "sessionToken");
 }
 
 fn RequestOutputFormat(req: const http::Request&, body: const u8[:]) -> u8[>..] {
-    return RequestInputString(req, body, "outputFormat");
+    var input = ParsedRequestInput { .. };
+    ParseRequestInput(req, body, input);
+    return RequestOutputFormat(req, input);
+}
+
+fn RequestOutputFormat(req: const http::Request&, input: ParsedRequestInput&) -> u8[>..] {
+    return RequestInputString(req, input, "outputFormat");
 }
 
 fn RequestDebug(req: const http::Request&, body: const u8[:]) -> bool {
-    let debug, found = RequestInputBool(req, body, "debug");
+    var input = ParsedRequestInput { .. };
+    ParseRequestInput(req, body, input);
+    return RequestDebug(req, input);
+}
+
+fn RequestDebug(req: const http::Request&, input: ParsedRequestInput&) -> bool {
+    let debug, found = RequestInputBool(req, input, "debug");
     return found && debug;
 }
 
