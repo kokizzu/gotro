@@ -73,9 +73,18 @@ async function runTarantoolIntegration() {
   let attempts = 0;
   let pingCount = 0;
   let sqlCount = 0;
+  let dmlCount = 0;
   const sockets = new Set();
   const greeting = Buffer.alloc(128, 0x20);
   const sqlResponseBody = Buffer.from([0x81, 0x30, 0x91, 0x92, 0x2A, 0xA2, 0x6F, 0x6B]);
+  const dmlRequests = [
+    [0x01, [0x86, 0x14, 0x00, 0x13, 0x00, 0x12, 0x0A, 0x10, 0x10, 0x11, 0x00, 0x20, 0x91, 0x01]],
+    [0x02, [0x82, 0x10, 0x10, 0x21, 0x91, 0x2A]],
+    [0x03, [0x82, 0x10, 0x10, 0x21, 0x91, 0x2A]],
+    [0x05, [0x83, 0x10, 0x10, 0x11, 0x00, 0x20, 0x91, 0x01]],
+    [0x04, [0x84, 0x10, 0x10, 0x11, 0x00, 0x20, 0x91, 0x01, 0x21, 0x90]],
+    [0x09, [0x83, 0x10, 0x10, 0x21, 0x91, 0x2A, 0x28, 0x90]],
+  ].map(([type, body]) => [type, Buffer.from(body)]);
   const responseFrame = (sync, body) => {
     const syncBytes = Buffer.alloc(4);
     syncBytes.writeUInt32BE(sync);
@@ -137,6 +146,18 @@ async function runTarantoolIntegration() {
           socket.write(responseFrame(sync, sqlResponseBody));
           continue;
         }
+        if (dmlCount < dmlRequests.length) {
+          const [expectedType, expectedBody] = dmlRequests[dmlCount];
+          const body = payload.subarray(9);
+          if (requestType !== expectedType || !body.equals(expectedBody)) {
+            socket.destroy();
+            return;
+          }
+          dmlCount++;
+          const responseSync = dmlCount === dmlRequests.length ? sync + 1 : sync;
+          socket.write(responseFrame(responseSync, Buffer.from([0x80])));
+          continue;
+        }
         socket.destroy();
         return;
       }
@@ -164,8 +185,8 @@ async function runTarantoolIntegration() {
     for (const socket of sockets) socket.destroy();
     await new Promise((resolve) => server.close(resolve));
   }
-  if (status !== 0 || attempts !== 5 || pingCount !== 3 || sqlCount !== 1) {
-    if (status === 0) console.error(`Expected 5 Tarantool connections, 3 pings, and 1 bound SQL query; got ${attempts}, ${pingCount}, and ${sqlCount}`);
+  if (status !== 0 || attempts !== 5 || pingCount !== 3 || sqlCount !== 1 || dmlCount !== dmlRequests.length) {
+    if (status === 0) console.error(`Expected 5 Tarantool connections, 3 pings, 1 bound SQL query, and ${dmlRequests.length} CRUD requests; got ${attempts}, ${pingCount}, ${sqlCount}, and ${dmlCount}`);
     process.exitCode = status || 1;
   }
 }

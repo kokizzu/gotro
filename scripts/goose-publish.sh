@@ -43,6 +43,7 @@ allowed_paths=(
   "D/Database_test.goose"
   "D/Tt/Tt.goose"
   "D/Tt/Tarantool_test.goose"
+  "D/Tt/Tarantool_reconnect.integration.goose"
   "F/F.goose"
   "F/Float_test.goose"
   "I/I.goose"

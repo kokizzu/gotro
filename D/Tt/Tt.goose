@@ -23,14 +23,58 @@ root struct Client {
     closed:     bool    = false,
 }
 
-let IPROTO_AUTH:     u64 = 7;
-let IPROTO_EXECUTE:  u64 = 11;
-let IPROTO_PING:     u64 = 64;
-let IPROTO_SQL_TEXT: u8  = 0x40;
-let IPROTO_SQL_BIND: u8  = 0x41;
-let IPROTO_DATA:     i64 = 0x30;
-let IPROTO_METADATA: i64 = 0x32;
+let IPROTO_AUTH:       u64 = 7;
+let IPROTO_SELECT:     u64 = 1;
+let IPROTO_INSERT:     u64 = 2;
+let IPROTO_REPLACE:    u64 = 3;
+let IPROTO_UPDATE:     u64 = 4;
+let IPROTO_DELETE:     u64 = 5;
+let IPROTO_UPSERT:     u64 = 9;
+let IPROTO_EXECUTE:    u64 = 11;
+let IPROTO_PING:       u64 = 64;
+let IPROTO_SPACE_ID:   u8  = 0x10;
+let IPROTO_INDEX_ID:   u8  = 0x11;
+let IPROTO_LIMIT:      u8  = 0x12;
+let IPROTO_OFFSET:     u8  = 0x13;
+let IPROTO_ITERATOR:   u8  = 0x14;
+let IPROTO_KEY:        u8  = 0x20;
+let IPROTO_TUPLE:      u8  = 0x21;
+let IPROTO_OPS:        u8  = 0x28;
+let IPROTO_SQL_TEXT:   u8  = 0x40;
+let IPROTO_SQL_BIND:   u8  = 0x41;
+let IPROTO_SPACE_NAME: u8  = 0x5E;
+let IPROTO_INDEX_NAME: u8  = 0x5F;
+let IPROTO_DATA:       i64 = 0x30;
+let IPROTO_METADATA:   i64 = 0x32;
 const TarantoolConnectAttempts: i64 = 3;
+
+struct TarantoolSpaceRef {
+    id:      u32,
+    name:    const u8[:],
+    is_name: bool,
+}
+
+struct TarantoolIndexRef {
+    id:      u32,
+    name:    const u8[:],
+    is_name: bool,
+}
+
+fn TarantoolSpaceID(id: u32) -> TarantoolSpaceRef {
+    return TarantoolSpaceRef { id: id, .. };
+}
+
+fn TarantoolSpaceName(name: const u8[:]) -> TarantoolSpaceRef {
+    return TarantoolSpaceRef { name: name, is_name: true, .. };
+}
+
+fn TarantoolIndexID(id: u32) -> TarantoolIndexRef {
+    return TarantoolIndexRef { id: id, .. };
+}
+
+fn TarantoolIndexName(name: const u8[:]) -> TarantoolIndexRef {
+    return TarantoolIndexRef { name: name, is_name: true, .. };
+}
 
 fn no_error() -> http::Error { return http::Error { call: "", code: 0 }; }
 
@@ -41,6 +85,38 @@ fn protocol_error(call: const u8[:]) -> http::Error {
 fn append_u32(out: u8[>..]&, value: u32) {
     out.push(0xCE);
     binary::write_u32be(out, value);
+}
+
+fn append_msgpack_uint(out: u8[>..]&, value: u64) {
+    if value <= 0x7F { out.push(value as! u8); }
+    else if value <= 0xFF { out.push(0xCC); out.push(value as! u8); }
+    else if value <= 0xFFFF { out.push(0xCD); binary::write_u16be(out, value as! u16); }
+    else if value <= 0xFFFFFFFF { out.push(0xCE); binary::write_u32be(out, value as! u32); }
+    else { out.push(0xCF); binary::write_u64be(out, value); }
+}
+
+fn append_msgpack_array_header(out: u8[>..]&, count: i64) {
+    assert(count >= 0 && count <= 0xFFFFFFFF);
+    if count <= 15 { out.push(0x90 | (count as! u8)); }
+    else if count <= 0xFFFF {
+        out.push(0xDC);
+        binary::write_u16be(out, count as! u16);
+    } else {
+        out.push(0xDD);
+        binary::write_u32be(out, count as! u32);
+    }
+}
+
+fn append_msgpack_map_header(out: u8[>..]&, count: i64) {
+    assert(count >= 0 && count <= 0xFFFFFFFF);
+    if count <= 15 { out.push(0x80 | (count as! u8)); }
+    else if count <= 0xFFFF {
+        out.push(0xDE);
+        binary::write_u16be(out, count as! u16);
+    } else {
+        out.push(0xDF);
+        binary::write_u32be(out, count as! u32);
+    }
 }
 
 fn append_msgpack_string(out: u8[>..]&, value: const u8[:]) {
@@ -116,6 +192,105 @@ fn TarantoolSQLBodyWithBinds(query: const u8[:], bind_array: const u8[:]) -> u8[
     return body;
 }
 
+fn append_tarantool_space(out: u8[>..]&, space: TarantoolSpaceRef) {
+    if space.is_name {
+        append_msgpack_uint(out, IPROTO_SPACE_NAME);
+        append_msgpack_string(out, space.name);
+    } else {
+        append_msgpack_uint(out, IPROTO_SPACE_ID);
+        append_msgpack_uint(out, space.id);
+    }
+}
+
+fn append_tarantool_index(out: u8[>..]&, index: TarantoolIndexRef) {
+    if index.is_name {
+        append_msgpack_uint(out, IPROTO_INDEX_NAME);
+        append_msgpack_string(out, index.name);
+    } else {
+        append_msgpack_uint(out, IPROTO_INDEX_ID);
+        append_msgpack_uint(out, index.id);
+    }
+}
+
+fn tarantool_msgpack_array(value: const u8[:]) -> bool {
+    let end, valid = S::MsgpValueEnd(value, 0);
+    let _, _, is_array = S::MsgpArrayHeaderAt(value, 0);
+    return valid && is_array && end == value.len;
+}
+
+fn TarantoolInsertBody(space: TarantoolSpaceRef, tuple: const u8[:]) -> u8[>..], bool {
+    if !tarantool_msgpack_array(tuple) { return [], false; }
+    var body: u8[>..] = [];
+    append_msgpack_map_header(body, 2);
+    append_tarantool_space(body, space);
+    append_msgpack_uint(body, IPROTO_TUPLE);
+    body.append(tuple);
+    return body, true;
+}
+
+fn TarantoolReplaceBody(space: TarantoolSpaceRef, tuple: const u8[:]) -> u8[>..], bool {
+    return TarantoolInsertBody(space, tuple);
+}
+
+fn TarantoolSelectBody(
+    space:  TarantoolSpaceRef, index: TarantoolIndexRef,
+    offset: u32, limit: u32, iterator: u32, key_array: const u8[:],
+) -> u8[>..], bool {
+    if !tarantool_msgpack_array(key_array) { return [], false; }
+    var body: u8[>..] = [];
+    append_msgpack_map_header(body, 6);
+    append_msgpack_uint(body, IPROTO_ITERATOR);
+    append_msgpack_uint(body, iterator);
+    append_msgpack_uint(body, IPROTO_OFFSET);
+    append_msgpack_uint(body, offset);
+    append_msgpack_uint(body, IPROTO_LIMIT);
+    append_msgpack_uint(body, limit);
+    append_tarantool_space(body, space);
+    append_tarantool_index(body, index);
+    append_msgpack_uint(body, IPROTO_KEY);
+    body.append(key_array);
+    return body, true;
+}
+
+fn TarantoolDeleteBody(space: TarantoolSpaceRef, index: TarantoolIndexRef, key_array: const u8[:]) -> u8[>..], bool {
+    if !tarantool_msgpack_array(key_array) { return [], false; }
+    var body: u8[>..] = [];
+    append_msgpack_map_header(body, 3);
+    append_tarantool_space(body, space);
+    append_tarantool_index(body, index);
+    append_msgpack_uint(body, IPROTO_KEY);
+    body.append(key_array);
+    return body, true;
+}
+
+fn TarantoolUpdateBody(
+    space:     TarantoolSpaceRef, index: TarantoolIndexRef,
+    key_array: const u8[:], operations: const u8[:],
+) -> u8[>..], bool {
+    if !tarantool_msgpack_array(key_array) || !tarantool_msgpack_array(operations) { return [], false; }
+    var body: u8[>..] = [];
+    append_msgpack_map_header(body, 4);
+    append_tarantool_space(body, space);
+    append_tarantool_index(body, index);
+    append_msgpack_uint(body, IPROTO_KEY);
+    body.append(key_array);
+    append_msgpack_uint(body, IPROTO_TUPLE);
+    body.append(operations);
+    return body, true;
+}
+
+fn TarantoolUpsertBody(space: TarantoolSpaceRef, tuple: const u8[:], operations: const u8[:]) -> u8[>..], bool {
+    if !tarantool_msgpack_array(tuple) || !tarantool_msgpack_array(operations) { return [], false; }
+    var body: u8[>..] = [];
+    append_msgpack_map_header(body, 3);
+    append_tarantool_space(body, space);
+    append_msgpack_uint(body, IPROTO_TUPLE);
+    body.append(tuple);
+    append_msgpack_uint(body, IPROTO_OPS);
+    body.append(operations);
+    return body, true;
+}
+
 fn TarantoolChapScramble(password: const u8[:], encoded_salt: const u8[:]) -> u8[20], bool {
     let salt, ok = decode_salt(encoded_salt);
     if !ok || salt.len < 20 { return [0; 20], false; }
@@ -177,30 +352,37 @@ fn TarantoolAuthBody(username: const u8[:], scramble: u8[20]) -> u8[>..] {
     return body;
 }
 
-fn TarantoolResponseParts(payload: const u8[:]) -> i64, u8[>..], bool {
+fn TarantoolResponseParts(payload: const u8[:]) -> i64, i64, u8[>..], bool {
     let count, start, header_ok = S::MsgpMapHeaderAt(payload, 0);
-    if !header_ok { return 0, [], false; }
+    if !header_ok { return 0, 0, [], false; }
     var offset = start;
     var status = -1;
     var found_status = false;
+    var sync = -1;
+    var found_sync = false;
     for _ in count {
         let key, next_key, key_ok = S::MsgpIntAt(payload, offset);
-        if !key_ok { return 0, [], false; }
+        if !key_ok { return 0, 0, [], false; }
         let next_value, value_ok = S::MsgpValueEnd(payload, next_key);
-        if !value_ok { return 0, [], false; }
+        if !value_ok { return 0, 0, [], false; }
         if key == 0 {
             let value, _, integer_ok = S::MsgpIntAt(payload, next_key);
-            if !integer_ok { return 0, [], false; }
+            if !integer_ok { return 0, 0, [], false; }
             status = value;
             found_status = true;
+        } else if key == 1 {
+            let value, _, integer_ok = S::MsgpIntAt(payload, next_key);
+            if !integer_ok { return 0, 0, [], false; }
+            sync = value;
+            found_sync = true;
         }
         offset = next_value;
     }
     let body_end, body_ok = S::MsgpValueEnd(payload, offset);
-    if !found_status || !body_ok || body_end != payload.len { return 0, [], false; }
+    if !found_status || !found_sync || !body_ok || body_end != payload.len { return 0, 0, [], false; }
     var body: u8[>..] = [];
     body.append(payload[offset..body_end]);
-    return status, body, true;
+    return status, sync, body, true;
 }
 
 // SQL responses store rows under IPROTO_DATA. These helpers return offsets
@@ -289,7 +471,7 @@ fn read_exact(socket: http::Socket, length: i64, timeout_ms: i64) -> u8[>..], i6
     return output, 0;
 }
 
-fn read_response(socket: http::Socket, timeout_ms: i64) -> i64, u8[>..], http::Error {
+fn read_response(socket: http::Socket, timeout_ms: i64, expected_sync: u32) -> i64, u8[>..], http::Error {
     let prefix, read_code = read_exact(socket, 5, timeout_ms);
     if read_code != 0 { return 0, [], http::Error { call: "Tarantool response prefix", code: -read_code }; }
     if prefix[0] != 0xCE { return 0, [], protocol_error("Tarantool response length marker"); }
@@ -297,8 +479,9 @@ fn read_response(socket: http::Socket, timeout_ms: i64) -> i64, u8[>..], http::E
     if !length_ok || length == 0 || length > 67108864 { return 0, [], protocol_error("Tarantool response length"); }
     let payload, payload_code = read_exact(socket, length, timeout_ms);
     if payload_code != 0 { return 0, [], http::Error { call: "Tarantool response body", code: -payload_code }; }
-    let status, body, valid = TarantoolResponseParts(payload);
+    let status, sync, body, valid = TarantoolResponseParts(payload);
     if !valid { return 0, [], protocol_error("Tarantool MessagePack response"); }
+    if sync != expected_sync { return 0, [], protocol_error("Tarantool response sync"); }
     if status != 0 { return status, body, http::Error { call: "Tarantool server", code: status as! i32 }; }
     return status, body, no_error();
 }
@@ -345,7 +528,7 @@ fn TarantoolOpen(client: Client&) -> http::Error {
             http::hangup(socket);
             return send_error;
         }
-        let _, _, auth_error = read_response(socket, client.timeout_ms);
+        let _, _, auth_error = read_response(socket, client.timeout_ms, 1);
         if auth_error.code != 0 {
             http::hangup(socket);
             return auth_error;
@@ -388,22 +571,78 @@ fn TarantoolDisconnect(client: Client&) {
     client.connected = false;
 }
 
-fn TarantoolExecute(client: Client&, query: const u8[:], bind_array: const u8[:]) -> i64, u8[>..], http::Error {
-    let body = TarantoolSQLBodyWithBinds(query, bind_array);
-    if body.len == 0 { return 0, [], protocol_error("Tarantool SQL bind array"); }
+// TarantoolRequest retries only connection setup. Once send_all starts, an
+// error is ambiguous, so the operation is not replayed on a new connection.
+fn TarantoolRequest(client: Client&, request_type: u64, body: const u8[:]) -> i64, u8[>..], http::Error {
+    let body_end, body_ok = S::MsgpValueEnd(body, 0);
+    let _, _, is_map = S::MsgpMapHeaderAt(body, 0);
+    if request_type > 0x7F || !body_ok || !is_map || body_end != body.len {
+        return 0, [], protocol_error("Tarantool request body");
+    }
     let connect_error = TarantoolEnsureConnected(client);
     if connect_error.code != 0 { return 0, [], connect_error; }
     client.sync += 1;
-    let frame, frame_ok = TarantoolFrame(IPROTO_EXECUTE, client.sync as! u32, body);
-    if !frame_ok { return 0, [], protocol_error("Tarantool SQL request"); }
+    let frame, frame_ok = TarantoolFrame(request_type, client.sync as! u32, body);
+    if !frame_ok { return 0, [], protocol_error("Tarantool request frame"); }
     let send_error = http::send_all(client.socket, frame, client.timeout_ms);
     if send_error.code != 0 {
         TarantoolDisconnect(client);
         return 0, [], send_error;
     }
-    let status, response, response_error = read_response(client.socket, client.timeout_ms);
+    let status, response, response_error = read_response(client.socket, client.timeout_ms, client.sync as! u32);
     if TarantoolShouldDisconnect(response_error) { TarantoolDisconnect(client); }
     return status, response, response_error;
+}
+
+fn TarantoolExecute(client: Client&, query: const u8[:], bind_array: const u8[:]) -> i64, u8[>..], http::Error {
+    let body = TarantoolSQLBodyWithBinds(query, bind_array);
+    if body.len == 0 { return 0, [], protocol_error("Tarantool SQL bind array"); }
+    return TarantoolRequest(client, IPROTO_EXECUTE, body);
+}
+
+fn TarantoolSelect(
+    client: Client&, space: TarantoolSpaceRef, index: TarantoolIndexRef,
+    offset: u32, limit: u32, iterator: u32, key_array: const u8[:],
+) -> i64, u8[>..], http::Error {
+    let body, valid = TarantoolSelectBody(space, index, offset, limit, iterator, key_array);
+    if !valid { return 0, [], protocol_error("Tarantool select key array"); }
+    return TarantoolRequest(client, IPROTO_SELECT, body);
+}
+
+fn TarantoolInsert(client: Client&, space: TarantoolSpaceRef, tuple: const u8[:]) -> i64, u8[>..], http::Error {
+    let body, valid = TarantoolInsertBody(space, tuple);
+    if !valid { return 0, [], protocol_error("Tarantool insert tuple"); }
+    return TarantoolRequest(client, IPROTO_INSERT, body);
+}
+
+fn TarantoolReplace(client: Client&, space: TarantoolSpaceRef, tuple: const u8[:]) -> i64, u8[>..], http::Error {
+    let body, valid = TarantoolReplaceBody(space, tuple);
+    if !valid { return 0, [], protocol_error("Tarantool replace tuple"); }
+    return TarantoolRequest(client, IPROTO_REPLACE, body);
+}
+
+fn TarantoolDelete(client: Client&, space: TarantoolSpaceRef, index: TarantoolIndexRef, key_array: const u8[:]) -> i64, u8[>..], http::Error {
+    let body, valid = TarantoolDeleteBody(space, index, key_array);
+    if !valid { return 0, [], protocol_error("Tarantool delete key array"); }
+    return TarantoolRequest(client, IPROTO_DELETE, body);
+}
+
+fn TarantoolUpdate(
+    client:    Client&, space: TarantoolSpaceRef, index: TarantoolIndexRef,
+    key_array: const u8[:], operations: const u8[:],
+) -> i64, u8[>..], http::Error {
+    let body, valid = TarantoolUpdateBody(space, index, key_array, operations);
+    if !valid { return 0, [], protocol_error("Tarantool update arrays"); }
+    return TarantoolRequest(client, IPROTO_UPDATE, body);
+}
+
+fn TarantoolUpsert(
+    client: Client&, space: TarantoolSpaceRef,
+    tuple:  const u8[:], operations: const u8[:],
+) -> i64, u8[>..], http::Error {
+    let body, valid = TarantoolUpsertBody(space, tuple, operations);
+    if !valid { return 0, [], protocol_error("Tarantool upsert arrays"); }
+    return TarantoolRequest(client, IPROTO_UPSERT, body);
 }
 
 fn TarantoolExec(client: Client&, query: const u8[:]) -> i64, u8[>..], http::Error {
@@ -411,17 +650,7 @@ fn TarantoolExec(client: Client&, query: const u8[:]) -> i64, u8[>..], http::Err
 }
 
 fn TarantoolPing(client: Client&) -> http::Error {
-    let connect_error = TarantoolEnsureConnected(client);
-    if connect_error.code != 0 { return connect_error; }
-    client.sync += 1;
-    let frame = TarantoolPingFrame(client.sync as! u32);
-    let send_error = http::send_all(client.socket, frame, client.timeout_ms);
-    if send_error.code != 0 {
-        TarantoolDisconnect(client);
-        return send_error;
-    }
-    let _, _, response_error = read_response(client.socket, client.timeout_ms);
-    if TarantoolShouldDisconnect(response_error) { TarantoolDisconnect(client); }
+    let _, _, response_error = TarantoolRequest(client, IPROTO_PING, "\x80");
     return response_error;
 }
 

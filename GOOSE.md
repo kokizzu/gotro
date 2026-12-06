@@ -49,6 +49,21 @@ migration CLI.
 | `X` | Statically typed scalar conversions and JSON output | Go's `any` type inspection, reflection, and arbitrary container conversions are not ported. |
 | `Z` | `TemplateChain` construction from strings or files, cached marker offsets for `#{key}`, `/*!key*/`, `[/*key*/]`, and `{/*key*/}`, explicit reload, and auto-refresh based on file modification time; typed string dictionary rendering and stateless file rendering | The cache is stored in one growable byte buffer and updated in place. Auto-refresh stats on each render but reads and reparses only when the mtime changes. Dynamic `any` template values remain unsupported. |
 
+### Tarantool DML parity
+
+Goose `D/Tt` now encodes and sends Tarantool IProto select, insert, replace,
+delete, update, and upsert requests. Callers choose numeric or name-based
+space/index references and provide key, tuple, and operation values as complete
+MessagePack arrays. `TarantoolSelect` takes offset, limit, and iterator
+explicitly; pass the same values as the Go request builder to match its defaults
+or overrides. Responses remain raw MessagePack bytes, with the existing bounded
+`S::MsgpTree` accessors for typed reads. The connection is synchronous and
+caller-owned: this does not port Go's schema resolver, dynamic `any` decoding,
+connection pool, or concurrent request multiplexing. Unit tests compare request
+body encodings. The local protocol peer checks all six request types and
+bodies, echoes matching sync values for five requests, then returns a wrong sync
+for the last one to verify the client rejects the response and disconnects.
+
 The Redis session in `D/Rd` speaks RESP2 over `goose-http` sockets. It covers
 string keys with string/integer values, TTL and expiring sets,
 increments/decrements, string maps encoded as JSON, and list operations. It
