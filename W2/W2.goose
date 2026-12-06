@@ -58,7 +58,7 @@ struct GeneratorConfig {
 
 // ResponseCommon mirrors the response fields that do not require Go's
 // dynamic any serialization. Use BeginResponse before http::finish.
-struct ResponseCommon {
+root struct ResponseCommon {
     SessionToken:         const u8[:],
     SessionMaxAgeSeconds: i64,
     HasSessionMaxAge:     bool,
@@ -66,6 +66,8 @@ struct ResponseCommon {
     StatusCode:           i32,
     Redirect:             const u8[:],
     RequestId:            u8[>..] = [],
+    TraceEntries:         u8[>..] = [],
+    TraceCount:           i64,
 }
 
 // ParsedRequestInput owns one JSON tree so handlers can read several typed
@@ -1282,6 +1284,38 @@ fn HasError(response: const ResponseCommon&) -> bool {
 fn SetError(response: ResponseCommon&, code: i32, message: const u8[:]) {
     response.StatusCode = code;
     response.Error = message;
+}
+
+fn AddTrace(response: ResponseCommon&, action: const u8[:]) {
+    begin_trace_entry(response);
+    json::format_string(response.TraceEntries, action);
+}
+
+// AddDbChange records the string-valued form of Go's [field, old, new] trace.
+fn AddDbChange(response: ResponseCommon&, field: const u8[:], old_value: const u8[:], new_value: const u8[:]) {
+    begin_trace_entry(response);
+    response.TraceEntries.push('[');
+    json::format_string(response.TraceEntries, field);
+    response.TraceEntries.push(',');
+    json::format_string(response.TraceEntries, old_value);
+    response.TraceEntries.push(',');
+    json::format_string(response.TraceEntries, new_value);
+    response.TraceEntries.push(']');
+}
+
+// Traces returns JSON for the string trace subset; an empty trace list is "".
+fn Traces(response: const ResponseCommon&) -> u8[>..] {
+    if response.TraceCount == 0 { return []; }
+    var result: u8[>..] = [];
+    result.push('[');
+    result.append(response.TraceEntries);
+    result.push(']');
+    return result;
+}
+
+fn begin_trace_entry(response: ResponseCommon&) {
+    if response.TraceCount > 0 { response.TraceEntries.push(','); }
+    response.TraceCount += 1;
 }
 
 fn SetRedirect(response: ResponseCommon&, target: const u8[:], status: i32 = 302) {

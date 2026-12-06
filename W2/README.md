@@ -172,14 +172,17 @@ tracing context.
 hostname.
 
 `ResponseCommon` supplies `HasError`, `SetError`, and `SetRedirect` (302 by
-default, matching Fiber's current W2 example; callers can request 303).
+default, matching Fiber's current W2 example; callers can request 303). It also
+provides `AddTrace`, string-valued `AddDbChange`, and `Traces`, preserving the
+Go JSON-array shape for string trace values. `AddDbChangeLogs` and arbitrary
+typed trace values remain unsupported.
 `BeginResponse` applies status, redirect, and configurable session-cookie
 headers. Cookie lifetime uses `CookieConfig.Days` by default; call
 `SetSessionMaxAge` to apply a per-session remaining lifetime, while the logout
 sentinel always expires the cookie immediately. The handler then writes its
-body with `goose-http`'s `finish`. Dynamic
-`Debug any` serialization and automatic Go struct binding remain application
-work because Goose does not provide Go reflection.
+body with `goose-http`'s `finish`. Dynamic `Debug any` serialization and
+automatic Go struct binding remain application work because Goose does not
+provide Go reflection.
 
 ```go
 W2.GenerateGooseConfigSource(&W2.GeneratorConfig{

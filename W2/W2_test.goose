@@ -461,6 +461,13 @@ fn main() {
     var see_other = W2::ResponseCommon { .. };
     W2::SetRedirect(see_other, "/continue", 303);
     assert(see_other.StatusCode == 303 && see_other.Redirect == "/continue");
+    var traced = W2::ResponseCommon { .. };
+    assert(W2::Traces(traced) == "");
+    W2::AddTrace(traced, "signed in");
+    W2::AddDbChange(traced, "display name", "old", "new");
+    assert(W2::Traces(traced) == "[\"signed in\",[\"display name\",\"old\",\"new\"]]");
+    W2::AddTrace(traced, "quoted \"action\"");
+    assert(W2::Traces(traced) == "[\"signed in\",[\"display name\",\"old\",\"new\"],\"quoted \\\"action\\\"\"]");
     response.SessionToken = "newtoken";
     var response_buf: u8[>..] = [];
     var keep_alive = true;
