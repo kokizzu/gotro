@@ -38,6 +38,35 @@ you can use strategies in this [blog](//kokizzu.blogspot.com/2022/04/automatic-l
 
 ## Usage
 
+### Exporting Go route metadata for Goose
+
+`GenerateGooseConfigSource` reuses W2's Go AST scan to write a Goose generator
+program. Running that program emits Goose HTTP routes using `goose-http`, CLI
+metadata, API docs, and optional GraphQL SDL. It carries route paths, input and
+output fields, models, database reads/writes, statistics, third-party
+dependencies, and errors into typed Goose descriptors. Implement the named
+Goose handler functions in the application; W2 does not translate Go business
+logic or GraphQL resolver bodies.
+
+```go
+W2.GenerateGooseConfigSource(&W2.GeneratorConfig{
+    ProjectName:  PROJECT_NAME,
+    ThirdParties: []string{"mailer"},
+}, W2.GooseSourceOptions{
+    ApiPrefix:      "/api",
+    Port:           8080,
+    UpdatedAt:      1700000000,
+    HandlerNames:   map[string]string{"Login": "loginHandler"},
+    WebRoutesPath:  "main_routes.GEN.goose",
+    CliArgsPath:    "cli_args.GEN.goose",
+    ApiDocsPath:    "svelte/src/pages/api.js",
+    GraphqlSDLPath: "api.graphqls",
+}, "w2_codegen.goose")
+```
+
+Run `goose run w2_codegen.goose` from the project directory. Set `ModelPath`
+when the models are not under W2's usual `../model` location.
+
 See `example/` directory for minimum framework template, or if you want to do codegen manually:
 
 1. create a test file `0_generator_test.go` inside your `domain/` project folder

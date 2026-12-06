@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/kokizzu/gotro/A"
@@ -253,6 +254,7 @@ type RoutesArgs struct {
 	packagesRefCount     M.SI
 	lastPackage          string
 	lastMethod           string
+	methodsPathMap       map[string]string
 	methodsUrlMap        map[string][]string       // method:urlSegments
 	methodsSegmentIdxMap map[string]map[string]int // method:urlSegment:idx
 	inputFieldsByMethod  map[string][]StructField
@@ -332,6 +334,7 @@ func (r *RoutesArgs) ParseDomain(path string) {
 	if r.methodsPkgMap == nil {
 		r.methodsPkgMap = M.SS{}
 		r.packagesRefCount = M.SI{}
+		r.methodsPathMap = map[string]string{}
 		r.methodsUrlMap = map[string][]string{}
 		r.methodsSegmentIdxMap = map[string]map[string]int{}
 		r.inputFieldsByMethod = map[string][]StructField{}
@@ -639,6 +642,9 @@ func (r *RoutesArgs) Visit(n ast.Node) ast.Visitor { // parse domain
 			if valSpec, ok := ident.Obj.Decl.(*ast.ValueSpec); ok {
 				if basLit, ok := valSpec.Values[0].(*ast.BasicLit); ok && basLit.Kind == token.STRING {
 					r.methodsUrlMap[methodName], r.methodsSegmentIdxMap[methodName] = unquoteAndSplit(basLit.Value)
+					if routePath, err := strconv.Unquote(basLit.Value); err == nil {
+						r.methodsPathMap[methodName] = routePath
+					}
 					isErr = false
 				}
 			}

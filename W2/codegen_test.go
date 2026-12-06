@@ -329,4 +329,38 @@ type LoginStat struct {
 		!strings.Contains(webGraphqlStr, "`example/project/model/mAuth/rqAuth`") {
 		t.Fatalf("graphql content mismatch:\n%s", webGraphqlStr)
 	}
+
+	gooseSourcePath := filepath.Join(tmp, "w2_codegen.goose")
+	err = GenerateGooseConfigSource(cfg, GooseSourceOptions{
+		GooseImportPath: "github.com/kokizzu/gotro/W2",
+		ApiPrefix:       "/api",
+		Port:            8080,
+		UpdatedAt:       1700000000,
+		HandlerNames:    map[string]string{"Login": "loginHandler"},
+		WebRoutesPath:   "main_routes.goose",
+		CliArgsPath:     "cli_args.goose",
+		ApiDocsPath:     "api.js",
+		GraphqlSDLPath:  "api.graphqls",
+	}, gooseSourcePath)
+	if err != nil {
+		t.Fatalf("GenerateGooseConfigSource failed: %v", err)
+	}
+	gooseSource, err := os.ReadFile(gooseSourcePath)
+	if err != nil {
+		t.Fatalf("read Goose config source failed: %v", err)
+	}
+	gooseText := string(gooseSource)
+	for _, want := range []string{
+		`import W2 from "github.com/kokizzu/gotro/W2";`,
+		`Name: "Login", Method: "*", Path: "/login/:userId/:encodedId", Handler: "loginHandler"`,
+		`Name: "Profile", Type: "rqAuth.User"`,
+		`"Auth.Foo"`, `"Auth.Bar"`, `"Auth.LoginStat"`, `"external"`,
+		`W2::GenerateGooseHttpAndCli(config, "main_routes.goose", "cli_args.goose")`,
+		`W2::GenerateApiDocs(config, "api.js")`,
+		`W2::GenerateGraphqlSDL(config, "api.graphqls")`,
+	} {
+		if !strings.Contains(gooseText, want) {
+			t.Fatalf("Goose config source missing %q:\n%s", want, gooseText)
+		}
+	}
 }
