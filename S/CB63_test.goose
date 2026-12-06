@@ -4,6 +4,11 @@ import hash from "github.com/kaitk/goose-hash@v0.0.4";
 import S from "../S";
 
 fn main() {
+    assert(S::MaxStrLenCB63 == 11);
+    assert(S::ModCB63[0] == 0);
+    assert(S::ModCB63[1] == 64);
+    assert(S::ModCB63[10] == 1152921504606846976);
+    assert(S::ModCB63[11] == 9223372036854775808);
     assert(S::EncodeCB63(0, 1) == "-");
     assert(S::EncodeCB63(11, 1) == "A");
     assert(S::EncodeCB63(1, 3) == "--0");
@@ -30,11 +35,11 @@ fn main() {
 
     let round_trip, round_trip_ok = S::DecodeCB63(S::EncodeCB63(9223372036854775807, 1));
     assert(round_trip_ok && round_trip == 9223372036854775807);
-    assert(S::RandomCB63(0).len == 11);
+    assert(S::RandomCB63(0).len == S::MaxStrLenCB63);
     let random_cb63 = S::RandomCB63(3);
-    assert(random_cb63.len == 33);
+    assert(random_cb63.len == 3 * S::MaxStrLenCB63);
     for index in 3 {
-        let _, random_chunk_ok = S::DecodeCB63(random_cb63[index * 11..index * 11 + 11]);
+        let _, random_chunk_ok = S::DecodeCB63(random_cb63[index * S::MaxStrLenCB63..index * S::MaxStrLenCB63 + S::MaxStrLenCB63]);
         assert(random_chunk_ok);
     }
     print("Gotro Goose S CB63 tests: ok");

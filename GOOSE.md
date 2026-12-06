@@ -49,6 +49,10 @@ migration CLI.
 | `X` | Statically typed scalar conversions and JSON output | Go's `any` type inspection, reflection, and arbitrary container conversions are not ported. |
 | `Z` | `TemplateChain` construction from strings or files, cached marker offsets for `#{key}`, `/*!key*/`, `[/*key*/]`, and `{/*key*/}`, explicit reload, and auto-refresh based on file modification time; typed string dictionary rendering and stateless file rendering | The cache is stored in one growable byte buffer and updated in place. Auto-refresh stats on each render but reads and reparses only when the mtime changes. Dynamic `any` template values remain unsupported. |
 
+`S::MaxStrLenCB63` and `S::ModCB63` expose the Go CB63 chunk width and powers
+table. Goose stores `ModCB63` as a fixed-size read-only array; Go exposes a
+mutable slice.
+
 ### ClickHouse native integer parameters
 
 The native named-parameter builder has scalar constructors and homogeneous

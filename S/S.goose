@@ -9,7 +9,22 @@ import hash from "github.com/kaitk/goose-hash@v0.0.4";
 
 namespace S;
 
-let WebBR: const u8[:] = "\n<br/>";
+let WebBR:         const u8[:] = "\n<br/>";
+let MaxStrLenCB63: i64         = 11;
+let ModCB63: u64[12] = [
+    0,
+    64,
+    4096,
+    262144,
+    16777216,
+    1073741824,
+    68719476736,
+    4398046511104,
+    281474976710656,
+    18014398509481984,
+    1152921504606846976,
+    9223372036854775808,
+];
 
 let MSGP_NIL:       i64 = 0;
 let MSGP_BOOL:      i64 = 1;
@@ -1957,7 +1972,7 @@ fn DecodeCB63(value: u8[:]) -> u64, bool {
 fn RandomCB63(count: i64) -> u8[>..] {
     var chunks = max(count, 1);
     var result: u8[>..] = [];
-    for _ in chunks { result.append(EncodeCB63(random_seed(), 11)); }
+    for _ in chunks { result.append(EncodeCB63(random_seed(), MaxStrLenCB63)); }
     return result;
 }
 
