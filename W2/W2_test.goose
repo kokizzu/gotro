@@ -317,7 +317,23 @@ fn main() {
     assert(find(response_buf, "Location: /login\r\n") >= 0);
     assert(find(response_buf, "Set-Cookie: sid=newtoken; Max-Age=2592000; Path=/; HttpOnly; SameSite=Lax\r\n") >= 0);
 
+    var renewed_session = W2::ResponseCommon {
+        SessionToken: "renewed-token",
+        ..
+    };
+    W2::SetSessionMaxAge(renewed_session, 120);
+    var renewed_buf: u8[>..] = [];
+    var renewed_keep_alive = true;
+    var renewed_stream = http::Stream { .. };
+    var renewed_reply = http::Reply { buf: renewed_buf, common: "", keep_alive: renewed_keep_alive, minor: 1, head: false, stream: renewed_stream, .. };
+    W2::BeginResponse(renewed_reply, renewed_session, W2::CookieConfig {
+        Name: "sid", Logout: "LOGOUT", Days: 30, Path: "/", ..
+    });
+    http::finish(renewed_reply, http::NO_TYPE, "");
+    assert(find(renewed_buf, "Set-Cookie: sid=renewed-token; Max-Age=120; Path=/\r\n") >= 0);
+
     var logout_response = W2::ResponseCommon { SessionToken: "LOGOUT", .. };
+    W2::SetSessionMaxAge(logout_response, 120);
     var logout_buf: u8[>..] = [];
     var logout_keep_alive = true;
     var logout_stream = http::Stream { .. };

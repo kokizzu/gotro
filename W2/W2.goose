@@ -58,10 +58,12 @@ struct GeneratorConfig {
 // ResponseCommon mirrors the response fields that do not require Go's
 // dynamic any serialization. Use BeginResponse before http::finish.
 struct ResponseCommon {
-    SessionToken: const u8[:],
-    Error:        const u8[:],
-    StatusCode:   i32,
-    Redirect:     const u8[:],
+    SessionToken:         const u8[:],
+    SessionMaxAgeSeconds: i64,
+    HasSessionMaxAge:     bool,
+    Error:                const u8[:],
+    StatusCode:           i32,
+    Redirect:             const u8[:],
 }
 
 // ParsedRequestInput owns one JSON tree so handlers can read several typed
@@ -812,6 +814,13 @@ fn SetRedirect(response: ResponseCommon&, target: const u8[:], status: i32 = 302
     response.Redirect = target;
 }
 
+// SetSessionMaxAge applies an application-derived remaining session lifetime
+// to the cookie written by BeginResponse. Zero expires it immediately.
+fn SetSessionMaxAge(response: ResponseCommon&, seconds: i64) {
+    response.SessionMaxAgeSeconds = seconds;
+    response.HasSessionMaxAge = true;
+}
+
 // BeginResponse applies status, redirect, and session-cookie semantics. The
 // caller then writes its JSON or text body and ends it with http::finish.
 fn BeginResponse(out: http::Reply, response: const ResponseCommon&, cookie: CookieConfig) -> i32 {
@@ -823,6 +832,7 @@ fn BeginResponse(out: http::Reply, response: const ResponseCommon&, cookie: Cook
     if response.SessionToken.len > 0 {
         let clear_cookie = response.SessionToken == cookie.Logout;
         let max_age = if clear_cookie { 0 }
+            else if response.HasSessionMaxAge { response.SessionMaxAgeSeconds }
             else if cookie.Days > 0 { cookie.Days * 86400 }
             else { -1 };
         let value = if clear_cookie { "" } else { response.SessionToken };

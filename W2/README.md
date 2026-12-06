@@ -68,8 +68,9 @@ the request authority.
 `RequestQuery` returns a decoded string; `RequestQueryInt` and
 `RequestQueryFloat` provide the legacy query-only numeric conversions.
 `SessionUserAgentPrefix` and `SessionTokenMatchesUserAgent` preserve the W
-session's user-agent-bound token prefix; storage, renewal, and logout policy
-remain application-owned.
+session's user-agent-bound token prefix. Storage and renewal remain
+application-owned; `SetSessionMaxAge` lets a handler pass the store's remaining
+TTL to `BeginResponse` for the session cookie.
 `RequestRawBody` takes the configured required-header-route flag and otherwise
 keeps at most 4096 bytes for debug output. `RequestInputString`,
 `RequestInputInt`, `RequestInputUint`, `RequestInputFloat`, and
@@ -107,7 +108,10 @@ hostname.
 `ResponseCommon` supplies `HasError`, `SetError`, and `SetRedirect` (302 by
 default, matching Fiber's current W2 example; callers can request 303).
 `BeginResponse` applies status, redirect, and configurable session-cookie
-headers; the handler then writes its body with `goose-http`'s `finish`. Dynamic
+headers. Cookie lifetime uses `CookieConfig.Days` by default; call
+`SetSessionMaxAge` to apply a per-session remaining lifetime, while the logout
+sentinel always expires the cookie immediately. The handler then writes its
+body with `goose-http`'s `finish`. Dynamic
 `Debug any` serialization and automatic Go struct binding remain application
 work because Goose does not provide Go reflection.
 
