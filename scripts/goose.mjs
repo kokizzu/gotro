@@ -352,10 +352,10 @@ async function runClickHouseIntegration() {
   const uint32LE = (value) => { const bytes = Buffer.alloc(4); bytes.writeUInt32LE(value); return [...bytes]; };
   const uint64LE = (value) => { const bytes = Buffer.alloc(8); bytes.writeBigUInt64LE(BigInt(value)); return [...bytes]; };
   const float64LE = (value) => { const bytes = Buffer.alloc(8); bytes.writeDoubleLE(value); return [...bytes]; };
-  const dataBlock = (ids, names, deltas, wide, active, rates, fixed, dates, dates32, times, times64, nullableFlags, nullableValues) => [
+  const dataBlock = (ids, names, deltas, wide, active, rates, fixed, dates, dates32, times, times64, nullableFlags, nullableValues, amount32, amount64, decimalFlags, decimalValues) => [
     1, // Data packet
     1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, // block info
-    12, ids.length,
+    15, ids.length,
     ...chString('id'), ...chString('UInt64'), 0,
     ...ids.flatMap(uint64LE),
     ...chString('name'), ...chString('String'), 0,
@@ -381,10 +381,17 @@ async function runClickHouseIntegration() {
     ...chString('maybe'), ...chString('Nullable(Int32)'), 0,
     ...nullableFlags,
     ...nullableValues.flatMap(int32LE),
+    ...chString('amount32'), ...chString('Decimal32(2)'), 0,
+    ...amount32.flatMap(int32LE),
+    ...chString('amount64'), ...chString('Decimal(18, 4)'), 0,
+    ...amount64.flatMap(int64LE),
+    ...chString('maybe_amount64'), ...chString('Nullable(Decimal64(4))'), 0,
+    ...decimalFlags,
+    ...decimalValues.flatMap(int64LE),
   ];
   const block = [
-    ...dataBlock([42], ['a'], [-5], ['-5000000000'], [1], [1.5], [[0x41, 0, 0, 0]], [20000], [-5], [1700000000], [1700000000123], [1], [0]),
-    ...dataBlock([99], ['bc'], [123], ['5000000000'], [0], [-2.25], [[0x57, 0x58, 0x59, 0x5A]], [20001], [10], [1700000001], [1700000001234], [0], [7]),
+    ...dataBlock([42], ['a'], [-5], ['-5000000000'], [1], [1.5], [[0x41, 0, 0, 0]], [20000], [-5], [1700000000], [1700000000123], [1], [0], [-1234], [-12345678901234], [1], [0]),
+    ...dataBlock([99], ['bc'], [123], ['5000000000'], [0], [-2.25], [[0x57, 0x58, 0x59, 0x5A]], [20001], [10], [1700000001], [1700000001234], [0], [7], [54321], [987654321000], [0], [-7654321]),
     5, // EndOfStream
   ];
   const expectedSetting = Buffer.from([

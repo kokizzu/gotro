@@ -3,6 +3,8 @@ import A from "../../../A";
 import F from "../../../F";
 import L from "../../../L";
 import os;
+import S from "../../../S";
+import hash from "github.com/kaitk/goose-hash@v0.0.4";
 import http from "github.com/kaitk/goose-http@v0.5.10";
 import tls from "github.com/kaitk/goose-tls@v0.0.6";
 import http.socket;
@@ -26,7 +28,7 @@ fn main() {
     let query_error = Native::ClickHouseNativeQuery(client, "SELECT id, name FROM test", result);
     assert(query_error.code == 0);
     assert(result.rows == 2);
-    assert(Native::ClickHouseNativeResultColumnCount(result) == 12);
+    assert(Native::ClickHouseNativeResultColumnCount(result) == 15);
     assert(Native::ClickHouseNativeResultColumnName(result, 0) == "id");
     assert(Native::ClickHouseNativeResultColumnType(result, 0) == "UInt64");
     assert(Native::ClickHouseNativeResultColumnName(result, 1) == "name");
@@ -51,6 +53,12 @@ fn main() {
     assert(Native::ClickHouseNativeResultColumnType(result, 10) == "DateTime64(3, 'UTC')");
     assert(Native::ClickHouseNativeResultColumnName(result, 11) == "maybe");
     assert(Native::ClickHouseNativeResultColumnType(result, 11) == "Nullable(Int32)");
+    assert(Native::ClickHouseNativeResultColumnName(result, 12) == "amount32");
+    assert(Native::ClickHouseNativeResultColumnType(result, 12) == "Decimal32(2)");
+    assert(Native::ClickHouseNativeResultColumnName(result, 13) == "amount64");
+    assert(Native::ClickHouseNativeResultColumnType(result, 13) == "Decimal(18, 4)");
+    assert(Native::ClickHouseNativeResultColumnName(result, 14) == "maybe_amount64");
+    assert(Native::ClickHouseNativeResultColumnType(result, 14) == "Nullable(Decimal64(4))");
 
     let first_id, first_id_ok = Native::ClickHouseNativeResultUInt64(result, 0, 0);
     let second_id, second_id_ok = Native::ClickHouseNativeResultUInt64(result, 0, 1);
@@ -83,6 +91,12 @@ fn main() {
     let second_nullable, second_nullable_ok = Native::ClickHouseNativeResultInt64(result, 11, 1);
     let first_is_null, first_is_null_ok = Native::ClickHouseNativeResultIsNull(result, 11, 0);
     let second_is_null, second_is_null_ok = Native::ClickHouseNativeResultIsNull(result, 11, 1);
+    let first_amount32, first_amount32_scale, first_amount32_ok = Native::ClickHouseNativeResultDecimal(result, 12, 0);
+    let second_amount32, second_amount32_scale, second_amount32_ok = Native::ClickHouseNativeResultDecimal(result, 12, 1);
+    let first_amount64, first_amount64_scale, first_amount64_ok = Native::ClickHouseNativeResultDecimal(result, 13, 0);
+    let second_amount64, second_amount64_scale, second_amount64_ok = Native::ClickHouseNativeResultDecimal(result, 13, 1);
+    let first_maybe_amount64, first_maybe_amount64_scale, first_maybe_amount64_ok = Native::ClickHouseNativeResultDecimal(result, 14, 0);
+    let second_maybe_amount64, second_maybe_amount64_scale, second_maybe_amount64_ok = Native::ClickHouseNativeResultDecimal(result, 14, 1);
     assert(first_rate_ok && first_rate_bits == 0x3FF8000000000000);
     assert(second_rate_ok && second_rate_bits == 0xC002000000000000);
     assert(first_fixed_ok && first_fixed == "A\x00\x00\x00");
@@ -94,6 +108,14 @@ fn main() {
     assert(!first_nullable_ok && first_nullable == 0);
     assert(second_nullable_ok && second_nullable == 7);
     assert(first_is_null_ok && first_is_null && second_is_null_ok && !second_is_null);
+    assert(first_amount32_ok && first_amount32 == -1234 && first_amount32_scale == 2);
+    assert(second_amount32_ok && second_amount32 == 54321 && second_amount32_scale == 2);
+    assert(first_amount64_ok && first_amount64 == -12345678901234 && first_amount64_scale == 4);
+    assert(second_amount64_ok && second_amount64 == 987654321000 && second_amount64_scale == 4);
+    assert(!first_maybe_amount64_ok && first_maybe_amount64 == 0 && first_maybe_amount64_scale == 0);
+    assert(second_maybe_amount64_ok && second_maybe_amount64 == -7654321 && second_maybe_amount64_scale == 4);
+    let wrong_decimal, wrong_decimal_scale, wrong_decimal_ok = Native::ClickHouseNativeResultDecimal(result, 2, 0);
+    assert(!wrong_decimal_ok && wrong_decimal == 0 && wrong_decimal_scale == 0);
     let wrong_type, wrong_type_ok = Native::ClickHouseNativeResultInt64(result, 0, 0);
     let out_of_range, out_of_range_ok = Native::ClickHouseNativeResultUInt64(result, 0, 2);
     assert(!wrong_type_ok && wrong_type == 0 && !out_of_range_ok && out_of_range == 0);

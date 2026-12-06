@@ -1,5 +1,6 @@
 import std;
 import F from "../../../F";
+import S from "../../../S";
 import T from "../../../T";
 import http from "github.com/kaitk/goose-http@v0.5.10";
 import http.socket;
@@ -417,6 +418,8 @@ fn clickhouse_native_cell_layout(column_type: const u8[:]) -> u8, i64 {
         return ClickHouseNativeCellUnsigned, 4;
     }
     if clickhouse_native_datetime64_scale(effective_type) >= 0 { return ClickHouseNativeCellSigned, 8; }
+    let _, decimal_width = clickhouse_native_decimal_layout(effective_type);
+    if decimal_width > 0 { return ClickHouseNativeCellSigned, decimal_width; }
     if effective_type == "Bool" { return ClickHouseNativeCellBool, 1; }
     if effective_type == "Float32" { return ClickHouseNativeCellFloat32Bits, 4; }
     if effective_type == "Float64" { return ClickHouseNativeCellFloat64Bits, 8; }
@@ -424,6 +427,36 @@ fn clickhouse_native_cell_layout(column_type: const u8[:]) -> u8, i64 {
     let fixed_width = clickhouse_native_fixed_string_width(effective_type);
     if fixed_width > 0 { return ClickHouseNativeCellString, fixed_width; }
     return 0, 0;
+}
+
+// clickhouse_native_decimal_layout returns a fixed-width signed coefficient
+// layout and decimal scale. Decimal128/256 use more than the i64 cell can hold.
+fn clickhouse_native_decimal_layout(column_type: const u8[:]) -> i64, i64 {
+    let decimal32 = clickhouse_native_type_parameters(column_type, "Decimal32");
+    if decimal32.len > 0 {
+        let scale, valid = parse_int(S::Trim(decimal32));
+        if valid && scale >= 0 && scale <= 9 { return scale, 4; }
+        return -1, 0;
+    }
+
+    let decimal64 = clickhouse_native_type_parameters(column_type, "Decimal64");
+    if decimal64.len > 0 {
+        let scale, valid = parse_int(S::Trim(decimal64));
+        if valid && scale >= 0 && scale <= 18 { return scale, 8; }
+        return -1, 0;
+    }
+
+    let parameters = clickhouse_native_type_parameters(column_type, "Decimal");
+    if parameters.len == 0 { return -1, 0; }
+    let comma = find(parameters, ",");
+    if comma <= 0 || comma + 1 >= parameters.len { return -1, 0; }
+    let precision, precision_ok = parse_int(S::Trim(parameters[..comma]));
+    let scale, scale_ok = parse_int(S::Trim(parameters[comma + 1..]));
+    if !precision_ok || !scale_ok || precision < 1 || precision > 18 || scale < 0 || scale > precision {
+        return -1, 0;
+    }
+    if precision <= 9 { return scale, 4; }
+    return scale, 8;
 }
 
 fn clickhouse_native_type_parameters(column_type: const u8[:], type_name: const u8[:]) -> const u8[:] {
@@ -503,6 +536,20 @@ fn ClickHouseNativeResultInt64(result: ClickHouseNativeResult&, column: i64, row
     let cell, found = clickhouse_native_result_cell(result, column, row);
     if !found || cell.kind != ClickHouseNativeCellSigned { return 0, false; }
     return cell.signed_value, true;
+}
+
+// ClickHouseNativeResultDecimal returns the exact signed coefficient and
+// scale. The represented value is coefficient / (10 ^ scale).
+fn ClickHouseNativeResultDecimal(result: ClickHouseNativeResult&, column: i64, row: i64) -> i64, i64, bool {
+    let cell, found = clickhouse_native_result_cell(result, column, row);
+    if !found || cell.kind != ClickHouseNativeCellSigned { return 0, 0, false; }
+    let item = result.columns[column];
+    let column_type = result.text[item.type_offset..item.type_offset + item.type_length];
+    let nullable_inner = clickhouse_native_type_parameters(column_type, "Nullable");
+    let effective_type = if nullable_inner.len > 0 { nullable_inner } else { column_type };
+    let scale, width = clickhouse_native_decimal_layout(effective_type);
+    if width == 0 { return 0, 0, false; }
+    return cell.signed_value, scale, true;
 }
 
 fn ClickHouseNativeResultUInt64(result: ClickHouseNativeResult&, column: i64, row: i64) -> u64, bool {

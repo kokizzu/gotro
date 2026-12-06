@@ -3,6 +3,8 @@ import A from "../../../A";
 import F from "../../../F";
 import L from "../../../L";
 import os;
+import S from "../../../S";
+import hash from "github.com/kaitk/goose-hash@v0.0.4";
 import http from "github.com/kaitk/goose-http@v0.5.10";
 import tls from "github.com/kaitk/goose-tls@v0.0.6";
 import http.socket;
@@ -84,6 +86,13 @@ fn main() {
     let invalid_datetime64_kind, invalid_datetime64_width = Native::clickhouse_native_cell_layout("DateTime64(10)");
     let nullable_int_kind, nullable_int_width = Native::clickhouse_native_cell_layout("Nullable(Int32)");
     let empty_nullable_kind, empty_nullable_width = Native::clickhouse_native_cell_layout("Nullable()");
+    let decimal32_kind, decimal32_width = Native::clickhouse_native_cell_layout("Decimal32(2)");
+    let decimal64_kind, decimal64_width = Native::clickhouse_native_cell_layout("Nullable(Decimal(18, 4))");
+    let decimal128_kind, decimal128_width = Native::clickhouse_native_cell_layout("Decimal128(8)");
+    let decimal_scale, decimal_width = Native::clickhouse_native_decimal_layout("Decimal(9, 2)");
+    let decimal64_scale, decimal64_native_width = Native::clickhouse_native_decimal_layout("Decimal64(18)");
+    let invalid_decimal_scale, invalid_decimal_width = Native::clickhouse_native_decimal_layout("Decimal(9, 10)");
+    let oversized_decimal_scale, oversized_decimal_width = Native::clickhouse_native_decimal_layout("Decimal(19, 2)");
     assert(date_kind == Native::ClickHouseNativeCellUnsigned && date_width == 2);
     assert(date32_kind == Native::ClickHouseNativeCellSigned && date32_width == 4);
     assert(datetime_kind == Native::ClickHouseNativeCellUnsigned && datetime_width == 4);
@@ -91,6 +100,13 @@ fn main() {
     assert(empty_datetime_kind == 0 && empty_datetime_width == 0);
     assert(invalid_datetime64_kind == 0 && invalid_datetime64_width == 0);
     assert(nullable_int_kind == Native::ClickHouseNativeCellSigned && nullable_int_width == 4);
+    assert(decimal32_kind == Native::ClickHouseNativeCellSigned && decimal32_width == 4);
+    assert(decimal64_kind == Native::ClickHouseNativeCellSigned && decimal64_width == 8);
+    assert(decimal128_kind == 0 && decimal128_width == 0);
+    assert(decimal_scale == 2 && decimal_width == 4);
+    assert(decimal64_scale == 18 && decimal64_native_width == 8);
+    assert(invalid_decimal_scale == -1 && invalid_decimal_width == 0);
+    assert(oversized_decimal_scale == -1 && oversized_decimal_width == 0);
     assert(empty_nullable_kind == 0 && empty_nullable_width == 0);
 
     var settings: Native::ClickHouseNativeSetting[>..] = [

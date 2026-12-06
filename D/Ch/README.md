@@ -5,8 +5,11 @@
 
 The Goose native TCP client currently provides `ClickHouseNativeExec` for
 statements with no result rows and `ClickHouseNativeQuery` for bounded result
-sets. Query results expose signed and unsigned integers, `Bool`, `String`, and
-the raw IEEE bit patterns of `Float32` and `Float64`. A result is limited to
+sets. Query results expose signed and unsigned integers, `Bool`, `String`, the
+raw IEEE bit patterns of `Float32` and `Float64`, and exact `Decimal32`,
+`Decimal64`, and `Decimal(precision, scale)` values up to 18 digits as a signed
+coefficient plus scale. Decimal values are not converted through floating
+point. A result is limited to
 10 million cells and 64 MiB of stored text. Unsupported column types, custom
 column serialization, and non-empty Totals/Extremes blocks return an error and
 close the connection so unread bytes cannot be mistaken for the next response.
@@ -15,12 +18,12 @@ Native query options support string, `Int64`, `UInt64`, `Bool`, `Float64`, and
 UTC `DateTime`/`DateTime64` parameters, plus arrays of `Int64`, `UInt64`,
 `Bool`, `Float64`, and `String`, UTC `DateTime`/`DateTime64` arrays, and
 `Map(String, String)`. Values are formatted and encoded using clickhouse-go's
-native field-dump convention. Other map key and value types, non-UTC timezone
-support, TLS, compression, connection pooling, nested and decimal columns, and
-reflection-backed ORM behavior have not been ported yet. Nullable wrappers
-around supported scalar result columns are implemented. The integration test
-uses a local native-protocol peer; a live ClickHouse server verification is
-still pending.
+native field-dump convention. Decimal128/256 columns, other map key and value
+types, non-UTC timezone support, TLS, compression, connection pooling, other
+nested columns, and reflection-backed ORM behavior have not been ported yet.
+Nullable wrappers around supported scalar result columns are implemented. The
+integration test uses a local native-protocol peer; a live ClickHouse server
+verification is still pending.
 
 This package provides automatic migration (only when adding more columns on the last position, not for changing reordering or changing order key's data type). This package also can be used to generate ORM           
 
