@@ -975,6 +975,67 @@ fn MsgpDecodeTree(text: const u8[:]) -> MsgpTree, bool {
     return MsgpTree { source: text, nodes: nodes }, true;
 }
 
+// MsgpTreeRoot returns the root node index. The tree borrows all byte/string
+// spans from the source passed to MsgpDecodeTree, so keep that source alive.
+fn MsgpTreeRoot(tree: MsgpTree&) -> i64, bool {
+    if tree.nodes.len == 0 { return 0, false; }
+    return 0, true;
+}
+
+// MsgpTreeValue returns one decoded scalar/container descriptor.
+fn MsgpTreeValue(tree: MsgpTree&, node_index: i64) -> MsgpValue, bool {
+    if node_index < 0 || node_index >= tree.nodes.len { return MsgpValue { .. }, false; }
+    return tree.nodes[node_index].value, true;
+}
+
+fn MsgpTreeAsString(tree: MsgpTree&, node_index: i64) -> const u8[:], bool {
+    let value, ok = MsgpTreeValue(tree, node_index);
+    if !ok || value.kind != MSGP_STRING { return "", false; }
+    return tree.source[value.bytes_start..value.bytes_start + value.bytes_len], true;
+}
+
+fn MsgpTreeAsBytes(tree: MsgpTree&, node_index: i64) -> const u8[:], bool {
+    let value, ok = MsgpTreeValue(tree, node_index);
+    if !ok || value.kind != MSGP_BINARY { return "", false; }
+    return tree.source[value.bytes_start..value.bytes_start + value.bytes_len], true;
+}
+
+fn MsgpTreeAsInt(tree: MsgpTree&, node_index: i64) -> i64, bool {
+    let value, ok = MsgpTreeValue(tree, node_index);
+    if !ok { return 0, false; }
+    if value.kind == MSGP_INT { return value.signed, true; }
+    if value.kind == MSGP_UINT && value.unsigned <= 0x7FFFFFFFFFFFFFFF { return value.unsigned as! i64, true; }
+    return 0, false;
+}
+
+fn MsgpTreeAsUInt(tree: MsgpTree&, node_index: i64) -> u64, bool {
+    let value, ok = MsgpTreeValue(tree, node_index);
+    if !ok { return 0, false; }
+    if value.kind == MSGP_UINT { return value.unsigned, true; }
+    if value.kind == MSGP_INT && value.signed >= 0 { return value.signed as! u64, true; }
+    return 0, false;
+}
+
+fn MsgpTreeAsFloat(tree: MsgpTree&, node_index: i64) -> f64, bool {
+    let value, ok = MsgpTreeValue(tree, node_index);
+    if !ok { return 0.0, false; }
+    if value.kind == MSGP_FLOAT { return value.floating, true; }
+    if value.kind == MSGP_INT { return value.signed, true; }
+    if value.kind == MSGP_UINT { return value.unsigned, true; }
+    return 0.0, false;
+}
+
+fn MsgpTreeAsBool(tree: MsgpTree&, node_index: i64) -> bool, bool {
+    let value, ok = MsgpTreeValue(tree, node_index);
+    if !ok || value.kind != MSGP_BOOL { return false, false; }
+    return value.boolean, true;
+}
+
+fn MsgpTreeIsNil(tree: MsgpTree&, node_index: i64) -> bool {
+    let value, ok = MsgpTreeValue(tree, node_index);
+    return ok && value.kind == MSGP_NIL;
+}
+
 recursive fn msgp_tree_append(text: const u8[:], offset: i64, depth: i64, nodes: MsgpNode[>..]&) -> i64, bool {
     if depth > 64 || nodes.len >= 1000000 { return offset, false; }
     let value, valid = MsgpReadValue(text, offset);
