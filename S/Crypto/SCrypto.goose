@@ -1,0 +1,125 @@
+import std;
+import bignum from "SorinS/bigmongoose@v0.9.5";
+import bignum.aes;
+import S from "..";
+
+namespace SCrypto;
+
+const aes_base62_alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+
+fn aes_normalized_key(key: const u8[:]) -> u8[>..] {
+    let source = if key.len == 0 { "1234567890abcdef" } else { key };
+    let length = if source.len < 16 { 16 } else if source.len < 24 { 24 } else { 32 };
+    var normalized: u8[>..] = [];
+    for index in length { normalized.push(source[index % source.len]); }
+    return normalized;
+}
+
+fn aes_base62_read6(source: const u8[:], position: i64) -> u8 {
+    var index = position / 8;
+    var remainder = position % 8;
+    if remainder == 0 { index--; remainder = 8; }
+    var value = (source[index] as! u64) >> (8 - remainder);
+    if remainder < 6 && index > 0 {
+        value |= (source[index - 1] as! u64) << remainder;
+    }
+    return (value & 0x3f) as! u8;
+}
+
+fn aes_base62_encode(source: const u8[:]) -> u8[>..] {
+    var result: u8[>..] = [];
+    var position = source.len * 8;
+    while position > 0 {
+        var value = aes_base62_read6(source, position);
+        var width = 6;
+        if (value & 0x1e) == 0x1e {
+            if position > 6 || value > 31 { width = 5; }
+            value &= 0x1f;
+        }
+        result.push(aes_base62_alphabet[value as! i64]);
+        position -= width;
+    }
+    return result;
+}
+
+fn aes_base62_value(character: u8) -> u8, bool {
+    if character >= 'A' && character <= 'Z' { return character - 'A', true; }
+    if character >= 'a' && character <= 'z' { return 26 + character - 'a', true; }
+    if character >= '0' && character <= '9' { return 52 + character - '0', true; }
+    return 0, false;
+}
+
+fn aes_base62_bit_length(value: u8) -> i64 {
+    var current = value;
+    var length = 0;
+    while current > 0 { length++; current >>= 1; }
+    return length;
+}
+
+fn aes_base62_decode(encoded: const u8[:]) -> u8[>..], bool {
+    var result: u8[>..] = [];
+    var buffer: u64     = 0;
+    var buffered_bits = 0;
+    for index in encoded.len {
+        let value, valid = aes_base62_value(encoded[index]);
+        if !valid { return [], false; }
+        var width = 0;
+        if index + 1 == encoded.len { width = aes_base62_bit_length(value); }
+        else if (value & 0x1e) == 0x1e { width = 5; }
+        else { width = 6; }
+        buffer |= (value as! u64) << buffered_bits;
+        buffered_bits += width;
+        while buffered_bits >= 8 {
+            result.push((buffer & 0xff) as! u8);
+            buffer >>= 8;
+            buffered_bits -= 8;
+        }
+    }
+    if buffered_bits > 0 { result.push((buffer & 0xff) as! u8); }
+    var left = 0;
+    var right = result.len - 1;
+    while left < right {
+        let byte = result[left];
+        result[left] = result[right];
+        result[right] = byte;
+        left++;
+        right--;
+    }
+    return result, true;
+}
+
+// EncryptAESMsgpack emits Gotro's Go-compatible AES-CTR, MessagePack, and
+// base62 envelope. The input must contain exactly one valid MessagePack value.
+// This legacy CTR format does not authenticate its ciphertext.
+fn EncryptAESMsgpack(message: const u8[:], key: const u8[:]) -> u8[>..] {
+    assert(message.len > 0);
+    let end, valid = S::MsgpValueEnd(message, 0);
+    assert(valid && end == message.len);
+
+    var iv: u8[16] = [0; 16];
+    if !random_bytes(iv) { abort("operating system did not provide secure random bytes"); }
+    let normalized_key = aes_normalized_key(key);
+    let cipher = bignum::aes_init(normalized_key);
+    var ciphertext: u8[>..] = [];
+    ciphertext.append(iv);
+    ciphertext.append(message);
+    bignum::aes_ctr(cipher, iv, ciphertext[16..]);
+    return aes_base62_encode(ciphertext);
+}
+
+// DecryptAESMsgpack reverses EncryptAESMsgpack and rejects malformed base62,
+// short envelopes, and plaintext that is not exactly one MessagePack value.
+fn DecryptAESMsgpack(encoded: const u8[:], key: const u8[:]) -> u8[>..], bool {
+    let ciphertext, valid = aes_base62_decode(encoded);
+    if !valid || ciphertext.len < 16 { return [], false; }
+    var iv: u8[16] = [0; 16];
+    for index in 16 { iv[index] = ciphertext[index]; }
+    let normalized_key = aes_normalized_key(key);
+    let cipher = bignum::aes_init(normalized_key);
+    bignum::aes_ctr(cipher, iv, ciphertext[16..]);
+    let message = ciphertext[16..];
+    if message.len == 0 { return [], false; }
+    let end, message_valid = S::MsgpValueEnd(message, 0);
+    if !message_valid || end != message.len { return [], false; }
+    return message, true;
+}

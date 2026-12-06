@@ -1058,6 +1058,38 @@ async function runElasticsearchIntegration() {
   }
 }
 
+function runGooseAESInteroperability() {
+  const file = 'S/Crypto_interop.integration.goose';
+  console.log(`Goose interoperability run: ${file}`);
+  const gooseResult = spawnSync(goose, ['run', file], {
+    cwd: root,
+    env: process.env,
+    encoding: 'utf8',
+  });
+  if (gooseResult.error) throw gooseResult.error;
+  if (gooseResult.status !== 0) {
+    if (gooseResult.stdout) process.stdout.write(gooseResult.stdout);
+    if (gooseResult.stderr) process.stderr.write(gooseResult.stderr);
+    process.exitCode = gooseResult.status ?? 1;
+    return;
+  }
+  const matches = [...(gooseResult.stdout ?? '').matchAll(/^GOTRO_AES_CIPHERTEXT=([A-Za-z0-9]+)$/gm)];
+  if (matches.length !== 1) {
+    console.error(`Expected one Goose AES envelope marker from ${file}`);
+    process.exitCode = 1;
+    return;
+  }
+  const goResult = spawnSync('go', ['test', './S', '-run', '^TestGooseAESInteroperability$', '-count=1'], {
+    cwd: root,
+    env: { ...process.env, GOTRO_GOOSE_AES_CIPHERTEXT: matches[0][1] },
+    encoding: 'utf8',
+  });
+  if (goResult.error) throw goResult.error;
+  if (goResult.stdout) process.stdout.write(goResult.stdout);
+  if (goResult.stderr) process.stderr.write(goResult.stderr);
+  if (goResult.status !== 0) process.exitCode = goResult.status ?? 1;
+}
+
 if (operation === 'version') {
   invoke(['version']);
 } else if (operation === 'fetch') {
@@ -1092,6 +1124,8 @@ if (operation === 'version') {
   await runPostgresIntegration();
   if ((process.exitCode ?? 0) !== 0) process.exit(process.exitCode);
   await runElasticsearchIntegration();
+  if ((process.exitCode ?? 0) !== 0) process.exit(process.exitCode);
+  runGooseAESInteroperability();
 } else {
   throw new Error('Usage: make goose-version | goose-fetch | goose-check | goose-test | goose-test-integration | goose-format | goose-format-check');
 }

@@ -3,11 +3,24 @@ package S
 import (
 	"fmt"
 	"math/rand/v2"
+	"os"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 )
+
+func TestGooseAESInteroperability(t *testing.T) {
+	encrypted := os.Getenv("GOTRO_GOOSE_AES_CIPHERTEXT")
+	if encrypted == "" {
+		t.Skip("Goose integration runner supplies a generated envelope")
+	}
+	var decrypted string
+	if !DecryptAES(encrypted, "gotro-test-key", &decrypted) {
+		t.Fatal("Go could not decrypt the Goose AES MessagePack envelope")
+	}
+	assert.Equal(t, "Goose AES MessagePack round trip 世界", decrypted)
+}
 
 func TestStringAES(t *testing.T) {
 	for z := 1; z <= 33; z++ {
