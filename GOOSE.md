@@ -37,7 +37,7 @@ migration CLI.
 
 | Go package | Goose coverage | Notes |
 | --- | --- | --- |
-| `D` | Typed SQL builders; Goose clients for ClickHouse (HTTP/native), Elasticsearch, Meilisearch, PostgreSQL, Tarantool, and Redis | Clients use caller-owned `goose-http` sockets; PostgreSQL uses `goose-postgres`. ClickHouse supports common scalar and nullable result types plus scalar, primitive-array, UTC date/time, and `Map(String, String)` parameters. PostgreSQL covers URL/SCRAM startup, prepared queries, typed parameters, text row values, checked integer/date/timestamp/UUID parsing, and one-dimensional text arrays with nullable string plus checked signed/unsigned integer, float64, and boolean accessors. Tarantool covers CHAP-SHA1, ping, SQL/DML, reconnect-on-next-call, and bounded MessagePack traversal of array- and map-encoded rows; Redis covers RESP2 strings, counters, maps, TTL, and lists. Elasticsearch and Meilisearch expose raw JSON-oriented REST operations. Remaining driver gaps are listed below. |
+| `D` | Typed SQL builders; Goose clients for ClickHouse (HTTP/native), Elasticsearch, Meilisearch, PostgreSQL, Tarantool, and Redis | Clients use caller-owned `goose-http` sockets; PostgreSQL uses `goose-postgres`. ClickHouse supports common scalar and nullable results, including exact Decimal32/64/128/256 coefficients, plus scalar, primitive-array, UTC date/time, and `Map(String, String)` parameters. PostgreSQL covers URL/SCRAM startup, prepared queries, typed parameters, text row values, checked integer/date/timestamp/UUID parsing, and one-dimensional text arrays with nullable string plus checked signed/unsigned integer, float64, and boolean accessors. Tarantool covers CHAP-SHA1, ping, SQL/DML, reconnect-on-next-call, and bounded MessagePack traversal of array- and map-encoded rows; Redis covers RESP2 strings, counters, maps, TTL, and lists. Elasticsearch and Meilisearch expose raw JSON-oriented REST operations. Remaining driver gaps are listed below. |
 | `A` | Common statically typed array helpers plus `ToJson` and `ToMsgp` overloads for homogeneous primitive arrays | Variable-length strings use `A::StringList`; `[]any` encoders are not ported. |
 | `B`, `C`, `I`, `F` | Boolean, character, integer, float, and date formatting helpers | Float and epoch date formatting have focused parity tests. |
 | `M` | Generic dictionary operations including `Set`, typed `GetStr`, `GetInt`, `GetUint`, `GetFloat`, and `GetBool` accessors for supported maps, key sorting, prefix filtering, merging, `ToScylla`, `Pretty`, `PrettyFunc`, and deterministic JSON/MessagePack encoders for common typed maps | `GetBool` covers string, boolean, and numeric values with Gotro's false-value rules. `IntoJson`, `IntoJsonPretty`, and `IntoMsgp` cover the string-keyed boolean map. Dynamic `map[string]any` reflection and getters remain unsupported. |
@@ -151,7 +151,7 @@ integers, and string arrays.
 Other known gaps include remaining Go database drivers, additional ClickHouse
 array/map parameter types beyond the currently supported scalar, primitive
 array, `Map(String, String)`, and UTC date/time forms, non-UTC date/time
-preservation, TLS, compression, nested/decimal result types, and pooling;
+preservation, TLS, compression, nested result types, and pooling;
 PostgreSQL arbitrary-precision numeric decoding, TLS, and pooling; Tarantool's
 Go-style interface-map conversion and concurrent
 request handling; migrations; reflection-based ORM and struct conversion;

@@ -348,14 +348,24 @@ async function runClickHouseIntegration() {
   const chString = (value) => [...varUInt(Buffer.byteLength(value)), ...Buffer.from(value)];
   const int32LE = (value) => { const bytes = Buffer.alloc(4); bytes.writeInt32LE(value); return [...bytes]; };
   const int64LE = (value) => { const bytes = Buffer.alloc(8); bytes.writeBigInt64LE(BigInt(value)); return [...bytes]; };
+  const signedLE = (value, width) => {
+    let encoded = BigInt(value);
+    if (encoded < 0n) encoded += 1n << BigInt(width * 8);
+    const bytes = [];
+    for (let index = 0; index < width; index++) {
+      bytes.push(Number(encoded & 0xFFn));
+      encoded >>= 8n;
+    }
+    return bytes;
+  };
   const uint16LE = (value) => { const bytes = Buffer.alloc(2); bytes.writeUInt16LE(value); return [...bytes]; };
   const uint32LE = (value) => { const bytes = Buffer.alloc(4); bytes.writeUInt32LE(value); return [...bytes]; };
   const uint64LE = (value) => { const bytes = Buffer.alloc(8); bytes.writeBigUInt64LE(BigInt(value)); return [...bytes]; };
   const float64LE = (value) => { const bytes = Buffer.alloc(8); bytes.writeDoubleLE(value); return [...bytes]; };
-  const dataBlock = (ids, names, deltas, wide, active, rates, fixed, dates, dates32, times, times64, nullableFlags, nullableValues, amount32, amount64, decimalFlags, decimalValues) => [
+  const dataBlock = (ids, names, deltas, wide, active, rates, fixed, dates, dates32, times, times64, nullableFlags, nullableValues, amount32, amount64, decimalFlags, decimalValues, amount128, amount256, nullable128Flags, nullable128Values) => [
     1, // Data packet
     1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, // block info
-    15, ids.length,
+    18, ids.length,
     ...chString('id'), ...chString('UInt64'), 0,
     ...ids.flatMap(uint64LE),
     ...chString('name'), ...chString('String'), 0,
@@ -388,10 +398,17 @@ async function runClickHouseIntegration() {
     ...chString('maybe_amount64'), ...chString('Nullable(Decimal64(4))'), 0,
     ...decimalFlags,
     ...decimalValues.flatMap(int64LE),
+    ...chString('amount128'), ...chString('Decimal128(4)'), 0,
+    ...amount128.flatMap((value) => signedLE(value, 16)),
+    ...chString('amount256'), ...chString('Decimal256(6)'), 0,
+    ...amount256.flatMap((value) => signedLE(value, 32)),
+    ...chString('maybe_amount128'), ...chString('Nullable(Decimal128(4))'), 0,
+    ...nullable128Flags,
+    ...nullable128Values.flatMap((value) => signedLE(value, 16)),
   ];
   const block = [
-    ...dataBlock([42], ['a'], [-5], ['-5000000000'], [1], [1.5], [[0x41, 0, 0, 0]], [20000], [-5], [1700000000], [1700000000123], [1], [0], [-1234], [-12345678901234], [1], [0]),
-    ...dataBlock([99], ['bc'], [123], ['5000000000'], [0], [-2.25], [[0x57, 0x58, 0x59, 0x5A]], [20001], [10], [1700000001], [1700000001234], [0], [7], [54321], [987654321000], [0], [-7654321]),
+    ...dataBlock([42], ['a'], [-5], ['-5000000000'], [1], [1.5], [[0x41, 0, 0, 0]], [20000], [-5], [1700000000], [1700000000123], [1], [0], [-1234], [-12345678901234], [1], [0], ['123456789012345678901234567890123456'], ['123456789012345678901234567890123456789012345678901234567890'], [1], ['0']),
+    ...dataBlock([99], ['bc'], [123], ['5000000000'], [0], [-2.25], [[0x57, 0x58, 0x59, 0x5A]], [20001], [10], [1700000001], [1700000001234], [0], [7], [54321], [987654321000], [0], [-7654321], ['-123456789012345678901234567890123456'], ['-123456789012345678901234567890123456789012345678901234567890'], [0], ['-12345678901234567890']),
     5, // EndOfStream
   ];
   const expectedSetting = Buffer.from([

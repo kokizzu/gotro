@@ -7,9 +7,10 @@ The Goose native TCP client currently provides `ClickHouseNativeExec` for
 statements with no result rows and `ClickHouseNativeQuery` for bounded result
 sets. Query results expose signed and unsigned integers, `Bool`, `String`, the
 raw IEEE bit patterns of `Float32` and `Float64`, and exact `Decimal32`,
-`Decimal64`, and `Decimal(precision, scale)` values up to 18 digits as a signed
-coefficient plus scale. Decimal values are not converted through floating
-point. A result is limited to
+`Decimal64`, `Decimal128`, `Decimal256`, and `Decimal(precision, scale)` values
+up to 76 digits. Coefficients up to 64 bits are returned as signed integers;
+wider coefficients are returned as exact decimal text, with scale. Decimal
+values are not converted through floating point. A result is limited to
 10 million cells and 64 MiB of stored text. Unsupported column types, custom
 column serialization, and non-empty Totals/Extremes blocks return an error and
 close the connection so unread bytes cannot be mistaken for the next response.
@@ -18,7 +19,7 @@ Native query options support string, `Int64`, `UInt64`, `Bool`, `Float64`, and
 UTC `DateTime`/`DateTime64` parameters, plus arrays of `Int64`, `UInt64`,
 `Bool`, `Float64`, and `String`, UTC `DateTime`/`DateTime64` arrays, and
 `Map(String, String)`. Values are formatted and encoded using clickhouse-go's
-native field-dump convention. Decimal128/256 columns, other map key and value
+native field-dump convention. Decimal parameters, other map key and value
 types, non-UTC timezone support, TLS, compression, connection pooling, other
 nested columns, and reflection-backed ORM behavior have not been ported yet.
 Nullable wrappers around supported scalar result columns are implemented. The

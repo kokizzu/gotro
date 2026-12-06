@@ -38,6 +38,7 @@ const ClickHouseNativeCellString:                    u8             = 4;
 const ClickHouseNativeCellFloat32Bits:               u8             = 5;
 const ClickHouseNativeCellFloat64Bits:               u8             = 6;
 const ClickHouseNativeCellNull:                      u8             = 7;
+const ClickHouseNativeCellDecimalBig:                u8             = 8;
 const ClickHouseNativeMaxResultCells:                u64            = 10000000;
 const ClickHouseNativeMaxResultText:                 u64            = 67108864;
 const ClickHouseNativeSettingFlagImportant:          u64            = 1;
@@ -553,7 +554,9 @@ fn clickhouse_native_cell_layout(column_type: const u8[:]) -> u8, i64 {
     }
     if clickhouse_native_datetime64_scale(effective_type) >= 0 { return ClickHouseNativeCellSigned, 8; }
     let _, decimal_width = clickhouse_native_decimal_layout(effective_type);
-    if decimal_width > 0 { return ClickHouseNativeCellSigned, decimal_width; }
+    if decimal_width > 0 {
+        return if decimal_width > 8 { ClickHouseNativeCellDecimalBig } else { ClickHouseNativeCellSigned }, decimal_width;
+    }
     if effective_type == "Bool" { return ClickHouseNativeCellBool, 1; }
     if effective_type == "Float32" { return ClickHouseNativeCellFloat32Bits, 4; }
     if effective_type == "Float64" { return ClickHouseNativeCellFloat64Bits, 8; }
@@ -564,7 +567,7 @@ fn clickhouse_native_cell_layout(column_type: const u8[:]) -> u8, i64 {
 }
 
 // clickhouse_native_decimal_layout returns a fixed-width signed coefficient
-// layout and decimal scale. Decimal128/256 use more than the i64 cell can hold.
+// layout and decimal scale for ClickHouse's Decimal32/64/128/256 family.
 fn clickhouse_native_decimal_layout(column_type: const u8[:]) -> i64, i64 {
     let decimal32 = clickhouse_native_type_parameters(column_type, "Decimal32");
     if decimal32.len > 0 {
@@ -580,17 +583,33 @@ fn clickhouse_native_decimal_layout(column_type: const u8[:]) -> i64, i64 {
         return -1, 0;
     }
 
+    let decimal128 = clickhouse_native_type_parameters(column_type, "Decimal128");
+    if decimal128.len > 0 {
+        let scale, valid = parse_int(S::Trim(decimal128));
+        if valid && scale >= 0 && scale <= 38 { return scale, 16; }
+        return -1, 0;
+    }
+
+    let decimal256 = clickhouse_native_type_parameters(column_type, "Decimal256");
+    if decimal256.len > 0 {
+        let scale, valid = parse_int(S::Trim(decimal256));
+        if valid && scale >= 0 && scale <= 76 { return scale, 32; }
+        return -1, 0;
+    }
+
     let parameters = clickhouse_native_type_parameters(column_type, "Decimal");
     if parameters.len == 0 { return -1, 0; }
     let comma = find(parameters, ",");
     if comma <= 0 || comma + 1 >= parameters.len { return -1, 0; }
     let precision, precision_ok = parse_int(S::Trim(parameters[..comma]));
     let scale, scale_ok = parse_int(S::Trim(parameters[comma + 1..]));
-    if !precision_ok || !scale_ok || precision < 1 || precision > 18 || scale < 0 || scale > precision {
+    if !precision_ok || !scale_ok || precision < 1 || precision > 76 || scale < 0 || scale > precision {
         return -1, 0;
     }
     if precision <= 9 { return scale, 4; }
-    return scale, 8;
+    if precision <= 18 { return scale, 8; }
+    if precision <= 38 { return scale, 16; }
+    return scale, 32;
 }
 
 fn clickhouse_native_type_parameters(column_type: const u8[:], type_name: const u8[:]) -> const u8[:] {
@@ -634,6 +653,51 @@ fn clickhouse_native_sign_extend(value: u64, width: i64) -> i64 {
         return -(magnitude as! i64);
     }
     return value as! i64;
+}
+
+// clickhouse_native_big_decimal_text converts a signed little-endian
+// two's-complement coefficient to exact base-10 text without floating point.
+fn clickhouse_native_big_decimal_text(value: const u8[:]) -> u8[>..], bool {
+    if value.len != 16 && value.len != 32 { return [], false; }
+    var magnitude: u8[>..] = [];
+    magnitude.append(value);
+    let negative = (magnitude[magnitude.len - 1] & 0x80) != 0;
+    if negative {
+        var carry: i64 = 1;
+        for index in magnitude.len {
+            let inverted = 255 - (magnitude[index] as! i64) + carry;
+            magnitude[index] = (inverted % 256) as! u8;
+            carry = inverted / 256;
+        }
+    }
+
+    var digits: u8[>..] = [];
+    while true {
+        var nonzero = false;
+        for byte in magnitude { if byte != 0 { nonzero = true; } }
+        if !nonzero { break; }
+
+        var remainder: i64 = 0;
+        var position = magnitude.len - 1;
+        while position >= 0 {
+            let current = remainder * 256 + magnitude[position];
+            magnitude[position] = (current / 10) as! u8;
+            remainder = current % 10;
+            position -= 1;
+        }
+        digits.push('0' + (remainder as! u8));
+    }
+    if digits.len == 0 { digits.push('0'); }
+
+    let is_zero = digits.len == 1 && digits[0] == '0';
+    var output: u8[>..] = [];
+    if negative && !is_zero { output.push('-'); }
+    var digit = digits.len - 1;
+    while digit >= 0 {
+        output.push(digits[digit]);
+        digit -= 1;
+    }
+    return output, true;
 }
 
 fn clickhouse_native_append_text(result: ClickHouseNativeResult&, value: const u8[:]) -> i64, i64, bool {
@@ -684,6 +748,28 @@ fn ClickHouseNativeResultDecimal(result: ClickHouseNativeResult&, column: i64, r
     let scale, width = clickhouse_native_decimal_layout(effective_type);
     if width == 0 { return 0, 0, false; }
     return cell.signed_value, scale, true;
+}
+
+// ClickHouseNativeResultDecimalText returns an exact decimal coefficient as
+// base-10 text plus its scale, including Decimal128 and Decimal256 values.
+// The represented decimal is coefficient / (10 ^ scale).
+fn ClickHouseNativeResultDecimalText(result: ClickHouseNativeResult&, column: i64, row: i64) -> u8[>..], i64, bool {
+    let cell, found = clickhouse_native_result_cell(result, column, row);
+    if !found { return [], 0, false; }
+    let item = result.columns[column];
+    let column_type = result.text[item.type_offset..item.type_offset + item.type_length];
+    let nullable_inner = clickhouse_native_type_parameters(column_type, "Nullable");
+    let effective_type = if nullable_inner.len > 0 { nullable_inner } else { column_type };
+    let scale, width = clickhouse_native_decimal_layout(effective_type);
+    if width == 0 { return [], 0, false; }
+    if width <= 8 {
+        if cell.kind != ClickHouseNativeCellSigned { return [], 0, false; }
+        return str(cell.signed_value), scale, true;
+    }
+    if cell.kind != ClickHouseNativeCellDecimalBig || cell.text_length != width { return [], 0, false; }
+    let coefficient, ok = clickhouse_native_big_decimal_text(result.text[cell.text_offset..cell.text_offset + cell.text_length]);
+    if !ok { return [], 0, false; }
+    return coefficient, scale, true;
 }
 
 fn ClickHouseNativeResultUInt64(result: ClickHouseNativeResult&, column: i64, row: i64) -> u64, bool {
@@ -1144,17 +1230,23 @@ fn clickhouse_native_read_block(client: ClickHouseNativeClient&, result: ClickHo
             } else {
                 let value, read_code = clickhouse_native_read_exact(client.socket, width, client.timeout_ms);
                 if read_code != 0 { return false; }
-                let raw, raw_ok = clickhouse_native_little_endian(value, 0, width);
-                if !raw_ok { return false; }
-                if kind == ClickHouseNativeCellSigned {
-                    result.cells[index] = ClickHouseNativeCell { kind: kind, signed_value: clickhouse_native_sign_extend(raw, width) };
-                } else if kind == ClickHouseNativeCellUnsigned {
-                    result.cells[index] = ClickHouseNativeCell { kind: kind, unsigned_value: raw };
-                } else if kind == ClickHouseNativeCellBool {
-                    if raw > 1 { return false; }
-                    result.cells[index] = ClickHouseNativeCell { kind: kind, unsigned_value: raw };
+                if kind == ClickHouseNativeCellDecimalBig {
+                    let raw_offset, raw_length, raw_stored = clickhouse_native_append_text(result, value);
+                    if !raw_stored { return false; }
+                    result.cells[index] = ClickHouseNativeCell { kind: kind, text_offset: raw_offset, text_length: raw_length };
                 } else {
-                    result.cells[index] = ClickHouseNativeCell { kind: kind, float_bits: raw };
+                    let raw, raw_ok = clickhouse_native_little_endian(value, 0, width);
+                    if !raw_ok { return false; }
+                    if kind == ClickHouseNativeCellSigned {
+                        result.cells[index] = ClickHouseNativeCell { kind: kind, signed_value: clickhouse_native_sign_extend(raw, width) };
+                    } else if kind == ClickHouseNativeCellUnsigned {
+                        result.cells[index] = ClickHouseNativeCell { kind: kind, unsigned_value: raw };
+                    } else if kind == ClickHouseNativeCellBool {
+                        if raw > 1 { return false; }
+                        result.cells[index] = ClickHouseNativeCell { kind: kind, unsigned_value: raw };
+                    } else {
+                        result.cells[index] = ClickHouseNativeCell { kind: kind, float_bits: raw };
+                    }
                 }
             }
             if is_nullable && null_map[row as! i64] == 1 {

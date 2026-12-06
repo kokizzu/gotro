@@ -89,10 +89,16 @@ fn main() {
     let decimal32_kind, decimal32_width = Native::clickhouse_native_cell_layout("Decimal32(2)");
     let decimal64_kind, decimal64_width = Native::clickhouse_native_cell_layout("Nullable(Decimal(18, 4))");
     let decimal128_kind, decimal128_width = Native::clickhouse_native_cell_layout("Decimal128(8)");
+    let decimal256_kind, decimal256_width = Native::clickhouse_native_cell_layout("Nullable(Decimal256(76))");
     let decimal_scale, decimal_width = Native::clickhouse_native_decimal_layout("Decimal(9, 2)");
     let decimal64_scale, decimal64_native_width = Native::clickhouse_native_decimal_layout("Decimal64(18)");
+    let decimal128_scale, decimal128_native_width = Native::clickhouse_native_decimal_layout("Decimal128(38)");
+    let decimal256_scale, decimal256_native_width = Native::clickhouse_native_decimal_layout("Decimal256(76)");
+    let decimal128_general_scale, decimal128_general_width = Native::clickhouse_native_decimal_layout("Decimal(38, 4)");
+    let decimal256_general_scale, decimal256_general_width = Native::clickhouse_native_decimal_layout("Decimal(76, 6)");
     let invalid_decimal_scale, invalid_decimal_width = Native::clickhouse_native_decimal_layout("Decimal(9, 10)");
-    let oversized_decimal_scale, oversized_decimal_width = Native::clickhouse_native_decimal_layout("Decimal(19, 2)");
+    let decimal128_boundary_scale, decimal128_boundary_width = Native::clickhouse_native_decimal_layout("Decimal(19, 2)");
+    let too_wide_decimal_scale, too_wide_decimal_width = Native::clickhouse_native_decimal_layout("Decimal(77, 2)");
     assert(date_kind == Native::ClickHouseNativeCellUnsigned && date_width == 2);
     assert(date32_kind == Native::ClickHouseNativeCellSigned && date32_width == 4);
     assert(datetime_kind == Native::ClickHouseNativeCellUnsigned && datetime_width == 4);
@@ -102,12 +108,29 @@ fn main() {
     assert(nullable_int_kind == Native::ClickHouseNativeCellSigned && nullable_int_width == 4);
     assert(decimal32_kind == Native::ClickHouseNativeCellSigned && decimal32_width == 4);
     assert(decimal64_kind == Native::ClickHouseNativeCellSigned && decimal64_width == 8);
-    assert(decimal128_kind == 0 && decimal128_width == 0);
+    assert(decimal128_kind == Native::ClickHouseNativeCellDecimalBig && decimal128_width == 16);
+    assert(decimal256_kind == Native::ClickHouseNativeCellDecimalBig && decimal256_width == 32);
     assert(decimal_scale == 2 && decimal_width == 4);
     assert(decimal64_scale == 18 && decimal64_native_width == 8);
+    assert(decimal128_scale == 38 && decimal128_native_width == 16);
+    assert(decimal256_scale == 76 && decimal256_native_width == 32);
+    assert(decimal128_general_scale == 4 && decimal128_general_width == 16);
+    assert(decimal256_general_scale == 6 && decimal256_general_width == 32);
     assert(invalid_decimal_scale == -1 && invalid_decimal_width == 0);
-    assert(oversized_decimal_scale == -1 && oversized_decimal_width == 0);
+    assert(decimal128_boundary_scale == 2 && decimal128_boundary_width == 16);
+    assert(too_wide_decimal_scale == -1 && too_wide_decimal_width == 0);
     assert(empty_nullable_kind == 0 && empty_nullable_width == 0);
+
+    var coeff_42:           u8[>..] = [];
+    var coeff_negative_one: u8[>..] = [];
+    for i in 16 {
+        coeff_42.push(if i == 0 { 42 } else { 0 });
+        coeff_negative_one.push(255);
+    }
+    let coeff_42_text, coeff_42_ok = Native::clickhouse_native_big_decimal_text(coeff_42);
+    let coeff_negative_one_text, coeff_negative_one_ok = Native::clickhouse_native_big_decimal_text(coeff_negative_one);
+    assert(coeff_42_ok && coeff_42_text == "42");
+    assert(coeff_negative_one_ok && coeff_negative_one_text == "-1");
 
     var settings: Native::ClickHouseNativeSetting[>..] = [
         Native::ClickHouseNativeSetting { key: "max_execution_time", value: "60", important: true, custom: false },

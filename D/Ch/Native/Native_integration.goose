@@ -28,7 +28,7 @@ fn main() {
     let query_error = Native::ClickHouseNativeQuery(client, "SELECT id, name FROM test", result);
     assert(query_error.code == 0);
     assert(result.rows == 2);
-    assert(Native::ClickHouseNativeResultColumnCount(result) == 15);
+    assert(Native::ClickHouseNativeResultColumnCount(result) == 18);
     assert(Native::ClickHouseNativeResultColumnName(result, 0) == "id");
     assert(Native::ClickHouseNativeResultColumnType(result, 0) == "UInt64");
     assert(Native::ClickHouseNativeResultColumnName(result, 1) == "name");
@@ -59,6 +59,12 @@ fn main() {
     assert(Native::ClickHouseNativeResultColumnType(result, 13) == "Decimal(18, 4)");
     assert(Native::ClickHouseNativeResultColumnName(result, 14) == "maybe_amount64");
     assert(Native::ClickHouseNativeResultColumnType(result, 14) == "Nullable(Decimal64(4))");
+    assert(Native::ClickHouseNativeResultColumnName(result, 15) == "amount128");
+    assert(Native::ClickHouseNativeResultColumnType(result, 15) == "Decimal128(4)");
+    assert(Native::ClickHouseNativeResultColumnName(result, 16) == "amount256");
+    assert(Native::ClickHouseNativeResultColumnType(result, 16) == "Decimal256(6)");
+    assert(Native::ClickHouseNativeResultColumnName(result, 17) == "maybe_amount128");
+    assert(Native::ClickHouseNativeResultColumnType(result, 17) == "Nullable(Decimal128(4))");
 
     let first_id, first_id_ok = Native::ClickHouseNativeResultUInt64(result, 0, 0);
     let second_id, second_id_ok = Native::ClickHouseNativeResultUInt64(result, 0, 1);
@@ -97,6 +103,14 @@ fn main() {
     let second_amount64, second_amount64_scale, second_amount64_ok = Native::ClickHouseNativeResultDecimal(result, 13, 1);
     let first_maybe_amount64, first_maybe_amount64_scale, first_maybe_amount64_ok = Native::ClickHouseNativeResultDecimal(result, 14, 0);
     let second_maybe_amount64, second_maybe_amount64_scale, second_maybe_amount64_ok = Native::ClickHouseNativeResultDecimal(result, 14, 1);
+    let first_amount64_text, first_amount64_text_scale, first_amount64_text_ok = Native::ClickHouseNativeResultDecimalText(result, 13, 0);
+    let first_amount128, first_amount128_scale, first_amount128_ok = Native::ClickHouseNativeResultDecimalText(result, 15, 0);
+    let second_amount128, second_amount128_scale, second_amount128_ok = Native::ClickHouseNativeResultDecimalText(result, 15, 1);
+    let first_amount256, first_amount256_scale, first_amount256_ok = Native::ClickHouseNativeResultDecimalText(result, 16, 0);
+    let second_amount256, second_amount256_scale, second_amount256_ok = Native::ClickHouseNativeResultDecimalText(result, 16, 1);
+    let first_maybe_amount128, first_maybe_amount128_scale, first_maybe_amount128_ok = Native::ClickHouseNativeResultDecimalText(result, 17, 0);
+    let second_maybe_amount128, second_maybe_amount128_scale, second_maybe_amount128_ok = Native::ClickHouseNativeResultDecimalText(result, 17, 1);
+    let first_maybe_amount128_null, first_maybe_amount128_null_ok = Native::ClickHouseNativeResultIsNull(result, 17, 0);
     assert(first_rate_ok && first_rate_bits == 0x3FF8000000000000);
     assert(second_rate_ok && second_rate_bits == 0xC002000000000000);
     assert(first_fixed_ok && first_fixed == "A\x00\x00\x00");
@@ -114,6 +128,14 @@ fn main() {
     assert(second_amount64_ok && second_amount64 == 987654321000 && second_amount64_scale == 4);
     assert(!first_maybe_amount64_ok && first_maybe_amount64 == 0 && first_maybe_amount64_scale == 0);
     assert(second_maybe_amount64_ok && second_maybe_amount64 == -7654321 && second_maybe_amount64_scale == 4);
+    assert(first_amount64_text_ok && first_amount64_text == "-12345678901234" && first_amount64_text_scale == 4);
+    assert(first_amount128_ok && first_amount128 == "123456789012345678901234567890123456" && first_amount128_scale == 4);
+    assert(second_amount128_ok && second_amount128 == "-123456789012345678901234567890123456" && second_amount128_scale == 4);
+    assert(first_amount256_ok && first_amount256 == "123456789012345678901234567890123456789012345678901234567890" && first_amount256_scale == 6);
+    assert(second_amount256_ok && second_amount256 == "-123456789012345678901234567890123456789012345678901234567890" && second_amount256_scale == 6);
+    assert(!first_maybe_amount128_ok && first_maybe_amount128.len == 0 && first_maybe_amount128_scale == 0);
+    assert(second_maybe_amount128_ok && second_maybe_amount128 == "-12345678901234567890" && second_maybe_amount128_scale == 4);
+    assert(first_maybe_amount128_null_ok && first_maybe_amount128_null);
     let wrong_decimal, wrong_decimal_scale, wrong_decimal_ok = Native::ClickHouseNativeResultDecimal(result, 2, 0);
     assert(!wrong_decimal_ok && wrong_decimal == 0 && wrong_decimal_scale == 0);
     let wrong_type, wrong_type_ok = Native::ClickHouseNativeResultInt64(result, 0, 0);
