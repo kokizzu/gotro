@@ -238,6 +238,10 @@ type Echo_In struct {
 	Metadata map[string]string ` + "`json:\"metadata\" query:\"metadata\"`" + `
 	Profile rqAuth.User ` + "`json:\"profile\"`" + `
 	Profiles []rqAuth.User ` + "`json:\"profiles\"`" + `
+	Preferences rqAuth.Preferences ` + "`json:\"preferences\"`" + `
+	Labels rqAuth.Labels ` + "`json:\"labels\"`" + `
+	Hierarchy rqAuth.Hierarchy ` + "`json:\"hierarchy\"`" + `
+	Directory rqAuth.Directory ` + "`json:\"directory\"`" + `
 }
 
 type Echo_Out struct { Ok bool }
@@ -275,6 +279,19 @@ type User struct {
 }
 type Location struct {
 	City string ` + "`json:\"city\"`" + `
+}
+type Preferences struct {
+	Metadata map[string]string ` + "`json:\"metadata\"`" + `
+}
+type Labels struct {
+	Tags []string ` + "`json:\"tags\"`" + `
+}
+type Hierarchy struct {
+	Locations []Location ` + "`json:\"locations\"`" + `
+}
+type Directory struct {
+	Name string ` + "`json:\"name\"`" + `
+	Hierarchy Hierarchy ` + "`json:\"hierarchy\"`" + `
 }
 `
 	if err := os.WriteFile(filepath.Join(modelRqDir, "user.go"), []byte(modelRqSrc), 0644); err != nil {
@@ -429,10 +446,23 @@ type LoginStat struct {
 		`out.Profiles = []; return false;`,
 		`struct EchoGooseModel_rqAuth_User`,
 		`struct EchoGooseModel_rqAuth_Location`,
+		`struct EchoGooseModel_rqAuth_Preferences`,
+		`struct EchoGooseModel_rqAuth_Labels`,
+		`struct EchoGooseModel_rqAuth_Hierarchy`,
+		`struct EchoGooseModel_rqAuth_Directory`,
 		`Name: const u8[:]`,
+		`Tags: const u8[:][>..]`,
+		`Metadata: dictionary<const u8[:], const u8[:]>`,
 		`fn BindEchoGooseModel_rqAuth_User(node: json::Node?`,
 		`fn BindEchoGooseModel_rqAuth_Location(node: json::Node?`,
-		`BindEchoGooseModel_rqAuth_Location(nested_node_2, out.Location)`,
+		`W2::RequestModelStringMap(node, model_field_0, out.Metadata)`,
+		`W2::RequestModelStringArray(node, model_field_0, out.Tags)`,
+		`W2::RequestModelEachModel(node, model_field_0)`,
+		`BindEchoGooseModel_rqAuth_Location(item_node_0, item_0)`,
+		`BindEchoGooseModel_rqAuth_Preferences(nested_node_11, out.Preferences)`,
+		`BindEchoGooseModel_rqAuth_Labels(nested_node_12, out.Labels)`,
+		`BindEchoGooseModel_rqAuth_Hierarchy(nested_node_13, out.Hierarchy)`,
+		`BindEchoGooseModel_rqAuth_Directory(nested_node_14, out.Directory)`,
 		`W2::RequestModelStringView(node, model_field_0)`,
 		`W2::RequestModelFieldIsNull(node, model_field_0)`,
 		`match node.val { Obj => {}, Null => { return true; }, _ => { return false; } }`,
@@ -442,6 +472,20 @@ type LoginStat struct {
 		if !strings.Contains(inputBindingsText, want) {
 			t.Fatalf("Goose input bindings missing %q:\n%s", want, inputBindingsText)
 		}
+	}
+	directoryStruct := strings.Index(inputBindingsText, "struct EchoGooseModel_rqAuth_Directory {")
+	if directoryStruct < 0 {
+		t.Fatalf("Goose input bindings missing directory model struct:\n%s", inputBindingsText)
+	}
+	directoryBodyEnd := strings.Index(inputBindingsText[directoryStruct:], "}\n")
+	if directoryBodyEnd < 0 {
+		t.Fatalf("Goose input bindings have an unterminated directory model struct:\n%s", inputBindingsText[directoryStruct:])
+	}
+	directoryBody := inputBindingsText[directoryStruct : directoryStruct+directoryBodyEnd]
+	nameIndex := strings.Index(directoryBody, "Name: const u8[:]")
+	hierarchyIndex := strings.Index(directoryBody, "Hierarchy: EchoGooseModel_rqAuth_Hierarchy")
+	if nameIndex < 0 || hierarchyIndex < 0 || nameIndex > hierarchyIndex {
+		t.Fatalf("resizable nested model field should be emitted last:\n%s", directoryBody)
 	}
 	scalarBindings, err := gooseInputBindingsSource(&RoutesArgs{
 		methodsPkgMap:       M.SS{"Echo": "dAuth"},
@@ -479,10 +523,50 @@ type LoginStat struct {
 		methodsUrlMap:       map[string][]string{},
 		inputFieldsByMethod: map[string][]StructField{"Echo": {{Name: "Profile", Type: "rqAuth.User"}}},
 		models: &ModelArgs{fieldsByModel: map[string][]StructField{
+			"rqAuth.User": {{Name: "Metadata", Type: "string", MapKeyType: "int", IsMap: true}},
+		}},
+	}, []string{"Echo"}, "github.com/kokizzu/gotro/W2", "/api")
+	if err == nil || !strings.Contains(err.Error(), "nested model rqAuth.User field Metadata") {
+		t.Fatalf("unsupported nested Goose map should fail with model and field context, got %v", err)
+	}
+	_, err = gooseInputBindingsSource(&RoutesArgs{
+		methodsPkgMap:       M.SS{"Echo": "dAuth"},
+		methodsPathMap:      map[string]string{"Echo": "/echo"},
+		methodsUrlMap:       map[string][]string{},
+		inputFieldsByMethod: map[string][]StructField{"Echo": {{Name: "Profiles", Type: "rqAuth.User", IsArray: true}}},
+		models: &ModelArgs{fieldsByModel: map[string][]StructField{
 			"rqAuth.User": {{Name: "Tags", Type: "string", IsArray: true}},
 		}},
 	}, []string{"Echo"}, "github.com/kokizzu/gotro/W2", "/api")
-	if err == nil || !strings.Contains(err.Error(), "nested model collections are not supported") {
-		t.Fatalf("nested Goose model collections should fail with a clear reason, got %v", err)
+	if err == nil || !strings.Contains(err.Error(), "fixed-size model elements") {
+		t.Fatalf("Goose model arrays with resizable element fields should fail clearly, got %v", err)
+	}
+	_, err = gooseInputBindingsSource(&RoutesArgs{
+		methodsPkgMap:       M.SS{"Echo": "dAuth"},
+		methodsPathMap:      map[string]string{"Echo": "/echo"},
+		methodsUrlMap:       map[string][]string{},
+		inputFieldsByMethod: map[string][]StructField{"Echo": {{Name: "Profile", Type: "rqAuth.User"}}},
+		models: &ModelArgs{fieldsByModel: map[string][]StructField{
+			"rqAuth.User":  {{Name: "Children", Type: "rqAuth.Child", IsArray: true}},
+			"rqAuth.Child": {{Name: "Tags", Type: "string", IsArray: true}},
+		}},
+	}, []string{"Echo"}, "github.com/kokizzu/gotro/W2", "/api")
+	if err == nil || !strings.Contains(err.Error(), "resizable array elements") {
+		t.Fatalf("nested Goose arrays with resizable model elements should fail clearly, got %v", err)
+	}
+	_, err = gooseInputBindingsSource(&RoutesArgs{
+		methodsPkgMap:       M.SS{"Echo": "dAuth"},
+		methodsPathMap:      map[string]string{"Echo": "/echo"},
+		methodsUrlMap:       map[string][]string{},
+		inputFieldsByMethod: map[string][]StructField{"Echo": {{Name: "Profile", Type: "rqAuth.User"}}},
+		models: &ModelArgs{fieldsByModel: map[string][]StructField{
+			"rqAuth.User": {
+				{Name: "Tags", Type: "string", IsArray: true},
+				{Name: "Metadata", Type: "string", MapKeyType: "string", IsMap: true},
+			},
+		}},
+	}, []string{"Echo"}, "github.com/kokizzu/gotro/W2", "/api")
+	if err == nil || !strings.Contains(err.Error(), "2 collection fields") {
+		t.Fatalf("nested Goose models with multiple resizable fields should fail clearly, got %v", err)
 	}
 }

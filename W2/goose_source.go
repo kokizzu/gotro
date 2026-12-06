@@ -179,6 +179,7 @@ type gooseInputField struct {
 	isArray           bool
 	isMap             bool
 	isModel           bool
+	isResizable       bool
 	modelName         string
 	needsStorage      bool
 }
@@ -187,6 +188,7 @@ type gooseInputModel struct {
 	typeName     string
 	fields       []gooseInputField
 	needsStorage bool
+	isResizable  bool
 }
 
 func gooseInputType(field StructField) (gooseInputField, bool) {
@@ -202,10 +204,12 @@ func gooseInputType(field StructField) (gooseInputField, bool) {
 		result.reader = "StringMap"
 		result.zero = "{}"
 		result.isMap = true
+		result.isResizable = true
 		return result, true
 	}
 	if field.IsArray {
 		result.isArray = true
+		result.isResizable = true
 		result.zero = "[]"
 		switch field.Type {
 		case "string":
@@ -278,18 +282,51 @@ func resolveGooseInputModel(method, modelName string, models *ModelArgs, cache m
 	visiting[modelName] = true
 	model := &gooseInputModel{typeName: gooseNestedModelTypeName(method, modelName)}
 	for _, field := range models.fieldsByModel[modelName] {
-		if field.IsArray || field.IsMap {
-			delete(visiting, modelName)
-			return nil, fmt.Errorf("nested model %s field %s uses a collection; nested model collections are not supported by Goose input binding", modelName, field.Name)
-		}
 		parsedField, supported := gooseInputType(field)
 		if supported {
-			if field.Type == "string" {
+			parsedField.isResizable = parsedField.isArray || parsedField.isMap
+			if field.IsMap {
+				parsedField.needsStorage = true
+			} else if field.IsArray && field.Type == "string" {
+				parsedField.gooseType = "const u8[:][>..]"
+				parsedField.reader = "StringArray"
+				parsedField.zero = "[]"
+				parsedField.needsStorage = true
+			} else if field.Type == "string" {
 				parsedField.gooseType = "const u8[:]"
 				parsedField.reader = "StringView"
 				parsedField.zero = `""`
 				parsedField.needsStorage = true
 			}
+		} else if field.IsArray && !field.IsMap {
+			childName := field.Type
+			if !strings.Contains(childName, ".") {
+				if packageEnd := strings.LastIndex(modelName, "."); packageEnd >= 0 {
+					childName = modelName[:packageEnd+1] + childName
+				}
+			}
+			child, err := resolveGooseInputModel(method, childName, models, cache, visiting, order)
+			if err != nil {
+				delete(visiting, modelName)
+				return nil, fmt.Errorf("nested model %s field %s: %w", modelName, field.Name, err)
+			}
+			if child.isResizable {
+				delete(visiting, modelName)
+				return nil, fmt.Errorf("nested model %s field %s has resizable array elements; Goose arrays require fixed-size model elements", modelName, field.Name)
+			}
+			parsedField = gooseInputField{
+				field:        field,
+				gooseType:    child.typeName + "[>..]",
+				zero:         "[]",
+				isArray:      true,
+				isModel:      true,
+				isResizable:  true,
+				modelName:    childName,
+				needsStorage: child.needsStorage,
+			}
+		} else if field.IsArray || field.IsMap {
+			delete(visiting, modelName)
+			return nil, fmt.Errorf("nested model %s field %s uses an unsupported array or map type", modelName, field.Name)
 		} else {
 			childName := field.Type
 			if !strings.Contains(childName, ".") {
@@ -307,6 +344,7 @@ func resolveGooseInputModel(method, modelName string, models *ModelArgs, cache m
 				gooseType:    child.typeName,
 				zero:         child.typeName + " { .. }",
 				isModel:      true,
+				isResizable:  child.isResizable,
 				modelName:    childName,
 				needsStorage: child.needsStorage,
 			}
@@ -314,6 +352,17 @@ func resolveGooseInputModel(method, modelName string, models *ModelArgs, cache m
 		model.fields = append(model.fields, parsedField)
 		model.needsStorage = model.needsStorage || parsedField.needsStorage
 	}
+	collectionFields := 0
+	for _, field := range model.fields {
+		if field.isResizable {
+			collectionFields++
+		}
+	}
+	if collectionFields > 1 {
+		delete(visiting, modelName)
+		return nil, fmt.Errorf("nested model %s has %d collection fields; Goose model structs support one resizable field", modelName, collectionFields)
+	}
+	model.isResizable = collectionFields == 1
 	delete(visiting, modelName)
 	cache[modelName] = model
 	*order = append(*order, model)
@@ -328,6 +377,9 @@ func resolveGooseInputField(method string, field StructField, models *ModelArgs,
 	if field.IsArray && !field.IsMap {
 		model, err := resolveGooseInputModel(method, field.Type, models, cache, visiting, order)
 		if err == nil {
+			if model.isResizable {
+				return gooseInputField{}, fmt.Errorf("field %s (%s) contains resizable fields; Goose arrays require fixed-size model elements", field.Name, field.Type)
+			}
 			return gooseInputField{
 				field:        field,
 				gooseType:    model.typeName + "[>..]",
@@ -360,7 +412,14 @@ func resolveGooseInputField(method string, field StructField, models *ModelArgs,
 func emitGooseModelStruct(output *strings.Builder, model *gooseInputModel) {
 	fmt.Fprintf(output, "struct %s {\n", model.typeName)
 	for _, field := range model.fields {
-		fmt.Fprintf(output, "    %s: %s,\n", field.field.Name, field.gooseType)
+		if !field.isResizable {
+			fmt.Fprintf(output, "    %s: %s,\n", field.field.Name, field.gooseType)
+		}
+	}
+	for _, field := range model.fields {
+		if field.isResizable {
+			fmt.Fprintf(output, "    %s: %s,\n", field.field.Name, field.gooseType)
+		}
 	}
 	output.WriteString("}\n\n")
 }
@@ -370,14 +429,33 @@ func emitGooseModelBinder(output *strings.Builder, model *gooseInputModel, model
 	output.WriteString("    guard node else { return false; }\n")
 	output.WriteString("    match node.val { Obj => {}, Null => { return true; }, _ => { return false; } }\n")
 	for _, field := range model.fields {
-		fmt.Fprintf(output, "    out.%s = %s;\n", field.field.Name, field.zero)
+		if field.isMap {
+			fmt.Fprintf(output, "    M::Clear(out.%s);\n", field.field.Name)
+		} else {
+			fmt.Fprintf(output, "    out.%s = %s;\n", field.field.Name, field.zero)
+		}
 	}
 	for index, field := range model.fields {
-		fmt.Fprintf(output, "    let model_field_%d = W2::StructField { Name: %s, Type: %s, MapKeyType: %s, Tags: %s, Comment: %s, IsArray: false, IsMap: false };\n",
-			index, gooseQuote(field.field.Name), gooseQuote(field.field.Type), gooseQuote(field.field.MapKeyType), gooseQuote(field.field.Tags), gooseQuote(field.field.Comment))
+		fmt.Fprintf(output, "    let model_field_%d = W2::StructField { Name: %s, Type: %s, MapKeyType: %s, Tags: %s, Comment: %s, IsArray: %t, IsMap: %t };\n",
+			index, gooseQuote(field.field.Name), gooseQuote(field.field.Type), gooseQuote(field.field.MapKeyType), gooseQuote(field.field.Tags), gooseQuote(field.field.Comment), field.field.IsArray, field.field.IsMap)
+		if field.isModel && field.isArray {
+			modelType := models[field.modelName].typeName
+			fmt.Fprintf(output, "    var valid_%d = true;\n", index)
+			fmt.Fprintf(output, "    let model_ok_%d = W2::RequestModelEachModel(node, model_field_%d) { item_node_%d =>\n", index, index, index)
+			fmt.Fprintf(output, "        var item_%d = %s { .. };\n", index, modelType)
+			fmt.Fprintf(output, "        if !Bind%s(item_node_%d, item_%d) { valid_%d = false; } else { out.%s.push(item_%d); }\n", modelType, index, index, index, field.field.Name, index)
+			output.WriteString("    };\n")
+			fmt.Fprintf(output, "    if W2::RequestModelFieldNode(node, model_field_%d) && !W2::RequestModelFieldIsNull(node, model_field_%d) && (!model_ok_%d || !valid_%d) { out.%s = []; return false; }\n", index, index, index, index, field.field.Name)
+			continue
+		}
 		if field.isModel {
 			fmt.Fprintf(output, "    let nested_node_%d = W2::RequestModelFieldNode(node, model_field_%d);\n", index, index)
 			fmt.Fprintf(output, "    if nested_node_%d && !W2::RequestModelFieldIsNull(node, model_field_%d) && !Bind%s(nested_node_%d, out.%s) { return false; }\n", index, index, models[field.modelName].typeName, index, field.field.Name)
+			continue
+		}
+		if field.isArray || field.isMap {
+			fmt.Fprintf(output, "    let model_ok_%d = W2::RequestModel%s(node, model_field_%d, out.%s);\n", index, field.reader, index, field.field.Name)
+			fmt.Fprintf(output, "    if W2::RequestModelFieldNode(node, model_field_%d) && !W2::RequestModelFieldIsNull(node, model_field_%d) && !model_ok_%d { return false; }\n", index, index, index)
 			continue
 		}
 		fmt.Fprintf(output, "    let model_value_%d, model_ok_%d = W2::RequestModel%s(node, model_field_%d);\n", index, index, field.reader, index)

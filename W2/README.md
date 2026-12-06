@@ -64,13 +64,15 @@ models containing strings take an extra caller-owned
 `W2::ParsedRequestInput&` argument. Initialize fresh storage for each bound
 request and keep it and the source body alive and unchanged while using bound
 string views; string arrays own their packed values, and numeric and boolean
-arrays are copied into the output root. Known nested Go models with scalar
-fields are generated as typed Goose structs and bind recursively; nested
-strings borrow from the parsed request storage too. Top-level slices of known
-Go models bind from JSON arrays; null slices become empty and null elements
-become zero-valued models. Collections inside nested models, unsupported array
-or map element types, and custom Go types fail generation with route and field
-context.
+arrays are copied into the output root. Known nested Go models with supported
+scalar and collection fields are generated as typed Goose structs and bind
+recursively; nested strings borrow from the parsed request storage too.
+Top-level slices of known Go models bind from JSON arrays; null slices become
+empty and null elements become zero-valued models. Nested model types can
+contain one resizable field path, which the generator places last. Arrays
+require fixed-size model element types, so a model with resizable fields cannot
+itself be used as an array element. Unsupported collection types, multiple resizable paths, and custom
+Go types fail generation with route and field context.
 
 Generated handlers receive the `goose-http` request, body, reply, and matched
 router. They can read path values through `W2::RouteParam`, or use
@@ -145,18 +147,19 @@ scalar fields from a nested object. `RequestModelStringArray`,
 `RequestModelStringMap` read the same collection shapes inside nested objects;
 invalid collection elements clear the destination and report failure. Handlers
 can compose these calls for deeper objects and array elements.
-`RequestFieldEachModel` validates top-level arrays of model values before
+`RequestFieldEachModel` and `RequestModelEachModel` validate model arrays before
 visiting them; a null slice is empty and a null member becomes a zero-valued
 model in generated binders. Nested model strings are views into the parsed
 request, so keep
 `ParsedRequestInput` alive while using them. Generated binders with string
 maps or nested model strings take caller-owned `ParsedRequestInput` storage.
 The Go AST bridge generates recursive binders for known nested models whose
-fields are supported scalars or further scalar-only models, and bind
-top-level slices of known models from JSON arrays. Null slices become empty;
-null elements become zero-valued models. Collections inside nested models
-remain unsupported. Pure Goose handlers still assign fields themselves because
-Goose has no Go-style runtime reflection. The caller supplies
+fields use supported scalar and collection types, and binds top-level slices
+of known models from JSON arrays. A nested type can have one resizable field
+path, emitted last; model arrays require fixed-size element models. Null model
+slices become empty and null members become zero-valued models. Unsupported
+collection shapes fail generation. Pure Goose handlers still assign fields
+themselves because Goose has no Go-style runtime reflection. The caller supplies
 the transport peer address, decides which proxies are trusted, and passes any
 tracing context.
 `RequestHost` returns the HTTP authority, not Fiber's protocol-prefixed

@@ -728,6 +728,12 @@ fn RequestModelEachObject<F: fn(json::Node)>(parent: json::Node?, field: StructF
     return request_each_object(RequestModelFieldNode(parent, field)) { item => F(item); };
 }
 
+// RequestModelEachModel visits nested arrays of Go-style model values.
+// Null slices are empty and null elements are passed through for zero-value binding.
+fn RequestModelEachModel<F: fn(json::Node)>(parent: json::Node?, field: StructField) -> bool {
+    return request_each_model(RequestModelFieldNode(parent, field)) { item => F(item); };
+}
+
 fn RequestModelStringArray(parent: json::Node?, field: StructField, values: const u8[:][>..]&) -> bool {
     values = [];
     let node = RequestModelFieldNode(parent, field);
