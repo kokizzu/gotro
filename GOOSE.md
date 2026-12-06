@@ -46,6 +46,17 @@ migration CLI.
 | `X` | Statically typed scalar conversions and JSON output | Go's `any` type inspection, reflection, and arbitrary container conversions are not ported. |
 | `Z` | `TemplateChain` construction from strings or files, cached marker offsets for `#{key}`, `/*!key*/`, `[/*key*/]`, and `{/*key*/}`, explicit reload, and auto-refresh based on file modification time; typed string dictionary rendering and stateless file rendering | The cache is stored in one growable byte buffer and updated in place. Auto-refresh stats on each render but reads and reparses only when the mtime changes. Dynamic `any` template values remain unsupported. |
 
+The Redis session in `D/Rd` speaks RESP2 over `goose-http` sockets. It covers
+string keys with string/integer values, TTL and expiring sets,
+increments/decrements, string maps encoded as JSON, and list operations. It
+applies the configured key prefix to string, TTL, counter, and map operations;
+list helpers preserve the Go implementation's unprefixed-key behavior. It
+reconnects/authenticates after a transport failure on the next call without
+replaying the failed command. A session owns one blocking socket; connection
+pooling and concurrent commands are not implemented. Its local peer integration
+test checks binary-safe values, auth/database selection, prefixing, nil replies,
+integers, and string arrays.
+
 Other known gaps include remaining Go database drivers, ClickHouse native
 array/map/date-time parameters, TLS, compression, nested/decimal result types,
 and pooling; Tarantool's Go-style interface-map conversion and concurrent

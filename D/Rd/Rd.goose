@@ -1,0 +1,394 @@
+import std;
+import A from "../../A";
+import http from "github.com/kaitk/goose-http@v0.5.10";
+import http.socket;
+import M from "../../M";
+import S from "../../S";
+
+namespace Rd;
+
+const RedisDefaultHost:   u8[:] = "127.0.0.1";
+const RedisDefaultPort:   i64   = 6379;
+const RedisMaxReplyBytes: i64   = 67108864;
+const RedisMaxReplyItems: i64   = 1000000;
+
+const RedisReplyInvalid: u8 = 0;
+const RedisReplySimple:  u8 = 1;
+const RedisReplyBulk:    u8 = 2;
+const RedisReplyInteger: u8 = 3;
+const RedisReplyNil:     u8 = 5;
+const RedisReplyError:   u8 = 6;
+
+root struct RedisSession {
+    socket:     http::Socket,
+    host:       u8[>..] = [],
+    password:   u8[>..] = [],
+    prefix:     u8[>..] = [],
+    port:       i64     = RedisDefaultPort,
+    database:   i64     = 0,
+    timeout_ms: i64     = 5000,
+    connected:  bool    = false,
+    closed:     bool    = false,
+    last_error: u8[>..] = [],
+}
+
+struct RedisReply {
+    kind:    u8      = RedisReplyInvalid,
+    integer: i64     = 0,
+    text:    u8[>..] = [],
+}
+
+fn no_error() -> http::Error { return http::Error { call: "", code: 0 }; }
+
+fn protocol_error(call: const u8[:]) -> http::Error {
+    return http::Error { call: call, code: 22 };
+}
+
+fn RedisCommandRequest(args: const u8[:][:]) -> u8[>..], bool {
+    if args.len == 0 || args.len > RedisMaxReplyItems { return [], false; }
+    var output: u8[>..] = [];
+    output.push('*');
+    format_int(output, args.len);
+    output.append("\r\n");
+    for value in args {
+        if value.len > RedisMaxReplyBytes { return [], false; }
+        if output.len > RedisMaxReplyBytes - value.len { return [], false; }
+        output.push('$');
+        format_int(output, value.len);
+        output.append("\r\n");
+        output.append(value);
+        output.append("\r\n");
+    }
+    return output, true;
+}
+
+fn read_exact(socket: http::Socket, length: i64, timeout_ms: i64) -> u8[>..], i64 {
+    if length < 0 || length > RedisMaxReplyBytes { return [], -22; }
+    var output:  u8[>..]  = [];
+    var scratch: u8[4096] = [0; 4096];
+    while output.len < length {
+        let remaining = length - output.len;
+        let request_size = if remaining > scratch.len { scratch.len } else { remaining };
+        let received = http::recv(socket, scratch[..request_size], timeout_ms);
+        if received == 0 { return [], -1; }
+        if received < 0 { return [], received; }
+        output.append(scratch[..received]);
+    }
+    return output, 0;
+}
+
+fn read_line(socket: http::Socket, timeout_ms: i64) -> u8[>..], i64 {
+    var output: u8[>..] = [];
+    var byte:   u8[1]   = [0];
+    for _ in 1048576 {
+        let received = http::recv(socket, byte, timeout_ms);
+        if received == 0 { return [], -1; }
+        if received < 0 { return [], received; }
+        if byte[0] == '\r' {
+            let received_lf = http::recv(socket, byte, timeout_ms);
+            if received_lf == 0 { return [], -1; }
+            if received_lf < 0 { return [], received_lf; }
+            if byte[0] != '\n' { return [], -22; }
+            return output, 0;
+        }
+        output.push(byte[0]);
+    }
+    return [], -22;
+}
+
+fn RedisReadReply(socket: http::Socket, timeout_ms: i64) -> RedisReply, http::Error {
+    let marker, marker_code = read_exact(socket, 1, timeout_ms);
+    if marker_code != 0 { return RedisReply { .. }, http::Error { call: "Redis reply marker", code: -marker_code }; }
+    let line, line_code = read_line(socket, timeout_ms);
+    if line_code != 0 { return RedisReply { .. }, http::Error { call: "Redis reply line", code: -line_code }; }
+    if marker[0] == '+' { return RedisReply { kind: RedisReplySimple, text: line }, no_error(); }
+    if marker[0] == '-' { return RedisReply { kind: RedisReplyError, text: line }, http::Error { call: "Redis server", code: 1 }; }
+    if marker[0] == ':' {
+        let value, valid = S::AsI(line);
+        if !valid { return RedisReply { .. }, protocol_error("Redis integer reply"); }
+        return RedisReply { kind: RedisReplyInteger, integer: value }, no_error();
+    }
+    if marker[0] == '$' {
+        let length, valid = S::AsI(line);
+        if !valid || length < -1 || length > RedisMaxReplyBytes { return RedisReply { .. }, protocol_error("Redis bulk reply length"); }
+        if length == -1 { return RedisReply { kind: RedisReplyNil }, no_error(); }
+        let value, value_code = read_exact(socket, length, timeout_ms);
+        if value_code != 0 { return RedisReply { .. }, http::Error { call: "Redis bulk reply", code: -value_code }; }
+        let suffix, suffix_code = read_exact(socket, 2, timeout_ms);
+        if suffix_code != 0 || suffix[0] != '\r' || suffix[1] != '\n' {
+            return RedisReply { .. }, protocol_error("Redis bulk reply terminator");
+        }
+        return RedisReply { kind: RedisReplyBulk, text: value }, no_error();
+    }
+    if marker[0] == '*' {
+        let count, valid = S::AsI(line);
+        if !valid || count < -1 || count > RedisMaxReplyItems { return RedisReply { .. }, protocol_error("Redis array reply length"); }
+        if count == -1 { return RedisReply { kind: RedisReplyNil }, no_error(); }
+        return RedisReply { .. }, protocol_error("Redis array requires a string-array command");
+    }
+    return RedisReply { .. }, protocol_error("Redis reply type");
+}
+
+fn RedisDisconnect(session: RedisSession&) {
+    if session.connected { http::hangup(session.socket); }
+    session.connected = false;
+}
+
+fn redis_send_command(session: RedisSession&, args: const u8[:][:]) -> RedisReply, http::Error {
+    let request, valid = RedisCommandRequest(args);
+    if !valid { return RedisReply { .. }, protocol_error("Redis command arguments"); }
+    let send_error = http::send_all(session.socket, request, session.timeout_ms);
+    if send_error.code != 0 {
+        RedisDisconnect(session);
+        return RedisReply { .. }, send_error;
+    }
+    let reply, reply_error = RedisReadReply(session.socket, session.timeout_ms);
+    if reply_error.code != 0 {
+        session.last_error.clear();
+        session.last_error.append(reply.text);
+        if reply_error.call != "Redis server" { RedisDisconnect(session); }
+        return reply, reply_error;
+    }
+    session.last_error.clear();
+    return reply, no_error();
+}
+
+fn expect_ok(reply: RedisReply&) -> bool {
+    return reply.kind == RedisReplySimple && reply.text == "OK";
+}
+
+fn RedisEnsureConnected(session: RedisSession&) -> http::Error {
+    if session.closed { return protocol_error("Redis session is closed"); }
+    if session.connected { return no_error(); }
+    let socket, connect_error = http::connect(session.host, session.port, session.timeout_ms);
+    if connect_error.code != 0 { return connect_error; }
+    session.socket = socket;
+    session.connected = true;
+    if session.password.len > 0 {
+        var auth_args: const u8[:][>..] = ["AUTH", session.password];
+        let auth_reply, auth_error = redis_send_command(session, auth_args);
+        if auth_error.code != 0 { RedisDisconnect(session); return auth_error; }
+        if !expect_ok(auth_reply) { RedisDisconnect(session); return protocol_error("Redis AUTH response"); }
+    }
+    if session.database != 0 {
+        var db_text: u8[>..] = [];
+        format_int(db_text, session.database);
+        var select_args: const u8[:][>..] = ["SELECT", db_text];
+        let select_reply, select_error = redis_send_command(session, select_args);
+        if select_error.code != 0 { RedisDisconnect(session); return select_error; }
+        if !expect_ok(select_reply) { RedisDisconnect(session); return protocol_error("Redis SELECT response"); }
+    }
+    return no_error();
+}
+
+fn RedisConnect(session: RedisSession&, host: const u8[:], port: i64, password: const u8[:], database: i64, prefix: const u8[:], timeout_ms: i64) -> http::Error {
+    RedisDisconnect(session);
+    session.host.clear();
+    session.password.clear();
+    session.prefix.clear();
+    session.host.append(if host.len == 0 { RedisDefaultHost } else { host });
+    session.password.append(password);
+    session.prefix.append(prefix);
+    session.port = if port <= 0 { RedisDefaultPort } else { port };
+    session.database = database;
+    session.timeout_ms = if timeout_ms <= 0 { 5000 } else { timeout_ms };
+    session.closed = false;
+    session.last_error.clear();
+    return RedisEnsureConnected(session);
+}
+
+fn RedisCommand(session: RedisSession&, args: const u8[:][:]) -> RedisReply, http::Error {
+    let connect_error = RedisEnsureConnected(session);
+    if connect_error.code != 0 { return RedisReply { .. }, connect_error; }
+    return redis_send_command(session, args);
+}
+
+fn RedisReadStringArray(session: RedisSession&) -> A::StringList, http::Error {
+    let marker, marker_code = read_exact(session.socket, 1, session.timeout_ms);
+    if marker_code != 0 { return A::NewStringList(), http::Error { call: "Redis array marker", code: -marker_code }; }
+    if marker[0] == '-' {
+        let error_text, line_code = read_line(session.socket, session.timeout_ms);
+        if line_code != 0 { return A::NewStringList(), http::Error { call: "Redis error reply", code: -line_code }; }
+        session.last_error.clear();
+        session.last_error.append(error_text);
+        return A::NewStringList(), http::Error { call: "Redis server", code: 1 };
+    }
+    if marker[0] != '*' { return A::NewStringList(), protocol_error("Redis array marker"); }
+    let line, line_code = read_line(session.socket, session.timeout_ms);
+    if line_code != 0 { return A::NewStringList(), http::Error { call: "Redis array length", code: -line_code }; }
+    let count, valid = S::AsI(line);
+    if !valid || count < -1 || count > RedisMaxReplyItems { return A::NewStringList(), protocol_error("Redis array length"); }
+    var items = A::NewStringList();
+    if count == -1 { return items, no_error(); }
+    var total_bytes: i64 = 0;
+    for _ in count {
+        let item, item_error = RedisReadReply(session.socket, session.timeout_ms);
+        if item_error.code != 0 { return A::NewStringList(), item_error; }
+        if item.kind == RedisReplyBulk || item.kind == RedisReplySimple {
+            if total_bytes > RedisMaxReplyBytes - item.text.len { return A::NewStringList(), protocol_error("Redis array reply is too large"); }
+            total_bytes += item.text.len;
+            A::StringListPush(items, item.text);
+        }
+        else { return A::NewStringList(), protocol_error("Redis array element type"); }
+    }
+    return items, no_error();
+}
+
+fn RedisCommandStringArray(session: RedisSession&, args: const u8[:][:]) -> A::StringList, http::Error {
+    let connect_error = RedisEnsureConnected(session);
+    if connect_error.code != 0 { return A::NewStringList(), connect_error; }
+    let request, valid = RedisCommandRequest(args);
+    if !valid { return A::NewStringList(), protocol_error("Redis command arguments"); }
+    let send_error = http::send_all(session.socket, request, session.timeout_ms);
+    if send_error.code != 0 {
+        RedisDisconnect(session);
+        return A::NewStringList(), send_error;
+    }
+    let items, read_error = RedisReadStringArray(session);
+    if read_error.code != 0 {
+        if read_error.call != "Redis server" {
+            session.last_error.clear();
+            RedisDisconnect(session);
+        }
+        return A::NewStringList(), read_error;
+    }
+    session.last_error.clear();
+    return items, no_error();
+}
+
+fn RedisKey(session: RedisSession&, key: const u8[:]) -> u8[>..] {
+    var result: u8[>..] = [];
+    result.append(session.prefix);
+    result.append(key);
+    return result;
+}
+
+fn RedisDel(session: RedisSession&, key: const u8[:]) -> http::Error {
+    let full_key = RedisKey(session, key);
+    var args: const u8[:][>..] = ["DEL", full_key];
+    let reply, error = RedisCommand(session, args);
+    if error.code != 0 { return error; }
+    if reply.kind != RedisReplyInteger { return protocol_error("Redis DEL response"); }
+    return no_error();
+}
+
+fn RedisExpiry(session: RedisSession&, key: const u8[:]) -> i64, http::Error {
+    let full_key = RedisKey(session, key);
+    var args: const u8[:][>..] = ["TTL", full_key];
+    let reply, error = RedisCommand(session, args);
+    if error.code != 0 { return -1, error; }
+    if reply.kind != RedisReplyInteger { return -1, protocol_error("Redis TTL response"); }
+    return reply.integer, no_error();
+}
+
+fn RedisFadeStr(session: RedisSession&, key: const u8[:], value: const u8[:], seconds: i64) -> http::Error {
+    let full_key = RedisKey(session, key);
+    var expiry: u8[>..] = [];
+    format_int(expiry, seconds);
+    var args: const u8[:][>..] = ["SETEX", full_key, expiry, value];
+    let reply, error = RedisCommand(session, args);
+    if error.code != 0 { return error; }
+    if !expect_ok(reply) { return protocol_error("Redis SETEX response"); }
+    return no_error();
+}
+
+fn RedisFadeInt(session: RedisSession&, key: const u8[:], value: i64, seconds: i64) -> http::Error {
+    var text: u8[>..] = [];
+    format_int(text, value);
+    return RedisFadeStr(session, key, text, seconds);
+}
+
+fn RedisGetStr(session: RedisSession&, key: const u8[:]) -> u8[>..], http::Error {
+    let full_key = RedisKey(session, key);
+    var args: const u8[:][>..] = ["GET", full_key];
+    let reply, error = RedisCommand(session, args);
+    if error.code != 0 { return [], error; }
+    if reply.kind == RedisReplyNil { return [], no_error(); }
+    if reply.kind != RedisReplyBulk { return [], protocol_error("Redis GET response"); }
+    return copy(reply.text), no_error();
+}
+
+fn RedisGetInt(session: RedisSession&, key: const u8[:]) -> i64, http::Error {
+    let text, error = RedisGetStr(session, key);
+    if error.code != 0 { return 0, error; }
+    let value, valid = S::AsI(text);
+    if !valid && text.len > 0 { return 0, protocol_error("Redis integer value"); }
+    return value, no_error();
+}
+
+fn RedisGetMSS(session: RedisSession&, key: const u8[:], backing: u8[>..]&) -> dictionary<const u8[:], const u8[:]>, http::Error {
+    let text, error = RedisGetStr(session, key);
+    if error.code != 0 { return dictionary<const u8[:], const u8[:]> {}, error; }
+    let value, valid = S::JsonAsStrStrMap(text, backing);
+    if !valid { return dictionary<const u8[:], const u8[:]> {}, protocol_error("Redis JSON string map"); }
+    return value, no_error();
+}
+
+fn RedisInc(session: RedisSession&, key: const u8[:]) -> i64, http::Error {
+    let full_key = RedisKey(session, key);
+    var args: const u8[:][>..] = ["INCR", full_key];
+    let reply, error = RedisCommand(session, args);
+    if error.code != 0 { return 0, error; }
+    if reply.kind != RedisReplyInteger { return 0, protocol_error("Redis INCR response"); }
+    return reply.integer, no_error();
+}
+
+fn RedisDec(session: RedisSession&, key: const u8[:]) -> i64, http::Error {
+    let full_key = RedisKey(session, key);
+    var args: const u8[:][>..] = ["DECR", full_key];
+    let reply, error = RedisCommand(session, args);
+    if error.code != 0 { return 0, error; }
+    if reply.kind != RedisReplyInteger { return 0, protocol_error("Redis DECR response"); }
+    return reply.integer, no_error();
+}
+
+fn RedisSetStr(session: RedisSession&, key: const u8[:], value: const u8[:]) -> http::Error {
+    let full_key = RedisKey(session, key);
+    var args: const u8[:][>..] = ["SET", full_key, value];
+    let reply, error = RedisCommand(session, args);
+    if error.code != 0 { return error; }
+    if !expect_ok(reply) { return protocol_error("Redis SET response"); }
+    return no_error();
+}
+
+fn RedisSetInt(session: RedisSession&, key: const u8[:], value: i64) -> http::Error {
+    var text: u8[>..] = [];
+    format_int(text, value);
+    return RedisSetStr(session, key, text);
+}
+
+fn RedisSetMSS(session: RedisSession&, key: const u8[:], value: dictionary<const u8[:], const u8[:]>&) -> http::Error {
+    return RedisSetStr(session, key, M::ToJson(value));
+}
+
+fn RedisLpush(session: RedisSession&, key: const u8[:], value: const u8[:]) -> http::Error {
+    var args: const u8[:][>..] = ["LPUSH", key, value];
+    let reply, error = RedisCommand(session, args);
+    if error.code != 0 { return error; }
+    if reply.kind != RedisReplyInteger { return protocol_error("Redis LPUSH response"); }
+    return no_error();
+}
+
+fn RedisRpush(session: RedisSession&, key: const u8[:], value: const u8[:]) -> http::Error {
+    var args: const u8[:][>..] = ["RPUSH", key, value];
+    let reply, error = RedisCommand(session, args);
+    if error.code != 0 { return error; }
+    if reply.kind != RedisReplyInteger { return protocol_error("Redis RPUSH response"); }
+    return no_error();
+}
+
+fn RedisLrange(session: RedisSession&, key: const u8[:], start: i64, stop: i64) -> A::StringList, http::Error {
+    var start_text: u8[>..] = [];
+    var stop_text:  u8[>..] = [];
+    format_int(start_text, start);
+    format_int(stop_text, stop);
+    var args: const u8[:][>..] = ["LRANGE", key, start_text, stop_text];
+    return RedisCommandStringArray(session, args);
+}
+
+fn RedisClose(session: RedisSession&) {
+    RedisDisconnect(session);
+    session.closed = true;
+    session.host.clear();
+    session.password.clear();
+}

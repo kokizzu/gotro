@@ -1,0 +1,68 @@
+import std;
+import A from "../../A";
+import hash from "github.com/kaitk/goose-hash@v0.0.4";
+import http from "github.com/kaitk/goose-http@v0.5.10";
+import http.socket;
+import M from "../../M";
+import os;
+import S from "../../S";
+import Rd from "../Rd";
+
+fn main() {
+    var port_text: u8[>..] = [];
+    assert(env("GOTRO_REDIS_TEST_PORT", port_text));
+    var port: i64 = 0;
+    for byte in port_text {
+        assert(byte >= '0' && byte <= '9');
+        port = port * 10 + (byte - '0');
+    }
+    assert(port > 0 && port < 65536);
+
+    var session = Rd::RedisSession { .. };
+    let connect_error = Rd::RedisConnect(session, "127.0.0.1", port, "test-pass", 2, "ns:", 1000);
+    assert(connect_error.code == 0 && session.connected);
+
+    assert(Rd::RedisSetStr(session, "value", "A\r\nB\x00C").code == 0);
+    let value, get_error = Rd::RedisGetStr(session, "value");
+    assert(get_error.code == 0 && value == "A\r\nB\x00C");
+
+    let incremented, increment_error = Rd::RedisInc(session, "count");
+    assert(increment_error.code == 0 && incremented == 42);
+    let decremented, decrement_error = Rd::RedisDec(session, "count");
+    assert(decrement_error.code == 0 && decremented == -2);
+    let expiry, expiry_error = Rd::RedisExpiry(session, "missing");
+    assert(expiry_error.code == 0 && expiry == -2);
+
+    assert(Rd::RedisLpush(session, "items", "one").code == 0);
+    assert(Rd::RedisRpush(session, "items", "two").code == 0);
+    let list, list_error = Rd::RedisLrange(session, "items", 0, -1);
+    assert(list_error.code == 0 && A::StringListLen(list) == 2);
+    assert(A::StringListAt(list, 0) == "one" && A::StringListAt(list, 1) == "two");
+    let _, list_server_error = Rd::RedisLrange(session, "error", 0, -1);
+    assert(list_server_error.call == "Redis server" && session.last_error == "ERR test list error");
+
+    let missing, missing_error = Rd::RedisGetStr(session, "missing");
+    assert(missing_error.code == 0 && missing.len == 0);
+    assert(Rd::RedisFadeInt(session, "temporary", -7, 30).code == 0);
+    assert(Rd::RedisSetInt(session, "integer", 123).code == 0);
+
+    var map = dictionary<const u8[:], const u8[:]> {};
+    map.insert("a", "one");
+    assert(Rd::RedisSetMSS(session, "map", map).code == 0);
+    var backing: u8[>..] = [];
+    let decoded_map, map_error = Rd::RedisGetMSS(session, "map", backing);
+    assert(map_error.code == 0);
+    let map_value = decoded_map.get("a");
+    assert(map_value && map_value == "one");
+
+    assert(Rd::RedisDel(session, "value").code == 0);
+
+    let _, dropped_error = Rd::RedisGetStr(session, "drop");
+    assert(dropped_error.code != 0);
+    assert(Rd::RedisSetStr(session, "recovered", "ok").code == 0);
+
+    Rd::RedisClose(session);
+    let _, closed_error = Rd::RedisGetStr(session, "closed");
+    assert(closed_error.code != 0);
+    print("Gotro Goose Redis session integration test: ok");
+}

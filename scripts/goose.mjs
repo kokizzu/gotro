@@ -169,6 +169,139 @@ async function runTarantoolIntegration() {
   }
 }
 
+function redisCommand(...args) {
+  const chunks = [Buffer.from(`*${args.length}\r\n`)];
+  for (const value of args) {
+    const bytes = Buffer.isBuffer(value) ? value : Buffer.from(value);
+    chunks.push(Buffer.from(`$${bytes.length}\r\n`), bytes, Buffer.from('\r\n'));
+  }
+  return Buffer.concat(chunks);
+}
+
+function parseRedisCommand(buffer) {
+  let offset = 0;
+  const line = () => {
+    const end = buffer.indexOf('\r\n', offset, 'ascii');
+    if (end < 0) return null;
+    const value = buffer.subarray(offset, end);
+    offset = end + 2;
+    return value;
+  };
+  if (buffer[offset++] !== 0x2A) throw new Error('Redis peer expected an array request');
+  const countLine = line();
+  if (countLine === null) return null;
+  const count = Number(countLine.toString('ascii'));
+  if (!Number.isSafeInteger(count) || count < 1 || count > 1000) throw new Error('Redis peer received an invalid argument count');
+  const args = [];
+  for (let index = 0; index < count; index++) {
+    if (buffer[offset++] !== 0x24) throw new Error('Redis peer expected a bulk argument');
+    const lengthLine = line();
+    if (lengthLine === null) return null;
+    const length = Number(lengthLine.toString('ascii'));
+    if (!Number.isSafeInteger(length) || length < 0 || length > 67108864) throw new Error('Redis peer received an invalid argument length');
+    if (buffer.length < offset + length + 2) return null;
+    args.push(buffer.subarray(offset, offset + length));
+    offset += length;
+    if (buffer[offset++] !== 0x0D || buffer[offset++] !== 0x0A) throw new Error('Redis peer received a malformed bulk terminator');
+  }
+  return { args, length: offset };
+}
+
+async function runRedisIntegration() {
+  const expected = [
+    ['AUTH', 'test-pass'],
+    ['SELECT', '2'],
+    ['SET', 'ns:value', Buffer.from('A\r\nB\0C')],
+    ['GET', 'ns:value'],
+    ['INCR', 'ns:count'],
+    ['DECR', 'ns:count'],
+    ['TTL', 'ns:missing'],
+    ['LPUSH', 'items', 'one'],
+    ['RPUSH', 'items', 'two'],
+    ['LRANGE', 'items', '0', '-1'],
+    ['LRANGE', 'error', '0', '-1'],
+    ['GET', 'ns:missing'],
+    ['SETEX', 'ns:temporary', '30', '-7'],
+    ['SET', 'ns:integer', '123'],
+    ['SET', 'ns:map', '{"a":"one"}'],
+    ['GET', 'ns:map'],
+    ['DEL', 'ns:value'],
+    ['GET', 'ns:drop'],
+    ['AUTH', 'test-pass'],
+    ['SELECT', '2'],
+    ['SET', 'ns:recovered', 'ok'],
+  ].map((args) => redisCommand(...args));
+  const responses = [
+    '+OK\r\n', '+OK\r\n', '+OK\r\n', '$6\r\nA\r\nB\0C\r\n',
+    ':42\r\n', ':-2\r\n', ':-2\r\n', ':1\r\n', ':2\r\n',
+    '*2\r\n$3\r\none\r\n$3\r\ntwo\r\n', '-ERR test list error\r\n',
+    '$-1\r\n', '+OK\r\n',
+    '+OK\r\n', '+OK\r\n', '$11\r\n{"a":"one"}\r\n', ':1\r\n',
+    null, '+OK\r\n', '+OK\r\n', '+OK\r\n',
+  ].map((value) => value === null ? null : Buffer.from(value));
+  const sockets = new Set();
+  let queryCount = 0;
+  let serverError = null;
+  const server = net.createServer((socket) => {
+    sockets.add(socket);
+    socket.once('close', () => sockets.delete(socket));
+    socket.on('error', (error) => {
+      if (error.code !== 'ECONNRESET' && error.code !== 'EPIPE') serverError = error;
+    });
+    let pending = Buffer.alloc(0);
+    socket.on('data', (chunk) => {
+      pending = Buffer.concat([pending, chunk]);
+      try {
+        while (pending.length > 0) {
+          const parsed = parseRedisCommand(pending);
+          if (parsed === null) return;
+          if (queryCount >= expected.length || !pending.subarray(0, parsed.length).equals(expected[queryCount])) {
+            throw new Error(`Redis request ${queryCount + 1} did not match the reviewed RESP2 frame`);
+          }
+          pending = pending.subarray(parsed.length);
+          const response = responses[queryCount];
+          queryCount++;
+          if (response === null) {
+            socket.destroy();
+            return;
+          }
+          socket.write(response);
+        }
+      } catch (error) {
+        serverError = error;
+        socket.destroy();
+      }
+    });
+  });
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  const port = server.address().port;
+  const file = 'D/Rd/Redis_integration.goose';
+  console.log(`Goose integration run: ${file}`);
+  let status = 1;
+  try {
+    const child = spawn(goose, ['run', file], {
+      cwd: root,
+      env: { ...process.env, GOTRO_REDIS_TEST_PORT: String(port) },
+      stdio: 'inherit',
+    });
+    status = await new Promise((resolve, reject) => {
+      child.once('error', reject);
+      child.once('close', (code) => resolve(code ?? 1));
+    });
+  } finally {
+    for (const socket of sockets) socket.destroy();
+    await new Promise((resolve) => server.close(resolve));
+  }
+  if (status !== 0 || queryCount !== expected.length || serverError !== null) {
+    if (queryCount !== expected.length) console.error(`Expected ${expected.length} Redis commands, got ${queryCount}`);
+    if (serverError !== null) console.error(`Unexpected Redis peer error: ${serverError.message}`);
+    process.exitCode = status || 1;
+  }
+}
+
 async function runClickHouseIntegration() {
   let queryCount = 0;
   let serverError = null;
@@ -328,6 +461,8 @@ if (operation === 'version') {
   }
 } else if (operation === 'test-integration') {
   await runTarantoolIntegration();
+  if ((process.exitCode ?? 0) !== 0) process.exit(process.exitCode);
+  await runRedisIntegration();
   if ((process.exitCode ?? 0) !== 0) process.exit(process.exitCode);
   await runClickHouseIntegration();
 } else {
