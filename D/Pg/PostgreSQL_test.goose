@@ -36,6 +36,16 @@ fn main() {
     let _, overprecise_ok = Pg::TimestampTextUnixMicros("2024-02-29 12:00:00.1234567");
     let _, invalid_offset_ok = Pg::TimestampTextUnixMicros("2024-02-29 12:00:00+16:00");
     assert(!invalid_date_ok && !invalid_hour_ok && !overprecise_ok && !invalid_offset_ok);
+    let wide_numeric, wide_numeric_ok = Pg::NumericText("12345678901234567890123456789012345678901234567890.0012300");
+    assert(wide_numeric_ok && wide_numeric.coefficient == "123456789012345678901234567890123456789012345678900012300" && wide_numeric.scale == 7);
+    let negative_numeric, negative_numeric_ok = Pg::NumericText("-9876543210987654321098765432109876543210.012300");
+    assert(negative_numeric_ok && negative_numeric.coefficient == "-9876543210987654321098765432109876543210012300" && negative_numeric.scale == 6);
+    let zero_numeric, zero_numeric_ok = Pg::NumericText("-0.0000");
+    assert(zero_numeric_ok && zero_numeric.coefficient == "0" && zero_numeric.scale == 4);
+    let _, invalid_numeric_ok = Pg::NumericText("1.2.3");
+    let _, special_numeric_ok = Pg::NumericText("NaN");
+    let _, empty_numeric_ok = Pg::NumericText("");
+    assert(!invalid_numeric_ok && !special_numeric_ok && !empty_numeric_ok);
     let uuid, uuid_ok = Pg::UuidTextBytes("00112233-4455-6677-8899-aabbccddeeff");
     assert(uuid_ok && uuid[0] == 0x00 && uuid[1] == 0x11 && uuid[15] == 0xFF);
     let upper_uuid, upper_uuid_ok = Pg::UuidTextBytes("00112233-4455-6677-8899-AABBCCDDEEFF");

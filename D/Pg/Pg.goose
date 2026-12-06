@@ -115,6 +115,61 @@ fn Int64(row: pg::Row, index: i64) -> i64, bool {
     if pg::is_null(row, index) { return 0, false; }
     return parse_int(pg::text(row, index));
 }
+
+// PgNumeric keeps a finite arbitrary-precision NUMERIC value as a signed
+// base-10 coefficient and decimal scale. The coefficient is text so no
+// precision is lost to a fixed-width integer or floating-point conversion.
+struct PgNumeric {
+    scale:       i64     = 0,
+    coefficient: u8[>..] = [],
+}
+
+fn Numeric(row: pg::Row, index: i64) -> PgNumeric, bool {
+    if pg::is_null(row, index) { return PgNumeric { .. }, false; }
+    return NumericText(pg::text(row, index));
+}
+
+// NumericText parses finite decimal text without imposing a coefficient
+// length limit. The represented value is coefficient / (10 ^ scale).
+// PostgreSQL's NUMERIC NaN and Infinity values are intentionally rejected.
+fn NumericText(text: const u8[:]) -> PgNumeric, bool {
+    if text.len == 0 { return PgNumeric { .. }, false; }
+    var position = 0;
+    var negative = false;
+    if text[position] == '-' || text[position] == '+' {
+        negative = text[position] == '-';
+        position++;
+    }
+    if position == text.len { return PgNumeric { .. }, false; }
+
+    var digits: u8[>..] = [];
+    var scale = 0;
+    var decimal_seen = false;
+    for index in text.len - position {
+        let byte = text[position + index];
+        if byte == '.' {
+            if decimal_seen { return PgNumeric { .. }, false; }
+            decimal_seen = true;
+            continue;
+        }
+        if byte < '0' || byte > '9' { return PgNumeric { .. }, false; }
+        digits.push(byte);
+        if decimal_seen { scale++; }
+    }
+    if digits.len == 0 { return PgNumeric { .. }, false; }
+
+    var first_significant = 0;
+    while first_significant + 1 < digits.len && digits[first_significant] == '0' {
+        first_significant++;
+    }
+    var nonzero = false;
+    for digit in digits { if digit != '0' { nonzero = true; } }
+    var coefficient: u8[>..] = [];
+    if negative && nonzero { coefficient.push('-'); }
+    coefficient.append(digits[first_significant..]);
+    return PgNumeric { coefficient: coefficient, scale: scale }, true;
+}
+
 fn Bool(row: pg::Row, index: i64) -> bool { return pg::boolean(row, index); }
 fn Text(row: pg::Row, index: i64) -> const u8[:] { return pg::text(row, index); }
 fn Bytes(row: pg::Row, index: i64) -> const u8[:] { return pg::bytes(row, index); }

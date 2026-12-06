@@ -597,6 +597,9 @@ async function runPostgresIntegration() {
       { name: 'integer_array', oid: 1016, size: -1 },
       { name: 'boolean_array', oid: 1000, size: -1 },
       { name: 'float_array', oid: 1022, size: -1 },
+      { name: 'numeric_wide', oid: 1700, size: -1 },
+      { name: 'numeric_negative', oid: 1700, size: -1 },
+      { name: 'numeric_null', oid: 1700, size: -1 },
     ];
     const body = Buffer.alloc(2 + columns.reduce((size, column) => size + Buffer.byteLength(column.name) + 1 + 18, 0));
     let offset = 0;
@@ -614,7 +617,7 @@ async function runPostgresIntegration() {
     return message('T', body);
   })();
   const dataRow = (() => {
-    const values = ['42', '1.25', 'Infinity', '-Infinity', 'NaN', '18446744073709551615', '-1', '18446744073709551616', null, '18446744073709551615', '9223372036854775807', '-9223372036854775808', '9223372036854775808', null, '1970-01-01', '2024-02-29', null, 'not-a-date', '0000-01-01', '2024-02-29 12:34:56.123456+02:30', '00112233-4455-6677-8899-aabbccddeeff', null, '{alpha,"NULL",NULL,""}', '{1,-2,3}', '{t,f}', '{1.25,-2.5,Infinity,NaN}'];
+    const values = ['42', '1.25', 'Infinity', '-Infinity', 'NaN', '18446744073709551615', '-1', '18446744073709551616', null, '18446744073709551615', '9223372036854775807', '-9223372036854775808', '9223372036854775808', null, '1970-01-01', '2024-02-29', null, 'not-a-date', '0000-01-01', '2024-02-29 12:34:56.123456+02:30', '00112233-4455-6677-8899-aabbccddeeff', null, '{alpha,"NULL",NULL,""}', '{1,-2,3}', '{t,f}', '{1.25,-2.5,Infinity,NaN}', '12345678901234567890123456789012345678901234567890.0012300', '-9876543210987654321098765432109876543210.012300', null];
     const body = Buffer.alloc(2 + values.reduce((size, value) => size + 4 + (value === null ? 0 : Buffer.byteLength(value)), 0));
     body.writeInt16BE(values.length, 0);
     let offset = 2;
@@ -679,7 +682,7 @@ async function runPostgresIntegration() {
           const queryStart = statementNameEnd + 1;
           const queryEnd = body.indexOf(0, queryStart);
           currentQuery = body.subarray(queryStart, queryEnd).toString('utf8');
-          if (currentQuery !== 'SELECT $1::bigint AS answer, $2::float8 AS ratio, $3::float8 AS positive_infinity, $4::float8 AS negative_infinity, $5::float8 AS nan, 18446744073709551615::numeric AS uint_max, -1::numeric AS negative_uint, 18446744073709551616::numeric AS uint_overflow, NULL::numeric AS null_uint, $6::numeric AS bound_uint64, 9223372036854775807::numeric AS int64_max, -9223372036854775808::numeric AS int64_min, 9223372036854775808::numeric AS int64_overflow, NULL::numeric AS null_int64, DATE \'1970-01-01\' AS epoch_date, DATE \'2024-02-29\' AS leap_day, NULL::date AS null_date, \'not-a-date\'::text AS invalid_date, \'0000-01-01\'::text AS year_zero_date, TIMESTAMPTZ \'2024-02-29 12:34:56.123456+02:30\' AS timestamp_offset, UUID \'00112233-4455-6677-8899-aabbccddeeff\' AS uuid_value, NULL::uuid AS null_uuid, ARRAY[\'alpha\', \'NULL\', NULL, \'\']::text[] AS text_array, ARRAY[1,-2,3]::bigint[] AS integer_array, ARRAY[true,false]::boolean[] AS boolean_array, ARRAY[1.25::float8,-2.5::float8,\'Infinity\'::float8,\'NaN\'::float8]::float8[] AS float_array'
+          if (currentQuery !== 'SELECT $1::bigint AS answer, $2::float8 AS ratio, $3::float8 AS positive_infinity, $4::float8 AS negative_infinity, $5::float8 AS nan, 18446744073709551615::numeric AS uint_max, -1::numeric AS negative_uint, 18446744073709551616::numeric AS uint_overflow, NULL::numeric AS null_uint, $6::numeric AS bound_uint64, 9223372036854775807::numeric AS int64_max, -9223372036854775808::numeric AS int64_min, 9223372036854775808::numeric AS int64_overflow, NULL::numeric AS null_int64, DATE \'1970-01-01\' AS epoch_date, DATE \'2024-02-29\' AS leap_day, NULL::date AS null_date, \'not-a-date\'::text AS invalid_date, \'0000-01-01\'::text AS year_zero_date, TIMESTAMPTZ \'2024-02-29 12:34:56.123456+02:30\' AS timestamp_offset, UUID \'00112233-4455-6677-8899-aabbccddeeff\' AS uuid_value, NULL::uuid AS null_uuid, ARRAY[\'alpha\', \'NULL\', NULL, \'\']::text[] AS text_array, ARRAY[1,-2,3]::bigint[] AS integer_array, ARRAY[true,false]::boolean[] AS boolean_array, ARRAY[1.25::float8,-2.5::float8,\'Infinity\'::float8,\'NaN\'::float8]::float8[] AS float_array, 12345678901234567890123456789012345678901234567890.0012300::numeric AS numeric_wide, -9876543210987654321098765432109876543210.012300::numeric AS numeric_negative, NULL::numeric AS numeric_null'
               && !['BEGIN', 'COMMIT', 'ROLLBACK'].includes(currentQuery)) {
             serverError = new Error('PostgreSQL peer received an unexpected prepared statement');
             socket.destroy();
