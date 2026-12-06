@@ -563,6 +563,7 @@ async function runPostgresIntegration() {
       { name: 'negative_uint', oid: 1700, size: -1 },
       { name: 'uint_overflow', oid: 1700, size: -1 },
       { name: 'null_uint', oid: 1700, size: -1 },
+      { name: 'bound_uint64', oid: 1700, size: -1 },
     ];
     const body = Buffer.alloc(2 + columns.reduce((size, column) => size + Buffer.byteLength(column.name) + 1 + 18, 0));
     let offset = 0;
@@ -580,7 +581,7 @@ async function runPostgresIntegration() {
     return message('T', body);
   })();
   const dataRow = (() => {
-    const values = ['42', '1.25', 'Infinity', '-Infinity', 'NaN', '18446744073709551615', '-1', '18446744073709551616', null];
+    const values = ['42', '1.25', 'Infinity', '-Infinity', 'NaN', '18446744073709551615', '-1', '18446744073709551616', null, '18446744073709551615'];
     const body = Buffer.alloc(2 + values.reduce((size, value) => size + 4 + (value === null ? 0 : Buffer.byteLength(value)), 0));
     body.writeInt16BE(values.length, 0);
     let offset = 2;
@@ -645,7 +646,7 @@ async function runPostgresIntegration() {
           const queryStart = statementNameEnd + 1;
           const queryEnd = body.indexOf(0, queryStart);
           currentQuery = body.subarray(queryStart, queryEnd).toString('utf8');
-          if (currentQuery !== 'SELECT $1::bigint AS answer, $2::float8 AS ratio, $3::float8 AS positive_infinity, $4::float8 AS negative_infinity, $5::float8 AS nan, 18446744073709551615::numeric AS uint_max, -1::numeric AS negative_uint, 18446744073709551616::numeric AS uint_overflow, NULL::numeric AS null_uint'
+          if (currentQuery !== 'SELECT $1::bigint AS answer, $2::float8 AS ratio, $3::float8 AS positive_infinity, $4::float8 AS negative_infinity, $5::float8 AS nan, 18446744073709551615::numeric AS uint_max, -1::numeric AS negative_uint, 18446744073709551616::numeric AS uint_overflow, NULL::numeric AS null_uint, $6::numeric AS bound_uint64'
               && !['BEGIN', 'COMMIT', 'ROLLBACK'].includes(currentQuery)) {
             serverError = new Error('PostgreSQL peer received an unexpected prepared statement');
             socket.destroy();
@@ -663,7 +664,7 @@ async function runPostgresIntegration() {
           if (currentQuery.startsWith('SELECT $1::bigint AS answer')
               && (!body.includes(Buffer.from('42')) || !body.includes(Buffer.from('1.25'))
               || !body.includes(Buffer.from('Infinity')) || !body.includes(Buffer.from('-Infinity'))
-              || !body.includes(Buffer.from('NaN')))) {
+              || !body.includes(Buffer.from('NaN')) || !body.includes(Buffer.from('18446744073709551615')))) {
             serverError = new Error('PostgreSQL peer received an unexpected bind value');
             socket.destroy();
             return;

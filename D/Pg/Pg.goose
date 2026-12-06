@@ -119,6 +119,12 @@ fn ParamFloat64(params: pg::Params&, value: f64) {
     else { pg::param(params, F::ToS(value)); }
 }
 
+// ParamUint64 binds an unsigned integer as exact decimal text. PostgreSQL
+// queries should give the placeholder a compatible numeric type context.
+fn ParamUint64(params: pg::Params&, value: u64) {
+    pg::param(params, str(value));
+}
+
 // Float64 reads a text-format float result. It returns zero for NULL or invalid text.
 fn Float64(row: pg::Row, index: i64) -> f64 {
     let text = pg::text(row, index);
