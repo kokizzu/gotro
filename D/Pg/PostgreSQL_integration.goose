@@ -55,6 +55,18 @@ fn main() {
     assert(session_fade_int_errors.len == 0 && session_fade_int_ok && session_fade_int_id == 105);
     let session_fade_json_id, session_fade_json_ok, session_fade_json_errors = PgSession::FadeJson(adapter, "session_records", "session-fade-json", "{\"role\":\"temporary\"}", 600);
     assert(session_fade_json_errors.len == 0 && session_fade_json_ok && session_fade_json_id == 106);
+    let session_set_float_id, session_set_float_ok, session_set_float_errors = PgSession::SetFloat(adapter, "session_records", "session-set-float", 1.25);
+    assert(session_set_float_errors.len == 0 && session_set_float_ok && session_set_float_id == 107);
+    let invalid_float_set_id, invalid_float_set_ok, invalid_float_set_errors = PgSession::SetFloat(adapter, "session_records", "invalid-float", 1e308 * 2.0);
+    assert(invalid_float_set_errors.len == 0 && !invalid_float_set_ok && invalid_float_set_id == 0);
+    let session_set_bool_id, session_set_bool_ok, session_set_bool_errors = PgSession::SetBool(adapter, "session_records", "session-set-bool", true);
+    assert(session_set_bool_errors.len == 0 && session_set_bool_ok && session_set_bool_id == 108);
+    let session_fade_float_id, session_fade_float_ok, session_fade_float_errors = PgSession::FadeFloat(adapter, "session_records", "session-fade-float", 2.5, 600);
+    assert(session_fade_float_errors.len == 0 && session_fade_float_ok && session_fade_float_id == 109);
+    let invalid_float_fade_id, invalid_float_fade_ok, invalid_float_fade_errors = PgSession::FadeFloat(adapter, "session_records", "invalid-float-fade", -1e308 * 2.0, 600);
+    assert(invalid_float_fade_errors.len == 0 && !invalid_float_fade_ok && invalid_float_fade_id == 0);
+    let session_fade_bool_id, session_fade_bool_ok, session_fade_bool_errors = PgSession::FadeBool(adapter, "session_records", "session-fade-bool", false, 600);
+    assert(session_fade_bool_errors.len == 0 && session_fade_bool_ok && session_fade_bool_id == 110);
     let session_deleted, session_delete_errors = PgSession::Del(adapter, "session_records", "session-delete-key");
     assert(session_delete_errors.len == 0 && session_deleted);
     let session_counter, session_counter_found, session_counter_errors = PgSession::Inc(adapter, "session_records", "session-counter");

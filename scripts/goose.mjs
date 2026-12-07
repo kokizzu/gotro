@@ -1637,8 +1637,13 @@ async function runPostgresIntegration() {
         (values[0] === 'session-set-str' && values[1] === '"hello"')
         || (values[0] === 'session-set-int' && values[1] === '123')
         || (values[0] === 'session-set-json' && values[1] === '{"role":"member"}')
+        || (values[0] === 'session-set-float' && values[1] === '1.25')
+        || (values[0] === 'session-set-bool' && values[1] === 'true')
       ),
-      valuesByBind: new Map([['session-set-str', ['101']], ['session-set-int', ['102']], ['session-set-json', ['103']]]),
+      valuesByBind: new Map([
+        ['session-set-str', ['101']], ['session-set-int', ['102']], ['session-set-json', ['103']],
+        ['session-set-float', ['107']], ['session-set-bool', ['108']],
+      ]),
     }],
     ["INSERT INTO session_records (unique_id, data, created_by) VALUES ($1, jsonb_build_object('value', $2::jsonb, 'expired_at', $3::bigint), 1) ON CONFLICT (unique_id) DO UPDATE SET data = COALESCE(data, '{}'::jsonb) || jsonb_build_object('value', $2::jsonb, 'expired_at', $3::bigint), updated_by = 1 RETURNING id", {
       name: 'id', oid: 20, size: 8, values: null,
@@ -1646,8 +1651,13 @@ async function runPostgresIntegration() {
         (values[0] === 'session-fade-str' && values[1] === '"short-lived"')
         || (values[0] === 'session-fade-int' && values[1] === '321')
         || (values[0] === 'session-fade-json' && values[1] === '{"role":"temporary"}')
+        || (values[0] === 'session-fade-float' && values[1] === '2.5')
+        || (values[0] === 'session-fade-bool' && values[1] === 'false')
       ),
-      valuesByBind: new Map([['session-fade-str', ['104']], ['session-fade-int', ['105']], ['session-fade-json', ['106']]]),
+      valuesByBind: new Map([
+        ['session-fade-str', ['104']], ['session-fade-int', ['105']], ['session-fade-json', ['106']],
+        ['session-fade-float', ['109']], ['session-fade-bool', ['110']],
+      ]),
     }],
     ["INSERT INTO session_records (unique_id, data) VALUES ($1, jsonb_build_object('value', 1)) ON CONFLICT (unique_id) DO UPDATE SET data = COALESCE(data, '{}'::jsonb) || jsonb_build_object('value', COALESCE((data->>'value')::BIGINT + 1, 1)), updated_by = 1 RETURNING (data->>'value')::BIGINT", {
       name: 'value', oid: 20, size: 8, values: null, bind: ['session-counter'],
@@ -2258,10 +2268,10 @@ async function runPostgresIntegration() {
       || counts.sslRequest !== 2
       || counts.sslRefusal !== 2
       || counts.parse !== 129
-      || counts.bind !== 182
-      || counts.describe !== 182
-      || counts.execute !== 182
-      || counts.sync !== 182
+      || counts.bind !== 186
+      || counts.describe !== 186
+      || counts.execute !== 186
+      || counts.sync !== 186
       || tlsCounts.sslRequest !== 2
       || tlsCounts.handshake < 2
       || tlsCounts.startup !== 2

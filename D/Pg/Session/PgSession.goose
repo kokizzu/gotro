@@ -85,7 +85,7 @@ fn Expiry(adapter: Pg::Adapter&, table: const u8[:], key: const u8[:]) -> i64, b
     return expiry - T::Epoch(), true, [];
 }
 
-// SetStr, SetInt, and SetJson preserve other data keys and any existing expiry.
+// Typed setters preserve other data keys and any existing expiry.
 fn SetStr(adapter: Pg::Adapter&, table: const u8[:], key: const u8[:], value: const u8[:]) -> i64, bool, pg::Error[] {
     return set_value(adapter, table, key, X::ToJson(value), 0, false);
 }
@@ -94,18 +94,34 @@ fn SetInt(adapter: Pg::Adapter&, table: const u8[:], key: const u8[:], value: i6
     return set_value(adapter, table, key, X::ToJson(value), 0, false);
 }
 
+fn SetFloat(adapter: Pg::Adapter&, table: const u8[:], key: const u8[:], value: f64) -> i64, bool, pg::Error[] {
+    return set_value(adapter, table, key, X::ToJson(value), 0, false);
+}
+
+fn SetBool(adapter: Pg::Adapter&, table: const u8[:], key: const u8[:], value: bool) -> i64, bool, pg::Error[] {
+    return set_value(adapter, table, key, X::ToJson(value), 0, false);
+}
+
 fn SetJson(adapter: Pg::Adapter&, table: const u8[:], key: const u8[:], value_json: const u8[:]) -> i64, bool, pg::Error[] {
     if !json_object_valid(value_json) { return 0, false, []; }
     return set_value(adapter, table, key, value_json, 0, false);
 }
 
-// FadeStr, FadeInt, and FadeJson set the same expiration field as Go's
-// PostgreSession.FadeVal. JSON input must be an object, as Go's M.SX is.
+// Fade helpers set the same expiration field as Go's PostgreSession.FadeVal.
+// JSON input must be an object, as Go's M.SX is.
 fn FadeStr(adapter: Pg::Adapter&, table: const u8[:], key: const u8[:], value: const u8[:], seconds: i64) -> i64, bool, pg::Error[] {
     return set_value(adapter, table, key, X::ToJson(value), T::Epoch() + seconds, true);
 }
 
 fn FadeInt(adapter: Pg::Adapter&, table: const u8[:], key: const u8[:], value: i64, seconds: i64) -> i64, bool, pg::Error[] {
+    return set_value(adapter, table, key, X::ToJson(value), T::Epoch() + seconds, true);
+}
+
+fn FadeFloat(adapter: Pg::Adapter&, table: const u8[:], key: const u8[:], value: f64, seconds: i64) -> i64, bool, pg::Error[] {
+    return set_value(adapter, table, key, X::ToJson(value), T::Epoch() + seconds, true);
+}
+
+fn FadeBool(adapter: Pg::Adapter&, table: const u8[:], key: const u8[:], value: bool, seconds: i64) -> i64, bool, pg::Error[] {
     return set_value(adapter, table, key, X::ToJson(value), T::Epoch() + seconds, true);
 }
 
@@ -118,6 +134,7 @@ fn set_value(
     adapter: Pg::Adapter&, table: const u8[:], key: const u8[:], value_json: const u8[:],
     expiry:  i64, has_expiry: bool,
 ) -> i64, bool, pg::Error[] {
+    if value_json.len == 0 { return 0, false, []; }
     var params = pg::Params { .. };
     pg::param(params, key);
     pg::param(params, value_json);

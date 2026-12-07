@@ -81,12 +81,13 @@ dictionary values and returns the inserted ID; callers control the transaction.
 
 `D/Pg/Session` ports PostgreSQL session reads, writes, expiry, soft deletion, and
 atomic increment using the existing Goose PostgreSQL adapter and parameterized
-queries. `GetJson`/`SetJson`/`FadeJson` use object JSON text as the typed
-replacement for Go's `M.SX`; arbitrary `any` values are not supported. The
-adapter uses Go's default session actor ID (`1`), and callers supply trusted
-table identifiers as they do to the existing PostgreSQL table helpers. JSONB
-may normalize large or fractional number text differently from Go's
-float64-backed `M.SX`.
+queries. String, integer, float, and boolean values have typed setters and
+expiring setters. `GetJson`/`SetJson`/`FadeJson` use object JSON text as the
+typed replacement for Go's `M.SX`; arbitrary `any` values are not supported.
+Non-finite float writes are rejected before sending SQL. The adapter uses Go's
+default session actor ID (`1`), and callers supply trusted table identifiers as
+they do to the existing PostgreSQL table helpers. JSONB may normalize large or
+fractional number text differently from Go's float64-backed `M.SX`.
 
 Goose keeps zero-time formatting separate from epoch formatting: `T::To*`
 helpers treat `EMPTY` as Go's zero `time.Time` and return empty text, while
