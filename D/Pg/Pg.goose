@@ -755,6 +755,51 @@ fn InsertReturningId<V>(
     return QInt(adapter, query, params);
 }
 
+// DoDelete marks a record deleted and records the acting user. The table name
+// is trusted SQL; all values are bound. The caller controls the transaction.
+fn DoDelete(adapter: Adapter&, table: const u8[:], id: i64, actor: i64) -> bool, pg::Error[] {
+    var params = pg::Params { .. };
+    pg::param(params, actor);
+    pg::param(params, true);
+    pg::param(params, id);
+    let affected, errors = Exec(
+        adapter,
+        str("UPDATE ", table, " SET deleted_by = $1, is_deleted = $2 WHERE id = $3"),
+        params,
+    );
+    return affected > 0, errors;
+}
+
+// DoRestore clears the deleted flag and records the restoring user. The table
+// name is trusted SQL; all values are bound. The caller controls the transaction.
+fn DoRestore(adapter: Adapter&, table: const u8[:], id: i64, actor: i64) -> bool, pg::Error[] {
+    var params = pg::Params { .. };
+    pg::param(params, false);
+    pg::param(params, actor);
+    pg::param(params, id);
+    let affected, errors = Exec(
+        adapter,
+        str("UPDATE ", table, " SET is_deleted = $1, restored_by = $2 WHERE id = $3"),
+        params,
+    );
+    return affected > 0, errors;
+}
+
+// DoWipeUnwipe dispatches the legacy delete/restore action names. Other
+// actions, including save, are no-ops and do not issue SQL.
+fn DoWipeUnwipe(
+    adapter: Adapter&, action: const u8[:], table: const u8[:], id: i64, actor: i64,
+) -> bool, pg::Error[] {
+    if action.len == 0 || action == "save" { return false, []; }
+    if action == "delete" || S::StartsWith(action, "delete_") {
+        return DoDelete(adapter, table, id, actor);
+    }
+    if action == "restore" || S::StartsWith(action, "restore_") {
+        return DoRestore(adapter, table, id, actor);
+    }
+    return false, [];
+}
+
 // QCount wraps a row-returning query in SELECT COUNT(*), matching Go's
 // convenience helper. The query is a trusted SQL fragment and takes no args.
 fn QCount(adapter: Adapter&, query: const u8[:]) -> i64, bool, pg::Error[] {

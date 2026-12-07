@@ -417,6 +417,10 @@ bound names and return an explicit found flag plus driver errors.
 `Pg::FixSerialSequence` resets a trusted `<table>_id_seq` to `MAX(id)+1` in a
 transaction and returns driver errors instead of using Go's panic/log side
 effects.
+`Pg::DoDelete`, `Pg::DoRestore`, and `Pg::DoWipeUnwipe` port the transaction
+soft-delete helpers with bound values and explicit affected-row/error results;
+the caller owns transaction boundaries, and non-delete/restore actions issue
+no SQL.
 `Pg::InitTrigger` installs the shared `timestamp_changer` PL/pgSQL audit
 function in a transaction using the Go implementation's trigger logic.
 `Pg::InitFunctions` installs the trigger plus the shared JSON, date, string,

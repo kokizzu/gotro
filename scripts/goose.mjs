@@ -1436,6 +1436,14 @@ async function runPostgresIntegration() {
     return null;
   };
   const baseTableIndexFailureQuery = 'CREATE INDEX IF NOT EXISTS rollback_records__is_deleted__index ON rollback_records(is_deleted);';
+  const mutationQueries = new Map([
+    ['UPDATE sample_records SET deleted_by = $1, is_deleted = $2 WHERE id = $3', {
+      bindValues: [['7'], ['t', 'true'], ['42']], commandComplete: 'UPDATE 1',
+    }],
+    ['UPDATE sample_records SET is_deleted = $1, restored_by = $2 WHERE id = $3', {
+      bindValues: [['f', 'false'], ['7'], ['42']], commandComplete: 'UPDATE 1',
+    }],
+  ]);
   const renameFailureQuery = 'ALTER TABLE "broken_items" RENAME TO "items"';
   const renameQueries = new Map([
     ['ALTER TABLE "legacy_items" RENAME TO "items"', 'ALTER TABLE'],
@@ -1703,6 +1711,7 @@ async function runPostgresIntegration() {
               && !multiRowQueries.has(currentQuery)
               && !isInitTrigger(currentQuery)
               && !isInitFunction(currentQuery)
+              && !mutationQueries.has(currentQuery)
               && baseTableDdlTag(currentQuery) === null
               && !renameQueries.has(currentQuery)
               && currentQuery !== sequenceAlter
@@ -1741,6 +1750,13 @@ async function runPostgresIntegration() {
             socket.destroy();
             return;
           }
+          const mutation = mutationQueries.get(currentQuery);
+          if (mutation && (currentBindValues.length !== mutation.bindValues.length
+              || !mutation.bindValues.every((candidates, index) => candidates.includes(currentBindValues[index])))) {
+            serverError = new Error('PostgreSQL peer received an unexpected record mutation bind value');
+            socket.destroy();
+            return;
+          }
           counts.bind++;
           socket.write(message('2'));
         } else if (kind === 'D') {
@@ -1751,6 +1767,7 @@ async function runPostgresIntegration() {
           socket.write(['BEGIN', 'COMMIT', 'ROLLBACK', sequenceAlter].includes(currentQuery)
             || isInitTrigger(currentQuery)
             || isInitFunction(currentQuery)
+            || mutationQueries.has(currentQuery)
             || baseTableDdlTag(currentQuery) !== null
             || renameQueries.has(currentQuery)
             ? message('n')
@@ -1775,6 +1792,8 @@ async function runPostgresIntegration() {
             socket.write(message('C', Buffer.from('CREATE FUNCTION\0')));
           } else if (isInitFunction(currentQuery)) {
             socket.write(message('C', Buffer.from('CREATE FUNCTION\0')));
+          } else if (mutationQueries.has(currentQuery)) {
+            socket.write(message('C', Buffer.from(`${mutationQueries.get(currentQuery).commandComplete}\0`)));
           } else if (renameQueries.has(currentQuery)) {
             socket.write(message('C', Buffer.from(`${renameQueries.get(currentQuery)}\0`)));
           } else if (baseTableDdlTag(currentQuery) !== null) {
@@ -2018,11 +2037,11 @@ async function runPostgresIntegration() {
       || counts.startup !== 3
       || counts.sslRequest !== 2
       || counts.sslRefusal !== 2
-      || counts.parse !== 98
-      || counts.bind !== 144
-      || counts.describe !== 144
-      || counts.execute !== 144
-      || counts.sync !== 144
+      || counts.parse !== 101
+      || counts.bind !== 147
+      || counts.describe !== 147
+      || counts.execute !== 147
+      || counts.sync !== 147
       || tlsCounts.sslRequest !== 2
       || tlsCounts.handshake < 2
       || tlsCounts.startup !== 2

@@ -414,6 +414,16 @@ fn main() {
     assert(repeated_base_table_errors.len == 0 && !Pg::InTransaction(adapter));
     let failed_base_table_errors = Pg::CreateBaseTable(adapter, "rollback_records", "");
     assert(failed_base_table_errors.len > 0 && !Pg::InTransaction(adapter));
+    let deleted, delete_errors = Pg::DoDelete(adapter, "sample_records", 42, 7);
+    assert(deleted && delete_errors.len == 0);
+    let restored, restore_errors = Pg::DoRestore(adapter, "sample_records", 42, 7);
+    assert(restored && restore_errors.len == 0);
+    let dispatched_delete, dispatched_delete_errors = Pg::DoWipeUnwipe(adapter, "delete_archive", "sample_records", 42, 7);
+    assert(dispatched_delete && dispatched_delete_errors.len == 0);
+    let save_action, save_action_errors = Pg::DoWipeUnwipe(adapter, "save", "sample_records", 42, 7);
+    assert(!save_action && save_action_errors.len == 0);
+    let unknown_action, unknown_action_errors = Pg::DoWipeUnwipe(adapter, "archive", "sample_records", 42, 7);
+    assert(!unknown_action && unknown_action_errors.len == 0);
 
     let exec_count, exec_errors = Pg::Exec(adapter, sql, params);
     assert(exec_errors.len == 0 && exec_count == 1);
