@@ -46,7 +46,8 @@ metadata, API docs, and optional GraphQL SDL. It carries route paths, input and
 output fields, models, database reads/writes, statistics, third-party
 dependencies, and errors into typed Goose descriptors. Native Go map fields
 retain their key and value types in those descriptors; the current request map
-reader handles `map[string]string`. GraphQL SDL omits `sessionToken` response
+reader handles JSON maps with string keys and `string`, signed integer,
+`float64`, or `bool` values. GraphQL SDL omits `sessionToken` response
 fields and removes duplicate output fields, matching the Go generator. Implement the named
 Goose handler functions in the application; W2 does not translate Go business
 logic or GraphQL resolver bodies.
@@ -55,12 +56,13 @@ Set `InputBindingsPath` and explicitly select routes with `InputBindingMethods`
 to generate route-specific root structs and `Bind<Method>Input` functions.
 Binders support scalar strings, booleans, signed and unsigned integers, and
 floats; arrays of strings, signed integers, floats, and booleans from JSON,
-query, or form input; and `map[string]string` JSON objects. Repeated query and
+query, or form input; and JSON maps with string keys and supported primitive
+values. Repeated query and
 form values preserve order, `name[]` is accepted, form values replace query
 values, and malformed present values return `false`. Scalar body values
 override query values, and matched path parameters apply last to match Fiber.
 Goose string-array fields use `A::StringList`; read them with
-`A::StringListLen` and `A::StringListAt`. Routes with string maps or nested
+`A::StringListLen` and `A::StringListAt`. Routes with JSON maps or nested
 models containing strings take an extra caller-owned
 `W2::ParsedRequestInput&` argument. Initialize fresh storage for each bound
 request and keep it and the source body alive and unchanged while using bound
@@ -140,7 +142,8 @@ JSON values, URL-encoded form values when the content type is
 `application/x-www-form-urlencoded`, and decoded query parameters. Large
 `uint64` JSON scalar values should use the Go `,string` form. Recursive typed
 struct binding remains the handler's responsibility outside the generated
-binders described above; non-JSON map binding is unsupported. For a body with
+binders described above. Map binding is JSON-only, matching Fiber's default
+schema decoder, which does not bind map fields from query or form values. For a body with
 several fields, call `ParseRequestInput` once, then use the typed accessor
 overloads that accept its `ParsedRequestInput`; its JSON tree stays alive and
 is not rebuilt for each field. `RequestFieldString`, `RequestFieldInt`,
@@ -153,8 +156,13 @@ helpers bind individual scalar fields. `RequestFieldStringChecked` returns a
 success flag for string fields, and `RequestFieldPresent` distinguishes a
 missing optional field from a present malformed value. `RequestFieldStringArray`,
 `RequestFieldIntArray`,
-`RequestFieldFloatArray`, `RequestFieldBoolArray`, and `RequestFieldStringMap`
-read JSON collection shapes. The generated-input variants
+`RequestFieldFloatArray`, `RequestFieldBoolArray`, and
+`RequestField{String,Int,Float,Bool}Map` read JSON collection shapes.
+String-keyed maps support string values, signed integer values (`int`, `int8`,
+`int16`, `int32`, and `int64`), `float64`, and booleans; `null` maps become
+empty maps and null entries use their zero value. Unsigned, `float32`,
+non-string keys, and composite or dynamic map values remain unsupported. The
+generated-input variants
 `RequestField{String,Int,Float,Bool}ArrayInput` additionally bind repeated
 query and form values; `RequestFieldJsonNode` exposes nested JSON
 objects and arrays for application-specific model handling. Use
@@ -162,7 +170,7 @@ objects and arrays for application-specific model handling. Use
 `RequestModelUint`, `RequestModelFloat`, and `RequestModelBool` to read tagged
 scalar fields from a nested object. `RequestModelStringArray`,
 `RequestModelIntArray`, `RequestModelFloatArray`, `RequestModelBoolArray`, and
-`RequestModelStringMap` read the same collection shapes inside nested objects;
+`RequestModel{String,Int,Float,Bool}Map` read the same collection shapes inside nested objects;
 invalid collection elements clear the destination and report failure. Handlers
 can compose these calls for deeper objects and array elements.
 `RequestFieldEachModel` and `RequestModelEachModel` validate model arrays before

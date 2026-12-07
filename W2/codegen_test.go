@@ -242,6 +242,10 @@ type Echo_In struct {
 	Labels rqAuth.Labels ` + "`json:\"labels\"`" + `
 	Hierarchy rqAuth.Hierarchy ` + "`json:\"hierarchy\"`" + `
 	Directory rqAuth.Directory ` + "`json:\"directory\"`" + `
+	Stats rqAuth.Stats ` + "`json:\"stats\"`" + `
+	Counters map[string]int8 ` + "`json:\"counters\"`" + `
+	Weights map[string]float64 ` + "`json:\"weights\"`" + `
+	ActiveByName map[string]bool ` + "`json:\"activeByName\"`" + `
 }
 
 type Echo_Out struct { Ok bool }
@@ -292,6 +296,9 @@ type Hierarchy struct {
 type Directory struct {
 	Name string ` + "`json:\"name\"`" + `
 	Hierarchy Hierarchy ` + "`json:\"hierarchy\"`" + `
+}
+type Stats struct {
+	Counts map[string]int64 ` + "`json:\"counts\"`" + `
 }
 `
 	if err := os.WriteFile(filepath.Join(modelRqDir, "user.go"), []byte(modelRqSrc), 0644); err != nil {
@@ -439,6 +446,13 @@ type LoginStat struct {
 		`W2::RequestFieldFloatArrayInput(req, storage, field_6, values_6)`,
 		`W2::RequestFieldBoolArrayInput(req, storage, field_7, values_7)`,
 		`W2::RequestFieldStringMap(storage, field_8, out.Metadata)`,
+		`W2::RequestFieldIntMap(storage, field_16, out.Counters)`,
+		`W2::RequestFieldFloatMap(storage, field_17, out.Weights)`,
+		`W2::RequestFieldBoolMap(storage, field_18, out.ActiveByName)`,
+		`Counters: dictionary<const u8[:], i64>`,
+		`Name: "Counters", Type: "int8", MapKeyType: "string"`,
+		`Weights: dictionary<const u8[:], f64>`,
+		`ActiveByName: dictionary<const u8[:], bool>`,
 		`Profiles: EchoGooseModel_rqAuth_User[>..] = []`,
 		`W2::RequestFieldEachModel(storage, field_10)`,
 		`BindEchoGooseModel_rqAuth_User(item_node_10, item_10)`,
@@ -450,12 +464,14 @@ type LoginStat struct {
 		`struct EchoGooseModel_rqAuth_Labels`,
 		`struct EchoGooseModel_rqAuth_Hierarchy`,
 		`struct EchoGooseModel_rqAuth_Directory`,
+		`struct EchoGooseModel_rqAuth_Stats`,
 		`Name: const u8[:]`,
 		`Tags: const u8[:][>..]`,
 		`Metadata: dictionary<const u8[:], const u8[:]>`,
 		`fn BindEchoGooseModel_rqAuth_User(node: json::Node?`,
 		`fn BindEchoGooseModel_rqAuth_Location(node: json::Node?`,
 		`W2::RequestModelStringMap(node, model_field_0, out.Metadata)`,
+		`W2::RequestModelIntMap(node, model_field_0, out.Counts)`,
 		`W2::RequestModelStringArray(node, model_field_0, out.Tags)`,
 		`W2::RequestModelEachModel(node, model_field_0)`,
 		`BindEchoGooseModel_rqAuth_Location(item_node_0, item_0)`,

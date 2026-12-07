@@ -41,6 +41,20 @@ fn BindEchoGooseModel_rqAuth_Preferences(node: json::Node?, out: EchoGooseModel_
     return true;
 }
 
+struct EchoGooseModel_rqAuth_Stats {
+    Counts: dictionary<const u8[:], i64>,
+}
+
+fn BindEchoGooseModel_rqAuth_Stats(node: json::Node?, out: EchoGooseModel_rqAuth_Stats&) -> bool {
+    guard node else { return false; }
+    match node.val { Obj => {}, Null => { return true; }, _ => { return false; } }
+    M::Clear(out.Counts);
+    let model_field_0 = W2::StructField { Name: "Counts", Type: "int64", MapKeyType: "string", Tags: "json:\"counts\"", Comment: "", IsArray: false, IsMap: true };
+    let model_ok_0 = W2::RequestModelIntMap(node, model_field_0, out.Counts);
+    if W2::RequestModelFieldNode(node, model_field_0) && !W2::RequestModelFieldIsNull(node, model_field_0) && !model_ok_0 { return false; }
+    return true;
+}
+
 struct EchoGooseModel_rqAuth_Labels {
     Tags: const u8[:][>..],
 }
@@ -120,21 +134,25 @@ fn BindEchoGooseModel_rqAuth_User(node: json::Node?, out: EchoGooseModel_rqAuth_
 }
 
 root struct EchoGooseInput {
-    UserId:      u64,
-    Slug:        u8[>..] = [],
-    Count:       i64,
-    Enabled:     bool,
-    Tags:        A::StringList = A::NewStringList(),
-    Counts:      i64[>..]      = [],
-    Ratios:      f64[>..]      = [],
-    Flags:       bool[>..]     = [],
-    Metadata:    dictionary<const u8[:], const u8[:]>,
-    Profile:     EchoGooseModel_rqAuth_User,
-    Profiles:    EchoGooseModel_rqAuth_User[>..] = [],
-    Preferences: EchoGooseModel_rqAuth_Preferences,
-    Labels:      EchoGooseModel_rqAuth_Labels,
-    Hierarchy:   EchoGooseModel_rqAuth_Hierarchy,
-    Directory:   EchoGooseModel_rqAuth_Directory,
+    UserId:       u64,
+    Slug:         u8[>..] = [],
+    Count:        i64,
+    Enabled:      bool,
+    Tags:         A::StringList = A::NewStringList(),
+    Counts:       i64[>..]      = [],
+    Ratios:       f64[>..]      = [],
+    Flags:        bool[>..]     = [],
+    Metadata:     dictionary<const u8[:], const u8[:]>,
+    Profile:      EchoGooseModel_rqAuth_User,
+    Profiles:     EchoGooseModel_rqAuth_User[>..] = [],
+    Preferences:  EchoGooseModel_rqAuth_Preferences,
+    Labels:       EchoGooseModel_rqAuth_Labels,
+    Hierarchy:    EchoGooseModel_rqAuth_Hierarchy,
+    Directory:    EchoGooseModel_rqAuth_Directory,
+    Stats:        EchoGooseModel_rqAuth_Stats,
+    Counters:     dictionary<const u8[:], i64>,
+    Weights:      dictionary<const u8[:], f64>,
+    ActiveByName: dictionary<const u8[:], bool>,
 }
 
 fn BindEchoInput(req: const http::Request&, body: const u8[:], out: EchoGooseInput&, storage: W2::ParsedRequestInput&) -> bool {
@@ -153,6 +171,10 @@ fn BindEchoInput(req: const http::Request&, body: const u8[:], out: EchoGooseInp
     out.Labels = EchoGooseModel_rqAuth_Labels { .. };
     out.Hierarchy = EchoGooseModel_rqAuth_Hierarchy { .. };
     out.Directory = EchoGooseModel_rqAuth_Directory { .. };
+    out.Stats = EchoGooseModel_rqAuth_Stats { .. };
+    M::Clear(out.Counters);
+    M::Clear(out.Weights);
+    M::Clear(out.ActiveByName);
     if !W2::ParseRequestInput(req, body, storage) { return false; }
 
     let field_0 = W2::StructField { Name: "UserId", Type: "uint64", MapKeyType: "", Tags: "json:\"userId,string\" query:\"userId\"", Comment: "", IsArray: false, IsMap: false };
@@ -244,6 +266,25 @@ fn BindEchoInput(req: const http::Request&, body: const u8[:], out: EchoGooseInp
         if !BindEchoGooseModel_rqAuth_Directory(nested_node_14, out.Directory) { return false; }
     }
 
+    let field_15 = W2::StructField { Name: "Stats", Type: "rqAuth.Stats", MapKeyType: "", Tags: "json:\"stats\"", Comment: "", IsArray: false, IsMap: false };
+    if W2::RequestFieldPresent(req, storage, field_15) {
+        let nested_node_15 = W2::RequestFieldJsonNode(storage, field_15);
+        guard nested_node_15 else { return false; }
+        if !BindEchoGooseModel_rqAuth_Stats(nested_node_15, out.Stats) { return false; }
+    }
+
+    let field_16 = W2::StructField { Name: "Counters", Type: "int8", MapKeyType: "string", Tags: "json:\"counters\"", Comment: "", IsArray: false, IsMap: true };
+    let ok_16 = W2::RequestFieldIntMap(storage, field_16, out.Counters);
+    if W2::RequestFieldPresent(req, storage, field_16) && !ok_16 { return false; }
+
+    let field_17 = W2::StructField { Name: "Weights", Type: "float64", MapKeyType: "string", Tags: "json:\"weights\"", Comment: "", IsArray: false, IsMap: true };
+    let ok_17 = W2::RequestFieldFloatMap(storage, field_17, out.Weights);
+    if W2::RequestFieldPresent(req, storage, field_17) && !ok_17 { return false; }
+
+    let field_18 = W2::StructField { Name: "ActiveByName", Type: "bool", MapKeyType: "string", Tags: "json:\"activeByName\"", Comment: "", IsArray: false, IsMap: true };
+    let ok_18 = W2::RequestFieldBoolMap(storage, field_18, out.ActiveByName);
+    if W2::RequestFieldPresent(req, storage, field_18) && !ok_18 { return false; }
+
     if W2::RouteMatches(req, "*", "/api/echo/:userId/:slug") {
         out.UserId = W2::RouteParamU64(req, "*", "/api/echo/:userId/:slug", "userId");
         out.Slug = W2::RouteParam(req, "*", "/api/echo/:userId/:slug", "slug");
@@ -256,7 +297,7 @@ fn main() {
     assert(status == 200);
     var input = EchoGooseInput { .. };
     var storage = W2::ParsedRequestInput { .. };
-    assert(BindEchoInput(request, "{\"userId\":\"9\",\"slug\":\"body\",\"count\":41,\"enabled\":true,\"tags\":[\"up\",\"down\"],\"counts\":[2,4],\"ratios\":[1.25,2.5],\"flags\":[true,false],\"metadata\":{\"region\":\"east\"},\"profile\":{\"name\":\"Ada\",\"age\":37,\"location\":{\"city\":\"Bali\"}},\"profiles\":[{\"name\":\"Grace\",\"age\":29,\"location\":{\"city\":\"Bandung\"}},null],\"preferences\":{\"metadata\":{\"role\":\"admin\"}},\"labels\":{\"tags\":[\"one\",\"two\"]},\"hierarchy\":{\"locations\":[{\"city\":\"Jakarta\"},null]},\"directory\":{\"name\":\"main\",\"hierarchy\":{\"locations\":[{\"city\":\"Surabaya\"}]}}}", input, storage));
+    assert(BindEchoInput(request, "{\"userId\":\"9\",\"slug\":\"body\",\"count\":41,\"enabled\":true,\"tags\":[\"up\",\"down\"],\"counts\":[2,4],\"ratios\":[1.25,2.5],\"flags\":[true,false],\"metadata\":{\"region\":\"east\"},\"profile\":{\"name\":\"Ada\",\"age\":37,\"location\":{\"city\":\"Bali\"}},\"profiles\":[{\"name\":\"Grace\",\"age\":29,\"location\":{\"city\":\"Bandung\"}},null],\"preferences\":{\"metadata\":{\"role\":\"admin\"}},\"labels\":{\"tags\":[\"one\",\"two\"]},\"hierarchy\":{\"locations\":[{\"city\":\"Jakarta\"},null]},\"directory\":{\"name\":\"main\",\"hierarchy\":{\"locations\":[{\"city\":\"Surabaya\"}]}},\"stats\":{\"counts\":{\"nested\":5}},\"counters\":{\"up\":3,\"null\":null},\"weights\":{\"score\":1.25},\"activeByName\":{\"hero\":true}}", input, storage));
     assert(input.UserId == 7 && input.Slug == "from-path");
     assert(input.Count == 41 && input.Enabled);
     assert(A::StringListLen(input.Tags) == 2 && A::StringListAt(input.Tags, 0) == "up" && A::StringListAt(input.Tags, 1) == "down");
@@ -273,12 +314,24 @@ fn main() {
     assert(input.Directory.Name == "main" && input.Directory.Hierarchy.Locations.len == 1 && input.Directory.Hierarchy.Locations[0].City == "Surabaya");
     let role = input.Preferences.Metadata.get("role");
     assert(role && role == "admin");
+    let nested_count = input.Stats.Counts.get("nested");
+    assert(nested_count && nested_count == 5);
+    let visits = input.Counters.get("up");
+    let null_visits = input.Counters.get("null");
+    let weight = input.Weights.get("score");
+    let active = input.ActiveByName.get("hero");
+    assert(visits && visits == 3 && null_visits && null_visits == 0);
+    assert(weight && weight == 1.25 && active && active);
     assert(input.Profiles[1].Location.City.len == 0);
 
     let invalid_request, invalid_status = http::parse("POST /api/echo/7/from-path?count=99 HTTP/1.1\r\nHost: example.test\r\nContent-Type: application/json\r\n\r\n");
     assert(invalid_status == 200);
     var invalid_storage = W2::ParsedRequestInput { .. };
     assert(!BindEchoInput(invalid_request, "{\"count\":\"wrong\"}", input, invalid_storage));
+
+    var invalid_map_storage = W2::ParsedRequestInput { .. };
+    assert(!BindEchoInput(invalid_request, "{\"counters\":{\"valid\":1,\"wrong\":\"2\"}}", input, invalid_map_storage));
+    assert(!M::Has(input.Counters, "valid"));
 
     let absent_request, absent_status = http::parse("POST /api/echo/7/from-path HTTP/1.1\r\nHost: example.test\r\nContent-Type: application/json\r\n\r\n");
     assert(absent_status == 200);

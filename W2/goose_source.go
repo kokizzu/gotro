@@ -197,14 +197,29 @@ func gooseInputType(field StructField) (gooseInputField, bool) {
 		return gooseInputField{}, false
 	}
 	if field.IsMap {
-		if field.MapKeyType != "string" || field.Type != "string" {
+		if field.MapKeyType != "string" {
 			return gooseInputField{}, false
 		}
-		result.gooseType = "dictionary<const u8[:], const u8[:]>"
-		result.reader = "StringMap"
+		switch field.Type {
+		case "string":
+			result.gooseType = "dictionary<const u8[:], const u8[:]>"
+			result.reader = "StringMap"
+		case "int", "int8", "int16", "int32", "int64":
+			result.gooseType = "dictionary<const u8[:], i64>"
+			result.reader = "IntMap"
+		case "float64":
+			result.gooseType = "dictionary<const u8[:], f64>"
+			result.reader = "FloatMap"
+		case "bool":
+			result.gooseType = "dictionary<const u8[:], bool>"
+			result.reader = "BoolMap"
+		default:
+			return gooseInputField{}, false
+		}
 		result.zero = "{}"
 		result.isMap = true
 		result.isResizable = true
+		result.needsStorage = true
 		return result, true
 	}
 	if field.IsArray {
@@ -591,7 +606,7 @@ func gooseInputBindingsSource(routes *RoutesArgs, methods []string, importPath, 
 					fmt.Fprintf(&output, "    out.%s = copy(values_%d);\n", field.field.Name, index)
 				}
 			} else if field.isMap {
-				fmt.Fprintf(&output, "    let ok_%d = W2::RequestFieldStringMap(%s, field_%d, out.%s);\n", index, inputStorage, index, field.field.Name)
+				fmt.Fprintf(&output, "    let ok_%d = W2::RequestField%s(%s, field_%d, out.%s);\n", index, field.reader, inputStorage, index, field.field.Name)
 				fmt.Fprintf(&output, "    if W2::RequestFieldPresent(req, %s, field_%d) && !ok_%d { return false; }\n", inputStorage, index, index)
 			} else {
 				fmt.Fprintf(&output, "    let value_%d, ok_%d = W2::RequestField%s(req, %s, field_%d);\n", index, index, field.reader, inputStorage, index)
