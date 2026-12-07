@@ -125,6 +125,7 @@ let IPROTO_SPACE_NAME:    u8  = 0x5E;
 let IPROTO_INDEX_NAME:    u8  = 0x5F;
 let IPROTO_DATA:          i64 = 0x30;
 let IPROTO_METADATA:      i64 = 0x32;
+let IPROTO_SQL_INFO:      i64 = 0x42;
 const TarantoolConnectAttempts:      i64            = 3;
 const TarantoolEmptyStrings:         const u8[:][0] = [];
 const TarantoolMigrationBatchSize:   u64            = 20000;
@@ -204,6 +205,17 @@ struct TarantoolIndexRef {
     id:      u32,
     name:    const u8[:],
     is_name: bool,
+}
+
+// TarantoolColumnMetadata mirrors the column descriptors exposed by Go's
+// tarantool.ExecuteResponse.MetaData(). String fields borrow tree.source.
+struct TarantoolColumnMetadata {
+    field_name:             const u8[:] = "",
+    field_type:             const u8[:] = "",
+    field_collation:        const u8[:] = "",
+    field_is_nullable:      bool        = false,
+    field_is_autoincrement: bool        = false,
+    field_span:             const u8[:] = "",
 }
 
 fn TarantoolSpaceID(id: u32) -> TarantoolSpaceRef {
@@ -889,6 +901,98 @@ fn TarantoolResponseMetadata(tree: S::MsgpTree&) -> i64, bool {
         return 0, false;
     }
     return metadata, true;
+}
+
+// TarantoolResponseColumnMetadata decodes one metadata map using the same
+// field keys and types as Go's tarantool.ColumnMetaData. String fields borrow
+// tree.source and are valid for as long as the tree's response bytes remain
+// alive. Unknown keys and values with the wrong type are rejected.
+fn TarantoolResponseColumnMetadata(
+    tree: S::MsgpTree&, column_index: i64,
+) -> TarantoolColumnMetadata, bool {
+    let metadata, found = TarantoolResponseMetadata(tree);
+    if !found { return TarantoolColumnMetadata { .. }, false; }
+    let column, column_ok = S::MsgpTreeChild(tree, metadata, column_index);
+    if !column_ok || tree.nodes[column].value.kind != S::MSGP_MAP {
+        return TarantoolColumnMetadata { .. }, false;
+    }
+
+    var result = TarantoolColumnMetadata { .. };
+    var key_index = tree.nodes[column].first_child;
+    for _ in tree.nodes[column].value.count {
+        if key_index < 0 || key_index >= tree.nodes.len { return TarantoolColumnMetadata { .. }, false; }
+        let value_index = tree.nodes[key_index].after_subtree;
+        if value_index < 0 || value_index >= tree.nodes.len { return TarantoolColumnMetadata { .. }, false; }
+        let key, key_ok = S::MsgpTreeAsInt(tree, key_index);
+        if !key_ok { return TarantoolColumnMetadata { .. }, false; }
+        if key == 0 {
+            let value, value_ok = S::MsgpTreeAsString(tree, value_index);
+            if !value_ok { return TarantoolColumnMetadata { .. }, false; }
+            result.field_name = value;
+        } else if key == 1 {
+            let value, value_ok = S::MsgpTreeAsString(tree, value_index);
+            if !value_ok { return TarantoolColumnMetadata { .. }, false; }
+            result.field_type = value;
+        } else if key == 2 {
+            let value, value_ok = S::MsgpTreeAsString(tree, value_index);
+            if !value_ok { return TarantoolColumnMetadata { .. }, false; }
+            result.field_collation = value;
+        } else if key == 3 {
+            let value, value_ok = S::MsgpTreeAsBool(tree, value_index);
+            if !value_ok { return TarantoolColumnMetadata { .. }, false; }
+            result.field_is_nullable = value;
+        } else if key == 4 {
+            let value, value_ok = S::MsgpTreeAsBool(tree, value_index);
+            if !value_ok { return TarantoolColumnMetadata { .. }, false; }
+            result.field_is_autoincrement = value;
+        } else if key == 5 {
+            let value, value_ok = S::MsgpTreeAsString(tree, value_index);
+            if !value_ok { return TarantoolColumnMetadata { .. }, false; }
+            result.field_span = value;
+        } else {
+            return TarantoolColumnMetadata { .. }, false;
+        }
+        key_index = tree.nodes[value_index].after_subtree;
+    }
+    return result, true;
+}
+
+// TarantoolSQLInfo returns the IPROTO_SQL_INFO map when the response includes
+// one. The map can be queried with TarantoolSQLAffectedCount and
+// TarantoolSQLAutoincrementIDs.
+fn TarantoolSQLInfo(tree: S::MsgpTree&) -> i64, bool {
+    let info, found = S::MsgpTreeMapIntValue(tree, 0, IPROTO_SQL_INFO);
+    if !found || info < 0 || info >= tree.nodes.len || tree.nodes[info].value.kind != S::MSGP_MAP {
+        return 0, false;
+    }
+    return info, true;
+}
+
+// TarantoolSQLAffectedCount mirrors SQLInfo.AffectedCount from Go's driver.
+fn TarantoolSQLAffectedCount(tree: S::MsgpTree&) -> u64, bool {
+    let info, found = TarantoolSQLInfo(tree);
+    if !found { return 0, false; }
+    let count, count_found = S::MsgpTreeMapIntValue(tree, info, 0);
+    if !count_found { return 0, false; }
+    return S::MsgpTreeAsUInt(tree, count);
+}
+
+// TarantoolSQLAutoincrementIDs mirrors SQLInfo.InfoAutoincrementIds from Go's
+// driver. The returned array owns its values, independent of the response tree.
+fn TarantoolSQLAutoincrementIDs(tree: S::MsgpTree&) -> u64[>..], bool {
+    let info, found = TarantoolSQLInfo(tree);
+    if !found { return [], false; }
+    let ids, ids_found = S::MsgpTreeMapIntValue(tree, info, 1);
+    if !ids_found || tree.nodes[ids].value.kind != S::MSGP_ARRAY { return [], false; }
+    var result: u64[>..] = [];
+    for index in tree.nodes[ids].value.count {
+        let id, id_ok = S::MsgpTreeChild(tree, ids, index);
+        if !id_ok { return [], false; }
+        let value, value_ok = S::MsgpTreeAsUInt(tree, id);
+        if !value_ok { return [], false; }
+        result.push(value);
+    }
+    return result, true;
 }
 
 fn TarantoolSQLResponseRows(tree: S::MsgpTree&) -> i64, bool {

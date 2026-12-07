@@ -25,6 +25,13 @@ fields with `TarantoolResponseColumn`, `TarantoolResponseRowField`, and the
 typed `S::MsgpTreeAs*` accessors. Row values and strings borrow the response
 buffer and are only valid during the callback.
 
+`TarantoolResponseColumnMetadata` decodes one SQL column descriptor into the
+same name, type, collation, nullability, autoincrement, and span fields exposed
+by Go's Tarantool driver. Its string fields borrow the response tree. For
+statements that return `IPROTO_SQL_INFO`, `TarantoolSQLAffectedCount` and
+`TarantoolSQLAutoincrementIDs` expose the affected-row count and generated IDs;
+the returned ID list owns its values.
+
 `TarantoolExecuteWithMaps`, `TarantoolExecWithMaps`, and
 `TarantoolQuerySQLWithMaps` accept an ordered slice of explicit bind maps,
 matching Go's variadic `MSX` wire shape. Bind values cover null, bool, signed
