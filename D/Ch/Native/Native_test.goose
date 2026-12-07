@@ -192,7 +192,7 @@ fn main() {
     let date_array_kind, date_array_width = Native::clickhouse_native_cell_layout("Array(Date)");
     let nullable_date32_array_kind, nullable_date32_array_width = Native::clickhouse_native_cell_layout("Array(Nullable(Date32))");
     let utc_datetime_array_kind, utc_datetime_array_width = Native::clickhouse_native_cell_layout("Array(DateTime('UTC'))");
-    let nullable_utc_datetime64_array_kind, nullable_utc_datetime64_array_width = Native::clickhouse_native_cell_layout("Array(Nullable(DateTime64(3, 'UTC')))");
+    let nullable_utc_datetime64_array_kind, nullable_utc_datetime64_array_width = Native::clickhouse_native_cell_layout("Array(Nullable(DateTime64(3)))");
     let local_datetime_array_kind, local_datetime_array_width = Native::clickhouse_native_cell_layout("Array(DateTime('Europe/Amsterdam'))");
     let nested_int_array_kind, nested_int_array_width = Native::clickhouse_native_cell_layout("Array(Array(Int32))");
     let nested_nullable_array_kind, nested_nullable_array_width = Native::clickhouse_native_cell_layout("Array(Array(Nullable(Int32)))");

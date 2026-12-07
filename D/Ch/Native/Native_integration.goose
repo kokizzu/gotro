@@ -104,9 +104,9 @@ fn main() {
     assert(Native::ClickHouseNativeResultColumnName(result, 36) == "nullable_dates32");
     assert(Native::ClickHouseNativeResultColumnType(result, 36) == "Array(Nullable(Date32))");
     assert(Native::ClickHouseNativeResultColumnName(result, 37) == "utc_times");
-    assert(Native::ClickHouseNativeResultColumnType(result, 37) == "Array(DateTime('UTC'))");
+    assert(Native::ClickHouseNativeResultColumnType(result, 37) == "Array(DateTime)");
     assert(Native::ClickHouseNativeResultColumnName(result, 38) == "nullable_utc_times64");
-    assert(Native::ClickHouseNativeResultColumnType(result, 38) == "Array(Nullable(DateTime64(3, 'UTC')))");
+    assert(Native::ClickHouseNativeResultColumnType(result, 38) == "Array(Nullable(DateTime64(3)))");
 
     let first_id, first_id_ok = Native::ClickHouseNativeResultUInt64(result, 0, 0);
     let second_id, second_id_ok = Native::ClickHouseNativeResultUInt64(result, 0, 1);

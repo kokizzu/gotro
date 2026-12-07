@@ -1347,7 +1347,10 @@ fn clickhouse_native_array_json_scalar_type(element_type: const u8[:]) -> bool {
         || effective_element == "Date" || effective_element == "Date32"
         || effective_element == "Bool" || effective_element == "Float32" || effective_element == "Float64"
         || effective_element == "String" { return true; }
-    if clickhouse_native_datetime_type_is_utc(effective_element, false) { return true; }
+    if clickhouse_native_datetime_type_is_utc(effective_element, false) || effective_element == "DateTime" { return true; }
+    let datetime64_parameters = clickhouse_native_type_parameters(effective_element, "DateTime64");
+    if datetime64_parameters.len > 0 && clickhouse_native_datetime64_scale(effective_element) >= 0
+        && find(datetime64_parameters, ",") < 0 { return true; }
     let _, decimal_width = clickhouse_native_decimal_layout(effective_element);
     if decimal_width > 0 { return true; }
     if clickhouse_native_fixed_string_width(effective_element) > 0 { return true; }
@@ -2174,7 +2177,7 @@ fn clickhouse_native_read_string_cell(client: ClickHouseNativeClient&, result: C
 }
 
 fn clickhouse_native_read_array_json_value(
-    client: ClickHouseNativeClient&, element_type: const u8[:], output: u8[>..]&,
+    client: ClickHouseNativeClient&, element_type: const u8[:], output: u8[>..]&, server_timezone_utc: bool,
 ) -> bool {
     let nullable_inner = clickhouse_native_type_parameters(element_type, "Nullable");
     let effective_type = if nullable_inner.len > 0 { nullable_inner } else { element_type };
@@ -2219,9 +2222,9 @@ fn clickhouse_native_read_array_json_value(
         json::format_string(output, date);
         return true;
     }
-    if clickhouse_native_datetime_type_is_utc(effective_type, false) {
+    if clickhouse_native_datetime_type_is_utc(effective_type, server_timezone_utc) {
         let datetime_parameters = clickhouse_native_type_parameters(effective_type, "DateTime");
-        if datetime_parameters.len > 0 {
+        if effective_type == "DateTime" || datetime_parameters.len > 0 {
             if kind != ClickHouseNativeCellUnsigned { return false; }
             json::format_string(output, T::UnixToDateTimeStr(raw as! i64));
             return true;
@@ -2269,7 +2272,7 @@ fn clickhouse_native_read_map_json_key(
     client: ClickHouseNativeClient&, key_type: const u8[:], output: u8[>..]&,
 ) -> bool {
     if key_type == "String" || clickhouse_native_fixed_string_width(key_type) > 0 {
-        return clickhouse_native_read_array_json_value(client, key_type, output);
+        return clickhouse_native_read_array_json_value(client, key_type, output, false);
     }
     if !clickhouse_native_integer_key_type(key_type) { return false; }
     let kind, width = clickhouse_native_cell_layout(key_type);
@@ -2325,7 +2328,7 @@ fn clickhouse_native_read_array_json_column(
         while element < last_element {
             if element > first_element { json_row.push(','); }
             var encoded_value: u8[>..] = [];
-            if !clickhouse_native_read_array_json_value(client, element_type, encoded_value) { return false; }
+            if !clickhouse_native_read_array_json_value(client, element_type, encoded_value, result.server_timezone_utc) { return false; }
             if nullable_element_type.len > 0 && element_null_map[element as! i64] == 1 {
                 json_row.append("null");
             } else {
@@ -2401,7 +2404,7 @@ fn clickhouse_native_read_nested_array_json_column(
     var encoded_lengths:     i64[>..] = [];
     for _ in leaf_count {
         var encoded: u8[>..] = [];
-        if !clickhouse_native_read_array_json_value(client, leaf_type, encoded) { return false; }
+        if !clickhouse_native_read_array_json_value(client, leaf_type, encoded, result.server_timezone_utc) { return false; }
         encoded_offsets.push(encoded_leaf_values.len);
         encoded_lengths.push(encoded.len);
         encoded_leaf_values.append(encoded);
@@ -2511,7 +2514,7 @@ fn clickhouse_native_read_map_json_column(
             json_row.push(':');
 
             var encoded_value: u8[>..] = [];
-            if !clickhouse_native_read_array_json_value(client, element_type, encoded_value) { return false; }
+            if !clickhouse_native_read_array_json_value(client, element_type, encoded_value, result.server_timezone_utc) { return false; }
             if nullable_value_type.len > 0 && value_null_map[entry as! i64] == 1 {
                 json_row.append("null");
             } else {
