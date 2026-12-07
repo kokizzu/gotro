@@ -22,12 +22,14 @@ compound unique indexes, RTREE spatial indexes, and ordinary indexes with
 When a field type changes, Goose follows Go's migration policy: it temporarily
 allows nulls for changed fields, overwrites their values with the type default,
 then restores the final format. Appended fields receive the same default fill.
-Shorter field lists update the declared format. Index changes/removal, Go
-migration hooks, and the Go adapter's parallel ID-batched backfill are not
-ported. `TarantoolCheckTable(s)` verifies field names and types; it does not
-verify index definitions. The protocol-peer integration verifies space
-creation, format calls, backfill SQL, sequence and index calls, and schema
-checks; it does not replace a live Tarantool server check.
+Shorter field lists update the declared format. Backfills use sequential
+20,000-ID ranges when an unchanged integer `id` column is available, and one
+update otherwise; Go's parallel worker pool is not reproduced. Index
+changes/removal and Go migration hooks remain unported. `TarantoolCheckTable(s)`
+verifies field names and types; it does not verify index definitions. The
+protocol-peer integration verifies space creation, format calls, ranged
+backfill SQL, sequence and index calls, and schema checks; it does not replace
+a live Tarantool server check.
 
 ## Dependencies
 

@@ -49,8 +49,9 @@ let IPROTO_SPACE_NAME:    u8  = 0x5E;
 let IPROTO_INDEX_NAME:    u8  = 0x5F;
 let IPROTO_DATA:          i64 = 0x30;
 let IPROTO_METADATA:      i64 = 0x32;
-const TarantoolConnectAttempts: i64            = 3;
-const TarantoolEmptyStrings:    const u8[:][0] = [];
+const TarantoolConnectAttempts:    i64            = 3;
+const TarantoolEmptyStrings:       const u8[:][0] = [];
+const TarantoolMigrationBatchSize: u64            = 20000;
 
 struct TarantoolSchemaField {
     name:      const u8[:],
@@ -947,8 +948,8 @@ fn TarantoolQuoteIdentifier(identifier: const u8[:]) -> u8[>..] {
 }
 
 fn TarantoolSchemaMigrationDefaults(
-    space_name: const u8[:], fields: const TarantoolSchemaField[:],
-    existing:   A::StringList&, existing_count: i64,
+    fields:   const TarantoolSchemaField[:],
+    existing: A::StringList&, existing_count: i64,
 ) -> u8[>..], i64, bool {
     var assignments:      u8[>..] = [];
     var assignment_count: i64     = 0;
@@ -968,13 +969,178 @@ fn TarantoolSchemaMigrationDefaults(
         assignment_count += 1;
         if first_changed == fields.len { first_changed = index; }
     }
-    if assignment_count == 0 { return [], first_changed, true; }
+    return assignments, first_changed, true;
+}
+
+fn TarantoolSchemaUpdateQuery(
+    space_name:  const u8[:], assignments: const u8[:], id_field: const u8[:],
+    lower_bound: const u8[:], upper_bound: const u8[:],
+) -> u8[>..] {
+    if assignments.len == 0 { return []; }
     var query: u8[>..] = [];
     query.append("UPDATE ");
     query.append(TarantoolQuoteIdentifier(space_name));
     query.append(" SET ");
     query.append(assignments);
-    return query, first_changed, true;
+    if id_field.len > 0 {
+        query.append(" WHERE ");
+        query.append(TarantoolQuoteIdentifier(id_field));
+        query.append(" >= ");
+        query.append(lower_bound);
+        if upper_bound.len > 0 {
+            query.append(" AND ");
+            query.append(TarantoolQuoteIdentifier(id_field));
+            query.append(" < ");
+            query.append(upper_bound);
+        }
+    }
+    return query;
+}
+
+fn TarantoolSchemaIDBoundsQuery(space_name: const u8[:], id_field: const u8[:]) -> u8[>..] {
+    var query: u8[>..] = [];
+    query.append("SELECT MIN(");
+    query.append(TarantoolQuoteIdentifier(id_field));
+    query.append("), MAX(");
+    query.append(TarantoolQuoteIdentifier(id_field));
+    query.append(") FROM ");
+    query.append(TarantoolQuoteIdentifier(space_name));
+    return query;
+}
+
+fn TarantoolSchemaReadIDBoundsUnsigned(body: const u8[:]) -> u64, u64, bool, bool {
+    let tree, tree_ok = TarantoolSQLResponseTree(body);
+    if !tree_ok { return 0, 0, false, false; }
+    let rows, rows_ok = TarantoolSQLResponseRows(tree);
+    if !rows_ok || tree.nodes[rows].child_count != 1 { return 0, 0, false, false; }
+    let minimum_node, minimum_ok = TarantoolSQLResponseColumn(tree, 0, 0);
+    let maximum_node, maximum_ok = TarantoolSQLResponseColumn(tree, 0, 1);
+    if !minimum_ok || !maximum_ok { return 0, 0, false, false; }
+    if tree.nodes[minimum_node].value.kind == S::MSGP_NIL && tree.nodes[maximum_node].value.kind == S::MSGP_NIL {
+        return 0, 0, false, true;
+    }
+    if tree.nodes[minimum_node].value.kind == S::MSGP_NIL || tree.nodes[maximum_node].value.kind == S::MSGP_NIL {
+        return 0, 0, false, false;
+    }
+    let minimum, minimum_value_ok = S::MsgpTreeAsUInt(tree, minimum_node);
+    let maximum, maximum_value_ok = S::MsgpTreeAsUInt(tree, maximum_node);
+    if !minimum_value_ok || !maximum_value_ok || minimum > maximum { return 0, 0, false, false; }
+    return minimum, maximum, true, true;
+}
+
+fn TarantoolSchemaReadIDBoundsSigned(body: const u8[:]) -> i64, i64, bool, bool {
+    let tree, tree_ok = TarantoolSQLResponseTree(body);
+    if !tree_ok { return 0, 0, false, false; }
+    let rows, rows_ok = TarantoolSQLResponseRows(tree);
+    if !rows_ok || tree.nodes[rows].child_count != 1 { return 0, 0, false, false; }
+    let minimum_node, minimum_ok = TarantoolSQLResponseColumn(tree, 0, 0);
+    let maximum_node, maximum_ok = TarantoolSQLResponseColumn(tree, 0, 1);
+    if !minimum_ok || !maximum_ok { return 0, 0, false, false; }
+    if tree.nodes[minimum_node].value.kind == S::MSGP_NIL && tree.nodes[maximum_node].value.kind == S::MSGP_NIL {
+        return 0, 0, false, true;
+    }
+    if tree.nodes[minimum_node].value.kind == S::MSGP_NIL || tree.nodes[maximum_node].value.kind == S::MSGP_NIL {
+        return 0, 0, false, false;
+    }
+    let minimum, minimum_value_ok = S::MsgpTreeAsInt(tree, minimum_node);
+    let maximum, maximum_value_ok = S::MsgpTreeAsInt(tree, maximum_node);
+    if !minimum_value_ok || !maximum_value_ok || minimum > maximum { return 0, 0, false, false; }
+    return minimum, maximum, true, true;
+}
+
+fn TarantoolSchemaExecuteUpdate(
+    client:   Client&, space_name: const u8[:], assignments: const u8[:],
+    id_field: const u8[:], lower_bound: const u8[:], upper_bound: const u8[:],
+) -> http::Error {
+    let query = TarantoolSchemaUpdateQuery(space_name, assignments, id_field, lower_bound, upper_bound);
+    let _, _, update_error = TarantoolExec(client, query);
+    return update_error;
+}
+
+fn TarantoolSchemaBackfillUnsigned(
+    client:  Client&, space_name: const u8[:], assignments: const u8[:], id_field: const u8[:],
+    minimum: u64, maximum: u64,
+) -> http::Error {
+    var start = minimum;
+    while true {
+        var lower_text: u8[>..] = [];
+        format_uint(lower_text, start);
+        if maximum - start < TarantoolMigrationBatchSize {
+            return TarantoolSchemaExecuteUpdate(client, space_name, assignments, id_field, lower_text, "");
+        }
+        let end = start + TarantoolMigrationBatchSize;
+        var upper_text: u8[>..] = [];
+        format_uint(upper_text, end);
+        let update_error = TarantoolSchemaExecuteUpdate(client, space_name, assignments, id_field, lower_text, upper_text);
+        if update_error.code != 0 { return update_error; }
+        start = end;
+    }
+    return tarantool_schema_ok();
+}
+
+fn TarantoolSchemaBackfillSigned(
+    client:  Client&, space_name: const u8[:], assignments: const u8[:], id_field: const u8[:],
+    minimum: i64, maximum: i64,
+) -> http::Error {
+    let batch_size = TarantoolMigrationBatchSize as! i64;
+    var start = minimum;
+    while true {
+        var lower_text: u8[>..] = [];
+        format_int(lower_text, start);
+        if start > 0x7FFFFFFFFFFFFFFF - batch_size {
+            return TarantoolSchemaExecuteUpdate(client, space_name, assignments, id_field, lower_text, "");
+        }
+        let end = start + batch_size;
+        if end > maximum {
+            return TarantoolSchemaExecuteUpdate(client, space_name, assignments, id_field, lower_text, "");
+        }
+        var upper_text: u8[>..] = [];
+        format_int(upper_text, end);
+        let update_error = TarantoolSchemaExecuteUpdate(client, space_name, assignments, id_field, lower_text, upper_text);
+        if update_error.code != 0 { return update_error; }
+        start = end;
+    }
+    return tarantool_schema_ok();
+}
+
+fn TarantoolSchemaBackfill(
+    client:   Client&, space_name: const u8[:], fields: const TarantoolSchemaField[:],
+    existing: A::StringList&, existing_count: i64, assignments: const u8[:],
+) -> http::Error {
+    var id_field: u8[>..] = [];
+    var id_type:  u8[>..] = [];
+    var id_index: i64     = -1;
+    for index in fields.len {
+        if fields[index].name == "id" {
+            id_field.append(fields[index].name);
+            id_type.append(fields[index].type_name);
+            id_index = index;
+            break;
+        }
+    }
+    if id_field.len == 0 || (id_type != "unsigned" && id_type != "integer") {
+        return TarantoolSchemaExecuteUpdate(client, space_name, assignments, "", "", "");
+    }
+    if id_index >= existing_count {
+        return TarantoolSchemaExecuteUpdate(client, space_name, assignments, "", "", "");
+    }
+    if A::StringListAt(existing, id_index * 2) != id_field ||
+        A::StringListAt(existing, id_index * 2 + 1) != id_type {
+        return TarantoolSchemaExecuteUpdate(client, space_name, assignments, "", "", "");
+    }
+    let bounds_query = TarantoolSchemaIDBoundsQuery(space_name, id_field);
+    let _, bounds_body, bounds_error = TarantoolExec(client, bounds_query);
+    if bounds_error.code != 0 { return bounds_error; }
+    if id_type == "unsigned" {
+        let minimum, maximum, has_rows, bounds_ok = TarantoolSchemaReadIDBoundsUnsigned(bounds_body);
+        if !bounds_ok { return protocol_error("Tarantool ID range response"); }
+        if !has_rows { return tarantool_schema_ok(); }
+        return TarantoolSchemaBackfillUnsigned(client, space_name, assignments, id_field, minimum, maximum);
+    }
+    let minimum, maximum, has_rows, bounds_ok = TarantoolSchemaReadIDBoundsSigned(bounds_body);
+    if !bounds_ok { return protocol_error("Tarantool ID range response"); }
+    if !has_rows { return tarantool_schema_ok(); }
+    return TarantoolSchemaBackfillSigned(client, space_name, assignments, id_field, minimum, maximum);
 }
 
 fn tarantool_schema_field_exists(fields: const TarantoolSchemaField[:], name: const u8[:]) -> bool {
@@ -1075,13 +1241,13 @@ fn TarantoolUpsertTable(client: Client&, space_name: const u8[:], props: Taranto
         let format_error = TarantoolSchemaSetFormat(client, space_name, props.fields, props.fields.len);
         if format_error.code != 0 { return format_error; }
     } else {
-        let update_query, _, update_ok = TarantoolSchemaMigrationDefaults(space_name, props.fields, existing, existing_count);
+        let assignments, _, update_ok = TarantoolSchemaMigrationDefaults(props.fields, existing, existing_count);
         if !update_ok { return tarantool_schema_error("Tarantool schema field default is unsupported", 22); }
-        if update_query.len > 0 {
+        if assignments.len > 0 {
             let nullable_args = TarantoolSchemaMigrationFormatArgs(props.fields, existing, existing_count);
             let nullable_error = TarantoolSchemaSetFormatArgs(client, space_name, nullable_args);
             if nullable_error.code != 0 { return nullable_error; }
-            let _, _, update_error = TarantoolExec(client, update_query);
+            let update_error = TarantoolSchemaBackfill(client, space_name, props.fields, existing, existing_count, assignments);
             if update_error.code != 0 { return update_error; }
         }
         let final_format_error = TarantoolSchemaSetFormat(client, space_name, props.fields, props.fields.len);

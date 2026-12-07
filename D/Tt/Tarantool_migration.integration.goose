@@ -25,6 +25,18 @@ fn main() {
         Tt::TarantoolSchemaField { name: "id", type_name: "unsigned" },
         Tt::TarantoolSchemaField { name: "name", type_name: "integer" },
     ];
+    const signed_fields: const Tt::TarantoolSchemaField[2] = [
+        Tt::TarantoolSchemaField { name: "id", type_name: "integer" },
+        Tt::TarantoolSchemaField { name: "value", type_name: "string" },
+    ];
+    const id_changed_fields: const Tt::TarantoolSchemaField[2] = [
+        Tt::TarantoolSchemaField { name: "id", type_name: "unsigned" },
+        Tt::TarantoolSchemaField { name: "value", type_name: "string" },
+    ];
+    const id_renamed_fields: const Tt::TarantoolSchemaField[2] = [
+        Tt::TarantoolSchemaField { name: "id", type_name: "unsigned" },
+        Tt::TarantoolSchemaField { name: "value", type_name: "string" },
+    ];
     const indexes: const u8[:][1] = ["age"];
     const uniques: const u8[:][2] = ["name", "age"];
     let props = Tt::TarantoolTableProp {
@@ -36,10 +48,16 @@ fn main() {
         auto_increment_id: true,
     };
     let changed_props = Tt::TarantoolTableProp { fields: changed_fields, engine: "vinyl" };
-    const tables: const Tt::TarantoolTableMigration[3] = [
+    let signed_props = Tt::TarantoolTableProp { fields: signed_fields, engine: "vinyl" };
+    let id_changed_props = Tt::TarantoolTableProp { fields: id_changed_fields, engine: "vinyl" };
+    let id_renamed_props = Tt::TarantoolTableProp { fields: id_renamed_fields, engine: "vinyl" };
+    const tables: const Tt::TarantoolTableMigration[6] = [
         Tt::TarantoolTableMigration { name: "songs", props: props },
         Tt::TarantoolTableMigration { name: "fresh", props: props },
         Tt::TarantoolTableMigration { name: "changed", props: changed_props },
+        Tt::TarantoolTableMigration { name: "signed", props: signed_props },
+        Tt::TarantoolTableMigration { name: "idchanged", props: id_changed_props },
+        Tt::TarantoolTableMigration { name: "idrenamed", props: id_renamed_props },
     ];
     var client = Tt::Client { .. };
     let connect_error = Tt::TarantoolConnect(client, "127.0.0.1", port, "", "", 2000);

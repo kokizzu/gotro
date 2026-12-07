@@ -194,10 +194,24 @@ async function runTarantoolIntegration() {
 
 async function runTarantoolMigrationIntegration() {
   const packUInt = (value) => Buffer.from([value]);
+  const packUIntValue = (value) => {
+    if (value <= 0x7f) return Buffer.from([value]);
+    if (value <= 0xff) return Buffer.from([0xcc, value]);
+    if (value <= 0xffff) return Buffer.from([0xcd, value >> 8, value & 0xff]);
+    throw new Error('Tarantool migration fixture integer exceeds uint16');
+  };
+  const packIntValue = (value) => {
+    if (value < 0 && value >= -32) return Buffer.from([0x100 + value]);
+    return packUIntValue(value);
+  };
   const packString = (value) => {
     const bytes = Buffer.from(value);
     if (bytes.length <= 31) return Buffer.concat([Buffer.from([0xa0 | bytes.length]), bytes]);
-    throw new Error('Tarantool migration fixture string exceeds fixstr length');
+    if (bytes.length <= 0xff) return Buffer.concat([Buffer.from([0xd9, bytes.length]), bytes]);
+    if (bytes.length <= 0xffff) {
+      return Buffer.concat([Buffer.from([0xda, bytes.length >> 8, bytes.length & 0xff]), bytes]);
+    }
+    throw new Error('Tarantool migration fixture string exceeds str16 length');
   };
   const packArray = (values) => Buffer.concat([Buffer.from([0x90 | values.length]), ...values]);
   const packMap = (entries) => Buffer.concat([Buffer.from([0x80 | entries.length]), ...entries.flat()]);
@@ -243,6 +257,24 @@ async function runTarantoolMigrationIntegration() {
       packField('name', 'integer', 1 >= nullableFrom),
     ]),
   ]);
+  const signedFormatArgs = (nullableFrom) => packArray([
+    packArray([
+      packField('id', 'integer', 0 >= nullableFrom),
+      packField('value', 'string', 1 >= nullableFrom),
+    ]),
+  ]);
+  const idChangedFormatArgs = (nullableFrom) => packArray([
+    packArray([
+      packField('id', 'unsigned', 0 >= nullableFrom),
+      packField('value', 'string', 1 >= nullableFrom),
+    ]),
+  ]);
+  const idRenamedFormatArgs = (nullableFrom) => packArray([
+    packArray([
+      packField('id', 'unsigned', 0 >= nullableFrom),
+      packField('value', 'string', 1 >= nullableFrom),
+    ]),
+  ]);
   const oldFormat = packMap([[
     packUInt(0x30),
     packArray([packArray([packField('id', 'unsigned'), packField('name', 'string')])]),
@@ -263,7 +295,40 @@ async function runTarantoolMigrationIntegration() {
       packField('id', 'unsigned'), packField('name', 'integer'),
     ])]),
   ]]);
+  const signedOldFormat = packMap([[
+    packUInt(0x30), packArray([packArray([
+      packField('id', 'integer'), packField('value', 'integer'),
+    ])]),
+  ]]);
+  const signedFormat = packMap([[
+    packUInt(0x30), packArray([packArray([
+      packField('id', 'integer'), packField('value', 'string'),
+    ])]),
+  ]]);
+  const idChangedOldFormat = packMap([[
+    packUInt(0x30), packArray([packArray([
+      packField('id', 'string'), packField('value', 'integer'),
+    ])]),
+  ]]);
+  const idChangedFormat = packMap([[
+    packUInt(0x30), packArray([packArray([
+      packField('id', 'unsigned'), packField('value', 'string'),
+    ])]),
+  ]]);
+  const idRenamedOldFormat = packMap([[
+    packUInt(0x30), packArray([packArray([
+      packField('key', 'unsigned'), packField('value', 'integer'),
+    ])]),
+  ]]);
+  const idRenamedFormat = packMap([[
+    packUInt(0x30), packArray([packArray([
+      packField('id', 'unsigned'), packField('value', 'string'),
+    ])]),
+  ]]);
   const emptyData = packMap([[packUInt(0x30), packArray([])]]);
+  const boundsData = (minimum, maximum) => packMap([[
+    packUInt(0x30), packArray([packArray([packIntValue(minimum), packIntValue(maximum)])]),
+  ]]);
   const sqlBody = (query) => packMap([
     [packUInt(0x40), packString(query)],
     [packUInt(0x41), emptyArgs],
@@ -272,7 +337,9 @@ async function runTarantoolMigrationIntegration() {
     [0x0a, createBody, emptyData],
     [0x0a, callBody('box.space.songs:format', emptyArgs), oldFormat],
     [0x0a, callBody('box.space.songs:format', formatArgs(2)), emptyData],
-    [0x0b, sqlBody('UPDATE "songs" SET "age" = 0'), emptyData],
+    [0x0b, sqlBody('SELECT MIN("id"), MAX("id") FROM "songs"'), boundsData(1, 20001)],
+    [0x0b, sqlBody('UPDATE "songs" SET "age" = 0 WHERE "id" >= 1 AND "id" < 20001'), emptyData],
+    [0x0b, sqlBody('UPDATE "songs" SET "age" = 0 WHERE "id" >= 20001'), emptyData],
     [0x0a, callBody('box.space.songs:format', formatArgs(3)), emptyData],
     [0x0a, callBody('box.schema.sequence.create', packArray([
       packString('songs_id'), packMap([[packString('if_not_exists'), packBool(true)]])])), emptyData],
@@ -292,11 +359,32 @@ async function runTarantoolMigrationIntegration() {
     [0x0a, callBody('box.schema.space.create', createArgs('changed')), emptyData],
     [0x0a, callBody('box.space.changed:format', emptyArgs), migratedFormat],
     [0x0a, callBody('box.space.changed:format', changedFormatArgs(1)), emptyData],
-    [0x0b, sqlBody('UPDATE "changed" SET "name" = 0'), emptyData],
+    [0x0b, sqlBody('SELECT MIN("id"), MAX("id") FROM "changed"'), boundsData(5, 5)],
+    [0x0b, sqlBody('UPDATE "changed" SET "name" = 0 WHERE "id" >= 5'), emptyData],
     [0x0a, callBody('box.space.changed:format', changedFormatArgs(2)), emptyData],
+    [0x0a, callBody('box.schema.space.create', createArgs('signed')), emptyData],
+    [0x0a, callBody('box.space.signed:format', emptyArgs), signedOldFormat],
+    [0x0a, callBody('box.space.signed:format', signedFormatArgs(1)), emptyData],
+    [0x0b, sqlBody('SELECT MIN("id"), MAX("id") FROM "signed"'), boundsData(-2, 20001)],
+    [0x0b, sqlBody('UPDATE "signed" SET "value" = \'\' WHERE "id" >= -2 AND "id" < 19998'), emptyData],
+    [0x0b, sqlBody('UPDATE "signed" SET "value" = \'\' WHERE "id" >= 19998'), emptyData],
+    [0x0a, callBody('box.space.signed:format', signedFormatArgs(2)), emptyData],
+    [0x0a, callBody('box.schema.space.create', createArgs('idchanged')), emptyData],
+    [0x0a, callBody('box.space.idchanged:format', emptyArgs), idChangedOldFormat],
+    [0x0a, callBody('box.space.idchanged:format', idChangedFormatArgs(0)), emptyData],
+    [0x0b, sqlBody('UPDATE "idchanged" SET "id" = 0, "value" = \'\''), emptyData],
+    [0x0a, callBody('box.space.idchanged:format', idChangedFormatArgs(2)), emptyData],
+    [0x0a, callBody('box.schema.space.create', createArgs('idrenamed')), emptyData],
+    [0x0a, callBody('box.space.idrenamed:format', emptyArgs), idRenamedOldFormat],
+    [0x0a, callBody('box.space.idrenamed:format', idRenamedFormatArgs(1)), emptyData],
+    [0x0b, sqlBody('UPDATE "idrenamed" SET "value" = \'\''), emptyData],
+    [0x0a, callBody('box.space.idrenamed:format', idRenamedFormatArgs(2)), emptyData],
     [0x0a, callBody('box.space.songs:format', emptyArgs), migratedFormat],
     [0x0a, callBody('box.space.fresh:format', emptyArgs), migratedFormat],
     [0x0a, callBody('box.space.changed:format', emptyArgs), changedFormat],
+    [0x0a, callBody('box.space.signed:format', emptyArgs), signedFormat],
+    [0x0a, callBody('box.space.idchanged:format', emptyArgs), idChangedFormat],
+    [0x0a, callBody('box.space.idrenamed:format', emptyArgs), idRenamedFormat],
     [0x0a, callBody('box.space.songs:format', emptyArgs), migratedFormat],
     [0x0a, callBody('box.space.songs:format', emptyArgs), migratedFormat],
   ];

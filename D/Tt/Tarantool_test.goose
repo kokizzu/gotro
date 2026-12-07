@@ -169,8 +169,10 @@ fn main() {
     var old_fields = A::NewStringList();
     A::StringListPush(old_fields, "id");
     A::StringListPush(old_fields, "unsigned");
-    let append_update, append_first, append_update_ok = Tt::TarantoolSchemaMigrationDefaults("songs", schema_fields, old_fields, 1);
-    assert(append_update_ok && append_first == 1 && append_update == "UPDATE \"songs\" SET \"age\" = 0");
+    let append_assignments, append_first, append_update_ok = Tt::TarantoolSchemaMigrationDefaults(schema_fields, old_fields, 1);
+    let append_update = Tt::TarantoolSchemaUpdateQuery("songs", append_assignments, "", "", "");
+    assert(append_update_ok && append_first == 1 && append_assignments == "\"age\" = 0");
+    assert(append_update == "UPDATE \"songs\" SET \"age\" = 0");
     const changed_schema_fields: const Tt::TarantoolSchemaField[3] = [
         Tt::TarantoolSchemaField { name: "id", type_name: "unsigned" },
         Tt::TarantoolSchemaField { name: "name", type_name: "integer" },
@@ -183,15 +185,19 @@ fn main() {
     A::StringListPush(old_changed_fields, "string");
     A::StringListPush(old_changed_fields, "age");
     A::StringListPush(old_changed_fields, "integer");
-    let type_update, type_first, type_update_ok = Tt::TarantoolSchemaMigrationDefaults("songs", changed_schema_fields, old_changed_fields, 3);
-    assert(type_update_ok && type_first == 1 && type_update == "UPDATE \"songs\" SET \"name\" = 0");
+    let type_assignments, type_first, type_update_ok = Tt::TarantoolSchemaMigrationDefaults(changed_schema_fields, old_changed_fields, 3);
+    let type_update = Tt::TarantoolSchemaUpdateQuery("songs", type_assignments, "", "", "");
+    assert(type_update_ok && type_first == 1 && type_assignments == "\"name\" = 0");
+    assert(type_update == "UPDATE \"songs\" SET \"name\" = 0");
     assert(Tt::TarantoolSchemaMigrationFormatArgs(changed_schema_fields, old_changed_fields, 3) ==
         "\x91\x93\x82\xA4name\xA2id\xA4type\xA8unsigned\x83\xA4name\xA4name\xA4type\xA7integer\xABis_nullable\xC3\x82\xA4name\xA3age\xA4type\xA7integer");
     const shorter_fields: const Tt::TarantoolSchemaField[1] = [
         Tt::TarantoolSchemaField { name: "id", type_name: "unsigned" },
     ];
-    let removal_update, removal_first, removal_update_ok = Tt::TarantoolSchemaMigrationDefaults("songs", shorter_fields, old_changed_fields, 3);
-    assert(removal_update_ok && removal_first == 1 && removal_update.len == 0);
+    let removal_assignments, removal_first, removal_update_ok = Tt::TarantoolSchemaMigrationDefaults(shorter_fields, old_changed_fields, 3);
+    assert(removal_update_ok && removal_first == 1 && removal_assignments.len == 0);
+    assert(Tt::TarantoolSchemaUpdateQuery("songs", type_assignments, "id", "1", "20001") ==
+        "UPDATE \"songs\" SET \"name\" = 0 WHERE \"id\" >= 1 AND \"id\" < 20001");
     assert(Tt::TarantoolQuoteIdentifier("a\"b") == "\"a\"\"b\"");
 
     print("Gotro Goose Tarantool MessagePack tests: ok");
