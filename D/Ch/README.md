@@ -48,10 +48,11 @@ columns as compact JSON. Unnamed tuples become JSON arrays; named tuples become
 JSON objects. Tuple fields may use supported scalar types, including nullable
 fields. Array elements and Map values may be signed or unsigned integers,
 booleans, `Float32`, `Float64`, `UUID`, `String`, or `FixedString`. `Date` and `Date32`
-array elements are also supported and emitted as ISO date strings. `DateTime`
+array elements and map values are also supported and emitted as ISO date strings. `DateTime`
 and `DateTime64` array elements use ISO date-time text with the declared
 fractional scale when the type explicitly specifies UTC or its timezone is
-omitted and the server reports UTC. Nullable array elements and map values are
+omitted and the server reports UTC; map values are supported when UTC is
+explicit in the type. Nullable array elements and map values are
 emitted as JSON `null`. Map keys (`K`) may be `String`,
 `FixedString`, UUID, or signed/unsigned integers from 8 through 64 bits; integer
 keys are emitted as JSON object strings and UUID keys use canonical lowercase

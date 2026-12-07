@@ -1541,7 +1541,9 @@ fn clickhouse_native_map_json_types(column_type: const u8[:]) -> const u8[:], co
     if effective_value == "Int8" || effective_value == "Int16" || effective_value == "Int32" || effective_value == "Int64"
         || effective_value == "UInt8" || effective_value == "UInt16" || effective_value == "UInt32" || effective_value == "UInt64"
         || effective_value == "Bool" || effective_value == "Float32" || effective_value == "Float64"
-        || effective_value == "String" || effective_value == "UUID" { return key_type, value_type; }
+        || effective_value == "String" || effective_value == "UUID"
+        || effective_value == "Date" || effective_value == "Date32"
+        || clickhouse_native_datetime_type_is_utc(effective_value, false) { return key_type, value_type; }
     let _, decimal_width = clickhouse_native_decimal_layout(effective_value);
     if decimal_width > 0 { return key_type, value_type; }
     if clickhouse_native_fixed_string_width(effective_value) > 0 { return key_type, value_type; }

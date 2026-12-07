@@ -28,7 +28,7 @@ fn main() {
     let query_error = Native::ClickHouseNativeQuery(client, "SELECT id, name FROM test", result);
     assert(query_error.code == 0);
     assert(result.rows == 2);
-    assert(Native::ClickHouseNativeResultColumnCount(result) == 48);
+    assert(Native::ClickHouseNativeResultColumnCount(result) == 51);
     assert(Native::ClickHouseNativeResultColumnName(result, 0) == "id");
     assert(Native::ClickHouseNativeResultColumnType(result, 0) == "UInt64");
     assert(Native::ClickHouseNativeResultColumnName(result, 1) == "name");
@@ -125,6 +125,12 @@ fn main() {
     assert(Native::ClickHouseNativeResultColumnType(result, 46) == "Tuple(`delta-id` Int32, label String)");
     assert(Native::ClickHouseNativeResultColumnName(result, 47) == "nullable_tuple_value");
     assert(Native::ClickHouseNativeResultColumnType(result, 47) == "Tuple(Int32, Nullable(String))");
+    assert(Native::ClickHouseNativeResultColumnName(result, 48) == "date_mapping");
+    assert(Native::ClickHouseNativeResultColumnType(result, 48) == "Map(String, Date)");
+    assert(Native::ClickHouseNativeResultColumnName(result, 49) == "nullable_date32_mapping");
+    assert(Native::ClickHouseNativeResultColumnType(result, 49) == "Map(String, Nullable(Date32))");
+    assert(Native::ClickHouseNativeResultColumnName(result, 50) == "utc_time_mapping");
+    assert(Native::ClickHouseNativeResultColumnType(result, 50) == "Map(String, Nullable(DateTime64(3, 'UTC')))");
 
     let first_id, first_id_ok = Native::ClickHouseNativeResultUInt64(result, 0, 0);
     let second_id, second_id_ok = Native::ClickHouseNativeResultUInt64(result, 0, 1);
@@ -184,6 +190,12 @@ fn main() {
     let second_named_tuple, second_named_tuple_ok = Native::ClickHouseNativeResultJson(result, 46, 1);
     let first_nullable_tuple, first_nullable_tuple_ok = Native::ClickHouseNativeResultJson(result, 47, 0);
     let second_nullable_tuple, second_nullable_tuple_ok = Native::ClickHouseNativeResultJson(result, 47, 1);
+    let first_date_mapping, first_date_mapping_ok = Native::ClickHouseNativeResultJson(result, 48, 0);
+    let second_date_mapping, second_date_mapping_ok = Native::ClickHouseNativeResultJson(result, 48, 1);
+    let first_nullable_date32_mapping, first_nullable_date32_mapping_ok = Native::ClickHouseNativeResultJson(result, 49, 0);
+    let second_nullable_date32_mapping, second_nullable_date32_mapping_ok = Native::ClickHouseNativeResultJson(result, 49, 1);
+    let first_utc_time_mapping, first_utc_time_mapping_ok = Native::ClickHouseNativeResultJson(result, 50, 0);
+    let second_utc_time_mapping, second_utc_time_mapping_ok = Native::ClickHouseNativeResultJson(result, 50, 1);
     let _, wrong_numbers_type_ok = Native::ClickHouseNativeResultJson(result, 0, 0);
     assert(first_numbers_ok && first_numbers == "[-7,null,8]");
     assert(second_numbers_ok && second_numbers == "[]");
@@ -237,6 +249,12 @@ fn main() {
     assert(second_named_tuple_ok && second_named_tuple == "{\"delta-id\":1,\"label\":\"second\"}");
     assert(first_nullable_tuple_ok && first_nullable_tuple == "[-7,null]");
     assert(second_nullable_tuple_ok && second_nullable_tuple == "[1,\"present\"]");
+    assert(first_date_mapping_ok && first_date_mapping == "{\"epoch\":\"2024-10-04\",\"next\":\"2024-10-05\"}");
+    assert(second_date_mapping_ok && second_date_mapping == "{}");
+    assert(first_nullable_date32_mapping_ok && first_nullable_date32_mapping == "{\"epoch\":\"1969-12-31\",\"missing\":null}");
+    assert(second_nullable_date32_mapping_ok && second_nullable_date32_mapping == "{\"tomorrow\":\"1970-01-02\"}");
+    assert(first_utc_time_mapping_ok && first_utc_time_mapping == "{\"epoch\":\"1970-01-01 00:00:00.000\",\"missing\":null}");
+    assert(second_utc_time_mapping_ok && second_utc_time_mapping == "{}");
     let first_delta, first_delta_ok = Native::ClickHouseNativeResultInt64(result, 2, 0);
     let second_delta, second_delta_ok = Native::ClickHouseNativeResultInt64(result, 2, 1);
     assert(first_delta_ok && first_delta == -5 && second_delta_ok && second_delta == 123);

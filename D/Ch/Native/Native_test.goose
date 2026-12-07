@@ -231,6 +231,10 @@ fn main() {
     let nullable_string_map_kind, nullable_string_map_width = Native::clickhouse_native_cell_layout("Map(String, Nullable(String))");
     let float32_map_kind, float32_map_width = Native::clickhouse_native_cell_layout("Map(String, Float32)");
     let nullable_float_map_kind, nullable_float_map_width = Native::clickhouse_native_cell_layout("Map(String, Nullable(Float64))");
+    let date_map_kind, date_map_width = Native::clickhouse_native_cell_layout("Map(String, Date)");
+    let nullable_date32_map_kind, nullable_date32_map_width = Native::clickhouse_native_cell_layout("Map(String, Nullable(Date32))");
+    let nullable_utc_datetime64_map_kind, nullable_utc_datetime64_map_width =
+        Native::clickhouse_native_cell_layout("Map(String, Nullable(DateTime64(3, 'UTC')))");
     let decimal32_map_kind, decimal32_map_width = Native::clickhouse_native_cell_layout("Map(String, Decimal32(2))");
     let decimal64_map_kind, decimal64_map_width = Native::clickhouse_native_cell_layout("Map(String, Decimal64(4))");
     let decimal128_map_kind, decimal128_map_width = Native::clickhouse_native_cell_layout("Map(String, Decimal128(4))");
@@ -272,6 +276,9 @@ fn main() {
     assert(nullable_string_map_kind == Native::ClickHouseNativeCellJson && nullable_string_map_width == 0);
     assert(float32_map_kind == Native::ClickHouseNativeCellJson && float32_map_width == 0);
     assert(nullable_float_map_kind == Native::ClickHouseNativeCellJson && nullable_float_map_width == 0);
+    assert(date_map_kind == Native::ClickHouseNativeCellJson && date_map_width == 0);
+    assert(nullable_date32_map_kind == Native::ClickHouseNativeCellJson && nullable_date32_map_width == 0);
+    assert(nullable_utc_datetime64_map_kind == Native::ClickHouseNativeCellJson && nullable_utc_datetime64_map_width == 0);
     assert(decimal32_map_kind == Native::ClickHouseNativeCellJson && decimal32_map_width == 0);
     assert(decimal64_map_kind == Native::ClickHouseNativeCellJson && decimal64_map_width == 0);
     assert(decimal128_map_kind == Native::ClickHouseNativeCellJson && decimal128_map_width == 0);

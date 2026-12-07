@@ -798,7 +798,7 @@ async function runClickHouseIntegration() {
   const dataBlock = (ids, names, deltas, wide, active, rates, fixed, dates, dates32, times, times64, nullableFlags, nullableValues, amount32, amount64, decimalFlags, decimalValues, amount128, amount256, nullable128Flags, nullable128Values, nullableDateFlags, nullableDates, int32Arrays, stringArrays, uint64Arrays, boolArrays, fixedStringArrays, intMaps, nullableStringMaps, float32Arrays, nullableFloat64Arrays, float32Maps, nullableFloat64Maps, decimal32Arrays, nullableDecimal256Maps, integerStringMaps, unsignedStringMaps, nestedArrays = ids.map(() => []), dateArrays = ids.map(() => []), nullableDate32Arrays = ids.map(() => []), utcDateTimeArrays = ids.map(() => []), nullableUtcDateTime64Arrays = ids.map(() => []), deepNestedArrays = ids.map(() => []), uuidValues = ids.map((id) => Number(id) === 42 ? uuidA : uuidB), uuidArrays = ids.map((id) => Number(id) === 42 ? [uuidA, null, uuidB] : []), uuidMaps = ids.map((id) => Number(id) === 42 ? [[uuidA, uuidB], [uuidB, null]] : []), fourDeepNestedArrays = ids.map((id) => Number(id) === 42 ? [[[[1, null], []], [[-3, 4]]], [[[5]]]] : []), fiveDeepNestedArrays = ids.map((id) => Number(id) === 42 ? [[[[[1, null], []]], [[[-3, 4]]]], [[[[5]]]]] : [])) => [
     1, // Data packet
     1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, // block info
-    48, ids.length,
+    51, ids.length,
     ...chString('id'), ...chString('UInt64'), 0,
     ...ids.flatMap(uint64LE),
     ...chString('name'), ...chString('String'), 0,
@@ -949,6 +949,20 @@ async function runClickHouseIntegration() {
     ...ids.flatMap((id) => int32LE(Number(id) === 42 ? -7 : 1)),
     ...ids.map((id) => Number(id) === 42 ? 1 : 0),
     ...ids.flatMap((id) => chString(Number(id) === 42 ? '' : 'present')),
+    ...chString('date_mapping'), ...chString('Map(String, Date)'), 0,
+    ...arrayOffsets([Number(ids[0]) === 42 ? ['epoch', 'next'] : []]),
+    ...(Number(ids[0]) === 42 ? ['epoch', 'next'] : []).flatMap(chString),
+    ...(Number(ids[0]) === 42 ? [20000, 20001] : []).flatMap(uint16LE),
+    ...chString('nullable_date32_mapping'), ...chString('Map(String, Nullable(Date32))'), 0,
+    ...arrayOffsets([Number(ids[0]) === 42 ? ['epoch', 'missing'] : ['tomorrow']]),
+    ...(Number(ids[0]) === 42 ? ['epoch', 'missing'] : ['tomorrow']).flatMap(chString),
+    ...(Number(ids[0]) === 42 ? [0, 1] : [0]),
+    ...(Number(ids[0]) === 42 ? [-1, 0] : [1]).flatMap(int32LE),
+    ...chString('utc_time_mapping'), ...chString("Map(String, Nullable(DateTime64(3, 'UTC')))"), 0,
+    ...arrayOffsets([Number(ids[0]) === 42 ? ['epoch', 'missing'] : []]),
+    ...(Number(ids[0]) === 42 ? ['epoch', 'missing'] : []).flatMap(chString),
+    ...(Number(ids[0]) === 42 ? [0, 1] : []),
+    ...(Number(ids[0]) === 42 ? [0, 0] : []).flatMap(int64LE),
   ];
   const block = [
     ...dataBlock([42], ['a'], [-5], ['-5000000000'], [1], [1.5], [[0x41, 0, 0, 0]], [20000], [-5], [1700000000], [1700000000123], [1], [0], [-1234], [-12345678901234], [1], [0], ['123456789012345678901234567890123456'], ['123456789012345678901234567890123456789012345678901234567890'], [1], ['0'], [1], [0], [[-7, null, 8]], [['line\none', 'quote"']], [[0n, 18446744073709551615n]], [[true, false]], [['ABCD', 'WXYZ']], [[['a', 1], ['quote"', 2]]], [[['x', 'yes'], ['nil', null]]], [[0.1, -2.25, 1000000]], [[1.5, null, -0.5]], [[['half', -0.125], ['million', 1000000]]], [[['yes', 1.25], ['nil', null]]], [[-12345, 7]], [[['max', 1234567890123456789012345678901234567890123456789012345678901234567890n], ['nil', null]]], [[[-2, 'negative'], [1, 'one']]], [[[18446744073709551615n, 'max'], [0n, 'zero']]], [[[1, null], [], [-3, 4]]], [[20000, 20001]], [[-1, null, 1]], [[1700000000, 1700000001]], [[1700000000123, null, -500]], [[[[1, null], [], [-3, 4]], [[5]]]]),
