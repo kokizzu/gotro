@@ -1721,6 +1721,8 @@ if (operation === 'version') {
       invoke(['run', file]);
     }
   }
+} else if (operation === 'benchmark-z') {
+  invoke(['run', 'Z/ZTemplate_benchmark.goose']);
 } else if (operation === 'test-integration') {
   await runTarantoolIntegration();
   if ((process.exitCode ?? 0) !== 0) process.exit(process.exitCode);
@@ -1742,5 +1744,5 @@ if (operation === 'version') {
   if ((process.exitCode ?? 0) !== 0) process.exit(process.exitCode);
   runGooseCryptoInteroperability();
 } else {
-  throw new Error('Usage: make goose-version | goose-fetch | goose-check | goose-test | goose-test-integration | goose-format | goose-format-check');
+  throw new Error('Usage: make goose-version | goose-fetch | goose-check | goose-test | goose-test-integration | goose-format | goose-format-check | benchmark-z-template');
 }

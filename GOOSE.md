@@ -322,11 +322,25 @@ provides the metadata lookup because the Goose standard `os` API does not yet
 expose file timestamps. Parsed literal/key spans are cached and reused across
 renders.
 `print_debug` reports missing and unused parameter names through `L::Print`.
-On this Linux machine with Goose v2026.5 JIT, a warm 2,000-iteration run over
-a 32-marker template measured about 7.87 µs/render for the previous marker scan
-and 4.78 µs/render for cached spans. For file-backed rendering, read+scan was
-12.19 µs/render versus 6.10 µs/render with the mtime check and cache. These are
-single-run local measurements, not portable performance guarantees.
+The matched Go/Goose benchmark uses the same 32 markers, one-character values,
+and 65-byte output, with setup outside the timed loop. It measures warmed
+in-memory chains, file chains without auto-refresh, and file chains with
+auto-refresh while the mtime stays unchanged. In a 2026-12-07 run on Linux/amd64
+with an AMD Ryzen 9 5950X, Go's five 300 ms samples and Goose v2026.5 JIT's five 100,000-render
+samples had these medians:
+
+| Mode | Go ns/render (B/op, allocs/op) | Goose JIT ns/render | Goose vs Go |
+| --- | ---: | ---: | ---: |
+| In-memory | 3,959 (3,784 B, 43) | 4,912 | 1.24× |
+| File, refresh disabled | 3,886 (3,784 B, 43) | 4,490 | 1.16× |
+| File, refresh enabled, mtime unchanged | 6,054 (4,248 B, 49) | 5,970 | 0.99× |
+
+So the file auto-refresh path was not multiple times slower in this run. Both
+implementations check the mtime for every auto-refresh render and reread and
+reparse only after a change. Goose's no-refresh paths were 16–24% slower here;
+the Goose runner does not report allocation counts. Reproduce with
+`make benchmark-z-template`. These are local measurements, not general
+performance guarantees.
 
 `A::StringList` stores length-prefixed UTF-8 byte strings in one growable byte
 buffer because Goose does not allow nested growable arrays. The Go APIs and

@@ -1,4 +1,5 @@
-.PHONY: verify-tarantool-stack verify-core verify-goose-port verify-dependency-security status-changed-files commit-push pullpush goose-version goose-fetch goose-check goose-test goose-test-integration goose-format goose-format-check goose-repo-state goose-fetch-primary goose-publish-check goose-stage goose-review goose-commit goose-push
+.PHONY: verify-tarantool-stack verify-core verify-goose-port verify-dependency-security status-changed-files commit-push pullpush goose-version goose-fetch goose-check goose-test goose-test-integration goose-format goose-format-check goose-repo-state goose-fetch-primary goose-publish-check goose-stage goose-review goose-commit goose-push benchmark-z-go benchmark-z-goose benchmark-z-template
+.NOTPARALLEL: benchmark-z-template
 
 verify-tarantool-stack:
 	bash ./scripts/verify-tarantool-stack.sh
@@ -9,6 +10,7 @@ verify-core:
 verify-goose-port:
 	bash ./scripts/verify-goose-port.sh
 
+# Goose port checks and benchmarks.
 goose-version:
 	node scripts/goose.mjs version
 
@@ -20,6 +22,14 @@ goose-check: goose-fetch
 
 goose-test: goose-fetch
 	node scripts/goose.mjs test
+
+benchmark-z-go:
+	go test Z/ZTemplate.go Z/ZTemplate_bench_test.go -run '^$$' -bench 'BenchmarkGoZTemplate32' -benchmem -benchtime=300ms -count=5
+
+benchmark-z-goose: goose-fetch
+	node scripts/goose.mjs benchmark-z
+
+benchmark-z-template: benchmark-z-go benchmark-z-goose
 
 goose-test-integration: goose-fetch
 	node scripts/goose.mjs test-integration
