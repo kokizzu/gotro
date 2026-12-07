@@ -344,9 +344,11 @@ non-string entries, malformed input, and trailing data.
 `S::JsonAsStrIntMap`, `JsonAsStrFloatMap`, and `JsonAsStrBoolMap` read typed
 primitive-valued objects, with matching `JsonTo...` convenience wrappers.
 They validate every value before constructing the result, decode escaped keys,
-and use the same caller-owned arena for returned key slices. The standard JSON
-parser cannot preserve an unsigned integer above `i64` exactly, so there is no
-`u64` JSON map reader; encode such identifiers as JSON strings.
+and use the same caller-owned arena for returned key slices. `JsonAsStrUIntMap`
+reads unsigned integer tokens directly from the source to preserve the full
+`u64` range; the generic JSON tree still represents integers above `i64` as
+`f64`. W2's generated JSON binders do not support unsigned maps, so encode those
+identifiers as strings when binding through W2.
 
 `S::MsgpAsStrIntMap`, `MsgpAsStrUIntMap`, `MsgpAsStrFloatMap`, and
 `MsgpAsStrBoolMap` decode strict string-keyed maps with those primitive values.
