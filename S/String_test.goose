@@ -541,6 +541,47 @@ fn main() {
     let wide_value, wide_value_ok = S::MsgpTreeAsUInt(writer_tree, wide_node);
     assert(wide_node_ok && wide_value_ok && wide_value == 18446744073709551615);
 
+    var json_msgpack: u8[>..] = [];
+    S::MsgpAppendMapHeader(json_msgpack, 3);
+    S::MsgpAppendString(json_msgpack, "quote\"");
+    S::MsgpAppendString(json_msgpack, "line\nslash\\");
+    S::MsgpAppendString(json_msgpack, "bytes");
+    S::MsgpAppendArrayHeader(json_msgpack, 3);
+    S::MsgpAppendBinary(json_msgpack, "\x00\xFF");
+    S::MsgpAppendUInt(json_msgpack, 18446744073709551615);
+    S::MsgpAppendFloat64(json_msgpack, 1.5);
+    S::MsgpAppendString(json_msgpack, "nested");
+    S::MsgpAppendMapHeader(json_msgpack, 2);
+    S::MsgpAppendString(json_msgpack, "ok");
+    S::MsgpAppendBool(json_msgpack, true);
+    S::MsgpAppendString(json_msgpack, "nil");
+    S::MsgpAppendNil(json_msgpack);
+    let json_msgpack_tree, json_msgpack_tree_ok = S::MsgpDecodeTree(json_msgpack);
+    let converted_msgpack_json, converted_msgpack_json_ok = S::MsgpTreeToJson(json_msgpack_tree);
+    assert(json_msgpack_tree_ok && converted_msgpack_json_ok);
+    assert(converted_msgpack_json == "{\"quote\\\"\":\"line\\nslash\\\\\",\"bytes\":[\"AP8=\",18446744073709551615,1.5],\"nested\":{\"ok\":true,\"nil\":null}}");
+    var converted_json_tree = S::JsonTree { .. };
+    assert(S::JsonParseTree(converted_json_tree, converted_msgpack_json));
+    let converted_bytes = S::JsonTreeMember(S::JsonTreeRoot(converted_json_tree), "bytes");
+    assert(S::JsonTreeCount(converted_bytes) == 3);
+
+    var integer_key_msgpack: u8[>..] = [];
+    S::MsgpAppendMapHeader(integer_key_msgpack, 1);
+    S::MsgpAppendInt(integer_key_msgpack, 1);
+    S::MsgpAppendString(integer_key_msgpack, "value");
+    let integer_key_tree, integer_key_tree_ok = S::MsgpDecodeTree(integer_key_msgpack);
+    let _, integer_key_json_ok = S::MsgpTreeToJson(integer_key_tree);
+    assert(integer_key_tree_ok && !integer_key_json_ok);
+    let extension_tree, extension_tree_ok = S::MsgpDecodeTree("\xD4\x01\xAA");
+    let _, extension_json_ok = S::MsgpTreeToJson(extension_tree);
+    assert(extension_tree_ok && !extension_json_ok);
+    let nonfinite_tree, nonfinite_tree_ok = S::MsgpDecodeTree("\xCB\x7F\xF0\x00\x00\x00\x00\x00\x00");
+    let _, nonfinite_json_ok = S::MsgpTreeToJson(nonfinite_tree);
+    assert(nonfinite_tree_ok && !nonfinite_json_ok);
+    let invalid_utf8_tree, invalid_utf8_tree_ok = S::MsgpDecodeTree("\xA1\xFF");
+    let _, invalid_utf8_json_ok = S::MsgpTreeToJson(invalid_utf8_tree);
+    assert(invalid_utf8_tree_ok && !invalid_utf8_json_ok);
+
     let tree_msgpack: u8[31] = [
         0x83,
         0xA4, 'n', 'a', 'm', 'e', 0xA3, 'A', 'd', 'a',

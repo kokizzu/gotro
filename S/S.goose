@@ -1503,6 +1503,131 @@ fn MsgpTreeIsNil(tree: MsgpTree&, node_index: i64) -> bool {
     return ok && value.kind == MSGP_NIL;
 }
 
+// MsgpTreeToJson serializes a MessagePack tree when every value can be
+// represented by JSON. Binary payloads use Go's JSON []byte convention and
+// become base64 strings. Non-string map keys, extensions, non-finite floats,
+// and invalid UTF-8 strings are rejected instead of producing invalid JSON.
+fn MsgpTreeToJson(tree: MsgpTree&) -> u8[>..], bool {
+    let root, ok = MsgpTreeRoot(tree);
+    if !ok { return [], false; }
+    var output: u8[>..] = [];
+    if !msgp_tree_append_json(tree, root, output, 0) { return [], false; }
+    return output, true;
+}
+
+recursive fn msgp_tree_append_json(tree: MsgpTree&, node_index: i64, output: u8[>..]&, depth: i64) -> bool {
+    if depth > 64 { return false; }
+    let value, value_ok = MsgpTreeValue(tree, node_index);
+    if !value_ok { return false; }
+
+    if value.kind == MSGP_NIL {
+        output.append("null");
+    } else if value.kind == MSGP_BOOL {
+        json::format_bool(output, value.boolean);
+    } else if value.kind == MSGP_INT {
+        json::format_int(output, value.signed);
+    } else if value.kind == MSGP_UINT {
+        format_uint(output, value.unsigned);
+    } else if value.kind == MSGP_FLOAT {
+        if value.floating != value.floating
+            || value.floating > 1.7976931348623157e308
+            || value.floating < -1.7976931348623157e308 { return false; }
+        json::format_number(output, value.floating);
+    } else if value.kind == MSGP_STRING {
+        let text, text_ok = msgp_tree_json_text(tree, value);
+        if !text_ok || !msgp_json_utf8_valid(text) { return false; }
+        json::format_string(output, text);
+    } else if value.kind == MSGP_BINARY {
+        let bytes, bytes_ok = msgp_tree_json_text(tree, value);
+        if !bytes_ok { return false; }
+        var encoded: u8[>..] = [];
+        base64::encode(encoded, bytes);
+        json::format_string(output, encoded);
+    } else if value.kind == MSGP_ARRAY {
+        if value.count < 0 || value.count > tree.nodes.len
+            || tree.nodes[node_index].child_count != value.count { return false; }
+        output.push('[');
+        for index in value.count {
+            if index > 0 { output.push(','); }
+            let child, child_ok = MsgpTreeChild(tree, node_index, index);
+            if !child_ok || !msgp_tree_append_json(tree, child, output, depth + 1) { return false; }
+        }
+        output.push(']');
+    } else if value.kind == MSGP_MAP {
+        if value.count < 0 || value.count > tree.nodes.len / 2
+            || tree.nodes[node_index].child_count != value.count * 2 { return false; }
+        output.push('{');
+        for index in value.count {
+            if index > 0 { output.push(','); }
+            let key_index, key_ok = MsgpTreeChild(tree, node_index, index * 2);
+            let value_index, item_ok = MsgpTreeChild(tree, node_index, index * 2 + 1);
+            if !key_ok || !item_ok { return false; }
+            let key, key_value_ok = MsgpTreeValue(tree, key_index);
+            if !key_value_ok || key.kind != MSGP_STRING { return false; }
+            let key_text, key_text_ok = msgp_tree_json_text(tree, key);
+            if !key_text_ok || !msgp_json_utf8_valid(key_text) { return false; }
+            json::format_key(output, key_text);
+            if !msgp_tree_append_json(tree, value_index, output, depth + 1) { return false; }
+        }
+        output.push('}');
+    } else {
+        return false;
+    }
+    return true;
+}
+
+fn msgp_tree_json_text(tree: MsgpTree&, value: MsgpValue) -> const u8[:], bool {
+    if value.bytes_start < 0 || value.bytes_len < 0 || value.bytes_start > tree.source.len
+        || value.bytes_len > tree.source.len - value.bytes_start { return "", false; }
+    return tree.source[value.bytes_start..value.bytes_start + value.bytes_len], true;
+}
+
+fn msgp_json_utf8_valid(text: const u8[:]) -> bool {
+    var offset = 0;
+    while offset < text.len {
+        let first = text[offset];
+        if first <= 0x7F { offset++; }
+        else if first >= 0xC2 && first <= 0xDF {
+            if offset + 1 >= text.len || !msgp_json_utf8_continuation(text[offset + 1]) { return false; }
+            offset += 2;
+        } else if first == 0xE0 {
+            if offset + 2 >= text.len || text[offset + 1] < 0xA0 || text[offset + 1] > 0xBF
+                || !msgp_json_utf8_continuation(text[offset + 2]) { return false; }
+            offset += 3;
+        } else if (first >= 0xE1 && first <= 0xEC) || (first >= 0xEE && first <= 0xEF) {
+            if offset + 2 >= text.len || !msgp_json_utf8_continuation(text[offset + 1])
+                || !msgp_json_utf8_continuation(text[offset + 2]) { return false; }
+            offset += 3;
+        } else if first == 0xED {
+            if offset + 2 >= text.len || text[offset + 1] < 0x80 || text[offset + 1] > 0x9F
+                || !msgp_json_utf8_continuation(text[offset + 2]) { return false; }
+            offset += 3;
+        } else if first == 0xF0 {
+            if offset + 3 >= text.len || text[offset + 1] < 0x90 || text[offset + 1] > 0xBF
+                || !msgp_json_utf8_continuation(text[offset + 2])
+                || !msgp_json_utf8_continuation(text[offset + 3]) { return false; }
+            offset += 4;
+        } else if first >= 0xF1 && first <= 0xF3 {
+            if offset + 3 >= text.len || !msgp_json_utf8_continuation(text[offset + 1])
+                || !msgp_json_utf8_continuation(text[offset + 2])
+                || !msgp_json_utf8_continuation(text[offset + 3]) { return false; }
+            offset += 4;
+        } else if first == 0xF4 {
+            if offset + 3 >= text.len || text[offset + 1] < 0x80 || text[offset + 1] > 0x8F
+                || !msgp_json_utf8_continuation(text[offset + 2])
+                || !msgp_json_utf8_continuation(text[offset + 3]) { return false; }
+            offset += 4;
+        } else {
+            return false;
+        }
+    }
+    return true;
+}
+
+fn msgp_json_utf8_continuation(value: u8) -> bool {
+    return value >= 0x80 && value <= 0xBF;
+}
+
 recursive fn msgp_tree_append(text: const u8[:], offset: i64, depth: i64, nodes: MsgpNode[>..]&) -> i64, bool {
     if depth > 64 || nodes.len >= 1000000 { return offset, false; }
     let value, valid = MsgpReadValue(text, offset);
