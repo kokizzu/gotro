@@ -559,6 +559,9 @@ fn main() {
     S::MsgpAppendExtension(encoded_msgpack, 5, "\xAA\xBB");
     S::MsgpAppendString(encoded_msgpack, "wide");
     S::MsgpAppendUInt(encoded_msgpack, 18446744073709551615);
+    var float32_msgpack: u8[>..] = [];
+    S::MsgpAppendFloat32(float32_msgpack, 1.5);
+    assert(float32_msgpack == "\xCA\x3F\xC0\x00\x00");
     let writer_tree, writer_tree_ok = S::MsgpDecodeTree(encoded_msgpack);
     assert(writer_tree_ok && writer_tree.nodes.len == 12);
     let answer_node, answer_node_ok = S::MsgpTreeMapValue(writer_tree, 0, "answer");

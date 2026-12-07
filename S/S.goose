@@ -2447,6 +2447,11 @@ fn MsgpAppendUInt(out: u8[>..]&, value: u64) {
     A::msgpack_uint(out, value);
 }
 
+fn MsgpAppendFloat32(out: u8[>..]&, value: f32) {
+    out.push(0xCA);
+    binary::write_f32be(out, value);
+}
+
 fn MsgpAppendFloat64(out: u8[>..]&, value: f64) {
     out.push(0xCB);
     binary::write_f64be(out, value);
