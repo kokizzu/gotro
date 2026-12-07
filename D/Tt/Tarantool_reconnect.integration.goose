@@ -41,6 +41,21 @@ fn main() {
     assert(query_error.code == 0 && query_count == 1 && query_rows == 1);
     assert(query_id == 42 && query_text == "ok");
 
+    var bind_entries: Tt::TarantoolBindMapEntry[1] = [
+        Tt::TarantoolBindMapEntry { key: "id", value: Tt::TarantoolBindSigned(7) },
+    ];
+    var bind_maps: Tt::TarantoolBindMap[1] = [
+        Tt::TarantoolBindMap { entries: bind_entries },
+    ];
+    var typed_query_rows: i64 = 0;
+    let typed_query_count, typed_query_error = Tt::TarantoolQuerySQLWithMaps(client, "SELECT :id", bind_maps) { tree, row_index =>
+        let id_column, id_column_ok = Tt::TarantoolSQLResponseColumn(tree, row_index, 0);
+        let id_value, id_ok = S::MsgpTreeAsUInt(tree, id_column);
+        assert(id_column_ok && id_ok && id_value == 42);
+        typed_query_rows += 1;
+    };
+    assert(typed_query_error.code == 0 && typed_query_count == 1 && typed_query_rows == 1);
+
     let space = Tt::TarantoolSpaceID(16);
     let primary = Tt::TarantoolIndexID(0);
     let tuple = "\x91\x2A";

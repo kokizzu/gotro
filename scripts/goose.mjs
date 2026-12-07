@@ -78,6 +78,10 @@ async function runTarantoolIntegration() {
   const sockets = new Set();
   const greeting = Buffer.alloc(128, 0x20);
   const sqlResponseBody = Buffer.from([0x81, 0x30, 0x91, 0x92, 0x2A, 0xA2, 0x6F, 0x6B]);
+  const sqlRequestBodies = [
+    Buffer.from([0x82, 0x40, 0xA8, ...Buffer.from('SELECT ?'), 0x41, 0x91, 0x07]),
+    Buffer.from([0x82, 0x40, 0xAA, ...Buffer.from('SELECT :id'), 0x41, 0x91, 0x81, 0xA2, 0x69, 0x64, 0x07]),
+  ];
   const dmlRequests = [
     [0x01, [0x86, 0x14, 0x00, 0x13, 0x00, 0x12, 0x0A, 0x10, 0x10, 0x11, 0x00, 0x20, 0x91, 0x01]],
     [0x02, [0x82, 0x10, 0x10, 0x21, 0x91, 0x2A]],
@@ -137,9 +141,7 @@ async function runTarantoolIntegration() {
         }
         if (requestType === 0x0B) {
           const body = payload.subarray(9);
-          const query = Buffer.from('SELECT ?');
-          const bind = Buffer.from([0x41, 0x91, 0x07]);
-          if (!body.includes(query) || !body.includes(bind)) {
+          if (sqlCount >= sqlRequestBodies.length || !body.equals(sqlRequestBodies[sqlCount])) {
             socket.destroy();
             return;
           }
@@ -186,8 +188,8 @@ async function runTarantoolIntegration() {
     for (const socket of sockets) socket.destroy();
     await new Promise((resolve) => server.close(resolve));
   }
-  if (status !== 0 || attempts !== 5 || pingCount !== 3 || sqlCount !== 1 || dmlCount !== dmlRequests.length) {
-    if (status === 0) console.error(`Expected 5 Tarantool connections, 3 pings, 1 bound SQL query, and ${dmlRequests.length} CRUD requests; got ${attempts}, ${pingCount}, ${sqlCount}, and ${dmlCount}`);
+  if (status !== 0 || attempts !== 5 || pingCount !== 3 || sqlCount !== sqlRequestBodies.length || dmlCount !== dmlRequests.length) {
+    if (status === 0) console.error(`Expected 5 Tarantool connections, 3 pings, ${sqlRequestBodies.length} bound SQL queries, and ${dmlRequests.length} CRUD requests; got ${attempts}, ${pingCount}, ${sqlCount}, and ${dmlCount}`);
     process.exitCode = status || 1;
   }
 }

@@ -8,10 +8,8 @@ import S from "../../S";
 
 namespace Tt;
 
-// A blocking Tarantool binary-protocol connection. The first Goose version
-// deliberately returns the response body as MessagePack bytes: decoding the
-// Go driver's arbitrary any/map result types needs a separate dynamic-value
-// layer in S.
+// A blocking Tarantool binary-protocol connection. Response bodies stay
+// caller-owned MessagePack bytes and can be traversed with S::MsgpTree.
 root struct Client {
     socket:     http::Socket,
     host:       u8[>..] = [],
@@ -22,6 +20,69 @@ root struct Client {
     sync:       u64     = 0,
     connected:  bool    = false,
     closed:     bool    = false,
+}
+
+const TarantoolBindNil:     u8 = 0;
+const TarantoolBindBool:    u8 = 1;
+const TarantoolBindInt:     u8 = 2;
+const TarantoolBindUInt:    u8 = 3;
+const TarantoolBindFloat32: u8 = 4;
+const TarantoolBindFloat64: u8 = 5;
+const TarantoolBindString:  u8 = 6;
+const TarantoolBindBinary:  u8 = 7;
+
+// TarantoolBindValue is the explicit Goose equivalent of one scalar value in
+// Go's interface{}-backed SQL bind maps. Slices and nested maps use the raw
+// MessagePack API until their shape is specified by a typed caller model.
+struct TarantoolBindValue {
+    kind:           u8          = TarantoolBindNil,
+    boolean:        bool        = false,
+    signed_value:   i64         = 0,
+    unsigned_value: u64         = 0,
+    float32_value:  f32         = 0.0,
+    float64_value:  f64         = 0.0,
+    bytes_value:    const u8[:] = "",
+}
+
+struct TarantoolBindMapEntry {
+    key:   const u8[:],
+    value: TarantoolBindValue,
+}
+
+struct TarantoolBindMap {
+    entries: const TarantoolBindMapEntry[:],
+}
+
+fn TarantoolBindNull() -> TarantoolBindValue {
+    return TarantoolBindValue { kind: TarantoolBindNil };
+}
+
+fn TarantoolBindBoolean(value: bool) -> TarantoolBindValue {
+    return TarantoolBindValue { kind: TarantoolBindBool, boolean: value };
+}
+
+fn TarantoolBindSigned(value: i64) -> TarantoolBindValue {
+    return TarantoolBindValue { kind: TarantoolBindInt, signed_value: value };
+}
+
+fn TarantoolBindUnsigned(value: u64) -> TarantoolBindValue {
+    return TarantoolBindValue { kind: TarantoolBindUInt, unsigned_value: value };
+}
+
+fn TarantoolBindFloat(value: f64) -> TarantoolBindValue {
+    return TarantoolBindValue { kind: TarantoolBindFloat64, float64_value: value };
+}
+
+fn TarantoolBindFloat32Value(value: f32) -> TarantoolBindValue {
+    return TarantoolBindValue { kind: TarantoolBindFloat32, float32_value: value };
+}
+
+fn TarantoolBindText(value: const u8[:]) -> TarantoolBindValue {
+    return TarantoolBindValue { kind: TarantoolBindString, bytes_value: value };
+}
+
+fn TarantoolBindBytes(value: const u8[:]) -> TarantoolBindValue {
+    return TarantoolBindValue { kind: TarantoolBindBinary, bytes_value: value };
 }
 
 let IPROTO_AUTH:          u64 = 7;
@@ -223,6 +284,49 @@ fn TarantoolSQLBodyWithBinds(query: const u8[:], bind_array: const u8[:]) -> u8[
     body.push(IPROTO_SQL_BIND);
     body.append(bind_array);
     return body;
+}
+
+fn append_tarantool_bind_value(output: u8[>..]&, value: TarantoolBindValue) -> bool {
+    if value.kind == TarantoolBindNil { S::MsgpAppendNil(output); }
+    else if value.kind == TarantoolBindBool { S::MsgpAppendBool(output, value.boolean); }
+    else if value.kind == TarantoolBindInt { S::MsgpAppendInt(output, value.signed_value); }
+    else if value.kind == TarantoolBindUInt { S::MsgpAppendUInt(output, value.unsigned_value); }
+    else if value.kind == TarantoolBindFloat32 { S::MsgpAppendFloat32(output, value.float32_value); }
+    else if value.kind == TarantoolBindFloat64 { S::MsgpAppendFloat64(output, value.float64_value); }
+    else if value.kind == TarantoolBindString { S::MsgpAppendString(output, value.bytes_value); }
+    else if value.kind == TarantoolBindBinary { S::MsgpAppendBinary(output, value.bytes_value); }
+    else { return false; }
+    return true;
+}
+
+// TarantoolSQLBindMaps encodes variadic Go-style MSX parameters as one
+// MessagePack array of string-keyed maps. It rejects duplicate keys and
+// unsupported value tags before returning a bind array.
+fn TarantoolSQLBindMaps(bind_maps: const TarantoolBindMap[:]) -> u8[>..], bool {
+    var output: u8[>..] = [];
+    S::MsgpAppendArrayHeader(output, bind_maps.len);
+    for map_index in bind_maps.len {
+        let bind_map = bind_maps[map_index];
+        S::MsgpAppendMapHeader(output, bind_map.entries.len);
+        for entry_index in bind_map.entries.len {
+            let entry = bind_map.entries[entry_index];
+            for previous_index in entry_index {
+                if bind_map.entries[previous_index].key == entry.key { return [], false; }
+            }
+            S::MsgpAppendString(output, entry.key);
+            if !append_tarantool_bind_value(output, entry.value) { return [], false; }
+        }
+    }
+    return output, true;
+}
+
+fn TarantoolSQLBodyWithMaps(
+    query: const u8[:], bind_maps: const TarantoolBindMap[:],
+) -> u8[>..], bool {
+    let bind_array, valid = TarantoolSQLBindMaps(bind_maps);
+    if !valid { return [], false; }
+    let body = TarantoolSQLBodyWithBinds(query, bind_array);
+    return body, body.len > 0;
 }
 
 // TarantoolCallBody encodes an IPROTO_CALL body. args is one complete
@@ -827,6 +931,14 @@ fn TarantoolExecute(client: Client&, query: const u8[:], bind_array: const u8[:]
     return TarantoolRequest(client, IPROTO_EXECUTE, body);
 }
 
+fn TarantoolExecuteWithMaps(
+    client: Client&, query: const u8[:], bind_maps: const TarantoolBindMap[:],
+) -> i64, u8[>..], http::Error {
+    let body, valid = TarantoolSQLBodyWithMaps(query, bind_maps);
+    if !valid { return 0, [], protocol_error("Tarantool SQL bind maps"); }
+    return TarantoolRequest(client, IPROTO_EXECUTE, body);
+}
+
 fn TarantoolSelect(
     client: Client&, space: TarantoolSpaceRef, index: TarantoolIndexRef,
     offset: u32, limit: u32, iterator: u32, key_array: const u8[:],
@@ -876,6 +988,12 @@ fn TarantoolExec(client: Client&, query: const u8[:]) -> i64, u8[>..], http::Err
     return TarantoolExecute(client, query, "\x90");
 }
 
+fn TarantoolExecWithMaps(
+    client: Client&, query: const u8[:], bind_maps: const TarantoolBindMap[:],
+) -> i64, u8[>..], http::Error {
+    return TarantoolExecuteWithMaps(client, query, bind_maps);
+}
+
 // TarantoolQuerySQLWithBinds visits array- or map-encoded rows from a SQL
 // response. The tree and its byte source are borrowed for the callback only.
 fn TarantoolQuerySQLWithBinds<F: fn(S::MsgpTree&, i64)>(
@@ -898,6 +1016,24 @@ fn TarantoolQuerySQLWithBinds<F: fn(S::MsgpTree&, i64)>(
 
 fn TarantoolQuerySQL<F: fn(S::MsgpTree&, i64)>(client: Client&, query: const u8[:]) -> i64, http::Error {
     return TarantoolQuerySQLWithBinds(client, query, "\x90") { tree, row_index => F(tree, row_index); };
+}
+
+fn TarantoolQuerySQLWithMaps<F: fn(S::MsgpTree&, i64)>(
+    client: Client&, query: const u8[:], bind_maps: const TarantoolBindMap[:],
+) -> i64, http::Error {
+    let _, body, query_error = TarantoolExecuteWithMaps(client, query, bind_maps);
+    if query_error.code != 0 { return 0, query_error; }
+    let tree, tree_ok = TarantoolSQLResponseTree(body);
+    if !tree_ok { return 0, protocol_error("Tarantool SQL response tree"); }
+    let rows, rows_ok = TarantoolSQLResponseRows(tree);
+    if !rows_ok { return 0, no_error(); }
+    let row_count = tree.nodes[rows].child_count;
+    for row_index in row_count {
+        let _, row_ok = TarantoolSQLResponseRow(tree, row_index);
+        if !row_ok { return row_index, protocol_error("Tarantool SQL result row"); }
+        F(tree, row_index);
+    }
+    return row_count, no_error();
 }
 
 fn tarantool_schema_error(call: const u8[:], code: i64) -> http::Error {

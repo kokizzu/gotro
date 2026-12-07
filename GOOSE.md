@@ -240,14 +240,18 @@ matching `RequestCommon.Latency` without depending on wall-clock adjustments.
 Goose `D/Tt` now encodes and sends Tarantool IProto select, insert, replace,
 delete, update, and upsert requests. Callers choose numeric or name-based
 space/index references and provide key, tuple, and operation values as complete
-MessagePack arrays. `TarantoolSelect` takes offset, limit, and iterator
-explicitly; pass the same values as the Go request builder to match its defaults
-or overrides. Responses remain raw MessagePack bytes, with the existing bounded
-`S::MsgpTree` accessors for typed reads. Generic response helpers traverse
-`IPROTO_DATA` rows encoded as arrays or string-keyed maps; map fields and array
-columns are read through checked node accessors. The connection is synchronous
-and caller-owned: this does not port Go's schema resolver, arbitrary dynamic
-`any` conversion, connection pool, or concurrent request multiplexing. Unit tests compare request
+MessagePack arrays. SQL execution also accepts ordered bind-map slices with
+explicit null, bool, signed/unsigned integer, Float32/64, string, and binary
+values, matching Go's `MSX` wire shape for those types; duplicate keys and
+unsupported tags are rejected. Nested values can be supplied as raw MessagePack.
+`TarantoolSelect` takes offset, limit, and iterator explicitly; pass the same
+values as the Go request builder to match its defaults or overrides. Responses
+remain raw MessagePack bytes, with the existing bounded `S::MsgpTree` accessors
+for typed reads. Generic response helpers traverse `IPROTO_DATA` rows encoded
+as arrays or string-keyed maps; map fields and array columns are read through
+checked node accessors. The connection is synchronous and caller-owned: this
+does not port Go's schema resolver, automatic conversion of arbitrary dynamic
+`any` values, connection pool, or concurrent request multiplexing. Unit tests compare request
 body encodings. The local protocol peer checks all six request types and
 bodies, echoes matching sync values for five requests, then returns a wrong sync
 for the last one to verify the client rejects the response and disconnects.
@@ -284,7 +288,7 @@ removed Tarantool indexes; schema migration helpers for
 the remaining adapters; PostgreSQL's arbitrary-precision numeric arithmetic and pooling (its
 TLS transport is TLS 1.3 only);
 Tarantool's
-Go-style interface-map conversion and concurrent
+automatic Go interface-value conversion and concurrent
 request handling; migrations; reflection-based ORM and struct conversion;
 Go-style `any` JSON map/slice conversion; caller/stack introspection; generic
 `any`-based AES MessagePack marshaling and destination unmarshaling;

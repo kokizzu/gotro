@@ -22,6 +22,64 @@ fn main() {
     let bad_body = Tt::TarantoolSQLBodyWithBinds("SELECT ?", "\x81");
     assert(bad_body.len == 0);
 
+    var scalar_bind_entries: Tt::TarantoolBindMapEntry[>..] = [
+        Tt::TarantoolBindMapEntry { key: "nil", value: Tt::TarantoolBindNull() },
+        Tt::TarantoolBindMapEntry { key: "bool", value: Tt::TarantoolBindBoolean(true) },
+        Tt::TarantoolBindMapEntry { key: "signed", value: Tt::TarantoolBindSigned(-33) },
+        Tt::TarantoolBindMapEntry { key: "unsigned", value: Tt::TarantoolBindUnsigned(300) },
+        Tt::TarantoolBindMapEntry { key: "float32", value: Tt::TarantoolBindFloat32Value(1.5) },
+        Tt::TarantoolBindMapEntry { key: "float64", value: Tt::TarantoolBindFloat(2.5) },
+        Tt::TarantoolBindMapEntry { key: "text", value: Tt::TarantoolBindText("ok") },
+        Tt::TarantoolBindMapEntry { key: "binary", value: Tt::TarantoolBindBytes("\x00\xFF") },
+    ];
+    var scalar_bind_maps: Tt::TarantoolBindMap[>..] = [
+        Tt::TarantoolBindMap { entries: scalar_bind_entries },
+    ];
+    var expected_bind_array: u8[>..] = [];
+    S::MsgpAppendArrayHeader(expected_bind_array, 1);
+    S::MsgpAppendMapHeader(expected_bind_array, 8);
+    S::MsgpAppendString(expected_bind_array, "nil");
+    S::MsgpAppendNil(expected_bind_array);
+    S::MsgpAppendString(expected_bind_array, "bool");
+    S::MsgpAppendBool(expected_bind_array, true);
+    S::MsgpAppendString(expected_bind_array, "signed");
+    S::MsgpAppendInt(expected_bind_array, -33);
+    S::MsgpAppendString(expected_bind_array, "unsigned");
+    S::MsgpAppendUInt(expected_bind_array, 300);
+    S::MsgpAppendString(expected_bind_array, "float32");
+    S::MsgpAppendFloat32(expected_bind_array, 1.5);
+    S::MsgpAppendString(expected_bind_array, "float64");
+    S::MsgpAppendFloat64(expected_bind_array, 2.5);
+    S::MsgpAppendString(expected_bind_array, "text");
+    S::MsgpAppendString(expected_bind_array, "ok");
+    S::MsgpAppendString(expected_bind_array, "binary");
+    S::MsgpAppendBinary(expected_bind_array, "\x00\xFF");
+    let encoded_bind_array, bind_maps_ok = Tt::TarantoolSQLBindMaps(scalar_bind_maps);
+    assert(bind_maps_ok && encoded_bind_array == expected_bind_array);
+    let typed_bind_body, typed_bind_body_ok = Tt::TarantoolSQLBodyWithMaps("SELECT :id", scalar_bind_maps);
+    var expected_typed_bind_body: u8[>..] = "\x82\x40\xAASELECT :id\x41";
+    expected_typed_bind_body.append(expected_bind_array);
+    assert(typed_bind_body_ok && typed_bind_body == expected_typed_bind_body);
+    var duplicate_bind_entries: Tt::TarantoolBindMapEntry[2] = [
+        Tt::TarantoolBindMapEntry { key: "id", value: Tt::TarantoolBindSigned(1) },
+        Tt::TarantoolBindMapEntry { key: "id", value: Tt::TarantoolBindSigned(2) },
+    ];
+    var duplicate_bind_maps: Tt::TarantoolBindMap[1] = [
+        Tt::TarantoolBindMap { entries: duplicate_bind_entries },
+    ];
+    let _, duplicate_bind_ok = Tt::TarantoolSQLBindMaps(duplicate_bind_maps);
+    assert(!duplicate_bind_ok);
+    var invalid_bind_entries: Tt::TarantoolBindMapEntry[1] = [
+        Tt::TarantoolBindMapEntry {
+            key: "bad", value: Tt::TarantoolBindValue { kind: 255 },
+        },
+    ];
+    var invalid_bind_maps: Tt::TarantoolBindMap[1] = [
+        Tt::TarantoolBindMap { entries: invalid_bind_entries },
+    ];
+    let _, invalid_bind_ok = Tt::TarantoolSQLBindMaps(invalid_bind_maps);
+    assert(!invalid_bind_ok);
+
     let sql_frame, frame_ok = Tt::TarantoolFrame(11, 1, sql_body);
     assert(frame_ok && sql_frame.len == 27);
     assert(sql_frame[0..5] == "\xCE\x00\x00\x00\x16");
