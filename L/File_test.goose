@@ -33,6 +33,21 @@ fn main() {
     assert(A::StringListAt(lines, 0) == "line1\n");
     assert(A::StringListAt(lines, 1) == "line2\n");
     assert(A::StringListAt(lines, 2) == "last");
+    var streamed_lines = A::NewStringList();
+    assert(L::ReadFileLines(path) { line =>
+        A::StringListPush(streamed_lines, line);
+        false
+    });
+    assert(A::StringListLen(streamed_lines) == 3);
+    assert(A::StringListAt(streamed_lines, 0) == "line1\n");
+    assert(A::StringListAt(streamed_lines, 1) == "line2\n");
+    assert(A::StringListAt(streamed_lines, 2) == "last");
+    var streamed_count = 0;
+    assert(L::ReadFileLines(path) {
+        streamed_count += 1;
+        true
+    });
+    assert(streamed_count == 1);
     var seen = 0;
     assert(L::ReadFileLinesEach(path) { line =>
         seen += 1;

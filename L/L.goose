@@ -98,6 +98,13 @@ fn ReadFileLinesEach<F: fn(u8[:]) -> bool>(path: u8[:]) -> bool {
     return true;
 }
 
+// ReadFileLines matches Go's callback form while streaming each line. Each
+// callback receives its trailing newline when present; the final partial line
+// is also delivered.
+fn ReadFileLines<F: fn(u8[:]) -> bool>(path: u8[:]) -> bool {
+    return ReadFileLinesEach(path) { line => F(line) };
+}
+
 fn Print(message: u8[:]) {
     print(message);
 }
