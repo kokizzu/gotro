@@ -1,0 +1,94 @@
+package main
+
+import (
+	"bytes"
+	"fmt"
+	"os"
+	"path/filepath"
+	"runtime"
+	"unicode"
+	"unicode/utf8"
+)
+
+type caseRange struct {
+	first, last            int
+	lowerDelta, upperDelta int
+}
+
+func main() {
+	ranges := make([]caseRange, 0, 800)
+	for codepoint := 0; codepoint <= utf8.MaxRune; codepoint++ {
+		lower := int(unicode.ToLower(rune(codepoint)))
+		upper := int(unicode.ToUpper(rune(codepoint)))
+		if lower == codepoint && upper == codepoint {
+			continue
+		}
+		lowerDelta, upperDelta := lower-codepoint, upper-codepoint
+		last := len(ranges) - 1
+		if last >= 0 && ranges[last].last+1 == codepoint &&
+			ranges[last].lowerDelta == lowerDelta && ranges[last].upperDelta == upperDelta {
+			ranges[last].last = codepoint
+			continue
+		}
+		ranges = append(ranges, caseRange{
+			first: codepoint, last: codepoint,
+			lowerDelta: lowerDelta, upperDelta: upperDelta,
+		})
+	}
+
+	const outputPath = "S/S.goose"
+	original, err := os.ReadFile(outputPath)
+	if err != nil {
+		fatal(err)
+	}
+	const startMarker = "// BEGIN GENERATED UNICODE CASE TABLE"
+	const endMarker = "// END GENERATED UNICODE CASE TABLE"
+	start := bytes.Index(original, []byte(startMarker))
+	end := bytes.Index(original, []byte(endMarker))
+	if start < 0 || end < start {
+		fatal(fmt.Errorf("%s does not contain a valid generated Unicode case table region", outputPath))
+	}
+	start += len(startMarker)
+
+	var table bytes.Buffer
+	fmt.Fprintf(&table, "\n// Go %s Unicode simple-case data (Unicode %s).\nlet UNICODE_CASE_RANGES: i64[%d] = [\n",
+		runtime.Version(), unicode.Version, len(ranges)*4)
+	for _, item := range ranges {
+		fmt.Fprintf(&table, "    %d, %d, %d, %d,\n", item.first, item.last, item.lowerDelta, item.upperDelta)
+	}
+	table.WriteString("];\n")
+
+	updated := make([]byte, 0, len(original)+table.Len())
+	updated = append(updated, original[:start]...)
+	updated = append(updated, table.Bytes()...)
+	updated = append(updated, original[end:]...)
+	info, err := os.Stat(outputPath)
+	if err != nil {
+		fatal(err)
+	}
+	temporary, err := os.CreateTemp(filepath.Dir(outputPath), ".S.goose-*")
+	if err != nil {
+		fatal(err)
+	}
+	temporaryPath := temporary.Name()
+	defer os.Remove(temporaryPath)
+	if err = temporary.Chmod(info.Mode().Perm()); err != nil {
+		fatal(err)
+	}
+	if _, err = temporary.Write(updated); err != nil {
+		fatal(err)
+	}
+	if err = temporary.Close(); err != nil {
+		fatal(err)
+	}
+	if err = os.Rename(temporaryPath, outputPath); err != nil {
+		fatal(err)
+	}
+	fmt.Printf("Updated %s with %d Unicode case ranges using Go %s (Unicode %s)\n",
+		outputPath, len(ranges), runtime.Version(), unicode.Version)
+}
+
+func fatal(err error) {
+	fmt.Fprintln(os.Stderr, err)
+	os.Exit(1)
+}

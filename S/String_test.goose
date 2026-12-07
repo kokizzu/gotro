@@ -16,6 +16,9 @@ fn main() {
     assert(S::EqualsIgnoreCase("GoTro", "gotro"));
     assert(S::ToLower("GoTro 123") == "gotro 123");
     assert(S::ToUpper("GoTro 123") == "GOTRO 123");
+    assert(S::ToLower("ÄBC Ω Я İ 𐐀 ẞ") == "äbc ω я i 𐐨 ß");
+    assert(S::ToUpper("café déjà vu 𐐨 straße") == "CAFÉ DÉJÀ VU 𐐀 STRAßE");
+    assert(S::ToLower("\xC3A\xE2\x82") == "�a��");
     assert(S::Count("banana", "an") == 2);
     assert(S::Count("abc", "") == 4);
     assert(S::Count("a世界b", "") == 5);
@@ -130,6 +133,10 @@ fn main() {
     assert(S::ValidateIdent("a.b-c_9") == "abc_9");
     assert(S::LowerFirst("Goose") == "goose");
     assert(S::UpperFirst("gotro") == "Gotro");
+    assert(S::LowerFirst("ÄBC") == "äBC");
+    assert(S::UpperFirst("äBC") == "ÄBC");
+    assert(S::LowerFirst("𐐀X") == "𐐨X");
+    assert(S::UpperFirst("𐐨x") == "𐐀x");
     assert(S::FirstIsLower("goose") && !S::FirstIsLower("Goose"));
     assert(S::ToTitle("disa dasi") == "Disa Dasi");
     assert(S::ToTitle("HELLO, WORLD!") == "Hello, World!");

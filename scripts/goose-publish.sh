@@ -91,6 +91,7 @@ allowed_paths=(
   "smoke_test.goose"
   "goose/tests/core_test.goose"
   "scripts/goose.mjs"
+  "scripts/generate_goose_unicode_case.go"
   "scripts/verify-goose-port.sh"
   "scripts/goose-repo-state.sh"
   "scripts/goose-fetch-primary.sh"
