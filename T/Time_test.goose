@@ -42,6 +42,17 @@ fn main() {
     assert(T::UnixToDateStr(86400) == "1970-01-02");
     assert(T::UnixToHumanDateStr(86400) == "2 Jan 1970");
     assert(T::UnixToHumanStr(86400) == "2-Jan-1970 00:00:00");
+    assert(T::UnixToFile(T::EMPTY) == "00010101_000000");
+    assert(T::UnixToDateTimeStr(T::EMPTY) == "0001-01-01 00:00:00");
+    assert(T::UnixToDateStr(T::EMPTY) == "0001-01-01");
+    assert(T::UnixToHumanDateStr(T::EMPTY) == "1 Jan 0001");
+    assert(T::UnixToHumanStr(T::EMPTY) == "1-Jan-0001 00:00:00");
+    assert(T::UnixToDateTimeStr(T::EMPTY as! f64) == "0001-01-01 00:00:00");
+    assert(T::UnixToDateStr(T::EMPTY as! f64) == "0001-01-01");
+    assert(T::UnixToHumanDateStr(T::EMPTY as! f64) == "1 Jan 0001");
+    assert(T::UnixToHumanStr(T::EMPTY as! f64) == "1-Jan-0001 00:00:00");
+    assert(T::Weekday(T::EMPTY) == 1 && T::YearDay(T::EMPTY) == 1);
+    assert(T::ToHumanStr(T::EMPTY) == "");
     assert(T::UnixToDateTimeStr(86400.75) == "1970-01-02 00:00:00");
     assert(T::UnixToDateTimeStr(-0.5) == "1970-01-01 00:00:00");
     assert(T::UnixToDateStr(-0.5) == "1970-01-01");

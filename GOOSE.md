@@ -54,6 +54,11 @@ migration CLI.
 PostgreSQL `Pg::InsertReturningId` executes `GenInsert` with homogeneous typed
 dictionary values and returns the inserted ID; callers control the transaction.
 
+Goose keeps zero-time formatting separate from epoch formatting: `T::To*`
+helpers treat `EMPTY` as Go's zero `time.Time` and return empty text, while
+`T::UnixTo*` treats that integer as an ordinary UTC Unix timestamp
+(`0001-01-01 00:00:00`).
+
 ClickHouse native `ResultJson` also emits `Date` and `Date32` array elements as
 ISO date strings and UTC `DateTime`/`DateTime64` elements as ISO date-time
 strings, preserving nullable elements as JSON `null`.

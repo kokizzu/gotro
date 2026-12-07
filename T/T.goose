@@ -37,7 +37,7 @@ fn UnixAtOffset(unix_seconds: i64, utc_offset_seconds: i64) -> i64, bool {
 
 fn ToDateStr(unix_seconds: i64) -> u8[>..] {
     if unix_seconds == EMPTY { return []; }
-    return F::ToDateStr(unix_seconds);
+    return unix_date_str(unix_seconds);
 }
 
 fn ToIsoStr(unix_seconds: i64) -> u8[>..] {
@@ -48,7 +48,15 @@ fn ToIsoStr(unix_seconds: i64) -> u8[>..] {
 
 fn ToDateTimeStr(unix_seconds: i64) -> u8[>..] {
     if unix_seconds == EMPTY { return []; }
-    let date = F::ToDateStr(unix_seconds);
+    return unix_datetime_str(unix_seconds);
+}
+
+fn unix_date_str(unix_seconds: i64) -> u8[>..] {
+    return F::ToDateStr(unix_seconds);
+}
+
+fn unix_datetime_str(unix_seconds: i64) -> u8[>..] {
+    let date = unix_date_str(unix_seconds);
     let day_start = floor_div(unix_seconds, 86400) * 86400;
     let second_of_day = unix_seconds - day_start;
     var result: u8[>..] = [];
@@ -80,7 +88,7 @@ fn ToHhmmssStr(unix_seconds: i64) -> u8[>..] {
 }
 
 fn UnixToFile(unix_seconds: i64) -> u8[>..] {
-    let text = ToDateTimeStr(unix_seconds);
+    let text = unix_datetime_str(unix_seconds);
     var result: u8[>..] = [];
     result.append(text[0..4]);
     result.append(text[5..7]);
@@ -93,23 +101,23 @@ fn UnixToFile(unix_seconds: i64) -> u8[>..] {
 }
 
 fn UnixToDateTimeStr(unix_seconds: i64) -> u8[>..] {
-    return ToDateTimeStr(unix_seconds);
+    return unix_datetime_str(unix_seconds);
 }
 
 fn UnixToDateTimeStr(unix_seconds: f64) -> u8[>..] {
-    return ToDateTimeStr(unix_seconds as! i64);
+    return unix_datetime_str(unix_seconds as! i64);
 }
 
 fn UnixToDateStr(unix_seconds: i64) -> u8[>..] {
-    return ToDateStr(unix_seconds);
+    return unix_date_str(unix_seconds);
 }
 
 fn UnixToDateStr(unix_seconds: f64) -> u8[>..] {
-    return ToDateStr(unix_seconds as! i64);
+    return unix_date_str(unix_seconds as! i64);
 }
 
 fn UnixToHumanDateStr(unix_seconds: i64) -> u8[>..] {
-    let text = ToDateStr(unix_seconds);
+    let text = unix_date_str(unix_seconds);
     let year, year_ok = parse_int(text[0..4]);
     let month, month_ok = parse_int(text[5..7]);
     let day, day_ok = parse_int(text[8..10]);
@@ -128,12 +136,12 @@ fn UnixToHumanDateStr(unix_seconds: f64) -> u8[>..] {
 }
 
 fn UnixToHumanStr(unix_seconds: i64) -> u8[>..] {
-    let date = ToDateStr(unix_seconds);
+    let date = unix_date_str(unix_seconds);
     let year, year_ok = parse_int(date[0..4]);
     let month, month_ok = parse_int(date[5..7]);
     let day, day_ok = parse_int(date[8..10]);
     assert(year_ok && month_ok && day_ok);
-    let time = ToDateTimeStr(unix_seconds);
+    let time = unix_datetime_str(unix_seconds);
     var result: u8[>..] = [];
     format_int(result, day);
     result.push('-');
@@ -181,7 +189,7 @@ fn Weekday() -> i64 {
 }
 
 fn YearDay(unix_seconds: i64) -> i64 {
-    let date = ToDateStr(unix_seconds);
+    let date = unix_date_str(unix_seconds);
     let year, year_ok = parse_int(date[0..4]);
     assert(year_ok);
     let start = days_from_civil(year, 1, 1) * 86400;
