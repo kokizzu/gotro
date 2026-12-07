@@ -1415,7 +1415,8 @@ fn clickhouse_native_tuple_field_segment(
         name_length = name_end - start;
     }
     let field_type = parameters[type_start..end];
-    if !clickhouse_native_array_json_scalar_type(field_type) {
+    let _, _, array_supported = clickhouse_native_array_json_type(field_type);
+    if !clickhouse_native_array_json_scalar_type(field_type) && !array_supported {
         return ClickHouseNativeTupleField { .. }, false, false;
     }
     return ClickHouseNativeTupleField {
@@ -2662,6 +2663,7 @@ fn clickhouse_native_read_tuple_json_column(
         let field = fields[field_index];
         let field_type = parameters[field.type_offset..field.type_offset + field.type_length];
         let nullable_field = clickhouse_native_type_parameters(field_type, "Nullable");
+        let _, array_depth, array_supported = clickhouse_native_array_json_type(field_type);
         var null_map: u8[>..] = [];
         if nullable_field.len > 0 && rows > 0 {
             let null_bytes, read_code = clickhouse_native_read_exact(client, rows as! i64);
@@ -2671,13 +2673,56 @@ fn clickhouse_native_read_tuple_json_column(
                 if is_null > 1 { client.last_error = "invalid ClickHouse native Tuple null map"; return false; }
             }
         }
-        for row in rows {
-            var encoded: u8[>..] = [];
-            if !clickhouse_native_read_array_json_value(client, field_type, encoded, result.server_timezone_utc) {
-                client.last_error = "invalid ClickHouse native Tuple field value";
+        var array_values = ClickHouseNativeResult { server_timezone_utc: result.server_timezone_utc, .. };
+        if array_supported {
+            for _ in rows { array_values.cells.push(ClickHouseNativeCell { .. }); }
+            let parsed = if array_depth > 4 {
+                clickhouse_native_read_deep_array_json_column(
+                    client, array_values, 0, 1, rows, 0, field_type, null_map,
+                )
+            } else if array_depth == 4 {
+                clickhouse_native_read_4d_array_json_column(
+                    client, array_values, 0, 1, rows, 0, field_type, null_map,
+                )
+            } else if array_depth == 3 {
+                clickhouse_native_read_3d_array_json_column(
+                    client, array_values, 0, 1, rows, 0, field_type, null_map,
+                )
+            } else if array_depth == 2 {
+                clickhouse_native_read_nested_array_json_column(
+                    client, array_values, 0, 1, rows, 0, field_type, null_map,
+                )
+            } else {
+                clickhouse_native_read_array_json_column(
+                    client, array_values, 0, 1, rows, 0, field_type, null_map,
+                )
+            };
+            if !parsed {
+                client.last_error = "invalid ClickHouse native Tuple array field";
                 return false;
             }
-            if nullable_field.len > 0 && null_map[row as! i64] == 1 { encoded = "null"; }
+        }
+        for row in rows {
+            var encoded: u8[>..] = [];
+            if array_supported {
+                let array_value = array_values.cells[row as! i64];
+                if array_value.kind == ClickHouseNativeCellNull {
+                    encoded = "null";
+                } else if array_value.kind == ClickHouseNativeCellJson {
+                    encoded.append(array_values.text[
+                        array_value.text_offset..array_value.text_offset + array_value.text_length
+                    ]);
+                } else {
+                    client.last_error = "invalid ClickHouse native Tuple array value";
+                    return false;
+                }
+            } else {
+                if !clickhouse_native_read_array_json_value(client, field_type, encoded, result.server_timezone_utc) {
+                    client.last_error = "invalid ClickHouse native Tuple field value";
+                    return false;
+                }
+                if nullable_field.len > 0 && null_map[row as! i64] == 1 { encoded = "null"; }
+            }
             if value_text.len as! u64 + encoded.len as! u64 > ClickHouseNativeMaxResultText {
                 client.last_error = "ClickHouse native Tuple exceeds the result text limit";
                 return false;

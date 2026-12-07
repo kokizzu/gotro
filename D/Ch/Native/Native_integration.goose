@@ -29,7 +29,7 @@ fn main() {
     if query_error.code != 0 && client.last_error.len > 0 { L::Print(client.last_error); }
     assert(query_error.code == 0);
     assert(result.rows == 2);
-    assert(Native::ClickHouseNativeResultColumnCount(result) == 54);
+    assert(Native::ClickHouseNativeResultColumnCount(result) == 55);
     assert(Native::ClickHouseNativeResultColumnName(result, 0) == "id");
     assert(Native::ClickHouseNativeResultColumnType(result, 0) == "UInt64");
     assert(Native::ClickHouseNativeResultColumnName(result, 1) == "name");
@@ -138,6 +138,8 @@ fn main() {
     assert(Native::ClickHouseNativeResultColumnType(result, 52) == "Map(String, Nullable(Tuple(Int32, Nullable(String))))");
     assert(Native::ClickHouseNativeResultColumnName(result, 53) == "nested_map_values_by_key");
     assert(Native::ClickHouseNativeResultColumnType(result, 53) == "Map(String, Map(Int32, Nullable(String)))");
+    assert(Native::ClickHouseNativeResultColumnName(result, 54) == "tuple_array_values_by_key");
+    assert(Native::ClickHouseNativeResultColumnType(result, 54) == "Map(String, Tuple(Int32, Nullable(Array(Int32))))");
 
     let first_id, first_id_ok = Native::ClickHouseNativeResultUInt64(result, 0, 0);
     let second_id, second_id_ok = Native::ClickHouseNativeResultUInt64(result, 0, 1);
@@ -209,6 +211,8 @@ fn main() {
     let second_tuple_values_by_key, second_tuple_values_by_key_ok = Native::ClickHouseNativeResultJson(result, 52, 1);
     let first_nested_map_values_by_key, first_nested_map_values_by_key_ok = Native::ClickHouseNativeResultJson(result, 53, 0);
     let second_nested_map_values_by_key, second_nested_map_values_by_key_ok = Native::ClickHouseNativeResultJson(result, 53, 1);
+    let first_tuple_array_values_by_key, first_tuple_array_values_by_key_ok = Native::ClickHouseNativeResultJson(result, 54, 0);
+    let second_tuple_array_values_by_key, second_tuple_array_values_by_key_ok = Native::ClickHouseNativeResultJson(result, 54, 1);
     let _, wrong_numbers_type_ok = Native::ClickHouseNativeResultJson(result, 0, 0);
     assert(first_numbers_ok && first_numbers == "[-7,null,8]");
     assert(second_numbers_ok && second_numbers == "[]");
@@ -274,6 +278,8 @@ fn main() {
     assert(second_tuple_values_by_key_ok && second_tuple_values_by_key == "{}");
     assert(first_nested_map_values_by_key_ok && first_nested_map_values_by_key == "{\"inner\":{\"1\":\"one\",\"-2\":null},\"empty\":{}}");
     assert(second_nested_map_values_by_key_ok && second_nested_map_values_by_key == "{}");
+    assert(first_tuple_array_values_by_key_ok && first_tuple_array_values_by_key == "{\"numbers\":[7,[1,-2]],\"empty\":[9,[]],\"nil\":[11,null]}");
+    assert(second_tuple_array_values_by_key_ok && second_tuple_array_values_by_key == "{}");
     let first_delta, first_delta_ok = Native::ClickHouseNativeResultInt64(result, 2, 0);
     let second_delta, second_delta_ok = Native::ClickHouseNativeResultInt64(result, 2, 1);
     assert(first_delta_ok && first_delta == -5 && second_delta_ok && second_delta == 123);
