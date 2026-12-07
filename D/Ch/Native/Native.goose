@@ -87,6 +87,8 @@ const ClickHouseNativeParameterKindDecimal:          u8                         
 const ClickHouseNativeParameterKindDecimalArray:     u8                                  = 34;
 const ClickHouseNativeParameterKindDecimalMap:       u8                                  = 35;
 const ClickHouseNativeParameterKindNullableMap:      u8                                  = 36;
+const ClickHouseNativeParameterKindDateMap:          u8                                  = 37;
+const ClickHouseNativeParameterKindDate32Map:        u8                                  = 38;
 const ClickHouseNativeEmptyInt64Values:              i64[0]                              = [];
 const ClickHouseNativeEmptyUInt64Values:             u64[0]                              = [];
 const ClickHouseNativeEmptyInt32Values:              i32[0]                              = [];
@@ -645,6 +647,26 @@ fn ClickHouseNativeParameterDateTimeUTCMap(
     };
 }
 
+// Date map values use strict YYYY-MM-DD text and are borrowed through request
+// encoding. Set is_null and use Nullable(Date) for SQL NULL entries.
+fn ClickHouseNativeParameterDateMap(
+    key: const u8[:], entries: const ClickHouseNativeMapEntry[:],
+) -> ClickHouseNativeParameter {
+    return ClickHouseNativeParameter {
+        key: key, kind: ClickHouseNativeParameterKindDateMap, map_entries: entries,
+    };
+}
+
+// Date32 map values use strict YYYY-MM-DD text and are borrowed through
+// request encoding. Set is_null and use Nullable(Date32) for SQL NULL entries.
+fn ClickHouseNativeParameterDate32Map(
+    key: const u8[:], entries: const ClickHouseNativeMapEntry[:],
+) -> ClickHouseNativeParameter {
+    return ClickHouseNativeParameter {
+        key: key, kind: ClickHouseNativeParameterKindDate32Map, map_entries: entries,
+    };
+}
+
 // clickhouse_native_float_text follows fmt.Sprint's general-format exponent
 // thresholds after F::ToS provides the shortest decimal digits.
 fn clickhouse_native_float_text(value: f64) -> u8[>..] {
@@ -798,6 +820,41 @@ fn clickhouse_native_datetime_text(unix_seconds: i64, nanos: i64, scale: u8) -> 
         format_int(output, nanos, 10, 9, '0');
     }
     return output, true;
+}
+
+fn clickhouse_native_date_valid(value: const u8[:], date32: bool) -> bool {
+    if value.len != 10 || value[4] != '-' || value[7] != '-' { return false; }
+    let unix_seconds = T::ToEpoch(value);
+    if T::UnixToDateStr(unix_seconds) != value { return false; }
+    if date32 {
+        let minimum = T::ToEpoch("1900-01-01");
+        let maximum_exclusive = T::ToEpoch("2300-01-01");
+        return unix_seconds >= minimum && unix_seconds < maximum_exclusive;
+    }
+    let maximum_exclusive = T::ToEpoch("2149-06-07");
+    return unix_seconds >= 0 && unix_seconds < maximum_exclusive;
+}
+
+fn clickhouse_native_date_map_text(
+    output: u8[>..]&, entries: const ClickHouseNativeMapEntry[:], date32: bool,
+) -> bool {
+    output.append("map(");
+    for index in entries.len {
+        if index > 0 { output.append(", "); }
+        let entry = entries[index];
+        clickhouse_native_append_parameter_string(output, entry.key);
+        output.append(", ");
+        if entry.is_null {
+            output.append("NULL");
+        } else {
+            if !clickhouse_native_date_valid(entry.value, date32) { return false; }
+            output.append(if date32 { "toDate32(" } else { "toDate(" });
+            clickhouse_native_append_parameter_string(output, entry.value);
+            output.push(')');
+        }
+    }
+    output.push(')');
+    return true;
 }
 
 fn clickhouse_native_decimal_text_valid(value: const u8[:]) -> bool {
@@ -1119,6 +1176,10 @@ fn clickhouse_native_parameter_text(parameter: ClickHouseNativeParameter) -> u8[
             }
         }
         output.push(')');
+    } else if parameter.kind == ClickHouseNativeParameterKindDateMap
+        || parameter.kind == ClickHouseNativeParameterKindDate32Map {
+        let date32 = parameter.kind == ClickHouseNativeParameterKindDate32Map;
+        if !clickhouse_native_date_map_text(output, parameter.map_entries, date32) { return [], false; }
     } else if parameter.kind == ClickHouseNativeParameterKindDateTimeUTCArray {
         output.push('[');
         var array_scale: u8 = 0;

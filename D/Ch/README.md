@@ -23,11 +23,12 @@ parameters preserve supplied fractional digits; the query placeholder provides
 Decimal precision and scale. Other arrays support signed and unsigned
 integers from 8 through 64 bits, `Bool`, `Float32`, `Float64`, `String`, and UTC
 `DateTime`/`DateTime64`. Maps support `String`, signed and unsigned integers
-from 8 through 64 bits, `Bool`, `Float32`, `Float64`, and UTC
-`DateTime`/`DateTime64` values. All supported map value types can also be
-nullable: set the entry's `is_null` flag and use a `Map(String, Nullable(T))`
-placeholder. Map values use ClickHouse expressions matching clickhouse-go's
-native field-dump convention.
+from 8 through 64 bits, `Bool`, `Float32`, `Float64`, `Date`, `Date32`,
+and UTC `DateTime`/`DateTime64` values. Date maps validate `YYYY-MM-DD`
+text against ClickHouse's `Date` and `Date32` ranges. All supported map value
+types can also be nullable: set the entry's `is_null` flag and use a
+`Map(String, Nullable(T))` placeholder. Map values use ClickHouse expressions
+matching clickhouse-go's native field-dump convention.
 Other map value types, non-UTC timezone preservation, TLS modes beyond verified
 TLS 1.3, native compression,
 connection pooling, other nested columns, and reflection-backed

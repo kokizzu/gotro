@@ -442,6 +442,60 @@ fn main() {
     );
     assert(datetime_map_request_ok && find(datetime_map_request, "SELECT {timestamps:Map(String,DateTime64(3))}") >= 0);
     assert(find(datetime_map_request, "toDateTime64(\\'1970-01-01 00:00:00.123\\', 3)") >= 0);
+    let date_map_entries: Native::ClickHouseNativeMapEntry[3] = [
+        Native::ClickHouseNativeMapEntry { key: "epoch", value: "1970-01-01" },
+        Native::ClickHouseNativeMapEntry { key: "leap", value: "2024-02-29" },
+        Native::ClickHouseNativeMapEntry { key: "maximum", value: "2149-06-06" },
+    ];
+    let date_map_parameter = Native::ClickHouseNativeParameterDateMap("dates", date_map_entries);
+    let date_map_text, date_map_ok = Native::clickhouse_native_parameter_text(date_map_parameter);
+    assert(date_map_ok && date_map_text == "map('epoch', toDate('1970-01-01'), 'leap', toDate('2024-02-29'), 'maximum', toDate('2149-06-06'))");
+    let date32_map_entries: Native::ClickHouseNativeMapEntry[2] = [
+        Native::ClickHouseNativeMapEntry { key: "minimum", value: "1900-01-01" },
+        Native::ClickHouseNativeMapEntry { key: "maximum", value: "2299-12-31" },
+    ];
+    let date32_map_parameter = Native::ClickHouseNativeParameterDate32Map("dates32", date32_map_entries);
+    let date32_map_text, date32_map_ok = Native::clickhouse_native_parameter_text(date32_map_parameter);
+    assert(date32_map_ok && date32_map_text == "map('minimum', toDate32('1900-01-01'), 'maximum', toDate32('2299-12-31'))");
+    let nullable_date32_map_entries: Native::ClickHouseNativeMapEntry[2] = [
+        Native::ClickHouseNativeMapEntry { key: "date", value: "2024-02-29" },
+        Native::ClickHouseNativeMapEntry { key: "missing", value: "", is_null: true },
+    ];
+    let nullable_date32_map_parameter = Native::ClickHouseNativeParameterDate32Map(
+        "nullable_dates", nullable_date32_map_entries,
+    );
+    let nullable_date32_map_text, nullable_date32_map_ok = Native::clickhouse_native_parameter_text(nullable_date32_map_parameter);
+    assert(nullable_date32_map_ok && nullable_date32_map_text == "map('date', toDate32('2024-02-29'), 'missing', NULL)");
+    let invalid_date_entries: Native::ClickHouseNativeMapEntry[1] = [
+        Native::ClickHouseNativeMapEntry { key: "invalid", value: "2023-02-29" },
+    ];
+    let invalid_date_map = Native::ClickHouseNativeParameterDateMap("invalid", invalid_date_entries);
+    let _, invalid_date_map_ok = Native::clickhouse_native_parameter_text(invalid_date_map);
+    assert(!invalid_date_map_ok);
+    let out_of_range_date_entries: Native::ClickHouseNativeMapEntry[1] = [
+        Native::ClickHouseNativeMapEntry { key: "invalid", value: "2149-06-07" },
+    ];
+    let out_of_range_date_map = Native::ClickHouseNativeParameterDateMap("invalid", out_of_range_date_entries);
+    let _, out_of_range_date_map_ok = Native::clickhouse_native_parameter_text(out_of_range_date_map);
+    assert(!out_of_range_date_map_ok);
+    let out_of_range_date32_entries: Native::ClickHouseNativeMapEntry[1] = [
+        Native::ClickHouseNativeMapEntry { key: "invalid", value: "1899-12-31" },
+    ];
+    let out_of_range_date32_map = Native::ClickHouseNativeParameterDate32Map("invalid", out_of_range_date32_entries);
+    let _, out_of_range_date32_map_ok = Native::clickhouse_native_parameter_text(out_of_range_date32_map);
+    assert(!out_of_range_date32_map_ok);
+    var date_map_parameters: Native::ClickHouseNativeParameter[>..] = [
+        date_map_parameter, date32_map_parameter, nullable_date32_map_parameter,
+    ];
+    let date_map_request, date_map_request_ok = Native::ClickHouseNativeQueryRequestWithOptions(
+        "SELECT {dates:Map(String,Date)}, {dates32:Map(String,Date32)}, {nullable_dates:Map(String,Nullable(Date32))}",
+        54460, no_settings, date_map_parameters,
+    );
+    assert(date_map_request_ok);
+    assert(find(date_map_request, "SELECT {dates:Map(String,Date)}, {dates32:Map(String,Date32)}, {nullable_dates:Map(String,Nullable(Date32))}") >= 0);
+    assert(find(date_map_request, "toDate(\\'1970-01-01\\')") >= 0);
+    assert(find(date_map_request, "toDate32(\\'1900-01-01\\')") >= 0);
+    assert(find(date_map_request, "'map(\\'date\\', toDate32(\\'2024-02-29\\'), \\'missing\\', NULL)'") >= 0);
     var signed_array_values: i64[>..] = [-42, 0, 31];
     let signed_array_parameter = Native::ClickHouseNativeParameterInt64Array("signed_array", signed_array_values);
     let signed_array_text, signed_array_ok = Native::clickhouse_native_parameter_text(signed_array_parameter);
