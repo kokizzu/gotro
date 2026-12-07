@@ -1,5 +1,6 @@
 import std;
 import dictionary;
+import A from "../../A";
 import F from "../../F";
 import M from "../../M";
 import T from "../../T";
@@ -364,6 +365,56 @@ fn QStr(adapter: Adapter&, sql: const u8[:], params: const pg::Params&) -> u8[>.
         }
     };
     return value, seen && valid, errors;
+}
+
+// QIntArr copies the first column of each row into a typed array. Invalid or
+// NULL cells become zero and make the returned validity flag false.
+fn QIntArr(adapter: Adapter&, sql: const u8[:]) -> i64[>..], bool, pg::Error[] {
+    var values: i64[>..] = [];
+    var valid = true;
+    let _, errors = Query(adapter, sql) { row =>
+        let value, value_ok = Int64(row, 0);
+        values.push(if value_ok { value } else { 0 });
+        if !value_ok { valid = false; }
+    };
+    return values, valid && errors.len == 0, errors;
+}
+
+fn QIntArr(adapter: Adapter&, sql: const u8[:], params: const pg::Params&) -> i64[>..], bool, pg::Error[] {
+    var values: i64[>..] = [];
+    var valid = true;
+    let _, errors = Query(adapter, sql, params) { row =>
+        let value, value_ok = Int64(row, 0);
+        values.push(if value_ok { value } else { 0 });
+        if !value_ok { valid = false; }
+    };
+    return values, valid && errors.len == 0, errors;
+}
+
+// QStrArr copies the first column of each row into owned StringList
+// storage. NULL cells become empty strings and make the validity flag false.
+fn QStrArr(adapter: Adapter&, sql: const u8[:]) -> A::StringList, bool, pg::Error[] {
+    var values = A::NewStringList();
+    var valid = true;
+    let _, errors = Query(adapter, sql) { row =>
+        if IsNull(row, 0) {
+            A::StringListPush(values, []);
+            valid = false;
+        } else { A::StringListPush(values, Text(row, 0)); }
+    };
+    return values, valid && errors.len == 0, errors;
+}
+
+fn QStrArr(adapter: Adapter&, sql: const u8[:], params: const pg::Params&) -> A::StringList, bool, pg::Error[] {
+    var values = A::NewStringList();
+    var valid = true;
+    let _, errors = Query(adapter, sql, params) { row =>
+        if IsNull(row, 0) {
+            A::StringListPush(values, []);
+            valid = false;
+        } else { A::StringListPush(values, Text(row, 0)); }
+    };
+    return values, valid && errors.len == 0, errors;
 }
 
 fn Exec(adapter: Adapter&, sql: const u8[:]) -> i64, pg::Error[] {

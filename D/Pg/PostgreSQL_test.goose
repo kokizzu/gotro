@@ -155,6 +155,11 @@ fn main() {
     let _, exec_errors = Pg::Exec(adapter, "SELECT 1");
     assert(exec_errors.len > 0);
 
+    let _, int_array_ok, int_array_errors = Pg::QIntArr(adapter, "SELECT 1");
+    let _, string_array_ok, string_array_errors = Pg::QStrArr(adapter, "SELECT 'one'");
+    assert(!int_array_ok && int_array_errors.len > 0);
+    assert(!string_array_ok && string_array_errors.len > 0);
+
     var rows_seen = 0;
     let _, query_errors = Pg::Query(adapter, "SELECT 1") { row => rows_seen++; };
     assert(query_errors.len > 0 && rows_seen == 0);

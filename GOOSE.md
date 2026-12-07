@@ -344,6 +344,12 @@ omitted from updates. Table names, field names, and where clauses are inserted
 as trusted SQL fragments; bound values remain outside the SQL text. The typed
 API cannot combine unlike value types into Go's `[]any` parameter slice.
 
+`Pg::QIntArr` and `Pg::QStrArr` collect the first column from each
+row into owned typed storage, with overloads for parameterized queries. A NULL
+cell keeps its row position as zero or an empty string and makes the validity
+result false; an empty result set succeeds with an empty array. Driver errors
+remain separately available in the returned error list.
+
 `D/Pg` additionally exposes checked `Pg::Int64` and `Pg::Uint64` readers for
 PostgreSQL text-format numeric columns, `Pg::ParamUint64` for exact decimal-text
 binding, and `Pg::DateUnix` for ISO date text. `Pg::TextArray` decodes

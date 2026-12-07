@@ -199,6 +199,28 @@ fn main() {
     let null_str, null_str_ok, null_str_errors = Pg::QStr(adapter, "SELECT NULL::text");
     assert(null_str_errors.len == 0 && !null_str_ok && null_str.len == 0);
 
+    let int_values, int_values_ok, int_values_errors = Pg::QIntArr(adapter, "SELECT 42::bigint");
+    assert(int_values_errors.len == 0 && int_values_ok && int_values.len == 1 && int_values[0] == 42);
+    let bound_int_values, bound_int_values_ok, bound_int_values_errors = Pg::QIntArr(adapter, "SELECT $1::bigint", q_int_params);
+    assert(bound_int_values_errors.len == 0 && bound_int_values_ok && bound_int_values.len == 1 && bound_int_values[0] == 73);
+    let int_null_values, int_null_values_ok, int_null_values_errors = Pg::QIntArr(adapter, "SELECT NULL::bigint");
+    assert(int_null_values_errors.len == 0 && !int_null_values_ok && int_null_values.len == 1 && int_null_values[0] == 0);
+    let no_int_values, no_int_values_ok, no_int_values_errors = Pg::QIntArr(adapter, "SELECT 42::bigint WHERE FALSE");
+    assert(no_int_values_errors.len == 0 && no_int_values_ok && no_int_values.len == 0);
+    let multi_int_values, multi_int_values_ok, multi_int_values_errors = Pg::QIntArr(adapter, "SELECT value FROM int_samples ORDER BY value");
+    assert(multi_int_values_errors.len == 0 && multi_int_values_ok && multi_int_values.len == 3);
+    assert(multi_int_values[0] == -3 && multi_int_values[1] == 0 && multi_int_values[2] == 17);
+
+    let string_values, string_values_ok, string_values_errors = Pg::QStrArr(adapter, "SELECT $1::text", q_str_params);
+    assert(string_values_errors.len == 0 && string_values_ok && A::StringListLen(string_values) == 1);
+    assert(A::StringListAt(string_values, 0) == "owned result");
+    let multi_string_values, multi_string_values_ok, multi_string_values_errors = Pg::QStrArr(adapter, "SELECT value FROM text_samples ORDER BY value");
+    assert(multi_string_values_errors.len == 0 && multi_string_values_ok && A::StringListLen(multi_string_values) == 2);
+    assert(A::StringListAt(multi_string_values, 0) == "alpha" && A::StringListAt(multi_string_values, 1) == "beta");
+    let null_string_values, null_string_values_ok, null_string_values_errors = Pg::QStrArr(adapter, "SELECT NULL::text");
+    assert(null_string_values_errors.len == 0 && !null_string_values_ok && A::StringListLen(null_string_values) == 1);
+    assert(A::StringListAt(null_string_values, 0) == "");
+
     let exec_count, exec_errors = Pg::Exec(adapter, sql, params);
     assert(exec_errors.len == 0 && exec_count == 1);
     let begin_errors = Pg::Begin(adapter);

@@ -1302,6 +1302,14 @@ async function runPostgresIntegration() {
     ['SELECT $1::text', { name: 'value', oid: 25, size: -1, values: ['owned result'], bind: ['owned result'] }],
     ['SELECT NULL::text', { name: 'value', oid: 25, size: -1, values: [null] }],
   ]);
+  const multiRowQueries = new Map([
+    ['SELECT value FROM int_samples ORDER BY value', {
+      name: 'value', oid: 20, size: 8, rows: [['-3'], ['0'], ['17']],
+    }],
+    ['SELECT value FROM text_samples ORDER BY value', {
+      name: 'value', oid: 25, size: -1, rows: [['alpha'], ['beta']],
+    }],
+  ]);
   const scalarRowDescription = (scalar) => {
     const name = Buffer.from(`${scalar.name}\0`);
     const body = Buffer.alloc(2 + name.length + 18);
@@ -1382,6 +1390,7 @@ async function runPostgresIntegration() {
           currentQuery = body.subarray(queryStart, queryEnd).toString('utf8');
           if (currentQuery !== 'SELECT $1::bigint AS answer, $2::float8 AS ratio, $3::float8 AS positive_infinity, $4::float8 AS negative_infinity, $5::float8 AS nan, 18446744073709551615::numeric AS uint_max, -1::numeric AS negative_uint, 18446744073709551616::numeric AS uint_overflow, NULL::numeric AS null_uint, $6::numeric AS bound_uint64, 9223372036854775807::numeric AS int64_max, -9223372036854775808::numeric AS int64_min, 9223372036854775808::numeric AS int64_overflow, NULL::numeric AS null_int64, DATE \'1970-01-01\' AS epoch_date, DATE \'2024-02-29\' AS leap_day, NULL::date AS null_date, \'not-a-date\'::text AS invalid_date, \'0000-01-01\'::text AS year_zero_date, TIMESTAMPTZ \'2024-02-29 12:34:56.123456+02:30\' AS timestamp_offset, UUID \'00112233-4455-6677-8899-aabbccddeeff\' AS uuid_value, NULL::uuid AS null_uuid, ARRAY[\'alpha\', \'NULL\', NULL, \'\']::text[] AS text_array, ARRAY[1,-2,3]::bigint[] AS integer_array, ARRAY[true,false]::boolean[] AS boolean_array, ARRAY[1.25::float8,-2.5::float8,\'Infinity\'::float8,\'NaN\'::float8]::float8[] AS float_array, 12345678901234567890123456789012345678901234567890.0012300::numeric AS numeric_wide, -9876543210987654321098765432109876543210.012300::numeric AS numeric_negative, NULL::numeric AS numeric_null, \'NaN\'::numeric AS numeric_nan, \'Infinity\'::numeric AS numeric_positive_infinity, \'-Infinity\'::numeric AS numeric_negative_infinity'
               && !scalarQueries.has(currentQuery)
+              && !multiRowQueries.has(currentQuery)
               && !['BEGIN', 'COMMIT', 'ROLLBACK'].includes(currentQuery)) {
             serverError = new Error('PostgreSQL peer received an unexpected prepared statement');
             socket.destroy();
@@ -1415,9 +1424,11 @@ async function runPostgresIntegration() {
         } else if (kind === 'D') {
           counts.describe++;
           const scalar = scalarQueries.get(currentQuery);
+          const multiRows = multiRowQueries.get(currentQuery);
           socket.write(['BEGIN', 'COMMIT', 'ROLLBACK'].includes(currentQuery)
             ? message('n')
-            : scalar ? scalarRowDescription(scalar) : rowDescription);
+            : scalar ? scalarRowDescription(scalar)
+            : multiRows ? scalarRowDescription(multiRows) : rowDescription);
         } else if (kind === 'E') {
           counts.execute++;
           if (currentQuery === 'BEGIN') transactionStatus = 'T';
@@ -1426,7 +1437,12 @@ async function runPostgresIntegration() {
             socket.write(message('C', Buffer.from(`${currentQuery}\0`)));
           } else {
             const scalar = scalarQueries.get(currentQuery);
-            if (scalar) {
+            const multiRows = multiRowQueries.get(currentQuery);
+            if (multiRows) {
+              const rows = multiRows.rows.map((values) => scalarDataRow(values));
+              rows.push(message('C', Buffer.from(`SELECT ${multiRows.rows.length}\0`)));
+              socket.write(Buffer.concat(rows));
+            } else if (scalar) {
               socket.write(scalar.values === null
                 ? noRowsCommandComplete
                 : Buffer.concat([scalarDataRow(scalar.values), commandComplete]));
@@ -1545,11 +1561,11 @@ async function runPostgresIntegration() {
   }
   if (status !== 0
       || counts.startup !== 1
-      || counts.parse !== 12
-      || counts.bind !== 14
-      || counts.describe !== 14
-      || counts.execute !== 14
-      || counts.sync !== 14
+      || counts.parse !== 14
+      || counts.bind !== 22
+      || counts.describe !== 22
+      || counts.execute !== 22
+      || counts.sync !== 22
       || tlsCounts.sslRequest !== 1
       || tlsCounts.handshake < 1
       || tlsCounts.startup !== 1
