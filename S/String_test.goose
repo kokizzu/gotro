@@ -292,6 +292,28 @@ fn main() {
     let json_int_map_wrapper = S::JsonToStrIntMap("{", typed_json_storage);
     assert(!M::Has(json_int_map_wrapper, "any"));
 
+    let json_uint_map, json_uint_map_ok = S::JsonAsStrUIntMap(
+        "{\"max\":18446744073709551615,\"escaped\\u002ekey\":17,\"zero\":0}", typed_json_storage,
+    );
+    let json_uint_max = json_uint_map.get("max");
+    let json_uint_escaped = json_uint_map.get("escaped.key");
+    let json_uint_zero = json_uint_map.get("zero");
+    assert(json_uint_map_ok && json_uint_max && json_uint_escaped && json_uint_zero);
+    if json_uint_max && json_uint_escaped && json_uint_zero {
+        assert(json_uint_max == 18446744073709551615 && json_uint_escaped == 17 && json_uint_zero == 0);
+    }
+    let _, json_uint_overflow_ok = S::JsonAsStrUIntMap("{\"bad\":18446744073709551616}", typed_json_storage);
+    let _, json_uint_leading_zero_ok = S::JsonAsStrUIntMap("{\"bad\":01}", typed_json_storage);
+    let _, json_uint_negative_ok = S::JsonAsStrUIntMap("{\"bad\":-1}", typed_json_storage);
+    let _, json_uint_fraction_ok = S::JsonAsStrUIntMap("{\"bad\":1.5}", typed_json_storage);
+    let _, json_uint_exponent_ok = S::JsonAsStrUIntMap("{\"bad\":1e2}", typed_json_storage);
+    let _, json_uint_root_ok = S::JsonAsStrUIntMap("[1]", typed_json_storage);
+    let _, json_uint_trailing_ok = S::JsonAsStrUIntMap("{\"ok\":1}x", typed_json_storage);
+    assert(!json_uint_overflow_ok && !json_uint_leading_zero_ok && !json_uint_negative_ok && !json_uint_fraction_ok);
+    assert(!json_uint_exponent_ok && !json_uint_root_ok && !json_uint_trailing_ok);
+    let json_uint_wrapper = S::JsonToStrUIntMap("{", typed_json_storage);
+    assert(!M::Has(json_uint_wrapper, "any"));
+
     let json_float_map, json_float_map_ok = S::JsonAsStrFloatMap("{\"pi\":3.5,\"whole\":2}", typed_json_storage);
     let json_pi = json_float_map.get("pi");
     assert(json_float_map_ok && json_pi);

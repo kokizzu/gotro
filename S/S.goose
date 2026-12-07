@@ -709,6 +709,71 @@ fn JsonAsStrIntMap(text: const u8[:], backing: u8[>..]&) -> dictionary<const u8[
     return result, valid;
 }
 
+// JsonAsStrUIntMap reads unsigned decimal integer tokens directly from the
+// input. This preserves the exact u64 range that the generic JSON tree maps to
+// f64 once an integer exceeds i64.
+fn JsonAsStrUIntMap(text: const u8[:], backing: u8[>..]&) -> dictionary<const u8[:], u64>, bool {
+    var result = dictionary<const u8[:], u64> {};
+    var valid = true;
+    var reader = json::reader(text);
+    json::each_member(reader) { _ =>
+        let _, value_ok = json_read_uint64_exact(reader);
+        if !value_ok { valid = false; }
+    };
+    if !json::finish(reader) { valid = false; }
+    if !valid { return result, false; }
+
+    var decoded_reader = json::reader(text);
+    var key_scratch: u8[>..] = [];
+    json::each_member(decoded_reader) { raw_key =>
+        let value, value_ok = json_read_uint64_exact(decoded_reader);
+        if !value_ok { valid = false; }
+        else {
+            var encoded_key: u8[>..] = [];
+            encoded_key.push('"');
+            encoded_key.append(raw_key);
+            encoded_key.push('"');
+            var key_reader = json::reader(encoded_key);
+            let decoded_key = json::read_string(key_reader, key_scratch);
+            let owned_key = primitive_map_copy_key(decoded_key, backing);
+            result.insert(owned_key, value);
+        }
+    };
+    if !json::finish(decoded_reader) { valid = false; }
+    if !valid { result.clear(); return result, false; }
+    return result, true;
+}
+
+fn json_read_uint64_exact(reader: json::Reader&) -> u64, bool {
+    let first = json::peek(reader);
+    if first < '0' || first > '9' {
+        json::skip(reader);
+        return 0, false;
+    }
+
+    var leading_zero = false;
+    if first == '0' && reader.pos + 1 < reader.text.len {
+        let next = reader.text[reader.pos + 1];
+        leading_zero = next >= '0' && next <= '9';
+    }
+    var value: u64 = 0;
+    var overflow = false;
+    while reader.pos < reader.text.len {
+        let byte = reader.text[reader.pos];
+        if byte < '0' || byte > '9' { break; }
+        let digit = (byte - '0') as! u64;
+        if !overflow {
+            if value > 1844674407370955161 || (value == 1844674407370955161 && digit > 5) {
+                overflow = true;
+            } else {
+                value = value * 10 + digit;
+            }
+        }
+        reader.pos++;
+    }
+    return value, !overflow && !leading_zero;
+}
+
 fn JsonAsStrFloatMap(text: const u8[:], backing: u8[>..]&) -> dictionary<const u8[:], f64>, bool {
     var result = dictionary<const u8[:], f64> {};
     var tree = JsonTree { .. };
@@ -772,6 +837,12 @@ fn JsonToStrStrMap(text: u8[:], backing: u8[>..]&) -> dictionary<const u8[:], co
 fn JsonToStrIntMap(text: const u8[:], backing: u8[>..]&) -> dictionary<const u8[:], i64> {
     let result, ok = JsonAsStrIntMap(text, backing);
     if !ok { return dictionary<const u8[:], i64> {}; }
+    return result;
+}
+
+fn JsonToStrUIntMap(text: const u8[:], backing: u8[>..]&) -> dictionary<const u8[:], u64> {
+    let result, ok = JsonAsStrUIntMap(text, backing);
+    if !ok { return dictionary<const u8[:], u64> {}; }
     return result;
 }
 
