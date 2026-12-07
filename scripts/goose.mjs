@@ -1325,6 +1325,8 @@ async function runPostgresIntegration() {
     ['SELECT NULL::bigint', { name: 'value', oid: 20, size: 8, values: [null] }],
     ['SELECT 42::bigint WHERE FALSE', { name: 'value', oid: 20, size: 8, values: null }],
     ['SELECT $1::bigint', { name: 'value', oid: 20, size: 8, values: ['73'], bind: ['73'] }],
+    ['INSERT INTO scores( score ) VALUES ( $1 ) RETURNING id', { name: 'id', oid: 20, size: 8, values: ['88'], bind: ['42'] }],
+    ['INSERT INTO users( name ) VALUES ( $1 ) RETURNING id', { name: 'id', oid: 20, size: 8, values: ['89'], bind: ['Ada'] }],
     ['SELECT $1::float8', { name: 'value', oid: 701, size: 8, values: ['1.25'], bind: ['1.25'] }],
     ['SELECT $1::boolean', { name: 'value', oid: 16, size: 1, values: ['t'], bind: ['true', 't'] }],
     ['SELECT $1::text', { name: 'value', oid: 25, size: -1, values: ['owned result'], bind: ['owned result'] }],
@@ -1744,11 +1746,11 @@ async function runPostgresIntegration() {
   }
   if (status !== 0
       || counts.startup !== 1
-      || counts.parse !== 48
-      || counts.bind !== 80
-      || counts.describe !== 80
-      || counts.execute !== 80
-      || counts.sync !== 80
+      || counts.parse !== 50
+      || counts.bind !== 82
+      || counts.describe !== 82
+      || counts.execute !== 82
+      || counts.sync !== 82
       || tlsCounts.sslRequest !== 1
       || tlsCounts.handshake < 1
       || tlsCounts.startup !== 1

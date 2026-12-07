@@ -303,6 +303,19 @@ fn QInt(adapter: Adapter&, sql: const u8[:], params: const pg::Params&) -> i64, 
     return value, seen && valid, errors;
 }
 
+// InsertReturningId executes the parameterized INSERT built by GenInsert and
+// reads its returned id. Table and dictionary keys are trusted SQL identifiers;
+// values are bound through PostgreSQL's parameter API. The caller controls
+// transaction boundaries with Begin, Commit, and Rollback.
+fn InsertReturningId<V>(
+    adapter: Adapter&, table: const u8[:], values: dictionary<const u8[:], V>&,
+) -> i64, bool, pg::Error[] {
+    let query, ordered_values = GenInsert(table, values);
+    var params = pg::Params { .. };
+    for value in ordered_values { pg::param(params, value); }
+    return QInt(adapter, query, params);
+}
+
 // QCount wraps a row-returning query in SELECT COUNT(*), matching Go's
 // convenience helper. The query is a trusted SQL fragment and takes no args.
 fn QCount(adapter: Adapter&, query: const u8[:]) -> i64, bool, pg::Error[] {

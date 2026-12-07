@@ -185,6 +185,15 @@ fn main() {
     let bound_int, bound_int_ok, bound_int_errors = Pg::QInt(adapter, "SELECT $1::bigint", q_int_params);
     assert(bound_int_errors.len == 0 && bound_int_ok && bound_int == 73);
 
+    var insert_scores = dictionary<const u8[:], i64> {};
+    insert_scores.insert("score", 42);
+    let inserted_score_id, inserted_score_ok, inserted_score_errors = Pg::InsertReturningId(adapter, "scores", insert_scores);
+    assert(inserted_score_errors.len == 0 && inserted_score_ok && inserted_score_id == 88);
+    var insert_names = dictionary<const u8[:], const u8[:]> {};
+    insert_names.insert("name", "Ada");
+    let inserted_name_id, inserted_name_ok, inserted_name_errors = Pg::InsertReturningId(adapter, "users", insert_names);
+    assert(inserted_name_errors.len == 0 && inserted_name_ok && inserted_name_id == 89);
+
     var q_float_params = pg::Params { .. };
     Pg::ParamFloat64(q_float_params, 1.25);
     let bound_float, bound_float_ok, bound_float_errors = Pg::QFloat(adapter, "SELECT $1::float8", q_float_params);
