@@ -90,6 +90,39 @@ fn main() {
     let _, invalid_map_error = Rd::RedisGetMSI(session, "invalid_map", invalid_backing);
     assert(invalid_map_error.code != 0);
 
+    assert(Rd::RedisSetStr(session, "dynamic_map", "{\"name\":\"Ada\",\"active\":true,\"nested\":{\"items\":[\"x\",9,null]}}").code == 0);
+    var dynamic_tree = S::JsonTree { .. };
+    var dynamic_backing: u8[>..] = [];
+    let dynamic_root, dynamic_error = Rd::RedisGetMSXTree(session, "dynamic_map", dynamic_tree, dynamic_backing);
+    assert(dynamic_error.code == 0 && S::JsonTreeKind(dynamic_root) == S::JSON_KIND_OBJECT);
+    let dynamic_name, dynamic_name_ok = S::JsonTreeAsString(S::JsonTreeMember(dynamic_root, "name"));
+    let dynamic_active, dynamic_active_ok = S::JsonTreeAsBool(S::JsonTreeMember(dynamic_root, "active"));
+    let dynamic_nested = S::JsonTreeMember(dynamic_root, "nested");
+    let dynamic_items = S::JsonTreeMember(dynamic_nested, "items");
+    let dynamic_second, dynamic_second_ok = S::JsonTreeAsInt(S::JsonTreeElement(dynamic_items, 1));
+    assert(dynamic_name_ok && dynamic_name == "Ada");
+    assert(dynamic_active_ok && dynamic_active);
+    assert(S::JsonTreeKind(S::JsonTreeElement(dynamic_items, 2)) == S::JSON_KIND_NULL);
+    assert(dynamic_second_ok && dynamic_second == 9);
+
+    assert(Rd::RedisSetStr(session, "dynamic_not_object", "[1,2]").code == 0);
+    var non_object_tree = S::JsonTree { .. };
+    var non_object_backing: u8[>..] = [];
+    let _, non_object_error = Rd::RedisGetMSXTree(session, "dynamic_not_object", non_object_tree, non_object_backing);
+    assert(non_object_error.code != 0);
+
+    assert(Rd::RedisSetStr(session, "dynamic_invalid", "{\"broken\":").code == 0);
+    var invalid_tree = S::JsonTree { .. };
+    var invalid_json_backing: u8[>..] = [];
+    let _, invalid_json_error = Rd::RedisGetMSXTree(session, "dynamic_invalid", invalid_tree, invalid_json_backing);
+    assert(invalid_json_error.code != 0);
+
+    var empty_tree = S::JsonTree { .. };
+    var empty_backing: u8[>..] = [];
+    let empty_root, empty_error = Rd::RedisGetMSXTree(session, "missing_dynamic_map", empty_tree, empty_backing);
+    assert(empty_error.code == 0 && S::JsonTreeKind(empty_root) == S::JSON_KIND_OBJECT);
+    assert(S::JsonTreeCount(empty_root) == 0);
+
     assert(Rd::RedisDel(session, "value").code == 0);
 
     let _, dropped_error = Rd::RedisGetStr(session, "drop");

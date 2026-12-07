@@ -2,6 +2,7 @@ import std;
 import A from "../../A";
 import http from "github.com/kaitk/goose-http@v0.5.10";
 import http.socket;
+import json;
 import M from "../../M";
 import S from "../../S";
 
@@ -352,6 +353,25 @@ fn RedisGetMSB(session: RedisSession&, key: const u8[:], backing: u8[>..]&) -> d
     let value, valid = S::JsonAsStrBoolMap(text, backing);
     if !valid { return dictionary<const u8[:], bool> {}, protocol_error("Redis JSON boolean map"); }
     return value, no_error();
+}
+
+// RedisGetMSXTree parses a JSON object into Goose's typed JSON tree so callers
+// can read nested dynamic values without converting them to a homogeneous map.
+// Pass a fresh tree and empty backing buffer. The returned nodes and string
+// spans borrow both; keep them alive and unchanged for as long as a node is used.
+fn RedisGetMSXTree(
+    session: RedisSession&, key: const u8[:], tree: S::JsonTree&,
+    backing: u8[>..]&,
+) -> json::Node?, http::Error {
+    let text, error = RedisGetStr(session, key);
+    if error.code != 0 { return null, error; }
+    if backing.len != 0 { return null, protocol_error("Redis JSON backing must be empty"); }
+    if text.len == 0 { backing.append("{}"); }
+    else { backing.append(text); }
+    if !S::JsonParseTree(tree, backing) { return null, protocol_error("Redis JSON object"); }
+    let root = S::JsonTreeRoot(tree);
+    if S::JsonTreeKind(root) != S::JSON_KIND_OBJECT { return null, protocol_error("Redis JSON object"); }
+    return root, no_error();
 }
 
 fn RedisInc(session: RedisSession&, key: const u8[:]) -> i64, http::Error {

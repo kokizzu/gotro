@@ -503,6 +503,7 @@ function parseRedisCommand(buffer) {
 }
 
 async function runRedisIntegration() {
+  const redisBulk = (value) => Buffer.from(`$${Buffer.byteLength(value)}\r\n${value}\r\n`);
   const expected = [
     ['AUTH', 'test-pass'],
     ['SELECT', '2'],
@@ -530,6 +531,13 @@ async function runRedisIntegration() {
     ['GET', 'ns:flag_map'],
     ['SET', 'ns:invalid_map', '{"count":true}'],
     ['GET', 'ns:invalid_map'],
+    ['SET', 'ns:dynamic_map', '{"name":"Ada","active":true,"nested":{"items":["x",9,null]}}'],
+    ['GET', 'ns:dynamic_map'],
+    ['SET', 'ns:dynamic_not_object', '[1,2]'],
+    ['GET', 'ns:dynamic_not_object'],
+    ['SET', 'ns:dynamic_invalid', '{"broken":'],
+    ['GET', 'ns:dynamic_invalid'],
+    ['GET', 'ns:missing_dynamic_map'],
     ['DEL', 'ns:value'],
     ['GET', 'ns:drop'],
     ['AUTH', 'test-pass'],
@@ -545,7 +553,10 @@ async function runRedisIntegration() {
     '+OK\r\n', '$12\r\n{"count":42}\r\n', '$12\r\n{"count":42}\r\n',
     '+OK\r\n', '$14\r\n{"ratio":1.25}\r\n',
     '+OK\r\n', '$15\r\n{"active":true}\r\n', '$15\r\n{"active":true}\r\n',
-    '+OK\r\n', '$14\r\n{"count":true}\r\n', ':1\r\n',
+    '+OK\r\n', '$14\r\n{"count":true}\r\n',
+    '+OK\r\n', redisBulk('{"name":"Ada","active":true,"nested":{"items":["x",9,null]}}'),
+    '+OK\r\n', redisBulk('[1,2]'),
+    '+OK\r\n', redisBulk('{"broken":'), '$-1\r\n', ':1\r\n',
     null, '+OK\r\n', '+OK\r\n', '+OK\r\n',
   ].map((value) => value === null ? null : Buffer.from(value));
   const sockets = new Set();
