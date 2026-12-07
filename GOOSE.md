@@ -52,6 +52,26 @@ migration CLI.
 | `X` | Statically typed scalar conversions and JSON output | Go's `any` type inspection, reflection, and arbitrary container conversions are not ported. |
 | `Z` | `TemplateChain` construction from strings or files, cached marker offsets for `#{key}`, `/*!key*/`, `[/*key*/]`, and `{/*key*/}`, explicit reload, and auto-refresh based on file modification time; rendering from homogeneous scalar dictionaries or mixed `TemplateValue` dictionaries, including stateless file rendering | The cache is stored in one growable byte buffer and updated in place. Auto-refresh stats on each render but reads and reparses only when the mtime changes. `TemplateValue` supports null, string, signed/unsigned integer, float, and boolean values and renders supported scalars through `X::ToS`. `ValueString` borrows its input bytes, which must remain alive through rendering. Arbitrary custom Go `any` types remain unsupported. |
 
+### Z auto-refresh benchmark
+
+On 2026-12-08, `make benchmark-z-template` compared the same 32-marker fixture
+and output across Go and Goose JIT on an AMD Ryzen 9 5950X. Setup and expected-
+output checks are outside the timed loops; medians are from five samples of
+100,000 Goose renders and five 300 ms Go benchmark runs. Both file auto-refresh
+paths stat the file each render and only reread/reparse when its modification
+time changes.
+
+| Scenario | Go median | Go allocations | Goose JIT median | Goose speedup |
+| --- | ---: | ---: | ---: | ---: |
+| In-memory template | 13,848 ns/op | 3,784 B/op, 43 allocs/op | 6,761 ns/op | 2.05× |
+| File, auto-refresh off | 14,328 ns/op | 3,784 B/op, 43 allocs/op | 6,824 ns/op | 2.10× |
+| File, auto-refresh on, unchanged mtime | 21,823 ns/op | 4,248 B/op, 49 allocs/op | 8,575 ns/op | 2.54× |
+
+Goose allocation counts were not measured by this benchmark. The values are a
+local reference run, not a cross-machine performance guarantee. The Goose
+benchmark uses a homogeneous string dictionary while Go uses `M.SX`, so their
+container representations are not identical.
+
 The Goose `DummySession` checks TTL deadlines on reads and clears expired entries. Go's current `D.DummySession.GetVal` checks only whether `ExpiredAt` is unset; it does not compare the deadline with the current time, so faded values remain readable past their deadline and persistent `SetStr`/`SetInt` records (whose `ExpiredAt` is zero) return nil. Goose follows the expected expiry behavior instead of reproducing that apparent Go bug.
 
 The Goose `D.RamCache` checks TTL deadlines on access and applies an approximate global FIFO byte cap to its key index; stored values are outside that cap, as Go stores them in a separate concurrent map. Go configures BigCache with 1,024 concurrent shards, no background cleanup window, and a per-shard byte cap; it evicts from the shard's FIFO when inserting. The Goose port preserves the key-bucket suffix and typed operations, but eviction distribution and cleanup timing differ, and arbitrary Go `any` values are not supported.
