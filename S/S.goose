@@ -863,6 +863,54 @@ fn MsgpAppendExtension(out: u8[>..]&, extension_type: i8, value: const u8[:]) {
     out.append(value);
 }
 
+// JsonTreeToMsgp encodes one parsed JSON value as a complete MessagePack value.
+// JSON integers remain MessagePack integers; fractional/exponent values become
+// Float64. Object members retain source order and keys are encoded as strings.
+fn JsonTreeToMsgp(tree: JsonTree&) -> u8[>..], bool {
+    let root = JsonTreeRoot(tree);
+    guard root else { return [], false; }
+    var output: u8[>..] = [];
+    if !json_tree_append_msgp(output, root, 0) { return [], false; }
+    return output, true;
+}
+
+recursive fn json_tree_append_msgp(output: u8[>..]&, node: json::Node?, depth: i64) -> bool {
+    guard node else { return false; }
+    if depth > 64 { return false; }
+    match node.val {
+        Null => { MsgpAppendNil(output); },
+        Bool value => { MsgpAppendBool(output, value.v); },
+        Int value => { MsgpAppendInt(output, value.v); },
+        Num value => { MsgpAppendFloat64(output, value.v); },
+        Str value => { MsgpAppendString(output, value.s); },
+        Arr value => {
+            MsgpAppendArrayHeader(output, value.count);
+            var child = node.first;
+            var count: i64 = 0;
+            while child {
+                if count >= value.count || !json_tree_append_msgp(output, child, depth + 1) { return false; }
+                child .= child.next;
+                count++;
+            }
+            if count != value.count { return false; }
+        },
+        Obj value => {
+            MsgpAppendMapHeader(output, value.count);
+            var child = node.first;
+            var count: i64 = 0;
+            while child {
+                if count >= value.count { return false; }
+                MsgpAppendString(output, child.key);
+                if !json_tree_append_msgp(output, child, depth + 1) { return false; }
+                child .= child.next;
+                count++;
+            }
+            if count != value.count { return false; }
+        },
+    }
+    return true;
+}
+
 fn msgp_append_map_header(out: u8[>..]&, count: i64) {
     assert(count >= 0 && count <= 0xFFFFFFFF);
     if count <= 15 { out.push(0x80 | (count as! u8)); }

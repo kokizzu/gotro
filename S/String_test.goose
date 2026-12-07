@@ -210,11 +210,45 @@ fn main() {
     let json_root_visited = S::JsonTreeEach(json_root) { item => A::StringListPush(object_keys, S::JsonTreeKey(item)); };
     assert(json_root_visited && A::StringListLen(object_keys) == 3);
     assert(A::StringListAt(object_keys, 0) == "user" && A::StringListAt(object_keys, 2) == "nothing");
+
+    var msgp_source_tree = S::JsonTree { .. };
+    let msgp_source_ok = S::JsonParseTree(
+        msgp_source_tree,
+        "{\"name\":\"Ada\",\"active\":true,\"values\":[1,-2,1.5,null],\"nested\":{\"ok\":false}}",
+    );
+    let dynamic_msgp, dynamic_msgp_ok = S::JsonTreeToMsgp(msgp_source_tree);
+    var expected_dynamic_msgp: u8[>..] = [];
+    S::MsgpAppendMapHeader(expected_dynamic_msgp, 4);
+    S::MsgpAppendString(expected_dynamic_msgp, "name");
+    S::MsgpAppendString(expected_dynamic_msgp, "Ada");
+    S::MsgpAppendString(expected_dynamic_msgp, "active");
+    S::MsgpAppendBool(expected_dynamic_msgp, true);
+    S::MsgpAppendString(expected_dynamic_msgp, "values");
+    S::MsgpAppendArrayHeader(expected_dynamic_msgp, 4);
+    S::MsgpAppendInt(expected_dynamic_msgp, 1);
+    S::MsgpAppendInt(expected_dynamic_msgp, -2);
+    S::MsgpAppendFloat64(expected_dynamic_msgp, 1.5);
+    S::MsgpAppendNil(expected_dynamic_msgp);
+    S::MsgpAppendString(expected_dynamic_msgp, "nested");
+    S::MsgpAppendMapHeader(expected_dynamic_msgp, 1);
+    S::MsgpAppendString(expected_dynamic_msgp, "ok");
+    S::MsgpAppendBool(expected_dynamic_msgp, false);
+    assert(msgp_source_ok && dynamic_msgp_ok && dynamic_msgp == expected_dynamic_msgp);
+    let dynamic_msgp_tree, dynamic_msgp_tree_ok = S::MsgpDecodeTree(dynamic_msgp);
+    let dynamic_msgp_root, dynamic_msgp_root_ok = S::MsgpTreeRoot(dynamic_msgp_tree);
+    let dynamic_msgp_values, dynamic_msgp_values_found = S::MsgpTreeMapValue(dynamic_msgp_tree, dynamic_msgp_root, "values");
+    let dynamic_msgp_value, dynamic_msgp_value_found = S::MsgpTreeChild(dynamic_msgp_tree, dynamic_msgp_values, 2);
+    let dynamic_msgp_float, dynamic_msgp_float_ok = S::MsgpTreeAsFloat(dynamic_msgp_tree, dynamic_msgp_value);
+    assert(dynamic_msgp_tree_ok && dynamic_msgp_root_ok && dynamic_msgp_values_found);
+    assert(dynamic_msgp_value_found && dynamic_msgp_float_ok && dynamic_msgp_float == 1.5);
+
     assert(!S::JsonTreeEach(json_name) { _ => {} });
     assert(!S::JsonTreeMember(json_root, "missing"));
     var invalid_json_tree = S::JsonTree { .. };
     let invalid_json_tree_ok = S::JsonParseTree(invalid_json_tree, "{\"broken\":");
     assert(!invalid_json_tree_ok && S::JsonTreeError(invalid_json_tree).len > 0 && !S::JsonTreeRoot(invalid_json_tree));
+    let _, invalid_tree_msgp_ok = S::JsonTreeToMsgp(invalid_json_tree);
+    assert(!invalid_tree_msgp_ok);
 
     var string_map = dictionary<const u8[:], const u8[:]> {};
     M::Put(string_map, "quote\"", "line\nslash\\");

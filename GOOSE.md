@@ -275,6 +275,12 @@ visits array elements or object values in source order. For object children,
 `JsonTreeKey` returns the decoded key. These accessors expose mixed nested JSON
 without constructing Go-style interface maps or copying parsed values; the
 owning `JsonTree` must remain alive while its nodes or borrowed text are in use.
+`JsonTreeToMsgp` encodes a parsed tree recursively, including nested maps,
+arrays, nulls, booleans, strings, integers, and floating-point numbers. It keeps
+object member order and string keys; integer JSON tokens become MessagePack
+integers while fractional or exponent tokens become Float64. This provides a
+typed-tree path for dynamic JSON values without implementing Go reflection or
+`any` conversion.
 
 `Z::FromString` and `Z::ParseFile` create template chains; `Z::ParseTemplate`
 returns a rebuilt chain with replacement source, and `Z::Reload` returns the
