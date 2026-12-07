@@ -1822,6 +1822,7 @@ fn BuildGraphqlSDL(config: GeneratorConfig) -> u8[>..] {
         output.append("Out {\n");
         for field_index in route.OutputFields.len {
             let field = route.OutputFields[field_index];
+            if LowerFirstLetter(field.Name) == "sessionToken" || output_field_seen(route.OutputFields, field_index) { continue; }
             output.append("  ");
             output.append(LowerFirstLetter(field.Name));
             output.append(": ");
