@@ -45,8 +45,9 @@ fn Merge<K, V>(target: dictionary<K, V>&, source: dictionary<K, V>&) {
     source.each() { key, value => target.insert(key, value); };
 }
 
-// These SS getters mirror Gotro's typed string-map conversions. The dynamic
-// SX getters cannot be represented without a runtime any value.
+// These SS getters mirror Gotro's typed string-map conversions. Goose cannot
+// represent in-memory SX values with a runtime any; parsed JSON objects have
+// typed projections below and remain owned by the caller's JsonTree.
 fn GetStr(values: dictionary<const u8[:], const u8[:]>&, key: u8[:]) -> const u8[:] {
     return GetOr(values, key, "");
 }
@@ -115,6 +116,106 @@ fn GetBool(values: dictionary<const u8[:], f32>&, key: u8[:]) -> bool {
 
 fn GetBool(values: dictionary<const u8[:], f64>&, key: u8[:]) -> bool {
     return GetOr(values, key, 0.0) != 0.0;
+}
+
+// JsonTreeGetNode and JsonTreeGetArrayNode expose nested values from a parsed
+// JSON object without inventing a dynamic any type. Returned nodes borrow the
+// JsonTree; keep the tree alive while reading them with S::JsonTree helpers.
+fn JsonTreeGetNode(tree: S::JsonTree&, key: const u8[:]) -> json::Node?, bool {
+    let value = S::JsonTreeMember(S::JsonTreeRoot(tree), key);
+    return value, S::JsonTreeKind(value) != S::JSON_KIND_MISSING;
+}
+
+fn JsonTreeGetArrayNode(tree: S::JsonTree&, key: const u8[:]) -> json::Node?, bool {
+    let value = S::JsonTreeMember(S::JsonTreeRoot(tree), key);
+    return value, S::JsonTreeKind(value) == S::JSON_KIND_ARRAY;
+}
+
+fn json_tree_map_object(tree: S::JsonTree&, key: const u8[:]) -> json::Node?, bool {
+    let value = S::JsonTreeMember(S::JsonTreeRoot(tree), key);
+    return value, S::JsonTreeKind(value) == S::JSON_KIND_OBJECT;
+}
+
+fn json_tree_owned_key(key: const u8[:], backing: u8[>..]&) -> const u8[:] {
+    let start = backing.len;
+    backing.append(key);
+    return backing[start..backing.len];
+}
+
+// JsonTreeGetMSI, JsonTreeGetMSF, JsonTreeGetMSB, and JsonTreeGetMIB provide
+// typed projections of nested JSON maps, covering the useful static part of
+// Go's SX dynamic-map getters. Incompatible members are skipped like the Go
+// getters; `ok` reports whether the requested value was an object.
+fn JsonTreeGetMSI(
+    tree: S::JsonTree&, key: const u8[:], backing: u8[>..]&,
+) -> dictionary<const u8[:], i64>, bool {
+    var result = dictionary<const u8[:], i64> {};
+    let object, ok = json_tree_map_object(tree, key);
+    if !ok { return result, false; }
+    S::JsonTreeEach(object) { child =>
+        let kind = S::JsonTreeKind(child);
+        var value: i64 = 0;
+        var include = false;
+        if kind == S::JSON_KIND_INT {
+            value, include = S::JsonTreeAsInt(child);
+        } else if kind == S::JSON_KIND_STRING {
+            let text, text_ok = S::JsonTreeAsString(child);
+            if text_ok { value = S::ToI(text); include = true; }
+        }
+        if include { result.insert(json_tree_owned_key(S::JsonTreeKey(child), backing), value); }
+    };
+    return result, true;
+}
+
+fn JsonTreeGetMSF(
+    tree: S::JsonTree&, key: const u8[:], backing: u8[>..]&,
+) -> dictionary<const u8[:], f64>, bool {
+    var result = dictionary<const u8[:], f64> {};
+    let object, ok = json_tree_map_object(tree, key);
+    if !ok { return result, false; }
+    S::JsonTreeEach(object) { child =>
+        let kind = S::JsonTreeKind(child);
+        var value: f64 = 0.0;
+        var include = false;
+        if kind == S::JSON_KIND_NUMBER {
+            value, include = S::JsonTreeAsFloat(child);
+        } else if kind == S::JSON_KIND_INT {
+            let integer, integer_ok = S::JsonTreeAsInt(child);
+            if integer_ok { value = integer as! f64; include = true; }
+        } else if kind == S::JSON_KIND_STRING {
+            let text, text_ok = S::JsonTreeAsString(child);
+            if text_ok { value = S::ToF(text); include = true; }
+        }
+        if include { result.insert(json_tree_owned_key(S::JsonTreeKey(child), backing), value); }
+    };
+    return result, true;
+}
+
+fn JsonTreeGetMSB(
+    tree: S::JsonTree&, key: const u8[:], backing: u8[>..]&,
+) -> dictionary<const u8[:], bool>, bool {
+    var result = dictionary<const u8[:], bool> {};
+    let object, ok = json_tree_map_object(tree, key);
+    if !ok { return result, false; }
+    S::JsonTreeEach(object) { child =>
+        let value, value_ok = S::JsonTreeAsBool(child);
+        if value_ok { result.insert(json_tree_owned_key(S::JsonTreeKey(child), backing), value); }
+    };
+    return result, true;
+}
+
+fn JsonTreeGetMIB(
+    tree: S::JsonTree&, key: const u8[:],
+) -> dictionary<i64, bool>, bool {
+    var result = dictionary<i64, bool> {};
+    let object, ok = json_tree_map_object(tree, key);
+    if !ok { return result, false; }
+    S::JsonTreeEach(object) { child =>
+        let integer_key, key_ok = parse_int(S::JsonTreeKey(child), 10);
+        let value, value_ok = S::JsonTreeAsBool(child);
+        if key_ok && value_ok { result.insert(integer_key, value); }
+    };
+    return result, true;
 }
 
 fn Keys<K, V>(values: dictionary<K, V>&) -> K[>..] {

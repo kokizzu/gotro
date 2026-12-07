@@ -330,7 +330,11 @@ The `M::ToJson` and `M::ToMsgp` overloads route dictionaries with those fixed
 key/value types to the corresponding typed encoders; they do not accept
 arbitrary `any` values. `M::IntoJson`, `M::IntoMsgp`, and `M::IntoJsonPretty`
 cover the string-keyed boolean map (`M.SB`); Goose has no runtime `any` value
-with which to mirror the dynamic `M.SX` variants.
+with which to mirror the dynamic `M.SX` variants. For parsed JSON documents,
+`M::JsonTreeGetNode` and `M::JsonTreeGetArrayNode` expose borrowed nested nodes,
+and `M::JsonTreeGetMSI`/`MSF`/`MSB`/`MIB` project supported nested maps into
+typed dictionaries. Keep the source `S::JsonTree` alive while using borrowed
+nodes; incompatible map members are skipped as in the Go getters.
 
 `S::MsgpAsIntArr`, `S::MsgpAsFloatArr`, and `S::MsgpAsStrArr` decode MessagePack
 integer, numeric, and string arrays respectively and return a success flag.

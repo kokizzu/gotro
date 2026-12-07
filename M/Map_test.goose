@@ -12,6 +12,35 @@ fn pretty_identity(key: u8[:], value: u8[:]) -> u8[:] {
 }
 
 fn main() {
+    var dynamic_map_tree = S::JsonTree { .. };
+    let dynamic_map_parsed = S::JsonParseTree(
+        dynamic_map_tree,
+        "{\"ints\":{\"one\":1,\"negative\":-2,\"parsed\":\"-9\",\"skip\":true},\"floats\":{\"pi\":3.5,\"text\":\"1.25\",\"integer\":2},\"bools\":{\"ready\":true,\"skip\":\"not-bool\"},\"integer_bools\":{\"-3\":false,\"2\":true,\"bad-key\":true,\"4\":\"false\"},\"nested\":{\"child\":\"value\"},\"items\":[1,\"two\"]}",
+    );
+    assert(dynamic_map_parsed);
+    var dynamic_map_backing: u8[>..] = [];
+    let dynamic_ints, dynamic_ints_ok = M::JsonTreeGetMSI(dynamic_map_tree, "ints", dynamic_map_backing);
+    assert(dynamic_ints_ok && M::GetOr(dynamic_ints, "one", 0) == 1 && M::GetOr(dynamic_ints, "negative", 0) == -2);
+    assert(M::GetOr(dynamic_ints, "parsed", 0) == -9 && !M::Has(dynamic_ints, "skip") && M::Keys(dynamic_ints).len == 3);
+    let dynamic_floats, dynamic_floats_ok = M::JsonTreeGetMSF(dynamic_map_tree, "floats", dynamic_map_backing);
+    assert(dynamic_floats_ok && M::GetOr(dynamic_floats, "pi", 0.0) == 3.5);
+    assert(M::GetOr(dynamic_floats, "text", 0.0) == 1.25 && M::GetOr(dynamic_floats, "integer", 0.0) == 2.0);
+    let dynamic_bools, dynamic_bools_ok = M::JsonTreeGetMSB(dynamic_map_tree, "bools", dynamic_map_backing);
+    assert(dynamic_bools_ok && M::GetOr(dynamic_bools, "ready", false) && M::Keys(dynamic_bools).len == 1);
+    let dynamic_integer_bools, dynamic_integer_bools_ok = M::JsonTreeGetMIB(dynamic_map_tree, "integer_bools");
+    assert(dynamic_integer_bools_ok && M::GetOr(dynamic_integer_bools, -3, true) == false && M::GetOr(dynamic_integer_bools, 2, false));
+    assert(M::Keys(dynamic_integer_bools).len == 2);
+    let dynamic_nested, dynamic_nested_ok = M::JsonTreeGetNode(dynamic_map_tree, "nested");
+    assert(dynamic_nested_ok && S::JsonTreeKind(dynamic_nested) == S::JSON_KIND_OBJECT);
+    let dynamic_items, dynamic_items_ok = M::JsonTreeGetArrayNode(dynamic_map_tree, "items");
+    assert(dynamic_items_ok && S::JsonTreeCount(dynamic_items) == 2);
+    let missing_dynamic_node, missing_dynamic_node_ok = M::JsonTreeGetNode(dynamic_map_tree, "missing");
+    let wrong_dynamic_array, wrong_dynamic_array_ok = M::JsonTreeGetArrayNode(dynamic_map_tree, "nested");
+    let wrong_dynamic_map, wrong_dynamic_map_ok = M::JsonTreeGetMSI(dynamic_map_tree, "items", dynamic_map_backing);
+    assert(!missing_dynamic_node_ok && S::JsonTreeKind(missing_dynamic_node) == S::JSON_KIND_MISSING);
+    assert(!wrong_dynamic_array_ok && S::JsonTreeKind(wrong_dynamic_array) == S::JSON_KIND_OBJECT);
+    assert(!wrong_dynamic_map_ok && M::Keys(wrong_dynamic_map).len == 0);
+
     var bool_strings = dictionary<const u8[:], const u8[:]> {};
     bool_strings.insert("yes", " YES ");
     bool_strings.insert("false", " F ");
