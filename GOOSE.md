@@ -417,6 +417,10 @@ bound names and return an explicit found flag plus driver errors.
 `Pg::FixSerialSequence` resets a trusted `<table>_id_seq` to `MAX(id)+1` in a
 transaction and returns driver errors instead of using Go's panic/log side
 effects.
+`Pg::RenameBaseTable` also performs the five related table, trigger, and
+sequence renames transactionally; it rolls back when a DDL statement fails.
+`Pg::RenameBaseTableStatements` exposes the matching SQL statement list for
+inspection and deterministic tests.
 
 `D/Pg` additionally exposes checked `Pg::Int64` and `Pg::Uint64` readers for
 PostgreSQL text-format numeric columns, `Pg::ParamUint64` for exact decimal-text

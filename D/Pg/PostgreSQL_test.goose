@@ -17,6 +17,14 @@ import M from "../../M";
 import os;
 
 fn main() {
+    let rename_statements = Pg::RenameBaseTableStatements("legacy_items", "items");
+    assert(A::StringListLen(rename_statements) == 5);
+    assert(A::StringListAt(rename_statements, 0) == "ALTER TABLE \"legacy_items\" RENAME TO \"items\"");
+    assert(A::StringListAt(rename_statements, 1) == "ALTER TRIGGER \"legacy_items__trigger\" ON \"items\" RENAME TO \"items__trigger\"");
+    assert(A::StringListAt(rename_statements, 2) == "ALTER SEQUENCE \"legacy_items_id_seq\" RENAME TO \"items_id_seq\"");
+    assert(A::StringListAt(rename_statements, 3) == "ALTER TABLE \"_log_legacy_items\" RENAME TO \"_log_items\"");
+    assert(A::StringListAt(rename_statements, 4) == "ALTER SEQUENCE \"_log_legacy_items_id_seq\" RENAME TO \"_log_items_id_seq\"");
+
     let parsed_json_ints, parsed_json_ints_ok = Pg::JsonIntArrayText("[1,-2,3.9,\"4\",true,false,null]");
     assert(parsed_json_ints_ok && parsed_json_ints.len == 7);
     assert(parsed_json_ints[0] == 1 && parsed_json_ints[1] == -2 && parsed_json_ints[2] == 3);

@@ -260,6 +260,48 @@ fn Rollback(adapter: Adapter&) -> pg::Error[] {
     return errors;
 }
 
+// RenameBaseTableStatements returns the five DDL statements used to rename a
+// base table and its trigger, sequence, log table, and log sequence. Names are
+// trusted SQL identifiers, matching the Go helper and S::ZZ behavior.
+fn RenameBaseTableStatements(oldname: const u8[:], newname: const u8[:]) -> A::StringList {
+    let old_table = S::ZZ(oldname);
+    let new_table = S::ZZ(newname);
+    let old_trigger = S::ZZ(str(oldname, "__trigger"));
+    let new_trigger = S::ZZ(str(newname, "__trigger"));
+    let old_sequence = S::ZZ(str(oldname, "_id_seq"));
+    let new_sequence = S::ZZ(str(newname, "_id_seq"));
+    let old_log = S::ZZ(str("_log_", oldname));
+    let new_log = S::ZZ(str("_log_", newname));
+    let old_log_sequence = S::ZZ(str("_log_", oldname, "_id_seq"));
+    let new_log_sequence = S::ZZ(str("_log_", newname, "_id_seq"));
+
+    var statements = A::NewStringList();
+    A::StringListPush(statements, str("ALTER TABLE ", old_table, " RENAME TO ", new_table));
+    A::StringListPush(statements, str("ALTER TRIGGER ", old_trigger, " ON ", new_table, " RENAME TO ", new_trigger));
+    A::StringListPush(statements, str("ALTER SEQUENCE ", old_sequence, " RENAME TO ", new_sequence));
+    A::StringListPush(statements, str("ALTER TABLE ", old_log, " RENAME TO ", new_log));
+    A::StringListPush(statements, str("ALTER SEQUENCE ", old_log_sequence, " RENAME TO ", new_log_sequence));
+    return statements;
+}
+
+// RenameBaseTable renames the base table and its related trigger and
+// sequences in one transaction. It returns the first driver error and rolls
+// back after any failed statement.
+fn RenameBaseTable(adapter: Adapter&, oldname: const u8[:], newname: const u8[:]) -> pg::Error[] {
+    let begin_errors = Begin(adapter);
+    if begin_errors.len > 0 { return begin_errors; }
+
+    let statements = RenameBaseTableStatements(oldname, newname);
+    for index in A::StringListLen(statements) {
+        let _, errors = Exec(adapter, A::StringListAt(statements, index));
+        if errors.len > 0 {
+            let _ = Rollback(adapter);
+            return errors;
+        }
+    }
+    return Commit(adapter);
+}
+
 // FixSerialSequence resets <table>_id_seq to MAX(id)+1. Table is a trusted
 // SQL identifier, matching the Go helper; it is not a bound value. All query
 // and DDL work runs in one transaction and any failure before commit rolls it

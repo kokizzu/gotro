@@ -1382,6 +1382,15 @@ async function runPostgresIntegration() {
   const noRowsCommandComplete = message('C', Buffer.from('SELECT 0\0'));
   const sequenceSelect = 'SELECT COALESCE(MAX(id)+1,1) FROM sequence_samples';
   const sequenceAlter = 'ALTER SEQUENCE sequence_samples_id_seq RESTART WITH 43';
+  const renameFailureQuery = 'ALTER TABLE "broken_items" RENAME TO "items"';
+  const renameQueries = new Map([
+    ['ALTER TABLE "legacy_items" RENAME TO "items"', 'ALTER TABLE'],
+    ['ALTER TRIGGER "legacy_items__trigger" ON "items" RENAME TO "items__trigger"', 'ALTER TRIGGER'],
+    ['ALTER SEQUENCE "legacy_items_id_seq" RENAME TO "items_id_seq"', 'ALTER SEQUENCE'],
+    ['ALTER TABLE "_log_legacy_items" RENAME TO "_log_items"', 'ALTER TABLE'],
+    ['ALTER SEQUENCE "_log_legacy_items_id_seq" RENAME TO "_log_items_id_seq"', 'ALTER SEQUENCE'],
+    [renameFailureQuery, 'ALTER TABLE'],
+  ]);
   const scalarQueries = new Map([
     ['SELECT 42::bigint', { name: 'value', oid: 20, size: 8, values: ['42'] }],
     ['SELECT NULL::bigint', { name: 'value', oid: 20, size: 8, values: [null] }],
@@ -1626,6 +1635,7 @@ async function runPostgresIntegration() {
               && !scalarQueries.has(currentQuery)
               && !tupleQueries.has(currentQuery)
               && !multiRowQueries.has(currentQuery)
+              && !renameQueries.has(currentQuery)
               && currentQuery !== sequenceAlter
               && !['BEGIN', 'COMMIT', 'ROLLBACK'].includes(currentQuery)) {
             serverError = new Error('PostgreSQL peer received an unexpected prepared statement');
@@ -1670,6 +1680,7 @@ async function runPostgresIntegration() {
           const tuple = tupleQueries.get(currentQuery);
           const multiRows = multiRowQueries.get(currentQuery);
           socket.write(['BEGIN', 'COMMIT', 'ROLLBACK', sequenceAlter].includes(currentQuery)
+            || renameQueries.has(currentQuery)
             ? message('n')
             : scalar ? scalarRowDescription(scalar)
             : tuple ? scalarRowDescription(tuple)
@@ -1680,8 +1691,13 @@ async function runPostgresIntegration() {
           else if (currentQuery === 'COMMIT' || currentQuery === 'ROLLBACK') transactionStatus = 'I';
           if (['BEGIN', 'COMMIT', 'ROLLBACK'].includes(currentQuery)) {
             socket.write(message('C', Buffer.from(`${currentQuery}\0`)));
+          } else if (currentQuery === renameFailureQuery) {
+            transactionStatus = 'E';
+            socket.write(message('E', Buffer.from('SERROR\0C42501\0Mrename denied by test peer\0\0')));
           } else if (currentQuery === sequenceAlter) {
             socket.write(message('C', Buffer.from('ALTER SEQUENCE\0')));
+          } else if (renameQueries.has(currentQuery)) {
+            socket.write(message('C', Buffer.from(`${renameQueries.get(currentQuery)}\0`)));
           } else {
             const scalar = scalarQueries.get(currentQuery);
             const tuple = tupleQueries.get(currentQuery);
@@ -1914,11 +1930,11 @@ async function runPostgresIntegration() {
       || counts.startup !== 3
       || counts.sslRequest !== 2
       || counts.sslRefusal !== 2
-      || counts.parse !== 50
-      || counts.bind !== 82
-      || counts.describe !== 82
-      || counts.execute !== 82
-      || counts.sync !== 82
+      || counts.parse !== 56
+      || counts.bind !== 92
+      || counts.describe !== 92
+      || counts.execute !== 92
+      || counts.sync !== 92
       || tlsCounts.sslRequest !== 2
       || tlsCounts.handshake < 2
       || tlsCounts.startup !== 2

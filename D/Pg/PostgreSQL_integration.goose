@@ -402,6 +402,10 @@ fn main() {
 
     let sequence_errors = Pg::FixSerialSequence(adapter, "sequence_samples");
     assert(sequence_errors.len == 0 && !Pg::InTransaction(adapter));
+    let rename_errors = Pg::RenameBaseTable(adapter, "legacy_items", "items");
+    assert(rename_errors.len == 0 && !Pg::InTransaction(adapter));
+    let failed_rename_errors = Pg::RenameBaseTable(adapter, "broken_items", "items");
+    assert(failed_rename_errors.len > 0 && !Pg::InTransaction(adapter));
 
     let exec_count, exec_errors = Pg::Exec(adapter, sql, params);
     assert(exec_errors.len == 0 && exec_count == 1);
