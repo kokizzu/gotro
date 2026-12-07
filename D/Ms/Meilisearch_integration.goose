@@ -29,6 +29,10 @@ fn main() {
     let search, search_error = Ms::MeiliSearchRaw(session, base_url, "master-key", "songs", "{\"q\":\"test\"}");
     assert(search_error.code == 0 && search.status == 200 && search.body == "{\"hits\":[{\"id\":1}]}");
 
+    let missing_search, missing_search_error = Ms::MeiliQueryJSON(session, base_url, "master-key", "missing", "{\"q\":\"test\"}");
+    assert(missing_search_error.code == 404 && missing_search.status == 404);
+    assert(missing_search.body == "{\"message\":\"index_not_found\"}");
+
     let upsert, upsert_error = Ms::MeiliUpsertOneJSON(session, base_url, "master-key", "songs", "[{\"id\":1,\"name\":\"test\"}]");
     let upsert_status, upsert_status_ok = Ms::MeiliTaskStatus(upsert.body);
     assert(upsert_error.code == 0 && upsert.status == 200 && upsert_status_ok && upsert_status == "succeeded");

@@ -1433,6 +1433,7 @@ async function runClickHouseHttpMigrationIntegration() {
 async function runMeiliIntegration() {
   const expected = [
     { method: 'POST', url: '/indexes/songs/search', body: '{"q":"test"}', status: 200, response: '{"hits":[{"id":1}]}' },
+    { method: 'POST', url: '/indexes/missing/search', body: '{"q":"test"}', status: 404, response: '{"message":"index_not_found"}' },
     { method: 'POST', url: '/indexes/songs/documents', body: '[{"id":1,"name":"test"}]', status: 202, response: '{"taskUid":41,"status":"enqueued"}' },
     { method: 'GET', url: '/tasks/41', body: '', status: 200, response: '{"uid":41,"status":"processing"}' },
     { method: 'GET', url: '/tasks/41', body: '', status: 200, response: '{"uid":41,"status":"succeeded"}' },

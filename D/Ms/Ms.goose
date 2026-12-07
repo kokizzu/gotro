@@ -60,6 +60,16 @@ fn MeiliSearchRaw(session: http::Session&, base_url: const u8[:], api_key: const
     return meili_request(session, "POST", meili_url(base_url, path), api_key, request_json);
 }
 
+// MeiliQueryJSON mirrors the Go Query helper's error behavior while accepting
+// the SearchRequest as caller-encoded JSON. MeiliSearchRaw remains available
+// when a caller needs to inspect non-success response bodies and statuses.
+fn MeiliQueryJSON(session: http::Session&, base_url: const u8[:], api_key: const u8[:], index: const u8[:], request_json: const u8[:]) -> http::ClientResponse, http::Error {
+    let response, request_error = MeiliSearchRaw(session, base_url, api_key, index, request_json);
+    if request_error.code != 0 { return response, request_error; }
+    let status_error = MeiliStatusError(response, 200, "Meilisearch Search status");
+    return response, status_error;
+}
+
 // MeiliAddDocumentsRaw submits a JSON array of documents and returns the
 // asynchronous TaskInfo response with HTTP status 202.
 fn MeiliAddDocumentsRaw(session: http::Session&, base_url: const u8[:], api_key: const u8[:], index: const u8[:], documents_json: const u8[:]) -> http::ClientResponse, http::Error {
