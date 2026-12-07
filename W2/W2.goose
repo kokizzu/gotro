@@ -141,8 +141,8 @@ root struct RequestIdGenerator {
     Identity:         u8[>..] = [],
 }
 
-// RequestContext mirrors the statically typed request metadata in Go's
-// RequestCommon. Uploads and tracing still belong to the server adapter.
+// RequestContext mirrors the scalar request metadata in Go's RequestCommon.
+// Multipart files use UploadedFile; tracing remains adapter-owned.
 root struct RequestContext {
     RequestId:    u8[>..] = [],
     SessionToken: u8[>..] = [],
