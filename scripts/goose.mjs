@@ -509,6 +509,10 @@ async function runRedisIntegration() {
     ['SELECT', '2'],
     ['SET', 'ns:value', Buffer.from('A\r\nB\0C')],
     ['GET', 'ns:value'],
+    ['SET', 'ns:quoted', '"inside"'],
+    ['GET', 'ns:quoted'],
+    ['SET', 'ns:quote_only', '"""'],
+    ['GET', 'ns:quote_only'],
     ['INCR', 'ns:count'],
     ['DECR', 'ns:count'],
     ['TTL', 'ns:missing'],
@@ -548,6 +552,7 @@ async function runRedisIntegration() {
   ].map((args) => redisCommand(...args));
   const responses = [
     '+OK\r\n', '+OK\r\n', '+OK\r\n', '$6\r\nA\r\nB\0C\r\n',
+    '+OK\r\n', '$8\r\n"inside"\r\n', '+OK\r\n', '$3\r\n"""\r\n',
     ':42\r\n', ':-2\r\n', ':-2\r\n', ':1\r\n', ':2\r\n',
     '*2\r\n$3\r\none\r\n$3\r\ntwo\r\n', '-ERR test list error\r\n',
     '$-1\r\n', '+OK\r\n',

@@ -319,7 +319,14 @@ fn RedisGetStr(session: RedisSession&, key: const u8[:]) -> u8[>..], http::Error
     if error.code != 0 { return [], error; }
     if reply.kind == RedisReplyNil { return [], no_error(); }
     if reply.kind != RedisReplyBulk { return [], protocol_error("Redis GET response"); }
-    return copy(reply.text), no_error();
+    // Match Go's RedisSession.GetStr, which uses strings.Trim(value, `"`).
+    var start = 0;
+    var end = reply.text.len;
+    while start < end && reply.text[start] == '"' { start++; }
+    while end > start && reply.text[end - 1] == '"' { end--; }
+    var value: u8[>..] = [];
+    value.append(reply.text[start..end]);
+    return value, no_error();
 }
 
 fn RedisGetInt(session: RedisSession&, key: const u8[:]) -> i64, http::Error {

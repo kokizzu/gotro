@@ -26,6 +26,13 @@ fn main() {
     let value, get_error = Rd::RedisGetStr(session, "value");
     assert(get_error.code == 0 && value == "A\r\nB\x00C");
 
+    assert(Rd::RedisSetStr(session, "quoted", "\"inside\"").code == 0);
+    let quoted, quoted_error = Rd::RedisGetStr(session, "quoted");
+    assert(quoted_error.code == 0 && quoted == "inside");
+    assert(Rd::RedisSetStr(session, "quote_only", "\"\"\"").code == 0);
+    let quote_only, quote_only_error = Rd::RedisGetStr(session, "quote_only");
+    assert(quote_only_error.code == 0 && quote_only.len == 0);
+
     let incremented, increment_error = Rd::RedisInc(session, "count");
     assert(increment_error.code == 0 && incremented == 42);
     let decremented, decrement_error = Rd::RedisDec(session, "count");
