@@ -211,6 +211,17 @@ fn main() {
     let unique_id, unique_id_ok, unique_id_errors = Pg::QUniq(adapter, "users", 7);
     assert(unique_id_errors.len == 0 && unique_id_ok && unique_id == "user-key");
 
+    let table_exists, table_exists_ok, table_exists_errors = Pg::TableExists(adapter, "known_table");
+    assert(table_exists_errors.len == 0 && table_exists_ok && table_exists);
+    let missing_table, missing_table_ok, missing_table_errors = Pg::TableExists(adapter, "missing_table");
+    assert(missing_table_errors.len == 0 && missing_table_ok && !missing_table);
+    let injected_name, injected_name_ok, injected_name_errors = Pg::TableExists(adapter, "missing' OR TRUE --");
+    assert(injected_name_errors.len == 0 && injected_name_ok && !injected_name);
+    let view_exists, view_exists_ok, view_exists_errors = Pg::ViewExists(adapter, "known_view");
+    assert(view_exists_errors.len == 0 && view_exists_ok && view_exists);
+    let table_as_view, table_as_view_ok, table_as_view_errors = Pg::ViewExists(adapter, "known_table");
+    assert(table_as_view_errors.len == 0 && table_as_view_ok && !table_as_view);
+
     let int_values, int_values_ok, int_values_errors = Pg::QIntArr(adapter, "SELECT 42::bigint");
     assert(int_values_errors.len == 0 && int_values_ok && int_values.len == 1 && int_values[0] == 42);
     let bound_int_values, bound_int_values_ok, bound_int_values_errors = Pg::QIntArr(adapter, "SELECT $1::bigint", q_int_params);

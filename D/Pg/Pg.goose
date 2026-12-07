@@ -336,6 +336,31 @@ fn QUniq(adapter: Adapter&, table: const u8[:], id: i64) -> u8[>..], bool, pg::E
     return QStr(adapter, str("SELECT unique_id FROM ", table, " WHERE id = $1"), params);
 }
 
+// ViewExists checks information_schema.views using a bound table name.
+fn ViewExists(adapter: Adapter&, view_name: const u8[:]) -> bool, bool, pg::Error[] {
+    var params = pg::Params { .. };
+    pg::param(params, view_name);
+    let count, found, errors = QInt(
+        adapter,
+        "SELECT COALESCE((SELECT COUNT(*) FROM information_schema.views WHERE table_name = $1),0)",
+        params,
+    );
+    return count > 0, found, errors;
+}
+
+// TableExists checks information_schema.tables using a bound table name.
+// Like the Go helper, this view also reports views as existing tables.
+fn TableExists(adapter: Adapter&, table_name: const u8[:]) -> bool, bool, pg::Error[] {
+    var params = pg::Params { .. };
+    pg::param(params, table_name);
+    let count, found, errors = QInt(
+        adapter,
+        "SELECT COALESCE((SELECT COUNT(*) FROM information_schema.tables WHERE table_name = $1),0)",
+        params,
+    );
+    return count > 0, found, errors;
+}
+
 // QFloat reads the first column of the first row as a float64. The returned
 // value is copied before Query's row buffer expires.
 fn QFloat(adapter: Adapter&, sql: const u8[:]) -> f64, bool, pg::Error[] {

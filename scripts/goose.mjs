@@ -1312,6 +1312,23 @@ async function runPostgresIntegration() {
     ['SELECT id FROM users WHERE unique_id = $1', { name: 'id', oid: 20, size: 8, values: ['7'], bind: ['user-key'] }],
     ['SELECT COUNT(*) FROM users WHERE id = $1', { name: 'count', oid: 20, size: 8, values: ['1'], bind: ['7'] }],
     ['SELECT unique_id FROM users WHERE id = $1', { name: 'unique_id', oid: 25, size: -1, values: ['user-key'], bind: ['7'] }],
+    ['SELECT COALESCE((SELECT COUNT(*) FROM information_schema.tables WHERE table_name = $1),0)', {
+      name: 'count', oid: 20, size: 8, values: null,
+      bind: ['known_table', 'missing_table', "missing' OR TRUE --"],
+      valuesByBind: new Map([
+        ['known_table', ['1']],
+        ['missing_table', ['0']],
+        ["missing' OR TRUE --", ['0']],
+      ]),
+    }],
+    ['SELECT COALESCE((SELECT COUNT(*) FROM information_schema.views WHERE table_name = $1),0)', {
+      name: 'count', oid: 20, size: 8, values: null,
+      bind: ['known_view', 'known_table'],
+      valuesByBind: new Map([
+        ['known_view', ['1']],
+        ['known_table', ['0']],
+      ]),
+    }],
     [sequenceSelect, { name: 'value', oid: 20, size: 8, values: ['43'] }],
   ]);
   const tupleQueries = new Map([
@@ -1440,12 +1457,30 @@ async function runPostgresIntegration() {
     }
     return message('D', body);
   };
+  const readBindValues = (body) => {
+    const portalEnd = body.indexOf(0);
+    const statementEnd = body.indexOf(0, portalEnd + 1);
+    let offset = statementEnd + 1;
+    const formatCount = body.readInt16BE(offset); offset += 2 + 2 * formatCount;
+    const parameterCount = body.readInt16BE(offset); offset += 2;
+    const values = [];
+    for (let index = 0; index < parameterCount; index++) {
+      const length = body.readInt32BE(offset); offset += 4;
+      if (length < 0) values.push(null);
+      else {
+        values.push(body.subarray(offset, offset + length).toString('utf8'));
+        offset += length;
+      }
+    }
+    return values;
+  };
   const server = net.createServer((socket) => {
     sockets.add(socket);
     socket.once('close', () => sockets.delete(socket));
     let pending = Buffer.alloc(0);
     let started = false;
     let currentQuery = '';
+    let currentBindValues = [];
     let transactionStatus = 'I';
     const preparedQueries = new Map();
     socket.on('data', (chunk) => {
@@ -1508,6 +1543,7 @@ async function runPostgresIntegration() {
           const statementNameEnd = body.indexOf(0, statementNameStart);
           const statementName = body.subarray(statementNameStart, statementNameEnd).toString('utf8');
           currentQuery = preparedQueries.get(statementName) ?? currentQuery;
+          currentBindValues = readBindValues(body);
           if (currentQuery.startsWith('SELECT $1::bigint AS answer')
               && (!body.includes(Buffer.from('42')) || !body.includes(Buffer.from('1.25'))
               || !body.includes(Buffer.from('Infinity')) || !body.includes(Buffer.from('-Infinity'))
@@ -1557,9 +1593,12 @@ async function runPostgresIntegration() {
               rows.push(message('C', Buffer.from(`SELECT ${multiRows.rows.length}\0`)));
               socket.write(Buffer.concat(rows));
             } else if (scalar) {
-              socket.write(scalar.values === null
+              const values = scalar.valuesByBind
+                ? scalar.valuesByBind.get(currentBindValues[0]) ?? null
+                : scalar.values;
+              socket.write(values === null
                 ? noRowsCommandComplete
-                : Buffer.concat([scalarDataRow(scalar.values), commandComplete]));
+                : Buffer.concat([scalarDataRow(values), commandComplete]));
             } else if (tuple) {
               socket.write(tuple.values === null
                 ? noRowsCommandComplete
@@ -1679,11 +1718,11 @@ async function runPostgresIntegration() {
   }
   if (status !== 0
       || counts.startup !== 1
-      || counts.parse !== 46
-      || counts.bind !== 75
-      || counts.describe !== 75
-      || counts.execute !== 75
-      || counts.sync !== 75
+      || counts.parse !== 48
+      || counts.bind !== 80
+      || counts.describe !== 80
+      || counts.execute !== 80
+      || counts.sync !== 80
       || tlsCounts.sslRequest !== 1
       || tlsCounts.handshake < 1
       || tlsCounts.startup !== 1
