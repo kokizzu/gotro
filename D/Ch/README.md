@@ -60,6 +60,9 @@ Other map value types, non-UTC timezone preservation, TLS modes beyond verified
 TLS 1.3, native compression,
 connection pooling, other nested columns, and reflection-backed
 ORM behavior have not been ported yet.
+`ClickHouseNativeResultDateTimeOffsetText` and its `DateTime64` counterpart can
+format a non-UTC timestamp using a caller-supplied fixed offset in seconds; they
+do not load IANA timezone rules or apply daylight-saving transitions.
 Nullable wrappers around supported scalar result columns are implemented. The
 integration test uses a local native-protocol peer; a live ClickHouse server
 verification is still pending.

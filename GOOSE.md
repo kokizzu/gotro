@@ -189,7 +189,9 @@ full shutdown date as July 31, 2025
 ([AWS service shutdown list](https://docs.aws.amazon.com/general/latest/gr/full_shutdown_services.html)).
 Other known gaps include ClickHouse's nested/complex map value types, non-UTC
 date/time preservation, native-protocol compression, nested result types, and
-pooling; Go's parallel Tarantool backfill worker pool is replaced by Goose's
+pooling; Goose can format non-UTC ClickHouse timestamps with a caller-supplied
+fixed offset, but does not load IANA timezone rules or daylight-saving
+transitions. Go's parallel Tarantool backfill worker pool is replaced by Goose's
 sequential stable-ID ranges. Neither implementation reconciles changed or
 removed Tarantool indexes; schema migration helpers for
 the remaining adapters; PostgreSQL's arbitrary-precision numeric arithmetic and pooling (its

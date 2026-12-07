@@ -210,13 +210,60 @@ fn main() {
     let datetime_micros_text, datetime_micros_ok = Native::clickhouse_native_datetime64_text(1700000000123456, 6);
     let datetime_nanos_text, datetime_nanos_ok = Native::clickhouse_native_datetime64_text(1700000000123456789, 9);
     let datetime_negative_text, datetime_negative_ok = Native::clickhouse_native_datetime64_text(-500, 3);
+    let datetime_offset_text, datetime_offset_ok = Native::clickhouse_native_datetime64_offset_text(1700000000123, 3, 25200);
+    let datetime_negative_offset_text, datetime_negative_offset_ok = Native::clickhouse_native_datetime64_offset_text(-500, 3, 25200);
+    let _, datetime_invalid_offset_ok = Native::clickhouse_native_datetime64_offset_text(0, 0, 86401);
+    let _, datetime_positive_overflow_ok = Native::clickhouse_native_apply_offset(9223372036854775807, 1);
+    let _, datetime_negative_overflow_ok = Native::clickhouse_native_apply_offset(-9223372036854775807 - 1, -1);
     let _, datetime_invalid_scale_ok = Native::clickhouse_native_datetime64_text(0, 10);
     assert(datetime_seconds_ok && datetime_seconds_text == "2023-11-14 22:13:20");
     assert(datetime_millis_ok && datetime_millis_text == "2023-11-14 22:13:20.123");
     assert(datetime_micros_ok && datetime_micros_text == "2023-11-14 22:13:20.123456");
     assert(datetime_nanos_ok && datetime_nanos_text == "2023-11-14 22:13:20.123456789");
     assert(datetime_negative_ok && datetime_negative_text == "1969-12-31 23:59:59.500");
+    assert(datetime_offset_ok && datetime_offset_text == "2023-11-15 05:13:20.123");
+    assert(datetime_negative_offset_ok && datetime_negative_offset_text == "1970-01-01 06:59:59.500");
+    assert(!datetime_invalid_offset_ok);
+    assert(!datetime_positive_overflow_ok && !datetime_negative_overflow_ok);
     assert(!datetime_invalid_scale_ok);
+
+    var offset_result = Native::ClickHouseNativeResult { rows: 1, .. };
+    let local_name_offset = offset_result.text.len;
+    offset_result.text.append("local");
+    let local_type_offset = offset_result.text.len;
+    offset_result.text.append("DateTime('Asia/Jakarta')");
+    offset_result.columns.push(Native::ClickHouseNativeColumn {
+        name_offset: local_name_offset,
+        name_length: 5,
+        type_offset: local_type_offset,
+        type_length: offset_result.text.len - local_type_offset,
+        kind:        Native::ClickHouseNativeCellUnsigned,
+    });
+    offset_result.cells.push(Native::ClickHouseNativeCell {
+        kind:           Native::ClickHouseNativeCellUnsigned,
+        unsigned_value: 1700000000,
+    });
+    let local_datetime_text, local_datetime_ok = Native::ClickHouseNativeResultDateTimeOffsetText(offset_result, 0, 0, 25200);
+    assert(local_datetime_ok && local_datetime_text == "2023-11-15 05:13:20");
+
+    var offset64_result = Native::ClickHouseNativeResult { rows: 1, .. };
+    let local64_name_offset = offset64_result.text.len;
+    offset64_result.text.append("local64");
+    let local64_type_offset = offset64_result.text.len;
+    offset64_result.text.append("DateTime64(3, 'Asia/Jakarta')");
+    offset64_result.columns.push(Native::ClickHouseNativeColumn {
+        name_offset: local64_name_offset,
+        name_length: 7,
+        type_offset: local64_type_offset,
+        type_length: offset64_result.text.len - local64_type_offset,
+        kind:        Native::ClickHouseNativeCellSigned,
+    });
+    offset64_result.cells.push(Native::ClickHouseNativeCell {
+        kind:         Native::ClickHouseNativeCellSigned,
+        signed_value: 1700000000123,
+    });
+    let local_datetime64_text, local_datetime64_ok = Native::ClickHouseNativeResultDateTime64OffsetText(offset64_result, 0, 0, 25200);
+    assert(local_datetime64_ok && local_datetime64_text == "2023-11-15 05:13:20.123");
     let nullable_int_kind, nullable_int_width = Native::clickhouse_native_cell_layout("Nullable(Int32)");
     let empty_nullable_kind, empty_nullable_width = Native::clickhouse_native_cell_layout("Nullable()");
     let decimal32_kind, decimal32_width = Native::clickhouse_native_cell_layout("Decimal32(2)");

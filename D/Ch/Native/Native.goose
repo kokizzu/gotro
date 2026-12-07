@@ -1538,14 +1538,14 @@ fn ClickHouseNativeResultDate32Text(result: ClickHouseNativeResult&, column: i64
 }
 
 fn clickhouse_native_result_datetime_cell(
-    result: ClickHouseNativeResult&, column: i64, row: i64, expected_type: const u8[:],
+    result: ClickHouseNativeResult&, column: i64, row: i64, expected_type: const u8[:], require_utc: bool,
 ) -> ClickHouseNativeCell, i64, bool {
     let cell, found = clickhouse_native_result_cell(result, column, row);
     if !found { return ClickHouseNativeCell { .. }, 0, false; }
     let column_type = ClickHouseNativeResultColumnType(result, column);
     let nullable_inner = clickhouse_native_type_parameters(column_type, "Nullable");
     let effective_type = if nullable_inner.len > 0 { nullable_inner } else { column_type };
-    if !clickhouse_native_datetime_type_is_utc(effective_type, result.server_timezone_utc) {
+    if require_utc && !clickhouse_native_datetime_type_is_utc(effective_type, result.server_timezone_utc) {
         return ClickHouseNativeCell { .. }, 0, false;
     }
     if expected_type == "DateTime" {
@@ -1566,7 +1566,7 @@ fn clickhouse_native_result_datetime_cell(
 // ClickHouseNativeResultDateTimeUTCText formats UTC DateTime cells as
 // YYYY-MM-DD HH:mm:ss. Raw epoch seconds remain available via ResultUInt64.
 fn ClickHouseNativeResultDateTimeUTCText(result: ClickHouseNativeResult&, column: i64, row: i64) -> u8[>..], bool {
-    let cell, _, ok = clickhouse_native_result_datetime_cell(result, column, row, "DateTime");
+    let cell, _, ok = clickhouse_native_result_datetime_cell(result, column, row, "DateTime", true);
     if !ok { return [], false; }
     return T::UnixToDateTimeStr(cell.unsigned_value as! i64), true;
 }
@@ -1574,13 +1574,26 @@ fn ClickHouseNativeResultDateTimeUTCText(result: ClickHouseNativeResult&, column
 // ClickHouseNativeResultDateTime64UTCText formats UTC DateTime64 cells with
 // exactly the fractional precision declared by the ClickHouse column type.
 fn clickhouse_native_datetime64_text(ticks: i64, scale: i64) -> u8[>..], bool {
+    return clickhouse_native_datetime64_offset_text(ticks, scale, 0);
+}
+
+fn clickhouse_native_apply_offset(seconds: i64, offset_seconds: i64) -> i64, bool {
+    if offset_seconds < -86400 || offset_seconds > 86400 { return 0, false; }
+    if offset_seconds > 0 && seconds > 9223372036854775807 - offset_seconds { return 0, false; }
+    if offset_seconds < 0 && seconds < -9223372036854775807 - 1 - offset_seconds { return 0, false; }
+    return seconds + offset_seconds, true;
+}
+
+fn clickhouse_native_datetime64_offset_text(ticks: i64, scale: i64, offset_seconds: i64) -> u8[>..], bool {
     if scale < 0 || scale > 9 { return [], false; }
     var divisor: i64 = 1;
     for _ in scale { divisor *= 10; }
     var seconds = ticks / divisor;
     var fraction = ticks - seconds * divisor;
     if fraction < 0 { seconds -= 1; fraction += divisor; }
-    var output = T::UnixToDateTimeStr(seconds);
+    let adjusted_seconds, offset_ok = clickhouse_native_apply_offset(seconds, offset_seconds);
+    if !offset_ok { return [], false; }
+    var output = T::UnixToDateTimeStr(adjusted_seconds);
     if scale > 0 {
         output.push('.');
         format_int(output, fraction, 10, scale, '0');
@@ -1589,9 +1602,29 @@ fn clickhouse_native_datetime64_text(ticks: i64, scale: i64) -> u8[>..], bool {
 }
 
 fn ClickHouseNativeResultDateTime64UTCText(result: ClickHouseNativeResult&, column: i64, row: i64) -> u8[>..], bool {
-    let cell, scale, ok = clickhouse_native_result_datetime_cell(result, column, row, "DateTime64");
+    let cell, scale, ok = clickhouse_native_result_datetime_cell(result, column, row, "DateTime64", true);
     if !ok { return [], false; }
     return clickhouse_native_datetime64_text(cell.signed_value, scale);
+}
+
+// The offset accessors format an instant using an explicit fixed offset in
+// seconds. They do not look up IANA timezone or daylight-saving transitions.
+fn ClickHouseNativeResultDateTimeOffsetText(
+    result: ClickHouseNativeResult&, column: i64, row: i64, offset_seconds: i64,
+) -> u8[>..], bool {
+    let cell, _, ok = clickhouse_native_result_datetime_cell(result, column, row, "DateTime", false);
+    if !ok { return [], false; }
+    let seconds, offset_ok = clickhouse_native_apply_offset(cell.unsigned_value as! i64, offset_seconds);
+    if !offset_ok { return [], false; }
+    return T::UnixToDateTimeStr(seconds), true;
+}
+
+fn ClickHouseNativeResultDateTime64OffsetText(
+    result: ClickHouseNativeResult&, column: i64, row: i64, offset_seconds: i64,
+) -> u8[>..], bool {
+    let cell, scale, ok = clickhouse_native_result_datetime_cell(result, column, row, "DateTime64", false);
+    if !ok { return [], false; }
+    return clickhouse_native_datetime64_offset_text(cell.signed_value, scale, offset_seconds);
 }
 
 fn ClickHouseNativeResultIsNull(result: ClickHouseNativeResult&, column: i64, row: i64) -> bool, bool {
