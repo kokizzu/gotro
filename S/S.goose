@@ -1765,15 +1765,54 @@ fn Count(value: u8[:], part: u8[:]) -> i64 {
 }
 
 fn Trim(value: u8[:]) -> u8[>..] {
-    return str(trim(value));
+    var offset = 0;
+    var start = value.len;
+    var end = 0;
+    while offset < value.len {
+        let codepoint, length = unicode_case_decode_rune(value, offset);
+        if !unicode_is_space(codepoint) {
+            if start == value.len { start = offset; }
+            end = offset + length;
+        }
+        offset += length;
+    }
+    if start == value.len { return []; }
+    return str(value[start..end]);
 }
 
 fn TrimChars(value: u8[:], cutset: u8[:]) -> u8[>..] {
     var start = 0;
-    var end = value.len;
-    while start < end && byte_in_set(value[start], cutset) { start += 1; }
-    while end > start && byte_in_set(value[end - 1], cutset) { end -= 1; }
+    while start < value.len {
+        let codepoint, length = unicode_case_decode_rune(value, start);
+        if !unicode_trimset_contains(cutset, codepoint) { break; }
+        start += length;
+    }
+    var end = start;
+    var offset = start;
+    while offset < value.len {
+        let codepoint, length = unicode_case_decode_rune(value, offset);
+        if !unicode_trimset_contains(cutset, codepoint) { end = offset + length; }
+        offset += length;
+    }
     return str(value[start..end]);
+}
+
+fn unicode_trimset_contains(cutset: u8[:], target: i64) -> bool {
+    var offset = 0;
+    while offset < cutset.len {
+        let codepoint, length = unicode_case_decode_rune(cutset, offset);
+        if codepoint == target { return true; }
+        offset += length;
+    }
+    return false;
+}
+
+fn unicode_is_space(codepoint: i64) -> bool {
+    if codepoint >= 0x09 && codepoint <= 0x0D { return true; }
+    if codepoint == 0x20 || codepoint == 0x85 || codepoint == 0xA0 || codepoint == 0x1680 { return true; }
+    if codepoint >= 0x2000 && codepoint <= 0x200A { return true; }
+    return codepoint == 0x2028 || codepoint == 0x2029 || codepoint == 0x202F ||
+        codepoint == 0x205F || codepoint == 0x3000;
 }
 
 fn IndexOf(value: u8[:], part: u8[:]) -> i64 {

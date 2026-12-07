@@ -71,6 +71,9 @@ Native ClickHouse `UUID` scalar results are returned through the string
 accessor in canonical lowercase form. Array elements and map keys and values
 also use that form, preserving nullable UUID values as JSON `null`.
 
+`S::Trim` uses Go's Unicode whitespace set, and `S::TrimChars` matches its
+cutset by decoded UTF-8 code points rather than individual bytes.
+
 ### Go APIs without a direct Goose counterpart
 
 - `M.StructMapper`, `FromStruct`, `ToStruct`, and the `Fastest*` struct-copy helpers

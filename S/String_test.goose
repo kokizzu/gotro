@@ -23,6 +23,17 @@ fn main() {
     assert(S::Count("abc", "") == 4);
     assert(S::Count("a世界b", "") == 5);
     assert(S::Trim("  gotro \n") == "gotro");
+    var unicode_spaced: u8[>..] = [];
+    push_utf8(unicode_spaced, 0x2003);
+    push_utf8(unicode_spaced, 0x3000);
+    unicode_spaced.append("gotro");
+    push_utf8(unicode_spaced, 0x00A0);
+    assert(S::Trim(unicode_spaced) == "gotro");
+    var unicode_spaces: u8[>..] = [];
+    for codepoint in [9, 133, 8232, 12288] { push_utf8(unicode_spaces, codepoint); }
+    assert(S::Trim(unicode_spaces) == "");
+    assert(S::TrimChars("界界hello界", "界") == "hello");
+    assert(S::TrimChars("ééabcé", "é") == "abc");
     assert(S::IndexOf("abcdcd", "c") == 2);
     assert(S::LastIndexOf("abcdcd", "c") == 4);
     assert(S::Replace("bisa bisa", "is", "us") == "busa busa");
