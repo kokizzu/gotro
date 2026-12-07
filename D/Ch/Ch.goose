@@ -1,6 +1,7 @@
 import http from "github.com/kaitk/goose-http@v0.5.10";
 import http.client;
 import A from "../../A";
+import S from "../../S";
 
 namespace Ch;
 
@@ -78,6 +79,118 @@ struct ClickHouseMaterializedViewProp {
     engine: const u8[:],
     const partitions: const u8[:][:] = ClickHouseEmptyStrings,
     const orders:     const u8[:][:] = ClickHouseEmptyStrings,
+}
+
+struct ClickHouseTableMigration {
+    name:  const u8[:],
+    props: ClickHouseTableProp,
+}
+
+fn ClickHouseSQLStringLiteral(value: const u8[:]) -> u8[>..] {
+    var output: u8[>..] = [];
+    output.push('\'');
+    for byte in value {
+        if byte == 92 { output.append("\\\\"); }
+        else if byte == 39 { output.append("\\'"); }
+        else if byte == 9 { output.append("\\t"); }
+        else if byte == 10 { output.append("\\n"); }
+        else if byte == 13 { output.append("\\r"); }
+        else { output.push(byte); }
+    }
+    output.push('\'');
+    return output;
+}
+
+fn ClickHouseSchemaColumnsQuery(table_name: const u8[:]) -> u8[>..] {
+    var query: u8[>..] = [];
+    query.append("SELECT name, type, position FROM system.columns WHERE database = currentDatabase() AND table = ");
+    query.append(ClickHouseSQLStringLiteral(table_name));
+    query.append(" ORDER BY position FORMAT JSON");
+    return query;
+}
+
+fn ClickHouseParseSchemaColumns(json_text: const u8[:]) -> A::StringList, bool {
+    var schema = A::NewStringList();
+    var tree = S::JsonTree { .. };
+    if !S::JsonParseTree(tree, json_text) { return schema, false; }
+    let root = S::JsonTreeRoot(tree);
+    if S::JsonTreeKind(root) != S::JSON_KIND_OBJECT { return schema, false; }
+    let data = S::JsonTreeMember(root, "data");
+    let count = S::JsonTreeCount(data);
+    if S::JsonTreeKind(data) != S::JSON_KIND_ARRAY || count < 0 { return schema, false; }
+    for index in count {
+        let row = S::JsonTreeElement(data, index);
+        let name, name_ok = S::JsonTreeAsString(S::JsonTreeMember(row, "name"));
+        let type_name, type_ok = S::JsonTreeAsString(S::JsonTreeMember(row, "type"));
+        let position, position_ok = S::JsonTreeAsInt(S::JsonTreeMember(row, "position"));
+        if S::JsonTreeKind(row) != S::JSON_KIND_OBJECT || !name_ok || !type_ok || !position_ok || name.len == 0 || type_name.len == 0 || position < 1 {
+            return A::NewStringList(), false;
+        }
+        A::StringListPush(schema, name);
+        A::StringListPush(schema, type_name);
+        var position_text: u8[>..] = [];
+        format(position_text, position);
+        A::StringListPush(schema, position_text);
+    }
+    return schema, true;
+}
+
+// ClickHouseAlterMissingColumnSQL mirrors the Go adapter's ordinal migration:
+// rename and type-correct existing positions, then append missing columns.
+fn ClickHouseAlterMissingColumnSQL(
+    table_name: const u8[:], props: ClickHouseTableProp, existing: A::StringList&,
+) -> A::StringList {
+    var statements = A::NewStringList();
+    var position = 0;
+    let column_count = A::StringListLen(existing) / 3;
+    for column_index in column_count {
+        let record = column_index * 3;
+        let column_name = A::StringListAt(existing, record);
+        let column_type = A::StringListAt(existing, record + 1);
+        let position_text = A::StringListAt(existing, record + 2);
+        let parsed_position, position_ok = parse_int(position_text);
+        if !position_ok { continue; }
+        position = parsed_position;
+        if position < 1 { continue; }
+        let field_index = position - 1;
+        if field_index >= props.fields.len { continue; }
+        let field = props.fields[field_index];
+        if column_name != field.name {
+            var rename: u8[>..] = [];
+            rename.append("ALTER TABLE ");
+            rename.append(table_name);
+            rename.append(" RENAME COLUMN ");
+            rename.append(column_name);
+            rename.append(" TO ");
+            rename.append(field.name);
+            A::StringListPush(statements, rename);
+        }
+        if column_type != field.type_name {
+            var modify: u8[>..] = [];
+            modify.append("ALTER TABLE ");
+            modify.append(table_name);
+            modify.append(" MODIFY COLUMN ");
+            modify.append(field.name);
+            modify.push(' ');
+            modify.append(field.type_name);
+            A::StringListPush(statements, modify);
+        }
+    }
+    for index in position..props.fields.len {
+        let field = props.fields[index];
+        var add: u8[>..] = [];
+        add.append("ALTER TABLE ");
+        add.append(table_name);
+        add.append(" ADD COLUMN ");
+        add.append(field.name);
+        add.push(' ');
+        add.append(field.type_name);
+        add.push(' ');
+        if props.default_codec.len == 0 { add.append(CodecLz4hc); }
+        else { add.append(props.default_codec); }
+        A::StringListPush(statements, add);
+    }
+    return statements;
 }
 
 fn ClickHouseTypeConst(data_type: const u8[:]) -> u8[:] {
@@ -221,6 +334,150 @@ fn ClickHouseQuery(session: http::Session&, secure: bool, host: const u8[:], por
 // errors can still arrive in a 200 response body, which callers must inspect.
 fn ClickHouseHTTPStatusOk(response: const http::ClientResponse&) -> bool {
     return response.status >= 200 && response.status < 300;
+}
+
+fn clickhouse_error(call: const u8[:], code: i64) -> http::Error {
+    return http::Error { call: call, code: code };
+}
+
+fn clickhouse_no_error() -> http::Error {
+    return http::Error { call: "", code: 0 };
+}
+
+// ClickHouseResponseError checks both the HTTP status and ClickHouse's
+// exception text, which may arrive in an otherwise successful HTTP response.
+fn ClickHouseResponseError(response: const http::ClientResponse&, call: const u8[:]) -> http::Error {
+    if !ClickHouseHTTPStatusOk(response) {
+        return clickhouse_error(call, if response.status == 0 { 22 } else { response.status });
+    }
+    let body = trim(response.body);
+    if find(body, "Code:") == 0 {
+        let detail = trim(body[5..]);
+        let separator = find(detail, ".");
+        let code_text = if separator > 0 { detail[..separator] } else { detail };
+        let server_code, code_ok = parse_int(code_text);
+        return clickhouse_error(call, if code_ok && server_code != 0 { server_code } else { 1 });
+    }
+    return clickhouse_no_error();
+}
+
+fn clickhouse_query_checked(
+    session:  http::Session&, secure: bool, host: const u8[:], port: i64,
+    database: const u8[:], user: const u8[:], password: const u8[:],
+    query:    const u8[:], call: const u8[:],
+) -> http::Error {
+    let response, transport_error = ClickHouseQuery(session, secure, host, port, database, user, password, query);
+    if transport_error.code != 0 { return transport_error; }
+    return ClickHouseResponseError(response, call);
+}
+
+fn clickhouse_schema_columns(
+    session:    http::Session&, secure: bool, host: const u8[:], port: i64,
+    database:   const u8[:], user: const u8[:], password: const u8[:],
+    table_name: const u8[:],
+) -> A::StringList, http::Error {
+    let response, transport_error = ClickHouseQuery(
+        session, secure, host, port, database, user, password, ClickHouseSchemaColumnsQuery(table_name),
+    );
+    if transport_error.code != 0 { return A::NewStringList(), transport_error; }
+    let response_error = ClickHouseResponseError(response, "ClickHouse schema query");
+    if response_error.code != 0 { return A::NewStringList(), response_error; }
+    let columns, parsed = ClickHouseParseSchemaColumns(response.body);
+    if !parsed { return A::NewStringList(), clickhouse_error("ClickHouse schema JSON", 1); }
+    return columns, clickhouse_no_error();
+}
+
+fn ClickHouseUpsertTable(
+    session:    http::Session&, secure: bool, host: const u8[:], port: i64,
+    database:   const u8[:], user: const u8[:], password: const u8[:],
+    table_name: const u8[:], props: ClickHouseTableProp,
+) -> http::Error {
+    let create_error = clickhouse_query_checked(
+        session, secure, host, port, database, user, password,
+        ClickHouseUpsertTableSQL(table_name, props), "ClickHouse CREATE TABLE",
+    );
+    if create_error.code != 0 { return create_error; }
+    let columns, schema_error = clickhouse_schema_columns(
+        session, secure, host, port, database, user, password, table_name,
+    );
+    if schema_error.code != 0 { return schema_error; }
+    let statements = ClickHouseAlterMissingColumnSQL(table_name, props, columns);
+    var first_error = clickhouse_no_error();
+    for index in A::StringListLen(statements) {
+        let statement_error = clickhouse_query_checked(
+            session, secure, host, port, database, user, password,
+            A::StringListAt(statements, index), "ClickHouse ALTER TABLE",
+        );
+        if first_error.code == 0 && statement_error.code != 0 { first_error = statement_error; }
+    }
+    return first_error;
+}
+
+fn ClickHouseMigrateTables(
+    session:  http::Session&, secure: bool, host: const u8[:], port: i64,
+    database: const u8[:], user: const u8[:], password: const u8[:],
+    tables:   const ClickHouseTableMigration[:],
+) -> http::Error {
+    var first_error = clickhouse_no_error();
+    for table in tables {
+        let migration_error = ClickHouseUpsertTable(
+            session, secure, host, port, database, user, password, table.name, table.props,
+        );
+        if first_error.code == 0 && migration_error.code != 0 { first_error = migration_error; }
+    }
+    return first_error;
+}
+
+fn ClickHouseCheckTable(
+    session:    http::Session&, secure: bool, host: const u8[:], port: i64,
+    database:   const u8[:], user: const u8[:], password: const u8[:],
+    table_name: const u8[:], props: ClickHouseTableProp,
+) -> http::Error {
+    let columns, schema_error = clickhouse_schema_columns(
+        session, secure, host, port, database, user, password, table_name,
+    );
+    if schema_error.code != 0 { return schema_error; }
+    let column_count = A::StringListLen(columns) / 3;
+    for field in props.fields {
+        var found = false;
+        for index in column_count {
+            let record = index * 3;
+            if A::StringListAt(columns, record) == field.name {
+                found = true;
+                if A::StringListAt(columns, record + 1) != field.type_name {
+                    return clickhouse_error("ClickHouse column type mismatch", 1);
+                }
+                break;
+            }
+        }
+        if !found { return clickhouse_error("ClickHouse column missing", 1); }
+    }
+    return clickhouse_no_error();
+}
+
+fn ClickHouseCheckTables(
+    session:  http::Session&, secure: bool, host: const u8[:], port: i64,
+    database: const u8[:], user: const u8[:], password: const u8[:],
+    tables:   const ClickHouseTableMigration[:],
+) -> http::Error {
+    for table in tables {
+        let check_error = ClickHouseCheckTable(
+            session, secure, host, port, database, user, password, table.name, table.props,
+        );
+        if check_error.code != 0 { return check_error; }
+    }
+    return clickhouse_no_error();
+}
+
+fn ClickHouseCreateMaterializedView(
+    session:   http::Session&, secure: bool, host: const u8[:], port: i64,
+    database:  const u8[:], user: const u8[:], password: const u8[:],
+    view_name: const u8[:], props: ClickHouseMaterializedViewProp,
+) -> http::Error {
+    return clickhouse_query_checked(
+        session, secure, host, port, database, user, password,
+        ClickHouseMaterializedViewSQL(view_name, props), "ClickHouse CREATE MATERIALIZED VIEW",
+    );
 }
 
 // ClickHouseClose releases the persistent HTTP connection and TLS context.

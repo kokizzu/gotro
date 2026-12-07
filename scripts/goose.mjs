@@ -648,6 +648,135 @@ async function runClickHouseIntegration() {
   }
 }
 
+async function runClickHouseHttpMigrationIntegration() {
+  const columnsQuery = (table) => `SELECT name, type, position FROM system.columns WHERE database = currentDatabase() AND table = '${table}' ORDER BY position FORMAT JSON`;
+  const expected = [
+    {
+      method: 'POST', url: '/?database=analytics',
+      body: 'CREATE TABLE IF NOT EXISTS songs (\nid UInt64 CODEC(LZ4HC),\ncreated_at DateTime CODEC(LZ4HC),\nuser_id UInt32 CODEC(LZ4HC)\n) ENGINE = ReplacingMergeTree()\nORDER BY (id)',
+      response: '',
+    },
+    {
+      method: 'POST', url: '/?database=analytics', body: columnsQuery('songs'),
+      response: '{"data":[{"name":"id","type":"UInt64","position":1},{"name":"old_name","type":"String","position":2}]}',
+    },
+    {
+      method: 'POST', url: '/?database=analytics',
+      body: 'ALTER TABLE songs RENAME COLUMN old_name TO created_at',
+      response: 'Code: 62. DB::Exception: syntax error',
+    },
+    {
+      method: 'POST', url: '/?database=analytics',
+      body: 'ALTER TABLE songs MODIFY COLUMN created_at DateTime',
+      response: '',
+    },
+    {
+      method: 'POST', url: '/?database=analytics',
+      body: 'ALTER TABLE songs ADD COLUMN user_id UInt32 CODEC(LZ4HC)',
+      response: '',
+    },
+    {
+      method: 'POST', url: '/?database=analytics',
+      body: 'CREATE TABLE IF NOT EXISTS after_error (\nid UInt64 CODEC(LZ4HC),\ncreated_at DateTime CODEC(LZ4HC),\nuser_id UInt32 CODEC(LZ4HC)\n) ENGINE = ReplacingMergeTree()\nORDER BY (id)',
+      response: '',
+    },
+    {
+      method: 'POST', url: '/?database=analytics', body: columnsQuery('after_error'),
+      response: '{"data":[]}',
+    },
+    {
+      method: 'POST', url: '/?database=analytics',
+      body: 'ALTER TABLE after_error ADD COLUMN id UInt64 CODEC(LZ4HC)',
+      response: '',
+    },
+    {
+      method: 'POST', url: '/?database=analytics',
+      body: 'ALTER TABLE after_error ADD COLUMN created_at DateTime CODEC(LZ4HC)',
+      response: '',
+    },
+    {
+      method: 'POST', url: '/?database=analytics',
+      body: 'ALTER TABLE after_error ADD COLUMN user_id UInt32 CODEC(LZ4HC)',
+      response: '',
+    },
+    {
+      method: 'POST', url: '/?database=analytics', body: columnsQuery('songs'),
+      response: '{"data":[{"name":"id","type":"UInt64","position":1},{"name":"created_at","type":"DateTime","position":2},{"name":"user_id","type":"UInt32","position":3}]}',
+    },
+    {
+      method: 'POST', url: '/?database=analytics', body: columnsQuery('after_error'),
+      response: '{"data":[{"name":"id","type":"UInt64","position":1},{"name":"created_at","type":"DateTime","position":2},{"name":"user_id","type":"UInt32","position":3}]}',
+    },
+    {
+      method: 'POST', url: '/?database=analytics',
+      body: 'CREATE MATERIALIZED VIEW IF NOT EXISTS daily_songs\nENGINE = AggregatingMergeTree()\nPARTITION BY (event_date)\nORDER BY (event_date)\nAS SELECT toDate(created_at) AS event_date, count() AS total\nFROM songs',
+      response: '',
+    },
+    {
+      method: 'POST', url: '/?database=analytics',
+      body: 'CREATE TABLE IF NOT EXISTS broken (\nid UInt64 CODEC(LZ4HC),\ncreated_at DateTime CODEC(LZ4HC),\nuser_id UInt32 CODEC(LZ4HC)\n) ENGINE = ReplacingMergeTree()\nORDER BY (id)',
+      response: 'Code: 62. DB::Exception: syntax error',
+    },
+  ];
+  const sockets = new Set();
+  let requestCount = 0;
+  let serverError = null;
+  const server = httpServer.createServer((request, response) => {
+    if (!sockets.has(request.socket)) {
+      sockets.add(request.socket);
+      request.socket.once('close', () => sockets.delete(request.socket));
+    }
+    const chunks = [];
+    request.on('data', (chunk) => chunks.push(chunk));
+    request.on('end', () => {
+      const actualBody = Buffer.concat(chunks).toString('utf8');
+      const expectedRequest = expected[requestCount];
+      if (expectedRequest === undefined
+          || request.method !== expectedRequest.method
+          || request.url !== expectedRequest.url
+          || actualBody !== expectedRequest.body
+          || request.headers['x-clickhouse-user'] !== 'tester'
+          || request.headers['x-clickhouse-key'] !== 'secret'
+          || !(request.headers['content-type'] ?? '').startsWith('text/plain')) {
+        serverError = new Error(`Unexpected ClickHouse migration request ${requestCount + 1}: ${request.method} ${request.url}`);
+        response.writeHead(500, { 'Content-Type': 'text/plain' });
+        response.end('unexpected request');
+        return;
+      }
+      requestCount++;
+      response.writeHead(200, { 'Content-Type': 'application/json' });
+      response.end(expectedRequest.response);
+    });
+  });
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  const port = server.address().port;
+  const file = 'D/Ch/ClickHouse_migration.integration.goose';
+  console.log(`Goose integration run: ${file}`);
+  let status = 1;
+  try {
+    const child = spawn(goose, ['run', file], {
+      cwd: root,
+      env: { ...process.env, GOTRO_CLICKHOUSE_HTTP_TEST_PORT: String(port) },
+      stdio: 'inherit',
+    });
+    status = await new Promise((resolve, reject) => {
+      child.once('error', reject);
+      child.once('close', (code) => resolve(code ?? 1));
+    });
+  } finally {
+    for (const socket of sockets) socket.destroy();
+    await new Promise((resolve) => server.close(resolve));
+  }
+  if (status !== 0 || requestCount !== expected.length || serverError !== null) {
+    if (requestCount !== expected.length) console.error(`Expected ${expected.length} ClickHouse migration requests, got ${requestCount}`);
+    if (serverError !== null) console.error(`Unexpected ClickHouse migration request: ${serverError.message}`);
+    process.exitCode = status || 1;
+  }
+}
+
 async function runMeiliIntegration() {
   const expected = [
     { method: 'POST', url: '/indexes/songs/search', body: '{"q":"test"}', status: 200, response: '{"hits":[{"id":1}]}' },
@@ -1233,6 +1362,8 @@ if (operation === 'version') {
   await runRqliteIntegration();
   if ((process.exitCode ?? 0) !== 0) process.exit(process.exitCode);
   await runClickHouseIntegration();
+  if ((process.exitCode ?? 0) !== 0) process.exit(process.exitCode);
+  await runClickHouseHttpMigrationIntegration();
   if ((process.exitCode ?? 0) !== 0) process.exit(process.exitCode);
   await runMeiliIntegration();
   if ((process.exitCode ?? 0) !== 0) process.exit(process.exitCode);

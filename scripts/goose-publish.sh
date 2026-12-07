@@ -45,6 +45,7 @@ allowed_paths=(
   "D/Ch/README.md"
   "D/Ch/Ch.goose"
   "D/Ch/ClickHouse_test.goose"
+  "D/Ch/ClickHouse_migration.integration.goose"
   "D/Ch/Native/Native.goose"
   "D/Ch/Native/Native_integration.goose"
   "D/Ch/Native/Native_test.goose"

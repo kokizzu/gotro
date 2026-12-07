@@ -9,9 +9,17 @@ statements as the Go helpers. The upsert builder applies the Go defaults
 `ReplacingMergeTree` and `CODEC(LZ4HC)`. `ClickHouseTypeConst` maps the Go
 `DataType` names to their `Ch.*` constant spellings. Schema names, types,
 engines, codecs, and partition/order expressions are trusted configuration,
-as in the Go implementation. These functions build SQL only; querying the
-current schema and applying rename/type/add-column migrations remain
-unported.
+as in the Go implementation. `ClickHouseUpsertTable` executes the create,
+reads `system.columns` as JSON, and applies the Go adapter's ordinal rename,
+type-change, and append-column plan. `ClickHouseMigrateTables` and
+`ClickHouseCheckTables` take an explicit ordered slice of table migrations;
+`ClickHouseCreateMaterializedView` executes the matching view builder. These
+operations return `http::Error`, including ClickHouse exception codes sent in
+an HTTP 200 response. Migration continues through the full ALTER plan and
+remaining table list, then returns the first error. Unlike Go's map-based
+`MigrateTables`, Goose takes an ordered slice and makes that failure visible
+to the caller. The local HTTP peer integration verifies this continuation and
+the request sequence; a live ClickHouse server check is still pending.
 
 ## Goose native query support
 

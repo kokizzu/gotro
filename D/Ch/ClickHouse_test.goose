@@ -2,7 +2,9 @@ import std;
 import http from "github.com/kaitk/goose-http@v0.5.10";
 import tls from "github.com/kaitk/goose-tls@v0.0.6";
 import http.client;
+import hash from "github.com/kaitk/goose-hash@v0.0.4";
 import A from "../../A";
+import S from "../../S";
 import Ch from "../Ch";
 
 fn main() {
@@ -40,9 +42,13 @@ fn main() {
     var ok_response = http::ClientResponse { status: 200, .. };
     var failed_response = http::ClientResponse { status: 500, .. };
     // The helper reports HTTP status only; ClickHouse may put SQL errors in a 200 body.
-    ok_response.body.append("Code: syntax error");
+    ok_response.body.append("Code: 62. DB::Exception: syntax error");
     assert(Ch::ClickHouseHTTPStatusOk(ok_response));
     assert(!Ch::ClickHouseHTTPStatusOk(failed_response));
+    let sql_response_error = Ch::ClickHouseResponseError(ok_response, "ClickHouse test");
+    assert(sql_response_error.code == 62 && sql_response_error.call == "ClickHouse test");
+    let http_response_error = Ch::ClickHouseResponseError(failed_response, "ClickHouse test");
+    assert(http_response_error.code == 500 && http_response_error.call == "ClickHouse test");
 
     var session = http::session(1000);
     let failed_query, query_error = Ch::ClickHouseQuery(session, false, "bad host", 8123, "analytics", "default", "key", "SELECT 1");
@@ -100,5 +106,33 @@ fn main() {
         assert(Ch::ClickHouseTypeConst(clickhouse_type_names[index]) == clickhouse_type_constants[index]);
     }
     assert(Ch::ClickHouseTypeConst("Date") == "");
+
+    assert(Ch::ClickHouseSchemaColumnsQuery("events") ==
+        "SELECT name, type, position FROM system.columns WHERE database = currentDatabase() AND table = 'events' ORDER BY position FORMAT JSON");
+    assert(Ch::ClickHouseSQLStringLiteral("a'b\\c") == "'a\\'b\\\\c'");
+    const schema_json: const u8[:] = "{\"data\":[{\"name\":\"id\",\"type\":\"UInt64\",\"position\":1},{\"name\":\"old_name\",\"type\":\"String\",\"position\":2}]}";
+    let schema_columns, schema_ok = Ch::ClickHouseParseSchemaColumns(schema_json);
+    assert(schema_ok && A::StringListLen(schema_columns) == 6);
+    assert(A::StringListAt(schema_columns, 0) == "id" && A::StringListAt(schema_columns, 1) == "UInt64" && A::StringListAt(schema_columns, 2) == "1");
+    assert(A::StringListAt(schema_columns, 3) == "old_name" && A::StringListAt(schema_columns, 4) == "String" && A::StringListAt(schema_columns, 5) == "2");
+    let migration_fields = [
+        Ch::ClickHouseField { name: "id", type_name: "UInt64" },
+        Ch::ClickHouseField { name: "created_at", type_name: "DateTime" },
+        Ch::ClickHouseField { name: "user_id", type_name: "UInt32" },
+    ];
+    let migration_props = Ch::ClickHouseTableProp {
+        fields:        migration_fields,
+        engine:        "ReplacingMergeTree",
+        default_codec: "CODEC(LZ4HC)",
+    };
+    let migration_sql = Ch::ClickHouseAlterMissingColumnSQL("events", migration_props, schema_columns);
+    assert(A::StringListLen(migration_sql) == 3);
+    assert(A::StringListAt(migration_sql, 0) == "ALTER TABLE events RENAME COLUMN old_name TO created_at");
+    assert(A::StringListAt(migration_sql, 1) == "ALTER TABLE events MODIFY COLUMN created_at DateTime");
+    assert(A::StringListAt(migration_sql, 2) == "ALTER TABLE events ADD COLUMN user_id UInt32 CODEC(LZ4HC)");
+
+    const malformed_schema: const u8[:] = "{\"data\":[{\"name\":\"id\",\"type\":\"UInt64\",\"position\":0}]}";
+    let _, malformed_schema_ok = Ch::ClickHouseParseSchemaColumns(malformed_schema);
+    assert(!malformed_schema_ok);
     print("Gotro Goose ClickHouse HTTP request tests: ok");
 }
