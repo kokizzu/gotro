@@ -1,0 +1,54 @@
+import std;
+import hash from "github.com/kaitk/goose-hash@v0.0.4";
+import http from "github.com/kaitk/goose-http@v0.5.10";
+import http.socket;
+import A from "../../A";
+import S from "../../S";
+import Tt from "../Tt";
+
+fn main() {
+    var port_text: u8[>..] = [];
+    assert(env("GOTRO_TARANTOOL_MIGRATION_TEST_PORT", port_text));
+    var port: i64 = 0;
+    for byte in port_text {
+        assert(byte >= '0' && byte <= '9');
+        port = port * 10 + (byte - '0');
+    }
+    assert(port > 0 && port < 65536);
+
+    const fields: const Tt::TarantoolSchemaField[3] = [
+        Tt::TarantoolSchemaField { name: "id", type_name: "unsigned" },
+        Tt::TarantoolSchemaField { name: "name", type_name: "string" },
+        Tt::TarantoolSchemaField { name: "age", type_name: "integer" },
+    ];
+    let props = Tt::TarantoolTableProp { fields: fields, engine: "vinyl" };
+    const tables: const Tt::TarantoolTableMigration[1] = [
+        Tt::TarantoolTableMigration { name: "songs", props: props },
+    ];
+    var client = Tt::Client { .. };
+    let connect_error = Tt::TarantoolConnect(client, "127.0.0.1", port, "", "", 2000);
+    assert(connect_error.code == 0);
+    let migration_error = Tt::TarantoolMigrateTables(client, tables);
+    assert(migration_error.code == 0);
+    let check_error = Tt::TarantoolCheckTables(client, tables);
+    assert(check_error.code == 0);
+    const wrong_type_fields: const Tt::TarantoolSchemaField[3] = [
+        Tt::TarantoolSchemaField { name: "id", type_name: "unsigned" },
+        Tt::TarantoolSchemaField { name: "name", type_name: "string" },
+        Tt::TarantoolSchemaField { name: "age", type_name: "string" },
+    ];
+    let wrong_type_props = Tt::TarantoolTableProp { fields: wrong_type_fields, engine: "vinyl" };
+    let wrong_type_error = Tt::TarantoolCheckTable(client, "songs", wrong_type_props);
+    assert(wrong_type_error.code == 22 && wrong_type_error.call == "Tarantool schema field type mismatch");
+    const missing_fields: const Tt::TarantoolSchemaField[4] = [
+        Tt::TarantoolSchemaField { name: "id", type_name: "unsigned" },
+        Tt::TarantoolSchemaField { name: "name", type_name: "string" },
+        Tt::TarantoolSchemaField { name: "age", type_name: "integer" },
+        Tt::TarantoolSchemaField { name: "country", type_name: "string" },
+    ];
+    let missing_props = Tt::TarantoolTableProp { fields: missing_fields, engine: "vinyl" };
+    let missing_error = Tt::TarantoolCheckTable(client, "songs", missing_props);
+    assert(missing_error.code == 22 && missing_error.call == "Tarantool schema field missing");
+    Tt::TarantoolClose(client);
+    print("Gotro Goose Tarantool migration integration test: ok");
+}

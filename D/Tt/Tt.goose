@@ -3,6 +3,7 @@ import binary;
 import hash from "github.com/kaitk/goose-hash@v0.0.4";
 import http from "github.com/kaitk/goose-http@v0.5.10";
 import http.socket;
+import A from "../../A";
 import S from "../../S";
 
 namespace Tt;
@@ -23,30 +24,47 @@ root struct Client {
     closed:     bool    = false,
 }
 
-let IPROTO_AUTH:       u64 = 7;
-let IPROTO_SELECT:     u64 = 1;
-let IPROTO_INSERT:     u64 = 2;
-let IPROTO_REPLACE:    u64 = 3;
-let IPROTO_UPDATE:     u64 = 4;
-let IPROTO_DELETE:     u64 = 5;
-let IPROTO_UPSERT:     u64 = 9;
-let IPROTO_EXECUTE:    u64 = 11;
-let IPROTO_PING:       u64 = 64;
-let IPROTO_SPACE_ID:   u8  = 0x10;
-let IPROTO_INDEX_ID:   u8  = 0x11;
-let IPROTO_LIMIT:      u8  = 0x12;
-let IPROTO_OFFSET:     u8  = 0x13;
-let IPROTO_ITERATOR:   u8  = 0x14;
-let IPROTO_KEY:        u8  = 0x20;
-let IPROTO_TUPLE:      u8  = 0x21;
-let IPROTO_OPS:        u8  = 0x28;
-let IPROTO_SQL_TEXT:   u8  = 0x40;
-let IPROTO_SQL_BIND:   u8  = 0x41;
-let IPROTO_SPACE_NAME: u8  = 0x5E;
-let IPROTO_INDEX_NAME: u8  = 0x5F;
-let IPROTO_DATA:       i64 = 0x30;
-let IPROTO_METADATA:   i64 = 0x32;
+let IPROTO_AUTH:          u64 = 7;
+let IPROTO_SELECT:        u64 = 1;
+let IPROTO_INSERT:        u64 = 2;
+let IPROTO_REPLACE:       u64 = 3;
+let IPROTO_UPDATE:        u64 = 4;
+let IPROTO_DELETE:        u64 = 5;
+let IPROTO_UPSERT:        u64 = 9;
+let IPROTO_CALL:          u64 = 10;
+let IPROTO_EXECUTE:       u64 = 11;
+let IPROTO_PING:          u64 = 64;
+let IPROTO_SPACE_ID:      u8  = 0x10;
+let IPROTO_INDEX_ID:      u8  = 0x11;
+let IPROTO_LIMIT:         u8  = 0x12;
+let IPROTO_OFFSET:        u8  = 0x13;
+let IPROTO_ITERATOR:      u8  = 0x14;
+let IPROTO_KEY:           u8  = 0x20;
+let IPROTO_TUPLE:         u8  = 0x21;
+let IPROTO_OPS:           u8  = 0x28;
+let IPROTO_SQL_TEXT:      u8  = 0x40;
+let IPROTO_SQL_BIND:      u8  = 0x41;
+let IPROTO_FUNCTION_NAME: u8  = 0x22;
+let IPROTO_SPACE_NAME:    u8  = 0x5E;
+let IPROTO_INDEX_NAME:    u8  = 0x5F;
+let IPROTO_DATA:          i64 = 0x30;
+let IPROTO_METADATA:      i64 = 0x32;
 const TarantoolConnectAttempts: i64 = 3;
+
+struct TarantoolSchemaField {
+    name:      const u8[:],
+    type_name: const u8[:],
+}
+
+struct TarantoolTableProp {
+    fields: const TarantoolSchemaField[:],
+    engine: const u8[:] = "vinyl",
+}
+
+struct TarantoolTableMigration {
+    name:  const u8[:],
+    props: TarantoolTableProp,
+}
 
 struct TarantoolSpaceRef {
     id:      u32,
@@ -190,6 +208,61 @@ fn TarantoolSQLBodyWithBinds(query: const u8[:], bind_array: const u8[:]) -> u8[
     body.push(IPROTO_SQL_BIND);
     body.append(bind_array);
     return body;
+}
+
+// TarantoolCallBody encodes an IPROTO_CALL body. args is one complete
+// MessagePack array, allowing callers to keep schema values statically typed.
+fn TarantoolCallBody(function_name: const u8[:], args: const u8[:]) -> u8[>..], bool {
+    if !tarantool_msgpack_array(args) { return [], false; }
+    var body: u8[>..] = [];
+    append_msgpack_map_header(body, 2);
+    append_msgpack_uint(body, IPROTO_FUNCTION_NAME);
+    append_msgpack_string(body, function_name);
+    append_msgpack_uint(body, IPROTO_TUPLE);
+    body.append(args);
+    return body, true;
+}
+
+fn TarantoolSchemaCreateSpaceArgs(space_name: const u8[:], engine: const u8[:]) -> u8[>..] {
+    var args: u8[>..] = [];
+    S::MsgpAppendArrayHeader(args, 2);
+    S::MsgpAppendString(args, space_name);
+    S::MsgpAppendMapHeader(args, 2);
+    S::MsgpAppendString(args, "engine");
+    S::MsgpAppendString(args, engine);
+    S::MsgpAppendString(args, "if_not_exists");
+    S::MsgpAppendBool(args, true);
+    return args;
+}
+
+fn append_tarantool_schema_field(out: u8[>..]&, field: TarantoolSchemaField, nullable: bool) {
+    S::MsgpAppendMapHeader(out, if nullable { 3 } else { 2 });
+    S::MsgpAppendString(out, "name");
+    S::MsgpAppendString(out, field.name);
+    S::MsgpAppendString(out, "type");
+    S::MsgpAppendString(out, field.type_name);
+    if nullable {
+        S::MsgpAppendString(out, "is_nullable");
+        S::MsgpAppendBool(out, true);
+    }
+}
+
+fn TarantoolSchemaFormatArgs(fields: const TarantoolSchemaField[:], nullable_from: i64) -> u8[>..] {
+    var args: u8[>..] = [];
+    S::MsgpAppendArrayHeader(args, 1);
+    S::MsgpAppendArrayHeader(args, fields.len);
+    for index in fields.len {
+        append_tarantool_schema_field(args, fields[index], index >= nullable_from);
+    }
+    return args;
+}
+
+fn TarantoolSchemaFormatFunction(space_name: const u8[:]) -> u8[>..] {
+    var function_name: u8[>..] = [];
+    function_name.append("box.space.");
+    function_name.append(space_name);
+    function_name.append(":format");
+    return function_name;
 }
 
 fn append_tarantool_space(out: u8[>..]&, space: TarantoolSpaceRef) {
@@ -649,6 +722,12 @@ fn TarantoolRequest(client: Client&, request_type: u64, body: const u8[:]) -> i6
     return status, response, response_error;
 }
 
+fn TarantoolCall(client: Client&, function_name: const u8[:], args: const u8[:]) -> i64, u8[>..], http::Error {
+    let body, valid = TarantoolCallBody(function_name, args);
+    if !valid { return 0, [], protocol_error("Tarantool call arguments"); }
+    return TarantoolRequest(client, IPROTO_CALL, body);
+}
+
 fn TarantoolExecute(client: Client&, query: const u8[:], bind_array: const u8[:]) -> i64, u8[>..], http::Error {
     let body = TarantoolSQLBodyWithBinds(query, bind_array);
     if body.len == 0 { return 0, [], protocol_error("Tarantool SQL bind array"); }
@@ -702,6 +781,160 @@ fn TarantoolUpsert(
 
 fn TarantoolExec(client: Client&, query: const u8[:]) -> i64, u8[>..], http::Error {
     return TarantoolExecute(client, query, "\x90");
+}
+
+fn tarantool_schema_error(call: const u8[:], code: i64) -> http::Error {
+    return http::Error { call: call, code: code as! i32 };
+}
+
+fn tarantool_schema_ok() -> http::Error { return no_error(); }
+
+fn TarantoolSchemaReadFormat(body: const u8[:]) -> A::StringList, bool {
+    var fields = A::NewStringList();
+    let tree, tree_ok = TarantoolResponseTree(body);
+    if !tree_ok { return fields, false; }
+    let rows, rows_ok = TarantoolResponseRows(tree);
+    if !rows_ok || tree.nodes[rows].child_count != 1 { return fields, false; }
+    let format, format_ok = S::MsgpTreeChild(tree, rows, 0);
+    if !format_ok || tree.nodes[format].value.kind != S::MSGP_ARRAY { return fields, false; }
+    for index in tree.nodes[format].child_count {
+        let field, field_ok = S::MsgpTreeChild(tree, format, index);
+        if !field_ok || tree.nodes[field].value.kind != S::MSGP_MAP { return A::NewStringList(), false; }
+        let name_node, name_found = S::MsgpTreeMapValue(tree, field, "name");
+        let type_node, type_found = S::MsgpTreeMapValue(tree, field, "type");
+        if !name_found || !type_found { return A::NewStringList(), false; }
+        let name, name_ok = S::MsgpTreeAsString(tree, name_node);
+        let type_name, type_ok = S::MsgpTreeAsString(tree, type_node);
+        if !name_ok || !type_ok || name.len == 0 || type_name.len == 0 {
+            return A::NewStringList(), false;
+        }
+        A::StringListPush(fields, name);
+        A::StringListPush(fields, type_name);
+    }
+    return fields, true;
+}
+
+fn TarantoolSchemaGetFormat(client: Client&, space_name: const u8[:]) -> A::StringList, http::Error {
+    let _, body, call_error = TarantoolCall(client, TarantoolSchemaFormatFunction(space_name), "\x90");
+    if call_error.code != 0 { return A::NewStringList(), call_error; }
+    let fields, parsed = TarantoolSchemaReadFormat(body);
+    if !parsed { return A::NewStringList(), protocol_error("Tarantool schema format response"); }
+    return fields, tarantool_schema_ok();
+}
+
+fn TarantoolSchemaSetFormat(
+    client: Client&, space_name: const u8[:], fields: const TarantoolSchemaField[:], nullable_from: i64,
+) -> http::Error {
+    let args = TarantoolSchemaFormatArgs(fields, nullable_from);
+    let _, _, call_error = TarantoolCall(client, TarantoolSchemaFormatFunction(space_name), args);
+    return call_error;
+}
+
+fn TarantoolSchemaCreateSpace(client: Client&, space_name: const u8[:], engine: const u8[:]) -> http::Error {
+    let args = TarantoolSchemaCreateSpaceArgs(space_name, engine);
+    let _, _, call_error = TarantoolCall(client, "box.schema.space.create", args);
+    return call_error;
+}
+
+fn TarantoolSchemaDefault(type_name: const u8[:]) -> const u8[:], bool {
+    if type_name == "unsigned" || type_name == "integer" || type_name == "double" { return "0", true; }
+    if type_name == "string" { return "''", true; }
+    if type_name == "boolean" { return "false", true; }
+    if type_name == "array" { return "[]", true; }
+    return "", false;
+}
+
+fn TarantoolQuoteIdentifier(identifier: const u8[:]) -> u8[>..] {
+    var quoted: u8[>..] = [];
+    quoted.push('"');
+    for byte in identifier {
+        if byte == '"' { quoted.append("\"\""); }
+        else { quoted.push(byte); }
+    }
+    quoted.push('"');
+    return quoted;
+}
+
+fn TarantoolSchemaAppendDefaults(space_name: const u8[:], fields: const TarantoolSchemaField[:], start: i64) -> u8[>..], bool {
+    if start >= fields.len { return [], true; }
+    var query: u8[>..] = [];
+    query.append("UPDATE ");
+    query.append(TarantoolQuoteIdentifier(space_name));
+    query.append(" SET ");
+    for index in start..fields.len {
+        if index > start { query.append(", "); }
+        query.append(TarantoolQuoteIdentifier(fields[index].name));
+        query.append(" = ");
+        let default_value, default_ok = TarantoolSchemaDefault(fields[index].type_name);
+        if !default_ok { return [], false; }
+        query.append(default_value);
+    }
+    return query, true;
+}
+
+fn TarantoolUpsertTable(client: Client&, space_name: const u8[:], props: TarantoolTableProp) -> http::Error {
+    let engine = if props.engine.len == 0 { "vinyl" } else { props.engine };
+    let create_error = TarantoolSchemaCreateSpace(client, space_name, engine);
+    if create_error.code != 0 { return create_error; }
+    let existing, schema_error = TarantoolSchemaGetFormat(client, space_name);
+    if schema_error.code != 0 { return schema_error; }
+    let existing_count = A::StringListLen(existing) / 2;
+    if existing_count > props.fields.len {
+        return tarantool_schema_error("Tarantool schema column removal is unsupported", 22);
+    }
+    if existing_count == 0 {
+        return TarantoolSchemaSetFormat(client, space_name, props.fields, props.fields.len);
+    }
+    for index in existing_count {
+        if A::StringListAt(existing, index * 2 + 1) != props.fields[index].type_name {
+            return tarantool_schema_error("Tarantool schema type changes are unsupported", 22);
+        }
+    }
+    if existing_count < props.fields.len {
+        let update_query, update_ok = TarantoolSchemaAppendDefaults(space_name, props.fields, existing_count);
+        if !update_ok { return tarantool_schema_error("Tarantool schema field default is unsupported", 22); }
+        let nullable_error = TarantoolSchemaSetFormat(client, space_name, props.fields, existing_count);
+        if nullable_error.code != 0 { return nullable_error; }
+        let _, _, update_error = TarantoolExec(client, update_query);
+        if update_error.code != 0 { return update_error; }
+    }
+    return TarantoolSchemaSetFormat(client, space_name, props.fields, props.fields.len);
+}
+
+fn TarantoolMigrateTables(client: Client&, tables: const TarantoolTableMigration[:]) -> http::Error {
+    for table in tables {
+        let migration_error = TarantoolUpsertTable(client, table.name, table.props);
+        if migration_error.code != 0 { return migration_error; }
+    }
+    return tarantool_schema_ok();
+}
+
+fn TarantoolCheckTable(client: Client&, space_name: const u8[:], props: TarantoolTableProp) -> http::Error {
+    let existing, schema_error = TarantoolSchemaGetFormat(client, space_name);
+    if schema_error.code != 0 { return schema_error; }
+    let existing_count = A::StringListLen(existing) / 2;
+    for field in props.fields {
+        var found = false;
+        for index in existing_count {
+            if A::StringListAt(existing, index * 2) == field.name {
+                found = true;
+                if A::StringListAt(existing, index * 2 + 1) != field.type_name {
+                    return tarantool_schema_error("Tarantool schema field type mismatch", 22);
+                }
+                break;
+            }
+        }
+        if !found { return tarantool_schema_error("Tarantool schema field missing", 22); }
+    }
+    return tarantool_schema_ok();
+}
+
+fn TarantoolCheckTables(client: Client&, tables: const TarantoolTableMigration[:]) -> http::Error {
+    for table in tables {
+        let check_error = TarantoolCheckTable(client, table.name, table.props);
+        if check_error.code != 0 { return check_error; }
+    }
+    return tarantool_schema_ok();
 }
 
 fn TarantoolPing(client: Client&) -> http::Error {

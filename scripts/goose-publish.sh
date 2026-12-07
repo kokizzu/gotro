@@ -58,6 +58,7 @@ allowed_paths=(
   "D/Tt/README.md"
   "D/Tt/Tarantool_test.goose"
   "D/Tt/Tarantool_reconnect.integration.goose"
+  "D/Tt/Tarantool_migration.integration.goose"
   "F/F.goose"
   "F/Float_test.goose"
   "I/I.goose"

@@ -1,7 +1,26 @@
 
 # Tarantool Adapter and ORM Generator
 
-This package provides automatic schema migration (only for appending new columns, not for changing data types). This package also can be used to generate ORM.
+This package provides automatic schema migration by field ordinal. It creates
+spaces and indexes, updates the configured format, and fills fields whose type
+changed or was appended with the configured default values. Field order is
+significant. This package can also generate ORM code.
+
+## Goose schema migration support
+
+The Goose `Tt` client exposes `TarantoolUpsertTable` and
+`TarantoolMigrateTables` for statically declared fields, plus
+`TarantoolCheckTable` and `TarantoolCheckTables`. It creates spaces with
+`if_not_exists`, reads and sets `box.space.<name>:format`, and appends new
+columns by first making them nullable, assigning the Go adapter's type
+defaults with one SQL `UPDATE`, then applying the final non-nullable format.
+Table lists are ordered slices and operations return the first `http::Error`.
+
+This Goose migration path rejects field type changes and column removal. Index
+and sequence creation, Go migration hooks, and the Go adapter's parallel
+ID-batched backfill are not ported. The protocol-peer integration verifies the
+space creation, format calls, backfill SQL, and schema check; it does not
+replace a live Tarantool server check.
 
 ## Dependencies
 

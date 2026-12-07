@@ -192,6 +192,143 @@ async function runTarantoolIntegration() {
   }
 }
 
+async function runTarantoolMigrationIntegration() {
+  const packUInt = (value) => Buffer.from([value]);
+  const packString = (value) => {
+    const bytes = Buffer.from(value);
+    if (bytes.length <= 31) return Buffer.concat([Buffer.from([0xa0 | bytes.length]), bytes]);
+    throw new Error('Tarantool migration fixture string exceeds fixstr length');
+  };
+  const packArray = (values) => Buffer.concat([Buffer.from([0x90 | values.length]), ...values]);
+  const packMap = (entries) => Buffer.concat([Buffer.from([0x80 | entries.length]), ...entries.flat()]);
+  const packField = (name, type, nullable = false) => packMap([
+    [packString('name'), packString(name)],
+    [packString('type'), packString(type)],
+    ...(nullable ? [[packString('is_nullable'), Buffer.from([0xc3])]] : []),
+  ]);
+  const callBody = (name, args) => packMap([
+    [packUInt(0x22), packString(name)],
+    [packUInt(0x21), args],
+  ]);
+  const emptyArgs = Buffer.from([0x90]);
+  const createArgs = packArray([
+    packString('songs'),
+    packMap([
+      [packString('engine'), packString('vinyl')],
+      [packString('if_not_exists'), Buffer.from([0xc3])],
+    ]),
+  ]);
+  const createBody = callBody('box.schema.space.create', createArgs);
+  const formatArgs = (nullableFrom) => packArray([
+    packArray([
+      packField('id', 'unsigned', 0 >= nullableFrom),
+      packField('name', 'string', 1 >= nullableFrom),
+      packField('age', 'integer', 2 >= nullableFrom),
+    ]),
+  ]);
+  const oldFormat = packMap([[
+    packUInt(0x30),
+    packArray([packArray([packField('id', 'unsigned'), packField('name', 'string')])]),
+  ]]);
+  const migratedFormat = packMap([[
+    packUInt(0x30),
+    packArray([packArray([
+      packField('id', 'unsigned'),
+      packField('name', 'string'),
+      packField('age', 'integer'),
+    ])]),
+  ]]);
+  const emptyData = packMap([[packUInt(0x30), packArray([])]]);
+  const sqlBody = (query) => packMap([
+    [packUInt(0x40), packString(query)],
+    [packUInt(0x41), emptyArgs],
+  ]);
+  const expected = [
+    [0x0a, createBody, emptyData],
+    [0x0a, callBody('box.space.songs:format', emptyArgs), oldFormat],
+    [0x0a, callBody('box.space.songs:format', formatArgs(2)), emptyData],
+    [0x0b, sqlBody('UPDATE "songs" SET "age" = 0'), emptyData],
+    [0x0a, callBody('box.space.songs:format', formatArgs(3)), emptyData],
+    [0x0a, callBody('box.space.songs:format', emptyArgs), migratedFormat],
+    [0x0a, callBody('box.space.songs:format', emptyArgs), migratedFormat],
+    [0x0a, callBody('box.space.songs:format', emptyArgs), migratedFormat],
+  ];
+  let attempts = 0;
+  let requestCount = 0;
+  let serverError = null;
+  const sockets = new Set();
+  const greeting = Buffer.alloc(128, 0x20);
+  const responseFrame = (sync, body) => {
+    const syncBytes = Buffer.alloc(4);
+    syncBytes.writeUInt32BE(sync);
+    const payload = Buffer.concat([Buffer.from([0x82, 0x00, 0x00, 0x01, 0xce]), syncBytes, body]);
+    const prefix = Buffer.alloc(5);
+    prefix[0] = 0xce;
+    prefix.writeUInt32BE(payload.length, 1);
+    return Buffer.concat([prefix, payload]);
+  };
+  const server = net.createServer((socket) => {
+    attempts++;
+    sockets.add(socket);
+    socket.once('close', () => sockets.delete(socket));
+    socket.write(greeting);
+    let pending = Buffer.alloc(0);
+    socket.on('data', (chunk) => {
+      pending = Buffer.concat([pending, chunk]);
+      while (pending.length >= 5) {
+        if (pending[0] !== 0xce) { socket.destroy(); return; }
+        const length = pending.readUInt32BE(1);
+        if (length < 9 || length > 67108864) { socket.destroy(); return; }
+        if (pending.length < 5 + length) return;
+        const payload = pending.subarray(5, 5 + length);
+        pending = pending.subarray(5 + length);
+        if (payload[0] !== 0x82 || payload[1] !== 0x00 || payload[3] !== 0x01 || payload[4] !== 0xce) {
+          socket.destroy();
+          return;
+        }
+        const sync = payload.readUInt32BE(5);
+        const actual = [payload[2], payload.subarray(9)];
+        const wanted = expected[requestCount];
+        if (wanted === undefined || actual[0] !== wanted[0] || !actual[1].equals(wanted[1])) {
+          serverError = new Error(`Unexpected Tarantool migration request ${requestCount + 1}`);
+          socket.destroy();
+          return;
+        }
+        requestCount++;
+        socket.write(responseFrame(sync, wanted[2]));
+      }
+    });
+  });
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  const port = server.address().port;
+  const file = 'D/Tt/Tarantool_migration.integration.goose';
+  console.log(`Goose integration run: ${file}`);
+  let status = 1;
+  try {
+    const child = spawn(goose, ['run', file], {
+      cwd: root,
+      env: { ...process.env, GOTRO_TARANTOOL_MIGRATION_TEST_PORT: String(port) },
+      stdio: 'inherit',
+    });
+    status = await new Promise((resolve, reject) => {
+      child.once('error', reject);
+      child.once('close', (code) => resolve(code ?? 1));
+    });
+  } finally {
+    for (const socket of sockets) socket.destroy();
+    await new Promise((resolve) => server.close(resolve));
+  }
+  if (status !== 0 || attempts !== 1 || requestCount !== expected.length || serverError !== null) {
+    if (requestCount !== expected.length) console.error(`Expected ${expected.length} Tarantool migration requests, got ${requestCount}`);
+    if (attempts !== 1) console.error(`Expected one Tarantool migration connection, got ${attempts}`);
+    if (serverError !== null) console.error(`Unexpected Tarantool migration peer request: ${serverError.message}`);
+    process.exitCode = status || 1;
+  }
+}
+
 function redisCommand(...args) {
   const chunks = [Buffer.from(`*${args.length}\r\n`)];
   for (const value of args) {
@@ -1356,6 +1493,8 @@ if (operation === 'version') {
   }
 } else if (operation === 'test-integration') {
   await runTarantoolIntegration();
+  if ((process.exitCode ?? 0) !== 0) process.exit(process.exitCode);
+  await runTarantoolMigrationIntegration();
   if ((process.exitCode ?? 0) !== 0) process.exit(process.exitCode);
   await runRedisIntegration();
   if ((process.exitCode ?? 0) !== 0) process.exit(process.exitCode);

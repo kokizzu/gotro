@@ -130,5 +130,31 @@ fn main() {
     let invalid_operations, invalid_operations_ok = Tt::TarantoolUpdateBody(space, primary, key, "\x81");
     assert(!invalid_operations_ok && invalid_operations.len == 0);
 
+    let create_args = Tt::TarantoolSchemaCreateSpaceArgs("songs", "vinyl");
+    assert(create_args == "\x92\xA5songs\x82\xA6engine\xA5vinyl\xADif_not_exists\xC3");
+    let create_call, create_call_ok = Tt::TarantoolCallBody("box.schema.space.create", create_args);
+    assert(create_call_ok && create_call == "\x82\x22\xB7box.schema.space.create\x21\x92\xA5songs\x82\xA6engine\xA5vinyl\xADif_not_exists\xC3");
+    const schema_fields: const Tt::TarantoolSchemaField[2] = [
+        Tt::TarantoolSchemaField { name: "id", type_name: "unsigned" },
+        Tt::TarantoolSchemaField { name: "age", type_name: "integer" },
+    ];
+    assert(Tt::TarantoolSchemaFormatArgs(schema_fields, 1) ==
+        "\x91\x92\x82\xA4name\xA2id\xA4type\xA8unsigned\x83\xA4name\xA3age\xA4type\xA7integer\xABis_nullable\xC3");
+    const schema_body: const u8[:] = "\x81\x30\x91\x92\x82\xA4name\xA2id\xA4type\xA8unsigned\x82\xA4name\xA3age\xA4type\xA7integer";
+    let schema_tree, schema_tree_ok = Tt::TarantoolResponseTree(schema_body);
+    assert(schema_tree_ok);
+    let schema_rows, schema_rows_ok = Tt::TarantoolResponseRows(schema_tree);
+    assert(schema_rows_ok && schema_tree.nodes[schema_rows].child_count == 1);
+    let schema_format, schema_format_ok = S::MsgpTreeChild(schema_tree, schema_rows, 0);
+    assert(schema_format_ok && schema_tree.nodes[schema_format].value.kind == S::MSGP_ARRAY);
+    let decoded_fields, decoded_ok = Tt::TarantoolSchemaReadFormat(schema_body);
+    assert(decoded_ok);
+    assert(A::StringListLen(decoded_fields) == 4);
+    assert(A::StringListAt(decoded_fields, 0) == "id" && A::StringListAt(decoded_fields, 1) == "unsigned");
+    assert(A::StringListAt(decoded_fields, 2) == "age" && A::StringListAt(decoded_fields, 3) == "integer");
+    let append_update, append_update_ok = Tt::TarantoolSchemaAppendDefaults("songs", schema_fields, 1);
+    assert(append_update_ok && append_update == "UPDATE \"songs\" SET \"age\" = 0");
+    assert(Tt::TarantoolQuoteIdentifier("a\"b") == "\"a\"\"b\"");
+
     print("Gotro Goose Tarantool MessagePack tests: ok");
 }
