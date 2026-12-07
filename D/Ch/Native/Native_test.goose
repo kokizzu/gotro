@@ -11,6 +11,11 @@ import http.socket;
 import Native from "../Native";
 import T from "../../../T";
 
+fn assert_nullable_map(parameter: Native::ClickHouseNativeParameter) {
+    let text, ok = Native::clickhouse_native_parameter_text(parameter);
+    assert(ok && text == "map('missing', NULL)");
+}
+
 fn main() {
     let float32_parameter = Native::ClickHouseNativeParameterFloat32("ratio", 0.1);
     let float32_text, float32_ok = Native::clickhouse_native_parameter_text(float32_parameter);
@@ -484,6 +489,69 @@ fn main() {
     let nullable_string_map_text, nullable_string_map_ok =
         Native::clickhouse_native_parameter_text(nullable_string_map_parameter);
     assert(nullable_string_map_ok && nullable_string_map_text == "map('missing', NULL, 'O\\'Neil', 'C:\\\\temp')");
+    assert_nullable_map(Native::ClickHouseNativeParameterStringMap("mapping", nullable_string_map_entries[..1]));
+    var nullable_int64_map_entries: Native::ClickHouseNativeInt64MapEntry[>..] = [
+        Native::ClickHouseNativeInt64MapEntry { key: "missing", value: 0, is_null: true },
+    ];
+    assert_nullable_map(Native::ClickHouseNativeParameterInt64Map("mapping", nullable_int64_map_entries));
+    var nullable_uint64_map_entries: Native::ClickHouseNativeUInt64MapEntry[>..] = [
+        Native::ClickHouseNativeUInt64MapEntry { key: "missing", value: 0, is_null: true },
+    ];
+    assert_nullable_map(Native::ClickHouseNativeParameterUInt64Map("mapping", nullable_uint64_map_entries));
+    var nullable_bool_map_entries: Native::ClickHouseNativeBoolMapEntry[>..] = [
+        Native::ClickHouseNativeBoolMapEntry { key: "missing", value: false, is_null: true },
+    ];
+    assert_nullable_map(Native::ClickHouseNativeParameterBoolMap("mapping", nullable_bool_map_entries));
+    var nullable_float64_map_entries: Native::ClickHouseNativeFloat64MapEntry[>..] = [
+        Native::ClickHouseNativeFloat64MapEntry { key: "missing", value: 0.0, is_null: true },
+    ];
+    assert_nullable_map(Native::ClickHouseNativeParameterFloat64Map("mapping", nullable_float64_map_entries));
+    var nullable_float32_map_entries: Native::ClickHouseNativeFloat32MapEntry[>..] = [
+        Native::ClickHouseNativeFloat32MapEntry { key: "missing", value: 0.0, is_null: true },
+    ];
+    assert_nullable_map(Native::ClickHouseNativeParameterFloat32Map("mapping", nullable_float32_map_entries));
+    var nullable_int32_map_entries: Native::ClickHouseNativeInt32MapEntry[>..] = [
+        Native::ClickHouseNativeInt32MapEntry { key: "missing", value: 0, is_null: true },
+    ];
+    assert_nullable_map(Native::ClickHouseNativeParameterInt32Map("mapping", nullable_int32_map_entries));
+    var nullable_uint32_map_entries: Native::ClickHouseNativeUInt32MapEntry[>..] = [
+        Native::ClickHouseNativeUInt32MapEntry { key: "missing", value: 0, is_null: true },
+    ];
+    assert_nullable_map(Native::ClickHouseNativeParameterUInt32Map("mapping", nullable_uint32_map_entries));
+    var nullable_int8_map_entries: Native::ClickHouseNativeInt8MapEntry[>..] = [
+        Native::ClickHouseNativeInt8MapEntry { key: "missing", value: 0, is_null: true },
+    ];
+    assert_nullable_map(Native::ClickHouseNativeParameterInt8Map("mapping", nullable_int8_map_entries));
+    var nullable_uint8_map_entries: Native::ClickHouseNativeUInt8MapEntry[>..] = [
+        Native::ClickHouseNativeUInt8MapEntry { key: "missing", value: 0, is_null: true },
+    ];
+    assert_nullable_map(Native::ClickHouseNativeParameterUInt8Map("mapping", nullable_uint8_map_entries));
+    var nullable_int16_map_entries: Native::ClickHouseNativeInt16MapEntry[>..] = [
+        Native::ClickHouseNativeInt16MapEntry { key: "missing", value: 0, is_null: true },
+    ];
+    assert_nullable_map(Native::ClickHouseNativeParameterInt16Map("mapping", nullable_int16_map_entries));
+    var nullable_uint16_map_entries: Native::ClickHouseNativeUInt16MapEntry[>..] = [
+        Native::ClickHouseNativeUInt16MapEntry { key: "missing", value: 0, is_null: true },
+    ];
+    assert_nullable_map(Native::ClickHouseNativeParameterUInt16Map("mapping", nullable_uint16_map_entries));
+    var nullable_datetime_map_entries: Native::ClickHouseNativeDateTimeMapEntry[>..] = [
+        Native::ClickHouseNativeDateTimeMapEntry {
+            key: "missing", unix_seconds: 0, nanoseconds: 1000000000, is_null: true,
+        },
+    ];
+    assert_nullable_map(Native::ClickHouseNativeParameterDateTimeUTCMap("mapping", nullable_datetime_map_entries, 9));
+    var nullable_decimal_map_entries: Native::ClickHouseNativeDecimalMapEntry[>..] = [
+        Native::ClickHouseNativeDecimalMapEntry { key: "missing", value: "invalid", is_null: true },
+    ];
+    assert_nullable_map(Native::ClickHouseNativeParameterDecimalMap("mapping", nullable_decimal_map_entries));
+    var nullable_int64_map_parameters: Native::ClickHouseNativeParameter[>..] = [
+        Native::ClickHouseNativeParameterInt64Map("mapping", nullable_int64_map_entries),
+    ];
+    let nullable_int64_map_request, nullable_int64_map_request_ok =
+        Native::ClickHouseNativeQueryRequestWithOptions(
+            "SELECT {mapping:Map(String,Nullable(Int64))}", 54460, no_settings, nullable_int64_map_parameters,
+        );
+    assert(nullable_int64_map_request_ok && find(nullable_int64_map_request, "'map(\\'missing\\', NULL)'") >= 0);
     var empty_map_entries: Native::ClickHouseNativeMapEntry[>..] = [];
     let empty_map_parameter = Native::ClickHouseNativeParameterStringMap("empty_map", empty_map_entries);
     let empty_map_text, empty_map_ok = Native::clickhouse_native_parameter_text(empty_map_parameter);

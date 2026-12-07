@@ -121,10 +121,13 @@ struct ClickHouseNativeDateTimeValue {
 
 const ClickHouseNativeEmptyDateTimeValues: ClickHouseNativeDateTimeValue[0] = [];
 
+// Set an entry's is_null marker to encode SQL NULL and use a Nullable(T)
+// value type in the corresponding Map(String, T) query placeholder.
 struct ClickHouseNativeDateTimeMapEntry {
     key:          const u8[:],
     unix_seconds: i64,
     nanoseconds:  i64,
+    is_null:      bool = false,
 }
 
 struct ClickHouseNativeMapEntry {
@@ -134,65 +137,77 @@ struct ClickHouseNativeMapEntry {
 }
 
 struct ClickHouseNativeInt64MapEntry {
-    key:   const u8[:],
-    value: i64,
+    key:     const u8[:],
+    value:   i64,
+    is_null: bool = false,
 }
 
 struct ClickHouseNativeUInt64MapEntry {
-    key:   const u8[:],
-    value: u64,
+    key:     const u8[:],
+    value:   u64,
+    is_null: bool = false,
 }
 
 struct ClickHouseNativeBoolMapEntry {
-    key:   const u8[:],
-    value: bool,
+    key:     const u8[:],
+    value:   bool,
+    is_null: bool = false,
 }
 
 struct ClickHouseNativeFloat64MapEntry {
-    key:   const u8[:],
-    value: f64,
+    key:     const u8[:],
+    value:   f64,
+    is_null: bool = false,
 }
 
 struct ClickHouseNativeFloat32MapEntry {
-    key:   const u8[:],
-    value: f32,
+    key:     const u8[:],
+    value:   f32,
+    is_null: bool = false,
 }
 
 struct ClickHouseNativeInt32MapEntry {
-    key:   const u8[:],
-    value: i32,
+    key:     const u8[:],
+    value:   i32,
+    is_null: bool = false,
 }
 
 struct ClickHouseNativeUInt32MapEntry {
-    key:   const u8[:],
-    value: u32,
+    key:     const u8[:],
+    value:   u32,
+    is_null: bool = false,
 }
 
 struct ClickHouseNativeInt8MapEntry {
-    key:   const u8[:],
-    value: i8,
+    key:     const u8[:],
+    value:   i8,
+    is_null: bool = false,
 }
 
 struct ClickHouseNativeUInt8MapEntry {
-    key:   const u8[:],
-    value: u8,
+    key:     const u8[:],
+    value:   u8,
+    is_null: bool = false,
 }
 
 struct ClickHouseNativeInt16MapEntry {
-    key:   const u8[:],
-    value: i16,
+    key:     const u8[:],
+    value:   i16,
+    is_null: bool = false,
 }
 
 struct ClickHouseNativeUInt16MapEntry {
-    key:   const u8[:],
-    value: u16,
+    key:     const u8[:],
+    value:   u16,
+    is_null: bool = false,
 }
 
 const ClickHouseNativeEmptyMapEntries: ClickHouseNativeMapEntry[0] = [];
 
 struct ClickHouseNativeDecimalMapEntry {
-    key:   const u8[:],
-    value: const u8[:],
+    key:     const u8[:],
+    value:   const u8[:],
+    is_null: bool = false,
 }
 
 const ClickHouseNativeEmptyDecimalMapEntries: ClickHouseNativeDecimalMapEntry[0] = [];
@@ -836,8 +851,12 @@ fn clickhouse_native_parameter_text(parameter: ClickHouseNativeParameter) -> u8[
             let entry = parameter.decimal_map_entries[index];
             clickhouse_native_append_parameter_string(output, entry.key);
             output.append(", ");
-            if !clickhouse_native_decimal_text_valid(entry.value) { return [], false; }
-            output.append(entry.value);
+            if entry.is_null {
+                output.append("NULL");
+            } else {
+                if !clickhouse_native_decimal_text_valid(entry.value) { return [], false; }
+                output.append(entry.value);
+            }
         }
         output.push(')');
     }
@@ -929,9 +948,11 @@ fn clickhouse_native_parameter_text(parameter: ClickHouseNativeParameter) -> u8[
         output.append("map(");
         for index in parameter.map_entries.len {
             if index > 0 { output.append(", "); }
-            clickhouse_native_append_parameter_string(output, parameter.map_entries[index].key);
+            let entry = parameter.map_entries[index];
+            clickhouse_native_append_parameter_string(output, entry.key);
             output.append(", ");
-            clickhouse_native_append_parameter_string(output, parameter.map_entries[index].value);
+            if entry.is_null { output.append("NULL"); }
+            else { clickhouse_native_append_parameter_string(output, entry.value); }
         }
         output.push(')');
     } else if parameter.kind == ClickHouseNativeParameterKindNullableMap {
@@ -951,99 +972,121 @@ fn clickhouse_native_parameter_text(parameter: ClickHouseNativeParameter) -> u8[
         output.append("map(");
         for index in parameter.int64_map_entries.len {
             if index > 0 { output.append(", "); }
-            clickhouse_native_append_parameter_string(output, parameter.int64_map_entries[index].key);
+            let entry = parameter.int64_map_entries[index];
+            clickhouse_native_append_parameter_string(output, entry.key);
             output.append(", ");
-            format_int(output, parameter.int64_map_entries[index].value);
+            if entry.is_null { output.append("NULL"); }
+            else { format_int(output, entry.value); }
         }
         output.push(')');
     } else if parameter.kind == ClickHouseNativeParameterKindUInt64Map {
         output.append("map(");
         for index in parameter.uint64_map_entries.len {
             if index > 0 { output.append(", "); }
-            clickhouse_native_append_parameter_string(output, parameter.uint64_map_entries[index].key);
+            let entry = parameter.uint64_map_entries[index];
+            clickhouse_native_append_parameter_string(output, entry.key);
             output.append(", ");
-            format_uint(output, parameter.uint64_map_entries[index].value);
+            if entry.is_null { output.append("NULL"); }
+            else { format_uint(output, entry.value); }
         }
         output.push(')');
     } else if parameter.kind == ClickHouseNativeParameterKindInt32Map {
         output.append("map(");
         for index in parameter.int32_map_entries.len {
             if index > 0 { output.append(", "); }
-            clickhouse_native_append_parameter_string(output, parameter.int32_map_entries[index].key);
+            let entry = parameter.int32_map_entries[index];
+            clickhouse_native_append_parameter_string(output, entry.key);
             output.append(", ");
-            format_int(output, parameter.int32_map_entries[index].value);
+            if entry.is_null { output.append("NULL"); }
+            else { format_int(output, entry.value); }
         }
         output.push(')');
     } else if parameter.kind == ClickHouseNativeParameterKindUInt32Map {
         output.append("map(");
         for index in parameter.uint32_map_entries.len {
             if index > 0 { output.append(", "); }
-            clickhouse_native_append_parameter_string(output, parameter.uint32_map_entries[index].key);
+            let entry = parameter.uint32_map_entries[index];
+            clickhouse_native_append_parameter_string(output, entry.key);
             output.append(", ");
-            format_uint(output, parameter.uint32_map_entries[index].value);
+            if entry.is_null { output.append("NULL"); }
+            else { format_uint(output, entry.value); }
         }
         output.push(')');
     } else if parameter.kind == ClickHouseNativeParameterKindInt8Map {
         output.append("map(");
         for index in parameter.int8_map_entries.len {
             if index > 0 { output.append(", "); }
-            clickhouse_native_append_parameter_string(output, parameter.int8_map_entries[index].key);
+            let entry = parameter.int8_map_entries[index];
+            clickhouse_native_append_parameter_string(output, entry.key);
             output.append(", ");
-            format_int(output, parameter.int8_map_entries[index].value);
+            if entry.is_null { output.append("NULL"); }
+            else { format_int(output, entry.value); }
         }
         output.push(')');
     } else if parameter.kind == ClickHouseNativeParameterKindUInt8Map {
         output.append("map(");
         for index in parameter.uint8_map_entries.len {
             if index > 0 { output.append(", "); }
-            clickhouse_native_append_parameter_string(output, parameter.uint8_map_entries[index].key);
+            let entry = parameter.uint8_map_entries[index];
+            clickhouse_native_append_parameter_string(output, entry.key);
             output.append(", ");
-            format_uint(output, parameter.uint8_map_entries[index].value);
+            if entry.is_null { output.append("NULL"); }
+            else { format_uint(output, entry.value); }
         }
         output.push(')');
     } else if parameter.kind == ClickHouseNativeParameterKindInt16Map {
         output.append("map(");
         for index in parameter.int16_map_entries.len {
             if index > 0 { output.append(", "); }
-            clickhouse_native_append_parameter_string(output, parameter.int16_map_entries[index].key);
+            let entry = parameter.int16_map_entries[index];
+            clickhouse_native_append_parameter_string(output, entry.key);
             output.append(", ");
-            format_int(output, parameter.int16_map_entries[index].value);
+            if entry.is_null { output.append("NULL"); }
+            else { format_int(output, entry.value); }
         }
         output.push(')');
     } else if parameter.kind == ClickHouseNativeParameterKindUInt16Map {
         output.append("map(");
         for index in parameter.uint16_map_entries.len {
             if index > 0 { output.append(", "); }
-            clickhouse_native_append_parameter_string(output, parameter.uint16_map_entries[index].key);
+            let entry = parameter.uint16_map_entries[index];
+            clickhouse_native_append_parameter_string(output, entry.key);
             output.append(", ");
-            format_uint(output, parameter.uint16_map_entries[index].value);
+            if entry.is_null { output.append("NULL"); }
+            else { format_uint(output, entry.value); }
         }
         output.push(')');
     } else if parameter.kind == ClickHouseNativeParameterKindFloat32Map {
         output.append("map(");
         for index in parameter.float32_map_entries.len {
             if index > 0 { output.append(", "); }
-            clickhouse_native_append_parameter_string(output, parameter.float32_map_entries[index].key);
+            let entry = parameter.float32_map_entries[index];
+            clickhouse_native_append_parameter_string(output, entry.key);
             output.append(", ");
-            output.append(clickhouse_native_float32_text(parameter.float32_map_entries[index].value));
+            if entry.is_null { output.append("NULL"); }
+            else { output.append(clickhouse_native_float32_text(entry.value)); }
         }
         output.push(')');
     } else if parameter.kind == ClickHouseNativeParameterKindBoolMap {
         output.append("map(");
         for index in parameter.bool_map_entries.len {
             if index > 0 { output.append(", "); }
-            clickhouse_native_append_parameter_string(output, parameter.bool_map_entries[index].key);
+            let entry = parameter.bool_map_entries[index];
+            clickhouse_native_append_parameter_string(output, entry.key);
             output.append(", ");
-            output.append(if parameter.bool_map_entries[index].value { "1" } else { "0" });
+            if entry.is_null { output.append("NULL"); }
+            else { output.append(if entry.value { "1" } else { "0" }); }
         }
         output.push(')');
     } else if parameter.kind == ClickHouseNativeParameterKindFloat64Map {
         output.append("map(");
         for index in parameter.float64_map_entries.len {
             if index > 0 { output.append(", "); }
-            clickhouse_native_append_parameter_string(output, parameter.float64_map_entries[index].key);
+            let entry = parameter.float64_map_entries[index];
+            clickhouse_native_append_parameter_string(output, entry.key);
             output.append(", ");
-            output.append(clickhouse_native_float_text(parameter.float64_map_entries[index].value));
+            if entry.is_null { output.append("NULL"); }
+            else { output.append(clickhouse_native_float_text(entry.value)); }
         }
         output.push(')');
     } else if parameter.kind == ClickHouseNativeParameterKindDateTimeUTCMap {
@@ -1053,22 +1096,26 @@ fn clickhouse_native_parameter_text(parameter: ClickHouseNativeParameter) -> u8[
         for index in parameter.datetime_map_entries.len {
             if index > 0 { output.append(", "); }
             let entry = parameter.datetime_map_entries[index];
-            let datetime, datetime_ok = clickhouse_native_datetime_text(
-                entry.unix_seconds, entry.nanoseconds, scale,
-            );
-            if !datetime_ok { return [], false; }
             clickhouse_native_append_parameter_string(output, entry.key);
             output.append(", ");
-            if scale == 0 {
-                output.append("toDateTime(");
-                clickhouse_native_append_parameter_string(output, datetime);
-                output.push(')');
+            if entry.is_null {
+                output.append("NULL");
             } else {
-                output.append("toDateTime64(");
-                clickhouse_native_append_parameter_string(output, datetime);
-                output.append(", ");
-                format_int(output, scale);
-                output.push(')');
+                let datetime, datetime_ok = clickhouse_native_datetime_text(
+                    entry.unix_seconds, entry.nanoseconds, scale,
+                );
+                if !datetime_ok { return [], false; }
+                if scale == 0 {
+                    output.append("toDateTime(");
+                    clickhouse_native_append_parameter_string(output, datetime);
+                    output.push(')');
+                } else {
+                    output.append("toDateTime64(");
+                    clickhouse_native_append_parameter_string(output, datetime);
+                    output.append(", ");
+                    format_int(output, scale);
+                    output.push(')');
+                }
             }
         }
         output.push(')');
