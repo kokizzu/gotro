@@ -56,6 +56,13 @@ struct GeneratorConfig {
     ThirdParties: const u8[:][:],
 }
 
+// DbChangeEntry is the string-valued Goose form of a database change log.
+struct DbChangeEntry {
+    Field: const u8[:],
+    Old:   const u8[:],
+    New:   const u8[:],
+}
+
 // ResponseCommon mirrors the response fields that do not require Go's
 // dynamic any serialization. Use BeginResponse before http::finish.
 root struct ResponseCommon {
@@ -1301,6 +1308,11 @@ fn AddDbChange(response: ResponseCommon&, field: const u8[:], old_value: const u
     response.TraceEntries.push(',');
     json::format_string(response.TraceEntries, new_value);
     response.TraceEntries.push(']');
+}
+
+// AddDbChangeLogs appends a batch of typed string-valued changes in order.
+fn AddDbChangeLogs(response: ResponseCommon&, changes: const DbChangeEntry[:]) {
+    for change in changes { AddDbChange(response, change.Field, change.Old, change.New); }
 }
 
 // Traces returns JSON for the string trace subset; an empty trace list is "".

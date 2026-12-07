@@ -468,6 +468,13 @@ fn main() {
     assert(W2::Traces(traced) == "[\"signed in\",[\"display name\",\"old\",\"new\"]]");
     W2::AddTrace(traced, "quoted \"action\"");
     assert(W2::Traces(traced) == "[\"signed in\",[\"display name\",\"old\",\"new\"],\"quoted \\\"action\\\"\"]");
+    let changes: W2::DbChangeEntry[2] = [
+        W2::DbChangeEntry { Field: "email", Old: "old@example.test", New: "new@example.test" },
+        W2::DbChangeEntry { Field: "active", Old: "false", New: "true" },
+    ];
+    var batch_traces = W2::ResponseCommon { .. };
+    W2::AddDbChangeLogs(batch_traces, changes);
+    assert(W2::Traces(batch_traces) == "[[\"email\",\"old@example.test\",\"new@example.test\"],[\"active\",\"false\",\"true\"]]");
     response.SessionToken = "newtoken";
     var response_buf: u8[>..] = [];
     var keep_alive = true;

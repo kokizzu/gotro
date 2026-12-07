@@ -173,9 +173,9 @@ hostname.
 
 `ResponseCommon` supplies `HasError`, `SetError`, and `SetRedirect` (302 by
 default, matching Fiber's current W2 example; callers can request 303). It also
-provides `AddTrace`, string-valued `AddDbChange`, and `Traces`, preserving the
-Go JSON-array shape for string trace values. `AddDbChangeLogs` and arbitrary
-typed trace values remain unsupported.
+provides `AddTrace`, string-valued `AddDbChange`, typed string-triple batches
+through `AddDbChangeLogs`, and `Traces`, preserving the Go JSON-array shape for
+string trace values. Arbitrary typed trace values remain unsupported.
 `BeginResponse` applies status, redirect, and configurable session-cookie
 headers. Cookie lifetime uses `CookieConfig.Days` by default; call
 `SetSessionMaxAge` to apply a per-session remaining lifetime, while the logout
