@@ -60,8 +60,9 @@ text. Non-finite floats are rejected because JSON has no NaN or
 infinity values. Decimal array elements and map values are emitted as exact
 decimal JSON numbers with their declared scale. Nested arrays through 32
 dimensions are supported when the innermost elements use a supported scalar
-type. Arrays deeper than 32 dimensions, tuples containing complex fields, and
-map values that are themselves complex types are not supported yet.
+type, including arrays used as map values. Arrays deeper than 32 dimensions,
+tuples containing complex fields, and map values that are nested maps or tuples
+are not supported yet.
 
 Native query options support strings, signed and unsigned integer parameters
 from 8 through 64 bits, `Bool`, `Float32`, `Float64`, UTC
