@@ -28,7 +28,7 @@ fn main() {
     let query_error = Native::ClickHouseNativeQuery(client, "SELECT id, name FROM test", result);
     assert(query_error.code == 0);
     assert(result.rows == 2);
-    assert(Native::ClickHouseNativeResultColumnCount(result) == 18);
+    assert(Native::ClickHouseNativeResultColumnCount(result) == 19);
     assert(Native::ClickHouseNativeResultColumnName(result, 0) == "id");
     assert(Native::ClickHouseNativeResultColumnType(result, 0) == "UInt64");
     assert(Native::ClickHouseNativeResultColumnName(result, 1) == "name");
@@ -65,6 +65,8 @@ fn main() {
     assert(Native::ClickHouseNativeResultColumnType(result, 16) == "Decimal256(6)");
     assert(Native::ClickHouseNativeResultColumnName(result, 17) == "maybe_amount128");
     assert(Native::ClickHouseNativeResultColumnType(result, 17) == "Nullable(Decimal128(4))");
+    assert(Native::ClickHouseNativeResultColumnName(result, 18) == "maybe_date");
+    assert(Native::ClickHouseNativeResultColumnType(result, 18) == "Nullable(Date)");
 
     let first_id, first_id_ok = Native::ClickHouseNativeResultUInt64(result, 0, 0);
     let second_id, second_id_ok = Native::ClickHouseNativeResultUInt64(result, 0, 1);
@@ -87,8 +89,14 @@ fn main() {
     let second_fixed, second_fixed_ok = Native::ClickHouseNativeResultString(result, 6, 1);
     let first_date, first_date_ok = Native::ClickHouseNativeResultUInt64(result, 7, 0);
     let second_date, second_date_ok = Native::ClickHouseNativeResultUInt64(result, 7, 1);
+    let first_date_text, first_date_text_ok = Native::ClickHouseNativeResultDateText(result, 7, 0);
+    let second_date_text, second_date_text_ok = Native::ClickHouseNativeResultDateText(result, 7, 1);
     let first_date32, first_date32_ok = Native::ClickHouseNativeResultInt64(result, 8, 0);
     let second_date32, second_date32_ok = Native::ClickHouseNativeResultInt64(result, 8, 1);
+    let first_date32_text, first_date32_text_ok = Native::ClickHouseNativeResultDate32Text(result, 8, 0);
+    let second_date32_text, second_date32_text_ok = Native::ClickHouseNativeResultDate32Text(result, 8, 1);
+    let null_date_text, null_date_text_ok = Native::ClickHouseNativeResultDateText(result, 18, 0);
+    let nullable_date_text, nullable_date_text_ok = Native::ClickHouseNativeResultDateText(result, 18, 1);
     let first_time, first_time_ok = Native::ClickHouseNativeResultUInt64(result, 9, 0);
     let second_time, second_time_ok = Native::ClickHouseNativeResultUInt64(result, 9, 1);
     let first_time64, first_time64_ok = Native::ClickHouseNativeResultInt64(result, 10, 0);
@@ -117,6 +125,10 @@ fn main() {
     assert(second_fixed_ok && second_fixed == "WXYZ");
     assert(first_date_ok && first_date == 20000 && second_date_ok && second_date == 20001);
     assert(first_date32_ok && first_date32 == -5 && second_date32_ok && second_date32 == 10);
+    assert(first_date_text_ok && first_date_text == "2024-10-04" && second_date_text_ok && second_date_text == "2024-10-05");
+    assert(first_date32_text_ok && first_date32_text == "1969-12-27" && second_date32_text_ok && second_date32_text == "1970-01-11");
+    assert(!null_date_text_ok && null_date_text.len == 0);
+    assert(nullable_date_text_ok && nullable_date_text == "2024-10-04");
     assert(first_time_ok && first_time == 1700000000 && second_time_ok && second_time == 1700000001);
     assert(first_time64_ok && first_time64 == 1700000000123 && second_time64_ok && second_time64 == 1700000001234);
     assert(!first_nullable_ok && first_nullable == 0);
@@ -139,8 +151,10 @@ fn main() {
     let wrong_decimal, wrong_decimal_scale, wrong_decimal_ok = Native::ClickHouseNativeResultDecimal(result, 2, 0);
     assert(!wrong_decimal_ok && wrong_decimal == 0 && wrong_decimal_scale == 0);
     let wrong_type, wrong_type_ok = Native::ClickHouseNativeResultInt64(result, 0, 0);
+    let wrong_date_type, wrong_date_type_ok = Native::ClickHouseNativeResultDateText(result, 0, 0);
     let out_of_range, out_of_range_ok = Native::ClickHouseNativeResultUInt64(result, 0, 2);
     assert(!wrong_type_ok && wrong_type == 0 && !out_of_range_ok && out_of_range == 0);
+    assert(!wrong_date_type_ok && wrong_date_type.len == 0);
 
     var settings: Native::ClickHouseNativeSetting[>..] = [
         Native::ClickHouseNativeSetting { key: "max_execution_time", value: "60", important: true, custom: false },

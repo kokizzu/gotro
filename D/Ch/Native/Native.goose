@@ -1478,6 +1478,44 @@ fn ClickHouseNativeResultUInt64(result: ClickHouseNativeResult&, column: i64, ro
     return cell.unsigned_value, true;
 }
 
+fn clickhouse_native_result_date_days(
+    result: ClickHouseNativeResult&, column: i64, row: i64, expected_type: const u8[:],
+) -> i64, bool {
+    let cell, found = clickhouse_native_result_cell(result, column, row);
+    if !found { return 0, false; }
+    let column_type = ClickHouseNativeResultColumnType(result, column);
+    let nullable_inner = clickhouse_native_type_parameters(column_type, "Nullable");
+    let effective_type = if nullable_inner.len > 0 { nullable_inner } else { column_type };
+    if effective_type != expected_type { return 0, false; }
+    if expected_type == "Date" {
+        if cell.kind != ClickHouseNativeCellUnsigned || cell.unsigned_value > 65535 { return 0, false; }
+        return cell.unsigned_value as! i64, true;
+    }
+    if expected_type == "Date32" {
+        if cell.kind != ClickHouseNativeCellSigned || cell.signed_value < -25567 || cell.signed_value > 120529 {
+            return 0, false;
+        }
+        return cell.signed_value, true;
+    }
+    return 0, false;
+}
+
+// ClickHouseNativeResultDateText formats a Date column as YYYY-MM-DD. The
+// underlying day offset remains available through ClickHouseNativeResultUInt64.
+fn ClickHouseNativeResultDateText(result: ClickHouseNativeResult&, column: i64, row: i64) -> u8[>..], bool {
+    let days, ok = clickhouse_native_result_date_days(result, column, row, "Date");
+    if !ok { return [], false; }
+    return T::UnixToDateStr(days * 86400), true;
+}
+
+// ClickHouseNativeResultDate32Text formats a Date32 column as YYYY-MM-DD.
+// The signed day offset remains available through ClickHouseNativeResultInt64.
+fn ClickHouseNativeResultDate32Text(result: ClickHouseNativeResult&, column: i64, row: i64) -> u8[>..], bool {
+    let days, ok = clickhouse_native_result_date_days(result, column, row, "Date32");
+    if !ok { return [], false; }
+    return T::UnixToDateStr(days * 86400), true;
+}
+
 fn ClickHouseNativeResultIsNull(result: ClickHouseNativeResult&, column: i64, row: i64) -> bool, bool {
     let cell, found = clickhouse_native_result_cell(result, column, row);
     if !found { return false, false; }
