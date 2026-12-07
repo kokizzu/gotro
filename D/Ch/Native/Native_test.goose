@@ -189,6 +189,9 @@ fn main() {
     let malformed_fixed_kind, malformed_fixed_width = Native::clickhouse_native_cell_layout("FixedString(x)");
     assert(malformed_fixed_kind == 0 && malformed_fixed_width == 0);
     let int_array_kind, int_array_width = Native::clickhouse_native_cell_layout("Array(Int32)");
+    let nested_int_array_kind, nested_int_array_width = Native::clickhouse_native_cell_layout("Array(Array(Int32))");
+    let nested_nullable_array_kind, nested_nullable_array_width = Native::clickhouse_native_cell_layout("Array(Array(Nullable(Int32)))");
+    let unsupported_deep_array_kind, unsupported_deep_array_width = Native::clickhouse_native_cell_layout("Array(Array(Array(Int32)))");
     let nullable_string_array_kind, nullable_string_array_width = Native::clickhouse_native_cell_layout("Array(Nullable(String))");
     let float32_array_kind, float32_array_width = Native::clickhouse_native_cell_layout("Array(Float32)");
     let float64_array_kind, float64_array_width = Native::clickhouse_native_cell_layout("Array(Float64)");
@@ -212,6 +215,9 @@ fn main() {
     let unsupported_key_map_kind, unsupported_key_map_width = Native::clickhouse_native_cell_layout("Map(Float64, String)");
     let unsupported_value_map_kind, unsupported_value_map_width = Native::clickhouse_native_cell_layout("Map(String, Tuple(Int32, String))");
     assert(int_array_kind == Native::ClickHouseNativeCellJson && int_array_width == 0);
+    assert(nested_int_array_kind == Native::ClickHouseNativeCellJson && nested_int_array_width == 0);
+    assert(nested_nullable_array_kind == Native::ClickHouseNativeCellJson && nested_nullable_array_width == 0);
+    assert(unsupported_deep_array_kind == 0 && unsupported_deep_array_width == 0);
     assert(nullable_string_array_kind == Native::ClickHouseNativeCellJson && nullable_string_array_width == 0);
     assert(float32_array_kind == Native::ClickHouseNativeCellJson && float32_array_width == 0);
     assert(float64_array_kind == Native::ClickHouseNativeCellJson && float64_array_width == 0);
