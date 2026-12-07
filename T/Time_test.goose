@@ -53,6 +53,24 @@ fn main() {
     assert(T::ToDateTimeStr(-1) == "1969-12-31 23:59:59");
     assert(T::ToHhmmssStr(-1) == "235959");
 
+    let singapore_epoch, singapore_epoch_ok = T::UnixAtOffset(0, 28800);
+    assert(singapore_epoch_ok && T::ToDateTimeStr(singapore_epoch) == "1970-01-01 08:00:00");
+    let west_epoch, west_epoch_ok = T::UnixAtOffset(0, -18000);
+    assert(west_epoch_ok && T::ToDateTimeStr(west_epoch) == "1969-12-31 19:00:00");
+    let before_dst, before_dst_ok = T::UnixAtOffset(1710053999, -18000);
+    let after_dst, after_dst_ok = T::UnixAtOffset(1710054000, -14400);
+    assert(before_dst_ok && T::ToDateTimeStr(before_dst) == "2024-03-10 01:59:59");
+    assert(after_dst_ok && T::ToDateTimeStr(after_dst) == "2024-03-10 03:00:00");
+    let invalid_offset, invalid_offset_ok = T::UnixAtOffset(0, 86400);
+    assert(!invalid_offset_ok && invalid_offset == 0);
+    let zero_time, zero_time_ok = T::UnixAtOffset(T::EMPTY, 28800);
+    assert(zero_time_ok && zero_time == T::EMPTY && T::ToDateTimeStr(zero_time) == "");
+    let max_i64 = 0x7FFFFFFFFFFFFFFF as! i64;
+    let min_i64 = -max_i64 - 1;
+    let overflow, overflow_ok = T::UnixAtOffset(max_i64, 1);
+    let underflow, underflow_ok = T::UnixAtOffset(min_i64, -1);
+    assert(!overflow_ok && overflow == 0 && !underflow_ok && underflow == 0);
+
     assert(T::Weekday(0) == 4);
     assert(T::Weekday(86400) == 5);
     assert(T::Weekday(-86400) == 3);

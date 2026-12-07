@@ -21,6 +21,20 @@ let EMPTY: i64 = -62135596800;
 
 // Goose time helpers use Unix seconds in UTC, which keeps the representation
 // explicit and independent of a host timezone.
+// UnixAtOffset adds a caller-supplied fixed UTC offset so the existing UTC
+// formatters can render local wall time. The input offset must be less than
+// 24 hours in either direction; callers must resolve timezone and DST rules.
+fn UnixAtOffset(unix_seconds: i64, utc_offset_seconds: i64) -> i64, bool {
+    if utc_offset_seconds <= -86400 || utc_offset_seconds >= 86400 { return 0, false; }
+    if unix_seconds == EMPTY { return EMPTY, true; }
+
+    let max_i64 = 0x7FFFFFFFFFFFFFFF as! i64;
+    let min_i64 = -max_i64 - 1;
+    if utc_offset_seconds > 0 && unix_seconds > max_i64 - utc_offset_seconds { return 0, false; }
+    if utc_offset_seconds < 0 && unix_seconds < min_i64 - utc_offset_seconds { return 0, false; }
+    return unix_seconds + utc_offset_seconds, true;
+}
+
 fn ToDateStr(unix_seconds: i64) -> u8[>..] {
     if unix_seconds == EMPTY { return []; }
     return F::ToDateStr(unix_seconds);
