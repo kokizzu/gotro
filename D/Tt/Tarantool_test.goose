@@ -132,6 +132,20 @@ fn main() {
 
     let create_args = Tt::TarantoolSchemaCreateSpaceArgs("songs", "vinyl");
     assert(create_args == "\x92\xA5songs\x82\xA6engine\xA5vinyl\xADif_not_exists\xC3");
+    let sequence_args = Tt::TarantoolSchemaSequenceArgs("songs_id");
+    assert(sequence_args == "\x92\xA8songs_id\x81\xADif_not_exists\xC3");
+    const index_parts: const u8[:][1] = ["name"];
+    let unique_index_args = Tt::TarantoolSchemaIndexArgs("name", index_parts, true, "", "");
+    assert(unique_index_args == "\x92\xA4name\x83\xA5parts\x91\xA4name\xADif_not_exists\xC3\xA6unique\xC3");
+    const id_parts: const u8[:][1] = ["id"];
+    let sequence_index_args = Tt::TarantoolSchemaIndexArgs("id", id_parts, true, "songs_id", "");
+    assert(sequence_index_args == "\x92\xA2id\x84\xA5parts\x91\xA2id\xADif_not_exists\xC3\xA6unique\xC3\xA8sequence\xA8songs_id");
+    const location_parts: const u8[:][1] = ["location"];
+    let spatial_index_args = Tt::TarantoolSchemaIndexArgs("location", location_parts, false, "", "RTREE");
+    assert(spatial_index_args == "\x92\xA8location\x84\xA5parts\x91\xA8location\xADif_not_exists\xC3\xA6unique\xC2\xA4type\xA5RTREE");
+    const compound_parts: const u8[:][2] = ["tenant", "id"];
+    let compound_index_args = Tt::TarantoolSchemaIndexArgs("tenant__id", compound_parts, true, "", "");
+    assert(compound_index_args == "\x92\xAAtenant__id\x83\xA5parts\x92\xA6tenant\xA2id\xADif_not_exists\xC3\xA6unique\xC3");
     let create_call, create_call_ok = Tt::TarantoolCallBody("box.schema.space.create", create_args);
     assert(create_call_ok && create_call == "\x82\x22\xB7box.schema.space.create\x21\x92\xA5songs\x82\xA6engine\xA5vinyl\xADif_not_exists\xC3");
     const schema_fields: const Tt::TarantoolSchemaField[2] = [

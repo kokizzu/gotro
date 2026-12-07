@@ -201,6 +201,7 @@ async function runTarantoolMigrationIntegration() {
   };
   const packArray = (values) => Buffer.concat([Buffer.from([0x90 | values.length]), ...values]);
   const packMap = (entries) => Buffer.concat([Buffer.from([0x80 | entries.length]), ...entries.flat()]);
+  const packBool = (value) => Buffer.from([value ? 0xc3 : 0xc2]);
   const packField = (name, type, nullable = false) => packMap([
     [packString('name'), packString(name)],
     [packString('type'), packString(type)],
@@ -210,15 +211,25 @@ async function runTarantoolMigrationIntegration() {
     [packUInt(0x22), packString(name)],
     [packUInt(0x21), args],
   ]);
+  const indexArgs = (indexName, parts, unique, sequence = '', type = '') => packArray([
+    packString(indexName),
+    packMap([
+      [packString('parts'), packArray(parts.map(packString))],
+      [packString('if_not_exists'), packBool(true)],
+      [packString('unique'), packBool(unique)],
+      ...(sequence ? [[packString('sequence'), packString(sequence)]] : []),
+      ...(type ? [[packString('type'), packString(type)]] : []),
+    ]),
+  ]);
   const emptyArgs = Buffer.from([0x90]);
-  const createArgs = packArray([
-    packString('songs'),
+  const createArgs = (spaceName) => packArray([
+    packString(spaceName),
     packMap([
       [packString('engine'), packString('vinyl')],
       [packString('if_not_exists'), Buffer.from([0xc3])],
     ]),
   ]);
-  const createBody = callBody('box.schema.space.create', createArgs);
+  const createBody = callBody('box.schema.space.create', createArgs('songs'));
   const formatArgs = (nullableFrom) => packArray([
     packArray([
       packField('id', 'unsigned', 0 >= nullableFrom),
@@ -229,6 +240,9 @@ async function runTarantoolMigrationIntegration() {
   const oldFormat = packMap([[
     packUInt(0x30),
     packArray([packArray([packField('id', 'unsigned'), packField('name', 'string')])]),
+  ]]);
+  const emptyFormat = packMap([[
+    packUInt(0x30), packArray([packArray([])]),
   ]]);
   const migratedFormat = packMap([[
     packUInt(0x30),
@@ -249,7 +263,23 @@ async function runTarantoolMigrationIntegration() {
     [0x0a, callBody('box.space.songs:format', formatArgs(2)), emptyData],
     [0x0b, sqlBody('UPDATE "songs" SET "age" = 0'), emptyData],
     [0x0a, callBody('box.space.songs:format', formatArgs(3)), emptyData],
+    [0x0a, callBody('box.schema.sequence.create', packArray([
+      packString('songs_id'), packMap([[packString('if_not_exists'), packBool(true)]])])), emptyData],
+    [0x0a, callBody('box.space.songs:create_index', indexArgs('id', ['id'], true, 'songs_id')), emptyData],
+    [0x0a, callBody('box.space.songs:create_index', indexArgs('name', ['name'], true)), emptyData],
+    [0x0a, callBody('box.space.songs:create_index', indexArgs('name__age', ['name', 'age'], true)), emptyData],
+    [0x0a, callBody('box.space.songs:create_index', indexArgs('age', ['age'], false)), emptyData],
+    [0x0a, callBody('box.schema.space.create', createArgs('fresh')), emptyData],
+    [0x0a, callBody('box.space.fresh:format', emptyArgs), emptyFormat],
+    [0x0a, callBody('box.space.fresh:format', formatArgs(3)), emptyData],
+    [0x0a, callBody('box.schema.sequence.create', packArray([
+      packString('fresh_id'), packMap([[packString('if_not_exists'), packBool(true)]])])), emptyData],
+    [0x0a, callBody('box.space.fresh:create_index', indexArgs('id', ['id'], true, 'fresh_id')), emptyData],
+    [0x0a, callBody('box.space.fresh:create_index', indexArgs('name', ['name'], true)), emptyData],
+    [0x0a, callBody('box.space.fresh:create_index', indexArgs('name__age', ['name', 'age'], true)), emptyData],
+    [0x0a, callBody('box.space.fresh:create_index', indexArgs('age', ['age'], false)), emptyData],
     [0x0a, callBody('box.space.songs:format', emptyArgs), migratedFormat],
+    [0x0a, callBody('box.space.fresh:format', emptyArgs), migratedFormat],
     [0x0a, callBody('box.space.songs:format', emptyArgs), migratedFormat],
     [0x0a, callBody('box.space.songs:format', emptyArgs), migratedFormat],
   ];

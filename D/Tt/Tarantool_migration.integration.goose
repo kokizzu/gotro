@@ -21,9 +21,19 @@ fn main() {
         Tt::TarantoolSchemaField { name: "name", type_name: "string" },
         Tt::TarantoolSchemaField { name: "age", type_name: "integer" },
     ];
-    let props = Tt::TarantoolTableProp { fields: fields, engine: "vinyl" };
-    const tables: const Tt::TarantoolTableMigration[1] = [
+    const indexes: const u8[:][1] = ["age"];
+    const uniques: const u8[:][2] = ["name", "age"];
+    let props = Tt::TarantoolTableProp {
+        fields:            fields,
+        engine:            "vinyl",
+        unique1:           "name",
+        uniques:           uniques,
+        indexes:           indexes,
+        auto_increment_id: true,
+    };
+    const tables: const Tt::TarantoolTableMigration[2] = [
         Tt::TarantoolTableMigration { name: "songs", props: props },
+        Tt::TarantoolTableMigration { name: "fresh", props: props },
     ];
     var client = Tt::Client { .. };
     let connect_error = Tt::TarantoolConnect(client, "127.0.0.1", port, "", "", 2000);

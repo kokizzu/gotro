@@ -14,13 +14,17 @@ The Goose `Tt` client exposes `TarantoolUpsertTable` and
 `if_not_exists`, reads and sets `box.space.<name>:format`, and appends new
 columns by first making them nullable, assigning the Go adapter's type
 defaults with one SQL `UPDATE`, then applying the final non-nullable format.
-Table lists are ordered slices and operations return the first `http::Error`.
+It also creates auto-increment sequences, primary ID indexes, unique indexes,
+compound unique indexes, RTREE spatial indexes, and ordinary indexes with
+`if_not_exists`. Table lists are ordered slices and operations return the first
+`http::Error`.
 
 This Goose migration path rejects field type changes and column removal. Index
-and sequence creation, Go migration hooks, and the Go adapter's parallel
-ID-batched backfill are not ported. The protocol-peer integration verifies the
-space creation, format calls, backfill SQL, and schema check; it does not
-replace a live Tarantool server check.
+changes/removal, Go migration hooks, and the Go adapter's parallel ID-batched
+backfill are not ported. `TarantoolCheckTable(s)` verifies field names and
+types; it does not verify index definitions. The protocol-peer integration
+verifies space creation, format calls, backfill SQL, sequence and index calls,
+and schema checks; it does not replace a live Tarantool server check.
 
 ## Dependencies
 

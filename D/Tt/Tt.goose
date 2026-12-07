@@ -49,7 +49,8 @@ let IPROTO_SPACE_NAME:    u8  = 0x5E;
 let IPROTO_INDEX_NAME:    u8  = 0x5F;
 let IPROTO_DATA:          i64 = 0x30;
 let IPROTO_METADATA:      i64 = 0x32;
-const TarantoolConnectAttempts: i64 = 3;
+const TarantoolConnectAttempts: i64            = 3;
+const TarantoolEmptyStrings:    const u8[:][0] = [];
 
 struct TarantoolSchemaField {
     name:      const u8[:],
@@ -57,8 +58,15 @@ struct TarantoolSchemaField {
 }
 
 struct TarantoolTableProp {
-    fields: const TarantoolSchemaField[:],
-    engine: const u8[:] = "vinyl",
+    fields:  const TarantoolSchemaField[:],
+    engine:  const u8[:] = "vinyl",
+    unique1: const u8[:] = "",
+    unique2: const u8[:] = "",
+    unique3: const u8[:] = "",
+    const uniques: const u8[:][:] = TarantoolEmptyStrings,
+    const indexes: const u8[:][:] = TarantoolEmptyStrings,
+    spatial:           const u8[:] = "",
+    auto_increment_id: bool        = false,
 }
 
 struct TarantoolTableMigration {
@@ -233,6 +241,68 @@ fn TarantoolSchemaCreateSpaceArgs(space_name: const u8[:], engine: const u8[:]) 
     S::MsgpAppendString(args, "if_not_exists");
     S::MsgpAppendBool(args, true);
     return args;
+}
+
+fn TarantoolSchemaIndexArgs(
+    index_name: const u8[:], parts: const u8[:][:], unique: bool,
+    sequence:   const u8[:], index_type: const u8[:],
+) -> u8[>..] {
+    var option_count = 3;
+    if sequence.len > 0 { option_count += 1; }
+    if index_type.len > 0 { option_count += 1; }
+    var args: u8[>..] = [];
+    S::MsgpAppendArrayHeader(args, 2);
+    S::MsgpAppendString(args, index_name);
+    S::MsgpAppendMapHeader(args, option_count);
+    S::MsgpAppendString(args, "parts");
+    S::MsgpAppendArrayHeader(args, parts.len);
+    for part in parts { S::MsgpAppendString(args, part); }
+    S::MsgpAppendString(args, "if_not_exists");
+    S::MsgpAppendBool(args, true);
+    S::MsgpAppendString(args, "unique");
+    S::MsgpAppendBool(args, unique);
+    if sequence.len > 0 {
+        S::MsgpAppendString(args, "sequence");
+        S::MsgpAppendString(args, sequence);
+    }
+    if index_type.len > 0 {
+        S::MsgpAppendString(args, "type");
+        S::MsgpAppendString(args, index_type);
+    }
+    return args;
+}
+
+fn TarantoolSchemaSequenceArgs(sequence_name: const u8[:]) -> u8[>..] {
+    var args: u8[>..] = [];
+    S::MsgpAppendArrayHeader(args, 2);
+    S::MsgpAppendString(args, sequence_name);
+    S::MsgpAppendMapHeader(args, 1);
+    S::MsgpAppendString(args, "if_not_exists");
+    S::MsgpAppendBool(args, true);
+    return args;
+}
+
+fn TarantoolSchemaIndexFunction(space_name: const u8[:]) -> u8[>..] {
+    var function_name: u8[>..] = [];
+    function_name.append("box.space.");
+    function_name.append(space_name);
+    function_name.append(":create_index");
+    return function_name;
+}
+
+fn TarantoolSchemaCreateSequence(client: Client&, sequence_name: const u8[:]) -> http::Error {
+    let args = TarantoolSchemaSequenceArgs(sequence_name);
+    let _, _, call_error = TarantoolCall(client, "box.schema.sequence.create", args);
+    return call_error;
+}
+
+fn TarantoolSchemaCreateIndex(
+    client: Client&, space_name: const u8[:], index_name: const u8[:],
+    parts:  const u8[:][:], unique: bool, sequence: const u8[:], index_type: const u8[:],
+) -> http::Error {
+    let args = TarantoolSchemaIndexArgs(index_name, parts, unique, sequence, index_type);
+    let _, _, call_error = TarantoolCall(client, TarantoolSchemaIndexFunction(space_name), args);
+    return call_error;
 }
 
 fn append_tarantool_schema_field(out: u8[>..]&, field: TarantoolSchemaField, nullable: bool) {
@@ -872,7 +942,94 @@ fn TarantoolSchemaAppendDefaults(space_name: const u8[:], fields: const Tarantoo
     return query, true;
 }
 
+fn tarantool_schema_field_exists(fields: const TarantoolSchemaField[:], name: const u8[:]) -> bool {
+    for field in fields {
+        if field.name == name { return true; }
+    }
+    return false;
+}
+
+fn tarantool_schema_validate_index_fields(props: TarantoolTableProp) -> http::Error {
+    if props.auto_increment_id && (props.fields.len == 0 || props.fields[0].name != "id" || props.fields[0].type_name != "unsigned") {
+        return tarantool_schema_error("Tarantool auto-increment requires unsigned id as the first field", 22);
+    }
+    if props.spatial.len > 0 && props.engine != "memtx" {
+        return tarantool_schema_error("Tarantool spatial indexes require memtx", 22);
+    }
+    let unique1_is_id = props.auto_increment_id && props.unique1 == "id";
+    let unique2_is_id = props.auto_increment_id && props.unique2 == "id";
+    let unique3_is_id = props.auto_increment_id && props.unique3 == "id";
+    if props.unique1.len > 0 && !unique1_is_id && props.unique1 == props.unique2 ||
+        props.unique1.len > 0 && !unique1_is_id && props.unique1 == props.unique3 ||
+        props.unique2.len > 0 && !unique2_is_id && props.unique2 == props.unique3 {
+        return tarantool_schema_error("Tarantool unique indexes must have distinct fields", 22);
+    }
+    if props.unique1.len > 0 && !tarantool_schema_field_exists(props.fields, props.unique1) ||
+        props.unique2.len > 0 && !tarantool_schema_field_exists(props.fields, props.unique2) ||
+        props.unique3.len > 0 && !tarantool_schema_field_exists(props.fields, props.unique3) ||
+        props.spatial.len > 0 && !tarantool_schema_field_exists(props.fields, props.spatial) {
+        return tarantool_schema_error("Tarantool index references an unknown field", 22);
+    }
+    for field_name in props.uniques {
+        if !tarantool_schema_field_exists(props.fields, field_name) {
+            return tarantool_schema_error("Tarantool compound index references an unknown field", 22);
+        }
+    }
+    for field_name in props.indexes {
+        if !tarantool_schema_field_exists(props.fields, field_name) {
+            return tarantool_schema_error("Tarantool index references an unknown field", 22);
+        }
+    }
+    return tarantool_schema_ok();
+}
+
+fn tarantool_schema_create_indexes(client: Client&, space_name: const u8[:], props: TarantoolTableProp) -> http::Error {
+    if props.auto_increment_id {
+        var sequence_name: u8[>..] = [];
+        sequence_name.append(space_name);
+        sequence_name.append("_id");
+        let sequence_error = TarantoolSchemaCreateSequence(client, sequence_name);
+        if sequence_error.code != 0 { return sequence_error; }
+        const id_part: const u8[:][1] = ["id"];
+        let index_error = TarantoolSchemaCreateIndex(client, space_name, "id", id_part, true, sequence_name, "");
+        if index_error.code != 0 { return index_error; }
+    }
+    if props.unique1.len > 0 && !(props.auto_increment_id && props.unique1 == "id") {
+        const parts: const u8[:][1] = [props.unique1];
+        let index_error = TarantoolSchemaCreateIndex(client, space_name, props.unique1, parts, true, "", "");
+        if index_error.code != 0 { return index_error; }
+    }
+    if props.unique2.len > 0 && !(props.auto_increment_id && props.unique2 == "id") {
+        const parts: const u8[:][1] = [props.unique2];
+        let index_error = TarantoolSchemaCreateIndex(client, space_name, props.unique2, parts, true, "", "");
+        if index_error.code != 0 { return index_error; }
+    }
+    if props.unique3.len > 0 && !(props.auto_increment_id && props.unique3 == "id") {
+        const parts: const u8[:][1] = [props.unique3];
+        let index_error = TarantoolSchemaCreateIndex(client, space_name, props.unique3, parts, true, "", "");
+        if index_error.code != 0 { return index_error; }
+    }
+    if props.uniques.len > 1 {
+        let index_name = A::StrJoin(props.uniques, "__");
+        let index_error = TarantoolSchemaCreateIndex(client, space_name, index_name, props.uniques, true, "", "");
+        if index_error.code != 0 { return index_error; }
+    }
+    if props.spatial.len > 0 {
+        const parts: const u8[:][1] = [props.spatial];
+        let index_error = TarantoolSchemaCreateIndex(client, space_name, props.spatial, parts, false, "", "RTREE");
+        if index_error.code != 0 { return index_error; }
+    }
+    for field_name in props.indexes {
+        const parts: const u8[:][1] = [field_name];
+        let index_error = TarantoolSchemaCreateIndex(client, space_name, field_name, parts, false, "", "");
+        if index_error.code != 0 { return index_error; }
+    }
+    return tarantool_schema_ok();
+}
+
 fn TarantoolUpsertTable(client: Client&, space_name: const u8[:], props: TarantoolTableProp) -> http::Error {
+    let validation_error = tarantool_schema_validate_index_fields(props);
+    if validation_error.code != 0 { return validation_error; }
     let engine = if props.engine.len == 0 { "vinyl" } else { props.engine };
     let create_error = TarantoolSchemaCreateSpace(client, space_name, engine);
     if create_error.code != 0 { return create_error; }
@@ -883,22 +1040,26 @@ fn TarantoolUpsertTable(client: Client&, space_name: const u8[:], props: Taranto
         return tarantool_schema_error("Tarantool schema column removal is unsupported", 22);
     }
     if existing_count == 0 {
-        return TarantoolSchemaSetFormat(client, space_name, props.fields, props.fields.len);
-    }
-    for index in existing_count {
-        if A::StringListAt(existing, index * 2 + 1) != props.fields[index].type_name {
-            return tarantool_schema_error("Tarantool schema type changes are unsupported", 22);
+        let format_error = TarantoolSchemaSetFormat(client, space_name, props.fields, props.fields.len);
+        if format_error.code != 0 { return format_error; }
+    } else {
+        for index in existing_count {
+            if A::StringListAt(existing, index * 2 + 1) != props.fields[index].type_name {
+                return tarantool_schema_error("Tarantool schema type changes are unsupported", 22);
+            }
         }
+        if existing_count < props.fields.len {
+            let update_query, update_ok = TarantoolSchemaAppendDefaults(space_name, props.fields, existing_count);
+            if !update_ok { return tarantool_schema_error("Tarantool schema field default is unsupported", 22); }
+            let nullable_error = TarantoolSchemaSetFormat(client, space_name, props.fields, existing_count);
+            if nullable_error.code != 0 { return nullable_error; }
+            let _, _, update_error = TarantoolExec(client, update_query);
+            if update_error.code != 0 { return update_error; }
+        }
+        let final_format_error = TarantoolSchemaSetFormat(client, space_name, props.fields, props.fields.len);
+        if final_format_error.code != 0 { return final_format_error; }
     }
-    if existing_count < props.fields.len {
-        let update_query, update_ok = TarantoolSchemaAppendDefaults(space_name, props.fields, existing_count);
-        if !update_ok { return tarantool_schema_error("Tarantool schema field default is unsupported", 22); }
-        let nullable_error = TarantoolSchemaSetFormat(client, space_name, props.fields, existing_count);
-        if nullable_error.code != 0 { return nullable_error; }
-        let _, _, update_error = TarantoolExec(client, update_query);
-        if update_error.code != 0 { return update_error; }
-    }
-    return TarantoolSchemaSetFormat(client, space_name, props.fields, props.fields.len);
+    return tarantool_schema_create_indexes(client, space_name, props);
 }
 
 fn TarantoolMigrateTables(client: Client&, tables: const TarantoolTableMigration[:]) -> http::Error {
