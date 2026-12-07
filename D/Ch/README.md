@@ -6,14 +6,18 @@
 The Goose native TCP client currently provides `ClickHouseNativeExec` for
 statements with no result rows and `ClickHouseNativeQuery` for bounded result
 sets. Query results expose signed and unsigned integers, `Bool`, `String`,
-`Date` and `Date32` as `YYYY-MM-DD` text, the raw IEEE bit patterns of `Float32`
-and `Float64`, and exact `Decimal32`,
+`Date` and `Date32` as `YYYY-MM-DD` text, UTC `DateTime` as
+`YYYY-MM-DD HH:mm:ss`, UTC `DateTime64` with its declared fractional scale,
+the raw IEEE bit patterns of `Float32` and `Float64`, and exact `Decimal32`,
 `Decimal64`, `Decimal128`, `Decimal256`, and `Decimal(precision, scale)` values
 up to 76 digits. Coefficients up to 64 bits are returned as signed integers;
 wider coefficients are returned as exact decimal text, with scale. Decimal
 values are not converted through floating point. `ClickHouseNativeResultUInt64`
 and `ClickHouseNativeResultInt64` still expose the underlying unsigned/signed
-day offsets when callers need them. A result is limited to
+day offsets when callers need them. The date/time text accessors accept
+explicit UTC column timezones or an unqualified column when the server's Hello
+reported UTC; they return failure for non-UTC timezones. Raw epoch and tick
+values remain available through the integer accessors. A result is limited to
 10 million cells and 64 MiB of stored text. Unsupported column types, custom
 column serialization, and non-empty Totals/Extremes blocks return an error and
 close the connection so unread bytes cannot be mistaken for the next response.

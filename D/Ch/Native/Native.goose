@@ -25,15 +25,16 @@ const ClickHouseNativeParametersRevision:          u64 = 54459;
 const ClickHouseNativeClientWriteInfoRevision:     u64 = 54420;
 
 struct ClickHouseNativeClient {
-    socket:             http::Socket,
-    tls_ctx:            tls::Context = tls::Context { .. },
-    tls_conn:           tls::Conn    = tls::Conn { .. },
-    tls_enabled:        bool         = false,
-    tls_pending:        u8[16384]    = [0; 16384],
-    tls_pending_len:    i64          = 0,
-    tls_pending_offset: i64          = 0,
-    timeout_ms:         i64          = 5000,
-    revision:           u64          = 0,
+    socket:              http::Socket,
+    tls_ctx:             tls::Context = tls::Context { .. },
+    tls_conn:            tls::Conn    = tls::Conn { .. },
+    tls_enabled:         bool         = false,
+    tls_pending:         u8[16384]    = [0; 16384],
+    tls_pending_len:     i64          = 0,
+    tls_pending_offset:  i64          = 0,
+    timeout_ms:          i64          = 5000,
+    revision:            u64          = 0,
+    server_timezone_utc: bool         = false,
     // last_error keeps server detail because http::Error.call is static text.
     last_error: u8[>..] = [],
 }
@@ -1225,10 +1226,11 @@ struct ClickHouseNativeCell {
 // metadata and String values. Float accessors expose the IEEE bits because
 // Goose currently has no supported bit-cast operation for floats.
 root struct ClickHouseNativeResult {
-    columns: ClickHouseNativeColumn[>..] = [],
-    cells:   ClickHouseNativeCell[>..]   = [],
-    text:    u8[>..]                     = [],
-    rows:    i64                         = 0,
+    columns:             ClickHouseNativeColumn[>..] = [],
+    cells:               ClickHouseNativeCell[>..]   = [],
+    text:                u8[>..]                     = [],
+    rows:                i64                         = 0,
+    server_timezone_utc: bool                        = false,
 }
 
 fn clickhouse_native_reset_result(result: ClickHouseNativeResult&) {
@@ -1236,6 +1238,7 @@ fn clickhouse_native_reset_result(result: ClickHouseNativeResult&) {
     result.cells = [];
     result.text = [];
     result.rows = 0;
+    result.server_timezone_utc = false;
 }
 
 fn clickhouse_native_cell_layout(column_type: const u8[:]) -> u8, i64 {
@@ -1326,6 +1329,24 @@ fn clickhouse_native_datetime64_scale(column_type: const u8[:]) -> i64 {
     let scale, valid = parse_int(scale_text);
     if !valid || scale < 0 || scale > 9 { return -1; }
     return scale;
+}
+
+fn clickhouse_native_timezone_is_utc(value: const u8[:]) -> bool {
+    let timezone = S::Trim(value);
+    return timezone == "'UTC'" || timezone == "'Etc/UTC'" || timezone == "\"UTC\"" || timezone == "\"Etc/UTC\"";
+}
+
+fn clickhouse_native_datetime_type_is_utc(column_type: const u8[:], server_timezone_utc: bool) -> bool {
+    if column_type == "DateTime" { return server_timezone_utc; }
+    let datetime_parameters = clickhouse_native_type_parameters(column_type, "DateTime");
+    if datetime_parameters.len > 0 { return clickhouse_native_timezone_is_utc(datetime_parameters); }
+
+    let datetime64_parameters = clickhouse_native_type_parameters(column_type, "DateTime64");
+    let scale = clickhouse_native_datetime64_scale(column_type);
+    if datetime64_parameters.len == 0 || scale < 0 { return false; }
+    let comma = find(datetime64_parameters, ",");
+    if comma < 0 { return server_timezone_utc; }
+    return clickhouse_native_timezone_is_utc(datetime64_parameters[comma + 1..]);
 }
 
 fn clickhouse_native_fixed_string_width(column_type: const u8[:]) -> i64 {
@@ -1514,6 +1535,63 @@ fn ClickHouseNativeResultDate32Text(result: ClickHouseNativeResult&, column: i64
     let days, ok = clickhouse_native_result_date_days(result, column, row, "Date32");
     if !ok { return [], false; }
     return T::UnixToDateStr(days * 86400), true;
+}
+
+fn clickhouse_native_result_datetime_cell(
+    result: ClickHouseNativeResult&, column: i64, row: i64, expected_type: const u8[:],
+) -> ClickHouseNativeCell, i64, bool {
+    let cell, found = clickhouse_native_result_cell(result, column, row);
+    if !found { return ClickHouseNativeCell { .. }, 0, false; }
+    let column_type = ClickHouseNativeResultColumnType(result, column);
+    let nullable_inner = clickhouse_native_type_parameters(column_type, "Nullable");
+    let effective_type = if nullable_inner.len > 0 { nullable_inner } else { column_type };
+    if !clickhouse_native_datetime_type_is_utc(effective_type, result.server_timezone_utc) {
+        return ClickHouseNativeCell { .. }, 0, false;
+    }
+    if expected_type == "DateTime" {
+        if effective_type != "DateTime" && clickhouse_native_type_parameters(effective_type, "DateTime").len == 0 {
+            return ClickHouseNativeCell { .. }, 0, false;
+        }
+        if cell.kind != ClickHouseNativeCellUnsigned { return ClickHouseNativeCell { .. }, 0, false; }
+        return cell, 0, true;
+    }
+    if expected_type == "DateTime64" {
+        let scale = clickhouse_native_datetime64_scale(effective_type);
+        if scale < 0 || cell.kind != ClickHouseNativeCellSigned { return ClickHouseNativeCell { .. }, 0, false; }
+        return cell, scale, true;
+    }
+    return ClickHouseNativeCell { .. }, 0, false;
+}
+
+// ClickHouseNativeResultDateTimeUTCText formats UTC DateTime cells as
+// YYYY-MM-DD HH:mm:ss. Raw epoch seconds remain available via ResultUInt64.
+fn ClickHouseNativeResultDateTimeUTCText(result: ClickHouseNativeResult&, column: i64, row: i64) -> u8[>..], bool {
+    let cell, _, ok = clickhouse_native_result_datetime_cell(result, column, row, "DateTime");
+    if !ok { return [], false; }
+    return T::UnixToDateTimeStr(cell.unsigned_value as! i64), true;
+}
+
+// ClickHouseNativeResultDateTime64UTCText formats UTC DateTime64 cells with
+// exactly the fractional precision declared by the ClickHouse column type.
+fn clickhouse_native_datetime64_text(ticks: i64, scale: i64) -> u8[>..], bool {
+    if scale < 0 || scale > 9 { return [], false; }
+    var divisor: i64 = 1;
+    for _ in scale { divisor *= 10; }
+    var seconds = ticks / divisor;
+    var fraction = ticks - seconds * divisor;
+    if fraction < 0 { seconds -= 1; fraction += divisor; }
+    var output = T::UnixToDateTimeStr(seconds);
+    if scale > 0 {
+        output.push('.');
+        format_int(output, fraction, 10, scale, '0');
+    }
+    return output, true;
+}
+
+fn ClickHouseNativeResultDateTime64UTCText(result: ClickHouseNativeResult&, column: i64, row: i64) -> u8[>..], bool {
+    let cell, scale, ok = clickhouse_native_result_datetime_cell(result, column, row, "DateTime64");
+    if !ok { return [], false; }
+    return clickhouse_native_datetime64_text(cell.signed_value, scale);
 }
 
 fn ClickHouseNativeResultIsNull(result: ClickHouseNativeResult&, column: i64, row: i64) -> bool, bool {
@@ -2162,9 +2240,13 @@ fn clickhouse_native_connect(host: const u8[:], port: i64, database: const u8[:]
         clickhouse_native_close_transport(client);
         return ClickHouseNativeClient { .. }, clickhouse_native_error("ClickHouse native server version");
     }
-    if server_revision >= ClickHouseNativeServerTimezoneRevision && !clickhouse_native_read_string(client) {
-        clickhouse_native_close_transport(client);
-        return ClickHouseNativeClient { .. }, clickhouse_native_error("ClickHouse native server timezone");
+    if server_revision >= ClickHouseNativeServerTimezoneRevision {
+        let server_timezone, timezone_ok = clickhouse_native_read_string_value(client);
+        if !timezone_ok {
+            clickhouse_native_close_transport(client);
+            return ClickHouseNativeClient { .. }, clickhouse_native_error("ClickHouse native server timezone");
+        }
+        client.server_timezone_utc = server_timezone == "UTC" || server_timezone == "Etc/UTC";
     }
     if server_revision >= ClickHouseNativeDisplayNameRevision && !clickhouse_native_read_string(client) {
         clickhouse_native_close_transport(client);
@@ -2230,6 +2312,7 @@ fn clickhouse_native_run_query_with_options(
     result:   ClickHouseNativeResult&, capture_rows: bool,
 ) -> http::Error {
     client.last_error = [];
+    result.server_timezone_utc = client.server_timezone_utc;
     let request, request_ok = ClickHouseNativeQueryRequestWithOptions(query, client.revision, settings, parameters);
     if !request_ok { return clickhouse_native_error("ClickHouse native settings or parameters are unsupported for this server revision"); }
     let send_error = clickhouse_native_send(client, request);
