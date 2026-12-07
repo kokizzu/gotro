@@ -512,5 +512,7 @@ and malformed dates. The Goose-only `Pg::Numeric` reader preserves finite
 Go's PostgreSQL helpers expose scalar numerics through `QFloat` as `float64`,
 with no client-side arbitrary-precision arithmetic helper to port. Pooling is a
 real API difference: Go exposes `sqlx.DB`/`pgxpool`, while Goose's adapter owns
-one blocking connection. PostgreSQL schema creation/migration helpers, ORM
-generation, and live-server validation remain unfinished.
+one blocking connection. Goose workers have separate memory and no locks or
+atomics, so a Gotro-level shared connection pool would not be safe; concurrent
+pooling needs runtime or driver support. PostgreSQL schema creation/migration
+helpers, ORM generation, and live-server validation remain unfinished.
