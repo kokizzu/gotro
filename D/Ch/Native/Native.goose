@@ -2,6 +2,7 @@ import std;
 import F from "../../../F";
 import S from "../../../S";
 import T from "../../../T";
+import NativeCompression from "./Compression";
 import http from "github.com/kaitk/goose-http@v0.5.10";
 import http.socket;
 import tls from "github.com/kaitk/goose-tls@v0.0.6";
@@ -24,6 +25,10 @@ const ClickHouseNativeAddendumRevision:            u64 = 54458;
 const ClickHouseNativeParametersRevision:          u64 = 54459;
 const ClickHouseNativeClientWriteInfoRevision:     u64 = 54420;
 
+fn clickhouse_native_decompress_frame(frame: const u8[:]) -> u8[>..], bool {
+    return NativeCompression::ClickHouseNativeDecompressFrame(frame);
+}
+
 struct ClickHouseNativeClient {
     socket:              http::Socket,
     tls_ctx:             tls::Context = tls::Context { .. },
@@ -35,7 +40,11 @@ struct ClickHouseNativeClient {
     timeout_ms:          i64          = 5000,
     revision:            u64          = 0,
     server_timezone_utc: bool         = false,
-    // last_error keeps server detail because http::Error.call is static text.
+    compression_enabled: bool         = false,
+    compression_active:  bool         = false,
+    compressed_offset:   i64          = 0,
+    // last_error also serves as temporary decompressed-block storage while a
+    // query is active; it is cleared when each block finishes.
     last_error: u8[>..] = [],
 }
 
@@ -2159,9 +2168,10 @@ fn ClickHouseNativeAddendum(revision: u64) -> u8[>..] {
 
 // ClickHouseNativeQueryRequestWithOptions follows clickhouse-go's native query
 // encoding for string settings and string query parameters.
-fn ClickHouseNativeQueryRequestWithOptions(
-    query:    const u8[:], revision: u64,
-    settings: const ClickHouseNativeSetting[:], parameters: const ClickHouseNativeParameter[:],
+fn clickhouse_native_query_request_with_options_compression(
+    query:               const u8[:], revision: u64,
+    settings:            const ClickHouseNativeSetting[:], parameters: const ClickHouseNativeParameter[:],
+    compression_enabled: bool,
 ) -> u8[>..], bool {
     if parameters.len > 0 && revision < ClickHouseNativeParametersRevision { return [], false; }
     var output: u8[>..] = [];
@@ -2222,7 +2232,7 @@ fn ClickHouseNativeQueryRequestWithOptions(
     clickhouse_native_append_string(output, ""); // settings terminator
     if revision >= ClickHouseNativeInterserverSecretRevision { clickhouse_native_append_string(output, ""); }
     output.push(2); // complete query stage
-    output.push(0); // compression disabled
+    output.push(if compression_enabled { 1 } else { 0 });
     clickhouse_native_append_string(output, query);
     if revision >= ClickHouseNativeParametersRevision {
         for parameter in parameters {
@@ -2238,6 +2248,13 @@ fn ClickHouseNativeQueryRequestWithOptions(
         clickhouse_native_append_string(output, ""); // parameters terminator
     }
     return output, true;
+}
+
+fn ClickHouseNativeQueryRequestWithOptions(
+    query:    const u8[:], revision: u64,
+    settings: const ClickHouseNativeSetting[:], parameters: const ClickHouseNativeParameter[:],
+) -> u8[>..], bool {
+    return clickhouse_native_query_request_with_options_compression(query, revision, settings, parameters, false);
 }
 
 // ClickHouseNativeQueryRequest keeps the simple parameter-free request API.
@@ -2308,7 +2325,7 @@ fn clickhouse_native_tls_receive(client: ClickHouseNativeClient&, max_length: i6
     }
 }
 
-fn clickhouse_native_read_exact(client: ClickHouseNativeClient&, length: i64) -> u8[>..], i64 {
+fn clickhouse_native_read_transport_exact(client: ClickHouseNativeClient&, length: i64) -> u8[>..], i64 {
     if length < 0 || length > 16777216 { return [], -22; }
     var output:  u8[>..]  = [];
     var scratch: u8[4096] = [0; 4096];
@@ -2326,6 +2343,72 @@ fn clickhouse_native_read_exact(client: ClickHouseNativeClient&, length: i64) ->
         }
     }
     return output, 0;
+}
+
+fn clickhouse_native_load_compressed_frame(client: ClickHouseNativeClient&) -> bool {
+    let checksum, checksum_code = clickhouse_native_read_transport_exact(client, 16);
+    if checksum_code != 0 { return false; }
+    let header, header_code = clickhouse_native_read_transport_exact(client, 9);
+    if header_code != 0 { return false; }
+    var compressed_size: u64 = 0;
+    for byte_index in 4 {
+        compressed_size |= (header[1 + byte_index] as! u64) << (byte_index * 8);
+    }
+    if compressed_size < 9 || compressed_size > 16777216 { return false; }
+    let payload, payload_code = clickhouse_native_read_transport_exact(client, (compressed_size - 9) as! i64);
+    if payload_code != 0 { return false; }
+    var frame: u8[>..] = [];
+    frame.append(checksum);
+    frame.append(header);
+    frame.append(payload);
+    let decoded, decoded_ok = NativeCompression::ClickHouseNativeDecompressFrame(frame);
+    if !decoded_ok || decoded.len == 0 { return false; }
+    client.last_error = copy(decoded);
+    client.compressed_offset = 0;
+    return true;
+}
+
+fn clickhouse_native_read_exact(client: ClickHouseNativeClient&, length: i64) -> u8[>..], i64 {
+    if !client.compression_active {
+        let output, code = clickhouse_native_read_transport_exact(client, length);
+        return output, code;
+    }
+    if length < 0 || length > 16777216 { return [], -22; }
+    var output: u8[>..] = [];
+    while output.len < length {
+        if client.compressed_offset >= client.last_error.len {
+            if !clickhouse_native_load_compressed_frame(client) { return [], -22; }
+        }
+        let remaining = length - output.len;
+        let available = client.last_error.len - client.compressed_offset;
+        let take = if remaining < available { remaining } else { available };
+        if take <= 0 { return [], -22; }
+        output.append(client.last_error[client.compressed_offset..client.compressed_offset + take]);
+        client.compressed_offset += take;
+    }
+    return output, 0;
+}
+
+fn clickhouse_native_begin_compressed_block(client: ClickHouseNativeClient&) -> bool {
+    if client.compression_active { return false; }
+    client.last_error = [];
+    client.compressed_offset = 0;
+    client.compression_active = client.compression_enabled;
+    return true;
+}
+
+fn clickhouse_native_end_compressed_block(client: ClickHouseNativeClient&) -> bool {
+    let complete = !client.compression_active
+        || client.compressed_offset == client.last_error.len;
+    client.compression_active = false;
+    client.last_error = [];
+    client.compressed_offset = 0;
+    return complete;
+}
+
+fn clickhouse_native_begin_server_data_block(client: ClickHouseNativeClient&) -> bool {
+    if !clickhouse_native_read_string(client) { return false; }
+    return clickhouse_native_begin_compressed_block(client);
 }
 
 fn clickhouse_native_read_varuint(client: ClickHouseNativeClient&) -> u64, bool {
@@ -4008,13 +4091,18 @@ fn clickhouse_native_tls_start(client: ClickHouseNativeClient&, host: const u8[:
     return clickhouse_native_tls_handshake(client);
 }
 
-fn clickhouse_native_connect(host: const u8[:], port: i64, database: const u8[:], username: const u8[:], password: const u8[:], ca_pem: const u8[:], timeout_ms: i64, use_tls: bool) -> ClickHouseNativeClient, http::Error {
+fn clickhouse_native_connect(
+    host:   const u8[:], port: i64, database: const u8[:], username: const u8[:], password: const u8[:],
+    ca_pem: const u8[:], timeout_ms: i64, use_tls: bool, use_compression: bool,
+) -> ClickHouseNativeClient, http::Error {
     if host.len == 0 || port <= 0 || port > 65535 || timeout_ms <= 0 {
         return ClickHouseNativeClient { .. }, clickhouse_native_error("ClickHouse native arguments");
     }
     let socket, connect_error = http::connect(host, port, timeout_ms);
     if connect_error.code != 0 { return ClickHouseNativeClient { .. }, connect_error; }
-    var client = ClickHouseNativeClient { socket: socket, timeout_ms: timeout_ms, tls_enabled: use_tls };
+    var client = ClickHouseNativeClient {
+        socket: socket, timeout_ms: timeout_ms, tls_enabled: use_tls, compression_enabled: use_compression,
+    };
     if use_tls && !clickhouse_native_tls_start(client, host, ca_pem) {
         clickhouse_native_close_transport(client);
         return ClickHouseNativeClient { .. }, clickhouse_native_error("ClickHouse native TLS handshake or certificate verification");
@@ -4080,13 +4168,24 @@ fn clickhouse_native_connect(host: const u8[:], port: i64, database: const u8[:]
 // ClickHouseNativeConnect opens a plaintext ClickHouse native TCP connection
 // and completes the client/server Hello exchange.
 fn ClickHouseNativeConnect(host: const u8[:], port: i64, database: const u8[:], username: const u8[:], password: const u8[:], timeout_ms: i64) -> ClickHouseNativeClient, http::Error {
-    return clickhouse_native_connect(host, port, database, username, password, [], timeout_ms, false);
+    return clickhouse_native_connect(host, port, database, username, password, [], timeout_ms, false, false);
+}
+
+// ClickHouseNativeConnectLZ4 opts into native LZ4 response-block decompression.
+fn ClickHouseNativeConnectLZ4(host: const u8[:], port: i64, database: const u8[:], username: const u8[:], password: const u8[:], timeout_ms: i64) -> ClickHouseNativeClient, http::Error {
+    return clickhouse_native_connect(host, port, database, username, password, [], timeout_ms, false, true);
 }
 
 // ClickHouseNativeConnectTLS opens a verified TLS ClickHouse native TCP
 // connection. A non-empty CA PEM adds those roots; empty uses system roots.
 fn ClickHouseNativeConnectTLS(host: const u8[:], port: i64, database: const u8[:], username: const u8[:], password: const u8[:], ca_pem: const u8[:], timeout_ms: i64) -> ClickHouseNativeClient, http::Error {
-    return clickhouse_native_connect(host, port, database, username, password, ca_pem, timeout_ms, true);
+    return clickhouse_native_connect(host, port, database, username, password, ca_pem, timeout_ms, true, false);
+}
+
+// ClickHouseNativeConnectTLSLZ4 opts into native LZ4 response-block
+// decompression on a verified TLS connection.
+fn ClickHouseNativeConnectTLSLZ4(host: const u8[:], port: i64, database: const u8[:], username: const u8[:], password: const u8[:], ca_pem: const u8[:], timeout_ms: i64) -> ClickHouseNativeClient, http::Error {
+    return clickhouse_native_connect(host, port, database, username, password, ca_pem, timeout_ms, true, true);
 }
 
 fn ClickHouseNativePing(client: ClickHouseNativeClient&) -> http::Error {
@@ -4107,6 +4206,16 @@ fn ClickHouseNativePing(client: ClickHouseNativeClient&) -> http::Error {
 // ClickHouseNativeQuery executes a query and decodes primitive native result
 // blocks. It resets result before each call. Unsupported types and malformed
 // blocks close the socket so a later operation cannot read a partial response.
+fn clickhouse_native_empty_client_data_compressed() -> u8[>..] {
+    var empty_block: u8[>..] = [1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0];
+    let frame = NativeCompression::ClickHouseNativeCompressNoneFrame(empty_block);
+    if frame.len == 0 { return []; }
+    var packet: u8[>..] = ClickHouseVarUInt(2); // ClientData
+    packet.append(ClickHouseVarUInt(0)); // empty table name
+    packet.append(frame);
+    return packet;
+}
+
 fn clickhouse_native_run_query_with_options(
     client:   ClickHouseNativeClient&, query: const u8[:],
     settings: const ClickHouseNativeSetting[:], parameters: const ClickHouseNativeParameter[:],
@@ -4114,12 +4223,26 @@ fn clickhouse_native_run_query_with_options(
 ) -> http::Error {
     client.last_error = [];
     result.server_timezone_utc = client.server_timezone_utc;
-    let request, request_ok = ClickHouseNativeQueryRequestWithOptions(query, client.revision, settings, parameters);
+    let request, request_ok = clickhouse_native_query_request_with_options_compression(
+        query, client.revision, settings, parameters, client.compression_enabled,
+    );
     if !request_ok { return clickhouse_native_error("ClickHouse native settings or parameters are unsupported for this server revision"); }
     let send_error = clickhouse_native_send(client, request);
     if send_error.code != 0 {
         clickhouse_native_close_transport(client);
         return send_error;
+    }
+    if client.compression_enabled {
+        let empty_client_data = clickhouse_native_empty_client_data_compressed();
+        if empty_client_data.len == 0 {
+            clickhouse_native_close_transport(client);
+            return clickhouse_native_error("ClickHouse native compressed empty block");
+        }
+        let data_error = clickhouse_native_send(client, empty_client_data);
+        if data_error.code != 0 {
+            clickhouse_native_close_transport(client);
+            return data_error;
+        }
     }
     while true {
         let packet_type, packet_ok = clickhouse_native_read_varuint(client);
@@ -4150,18 +4273,32 @@ fn clickhouse_native_run_query_with_options(
             return clickhouse_native_error("ClickHouse native table columns packet");
         }
         if packet_type == 1 {
+            if !clickhouse_native_begin_server_data_block(client) {
+                clickhouse_native_close_transport(client);
+                return clickhouse_native_error("ClickHouse native result block name or compression state");
+            }
             if capture_rows {
-                if clickhouse_native_read_block(client, result) { continue; }
+                let block_ok = clickhouse_native_read_block(client, result);
+                let compression_ok = clickhouse_native_end_compressed_block(client);
+                if block_ok && compression_ok { continue; }
                 clickhouse_native_close_transport(client);
                 if client.last_error.len > 0 { return clickhouse_native_error("ClickHouse native result block"); }
                 return clickhouse_native_error("ClickHouse native malformed or unsupported result block");
             }
-            if clickhouse_native_skip_empty_block(client) { continue; }
+            let block_ok = clickhouse_native_skip_empty_block(client);
+            let compression_ok = clickhouse_native_end_compressed_block(client);
+            if block_ok && compression_ok { continue; }
             clickhouse_native_close_transport(client);
             return clickhouse_native_error("ClickHouse native Exec received a non-empty result block");
         }
         if packet_type == 7 || packet_type == 8 || packet_type == 14 {
-            if clickhouse_native_skip_empty_block(client) { continue; }
+            if !clickhouse_native_begin_server_data_block(client) {
+                clickhouse_native_close_transport(client);
+                return clickhouse_native_error("ClickHouse native block name or compression state");
+            }
+            let block_ok = clickhouse_native_skip_empty_block(client);
+            let compression_ok = clickhouse_native_end_compressed_block(client);
+            if block_ok && compression_ok { continue; }
             clickhouse_native_close_transport(client);
             return clickhouse_native_error("ClickHouse native non-empty or malformed block");
         }

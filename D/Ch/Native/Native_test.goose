@@ -9,6 +9,7 @@ import http from "github.com/kaitk/goose-http@v0.5.10";
 import tls from "github.com/kaitk/goose-tls@v0.0.6";
 import http.socket;
 import Native from "../Native";
+import NativeCompression from "./Compression";
 import T from "../../../T";
 
 fn assert_nullable_map(parameter: Native::ClickHouseNativeParameter) {
@@ -17,6 +18,37 @@ fn assert_nullable_map(parameter: Native::ClickHouseNativeParameter) {
 }
 
 fn main() {
+    var lz4_frame: u8[>..] = [
+        0xC5, 0xBC, 0xBC, 0x07, 0xC1, 0x1E, 0xC4, 0x71, 0xFD, 0x74, 0xAF, 0x8D, 0x5B, 0x0F, 0x00, 0xC5,
+        0x82, 0x26, 0x00, 0x00, 0x00, 0xAF, 0x00, 0x00, 0x00, 0x7F, 0x48, 0x65, 0x6C, 0x6C, 0x6F, 0x21,
+        0x0A, 0x07, 0x00, 0x82, 0x00, 0x93, 0x00, 0x00, 0x9A, 0x00, 0xB0, 0x6C, 0x6F, 0x21, 0x0A, 0x48,
+        0x65, 0x6C, 0x6C, 0x6F, 0x21, 0x0A,
+    ];
+    let lz4_plain, lz4_ok = Native::clickhouse_native_decompress_frame(lz4_frame);
+    var lz4_expected: u8[>..] = [];
+    for _ in 25 { lz4_expected.append("Hello!\n"); }
+    assert(lz4_ok && lz4_plain == lz4_expected);
+    var corrupt_lz4_frame = copy(lz4_frame);
+    corrupt_lz4_frame[0] ^= 1;
+    let _, corrupt_lz4_ok = Native::clickhouse_native_decompress_frame(corrupt_lz4_frame);
+    assert(!corrupt_lz4_ok);
+    let _, truncated_lz4_ok = Native::clickhouse_native_decompress_frame(lz4_frame[..lz4_frame.len - 1]);
+    assert(!truncated_lz4_ok);
+    var none_frame: u8[>..] = [
+        0xFC, 0xED, 0x07, 0xB8, 0xC5, 0x59, 0xE9, 0x8C, 0x16, 0x61, 0x17, 0x0F, 0x6C, 0x52, 0x72, 0xDF,
+        0x02, 0xB8, 0x00, 0x00, 0x00, 0xAF, 0x00, 0x00, 0x00,
+    ];
+    for _ in 25 { none_frame.append("Hello!\n"); }
+    let none_plain, none_ok = Native::clickhouse_native_decompress_frame(none_frame);
+    assert(none_ok && none_plain == lz4_expected);
+    assert(NativeCompression::ClickHouseNativeCompressNoneFrame(lz4_expected) == none_frame);
+    var long_distance_lz4_block: u8[>..] = [0xFF, 241];
+    for byte_value in 256 { long_distance_lz4_block.push(byte_value as! u8); }
+    long_distance_lz4_block.append([0, 1, 0]);
+    let long_distance_plain, long_distance_ok = NativeCompression::lz4_decompress_block(long_distance_lz4_block, 275);
+    assert(long_distance_ok && long_distance_plain.len == 275);
+    for byte_index in 19 { assert(long_distance_plain[256 + byte_index] == long_distance_plain[byte_index]); }
+
     let float32_parameter = Native::ClickHouseNativeParameterFloat32("ratio", 0.1);
     let float32_text, float32_ok = Native::clickhouse_native_parameter_text(float32_parameter);
     assert(float32_ok && float32_text == "0.1");
@@ -181,6 +213,14 @@ fn main() {
     ];
     assert(request.len == expected_request.len);
     for i in request.len { assert(request[i] == expected_request[i]); }
+    var no_settings:   Native::ClickHouseNativeSetting[>..]   = [];
+    var no_parameters: Native::ClickHouseNativeParameter[>..] = [];
+    let compressed_request, compressed_request_ok = Native::clickhouse_native_query_request_with_options_compression(
+        "SELECT 42", 54460, no_settings, no_parameters, true,
+    );
+    let compressed_query_offset = find(compressed_request, "SELECT 42");
+    assert(compressed_request_ok && compressed_query_offset >= 3);
+    assert(compressed_request[compressed_query_offset - 2] == 1);
 
     let fixed_kind, fixed_width = Native::clickhouse_native_cell_layout("FixedString(4)");
     assert(fixed_kind == Native::ClickHouseNativeCellString && fixed_width == 4);

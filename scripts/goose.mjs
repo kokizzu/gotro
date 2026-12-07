@@ -914,6 +914,7 @@ async function runClickHouseIntegration() {
   };
   const dataBlock = (ids, names, deltas, wide, active, rates, fixed, dates, dates32, times, times64, nullableFlags, nullableValues, amount32, amount64, decimalFlags, decimalValues, amount128, amount256, nullable128Flags, nullable128Values, nullableDateFlags, nullableDates, int32Arrays, stringArrays, uint64Arrays, boolArrays, fixedStringArrays, intMaps, nullableStringMaps, float32Arrays, nullableFloat64Arrays, float32Maps, nullableFloat64Maps, decimal32Arrays, nullableDecimal256Maps, integerStringMaps, unsignedStringMaps, nestedArrays = ids.map(() => []), dateArrays = ids.map(() => []), nullableDate32Arrays = ids.map(() => []), utcDateTimeArrays = ids.map(() => []), nullableUtcDateTime64Arrays = ids.map(() => []), deepNestedArrays = ids.map(() => []), uuidValues = ids.map((id) => Number(id) === 42 ? uuidA : uuidB), uuidArrays = ids.map((id) => Number(id) === 42 ? [uuidA, null, uuidB] : []), uuidMaps = ids.map((id) => Number(id) === 42 ? [[uuidA, uuidB], [uuidB, null]] : []), fourDeepNestedArrays = ids.map((id) => Number(id) === 42 ? [[[[1, null], []], [[-3, 4]]], [[[5]]]] : []), fiveDeepNestedArrays = ids.map((id) => Number(id) === 42 ? [[[[[1, null], []]], [[[-3, 4]]]], [[[[5]]]]] : []), arrayValueMaps = ids.map((id) => Number(id) === 42 ? [['numbers', [1, null]], ['empty', []], ['nil', null], ['tail', [-3, 4]]] : []), tupleValueMaps = ids.map((id) => Number(id) === 42 ? [['first', [-7, null]], ['nil', null], ['last', [4, 'four']]] : []), nestedMapValueMaps = ids.map((id) => Number(id) === 42 ? [['inner', [[1, 'one'], [-2, null]]], ['empty', []]] : []), nestedComplexTupleMaps = ids.map((id) => Number(id) === 42 ? [['one', 1], ['nil', null]] : [])) => [
     1, // Data packet
+    0, // empty table name
     1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, // block info
     56, ids.length,
     ...chString('id'), ...chString('UInt64'), 0,
@@ -1164,7 +1165,7 @@ async function runClickHouseIntegration() {
     ...chString('float_mapping'), 2, ...chString("'map(\\'fraction\\', -0.5, \\'large\\', 1e+06)'"),
     ...chString('timestamps'), 2, ...chString("'[\\'1970-01-01 00:00:00.123\\', \\'1969-12-31 23:59:59.500\\']'"),
   ]);
-  const emptyBlock = [1, 1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0, 5];
+  const emptyBlock = [1, 0, 1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0, 5];
   const handleClickHouseSocket = (socket) => {
     sockets.add(socket);
     socket.once('close', () => sockets.delete(socket));
@@ -1182,12 +1183,46 @@ async function runClickHouseIntegration() {
       pending = Buffer.concat([pending, chunk]);
       if (pending[0] === 0) pending = pending.subarray(1); // client addendum
       if (pending[0] === 1) {
+        const compressedQueryText = Buffer.from('SELECT 42');
+        const compressedQueryOffset = pending.indexOf(compressedQueryText);
+        const compressedQuery = compressedQueryOffset >= 2 && pending[compressedQueryOffset - 2] === 1;
+        if (compressedQuery) {
+          const clientDataMarker = Buffer.from([2, 0]);
+          const clientDataOffset = pending.indexOf(
+            clientDataMarker,
+            compressedQueryOffset + compressedQueryText.length + 1,
+          );
+          if (clientDataOffset < 0) return;
+          const frameOffset = clientDataOffset + clientDataMarker.length;
+          if (pending.length < frameOffset + 25) return;
+          const compressedSize = pending.readUInt32LE(frameOffset + 17);
+          const originalSize = pending.readUInt32LE(frameOffset + 21);
+          const frameLength = 16 + compressedSize;
+          if (compressedSize < 9 || compressedSize > 16777216) {
+            serverError = new Error('ClickHouse compressed query sent an invalid frame size');
+            socket.destroy();
+            return;
+          }
+          if (pending.length < frameOffset + frameLength) return;
+          const frame = pending.subarray(frameOffset, frameOffset + frameLength);
+          const emptyBlockPayload = Buffer.from([1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0]);
+          if (queryCount !== 4 || frame[16] !== 0x02 || originalSize !== emptyBlockPayload.length
+              || !frame.subarray(25).equals(emptyBlockPayload)) {
+            serverError = new Error('ClickHouse compressed query did not send the expected empty NONE block');
+            socket.destroy();
+            return;
+          }
+          queryCount++;
+          pending = Buffer.alloc(0);
+          socket.write(Buffer.concat([Buffer.from([1, 0]), frame, Buffer.from([5])]));
+          return;
+        }
         if (queryCount === 1 && (!pending.includes(expectedSetting)
             || !pending.includes(expectedCustomSetting) || !pending.includes(expectedParameter))) return;
         if (queryCount === 2 && !pending.includes(expectedTypedParameters)) return;
         queryCount++;
         pending = Buffer.alloc(0);
-        if (queryCount === 1 || queryCount === 2 || queryCount === 3 || queryCount === 5) socket.write(Buffer.from(block));
+        if (queryCount === 1 || queryCount === 2 || queryCount === 3 || queryCount === 6) socket.write(Buffer.from(block));
         else if (queryCount === 4) socket.end(Buffer.from(emptyBlock));
       }
     });
@@ -1255,10 +1290,10 @@ async function runClickHouseIntegration() {
     rmSync(certificate.directory, { recursive: true, force: true });
     rmSync(hostnameMismatchCertificate.directory, { recursive: true, force: true });
   }
-  if (status !== 0 || queryCount !== 5 || serverError !== null
+  if (status !== 0 || queryCount !== 6 || serverError !== null
       || hostnameMismatchConnections !== 1 || hostnameMismatchAccepted) {
-    if (queryCount !== 5) console.error(`Expected five ClickHouse queries, got ${queryCount}`);
-    if (serverError !== null) console.error(`Unexpected ClickHouse peer socket error: ${serverError.code}`);
+    if (queryCount !== 6) console.error(`Expected six ClickHouse queries, got ${queryCount}`);
+    if (serverError !== null) console.error(`Unexpected ClickHouse peer socket error: ${serverError.message}`);
     if (hostnameMismatchConnections !== 1 || hostnameMismatchAccepted) {
       console.error('ClickHouse native TLS peer did not reject the trusted certificate with the mismatched IP SAN');
     }

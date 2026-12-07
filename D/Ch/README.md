@@ -82,8 +82,14 @@ types can also be nullable: set the entry's `is_null` flag and use a
 `Map(String, Nullable(T))` placeholder. Map values use ClickHouse expressions
 matching clickhouse-go's native field-dump convention.
 Other map value types, non-UTC timezone preservation, TLS modes beyond verified
-TLS 1.3, native compression, connection pooling, Array(Tuple(...)) columns, and
-reflection-backed ORM behavior have not been ported yet.
+TLS 1.3, ZSTD native compression, connection pooling, Array(Tuple(...)) columns,
+and reflection-backed ORM behavior have not been ported yet. Native LZ4/LZ4HC
+response block decompression is available through `ClickHouseNativeConnectLZ4`
+and `ClickHouseNativeConnectTLSLZ4`; the default connection functions leave
+compression disabled. Query-only clients send the required empty ClientData
+block using ClickHouse's NONE frame format. The client does not yet compress
+non-empty uploads or support the ZSTD method, and native compressed frames are
+limited to a 16 MiB declared frame size and 16 MiB decompressed payload.
 `ClickHouseNativeResultDateTimeOffsetText` and its `DateTime64` counterpart can
 format a non-UTC timestamp using a caller-supplied fixed offset in seconds; they
 do not load IANA timezone rules or apply daylight-saving transitions.

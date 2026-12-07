@@ -9,6 +9,7 @@ import http from "github.com/kaitk/goose-http@v0.5.10";
 import tls from "github.com/kaitk/goose-tls@v0.0.6";
 import http.socket;
 import Native from "../Native";
+import NativeCompression from "./Compression";
 import T from "../../../T";
 
 fn main() {
@@ -453,6 +454,16 @@ fn main() {
     let exec_error = Native::ClickHouseNativeExec(client, "CREATE TABLE test (id UInt64) ENGINE = Memory");
     assert(exec_error.code == 0);
     Native::ClickHouseNativeClose(client);
+
+    let compressed_client, compressed_connect_error = Native::ClickHouseNativeConnectLZ4(
+        "127.0.0.1", port, "default", "default", "", 1000,
+    );
+    assert(compressed_connect_error.code == 0);
+    var compressed_result = Native::ClickHouseNativeResult { .. };
+    let compressed_query_error = Native::ClickHouseNativeQuery(compressed_client, "SELECT 42", compressed_result);
+    assert(compressed_query_error.code == 0 && compressed_result.rows == 0);
+    assert(Native::ClickHouseNativeResultColumnCount(compressed_result) == 0);
+    Native::ClickHouseNativeClose(compressed_client);
 
     var tls_port_text: u8[>..] = [];
     assert(env("GOTRO_CLICKHOUSE_TLS_TEST_PORT", tls_port_text));
