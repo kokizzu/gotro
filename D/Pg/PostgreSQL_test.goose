@@ -17,6 +17,13 @@ import M from "../../M";
 import os;
 
 fn main() {
+    let trigger_sql = Pg::InitTriggerSQL();
+    assert(S::StartsWith(trigger_sql, "CREATE OR REPLACE FUNCTION timestamp_changer() RETURNS trigger AS $$"));
+    assert(S::Contains(trigger_sql, "IF (OLD.unique_id <> NEW.unique_id) THEN"));
+    assert(S::Contains(trigger_sql, "OLD.data <> NEW.data"));
+    assert(S::Contains(trigger_sql, "IF changed THEN NEW.modified_at := mod_time; END IF;"));
+    assert(S::Contains(trigger_sql, "$$ LANGUAGE plpgsql;"));
+
     let rename_statements = Pg::RenameBaseTableStatements("legacy_items", "items");
     assert(A::StringListLen(rename_statements) == 5);
     assert(A::StringListAt(rename_statements, 0) == "ALTER TABLE \"legacy_items\" RENAME TO \"items\"");

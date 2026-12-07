@@ -260,6 +260,71 @@ fn Rollback(adapter: Adapter&) -> pg::Error[] {
     return errors;
 }
 
+// InitTriggerSQL returns Gotro's PostgreSQL audit timestamp trigger function.
+fn InitTriggerSQL() -> u8[>..] {
+    let lines = [
+        "CREATE OR REPLACE FUNCTION timestamp_changer() RETURNS trigger AS $$",
+        "DECLARE",
+        "    changed BOOLEAN := FALSE;",
+        "    log_table TEXT := quote_ident('_log_' || TG_TABLE_NAME);",
+        "    info TEXT := '';",
+        "    mod_time TIMESTAMP := CURRENT_TIMESTAMP;",
+        "    actor BIGINT;",
+        "    query TEXT := '';",
+        "BEGIN",
+        "    IF (OLD.unique_id <> NEW.unique_id) THEN",
+        "        NEW.updated_at := mod_time;",
+        "        actor := NEW.updated_by;",
+        "        changed := TRUE;",
+        "        IF info <> '' THEN info := info || chr(10); END IF;",
+        "        info := info || 'unique' || E'\\t' || OLD.unique_id || E'\\t' || NEW.unique_id;",
+        "    END IF;",
+        "    IF (OLD.is_deleted = TRUE) AND (NEW.is_deleted = FALSE) THEN",
+        "        NEW.restored_at := mod_time;",
+        "        actor := NEW.restored_by;",
+        "        IF info <> '' THEN info := info || chr(10); END IF;",
+        "        info := info || 'restore';",
+        "        changed := TRUE;",
+        "    END IF;",
+        "    IF (OLD.is_deleted = FALSE) AND (NEW.is_deleted = TRUE) THEN",
+        "        NEW.deleted_at := mod_time;",
+        "        actor := NEW.deleted_by;",
+        "        IF info <> '' THEN info := info || chr(10); END IF;",
+        "        info := info || 'delete';",
+        "        changed := TRUE;",
+        "    END IF;",
+        "    IF (OLD.data <> NEW.data) THEN",
+        "        NEW.updated_at := mod_time;",
+        "        IF info <> '' THEN info := info || chr(10); END IF;",
+        "        info := info || 'update';",
+        "        query := 'INSERT INTO ' || log_table || '( record_id, user_id, date, info, data_after, data_before )' || ' VALUES(' || OLD.id || ',' || NEW.updated_by || ',' || quote_literal(mod_time) || ',' || quote_literal(info) || ',' || quote_literal(NEW.data) || ',' || quote_literal(OLD.data) || ')';",
+        "        EXECUTE query;",
+        "        changed := TRUE;",
+        "    ELSEIF changed THEN",
+        "        query := 'INSERT INTO ' || log_table || '( record_id, user_id, date, info )' || ' VALUES(' || OLD.id || ',' || actor || ',' || quote_literal(mod_time) || ',' || quote_literal(info) || ')';",
+        "        EXECUTE query;",
+        "    END IF;",
+        "    IF changed THEN NEW.modified_at := mod_time; END IF;",
+        "    RETURN NEW;",
+        "END; $$ LANGUAGE plpgsql;",
+    ];
+    return A::StrJoin(lines, "\n");
+}
+
+// InitTrigger creates or replaces the shared audit trigger function in a
+// transaction and returns driver errors instead of using Go's panic/log path.
+fn InitTrigger(adapter: Adapter&) -> pg::Error[] {
+    let begin_errors = Begin(adapter);
+    if begin_errors.len > 0 { return begin_errors; }
+
+    let _, errors = Exec(adapter, InitTriggerSQL());
+    if errors.len > 0 {
+        let _ = Rollback(adapter);
+        return errors;
+    }
+    return Commit(adapter);
+}
+
 // RenameBaseTableStatements returns the five DDL statements used to rename a
 // base table and its trigger, sequence, log table, and log sequence. Names are
 // trusted SQL identifiers, matching the Go helper and S::ZZ behavior.

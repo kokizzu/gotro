@@ -417,6 +417,8 @@ bound names and return an explicit found flag plus driver errors.
 `Pg::FixSerialSequence` resets a trusted `<table>_id_seq` to `MAX(id)+1` in a
 transaction and returns driver errors instead of using Go's panic/log side
 effects.
+`Pg::InitTrigger` installs the shared `timestamp_changer` PL/pgSQL audit
+function in a transaction using the Go implementation's trigger logic.
 `Pg::RenameBaseTable` also performs the five related table, trigger, and
 sequence renames transactionally; it rolls back when a DDL statement fails.
 `Pg::RenameBaseTableStatements` exposes the matching SQL statement list for

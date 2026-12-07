@@ -406,6 +406,8 @@ fn main() {
     assert(rename_errors.len == 0 && !Pg::InTransaction(adapter));
     let failed_rename_errors = Pg::RenameBaseTable(adapter, "broken_items", "items");
     assert(failed_rename_errors.len > 0 && !Pg::InTransaction(adapter));
+    let trigger_errors = Pg::InitTrigger(adapter);
+    assert(trigger_errors.len == 0 && !Pg::InTransaction(adapter));
 
     let exec_count, exec_errors = Pg::Exec(adapter, sql, params);
     assert(exec_errors.len == 0 && exec_count == 1);

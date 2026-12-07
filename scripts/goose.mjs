@@ -1382,6 +1382,10 @@ async function runPostgresIntegration() {
   const noRowsCommandComplete = message('C', Buffer.from('SELECT 0\0'));
   const sequenceSelect = 'SELECT COALESCE(MAX(id)+1,1) FROM sequence_samples';
   const sequenceAlter = 'ALTER SEQUENCE sequence_samples_id_seq RESTART WITH 43';
+  const initTriggerPrefix = 'CREATE OR REPLACE FUNCTION timestamp_changer() RETURNS trigger AS $$';
+  const isInitTrigger = (query) => query.startsWith(initTriggerPrefix)
+    && query.includes("IF (OLD.data <> NEW.data) THEN")
+    && query.endsWith('END; $$ LANGUAGE plpgsql;');
   const renameFailureQuery = 'ALTER TABLE "broken_items" RENAME TO "items"';
   const renameQueries = new Map([
     ['ALTER TABLE "legacy_items" RENAME TO "items"', 'ALTER TABLE'],
@@ -1635,6 +1639,7 @@ async function runPostgresIntegration() {
               && !scalarQueries.has(currentQuery)
               && !tupleQueries.has(currentQuery)
               && !multiRowQueries.has(currentQuery)
+              && !isInitTrigger(currentQuery)
               && !renameQueries.has(currentQuery)
               && currentQuery !== sequenceAlter
               && !['BEGIN', 'COMMIT', 'ROLLBACK'].includes(currentQuery)) {
@@ -1680,6 +1685,7 @@ async function runPostgresIntegration() {
           const tuple = tupleQueries.get(currentQuery);
           const multiRows = multiRowQueries.get(currentQuery);
           socket.write(['BEGIN', 'COMMIT', 'ROLLBACK', sequenceAlter].includes(currentQuery)
+            || isInitTrigger(currentQuery)
             || renameQueries.has(currentQuery)
             ? message('n')
             : scalar ? scalarRowDescription(scalar)
@@ -1696,6 +1702,8 @@ async function runPostgresIntegration() {
             socket.write(message('E', Buffer.from('SERROR\0C42501\0Mrename denied by test peer\0\0')));
           } else if (currentQuery === sequenceAlter) {
             socket.write(message('C', Buffer.from('ALTER SEQUENCE\0')));
+          } else if (isInitTrigger(currentQuery)) {
+            socket.write(message('C', Buffer.from('CREATE FUNCTION\0')));
           } else if (renameQueries.has(currentQuery)) {
             socket.write(message('C', Buffer.from(`${renameQueries.get(currentQuery)}\0`)));
           } else {
@@ -1930,11 +1938,11 @@ async function runPostgresIntegration() {
       || counts.startup !== 3
       || counts.sslRequest !== 2
       || counts.sslRefusal !== 2
-      || counts.parse !== 56
-      || counts.bind !== 92
-      || counts.describe !== 92
-      || counts.execute !== 92
-      || counts.sync !== 92
+      || counts.parse !== 57
+      || counts.bind !== 95
+      || counts.describe !== 95
+      || counts.execute !== 95
+      || counts.sync !== 95
       || tlsCounts.sslRequest !== 2
       || tlsCounts.handshake < 2
       || tlsCounts.startup !== 2
