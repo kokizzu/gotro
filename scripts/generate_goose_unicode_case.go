@@ -15,12 +15,17 @@ type caseRange struct {
 	lowerDelta, upperDelta int
 }
 
+type titleRange struct {
+	first, last, delta int
+}
+
 type digitRange struct {
 	first, last int
 }
 
 func main() {
 	ranges := make([]caseRange, 0, 800)
+	titles := make([]titleRange, 0, 8)
 	digits := make([]digitRange, 0, 80)
 	for codepoint := 0; codepoint <= utf8.MaxRune; codepoint++ {
 		if unicode.IsDigit(rune(codepoint)) {
@@ -34,6 +39,16 @@ func main() {
 
 		lower := int(unicode.ToLower(rune(codepoint)))
 		upper := int(unicode.ToUpper(rune(codepoint)))
+		title := int(unicode.ToTitle(rune(codepoint)))
+		if title != upper {
+			delta := title - codepoint
+			last := len(titles) - 1
+			if last >= 0 && titles[last].last+1 == codepoint && titles[last].delta == delta {
+				titles[last].last = codepoint
+			} else {
+				titles = append(titles, titleRange{first: codepoint, last: codepoint, delta: delta})
+			}
+		}
 		if lower == codepoint && upper == codepoint {
 			continue
 		}
@@ -71,6 +86,12 @@ func main() {
 		fmt.Fprintf(&table, "    %d, %d, %d, %d,\n", item.first, item.last, item.lowerDelta, item.upperDelta)
 	}
 	table.WriteString("];\n")
+	fmt.Fprintf(&table, "\n// Go %s Unicode titlecase exceptions (Unicode %s).\nlet UNICODE_TITLE_RANGES: i64[%d] = [\n",
+		runtime.Version(), unicode.Version, len(titles)*3)
+	for _, item := range titles {
+		fmt.Fprintf(&table, "    %d, %d, %d,\n", item.first, item.last, item.delta)
+	}
+	table.WriteString("];\n")
 	fmt.Fprintf(&table, "\n// Go %s Unicode decimal-digit data (Unicode %s).\nlet UNICODE_DIGIT_RANGES: i64[%d] = [\n",
 		runtime.Version(), unicode.Version, len(digits)*2)
 	for _, item := range digits {
@@ -104,8 +125,8 @@ func main() {
 	if err = os.Rename(temporaryPath, outputPath); err != nil {
 		fatal(err)
 	}
-	fmt.Printf("Updated %s with %d Unicode case ranges and %d digit ranges using Go %s (Unicode %s)\n",
-		outputPath, len(ranges), len(digits), runtime.Version(), unicode.Version)
+	fmt.Printf("Updated %s with %d Unicode case ranges, %d titlecase exceptions, and %d digit ranges using Go %s (Unicode %s)\n",
+		outputPath, len(ranges), len(titles), len(digits), runtime.Version(), unicode.Version)
 }
 
 func fatal(err error) {

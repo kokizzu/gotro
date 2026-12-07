@@ -175,6 +175,12 @@ func TestBasicStringHelpers(t *testing.T) {
 	if ToTitle("hello world") != "Hello World" {
 		t.Fatalf("ToTitle mismatch")
 	}
+	if ToTitle("ÜBER CODE") != "Über Code" {
+		t.Fatalf("ToTitle Unicode case mismatch")
+	}
+	if ToTitle("ÜBER\u00A0CODE") != "Über\u00A0Code" {
+		t.Fatalf("ToTitle Unicode whitespace mismatch")
+	}
 	if If(true, "x") != "x" || If(false, "x") != "" {
 		t.Fatalf("If mismatch")
 	}

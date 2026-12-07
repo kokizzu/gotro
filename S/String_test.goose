@@ -152,6 +152,8 @@ fn main() {
     assert(S::FirstIsLower("goose") && !S::FirstIsLower("Goose"));
     assert(S::ToTitle("disa dasi") == "Disa Dasi");
     assert(S::ToTitle("HELLO, WORLD!") == "Hello, World!");
+    assert(S::ToTitle("ÜBER CODE") == "Über Code");
+    assert(S::ToTitle("ÜBER CODE") == "Über Code");
     let password = S::RandomPassword(64);
     assert(password.len == 64);
     for byte in password {

@@ -1362,6 +1362,24 @@ let UNICODE_CASE_RANGES: i64[5392] = [
     125218, 125251, 0, -34,
 ];
 
+// Go go1.26.11 Unicode titlecase exceptions (Unicode 15.0.0).
+let UNICODE_TITLE_RANGES: i64[42] = [
+    452, 452, 1,
+    453, 453, 0,
+    454, 454, -1,
+    455, 455, 1,
+    456, 456, 0,
+    457, 457, -1,
+    458, 458, 1,
+    459, 459, 0,
+    460, 460, -1,
+    497, 497, 1,
+    498, 498, 0,
+    499, 499, -1,
+    4304, 4346, 0,
+    4349, 4351, 0,
+];
+
 // Go go1.26.11 Unicode decimal-digit data (Unicode 15.0.0).
 let UNICODE_DIGIT_RANGES: i64[128] = [
     48, 57,
@@ -1735,8 +1753,6 @@ fn Equals(left: u8[:], right: u8[:]) -> bool {
 }
 
 fn unicode_case_mapping(codepoint: i64) -> i64, i64 {
-    if codepoint >= 'A' && codepoint <= 'Z' { return codepoint + 32, codepoint; }
-    if codepoint >= 'a' && codepoint <= 'z' { return codepoint, codepoint - 32; }
     var first = 0;
     var after = UNICODE_CASE_RANGES.len / 4;
     while first < after {
@@ -1750,6 +1766,21 @@ fn unicode_case_mapping(codepoint: i64) -> i64, i64 {
         }
     }
     return codepoint, codepoint;
+}
+
+fn unicode_title_mapping(codepoint: i64) -> i64 {
+    let _, uppercase = unicode_case_mapping(codepoint);
+    var first = 0;
+    var after = UNICODE_TITLE_RANGES.len / 3;
+    while first < after {
+        let middle = (first + after) / 2;
+        let start = UNICODE_TITLE_RANGES[middle * 3];
+        let end = UNICODE_TITLE_RANGES[middle * 3 + 1];
+        if codepoint < start { after = middle; }
+        else if codepoint > end { first = middle + 1; }
+        else { return codepoint + UNICODE_TITLE_RANGES[middle * 3 + 2]; }
+    }
+    return uppercase;
 }
 
 fn unicode_is_digit(codepoint: i64) -> bool {
@@ -3695,17 +3726,19 @@ fn FirstIsLower(value: u8[:]) -> bool {
 fn ToTitle(value: u8[:]) -> u8[>..] {
     var result: u8[>..] = [];
     var capitalize = true;
-    for byte in value {
-        if is_ascii_space(byte) { result.push(byte); capitalize = true; }
-        else if byte >= 'A' && byte <= 'Z' {
-            if capitalize { result.push(byte); }
-            else { result.push(byte + ('a' - 'A')); }
+    var offset = 0;
+    while offset < value.len {
+        let codepoint, length = unicode_case_decode_rune(value, offset);
+        if unicode_is_space(codepoint) {
+            result.append(value[offset..offset + length]);
+            capitalize = true;
+        } else {
+            let lower, _ = unicode_case_mapping(codepoint);
+            let title = unicode_title_mapping(codepoint);
+            push_utf8(result, if capitalize { title } else { lower });
             capitalize = false;
-        } else if byte >= 'a' && byte <= 'z' {
-            if capitalize { result.push(byte - ('a' - 'A')); }
-            else { result.push(byte); }
-            capitalize = false;
-        } else { result.push(byte); }
+        }
+        offset += length;
     }
     return result;
 }
