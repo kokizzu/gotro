@@ -1336,6 +1336,8 @@ fn clickhouse_native_array_json_element_type(column_type: const u8[:]) -> const 
         || effective_element == "UInt8" || effective_element == "UInt16" || effective_element == "UInt32" || effective_element == "UInt64"
         || effective_element == "Bool" || effective_element == "Float32" || effective_element == "Float64"
         || effective_element == "String" { return element_type; }
+    let _, decimal_width = clickhouse_native_decimal_layout(effective_element);
+    if decimal_width > 0 { return element_type; }
     if clickhouse_native_fixed_string_width(effective_element) > 0 { return element_type; }
     return "";
 }
@@ -1366,6 +1368,8 @@ fn clickhouse_native_map_json_types(column_type: const u8[:]) -> const u8[:], co
         || effective_value == "UInt8" || effective_value == "UInt16" || effective_value == "UInt32" || effective_value == "UInt64"
         || effective_value == "Bool" || effective_value == "Float32" || effective_value == "Float64"
         || effective_value == "String" { return key_type, value_type; }
+    let _, decimal_width = clickhouse_native_decimal_layout(effective_value);
+    if decimal_width > 0 { return key_type, value_type; }
     if clickhouse_native_fixed_string_width(effective_value) > 0 { return key_type, value_type; }
     return "", "";
 }
@@ -1466,6 +1470,29 @@ fn clickhouse_native_big_decimal_text(value: const u8[:]) -> u8[>..], bool {
     while digit >= 0 {
         output.push(digits[digit]);
         digit -= 1;
+    }
+    return output, true;
+}
+
+fn clickhouse_native_decimal_json_text(coefficient: const u8[:], scale: i64) -> u8[>..], bool {
+    if coefficient.len == 0 || scale < 0 || scale > 76 { return [], false; }
+    let negative = coefficient[0] == '-';
+    let digits = if negative { coefficient[1..] } else { coefficient };
+    if digits.len == 0 { return [], false; }
+
+    var output: u8[>..] = [];
+    if negative { output.push('-'); }
+    if scale == 0 {
+        output.append(digits);
+    } else if scale >= digits.len {
+        output.append("0.");
+        for _ in 0..(scale - digits.len) { output.push('0'); }
+        output.append(digits);
+    } else {
+        let decimal_position = digits.len - scale;
+        output.append(digits[..decimal_position]);
+        output.push('.');
+        output.append(digits[decimal_position..]);
     }
     return output, true;
 }
@@ -1695,9 +1722,9 @@ fn ClickHouseNativeResultString(result: ClickHouseNativeResult&, column: i64, ro
 }
 
 // ClickHouseNativeResultJson returns supported Array and Map values as compact
-// JSON. Array elements and Map values may be integers, booleans, strings, or
-// FixedString; Map keys may be String or FixedString. Nullable elements/values
-// are preserved as null.
+// JSON. Array elements and Map values may be integers, booleans, floats,
+// decimals, strings, or FixedString; Map keys may be String or FixedString.
+// Nullable elements/values are preserved as null and decimal scale is retained.
 fn ClickHouseNativeResultJson(result: ClickHouseNativeResult&, column: i64, row: i64) -> const u8[:], bool {
     let cell, found = clickhouse_native_result_cell(result, column, row);
     if !found || cell.kind != ClickHouseNativeCellJson { return "", false; }
@@ -2149,10 +2176,27 @@ fn clickhouse_native_read_array_json_value(
 
     let bytes, read_code = clickhouse_native_read_exact(client, width);
     if read_code != 0 { return false; }
+    let decimal_scale, decimal_width = clickhouse_native_decimal_layout(effective_type);
+    if decimal_width > 8 {
+        if decimal_width != width { return false; }
+        let coefficient, coefficient_ok = clickhouse_native_big_decimal_text(bytes);
+        if !coefficient_ok { return false; }
+        let decimal_value, decimal_ok = clickhouse_native_decimal_json_text(coefficient, decimal_scale);
+        if !decimal_ok { return false; }
+        output.append(decimal_value);
+        return true;
+    }
     let raw, raw_ok = clickhouse_native_little_endian(bytes, 0, width);
     if !raw_ok { return false; }
     if kind == ClickHouseNativeCellSigned {
-        json::format_int(output, clickhouse_native_sign_extend(raw, width));
+        let signed_value = clickhouse_native_sign_extend(raw, width);
+        if decimal_width > 0 {
+            let decimal_value, decimal_ok = clickhouse_native_decimal_json_text(str(signed_value), decimal_scale);
+            if !decimal_ok { return false; }
+            output.append(decimal_value);
+        } else {
+            json::format_int(output, signed_value);
+        }
     } else if kind == ClickHouseNativeCellUnsigned {
         format_uint(output, raw);
     } else if kind == ClickHouseNativeCellBool {

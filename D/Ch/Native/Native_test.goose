@@ -193,11 +193,19 @@ fn main() {
     let float32_array_kind, float32_array_width = Native::clickhouse_native_cell_layout("Array(Float32)");
     let float64_array_kind, float64_array_width = Native::clickhouse_native_cell_layout("Array(Float64)");
     let nullable_float_array_kind, nullable_float_array_width = Native::clickhouse_native_cell_layout("Array(Nullable(Float64))");
+    let decimal32_array_kind, decimal32_array_width = Native::clickhouse_native_cell_layout("Array(Decimal32(2))");
+    let decimal64_array_kind, decimal64_array_width = Native::clickhouse_native_cell_layout("Array(Decimal64(4))");
+    let decimal128_array_kind, decimal128_array_width = Native::clickhouse_native_cell_layout("Array(Decimal128(4))");
+    let decimal256_array_kind, decimal256_array_width = Native::clickhouse_native_cell_layout("Array(Decimal256(6))");
     let unsupported_tuple_array_kind, unsupported_tuple_array_width = Native::clickhouse_native_cell_layout("Array(Tuple(Int32, String))");
     let integer_map_kind, integer_map_width = Native::clickhouse_native_cell_layout("Map(String, Int32)");
     let nullable_string_map_kind, nullable_string_map_width = Native::clickhouse_native_cell_layout("Map(String, Nullable(String))");
     let float32_map_kind, float32_map_width = Native::clickhouse_native_cell_layout("Map(String, Float32)");
     let nullable_float_map_kind, nullable_float_map_width = Native::clickhouse_native_cell_layout("Map(String, Nullable(Float64))");
+    let decimal32_map_kind, decimal32_map_width = Native::clickhouse_native_cell_layout("Map(String, Decimal32(2))");
+    let decimal64_map_kind, decimal64_map_width = Native::clickhouse_native_cell_layout("Map(String, Decimal64(4))");
+    let decimal128_map_kind, decimal128_map_width = Native::clickhouse_native_cell_layout("Map(String, Decimal128(4))");
+    let decimal256_map_kind, decimal256_map_width = Native::clickhouse_native_cell_layout("Map(String, Nullable(Decimal256(6)))");
     let fixed_key_map_kind, fixed_key_map_width = Native::clickhouse_native_cell_layout("Map(FixedString(4), String)");
     let unsupported_key_map_kind, unsupported_key_map_width = Native::clickhouse_native_cell_layout("Map(Int32, String)");
     let unsupported_value_map_kind, unsupported_value_map_width = Native::clickhouse_native_cell_layout("Map(String, Tuple(Int32, String))");
@@ -206,11 +214,19 @@ fn main() {
     assert(float32_array_kind == Native::ClickHouseNativeCellJson && float32_array_width == 0);
     assert(float64_array_kind == Native::ClickHouseNativeCellJson && float64_array_width == 0);
     assert(nullable_float_array_kind == Native::ClickHouseNativeCellJson && nullable_float_array_width == 0);
+    assert(decimal32_array_kind == Native::ClickHouseNativeCellJson && decimal32_array_width == 0);
+    assert(decimal64_array_kind == Native::ClickHouseNativeCellJson && decimal64_array_width == 0);
+    assert(decimal128_array_kind == Native::ClickHouseNativeCellJson && decimal128_array_width == 0);
+    assert(decimal256_array_kind == Native::ClickHouseNativeCellJson && decimal256_array_width == 0);
     assert(unsupported_tuple_array_kind == 0 && unsupported_tuple_array_width == 0);
     assert(integer_map_kind == Native::ClickHouseNativeCellJson && integer_map_width == 0);
     assert(nullable_string_map_kind == Native::ClickHouseNativeCellJson && nullable_string_map_width == 0);
     assert(float32_map_kind == Native::ClickHouseNativeCellJson && float32_map_width == 0);
     assert(nullable_float_map_kind == Native::ClickHouseNativeCellJson && nullable_float_map_width == 0);
+    assert(decimal32_map_kind == Native::ClickHouseNativeCellJson && decimal32_map_width == 0);
+    assert(decimal64_map_kind == Native::ClickHouseNativeCellJson && decimal64_map_width == 0);
+    assert(decimal128_map_kind == Native::ClickHouseNativeCellJson && decimal128_map_width == 0);
+    assert(decimal256_map_kind == Native::ClickHouseNativeCellJson && decimal256_map_width == 0);
     assert(fixed_key_map_kind == Native::ClickHouseNativeCellJson && fixed_key_map_width == 0);
     assert(unsupported_key_map_kind == 0 && unsupported_key_map_width == 0);
     assert(unsupported_value_map_kind == 0 && unsupported_value_map_width == 0);
@@ -337,6 +353,14 @@ fn main() {
     let coeff_negative_one_text, coeff_negative_one_ok = Native::clickhouse_native_big_decimal_text(coeff_negative_one);
     assert(coeff_42_ok && coeff_42_text == "42");
     assert(coeff_negative_one_ok && coeff_negative_one_text == "-1");
+    let decimal_positive_text, decimal_positive_ok = Native::clickhouse_native_decimal_json_text("12345", 2);
+    let decimal_small_text, decimal_small_ok = Native::clickhouse_native_decimal_json_text("7", 2);
+    let decimal_negative_text, decimal_negative_ok = Native::clickhouse_native_decimal_json_text("-123", 4);
+    let decimal_zero_text, decimal_zero_ok = Native::clickhouse_native_decimal_json_text("0", 3);
+    assert(decimal_positive_ok && decimal_positive_text == "123.45");
+    assert(decimal_small_ok && decimal_small_text == "0.07");
+    assert(decimal_negative_ok && decimal_negative_text == "-0.0123");
+    assert(decimal_zero_ok && decimal_zero_text == "0.000");
 
     var settings: Native::ClickHouseNativeSetting[>..] = [
         Native::ClickHouseNativeSetting { key: "max_execution_time", value: "60", important: true, custom: false },

@@ -28,7 +28,7 @@ fn main() {
     let query_error = Native::ClickHouseNativeQuery(client, "SELECT id, name FROM test", result);
     assert(query_error.code == 0);
     assert(result.rows == 2);
-    assert(Native::ClickHouseNativeResultColumnCount(result) == 30);
+    assert(Native::ClickHouseNativeResultColumnCount(result) == 32);
     assert(Native::ClickHouseNativeResultColumnName(result, 0) == "id");
     assert(Native::ClickHouseNativeResultColumnType(result, 0) == "UInt64");
     assert(Native::ClickHouseNativeResultColumnName(result, 1) == "name");
@@ -89,6 +89,10 @@ fn main() {
     assert(Native::ClickHouseNativeResultColumnType(result, 28) == "Map(String, Float32)");
     assert(Native::ClickHouseNativeResultColumnName(result, 29) == "optional_float64_by_key");
     assert(Native::ClickHouseNativeResultColumnType(result, 29) == "Map(String, Nullable(Float64))");
+    assert(Native::ClickHouseNativeResultColumnName(result, 30) == "decimal_amounts");
+    assert(Native::ClickHouseNativeResultColumnType(result, 30) == "Array(Decimal32(2))");
+    assert(Native::ClickHouseNativeResultColumnName(result, 31) == "optional_huge_amounts");
+    assert(Native::ClickHouseNativeResultColumnType(result, 31) == "Map(String, Nullable(Decimal256(6)))");
 
     let first_id, first_id_ok = Native::ClickHouseNativeResultUInt64(result, 0, 0);
     let second_id, second_id_ok = Native::ClickHouseNativeResultUInt64(result, 0, 1);
@@ -113,6 +117,9 @@ fn main() {
     let first_optional_float64_values, first_optional_float64_values_ok = Native::ClickHouseNativeResultJson(result, 27, 0);
     let first_float32_by_key, first_float32_by_key_ok = Native::ClickHouseNativeResultJson(result, 28, 0);
     let first_optional_float64_by_key, first_optional_float64_by_key_ok = Native::ClickHouseNativeResultJson(result, 29, 0);
+    let first_decimal_amounts, first_decimal_amounts_ok = Native::ClickHouseNativeResultJson(result, 30, 0);
+    let second_decimal_amounts, second_decimal_amounts_ok = Native::ClickHouseNativeResultJson(result, 30, 1);
+    let first_optional_huge_amounts, first_optional_huge_amounts_ok = Native::ClickHouseNativeResultJson(result, 31, 0);
     let _, wrong_numbers_type_ok = Native::ClickHouseNativeResultJson(result, 0, 0);
     assert(first_numbers_ok && first_numbers == "[-7,null,8]");
     assert(second_numbers_ok && second_numbers == "[]");
@@ -131,6 +138,9 @@ fn main() {
     assert(first_optional_float64_values_ok && first_optional_float64_values == "[1.5,null,-0.5]");
     assert(first_float32_by_key_ok && first_float32_by_key == "{\"half\":-0.125,\"million\":1000000.0}");
     assert(first_optional_float64_by_key_ok && first_optional_float64_by_key == "{\"yes\":1.25,\"nil\":null}");
+    assert(first_decimal_amounts_ok && first_decimal_amounts == "[-123.45,0.07]");
+    assert(second_decimal_amounts_ok && second_decimal_amounts == "[]");
+    assert(first_optional_huge_amounts_ok && first_optional_huge_amounts == "{\"max\":1234567890123456789012345678901234567890123456789012345678901234.567890,\"nil\":null}");
     let first_delta, first_delta_ok = Native::ClickHouseNativeResultInt64(result, 2, 0);
     let second_delta, second_delta_ok = Native::ClickHouseNativeResultInt64(result, 2, 1);
     assert(first_delta_ok && first_delta == -5 && second_delta_ok && second_delta == 123);

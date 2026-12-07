@@ -47,8 +47,9 @@ compact JSON. Array elements and Map values may be signed or unsigned integers,
 booleans, `Float32`, `Float64`, `String`, or `FixedString`; `Array(Nullable(T))`
 and `Map(K, Nullable(T))` preserve null values. Map keys (`K`) may be `String`
 or `FixedString`. Non-finite floats are rejected because JSON has no NaN or
-infinity values. Nested arrays, tuples, map values that are themselves complex
-types, and decimal arrays/maps are not supported yet.
+infinity values. Decimal array elements and map values are emitted as exact
+decimal JSON numbers with their declared scale. Nested arrays, tuples, and map
+values that are themselves complex types are not supported yet.
 
 Native query options support strings, signed and unsigned integer parameters
 from 8 through 64 bits, `Bool`, `Float32`, `Float64`, UTC
