@@ -28,7 +28,7 @@ fn main() {
     let query_error = Native::ClickHouseNativeQuery(client, "SELECT id, name FROM test", result);
     assert(query_error.code == 0);
     assert(result.rows == 2);
-    assert(Native::ClickHouseNativeResultColumnCount(result) == 45);
+    assert(Native::ClickHouseNativeResultColumnCount(result) == 48);
     assert(Native::ClickHouseNativeResultColumnName(result, 0) == "id");
     assert(Native::ClickHouseNativeResultColumnType(result, 0) == "UInt64");
     assert(Native::ClickHouseNativeResultColumnName(result, 1) == "name");
@@ -119,6 +119,12 @@ fn main() {
     assert(Native::ClickHouseNativeResultColumnType(result, 43) == "Array(Nullable(UUID))");
     assert(Native::ClickHouseNativeResultColumnName(result, 44) == "uuid_map");
     assert(Native::ClickHouseNativeResultColumnType(result, 44) == "Map(UUID, Nullable(UUID))");
+    assert(Native::ClickHouseNativeResultColumnName(result, 45) == "tuple_value");
+    assert(Native::ClickHouseNativeResultColumnType(result, 45) == "Tuple(Int32, String)");
+    assert(Native::ClickHouseNativeResultColumnName(result, 46) == "named_tuple_value");
+    assert(Native::ClickHouseNativeResultColumnType(result, 46) == "Tuple(`delta-id` Int32, label String)");
+    assert(Native::ClickHouseNativeResultColumnName(result, 47) == "nullable_tuple_value");
+    assert(Native::ClickHouseNativeResultColumnType(result, 47) == "Tuple(Int32, Nullable(String))");
 
     let first_id, first_id_ok = Native::ClickHouseNativeResultUInt64(result, 0, 0);
     let second_id, second_id_ok = Native::ClickHouseNativeResultUInt64(result, 0, 1);
@@ -172,6 +178,12 @@ fn main() {
     let second_nullable_uuids, second_nullable_uuids_ok = Native::ClickHouseNativeResultJson(result, 43, 1);
     let first_uuid_map, first_uuid_map_ok = Native::ClickHouseNativeResultJson(result, 44, 0);
     let second_uuid_map, second_uuid_map_ok = Native::ClickHouseNativeResultJson(result, 44, 1);
+    let first_tuple, first_tuple_ok = Native::ClickHouseNativeResultJson(result, 45, 0);
+    let second_tuple, second_tuple_ok = Native::ClickHouseNativeResultJson(result, 45, 1);
+    let first_named_tuple, first_named_tuple_ok = Native::ClickHouseNativeResultJson(result, 46, 0);
+    let second_named_tuple, second_named_tuple_ok = Native::ClickHouseNativeResultJson(result, 46, 1);
+    let first_nullable_tuple, first_nullable_tuple_ok = Native::ClickHouseNativeResultJson(result, 47, 0);
+    let second_nullable_tuple, second_nullable_tuple_ok = Native::ClickHouseNativeResultJson(result, 47, 1);
     let _, wrong_numbers_type_ok = Native::ClickHouseNativeResultJson(result, 0, 0);
     assert(first_numbers_ok && first_numbers == "[-7,null,8]");
     assert(second_numbers_ok && second_numbers == "[]");
@@ -219,6 +231,12 @@ fn main() {
     assert(second_nullable_uuids_ok && second_nullable_uuids == "[]");
     assert(first_uuid_map_ok && first_uuid_map == "{\"00112233-4455-6677-8899-aabbccddeeff\":\"ffeeddcc-bbaa-9988-7766-554433221100\",\"ffeeddcc-bbaa-9988-7766-554433221100\":null}");
     assert(second_uuid_map_ok && second_uuid_map == "{}");
+    assert(first_tuple_ok && first_tuple == "[-7,\"first\"]");
+    assert(second_tuple_ok && second_tuple == "[1,\"second\"]");
+    assert(first_named_tuple_ok && first_named_tuple == "{\"delta-id\":-7,\"label\":\"first\"}");
+    assert(second_named_tuple_ok && second_named_tuple == "{\"delta-id\":1,\"label\":\"second\"}");
+    assert(first_nullable_tuple_ok && first_nullable_tuple == "[-7,null]");
+    assert(second_nullable_tuple_ok && second_nullable_tuple == "[1,\"present\"]");
     let first_delta, first_delta_ok = Native::ClickHouseNativeResultInt64(result, 2, 0);
     let second_delta, second_delta_ok = Native::ClickHouseNativeResultInt64(result, 2, 1);
     assert(first_delta_ok && first_delta == -5 && second_delta_ok && second_delta == 123);

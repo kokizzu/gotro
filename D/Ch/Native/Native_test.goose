@@ -219,6 +219,11 @@ fn main() {
     let decimal128_array_kind, decimal128_array_width = Native::clickhouse_native_cell_layout("Array(Decimal128(4))");
     let decimal256_array_kind, decimal256_array_width = Native::clickhouse_native_cell_layout("Array(Decimal256(6))");
     let unsupported_tuple_array_kind, unsupported_tuple_array_width = Native::clickhouse_native_cell_layout("Array(Tuple(Int32, String))");
+    let tuple_kind, tuple_width = Native::clickhouse_native_cell_layout("Tuple(Int32, String)");
+    let named_tuple_kind, named_tuple_width = Native::clickhouse_native_cell_layout("Tuple(`delta-id` Int32, label String)");
+    let nullable_tuple_kind, nullable_tuple_width = Native::clickhouse_native_cell_layout("Tuple(Int32, Nullable(String))");
+    let mixed_tuple_kind, mixed_tuple_width = Native::clickhouse_native_cell_layout("Tuple(delta Int32, String)");
+    let nested_tuple_kind, nested_tuple_width = Native::clickhouse_native_cell_layout("Tuple(items Array(Int32))");
     let integer_map_kind, integer_map_width = Native::clickhouse_native_cell_layout("Map(String, Int32)");
     let uuid_kind, uuid_width = Native::clickhouse_native_cell_layout("UUID");
     let uuid_array_kind, uuid_array_width = Native::clickhouse_native_cell_layout("Array(Nullable(UUID))");
@@ -258,6 +263,11 @@ fn main() {
     assert(decimal128_array_kind == Native::ClickHouseNativeCellJson && decimal128_array_width == 0);
     assert(decimal256_array_kind == Native::ClickHouseNativeCellJson && decimal256_array_width == 0);
     assert(unsupported_tuple_array_kind == 0 && unsupported_tuple_array_width == 0);
+    assert(tuple_kind == Native::ClickHouseNativeCellJson && tuple_width == 0);
+    assert(named_tuple_kind == Native::ClickHouseNativeCellJson && named_tuple_width == 0);
+    assert(nullable_tuple_kind == Native::ClickHouseNativeCellJson && nullable_tuple_width == 0);
+    assert(mixed_tuple_kind == 0 && mixed_tuple_width == 0);
+    assert(nested_tuple_kind == 0 && nested_tuple_width == 0);
     assert(integer_map_kind == Native::ClickHouseNativeCellJson && integer_map_width == 0);
     assert(nullable_string_map_kind == Native::ClickHouseNativeCellJson && nullable_string_map_width == 0);
     assert(float32_map_kind == Native::ClickHouseNativeCellJson && float32_map_width == 0);
