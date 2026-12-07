@@ -127,13 +127,13 @@ func (sess RedisSession) SetMSS(key string, val M.SS) {
 }
 
 func (sess RedisSession) Lpush(key string, val string) {
-	sess.Pool.Do(context.Background(), sess.Pool.B().Lpush().Key(key).Element(val).Build())
+	sess.Pool.Do(context.Background(), sess.Pool.B().Lpush().Key(sess.Prefix+key).Element(val).Build())
 }
 func (sess RedisSession) Rpush(key string, val string) {
-	sess.Pool.Do(context.Background(), sess.Pool.B().Rpush().Key(key).Element(val).Build())
+	sess.Pool.Do(context.Background(), sess.Pool.B().Rpush().Key(sess.Prefix+key).Element(val).Build())
 }
 func (sess RedisSession) Lrange(key string, start, end int64) []string {
-	res, err := sess.Pool.Do(context.Background(), sess.Pool.B().Lrange().Key(key).Start(start).Stop(end).Build()).ToArray()
+	res, err := sess.Pool.Do(context.Background(), sess.Pool.B().Lrange().Key(sess.Prefix+key).Start(start).Stop(end).Build()).ToArray()
 	if err != nil {
 		return []string{}
 	}

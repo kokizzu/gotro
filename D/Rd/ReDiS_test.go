@@ -1,6 +1,7 @@
 package Rd
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"os"
@@ -98,4 +99,26 @@ func TestBasic_Operation(t *testing.T) {
 		rds.SetInt(key1, val2)
 		must.Equal(val2, rds.GetInt(key1))
 	})
+}
+
+func TestListOperationsRespectPrefix(t *testing.T) {
+	const key = `list-prefix-parity`
+	rds := RedisSession{Pool: redisConn, Prefix: `gotro-test:`}
+	ctx := context.Background()
+	_ = redisConn.Do(ctx, redisConn.B().Del().Key(key, rds.Prefix+key).Build()).Error()
+	defer func() {
+		_ = redisConn.Do(ctx, redisConn.B().Del().Key(key, rds.Prefix+key).Build()).Error()
+	}()
+
+	rds.Lpush(key, `left`)
+	rds.Rpush(key, `right`)
+
+	prefixed, err := redisConn.Do(ctx, redisConn.B().Lrange().Key(rds.Prefix+key).Start(0).Stop(-1).Build()).ToArray()
+	assert.NoError(t, err)
+	assert.Len(t, prefixed, 2)
+	assert.Equal(t, []string{`left`, `right`}, rds.Lrange(key, 0, -1))
+
+	unprefixed, err := redisConn.Do(ctx, redisConn.B().Lrange().Key(key).Start(0).Stop(-1).Build()).ToArray()
+	assert.NoError(t, err)
+	assert.Empty(t, unprefixed)
 }
