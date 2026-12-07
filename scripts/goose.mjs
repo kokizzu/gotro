@@ -248,6 +248,10 @@ async function runRedisIntegration() {
     ['SET', 'ns:integer', '123'],
     ['SET', 'ns:map', '{"a":"one"}'],
     ['GET', 'ns:map'],
+    ['SET', 'ns:numeric_map', '{"count":42}'],
+    ['GET', 'ns:numeric_map'],
+    ['SETEX', 'ns:flag_map', '30', '{"active":true}'],
+    ['GET', 'ns:flag_map'],
     ['DEL', 'ns:value'],
     ['GET', 'ns:drop'],
     ['AUTH', 'test-pass'],
@@ -259,7 +263,9 @@ async function runRedisIntegration() {
     ':42\r\n', ':-2\r\n', ':-2\r\n', ':1\r\n', ':2\r\n',
     '*2\r\n$3\r\none\r\n$3\r\ntwo\r\n', '-ERR test list error\r\n',
     '$-1\r\n', '+OK\r\n',
-    '+OK\r\n', '+OK\r\n', '$11\r\n{"a":"one"}\r\n', ':1\r\n',
+    '+OK\r\n', '+OK\r\n', '$11\r\n{"a":"one"}\r\n',
+    '+OK\r\n', '$12\r\n{"count":42}\r\n',
+    '+OK\r\n', '$15\r\n{"active":true}\r\n', ':1\r\n',
     null, '+OK\r\n', '+OK\r\n', '+OK\r\n',
   ].map((value) => value === null ? null : Buffer.from(value));
   const sockets = new Set();

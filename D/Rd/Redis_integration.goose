@@ -55,6 +55,18 @@ fn main() {
     let map_value = decoded_map.get("a");
     assert(map_value && map_value == "one");
 
+    var numeric_map = dictionary<const u8[:], i64> {};
+    numeric_map.insert("count", 42);
+    assert(Rd::RedisSetMap(session, "numeric_map", numeric_map).code == 0);
+    let numeric_json, numeric_error = Rd::RedisGetStr(session, "numeric_map");
+    assert(numeric_error.code == 0 && numeric_json == "{\"count\":42}");
+
+    var flag_map = dictionary<const u8[:], bool> {};
+    flag_map.insert("active", true);
+    assert(Rd::RedisFadeMap(session, "flag_map", flag_map, 30).code == 0);
+    let flag_json, flag_error = Rd::RedisGetStr(session, "flag_map");
+    assert(flag_error.code == 0 && flag_json == "{\"active\":true}");
+
     assert(Rd::RedisDel(session, "value").code == 0);
 
     let _, dropped_error = Rd::RedisGetStr(session, "drop");

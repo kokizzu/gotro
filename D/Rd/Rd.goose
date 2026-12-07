@@ -298,6 +298,12 @@ fn RedisFadeInt(session: RedisSession&, key: const u8[:], value: i64, seconds: i
     return RedisFadeStr(session, key, text, seconds);
 }
 
+// RedisFadeMap stores a JSON-encoded homogeneous primitive map with a TTL.
+// Supported key/value pairs are the same typed dictionaries accepted by M::ToJson.
+fn RedisFadeMap<V>(session: RedisSession&, key: const u8[:], value: dictionary<const u8[:], V>&, seconds: i64) -> http::Error {
+    return RedisFadeStr(session, key, M::ToJson(value), seconds);
+}
+
 fn RedisGetStr(session: RedisSession&, key: const u8[:]) -> u8[>..], http::Error {
     let full_key = RedisKey(session, key);
     var args: const u8[:][>..] = ["GET", full_key];
@@ -358,6 +364,12 @@ fn RedisSetInt(session: RedisSession&, key: const u8[:], value: i64) -> http::Er
 }
 
 fn RedisSetMSS(session: RedisSession&, key: const u8[:], value: dictionary<const u8[:], const u8[:]>&) -> http::Error {
+    return RedisSetStr(session, key, M::ToJson(value));
+}
+
+// RedisSetMap stores a JSON-encoded homogeneous primitive map. Supported
+// key/value pairs are the same typed dictionaries accepted by M::ToJson.
+fn RedisSetMap<V>(session: RedisSession&, key: const u8[:], value: dictionary<const u8[:], V>&) -> http::Error {
     return RedisSetStr(session, key, M::ToJson(value));
 }
 
