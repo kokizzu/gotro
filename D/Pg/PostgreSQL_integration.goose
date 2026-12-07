@@ -415,6 +415,15 @@ fn main() {
     assert(rollback_errors.len == 0 && !Pg::InTransaction(adapter));
     Pg::Close(adapter);
 
+    let require_url = str("postgres://gotro@127.0.0.1:", port, "/gotro?sslmode=require");
+    let require_errors = Pg::Connect(adapter, require_url, 2000);
+    assert(require_errors.len > 0);
+    Pg::Close(adapter);
+    let prefer_url = str("postgres://gotro@127.0.0.1:", port, "/gotro?sslmode=prefer");
+    let prefer_errors = Pg::Connect(adapter, prefer_url, 2000);
+    assert(prefer_errors.len == 0);
+    Pg::Close(adapter);
+
     var tls_port_text: u8[>..] = [];
     assert(env("GOTRO_PG_TLS_TEST_PORT", tls_port_text));
     var tls_port: i64 = 0;
@@ -429,6 +438,12 @@ fn main() {
     let tls_connect_errors = Pg::Connect(adapter, tls_url, 2000);
     assert(tls_connect_errors.len == 0);
     Pg::Close(adapter);
+    let prefer_tls_url = str("postgres://gotro@127.0.0.1:", tls_port, "/gotro?sslmode=prefer&sslrootcert=", tls_ca_path);
+    let prefer_tls_errors = Pg::Connect(adapter, prefer_tls_url, 2000);
+    assert(prefer_tls_errors.len == 0);
+    Pg::Close(adapter);
     print("Gotro Goose PostgreSQL local peer integration test: ok");
     print("Gotro Goose PostgreSQL TLS peer integration test: ok");
+    print("Gotro Goose PostgreSQL sslmode=prefer fallback integration test: ok");
+    print("Gotro Goose PostgreSQL sslmode=prefer TLS integration test: ok");
 }

@@ -135,7 +135,7 @@ struct Transport {
 // parse_connection_url removes sslmode before handing the URL to
 // goose-postgres, which currently rejects TLS modes itself. sslrootcert is
 // retained for the adapter and decoded as a URL path.
-fn parse_connection_url(url: const u8[:]) -> u8[>..], bool, u8[>..], bool {
+fn parse_connection_url(url: const u8[:]) -> u8[>..], bool, bool, u8[>..], bool {
     let query_start = find(url, "?");
     let base_end = if query_start < 0 { url.len } else { query_start };
     let base = url[..base_end];
@@ -160,8 +160,11 @@ fn parse_connection_url(url: const u8[:]) -> u8[>..], bool, u8[>..], bool {
     };
 
     var tls_required = false;
-    if ssl_mode == "" || ssl_mode == "disable" || ssl_mode == "allow" || ssl_mode == "prefer" {
+    var tls_prefer = false;
+    if ssl_mode == "" || ssl_mode == "disable" || ssl_mode == "allow" {
         tls_required = false;
+    } else if ssl_mode == "prefer" {
+        tls_prefer = true;
     } else if ssl_mode == "require" || ssl_mode == "verify-ca" || ssl_mode == "verify-full" {
         tls_required = true;
     } else {
@@ -174,16 +177,17 @@ fn parse_connection_url(url: const u8[:]) -> u8[>..], bool, u8[>..], bool {
         connect_url.push('?');
         connect_url.append(kept_query);
     }
-    return connect_url, tls_required && url_valid, ca_path, url_valid;
+    return connect_url, tls_required && url_valid, tls_prefer && url_valid, ca_path, url_valid;
 }
 
 // Connect opens a postgres:// URL and returns SQLSTATE errors from the driver.
 // TLS modes use goose-tls with system roots unless sslrootcert names a PEM CA
-// file. Hostname verification remains enabled for every TLS mode.
+// file. Hostname verification remains enabled. sslmode=prefer falls back only
+// when the server explicitly answers N to SSLRequest, never after a TLS error.
 fn Connect(adapter: Adapter&, url: const u8[:], timeout_ms: i64) -> pg::Error[] {
     if adapter.connected { Close(adapter); }
     let errors = pg::run() {
-        let connect_url, tls_required, ca_path, url_ok = parse_connection_url(url);
+        let connect_url, tls_required, tls_prefer, ca_path, url_ok = parse_connection_url(url);
         guard url_ok else { pg::fail(pg::SQLCLIENT_UNABLE_TO_ESTABLISH_SQLCONNECTION, "invalid PostgreSQL URL or sslmode"); }
         let config, valid = pg::parse_url(connect_url);
         guard valid else { pg::fail(pg::SQLCLIENT_UNABLE_TO_ESTABLISH_SQLCONNECTION, "invalid PostgreSQL URL"); }
@@ -193,8 +197,19 @@ fn Connect(adapter: Adapter&, url: const u8[:], timeout_ms: i64) -> pg::Error[] 
         }
         adapter.db.t = Transport { socket: socket, timeout_ms: timeout_ms };
         adapter.connected = true;
-        if tls_required && !postgres_tls_start(adapter.db.t, config.host, ca_path) {
-            pg::fail(pg::SQLCLIENT_UNABLE_TO_ESTABLISH_SQLCONNECTION, adapter.db.t.last_error);
+        if tls_required || tls_prefer {
+            let tls_started, tls_refused = postgres_tls_start(adapter.db.t, config.host, ca_path);
+            if !tls_started {
+                if tls_prefer && tls_refused {
+                    if tls::ok(adapter.db.t.tls_ctx) {
+                        tls::free(adapter.db.t.tls_ctx);
+                        adapter.db.t.tls_ctx = tls::Context { .. };
+                    }
+                    adapter.db.t.last_error.clear();
+                } else {
+                    pg::fail(pg::SQLCLIENT_UNABLE_TO_ESTABLISH_SQLCONNECTION, adapter.db.t.last_error);
+                }
+            }
         }
         pg::connect(adapter.db, config);
     };
@@ -1624,24 +1639,24 @@ fn pg::close(transport: Pg::Transport&) {
     http::hangup(transport.socket);
 }
 
-fn postgres_tls_start(transport: Pg::Transport&, host: const u8[:], ca_path: const u8[:]) -> bool {
+fn postgres_tls_start(transport: Pg::Transport&, host: const u8[:], ca_path: const u8[:]) -> bool, bool {
     if ca_path.len > 0 {
         var ca_pem: u8[>..] = [];
         if !read_file(ca_path, ca_pem) {
             transport.last_error = str("PostgreSQL TLS CA file could not be read: ", ca_path);
-            return false;
+            return false, false;
         }
         let context, context_ok = tls::client_trusting(ca_pem, []);
         if !context_ok {
             transport.last_error = str("PostgreSQL TLS CA file is invalid: ", tls::error_text());
-            return false;
+            return false, false;
         }
         transport.tls_ctx = context;
     } else {
         let context, context_ok = tls::client([]);
         if !context_ok {
             transport.last_error = str("PostgreSQL TLS client initialization failed: ", tls::error_text());
-            return false;
+            return false, false;
         }
         transport.tls_ctx = context;
     }
@@ -1650,25 +1665,33 @@ fn postgres_tls_start(transport: Pg::Transport&, host: const u8[:], ca_path: con
     let send_error = http::send_all(transport.socket, ssl_request, transport.timeout_ms);
     if send_error.code != 0 {
         transport.last_error = str("PostgreSQL SSLRequest send failed: ", send_error.call);
-        return false;
+        return false, false;
     }
     var response: u8[1] = [0];
     let response_size = http::recv(transport.socket, response, transport.timeout_ms);
-    if response_size != 1 || response[0] != 'S' {
+    if response_size == 1 && response[0] == 'N' {
         transport.last_error = "PostgreSQL server refused TLS";
-        return false;
+        return false, true;
+    }
+    if response_size != 1 {
+        transport.last_error = "PostgreSQL SSLRequest response was not received";
+        return false, false;
+    }
+    if response[0] != 'S' {
+        transport.last_error = "PostgreSQL SSLRequest returned an invalid response";
+        return false, false;
     }
 
     transport.tls_conn = tls::connect(transport.tls_ctx, host);
     if !tls::ok(transport.tls_conn) {
         transport.last_error = str("PostgreSQL TLS connection initialization failed: ", tls::error_text());
-        return false;
+        return false, false;
     }
     if !postgres_tls_handshake(transport) {
         transport.last_error = str("PostgreSQL TLS handshake failed: ", tls::error_text());
-        return false;
+        return false, false;
     }
-    return true;
+    return true, false;
 }
 
 fn postgres_tls_handshake(transport: Pg::Transport&) -> bool {

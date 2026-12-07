@@ -35,15 +35,19 @@ fn main() {
     assert(config.password == "secret");
     assert(config.database == "gotro");
 
-    let plain_url, plain_tls, plain_ca, plain_url_ok = Pg::parse_connection_url(
+    let plain_url, plain_tls, plain_tls_prefer, plain_ca, plain_url_ok = Pg::parse_connection_url(
         "postgres://gotro@127.0.0.1/gotro?sslmode=disable&application_name=gotro-test");
-    assert(plain_url_ok && !plain_tls && plain_ca.len == 0);
+    assert(plain_url_ok && !plain_tls && !plain_tls_prefer && plain_ca.len == 0);
     assert(plain_url == "postgres://gotro@127.0.0.1/gotro?application_name=gotro-test");
-    let secure_url, secure_tls, secure_ca, secure_url_ok = Pg::parse_connection_url(
+    let secure_url, secure_tls, secure_tls_prefer, secure_ca, secure_url_ok = Pg::parse_connection_url(
         "postgres://gotro@127.0.0.1/gotro?sslmode=verify-full&sslrootcert=/tmp/root%20ca.pem&application_name=gotro-test");
-    assert(secure_url_ok && secure_tls && secure_ca == "/tmp/root ca.pem");
+    assert(secure_url_ok && secure_tls && !secure_tls_prefer && secure_ca == "/tmp/root ca.pem");
     assert(secure_url == "postgres://gotro@127.0.0.1/gotro?sslrootcert=/tmp/root%20ca.pem&application_name=gotro-test");
-    let _, _, _, invalid_sslmode_ok = Pg::parse_connection_url(
+    let prefer_url, prefer_tls_required, prefer_tls_prefer, prefer_ca, prefer_url_ok = Pg::parse_connection_url(
+        "postgres://gotro@127.0.0.1/gotro?sslmode=prefer&sslrootcert=/tmp/root%20ca.pem&application_name=gotro-test");
+    assert(prefer_url_ok && !prefer_tls_required && prefer_tls_prefer && prefer_ca == "/tmp/root ca.pem");
+    assert(prefer_url == "postgres://gotro@127.0.0.1/gotro?sslrootcert=/tmp/root%20ca.pem&application_name=gotro-test");
+    let _, _, _, _, invalid_sslmode_ok = Pg::parse_connection_url(
         "postgres://gotro@127.0.0.1/gotro?sslmode=bogus");
     assert(!invalid_sslmode_ok);
 

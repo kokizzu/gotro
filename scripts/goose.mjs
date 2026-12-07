@@ -1258,7 +1258,7 @@ function testCertificate(service, sanIp = '127.0.0.1') {
 
 async function runPostgresIntegration() {
   const sockets = new Set();
-  const counts = { startup: 0, parse: 0, bind: 0, describe: 0, execute: 0, sync: 0 };
+  const counts = { startup: 0, sslRequest: 0, sslRefusal: 0, parse: 0, bind: 0, describe: 0, execute: 0, sync: 0 };
   let serverError = null;
   const message = (kind, body = Buffer.alloc(0)) => {
     const header = Buffer.alloc(5);
@@ -1543,14 +1543,22 @@ async function runPostgresIntegration() {
       pending = Buffer.concat([pending, chunk]);
       if (!started) {
         if (pending.length < 8) return;
-        const length = pending.readInt32BE(0);
-        if (length < 8 || length > 1048576) {
+        let startupLength = pending.readInt32BE(0);
+        if (startupLength === 8 && pending.readInt32BE(4) === 80877103) {
+          counts.sslRequest++;
+          counts.sslRefusal++;
+          pending = pending.subarray(8);
+          socket.write(Buffer.from('N'));
+          if (pending.length < 8) return;
+          startupLength = pending.readInt32BE(0);
+        }
+        if (startupLength < 8 || startupLength > 1048576) {
           serverError = new Error('invalid PostgreSQL startup message length');
           socket.destroy();
           return;
         }
-        if (pending.length < length) return;
-        const startup = pending.subarray(0, length);
+        if (pending.length < startupLength) return;
+        const startup = pending.subarray(0, startupLength);
         if (startup.readInt32BE(4) !== 196608
             || !startup.includes(Buffer.from('user\0gotro\0'))
             || !startup.includes(Buffer.from('database\0gotro\0'))) {
@@ -1559,7 +1567,7 @@ async function runPostgresIntegration() {
           return;
         }
         counts.startup++;
-        pending = pending.subarray(length);
+        pending = pending.subarray(startupLength);
         started = true;
         socket.write(authAndReady);
       }
@@ -1773,19 +1781,21 @@ async function runPostgresIntegration() {
     rmSync(certificate.directory, { recursive: true, force: true });
   }
   if (status !== 0
-      || counts.startup !== 1
+      || counts.startup !== 2
+      || counts.sslRequest !== 2
+      || counts.sslRefusal !== 2
       || counts.parse !== 50
       || counts.bind !== 82
       || counts.describe !== 82
       || counts.execute !== 82
       || counts.sync !== 82
-      || tlsCounts.sslRequest !== 1
-      || tlsCounts.handshake < 1
-      || tlsCounts.startup !== 1
+      || tlsCounts.sslRequest !== 2
+      || tlsCounts.handshake < 2
+      || tlsCounts.startup !== 2
       || serverError !== null) {
     console.error(`PostgreSQL peer counts: ${JSON.stringify(counts)}`);
     if (serverError !== null) console.error(`PostgreSQL peer error: ${serverError.message}`);
-    if (tlsCounts.sslRequest !== 1 || tlsCounts.handshake < 1 || tlsCounts.startup !== 1) {
+    if (tlsCounts.sslRequest !== 2 || tlsCounts.handshake < 2 || tlsCounts.startup !== 2) {
       console.error(`PostgreSQL TLS peer counts: ${JSON.stringify(tlsCounts)}`);
     }
     process.exitCode = status || 1;
