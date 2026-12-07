@@ -327,6 +327,22 @@ fn TarantoolSchemaFormatArgs(fields: const TarantoolSchemaField[:], nullable_fro
     return args;
 }
 
+fn TarantoolSchemaMigrationFormatArgs(
+    fields: const TarantoolSchemaField[:], existing: A::StringList&, existing_count: i64,
+) -> u8[>..] {
+    var args: u8[>..] = [];
+    S::MsgpAppendArrayHeader(args, 1);
+    S::MsgpAppendArrayHeader(args, fields.len);
+    for index in fields.len {
+        var nullable = index >= existing_count;
+        if !nullable {
+            nullable = A::StringListAt(existing, index * 2 + 1) != fields[index].type_name;
+        }
+        append_tarantool_schema_field(args, fields[index], nullable);
+    }
+    return args;
+}
+
 fn TarantoolSchemaFormatFunction(space_name: const u8[:]) -> u8[>..] {
     var function_name: u8[>..] = [];
     function_name.append("box.space.");
@@ -900,6 +916,11 @@ fn TarantoolSchemaSetFormat(
     return call_error;
 }
 
+fn TarantoolSchemaSetFormatArgs(client: Client&, space_name: const u8[:], args: const u8[:]) -> http::Error {
+    let _, _, call_error = TarantoolCall(client, TarantoolSchemaFormatFunction(space_name), args);
+    return call_error;
+}
+
 fn TarantoolSchemaCreateSpace(client: Client&, space_name: const u8[:], engine: const u8[:]) -> http::Error {
     let args = TarantoolSchemaCreateSpaceArgs(space_name, engine);
     let _, _, call_error = TarantoolCall(client, "box.schema.space.create", args);
@@ -925,21 +946,35 @@ fn TarantoolQuoteIdentifier(identifier: const u8[:]) -> u8[>..] {
     return quoted;
 }
 
-fn TarantoolSchemaAppendDefaults(space_name: const u8[:], fields: const TarantoolSchemaField[:], start: i64) -> u8[>..], bool {
-    if start >= fields.len { return [], true; }
+fn TarantoolSchemaMigrationDefaults(
+    space_name: const u8[:], fields: const TarantoolSchemaField[:],
+    existing:   A::StringList&, existing_count: i64,
+) -> u8[>..], i64, bool {
+    var assignments:      u8[>..] = [];
+    var assignment_count: i64     = 0;
+    var first_changed = fields.len;
+    for index in fields.len {
+        var changed = index >= existing_count;
+        if !changed {
+            changed = A::StringListAt(existing, index * 2 + 1) != fields[index].type_name;
+        }
+        if !changed { continue; }
+        let default_value, default_ok = TarantoolSchemaDefault(fields[index].type_name);
+        if !default_ok { return [], first_changed, false; }
+        if assignment_count > 0 { assignments.append(", "); }
+        assignments.append(TarantoolQuoteIdentifier(fields[index].name));
+        assignments.append(" = ");
+        assignments.append(default_value);
+        assignment_count += 1;
+        if first_changed == fields.len { first_changed = index; }
+    }
+    if assignment_count == 0 { return [], first_changed, true; }
     var query: u8[>..] = [];
     query.append("UPDATE ");
     query.append(TarantoolQuoteIdentifier(space_name));
     query.append(" SET ");
-    for index in start..fields.len {
-        if index > start { query.append(", "); }
-        query.append(TarantoolQuoteIdentifier(fields[index].name));
-        query.append(" = ");
-        let default_value, default_ok = TarantoolSchemaDefault(fields[index].type_name);
-        if !default_ok { return [], false; }
-        query.append(default_value);
-    }
-    return query, true;
+    query.append(assignments);
+    return query, first_changed, true;
 }
 
 fn tarantool_schema_field_exists(fields: const TarantoolSchemaField[:], name: const u8[:]) -> bool {
@@ -1036,22 +1071,15 @@ fn TarantoolUpsertTable(client: Client&, space_name: const u8[:], props: Taranto
     let existing, schema_error = TarantoolSchemaGetFormat(client, space_name);
     if schema_error.code != 0 { return schema_error; }
     let existing_count = A::StringListLen(existing) / 2;
-    if existing_count > props.fields.len {
-        return tarantool_schema_error("Tarantool schema column removal is unsupported", 22);
-    }
     if existing_count == 0 {
         let format_error = TarantoolSchemaSetFormat(client, space_name, props.fields, props.fields.len);
         if format_error.code != 0 { return format_error; }
     } else {
-        for index in existing_count {
-            if A::StringListAt(existing, index * 2 + 1) != props.fields[index].type_name {
-                return tarantool_schema_error("Tarantool schema type changes are unsupported", 22);
-            }
-        }
-        if existing_count < props.fields.len {
-            let update_query, update_ok = TarantoolSchemaAppendDefaults(space_name, props.fields, existing_count);
-            if !update_ok { return tarantool_schema_error("Tarantool schema field default is unsupported", 22); }
-            let nullable_error = TarantoolSchemaSetFormat(client, space_name, props.fields, existing_count);
+        let update_query, _, update_ok = TarantoolSchemaMigrationDefaults(space_name, props.fields, existing, existing_count);
+        if !update_ok { return tarantool_schema_error("Tarantool schema field default is unsupported", 22); }
+        if update_query.len > 0 {
+            let nullable_args = TarantoolSchemaMigrationFormatArgs(props.fields, existing, existing_count);
+            let nullable_error = TarantoolSchemaSetFormatArgs(client, space_name, nullable_args);
             if nullable_error.code != 0 { return nullable_error; }
             let _, _, update_error = TarantoolExec(client, update_query);
             if update_error.code != 0 { return update_error; }

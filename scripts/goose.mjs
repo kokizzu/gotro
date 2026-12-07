@@ -237,6 +237,12 @@ async function runTarantoolMigrationIntegration() {
       packField('age', 'integer', 2 >= nullableFrom),
     ]),
   ]);
+  const changedFormatArgs = (nullableFrom) => packArray([
+    packArray([
+      packField('id', 'unsigned', 0 >= nullableFrom),
+      packField('name', 'integer', 1 >= nullableFrom),
+    ]),
+  ]);
   const oldFormat = packMap([[
     packUInt(0x30),
     packArray([packArray([packField('id', 'unsigned'), packField('name', 'string')])]),
@@ -250,6 +256,11 @@ async function runTarantoolMigrationIntegration() {
       packField('id', 'unsigned'),
       packField('name', 'string'),
       packField('age', 'integer'),
+    ])]),
+  ]]);
+  const changedFormat = packMap([[
+    packUInt(0x30), packArray([packArray([
+      packField('id', 'unsigned'), packField('name', 'integer'),
     ])]),
   ]]);
   const emptyData = packMap([[packUInt(0x30), packArray([])]]);
@@ -278,8 +289,14 @@ async function runTarantoolMigrationIntegration() {
     [0x0a, callBody('box.space.fresh:create_index', indexArgs('name', ['name'], true)), emptyData],
     [0x0a, callBody('box.space.fresh:create_index', indexArgs('name__age', ['name', 'age'], true)), emptyData],
     [0x0a, callBody('box.space.fresh:create_index', indexArgs('age', ['age'], false)), emptyData],
+    [0x0a, callBody('box.schema.space.create', createArgs('changed')), emptyData],
+    [0x0a, callBody('box.space.changed:format', emptyArgs), migratedFormat],
+    [0x0a, callBody('box.space.changed:format', changedFormatArgs(1)), emptyData],
+    [0x0b, sqlBody('UPDATE "changed" SET "name" = 0'), emptyData],
+    [0x0a, callBody('box.space.changed:format', changedFormatArgs(2)), emptyData],
     [0x0a, callBody('box.space.songs:format', emptyArgs), migratedFormat],
     [0x0a, callBody('box.space.fresh:format', emptyArgs), migratedFormat],
+    [0x0a, callBody('box.space.changed:format', emptyArgs), changedFormat],
     [0x0a, callBody('box.space.songs:format', emptyArgs), migratedFormat],
     [0x0a, callBody('box.space.songs:format', emptyArgs), migratedFormat],
   ];
