@@ -197,7 +197,7 @@ request handling; migrations; reflection-based ORM and struct conversion;
 Go-style `any` JSON map/slice conversion; caller/stack introspection; generic
 `any`-based AES MessagePack marshaling and destination unmarshaling;
 architecture-specific XXH3 SIMD
-paths; arbitrary dynamic/custom template values; and arbitrary nested/custom W2 response trace values. Ambiguous Tarantool
+paths; arbitrary dynamic/custom template values; and automatic serialization of arbitrary Go values in W2 response traces (nested JSON is supported through caller-serialized raw JSON). Ambiguous Tarantool
 operations are intentionally not replayed.
 Goose templates accept homogeneous maps of strings, `i64`, `u64`, `f64`, or
 `bool`, or a mixed map of `Z::TemplateValue` values. Null values render as an
