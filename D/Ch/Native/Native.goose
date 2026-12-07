@@ -1360,7 +1360,8 @@ fn clickhouse_native_map_json_types(column_type: const u8[:]) -> const u8[:], co
     let value_type = parameters[comma + 1..];
     let key_check = S::Trim(key_type);
     let value_check = S::Trim(value_type);
-    if key_check != "String" && clickhouse_native_fixed_string_width(key_check) == 0 { return "", ""; }
+    if key_check != "String" && clickhouse_native_fixed_string_width(key_check) == 0
+        && !clickhouse_native_integer_key_type(key_check) { return "", ""; }
 
     let nullable_value = clickhouse_native_type_parameters(value_check, "Nullable");
     let effective_value = if nullable_value.len > 0 { nullable_value } else { value_check };
@@ -1372,6 +1373,11 @@ fn clickhouse_native_map_json_types(column_type: const u8[:]) -> const u8[:], co
     if decimal_width > 0 { return key_type, value_type; }
     if clickhouse_native_fixed_string_width(effective_value) > 0 { return key_type, value_type; }
     return "", "";
+}
+
+fn clickhouse_native_integer_key_type(value: const u8[:]) -> bool {
+    return value == "Int8" || value == "Int16" || value == "Int32" || value == "Int64"
+        || value == "UInt8" || value == "UInt16" || value == "UInt32" || value == "UInt64";
 }
 
 fn clickhouse_native_datetime64_scale(column_type: const u8[:]) -> i64 {
@@ -2220,6 +2226,29 @@ fn clickhouse_native_read_array_json_value(
     return true;
 }
 
+fn clickhouse_native_read_map_json_key(
+    client: ClickHouseNativeClient&, key_type: const u8[:], output: u8[>..]&,
+) -> bool {
+    if key_type == "String" || clickhouse_native_fixed_string_width(key_type) > 0 {
+        return clickhouse_native_read_array_json_value(client, key_type, output);
+    }
+    if !clickhouse_native_integer_key_type(key_type) { return false; }
+    let kind, width = clickhouse_native_cell_layout(key_type);
+    if kind != ClickHouseNativeCellSigned && kind != ClickHouseNativeCellUnsigned { return false; }
+    let bytes, read_code = clickhouse_native_read_exact(client, width);
+    if read_code != 0 { return false; }
+    let raw, raw_ok = clickhouse_native_little_endian(bytes, 0, width);
+    if !raw_ok { return false; }
+    var text: u8[>..] = [];
+    if kind == ClickHouseNativeCellSigned {
+        format_int(text, clickhouse_native_sign_extend(raw, width));
+    } else {
+        format_uint(text, raw);
+    }
+    json::format_string(output, text);
+    return true;
+}
+
 fn clickhouse_native_read_array_json_column(
     client:  ClickHouseNativeClient&, result: ClickHouseNativeResult&, first_cell: i64,
     columns: u64, rows: u64, column_index: u64, column_type: const u8[:], outer_null_map: const u8[:],
@@ -2312,7 +2341,7 @@ fn clickhouse_native_read_map_json_column(
     var key_lengths: i64[>..] = [];
     for _ in previous_offset {
         var encoded_key: u8[>..] = [];
-        if !clickhouse_native_read_array_json_value(client, key_type, encoded_key) { return false; }
+        if !clickhouse_native_read_map_json_key(client, key_type, encoded_key) { return false; }
         if key_json.len as! u64 + encoded_key.len as! u64 > ClickHouseNativeMaxResultText { return false; }
         key_offsets.push(key_json.len);
         key_lengths.push(encoded_key.len);

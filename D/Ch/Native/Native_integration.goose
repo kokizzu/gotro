@@ -28,7 +28,7 @@ fn main() {
     let query_error = Native::ClickHouseNativeQuery(client, "SELECT id, name FROM test", result);
     assert(query_error.code == 0);
     assert(result.rows == 2);
-    assert(Native::ClickHouseNativeResultColumnCount(result) == 32);
+    assert(Native::ClickHouseNativeResultColumnCount(result) == 34);
     assert(Native::ClickHouseNativeResultColumnName(result, 0) == "id");
     assert(Native::ClickHouseNativeResultColumnType(result, 0) == "UInt64");
     assert(Native::ClickHouseNativeResultColumnName(result, 1) == "name");
@@ -93,6 +93,10 @@ fn main() {
     assert(Native::ClickHouseNativeResultColumnType(result, 30) == "Array(Decimal32(2))");
     assert(Native::ClickHouseNativeResultColumnName(result, 31) == "optional_huge_amounts");
     assert(Native::ClickHouseNativeResultColumnType(result, 31) == "Map(String, Nullable(Decimal256(6)))");
+    assert(Native::ClickHouseNativeResultColumnName(result, 32) == "integer_key_labels");
+    assert(Native::ClickHouseNativeResultColumnType(result, 32) == "Map(Int64, String)");
+    assert(Native::ClickHouseNativeResultColumnName(result, 33) == "unsigned_key_labels");
+    assert(Native::ClickHouseNativeResultColumnType(result, 33) == "Map(UInt64, String)");
 
     let first_id, first_id_ok = Native::ClickHouseNativeResultUInt64(result, 0, 0);
     let second_id, second_id_ok = Native::ClickHouseNativeResultUInt64(result, 0, 1);
@@ -120,6 +124,10 @@ fn main() {
     let first_decimal_amounts, first_decimal_amounts_ok = Native::ClickHouseNativeResultJson(result, 30, 0);
     let second_decimal_amounts, second_decimal_amounts_ok = Native::ClickHouseNativeResultJson(result, 30, 1);
     let first_optional_huge_amounts, first_optional_huge_amounts_ok = Native::ClickHouseNativeResultJson(result, 31, 0);
+    let first_integer_key_labels, first_integer_key_labels_ok = Native::ClickHouseNativeResultJson(result, 32, 0);
+    let second_integer_key_labels, second_integer_key_labels_ok = Native::ClickHouseNativeResultJson(result, 32, 1);
+    let first_unsigned_key_labels, first_unsigned_key_labels_ok = Native::ClickHouseNativeResultJson(result, 33, 0);
+    let second_unsigned_key_labels, second_unsigned_key_labels_ok = Native::ClickHouseNativeResultJson(result, 33, 1);
     let _, wrong_numbers_type_ok = Native::ClickHouseNativeResultJson(result, 0, 0);
     assert(first_numbers_ok && first_numbers == "[-7,null,8]");
     assert(second_numbers_ok && second_numbers == "[]");
@@ -141,6 +149,10 @@ fn main() {
     assert(first_decimal_amounts_ok && first_decimal_amounts == "[-123.45,0.07]");
     assert(second_decimal_amounts_ok && second_decimal_amounts == "[]");
     assert(first_optional_huge_amounts_ok && first_optional_huge_amounts == "{\"max\":1234567890123456789012345678901234567890123456789012345678901234.567890,\"nil\":null}");
+    assert(first_integer_key_labels_ok && first_integer_key_labels == "{\"-2\":\"negative\",\"1\":\"one\"}");
+    assert(second_integer_key_labels_ok && second_integer_key_labels == "{}");
+    assert(first_unsigned_key_labels_ok && first_unsigned_key_labels == "{\"18446744073709551615\":\"max\",\"0\":\"zero\"}");
+    assert(second_unsigned_key_labels_ok && second_unsigned_key_labels == "{}");
     let first_delta, first_delta_ok = Native::ClickHouseNativeResultInt64(result, 2, 0);
     let second_delta, second_delta_ok = Native::ClickHouseNativeResultInt64(result, 2, 1);
     assert(first_delta_ok && first_delta == -5 && second_delta_ok && second_delta == 123);
