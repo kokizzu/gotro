@@ -28,7 +28,7 @@ fn main() {
     let query_error = Native::ClickHouseNativeQuery(client, "SELECT id, name FROM test", result);
     assert(query_error.code == 0);
     assert(result.rows == 2);
-    assert(Native::ClickHouseNativeResultColumnCount(result) == 40);
+    assert(Native::ClickHouseNativeResultColumnCount(result) == 43);
     assert(Native::ClickHouseNativeResultColumnName(result, 0) == "id");
     assert(Native::ClickHouseNativeResultColumnType(result, 0) == "UInt64");
     assert(Native::ClickHouseNativeResultColumnName(result, 1) == "name");
@@ -109,6 +109,12 @@ fn main() {
     assert(Native::ClickHouseNativeResultColumnType(result, 38) == "Array(Nullable(DateTime64(3)))");
     assert(Native::ClickHouseNativeResultColumnName(result, 39) == "deep_nested_numbers");
     assert(Native::ClickHouseNativeResultColumnType(result, 39) == "Array(Array(Array(Nullable(Int32))))");
+    assert(Native::ClickHouseNativeResultColumnName(result, 40) == "uuid_value");
+    assert(Native::ClickHouseNativeResultColumnType(result, 40) == "UUID");
+    assert(Native::ClickHouseNativeResultColumnName(result, 41) == "nullable_uuids");
+    assert(Native::ClickHouseNativeResultColumnType(result, 41) == "Array(Nullable(UUID))");
+    assert(Native::ClickHouseNativeResultColumnName(result, 42) == "uuid_map");
+    assert(Native::ClickHouseNativeResultColumnType(result, 42) == "Map(UUID, Nullable(UUID))");
 
     let first_id, first_id_ok = Native::ClickHouseNativeResultUInt64(result, 0, 0);
     let second_id, second_id_ok = Native::ClickHouseNativeResultUInt64(result, 0, 1);
@@ -152,6 +158,12 @@ fn main() {
     let second_nullable_utc_times64, second_nullable_utc_times64_ok = Native::ClickHouseNativeResultJson(result, 38, 1);
     let first_deep_nested_numbers, first_deep_nested_numbers_ok = Native::ClickHouseNativeResultJson(result, 39, 0);
     let second_deep_nested_numbers, second_deep_nested_numbers_ok = Native::ClickHouseNativeResultJson(result, 39, 1);
+    let first_uuid_value, first_uuid_value_ok = Native::ClickHouseNativeResultString(result, 40, 0);
+    let second_uuid_value, second_uuid_value_ok = Native::ClickHouseNativeResultString(result, 40, 1);
+    let first_nullable_uuids, first_nullable_uuids_ok = Native::ClickHouseNativeResultJson(result, 41, 0);
+    let second_nullable_uuids, second_nullable_uuids_ok = Native::ClickHouseNativeResultJson(result, 41, 1);
+    let first_uuid_map, first_uuid_map_ok = Native::ClickHouseNativeResultJson(result, 42, 0);
+    let second_uuid_map, second_uuid_map_ok = Native::ClickHouseNativeResultJson(result, 42, 1);
     let _, wrong_numbers_type_ok = Native::ClickHouseNativeResultJson(result, 0, 0);
     assert(first_numbers_ok && first_numbers == "[-7,null,8]");
     assert(second_numbers_ok && second_numbers == "[]");
@@ -189,6 +201,12 @@ fn main() {
     assert(second_nullable_utc_times64_ok && second_nullable_utc_times64 == "[]");
     assert(first_deep_nested_numbers_ok && first_deep_nested_numbers == "[[[1,null],[],[-3,4]],[[5]]]");
     assert(second_deep_nested_numbers_ok && second_deep_nested_numbers == "[]");
+    assert(first_uuid_value_ok && first_uuid_value == "00112233-4455-6677-8899-aabbccddeeff");
+    assert(second_uuid_value_ok && second_uuid_value == "ffeeddcc-bbaa-9988-7766-554433221100");
+    assert(first_nullable_uuids_ok && first_nullable_uuids == "[\"00112233-4455-6677-8899-aabbccddeeff\",null,\"ffeeddcc-bbaa-9988-7766-554433221100\"]");
+    assert(second_nullable_uuids_ok && second_nullable_uuids == "[]");
+    assert(first_uuid_map_ok && first_uuid_map == "{\"00112233-4455-6677-8899-aabbccddeeff\":\"ffeeddcc-bbaa-9988-7766-554433221100\",\"ffeeddcc-bbaa-9988-7766-554433221100\":null}");
+    assert(second_uuid_map_ok && second_uuid_map == "{}");
     let first_delta, first_delta_ok = Native::ClickHouseNativeResultInt64(result, 2, 0);
     let second_delta, second_delta_ok = Native::ClickHouseNativeResultInt64(result, 2, 1);
     assert(first_delta_ok && first_delta == -5 && second_delta_ok && second_delta == 123);

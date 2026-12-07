@@ -48,6 +48,7 @@ const ClickHouseNativeCellFloat64Bits:               u8                         
 const ClickHouseNativeCellNull:                      u8                                  = 7;
 const ClickHouseNativeCellDecimalBig:                u8                                  = 8;
 const ClickHouseNativeCellJson:                      u8                                  = 9;
+const ClickHouseNativeCellUUID:                      u8                                  = 10;
 const ClickHouseNativeMaxResultCells:                u64                                 = 10000000;
 const ClickHouseNativeMaxResultText:                 u64                                 = 67108864;
 const ClickHouseNativeSettingFlagImportant:          u64                                 = 1;
@@ -1253,6 +1254,7 @@ fn clickhouse_native_cell_layout(column_type: const u8[:]) -> u8, i64 {
     }
     if effective_type == "Date" { return ClickHouseNativeCellUnsigned, 2; }
     if effective_type == "Date32" { return ClickHouseNativeCellSigned, 4; }
+    if effective_type == "UUID" { return ClickHouseNativeCellUUID, 16; }
     if effective_type == "DateTime" || clickhouse_native_type_parameters(effective_type, "DateTime").len > 0 {
         return ClickHouseNativeCellUnsigned, 4;
     }
@@ -1351,7 +1353,7 @@ fn clickhouse_native_array_json_scalar_type(element_type: const u8[:]) -> bool {
         || effective_element == "UInt8" || effective_element == "UInt16" || effective_element == "UInt32" || effective_element == "UInt64"
         || effective_element == "Date" || effective_element == "Date32"
         || effective_element == "Bool" || effective_element == "Float32" || effective_element == "Float64"
-        || effective_element == "String" { return true; }
+        || effective_element == "String" || effective_element == "UUID" { return true; }
     if clickhouse_native_datetime_type_is_utc(effective_element, false) || effective_element == "DateTime" { return true; }
     let datetime64_parameters = clickhouse_native_type_parameters(effective_element, "DateTime64");
     if datetime64_parameters.len > 0 && clickhouse_native_datetime64_scale(effective_element) >= 0
@@ -1380,7 +1382,7 @@ fn clickhouse_native_map_json_types(column_type: const u8[:]) -> const u8[:], co
     let value_type = parameters[comma + 1..];
     let key_check = S::Trim(key_type);
     let value_check = S::Trim(value_type);
-    if key_check != "String" && clickhouse_native_fixed_string_width(key_check) == 0
+    if key_check != "String" && key_check != "UUID" && clickhouse_native_fixed_string_width(key_check) == 0
         && !clickhouse_native_integer_key_type(key_check) { return "", ""; }
 
     let nullable_value = clickhouse_native_type_parameters(value_check, "Nullable");
@@ -1388,7 +1390,7 @@ fn clickhouse_native_map_json_types(column_type: const u8[:]) -> const u8[:], co
     if effective_value == "Int8" || effective_value == "Int16" || effective_value == "Int32" || effective_value == "Int64"
         || effective_value == "UInt8" || effective_value == "UInt16" || effective_value == "UInt32" || effective_value == "UInt64"
         || effective_value == "Bool" || effective_value == "Float32" || effective_value == "Float64"
-        || effective_value == "String" { return key_type, value_type; }
+        || effective_value == "String" || effective_value == "UUID" { return key_type, value_type; }
     let _, decimal_width = clickhouse_native_decimal_layout(effective_value);
     if decimal_width > 0 { return key_type, value_type; }
     if clickhouse_native_fixed_string_width(effective_value) > 0 { return key_type, value_type; }
@@ -1749,8 +1751,9 @@ fn ClickHouseNativeResultString(result: ClickHouseNativeResult&, column: i64, ro
 
 // ClickHouseNativeResultJson returns supported Array and Map values as compact
 // JSON. Array elements and Map values may be integers, booleans, floats,
-// decimals, strings, or FixedString; Map keys may be String or FixedString.
-// Nullable elements/values are preserved as null and decimal scale is retained.
+// decimals, UUIDs, strings, or FixedString; Map keys may be String, FixedString,
+// UUID, or integers. Nullable elements/values are preserved as null and decimal
+// scale is retained.
 fn ClickHouseNativeResultJson(result: ClickHouseNativeResult&, column: i64, row: i64) -> const u8[:], bool {
     let cell, found = clickhouse_native_result_cell(result, column, row);
     if !found || cell.kind != ClickHouseNativeCellJson { return "", false; }
@@ -2181,11 +2184,48 @@ fn clickhouse_native_read_string_cell(client: ClickHouseNativeClient&, result: C
     return true;
 }
 
+fn clickhouse_native_uuid_text(wire_value: const u8[:]) -> u8[>..], bool {
+    if wire_value.len != 16 { return [], false; }
+    let hex = "0123456789abcdef";
+    var text: u8[>..] = [];
+    for index in 16 {
+        if index == 4 || index == 6 || index == 8 || index == 10 { text.push('-'); }
+        let wire_index = if index < 8 { 7 - index } else { 23 - index };
+        let byte = wire_value[wire_index];
+        text.push(hex[(byte >> 4) as! i64]);
+        text.push(hex[(byte & 0x0f) as! i64]);
+    }
+    return text, true;
+}
+
+fn clickhouse_native_read_uuid_cell(
+    client: ClickHouseNativeClient&, result: ClickHouseNativeResult&, index: i64,
+) -> bool {
+    let wire_value, read_code = clickhouse_native_read_exact(client, 16);
+    if read_code != 0 { return false; }
+    let text, text_ok = clickhouse_native_uuid_text(wire_value);
+    if !text_ok { return false; }
+    let text_offset, text_length, text_stored = clickhouse_native_append_text(result, text);
+    if !text_stored { return false; }
+    result.cells[index] = ClickHouseNativeCell {
+        kind: ClickHouseNativeCellString, text_offset: text_offset, text_length: text_length,
+    };
+    return true;
+}
+
 fn clickhouse_native_read_array_json_value(
     client: ClickHouseNativeClient&, element_type: const u8[:], output: u8[>..]&, server_timezone_utc: bool,
 ) -> bool {
     let nullable_inner = clickhouse_native_type_parameters(element_type, "Nullable");
     let effective_type = if nullable_inner.len > 0 { nullable_inner } else { element_type };
+    if effective_type == "UUID" {
+        let wire_value, read_code = clickhouse_native_read_exact(client, 16);
+        if read_code != 0 { return false; }
+        let text, text_ok = clickhouse_native_uuid_text(wire_value);
+        if !text_ok { return false; }
+        json::format_string(output, text);
+        return true;
+    }
     let kind, width = clickhouse_native_cell_layout(effective_type);
     if kind == ClickHouseNativeCellString {
         if width == 0 {
@@ -2276,7 +2316,7 @@ fn clickhouse_native_read_array_json_value(
 fn clickhouse_native_read_map_json_key(
     client: ClickHouseNativeClient&, key_type: const u8[:], output: u8[>..]&,
 ) -> bool {
-    if key_type == "String" || clickhouse_native_fixed_string_width(key_type) > 0 {
+    if key_type == "String" || key_type == "UUID" || clickhouse_native_fixed_string_width(key_type) > 0 {
         return clickhouse_native_read_array_json_value(client, key_type, output, false);
     }
     if !clickhouse_native_integer_key_type(key_type) { return false; }
@@ -2762,6 +2802,8 @@ fn clickhouse_native_read_block(client: ClickHouseNativeClient&, result: ClickHo
                 let index = first_cell + (row as! i64) * (columns as! i64) + (column_index as! i64);
                 if kind == ClickHouseNativeCellString {
                     if !clickhouse_native_read_string_cell(client, result, index, width) { return false; }
+                } else if kind == ClickHouseNativeCellUUID {
+                    if !clickhouse_native_read_uuid_cell(client, result, index) { return false; }
                 } else {
                     let value, read_code = clickhouse_native_read_exact(client, width);
                     if read_code != 0 { return false; }

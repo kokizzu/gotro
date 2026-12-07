@@ -25,7 +25,8 @@ the request sequence; a live ClickHouse server check is still pending.
 
 The Goose native TCP client currently provides `ClickHouseNativeExec` for
 statements with no result rows and `ClickHouseNativeQuery` for bounded result
-sets. Query results expose signed and unsigned integers, `Bool`, `String`,
+sets. Query results expose signed and unsigned integers, `Bool`, `UUID` as
+canonical lowercase text, `String`,
 `Date` and `Date32` as `YYYY-MM-DD` text, UTC `DateTime` as
 `YYYY-MM-DD HH:mm:ss`, UTC `DateTime64` with its declared fractional scale,
 the raw IEEE bit patterns of `Float32` and `Float64`, and exact `Decimal32`,
@@ -44,14 +45,15 @@ close the connection so unread bytes cannot be mistaken for the next response.
 
 `ClickHouseNativeResultJson` returns supported `Array` and `Map` columns as
 compact JSON. Array elements and Map values may be signed or unsigned integers,
-booleans, `Float32`, `Float64`, `String`, or `FixedString`. `Date` and `Date32`
+booleans, `Float32`, `Float64`, `UUID`, `String`, or `FixedString`. `Date` and `Date32`
 array elements are also supported and emitted as ISO date strings. `DateTime`
 and `DateTime64` array elements use ISO date-time text with the declared
 fractional scale when the type explicitly specifies UTC or its timezone is
 omitted and the server reports UTC. Nullable array elements and map values are
 emitted as JSON `null`. Map keys (`K`) may be `String`,
-`FixedString`, or signed/unsigned integers from 8 through 64 bits; integer keys
-are emitted as JSON object strings. Non-finite floats are rejected because JSON has no NaN or
+`FixedString`, UUID, or signed/unsigned integers from 8 through 64 bits; integer
+keys are emitted as JSON object strings and UUID keys use canonical lowercase
+text. Non-finite floats are rejected because JSON has no NaN or
 infinity values. Decimal array elements and map values are emitted as exact
 decimal JSON numbers with their declared scale. Nested arrays up to three
 dimensions are supported when the innermost elements use a supported scalar

@@ -746,6 +746,14 @@ async function runClickHouseIntegration() {
   const uint64LE = (value) => { const bytes = Buffer.alloc(8); bytes.writeBigUInt64LE(BigInt(value)); return [...bytes]; };
   const float32LE = (value) => { const bytes = Buffer.alloc(4); bytes.writeFloatLE(value); return [...bytes]; };
   const float64LE = (value) => { const bytes = Buffer.alloc(8); bytes.writeDoubleLE(value); return [...bytes]; };
+  const uuidA = '00112233-4455-6677-8899-aabbccddeeff';
+  const uuidB = 'ffeeddcc-bbaa-9988-7766-554433221100';
+  const zeroUUID = '00000000-0000-0000-0000-000000000000';
+  const uuidWire = (value) => {
+    const canonical = Buffer.from(value.replace(/-/g, ''), 'hex');
+    if (canonical.length !== 16) throw new Error(`Invalid UUID fixture: ${value}`);
+    return [...canonical.subarray(0, 8)].reverse().concat([...canonical.subarray(8, 16)].reverse());
+  };
   const arrayOffsets = (rows) => {
     let total = 0;
     return rows.flatMap((row) => { total += row.length; return uint64LE(total); });
@@ -763,10 +771,10 @@ async function runClickHouseIntegration() {
     ...offsetsFromCounts(rows.flat().map((middle) => middle.length)),
     ...arrayOffsets(rows.flat(2)),
   ];
-  const dataBlock = (ids, names, deltas, wide, active, rates, fixed, dates, dates32, times, times64, nullableFlags, nullableValues, amount32, amount64, decimalFlags, decimalValues, amount128, amount256, nullable128Flags, nullable128Values, nullableDateFlags, nullableDates, int32Arrays, stringArrays, uint64Arrays, boolArrays, fixedStringArrays, intMaps, nullableStringMaps, float32Arrays, nullableFloat64Arrays, float32Maps, nullableFloat64Maps, decimal32Arrays, nullableDecimal256Maps, integerStringMaps, unsignedStringMaps, nestedArrays = ids.map(() => []), dateArrays = ids.map(() => []), nullableDate32Arrays = ids.map(() => []), utcDateTimeArrays = ids.map(() => []), nullableUtcDateTime64Arrays = ids.map(() => []), deepNestedArrays = ids.map(() => [])) => [
+  const dataBlock = (ids, names, deltas, wide, active, rates, fixed, dates, dates32, times, times64, nullableFlags, nullableValues, amount32, amount64, decimalFlags, decimalValues, amount128, amount256, nullable128Flags, nullable128Values, nullableDateFlags, nullableDates, int32Arrays, stringArrays, uint64Arrays, boolArrays, fixedStringArrays, intMaps, nullableStringMaps, float32Arrays, nullableFloat64Arrays, float32Maps, nullableFloat64Maps, decimal32Arrays, nullableDecimal256Maps, integerStringMaps, unsignedStringMaps, nestedArrays = ids.map(() => []), dateArrays = ids.map(() => []), nullableDate32Arrays = ids.map(() => []), utcDateTimeArrays = ids.map(() => []), nullableUtcDateTime64Arrays = ids.map(() => []), deepNestedArrays = ids.map(() => []), uuidValues = ids.map((id) => Number(id) === 42 ? uuidA : uuidB), uuidArrays = ids.map((id) => Number(id) === 42 ? [uuidA, null, uuidB] : []), uuidMaps = ids.map((id) => Number(id) === 42 ? [[uuidA, uuidB], [uuidB, null]] : [])) => [
     1, // Data packet
     1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, // block info
-    40, ids.length,
+    43, ids.length,
     ...chString('id'), ...chString('UInt64'), 0,
     ...ids.flatMap(uint64LE),
     ...chString('name'), ...chString('String'), 0,
@@ -888,6 +896,17 @@ async function runClickHouseIntegration() {
     ...tripleNestedArrayOffsets(deepNestedArrays),
     ...deepNestedArrays.flat(3).map((value) => value === null ? 1 : 0),
     ...deepNestedArrays.flat(3).flatMap((value) => int32LE(value ?? 0)),
+    ...chString('uuid_value'), ...chString('UUID'), 0,
+    ...uuidValues.flatMap(uuidWire),
+    ...chString('nullable_uuids'), ...chString('Array(Nullable(UUID))'), 0,
+    ...arrayOffsets(uuidArrays),
+    ...uuidArrays.flatMap((values) => values.map((value) => value === null ? 1 : 0)),
+    ...uuidArrays.flatMap((values) => values.flatMap((value) => uuidWire(value ?? zeroUUID))),
+    ...chString('uuid_map'), ...chString('Map(UUID, Nullable(UUID))'), 0,
+    ...arrayOffsets(uuidMaps),
+    ...uuidMaps.flatMap((values) => values.flatMap(([key]) => uuidWire(key))),
+    ...uuidMaps.flatMap((values) => values.map(([, value]) => value === null ? 1 : 0)),
+    ...uuidMaps.flatMap((values) => values.flatMap(([, value]) => uuidWire(value ?? zeroUUID))),
   ];
   const block = [
     ...dataBlock([42], ['a'], [-5], ['-5000000000'], [1], [1.5], [[0x41, 0, 0, 0]], [20000], [-5], [1700000000], [1700000000123], [1], [0], [-1234], [-12345678901234], [1], [0], ['123456789012345678901234567890123456'], ['123456789012345678901234567890123456789012345678901234567890'], [1], ['0'], [1], [0], [[-7, null, 8]], [['line\none', 'quote"']], [[0n, 18446744073709551615n]], [[true, false]], [['ABCD', 'WXYZ']], [[['a', 1], ['quote"', 2]]], [[['x', 'yes'], ['nil', null]]], [[0.1, -2.25, 1000000]], [[1.5, null, -0.5]], [[['half', -0.125], ['million', 1000000]]], [[['yes', 1.25], ['nil', null]]], [[-12345, 7]], [[['max', 1234567890123456789012345678901234567890123456789012345678901234567890n], ['nil', null]]], [[[-2, 'negative'], [1, 'one']]], [[[18446744073709551615n, 'max'], [0n, 'zero']]], [[[1, null], [], [-3, 4]]], [[20000, 20001]], [[-1, null, 1]], [[1700000000, 1700000001]], [[1700000000123, null, -500]], [[[[1, null], [], [-3, 4]], [[5]]]]),

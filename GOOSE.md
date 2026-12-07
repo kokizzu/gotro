@@ -62,6 +62,10 @@ It preserves native nested ClickHouse arrays through three dimensions for
 supported scalar leaves, including nullable leaf values. Four or more array
 dimensions remain unsupported.
 
+Native ClickHouse `UUID` scalar results are returned through the string
+accessor in canonical lowercase form. Array elements and map keys and values
+also use that form, preserving nullable UUID values as JSON `null`.
+
 ### Go APIs without a direct Goose counterpart
 
 - `M.StructMapper`, `FromStruct`, `ToStruct`, and the `Fastest*` struct-copy helpers

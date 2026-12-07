@@ -208,6 +208,9 @@ fn main() {
     let decimal256_array_kind, decimal256_array_width = Native::clickhouse_native_cell_layout("Array(Decimal256(6))");
     let unsupported_tuple_array_kind, unsupported_tuple_array_width = Native::clickhouse_native_cell_layout("Array(Tuple(Int32, String))");
     let integer_map_kind, integer_map_width = Native::clickhouse_native_cell_layout("Map(String, Int32)");
+    let uuid_kind, uuid_width = Native::clickhouse_native_cell_layout("UUID");
+    let uuid_array_kind, uuid_array_width = Native::clickhouse_native_cell_layout("Array(Nullable(UUID))");
+    let uuid_map_kind, uuid_map_width = Native::clickhouse_native_cell_layout("Map(UUID, Nullable(UUID))");
     let nullable_string_map_kind, nullable_string_map_width = Native::clickhouse_native_cell_layout("Map(String, Nullable(String))");
     let float32_map_kind, float32_map_width = Native::clickhouse_native_cell_layout("Map(String, Float32)");
     let nullable_float_map_kind, nullable_float_map_width = Native::clickhouse_native_cell_layout("Map(String, Nullable(Float64))");
@@ -252,6 +255,9 @@ fn main() {
     assert(unsigned_key_map_kind == Native::ClickHouseNativeCellJson && unsigned_key_map_width == 0);
     assert(unsupported_key_map_kind == 0 && unsupported_key_map_width == 0);
     assert(unsupported_value_map_kind == 0 && unsupported_value_map_width == 0);
+    assert(uuid_kind == Native::ClickHouseNativeCellUUID && uuid_width == 16);
+    assert(uuid_array_kind == Native::ClickHouseNativeCellJson && uuid_array_width == 0);
+    assert(uuid_map_kind == Native::ClickHouseNativeCellJson && uuid_map_width == 0);
 
     let date_kind, date_width = Native::clickhouse_native_cell_layout("Date");
     let date32_kind, date32_width = Native::clickhouse_native_cell_layout("Date32");
