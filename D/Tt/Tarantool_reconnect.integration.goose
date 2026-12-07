@@ -56,6 +56,44 @@ fn main() {
     };
     assert(typed_query_error.code == 0 && typed_query_count == 1 && typed_query_rows == 1);
 
+    let timestamp_4, timestamp_4_ok = Tt::TarantoolBindTimestamp(1, 0);
+    let timestamp_8, timestamp_8_ok = Tt::TarantoolBindTimestamp(1, 1);
+    let timestamp_12, timestamp_12_ok = Tt::TarantoolBindTimestamp(-1, 0);
+    assert(timestamp_4_ok && timestamp_8_ok && timestamp_12_ok);
+    var nested_values: Tt::TarantoolBindValue[3] = [
+        Tt::TarantoolBindText("x"),
+        Tt::TarantoolBindBytes("\x00"),
+        timestamp_4,
+    ];
+    var nested_array_bytes: u8[>..] = [];
+    let nested_array, nested_array_ok = Tt::TarantoolBindArrayValue(nested_values, nested_array_bytes);
+    assert(nested_array_ok);
+    var nested_entries: Tt::TarantoolBindMapEntry[4] = [
+        Tt::TarantoolBindMapEntry { key: "items", value: nested_array },
+        Tt::TarantoolBindMapEntry { key: "timestamp_seconds", value: timestamp_12 },
+        Tt::TarantoolBindMapEntry { key: "timestamp_fractional", value: timestamp_8 },
+        Tt::TarantoolBindMapEntry {
+            key: "extension", value: Tt::TarantoolBindMessagePackValue("\xD4\x05\xAA"),
+        },
+    ];
+    var nested_map_bytes: u8[>..] = [];
+    let nested_map, nested_map_ok = Tt::TarantoolBindMapValue(nested_entries, nested_map_bytes);
+    assert(nested_map_ok);
+    var profile_entries: Tt::TarantoolBindMapEntry[1] = [
+        Tt::TarantoolBindMapEntry { key: "profile", value: nested_map },
+    ];
+    var profile_maps:       Tt::TarantoolBindMap[1] = [Tt::TarantoolBindMap { entries: profile_entries }];
+    var profile_query_rows: i64                     = 0;
+    let profile_query_count, profile_query_error = Tt::TarantoolQuerySQLWithMaps(
+        client, "SELECT :profile", profile_maps,
+    ) { tree, row_index =>
+        let id_column, id_column_ok = Tt::TarantoolSQLResponseColumn(tree, row_index, 0);
+        let id_value, id_ok = S::MsgpTreeAsUInt(tree, id_column);
+        assert(id_column_ok && id_ok && id_value == 42);
+        profile_query_rows += 1;
+    };
+    assert(profile_query_error.code == 0 && profile_query_count == 1 && profile_query_rows == 1);
+
     let space = Tt::TarantoolSpaceID(16);
     let primary = Tt::TarantoolIndexID(0);
     let tuple = "\x91\x2A";

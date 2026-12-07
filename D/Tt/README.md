@@ -28,13 +28,15 @@ buffer and are only valid during the callback.
 `TarantoolExecuteWithMaps`, `TarantoolExecWithMaps`, and
 `TarantoolQuerySQLWithMaps` accept an ordered slice of explicit bind maps,
 matching Go's variadic `MSX` wire shape. Bind values cover null, bool, signed
-and unsigned integers, Float32/Float64, strings, and binary bytes. Duplicate
-keys, unknown tags, and invalid JSON text are rejected. `TarantoolBindJsonText`
-encodes nested JSON objects, arrays, and scalar values as MessagePack, with the
-same depth limit as `S::JsonTreeToMsgp`. Non-JSON values remain available
-through `TarantoolBindMessagePackValue`, which accepts exactly one complete,
-validated MessagePack value. This supports caller-defined nested arrays, maps,
-and extension values inside the typed bind-map API without dynamic conversion.
+and unsigned integers, Float32/Float64, strings, binary bytes, and typed nested
+arrays and maps. `TarantoolBindTimestamp` matches Go `time.Time`'s MessagePack
+timestamp extension, and `TarantoolBindMessagePackValue` accepts one complete,
+validated raw value for caller-defined extensions. Array/map constructors write
+to caller-owned backing buffers; keep those buffers alive through query
+serialization. Duplicate keys, unknown tags, and invalid JSON text are
+rejected. `TarantoolBindJsonText` encodes nested JSON objects, arrays, and
+scalar values as MessagePack, with the same depth limit as
+`S::JsonTreeToMsgp`.
 
 When a field type changes, Goose follows Go's migration policy: it temporarily
 allows nulls for changed fields, overwrites their values with the type default,

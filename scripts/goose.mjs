@@ -119,6 +119,12 @@ async function runTarantoolIntegration() {
   const sqlRequestBodies = [
     Buffer.from([0x82, 0x40, 0xA8, ...Buffer.from('SELECT ?'), 0x41, 0x91, 0x07]),
     Buffer.from([0x82, 0x40, 0xAA, ...Buffer.from('SELECT :id'), 0x41, 0x91, 0x81, 0xA2, 0x69, 0x64, 0x07]),
+    Buffer.concat([
+      Buffer.from([0x82, 0x40, 0xAF]),
+      Buffer.from('SELECT :profile'),
+      Buffer.from([0x41]),
+      Buffer.from('9181a770726f66696c6584a56974656d7393a178c40100d6ff00000001b174696d657374616d705f7365636f6e6473c70cff00000000ffffffffffffffffb474696d657374616d705f6672616374696f6e616cd7ff0000000400000001a9657874656e73696f6ed405aa', 'hex'),
+    ]),
   ];
   const dmlRequests = [
     [0x01, [0x86, 0x14, 0x00, 0x13, 0x00, 0x12, 0x0A, 0x10, 0x10, 0x11, 0x00, 0x20, 0x91, 0x01]],

@@ -22,28 +22,33 @@ root struct Client {
     closed:     bool    = false,
 }
 
-const TarantoolBindNil:         u8 = 0;
-const TarantoolBindBool:        u8 = 1;
-const TarantoolBindInt:         u8 = 2;
-const TarantoolBindUInt:        u8 = 3;
-const TarantoolBindFloat32:     u8 = 4;
-const TarantoolBindFloat64:     u8 = 5;
-const TarantoolBindString:      u8 = 6;
-const TarantoolBindBinary:      u8 = 7;
-const TarantoolBindJson:        u8 = 8;
-const TarantoolBindMessagePack: u8 = 9;
+const TarantoolBindNil:           u8 = 0;
+const TarantoolBindBool:          u8 = 1;
+const TarantoolBindInt:           u8 = 2;
+const TarantoolBindUInt:          u8 = 3;
+const TarantoolBindFloat32:       u8 = 4;
+const TarantoolBindFloat64:       u8 = 5;
+const TarantoolBindString:        u8 = 6;
+const TarantoolBindBinary:        u8 = 7;
+const TarantoolBindJson:          u8 = 8;
+const TarantoolBindMessagePack:   u8 = 9;
+const TarantoolBindArrayKind:     u8 = 10;
+const TarantoolBindMapKind:       u8 = 11;
+const TarantoolBindTimestampKind: u8 = 12;
 
-// TarantoolBindValue is the explicit Goose equivalent of one scalar value in
-// Go's interface{}-backed SQL bind maps. Slices and nested maps use the raw
-// MessagePack API until their shape is specified by a typed caller model.
+// TarantoolBindValue represents one Goose value in Go's interface{}-backed
+// SQL bind maps. Arrays/maps can be composed from typed children, and raw
+// MessagePack remains available for caller-defined extension values.
 struct TarantoolBindValue {
-    kind:           u8          = TarantoolBindNil,
-    boolean:        bool        = false,
-    signed_value:   i64         = 0,
-    unsigned_value: u64         = 0,
-    float32_value:  f32         = 0.0,
-    float64_value:  f64         = 0.0,
-    bytes_value:    const u8[:] = "",
+    kind:                  u8          = TarantoolBindNil,
+    boolean:               bool        = false,
+    signed_value:          i64         = 0,
+    unsigned_value:        u64         = 0,
+    float32_value:         f32         = 0.0,
+    float64_value:         f64         = 0.0,
+    bytes_value:           const u8[:] = "",
+    timestamp_seconds:     i64         = 0,
+    timestamp_nanoseconds: u32         = 0,
 }
 
 struct TarantoolBindMapEntry {
@@ -354,8 +359,70 @@ fn append_tarantool_bind_value(output: u8[>..]&, value: TarantoolBindValue) -> b
         if !valid || end != value.bytes_value.len { return false; }
         output.append(value.bytes_value);
     }
+    else if value.kind == TarantoolBindArrayKind || value.kind == TarantoolBindMapKind {
+        let end, valid = S::MsgpValueEnd(value.bytes_value, 0);
+        if !valid || end != value.bytes_value.len { return false; }
+        if value.kind == TarantoolBindArrayKind {
+            let _, _, is_array = S::MsgpArrayHeaderAt(value.bytes_value, 0);
+            if !is_array { return false; }
+        } else {
+            let _, _, is_map = S::MsgpMapHeaderAt(value.bytes_value, 0);
+            if !is_map { return false; }
+        }
+        output.append(value.bytes_value);
+    }
+    else if value.kind == TarantoolBindTimestampKind {
+        if value.timestamp_nanoseconds >= 1000000000 { return false; }
+        var payload: u8[>..] = [];
+        if value.timestamp_nanoseconds == 0 && value.timestamp_seconds >= 0 && value.timestamp_seconds <= 0xFFFFFFFF {
+            binary::write_u32be(payload, value.timestamp_seconds as! u32);
+        } else if value.timestamp_seconds >= 0 && (value.timestamp_seconds as! u64) < 0x400000000 {
+            let packed = ((value.timestamp_nanoseconds as! u64) << 34) | (value.timestamp_seconds as! u64);
+            binary::write_u64be(payload, packed);
+        } else {
+            binary::write_u32be(payload, value.timestamp_nanoseconds);
+            binary::write_u64be(payload, value.timestamp_seconds as! u64);
+        }
+        S::MsgpAppendExtension(output, -1, payload);
+    }
     else { return false; }
     return true;
+}
+
+fn TarantoolBindArrayValue(
+    values: const TarantoolBindValue[:], backing: u8[>..]&,
+) -> TarantoolBindValue, bool {
+    backing.clear();
+    S::MsgpAppendArrayHeader(backing, values.len);
+    for value in values {
+        if !append_tarantool_bind_value(backing, value) { return TarantoolBindNull(), false; }
+    }
+    return TarantoolBindValue { kind: TarantoolBindArrayKind, bytes_value: backing }, true;
+}
+
+fn TarantoolBindMapValue(
+    entries: const TarantoolBindMapEntry[:], backing: u8[>..]&,
+) -> TarantoolBindValue, bool {
+    backing.clear();
+    S::MsgpAppendMapHeader(backing, entries.len);
+    for entry_index in entries.len {
+        let entry = entries[entry_index];
+        for previous_index in entry_index {
+            if entries[previous_index].key == entry.key { return TarantoolBindNull(), false; }
+        }
+        S::MsgpAppendString(backing, entry.key);
+        if !append_tarantool_bind_value(backing, entry.value) { return TarantoolBindNull(), false; }
+    }
+    return TarantoolBindValue { kind: TarantoolBindMapKind, bytes_value: backing }, true;
+}
+
+fn TarantoolBindTimestamp(seconds: i64, nanoseconds: u32) -> TarantoolBindValue, bool {
+    if nanoseconds >= 1000000000 { return TarantoolBindNull(), false; }
+    return TarantoolBindValue {
+        kind:                  TarantoolBindTimestampKind,
+        timestamp_seconds:     seconds,
+        timestamp_nanoseconds: nanoseconds,
+    }, true;
 }
 
 // TarantoolSQLBindMaps encodes variadic Go-style MSX parameters as one

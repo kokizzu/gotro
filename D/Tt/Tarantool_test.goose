@@ -111,6 +111,40 @@ fn main() {
     let _, invalid_msgpack_ok = Tt::TarantoolSQLBindMaps(invalid_msgpack_maps);
     assert(!invalid_msgpack_ok);
 
+    let timestamp_4, timestamp_4_ok = Tt::TarantoolBindTimestamp(1, 0);
+    let timestamp_8, timestamp_8_ok = Tt::TarantoolBindTimestamp(1, 1);
+    let timestamp_12, timestamp_12_ok = Tt::TarantoolBindTimestamp(-1, 0);
+    let _, invalid_timestamp_ok = Tt::TarantoolBindTimestamp(0, 1000000000);
+    assert(timestamp_4_ok && timestamp_8_ok && timestamp_12_ok && !invalid_timestamp_ok);
+    var nested_values: Tt::TarantoolBindValue[3] = [
+        Tt::TarantoolBindText("x"),
+        Tt::TarantoolBindBytes("\x00"),
+        timestamp_4,
+    ];
+    var nested_array_bytes: u8[>..] = [];
+    let nested_array, nested_array_ok = Tt::TarantoolBindArrayValue(nested_values, nested_array_bytes);
+    assert(nested_array_ok && nested_array.bytes_value == "\x93\xA1x\xC4\x01\x00\xD6\xFF\x00\x00\x00\x01");
+    var nested_map_entries: Tt::TarantoolBindMapEntry[4] = [
+        Tt::TarantoolBindMapEntry { key: "items", value: nested_array },
+        Tt::TarantoolBindMapEntry { key: "timestamp_seconds", value: timestamp_12 },
+        Tt::TarantoolBindMapEntry { key: "timestamp_fractional", value: timestamp_8 },
+        Tt::TarantoolBindMapEntry {
+            key: "extension", value: Tt::TarantoolBindMessagePackValue("\xD4\x05\xAA"),
+        },
+    ];
+    var nested_map_bytes: u8[>..] = [];
+    let nested_map, nested_map_ok = Tt::TarantoolBindMapValue(nested_map_entries, nested_map_bytes);
+    assert(nested_map_ok);
+    var nested_bind_entries: Tt::TarantoolBindMapEntry[1] = [
+        Tt::TarantoolBindMapEntry { key: "profile", value: nested_map },
+    ];
+    var nested_bind_maps: Tt::TarantoolBindMap[1] = [
+        Tt::TarantoolBindMap { entries: nested_bind_entries },
+    ];
+    let encoded_nested_bind_array, nested_bind_ok = Tt::TarantoolSQLBindMaps(nested_bind_maps);
+    assert(nested_bind_ok);
+    assert(encoded_nested_bind_array == "\x91\x81\xA7profile\x84\xA5items\x93\xA1x\xC4\x01\x00\xD6\xFF\x00\x00\x00\x01\xB1timestamp_seconds\xC7\x0C\xFF\x00\x00\x00\x00\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xB4timestamp_fractional\xD7\xFF\x00\x00\x00\x04\x00\x00\x00\x01\xA9extension\xD4\x05\xAA");
+
     let sql_frame, frame_ok = Tt::TarantoolFrame(11, 1, sql_body);
     assert(frame_ok && sql_frame.len == 27);
     assert(sql_frame[0..5] == "\xCE\x00\x00\x00\x16");
