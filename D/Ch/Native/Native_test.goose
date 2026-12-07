@@ -192,10 +192,20 @@ fn main() {
     let nullable_string_array_kind, nullable_string_array_width = Native::clickhouse_native_cell_layout("Array(Nullable(String))");
     let unsupported_float_array_kind, unsupported_float_array_width = Native::clickhouse_native_cell_layout("Array(Float64)");
     let unsupported_tuple_array_kind, unsupported_tuple_array_width = Native::clickhouse_native_cell_layout("Array(Tuple(Int32, String))");
+    let integer_map_kind, integer_map_width = Native::clickhouse_native_cell_layout("Map(String, Int32)");
+    let nullable_string_map_kind, nullable_string_map_width = Native::clickhouse_native_cell_layout("Map(String, Nullable(String))");
+    let fixed_key_map_kind, fixed_key_map_width = Native::clickhouse_native_cell_layout("Map(FixedString(4), String)");
+    let unsupported_key_map_kind, unsupported_key_map_width = Native::clickhouse_native_cell_layout("Map(Int32, String)");
+    let unsupported_value_map_kind, unsupported_value_map_width = Native::clickhouse_native_cell_layout("Map(String, Tuple(Int32, String))");
     assert(int_array_kind == Native::ClickHouseNativeCellJson && int_array_width == 0);
     assert(nullable_string_array_kind == Native::ClickHouseNativeCellJson && nullable_string_array_width == 0);
     assert(unsupported_float_array_kind == 0 && unsupported_float_array_width == 0);
     assert(unsupported_tuple_array_kind == 0 && unsupported_tuple_array_width == 0);
+    assert(integer_map_kind == Native::ClickHouseNativeCellJson && integer_map_width == 0);
+    assert(nullable_string_map_kind == Native::ClickHouseNativeCellJson && nullable_string_map_width == 0);
+    assert(fixed_key_map_kind == Native::ClickHouseNativeCellJson && fixed_key_map_width == 0);
+    assert(unsupported_key_map_kind == 0 && unsupported_key_map_width == 0);
+    assert(unsupported_value_map_kind == 0 && unsupported_value_map_width == 0);
 
     let date_kind, date_width = Native::clickhouse_native_cell_layout("Date");
     let date32_kind, date32_width = Native::clickhouse_native_cell_layout("Date32");

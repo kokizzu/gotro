@@ -28,7 +28,7 @@ fn main() {
     let query_error = Native::ClickHouseNativeQuery(client, "SELECT id, name FROM test", result);
     assert(query_error.code == 0);
     assert(result.rows == 2);
-    assert(Native::ClickHouseNativeResultColumnCount(result) == 24);
+    assert(Native::ClickHouseNativeResultColumnCount(result) == 26);
     assert(Native::ClickHouseNativeResultColumnName(result, 0) == "id");
     assert(Native::ClickHouseNativeResultColumnType(result, 0) == "UInt64");
     assert(Native::ClickHouseNativeResultColumnName(result, 1) == "name");
@@ -77,6 +77,10 @@ fn main() {
     assert(Native::ClickHouseNativeResultColumnType(result, 22) == "Array(Bool)");
     assert(Native::ClickHouseNativeResultColumnName(result, 23) == "fixed_labels");
     assert(Native::ClickHouseNativeResultColumnType(result, 23) == "Array(FixedString(4))");
+    assert(Native::ClickHouseNativeResultColumnName(result, 24) == "integer_labels");
+    assert(Native::ClickHouseNativeResultColumnType(result, 24) == "Map(String, Int32)");
+    assert(Native::ClickHouseNativeResultColumnName(result, 25) == "optional_labels");
+    assert(Native::ClickHouseNativeResultColumnType(result, 25) == "Map(String, Nullable(String))");
 
     let first_id, first_id_ok = Native::ClickHouseNativeResultUInt64(result, 0, 0);
     let second_id, second_id_ok = Native::ClickHouseNativeResultUInt64(result, 0, 1);
@@ -92,6 +96,10 @@ fn main() {
     let second_wide_numbers, second_wide_numbers_ok = Native::ClickHouseNativeResultJson(result, 21, 1);
     let first_flags, first_flags_ok = Native::ClickHouseNativeResultJson(result, 22, 0);
     let first_fixed_labels, first_fixed_labels_ok = Native::ClickHouseNativeResultJson(result, 23, 0);
+    let first_integer_labels, first_integer_labels_ok = Native::ClickHouseNativeResultJson(result, 24, 0);
+    let second_integer_labels, second_integer_labels_ok = Native::ClickHouseNativeResultJson(result, 24, 1);
+    let first_optional_labels, first_optional_labels_ok = Native::ClickHouseNativeResultJson(result, 25, 0);
+    let second_optional_labels, second_optional_labels_ok = Native::ClickHouseNativeResultJson(result, 25, 1);
     let _, wrong_numbers_type_ok = Native::ClickHouseNativeResultJson(result, 0, 0);
     assert(first_numbers_ok && first_numbers == "[-7,null,8]");
     assert(second_numbers_ok && second_numbers == "[]");
@@ -101,6 +109,10 @@ fn main() {
     assert(second_wide_numbers_ok && second_wide_numbers == "[]");
     assert(first_flags_ok && first_flags == "[true,false]");
     assert(first_fixed_labels_ok && first_fixed_labels == "[\"ABCD\",\"WXYZ\"]");
+    assert(first_integer_labels_ok && first_integer_labels == "{\"a\":1,\"quote\\\"\":2}");
+    assert(second_integer_labels_ok && second_integer_labels == "{}");
+    assert(first_optional_labels_ok && first_optional_labels == "{\"x\":\"yes\",\"nil\":null}");
+    assert(second_optional_labels_ok && second_optional_labels == "{\"last\":\"end\"}");
     let first_delta, first_delta_ok = Native::ClickHouseNativeResultInt64(result, 2, 0);
     let second_delta, second_delta_ok = Native::ClickHouseNativeResultInt64(result, 2, 1);
     assert(first_delta_ok && first_delta == -5 && second_delta_ok && second_delta == 123);
