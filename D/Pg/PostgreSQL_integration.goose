@@ -423,6 +423,10 @@ fn main() {
     let prefer_errors = Pg::Connect(adapter, prefer_url, 2000);
     assert(prefer_errors.len == 0);
     Pg::Close(adapter);
+    let allow_plain_url = str("postgres://gotro@127.0.0.1:", port, "/gotro?sslmode=allow");
+    let allow_plain_errors = Pg::Connect(adapter, allow_plain_url, 2000);
+    assert(allow_plain_errors.len == 0);
+    Pg::Close(adapter);
 
     var tls_port_text: u8[>..] = [];
     assert(env("GOTRO_PG_TLS_TEST_PORT", tls_port_text));
@@ -442,8 +446,22 @@ fn main() {
     let prefer_tls_errors = Pg::Connect(adapter, prefer_tls_url, 2000);
     assert(prefer_tls_errors.len == 0);
     Pg::Close(adapter);
+    var allow_port_text: u8[>..] = [];
+    assert(env("GOTRO_PG_ALLOW_TEST_PORT", allow_port_text));
+    var allow_port: i64 = 0;
+    for byte in allow_port_text {
+        assert(byte >= '0' && byte <= '9');
+        allow_port = allow_port * 10 + (byte - '0');
+    }
+    assert(allow_port > 0 && allow_port < 65536);
+    let allow_url = str("postgres://gotro@127.0.0.1:", allow_port, "/gotro?sslmode=allow&sslrootcert=", tls_ca_path);
+    let allow_errors = Pg::Connect(adapter, allow_url, 2000);
+    assert(allow_errors.len == 0);
+    Pg::Close(adapter);
     print("Gotro Goose PostgreSQL local peer integration test: ok");
     print("Gotro Goose PostgreSQL TLS peer integration test: ok");
     print("Gotro Goose PostgreSQL sslmode=prefer fallback integration test: ok");
     print("Gotro Goose PostgreSQL sslmode=prefer TLS integration test: ok");
+    print("Gotro Goose PostgreSQL sslmode=allow plaintext integration test: ok");
+    print("Gotro Goose PostgreSQL sslmode=allow TLS fallback integration test: ok");
 }

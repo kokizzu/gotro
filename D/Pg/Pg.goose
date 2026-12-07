@@ -135,7 +135,7 @@ struct Transport {
 // parse_connection_url removes sslmode before handing the URL to
 // goose-postgres, which currently rejects TLS modes itself. sslrootcert is
 // retained for the adapter and decoded as a URL path.
-fn parse_connection_url(url: const u8[:]) -> u8[>..], bool, bool, u8[>..], bool {
+fn parse_connection_url(url: const u8[:]) -> u8[>..], bool, bool, bool, u8[>..], bool {
     let query_start = find(url, "?");
     let base_end = if query_start < 0 { url.len } else { query_start };
     let base = url[..base_end];
@@ -161,8 +161,11 @@ fn parse_connection_url(url: const u8[:]) -> u8[>..], bool, bool, u8[>..], bool 
 
     var tls_required = false;
     var tls_prefer = false;
-    if ssl_mode == "" || ssl_mode == "disable" || ssl_mode == "allow" {
+    var tls_allow = false;
+    if ssl_mode == "" || ssl_mode == "disable" {
         tls_required = false;
+    } else if ssl_mode == "allow" {
+        tls_allow = true;
     } else if ssl_mode == "prefer" {
         tls_prefer = true;
     } else if ssl_mode == "require" || ssl_mode == "verify-ca" || ssl_mode == "verify-full" {
@@ -177,7 +180,7 @@ fn parse_connection_url(url: const u8[:]) -> u8[>..], bool, bool, u8[>..], bool 
         connect_url.push('?');
         connect_url.append(kept_query);
     }
-    return connect_url, tls_required && url_valid, tls_prefer && url_valid, ca_path, url_valid;
+    return connect_url, tls_required && url_valid, tls_prefer && url_valid, tls_allow && url_valid, ca_path, url_valid;
 }
 
 // Connect opens a postgres:// URL and returns SQLSTATE errors from the driver.
@@ -186,8 +189,22 @@ fn parse_connection_url(url: const u8[:]) -> u8[>..], bool, bool, u8[>..], bool 
 // when the server explicitly answers N to SSLRequest, never after a TLS error.
 fn Connect(adapter: Adapter&, url: const u8[:], timeout_ms: i64) -> pg::Error[] {
     if adapter.connected { Close(adapter); }
+    let connect_url, tls_required, tls_prefer, tls_allow, ca_path, url_ok = parse_connection_url(url);
+    if tls_allow && url_ok {
+        // libpq's allow mode tries plaintext first, then retries TLS if the
+        // plaintext startup fails. Each attempt gets a fresh connection.
+        let plain_errors = connect_parsed_url(adapter, connect_url, timeout_ms, false, false, ca_path, url_ok);
+        if plain_errors.len == 0 { return plain_errors; }
+        return connect_parsed_url(adapter, connect_url, timeout_ms, true, false, ca_path, url_ok);
+    }
+    return connect_parsed_url(adapter, connect_url, timeout_ms, tls_required, tls_prefer, ca_path, url_ok);
+}
+
+fn connect_parsed_url(
+    adapter:      Adapter&, connect_url: const u8[:], timeout_ms: i64,
+    tls_required: bool, tls_prefer: bool, ca_path: const u8[:], url_ok: bool,
+) -> pg::Error[] {
     let errors = pg::run() {
-        let connect_url, tls_required, tls_prefer, ca_path, url_ok = parse_connection_url(url);
         guard url_ok else { pg::fail(pg::SQLCLIENT_UNABLE_TO_ESTABLISH_SQLCONNECTION, "invalid PostgreSQL URL or sslmode"); }
         let config, valid = pg::parse_url(connect_url);
         guard valid else { pg::fail(pg::SQLCLIENT_UNABLE_TO_ESTABLISH_SQLCONNECTION, "invalid PostgreSQL URL"); }
