@@ -52,6 +52,12 @@ let IPROTO_METADATA:      i64 = 0x32;
 const TarantoolConnectAttempts:    i64            = 3;
 const TarantoolEmptyStrings:       const u8[:][0] = [];
 const TarantoolMigrationBatchSize: u64            = 20000;
+const TarantoolHookBeforeReformat: u8             = 1;
+const TarantoolHookBeforeUnique1:  u8             = 2;
+const TarantoolHookBeforeUnique2:  u8             = 3;
+const TarantoolHookBeforeUnique3:  u8             = 4;
+const TarantoolHookBeforeUniques:  u8             = 5;
+const TarantoolHookBeforeSpatial:  u8             = 6;
 
 struct TarantoolSchemaField {
     name:      const u8[:],
@@ -1184,7 +1190,9 @@ fn tarantool_schema_validate_index_fields(props: TarantoolTableProp) -> http::Er
     return tarantool_schema_ok();
 }
 
-fn tarantool_schema_create_indexes(client: Client&, space_name: const u8[:], props: TarantoolTableProp) -> http::Error {
+fn tarantool_schema_create_indexes_with_hooks<Hook: fn(u8, const u8[:], Client&)>(
+    client: Client&, space_name: const u8[:], props: TarantoolTableProp,
+) -> http::Error {
     if props.auto_increment_id {
         var sequence_name: u8[>..] = [];
         sequence_name.append(space_name);
@@ -1195,26 +1203,31 @@ fn tarantool_schema_create_indexes(client: Client&, space_name: const u8[:], pro
         let index_error = TarantoolSchemaCreateIndex(client, space_name, "id", id_part, true, sequence_name, "");
         if index_error.code != 0 { return index_error; }
     }
+    Hook(TarantoolHookBeforeUnique1, space_name, client);
     if props.unique1.len > 0 && !(props.auto_increment_id && props.unique1 == "id") {
         const parts: const u8[:][1] = [props.unique1];
         let index_error = TarantoolSchemaCreateIndex(client, space_name, props.unique1, parts, true, "", "");
         if index_error.code != 0 { return index_error; }
     }
+    Hook(TarantoolHookBeforeUnique2, space_name, client);
     if props.unique2.len > 0 && !(props.auto_increment_id && props.unique2 == "id") {
         const parts: const u8[:][1] = [props.unique2];
         let index_error = TarantoolSchemaCreateIndex(client, space_name, props.unique2, parts, true, "", "");
         if index_error.code != 0 { return index_error; }
     }
+    Hook(TarantoolHookBeforeUnique3, space_name, client);
     if props.unique3.len > 0 && !(props.auto_increment_id && props.unique3 == "id") {
         const parts: const u8[:][1] = [props.unique3];
         let index_error = TarantoolSchemaCreateIndex(client, space_name, props.unique3, parts, true, "", "");
         if index_error.code != 0 { return index_error; }
     }
+    Hook(TarantoolHookBeforeUniques, space_name, client);
     if props.uniques.len > 1 {
         let index_name = A::StrJoin(props.uniques, "__");
         let index_error = TarantoolSchemaCreateIndex(client, space_name, index_name, props.uniques, true, "", "");
         if index_error.code != 0 { return index_error; }
     }
+    Hook(TarantoolHookBeforeSpatial, space_name, client);
     if props.spatial.len > 0 {
         const parts: const u8[:][1] = [props.spatial];
         let index_error = TarantoolSchemaCreateIndex(client, space_name, props.spatial, parts, false, "", "RTREE");
@@ -1228,12 +1241,15 @@ fn tarantool_schema_create_indexes(client: Client&, space_name: const u8[:], pro
     return tarantool_schema_ok();
 }
 
-fn TarantoolUpsertTable(client: Client&, space_name: const u8[:], props: TarantoolTableProp) -> http::Error {
+fn TarantoolUpsertTableWithHooks<Hook: fn(u8, const u8[:], Client&)>(
+    client: Client&, space_name: const u8[:], props: TarantoolTableProp,
+) -> http::Error {
     let validation_error = tarantool_schema_validate_index_fields(props);
     if validation_error.code != 0 { return validation_error; }
     let engine = if props.engine.len == 0 { "vinyl" } else { props.engine };
     let create_error = TarantoolSchemaCreateSpace(client, space_name, engine);
     if create_error.code != 0 { return create_error; }
+    Hook(TarantoolHookBeforeReformat, space_name, client);
     let existing, schema_error = TarantoolSchemaGetFormat(client, space_name);
     if schema_error.code != 0 { return schema_error; }
     let existing_count = A::StringListLen(existing) / 2;
@@ -1253,15 +1269,29 @@ fn TarantoolUpsertTable(client: Client&, space_name: const u8[:], props: Taranto
         let final_format_error = TarantoolSchemaSetFormat(client, space_name, props.fields, props.fields.len);
         if final_format_error.code != 0 { return final_format_error; }
     }
-    return tarantool_schema_create_indexes(client, space_name, props);
+    return tarantool_schema_create_indexes_with_hooks(client, space_name, props) { stage, name, hook_client =>
+        Hook(stage, name, hook_client);
+    };
 }
 
-fn TarantoolMigrateTables(client: Client&, tables: const TarantoolTableMigration[:]) -> http::Error {
+fn TarantoolUpsertTable(client: Client&, space_name: const u8[:], props: TarantoolTableProp) -> http::Error {
+    return TarantoolUpsertTableWithHooks(client, space_name, props) { _stage, _name, _hook_client => };
+}
+
+fn TarantoolMigrateTablesWithHooks<Hook: fn(u8, const u8[:], Client&)>(
+    client: Client&, tables: const TarantoolTableMigration[:],
+) -> http::Error {
     for table in tables {
-        let migration_error = TarantoolUpsertTable(client, table.name, table.props);
+        let migration_error = TarantoolUpsertTableWithHooks(client, table.name, table.props) { stage, name, hook_client =>
+            Hook(stage, name, hook_client);
+        };
         if migration_error.code != 0 { return migration_error; }
     }
     return tarantool_schema_ok();
+}
+
+fn TarantoolMigrateTables(client: Client&, tables: const TarantoolTableMigration[:]) -> http::Error {
+    return TarantoolMigrateTablesWithHooks(client, tables) { _stage, _name, _hook_client => };
 }
 
 fn TarantoolCheckTable(client: Client&, space_name: const u8[:], props: TarantoolTableProp) -> http::Error {

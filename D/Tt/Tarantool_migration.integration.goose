@@ -62,8 +62,14 @@ fn main() {
     var client = Tt::Client { .. };
     let connect_error = Tt::TarantoolConnect(client, "127.0.0.1", port, "", "", 2000);
     assert(connect_error.code == 0);
-    let migration_error = Tt::TarantoolMigrateTables(client, tables);
+    var hook_count: i64 = 0;
+    let migration_error = Tt::TarantoolMigrateTablesWithHooks(client, tables) { stage, space_name, _ =>
+        assert(space_name.len > 0);
+        assert(hook_count % 6 + 1 == stage as! i64);
+        hook_count += 1;
+    };
     assert(migration_error.code == 0);
+    assert(hook_count == tables.len * 6);
     let check_error = Tt::TarantoolCheckTables(client, tables);
     assert(check_error.code == 0);
     const wrong_type_fields: const Tt::TarantoolSchemaField[3] = [
