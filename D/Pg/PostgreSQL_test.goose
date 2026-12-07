@@ -233,6 +233,12 @@ fn main() {
     assert(!int_text_map_ok && int_text_map_errors.len > 0 && !bound_int_text_map_ok && bound_int_text_map_errors.len > 0);
     assert(!text_text_map_ok && text_text_map_errors.len > 0 && !bound_text_text_map_ok && bound_text_text_map_errors.len > 0);
     assert(!text_int_map_ok && text_int_map_errors.len > 0 && !bound_text_int_map_ok && bound_text_int_map_errors.len > 0);
+    let _, count_query_ok, count_query_errors = Pg::QCount(adapter, "SELECT 1");
+    let _, id_query_ok, id_query_errors = Pg::QId(adapter, "users", "seven");
+    let _, exists_query_ok, exists_query_errors = Pg::QExists(adapter, "users", 7);
+    let _, uniq_query_ok, uniq_query_errors = Pg::QUniq(adapter, "users", 7);
+    assert(!count_query_ok && count_query_errors.len > 0 && !id_query_ok && id_query_errors.len > 0);
+    assert(!exists_query_ok && exists_query_errors.len > 0 && !uniq_query_ok && uniq_query_errors.len > 0);
     let sequence_errors = Pg::FixSerialSequence(adapter, "items");
     assert(sequence_errors.len > 0);
 

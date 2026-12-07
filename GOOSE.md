@@ -381,6 +381,9 @@ query with the same validity and storage rules.
 `Pg::QIntIntMap`, `Pg::QIntStrMap`, `Pg::QStrStrMap`, and `Pg::QStrIntMap`
 read two-column maps across all rows, with duplicate keys taking the last
 value like Go. String keys or values are copied into caller-owned storage.
+`Pg::QCount` counts rows from a query, while `Pg::QId`, `Pg::QExists`, and
+`Pg::QUniq` provide typed ID/unique-ID lookups; values use bound parameters and
+table names remain trusted SQL identifiers.
 `Pg::FixSerialSequence` resets a trusted `<table>_id_seq` to `MAX(id)+1` in a
 transaction and returns driver errors instead of using Go's panic/log side
 effects.

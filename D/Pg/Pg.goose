@@ -303,6 +303,39 @@ fn QInt(adapter: Adapter&, sql: const u8[:], params: const pg::Params&) -> i64, 
     return value, seen && valid, errors;
 }
 
+// QCount wraps a row-returning query in SELECT COUNT(*), matching Go's
+// convenience helper. The query is a trusted SQL fragment and takes no args.
+fn QCount(adapter: Adapter&, query: const u8[:]) -> i64, bool, pg::Error[] {
+    var wrapped: u8[>..] = [];
+    wrapped.append("\nSELECT COUNT(*)\nFROM (\n\t");
+    wrapped.append(query);
+    wrapped.append("\n) count_sq0");
+    return QInt(adapter, wrapped);
+}
+
+// QId selects a row ID by unique_id. table is a trusted SQL identifier; the
+// user value is bound as a parameter.
+fn QId(adapter: Adapter&, table: const u8[:], unique_id: const u8[:]) -> i64, bool, pg::Error[] {
+    var params = pg::Params { .. };
+    pg::param(params, unique_id);
+    return QInt(adapter, str("SELECT id FROM ", table, " WHERE unique_id = $1"), params);
+}
+
+// QExists checks whether an ID is present in a trusted table identifier.
+fn QExists(adapter: Adapter&, table: const u8[:], id: i64) -> bool, bool, pg::Error[] {
+    var params = pg::Params { .. };
+    pg::param(params, id);
+    let count, found, errors = QInt(adapter, str("SELECT COUNT(*) FROM ", table, " WHERE id = $1"), params);
+    return count != 0, found, errors;
+}
+
+// QUniq returns unique_id for an existing row ID from a trusted table.
+fn QUniq(adapter: Adapter&, table: const u8[:], id: i64) -> u8[>..], bool, pg::Error[] {
+    var params = pg::Params { .. };
+    pg::param(params, id);
+    return QStr(adapter, str("SELECT unique_id FROM ", table, " WHERE id = $1"), params);
+}
+
 // QFloat reads the first column of the first row as a float64. The returned
 // value is copied before Query's row buffer expires.
 fn QFloat(adapter: Adapter&, sql: const u8[:]) -> f64, bool, pg::Error[] {

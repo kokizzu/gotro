@@ -1308,6 +1308,10 @@ async function runPostgresIntegration() {
     ["SELECT '[7]'::text WHERE FALSE", { name: 'value', oid: 25, size: -1, values: null }],
     ['SELECT NULL::text', { name: 'value', oid: 25, size: -1, values: [null] }],
     ['SELECT NULL::text WHERE FALSE', { name: 'value', oid: 25, size: -1, values: null }],
+    ['\nSELECT COUNT(*)\nFROM (\n\tSELECT value FROM int_samples ORDER BY value\n) count_sq0', { name: 'count', oid: 20, size: 8, values: ['3'] }],
+    ['SELECT id FROM users WHERE unique_id = $1', { name: 'id', oid: 20, size: 8, values: ['7'], bind: ['user-key'] }],
+    ['SELECT COUNT(*) FROM users WHERE id = $1', { name: 'count', oid: 20, size: 8, values: ['1'], bind: ['7'] }],
+    ['SELECT unique_id FROM users WHERE id = $1', { name: 'unique_id', oid: 25, size: -1, values: ['user-key'], bind: ['7'] }],
     [sequenceSelect, { name: 'value', oid: 20, size: 8, values: ['43'] }],
   ]);
   const tupleQueries = new Map([
@@ -1675,11 +1679,11 @@ async function runPostgresIntegration() {
   }
   if (status !== 0
       || counts.startup !== 1
-      || counts.parse !== 42
-      || counts.bind !== 71
-      || counts.describe !== 71
-      || counts.execute !== 71
-      || counts.sync !== 71
+      || counts.parse !== 46
+      || counts.bind !== 75
+      || counts.describe !== 75
+      || counts.execute !== 75
+      || counts.sync !== 75
       || tlsCounts.sslRequest !== 1
       || tlsCounts.handshake < 1
       || tlsCounts.startup !== 1

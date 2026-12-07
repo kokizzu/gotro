@@ -202,6 +202,15 @@ fn main() {
     let null_str, null_str_ok, null_str_errors = Pg::QStr(adapter, "SELECT NULL::text");
     assert(null_str_errors.len == 0 && !null_str_ok && null_str.len == 0);
 
+    let counted_rows, counted_rows_ok, counted_rows_errors = Pg::QCount(adapter, "SELECT value FROM int_samples ORDER BY value");
+    assert(counted_rows_errors.len == 0 && counted_rows_ok && counted_rows == 3);
+    let found_user_id, found_user_id_ok, found_user_id_errors = Pg::QId(adapter, "users", "user-key");
+    assert(found_user_id_errors.len == 0 && found_user_id_ok && found_user_id == 7);
+    let user_exists, user_exists_ok, user_exists_errors = Pg::QExists(adapter, "users", 7);
+    assert(user_exists_errors.len == 0 && user_exists_ok && user_exists);
+    let unique_id, unique_id_ok, unique_id_errors = Pg::QUniq(adapter, "users", 7);
+    assert(unique_id_errors.len == 0 && unique_id_ok && unique_id == "user-key");
+
     let int_values, int_values_ok, int_values_errors = Pg::QIntArr(adapter, "SELECT 42::bigint");
     assert(int_values_errors.len == 0 && int_values_ok && int_values.len == 1 && int_values[0] == 42);
     let bound_int_values, bound_int_values_ok, bound_int_values_errors = Pg::QIntArr(adapter, "SELECT $1::bigint", q_int_params);
