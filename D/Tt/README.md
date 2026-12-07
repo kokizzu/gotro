@@ -29,9 +29,10 @@ buffer and are only valid during the callback.
 `TarantoolQuerySQLWithMaps` accept an ordered slice of explicit bind maps,
 matching Go's variadic `MSX` wire shape. Bind values cover null, bool, signed
 and unsigned integers, Float32/Float64, strings, and binary bytes. Duplicate
-keys and unknown value tags are rejected. Nested arrays, maps, and arbitrary
-dynamic values remain available through the raw MessagePack bind API rather
-than implicit conversion.
+keys, unknown tags, and invalid JSON text are rejected. `TarantoolBindJsonText`
+encodes nested JSON objects, arrays, and scalar values as MessagePack, with the
+same depth limit as `S::JsonTreeToMsgp`. Non-JSON values remain available
+through the raw MessagePack bind API rather than implicit conversion.
 
 When a field type changes, Goose follows Go's migration policy: it temporarily
 allows nulls for changed fields, overwrites their values with the type default,

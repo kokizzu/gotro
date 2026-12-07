@@ -31,13 +31,14 @@ fn main() {
         Tt::TarantoolBindMapEntry { key: "float64", value: Tt::TarantoolBindFloat(2.5) },
         Tt::TarantoolBindMapEntry { key: "text", value: Tt::TarantoolBindText("ok") },
         Tt::TarantoolBindMapEntry { key: "binary", value: Tt::TarantoolBindBytes("\x00\xFF") },
+        Tt::TarantoolBindMapEntry { key: "json", value: Tt::TarantoolBindJsonText("{\"nested\":[1,true,null]}") },
     ];
     var scalar_bind_maps: Tt::TarantoolBindMap[>..] = [
         Tt::TarantoolBindMap { entries: scalar_bind_entries },
     ];
     var expected_bind_array: u8[>..] = [];
     S::MsgpAppendArrayHeader(expected_bind_array, 1);
-    S::MsgpAppendMapHeader(expected_bind_array, 8);
+    S::MsgpAppendMapHeader(expected_bind_array, 9);
     S::MsgpAppendString(expected_bind_array, "nil");
     S::MsgpAppendNil(expected_bind_array);
     S::MsgpAppendString(expected_bind_array, "bool");
@@ -54,6 +55,13 @@ fn main() {
     S::MsgpAppendString(expected_bind_array, "ok");
     S::MsgpAppendString(expected_bind_array, "binary");
     S::MsgpAppendBinary(expected_bind_array, "\x00\xFF");
+    S::MsgpAppendString(expected_bind_array, "json");
+    S::MsgpAppendMapHeader(expected_bind_array, 1);
+    S::MsgpAppendString(expected_bind_array, "nested");
+    S::MsgpAppendArrayHeader(expected_bind_array, 3);
+    S::MsgpAppendInt(expected_bind_array, 1);
+    S::MsgpAppendBool(expected_bind_array, true);
+    S::MsgpAppendNil(expected_bind_array);
     let encoded_bind_array, bind_maps_ok = Tt::TarantoolSQLBindMaps(scalar_bind_maps);
     assert(bind_maps_ok && encoded_bind_array == expected_bind_array);
     let typed_bind_body, typed_bind_body_ok = Tt::TarantoolSQLBodyWithMaps("SELECT :id", scalar_bind_maps);
@@ -79,6 +87,16 @@ fn main() {
     ];
     let _, invalid_bind_ok = Tt::TarantoolSQLBindMaps(invalid_bind_maps);
     assert(!invalid_bind_ok);
+    var invalid_json_entries: Tt::TarantoolBindMapEntry[1] = [
+        Tt::TarantoolBindMapEntry {
+            key: "json", value: Tt::TarantoolBindJsonText("{broken"),
+        },
+    ];
+    var invalid_json_maps: Tt::TarantoolBindMap[1] = [
+        Tt::TarantoolBindMap { entries: invalid_json_entries },
+    ];
+    let _, invalid_json_ok = Tt::TarantoolSQLBindMaps(invalid_json_maps);
+    assert(!invalid_json_ok);
 
     let sql_frame, frame_ok = Tt::TarantoolFrame(11, 1, sql_body);
     assert(frame_ok && sql_frame.len == 27);

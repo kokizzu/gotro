@@ -243,7 +243,9 @@ space/index references and provide key, tuple, and operation values as complete
 MessagePack arrays. SQL execution also accepts ordered bind-map slices with
 explicit null, bool, signed/unsigned integer, Float32/64, string, and binary
 values, matching Go's `MSX` wire shape for those types; duplicate keys and
-unsupported tags are rejected. Nested values can be supplied as raw MessagePack.
+unsupported tags are rejected. `TarantoolBindJsonText` handles nested JSON
+objects and arrays as MessagePack, and raw MessagePack remains available for
+other value shapes.
 `TarantoolSelect` takes offset, limit, and iterator explicitly; pass the same
 values as the Go request builder to match its defaults or overrides. Responses
 remain raw MessagePack bytes, with the existing bounded `S::MsgpTree` accessors
@@ -288,7 +290,7 @@ removed Tarantool indexes; schema migration helpers for
 the remaining adapters; PostgreSQL's arbitrary-precision numeric arithmetic and pooling (its
 TLS transport is TLS 1.3 only);
 Tarantool's
-automatic Go interface-value conversion and concurrent
+automatic Go interface-value conversion for non-JSON custom values and concurrent
 request handling; migrations; reflection-based ORM and struct conversion;
 Go-style `any` JSON map/slice conversion; caller/stack introspection; generic
 `any`-based AES MessagePack marshaling and destination unmarshaling;

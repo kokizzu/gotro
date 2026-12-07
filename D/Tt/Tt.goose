@@ -30,6 +30,7 @@ const TarantoolBindFloat32: u8 = 4;
 const TarantoolBindFloat64: u8 = 5;
 const TarantoolBindString:  u8 = 6;
 const TarantoolBindBinary:  u8 = 7;
+const TarantoolBindJson:    u8 = 8;
 
 // TarantoolBindValue is the explicit Goose equivalent of one scalar value in
 // Go's interface{}-backed SQL bind maps. Slices and nested maps use the raw
@@ -83,6 +84,10 @@ fn TarantoolBindText(value: const u8[:]) -> TarantoolBindValue {
 
 fn TarantoolBindBytes(value: const u8[:]) -> TarantoolBindValue {
     return TarantoolBindValue { kind: TarantoolBindBinary, bytes_value: value };
+}
+
+fn TarantoolBindJsonText(value: const u8[:]) -> TarantoolBindValue {
+    return TarantoolBindValue { kind: TarantoolBindJson, bytes_value: value };
 }
 
 let IPROTO_AUTH:          u64 = 7;
@@ -295,6 +300,13 @@ fn append_tarantool_bind_value(output: u8[>..]&, value: TarantoolBindValue) -> b
     else if value.kind == TarantoolBindFloat64 { S::MsgpAppendFloat64(output, value.float64_value); }
     else if value.kind == TarantoolBindString { S::MsgpAppendString(output, value.bytes_value); }
     else if value.kind == TarantoolBindBinary { S::MsgpAppendBinary(output, value.bytes_value); }
+    else if value.kind == TarantoolBindJson {
+        var tree = S::JsonTree { .. };
+        if !S::JsonParseTree(tree, value.bytes_value) { return false; }
+        let encoded, valid = S::JsonTreeToMsgp(tree);
+        if !valid { return false; }
+        output.append(encoded);
+    }
     else { return false; }
     return true;
 }
