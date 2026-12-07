@@ -287,8 +287,8 @@ fixed offset, but does not load IANA timezone rules or daylight-saving
 transitions. Go's parallel Tarantool backfill worker pool is replaced by Goose's
 sequential stable-ID ranges. Neither implementation reconciles changed or
 removed Tarantool indexes; schema migration helpers for
-the remaining adapters; PostgreSQL's arbitrary-precision numeric arithmetic and pooling (its
-TLS transport is TLS 1.3 only);
+the remaining adapters; PostgreSQL pooling (its TLS transport is TLS 1.3
+only);
 Tarantool's
 automatic Go interface-value conversion for non-JSON custom values and concurrent
 request handling; migrations; reflection-based ORM and struct conversion;
@@ -507,6 +507,10 @@ also rejects negatives. `DateUnix` returns UTC midnight and supports four-digit
 AD dates; use `Pg::Text` for other date representations. Bound values need a
 compatible SQL type context. The local protocol-peer test covers signed and
 unsigned limits, overflow, `NULL`, a maximum-`u64` round trip, leap-day parsing,
-and malformed dates. Arbitrary-precision numeric arithmetic and special values,
-pooling, PostgreSQL schema creation/migration helpers, ORM generation, and
-live-server validation remain unfinished.
+and malformed dates. The Goose-only `Pg::Numeric` reader preserves finite
+`NUMERIC` values as exact coefficient/scale text and tags `NaN` and infinities;
+Go's PostgreSQL helpers expose scalar numerics through `QFloat` as `float64`,
+with no client-side arbitrary-precision arithmetic helper to port. Pooling is a
+real API difference: Go exposes `sqlx.DB`/`pgxpool`, while Goose's adapter owns
+one blocking connection. PostgreSQL schema creation/migration helpers, ORM
+generation, and live-server validation remain unfinished.
