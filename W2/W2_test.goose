@@ -476,15 +476,16 @@ fn main() {
     W2::AddDbChangeLogs(batch_traces, changes);
     assert(W2::Traces(batch_traces) == "[[\"email\",\"old@example.test\",\"new@example.test\"],[\"active\",\"false\",\"true\"]]");
 
-    let typed_changes: W2::DbChangeValueEntry[4] = [
+    let typed_changes: W2::DbChangeValueEntry[5] = [
         W2::DbChangeValueEntry { Field: "balance", Old: W2::DbTraceIntValue(-7), New: W2::DbTraceUIntValue(18446744073709551615) },
         W2::DbChangeValueEntry { Field: "active", Old: W2::DbTraceBoolValue(false), New: W2::DbTraceBoolValue(true) },
         W2::DbChangeValueEntry { Field: "rate", Old: W2::DbTraceFloatValue(1.25), New: W2::DbTraceNullValue() },
         W2::DbChangeValueEntry { Field: "label", Old: W2::DbTraceStringValue("old\n"), New: W2::DbTraceStringValue("quoted \"value\"") },
+        W2::DbChangeValueEntry { Field: "profile", Old: W2::DbTraceNullValue(), New: W2::DbTraceRawJsonValue("{ \"value\" : \"a b <>&\", \"children\": [null, {\"ok\":true}] }") },
     ];
     var typed_traces = W2::ResponseCommon { .. };
     assert(W2::AddDbChangeValueLogs(typed_traces, typed_changes));
-    assert(W2::Traces(typed_traces) == "[[\"balance\",-7,18446744073709551615],[\"active\",false,true],[\"rate\",1.25,null],[\"label\",\"old\\n\",\"quoted \\\"value\\\"\"]]");
+    assert(W2::Traces(typed_traces) == "[[\"balance\",-7,18446744073709551615],[\"active\",false,true],[\"rate\",1.25,null],[\"label\",\"old\\n\",\"quoted \\\"value\\\"\"],[\"profile\",null,{\"value\":\"a b \\u003c\\u003e\\u0026\",\"children\":[null,{\"ok\":true}]}]]");
     let before_invalid_trace = W2::Traces(typed_traces);
     let invalid_change: W2::DbChangeValueEntry[1] = [
         W2::DbChangeValueEntry { Field: "invalid", Old: W2::DbTraceValue { Kind: 255, .. }, New: W2::DbTraceNullValue() },
@@ -494,6 +495,25 @@ fn main() {
     let non_finite: f64 = 1.0e308 * 2.0;
     assert(!W2::AddDbChangeValues(typed_traces, "invalid float", W2::DbTraceNullValue(), W2::DbTraceFloatValue(non_finite)));
     assert(W2::Traces(typed_traces) == before_invalid_trace);
+    assert(!W2::AddDbChangeValues(
+        typed_traces, "invalid raw JSON", W2::DbTraceNullValue(), W2::DbTraceRawJsonValue("{\"broken\":}"),
+    ));
+    assert(!W2::AddDbChangeValues(
+        typed_traces, "trailing raw JSON", W2::DbTraceNullValue(), W2::DbTraceRawJsonValue("{\"ok\":true} false"),
+    ));
+    assert(W2::Traces(typed_traces) == before_invalid_trace);
+    let invalid_raw_batch: W2::DbChangeValueEntry[2] = [
+        W2::DbChangeValueEntry { Field: "valid", Old: W2::DbTraceNullValue(), New: W2::DbTraceRawJsonValue("{\"ok\":true}") },
+        W2::DbChangeValueEntry { Field: "invalid", Old: W2::DbTraceRawJsonValue("{"), New: W2::DbTraceNullValue() },
+    ];
+    assert(!W2::AddDbChangeValueLogs(typed_traces, invalid_raw_batch));
+    assert(W2::Traces(typed_traces) == before_invalid_trace);
+    var unicode_trace = W2::ResponseCommon { .. };
+    assert(W2::AddDbChangeValues(
+        unicode_trace, "line separators", W2::DbTraceNullValue(),
+        W2::DbTraceRawJsonValue("{\"line\":\"a b c\"}"),
+    ));
+    assert(W2::Traces(unicode_trace) == "[[\"line separators\",null,{\"line\":\"a\\u2028b\\u2029c\"}]]");
     response.SessionToken = "newtoken";
     var response_buf: u8[>..] = [];
     var keep_alive = true;

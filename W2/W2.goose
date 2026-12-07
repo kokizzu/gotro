@@ -63,15 +63,16 @@ struct DbChangeEntry {
     New:   const u8[:],
 }
 
-const DbTraceKindString: u8 = 1;
-const DbTraceKindInt:    u8 = 2;
-const DbTraceKindUInt:   u8 = 3;
-const DbTraceKindFloat:  u8 = 4;
-const DbTraceKindBool:   u8 = 5;
-const DbTraceKindNull:   u8 = 6;
+const DbTraceKindString:  u8 = 1;
+const DbTraceKindInt:     u8 = 2;
+const DbTraceKindUInt:    u8 = 3;
+const DbTraceKindFloat:   u8 = 4;
+const DbTraceKindBool:    u8 = 5;
+const DbTraceKindNull:    u8 = 6;
+const DbTraceKindRawJson: u8 = 7;
 
 // DbTraceValue is a statically typed JSON scalar for database change traces.
-// It intentionally excludes arbitrary Go values, arrays, and objects.
+// RawJson carries a caller-serialized nested JSON value.
 struct DbTraceValue {
     Kind:   u8,
     Text:   const u8[:],
@@ -1363,7 +1364,69 @@ fn DbTraceNullValue() -> DbTraceValue {
     return DbTraceValue { Kind: DbTraceKindNull, .. };
 }
 
+// DbTraceRawJsonValue embeds a nested JSON object or array after strict
+// validation. The bytes are borrowed until the trace append call completes.
+fn DbTraceRawJsonValue(value: const u8[:]) -> DbTraceValue {
+    return DbTraceValue { Kind: DbTraceKindRawJson, Text: value, .. };
+}
+
+fn db_trace_raw_json_valid(value: const u8[:]) -> bool {
+    if value.len == 0 { return false; }
+    var nodes:   json::Node[>..] = [];
+    var decoded: u8[>..]         = [];
+    let root, parse_error = json::parse(value, nodes, decoded);
+    return root && parse_error.len == 0;
+}
+
+// compact_db_trace_json removes JSON whitespace outside strings and applies
+// encoding/json's default HTML escaping to raw nested values.
+fn compact_db_trace_json(value: const u8[:]) -> u8[>..] {
+    var output: u8[>..] = [];
+    var in_string = false;
+    var escaped = false;
+    var index = 0;
+    while index < value.len {
+        let byte = value[index];
+        if in_string {
+            if escaped {
+                output.push(byte);
+                escaped = false;
+            } else if byte == '\\' {
+                output.push(byte);
+                escaped = true;
+            } else if byte == '"' {
+                output.push(byte);
+                in_string = false;
+            } else if byte == '<' {
+                output.append("\\u003c");
+            } else if byte == '>' {
+                output.append("\\u003e");
+            } else if byte == '&' {
+                output.append("\\u0026");
+            } else if byte == 0xe2 && index + 2 < value.len && value[index + 1] == 0x80 && value[index + 2] == 0xa8 {
+                output.append("\\u2028");
+                index += 3;
+                continue;
+            } else if byte == 0xe2 && index + 2 < value.len && value[index + 1] == 0x80 && value[index + 2] == 0xa9 {
+                output.append("\\u2029");
+                index += 3;
+                continue;
+            } else {
+                output.push(byte);
+            }
+        } else if byte == '"' {
+            output.push(byte);
+            in_string = true;
+        } else if byte != ' ' && byte != '\t' && byte != '\r' && byte != '\n' {
+            output.push(byte);
+        }
+        index += 1;
+    }
+    return output;
+}
+
 fn db_trace_value_valid(value: DbTraceValue) -> bool {
+    if value.Kind == DbTraceKindRawJson { return db_trace_raw_json_valid(value.Text); }
     if value.Kind == DbTraceKindString || value.Kind == DbTraceKindInt || value.Kind == DbTraceKindUInt || value.Kind == DbTraceKindBool || value.Kind == DbTraceKindNull { return true; }
     if value.Kind == DbTraceKindFloat {
         if value.Number != value.Number { return false; }
@@ -1379,24 +1442,29 @@ fn append_db_trace_value(output: u8[>..]&, value: DbTraceValue) -> bool {
     else if value.Kind == DbTraceKindFloat { json::format_number(output, value.Number); }
     else if value.Kind == DbTraceKindBool { json::format_bool(output, value.Bool); }
     else if value.Kind == DbTraceKindNull { output.append("null"); }
+    else if value.Kind == DbTraceKindRawJson { output.append(compact_db_trace_json(value.Text)); }
     else { return false; }
     return true;
 }
 
-// AddDbChangeValues preserves JSON scalar types for [field, old, new]. It
-// returns false without changing the trace when either value is invalid.
-fn AddDbChangeValues(response: ResponseCommon&, field: const u8[:], old_value: DbTraceValue, new_value: DbTraceValue) -> bool {
-    if !db_trace_value_valid(old_value) || !db_trace_value_valid(new_value) { return false; }
+fn append_db_change_values(response: ResponseCommon&, field: const u8[:], old_value: DbTraceValue, new_value: DbTraceValue) {
     var entry: u8[>..] = [];
     entry.push('[');
     json::format_string(entry, field);
     entry.push(',');
-    if !append_db_trace_value(entry, old_value) { return false; }
+    assert(append_db_trace_value(entry, old_value));
     entry.push(',');
-    if !append_db_trace_value(entry, new_value) { return false; }
+    assert(append_db_trace_value(entry, new_value));
     entry.push(']');
     begin_trace_entry(response);
     response.TraceEntries.append(entry);
+}
+
+// AddDbChangeValues preserves JSON scalar and raw nested JSON values for
+// [field, old, new]. Invalid values leave the trace unchanged.
+fn AddDbChangeValues(response: ResponseCommon&, field: const u8[:], old_value: DbTraceValue, new_value: DbTraceValue) -> bool {
+    if !db_trace_value_valid(old_value) || !db_trace_value_valid(new_value) { return false; }
+    append_db_change_values(response, field, old_value, new_value);
     return true;
 }
 
@@ -1406,7 +1474,7 @@ fn AddDbChangeValueLogs(response: ResponseCommon&, changes: const DbChangeValueE
         if !db_trace_value_valid(change.Old) || !db_trace_value_valid(change.New) { return false; }
     }
     for change in changes {
-        assert(AddDbChangeValues(response, change.Field, change.Old, change.New));
+        append_db_change_values(response, change.Field, change.Old, change.New);
     }
     return true;
 }

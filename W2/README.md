@@ -177,8 +177,10 @@ provides `AddTrace`, string-valued `AddDbChange`, typed string-triple batches
 through `AddDbChangeLogs`, and `Traces`, preserving the Go JSON-array shape for
 string trace values. `DbTraceValue` and `AddDbChangeValueLogs` preserve JSON
 types for strings, signed and unsigned integers, floats, booleans, and null.
-They validate a whole batch before appending it. Arbitrary nested values and
-custom Go types remain unsupported.
+`DbTraceRawJsonValue` accepts caller-serialized nested JSON objects and arrays,
+validates and compacts them, and applies Go's default HTML escaping. Both
+single changes and batches reject malformed JSON before changing the trace.
+Custom Go values still need an application serializer.
 `BeginResponse` applies status, redirect, and configurable session-cookie
 headers. Cookie lifetime uses `CookieConfig.Days` by default; call
 `SetSessionMaxAge` to apply a per-session remaining lifetime, while the logout
