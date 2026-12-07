@@ -1443,6 +1443,12 @@ async function runPostgresIntegration() {
     ['UPDATE sample_records SET is_deleted = $1, restored_by = $2 WHERE id = $3', {
       bindValues: [['f', 'false'], ['7'], ['42']], commandComplete: 'UPDATE 1',
     }],
+    ['UPDATE sample_records SET name = $1, unique_id = $2, updated_by = $3 WHERE id = $4', {
+      bindValues: [['updated name'], ['record-key'], ['7'], ['42']], commandComplete: 'UPDATE 1',
+    }],
+    ['UPDATE sample_records SET score = $1, updated_by = $2 WHERE id = $3', {
+      bindValues: [['99'], ['7'], ['43']], commandComplete: 'UPDATE 1',
+    }],
   ]);
   const renameFailureQuery = 'ALTER TABLE "broken_items" RENAME TO "items"';
   const renameQueries = new Map([
@@ -1483,6 +1489,7 @@ async function runPostgresIntegration() {
     ['SELECT NULL::text WHERE FALSE', { name: 'value', oid: 25, size: -1, values: null }],
     ['\nSELECT COUNT(*)\nFROM (\n\tSELECT value FROM int_samples ORDER BY value\n) count_sq0', { name: 'count', oid: 20, size: 8, values: ['3'] }],
     ['SELECT id FROM users WHERE unique_id = $1', { name: 'id', oid: 20, size: 8, values: ['7'], bind: ['user-key'] }],
+    ['SELECT id FROM sample_records WHERE unique_id = $1', { name: 'id', oid: 20, size: 8, values: ['42'], bind: ['record-key'] }],
     ['SELECT COUNT(*) FROM users WHERE id = $1', { name: 'count', oid: 20, size: 8, values: ['1'], bind: ['7'] }],
     ['SELECT unique_id FROM users WHERE id = $1', { name: 'unique_id', oid: 25, size: -1, values: ['user-key'], bind: ['7'] }],
     ['SELECT COALESCE((SELECT COUNT(*) FROM information_schema.tables WHERE table_name = $1),0)', {
@@ -2037,11 +2044,11 @@ async function runPostgresIntegration() {
       || counts.startup !== 3
       || counts.sslRequest !== 2
       || counts.sslRefusal !== 2
-      || counts.parse !== 101
-      || counts.bind !== 147
-      || counts.describe !== 147
-      || counts.execute !== 147
-      || counts.sync !== 147
+      || counts.parse !== 104
+      || counts.bind !== 150
+      || counts.describe !== 150
+      || counts.execute !== 150
+      || counts.sync !== 150
       || tlsCounts.sslRequest !== 2
       || tlsCounts.handshake < 2
       || tlsCounts.startup !== 2

@@ -755,6 +755,70 @@ fn InsertReturningId<V>(
     return QInt(adapter, query, params);
 }
 
+fn do_update_id<V>(
+    adapter: Adapter&, table: const u8[:], id: i64, actor: i64,
+    values:  dictionary<const u8[:], V>&,
+) -> bool, pg::Error[] {
+    let keys = M::SortedKeys(values);
+    var query: u8[>..] = [];
+    var params = pg::Params { .. };
+    var set_count: i64 = 0;
+    query.append("UPDATE ");
+    query.append(table);
+    query.append(" SET ");
+    for key in keys {
+        if key == "updated_by" { continue; }
+        if set_count > 0 { query.append(", "); }
+        query.append(key);
+        query.append(" = $");
+        format_int(query, set_count + 1);
+        let value, found = M::TryGet(values, key);
+        assert(found);
+        pg::param(params, value);
+        set_count++;
+    }
+    if set_count > 0 { query.append(", "); }
+    query.append("updated_by = $");
+    format_int(query, set_count + 1);
+    pg::param(params, actor);
+    query.append(" WHERE id = $");
+    format_int(query, set_count + 2);
+    pg::param(params, id);
+    let affected, errors = Exec(adapter, query, params);
+    return affected > 0, errors;
+}
+
+// DoUpdate updates a row selected by a positive ID and sets updated_by to the
+// actor, overriding any value with that key in values. Goose dictionaries are
+// homogeneous; use a parameter type supported by goose-postgres. Table and
+// column names are trusted SQL identifiers. The caller owns transactions.
+fn DoUpdate<V>(
+    adapter: Adapter&, table: const u8[:], id: i64, actor: i64,
+    values:  dictionary<const u8[:], V>&,
+) -> bool, pg::Error[] {
+    if id <= 0 { return false, []; }
+    return do_update_id(adapter, table, id, actor, values);
+}
+
+// DoUpdateStrings also resolves a missing/non-positive ID through unique_id,
+// matching Go's convenience path. The unique_id field remains part of the
+// update values, as it does in the Go implementation.
+fn DoUpdateStrings(
+    adapter: Adapter&, table: const u8[:], id: i64, actor: i64,
+    values:  dictionary<const u8[:], const u8[:]>&,
+) -> bool, pg::Error[] {
+    var resolved_id = id;
+    if resolved_id <= 0 {
+        let unique_id, found = M::TryGet(values, "unique_id");
+        if !found { return false, []; }
+        let queried_id, queried, errors = QId(adapter, table, unique_id);
+        if errors.len > 0 { return false, errors; }
+        if !queried || queried_id <= 0 { return false, []; }
+        resolved_id = queried_id;
+    }
+    return do_update_id(adapter, table, resolved_id, actor, values);
+}
+
 // DoDelete marks a record deleted and records the acting user. The table name
 // is trusted SQL; all values are bound. The caller controls the transaction.
 fn DoDelete(adapter: Adapter&, table: const u8[:], id: i64, actor: i64) -> bool, pg::Error[] {

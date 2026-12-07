@@ -414,6 +414,16 @@ fn main() {
     assert(repeated_base_table_errors.len == 0 && !Pg::InTransaction(adapter));
     let failed_base_table_errors = Pg::CreateBaseTable(adapter, "rollback_records", "");
     assert(failed_base_table_errors.len > 0 && !Pg::InTransaction(adapter));
+    var update_strings = dictionary<const u8[:], const u8[:]> {};
+    update_strings.insert("name", "updated name");
+    update_strings.insert("unique_id", "record-key");
+    update_strings.insert("updated_by", "999");
+    let updated_string_record, update_string_errors = Pg::DoUpdateStrings(adapter, "sample_records", 0, 7, update_strings);
+    assert(updated_string_record && update_string_errors.len == 0);
+    var update_integers = dictionary<const u8[:], i64> {};
+    update_integers.insert("score", 99);
+    let updated_integer_record, update_integer_errors = Pg::DoUpdate(adapter, "sample_records", 43, 7, update_integers);
+    assert(updated_integer_record && update_integer_errors.len == 0);
     let deleted, delete_errors = Pg::DoDelete(adapter, "sample_records", 42, 7);
     assert(deleted && delete_errors.len == 0);
     let restored, restore_errors = Pg::DoRestore(adapter, "sample_records", 42, 7);
