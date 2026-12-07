@@ -182,13 +182,16 @@ pooling and concurrent commands are not implemented. Its local peer integration
 test checks binary-safe values, auth/database selection, prefixing, nil replies,
 integers, typed maps, and string arrays.
 
-Other known gaps include Go-only database drivers (Aerospike, Cassandra,
-CockroachDB, DragonflyDB, InfluxDB, MariaDB, MinIO, MongoDB, MySQL, QLDB,
-RabbitMQ, Redpanda, ScyllaDB, SurrealDB, and Typesense); ClickHouse
-other map key/value types, non-UTC date/time preservation, native-protocol
-compression, nested result types, and pooling; PostgreSQL arbitrary-precision
-numeric arithmetic and pooling (its TLS transport is TLS 1.3 only, and its
-`allow`/`prefer` modes remain plaintext); Tarantool's
+`D/README.md` is a service glossary; many additional entries have Docker test
+helpers but no Go client adapter API to port. The existing Go QLDB adapter in
+`D/Ql/Qldb_adapter.go` does not yet have a Goose counterpart; AWS lists QLDB's
+full shutdown date as July 31, 2025
+([AWS service shutdown list](https://docs.aws.amazon.com/general/latest/gr/full_shutdown_services.html)).
+Other known gaps include ClickHouse's additional map key/value types, non-UTC
+date/time preservation, native-protocol compression, nested result types, and
+pooling; PostgreSQL's arbitrary-precision numeric arithmetic and pooling (its
+TLS transport is TLS 1.3 only, and its `allow`/`prefer` modes remain plaintext);
+Tarantool's
 Go-style interface-map conversion and concurrent
 request handling; migrations; reflection-based ORM and struct conversion;
 Go-style `any` JSON map/slice conversion; caller/stack introspection; generic

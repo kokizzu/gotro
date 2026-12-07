@@ -1,7 +1,10 @@
 
-# Glossary
+# Service glossary
 
-List of all databases wrapper, will break as needed, so use with caution
+These short names identify database and service test/dev helpers in this
+directory. This is not a list of implemented Go client adapters; several
+entries have Docker fixtures only. Names may change as the helpers are split
+into separate packages.
 
 - As = Aerospike (inmem, row-based)
 - Ca = Cassandra (columnar)
