@@ -62,7 +62,9 @@ decimal JSON numbers with their declared scale. Nested arrays through 32
 dimensions are supported when the innermost elements use a supported scalar
 type, including arrays used as map values. Arrays deeper than 32 dimensions,
 tuples containing complex fields, and map values that are nested maps or tuples
-are not supported yet.
+containing complex fields are not supported yet. Map values that are tuples of
+supported scalar fields are rendered as JSON arrays or objects like top-level
+tuple values.
 
 Native query options support strings, signed and unsigned integer parameters
 from 8 through 64 bits, `Bool`, `Float32`, `Float64`, UTC

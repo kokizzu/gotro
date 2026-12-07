@@ -29,7 +29,7 @@ fn main() {
     if query_error.code != 0 && client.last_error.len > 0 { L::Print(client.last_error); }
     assert(query_error.code == 0);
     assert(result.rows == 2);
-    assert(Native::ClickHouseNativeResultColumnCount(result) == 52);
+    assert(Native::ClickHouseNativeResultColumnCount(result) == 53);
     assert(Native::ClickHouseNativeResultColumnName(result, 0) == "id");
     assert(Native::ClickHouseNativeResultColumnType(result, 0) == "UInt64");
     assert(Native::ClickHouseNativeResultColumnName(result, 1) == "name");
@@ -134,6 +134,8 @@ fn main() {
     assert(Native::ClickHouseNativeResultColumnType(result, 50) == "Map(String, Nullable(DateTime64(3, 'UTC')))");
     assert(Native::ClickHouseNativeResultColumnName(result, 51) == "array_values_by_key");
     assert(Native::ClickHouseNativeResultColumnType(result, 51) == "Map(String, Nullable(Array(Nullable(Int32))))");
+    assert(Native::ClickHouseNativeResultColumnName(result, 52) == "tuple_values_by_key");
+    assert(Native::ClickHouseNativeResultColumnType(result, 52) == "Map(String, Nullable(Tuple(Int32, Nullable(String))))");
 
     let first_id, first_id_ok = Native::ClickHouseNativeResultUInt64(result, 0, 0);
     let second_id, second_id_ok = Native::ClickHouseNativeResultUInt64(result, 0, 1);
@@ -201,6 +203,8 @@ fn main() {
     let second_utc_time_mapping, second_utc_time_mapping_ok = Native::ClickHouseNativeResultJson(result, 50, 1);
     let first_array_values_by_key, first_array_values_by_key_ok = Native::ClickHouseNativeResultJson(result, 51, 0);
     let second_array_values_by_key, second_array_values_by_key_ok = Native::ClickHouseNativeResultJson(result, 51, 1);
+    let first_tuple_values_by_key, first_tuple_values_by_key_ok = Native::ClickHouseNativeResultJson(result, 52, 0);
+    let second_tuple_values_by_key, second_tuple_values_by_key_ok = Native::ClickHouseNativeResultJson(result, 52, 1);
     let _, wrong_numbers_type_ok = Native::ClickHouseNativeResultJson(result, 0, 0);
     assert(first_numbers_ok && first_numbers == "[-7,null,8]");
     assert(second_numbers_ok && second_numbers == "[]");
@@ -262,6 +266,8 @@ fn main() {
     assert(second_utc_time_mapping_ok && second_utc_time_mapping == "{}");
     assert(first_array_values_by_key_ok && first_array_values_by_key == "{\"numbers\":[1,null],\"empty\":[],\"nil\":null,\"tail\":[-3,4]}");
     assert(second_array_values_by_key_ok && second_array_values_by_key == "{}");
+    assert(first_tuple_values_by_key_ok && first_tuple_values_by_key == "{\"first\":[-7,null],\"nil\":null,\"last\":[4,\"four\"]}");
+    assert(second_tuple_values_by_key_ok && second_tuple_values_by_key == "{}");
     let first_delta, first_delta_ok = Native::ClickHouseNativeResultInt64(result, 2, 0);
     let second_delta, second_delta_ok = Native::ClickHouseNativeResultInt64(result, 2, 1);
     assert(first_delta_ok && first_delta == -5 && second_delta_ok && second_delta == 123);
