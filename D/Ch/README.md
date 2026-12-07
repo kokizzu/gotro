@@ -44,10 +44,11 @@ close the connection so unread bytes cannot be mistaken for the next response.
 
 `ClickHouseNativeResultJson` returns supported `Array` and `Map` columns as
 compact JSON. Array elements and Map values may be signed or unsigned integers,
-booleans, `String`, or `FixedString`; `Array(Nullable(T))` and
-`Map(K, Nullable(T))` preserve null values. Map keys (`K`) may be `String` or
-`FixedString`. Nested arrays, tuples, maps as values, decimals, and
-floating-point array/map values are not supported yet.
+booleans, `Float32`, `Float64`, `String`, or `FixedString`; `Array(Nullable(T))`
+and `Map(K, Nullable(T))` preserve null values. Map keys (`K`) may be `String`
+or `FixedString`. Non-finite floats are rejected because JSON has no NaN or
+infinity values. Nested arrays, tuples, map values that are themselves complex
+types, and decimal arrays/maps are not supported yet.
 
 Native query options support strings, signed and unsigned integer parameters
 from 8 through 64 bits, `Bool`, `Float32`, `Float64`, UTC

@@ -1334,7 +1334,8 @@ fn clickhouse_native_array_json_element_type(column_type: const u8[:]) -> const 
     let effective_element = if nullable_element.len > 0 { nullable_element } else { element_type };
     if effective_element == "Int8" || effective_element == "Int16" || effective_element == "Int32" || effective_element == "Int64"
         || effective_element == "UInt8" || effective_element == "UInt16" || effective_element == "UInt32" || effective_element == "UInt64"
-        || effective_element == "Bool" || effective_element == "String" { return element_type; }
+        || effective_element == "Bool" || effective_element == "Float32" || effective_element == "Float64"
+        || effective_element == "String" { return element_type; }
     if clickhouse_native_fixed_string_width(effective_element) > 0 { return element_type; }
     return "";
 }
@@ -1363,7 +1364,8 @@ fn clickhouse_native_map_json_types(column_type: const u8[:]) -> const u8[:], co
     let effective_value = if nullable_value.len > 0 { nullable_value } else { value_check };
     if effective_value == "Int8" || effective_value == "Int16" || effective_value == "Int32" || effective_value == "Int64"
         || effective_value == "UInt8" || effective_value == "UInt16" || effective_value == "UInt32" || effective_value == "UInt64"
-        || effective_value == "Bool" || effective_value == "String" { return key_type, value_type; }
+        || effective_value == "Bool" || effective_value == "Float32" || effective_value == "Float64"
+        || effective_value == "String" { return key_type, value_type; }
     if clickhouse_native_fixed_string_width(effective_value) > 0 { return key_type, value_type; }
     return "", "";
 }
@@ -2156,6 +2158,18 @@ fn clickhouse_native_read_array_json_value(
     } else if kind == ClickHouseNativeCellBool {
         if raw > 1 { return false; }
         json::format_bool(output, raw == 1);
+    } else if kind == ClickHouseNativeCellFloat32Bits {
+        var big_endian: u8[4] = [0; 4];
+        for i in 4 { big_endian[i] = bytes[3 - i]; }
+        let value, value_ok = binary::read_f32be(big_endian, 0);
+        if !value_ok { return false; }
+        output.append(str(value));
+    } else if kind == ClickHouseNativeCellFloat64Bits {
+        var big_endian: u8[8] = [0; 8];
+        for i in 8 { big_endian[i] = bytes[7 - i]; }
+        let value, value_ok = binary::read_f64be(big_endian, 0);
+        if !value_ok { return false; }
+        output.append(str(value));
     } else {
         return false;
     }
