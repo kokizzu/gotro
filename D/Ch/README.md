@@ -1,6 +1,18 @@
 
 # Clickhouse Adapter and ORM Generator
 
+## Goose schema SQL builders
+
+`Ch::ClickHouseCreateTableSQL`, `Ch::ClickHouseUpsertTableSQL`, and
+`Ch::ClickHouseMaterializedViewSQL` build the same table and materialized-view
+statements as the Go helpers. The upsert builder applies the Go defaults
+`ReplacingMergeTree` and `CODEC(LZ4HC)`. `ClickHouseTypeConst` maps the Go
+`DataType` names to their `Ch.*` constant spellings. Schema names, types,
+engines, codecs, and partition/order expressions are trusted configuration,
+as in the Go implementation. These functions build SQL only; querying the
+current schema and applying rename/type/add-column migrations remain
+unported.
+
 ## Goose native query support
 
 The Goose native TCP client currently provides `ClickHouseNativeExec` for

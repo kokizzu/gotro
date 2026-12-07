@@ -2,6 +2,7 @@ import std;
 import http from "github.com/kaitk/goose-http@v0.5.10";
 import tls from "github.com/kaitk/goose-tls@v0.0.6";
 import http.client;
+import A from "../../A";
 import Ch from "../Ch";
 
 fn main() {
@@ -48,5 +49,56 @@ fn main() {
     assert(query_error.call == "url" && query_error.code != 0);
     assert(failed_query.status == 0);
     Ch::ClickHouseClose(session);
+    let table_fields = [
+        Ch::ClickHouseField { name: "id", type_name: "UInt64" },
+        Ch::ClickHouseField { name: "created_at", type_name: "DateTime" },
+    ];
+    const table_partitions: const u8[:][>..] = ["toYYYYMM(created_at)"];
+    const table_orders:     const u8[:][>..] = ["id", "created_at"];
+    let table_props = Ch::ClickHouseTableProp {
+        fields:        table_fields,
+        engine:        "ReplacingMergeTree",
+        partitions:    table_partitions,
+        orders:        table_orders,
+        default_codec: "CODEC(LZ4HC)",
+    };
+    assert(Ch::ClickHouseCreateTableSQL("events", table_props) ==
+        "CREATE TABLE IF NOT EXISTS events (\nid UInt64 CODEC(LZ4HC),\ncreated_at DateTime CODEC(LZ4HC)\n) ENGINE = ReplacingMergeTree()\nPARTITION BY (toYYYYMM(created_at))\nORDER BY (id, created_at)");
+
+    const default_orders: const u8[:][>..] = ["id"];
+    let default_table_props = Ch::ClickHouseTableProp {
+        fields: table_fields,
+        orders: default_orders,
+    };
+    assert(Ch::ClickHouseUpsertTableSQL("events", default_table_props) ==
+        "CREATE TABLE IF NOT EXISTS events (\nid UInt64 CODEC(LZ4HC),\ncreated_at DateTime CODEC(LZ4HC)\n) ENGINE = ReplacingMergeTree()\nORDER BY (id)");
+
+    const view_columns:    const u8[:][>..] = ["toDate(created_at) AS event_date", "count() AS total"];
+    const view_partitions: const u8[:][>..] = ["event_date"];
+    const view_orders:     const u8[:][>..] = ["event_date"];
+    let view_props = Ch::ClickHouseMaterializedViewProp {
+        source_table:   "events",
+        source_columns: view_columns,
+        engine:         "AggregatingMergeTree",
+        partitions:     view_partitions,
+        orders:         view_orders,
+    };
+    assert(Ch::ClickHouseMaterializedViewSQL("daily_events", view_props) ==
+        "CREATE MATERIALIZED VIEW IF NOT EXISTS daily_events\nENGINE = AggregatingMergeTree()\nPARTITION BY (event_date)\nORDER BY (event_date)\nAS SELECT toDate(created_at) AS event_date, count() AS total\nFROM events");
+    const clickhouse_type_names: const u8[:][>..] = [
+        "DateTime", "DateTime64", "Decimal", "FixedString", "Float32", "Float64",
+        "IPv4", "IPv6", "Int16", "Int32", "Int64", "Int8", "String",
+        "UInt16", "UInt32", "UInt64", "UInt8",
+    ];
+    const clickhouse_type_constants: const u8[:][>..] = [
+        "Ch.DateTime", "Ch.DateTime64", "Ch.Decimal", "Ch.FixedString", "Ch.Float32", "Ch.Float64",
+        "Ch.IPv4", "Ch.IPv6", "Ch.Int16", "Ch.Int32", "Ch.Int64", "Ch.Int8", "Ch.String",
+        "Ch.UInt16", "Ch.UInt32", "Ch.UInt64", "Ch.UInt8",
+    ];
+    assert(clickhouse_type_names.len == clickhouse_type_constants.len);
+    for index in clickhouse_type_names.len {
+        assert(Ch::ClickHouseTypeConst(clickhouse_type_names[index]) == clickhouse_type_constants[index]);
+    }
+    assert(Ch::ClickHouseTypeConst("Date") == "");
     print("Gotro Goose ClickHouse HTTP request tests: ok");
 }
