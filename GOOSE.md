@@ -63,9 +63,9 @@ time changes.
 
 | Scenario | Go median | Go allocations | Goose JIT median | Goose speedup |
 | --- | ---: | ---: | ---: | ---: |
-| In-memory template | 13,848 ns/op | 3,784 B/op, 43 allocs/op | 6,761 ns/op | 2.05× |
-| File, auto-refresh off | 14,328 ns/op | 3,784 B/op, 43 allocs/op | 6,824 ns/op | 2.10× |
-| File, auto-refresh on, unchanged mtime | 21,823 ns/op | 4,248 B/op, 49 allocs/op | 8,575 ns/op | 2.54× |
+| In-memory template | 5,843 ns/op | 3,784 B/op, 43 allocs/op | 4,867 ns/op | 1.20× |
+| File, auto-refresh off | 6,011 ns/op | 3,784 B/op, 43 allocs/op | 4,889 ns/op | 1.23× |
+| File, auto-refresh on, unchanged mtime | 9,875 ns/op | 4,248 B/op, 49 allocs/op | 5,989 ns/op | 1.65× |
 
 Goose allocation counts were not measured by this benchmark. The values are a
 local reference run, not a cross-machine performance guarantee. The Goose
@@ -383,32 +383,16 @@ returns a rebuilt chain with replacement source, and `Z::Reload` returns the
 latest chain and a success flag. The chain stores its filename, source, and
 compiled spans in one resizable cache buffer, so auto-refresh can replace that
 buffer in place while preserving Goose's frozen variable-size field rules.
-In-memory chains reload as themselves.
-File-backed chains with auto-refresh enabled compare the file mtime on each
-render and read/reparse only when it changes. A small `Z/zmtime.c` sidecar
-provides the metadata lookup because the Goose standard `os` API does not yet
-expose file timestamps. Parsed literal/key spans are cached and reused across
-renders.
-`print_debug` reports missing and unused parameter names through `L::Print`.
-The matched Go/Goose benchmark uses the same 32 markers, one-character values,
-and 65-byte output, with setup outside the timed loop. It measures warmed
-in-memory chains, file chains without auto-refresh, and file chains with
-auto-refresh while the mtime stays unchanged. In a 2026-12-07 run on Linux/amd64
-with an AMD Ryzen 9 5950X, Go's five 300 ms samples and Goose v2026.5 JIT's five 100,000-render
-samples had these medians:
-
-| Mode | Go ns/render (B/op, allocs/op) | Goose JIT ns/render | Goose vs Go |
-| --- | ---: | ---: | ---: |
-| In-memory | 3,959 (3,784 B, 43) | 4,912 | 1.24× |
-| File, refresh disabled | 3,886 (3,784 B, 43) | 4,490 | 1.16× |
-| File, refresh enabled, mtime unchanged | 6,054 (4,248 B, 49) | 5,970 | 0.99× |
-
-So the file auto-refresh path was not multiple times slower in this run. Both
-implementations check the mtime for every auto-refresh render and reread and
-reparse only after a change. Goose's no-refresh paths were 16–24% slower here;
-the Goose runner does not report allocation counts. Reproduce with
-`make benchmark-z-template`. These are local measurements, not general
-performance guarantees.
+In-memory chains reload as themselves. File-backed chains with auto-refresh
+enabled compare the file mtime on every render and read/reparse only when it
+changes. Go does this through `os.Stat`; Goose uses a small `Z/zmtime.c` sidecar
+because its standard `os` API does not yet expose file timestamps. Parsed
+literal/key spans are cached and reused across renders. `print_debug` reports
+missing and unused parameter names through `L::Print`. The benchmark setup is
+outside the timed loop, uses the same 32 markers, one-character values, and
+65-byte output, and compares the same three modes shown in the table above.
+Goose's JIT runner does not report allocations. These are local measurements,
+not general performance guarantees.
 
 `A::StringList` stores length-prefixed UTF-8 byte strings in one growable byte
 buffer because Goose does not allow nested growable arrays. The Go APIs and
