@@ -82,6 +82,31 @@ fn main() {
     let underflow, underflow_ok = T::UnixAtOffset(min_i64, -1);
     assert(!overflow_ok && overflow == 0 && !underflow_ok && underflow == 0);
 
+    var new_york = T::Location {};
+    let new_york_ok = T::LoadLocation("America/New_York", new_york);
+    assert(new_york_ok);
+    let new_york_winter, winter_ok = T::LocationOffsetAt(1705320000, new_york);
+    let new_york_summer, summer_ok = T::LocationOffsetAt(1721044800, new_york);
+    assert(winter_ok && new_york_winter == -18000);
+    assert(summer_ok && new_york_summer == -14400);
+    let before_ny_spring, before_ny_spring_ok = T::UnixAtLocation(1710053999, new_york);
+    let after_ny_spring, after_ny_spring_ok = T::UnixAtLocation(1710054000, new_york);
+    assert(before_ny_spring_ok && T::ToDateTimeStr(before_ny_spring) == "2024-03-10 01:59:59");
+    assert(after_ny_spring_ok && T::ToDateTimeStr(after_ny_spring) == "2024-03-10 03:00:00");
+    let before_ny_fall, before_ny_fall_ok = T::UnixAtLocation(1730613599, new_york);
+    let after_ny_fall, after_ny_fall_ok = T::UnixAtLocation(1730613600, new_york);
+    assert(before_ny_fall_ok && T::ToDateTimeStr(before_ny_fall) == "2024-11-03 01:59:59");
+    assert(after_ny_fall_ok && T::ToDateTimeStr(after_ny_fall) == "2024-11-03 01:00:00");
+    let empty_local, empty_local_ok = T::UnixAtLocation(T::EMPTY, new_york);
+    assert(empty_local_ok && empty_local == T::EMPTY);
+    var invalid_location = T::Location {};
+    assert(!T::LoadLocation("../etc/passwd", invalid_location));
+    let invalid_offset, invalid_location_ok = T::LocationOffsetAt(0, invalid_location);
+    assert(!invalid_location_ok && invalid_offset == 0);
+    let invalid_local, invalid_local_ok = T::UnixAtLocation(T::EMPTY, invalid_location);
+    assert(!invalid_local_ok && invalid_local == 0);
+    assert(!T::ParseLocationData("broken", "not TZif", invalid_location));
+
     assert(T::Weekday(0) == 4);
     assert(T::Weekday(86400) == 5);
     assert(T::Weekday(-86400) == 3);

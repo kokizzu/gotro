@@ -19,6 +19,17 @@ let HMS:        const u8[:] = "150405";
 // Go's zero time.Time represented as UTC Unix seconds.
 let EMPTY: i64 = -62135596800;
 
+// Location keeps the offsets and explicit transition table from a TZif file.
+// The name and all table entries are owned by this value.
+root struct Location {
+    Name:            u8[>..]   = [],
+    Offsets:         i64[>..]  = [],
+    IsDST:           bool[>..] = [],
+    Transitions:     i64[>..]  = [],
+    TransitionTypes: u8[>..]   = [],
+    DefaultType:     i64       = 0,
+}
+
 // Goose time helpers use Unix seconds in UTC, which keeps the representation
 // explicit and independent of a host timezone.
 // UnixAtOffset adds a caller-supplied fixed UTC offset so the existing UTC
@@ -33,6 +44,198 @@ fn UnixAtOffset(unix_seconds: i64, utc_offset_seconds: i64) -> i64, bool {
     if utc_offset_seconds > 0 && unix_seconds > max_i64 - utc_offset_seconds { return 0, false; }
     if utc_offset_seconds < 0 && unix_seconds < min_i64 - utc_offset_seconds { return 0, false; }
     return unix_seconds + utc_offset_seconds, true;
+}
+
+// LoadLocation reads an IANA TZif file from the host zoneinfo database.
+// Local reads /etc/localtime. The explicit transition table is honored; the
+// optional POSIX rule footer used for dates beyond that table is not parsed.
+fn LoadLocation(name: const u8[:], out: Location&) -> bool {
+    clear_location(out);
+    if name == "Local" {
+        return load_location_file("Local", "/etc/localtime", out);
+    }
+    if !valid_location_name(name) { return false; }
+
+    if LoadLocationFrom("/usr/share/zoneinfo", name, out) { return true; }
+    if LoadLocationFrom("/usr/share/lib/zoneinfo", name, out) { return true; }
+    return LoadLocationFrom("/usr/lib/zoneinfo", name, out);
+}
+
+// LoadLocationFrom reads name beneath root, which is useful with a packaged
+// zoneinfo database or an application's own copy.
+fn LoadLocationFrom(root: const u8[:], name: const u8[:], out: Location&) -> bool {
+    clear_location(out);
+    if root.len == 0 || !valid_location_name(name) { return false; }
+    return load_location_file(name, str(root, "/", name), out);
+}
+
+fn load_location_file(name: const u8[:], path: const u8[:], out: Location&) -> bool {
+    let data = L::ReadFile(path);
+    if data.len == 0 { return false; }
+    return ParseLocationData(name, data, out);
+}
+
+// ParseLocationData reads the TZif v1/v2/v3/v4 transition table used by Go's
+// time package. Transition timestamps are Unix seconds and type offsets are
+// seconds east of UTC. POSIX footer rules after the last transition are not
+// expanded, so offsets beyond the explicit table stay at its final type.
+fn ParseLocationData(name: const u8[:], data: u8[:], out: Location&) -> bool {
+    clear_location(out);
+    if data.len < 44 || data[0..4] != "TZif" { return false; }
+    let version = data[4];
+    if version != 0 && version != '2' && version != '3' && version != '4' { return false; }
+
+    let first_counts, first_counts_ok = tzif_counts(data, 0);
+    if !first_counts_ok { return false; }
+    var header = 0;
+    var time_width = 4;
+    var counts = first_counts;
+    if version != 0 {
+        let first_block_size = tzif_block_size(first_counts, 4);
+        if first_block_size < 0 { return false; }
+        header = 44 + first_block_size;
+        if header + 44 > data.len || data[header..header + 4] != "TZif" { return false; }
+        if data[header + 4] != version { return false; }
+        let second_counts, second_counts_ok = tzif_counts(data, header);
+        if !second_counts_ok { return false; }
+        counts = second_counts;
+        time_width = 8;
+    }
+
+    let ttisgmtcnt = counts[0];
+    let ttisstdcnt = counts[1];
+    let leapcnt = counts[2];
+    let timecnt = counts[3];
+    let typecnt = counts[4];
+    let charcnt = counts[5];
+    if typecnt == 0 || typecnt > 256 || timecnt > 1000000 || charcnt > 1000000 || leapcnt > 1000000 { return false; }
+    if (ttisgmtcnt != 0 && ttisgmtcnt != typecnt) || (ttisstdcnt != 0 && ttisstdcnt != typecnt) { return false; }
+    let block_size = tzif_block_size(counts, time_width);
+    let block_start = header + 44;
+    if block_size < 0 || block_start + block_size > data.len { return false; }
+
+    let transition_type_start = block_start + timecnt * time_width;
+    let type_info_start = transition_type_start + timecnt;
+    out.Name = str(name);
+    out.Offsets = [];
+    out.IsDST = [];
+    out.Transitions = [];
+    out.TransitionTypes = [];
+    out.DefaultType = 0;
+
+    for index in typecnt {
+        let record = type_info_start + index * 6;
+        let offset = tzif_signed32(data, record);
+        let is_dst = data[record + 4];
+        let abbreviation_index = data[record + 5] as i64;
+        if is_dst > 1 || abbreviation_index >= charcnt { return false; }
+        out.Offsets.push(offset);
+        out.IsDST.push(is_dst == 1);
+    }
+
+    // A file can begin with a daylight type. Use its first standard type
+    // before the first explicit transition, matching the TZif default rule.
+    if out.IsDST[0] {
+        var index = 0;
+        while index < typecnt && out.IsDST[index] { index += 1; }
+        if index < typecnt { out.DefaultType = index; }
+    }
+
+    var previous_transition = 0;
+    for index in timecnt {
+        let transition = if time_width == 8 {
+            tzif_signed64(data, block_start + index * 8)
+        } else {
+            tzif_signed32(data, block_start + index * 4)
+        };
+        if index > 0 && transition <= previous_transition { return false; }
+        let transition_type = data[transition_type_start + index];
+        if transition_type >= typecnt { return false; }
+        out.Transitions.push(transition);
+        out.TransitionTypes.push(transition_type);
+        previous_transition = transition;
+    }
+    return true;
+}
+
+fn LocationOffsetAt(unix_seconds: i64, location: Location&) -> i64, bool {
+    if location.Offsets.len == 0 || location.Transitions.len != location.TransitionTypes.len || location.DefaultType < 0 || location.DefaultType >= location.Offsets.len { return 0, false; }
+    var low = 0;
+    var high = location.Transitions.len;
+    while low < high {
+        let middle = low + (high - low) / 2;
+        if location.Transitions[middle] <= unix_seconds { low = middle + 1; }
+        else { high = middle; }
+    }
+    var type_index = location.DefaultType;
+    if low > 0 { type_index = location.TransitionTypes[low - 1]; }
+    if type_index < 0 || type_index >= location.Offsets.len { return 0, false; }
+    return location.Offsets[type_index], true;
+}
+
+// UnixAtLocation converts Unix seconds to local wall-clock seconds. Feed the
+// result to the existing UTC formatters to render the location's local time.
+fn UnixAtLocation(unix_seconds: i64, location: Location&) -> i64, bool {
+    let offset, ok = LocationOffsetAt(unix_seconds, location);
+    if !ok { return 0, false; }
+    return UnixAtOffset(unix_seconds, offset);
+}
+
+fn valid_location_name(name: const u8[:]) -> bool {
+    if name.len == 0 || name[0] == '/' || name[0] == '\\' { return false; }
+    var segment_start = 0;
+    for index in name.len {
+        let char = name[index];
+        if char == 0 || char == '\\' || char == ':' { return false; }
+        if char == '/' {
+            if name[segment_start..index] == ".." || name[segment_start..index].len == 0 { return false; }
+            segment_start = index + 1;
+        }
+    }
+    return name[segment_start..].len > 0 && name[segment_start..] != "..";
+}
+
+fn clear_location(location: Location&) {
+    location.Name = [];
+    location.Offsets = [];
+    location.IsDST = [];
+    location.Transitions = [];
+    location.TransitionTypes = [];
+    location.DefaultType = 0;
+}
+
+fn tzif_counts(data: u8[:], header: i64) -> i64[6], bool {
+    if header < 0 || header + 44 > data.len || data[header..header + 4] != "TZif" { return [0, 0, 0, 0, 0, 0], false; }
+    var result: i64[6] = [0, 0, 0, 0, 0, 0];
+    for index in 6 {
+        let offset = header + 20 + index * 4;
+        result[index] = tzif_unsigned32(data, offset) as! i64;
+    }
+    return result, true;
+}
+
+fn tzif_block_size(counts: i64[6], time_width: i64) -> i64 {
+    for count in counts { if count < 0 || count > 1000000 { return -1; } }
+    if time_width != 4 && time_width != 8 { return -1; }
+    let size = counts[3] * time_width + counts[3] + counts[4] * 6 + counts[5] + counts[2] * (time_width + 4) + counts[1] + counts[0];
+    if size < 0 { return -1; }
+    return size;
+}
+
+fn tzif_unsigned32(data: u8[:], offset: i64) -> u64 {
+    var bits: u64 = 0;
+    for byte in 4 { bits = (bits << 8) | data[offset + byte]; }
+    return bits;
+}
+
+fn tzif_signed32(data: u8[:], offset: i64) -> i64 {
+    return tzif_unsigned32(data, offset) as! i32;
+}
+
+fn tzif_signed64(data: u8[:], offset: i64) -> i64 {
+    var bits: u64 = 0;
+    for byte in 8 { bits = (bits << 8) | data[offset + byte]; }
+    return bits as! i64;
 }
 
 fn ToDateStr(unix_seconds: i64) -> u8[>..] {

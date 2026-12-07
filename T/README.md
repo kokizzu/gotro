@@ -365,3 +365,18 @@ YearDayInt int64 current day of year
 func YearInt() int64
 ```
 YearInt int64 current year
+
+## Goose IANA timezone support
+
+The Goose `T` module can load the host's TZif files with
+`LoadLocation("America/New_York", location)` and resolve an offset for a Unix
+second with `LocationOffsetAt`. `UnixAtLocation` adds that offset to produce
+local wall-clock seconds for the existing UTC formatters. `LoadLocationFrom`
+supports an application-provided zoneinfo directory, and `ParseLocationData`
+accepts TZif bytes directly.
+
+The parser uses explicit TZif transition tables, including daylight-saving
+changes in those tables. It does not yet evaluate the POSIX rule footer used
+for dates after the final explicit transition. `LoadLocation("Local", ...)`
+reads `/etc/localtime`; the default IANA lookup checks common Unix zoneinfo
+directories.
