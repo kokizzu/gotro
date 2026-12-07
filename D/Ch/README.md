@@ -53,10 +53,10 @@ emitted as JSON `null`. Map keys (`K`) may be `String`,
 `FixedString`, or signed/unsigned integers from 8 through 64 bits; integer keys
 are emitted as JSON object strings. Non-finite floats are rejected because JSON has no NaN or
 infinity values. Decimal array elements and map values are emitted as exact
-decimal JSON numbers with their declared scale. One nested array level is
-supported when the innermost elements use a supported scalar type. Arrays with
-more than two dimensions, tuples, and map values that are themselves complex
-types are not supported yet.
+decimal JSON numbers with their declared scale. Nested arrays up to three
+dimensions are supported when the innermost elements use a supported scalar
+type. Arrays with more than three dimensions, tuples, and map values that are
+themselves complex types are not supported yet.
 
 Native query options support strings, signed and unsigned integer parameters
 from 8 through 64 bits, `Bool`, `Float32`, `Float64`, UTC

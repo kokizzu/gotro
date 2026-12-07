@@ -758,10 +758,15 @@ async function runClickHouseIntegration() {
     ...offsetsFromCounts(rows.map((nested) => nested.length)),
     ...arrayOffsets(rows.flat()),
   ];
-  const dataBlock = (ids, names, deltas, wide, active, rates, fixed, dates, dates32, times, times64, nullableFlags, nullableValues, amount32, amount64, decimalFlags, decimalValues, amount128, amount256, nullable128Flags, nullable128Values, nullableDateFlags, nullableDates, int32Arrays, stringArrays, uint64Arrays, boolArrays, fixedStringArrays, intMaps, nullableStringMaps, float32Arrays, nullableFloat64Arrays, float32Maps, nullableFloat64Maps, decimal32Arrays, nullableDecimal256Maps, integerStringMaps, unsignedStringMaps, nestedArrays = ids.map(() => []), dateArrays = ids.map(() => []), nullableDate32Arrays = ids.map(() => []), utcDateTimeArrays = ids.map(() => []), nullableUtcDateTime64Arrays = ids.map(() => [])) => [
+  const tripleNestedArrayOffsets = (rows) => [
+    ...offsetsFromCounts(rows.map((outer) => outer.length)),
+    ...offsetsFromCounts(rows.flat().map((middle) => middle.length)),
+    ...arrayOffsets(rows.flat(2)),
+  ];
+  const dataBlock = (ids, names, deltas, wide, active, rates, fixed, dates, dates32, times, times64, nullableFlags, nullableValues, amount32, amount64, decimalFlags, decimalValues, amount128, amount256, nullable128Flags, nullable128Values, nullableDateFlags, nullableDates, int32Arrays, stringArrays, uint64Arrays, boolArrays, fixedStringArrays, intMaps, nullableStringMaps, float32Arrays, nullableFloat64Arrays, float32Maps, nullableFloat64Maps, decimal32Arrays, nullableDecimal256Maps, integerStringMaps, unsignedStringMaps, nestedArrays = ids.map(() => []), dateArrays = ids.map(() => []), nullableDate32Arrays = ids.map(() => []), utcDateTimeArrays = ids.map(() => []), nullableUtcDateTime64Arrays = ids.map(() => []), deepNestedArrays = ids.map(() => [])) => [
     1, // Data packet
     1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, // block info
-    39, ids.length,
+    40, ids.length,
     ...chString('id'), ...chString('UInt64'), 0,
     ...ids.flatMap(uint64LE),
     ...chString('name'), ...chString('String'), 0,
@@ -879,10 +884,14 @@ async function runClickHouseIntegration() {
     ...arrayOffsets(nullableUtcDateTime64Arrays),
     ...nullableUtcDateTime64Arrays.flatMap((values) => values.map((value) => value === null ? 1 : 0)),
     ...nullableUtcDateTime64Arrays.flatMap((values) => values.flatMap((value) => int64LE(value ?? 0))),
+    ...chString('deep_nested_numbers'), ...chString('Array(Array(Array(Nullable(Int32))))'), 0,
+    ...tripleNestedArrayOffsets(deepNestedArrays),
+    ...deepNestedArrays.flat(3).map((value) => value === null ? 1 : 0),
+    ...deepNestedArrays.flat(3).flatMap((value) => int32LE(value ?? 0)),
   ];
   const block = [
-    ...dataBlock([42], ['a'], [-5], ['-5000000000'], [1], [1.5], [[0x41, 0, 0, 0]], [20000], [-5], [1700000000], [1700000000123], [1], [0], [-1234], [-12345678901234], [1], [0], ['123456789012345678901234567890123456'], ['123456789012345678901234567890123456789012345678901234567890'], [1], ['0'], [1], [0], [[-7, null, 8]], [['line\none', 'quote"']], [[0n, 18446744073709551615n]], [[true, false]], [['ABCD', 'WXYZ']], [[['a', 1], ['quote"', 2]]], [[['x', 'yes'], ['nil', null]]], [[0.1, -2.25, 1000000]], [[1.5, null, -0.5]], [[['half', -0.125], ['million', 1000000]]], [[['yes', 1.25], ['nil', null]]], [[-12345, 7]], [[['max', 1234567890123456789012345678901234567890123456789012345678901234567890n], ['nil', null]]], [[[-2, 'negative'], [1, 'one']]], [[[18446744073709551615n, 'max'], [0n, 'zero']]], [[[1, null], [], [-3, 4]]], [[20000, 20001]], [[-1, null, 1]], [[1700000000, 1700000001]], [[1700000000123, null, -500]]),
-    ...dataBlock([99], ['bc'], [123], ['5000000000'], [0], [-2.25], [[0x57, 0x58, 0x59, 0x5A]], [20001], [10], [1700000001], [-500], [0], [7], [54321], [987654321000], [0], [-7654321], ['-123456789012345678901234567890123456'], ['-123456789012345678901234567890123456789012345678901234567890'], [0], ['-12345678901234567890'], [0], [20000], [[]], [[]], [[]], [[]], [[]], [[]], [[['last', 'end']]], [[]], [[]], [[]], [[]], [[]], [[]], [[]], [[]], [[]], [[]], [[]], [[]], [[]]),
+    ...dataBlock([42], ['a'], [-5], ['-5000000000'], [1], [1.5], [[0x41, 0, 0, 0]], [20000], [-5], [1700000000], [1700000000123], [1], [0], [-1234], [-12345678901234], [1], [0], ['123456789012345678901234567890123456'], ['123456789012345678901234567890123456789012345678901234567890'], [1], ['0'], [1], [0], [[-7, null, 8]], [['line\none', 'quote"']], [[0n, 18446744073709551615n]], [[true, false]], [['ABCD', 'WXYZ']], [[['a', 1], ['quote"', 2]]], [[['x', 'yes'], ['nil', null]]], [[0.1, -2.25, 1000000]], [[1.5, null, -0.5]], [[['half', -0.125], ['million', 1000000]]], [[['yes', 1.25], ['nil', null]]], [[-12345, 7]], [[['max', 1234567890123456789012345678901234567890123456789012345678901234567890n], ['nil', null]]], [[[-2, 'negative'], [1, 'one']]], [[[18446744073709551615n, 'max'], [0n, 'zero']]], [[[1, null], [], [-3, 4]]], [[20000, 20001]], [[-1, null, 1]], [[1700000000, 1700000001]], [[1700000000123, null, -500]], [[[[1, null], [], [-3, 4]], [[5]]]]),
+    ...dataBlock([99], ['bc'], [123], ['5000000000'], [0], [-2.25], [[0x57, 0x58, 0x59, 0x5A]], [20001], [10], [1700000001], [-500], [0], [7], [54321], [987654321000], [0], [-7654321], ['-123456789012345678901234567890123456'], ['-123456789012345678901234567890123456789012345678901234567890'], [0], ['-12345678901234567890'], [0], [20000], [[]], [[]], [[]], [[]], [[]], [[]], [[['last', 'end']]], [[]], [[]], [[]], [[]], [[]], [[]], [[]], [[]], [[]], [[]], [[]], [[]], [[]], [[]]),
     5, // EndOfStream
   ];
   const expectedSetting = Buffer.from([

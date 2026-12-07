@@ -28,7 +28,7 @@ fn main() {
     let query_error = Native::ClickHouseNativeQuery(client, "SELECT id, name FROM test", result);
     assert(query_error.code == 0);
     assert(result.rows == 2);
-    assert(Native::ClickHouseNativeResultColumnCount(result) == 39);
+    assert(Native::ClickHouseNativeResultColumnCount(result) == 40);
     assert(Native::ClickHouseNativeResultColumnName(result, 0) == "id");
     assert(Native::ClickHouseNativeResultColumnType(result, 0) == "UInt64");
     assert(Native::ClickHouseNativeResultColumnName(result, 1) == "name");
@@ -107,6 +107,8 @@ fn main() {
     assert(Native::ClickHouseNativeResultColumnType(result, 37) == "Array(DateTime)");
     assert(Native::ClickHouseNativeResultColumnName(result, 38) == "nullable_utc_times64");
     assert(Native::ClickHouseNativeResultColumnType(result, 38) == "Array(Nullable(DateTime64(3)))");
+    assert(Native::ClickHouseNativeResultColumnName(result, 39) == "deep_nested_numbers");
+    assert(Native::ClickHouseNativeResultColumnType(result, 39) == "Array(Array(Array(Nullable(Int32))))");
 
     let first_id, first_id_ok = Native::ClickHouseNativeResultUInt64(result, 0, 0);
     let second_id, second_id_ok = Native::ClickHouseNativeResultUInt64(result, 0, 1);
@@ -148,6 +150,8 @@ fn main() {
     let second_utc_times, second_utc_times_ok = Native::ClickHouseNativeResultJson(result, 37, 1);
     let first_nullable_utc_times64, first_nullable_utc_times64_ok = Native::ClickHouseNativeResultJson(result, 38, 0);
     let second_nullable_utc_times64, second_nullable_utc_times64_ok = Native::ClickHouseNativeResultJson(result, 38, 1);
+    let first_deep_nested_numbers, first_deep_nested_numbers_ok = Native::ClickHouseNativeResultJson(result, 39, 0);
+    let second_deep_nested_numbers, second_deep_nested_numbers_ok = Native::ClickHouseNativeResultJson(result, 39, 1);
     let _, wrong_numbers_type_ok = Native::ClickHouseNativeResultJson(result, 0, 0);
     assert(first_numbers_ok && first_numbers == "[-7,null,8]");
     assert(second_numbers_ok && second_numbers == "[]");
@@ -183,6 +187,8 @@ fn main() {
     assert(second_utc_times_ok && second_utc_times == "[]");
     assert(first_nullable_utc_times64_ok && first_nullable_utc_times64 == "[\"2023-11-14 22:13:20.123\",null,\"1969-12-31 23:59:59.500\"]");
     assert(second_nullable_utc_times64_ok && second_nullable_utc_times64 == "[]");
+    assert(first_deep_nested_numbers_ok && first_deep_nested_numbers == "[[[1,null],[],[-3,4]],[[5]]]");
+    assert(second_deep_nested_numbers_ok && second_deep_nested_numbers == "[]");
     let first_delta, first_delta_ok = Native::ClickHouseNativeResultInt64(result, 2, 0);
     let second_delta, second_delta_ok = Native::ClickHouseNativeResultInt64(result, 2, 1);
     assert(first_delta_ok && first_delta == -5 && second_delta_ok && second_delta == 123);
