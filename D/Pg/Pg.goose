@@ -227,6 +227,34 @@ fn Rollback(adapter: Adapter&) -> pg::Error[] {
     return errors;
 }
 
+// FixSerialSequence resets <table>_id_seq to MAX(id)+1. Table is a trusted
+// SQL identifier, matching the Go helper; it is not a bound value. All query
+// and DDL work runs in one transaction and any failure before commit rolls it
+// back.
+fn FixSerialSequence(adapter: Adapter&, table: const u8[:]) -> pg::Error[] {
+    let begin_errors = Begin(adapter);
+    if begin_errors.len > 0 { return begin_errors; }
+
+    let next_id, found, query_errors = QInt(adapter, str("SELECT COALESCE(MAX(id)+1,1) FROM ", table));
+    if query_errors.len > 0 {
+        let _ = Rollback(adapter);
+        return query_errors;
+    }
+    if !found {
+        let _ = Rollback(adapter);
+        return pg::run() {
+            pg::fail(pg::SQLCLIENT_UNABLE_TO_ESTABLISH_SQLCONNECTION, "PostgreSQL sequence query returned no row");
+        };
+    }
+
+    let _, alter_errors = Exec(adapter, str("ALTER SEQUENCE ", table, "_id_seq RESTART WITH ", next_id));
+    if alter_errors.len > 0 {
+        let _ = Rollback(adapter);
+        return alter_errors;
+    }
+    return Commit(adapter);
+}
+
 // Query gives each decoded PostgreSQL row to the caller while the row buffer
 // is live. Use Pg::Exec for commands that do not need row callbacks.
 fn Query<F: fn(pg::Row)>(adapter: Adapter&, sql: const u8[:]) -> i64, pg::Error[] {

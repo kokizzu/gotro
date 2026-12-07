@@ -159,6 +159,8 @@ fn main() {
     let _, string_array_ok, string_array_errors = Pg::QStrArr(adapter, "SELECT 'one'");
     assert(!int_array_ok && int_array_errors.len > 0);
     assert(!string_array_ok && string_array_errors.len > 0);
+    let sequence_errors = Pg::FixSerialSequence(adapter, "items");
+    assert(sequence_errors.len > 0);
 
     var rows_seen = 0;
     let _, query_errors = Pg::Query(adapter, "SELECT 1") { row => rows_seen++; };

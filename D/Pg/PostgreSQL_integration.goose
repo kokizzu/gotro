@@ -221,6 +221,9 @@ fn main() {
     assert(null_string_values_errors.len == 0 && !null_string_values_ok && A::StringListLen(null_string_values) == 1);
     assert(A::StringListAt(null_string_values, 0) == "");
 
+    let sequence_errors = Pg::FixSerialSequence(adapter, "sequence_samples");
+    assert(sequence_errors.len == 0 && !Pg::InTransaction(adapter));
+
     let exec_count, exec_errors = Pg::Exec(adapter, sql, params);
     assert(exec_errors.len == 0 && exec_count == 1);
     let begin_errors = Pg::Begin(adapter);
