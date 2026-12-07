@@ -248,10 +248,11 @@ The Redis session in `D/Rd` speaks RESP2 over `goose-http` sockets. It covers
 string keys with string/integer values, TTL and expiring sets,
 increments/decrements, JSON maps of strings, integers, floats, and booleans, and
 list operations. Typed map readers use caller-owned backing for their string
-keys and reject JSON values of the wrong type. `RedisGetMSXTree` parses arbitrary
-nested JSON objects into `S::JsonTree`, exposing typed scalar, array, and object
-accessors instead of a Go-style `map[string]any`; its node and string spans
-borrow the caller-owned tree and backing buffer. It applies the
+keys and reject JSON values of the wrong type. `RedisSetMSX` and `RedisFadeMSX`
+validate object JSON text before storing it, with `RedisFadeMSX` applying a TTL.
+`RedisGetMSXTree` parses nested JSON objects into `S::JsonTree`, exposing typed
+scalar, array, and object accessors instead of a Go-style `map[string]any`; its
+node and string spans borrow the caller-owned tree and backing buffer. It applies the
 configured key prefix to string, TTL, counter, and map operations; list helpers
 preserve the Go implementation's unprefixed-key behavior. It
 reconnects/authenticates after a transport failure on the next call without

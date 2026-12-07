@@ -305,6 +305,13 @@ fn RedisFadeMap<V>(session: RedisSession&, key: const u8[:], value: dictionary<c
     return RedisFadeStr(session, key, M::ToJson(value), seconds);
 }
 
+// RedisFadeMSX stores an object JSON value with a TTL. JSON text is the typed
+// Goose substitute for Go's dynamic M.SX value.
+fn RedisFadeMSX(session: RedisSession&, key: const u8[:], value_json: const u8[:], seconds: i64) -> http::Error {
+    if !redis_json_object_valid(value_json) { return protocol_error("Redis JSON object"); }
+    return RedisFadeStr(session, key, value_json, seconds);
+}
+
 fn RedisGetStr(session: RedisSession&, key: const u8[:]) -> u8[>..], http::Error {
     let full_key = RedisKey(session, key);
     var args: const u8[:][>..] = ["GET", full_key];
@@ -374,6 +381,12 @@ fn RedisGetMSXTree(
     return root, no_error();
 }
 
+fn redis_json_object_valid(text: const u8[:]) -> bool {
+    var tree = S::JsonTree { .. };
+    if !S::JsonParseTree(tree, text) { return false; }
+    return S::JsonTreeKind(S::JsonTreeRoot(tree)) == S::JSON_KIND_OBJECT;
+}
+
 fn RedisInc(session: RedisSession&, key: const u8[:]) -> i64, http::Error {
     let full_key = RedisKey(session, key);
     var args: const u8[:][>..] = ["INCR", full_key];
@@ -409,6 +422,13 @@ fn RedisSetInt(session: RedisSession&, key: const u8[:], value: i64) -> http::Er
 
 fn RedisSetMSS(session: RedisSession&, key: const u8[:], value: dictionary<const u8[:], const u8[:]>&) -> http::Error {
     return RedisSetStr(session, key, M::ToJson(value));
+}
+
+// RedisSetMSX stores an object JSON value. Goose accepts caller-encoded JSON
+// rather than Go's reflection-backed dynamic M.SX map.
+fn RedisSetMSX(session: RedisSession&, key: const u8[:], value_json: const u8[:]) -> http::Error {
+    if !redis_json_object_valid(value_json) { return protocol_error("Redis JSON object"); }
+    return RedisSetStr(session, key, value_json);
 }
 
 // RedisSetMap stores a JSON-encoded homogeneous primitive map. Supported

@@ -90,7 +90,7 @@ fn main() {
     let _, invalid_map_error = Rd::RedisGetMSI(session, "invalid_map", invalid_backing);
     assert(invalid_map_error.code != 0);
 
-    assert(Rd::RedisSetStr(session, "dynamic_map", "{\"name\":\"Ada\",\"active\":true,\"nested\":{\"items\":[\"x\",9,null]}}").code == 0);
+    assert(Rd::RedisSetMSX(session, "dynamic_map", "{\"name\":\"Ada\",\"active\":true,\"nested\":{\"items\":[\"x\",9,null]}}").code == 0);
     var dynamic_tree = S::JsonTree { .. };
     var dynamic_backing: u8[>..] = [];
     let dynamic_root, dynamic_error = Rd::RedisGetMSXTree(session, "dynamic_map", dynamic_tree, dynamic_backing);
@@ -105,6 +105,12 @@ fn main() {
     assert(S::JsonTreeKind(S::JsonTreeElement(dynamic_items, 2)) == S::JSON_KIND_NULL);
     assert(dynamic_second_ok && dynamic_second == 9);
 
+    assert(Rd::RedisFadeMSX(session, "dynamic_map", "{\"name\":\"Ada\",\"active\":true,\"nested\":{\"items\":[\"x\",9,null]}}", 30).code == 0);
+    let dynamic_expiry, dynamic_expiry_error = Rd::RedisExpiry(session, "dynamic_map");
+    assert(dynamic_expiry_error.code == 0 && dynamic_expiry == 30);
+
+    let invalid_dynamic_set_error = Rd::RedisSetMSX(session, "dynamic_not_object", "[1,2]");
+    assert(invalid_dynamic_set_error.code != 0);
     assert(Rd::RedisSetStr(session, "dynamic_not_object", "[1,2]").code == 0);
     var non_object_tree = S::JsonTree { .. };
     var non_object_backing: u8[>..] = [];
