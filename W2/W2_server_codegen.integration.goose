@@ -1,0 +1,41 @@
+import std;
+import A from "../A";
+import B from "../B";
+import F from "../F";
+import hash from "github.com/kaitk/goose-hash@v0.0.4";
+import http from "github.com/kaitk/goose-http@v0.5.10";
+import I from "../I";
+import json;
+import L from "../L";
+import M from "../M";
+import S from "../S";
+import X from "../X";
+import W2 from ".";
+
+fn main() {
+    var web_path:  u8[>..] = [];
+    var cli_path:  u8[>..] = [];
+    var port_text: u8[>..] = [];
+    assert(env("GOTRO_W2_WEB_PATH", web_path));
+    assert(env("GOTRO_W2_CLI_PATH", cli_path));
+    assert(env("GOTRO_W2_HTTP_PORT", port_text));
+    var port: i64 = 0;
+    for byte in port_text {
+        assert(byte >= '0' && byte <= '9');
+        port = port * 10 + (byte - '0');
+    }
+    assert(port > 0 && port < 65536);
+
+    var routes: W2::RouteSpec[>..] = [];
+    routes.push(W2::RouteSpec {
+        Name: "Health", Method: "GET", Path: "/health", Handler: "health_handler", ..
+    });
+    let config = W2::GeneratorConfig {
+        ProjectName: "w2-http-smoke",
+        ApiPrefix:   "/api",
+        Port:        port,
+        Routes:      routes,
+        ..
+    };
+    assert(W2::GenerateGooseHttpAndCli(config, web_path, cli_path));
+}

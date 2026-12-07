@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { accessSync, constants, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { accessSync, constants, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import httpServer from 'node:http';
 import net from 'node:net';
 import os from 'node:os';
@@ -1288,6 +1288,129 @@ function testCertificate(service, sanIp = '127.0.0.1') {
   return { directory, keyPath, certificatePath };
 }
 
+async function runW2HttpServerIntegration() {
+  const directory = mkdtempSync(path.join(os.tmpdir(), 'gotro-w2-http-'));
+  const webPath = path.join(directory, 'server.goose');
+  const cliPath = path.join(directory, 'cli.goose');
+  const executable = path.join(directory, 'server');
+  const probe = net.createServer();
+  let child = null;
+  let closeChild = null;
+  let childOutput = '';
+  let failure = null;
+  let port = 0;
+  try {
+    await new Promise((resolve, reject) => {
+      probe.once('error', reject);
+      probe.listen(0, '127.0.0.1', resolve);
+    });
+    port = probe.address().port;
+    await new Promise((resolve, reject) => probe.close((error) => error ? reject(error) : resolve()));
+
+    const generated = spawnSync(goose, ['run', 'W2/W2_server_codegen.integration.goose'], {
+      cwd: root,
+      env: {
+        ...process.env,
+        GOTRO_W2_WEB_PATH: webPath,
+        GOTRO_W2_CLI_PATH: cliPath,
+        GOTRO_W2_HTTP_PORT: String(port),
+      },
+      encoding: 'utf8',
+    });
+    if (generated.error) throw generated.error;
+    if (generated.status !== 0) {
+      throw new Error(`W2 server codegen fixture failed (${generated.status}): ${generated.stderr || generated.stdout}`);
+    }
+    const source = readFileSync(webPath, 'utf8');
+    writeFileSync(webPath, `${source}\nfn health_handler(req: const http::Request&, body: const u8[:], out: http::Reply, router: http::Router&) {\n    http::start(out, 200);\n    http::field(out, "Content-Type", "text/plain");\n    http::finish(out, http::NO_TYPE, "gotro-w2-ok");\n}\n`);
+
+    const built = spawnSync(goose, ['build', '-o', executable, webPath], {
+      cwd: root,
+      encoding: 'utf8',
+    });
+    if (built.error) throw built.error;
+    if (built.status !== 0) {
+      const buildOutput = `${built.stderr || ''}\n${built.stdout || ''}`;
+      if (buildOutput.includes('cannot find -luring')) {
+        console.log('Gotro Goose generated W2 HTTP server test: skipped (liburing development library is missing)');
+        return;
+      }
+      throw new Error(`generated W2 server build failed (${built.status}): ${buildOutput}`);
+    }
+
+    const file = 'W2/generated server (temporary)';
+    console.log(`Goose integration run: ${file}`);
+    child = spawn(executable, [], {
+      cwd: root,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    child.stdout.setEncoding('utf8');
+    child.stderr.setEncoding('utf8');
+    child.stdout.on('data', (chunk) => { childOutput = (childOutput + chunk).slice(-2048); });
+    child.stderr.on('data', (chunk) => { childOutput = (childOutput + chunk).slice(-2048); });
+    closeChild = new Promise((resolve) => child.once('close', (code, signal) => resolve({ code, signal })));
+
+    const requestHealth = () => new Promise((resolve, reject) => {
+      const request = httpServer.get({ hostname: '127.0.0.1', port, path: '/api/health', timeout: 500 }, (response) => {
+        const chunks = [];
+        response.on('data', (chunk) => chunks.push(chunk));
+        response.once('end', () => resolve({
+          status: response.statusCode,
+          contentType: response.headers['content-type'],
+          body: Buffer.concat(chunks).toString('utf8'),
+        }));
+      });
+      request.once('timeout', () => request.destroy(new Error('W2 HTTP smoke request timed out')));
+      request.once('error', reject);
+    });
+    const deadline = Date.now() + 10000;
+    let response = null;
+    let lastError = null;
+    while (Date.now() < deadline) {
+      if (child.exitCode !== null || child.signalCode !== null) {
+        throw new Error(`generated W2 server exited before accepting a request: ${childOutput}`);
+      }
+      try {
+        response = await requestHealth();
+        break;
+      } catch (error) {
+        lastError = error;
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+    }
+    if (response === null) throw new Error(`generated W2 server did not start: ${lastError}; ${childOutput}`);
+    if (response.status !== 200 || response.contentType !== 'text/plain' || response.body !== 'gotro-w2-ok') {
+      throw new Error(`generated W2 route returned an unexpected response: ${JSON.stringify(response)}`);
+    }
+  } catch (error) {
+    failure = error;
+  } finally {
+    if (probe.listening) await new Promise((resolve) => probe.close(resolve));
+    let closed = null;
+    if (child && child.exitCode === null && child.signalCode === null) {
+      child.kill('SIGTERM');
+      let shutdownTimer;
+      closed = await Promise.race([closeChild, new Promise((resolve) => {
+        shutdownTimer = setTimeout(() => resolve(null), 2000);
+      })]);
+      clearTimeout(shutdownTimer);
+      if (closed === null) {
+        child.kill('SIGKILL');
+        closed = await closeChild;
+      }
+    } else if (closeChild) {
+      closed = await closeChild;
+    }
+    if (child && closed && closed.signal === 'SIGKILL') failure ??= new Error(`generated W2 server required SIGKILL: ${childOutput}`);
+    if (child && closed && closed.code !== 0 && closed.signal !== 'SIGTERM') {
+      failure ??= new Error(`generated W2 server exited unexpectedly (${closed.code}, ${closed.signal}): ${childOutput}`);
+    }
+    rmSync(directory, { recursive: true, force: true });
+  }
+  if (failure) throw failure;
+  console.log('Gotro Goose generated W2 HTTP server test: ok');
+}
+
 async function runPostgresIntegration() {
   const sockets = new Set();
   const counts = { startup: 0, sslRequest: 0, sslRefusal: 0, parse: 0, bind: 0, describe: 0, execute: 0, sync: 0 };
@@ -2235,6 +2358,8 @@ if (operation === 'version') {
   await runPostgresIntegration();
   if ((process.exitCode ?? 0) !== 0) process.exit(process.exitCode);
   await runElasticsearchIntegration();
+  if ((process.exitCode ?? 0) !== 0) process.exit(process.exitCode);
+  await runW2HttpServerIntegration();
   if ((process.exitCode ?? 0) !== 0) process.exit(process.exitCode);
   runGooseCryptoInteroperability();
 } else {
