@@ -51,6 +51,9 @@ migration CLI.
 | `X` | Statically typed scalar conversions and JSON output | Go's `any` type inspection, reflection, and arbitrary container conversions are not ported. |
 | `Z` | `TemplateChain` construction from strings or files, cached marker offsets for `#{key}`, `/*!key*/`, `[/*key*/]`, and `{/*key*/}`, explicit reload, and auto-refresh based on file modification time; rendering from homogeneous scalar dictionaries or mixed `TemplateValue` dictionaries, including stateless file rendering | The cache is stored in one growable byte buffer and updated in place. Auto-refresh stats on each render but reads and reparses only when the mtime changes. `TemplateValue` supports null, string, signed/unsigned integer, float, and boolean values and renders supported scalars through `X::ToS`. `ValueString` borrows its input bytes, which must remain alive through rendering. Arbitrary custom Go `any` types remain unsupported. |
 
+ClickHouse native `ResultJson` also emits `Date` and `Date32` array elements as
+ISO date strings, preserving nullable `Date32` elements as JSON `null`.
+
 ### Go APIs without a direct Goose counterpart
 
 - `M.StructMapper`, `FromStruct`, `ToStruct`, and the `Fastest*` struct-copy helpers

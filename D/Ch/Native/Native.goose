@@ -1344,6 +1344,7 @@ fn clickhouse_native_array_json_scalar_type(element_type: const u8[:]) -> bool {
     let effective_element = if nullable_element.len > 0 { nullable_element } else { element_type };
     if effective_element == "Int8" || effective_element == "Int16" || effective_element == "Int32" || effective_element == "Int64"
         || effective_element == "UInt8" || effective_element == "UInt16" || effective_element == "UInt32" || effective_element == "UInt64"
+        || effective_element == "Date" || effective_element == "Date32"
         || effective_element == "Bool" || effective_element == "Float32" || effective_element == "Float64"
         || effective_element == "String" { return true; }
     let _, decimal_width = clickhouse_native_decimal_layout(effective_element);
@@ -2204,6 +2205,19 @@ fn clickhouse_native_read_array_json_value(
     }
     let raw, raw_ok = clickhouse_native_little_endian(bytes, 0, width);
     if !raw_ok { return false; }
+    if effective_type == "Date" {
+        if raw > 65535 { return false; }
+        let date = T::UnixToDateStr((raw as! i64) * 86400);
+        json::format_string(output, date);
+        return true;
+    }
+    if effective_type == "Date32" {
+        let days = clickhouse_native_sign_extend(raw, width);
+        if days < -25567 || days > 120529 { return false; }
+        let date = T::UnixToDateStr(days * 86400);
+        json::format_string(output, date);
+        return true;
+    }
     if kind == ClickHouseNativeCellSigned {
         let signed_value = clickhouse_native_sign_extend(raw, width);
         if decimal_width > 0 {
