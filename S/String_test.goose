@@ -245,6 +245,34 @@ fn main() {
     let invalid_json_key = invalid_json_map.get("any");
     assert(!invalid_json_key);
 
+    var typed_json_storage: u8[>..] = [];
+    let json_int_map, json_int_map_ok = S::JsonAsStrIntMap("{\"co\\u0075nt\":7,\"count\":9,\"negative\":-4}", typed_json_storage);
+    let json_count = json_int_map.get("count");
+    let json_negative = json_int_map.get("negative");
+    assert(json_int_map_ok && json_count && json_negative);
+    if json_count && json_negative { assert(json_count == 9 && json_negative == -4); }
+    let _, json_int_map_bad_value = S::JsonAsStrIntMap("{\"good\":1,\"bad\":1.5}", typed_json_storage);
+    assert(!json_int_map_bad_value);
+    let json_int_map_bad_root, json_int_map_bad_root_ok = S::JsonAsStrIntMap("[1]", typed_json_storage);
+    assert(!json_int_map_bad_root_ok && !M::Has(json_int_map_bad_root, "any"));
+    let json_int_map_wrapper = S::JsonToStrIntMap("{", typed_json_storage);
+    assert(!M::Has(json_int_map_wrapper, "any"));
+
+    let json_float_map, json_float_map_ok = S::JsonAsStrFloatMap("{\"pi\":3.5,\"whole\":2}", typed_json_storage);
+    let json_pi = json_float_map.get("pi");
+    assert(json_float_map_ok && json_pi);
+    if json_pi { assert(json_pi == 3.5); }
+    let _, json_float_map_bad_value = S::JsonAsStrFloatMap("{\"bad\":true}", typed_json_storage);
+    assert(!json_float_map_bad_value);
+
+    let json_bool_map, json_bool_map_ok = S::JsonAsStrBoolMap("{\"yes\":true,\"no\":false}", typed_json_storage);
+    let json_yes, json_yes_ok = M::TryGet(json_bool_map, "yes");
+    let json_no, json_no_ok = M::TryGet(json_bool_map, "no");
+    assert(json_bool_map_ok && json_yes_ok && json_no_ok);
+    assert(json_yes && !json_no);
+    let _, json_bool_map_bad_value = S::JsonAsStrBoolMap("{\"bad\":0}", typed_json_storage);
+    assert(!json_bool_map_bad_value);
+
     let encoded_msgpack_map = M::StringMapToMsgp(string_map);
     let decoded_msgpack_map, decoded_msgpack_map_ok = S::MsgpAsStrStrMap(encoded_msgpack_map, string_map_storage);
     assert(decoded_msgpack_map_ok);

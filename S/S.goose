@@ -682,6 +682,75 @@ fn JsonAsStrStrMap(text: u8[:], backing: u8[>..]&) -> dictionary<const u8[:], co
     return result, true;
 }
 
+fn json_map_copy_key(key: const u8[:], backing: u8[>..]&) -> const u8[:] {
+    let start = backing.len;
+    for byte in key { backing.push(byte); }
+    return backing[start..backing.len];
+}
+
+fn JsonAsStrIntMap(text: const u8[:], backing: u8[>..]&) -> dictionary<const u8[:], i64>, bool {
+    var result = dictionary<const u8[:], i64> {};
+    var tree = JsonTree { .. };
+    var valid = JsonParseTree(tree, text);
+    let root = JsonTreeRoot(tree);
+    if valid { valid = JsonTreeKind(root) == JSON_KIND_OBJECT; }
+    if valid {
+        JsonTreeEach(root) { child =>
+            let _, ok = JsonTreeAsInt(child);
+            if !ok { valid = false; }
+        };
+    }
+    if valid {
+        JsonTreeEach(root) { child =>
+            let value, _ = JsonTreeAsInt(child);
+            result.insert(json_map_copy_key(JsonTreeKey(child), backing), value);
+        };
+    }
+    return result, valid;
+}
+
+fn JsonAsStrFloatMap(text: const u8[:], backing: u8[>..]&) -> dictionary<const u8[:], f64>, bool {
+    var result = dictionary<const u8[:], f64> {};
+    var tree = JsonTree { .. };
+    var valid = JsonParseTree(tree, text);
+    let root = JsonTreeRoot(tree);
+    if valid { valid = JsonTreeKind(root) == JSON_KIND_OBJECT; }
+    if valid {
+        JsonTreeEach(root) { child =>
+            let _, ok = JsonTreeAsFloat(child);
+            if !ok { valid = false; }
+        };
+    }
+    if valid {
+        JsonTreeEach(root) { child =>
+            let value, _ = JsonTreeAsFloat(child);
+            result.insert(json_map_copy_key(JsonTreeKey(child), backing), value);
+        };
+    }
+    return result, valid;
+}
+
+fn JsonAsStrBoolMap(text: const u8[:], backing: u8[>..]&) -> dictionary<const u8[:], bool>, bool {
+    var result = dictionary<const u8[:], bool> {};
+    var tree = JsonTree { .. };
+    var valid = JsonParseTree(tree, text);
+    let root = JsonTreeRoot(tree);
+    if valid { valid = JsonTreeKind(root) == JSON_KIND_OBJECT; }
+    if valid {
+        JsonTreeEach(root) { child =>
+            let _, ok = JsonTreeAsBool(child);
+            if !ok { valid = false; }
+        };
+    }
+    if valid {
+        JsonTreeEach(root) { child =>
+            let value, _ = JsonTreeAsBool(child);
+            result.insert(json_map_copy_key(JsonTreeKey(child), backing), value);
+        };
+    }
+    return result, valid;
+}
+
 fn JsonToIntArr(text: u8[:]) -> i64[>..] {
     let result, ok = JsonAsIntArr(text);
     if !ok { return []; }
@@ -697,6 +766,24 @@ fn JsonToStrArr(text: u8[:]) -> A::StringList {
 fn JsonToStrStrMap(text: u8[:], backing: u8[>..]&) -> dictionary<const u8[:], const u8[:]> {
     let result, ok = JsonAsStrStrMap(text, backing);
     if !ok { return dictionary<const u8[:], const u8[:]> {}; }
+    return result;
+}
+
+fn JsonToStrIntMap(text: const u8[:], backing: u8[>..]&) -> dictionary<const u8[:], i64> {
+    let result, ok = JsonAsStrIntMap(text, backing);
+    if !ok { return dictionary<const u8[:], i64> {}; }
+    return result;
+}
+
+fn JsonToStrFloatMap(text: const u8[:], backing: u8[>..]&) -> dictionary<const u8[:], f64> {
+    let result, ok = JsonAsStrFloatMap(text, backing);
+    if !ok { return dictionary<const u8[:], f64> {}; }
+    return result;
+}
+
+fn JsonToStrBoolMap(text: const u8[:], backing: u8[>..]&) -> dictionary<const u8[:], bool> {
+    let result, ok = JsonAsStrBoolMap(text, backing);
+    if !ok { return dictionary<const u8[:], bool> {}; }
     return result;
 }
 
