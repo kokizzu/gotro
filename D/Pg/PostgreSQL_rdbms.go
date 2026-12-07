@@ -220,7 +220,7 @@ func (db *RDBMS) FixSerialSequence(table string) {
 
 // query any number of columns, returns array of slice (to be exported directly to json, not for processing)
 func (db *RDBMS) QArray(query string, params ...any) A.X {
-	rows := db.QAll(query)
+	rows := db.QAll(query, params...)
 	res := A.X{}
 	defer rows.Close()
 	for rows.Next() {
@@ -231,7 +231,7 @@ func (db *RDBMS) QArray(query string, params ...any) A.X {
 
 // query any number of columns, returns first line of line
 func (db *RDBMS) QFirstMap(query string, params ...any) M.SX {
-	rows := db.QAll(query)
+	rows := db.QAll(query, params...)
 	defer rows.Close()
 	for rows.Next() {
 		return rows.ScanMap()
@@ -241,7 +241,7 @@ func (db *RDBMS) QFirstMap(query string, params ...any) M.SX {
 
 // query any number of columns, returns first line of line
 func (db *RDBMS) QFirstArray(query string, params ...any) A.X {
-	rows := db.QAll(query)
+	rows := db.QAll(query, params...)
 	defer rows.Close()
 	for rows.Next() {
 		return rows.ScanSlice()
@@ -251,7 +251,7 @@ func (db *RDBMS) QFirstArray(query string, params ...any) A.X {
 
 // query any number of columns, returns array of slice (to be exported directly to json, not for processing)
 func (db *RDBMS) QMapArray(query string, params ...any) A.MSX {
-	rows := db.QAll(query)
+	rows := db.QAll(query, params...)
 	res := A.MSX{}
 	defer rows.Close()
 	for rows.Next() {
@@ -264,7 +264,7 @@ func (db *RDBMS) QMapArray(query string, params ...any) A.MSX {
 func (db *RDBMS) QTsv(header, query string, params ...any) bytes.Buffer {
 	res := bytes.Buffer{}
 	res.WriteString(header)
-	rows := db.QAll(query)
+	rows := db.QAll(query, params...)
 	defer rows.Close()
 	for rows.Next() {
 		row := rows.ScanSlice()
@@ -280,7 +280,7 @@ func (db *RDBMS) QTsv(header, query string, params ...any) bytes.Buffer {
 // query any number of columns, returns map of string, array (to be exported directly to json, not for processing)
 // the key_idx will be converted to string and taken as key
 func (db *RDBMS) QStrIdxArrMap(key_idx int64, query string, params ...any) M.SAX {
-	rows := db.QAll(query)
+	rows := db.QAll(query, params...)
 	res := M.SAX{}
 	defer rows.Close()
 	for rows.Next() {
@@ -294,7 +294,7 @@ func (db *RDBMS) QStrIdxArrMap(key_idx int64, query string, params ...any) M.SAX
 // query any number of columns, returns map of string, array (to be exported directly to json, not for processing)
 // the first index will be converted to string and taken as key
 func (db *RDBMS) QStrShiftArrMap(query string, params ...any) M.SAX {
-	rows := db.QAll(query)
+	rows := db.QAll(query, params...)
 	res := M.SAX{}
 	defer rows.Close()
 	for rows.Next() {
@@ -308,7 +308,7 @@ func (db *RDBMS) QStrShiftArrMap(query string, params ...any) M.SAX {
 // query any number of columns, returns map of string, map (to be exported directly to json, not for processing)
 // the key_idx will be converted to string and taken as key
 func (db *RDBMS) QStrMapMap(key_idx string, query string, params ...any) M.SX {
-	rows := db.QAll(query)
+	rows := db.QAll(query, params...)
 	res := M.SX{}
 	defer rows.Close()
 	for rows.Next() {

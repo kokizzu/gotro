@@ -1,1 +1,1 @@
-c_sources = ["zmtime.c"];
+c_sources = ["ffi/zmtime.c"];

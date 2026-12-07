@@ -1,0 +1,125 @@
+package Pg
+
+import (
+	"context"
+	"database/sql"
+	"database/sql/driver"
+	"errors"
+	"io"
+	"reflect"
+	"testing"
+
+	"github.com/jmoiron/sqlx"
+)
+
+type queryCapture struct {
+	query string
+	args  []driver.NamedValue
+}
+
+type queryConnector struct {
+	capture *queryCapture
+}
+
+func (c queryConnector) Connect(context.Context) (driver.Conn, error) {
+	return &queryConn{capture: c.capture}, nil
+}
+
+func (queryConnector) Driver() driver.Driver { return queryDriver{} }
+
+type queryDriver struct{}
+
+func (queryDriver) Open(string) (driver.Conn, error) {
+	return nil, errors.New("queryConnector is required")
+}
+
+type queryConn struct {
+	capture *queryCapture
+}
+
+func (*queryConn) Prepare(string) (driver.Stmt, error) {
+	return nil, errors.New("prepared statements are not supported")
+}
+func (*queryConn) Close() error              { return nil }
+func (*queryConn) Begin() (driver.Tx, error) { return queryTx{}, nil }
+
+func (c *queryConn) QueryContext(_ context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
+	c.capture.query = query
+	c.capture.args = append([]driver.NamedValue(nil), args...)
+	return &queryRows{}, nil
+}
+
+type queryTx struct{}
+
+func (queryTx) Commit() error   { return nil }
+func (queryTx) Rollback() error { return nil }
+
+type queryRows struct {
+	done bool
+}
+
+func (*queryRows) Columns() []string { return []string{"id", "value"} }
+func (*queryRows) Close() error      { return nil }
+
+func (r *queryRows) Next(values []driver.Value) error {
+	if r.done {
+		return io.EOF
+	}
+	r.done = true
+	values[0] = int64(7)
+	values[1] = "answer"
+	return nil
+}
+
+func TestQueryHelpersForwardParameters(t *testing.T) {
+	capture := &queryCapture{}
+	db := sqlx.NewDb(sql.OpenDB(queryConnector{capture: capture}), "query-helper-test")
+	t.Cleanup(func() { _ = db.Close() })
+
+	query := "SELECT id, value WHERE id = $1 AND value = $2"
+	params := []any{"needle", int64(9)}
+	assertForwarded := func(t *testing.T) {
+		t.Helper()
+		if capture.query != query {
+			t.Fatalf("query = %q, want %q", capture.query, query)
+		}
+		got := make([]any, len(capture.args))
+		for i, arg := range capture.args {
+			got[i] = arg.Value
+		}
+		if !reflect.DeepEqual(got, params) {
+			t.Fatalf("parameters = %#v, want %#v", got, params)
+		}
+	}
+
+	tests := []struct {
+		name string
+		call func()
+	}{
+		{name: "QArray", call: func() { (&RDBMS{Adapter: db}).QArray(query, params...) }},
+		{name: "QFirstMap", call: func() { (&RDBMS{Adapter: db}).QFirstMap(query, params...) }},
+		{name: "QFirstArray", call: func() { (&RDBMS{Adapter: db}).QFirstArray(query, params...) }},
+		{name: "QMapArray", call: func() { (&RDBMS{Adapter: db}).QMapArray(query, params...) }},
+		{name: "QTsv", call: func() { (&RDBMS{Adapter: db}).QTsv("id\tvalue\n", query, params...) }},
+		{name: "QStrIdxArrMap", call: func() { (&RDBMS{Adapter: db}).QStrIdxArrMap(0, query, params...) }},
+		{name: "QStrShiftArrMap", call: func() { (&RDBMS{Adapter: db}).QStrShiftArrMap(query, params...) }},
+		{name: "QStrMapMap", call: func() { (&RDBMS{Adapter: db}).QStrMapMap("id", query, params...) }},
+		{name: "Tx.QFirstMap", call: func() {
+			tx, err := db.Beginx()
+			if err != nil {
+				t.Fatalf("begin transaction: %v", err)
+			}
+			defer func() { _ = tx.Rollback() }()
+			(&Tx{Trans: tx}).QFirstMap(query, params...)
+		}},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			capture.query = ""
+			capture.args = nil
+			test.call()
+			assertForwarded(t)
+		})
+	}
+}
