@@ -1,5 +1,6 @@
 import std;
 import A from "../../A";
+import dictionary;
 import F from "../../F";
 import L from "../../L";
 import S from "../../S";
@@ -9,6 +10,7 @@ import http from "github.com/kaitk/goose-http@v0.5.10";
 import pg from "github.com/kaitk/goose-postgres@v0.0.10";
 import tls from "github.com/kaitk/goose-tls@v0.0.6";
 import Pg from ".";
+import M from "../../M";
 import os;
 
 fn main() {
@@ -31,6 +33,37 @@ fn main() {
     let _, _, _, invalid_sslmode_ok = Pg::parse_connection_url(
         "postgres://gotro@127.0.0.1/gotro?sslmode=bogus");
     assert(!invalid_sslmode_ok);
+
+    var insert_strings = dictionary<const u8[:], const u8[:]> {};
+    insert_strings.insert("z", "last");
+    insert_strings.insert("a", "first");
+    insert_strings.insert("unique_id", "");
+    let insert_query, insert_values = Pg::GenInsert("users", insert_strings);
+    assert(insert_query == "INSERT INTO users( a, unique_id, z ) VALUES ( $1, $2, $3 ) RETURNING id");
+    assert(insert_values.len == 3 && insert_values[0] == "first" && insert_values[1] == "" && insert_values[2] == "last");
+
+    var insert_integers = dictionary<const u8[:], i64> {};
+    insert_integers.insert("score", 42);
+    let integer_insert_query, integer_insert_values = Pg::GenInsert("scores", insert_integers);
+    assert(integer_insert_query == "INSERT INTO scores( score ) VALUES ( $1 ) RETURNING id");
+    assert(integer_insert_values.len == 1 && integer_insert_values[0] == 42);
+
+    var update_strings = dictionary<const u8[:], const u8[:]> {};
+    update_strings.insert("unique_id", "");
+    update_strings.insert("name", "Ada");
+    update_strings.insert("age", "42");
+    let update_query, update_values = Pg::GenUpdateWhereStrings("users", "active = TRUE", update_strings);
+    assert(update_query == "UPDATE users SET age = $1, name = $2 WHERE active = TRUE");
+    assert(update_values.len == 2 && update_values[0] == "42" && update_values[1] == "Ada");
+    let update_id_string_query, update_id_string_values = Pg::GenUpdateIdStrings("users", 7, update_strings);
+    assert(update_id_string_query == "UPDATE users SET age = $1, name = $2 WHERE id = 7");
+    assert(update_id_string_values.len == 2 && update_id_string_values[0] == "42" && update_id_string_values[1] == "Ada");
+
+    var update_integers = dictionary<const u8[:], i64> {};
+    update_integers.insert("age", 42);
+    let update_id_query, update_id_values = Pg::GenUpdateId("users", 7, update_integers);
+    assert(update_id_query == "UPDATE users SET age = $1 WHERE id = 7");
+    assert(update_id_values.len == 1 && update_id_values[0] == 42);
 
     let epoch_timestamp, epoch_timestamp_ok = Pg::TimestampTextUnixMicros("1970-01-01 00:00:00");
     assert(epoch_timestamp_ok && epoch_timestamp == 0);

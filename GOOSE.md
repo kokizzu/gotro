@@ -336,6 +336,14 @@ Coverage is intentionally recorded here as it grows. A package appearing in
 the table means only the listed surface has been ported and tested, not that
 every exported Go symbol in that package has a Goose equivalent.
 
+`D/Pg` also provides `GenInsert`, `GenUpdateWhere`, and `GenUpdateId` query
+builders over typed dictionaries. They sort field names so the SQL and returned
+typed value array have deterministic matching order. `GenUpdateWhereStrings`
+and `GenUpdateIdStrings` preserve Go's rule that an empty `unique_id` string is
+omitted from updates. Table names, field names, and where clauses are inserted
+as trusted SQL fragments; bound values remain outside the SQL text. The typed
+API cannot combine unlike value types into Go's `[]any` parameter slice.
+
 `D/Pg` additionally exposes checked `Pg::Int64` and `Pg::Uint64` readers for
 PostgreSQL text-format numeric columns, `Pg::ParamUint64` for exact decimal-text
 binding, and `Pg::DateUnix` for ISO date text. `Pg::TextArray` decodes

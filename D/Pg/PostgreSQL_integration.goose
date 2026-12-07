@@ -9,6 +9,7 @@ import http from "github.com/kaitk/goose-http@v0.5.10";
 import pg from "github.com/kaitk/goose-postgres@v0.0.10";
 import tls from "github.com/kaitk/goose-tls@v0.0.6";
 import Pg from ".";
+import M from "../../M";
 import os;
 
 fn main() {

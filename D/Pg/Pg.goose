@@ -1,5 +1,7 @@
 import std;
+import dictionary;
 import F from "../../F";
+import M from "../../M";
 import T from "../../T";
 import hash from "github.com/kaitk/goose-hash@v0.0.4";
 import http from "github.com/kaitk/goose-http@v0.5.10";
@@ -8,6 +10,110 @@ import tls from "github.com/kaitk/goose-tls@v0.0.6";
 import S from "../../S";
 
 namespace Pg;
+
+// GenInsert builds a PostgreSQL INSERT statement and returns values in the
+// same order as its placeholders. Keys are sorted for deterministic output.
+fn GenInsert<V>(table: const u8[:], values: dictionary<const u8[:], V>&) -> u8[>..], V[>..] {
+    let keys = M::SortedKeys(values);
+    var query:  u8[>..] = [];
+    var params: V[>..]  = [];
+    query.append("INSERT INTO ");
+    query.append(table);
+    query.append("( ");
+    for index in keys.len {
+        if index > 0 { query.append(", "); }
+        query.append(keys[index]);
+        let value, found = M::TryGet(values, keys[index]);
+        assert(found);
+        params.push(value);
+    }
+    query.append(" ) VALUES ( ");
+    for index in keys.len {
+        if index > 0 { query.append(", "); }
+        query.push('$');
+        format_int(query, index + 1);
+    }
+    query.append(" ) RETURNING id");
+    return query, params;
+}
+
+fn gen_update_where<V>(
+    table:        const u8[:],
+    where_clause: const u8[:],
+    keys:         const u8[:][:],
+    values:       dictionary<const u8[:], V>&,
+) -> u8[>..], V[>..] {
+    var query:  u8[>..] = [];
+    var params: V[>..]  = [];
+    query.append("UPDATE ");
+    query.append(table);
+    query.append(" SET ");
+    for index in keys.len {
+        if index > 0 { query.append(", "); }
+        query.append(keys[index]);
+        query.append(" = $");
+        format_int(query, index + 1);
+        let value, found = M::TryGet(values, keys[index]);
+        assert(found);
+        params.push(value);
+    }
+    query.append(" WHERE ");
+    query.append(where_clause);
+    return query, params;
+}
+
+// GenUpdateWhere builds a parameterized UPDATE for any homogeneous Goose
+// dictionary value type. Table, column, and where text are SQL fragments and
+// must come from trusted application code.
+fn GenUpdateWhere<V>(
+    table:        const u8[:],
+    where_clause: const u8[:],
+    values:       dictionary<const u8[:], V>&,
+) -> u8[>..], V[>..] {
+    let keys = M::SortedKeys(values);
+    return gen_update_where(table, where_clause, keys, values);
+}
+
+// GenUpdateWhereStrings preserves Go's special behavior of omitting an empty
+// unique_id field. Goose dictionaries have one static value type, so this
+// rule is explicit in the string-valued variant.
+fn GenUpdateWhereStrings(
+    table:        const u8[:],
+    where_clause: const u8[:],
+    values:       dictionary<const u8[:], const u8[:]>&,
+) -> u8[>..], const u8[:][>..] {
+    let sorted_keys = M::SortedKeys(values);
+    var keys: const u8[:][>..] = [];
+    for key in sorted_keys {
+        let value, found = M::TryGet(values, key);
+        assert(found);
+        if key == "unique_id" && value.len == 0 { continue; }
+        keys.push(key);
+    }
+    return gen_update_where(table, where_clause, keys, values);
+}
+
+fn GenUpdateId<V>(
+    table:  const u8[:],
+    id:     i64,
+    values: dictionary<const u8[:], V>&,
+) -> u8[>..], V[>..] {
+    var where_clause: u8[>..] = [];
+    where_clause.append("id = ");
+    format_int(where_clause, id);
+    return GenUpdateWhere(table, where_clause, values);
+}
+
+fn GenUpdateIdStrings(
+    table:  const u8[:],
+    id:     i64,
+    values: dictionary<const u8[:], const u8[:]>&,
+) -> u8[>..], const u8[:][>..] {
+    var where_clause: u8[>..] = [];
+    where_clause.append("id = ");
+    format_int(where_clause, id);
+    return GenUpdateWhereStrings(table, where_clause, values);
+}
 
 // Adapter is one blocking PostgreSQL connection. Keep it caller-owned so
 // callers can choose connection lifetime and error boundaries explicitly.
