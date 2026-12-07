@@ -440,6 +440,12 @@ Go's `M.SX`. `Pg::DoDelete`, `Pg::DoRestore`, and `Pg::DoWipeUnwipe` port the
 transaction soft-delete helpers with bound values and explicit affected-row/
 error results; the caller owns transaction boundaries, and
 non-delete/restore actions issue no SQL.
+`Pg::QBaseJSONById` and `Pg::QBaseJSONByUnique` return owned JSONB text with
+the matching ID/unique ID and deletion flag; parse the text with
+`S::JsonParseTree` for typed field access. `Pg::DoBaseJSONSave` upserts that
+serialized payload and uses an explicit `has_unique_id` flag to preserve the
+Go `sql.NullString.Valid` distinction. All query values remain bound, and
+table names are trusted SQL identifiers.
 `Pg::InitTrigger` installs the shared `timestamp_changer` PL/pgSQL audit
 function in a transaction using the Go implementation's trigger logic.
 `Pg::InitFunctions` installs the trigger plus the shared JSON, date, string,

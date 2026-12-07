@@ -1079,6 +1079,77 @@ fn QUniq(adapter: Adapter&, table: const u8[:], id: i64) -> u8[>..], bool, pg::E
     return QStr(adapter, str("SELECT unique_id FROM ", table, " WHERE id = $1"), params);
 }
 
+// QBaseJSONById loads the JSONB payload and base metadata used by Go's Base
+// helpers. The returned JSON text is owned and can be parsed with
+// S::JsonParseTree. Non-positive IDs are treated as missing without a query.
+fn QBaseJSONById(
+    adapter: Adapter&, table: const u8[:], id: i64,
+) -> u8[>..], u8[>..], bool, bool, pg::Error[] {
+    var data_json: u8[>..] = [];
+    var unique_id: u8[>..] = [];
+    var is_deleted = false;
+    var found = false;
+    if id <= 0 { return data_json, unique_id, is_deleted, found, []; }
+    var params = pg::Params { .. };
+    pg::param(params, id);
+    let _, errors = Query(
+        adapter,
+        str("SELECT COALESCE(data::text,''), COALESCE(unique_id,''), is_deleted FROM ", table, " WHERE id = $1"),
+        params,
+    ) { row =>
+        if !found {
+            found = true;
+            for byte in Text(row, 0) { data_json.push(byte); }
+            for byte in Text(row, 1) { unique_id.push(byte); }
+            if !IsNull(row, 2) { is_deleted = Bool(row, 2); }
+        }
+    };
+    return data_json, unique_id, is_deleted, found, errors;
+}
+
+// QBaseJSONByUnique loads the same JSON-backed record selected by unique_id.
+// Returned JSON text is owned and can be parsed with S::JsonParseTree.
+fn QBaseJSONByUnique(
+    adapter: Adapter&, table: const u8[:], unique_id: const u8[:],
+) -> u8[>..], i64, bool, bool, pg::Error[] {
+    var data_json: u8[>..] = [];
+    var id:        i64     = 0;
+    var is_deleted = false;
+    var found = false;
+    if unique_id.len == 0 { return data_json, id, is_deleted, found, []; }
+    var params = pg::Params { .. };
+    pg::param(params, unique_id);
+    let _, errors = Query(
+        adapter,
+        str("SELECT COALESCE(data::text,''), id, is_deleted FROM ", table, " WHERE unique_id = $1"),
+        params,
+    ) { row =>
+        if !found {
+            let record_id, valid_id = Int64(row, 1);
+            if valid_id {
+                id = record_id;
+                found = true;
+                for byte in Text(row, 0) { data_json.push(byte); }
+                if !IsNull(row, 2) { is_deleted = Bool(row, 2); }
+            }
+        }
+    };
+    return data_json, id, is_deleted, found, errors;
+}
+
+// DoBaseJSONSave ports Base.Save using serialized JSON as the data value and
+// the same ID/unique-ID selection rules as Go. has_unique_id preserves the
+// distinction between a missing sql.NullString and a valid empty string.
+fn DoBaseJSONSave(
+    adapter:       Adapter&, table: const u8[:], id: i64, unique_id: const u8[:],
+    has_unique_id: bool, data_json: const u8[:], actor: i64,
+) -> i64, bool, pg::Error[] {
+    var values = dictionary<const u8[:], const u8[:]> {};
+    values.insert("data", data_json);
+    if has_unique_id { values.insert("unique_id", unique_id); }
+    return DoUpsertStrings(adapter, table, id, actor, values);
+}
+
 // ViewExists checks information_schema.views using a bound table name.
 fn ViewExists(adapter: Adapter&, view_name: const u8[:]) -> bool, bool, pg::Error[] {
     var params = pg::Params { .. };

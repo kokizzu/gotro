@@ -1569,6 +1569,12 @@ async function runPostgresIntegration() {
     ['UPDATE sample_records SET name = $1, unique_id = $2, updated_by = $3 WHERE id = $4', {
       bindValues: [['updated name'], ['record-key'], ['7'], ['42']], commandComplete: 'UPDATE 1',
     }],
+    ['UPDATE sample_records SET data = $1, unique_id = $2, updated_by = $3 WHERE id = $4', {
+      bindValues: [['{"name":"Grace"}'], ['record-key'], ['7'], ['42']], commandComplete: 'UPDATE 1',
+    }],
+    ['UPDATE sample_records SET data = $1, updated_by = $2 WHERE id = $3', {
+      bindValues: [['{"name":"No unique ID"}'], ['7'], ['43']], commandComplete: 'UPDATE 1',
+    }],
     ['UPDATE sample_records SET score = $1, updated_by = $2 WHERE id = $3', {
       bindValues: [['99'], ['7'], ['43']], commandComplete: 'UPDATE 1',
     }],
@@ -1598,6 +1604,9 @@ async function runPostgresIntegration() {
     ['INSERT INTO sample_records( name, unique_id, created_by ) VALUES ( $1, $2, $3 ) RETURNING id', {
       name: 'id', oid: 20, size: 8, values: ['45'], bind: ['Inserted by unique ID', 'new-upsert-key', '7'],
     }],
+    ['INSERT INTO sample_records( data, unique_id, created_by ) VALUES ( $1, $2, $3 ) RETURNING id', {
+      name: 'id', oid: 20, size: 8, values: ['46'], bind: ['{"name":"Ada"}', 'base-new-key', '7'],
+    }],
     ['SELECT $1::float8', { name: 'value', oid: 701, size: 8, values: ['1.25'], bind: ['1.25'] }],
     ['SELECT $1::boolean', { name: 'value', oid: 16, size: 1, values: ['t'], bind: ['true', 't'] }],
     ['SELECT $1::text', { name: 'value', oid: 25, size: -1, values: ['owned result'], bind: ['owned result'] }],
@@ -1625,12 +1634,12 @@ async function runPostgresIntegration() {
       valuesByBind: new Map([['user-key', ['7']], ['new-key', null]]),
     }],
     ['SELECT id FROM sample_records WHERE unique_id = $1', {
-      name: 'id', oid: 20, size: 8, values: null, bind: ['record-key', 'new-upsert-key'],
-      valuesByBind: new Map([['record-key', ['42']], ['new-upsert-key', null]]),
+      name: 'id', oid: 20, size: 8, values: null, bind: ['record-key', 'new-upsert-key', 'base-new-key'],
+      valuesByBind: new Map([['record-key', ['42']], ['new-upsert-key', null], ['base-new-key', null]]),
     }],
     ['SELECT COUNT(*) FROM sample_records WHERE id = $1', {
-      name: 'count', oid: 20, size: 8, values: null, bind: ['43', '44'],
-      valuesByBind: new Map([['43', ['1']], ['44', ['0']]]),
+      name: 'count', oid: 20, size: 8, values: null, bind: ['42', '43', '44'],
+      valuesByBind: new Map([['42', ['1']], ['43', ['1']], ['44', ['0']]]),
     }],
     ['SELECT COUNT(*) FROM users WHERE id = $1', { name: 'count', oid: 20, size: 8, values: ['1'], bind: ['7'] }],
     ['SELECT unique_id FROM users WHERE id = $1', { name: 'unique_id', oid: 25, size: -1, values: ['user-key'], bind: ['7'] }],
@@ -1673,6 +1682,14 @@ async function runPostgresIntegration() {
     ["SELECT 'first'::text AS first_value, 'second'::text AS second_value", {
       columns: [{ name: 'first_value', oid: 25, size: -1 }, { name: 'second_value', oid: 25, size: -1 }],
       values: ['first', 'second'],
+    }],
+    ['SELECT COALESCE(data::text,\'\'), COALESCE(unique_id,\'\'), is_deleted FROM sample_records WHERE id = $1', {
+      columns: [{ name: 'data_json', oid: 25, size: -1 }, { name: 'unique_id', oid: 25, size: -1 }, { name: 'is_deleted', oid: 16, size: 1 }],
+      values: ['{"name":"Ada"}', 'record-key', 't'], bind: ['42'],
+    }],
+    ['SELECT COALESCE(data::text,\'\'), id, is_deleted FROM sample_records WHERE unique_id = $1', {
+      columns: [{ name: 'data_json', oid: 25, size: -1 }, { name: 'id', oid: 20, size: 8 }, { name: 'is_deleted', oid: 16, size: 1 }],
+      values: ['{"name":"Ada"}', '42', 't'], bind: ['record-key'],
     }],
     ['SELECT $1::text AS first_value, $2::text AS second_value', {
       columns: [{ name: 'first_value', oid: 25, size: -1 }, { name: 'second_value', oid: 25, size: -1 }],
@@ -2186,11 +2203,11 @@ async function runPostgresIntegration() {
       || counts.startup !== 3
       || counts.sslRequest !== 2
       || counts.sslRefusal !== 2
-      || counts.parse !== 113
-      || counts.bind !== 161
-      || counts.describe !== 161
-      || counts.execute !== 161
-      || counts.sync !== 161
+      || counts.parse !== 121
+      || counts.bind !== 169
+      || counts.describe !== 169
+      || counts.execute !== 169
+      || counts.sync !== 169
       || tlsCounts.sslRequest !== 2
       || tlsCounts.handshake < 2
       || tlsCounts.startup !== 2
