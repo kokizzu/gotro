@@ -195,6 +195,18 @@ fn main() {
     let _, _, bound_str_str_ok, bound_str_str_errors = Pg::QStrStr(adapter, "SELECT $1::text, $2::text", tuple_str_str_params);
     assert(!int_str_ok && int_str_errors.len > 0 && !str_int_ok && str_int_errors.len > 0 && !str_str_ok && str_str_errors.len > 0);
     assert(!bound_int_str_ok && bound_int_str_errors.len > 0 && !bound_str_int_ok && bound_str_int_errors.len > 0 && !bound_str_str_ok && bound_str_str_errors.len > 0);
+    var count_int_params = pg::Params { .. };
+    pg::param(count_int_params, 7);
+    var count_str_params = pg::Params { .. };
+    pg::param(count_str_params, "seven");
+    let _, int_count_ok, int_count_errors = Pg::QIntCountMap(adapter, "SELECT 1");
+    var str_count_storage: u8[>..] = [];
+    let _, str_count_ok, str_count_errors = Pg::QStrCountMap(adapter, "SELECT 'one'", str_count_storage);
+    let _, bound_int_count_ok, bound_int_count_errors = Pg::QIntCountMap(adapter, "SELECT $1::bigint", count_int_params);
+    var bound_str_count_storage: u8[>..] = [];
+    let _, bound_str_count_ok, bound_str_count_errors = Pg::QStrCountMap(adapter, "SELECT $1::text", count_str_params, bound_str_count_storage);
+    assert(!int_count_ok && int_count_errors.len > 0 && !str_count_ok && str_count_errors.len > 0);
+    assert(!bound_int_count_ok && bound_int_count_errors.len > 0 && !bound_str_count_ok && bound_str_count_errors.len > 0);
     let sequence_errors = Pg::FixSerialSequence(adapter, "items");
     assert(sequence_errors.len > 0);
 

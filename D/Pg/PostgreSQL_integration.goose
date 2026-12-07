@@ -214,12 +214,37 @@ fn main() {
     assert(multi_int_values_errors.len == 0 && multi_int_values_ok && multi_int_values.len == 3);
     assert(multi_int_values[0] == -3 && multi_int_values[1] == 0 && multi_int_values[2] == 17);
 
+    let int_counts, int_counts_ok, int_counts_errors = Pg::QIntCountMap(adapter, "SELECT value FROM int_count_samples ORDER BY value");
+    assert(int_counts_errors.len == 0 && int_counts_ok && M::SortedKeys(int_counts).len == 2);
+    assert(M::GetOr(int_counts, -1, 0) == 1 && M::GetOr(int_counts, 2, 0) == 3);
+    let bound_int_counts, bound_int_counts_ok, bound_int_counts_errors = Pg::QIntCountMap(adapter, "SELECT $1::bigint", q_int_params);
+    assert(bound_int_counts_errors.len == 0 && bound_int_counts_ok && M::GetOr(bound_int_counts, 73, 0) == 1);
+    let null_int_counts, null_int_counts_ok, null_int_counts_errors = Pg::QIntCountMap(adapter, "SELECT NULL::bigint");
+    assert(null_int_counts_errors.len == 0 && !null_int_counts_ok && M::GetOr(null_int_counts, 0, 0) == 1);
+    let no_int_counts, no_int_counts_ok, no_int_counts_errors = Pg::QIntCountMap(adapter, "SELECT 42::bigint WHERE FALSE");
+    assert(no_int_counts_errors.len == 0 && no_int_counts_ok && M::SortedKeys(no_int_counts).len == 0);
+
     let string_values, string_values_ok, string_values_errors = Pg::QStrArr(adapter, "SELECT $1::text", q_str_params);
     assert(string_values_errors.len == 0 && string_values_ok && A::StringListLen(string_values) == 1);
     assert(A::StringListAt(string_values, 0) == "owned result");
     let multi_string_values, multi_string_values_ok, multi_string_values_errors = Pg::QStrArr(adapter, "SELECT value FROM text_samples ORDER BY value");
     assert(multi_string_values_errors.len == 0 && multi_string_values_ok && A::StringListLen(multi_string_values) == 2);
     assert(A::StringListAt(multi_string_values, 0) == "alpha" && A::StringListAt(multi_string_values, 1) == "beta");
+
+    var string_count_storage: u8[>..] = [];
+    let string_counts, string_counts_ok, string_counts_errors = Pg::QStrCountMap(adapter, "SELECT value FROM text_count_samples ORDER BY value", string_count_storage);
+    assert(string_counts_errors.len == 0 && string_counts_ok && string_count_storage.len > 0 && M::SortedKeys(string_counts).len == 2);
+    assert(M::GetOr(string_counts, "alpha", 0) == 2 && M::GetOr(string_counts, "beta", 0) == 2);
+    var bound_string_count_storage: u8[>..] = [];
+    let bound_string_counts, bound_string_counts_ok, bound_string_counts_errors = Pg::QStrCountMap(adapter, "SELECT $1::text", q_str_params, bound_string_count_storage);
+    assert(bound_string_counts_errors.len == 0 && bound_string_counts_ok && bound_string_count_storage.len == 12);
+    assert(M::GetOr(bound_string_counts, "owned result", 0) == 1);
+    var null_string_count_storage: u8[>..] = [];
+    let null_string_counts, null_string_counts_ok, null_string_counts_errors = Pg::QStrCountMap(adapter, "SELECT NULL::text", null_string_count_storage);
+    assert(null_string_count_storage.len == 0 && null_string_counts_errors.len == 0 && !null_string_counts_ok && M::GetOr(null_string_counts, "", 0) == 1);
+    var no_string_count_storage: u8[>..] = [];
+    let no_string_counts, no_string_counts_ok, no_string_counts_errors = Pg::QStrCountMap(adapter, "SELECT NULL::text WHERE FALSE", no_string_count_storage);
+    assert(no_string_count_storage.len == 0 && no_string_counts_errors.len == 0 && no_string_counts_ok && M::SortedKeys(no_string_counts).len == 0);
     let null_string_values, null_string_values_ok, null_string_values_errors = Pg::QStrArr(adapter, "SELECT NULL::text");
     assert(null_string_values_errors.len == 0 && !null_string_values_ok && A::StringListLen(null_string_values) == 1);
     assert(A::StringListAt(null_string_values, 0) == "");

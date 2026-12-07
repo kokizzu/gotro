@@ -371,6 +371,11 @@ malformed or non-array JSON return an empty result with `false`.
 row, with parameterized overloads. They copy text values before the driver row
 buffer expires and report `false` for missing rows, NULL values, or invalid
 integer conversions.
+`Pg::QIntCountMap` and `Pg::QStrCountMap` count repeated values from a single
+column across all rows. They have SQL-only and parameterized overloads, return
+explicit validity and query errors, and retain Go's zero-value count key when
+a row is NULL or invalid. `QStrCountMap` writes copied keys into caller-owned
+storage, which must outlive the returned map.
 `Pg::FixSerialSequence` resets a trusted `<table>_id_seq` to `MAX(id)+1` in a
 transaction and returns driver errors instead of using Go's panic/log side
 effects.

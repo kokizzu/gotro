@@ -1307,6 +1307,7 @@ async function runPostgresIntegration() {
     ["SELECT '[1,]'::text", { name: 'value', oid: 25, size: -1, values: ['[1,]'] }],
     ["SELECT '[7]'::text WHERE FALSE", { name: 'value', oid: 25, size: -1, values: null }],
     ['SELECT NULL::text', { name: 'value', oid: 25, size: -1, values: [null] }],
+    ['SELECT NULL::text WHERE FALSE', { name: 'value', oid: 25, size: -1, values: null }],
     [sequenceSelect, { name: 'value', oid: 20, size: 8, values: ['43'] }],
   ]);
   const tupleQueries = new Map([
@@ -1357,6 +1358,12 @@ async function runPostgresIntegration() {
     }],
     ['SELECT value FROM text_samples ORDER BY value', {
       name: 'value', oid: 25, size: -1, rows: [['alpha'], ['beta']],
+    }],
+    ['SELECT value FROM int_count_samples ORDER BY value', {
+      name: 'value', oid: 20, size: 8, rows: [['-1'], ['2'], ['2'], ['2']],
+    }],
+    ['SELECT value FROM text_count_samples ORDER BY value', {
+      name: 'value', oid: 25, size: -1, rows: [['alpha'], ['alpha'], ['beta'], ['beta']],
     }],
   ]);
   const scalarRowDescription = (scalar) => {
@@ -1630,11 +1637,11 @@ async function runPostgresIntegration() {
   }
   if (status !== 0
       || counts.startup !== 1
-      || counts.parse !== 29
-      || counts.bind !== 40
-      || counts.describe !== 40
-      || counts.execute !== 40
-      || counts.sync !== 40
+      || counts.parse !== 32
+      || counts.bind !== 48
+      || counts.describe !== 48
+      || counts.execute !== 48
+      || counts.sync !== 48
       || tlsCounts.sslRequest !== 1
       || tlsCounts.handshake < 1
       || tlsCounts.startup !== 1

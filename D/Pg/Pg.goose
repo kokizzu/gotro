@@ -446,6 +446,75 @@ fn QStrArr(adapter: Adapter&, sql: const u8[:], params: const pg::Params&) -> A:
     return values, valid && errors.len == 0, errors;
 }
 
+// QIntCountMap counts each integer returned in the first and only column.
+// Invalid, NULL, or multi-column rows retain Go's zero-value key behavior and
+// make the returned validity flag false.
+fn QIntCountMap(adapter: Adapter&, sql: const u8[:]) -> dictionary<i64, i64>, bool, pg::Error[] {
+    var values = dictionary<i64, i64> {};
+    var valid = true;
+    let _, errors = Query(adapter, sql) { row =>
+        let value, value_ok = Int64(row, 0);
+        let key = if FieldCount(row) == 1 && value_ok { value } else { 0 };
+        values.insert(key, M::GetOr(values, key, 0) + 1);
+        if FieldCount(row) != 1 || !value_ok { valid = false; }
+    };
+    return values, valid && errors.len == 0, errors;
+}
+
+fn QIntCountMap(adapter: Adapter&, sql: const u8[:], params: const pg::Params&) -> dictionary<i64, i64>, bool, pg::Error[] {
+    var values = dictionary<i64, i64> {};
+    var valid = true;
+    let _, errors = Query(adapter, sql, params) { row =>
+        let value, value_ok = Int64(row, 0);
+        let key = if FieldCount(row) == 1 && value_ok { value } else { 0 };
+        values.insert(key, M::GetOr(values, key, 0) + 1);
+        if FieldCount(row) != 1 || !value_ok { valid = false; }
+    };
+    return values, valid && errors.len == 0, errors;
+}
+
+fn count_map_copy_key(key: const u8[:], backing: u8[>..]&) -> const u8[:] {
+    let start = backing.len;
+    for byte in key { backing.push(byte); }
+    return backing[start..backing.len];
+}
+
+// QStrCountMap counts each string returned in the first and only column.
+// String keys are copied into caller-owned key_storage, which must be retained
+// for as long as the map is used. Invalid or NULL rows count under the empty-
+// string zero value, matching Go's ignored Scan error behavior.
+fn QStrCountMap(adapter: Adapter&, sql: const u8[:], key_storage: u8[>..]&) -> dictionary<const u8[:], i64>, bool, pg::Error[] {
+    var values = dictionary<const u8[:], i64> {};
+    var valid = true;
+    let _, errors = Query(adapter, sql) { row =>
+        if FieldCount(row) == 1 && !IsNull(row, 0) {
+            let key = count_map_copy_key(Text(row, 0), key_storage);
+            values.insert(key, M::GetOr(values, key, 0) + 1);
+        } else {
+            let key: const u8[:] = "";
+            values.insert(key, M::GetOr(values, key, 0) + 1);
+            valid = false;
+        }
+    };
+    return values, valid && errors.len == 0, errors;
+}
+
+fn QStrCountMap(adapter: Adapter&, sql: const u8[:], params: const pg::Params&, key_storage: u8[>..]&) -> dictionary<const u8[:], i64>, bool, pg::Error[] {
+    var values = dictionary<const u8[:], i64> {};
+    var valid = true;
+    let _, errors = Query(adapter, sql, params) { row =>
+        if FieldCount(row) == 1 && !IsNull(row, 0) {
+            let key = count_map_copy_key(Text(row, 0), key_storage);
+            values.insert(key, M::GetOr(values, key, 0) + 1);
+        } else {
+            let key: const u8[:] = "";
+            values.insert(key, M::GetOr(values, key, 0) + 1);
+            valid = false;
+        }
+    };
+    return values, valid && errors.len == 0, errors;
+}
+
 fn JsonIntArrayText(text: const u8[:]) -> i64[>..], bool {
     var values: i64[>..] = [];
     var tree = S::JsonTree { .. };
