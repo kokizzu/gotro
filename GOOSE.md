@@ -417,6 +417,11 @@ bound names and return an explicit found flag plus driver errors.
 `Pg::FixSerialSequence` resets a trusted `<table>_id_seq` to `MAX(id)+1` in a
 transaction and returns driver errors instead of using Go's panic/log side
 effects.
+`Pg::DoForcedInsert` inserts a homogeneous typed dictionary and overwrites
+`created_by` with the actor. `Pg::DoInsertStrings` checks `unique_id` first and
+returns without inserting when the row already exists; a missing key still
+attempts the insert. Both return an ID, a found flag, and driver errors rather
+than panicking on database failures.
 `Pg::DoUpdate` ports the typed update-by-ID path and always overwrites
 `updated_by` with the actor; `Pg::DoUpdateStrings` also resolves a missing ID
 through `unique_id`, then updates that field along with the other supplied

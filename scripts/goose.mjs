@@ -1466,6 +1466,9 @@ async function runPostgresIntegration() {
     ['SELECT $1::bigint', { name: 'value', oid: 20, size: 8, values: ['73'], bind: ['73'] }],
     ['INSERT INTO scores( score ) VALUES ( $1 ) RETURNING id', { name: 'id', oid: 20, size: 8, values: ['88'], bind: ['42'] }],
     ['INSERT INTO users( name ) VALUES ( $1 ) RETURNING id', { name: 'id', oid: 20, size: 8, values: ['89'], bind: ['Ada'] }],
+    ['INSERT INTO users( name, unique_id, created_by ) VALUES ( $1, $2, $3 ) RETURNING id', {
+      name: 'id', oid: 20, size: 8, values: ['90'], bind: ['Grace', 'new-key', '7'],
+    }],
     ['SELECT $1::float8', { name: 'value', oid: 701, size: 8, values: ['1.25'], bind: ['1.25'] }],
     ['SELECT $1::boolean', { name: 'value', oid: 16, size: 1, values: ['t'], bind: ['true', 't'] }],
     ['SELECT $1::text', { name: 'value', oid: 25, size: -1, values: ['owned result'], bind: ['owned result'] }],
@@ -1488,7 +1491,10 @@ async function runPostgresIntegration() {
     ['SELECT NULL::text', { name: 'value', oid: 25, size: -1, values: [null] }],
     ['SELECT NULL::text WHERE FALSE', { name: 'value', oid: 25, size: -1, values: null }],
     ['\nSELECT COUNT(*)\nFROM (\n\tSELECT value FROM int_samples ORDER BY value\n) count_sq0', { name: 'count', oid: 20, size: 8, values: ['3'] }],
-    ['SELECT id FROM users WHERE unique_id = $1', { name: 'id', oid: 20, size: 8, values: ['7'], bind: ['user-key'] }],
+    ['SELECT id FROM users WHERE unique_id = $1', {
+      name: 'id', oid: 20, size: 8, values: null, bind: ['user-key', 'new-key'],
+      valuesByBind: new Map([['user-key', ['7']], ['new-key', null]]),
+    }],
     ['SELECT id FROM sample_records WHERE unique_id = $1', { name: 'id', oid: 20, size: 8, values: ['42'], bind: ['record-key'] }],
     ['SELECT COUNT(*) FROM users WHERE id = $1', { name: 'count', oid: 20, size: 8, values: ['1'], bind: ['7'] }],
     ['SELECT unique_id FROM users WHERE id = $1', { name: 'unique_id', oid: 25, size: -1, values: ['user-key'], bind: ['7'] }],
@@ -2044,11 +2050,11 @@ async function runPostgresIntegration() {
       || counts.startup !== 3
       || counts.sslRequest !== 2
       || counts.sslRefusal !== 2
-      || counts.parse !== 104
-      || counts.bind !== 150
-      || counts.describe !== 150
-      || counts.execute !== 150
-      || counts.sync !== 150
+      || counts.parse !== 105
+      || counts.bind !== 153
+      || counts.describe !== 153
+      || counts.execute !== 153
+      || counts.sync !== 153
       || tlsCounts.sslRequest !== 2
       || tlsCounts.handshake < 2
       || tlsCounts.startup !== 2

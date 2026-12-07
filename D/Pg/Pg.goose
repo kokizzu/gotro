@@ -755,6 +755,64 @@ fn InsertReturningId<V>(
     return QInt(adapter, query, params);
 }
 
+fn do_forced_insert<V>(
+    adapter: Adapter&, table: const u8[:], actor: i64,
+    values:  dictionary<const u8[:], V>&,
+) -> i64, bool, pg::Error[] {
+    let keys = M::SortedKeys(values);
+    var columns:      u8[>..] = [];
+    var placeholders: u8[>..] = [];
+    var params = pg::Params { .. };
+    var value_count: i64 = 0;
+    for key in keys {
+        if key == "created_by" { continue; }
+        if value_count > 0 {
+            columns.append(", ");
+            placeholders.append(", ");
+        }
+        columns.append(key);
+        placeholders.push('$');
+        format_int(placeholders, value_count + 1);
+        let value, found = M::TryGet(values, key);
+        assert(found);
+        pg::param(params, value);
+        value_count++;
+    }
+    if value_count > 0 {
+        columns.append(", ");
+        placeholders.append(", ");
+    }
+    columns.append("created_by");
+    placeholders.push('$');
+    format_int(placeholders, value_count + 1);
+    pg::param(params, actor);
+    let query = str("INSERT INTO ", table, "( ", columns, " ) VALUES ( ", placeholders, " ) RETURNING id");
+    return QInt(adapter, query, params);
+}
+
+// DoForcedInsert inserts one row and overwrites created_by with the actor.
+// Table and column names are trusted SQL identifiers. The caller owns
+// transactions; PostgreSQL errors are returned instead of panicking.
+fn DoForcedInsert<V>(
+    adapter: Adapter&, table: const u8[:], actor: i64,
+    values:  dictionary<const u8[:], V>&,
+) -> i64, bool, pg::Error[] {
+    return do_forced_insert(adapter, table, actor, values);
+}
+
+// DoInsertStrings first checks unique_id and skips an existing row, matching
+// Go's non-forced insert path. A missing unique_id still attempts the insert.
+fn DoInsertStrings(
+    adapter: Adapter&, table: const u8[:], actor: i64,
+    values:  dictionary<const u8[:], const u8[:]>&,
+) -> i64, bool, pg::Error[] {
+    let unique_id, has_unique_id = M::TryGet(values, "unique_id");
+    let existing_id, exists, lookup_errors = QId(adapter, table, unique_id);
+    if lookup_errors.len > 0 { return 0, false, lookup_errors; }
+    if has_unique_id && exists && existing_id > 0 { return 0, false, []; }
+    return do_forced_insert(adapter, table, actor, values);
+}
+
 fn do_update_id<V>(
     adapter: Adapter&, table: const u8[:], id: i64, actor: i64,
     values:  dictionary<const u8[:], V>&,

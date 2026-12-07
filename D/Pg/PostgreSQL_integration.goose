@@ -424,6 +424,16 @@ fn main() {
     update_integers.insert("score", 99);
     let updated_integer_record, update_integer_errors = Pg::DoUpdate(adapter, "sample_records", 43, 7, update_integers);
     assert(updated_integer_record && update_integer_errors.len == 0);
+    var insert_strings = dictionary<const u8[:], const u8[:]> {};
+    insert_strings.insert("name", "Grace");
+    insert_strings.insert("unique_id", "new-key");
+    let inserted_record_id, inserted_record, insert_errors = Pg::DoInsertStrings(adapter, "users", 7, insert_strings);
+    assert(insert_errors.len == 0 && inserted_record && inserted_record_id == 90);
+    var duplicate_strings = dictionary<const u8[:], const u8[:]> {};
+    duplicate_strings.insert("name", "Existing");
+    duplicate_strings.insert("unique_id", "user-key");
+    let duplicate_record_id, duplicate_record, duplicate_errors = Pg::DoInsertStrings(adapter, "users", 7, duplicate_strings);
+    assert(duplicate_errors.len == 0 && !duplicate_record && duplicate_record_id == 0);
     let deleted, delete_errors = Pg::DoDelete(adapter, "sample_records", 42, 7);
     assert(deleted && delete_errors.len == 0);
     let restored, restore_errors = Pg::DoRestore(adapter, "sample_records", 42, 7);
