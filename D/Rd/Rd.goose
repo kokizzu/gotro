@@ -330,6 +330,30 @@ fn RedisGetMSS(session: RedisSession&, key: const u8[:], backing: u8[>..]&) -> d
     return value, no_error();
 }
 
+fn RedisGetMSI(session: RedisSession&, key: const u8[:], backing: u8[>..]&) -> dictionary<const u8[:], i64>, http::Error {
+    let text, error = RedisGetStr(session, key);
+    if error.code != 0 { return dictionary<const u8[:], i64> {}, error; }
+    let value, valid = S::JsonAsStrIntMap(text, backing);
+    if !valid { return dictionary<const u8[:], i64> {}, protocol_error("Redis JSON integer map"); }
+    return value, no_error();
+}
+
+fn RedisGetMSF(session: RedisSession&, key: const u8[:], backing: u8[>..]&) -> dictionary<const u8[:], f64>, http::Error {
+    let text, error = RedisGetStr(session, key);
+    if error.code != 0 { return dictionary<const u8[:], f64> {}, error; }
+    let value, valid = S::JsonAsStrFloatMap(text, backing);
+    if !valid { return dictionary<const u8[:], f64> {}, protocol_error("Redis JSON float map"); }
+    return value, no_error();
+}
+
+fn RedisGetMSB(session: RedisSession&, key: const u8[:], backing: u8[>..]&) -> dictionary<const u8[:], bool>, http::Error {
+    let text, error = RedisGetStr(session, key);
+    if error.code != 0 { return dictionary<const u8[:], bool> {}, error; }
+    let value, valid = S::JsonAsStrBoolMap(text, backing);
+    if !valid { return dictionary<const u8[:], bool> {}, protocol_error("Redis JSON boolean map"); }
+    return value, no_error();
+}
+
 fn RedisInc(session: RedisSession&, key: const u8[:]) -> i64, http::Error {
     let full_key = RedisKey(session, key);
     var args: const u8[:][>..] = ["INCR", full_key];

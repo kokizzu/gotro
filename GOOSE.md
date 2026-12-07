@@ -168,14 +168,19 @@ for the last one to verify the client rejects the response and disconnects.
 
 The Redis session in `D/Rd` speaks RESP2 over `goose-http` sockets. It covers
 string keys with string/integer values, TTL and expiring sets,
-increments/decrements, string maps encoded as JSON, and list operations. It
-applies the configured key prefix to string, TTL, counter, and map operations;
-list helpers preserve the Go implementation's unprefixed-key behavior. It
+increments/decrements, JSON maps of strings, integers, floats, and booleans, and
+list operations. Typed map readers use caller-owned backing for their string
+keys and reject JSON values of the wrong type. The Go Redis wrapper exposes
+`GetMSX` as a dynamic `map[string]any`; Goose's current reader APIs are the
+explicitly typed `RedisGetMSS`, `RedisGetMSI`, `RedisGetMSF`, and `RedisGetMSB`
+because Goose does not yet provide the same dynamic map type. It applies the
+configured key prefix to string, TTL, counter, and map operations; list helpers
+preserve the Go implementation's unprefixed-key behavior. It
 reconnects/authenticates after a transport failure on the next call without
 replaying the failed command. A session owns one blocking socket; connection
 pooling and concurrent commands are not implemented. Its local peer integration
 test checks binary-safe values, auth/database selection, prefixing, nil replies,
-integers, and string arrays.
+integers, typed maps, and string arrays.
 
 Other known gaps include Go-only database drivers (Aerospike, Cassandra,
 CockroachDB, DragonflyDB, InfluxDB, MariaDB, MinIO, MongoDB, MySQL, QLDB,

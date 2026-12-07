@@ -60,12 +60,35 @@ fn main() {
     assert(Rd::RedisSetMap(session, "numeric_map", numeric_map).code == 0);
     let numeric_json, numeric_error = Rd::RedisGetStr(session, "numeric_map");
     assert(numeric_error.code == 0 && numeric_json == "{\"count\":42}");
+    var numeric_backing: u8[>..] = [];
+    let decoded_numeric_map, numeric_map_error = Rd::RedisGetMSI(session, "numeric_map", numeric_backing);
+    let decoded_count = decoded_numeric_map.get("count");
+    assert(numeric_map_error.code == 0 && decoded_count);
+    if decoded_count { assert(decoded_count == 42); }
+
+    var float_map = dictionary<const u8[:], f64> {};
+    float_map.insert("ratio", 1.25);
+    assert(Rd::RedisSetMap(session, "float_map", float_map).code == 0);
+    var float_backing: u8[>..] = [];
+    let decoded_float_map, float_map_error = Rd::RedisGetMSF(session, "float_map", float_backing);
+    let decoded_ratio = decoded_float_map.get("ratio");
+    assert(float_map_error.code == 0 && decoded_ratio);
+    if decoded_ratio { assert(decoded_ratio == 1.25); }
 
     var flag_map = dictionary<const u8[:], bool> {};
     flag_map.insert("active", true);
     assert(Rd::RedisFadeMap(session, "flag_map", flag_map, 30).code == 0);
     let flag_json, flag_error = Rd::RedisGetStr(session, "flag_map");
     assert(flag_error.code == 0 && flag_json == "{\"active\":true}");
+    var bool_backing: u8[>..] = [];
+    let decoded_bool_map, bool_map_error = Rd::RedisGetMSB(session, "flag_map", bool_backing);
+    let decoded_active, decoded_active_ok = M::TryGet(decoded_bool_map, "active");
+    assert(bool_map_error.code == 0 && decoded_active_ok && decoded_active);
+
+    assert(Rd::RedisSetStr(session, "invalid_map", "{\"count\":true}").code == 0);
+    var invalid_backing: u8[>..] = [];
+    let _, invalid_map_error = Rd::RedisGetMSI(session, "invalid_map", invalid_backing);
+    assert(invalid_map_error.code != 0);
 
     assert(Rd::RedisDel(session, "value").code == 0);
 
