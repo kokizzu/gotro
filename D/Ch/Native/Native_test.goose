@@ -199,7 +199,17 @@ fn main() {
     let nested_3d_array_kind, nested_3d_array_width = Native::clickhouse_native_cell_layout("Array(Array(Array(Nullable(Int32))))");
     let nested_4d_array_kind, nested_4d_array_width = Native::clickhouse_native_cell_layout("Array(Array(Array(Array(Int32))))");
     let nested_4d_nullable_array_kind, nested_4d_nullable_array_width = Native::clickhouse_native_cell_layout("Array(Array(Array(Array(Nullable(Int32)))))");
-    let unsupported_5d_array_kind, unsupported_5d_array_width = Native::clickhouse_native_cell_layout("Array(Array(Array(Array(Array(Int32)))))");
+    let nested_5d_array_kind, nested_5d_array_width = Native::clickhouse_native_cell_layout("Array(Array(Array(Array(Array(Int32)))))");
+    var maximum_depth_type: u8[>..] = [];
+    for _ in 32 { maximum_depth_type.append("Array("); }
+    maximum_depth_type.append("Int32");
+    for _ in 32 { maximum_depth_type.push(')'); }
+    let maximum_depth_array_kind, maximum_depth_array_width = Native::clickhouse_native_cell_layout(maximum_depth_type);
+    var over_maximum_depth_type: u8[>..] = [];
+    for _ in 33 { over_maximum_depth_type.append("Array("); }
+    over_maximum_depth_type.append("Int32");
+    for _ in 33 { over_maximum_depth_type.push(')'); }
+    let over_maximum_depth_array_kind, over_maximum_depth_array_width = Native::clickhouse_native_cell_layout(over_maximum_depth_type);
     let nullable_string_array_kind, nullable_string_array_width = Native::clickhouse_native_cell_layout("Array(Nullable(String))");
     let float32_array_kind, float32_array_width = Native::clickhouse_native_cell_layout("Array(Float32)");
     let float64_array_kind, float64_array_width = Native::clickhouse_native_cell_layout("Array(Float64)");
@@ -236,7 +246,9 @@ fn main() {
     assert(nested_3d_array_kind == Native::ClickHouseNativeCellJson && nested_3d_array_width == 0);
     assert(nested_4d_array_kind == Native::ClickHouseNativeCellJson && nested_4d_array_width == 0);
     assert(nested_4d_nullable_array_kind == Native::ClickHouseNativeCellJson && nested_4d_nullable_array_width == 0);
-    assert(unsupported_5d_array_kind == 0 && unsupported_5d_array_width == 0);
+    assert(nested_5d_array_kind == Native::ClickHouseNativeCellJson && nested_5d_array_width == 0);
+    assert(maximum_depth_array_kind == Native::ClickHouseNativeCellJson && maximum_depth_array_width == 0);
+    assert(over_maximum_depth_array_kind == 0 && over_maximum_depth_array_width == 0);
     assert(nullable_string_array_kind == Native::ClickHouseNativeCellJson && nullable_string_array_width == 0);
     assert(float32_array_kind == Native::ClickHouseNativeCellJson && float32_array_width == 0);
     assert(float64_array_kind == Native::ClickHouseNativeCellJson && float64_array_width == 0);

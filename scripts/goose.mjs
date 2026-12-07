@@ -777,10 +777,19 @@ async function runClickHouseIntegration() {
     ...offsetsFromCounts(rows.flat(2).map((third) => third.length)),
     ...arrayOffsets(rows.flat(3)),
   ];
-  const dataBlock = (ids, names, deltas, wide, active, rates, fixed, dates, dates32, times, times64, nullableFlags, nullableValues, amount32, amount64, decimalFlags, decimalValues, amount128, amount256, nullable128Flags, nullable128Values, nullableDateFlags, nullableDates, int32Arrays, stringArrays, uint64Arrays, boolArrays, fixedStringArrays, intMaps, nullableStringMaps, float32Arrays, nullableFloat64Arrays, float32Maps, nullableFloat64Maps, decimal32Arrays, nullableDecimal256Maps, integerStringMaps, unsignedStringMaps, nestedArrays = ids.map(() => []), dateArrays = ids.map(() => []), nullableDate32Arrays = ids.map(() => []), utcDateTimeArrays = ids.map(() => []), nullableUtcDateTime64Arrays = ids.map(() => []), deepNestedArrays = ids.map(() => []), uuidValues = ids.map((id) => Number(id) === 42 ? uuidA : uuidB), uuidArrays = ids.map((id) => Number(id) === 42 ? [uuidA, null, uuidB] : []), uuidMaps = ids.map((id) => Number(id) === 42 ? [[uuidA, uuidB], [uuidB, null]] : []), fourDeepNestedArrays = ids.map((id) => Number(id) === 42 ? [[[[1, null], []], [[-3, 4]]], [[[5]]]] : [])) => [
+  const nestedArrayOffsetsAtDepth = (rows, depth) => {
+    let arrays = rows;
+    const offsets = [];
+    for (let level = 0; level < depth; level++) {
+      offsets.push(...arrayOffsets(arrays));
+      arrays = arrays.flat();
+    }
+    return offsets;
+  };
+  const dataBlock = (ids, names, deltas, wide, active, rates, fixed, dates, dates32, times, times64, nullableFlags, nullableValues, amount32, amount64, decimalFlags, decimalValues, amount128, amount256, nullable128Flags, nullable128Values, nullableDateFlags, nullableDates, int32Arrays, stringArrays, uint64Arrays, boolArrays, fixedStringArrays, intMaps, nullableStringMaps, float32Arrays, nullableFloat64Arrays, float32Maps, nullableFloat64Maps, decimal32Arrays, nullableDecimal256Maps, integerStringMaps, unsignedStringMaps, nestedArrays = ids.map(() => []), dateArrays = ids.map(() => []), nullableDate32Arrays = ids.map(() => []), utcDateTimeArrays = ids.map(() => []), nullableUtcDateTime64Arrays = ids.map(() => []), deepNestedArrays = ids.map(() => []), uuidValues = ids.map((id) => Number(id) === 42 ? uuidA : uuidB), uuidArrays = ids.map((id) => Number(id) === 42 ? [uuidA, null, uuidB] : []), uuidMaps = ids.map((id) => Number(id) === 42 ? [[uuidA, uuidB], [uuidB, null]] : []), fourDeepNestedArrays = ids.map((id) => Number(id) === 42 ? [[[[1, null], []], [[-3, 4]]], [[[5]]]] : []), fiveDeepNestedArrays = ids.map((id) => Number(id) === 42 ? [[[[[1, null], []]], [[[-3, 4]]]], [[[[5]]]]] : [])) => [
     1, // Data packet
     1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, // block info
-    44, ids.length,
+    45, ids.length,
     ...chString('id'), ...chString('UInt64'), 0,
     ...ids.flatMap(uint64LE),
     ...chString('name'), ...chString('String'), 0,
@@ -906,6 +915,10 @@ async function runClickHouseIntegration() {
     ...quadrupleNestedArrayOffsets(fourDeepNestedArrays),
     ...fourDeepNestedArrays.flat(4).map((value) => value === null ? 1 : 0),
     ...fourDeepNestedArrays.flat(4).flatMap((value) => int32LE(value ?? 0)),
+    ...chString('five_deep_nested_numbers'), ...chString('Array(Array(Array(Array(Array(Nullable(Int32))))))'), 0,
+    ...nestedArrayOffsetsAtDepth(fiveDeepNestedArrays, 5),
+    ...fiveDeepNestedArrays.flat(5).map((value) => value === null ? 1 : 0),
+    ...fiveDeepNestedArrays.flat(5).flatMap((value) => int32LE(value ?? 0)),
     ...chString('uuid_value'), ...chString('UUID'), 0,
     ...uuidValues.flatMap(uuidWire),
     ...chString('nullable_uuids'), ...chString('Array(Nullable(UUID))'), 0,
