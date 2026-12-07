@@ -6,6 +6,7 @@ import A from "../A";
 import B from "../B";
 import F from "../F";
 import I from "../I";
+import L from "../L";
 import M from "../M";
 import S from "../S";
 import X from "../X";
@@ -685,5 +686,30 @@ fn main() {
     assert(W2::ApiComment(W2::StructField { Type: "int64", Comment: "id", .. }) == "//int64 | id");
     assert(W2::ApiComment(W2::StructField { Type: "string", MapKeyType: "string", IsMap: true, .. }) == "// map[string]string");
     assert(W2::GraphqlModelName("rqAuth.User") == "rqAuth_User");
+
+    let upload_req, upload_req_status = http::parse("POST /upload HTTP/1.1\r\nHost: api.example.test\r\nContent-Type: multipart/form-data; boundary=gotro-boundary\r\n\r\n");
+    assert(upload_req_status == 200);
+    let upload_body = "--gotro-boundary\r\nContent-Disposition: form-data; name=\"rawFile\"; filename=\"note.txt\"\r\nContent-Type: text/plain\r\n\r\nhello upload\r\n--gotro-boundary--\r\n";
+    var uploaded_file = W2::UploadedFile { .. };
+    assert(W2::RequestMultipartFile(upload_req, upload_body, "rawFile", uploaded_file));
+    assert(uploaded_file.FileName == "note.txt");
+    assert(uploaded_file.Mime == "text/plain");
+    assert(uploaded_file.Size == 12 && uploaded_file.Content == "hello upload");
+    let upload_path = str("/tmp/gotro-w2-upload-", time_ns(), ".txt");
+    assert(W2::SaveUploadedFile(uploaded_file, upload_path));
+    assert(L::ReadFile(upload_path) == "hello upload");
+    assert(delete_file(upload_path));
+
+    let text_then_file_body = "--gotro-boundary\r\nContent-Disposition: form-data; name=\"rawFile\"\r\n\r\nplain field\r\n--gotro-boundary\r\nContent-Disposition: form-data; name=\"rawFile\"; filename=\"actual.txt\"\r\nContent-Type: text/plain\r\n\r\nactual file\r\n--gotro-boundary--\r\n";
+    assert(W2::RequestMultipartFile(upload_req, text_then_file_body, "rawFile", uploaded_file));
+    assert(uploaded_file.FileName == "actual.txt" && uploaded_file.Content == "actual file");
+    let missing_body = "--gotro-boundary\r\nContent-Disposition: form-data; name=\"other\"; filename=\"other.txt\"\r\n\r\nother\r\n--gotro-boundary--\r\n";
+    assert(!W2::RequestMultipartFile(upload_req, missing_body, "rawFile", uploaded_file));
+    assert(uploaded_file.FileName.len == 0 && uploaded_file.Content.len == 0 && uploaded_file.Size == 0);
+    let malformed_tail_body = str(upload_body[..find(upload_body, "--gotro-boundary--")], "--gotro-boundary\r\nX-Other: value\r\n\r\nignored\r\n--gotro-boundary--\r\n");
+    assert(!W2::RequestMultipartFile(upload_req, malformed_tail_body, "rawFile", uploaded_file));
+    let wrong_type_req, wrong_type_status = http::parse("POST /upload HTTP/1.1\r\nHost: api.example.test\r\nContent-Type: application/octet-stream\r\n\r\n");
+    assert(wrong_type_status == 200);
+    assert(!W2::RequestMultipartFile(wrong_type_req, upload_body, "rawFile", uploaded_file));
     print("Gotro Goose W2 tests: ok");
 }

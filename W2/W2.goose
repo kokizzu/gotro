@@ -3,6 +3,7 @@ import A from "../A";
 import json;
 import hash from "github.com/kaitk/goose-hash@v0.0.4";
 import http from "github.com/kaitk/goose-http@v0.5.10";
+import L from "../L";
 import M from "../M";
 import S from "../S";
 import X from "../X";
@@ -157,6 +158,14 @@ root struct RequestContext {
     Header:       u8[>..] = [],
     RawBody:      u8[>..] = [],
     Host:         u8[>..] = [],
+}
+
+// UploadedFile owns one multipart file field's metadata and content.
+root struct UploadedFile {
+    FileName: u8[>..] = [],
+    Mime:     u8[>..] = [],
+    Size:     i64,
+    Content:  u8[>..] = [],
 }
 
 // CookieConfig keeps application cookie policy explicit at the W2 boundary.
@@ -1215,6 +1224,58 @@ fn RequestRawBody(body: const u8[:], debug: bool, required_header_route: bool) -
         value.append(body[..length]);
     }
     return value;
+}
+
+// RequestMultipartFile reads the first file with field_name from a complete
+// multipart/form-data body. Non-file fields with the same name are skipped.
+// It verifies every part before returning and owns the copied file content.
+fn RequestMultipartFile(
+    req: const http::Request&, body: const u8[:], field_name: const u8[:], file: UploadedFile&,
+) -> bool {
+    clear_uploaded_file(file);
+    var parts = http::Multipart { .. };
+    if !http::start_multipart(req, parts) { return false; }
+    var found_file = false;
+    var reading_file = false;
+    let body_ok = http::each_part(parts, body) { part =>
+        match part {
+            Head head => {
+                reading_file = false;
+                let part_name, filename, ok = http::disposition(head.fields);
+                if !ok || part_name.len == 0 {
+                    http::fail_multipart(parts);
+                } else if !found_file && part_name == field_name && filename.len > 0 {
+                    found_file = true;
+                    reading_file = true;
+                    file.FileName.append(filename);
+                    let mime, has_mime = http::field_in(head.fields, "content-type");
+                    if has_mime { file.Mime.append(mime); }
+                }
+            },
+            Data data => { if reading_file { file.Content.append(data.bytes); } },
+            End => { reading_file = false; },
+        }
+    };
+    if !body_ok || !http::multipart_done(parts) || !found_file {
+        clear_uploaded_file(file);
+        return false;
+    }
+    file.Size = file.Content.len;
+    return true;
+}
+
+fn clear_uploaded_file(file: UploadedFile&) {
+    file.FileName.clear();
+    file.Mime.clear();
+    file.Size = 0;
+    file.Content.clear();
+}
+
+// SaveUploadedFile writes the file content to the caller-selected path. Pick
+// the destination independently of the untrusted uploaded filename.
+fn SaveUploadedFile(file: const UploadedFile&, path: const u8[:]) -> bool {
+    if file.FileName.len == 0 { return false; }
+    return L::CreateFile(path, file.Content);
 }
 
 // RequestHost returns the authority used by goose-http: Host for origin-form

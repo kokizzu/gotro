@@ -112,9 +112,14 @@ and longitude, request body preview, configured header, and caller-supplied
 Unix time (or the current Unix time when `Now` is zero). Pass the same route URL
 used by the Go Fiber adapter as `RequestContextConfig.Action`. Coordinates use
 the same JSON/form/query precedence as the scalar input helpers. Its config makes cookie,
-proxy, TLS, debug, and required-header-route policy explicit. The result covers
-the scalar HTTP metadata in Go's `RequestCommon`; upload saving and tracer
-context still belong to the server adapter. It records a monotonic start time;
+proxy, TLS, debug, and required-header-route policy explicit. For multipart
+uploads, `RequestMultipartFile` returns the first named file's filename, MIME
+type, size, and owned content, skips text fields with the same name, and verifies
+the complete body before accepting it. This makes one in-memory copy of the
+selected file, so the server adapter should set an appropriate body limit and
+gather larger bodies before calling it. `SaveUploadedFile` writes the content
+to a caller-selected path; do not use the untrusted uploaded filename as a
+destination. Tracer context remains adapter-owned. It records a monotonic start time;
 `RequestLatency` reports elapsed seconds like `RequestCommon.Latency`. Goose
 root structs are filled via an output parameter rather than returned by value.
 `SessionUserAgentPrefix`, `SessionTokenCandidate`, and
