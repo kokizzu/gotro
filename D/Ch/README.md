@@ -46,7 +46,8 @@ close the connection so unread bytes cannot be mistaken for the next response.
 `ClickHouseNativeResultJson` returns supported `Array`, `Map`, and `Tuple`
 columns as compact JSON. Unnamed tuples become JSON arrays; named tuples become
 JSON objects. Tuple fields may use supported scalar types, including nullable
-fields. Array elements and Map values may be signed or unsigned integers,
+fields, supported arrays, one nested Tuple level, and Maps with supported
+scalar values. Array elements and Map values may be signed or unsigned integers,
 booleans, `Float32`, `Float64`, `UUID`, `String`, or `FixedString`. `Date` and `Date32`
 array elements and map values are also supported and emitted as ISO date strings. `DateTime`
 and `DateTime64` array elements use ISO date-time text with the declared
@@ -61,10 +62,10 @@ infinity values. Decimal array elements and map values are emitted as exact
 decimal JSON numbers with their declared scale. Nested arrays through 32
 dimensions are supported when the innermost elements use a supported scalar
 type, including arrays used as map values. Arrays deeper than 32 dimensions,
-tuples containing complex fields, and map values that are nested maps or tuples
-containing complex fields are not supported yet. Map values that are tuples of
-supported scalar fields are rendered as JSON arrays or objects like top-level
-tuple values.
+Array(Tuple(...)) columns, and tuple nesting beyond one nested level are not
+supported yet. Map values may be nested Maps or Tuples with supported fields;
+tuple map fields support scalar map values. Map values that are tuples are
+rendered as JSON arrays or objects like top-level tuple values.
 
 Native query options support strings, signed and unsigned integer parameters
 from 8 through 64 bits, `Bool`, `Float32`, `Float64`, UTC
@@ -81,8 +82,8 @@ types can also be nullable: set the entry's `is_null` flag and use a
 `Map(String, Nullable(T))` placeholder. Map values use ClickHouse expressions
 matching clickhouse-go's native field-dump convention.
 Other map value types, non-UTC timezone preservation, TLS modes beyond verified
-TLS 1.3, native compression, connection pooling, nested tuple/array/map fields,
-and reflection-backed ORM behavior have not been ported yet.
+TLS 1.3, native compression, connection pooling, Array(Tuple(...)) columns, and
+reflection-backed ORM behavior have not been ported yet.
 `ClickHouseNativeResultDateTimeOffsetText` and its `DateTime64` counterpart can
 format a non-UTC timestamp using a caller-supplied fixed offset in seconds; they
 do not load IANA timezone rules or apply daylight-saving transitions.
