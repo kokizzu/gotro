@@ -1347,6 +1347,7 @@ fn clickhouse_native_array_json_scalar_type(element_type: const u8[:]) -> bool {
         || effective_element == "Date" || effective_element == "Date32"
         || effective_element == "Bool" || effective_element == "Float32" || effective_element == "Float64"
         || effective_element == "String" { return true; }
+    if clickhouse_native_datetime_type_is_utc(effective_element, false) { return true; }
     let _, decimal_width = clickhouse_native_decimal_layout(effective_element);
     if decimal_width > 0 { return true; }
     if clickhouse_native_fixed_string_width(effective_element) > 0 { return true; }
@@ -2216,6 +2217,20 @@ fn clickhouse_native_read_array_json_value(
         if days < -25567 || days > 120529 { return false; }
         let date = T::UnixToDateStr(days * 86400);
         json::format_string(output, date);
+        return true;
+    }
+    if clickhouse_native_datetime_type_is_utc(effective_type, false) {
+        let datetime_parameters = clickhouse_native_type_parameters(effective_type, "DateTime");
+        if datetime_parameters.len > 0 {
+            if kind != ClickHouseNativeCellUnsigned { return false; }
+            json::format_string(output, T::UnixToDateTimeStr(raw as! i64));
+            return true;
+        }
+        let scale = clickhouse_native_datetime64_scale(effective_type);
+        if scale < 0 || kind != ClickHouseNativeCellSigned { return false; }
+        let datetime, datetime_ok = clickhouse_native_datetime64_text(clickhouse_native_sign_extend(raw, width), scale);
+        if !datetime_ok { return false; }
+        json::format_string(output, datetime);
         return true;
     }
     if kind == ClickHouseNativeCellSigned {

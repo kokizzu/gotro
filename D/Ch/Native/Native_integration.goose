@@ -28,7 +28,7 @@ fn main() {
     let query_error = Native::ClickHouseNativeQuery(client, "SELECT id, name FROM test", result);
     assert(query_error.code == 0);
     assert(result.rows == 2);
-    assert(Native::ClickHouseNativeResultColumnCount(result) == 37);
+    assert(Native::ClickHouseNativeResultColumnCount(result) == 39);
     assert(Native::ClickHouseNativeResultColumnName(result, 0) == "id");
     assert(Native::ClickHouseNativeResultColumnType(result, 0) == "UInt64");
     assert(Native::ClickHouseNativeResultColumnName(result, 1) == "name");
@@ -103,6 +103,10 @@ fn main() {
     assert(Native::ClickHouseNativeResultColumnType(result, 35) == "Array(Date)");
     assert(Native::ClickHouseNativeResultColumnName(result, 36) == "nullable_dates32");
     assert(Native::ClickHouseNativeResultColumnType(result, 36) == "Array(Nullable(Date32))");
+    assert(Native::ClickHouseNativeResultColumnName(result, 37) == "utc_times");
+    assert(Native::ClickHouseNativeResultColumnType(result, 37) == "Array(DateTime('UTC'))");
+    assert(Native::ClickHouseNativeResultColumnName(result, 38) == "nullable_utc_times64");
+    assert(Native::ClickHouseNativeResultColumnType(result, 38) == "Array(Nullable(DateTime64(3, 'UTC')))");
 
     let first_id, first_id_ok = Native::ClickHouseNativeResultUInt64(result, 0, 0);
     let second_id, second_id_ok = Native::ClickHouseNativeResultUInt64(result, 0, 1);
@@ -140,6 +144,10 @@ fn main() {
     let second_dates, second_dates_ok = Native::ClickHouseNativeResultJson(result, 35, 1);
     let first_nullable_dates32, first_nullable_dates32_ok = Native::ClickHouseNativeResultJson(result, 36, 0);
     let second_nullable_dates32, second_nullable_dates32_ok = Native::ClickHouseNativeResultJson(result, 36, 1);
+    let first_utc_times, first_utc_times_ok = Native::ClickHouseNativeResultJson(result, 37, 0);
+    let second_utc_times, second_utc_times_ok = Native::ClickHouseNativeResultJson(result, 37, 1);
+    let first_nullable_utc_times64, first_nullable_utc_times64_ok = Native::ClickHouseNativeResultJson(result, 38, 0);
+    let second_nullable_utc_times64, second_nullable_utc_times64_ok = Native::ClickHouseNativeResultJson(result, 38, 1);
     let _, wrong_numbers_type_ok = Native::ClickHouseNativeResultJson(result, 0, 0);
     assert(first_numbers_ok && first_numbers == "[-7,null,8]");
     assert(second_numbers_ok && second_numbers == "[]");
@@ -171,6 +179,10 @@ fn main() {
     assert(second_dates_ok && second_dates == "[]");
     assert(first_nullable_dates32_ok && first_nullable_dates32 == "[\"1969-12-31\",null,\"1970-01-02\"]");
     assert(second_nullable_dates32_ok && second_nullable_dates32 == "[]");
+    assert(first_utc_times_ok && first_utc_times == "[\"2023-11-14 22:13:20\",\"2023-11-14 22:13:21\"]");
+    assert(second_utc_times_ok && second_utc_times == "[]");
+    assert(first_nullable_utc_times64_ok && first_nullable_utc_times64 == "[\"2023-11-14 22:13:20.123\",null,\"1969-12-31 23:59:59.500\"]");
+    assert(second_nullable_utc_times64_ok && second_nullable_utc_times64 == "[]");
     let first_delta, first_delta_ok = Native::ClickHouseNativeResultInt64(result, 2, 0);
     let second_delta, second_delta_ok = Native::ClickHouseNativeResultInt64(result, 2, 1);
     assert(first_delta_ok && first_delta == -5 && second_delta_ok && second_delta == 123);

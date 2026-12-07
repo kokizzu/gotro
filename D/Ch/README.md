@@ -45,8 +45,10 @@ close the connection so unread bytes cannot be mistaken for the next response.
 `ClickHouseNativeResultJson` returns supported `Array` and `Map` columns as
 compact JSON. Array elements and Map values may be signed or unsigned integers,
 booleans, `Float32`, `Float64`, `String`, or `FixedString`. `Date` and `Date32`
-array elements are also supported and emitted as ISO date strings. Nullable array
-elements and map values are emitted as JSON `null`. Map keys (`K`) may be `String`,
+array elements are also supported and emitted as ISO date strings. Explicitly
+UTC `DateTime` and `DateTime64` array elements use ISO date-time text with the
+declared fractional scale. Nullable array elements and map values are emitted
+as JSON `null`. Map keys (`K`) may be `String`,
 `FixedString`, or signed/unsigned integers from 8 through 64 bits; integer keys
 are emitted as JSON object strings. Non-finite floats are rejected because JSON has no NaN or
 infinity values. Decimal array elements and map values are emitted as exact
