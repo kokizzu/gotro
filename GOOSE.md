@@ -428,10 +428,18 @@ through `unique_id`, then updates that field along with the other supplied
 values. Goose's typed dictionaries cannot carry mixed Go `any` values, so each
 update dictionary uses one PostgreSQL-supported parameter type. Both return
 whether any row changed plus driver errors, and leave transaction ownership to
-the caller. `Pg::DoDelete`, `Pg::DoRestore`, and `Pg::DoWipeUnwipe` port the transaction
-soft-delete helpers with bound values and explicit affected-row/error results;
-the caller owns transaction boundaries, and non-delete/restore actions issue
-no SQL.
+the caller. `Pg::DoUpsertById` updates an existing positive ID, inserts a
+missing positive ID explicitly, or lets PostgreSQL allocate an ID for a
+non-positive value. `Pg::DoUpsertStrings` selects by positive ID first, then
+by the string map's `unique_id`, and inserts when neither identifies a row.
+Both override `created_by` or `updated_by` with the actor and return the chosen
+ID, a success flag, and driver errors; callers own transaction boundaries.
+These typed entry points keep ID and unique-ID metadata explicit because
+Goose dictionaries cannot mix the integer and string values held together in
+Go's `M.SX`. `Pg::DoDelete`, `Pg::DoRestore`, and `Pg::DoWipeUnwipe` port the
+transaction soft-delete helpers with bound values and explicit affected-row/
+error results; the caller owns transaction boundaries, and
+non-delete/restore actions issue no SQL.
 `Pg::InitTrigger` installs the shared `timestamp_changer` PL/pgSQL audit
 function in a transaction using the Go implementation's trigger logic.
 `Pg::InitFunctions` installs the trigger plus the shared JSON, date, string,

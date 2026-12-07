@@ -1592,6 +1592,12 @@ async function runPostgresIntegration() {
     ['INSERT INTO users( name, unique_id, created_by ) VALUES ( $1, $2, $3 ) RETURNING id', {
       name: 'id', oid: 20, size: 8, values: ['90'], bind: ['Grace', 'new-key', '7'],
     }],
+    ['INSERT INTO sample_records( id, name, unique_id, created_by ) VALUES ( $1, $2, $3, $4 ) RETURNING id', {
+      name: 'id', oid: 20, size: 8, values: ['44'], bind: ['44', 'Inserted by ID', 'id-upsert-key', '7'],
+    }],
+    ['INSERT INTO sample_records( name, unique_id, created_by ) VALUES ( $1, $2, $3 ) RETURNING id', {
+      name: 'id', oid: 20, size: 8, values: ['45'], bind: ['Inserted by unique ID', 'new-upsert-key', '7'],
+    }],
     ['SELECT $1::float8', { name: 'value', oid: 701, size: 8, values: ['1.25'], bind: ['1.25'] }],
     ['SELECT $1::boolean', { name: 'value', oid: 16, size: 1, values: ['t'], bind: ['true', 't'] }],
     ['SELECT $1::text', { name: 'value', oid: 25, size: -1, values: ['owned result'], bind: ['owned result'] }],
@@ -1618,7 +1624,14 @@ async function runPostgresIntegration() {
       name: 'id', oid: 20, size: 8, values: null, bind: ['user-key', 'new-key'],
       valuesByBind: new Map([['user-key', ['7']], ['new-key', null]]),
     }],
-    ['SELECT id FROM sample_records WHERE unique_id = $1', { name: 'id', oid: 20, size: 8, values: ['42'], bind: ['record-key'] }],
+    ['SELECT id FROM sample_records WHERE unique_id = $1', {
+      name: 'id', oid: 20, size: 8, values: null, bind: ['record-key', 'new-upsert-key'],
+      valuesByBind: new Map([['record-key', ['42']], ['new-upsert-key', null]]),
+    }],
+    ['SELECT COUNT(*) FROM sample_records WHERE id = $1', {
+      name: 'count', oid: 20, size: 8, values: null, bind: ['43', '44'],
+      valuesByBind: new Map([['43', ['1']], ['44', ['0']]]),
+    }],
     ['SELECT COUNT(*) FROM users WHERE id = $1', { name: 'count', oid: 20, size: 8, values: ['1'], bind: ['7'] }],
     ['SELECT unique_id FROM users WHERE id = $1', { name: 'unique_id', oid: 25, size: -1, values: ['user-key'], bind: ['7'] }],
     ['SELECT COALESCE((SELECT COUNT(*) FROM information_schema.tables WHERE table_name = $1),0)', {
@@ -2173,11 +2186,11 @@ async function runPostgresIntegration() {
       || counts.startup !== 3
       || counts.sslRequest !== 2
       || counts.sslRefusal !== 2
-      || counts.parse !== 105
-      || counts.bind !== 153
-      || counts.describe !== 153
-      || counts.execute !== 153
-      || counts.sync !== 153
+      || counts.parse !== 113
+      || counts.bind !== 161
+      || counts.describe !== 161
+      || counts.execute !== 161
+      || counts.sync !== 161
       || tlsCounts.sslRequest !== 2
       || tlsCounts.handshake < 2
       || tlsCounts.startup !== 2
@@ -2362,6 +2375,8 @@ if (operation === 'version') {
   await runW2HttpServerIntegration();
   if ((process.exitCode ?? 0) !== 0) process.exit(process.exitCode);
   runGooseCryptoInteroperability();
+} else if (operation === 'test-postgres-integration') {
+  await runPostgresIntegration();
 } else {
-  throw new Error('Usage: make goose-version | goose-fetch | goose-check | goose-test | goose-test-integration | goose-format | goose-format-check | benchmark-z-template');
+  throw new Error('Usage: make goose-version | goose-fetch | goose-check | goose-test | goose-test-integration | goose-test-postgres-integration | goose-format | goose-format-check | benchmark-z-template');
 }

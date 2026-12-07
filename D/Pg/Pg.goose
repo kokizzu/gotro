@@ -859,8 +859,8 @@ fn DoUpdate<V>(
 }
 
 // DoUpdateStrings also resolves a missing/non-positive ID through unique_id,
-// matching Go's convenience path. The unique_id field remains part of the
-// update values, as it does in the Go implementation.
+// matching Go's convenience path. A nonempty unique_id remains in the update;
+// an empty unique_id is omitted as in the Go SQL generator.
 fn DoUpdateStrings(
     adapter: Adapter&, table: const u8[:], id: i64, actor: i64,
     values:  dictionary<const u8[:], const u8[:]>&,
@@ -874,7 +874,131 @@ fn DoUpdateStrings(
         if !queried || queried_id <= 0 { return false, []; }
         resolved_id = queried_id;
     }
-    return do_update_id(adapter, table, resolved_id, actor, values);
+    return do_update_id_strings(adapter, table, resolved_id, actor, values);
+}
+
+fn do_update_id_strings(
+    adapter: Adapter&, table: const u8[:], id: i64, actor: i64,
+    values:  dictionary<const u8[:], const u8[:]>&,
+) -> bool, pg::Error[] {
+    let keys = M::SortedKeys(values);
+    var query: u8[>..] = [];
+    var params = pg::Params { .. };
+    var set_count: i64 = 0;
+    query.append("UPDATE ");
+    query.append(table);
+    query.append(" SET ");
+    for key in keys {
+        if key == "updated_by" { continue; }
+        let value, found = M::TryGet(values, key);
+        assert(found);
+        if key == "unique_id" && value.len == 0 { continue; }
+        if set_count > 0 { query.append(", "); }
+        query.append(key);
+        query.append(" = $");
+        format_int(query, set_count + 1);
+        pg::param(params, value);
+        set_count++;
+    }
+    if set_count > 0 { query.append(", "); }
+    query.append("updated_by = $");
+    format_int(query, set_count + 1);
+    pg::param(params, actor);
+    query.append(" WHERE id = $");
+    format_int(query, set_count + 2);
+    pg::param(params, id);
+    let affected, errors = Exec(adapter, query, params);
+    return affected > 0, errors;
+}
+
+fn do_upsert_insert<V>(
+    adapter: Adapter&, table: const u8[:], id: i64, actor: i64,
+    values:  dictionary<const u8[:], V>&,
+) -> i64, bool, pg::Error[] {
+    let keys = M::SortedKeys(values);
+    var columns:      u8[>..] = [];
+    var placeholders: u8[>..] = [];
+    var params = pg::Params { .. };
+    var value_count: i64 = 0;
+    if id > 0 {
+        columns.append("id");
+        placeholders.append("$1");
+        pg::param(params, id);
+        value_count++;
+    }
+    for key in keys {
+        if key == "id" || key == "created_by" { continue; }
+        if value_count > 0 {
+            columns.append(", ");
+            placeholders.append(", ");
+        }
+        columns.append(key);
+        placeholders.push('$');
+        format_int(placeholders, value_count + 1);
+        let value, found = M::TryGet(values, key);
+        assert(found);
+        pg::param(params, value);
+        value_count++;
+    }
+    if value_count > 0 {
+        columns.append(", ");
+        placeholders.append(", ");
+    }
+    columns.append("created_by");
+    placeholders.push('$');
+    format_int(placeholders, value_count + 1);
+    pg::param(params, actor);
+    let query = str("INSERT INTO ", table, "( ", columns, " ) VALUES ( ", placeholders, " ) RETURNING id");
+    return QInt(adapter, query, params);
+}
+
+// DoUpsertById ports Go's ID-based upsert choice. Existing IDs update; missing
+// positive IDs are inserted explicitly; non-positive IDs use the table's
+// sequence. The homogeneous dictionary contains payload columns only: pass the
+// ID separately, and use DoUpsertStrings when selection by unique_id is needed.
+fn DoUpsertById<V>(
+    adapter: Adapter&, table: const u8[:], id: i64, actor: i64,
+    values:  dictionary<const u8[:], V>&,
+) -> i64, bool, pg::Error[] {
+    if id > 0 {
+        let exists, _, lookup_errors = QExists(adapter, table, id);
+        if lookup_errors.len > 0 { return 0, false, lookup_errors; }
+        if exists {
+            let _, errors = do_update_id(adapter, table, id, actor, values);
+            return id, errors.len == 0, errors;
+        }
+    }
+    return do_upsert_insert(adapter, table, id, actor, values);
+}
+
+// DoUpsertStrings selects a positive explicit ID first, then unique_id, then
+// inserts a new sequence ID. Strings make metadata lookup available while
+// keeping every database value parameterized. created_by and updated_by are
+// always replaced by actor. Table/column names are trusted SQL identifiers.
+fn DoUpsertStrings(
+    adapter: Adapter&, table: const u8[:], id: i64, actor: i64,
+    values:  dictionary<const u8[:], const u8[:]>&,
+) -> i64, bool, pg::Error[] {
+    if id > 0 {
+        let exists, _, lookup_errors = QExists(adapter, table, id);
+        if lookup_errors.len > 0 { return 0, false, lookup_errors; }
+        if exists {
+            let _, errors = do_update_id_strings(adapter, table, id, actor, values);
+            return id, errors.len == 0, errors;
+        }
+        return do_upsert_insert(adapter, table, id, actor, values);
+    }
+
+    let unique_id, has_unique_id = M::TryGet(values, "unique_id");
+    if has_unique_id {
+        let existing_id, exists, lookup_errors = QId(adapter, table, unique_id);
+        if lookup_errors.len > 0 { return 0, false, lookup_errors; }
+        if exists && existing_id > 0 {
+            let _, errors = do_update_id_strings(adapter, table, existing_id, actor, values);
+            return existing_id, errors.len == 0, errors;
+        }
+    }
+    return do_upsert_insert(adapter, table, 0, actor, values);
 }
 
 // DoDelete marks a record deleted and records the acting user. The table name
