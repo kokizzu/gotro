@@ -133,6 +133,11 @@ fn main() {
     M::Put(boolean_values, "ready", true);
     assert(M::StringBoolMapToJson(boolean_values) == "{\"ready\":true}");
     assert(M::ToJsonPretty(boolean_values) == "{\n  \"ready\": true\n}");
+    var false_values = dictionary<const u8[:], bool> {};
+    M::Put(false_values, "off", false);
+    assert(M::StringBoolMapToJson(false_values) == "{\"off\":false}");
+    let false_msgpack = M::StringBoolMapToMsgp(false_values);
+    assert(false_msgpack.len == 6 && false_msgpack[5] == 0xC2);
 
     var float_values = dictionary<const u8[:], f64> {};
     M::Put(float_values, "pi", 3.5);

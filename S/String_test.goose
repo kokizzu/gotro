@@ -323,6 +323,59 @@ fn main() {
     let invalid_msgpack_key = invalid_msgpack_map.get("k");
     assert(!invalid_msgpack_key);
 
+    var msgpack_int_values = dictionary<const u8[:], i64> {};
+    M::Put(msgpack_int_values, "answer", 42);
+    M::Put(msgpack_int_values, "negative", -7);
+    let msgpack_int_map_bytes = M::StringIntMapToMsgp(msgpack_int_values);
+    let decoded_msgpack_ints, decoded_msgpack_ints_ok = S::MsgpAsStrIntMap(msgpack_int_map_bytes, string_map_storage);
+    let decoded_answer = decoded_msgpack_ints.get("answer");
+    let decoded_negative = decoded_msgpack_ints.get("negative");
+    assert(decoded_msgpack_ints_ok && decoded_answer && decoded_negative);
+    if decoded_answer && decoded_negative { assert(decoded_answer == 42 && decoded_negative == -7); }
+    let _, msgpack_ints_bad_value = S::MsgpAsStrIntMap(wrong_msgpack_value, string_map_storage);
+    assert(!msgpack_ints_bad_value);
+    let _, msgpack_ints_bad_key = S::MsgpAsStrIntMap(wrong_msgpack_key, string_map_storage);
+    let _, msgpack_ints_trailing = S::MsgpAsStrIntMap(trailing_msgpack_map, string_map_storage);
+    assert(!msgpack_ints_bad_key && !msgpack_ints_trailing);
+    let empty_msgpack_ints, empty_msgpack_ints_ok = S::MsgpAsStrIntMap(empty_msgpack_map_bytes, string_map_storage);
+    assert(empty_msgpack_ints_ok && !M::Has(empty_msgpack_ints, "any"));
+
+    var msgpack_float_values = dictionary<const u8[:], f64> {};
+    M::Put(msgpack_float_values, "fraction", 1.5);
+    M::Put(msgpack_float_values, "integer", 2.0);
+    let msgpack_float_map_bytes = M::StringFloatMapToMsgp(msgpack_float_values);
+    let decoded_msgpack_floats, decoded_msgpack_floats_ok = S::MsgpAsStrFloatMap(msgpack_float_map_bytes, string_map_storage);
+    let decoded_fraction = decoded_msgpack_floats.get("fraction");
+    assert(decoded_msgpack_floats_ok && decoded_fraction);
+    if decoded_fraction { assert(decoded_fraction == 1.5); }
+    let _, msgpack_floats_bad_value = S::MsgpAsStrFloatMap(wrong_msgpack_value, string_map_storage);
+    assert(!msgpack_floats_bad_value);
+
+    var msgpack_bool_values = dictionary<const u8[:], bool> {};
+    M::Put(msgpack_bool_values, "yes", true);
+    M::Put(msgpack_bool_values, "no", false);
+    let msgpack_bool_map_bytes = M::StringBoolMapToMsgp(msgpack_bool_values);
+    let decoded_msgpack_bools, decoded_msgpack_bools_ok = S::MsgpAsStrBoolMap(msgpack_bool_map_bytes, string_map_storage);
+    let decoded_yes, decoded_yes_ok = M::TryGet(decoded_msgpack_bools, "yes");
+    let decoded_no, decoded_no_ok = M::TryGet(decoded_msgpack_bools, "no");
+    assert(decoded_msgpack_bools_ok && decoded_yes_ok && decoded_no_ok);
+    assert(decoded_yes && !decoded_no);
+    let wrong_msgpack_integer_value: u8[4] = [0x81, 0xA1, 0x6B, 0x01];
+    let _, msgpack_bools_bad_value = S::MsgpAsStrBoolMap(wrong_msgpack_integer_value, string_map_storage);
+    assert(!msgpack_bools_bad_value);
+
+    var msgpack_uint_values = dictionary<const u8[:], u64> {};
+    M::Put(msgpack_uint_values, "max", 18446744073709551615);
+    let msgpack_uint_map_bytes = M::StringUIntMapToMsgp(msgpack_uint_values);
+    let decoded_msgpack_uints, decoded_msgpack_uints_ok = S::MsgpAsStrUIntMap(msgpack_uint_map_bytes, string_map_storage);
+    let decoded_uint_max, decoded_uint_max_ok = M::TryGet(decoded_msgpack_uints, "max");
+    assert(decoded_msgpack_uints_ok && decoded_uint_max_ok && decoded_uint_max == 18446744073709551615);
+    let negative_msgpack_value: u8[4] = [0x81, 0xA1, 0x6B, 0xFF];
+    let _, msgpack_uints_bad_value = S::MsgpAsStrUIntMap(negative_msgpack_value, string_map_storage);
+    assert(!msgpack_uints_bad_value);
+    let msgpack_int_map_wrapper = S::MsgpToStrIntMap(wrong_msgpack_value, string_map_storage);
+    assert(!M::Has(msgpack_int_map_wrapper, "k"));
+
     let msgpack_int_bytes = A::ToMsgpIntArray([1, -2, 300]);
     let msgpack_int_values, msgpack_int_ok = S::MsgpAsIntArr(msgpack_int_bytes);
     assert(msgpack_int_ok && msgpack_int_values.len == 3);

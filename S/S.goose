@@ -682,7 +682,7 @@ fn JsonAsStrStrMap(text: u8[:], backing: u8[>..]&) -> dictionary<const u8[:], co
     return result, true;
 }
 
-fn json_map_copy_key(key: const u8[:], backing: u8[>..]&) -> const u8[:] {
+fn primitive_map_copy_key(key: const u8[:], backing: u8[>..]&) -> const u8[:] {
     let start = backing.len;
     for byte in key { backing.push(byte); }
     return backing[start..backing.len];
@@ -703,7 +703,7 @@ fn JsonAsStrIntMap(text: const u8[:], backing: u8[>..]&) -> dictionary<const u8[
     if valid {
         JsonTreeEach(root) { child =>
             let value, _ = JsonTreeAsInt(child);
-            result.insert(json_map_copy_key(JsonTreeKey(child), backing), value);
+            result.insert(primitive_map_copy_key(JsonTreeKey(child), backing), value);
         };
     }
     return result, valid;
@@ -724,7 +724,7 @@ fn JsonAsStrFloatMap(text: const u8[:], backing: u8[>..]&) -> dictionary<const u
     if valid {
         JsonTreeEach(root) { child =>
             let value, _ = JsonTreeAsFloat(child);
-            result.insert(json_map_copy_key(JsonTreeKey(child), backing), value);
+            result.insert(primitive_map_copy_key(JsonTreeKey(child), backing), value);
         };
     }
     return result, valid;
@@ -745,7 +745,7 @@ fn JsonAsStrBoolMap(text: const u8[:], backing: u8[>..]&) -> dictionary<const u8
     if valid {
         JsonTreeEach(root) { child =>
             let value, _ = JsonTreeAsBool(child);
-            result.insert(json_map_copy_key(JsonTreeKey(child), backing), value);
+            result.insert(primitive_map_copy_key(JsonTreeKey(child), backing), value);
         };
     }
     return result, valid;
@@ -945,6 +945,130 @@ fn MsgpAsStrStrMap(text: u8[:], backing: u8[>..]&) -> dictionary<const u8[:], co
     return result, true;
 }
 
+fn MsgpAsStrIntMap(text: u8[:], backing: u8[>..]&) -> dictionary<const u8[:], i64>, bool {
+    var result = dictionary<const u8[:], i64> {};
+    let count, start, header_ok = msgp_map_header(text);
+    var valid = header_ok && count <= (text.len - start) / 2;
+    var offset = start;
+    if valid {
+        for _ in count {
+            if valid {
+                let _, next_key, key_ok = msgp_read_string(text, offset);
+                if !key_ok { valid = false; }
+                else {
+                    let _, next_value, value_ok = msgp_read_int(text, next_key);
+                    if !value_ok { valid = false; }
+                    else { offset = next_value; }
+                }
+            }
+        }
+    }
+    if valid { valid = offset == text.len; }
+    if valid {
+        offset = start;
+        for _ in count {
+            let key, next_key, _ = msgp_read_string(text, offset);
+            let value, next_value, _ = msgp_read_int(text, next_key);
+            result.insert(primitive_map_copy_key(key, backing), value);
+            offset = next_value;
+        }
+    }
+    return result, valid;
+}
+
+fn MsgpAsStrFloatMap(text: u8[:], backing: u8[>..]&) -> dictionary<const u8[:], f64>, bool {
+    var result = dictionary<const u8[:], f64> {};
+    let count, start, header_ok = msgp_map_header(text);
+    var valid = header_ok && count <= (text.len - start) / 2;
+    var offset = start;
+    if valid {
+        for _ in count {
+            if valid {
+                let _, next_key, key_ok = msgp_read_string(text, offset);
+                if !key_ok { valid = false; }
+                else {
+                    let _, next_value, value_ok = msgp_read_float(text, next_key);
+                    if !value_ok { valid = false; }
+                    else { offset = next_value; }
+                }
+            }
+        }
+    }
+    if valid { valid = offset == text.len; }
+    if valid {
+        offset = start;
+        for _ in count {
+            let key, next_key, _ = msgp_read_string(text, offset);
+            let value, next_value, _ = msgp_read_float(text, next_key);
+            result.insert(primitive_map_copy_key(key, backing), value);
+            offset = next_value;
+        }
+    }
+    return result, valid;
+}
+
+fn MsgpAsStrBoolMap(text: u8[:], backing: u8[>..]&) -> dictionary<const u8[:], bool>, bool {
+    var result = dictionary<const u8[:], bool> {};
+    let count, start, header_ok = msgp_map_header(text);
+    var valid = header_ok && count <= (text.len - start) / 2;
+    var offset = start;
+    if valid {
+        for _ in count {
+            if valid {
+                let _, next_key, key_ok = msgp_read_string(text, offset);
+                if !key_ok { valid = false; }
+                else {
+                    let _, next_value, value_ok = msgp_read_bool_value(text, next_key);
+                    if !value_ok { valid = false; }
+                    else { offset = next_value; }
+                }
+            }
+        }
+    }
+    if valid { valid = offset == text.len; }
+    if valid {
+        offset = start;
+        for _ in count {
+            let key, next_key, _ = msgp_read_string(text, offset);
+            let value, next_value, _ = msgp_read_bool_value(text, next_key);
+            result.insert(primitive_map_copy_key(key, backing), value);
+            offset = next_value;
+        }
+    }
+    return result, valid;
+}
+
+fn MsgpAsStrUIntMap(text: u8[:], backing: u8[>..]&) -> dictionary<const u8[:], u64>, bool {
+    var result = dictionary<const u8[:], u64> {};
+    let count, start, header_ok = msgp_map_header(text);
+    var valid = header_ok && count <= (text.len - start) / 2;
+    var offset = start;
+    if valid {
+        for _ in count {
+            if valid {
+                let _, next_key, key_ok = msgp_read_string(text, offset);
+                if !key_ok { valid = false; }
+                else {
+                    let _, next_value, value_ok = msgp_read_uint_value(text, next_key);
+                    if !value_ok { valid = false; }
+                    else { offset = next_value; }
+                }
+            }
+        }
+    }
+    if valid { valid = offset == text.len; }
+    if valid {
+        offset = start;
+        for _ in count {
+            let key, next_key, _ = msgp_read_string(text, offset);
+            let value, next_value, _ = msgp_read_uint_value(text, next_key);
+            result.insert(primitive_map_copy_key(key, backing), value);
+            offset = next_value;
+        }
+    }
+    return result, valid;
+}
+
 fn MsgpToIntArr(text: u8[:]) -> i64[>..] {
     let result, ok = MsgpAsIntArr(text);
     if !ok { return []; }
@@ -960,6 +1084,30 @@ fn MsgpToStrArr(text: u8[:]) -> A::StringList {
 fn MsgpToStrStrMap(text: u8[:], backing: u8[>..]&) -> dictionary<const u8[:], const u8[:]> {
     let result, ok = MsgpAsStrStrMap(text, backing);
     if !ok { return dictionary<const u8[:], const u8[:]> {}; }
+    return result;
+}
+
+fn MsgpToStrIntMap(text: u8[:], backing: u8[>..]&) -> dictionary<const u8[:], i64> {
+    let result, ok = MsgpAsStrIntMap(text, backing);
+    if !ok { return dictionary<const u8[:], i64> {}; }
+    return result;
+}
+
+fn MsgpToStrFloatMap(text: u8[:], backing: u8[>..]&) -> dictionary<const u8[:], f64> {
+    let result, ok = MsgpAsStrFloatMap(text, backing);
+    if !ok { return dictionary<const u8[:], f64> {}; }
+    return result;
+}
+
+fn MsgpToStrBoolMap(text: u8[:], backing: u8[>..]&) -> dictionary<const u8[:], bool> {
+    let result, ok = MsgpAsStrBoolMap(text, backing);
+    if !ok { return dictionary<const u8[:], bool> {}; }
+    return result;
+}
+
+fn MsgpToStrUIntMap(text: u8[:], backing: u8[>..]&) -> dictionary<const u8[:], u64> {
+    let result, ok = MsgpAsStrUIntMap(text, backing);
+    if !ok { return dictionary<const u8[:], u64> {}; }
     return result;
 }
 
@@ -1219,6 +1367,20 @@ fn MsgpReadValue(text: const u8[:], offset: i64) -> MsgpValue, bool {
         return value, true;
     }
     return MsgpValue { .. }, false;
+}
+
+fn msgp_read_bool_value(text: const u8[:], offset: i64) -> bool, i64, bool {
+    let value, ok = MsgpReadValue(text, offset);
+    if !ok || value.kind != MSGP_BOOL { return false, offset, false; }
+    return value.boolean, value.next, true;
+}
+
+fn msgp_read_uint_value(text: const u8[:], offset: i64) -> u64, i64, bool {
+    let value, ok = MsgpReadValue(text, offset);
+    if !ok { return 0, offset, false; }
+    if value.kind == MSGP_UINT { return value.unsigned, value.next, true; }
+    if value.kind == MSGP_INT && value.signed >= 0 { return value.signed as! u64, value.next, true; }
+    return 0, offset, false;
 }
 
 // MsgpDecodeTree materializes node relationships for one complete MessagePack

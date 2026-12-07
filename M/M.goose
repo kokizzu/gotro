@@ -338,8 +338,8 @@ fn StringBoolMapToMsgp(values: dictionary<const u8[:], bool>&) -> u8[>..] {
     let keys = SortedStringKeys(values);
     msgpack_map_header(result, keys.len);
     for key in keys {
-        let value = values.get(key);
-        guard value else { abort("sorted map key was not found"); }
+        let value, found = TryGet(values, key);
+        guard found else { abort("sorted map key was not found"); }
         A::msgpack_string(result, key);
         if value { result.push(0xC3); } else { result.push(0xC2); }
     }
