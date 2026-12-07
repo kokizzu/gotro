@@ -141,6 +141,7 @@ fn main() {
     assert(S::ValidateEmail("a@@b") == "");
     assert(S::ValidateEmail("") == "");
     assert(S::ValidatePhone("+1 (555) 23x") == "+1 555 23");
+    assert(S::ValidatePhone("+62 (١٢٣)-a3") == "+62 ١٢٣-3");
     assert(S::ValidateIdent("a.b-c_9") == "abc_9");
     assert(S::LowerFirst("Goose") == "goose");
     assert(S::UpperFirst("gotro") == "Gotro");

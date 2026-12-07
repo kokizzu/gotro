@@ -293,6 +293,9 @@ func TestSplitPadValidateAndBoundaries(t *testing.T) {
 	if ValidatePhone("+62 (812)-a3") != "+62 812-3" {
 		t.Fatalf("ValidatePhone mismatch")
 	}
+	if ValidatePhone("+62 (١٢٣)-a3") != "+62 ١٢٣-3" {
+		t.Fatalf("ValidatePhone Unicode digit mismatch")
+	}
 	if ValidateFilename("ab/c:d, e.txt") != "abcd, e.txt" {
 		t.Fatalf("ValidateFilename mismatch")
 	}

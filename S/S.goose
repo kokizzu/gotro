@@ -1361,6 +1361,74 @@ let UNICODE_CASE_RANGES: i64[5392] = [
     125184, 125217, 34, 0,
     125218, 125251, 0, -34,
 ];
+
+// Go go1.26.11 Unicode decimal-digit data (Unicode 15.0.0).
+let UNICODE_DIGIT_RANGES: i64[128] = [
+    48, 57,
+    1632, 1641,
+    1776, 1785,
+    1984, 1993,
+    2406, 2415,
+    2534, 2543,
+    2662, 2671,
+    2790, 2799,
+    2918, 2927,
+    3046, 3055,
+    3174, 3183,
+    3302, 3311,
+    3430, 3439,
+    3558, 3567,
+    3664, 3673,
+    3792, 3801,
+    3872, 3881,
+    4160, 4169,
+    4240, 4249,
+    6112, 6121,
+    6160, 6169,
+    6470, 6479,
+    6608, 6617,
+    6784, 6793,
+    6800, 6809,
+    6992, 7001,
+    7088, 7097,
+    7232, 7241,
+    7248, 7257,
+    42528, 42537,
+    43216, 43225,
+    43264, 43273,
+    43472, 43481,
+    43504, 43513,
+    43600, 43609,
+    44016, 44025,
+    65296, 65305,
+    66720, 66729,
+    68912, 68921,
+    69734, 69743,
+    69872, 69881,
+    69942, 69951,
+    70096, 70105,
+    70384, 70393,
+    70736, 70745,
+    70864, 70873,
+    71248, 71257,
+    71360, 71369,
+    71472, 71481,
+    71904, 71913,
+    72016, 72025,
+    72784, 72793,
+    73040, 73049,
+    73120, 73129,
+    73552, 73561,
+    92768, 92777,
+    92864, 92873,
+    93008, 93017,
+    120782, 120831,
+    123200, 123209,
+    123632, 123641,
+    124144, 124153,
+    125264, 125273,
+    130032, 130041,
+];
 // END GENERATED UNICODE CASE TABLE
 
 let WebBR:         const u8[:] = "\n<br/>";
@@ -1682,6 +1750,20 @@ fn unicode_case_mapping(codepoint: i64) -> i64, i64 {
         }
     }
     return codepoint, codepoint;
+}
+
+fn unicode_is_digit(codepoint: i64) -> bool {
+    var first = 0;
+    var after = UNICODE_DIGIT_RANGES.len / 2;
+    while first < after {
+        let middle = (first + after) / 2;
+        let start = UNICODE_DIGIT_RANGES[middle * 2];
+        let end = UNICODE_DIGIT_RANGES[middle * 2 + 1];
+        if codepoint < start { after = middle; }
+        else if codepoint > end { first = middle + 1; }
+        else { return true; }
+    }
+    return false;
 }
 
 fn unicode_case_text(value: u8[:], uppercase: bool) -> u8[>..] {
@@ -3769,8 +3851,13 @@ fn ValidateEmail(value: u8[:]) -> u8[>..] {
 
 fn ValidatePhone(value: u8[:]) -> u8[>..] {
     var result: u8[>..] = [];
-    for byte in value {
-        if (byte >= '0' && byte <= '9') || byte == '+' || byte == ' ' || byte == '-' { result.push(byte); }
+    var offset = 0;
+    while offset < value.len {
+        let codepoint, length = unicode_case_decode_rune(value, offset);
+        if unicode_is_digit(codepoint) || codepoint == '+' || codepoint == ' ' || codepoint == '-' {
+            result.append(value[offset..offset + length]);
+        }
+        offset += length;
     }
     return result;
 }

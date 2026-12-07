@@ -15,9 +15,23 @@ type caseRange struct {
 	lowerDelta, upperDelta int
 }
 
+type digitRange struct {
+	first, last int
+}
+
 func main() {
 	ranges := make([]caseRange, 0, 800)
+	digits := make([]digitRange, 0, 80)
 	for codepoint := 0; codepoint <= utf8.MaxRune; codepoint++ {
+		if unicode.IsDigit(rune(codepoint)) {
+			last := len(digits) - 1
+			if last >= 0 && digits[last].last+1 == codepoint {
+				digits[last].last = codepoint
+			} else {
+				digits = append(digits, digitRange{first: codepoint, last: codepoint})
+			}
+		}
+
 		lower := int(unicode.ToLower(rune(codepoint)))
 		upper := int(unicode.ToUpper(rune(codepoint)))
 		if lower == codepoint && upper == codepoint {
@@ -57,6 +71,12 @@ func main() {
 		fmt.Fprintf(&table, "    %d, %d, %d, %d,\n", item.first, item.last, item.lowerDelta, item.upperDelta)
 	}
 	table.WriteString("];\n")
+	fmt.Fprintf(&table, "\n// Go %s Unicode decimal-digit data (Unicode %s).\nlet UNICODE_DIGIT_RANGES: i64[%d] = [\n",
+		runtime.Version(), unicode.Version, len(digits)*2)
+	for _, item := range digits {
+		fmt.Fprintf(&table, "    %d, %d,\n", item.first, item.last)
+	}
+	table.WriteString("];\n")
 
 	updated := make([]byte, 0, len(original)+table.Len())
 	updated = append(updated, original[:start]...)
@@ -84,8 +104,8 @@ func main() {
 	if err = os.Rename(temporaryPath, outputPath); err != nil {
 		fatal(err)
 	}
-	fmt.Printf("Updated %s with %d Unicode case ranges using Go %s (Unicode %s)\n",
-		outputPath, len(ranges), runtime.Version(), unicode.Version)
+	fmt.Printf("Updated %s with %d Unicode case ranges and %d digit ranges using Go %s (Unicode %s)\n",
+		outputPath, len(ranges), len(digits), runtime.Version(), unicode.Version)
 }
 
 func fatal(err error) {
