@@ -188,8 +188,8 @@ helpers but no Go client adapter API to port. The existing Go QLDB adapter in
 full shutdown date as July 31, 2025
 ([AWS service shutdown list](https://docs.aws.amazon.com/general/latest/gr/full_shutdown_services.html)).
 Other known gaps include ClickHouse's nested/complex map value types, non-UTC
-date/time preservation, native-protocol compression, nested result types, and
-pooling; Goose can format non-UTC ClickHouse timestamps with a caller-supplied
+date/time preservation, native-protocol compression, nested result types beyond
+primitive arrays, and pooling; Goose can format non-UTC ClickHouse timestamps with a caller-supplied
 fixed offset, but does not load IANA timezone rules or daylight-saving
 transitions. Go's parallel Tarantool backfill worker pool is replaced by Goose's
 sequential stable-ID ranges. Neither implementation reconciles changed or

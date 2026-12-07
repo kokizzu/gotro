@@ -745,10 +745,14 @@ async function runClickHouseIntegration() {
   const uint32LE = (value) => { const bytes = Buffer.alloc(4); bytes.writeUInt32LE(value); return [...bytes]; };
   const uint64LE = (value) => { const bytes = Buffer.alloc(8); bytes.writeBigUInt64LE(BigInt(value)); return [...bytes]; };
   const float64LE = (value) => { const bytes = Buffer.alloc(8); bytes.writeDoubleLE(value); return [...bytes]; };
-  const dataBlock = (ids, names, deltas, wide, active, rates, fixed, dates, dates32, times, times64, nullableFlags, nullableValues, amount32, amount64, decimalFlags, decimalValues, amount128, amount256, nullable128Flags, nullable128Values, nullableDateFlags, nullableDates) => [
+  const arrayOffsets = (rows) => {
+    let total = 0;
+    return rows.flatMap((row) => { total += row.length; return uint64LE(total); });
+  };
+  const dataBlock = (ids, names, deltas, wide, active, rates, fixed, dates, dates32, times, times64, nullableFlags, nullableValues, amount32, amount64, decimalFlags, decimalValues, amount128, amount256, nullable128Flags, nullable128Values, nullableDateFlags, nullableDates, int32Arrays, stringArrays, uint64Arrays, boolArrays, fixedStringArrays) => [
     1, // Data packet
     1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, // block info
-    19, ids.length,
+    24, ids.length,
     ...chString('id'), ...chString('UInt64'), 0,
     ...ids.flatMap(uint64LE),
     ...chString('name'), ...chString('String'), 0,
@@ -791,10 +795,26 @@ async function runClickHouseIntegration() {
     ...chString('maybe_date'), ...chString('Nullable(Date)'), 0,
     ...nullableDateFlags,
     ...nullableDates.flatMap(uint16LE),
+    ...chString('numbers_with_nulls'), ...chString('Array(Nullable(Int32))'), 0,
+    ...arrayOffsets(int32Arrays),
+    ...int32Arrays.flatMap((values) => values.map((value) => value === null ? 1 : 0)),
+    ...int32Arrays.flatMap((values) => values.flatMap((value) => int32LE(value ?? 0))),
+    ...chString('labels'), ...chString('Array(String)'), 0,
+    ...arrayOffsets(stringArrays),
+    ...stringArrays.flatMap((values) => values.flatMap(chString)),
+    ...chString('wide_numbers'), ...chString('Array(UInt64)'), 0,
+    ...arrayOffsets(uint64Arrays),
+    ...uint64Arrays.flatMap((values) => values.flatMap(uint64LE)),
+    ...chString('flags'), ...chString('Array(Bool)'), 0,
+    ...arrayOffsets(boolArrays),
+    ...boolArrays.flatMap((values) => values.map((value) => value ? 1 : 0)),
+    ...chString('fixed_labels'), ...chString('Array(FixedString(4))'), 0,
+    ...arrayOffsets(fixedStringArrays),
+    ...fixedStringArrays.flatMap((values) => values.flatMap((value) => [...Buffer.from(value)])),
   ];
   const block = [
-    ...dataBlock([42], ['a'], [-5], ['-5000000000'], [1], [1.5], [[0x41, 0, 0, 0]], [20000], [-5], [1700000000], [1700000000123], [1], [0], [-1234], [-12345678901234], [1], [0], ['123456789012345678901234567890123456'], ['123456789012345678901234567890123456789012345678901234567890'], [1], ['0'], [1], [0]),
-    ...dataBlock([99], ['bc'], [123], ['5000000000'], [0], [-2.25], [[0x57, 0x58, 0x59, 0x5A]], [20001], [10], [1700000001], [-500], [0], [7], [54321], [987654321000], [0], [-7654321], ['-123456789012345678901234567890123456'], ['-123456789012345678901234567890123456789012345678901234567890'], [0], ['-12345678901234567890'], [0], [20000]),
+    ...dataBlock([42], ['a'], [-5], ['-5000000000'], [1], [1.5], [[0x41, 0, 0, 0]], [20000], [-5], [1700000000], [1700000000123], [1], [0], [-1234], [-12345678901234], [1], [0], ['123456789012345678901234567890123456'], ['123456789012345678901234567890123456789012345678901234567890'], [1], ['0'], [1], [0], [[-7, null, 8]], [['line\none', 'quote"']], [[0n, 18446744073709551615n]], [[true, false]], [['ABCD', 'WXYZ']]),
+    ...dataBlock([99], ['bc'], [123], ['5000000000'], [0], [-2.25], [[0x57, 0x58, 0x59, 0x5A]], [20001], [10], [1700000001], [-500], [0], [7], [54321], [987654321000], [0], [-7654321], ['-123456789012345678901234567890123456'], ['-123456789012345678901234567890123456789012345678901234567890'], [0], ['-12345678901234567890'], [0], [20000], [[]], [[]], [[]], [[]], [[]]),
     5, // EndOfStream
   ];
   const expectedSetting = Buffer.from([

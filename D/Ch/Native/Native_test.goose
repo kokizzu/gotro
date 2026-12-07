@@ -188,6 +188,14 @@ fn main() {
     assert(bad_fixed_kind == 0 && bad_fixed_width == 0);
     let malformed_fixed_kind, malformed_fixed_width = Native::clickhouse_native_cell_layout("FixedString(x)");
     assert(malformed_fixed_kind == 0 && malformed_fixed_width == 0);
+    let int_array_kind, int_array_width = Native::clickhouse_native_cell_layout("Array(Int32)");
+    let nullable_string_array_kind, nullable_string_array_width = Native::clickhouse_native_cell_layout("Array(Nullable(String))");
+    let unsupported_float_array_kind, unsupported_float_array_width = Native::clickhouse_native_cell_layout("Array(Float64)");
+    let unsupported_tuple_array_kind, unsupported_tuple_array_width = Native::clickhouse_native_cell_layout("Array(Tuple(Int32, String))");
+    assert(int_array_kind == Native::ClickHouseNativeCellJson && int_array_width == 0);
+    assert(nullable_string_array_kind == Native::ClickHouseNativeCellJson && nullable_string_array_width == 0);
+    assert(unsupported_float_array_kind == 0 && unsupported_float_array_width == 0);
+    assert(unsupported_tuple_array_kind == 0 && unsupported_tuple_array_width == 0);
 
     let date_kind, date_width = Native::clickhouse_native_cell_layout("Date");
     let date32_kind, date32_width = Native::clickhouse_native_cell_layout("Date32");

@@ -42,6 +42,12 @@ values remain available through the integer accessors. A result is limited to
 column serialization, and non-empty Totals/Extremes blocks return an error and
 close the connection so unread bytes cannot be mistaken for the next response.
 
+`ClickHouseNativeResultJson` returns supported `Array` columns as compact JSON.
+Elements may be signed or unsigned integers, booleans, `String`, or
+`FixedString`; `Array(Nullable(T))` preserves null elements.
+Nested arrays, tuples, maps, decimal and floating-point array elements are not
+supported yet.
+
 Native query options support strings, signed and unsigned integer parameters
 from 8 through 64 bits, `Bool`, `Float32`, `Float64`, UTC
 `DateTime`/`DateTime64`, and exact-text `Decimal` scalars, arrays, and map
@@ -58,7 +64,7 @@ types can also be nullable: set the entry's `is_null` flag and use a
 matching clickhouse-go's native field-dump convention.
 Other map value types, non-UTC timezone preservation, TLS modes beyond verified
 TLS 1.3, native compression,
-connection pooling, other nested columns, and reflection-backed
+connection pooling, nested columns beyond the primitive arrays above, and reflection-backed
 ORM behavior have not been ported yet.
 `ClickHouseNativeResultDateTimeOffsetText` and its `DateTime64` counterpart can
 format a non-UTC timestamp using a caller-supplied fixed offset in seconds; they
