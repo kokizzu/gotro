@@ -1292,6 +1292,8 @@ async function runPostgresIntegration() {
   const sockets = new Set();
   const counts = { startup: 0, sslRequest: 0, sslRefusal: 0, parse: 0, bind: 0, describe: 0, execute: 0, sync: 0 };
   let serverError = null;
+  let baseTableCreateCalls = 0;
+  let rollbackBaseTableCreateCalls = 0;
   const allowCounts = { connections: 0, plaintextStartup: 0, sslRequest: 0, handshake: 0, startup: 0 };
   let allowServerError = null;
   const message = (kind, body = Buffer.alloc(0)) => {
@@ -1386,6 +1388,42 @@ async function runPostgresIntegration() {
   const isInitTrigger = (query) => query.startsWith(initTriggerPrefix)
     && query.includes("IF (OLD.data <> NEW.data) THEN")
     && query.endsWith('END; $$ LANGUAGE plpgsql;');
+  const baseIndexCountQuery = 'SELECT COUNT(*) FROM pg_indexes WHERE indexname = $1';
+  const baseTriggerCountQuery = 'SELECT COUNT(*) FROM pg_trigger WHERE tgname = $1';
+  const baseIndexNames = [
+    'sample_records__is_deleted__index',
+    'sample_records__modified_at__index',
+    'sample_records__unique__pattern',
+    'sample_records_data_idx',
+    '_log_sample_records__record_id__idx',
+    '_log_sample_records__date__idx',
+    '_log_sample_records__user_id__idx',
+    'rollback_records__is_deleted__index',
+    'rollback_records__modified_at__index',
+    'rollback_records__unique__pattern',
+    'rollback_records_data_idx',
+    '_log_rollback_records__record_id__idx',
+    '_log_rollback_records__date__idx',
+    '_log_rollback_records__user_id__idx',
+  ];
+  const baseTableDdlTag = (query) => {
+    if (query.startsWith('CREATE TABLE IF NOT EXISTS sample_records (')
+        || query.startsWith('CREATE TABLE IF NOT EXISTS _log_sample_records (')
+        || query.startsWith('CREATE TABLE IF NOT EXISTS rollback_records (')
+        || query.startsWith('CREATE TABLE IF NOT EXISTS _log_rollback_records (')) return 'CREATE TABLE';
+    if (query.startsWith('CREATE INDEX IF NOT EXISTS sample_records__')
+        || query.startsWith('CREATE INDEX IF NOT EXISTS sample_records_data_idx ON sample_records USING GIN(data)')
+        || query.startsWith('CREATE INDEX IF NOT EXISTS _log_sample_records__')
+        || query.startsWith('CREATE INDEX IF NOT EXISTS rollback_records__')
+        || query.startsWith('CREATE INDEX IF NOT EXISTS rollback_records_data_idx ON rollback_records USING GIN(data)')
+        || query.startsWith('CREATE INDEX IF NOT EXISTS _log_rollback_records__')) return 'CREATE INDEX';
+    if (query === 'DROP TRIGGER IF EXISTS sample_records__timestamp_changer ON sample_records') return 'DROP TRIGGER';
+    if (query === 'CREATE TRIGGER sample_records__timestamp_changer BEFORE UPDATE ON sample_records FOR EACH ROW EXECUTE PROCEDURE timestamp_changer();') return 'CREATE TRIGGER';
+    if (query === 'DROP TRIGGER IF EXISTS rollback_records__timestamp_changer ON rollback_records') return 'DROP TRIGGER';
+    if (query === 'CREATE TRIGGER rollback_records__timestamp_changer BEFORE UPDATE ON rollback_records FOR EACH ROW EXECUTE PROCEDURE timestamp_changer();') return 'CREATE TRIGGER';
+    return null;
+  };
+  const baseTableIndexFailureQuery = 'CREATE INDEX IF NOT EXISTS rollback_records__is_deleted__index ON rollback_records(is_deleted);';
   const renameFailureQuery = 'ALTER TABLE "broken_items" RENAME TO "items"';
   const renameQueries = new Map([
     ['ALTER TABLE "legacy_items" RENAME TO "items"', 'ALTER TABLE'],
@@ -1405,6 +1443,18 @@ async function runPostgresIntegration() {
     ['SELECT $1::float8', { name: 'value', oid: 701, size: 8, values: ['1.25'], bind: ['1.25'] }],
     ['SELECT $1::boolean', { name: 'value', oid: 16, size: 1, values: ['t'], bind: ['true', 't'] }],
     ['SELECT $1::text', { name: 'value', oid: 25, size: -1, values: ['owned result'], bind: ['owned result'] }],
+    [baseIndexCountQuery, {
+      name: 'count', oid: 20, size: 8, values: null, bind: baseIndexNames,
+      valuesByBind: new Map(baseIndexNames.map((name) => [name, ['0']])),
+    }],
+    [baseTriggerCountQuery, {
+      name: 'count', oid: 20, size: 8, values: null,
+      bind: ['sample_records__timestamp_changer', 'rollback_records__timestamp_changer'],
+      valuesByBind: new Map([
+        ['sample_records__timestamp_changer', ['0']],
+        ['rollback_records__timestamp_changer', ['0']],
+      ]),
+    }],
     ["SELECT '[1,2,-3]'::text", { name: 'value', oid: 25, size: -1, values: ['[1,2,-3]'] }],
     ['SELECT $1::text AS json_values', { name: 'json_values', oid: 25, size: -1, values: ['[4,5]'], bind: ['[4,5]'] }],
     ["SELECT '[1,]'::text", { name: 'value', oid: 25, size: -1, values: ['[1,]'] }],
@@ -1640,6 +1690,7 @@ async function runPostgresIntegration() {
               && !tupleQueries.has(currentQuery)
               && !multiRowQueries.has(currentQuery)
               && !isInitTrigger(currentQuery)
+              && baseTableDdlTag(currentQuery) === null
               && !renameQueries.has(currentQuery)
               && currentQuery !== sequenceAlter
               && !['BEGIN', 'COMMIT', 'ROLLBACK'].includes(currentQuery)) {
@@ -1686,6 +1737,7 @@ async function runPostgresIntegration() {
           const multiRows = multiRowQueries.get(currentQuery);
           socket.write(['BEGIN', 'COMMIT', 'ROLLBACK', sequenceAlter].includes(currentQuery)
             || isInitTrigger(currentQuery)
+            || baseTableDdlTag(currentQuery) !== null
             || renameQueries.has(currentQuery)
             ? message('n')
             : scalar ? scalarRowDescription(scalar)
@@ -1700,12 +1752,19 @@ async function runPostgresIntegration() {
           } else if (currentQuery === renameFailureQuery) {
             transactionStatus = 'E';
             socket.write(message('E', Buffer.from('SERROR\0C42501\0Mrename denied by test peer\0\0')));
+          } else if (currentQuery === baseTableIndexFailureQuery) {
+            transactionStatus = 'E';
+            socket.write(message('E', Buffer.from('SERROR\0C42501\0Mbase table index denied by test peer\0\0')));
           } else if (currentQuery === sequenceAlter) {
             socket.write(message('C', Buffer.from('ALTER SEQUENCE\0')));
           } else if (isInitTrigger(currentQuery)) {
             socket.write(message('C', Buffer.from('CREATE FUNCTION\0')));
           } else if (renameQueries.has(currentQuery)) {
             socket.write(message('C', Buffer.from(`${renameQueries.get(currentQuery)}\0`)));
+          } else if (baseTableDdlTag(currentQuery) !== null) {
+            if (currentQuery.startsWith('CREATE TABLE IF NOT EXISTS sample_records (')) baseTableCreateCalls++;
+            if (currentQuery.startsWith('CREATE TABLE IF NOT EXISTS rollback_records (')) rollbackBaseTableCreateCalls++;
+            socket.write(message('C', Buffer.from(`${baseTableDdlTag(currentQuery)}\0`)));
           } else {
             const scalar = scalarQueries.get(currentQuery);
             const tuple = tupleQueries.get(currentQuery);
@@ -1715,9 +1774,14 @@ async function runPostgresIntegration() {
               rows.push(message('C', Buffer.from(`SELECT ${multiRows.rows.length}\0`)));
               socket.write(Buffer.concat(rows));
             } else if (scalar) {
-              const values = scalar.valuesByBind
+              let values = scalar.valuesByBind
                 ? scalar.valuesByBind.get(currentBindValues[0]) ?? null
                 : scalar.values;
+              const indexName = currentBindValues[0] ?? '';
+              if ((baseTableCreateCalls > 1 && indexName.includes('sample_records'))
+                  || (rollbackBaseTableCreateCalls > 1 && indexName.includes('rollback_records'))) {
+                values = ['1'];
+              }
               socket.write(values === null
                 ? noRowsCommandComplete
                 : Buffer.concat([scalarDataRow(values), commandComplete]));
@@ -1938,11 +2002,11 @@ async function runPostgresIntegration() {
       || counts.startup !== 3
       || counts.sslRequest !== 2
       || counts.sslRefusal !== 2
-      || counts.parse !== 57
-      || counts.bind !== 95
-      || counts.describe !== 95
-      || counts.execute !== 95
-      || counts.sync !== 95
+      || counts.parse !== 73
+      || counts.bind !== 133
+      || counts.describe !== 133
+      || counts.execute !== 133
+      || counts.sync !== 133
       || tlsCounts.sslRequest !== 2
       || tlsCounts.handshake < 2
       || tlsCounts.startup !== 2

@@ -419,6 +419,11 @@ transaction and returns driver errors instead of using Go's panic/log side
 effects.
 `Pg::InitTrigger` installs the shared `timestamp_changer` PL/pgSQL audit
 function in a transaction using the Go implementation's trigger logic.
+`Pg::CreateBaseTable` creates the standard JSONB record and audit-log tables,
+ensures their indexes and update trigger, and rolls back on driver errors. An
+empty users-table argument defaults to `users`; install the shared trigger
+function first. `Pg::CreateBaseTableStatements` exposes the two table DDL
+statements for inspection.
 `Pg::RenameBaseTable` also performs the five related table, trigger, and
 sequence renames transactionally; it rolls back when a DDL statement fails.
 `Pg::RenameBaseTableStatements` exposes the matching SQL statement list for

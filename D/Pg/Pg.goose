@@ -325,6 +325,169 @@ fn InitTrigger(adapter: Adapter&) -> pg::Error[] {
     return Commit(adapter);
 }
 
+// CreateBaseTableStatements returns the base and audit-log table DDL. Table
+// names are trusted SQL identifiers, matching the Go RDBMS helper.
+fn CreateBaseTableStatements(name: const u8[:], users_table: const u8[:]) -> A::StringList {
+    let user_table = S::IfEmpty(users_table, "users");
+    var statements = A::NewStringList();
+    A::StringListPush(statements, str(
+        "CREATE TABLE IF NOT EXISTS ", name, " (\n",
+        "    id BIGSERIAL PRIMARY KEY,\n",
+        "    unique_id VARCHAR(4096) UNIQUE,\n",
+        "    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,\n",
+        "    updated_at TIMESTAMP WITH TIME ZONE,\n",
+        "    deleted_at TIMESTAMP WITH TIME ZONE,\n",
+        "    restored_at TIMESTAMP WITH TIME ZONE,\n",
+        "    modified_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,\n",
+        "    created_by BIGINT,\n",
+        "    updated_by BIGINT,\n",
+        "    deleted_by BIGINT,\n",
+        "    restored_by BIGINT,\n",
+        "    is_deleted BOOLEAN DEFAULT FALSE,\n",
+        "    data JSONB\n",
+        ");",
+    ));
+    A::StringListPush(statements, str(
+        "CREATE TABLE IF NOT EXISTS _log_", name, " (\n",
+        "    id BIGSERIAL PRIMARY KEY,\n",
+        "    record_id BIGINT REFERENCES ", name, "(id) ON UPDATE CASCADE,\n",
+        "    user_id BIGINT REFERENCES ", user_table, "(id),\n",
+        "    date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,\n",
+        "    info TEXT,\n",
+        "    data_before JSONB NULL,\n",
+        "    data_after JSONB NULL\n",
+        ");",
+    ));
+    return statements;
+}
+
+fn pg_create_index_if_missing(
+    adapter:    Adapter&,
+    index_name: const u8[:],
+    create_sql: const u8[:],
+) -> pg::Error[] {
+    var params = pg::Params { .. };
+    pg::param(params, index_name);
+    let count, found, query_errors = QInt(adapter, "SELECT COUNT(*) FROM pg_indexes WHERE indexname = $1", params);
+    if query_errors.len > 0 { return query_errors; }
+    if !found {
+        return pg::run() {
+            pg::fail(pg::SQLCLIENT_UNABLE_TO_ESTABLISH_SQLCONNECTION, "PostgreSQL index lookup returned no row");
+        };
+    }
+    if count > 0 { return []; }
+    let _, create_errors = Exec(adapter, create_sql);
+    return create_errors;
+}
+
+fn pg_rollback_errors(adapter: Adapter&, errors: const pg::Error[]&) -> pg::Error[] {
+    let _ = Rollback(adapter);
+    return copy(errors);
+}
+
+// CreateBaseTable creates Gotro's standard JSONB record table, audit table,
+// indexes, and update trigger in one transaction. Table names are trusted SQL
+// identifiers. The shared timestamp_changer function must be installed first.
+fn CreateBaseTable(adapter: Adapter&, name: const u8[:], users_table: const u8[:]) -> pg::Error[] {
+    let begin_errors = Begin(adapter);
+    if begin_errors.len > 0 { return begin_errors; }
+
+    let statements = CreateBaseTableStatements(name, users_table);
+    let _, table_errors = Exec(adapter, A::StringListAt(statements, 0));
+    if table_errors.len > 0 { return pg_rollback_errors(adapter, table_errors); }
+
+    let index_name = str(name, "__is_deleted__index");
+    let is_deleted_errors = pg_create_index_if_missing(
+        adapter,
+        index_name,
+        str("CREATE INDEX IF NOT EXISTS ", index_name, " ON ", name, "(is_deleted);"),
+    );
+    if is_deleted_errors.len > 0 { return pg_rollback_errors(adapter, is_deleted_errors); }
+
+    let index_name = str(name, "__modified_at__index");
+    let modified_at_errors = pg_create_index_if_missing(
+        adapter,
+        index_name,
+        str("CREATE INDEX IF NOT EXISTS ", index_name, " ON ", name, "(modified_at);"),
+    );
+    if modified_at_errors.len > 0 { return pg_rollback_errors(adapter, modified_at_errors); }
+
+    let index_name = str(name, "__unique__pattern");
+    let unique_pattern_errors = pg_create_index_if_missing(
+        adapter,
+        index_name,
+        str("CREATE INDEX IF NOT EXISTS ", index_name, " ON ", name, " (unique_id varchar_pattern_ops);"),
+    );
+    if unique_pattern_errors.len > 0 { return pg_rollback_errors(adapter, unique_pattern_errors); }
+
+    let index_name = str(name, "_data_idx");
+    let data_index_errors = pg_create_index_if_missing(
+        adapter,
+        index_name,
+        str("CREATE INDEX IF NOT EXISTS ", index_name, " ON ", name, " USING GIN(data)"),
+    );
+    if data_index_errors.len > 0 { return pg_rollback_errors(adapter, data_index_errors); }
+
+    let trigger_name = str(name, "__timestamp_changer");
+    var trigger_params = pg::Params { .. };
+    pg::param(trigger_params, trigger_name);
+    let trigger_count, trigger_found, trigger_query_errors = QInt(
+        adapter,
+        "SELECT COUNT(*) FROM pg_trigger WHERE tgname = $1",
+        trigger_params,
+    );
+    if trigger_query_errors.len > 0 { return pg_rollback_errors(adapter, trigger_query_errors); }
+    if !trigger_found {
+        let trigger_lookup_errors = pg::run() {
+            pg::fail(pg::SQLCLIENT_UNABLE_TO_ESTABLISH_SQLCONNECTION, "PostgreSQL trigger lookup returned no row");
+        };
+        return pg_rollback_errors(adapter, trigger_lookup_errors);
+    }
+    if trigger_count == 0 {
+        let _, drop_errors = Exec(adapter, str("DROP TRIGGER IF EXISTS ", trigger_name, " ON ", name));
+        if drop_errors.len > 0 { return pg_rollback_errors(adapter, drop_errors); }
+        let _, create_errors = Exec(
+            adapter,
+            str(
+                "CREATE TRIGGER ", trigger_name,
+                " BEFORE UPDATE ON ", name,
+                " FOR EACH ROW EXECUTE PROCEDURE timestamp_changer();",
+            ),
+        );
+        if create_errors.len > 0 { return pg_rollback_errors(adapter, create_errors); }
+    }
+
+    let _, log_errors = Exec(adapter, A::StringListAt(statements, 1));
+    if log_errors.len > 0 { return pg_rollback_errors(adapter, log_errors); }
+
+    let log_table = str("_log_", name);
+    let index_name = str(log_table, "__record_id__idx");
+    let record_index_errors = pg_create_index_if_missing(
+        adapter,
+        index_name,
+        str("CREATE INDEX IF NOT EXISTS ", index_name, " ON ", log_table, " (record_id);"),
+    );
+    if record_index_errors.len > 0 { return pg_rollback_errors(adapter, record_index_errors); }
+
+    let index_name = str(log_table, "__date__idx");
+    let date_index_errors = pg_create_index_if_missing(
+        adapter,
+        index_name,
+        str("CREATE INDEX IF NOT EXISTS ", index_name, " ON ", log_table, " (date);"),
+    );
+    if date_index_errors.len > 0 { return pg_rollback_errors(adapter, date_index_errors); }
+
+    let index_name = str(log_table, "__user_id__idx");
+    let user_index_errors = pg_create_index_if_missing(
+        adapter,
+        index_name,
+        str("CREATE INDEX IF NOT EXISTS ", index_name, " ON ", log_table, " (user_id);"),
+    );
+    if user_index_errors.len > 0 { return pg_rollback_errors(adapter, user_index_errors); }
+
+    return Commit(adapter);
+}
+
 // RenameBaseTableStatements returns the five DDL statements used to rename a
 // base table and its trigger, sequence, log table, and log sequence. Names are
 // trusted SQL identifiers, matching the Go helper and S::ZZ behavior.

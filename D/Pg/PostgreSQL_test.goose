@@ -17,6 +17,17 @@ import M from "../../M";
 import os;
 
 fn main() {
+    let base_table_sql = Pg::CreateBaseTableStatements("sample_records", "");
+    assert(A::StringListLen(base_table_sql) == 2);
+    assert(S::StartsWith(A::StringListAt(base_table_sql, 0), "CREATE TABLE IF NOT EXISTS sample_records ("));
+    assert(S::Contains(A::StringListAt(base_table_sql, 0), "unique_id VARCHAR(4096) UNIQUE"));
+    assert(S::Contains(A::StringListAt(base_table_sql, 0), "data JSONB"));
+    assert(S::StartsWith(A::StringListAt(base_table_sql, 1), "CREATE TABLE IF NOT EXISTS _log_sample_records ("));
+    assert(S::Contains(A::StringListAt(base_table_sql, 1), "REFERENCES sample_records(id) ON UPDATE CASCADE"));
+    assert(S::Contains(A::StringListAt(base_table_sql, 1), "REFERENCES users(id)"));
+    let custom_user_table_sql = Pg::CreateBaseTableStatements("sample_records", "account_users");
+    assert(S::Contains(A::StringListAt(custom_user_table_sql, 1), "REFERENCES account_users(id)"));
+
     let trigger_sql = Pg::InitTriggerSQL();
     assert(S::StartsWith(trigger_sql, "CREATE OR REPLACE FUNCTION timestamp_changer() RETURNS trigger AS $$"));
     assert(S::Contains(trigger_sql, "IF (OLD.unique_id <> NEW.unique_id) THEN"));

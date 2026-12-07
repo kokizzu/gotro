@@ -408,6 +408,12 @@ fn main() {
     assert(failed_rename_errors.len > 0 && !Pg::InTransaction(adapter));
     let trigger_errors = Pg::InitTrigger(adapter);
     assert(trigger_errors.len == 0 && !Pg::InTransaction(adapter));
+    let base_table_errors = Pg::CreateBaseTable(adapter, "sample_records", "");
+    assert(base_table_errors.len == 0 && !Pg::InTransaction(adapter));
+    let repeated_base_table_errors = Pg::CreateBaseTable(adapter, "sample_records", "");
+    assert(repeated_base_table_errors.len == 0 && !Pg::InTransaction(adapter));
+    let failed_base_table_errors = Pg::CreateBaseTable(adapter, "rollback_records", "");
+    assert(failed_base_table_errors.len > 0 && !Pg::InTransaction(adapter));
 
     let exec_count, exec_errors = Pg::Exec(adapter, sql, params);
     assert(exec_errors.len == 0 && exec_count == 1);
