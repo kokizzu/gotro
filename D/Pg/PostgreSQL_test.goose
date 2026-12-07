@@ -207,6 +207,14 @@ fn main() {
     let _, bound_str_count_ok, bound_str_count_errors = Pg::QStrCountMap(adapter, "SELECT $1::text", count_str_params, bound_str_count_storage);
     assert(!int_count_ok && int_count_errors.len > 0 && !str_count_ok && str_count_errors.len > 0);
     assert(!bound_int_count_ok && bound_int_count_errors.len > 0 && !bound_str_count_ok && bound_str_count_errors.len > 0);
+    let _, int_set_ok, int_set_errors = Pg::QIntBoolMap(adapter, "SELECT 1");
+    var str_set_storage: u8[>..] = [];
+    let _, str_set_ok, str_set_errors = Pg::QStrBoolMap(adapter, "SELECT 'one'", str_set_storage);
+    let _, bound_int_set_ok, bound_int_set_errors = Pg::QIntBoolMap(adapter, "SELECT $1::bigint", count_int_params);
+    var bound_str_set_storage: u8[>..] = [];
+    let _, bound_str_set_ok, bound_str_set_errors = Pg::QStrBoolMap(adapter, "SELECT $1::text", count_str_params, bound_str_set_storage);
+    assert(!int_set_ok && int_set_errors.len > 0 && !str_set_ok && str_set_errors.len > 0);
+    assert(!bound_int_set_ok && bound_int_set_errors.len > 0 && !bound_str_set_ok && bound_str_set_errors.len > 0);
     let sequence_errors = Pg::FixSerialSequence(adapter, "items");
     assert(sequence_errors.len > 0);
 

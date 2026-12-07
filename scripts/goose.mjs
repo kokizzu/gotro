@@ -1365,6 +1365,12 @@ async function runPostgresIntegration() {
     ['SELECT value FROM text_count_samples ORDER BY value', {
       name: 'value', oid: 25, size: -1, rows: [['alpha'], ['alpha'], ['beta'], ['beta']],
     }],
+    ['SELECT value FROM int_set_null_samples ORDER BY position', {
+      name: 'value', oid: 20, size: 8, rows: [['17'], [null]],
+    }],
+    ['SELECT value FROM string_set_null_samples ORDER BY position', {
+      name: 'value', oid: 25, size: -1, rows: [['alpha'], [null]],
+    }],
   ]);
   const scalarRowDescription = (scalar) => {
     const columns = scalar.columns ?? [scalar];
@@ -1637,11 +1643,11 @@ async function runPostgresIntegration() {
   }
   if (status !== 0
       || counts.startup !== 1
-      || counts.parse !== 32
-      || counts.bind !== 48
-      || counts.describe !== 48
-      || counts.execute !== 48
-      || counts.sync !== 48
+      || counts.parse !== 34
+      || counts.bind !== 58
+      || counts.describe !== 58
+      || counts.execute !== 58
+      || counts.sync !== 58
       || tlsCounts.sslRequest !== 1
       || tlsCounts.handshake < 1
       || tlsCounts.startup !== 1

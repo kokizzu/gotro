@@ -376,6 +376,8 @@ column across all rows. They have SQL-only and parameterized overloads, return
 explicit validity and query errors, and retain Go's zero-value count key when
 a row is NULL or invalid. `QStrCountMap` writes copied keys into caller-owned
 storage, which must outlive the returned map.
+`Pg::QIntBoolMap` and `Pg::QStrBoolMap` build typed sets from a one-column
+query with the same validity and storage rules.
 `Pg::FixSerialSequence` resets a trusted `<table>_id_seq` to `MAX(id)+1` in a
 transaction and returns driver errors instead of using Go's panic/log side
 effects.

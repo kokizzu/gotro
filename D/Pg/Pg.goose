@@ -473,7 +473,7 @@ fn QIntCountMap(adapter: Adapter&, sql: const u8[:], params: const pg::Params&) 
     return values, valid && errors.len == 0, errors;
 }
 
-fn count_map_copy_key(key: const u8[:], backing: u8[>..]&) -> const u8[:] {
+fn copy_pg_map_key(key: const u8[:], backing: u8[>..]&) -> const u8[:] {
     let start = backing.len;
     for byte in key { backing.push(byte); }
     return backing[start..backing.len];
@@ -488,7 +488,7 @@ fn QStrCountMap(adapter: Adapter&, sql: const u8[:], key_storage: u8[>..]&) -> d
     var valid = true;
     let _, errors = Query(adapter, sql) { row =>
         if FieldCount(row) == 1 && !IsNull(row, 0) {
-            let key = count_map_copy_key(Text(row, 0), key_storage);
+            let key = copy_pg_map_key(Text(row, 0), key_storage);
             values.insert(key, M::GetOr(values, key, 0) + 1);
         } else {
             let key: const u8[:] = "";
@@ -504,13 +504,84 @@ fn QStrCountMap(adapter: Adapter&, sql: const u8[:], params: const pg::Params&, 
     var valid = true;
     let _, errors = Query(adapter, sql, params) { row =>
         if FieldCount(row) == 1 && !IsNull(row, 0) {
-            let key = count_map_copy_key(Text(row, 0), key_storage);
+            let key = copy_pg_map_key(Text(row, 0), key_storage);
             values.insert(key, M::GetOr(values, key, 0) + 1);
         } else {
             let key: const u8[:] = "";
             values.insert(key, M::GetOr(values, key, 0) + 1);
             valid = false;
         }
+    };
+    return values, valid && errors.len == 0, errors;
+}
+
+// QIntBoolMap returns every integer from the first and only column as a set.
+// Like Go's loop, a scan failure reuses the preceding key and makes validity
+// false; the initial key is zero.
+fn QIntBoolMap(adapter: Adapter&, sql: const u8[:]) -> dictionary<i64, bool>, bool, pg::Error[] {
+    var values = dictionary<i64, bool> {};
+    var key: i64 = 0;
+    var valid = true;
+    let _, errors = Query(adapter, sql) { row =>
+        let value, value_ok = Int64(row, 0);
+        if FieldCount(row) == 1 && value_ok { key = value; }
+        else { valid = false; }
+        values.insert(key, true);
+    };
+    return values, valid && errors.len == 0, errors;
+}
+
+fn QIntBoolMap(adapter: Adapter&, sql: const u8[:], params: const pg::Params&) -> dictionary<i64, bool>, bool, pg::Error[] {
+    var values = dictionary<i64, bool> {};
+    var key: i64 = 0;
+    var valid = true;
+    let _, errors = Query(adapter, sql, params) { row =>
+        let value, value_ok = Int64(row, 0);
+        if FieldCount(row) == 1 && value_ok { key = value; }
+        else { valid = false; }
+        values.insert(key, true);
+    };
+    return values, valid && errors.len == 0, errors;
+}
+
+// QStrBoolMap returns every string from the first and only column as a set.
+// String keys are copied into caller-owned key_storage, which must outlive the
+// returned map. Like Go's loop, scan failures reuse the preceding key; the
+// initial key is empty, and validity reports the failure.
+fn QStrBoolMap(adapter: Adapter&, sql: const u8[:], key_storage: u8[>..]&) -> dictionary<const u8[:], bool>, bool, pg::Error[] {
+    var values = dictionary<const u8[:], bool> {};
+    var key_start = key_storage.len;
+    var key_end = key_start;
+    var valid = true;
+    let _, errors = Query(adapter, sql) { row =>
+        if FieldCount(row) == 1 && !IsNull(row, 0) {
+            key_start = key_storage.len;
+            let _ = copy_pg_map_key(Text(row, 0), key_storage);
+            key_end = key_storage.len;
+        } else {
+            valid = false;
+        }
+        let key = key_storage[key_start..key_end];
+        values.insert(key, true);
+    };
+    return values, valid && errors.len == 0, errors;
+}
+
+fn QStrBoolMap(adapter: Adapter&, sql: const u8[:], params: const pg::Params&, key_storage: u8[>..]&) -> dictionary<const u8[:], bool>, bool, pg::Error[] {
+    var values = dictionary<const u8[:], bool> {};
+    var key_start = key_storage.len;
+    var key_end = key_start;
+    var valid = true;
+    let _, errors = Query(adapter, sql, params) { row =>
+        if FieldCount(row) == 1 && !IsNull(row, 0) {
+            key_start = key_storage.len;
+            let _ = copy_pg_map_key(Text(row, 0), key_storage);
+            key_end = key_storage.len;
+        } else {
+            valid = false;
+        }
+        let key = key_storage[key_start..key_end];
+        values.insert(key, true);
     };
     return values, valid && errors.len == 0, errors;
 }

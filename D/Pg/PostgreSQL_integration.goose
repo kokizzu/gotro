@@ -224,6 +224,19 @@ fn main() {
     let no_int_counts, no_int_counts_ok, no_int_counts_errors = Pg::QIntCountMap(adapter, "SELECT 42::bigint WHERE FALSE");
     assert(no_int_counts_errors.len == 0 && no_int_counts_ok && M::SortedKeys(no_int_counts).len == 0);
 
+    let int_set, int_set_ok, int_set_errors = Pg::QIntBoolMap(adapter, "SELECT value FROM int_samples ORDER BY value");
+    assert(int_set_errors.len == 0 && int_set_ok && M::SortedKeys(int_set).len == 3);
+    assert(M::GetOr(int_set, -3, false) && M::GetOr(int_set, 0, false) && M::GetOr(int_set, 17, false));
+    let bound_int_set, bound_int_set_ok, bound_int_set_errors = Pg::QIntBoolMap(adapter, "SELECT $1::bigint", q_int_params);
+    assert(bound_int_set_errors.len == 0 && bound_int_set_ok && M::GetOr(bound_int_set, 73, false));
+    let null_int_set, null_int_set_ok, null_int_set_errors = Pg::QIntBoolMap(adapter, "SELECT NULL::bigint");
+    assert(null_int_set_errors.len == 0 && !null_int_set_ok && M::GetOr(null_int_set, 0, false));
+    let int_set_after_null, int_set_after_null_ok, int_set_after_null_errors = Pg::QIntBoolMap(adapter, "SELECT value FROM int_set_null_samples ORDER BY position");
+    assert(int_set_after_null_errors.len == 0 && !int_set_after_null_ok && M::SortedKeys(int_set_after_null).len == 1);
+    assert(M::GetOr(int_set_after_null, 17, false) && !M::GetOr(int_set_after_null, 0, false));
+    let no_int_set, no_int_set_ok, no_int_set_errors = Pg::QIntBoolMap(adapter, "SELECT 42::bigint WHERE FALSE");
+    assert(no_int_set_errors.len == 0 && no_int_set_ok && M::SortedKeys(no_int_set).len == 0);
+
     let string_values, string_values_ok, string_values_errors = Pg::QStrArr(adapter, "SELECT $1::text", q_str_params);
     assert(string_values_errors.len == 0 && string_values_ok && A::StringListLen(string_values) == 1);
     assert(A::StringListAt(string_values, 0) == "owned result");
@@ -245,6 +258,25 @@ fn main() {
     var no_string_count_storage: u8[>..] = [];
     let no_string_counts, no_string_counts_ok, no_string_counts_errors = Pg::QStrCountMap(adapter, "SELECT NULL::text WHERE FALSE", no_string_count_storage);
     assert(no_string_count_storage.len == 0 && no_string_counts_errors.len == 0 && no_string_counts_ok && M::SortedKeys(no_string_counts).len == 0);
+
+    var string_set_storage: u8[>..] = [];
+    let string_set, string_set_ok, string_set_errors = Pg::QStrBoolMap(adapter, "SELECT value FROM text_samples ORDER BY value", string_set_storage);
+    assert(string_set_errors.len == 0 && string_set_ok && string_set_storage.len > 0 && M::SortedKeys(string_set).len == 2);
+    assert(M::GetOr(string_set, "alpha", false) && M::GetOr(string_set, "beta", false));
+    var bound_string_set_storage: u8[>..] = [];
+    let bound_string_set, bound_string_set_ok, bound_string_set_errors = Pg::QStrBoolMap(adapter, "SELECT $1::text", q_str_params, bound_string_set_storage);
+    assert(bound_string_set_errors.len == 0 && bound_string_set_ok && bound_string_set_storage.len == 12);
+    assert(M::GetOr(bound_string_set, "owned result", false));
+    var null_string_set_storage: u8[>..] = [];
+    let null_string_set, null_string_set_ok, null_string_set_errors = Pg::QStrBoolMap(adapter, "SELECT NULL::text", null_string_set_storage);
+    assert(null_string_set_errors.len == 0 && !null_string_set_ok && M::GetOr(null_string_set, "", false));
+    var string_set_after_null_storage: u8[>..] = [];
+    let string_set_after_null, string_set_after_null_ok, string_set_after_null_errors = Pg::QStrBoolMap(adapter, "SELECT value FROM string_set_null_samples ORDER BY position", string_set_after_null_storage);
+    assert(string_set_after_null_errors.len == 0 && !string_set_after_null_ok && M::SortedKeys(string_set_after_null).len == 1);
+    assert(M::GetOr(string_set_after_null, "alpha", false) && !M::GetOr(string_set_after_null, "", false));
+    var no_string_set_storage: u8[>..] = [];
+    let no_string_set, no_string_set_ok, no_string_set_errors = Pg::QStrBoolMap(adapter, "SELECT NULL::text WHERE FALSE", no_string_set_storage);
+    assert(no_string_set_errors.len == 0 && no_string_set_ok && M::SortedKeys(no_string_set).len == 0);
     let null_string_values, null_string_values_ok, null_string_values_errors = Pg::QStrArr(adapter, "SELECT NULL::text");
     assert(null_string_values_errors.len == 0 && !null_string_values_ok && A::StringListLen(null_string_values) == 1);
     assert(A::StringListAt(null_string_values, 0) == "");
