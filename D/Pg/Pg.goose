@@ -325,6 +325,143 @@ fn InitTrigger(adapter: Adapter&) -> pg::Error[] {
     return Commit(adapter);
 }
 
+// InitFunctionsStatements returns the shared SQL helpers installed by Go InitFunctions.
+// Each statement is separate because PostgreSQL's extended query protocol
+// rejects a prepared statement containing multiple SQL commands.
+fn InitFunctionsStatements() -> A::StringList {
+    var statements = A::NewStringList();
+    A::StringListPush(statements, str(
+        "CREATE OR REPLACE FUNCTION jsonb_merge(JSONB, JSONB)\n",
+        "RETURNS JSONB AS $$\n",
+        "WITH json_union AS (\n",
+        "SELECT * FROM JSONB_EACH($1)\n",
+        "UNION ALL\n",
+        "SELECT * FROM JSONB_EACH($2)\n",
+        ") SELECT JSON_OBJECT_AGG(key, value)::JSONB\n",
+        "FROM json_union\n",
+        "WHERE key NOT IN (SELECT key FROM json_union WHERE value ='null');\n",
+        "$$ LANGUAGE SQL;",
+    ));
+    A::StringListPush(statements, str(
+        "CREATE OR REPLACE FUNCTION eng_num(num INT) RETURNS TEXT AS $$\n",
+        "BEGIN\n",
+        "RETURN CASE num % 10\n",
+        "WHEN 1 THEN num || 'st'\n",
+        "WHEN 2 THEN num || 'nd'\n",
+        "WHEN 3 THEN num || 'rd'\n",
+        "ELSE num || 'th'\n",
+        "END;\n",
+        "END\n",
+        "$$ LANGUAGE plpgsql;",
+    ));
+    A::StringListPush(statements, str(
+        "CREATE OR REPLACE FUNCTION alnum_str(str TEXT) RETURNS TEXT AS $$\n",
+        "BEGIN\n",
+        "RETURN CASE\n",
+        "WHEN str IS NULL THEN ''\n",
+        "ELSE LOWER(REGEXP_REPLACE(str,'[^A-Za-z0-9]','','g'))\n",
+        "END;\n",
+        "END\n",
+        "$$ LANGUAGE plpgsql;",
+    ));
+    A::StringListPush(statements, str(
+        "CREATE OR REPLACE FUNCTION trim_dates(str TEXT) RETURNS TEXT AS $$\n",
+        "BEGIN\n",
+        "RETURN CASE WHEN (str IS NULL)\n",
+        "OR str = '' OR TRIM(BOTH FROM str) = ''\n",
+        "OR str = '0001-01-01T00:00:00Z' OR str = '0001-01-01' OR str = '0000-01-01'\n",
+        "THEN NULL\n",
+        "ELSE str\n",
+        "END;\n",
+        "END\n",
+        "$$ LANGUAGE plpgsql;",
+    ));
+    A::StringListPush(statements, str(
+        "CREATE OR REPLACE FUNCTION trim_date(str TEXT) RETURNS TEXT AS $$\n",
+        "BEGIN\n",
+        "RETURN CASE WHEN (str IS NULL)\n",
+        "OR str = '' OR TRIM(BOTH FROM str) = ''\n",
+        "OR str = '0001-01-01T00:00:00Z' OR str = '0001-01-01' OR str = '0000-01-01'\n",
+        "THEN NULL\n",
+        "ELSE LEFT(TRIM(BOTH FROM str),10)\n",
+        "END;\n",
+        "END\n",
+        "$$ LANGUAGE plpgsql;",
+    ));
+    A::StringListPush(statements, str(
+        "CREATE OR REPLACE FUNCTION yymm_date(str TEXT) RETURNS TEXT AS $$\n",
+        "BEGIN\n",
+        "RETURN CASE WHEN (str IS NULL)\n",
+        "OR str = '' OR TRIM(BOTH FROM str) = ''\n",
+        "OR str = '0001-01-01T00:00:00Z' OR str = '0001-01-01' OR str = '0000-01-01'\n",
+        "THEN NULL\n",
+        "ELSE LEFT(TRIM(BOTH FROM str),7)\n",
+        "END;\n",
+        "END\n",
+        "$$ LANGUAGE plpgsql;",
+    ));
+    A::StringListPush(statements, str(
+        "CREATE OR REPLACE FUNCTION distance(lat1 float, long1 float, lat2 float, long2 float) RETURNS float AS $$\n",
+        "DECLARE\n",
+        "    p FLOAT = 0.017453292519943295;\n",
+        "    d FLOAT;\n",
+        "BEGIN\n",
+        "    d = 12742 * asin(sqrt((0.5 - COS((lat2 - (lat1)) * p)/2 + COS(lat1 * p) * COS(lat2 * p) *\n",
+        "        (1 - COS((long2 - (long1)) * p))/2 )));\n",
+        "    RETURN d;\n",
+        "END\n",
+        "$$ LANGUAGE plpgsql;",
+    ));
+    A::StringListPush(statements, str(
+        "CREATE OR REPLACE FUNCTION emails_join(data JSONB) RETURNS TEXT AS $$\n",
+        "DECLARE\n",
+        "    emails TEXT;\n",
+        "BEGIN\n",
+        "    emails = ARRAY_TO_STRING(ARRAY[\n",
+        "        ARRAY[\n",
+        "            (CASE WHEN data->>'gmail' = '' THEN NULL ELSE data->>'gmail' END),\n",
+        "            (CASE WHEN data->>'yahoo' = '' THEN NULL ELSE data->>'yahoo' END),\n",
+        "            (CASE WHEN data->>'email' = '' THEN NULL ELSE data->>'email' END),\n",
+        "            (CASE WHEN data->>'outlook' = '' THEN NULL ELSE data->>'outlook' END),\n",
+        "            (CASE WHEN data->>'office_mail' = '' THEN NULL ELSE data->>'office_mail' END)\n",
+        "        ]\n",
+        "    ],', ');\n",
+        "    RETURN emails;\n",
+        "END\n",
+        "$$ LANGUAGE plpgsql;",
+    ));
+    A::StringListPush(statements, str(
+        "CREATE OR REPLACE FUNCTION is_num(text) RETURNS BOOLEAN AS $$\n",
+        "DECLARE x NUMERIC;\n",
+        "BEGIN\n",
+        "    x = $1::NUMERIC;\n",
+        "    RETURN TRUE;\n",
+        "EXCEPTION WHEN others THEN\n",
+        "    RETURN FALSE;\n",
+        "END;\n",
+        "$$\n",
+        "STRICT\n",
+        "LANGUAGE plpgsql IMMUTABLE;",
+    ));
+    return statements;
+}
+
+// InitFunctions installs the shared trigger and SQL helper functions. As in
+// the Go helper, trigger creation and SQL_FUNCTIONS use separate transactions.
+fn InitFunctions(adapter: Adapter&) -> pg::Error[] {
+    let trigger_errors = InitTrigger(adapter);
+    if trigger_errors.len > 0 { return copy(trigger_errors); }
+
+    let begin_errors = Begin(adapter);
+    if begin_errors.len > 0 { return begin_errors; }
+    let statements = InitFunctionsStatements();
+    for index in A::StringListLen(statements) {
+        let _, function_errors = Exec(adapter, A::StringListAt(statements, index));
+        if function_errors.len > 0 { return pg_rollback_errors(adapter, function_errors); }
+    }
+    return Commit(adapter);
+}
+
 // CreateBaseTableStatements returns the base and audit-log table DDL. Table
 // names are trusted SQL identifiers, matching the Go RDBMS helper.
 fn CreateBaseTableStatements(name: const u8[:], users_table: const u8[:]) -> A::StringList {

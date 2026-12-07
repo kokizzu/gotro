@@ -419,6 +419,10 @@ transaction and returns driver errors instead of using Go's panic/log side
 effects.
 `Pg::InitTrigger` installs the shared `timestamp_changer` PL/pgSQL audit
 function in a transaction using the Go implementation's trigger logic.
+`Pg::InitFunctions` installs the trigger plus the shared JSON, date, string,
+distance, email, and numeric SQL helpers. The nine helpers execute as separate
+prepared statements inside one transaction; `Pg::InitFunctionsStatements`
+exposes them for inspection.
 `Pg::CreateBaseTable` creates the standard JSONB record and audit-log tables,
 ensures their indexes and update trigger, and rolls back on driver errors. An
 empty users-table argument defaults to `users`; install the shared trigger

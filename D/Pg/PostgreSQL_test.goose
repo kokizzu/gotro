@@ -28,6 +28,24 @@ fn main() {
     let custom_user_table_sql = Pg::CreateBaseTableStatements("sample_records", "account_users");
     assert(S::Contains(A::StringListAt(custom_user_table_sql, 1), "REFERENCES account_users(id)"));
 
+    let functions_sql = Pg::InitFunctionsStatements();
+    assert(A::StringListLen(functions_sql) == 9);
+    assert(S::Contains(A::StringListAt(functions_sql, 0), "CREATE OR REPLACE FUNCTION jsonb_merge(JSONB, JSONB)"));
+    assert(S::Contains(A::StringListAt(functions_sql, 1), "CREATE OR REPLACE FUNCTION eng_num(num INT)"));
+    assert(S::Contains(A::StringListAt(functions_sql, 2), "CREATE OR REPLACE FUNCTION alnum_str(str TEXT)"));
+    assert(S::Contains(A::StringListAt(functions_sql, 3), "CREATE OR REPLACE FUNCTION trim_dates(str TEXT)"));
+    assert(S::Contains(A::StringListAt(functions_sql, 4), "CREATE OR REPLACE FUNCTION trim_date(str TEXT)"));
+    assert(S::Contains(A::StringListAt(functions_sql, 5), "CREATE OR REPLACE FUNCTION yymm_date(str TEXT)"));
+    assert(S::Contains(A::StringListAt(functions_sql, 6), "CREATE OR REPLACE FUNCTION distance(lat1 float, long1 float, lat2 float, long2 float)"));
+    assert(S::Contains(A::StringListAt(functions_sql, 7), "CREATE OR REPLACE FUNCTION emails_join(data JSONB)"));
+    assert(S::Contains(A::StringListAt(functions_sql, 8), "CREATE OR REPLACE FUNCTION is_num(text)"));
+    assert(S::Contains(A::StringListAt(functions_sql, 0), "WHERE key NOT IN (SELECT key FROM json_union WHERE value ='null')"));
+    assert(S::Contains(A::StringListAt(functions_sql, 2), "REGEXP_REPLACE(str,'[^A-Za-z0-9]','','g')"));
+    assert(S::Contains(A::StringListAt(functions_sql, 3), "0001-01-01T00:00:00Z"));
+    assert(S::Contains(A::StringListAt(functions_sql, 6), "12742 * asin(sqrt"));
+    assert(S::Contains(A::StringListAt(functions_sql, 7), "data->>'office_mail'"));
+    assert(S::Contains(A::StringListAt(functions_sql, 8), "EXCEPTION WHEN others THEN"));
+
     let trigger_sql = Pg::InitTriggerSQL();
     assert(S::StartsWith(trigger_sql, "CREATE OR REPLACE FUNCTION timestamp_changer() RETURNS trigger AS $$"));
     assert(S::Contains(trigger_sql, "IF (OLD.unique_id <> NEW.unique_id) THEN"));

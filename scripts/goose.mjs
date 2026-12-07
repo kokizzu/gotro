@@ -1388,6 +1388,18 @@ async function runPostgresIntegration() {
   const isInitTrigger = (query) => query.startsWith(initTriggerPrefix)
     && query.includes("IF (OLD.data <> NEW.data) THEN")
     && query.endsWith('END; $$ LANGUAGE plpgsql;');
+  const initFunctionPrefixes = [
+    'CREATE OR REPLACE FUNCTION jsonb_merge(JSONB, JSONB)',
+    'CREATE OR REPLACE FUNCTION eng_num(num INT)',
+    'CREATE OR REPLACE FUNCTION alnum_str(str TEXT)',
+    'CREATE OR REPLACE FUNCTION trim_dates(str TEXT)',
+    'CREATE OR REPLACE FUNCTION trim_date(str TEXT)',
+    'CREATE OR REPLACE FUNCTION yymm_date(str TEXT)',
+    'CREATE OR REPLACE FUNCTION distance(lat1 float, long1 float, lat2 float, long2 float)',
+    'CREATE OR REPLACE FUNCTION emails_join(data JSONB)',
+    'CREATE OR REPLACE FUNCTION is_num(text)',
+  ];
+  const isInitFunction = (query) => initFunctionPrefixes.some((prefix) => query.startsWith(prefix));
   const baseIndexCountQuery = 'SELECT COUNT(*) FROM pg_indexes WHERE indexname = $1';
   const baseTriggerCountQuery = 'SELECT COUNT(*) FROM pg_trigger WHERE tgname = $1';
   const baseIndexNames = [
@@ -1690,6 +1702,7 @@ async function runPostgresIntegration() {
               && !tupleQueries.has(currentQuery)
               && !multiRowQueries.has(currentQuery)
               && !isInitTrigger(currentQuery)
+              && !isInitFunction(currentQuery)
               && baseTableDdlTag(currentQuery) === null
               && !renameQueries.has(currentQuery)
               && currentQuery !== sequenceAlter
@@ -1737,6 +1750,7 @@ async function runPostgresIntegration() {
           const multiRows = multiRowQueries.get(currentQuery);
           socket.write(['BEGIN', 'COMMIT', 'ROLLBACK', sequenceAlter].includes(currentQuery)
             || isInitTrigger(currentQuery)
+            || isInitFunction(currentQuery)
             || baseTableDdlTag(currentQuery) !== null
             || renameQueries.has(currentQuery)
             ? message('n')
@@ -1758,6 +1772,8 @@ async function runPostgresIntegration() {
           } else if (currentQuery === sequenceAlter) {
             socket.write(message('C', Buffer.from('ALTER SEQUENCE\0')));
           } else if (isInitTrigger(currentQuery)) {
+            socket.write(message('C', Buffer.from('CREATE FUNCTION\0')));
+          } else if (isInitFunction(currentQuery)) {
             socket.write(message('C', Buffer.from('CREATE FUNCTION\0')));
           } else if (renameQueries.has(currentQuery)) {
             socket.write(message('C', Buffer.from(`${renameQueries.get(currentQuery)}\0`)));
@@ -2002,11 +2018,11 @@ async function runPostgresIntegration() {
       || counts.startup !== 3
       || counts.sslRequest !== 2
       || counts.sslRefusal !== 2
-      || counts.parse !== 73
-      || counts.bind !== 133
-      || counts.describe !== 133
-      || counts.execute !== 133
-      || counts.sync !== 133
+      || counts.parse !== 98
+      || counts.bind !== 144
+      || counts.describe !== 144
+      || counts.execute !== 144
+      || counts.sync !== 144
       || tlsCounts.sslRequest !== 2
       || tlsCounts.handshake < 2
       || tlsCounts.startup !== 2
