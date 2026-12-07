@@ -1302,6 +1302,10 @@ async function runPostgresIntegration() {
     ['SELECT $1::float8', { name: 'value', oid: 701, size: 8, values: ['1.25'], bind: ['1.25'] }],
     ['SELECT $1::boolean', { name: 'value', oid: 16, size: 1, values: ['t'], bind: ['true', 't'] }],
     ['SELECT $1::text', { name: 'value', oid: 25, size: -1, values: ['owned result'], bind: ['owned result'] }],
+    ["SELECT '[1,2,-3]'::text", { name: 'value', oid: 25, size: -1, values: ['[1,2,-3]'] }],
+    ['SELECT $1::text AS json_values', { name: 'json_values', oid: 25, size: -1, values: ['[4,5]'], bind: ['[4,5]'] }],
+    ["SELECT '[1,]'::text", { name: 'value', oid: 25, size: -1, values: ['[1,]'] }],
+    ["SELECT '[7]'::text WHERE FALSE", { name: 'value', oid: 25, size: -1, values: null }],
     ['SELECT NULL::text', { name: 'value', oid: 25, size: -1, values: [null] }],
     [sequenceSelect, { name: 'value', oid: 20, size: 8, values: ['43'] }],
   ]);
@@ -1567,11 +1571,11 @@ async function runPostgresIntegration() {
   }
   if (status !== 0
       || counts.startup !== 1
-      || counts.parse !== 16
-      || counts.bind !== 26
-      || counts.describe !== 26
-      || counts.execute !== 26
-      || counts.sync !== 26
+      || counts.parse !== 20
+      || counts.bind !== 31
+      || counts.describe !== 31
+      || counts.execute !== 31
+      || counts.sync !== 31
       || tlsCounts.sslRequest !== 1
       || tlsCounts.handshake < 1
       || tlsCounts.startup !== 1

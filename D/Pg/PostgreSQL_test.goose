@@ -1,10 +1,13 @@
 import std;
 import A from "../../A";
+import B from "../../B";
 import dictionary;
 import F from "../../F";
+import I from "../../I";
 import L from "../../L";
 import S from "../../S";
 import T from "../../T";
+import X from "../../X";
 import hash from "github.com/kaitk/goose-hash@v0.0.4";
 import http from "github.com/kaitk/goose-http@v0.5.10";
 import pg from "github.com/kaitk/goose-postgres@v0.0.10";
@@ -14,6 +17,16 @@ import M from "../../M";
 import os;
 
 fn main() {
+    let parsed_json_ints, parsed_json_ints_ok = Pg::JsonIntArrayText("[1,-2,3.9,\"4\",true,false,null]");
+    assert(parsed_json_ints_ok && parsed_json_ints.len == 7);
+    assert(parsed_json_ints[0] == 1 && parsed_json_ints[1] == -2 && parsed_json_ints[2] == 3);
+    assert(parsed_json_ints[3] == 4 && parsed_json_ints[4] == 1 && parsed_json_ints[5] == 0 && parsed_json_ints[6] == 0);
+    let empty_json_ints, empty_json_ints_ok = Pg::JsonIntArrayText("[]");
+    assert(empty_json_ints_ok && empty_json_ints.len == 0);
+    let _, non_array_json_ints_ok = Pg::JsonIntArrayText("{\"value\":1}");
+    let _, malformed_json_ints_ok = Pg::JsonIntArrayText("[1,]");
+    assert(!non_array_json_ints_ok && !malformed_json_ints_ok);
+
     let config, valid = pg::parse_url("postgres://gotro:secret@127.0.0.1:5432/gotro?sslmode=disable");
     assert(valid);
     assert(config.host == "127.0.0.1");
@@ -157,8 +170,14 @@ fn main() {
 
     let _, int_array_ok, int_array_errors = Pg::QIntArr(adapter, "SELECT 1");
     let _, string_array_ok, string_array_errors = Pg::QStrArr(adapter, "SELECT 'one'");
+    let _, json_int_array_ok, json_int_array_errors = Pg::QJsonIntArr(adapter, "SELECT '[1,2]'");
+    var json_int_params = pg::Params { .. };
+    pg::param(json_int_params, "[1,2]");
+    let _, bound_json_int_array_ok, bound_json_int_array_errors = Pg::QJsonIntArr(adapter, "SELECT $1::text", json_int_params);
     assert(!int_array_ok && int_array_errors.len > 0);
     assert(!string_array_ok && string_array_errors.len > 0);
+    assert(!json_int_array_ok && json_int_array_errors.len > 0);
+    assert(!bound_json_int_array_ok && bound_json_int_array_errors.len > 0);
     let sequence_errors = Pg::FixSerialSequence(adapter, "items");
     assert(sequence_errors.len > 0);
 

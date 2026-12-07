@@ -4,6 +4,7 @@ import A from "../../A";
 import F from "../../F";
 import M from "../../M";
 import T from "../../T";
+import X from "../../X";
 import hash from "github.com/kaitk/goose-hash@v0.0.4";
 import http from "github.com/kaitk/goose-http@v0.5.10";
 import pg from "github.com/kaitk/goose-postgres@v0.0.10";
@@ -443,6 +444,71 @@ fn QStrArr(adapter: Adapter&, sql: const u8[:], params: const pg::Params&) -> A:
         } else { A::StringListPush(values, Text(row, 0)); }
     };
     return values, valid && errors.len == 0, errors;
+}
+
+fn JsonIntArrayText(text: const u8[:]) -> i64[>..], bool {
+    var values: i64[>..] = [];
+    var tree = S::JsonTree { .. };
+    if !S::JsonParseTree(tree, text) { return values, false; }
+    let root = S::JsonTreeRoot(tree);
+    if S::JsonTreeKind(root) != S::JSON_KIND_ARRAY { return values, false; }
+
+    S::JsonTreeEach(root) { item =>
+        var value: i64 = 0;
+        match S::JsonTreeKind(item) {
+            S::JSON_KIND_INT => {
+                let parsed, ok = S::JsonTreeAsInt(item);
+                if ok { value = X::ToI(parsed); }
+            },
+            S::JSON_KIND_NUMBER => {
+                let parsed, ok = S::JsonTreeAsFloat(item);
+                if ok { value = X::ToI(parsed); }
+            },
+            S::JSON_KIND_STRING => {
+                let parsed, ok = S::JsonTreeAsString(item);
+                if ok { value = X::ToI(parsed); }
+            },
+            S::JSON_KIND_BOOL => {
+                let parsed, ok = S::JsonTreeAsBool(item);
+                if ok { value = X::ToI(parsed); }
+            },
+            _ => {},
+        }
+        values.push(value);
+    };
+    return values, true;
+}
+
+// QJsonIntArr reads the first column of the first row as a JSON integer array.
+// It returns an empty array and false for missing, NULL, or invalid JSON data.
+fn QJsonIntArr(adapter: Adapter&, sql: const u8[:]) -> i64[>..], bool, pg::Error[] {
+    var values: i64[>..] = [];
+    var seen = false;
+    var valid = false;
+    let _, errors = Query(adapter, sql) { row =>
+        if !seen {
+            seen = true;
+            if !IsNull(row, 0) {
+                values, valid = JsonIntArrayText(Text(row, 0));
+            }
+        }
+    };
+    return values, seen && valid && errors.len == 0, errors;
+}
+
+fn QJsonIntArr(adapter: Adapter&, sql: const u8[:], params: const pg::Params&) -> i64[>..], bool, pg::Error[] {
+    var values: i64[>..] = [];
+    var seen = false;
+    var valid = false;
+    let _, errors = Query(adapter, sql, params) { row =>
+        if !seen {
+            seen = true;
+            if !IsNull(row, 0) {
+                values, valid = JsonIntArrayText(Text(row, 0));
+            }
+        }
+    };
+    return values, seen && valid && errors.len == 0, errors;
 }
 
 fn Exec(adapter: Adapter&, sql: const u8[:]) -> i64, pg::Error[] {

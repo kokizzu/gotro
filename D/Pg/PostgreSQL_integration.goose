@@ -1,9 +1,12 @@
 import std;
 import A from "../../A";
+import B from "../../B";
 import F from "../../F";
+import I from "../../I";
 import L from "../../L";
 import S from "../../S";
 import T from "../../T";
+import X from "../../X";
 import hash from "github.com/kaitk/goose-hash@v0.0.4";
 import http from "github.com/kaitk/goose-http@v0.5.10";
 import pg from "github.com/kaitk/goose-postgres@v0.0.10";
@@ -220,6 +223,21 @@ fn main() {
     let null_string_values, null_string_values_ok, null_string_values_errors = Pg::QStrArr(adapter, "SELECT NULL::text");
     assert(null_string_values_errors.len == 0 && !null_string_values_ok && A::StringListLen(null_string_values) == 1);
     assert(A::StringListAt(null_string_values, 0) == "");
+
+    let json_int_values, json_int_values_ok, json_int_values_errors = Pg::QJsonIntArr(adapter, "SELECT '[1,2,-3]'::text");
+    assert(json_int_values_errors.len == 0 && json_int_values_ok && json_int_values.len == 3);
+    assert(json_int_values[0] == 1 && json_int_values[1] == 2 && json_int_values[2] == -3);
+    var json_int_params = pg::Params { .. };
+    pg::param(json_int_params, "[4,5]");
+    let bound_json_int_values, bound_json_int_values_ok, bound_json_int_values_errors = Pg::QJsonIntArr(adapter, "SELECT $1::text AS json_values", json_int_params);
+    assert(bound_json_int_values_errors.len == 0 && bound_json_int_values_ok && bound_json_int_values.len == 2);
+    assert(bound_json_int_values[0] == 4 && bound_json_int_values[1] == 5);
+    let null_json_int_values, null_json_int_values_ok, null_json_int_values_errors = Pg::QJsonIntArr(adapter, "SELECT NULL::text");
+    assert(null_json_int_values_errors.len == 0 && !null_json_int_values_ok && null_json_int_values.len == 0);
+    let invalid_json_int_values, invalid_json_int_values_ok, invalid_json_int_values_errors = Pg::QJsonIntArr(adapter, "SELECT '[1,]'::text");
+    assert(invalid_json_int_values_errors.len == 0 && !invalid_json_int_values_ok && invalid_json_int_values.len == 0);
+    let no_json_int_values, no_json_int_values_ok, no_json_int_values_errors = Pg::QJsonIntArr(adapter, "SELECT '[7]'::text WHERE FALSE");
+    assert(no_json_int_values_errors.len == 0 && !no_json_int_values_ok && no_json_int_values.len == 0);
 
     let sequence_errors = Pg::FixSerialSequence(adapter, "sequence_samples");
     assert(sequence_errors.len == 0 && !Pg::InTransaction(adapter));
