@@ -32,7 +32,9 @@ and unsigned integers, Float32/Float64, strings, and binary bytes. Duplicate
 keys, unknown tags, and invalid JSON text are rejected. `TarantoolBindJsonText`
 encodes nested JSON objects, arrays, and scalar values as MessagePack, with the
 same depth limit as `S::JsonTreeToMsgp`. Non-JSON values remain available
-through the raw MessagePack bind API rather than implicit conversion.
+through `TarantoolBindMessagePackValue`, which accepts exactly one complete,
+validated MessagePack value. This supports caller-defined nested arrays, maps,
+and extension values inside the typed bind-map API without dynamic conversion.
 
 When a field type changes, Goose follows Go's migration policy: it temporarily
 allows nulls for changed fields, overwrites their values with the type default,

@@ -22,15 +22,16 @@ root struct Client {
     closed:     bool    = false,
 }
 
-const TarantoolBindNil:     u8 = 0;
-const TarantoolBindBool:    u8 = 1;
-const TarantoolBindInt:     u8 = 2;
-const TarantoolBindUInt:    u8 = 3;
-const TarantoolBindFloat32: u8 = 4;
-const TarantoolBindFloat64: u8 = 5;
-const TarantoolBindString:  u8 = 6;
-const TarantoolBindBinary:  u8 = 7;
-const TarantoolBindJson:    u8 = 8;
+const TarantoolBindNil:         u8 = 0;
+const TarantoolBindBool:        u8 = 1;
+const TarantoolBindInt:         u8 = 2;
+const TarantoolBindUInt:        u8 = 3;
+const TarantoolBindFloat32:     u8 = 4;
+const TarantoolBindFloat64:     u8 = 5;
+const TarantoolBindString:      u8 = 6;
+const TarantoolBindBinary:      u8 = 7;
+const TarantoolBindJson:        u8 = 8;
+const TarantoolBindMessagePack: u8 = 9;
 
 // TarantoolBindValue is the explicit Goose equivalent of one scalar value in
 // Go's interface{}-backed SQL bind maps. Slices and nested maps use the raw
@@ -88,6 +89,10 @@ fn TarantoolBindBytes(value: const u8[:]) -> TarantoolBindValue {
 
 fn TarantoolBindJsonText(value: const u8[:]) -> TarantoolBindValue {
     return TarantoolBindValue { kind: TarantoolBindJson, bytes_value: value };
+}
+
+fn TarantoolBindMessagePackValue(value: const u8[:]) -> TarantoolBindValue {
+    return TarantoolBindValue { kind: TarantoolBindMessagePack, bytes_value: value };
 }
 
 let IPROTO_AUTH:          u64 = 7;
@@ -306,6 +311,11 @@ fn append_tarantool_bind_value(output: u8[>..]&, value: TarantoolBindValue) -> b
         let encoded, valid = S::JsonTreeToMsgp(tree);
         if !valid { return false; }
         output.append(encoded);
+    }
+    else if value.kind == TarantoolBindMessagePack {
+        let end, valid = S::MsgpValueEnd(value.bytes_value, 0);
+        if !valid || end != value.bytes_value.len { return false; }
+        output.append(value.bytes_value);
     }
     else { return false; }
     return true;

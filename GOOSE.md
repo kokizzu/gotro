@@ -244,8 +244,10 @@ MessagePack arrays. SQL execution also accepts ordered bind-map slices with
 explicit null, bool, signed/unsigned integer, Float32/64, string, and binary
 values, matching Go's `MSX` wire shape for those types; duplicate keys and
 unsupported tags are rejected. `TarantoolBindJsonText` handles nested JSON
-objects and arrays as MessagePack, and raw MessagePack remains available for
-other value shapes.
+objects and arrays as MessagePack. `TarantoolBindMessagePackValue` accepts one
+complete validated MessagePack value for nested arrays, maps, or extensions
+that callers already encode; Goose does not infer or serialize arbitrary Go
+`any` values.
 `TarantoolSelect` takes offset, limit, and iterator explicitly; pass the same
 values as the Go request builder to match its defaults or overrides. Responses
 remain raw MessagePack bytes, with the existing bounded `S::MsgpTree` accessors

@@ -32,13 +32,14 @@ fn main() {
         Tt::TarantoolBindMapEntry { key: "text", value: Tt::TarantoolBindText("ok") },
         Tt::TarantoolBindMapEntry { key: "binary", value: Tt::TarantoolBindBytes("\x00\xFF") },
         Tt::TarantoolBindMapEntry { key: "json", value: Tt::TarantoolBindJsonText("{\"nested\":[1,true,null]}") },
+        Tt::TarantoolBindMapEntry { key: "raw", value: Tt::TarantoolBindMessagePackValue("\x81\xA3arr\x92\x01\xD4\x01\xFF") },
     ];
     var scalar_bind_maps: Tt::TarantoolBindMap[>..] = [
         Tt::TarantoolBindMap { entries: scalar_bind_entries },
     ];
     var expected_bind_array: u8[>..] = [];
     S::MsgpAppendArrayHeader(expected_bind_array, 1);
-    S::MsgpAppendMapHeader(expected_bind_array, 9);
+    S::MsgpAppendMapHeader(expected_bind_array, 10);
     S::MsgpAppendString(expected_bind_array, "nil");
     S::MsgpAppendNil(expected_bind_array);
     S::MsgpAppendString(expected_bind_array, "bool");
@@ -62,6 +63,8 @@ fn main() {
     S::MsgpAppendInt(expected_bind_array, 1);
     S::MsgpAppendBool(expected_bind_array, true);
     S::MsgpAppendNil(expected_bind_array);
+    S::MsgpAppendString(expected_bind_array, "raw");
+    expected_bind_array.append("\x81\xA3arr\x92\x01\xD4\x01\xFF");
     let encoded_bind_array, bind_maps_ok = Tt::TarantoolSQLBindMaps(scalar_bind_maps);
     assert(bind_maps_ok && encoded_bind_array == expected_bind_array);
     let typed_bind_body, typed_bind_body_ok = Tt::TarantoolSQLBodyWithMaps("SELECT :id", scalar_bind_maps);
@@ -97,6 +100,16 @@ fn main() {
     ];
     let _, invalid_json_ok = Tt::TarantoolSQLBindMaps(invalid_json_maps);
     assert(!invalid_json_ok);
+    var invalid_msgpack_entries: Tt::TarantoolBindMapEntry[1] = [
+        Tt::TarantoolBindMapEntry {
+            key: "raw", value: Tt::TarantoolBindMessagePackValue("\x01\x02"),
+        },
+    ];
+    var invalid_msgpack_maps: Tt::TarantoolBindMap[1] = [
+        Tt::TarantoolBindMap { entries: invalid_msgpack_entries },
+    ];
+    let _, invalid_msgpack_ok = Tt::TarantoolSQLBindMaps(invalid_msgpack_maps);
+    assert(!invalid_msgpack_ok);
 
     let sql_frame, frame_ok = Tt::TarantoolFrame(11, 1, sql_body);
     assert(frame_ok && sql_frame.len == 27);
