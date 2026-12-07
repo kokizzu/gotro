@@ -215,6 +215,24 @@ fn main() {
     let _, bound_str_set_ok, bound_str_set_errors = Pg::QStrBoolMap(adapter, "SELECT $1::text", count_str_params, bound_str_set_storage);
     assert(!int_set_ok && int_set_errors.len > 0 && !str_set_ok && str_set_errors.len > 0);
     assert(!bound_int_set_ok && bound_int_set_errors.len > 0 && !bound_str_set_ok && bound_str_set_errors.len > 0);
+    let _, int_int_map_ok, int_int_map_errors = Pg::QIntIntMap(adapter, "SELECT 1, 2");
+    let _, bound_int_int_map_ok, bound_int_int_map_errors = Pg::QIntIntMap(adapter, "SELECT $1::bigint, $2::bigint", tuple_query_params);
+    var int_text_map_storage: u8[>..] = [];
+    let _, int_text_map_ok, int_text_map_errors = Pg::QIntStrMap(adapter, "SELECT 1, 'one'", int_text_map_storage);
+    var bound_int_text_map_storage: u8[>..] = [];
+    let _, bound_int_text_map_ok, bound_int_text_map_errors = Pg::QIntStrMap(adapter, "SELECT $1::bigint, $2::text", tuple_query_params, bound_int_text_map_storage);
+    var text_text_map_storage: u8[>..] = [];
+    let _, text_text_map_ok, text_text_map_errors = Pg::QStrStrMap(adapter, "SELECT 'one', 'two'", text_text_map_storage);
+    var bound_text_text_map_storage: u8[>..] = [];
+    let _, bound_text_text_map_ok, bound_text_text_map_errors = Pg::QStrStrMap(adapter, "SELECT $1::text, $2::text", tuple_str_str_params, bound_text_text_map_storage);
+    var text_int_map_storage: u8[>..] = [];
+    let _, text_int_map_ok, text_int_map_errors = Pg::QStrIntMap(adapter, "SELECT 'one', 2", text_int_map_storage);
+    var bound_text_int_map_storage: u8[>..] = [];
+    let _, bound_text_int_map_ok, bound_text_int_map_errors = Pg::QStrIntMap(adapter, "SELECT $1::text, $2::bigint", tuple_str_int_params, bound_text_int_map_storage);
+    assert(!int_int_map_ok && int_int_map_errors.len > 0 && !bound_int_int_map_ok && bound_int_int_map_errors.len > 0);
+    assert(!int_text_map_ok && int_text_map_errors.len > 0 && !bound_int_text_map_ok && bound_int_text_map_errors.len > 0);
+    assert(!text_text_map_ok && text_text_map_errors.len > 0 && !bound_text_text_map_ok && bound_text_text_map_errors.len > 0);
+    assert(!text_int_map_ok && text_int_map_errors.len > 0 && !bound_text_int_map_ok && bound_text_int_map_errors.len > 0);
     let sequence_errors = Pg::FixSerialSequence(adapter, "items");
     assert(sequence_errors.len > 0);
 

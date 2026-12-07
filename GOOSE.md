@@ -378,6 +378,9 @@ a row is NULL or invalid. `QStrCountMap` writes copied keys into caller-owned
 storage, which must outlive the returned map.
 `Pg::QIntBoolMap` and `Pg::QStrBoolMap` build typed sets from a one-column
 query with the same validity and storage rules.
+`Pg::QIntIntMap`, `Pg::QIntStrMap`, `Pg::QStrStrMap`, and `Pg::QStrIntMap`
+read two-column maps across all rows, with duplicate keys taking the last
+value like Go. String keys or values are copied into caller-owned storage.
 `Pg::FixSerialSequence` resets a trusted `<table>_id_seq` to `MAX(id)+1` in a
 transaction and returns driver errors instead of using Go's panic/log side
 effects.

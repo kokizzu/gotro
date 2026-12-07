@@ -586,6 +586,194 @@ fn QStrBoolMap(adapter: Adapter&, sql: const u8[:], params: const pg::Params&, k
     return values, valid && errors.len == 0, errors;
 }
 
+// QIntIntMap maps the first integer column to the second. Duplicate keys keep
+// the last row, matching the Go map helper; failed scans leave zero values.
+fn QIntIntMap(adapter: Adapter&, sql: const u8[:]) -> dictionary<i64, i64>, bool, pg::Error[] {
+    var values = dictionary<i64, i64> {};
+    var valid = true;
+    let _, errors = Query(adapter, sql) { row =>
+        var key:   i64 = 0;
+        var value: i64 = 0;
+        if FieldCount(row) == 2 {
+            let parsed_key, key_ok = Int64(row, 0);
+            if key_ok {
+                key = parsed_key;
+                let parsed_value, value_ok = Int64(row, 1);
+                if value_ok { value = parsed_value; }
+                else { valid = false; }
+            } else { valid = false; }
+        } else { valid = false; }
+        values.insert(key, value);
+    };
+    return values, valid && errors.len == 0, errors;
+}
+
+fn QIntIntMap(adapter: Adapter&, sql: const u8[:], params: const pg::Params&) -> dictionary<i64, i64>, bool, pg::Error[] {
+    var values = dictionary<i64, i64> {};
+    var valid = true;
+    let _, errors = Query(adapter, sql, params) { row =>
+        var key:   i64 = 0;
+        var value: i64 = 0;
+        if FieldCount(row) == 2 {
+            let parsed_key, key_ok = Int64(row, 0);
+            if key_ok {
+                key = parsed_key;
+                let parsed_value, value_ok = Int64(row, 1);
+                if value_ok { value = parsed_value; }
+                else { valid = false; }
+            } else { valid = false; }
+        } else { valid = false; }
+        values.insert(key, value);
+    };
+    return values, valid && errors.len == 0, errors;
+}
+
+// QIntStrMap maps integer keys to copied text values. Duplicate keys keep the
+// last row. text_storage must outlive the returned map's string values.
+fn QIntStrMap(adapter: Adapter&, sql: const u8[:], text_storage: u8[>..]&) -> dictionary<i64, const u8[:]>, bool, pg::Error[] {
+    var values = dictionary<i64, const u8[:]> {};
+    var valid = true;
+    let _, errors = Query(adapter, sql) { row =>
+        var key: i64 = 0;
+        var value_start = text_storage.len;
+        var value_end = value_start;
+        if FieldCount(row) == 2 {
+            let parsed_key, key_ok = Int64(row, 0);
+            if key_ok {
+                key = parsed_key;
+                if !IsNull(row, 1) {
+                    value_start = text_storage.len;
+                    let _ = copy_pg_map_key(Text(row, 1), text_storage);
+                    value_end = text_storage.len;
+                } else { valid = false; }
+            } else { valid = false; }
+        } else { valid = false; }
+        values.insert(key, text_storage[value_start..value_end]);
+    };
+    return values, valid && errors.len == 0, errors;
+}
+
+fn QIntStrMap(adapter: Adapter&, sql: const u8[:], params: const pg::Params&, text_storage: u8[>..]&) -> dictionary<i64, const u8[:]>, bool, pg::Error[] {
+    var values = dictionary<i64, const u8[:]> {};
+    var valid = true;
+    let _, errors = Query(adapter, sql, params) { row =>
+        var key: i64 = 0;
+        var value_start = text_storage.len;
+        var value_end = value_start;
+        if FieldCount(row) == 2 {
+            let parsed_key, key_ok = Int64(row, 0);
+            if key_ok {
+                key = parsed_key;
+                if !IsNull(row, 1) {
+                    value_start = text_storage.len;
+                    let _ = copy_pg_map_key(Text(row, 1), text_storage);
+                    value_end = text_storage.len;
+                } else { valid = false; }
+            } else { valid = false; }
+        } else { valid = false; }
+        values.insert(key, text_storage[value_start..value_end]);
+    };
+    return values, valid && errors.len == 0, errors;
+}
+
+// QStrStrMap maps copied text keys to copied text values. Duplicate keys keep
+// the last row. text_storage must outlive all strings in the returned map.
+fn QStrStrMap(adapter: Adapter&, sql: const u8[:], text_storage: u8[>..]&) -> dictionary<const u8[:], const u8[:]>, bool, pg::Error[] {
+    var values = dictionary<const u8[:], const u8[:]> {};
+    var valid = true;
+    let _, errors = Query(adapter, sql) { row =>
+        var key_start = text_storage.len;
+        var key_end = key_start;
+        var value_start = text_storage.len;
+        var value_end = value_start;
+        if FieldCount(row) == 2 {
+            if !IsNull(row, 0) {
+                key_start = text_storage.len;
+                let _ = copy_pg_map_key(Text(row, 0), text_storage);
+                key_end = text_storage.len;
+                if !IsNull(row, 1) {
+                    value_start = text_storage.len;
+                    let _ = copy_pg_map_key(Text(row, 1), text_storage);
+                    value_end = text_storage.len;
+                } else { valid = false; }
+            } else { valid = false; }
+        } else { valid = false; }
+        values.insert(text_storage[key_start..key_end], text_storage[value_start..value_end]);
+    };
+    return values, valid && errors.len == 0, errors;
+}
+
+fn QStrStrMap(adapter: Adapter&, sql: const u8[:], params: const pg::Params&, text_storage: u8[>..]&) -> dictionary<const u8[:], const u8[:]>, bool, pg::Error[] {
+    var values = dictionary<const u8[:], const u8[:]> {};
+    var valid = true;
+    let _, errors = Query(adapter, sql, params) { row =>
+        var key_start = text_storage.len;
+        var key_end = key_start;
+        var value_start = text_storage.len;
+        var value_end = value_start;
+        if FieldCount(row) == 2 {
+            if !IsNull(row, 0) {
+                key_start = text_storage.len;
+                let _ = copy_pg_map_key(Text(row, 0), text_storage);
+                key_end = text_storage.len;
+                if !IsNull(row, 1) {
+                    value_start = text_storage.len;
+                    let _ = copy_pg_map_key(Text(row, 1), text_storage);
+                    value_end = text_storage.len;
+                } else { valid = false; }
+            } else { valid = false; }
+        } else { valid = false; }
+        values.insert(text_storage[key_start..key_end], text_storage[value_start..value_end]);
+    };
+    return values, valid && errors.len == 0, errors;
+}
+
+// QStrIntMap maps copied text keys to integer values. Duplicate keys keep the
+// last row. key_storage must outlive the returned map's string keys.
+fn QStrIntMap(adapter: Adapter&, sql: const u8[:], key_storage: u8[>..]&) -> dictionary<const u8[:], i64>, bool, pg::Error[] {
+    var values = dictionary<const u8[:], i64> {};
+    var valid = true;
+    let _, errors = Query(adapter, sql) { row =>
+        var key_start = key_storage.len;
+        var key_end = key_start;
+        var value: i64 = 0;
+        if FieldCount(row) == 2 {
+            if !IsNull(row, 0) {
+                key_start = key_storage.len;
+                let _ = copy_pg_map_key(Text(row, 0), key_storage);
+                key_end = key_storage.len;
+                let parsed_value, value_ok = Int64(row, 1);
+                if value_ok { value = parsed_value; }
+                else { valid = false; }
+            } else { valid = false; }
+        } else { valid = false; }
+        values.insert(key_storage[key_start..key_end], value);
+    };
+    return values, valid && errors.len == 0, errors;
+}
+
+fn QStrIntMap(adapter: Adapter&, sql: const u8[:], params: const pg::Params&, key_storage: u8[>..]&) -> dictionary<const u8[:], i64>, bool, pg::Error[] {
+    var values = dictionary<const u8[:], i64> {};
+    var valid = true;
+    let _, errors = Query(adapter, sql, params) { row =>
+        var key_start = key_storage.len;
+        var key_end = key_start;
+        var value: i64 = 0;
+        if FieldCount(row) == 2 {
+            if !IsNull(row, 0) {
+                key_start = key_storage.len;
+                let _ = copy_pg_map_key(Text(row, 0), key_storage);
+                key_end = key_storage.len;
+                let parsed_value, value_ok = Int64(row, 1);
+                if value_ok { value = parsed_value; }
+                else { valid = false; }
+            } else { valid = false; }
+        } else { valid = false; }
+        values.insert(key_storage[key_start..key_end], value);
+    };
+    return values, valid && errors.len == 0, errors;
+}
+
 fn JsonIntArrayText(text: const u8[:]) -> i64[>..], bool {
     var values: i64[>..] = [];
     var tree = S::JsonTree { .. };

@@ -324,6 +324,53 @@ fn main() {
     let _, _, extra_column_tuple_ok, extra_column_tuple_errors = Pg::QIntStr(adapter, "SELECT 1::bigint AS integer_value, 'one'::text AS text_value, 2::bigint AS extra_value");
     assert(extra_column_tuple_errors.len == 0 && !extra_column_tuple_ok);
 
+    let int_int_map, int_int_map_ok, int_int_map_errors = Pg::QIntIntMap(adapter, "SELECT key_value, value FROM int_int_map_samples ORDER BY position");
+    assert(int_int_map_errors.len == 0 && int_int_map_ok && M::SortedKeys(int_int_map).len == 2);
+    assert(M::GetOr(int_int_map, 1, 0) == 3 && M::GetOr(int_int_map, 2, 0) == 4);
+    var tuple_int_int_params = pg::Params { .. };
+    pg::param(tuple_int_int_params, 73);
+    pg::param(tuple_int_int_params, 89);
+    let bound_int_int_map, bound_int_int_map_ok, bound_int_int_map_errors = Pg::QIntIntMap(adapter, "SELECT $1::bigint AS integer_key, $2::bigint AS integer_value", tuple_int_int_params);
+    assert(bound_int_int_map_errors.len == 0 && bound_int_int_map_ok && M::GetOr(bound_int_int_map, 73, 0) == 89);
+    let null_int_int_map, null_int_int_map_ok, null_int_int_map_errors = Pg::QIntIntMap(adapter, "SELECT NULL::bigint AS integer_key, 9::bigint AS integer_value");
+    assert(null_int_int_map_errors.len == 0 && !null_int_int_map_ok && M::GetOr(null_int_int_map, 0, 0) == 0);
+
+    var int_text_map_storage: u8[>..] = [];
+    let int_text_map, int_text_map_ok, int_text_map_errors = Pg::QIntStrMap(adapter, "SELECT key_value, value FROM int_text_map_samples ORDER BY position", int_text_map_storage);
+    assert(int_text_map_errors.len == 0 && int_text_map_ok && int_text_map_storage.len > 0 && M::SortedKeys(int_text_map).len == 1);
+    assert(M::GetOr(int_text_map, 7, "") == "last");
+    var bound_int_text_map_storage: u8[>..] = [];
+    let bound_int_text_map, bound_int_text_map_ok, bound_int_text_map_errors = Pg::QIntStrMap(adapter, "SELECT $1::bigint AS integer_value, $2::text AS text_value", tuple_int_str_params, bound_int_text_map_storage);
+    assert(bound_int_text_map_errors.len == 0 && bound_int_text_map_ok && M::GetOr(bound_int_text_map, 73, "") == "seventy three");
+    var null_int_text_map_storage: u8[>..] = [];
+    let null_int_text_map, null_int_text_map_ok, null_int_text_map_errors = Pg::QIntStrMap(adapter, "SELECT 1::bigint AS integer_key, NULL::text AS text_value", null_int_text_map_storage);
+    assert(null_int_text_map_errors.len == 0 && !null_int_text_map_ok && M::GetOr(null_int_text_map, 1, "") == "");
+
+    var text_text_map_storage: u8[>..] = [];
+    let text_text_map, text_text_map_ok, text_text_map_errors = Pg::QStrStrMap(adapter, "SELECT key_value, value FROM text_text_map_samples ORDER BY position", text_text_map_storage);
+    assert(text_text_map_errors.len == 0 && text_text_map_ok && text_text_map_storage.len > 0 && M::SortedKeys(text_text_map).len == 2);
+    assert(M::GetOr(text_text_map, "alpha", "") == "two" && M::GetOr(text_text_map, "beta", "") == "three");
+    var bound_text_text_map_storage: u8[>..] = [];
+    let bound_text_text_map, bound_text_text_map_ok, bound_text_text_map_errors = Pg::QStrStrMap(adapter, "SELECT $1::text AS first_value, $2::text AS second_value", tuple_str_str_params, bound_text_text_map_storage);
+    assert(bound_text_text_map_errors.len == 0 && bound_text_text_map_ok && M::GetOr(bound_text_text_map, "alpha", "") == "beta");
+    var null_text_text_map_storage: u8[>..] = [];
+    let null_text_text_map, null_text_text_map_ok, null_text_text_map_errors = Pg::QStrStrMap(adapter, "SELECT NULL::text AS first_value, 'one'::text AS second_value", null_text_text_map_storage);
+    assert(null_text_text_map_errors.len == 0 && !null_text_text_map_ok && M::GetOr(null_text_text_map, "", "") == "");
+    var no_text_text_map_storage: u8[>..] = [];
+    let no_text_text_map, no_text_text_map_ok, no_text_text_map_errors = Pg::QStrStrMap(adapter, "SELECT 'first'::text AS first_value, 'second'::text AS second_value WHERE FALSE", no_text_text_map_storage);
+    assert(no_text_text_map_errors.len == 0 && no_text_text_map_ok && M::SortedKeys(no_text_text_map).len == 0);
+
+    var text_int_map_storage: u8[>..] = [];
+    let text_int_map, text_int_map_ok, text_int_map_errors = Pg::QStrIntMap(adapter, "SELECT key_value, value FROM text_int_map_samples ORDER BY position", text_int_map_storage);
+    assert(text_int_map_errors.len == 0 && text_int_map_ok && text_int_map_storage.len > 0 && M::SortedKeys(text_int_map).len == 2);
+    assert(M::GetOr(text_int_map, "alpha", 0) == 2 && M::GetOr(text_int_map, "beta", 0) == 3);
+    var bound_text_int_map_storage: u8[>..] = [];
+    let bound_text_int_map, bound_text_int_map_ok, bound_text_int_map_errors = Pg::QStrIntMap(adapter, "SELECT $1::text AS text_value, $2::bigint AS integer_value", tuple_str_int_params, bound_text_int_map_storage);
+    assert(bound_text_int_map_errors.len == 0 && bound_text_int_map_ok && M::GetOr(bound_text_int_map, "seventy three", 0) == 73);
+    var null_text_int_map_storage: u8[>..] = [];
+    let null_text_int_map, null_text_int_map_ok, null_text_int_map_errors = Pg::QStrIntMap(adapter, "SELECT NULL::text AS text_value, 9::bigint AS integer_value", null_text_int_map_storage);
+    assert(null_text_int_map_errors.len == 0 && !null_text_int_map_ok && M::GetOr(null_text_int_map, "", 0) == 0);
+
     let sequence_errors = Pg::FixSerialSequence(adapter, "sequence_samples");
     assert(sequence_errors.len == 0 && !Pg::InTransaction(adapter));
 

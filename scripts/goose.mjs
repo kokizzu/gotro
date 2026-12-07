@@ -1335,6 +1335,22 @@ async function runPostgresIntegration() {
       columns: [{ name: 'first_value', oid: 25, size: -1 }, { name: 'second_value', oid: 25, size: -1 }],
       values: ['alpha', 'beta'], bind: ['alpha', 'beta'],
     }],
+    ['SELECT $1::bigint AS integer_key, $2::bigint AS integer_value', {
+      columns: [{ name: 'integer_key', oid: 20, size: 8 }, { name: 'integer_value', oid: 20, size: 8 }],
+      values: ['73', '89'], bind: ['73', '89'],
+    }],
+    ['SELECT NULL::bigint AS integer_key, 9::bigint AS integer_value', {
+      columns: [{ name: 'integer_key', oid: 20, size: 8 }, { name: 'integer_value', oid: 20, size: 8 }],
+      values: [null, '9'],
+    }],
+    ['SELECT 1::bigint AS integer_key, NULL::text AS text_value', {
+      columns: [{ name: 'integer_key', oid: 20, size: 8 }, { name: 'text_value', oid: 25, size: -1 }],
+      values: ['1', null],
+    }],
+    ["SELECT NULL::text AS first_value, 'one'::text AS second_value", {
+      columns: [{ name: 'first_value', oid: 25, size: -1 }, { name: 'second_value', oid: 25, size: -1 }],
+      values: [null, 'one'],
+    }],
     ['SELECT NULL::text AS text_value, 9::bigint AS integer_value', {
       columns: [{ name: 'text_value', oid: 25, size: -1 }, { name: 'integer_value', oid: 20, size: 8 }],
       values: [null, '9'],
@@ -1370,6 +1386,22 @@ async function runPostgresIntegration() {
     }],
     ['SELECT value FROM string_set_null_samples ORDER BY position', {
       name: 'value', oid: 25, size: -1, rows: [['alpha'], [null]],
+    }],
+    ['SELECT key_value, value FROM int_int_map_samples ORDER BY position', {
+      columns: [{ name: 'key_value', oid: 20, size: 8 }, { name: 'value', oid: 20, size: 8 }],
+      rows: [['1', '2'], ['1', '3'], ['2', '4']],
+    }],
+    ['SELECT key_value, value FROM int_text_map_samples ORDER BY position', {
+      columns: [{ name: 'key_value', oid: 20, size: 8 }, { name: 'value', oid: 25, size: -1 }],
+      rows: [['7', 'first'], ['7', 'last']],
+    }],
+    ['SELECT key_value, value FROM text_text_map_samples ORDER BY position', {
+      columns: [{ name: 'key_value', oid: 25, size: -1 }, { name: 'value', oid: 25, size: -1 }],
+      rows: [['alpha', 'one'], ['alpha', 'two'], ['beta', 'three']],
+    }],
+    ['SELECT key_value, value FROM text_int_map_samples ORDER BY position', {
+      columns: [{ name: 'key_value', oid: 25, size: -1 }, { name: 'value', oid: 20, size: 8 }],
+      rows: [['alpha', '1'], ['alpha', '2'], ['beta', '3']],
     }],
   ]);
   const scalarRowDescription = (scalar) => {
@@ -1643,11 +1675,11 @@ async function runPostgresIntegration() {
   }
   if (status !== 0
       || counts.startup !== 1
-      || counts.parse !== 34
-      || counts.bind !== 58
-      || counts.describe !== 58
-      || counts.execute !== 58
-      || counts.sync !== 58
+      || counts.parse !== 42
+      || counts.bind !== 71
+      || counts.describe !== 71
+      || counts.execute !== 71
+      || counts.sync !== 71
       || tlsCounts.sslRequest !== 1
       || tlsCounts.handshake < 1
       || tlsCounts.startup !== 1
