@@ -2595,6 +2595,16 @@ if (operation === 'version') {
       else invoke(['run', file]);
     }
   }
+} else if (operation === 'test-file') {
+  const file = process.argv[3];
+  if (!file || !file.endsWith('_test.goose') || !portFiles().includes(file)) {
+    throw new Error('test-file requires a repository Goose *_test.goose path');
+  }
+  console.log(`Goose check: ${file}`);
+  invoke(['check', file]);
+  console.log(`Goose run: ${file}`);
+  if (file === 'D/Tt/Tarantool_test.goose') invokeCompiled(file);
+  else invoke(['run', file]);
 } else if (operation === 'benchmark-z') {
   invoke(['run', 'Z/ZTemplate_benchmark.goose']);
 } else if (operation === 'test-clickhouse-native-integration') {
