@@ -81,7 +81,11 @@ router. They can read path values through `W2::RouteParam`, or use
 the Go context's numeric and boolean conversion helpers. Missing or malformed
 numeric parameters become zero, and missing booleans become false. API docs
 omit the `XXX` route and deduplicate repeated output fields, matching the
-Fiber generator.
+Fiber generator. Pass a `W2::RouteParam` result to `W2::RouteParamJsonObject`
+to parse an object into a caller-owned `S::JsonTree`; keep the source text alive
+and unchanged while reading the tree. `W2::RouteParamJsonStrArr` returns an
+owned string list, covering Go's `ParamJsonMap` and `ParamJsonStrArr` in Goose's
+typed JSON model.
 
 For Fiber's common request fields, W2 provides `RequestSessionToken` (decoded
 query, then JSON/form body, then cookie), `RequestUserAgent`, `RequestHeader`,

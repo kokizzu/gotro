@@ -271,6 +271,24 @@ fn RouteParamBool(req: const http::Request&, method: const u8[:], path: const u8
     return X::ToBool(RouteParam(req, method, path, name));
 }
 
+// RouteParamJsonObject parses the text returned by RouteParam into caller-owned
+// typed JSON storage. Keep the source text alive and unchanged while using tree
+// because JsonTree retains a view of its source. Go's
+// map[string]any equivalent becomes an S::JsonTree because Goose has no
+// heterogeneous dynamic map.
+fn RouteParamJsonObject(source: const u8[:], tree: S::JsonTree&) -> bool {
+    if !S::JsonParseTree(tree, source) { return false; }
+    return S::JsonTreeKind(S::JsonTreeRoot(tree)) == S::JSON_KIND_OBJECT;
+}
+
+// RouteParamJsonStrArr ports W.Context.ParamJsonStrArr and owns its decoded
+// values in Goose's StringList representation.
+fn RouteParamJsonStrArr(
+    req: const http::Request&, method: const u8[:], path: const u8[:], name: const u8[:],
+) -> A::StringList {
+    return S::JsonToStrArr(RouteParam(req, method, path, name));
+}
+
 // RequestQuery returns a percent-decoded query value. A '+' is a space, as in
 // Fiber's query parser.
 fn RequestQuery(req: const http::Request&, name: const u8[:]) -> u8[>..] {

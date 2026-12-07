@@ -38,6 +38,17 @@ fn main() {
     assert(W2::RouteMatches(req, "GET", "/users/:id"));
     assert(W2::RouteParam(req, "GET", "/users/:id", "id") == "42");
     assert(W2::RouteParamU64(req, "GET", "/users/:id", "id") == 42);
+    let json_route_req, json_route_status = http::parse("GET /settings/{\"enabled\":true} HTTP/1.1\r\nHost: example.test\r\n\r\n");
+    assert(json_route_status == 200);
+    let route_object_source = W2::RouteParam(json_route_req, "GET", "/settings/:value", "value");
+    var route_object_tree = S::JsonTree { .. };
+    assert(W2::RouteParamJsonObject(route_object_source, route_object_tree));
+    let route_enabled, route_enabled_ok = S::JsonTreeAsBool(S::JsonTreeMember(S::JsonTreeRoot(route_object_tree), "enabled"));
+    assert(route_enabled_ok && route_enabled);
+    let json_array_route_req, json_array_route_status = http::parse("GET /tags/[\"blue\",\"green\"] HTTP/1.1\r\nHost: example.test\r\n\r\n");
+    assert(json_array_route_status == 200);
+    let route_tags = W2::RouteParamJsonStrArr(json_array_route_req, "GET", "/tags/:values", "values");
+    assert(A::StringListLen(route_tags) == 2 && A::StringListAt(route_tags, 0) == "blue" && A::StringListAt(route_tags, 1) == "green");
     assert(W2::RouteParamU64(req, "GET", "/users/:id", "missing") == 0);
     let invalid_req, invalid_status = http::parse("GET /users/not-a-number HTTP/1.1\r\nHost: example.test\r\n\r\n");
     assert(invalid_status == 200);
