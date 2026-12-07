@@ -1,0 +1,181 @@
+import std;
+import dictionary;
+import pg from "github.com/kaitk/goose-postgres@v0.0.10";
+import Pg from "..";
+import S from "../../../S";
+import T from "../../../T";
+import X from "../../../X";
+
+namespace PgSession;
+
+const session_actor_id: i64 = 1;
+
+// Product is the PostgreSQL session backend identifier used by Go's
+// PostgreSession.Product.
+fn Product() -> const u8[:] { return "Pg"; }
+
+// Init installs the shared PostgreSQL helper functions and creates the base
+// table used by Go's NewSession. Table names must be trusted SQL identifiers.
+fn Init(adapter: Pg::Adapter&, table: const u8[:], users_table: const u8[:]) -> pg::Error[] {
+    let function_errors = Pg::InitFunctions(adapter);
+    if function_errors.len > 0 { return function_errors; }
+    return Pg::CreateBaseTable(adapter, table, users_table);
+}
+
+// GetStr returns the PostgreSQL JSONB text form of the value field. It matches
+// Go for strings, booleans, and ordinary integers; JSONB may normalize large
+// or fractional numbers differently from Go's float64-backed M.SX. Missing,
+// deleted, and null values return an empty string.
+fn GetStr(adapter: Pg::Adapter&, table: const u8[:], key: const u8[:]) -> u8[>..], bool, pg::Error[] {
+    var params = pg::Params { .. };
+    pg::param(params, key);
+    return Pg::QStr(
+        adapter,
+        str("SELECT COALESCE(data->>'value','') FROM ", table, " WHERE unique_id = $1 AND NOT is_deleted"),
+        params,
+    );
+}
+
+// GetInt applies Go's M.SX.GetInt conversion, including booleans as 0 or 1.
+fn GetInt(adapter: Pg::Adapter&, table: const u8[:], key: const u8[:]) -> i64, bool, pg::Error[] {
+    var params = pg::Params { .. };
+    pg::param(params, key);
+    let value, found, errors = Pg::QStr(
+        adapter,
+        str(
+            "SELECT CASE WHEN jsonb_typeof(data->'value') = 'boolean' ",
+            "THEN CASE WHEN data->'value' = 'true'::jsonb THEN '1' ELSE '0' END ",
+            "ELSE COALESCE(data->>'value','') END FROM ", table,
+            " WHERE unique_id = $1 AND NOT is_deleted",
+        ),
+        params,
+    );
+    return X::ToI(value), found, errors;
+}
+
+// GetJson returns an object-valued session entry as owned JSON text. Goose uses
+// this typed JSON boundary in place of Go's map[string]any result.
+fn GetJson(adapter: Pg::Adapter&, table: const u8[:], key: const u8[:]) -> u8[>..], bool, pg::Error[] {
+    var params = pg::Params { .. };
+    pg::param(params, key);
+    let value, found, errors = Pg::QStr(
+        adapter,
+        str("SELECT COALESCE((data->'value')::text,'') FROM ", table, " WHERE unique_id = $1 AND NOT is_deleted"),
+        params,
+    );
+    if errors.len > 0 || !found { return value, false, errors; }
+    if !json_object_valid(value) { return [], false, []; }
+    return value, true, [];
+}
+
+// Expiry returns the remaining whole seconds, matching Go's PostgreSession.
+// A found record without an expiry returns zero; an already-expired record may
+// return a negative value.
+fn Expiry(adapter: Pg::Adapter&, table: const u8[:], key: const u8[:]) -> i64, bool, pg::Error[] {
+    var params = pg::Params { .. };
+    pg::param(params, key);
+    let expiry_text, found, errors = Pg::QStr(
+        adapter,
+        str("SELECT COALESCE(data->>'expired_at','') FROM ", table, " WHERE unique_id = $1 AND NOT is_deleted"),
+        params,
+    );
+    if errors.len > 0 || !found { return 0, found, errors; }
+    let expiry = X::ToI(expiry_text);
+    if expiry < 1 { return 0, true, []; }
+    return expiry - T::Epoch(), true, [];
+}
+
+// SetStr, SetInt, and SetJson preserve other data keys and any existing expiry.
+fn SetStr(adapter: Pg::Adapter&, table: const u8[:], key: const u8[:], value: const u8[:]) -> i64, bool, pg::Error[] {
+    return set_value(adapter, table, key, X::ToJson(value), 0, false);
+}
+
+fn SetInt(adapter: Pg::Adapter&, table: const u8[:], key: const u8[:], value: i64) -> i64, bool, pg::Error[] {
+    return set_value(adapter, table, key, X::ToJson(value), 0, false);
+}
+
+fn SetJson(adapter: Pg::Adapter&, table: const u8[:], key: const u8[:], value_json: const u8[:]) -> i64, bool, pg::Error[] {
+    if !json_object_valid(value_json) { return 0, false, []; }
+    return set_value(adapter, table, key, value_json, 0, false);
+}
+
+// FadeStr, FadeInt, and FadeJson set the same expiration field as Go's
+// PostgreSession.FadeVal. JSON input must be an object, as Go's M.SX is.
+fn FadeStr(adapter: Pg::Adapter&, table: const u8[:], key: const u8[:], value: const u8[:], seconds: i64) -> i64, bool, pg::Error[] {
+    return set_value(adapter, table, key, X::ToJson(value), T::Epoch() + seconds, true);
+}
+
+fn FadeInt(adapter: Pg::Adapter&, table: const u8[:], key: const u8[:], value: i64, seconds: i64) -> i64, bool, pg::Error[] {
+    return set_value(adapter, table, key, X::ToJson(value), T::Epoch() + seconds, true);
+}
+
+fn FadeJson(adapter: Pg::Adapter&, table: const u8[:], key: const u8[:], value_json: const u8[:], seconds: i64) -> i64, bool, pg::Error[] {
+    if !json_object_valid(value_json) { return 0, false, []; }
+    return set_value(adapter, table, key, value_json, T::Epoch() + seconds, true);
+}
+
+fn set_value(
+    adapter: Pg::Adapter&, table: const u8[:], key: const u8[:], value_json: const u8[:],
+    expiry:  i64, has_expiry: bool,
+) -> i64, bool, pg::Error[] {
+    var params = pg::Params { .. };
+    pg::param(params, key);
+    pg::param(params, value_json);
+    var query: u8[>..] = [];
+    query.append("INSERT INTO ");
+    query.append(table);
+    query.append(" (unique_id, data, created_by) VALUES ($1, jsonb_build_object('value', $2::jsonb");
+    if has_expiry {
+        pg::param(params, expiry);
+        query.append(", 'expired_at', $3::bigint");
+    }
+    query.append("), 1) ON CONFLICT (unique_id) DO UPDATE SET data = COALESCE(data, '{}'::jsonb) || jsonb_build_object('value', $2::jsonb");
+    if has_expiry { query.append(", 'expired_at', $3::bigint"); }
+    query.append("), updated_by = 1 RETURNING id");
+    var id = 0;
+    var found = false;
+    let _, errors = Pg::Query(adapter, query, params) { row =>
+        let row_id, valid = Pg::Int64(row, 0);
+        if valid { id = row_id; found = true; }
+    };
+    return id, found && errors.len == 0, errors;
+}
+
+// Del soft-deletes the active session row, using the same actor ID as Go.
+fn Del(adapter: Pg::Adapter&, table: const u8[:], key: const u8[:]) -> bool, pg::Error[] {
+    var params = pg::Params { .. };
+    pg::param(params, session_actor_id);
+    pg::param(params, key);
+    let affected, errors = Pg::Exec(
+        adapter,
+        str("UPDATE ", table, " SET deleted_by = $1, is_deleted = TRUE WHERE unique_id = $2 AND NOT is_deleted"),
+        params,
+    );
+    return affected > 0, errors;
+}
+
+// Inc atomically increments the JSON value field, preserving Go's default of
+// one for a missing/null value. Malformed non-null integer text is a SQL error.
+fn Inc(adapter: Pg::Adapter&, table: const u8[:], key: const u8[:]) -> i64, bool, pg::Error[] {
+    var params = pg::Params { .. };
+    pg::param(params, key);
+    let query = str(
+        "INSERT INTO ", table, " (unique_id, data) VALUES ($1, jsonb_build_object('value', 1)) ",
+        "ON CONFLICT (unique_id) DO UPDATE SET data = COALESCE(data, '{}'::jsonb) || ",
+        "jsonb_build_object('value', COALESCE((data->>'value')::BIGINT + 1, 1)), updated_by = 1 ",
+        "RETURNING (data->>'value')::BIGINT",
+    );
+    var value = 0;
+    var found = false;
+    let _, errors = Pg::Query(adapter, query, params) { row =>
+        let row_value, valid = Pg::Int64(row, 0);
+        if valid { value = row_value; found = true; }
+    };
+    return value, found && errors.len == 0, errors;
+}
+
+fn json_object_valid(text: const u8[:]) -> bool {
+    var tree = S::JsonTree { .. };
+    if !S::JsonParseTree(tree, text) { return false; }
+    return S::JsonTreeKind(S::JsonTreeRoot(tree)) == S::JSON_KIND_OBJECT;
+}

@@ -1578,6 +1578,9 @@ async function runPostgresIntegration() {
     ['UPDATE sample_records SET score = $1, updated_by = $2 WHERE id = $3', {
       bindValues: [['99'], ['7'], ['43']], commandComplete: 'UPDATE 1',
     }],
+    ['UPDATE session_records SET deleted_by = $1, is_deleted = TRUE WHERE unique_id = $2 AND NOT is_deleted', {
+      bindValues: [['1'], ['session-delete-key']], commandComplete: 'UPDATE 1',
+    }],
   ]);
   const renameFailureQuery = 'ALTER TABLE "broken_items" RENAME TO "items"';
   const renameQueries = new Map([
@@ -1610,6 +1613,44 @@ async function runPostgresIntegration() {
     ['SELECT $1::float8', { name: 'value', oid: 701, size: 8, values: ['1.25'], bind: ['1.25'] }],
     ['SELECT $1::boolean', { name: 'value', oid: 16, size: 1, values: ['t'], bind: ['true', 't'] }],
     ['SELECT $1::text', { name: 'value', oid: 25, size: -1, values: ['owned result'], bind: ['owned result'] }],
+    ["SELECT COALESCE(data->>'value','') FROM session_records WHERE unique_id = $1 AND NOT is_deleted", {
+      name: 'value', oid: 25, size: -1, values: null, bind: ['session-key', 'session-int-key'],
+      valuesByBind: new Map([['session-key', ['session-value']], ['session-int-key', ['123']]]),
+    }],
+    ["SELECT CASE WHEN jsonb_typeof(data->'value') = 'boolean' THEN CASE WHEN data->'value' = 'true'::jsonb THEN '1' ELSE '0' END ELSE COALESCE(data->>'value','') END FROM session_records WHERE unique_id = $1 AND NOT is_deleted", {
+      name: 'value', oid: 25, size: -1, values: null, bind: ['session-int-key', 'session-bool-key'],
+      valuesByBind: new Map([['session-int-key', ['123']], ['session-bool-key', ['1']]]),
+    }],
+    ["SELECT COALESCE((data->'value')::text,'') FROM session_records WHERE unique_id = $1 AND NOT is_deleted", {
+      name: 'value', oid: 25, size: -1, values: null, bind: ['session-json-key'],
+      valuesByBind: new Map([['session-json-key', ['{"role": "member"}']]]),
+    }],
+    ["SELECT COALESCE(data->>'expired_at','') FROM session_records WHERE unique_id = $1 AND NOT is_deleted", {
+      name: 'value', oid: 25, size: -1, values: null, bind: ['session-expiry-key'],
+      valuesByBind: new Map([['session-expiry-key', ['1900000000']]]),
+    }],
+    ["INSERT INTO session_records (unique_id, data, created_by) VALUES ($1, jsonb_build_object('value', $2::jsonb), 1) ON CONFLICT (unique_id) DO UPDATE SET data = COALESCE(data, '{}'::jsonb) || jsonb_build_object('value', $2::jsonb), updated_by = 1 RETURNING id", {
+      name: 'id', oid: 20, size: 8, values: null,
+      validateBinds: (values) => values.length === 2 && (
+        (values[0] === 'session-set-str' && values[1] === '"hello"')
+        || (values[0] === 'session-set-int' && values[1] === '123')
+        || (values[0] === 'session-set-json' && values[1] === '{"role":"member"}')
+      ),
+      valuesByBind: new Map([['session-set-str', ['101']], ['session-set-int', ['102']], ['session-set-json', ['103']]]),
+    }],
+    ["INSERT INTO session_records (unique_id, data, created_by) VALUES ($1, jsonb_build_object('value', $2::jsonb, 'expired_at', $3::bigint), 1) ON CONFLICT (unique_id) DO UPDATE SET data = COALESCE(data, '{}'::jsonb) || jsonb_build_object('value', $2::jsonb, 'expired_at', $3::bigint), updated_by = 1 RETURNING id", {
+      name: 'id', oid: 20, size: 8, values: null,
+      validateBinds: (values) => values.length === 3 && /^-?\d+$/.test(values[2]) && (
+        (values[0] === 'session-fade-str' && values[1] === '"short-lived"')
+        || (values[0] === 'session-fade-int' && values[1] === '321')
+        || (values[0] === 'session-fade-json' && values[1] === '{"role":"temporary"}')
+      ),
+      valuesByBind: new Map([['session-fade-str', ['104']], ['session-fade-int', ['105']], ['session-fade-json', ['106']]]),
+    }],
+    ["INSERT INTO session_records (unique_id, data) VALUES ($1, jsonb_build_object('value', 1)) ON CONFLICT (unique_id) DO UPDATE SET data = COALESCE(data, '{}'::jsonb) || jsonb_build_object('value', COALESCE((data->>'value')::BIGINT + 1, 1)), updated_by = 1 RETURNING (data->>'value')::BIGINT", {
+      name: 'value', oid: 20, size: 8, values: null, bind: ['session-counter'],
+      valuesByBind: new Map([['session-counter', ['8']]]),
+    }],
     [baseIndexCountQuery, {
       name: 'count', oid: 20, size: 8, values: null, bind: baseIndexNames,
       valuesByBind: new Map(baseIndexNames.map((name) => [name, ['0']])),
@@ -1906,6 +1947,17 @@ async function runPostgresIntegration() {
           }
           const scalar = scalarQueries.get(currentQuery);
           const tuple = tupleQueries.get(currentQuery);
+          if (scalar?.validateBinds && !scalar.validateBinds(currentBindValues)) {
+            serverError = new Error('PostgreSQL peer received unexpected scalar bind values');
+            socket.destroy();
+            return;
+          }
+          if (scalar?.bindValues && (currentBindValues.length !== scalar.bindValues.length
+              || !scalar.bindValues.every((candidates, index) => candidates.includes(currentBindValues[index])))) {
+            serverError = new Error('PostgreSQL peer received unexpected scalar bind values');
+            socket.destroy();
+            return;
+          }
           if (scalar?.bind && !scalar.bind.some((value) => body.includes(Buffer.from(value)))) {
             serverError = new Error('PostgreSQL peer received an unexpected scalar bind value');
             socket.destroy();
@@ -2203,11 +2255,11 @@ async function runPostgresIntegration() {
       || counts.startup !== 3
       || counts.sslRequest !== 2
       || counts.sslRefusal !== 2
-      || counts.parse !== 121
-      || counts.bind !== 169
-      || counts.describe !== 169
-      || counts.execute !== 169
-      || counts.sync !== 169
+      || counts.parse !== 129
+      || counts.bind !== 182
+      || counts.describe !== 182
+      || counts.execute !== 182
+      || counts.sync !== 182
       || tlsCounts.sslRequest !== 2
       || tlsCounts.handshake < 2
       || tlsCounts.startup !== 2

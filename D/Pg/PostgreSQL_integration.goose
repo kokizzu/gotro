@@ -12,6 +12,7 @@ import http from "github.com/kaitk/goose-http@v0.5.10";
 import pg from "github.com/kaitk/goose-postgres@v0.0.10";
 import tls from "github.com/kaitk/goose-tls@v0.0.6";
 import Pg from ".";
+import PgSession from "./Session";
 import M from "../../M";
 import os;
 
@@ -29,6 +30,35 @@ fn main() {
     let url = str("postgres://gotro@127.0.0.1:", port, "/gotro?sslmode=disable");
     let connect_errors = Pg::Connect(adapter, url, 2000);
     assert(connect_errors.len == 0);
+
+    let session_string, session_string_found, session_string_errors = PgSession::GetStr(adapter, "session_records", "session-key");
+    assert(session_string_errors.len == 0 && session_string_found && session_string == "session-value");
+    let session_integer, session_integer_found, session_integer_errors = PgSession::GetInt(adapter, "session_records", "session-int-key");
+    assert(session_integer_errors.len == 0 && session_integer_found && session_integer == 123);
+    let session_boolean_integer, session_boolean_integer_found, session_boolean_integer_errors = PgSession::GetInt(adapter, "session_records", "session-bool-key");
+    assert(session_boolean_integer_errors.len == 0 && session_boolean_integer_found && session_boolean_integer == 1);
+    let session_json, session_json_found, session_json_errors = PgSession::GetJson(adapter, "session_records", "session-json-key");
+    assert(session_json_errors.len == 0 && session_json_found && session_json == "{\"role\": \"member\"}");
+    let session_expiry, session_expiry_found, session_expiry_errors = PgSession::Expiry(adapter, "session_records", "session-expiry-key");
+    assert(session_expiry_errors.len == 0 && session_expiry_found && session_expiry == 1900000000 - T::Epoch());
+    let session_set_str_id, session_set_str_ok, session_set_str_errors = PgSession::SetStr(adapter, "session_records", "session-set-str", "hello");
+    assert(session_set_str_errors.len == 0 && session_set_str_ok && session_set_str_id == 101);
+    let session_set_int_id, session_set_int_ok, session_set_int_errors = PgSession::SetInt(adapter, "session_records", "session-set-int", 123);
+    assert(session_set_int_errors.len == 0 && session_set_int_ok && session_set_int_id == 102);
+    let session_set_json_id, session_set_json_ok, session_set_json_errors = PgSession::SetJson(adapter, "session_records", "session-set-json", "{\"role\":\"member\"}");
+    assert(session_set_json_errors.len == 0 && session_set_json_ok && session_set_json_id == 103);
+    let invalid_session_json_id, invalid_session_json_ok, invalid_session_json_errors = PgSession::SetJson(adapter, "session_records", "invalid-json", "{broken}");
+    assert(invalid_session_json_errors.len == 0 && !invalid_session_json_ok && invalid_session_json_id == 0);
+    let session_fade_str_id, session_fade_str_ok, session_fade_str_errors = PgSession::FadeStr(adapter, "session_records", "session-fade-str", "short-lived", 600);
+    assert(session_fade_str_errors.len == 0 && session_fade_str_ok && session_fade_str_id == 104);
+    let session_fade_int_id, session_fade_int_ok, session_fade_int_errors = PgSession::FadeInt(adapter, "session_records", "session-fade-int", 321, 600);
+    assert(session_fade_int_errors.len == 0 && session_fade_int_ok && session_fade_int_id == 105);
+    let session_fade_json_id, session_fade_json_ok, session_fade_json_errors = PgSession::FadeJson(adapter, "session_records", "session-fade-json", "{\"role\":\"temporary\"}", 600);
+    assert(session_fade_json_errors.len == 0 && session_fade_json_ok && session_fade_json_id == 106);
+    let session_deleted, session_delete_errors = PgSession::Del(adapter, "session_records", "session-delete-key");
+    assert(session_delete_errors.len == 0 && session_deleted);
+    let session_counter, session_counter_found, session_counter_errors = PgSession::Inc(adapter, "session_records", "session-counter");
+    assert(session_counter_errors.len == 0 && session_counter_found && session_counter == 8);
 
     var params = pg::Params { .. };
     pg::param(params, 42);
