@@ -25,20 +25,21 @@ fn main() {
     let second_ping_error = Tt::TarantoolPing(client);
     assert(second_ping_error.code == 0 && client.connected);
 
-    let sql_status, sql_body, sql_error = Tt::TarantoolExecute(client, "SELECT ?", "\x91\x07");
-    assert(sql_error.code == 0 && sql_status == 0);
-    let sql_tree, sql_tree_ok = Tt::TarantoolSQLResponseTree(sql_body);
-    let sql_rows, sql_rows_ok = Tt::TarantoolSQLResponseRows(sql_tree);
-    let sql_row, sql_row_ok = Tt::TarantoolSQLResponseRow(sql_tree, 0);
-    let id_column, id_column_ok = Tt::TarantoolSQLResponseColumn(sql_tree, 0, 0);
-    let text_column, text_column_ok = Tt::TarantoolSQLResponseColumn(sql_tree, 0, 1);
-    assert(sql_tree_ok && sql_rows_ok && sql_row_ok && id_column_ok && text_column_ok);
-    let id_value = sql_tree.nodes[id_column].value;
-    let text_value = sql_tree.nodes[text_column].value;
-    assert(sql_tree.nodes[sql_rows].value.kind == S::MSGP_ARRAY);
-    assert(id_value.kind == S::MSGP_UINT && id_value.unsigned == 42);
-    assert(text_value.kind == S::MSGP_STRING);
-    assert(sql_tree.source[text_value.bytes_start..text_value.bytes_start + text_value.bytes_len] == "ok");
+    var query_id:   u64     = 0;
+    var query_text: u8[>..] = [];
+    var query_rows: i64     = 0;
+    let query_count, query_error = Tt::TarantoolQuerySQLWithBinds(client, "SELECT ?", "\x91\x07") { tree, row_index =>
+        let id_column, id_column_ok = Tt::TarantoolSQLResponseColumn(tree, row_index, 0);
+        let text_column, text_column_ok = Tt::TarantoolSQLResponseColumn(tree, row_index, 1);
+        let id_value, id_ok = S::MsgpTreeAsUInt(tree, id_column);
+        let text_value, text_ok = S::MsgpTreeAsString(tree, text_column);
+        assert(id_column_ok && text_column_ok && id_ok && text_ok);
+        query_id = id_value;
+        query_text.append(text_value);
+        query_rows += 1;
+    };
+    assert(query_error.code == 0 && query_count == 1 && query_rows == 1);
+    assert(query_id == 42 && query_text == "ok");
 
     let space = Tt::TarantoolSpaceID(16);
     let primary = Tt::TarantoolIndexID(0);

@@ -876,6 +876,30 @@ fn TarantoolExec(client: Client&, query: const u8[:]) -> i64, u8[>..], http::Err
     return TarantoolExecute(client, query, "\x90");
 }
 
+// TarantoolQuerySQLWithBinds visits array- or map-encoded rows from a SQL
+// response. The tree and its byte source are borrowed for the callback only.
+fn TarantoolQuerySQLWithBinds<F: fn(S::MsgpTree&, i64)>(
+    client: Client&, query: const u8[:], bind_array: const u8[:],
+) -> i64, http::Error {
+    let _, body, query_error = TarantoolExecute(client, query, bind_array);
+    if query_error.code != 0 { return 0, query_error; }
+    let tree, tree_ok = TarantoolSQLResponseTree(body);
+    if !tree_ok { return 0, protocol_error("Tarantool SQL response tree"); }
+    let rows, rows_ok = TarantoolSQLResponseRows(tree);
+    if !rows_ok { return 0, no_error(); }
+    let row_count = tree.nodes[rows].child_count;
+    for row_index in row_count {
+        let _, row_ok = TarantoolSQLResponseRow(tree, row_index);
+        if !row_ok { return row_index, protocol_error("Tarantool SQL result row"); }
+        F(tree, row_index);
+    }
+    return row_count, no_error();
+}
+
+fn TarantoolQuerySQL<F: fn(S::MsgpTree&, i64)>(client: Client&, query: const u8[:]) -> i64, http::Error {
+    return TarantoolQuerySQLWithBinds(client, query, "\x90") { tree, row_index => F(tree, row_index); };
+}
+
 fn tarantool_schema_error(call: const u8[:], code: i64) -> http::Error {
     return http::Error { call: call, code: code as! i32 };
 }

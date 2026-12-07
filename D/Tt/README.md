@@ -19,6 +19,12 @@ compound unique indexes, RTREE spatial indexes, and ordinary indexes with
 `if_not_exists`. Table lists are ordered slices and operations return the first
 `http::Error`.
 
+`TarantoolQuerySQL` and `TarantoolQuerySQLWithBinds` visit SQL rows through
+the bounded MessagePack tree. The callback can read array columns or named
+fields with `TarantoolResponseColumn`, `TarantoolResponseRowField`, and the
+typed `S::MsgpTreeAs*` accessors. Row values and strings borrow the response
+buffer and are only valid during the callback.
+
 When a field type changes, Goose follows Go's migration policy: it temporarily
 allows nulls for changed fields, overwrites their values with the type default,
 then restores the final format. Appended fields receive the same default fill.
