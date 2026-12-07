@@ -240,7 +240,13 @@ async function runTarantoolMigrationIntegration() {
     if (value <= 0x7f) return Buffer.from([value]);
     if (value <= 0xff) return Buffer.from([0xcc, value]);
     if (value <= 0xffff) return Buffer.from([0xcd, value >> 8, value & 0xff]);
-    throw new Error('Tarantool migration fixture integer exceeds uint16');
+    if (value <= 0xffffffff) {
+      const bytes = Buffer.alloc(5);
+      bytes[0] = 0xce;
+      bytes.writeUInt32BE(value, 1);
+      return bytes;
+    }
+    throw new Error('Tarantool migration fixture integer exceeds uint32');
   };
   const packIntValue = (value) => {
     if (value < 0 && value >= -32) return Buffer.from([0x100 + value]);
@@ -368,6 +374,8 @@ async function runTarantoolMigrationIntegration() {
     ])]),
   ]]);
   const emptyData = packMap([[packUInt(0x30), packArray([])]]);
+  const largeUnsignedMaximum = 20160001;
+  const largeSignedMaximum = 20159998;
   const boundsData = (minimum, maximum) => packMap([[
     packUInt(0x30), packArray([packArray([packIntValue(minimum), packIntValue(maximum)])]),
   ]]);
@@ -375,13 +383,29 @@ async function runTarantoolMigrationIntegration() {
     [packUInt(0x40), packString(query)],
     [packUInt(0x41), emptyArgs],
   ]);
+  const backfillUpdates = (space, assignment, minimum, maximum) => {
+    const updates = [];
+    let start = minimum;
+    while (true) {
+      if (maximum - start < 20000) {
+        updates.push([0x0b, sqlBody(`UPDATE "${space}" SET ${assignment} WHERE "id" >= ${start}`), emptyData]);
+        break;
+      }
+      const end = start + 20000;
+      if (end > maximum) {
+        updates.push([0x0b, sqlBody(`UPDATE "${space}" SET ${assignment} WHERE "id" >= ${start}`), emptyData]);
+        break;
+      }
+      updates.push([0x0b, sqlBody(`UPDATE "${space}" SET ${assignment} WHERE "id" >= ${start} AND "id" < ${end}`), emptyData]);
+      start = end;
+    }
+    return updates;
+  };
   const expected = [
     [0x0a, createBody, emptyData],
     [0x0a, callBody('box.space.songs:format', emptyArgs), oldFormat],
     [0x0a, callBody('box.space.songs:format', formatArgs(2)), emptyData],
-    [0x0b, sqlBody('SELECT MIN("id"), MAX("id") FROM "songs"'), boundsData(1, 20001)],
-    [0x0b, sqlBody('UPDATE "songs" SET "age" = 0 WHERE "id" >= 1 AND "id" < 20001'), emptyData],
-    [0x0b, sqlBody('UPDATE "songs" SET "age" = 0 WHERE "id" >= 20001'), emptyData],
+    [0x0b, sqlBody('SELECT MIN("id"), MAX("id") FROM "songs"'), boundsData(1, largeUnsignedMaximum)],
     [0x0a, callBody('box.space.songs:format', formatArgs(3)), emptyData],
     [0x0a, callBody('box.schema.sequence.create', packArray([
       packString('songs_id'), packMap([[packString('if_not_exists'), packBool(true)]])])), emptyData],
@@ -407,9 +431,7 @@ async function runTarantoolMigrationIntegration() {
     [0x0a, callBody('box.schema.space.create', createArgs('signed')), emptyData],
     [0x0a, callBody('box.space.signed:format', emptyArgs), signedOldFormat],
     [0x0a, callBody('box.space.signed:format', signedFormatArgs(1)), emptyData],
-    [0x0b, sqlBody('SELECT MIN("id"), MAX("id") FROM "signed"'), boundsData(-2, 20001)],
-    [0x0b, sqlBody('UPDATE "signed" SET "value" = \'\' WHERE "id" >= -2 AND "id" < 19998'), emptyData],
-    [0x0b, sqlBody('UPDATE "signed" SET "value" = \'\' WHERE "id" >= 19998'), emptyData],
+    [0x0b, sqlBody('SELECT MIN("id"), MAX("id") FROM "signed"'), boundsData(-2, largeSignedMaximum)],
     [0x0a, callBody('box.space.signed:format', signedFormatArgs(2)), emptyData],
     [0x0a, callBody('box.schema.space.create', createArgs('idchanged')), emptyData],
     [0x0a, callBody('box.space.idchanged:format', emptyArgs), idChangedOldFormat],
@@ -430,10 +452,27 @@ async function runTarantoolMigrationIntegration() {
     [0x0a, callBody('box.space.songs:format', emptyArgs), migratedFormat],
     [0x0a, callBody('box.space.songs:format', emptyArgs), migratedFormat],
   ];
+  const songsRangeStart = expected.findIndex(([, body]) =>
+    body.equals(sqlBody('SELECT MIN("id"), MAX("id") FROM "songs"'))) + 1;
+  const songsRanges = backfillUpdates('songs', '"age" = 0', 1, largeUnsignedMaximum);
+  expected.splice(songsRangeStart, 0, ...songsRanges);
+  const signedBoundsIndex = expected.findIndex(([, body]) =>
+    body.equals(sqlBody('SELECT MIN("id"), MAX("id") FROM "signed"')));
+  const signedRangeStart = signedBoundsIndex + 1;
+  const signedRanges = backfillUpdates('signed', '"value" = \'\'', -2, largeSignedMaximum);
+  expected.splice(signedRangeStart, 0, ...signedRanges);
+  if (songsRanges.length <= 1008 || signedRanges.length <= 1008) {
+    throw new Error('Tarantool migration fixture must exceed the bounded queue plus all worker slots');
+  }
   const consumed = expected.map(() => false);
+  const songsRangeIndexes = songsRanges.map((_, index) => songsRangeStart + index);
+  const signedRangeIndexes = signedRanges.map((_, index) => signedRangeStart + index);
   // Only the two concurrent range groups may arrive out of order. Every
   // surrounding schema request must retain its original migration order.
-  const parallelGroups = new Map([[4, [4, 5]], [30, [30, 31]]]);
+  const parallelGroups = new Map([
+    [songsRangeStart, songsRangeIndexes],
+    [signedRangeStart, signedRangeIndexes],
+  ]);
   let expectedIndex = 0;
   let attempts = 0;
   let requestCount = 0;
@@ -452,6 +491,7 @@ async function runTarantoolMigrationIntegration() {
   const server = net.createServer((socket) => {
     attempts++;
     sockets.add(socket);
+    let delayedFirstRangeUpdate = false;
     socket.once('close', () => sockets.delete(socket));
     socket.write(greeting);
     let pending = Buffer.alloc(0);
@@ -491,7 +531,17 @@ async function runTarantoolMigrationIntegration() {
         }
         consumed[matched] = true;
         requestCount++;
-        socket.write(responseFrame(sync, expected[matched][2]));
+        const reply = responseFrame(sync, expected[matched][2]);
+        const rangeUpdate = actual[0] === 0x0b && (
+          actual[1].includes(Buffer.from('UPDATE "songs"')) ||
+          actual[1].includes(Buffer.from('UPDATE "signed"'))
+        );
+        if (rangeUpdate && !delayedFirstRangeUpdate) {
+          delayedFirstRangeUpdate = true;
+          setTimeout(() => socket.write(reply), 1000);
+        } else {
+          socket.write(reply);
+        }
       }
     });
   });
