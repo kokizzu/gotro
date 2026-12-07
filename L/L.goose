@@ -13,6 +13,25 @@ root struct CpuMeter {
     cached_percent:   f64 = 0.0,
 }
 
+struct CallSiteInfo {
+    FileName: const u8[:],
+    Line:     i64,
+}
+
+// CallSite captures the Goose source file and line at the call expression.
+// Goose does not expose a runtime stack walk, so this reports one frame.
+fn CallSite(file_name: const u8[:] = src_file(), line: i64 = src_line()) -> CallSiteInfo {
+    return CallSiteInfo { FileName: file_name, Line: line };
+}
+
+fn CallSiteString(info: CallSiteInfo) -> u8[>..] {
+    var result: u8[>..] = [];
+    result.append(info.FileName);
+    result.push(':');
+    format_int(result, info.Line);
+    return result;
+}
+
 fn FileExists(path: u8[:]) -> bool {
     return file_exists(path) || is_dir(path);
 }
@@ -121,13 +140,23 @@ fn ParentDescribe(message: u8[:]) {
     print(message);
 }
 
-fn IsError(is_error: bool, message: u8[:]) -> bool {
-    if is_error { write_stderr(str(message, "\n")); }
+fn IsError(
+    is_error:  bool,
+    message:   u8[:],
+    file_name: const u8[:] = src_file(),
+    line:      i64         = src_line(),
+) -> bool {
+    if is_error { write_stderr(str(file_name, ":", line, ": ", message, "\n")); }
     return is_error;
 }
 
-fn CheckIf(is_error: bool, message: u8[:]) -> bool {
-    return IsError(is_error, message);
+fn CheckIf(
+    is_error:  bool,
+    message:   u8[:],
+    file_name: const u8[:] = src_file(),
+    line:      i64         = src_line(),
+) -> bool {
+    return IsError(is_error, message, file_name, line);
 }
 
 fn PanicIf(is_error: bool, message: u8[:]) {

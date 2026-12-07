@@ -251,3 +251,11 @@ CallerInfo return caller info default skip is 1, equal to parent caller
 ```go
 func (c *CallInfo) String() string
 ```
+
+## Goose call-site support
+
+Goose `L::CallSite()` captures the call expression's source filename and line;
+`CallSiteString` formats that location. Goose `IsError` and `CheckIf` include
+that caller location when they print an error. Goose does not expose a runtime
+stack walk, so the Go `StackTrace`, `CallerChain`, package name, and function
+name fields are not available in this port.
