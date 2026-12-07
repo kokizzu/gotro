@@ -239,6 +239,34 @@ fn main() {
     let no_json_int_values, no_json_int_values_ok, no_json_int_values_errors = Pg::QJsonIntArr(adapter, "SELECT '[7]'::text WHERE FALSE");
     assert(no_json_int_values_errors.len == 0 && !no_json_int_values_ok && no_json_int_values.len == 0);
 
+    let tuple_int, tuple_text, tuple_int_str_ok, tuple_int_str_errors = Pg::QIntStr(adapter, "SELECT 17::bigint AS integer_value, 'seventeen'::text AS text_value");
+    assert(tuple_int_str_errors.len == 0 && tuple_int_str_ok && tuple_int == 17 && tuple_text == "seventeen");
+    var tuple_int_str_params = pg::Params { .. };
+    pg::param(tuple_int_str_params, 73);
+    pg::param(tuple_int_str_params, "seventy three");
+    let bound_tuple_int, bound_tuple_text, bound_tuple_int_str_ok, bound_tuple_int_str_errors = Pg::QIntStr(adapter, "SELECT $1::bigint AS integer_value, $2::text AS text_value", tuple_int_str_params);
+    assert(bound_tuple_int_str_errors.len == 0 && bound_tuple_int_str_ok && bound_tuple_int == 73 && bound_tuple_text == "seventy three");
+    let tuple_text_int, tuple_integer, tuple_str_int_ok, tuple_str_int_errors = Pg::QStrInt(adapter, "SELECT 'forty two'::text AS text_value, 42::bigint AS integer_value");
+    assert(tuple_str_int_errors.len == 0 && tuple_str_int_ok && tuple_text_int == "forty two" && tuple_integer == 42);
+    var tuple_str_int_params = pg::Params { .. };
+    pg::param(tuple_str_int_params, "seventy three");
+    pg::param(tuple_str_int_params, 73);
+    let bound_tuple_text_int, bound_tuple_integer, bound_tuple_str_int_ok, bound_tuple_str_int_errors = Pg::QStrInt(adapter, "SELECT $1::text AS text_value, $2::bigint AS integer_value", tuple_str_int_params);
+    assert(bound_tuple_str_int_errors.len == 0 && bound_tuple_str_int_ok && bound_tuple_text_int == "seventy three" && bound_tuple_integer == 73);
+    let tuple_first, tuple_second, tuple_str_str_ok, tuple_str_str_errors = Pg::QStrStr(adapter, "SELECT 'first'::text AS first_value, 'second'::text AS second_value");
+    assert(tuple_str_str_errors.len == 0 && tuple_str_str_ok && tuple_first == "first" && tuple_second == "second");
+    var tuple_str_str_params = pg::Params { .. };
+    pg::param(tuple_str_str_params, "alpha");
+    pg::param(tuple_str_str_params, "beta");
+    let bound_tuple_first, bound_tuple_second, bound_tuple_str_str_ok, bound_tuple_str_str_errors = Pg::QStrStr(adapter, "SELECT $1::text AS first_value, $2::text AS second_value", tuple_str_str_params);
+    assert(bound_tuple_str_str_errors.len == 0 && bound_tuple_str_str_ok && bound_tuple_first == "alpha" && bound_tuple_second == "beta");
+    let _, _, null_tuple_ok, null_tuple_errors = Pg::QStrInt(adapter, "SELECT NULL::text AS text_value, 9::bigint AS integer_value");
+    assert(null_tuple_errors.len == 0 && !null_tuple_ok);
+    let _, _, missing_tuple_ok, missing_tuple_errors = Pg::QStrStr(adapter, "SELECT 'first'::text AS first_value, 'second'::text AS second_value WHERE FALSE");
+    assert(missing_tuple_errors.len == 0 && !missing_tuple_ok);
+    let _, _, extra_column_tuple_ok, extra_column_tuple_errors = Pg::QIntStr(adapter, "SELECT 1::bigint AS integer_value, 'one'::text AS text_value, 2::bigint AS extra_value");
+    assert(extra_column_tuple_errors.len == 0 && !extra_column_tuple_ok);
+
     let sequence_errors = Pg::FixSerialSequence(adapter, "sequence_samples");
     assert(sequence_errors.len == 0 && !Pg::InTransaction(adapter));
 

@@ -363,6 +363,14 @@ row into owned typed storage, with overloads for parameterized queries. A NULL
 cell keeps its row position as zero or an empty string and makes the validity
 result false; an empty result set succeeds with an empty array. Driver errors
 remain separately available in the returned error list.
+`Pg::QJsonIntArr` reads a JSON array from the first column of the first row and
+applies Go's `X.ToI` conversions to its scalar members. It returns copied
+integer values, a validity flag, and driver errors; missing rows, NULL, and
+malformed or non-array JSON return an empty result with `false`.
+`Pg::QIntStr`, `Pg::QStrInt`, and `Pg::QStrStr` read two columns from the first
+row, with parameterized overloads. They copy text values before the driver row
+buffer expires and report `false` for missing rows, NULL values, or invalid
+integer conversions.
 `Pg::FixSerialSequence` resets a trusted `<table>_id_seq` to `MAX(id)+1` in a
 transaction and returns driver errors instead of using Go's panic/log side
 effects.

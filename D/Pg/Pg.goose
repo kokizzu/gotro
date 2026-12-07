@@ -511,6 +511,135 @@ fn QJsonIntArr(adapter: Adapter&, sql: const u8[:], params: const pg::Params&) -
     return values, seen && valid && errors.len == 0, errors;
 }
 
+fn copy_text_to_owned(text: const u8[:]) -> u8[>..] {
+    var result: u8[>..] = [];
+    for byte in text { result.push(byte); }
+    return result;
+}
+
+// QIntStr and the related tuple readers copy the first row's values before the
+// PostgreSQL driver's row buffer expires. `found` is false for no row, NULL,
+// or a value that cannot be converted to the requested type.
+fn QIntStr(adapter: Adapter&, sql: const u8[:]) -> i64, u8[>..], bool, pg::Error[] {
+    var integer: i64     = 0;
+    var text:    u8[>..] = [];
+    var seen = false;
+    var valid = false;
+    let _, errors = Query(adapter, sql) { row =>
+        if !seen {
+            seen = true;
+            if FieldCount(row) == 2 {
+                let parsed, integer_ok = Int64(row, 0);
+                if integer_ok && !IsNull(row, 1) {
+                    integer = parsed;
+                    text = copy_text_to_owned(Text(row, 1));
+                    valid = true;
+                }
+            }
+        }
+    };
+    return integer, text, seen && valid && errors.len == 0, errors;
+}
+
+fn QIntStr(adapter: Adapter&, sql: const u8[:], params: const pg::Params&) -> i64, u8[>..], bool, pg::Error[] {
+    var integer: i64     = 0;
+    var text:    u8[>..] = [];
+    var seen = false;
+    var valid = false;
+    let _, errors = Query(adapter, sql, params) { row =>
+        if !seen {
+            seen = true;
+            if FieldCount(row) == 2 {
+                let parsed, integer_ok = Int64(row, 0);
+                if integer_ok && !IsNull(row, 1) {
+                    integer = parsed;
+                    text = copy_text_to_owned(Text(row, 1));
+                    valid = true;
+                }
+            }
+        }
+    };
+    return integer, text, seen && valid && errors.len == 0, errors;
+}
+
+fn QStrInt(adapter: Adapter&, sql: const u8[:]) -> u8[>..], i64, bool, pg::Error[] {
+    var text:    u8[>..] = [];
+    var integer: i64     = 0;
+    var seen = false;
+    var valid = false;
+    let _, errors = Query(adapter, sql) { row =>
+        if !seen {
+            seen = true;
+            if FieldCount(row) == 2 && !IsNull(row, 0) {
+                let parsed, integer_ok = Int64(row, 1);
+                if integer_ok {
+                    text = copy_text_to_owned(Text(row, 0));
+                    integer = parsed;
+                    valid = true;
+                }
+            }
+        }
+    };
+    return text, integer, seen && valid && errors.len == 0, errors;
+}
+
+fn QStrInt(adapter: Adapter&, sql: const u8[:], params: const pg::Params&) -> u8[>..], i64, bool, pg::Error[] {
+    var text:    u8[>..] = [];
+    var integer: i64     = 0;
+    var seen = false;
+    var valid = false;
+    let _, errors = Query(adapter, sql, params) { row =>
+        if !seen {
+            seen = true;
+            if FieldCount(row) == 2 && !IsNull(row, 0) {
+                let parsed, integer_ok = Int64(row, 1);
+                if integer_ok {
+                    text = copy_text_to_owned(Text(row, 0));
+                    integer = parsed;
+                    valid = true;
+                }
+            }
+        }
+    };
+    return text, integer, seen && valid && errors.len == 0, errors;
+}
+
+fn QStrStr(adapter: Adapter&, sql: const u8[:]) -> u8[>..], u8[>..], bool, pg::Error[] {
+    var first:  u8[>..] = [];
+    var second: u8[>..] = [];
+    var seen = false;
+    var valid = false;
+    let _, errors = Query(adapter, sql) { row =>
+        if !seen {
+            seen = true;
+            if FieldCount(row) == 2 && !IsNull(row, 0) && !IsNull(row, 1) {
+                first = copy_text_to_owned(Text(row, 0));
+                second = copy_text_to_owned(Text(row, 1));
+                valid = true;
+            }
+        }
+    };
+    return first, second, seen && valid && errors.len == 0, errors;
+}
+
+fn QStrStr(adapter: Adapter&, sql: const u8[:], params: const pg::Params&) -> u8[>..], u8[>..], bool, pg::Error[] {
+    var first:  u8[>..] = [];
+    var second: u8[>..] = [];
+    var seen = false;
+    var valid = false;
+    let _, errors = Query(adapter, sql, params) { row =>
+        if !seen {
+            seen = true;
+            if FieldCount(row) == 2 && !IsNull(row, 0) && !IsNull(row, 1) {
+                first = copy_text_to_owned(Text(row, 0));
+                second = copy_text_to_owned(Text(row, 1));
+                valid = true;
+            }
+        }
+    };
+    return first, second, seen && valid && errors.len == 0, errors;
+}
+
 fn Exec(adapter: Adapter&, sql: const u8[:]) -> i64, pg::Error[] {
     var rows = 0;
     let errors = pg::run() {

@@ -1309,6 +1309,48 @@ async function runPostgresIntegration() {
     ['SELECT NULL::text', { name: 'value', oid: 25, size: -1, values: [null] }],
     [sequenceSelect, { name: 'value', oid: 20, size: 8, values: ['43'] }],
   ]);
+  const tupleQueries = new Map([
+    ["SELECT 17::bigint AS integer_value, 'seventeen'::text AS text_value", {
+      columns: [{ name: 'integer_value', oid: 20, size: 8 }, { name: 'text_value', oid: 25, size: -1 }],
+      values: ['17', 'seventeen'],
+    }],
+    ['SELECT $1::bigint AS integer_value, $2::text AS text_value', {
+      columns: [{ name: 'integer_value', oid: 20, size: 8 }, { name: 'text_value', oid: 25, size: -1 }],
+      values: ['73', 'seventy three'], bind: ['73', 'seventy three'],
+    }],
+    ["SELECT 'forty two'::text AS text_value, 42::bigint AS integer_value", {
+      columns: [{ name: 'text_value', oid: 25, size: -1 }, { name: 'integer_value', oid: 20, size: 8 }],
+      values: ['forty two', '42'],
+    }],
+    ['SELECT $1::text AS text_value, $2::bigint AS integer_value', {
+      columns: [{ name: 'text_value', oid: 25, size: -1 }, { name: 'integer_value', oid: 20, size: 8 }],
+      values: ['seventy three', '73'], bind: ['seventy three', '73'],
+    }],
+    ["SELECT 'first'::text AS first_value, 'second'::text AS second_value", {
+      columns: [{ name: 'first_value', oid: 25, size: -1 }, { name: 'second_value', oid: 25, size: -1 }],
+      values: ['first', 'second'],
+    }],
+    ['SELECT $1::text AS first_value, $2::text AS second_value', {
+      columns: [{ name: 'first_value', oid: 25, size: -1 }, { name: 'second_value', oid: 25, size: -1 }],
+      values: ['alpha', 'beta'], bind: ['alpha', 'beta'],
+    }],
+    ['SELECT NULL::text AS text_value, 9::bigint AS integer_value', {
+      columns: [{ name: 'text_value', oid: 25, size: -1 }, { name: 'integer_value', oid: 20, size: 8 }],
+      values: [null, '9'],
+    }],
+    ["SELECT 'first'::text AS first_value, 'second'::text AS second_value WHERE FALSE", {
+      columns: [{ name: 'first_value', oid: 25, size: -1 }, { name: 'second_value', oid: 25, size: -1 }],
+      values: null,
+    }],
+    ["SELECT 1::bigint AS integer_value, 'one'::text AS text_value, 2::bigint AS extra_value", {
+      columns: [
+        { name: 'integer_value', oid: 20, size: 8 },
+        { name: 'text_value', oid: 25, size: -1 },
+        { name: 'extra_value', oid: 20, size: 8 },
+      ],
+      values: ['1', 'one', '2'],
+    }],
+  ]);
   const multiRowQueries = new Map([
     ['SELECT value FROM int_samples ORDER BY value', {
       name: 'value', oid: 20, size: 8, rows: [['-3'], ['0'], ['17']],
@@ -1318,17 +1360,20 @@ async function runPostgresIntegration() {
     }],
   ]);
   const scalarRowDescription = (scalar) => {
-    const name = Buffer.from(`${scalar.name}\0`);
-    const body = Buffer.alloc(2 + name.length + 18);
+    const columns = scalar.columns ?? [scalar];
+    const body = Buffer.alloc(2 + columns.reduce((size, column) => size + Buffer.byteLength(column.name) + 1 + 18, 0));
     let offset = 0;
-    body.writeInt16BE(1, offset); offset += 2;
-    name.copy(body, offset); offset += name.length;
-    body.writeUInt32BE(0, offset); offset += 4;
-    body.writeInt16BE(0, offset); offset += 2;
-    body.writeUInt32BE(scalar.oid, offset); offset += 4;
-    body.writeInt16BE(scalar.size, offset); offset += 2;
-    body.writeInt32BE(-1, offset); offset += 4;
-    body.writeInt16BE(0, offset);
+    body.writeInt16BE(columns.length, offset); offset += 2;
+    for (const column of columns) {
+      const name = Buffer.from(`${column.name}\0`);
+      name.copy(body, offset); offset += name.length;
+      body.writeUInt32BE(0, offset); offset += 4;
+      body.writeInt16BE(0, offset); offset += 2;
+      body.writeUInt32BE(column.oid, offset); offset += 4;
+      body.writeInt16BE(column.size, offset); offset += 2;
+      body.writeInt32BE(-1, offset); offset += 4;
+      body.writeInt16BE(0, offset); offset += 2;
+    }
     return message('T', body);
   };
   const scalarDataRow = (values) => {
@@ -1397,6 +1442,7 @@ async function runPostgresIntegration() {
           currentQuery = body.subarray(queryStart, queryEnd).toString('utf8');
           if (currentQuery !== 'SELECT $1::bigint AS answer, $2::float8 AS ratio, $3::float8 AS positive_infinity, $4::float8 AS negative_infinity, $5::float8 AS nan, 18446744073709551615::numeric AS uint_max, -1::numeric AS negative_uint, 18446744073709551616::numeric AS uint_overflow, NULL::numeric AS null_uint, $6::numeric AS bound_uint64, 9223372036854775807::numeric AS int64_max, -9223372036854775808::numeric AS int64_min, 9223372036854775808::numeric AS int64_overflow, NULL::numeric AS null_int64, DATE \'1970-01-01\' AS epoch_date, DATE \'2024-02-29\' AS leap_day, NULL::date AS null_date, \'not-a-date\'::text AS invalid_date, \'0000-01-01\'::text AS year_zero_date, TIMESTAMPTZ \'2024-02-29 12:34:56.123456+02:30\' AS timestamp_offset, UUID \'00112233-4455-6677-8899-aabbccddeeff\' AS uuid_value, NULL::uuid AS null_uuid, ARRAY[\'alpha\', \'NULL\', NULL, \'\']::text[] AS text_array, ARRAY[1,-2,3]::bigint[] AS integer_array, ARRAY[true,false]::boolean[] AS boolean_array, ARRAY[1.25::float8,-2.5::float8,\'Infinity\'::float8,\'NaN\'::float8]::float8[] AS float_array, 12345678901234567890123456789012345678901234567890.0012300::numeric AS numeric_wide, -9876543210987654321098765432109876543210.012300::numeric AS numeric_negative, NULL::numeric AS numeric_null, \'NaN\'::numeric AS numeric_nan, \'Infinity\'::numeric AS numeric_positive_infinity, \'-Infinity\'::numeric AS numeric_negative_infinity'
               && !scalarQueries.has(currentQuery)
+              && !tupleQueries.has(currentQuery)
               && !multiRowQueries.has(currentQuery)
               && currentQuery !== sequenceAlter
               && !['BEGIN', 'COMMIT', 'ROLLBACK'].includes(currentQuery)) {
@@ -1422,8 +1468,14 @@ async function runPostgresIntegration() {
             return;
           }
           const scalar = scalarQueries.get(currentQuery);
+          const tuple = tupleQueries.get(currentQuery);
           if (scalar?.bind && !scalar.bind.some((value) => body.includes(Buffer.from(value)))) {
             serverError = new Error('PostgreSQL peer received an unexpected scalar bind value');
+            socket.destroy();
+            return;
+          }
+          if (tuple?.bind && !tuple.bind.every((value) => body.includes(Buffer.from(value)))) {
+            serverError = new Error('PostgreSQL peer received an unexpected tuple bind value');
             socket.destroy();
             return;
           }
@@ -1432,10 +1484,12 @@ async function runPostgresIntegration() {
         } else if (kind === 'D') {
           counts.describe++;
           const scalar = scalarQueries.get(currentQuery);
+          const tuple = tupleQueries.get(currentQuery);
           const multiRows = multiRowQueries.get(currentQuery);
           socket.write(['BEGIN', 'COMMIT', 'ROLLBACK', sequenceAlter].includes(currentQuery)
             ? message('n')
             : scalar ? scalarRowDescription(scalar)
+            : tuple ? scalarRowDescription(tuple)
             : multiRows ? scalarRowDescription(multiRows) : rowDescription);
         } else if (kind === 'E') {
           counts.execute++;
@@ -1447,6 +1501,7 @@ async function runPostgresIntegration() {
             socket.write(message('C', Buffer.from('ALTER SEQUENCE\0')));
           } else {
             const scalar = scalarQueries.get(currentQuery);
+            const tuple = tupleQueries.get(currentQuery);
             const multiRows = multiRowQueries.get(currentQuery);
             if (multiRows) {
               const rows = multiRows.rows.map((values) => scalarDataRow(values));
@@ -1456,6 +1511,10 @@ async function runPostgresIntegration() {
               socket.write(scalar.values === null
                 ? noRowsCommandComplete
                 : Buffer.concat([scalarDataRow(scalar.values), commandComplete]));
+            } else if (tuple) {
+              socket.write(tuple.values === null
+                ? noRowsCommandComplete
+                : Buffer.concat([scalarDataRow(tuple.values), commandComplete]));
             } else {
               socket.write(Buffer.concat([dataRow, commandComplete]));
             }
@@ -1571,11 +1630,11 @@ async function runPostgresIntegration() {
   }
   if (status !== 0
       || counts.startup !== 1
-      || counts.parse !== 20
-      || counts.bind !== 31
-      || counts.describe !== 31
-      || counts.execute !== 31
-      || counts.sync !== 31
+      || counts.parse !== 29
+      || counts.bind !== 40
+      || counts.describe !== 40
+      || counts.execute !== 40
+      || counts.sync !== 40
       || tlsCounts.sslRequest !== 1
       || tlsCounts.handshake < 1
       || tlsCounts.startup !== 1

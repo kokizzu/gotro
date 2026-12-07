@@ -178,6 +178,23 @@ fn main() {
     assert(!string_array_ok && string_array_errors.len > 0);
     assert(!json_int_array_ok && json_int_array_errors.len > 0);
     assert(!bound_json_int_array_ok && bound_json_int_array_errors.len > 0);
+    let _, _, int_str_ok, int_str_errors = Pg::QIntStr(adapter, "SELECT 1, 'one'");
+    let _, _, str_int_ok, str_int_errors = Pg::QStrInt(adapter, "SELECT 'one', 1");
+    let _, _, str_str_ok, str_str_errors = Pg::QStrStr(adapter, "SELECT 'one', 'two'");
+    var tuple_query_params = pg::Params { .. };
+    pg::param(tuple_query_params, 7);
+    pg::param(tuple_query_params, "seven");
+    let _, _, bound_int_str_ok, bound_int_str_errors = Pg::QIntStr(adapter, "SELECT $1::bigint, $2::text", tuple_query_params);
+    var tuple_str_int_params = pg::Params { .. };
+    pg::param(tuple_str_int_params, "seven");
+    pg::param(tuple_str_int_params, 7);
+    let _, _, bound_str_int_ok, bound_str_int_errors = Pg::QStrInt(adapter, "SELECT $1::text, $2::bigint", tuple_str_int_params);
+    var tuple_str_str_params = pg::Params { .. };
+    pg::param(tuple_str_str_params, "seven");
+    pg::param(tuple_str_str_params, "eight");
+    let _, _, bound_str_str_ok, bound_str_str_errors = Pg::QStrStr(adapter, "SELECT $1::text, $2::text", tuple_str_str_params);
+    assert(!int_str_ok && int_str_errors.len > 0 && !str_int_ok && str_int_errors.len > 0 && !str_str_ok && str_str_errors.len > 0);
+    assert(!bound_int_str_ok && bound_int_str_errors.len > 0 && !bound_str_int_ok && bound_str_int_errors.len > 0 && !bound_str_str_ok && bound_str_str_errors.len > 0);
     let sequence_errors = Pg::FixSerialSequence(adapter, "items");
     assert(sequence_errors.len > 0);
 
