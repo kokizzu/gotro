@@ -73,9 +73,9 @@ types can also be nullable: set the entry's `is_null` flag and use a
 `Map(String, Nullable(T))` placeholder. Map values use ClickHouse expressions
 matching clickhouse-go's native field-dump convention.
 Other map value types, non-UTC timezone preservation, TLS modes beyond verified
-TLS 1.3, native compression,
-connection pooling, nested columns beyond the supported two-dimensional arrays and scalar maps above, and reflection-backed
-ORM behavior have not been ported yet.
+TLS 1.3, native compression, connection pooling, nested column types beyond
+three-dimensional arrays with supported scalar leaves and scalar maps above,
+and reflection-backed ORM behavior have not been ported yet.
 `ClickHouseNativeResultDateTimeOffsetText` and its `DateTime64` counterpart can
 format a non-UTC timestamp using a caller-supplied fixed offset in seconds; they
 do not load IANA timezone rules or apply daylight-saving transitions.

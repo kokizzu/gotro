@@ -219,7 +219,7 @@ helpers but no Go client adapter API to port. The existing Go QLDB adapter in
 `D/Ql/Qldb_adapter.go` does not yet have a Goose counterpart; AWS lists QLDB's
 full shutdown date as July 31, 2025
 ([AWS service shutdown list](https://docs.aws.amazon.com/general/latest/gr/full_shutdown_services.html)).
-Other known gaps include ClickHouse's deeper-than-two-dimensional arrays,
+Other known gaps include ClickHouse arrays with four or more dimensions,
 tuples, complex map value types, non-UTC date/time preservation,
 native-protocol compression, and pooling; Goose can format non-UTC ClickHouse timestamps with a caller-supplied
 fixed offset, but does not load IANA timezone rules or daylight-saving
