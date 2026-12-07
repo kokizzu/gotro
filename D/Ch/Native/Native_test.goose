@@ -197,7 +197,9 @@ fn main() {
     let nested_int_array_kind, nested_int_array_width = Native::clickhouse_native_cell_layout("Array(Array(Int32))");
     let nested_nullable_array_kind, nested_nullable_array_width = Native::clickhouse_native_cell_layout("Array(Array(Nullable(Int32)))");
     let nested_3d_array_kind, nested_3d_array_width = Native::clickhouse_native_cell_layout("Array(Array(Array(Nullable(Int32))))");
-    let unsupported_4d_array_kind, unsupported_4d_array_width = Native::clickhouse_native_cell_layout("Array(Array(Array(Array(Int32))))");
+    let nested_4d_array_kind, nested_4d_array_width = Native::clickhouse_native_cell_layout("Array(Array(Array(Array(Int32))))");
+    let nested_4d_nullable_array_kind, nested_4d_nullable_array_width = Native::clickhouse_native_cell_layout("Array(Array(Array(Array(Nullable(Int32)))))");
+    let unsupported_5d_array_kind, unsupported_5d_array_width = Native::clickhouse_native_cell_layout("Array(Array(Array(Array(Array(Int32)))))");
     let nullable_string_array_kind, nullable_string_array_width = Native::clickhouse_native_cell_layout("Array(Nullable(String))");
     let float32_array_kind, float32_array_width = Native::clickhouse_native_cell_layout("Array(Float32)");
     let float64_array_kind, float64_array_width = Native::clickhouse_native_cell_layout("Array(Float64)");
@@ -232,7 +234,9 @@ fn main() {
     assert(nested_int_array_kind == Native::ClickHouseNativeCellJson && nested_int_array_width == 0);
     assert(nested_nullable_array_kind == Native::ClickHouseNativeCellJson && nested_nullable_array_width == 0);
     assert(nested_3d_array_kind == Native::ClickHouseNativeCellJson && nested_3d_array_width == 0);
-    assert(unsupported_4d_array_kind == 0 && unsupported_4d_array_width == 0);
+    assert(nested_4d_array_kind == Native::ClickHouseNativeCellJson && nested_4d_array_width == 0);
+    assert(nested_4d_nullable_array_kind == Native::ClickHouseNativeCellJson && nested_4d_nullable_array_width == 0);
+    assert(unsupported_5d_array_kind == 0 && unsupported_5d_array_width == 0);
     assert(nullable_string_array_kind == Native::ClickHouseNativeCellJson && nullable_string_array_width == 0);
     assert(float32_array_kind == Native::ClickHouseNativeCellJson && float32_array_width == 0);
     assert(float64_array_kind == Native::ClickHouseNativeCellJson && float64_array_width == 0);
