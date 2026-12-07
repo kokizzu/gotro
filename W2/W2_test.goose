@@ -98,6 +98,7 @@ fn main() {
         CookieName:            "sid",
         RemoteIP:              "192.0.2.5",
         HeaderName:            "X-Api-Key",
+        Action:                "",
         Now:                   1700000000,
         TrustForwardedHeaders: false,
         TransportTLS:          true,
@@ -116,6 +117,7 @@ fn main() {
     assert(metadata_context.UserAgent == "W2Test/1");
     assert(metadata_context.IpAddress == "192.0.2.5");
     assert(metadata_context.OutputFormat == "json");
+    assert(metadata_context.Action.len == 0 && metadata_context.Lat == 0.0 && metadata_context.Long == 0.0);
     assert(metadata_context.Now == 1700000000);
     assert(metadata_context.Debug && metadata_context.RawBody.len == 0);
     assert(metadata_context.Header == "signed");
@@ -138,6 +140,7 @@ fn main() {
         CookieName:            "sid",
         RemoteIP:              "192.0.2.6",
         HeaderName:            "",
+        Action:                "/webhook",
         Now:                   1700000002,
         TrustForwardedHeaders: false,
         TransportTLS:          false,
@@ -149,6 +152,7 @@ fn main() {
     W2::BuildRequestContext(raw_req, "signed payload", route_context_config, route_context);
     assert(!route_context.Debug && route_context.RawBody == "signed payload");
     assert(route_context.Header.len == 0 && route_context.Now == 1700000002);
+    assert(route_context.Action == "/webhook" && route_context.Lat == 0.0 && route_context.Long == 0.0);
     var force_debug_config = route_context_config;
     force_debug_config.RequiredHeaderRoute = false;
     force_debug_config.ForceDebug = true;
@@ -202,9 +206,9 @@ fn main() {
     assert(query_status == 200);
     assert(W2::RequestSessionToken(query_req, "", "sid") == "query token");
 
-    let body_req, body_status = http::parse("POST /users?sessionToken=query-token&outputFormat=json&debug=false&count=7&ratio=1.5&enabled=true&fallbackCount=9&fallback=query%20fallback&q=query%20value HTTP/1.1\r\nHost: api.example.test\r\nContent-Type: application/json\r\n\r\n");
+    let body_req, body_status = http::parse("POST /users?sessionToken=query-token&outputFormat=json&debug=false&count=7&ratio=1.5&enabled=true&fallbackCount=9&fallback=query%20fallback&q=query%20value&lat=8.5&long=120.25 HTTP/1.1\r\nHost: api.example.test\r\nContent-Type: application/json\r\n\r\n");
     assert(body_status == 200);
-    let json_body = "{\"sessionToken\":\"body-token\",\"outputFormat\":\"html\",\"debug\":true,\"count\":42,\"ratio\":3.25,\"enabled\":false,\"userId\":\"18446744073709551615\",\"display-name\":\"JSON display\",\"tags\":[\"north\",\"south\"],\"counts\":[-2,0,7],\"ratios\":[1.25,-0.5],\"flags\":[true,false],\"metadata\":{\"region\":\"north\",\"quoted\":\"yes\"},\"members\":[{\"name\":\"Ada\",\"age\":37},{\"name\":\"Grace\",\"age\":33}],\"profile\":{\"display\":\"Ada\",\"age\":37,\"score\":1.25,\"active\":true,\"id\":\"18446744073709551615\",\"labels\":[\"nested\",\"json\"],\"counts\":[-1,4],\"scores\":[2.5,-0.25],\"flags\":[false,true],\"settings\":{\"theme\":\"dark\",\"lang\":\"en\"},\"members\":[{\"name\":\"Ada\",\"age\":37},{\"name\":\"Grace\",\"age\":33}]}}";
+    let json_body = "{\"sessionToken\":\"body-token\",\"outputFormat\":\"html\",\"debug\":true,\"count\":42,\"ratio\":3.25,\"enabled\":false,\"lat\":-7.25,\"long\":107.5,\"userId\":\"18446744073709551615\",\"display-name\":\"JSON display\",\"tags\":[\"north\",\"south\"],\"counts\":[-2,0,7],\"ratios\":[1.25,-0.5],\"flags\":[true,false],\"metadata\":{\"region\":\"north\",\"quoted\":\"yes\"},\"members\":[{\"name\":\"Ada\",\"age\":37},{\"name\":\"Grace\",\"age\":33}],\"profile\":{\"display\":\"Ada\",\"age\":37,\"score\":1.25,\"active\":true,\"id\":\"18446744073709551615\",\"labels\":[\"nested\",\"json\"],\"counts\":[-1,4],\"scores\":[2.5,-0.25],\"flags\":[false,true],\"settings\":{\"theme\":\"dark\",\"lang\":\"en\"},\"members\":[{\"name\":\"Ada\",\"age\":37},{\"name\":\"Grace\",\"age\":33}]}}";
     assert(W2::RequestSessionToken(body_req, json_body, "sid") == "body-token");
     assert(W2::RequestOutputFormat(body_req, json_body) == "html");
     assert(W2::RequestDebug(body_req, json_body));
@@ -237,6 +241,7 @@ fn main() {
         CookieName:            "sid",
         RemoteIP:              "127.0.0.1",
         HeaderName:            "",
+        Action:                "Auth.Login_Url",
         Now:                   1700000001,
         TrustForwardedHeaders: false,
         TransportTLS:          false,
@@ -250,6 +255,8 @@ fn main() {
     assert(body_context.RawBody == json_body);
     assert(body_context.IpAddress == "127.0.0.1");
     assert(body_context.Host == "http://api.example.test");
+    assert(body_context.Action == "Auth.Login_Url");
+    assert(body_context.Lat == -7.25 && body_context.Long == 107.5);
     assert(body_context.Now == 1700000001);
     let count_field = W2::StructField { Name: "Count", Type: "int64", Tags: "json:\"count\" form:\"count\" query:\"count\"", .. };
     let count_from_field, count_from_field_ok = W2::RequestFieldInt(body_req, parsed_input, count_field);
@@ -445,6 +452,22 @@ fn main() {
     assert(form_display == "form display");
     assert(checked_form_display_ok && checked_form_display == form_display);
     assert(W2::RequestFieldPresent(form_req, parsed_form, display_field));
+    let form_context_config = W2::RequestContextConfig {
+        CookieName:            "sid",
+        RemoteIP:              "127.0.0.1",
+        HeaderName:            "",
+        Action:                "Auth.Form_Url",
+        Now:                   1700000003,
+        TrustForwardedHeaders: false,
+        TransportTLS:          false,
+        RequiredHeaderRoute:   false,
+        ForceDebug:            false,
+    };
+    let geo_form_body = "lat=-6.2&long=106.8";
+    var form_context = W2::RequestContext { .. };
+    W2::BuildRequestContext(form_req, geo_form_body, form_context_config, form_context);
+    assert(form_context.Action == "Auth.Form_Url");
+    assert(form_context.Lat == -6.2 && form_context.Long == 106.8);
     let plain_req, plain_status = http::parse("POST /users?count=5 HTTP/1.1\r\nHost: api.example.test\r\nContent-Type: text/plain\r\n\r\n");
     assert(plain_status == 200);
     let plain_count, plain_count_ok = W2::RequestInputInt(plain_req, "count=99", "count");

@@ -114,11 +114,13 @@ root struct ParsedRequestInput {
 }
 
 // RequestContextConfig supplies transport and application values that a
-// parsed goose-http request does not carry by itself.
+// parsed goose-http request does not carry by itself, including the selected
+// route action used by RequestCommon.
 struct RequestContextConfig {
     CookieName:            const u8[:],
     RemoteIP:              const u8[:],
     HeaderName:            const u8[:],
+    Action:                const u8[:],
     Now:                   i64,
     TrustForwardedHeaders: bool,
     TransportTLS:          bool,
@@ -138,14 +140,17 @@ root struct RequestIdGenerator {
     Identity:         u8[>..] = [],
 }
 
-// RequestContext is the statically typed request metadata subset of the Go
-// RequestCommon model. Uploads and tracing still belong to the server adapter.
+// RequestContext mirrors the statically typed request metadata in Go's
+// RequestCommon. Uploads and tracing still belong to the server adapter.
 root struct RequestContext {
     RequestId:    u8[>..] = [],
     SessionToken: u8[>..] = [],
     UserAgent:    u8[>..] = [],
     IpAddress:    u8[>..] = [],
     OutputFormat: u8[>..] = [],
+    Action:       u8[>..] = [],
+    Lat:          f64,
+    Long:         f64,
     StartedAtNs:  i64,
     Now:          i64,
     Debug:        bool,
@@ -1238,8 +1243,9 @@ fn RequestHostURL(req: const http::Request&, transport_tls: bool) -> u8[>..] {
 }
 
 // BuildRequestContext collects the request metadata represented by Go's
-// RequestCommon. The caller supplies transport peer/TLS and app policy;
-// parsed bodies are read once, and uploads/tracing remain adapter-owned.
+// RequestCommon. The caller supplies the selected action, transport peer/TLS,
+// and app policy; parsed bodies are read once, and uploads/tracing remain
+// adapter-owned.
 fn build_request_context(
     req:        const http::Request&, body: const u8[:], config: RequestContextConfig,
     request_id: const u8[:], started_at_ns: i64, context: RequestContext&,
@@ -1253,6 +1259,11 @@ fn build_request_context(
     context.UserAgent = RequestUserAgent(req);
     context.IpAddress = RequestClientIP(req, config.RemoteIP, config.TrustForwardedHeaders);
     context.OutputFormat = RequestOutputFormat(req, input);
+    context.Action = str(config.Action);
+    let latitude, has_latitude = RequestInputFloat(req, input, "lat");
+    context.Lat = if has_latitude { latitude } else { 0.0 };
+    let longitude, has_longitude = RequestInputFloat(req, input, "long");
+    context.Long = if has_longitude { longitude } else { 0.0 };
     context.Now = config.Now;
     if context.Now == 0 { context.Now = time_ns() / 1000000000; }
     context.Debug = debug;
