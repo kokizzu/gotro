@@ -86,6 +86,7 @@ const ClickHouseNativeParameterKindFloat32:          u8                         
 const ClickHouseNativeParameterKindDecimal:          u8                                  = 33;
 const ClickHouseNativeParameterKindDecimalArray:     u8                                  = 34;
 const ClickHouseNativeParameterKindDecimalMap:       u8                                  = 35;
+const ClickHouseNativeParameterKindNullableMap:      u8                                  = 36;
 const ClickHouseNativeEmptyInt64Values:              i64[0]                              = [];
 const ClickHouseNativeEmptyUInt64Values:             u64[0]                              = [];
 const ClickHouseNativeEmptyInt32Values:              i32[0]                              = [];
@@ -127,8 +128,9 @@ struct ClickHouseNativeDateTimeMapEntry {
 }
 
 struct ClickHouseNativeMapEntry {
-    key:   const u8[:],
-    value: const u8[:],
+    key:     const u8[:],
+    value:   const u8[:],
+    is_null: bool = false,
 }
 
 struct ClickHouseNativeInt64MapEntry {
@@ -447,6 +449,19 @@ fn ClickHouseNativeParameterStringMap(
     return ClickHouseNativeParameter {
         key:         key,
         kind:        ClickHouseNativeParameterKindStringMap,
+        map_entries: entries,
+    };
+}
+
+// ClickHouseNativeParameterNullableStringMap formats a Map(String,
+// Nullable(String)) named parameter. A null entry is emitted as the SQL NULL
+// literal; non-null keys and values use the string field-dump escaping rules.
+fn ClickHouseNativeParameterNullableStringMap(
+    key: const u8[:], entries: const ClickHouseNativeMapEntry[:],
+) -> ClickHouseNativeParameter {
+    return ClickHouseNativeParameter {
+        key:         key,
+        kind:        ClickHouseNativeParameterKindNullableMap,
         map_entries: entries,
     };
 }
@@ -917,6 +932,19 @@ fn clickhouse_native_parameter_text(parameter: ClickHouseNativeParameter) -> u8[
             clickhouse_native_append_parameter_string(output, parameter.map_entries[index].key);
             output.append(", ");
             clickhouse_native_append_parameter_string(output, parameter.map_entries[index].value);
+        }
+        output.push(')');
+    } else if parameter.kind == ClickHouseNativeParameterKindNullableMap {
+        output.append("map(");
+        for index in parameter.map_entries.len {
+            if index > 0 { output.append(", "); }
+            clickhouse_native_append_parameter_string(output, parameter.map_entries[index].key);
+            output.append(", ");
+            if parameter.map_entries[index].is_null {
+                output.append("NULL");
+            } else {
+                clickhouse_native_append_parameter_string(output, parameter.map_entries[index].value);
+            }
         }
         output.push(')');
     } else if parameter.kind == ClickHouseNativeParameterKindInt64Map {

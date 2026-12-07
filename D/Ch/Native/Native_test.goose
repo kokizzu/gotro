@@ -471,6 +471,19 @@ fn main() {
     let map_parameter = Native::ClickHouseNativeParameterStringMap("mapping", map_entries);
     let map_text, map_ok = Native::clickhouse_native_parameter_text(map_parameter);
     assert(map_ok && map_text == "map('first', 'one', 'O\\'Neil', 'C:\\\\temp')");
+    var nullable_string_map_entries: Native::ClickHouseNativeMapEntry[>..] = [];
+    nullable_string_map_entries.push(Native::ClickHouseNativeMapEntry {
+        key: "missing", is_null: true, value: "",
+    });
+    nullable_string_map_entries.push(Native::ClickHouseNativeMapEntry {
+        key: "O'Neil", is_null: false, value: "C:\\temp",
+    });
+    let nullable_string_map_parameter = Native::ClickHouseNativeParameterNullableStringMap(
+        "mapping", nullable_string_map_entries,
+    );
+    let nullable_string_map_text, nullable_string_map_ok =
+        Native::clickhouse_native_parameter_text(nullable_string_map_parameter);
+    assert(nullable_string_map_ok && nullable_string_map_text == "map('missing', NULL, 'O\\'Neil', 'C:\\\\temp')");
     var empty_map_entries: Native::ClickHouseNativeMapEntry[>..] = [];
     let empty_map_parameter = Native::ClickHouseNativeParameterStringMap("empty_map", empty_map_entries);
     let empty_map_text, empty_map_ok = Native::clickhouse_native_parameter_text(empty_map_parameter);
@@ -525,6 +538,14 @@ fn main() {
     );
     assert(string_array_request_ok && find(string_array_request, "'[\\'alpha\\', \\'beta\\']'") >= 0);
     assert(find(string_array_request, "'map(\\'first\\', \\'one\\')'") >= 0);
+    var nullable_string_map_parameters: Native::ClickHouseNativeParameter[>..] = [
+        nullable_string_map_parameter,
+    ];
+    let nullable_string_map_request, nullable_string_map_request_ok = Native::ClickHouseNativeQueryRequestWithOptions(
+        "SELECT {mapping:Map(String,Nullable(String))}", 54460, no_settings, nullable_string_map_parameters,
+    );
+    assert(nullable_string_map_request_ok && find(nullable_string_map_request, "SELECT {mapping:Map(String,Nullable(String))}") >= 0);
+    assert(find(nullable_string_map_request, "'map(\\'missing\\', NULL,") >= 0);
     var int64_map_parameters: Native::ClickHouseNativeParameter[>..] = [
         Native::ClickHouseNativeParameterInt64Map("mapping", int64_map_entries),
     ];
