@@ -39,18 +39,23 @@ and extension values inside the typed bind-map API without dynamic conversion.
 When a field type changes, Goose follows Go's migration policy: it temporarily
 allows nulls for changed fields, overwrites their values with the type default,
 then restores the final format. Appended fields receive the same default fill.
-Shorter field lists update the declared format. Backfills use sequential
-20,000-ID ranges when an unchanged integer `id` column is available, and one
-update otherwise; Go's parallel worker pool is not reproduced. Index
-definitions are created with `if_not_exists`; like the Go adapter, Goose does
-not reconcile changed or removed index definitions. `TarantoolCheckTable(s)`
-verifies field names and types, not indexes. `TarantoolMigrateTablesWithHooks`
-offers a phase callback with the phase, space name, and live client before
-reformatting and before unique1/2/3, compound-unique, and spatial index stages.
-As in Go, these phases run even when the corresponding index is not configured;
-the existing migration functions use no-op callbacks. The protocol-peer
-integration verifies space creation, format calls, ranged backfill SQL, hook
-order, sequence and index calls, and schema checks; it does not replace a live
+Shorter field lists update the declared format. Backfills use 20,000-ID ranges
+when an unchanged integer `id` column is available. Two or more ranges use up
+to eight workers, each with its own Tarantool connection; both the job and
+progress queues are bounded at 1,000 entries. One range, long connection or
+query settings, and tables without a usable `id` use the sequential path. Since
+Goose workers require compiled programs, applications using the parallel
+backfill must be built with a C compiler; `goose run` uses an in-process JIT
+that does not support worker threads. Index definitions are created with
+`if_not_exists`; like the Go adapter, Goose does not reconcile changed or
+removed index definitions. `TarantoolCheckTable(s)` verifies field names and
+types, not indexes. `TarantoolMigrateTablesWithHooks` offers a phase callback
+with the phase, space name, and live client before reformatting and before
+unique1/2/3, compound-unique, and spatial index stages. As in Go, these phases
+run even when the corresponding index is not configured; the existing
+migration functions use no-op callbacks. The compiled protocol-peer
+integration verifies worker connections, ranged backfill SQL, hook order,
+sequence and index calls, and schema checks; it does not replace a live
 Tarantool server check.
 
 ## Dependencies

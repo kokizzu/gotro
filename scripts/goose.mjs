@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { accessSync, constants, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { accessSync, constants, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import httpServer from 'node:http';
 import net from 'node:net';
 import os from 'node:os';
@@ -47,6 +47,44 @@ function invoke(args) {
   const result = spawnSync(goose, args, { cwd: root, stdio: 'inherit' });
   if (result.error) throw result.error;
   if (result.status !== 0) process.exit(result.status ?? 1);
+}
+
+function buildGooseProgram(file, prefix) {
+  const directory = mkdtempSync(path.join(os.tmpdir(), prefix));
+  const executable = path.join(directory, 'program');
+  const env = { ...process.env };
+  const liburingRuntime = [
+    '/usr/lib/x86_64-linux-gnu/liburing.so.2',
+    '/lib/x86_64-linux-gnu/liburing.so.2',
+    '/usr/lib/aarch64-linux-gnu/liburing.so.2',
+    '/lib/aarch64-linux-gnu/liburing.so.2',
+  ].find((candidate) => existsSync(candidate));
+  if (liburingRuntime) {
+    symlinkSync(liburingRuntime, path.join(directory, 'liburing.so'));
+    env.LIBRARY_PATH = [directory, env.LIBRARY_PATH].filter(Boolean).join(path.delimiter);
+  }
+  const built = spawnSync(goose, ['build', '-o', executable, file], {
+    cwd: root,
+    env,
+    encoding: 'utf8',
+  });
+  if (built.error || built.status !== 0) {
+    rmSync(directory, { recursive: true, force: true });
+    if (built.error) throw built.error;
+    throw new Error(`Goose build failed for ${file} (${built.status}): ${built.stderr || built.stdout}`);
+  }
+  return { directory, executable };
+}
+
+function invokeCompiled(file) {
+  const { directory, executable } = buildGooseProgram(file, 'gotro-goose-test-');
+  try {
+    const result = spawnSync(executable, [], { cwd: root, stdio: 'inherit' });
+    if (result.error) throw result.error;
+    if (result.status !== 0) process.exit(result.status ?? 1);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 }
 
 function gooseFiles(directory) {
@@ -173,9 +211,10 @@ async function runTarantoolIntegration() {
   const port = server.address().port;
   const file = 'D/Tt/Tarantool_reconnect.integration.goose';
   console.log(`Goose integration run: ${file}`);
+  const { directory, executable } = buildGooseProgram(file, 'gotro-tarantool-reconnect-');
   let status = 1;
   try {
-    const child = spawn(goose, ['run', file], {
+    const child = spawn(executable, [], {
       cwd: root,
       env: { ...process.env, GOTRO_TARANTOOL_TEST_PORT: String(port) },
       stdio: 'inherit',
@@ -187,6 +226,7 @@ async function runTarantoolIntegration() {
   } finally {
     for (const socket of sockets) socket.destroy();
     await new Promise((resolve) => server.close(resolve));
+    rmSync(directory, { recursive: true, force: true });
   }
   if (status !== 0 || attempts !== 5 || pingCount !== 3 || sqlCount !== sqlRequestBodies.length || dmlCount !== dmlRequests.length) {
     if (status === 0) console.error(`Expected 5 Tarantool connections, 3 pings, ${sqlRequestBodies.length} bound SQL queries, and ${dmlRequests.length} CRUD requests; got ${attempts}, ${pingCount}, ${sqlCount}, and ${dmlCount}`);
@@ -390,6 +430,11 @@ async function runTarantoolMigrationIntegration() {
     [0x0a, callBody('box.space.songs:format', emptyArgs), migratedFormat],
     [0x0a, callBody('box.space.songs:format', emptyArgs), migratedFormat],
   ];
+  const consumed = expected.map(() => false);
+  // Only the two concurrent range groups may arrive out of order. Every
+  // surrounding schema request must retain its original migration order.
+  const parallelGroups = new Map([[4, [4, 5]], [30, [30, 31]]]);
+  let expectedIndex = 0;
   let attempts = 0;
   let requestCount = 0;
   let serverError = null;
@@ -425,14 +470,28 @@ async function runTarantoolMigrationIntegration() {
         }
         const sync = payload.readUInt32BE(5);
         const actual = [payload[2], payload.subarray(9)];
-        const wanted = expected[requestCount];
-        if (wanted === undefined || actual[0] !== wanted[0] || !actual[1].equals(wanted[1])) {
+        const group = parallelGroups.get(expectedIndex);
+        let matched = -1;
+        if (group) {
+          matched = group.find((index) =>
+            !consumed[index] && actual[0] === expected[index][0] && actual[1].equals(expected[index][1])) ?? -1;
+          if (matched >= 0 && group.every((index) => consumed[index] || index === matched)) {
+            expectedIndex = group[group.length - 1] + 1;
+          }
+        } else {
+          const wanted = expected[expectedIndex];
+          if (wanted !== undefined && actual[0] === wanted[0] && actual[1].equals(wanted[1])) {
+            matched = expectedIndex++;
+          }
+        }
+        if (matched < 0) {
           serverError = new Error(`Unexpected Tarantool migration request ${requestCount + 1}`);
           socket.destroy();
           return;
         }
+        consumed[matched] = true;
         requestCount++;
-        socket.write(responseFrame(sync, wanted[2]));
+        socket.write(responseFrame(sync, expected[matched][2]));
       }
     });
   });
@@ -443,9 +502,10 @@ async function runTarantoolMigrationIntegration() {
   const port = server.address().port;
   const file = 'D/Tt/Tarantool_migration.integration.goose';
   console.log(`Goose integration run: ${file}`);
+  const { directory, executable } = buildGooseProgram(file, 'gotro-tarantool-migration-');
   let status = 1;
   try {
-    const child = spawn(goose, ['run', file], {
+    const child = spawn(executable, [], {
       cwd: root,
       env: { ...process.env, GOTRO_TARANTOOL_MIGRATION_TEST_PORT: String(port) },
       stdio: 'inherit',
@@ -457,10 +517,11 @@ async function runTarantoolMigrationIntegration() {
   } finally {
     for (const socket of sockets) socket.destroy();
     await new Promise((resolve) => server.close(resolve));
+    rmSync(directory, { recursive: true, force: true });
   }
-  if (status !== 0 || attempts !== 1 || requestCount !== expected.length || serverError !== null) {
+  if (status !== 0 || attempts < 5 || requestCount !== expected.length || serverError !== null) {
     if (requestCount !== expected.length) console.error(`Expected ${expected.length} Tarantool migration requests, got ${requestCount}`);
-    if (attempts !== 1) console.error(`Expected one Tarantool migration connection, got ${attempts}`);
+    if (attempts < 5) console.error(`Expected at least five Tarantool migration connections, got ${attempts}`);
     if (serverError !== null) console.error(`Unexpected Tarantool migration peer request: ${serverError.message}`);
     process.exitCode = status || 1;
   }
@@ -2460,7 +2521,8 @@ if (operation === 'version') {
   if (operation === 'test') {
     for (const file of files) {
       console.log(`Goose run: ${file}`);
-      invoke(['run', file]);
+      if (file === 'D/Tt/Tarantool_test.goose') invokeCompiled(file);
+      else invoke(['run', file]);
     }
   }
 } else if (operation === 'benchmark-z') {

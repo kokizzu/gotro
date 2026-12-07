@@ -120,15 +120,52 @@ let IPROTO_SPACE_NAME:    u8  = 0x5E;
 let IPROTO_INDEX_NAME:    u8  = 0x5F;
 let IPROTO_DATA:          i64 = 0x30;
 let IPROTO_METADATA:      i64 = 0x32;
-const TarantoolConnectAttempts:    i64            = 3;
-const TarantoolEmptyStrings:       const u8[:][0] = [];
-const TarantoolMigrationBatchSize: u64            = 20000;
-const TarantoolHookBeforeReformat: u8             = 1;
-const TarantoolHookBeforeUnique1:  u8             = 2;
-const TarantoolHookBeforeUnique2:  u8             = 3;
-const TarantoolHookBeforeUnique3:  u8             = 4;
-const TarantoolHookBeforeUniques:  u8             = 5;
-const TarantoolHookBeforeSpatial:  u8             = 6;
+const TarantoolConnectAttempts:      i64            = 3;
+const TarantoolEmptyStrings:         const u8[:][0] = [];
+const TarantoolMigrationBatchSize:   u64            = 20000;
+const TarantoolMigrationWorkerCount: i64            = 8;
+const TarantoolMigrationQueueSize:   i64            = 1000;
+const TarantoolHookBeforeReformat:   u8             = 1;
+const TarantoolHookBeforeUnique1:    u8             = 2;
+const TarantoolHookBeforeUnique2:    u8             = 3;
+const TarantoolHookBeforeUnique3:    u8             = 4;
+const TarantoolHookBeforeUniques:    u8             = 5;
+const TarantoolHookBeforeSpatial:    u8             = 6;
+
+// Goose workers have isolated memory, so each backfill worker receives a flat
+// connection/query config and opens its own Tarantool socket. Long settings
+// fall back to the sequential path instead of being truncated.
+struct TarantoolMigrationWorkerConfig {
+    host:            u8[256],
+    username:        u8[256],
+    password:        u8[1024],
+    space_name:      u8[256],
+    assignments:     u8[4096],
+    id_field:        u8[256],
+    host_len:        i64,
+    username_len:    i64,
+    password_len:    i64,
+    space_name_len:  i64,
+    assignments_len: i64,
+    id_field_len:    i64,
+    port:            i64,
+    timeout_ms:      i64,
+}
+
+struct TarantoolMigrationBackfillJob {
+    stop:           bool = false,
+    signed_id:      bool = false,
+    has_upper:      bool = false,
+    lower_unsigned: u64  = 0,
+    upper_unsigned: u64  = 0,
+    lower_signed:   i64  = 0,
+    upper_signed:   i64  = 0,
+}
+
+struct TarantoolMigrationBackfillProgress {
+    finished:   bool,
+    error_code: i64,
+}
 
 struct TarantoolSchemaField {
     name:      const u8[:],
@@ -1245,10 +1282,171 @@ fn TarantoolSchemaExecuteUpdate(
     return update_error;
 }
 
+fn TarantoolMigrationBackfillEmit(progress: TarantoolMigrationBackfillProgress) {
+    while !qput(progress) {}
+}
+
+thread_fn TarantoolMigrationBackfillWorker(config: TarantoolMigrationWorkerConfig) {
+    var host:        u8[>..] = [];
+    var username:    u8[>..] = [];
+    var password:    u8[>..] = [];
+    var space_name:  u8[>..] = [];
+    var assignments: u8[>..] = [];
+    var id_field:    u8[>..] = [];
+    for index in config.host_len { host.push(config.host[index]); }
+    for index in config.username_len { username.push(config.username[index]); }
+    for index in config.password_len { password.push(config.password[index]); }
+    for index in config.space_name_len { space_name.push(config.space_name[index]); }
+    for index in config.assignments_len { assignments.push(config.assignments[index]); }
+    for index in config.id_field_len { id_field.push(config.id_field[index]); }
+
+    var client = Client { .. };
+    let connect_error = TarantoolConnect(client, host, config.port, username, password, config.timeout_ms);
+    var first_error: i64 = connect_error.code;
+    loop {
+        let job = qget<TarantoolMigrationBackfillJob>();
+        if job.stop {
+            TarantoolDisconnect(client);
+            TarantoolMigrationBackfillEmit(TarantoolMigrationBackfillProgress { finished: true, error_code: first_error });
+            break;
+        }
+        if first_error == 0 {
+            var lower_text: u8[>..] = [];
+            var upper_text: u8[>..] = [];
+            if job.signed_id {
+                format_int(lower_text, job.lower_signed);
+                if job.has_upper { format_int(upper_text, job.upper_signed); }
+            } else {
+                format_uint(lower_text, job.lower_unsigned);
+                if job.has_upper { format_uint(upper_text, job.upper_unsigned); }
+            }
+            let update_error = TarantoolSchemaExecuteUpdate(
+                client, space_name, assignments, id_field, lower_text, upper_text,
+            );
+            if update_error.code != 0 { first_error = update_error.code; }
+        }
+        TarantoolMigrationBackfillEmit(TarantoolMigrationBackfillProgress { finished: false, error_code: first_error });
+    }
+}
+
+fn TarantoolMigrationBackfillQueueJob(
+    job: TarantoolMigrationBackfillJob, first_error: i64&, finished_workers: i64&,
+) {
+    while !qput(job) {
+        let progress = qget<TarantoolMigrationBackfillProgress>();
+        if first_error == 0 && progress.error_code != 0 { first_error = progress.error_code; }
+        if progress.finished { finished_workers += 1; }
+    }
+}
+
+fn TarantoolSchemaBackfillParallel(
+    client:           Client&, space_name: const u8[:], assignments: const u8[:], id_field: const u8[:],
+    minimum_unsigned: u64, maximum_unsigned: u64, minimum_signed: i64, maximum_signed: i64,
+    signed_id:        bool,
+) -> http::Error, bool {
+    var span: u64 = 0;
+    if signed_id {
+        if minimum_signed < 0 && maximum_signed >= 0 {
+            span = (maximum_signed as! u64) + ((-(minimum_signed + 1)) as! u64) + 1;
+        } else {
+            span = (maximum_signed - minimum_signed) as! u64;
+        }
+    } else {
+        span = maximum_unsigned - minimum_unsigned;
+    }
+    let job_count = span / TarantoolMigrationBatchSize + 1;
+    if job_count < 2 { return no_error(), false; }
+
+    var config = default<TarantoolMigrationWorkerConfig>();
+    if client.host.len > config.host.len || client.username.len > config.username.len ||
+        client.password.len > config.password.len || space_name.len > config.space_name.len ||
+        assignments.len > config.assignments.len || id_field.len > config.id_field.len {
+        return no_error(), false;
+    }
+    for index in client.host.len { config.host[index] = client.host[index]; }
+    for index in client.username.len { config.username[index] = client.username[index]; }
+    for index in client.password.len { config.password[index] = client.password[index]; }
+    for index in space_name.len { config.space_name[index] = space_name[index]; }
+    for index in assignments.len { config.assignments[index] = assignments[index]; }
+    for index in id_field.len { config.id_field[index] = id_field[index]; }
+    config.host_len = client.host.len;
+    config.username_len = client.username.len;
+    config.password_len = client.password.len;
+    config.space_name_len = space_name.len;
+    config.assignments_len = assignments.len;
+    config.id_field_len = id_field.len;
+    config.port = client.port;
+    config.timeout_ms = client.timeout_ms;
+
+    var worker_count = TarantoolMigrationWorkerCount;
+    if job_count < worker_count as! u64 { worker_count = job_count as! i64; }
+    qlimit<TarantoolMigrationBackfillJob>(TarantoolMigrationQueueSize);
+    qlimit<TarantoolMigrationBackfillProgress>(TarantoolMigrationQueueSize);
+    var workers: i64[>..] = [];
+    for _ in worker_count { workers.push(thread_spawn(TarantoolMigrationBackfillWorker, config)); }
+
+    var first_error:      i64 = 0;
+    var finished_workers: i64 = 0;
+    if signed_id {
+        let batch_size = TarantoolMigrationBatchSize as! i64;
+        var start = minimum_signed;
+        while true {
+            var job = TarantoolMigrationBackfillJob { signed_id: true, lower_signed: start };
+            if start > 0x7FFFFFFFFFFFFFFF - batch_size {
+                TarantoolMigrationBackfillQueueJob(job, first_error, finished_workers);
+                break;
+            }
+            let end = start + batch_size;
+            if end > maximum_signed {
+                TarantoolMigrationBackfillQueueJob(job, first_error, finished_workers);
+                break;
+            }
+            job.has_upper = true;
+            job.upper_signed = end;
+            TarantoolMigrationBackfillQueueJob(job, first_error, finished_workers);
+            start = end;
+        }
+    } else {
+        var start = minimum_unsigned;
+        while true {
+            var job = TarantoolMigrationBackfillJob { lower_unsigned: start };
+            if maximum_unsigned - start < TarantoolMigrationBatchSize {
+                TarantoolMigrationBackfillQueueJob(job, first_error, finished_workers);
+                break;
+            }
+            let end = start + TarantoolMigrationBatchSize;
+            job.has_upper = true;
+            job.upper_unsigned = end;
+            TarantoolMigrationBackfillQueueJob(job, first_error, finished_workers);
+            start = end;
+        }
+    }
+
+    for _ in worker_count {
+        TarantoolMigrationBackfillQueueJob(
+            TarantoolMigrationBackfillJob { stop: true }, first_error, finished_workers,
+        );
+    }
+    while finished_workers < worker_count {
+        let progress = qget<TarantoolMigrationBackfillProgress>();
+        if first_error == 0 && progress.error_code != 0 { first_error = progress.error_code; }
+        if progress.finished { finished_workers += 1; }
+    }
+    for worker in workers { thread_wait(worker); }
+    if first_error != 0 {
+        return http::Error { call: "Tarantool migration backfill worker", code: first_error }, true;
+    }
+    return no_error(), true;
+}
+
 fn TarantoolSchemaBackfillUnsigned(
     client:  Client&, space_name: const u8[:], assignments: const u8[:], id_field: const u8[:],
     minimum: u64, maximum: u64,
 ) -> http::Error {
+    let parallel_error, parallel_handled = TarantoolSchemaBackfillParallel(
+        client, space_name, assignments, id_field, minimum, maximum, 0, 0, false,
+    );
+    if parallel_handled { return parallel_error; }
     var start = minimum;
     while true {
         var lower_text: u8[>..] = [];
@@ -1270,6 +1468,10 @@ fn TarantoolSchemaBackfillSigned(
     client:  Client&, space_name: const u8[:], assignments: const u8[:], id_field: const u8[:],
     minimum: i64, maximum: i64,
 ) -> http::Error {
+    let parallel_error, parallel_handled = TarantoolSchemaBackfillParallel(
+        client, space_name, assignments, id_field, 0, 0, minimum, maximum, true,
+    );
+    if parallel_handled { return parallel_error; }
     let batch_size = TarantoolMigrationBatchSize as! i64;
     var start = minimum;
     while true {
