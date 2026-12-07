@@ -63,6 +63,30 @@ struct DbChangeEntry {
     New:   const u8[:],
 }
 
+const DbTraceKindString: u8 = 1;
+const DbTraceKindInt:    u8 = 2;
+const DbTraceKindUInt:   u8 = 3;
+const DbTraceKindFloat:  u8 = 4;
+const DbTraceKindBool:   u8 = 5;
+const DbTraceKindNull:   u8 = 6;
+
+// DbTraceValue is a statically typed JSON scalar for database change traces.
+// It intentionally excludes arbitrary Go values, arrays, and objects.
+struct DbTraceValue {
+    Kind:   u8,
+    Text:   const u8[:],
+    Int:    i64,
+    UInt:   u64,
+    Number: f64,
+    Bool:   bool,
+}
+
+struct DbChangeValueEntry {
+    Field: const u8[:],
+    Old:   DbTraceValue,
+    New:   DbTraceValue,
+}
+
 // ResponseCommon mirrors the response fields that do not require Go's
 // dynamic any serialization. Use BeginResponse before http::finish.
 root struct ResponseCommon {
@@ -1313,6 +1337,78 @@ fn AddDbChange(response: ResponseCommon&, field: const u8[:], old_value: const u
 // AddDbChangeLogs appends a batch of typed string-valued changes in order.
 fn AddDbChangeLogs(response: ResponseCommon&, changes: const DbChangeEntry[:]) {
     for change in changes { AddDbChange(response, change.Field, change.Old, change.New); }
+}
+
+fn DbTraceStringValue(value: const u8[:]) -> DbTraceValue {
+    return DbTraceValue { Kind: DbTraceKindString, Text: value, .. };
+}
+
+fn DbTraceIntValue(value: i64) -> DbTraceValue {
+    return DbTraceValue { Kind: DbTraceKindInt, Int: value, .. };
+}
+
+fn DbTraceUIntValue(value: u64) -> DbTraceValue {
+    return DbTraceValue { Kind: DbTraceKindUInt, UInt: value, .. };
+}
+
+fn DbTraceFloatValue(value: f64) -> DbTraceValue {
+    return DbTraceValue { Kind: DbTraceKindFloat, Number: value, .. };
+}
+
+fn DbTraceBoolValue(value: bool) -> DbTraceValue {
+    return DbTraceValue { Kind: DbTraceKindBool, Bool: value, .. };
+}
+
+fn DbTraceNullValue() -> DbTraceValue {
+    return DbTraceValue { Kind: DbTraceKindNull, .. };
+}
+
+fn db_trace_value_valid(value: DbTraceValue) -> bool {
+    if value.Kind == DbTraceKindString || value.Kind == DbTraceKindInt || value.Kind == DbTraceKindUInt || value.Kind == DbTraceKindBool || value.Kind == DbTraceKindNull { return true; }
+    if value.Kind == DbTraceKindFloat {
+        if value.Number != value.Number { return false; }
+        return value.Number == 0.0 || value.Number / 2.0 != value.Number;
+    }
+    return false;
+}
+
+fn append_db_trace_value(output: u8[>..]&, value: DbTraceValue) -> bool {
+    if value.Kind == DbTraceKindString { json::format_string(output, value.Text); }
+    else if value.Kind == DbTraceKindInt { json::format_int(output, value.Int); }
+    else if value.Kind == DbTraceKindUInt { format_uint(output, value.UInt); }
+    else if value.Kind == DbTraceKindFloat { json::format_number(output, value.Number); }
+    else if value.Kind == DbTraceKindBool { json::format_bool(output, value.Bool); }
+    else if value.Kind == DbTraceKindNull { output.append("null"); }
+    else { return false; }
+    return true;
+}
+
+// AddDbChangeValues preserves JSON scalar types for [field, old, new]. It
+// returns false without changing the trace when either value is invalid.
+fn AddDbChangeValues(response: ResponseCommon&, field: const u8[:], old_value: DbTraceValue, new_value: DbTraceValue) -> bool {
+    if !db_trace_value_valid(old_value) || !db_trace_value_valid(new_value) { return false; }
+    var entry: u8[>..] = [];
+    entry.push('[');
+    json::format_string(entry, field);
+    entry.push(',');
+    if !append_db_trace_value(entry, old_value) { return false; }
+    entry.push(',');
+    if !append_db_trace_value(entry, new_value) { return false; }
+    entry.push(']');
+    begin_trace_entry(response);
+    response.TraceEntries.append(entry);
+    return true;
+}
+
+// AddDbChangeValueLogs validates the full batch before appending any entries.
+fn AddDbChangeValueLogs(response: ResponseCommon&, changes: const DbChangeValueEntry[:]) -> bool {
+    for change in changes {
+        if !db_trace_value_valid(change.Old) || !db_trace_value_valid(change.New) { return false; }
+    }
+    for change in changes {
+        assert(AddDbChangeValues(response, change.Field, change.Old, change.New));
+    }
+    return true;
 }
 
 // Traces returns JSON for the string trace subset; an empty trace list is "".

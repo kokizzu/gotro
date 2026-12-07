@@ -175,7 +175,10 @@ hostname.
 default, matching Fiber's current W2 example; callers can request 303). It also
 provides `AddTrace`, string-valued `AddDbChange`, typed string-triple batches
 through `AddDbChangeLogs`, and `Traces`, preserving the Go JSON-array shape for
-string trace values. Arbitrary typed trace values remain unsupported.
+string trace values. `DbTraceValue` and `AddDbChangeValueLogs` preserve JSON
+types for strings, signed and unsigned integers, floats, booleans, and null.
+They validate a whole batch before appending it. Arbitrary nested values and
+custom Go types remain unsupported.
 `BeginResponse` applies status, redirect, and configurable session-cookie
 headers. Cookie lifetime uses `CookieConfig.Days` by default; call
 `SetSessionMaxAge` to apply a per-session remaining lifetime, while the logout

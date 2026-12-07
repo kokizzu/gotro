@@ -475,6 +475,25 @@ fn main() {
     var batch_traces = W2::ResponseCommon { .. };
     W2::AddDbChangeLogs(batch_traces, changes);
     assert(W2::Traces(batch_traces) == "[[\"email\",\"old@example.test\",\"new@example.test\"],[\"active\",\"false\",\"true\"]]");
+
+    let typed_changes: W2::DbChangeValueEntry[4] = [
+        W2::DbChangeValueEntry { Field: "balance", Old: W2::DbTraceIntValue(-7), New: W2::DbTraceUIntValue(18446744073709551615) },
+        W2::DbChangeValueEntry { Field: "active", Old: W2::DbTraceBoolValue(false), New: W2::DbTraceBoolValue(true) },
+        W2::DbChangeValueEntry { Field: "rate", Old: W2::DbTraceFloatValue(1.25), New: W2::DbTraceNullValue() },
+        W2::DbChangeValueEntry { Field: "label", Old: W2::DbTraceStringValue("old\n"), New: W2::DbTraceStringValue("quoted \"value\"") },
+    ];
+    var typed_traces = W2::ResponseCommon { .. };
+    assert(W2::AddDbChangeValueLogs(typed_traces, typed_changes));
+    assert(W2::Traces(typed_traces) == "[[\"balance\",-7,18446744073709551615],[\"active\",false,true],[\"rate\",1.25,null],[\"label\",\"old\\n\",\"quoted \\\"value\\\"\"]]");
+    let before_invalid_trace = W2::Traces(typed_traces);
+    let invalid_change: W2::DbChangeValueEntry[1] = [
+        W2::DbChangeValueEntry { Field: "invalid", Old: W2::DbTraceValue { Kind: 255, .. }, New: W2::DbTraceNullValue() },
+    ];
+    assert(!W2::AddDbChangeValueLogs(typed_traces, invalid_change));
+    assert(W2::Traces(typed_traces) == before_invalid_trace);
+    let non_finite: f64 = 1.0e308 * 2.0;
+    assert(!W2::AddDbChangeValues(typed_traces, "invalid float", W2::DbTraceNullValue(), W2::DbTraceFloatValue(non_finite)));
+    assert(W2::Traces(typed_traces) == before_invalid_trace);
     response.SessionToken = "newtoken";
     var response_buf: u8[>..] = [];
     var keep_alive = true;

@@ -194,7 +194,7 @@ request handling; migrations; reflection-based ORM and struct conversion;
 Go-style `any` JSON map/slice conversion; caller/stack introspection; generic
 `any`-based AES MessagePack marshaling and destination unmarshaling;
 architecture-specific XXH3 SIMD
-paths; arbitrary dynamic/custom template values; and arbitrary W2 response trace values. Ambiguous Tarantool
+paths; arbitrary dynamic/custom template values; and arbitrary nested/custom W2 response trace values. Ambiguous Tarantool
 operations are intentionally not replayed.
 Goose templates accept homogeneous maps of strings, `i64`, `u64`, `f64`, or
 `bool`, or a mixed map of `Z::TemplateValue` values. Null values render as an
@@ -209,6 +209,10 @@ with signature `(req: const http::Request&, body: const u8[:], out: http::Reply,
 router: http::Router&)`; they can use `http::param` for matched path values.
 The CLI output expects a sibling `<handler>Cli(args: const u8[:][:])` function.
 The GraphQL output is portable SDL rather than a Go resolver implementation.
+W2 response traces support typed JSON scalars through `DbTraceValue`:
+strings, signed/unsigned integers, finite floats, booleans, and null. Batch
+updates validate before changing the trace. Arbitrary nested values and custom
+Go types still need an application serializer.
 
 Goose dictionaries require fixed-size key and value types. Use a concrete type
 such as `dictionary<const u8[:], i64>` or `dictionary<const u8[:], bool>`;
