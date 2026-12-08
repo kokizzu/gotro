@@ -535,7 +535,8 @@ inspection and deterministic tests.
 
 `D/Pg` additionally exposes checked `Pg::Int64` and `Pg::Uint64` readers for
 PostgreSQL text-format numeric columns, `Pg::ParamUint64` for exact decimal-text
-binding, and `Pg::DateUnix` for ISO date text. `Pg::TextArray` decodes
+binding, `Pg::ParamBytes` for binary values encoded with PostgreSQL's BYTEA hex
+format, and `Pg::DateUnix` for ISO date text. `Pg::TextArray` decodes
 one-dimensional text arrays into an owned packed value with nullable string
 element accessors; `Pg::Int64Array` and `Pg::Uint64Array` validate and convert
 every element, rejecting NULL, malformed values, and overflow. `Pg::Float64Array`

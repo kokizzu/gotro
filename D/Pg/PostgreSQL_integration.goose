@@ -262,6 +262,18 @@ fn main() {
     pg::param(q_str_params, "owned result");
     let bound_str, bound_str_ok, bound_str_errors = Pg::QStr(adapter, "SELECT $1::text", q_str_params);
     assert(bound_str_errors.len == 0 && bound_str_ok && bound_str == "owned result");
+    var q_bytes_params = pg::Params { .. };
+    Pg::ParamBytes(q_bytes_params, "\x00\x01\x7F\x80\xFF");
+    let bound_bytes_hex, bound_bytes_ok, bound_bytes_errors = Pg::QStr(
+        adapter, "SELECT encode($1::bytea, 'hex')", q_bytes_params,
+    );
+    assert(bound_bytes_errors.len == 0 && bound_bytes_ok && bound_bytes_hex == "00017f80ff");
+    var q_empty_bytes_params = pg::Params { .. };
+    Pg::ParamBytes(q_empty_bytes_params, "");
+    let bound_empty_bytes_hex, bound_empty_bytes_ok, bound_empty_bytes_errors = Pg::QStr(
+        adapter, "SELECT encode($1::bytea, 'hex')", q_empty_bytes_params,
+    );
+    assert(bound_empty_bytes_errors.len == 0 && bound_empty_bytes_ok && bound_empty_bytes_hex == "");
     let null_str, null_str_ok, null_str_errors = Pg::QStr(adapter, "SELECT NULL::text");
     assert(null_str_errors.len == 0 && !null_str_ok && null_str.len == 0);
 

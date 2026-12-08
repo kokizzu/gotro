@@ -2018,6 +2018,10 @@ async function runPostgresIntegration() {
     ['SELECT $1::float8', { name: 'value', oid: 701, size: 8, values: ['1.25'], bind: ['1.25'] }],
     ['SELECT $1::boolean', { name: 'value', oid: 16, size: 1, values: ['t'], bind: ['true', 't'] }],
     ['SELECT $1::text', { name: 'value', oid: 25, size: -1, values: ['owned result'], bind: ['owned result'] }],
+    ["SELECT encode($1::bytea, 'hex')", {
+      name: 'value', oid: 25, size: -1, values: null, bind: ['\\x00017f80ff', '\\x'],
+      valuesByBind: new Map([['\\x00017f80ff', ['00017f80ff']], ['\\x', ['']]]),
+    }],
     ["SELECT COALESCE(data->>'value','') FROM session_records WHERE unique_id = $1 AND NOT is_deleted", {
       name: 'value', oid: 25, size: -1, values: null, bind: ['session-key', 'session-int-key'],
       valuesByBind: new Map([['session-key', ['session-value']], ['session-int-key', ['123']]]),
@@ -2670,11 +2674,11 @@ async function runPostgresIntegration() {
       || counts.startup !== 3
       || counts.sslRequest !== 2
       || counts.sslRefusal !== 2
-      || counts.parse !== 129
-      || counts.bind !== 190
-      || counts.describe !== 190
-      || counts.execute !== 190
-      || counts.sync !== 190
+      || counts.parse !== 133
+      || counts.bind !== 192
+      || counts.describe !== 192
+      || counts.execute !== 192
+      || counts.sync !== 192
       || tlsCounts.sslRequest !== 2
       || tlsCounts.handshake < 2
       || tlsCounts.startup !== 2

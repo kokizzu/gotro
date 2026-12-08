@@ -2370,6 +2370,24 @@ fn BoolArray(row: pg::Row, index: i64) -> bool[>..], bool {
     return BoolArrayText(pg::text(row, index));
 }
 
+// postgres_bytea_parameter_text converts bytes to PostgreSQL's BYTEA hex input.
+fn postgres_bytea_parameter_text(value: const u8[:]) -> u8[>..] {
+    let hex = "0123456789abcdef";
+    var result: u8[>..] = [];
+    result.append("\\x");
+    for byte in value {
+        result.push(hex[(byte >> 4) as! i64]);
+        result.push(hex[(byte & 0x0F) as! i64]);
+    }
+    return result;
+}
+
+// ParamBytes binds arbitrary bytes using PostgreSQL's BYTEA hex input format.
+fn ParamBytes(params: pg::Params&, value: const u8[:]) {
+    let encoded = postgres_bytea_parameter_text(value);
+    pg::param(params, encoded);
+}
+
 // ParamFloat64 binds PostgreSQL's text representation of a float value.
 fn ParamFloat64(params: pg::Params&, value: f64) {
     if value != value { pg::param(params, "NaN"); }

@@ -61,6 +61,11 @@ fn main() {
     assert(A::StringListAt(rename_statements, 3) == "ALTER TABLE \"_log_legacy_items\" RENAME TO \"_log_items\"");
     assert(A::StringListAt(rename_statements, 4) == "ALTER SEQUENCE \"_log_legacy_items_id_seq\" RENAME TO \"_log_items_id_seq\"");
 
+    let bytea_empty_text = Pg::postgres_bytea_parameter_text("");
+    let bytea_sample_text = Pg::postgres_bytea_parameter_text("\x00\x01\x7F\x80\xFF");
+    assert(bytea_empty_text == "\\x");
+    assert(bytea_sample_text == "\\x00017f80ff");
+
     let parsed_json_ints, parsed_json_ints_ok = Pg::JsonIntArrayText("[1,-2,3.9,\"4\",true,false,null]");
     assert(parsed_json_ints_ok && parsed_json_ints.len == 7);
     assert(parsed_json_ints[0] == 1 && parsed_json_ints[1] == -2 && parsed_json_ints[2] == 3);
