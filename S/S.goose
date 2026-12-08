@@ -2251,7 +2251,12 @@ fn EqualsIgnoreCase(left: u8[:], right: u8[:]) -> bool {
 fn Count(value: u8[:], part: u8[:]) -> i64 {
     if part.len == 0 {
         var count = 1;
-        for byte in value { if (byte & 0xC0) != 0x80 { count += 1; } }
+        var offset = 0;
+        while offset < value.len {
+            let _, length = unicode_case_decode_rune(value, offset);
+            count++;
+            offset += length;
+        }
         return count;
     }
     var count = 0;

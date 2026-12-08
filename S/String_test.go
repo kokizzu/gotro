@@ -157,6 +157,9 @@ func TestBasicStringHelpers(t *testing.T) {
 	if Count("banana", "an") != 2 {
 		t.Fatalf("Count mismatch")
 	}
+	if got := Count(string([]byte{0x80, 0xBF}), ""); got != 3 {
+		t.Fatalf("Count invalid UTF-8 mismatch: got %d, want 3", got)
+	}
 	if TrimChars("..abc..", ".") != "abc" {
 		t.Fatalf("TrimChars mismatch")
 	}

@@ -29,6 +29,8 @@ fn main() {
     assert(S::Count("banana", "an") == 2);
     assert(S::Count("abc", "") == 4);
     assert(S::Count("a世界b", "") == 5);
+    var invalid_count_source: u8[>..] = [0x80, 0xBF];
+    assert(S::Count(invalid_count_source, "") == 3);
     assert(S::Trim("  gotro \n") == "gotro");
     var unicode_spaced: u8[>..] = [];
     push_utf8(unicode_spaced, 0x2003);
