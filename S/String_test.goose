@@ -132,6 +132,14 @@ fn main() {
     assert(A::StringListAt(chunks, 0) == "abc");
     assert(A::StringListAt(chunks, 1) == "def");
     assert(A::StringListAt(chunks, 2) == "g");
+    let empty_chunks = S::SplitN("", 3);
+    assert(A::StringListLen(empty_chunks) == 1 && A::StringListAt(empty_chunks, 0) == "");
+    let empty_zero_chunks = S::SplitN("", 0);
+    assert(A::StringListLen(empty_zero_chunks) == 0);
+    let negative_chunks = S::SplitN("abcd", -2);
+    assert(A::StringListLen(negative_chunks) == 2);
+    assert(A::StringListAt(negative_chunks, 0) == "ab");
+    assert(A::StringListAt(negative_chunks, 1) == "cd");
     let unicode_chunks = S::SplitN("a世界z", 2);
     assert(A::StringListLen(unicode_chunks) == 2);
     assert(A::StringListAt(unicode_chunks, 0) == "a世");

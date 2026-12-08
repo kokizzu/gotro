@@ -474,6 +474,15 @@ func TestSplitPadValidateAndBoundaries(t *testing.T) {
 	if got := SplitN("ab", 10); !reflect.DeepEqual(got, []string{"ab"}) {
 		t.Fatalf("SplitN short mismatch: %#v", got)
 	}
+	if got := SplitN("", 3); !reflect.DeepEqual(got, []string{""}) {
+		t.Fatalf("SplitN empty input mismatch: %#v", got)
+	}
+	if got := SplitN("", 0); !reflect.DeepEqual(got, []string{}) {
+		t.Fatalf("SplitN empty input with zero chunk mismatch: %#v", got)
+	}
+	if got := SplitN("abcd", -2); !reflect.DeepEqual(got, []string{"ab", "cd"}) {
+		t.Fatalf("SplitN negative chunk mismatch: %#v", got)
+	}
 
 	if LeftOf("a/b/c", "/") != "a" || LeftOf("abc", "/") != "abc" {
 		t.Fatalf("LeftOf mismatch")

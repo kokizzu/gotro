@@ -2435,8 +2435,12 @@ fn SplitFunc<F: fn(i64) -> bool>(value: u8[:]) -> A::StringList {
 }
 
 fn SplitN(value: u8[:], chunk_size: i64) -> A::StringList {
-    assert(chunk_size > 0);
     var result = A::NewStringList();
+    if value.len == 0 {
+        if chunk_size > 0 { A::StringListPush(result, ""); }
+        return result;
+    }
+    assert(chunk_size != 0);
     var chunk: u8[>..] = [];
     var offset = 0;
     var count = 0;
@@ -2445,7 +2449,7 @@ fn SplitN(value: u8[:], chunk_size: i64) -> A::StringList {
         chunk.append(value[offset..offset + length]);
         offset += length;
         count += 1;
-        if count == chunk_size {
+        if count % chunk_size == 0 {
             A::StringListPush(result, chunk);
             chunk = [];
             count = 0;
