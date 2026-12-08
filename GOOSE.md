@@ -55,9 +55,10 @@ migration CLI.
 ### ClickHouse native inserts
 
 `ClickHouseNativeInsert` supports typed scalar columns and `Array(Int32)`,
-`Array(Int64)`, `Array(String)`, `Array(UInt64)`, and `Array(Bool)`. Array rows
-may be ragged or empty. Numeric and boolean arrays use cumulative 64-bit
-offsets; string arrays encode each value with ClickHouse's length prefix.
+`Array(UInt32)`, `Array(Int64)`, `Array(String)`, `Array(UInt64)`, and
+`Array(Bool)`. Array rows may be ragged or empty. Numeric and boolean arrays
+use cumulative 64-bit offsets; string arrays encode each value with ClickHouse's
+length prefix.
 Exact native packet tests cover these encodings, including `UInt64` maximum
 values.
 
