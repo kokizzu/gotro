@@ -619,7 +619,10 @@ fn main() {
     let decimal64_array_kind, decimal64_array_width = Native::clickhouse_native_cell_layout("Array(Decimal64(4))");
     let decimal128_array_kind, decimal128_array_width = Native::clickhouse_native_cell_layout("Array(Decimal128(4))");
     let decimal256_array_kind, decimal256_array_width = Native::clickhouse_native_cell_layout("Array(Decimal256(6))");
-    let unsupported_tuple_array_kind, unsupported_tuple_array_width = Native::clickhouse_native_cell_layout("Array(Tuple(Int32, String))");
+    let tuple_array_kind, tuple_array_width = Native::clickhouse_native_cell_layout("Array(Tuple(Int32, String))");
+    let nested_tuple_array_kind, nested_tuple_array_width = Native::clickhouse_native_cell_layout(
+        "Array(Array(Tuple(Int32, String)))",
+    );
     let tuple_kind, tuple_width = Native::clickhouse_native_cell_layout("Tuple(Int32, String)");
     let named_tuple_kind, named_tuple_width = Native::clickhouse_native_cell_layout("Tuple(`delta-id` Int32, label String)");
     let nullable_tuple_kind, nullable_tuple_width = Native::clickhouse_native_cell_layout("Tuple(Int32, Nullable(String))");
@@ -700,7 +703,8 @@ fn main() {
     assert(decimal64_array_kind == Native::ClickHouseNativeCellJson && decimal64_array_width == 0);
     assert(decimal128_array_kind == Native::ClickHouseNativeCellJson && decimal128_array_width == 0);
     assert(decimal256_array_kind == Native::ClickHouseNativeCellJson && decimal256_array_width == 0);
-    assert(unsupported_tuple_array_kind == 0 && unsupported_tuple_array_width == 0);
+    assert(tuple_array_kind == Native::ClickHouseNativeCellJson && tuple_array_width == 0);
+    assert(nested_tuple_array_kind == Native::ClickHouseNativeCellJson && nested_tuple_array_width == 0);
     assert(tuple_kind == Native::ClickHouseNativeCellJson && tuple_width == 0);
     assert(named_tuple_kind == Native::ClickHouseNativeCellJson && named_tuple_width == 0);
     assert(nullable_tuple_kind == Native::ClickHouseNativeCellJson && nullable_tuple_width == 0);

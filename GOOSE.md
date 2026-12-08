@@ -118,7 +118,7 @@ Nested array, map, and tuple readers reuse one loaded location per field while
 decoding values, and nullable elements remain JSON `null`.
 
 It preserves native nested ClickHouse arrays through 64 dimensions for
-supported scalar leaves, including nullable leaf values. The decoder bounds
+supported scalar or tuple leaves, including nullable leaf values. The decoder bounds
 nesting and total result cells to prevent unbounded allocation; arrays deeper
 than 64 dimensions remain unsupported.
 

@@ -66,9 +66,9 @@ text. Non-finite floats are rejected because JSON has no NaN or
 infinity values. Decimal array elements and map values are emitted as exact
 decimal JSON numbers with their declared scale. Nested arrays through 64
 dimensions are supported when the innermost elements use a supported scalar
-type, including arrays used as map values. Arrays deeper than 64 dimensions,
-Array(Tuple(...)) columns, and tuple nesting beyond one nested level are not
-supported yet. Map values may be nested Maps or Tuples with supported fields;
+type or supported tuple, including arrays used as map values. Arrays deeper than
+64 dimensions and tuple nesting beyond one nested level are not supported yet.
+Map values may be nested Maps or Tuples with supported fields;
 tuple map fields support scalar map values. Map values that are tuples are
 rendered as JSON arrays or objects like top-level tuple values.
 
@@ -125,8 +125,8 @@ must have the same row count; a batch is limited to 1 million rows, 100,000
 columns, 10 million cells, and a 16 MiB serialized block.
 
 Other map value types, TLS modes beyond verified TLS 1.3, ZSTD native compression,
-connection pooling, Array(Tuple(...)) columns, and reflection-backed ORM behavior
-have not been ported yet. Native LZ4/LZ4HC
+connection pooling and reflection-backed ORM behavior have not been ported yet.
+Native LZ4/LZ4HC
 response block decompression is available through `ClickHouseNativeConnectLZ4`
 and `ClickHouseNativeConnectTLSLZ4`; the default connection functions leave
 compression disabled. Compressed query and insert requests send empty ClientData
