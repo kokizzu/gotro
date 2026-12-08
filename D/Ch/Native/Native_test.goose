@@ -67,6 +67,8 @@ fn main() {
     var insert_counts16:     u16[>..]         = [0, 65535];
     var insert_deltas8:      i8[>..]          = [-128, 127];
     var insert_counts8:      u8[>..]          = [0, 255];
+    var insert_ratios32:     f32[>..]         = [0.1, -2.5];
+    var insert_ratios64:     f64[>..]         = [1.5, -0.25];
     var insert_columns: Native::ClickHouseNativeInputColumn[>..] = [
         Native::ClickHouseNativeInsertUInt64Column("id", insert_ids),
         Native::ClickHouseNativeInsertStringColumn("name", insert_names),
@@ -78,10 +80,12 @@ fn main() {
         Native::ClickHouseNativeInsertUInt16Column("count16", insert_counts16),
         Native::ClickHouseNativeInsertInt8Column("delta8", insert_deltas8),
         Native::ClickHouseNativeInsertUInt8Column("count8", insert_counts8),
+        Native::ClickHouseNativeInsertFloat32Column("ratio32", insert_ratios32),
+        Native::ClickHouseNativeInsertFloat64Column("ratio64", insert_ratios64),
     ];
     let insert_block, insert_block_ok = Native::ClickHouseNativeInputBlock(54460, insert_columns);
     var expected_insert_block: u8[>..] = [
-        1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 10, 2,
+        1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 12, 2,
         2, 'i', 'd', 6, 'U', 'I', 'n', 't', '6', '4', 0,
         42, 0, 0, 0, 0, 0, 0, 0, 99, 0, 0, 0, 0, 0, 0, 0,
         4, 'n', 'a', 'm', 'e', 6, 'S', 't', 'r', 'i', 'n', 'g', 0,
@@ -99,6 +103,11 @@ fn main() {
         0x00, 0x00, 0xFF, 0xFF,
         6, 'd', 'e', 'l', 't', 'a', '8', 4, 'I', 'n', 't', '8', 0, 0x80, 0x7F,
         6, 'c', 'o', 'u', 'n', 't', '8', 5, 'U', 'I', 'n', 't', '8', 0, 0x00, 0xFF,
+        7, 'r', 'a', 't', 'i', 'o', '3', '2', 7, 'F', 'l', 'o', 'a', 't', '3', '2', 0,
+        0xCD, 0xCC, 0xCC, 0x3D, 0x00, 0x00, 0x20, 0xC0,
+        7, 'r', 'a', 't', 'i', 'o', '6', '4', 7, 'F', 'l', 'o', 'a', 't', '6', '4', 0,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xF8, 0x3F,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xD0, 0xBF,
     ];
     assert(insert_block_ok && insert_block == expected_insert_block);
     var mismatched_insert_columns: Native::ClickHouseNativeInputColumn[>..] = [
@@ -107,6 +116,14 @@ fn main() {
     ];
     let _, mismatched_insert_ok = Native::ClickHouseNativeInputBlock(54460, mismatched_insert_columns);
     assert(!mismatched_insert_ok);
+    var mixed_payload_columns: Native::ClickHouseNativeInputColumn[>..] = [
+        Native::ClickHouseNativeInputColumn {
+            name:         "mixed", kind: Native::ClickHouseNativeInputKindInt32,
+            int32_values: insert_small_deltas, signed_values: insert_deltas,
+        },
+    ];
+    let _, mixed_payload_ok = Native::ClickHouseNativeInputBlock(54460, mixed_payload_columns);
+    assert(!mixed_payload_ok);
     var long_distance_lz4_block: u8[>..] = [0xFF, 241];
     for byte_value in 256 { long_distance_lz4_block.push(byte_value as! u8); }
     long_distance_lz4_block.append([0, 1, 0]);

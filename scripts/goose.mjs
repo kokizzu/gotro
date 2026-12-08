@@ -1187,10 +1187,10 @@ async function runClickHouseIntegration() {
   ]);
   const emptyBlock = [1, 0, 1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0, 5];
   const emptyClientData = Buffer.from([2, 0, 1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0]);
-  const insertQuery = 'INSERT INTO test (id, name, active, delta, delta32, count32, delta16, count16, delta8, count8)';
+  const insertQuery = 'INSERT INTO test (id, name, active, delta, delta32, count32, delta16, count16, delta8, count8, ratio32, ratio64)';
   const insertQueryPacket = nativeQueryRequest(insertQuery);
   const insertRowsPacket = Buffer.from([
-    2, 0, 1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 10, 2,
+    2, 0, 1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 12, 2,
     ...chString('id'), ...chString('UInt64'), 0, 42, 0, 0, 0, 0, 0, 0, 0, 99, 0, 0, 0, 0, 0, 0, 0,
     ...chString('name'), ...chString('String'), 0, ...chString('a'), ...chString('bc'),
     ...chString('active'), ...chString('Bool'), 0, 1, 0,
@@ -1201,9 +1201,13 @@ async function runClickHouseIntegration() {
     ...chString('count16'), ...chString('UInt16'), 0, 0x00, 0x00, 0xFF, 0xFF,
     ...chString('delta8'), ...chString('Int8'), 0, 0x80, 0x7F,
     ...chString('count8'), ...chString('UInt8'), 0, 0x00, 0xFF,
+    ...chString('ratio32'), ...chString('Float32'), 0, 0xCD, 0xCC, 0xCC, 0x3D, 0x00, 0x00, 0x20, 0xC0,
+    ...chString('ratio64'), ...chString('Float64'), 0,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xF8, 0x3F,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xD0, 0xBF,
   ]);
   const insertSamplePacket = Buffer.from([
-    1, 0, 1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 10, 0,
+    1, 0, 1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 12, 0,
     ...chString('id'), ...chString('UInt64'), 0,
     ...chString('name'), ...chString('String'), 0,
     ...chString('active'), ...chString('Bool'), 0,
@@ -1214,6 +1218,8 @@ async function runClickHouseIntegration() {
     ...chString('count16'), ...chString('UInt16'), 0,
     ...chString('delta8'), ...chString('Int8'), 0,
     ...chString('count8'), ...chString('UInt8'), 0,
+    ...chString('ratio32'), ...chString('Float32'), 0,
+    ...chString('ratio64'), ...chString('Float64'), 0,
   ]);
   const handleClickHouseSocket = (socket) => {
     sockets.add(socket);
