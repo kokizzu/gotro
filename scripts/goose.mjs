@@ -1896,6 +1896,26 @@ async function runW2HttpServerIntegration() {
     if (unsupportedAlphaResponse.status === 200) {
       throw new Error(`generated W2 adapter silently ignored unsupported alpha constraint: ${JSON.stringify(unsupportedAlphaResponse)}`);
     }
+    const guidResponse = await requestPath('/API/guids/550e8400-e29b-41d4-a716-446655440000');
+    if (guidResponse.status !== 200 || guidResponse.body !== '550e8400-e29b-41d4-a716-446655440000') {
+      throw new Error(`generated W2 GUID constraint returned an unexpected response: ${JSON.stringify(guidResponse)}`);
+    }
+    const urnGuidResponse = await requestPath('/API/guids/urn:uuid:550e8400-e29b-41d4-a716-446655440000');
+    if (urnGuidResponse.status !== 200 || urnGuidResponse.body !== 'urn:uuid:550e8400-e29b-41d4-a716-446655440000') {
+      throw new Error(`generated W2 URN GUID constraint returned an unexpected response: ${JSON.stringify(urnGuidResponse)}`);
+    }
+    const upperUrnGuidResponse = await requestPath('/API/guids/URN:UUID:550e8400-e29b-41d4-a716-446655440000');
+    if (upperUrnGuidResponse.status !== 200 || upperUrnGuidResponse.body !== 'URN:UUID:550e8400-e29b-41d4-a716-446655440000') {
+      throw new Error('generated W2 uppercase URN GUID constraint returned an unexpected response');
+    }
+    const wrappedGuidResponse = await requestPath('/API/guids/x550e8400-e29b-41d4-a716-446655440000y');
+    if (wrappedGuidResponse.status !== 200 || wrappedGuidResponse.body !== 'x550e8400-e29b-41d4-a716-446655440000y') {
+      throw new Error('generated W2 wrapped GUID constraint returned an unexpected response');
+    }
+    const invalidGuidResponse = await requestPath('/API/guids/550e8400-e29b-41d4-a716-44665544000z');
+    if (invalidGuidResponse.status === 200) {
+      throw new Error(`generated W2 GUID constraint accepted an invalid UUID: ${JSON.stringify(invalidGuidResponse)}`);
+    }
     for (const optionalPath of ['/API/OPTIONAL/', '/API/OPTIONAL/42']) {
       const optionalResponse = await requestPath(optionalPath);
       if (optionalResponse.status !== 200 || optionalResponse.body !== 'gotro-w2-ok') {

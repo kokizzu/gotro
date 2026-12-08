@@ -92,14 +92,16 @@ are optional, and greedy `+` captures require at least one character. Goose
 routes also retain goose-http's named `*name` extension. The adapter supports
 one wildcard capture per route and up to eight optional parameters. Fiber
 constraints supported by the Goose adapter are `int`, `bool`, `float`, `min`,
-`max`, `range`, `minLen`, `maxLen`, `len`, and `betweenLen`, including multiple
-semicolon-separated constraints and Fiber's lowercase aliases `minlen`,
-`maxlen`, and `betweenlen`. `float` accepts decimal notation and `NaN`/`Inf`;
-Go's hexadecimal float and underscore syntax are not implemented. Embedded
-parameters remain unsupported. Fiber's `alpha`, `guid`, `datetime`, and `regex`
-constraints are recognized but unimplemented, so a route using one will not
-match. Goose HTTP's rejection of dot segments and escaped control bytes remains
-in effect.
+`max`, `range`, `minLen`, `maxLen`, `len`, `betweenLen`, and `guid`, including
+multiple semicolon-separated constraints and Fiber's lowercase aliases
+`minlen`, `maxlen`, and `betweenlen`. GUID accepts canonical, raw hex, a
+38-byte wrapper (the outer bytes are ignored), and `urn:uuid:` forms like
+`google/uuid.Parse`. `float` accepts decimal
+notation and `NaN`/`Inf`; Go's hexadecimal float and underscore syntax are not
+implemented. Embedded parameters remain unsupported. Fiber's `alpha`,
+`datetime`, and `regex` constraints are recognized but unimplemented, so a
+route using one will not match. Goose HTTP's rejection of dot segments and
+escaped control bytes remains in effect.
 Handlers can read path values through `W2::RouteParam`, or use
 `W2::RouteParamInt`, `W2::RouteParamU64`, and `W2::RouteParamBool` to match
 the Go context's numeric and boolean conversion helpers. Missing or malformed

@@ -286,6 +286,33 @@ fn fiber_route_segment_without_constraint(segment: const u8[:]) -> u8[>..] {
     return output;
 }
 
+fn fiber_guid_hex_byte(value: u8) -> bool {
+    return (value >= '0' && value <= '9') || (value >= 'a' && value <= 'f') || (value >= 'A' && value <= 'F');
+}
+
+fn fiber_guid_valid(input: const u8[:]) -> bool {
+    var value = input;
+    if value.len == 45 {
+        if !fiber_param_name_equal(value[..9], "urn:uuid:") { return false; }
+        value = value[9..];
+    }
+    if value.len == 38 {
+        value = value[1..value.len - 1];
+    }
+    if value.len == 32 {
+        for byte in value { if !fiber_guid_hex_byte(byte) { return false; } }
+        return true;
+    }
+    if value.len != 36 { return false; }
+    for index in value.len {
+        let byte = value[index];
+        if index == 8 || index == 13 || index == 18 || index == 23 {
+            if byte != '-' { return false; }
+        } else if !fiber_guid_hex_byte(byte) { return false; }
+    }
+    return true;
+}
+
 fn fiber_constraint_piece_matches(value: const u8[:], piece: const u8[:]) -> bool {
     let data_start = find(piece, "(");
     var name = piece;
@@ -303,6 +330,7 @@ fn fiber_constraint_piece_matches(value: const u8[:], piece: const u8[:]) -> boo
         let _, valid = parse_bool_value(value);
         return valid;
     }
+    if name == "guid" { return fiber_guid_valid(value); }
     if name == "float" {
         var unsigned_value = value;
         var has_sign = false;
@@ -354,7 +382,7 @@ fn fiber_constraint_piece_matches(value: const u8[:], piece: const u8[:]) -> boo
         if !bound_ok || !numeric_ok { return false; }
         return if name == "min" { numeric >= bound } else { numeric <= bound };
     }
-    if name == "alpha" || name == "guid" || name == "datetime" || name == "regex" { return false; }
+    if name == "alpha" || name == "datetime" || name == "regex" { return false; }
     // Fiber treats unrecognized constraint names as noConstraint.
     return true;
 }
@@ -2878,11 +2906,12 @@ fn append_web_router_matcher(output: u8[>..]&) {
     output.append("    if data_start >= 0 {\n        if piece.len == 0 || piece[piece.len - 1] != ')' { return false; }\n        name = piece[..data_start];\n        data = piece[data_start + 1..piece.len - 1];\n    }\n");
     output.append("    if name == \"int\" { let _, valid = parse_int(value); return valid; }\n");
     output.append("    if name == \"bool\" {\n        return value == \"1\" || value == \"t\" || value == \"T\" || value == \"true\" || value == \"TRUE\" || value == \"True\" || value == \"0\" || value == \"f\" || value == \"F\" || value == \"false\" || value == \"FALSE\" || value == \"False\";\n    }\n");
+    output.append("    if name == \"guid\" { return w2_guid_compatible(value); }\n");
     output.append("    if name == \"float\" { return w2_float32_valid(value) || w2_float_special(value); }\n");
     output.append("    if name == \"minLen\" || name == \"minlen\" || name == \"maxLen\" || name == \"maxlen\" || name == \"len\" {\n        let bound, bound_ok = parse_int(data);\n        if !bound_ok { return false; }\n        if name == \"minLen\" || name == \"minlen\" { return value.len >= bound; }\n        if name == \"maxLen\" || name == \"maxlen\" { return value.len <= bound; }\n        return value.len == bound;\n    }\n");
     output.append("    if name == \"betweenLen\" || name == \"betweenlen\" || name == \"range\" {\n        let separator = find(data, \",\");\n        if separator < 0 { return false; }\n        let lower, lower_ok = parse_int(data[..separator]);\n        let upper, upper_ok = parse_int(trim(data[separator + 1..]));\n        if !lower_ok || !upper_ok { return false; }\n        if name == \"betweenLen\" || name == \"betweenlen\" { return value.len >= lower && value.len <= upper; }\n        let numeric, numeric_ok = parse_int(value);\n        return numeric_ok && numeric >= lower && numeric <= upper;\n    }\n");
     output.append("    if name == \"min\" || name == \"max\" {\n        let bound, bound_ok = parse_int(data);\n        let numeric, numeric_ok = parse_int(value);\n        if !bound_ok || !numeric_ok { return false; }\n        return if name == \"min\" { numeric >= bound } else { numeric <= bound };\n    }\n");
-    output.append("    if name == \"alpha\" || name == \"guid\" || name == \"datetime\" || name == \"regex\" { return false; }\n");
+    output.append("    if name == \"alpha\" || name == \"datetime\" || name == \"regex\" { return false; }\n");
     output.append("    return true;\n}\n\n");
     output.append("fn w2_constraints_match(value: const u8[:], constraints: const u8[:]) -> bool {\n    var start = 0;\n    while start <= constraints.len {\n");
     output.append("        let separator = find(constraints[start..], \";\");\n        let end = if separator < 0 { constraints.len } else { start + separator };\n        if !w2_constraint_piece_matches(value, trim(constraints[start..end])) { return false; }\n        if separator < 0 { break; }\n        start = end + 1;\n    }\n    return true;\n}\n\n");
@@ -2963,6 +2992,9 @@ fn BuildWebRoutes(config: GeneratorConfig) -> u8[>..] {
     output.append("import http from \"github.com/kaitk/goose-http@v0.5.10\";\n\n");
     output.append("fn w2_ascii_case_equal(left: const u8[:], right: const u8[:]) -> bool {\n    if left.len != right.len { return false; }\n    for index in left.len {\n        let byte = left[index];\n        let lower = if byte >= 'A' && byte <= 'Z' { byte + 32 } else { byte };\n        if lower != right[index] { return false; }\n    }\n    return true;\n}\n\n");
     output.append("fn w2_float_special(value: const u8[:]) -> bool {\n    var unsigned_value = value;\n    var has_sign = false;\n    if value.len > 0 && (value[0] == '+' || value[0] == '-') { unsigned_value = value[1..]; has_sign = true; }\n    if w2_ascii_case_equal(unsigned_value, \"nan\") { return !has_sign; }\n    return w2_ascii_case_equal(unsigned_value, \"inf\") || w2_ascii_case_equal(unsigned_value, \"infinity\");\n}\n\n");
+    output.append("fn w2_guid_hex_byte(value: u8) -> bool {\n    return (value >= '0' && value <= '9') || (value >= 'a' && value <= 'f') || (value >= 'A' && value <= 'F');\n}\n\n");
+    output.append("fn w2_guid_valid(input: const u8[:]) -> bool {\n    var value = input;\n    if value.len == 45 { if !w2_ascii_case_equal(value[..9], \"urn:uuid:\") { return false; } value = value[9..]; }\n    if value.len == 38 { if value[0] != '{' || value[value.len - 1] != '}' { return false; } value = value[1..value.len - 1]; }\n    if value.len == 32 { for byte in value { if !w2_guid_hex_byte(byte) { return false; } } return true; }\n    if value.len != 36 { return false; }\n    for index in value.len {\n        let byte = value[index];\n        if index == 8 || index == 13 || index == 18 || index == 23 { if byte != '-' { return false; } }\n        else if !w2_guid_hex_byte(byte) { return false; }\n    }\n    return true;\n}\n\n");
+    output.append("fn w2_guid_compatible(input: const u8[:]) -> bool {\n    if input.len == 38 { return w2_guid_valid(input[1..input.len - 1]); }\n    return w2_guid_valid(input);\n}\n\n");
     append_web_router_matcher(output);
     output.append("inline fn w2_route(req: const http::Request&, body: const u8[:], out: http::Reply) {\n");
     output.append("    var r = http::router(req);\n");

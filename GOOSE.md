@@ -52,6 +52,19 @@ migration CLI.
 | `X` | Statically typed scalar conversions and JSON output | Go's `any` type inspection, reflection, and arbitrary container conversions are not ported. |
 | `Z` | `TemplateChain` construction from strings or files, cached marker offsets for `#{key}`, `/*!key*/`, `[/*key*/]`, and `{/*key*/}`, explicit reload, and auto-refresh based on file modification time; rendering from homogeneous scalar dictionaries or mixed `TemplateValue` dictionaries, including stateless file rendering | The cache is stored in one growable byte buffer and updated in place. Auto-refresh stats on each render but reads and reparses only when the mtime changes. `TemplateValue` supports null, string, signed/unsigned integer, float, and boolean values and renders supported scalars through `X::ToS`. `ValueString` borrows its input bytes, which must remain alive through rendering. Arbitrary custom Go `any` types remain unsupported. |
 
+### W2 Fiber route constraints
+
+W2 direct route matching and generated Goose HTTP servers support Fiber's
+`int`, `bool`, `float`, `min`, `max`, `range`, `minLen`, `maxLen`, `len`,
+`betweenLen`, and `guid` constraints. Lowercase length aliases are supported,
+and GUID parsing accepts the same canonical, raw-hex, 38-byte wrapper, and
+`urn:uuid:` forms as `google/uuid.Parse`. Decimal Float32 range checks match common Fiber
+inputs; Go's hexadecimal-float and underscore syntax are not implemented.
+Embedded route parameters and Fiber's Unicode `alpha`, `datetime`, and `regex`
+constraints remain unsupported. Unsupported recognized constraints reject the
+route instead of silently matching every value. See `W2/README.md` for the
+route adapter's other matching and ownership limits.
+
 ### SQL callsite trace helpers
 
 `S::ZT` accepts a single string or an `A::StringList`, joins list entries with

@@ -54,6 +54,9 @@ fn main() {
     routes.push(W2::RouteSpec {
         Name: "AlphaUnsupported", Method: "GET", Path: "/letters/:value<alpha>", Handler: "weight_handler", ..
     });
+    routes.push(W2::RouteSpec {
+        Name: "Guid", Method: "GET", Path: "/guids/:value<guid>", Handler: "weight_handler", ..
+    });
     let config = W2::GeneratorConfig {
         ProjectName: "w2-http-smoke",
         ApiPrefix:   "/api",
