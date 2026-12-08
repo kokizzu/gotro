@@ -34,7 +34,12 @@ request frames are capped at 64 MiB, and each response payload keeps the same
 returning the first server error, but disconnects on transport or protocol
 errors and does not retry a possibly partially executed batch. This reduces
 round trips for independent requests, while Go's connection futures still
-provide true concurrent submission from multiple goroutines.
+provide true concurrent submission from multiple goroutines. Goose threads
+have isolated memory, and their typed queues accept only flat values, so a
+client socket and variable-length MessagePack request/response buffers cannot
+be shared across worker threads as Go does. Use this pipeline for concurrent
+requests from one caller; use independent worker-owned connections for
+parallel work such as migration backfills.
 
 `TarantoolResponseColumnMetadata` decodes one SQL column descriptor into the
 same name, type, collation, nullability, autoincrement, and span fields exposed
