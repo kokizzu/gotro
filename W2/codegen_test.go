@@ -187,6 +187,22 @@ func TestWriteUrlAndGraphqlHelpers(t *testing.T) {
 	}
 }
 
+func TestGooseInputByteArrayType(t *testing.T) {
+	for _, fieldType := range []string{"byte", "uint8"} {
+		field, ok := gooseInputType(StructField{Name: "Payload", Type: fieldType, IsArray: true})
+		if !ok {
+			t.Fatalf("gooseInputType rejected []%s", fieldType)
+		}
+		if field.gooseType != "u8[>..]" || field.reader != "BytesArray" {
+			t.Fatalf("gooseInputType([]%s) = type %q, reader %q; want byte-slice base64 input", fieldType, field.gooseType, field.reader)
+		}
+	}
+	numeric, ok := gooseInputType(StructField{Name: "Values", Type: "uint16", IsArray: true})
+	if !ok || numeric.gooseType != "u64[>..]" || numeric.reader != "UintArray" {
+		t.Fatalf("gooseInputType([]uint16) = %#v, %v; want unsigned numeric array", numeric, ok)
+	}
+}
+
 func TestGenerateFiberCliApiDocsAndGraphql(t *testing.T) {
 	tmp := t.TempDir()
 	domainDir := filepath.Join(tmp, "domain")
@@ -250,6 +266,8 @@ type Echo_In struct {
 	Quotas map[string]uint32 ` + "`json:\"quotas\"`" + `
 	Ratios32 map[string]float32 ` + "`json:\"ratios32\"`" + `
 	Identifiers rqAuth.Identifiers ` + "`json:\"identifiers\"`" + `
+	Payload []byte ` + "`json:\"payload\" form:\"payload\" query:\"payload\"`" + `
+	Binary rqAuth.Binary ` + "`json:\"binary\"`" + `
 }
 
 type Echo_Out struct { Ok bool }
@@ -306,6 +324,9 @@ type Stats struct {
 }
 type Identifiers struct {
 	Values []uint16 ` + "`json:\"values\"`" + `
+}
+type Binary struct {
+	Payload []byte ` + "`json:\"payload\"`" + `
 }
 `
 	if err := os.WriteFile(filepath.Join(modelRqDir, "user.go"), []byte(modelRqSrc), 0644); err != nil {
@@ -447,11 +468,17 @@ type LoginStat struct {
 		`Counts: i64[>..] = []`,
 		`Ratios: f64[>..] = []`,
 		`Flags: bool[>..] = []`,
+		`Payload: u8[>..] = []`,
+		`Binary: EchoGooseModel_rqAuth_Binary`,
 		`Metadata: dictionary<const u8[:], const u8[:]>`,
 		`W2::RequestFieldStringArrayInput(req, storage, field_4, out.Tags)`,
 		`W2::RequestFieldIntArrayInput(req, storage, field_5, values_5)`,
 		`W2::RequestFieldFloatArrayInput(req, storage, field_6, values_6)`,
 		`W2::RequestFieldBoolArrayInput(req, storage, field_7, values_7)`,
+		`W2::RequestFieldBytesArrayInput(req, storage, field_23, values_23)`,
+		`out.Payload = copy(values_23)`,
+		`W2::RequestModelBytesArray(node, model_field_0, out.Payload)`,
+		`struct EchoGooseModel_rqAuth_Binary`,
 		`W2::RequestFieldStringMap(storage, field_8, out.Metadata)`,
 		`W2::RequestFieldIntMap(storage, field_16, out.Counters)`,
 		`W2::RequestFieldFloatMap(storage, field_17, out.Weights)`,

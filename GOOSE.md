@@ -217,7 +217,9 @@ boolean values; and known nested Go models whose fields use supported scalar
 or collection shapes. Top-level slices of known Go models bind from JSON
 arrays. String-array fields use
 `A::StringList`; numeric and boolean arrays are copied into the generated
-root. Repeated values preserve order, bracketed names such as
+root. Go `[]byte` and `[]uint8` fields use base64 strings in JSON and decimal
+byte values (0–255) for repeated query or form inputs. Repeated values preserve
+order, bracketed names such as
 `tags[]` are accepted, and a present form field replaces query values,
 matching Fiber's query-then-body decoding. Malformed present values fail
 binding, scalar body values take precedence over query values, and matched

@@ -1,5 +1,6 @@
 import std;
 import A from "../A";
+import base64;
 import json;
 import hash from "github.com/kaitk/goose-hash@v0.0.4";
 import http from "github.com/kaitk/goose-http@v0.5.10";
@@ -1109,6 +1110,19 @@ fn RequestModelStringArray(parent: json::Node?, field: StructField, values: cons
     return valid;
 }
 
+fn RequestModelBytesArray(parent: json::Node?, field: StructField, values: u8[>..]&) -> bool {
+    values = [];
+    let node = RequestModelFieldNode(parent, field);
+    guard node else { return false; }
+    match node.val { Null => { return true; }, Str => {}, _ => { return false; } }
+    let encoded, ok = json::as_string(node);
+    if !ok { return false; }
+    var decoded: u8[>..] = [];
+    if !base64::decode(decoded, encoded) { return false; }
+    values = copy(decoded);
+    return true;
+}
+
 fn RequestModelIntArray(parent: json::Node?, field: StructField, values: i64[>..]&) -> bool {
     values = [];
     let node = RequestModelFieldNode(parent, field);
@@ -1511,6 +1525,34 @@ fn RequestFieldStringArrayInput(
         if !valid { A::StringListClear(values); return false; }
     }
     return true;
+}
+
+fn RequestFieldBytesArrayInput(
+    req:    const http::Request&, input: ParsedRequestInput&, field: StructField,
+    values: u8[>..]&,
+) -> bool {
+    values = [];
+    let node = RequestFieldJsonNode(input, field);
+    if node {
+        match node.val { Null => { return true; }, Str => {}, _ => { return false; } }
+        let encoded, ok = json::as_string(node);
+        if !ok { return false; }
+        var decoded: u8[>..] = [];
+        if !base64::decode(decoded, encoded) { return false; }
+        values = copy(decoded);
+        return true;
+    }
+
+    var valid = true;
+    request_field_each_text(req, input, field) { text =>
+        if text.len == 0 { values.push(0); }
+        else {
+            let value, ok = parse_uint(text, 10);
+            if ok && value <= 255 { values.push(value as! u8); } else { valid = false; }
+        }
+    };
+    if !valid { values = []; }
+    return valid;
 }
 
 fn RequestFieldIntArrayInput(

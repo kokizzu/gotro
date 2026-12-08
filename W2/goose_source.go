@@ -237,10 +237,13 @@ func gooseInputType(field StructField) (gooseInputField, bool) {
 			result.gooseType = "A::StringList"
 			result.zero = "A::NewStringList()"
 			result.reader = "StringArray"
+		case "byte", "uint8":
+			result.gooseType = "u8[>..]"
+			result.reader = "BytesArray"
 		case "int", "int8", "int16", "int32", "int64":
 			result.gooseType = "i64[>..]"
 			result.reader = "IntArray"
-		case "uint", "uint8", "uint16", "uint32", "uint64":
+		case "uint", "uint16", "uint32", "uint64":
 			result.gooseType = "u64[>..]"
 			result.reader = "UintArray"
 		case "float32", "float64":

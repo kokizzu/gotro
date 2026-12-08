@@ -195,11 +195,16 @@ larger `uint64` collection values need application-specific decoding. The
 generated-input variants
 `RequestField{String,Int,Uint,Float,Bool}ArrayInput` additionally bind repeated
 query and form values, including the full unsigned range supported by the
-declared Go type. `RequestFieldJsonNode` exposes nested JSON
+declared Go type. Go `[]byte` and `[]uint8` fields use base64 strings in JSON,
+matching `encoding/json`; repeated query and form values are decimal bytes in
+the range 0–255. `RequestFieldBytesArrayInput` handles both forms. Invalid
+base64, malformed text, and out-of-range bytes fail binding and clear the
+destination. `RequestFieldJsonNode` exposes nested JSON
 objects and arrays for application-specific model handling. Use
 `RequestModelFieldNode`, `RequestModelString`, `RequestModelInt`,
 `RequestModelUint`, `RequestModelFloat`, and `RequestModelBool` to read tagged
-scalar fields from a nested object. `RequestModelStringArray`,
+scalar fields from a nested object. `RequestModelBytesArray`,
+`RequestModelStringArray`,
 `RequestModelIntArray`, `RequestModelUintArray`, `RequestModelFloatArray`,
 `RequestModelBoolArray`, and
 `RequestModel{String,Int,Uint,Float,Float32,Bool}Map` read the same collection

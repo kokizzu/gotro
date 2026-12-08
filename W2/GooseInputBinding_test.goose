@@ -87,6 +87,26 @@ fn BindEchoGooseModel_rqAuth_Identifiers(node: json::Node?, out: EchoGooseModel_
     return true;
 }
 
+struct EchoGooseModel_rqAuth_Binary {
+    Payload: u8[>..],
+}
+
+fn BindEchoGooseModel_rqAuth_Binary(node: json::Node?, out: EchoGooseModel_rqAuth_Binary&) -> bool {
+    guard node else { return false; }
+    match node.val { Obj => {}, Null => { return true; }, _ => { return false; } }
+    out.Payload = [];
+    return BindEchoGooseModel_rqAuth_BinaryPatch(node, out);
+}
+
+fn BindEchoGooseModel_rqAuth_BinaryPatch(node: json::Node?, out: EchoGooseModel_rqAuth_Binary&) -> bool {
+    guard node else { return false; }
+    match node.val { Obj => {}, Null => { return true; }, _ => { return false; } }
+    let model_field_0 = W2::StructField { Name: "Payload", Type: "byte", MapKeyType: "", Tags: "json:\"payload\"", Comment: "", IsArray: true, IsMap: false };
+    let model_ok_0 = W2::RequestModelBytesArray(node, model_field_0, out.Payload);
+    if W2::RequestModelFieldNode(node, model_field_0) && !W2::RequestModelFieldIsNull(node, model_field_0) && !model_ok_0 { return false; }
+    return true;
+}
+
 struct EchoGooseModel_rqAuth_Labels {
     Tags: const u8[:][>..],
 }
@@ -204,6 +224,8 @@ root struct EchoGooseInput {
     Quotas:       dictionary<const u8[:], u64>,
     Ratios32:     dictionary<const u8[:], f32>,
     Identifiers:  EchoGooseModel_rqAuth_Identifiers,
+    Payload:      u8[>..] = [],
+    Binary:       EchoGooseModel_rqAuth_Binary,
 }
 
 fn BindEchoInput(req: const http::Request&, body: const u8[:], out: EchoGooseInput&, storage: W2::ParsedRequestInput&) -> bool {
@@ -230,6 +252,8 @@ fn BindEchoInput(req: const http::Request&, body: const u8[:], out: EchoGooseInp
     M::Clear(out.Quotas);
     M::Clear(out.Ratios32);
     out.Identifiers = EchoGooseModel_rqAuth_Identifiers { .. };
+    out.Payload = [];
+    out.Binary = EchoGooseModel_rqAuth_Binary { .. };
     if !W2::ParseRequestInput(req, body, storage) { return false; }
 
     let field_0 = W2::StructField { Name: "UserId", Type: "uint64", MapKeyType: "", Tags: "json:\"userId,string\" query:\"userId\"", Comment: "", IsArray: false, IsMap: false };
@@ -365,6 +389,19 @@ fn BindEchoInput(req: const http::Request&, body: const u8[:], out: EchoGooseInp
         if !BindEchoGooseModel_rqAuth_Identifiers(nested_node_22, out.Identifiers) { return false; }
     }
 
+    let field_23 = W2::StructField { Name: "Payload", Type: "byte", MapKeyType: "", Tags: "json:\"payload\" form:\"payload\" query:\"payload\"", Comment: "", IsArray: true, IsMap: false };
+    var values_23: u8[>..] = [];
+    let ok_23 = W2::RequestFieldBytesArrayInput(req, storage, field_23, values_23);
+    if W2::RequestFieldPresent(req, storage, field_23) && !ok_23 { return false; }
+    out.Payload = copy(values_23);
+
+    let field_24 = W2::StructField { Name: "Binary", Type: "rqAuth.Binary", MapKeyType: "", Tags: "json:\"binary\"", Comment: "", IsArray: false, IsMap: false };
+    if W2::RequestFieldPresent(req, storage, field_24) {
+        let nested_node_24 = W2::RequestFieldJsonNode(storage, field_24);
+        guard nested_node_24 else { return false; }
+        if !BindEchoGooseModel_rqAuth_BinaryPatch(nested_node_24, out.Binary) { return false; }
+    }
+
     if W2::RouteMatches(req, "*", "/api/echo/:userId/:slug") {
         out.UserId = W2::RouteParamU64(req, "*", "/api/echo/:userId/:slug", "userId");
         out.Slug = W2::RouteParam(req, "*", "/api/echo/:userId/:slug", "slug");
@@ -377,9 +414,11 @@ fn main() {
     assert(status == 200);
     var input = EchoGooseInput { .. };
     var storage = W2::ParsedRequestInput { .. };
-    assert(BindEchoInput(request, "{\"userId\":\"9\",\"slug\":\"body\",\"count\":41,\"enabled\":true,\"tags\":[\"up\",\"down\"],\"counts\":[2,4],\"ratios\":[1.25,2.5],\"flags\":[true,false],\"metadata\":{\"region\":\"east\"},\"profile\":{\"name\":\"Ada\",\"age\":37,\"location\":{\"city\":\"Bali\"}},\"profiles\":[{\"name\":\"Grace\",\"age\":29,\"location\":{\"city\":\"Bandung\"}},null],\"preferences\":{\"metadata\":{\"role\":\"admin\"}},\"labels\":{\"tags\":[\"one\",\"two\"]},\"hierarchy\":{\"locations\":[{\"city\":\"Jakarta\"},null]},\"directory\":{\"name\":\"main\",\"hierarchy\":{\"locations\":[{\"city\":\"Surabaya\"}]}},\"stats\":{\"counts\":{\"nested\":5}},\"identifiers\":{\"values\":[4,65535,null]},\"counters\":{\"up\":3,\"null\":null},\"weights\":{\"score\":1.25},\"activeByName\":{\"hero\":true},\"ids\":[0,65535,null],\"quotas\":{\"daily\":4294967295,\"empty\":null},\"ratios32\":{\"score\":1.25,\"empty\":null}}", input, storage));
+    assert(BindEchoInput(request, "{\"userId\":\"9\",\"slug\":\"body\",\"count\":41,\"enabled\":true,\"tags\":[\"up\",\"down\"],\"counts\":[2,4],\"ratios\":[1.25,2.5],\"flags\":[true,false],\"metadata\":{\"region\":\"east\"},\"profile\":{\"name\":\"Ada\",\"age\":37,\"location\":{\"city\":\"Bali\"}},\"profiles\":[{\"name\":\"Grace\",\"age\":29,\"location\":{\"city\":\"Bandung\"}},null],\"preferences\":{\"metadata\":{\"role\":\"admin\"}},\"labels\":{\"tags\":[\"one\",\"two\"]},\"hierarchy\":{\"locations\":[{\"city\":\"Jakarta\"},null]},\"directory\":{\"name\":\"main\",\"hierarchy\":{\"locations\":[{\"city\":\"Surabaya\"}]}},\"stats\":{\"counts\":{\"nested\":5}},\"identifiers\":{\"values\":[4,65535,null]},\"counters\":{\"up\":3,\"null\":null},\"weights\":{\"score\":1.25},\"activeByName\":{\"hero\":true},\"ids\":[0,65535,null],\"quotas\":{\"daily\":4294967295,\"empty\":null},\"ratios32\":{\"score\":1.25,\"empty\":null},\"payload\":\"AAEC/w==\",\"binary\":{\"payload\":\"BAUG\"}}", input, storage));
     assert(input.UserId == 7 && input.Slug == "from-path");
     assert(input.Count == 41 && input.Enabled);
+    assert(input.Payload.len == 4 && input.Payload[0] == 0 && input.Payload[1] == 1 && input.Payload[2] == 2 && input.Payload[3] == 255);
+    assert(input.Binary.Payload.len == 3 && input.Binary.Payload[0] == 4 && input.Binary.Payload[1] == 5 && input.Binary.Payload[2] == 6);
     assert(A::StringListLen(input.Tags) == 2 && A::StringListAt(input.Tags, 0) == "up" && A::StringListAt(input.Tags, 1) == "down");
     assert(input.Counts.len == 2 && input.Counts[0] == 2 && input.Counts[1] == 4);
     assert(input.Ratios.len == 2 && input.Ratios[0] == 1.25 && input.Ratios[1] == 2.5);
@@ -482,17 +521,31 @@ fn main() {
     assert(!absent_profile_role);
     assert(input.IDs.len == 0 && !M::Has(input.Quotas, "daily") && !M::Has(input.Ratios32, "score"));
 
-    let query_ids_request, query_ids_status = http::parse("POST /api/echo/7/from-path?ids=5&ids=&ids=18446744073709551615 HTTP/1.1\r\nHost: example.test\r\nContent-Type: application/json\r\n\r\n");
+    let query_ids_request, query_ids_status = http::parse("POST /api/echo/7/from-path?ids=5&ids=&ids=18446744073709551615&payload=65&payload=255 HTTP/1.1\r\nHost: example.test\r\nContent-Type: application/json\r\n\r\n");
     assert(query_ids_status == 200);
     var query_ids_storage = W2::ParsedRequestInput { .. };
     assert(BindEchoInput(query_ids_request, "{}", input, query_ids_storage));
     assert(input.IDs.len == 3 && input.IDs[0] == 5 && input.IDs[1] == 0 && input.IDs[2] == 18446744073709551615);
+    assert(input.Payload.len == 2 && input.Payload[0] == 65 && input.Payload[1] == 255);
+
+    let invalid_query_bytes_request, invalid_query_bytes_status = http::parse("POST /api/echo/7/from-path?payload=256 HTTP/1.1\r\nHost: example.test\r\n\r\n");
+    assert(invalid_query_bytes_status == 200);
+    var invalid_query_bytes_storage = W2::ParsedRequestInput { .. };
+    assert(!BindEchoInput(invalid_query_bytes_request, "{}", input, invalid_query_bytes_storage));
+    assert(input.Payload.len == 0);
 
     let form_ids_request, form_ids_status = http::parse("POST /api/echo/7/from-path HTTP/1.1\r\nHost: example.test\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: 11\r\n\r\nids=8&ids=9");
     assert(form_ids_status == 200);
     var form_ids_storage = W2::ParsedRequestInput { .. };
-    assert(BindEchoInput(form_ids_request, "ids=8&ids=9", input, form_ids_storage));
+    assert(BindEchoInput(form_ids_request, "ids=8&ids=9&payload=12&payload=34", input, form_ids_storage));
     assert(input.IDs.len == 2 && input.IDs[0] == 8 && input.IDs[1] == 9);
+    assert(input.Payload.len == 2 && input.Payload[0] == 12 && input.Payload[1] == 34);
+
+    let invalid_nested_bytes_request, invalid_nested_bytes_status = http::parse("POST /api/echo/7/from-path HTTP/1.1\r\nHost: example.test\r\nContent-Type: application/json\r\n\r\n");
+    assert(invalid_nested_bytes_status == 200);
+    var invalid_nested_bytes_storage = W2::ParsedRequestInput { .. };
+    assert(!BindEchoInput(invalid_nested_bytes_request, "{\"binary\":{\"payload\":\"BAU*\"}}", input, invalid_nested_bytes_storage));
+    assert(input.Binary.Payload.len == 0);
 
     let invalid_collection_request, invalid_collection_status = http::parse("POST /api/echo/7/from-path HTTP/1.1\r\nHost: example.test\r\nContent-Type: application/json\r\n\r\n");
     assert(invalid_collection_status == 200);
