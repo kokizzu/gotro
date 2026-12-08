@@ -1,6 +1,7 @@
 package S
 
 import (
+	"encoding/json"
 	"fmt"
 	"reflect"
 	"testing"
@@ -84,6 +85,25 @@ func TestJSONStringDecodersAcceptNullValues(t *testing.T) {
 	}
 	if got, ok := JsonAsFloatArr(`[null,1.5]`); !ok || !reflect.DeepEqual(got, []float64{0, 1.5}) {
 		t.Fatalf("JSON null float-array element mismatch: %#v, %v", got, ok)
+	}
+}
+
+func TestEncodingJSONNullTypedMapValuesUseZeroValues(t *testing.T) {
+	var ints map[string]int64
+	if err := json.Unmarshal([]byte(`{"nil":null,"count":7}`), &ints); err != nil || ints["nil"] != 0 || ints["count"] != 7 {
+		t.Fatalf("encoding/json integer null map value mismatch: %#v, %v", ints, err)
+	}
+	var floats map[string]float64
+	if err := json.Unmarshal([]byte(`{"nil":null,"fraction":1.5}`), &floats); err != nil || floats["nil"] != 0 || floats["fraction"] != 1.5 {
+		t.Fatalf("encoding/json float null map value mismatch: %#v, %v", floats, err)
+	}
+	var bools map[string]bool
+	if err := json.Unmarshal([]byte(`{"nil":null,"enabled":true}`), &bools); err != nil || bools["nil"] || !bools["enabled"] {
+		t.Fatalf("encoding/json bool null map value mismatch: %#v, %v", bools, err)
+	}
+	var uints map[string]uint64
+	if err := json.Unmarshal([]byte(`{"nil":null,"count":7}`), &uints); err != nil || uints["nil"] != 0 || uints["count"] != 7 {
+		t.Fatalf("encoding/json uint null map value mismatch: %#v, %v", uints, err)
 	}
 }
 

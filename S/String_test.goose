@@ -404,6 +404,11 @@ fn main() {
     let json_negative = json_int_map.get("negative");
     assert(json_int_map_ok && json_count && json_negative);
     if json_count && json_negative { assert(json_count == 9 && json_negative == -4); }
+    let json_null_int_map, json_null_int_map_ok = S::JsonAsStrIntMap("{\"nil\":null,\"count\":7}", typed_json_storage);
+    let json_null_int_map_value, json_null_int_map_value_ok = M::TryGet(json_null_int_map, "nil");
+    let json_null_int_map_count, json_null_int_map_count_ok = M::TryGet(json_null_int_map, "count");
+    assert(json_null_int_map_ok && json_null_int_map_value_ok && json_null_int_map_count_ok);
+    assert(json_null_int_map_value == 0 && json_null_int_map_count == 7);
     let _, json_int_map_bad_value = S::JsonAsStrIntMap("{\"good\":1,\"bad\":1.5}", typed_json_storage);
     assert(!json_int_map_bad_value);
     let json_int_map_bad_root, json_int_map_bad_root_ok = S::JsonAsStrIntMap("[1]", typed_json_storage);
@@ -421,6 +426,11 @@ fn main() {
     if json_uint_max && json_uint_escaped && json_uint_zero {
         assert(json_uint_max == 18446744073709551615 && json_uint_escaped == 17 && json_uint_zero == 0);
     }
+    let json_null_uint_map, json_null_uint_map_ok = S::JsonAsStrUIntMap("{\"nil\":null,\"count\":7}", typed_json_storage);
+    let json_null_uint_value, json_null_uint_value_ok = M::TryGet(json_null_uint_map, "nil");
+    let json_null_uint_count, json_null_uint_count_ok = M::TryGet(json_null_uint_map, "count");
+    assert(json_null_uint_map_ok && json_null_uint_value_ok && json_null_uint_count_ok);
+    assert(json_null_uint_value == 0 && json_null_uint_count == 7);
     let _, json_uint_overflow_ok = S::JsonAsStrUIntMap("{\"bad\":18446744073709551616}", typed_json_storage);
     let _, json_uint_leading_zero_ok = S::JsonAsStrUIntMap("{\"bad\":01}", typed_json_storage);
     let _, json_uint_negative_ok = S::JsonAsStrUIntMap("{\"bad\":-1}", typed_json_storage);
@@ -437,6 +447,11 @@ fn main() {
     let json_pi = json_float_map.get("pi");
     assert(json_float_map_ok && json_pi);
     if json_pi { assert(json_pi == 3.5); }
+    let json_null_float_map, json_null_float_map_ok = S::JsonAsStrFloatMap("{\"nil\":null,\"fraction\":1.5}", typed_json_storage);
+    let json_null_float_value, json_null_float_value_ok = M::TryGet(json_null_float_map, "nil");
+    let json_null_float_fraction, json_null_float_fraction_ok = M::TryGet(json_null_float_map, "fraction");
+    assert(json_null_float_map_ok && json_null_float_value_ok && json_null_float_fraction_ok);
+    assert(json_null_float_value == 0.0 && json_null_float_fraction == 1.5);
     let _, json_float_map_bad_value = S::JsonAsStrFloatMap("{\"bad\":true}", typed_json_storage);
     assert(!json_float_map_bad_value);
 
@@ -445,6 +460,11 @@ fn main() {
     let json_no, json_no_ok = M::TryGet(json_bool_map, "no");
     assert(json_bool_map_ok && json_yes_ok && json_no_ok);
     assert(json_yes && !json_no);
+    let json_null_bool_map, json_null_bool_map_ok = S::JsonAsStrBoolMap("{\"nil\":null,\"enabled\":true}", typed_json_storage);
+    let json_null_bool_value, json_null_bool_value_ok = M::TryGet(json_null_bool_map, "nil");
+    let json_null_bool_enabled, json_null_bool_enabled_ok = M::TryGet(json_null_bool_map, "enabled");
+    assert(json_null_bool_map_ok && json_null_bool_value_ok && json_null_bool_enabled_ok);
+    assert(!json_null_bool_value && json_null_bool_enabled);
     let _, json_bool_map_bad_value = S::JsonAsStrBoolMap("{\"bad\":0}", typed_json_storage);
     assert(!json_bool_map_bad_value);
 

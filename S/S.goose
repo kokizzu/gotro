@@ -2739,13 +2739,19 @@ fn JsonAsStrIntMap(text: const u8[:], backing: u8[>..]&) -> dictionary<const u8[
     if valid { valid = JsonTreeKind(root) == JSON_KIND_OBJECT; }
     if valid {
         JsonTreeEach(root) { child =>
-            let _, ok = JsonTreeAsInt(child);
-            if !ok { valid = false; }
+            if JsonTreeKind(child) != JSON_KIND_NULL {
+                let _, ok = JsonTreeAsInt(child);
+                if !ok { valid = false; }
+            }
         };
     }
     if valid {
         JsonTreeEach(root) { child =>
-            let value, _ = JsonTreeAsInt(child);
+            var value: i64 = 0;
+            if JsonTreeKind(child) != JSON_KIND_NULL {
+                let decoded, _ = JsonTreeAsInt(child);
+                value = decoded;
+            }
             result.insert(primitive_map_copy_key(JsonTreeKey(child), backing), value);
         };
     }
@@ -2790,6 +2796,10 @@ fn JsonAsStrUIntMap(text: const u8[:], backing: u8[>..]&) -> dictionary<const u8
 fn json_read_uint64_exact(reader: json::Reader&) -> u64, bool {
     let first = json::peek(reader);
     if first < '0' || first > '9' {
+        if first == 'n' {
+            json::skip(reader);
+            return 0, true;
+        }
         json::skip(reader);
         return 0, false;
     }
@@ -2825,13 +2835,19 @@ fn JsonAsStrFloatMap(text: const u8[:], backing: u8[>..]&) -> dictionary<const u
     if valid { valid = JsonTreeKind(root) == JSON_KIND_OBJECT; }
     if valid {
         JsonTreeEach(root) { child =>
-            let _, ok = JsonTreeAsFloat(child);
-            if !ok { valid = false; }
+            if JsonTreeKind(child) != JSON_KIND_NULL {
+                let _, ok = JsonTreeAsFloat(child);
+                if !ok { valid = false; }
+            }
         };
     }
     if valid {
         JsonTreeEach(root) { child =>
-            let value, _ = JsonTreeAsFloat(child);
+            var value: f64 = 0.0;
+            if JsonTreeKind(child) != JSON_KIND_NULL {
+                let decoded, _ = JsonTreeAsFloat(child);
+                value = decoded;
+            }
             result.insert(primitive_map_copy_key(JsonTreeKey(child), backing), value);
         };
     }
@@ -2846,13 +2862,19 @@ fn JsonAsStrBoolMap(text: const u8[:], backing: u8[>..]&) -> dictionary<const u8
     if valid { valid = JsonTreeKind(root) == JSON_KIND_OBJECT; }
     if valid {
         JsonTreeEach(root) { child =>
-            let _, ok = JsonTreeAsBool(child);
-            if !ok { valid = false; }
+            if JsonTreeKind(child) != JSON_KIND_NULL {
+                let _, ok = JsonTreeAsBool(child);
+                if !ok { valid = false; }
+            }
         };
     }
     if valid {
         JsonTreeEach(root) { child =>
-            let value, _ = JsonTreeAsBool(child);
+            var value = false;
+            if JsonTreeKind(child) != JSON_KIND_NULL {
+                let decoded, _ = JsonTreeAsBool(child);
+                value = decoded;
+            }
             result.insert(primitive_map_copy_key(JsonTreeKey(child), backing), value);
         };
     }

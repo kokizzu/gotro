@@ -50,7 +50,8 @@ readers also accept `null` and `nil` roots as empty dictionaries. Goose returns
 empty slices, lists, and dictionaries because its API does not distinguish a
 nil collection from an empty one.
 Typed JSON string, integer, and float array readers map `null` elements to their
-zero values, matching Go's `encoding/json` behavior.
+zero values. Typed JSON map readers do the same for string, integer, unsigned
+integer, float, and boolean values, matching Go's `encoding/json` behavior.
 
 #### Goose password and AES compatibility
 
