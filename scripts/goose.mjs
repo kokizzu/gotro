@@ -1282,10 +1282,10 @@ async function runClickHouseIntegration() {
   ]);
   const emptyBlock = [1, 0, 1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0, 5];
   const emptyClientData = Buffer.from([2, 0, 1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0]);
-  const insertQuery = 'INSERT INTO test (id, name, active, delta, delta32, count32, delta16, count16, delta8, count8, ratio32, ratio64, date, date32, time, time64, uuid, ipv4, ipv6, fixed, amount, nums, labels)';
+  const insertQuery = 'INSERT INTO test (id, name, active, delta, delta32, count32, delta16, count16, delta8, count8, ratio32, ratio64, date, date32, time, time64, uuid, ipv4, ipv6, fixed, amount, nums, labels, uuid_arrays)';
   const insertQueryPacket = nativeQueryRequest(insertQuery);
   const insertRowsPacket = Buffer.from([
-    2, 0, 1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 23, 2,
+    2, 0, 1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 24, 2,
     ...chString('id'), ...chString('UInt64'), 0, 42, 0, 0, 0, 0, 0, 0, 0, 99, 0, 0, 0, 0, 0, 0, 0,
     ...chString('name'), ...chString('String'), 0, ...chString('a'), ...chString('bc'),
     ...chString('active'), ...chString('Bool'), 0, 1, 0,
@@ -1320,9 +1320,13 @@ async function runClickHouseIntegration() {
     ...uint64LE(2), ...uint64LE(2), ...int64LE(1), ...int64LE(2),
     ...chString('labels'), ...chString('Array(String)'), 0,
     ...uint64LE(2), ...uint64LE(2), ...chString('ok'), ...chString(''),
+    ...chString('uuid_arrays'), ...chString('Array(UUID)'), 0,
+    ...uint64LE(2), ...uint64LE(2),
+    0xA7, 0xA6, 0xA5, 0xA4, 0xA3, 0xA2, 0xA1, 0xA0, 0xAF, 0xAE, 0xAD, 0xAC, 0xAB, 0xAA, 0xA9, 0xA8,
+    0xB7, 0xB6, 0xB5, 0xB4, 0xB3, 0xB2, 0xB1, 0xB0, 0xBF, 0xBE, 0xBD, 0xBC, 0xBB, 0xBA, 0xB9, 0xB8,
   ]);
   const insertSamplePacket = Buffer.from([
-    1, 0, 1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 23, 0,
+    1, 0, 1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 24, 0,
     ...chString('id'), ...chString('UInt64'), 0,
     ...chString('name'), ...chString('String'), 0,
     ...chString('active'), ...chString('Bool'), 0,
@@ -1346,6 +1350,7 @@ async function runClickHouseIntegration() {
     ...chString('amount'), ...chString('Decimal(9, 2)'), 0,
     ...chString('nums'), ...chString('Array(Int64)'), 0,
     ...chString('labels'), ...chString('Array(String)'), 0,
+    ...chString('uuid_arrays'), ...chString('Array(UUID)'), 0,
   ]);
   let timezoneQueryCount = 0;
   const handleClickHouseSocket = (socket, useTimezoneServer = false) => {

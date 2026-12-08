@@ -502,6 +502,12 @@ fn main() {
     var labels_first: const u8[:][>..]    = ["ok", ""];
     var labels_empty: const u8[:][>..]    = [];
     var labels_rows:  const u8[:][:][>..] = [labels_first, labels_empty];
+    var uuid_arrays_first: const u8[:][>..] = [
+        "\xA0\xA1\xA2\xA3\xA4\xA5\xA6\xA7\xA8\xA9\xAA\xAB\xAC\xAD\xAE\xAF",
+        "\xB0\xB1\xB2\xB3\xB4\xB5\xB6\xB7\xB8\xB9\xBA\xBB\xBC\xBD\xBE\xBF",
+    ];
+    var uuid_arrays_empty: const u8[:][>..]    = [];
+    var uuid_arrays_rows:  const u8[:][:][>..] = [uuid_arrays_first, uuid_arrays_empty];
     var insert_columns: Native::ClickHouseNativeInputColumn[>..] = [
         Native::ClickHouseNativeInsertUInt64Column("id", insert_ids),
         Native::ClickHouseNativeInsertStringColumn("name", insert_names),
@@ -526,9 +532,10 @@ fn main() {
         Native::ClickHouseNativeInsertDecimalColumn("amount", insert_amounts, 9, 2),
         Native::ClickHouseNativeInsertArrayInt64Column("nums", nums_rows),
         Native::ClickHouseNativeInsertArrayStringColumn(labels_column_name, labels_rows),
+        Native::ClickHouseNativeInsertArrayUUIDColumn("uuid_arrays", uuid_arrays_rows),
     ];
     let insert_error = Native::ClickHouseNativeInsert(
-        client, "INSERT INTO test (id, name, active, delta, delta32, count32, delta16, count16, delta8, count8, ratio32, ratio64, date, date32, time, time64, uuid, ipv4, ipv6, fixed, amount, nums, labels)", insert_columns,
+        client, "INSERT INTO test (id, name, active, delta, delta32, count32, delta16, count16, delta8, count8, ratio32, ratio64, date, date32, time, time64, uuid, ipv4, ipv6, fixed, amount, nums, labels, uuid_arrays)", insert_columns,
     );
     if insert_error.code != 0 {
         L::Print(insert_error.call);

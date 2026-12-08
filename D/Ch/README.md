@@ -114,6 +114,9 @@ arrays, and use cumulative 64-bit offsets followed by contiguous
 little-endian integer values.
 `Array(String)` uses cumulative element offsets followed by length-prefixed
 string values; an empty string remains distinct from an empty array.
+`Array(UUID)` accepts ragged rows of 16-byte UUIDs, including empty rows, and
+uses cumulative 64-bit offsets followed by ClickHouse's little-endian UUID
+halves.
 `Array(Bool)` accepts ragged rows, including empty arrays, and uses cumulative
 64-bit offsets followed by one byte per boolean value.
 `Array(Float32)` and `Array(Float64)` use cumulative 64-bit offsets followed by

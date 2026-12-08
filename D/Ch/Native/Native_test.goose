@@ -272,6 +272,31 @@ fn main() {
         3, 'o', 'n', 'e', 0, 2, 'x', 'y',
     ];
     assert(string_array_ok && string_array_block == expected_string_array_block);
+    var uuid_zero:          u8[16]              = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
+    var uuid_one:           u8[16]              = [16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31];
+    var uuid_two:           u8[16]              = [32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47];
+    var first_uuid_array:   const u8[:][>..]    = [uuid_zero, uuid_one];
+    var empty_uuid_array:   const u8[:][>..]    = [];
+    var last_uuid_array:    const u8[:][>..]    = [uuid_two];
+    var insert_uuid_arrays: const u8[:][:][>..] = [first_uuid_array, empty_uuid_array, last_uuid_array];
+    var uuid_array_column = Native::ClickHouseNativeInsertArrayUUIDColumn("uuids", insert_uuid_arrays);
+    var uuid_array_columns: Native::ClickHouseNativeInputColumn[1] = [uuid_array_column];
+    let uuid_array_block, uuid_array_ok = Native::ClickHouseNativeInputBlock(54460, uuid_array_columns);
+    const expected_uuid_array_payload: u8[72] = [
+        2, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0,
+        7, 6, 5, 4, 3, 2, 1, 0, 15, 14, 13, 12, 11, 10, 9, 8,
+        23, 22, 21, 20, 19, 18, 17, 16, 31, 30, 29, 28, 27, 26, 25, 24,
+        39, 38, 37, 36, 35, 34, 33, 32, 47, 46, 45, 44, 43, 42, 41, 40,
+    ];
+    assert(uuid_array_ok && Native::clickhouse_native_insert_column_type(uuid_array_column) == "Array(UUID)");
+    assert(uuid_array_block[uuid_array_block.len - expected_uuid_array_payload.len..] == expected_uuid_array_payload);
+    var invalid_uuid_array_row:  const u8[:][>..]    = ["short"];
+    var invalid_uuid_array_rows: const u8[:][:][>..] = [invalid_uuid_array_row];
+    var invalid_uuid_array_columns: Native::ClickHouseNativeInputColumn[1] = [
+        Native::ClickHouseNativeInsertArrayUUIDColumn("invalid", invalid_uuid_array_rows),
+    ];
+    let _, invalid_uuid_array_ok = Native::ClickHouseNativeInputBlock(54460, invalid_uuid_array_columns);
+    assert(!invalid_uuid_array_ok);
     var first_uint64_array:   u64[>..]          = [0, 0xFFFFFFFFFFFFFFFF];
     var empty_uint64_array:   u64[>..]          = [];
     var last_uint64_array:    u64[>..]          = [4];
