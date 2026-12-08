@@ -4394,10 +4394,15 @@ fn SnakeCase(value: u8[:]) -> u8[>..] {
 
 fn ValidateFilename(value: u8[:]) -> u8[>..] {
     var result: u8[>..] = [];
-    for byte in value {
-        if (byte >= 'a' && byte <= 'z') || (byte >= 'A' && byte <= 'Z') || (byte >= '0' && byte <= '9') || byte == '_' || byte == ' ' || byte == ',' || byte == '.' || byte == '-' {
-            result.push(byte);
+    var offset = 0;
+    while offset < value.len {
+        let codepoint, length = unicode_case_decode_rune(value, offset);
+        // Match Go's byte(rune) check while retaining the original rune.
+        let checked_byte = (codepoint & 0xff) as! u8;
+        if (checked_byte >= 'a' && checked_byte <= 'z') || (checked_byte >= 'A' && checked_byte <= 'Z') || (checked_byte >= '0' && checked_byte <= '9') || checked_byte == '_' || checked_byte == ' ' || checked_byte == ',' || checked_byte == '.' || checked_byte == '-' {
+            result.append(value[offset..offset + length]);
         }
+        offset += length;
     }
     return result;
 }

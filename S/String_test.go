@@ -320,6 +320,9 @@ func TestSplitPadValidateAndBoundaries(t *testing.T) {
 	if ValidateFilename("ab/c:d, e.txt") != "abcd, e.txt" {
 		t.Fatalf("ValidateFilename mismatch")
 	}
+	if got := ValidateFilename("safeı/name"); got != "safeıname" {
+		t.Fatalf("ValidateFilename rune-byte compatibility mismatch: %q", got)
+	}
 	if len(RandomPassword(12)) != 12 {
 		t.Fatalf("RandomPassword length mismatch")
 	}

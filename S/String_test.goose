@@ -181,6 +181,7 @@ fn main() {
     assert(S::PascalCase("  ") == "" && S::CamelCase("  ") == "");
     assert(S::ValidateFilename("safe name_1,2.txt") == "safe name_1,2.txt");
     assert(S::ValidateFilename("bad/name?.txt") == "badname.txt");
+    assert(S::ValidateFilename("safeı/name") == "safeıname");
 
     let json_ints, json_ints_ok = S::JsonAsIntArr("[1,-2,3]");
     assert(json_ints_ok && json_ints.len == 3 && json_ints[1] == -2);
