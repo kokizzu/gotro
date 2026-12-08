@@ -333,6 +333,36 @@ fn main() {
         0, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF, 9, 0, 0, 0,
     ];
     assert(uint32_array_ok && uint32_array_block == expected_uint32_array_block);
+    var first_float32_array:   f32[>..]          = [1.5, -0.5];
+    var empty_float32_array:   f32[>..]          = [];
+    var last_float32_array:    f32[>..]          = [0.25];
+    var insert_float32_arrays: const f32[:][>..] = [first_float32_array, empty_float32_array, last_float32_array];
+    var float32_array_columns: Native::ClickHouseNativeInputColumn[1] = [
+        Native::ClickHouseNativeInsertArrayFloat32Column("float32s", insert_float32_arrays),
+    ];
+    let float32_array_block, float32_array_ok = Native::ClickHouseNativeInputBlock(54460, float32_array_columns);
+    var expected_float32_array_block: u8[>..] = [
+        1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 1, 3,
+        8, 'f', 'l', 'o', 'a', 't', '3', '2', 's', 14, 'A', 'r', 'r', 'a', 'y', '(', 'F', 'l', 'o', 'a', 't', '3', '2', ')', 0,
+        2, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0xC0, 0x3F, 0, 0, 0, 0xBF, 0, 0, 0x80, 0x3E,
+    ];
+    assert(float32_array_ok && float32_array_block == expected_float32_array_block);
+    var first_float64_array:   f64[>..]          = [1.25, -2.5];
+    var empty_float64_array:   f64[>..]          = [];
+    var last_float64_array:    f64[>..]          = [0.0];
+    var insert_float64_arrays: const f64[:][>..] = [first_float64_array, empty_float64_array, last_float64_array];
+    var float64_array_columns: Native::ClickHouseNativeInputColumn[1] = [
+        Native::ClickHouseNativeInsertArrayFloat64Column("float64s", insert_float64_arrays),
+    ];
+    let float64_array_block, float64_array_ok = Native::ClickHouseNativeInputBlock(54460, float64_array_columns);
+    var expected_float64_array_block: u8[>..] = [
+        1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 1, 3,
+        8, 'f', 'l', 'o', 'a', 't', '6', '4', 's', 14, 'A', 'r', 'r', 'a', 'y', '(', 'F', 'l', 'o', 'a', 't', '6', '4', ')', 0,
+        2, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0xF4, 0x3F, 0, 0, 0, 0, 0, 0, 0x04, 0xC0, 0, 0, 0, 0, 0, 0, 0, 0,
+    ];
+    assert(float64_array_ok && float64_array_block == expected_float64_array_block);
     var long_distance_lz4_block: u8[>..] = [0xFF, 241];
     for byte_value in 256 { long_distance_lz4_block.push(byte_value as! u8); }
     long_distance_lz4_block.append([0, 1, 0]);
