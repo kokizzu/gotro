@@ -60,6 +60,18 @@ fn main() {
     assert(RamCache::GetStr(cache, "third") == "three");
     for _ in 5000 { assert(RamCache::SetStr(cache, "rewrite", "bounded")); }
     assert(RamCache::GetStr(cache, "rewrite") == "bounded");
+    assert(RamCache::InitBytes(cache, 60, 1024));
+    assert(RamCache::SetInt(cache, "group:one", 1));
+    assert(RamCache::SetInt(cache, "group:two", 2));
+    assert(RamCache::SetInt(cache, "other:one", 3));
+    assert(RamCache::GetInt(cache, "group:one") == 1);
+    assert(RamCache::GetInt(cache, "group:two") == 2);
+    assert(RamCache::GetInt(cache, "other:one") == 3);
+    let removed_group_entries = RamCache::DeletePrefix(cache, "group:");
+    assert(removed_group_entries == 2);
+    assert(RamCache::GetValue(cache, "group:one").kind == Dummy::ValueKindMissing);
+    assert(RamCache::GetValue(cache, "group:two").kind == Dummy::ValueKindMissing);
+    assert(RamCache::GetInt(cache, "other:one") == 3);
     assert(cache.order_indices.len <= cache.live_entries * 2 + 4096);
     RamCache::ClearAll(cache);
     assert(RamCache::GetValue(cache, "second").kind == Dummy::ValueKindMissing);

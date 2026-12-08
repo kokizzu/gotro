@@ -5,6 +5,7 @@ import F from "../../F";
 import I from "../../I";
 import L from "../../L";
 import S from "../../S";
+import Dummy from "../Dummy";
 import T from "../../T";
 import X from "../../X";
 import hash from "github.com/kaitk/goose-hash@v0.0.4";
@@ -14,6 +15,7 @@ import tls from "github.com/kaitk/goose-tls@v0.0.6";
 import Pg from ".";
 import PgSession from "./Session";
 import M from "../../M";
+import RamCache from "../RamCache";
 import os;
 
 fn pg_transaction_noop(adapter: Pg::Adapter&) -> pg::Error[] {
@@ -233,6 +235,39 @@ fn main() {
     assert(first_int_errors.len == 0 && first_int_ok && first_int == 42);
     assert(null_int_errors.len == 0 && !null_int_ok && null_int == 0);
     assert(missing_int_errors.len == 0 && !missing_int_ok && missing_int == 0);
+
+    var query_cache = RamCache::Cache { .. };
+    assert(RamCache::Init(query_cache, 60, 1));
+    let query_cache_answer_key = Pg::query_cache_key("integration-scores", "answer");
+    let query_cache_answer_found_key = Pg::query_cache_found_key(query_cache_answer_key);
+    assert(RamCache::SetInt(query_cache, query_cache_answer_key, 41));
+    assert(RamCache::SetBool(query_cache, query_cache_answer_found_key, true));
+    let seeded_query, seeded_query_found, seeded_query_errors = Pg::CQInt(
+        query_cache, adapter, "integration-scores", "answer", "SELECT 42::bigint",
+    );
+    assert(seeded_query_errors.len == 0 && seeded_query_found && seeded_query == 41);
+    Pg::DeleteCachedQuery(query_cache, "integration-scores", "answer");
+    assert(RamCache::GetValue(query_cache, query_cache_answer_key).kind == Dummy::ValueKindMissing);
+    assert(RamCache::GetValue(query_cache, query_cache_answer_found_key).kind == Dummy::ValueKindMissing);
+    let deleted_query, deleted_query_found, deleted_query_errors = Pg::CQInt(
+        query_cache, adapter, "integration-scores", "answer", "SELECT 42::bigint",
+    );
+    assert(deleted_query_errors.len == 0 && deleted_query_found && deleted_query == 42);
+    let cached_query_hit, cached_query_hit_found, cached_query_hit_errors = Pg::CQInt(
+        query_cache, adapter, "integration-scores", "answer", "SELECT 99::bigint",
+    );
+    assert(cached_query_hit_errors.len == 0 && cached_query_hit_found && cached_query_hit == 42);
+    let query_cache_second_key = Pg::query_cache_key("integration-scores", "second");
+    let query_cache_second_found_key = Pg::query_cache_found_key(query_cache_second_key);
+    assert(RamCache::SetInt(query_cache, query_cache_second_key, 100));
+    assert(RamCache::SetBool(query_cache, query_cache_second_found_key, true));
+    assert(Pg::InvalidateQueryBucket(query_cache, "integration-scores") == 4);
+    assert(RamCache::GetValue(query_cache, query_cache_answer_key).kind == Dummy::ValueKindMissing);
+    assert(RamCache::GetValue(query_cache, query_cache_answer_found_key).kind == Dummy::ValueKindMissing);
+    let after_bucket_invalidation, after_bucket_invalidation_found, after_bucket_invalidation_errors = Pg::CQInt(
+        query_cache, adapter, "integration-scores", "answer", "SELECT 42::bigint",
+    );
+    assert(after_bucket_invalidation_errors.len == 0 && after_bucket_invalidation_found && after_bucket_invalidation == 42);
 
     var q_int_params = pg::Params { .. };
     pg::param(q_int_params, 73);

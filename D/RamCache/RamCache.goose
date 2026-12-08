@@ -491,3 +491,20 @@ fn Delete(cache: Cache&, key: const u8[:]) {
     let index = find(cache, full_key);
     if index >= 0 { clear_slot(cache, index); }
 }
+
+// DeletePrefix removes every active entry whose stored key begins with prefix.
+// This is intended for infrequent grouped invalidation, not the lookup path.
+fn DeletePrefix(cache: Cache&, prefix: const u8[:]) -> i64 {
+    var deleted = 0;
+    for index in cache.kinds.len {
+        if cache.kinds[index] == Dummy::ValueKindMissing { continue; }
+        let start = cache.key_offsets[index];
+        let length = cache.key_lengths[index];
+        if length < prefix.len { continue; }
+        if cache.key_bytes[start..start + prefix.len] == prefix {
+            clear_slot(cache, index);
+            deleted += 1;
+        }
+    }
+    return deleted;
+}
