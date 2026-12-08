@@ -59,18 +59,22 @@ and output across Go and Goose JIT on an AMD Ryzen 9 5950X. Setup and expected-
 output checks are outside the timed loops; medians are from five samples of
 100,000 Goose renders and five 300 ms Go benchmark runs. Both file auto-refresh
 paths stat the file each render and only reread/reparse when its modification
-time changes.
+time changes. With auto-refresh disabled, neither implementation checks mtime.
 
-| Scenario | Go median | Go allocations | Goose JIT median | Goose speedup |
+| Scenario | Go median | Go allocations | Goose JIT median | Go / Goose |
 | --- | ---: | ---: | ---: | ---: |
-| In-memory template | 5,843 ns/op | 3,784 B/op, 43 allocs/op | 4,867 ns/op | 1.20× |
-| File, auto-refresh off | 6,011 ns/op | 3,784 B/op, 43 allocs/op | 4,889 ns/op | 1.23× |
-| File, auto-refresh on, unchanged mtime | 9,875 ns/op | 4,248 B/op, 49 allocs/op | 5,989 ns/op | 1.65× |
+| In-memory template | 3,918 ns/op | 3,784 B/op, 43 allocs/op | 5,396 ns/op | 0.73× |
+| File, auto-refresh off | 3,903 ns/op | 3,784 B/op, 43 allocs/op | 5,063 ns/op | 0.77× |
+| File, auto-refresh on, unchanged mtime | 6,086 ns/op | 4,248 B/op, 49 allocs/op | 5,931 ns/op | 1.03× |
 
-Goose allocation counts were not measured by this benchmark. The values are a
-local reference run, not a cross-machine performance guarantee. The Goose
-benchmark uses a homogeneous string dictionary while Go uses `M.SX`, so their
-container representations are not identical.
+Ratios below 1× mean Goose JIT is slower. The no-refresh gap is about 1.3×,
+not a multiple; auto-refresh is effectively even. That gap is in the render
+path, not mtime checking. Go stores literal parts and keys in separate slices;
+Goose keeps the filename, source, and packed span offsets in one resizable
+buffer to preserve its value-returning chain API. Goose allocation counts were
+not measured. These are local results, not a cross-machine performance
+guarantee, and the Goose benchmark uses a homogeneous string dictionary while
+Go uses `M.SX`, so their container representations differ.
 
 The Goose `DummySession` checks TTL deadlines on reads and clears expired entries. Go's current `D.DummySession.GetVal` checks only whether `ExpiredAt` is unset; it does not compare the deadline with the current time, so faded values remain readable past their deadline and persistent `SetStr`/`SetInt` records (whose `ExpiredAt` is zero) return nil. Goose follows the expected expiry behavior instead of reproducing that apparent Go bug.
 
@@ -402,7 +406,8 @@ JSON.
 returns a rebuilt chain with replacement source, and `Z::Reload` returns the
 latest chain and a success flag. The chain stores its filename, source, and
 compiled spans in one resizable cache buffer, so auto-refresh can replace that
-buffer in place while preserving Goose's frozen variable-size field rules.
+buffer in place while preserving the value-returning API and Goose's frozen
+variable-size field rules.
 In-memory chains reload as themselves. File-backed chains with auto-refresh
 enabled compare the file mtime on every render and read/reparse only when it
 changes. Go does this through `os.Stat`; Goose uses a small `Z/zmtime.c` sidecar
