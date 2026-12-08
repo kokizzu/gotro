@@ -30,6 +30,15 @@ fn main() {
     routes.push(W2::RouteSpec {
         Name: "Health", Method: "GET", Path: "/health", Handler: "health_handler", ..
     });
+    routes.push(W2::RouteSpec {
+        Name: "Optional", Method: "GET", Path: "/optional/:id?", Handler: "health_handler", ..
+    });
+    routes.push(W2::RouteSpec {
+        Name: "OptionalMiddle", Method: "GET", Path: "/middle/:id?/posts", Handler: "optional_middle_handler", ..
+    });
+    routes.push(W2::RouteSpec {
+        Name: "Assets", Method: "GET", Path: "/assets/*", Handler: "asset_handler", ..
+    });
     let config = W2::GeneratorConfig {
         ProjectName: "w2-http-smoke",
         ApiPrefix:   "/api",

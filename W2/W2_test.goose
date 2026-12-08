@@ -31,6 +31,15 @@ fn main() {
     assert(A::StringListAt(params, 1) == "encodedId");
     assert(W2::RouteParameterSegment("/login/:userId/:encodedId", "userId") == 2);
     assert(W2::RouteParameterSegment("/login/:userId/:encodedId", "missing") == -1);
+    let optional_names = W2::RouteParameterNames("/users/:id?");
+    assert(A::StringListLen(optional_names) == 1 && A::StringListAt(optional_names, 0) == "id");
+    assert(W2::RouteParameterSegment("/users/:id?", "id") == 2);
+    let wildcard_names = W2::RouteParameterNames("/assets/*filepath");
+    assert(A::StringListLen(wildcard_names) == 1 && A::StringListAt(wildcard_names, 0) == "filepath");
+    assert(W2::RouteParameterSegment("/assets/*filepath", "filepath") == 2);
+    let unnamed_wildcard_names = W2::RouteParameterNames("/assets/*");
+    assert(A::StringListLen(unnamed_wildcard_names) == 1 && A::StringListAt(unnamed_wildcard_names, 0) == "*");
+    assert(W2::RouteParameterSegment("/assets/*", "*") == 2);
 
     let request_text = "GET /users/42 HTTP/1.1\r\nHost: example.test\r\n\r\n";
     let req, status = http::parse(request_text);
@@ -49,6 +58,22 @@ fn main() {
     assert(W2::RouteParam(head_route_req, "GET", "/users/:id", "id") == "42");
     let folded_param_req, folded_param_status = http::parse("GET /users/Ada HTTP/1.1\r\nHost: example.test\r\n\r\n");
     assert(folded_param_status == 200 && W2::RouteParam(folded_param_req, "GET", "/users/:UserID", "userid") == "Ada");
+    let optional_missing_req, optional_missing_status = http::parse("GET /users HTTP/1.1\r\nHost: example.test\r\n\r\n");
+    assert(optional_missing_status == 200 && W2::RouteMatches(optional_missing_req, "GET", "/users/:id?"));
+    assert(W2::RouteParam(optional_missing_req, "GET", "/users/:id?", "id").len == 0);
+    let optional_present_req, optional_present_status = http::parse("GET /users/42 HTTP/1.1\r\nHost: example.test\r\n\r\n");
+    assert(optional_present_status == 200 && W2::RouteMatches(optional_present_req, "GET", "/users/:id?"));
+    assert(W2::RouteParam(optional_present_req, "GET", "/users/:id?", "id") == "42");
+    let optional_middle_req, optional_middle_status = http::parse("GET /users//posts HTTP/1.1\r\nHost: example.test\r\n\r\n");
+    assert(optional_middle_status == 200 && W2::RouteMatches(optional_middle_req, "GET", "/users/:id?/posts"));
+    assert(W2::RouteParam(optional_middle_req, "GET", "/users/:id?/posts", "id").len == 0);
+    let collapsed_optional_req, collapsed_optional_status = http::parse("GET /users/posts HTTP/1.1\r\nHost: example.test\r\n\r\n");
+    assert(collapsed_optional_status == 200 && !W2::RouteMatches(collapsed_optional_req, "GET", "/users/:id?/posts"));
+    let wildcard_req, wildcard_status = http::parse("GET /assets/images/logo.svg HTTP/1.1\r\nHost: example.test\r\n\r\n");
+    assert(wildcard_status == 200 && W2::RouteMatches(wildcard_req, "GET", "/assets/*filepath"));
+    assert(W2::RouteParam(wildcard_req, "GET", "/assets/*filepath", "filepath") == "images/logo.svg");
+    assert(W2::RouteMatches(wildcard_req, "GET", "/assets/*"));
+    assert(W2::RouteParam(wildcard_req, "GET", "/assets/*", "*") == "images/logo.svg");
     let json_route_req, json_route_status = http::parse("GET /settings/{\"enabled\":true} HTTP/1.1\r\nHost: example.test\r\n\r\n");
     assert(json_route_status == 200);
     let route_object_source = W2::RouteParam(json_route_req, "GET", "/settings/:value", "value");

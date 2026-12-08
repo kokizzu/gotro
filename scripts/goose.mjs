@@ -1798,7 +1798,7 @@ async function runW2HttpServerIntegration() {
       `http::run(http::Config { port: ${port}, workers: 1, .. }, worker);`,
     );
     if (singleWorkerSource === source) throw new Error('generated W2 server config did not match the fixture');
-    writeFileSync(webPath, `${singleWorkerSource}\nfn health_handler(req: const http::Request&, body: const u8[:], out: http::Reply, router: http::Router&) {\n    http::start(out, 200);\n    http::field(out, "Content-Type", "text/plain");\n    http::finish(out, http::NO_TYPE, "gotro-w2-ok");\n}\n`);
+    writeFileSync(webPath, `${singleWorkerSource}\nfn health_handler(req: const http::Request&, body: const u8[:], out: http::Reply, router: http::Router&) {\n    http::start(out, 200);\n    http::field(out, "Content-Type", "text/plain");\n    http::finish(out, http::NO_TYPE, "gotro-w2-ok");\n}\nfn optional_middle_handler(req: const http::Request&, body: const u8[:], out: http::Reply, router: http::Router&) {\n    http::start(out, 200);\n    http::field(out, "Content-Type", "text/plain");\n    http::finish(out, http::NO_TYPE, router.params[0].value);\n}\nfn asset_handler(req: const http::Request&, body: const u8[:], out: http::Reply, router: http::Router&) {\n    http::start(out, 200);\n    http::field(out, "Content-Type", "text/plain");\n    http::finish(out, http::NO_TYPE, router.params[0].value);\n}\n`);
 
     const built = spawnSync(goose, ['build', '-o', executable, webPath], {
       cwd: root,
@@ -1826,8 +1826,8 @@ async function runW2HttpServerIntegration() {
     child.stderr.on('data', (chunk) => { childOutput = (childOutput + chunk).slice(-2048); });
     closeChild = new Promise((resolve) => child.once('close', (code, signal) => resolve({ code, signal })));
 
-    const requestHealth = () => new Promise((resolve, reject) => {
-      const request = httpServer.get({ hostname: '127.0.0.1', port, path: '/API/HEALTH/', timeout: 500 }, (response) => {
+    const requestPath = (requestPath) => new Promise((resolve, reject) => {
+      const request = httpServer.get({ hostname: '127.0.0.1', port, path: requestPath, timeout: 500 }, (response) => {
         const chunks = [];
         response.on('data', (chunk) => chunks.push(chunk));
         response.once('end', () => resolve({
@@ -1847,7 +1847,7 @@ async function runW2HttpServerIntegration() {
         throw new Error(`generated W2 server exited before accepting a request: ${childOutput}`);
       }
       try {
-        response = await requestHealth();
+        response = await requestPath('/API/HEALTH/');
         break;
       } catch (error) {
         lastError = error;
@@ -1857,6 +1857,28 @@ async function runW2HttpServerIntegration() {
     if (response === null) throw new Error(`generated W2 server did not start: ${lastError}; ${childOutput}`);
     if (response.status !== 200 || response.contentType !== 'text/plain' || response.body !== 'gotro-w2-ok') {
       throw new Error(`generated W2 route returned an unexpected response: ${JSON.stringify(response)}`);
+    }
+    for (const optionalPath of ['/API/OPTIONAL/', '/API/OPTIONAL/42']) {
+      const optionalResponse = await requestPath(optionalPath);
+      if (optionalResponse.status !== 200 || optionalResponse.body !== 'gotro-w2-ok') {
+        throw new Error(`generated W2 optional route ${optionalPath} returned an unexpected response: ${JSON.stringify(optionalResponse)}`);
+      }
+    }
+    const optionalMiddleResponse = await requestPath('/API/MIDDLE//POSTS');
+    if (optionalMiddleResponse.status !== 200 || optionalMiddleResponse.body !== '') {
+      throw new Error(`generated W2 middle-optional route returned an unexpected response: ${JSON.stringify(optionalMiddleResponse)}`);
+    }
+    const optionalMiddleValueResponse = await requestPath('/API/MIDDLE/42/POSTS');
+    if (optionalMiddleValueResponse.status !== 200 || optionalMiddleValueResponse.body !== '42') {
+      throw new Error(`generated W2 middle-optional value returned an unexpected response: ${JSON.stringify(optionalMiddleValueResponse)}`);
+    }
+    const collapsedOptionalMiddleResponse = await requestPath('/API/MIDDLE/POSTS');
+    if (collapsedOptionalMiddleResponse.status === 200) {
+      throw new Error('generated W2 middle-optional route incorrectly accepted a collapsed empty parameter');
+    }
+    const wildcardResponse = await requestPath('/API/ASSETS/images/logo.svg');
+    if (wildcardResponse.status !== 200 || wildcardResponse.body !== 'images/logo.svg') {
+      throw new Error(`generated W2 wildcard route returned an unexpected response: ${JSON.stringify(wildcardResponse)}`);
     }
   } catch (error) {
     failure = error;
@@ -2959,6 +2981,8 @@ if (operation === 'version') {
   invoke(['run', 'Z/ZTemplate_benchmark.goose']);
 } else if (operation === 'test-clickhouse-native-integration') {
   await runClickHouseIntegration();
+} else if (operation === 'test-w2-http') {
+  await runW2HttpServerIntegration();
 } else if (operation === 'test-integration') {
   await runTarantoolIntegration();
   if ((process.exitCode ?? 0) !== 0) process.exit(process.exitCode);
@@ -2984,5 +3008,5 @@ if (operation === 'version') {
 } else if (operation === 'test-postgres-integration') {
   await runPostgresIntegration();
 } else {
-  throw new Error('Usage: make goose-version | goose-fetch | goose-check | goose-test | goose-test-integration | goose-test-postgres-integration | goose-format | goose-format-check | benchmark-z-template');
+  throw new Error('Usage: make goose-version | goose-fetch | goose-check | goose-test | goose-test-integration | goose-test-w2-http | goose-test-postgres-integration | goose-format | goose-format-check | benchmark-z-template');
 }
