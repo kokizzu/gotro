@@ -336,9 +336,11 @@ test checks binary-safe values, auth/database selection, prefixing, nil replies,
 integers, typed maps, and string arrays.
 
 `D/README.md` is a service glossary; many additional entries have Docker test
-helpers but no Go client adapter API to port. The existing Go QLDB adapter in
-`D/Ql/Qldb_adapter.go` does not yet have a Goose counterpart; AWS lists QLDB's
-full shutdown date as July 31, 2025
+helpers but no Go client adapter API to port. The Go QLDB adapter in
+`D/Ql/Qldb_adapter.go` depends on AWS's QLDB Session client and Amazon Ion
+binary decoding. This repository has no Goose Ion or AWS Session/signing
+client, so a port would require implementing those protocol pieces for a
+service whose full AWS shutdown date was July 31, 2025
 ([AWS service shutdown list](https://docs.aws.amazon.com/general/latest/gr/full_shutdown_services.html)).
 Other known ClickHouse gaps include arrays deeper than 64 dimensions, tuple
 nesting beyond one nested level, unsupported complex map value types, ZSTD
