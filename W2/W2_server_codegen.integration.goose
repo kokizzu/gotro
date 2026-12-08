@@ -42,6 +42,18 @@ fn main() {
     routes.push(W2::RouteSpec {
         Name: "Download", Method: "GET", Path: "/download/+", Handler: "download_handler", ..
     });
+    routes.push(W2::RouteSpec {
+        Name: "Constrained", Method: "GET", Path: "/constrained/:id<int>", Handler: "constrained_handler", ..
+    });
+    routes.push(W2::RouteSpec {
+        Name: "Weight", Method: "GET", Path: "/weights/:value<float>", Handler: "weight_handler", ..
+    });
+    routes.push(W2::RouteSpec {
+        Name: "OptionalInt", Method: "GET", Path: "/optional-int/:id<int>?", Handler: "optional_constrained_handler", ..
+    });
+    routes.push(W2::RouteSpec {
+        Name: "AlphaUnsupported", Method: "GET", Path: "/letters/:value<alpha>", Handler: "weight_handler", ..
+    });
     let config = W2::GeneratorConfig {
         ProjectName: "w2-http-smoke",
         ApiPrefix:   "/api",

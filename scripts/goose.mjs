@@ -1800,6 +1800,7 @@ async function runW2HttpServerIntegration() {
     );
     if (singleWorkerSource === source) throw new Error('generated W2 server config did not match the fixture');
     writeFileSync(webPath, `${singleWorkerSource}\nfn health_handler(req: const http::Request&, body: const u8[:], out: http::Reply, router: http::Router&) {\n    http::start(out, 200);\n    http::field(out, "Content-Type", "text/plain");\n    http::finish(out, http::NO_TYPE, "gotro-w2-ok");\n}\nfn optional_middle_handler(req: const http::Request&, body: const u8[:], out: http::Reply, router: http::Router&) {\n    http::start(out, 200);\n    http::field(out, "Content-Type", "text/plain");\n    http::finish(out, http::NO_TYPE, router.params[0].value);\n}\nfn asset_handler(req: const http::Request&, body: const u8[:], out: http::Reply, router: http::Router&) {\n    http::start(out, 200);\n    http::field(out, "Content-Type", "text/plain");\n    http::finish(out, http::NO_TYPE, router.params[0].value);\n}\nfn download_handler(req: const http::Request&, body: const u8[:], out: http::Reply, router: http::Router&) {\n    http::start(out, 200);\n    http::field(out, "Content-Type", "text/plain");\n    http::finish(out, http::NO_TYPE, router.params[0].value);\n}\n`);
+    writeFileSync(webPath, `${readFileSync(webPath, 'utf8')}fn constrained_handler(req: const http::Request&, body: const u8[:], out: http::Reply, router: http::Router&) {\n    http::start(out, 200);\n    http::field(out, "Content-Type", "text/plain");\n    http::finish(out, http::NO_TYPE, router.params[0].value);\n}\nfn weight_handler(req: const http::Request&, body: const u8[:], out: http::Reply, router: http::Router&) {\n    http::start(out, 200);\n    http::field(out, "Content-Type", "text/plain");\n    http::finish(out, http::NO_TYPE, router.params[0].value);\n}\nfn optional_constrained_handler(req: const http::Request&, body: const u8[:], out: http::Reply, router: http::Router&) {\n    http::start(out, 200);\n    http::field(out, "Content-Type", "text/plain");\n    if router.params.len > 0 { http::finish(out, http::NO_TYPE, router.params[0].value); }\n    else { http::finish(out, http::NO_TYPE, "missing"); }\n}\n`);
 
     const built = spawnSync(goose, ['build', '-o', executable, webPath], {
       cwd: root,
@@ -1858,6 +1859,42 @@ async function runW2HttpServerIntegration() {
     if (response === null) throw new Error(`generated W2 server did not start: ${lastError}; ${childOutput}`);
     if (response.status !== 200 || response.contentType !== 'text/plain' || response.body !== 'gotro-w2-ok') {
       throw new Error(`generated W2 route returned an unexpected response: ${JSON.stringify(response)}`);
+    }
+    const constrainedResponse = await requestPath('/API/CONSTRAINED/42');
+    if (constrainedResponse.status !== 200 || constrainedResponse.body !== '42') {
+      throw new Error(`generated W2 constrained route returned an unexpected response: ${JSON.stringify(constrainedResponse)}`);
+    }
+    const invalidConstrainedResponse = await requestPath('/API/CONSTRAINED/nope');
+    if (invalidConstrainedResponse.status === 200) {
+      throw new Error(`generated W2 constrained route accepted an invalid int: ${JSON.stringify(invalidConstrainedResponse)}`);
+    }
+    const floatResponse = await requestPath('/API/WEIGHTS/-1.25e3');
+    if (floatResponse.status !== 200 || floatResponse.body !== '-1.25e3') {
+      throw new Error(`generated W2 float-constrained route returned an unexpected response: ${JSON.stringify(floatResponse)}`);
+    }
+    const infinityResponse = await requestPath('/API/WEIGHTS/-iNfInItY');
+    if (infinityResponse.status !== 200 || infinityResponse.body !== '-iNfInItY') {
+      throw new Error(`generated W2 special float route returned an unexpected response: ${JSON.stringify(infinityResponse)}`);
+    }
+    const floatOverflowResponse = await requestPath('/API/WEIGHTS/1e999');
+    if (floatOverflowResponse.status === 200) {
+      throw new Error(`generated W2 float-constrained route accepted an overflow: ${JSON.stringify(floatOverflowResponse)}`);
+    }
+    const floatUnderflowResponse = await requestPath('/API/WEIGHTS/1e-999');
+    if (floatUnderflowResponse.status === 200) {
+      throw new Error(`generated W2 float-constrained route accepted an underflow: ${JSON.stringify(floatUnderflowResponse)}`);
+    }
+    const optionalIntMissingResponse = await requestPath('/API/OPTIONAL-INT');
+    if (optionalIntMissingResponse.status !== 200 || optionalIntMissingResponse.body !== 'missing') {
+      throw new Error(`generated W2 omitted constrained parameter returned an unexpected response: ${JSON.stringify(optionalIntMissingResponse)}`);
+    }
+    const optionalIntPresentResponse = await requestPath('/API/OPTIONAL-INT/42');
+    if (optionalIntPresentResponse.status !== 200 || optionalIntPresentResponse.body !== '42') {
+      throw new Error(`generated W2 optional constrained parameter returned an unexpected response: ${JSON.stringify(optionalIntPresentResponse)}`);
+    }
+    const unsupportedAlphaResponse = await requestPath('/API/LETTERS/Abc');
+    if (unsupportedAlphaResponse.status === 200) {
+      throw new Error(`generated W2 adapter silently ignored unsupported alpha constraint: ${JSON.stringify(unsupportedAlphaResponse)}`);
     }
     for (const optionalPath of ['/API/OPTIONAL/', '/API/OPTIONAL/42']) {
       const optionalResponse = await requestPath(optionalPath);
