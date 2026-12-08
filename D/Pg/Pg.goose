@@ -3050,6 +3050,53 @@ fn load_pg_json_tree(tree: S::JsonTree&, adapter: Adapter&, sql: const u8[:]) ->
     return S::JsonParseTree(tree, json_text), errors;
 }
 
+fn load_pg_json_tree(
+    tree: S::JsonTree&, adapter: Adapter&, sql: const u8[:], params: const pg::Params&,
+) -> bool, pg::Error[] {
+    let json_text, found, errors = QStr(adapter, sql, params);
+    if !found || errors.len > 0 { return false, errors; }
+    return S::JsonParseTree(tree, json_text), errors;
+}
+
+// QMapArrayTree is the dynamic JSON-tree equivalent of Go's QMapArray. It
+// keeps PostgreSQL values typed in JSON (including nested arrays, objects,
+// booleans, and nulls) and returns an owned tree that the caller can inspect.
+fn QMapArrayTree(adapter: Adapter&, sql: const u8[:], tree: S::JsonTree&) -> bool, pg::Error[] {
+    return load_pg_json_tree(tree, adapter, pg_json_rows_sql(sql));
+}
+
+fn QMapArrayTree(
+    adapter: Adapter&, sql: const u8[:], params: const pg::Params&, tree: S::JsonTree&,
+) -> bool, pg::Error[] {
+    return load_pg_json_tree(tree, adapter, pg_json_rows_sql(sql), params);
+}
+
+// QFirstMapTree returns the first result row as an object. An empty query
+// returns an empty object, matching Go's QFirstMap zero value.
+fn QFirstMapTree(adapter: Adapter&, sql: const u8[:], tree: S::JsonTree&) -> bool, pg::Error[] {
+    return load_pg_json_tree(tree, adapter, pg_json_first_row_sql(sql));
+}
+
+fn QFirstMapTree(
+    adapter: Adapter&, sql: const u8[:], params: const pg::Params&, tree: S::JsonTree&,
+) -> bool, pg::Error[] {
+    return load_pg_json_tree(tree, adapter, pg_json_first_row_sql(sql), params);
+}
+
+// QStrMapMapTree indexes each result row by the selected field's text value.
+// Duplicate keys keep the last row, matching Go's QStrMapMap helper.
+fn QStrMapMapTree(
+    adapter: Adapter&, index: const u8[:], sql: const u8[:], tree: S::JsonTree&,
+) -> bool, pg::Error[] {
+    return load_pg_json_tree(tree, adapter, pg_json_indexed_rows_sql(index, sql));
+}
+
+fn QStrMapMapTree(
+    adapter: Adapter&, index: const u8[:], sql: const u8[:], params: const pg::Params&, tree: S::JsonTree&,
+) -> bool, pg::Error[] {
+    return load_pg_json_tree(tree, adapter, pg_json_indexed_rows_sql(index, sql), params);
+}
+
 fn query_dynamic_tree(
     cache:       RamCache::Cache&, adapter: Adapter&, bucket: const u8[:], ram_key: const u8[:],
     result_kind: const u8[:], sql: const u8[:], tree: S::JsonTree&,

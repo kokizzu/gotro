@@ -682,6 +682,92 @@ fn main() {
     let alpha_count, alpha_count_ok = S::JsonTreeAsInt(S::JsonTreeMember(string_dynamic_alpha, "count"));
     let beta_count, beta_count_ok = S::JsonTreeAsInt(S::JsonTreeMember(string_dynamic_beta, "count"));
     assert(alpha_count_ok && alpha_count == 8 && beta_count_ok && beta_count == 9);
+
+    var plain_dynamic_rows = S::JsonTree { .. };
+    let plain_dynamic_rows_ok, plain_dynamic_rows_errors = Pg::QMapArrayTree(
+        adapter,
+        "SELECT 4::bigint AS id, jsonb_build_object('enabled', true) AS meta UNION ALL SELECT 5, jsonb_build_object('enabled', false) ORDER BY id",
+        plain_dynamic_rows,
+    );
+    let plain_dynamic_rows_root = S::JsonTreeRoot(plain_dynamic_rows);
+    assert(plain_dynamic_rows_errors.len == 0 && plain_dynamic_rows_ok);
+    assert(S::JsonTreeKind(plain_dynamic_rows_root) == S::JSON_KIND_ARRAY && S::JsonTreeCount(plain_dynamic_rows_root) == 2);
+    let plain_dynamic_first_row = S::JsonTreeElement(plain_dynamic_rows_root, 0);
+    let plain_dynamic_id, plain_dynamic_id_ok = S::JsonTreeAsInt(S::JsonTreeMember(plain_dynamic_first_row, "id"));
+    let plain_dynamic_meta = S::JsonTreeMember(plain_dynamic_first_row, "meta");
+    let plain_dynamic_enabled, plain_dynamic_enabled_ok = S::JsonTreeAsBool(S::JsonTreeMember(plain_dynamic_meta, "enabled"));
+    assert(plain_dynamic_id_ok && plain_dynamic_id == 4 && plain_dynamic_enabled_ok && plain_dynamic_enabled);
+
+    var dynamic_row_params = pg::Params { .. };
+    pg::param(dynamic_row_params, 7);
+    var bound_dynamic_rows = S::JsonTree { .. };
+    let bound_dynamic_rows_ok, bound_dynamic_rows_errors = Pg::QMapArrayTree(
+        adapter,
+        "SELECT $1::bigint AS id UNION ALL SELECT $1::bigint + 1 ORDER BY id",
+        dynamic_row_params,
+        bound_dynamic_rows,
+    );
+    let bound_dynamic_rows_root = S::JsonTreeRoot(bound_dynamic_rows);
+    let bound_dynamic_first = S::JsonTreeElement(bound_dynamic_rows_root, 0);
+    let bound_dynamic_id, bound_dynamic_id_ok = S::JsonTreeAsInt(S::JsonTreeMember(bound_dynamic_first, "id"));
+    assert(bound_dynamic_rows_errors.len == 0 && bound_dynamic_rows_ok && S::JsonTreeCount(bound_dynamic_rows_root) == 2);
+    assert(bound_dynamic_id_ok && bound_dynamic_id == 7);
+
+    var plain_first_dynamic_map = S::JsonTree { .. };
+    let plain_first_dynamic_map_ok, plain_first_dynamic_map_errors = Pg::QFirstMapTree(
+        adapter, "SELECT 3.5::double precision AS score, ARRAY['a','b']::text[] AS tags", plain_first_dynamic_map,
+    );
+    let plain_first_dynamic_root = S::JsonTreeRoot(plain_first_dynamic_map);
+    let plain_first_dynamic_score, plain_first_dynamic_score_ok = S::JsonTreeAsFloat(S::JsonTreeMember(plain_first_dynamic_root, "score"));
+    assert(plain_first_dynamic_map_errors.len == 0 && plain_first_dynamic_map_ok);
+    assert(plain_first_dynamic_score_ok && plain_first_dynamic_score == 3.5);
+    assert(S::JsonTreeCount(S::JsonTreeMember(plain_first_dynamic_root, "tags")) == 2);
+
+    var first_dynamic_params = pg::Params { .. };
+    pg::param(first_dynamic_params, "bound");
+    pg::param(first_dynamic_params, true);
+    var bound_first_dynamic_map = S::JsonTree { .. };
+    let bound_first_dynamic_map_ok, bound_first_dynamic_map_errors = Pg::QFirstMapTree(
+        adapter, "SELECT $1::text AS name, $2::boolean AS active", first_dynamic_params, bound_first_dynamic_map,
+    );
+    let bound_first_dynamic_root = S::JsonTreeRoot(bound_first_dynamic_map);
+    let bound_first_dynamic_name, bound_first_dynamic_name_ok = S::JsonTreeAsString(S::JsonTreeMember(bound_first_dynamic_root, "name"));
+    let bound_first_dynamic_active, bound_first_dynamic_active_ok = S::JsonTreeAsBool(S::JsonTreeMember(bound_first_dynamic_root, "active"));
+    assert(bound_first_dynamic_map_errors.len == 0 && bound_first_dynamic_map_ok);
+    assert(bound_first_dynamic_name_ok && bound_first_dynamic_name == "bound" && bound_first_dynamic_active_ok && bound_first_dynamic_active);
+
+    var plain_string_dynamic_map = S::JsonTree { .. };
+    let plain_string_dynamic_map_ok, plain_string_dynamic_map_errors = Pg::QStrMapMapTree(
+        adapter, "id", "SELECT 'alpha'::text AS id, 7::bigint AS count UNION ALL SELECT 'alpha', 8 UNION ALL SELECT 'beta', 9 ORDER BY count",
+        plain_string_dynamic_map,
+    );
+    let plain_string_dynamic_root = S::JsonTreeRoot(plain_string_dynamic_map);
+    let plain_string_dynamic_alpha = S::JsonTreeMember(plain_string_dynamic_root, "alpha");
+    let plain_string_dynamic_alpha_count, plain_string_dynamic_alpha_count_ok = S::JsonTreeAsInt(S::JsonTreeMember(plain_string_dynamic_alpha, "count"));
+    assert(plain_string_dynamic_map_errors.len == 0 && plain_string_dynamic_map_ok);
+    assert(plain_string_dynamic_alpha_count_ok && plain_string_dynamic_alpha_count == 8);
+
+    var indexed_dynamic_params = pg::Params { .. };
+    pg::param(indexed_dynamic_params, "gamma");
+    pg::param(indexed_dynamic_params, 11);
+    var bound_string_dynamic_map = S::JsonTree { .. };
+    let bound_string_dynamic_map_ok, bound_string_dynamic_map_errors = Pg::QStrMapMapTree(
+        adapter, "id", "SELECT $1::text AS id, $2::bigint AS count", indexed_dynamic_params, bound_string_dynamic_map,
+    );
+    let bound_string_dynamic_root = S::JsonTreeRoot(bound_string_dynamic_map);
+    let bound_string_dynamic_gamma = S::JsonTreeMember(bound_string_dynamic_root, "gamma");
+    let bound_string_dynamic_count, bound_string_dynamic_count_ok = S::JsonTreeAsInt(S::JsonTreeMember(bound_string_dynamic_gamma, "count"));
+    assert(bound_string_dynamic_map_errors.len == 0 && bound_string_dynamic_map_ok);
+    assert(bound_string_dynamic_count_ok && bound_string_dynamic_count == 11);
+
+    var empty_first_dynamic_map = S::JsonTree { .. };
+    let empty_first_dynamic_map_ok, empty_first_dynamic_map_errors = Pg::QFirstMapTree(
+        adapter, "SELECT 'ignored'::text AS name WHERE FALSE", empty_first_dynamic_map,
+    );
+    let empty_first_dynamic_root = S::JsonTreeRoot(empty_first_dynamic_map);
+    assert(empty_first_dynamic_map_errors.len == 0 && empty_first_dynamic_map_ok);
+    assert(S::JsonTreeKind(empty_first_dynamic_root) == S::JSON_KIND_OBJECT && S::JsonTreeCount(empty_first_dynamic_root) == 0);
+
     var bound_text_text_map_storage: u8[>..] = [];
     let bound_text_text_map, bound_text_text_map_ok, bound_text_text_map_errors = Pg::QStrStrMap(adapter, "SELECT $1::text AS first_value, $2::text AS second_value", tuple_str_str_params, bound_text_text_map_storage);
     assert(bound_text_text_map_errors.len == 0 && bound_text_text_map_ok && M::GetOr(bound_text_text_map, "alpha", "") == "beta");

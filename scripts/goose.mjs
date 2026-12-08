@@ -2128,9 +2128,31 @@ async function runPostgresIntegration() {
       name: 'json', oid: 25, size: -1,
       values: ['{"score": 3.5, "tags": ["a", "b"]}'],
     }],
+    ["SELECT COALESCE((SELECT to_jsonb(gotro_row) FROM (SELECT 'ignored'::text AS name WHERE FALSE) AS gotro_row LIMIT 1), '{}'::jsonb)::text", {
+      name: 'json', oid: 25, size: -1,
+      values: ['{}'],
+    }],
     ["SELECT COALESCE(jsonb_object_agg(COALESCE(gotro_data.value ->> convert_from(decode('6964', 'hex'), 'UTF8'), ''), gotro_data.value ORDER BY gotro_data.ordinal), '{}'::jsonb)::text FROM (SELECT row_number() OVER () AS ordinal, to_jsonb(gotro_row) AS value FROM (SELECT 'alpha'::text AS id, 7::bigint AS count UNION ALL SELECT 'alpha', 8 UNION ALL SELECT 'beta', 9 ORDER BY count) AS gotro_row) AS gotro_data", {
       name: 'json', oid: 25, size: -1,
       values: ['{"alpha": {"count": 8, "id": "alpha"}, "beta": {"count": 9, "id": "beta"}}'],
+    }],
+    ["SELECT COALESCE(jsonb_agg(gotro_data.value ORDER BY gotro_data.ordinal), '[]'::jsonb)::text FROM (SELECT row_number() OVER () AS ordinal, to_jsonb(gotro_row) AS value FROM (SELECT 4::bigint AS id, jsonb_build_object('enabled', true) AS meta UNION ALL SELECT 5, jsonb_build_object('enabled', false) ORDER BY id) AS gotro_row) AS gotro_data", {
+      name: 'json', oid: 25, size: -1,
+      values: ['[{"id": 4, "meta": {"enabled": true}}, {"id": 5, "meta": {"enabled": false}}]'],
+    }],
+    ["SELECT COALESCE(jsonb_agg(gotro_data.value ORDER BY gotro_data.ordinal), '[]'::jsonb)::text FROM (SELECT row_number() OVER () AS ordinal, to_jsonb(gotro_row) AS value FROM (SELECT $1::bigint AS id UNION ALL SELECT $1::bigint + 1 ORDER BY id) AS gotro_row) AS gotro_data", {
+      name: 'json', oid: 25, size: -1, values: null, bind: ['7'],
+      valuesByBind: new Map([['7', ['[{"id": 7}, {"id": 8}]']]]),
+    }],
+    ["SELECT COALESCE((SELECT to_jsonb(gotro_row) FROM (SELECT $1::text AS name, $2::boolean AS active) AS gotro_row LIMIT 1), '{}'::jsonb)::text", {
+      name: 'json', oid: 25, size: -1, values: null,
+      bindValues: [['bound'], ['true', 't']],
+      valuesByBind: new Map([['bound', ['{"active": true, "name": "bound"}']]]),
+    }],
+    ["SELECT COALESCE(jsonb_object_agg(COALESCE(gotro_data.value ->> convert_from(decode('6964', 'hex'), 'UTF8'), ''), gotro_data.value ORDER BY gotro_data.ordinal), '{}'::jsonb)::text FROM (SELECT row_number() OVER () AS ordinal, to_jsonb(gotro_row) AS value FROM (SELECT $1::text AS id, $2::bigint AS count) AS gotro_row) AS gotro_data", {
+      name: 'json', oid: 25, size: -1, values: null,
+      bindValues: [['gamma'], ['11']],
+      valuesByBind: new Map([['gamma', ['{"gamma": {"count": 11, "id": "gamma"}}']]]),
     }],
     [sequenceSelect, { name: 'value', oid: 20, size: 8, values: ['43'] }],
   ]);
@@ -2686,11 +2708,11 @@ async function runPostgresIntegration() {
       || counts.startup !== 3
       || counts.sslRequest !== 2
       || counts.sslRefusal !== 2
-      || counts.parse !== 136
-      || counts.bind !== 211
-      || counts.describe !== 211
-      || counts.execute !== 211
-      || counts.sync !== 211
+      || counts.parse !== 148
+      || counts.bind !== 218
+      || counts.describe !== 218
+      || counts.execute !== 218
+      || counts.sync !== 218
       || tlsCounts.sslRequest !== 2
       || tlsCounts.handshake < 2
       || tlsCounts.startup !== 2
