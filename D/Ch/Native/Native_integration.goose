@@ -453,6 +453,25 @@ fn main() {
 
     let exec_error = Native::ClickHouseNativeExec(client, "CREATE TABLE test (id UInt64) ENGINE = Memory");
     assert(exec_error.code == 0);
+
+    var insert_ids:    u64[>..]         = [42, 99];
+    var insert_names:  const u8[:][>..] = ["a", "bc"];
+    var insert_active: bool[>..]        = [true, false];
+    var insert_deltas: i64[>..]         = [-5, 123];
+    var insert_columns: Native::ClickHouseNativeInputColumn[>..] = [
+        Native::ClickHouseNativeInsertUInt64Column("id", insert_ids),
+        Native::ClickHouseNativeInsertStringColumn("name", insert_names),
+        Native::ClickHouseNativeInsertBoolColumn("active", insert_active),
+        Native::ClickHouseNativeInsertInt64Column("delta", insert_deltas),
+    ];
+    let insert_error = Native::ClickHouseNativeInsert(
+        client, "INSERT INTO test (id, name, active, delta)", insert_columns,
+    );
+    if insert_error.code != 0 {
+        L::Print(insert_error.call);
+        if client.last_error.len > 0 { L::Print(client.last_error); }
+    }
+    assert(insert_error.code == 0);
     Native::ClickHouseNativeClose(client);
 
     let compressed_client, compressed_connect_error = Native::ClickHouseNativeConnectLZ4(

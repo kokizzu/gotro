@@ -865,6 +865,16 @@ async function runClickHouseIntegration() {
     return output;
   };
   const chString = (value) => [...varUInt(Buffer.byteLength(value)), ...Buffer.from(value)];
+  const nativeQueryRequest = (query, compression = false) => Buffer.from([
+    ...varUInt(1), ...chString(''), 1,
+    ...chString(''), ...chString(''), ...chString(''), ...Array(8).fill(0),
+    1, ...chString(''), ...chString(''), ...chString('gotro-goose'),
+    ...varUInt(1), ...varUInt(0), ...varUInt(54460),
+    ...chString(''), ...varUInt(0), ...varUInt(0), 0,
+    ...varUInt(0), ...varUInt(0), ...varUInt(0),
+    ...chString(''), ...chString(''),
+    2, compression ? 1 : 0, ...chString(query), ...chString(''),
+  ]);
   const int32LE = (value) => { const bytes = Buffer.alloc(4); bytes.writeInt32LE(value); return [...bytes]; };
   const int64LE = (value) => { const bytes = Buffer.alloc(8); bytes.writeBigInt64LE(BigInt(value)); return [...bytes]; };
   const signedLE = (value, width) => {
@@ -1176,6 +1186,23 @@ async function runClickHouseIntegration() {
     ...chString('timestamps'), 2, ...chString("'[\\'1970-01-01 00:00:00.123\\', \\'1969-12-31 23:59:59.500\\']'"),
   ]);
   const emptyBlock = [1, 0, 1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0, 5];
+  const emptyClientData = Buffer.from([2, 0, 1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0]);
+  const insertQuery = 'INSERT INTO test (id, name, active, delta)';
+  const insertQueryPacket = nativeQueryRequest(insertQuery);
+  const insertRowsPacket = Buffer.from([
+    2, 0, 1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 4, 2,
+    ...chString('id'), ...chString('UInt64'), 0, 42, 0, 0, 0, 0, 0, 0, 0, 99, 0, 0, 0, 0, 0, 0, 0,
+    ...chString('name'), ...chString('String'), 0, ...chString('a'), ...chString('bc'),
+    ...chString('active'), ...chString('Bool'), 0, 1, 0,
+    ...chString('delta'), ...chString('Int64'), 0, ...int64LE(-5), ...int64LE(123),
+  ]);
+  const insertSamplePacket = Buffer.from([
+    1, 0, 1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 4, 0,
+    ...chString('id'), ...chString('UInt64'), 0,
+    ...chString('name'), ...chString('String'), 0,
+    ...chString('active'), ...chString('Bool'), 0,
+    ...chString('delta'), ...chString('Int64'), 0,
+  ]);
   const handleClickHouseSocket = (socket) => {
     sockets.add(socket);
     socket.once('close', () => sockets.delete(socket));
@@ -1184,6 +1211,7 @@ async function runClickHouseIntegration() {
     });
     let helloReceived = false;
     let pending = Buffer.alloc(0);
+    let insertState = 0;
     socket.on('data', (chunk) => {
       if (!helloReceived) {
         helloReceived = true;
@@ -1192,6 +1220,44 @@ async function runClickHouseIntegration() {
       }
       pending = Buffer.concat([pending, chunk]);
       if (pending[0] === 0) pending = pending.subarray(1); // client addendum
+      while (insertState !== 0) {
+        const expectedPacket = insertState === 1 ? insertRowsPacket : emptyClientData;
+        if (pending.length < expectedPacket.length) return;
+        if (!pending.subarray(0, expectedPacket.length).equals(expectedPacket)) {
+          serverError = new Error(insertState === 1
+            ? 'ClickHouse native insert row block differed from the reviewed fixture'
+            : 'ClickHouse native insert terminator differed from the reviewed empty block');
+          socket.destroy();
+          return;
+        }
+        pending = pending.subarray(expectedPacket.length);
+        if (insertState === 1) {
+          insertState = 2;
+        } else {
+          insertState = 0;
+          socket.write(Buffer.from([5])); // EndOfStream
+        }
+      }
+      if (queryCount === 4 && pending[0] === 1) {
+        if (pending.length < insertQueryPacket.length) return;
+        if (!pending.subarray(0, insertQueryPacket.length).equals(insertQueryPacket)) {
+          serverError = new Error('ClickHouse native insert query differed from the reviewed fixture');
+          socket.destroy();
+          return;
+        }
+        const initialDataOffset = insertQueryPacket.length;
+        if (pending.length < initialDataOffset + emptyClientData.length) return;
+        if (!pending.subarray(initialDataOffset, initialDataOffset + emptyClientData.length).equals(emptyClientData)) {
+          serverError = new Error('ClickHouse native insert did not begin with an empty ClientData block');
+          socket.destroy();
+          return;
+        }
+        queryCount++;
+        pending = pending.subarray(initialDataOffset + emptyClientData.length);
+        insertState = 1;
+        socket.write(insertSamplePacket);
+        return;
+      }
       if (pending[0] === 1) {
         const compressedQueryText = Buffer.from('SELECT 42');
         const compressedQueryOffset = pending.indexOf(compressedQueryText);
@@ -1217,7 +1283,7 @@ async function runClickHouseIntegration() {
           const frame = pending.subarray(frameOffset, frameOffset + frameLength);
           const emptyBlockPayload = Buffer.from([1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0]);
           const compressedEmptyBlockPayload = Buffer.concat([Buffer.from([0xA0]), emptyBlockPayload]);
-          if (queryCount !== 4 || frame[16] !== 0x82 || originalSize !== emptyBlockPayload.length
+          if (queryCount !== 5 || frame[16] !== 0x82 || originalSize !== emptyBlockPayload.length
               || !frame.subarray(25).equals(compressedEmptyBlockPayload)) {
             serverError = new Error('ClickHouse compressed query did not send the expected empty LZ4 block');
             socket.destroy();
@@ -1233,8 +1299,8 @@ async function runClickHouseIntegration() {
         if (queryCount === 2 && !pending.includes(expectedTypedParameters)) return;
         queryCount++;
         pending = Buffer.alloc(0);
-        if (queryCount === 1 || queryCount === 2 || queryCount === 3 || queryCount === 6) socket.write(Buffer.from(block));
-        else if (queryCount === 4) socket.end(Buffer.from(emptyBlock));
+        if (queryCount === 1 || queryCount === 2 || queryCount === 3 || queryCount === 7) socket.write(Buffer.from(block));
+        else if (queryCount === 4) socket.write(Buffer.from(emptyBlock));
       }
     });
   };
@@ -1301,9 +1367,9 @@ async function runClickHouseIntegration() {
     rmSync(certificate.directory, { recursive: true, force: true });
     rmSync(hostnameMismatchCertificate.directory, { recursive: true, force: true });
   }
-  if (status !== 0 || queryCount !== 6 || serverError !== null
+  if (status !== 0 || queryCount !== 7 || serverError !== null
       || hostnameMismatchConnections !== 1 || hostnameMismatchAccepted) {
-    if (queryCount !== 6) console.error(`Expected six ClickHouse queries, got ${queryCount}`);
+    if (queryCount !== 7) console.error(`Expected seven ClickHouse queries, got ${queryCount}`);
     if (serverError !== null) console.error(`Unexpected ClickHouse peer socket error: ${serverError.message}`);
     if (hostnameMismatchConnections !== 1 || hostnameMismatchAccepted) {
       console.error('ClickHouse native TLS peer did not reject the trusted certificate with the mismatched IP SAN');

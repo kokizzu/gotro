@@ -58,6 +58,10 @@ const ClickHouseNativeCellNull:                      u8                         
 const ClickHouseNativeCellDecimalBig:                u8                                  = 8;
 const ClickHouseNativeCellJson:                      u8                                  = 9;
 const ClickHouseNativeCellUUID:                      u8                                  = 10;
+const ClickHouseNativeInputKindInt64:                u8                                  = 1;
+const ClickHouseNativeInputKindUInt64:               u8                                  = 2;
+const ClickHouseNativeInputKindBool:                 u8                                  = 3;
+const ClickHouseNativeInputKindString:               u8                                  = 4;
 const ClickHouseNativeMaxResultCells:                u64                                 = 10000000;
 const ClickHouseNativeMaxResultText:                 u64                                 = 67108864;
 const ClickHouseNativeMaxArrayDepth:                 i64                                 = 32;
@@ -1234,6 +1238,16 @@ struct ClickHouseNativeCell {
     text_length:    i64 = 0,
 }
 
+// ClickHouseNativeInputColumn stores a typed column for a native insert block.
+struct ClickHouseNativeInputColumn {
+    name:            const u8[:],
+    kind:            u8,
+    signed_values:   const i64[:]  = ClickHouseNativeEmptyInt64Values,
+    unsigned_values: const u64[:]  = ClickHouseNativeEmptyUInt64Values,
+    bool_values:     const bool[:] = ClickHouseNativeEmptyBoolValues,
+    const string_values: const u8[:][:] = ClickHouseNativeEmptyStringValues,
+}
+
 struct ClickHouseNativeTupleField {
     type_offset: i64  = 0,
     type_length: i64  = 0,
@@ -2097,6 +2111,105 @@ fn ClickHouseReadVarUInt(input: const u8[:], offset: i64) -> u64, i64, bool {
 fn clickhouse_native_append_string(output: u8[>..]&, value: const u8[:]) {
     output.append(ClickHouseVarUInt(value.len as! u64));
     output.append(value);
+}
+
+// ClickHouseNativeInsertInt64Column wraps values as an Int64 input column.
+fn ClickHouseNativeInsertInt64Column(name: const u8[:], values: const i64[:]) -> ClickHouseNativeInputColumn {
+    return ClickHouseNativeInputColumn {
+        name: name, kind: ClickHouseNativeInputKindInt64, signed_values: values,
+    };
+}
+
+// ClickHouseNativeInsertUInt64Column wraps values as a UInt64 input column.
+fn ClickHouseNativeInsertUInt64Column(name: const u8[:], values: const u64[:]) -> ClickHouseNativeInputColumn {
+    return ClickHouseNativeInputColumn {
+        name: name, kind: ClickHouseNativeInputKindUInt64, unsigned_values: values,
+    };
+}
+
+// ClickHouseNativeInsertBoolColumn wraps values as a Bool input column.
+fn ClickHouseNativeInsertBoolColumn(name: const u8[:], values: const bool[:]) -> ClickHouseNativeInputColumn {
+    return ClickHouseNativeInputColumn {
+        name: name, kind: ClickHouseNativeInputKindBool, bool_values: values,
+    };
+}
+
+// ClickHouseNativeInsertStringColumn wraps values as a String input column.
+fn ClickHouseNativeInsertStringColumn(name: const u8[:], values: const u8[:][:]) -> ClickHouseNativeInputColumn {
+    return ClickHouseNativeInputColumn {
+        name: name, kind: ClickHouseNativeInputKindString, string_values: values,
+    };
+}
+
+fn clickhouse_native_insert_column_rows(column: ClickHouseNativeInputColumn) -> i64 {
+    if column.name.len == 0 { return -1; }
+    if column.kind == ClickHouseNativeInputKindInt64 {
+        if column.unsigned_values.len != 0 || column.bool_values.len != 0 || column.string_values.len != 0 { return -1; }
+        return column.signed_values.len;
+    }
+    if column.kind == ClickHouseNativeInputKindUInt64 {
+        if column.signed_values.len != 0 || column.bool_values.len != 0 || column.string_values.len != 0 { return -1; }
+        return column.unsigned_values.len;
+    }
+    if column.kind == ClickHouseNativeInputKindBool {
+        if column.signed_values.len != 0 || column.unsigned_values.len != 0 || column.string_values.len != 0 { return -1; }
+        return column.bool_values.len;
+    }
+    if column.kind == ClickHouseNativeInputKindString {
+        if column.signed_values.len != 0 || column.unsigned_values.len != 0 || column.bool_values.len != 0 { return -1; }
+        return column.string_values.len;
+    }
+    return -1;
+}
+
+fn clickhouse_native_insert_column_type(column: ClickHouseNativeInputColumn) -> const u8[:] {
+    if column.kind == ClickHouseNativeInputKindInt64 { return "Int64"; }
+    if column.kind == ClickHouseNativeInputKindUInt64 { return "UInt64"; }
+    if column.kind == ClickHouseNativeInputKindBool { return "Bool"; }
+    if column.kind == ClickHouseNativeInputKindString { return "String"; }
+    return "";
+}
+
+fn clickhouse_native_append_u64_le(output: u8[>..]&, value: u64) {
+    for byte_index in 8 { output.push(((value >> (byte_index * 8)) & 0xFF) as! u8); }
+}
+
+// ClickHouseNativeInputBlock serializes primitive typed columns using the
+// native columnar block format used by clickhouse-go's Batch.Send.
+fn ClickHouseNativeInputBlock(revision: u64, columns: const ClickHouseNativeInputColumn[:]) -> u8[>..], bool {
+    if columns.len == 0 || columns.len > 100000 { return [], false; }
+    let rows = clickhouse_native_insert_column_rows(columns[0]);
+    if rows < 0 || rows > 1000000 || (rows > 0 && columns.len as! u64 > ClickHouseNativeMaxResultCells / (rows as! u64)) {
+        return [], false;
+    }
+    for column_index in columns.len {
+        let column = columns[column_index];
+        if clickhouse_native_insert_column_rows(column) != rows { return [], false; }
+    }
+
+    var output: u8[>..] = [];
+    if revision > 0 { output.append([1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0]); }
+    output.append(ClickHouseVarUInt(columns.len as! u64));
+    output.append(ClickHouseVarUInt(rows as! u64));
+    for column in columns {
+        clickhouse_native_append_string(output, column.name);
+        clickhouse_native_append_string(output, clickhouse_native_insert_column_type(column));
+        if revision >= ClickHouseNativeCustomSerializationRevision { output.push(0); }
+        if column.kind == ClickHouseNativeInputKindInt64 {
+            for value in column.signed_values { clickhouse_native_append_u64_le(output, value as! u64); }
+        } else if column.kind == ClickHouseNativeInputKindUInt64 {
+            for value in column.unsigned_values { clickhouse_native_append_u64_le(output, value); }
+        } else if column.kind == ClickHouseNativeInputKindBool {
+            for value in column.bool_values { if value { output.push(1); } else { output.push(0); } }
+        } else if column.kind == ClickHouseNativeInputKindString {
+            for value in column.string_values {
+                if output.len + value.len + 10 > 16777207 { return [], false; }
+                clickhouse_native_append_string(output, value);
+            }
+        } else { return [], false; }
+        if output.len > 16777207 { return [], false; }
+    }
+    return output, true;
 }
 
 fn clickhouse_native_append_field_string(output: u8[>..]&, value: const u8[:]) {
@@ -4203,17 +4316,196 @@ fn ClickHouseNativePing(client: ClickHouseNativeClient&) -> http::Error {
     return http::Error { call: "", code: 0 };
 }
 
-// ClickHouseNativeQuery executes a query and decodes primitive native result
-// blocks. It resets result before each call. Unsupported types and malformed
-// blocks close the socket so a later operation cannot read a partial response.
-fn clickhouse_native_empty_client_data_compressed() -> u8[>..] {
-    var empty_block: u8[>..] = [1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0];
-    let frame = NativeCompression::ClickHouseNativeCompressLz4Frame(empty_block);
-    if frame.len == 0 { return []; }
+// clickhouse_native_data_packet wraps a native block in ClientData and applies
+// negotiated LZ4 compression when enabled.
+fn clickhouse_native_data_packet(client: ClickHouseNativeClient&, data_block: const u8[:]) -> u8[>..], bool {
     var packet: u8[>..] = ClickHouseVarUInt(2); // ClientData
     packet.append(ClickHouseVarUInt(0)); // empty table name
-    packet.append(frame);
+    if client.compression_enabled {
+        let frame = NativeCompression::ClickHouseNativeCompressLz4Frame(data_block);
+        if frame.len == 0 { return [], false; }
+        packet.append(frame);
+    } else {
+        packet.append(data_block);
+    }
+    return packet, true;
+}
+
+fn clickhouse_native_empty_data_block() -> u8[>..] {
+    return [1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0];
+}
+
+fn clickhouse_native_empty_client_data(client: ClickHouseNativeClient&) -> u8[>..] {
+    let packet, ok = clickhouse_native_data_packet(client, clickhouse_native_empty_data_block());
+    if !ok { return []; }
     return packet;
+}
+
+fn clickhouse_native_read_insert_sample(
+    client: ClickHouseNativeClient&, columns: const ClickHouseNativeInputColumn[:],
+) -> http::Error {
+    while true {
+        let packet_type, packet_ok = clickhouse_native_read_varuint(client);
+        if !packet_ok {
+            clickhouse_native_close_transport(client);
+            return clickhouse_native_error("ClickHouse native insert sample packet");
+        }
+        if packet_type == 2 {
+            let server_error = clickhouse_native_read_exception(client);
+            clickhouse_native_close_transport(client);
+            return server_error;
+        }
+        if packet_type == 3 {
+            if clickhouse_native_skip_progress(client) { continue; }
+            clickhouse_native_close_transport(client);
+            return clickhouse_native_error("ClickHouse native insert sample progress");
+        }
+        if packet_type == 6 {
+            if clickhouse_native_skip_profile_info(client) { continue; }
+            clickhouse_native_close_transport(client);
+            return clickhouse_native_error("ClickHouse native insert sample profile");
+        }
+        if packet_type == 11 {
+            if clickhouse_native_read_string(client) && clickhouse_native_read_string(client) { continue; }
+            clickhouse_native_close_transport(client);
+            return clickhouse_native_error("ClickHouse native insert table columns");
+        }
+        if packet_type == 1 {
+            if !clickhouse_native_begin_server_data_block(client) {
+                clickhouse_native_close_transport(client);
+                return clickhouse_native_error("ClickHouse native insert sample block header");
+            }
+            var sample = ClickHouseNativeResult { .. };
+            let block_ok = clickhouse_native_read_block(client, sample);
+            let compression_ok = clickhouse_native_end_compressed_block(client);
+            if !block_ok || !compression_ok {
+                clickhouse_native_close_transport(client);
+                if client.last_error.len > 0 { return clickhouse_native_error("ClickHouse native insert sample block"); }
+                return clickhouse_native_error("ClickHouse native malformed insert sample block");
+            }
+            if sample.rows != 0 || ClickHouseNativeResultColumnCount(sample) != columns.len {
+                clickhouse_native_close_transport(client);
+                return clickhouse_native_error("ClickHouse native insert sample schema");
+            }
+            for column_index in columns.len {
+                let column = columns[column_index];
+                if ClickHouseNativeResultColumnName(sample, column_index) != column.name
+                    || ClickHouseNativeResultColumnType(sample, column_index) != clickhouse_native_insert_column_type(column) {
+                    clickhouse_native_close_transport(client);
+                    return clickhouse_native_error("ClickHouse native insert sample schema");
+                }
+            }
+            return clickhouse_native_no_error();
+        }
+        clickhouse_native_close_transport(client);
+        return clickhouse_native_error("ClickHouse native unexpected insert sample packet");
+    }
+    return clickhouse_native_error("ClickHouse native insert sample ended unexpectedly");
+}
+
+fn clickhouse_native_wait_insert_end(client: ClickHouseNativeClient&) -> http::Error {
+    while true {
+        let packet_type, packet_ok = clickhouse_native_read_varuint(client);
+        if !packet_ok {
+            clickhouse_native_close_transport(client);
+            return clickhouse_native_error("ClickHouse native insert response packet");
+        }
+        if packet_type == 5 { return clickhouse_native_no_error(); }
+        if packet_type == 2 {
+            let server_error = clickhouse_native_read_exception(client);
+            clickhouse_native_close_transport(client);
+            return server_error;
+        }
+        if packet_type == 3 {
+            if clickhouse_native_skip_progress(client) { continue; }
+            clickhouse_native_close_transport(client);
+            return clickhouse_native_error("ClickHouse native insert response progress");
+        }
+        if packet_type == 6 {
+            if clickhouse_native_skip_profile_info(client) { continue; }
+            clickhouse_native_close_transport(client);
+            return clickhouse_native_error("ClickHouse native insert response profile");
+        }
+        if packet_type == 11 {
+            if clickhouse_native_read_string(client) && clickhouse_native_read_string(client) { continue; }
+            clickhouse_native_close_transport(client);
+            return clickhouse_native_error("ClickHouse native insert table columns");
+        }
+        if packet_type == 1 || packet_type == 7 || packet_type == 8 || packet_type == 14 {
+            if !clickhouse_native_begin_server_data_block(client) {
+                clickhouse_native_close_transport(client);
+                return clickhouse_native_error("ClickHouse native insert result block header");
+            }
+            let block_ok = clickhouse_native_skip_empty_block(client);
+            let compression_ok = clickhouse_native_end_compressed_block(client);
+            if block_ok && compression_ok { continue; }
+            clickhouse_native_close_transport(client);
+            return clickhouse_native_error("ClickHouse native non-empty insert result block");
+        }
+        clickhouse_native_close_transport(client);
+        return clickhouse_native_error("ClickHouse native unexpected insert response packet");
+    }
+    return clickhouse_native_error("ClickHouse native insert response ended unexpectedly");
+}
+
+// ClickHouseNativeInsertWithOptions sends columnar Int64, UInt64, Bool, and
+// String input blocks using the same native packet flow as clickhouse-go Batch.
+fn ClickHouseNativeInsertWithOptions(
+    client:   ClickHouseNativeClient&, query: const u8[:],
+    settings: const ClickHouseNativeSetting[:], parameters: const ClickHouseNativeParameter[:],
+    columns:  const ClickHouseNativeInputColumn[:],
+) -> http::Error {
+    client.last_error = [];
+    let input_block, input_ok = ClickHouseNativeInputBlock(client.revision, columns);
+    if !input_ok { return clickhouse_native_error("ClickHouse native insert input block"); }
+    let rows = clickhouse_native_insert_column_rows(columns[0]);
+    let request, request_ok = clickhouse_native_query_request_with_options_compression(
+        query, client.revision, settings, parameters, client.compression_enabled,
+    );
+    if !request_ok { return clickhouse_native_error("ClickHouse native insert settings or parameters"); }
+    let empty_packet = clickhouse_native_empty_client_data(client);
+    if empty_packet.len == 0 { return clickhouse_native_error("ClickHouse native insert empty data block"); }
+    var input_packet: u8[>..] = [];
+    if rows > 0 {
+        let packet, packet_ok = clickhouse_native_data_packet(client, input_block);
+        if !packet_ok { return clickhouse_native_error("ClickHouse native insert compressed data block"); }
+        input_packet = copy(packet);
+    }
+
+    let query_error = clickhouse_native_send(client, request);
+    if query_error.code != 0 {
+        clickhouse_native_close_transport(client);
+        return query_error;
+    }
+    let initial_data_error = clickhouse_native_send(client, empty_packet);
+    if initial_data_error.code != 0 {
+        clickhouse_native_close_transport(client);
+        return initial_data_error;
+    }
+    let sample_error = clickhouse_native_read_insert_sample(client, columns);
+    if sample_error.code != 0 { return sample_error; }
+    if rows > 0 {
+        let input_error = clickhouse_native_send(client, input_packet);
+        if input_error.code != 0 {
+            clickhouse_native_close_transport(client);
+            return input_error;
+        }
+    }
+    let end_data_error = clickhouse_native_send(client, empty_packet);
+    if end_data_error.code != 0 {
+        clickhouse_native_close_transport(client);
+        return end_data_error;
+    }
+    return clickhouse_native_wait_insert_end(client);
+}
+
+// ClickHouseNativeInsert sends a typed columnar batch without query options.
+fn ClickHouseNativeInsert(
+    client: ClickHouseNativeClient&, query: const u8[:], columns: const ClickHouseNativeInputColumn[:],
+) -> http::Error {
+    var no_settings:   ClickHouseNativeSetting[>..]   = [];
+    var no_parameters: ClickHouseNativeParameter[>..] = [];
+    return ClickHouseNativeInsertWithOptions(client, query, no_settings, no_parameters, columns);
 }
 
 fn clickhouse_native_run_query_with_options(
@@ -4233,7 +4525,7 @@ fn clickhouse_native_run_query_with_options(
         return send_error;
     }
     if client.compression_enabled {
-        let empty_client_data = clickhouse_native_empty_client_data_compressed();
+        let empty_client_data = clickhouse_native_empty_client_data(client);
         if empty_client_data.len == 0 {
             clickhouse_native_close_transport(client);
             return clickhouse_native_error("ClickHouse native compressed empty block");
@@ -4314,6 +4606,9 @@ fn clickhouse_native_run_query(client: ClickHouseNativeClient&, query: const u8[
     return clickhouse_native_run_query_with_options(client, query, no_settings, no_parameters, result, capture_rows);
 }
 
+// ClickHouseNativeQuery executes a query and decodes primitive native result
+// blocks. It resets result before each call. Unsupported types and malformed
+// blocks close the socket so a later operation cannot read a partial response.
 fn ClickHouseNativeQuery(client: ClickHouseNativeClient&, query: const u8[:], result: ClickHouseNativeResult&) -> http::Error {
     clickhouse_native_reset_result(result);
     return clickhouse_native_run_query(client, query, result, true);

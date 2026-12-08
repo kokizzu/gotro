@@ -57,6 +57,28 @@ fn main() {
     assert(lz4_literal_frame[16] == 0x82 && lz4_literal_frame[25] == 0xF0 && lz4_literal_frame[26] == 241);
     let lz4_literal_plain, lz4_literal_ok = NativeCompression::ClickHouseNativeDecompressFrame(lz4_literal_frame);
     assert(lz4_literal_ok && lz4_literal_plain == lz4_literal_payload);
+    var insert_ids:    u64[>..]         = [42, 99];
+    var insert_names:  const u8[:][>..] = ["a", "bc"];
+    var insert_active: bool[>..]        = [true, false];
+    var insert_deltas: i64[>..]         = [-5, 123];
+    var insert_columns: Native::ClickHouseNativeInputColumn[>..] = [
+        Native::ClickHouseNativeInsertUInt64Column("id", insert_ids),
+        Native::ClickHouseNativeInsertStringColumn("name", insert_names),
+        Native::ClickHouseNativeInsertBoolColumn("active", insert_active),
+        Native::ClickHouseNativeInsertInt64Column("delta", insert_deltas),
+    ];
+    let insert_block, insert_block_ok = Native::ClickHouseNativeInputBlock(54460, insert_columns);
+    var expected_insert_block: u8[>..] = [
+        1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 4, 2,
+        2, 'i', 'd', 6, 'U', 'I', 'n', 't', '6', '4', 0,
+        42, 0, 0, 0, 0, 0, 0, 0, 99, 0, 0, 0, 0, 0, 0, 0,
+        4, 'n', 'a', 'm', 'e', 6, 'S', 't', 'r', 'i', 'n', 'g', 0,
+        1, 'a', 2, 'b', 'c',
+        6, 'a', 'c', 't', 'i', 'v', 'e', 4, 'B', 'o', 'o', 'l', 0, 1, 0,
+        5, 'd', 'e', 'l', 't', 'a', 5, 'I', 'n', 't', '6', '4', 0,
+        0xFB, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 123, 0, 0, 0, 0, 0, 0, 0,
+    ];
+    assert(insert_block_ok && insert_block == expected_insert_block);
     var long_distance_lz4_block: u8[>..] = [0xFF, 241];
     for byte_value in 256 { long_distance_lz4_block.push(byte_value as! u8); }
     long_distance_lz4_block.append([0, 1, 0]);
