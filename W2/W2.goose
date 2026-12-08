@@ -588,21 +588,38 @@ fn request_json_scalar_member(object: json::Node?, wanted: const u8[:]) -> json:
 }
 
 fn RequestInputString(req: const http::Request&, input: ParsedRequestInput&, name: const u8[:]) -> u8[>..] {
-    // Fiber parses query parameters first, then lets body fields replace them.
+    let value, _ = RequestInputStringChecked(req, input, name);
+    return value;
+}
+
+// RequestInputStringChecked returns false for a malformed JSON body or a
+// present non-null JSON value that is not a string. Missing and null body
+// values fall back to query input, matching scalar null handling in Go.
+fn RequestInputStringChecked(req: const http::Request&, input: ParsedRequestInput&, name: const u8[:]) -> u8[>..], bool {
     if input.json_body {
-        if input.json_valid {
-            let value = request_json_scalar_member(input.json_nodes[0], name);
+        if !input.json_valid { return [], false; }
+        let value = request_json_scalar_member(input.json_nodes[0], name);
+        if value && !request_json_value_is_null(value) {
             let text, ok = json::as_string(value);
-            if ok { return str(text); }
+            if !ok { return [], false; }
+            return str(text), true;
         }
     } else if input.form_body {
         var form_value: u8[>..] = [];
-        if http::form_value(input.body, name, form_value) { return form_value; }
+        if http::form_value(input.body, name, form_value) { return form_value, true; }
     }
-    return RequestQuery(req, name);
+
+    let raw, found = http::query_of(req.target, name);
+    if found {
+        var query_value: u8[>..] = [];
+        if !http::decode(raw, query_value, true) { return [], false; }
+        return query_value, true;
+    }
+    return [], true;
 }
 
 fn RequestInputInt(req: const http::Request&, input: ParsedRequestInput&, name: const u8[:]) -> i64, bool {
+    if input.json_body && !input.json_valid { return 0, false; }
     if input.json_body && input.json_valid {
         let value = request_json_scalar_member(input.json_nodes[0], name);
         if value && !request_json_value_is_null(value) {
@@ -617,6 +634,7 @@ fn RequestInputInt(req: const http::Request&, input: ParsedRequestInput&, name: 
 }
 
 fn RequestInputUint(req: const http::Request&, input: ParsedRequestInput&, name: const u8[:]) -> u64, bool {
+    if input.json_body && !input.json_valid { return 0, false; }
     if input.json_body && input.json_valid {
         let value = request_json_scalar_member(input.json_nodes[0], name);
         if value && !request_json_value_is_null(value) {
@@ -635,6 +653,7 @@ fn RequestInputUint(req: const http::Request&, input: ParsedRequestInput&, name:
 }
 
 fn RequestInputFloat(req: const http::Request&, input: ParsedRequestInput&, name: const u8[:]) -> f64, bool {
+    if input.json_body && !input.json_valid { return 0.0, false; }
     if input.json_body && input.json_valid {
         let value = request_json_scalar_member(input.json_nodes[0], name);
         if value && !request_json_value_is_null(value) {
@@ -657,6 +676,7 @@ fn parse_bool_value(value: const u8[:]) -> bool, bool {
 }
 
 fn RequestInputBool(req: const http::Request&, input: ParsedRequestInput&, name: const u8[:]) -> bool, bool {
+    if input.json_body && !input.json_valid { return false, false; }
     if input.json_body && input.json_valid {
         let value = request_json_scalar_member(input.json_nodes[0], name);
         if value && !request_json_value_is_null(value) {
@@ -1684,6 +1704,12 @@ fn RequestInputString(req: const http::Request&, body: const u8[:], name: const 
     var input = ParsedRequestInput { .. };
     ParseRequestInput(req, body, input);
     return RequestInputString(req, input, name);
+}
+
+fn RequestInputStringChecked(req: const http::Request&, body: const u8[:], name: const u8[:]) -> u8[>..], bool {
+    var input = ParsedRequestInput { .. };
+    if !ParseRequestInput(req, body, input) { return [], false; }
+    return RequestInputStringChecked(req, input, name);
 }
 
 fn RequestInputInt(req: const http::Request&, body: const u8[:], name: const u8[:]) -> i64, bool {

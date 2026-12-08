@@ -263,6 +263,21 @@ fn main() {
     let object_ratio, object_ratio_ok = W2::RequestInputFloat(body_req, "{\"ratio\":{}}", "ratio");
     let negative_uint, negative_uint_ok = W2::RequestInputUint(body_req, "{\"count\":-1}", "count");
     assert(!object_count_ok && !array_enabled_ok && !object_ratio_ok && !negative_uint_ok);
+    let malformed_string = W2::RequestInputString(body_req, "{\"q\":42}", "q");
+    assert(malformed_string == "");
+    let _, malformed_string_ok = W2::RequestInputStringChecked(body_req, "{\"q\":42}", "q");
+    let missing_string = W2::RequestInputString(body_req, "{}", "q");
+    let null_string = W2::RequestInputString(body_req, "{\"q\":null}", "q");
+    assert(!malformed_string_ok && missing_string == "query value" && null_string == "query value");
+    var invalid_json_input = W2::ParsedRequestInput { .. };
+    assert(!W2::ParseRequestInput(body_req, "{", invalid_json_input));
+    let _, invalid_json_count_ok = W2::RequestInputInt(body_req, invalid_json_input, "count");
+    let _, invalid_json_uint_ok = W2::RequestInputUint(body_req, invalid_json_input, "count");
+    let _, invalid_json_float_ok = W2::RequestInputFloat(body_req, invalid_json_input, "ratio");
+    let _, invalid_json_bool_ok = W2::RequestInputBool(body_req, invalid_json_input, "enabled");
+    let _, invalid_json_string_ok = W2::RequestInputStringChecked(body_req, invalid_json_input, "q");
+    assert(!invalid_json_count_ok && !invalid_json_uint_ok && !invalid_json_float_ok &&
+        !invalid_json_bool_ok && !invalid_json_string_ok);
     var parsed_input = W2::ParsedRequestInput { .. };
     assert(W2::ParseRequestInput(body_req, json_body, parsed_input));
     let parsed_count, parsed_count_ok = W2::RequestInputInt(body_req, parsed_input, "count");

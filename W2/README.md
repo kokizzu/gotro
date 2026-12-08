@@ -160,14 +160,17 @@ including numeric JSON values tagged with `,string`. `RequestField*` and
 JSON primitives otherwise; query and form values remain textual. For
 `RequestInput*`, a present non-null JSON value with the wrong shape or type
 fails conversion instead of falling back to a query value; missing and `null`
-JSON fields still allow query fallback. These helpers bind individual scalar
-fields. `RequestFieldStringChecked` returns a
-success flag for string fields, and `RequestFieldPresent` distinguishes a
-missing optional field from a present malformed value. JSON `null` is a no-op
-for scalar fields, matching Go's JSON decoder; when a query value exists, a
-body `null` leaves that value intact. Nested scalar `null` values return their
-zero values, and null arrays/maps clear the output and succeed, matching
-non-pointer Go fields. Null collection elements also receive zero values.
+JSON fields still allow query fallback. `RequestInputStringChecked` reports
+invalid JSON and non-string JSON values with a `false` result;
+`RequestInputString` returns an empty string for those errors.
+These helpers bind individual scalar fields. `RequestFieldStringChecked`
+returns a success flag for string fields, and `RequestFieldPresent`
+distinguishes a missing optional field from a present malformed value. JSON
+`null` is a no-op for scalar fields, matching Go's JSON decoder; when a query
+value exists, a body `null` leaves that value intact. Nested scalar `null`
+values return their zero values, and null arrays/maps clear the output and
+succeed, matching non-pointer Go fields. Null collection elements also receive
+zero values.
 Null model slices are empty and null model elements represent zero-valued
 models. StructField-based signed and unsigned integer
 readers enforce the declared `int8`/`int16`/`int32` and
