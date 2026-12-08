@@ -2995,3 +2995,111 @@ fn CTQIntStrMap(
     }
     return values, valid, errors;
 }
+
+// PostgreSQL's JSON conversion is the Goose equivalent of Go's dynamic map
+// scan: unlike a statically typed dictionary, JsonTree can retain nested
+// objects, arrays, nulls, booleans, numbers, and strings. The returned tree
+// owns the parsed node arena and must stay alive while its nodes are used.
+fn pg_dynamic_query_body(sql: const u8[:]) -> u8[>..] {
+    return S::TrimChars(sql, "; \t\r\n");
+}
+
+fn pg_json_rows_sql(sql: const u8[:]) -> u8[>..] {
+    let query = pg_dynamic_query_body(sql);
+    return str(
+        "SELECT COALESCE(jsonb_agg(gotro_data.value ORDER BY gotro_data.ordinal), '[]'::jsonb)::text ",
+        "FROM (SELECT row_number() OVER () AS ordinal, to_jsonb(gotro_row) AS value ",
+        "FROM (", query, ") AS gotro_row) AS gotro_data",
+    );
+}
+
+fn pg_json_first_row_sql(sql: const u8[:]) -> u8[>..] {
+    let query = pg_dynamic_query_body(sql);
+    return str(
+        "SELECT COALESCE((SELECT to_jsonb(gotro_row) FROM (", query,
+        ") AS gotro_row LIMIT 1), '{}'::jsonb)::text",
+    );
+}
+
+fn pg_json_text_key_sql(key: const u8[:]) -> u8[>..] {
+    const digits: const u8[:] = "0123456789abcdef";
+    var hex: u8[>..] = [];
+    for byte in key {
+        hex.push(digits[(byte >> 4) as i64]);
+        hex.push(digits[(byte & 0x0F) as i64]);
+    }
+    return str("convert_from(decode('", hex, "', 'hex'), 'UTF8')");
+}
+
+fn pg_json_indexed_rows_sql(index: const u8[:], sql: const u8[:]) -> u8[>..] {
+    let query = pg_dynamic_query_body(sql);
+    let key = pg_json_text_key_sql(index);
+    return str(
+        "SELECT COALESCE(jsonb_object_agg(",
+        "COALESCE(gotro_data.value ->> ", key, ", ''), gotro_data.value ORDER BY gotro_data.ordinal), ",
+        "'{}'::jsonb)::text FROM (",
+        "SELECT row_number() OVER () AS ordinal, to_jsonb(gotro_row) AS value ",
+        "FROM (", query, ") AS gotro_row",
+        ") AS gotro_data",
+    );
+}
+
+fn load_pg_json_tree(tree: S::JsonTree&, adapter: Adapter&, sql: const u8[:]) -> bool, pg::Error[] {
+    let json_text, found, errors = QStr(adapter, sql);
+    if !found || errors.len > 0 { return false, errors; }
+    return S::JsonParseTree(tree, json_text), errors;
+}
+
+fn query_dynamic_tree(
+    cache:       RamCache::Cache&, adapter: Adapter&, bucket: const u8[:], ram_key: const u8[:],
+    result_kind: const u8[:], sql: const u8[:], tree: S::JsonTree&,
+) -> bool, pg::Error[] {
+    let key = query_cache_ttl_key(bucket, ram_key, result_kind);
+    let cached, found, hit = query_cache_get_key(cache, key, Dummy::ValueKindJson);
+    if hit {
+        if S::JsonParseTree(tree, cached.text) {
+            var errors: pg::Error[] = [];
+            return found, errors;
+        }
+        RamCache::DeletePrefix(cache, key);
+    }
+
+    let valid, errors = load_pg_json_tree(tree, adapter, sql);
+    if errors.len == 0 && valid {
+        RamCache::SetJsonChecked(cache, key, tree.source);
+        RamCache::SetBool(cache, query_cache_found_key(key), valid);
+    }
+    return valid, errors;
+}
+
+// CQMapArrayTree is a read-only dynamic JSON-tree equivalent of Go's
+// CQMapArray, preserving PostgreSQL row values and nested JSON types.
+fn CQMapArrayTree(
+    cache: RamCache::Cache&, adapter: Adapter&, bucket: const u8[:], ram_key: const u8[:],
+    sql:   const u8[:], tree: S::JsonTree&,
+) -> bool, pg::Error[] {
+    return query_dynamic_tree(cache, adapter, bucket, ram_key, "dynamic-row-array", pg_json_rows_sql(sql), tree);
+}
+
+// CQFirstMapTree returns the first row as a JSON object, or an empty object
+// when the query returns no rows, matching Go's CQFirstMap zero value.
+fn CQFirstMapTree(
+    cache: RamCache::Cache&, adapter: Adapter&, bucket: const u8[:], ram_key: const u8[:],
+    sql:   const u8[:], tree: S::JsonTree&,
+) -> bool, pg::Error[] {
+    return query_dynamic_tree(
+        cache, adapter, bucket, ram_key, "dynamic-first-map", pg_json_first_row_sql(sql), tree,
+    );
+}
+
+// CQStrMapMapTree returns a JSON object keyed by the selected row field. The
+// key is encoded as hex in generated SQL, so arbitrary UTF-8 names cannot
+// become SQL syntax. Duplicate keys keep the last row, as Go's map helper does.
+fn CQStrMapMapTree(
+    cache: RamCache::Cache&, adapter: Adapter&, bucket: const u8[:], ram_key: const u8[:],
+    index: const u8[:], sql: const u8[:], tree: S::JsonTree&,
+) -> bool, pg::Error[] {
+    return query_dynamic_tree(
+        cache, adapter, bucket, ram_key, "dynamic-string-map-map", pg_json_indexed_rows_sql(index, sql), tree,
+    );
+}

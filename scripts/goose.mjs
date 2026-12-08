@@ -2120,6 +2120,18 @@ async function runPostgresIntegration() {
         ['known_table', ['0']],
       ]),
     }],
+    ["SELECT COALESCE(jsonb_agg(gotro_data.value ORDER BY gotro_data.ordinal), '[]'::jsonb)::text FROM (SELECT row_number() OVER () AS ordinal, to_jsonb(gotro_row) AS value FROM (SELECT 7::bigint AS id, 'alpha'::text AS name, true AS active UNION ALL SELECT 8, 'beta', false ORDER BY id) AS gotro_row) AS gotro_data", {
+      name: 'json', oid: 25, size: -1,
+      values: ['[{"active": true, "id": 7, "name": "alpha"}, {"active": false, "id": 8, "name": "beta"}]'],
+    }],
+    ["SELECT COALESCE((SELECT to_jsonb(gotro_row) FROM (SELECT 3.5::double precision AS score, ARRAY['a','b']::text[] AS tags) AS gotro_row LIMIT 1), '{}'::jsonb)::text", {
+      name: 'json', oid: 25, size: -1,
+      values: ['{"score": 3.5, "tags": ["a", "b"]}'],
+    }],
+    ["SELECT COALESCE(jsonb_object_agg(COALESCE(gotro_data.value ->> convert_from(decode('6964', 'hex'), 'UTF8'), ''), gotro_data.value ORDER BY gotro_data.ordinal), '{}'::jsonb)::text FROM (SELECT row_number() OVER () AS ordinal, to_jsonb(gotro_row) AS value FROM (SELECT 'alpha'::text AS id, 7::bigint AS count UNION ALL SELECT 'alpha', 8 UNION ALL SELECT 'beta', 9 ORDER BY count) AS gotro_row) AS gotro_data", {
+      name: 'json', oid: 25, size: -1,
+      values: ['{"alpha": {"count": 8, "id": "alpha"}, "beta": {"count": 9, "id": "beta"}}'],
+    }],
     [sequenceSelect, { name: 'value', oid: 20, size: 8, values: ['43'] }],
   ]);
   const tupleQueries = new Map([
@@ -2674,11 +2686,11 @@ async function runPostgresIntegration() {
       || counts.startup !== 3
       || counts.sslRequest !== 2
       || counts.sslRefusal !== 2
-      || counts.parse !== 133
-      || counts.bind !== 208
-      || counts.describe !== 208
-      || counts.execute !== 208
-      || counts.sync !== 208
+      || counts.parse !== 136
+      || counts.bind !== 211
+      || counts.describe !== 211
+      || counts.execute !== 211
+      || counts.sync !== 211
       || tlsCounts.sslRequest !== 2
       || tlsCounts.handshake < 2
       || tlsCounts.startup !== 2

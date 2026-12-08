@@ -1727,10 +1727,10 @@ struct MsgpTree {
     nodes:  MsgpNode[>..],
 }
 
-// JsonTree owns Goose's parsed JSON node arena and decoded escape storage;
-// unescaped string spans continue to borrow from source.
+// JsonTree owns its source, parsed node arena, and decoded escape storage;
+// unescaped string spans borrow from the owned source.
 root struct JsonTree {
-    source:  const u8[:]     = "",
+    source:  u8[>..]         = [],
     nodes:   json::Node[>..] = [],
     decoded: u8[>..]         = [],
     error:   u8[>..]         = [],
@@ -2098,8 +2098,8 @@ fn JsonParseTree(tree: JsonTree&, text: const u8[:]) -> bool {
         tree.error.append("JsonTree can only be parsed once");
         return false;
     }
-    tree.source = text;
-    let root, parse_error = json::parse(text, tree.nodes, tree.decoded);
+    tree.source.append(text);
+    let root, parse_error = json::parse(tree.source, tree.nodes, tree.decoded);
     if !root || parse_error.len > 0 {
         tree.error.append(parse_error);
         return false;

@@ -346,6 +346,42 @@ fn main() {
     );
     assert(custom_int_map_valid && custom_int_map_errors.len == 0);
     assert(M::GetOr(custom_int_map, -7, "") == "negative" && M::GetOr(custom_int_map, 9, "") == "nine");
+    let dynamic_rows_key = Pg::query_cache_ttl_key("custom-ttl", "dynamic-rows", "dynamic-row-array");
+    seed_query_cache_json_ttl(query_cache, dynamic_rows_key, "[{\"id\":7,\"name\":\"alpha\",\"active\":true}]", true, 120);
+    var dynamic_rows = S::JsonTree { .. };
+    let dynamic_rows_valid, dynamic_rows_errors = Pg::CQMapArrayTree(
+        query_cache, adapter, "custom-ttl", "dynamic-rows", "SELECT 0::bigint", dynamic_rows,
+    );
+    let dynamic_rows_root = S::JsonTreeRoot(dynamic_rows);
+    assert(dynamic_rows_valid && dynamic_rows_errors.len == 0);
+    assert(S::JsonTreeKind(dynamic_rows_root) == S::JSON_KIND_ARRAY && S::JsonTreeCount(dynamic_rows_root) == 1);
+    let dynamic_row = S::JsonTreeElement(dynamic_rows_root, 0);
+    let dynamic_row_id, dynamic_row_id_ok = S::JsonTreeAsInt(S::JsonTreeMember(dynamic_row, "id"));
+    let dynamic_row_name, dynamic_row_name_ok = S::JsonTreeAsString(S::JsonTreeMember(dynamic_row, "name"));
+    let dynamic_row_active, dynamic_row_active_ok = S::JsonTreeAsBool(S::JsonTreeMember(dynamic_row, "active"));
+    assert(dynamic_row_id_ok && dynamic_row_id == 7 && dynamic_row_name_ok && dynamic_row_name == "alpha");
+    assert(dynamic_row_active_ok && dynamic_row_active);
+    let first_dynamic_map_key = Pg::query_cache_ttl_key("custom-ttl", "dynamic-first", "dynamic-first-map");
+    seed_query_cache_json_ttl(query_cache, first_dynamic_map_key, "{\"score\":2.5,\"tags\":[\"a\",\"b\"]}", true, 120);
+    var first_dynamic_map = S::JsonTree { .. };
+    let first_dynamic_map_valid, first_dynamic_map_errors = Pg::CQFirstMapTree(
+        query_cache, adapter, "custom-ttl", "dynamic-first", "SELECT 0::bigint", first_dynamic_map,
+    );
+    let first_dynamic_root = S::JsonTreeRoot(first_dynamic_map);
+    let first_dynamic_score, first_dynamic_score_ok = S::JsonTreeAsFloat(S::JsonTreeMember(first_dynamic_root, "score"));
+    assert(first_dynamic_map_valid && first_dynamic_map_errors.len == 0);
+    assert(S::JsonTreeKind(first_dynamic_root) == S::JSON_KIND_OBJECT && first_dynamic_score_ok && first_dynamic_score == 2.5);
+    let dynamic_map_map_key = Pg::query_cache_ttl_key("custom-ttl", "dynamic-map-map", "dynamic-string-map-map");
+    seed_query_cache_json_ttl(query_cache, dynamic_map_map_key, "{\"alpha\":{\"name\":\"one\"}}", true, 120);
+    var dynamic_map_map = S::JsonTree { .. };
+    let dynamic_map_map_valid, dynamic_map_map_errors = Pg::CQStrMapMapTree(
+        query_cache, adapter, "custom-ttl", "dynamic-map-map", "id", "SELECT 0::bigint", dynamic_map_map,
+    );
+    let dynamic_map_map_root = S::JsonTreeRoot(dynamic_map_map);
+    let dynamic_map_entry = S::JsonTreeMember(dynamic_map_map_root, "alpha");
+    let dynamic_map_name, dynamic_map_name_ok = S::JsonTreeAsString(S::JsonTreeMember(dynamic_map_entry, "name"));
+    assert(dynamic_map_map_valid && dynamic_map_map_errors.len == 0);
+    assert(S::JsonTreeKind(dynamic_map_map_root) == S::JSON_KIND_OBJECT && dynamic_map_name_ok && dynamic_map_name == "one");
     let cached_int_array, cached_int_array_valid, cached_int_array_errors = Pg::CQIntArr(query_cache, adapter, "scores", "shared-array", "SELECT 1::bigint");
     assert(cached_int_array_valid && cached_int_array_errors.len == 0);
     assert(cached_int_array.len == 3 && cached_int_array[0] == 1 && cached_int_array[1] == -2 && cached_int_array[2] == 3);
