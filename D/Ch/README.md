@@ -52,7 +52,8 @@ columns as compact JSON. Unnamed tuples become JSON arrays; named tuples become
 JSON objects. Tuple fields may use supported scalar types, including nullable
 fields, supported arrays, one nested Tuple level, and Maps with supported
 scalar values. Array elements and Map values may be signed or unsigned integers,
-booleans, `Float32`, `Float64`, `UUID`, `String`, or `FixedString`. `Date` and `Date32`
+booleans, `Float32`, `Float64`, `UUID`, `String`, `FixedString`, `IPv4`, or
+`IPv6`; IP values are emitted as quoted address strings. `Date` and `Date32`
 array elements and map values are also supported and emitted as ISO date strings. `DateTime`
 and `DateTime64` array elements and map values use ISO date-time text with the
 declared fractional scale. Their declared IANA timezone is applied; unqualified

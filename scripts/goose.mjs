@@ -928,6 +928,11 @@ async function runClickHouseIntegration() {
     if (canonical.length !== 16) throw new Error(`Invalid UUID fixture: ${value}`);
     return [...canonical.subarray(0, 8)].reverse().concat([...canonical.subarray(8, 16)].reverse());
   };
+  const ipv4Wire = (value) => value.split('.').map(Number).reverse();
+  const ipv6Wire = (value) => value.split(':').flatMap((group) => {
+    const padded = group.padStart(4, '0');
+    return [Number.parseInt(padded.slice(0, 2), 16), Number.parseInt(padded.slice(2), 16)];
+  });
   const arrayOffsets = (rows) => {
     let total = 0;
     return rows.flatMap((row) => { total += row.length; return uint64LE(total); });
@@ -960,11 +965,11 @@ async function runClickHouseIntegration() {
     }
     return offsets;
   };
-  const dataBlock = (ids, names, deltas, wide, active, rates, fixed, dates, dates32, times, times64, nullableFlags, nullableValues, amount32, amount64, decimalFlags, decimalValues, amount128, amount256, nullable128Flags, nullable128Values, nullableDateFlags, nullableDates, int32Arrays, stringArrays, uint64Arrays, boolArrays, fixedStringArrays, intMaps, nullableStringMaps, float32Arrays, nullableFloat64Arrays, float32Maps, nullableFloat64Maps, decimal32Arrays, nullableDecimal256Maps, integerStringMaps, unsignedStringMaps, nestedArrays = ids.map(() => []), dateArrays = ids.map(() => []), nullableDate32Arrays = ids.map(() => []), utcDateTimeArrays = ids.map(() => []), nullableUtcDateTime64Arrays = ids.map(() => []), deepNestedArrays = ids.map(() => []), uuidValues = ids.map((id) => Number(id) === 42 ? uuidA : uuidB), uuidArrays = ids.map((id) => Number(id) === 42 ? [uuidA, null, uuidB] : []), uuidMaps = ids.map((id) => Number(id) === 42 ? [[uuidA, uuidB], [uuidB, null]] : []), fourDeepNestedArrays = ids.map((id) => Number(id) === 42 ? [[[[1, null], []], [[-3, 4]]], [[[5]]]] : []), fiveDeepNestedArrays = ids.map((id) => Number(id) === 42 ? [[[[[1, null], []]], [[[-3, 4]]]], [[[[5]]]]] : []), arrayValueMaps = ids.map((id) => Number(id) === 42 ? [['numbers', [1, null]], ['empty', []], ['nil', null], ['tail', [-3, 4]]] : []), tupleValueMaps = ids.map((id) => Number(id) === 42 ? [['first', [-7, null]], ['nil', null], ['last', [4, 'four']]] : []), nestedMapValueMaps = ids.map((id) => Number(id) === 42 ? [['inner', [[1, 'one'], [-2, null]]], ['empty', []]] : []), nestedComplexTupleMaps = ids.map((id) => Number(id) === 42 ? [['one', 1], ['nil', null]] : [])) => [
+  const dataBlock = (ids, names, deltas, wide, active, rates, fixed, dates, dates32, times, times64, nullableFlags, nullableValues, amount32, amount64, decimalFlags, decimalValues, amount128, amount256, nullable128Flags, nullable128Values, nullableDateFlags, nullableDates, int32Arrays, stringArrays, uint64Arrays, boolArrays, fixedStringArrays, intMaps, nullableStringMaps, float32Arrays, nullableFloat64Arrays, float32Maps, nullableFloat64Maps, decimal32Arrays, nullableDecimal256Maps, integerStringMaps, unsignedStringMaps, nestedArrays = ids.map(() => []), dateArrays = ids.map(() => []), nullableDate32Arrays = ids.map(() => []), utcDateTimeArrays = ids.map(() => []), nullableUtcDateTime64Arrays = ids.map(() => []), deepNestedArrays = ids.map(() => []), uuidValues = ids.map((id) => Number(id) === 42 ? uuidA : uuidB), uuidArrays = ids.map((id) => Number(id) === 42 ? [uuidA, null, uuidB] : []), uuidMaps = ids.map((id) => Number(id) === 42 ? [[uuidA, uuidB], [uuidB, null]] : []), fourDeepNestedArrays = ids.map((id) => Number(id) === 42 ? [[[[1, null], []], [[-3, 4]]], [[[5]]]] : []), fiveDeepNestedArrays = ids.map((id) => Number(id) === 42 ? [[[[[1, null], []]], [[[-3, 4]]]], [[[[5]]]]] : []), arrayValueMaps = ids.map((id) => Number(id) === 42 ? [['numbers', [1, null]], ['empty', []], ['nil', null], ['tail', [-3, 4]]] : []), tupleValueMaps = ids.map((id) => Number(id) === 42 ? [['first', [-7, null]], ['nil', null], ['last', [4, 'four']]] : []), nestedMapValueMaps = ids.map((id) => Number(id) === 42 ? [['inner', [[1, 'one'], [-2, null]]], ['empty', []]] : []), nestedComplexTupleMaps = ids.map((id) => Number(id) === 42 ? [['one', 1], ['nil', null]] : []), ipv4Arrays = ids.map((id) => Number(id) === 42 ? ['192.0.2.1', '198.51.100.7'] : []), ipv6Arrays = ids.map((id) => Number(id) === 42 ? ['2001:0db8:0000:0000:0000:0000:0000:0001'] : []), ipv4Maps = ids.map((id) => Number(id) === 42 ? [['loopback-test', '127.0.0.1']] : []), ipv6Maps = ids.map((id) => Number(id) === 42 ? [['documentation', '2001:0db8:0000:0000:0000:0000:0000:0002']] : [])) => [
     1, // Data packet
     0, // empty table name
     1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, // block info
-    56, ids.length,
+    60, ids.length,
     ...chString('id'), ...chString('UInt64'), 0,
     ...ids.flatMap(uint64LE),
     ...chString('name'), ...chString('String'), 0,
@@ -1166,6 +1171,20 @@ async function runClickHouseIntegration() {
     ...nestedComplexTupleMaps.flatMap((values) => values.flatMap(([key]) => chString(key))),
     ...nestedComplexTupleMaps.flatMap((values) => values.map(([, value]) => value === null ? 1 : 0)),
     ...nestedComplexTupleMaps.flatMap((values) => values.map(([, value]) => value ?? 0)),
+    ...chString('ipv4_values'), ...chString('Array(IPv4)'), 0,
+    ...arrayOffsets(ipv4Arrays),
+    ...ipv4Arrays.flatMap((values) => values.flatMap(ipv4Wire)),
+    ...chString('ipv6_values'), ...chString('Array(IPv6)'), 0,
+    ...arrayOffsets(ipv6Arrays),
+    ...ipv6Arrays.flatMap((values) => values.flatMap(ipv6Wire)),
+    ...chString('ipv4_by_key'), ...chString('Map(String, IPv4)'), 0,
+    ...arrayOffsets(ipv4Maps),
+    ...ipv4Maps.flatMap((values) => values.flatMap(([key]) => chString(key))),
+    ...ipv4Maps.flatMap((values) => values.flatMap(([, value]) => ipv4Wire(value))),
+    ...chString('ipv6_by_key'), ...chString('Map(String, IPv6)'), 0,
+    ...arrayOffsets(ipv6Maps),
+    ...ipv6Maps.flatMap((values) => values.flatMap(([key]) => chString(key))),
+    ...ipv6Maps.flatMap((values) => values.flatMap(([, value]) => ipv6Wire(value))),
   ];
   const block = [
     ...dataBlock([42], ['a'], [-5], ['-5000000000'], [1], [1.5], [[0x41, 0, 0, 0]], [20000], [-5], [1700000000], [1700000000123], [1], [0], [-1234], [-12345678901234], [1], [0], ['123456789012345678901234567890123456'], ['123456789012345678901234567890123456789012345678901234567890'], [1], ['0'], [1], [0], [[-7, null, 8]], [['line\none', 'quote"']], [[0n, 18446744073709551615n]], [[true, false]], [['ABCD', 'WXYZ']], [[['a', 1], ['quote"', 2]]], [[['x', 'yes'], ['nil', null]]], [[0.1, -2.25, 1000000]], [[1.5, null, -0.5]], [[['half', -0.125], ['million', 1000000]]], [[['yes', 1.25], ['nil', null]]], [[-12345, 7]], [[['max', 1234567890123456789012345678901234567890123456789012345678901234567890n], ['nil', null]]], [[[-2, 'negative'], [1, 'one']]], [[[18446744073709551615n, 'max'], [0n, 'zero']]], [[[1, null], [], [-3, 4]]], [[20000, 20001]], [[-1, null, 1]], [[1700000000, 1700000001]], [[1700000000123, null, -500]], [[[[1, null], [], [-3, 4]], [[5]]]]),

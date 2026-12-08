@@ -665,6 +665,10 @@ fn main() {
     let nested_map_kind, nested_map_width = Native::clickhouse_native_cell_layout("Map(String, Map(Int32, Nullable(String)))");
     let unsupported_nested_map_kind, unsupported_nested_map_width = Native::clickhouse_native_cell_layout("Map(String, Map(String, Unsupported))");
     let array_field_map_kind, array_field_map_width = Native::clickhouse_native_cell_layout("Map(String, Tuple(Int32, Nullable(Array(Int32))))");
+    let ipv4_array_kind, ipv4_array_width = Native::clickhouse_native_cell_layout("Array(IPv4)");
+    let ipv6_array_kind, ipv6_array_width = Native::clickhouse_native_cell_layout("Array(IPv6)");
+    let ipv4_map_kind, ipv4_map_width = Native::clickhouse_native_cell_layout("Map(String, IPv4)");
+    let ipv6_map_kind, ipv6_map_width = Native::clickhouse_native_cell_layout("Map(String, IPv6)");
     assert(int_array_kind == Native::ClickHouseNativeCellJson && int_array_width == 0);
     assert(date_array_kind == Native::ClickHouseNativeCellJson && date_array_width == 0);
     assert(nullable_date32_array_kind == Native::ClickHouseNativeCellJson && nullable_date32_array_width == 0);
@@ -740,6 +744,10 @@ fn main() {
     assert(uuid_kind == Native::ClickHouseNativeCellUUID && uuid_width == 16);
     assert(uuid_array_kind == Native::ClickHouseNativeCellJson && uuid_array_width == 0);
     assert(uuid_map_kind == Native::ClickHouseNativeCellJson && uuid_map_width == 0);
+    assert(ipv4_array_kind == Native::ClickHouseNativeCellJson && ipv4_array_width == 0);
+    assert(ipv6_array_kind == Native::ClickHouseNativeCellJson && ipv6_array_width == 0);
+    assert(ipv4_map_kind == Native::ClickHouseNativeCellJson && ipv4_map_width == 0);
+    assert(ipv6_map_kind == Native::ClickHouseNativeCellJson && ipv6_map_width == 0);
 
     let date_kind, date_width = Native::clickhouse_native_cell_layout("Date");
     let date32_kind, date32_width = Native::clickhouse_native_cell_layout("Date32");

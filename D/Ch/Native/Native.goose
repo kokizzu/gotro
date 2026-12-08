@@ -1691,7 +1691,8 @@ fn clickhouse_native_array_json_scalar_type(element_type: const u8[:]) -> bool {
         || effective_element == "UInt8" || effective_element == "UInt16" || effective_element == "UInt32" || effective_element == "UInt64"
         || effective_element == "Date" || effective_element == "Date32"
         || effective_element == "Bool" || effective_element == "Float32" || effective_element == "Float64"
-        || effective_element == "String" || effective_element == "UUID" { return true; }
+        || effective_element == "String" || effective_element == "UUID"
+        || effective_element == "IPv4" || effective_element == "IPv6" { return true; }
     if clickhouse_native_datetime_scalar_type(effective_element) { return true; }
     let _, decimal_width = clickhouse_native_decimal_layout(effective_element);
     if decimal_width > 0 { return true; }
@@ -1758,6 +1759,7 @@ fn clickhouse_native_map_json_value_supported(value_type: const u8[:]) -> bool {
         || effective_value == "UInt8" || effective_value == "UInt16" || effective_value == "UInt32" || effective_value == "UInt64"
         || effective_value == "Bool" || effective_value == "Float32" || effective_value == "Float64"
         || effective_value == "String" || effective_value == "UUID"
+        || effective_value == "IPv4" || effective_value == "IPv6"
         || effective_value == "Date" || effective_value == "Date32"
         || clickhouse_native_datetime_scalar_type(effective_value) { return true; }
     let _, decimal_width = clickhouse_native_decimal_layout(effective_value);
@@ -3889,6 +3891,25 @@ fn clickhouse_native_read_array_json_value(
         let wire_value, read_code = clickhouse_native_read_exact(client, 16);
         if read_code != 0 { return false; }
         let text, text_ok = clickhouse_native_uuid_text(wire_value);
+        if !text_ok { return false; }
+        json::format_string(output, text);
+        return true;
+    }
+    if effective_type == "IPv4" || effective_type == "IPv6" {
+        let width = if effective_type == "IPv4" { 4 } else { 16 };
+        let wire_value, read_code = clickhouse_native_read_exact(client, width);
+        if read_code != 0 { return false; }
+        var text: u8[>..] = [];
+        var text_ok = false;
+        if effective_type == "IPv4" {
+            let ipv4, ipv4_ok = clickhouse_native_ipv4_text(wire_value);
+            text.append(ipv4);
+            text_ok = ipv4_ok;
+        } else {
+            let ipv6, ipv6_ok = clickhouse_native_ipv6_text(wire_value);
+            text.append(ipv6);
+            text_ok = ipv6_ok;
+        }
         if !text_ok { return false; }
         json::format_string(output, text);
         return true;

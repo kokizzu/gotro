@@ -30,7 +30,7 @@ fn main() {
     if query_error.code != 0 && client.last_error.len > 0 { L::Print(client.last_error); }
     assert(query_error.code == 0);
     assert(result.rows == 2);
-    assert(Native::ClickHouseNativeResultColumnCount(result) == 56);
+    assert(Native::ClickHouseNativeResultColumnCount(result) == 60);
     assert(Native::ClickHouseNativeResultColumnName(result, 0) == "id");
     assert(Native::ClickHouseNativeResultColumnType(result, 0) == "UInt64");
     assert(Native::ClickHouseNativeResultColumnName(result, 1) == "name");
@@ -143,6 +143,14 @@ fn main() {
     assert(Native::ClickHouseNativeResultColumnType(result, 54) == "Map(String, Tuple(Int32, Nullable(Array(Int32))))");
     assert(Native::ClickHouseNativeResultColumnName(result, 55) == "nested_components");
     assert(Native::ClickHouseNativeResultColumnType(result, 55) == "Tuple(id Int32, nested Tuple(label String, score Int8), flags Map(String, Nullable(UInt8)))");
+    assert(Native::ClickHouseNativeResultColumnName(result, 56) == "ipv4_values");
+    assert(Native::ClickHouseNativeResultColumnType(result, 56) == "Array(IPv4)");
+    assert(Native::ClickHouseNativeResultColumnName(result, 57) == "ipv6_values");
+    assert(Native::ClickHouseNativeResultColumnType(result, 57) == "Array(IPv6)");
+    assert(Native::ClickHouseNativeResultColumnName(result, 58) == "ipv4_by_key");
+    assert(Native::ClickHouseNativeResultColumnType(result, 58) == "Map(String, IPv4)");
+    assert(Native::ClickHouseNativeResultColumnName(result, 59) == "ipv6_by_key");
+    assert(Native::ClickHouseNativeResultColumnType(result, 59) == "Map(String, IPv6)");
 
     let first_id, first_id_ok = Native::ClickHouseNativeResultUInt64(result, 0, 0);
     let second_id, second_id_ok = Native::ClickHouseNativeResultUInt64(result, 0, 1);
@@ -218,6 +226,12 @@ fn main() {
     let second_tuple_array_values_by_key, second_tuple_array_values_by_key_ok = Native::ClickHouseNativeResultJson(result, 54, 1);
     let first_nested_components, first_nested_components_ok = Native::ClickHouseNativeResultJson(result, 55, 0);
     let second_nested_components, second_nested_components_ok = Native::ClickHouseNativeResultJson(result, 55, 1);
+    let first_ipv4_values, first_ipv4_values_ok = Native::ClickHouseNativeResultJson(result, 56, 0);
+    let second_ipv4_values, second_ipv4_values_ok = Native::ClickHouseNativeResultJson(result, 56, 1);
+    let first_ipv6_values, first_ipv6_values_ok = Native::ClickHouseNativeResultJson(result, 57, 0);
+    let second_ipv6_values, second_ipv6_values_ok = Native::ClickHouseNativeResultJson(result, 57, 1);
+    let first_ipv4_by_key, first_ipv4_by_key_ok = Native::ClickHouseNativeResultJson(result, 58, 0);
+    let first_ipv6_by_key, first_ipv6_by_key_ok = Native::ClickHouseNativeResultJson(result, 59, 0);
     let _, wrong_numbers_type_ok = Native::ClickHouseNativeResultJson(result, 0, 0);
     assert(first_numbers_ok && first_numbers == "[-7,null,8]");
     assert(second_numbers_ok && second_numbers == "[]");
@@ -287,6 +301,12 @@ fn main() {
     assert(second_tuple_array_values_by_key_ok && second_tuple_array_values_by_key == "{}");
     assert(first_nested_components_ok && first_nested_components == "{\"id\":-3,\"nested\":{\"label\":\"inner\",\"score\":9},\"flags\":{\"one\":1,\"nil\":null}}");
     assert(second_nested_components_ok && second_nested_components == "{\"id\":7,\"nested\":{\"label\":\"last\",\"score\":-2},\"flags\":{}}");
+    assert(first_ipv4_values_ok && first_ipv4_values == "[\"192.0.2.1\",\"198.51.100.7\"]");
+    assert(second_ipv4_values_ok && second_ipv4_values == "[]");
+    assert(first_ipv6_values_ok && first_ipv6_values == "[\"2001:db8:0:0:0:0:0:1\"]");
+    assert(second_ipv6_values_ok && second_ipv6_values == "[]");
+    assert(first_ipv4_by_key_ok && first_ipv4_by_key == "{\"loopback-test\":\"127.0.0.1\"}");
+    assert(first_ipv6_by_key_ok && first_ipv6_by_key == "{\"documentation\":\"2001:db8:0:0:0:0:0:2\"}");
     let first_delta, first_delta_ok = Native::ClickHouseNativeResultInt64(result, 2, 0);
     let second_delta, second_delta_ok = Native::ClickHouseNativeResultInt64(result, 2, 1);
     assert(first_delta_ok && first_delta == -5 && second_delta_ok && second_delta == 123);
