@@ -603,8 +603,9 @@ fn main() {
     let msgpack_nil_uint_root, msgpack_nil_uint_root_ok = S::MsgpAsStrUIntMap(nil_msgpack_numeric_root, string_map_storage);
     assert(msgpack_nil_uint_root_ok && !M::Has(msgpack_nil_uint_root, "any"));
     let negative_msgpack_value: u8[4] = [0x81, 0xA1, 0x6B, 0xFF];
-    let _, msgpack_uints_bad_value = S::MsgpAsStrUIntMap(negative_msgpack_value, string_map_storage);
-    assert(!msgpack_uints_bad_value);
+    let negative_msgpack_uint_map, negative_msgpack_uint_ok = S::MsgpAsStrUIntMap(negative_msgpack_value, string_map_storage);
+    let negative_msgpack_uint, negative_msgpack_uint_found = M::TryGet(negative_msgpack_uint_map, "k");
+    assert(negative_msgpack_uint_ok && negative_msgpack_uint_found && negative_msgpack_uint == 18446744073709551615);
     let msgpack_int_map_wrapper = S::MsgpToStrIntMap(wrong_msgpack_value, string_map_storage);
     assert(!M::Has(msgpack_int_map_wrapper, "k"));
 
@@ -651,10 +652,10 @@ fn main() {
     let array32_values, array32_ok = S::MsgpAsIntArr(array32_msgpack);
     assert(array32_ok && array32_values.len == 1 && array32_values[0] == 42);
     let overflow_msgpack: u8[10] = [0x91, 0xCF, 0x80, 0, 0, 0, 0, 0, 0, 0];
-    let _, overflow_msgpack_ok = S::MsgpAsIntArr(overflow_msgpack);
-    assert(!overflow_msgpack_ok);
+    let overflow_int_values, overflow_msgpack_ok = S::MsgpAsIntArr(overflow_msgpack);
+    assert(overflow_msgpack_ok && overflow_int_values.len == 1 && overflow_int_values[0] == -9223372036854775808);
     let overflow_float_values, overflow_float_ok = S::MsgpAsFloatArr(overflow_msgpack);
-    assert(overflow_float_ok && overflow_float_values.len == 1 && overflow_float_values[0] > 0.0);
+    assert(overflow_float_ok && overflow_float_values.len == 1 && overflow_float_values[0] == -9223372036854775808.0);
     let msgpack_float_bytes = A::ToMsgpFloatArray([1.5, -2.25]);
     let msgpack_float_values, msgpack_float_ok = S::MsgpAsFloatArr(msgpack_float_bytes);
     assert(msgpack_float_ok && msgpack_float_values.len == 2);

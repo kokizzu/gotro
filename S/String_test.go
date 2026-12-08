@@ -103,6 +103,21 @@ func TestMessagePackNilTypedValuesUseZeroValues(t *testing.T) {
 	}
 }
 
+func TestMessagePackIntegerCoercionWrapsAt64Bits(t *testing.T) {
+	largeUnsigned := []byte{0x91, 0xCF, 0x80, 0, 0, 0, 0, 0, 0, 0}
+	if got, ok := MsgpAsIntArr(largeUnsigned); !ok || !reflect.DeepEqual(got, []int64{-1 << 63}) {
+		t.Fatalf("MessagePack uint64-to-int64 wrap mismatch: %#v, %v", got, ok)
+	}
+	if got, ok := MsgpAsFloatArr(largeUnsigned); !ok || !reflect.DeepEqual(got, []float64{float64(-1 << 63)}) {
+		t.Fatalf("MessagePack uint64-to-float64 coercion mismatch: %#v, %v", got, ok)
+	}
+	var uints map[string]uint64
+	negativeFixedInt := []byte{0x81, 0xA1, 'x', 0xFF}
+	if err := msgpack.Unmarshal(negativeFixedInt, &uints); err != nil || uints["x"] != ^uint64(0) {
+		t.Fatalf("MessagePack negative-to-uint64 wrap mismatch: %#v, %v", uints, err)
+	}
+}
+
 func TestJSONStringDecodersAcceptNullValues(t *testing.T) {
 	if got := JsonToStrStrMap(`{"nil":null,"text":"value"}`); !reflect.DeepEqual(got, map[string]string{"nil": "", "text": "value"}) {
 		t.Fatalf("JSON null string-map value mismatch: %#v", got)
