@@ -16,6 +16,18 @@ import PgSession from "./Session";
 import M from "../../M";
 import os;
 
+fn pg_transaction_noop(adapter: Pg::Adapter&) -> pg::Error[] {
+    assert(Pg::InTransaction(adapter));
+    return [];
+}
+
+fn pg_transaction_fail(adapter: Pg::Adapter&) -> pg::Error[] {
+    assert(Pg::InTransaction(adapter));
+    return pg::run() {
+        pg::fail(pg::SQLCLIENT_UNABLE_TO_ESTABLISH_SQLCONNECTION, "intentional transaction callback failure");
+    };
+}
+
 fn main() {
     var port_text: u8[>..] = [];
     assert(env("GOTRO_PG_TEST_PORT", port_text));
@@ -533,6 +545,14 @@ fn main() {
     assert(second_begin_errors.len == 0 && Pg::InTransaction(adapter));
     let rollback_errors = Pg::Rollback(adapter);
     assert(rollback_errors.len == 0 && !Pg::InTransaction(adapter));
+    let transaction_errors = Pg::DoTransaction(adapter) { transaction_adapter =>
+        pg_transaction_noop(transaction_adapter)
+    };
+    assert(transaction_errors.len == 0 && !Pg::InTransaction(adapter));
+    let failed_transaction_errors = Pg::DoTransaction(adapter) { transaction_adapter =>
+        pg_transaction_fail(transaction_adapter)
+    };
+    assert(failed_transaction_errors.len > 0 && !Pg::InTransaction(adapter));
     Pg::Close(adapter);
 
     let require_url = str("postgres://gotro@127.0.0.1:", port, "/gotro?sslmode=require");

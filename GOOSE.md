@@ -95,6 +95,10 @@ The Goose `D.RamCache` checks TTL deadlines on access and applies an approximate
 
 PostgreSQL `Pg::InsertReturningId` executes `GenInsert` with homogeneous typed
 dictionary values and returns the inserted ID; callers control the transaction.
+`Pg::DoTransaction` runs a compile-time callback, commits when it returns an
+empty `pg::Error[]`, and rolls back when it returns errors. It returns begin,
+callback, or commit errors explicitly; unlike Go's helper, it does not recover
+panics or use a string return value to request rollback.
 
 `D/Pg/Session` ports PostgreSQL session reads, writes, expiry, soft deletion, and
 atomic increment using the existing Goose PostgreSQL adapter and parameterized

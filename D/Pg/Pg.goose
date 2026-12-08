@@ -260,6 +260,29 @@ fn Rollback(adapter: Adapter&) -> pg::Error[] {
     return errors;
 }
 
+// DoTransaction runs work inside a PostgreSQL transaction, commits when the
+// callback returns no errors, and rolls back when it returns any errors. A
+// failed begin is returned without invoking the callback. Commit failures are
+// returned after a best-effort rollback. Goose reports errors explicitly; it
+// does not recover panics or log a callback-provided string like Go's helper.
+fn DoTransaction<Work: fn(Adapter&) -> pg::Error[]>(adapter: Adapter&) -> pg::Error[] {
+    let begin_errors = Begin(adapter);
+    if begin_errors.len > 0 { return begin_errors; }
+
+    let work_errors = Work(adapter);
+    if work_errors.len > 0 {
+        let _ = Rollback(adapter);
+        return work_errors;
+    }
+
+    let commit_errors = Commit(adapter);
+    if commit_errors.len > 0 {
+        let _ = Rollback(adapter);
+        return commit_errors;
+    }
+    return [];
+}
+
 // InitTriggerSQL returns Gotro's PostgreSQL audit timestamp trigger function.
 fn InitTriggerSQL() -> u8[>..] {
     let lines = [

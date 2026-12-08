@@ -2671,10 +2671,10 @@ async function runPostgresIntegration() {
       || counts.sslRequest !== 2
       || counts.sslRefusal !== 2
       || counts.parse !== 129
-      || counts.bind !== 186
-      || counts.describe !== 186
-      || counts.execute !== 186
-      || counts.sync !== 186
+      || counts.bind !== 190
+      || counts.describe !== 190
+      || counts.execute !== 190
+      || counts.sync !== 190
       || tlsCounts.sslRequest !== 2
       || tlsCounts.handshake < 2
       || tlsCounts.startup !== 2
