@@ -73,18 +73,21 @@ time changes. With auto-refresh disabled, neither implementation checks mtime.
 
 | Scenario | Go median | Go allocations | Goose JIT median | Go / Goose |
 | --- | ---: | ---: | ---: | ---: |
-| In-memory template | 3,918 ns/op | 3,784 B/op, 43 allocs/op | 5,396 ns/op | 0.73× |
-| File, auto-refresh off | 3,903 ns/op | 3,784 B/op, 43 allocs/op | 5,063 ns/op | 0.77× |
-| File, auto-refresh on, unchanged mtime | 6,086 ns/op | 4,248 B/op, 49 allocs/op | 5,931 ns/op | 1.03× |
+| In-memory template | 3,647 ns/op | 3,784 B/op, 43 allocs/op | 4,123 ns/op | 0.88× |
+| File, auto-refresh off | 3,596 ns/op | 3,784 B/op, 43 allocs/op | 3,958 ns/op | 0.91× |
+| File, auto-refresh on, unchanged mtime | 5,623 ns/op | 4,248 B/op, 49 allocs/op | 4,890 ns/op | 1.15× |
 
-Ratios below 1× mean Goose JIT is slower. The no-refresh gap is about 1.3×,
-not a multiple; auto-refresh is effectively even. That gap is in the render
-path, not mtime checking. Go stores literal parts and keys in separate slices;
-Goose keeps the filename, source, and packed span offsets in one resizable
-buffer to preserve its value-returning chain API. Goose allocation counts were
-not measured. These are local results, not a cross-machine performance
-guarantee, and the Goose benchmark uses a homogeneous string dictionary while
-Go uses `M.SX`, so their container representations differ.
+Ratios below 1× mean Goose JIT is slower. The original Goose renderer decoded
+each cached span offset with a byte loop on every render. Replacing that loop
+with an unrolled little-endian decode reduced Goose's adjacent-run medians from
+4,796 to 4,123 ns/op in memory, 4,944 to 3,958 ns/op with file refresh off, and
+6,218 to 4,890 ns/op with refresh on. The measured gap therefore came from
+cached-span decoding, not mtime checks; refresh-off never stats the file.
+Goose still stores the filename, source, and packed span offsets in one
+resizable buffer to preserve its value-returning chain API. Goose allocation
+counts were not measured. These are local results, not a cross-machine
+performance guarantee, and the Goose benchmark uses a homogeneous string
+dictionary while Go uses `M.SX`, so their container representations differ.
 
 The Goose `DummySession` checks TTL deadlines on reads and clears expired entries. Go's current `D.DummySession.GetVal` checks only whether `ExpiredAt` is unset; it does not compare the deadline with the current time, so faded values remain readable past their deadline and persistent `SetStr`/`SetInt` records (whose `ExpiredAt` is zero) return nil. Goose follows the expected expiry behavior instead of reproducing that apparent Go bug.
 

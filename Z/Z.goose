@@ -184,9 +184,15 @@ fn append_cache_i64(chain: TemplateChain&, value: i64) {
 }
 
 fn cache_i64(chain: TemplateChain&, offset: i64) -> i64 {
-    var bits: u64 = 0;
-    for byte in 8 { bits |= (chain.cache[offset + byte] as u64) << (byte * 8); }
-    return bits as! i64;
+    let byte0 = chain.cache[offset] as u64;
+    let byte1 = (chain.cache[offset + 1] as u64) << 8;
+    let byte2 = (chain.cache[offset + 2] as u64) << 16;
+    let byte3 = (chain.cache[offset + 3] as u64) << 24;
+    let byte4 = (chain.cache[offset + 4] as u64) << 32;
+    let byte5 = (chain.cache[offset + 5] as u64) << 40;
+    let byte6 = (chain.cache[offset + 6] as u64) << 48;
+    let byte7 = (chain.cache[offset + 7] as u64) << 56;
+    return (byte0 | byte1 | byte2 | byte3 | byte4 | byte5 | byte6 | byte7) as! i64;
 }
 
 fn parse_template(template: u8[:]) -> TemplateSegment[>..] {
