@@ -85,6 +85,7 @@ const ClickHouseNativeInputKindArrayInt64:  u8 = 22;
 const ClickHouseNativeInputKindArrayString: u8 = 23;
 const ClickHouseNativeInputKindArrayUInt64: u8 = 24;
 const ClickHouseNativeInputKindArrayBool:   u8 = 25;
+const ClickHouseNativeInputKindArrayInt32:  u8 = 26;
 const ClickHouseNativeDateTime64TypeNames: const u8[:][10] = [
     "DateTime64(0)", "DateTime64(1)", "DateTime64(2)", "DateTime64(3)", "DateTime64(4)",
     "DateTime64(5)", "DateTime64(6)", "DateTime64(7)", "DateTime64(8)", "DateTime64(9)",
@@ -137,6 +138,7 @@ const ClickHouseNativeEmptyInt64Values:              i64[0]                     
 const ClickHouseNativeEmptyInt64ArrayValues:         const i64[:][0]                     = [];
 const ClickHouseNativeEmptyUInt64ArrayValues:        const u64[:][0]                     = [];
 const ClickHouseNativeEmptyBoolArrayValues:          const bool[:][0]                    = [];
+const ClickHouseNativeEmptyInt32ArrayValues:         const i32[:][0]                     = [];
 const ClickHouseNativeEmptyUInt64Values:             u64[0]                              = [];
 const ClickHouseNativeEmptyInt32Values:              i32[0]                              = [];
 const ClickHouseNativeEmptyUInt32Values:             u32[0]                              = [];
@@ -1300,6 +1302,7 @@ struct ClickHouseNativeInputColumn {
     const array_string_values: const u8[:][:][:] = ClickHouseNativeEmptyStringArrayValues,
     const array_uint64_values: const u64[:][:]   = ClickHouseNativeEmptyUInt64ArrayValues,
     const array_bool_values:   const bool[:][:]  = ClickHouseNativeEmptyBoolArrayValues,
+    const array_int32_values:  const i32[:][:]   = ClickHouseNativeEmptyInt32ArrayValues,
     bool_values: const bool[:] = ClickHouseNativeEmptyBoolValues,
     const string_values: const u8[:][:] = ClickHouseNativeEmptyStringValues,
 }
@@ -2354,6 +2357,15 @@ fn ClickHouseNativeInsertArrayBoolColumn(
     };
 }
 
+// Each outer item is one row; inner Int32 slices may be empty or ragged.
+fn ClickHouseNativeInsertArrayInt32Column(
+    name: const u8[:], values: const i32[:][:],
+) -> ClickHouseNativeInputColumn {
+    return ClickHouseNativeInputColumn {
+        name: name, kind: ClickHouseNativeInputKindArrayInt32, array_int32_values: values,
+    };
+}
+
 // ClickHouseNativeInsertBoolColumn wraps values as a Bool input column.
 fn ClickHouseNativeInsertBoolColumn(name: const u8[:], values: const bool[:]) -> ClickHouseNativeInputColumn {
     return ClickHouseNativeInputColumn {
@@ -2520,9 +2532,18 @@ fn clickhouse_native_insert_array_bool_value_count(column: ClickHouseNativeInput
     return count;
 }
 
+fn clickhouse_native_insert_array_int32_value_count(column: ClickHouseNativeInputColumn) -> i64 {
+    var count: i64 = 0;
+    for row in column.array_int32_values {
+        count += row.len;
+        if (count as! u64) > ClickHouseNativeMaxResultCells { return -1; }
+    }
+    return count;
+}
+
 fn clickhouse_native_insert_column_rows(column: ClickHouseNativeInputColumn) -> i64 {
     if column.name.len == 0 { return -1; }
-    if column.kind < ClickHouseNativeInputKindInt64 || column.kind > ClickHouseNativeInputKindArrayBool { return -1; }
+    if column.kind < ClickHouseNativeInputKindInt64 || column.kind > ClickHouseNativeInputKindArrayInt32 { return -1; }
     if column.kind == ClickHouseNativeInputKindDateTime64 && column.datetime_scale > 9 { return -1; }
     if column.kind == ClickHouseNativeInputKindFixedString {
         if column.fixed_string_width == 0 { return -1; }
@@ -2545,6 +2566,9 @@ fn clickhouse_native_insert_column_rows(column: ClickHouseNativeInputColumn) -> 
     }
     if column.kind == ClickHouseNativeInputKindArrayBool {
         if clickhouse_native_insert_array_bool_value_count(column) < 0 { return -1; }
+    }
+    if column.kind == ClickHouseNativeInputKindArrayInt32 {
+        if clickhouse_native_insert_array_int32_value_count(column) < 0 { return -1; }
     }
     if column.kind == ClickHouseNativeInputKindUUID {
         for value in column.uuid_values { if value.len != 16 { return -1; } }
@@ -2643,6 +2667,10 @@ fn clickhouse_native_insert_column_rows(column: ClickHouseNativeInputColumn) -> 
         if payload_kind != 0 { return -1; }
         payload_kind = ClickHouseNativeInputKindArrayBool; rows = column.array_bool_values.len;
     }
+    if column.array_int32_values.len > 0 {
+        if payload_kind != 0 { return -1; }
+        payload_kind = ClickHouseNativeInputKindArrayInt32; rows = column.array_int32_values.len;
+    }
     if column.bool_values.len > 0 {
         if payload_kind != 0 { return -1; }
         payload_kind = ClickHouseNativeInputKindBool; rows = column.bool_values.len;
@@ -2688,6 +2716,7 @@ fn clickhouse_native_insert_column_type(column: ClickHouseNativeInputColumn) -> 
     if column.kind == ClickHouseNativeInputKindArrayString { return "Array(String)"; }
     if column.kind == ClickHouseNativeInputKindArrayUInt64 { return "Array(UInt64)"; }
     if column.kind == ClickHouseNativeInputKindArrayBool { return "Array(Bool)"; }
+    if column.kind == ClickHouseNativeInputKindArrayInt32 { return "Array(Int32)"; }
     if column.kind == ClickHouseNativeInputKindBool { return "Bool"; }
     if column.kind == ClickHouseNativeInputKindString { return "String"; }
     return "";
@@ -2840,6 +2869,19 @@ fn ClickHouseNativeInputBlock(revision: u64, columns: const ClickHouseNativeInpu
             }
             for row in column.array_bool_values {
                 for value in row { if value { output.push(1); } else { output.push(0); } }
+            }
+        } else if column.kind == ClickHouseNativeInputKindArrayInt32 {
+            let value_count = clickhouse_native_insert_array_int32_value_count(column);
+            if value_count < 0 || output.len + column.array_int32_values.len * 8 + value_count * 4 > 16777207 {
+                return [], false;
+            }
+            var offset: u64 = 0;
+            for row in column.array_int32_values {
+                offset += row.len as! u64;
+                clickhouse_native_append_u64_le(output, offset);
+            }
+            for row in column.array_int32_values {
+                for value in row { clickhouse_native_append_u32_le(output, value as! u32); }
             }
         } else if column.kind == ClickHouseNativeInputKindBool {
             for value in column.bool_values { if value { output.push(1); } else { output.push(0); } }

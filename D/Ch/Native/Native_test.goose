@@ -303,6 +303,21 @@ fn main() {
         1, 0, 1,
     ];
     assert(bool_array_ok && bool_array_block == expected_bool_array_block);
+    var first_int32_array:   i32[>..]          = [1, -2];
+    var empty_int32_array:   i32[>..]          = [];
+    var last_int32_array:    i32[>..]          = [2147483647];
+    var insert_int32_arrays: const i32[:][>..] = [first_int32_array, empty_int32_array, last_int32_array];
+    var int32_array_columns: Native::ClickHouseNativeInputColumn[1] = [
+        Native::ClickHouseNativeInsertArrayInt32Column("signed32", insert_int32_arrays),
+    ];
+    let int32_array_block, int32_array_ok = Native::ClickHouseNativeInputBlock(54460, int32_array_columns);
+    var expected_int32_array_block: u8[>..] = [
+        1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 1, 3,
+        8, 's', 'i', 'g', 'n', 'e', 'd', '3', '2', 12, 'A', 'r', 'r', 'a', 'y', '(', 'I', 'n', 't', '3', '2', ')', 0,
+        2, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0,
+        1, 0, 0, 0, 0xFE, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x7F,
+    ];
+    assert(int32_array_ok && int32_array_block == expected_int32_array_block);
     var long_distance_lz4_block: u8[>..] = [0xFF, 241];
     for byte_value in 256 { long_distance_lz4_block.push(byte_value as! u8); }
     long_distance_lz4_block.append([0, 1, 0]);
