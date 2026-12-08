@@ -100,6 +100,10 @@ typed JSON model.
 
 For Fiber's common request fields, W2 provides `RequestSessionToken` (decoded
 query, then JSON/form body, then cookie), `RequestUserAgent`, `RequestHeader`,
+and `RequestHeaders`. `RequestHeaders` snapshots all headers with lowercase
+names like `W.Context.Headers`; if a request contains repeated names, the last
+value visited wins. Pass caller-owned key storage and keep it alive while using
+the map; header values borrow from the request.
 `RequestOutputFormat`, `RequestDebug`, `RequestRawBody`, `RequestHost`,
 `RequestURL`, `RequestIsAjax`, and `RequestFirstPath`. `RequestURL` keeps the
 raw request-target, including its query and percent-encoding. `RequestProto`

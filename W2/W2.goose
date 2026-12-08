@@ -444,6 +444,23 @@ fn RequestHeader(req: const http::Request&, name: const u8[:]) -> const u8[:], b
     return http::field_of(req, name);
 }
 
+// RequestHeaders snapshots every request header using lowercase names, as
+// W.Context.Headers does. Header values borrow from req; key_storage owns the
+// normalized names and must outlive the returned dictionary.
+fn RequestHeaders(
+    req:         const http::Request&,
+    key_storage: u8[>..]&,
+) -> dictionary<const u8[:], const u8[:]> {
+    var headers = dictionary<const u8[:], const u8[:]> {};
+    http::each_field(req) { field_name, field_value =>
+        let normalized = S::ToLower(field_name);
+        let key_start = key_storage.len;
+        for byte in normalized { key_storage.push(byte); }
+        headers.insert(key_storage[key_start..key_storage.len], field_value);
+    };
+    return headers;
+}
+
 // RequestId preserves Fiber's X-Request-ID when present. Otherwise it creates
 // an r-prefixed, 128-bit random ID; unlike the Go middleware's lexid value, it
 // is random rather than time-and-counter ordered.

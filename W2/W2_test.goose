@@ -184,6 +184,16 @@ fn main() {
     assert(forced_context.Debug && forced_context.RawBody == "debug payload");
     let api_key, has_api_key = W2::RequestHeader(metadata_req, "x-api-key");
     assert(has_api_key && api_key == "signed");
+    var metadata_header_keys: u8[>..] = [];
+    let metadata_headers = W2::RequestHeaders(metadata_req, metadata_header_keys);
+    assert(M::GetStr(metadata_headers, "host") == "api.example.test");
+    assert(M::GetStr(metadata_headers, "user-agent") == "W2Test/1");
+    assert(M::GetStr(metadata_headers, "x-api-key") == "signed");
+    let repeated_header_req, repeated_header_status = http::parse("GET / HTTP/1.1\r\nHost: example.test\r\nX-Repeat: first\r\nx-repeat: second\r\n\r\n");
+    assert(repeated_header_status == 200);
+    var repeated_header_keys: u8[>..] = [];
+    let repeated_headers = W2::RequestHeaders(repeated_header_req, repeated_header_keys);
+    assert(M::GetStr(repeated_headers, "x-repeat") == "second");
     assert(W2::RequestHost(metadata_req) == "api.example.test");
     assert(W2::RequestProto(metadata_req, false) == "http://");
     assert(W2::RequestProto(metadata_req, true) == "https://");
