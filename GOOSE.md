@@ -255,7 +255,10 @@ for typed reads. Generic response helpers traverse `IPROTO_DATA` rows encoded
 as arrays or string-keyed maps; map fields and array columns are read through
 checked node accessors. The connection is synchronous and caller-owned: this
 does not port Go's schema resolver, automatic conversion of arbitrary dynamic
-`any` values, connection pool, or concurrent request multiplexing. Unit tests compare request
+`any` values, connection pool, or concurrent request multiplexing. It retries
+the explicit `0x4001` closed-connection response for up to three request
+attempts; transport errors after sending a request are not replayed because
+execution may be ambiguous. Unit tests compare request
 body encodings. The local protocol peer checks all six request types and
 bodies, echoes matching sync values for five requests, then returns a wrong sync
 for the last one to verify the client rejects the response and disconnects.
@@ -268,10 +271,9 @@ keys and reject JSON values of the wrong type. `RedisSetMSX` and `RedisFadeMSX`
 validate object JSON text before storing it, with `RedisFadeMSX` applying a TTL.
 `RedisGetMSXTree` parses nested JSON objects into `S::JsonTree`, exposing typed
 scalar, array, and object accessors instead of a Go-style `map[string]any`; its
-node and string spans borrow the caller-owned tree and backing buffer. It applies the
-configured key prefix to string, TTL, counter, and map operations; list helpers
-preserve the Go implementation's unprefixed-key behavior. It
-reconnects/authenticates after a transport failure on the next call without
+node and string spans borrow the caller-owned tree and backing buffer. It applies
+the configured key prefix to string, TTL, counter, map, and list operations.
+It reconnects/authenticates after a transport failure on the next call without
 replaying the failed command. A session owns one blocking socket; connection
 pooling and concurrent commands are not implemented. Its local peer integration
 test checks binary-safe values, auth/database selection, prefixing, nil replies,
@@ -297,8 +299,12 @@ request handling; migrations; reflection-based ORM and struct conversion;
 Go-style `any` JSON map/slice conversion; caller/stack introspection; generic
 `any`-based AES MessagePack marshaling and destination unmarshaling;
 architecture-specific XXH3 SIMD
-paths; arbitrary dynamic/custom template values; and automatic serialization of arbitrary Go values in W2 response traces (nested JSON is supported through caller-serialized raw JSON). Ambiguous Tarantool
-operations are intentionally not replayed.
+paths; arbitrary dynamic/custom template values; and automatic serialization
+of arbitrary Go values in W2 response traces (nested JSON is supported through
+caller-serialized raw JSON).
+
+Tarantool replays only explicit `0x4001` closed-connection replies; ambiguous
+transport operations are not replayed.
 Goose templates accept homogeneous maps of strings, `i64`, `u64`, `f64`, or
 `bool`, or a mixed map of `Z::TemplateValue` values. Null values render as an
 empty string; arbitrary custom values and Go's reflection-driven formatting
