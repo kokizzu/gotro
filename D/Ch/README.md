@@ -82,11 +82,12 @@ Decimal precision and scale. Other arrays support signed and unsigned
 integers from 8 through 64 bits, `Bool`, `Float32`, `Float64`, `String`, and UTC
 `DateTime`/`DateTime64`. Maps support `String`, signed and unsigned integers
 from 8 through 64 bits, `Bool`, `Float32`, `Float64`, `Date`, `Date32`,
-`UUID`, and UTC `DateTime`/`DateTime64` scalar values. A separate typed
-constructor supports `Map(String, Array(UInt64))`; its array values are
-non-null. UUID map entries take exactly 16 canonical/network-order bytes and
-serialize as `toUUID('...')`; nullable scalar entries use the SQL `NULL`
-literal. Date maps validate `YYYY-MM-DD` text against ClickHouse's `Date` and
+`UUID`, and UTC `DateTime`/`DateTime64` scalar values. Separate typed
+constructors support `Map(String, Array(UInt64))` and
+`Map(String, Array(String))`; both use non-null array values. UUID map entries
+take exactly 16 canonical/network-order bytes and serialize as `toUUID('...')`;
+nullable scalar entries use the SQL `NULL` literal. Date maps validate
+`YYYY-MM-DD` text against ClickHouse's `Date` and
 `Date32` ranges. Supported scalar map value types can be nullable: set the
 entry's `is_null` flag and use a `Map(String, Nullable(T))` placeholder. Map
 values use ClickHouse expressions matching clickhouse-go's native field-dump

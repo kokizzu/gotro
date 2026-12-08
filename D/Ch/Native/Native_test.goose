@@ -1521,6 +1521,26 @@ fn main() {
     );
     assert(uint64_array_map_request_ok);
     assert(find(uint64_array_map_request, "'map(\\'ids\\', [0, 18446744073709551615], \\'empty\\', [])'") >= 0);
+    var labels_map_array:       const u8[:][>..] = ["O'Neil", "last"];
+    var empty_labels_map_array: const u8[:][>..] = [];
+    var string_array_map_entries: Native::ClickHouseNativeStringArrayEntry[>..] = [
+        Native::ClickHouseNativeStringArrayEntry { key: "labels", value: labels_map_array },
+        Native::ClickHouseNativeStringArrayEntry { key: "empty", value: empty_labels_map_array },
+    ];
+    let string_array_map_parameter = Native::ClickHouseNativeParameterStringArrayMap(
+        "mapping", string_array_map_entries,
+    );
+    let string_array_map_text, string_array_map_ok =
+        Native::clickhouse_native_parameter_text(string_array_map_parameter);
+    assert(string_array_map_ok && string_array_map_text == "map('labels', ['O\\'Neil', 'last'], 'empty', [])");
+    var string_array_map_parameters: Native::ClickHouseNativeParameter[>..] = [
+        string_array_map_parameter,
+    ];
+    let string_array_map_request, string_array_map_request_ok = Native::ClickHouseNativeQueryRequestWithOptions(
+        "SELECT {mapping:Map(String,Array(String))}", 54460, no_settings, string_array_map_parameters,
+    );
+    assert(string_array_map_request_ok && find(string_array_map_request, "Map(String,Array(String))") >= 0);
+    assert(find(string_array_map_request, "'map(\\'labels\\', [") >= 0);
     var nullable_string_map_parameters: Native::ClickHouseNativeParameter[>..] = [
         nullable_string_map_parameter,
     ];
