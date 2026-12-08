@@ -173,7 +173,8 @@ cutset by decoded UTF-8 code points rather than individual bytes.
   `W2` carries the portable route and request helpers, but still needs an
   application/server adapter for uploads, Go/Fiber handler invocation, and
   GraphQL execution.
-- `L` ports direct call-site locations for text logging, but not Go's global
+- `L` ports direct call-site locations for text logging and provides explicit
+  `Trace(enabled)` and per-call timing thresholds. It does not port Go's global
   logger setup, variadic any-value formatting, caller-chain and stack-trace
   introspection, or log backend configuration. Goose parent helpers can receive
   an explicit source location when the caller knows it. Process execution lives

@@ -180,9 +180,28 @@ fn Panic(message: u8[:], file_name: const u8[:] = src_file(), line: i64 = src_li
     abort(FormatCallSiteMessage(message, file_name, line));
 }
 
-fn log_elapsed(start_clock_ns: i64, name: u8[:], file_name: const u8[:], line: i64) -> f64 {
+fn FormatTrace(file_name: const u8[:], line: i64) -> u8[>..] {
+    return str(" [TRACE] ", file_name, ":", line, " ");
+}
+
+// Trace prints the source location when enabled. Goose has no runtime function
+// name or package-global DEBUG flag, so callers pass the flag explicitly.
+fn Trace(enabled: bool, file_name: const u8[:] = src_file(), line: i64 = src_line()) {
+    if !enabled { return; }
+    print(FormatTrace(file_name, line));
+}
+
+fn log_elapsed(
+    start_clock_ns: i64,
+    name:           u8[:],
+    minimum_ms:     f64,
+    file_name:      const u8[:],
+    line:           i64,
+) -> f64 {
     let elapsed_ms = (clock_ns() - start_clock_ns) / 1000000.0;
-    if elapsed_ms >= 100.0 {
+    if elapsed_ms < minimum_ms { return elapsed_ms; }
+
+    {
         var message: u8[>..] = [];
         message.append(CallSiteString(CallSite(file_name, line)));
         format(message, ": ", name, " ");
@@ -194,11 +213,33 @@ fn log_elapsed(start_clock_ns: i64, name: u8[:], file_name: const u8[:], line: i
 }
 
 fn TimeTrack(start_clock_ns: i64, name: u8[:], file_name: const u8[:] = src_file(), line: i64 = src_line()) -> f64 {
-    return log_elapsed(start_clock_ns, name, file_name, line);
+    return log_elapsed(start_clock_ns, name, 100.0, file_name, line);
 }
 
 fn LogTrack(start_clock_ns: i64, name: u8[:], file_name: const u8[:] = src_file(), line: i64 = src_line()) -> f64 {
-    return log_elapsed(start_clock_ns, name, file_name, line);
+    return log_elapsed(start_clock_ns, name, 100.0, file_name, line);
+}
+
+// TimeTrackWithMinimum is TimeTrack with a caller-selected log threshold in ms.
+fn TimeTrackWithMinimum(
+    start_clock_ns: i64,
+    name:           u8[:],
+    minimum_ms:     f64,
+    file_name:      const u8[:] = src_file(),
+    line:           i64         = src_line(),
+) -> f64 {
+    return log_elapsed(start_clock_ns, name, minimum_ms, file_name, line);
+}
+
+// LogTrackWithMinimum is LogTrack with a caller-selected log threshold in ms.
+fn LogTrackWithMinimum(
+    start_clock_ns: i64,
+    name:           u8[:],
+    minimum_ms:     f64,
+    file_name:      const u8[:] = src_file(),
+    line:           i64         = src_line(),
+) -> f64 {
+    return log_elapsed(start_clock_ns, name, minimum_ms, file_name, line);
 }
 
 // PercentCPUFromStat computes CPU utilization from Linux aggregate /proc/stat

@@ -262,4 +262,8 @@ Goose `L::CallSite()` captures the call expression's source filename and line;
 explicitly when the parent location is known. These text helpers do not support
 Go's variadic `any` formatting. Goose does not expose a runtime stack walk, so
 the Go `StackTrace`, `CallerChain`, package name, and function name fields are
-not available in this port.
+not available in this port. `L::Trace(enabled)` uses an explicit flag instead of
+Go's package-global `DEBUG` and prints the call-site file and line. Goose's
+`TimeTrack` and `LogTrack` retain the 100 ms default; use
+`TimeTrackWithMinimum` or `LogTrackWithMinimum` to select a per-call threshold
+in milliseconds.

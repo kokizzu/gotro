@@ -79,10 +79,17 @@ fn main() {
     assert(!L::IsError(false, "ignored"));
     assert(!L::CheckIf(false, "ignored"));
     L::PanicIf(false, "ignored");
+    assert(L::FormatTrace("trace.goose", 17) == " [TRACE] trace.goose:17 ");
+    L::Trace(false, "trace.goose", 17);
+    L::Trace(true, "trace.goose", 17);
     let elapsed_ms = L::TimeTrack(clock_ns() - 1000000, "test");
     assert(elapsed_ms >= 0.0);
     let logged_ms = L::LogTrack(clock_ns() - 1000000, "test");
     assert(logged_ms >= 0.0);
+    let quiet_ms = L::TimeTrackWithMinimum(clock_ns() - 1000000, "quiet", 1000000000.0, "test.goose", 21);
+    assert(quiet_ms > 0.0);
+    let verbose_ms = L::LogTrackWithMinimum(clock_ns() - 1000000, "verbose", -1.0, "test.goose", 22);
+    assert(verbose_ms > 0.0);
 
     print("Gotro Goose L file tests: ok");
 }
