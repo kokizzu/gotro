@@ -532,4 +532,13 @@ func TestCaseConversions(t *testing.T) {
 	if !FirstIsLower("abc") || FirstIsLower("Abc") || FirstIsLower("") {
 		t.Fatalf("FirstIsLower mismatch")
 	}
+	if got := PascalCase("\u00a0hello_world\u00a0"); got != "HelloWorld" {
+		t.Fatalf("PascalCase Unicode space trim mismatch: %q", got)
+	}
+	if got := CamelCase("\u00a0hello_world\u00a0"); got != "helloWorld" {
+		t.Fatalf("CamelCase Unicode space trim mismatch: %q", got)
+	}
+	if got := SnakeCase("\u00a0HelloWorld\u00a0"); got != "hello_world" {
+		t.Fatalf("SnakeCase Unicode space trim mismatch: %q", got)
+	}
 }

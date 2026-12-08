@@ -4426,7 +4426,7 @@ fn HashPassword(password: const u8[:]) -> u8[>..] {
 }
 
 fn PascalCase(value: u8[:]) -> u8[>..] {
-    let input = trim(value);
+    let input = Trim(value);
     var result: u8[>..] = [];
     var capitalize = true;
     for index in input.len {
@@ -4448,7 +4448,7 @@ fn PascalCase(value: u8[:]) -> u8[>..] {
 }
 
 fn CamelCase(value: u8[:]) -> u8[>..] {
-    let input = trim(value);
+    let input = Trim(value);
     var result: u8[>..] = [];
     var capitalize = false;
     for index in input.len {
@@ -4471,7 +4471,7 @@ fn CamelCase(value: u8[:]) -> u8[>..] {
 }
 
 fn SnakeCase(value: u8[:]) -> u8[>..] {
-    let input = trim(value);
+    let input = Trim(value);
     var result: u8[>..] = [];
     for index in input.len {
         var byte = input[index];

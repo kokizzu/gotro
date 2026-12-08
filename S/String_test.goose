@@ -184,6 +184,17 @@ fn main() {
     assert(S::ToTitle("O'BRIEN") == "O'brien");
     assert(S::ToTitle("ÜBER CODE") == "Über Code");
     assert(S::ToTitle("ÜBER CODE") == "Über Code");
+    var unicode_trim_case: u8[>..] = [];
+    push_utf8(unicode_trim_case, 0x00A0);
+    unicode_trim_case.append("hello_world");
+    push_utf8(unicode_trim_case, 0x00A0);
+    assert(S::PascalCase(unicode_trim_case) == "HelloWorld");
+    assert(S::CamelCase(unicode_trim_case) == "helloWorld");
+    var unicode_trim_snake: u8[>..] = [];
+    push_utf8(unicode_trim_snake, 0x00A0);
+    unicode_trim_snake.append("HelloWorld");
+    push_utf8(unicode_trim_snake, 0x00A0);
+    assert(S::SnakeCase(unicode_trim_snake) == "hello_world");
     let password = S::RandomPassword(64);
     assert(password.len == 64);
     for byte in password {
