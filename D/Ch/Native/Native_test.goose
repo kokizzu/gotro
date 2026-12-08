@@ -73,6 +73,9 @@ fn main() {
     var insert_dates32:      i32[>..]         = [-1, 123456];
     var insert_times:        u32[>..]         = [0, 1700000000];
     var insert_ticks:        i64[>..]         = [123456789, -1];
+    var insert_uuids:        const u8[:][>..] = ["\x00\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0A\x0B\x0C\x0D\x0E\x0F", "\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1A\x1B\x1C\x1D\x1E\x1F"];
+    var insert_ipv4s:        u32[>..]         = [0xC0A80102, 0x08080808];
+    var insert_ipv6s:        const u8[:][>..] = ["\x00\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0A\x0B\x0C\x0D\x0E\x0F", "\xF0\xE1\xD2\xC3\xB4\xA5\x96\x87\x78\x69\x5A\x4B\x3C\x2D\x1E\x0F"];
     var insert_columns: Native::ClickHouseNativeInputColumn[>..] = [
         Native::ClickHouseNativeInsertUInt64Column("id", insert_ids),
         Native::ClickHouseNativeInsertStringColumn("name", insert_names),
@@ -90,10 +93,13 @@ fn main() {
         Native::ClickHouseNativeInsertDate32Column("date32", insert_dates32),
         Native::ClickHouseNativeInsertDateTimeColumn("time", insert_times),
         Native::ClickHouseNativeInsertDateTime64Column("time64", insert_ticks, 3),
+        Native::ClickHouseNativeInsertUUIDColumn("uuid", insert_uuids),
+        Native::ClickHouseNativeInsertIPv4Column("ipv4", insert_ipv4s),
+        Native::ClickHouseNativeInsertIPv6Column("ipv6", insert_ipv6s),
     ];
     let insert_block, insert_block_ok = Native::ClickHouseNativeInputBlock(54460, insert_columns);
     var expected_insert_block: u8[>..] = [
-        1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 16, 2,
+        1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 19, 2,
         2, 'i', 'd', 6, 'U', 'I', 'n', 't', '6', '4', 0,
         42, 0, 0, 0, 0, 0, 0, 0, 99, 0, 0, 0, 0, 0, 0, 0,
         4, 'n', 'a', 'm', 'e', 6, 'S', 't', 'r', 'i', 'n', 'g', 0,
@@ -123,6 +129,14 @@ fn main() {
         0x00, 0x00, 0x00, 0x00, 0x00, 0xF1, 0x53, 0x65,
         6, 't', 'i', 'm', 'e', '6', '4', 13, 'D', 'a', 't', 'e', 'T', 'i', 'm', 'e', '6', '4', '(', '3', ')', 0,
         0x15, 0xCD, 0x5B, 0x07, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+        4, 'u', 'u', 'i', 'd', 4, 'U', 'U', 'I', 'D', 0,
+        7, 6, 5, 4, 3, 2, 1, 0, 15, 14, 13, 12, 11, 10, 9, 8,
+        23, 22, 21, 20, 19, 18, 17, 16, 31, 30, 29, 28, 27, 26, 25, 24,
+        4, 'i', 'p', 'v', '4', 4, 'I', 'P', 'v', '4', 0,
+        2, 1, 0xA8, 0xC0, 8, 8, 8, 8,
+        4, 'i', 'p', 'v', '6', 4, 'I', 'P', 'v', '6', 0,
+        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
+        0xF0, 0xE1, 0xD2, 0xC3, 0xB4, 0xA5, 0x96, 0x87, 0x78, 0x69, 0x5A, 0x4B, 0x3C, 0x2D, 0x1E, 0x0F,
     ];
     assert(insert_block_ok && insert_block == expected_insert_block);
     var mismatched_insert_columns: Native::ClickHouseNativeInputColumn[>..] = [
@@ -139,11 +153,28 @@ fn main() {
     ];
     let _, mixed_payload_ok = Native::ClickHouseNativeInputBlock(54460, mixed_payload_columns);
     assert(!mixed_payload_ok);
+    const ipv4_wire: u8[4] = [2, 1, 0xA8, 0xC0];
+    let ipv4_text, ipv4_text_ok = Native::clickhouse_native_ipv4_text(ipv4_wire);
+    assert(ipv4_text_ok && ipv4_text == "192.168.1.2");
+    const ipv6_wire: u8[16] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
+    let ipv6_text, ipv6_text_ok = Native::clickhouse_native_ipv6_text(ipv6_wire);
+    assert(ipv6_text_ok && ipv6_text == "1:203:405:607:809:a0b:c0d:e0f");
     var invalid_scale_columns: Native::ClickHouseNativeInputColumn[>..] = [
         Native::ClickHouseNativeInsertDateTime64Column("invalid", insert_ticks, 10),
     ];
     let _, invalid_scale_ok = Native::ClickHouseNativeInputBlock(54460, invalid_scale_columns);
     assert(!invalid_scale_ok);
+    var invalid_uuid_values: const u8[:][1] = ["short"];
+    var invalid_uuid_columns: Native::ClickHouseNativeInputColumn[1] = [
+        Native::ClickHouseNativeInsertUUIDColumn("invalid", invalid_uuid_values),
+    ];
+    let _, invalid_uuid_ok = Native::ClickHouseNativeInputBlock(54460, invalid_uuid_columns);
+    assert(!invalid_uuid_ok);
+    var invalid_ipv6_columns: Native::ClickHouseNativeInputColumn[1] = [
+        Native::ClickHouseNativeInsertIPv6Column("invalid", invalid_uuid_values),
+    ];
+    let _, invalid_ipv6_ok = Native::ClickHouseNativeInputBlock(54460, invalid_ipv6_columns);
+    assert(!invalid_ipv6_ok);
     var long_distance_lz4_block: u8[>..] = [0xFF, 241];
     for byte_value in 256 { long_distance_lz4_block.push(byte_value as! u8); }
     long_distance_lz4_block.append([0, 1, 0]);
