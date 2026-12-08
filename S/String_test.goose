@@ -92,6 +92,8 @@ fn main() {
     assert(S::RemoveLastN("abcdef", 99) == "");
     assert(S::Mid("abcdef", 2, 3) == "cde");
     assert(S::Mid("abcdef", -2, 3) == "abc");
+    assert(S::Mid("abcdef", 7, 1) == "abcdef");
+    assert(S::Mid("abcdef", 6, 1) == "");
     assert(S::ConcatIfNotEmpty("x", ",") == "x,");
     assert(S::ConcatIfNotEmpty("", ",") == "");
     assert(S::Q("x") == "'x'");

@@ -4197,10 +4197,11 @@ fn RemoveLastN(value: u8[:], count: i64) -> u8[>..] {
 }
 
 fn Mid(value: u8[:], start: i64, count: i64) -> u8[>..] {
+    if value.len < start { return str(value); }
     let left = max(start, 0);
-    if left >= value.len || count < 0 { return []; }
-    let right = min(left + count, value.len);
-    return str(value[left..right]);
+    if count < 0 { return []; }
+    if value.len < left + count { return str(value[left..]); }
+    return str(value[left..left + count]);
 }
 
 fn ConcatIfNotEmpty(value: u8[:], separator: u8[:]) -> u8[>..] {

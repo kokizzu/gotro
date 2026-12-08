@@ -197,6 +197,12 @@ func TestBasicStringHelpers(t *testing.T) {
 	if ToTitle("hello world") != "Hello World" {
 		t.Fatalf("ToTitle mismatch")
 	}
+	if got := Mid("abcdef", 7, 1); got != "abcdef" {
+		t.Fatalf("Mid start-past-end mismatch: %q", got)
+	}
+	if got := Mid("abcdef", 6, 1); got != "" {
+		t.Fatalf("Mid start-at-end mismatch: %q", got)
+	}
 	if ToTitle("hello-world") != "Hello-World" {
 		t.Fatalf("ToTitle word-break mismatch: %q", ToTitle("hello-world"))
 	}
