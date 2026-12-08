@@ -3708,49 +3708,61 @@ fn zt_message(message: u8[:]) -> u8[>..] {
     return Replace(actual_newlines_removed, "\\n", " ");
 }
 
-fn zt_comment(message: u8[:], file_name: const u8[:], line: i64) -> u8[>..] {
+fn zt_comment(message: u8[:], file_name: const u8[:], line: i64, function_name: const u8[:]) -> u8[>..] {
     var result: u8[>..] = [];
     result.append("-- ");
     result.append(file_name);
     result.push(':');
     format_int(result, line);
-    if message.len > 0 {
+    if function_name.len > 0 {
+        result.push(' ');
+        result.append(function_name);
+        result.push('|');
+        result.append(zt_message(message));
+    } else if message.len > 0 {
         result.push(' ');
         result.append(zt_message(message));
     }
     return result;
 }
 
-// ZT makes a SQL trace comment at the source callsite. Goose has compile-time
-// file/line metadata but not Go's runtime function name or variadic arguments.
+// ZT makes a SQL trace comment at the source callsite. A function name may be
+// supplied explicitly because Goose has no runtime function-name metadata.
 fn ZT(
-    message:   const u8[:],
-    file_name: const u8[:] = src_file(),
-    line:      i64         = src_line(),
+    message:       const u8[:],
+    file_name:     const u8[:] = src_file(),
+    line:          i64         = src_line(),
+    function_name: const u8[:] = "",
 ) -> u8[>..] {
-    return zt_comment(message, file_name, line);
+    return zt_comment(message, file_name, line, function_name);
 }
 
 fn ZT(
-    messages:  A::StringList&,
-    file_name: const u8[:] = src_file(),
-    line:      i64         = src_line(),
+    messages:      A::StringList&,
+    file_name:     const u8[:] = src_file(),
+    line:          i64         = src_line(),
+    function_name: const u8[:] = "",
 ) -> u8[>..] {
     var joined: u8[>..] = [];
     for index in A::StringListLen(messages) {
         if index > 0 { joined.push('|'); }
         joined.append(zt_message(A::StringListAt(messages, index)));
     }
-    return zt_comment(joined, file_name, line);
+    return zt_comment(joined, file_name, line, function_name);
 }
 
 // ZT2 includes the compile-time callsite and a trailing newline. Goose cannot
-// walk to Go's second-level runtime caller or include a function name.
+// walk to Go's second-level runtime caller; its optional function name is manual.
 fn ZT2(
-    file_name: const u8[:] = src_file(),
-    line:      i64         = src_line(),
+    file_name:     const u8[:] = src_file(),
+    line:          i64         = src_line(),
+    function_name: const u8[:] = "",
 ) -> u8[>..] {
-    var result = zt_comment("", file_name, line);
+    var result = zt_comment("", file_name, line, "");
+    if function_name.len > 0 {
+        result.push(' ');
+        result.append(function_name);
+    }
     result.push('\n');
     return result;
 }

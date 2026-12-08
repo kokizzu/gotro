@@ -56,9 +56,10 @@ migration CLI.
 
 `S::ZT` accepts a single string or an `A::StringList`, joins list entries with
 `|`, replaces actual and escaped newlines with spaces, and formats the
-compile-time source file and line as a SQL comment. `S::ZT2` adds a trailing
-newline. Goose does not expose Go's runtime function name or stack walk, and
-these typed overloads do not accept Go's variadic `...string` directly.
+compile-time source file and line as a SQL comment. Both helpers accept an
+optional caller-supplied function name; `S::ZT2` adds a trailing newline.
+Goose does not expose Go's runtime function name or stack walk, and these typed
+overloads do not accept Go's variadic `...string` directly.
 
 ### ClickHouse native inserts
 
