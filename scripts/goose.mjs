@@ -1187,10 +1187,10 @@ async function runClickHouseIntegration() {
   ]);
   const emptyBlock = [1, 0, 1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0, 5];
   const emptyClientData = Buffer.from([2, 0, 1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0]);
-  const insertQuery = 'INSERT INTO test (id, name, active, delta, delta32, count32, delta16, count16, delta8, count8, ratio32, ratio64)';
+  const insertQuery = 'INSERT INTO test (id, name, active, delta, delta32, count32, delta16, count16, delta8, count8, ratio32, ratio64, date, date32, time, time64)';
   const insertQueryPacket = nativeQueryRequest(insertQuery);
   const insertRowsPacket = Buffer.from([
-    2, 0, 1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 12, 2,
+    2, 0, 1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 16, 2,
     ...chString('id'), ...chString('UInt64'), 0, 42, 0, 0, 0, 0, 0, 0, 0, 99, 0, 0, 0, 0, 0, 0, 0,
     ...chString('name'), ...chString('String'), 0, ...chString('a'), ...chString('bc'),
     ...chString('active'), ...chString('Bool'), 0, 1, 0,
@@ -1205,9 +1205,14 @@ async function runClickHouseIntegration() {
     ...chString('ratio64'), ...chString('Float64'), 0,
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xF8, 0x3F,
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xD0, 0xBF,
+    ...chString('date'), ...chString('Date'), 0, 0x00, 0x00, 0x20, 0x4E,
+    ...chString('date32'), ...chString('Date32'), 0, 0xFF, 0xFF, 0xFF, 0xFF, 0x40, 0xE2, 0x01, 0x00,
+    ...chString('time'), ...chString('DateTime'), 0, 0x00, 0x00, 0x00, 0x00, 0x00, 0xF1, 0x53, 0x65,
+    ...chString('time64'), ...chString('DateTime64(3)'), 0,
+    0x15, 0xCD, 0x5B, 0x07, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
   ]);
   const insertSamplePacket = Buffer.from([
-    1, 0, 1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 12, 0,
+    1, 0, 1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 16, 0,
     ...chString('id'), ...chString('UInt64'), 0,
     ...chString('name'), ...chString('String'), 0,
     ...chString('active'), ...chString('Bool'), 0,
@@ -1220,6 +1225,10 @@ async function runClickHouseIntegration() {
     ...chString('count8'), ...chString('UInt8'), 0,
     ...chString('ratio32'), ...chString('Float32'), 0,
     ...chString('ratio64'), ...chString('Float64'), 0,
+    ...chString('date'), ...chString('Date'), 0,
+    ...chString('date32'), ...chString('Date32'), 0,
+    ...chString('time'), ...chString('DateTime'), 0,
+    ...chString('time64'), ...chString('DateTime64(3)'), 0,
   ]);
   const handleClickHouseSocket = (socket) => {
     sockets.add(socket);

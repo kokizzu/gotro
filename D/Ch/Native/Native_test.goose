@@ -69,6 +69,10 @@ fn main() {
     var insert_counts8:      u8[>..]          = [0, 255];
     var insert_ratios32:     f32[>..]         = [0.1, -2.5];
     var insert_ratios64:     f64[>..]         = [1.5, -0.25];
+    var insert_dates:        u16[>..]         = [0, 20000];
+    var insert_dates32:      i32[>..]         = [-1, 123456];
+    var insert_times:        u32[>..]         = [0, 1700000000];
+    var insert_ticks:        i64[>..]         = [123456789, -1];
     var insert_columns: Native::ClickHouseNativeInputColumn[>..] = [
         Native::ClickHouseNativeInsertUInt64Column("id", insert_ids),
         Native::ClickHouseNativeInsertStringColumn("name", insert_names),
@@ -82,10 +86,14 @@ fn main() {
         Native::ClickHouseNativeInsertUInt8Column("count8", insert_counts8),
         Native::ClickHouseNativeInsertFloat32Column("ratio32", insert_ratios32),
         Native::ClickHouseNativeInsertFloat64Column("ratio64", insert_ratios64),
+        Native::ClickHouseNativeInsertDateColumn("date", insert_dates),
+        Native::ClickHouseNativeInsertDate32Column("date32", insert_dates32),
+        Native::ClickHouseNativeInsertDateTimeColumn("time", insert_times),
+        Native::ClickHouseNativeInsertDateTime64Column("time64", insert_ticks, 3),
     ];
     let insert_block, insert_block_ok = Native::ClickHouseNativeInputBlock(54460, insert_columns);
     var expected_insert_block: u8[>..] = [
-        1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 12, 2,
+        1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 16, 2,
         2, 'i', 'd', 6, 'U', 'I', 'n', 't', '6', '4', 0,
         42, 0, 0, 0, 0, 0, 0, 0, 99, 0, 0, 0, 0, 0, 0, 0,
         4, 'n', 'a', 'm', 'e', 6, 'S', 't', 'r', 'i', 'n', 'g', 0,
@@ -108,6 +116,13 @@ fn main() {
         7, 'r', 'a', 't', 'i', 'o', '6', '4', 7, 'F', 'l', 'o', 'a', 't', '6', '4', 0,
         0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xF8, 0x3F,
         0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xD0, 0xBF,
+        4, 'd', 'a', 't', 'e', 4, 'D', 'a', 't', 'e', 0, 0x00, 0x00, 0x20, 0x4E,
+        6, 'd', 'a', 't', 'e', '3', '2', 6, 'D', 'a', 't', 'e', '3', '2', 0,
+        0xFF, 0xFF, 0xFF, 0xFF, 0x40, 0xE2, 0x01, 0x00,
+        4, 't', 'i', 'm', 'e', 8, 'D', 'a', 't', 'e', 'T', 'i', 'm', 'e', 0,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0xF1, 0x53, 0x65,
+        6, 't', 'i', 'm', 'e', '6', '4', 13, 'D', 'a', 't', 'e', 'T', 'i', 'm', 'e', '6', '4', '(', '3', ')', 0,
+        0x15, 0xCD, 0x5B, 0x07, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
     ];
     assert(insert_block_ok && insert_block == expected_insert_block);
     var mismatched_insert_columns: Native::ClickHouseNativeInputColumn[>..] = [
@@ -124,6 +139,11 @@ fn main() {
     ];
     let _, mixed_payload_ok = Native::ClickHouseNativeInputBlock(54460, mixed_payload_columns);
     assert(!mixed_payload_ok);
+    var invalid_scale_columns: Native::ClickHouseNativeInputColumn[>..] = [
+        Native::ClickHouseNativeInsertDateTime64Column("invalid", insert_ticks, 10),
+    ];
+    let _, invalid_scale_ok = Native::ClickHouseNativeInputBlock(54460, invalid_scale_columns);
+    assert(!invalid_scale_ok);
     var long_distance_lz4_block: u8[>..] = [0xFF, 241];
     for byte_value in 256 { long_distance_lz4_block.push(byte_value as! u8); }
     long_distance_lz4_block.append([0, 1, 0]);

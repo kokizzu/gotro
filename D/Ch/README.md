@@ -83,8 +83,11 @@ types can also be nullable: set the entry's `is_null` flag and use a
 matching clickhouse-go's native field-dump convention.
 
 Native inserts accept columnar signed and unsigned integers from 8 through 64
-bits, `Float32`, `Float64`, `Bool`, and `String` through the corresponding
-`ClickHouseNativeInsert*Column` constructors.
+bits, `Float32`, `Float64`, `Date`, `Date32`, `DateTime`, `DateTime64`, `Bool`,
+and `String` through the corresponding `ClickHouseNativeInsert*Column`
+constructors. Date values are unsigned or signed days since the Unix epoch;
+DateTime values are UInt32 Unix seconds; DateTime64 values are signed Unix ticks
+at the constructor's declared scale from 0 through 9.
 `ClickHouseNativeInsert` sends a batch using the native ClientQuery and
 ClientData sequence, checks the server's zero-row sample schema against the
 provided column names and types, sends the row block and terminator, then reads
