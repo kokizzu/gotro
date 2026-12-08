@@ -2627,16 +2627,28 @@ fn query_cache_found_key(key: const u8[:]) -> u8[>..] {
     return str(key, ":found");
 }
 
-fn query_cache_get(
-    cache: RamCache::Cache&, bucket: const u8[:], ram_key: const u8[:], expected_kind: i64,
+fn query_cache_ttl_key(bucket: const u8[:], ram_key: const u8[:], result_kind: const u8[:]) -> u8[>..] {
+    var key = query_cache_key(bucket, ram_key);
+    key.append(":ttl:");
+    key.append(result_kind);
+    return key;
+}
+
+fn query_cache_get_key(
+    cache: RamCache::Cache&, key: const u8[:], expected_kind: i64,
 ) -> Dummy::Value, bool, bool {
-    let key = query_cache_key(bucket, ram_key);
     let value = RamCache::GetValue(cache, key);
     let found_value = RamCache::GetValue(cache, query_cache_found_key(key));
     if value.kind != expected_kind || found_value.kind != Dummy::ValueKindBool {
         return Dummy::Value { .. }, false, false;
     }
     return value, found_value.boolean, true;
+}
+
+fn query_cache_get(
+    cache: RamCache::Cache&, bucket: const u8[:], ram_key: const u8[:], expected_kind: i64,
+) -> Dummy::Value, bool, bool {
+    return query_cache_get_key(cache, query_cache_key(bucket, ram_key), expected_kind);
 }
 
 // InvalidateQueryBucket removes the cached results belonging to one query
@@ -2650,7 +2662,7 @@ fn InvalidateQueryBucket(cache: RamCache::Cache&, bucket: const u8[:]) -> i64 {
 
 fn DeleteCachedQuery(cache: RamCache::Cache&, bucket: const u8[:], ram_key: const u8[:]) {
     let key = query_cache_key(bucket, ram_key);
-    // Delete every TTL-bucket copy of this value plus its found marker.
+    // Delete every typed result variant for this key and each found marker.
     RamCache::DeletePrefix(cache, key);
 }
 
@@ -2706,6 +2718,74 @@ fn CQStr(
         let key = query_cache_key(bucket, ram_key);
         RamCache::SetStr(cache, key, value);
         RamCache::SetBool(cache, query_cache_found_key(key), value_found);
+    }
+    return value, value_found, errors;
+}
+
+fn CTQInt(
+    cache:  RamCache::Cache&, adapter: Adapter&, ttl_seconds: i64,
+    bucket: const u8[:], ram_key: const u8[:], sql: const u8[:],
+) -> i64, bool, pg::Error[] {
+    let key = query_cache_ttl_key(bucket, ram_key, "int");
+    if ttl_seconds > 0 {
+        let cached, found, hit = query_cache_get_key(cache, key, Dummy::ValueKindInt);
+        if hit { var errors: pg::Error[] = []; return cached.integer, found, errors; }
+    }
+    let value, value_found, errors = QInt(adapter, sql);
+    if errors.len == 0 && ttl_seconds > 0 {
+        RamCache::SetValueTTL(cache, key, Dummy::Int(value), ttl_seconds);
+        RamCache::SetValueTTL(cache, query_cache_found_key(key), Dummy::Bool(value_found), ttl_seconds);
+    }
+    return value, value_found, errors;
+}
+
+fn CTQFloat(
+    cache:  RamCache::Cache&, adapter: Adapter&, ttl_seconds: i64,
+    bucket: const u8[:], ram_key: const u8[:], sql: const u8[:],
+) -> f64, bool, pg::Error[] {
+    let key = query_cache_ttl_key(bucket, ram_key, "float");
+    if ttl_seconds > 0 {
+        let cached, found, hit = query_cache_get_key(cache, key, Dummy::ValueKindFloat);
+        if hit { var errors: pg::Error[] = []; return cached.float, found, errors; }
+    }
+    let value, value_found, errors = QFloat(adapter, sql);
+    if errors.len == 0 && ttl_seconds > 0 {
+        RamCache::SetValueTTL(cache, key, Dummy::Float(value), ttl_seconds);
+        RamCache::SetValueTTL(cache, query_cache_found_key(key), Dummy::Bool(value_found), ttl_seconds);
+    }
+    return value, value_found, errors;
+}
+
+fn CTQBool(
+    cache:  RamCache::Cache&, adapter: Adapter&, ttl_seconds: i64,
+    bucket: const u8[:], ram_key: const u8[:], sql: const u8[:],
+) -> bool, bool, pg::Error[] {
+    let key = query_cache_ttl_key(bucket, ram_key, "bool");
+    if ttl_seconds > 0 {
+        let cached, found, hit = query_cache_get_key(cache, key, Dummy::ValueKindBool);
+        if hit { var errors: pg::Error[] = []; return cached.boolean, found, errors; }
+    }
+    let value, value_found, errors = QBool(adapter, sql);
+    if errors.len == 0 && ttl_seconds > 0 {
+        RamCache::SetValueTTL(cache, key, Dummy::Bool(value), ttl_seconds);
+        RamCache::SetValueTTL(cache, query_cache_found_key(key), Dummy::Bool(value_found), ttl_seconds);
+    }
+    return value, value_found, errors;
+}
+
+fn CTQStr(
+    cache:  RamCache::Cache&, adapter: Adapter&, ttl_seconds: i64,
+    bucket: const u8[:], ram_key: const u8[:], sql: const u8[:],
+) -> u8[>..], bool, pg::Error[] {
+    let key = query_cache_ttl_key(bucket, ram_key, "string");
+    if ttl_seconds > 0 {
+        let cached, found, hit = query_cache_get_key(cache, key, Dummy::ValueKindString);
+        if hit { var errors: pg::Error[] = []; return str(cached.text), found, errors; }
+    }
+    let value, value_found, errors = QStr(adapter, sql);
+    if errors.len == 0 && ttl_seconds > 0 {
+        RamCache::SetValueTTL(cache, key, Dummy::String(value), ttl_seconds);
+        RamCache::SetValueTTL(cache, query_cache_found_key(key), Dummy::Bool(value_found), ttl_seconds);
     }
     return value, value_found, errors;
 }

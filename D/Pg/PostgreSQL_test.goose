@@ -270,6 +270,42 @@ fn main() {
     assert(!cached_bool && cached_bool_found && cached_bool_errors.len == 0);
     let cached_str, cached_str_found, cached_str_errors = Pg::CQStr(query_cache, adapter, "scores", "str-answer", "SELECT 'cached'::text");
     assert(cached_str == "cached" && cached_str_found && cached_str_errors.len == 0);
+    var custom_int_key = Pg::query_cache_key("custom-ttl", "shared-scalar");
+    custom_int_key.append(":ttl:int");
+    var custom_float_key = Pg::query_cache_key("custom-ttl", "shared-scalar");
+    custom_float_key.append(":ttl:float");
+    var custom_bool_key = Pg::query_cache_key("custom-ttl", "shared-scalar");
+    custom_bool_key.append(":ttl:bool");
+    var custom_str_key = Pg::query_cache_key("custom-ttl", "shared-scalar");
+    custom_str_key.append(":ttl:string");
+    assert(RamCache::SetValueTTL(query_cache, custom_int_key, Dummy::Int(71), 120));
+    assert(RamCache::SetValueTTL(query_cache, Pg::query_cache_found_key(custom_int_key), Dummy::Bool(true), 120));
+    assert(RamCache::SetValueTTL(query_cache, custom_float_key, Dummy::Float(2.75), 120));
+    assert(RamCache::SetValueTTL(query_cache, Pg::query_cache_found_key(custom_float_key), Dummy::Bool(true), 120));
+    assert(RamCache::SetValueTTL(query_cache, custom_bool_key, Dummy::Bool(false), 120));
+    assert(RamCache::SetValueTTL(query_cache, Pg::query_cache_found_key(custom_bool_key), Dummy::Bool(true), 120));
+    assert(RamCache::SetValueTTL(query_cache, custom_str_key, Dummy::String("custom"), 120));
+    assert(RamCache::SetValueTTL(query_cache, Pg::query_cache_found_key(custom_str_key), Dummy::Bool(true), 120));
+    let custom_cached_int, custom_cached_int_found, custom_cached_int_errors = Pg::CTQInt(
+        query_cache, adapter, 120, "custom-ttl", "shared-scalar", "SELECT 0::bigint",
+    );
+    assert(custom_cached_int == 71 && custom_cached_int_found && custom_cached_int_errors.len == 0);
+    let custom_cached_float, custom_cached_float_found, custom_cached_float_errors = Pg::CTQFloat(
+        query_cache, adapter, 120, "custom-ttl", "shared-scalar", "SELECT 0::float8",
+    );
+    assert(custom_cached_float == 2.75 && custom_cached_float_found && custom_cached_float_errors.len == 0);
+    let custom_cached_bool, custom_cached_bool_found, custom_cached_bool_errors = Pg::CTQBool(
+        query_cache, adapter, 120, "custom-ttl", "shared-scalar", "SELECT true",
+    );
+    assert(!custom_cached_bool && custom_cached_bool_found && custom_cached_bool_errors.len == 0);
+    let custom_cached_str, custom_cached_str_found, custom_cached_str_errors = Pg::CTQStr(
+        query_cache, adapter, 120, "custom-ttl", "shared-scalar", "SELECT 'ignored'::text",
+    );
+    assert(custom_cached_str == "custom" && custom_cached_str_found && custom_cached_str_errors.len == 0);
+    let disabled_custom_ttl, disabled_custom_ttl_found, disabled_custom_ttl_errors = Pg::CTQInt(
+        query_cache, adapter, 0, "custom-ttl", "shared-scalar", "SELECT 1::bigint",
+    );
+    assert(!disabled_custom_ttl_found && disabled_custom_ttl_errors.len > 0);
     let cached_int_array, cached_int_array_valid, cached_int_array_errors = Pg::CQIntArr(query_cache, adapter, "scores", "shared-array", "SELECT 1::bigint");
     assert(cached_int_array_valid && cached_int_array_errors.len == 0);
     assert(cached_int_array.len == 3 && cached_int_array[0] == 1 && cached_int_array[1] == -2 && cached_int_array[2] == 3);
