@@ -52,6 +52,14 @@ migration CLI.
 | `X` | Statically typed scalar conversions and JSON output | Go's `any` type inspection, reflection, and arbitrary container conversions are not ported. |
 | `Z` | `TemplateChain` construction from strings or files, cached marker offsets for `#{key}`, `/*!key*/`, `[/*key*/]`, and `{/*key*/}`, explicit reload, and auto-refresh based on file modification time; rendering from homogeneous scalar dictionaries or mixed `TemplateValue` dictionaries, including stateless file rendering | The cache is stored in one growable byte buffer and updated in place. Auto-refresh stats on each render but reads and reparses only when the mtime changes. `TemplateValue` supports null, string, signed/unsigned integer, float, and boolean values and renders supported scalars through `X::ToS`. `ValueString` borrows its input bytes, which must remain alive through rendering. Arbitrary custom Go `any` types remain unsupported. |
 
+### ClickHouse native inserts
+
+`ClickHouseNativeInsert` supports typed scalar columns and `Array(Int64)`,
+`Array(String)`, `Array(UInt64)`, and `Array(Bool)`. Array rows may be ragged
+or empty; numeric and boolean arrays use cumulative 64-bit offsets, while
+string arrays encode each value with ClickHouse's length prefix. Exact native
+packet tests cover these encodings, including `UInt64` maximum values.
+
 ### Z auto-refresh benchmark
 
 On 2026-12-08, `make benchmark-z-template` compared the same 32-marker fixture

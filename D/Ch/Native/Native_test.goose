@@ -288,6 +288,21 @@ fn main() {
         4, 0, 0, 0, 0, 0, 0, 0,
     ];
     assert(uint64_array_ok && uint64_array_block == expected_uint64_array_block);
+    var first_bool_array:   bool[>..]          = [true, false];
+    var empty_bool_array:   bool[>..]          = [];
+    var last_bool_array:    bool[>..]          = [true];
+    var insert_bool_arrays: const bool[:][>..] = [first_bool_array, empty_bool_array, last_bool_array];
+    var bool_array_columns: Native::ClickHouseNativeInputColumn[1] = [
+        Native::ClickHouseNativeInsertArrayBoolColumn("flags", insert_bool_arrays),
+    ];
+    let bool_array_block, bool_array_ok = Native::ClickHouseNativeInputBlock(54460, bool_array_columns);
+    var expected_bool_array_block: u8[>..] = [
+        1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 1, 3,
+        5, 'f', 'l', 'a', 'g', 's', 11, 'A', 'r', 'r', 'a', 'y', '(', 'B', 'o', 'o', 'l', ')', 0,
+        2, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0,
+        1, 0, 1,
+    ];
+    assert(bool_array_ok && bool_array_block == expected_bool_array_block);
     var long_distance_lz4_block: u8[>..] = [0xFF, 241];
     for byte_value in 256 { long_distance_lz4_block.push(byte_value as! u8); }
     long_distance_lz4_block.append([0, 1, 0]);
