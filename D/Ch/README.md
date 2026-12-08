@@ -82,9 +82,9 @@ types can also be nullable: set the entry's `is_null` flag and use a
 `Map(String, Nullable(T))` placeholder. Map values use ClickHouse expressions
 matching clickhouse-go's native field-dump convention.
 
-Native inserts accept columnar `Int64`, `UInt64`, `Bool`, and `String` values
-through `ClickHouseNativeInsertInt64Column`, `ClickHouseNativeInsertUInt64Column`,
-`ClickHouseNativeInsertBoolColumn`, and `ClickHouseNativeInsertStringColumn`.
+Native inserts accept columnar `Int64`, `UInt64`, `Int32`, `UInt32`, `Bool`,
+and `String` values through the corresponding `ClickHouseNativeInsert*Column`
+constructors.
 `ClickHouseNativeInsert` sends a batch using the native ClientQuery and
 ClientData sequence, checks the server's zero-row sample schema against the
 provided column names and types, sends the row block and terminator, then reads

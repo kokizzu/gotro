@@ -454,18 +454,22 @@ fn main() {
     let exec_error = Native::ClickHouseNativeExec(client, "CREATE TABLE test (id UInt64) ENGINE = Memory");
     assert(exec_error.code == 0);
 
-    var insert_ids:    u64[>..]         = [42, 99];
-    var insert_names:  const u8[:][>..] = ["a", "bc"];
-    var insert_active: bool[>..]        = [true, false];
-    var insert_deltas: i64[>..]         = [-5, 123];
+    var insert_ids:          u64[>..]         = [42, 99];
+    var insert_names:        const u8[:][>..] = ["a", "bc"];
+    var insert_active:       bool[>..]        = [true, false];
+    var insert_deltas:       i64[>..]         = [-5, 123];
+    var insert_small_deltas: i32[>..]         = [-5, 123];
+    var insert_counts:       u32[>..]         = [70000, 4294967295];
     var insert_columns: Native::ClickHouseNativeInputColumn[>..] = [
         Native::ClickHouseNativeInsertUInt64Column("id", insert_ids),
         Native::ClickHouseNativeInsertStringColumn("name", insert_names),
         Native::ClickHouseNativeInsertBoolColumn("active", insert_active),
         Native::ClickHouseNativeInsertInt64Column("delta", insert_deltas),
+        Native::ClickHouseNativeInsertInt32Column("delta32", insert_small_deltas),
+        Native::ClickHouseNativeInsertUInt32Column("count32", insert_counts),
     ];
     let insert_error = Native::ClickHouseNativeInsert(
-        client, "INSERT INTO test (id, name, active, delta)", insert_columns,
+        client, "INSERT INTO test (id, name, active, delta, delta32, count32)", insert_columns,
     );
     if insert_error.code != 0 {
         L::Print(insert_error.call);
