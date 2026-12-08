@@ -94,11 +94,6 @@ fn Init(cache: Cache&, ttl_seconds: i64, size_mb: i64) -> bool {
     return InitBytes(cache, ttl_seconds, size_mb * 1048576);
 }
 
-fn storage_key(cache: Cache&, key: const u8[:], now: i64) -> u8[>..] {
-    if cache.ttl_seconds < 2 { return str(key); }
-    return str(key, "|", now / cache.ttl_seconds);
-}
-
 fn key_hash(key: const u8[:]) -> u64 {
     var hash = CacheHashOffset;
     for byte in key {
@@ -310,25 +305,24 @@ fn store(cache: Cache&, key: const u8[:], value: const Dummy::Value, now: i64) -
     if cache.ttl_seconds <= 0 || value.kind == Dummy::ValueKindMissing { return false; }
     if now > 9223372036854775807 - cache.ttl_seconds { return false; }
     expire_oldest_if_needed(cache, now);
-    let full_key = storage_key(cache, key, now);
-    if full_key.len > 65535 { return false; }
-    let hash = key_hash(full_key);
-    var index = find(cache, full_key);
+    if key.len > 65535 { return false; }
+    let hash = key_hash(key);
+    var index = find(cache, key);
     let is_new = index < 0;
     if is_new {
-        let cost = full_key.len + CacheEntryOverhead;
+        let cost = key.len + CacheEntryOverhead;
         if !make_room(cache, cost) { return false; }
         if cache.free_count > 0 {
             cache.free_count -= 1;
             index = cache.free_indices[cache.free_count];
             cache.key_offsets[index] = cache.key_bytes.len;
-            cache.key_lengths[index] = full_key.len;
+            cache.key_lengths[index] = key.len;
             cache.value_offsets[index] = cache.value_bytes.len;
             cache.value_lengths[index] = 0;
         } else {
             index = cache.kinds.len;
             cache.key_offsets.push(cache.key_bytes.len);
-            cache.key_lengths.push(full_key.len);
+            cache.key_lengths.push(key.len);
             cache.value_offsets.push(cache.value_bytes.len);
             cache.value_lengths.push(0);
             cache.kinds.push(Dummy::ValueKindMissing);
@@ -340,8 +334,8 @@ fn store(cache: Cache&, key: const u8[:], value: const Dummy::Value, now: i64) -
             cache.write_order.push(0);
             cache.entry_costs.push(0);
         }
-        cache.key_bytes.append(full_key);
-        cache.live_key_bytes += full_key.len;
+        cache.key_bytes.append(key);
+        cache.live_key_bytes += key.len;
         cache.key_hashes[index] = hash;
         cache.entry_costs[index] = cost;
         cache.used_bytes += cost;
@@ -403,10 +397,8 @@ fn SetJson(cache: Cache&, key: const u8[:], value: const u8[:]) {
     SetJsonChecked(cache, key, value);
 }
 
-fn GetValue(cache: Cache&, key: const u8[:]) -> Dummy::Value {
-    let now = now_seconds();
-    let full_key = storage_key(cache, key, now);
-    let index = find(cache, full_key);
+fn get_value_at(cache: Cache&, key: const u8[:], now: i64) -> Dummy::Value {
+    let index = find(cache, key);
     if index < 0 { return Dummy::Value { .. }; }
     if cache.expires_at[index] <= now {
         clear_slot(cache, index);
@@ -420,6 +412,10 @@ fn GetValue(cache: Cache&, key: const u8[:]) -> Dummy::Value {
         kind:    cache.kinds[index], integer: cache.integers[index], float: cache.floats[index],
         boolean: cache.booleans[index], text: text,
     };
+}
+
+fn GetValue(cache: Cache&, key: const u8[:]) -> Dummy::Value {
+    return get_value_at(cache, key, now_seconds());
 }
 
 fn Get(cache: Cache&, key: const u8[:]) -> Dummy::Value {
@@ -486,9 +482,7 @@ fn GetJson(cache: Cache&, key: const u8[:]) -> u8[>..] {
 }
 
 fn Delete(cache: Cache&, key: const u8[:]) {
-    let now = now_seconds();
-    let full_key = storage_key(cache, key, now);
-    let index = find(cache, full_key);
+    let index = find(cache, key);
     if index >= 0 { clear_slot(cache, index); }
 }
 

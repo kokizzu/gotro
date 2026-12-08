@@ -7,6 +7,10 @@ import RamCache from ".";
 fn main() {
     var cache = RamCache::Cache { .. };
     assert(RamCache::Init(cache, 60, 1));
+    assert(RamCache::store(cache, "boundary", Dummy::Int(59), 59));
+    let boundary_hit = RamCache::get_value_at(cache, "boundary", 61);
+    assert(boundary_hit.kind == Dummy::ValueKindInt && boundary_hit.integer == 59);
+    assert(RamCache::get_value_at(cache, "boundary", 119).kind == Dummy::ValueKindMissing);
 
     RamCache::SetStr(cache, "name", "Ada");
     assert(RamCache::GetStr(cache, "name") == "Ada");
