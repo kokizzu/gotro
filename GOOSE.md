@@ -466,6 +466,11 @@ remain separately available in the returned error list.
 PostgreSQL text values separated by tabs, including a trailing tab per row.
 NULL cells become empty fields, and driver errors are returned alongside any
 header or rows already collected.
+`Pg::QFirstStrArr` is the typed text projection of Go's `QFirstArray`; it
+returns the first row in an owned `A::StringList`, with separate found, row
+validity, and query-error results. NULL fields become empty strings and mark
+the row invalid. Dynamic Go helpers that return `[]any` or `map[string]any`
+remain Go-only; `Pg::Query` is the typed callback path for those result shapes.
 `Pg::QJsonIntArr` reads a JSON array from the first column of the first row and
 applies Go's `X.ToI` conversions to its scalar members. It returns copied
 integer values, a validity flag, and driver errors; missing rows, NULL, and

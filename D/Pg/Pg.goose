@@ -762,6 +762,49 @@ fn QTsv(adapter: Adapter&, header: const u8[:], sql: const u8[:], params: const 
     return output, errors;
 }
 
+fn append_first_text_row(values: A::StringList&, row: pg::Row, valid: bool&) {
+    let field_count = FieldCount(row);
+    if field_count == 0 { valid = false; }
+    for index in field_count {
+        if IsNull(row, index) {
+            A::StringListPush(values, "");
+            valid = false;
+        } else {
+            A::StringListPush(values, Text(row, index));
+        }
+    }
+}
+
+// QFirstStrArr is the statically typed text projection of Go's QFirstArray.
+// It collects the first row into an owned A::StringList. NULL fields become
+// empty strings and set row_valid to false; found distinguishes no row from an
+// empty row result. Query errors are returned separately.
+fn QFirstStrArr(adapter: Adapter&, sql: const u8[:]) -> A::StringList, bool, bool, pg::Error[] {
+    var values = A::NewStringList();
+    var found = false;
+    var row_valid = true;
+    let _, errors = Query(adapter, sql) { row =>
+        if !found {
+            found = true;
+            append_first_text_row(values, row, row_valid);
+        }
+    };
+    return values, found, row_valid && errors.len == 0, errors;
+}
+
+fn QFirstStrArr(adapter: Adapter&, sql: const u8[:], params: const pg::Params&) -> A::StringList, bool, bool, pg::Error[] {
+    var values = A::NewStringList();
+    var found = false;
+    var row_valid = true;
+    let _, errors = Query(adapter, sql, params) { row =>
+        if !found {
+            found = true;
+            append_first_text_row(values, row, row_valid);
+        }
+    };
+    return values, found, row_valid && errors.len == 0, errors;
+}
+
 // QInt reads the first column of the first row as a signed 64-bit integer.
 // It reports whether a non-NULL, valid value was present and returns driver
 // errors explicitly instead of panicking like the Go convenience wrapper.

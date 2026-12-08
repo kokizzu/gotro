@@ -271,6 +271,41 @@ fn main() {
     );
     assert(empty_tsv_errors.len == 0 && empty_tsv == "header\n");
 
+    let first_text_row, first_text_row_found, first_text_row_valid, first_text_row_errors = Pg::QFirstStrArr(
+        adapter,
+        "SELECT 17::bigint AS integer_value, 'seventeen'::text AS text_value",
+    );
+    assert(first_text_row_errors.len == 0 && first_text_row_found && first_text_row_valid);
+    assert(A::StringListLen(first_text_row) == 2);
+    assert(A::StringListAt(first_text_row, 0) == "17" && A::StringListAt(first_text_row, 1) == "seventeen");
+
+    var first_text_row_params = pg::Params { .. };
+    pg::param(first_text_row_params, "seventy three");
+    pg::param(first_text_row_params, 73);
+    let bound_first_text_row, bound_first_text_row_found, bound_first_text_row_valid, bound_first_text_row_errors = Pg::QFirstStrArr(
+        adapter,
+        "SELECT $1::text AS text_value, $2::bigint AS integer_value",
+        first_text_row_params,
+    );
+    assert(bound_first_text_row_errors.len == 0 && bound_first_text_row_found && bound_first_text_row_valid);
+    assert(A::StringListLen(bound_first_text_row) == 2);
+    assert(A::StringListAt(bound_first_text_row, 0) == "seventy three" && A::StringListAt(bound_first_text_row, 1) == "73");
+
+    let null_text_row, null_text_row_found, null_text_row_valid, null_text_row_errors = Pg::QFirstStrArr(
+        adapter,
+        "SELECT NULL::text AS first_value, 'one'::text AS second_value",
+    );
+    assert(null_text_row_errors.len == 0 && null_text_row_found && !null_text_row_valid);
+    assert(A::StringListLen(null_text_row) == 2);
+    assert(A::StringListAt(null_text_row, 0) == "" && A::StringListAt(null_text_row, 1) == "one");
+
+    let missing_text_row, missing_text_row_found, missing_text_row_valid, missing_text_row_errors = Pg::QFirstStrArr(
+        adapter,
+        "SELECT 'first'::text AS first_value, 'second'::text AS second_value WHERE FALSE",
+    );
+    assert(missing_text_row_errors.len == 0 && !missing_text_row_found && missing_text_row_valid);
+    assert(A::StringListLen(missing_text_row) == 0);
+
     var insert_scores = dictionary<const u8[:], i64> {};
     insert_scores.insert("score", 42);
     let inserted_score_id, inserted_score_ok, inserted_score_errors = Pg::InsertReturningId(adapter, "scores", insert_scores);
