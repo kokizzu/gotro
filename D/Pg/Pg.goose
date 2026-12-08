@@ -2772,3 +2772,51 @@ fn CQStrStrMap(
     }
     return values, valid, errors;
 }
+
+fn JsonIntStrMapText(
+    text: const u8[:], text_storage: u8[>..]&,
+) -> dictionary<i64, const u8[:]>, bool {
+    var values = dictionary<i64, const u8[:]> {};
+    var tree = S::JsonTree { .. };
+    if !S::JsonParseTree(tree, text) { return values, false; }
+    let root = S::JsonTreeRoot(tree);
+    if S::JsonTreeKind(root) != S::JSON_KIND_OBJECT { return values, false; }
+    var valid = true;
+    S::JsonTreeEach(root) { child =>
+        let key_text = S::JsonTreeKey(child);
+        if str(X::ToI(key_text)) != key_text { valid = false; }
+        let _, string_value = S::JsonTreeAsString(child);
+        if !string_value { valid = false; }
+    };
+    if !valid { return values, false; }
+    S::JsonTreeEach(root) { child =>
+        let key = X::ToI(S::JsonTreeKey(child));
+        let text_value, _ = S::JsonTreeAsString(child);
+        let value_start = text_storage.len;
+        text_storage.append(text_value);
+        values.insert(key, text_storage[value_start..]);
+    };
+    return values, true;
+}
+
+fn CQIntStrMap(
+    cache:        RamCache::Cache&, adapter: Adapter&, bucket: const u8[:], ram_key: const u8[:], sql: const u8[:],
+    text_storage: u8[>..]&,
+) -> dictionary<i64, const u8[:]>, bool, pg::Error[] {
+    var key = query_cache_key(bucket, ram_key);
+    key.append(":int-string-map");
+    let cached = RamCache::GetValue(cache, key);
+    let valid_value = RamCache::GetValue(cache, query_cache_found_key(key));
+    if cached.kind == Dummy::ValueKindJson && valid_value.kind == Dummy::ValueKindBool {
+        var json_text = str(cached.text);
+        let values, valid_json = JsonIntStrMapText(json_text, text_storage);
+        if valid_json { var errors: pg::Error[] = []; return values, valid_value.boolean, errors; }
+        RamCache::DeletePrefix(cache, key);
+    }
+    let values, valid, errors = QIntStrMap(adapter, sql, text_storage);
+    if errors.len == 0 {
+        RamCache::SetJsonChecked(cache, key, M::ToJson(values));
+        RamCache::SetBool(cache, query_cache_found_key(key), valid);
+    }
+    return values, valid, errors;
+}

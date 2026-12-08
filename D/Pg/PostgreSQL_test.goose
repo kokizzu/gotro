@@ -257,6 +257,11 @@ fn main() {
     let query_cache_str_map_found_key = Pg::query_cache_found_key(query_cache_str_map_key);
     assert(RamCache::SetJsonChecked(query_cache, query_cache_str_map_key, "{\"alpha\":\"one\",\"beta\":\"two\"}"));
     assert(RamCache::SetBool(query_cache, query_cache_str_map_found_key, true));
+    var query_cache_int_map_key = Pg::query_cache_key("scores", "shared-array");
+    query_cache_int_map_key.append(":int-string-map");
+    let query_cache_int_map_found_key = Pg::query_cache_found_key(query_cache_int_map_key);
+    assert(RamCache::SetJsonChecked(query_cache, query_cache_int_map_key, "{\"-7\":\"negative\",\"0\":\"zero\",\"9\":\"nine\"}"));
+    assert(RamCache::SetBool(query_cache, query_cache_int_map_found_key, true));
     let cached_int, cached_int_found, cached_int_errors = Pg::CQInt(query_cache, adapter, "scores", "answer", "SELECT 42::bigint");
     assert(cached_int == 42 && cached_int_found && cached_int_errors.len == 0);
     let cached_float, cached_float_found, cached_float_errors = Pg::CQFloat(query_cache, adapter, "scores", "float-answer", "SELECT 1.25::float8");
@@ -278,6 +283,13 @@ fn main() {
     );
     assert(cached_str_map_valid && cached_str_map_errors.len == 0 && cached_str_map_storage.len > 0);
     assert(M::GetOr(cached_str_map, "alpha", "") == "one" && M::GetOr(cached_str_map, "beta", "") == "two");
+    var cached_int_map_storage: u8[>..] = [];
+    let cached_int_map, cached_int_map_valid, cached_int_map_errors = Pg::CQIntStrMap(
+        query_cache, adapter, "scores", "shared-array", "SELECT 7::bigint, 'seven'::text", cached_int_map_storage,
+    );
+    assert(cached_int_map_valid && cached_int_map_errors.len == 0 && cached_int_map_storage.len > 0);
+    assert(M::GetOr(cached_int_map, -7, "") == "negative" && M::GetOr(cached_int_map, 0, "") == "zero");
+    assert(M::GetOr(cached_int_map, 9, "") == "nine");
     Pg::DeleteCachedQuery(query_cache, "scores", "shared-array");
     assert(RamCache::GetValue(query_cache, query_cache_int_array_key).kind == Dummy::ValueKindMissing);
     assert(RamCache::GetValue(query_cache, query_cache_int_array_found_key).kind == Dummy::ValueKindMissing);
@@ -285,12 +297,16 @@ fn main() {
     assert(RamCache::GetValue(query_cache, query_cache_str_array_found_key).kind == Dummy::ValueKindMissing);
     assert(RamCache::GetValue(query_cache, query_cache_str_map_key).kind == Dummy::ValueKindMissing);
     assert(RamCache::GetValue(query_cache, query_cache_str_map_found_key).kind == Dummy::ValueKindMissing);
+    assert(RamCache::GetValue(query_cache, query_cache_int_map_key).kind == Dummy::ValueKindMissing);
+    assert(RamCache::GetValue(query_cache, query_cache_int_map_found_key).kind == Dummy::ValueKindMissing);
     assert(RamCache::SetJsonChecked(query_cache, query_cache_int_array_key, "[1,-2,3]"));
     assert(RamCache::SetBool(query_cache, query_cache_int_array_found_key, true));
     assert(RamCache::SetJsonChecked(query_cache, query_cache_str_array_key, "[\"alpha\",\"beta\"]"));
     assert(RamCache::SetBool(query_cache, query_cache_str_array_found_key, true));
     assert(RamCache::SetJsonChecked(query_cache, query_cache_str_map_key, "{\"alpha\":\"one\",\"beta\":\"two\"}"));
     assert(RamCache::SetBool(query_cache, query_cache_str_map_found_key, true));
+    assert(RamCache::SetJsonChecked(query_cache, query_cache_int_map_key, "{\"-7\":\"negative\",\"0\":\"zero\",\"9\":\"nine\"}"));
+    assert(RamCache::SetBool(query_cache, query_cache_int_map_found_key, true));
     Pg::DeleteCachedQuery(query_cache, "scores", "answer");
     assert(RamCache::GetValue(query_cache, query_cache_key).kind == Dummy::ValueKindMissing);
     assert(RamCache::GetValue(query_cache, query_cache_found_key).kind == Dummy::ValueKindMissing);
@@ -300,6 +316,7 @@ fn main() {
     assert(RamCache::GetValue(query_cache, query_cache_int_array_key).kind == Dummy::ValueKindJson);
     assert(RamCache::GetValue(query_cache, query_cache_str_array_key).kind == Dummy::ValueKindJson);
     assert(RamCache::GetValue(query_cache, query_cache_str_map_key).kind == Dummy::ValueKindJson);
+    assert(RamCache::GetValue(query_cache, query_cache_int_map_key).kind == Dummy::ValueKindJson);
     let deleted_int, deleted_int_found, deleted_int_errors = Pg::CQInt(query_cache, adapter, "scores", "answer", "SELECT 42::bigint");
     assert(!deleted_int_found && deleted_int_errors.len > 0);
     assert(RamCache::GetValue(query_cache, query_cache_key).kind == Dummy::ValueKindMissing);
@@ -307,7 +324,7 @@ fn main() {
     assert(RamCache::SetInt(query_cache, query_cache_key, 42));
     assert(RamCache::SetBool(query_cache, query_cache_found_key, true));
     let invalidated_count = Pg::InvalidateQueryBucket(query_cache, "scores");
-    assert(invalidated_count == 14);
+    assert(invalidated_count == 16);
     assert(RamCache::GetValue(query_cache, query_cache_key).kind == Dummy::ValueKindMissing);
     assert(RamCache::GetValue(query_cache, query_cache_found_key).kind == Dummy::ValueKindMissing);
     assert(RamCache::GetValue(query_cache, query_cache_float_key).kind == Dummy::ValueKindMissing);
@@ -322,6 +339,8 @@ fn main() {
     assert(RamCache::GetValue(query_cache, query_cache_str_array_found_key).kind == Dummy::ValueKindMissing);
     assert(RamCache::GetValue(query_cache, query_cache_str_map_key).kind == Dummy::ValueKindMissing);
     assert(RamCache::GetValue(query_cache, query_cache_str_map_found_key).kind == Dummy::ValueKindMissing);
+    assert(RamCache::GetValue(query_cache, query_cache_int_map_key).kind == Dummy::ValueKindMissing);
+    assert(RamCache::GetValue(query_cache, query_cache_int_map_found_key).kind == Dummy::ValueKindMissing);
     let invalidated_int, invalidated_int_found, invalidated_int_errors = Pg::CQInt(query_cache, adapter, "scores", "answer", "SELECT 42::bigint");
     assert(!invalidated_int_found && invalidated_int_errors.len > 0);
 

@@ -591,6 +591,20 @@ fn main() {
     );
     assert(cached_string_array_after_map_errors.len == 0 && cached_string_array_after_map_ok && A::StringListLen(cached_string_array_after_map) == 2);
     assert(A::StringListAt(cached_string_array_after_map, 0) == "alpha" && A::StringListAt(cached_string_array_after_map, 1) == "beta");
+    var cached_int_text_map_storage: u8[>..] = [];
+    let cached_int_text_map, cached_int_text_map_ok, cached_int_text_map_errors = Pg::CQIntStrMap(
+        query_cache, adapter, "integration-array-scores", "shared-arrays",
+        "SELECT key_value, value FROM int_text_map_samples ORDER BY position", cached_int_text_map_storage,
+    );
+    assert(cached_int_text_map_errors.len == 0 && cached_int_text_map_ok && cached_int_text_map_storage.len > 0);
+    assert(M::GetOr(cached_int_text_map, 7, "") == "last");
+    var cached_int_text_map_hit_storage: u8[>..] = [];
+    let cached_int_text_map_hit, cached_int_text_map_hit_ok, cached_int_text_map_hit_errors = Pg::CQIntStrMap(
+        query_cache, adapter, "integration-array-scores", "shared-arrays",
+        "SELECT 99::bigint, 'ignored'::text", cached_int_text_map_hit_storage,
+    );
+    assert(cached_int_text_map_hit_errors.len == 0 && cached_int_text_map_hit_ok && cached_int_text_map_hit_storage.len > 0);
+    assert(M::GetOr(cached_int_text_map_hit, 7, "") == "last");
     var bound_text_text_map_storage: u8[>..] = [];
     let bound_text_text_map, bound_text_text_map_ok, bound_text_text_map_errors = Pg::QStrStrMap(adapter, "SELECT $1::text AS first_value, $2::text AS second_value", tuple_str_str_params, bound_text_text_map_storage);
     assert(bound_text_text_map_errors.len == 0 && bound_text_text_map_ok && M::GetOr(bound_text_text_map, "alpha", "") == "beta");
