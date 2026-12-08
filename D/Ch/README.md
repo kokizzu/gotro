@@ -64,9 +64,9 @@ emitted as JSON `null`. Map keys (`K`) may be `String`,
 keys are emitted as JSON object strings and UUID keys use canonical lowercase
 text. Non-finite floats are rejected because JSON has no NaN or
 infinity values. Decimal array elements and map values are emitted as exact
-decimal JSON numbers with their declared scale. Nested arrays through 32
+decimal JSON numbers with their declared scale. Nested arrays through 64
 dimensions are supported when the innermost elements use a supported scalar
-type, including arrays used as map values. Arrays deeper than 32 dimensions,
+type, including arrays used as map values. Arrays deeper than 64 dimensions,
 Array(Tuple(...)) columns, and tuple nesting beyond one nested level are not
 supported yet. Map values may be nested Maps or Tuples with supported fields;
 tuple map fields support scalar map values. Map values that are tuples are

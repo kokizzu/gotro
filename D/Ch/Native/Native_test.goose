@@ -602,14 +602,14 @@ fn main() {
     let nested_4d_nullable_array_kind, nested_4d_nullable_array_width = Native::clickhouse_native_cell_layout("Array(Array(Array(Array(Nullable(Int32)))))");
     let nested_5d_array_kind, nested_5d_array_width = Native::clickhouse_native_cell_layout("Array(Array(Array(Array(Array(Int32)))))");
     var maximum_depth_type: u8[>..] = [];
-    for _ in 32 { maximum_depth_type.append("Array("); }
+    for _ in 64 { maximum_depth_type.append("Array("); }
     maximum_depth_type.append("Int32");
-    for _ in 32 { maximum_depth_type.push(')'); }
+    for _ in 64 { maximum_depth_type.push(')'); }
     let maximum_depth_array_kind, maximum_depth_array_width = Native::clickhouse_native_cell_layout(maximum_depth_type);
     var over_maximum_depth_type: u8[>..] = [];
-    for _ in 33 { over_maximum_depth_type.append("Array("); }
+    for _ in 65 { over_maximum_depth_type.append("Array("); }
     over_maximum_depth_type.append("Int32");
-    for _ in 33 { over_maximum_depth_type.push(')'); }
+    for _ in 65 { over_maximum_depth_type.push(')'); }
     let over_maximum_depth_array_kind, over_maximum_depth_array_width = Native::clickhouse_native_cell_layout(over_maximum_depth_type);
     let nullable_string_array_kind, nullable_string_array_width = Native::clickhouse_native_cell_layout("Array(Nullable(String))");
     let float32_array_kind, float32_array_width = Native::clickhouse_native_cell_layout("Array(Float32)");
@@ -674,6 +674,24 @@ fn main() {
     assert(nested_5d_array_kind == Native::ClickHouseNativeCellJson && nested_5d_array_width == 0);
     assert(maximum_depth_array_kind == Native::ClickHouseNativeCellJson && maximum_depth_array_width == 0);
     assert(over_maximum_depth_array_kind == 0 && over_maximum_depth_array_width == 0);
+    var maximum_depth_offsets: u64[>..] = [];
+    var maximum_depth_starts:  i64[64]  = [0; 64];
+    for level in 64 {
+        maximum_depth_offsets.push(1);
+        maximum_depth_starts[level] = level;
+    }
+    var maximum_leaf_offset: i64[1]  = [0];
+    var maximum_leaf_length: i64[1]  = [2];
+    var maximum_depth_json:  u8[>..] = [];
+    let maximum_depth_json_ok = Native::clickhouse_native_append_deep_array_json(
+        maximum_depth_json, maximum_depth_offsets, maximum_depth_starts, 64, 0, 0, 1, false, [],
+        "17", maximum_leaf_offset, maximum_leaf_length,
+    );
+    var maximum_depth_expected: u8[>..] = [];
+    for _ in 64 { maximum_depth_expected.push('['); }
+    maximum_depth_expected.append("17");
+    for _ in 64 { maximum_depth_expected.push(']'); }
+    assert(maximum_depth_json_ok && maximum_depth_json == maximum_depth_expected);
     assert(nullable_string_array_kind == Native::ClickHouseNativeCellJson && nullable_string_array_width == 0);
     assert(float32_array_kind == Native::ClickHouseNativeCellJson && float32_array_width == 0);
     assert(float64_array_kind == Native::ClickHouseNativeCellJson && float64_array_width == 0);

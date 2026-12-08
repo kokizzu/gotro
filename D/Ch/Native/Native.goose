@@ -101,7 +101,7 @@ const ClickHouseNativeDateTime64TypeNames: const u8[:][10] = [
 ];
 const ClickHouseNativeMaxResultCells:                u64                                 = 10000000;
 const ClickHouseNativeMaxResultText:                 u64                                 = 67108864;
-const ClickHouseNativeMaxArrayDepth:                 i64                                 = 32;
+const ClickHouseNativeMaxArrayDepth:                 i64                                 = 64;
 const ClickHouseNativeSettingFlagImportant:          u64                                 = 1;
 const ClickHouseNativeSettingFlagCustom:             u64                                 = 2;
 const ClickHouseNativeParameterKindString:           u8                                  = 0;
