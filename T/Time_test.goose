@@ -215,7 +215,8 @@ fn main() {
     assert(T::Weekday(0) == 4);
     assert(T::Weekday(86400) == 5);
     assert(T::Weekday(-86400) == 3);
-    assert(T::Weekday() == T::Weekday(T::Epoch()));
+    let local_epoch, local_epoch_ok = T::UnixAtLocal(T::Epoch());
+    assert(local_epoch_ok && T::Weekday() == T::Weekday(local_epoch));
     assert(T::YearDay(1709164800) == 60);
     assert(T::IsValidTimeRange(10, 20, 10) == false);
     assert(T::IsValidTimeRange(10, 20, 15));
