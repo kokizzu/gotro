@@ -52,6 +52,15 @@ func TestMsgpToMap(t *testing.T) {
 	assert.Equal(t, fmt.Sprint(map0), fmt.Sprint(map1))
 }
 
+func TestStringMapDecodersAcceptNullRoots(t *testing.T) {
+	if got := JsonToStrStrMap(" \n null\t"); got != nil {
+		t.Fatalf("JSON null map should decode as nil: %#v", got)
+	}
+	if got := MsgpToStrStrMap([]byte{0xC0}); got != nil {
+		t.Fatalf("MessagePack nil map should decode as nil: %#v", got)
+	}
+}
+
 func TestMsgpToStrStrMap(t *testing.T) {
 	map0 := map[string]string{"a": "1", "b": "2"}
 	msgpStr, _ := msgpack.Marshal(map0)

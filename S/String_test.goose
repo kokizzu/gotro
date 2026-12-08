@@ -373,6 +373,8 @@ fn main() {
     let empty_json_map, empty_json_map_ok = S::JsonAsStrStrMap("{}", string_map_storage);
     let empty_json_key = empty_json_map.get("any");
     assert(empty_json_map_ok && !empty_json_key);
+    let null_json_map, null_json_map_ok = S::JsonAsStrStrMap(" \n null\t", string_map_storage);
+    assert(null_json_map_ok && !M::Has(null_json_map, "any"));
     let _, wrong_json_map_value_ok = S::JsonAsStrStrMap("{\"good\":\"yes\",\"bad\":1}", string_map_storage);
     assert(!wrong_json_map_value_ok);
     let _, wrong_json_map_root_ok = S::JsonAsStrStrMap("[\"not an object\"]", string_map_storage);
@@ -436,6 +438,9 @@ fn main() {
     let encoded_msgpack_map = M::StringMapToMsgp(string_map);
     let decoded_msgpack_map, decoded_msgpack_map_ok = S::MsgpAsStrStrMap(encoded_msgpack_map, string_map_storage);
     assert(decoded_msgpack_map_ok);
+    let nil_msgpack_map: u8[1] = [0xC0];
+    let decoded_nil_msgpack_map, decoded_nil_msgpack_map_ok = S::MsgpAsStrStrMap(nil_msgpack_map, string_map_storage);
+    assert(decoded_nil_msgpack_map_ok && !M::Has(decoded_nil_msgpack_map, "any"));
     let msgpack_quote = decoded_msgpack_map.get("quote\"");
     let msgpack_unicode = decoded_msgpack_map.get("unicode");
     assert(msgpack_quote && msgpack_unicode);

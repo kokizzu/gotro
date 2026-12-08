@@ -2674,6 +2674,7 @@ fn JsonAsStrArr(text: u8[:]) -> A::StringList, bool {
 
 fn JsonAsStrStrMap(text: u8[:], backing: u8[>..]&) -> dictionary<const u8[:], const u8[:]>, bool {
     var result = dictionary<const u8[:], const u8[:]> {};
+    if json_is_null_text(text) { return result, true; }
     var reader = json::reader(text);
     var scratch: u8[>..] = [];
     json::each_member(reader) { key =>
@@ -3066,6 +3067,9 @@ fn MsgpAsStrArr(text: u8[:]) -> A::StringList, bool {
 }
 
 fn MsgpAsStrStrMap(text: u8[:], backing: u8[>..]&) -> dictionary<const u8[:], const u8[:]>, bool {
+    if text.len == 1 && text[0] == 0xC0 {
+        return dictionary<const u8[:], const u8[:]> {}, true;
+    }
     let count, start, header_ok = msgp_map_header(text);
     if !header_ok || count > (text.len - start) / 2 {
         return dictionary<const u8[:], const u8[:]> {}, false;
