@@ -148,6 +148,7 @@ const ClickHouseNativeParameterKindDecimalMap:       u8                         
 const ClickHouseNativeParameterKindNullableMap:      u8                                  = 36;
 const ClickHouseNativeParameterKindDateMap:          u8                                  = 37;
 const ClickHouseNativeParameterKindDate32Map:        u8                                  = 38;
+const ClickHouseNativeParameterKindUUIDMap:          u8                                  = 39;
 const ClickHouseNativeEmptyInt64Values:              i64[0]                              = [];
 const ClickHouseNativeEmptyInt64ArrayValues:         const i64[:][0]                     = [];
 const ClickHouseNativeEmptyUInt64ArrayValues:        const u64[:][0]                     = [];
@@ -204,6 +205,14 @@ struct ClickHouseNativeDateTimeMapEntry {
 }
 
 struct ClickHouseNativeMapEntry {
+    key:     const u8[:],
+    value:   const u8[:],
+    is_null: bool = false,
+}
+
+// UUID map values use the canonical/network-order 16 bytes accepted by the
+// UUID insert constructors. Set is_null and use Nullable(UUID) for SQL NULL.
+struct ClickHouseNativeUUIDMapEntry {
     key:     const u8[:],
     value:   const u8[:],
     is_null: bool = false,
@@ -275,7 +284,8 @@ struct ClickHouseNativeUInt16MapEntry {
     is_null: bool = false,
 }
 
-const ClickHouseNativeEmptyMapEntries: ClickHouseNativeMapEntry[0] = [];
+const ClickHouseNativeEmptyMapEntries:     ClickHouseNativeMapEntry[0]     = [];
+const ClickHouseNativeEmptyUUIDMapEntries: ClickHouseNativeUUIDMapEntry[0] = [];
 
 struct ClickHouseNativeDecimalMapEntry {
     key:     const u8[:],
@@ -336,6 +346,7 @@ struct ClickHouseNativeParameter {
     const uint16_map_entries:   const ClickHouseNativeUInt16MapEntry[:]   = ClickHouseNativeEmptyUInt16MapEntries,
     const float32_map_entries:  const ClickHouseNativeFloat32MapEntry[:]  = ClickHouseNativeEmptyFloat32MapEntries,
     const datetime_map_entries: const ClickHouseNativeDateTimeMapEntry[:] = ClickHouseNativeEmptyDateTimeMapEntries,
+    const uuid_map_entries:     const ClickHouseNativeUUIDMapEntry[:]     = ClickHouseNativeEmptyUUIDMapEntries,
     datetime_map_scale: u8 = 0,
     const datetime_values: const ClickHouseNativeDateTimeValue[:] = ClickHouseNativeEmptyDateTimeValues,
 }
@@ -738,6 +749,17 @@ fn ClickHouseNativeParameterDate32Map(
     };
 }
 
+// ClickHouseNativeParameterUUIDMap formats Map(String, UUID). Each non-null
+// value must be exactly 16 bytes in canonical/network order and is emitted as
+// toUUID('...'). Set is_null and use Nullable(UUID) for SQL NULL entries.
+fn ClickHouseNativeParameterUUIDMap(
+    key: const u8[:], entries: const ClickHouseNativeUUIDMapEntry[:],
+) -> ClickHouseNativeParameter {
+    return ClickHouseNativeParameter {
+        key: key, kind: ClickHouseNativeParameterKindUUIDMap, uuid_map_entries: entries,
+    };
+}
+
 // clickhouse_native_float_text follows fmt.Sprint's general-format exponent
 // thresholds after F::ToS provides the shortest decimal digits.
 fn clickhouse_native_float_text(value: f64) -> u8[>..] {
@@ -952,6 +974,19 @@ fn clickhouse_native_decimal_text_valid(value: const u8[:]) -> bool {
         && integer_digits + fractional_digits <= 76;
 }
 
+fn clickhouse_native_uuid_parameter_text(value: const u8[:]) -> u8[>..], bool {
+    if value.len != 16 { return [], false; }
+    let hex = "0123456789abcdef";
+    var text: u8[>..] = [];
+    for index in 16 {
+        if index == 4 || index == 6 || index == 8 || index == 10 { text.push('-'); }
+        let byte = value[index];
+        text.push(hex[(byte >> 4) as! i64]);
+        text.push(hex[(byte & 0x0f) as! i64]);
+    }
+    return text, true;
+}
+
 fn clickhouse_native_parameter_text(parameter: ClickHouseNativeParameter) -> u8[>..], bool {
     var output: u8[>..] = [];
     if parameter.kind == ClickHouseNativeParameterKindString { output.append(parameter.value); }
@@ -1081,6 +1116,24 @@ fn clickhouse_native_parameter_text(parameter: ClickHouseNativeParameter) -> u8[
             output.append(", ");
             if entry.is_null { output.append("NULL"); }
             else { clickhouse_native_append_parameter_string(output, entry.value); }
+        }
+        output.push(')');
+    } else if parameter.kind == ClickHouseNativeParameterKindUUIDMap {
+        output.append("map(");
+        for index in parameter.uuid_map_entries.len {
+            if index > 0 { output.append(", "); }
+            let entry = parameter.uuid_map_entries[index];
+            clickhouse_native_append_parameter_string(output, entry.key);
+            output.append(", ");
+            if entry.is_null {
+                output.append("NULL");
+            } else {
+                let uuid, uuid_ok = clickhouse_native_uuid_parameter_text(entry.value);
+                if !uuid_ok { return [], false; }
+                output.append("toUUID(");
+                clickhouse_native_append_parameter_string(output, uuid);
+                output.push(')');
+            }
         }
         output.push(')');
     } else if parameter.kind == ClickHouseNativeParameterKindNullableMap {

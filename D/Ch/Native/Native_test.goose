@@ -1355,6 +1355,22 @@ fn main() {
     let map_parameter = Native::ClickHouseNativeParameterStringMap("mapping", map_entries);
     let map_text, map_ok = Native::clickhouse_native_parameter_text(map_parameter);
     assert(map_ok && map_text == "map('first', 'one', 'O\\'Neil', 'C:\\\\temp')");
+    var uuid_map_entries: Native::ClickHouseNativeUUIDMapEntry[>..] = [
+        Native::ClickHouseNativeUUIDMapEntry {
+            key: "first", value: "\x00\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0A\x0B\x0C\x0D\x0E\x0F",
+        },
+        Native::ClickHouseNativeUUIDMapEntry { key: "missing", value: "", is_null: true },
+    ];
+    let uuid_map_parameter = Native::ClickHouseNativeParameterUUIDMap("uuid_mapping", uuid_map_entries);
+    let uuid_map_text, uuid_map_ok = Native::clickhouse_native_parameter_text(uuid_map_parameter);
+    assert(uuid_map_ok && uuid_map_text == "map('first', toUUID('00010203-0405-0607-0809-0a0b0c0d0e0f'), 'missing', NULL)");
+    var invalid_uuid_map_entries: Native::ClickHouseNativeUUIDMapEntry[>..] = [
+        Native::ClickHouseNativeUUIDMapEntry { key: "invalid", value: "short" },
+    ];
+    let _, invalid_uuid_map_ok = Native::clickhouse_native_parameter_text(
+        Native::ClickHouseNativeParameterUUIDMap("invalid", invalid_uuid_map_entries),
+    );
+    assert(!invalid_uuid_map_ok);
     var nullable_string_map_entries: Native::ClickHouseNativeMapEntry[>..] = [];
     nullable_string_map_entries.push(Native::ClickHouseNativeMapEntry {
         key: "missing", is_null: true, value: "",
