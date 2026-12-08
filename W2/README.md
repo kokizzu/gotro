@@ -157,8 +157,11 @@ is not rebuilt for each field. `RequestFieldString`, `RequestFieldInt`,
 `StructField` descriptor and select its `json`, `form`, and `query` tag names,
 including numeric JSON values tagged with `,string`. `RequestField*` and
 `RequestModel*` readers require JSON strings when that option is present and
-JSON primitives otherwise; query and form values remain textual. These
-helpers bind individual scalar fields. `RequestFieldStringChecked` returns a
+JSON primitives otherwise; query and form values remain textual. For
+`RequestInput*`, a present non-null JSON value with the wrong shape or type
+fails conversion instead of falling back to a query value; missing and `null`
+JSON fields still allow query fallback. These helpers bind individual scalar
+fields. `RequestFieldStringChecked` returns a
 success flag for string fields, and `RequestFieldPresent` distinguishes a
 missing optional field from a present malformed value. JSON `null` is a no-op
 for scalar fields, matching Go's JSON decoder; when a query value exists, a

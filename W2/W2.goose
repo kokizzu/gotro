@@ -605,10 +605,13 @@ fn RequestInputString(req: const http::Request&, input: ParsedRequestInput&, nam
 fn RequestInputInt(req: const http::Request&, input: ParsedRequestInput&, name: const u8[:]) -> i64, bool {
     if input.json_body && input.json_valid {
         let value = request_json_scalar_member(input.json_nodes[0], name);
-        let number, number_ok = json::as_i64(value);
-        if number_ok { return number, true; }
-        let text, string_ok = json::as_string(value);
-        if string_ok { return S::AsI(text); }
+        if value && !request_json_value_is_null(value) {
+            let number, number_ok = json::as_i64(value);
+            if number_ok { return number, true; }
+            let text, string_ok = json::as_string(value);
+            if string_ok { return S::AsI(text); }
+            return 0, false;
+        }
     }
     return S::AsI(RequestInputString(req, input, name));
 }
@@ -616,10 +619,16 @@ fn RequestInputInt(req: const http::Request&, input: ParsedRequestInput&, name: 
 fn RequestInputUint(req: const http::Request&, input: ParsedRequestInput&, name: const u8[:]) -> u64, bool {
     if input.json_body && input.json_valid {
         let value = request_json_scalar_member(input.json_nodes[0], name);
-        let number, number_ok = json::as_i64(value);
-        if number_ok && number >= 0 { return number as! u64, true; }
-        let text, string_ok = json::as_string(value);
-        if string_ok { return parse_uint(text, 10); }
+        if value && !request_json_value_is_null(value) {
+            let number, number_ok = json::as_i64(value);
+            if number_ok {
+                if number < 0 { return 0, false; }
+                return number as! u64, true;
+            }
+            let text, string_ok = json::as_string(value);
+            if string_ok { return parse_uint(text, 10); }
+            return 0, false;
+        }
     }
     let text = RequestInputString(req, input, name);
     return parse_uint(text, 10);
@@ -628,10 +637,13 @@ fn RequestInputUint(req: const http::Request&, input: ParsedRequestInput&, name:
 fn RequestInputFloat(req: const http::Request&, input: ParsedRequestInput&, name: const u8[:]) -> f64, bool {
     if input.json_body && input.json_valid {
         let value = request_json_scalar_member(input.json_nodes[0], name);
-        let number, number_ok = json::as_f64(value);
-        if number_ok { return number, true; }
-        let text, string_ok = json::as_string(value);
-        if string_ok { return S::AsF(text); }
+        if value && !request_json_value_is_null(value) {
+            let number, number_ok = json::as_f64(value);
+            if number_ok { return number, true; }
+            let text, string_ok = json::as_string(value);
+            if string_ok { return S::AsF(text); }
+            return 0.0, false;
+        }
     }
     return S::AsF(RequestInputString(req, input, name));
 }
@@ -647,10 +659,13 @@ fn parse_bool_value(value: const u8[:]) -> bool, bool {
 fn RequestInputBool(req: const http::Request&, input: ParsedRequestInput&, name: const u8[:]) -> bool, bool {
     if input.json_body && input.json_valid {
         let value = request_json_scalar_member(input.json_nodes[0], name);
-        let parsed, parsed_ok = json::as_bool(value);
-        if parsed_ok { return parsed, true; }
-        let text, string_ok = json::as_string(value);
-        if string_ok { return parse_bool_value(text); }
+        if value && !request_json_value_is_null(value) {
+            let parsed, parsed_ok = json::as_bool(value);
+            if parsed_ok { return parsed, true; }
+            let text, string_ok = json::as_string(value);
+            if string_ok { return parse_bool_value(text); }
+            return false, false;
+        }
     }
     return parse_bool_value(RequestInputString(req, input, name));
 }

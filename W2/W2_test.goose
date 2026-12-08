@@ -258,6 +258,11 @@ fn main() {
     let json_enabled, json_enabled_ok = W2::RequestInputBool(body_req, json_body, "enabled");
     let json_user_id, json_user_id_ok = W2::RequestInputUint(body_req, json_body, "userId");
     let query_fallback, query_fallback_ok = W2::RequestInputInt(body_req, json_body, "fallbackCount");
+    let object_count, object_count_ok = W2::RequestInputInt(body_req, "{\"count\":{\"nested\":1}}", "count");
+    let array_enabled, array_enabled_ok = W2::RequestInputBool(body_req, "{\"enabled\":[]}", "enabled");
+    let object_ratio, object_ratio_ok = W2::RequestInputFloat(body_req, "{\"ratio\":{}}", "ratio");
+    let negative_uint, negative_uint_ok = W2::RequestInputUint(body_req, "{\"count\":-1}", "count");
+    assert(!object_count_ok && !array_enabled_ok && !object_ratio_ok && !negative_uint_ok);
     var parsed_input = W2::ParsedRequestInput { .. };
     assert(W2::ParseRequestInput(body_req, json_body, parsed_input));
     let parsed_count, parsed_count_ok = W2::RequestInputInt(body_req, parsed_input, "count");
