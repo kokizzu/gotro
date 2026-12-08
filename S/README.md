@@ -45,6 +45,23 @@ The Go `As*` functions return `ok` for malformed input; `To*` helpers ignore
 decode errors and return the zero value. Goose tree functions consistently
 return a success flag, so callers should check it before reading the tree.
 
+#### Goose password and AES compatibility
+
+`SCrypto::EncryptAESMsgpack` and `SCrypto::DecryptAESMsgpack` use the same
+legacy AES-CTR, MessagePack, and base62 envelope as Go's `EncryptAES` and
+`DecryptAES`. The Goose encryptor takes an already-encoded MessagePack value;
+build it with the `MsgpAppend*` functions. Decryption returns the decoded
+MessagePack bytes and a success flag rather than populating a Go-style `any`
+destination. This legacy envelope is not authenticated, so it does not detect
+all ciphertext changes.
+
+`HashPassword` matches Go's SHA-256 plus standard base64 output.
+`EncryptPassword` uses the same bcrypt default cost as Go. `CheckPassword`
+returns `bool`; Go returns a bcrypt error, so Goose does not distinguish a
+password mismatch from a malformed hash. `RandomPassword` keeps Go's alphabet
+and uniform character distribution but uses OS entropy instead of Go's
+`math/rand/v2`; generated passwords are not sequence-compatible.
+
 ```go
 const MaxStrLenCB63 = 11
 ```
