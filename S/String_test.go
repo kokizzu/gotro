@@ -175,6 +175,21 @@ func TestBasicStringHelpers(t *testing.T) {
 	if ToTitle("hello world") != "Hello World" {
 		t.Fatalf("ToTitle mismatch")
 	}
+	if ToTitle("hello-world") != "Hello-World" {
+		t.Fatalf("ToTitle word-break mismatch: %q", ToTitle("hello-world"))
+	}
+	if ToTitle("123ABC") != "123Abc" {
+		t.Fatalf("ToTitle leading-number mismatch: %q", ToTitle("123ABC"))
+	}
+	if ToTitle("hello—world") != "Hello—World" {
+		t.Fatalf("ToTitle Unicode word-break mismatch: %q", ToTitle("hello—world"))
+	}
+	if ToTitle("HELLO.WORLD") != "Hello.world" {
+		t.Fatalf("ToTitle mid-letter mismatch: %q", ToTitle("HELLO.WORLD"))
+	}
+	if ToTitle("O'BRIEN") != "O'brien" {
+		t.Fatalf("ToTitle apostrophe mismatch: %q", ToTitle("O'BRIEN"))
+	}
 	if ToTitle("ÜBER CODE") != "Über Code" {
 		t.Fatalf("ToTitle Unicode case mismatch")
 	}

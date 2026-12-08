@@ -159,6 +159,11 @@ fn main() {
     assert(S::FirstIsLower("goose") && !S::FirstIsLower("Goose"));
     assert(S::ToTitle("disa dasi") == "Disa Dasi");
     assert(S::ToTitle("HELLO, WORLD!") == "Hello, World!");
+    assert(S::ToTitle("hello-world") == "Hello-World");
+    assert(S::ToTitle("123ABC") == "123Abc");
+    assert(S::ToTitle("hello—world") == "Hello—World");
+    assert(S::ToTitle("HELLO.WORLD") == "Hello.world");
+    assert(S::ToTitle("O'BRIEN") == "O'brien");
     assert(S::ToTitle("ÜBER CODE") == "Über Code");
     assert(S::ToTitle("ÜBER CODE") == "Über Code");
     let password = S::RandomPassword(64);

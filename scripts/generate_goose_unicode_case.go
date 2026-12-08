@@ -23,11 +23,25 @@ type digitRange struct {
 	first, last int
 }
 
+type titleBreakRange struct {
+	first, last int
+}
+
 func main() {
 	ranges := make([]caseRange, 0, 800)
 	titles := make([]titleRange, 0, 8)
 	digits := make([]digitRange, 0, 80)
+	titleBreaks := make([]titleBreakRange, 0, 400)
 	for codepoint := 0; codepoint <= utf8.MaxRune; codepoint++ {
+		if isTitleWordBreak(rune(codepoint)) {
+			last := len(titleBreaks) - 1
+			if last >= 0 && titleBreaks[last].last+1 == codepoint {
+				titleBreaks[last].last = codepoint
+			} else {
+				titleBreaks = append(titleBreaks, titleBreakRange{first: codepoint, last: codepoint})
+			}
+		}
+
 		if unicode.IsDigit(rune(codepoint)) {
 			last := len(digits) - 1
 			if last >= 0 && digits[last].last+1 == codepoint {
@@ -86,6 +100,12 @@ func main() {
 		fmt.Fprintf(&table, "    %d, %d, %d, %d,\n", item.first, item.last, item.lowerDelta, item.upperDelta)
 	}
 	table.WriteString("];\n")
+	fmt.Fprintf(&table, "\n// Go %s Unicode title word-break data (Unicode %s).\nlet UNICODE_TITLE_BREAK_RANGES: i64[%d] = [\n",
+		runtime.Version(), unicode.Version, len(titleBreaks)*2)
+	for _, item := range titleBreaks {
+		fmt.Fprintf(&table, "    %d, %d,\n", item.first, item.last)
+	}
+	table.WriteString("];\n")
 	fmt.Fprintf(&table, "\n// Go %s Unicode titlecase exceptions (Unicode %s).\nlet UNICODE_TITLE_RANGES: i64[%d] = [\n",
 		runtime.Version(), unicode.Version, len(titles)*3)
 	for _, item := range titles {
@@ -127,6 +147,21 @@ func main() {
 	}
 	fmt.Printf("Updated %s with %d Unicode case ranges, %d titlecase exceptions, and %d digit ranges using Go %s (Unicode %s)\n",
 		outputPath, len(ranges), len(titles), len(digits), runtime.Version(), unicode.Version)
+}
+
+func isTitleWordBreak(codepoint rune) bool {
+	if unicode.Is(unicode.Pc, codepoint) {
+		return false
+	}
+	switch codepoint {
+	case '\'', '.', ':', 0x00B7, 0x0387, 0x05F3, 0x05F4, 0x2019, 0x2027,
+		0xFE13, 0xFE52, 0xFE55, 0xFF07, 0xFF0E, 0xFF1A:
+		return false
+	}
+	if unicode.In(codepoint, unicode.Han, unicode.Hiragana, unicode.Katakana) {
+		return true
+	}
+	return unicode.IsControl(codepoint) || unicode.IsPunct(codepoint) || unicode.IsSymbol(codepoint)
 }
 
 func fatal(err error) {
