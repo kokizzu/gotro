@@ -18,6 +18,15 @@ import M from "../../M";
 import RamCache from "../RamCache";
 import os;
 
+fn seed_query_cache_json_ttl(
+    cache: RamCache::Cache&, key: const u8[:], json_text: const u8[:], found: bool, ttl_seconds: i64,
+) {
+    let value, valid_json = Dummy::Json(json_text);
+    assert(valid_json);
+    assert(RamCache::SetValueTTL(cache, key, copy(value), ttl_seconds));
+    assert(RamCache::SetValueTTL(cache, Pg::query_cache_found_key(key), Dummy::Bool(found), ttl_seconds));
+}
+
 fn main() {
     let base_table_sql = Pg::CreateBaseTableStatements("sample_records", "");
     assert(A::StringListLen(base_table_sql) == 2);
@@ -306,6 +315,37 @@ fn main() {
         query_cache, adapter, 0, "custom-ttl", "shared-scalar", "SELECT 1::bigint",
     );
     assert(!disabled_custom_ttl_found && disabled_custom_ttl_errors.len > 0);
+    let custom_int_array_key = Pg::query_cache_ttl_key("custom-ttl", "shared-collections", "int-array");
+    seed_query_cache_json_ttl(query_cache, custom_int_array_key, "[1,-2,3]", true, 120);
+    let custom_int_array, custom_int_array_valid, custom_int_array_errors = Pg::CTQIntArr(
+        query_cache, adapter, 120, "custom-ttl", "shared-collections", "SELECT 0::bigint",
+    );
+    assert(custom_int_array_valid && custom_int_array_errors.len == 0 && custom_int_array.len == 3);
+    assert(custom_int_array[0] == 1 && custom_int_array[1] == -2 && custom_int_array[2] == 3);
+    let custom_str_array_key = Pg::query_cache_ttl_key("custom-ttl", "shared-collections", "string-array");
+    seed_query_cache_json_ttl(query_cache, custom_str_array_key, "[\"alpha\",\"beta\"]", true, 120);
+    let custom_str_array, custom_str_array_valid, custom_str_array_errors = Pg::CTQStrArr(
+        query_cache, adapter, 120, "custom-ttl", "shared-collections", "SELECT 'ignored'::text",
+    );
+    assert(custom_str_array_valid && custom_str_array_errors.len == 0 && A::StringListLen(custom_str_array) == 2);
+    assert(A::StringListAt(custom_str_array, 0) == "alpha" && A::StringListAt(custom_str_array, 1) == "beta");
+    let custom_str_map_key = Pg::query_cache_ttl_key("custom-ttl", "shared-collections", "string-string-map");
+    seed_query_cache_json_ttl(query_cache, custom_str_map_key, "{\"alpha\":\"one\"}", true, 120);
+    var custom_str_map_storage: u8[>..] = [];
+    let custom_str_map, custom_str_map_valid, custom_str_map_errors = Pg::CTQStrStrMap(
+        query_cache, adapter, 120, "custom-ttl", "shared-collections", "SELECT 'ignored'::text, 'query'::text",
+        custom_str_map_storage,
+    );
+    assert(custom_str_map_valid && custom_str_map_errors.len == 0 && M::GetOr(custom_str_map, "alpha", "") == "one");
+    let custom_int_map_key = Pg::query_cache_ttl_key("custom-ttl", "shared-collections", "int-string-map");
+    seed_query_cache_json_ttl(query_cache, custom_int_map_key, "{\"-7\":\"negative\",\"9\":\"nine\"}", true, 120);
+    var custom_int_map_storage: u8[>..] = [];
+    let custom_int_map, custom_int_map_valid, custom_int_map_errors = Pg::CTQIntStrMap(
+        query_cache, adapter, 120, "custom-ttl", "shared-collections", "SELECT 0::bigint, 'ignored'::text",
+        custom_int_map_storage,
+    );
+    assert(custom_int_map_valid && custom_int_map_errors.len == 0);
+    assert(M::GetOr(custom_int_map, -7, "") == "negative" && M::GetOr(custom_int_map, 9, "") == "nine");
     let cached_int_array, cached_int_array_valid, cached_int_array_errors = Pg::CQIntArr(query_cache, adapter, "scores", "shared-array", "SELECT 1::bigint");
     assert(cached_int_array_valid && cached_int_array_errors.len == 0);
     assert(cached_int_array.len == 3 && cached_int_array[0] == 1 && cached_int_array[1] == -2 && cached_int_array[2] == 3);

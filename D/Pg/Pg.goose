@@ -2634,6 +2634,19 @@ fn query_cache_ttl_key(bucket: const u8[:], ram_key: const u8[:], result_kind: c
     return key;
 }
 
+fn query_cache_set_json_ttl(
+    cache: RamCache::Cache&, key: const u8[:], json_text: const u8[:], found: bool, ttl_seconds: i64,
+) -> bool {
+    if ttl_seconds <= 0 { return false; }
+    let value, valid_json = Dummy::Json(json_text);
+    if !valid_json { return false; }
+    let value_set = RamCache::SetValueTTL(cache, key, copy(value), ttl_seconds);
+    let found_set = RamCache::SetValueTTL(
+        cache, query_cache_found_key(key), Dummy::Bool(found), ttl_seconds,
+    );
+    return value_set && found_set;
+}
+
 fn query_cache_get_key(
     cache: RamCache::Cache&, key: const u8[:], expected_kind: i64,
 ) -> Dummy::Value, bool, bool {
@@ -2897,6 +2910,88 @@ fn CQIntStrMap(
     if errors.len == 0 {
         RamCache::SetJsonChecked(cache, key, M::ToJson(values));
         RamCache::SetBool(cache, query_cache_found_key(key), valid);
+    }
+    return values, valid, errors;
+}
+
+fn CTQIntArr(
+    cache:  RamCache::Cache&, adapter: Adapter&, ttl_seconds: i64,
+    bucket: const u8[:], ram_key: const u8[:], sql: const u8[:],
+) -> i64[>..], bool, pg::Error[] {
+    let key = query_cache_ttl_key(bucket, ram_key, "int-array");
+    if ttl_seconds > 0 {
+        let cached, found, hit = query_cache_get_key(cache, key, Dummy::ValueKindJson);
+        if hit {
+            let values, valid_json = JsonIntArrayText(cached.text);
+            if valid_json { var errors: pg::Error[] = []; return values, found, errors; }
+            RamCache::DeletePrefix(cache, key);
+        }
+    }
+    let values, valid, errors = QIntArr(adapter, sql);
+    if errors.len == 0 && ttl_seconds > 0 {
+        query_cache_set_json_ttl(cache, key, A::ToJson(values), valid, ttl_seconds);
+    }
+    return values, valid, errors;
+}
+
+fn CTQStrArr(
+    cache:  RamCache::Cache&, adapter: Adapter&, ttl_seconds: i64,
+    bucket: const u8[:], ram_key: const u8[:], sql: const u8[:],
+) -> A::StringList, bool, pg::Error[] {
+    let key = query_cache_ttl_key(bucket, ram_key, "string-array");
+    if ttl_seconds > 0 {
+        let cached, found, hit = query_cache_get_key(cache, key, Dummy::ValueKindJson);
+        if hit {
+            var json_text = str(cached.text);
+            let values, valid_json = S::JsonAsStrArr(json_text);
+            if valid_json { var errors: pg::Error[] = []; return values, found, errors; }
+            RamCache::DeletePrefix(cache, key);
+        }
+    }
+    let values, valid, errors = QStrArr(adapter, sql);
+    if errors.len == 0 && ttl_seconds > 0 {
+        query_cache_set_json_ttl(cache, key, A::ToJson(values), valid, ttl_seconds);
+    }
+    return values, valid, errors;
+}
+
+fn CTQStrStrMap(
+    cache:  RamCache::Cache&, adapter: Adapter&, ttl_seconds: i64,
+    bucket: const u8[:], ram_key: const u8[:], sql: const u8[:], text_storage: u8[>..]&,
+) -> dictionary<const u8[:], const u8[:]>, bool, pg::Error[] {
+    let key = query_cache_ttl_key(bucket, ram_key, "string-string-map");
+    if ttl_seconds > 0 {
+        let cached, found, hit = query_cache_get_key(cache, key, Dummy::ValueKindJson);
+        if hit {
+            var json_text = str(cached.text);
+            let values, valid_json = S::JsonAsStrStrMap(json_text, text_storage);
+            if valid_json { var errors: pg::Error[] = []; return values, found, errors; }
+            RamCache::DeletePrefix(cache, key);
+        }
+    }
+    let values, valid, errors = QStrStrMap(adapter, sql, text_storage);
+    if errors.len == 0 && ttl_seconds > 0 {
+        query_cache_set_json_ttl(cache, key, M::ToJson(values), valid, ttl_seconds);
+    }
+    return values, valid, errors;
+}
+
+fn CTQIntStrMap(
+    cache:  RamCache::Cache&, adapter: Adapter&, ttl_seconds: i64,
+    bucket: const u8[:], ram_key: const u8[:], sql: const u8[:], text_storage: u8[>..]&,
+) -> dictionary<i64, const u8[:]>, bool, pg::Error[] {
+    let key = query_cache_ttl_key(bucket, ram_key, "int-string-map");
+    if ttl_seconds > 0 {
+        let cached, found, hit = query_cache_get_key(cache, key, Dummy::ValueKindJson);
+        if hit {
+            let values, valid_json = JsonIntStrMapText(cached.text, text_storage);
+            if valid_json { var errors: pg::Error[] = []; return values, found, errors; }
+            RamCache::DeletePrefix(cache, key);
+        }
+    }
+    let values, valid, errors = QIntStrMap(adapter, sql, text_storage);
+    if errors.len == 0 && ttl_seconds > 0 {
+        query_cache_set_json_ttl(cache, key, M::ToJson(values), valid, ttl_seconds);
     }
     return values, valid, errors;
 }

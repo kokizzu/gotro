@@ -613,6 +613,20 @@ fn main() {
         query_cache, adapter, 120, "integration-custom-ttl", "answer", "SELECT 99::bigint",
     );
     assert(custom_ttl_query_hit_errors.len == 0 && custom_ttl_query_hit_ok && custom_ttl_query_hit == 42);
+    var custom_ttl_int_map_storage: u8[>..] = [];
+    let custom_ttl_int_map, custom_ttl_int_map_ok, custom_ttl_int_map_errors = Pg::CTQIntStrMap(
+        query_cache, adapter, 120, "integration-custom-ttl", "integer-map",
+        "SELECT key_value, value FROM int_text_map_samples ORDER BY position", custom_ttl_int_map_storage,
+    );
+    assert(custom_ttl_int_map_errors.len == 0 && custom_ttl_int_map_ok && custom_ttl_int_map_storage.len > 0);
+    assert(M::GetOr(custom_ttl_int_map, 7, "") == "last");
+    var custom_ttl_int_map_hit_storage: u8[>..] = [];
+    let custom_ttl_int_map_hit, custom_ttl_int_map_hit_ok, custom_ttl_int_map_hit_errors = Pg::CTQIntStrMap(
+        query_cache, adapter, 120, "integration-custom-ttl", "integer-map",
+        "SELECT 99::bigint, 'ignored'::text", custom_ttl_int_map_hit_storage,
+    );
+    assert(custom_ttl_int_map_hit_errors.len == 0 && custom_ttl_int_map_hit_ok && custom_ttl_int_map_hit_storage.len > 0);
+    assert(M::GetOr(custom_ttl_int_map_hit, 7, "") == "last");
     var bound_text_text_map_storage: u8[>..] = [];
     let bound_text_text_map, bound_text_text_map_ok, bound_text_text_map_errors = Pg::QStrStrMap(adapter, "SELECT $1::text AS first_value, $2::text AS second_value", tuple_str_str_params, bound_text_text_map_storage);
     assert(bound_text_text_map_errors.len == 0 && bound_text_text_map_ok && M::GetOr(bound_text_text_map, "alpha", "") == "beta");
