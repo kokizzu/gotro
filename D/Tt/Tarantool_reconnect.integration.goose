@@ -60,6 +60,38 @@ fn main() {
     };
     assert(typed_query_error.code == 0 && typed_query_count == 1 && typed_query_rows == 1);
 
+    let pipeline_body_1 = Tt::TarantoolSQLBody("SELECT pipeline 1");
+    let pipeline_body_2 = Tt::TarantoolSQLBody("SELECT pipeline 2");
+    let pipeline_body_3 = Tt::TarantoolSQLBody("SELECT pipeline 3");
+    var pipeline_requests: Tt::TarantoolPipelineRequest[3] = [
+        Tt::TarantoolPipelineRequest {
+            request_type: 11, body: pipeline_body_1,
+        },
+        Tt::TarantoolPipelineRequest {
+            request_type: 11, body: pipeline_body_2,
+        },
+        Tt::TarantoolPipelineRequest {
+            request_type: 11, body: pipeline_body_3,
+        },
+    ];
+    var pipeline_syncs:    u32[>..] = [];
+    var pipeline_statuses: i64[>..] = [];
+    var pipeline_values:   i64[>..] = [];
+    let pipeline_error = Tt::TarantoolPipeline(client, pipeline_requests) { sync, status, body =>
+        if sync == 6 { assert(body == "\x81\x30\x91\x03"); }
+        else if sync == 5 { assert(body == "\x81\x30\x91\x02"); }
+        else if sync == 4 { assert(body == "\x81\x30\x91\x01"); }
+        else { assert(false); }
+        pipeline_syncs.push(sync);
+        pipeline_statuses.push(status);
+        pipeline_values.push(body[3] as! i64);
+    };
+    assert(pipeline_error.call == "Tarantool server" && pipeline_error.code == 32770);
+    assert(!client.connected && pipeline_syncs.len == 3 && pipeline_statuses.len == 3 && pipeline_values.len == 3);
+    assert(pipeline_syncs[0] == 6 && pipeline_syncs[1] == 5 && pipeline_syncs[2] == 4);
+    assert(pipeline_statuses[0] == 0 && pipeline_statuses[1] == 32770 && pipeline_statuses[2] == 16385);
+    assert(pipeline_values[0] == 3 && pipeline_values[1] == 2 && pipeline_values[2] == 1);
+
     let timestamp_4, timestamp_4_ok = Tt::TarantoolBindTimestamp(1, 0);
     let timestamp_8, timestamp_8_ok = Tt::TarantoolBindTimestamp(1, 1);
     let timestamp_12, timestamp_12_ok = Tt::TarantoolBindTimestamp(-1, 0);

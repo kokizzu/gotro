@@ -22,6 +22,13 @@ root struct Client {
     closed:     bool    = false,
 }
 
+// TarantoolPipelineRequest is one MessagePack request body. The body must
+// remain alive until TarantoolPipeline returns.
+struct TarantoolPipelineRequest {
+    request_type: u64,
+    body:         const u8[:],
+}
+
 const TarantoolBindNil:           u8 = 0;
 const TarantoolBindBool:          u8 = 1;
 const TarantoolBindInt:           u8 = 2;
@@ -306,22 +313,33 @@ fn append_msgpack_bin(out: u8[>..]&, value: const u8[:]) {
     out.append(value);
 }
 
-fn TarantoolFrame(request_type: u64, sync: u32, body: const u8[:]) -> u8[>..], bool {
-    if request_type > 0x7F { return [], false; }
+fn append_tarantool_frame_bytes(
+    out: u8[>..]&, request_type: u64, sync: u32, body: const u8[:],
+) -> bool {
+    if request_type > 0x7F || body.len > 0xFFFFFFFF - 9 { return false; }
+    append_u32(out, (body.len + 9) as! u32);
+    out.push(0x82);
+    out.push(0x00);
+    out.push(request_type as! u8);
+    out.push(0x01);
+    append_u32(out, sync);
+    out.append(body);
+    return true;
+}
+
+fn append_tarantool_frame(
+    out: u8[>..]&, request_type: u64, sync: u32, body: const u8[:],
+) -> bool {
+    if request_type > 0x7F { return false; }
     let body_end, body_ok = S::MsgpValueEnd(body, 0);
     let _, _, is_map = S::MsgpMapHeaderAt(body, 0);
-    if !body_ok || !is_map || body_end != body.len { return [], false; }
-    var payload: u8[>..] = [];
-    payload.push(0x82);
-    payload.push(0x00);
-    payload.push(request_type as! u8);
-    payload.push(0x01);
-    append_u32(payload, sync);
-    payload.append(body);
-    if payload.len > 0xFFFFFFFF { return [], false; }
+    if !body_ok || !is_map || body_end != body.len { return false; }
+    return append_tarantool_frame_bytes(out, request_type, sync, body);
+}
+
+fn TarantoolFrame(request_type: u64, sync: u32, body: const u8[:]) -> u8[>..], bool {
     var frame: u8[>..] = [];
-    append_u32(frame, payload.len as! u32);
-    frame.append(payload);
+    if !append_tarantool_frame(frame, request_type, sync, body) { return [], false; }
     return frame, true;
 }
 
@@ -1026,16 +1044,24 @@ fn read_exact(socket: http::Socket, length: i64, timeout_ms: i64) -> u8[>..], i6
     return output, 0;
 }
 
-fn read_response(socket: http::Socket, timeout_ms: i64, expected_sync: u32) -> i64, u8[>..], http::Error {
+fn read_response_message(socket: http::Socket, timeout_ms: i64) -> i64, i64, u8[>..], http::Error {
     let prefix, read_code = read_exact(socket, 5, timeout_ms);
-    if read_code != 0 { return 0, [], http::Error { call: "Tarantool response prefix", code: -read_code }; }
-    if prefix[0] != 0xCE { return 0, [], protocol_error("Tarantool response length marker"); }
+    if read_code != 0 { return 0, 0, [], http::Error { call: "Tarantool response prefix", code: -read_code }; }
+    if prefix[0] != 0xCE { return 0, 0, [], protocol_error("Tarantool response length marker"); }
     let length, length_ok = binary::read_u32be(prefix, 1);
-    if !length_ok || length == 0 || length > 67108864 { return 0, [], protocol_error("Tarantool response length"); }
+    if !length_ok || length == 0 || length > 67108864 { return 0, 0, [], protocol_error("Tarantool response length"); }
     let payload, payload_code = read_exact(socket, length, timeout_ms);
-    if payload_code != 0 { return 0, [], http::Error { call: "Tarantool response body", code: -payload_code }; }
+    if payload_code != 0 { return 0, 0, [], http::Error { call: "Tarantool response body", code: -payload_code }; }
     let status, sync, body, valid = TarantoolResponseParts(payload);
-    if !valid { return 0, [], protocol_error("Tarantool MessagePack response"); }
+    if !valid || sync < 0 || sync > 0xFFFFFFFF {
+        return 0, 0, [], protocol_error("Tarantool MessagePack response");
+    }
+    return status, sync, body, no_error();
+}
+
+fn read_response(socket: http::Socket, timeout_ms: i64, expected_sync: u32) -> i64, u8[>..], http::Error {
+    let status, sync, body, read_error = read_response_message(socket, timeout_ms);
+    if read_error.code != 0 { return 0, [], read_error; }
     if sync != expected_sync { return 0, [], protocol_error("Tarantool response sync"); }
     if status != 0 { return status, body, http::Error { call: "Tarantool server", code: status as! i32 }; }
     return status, body, no_error();
@@ -1168,6 +1194,86 @@ fn TarantoolRequestWithAttempts(
 // TarantoolRequest preserves the Go adapter's default of three total attempts.
 fn TarantoolRequest(client: Client&, request_type: u64, body: const u8[:]) -> i64, u8[>..], http::Error {
     return TarantoolRequestWithAttempts(client, request_type, body, TarantoolConnectAttempts);
+}
+
+// TarantoolPipeline sends several requests in one write, then dispatches
+// replies by their sync IDs, which may arrive in any order. One caller must
+// own the client during the call; the callback must not issue a nested request
+// on it. The callback's response bytes are valid only until it returns. Server
+// errors are reported after every reply is drained; transport or protocol
+// errors disconnect the client and are never retried because some requests may
+// already have executed.
+fn TarantoolPipeline<F: fn(u32, i64, const u8[:])>(
+    client: Client&, requests: const TarantoolPipelineRequest[:],
+) -> http::Error {
+    if requests.len == 0 { return no_error(); }
+    for request in requests {
+        let body_end, body_ok = S::MsgpValueEnd(request.body, 0);
+        let _, _, is_map = S::MsgpMapHeaderAt(request.body, 0);
+        if request.request_type > 0x7F || !body_ok || !is_map || body_end != request.body.len {
+            return protocol_error("Tarantool pipeline request body");
+        }
+    }
+    let connect_error = TarantoolEnsureConnected(client);
+    if connect_error.code != 0 { return connect_error; }
+    let request_count = requests.len as! u64;
+    if request_count > 0xFFFFFFFF { return protocol_error("Tarantool pipeline sync range"); }
+    if client.sync > 0xFFFFFFFF - request_count {
+        return protocol_error("Tarantool pipeline sync range");
+    }
+
+    let first_sync = client.sync + 1;
+    var next_sync = client.sync;
+    var frames: u8[>..] = [];
+    for request in requests {
+        if request.body.len > 67108864 - 14 {
+            return protocol_error("Tarantool pipeline size");
+        }
+        let frame_length = request.body.len + 14;
+        if frames.len > 67108864 - frame_length {
+            return protocol_error("Tarantool pipeline size");
+        }
+        next_sync += 1;
+        if !append_tarantool_frame_bytes(frames, request.request_type, next_sync as! u32, request.body) {
+            return protocol_error("Tarantool pipeline frame");
+        }
+    }
+    client.sync = next_sync;
+    let send_error = http::send_all(client.socket, frames, client.timeout_ms);
+    if send_error.code != 0 {
+        TarantoolDisconnect(client);
+        return send_error;
+    }
+
+    var seen_syncs: bool[>..] = [];
+    for _ in requests { seen_syncs.push(false); }
+    var first_server_error = no_error();
+    var must_disconnect = false;
+    for _ in requests {
+        let status, sync, body, response_error = read_response_message(client.socket, client.timeout_ms);
+        if response_error.code != 0 {
+            TarantoolDisconnect(client);
+            return response_error;
+        }
+        if sync < first_sync as! i64 || sync > next_sync as! i64 {
+            TarantoolDisconnect(client);
+            return protocol_error("Tarantool pipeline response sync");
+        }
+        let request_index = (sync - first_sync as! i64) as! i64;
+        if seen_syncs[request_index] {
+            TarantoolDisconnect(client);
+            return protocol_error("Tarantool duplicate pipeline response sync");
+        }
+        seen_syncs[request_index] = true;
+        if status != 0 {
+            let server_error = http::Error { call: "Tarantool server", code: status as! i32 };
+            if first_server_error.code == 0 { first_server_error = server_error; }
+            if TarantoolShouldDisconnect(server_error) { must_disconnect = true; }
+        }
+        F(sync as! u32, status, body);
+    }
+    if must_disconnect { TarantoolDisconnect(client); }
+    return first_server_error;
 }
 
 fn TarantoolCall(client: Client&, function_name: const u8[:], args: const u8[:]) -> i64, u8[>..], http::Error {

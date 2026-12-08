@@ -25,6 +25,17 @@ fields with `TarantoolResponseColumn`, `TarantoolResponseRowField`, and the
 typed `S::MsgpTreeAs*` accessors. Row values and strings borrow the response
 buffer and are only valid during the callback.
 
+`TarantoolPipeline` sends a slice of `TarantoolPipelineRequest` frames in one
+write and matches replies by their sync IDs, including out-of-order replies.
+Use one caller for a client during the call, and do not make nested requests
+from the callback; response bytes are valid only until it returns. The total
+request frames are capped at 64 MiB, and each response payload keeps the same
+64 MiB limit as single requests. The pipeline drains all server replies before
+returning the first server error, but disconnects on transport or protocol
+errors and does not retry a possibly partially executed batch. This reduces
+round trips for independent requests, while Go's connection futures still
+provide true concurrent submission from multiple goroutines.
+
 `TarantoolResponseColumnMetadata` decodes one SQL column descriptor into the
 same name, type, collation, nullability, autoincrement, and span fields exposed
 by Go's Tarantool driver. Its string fields borrow the response tree. For

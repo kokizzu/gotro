@@ -128,6 +128,11 @@ async function runTarantoolIntegration() {
       Buffer.from('9181a770726f66696c6584a56974656d7393a178c40100d6ff00000001b174696d657374616d705f7365636f6e6473c70cff00000000ffffffffffffffffb474696d657374616d705f6672616374696f6e616cd7ff0000000400000001a9657874656e73696f6ed405aa', 'hex'),
     ]),
   ];
+  const pipelineRequestBodies = [
+    Buffer.from([0x82, 0x40, 0xB1, ...Buffer.from('SELECT pipeline 1'), 0x41, 0x90]),
+    Buffer.from([0x82, 0x40, 0xB1, ...Buffer.from('SELECT pipeline 2'), 0x41, 0x90]),
+    Buffer.from([0x82, 0x40, 0xB1, ...Buffer.from('SELECT pipeline 3'), 0x41, 0x90]),
+  ];
   const retryLimitBody = Buffer.concat([
     Buffer.from([0x82, 0x40, 0xB2]), Buffer.from('SELECT retry limit'), Buffer.from([0x41, 0x90]),
   ]);
@@ -136,6 +141,8 @@ async function runTarantoolIntegration() {
   ]);
   let retryLimitRequests = 0;
   let extraRetryRequests = 0;
+  let pipelineCount = 0;
+  const pipelinePending = [];
   const dmlRequests = [
     [0x01, [0x86, 0x14, 0x00, 0x13, 0x00, 0x12, 0x0A, 0x10, 0x10, 0x11, 0x00, 0x20, 0x91, 0x01]],
     [0x02, [0x82, 0x10, 0x10, 0x21, 0x91, 0x2A]],
@@ -160,7 +167,7 @@ async function runTarantoolIntegration() {
     const attempt = attempts++;
     sockets.add(socket);
     socket.once('close', () => sockets.delete(socket));
-    if (attempt === 3) {
+    if (attempt === 4) {
       socket.destroy();
       return;
     }
@@ -209,6 +216,19 @@ async function runTarantoolIntegration() {
               socket.write(responseFrame(sync, Buffer.from([0x80]), 0x4001));
             } else {
               socket.write(responseFrame(sync, sqlResponseBody));
+            }
+            continue;
+          }
+          if (pipelineCount < pipelineRequestBodies.length && body.equals(pipelineRequestBodies[pipelineCount])) {
+            pipelinePending.push({ sync, index: pipelineCount });
+            pipelineCount++;
+            if (pipelinePending.length === pipelineRequestBodies.length) {
+              for (const request of [...pipelinePending].reverse()) {
+                const bodyValue = Buffer.from([0x81, 0x30, 0x91, request.index + 1]);
+                const status = request.index === 1 ? 32770 : request.index === 0 ? 16385 : 0;
+                socket.write(responseFrame(request.sync, bodyValue, status));
+              }
+              pipelinePending.length = 0;
             }
             continue;
           }
@@ -266,8 +286,8 @@ async function runTarantoolIntegration() {
     await new Promise((resolve) => server.close(resolve));
     rmSync(directory, { recursive: true, force: true });
   }
-  if (status !== 0 || attempts !== 10 || pingCount !== 3 || sqlCount !== sqlRequestBodies.length || dmlCount !== dmlRequests.length || retryLimitRequests !== 2 || extraRetryRequests !== 4 || !closedConnectionErrorSent) {
-    if (status === 0) console.error(`Expected 10 Tarantool connections, 3 pings, ${sqlRequestBodies.length} bound SQL queries, ${dmlRequests.length} CRUD requests, 2 limited retry requests, and 4 extended retry requests; got ${attempts}, ${pingCount}, ${sqlCount}, ${dmlCount}, ${retryLimitRequests}, and ${extraRetryRequests}`);
+  if (status !== 0 || attempts !== 11 || pingCount !== 3 || sqlCount !== sqlRequestBodies.length || pipelineCount !== pipelineRequestBodies.length || dmlCount !== dmlRequests.length || retryLimitRequests !== 2 || extraRetryRequests !== 4 || !closedConnectionErrorSent) {
+    if (status === 0) console.error(`Expected 11 Tarantool connections, 3 pings, ${sqlRequestBodies.length} bound SQL queries, ${pipelineRequestBodies.length} pipelined queries, ${dmlRequests.length} CRUD requests, 2 limited retry requests, and 4 extended retry requests; got ${attempts}, ${pingCount}, ${sqlCount}, ${pipelineCount}, ${dmlCount}, ${retryLimitRequests}, and ${extraRetryRequests}`);
     process.exitCode = status || 1;
   }
 }
@@ -1768,7 +1788,12 @@ async function runW2HttpServerIntegration() {
       throw new Error(`W2 server codegen fixture failed (${generated.status}): ${generated.stderr || generated.stdout}`);
     }
     const source = readFileSync(webPath, 'utf8');
-    writeFileSync(webPath, `${source}\nfn health_handler(req: const http::Request&, body: const u8[:], out: http::Reply, router: http::Router&) {\n    http::start(out, 200);\n    http::field(out, "Content-Type", "text/plain");\n    http::finish(out, http::NO_TYPE, "gotro-w2-ok");\n}\n`);
+    const singleWorkerSource = source.replace(
+      `http::run(http::Config { port: ${port}, .. }, worker);`,
+      `http::run(http::Config { port: ${port}, workers: 1, .. }, worker);`,
+    );
+    if (singleWorkerSource === source) throw new Error('generated W2 server config did not match the fixture');
+    writeFileSync(webPath, `${singleWorkerSource}\nfn health_handler(req: const http::Request&, body: const u8[:], out: http::Reply, router: http::Router&) {\n    http::start(out, 200);\n    http::field(out, "Content-Type", "text/plain");\n    http::finish(out, http::NO_TYPE, "gotro-w2-ok");\n}\n`);
 
     const built = spawnSync(goose, ['build', '-o', executable, webPath], {
       cwd: root,
