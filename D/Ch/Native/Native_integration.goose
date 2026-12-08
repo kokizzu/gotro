@@ -478,6 +478,10 @@ fn main() {
     var nums_first:          i64[>..]          = [1, 2];
     var nums_empty:          i64[>..]          = [];
     var nums_rows:           const i64[:][>..] = [nums_first, nums_empty];
+    let labels_column_name = "labels";
+    var labels_first: const u8[:][>..]    = ["ok", ""];
+    var labels_empty: const u8[:][>..]    = [];
+    var labels_rows:  const u8[:][:][>..] = [labels_first, labels_empty];
     var insert_columns: Native::ClickHouseNativeInputColumn[>..] = [
         Native::ClickHouseNativeInsertUInt64Column("id", insert_ids),
         Native::ClickHouseNativeInsertStringColumn("name", insert_names),
@@ -501,9 +505,10 @@ fn main() {
         Native::ClickHouseNativeInsertFixedStringColumn("fixed", insert_fixed_values, 4),
         Native::ClickHouseNativeInsertDecimalColumn("amount", insert_amounts, 9, 2),
         Native::ClickHouseNativeInsertArrayInt64Column("nums", nums_rows),
+        Native::ClickHouseNativeInsertArrayStringColumn(labels_column_name, labels_rows),
     ];
     let insert_error = Native::ClickHouseNativeInsert(
-        client, "INSERT INTO test (id, name, active, delta, delta32, count32, delta16, count16, delta8, count8, ratio32, ratio64, date, date32, time, time64, uuid, ipv4, ipv6, fixed, amount, nums)", insert_columns,
+        client, "INSERT INTO test (id, name, active, delta, delta32, count32, delta16, count16, delta8, count8, ratio32, ratio64, date, date32, time, time64, uuid, ipv4, ipv6, fixed, amount, nums, labels)", insert_columns,
     );
     if insert_error.code != 0 {
         L::Print(insert_error.call);

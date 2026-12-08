@@ -257,6 +257,21 @@ fn main() {
         1, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0xFD, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
     ];
     assert(int64_array_ok && int64_array_block == expected_int64_array_block);
+    var first_string_array:   const u8[:][>..]    = ["one", ""];
+    var empty_string_array:   const u8[:][>..]    = [];
+    var last_string_array:    const u8[:][>..]    = ["xy"];
+    var insert_string_arrays: const u8[:][:][>..] = [first_string_array, empty_string_array, last_string_array];
+    var string_array_columns: Native::ClickHouseNativeInputColumn[1] = [
+        Native::ClickHouseNativeInsertArrayStringColumn("labels", insert_string_arrays),
+    ];
+    let string_array_block, string_array_ok = Native::ClickHouseNativeInputBlock(54460, string_array_columns);
+    var expected_string_array_block: u8[>..] = [
+        1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 1, 3,
+        6, 'l', 'a', 'b', 'e', 'l', 's', 13, 'A', 'r', 'r', 'a', 'y', '(', 'S', 't', 'r', 'i', 'n', 'g', ')', 0,
+        2, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0,
+        3, 'o', 'n', 'e', 0, 2, 'x', 'y',
+    ];
+    assert(string_array_ok && string_array_block == expected_string_array_block);
     var long_distance_lz4_block: u8[>..] = [0xFF, 241];
     for byte_value in 256 { long_distance_lz4_block.push(byte_value as! u8); }
     long_distance_lz4_block.append([0, 1, 0]);
