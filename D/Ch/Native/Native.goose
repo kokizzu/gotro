@@ -4208,7 +4208,7 @@ fn ClickHouseNativePing(client: ClickHouseNativeClient&) -> http::Error {
 // blocks close the socket so a later operation cannot read a partial response.
 fn clickhouse_native_empty_client_data_compressed() -> u8[>..] {
     var empty_block: u8[>..] = [1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0];
-    let frame = NativeCompression::ClickHouseNativeCompressNoneFrame(empty_block);
+    let frame = NativeCompression::ClickHouseNativeCompressLz4Frame(empty_block);
     if frame.len == 0 { return []; }
     var packet: u8[>..] = ClickHouseVarUInt(2); // ClientData
     packet.append(ClickHouseVarUInt(0)); // empty table name

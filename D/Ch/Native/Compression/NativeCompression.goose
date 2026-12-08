@@ -217,6 +217,106 @@ fn ClickHouseNativeCompressNoneFrame(payload: const u8[:]) -> u8[>..] {
     return frame;
 }
 
+fn lz4_hash(input: const u8[:], offset: i64) -> i64 {
+    var sequence: u32 = 0;
+    for byte_index in 4 { sequence |= (input[offset + byte_index] as! u32) << (byte_index * 8); }
+    let mixed = (sequence as! u64) * 2654435761;
+    return ((mixed >> 16) & 0xFFFF) as! i64;
+}
+
+fn lz4_append_length(output: u8[>..]&, length: i64) {
+    var remaining = length;
+    while remaining >= 255 {
+        output.push(255);
+        remaining -= 255;
+    }
+    output.push(remaining as! u8);
+}
+
+// lz4_compress_block emits an LZ4 block with the standard five trailing
+// literal bytes and twelve-byte final-match margin required by LZ4 decoders.
+fn lz4_compress_block(input: const u8[:]) -> u8[>..] {
+    var output: u8[>..] = [];
+    if input.len <= 12 {
+        output.push((input.len << 4) as! u8);
+        output.append(input);
+        return output;
+    }
+    var hash_table: i64[>..] = [];
+    for _ in 65536 { hash_table.push(-1); }
+
+    var anchor = 0;
+    var cursor = 0;
+    let search_limit = input.len - 12;
+    while cursor <= search_limit {
+        let hash = lz4_hash(input, cursor);
+        let candidate = hash_table[hash];
+        hash_table[hash] = cursor;
+        if candidate >= 0 && cursor - candidate <= 65535
+            && input[candidate..candidate + 4] == input[cursor..cursor + 4] {
+            var match_length = 4;
+            let match_limit = input.len - 5;
+            while cursor + match_length < match_limit
+                && input[candidate + match_length] == input[cursor + match_length] {
+                match_length += 1;
+            }
+
+            let literal_length = cursor - anchor;
+            let token_offset = output.len;
+            output.push(0);
+            var literal_nibble = literal_length;
+            if literal_nibble > 15 { literal_nibble = 15; }
+            var token = (literal_nibble << 4) as! u8;
+            if literal_length >= 15 { lz4_append_length(output, literal_length - 15); }
+            output.append(input[anchor..cursor]);
+
+            let distance = cursor - candidate;
+            output.push((distance & 0xFF) as! u8);
+            output.push(((distance >> 8) & 0xFF) as! u8);
+            let encoded_match_length = match_length - 4;
+            var match_nibble = encoded_match_length;
+            if match_nibble > 15 { match_nibble = 15; }
+            token |= match_nibble as! u8;
+            if encoded_match_length >= 15 { lz4_append_length(output, encoded_match_length - 15); }
+            output[token_offset] = token;
+
+            let next = cursor + match_length;
+            for update in (cursor + 1)..next {
+                if update + 4 <= input.len { hash_table[lz4_hash(input, update)] = update; }
+            }
+            cursor = next;
+            anchor = cursor;
+        } else {
+            cursor += 1;
+        }
+    }
+
+    let literal_length = input.len - anchor;
+    var literal_nibble = literal_length;
+    if literal_nibble > 15 { literal_nibble = 15; }
+    output.push((literal_nibble << 4) as! u8);
+    if literal_length >= 15 { lz4_append_length(output, literal_length - 15); }
+    output.append(input[anchor..]);
+    return output;
+}
+
+// ClickHouseNativeCompressLz4Frame emits a checksummed native LZ4 frame.
+fn ClickHouseNativeCompressLz4Frame(payload: const u8[:]) -> u8[>..] {
+    if payload.len as! u64 > ClickHouseNativeMaxFrameSize { return []; }
+    let compressed = lz4_compress_block(payload);
+    if compressed.len as! u64 > ClickHouseNativeMaxFrameSize - 9 { return []; }
+    var body: u8[>..] = [0x82];
+    append_little_endian_u32(body, (compressed.len + 9) as! u32);
+    append_little_endian_u32(body, payload.len as! u32);
+    body.append(compressed);
+    let hash = cityhash128(body);
+    var frame: u8[>..] = [];
+    append_little_endian_u64(frame, hash.low);
+    append_little_endian_u64(frame, hash.high);
+    frame.append(body);
+    return frame;
+}
+
 fn lz4_decompress_block(input: const u8[:], expected_length: u64) -> u8[>..], bool {
     if expected_length > ClickHouseNativeMaxFrameSize { return [], false; }
     var output:   u8[>..] = [];

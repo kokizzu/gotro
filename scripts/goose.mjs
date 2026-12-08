@@ -1216,9 +1216,10 @@ async function runClickHouseIntegration() {
           if (pending.length < frameOffset + frameLength) return;
           const frame = pending.subarray(frameOffset, frameOffset + frameLength);
           const emptyBlockPayload = Buffer.from([1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0]);
-          if (queryCount !== 4 || frame[16] !== 0x02 || originalSize !== emptyBlockPayload.length
-              || !frame.subarray(25).equals(emptyBlockPayload)) {
-            serverError = new Error('ClickHouse compressed query did not send the expected empty NONE block');
+          const compressedEmptyBlockPayload = Buffer.concat([Buffer.from([0xA0]), emptyBlockPayload]);
+          if (queryCount !== 4 || frame[16] !== 0x82 || originalSize !== emptyBlockPayload.length
+              || !frame.subarray(25).equals(compressedEmptyBlockPayload)) {
+            serverError = new Error('ClickHouse compressed query did not send the expected empty LZ4 block');
             socket.destroy();
             return;
           }

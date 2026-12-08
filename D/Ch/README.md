@@ -87,9 +87,9 @@ and reflection-backed ORM behavior have not been ported yet. Native LZ4/LZ4HC
 response block decompression is available through `ClickHouseNativeConnectLZ4`
 and `ClickHouseNativeConnectTLSLZ4`; the default connection functions leave
 compression disabled. Query-only clients send the required empty ClientData
-block using ClickHouse's NONE frame format. The client does not yet compress
-non-empty uploads or support the ZSTD method, and native compressed frames are
-limited to a 16 MiB declared frame size and 16 MiB decompressed payload.
+block in a checksummed LZ4 frame. Non-empty input-block uploads and the ZSTD
+method are not supported yet. Native compressed frames are limited to a 16 MiB
+declared frame size and 16 MiB decompressed payload.
 `ClickHouseNativeResultDateTimeOffsetText` and its `DateTime64` counterpart can
 format a non-UTC timestamp using a caller-supplied fixed offset in seconds; they
 do not load IANA timezone rules or apply daylight-saving transitions.

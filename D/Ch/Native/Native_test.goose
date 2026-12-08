@@ -42,6 +42,21 @@ fn main() {
     let none_plain, none_ok = Native::clickhouse_native_decompress_frame(none_frame);
     assert(none_ok && none_plain == lz4_expected);
     assert(NativeCompression::ClickHouseNativeCompressNoneFrame(lz4_expected) == none_frame);
+    let compressed_lz4_frame = NativeCompression::ClickHouseNativeCompressLz4Frame(lz4_expected);
+    assert(compressed_lz4_frame.len > 25 && compressed_lz4_frame[16] == 0x82);
+    let compressed_lz4_plain, compressed_lz4_ok = NativeCompression::ClickHouseNativeDecompressFrame(compressed_lz4_frame);
+    assert(compressed_lz4_ok && compressed_lz4_plain == lz4_expected);
+    assert(compressed_lz4_frame.len < none_frame.len);
+    var empty_lz4_payload: u8[>..] = [];
+    let empty_lz4_frame = NativeCompression::ClickHouseNativeCompressLz4Frame(empty_lz4_payload);
+    let empty_lz4_plain, empty_lz4_ok = NativeCompression::ClickHouseNativeDecompressFrame(empty_lz4_frame);
+    assert(empty_lz4_ok && empty_lz4_plain.len == 0);
+    var lz4_literal_payload: u8[>..] = [];
+    for byte_value in 256 { lz4_literal_payload.push(byte_value as! u8); }
+    let lz4_literal_frame = NativeCompression::ClickHouseNativeCompressLz4Frame(lz4_literal_payload);
+    assert(lz4_literal_frame[16] == 0x82 && lz4_literal_frame[25] == 0xF0 && lz4_literal_frame[26] == 241);
+    let lz4_literal_plain, lz4_literal_ok = NativeCompression::ClickHouseNativeDecompressFrame(lz4_literal_frame);
+    assert(lz4_literal_ok && lz4_literal_plain == lz4_literal_payload);
     var long_distance_lz4_block: u8[>..] = [0xFF, 241];
     for byte_value in 256 { long_distance_lz4_block.push(byte_value as! u8); }
     long_distance_lz4_block.append([0, 1, 0]);
