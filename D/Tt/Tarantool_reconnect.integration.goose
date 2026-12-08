@@ -123,6 +123,22 @@ fn main() {
     let unsent_ping_error = Tt::TarantoolPing(retry_client);
     assert(unsent_ping_error.code == 0 && retry_client.connected);
 
+    let _, _, invalid_attempts_error = Tt::TarantoolExecuteWithAttempts(
+        retry_client, "SELECT retry limit", "\x90", 0,
+    );
+    assert(invalid_attempts_error.code != 0 && retry_client.connected);
+    let _, _, limited_attempts_error = Tt::TarantoolExecuteWithAttempts(
+        retry_client, "SELECT retry limit", "\x90", 2,
+    );
+    assert(limited_attempts_error.call == "Tarantool server");
+    assert(limited_attempts_error.code == 16385 && !retry_client.connected);
+
+    let extra_retry_status, extra_retry_body, extra_retry_error = Tt::TarantoolExecuteWithAttempts(
+        retry_client, "SELECT retry extra", "\x90", 4,
+    );
+    assert(extra_retry_error.code == 0 && extra_retry_status == 0);
+    assert(extra_retry_body == "\x81\x30\x91\x92\x2A\xA2ok");
+
     Tt::TarantoolClose(client);
     let closed_ping_error = Tt::TarantoolPing(client);
     assert(closed_ping_error.code != 0 && !client.connected);

@@ -1126,16 +1126,21 @@ fn TarantoolDisconnect(client: Client&) {
     client.connected = false;
 }
 
-// TarantoolRequest retries connection setup and explicit ER_CONNECTION_CLOSED
-// responses (0x4001), which say Tarantool did not execute the request. A
-// transport error after send_all starts remains ambiguous and is never replayed.
-fn TarantoolRequest(client: Client&, request_type: u64, body: const u8[:]) -> i64, u8[>..], http::Error {
+// TarantoolRequestWithAttempts retries connection setup and explicit
+// ER_CONNECTION_CLOSED responses (0x4001), which say Tarantool did not execute
+// the request. A transport error after send_all starts remains ambiguous and
+// is never replayed. max_attempts counts total request attempts and must be
+// positive.
+fn TarantoolRequestWithAttempts(
+    client: Client&, request_type: u64, body: const u8[:], max_attempts: i64,
+) -> i64, u8[>..], http::Error {
+    if max_attempts <= 0 { return 0, [], protocol_error("Tarantool request attempts"); }
     let body_end, body_ok = S::MsgpValueEnd(body, 0);
     let _, _, is_map = S::MsgpMapHeaderAt(body, 0);
     if request_type > 0x7F || !body_ok || !is_map || body_end != body.len {
         return 0, [], protocol_error("Tarantool request body");
     }
-    var closed_connection_retries = 0;
+    var request_attempts = 0;
     while true {
         let connect_error = TarantoolEnsureConnected(client);
         if connect_error.code != 0 { return 0, [], connect_error; }
@@ -1150,14 +1155,19 @@ fn TarantoolRequest(client: Client&, request_type: u64, body: const u8[:]) -> i6
         let status, response, response_error = read_response(client.socket, client.timeout_ms, client.sync as! u32);
         if response_error.call == "Tarantool server" && response_error.code == 16385 {
             TarantoolDisconnect(client);
-            closed_connection_retries++;
-            if closed_connection_retries < TarantoolConnectAttempts { continue; }
+            request_attempts++;
+            if request_attempts < max_attempts { continue; }
             return status, response, response_error;
         }
         if TarantoolShouldDisconnect(response_error) { TarantoolDisconnect(client); }
         return status, response, response_error;
     }
     return 0, [], protocol_error("Tarantool connection retry exhausted");
+}
+
+// TarantoolRequest preserves the Go adapter's default of three total attempts.
+fn TarantoolRequest(client: Client&, request_type: u64, body: const u8[:]) -> i64, u8[>..], http::Error {
+    return TarantoolRequestWithAttempts(client, request_type, body, TarantoolConnectAttempts);
 }
 
 fn TarantoolCall(client: Client&, function_name: const u8[:], args: const u8[:]) -> i64, u8[>..], http::Error {
@@ -1170,6 +1180,14 @@ fn TarantoolExecute(client: Client&, query: const u8[:], bind_array: const u8[:]
     let body = TarantoolSQLBodyWithBinds(query, bind_array);
     if body.len == 0 { return 0, [], protocol_error("Tarantool SQL bind array"); }
     return TarantoolRequest(client, IPROTO_EXECUTE, body);
+}
+
+fn TarantoolExecuteWithAttempts(
+    client: Client&, query: const u8[:], bind_array: const u8[:], max_attempts: i64,
+) -> i64, u8[>..], http::Error {
+    let body = TarantoolSQLBodyWithBinds(query, bind_array);
+    if body.len == 0 { return 0, [], protocol_error("Tarantool SQL bind array"); }
+    return TarantoolRequestWithAttempts(client, IPROTO_EXECUTE, body, max_attempts);
 }
 
 fn TarantoolExecuteWithMaps(

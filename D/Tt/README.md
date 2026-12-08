@@ -393,5 +393,7 @@ reading it. Earlier `TarantoolSQLResponse*` names remain available as aliases.
 The client remains one blocking connection without Go's connection pool,
 concurrent multiplexing, or arbitrary interface-value conversion. It retries
 an explicit Tarantool `0x4001` (“using closed connection”) response up to three
-request attempts, matching Go's `RetryDo`; socket errors after request bytes
+request attempts by default, matching Go's `RetryDo`. Use
+`TarantoolRequestWithAttempts` or `TarantoolExecuteWithAttempts` to choose a
+positive total attempt count for one request. Socket errors after request bytes
 are sent are not replayed because execution may be ambiguous.

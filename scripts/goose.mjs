@@ -128,6 +128,14 @@ async function runTarantoolIntegration() {
       Buffer.from('9181a770726f66696c6584a56974656d7393a178c40100d6ff00000001b174696d657374616d705f7365636f6e6473c70cff00000000ffffffffffffffffb474696d657374616d705f6672616374696f6e616cd7ff0000000400000001a9657874656e73696f6ed405aa', 'hex'),
     ]),
   ];
+  const retryLimitBody = Buffer.concat([
+    Buffer.from([0x82, 0x40, 0xB2]), Buffer.from('SELECT retry limit'), Buffer.from([0x41, 0x90]),
+  ]);
+  const extraRetryBody = Buffer.concat([
+    Buffer.from([0x82, 0x40, 0xB2]), Buffer.from('SELECT retry extra'), Buffer.from([0x41, 0x90]),
+  ]);
+  let retryLimitRequests = 0;
+  let extraRetryRequests = 0;
   const dmlRequests = [
     [0x01, [0x86, 0x14, 0x00, 0x13, 0x00, 0x12, 0x0A, 0x10, 0x10, 0x11, 0x00, 0x20, 0x91, 0x01]],
     [0x02, [0x82, 0x10, 0x10, 0x21, 0x91, 0x2A]],
@@ -190,6 +198,20 @@ async function runTarantoolIntegration() {
         }
         if (requestType === 0x0B) {
           const body = payload.subarray(9);
+          if (body.equals(retryLimitBody)) {
+            retryLimitRequests++;
+            socket.write(responseFrame(sync, Buffer.from([0x80]), 0x4001));
+            continue;
+          }
+          if (body.equals(extraRetryBody)) {
+            extraRetryRequests++;
+            if (extraRetryRequests <= 3) {
+              socket.write(responseFrame(sync, Buffer.from([0x80]), 0x4001));
+            } else {
+              socket.write(responseFrame(sync, sqlResponseBody));
+            }
+            continue;
+          }
           if (sqlCount >= sqlRequestBodies.length || !body.equals(sqlRequestBodies[sqlCount])) {
             socket.destroy();
             return;
@@ -244,8 +266,8 @@ async function runTarantoolIntegration() {
     await new Promise((resolve) => server.close(resolve));
     rmSync(directory, { recursive: true, force: true });
   }
-  if (status !== 0 || attempts !== 5 || pingCount !== 3 || sqlCount !== sqlRequestBodies.length || dmlCount !== dmlRequests.length || !closedConnectionErrorSent) {
-    if (status === 0) console.error(`Expected 5 Tarantool connections, 3 pings, ${sqlRequestBodies.length} bound SQL queries, and ${dmlRequests.length} CRUD requests; got ${attempts}, ${pingCount}, ${sqlCount}, and ${dmlCount}`);
+  if (status !== 0 || attempts !== 10 || pingCount !== 3 || sqlCount !== sqlRequestBodies.length || dmlCount !== dmlRequests.length || retryLimitRequests !== 2 || extraRetryRequests !== 4 || !closedConnectionErrorSent) {
+    if (status === 0) console.error(`Expected 10 Tarantool connections, 3 pings, ${sqlRequestBodies.length} bound SQL queries, ${dmlRequests.length} CRUD requests, 2 limited retry requests, and 4 extended retry requests; got ${attempts}, ${pingCount}, ${sqlCount}, ${dmlCount}, ${retryLimitRequests}, and ${extraRetryRequests}`);
     process.exitCode = status || 1;
   }
 }
