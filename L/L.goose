@@ -32,6 +32,14 @@ fn CallSiteString(info: CallSiteInfo) -> u8[>..] {
     return result;
 }
 
+fn FormatCallSiteMessage(
+    message:   const u8[:],
+    file_name: const u8[:] = src_file(),
+    line:      i64         = src_line(),
+) -> u8[>..] {
+    return str(CallSiteString(CallSite(file_name, line)), ": ", message);
+}
+
 fn FileExists(path: u8[:]) -> bool {
     return file_exists(path) || is_dir(path);
 }
@@ -124,20 +132,20 @@ fn ReadFileLines<F: fn(u8[:]) -> bool>(path: u8[:]) -> bool {
     return ReadFileLinesEach(path) { line => F(line) };
 }
 
-fn Print(message: u8[:]) {
-    print(message);
+fn Print(message: u8[:], file_name: const u8[:] = src_file(), line: i64 = src_line()) {
+    print(FormatCallSiteMessage(message, file_name, line));
 }
 
-fn PrintParent(message: u8[:]) {
-    print(message);
+fn PrintParent(message: u8[:], file_name: const u8[:] = src_file(), line: i64 = src_line()) {
+    print(FormatCallSiteMessage(message, file_name, line));
 }
 
-fn Describe(message: u8[:]) {
-    print(message);
+fn Describe(message: u8[:], file_name: const u8[:] = src_file(), line: i64 = src_line()) {
+    print(FormatCallSiteMessage(message, file_name, line));
 }
 
-fn ParentDescribe(message: u8[:]) {
-    print(message);
+fn ParentDescribe(message: u8[:], file_name: const u8[:] = src_file(), line: i64 = src_line()) {
+    print(FormatCallSiteMessage(message, file_name, line));
 }
 
 fn IsError(
@@ -146,7 +154,7 @@ fn IsError(
     file_name: const u8[:] = src_file(),
     line:      i64         = src_line(),
 ) -> bool {
-    if is_error { write_stderr(str(file_name, ":", line, ": ", message, "\n")); }
+    if is_error { write_stderr(str(FormatCallSiteMessage(message, file_name, line), "\n")); }
     return is_error;
 }
 
@@ -159,19 +167,25 @@ fn CheckIf(
     return IsError(is_error, message, file_name, line);
 }
 
-fn PanicIf(is_error: bool, message: u8[:]) {
-    if is_error { abort(message); }
+fn PanicIf(
+    is_error:  bool,
+    message:   u8[:],
+    file_name: const u8[:] = src_file(),
+    line:      i64         = src_line(),
+) {
+    if is_error { abort(FormatCallSiteMessage(message, file_name, line)); }
 }
 
-fn Panic(message: u8[:]) {
-    abort(message);
+fn Panic(message: u8[:], file_name: const u8[:] = src_file(), line: i64 = src_line()) {
+    abort(FormatCallSiteMessage(message, file_name, line));
 }
 
-fn TimeTrack(start_clock_ns: i64, name: u8[:]) -> f64 {
+fn log_elapsed(start_clock_ns: i64, name: u8[:], file_name: const u8[:], line: i64) -> f64 {
     let elapsed_ms = (clock_ns() - start_clock_ns) / 1000000.0;
     if elapsed_ms >= 100.0 {
         var message: u8[>..] = [];
-        format(message, name, " ");
+        message.append(CallSiteString(CallSite(file_name, line)));
+        format(message, ": ", name, " ");
         format_flt(message, elapsed_ms, 2);
         format(message, " ms\n");
         write_stderr(message);
@@ -179,8 +193,12 @@ fn TimeTrack(start_clock_ns: i64, name: u8[:]) -> f64 {
     return elapsed_ms;
 }
 
-fn LogTrack(start_clock_ns: i64, name: u8[:]) -> f64 {
-    return TimeTrack(start_clock_ns, name);
+fn TimeTrack(start_clock_ns: i64, name: u8[:], file_name: const u8[:] = src_file(), line: i64 = src_line()) -> f64 {
+    return log_elapsed(start_clock_ns, name, file_name, line);
+}
+
+fn LogTrack(start_clock_ns: i64, name: u8[:], file_name: const u8[:] = src_file(), line: i64 = src_line()) -> f64 {
+    return log_elapsed(start_clock_ns, name, file_name, line);
 }
 
 // PercentCPUFromStat computes CPU utilization from Linux aggregate /proc/stat

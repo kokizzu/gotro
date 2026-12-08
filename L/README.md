@@ -255,7 +255,11 @@ func (c *CallInfo) String() string
 ## Goose call-site support
 
 Goose `L::CallSite()` captures the call expression's source filename and line;
-`CallSiteString` formats that location. Goose `IsError` and `CheckIf` include
-that caller location when they print an error. Goose does not expose a runtime
-stack walk, so the Go `StackTrace`, `CallerChain`, package name, and function
-name fields are not available in this port.
+`CallSiteString` formats it, and `FormatCallSiteMessage` adds a message. Goose
+`Print`, `Describe`, `IsError`, `CheckIf`, `Panic`, `PanicIf`, `TimeTrack`, and
+`LogTrack` include the direct call-site location. `PrintParent` and
+`ParentDescribe` use their direct call site by default; pass a file and line
+explicitly when the parent location is known. These text helpers do not support
+Go's variadic `any` formatting. Goose does not expose a runtime stack walk, so
+the Go `StackTrace`, `CallerChain`, package name, and function name fields are
+not available in this port.
