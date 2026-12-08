@@ -76,6 +76,7 @@ fn main() {
     var insert_uuids:        const u8[:][>..] = ["\x00\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0A\x0B\x0C\x0D\x0E\x0F", "\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1A\x1B\x1C\x1D\x1E\x1F"];
     var insert_ipv4s:        u32[>..]         = [0xC0A80102, 0x08080808];
     var insert_ipv6s:        const u8[:][>..] = ["\x00\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0A\x0B\x0C\x0D\x0E\x0F", "\xF0\xE1\xD2\xC3\xB4\xA5\x96\x87\x78\x69\x5A\x4B\x3C\x2D\x1E\x0F"];
+    var insert_fixed_values: const u8[:][>..] = ["x", "data"];
     var insert_columns: Native::ClickHouseNativeInputColumn[>..] = [
         Native::ClickHouseNativeInsertUInt64Column("id", insert_ids),
         Native::ClickHouseNativeInsertStringColumn("name", insert_names),
@@ -96,10 +97,11 @@ fn main() {
         Native::ClickHouseNativeInsertUUIDColumn("uuid", insert_uuids),
         Native::ClickHouseNativeInsertIPv4Column("ipv4", insert_ipv4s),
         Native::ClickHouseNativeInsertIPv6Column("ipv6", insert_ipv6s),
+        Native::ClickHouseNativeInsertFixedStringColumn("fixed", insert_fixed_values, 4),
     ];
     let insert_block, insert_block_ok = Native::ClickHouseNativeInputBlock(54460, insert_columns);
     var expected_insert_block: u8[>..] = [
-        1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 19, 2,
+        1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 20, 2,
         2, 'i', 'd', 6, 'U', 'I', 'n', 't', '6', '4', 0,
         42, 0, 0, 0, 0, 0, 0, 0, 99, 0, 0, 0, 0, 0, 0, 0,
         4, 'n', 'a', 'm', 'e', 6, 'S', 't', 'r', 'i', 'n', 'g', 0,
@@ -137,6 +139,8 @@ fn main() {
         4, 'i', 'p', 'v', '6', 4, 'I', 'P', 'v', '6', 0,
         0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
         0xF0, 0xE1, 0xD2, 0xC3, 0xB4, 0xA5, 0x96, 0x87, 0x78, 0x69, 0x5A, 0x4B, 0x3C, 0x2D, 0x1E, 0x0F,
+        5, 'f', 'i', 'x', 'e', 'd', 14, 'F', 'i', 'x', 'e', 'd', 'S', 't', 'r', 'i', 'n', 'g', '(', '4', ')', 0,
+        'x', 0, 0, 0, 'd', 'a', 't', 'a',
     ];
     assert(insert_block_ok && insert_block == expected_insert_block);
     var mismatched_insert_columns: Native::ClickHouseNativeInputColumn[>..] = [
@@ -175,6 +179,17 @@ fn main() {
     ];
     let _, invalid_ipv6_ok = Native::ClickHouseNativeInputBlock(54460, invalid_ipv6_columns);
     assert(!invalid_ipv6_ok);
+    var too_long_fixed_values: const u8[:][1] = ["longer"];
+    var too_long_fixed_columns: Native::ClickHouseNativeInputColumn[1] = [
+        Native::ClickHouseNativeInsertFixedStringColumn("invalid", too_long_fixed_values, 4),
+    ];
+    let _, too_long_fixed_ok = Native::ClickHouseNativeInputBlock(54460, too_long_fixed_columns);
+    assert(!too_long_fixed_ok);
+    var zero_width_fixed_columns: Native::ClickHouseNativeInputColumn[1] = [
+        Native::ClickHouseNativeInsertFixedStringColumn("invalid", insert_names[..1], 0),
+    ];
+    let _, zero_width_fixed_ok = Native::ClickHouseNativeInputBlock(54460, zero_width_fixed_columns);
+    assert(!zero_width_fixed_ok);
     var long_distance_lz4_block: u8[>..] = [0xFF, 241];
     for byte_value in 256 { long_distance_lz4_block.push(byte_value as! u8); }
     long_distance_lz4_block.append([0, 1, 0]);
