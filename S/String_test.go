@@ -373,6 +373,48 @@ func TestNumericAndJsonHelpers(t *testing.T) {
 	if _, ok := AsF("x"); ok {
 		t.Fatalf("AsF invalid should fail")
 	}
+	if got := ToI("9223372036854775808"); got != 9223372036854775807 {
+		t.Fatalf("ToI overflow mismatch: %d", got)
+	}
+	if got, ok := AsI("9223372036854775808"); ok || got != 9223372036854775807 {
+		t.Fatalf("AsI overflow result mismatch: %d %v", got, ok)
+	}
+	if got := ToI("-9223372036854775809"); got != -9223372036854775808 {
+		t.Fatalf("ToI negative overflow mismatch: %d", got)
+	}
+	if got, ok := AsI("-9223372036854775809"); ok || got != -9223372036854775808 {
+		t.Fatalf("AsI negative overflow result mismatch: %d %v", got, ok)
+	}
+	if got := ToU("18446744073709551616"); got != 18446744073709551615 {
+		t.Fatalf("ToU overflow mismatch: %d", got)
+	}
+	if got, ok := AsU("9223372036854775808"); ok || got != 9223372036854775807 {
+		t.Fatalf("AsU overflow result mismatch: %d %v", got, ok)
+	}
+	if got, ok := AsU("-9223372036854775809"); ok || got != 9223372036854775808 {
+		t.Fatalf("AsU negative overflow result mismatch: %d %v", got, ok)
+	}
+	if got := ToF("1e1000"); !(got > 1e308) {
+		t.Fatalf("ToF overflow mismatch: %g", got)
+	}
+	if got, ok := AsF("1e1000"); ok || !(got > 1e308) {
+		t.Fatalf("AsF overflow result mismatch: %g %v", got, ok)
+	}
+	if got, ok := AsF("Inf"); !ok || !(got > 1e308) {
+		t.Fatalf("AsF infinity mismatch: %g %v", got, ok)
+	}
+	if got, ok := AsF("NaN"); !ok || got == got {
+		t.Fatalf("AsF NaN mismatch: %g %v", got, ok)
+	}
+	if got, ok := AsF("-iNfInItY"); !ok || !(got < -1e308) {
+		t.Fatalf("AsF case-insensitive negative infinity mismatch: %g %v", got, ok)
+	}
+	if got, ok := AsF("1e-1000"); !ok || got != 0 {
+		t.Fatalf("AsF underflow mismatch: %g %v", got, ok)
+	}
+	if _, ok := AsF("+NaN"); ok {
+		t.Fatalf("AsF signed NaN should be invalid")
+	}
 
 	if got := JsonToMap(`{"a":1}`); fmt.Sprint(got) != "map[a:1]" {
 		t.Fatalf("JsonToMap mismatch: %#v", got)

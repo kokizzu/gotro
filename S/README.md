@@ -56,6 +56,10 @@ Typed MessagePack array and map readers also accept nil scalar values and map
 them to the corresponding Go zero value. MessagePack integer coercions also use
 Go's 64-bit wrapping conversions, including uint64-to-int64 and negative-to-
 uint64 values.
+String numeric helpers preserve `strconv`'s saturated integer and infinite
+float results on overflow; `As*` helpers return the same values with a false
+status for range errors. `AsF` also accepts Go's case-insensitive `Inf`,
+`Infinity`, and `NaN` spellings.
 
 #### Goose password and AES compatibility
 

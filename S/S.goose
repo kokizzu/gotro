@@ -2368,29 +2368,129 @@ fn Coalesce(values: const u8[:][:]) -> u8[>..] {
     return [];
 }
 
+// strconv parsers preserve boundary values on range errors; Goose's numeric
+// parser reports failure but returns zero, so collect decimal digits here.
+fn parse_strconv_uint64(value: u8[:]) -> u64, bool {
+    if value.len == 0 { return 0, false; }
+    var offset = 0;
+    if value[0] == '+' { offset = 1; }
+    if offset == value.len { return 0, false; }
+    var parsed: u64 = 0;
+    var overflow = false;
+    while offset < value.len {
+        let byte = value[offset];
+        if byte < '0' || byte > '9' { return 0, false; }
+        let digit = (byte - '0') as! u64;
+        if !overflow {
+            if parsed > 1844674407370955161 || (parsed == 1844674407370955161 && digit > 5) {
+                overflow = true;
+            } else {
+                parsed = parsed * 10 + digit;
+            }
+        }
+        offset++;
+    }
+    if overflow { return 18446744073709551615, false; }
+    return parsed, true;
+}
+
+fn parse_strconv_int64(value: u8[:]) -> i64, bool {
+    if value.len == 0 { return 0, false; }
+    var offset = 0;
+    var negative = false;
+    if value[0] == '-' { negative = true; offset = 1; }
+    else if value[0] == '+' { offset = 1; }
+    if offset == value.len { return 0, false; }
+
+    let limit: u64 = if negative { 9223372036854775808 } else { 9223372036854775807 };
+    var magnitude: u64 = 0;
+    var overflow = false;
+    while offset < value.len {
+        let byte = value[offset];
+        if byte < '0' || byte > '9' { return 0, false; }
+        let digit = (byte - '0') as! u64;
+        if !overflow {
+            if magnitude > limit / 10 || (magnitude == limit / 10 && digit > limit % 10) {
+                overflow = true;
+            } else {
+                magnitude = magnitude * 10 + digit;
+            }
+        }
+        offset++;
+    }
+    if overflow {
+        if negative { return -9223372036854775808, false; }
+        return 9223372036854775807, false;
+    }
+    if negative {
+        if magnitude == 9223372036854775808 { return -9223372036854775808, true; }
+        return -(magnitude as! i64), true;
+    }
+    return magnitude as! i64, true;
+}
+
 fn ToU(value: u8[:]) -> u64 {
-    let parsed, ok = parse_uint(value, 10);
-    if ok { return parsed; }
-    return 0;
+    let parsed, _ = parse_strconv_uint64(value);
+    return parsed;
 }
 
 fn ToI(value: u8[:]) -> i64 {
-    let parsed, ok = parse_int(value, 10);
-    if ok { return parsed; }
-    return 0;
+    let parsed, _ = parse_strconv_int64(value);
+    return parsed;
 }
 
 fn AsI(value: u8[:]) -> i64, bool {
-    return parse_int(value, 10);
+    return parse_strconv_int64(value);
 }
 
 fn ToF(value: u8[:]) -> f64 {
-    let parsed, ok = parse_flt(value);
-    if ok { return parsed; }
-    return 0.0;
+    let parsed, _ = parse_strconv_float(value);
+    return parsed;
 }
 
 fn AsF(value: u8[:]) -> f64, bool {
+    let parsed, ok = parse_strconv_float(value);
+    if !ok { return parsed, false; }
+    if parsed != 0.0 && parsed * 2.0 == parsed {
+        if strconv_float_is_infinity_text(value) {
+            return parsed, true;
+        }
+        return parsed, false;
+    }
+    return parsed, true;
+}
+
+fn strconv_ascii_case_equal(value: u8[:], lowercase: u8[:]) -> bool {
+    if value.len != lowercase.len { return false; }
+    for index in value.len {
+        var byte = value[index];
+        if byte >= 'A' && byte <= 'Z' { byte += 'a' - 'A'; }
+        if byte != lowercase[index] { return false; }
+    }
+    return true;
+}
+
+fn strconv_float_is_infinity_text(value: u8[:]) -> bool {
+    return strconv_ascii_case_equal(value, "inf") || strconv_ascii_case_equal(value, "+inf") ||
+        strconv_ascii_case_equal(value, "-inf") || strconv_ascii_case_equal(value, "infinity") ||
+        strconv_ascii_case_equal(value, "+infinity") || strconv_ascii_case_equal(value, "-infinity");
+}
+
+fn parse_strconv_float(value: u8[:]) -> f64, bool {
+    // Goose's parser accepts overflow as infinity; explicit special spellings
+    // are reconstructed here so AsF can distinguish them from range errors.
+    if strconv_ascii_case_equal(value, "nan") {
+        let overflow_value, _ = parse_flt("1e1000");
+        return overflow_value - overflow_value, true;
+    }
+    if strconv_ascii_case_equal(value, "+nan") || strconv_ascii_case_equal(value, "-nan") {
+        return 0.0, false;
+    }
+    if strconv_float_is_infinity_text(value) {
+        let overflow_value, _ = parse_flt("1e1000");
+        if value[0] == '-' { return -overflow_value, true; }
+        return overflow_value, true;
+    }
     return parse_flt(value);
 }
 
@@ -2506,9 +2606,8 @@ fn ToInt(value: u8[:]) -> i64 {
 }
 
 fn AsU(value: u8[:]) -> u64, bool {
-    let parsed, ok = parse_int(value, 10);
-    if !ok { return 0, false; }
-    return parsed as! u64, true;
+    let parsed, ok = parse_strconv_int64(value);
+    return parsed as! u64, ok;
 }
 
 // JsonParseTree parses RFC 8259 JSON into Goose's dynamic document tree. Parse

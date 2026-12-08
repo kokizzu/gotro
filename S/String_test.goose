@@ -63,14 +63,38 @@ fn main() {
     assert(S::Coalesce(["", ""]) == "");
 
     assert(S::ToI("-123") == -123 && S::ToI("bad") == 0);
+    assert(S::ToI("9223372036854775808") == 9223372036854775807);
     let signed, signed_ok = S::AsI("922");
     assert(signed_ok && signed == 922);
+    let signed_overflow, signed_overflow_ok = S::AsI("9223372036854775808");
+    assert(!signed_overflow_ok && signed_overflow == 9223372036854775807);
+    assert(S::ToI("-9223372036854775809") == -9223372036854775808);
+    let negative_signed_overflow, negative_signed_overflow_ok = S::AsI("-9223372036854775809");
+    assert(!negative_signed_overflow_ok && negative_signed_overflow == -9223372036854775808);
     let _, signed_bad = S::AsI("9x");
     assert(!signed_bad);
     assert(S::ToU("123") == 123 && S::ToU("-1") == 0);
+    assert(S::ToU("18446744073709551616") == 18446744073709551615);
+    let positive_as_unsigned_overflow, positive_as_unsigned_overflow_ok = S::AsU("9223372036854775808");
+    assert(!positive_as_unsigned_overflow_ok && positive_as_unsigned_overflow == 9223372036854775807);
+    let negative_as_unsigned_overflow, negative_as_unsigned_overflow_ok = S::AsU("-9223372036854775809");
+    assert(!negative_as_unsigned_overflow_ok && negative_as_unsigned_overflow == 9223372036854775808);
     assert(S::ToF("12.5") == 12.5 && S::ToF("bad") == 0.0);
+    assert(S::ToF("1e1000") > 1e308);
     let float_value, float_ok = S::AsF("-0.25");
     assert(float_ok && float_value == -0.25);
+    let float_overflow, float_overflow_ok = S::AsF("1e1000");
+    assert(!float_overflow_ok && float_overflow > 1e308);
+    let positive_infinity, positive_infinity_ok = S::AsF("Inf");
+    assert(positive_infinity_ok && positive_infinity > 1e308);
+    let not_a_number, not_a_number_ok = S::AsF("NaN");
+    assert(not_a_number_ok && not_a_number != not_a_number);
+    let negative_infinity, negative_infinity_ok = S::AsF("-iNfInItY");
+    assert(negative_infinity_ok && negative_infinity < -1e308);
+    let float_underflow, float_underflow_ok = S::AsF("1e-1000");
+    assert(float_underflow_ok && float_underflow == 0.0);
+    let _, signed_nan_ok = S::AsF("+NaN");
+    assert(!signed_nan_ok);
     let _, float_bad = S::AsF("1.2x");
     assert(!float_bad);
 
