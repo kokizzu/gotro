@@ -7,6 +7,10 @@ import S from "../S";
 
 fn main() {
     assert(S::WebBR == "\n<br/>");
+    assert(S::ZT("one\nline\\nnext", "fixture.goose", 12) == "-- fixture.goose:12 one line next");
+    var trace_parts = A::StringListFrom(["first", "second"]);
+    assert(S::ZT(trace_parts, "fixture.goose", 13) == "-- fixture.goose:13 first|second");
+    assert(S::ZT2("fixture.goose", 14) == "-- fixture.goose:14\n");
     assert(S::StartsWith("gotro", "go"));
     assert(!S::StartsWith("gotro", "tro"));
     assert(S::EndsWith("gotro", "tro"));

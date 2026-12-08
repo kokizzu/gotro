@@ -52,6 +52,14 @@ migration CLI.
 | `X` | Statically typed scalar conversions and JSON output | Go's `any` type inspection, reflection, and arbitrary container conversions are not ported. |
 | `Z` | `TemplateChain` construction from strings or files, cached marker offsets for `#{key}`, `/*!key*/`, `[/*key*/]`, and `{/*key*/}`, explicit reload, and auto-refresh based on file modification time; rendering from homogeneous scalar dictionaries or mixed `TemplateValue` dictionaries, including stateless file rendering | The cache is stored in one growable byte buffer and updated in place. Auto-refresh stats on each render but reads and reparses only when the mtime changes. `TemplateValue` supports null, string, signed/unsigned integer, float, and boolean values and renders supported scalars through `X::ToS`. `ValueString` borrows its input bytes, which must remain alive through rendering. Arbitrary custom Go `any` types remain unsupported. |
 
+### SQL callsite trace helpers
+
+`S::ZT` accepts a single string or an `A::StringList`, joins list entries with
+`|`, replaces actual and escaped newlines with spaces, and formats the
+compile-time source file and line as a SQL comment. `S::ZT2` adds a trailing
+newline. Goose does not expose Go's runtime function name or stack walk, and
+these typed overloads do not accept Go's variadic `...string` directly.
+
 ### ClickHouse native inserts
 
 `ClickHouseNativeInsert` supports typed scalar columns and integer arrays from
