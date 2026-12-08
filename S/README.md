@@ -26,6 +26,25 @@ while retaining nested values in the tree. They allow null arrays and null
 elements like Go's `[]map[string]any` decoders, and the MessagePack helper
 requires string map keys.
 
+#### Goose replacements for dynamic Go decoders
+
+Go's `JsonAsMap`, `JsonAsArr`, `JsonAsObjArr`, `JsonToMap`, `JsonToArr`,
+`JsonToObjArr` and matching `Msgp*` helpers return Go values containing
+`any`. Goose does not have that runtime value type. Use the tree APIs instead:
+
+| Go helper family | Goose equivalent | Difference |
+| --- | --- | --- |
+| `JsonAsMap` / `JsonToMap` | `JsonAsMapTree` | Strict parse result (`bool`); dynamic nested values stay in `JsonTree`. |
+| `JsonAsArr` / `JsonToArr` | `JsonAsArrTree` | Strict parse result (`bool`); array elements stay in `JsonTree`. |
+| `JsonAsObjArr` / `JsonToObjArr` | `JsonAsObjArrTree` | Validates object or null elements; nested values stay in `JsonTree`. |
+| `MsgpAsMap` / `MsgpToMap` | `MsgpAsMapTree` | Strict parse result (`bool`); keep the source bytes alive for borrowed values. |
+| `MsgpAsArr` / `MsgpToArr` | `MsgpAsArrTree` | Strict parse result (`bool`); keep the source bytes alive for borrowed values. |
+| `MsgpAsObjArr` / `MsgpToObjArr` | `MsgpAsObjArrTree` | Requires string map keys and keeps the source bytes alive. |
+
+The Go `As*` functions return `ok` for malformed input; `To*` helpers ignore
+decode errors and return the zero value. Goose tree functions consistently
+return a success flag, so callers should check it before reading the tree.
+
 ```go
 const MaxStrLenCB63 = 11
 ```
