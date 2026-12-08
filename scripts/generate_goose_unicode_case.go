@@ -57,7 +57,8 @@ func main() {
 				caseIgnorableRanges = append(caseIgnorableRanges, titleBreakRange{first: codepoint, last: codepoint})
 			}
 		}
-		isCased := unicode.IsLower(character) || unicode.IsUpper(character) || unicode.IsTitle(character)
+		isCased := unicode.IsLower(character) || unicode.IsUpper(character) || unicode.IsTitle(character) ||
+			unicode.Is(unicode.Other_Lowercase, character) || unicode.Is(unicode.Other_Uppercase, character)
 		if isCased {
 			last := len(casedRanges) - 1
 			if last >= 0 && casedRanges[last].last+1 == codepoint {

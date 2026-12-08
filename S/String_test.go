@@ -648,6 +648,12 @@ func TestCaseConversions(t *testing.T) {
 	if got := ToTitle("ΟΣ'Α"); got != "Οσ'α" {
 		t.Fatalf("ToTitle case-ignorable apostrophe context mismatch: %q", got)
 	}
+	if got := ToTitle("ΟΣͅ"); got != "Οςͅ" {
+		t.Fatalf("ToTitle cased case-ignorable mark after sigma mismatch: %q", got)
+	}
+	if got := ToTitle("ͅΣ"); got != "Ις" {
+		t.Fatalf("ToTitle cased case-ignorable mark before sigma mismatch: %q", got)
+	}
 	if PascalCase("hello_world-test.1foo") != "HelloWorldTest1Foo" {
 		t.Fatalf("PascalCase mismatch: %q", PascalCase("hello_world-test.1foo"))
 	}

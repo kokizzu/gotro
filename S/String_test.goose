@@ -228,6 +228,8 @@ fn main() {
     assert(S::ToTitle("ΟΣ") == "Ος");
     assert(S::ToTitle("ΟΣΑ") == "Οσα");
     assert(S::ToTitle("ΟΣ'Α") == "Οσ'α");
+    assert(S::ToTitle("ΟΣͅ") == "Οςͅ");
+    assert(S::ToTitle("ͅΣ") == "Ις");
     assert(S::ToTitle("HELLO, WORLD!") == "Hello, World!");
     assert(S::ToTitle("hello-world") == "Hello-World");
     assert(S::ToTitle("123ABC") == "123Abc");
