@@ -445,7 +445,8 @@ fn RedisSetMap<V>(session: RedisSession&, key: const u8[:], value: dictionary<co
 }
 
 fn RedisLpush(session: RedisSession&, key: const u8[:], value: const u8[:]) -> http::Error {
-    var args: const u8[:][>..] = ["LPUSH", key, value];
+    let full_key = RedisKey(session, key);
+    var args: const u8[:][>..] = ["LPUSH", full_key, value];
     let reply, error = RedisCommand(session, args);
     if error.code != 0 { return error; }
     if reply.kind != RedisReplyInteger { return protocol_error("Redis LPUSH response"); }
@@ -453,7 +454,8 @@ fn RedisLpush(session: RedisSession&, key: const u8[:], value: const u8[:]) -> h
 }
 
 fn RedisRpush(session: RedisSession&, key: const u8[:], value: const u8[:]) -> http::Error {
-    var args: const u8[:][>..] = ["RPUSH", key, value];
+    let full_key = RedisKey(session, key);
+    var args: const u8[:][>..] = ["RPUSH", full_key, value];
     let reply, error = RedisCommand(session, args);
     if error.code != 0 { return error; }
     if reply.kind != RedisReplyInteger { return protocol_error("Redis RPUSH response"); }
@@ -461,11 +463,12 @@ fn RedisRpush(session: RedisSession&, key: const u8[:], value: const u8[:]) -> h
 }
 
 fn RedisLrange(session: RedisSession&, key: const u8[:], start: i64, stop: i64) -> A::StringList, http::Error {
+    let full_key = RedisKey(session, key);
     var start_text: u8[>..] = [];
     var stop_text:  u8[>..] = [];
     format_int(start_text, start);
     format_int(stop_text, stop);
-    var args: const u8[:][>..] = ["LRANGE", key, start_text, stop_text];
+    var args: const u8[:][>..] = ["LRANGE", full_key, start_text, stop_text];
     return RedisCommandStringArray(session, args);
 }
 
