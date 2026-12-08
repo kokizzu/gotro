@@ -693,13 +693,21 @@ fn RequestFieldString(req: const http::Request&, input: ParsedRequestInput&, fie
     return [];
 }
 
+fn request_json_value_is_null(value: json::Node?) -> bool {
+    guard value else { return false; }
+    match value.val {
+        Null => { return true; },
+        _ => { return false; },
+    }
+}
+
 // RequestFieldStringChecked reports malformed present JSON/form/query values
 // while treating a missing optional string as a successful empty value.
 fn RequestFieldStringChecked(req: const http::Request&, input: ParsedRequestInput&, field: StructField) -> u8[>..], bool {
     let json_name, json_ok = field_input_name(field, "json");
     if input.json_body && input.json_valid && json_ok {
         let value = json::member(input.json_nodes[0], json_name);
-        if value {
+        if value && !request_json_value_is_null(value) {
             let text, ok = json::as_string(value);
             if !ok { return [], false; }
             return str(text), true;
@@ -730,7 +738,7 @@ fn RequestFieldPresent(req: const http::Request&, input: ParsedRequestInput&, fi
     let json_name, json_ok = field_input_name(field, "json");
     if input.json_body && input.json_valid && json_ok {
         let value = json::member(input.json_nodes[0], json_name);
-        if value { return true; }
+        if value && !request_json_value_is_null(value) { return true; }
     }
 
     let form_name, form_ok = field_input_name(field, "form");
@@ -757,7 +765,7 @@ fn RequestFieldInt(req: const http::Request&, input: ParsedRequestInput&, field:
     let json_name, json_ok = field_input_name(field, "json");
     if input.json_body && input.json_valid && json_ok {
         let value = json::member(input.json_nodes[0], json_name);
-        if value {
+        if value && !request_json_value_is_null(value) {
             if field_json_string_option(field) {
                 let text, string_ok = json::as_string(value);
                 if !string_ok { return 0, false; }
@@ -773,7 +781,7 @@ fn RequestFieldUint(req: const http::Request&, input: ParsedRequestInput&, field
     let json_name, json_ok = field_input_name(field, "json");
     if input.json_body && input.json_valid && json_ok {
         let value = json::member(input.json_nodes[0], json_name);
-        if value {
+        if value && !request_json_value_is_null(value) {
             if field_json_string_option(field) {
                 let text, string_ok = json::as_string(value);
                 if !string_ok { return 0, false; }
@@ -791,7 +799,7 @@ fn RequestFieldFloat(req: const http::Request&, input: ParsedRequestInput&, fiel
     let json_name, json_ok = field_input_name(field, "json");
     if input.json_body && input.json_valid && json_ok {
         let value = json::member(input.json_nodes[0], json_name);
-        if value {
+        if value && !request_json_value_is_null(value) {
             if field_json_string_option(field) {
                 let text, string_ok = json::as_string(value);
                 if !string_ok { return 0.0, false; }
@@ -807,7 +815,7 @@ fn RequestFieldBool(req: const http::Request&, input: ParsedRequestInput&, field
     let json_name, json_ok = field_input_name(field, "json");
     if input.json_body && input.json_valid && json_ok {
         let value = json::member(input.json_nodes[0], json_name);
-        if value {
+        if value && !request_json_value_is_null(value) {
             if field_json_string_option(field) {
                 let text, string_ok = json::as_string(value);
                 if !string_ok { return false, false; }

@@ -160,7 +160,9 @@ including numeric JSON values tagged with `,string`. `RequestField*` and
 JSON primitives otherwise; query and form values remain textual. These
 helpers bind individual scalar fields. `RequestFieldStringChecked` returns a
 success flag for string fields, and `RequestFieldPresent` distinguishes a
-missing optional field from a present malformed value. `RequestFieldStringArray`,
+missing optional field from a present malformed value. JSON `null` is a no-op
+for scalar fields, matching Go's JSON decoder; when a query value exists, a
+body `null` leaves that value intact. `RequestFieldStringArray`,
 `RequestFieldIntArray`, `RequestFieldUintArray`, `RequestFieldFloatArray`,
 `RequestFieldBoolArray`, and
 `RequestField{String,Int,Uint,Float,Float32,Bool}Map` read JSON collection shapes.

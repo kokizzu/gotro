@@ -375,6 +375,15 @@ fn main() {
     assert(input.Identifiers.Values.len == 3 && input.Identifiers.Values[0] == 4 && input.Identifiers.Values[1] == 65535 && input.Identifiers.Values[2] == 0);
     assert(input.Profiles[1].Location.City.len == 0);
 
+    let null_override_request, null_override_status = http::parse("POST /api/echo/7/from-path?slug=from-query&count=12&enabled=true HTTP/1.1\r\nHost: example.test\r\nContent-Type: application/json\r\n\r\n");
+    assert(null_override_status == 200);
+    var null_override_storage = W2::ParsedRequestInput { .. };
+    assert(BindEchoInput(null_override_request, "{\"slug\":null,\"count\":null,\"enabled\":null}", input, null_override_storage));
+    assert(input.Slug == "from-path" && input.Count == 12 && input.Enabled);
+    let null_string_field = W2::StructField { Name: "Slug", Type: "string", MapKeyType: "", Tags: "json:\"slug\" form:\"slug\" query:\"slug\"", Comment: "", IsArray: false, IsMap: false };
+    let null_string_value, null_string_ok = W2::RequestFieldStringChecked(null_override_request, null_override_storage, null_string_field);
+    assert(null_string_ok && null_string_value == "from-query");
+
     let invalid_request, invalid_status = http::parse("POST /api/echo/7/from-path?count=99 HTTP/1.1\r\nHost: example.test\r\nContent-Type: application/json\r\n\r\n");
     assert(invalid_status == 200);
     var invalid_storage = W2::ParsedRequestInput { .. };
