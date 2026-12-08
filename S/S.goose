@@ -3368,20 +3368,21 @@ fn msgp_read_float(text: u8[:], offset: i64) -> f64, i64, bool {
 fn msgp_read_string(text: u8[:], offset: i64) -> const u8[:], i64, bool {
     let marker, marker_ok = binary::read_u8(text, offset);
     if !marker_ok { return text[..0], offset, false; }
+    if marker == 0xC0 { return text[offset..offset], offset + 1, true; }
     var size: i64 = -1;
     var start = offset + 1;
     if marker >= 0xA0 && marker <= 0xBF { size = marker & 0x1F; }
-    else if marker == 0xD9 {
+    else if marker == 0xD9 || marker == 0xC4 {
         let value, ok = binary::read_u8(text, start);
         if !ok { return text[..0], offset, false; }
         size = value;
         start += 1;
-    } else if marker == 0xDA {
+    } else if marker == 0xDA || marker == 0xC5 {
         let value, ok = binary::read_u16be(text, start);
         if !ok { return text[..0], offset, false; }
         size = value;
         start += 2;
-    } else if marker == 0xDB {
+    } else if marker == 0xDB || marker == 0xC6 {
         let value, ok = binary::read_u32be(text, start);
         if !ok { return text[..0], offset, false; }
         size = value;

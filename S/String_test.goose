@@ -471,6 +471,10 @@ fn main() {
     let map32_value = map32.get("k");
     assert(map32_ok && map32_value);
     if map32_value { assert(map32_value == "v"); }
+    let binary_nil_map: u8[5] = [0x81, 0xC4, 0x01, 'k', 0xC0];
+    let decoded_binary_nil_map, decoded_binary_nil_map_ok = S::MsgpAsStrStrMap(binary_nil_map, string_map_storage);
+    let decoded_nil_value, decoded_nil_value_ok = M::TryGet(decoded_binary_nil_map, "k");
+    assert(decoded_binary_nil_map_ok && decoded_nil_value_ok && decoded_nil_value.len == 0);
 
     let wrong_msgpack_key: u8[4] = [0x81, 0x01, 0xA1, 0x76];
     let _, wrong_msgpack_key_ok = S::MsgpAsStrStrMap(wrong_msgpack_key, string_map_storage);
@@ -565,6 +569,13 @@ fn main() {
     assert(nil_msgpack_floats_ok && nil_msgpack_floats.len == 0);
     let nil_msgpack_strings, nil_msgpack_strings_ok = S::MsgpAsStrArr(nil_msgpack);
     assert(nil_msgpack_strings_ok && A::StringListLen(nil_msgpack_strings) == 0);
+    let nil_and_binary_msgpack_strings: u8[15] = [0x94, 0xC0, 0xC4, 0x01, 'a', 0xC5, 0, 1, 'b', 0xC6, 0, 0, 0, 1, 'c'];
+    let nil_and_binary_strings, nil_and_binary_strings_ok = S::MsgpAsStrArr(nil_and_binary_msgpack_strings);
+    assert(nil_and_binary_strings_ok && A::StringListLen(nil_and_binary_strings) == 4);
+    assert(A::StringListAt(nil_and_binary_strings, 0) == "");
+    assert(A::StringListAt(nil_and_binary_strings, 1) == "a");
+    assert(A::StringListAt(nil_and_binary_strings, 2) == "b");
+    assert(A::StringListAt(nil_and_binary_strings, 3) == "c");
     let array32_msgpack: u8[6] = [0xDD, 0, 0, 0, 1, 42];
     let array32_values, array32_ok = S::MsgpAsIntArr(array32_msgpack);
     assert(array32_ok && array32_values.len == 1 && array32_values[0] == 42);

@@ -61,6 +61,17 @@ func TestStringMapDecodersAcceptNullRoots(t *testing.T) {
 	}
 }
 
+func TestMessagePackStringDecodersAcceptNilAndBinary(t *testing.T) {
+	array := []byte{0x94, 0xC0, 0xC4, 0x01, 'a', 0xC5, 0, 1, 'b', 0xC6, 0, 0, 0, 1, 'c'}
+	if got, ok := MsgpAsStrArr(array); !ok || !reflect.DeepEqual(got, []string{"", "a", "b", "c"}) {
+		t.Fatalf("MessagePack nil/binary string array mismatch: %#v, %v", got, ok)
+	}
+	stringMap := []byte{0x81, 0xC4, 0x01, 'k', 0xC0}
+	if got := MsgpToStrStrMap(stringMap); !reflect.DeepEqual(got, map[string]string{"k": ""}) {
+		t.Fatalf("MessagePack binary-key/nil-value string map mismatch: %#v", got)
+	}
+}
+
 func TestMsgpToStrStrMap(t *testing.T) {
 	map0 := map[string]string{"a": "1", "b": "2"}
 	msgpStr, _ := msgpack.Marshal(map0)
