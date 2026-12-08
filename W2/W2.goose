@@ -241,19 +241,100 @@ fn RouteParameterSegment(path: const u8[:], name: const u8[:]) -> i64 {
     return -1;
 }
 
-// RouteMatches and RouteParam deliberately delegate path validation,
-// percent-encoding rules, method handling, and parameter matching to the
-// same goose-http router used by the benchmark server.
+fn fiber_route_path(path: const u8[:]) -> u8[>..] {
+    var end = path.len;
+    while end > 1 && path[end - 1] == '/' { end--; }
+    var folded: u8[>..] = [];
+    for index in end {
+        let byte = path[index];
+        folded.push(if byte >= 'A' && byte <= 'Z' { byte + 32 } else { byte });
+    }
+    return folded;
+}
+
+fn fiber_restore_route_params(
+    router: http::Router&, original_path: const u8[:], pattern: const u8[:], param_count: i64,
+) {
+    router.params.clear();
+    var pattern_at = 0;
+    var path_at = 0;
+    var param_at = 0;
+    while pattern_at < pattern.len && path_at < original_path.len {
+        if pattern[pattern_at] == '/' { pattern_at++; }
+        if path_at < original_path.len && original_path[path_at] == '/' { path_at++; }
+        var pattern_end = pattern_at;
+        while pattern_end < pattern.len && pattern[pattern_end] != '/' { pattern_end++; }
+        var path_end = path_at;
+        while path_end < original_path.len && original_path[path_end] != '/' { path_end++; }
+        let segment = pattern[pattern_at..pattern_end];
+        if segment.len > 0 && segment[0] == '*' {
+            if param_at < param_count {
+                router.params.push(http::Param { name: segment[1..], value: original_path[path_at..] });
+            }
+            return;
+        }
+        if segment.len > 0 && segment[0] == ':' && param_at < param_count {
+            router.params.push(http::Param { name: segment[1..], value: original_path[path_at..path_end] });
+            param_at++;
+        }
+        pattern_at = pattern_end;
+        path_at = path_end;
+    }
+}
+
+// FiberRouteOn keeps goose-http's traversal protection and router status
+// behavior, while matching Fiber's default ASCII case-insensitive,
+// non-strict path settings. Parameter values remain slices of the original
+// request target and preserve their case and percent encoding.
+fn FiberRouteOn(router: http::Router&, method: const u8[:], pattern: const u8[:]) -> bool {
+    let original_path = router.path;
+    var normalized_path = fiber_route_path(original_path);
+    var normalized_pattern = fiber_route_path(pattern);
+    var route_check = http::Router {
+        method: router.method,
+        path:   normalized_path,
+        params: [],
+        allow:  router.allow,
+        bad:    router.bad,
+    };
+    let actual_method = if method == "*" { router.method } else { method };
+    let matched = http::on(route_check, actual_method, normalized_pattern);
+    router.allow = route_check.allow;
+    if matched { fiber_restore_route_params(router, original_path, pattern, route_check.params.len); }
+    else { router.params.clear(); }
+    return matched;
+}
+
+fn fiber_param_name_equal(left: const u8[:], right: const u8[:]) -> bool {
+    if left.len != right.len { return false; }
+    for index in left.len {
+        let a = left[index];
+        let b = right[index];
+        let lower_a = if a >= 'A' && a <= 'Z' { a + 32 } else { a };
+        let lower_b = if b >= 'A' && b <= 'Z' { b + 32 } else { b };
+        if lower_a != lower_b { return false; }
+    }
+    return true;
+}
+
+fn fiber_route_param(router: const http::Router&, name: const u8[:]) -> u8[>..] {
+    for param in router.params {
+        if fiber_param_name_equal(param.name, name) { return str(param.value); }
+    }
+    return "";
+}
+
+// RouteMatches and RouteParam preserve Fiber's default route case and
+// trailing-slash behavior while delegating parameter syntax and path safety
+// checks to goose-http.
 fn RouteMatches(req: const http::Request&, method: const u8[:], path: const u8[:]) -> bool {
     var router = http::router(req);
-    let actual_method = if method == "*" { req.method } else { method };
-    return http::on(router, actual_method, path);
+    return FiberRouteOn(router, method, path);
 }
 
 fn RouteParam(req: const http::Request&, method: const u8[:], path: const u8[:], name: const u8[:]) -> u8[>..] {
     var router = http::router(req);
-    let actual_method = if method == "*" { req.method } else { method };
-    if http::on(router, actual_method, path) { return str(http::param(router, name)); }
+    if FiberRouteOn(router, method, path) { return fiber_route_param(router, name); }
     return "";
 }
 
@@ -2077,9 +2158,38 @@ fn BuildApiDocs(config: GeneratorConfig) -> u8[>..] {
     return output;
 }
 
+fn append_web_router_matcher(output: u8[>..]&) {
+    output.append("fn w2_route_path(path: const u8[:]) -> u8[>..] {\n");
+    output.append("    var end = path.len;\n");
+    output.append("    while end > 1 && path[end - 1] == '/' { end--; }\n");
+    output.append("    var folded: u8[>..] = [];\n");
+    output.append("    for index in end {\n        let byte = path[index];\n        folded.push(if byte >= 'A' && byte <= 'Z' { byte + 32 } else { byte });\n    }\n");
+    output.append("    return folded;\n}\n\n");
+    output.append("fn w2_restore_params(router: http::Router&, original_path: const u8[:], pattern: const u8[:], param_count: i64) {\n");
+    output.append("    router.params.clear();\n    var pattern_at = 0;\n    var path_at = 0;\n    var param_at = 0;\n");
+    output.append("    while pattern_at < pattern.len && path_at < original_path.len {\n");
+    output.append("        if pattern[pattern_at] == '/' { pattern_at++; }\n        if path_at < original_path.len && original_path[path_at] == '/' { path_at++; }\n");
+    output.append("        var pattern_end = pattern_at;\n        while pattern_end < pattern.len && pattern[pattern_end] != '/' { pattern_end++; }\n");
+    output.append("        var path_end = path_at;\n        while path_end < original_path.len && original_path[path_end] != '/' { path_end++; }\n");
+    output.append("        let segment = pattern[pattern_at..pattern_end];\n");
+    output.append("        if segment.len > 0 && segment[0] == '*' {\n");
+    output.append("            if param_at < param_count { router.params.push(http::Param { name: segment[1..], value: original_path[path_at..] }); }\n            return;\n        }\n");
+    output.append("        if segment.len > 0 && segment[0] == ':' && param_at < param_count {\n");
+    output.append("            router.params.push(http::Param { name: segment[1..], value: original_path[path_at..path_end] });\n            param_at++;\n        }\n");
+    output.append("        pattern_at = pattern_end;\n        path_at = path_end;\n    }\n}\n\n");
+    output.append("fn w2_route_on(router: http::Router&, method: const u8[:], pattern: const u8[:]) -> bool {\n");
+    output.append("    let original_path = router.path;\n    var normalized_path = w2_route_path(original_path);\n    var normalized_pattern = w2_route_path(pattern);\n");
+    output.append("    var route_check = http::Router { method: router.method, path: normalized_path, params: [], allow: router.allow, bad: router.bad };\n");
+    output.append("    let actual_method = if method == \"*\" { router.method } else { method };\n");
+    output.append("    let matched = http::on(route_check, actual_method, normalized_pattern);\n    router.allow = route_check.allow;\n");
+    output.append("    if matched { w2_restore_params(router, original_path, pattern, route_check.params.len); }\n    else { router.params.clear(); }\n");
+    output.append("    return matched;\n}\n\n");
+}
+
 fn BuildWebRoutes(config: GeneratorConfig) -> u8[>..] {
     var output: u8[>..] = [];
     output.append("import http from \"github.com/kaitk/goose-http@v0.5.10\";\n\n");
+    append_web_router_matcher(output);
     output.append("inline fn w2_route(req: const http::Request&, body: const u8[:], out: http::Reply) {\n");
     output.append("    var r = http::router(req);\n");
     if config.Routes.len == 0 {
@@ -2090,11 +2200,11 @@ fn BuildWebRoutes(config: GeneratorConfig) -> u8[>..] {
             let full_path = str(config.ApiPrefix, route.Path);
             output.append(if route_index == 0 { "    if " } else { "    else if " });
             if route.Method == "*" {
-                output.append("http::on(r, req.method, ");
+                output.append("w2_route_on(r, req.method, ");
                 append_js_string(output, full_path);
                 output.append(") {\n");
             } else {
-                output.append("http::on(r, ");
+                output.append("w2_route_on(r, ");
                 append_js_string(output, route.Method);
                 output.append(", ");
                 append_js_string(output, full_path);

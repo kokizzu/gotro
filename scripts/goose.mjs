@@ -1584,7 +1584,7 @@ async function runW2HttpServerIntegration() {
     closeChild = new Promise((resolve) => child.once('close', (code, signal) => resolve({ code, signal })));
 
     const requestHealth = () => new Promise((resolve, reject) => {
-      const request = httpServer.get({ hostname: '127.0.0.1', port, path: '/api/health', timeout: 500 }, (response) => {
+      const request = httpServer.get({ hostname: '127.0.0.1', port, path: '/API/HEALTH/', timeout: 500 }, (response) => {
         const chunks = [];
         response.on('data', (chunk) => chunks.push(chunk));
         response.once('end', () => resolve({

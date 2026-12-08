@@ -78,7 +78,11 @@ itself be used as an array element. Unsupported collection types, multiple resiz
 Go types fail generation with route and field context.
 
 Generated handlers receive the `goose-http` request, body, reply, and matched
-router. They can read path values through `W2::RouteParam`, or use
+router. Generated routes and `RouteMatches` follow Fiber's defaults: ASCII
+case-insensitive paths, ignored trailing slashes, and `HEAD` handled by `GET`;
+path parameter values keep their original bytes. Goose HTTP's rejection of dot
+segments and escaped control bytes remains in effect. They can read path values
+through `W2::RouteParam`, or use
 `W2::RouteParamInt`, `W2::RouteParamU64`, and `W2::RouteParamBool` to match
 the Go context's numeric and boolean conversion helpers. Missing or malformed
 numeric parameters become zero, and missing booleans become false. API docs

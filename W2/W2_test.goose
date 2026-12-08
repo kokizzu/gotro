@@ -38,6 +38,17 @@ fn main() {
     assert(W2::RouteMatches(req, "GET", "/users/:id"));
     assert(W2::RouteParam(req, "GET", "/users/:id", "id") == "42");
     assert(W2::RouteParamU64(req, "GET", "/users/:id", "id") == 42);
+    let folded_route_req, folded_route_status = http::parse("GET /USERS/42 HTTP/1.1\r\nHost: example.test\r\n\r\n");
+    assert(folded_route_status == 200 && W2::RouteMatches(folded_route_req, "GET", "/users/:id"));
+    assert(W2::RouteParam(folded_route_req, "GET", "/users/:id", "id") == "42");
+    let trailing_route_req, trailing_route_status = http::parse("GET /users/42/ HTTP/1.1\r\nHost: example.test\r\n\r\n");
+    assert(trailing_route_status == 200 && W2::RouteMatches(trailing_route_req, "GET", "/users/:id"));
+    assert(W2::RouteParam(trailing_route_req, "GET", "/users/:id", "id") == "42");
+    let head_route_req, head_route_status = http::parse("HEAD /users/42 HTTP/1.1\r\nHost: example.test\r\n\r\n");
+    assert(head_route_status == 200 && W2::RouteMatches(head_route_req, "GET", "/users/:id"));
+    assert(W2::RouteParam(head_route_req, "GET", "/users/:id", "id") == "42");
+    let folded_param_req, folded_param_status = http::parse("GET /users/Ada HTTP/1.1\r\nHost: example.test\r\n\r\n");
+    assert(folded_param_status == 200 && W2::RouteParam(folded_param_req, "GET", "/users/:UserID", "userid") == "Ada");
     let json_route_req, json_route_status = http::parse("GET /settings/{\"enabled\":true} HTTP/1.1\r\nHost: example.test\r\n\r\n");
     assert(json_route_status == 200);
     let route_object_source = W2::RouteParam(json_route_req, "GET", "/settings/:value", "value");
@@ -725,7 +736,8 @@ fn main() {
 
     let web = W2::BuildWebRoutes(config);
     assert(find(web, "github.com/kaitk/goose-http@v0.5.10") >= 0);
-    assert(find(web, "http::on(r, req.method, \"/api/login/:userId\")") >= 0);
+    assert(find(web, "fn w2_route_on(router: http::Router&,") >= 0);
+    assert(find(web, "w2_route_on(r, req.method, \"/api/login/:userId\")") >= 0);
     assert(find(web, "handleLogin(req, body, out, r);") >= 0);
     assert(find(web, "http::otherwise(r, out);") >= 0);
     assert(find(web, "inline fn w2_route(req: const http::Request&") >= 0);
