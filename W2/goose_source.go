@@ -172,16 +172,16 @@ func emitGooseW2Imports(output *strings.Builder, importPath string) error {
 }
 
 type gooseInputField struct {
-	field             StructField
-	gooseType         string
-	reader            string
-	zero              string
-	isArray           bool
-	isMap             bool
-	isModel           bool
-	isResizable       bool
-	modelName         string
-	needsStorage      bool
+	field        StructField
+	gooseType    string
+	reader       string
+	zero         string
+	isArray      bool
+	isMap        bool
+	isModel      bool
+	isResizable  bool
+	modelName    string
+	needsStorage bool
 }
 
 type gooseInputModel struct {
@@ -207,6 +207,12 @@ func gooseInputType(field StructField) (gooseInputField, bool) {
 		case "int", "int8", "int16", "int32", "int64":
 			result.gooseType = "dictionary<const u8[:], i64>"
 			result.reader = "IntMap"
+		case "uint", "uint8", "uint16", "uint32", "uint64":
+			result.gooseType = "dictionary<const u8[:], u64>"
+			result.reader = "UintMap"
+		case "float32":
+			result.gooseType = "dictionary<const u8[:], f32>"
+			result.reader = "Float32Map"
 		case "float64":
 			result.gooseType = "dictionary<const u8[:], f64>"
 			result.reader = "FloatMap"
@@ -234,6 +240,9 @@ func gooseInputType(field StructField) (gooseInputField, bool) {
 		case "int", "int8", "int16", "int32", "int64":
 			result.gooseType = "i64[>..]"
 			result.reader = "IntArray"
+		case "uint", "uint8", "uint16", "uint32", "uint64":
+			result.gooseType = "u64[>..]"
+			result.reader = "UintArray"
 		case "float32", "float64":
 			result.gooseType = "f64[>..]"
 			result.reader = "FloatArray"

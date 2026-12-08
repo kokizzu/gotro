@@ -155,22 +155,26 @@ JSON primitives otherwise; query and form values remain textual. These
 helpers bind individual scalar fields. `RequestFieldStringChecked` returns a
 success flag for string fields, and `RequestFieldPresent` distinguishes a
 missing optional field from a present malformed value. `RequestFieldStringArray`,
-`RequestFieldIntArray`,
-`RequestFieldFloatArray`, `RequestFieldBoolArray`, and
-`RequestField{String,Int,Float,Bool}Map` read JSON collection shapes.
-String-keyed maps support string values, signed integer values (`int`, `int8`,
-`int16`, `int32`, and `int64`), `float64`, and booleans; `null` maps become
-empty maps and null entries use their zero value. Unsigned, `float32`,
-non-string keys, and composite or dynamic map values remain unsupported. The
+`RequestFieldIntArray`, `RequestFieldUintArray`, `RequestFieldFloatArray`,
+`RequestFieldBoolArray`, and
+`RequestField{String,Int,Uint,Float,Float32,Bool}Map` read JSON collection shapes.
+String-keyed maps support strings, signed and unsigned integers, `float32`,
+`float64`, and booleans; `null` maps become empty maps and null entries use
+their zero value. Unsigned array and map JSON numbers must fit in `int64`,
+which is the exact integer range currently exposed by Goose's JSON reader;
+larger `uint64` collection values need application-specific decoding. The
 generated-input variants
-`RequestField{String,Int,Float,Bool}ArrayInput` additionally bind repeated
-query and form values; `RequestFieldJsonNode` exposes nested JSON
+`RequestField{String,Int,Uint,Float,Bool}ArrayInput` additionally bind repeated
+query and form values, including the full unsigned range supported by the
+declared Go type. `RequestFieldJsonNode` exposes nested JSON
 objects and arrays for application-specific model handling. Use
 `RequestModelFieldNode`, `RequestModelString`, `RequestModelInt`,
 `RequestModelUint`, `RequestModelFloat`, and `RequestModelBool` to read tagged
 scalar fields from a nested object. `RequestModelStringArray`,
-`RequestModelIntArray`, `RequestModelFloatArray`, `RequestModelBoolArray`, and
-`RequestModel{String,Int,Float,Bool}Map` read the same collection shapes inside nested objects;
+`RequestModelIntArray`, `RequestModelUintArray`, `RequestModelFloatArray`,
+`RequestModelBoolArray`, and
+`RequestModel{String,Int,Uint,Float,Float32,Bool}Map` read the same collection
+shapes inside nested objects;
 invalid collection elements clear the destination and report failure. Handlers
 can compose these calls for deeper objects and array elements.
 `RequestFieldEachModel` and `RequestModelEachModel` validate model arrays before

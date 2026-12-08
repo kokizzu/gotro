@@ -881,6 +881,39 @@ fn RequestModelIntArray(parent: json::Node?, field: StructField, values: i64[>..
     return valid;
 }
 
+fn request_uint_fits_type(value: u64, type_name: const u8[:]) -> bool {
+    if type_name == "uint8" && value > 255 { return false; }
+    if type_name == "uint16" && value > 65535 { return false; }
+    if type_name == "uint32" && value > 4294967295 { return false; }
+    return true;
+}
+
+// Goose's JSON number reader currently exposes exact integers as i64. This
+// accepts non-negative JSON integers in that range and leaves larger unsigned
+// JSON values to the application's own decoder.
+fn request_json_uint_value(node: const json::Node&, type_name: const u8[:]) -> u64, bool {
+    match node.val { Null => { return 0, true; }, _ => {} }
+    let value, ok = json::as_i64(node);
+    if !ok || value < 0 { return 0, false; }
+    let unsigned = value as! u64;
+    if !request_uint_fits_type(unsigned, type_name) { return 0, false; }
+    return unsigned, true;
+}
+
+fn RequestModelUintArray(parent: json::Node?, field: StructField, values: u64[>..]&) -> bool {
+    values = [];
+    let node = RequestModelFieldNode(parent, field);
+    guard node else { return false; }
+    match node.val { Arr => {}, _ => { return false; } }
+    var valid = true;
+    json::each(node) { item =>
+        let value, ok = request_json_uint_value(item, field.Type);
+        if ok { values.push(value); } else { valid = false; }
+    };
+    if !valid { values = []; }
+    return valid;
+}
+
 fn RequestModelFloatArray(parent: json::Node?, field: StructField, values: f64[>..]&) -> bool {
     values = [];
     let node = RequestModelFieldNode(parent, field);
@@ -941,6 +974,10 @@ fn request_json_int_map_value(node: const json::Node&, type_name: const u8[:]) -
     return value, true;
 }
 
+fn request_json_uint_map_value(node: const json::Node&, type_name: const u8[:]) -> u64, bool {
+    return request_json_uint_value(node, type_name);
+}
+
 fn RequestModelIntMap(
     parent: json::Node?, field: StructField,
     values: dictionary<const u8[:], i64>&,
@@ -952,6 +989,23 @@ fn RequestModelIntMap(
     var valid = true;
     json::each(node) { item =>
         let value, ok = request_json_int_map_value(item, field.Type);
+        if ok { M::Set(values, item.key, value); } else { valid = false; }
+    };
+    if !valid { M::Clear(values); }
+    return valid;
+}
+
+fn RequestModelUintMap(
+    parent: json::Node?, field: StructField,
+    values: dictionary<const u8[:], u64>&,
+) -> bool {
+    M::Clear(values);
+    let node = RequestModelFieldNode(parent, field);
+    guard node else { return false; }
+    match node.val { Obj => {}, Null => { return true; }, _ => { return false; } }
+    var valid = true;
+    json::each(node) { item =>
+        let value, ok = request_json_uint_map_value(item, field.Type);
         if ok { M::Set(values, item.key, value); } else { valid = false; }
     };
     if !valid { M::Clear(values); }
@@ -975,6 +1029,30 @@ fn RequestModelFloatMap(
                 if ok { M::Set(values, item.key, value); } else { valid = false; }
             },
         }
+    };
+    if !valid { M::Clear(values); }
+    return valid;
+}
+
+fn request_json_float32_value(node: const json::Node&) -> f32, bool {
+    match node.val { Null => { return 0.0, true; }, _ => {} }
+    let value, ok = json::as_f64(node);
+    if !ok || value > 3.4028234663852886e38 || value < -3.4028234663852886e38 { return 0.0, false; }
+    return value as! f32, true;
+}
+
+fn RequestModelFloat32Map(
+    parent: json::Node?, field: StructField,
+    values: dictionary<const u8[:], f32>&,
+) -> bool {
+    M::Clear(values);
+    let node = RequestModelFieldNode(parent, field);
+    guard node else { return false; }
+    match node.val { Obj => {}, Null => { return true; }, _ => { return false; } }
+    var valid = true;
+    json::each(node) { item =>
+        let value, ok = request_json_float32_value(item);
+        if ok { M::Set(values, item.key, value); } else { valid = false; }
     };
     if !valid { M::Clear(values); }
     return valid;
@@ -1024,6 +1102,20 @@ fn RequestFieldIntArray(input: ParsedRequestInput&, field: StructField, values: 
     var valid = true;
     json::each(node) { item =>
         let value, ok = json::as_i64(item);
+        if ok { values.push(value); } else { valid = false; }
+    };
+    if !valid { values = []; }
+    return valid;
+}
+
+fn RequestFieldUintArray(input: ParsedRequestInput&, field: StructField, values: u64[>..]&) -> bool {
+    values = [];
+    let node = RequestFieldJsonNode(input, field);
+    guard node else { return false; }
+    match node.val { Arr => {}, _ => { return false; } }
+    var valid = true;
+    json::each(node) { item =>
+        let value, ok = request_json_uint_value(item, field.Type);
         if ok { values.push(value); } else { valid = false; }
     };
     if !valid { values = []; }
@@ -1142,6 +1234,34 @@ fn RequestFieldIntArrayInput(
     return valid;
 }
 
+fn RequestFieldUintArrayInput(
+    req:    const http::Request&, input: ParsedRequestInput&, field: StructField,
+    values: u64[>..]&,
+) -> bool {
+    values = [];
+    let node = RequestFieldJsonNode(input, field);
+    if node {
+        match node.val { Arr => {}, _ => { return false; } }
+        var valid = true;
+        json::each(node) { item =>
+            let value, ok = request_json_uint_value(item, field.Type);
+            if ok { values.push(value); } else { valid = false; }
+        };
+        if !valid { values = []; }
+        return valid;
+    }
+    var valid = true;
+    request_field_each_text(req, input, field) { text =>
+        if text.len == 0 { values.push(0); }
+        else {
+            let value, ok = parse_uint(text, 10);
+            if ok && request_uint_fits_type(value, field.Type) { values.push(value); } else { valid = false; }
+        }
+    };
+    if !valid { values = []; }
+    return valid;
+}
+
 fn RequestFieldFloatArrayInput(
     req:    const http::Request&, input: ParsedRequestInput&, field: StructField,
     values: f64[>..]&,
@@ -1237,6 +1357,23 @@ fn RequestFieldIntMap(
     return valid;
 }
 
+fn RequestFieldUintMap(
+    input:  ParsedRequestInput&, field: StructField,
+    values: dictionary<const u8[:], u64>&,
+) -> bool {
+    M::Clear(values);
+    let node = RequestFieldJsonNode(input, field);
+    guard node else { return false; }
+    match node.val { Obj => {}, Null => { return true; }, _ => { return false; } }
+    var valid = true;
+    json::each(node) { item =>
+        let value, ok = request_json_uint_map_value(item, field.Type);
+        if ok { M::Set(values, item.key, value); } else { valid = false; }
+    };
+    if !valid { M::Clear(values); }
+    return valid;
+}
+
 fn RequestFieldFloatMap(
     input:  ParsedRequestInput&, field: StructField,
     values: dictionary<const u8[:], f64>&,
@@ -1254,6 +1391,23 @@ fn RequestFieldFloatMap(
                 if ok { M::Set(values, item.key, value); } else { valid = false; }
             },
         }
+    };
+    if !valid { M::Clear(values); }
+    return valid;
+}
+
+fn RequestFieldFloat32Map(
+    input:  ParsedRequestInput&, field: StructField,
+    values: dictionary<const u8[:], f32>&,
+) -> bool {
+    M::Clear(values);
+    let node = RequestFieldJsonNode(input, field);
+    guard node else { return false; }
+    match node.val { Obj => {}, Null => { return true; }, _ => { return false; } }
+    var valid = true;
+    json::each(node) { item =>
+        let value, ok = request_json_float32_value(item);
+        if ok { M::Set(values, item.key, value); } else { valid = false; }
     };
     if !valid { M::Clear(values); }
     return valid;

@@ -246,6 +246,10 @@ type Echo_In struct {
 	Counters map[string]int8 ` + "`json:\"counters\"`" + `
 	Weights map[string]float64 ` + "`json:\"weights\"`" + `
 	ActiveByName map[string]bool ` + "`json:\"activeByName\"`" + `
+	IDs []uint64 ` + "`json:\"ids\" query:\"ids\"`" + `
+	Quotas map[string]uint32 ` + "`json:\"quotas\"`" + `
+	Ratios32 map[string]float32 ` + "`json:\"ratios32\"`" + `
+	Identifiers rqAuth.Identifiers ` + "`json:\"identifiers\"`" + `
 }
 
 type Echo_Out struct { Ok bool }
@@ -298,7 +302,10 @@ type Directory struct {
 	Hierarchy Hierarchy ` + "`json:\"hierarchy\"`" + `
 }
 type Stats struct {
-	Counts map[string]int64 ` + "`json:\"counts\"`" + `
+	Counts map[string]uint64 ` + "`json:\"counts\"`" + `
+}
+type Identifiers struct {
+	Values []uint16 ` + "`json:\"values\"`" + `
 }
 `
 	if err := os.WriteFile(filepath.Join(modelRqDir, "user.go"), []byte(modelRqSrc), 0644); err != nil {
@@ -449,10 +456,27 @@ type LoginStat struct {
 		`W2::RequestFieldIntMap(storage, field_16, out.Counters)`,
 		`W2::RequestFieldFloatMap(storage, field_17, out.Weights)`,
 		`W2::RequestFieldBoolMap(storage, field_18, out.ActiveByName)`,
+		`IDs: u64[>..] = []`,
+		`W2::RequestFieldUintArrayInput(req, storage, field_19, values_19)`,
+		`Quotas: dictionary<const u8[:], u64>`,
+		`W2::RequestFieldUintMap(storage, field_20, out.Quotas)`,
+		`Ratios32: dictionary<const u8[:], f32>`,
+		`W2::RequestFieldFloat32Map(storage, field_21, out.Ratios32)`,
+		`Identifiers: EchoGooseModel_rqAuth_Identifiers`,
+		`struct EchoGooseModel_rqAuth_Identifiers`,
+		`Values: u64[>..]`,
+		`W2::RequestModelUintArray(node, model_field_0, out.Values)`,
 		`Counters: dictionary<const u8[:], i64>`,
 		`Name: "Counters", Type: "int8", MapKeyType: "string"`,
 		`Weights: dictionary<const u8[:], f64>`,
 		`ActiveByName: dictionary<const u8[:], bool>`,
+		`IDs: u64[>..] = []`,
+		`W2::RequestFieldUintArrayInput(req, storage, field_19, values_19)`,
+		`out.IDs = copy(values_19)`,
+		`Quotas: dictionary<const u8[:], u64>`,
+		`W2::RequestFieldUintMap(storage, field_20, out.Quotas)`,
+		`Ratios32: dictionary<const u8[:], f32>`,
+		`W2::RequestFieldFloat32Map(storage, field_21, out.Ratios32)`,
 		`Profiles: EchoGooseModel_rqAuth_User[>..] = []`,
 		`W2::RequestFieldEachModel(storage, field_10)`,
 		`BindEchoGooseModel_rqAuth_User(item_node_10, item_10)`,
@@ -471,7 +495,7 @@ type LoginStat struct {
 		`fn BindEchoGooseModel_rqAuth_User(node: json::Node?`,
 		`fn BindEchoGooseModel_rqAuth_Location(node: json::Node?`,
 		`W2::RequestModelStringMap(node, model_field_0, out.Metadata)`,
-		`W2::RequestModelIntMap(node, model_field_0, out.Counts)`,
+		`W2::RequestModelUintMap(node, model_field_0, out.Counts)`,
 		`W2::RequestModelStringArray(node, model_field_0, out.Tags)`,
 		`W2::RequestModelEachModel(node, model_field_0)`,
 		`BindEchoGooseModel_rqAuth_Location(item_node_0, item_0)`,
