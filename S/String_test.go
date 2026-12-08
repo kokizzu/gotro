@@ -184,6 +184,16 @@ func TestBasicStringHelpers(t *testing.T) {
 	if RemoveCharAt("Halo 世界", 5) != "Halo 界" || RemoveCharAt("abc", 9) != "abc" {
 		t.Fatalf("RemoveCharAt mismatch")
 	}
+	invalidUTF8 := string([]byte{'a', 0x80, 'b', 0xBF})
+	if got := CharAt(invalidUTF8, 1); got != "�" {
+		t.Fatalf("CharAt invalid UTF-8 mismatch: %q", got)
+	}
+	if got := RemoveCharAt(invalidUTF8, 1); got != "ab�" {
+		t.Fatalf("RemoveCharAt invalid UTF-8 mismatch: %q", got)
+	}
+	if got := RemoveCharAt(invalidUTF8, 8); got != "a�b�" {
+		t.Fatalf("RemoveCharAt invalid UTF-8 normalization mismatch: %q", got)
+	}
 	if ToTitle("hello world") != "Hello World" {
 		t.Fatalf("ToTitle mismatch")
 	}

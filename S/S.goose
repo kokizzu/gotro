@@ -2457,16 +2457,28 @@ fn SplitN(value: u8[:], chunk_size: i64) -> A::StringList {
 
 fn CharAt(value: u8[:], index: i64) -> u8[>..] {
     if index < 0 || index >= value.len { return []; }
-    if index > 0 && (value[index] & 0xC0) == 0x80 { return []; }
-    let length = utf8_length(value, index);
-    return str(value[index..index + length]);
+    var offset = 0;
+    while offset < value.len {
+        let codepoint, length = unicode_case_decode_rune(value, offset);
+        if offset == index {
+            var result: u8[>..] = [];
+            push_utf8(result, codepoint);
+            return result;
+        }
+        offset += length;
+    }
+    return [];
 }
 
 fn RemoveCharAt(value: u8[:], index: i64) -> u8[>..] {
-    if index < 0 || index >= value.len { return str(value); }
-    if index > 0 && (value[index] & 0xC0) == 0x80 { return str(value); }
-    let length = utf8_length(value, index);
-    return str(value[..index], value[index + length..]);
+    var result: u8[>..] = [];
+    var offset = 0;
+    while offset < value.len {
+        let codepoint, length = unicode_case_decode_rune(value, offset);
+        if offset != index { push_utf8(result, codepoint); }
+        offset += length;
+    }
+    return result;
 }
 
 fn LeftN(value: u8[:], count: i64) -> u8[>..] {

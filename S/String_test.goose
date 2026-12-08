@@ -47,6 +47,10 @@ fn main() {
     assert(S::LastIndexOf("abcdcd", "c") == 4);
     assert(S::Replace("bisa bisa", "is", "us") == "busa busa");
     assert(S::TrimChars("aoaaffoa", "ao") == "ff");
+    var invalid_rune_source: u8[>..] = ['a', 0x80, 'b', 0xBF];
+    assert(S::CharAt(invalid_rune_source, 1) == "�");
+    assert(S::RemoveCharAt(invalid_rune_source, 1) == "ab�");
+    assert(S::RemoveCharAt(invalid_rune_source, 8) == "a�b�");
 
     assert(S::If(true, "yes") == "yes" && S::If(false, "yes") == "");
     assert(S::IfElse(true, "yes", "no") == "yes");
