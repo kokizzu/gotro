@@ -109,6 +109,9 @@ func TestMsgpAsStrArr(t *testing.T) {
 	arr1, ok := MsgpAsStrArr(msgpStr)
 	assert.True(t, ok)
 	assert.Equal(t, fmt.Sprint(arr0), fmt.Sprint(arr1))
+	if got, ok := MsgpAsStrArr([]byte{0xC0}); !ok || len(got) != 0 {
+		t.Fatalf("MsgpAsStrArr nil mismatch: %#v, %v", got, ok)
+	}
 }
 
 func TestMsgpAsIntArr(t *testing.T) {
@@ -117,6 +120,9 @@ func TestMsgpAsIntArr(t *testing.T) {
 	arr1, ok := MsgpAsIntArr(msgpStr)
 	assert.True(t, ok)
 	assert.Equal(t, fmt.Sprint(arr0), fmt.Sprint(arr1))
+	if got, ok := MsgpAsIntArr([]byte{0xC0}); !ok || len(got) != 0 {
+		t.Fatalf("MsgpAsIntArr nil mismatch: %#v, %v", got, ok)
+	}
 }
 
 func TestMsgpAsFloatArr(t *testing.T) {
@@ -125,6 +131,9 @@ func TestMsgpAsFloatArr(t *testing.T) {
 	arr1, ok := MsgpAsFloatArr(msgpStr)
 	assert.True(t, ok)
 	assert.Equal(t, fmt.Sprint(arr0), fmt.Sprint(arr1))
+	if got, ok := MsgpAsFloatArr([]byte{0xC0}); !ok || len(got) != 0 {
+		t.Fatalf("MsgpAsFloatArr nil mismatch: %#v, %v", got, ok)
+	}
 }
 
 func TestDelLeft(t *testing.T) {
@@ -287,6 +296,15 @@ func TestNumericAndJsonHelpers(t *testing.T) {
 	}
 	if _, ok := JsonAsFloatArr(`["a"]`); ok {
 		t.Fatalf("JsonAsFloatArr invalid should fail")
+	}
+	if got, ok := JsonAsIntArr(" null \n"); !ok || got != nil {
+		t.Fatalf("JsonAsIntArr null mismatch: %#v, %v", got, ok)
+	}
+	if got, ok := JsonAsFloatArr("null"); !ok || got != nil {
+		t.Fatalf("JsonAsFloatArr null mismatch: %#v, %v", got, ok)
+	}
+	if got, ok := JsonAsStrArr("null"); !ok || got != nil {
+		t.Fatalf("JsonAsStrArr null mismatch: %#v, %v", got, ok)
 	}
 }
 

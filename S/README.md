@@ -44,6 +44,9 @@ Go's `JsonAsMap`, `JsonAsArr`, `JsonAsObjArr`, `JsonToMap`, `JsonToArr`,
 The Go `As*` functions return `ok` for malformed input; `To*` helpers ignore
 decode errors and return the zero value. Goose tree functions consistently
 return a success flag, so callers should check it before reading the tree.
+Typed JSON array readers also accept `null`, and typed MessagePack array readers
+accept `nil`, as valid empty results. Goose returns empty slices/lists because
+its API does not distinguish a nil slice from an empty one.
 
 #### Goose password and AES compatibility
 

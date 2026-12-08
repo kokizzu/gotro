@@ -2620,23 +2620,38 @@ fn JsonTreeError(tree: JsonTree&) -> const u8[:] {
     return tree.error;
 }
 
+fn json_is_null_text(text: const u8[:]) -> bool {
+    var start = 0;
+    var end = text.len;
+    while start < end && (text[start] == ' ' || text[start] == '\t' || text[start] == '\n' || text[start] == '\r') {
+        start++;
+    }
+    while end > start && (text[end - 1] == ' ' || text[end - 1] == '\t' || text[end - 1] == '\n' || text[end - 1] == '\r') {
+        end--;
+    }
+    return text[start..end] == "null";
+}
+
 fn JsonAsIntArr(text: u8[:]) -> i64[>..], bool {
-    var reader = json::reader(text);
     var result: i64[>..] = [];
+    if json_is_null_text(text) { return result, true; }
+    var reader = json::reader(text);
     json::each_element(reader) { result.push(json::read_int(reader)); };
     return result, json::finish(reader);
 }
 
 fn JsonAsFloatArr(text: u8[:]) -> f64[>..], bool {
-    var reader = json::reader(text);
     var result: f64[>..] = [];
+    if json_is_null_text(text) { return result, true; }
+    var reader = json::reader(text);
     json::each_element(reader) { result.push(json::read_number(reader)); };
     return result, json::finish(reader);
 }
 
 fn JsonAsStrArr(text: u8[:]) -> A::StringList, bool {
-    var reader = json::reader(text);
     var result = A::NewStringList();
+    if json_is_null_text(text) { return result, true; }
+    var reader = json::reader(text);
     var scratch: u8[>..] = [];
     json::each_element(reader) {
         let value = json::read_string(reader, scratch);
@@ -2991,6 +3006,7 @@ fn msgp_append_map_header(out: u8[>..]&, count: i64) {
 }
 
 fn MsgpAsIntArr(text: u8[:]) -> i64[>..], bool {
+    if text.len == 1 && text[0] == 0xC0 { return [], true; }
     let count, start, header_ok = msgp_array_header(text);
     if !header_ok || count > text.len - start { return [], false; }
     var result: i64[>..] = [];
@@ -3006,6 +3022,7 @@ fn MsgpAsIntArr(text: u8[:]) -> i64[>..], bool {
 }
 
 fn MsgpAsFloatArr(text: u8[:]) -> f64[>..], bool {
+    if text.len == 1 && text[0] == 0xC0 { return [], true; }
     let count, start, header_ok = msgp_array_header(text);
     if !header_ok || count > text.len - start { return [], false; }
     var result: f64[>..] = [];
@@ -3021,6 +3038,7 @@ fn MsgpAsFloatArr(text: u8[:]) -> f64[>..], bool {
 }
 
 fn MsgpAsStrArr(text: u8[:]) -> A::StringList, bool {
+    if text.len == 1 && text[0] == 0xC0 { return A::NewStringList(), true; }
     let count, start, header_ok = msgp_array_header(text);
     if !header_ok || count > text.len - start { return A::NewStringList(), false; }
     var result = A::NewStringList();
