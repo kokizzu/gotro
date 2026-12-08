@@ -1892,9 +1892,25 @@ async function runW2HttpServerIntegration() {
     if (optionalIntPresentResponse.status !== 200 || optionalIntPresentResponse.body !== '42') {
       throw new Error(`generated W2 optional constrained parameter returned an unexpected response: ${JSON.stringify(optionalIntPresentResponse)}`);
     }
-    const unsupportedAlphaResponse = await requestPath('/API/LETTERS/Abc');
-    if (unsupportedAlphaResponse.status === 200) {
-      throw new Error(`generated W2 adapter silently ignored unsupported alpha constraint: ${JSON.stringify(unsupportedAlphaResponse)}`);
+    const alphaResponse = await requestPath('/API/LETTERS/Abc');
+    if (alphaResponse.status !== 200 || alphaResponse.body !== 'Abc') {
+      throw new Error('generated W2 alpha constraint rejected ASCII letters: ' + JSON.stringify(alphaResponse));
+    }
+    const unicodeAlphaResponse = await requestPath('/API/LETTERS/%F0%90%90%80%E6%9D%B1%E4%BA%AC');
+    if (unicodeAlphaResponse.status !== 200 || unicodeAlphaResponse.body !== '%F0%90%90%80%E6%9D%B1%E4%BA%AC') {
+      throw new Error('generated W2 alpha constraint rejected Unicode letters: ' + JSON.stringify(unicodeAlphaResponse));
+    }
+    const nonletterAlphaResponse = await requestPath('/API/LETTERS/Abc123');
+    if (nonletterAlphaResponse.status === 200) {
+      throw new Error('generated W2 alpha constraint accepted digits');
+    }
+    const combiningAlphaResponse = await requestPath('/API/LETTERS/%41%CC%81');
+    if (combiningAlphaResponse.status === 200) {
+      throw new Error('generated W2 alpha constraint accepted a combining mark');
+    }
+    const invalidUtf8AlphaResponse = await requestPath('/API/LETTERS/%FF');
+    if (invalidUtf8AlphaResponse.status === 200) {
+      throw new Error('generated W2 alpha constraint accepted invalid UTF-8');
     }
     const guidResponse = await requestPath('/API/guids/550e8400-e29b-41d4-a716-446655440000');
     if (guidResponse.status !== 200 || guidResponse.body !== '550e8400-e29b-41d4-a716-446655440000') {

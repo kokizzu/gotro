@@ -40,6 +40,7 @@ func main() {
 	ranges := make([]caseRange, 0, 800)
 	titles := make([]titleRange, 0, 8)
 	digits := make([]digitRange, 0, 80)
+	letters := make([]titleBreakRange, 0, 700)
 	titleBreaks := make([]titleBreakRange, 0, 400)
 	casedRanges := make([]titleBreakRange, 0, 200)
 	caseIgnorableRanges := make([]titleBreakRange, 0, 400)
@@ -90,6 +91,15 @@ func main() {
 				digits[last].last = codepoint
 			} else {
 				digits = append(digits, digitRange{first: codepoint, last: codepoint})
+			}
+		}
+
+		if unicode.IsLetter(character) {
+			last := len(letters) - 1
+			if last >= 0 && letters[last].last+1 == codepoint {
+				letters[last].last = codepoint
+			} else {
+				letters = append(letters, titleBreakRange{first: codepoint, last: codepoint})
 			}
 		}
 
@@ -201,8 +211,64 @@ func main() {
 	if err = os.Rename(temporaryPath, outputPath); err != nil {
 		fatal(err)
 	}
+
+	var letterTable bytes.Buffer
+	fmt.Fprintf(&letterTable, "\n// Go %s Unicode Letter category data (Unicode %s).\nlet FIBER_UNICODE_LETTER_RANGES: i64[%d] = [\n",
+		runtime.Version(), unicode.Version, len(letters)*2)
+	for _, item := range letters {
+		fmt.Fprintf(&letterTable, "    %d, %d,\n", item.first, item.last)
+	}
+	letterTable.WriteString("];\n")
+	if err := replaceGeneratedRegion(
+		"W2/W2.goose",
+		"// BEGIN GENERATED FIBER UNICODE LETTER TABLE",
+		"// END GENERATED FIBER UNICODE LETTER TABLE",
+		letterTable.Bytes(),
+	); err != nil {
+		fatal(err)
+	}
 	fmt.Printf("Updated %s with %d Unicode case ranges, %d titlecase exceptions, %d cased ranges, %d case-ignorable ranges, %d full title mappings, %d full lowercase mappings, and %d digit ranges using Go %s (Unicode %s)\n",
 		outputPath, len(ranges), len(titles), len(casedRanges), len(caseIgnorableRanges), len(fullTitleMappings), len(fullLowerMappings), len(digits), runtime.Version(), unicode.Version)
+	fmt.Printf("Updated W2/W2.goose with %d Unicode Letter ranges using Go %s (Unicode %s)\n", len(letters), runtime.Version(), unicode.Version)
+}
+
+func replaceGeneratedRegion(path, startMarker, endMarker string, generated []byte) error {
+	original, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	start := bytes.Index(original, []byte(startMarker))
+	end := bytes.Index(original, []byte(endMarker))
+	if start < 0 || end < start {
+		return fmt.Errorf("%s does not contain a valid generated region", path)
+	}
+	start += len(startMarker)
+	updated := make([]byte, 0, len(original)+len(generated))
+	updated = append(updated, original[:start]...)
+	updated = append(updated, generated...)
+	updated = append(updated, original[end:]...)
+	info, err := os.Stat(path)
+	if err != nil {
+		return err
+	}
+	temporary, err := os.CreateTemp(filepath.Dir(path), ".unicode-generated-*")
+	if err != nil {
+		return err
+	}
+	temporaryPath := temporary.Name()
+	defer os.Remove(temporaryPath)
+	if err = temporary.Chmod(info.Mode().Perm()); err != nil {
+		temporary.Close()
+		return err
+	}
+	if _, err = temporary.Write(updated); err != nil {
+		temporary.Close()
+		return err
+	}
+	if err = temporary.Close(); err != nil {
+		return err
+	}
+	return os.Rename(temporaryPath, path)
 }
 
 func writeFullCaseMappings(output *bytes.Buffer, name string, mappings []fullCaseMapping) {

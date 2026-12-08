@@ -52,7 +52,7 @@ fn main() {
         Name: "OptionalInt", Method: "GET", Path: "/optional-int/:id<int>?", Handler: "optional_constrained_handler", ..
     });
     routes.push(W2::RouteSpec {
-        Name: "AlphaUnsupported", Method: "GET", Path: "/letters/:value<alpha>", Handler: "weight_handler", ..
+        Name: "Alpha", Method: "GET", Path: "/letters/:value<alpha>", Handler: "weight_handler", ..
     });
     routes.push(W2::RouteSpec {
         Name: "Guid", Method: "GET", Path: "/guids/:value<guid>", Handler: "weight_handler", ..
