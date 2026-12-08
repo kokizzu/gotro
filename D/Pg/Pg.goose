@@ -5,6 +5,7 @@ import Dummy from "../Dummy";
 import F from "../../F";
 import M from "../../M";
 import RamCache from "../RamCache";
+import S from "../../S";
 import T from "../../T";
 import X from "../../X";
 import hash from "github.com/kaitk/goose-hash@v0.0.4";
@@ -2707,4 +2708,45 @@ fn CQStr(
         RamCache::SetBool(cache, query_cache_found_key(key), value_found);
     }
     return value, value_found, errors;
+}
+
+fn CQIntArr(
+    cache: RamCache::Cache&, adapter: Adapter&, bucket: const u8[:], ram_key: const u8[:], sql: const u8[:],
+) -> i64[>..], bool, pg::Error[] {
+    var key = query_cache_key(bucket, ram_key);
+    key.append(":int-array");
+    let cached = RamCache::GetValue(cache, key);
+    let valid_value = RamCache::GetValue(cache, query_cache_found_key(key));
+    if cached.kind == Dummy::ValueKindJson && valid_value.kind == Dummy::ValueKindBool {
+        let values, valid_json = JsonIntArrayText(cached.text);
+        if valid_json { var errors: pg::Error[] = []; return values, valid_value.boolean, errors; }
+        RamCache::DeletePrefix(cache, key);
+    }
+    let values, valid, errors = QIntArr(adapter, sql);
+    if errors.len == 0 {
+        RamCache::SetJsonChecked(cache, key, A::ToJson(values));
+        RamCache::SetBool(cache, query_cache_found_key(key), valid);
+    }
+    return values, valid, errors;
+}
+
+fn CQStrArr(
+    cache: RamCache::Cache&, adapter: Adapter&, bucket: const u8[:], ram_key: const u8[:], sql: const u8[:],
+) -> A::StringList, bool, pg::Error[] {
+    var key = query_cache_key(bucket, ram_key);
+    key.append(":string-array");
+    let cached = RamCache::GetValue(cache, key);
+    let valid_value = RamCache::GetValue(cache, query_cache_found_key(key));
+    if cached.kind == Dummy::ValueKindJson && valid_value.kind == Dummy::ValueKindBool {
+        var json_text = str(cached.text);
+        let values, valid_json = S::JsonAsStrArr(json_text);
+        if valid_json { var errors: pg::Error[] = []; return values, valid_value.boolean, errors; }
+        RamCache::DeletePrefix(cache, key);
+    }
+    let values, valid, errors = QStrArr(adapter, sql);
+    if errors.len == 0 {
+        RamCache::SetJsonChecked(cache, key, A::ToJson(values));
+        RamCache::SetBool(cache, query_cache_found_key(key), valid);
+    }
+    return values, valid, errors;
 }

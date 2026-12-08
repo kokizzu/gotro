@@ -116,7 +116,11 @@ seconds matches Go's default). Cache identity follows Go's bucket and `ram_key`
 contract; SQL text is deliberately not part of the key, so a `ram_key` must
 continue to mean the same query. Per-query deletion and explicit bucket
 invalidation scan the bounded cache so deletion also removes older TTL-bucket
-copies; ordinary lookups remain indexed. Go's array/map `CQ*` variants and
+copies; ordinary lookups remain indexed.
+
+`Pg::CQIntArr` and `Pg::CQStrArr` cache `QIntArr` and `QStrArr` results as
+validated JSON under type-specific keys. Cache hits rebuild owned Goose arrays
+and retain the original validity result. Go's cached map helpers and
 custom-TTL `CTQ*` helpers are not yet ported.
 
 `D/Pg/Session` ports PostgreSQL session reads, writes, expiry, soft deletion, and

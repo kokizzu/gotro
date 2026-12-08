@@ -410,6 +410,16 @@ fn main() {
     let multi_int_values, multi_int_values_ok, multi_int_values_errors = Pg::QIntArr(adapter, "SELECT value FROM int_samples ORDER BY value");
     assert(multi_int_values_errors.len == 0 && multi_int_values_ok && multi_int_values.len == 3);
     assert(multi_int_values[0] == -3 && multi_int_values[1] == 0 && multi_int_values[2] == 17);
+    let cached_int_values, cached_int_values_ok, cached_int_values_errors = Pg::CQIntArr(
+        query_cache, adapter, "integration-array-scores", "shared-arrays", "SELECT value FROM int_samples ORDER BY value",
+    );
+    assert(cached_int_values_errors.len == 0 && cached_int_values_ok && cached_int_values.len == 3);
+    assert(cached_int_values[0] == -3 && cached_int_values[1] == 0 && cached_int_values[2] == 17);
+    let cached_int_values_hit, cached_int_values_hit_ok, cached_int_values_hit_errors = Pg::CQIntArr(
+        query_cache, adapter, "integration-array-scores", "shared-arrays", "SELECT 999::bigint",
+    );
+    assert(cached_int_values_hit_errors.len == 0 && cached_int_values_hit_ok && cached_int_values_hit.len == 3);
+    assert(cached_int_values_hit[0] == -3 && cached_int_values_hit[1] == 0 && cached_int_values_hit[2] == 17);
 
     let int_counts, int_counts_ok, int_counts_errors = Pg::QIntCountMap(adapter, "SELECT value FROM int_count_samples ORDER BY value");
     assert(int_counts_errors.len == 0 && int_counts_ok && M::SortedKeys(int_counts).len == 2);
@@ -440,6 +450,21 @@ fn main() {
     let multi_string_values, multi_string_values_ok, multi_string_values_errors = Pg::QStrArr(adapter, "SELECT value FROM text_samples ORDER BY value");
     assert(multi_string_values_errors.len == 0 && multi_string_values_ok && A::StringListLen(multi_string_values) == 2);
     assert(A::StringListAt(multi_string_values, 0) == "alpha" && A::StringListAt(multi_string_values, 1) == "beta");
+    let cached_string_values, cached_string_values_ok, cached_string_values_errors = Pg::CQStrArr(
+        query_cache, adapter, "integration-array-scores", "shared-arrays", "SELECT value FROM text_samples ORDER BY value",
+    );
+    assert(cached_string_values_errors.len == 0 && cached_string_values_ok && A::StringListLen(cached_string_values) == 2);
+    assert(A::StringListAt(cached_string_values, 0) == "alpha" && A::StringListAt(cached_string_values, 1) == "beta");
+    let cached_string_values_hit, cached_string_values_hit_ok, cached_string_values_hit_errors = Pg::CQStrArr(
+        query_cache, adapter, "integration-array-scores", "shared-arrays", "SELECT 'ignored'::text",
+    );
+    assert(cached_string_values_hit_errors.len == 0 && cached_string_values_hit_ok && A::StringListLen(cached_string_values_hit) == 2);
+    assert(A::StringListAt(cached_string_values_hit, 0) == "alpha" && A::StringListAt(cached_string_values_hit, 1) == "beta");
+    let cached_int_values_after_string, cached_int_values_after_string_ok, cached_int_values_after_string_errors = Pg::CQIntArr(
+        query_cache, adapter, "integration-array-scores", "shared-arrays", "SELECT 999::bigint",
+    );
+    assert(cached_int_values_after_string_errors.len == 0 && cached_int_values_after_string_ok && cached_int_values_after_string.len == 3);
+    assert(cached_int_values_after_string[0] == -3 && cached_int_values_after_string[1] == 0 && cached_int_values_after_string[2] == 17);
 
     var string_count_storage: u8[>..] = [];
     let string_counts, string_counts_ok, string_counts_errors = Pg::QStrCountMap(adapter, "SELECT value FROM text_count_samples ORDER BY value", string_count_storage);
