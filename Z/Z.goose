@@ -112,7 +112,7 @@ fn Reload(chain: TemplateChain&) -> TemplateChain, bool {
     let filename = chain.cache[..chain.filename_len];
     let modified_ns, stat_ok = file_mtime_ns(chain.cache[..chain.filename_len + 1]);
     if !stat_ok { return copy(chain), false; }
-    if modified_ns == chain.modified_ns { return copy(chain), true; }
+    if template_mtime_unchanged(modified_ns, chain.modified_ns) { return copy(chain), true; }
     var updated = copy(chain);
     var source: u8[>..] = [];
     if !read_file(filename, source) { return copy(chain), false; }
@@ -137,7 +137,7 @@ fn Render<V>(chain: TemplateChain&, values: dictionary<const u8[:], V>&) -> u8[>
     if chain.auto_refresh && !chain.in_memory {
         let filename = chain.cache[..chain.filename_len];
         let modified_ns, stat_ok = file_mtime_ns(chain.cache[..chain.filename_len + 1]);
-        if stat_ok && modified_ns != chain.modified_ns {
+        if stat_ok && !template_mtime_unchanged(modified_ns, chain.modified_ns) {
             var source: u8[>..] = [];
             if read_file(filename, source) { set_template(chain, source, modified_ns); }
         }
@@ -231,6 +231,11 @@ fn file_mtime_ns(path: u8[:]) -> i64, bool {
     var modified_ns = 0;
     if gotro_z_file_mtime_ns(path, modified_ns) != 1 { return 0, false; }
     return modified_ns, true;
+}
+
+// Match Go's Reload sentinel: a zero timestamp is never a cache hit.
+fn template_mtime_unchanged(modified_ns: i64, cached_ns: i64) -> bool {
+    return modified_ns == cached_ns && modified_ns != 0;
 }
 
 fn render_chain<V>(chain: TemplateChain&, values: dictionary<const u8[:], V>&) -> u8[>..] {

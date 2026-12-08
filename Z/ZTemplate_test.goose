@@ -12,6 +12,10 @@ import hash from "github.com/kaitk/goose-hash@v0.0.4";
 import S from "../S";
 
 fn main() {
+    assert(Z::template_mtime_unchanged(123, 123));
+    assert(!Z::template_mtime_unchanged(0, 0));
+    assert(!Z::template_mtime_unchanged(123, 456));
+
     var values = dictionary<const u8[:], const u8[:]> {};
     values.insert("name", "Tzuyu");
     values.insert("age", "21");
