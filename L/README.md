@@ -266,4 +266,6 @@ not available in this port. `L::Trace(enabled)` uses an explicit flag instead of
 Go's package-global `DEBUG` and prints the call-site file and line. Goose's
 `TimeTrack` and `LogTrack` retain the 100 ms default; use
 `TimeTrackWithMinimum` or `LogTrackWithMinimum` to select a per-call threshold
-in milliseconds.
+in milliseconds. `PercentRAM()` samples immediately; use `PercentRAMCached` with
+a caller-owned `RamMeter` to reuse the last successful reading within the same
+wall-clock second, matching Go's cache without mutable module-global state.

@@ -13,6 +13,11 @@ root struct CpuMeter {
     cached_percent:   f64 = 0.0,
 }
 
+root struct RamMeter {
+    last_call_second: i64 = -1,
+    cached_percent:   f64 = 0.0,
+}
+
 struct CallSiteInfo {
     FileName: const u8[:],
     Line:     i64,
@@ -300,6 +305,31 @@ fn PercentRAM() -> f64 {
     var meminfo: u8[>..] = [];
     if !read_file("/proc/meminfo", meminfo) { return -1.0; }
     return PercentRAMFromMemInfo(meminfo);
+}
+
+// PercentRAMCached samples memory usage and caches successful results for one
+// wall-clock second. Keep one RamMeter per caller because Goose has no mutable
+// package globals like Gotro's RAM_PERCENT and LAST_RAM_CALL.
+fn PercentRAMCached(meter: RamMeter&) -> f64 {
+    let now_second = time_ns() / 1000000000;
+    if now_second <= meter.last_call_second { return meter.cached_percent; }
+
+    var meminfo: u8[>..] = [];
+    if !read_file("/proc/meminfo", meminfo) { return -1.0; }
+    return PercentRAMFromMemInfoCached(meter, now_second, meminfo);
+}
+
+// PercentRAMFromMemInfoCached makes the one-second cache deterministic for
+// tests and callers that already have a /proc/meminfo snapshot.
+fn PercentRAMFromMemInfoCached(meter: RamMeter&, now_second: i64, meminfo: u8[:]) -> f64 {
+    if now_second <= meter.last_call_second { return meter.cached_percent; }
+
+    let percent = PercentRAMFromMemInfo(meminfo);
+    if percent >= 0.0 {
+        meter.last_call_second = now_second;
+        meter.cached_percent = percent;
+    }
+    return percent;
 }
 
 fn PercentRAMFromMemInfo(meminfo: u8[:]) -> f64 {

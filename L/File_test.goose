@@ -18,6 +18,14 @@ fn main() {
     assert(L::PercentRAMFromMemInfo("MemTotal: invalid kB\nMemAvailable: 25 kB\n") == -1.0);
     let current_ram = L::PercentRAM();
     assert(current_ram == -1.0 || (current_ram >= 0.0 && current_ram <= 100.0));
+    var ram_meter = L::RamMeter { .. };
+    assert(L::PercentRAMFromMemInfoCached(ram_meter, 10, "MemTotal: 100 kB\nMemAvailable: 25 kB\n") == 75.0);
+    assert(L::PercentRAMFromMemInfoCached(ram_meter, 10, "MemTotal: 200 kB\nMemAvailable: 50 kB\n") == 75.0);
+    assert(L::PercentRAMFromMemInfoCached(ram_meter, 11, "MemTotal: 100 kB\nMemAvailable: 50 kB\n") == 50.0);
+    assert(L::PercentRAMFromMemInfoCached(ram_meter, 12, "MemTotal: invalid kB\n") == -1.0);
+    assert(ram_meter.cached_percent == 50.0 && ram_meter.last_call_second == 11);
+    let current_cached_ram = L::PercentRAMCached(ram_meter);
+    assert(current_cached_ram == -1.0 || (current_cached_ram >= 0.0 && current_cached_ram <= 100.0));
 
     let suffix = str(time_ns());
     let path = str("/tmp/gotro-goose-file-", suffix, ".txt");

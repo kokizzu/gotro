@@ -174,11 +174,13 @@ cutset by decoded UTF-8 code points rather than individual bytes.
   application/server adapter for uploads, Go/Fiber handler invocation, and
   GraphQL execution.
 - `L` ports direct call-site locations for text logging and provides explicit
-  `Trace(enabled)` and per-call timing thresholds. It does not port Go's global
-  logger setup, variadic any-value formatting, caller-chain and stack-trace
-  introspection, or log backend configuration. Goose parent helpers can receive
-  an explicit source location when the caller knows it. Process execution lives
-  under `L::Process`; it returns structured process status instead of Go errors.
+  `Trace(enabled)`, per-call timing thresholds, and caller-owned CPU/RAM meters
+  that preserve one-second sampling caches without package globals. It does not
+  port Go's global logger setup, variadic any-value formatting, caller-chain and
+  stack-trace introspection, or log backend configuration. Goose parent helpers
+  can receive an explicit source location when the caller knows it. Process
+  execution lives under `L::Process`; it returns structured process status
+  instead of Go errors.
 - Go's reflection-driven `map[string]any`/`[]any` conversions and arbitrary
   struct serialization remain outside the typed Goose APIs described above.
 
