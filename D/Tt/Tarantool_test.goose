@@ -11,6 +11,7 @@ fn main() {
     assert(!Tt::TarantoolShouldDisconnect(http::Error { call: "", code: 0 }));
     assert(Tt::TarantoolShouldDisconnect(http::Error { call: "Tarantool response prefix", code: 1 }));
     assert(!Tt::TarantoolShouldDisconnect(http::Error { call: "Tarantool server", code: 32770 }));
+    assert(Tt::TarantoolShouldDisconnect(http::Error { call: "Tarantool server", code: 16385 }));
 
     let ping = Tt::TarantoolPingFrame(2);
     assert(ping == "\xCE\x00\x00\x00\x0A\x82\x00\x40\x01\xCE\x00\x00\x00\x02\x80");

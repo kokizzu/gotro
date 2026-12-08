@@ -1118,7 +1118,7 @@ fn TarantoolEnsureConnected(client: Client&) -> http::Error {
 }
 
 fn TarantoolShouldDisconnect(error: http::Error) -> bool {
-    return error.code != 0 && error.call != "Tarantool server";
+    return error.code != 0 && (error.call != "Tarantool server" || error.code == 16385);
 }
 
 fn TarantoolDisconnect(client: Client&) {
@@ -1126,27 +1126,38 @@ fn TarantoolDisconnect(client: Client&) {
     client.connected = false;
 }
 
-// TarantoolRequest retries only connection setup. Once send_all starts, an
-// error is ambiguous, so the operation is not replayed on a new connection.
+// TarantoolRequest retries connection setup and explicit ER_CONNECTION_CLOSED
+// responses (0x4001), which say Tarantool did not execute the request. A
+// transport error after send_all starts remains ambiguous and is never replayed.
 fn TarantoolRequest(client: Client&, request_type: u64, body: const u8[:]) -> i64, u8[>..], http::Error {
     let body_end, body_ok = S::MsgpValueEnd(body, 0);
     let _, _, is_map = S::MsgpMapHeaderAt(body, 0);
     if request_type > 0x7F || !body_ok || !is_map || body_end != body.len {
         return 0, [], protocol_error("Tarantool request body");
     }
-    let connect_error = TarantoolEnsureConnected(client);
-    if connect_error.code != 0 { return 0, [], connect_error; }
-    client.sync += 1;
-    let frame, frame_ok = TarantoolFrame(request_type, client.sync as! u32, body);
-    if !frame_ok { return 0, [], protocol_error("Tarantool request frame"); }
-    let send_error = http::send_all(client.socket, frame, client.timeout_ms);
-    if send_error.code != 0 {
-        TarantoolDisconnect(client);
-        return 0, [], send_error;
+    var closed_connection_retries = 0;
+    while true {
+        let connect_error = TarantoolEnsureConnected(client);
+        if connect_error.code != 0 { return 0, [], connect_error; }
+        client.sync += 1;
+        let frame, frame_ok = TarantoolFrame(request_type, client.sync as! u32, body);
+        if !frame_ok { return 0, [], protocol_error("Tarantool request frame"); }
+        let send_error = http::send_all(client.socket, frame, client.timeout_ms);
+        if send_error.code != 0 {
+            TarantoolDisconnect(client);
+            return 0, [], send_error;
+        }
+        let status, response, response_error = read_response(client.socket, client.timeout_ms, client.sync as! u32);
+        if response_error.call == "Tarantool server" && response_error.code == 16385 {
+            TarantoolDisconnect(client);
+            closed_connection_retries++;
+            if closed_connection_retries < TarantoolConnectAttempts { continue; }
+            return status, response, response_error;
+        }
+        if TarantoolShouldDisconnect(response_error) { TarantoolDisconnect(client); }
+        return status, response, response_error;
     }
-    let status, response, response_error = read_response(client.socket, client.timeout_ms, client.sync as! u32);
-    if TarantoolShouldDisconnect(response_error) { TarantoolDisconnect(client); }
-    return status, response, response_error;
+    return 0, [], protocol_error("Tarantool connection retry exhausted");
 }
 
 fn TarantoolCall(client: Client&, function_name: const u8[:], args: const u8[:]) -> i64, u8[>..], http::Error {

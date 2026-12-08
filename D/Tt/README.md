@@ -391,4 +391,7 @@ use `TarantoolResponseRowField` with a string key; read the resulting node with
 The tree borrows the response body, so keep that byte buffer alive while
 reading it. Earlier `TarantoolSQLResponse*` names remain available as aliases.
 The client remains one blocking connection without Go's connection pool,
-concurrent multiplexing, or arbitrary interface-value conversion.
+concurrent multiplexing, or arbitrary interface-value conversion. It retries
+an explicit Tarantool `0x4001` (“using closed connection”) response up to three
+request attempts, matching Go's `RetryDo`; socket errors after request bytes
+are sent are not replayed because execution may be ambiguous.

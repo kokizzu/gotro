@@ -25,6 +25,10 @@ fn main() {
     let second_ping_error = Tt::TarantoolPing(client);
     assert(second_ping_error.code == 0 && client.connected);
 
+    let retry_status, retry_body, retry_error = Tt::TarantoolExec(client, "SELECT retry");
+    assert(retry_error.code == 0 && retry_status == 0);
+    assert(retry_body == "\x81\x30\x91\x92\x2A\xA2ok");
+
     var query_id:   u64     = 0;
     var query_text: u8[>..] = [];
     var query_rows: i64     = 0;
