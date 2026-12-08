@@ -594,6 +594,7 @@ fn main() {
     let utc_datetime_array_kind, utc_datetime_array_width = Native::clickhouse_native_cell_layout("Array(DateTime('UTC'))");
     let nullable_utc_datetime64_array_kind, nullable_utc_datetime64_array_width = Native::clickhouse_native_cell_layout("Array(Nullable(DateTime64(3)))");
     let local_datetime_array_kind, local_datetime_array_width = Native::clickhouse_native_cell_layout("Array(DateTime('Europe/Amsterdam'))");
+    let local_datetime64_array_kind, local_datetime64_array_width = Native::clickhouse_native_cell_layout("Array(DateTime64(3, 'Asia/Jakarta'))");
     let nested_int_array_kind, nested_int_array_width = Native::clickhouse_native_cell_layout("Array(Array(Int32))");
     let nested_nullable_array_kind, nested_nullable_array_width = Native::clickhouse_native_cell_layout("Array(Array(Nullable(Int32)))");
     let nested_3d_array_kind, nested_3d_array_width = Native::clickhouse_native_cell_layout("Array(Array(Array(Nullable(Int32))))");
@@ -641,6 +642,11 @@ fn main() {
     let nullable_date32_map_kind, nullable_date32_map_width = Native::clickhouse_native_cell_layout("Map(String, Nullable(Date32))");
     let nullable_utc_datetime64_map_kind, nullable_utc_datetime64_map_width =
         Native::clickhouse_native_cell_layout("Map(String, Nullable(DateTime64(3, 'UTC')))");
+    let local_datetime64_map_kind, local_datetime64_map_width =
+        Native::clickhouse_native_cell_layout("Map(String, DateTime64(3, 'Asia/Jakarta'))");
+    let local_datetime_tuple_kind, local_datetime_tuple_width = Native::clickhouse_native_cell_layout(
+        "Tuple(local DateTime('Asia/Jakarta'))",
+    );
     let decimal32_map_kind, decimal32_map_width = Native::clickhouse_native_cell_layout("Map(String, Decimal32(2))");
     let decimal64_map_kind, decimal64_map_width = Native::clickhouse_native_cell_layout("Map(String, Decimal64(4))");
     let decimal128_map_kind, decimal128_map_width = Native::clickhouse_native_cell_layout("Map(String, Decimal128(4))");
@@ -658,7 +664,8 @@ fn main() {
     assert(nullable_date32_array_kind == Native::ClickHouseNativeCellJson && nullable_date32_array_width == 0);
     assert(utc_datetime_array_kind == Native::ClickHouseNativeCellJson && utc_datetime_array_width == 0);
     assert(nullable_utc_datetime64_array_kind == Native::ClickHouseNativeCellJson && nullable_utc_datetime64_array_width == 0);
-    assert(local_datetime_array_kind == 0 && local_datetime_array_width == 0);
+    assert(local_datetime_array_kind == Native::ClickHouseNativeCellJson && local_datetime_array_width == 0);
+    assert(local_datetime64_array_kind == Native::ClickHouseNativeCellJson && local_datetime64_array_width == 0);
     assert(nested_int_array_kind == Native::ClickHouseNativeCellJson && nested_int_array_width == 0);
     assert(nested_nullable_array_kind == Native::ClickHouseNativeCellJson && nested_nullable_array_width == 0);
     assert(nested_3d_array_kind == Native::ClickHouseNativeCellJson && nested_3d_array_width == 0);
@@ -690,6 +697,8 @@ fn main() {
     assert(date_map_kind == Native::ClickHouseNativeCellJson && date_map_width == 0);
     assert(nullable_date32_map_kind == Native::ClickHouseNativeCellJson && nullable_date32_map_width == 0);
     assert(nullable_utc_datetime64_map_kind == Native::ClickHouseNativeCellJson && nullable_utc_datetime64_map_width == 0);
+    assert(local_datetime64_map_kind == Native::ClickHouseNativeCellJson && local_datetime64_map_width == 0);
+    assert(local_datetime_tuple_kind == Native::ClickHouseNativeCellJson && local_datetime_tuple_width == 0);
     assert(decimal32_map_kind == Native::ClickHouseNativeCellJson && decimal32_map_width == 0);
     assert(decimal64_map_kind == Native::ClickHouseNativeCellJson && decimal64_map_width == 0);
     assert(decimal128_map_kind == Native::ClickHouseNativeCellJson && decimal128_map_width == 0);

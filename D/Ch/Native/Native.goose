@@ -1674,10 +1674,7 @@ fn clickhouse_native_array_json_scalar_type(element_type: const u8[:]) -> bool {
         || effective_element == "Date" || effective_element == "Date32"
         || effective_element == "Bool" || effective_element == "Float32" || effective_element == "Float64"
         || effective_element == "String" || effective_element == "UUID" { return true; }
-    if clickhouse_native_datetime_type_is_utc(effective_element, false) || effective_element == "DateTime" { return true; }
-    let datetime64_parameters = clickhouse_native_type_parameters(effective_element, "DateTime64");
-    if datetime64_parameters.len > 0 && clickhouse_native_datetime64_scale(effective_element) >= 0
-        && find(datetime64_parameters, ",") < 0 { return true; }
+    if clickhouse_native_datetime_scalar_type(effective_element) { return true; }
     let _, decimal_width = clickhouse_native_decimal_layout(effective_element);
     if decimal_width > 0 { return true; }
     if clickhouse_native_fixed_string_width(effective_element) > 0 { return true; }
@@ -1744,7 +1741,7 @@ fn clickhouse_native_map_json_value_supported(value_type: const u8[:]) -> bool {
         || effective_value == "Bool" || effective_value == "Float32" || effective_value == "Float64"
         || effective_value == "String" || effective_value == "UUID"
         || effective_value == "Date" || effective_value == "Date32"
-        || clickhouse_native_datetime_type_is_utc(effective_value, false) { return true; }
+        || clickhouse_native_datetime_scalar_type(effective_value) { return true; }
     let _, decimal_width = clickhouse_native_decimal_layout(effective_value);
     if decimal_width > 0 || clickhouse_native_fixed_string_width(effective_value) > 0 { return true; }
     let _, _, array_supported = clickhouse_native_array_json_type(effective_value);
@@ -1821,6 +1818,19 @@ fn clickhouse_native_datetime_type_is_utc(column_type: const u8[:], server_timez
     let comma = find(datetime64_parameters, ",");
     if comma < 0 { return server_timezone_utc; }
     return clickhouse_native_timezone_is_utc(datetime64_parameters[comma + 1..]);
+}
+
+fn clickhouse_native_datetime_scalar_type(column_type: const u8[:]) -> bool {
+    let nullable_inner = clickhouse_native_type_parameters(column_type, "Nullable");
+    let effective_type = if nullable_inner.len > 0 { nullable_inner } else { column_type };
+    return effective_type == "DateTime"
+        || clickhouse_native_type_parameters(effective_type, "DateTime").len > 0
+        || clickhouse_native_datetime64_scale(effective_type) >= 0;
+}
+
+fn clickhouse_native_datetime_json_needs_location(column_type: const u8[:], server_timezone_utc: bool) -> bool {
+    return clickhouse_native_datetime_scalar_type(column_type)
+        && !clickhouse_native_datetime_type_is_utc(column_type, server_timezone_utc);
 }
 
 fn clickhouse_native_datetime_timezone_name(
@@ -3947,6 +3957,54 @@ fn clickhouse_native_read_array_json_value(
     return true;
 }
 
+fn clickhouse_native_load_json_datetime_location(
+    column_type: const u8[:], server_timezone: const u8[:], location: T::Location&,
+) -> bool {
+    let timezone, timezone_ok = clickhouse_native_datetime_timezone_name(column_type, server_timezone);
+    return timezone_ok && T::LoadLocation(timezone, location);
+}
+
+fn clickhouse_native_read_array_json_datetime_value_at_location(
+    client:   ClickHouseNativeClient&, element_type: const u8[:], output: u8[>..]&,
+    location: T::Location&,
+) -> bool {
+    let nullable_inner = clickhouse_native_type_parameters(element_type, "Nullable");
+    let effective_type = if nullable_inner.len > 0 { nullable_inner } else { element_type };
+    let kind, width = clickhouse_native_cell_layout(effective_type);
+    let bytes, read_code = clickhouse_native_read_exact(client, width);
+    if read_code != 0 { return false; }
+    let raw, raw_ok = clickhouse_native_little_endian(bytes, 0, width);
+    if !raw_ok { return false; }
+    let datetime_parameters = clickhouse_native_type_parameters(effective_type, "DateTime");
+    if effective_type == "DateTime" || datetime_parameters.len > 0 {
+        if kind != ClickHouseNativeCellUnsigned || width != 4 { return false; }
+        let local_seconds, location_ok = T::UnixAtLocation(raw as! i64, location);
+        if !location_ok { return false; }
+        json::format_string(output, T::UnixToDateTimeStr(local_seconds));
+        return true;
+    }
+    let scale = clickhouse_native_datetime64_scale(effective_type);
+    if scale < 0 || kind != ClickHouseNativeCellSigned || width != 8 { return false; }
+    let datetime, datetime_ok = clickhouse_native_datetime64_location_text(
+        clickhouse_native_sign_extend(raw, width), scale, location,
+    );
+    if !datetime_ok { return false; }
+    json::format_string(output, datetime);
+    return true;
+}
+
+fn clickhouse_native_read_json_scalar_value(
+    client:              ClickHouseNativeClient&, element_type: const u8[:], output: u8[>..]&,
+    server_timezone_utc: bool, location: T::Location&, use_location: bool,
+) -> bool {
+    if use_location {
+        return clickhouse_native_read_array_json_datetime_value_at_location(
+            client, element_type, output, location,
+        );
+    }
+    return clickhouse_native_read_array_json_value(client, element_type, output, server_timezone_utc);
+}
+
 fn clickhouse_native_read_map_json_key(
     client: ClickHouseNativeClient&, key_type: const u8[:], output: u8[>..]&,
 ) -> bool {
@@ -3978,6 +4036,11 @@ fn clickhouse_native_read_array_json_column(
     if declared_element_type.len == 0 { return false; }
     let nullable_element_type = clickhouse_native_type_parameters(declared_element_type, "Nullable");
     let element_type = if nullable_element_type.len > 0 { nullable_element_type } else { declared_element_type };
+    let use_location = clickhouse_native_datetime_json_needs_location(element_type, result.server_timezone_utc);
+    var location = T::Location { .. };
+    if use_location && !clickhouse_native_load_json_datetime_location(element_type, result.server_timezone, location) {
+        return false;
+    }
 
     var offsets:         u64[>..] = [];
     var previous_offset: u64      = 0;
@@ -4007,7 +4070,9 @@ fn clickhouse_native_read_array_json_column(
         while element < last_element {
             if element > first_element { json_row.push(','); }
             var encoded_value: u8[>..] = [];
-            if !clickhouse_native_read_array_json_value(client, element_type, encoded_value, result.server_timezone_utc) { return false; }
+            if !clickhouse_native_read_json_scalar_value(
+                client, element_type, encoded_value, result.server_timezone_utc, location, use_location,
+            ) { return false; }
             if nullable_element_type.len > 0 && element_null_map[element as! i64] == 1 {
                 json_row.append("null");
             } else {
@@ -4053,6 +4118,11 @@ fn clickhouse_native_read_tuple_map_scalar_json_column(
         || !clickhouse_native_array_json_scalar_type(value_element_type)
         || (outer_null_map.len > 0 && outer_null_map.len != rows as! i64) { return false; }
     for is_null in outer_null_map { if is_null > 1 { return false; } }
+    let use_location = clickhouse_native_datetime_json_needs_location(value_element_type, result.server_timezone_utc);
+    var location = T::Location { .. };
+    if use_location && !clickhouse_native_load_json_datetime_location(
+        value_element_type, result.server_timezone, location,
+    ) { return false; }
 
     var offsets:         u64[>..] = [];
     var previous_offset: u64      = 0;
@@ -4090,7 +4160,9 @@ fn clickhouse_native_read_tuple_map_scalar_json_column(
     var value_text:    u8[>..]  = [];
     for _ in previous_offset {
         var encoded_value: u8[>..] = [];
-        if !clickhouse_native_read_array_json_value(client, value_element_type, encoded_value, result.server_timezone_utc) {
+        if !clickhouse_native_read_json_scalar_value(
+            client, value_element_type, encoded_value, result.server_timezone_utc, location, use_location,
+        ) {
             return false;
         }
         if value_text.len as! u64 + encoded_value.len as! u64 > ClickHouseNativeMaxResultText { return false; }
@@ -4162,6 +4234,11 @@ fn clickhouse_native_read_nested_tuple_json_column(
         let nullable_field = clickhouse_native_type_parameters(field_type, "Nullable");
         let complex_field_type = if nullable_field.len > 0 { nullable_field } else { field_type };
         if clickhouse_native_type_parameters(complex_field_type, "Tuple").len > 0 { return false; }
+        let use_location = clickhouse_native_datetime_json_needs_location(complex_field_type, result.server_timezone_utc);
+        var location = T::Location { .. };
+        if use_location && !clickhouse_native_load_json_datetime_location(
+            complex_field_type, result.server_timezone, location,
+        ) { return false; }
         let _, array_depth, array_supported = clickhouse_native_array_json_type(field_type);
         let map_key_type, map_value_type = clickhouse_native_map_json_types(complex_field_type);
         let map_supported = map_key_type.len > 0 && map_value_type.len > 0;
@@ -4174,6 +4251,7 @@ fn clickhouse_native_read_nested_tuple_json_column(
         }
 
         var field_values = ClickHouseNativeResult { server_timezone_utc: result.server_timezone_utc, .. };
+        field_values.server_timezone.append(result.server_timezone);
         if array_supported || map_supported {
             for _ in rows { field_values.cells.push(ClickHouseNativeCell { .. }); }
             let parsed = if array_supported {
@@ -4218,7 +4296,9 @@ fn clickhouse_native_read_nested_tuple_json_column(
                     return false;
                 }
             } else {
-                if !clickhouse_native_read_array_json_value(client, complex_field_type, encoded, result.server_timezone_utc) {
+                if !clickhouse_native_read_json_scalar_value(
+                    client, complex_field_type, encoded, result.server_timezone_utc, location, use_location,
+                ) {
                     return false;
                 }
                 if nullable_field.len > 0 && null_map[row as! i64] == 1 { encoded = "null"; }
@@ -4289,6 +4369,11 @@ fn clickhouse_native_read_tuple_json_column(
         let nullable_field = clickhouse_native_type_parameters(field_type, "Nullable");
         let _, array_depth, array_supported = clickhouse_native_array_json_type(field_type);
         let complex_field_type = if nullable_field.len > 0 { nullable_field } else { field_type };
+        let use_location = clickhouse_native_datetime_json_needs_location(complex_field_type, result.server_timezone_utc);
+        var location = T::Location { .. };
+        if use_location && !clickhouse_native_load_json_datetime_location(
+            complex_field_type, result.server_timezone, location,
+        ) { return false; }
         let _, _, nested_tuple_supported = clickhouse_native_tuple_json_fields(complex_field_type);
         let nested_map_key_type, nested_map_value_type = clickhouse_native_map_json_types(complex_field_type);
         let nested_map_supported = nested_map_key_type.len > 0 && nested_map_value_type.len > 0;
@@ -4302,6 +4387,7 @@ fn clickhouse_native_read_tuple_json_column(
             }
         }
         var array_values = ClickHouseNativeResult { server_timezone_utc: result.server_timezone_utc, .. };
+        array_values.server_timezone.append(result.server_timezone);
         if array_supported {
             for _ in rows { array_values.cells.push(ClickHouseNativeCell { .. }); }
             let parsed = if array_depth > 4 {
@@ -4331,6 +4417,7 @@ fn clickhouse_native_read_tuple_json_column(
             }
         }
         var complex_values = ClickHouseNativeResult { server_timezone_utc: result.server_timezone_utc, .. };
+        complex_values.server_timezone.append(result.server_timezone);
         if nested_tuple_supported || nested_map_supported {
             for _ in rows { complex_values.cells.push(ClickHouseNativeCell { .. }); }
             let parsed = if nested_tuple_supported {
@@ -4375,7 +4462,9 @@ fn clickhouse_native_read_tuple_json_column(
                     return false;
                 }
             } else {
-                if !clickhouse_native_read_array_json_value(client, field_type, encoded, result.server_timezone_utc) {
+                if !clickhouse_native_read_json_scalar_value(
+                    client, field_type, encoded, result.server_timezone_utc, location, use_location,
+                ) {
                     client.last_error = "invalid ClickHouse native Tuple field value";
                     return false;
                 }
@@ -4444,6 +4533,11 @@ fn clickhouse_native_read_nested_array_json_column(
     if declared_leaf_type.len == 0 || !clickhouse_native_array_json_scalar_type(declared_leaf_type) { return false; }
     let nullable_leaf_type = clickhouse_native_type_parameters(declared_leaf_type, "Nullable");
     let leaf_type = if nullable_leaf_type.len > 0 { nullable_leaf_type } else { declared_leaf_type };
+    let use_location = clickhouse_native_datetime_json_needs_location(leaf_type, result.server_timezone_utc);
+    var location = T::Location { .. };
+    if use_location && !clickhouse_native_load_json_datetime_location(leaf_type, result.server_timezone, location) {
+        return false;
+    }
 
     var outer_offsets: u64[>..] = [];
     var inner_count:   u64      = 0;
@@ -4480,7 +4574,9 @@ fn clickhouse_native_read_nested_array_json_column(
     var encoded_lengths:     i64[>..] = [];
     for _ in leaf_count {
         var encoded: u8[>..] = [];
-        if !clickhouse_native_read_array_json_value(client, leaf_type, encoded, result.server_timezone_utc) { return false; }
+        if !clickhouse_native_read_json_scalar_value(
+            client, leaf_type, encoded, result.server_timezone_utc, location, use_location,
+        ) { return false; }
         encoded_offsets.push(encoded_leaf_values.len);
         encoded_lengths.push(encoded.len);
         encoded_leaf_values.append(encoded);
@@ -4547,6 +4643,11 @@ fn clickhouse_native_read_3d_array_json_column(
     if declared_leaf_type.len == 0 || !clickhouse_native_array_json_scalar_type(declared_leaf_type) { return false; }
     let nullable_leaf_type = clickhouse_native_type_parameters(declared_leaf_type, "Nullable");
     let leaf_type = if nullable_leaf_type.len > 0 { nullable_leaf_type } else { declared_leaf_type };
+    let use_location = clickhouse_native_datetime_json_needs_location(leaf_type, result.server_timezone_utc);
+    var location = T::Location { .. };
+    if use_location && !clickhouse_native_load_json_datetime_location(leaf_type, result.server_timezone, location) {
+        return false;
+    }
 
     var outer_offsets: u64[>..] = [];
     var outer_count:   u64      = 0;
@@ -4594,7 +4695,9 @@ fn clickhouse_native_read_3d_array_json_column(
     var encoded_lengths:     i64[>..] = [];
     for _ in leaf_count {
         var encoded: u8[>..] = [];
-        if !clickhouse_native_read_array_json_value(client, leaf_type, encoded, result.server_timezone_utc) { return false; }
+        if !clickhouse_native_read_json_scalar_value(
+            client, leaf_type, encoded, result.server_timezone_utc, location, use_location,
+        ) { return false; }
         encoded_offsets.push(encoded_leaf_values.len);
         encoded_lengths.push(encoded.len);
         encoded_leaf_values.append(encoded);
@@ -4672,6 +4775,11 @@ fn clickhouse_native_read_4d_array_json_column(
     if declared_leaf_type.len == 0 || !clickhouse_native_array_json_scalar_type(declared_leaf_type) { return false; }
     let nullable_leaf_type = clickhouse_native_type_parameters(declared_leaf_type, "Nullable");
     let leaf_type = if nullable_leaf_type.len > 0 { nullable_leaf_type } else { declared_leaf_type };
+    let use_location = clickhouse_native_datetime_json_needs_location(leaf_type, result.server_timezone_utc);
+    var location = T::Location { .. };
+    if use_location && !clickhouse_native_load_json_datetime_location(leaf_type, result.server_timezone, location) {
+        return false;
+    }
 
     var outer_offsets: u64[>..] = [];
     var outer_count:   u64      = 0;
@@ -4730,7 +4838,9 @@ fn clickhouse_native_read_4d_array_json_column(
     var encoded_lengths:     i64[>..] = [];
     for _ in leaf_count {
         var encoded: u8[>..] = [];
-        if !clickhouse_native_read_array_json_value(client, leaf_type, encoded, result.server_timezone_utc) { return false; }
+        if !clickhouse_native_read_json_scalar_value(
+            client, leaf_type, encoded, result.server_timezone_utc, location, use_location,
+        ) { return false; }
         encoded_offsets.push(encoded_leaf_values.len);
         encoded_lengths.push(encoded.len);
         encoded_leaf_values.append(encoded);
@@ -4816,6 +4926,11 @@ fn clickhouse_native_read_deep_array_json_column(
     if !supported || depth <= 4 { return false; }
     let nullable_leaf_type = clickhouse_native_type_parameters(declared_leaf_type, "Nullable");
     let leaf_type = if nullable_leaf_type.len > 0 { nullable_leaf_type } else { declared_leaf_type };
+    let use_location = clickhouse_native_datetime_json_needs_location(leaf_type, result.server_timezone_utc);
+    var location = T::Location { .. };
+    if use_location && !clickhouse_native_load_json_datetime_location(leaf_type, result.server_timezone, location) {
+        return false;
+    }
 
     var offsets:      u64[>..]                           = [];
     var level_starts: i64[ClickHouseNativeMaxArrayDepth] = [0; ClickHouseNativeMaxArrayDepth];
@@ -4850,7 +4965,9 @@ fn clickhouse_native_read_deep_array_json_column(
     var encoded_lengths:     i64[>..] = [];
     for _ in leaf_count {
         var encoded: u8[>..] = [];
-        if !clickhouse_native_read_array_json_value(client, leaf_type, encoded, result.server_timezone_utc) { return false; }
+        if !clickhouse_native_read_json_scalar_value(
+            client, leaf_type, encoded, result.server_timezone_utc, location, use_location,
+        ) { return false; }
         encoded_offsets.push(encoded_leaf_values.len);
         encoded_lengths.push(encoded.len);
         encoded_leaf_values.append(encoded);
@@ -4961,6 +5078,8 @@ recursive fn clickhouse_native_read_map_json_column_level(
     let type_info = clickhouse_native_map_json_type_info(column_type);
     if !type_info.valid { return -1, false; }
     if outer_null_count > 0 && outer_null_count != rows as! i64 { return -1, false; }
+    let map_value_type = column_type[type_info.value_start..type_info.value_end];
+    let map_scalar_type = clickhouse_native_map_json_element_type(map_value_type);
     let offsets_base = result.map_json_offsets.len;
     if offsets_base as! u64 > ClickHouseNativeMaxResultCells - rows { return -1, false; }
     var previous_offset: u64 = 0;
@@ -5009,6 +5128,7 @@ recursive fn clickhouse_native_read_map_json_column_level(
     }
 
     var array_values = ClickHouseNativeResult { server_timezone_utc: result.server_timezone_utc, .. };
+    array_values.server_timezone.append(result.server_timezone);
     if type_info.array_supported {
         for _ in previous_offset { array_values.cells.push(ClickHouseNativeCell { .. }); }
         let parsed = if type_info.array_depth > 4 {
@@ -5046,6 +5166,7 @@ recursive fn clickhouse_native_read_map_json_column_level(
     }
 
     var tuple_values = ClickHouseNativeResult { server_timezone_utc: result.server_timezone_utc, .. };
+    tuple_values.server_timezone.append(result.server_timezone);
     if type_info.tuple_supported {
         for _ in previous_offset { tuple_values.cells.push(ClickHouseNativeCell { .. }); }
         if !clickhouse_native_read_tuple_json_column(
@@ -5054,6 +5175,12 @@ recursive fn clickhouse_native_read_map_json_column_level(
             result.map_json_null_map[value_null_base..value_null_end],
         ) { return -1, false; }
     }
+
+    let use_location = clickhouse_native_datetime_json_needs_location(map_scalar_type, result.server_timezone_utc);
+    var location = T::Location { .. };
+    if use_location && !clickhouse_native_load_json_datetime_location(
+        map_scalar_type, result.server_timezone, location,
+    ) { return -1, false; }
 
     var first_entry: u64 = 0;
     let output_base = result.map_json_cells.len;
@@ -5108,10 +5235,8 @@ recursive fn clickhouse_native_read_map_json_column_level(
                 }
             } else {
                 var encoded_value: u8[>..] = [];
-                if !clickhouse_native_read_array_json_value(
-                    client, clickhouse_native_map_json_element_type(
-                        column_type[type_info.value_start..type_info.value_end],
-                    ), encoded_value, result.server_timezone_utc,
+                if !clickhouse_native_read_json_scalar_value(
+                    client, map_scalar_type, encoded_value, result.server_timezone_utc, location, use_location,
                 ) { return -1, false; }
                 if type_info.nullable_value && result.map_json_null_map[value_null_base + entry as! i64] == 1 {
                     json_row.append("null");

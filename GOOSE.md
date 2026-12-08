@@ -112,8 +112,10 @@ helpers treat `EMPTY` as Go's zero `time.Time` and return empty text, while
 (`0001-01-01 00:00:00`).
 
 ClickHouse native `ResultJson` also emits `Date` and `Date32` array elements as
-ISO date strings and UTC `DateTime`/`DateTime64` elements as ISO date-time
-strings, preserving nullable elements as JSON `null`.
+ISO date strings and `DateTime`/`DateTime64` values as ISO date-time strings,
+using the declared IANA timezone or the server Hello timezone when unqualified.
+Nested array, map, and tuple readers reuse one loaded location per field while
+decoding values, and nullable elements remain JSON `null`.
 
 It preserves native nested ClickHouse arrays through 32 dimensions for
 supported scalar leaves, including nullable leaf values. The decoder bounds
@@ -303,12 +305,11 @@ helpers but no Go client adapter API to port. The existing Go QLDB adapter in
 full shutdown date as July 31, 2025
 ([AWS service shutdown list](https://docs.aws.amazon.com/general/latest/gr/full_shutdown_services.html)).
 Other known gaps include ClickHouse arrays deeper than 32 dimensions, tuples,
-complex map value types, applying non-UTC zones while formatting nested JSON
-date/time values, ZSTD native compression, and pooling. Scalar native
-`DateTime`/`DateTime64` text accessors now load each column's IANA timezone and
-apply daylight-saving rules, using the server Hello timezone when the type is
-unqualified. The UTC-specific accessors remain strict, and raw epoch values
-remain available through the integer accessors.
+complex map value types, ZSTD native compression, and pooling. Scalar native
+`DateTime`/`DateTime64` text accessors and nested JSON readers load IANA timezone
+data and apply daylight-saving rules, using the server Hello timezone when the
+type is unqualified. The UTC-specific accessors remain strict, and raw epoch
+values remain available through the integer accessors.
 Neither implementation reconciles changed or
 removed Tarantool indexes; schema migration helpers for
 the remaining adapters; PostgreSQL pooling (its TLS transport is TLS 1.3
