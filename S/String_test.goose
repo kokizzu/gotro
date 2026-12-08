@@ -46,6 +46,8 @@ fn main() {
     assert(S::IndexOf("abcdcd", "c") == 2);
     assert(S::LastIndexOf("abcdcd", "c") == 4);
     assert(S::Replace("bisa bisa", "is", "us") == "busa busa");
+    assert(S::Replace("abc", "", "-") == "-a-b-c-");
+    assert(S::Replace("世界", "", "-") == "-世-界-");
     assert(S::TrimChars("aoaaffoa", "ao") == "ff");
     var invalid_rune_source: u8[>..] = ['a', 0x80, 'b', 0xBF];
     assert(S::CharAt(invalid_rune_source, 1) == "�");

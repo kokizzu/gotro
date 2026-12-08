@@ -2331,6 +2331,17 @@ fn LastIndexOf(value: u8[:], part: u8[:]) -> i64 {
 
 fn Replace(value: u8[:], old: u8[:], replacement: u8[:]) -> u8[>..] {
     var result: u8[>..] = [];
+    if old.len == 0 {
+        result.append(replacement);
+        var offset = 0;
+        while offset < value.len {
+            let length = utf8_length(value, offset);
+            result.append(value[offset..offset + length]);
+            result.append(replacement);
+            offset += length;
+        }
+        return result;
+    }
     format_replaced(result, value, old, replacement);
     return result;
 }

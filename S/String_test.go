@@ -279,6 +279,12 @@ func TestBasicStringHelpers(t *testing.T) {
 	if IndexOf("abcabc", "bc") != 1 || LastIndexOf("abcabc", "bc") != 4 {
 		t.Fatalf("IndexOf/LastIndexOf mismatch")
 	}
+	if got := Replace("abc", "", "-"); got != "-a-b-c-" {
+		t.Fatalf("Replace empty-pattern mismatch: %q", got)
+	}
+	if got := Replace("世界", "", "-"); got != "-世-界-" {
+		t.Fatalf("Replace empty-pattern UTF-8 mismatch: %q", got)
+	}
 	if ToUpper("abC") != "ABC" || ToLower("AbC") != "abc" {
 		t.Fatalf("ToUpper/ToLower mismatch")
 	}
