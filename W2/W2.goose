@@ -516,8 +516,19 @@ fn RequestClientIP(req: const http::Request&, remote_ip: const u8[:], trust_forw
     return "0.0.0.0";
 }
 
+fn request_content_type_is_json(req: const http::Request&) -> bool {
+    let content_type, found = RequestHeader(req, "Content-Type");
+    guard found else { return false; }
+    let media_type = S::ToLower(trim(content_type));
+    let parameters = find(media_type, ";");
+    // Fiber accepts vendor JSON types (for example application/problem+json)
+    // by checking the normalized media type's json suffix.
+    if parameters >= 0 { return ends_with(media_type[..parameters], "json"); }
+    return ends_with(media_type, "json");
+}
+
 fn request_body_is_json(req: const http::Request&, body: const u8[:]) -> bool {
-    return body.len > 0 && ((body[0] == '{') || http::has_type(req, "application/json"));
+    return body.len > 0 && ((body[0] == '{') || request_content_type_is_json(req));
 }
 
 fn ParseRequestInput(req: const http::Request&, body: const u8[:], input: ParsedRequestInput&) -> bool {

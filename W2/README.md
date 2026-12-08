@@ -143,7 +143,8 @@ TTL to `BeginResponse` for the session cookie.
 keeps at most 1024 bytes for debug output, matching Fiber. `RequestInputString`,
 `RequestInputInt`, `RequestInputUint`, `RequestInputFloat`, and
 `RequestInputBool` apply the same precedence to named scalar fields. They read
-JSON values, URL-encoded form values when the content type is
+JSON values for media types ending in `json` (including vendor `+json` types),
+URL-encoded form values when the content type is
 `application/x-www-form-urlencoded`, and decoded query parameters. Large
 `uint64` JSON scalar values should use the Go `,string` form. Recursive typed
 struct binding remains the handler's responsibility outside the generated

@@ -241,6 +241,14 @@ fn main() {
 
     let body_req, body_status = http::parse("POST /users?sessionToken=query-token&outputFormat=json&debug=false&count=7&ratio=1.5&enabled=true&fallbackCount=9&fallback=query%20fallback&q=query%20value&lat=8.5&long=120.25 HTTP/1.1\r\nHost: api.example.test\r\nContent-Type: application/json\r\n\r\n");
     assert(body_status == 200);
+    let vendor_json_req, vendor_json_status = http::parse("POST /users HTTP/1.1\r\nHost: api.example.test\r\nContent-Type: application/problem+json; charset=utf-8\r\n\r\n");
+    assert(vendor_json_status == 200);
+    let vendor_json_body = " \r\n{\"count\":42}";
+    var vendor_json_input = W2::ParsedRequestInput { .. };
+    assert(W2::ParseRequestInput(vendor_json_req, vendor_json_body, vendor_json_input));
+    assert(vendor_json_input.json_body && vendor_json_input.json_valid);
+    let vendor_count, vendor_count_ok = W2::RequestInputInt(vendor_json_req, vendor_json_input, "count");
+    assert(vendor_count_ok && vendor_count == 42);
     let json_body = "{\"sessionToken\":\"body-token\",\"outputFormat\":\"html\",\"debug\":true,\"count\":42,\"ratio\":3.25,\"enabled\":false,\"lat\":-7.25,\"long\":107.5,\"userId\":\"18446744073709551615\",\"display-name\":\"JSON display\",\"tags\":[\"north\",\"south\"],\"counts\":[-2,0,7],\"ratios\":[1.25,-0.5],\"flags\":[true,false],\"metadata\":{\"region\":\"north\",\"quoted\":\"yes\"},\"members\":[{\"name\":\"Ada\",\"age\":37},{\"name\":\"Grace\",\"age\":33}],\"profile\":{\"display\":\"Ada\",\"age\":37,\"score\":1.25,\"active\":true,\"id\":\"18446744073709551615\",\"labels\":[\"nested\",\"json\"],\"counts\":[-1,4],\"scores\":[2.5,-0.25],\"flags\":[false,true],\"settings\":{\"theme\":\"dark\",\"lang\":\"en\"},\"members\":[{\"name\":\"Ada\",\"age\":37},{\"name\":\"Grace\",\"age\":33}]}}";
     assert(W2::RequestSessionToken(body_req, json_body, "sid") == "body-token");
     assert(W2::RequestOutputFormat(body_req, json_body) == "html");
