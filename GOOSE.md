@@ -553,5 +553,6 @@ with no client-side arbitrary-precision arithmetic helper to port. Pooling is a
 real API difference: Go exposes `sqlx.DB`/`pgxpool`, while Goose's adapter owns
 one blocking connection. Goose workers have separate memory and no locks or
 atomics, so a Gotro-level shared connection pool would not be safe; concurrent
-pooling needs runtime or driver support. PostgreSQL schema creation/migration
-helpers, ORM generation, and live-server validation remain unfinished.
+pooling needs runtime or driver support. PostgreSQL has base-table creation and
+rename helpers, but broader schema migration support, ORM generation, and
+live-server validation remain unfinished.
