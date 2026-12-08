@@ -363,6 +363,45 @@ fn main() {
         0, 0, 0, 0, 0, 0, 0xF4, 0x3F, 0, 0, 0, 0, 0, 0, 0x04, 0xC0, 0, 0, 0, 0, 0, 0, 0, 0,
     ];
     assert(float64_array_ok && float64_array_block == expected_float64_array_block);
+    var signed8_first:    i8[>..]           = [-128, 127];
+    var signed8_empty:    i8[>..]           = [];
+    var signed8_last:     i8[>..]           = [-1];
+    var signed8_rows:     const i8[:][>..]  = [signed8_first, signed8_empty, signed8_last];
+    var unsigned8_first:  u8[>..]           = [0, 255];
+    var unsigned8_empty:  u8[>..]           = [];
+    var unsigned8_last:   u8[>..]           = [9];
+    var unsigned8_rows:   const u8[:][>..]  = [unsigned8_first, unsigned8_empty, unsigned8_last];
+    var signed16_first:   i16[>..]          = [-32768, 32767];
+    var signed16_empty:   i16[>..]          = [];
+    var signed16_last:    i16[>..]          = [-1];
+    var signed16_rows:    const i16[:][>..] = [signed16_first, signed16_empty, signed16_last];
+    var unsigned16_first: u16[>..]          = [0, 65535];
+    var unsigned16_empty: u16[>..]          = [];
+    var unsigned16_last:  u16[>..]          = [9];
+    var unsigned16_rows:  const u16[:][>..] = [unsigned16_first, unsigned16_empty, unsigned16_last];
+    var small_integer_array_columns: Native::ClickHouseNativeInputColumn[4] = [
+        Native::ClickHouseNativeInsertArrayInt8Column("i8", signed8_rows),
+        Native::ClickHouseNativeInsertArrayUInt8Column("u8", unsigned8_rows),
+        Native::ClickHouseNativeInsertArrayInt16Column("i16", signed16_rows),
+        Native::ClickHouseNativeInsertArrayUInt16Column("u16", unsigned16_rows),
+    ];
+    let small_integer_array_block, small_integer_array_ok = Native::ClickHouseNativeInputBlock(54460, small_integer_array_columns);
+    var expected_small_integer_array_block: u8[>..] = [
+        1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 4, 3,
+        2, 'i', '8', 11, 'A', 'r', 'r', 'a', 'y', '(', 'I', 'n', 't', '8', ')', 0,
+        2, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0,
+        0x80, 0x7F, 0xFF,
+        2, 'u', '8', 12, 'A', 'r', 'r', 'a', 'y', '(', 'U', 'I', 'n', 't', '8', ')', 0,
+        2, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0,
+        0, 0xFF, 9,
+        3, 'i', '1', '6', 12, 'A', 'r', 'r', 'a', 'y', '(', 'I', 'n', 't', '1', '6', ')', 0,
+        2, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0,
+        0, 0x80, 0xFF, 0x7F, 0xFF, 0xFF,
+        3, 'u', '1', '6', 13, 'A', 'r', 'r', 'a', 'y', '(', 'U', 'I', 'n', 't', '1', '6', ')', 0,
+        2, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0xFF, 0xFF, 9, 0,
+    ];
+    assert(small_integer_array_ok && small_integer_array_block == expected_small_integer_array_block);
     var long_distance_lz4_block: u8[>..] = [0xFF, 241];
     for byte_value in 256 { long_distance_lz4_block.push(byte_value as! u8); }
     long_distance_lz4_block.append([0, 1, 0]);

@@ -86,7 +86,8 @@ Native inserts accept columnar signed and unsigned integers from 8 through 64
 bits, `Float32`, `Float64`, `Date`, `Date32`, `DateTime`, `DateTime64`, `UUID`,
 `IPv4`, `IPv6`, `FixedString(N)`, `Decimal(P, S)`, `Array(Int32)`,
 `Array(UInt32)`, `Array(Int64)`, `Array(String)`, `Array(UInt64)`,
-`Array(Bool)`, `Array(Float32)`, `Array(Float64)`, `Bool`, and `String` through
+`Array(Int8)`, `Array(UInt8)`, `Array(Int16)`, `Array(UInt16)`, `Array(Bool)`,
+`Array(Float32)`, `Array(Float64)`, `Bool`, and `String` through
 the corresponding
 `ClickHouseNativeInsert*Column` constructors. Date values are unsigned or signed
 day counts since the Unix epoch;
@@ -101,9 +102,9 @@ it to the declared scale, truncates excess fractional digits toward zero like
 clickhouse-go, and rejects values outside the declared precision or signed
 native width. Decimal text is limited to 4096 bytes; exponent notation uses
 the same signed 32-bit exponent range as clickhouse-go.
-`Array(Int32)`, `Array(UInt32)`, `Array(Int64)`, and `Array(UInt64)` accept
-ragged rows, including empty arrays, and use cumulative 64-bit offsets followed
-by contiguous little-endian integer values.
+Integer arrays from 8 through 64 bits accept ragged rows, including empty
+arrays, and use cumulative 64-bit offsets followed by contiguous
+little-endian integer values.
 `Array(String)` uses cumulative element offsets followed by length-prefixed
 string values; an empty string remains distinct from an empty array.
 `Array(Bool)` accepts ragged rows, including empty arrays, and uses cumulative
