@@ -84,7 +84,7 @@ matching clickhouse-go's native field-dump convention.
 
 Native inserts accept columnar signed and unsigned integers from 8 through 64
 bits, `Float32`, `Float64`, `Date`, `Date32`, `DateTime`, `DateTime64`, `UUID`,
-`IPv4`, `IPv6`, `FixedString(N)`, `Bool`, and `String` through the corresponding
+`IPv4`, `IPv6`, `FixedString(N)`, `Decimal(P, S)`, `Bool`, and `String` through the corresponding
 `ClickHouseNativeInsert*Column` constructors. Date values are unsigned or signed
 day counts since the Unix epoch;
 DateTime values are UInt32 Unix seconds; DateTime64 values are signed Unix ticks
@@ -93,6 +93,11 @@ in canonical/network order, IPv4 values are big-endian numeric addresses, and
 IPv6 values are 16 network-order bytes.
 FixedString values are zero-padded to their declared width; longer input values
 and zero-width columns are rejected.
+Decimal input accepts exact decimal text (including exponent notation), rescales
+it to the declared scale, truncates excess fractional digits toward zero like
+clickhouse-go, and rejects values outside the declared precision or signed
+native width. Decimal text is limited to 4096 bytes; exponent notation uses
+the same signed 32-bit exponent range as clickhouse-go.
 `ClickHouseNativeInsert` sends a batch using the native ClientQuery and
 ClientData sequence, checks the server's zero-row sample schema against the
 provided column names and types, sends the row block and terminator, then reads

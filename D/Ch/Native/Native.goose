@@ -80,6 +80,7 @@ const ClickHouseNativeInputKindUUID:        u8 = 17;
 const ClickHouseNativeInputKindIPv4:        u8 = 18;
 const ClickHouseNativeInputKindIPv6:        u8 = 19;
 const ClickHouseNativeInputKindFixedString: u8 = 20;
+const ClickHouseNativeInputKindDecimal:     u8 = 21;
 const ClickHouseNativeDateTime64TypeNames: const u8[:][10] = [
     "DateTime64(0)", "DateTime64(1)", "DateTime64(2)", "DateTime64(3)", "DateTime64(4)",
     "DateTime64(5)", "DateTime64(6)", "DateTime64(7)", "DateTime64(8)", "DateTime64(9)",
@@ -1284,6 +1285,9 @@ struct ClickHouseNativeInputColumn {
     const ipv6_values: const u8[:][:] = ClickHouseNativeEmptyStringValues,
     fixed_string_width: u16 = 0,
     const fixed_string_values: const u8[:][:] = ClickHouseNativeEmptyStringValues,
+    decimal_precision: u8 = 0,
+    decimal_scale:     u8 = 0,
+    const decimal_values: const u8[:][:] = ClickHouseNativeEmptyStringValues,
     bool_values: const bool[:] = ClickHouseNativeEmptyBoolValues,
     const string_values: const u8[:][:] = ClickHouseNativeEmptyStringValues,
 }
@@ -2291,6 +2295,17 @@ fn ClickHouseNativeInsertFixedStringColumn(
     };
 }
 
+// Decimal values use exact decimal text and are serialized as signed
+// little-endian coefficients at the declared precision and scale.
+fn ClickHouseNativeInsertDecimalColumn(
+    name: const u8[:], values: const u8[:][:], precision: u8, scale: u8,
+) -> ClickHouseNativeInputColumn {
+    return ClickHouseNativeInputColumn {
+        name:           name, kind: ClickHouseNativeInputKindDecimal,
+        decimal_values: values, decimal_precision: precision, decimal_scale: scale,
+    };
+}
+
 // ClickHouseNativeInsertBoolColumn wraps values as a Bool input column.
 fn ClickHouseNativeInsertBoolColumn(name: const u8[:], values: const bool[:]) -> ClickHouseNativeInputColumn {
     return ClickHouseNativeInputColumn {
@@ -2305,13 +2320,135 @@ fn ClickHouseNativeInsertStringColumn(name: const u8[:], values: const u8[:][:])
     };
 }
 
+fn clickhouse_native_insert_decimal_type(column: ClickHouseNativeInputColumn) -> u8[>..] {
+    let precision = column.decimal_precision as! i64;
+    let scale = column.decimal_scale as! i64;
+    if precision < 1 || precision > 76 || scale > precision { return []; }
+    var type_name: u8[>..] = "Decimal(";
+    format(type_name, precision);
+    type_name.append(", ");
+    format(type_name, scale);
+    type_name.push(')');
+    return type_name;
+}
+
+fn clickhouse_native_insert_decimal_coefficient(
+    value: const u8[:], precision: u8, scale: i64, width: i64,
+) -> u8[>..], bool {
+    let precision_value = precision as! i64;
+    if precision_value < 1 || precision_value > 76 || scale < 0 || scale > precision_value
+        || (width != 4 && width != 8 && width != 16 && width != 32)
+        || value.len == 0 || value.len > 4096 {
+        return [], false;
+    }
+
+    let lower_exponent = find(value, "e");
+    let upper_exponent = find(value, "E");
+    if lower_exponent >= 0 && upper_exponent >= 0 { return [], false; }
+    let exponent_mark = if lower_exponent >= 0 { lower_exponent } else { upper_exponent };
+    var mantissa_end = value.len;
+    var exponent: i64 = 0;
+    if exponent_mark >= 0 {
+        if exponent_mark == 0 || exponent_mark + 1 >= value.len { return [], false; }
+        let parsed_exponent, exponent_ok = parse_int(value[exponent_mark + 1..]);
+        if !exponent_ok || parsed_exponent < -2147483648 || parsed_exponent > 2147483647 { return [], false; }
+        exponent = parsed_exponent;
+        mantissa_end = exponent_mark;
+    }
+
+    var start = 0;
+    var negative = false;
+    if value[0] == '-' { negative = true; start++; }
+    else if value[0] == '+' { start++; }
+    if start >= mantissa_end { return [], false; }
+    var digits:            u8[>..] = [];
+    var fractional_digits: i64     = 0;
+    var decimal_seen = false;
+    for index in start..mantissa_end {
+        let byte = value[index];
+        if byte >= '0' && byte <= '9' {
+            digits.push(byte);
+            if decimal_seen { fractional_digits++; }
+        } else if byte == '.' && !decimal_seen {
+            decimal_seen = true;
+        } else {
+            return [], false;
+        }
+    }
+    if digits.len == 0 { return [], false; }
+
+    let shift = exponent - fractional_digits + scale;
+    var effective_end = digits.len;
+    if shift < 0 {
+        let truncate = -shift;
+        if truncate >= effective_end { effective_end = 0; }
+        else { effective_end -= truncate; }
+    }
+    var first_significant = 0;
+    while first_significant < effective_end && digits[first_significant] == '0' { first_significant++; }
+    let significant_digits = if first_significant == effective_end {
+        0
+    } else {
+        effective_end - first_significant + max(shift, 0)
+    };
+    if significant_digits > precision_value { return [], false; }
+
+    var coefficient: u8[>..] = [];
+    for _ in width { coefficient.push(0); }
+
+    for digit_index in first_significant..effective_end {
+        var carry: i64 = digits[digit_index] - '0';
+        for byte_index in width {
+            let current = (coefficient[byte_index] as! i64) * 10 + carry;
+            coefficient[byte_index] = (current % 256) as! u8;
+            carry = current / 256;
+        }
+        if carry > 0 { return [], false; }
+    }
+
+    if significant_digits > 0 {
+        for _ in max(shift, 0) {
+            var carry: i64 = 0;
+            for byte_index in width {
+                let current = (coefficient[byte_index] as! i64) * 10 + carry;
+                coefficient[byte_index] = (current % 256) as! u8;
+                carry = current / 256;
+            }
+            if carry > 0 { return [], false; }
+        }
+    }
+
+    let high = coefficient[width - 1];
+    if negative {
+        if high > 0x80 { return [], false; }
+        if high == 0x80 {
+            for byte_index in (width - 1) { if coefficient[byte_index] != 0 { return [], false; } }
+        }
+        var carry: i64 = 1;
+        for byte_index in width {
+            let inverted = 255 - (coefficient[byte_index] as! i64) + carry;
+            coefficient[byte_index] = (inverted % 256) as! u8;
+            carry = inverted / 256;
+        }
+    } else if high >= 0x80 {
+        return [], false;
+    }
+    return coefficient, true;
+}
+
 fn clickhouse_native_insert_column_rows(column: ClickHouseNativeInputColumn) -> i64 {
     if column.name.len == 0 { return -1; }
-    if column.kind < ClickHouseNativeInputKindInt64 || column.kind > ClickHouseNativeInputKindFixedString { return -1; }
+    if column.kind < ClickHouseNativeInputKindInt64 || column.kind > ClickHouseNativeInputKindDecimal { return -1; }
     if column.kind == ClickHouseNativeInputKindDateTime64 && column.datetime_scale > 9 { return -1; }
     if column.kind == ClickHouseNativeInputKindFixedString {
         if column.fixed_string_width == 0 { return -1; }
         for value in column.fixed_string_values { if value.len > column.fixed_string_width { return -1; } }
+    }
+    if column.kind == ClickHouseNativeInputKindDecimal {
+        let type_name = clickhouse_native_insert_decimal_type(column);
+        if type_name.len == 0 { return -1; }
+        let _, width = clickhouse_native_decimal_layout(type_name);
+        if width == 0 { return -1; }
     }
     if column.kind == ClickHouseNativeInputKindUUID {
         for value in column.uuid_values { if value.len != 16 { return -1; } }
@@ -2390,6 +2527,10 @@ fn clickhouse_native_insert_column_rows(column: ClickHouseNativeInputColumn) -> 
         if payload_kind != 0 { return -1; }
         payload_kind = ClickHouseNativeInputKindFixedString; rows = column.fixed_string_values.len;
     }
+    if column.decimal_values.len > 0 {
+        if payload_kind != 0 { return -1; }
+        payload_kind = ClickHouseNativeInputKindDecimal; rows = column.decimal_values.len;
+    }
     if column.bool_values.len > 0 {
         if payload_kind != 0 { return -1; }
         payload_kind = ClickHouseNativeInputKindBool; rows = column.bool_values.len;
@@ -2430,6 +2571,7 @@ fn clickhouse_native_insert_column_type(column: ClickHouseNativeInputColumn) -> 
         type_name.push(')');
         return type_name;
     }
+    if column.kind == ClickHouseNativeInputKindDecimal { return clickhouse_native_insert_decimal_type(column); }
     if column.kind == ClickHouseNativeInputKindBool { return "Bool"; }
     if column.kind == ClickHouseNativeInputKindString { return "String"; }
     return "";
@@ -2512,6 +2654,17 @@ fn ClickHouseNativeInputBlock(revision: u64, columns: const ClickHouseNativeInpu
                 output.append(value);
                 var padding = column.fixed_string_width - value.len;
                 while padding > 0 { output.push(0); padding--; }
+            }
+        } else if column.kind == ClickHouseNativeInputKindDecimal {
+            let type_name = clickhouse_native_insert_decimal_type(column);
+            let scale, width = clickhouse_native_decimal_layout(type_name);
+            if output.len + width * column.decimal_values.len > 16777207 { return [], false; }
+            for value in column.decimal_values {
+                let coefficient, value_ok = clickhouse_native_insert_decimal_coefficient(
+                    value, column.decimal_precision, scale, width,
+                );
+                if !value_ok { return [], false; }
+                output.append(coefficient);
             }
         } else if column.kind == ClickHouseNativeInputKindBool {
             for value in column.bool_values { if value { output.push(1); } else { output.push(0); } }

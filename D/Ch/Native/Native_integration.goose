@@ -474,6 +474,7 @@ fn main() {
     var insert_ipv4s:        u32[>..]         = [0xC0A80102, 0x08080808];
     var insert_ipv6s:        const u8[:][>..] = ["\x00\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0A\x0B\x0C\x0D\x0E\x0F", "\xF0\xE1\xD2\xC3\xB4\xA5\x96\x87\x78\x69\x5A\x4B\x3C\x2D\x1E\x0F"];
     var insert_fixed_values: const u8[:][>..] = ["x", "data"];
+    var insert_amounts:      const u8[:][>..] = ["12.34", "-0.5"];
     var insert_columns: Native::ClickHouseNativeInputColumn[>..] = [
         Native::ClickHouseNativeInsertUInt64Column("id", insert_ids),
         Native::ClickHouseNativeInsertStringColumn("name", insert_names),
@@ -495,9 +496,10 @@ fn main() {
         Native::ClickHouseNativeInsertIPv4Column("ipv4", insert_ipv4s),
         Native::ClickHouseNativeInsertIPv6Column("ipv6", insert_ipv6s),
         Native::ClickHouseNativeInsertFixedStringColumn("fixed", insert_fixed_values, 4),
+        Native::ClickHouseNativeInsertDecimalColumn("amount", insert_amounts, 9, 2),
     ];
     let insert_error = Native::ClickHouseNativeInsert(
-        client, "INSERT INTO test (id, name, active, delta, delta32, count32, delta16, count16, delta8, count8, ratio32, ratio64, date, date32, time, time64, uuid, ipv4, ipv6, fixed)", insert_columns,
+        client, "INSERT INTO test (id, name, active, delta, delta32, count32, delta16, count16, delta8, count8, ratio32, ratio64, date, date32, time, time64, uuid, ipv4, ipv6, fixed, amount)", insert_columns,
     );
     if insert_error.code != 0 {
         L::Print(insert_error.call);

@@ -190,6 +190,58 @@ fn main() {
     ];
     let _, zero_width_fixed_ok = Native::ClickHouseNativeInputBlock(54460, zero_width_fixed_columns);
     assert(!zero_width_fixed_ok);
+    var insert_decimal_values: const u8[:][>..] = ["12.34", "-0.5", "12.345"];
+    var decimal_insert_columns: Native::ClickHouseNativeInputColumn[1] = [
+        Native::ClickHouseNativeInsertDecimalColumn("amount", insert_decimal_values, 9, 2),
+    ];
+    let decimal_insert_block, decimal_insert_ok = Native::ClickHouseNativeInputBlock(54460, decimal_insert_columns);
+    var expected_decimal_insert_block: u8[>..] = [
+        1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 1, 3,
+        6, 'a', 'm', 'o', 'u', 'n', 't', 13, 'D', 'e', 'c', 'i', 'm', 'a', 'l', '(', '9', ',', ' ', '2', ')', 0,
+        0xD2, 0x04, 0, 0, 0xCE, 0xFF, 0xFF, 0xFF, 0xD2, 0x04, 0, 0,
+    ];
+    assert(decimal_insert_ok && decimal_insert_block == expected_decimal_insert_block);
+    var exponent_decimal_values: const u8[:][>..] = [".5", "1e2", "1.", "1e-5000"];
+    var exponent_decimal_columns: Native::ClickHouseNativeInputColumn[1] = [
+        Native::ClickHouseNativeInsertDecimalColumn("amount", exponent_decimal_values, 9, 2),
+    ];
+    let exponent_decimal_block, exponent_decimal_ok = Native::ClickHouseNativeInputBlock(54460, exponent_decimal_columns);
+    var expected_exponent_decimal_block: u8[>..] = [
+        1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 1, 4,
+        6, 'a', 'm', 'o', 'u', 'n', 't', 13, 'D', 'e', 'c', 'i', 'm', 'a', 'l', '(', '9', ',', ' ', '2', ')', 0,
+        0x32, 0, 0, 0, 0x10, 0x27, 0, 0, 0x64, 0, 0, 0, 0, 0, 0, 0,
+    ];
+    assert(exponent_decimal_ok && exponent_decimal_block == expected_exponent_decimal_block);
+    var invalid_decimal_values: const u8[:][1] = ["bad"];
+    var invalid_decimal_columns: Native::ClickHouseNativeInputColumn[1] = [
+        Native::ClickHouseNativeInsertDecimalColumn("invalid", invalid_decimal_values, 9, 2),
+    ];
+    let _, invalid_decimal_ok = Native::ClickHouseNativeInputBlock(54460, invalid_decimal_columns);
+    assert(!invalid_decimal_ok);
+    var invalid_decimal_precision_columns: Native::ClickHouseNativeInputColumn[1] = [
+        Native::ClickHouseNativeInsertDecimalColumn("invalid", insert_decimal_values, 0, 0),
+    ];
+    let _, invalid_decimal_precision_ok = Native::ClickHouseNativeInputBlock(54460, invalid_decimal_precision_columns);
+    assert(!invalid_decimal_precision_ok);
+    let decimal_128_coefficient, decimal_128_ok = Native::clickhouse_native_insert_decimal_coefficient(
+        "12345678901234567890123456789012345678", 38, 0, 16,
+    );
+    let decimal_128_text, decimal_128_text_ok = Native::clickhouse_native_big_decimal_text(decimal_128_coefficient);
+    assert(decimal_128_ok && decimal_128_text_ok && decimal_128_text == "12345678901234567890123456789012345678");
+    let decimal_64_coefficient, decimal_64_ok = Native::clickhouse_native_insert_decimal_coefficient("12345", 18, 0, 8);
+    const expected_decimal_64_coefficient: u8[8] = [0x39, 0x30, 0, 0, 0, 0, 0, 0];
+    assert(decimal_64_ok && decimal_64_coefficient == expected_decimal_64_coefficient);
+    let decimal_256_coefficient, decimal_256_ok = Native::clickhouse_native_insert_decimal_coefficient(
+        "-1234567890123456789012345678901234567890123456789012345678901234", 76, 0, 32,
+    );
+    let decimal_256_text, decimal_256_text_ok = Native::clickhouse_native_big_decimal_text(decimal_256_coefficient);
+    assert(decimal_256_ok && decimal_256_text_ok && decimal_256_text == "-1234567890123456789012345678901234567890123456789012345678901234");
+    var overflow_decimal_values: const u8[:][1] = ["1000000000"];
+    var overflow_decimal_columns: Native::ClickHouseNativeInputColumn[1] = [
+        Native::ClickHouseNativeInsertDecimalColumn("overflow", overflow_decimal_values, 9, 0),
+    ];
+    let _, overflow_decimal_ok = Native::ClickHouseNativeInputBlock(54460, overflow_decimal_columns);
+    assert(!overflow_decimal_ok);
     var long_distance_lz4_block: u8[>..] = [0xFF, 241];
     for byte_value in 256 { long_distance_lz4_block.push(byte_value as! u8); }
     long_distance_lz4_block.append([0, 1, 0]);
