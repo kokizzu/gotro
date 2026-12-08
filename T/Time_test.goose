@@ -5,6 +5,15 @@ import L from "../L";
 import os;
 import T from "../T";
 
+fn assert_local_offset_matches(unix_seconds: i64, local: T::Location&) {
+    let system_offset, system_ok = T::LocalOffsetAt(unix_seconds);
+    let tzif_offset, tzif_ok = T::LocationOffsetAt(unix_seconds, local);
+    assert(system_ok && tzif_ok && system_offset == tzif_offset);
+    let system_wall, system_wall_ok = T::UnixAtLocal(unix_seconds);
+    let tzif_wall, tzif_wall_ok = T::UnixAtLocation(unix_seconds, local);
+    assert(system_wall_ok && tzif_wall_ok && system_wall == tzif_wall);
+}
+
 fn main() {
     assert(T::ISO == "2006-01-02T15:04:05.999999");
     assert(T::YMD_HM == "2006-01-02 15:04");
@@ -25,6 +34,9 @@ fn main() {
     assert(T::ToHhmmssStr(T::EMPTY) == "");
     assert(T::ToHumanStr(T::EMPTY) == "");
 
+    var local = T::Location {};
+    assert(T::LoadLocation("Local", local));
+
     let epoch = T::ToEpoch("1970-01-01");
     assert(epoch == 0);
     assert(T::ToEpoch("1970-01-02") == 86400);
@@ -41,11 +53,18 @@ fn main() {
     assert(T::ToIsoStr(0) == "1970-01-01T00:00:00");
     assert(T::ToDateHourStr(0) == "1970-01-01 00:00");
     assert(T::ToHhmmssStr(0) == "000000");
-    assert(T::UnixToFile(0) == "19700101_000000");
-    assert(T::UnixToDateTimeStr(86400) == "1970-01-02 00:00:00");
-    assert(T::UnixToDateStr(86400) == "1970-01-02");
-    assert(T::UnixToHumanDateStr(86400) == "2 Jan 1970");
-    assert(T::UnixToHumanStr(86400) == "2-Jan-1970 00:00:00");
+    let local_zero_text, local_zero_ok = T::ToDateTimeStrAtLocation(0, local);
+    let local_zero_date, local_zero_date_ok = T::ToDateStrAtLocation(0, local);
+    let local_zero_human, local_zero_human_ok = T::ToHumanStrAtLocation(0, local);
+    let local_zero_file = str(local_zero_text[0..4], local_zero_text[5..7], local_zero_text[8..10], "_", local_zero_text[11..13], local_zero_text[14..16], local_zero_text[17..19]);
+    assert(local_zero_ok && local_zero_date_ok && local_zero_human_ok && T::UnixToFile(0) == local_zero_file);
+    let local_unix_text, local_unix_text_ok = T::ToDateTimeStrAtLocation(86400, local);
+    let local_unix_date, local_unix_date_ok = T::ToDateStrAtLocation(86400, local);
+    let local_unix_human, local_unix_human_ok = T::ToHumanStrAtLocation(86400, local);
+    assert(local_unix_text_ok && T::UnixToDateTimeStr(86400) == local_unix_text);
+    assert(local_unix_date_ok && T::UnixToDateStr(86400) == local_unix_date);
+    assert(local_unix_human_ok && T::UnixToHumanStr(86400) == local_unix_human);
+    assert(T::UnixToHumanDateStr(86400).len > 0);
     assert(T::UnixToFile(T::EMPTY) == "00010101_000000");
     assert(T::UnixToDateTimeStr(T::EMPTY) == "0001-01-01 00:00:00");
     assert(T::UnixToDateStr(T::EMPTY) == "0001-01-01");
@@ -57,12 +76,13 @@ fn main() {
     assert(T::UnixToHumanStr(T::EMPTY as! f64) == "1-Jan-0001 00:00:00");
     assert(T::Weekday(T::EMPTY) == 1 && T::YearDay(T::EMPTY) == 1);
     assert(T::ToHumanStr(T::EMPTY) == "");
-    assert(T::UnixToDateTimeStr(86400.75) == "1970-01-02 00:00:00");
-    assert(T::UnixToDateTimeStr(-0.5) == "1970-01-01 00:00:00");
-    assert(T::UnixToDateStr(-0.5) == "1970-01-01");
-    assert(T::UnixToHumanDateStr(-0.5) == "1 Jan 1970");
-    assert(T::UnixToHumanStr(-0.5) == "1-Jan-1970 00:00:00");
-    assert(T::UnixToHumanStr(-1.5) == "31-Dec-1969 23:59:59");
+    assert(T::UnixToDateTimeStr(86400.75) == local_unix_text);
+    assert(T::UnixToDateTimeStr(-0.5) == local_zero_text);
+    assert(T::UnixToDateStr(-0.5) == local_zero_date);
+    assert(T::UnixToHumanDateStr(-0.5).len > 0);
+    assert(T::UnixToHumanStr(-0.5) == local_zero_human);
+    let local_negative_one_human, local_negative_one_human_ok = T::ToHumanStrAtLocation(-1, local);
+    assert(local_negative_one_human_ok && T::UnixToHumanStr(-1.5) == local_negative_one_human);
     assert(T::ToHumanStr(0) == "1-Jan-1970 00:00:00");
     assert(T::ToHumanStr(86400) == "2-Jan-1970 00:00:00");
     assert(T::ToDateTimeStr(-1) == "1969-12-31 23:59:59");
@@ -86,6 +106,11 @@ fn main() {
     let underflow, underflow_ok = T::UnixAtOffset(min_i64, -1);
     assert(!overflow_ok && overflow == 0 && !underflow_ok && underflow == 0);
 
+    assert_local_offset_matches(0, local);
+    assert_local_offset_matches(1705320000, local);
+    assert_local_offset_matches(1721044800, local);
+    assert_local_offset_matches(T::ToEpoch("2050-01-15") + 43200, local);
+    assert_local_offset_matches(T::ToEpoch("2050-07-15") + 43200, local);
     var new_york = T::Location {};
     let new_york_ok = T::LoadLocation("America/New_York", new_york);
     assert(new_york_ok);

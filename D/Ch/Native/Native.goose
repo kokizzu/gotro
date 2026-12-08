@@ -879,7 +879,7 @@ fn clickhouse_native_datetime_text(unix_seconds: i64, nanos: i64, scale: u8) -> 
         return [], false;
     }
     var output: u8[>..] = [];
-    output.append(T::UnixToDateTimeStr(unix_seconds));
+    output.append(T::ToDateTimeStr(unix_seconds));
     if scale == 3 {
         output.push('.');
         format_int(output, nanos / 1000000, 10, 3, '0');
@@ -896,7 +896,7 @@ fn clickhouse_native_datetime_text(unix_seconds: i64, nanos: i64, scale: u8) -> 
 fn clickhouse_native_date_valid(value: const u8[:], date32: bool) -> bool {
     if value.len != 10 || value[4] != '-' || value[7] != '-' { return false; }
     let unix_seconds = T::ToEpoch(value);
-    if T::UnixToDateStr(unix_seconds) != value { return false; }
+    if T::ToDateStr(unix_seconds) != value { return false; }
     if date32 {
         let minimum = T::ToEpoch("1900-01-01");
         let maximum_exclusive = T::ToEpoch("2300-01-01");
@@ -2117,7 +2117,7 @@ fn clickhouse_native_result_date_days(
 fn ClickHouseNativeResultDateText(result: ClickHouseNativeResult&, column: i64, row: i64) -> u8[>..], bool {
     let days, ok = clickhouse_native_result_date_days(result, column, row, "Date");
     if !ok { return [], false; }
-    return T::UnixToDateStr(days * 86400), true;
+    return T::ToDateStr(days * 86400), true;
 }
 
 // ClickHouseNativeResultDate32Text formats a Date32 column as YYYY-MM-DD.
@@ -2125,7 +2125,7 @@ fn ClickHouseNativeResultDateText(result: ClickHouseNativeResult&, column: i64, 
 fn ClickHouseNativeResultDate32Text(result: ClickHouseNativeResult&, column: i64, row: i64) -> u8[>..], bool {
     let days, ok = clickhouse_native_result_date_days(result, column, row, "Date32");
     if !ok { return [], false; }
-    return T::UnixToDateStr(days * 86400), true;
+    return T::ToDateStr(days * 86400), true;
 }
 
 fn clickhouse_native_result_datetime_cell(
@@ -2159,7 +2159,7 @@ fn clickhouse_native_result_datetime_cell(
 fn ClickHouseNativeResultDateTimeUTCText(result: ClickHouseNativeResult&, column: i64, row: i64) -> u8[>..], bool {
     let cell, _, ok = clickhouse_native_result_datetime_cell(result, column, row, "DateTime", true);
     if !ok { return [], false; }
-    return T::UnixToDateTimeStr(cell.unsigned_value as! i64), true;
+    return T::ToDateTimeStr(cell.unsigned_value as! i64), true;
 }
 
 // ClickHouseNativeResultDateTime64UTCText formats UTC DateTime64 cells with
@@ -2184,7 +2184,7 @@ fn clickhouse_native_datetime64_offset_text(ticks: i64, scale: i64, offset_secon
     if fraction < 0 { seconds -= 1; fraction += divisor; }
     let adjusted_seconds, offset_ok = clickhouse_native_apply_offset(seconds, offset_seconds);
     if !offset_ok { return [], false; }
-    var output = T::UnixToDateTimeStr(adjusted_seconds);
+    var output = T::ToDateTimeStr(adjusted_seconds);
     if scale > 0 {
         output.push('.');
         format_int(output, fraction, 10, scale, '0');
@@ -2215,7 +2215,7 @@ fn ClickHouseNativeResultDateTimeAtLocationText(
     if !clickhouse_native_result_timezone_matches(result, column, location) { return [], false; }
     let local_seconds, location_ok = T::UnixAtLocation(cell.unsigned_value as! i64, location);
     if !location_ok { return [], false; }
-    return T::UnixToDateTimeStr(local_seconds), true;
+    return T::ToDateTimeStr(local_seconds), true;
 }
 
 // ClickHouseNativeResultDateTimeText formats a DateTime in its declared IANA
@@ -2237,7 +2237,7 @@ fn clickhouse_native_datetime64_location_text(
     if fraction < 0 { seconds -= 1; fraction += divisor; }
     let local_seconds, location_ok = T::UnixAtLocation(seconds, location);
     if !location_ok { return [], false; }
-    var output = T::UnixToDateTimeStr(local_seconds);
+    var output = T::ToDateTimeStr(local_seconds);
     if scale > 0 {
         output.push('.');
         format_int(output, fraction, 10, scale, '0');
@@ -2269,7 +2269,7 @@ fn ClickHouseNativeResultDateTimeOffsetText(
     if !ok { return [], false; }
     let seconds, offset_ok = clickhouse_native_apply_offset(cell.unsigned_value as! i64, offset_seconds);
     if !offset_ok { return [], false; }
-    return T::UnixToDateTimeStr(seconds), true;
+    return T::ToDateTimeStr(seconds), true;
 }
 
 fn ClickHouseNativeResultDateTime64OffsetText(
@@ -4050,14 +4050,14 @@ fn clickhouse_native_read_array_json_value(
     if !raw_ok { return false; }
     if effective_type == "Date" {
         if raw > 65535 { return false; }
-        let date = T::UnixToDateStr((raw as! i64) * 86400);
+        let date = T::ToDateStr((raw as! i64) * 86400);
         json::format_string(output, date);
         return true;
     }
     if effective_type == "Date32" {
         let days = clickhouse_native_sign_extend(raw, width);
         if days < -25567 || days > 120529 { return false; }
-        let date = T::UnixToDateStr(days * 86400);
+        let date = T::ToDateStr(days * 86400);
         json::format_string(output, date);
         return true;
     }
@@ -4065,7 +4065,7 @@ fn clickhouse_native_read_array_json_value(
         let datetime_parameters = clickhouse_native_type_parameters(effective_type, "DateTime");
         if effective_type == "DateTime" || datetime_parameters.len > 0 {
             if kind != ClickHouseNativeCellUnsigned { return false; }
-            json::format_string(output, T::UnixToDateTimeStr(raw as! i64));
+            json::format_string(output, T::ToDateTimeStr(raw as! i64));
             return true;
         }
         let scale = clickhouse_native_datetime64_scale(effective_type);
@@ -4130,7 +4130,7 @@ fn clickhouse_native_read_array_json_datetime_value_at_location(
         if kind != ClickHouseNativeCellUnsigned || width != 4 { return false; }
         let local_seconds, location_ok = T::UnixAtLocation(raw as! i64, location);
         if !location_ok { return false; }
-        json::format_string(output, T::UnixToDateTimeStr(local_seconds));
+        json::format_string(output, T::ToDateTimeStr(local_seconds));
         return true;
     }
     let scale = clickhouse_native_datetime64_scale(effective_type);

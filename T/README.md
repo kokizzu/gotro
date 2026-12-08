@@ -368,23 +368,29 @@ YearInt int64 current year
 
 ## Goose IANA timezone support
 
-Goose `DateHhStr` and `DateHhMmStr` now derive their output from one epoch
-sample, so a clock tick at a minute or date boundary cannot mix two instants.
-`DateHhStrAt` and `DateHhMmStrAt` format a supplied UTC Unix second for stable,
-deterministic output.
+Goose current-time helpers use the machine's local zone, like Go's
+`time.Now()` formatters. Each helper uses one epoch sample, so a clock tick at
+a minute or date boundary cannot mix two instants. `DateHhStrAt` and
+`DateHhMmStrAt` format a supplied UTC Unix second for stable, deterministic
+output.
 
 The Goose `T` module can load the host's TZif files with
 `LoadLocation("America/New_York", location)` and resolve an offset for a Unix
 second with `LocationOffsetAt`. `UnixAtLocation` adds that offset to produce
-local wall-clock seconds for the existing UTC formatters. `LoadLocationFrom`
-supports an application-provided zoneinfo directory, and `ParseLocationData`
-accepts TZif bytes directly.
+local wall-clock seconds for the existing UTC formatters. `LocalOffsetAt` and
+`UnixAtLocal` use the platform C runtime for the machine's current local zone;
+the runtime retains its timezone data, so these calls do not reparse TZif
+files. Goose `UnixTo*` helpers and current-time formatters use this path, like
+Go's `time.Unix` and `time.Now`. `LoadLocationFrom` supports an
+application-provided zoneinfo directory, and `ParseLocationData` accepts TZif
+bytes directly.
 
 The `To*AtLocation` formatters and `WeekdayAtLocation` / `YearDayAtLocation`
 apply that location directly, including historical offsets and daylight-saving
 transitions. This matches Go's `time.Time` formatting when the caller supplies
-the same location. Existing formatters remain UTC-based; pass `Epoch()` and a
-loaded `Local` location when local wall-clock output is needed.
+the same location. The direct `To*` formatters remain UTC-based because a raw
+Unix-second value does not carry a Go `time.Time` location; use the explicit
+location variants when formatting a timestamp in a selected zone.
 
 The parser uses explicit TZif transition tables and evaluates the POSIX footer
 after the final listed transition. Footer offsets and `Jn`, `n`, and

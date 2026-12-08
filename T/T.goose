@@ -19,6 +19,8 @@ let HMS:        const u8[:] = "150405";
 // Go's zero time.Time represented as UTC Unix seconds.
 let EMPTY: i64 = -62135596800;
 
+extern fn gotro_t_local_offset(unix_seconds: i64, utc_offset_seconds: i64&) -> i32;
+
 const PosixRuleJulian:    i64 = 1;
 const PosixRuleDayOfYear: i64 = 2;
 const PosixRuleMonthWeek: i64 = 3;
@@ -49,11 +51,11 @@ root struct Location {
     FooterEnd:       PosixRule = PosixRule {},
 }
 
-// Goose time helpers use Unix seconds in UTC, which keeps the representation
-// explicit and independent of a host timezone.
-// UnixAtOffset adds a caller-supplied fixed UTC offset so the existing UTC
-// formatters can render local wall time. The input offset must be less than
-// 24 hours in either direction; callers must resolve timezone and DST rules.
+// Goose time values use Unix seconds. Direct To* formatters render UTC, while
+// current-time and UnixTo* helpers use the host's local zone, matching Go.
+// UnixAtOffset adds a caller-supplied fixed UTC offset so UTC formatters can
+// render local wall time. The offset must be under 24 hours in either
+// direction; callers must resolve timezone and DST rules.
 fn UnixAtOffset(unix_seconds: i64, utc_offset_seconds: i64) -> i64, bool {
     if utc_offset_seconds <= -86400 || utc_offset_seconds >= 86400 { return 0, false; }
     if unix_seconds == EMPTY { return EMPTY, true; }
@@ -211,6 +213,28 @@ fn UnixAtLocation(unix_seconds: i64, location: Location&) -> i64, bool {
     let offset, ok = LocationOffsetAt(unix_seconds, location);
     if !ok { return 0, false; }
     return UnixAtOffset(unix_seconds, offset);
+}
+
+// LocalOffsetAt asks the platform C runtime for the local timezone offset at
+// this instant. The runtime keeps its timezone data cached, so this does not
+// parse TZif data on each call.
+fn LocalOffsetAt(unix_seconds: i64) -> i64, bool {
+    var offset = 0;
+    if gotro_t_local_offset(unix_seconds, offset) != 1 { return 0, false; }
+    return offset, true;
+}
+
+// UnixAtLocal converts Unix seconds to local wall-clock seconds, matching
+// time.Unix(...).In(time.Local). Feed the result to UTC formatters.
+fn UnixAtLocal(unix_seconds: i64) -> i64, bool {
+    let offset, ok = LocalOffsetAt(unix_seconds);
+    if !ok { return 0, false; }
+    return UnixAtOffset(unix_seconds, offset);
+}
+
+fn local_unix_seconds(unix_seconds: i64) -> i64 {
+    let local_seconds, ok = UnixAtLocal(unix_seconds);
+    return if ok { local_seconds } else { unix_seconds };
 }
 
 // The Go time.Time formatters use the time value's location. These variants
@@ -599,7 +623,7 @@ fn ToHhmmssStr(unix_seconds: i64) -> u8[>..] {
 }
 
 fn UnixToFile(unix_seconds: i64) -> u8[>..] {
-    let text = unix_datetime_str(unix_seconds);
+    let text = unix_datetime_str(local_unix_seconds(unix_seconds));
     var result: u8[>..] = [];
     result.append(text[0..4]);
     result.append(text[5..7]);
@@ -612,23 +636,23 @@ fn UnixToFile(unix_seconds: i64) -> u8[>..] {
 }
 
 fn UnixToDateTimeStr(unix_seconds: i64) -> u8[>..] {
-    return unix_datetime_str(unix_seconds);
+    return unix_datetime_str(local_unix_seconds(unix_seconds));
 }
 
 fn UnixToDateTimeStr(unix_seconds: f64) -> u8[>..] {
-    return unix_datetime_str(unix_seconds as! i64);
+    return unix_datetime_str(local_unix_seconds(unix_seconds as! i64));
 }
 
 fn UnixToDateStr(unix_seconds: i64) -> u8[>..] {
-    return unix_date_str(unix_seconds);
+    return unix_date_str(local_unix_seconds(unix_seconds));
 }
 
 fn UnixToDateStr(unix_seconds: f64) -> u8[>..] {
-    return unix_date_str(unix_seconds as! i64);
+    return unix_date_str(local_unix_seconds(unix_seconds as! i64));
 }
 
 fn UnixToHumanDateStr(unix_seconds: i64) -> u8[>..] {
-    let text = unix_date_str(unix_seconds);
+    let text = unix_date_str(local_unix_seconds(unix_seconds));
     let year, year_ok = parse_int(text[0..4]);
     let month, month_ok = parse_int(text[5..7]);
     let day, day_ok = parse_int(text[8..10]);
@@ -647,6 +671,14 @@ fn UnixToHumanDateStr(unix_seconds: f64) -> u8[>..] {
 }
 
 fn UnixToHumanStr(unix_seconds: i64) -> u8[>..] {
+    return unix_to_human_str(local_unix_seconds(unix_seconds));
+}
+
+fn UnixToHumanStr(unix_seconds: f64) -> u8[>..] {
+    return UnixToHumanStr(unix_seconds as! i64);
+}
+
+fn unix_to_human_str(unix_seconds: i64) -> u8[>..] {
     let date = unix_date_str(unix_seconds);
     let year, year_ok = parse_int(date[0..4]);
     let month, month_ok = parse_int(date[5..7]);
@@ -663,13 +695,9 @@ fn UnixToHumanStr(unix_seconds: i64) -> u8[>..] {
     return result;
 }
 
-fn UnixToHumanStr(unix_seconds: f64) -> u8[>..] {
-    return UnixToHumanStr(unix_seconds as! i64);
-}
-
 fn ToHumanStr(unix_seconds: i64) -> u8[>..] {
     if unix_seconds == EMPTY { return []; }
-    return UnixToHumanStr(unix_seconds);
+    return unix_to_human_str(unix_seconds);
 }
 
 fn ToEpoch(date: u8[:]) -> i64 {
@@ -696,7 +724,7 @@ fn Weekday(unix_seconds: i64) -> i64 {
 }
 
 fn Weekday() -> i64 {
-    return Weekday(Epoch());
+    return Weekday(local_unix_seconds(Epoch()));
 }
 
 fn YearDay(unix_seconds: i64) -> i64 {
@@ -760,12 +788,17 @@ fn EpochAfterStr(duration_ns: i64) -> u8[>..] {
 }
 
 fn IsoStr() -> u8[>..] {
-    return ToIsoNanoStr(time_ns());
+    return iso_nano_str(time_ns(), true);
 }
 
 fn ToIsoNanoStr(unix_nanoseconds: i64) -> u8[>..] {
-    let seconds = floor_div(unix_nanoseconds, 1000000000);
+    return iso_nano_str(unix_nanoseconds, false);
+}
+
+fn iso_nano_str(unix_nanoseconds: i64, use_local_zone: bool) -> u8[>..] {
+    var seconds = floor_div(unix_nanoseconds, 1000000000);
     let nanoseconds = unix_nanoseconds - seconds * 1000000000;
+    if use_local_zone { seconds = local_unix_seconds(seconds); }
     var result: u8[>..] = [];
     result.append(ToIsoStr(seconds));
     let micros = nanoseconds / 1000;
@@ -780,11 +813,11 @@ fn ToIsoNanoStr(unix_nanoseconds: i64) -> u8[>..] {
 }
 
 fn DateStr() -> u8[>..] {
-    return ToDateStr(Epoch());
+    return ToDateStr(local_unix_seconds(Epoch()));
 }
 
 fn DateTimeStr() -> u8[>..] {
-    return ToDateTimeStr(Epoch());
+    return ToDateTimeStr(local_unix_seconds(Epoch()));
 }
 
 fn HumanStr() -> u8[>..] {
@@ -792,7 +825,7 @@ fn HumanStr() -> u8[>..] {
 }
 
 fn HhmmssStr() -> u8[>..] {
-    return ToHhmmssStr(Epoch());
+    return ToHhmmssStr(local_unix_seconds(Epoch()));
 }
 
 fn DateHhStrAt(unix_seconds: i64) -> u8[>..] {
@@ -808,47 +841,47 @@ fn DateHhMmStrAt(unix_seconds: i64) -> u8[>..] {
 }
 
 fn DateHhStr() -> u8[>..] {
-    return DateHhStrAt(Epoch());
+    return DateHhStrAt(local_unix_seconds(Epoch()));
 }
 
 fn DateHhMmStr() -> u8[>..] {
-    return DateHhMmStrAt(Epoch());
+    return DateHhMmStrAt(local_unix_seconds(Epoch()));
 }
 
 fn DayInt() -> i64 {
-    let date = ToDateStr(Epoch());
+    let date = ToDateStr(local_unix_seconds(Epoch()));
     let day, ok = parse_int(date[8..10]);
     assert(ok);
     return day;
 }
 
 fn MonthInt() -> i64 {
-    let date = ToDateStr(Epoch());
+    let date = ToDateStr(local_unix_seconds(Epoch()));
     let month, ok = parse_int(date[5..7]);
     assert(ok);
     return month;
 }
 
 fn YearInt() -> i64 {
-    let date = ToDateStr(Epoch());
+    let date = ToDateStr(local_unix_seconds(Epoch()));
     let year, ok = parse_int(date[0..4]);
     assert(ok);
     return year;
 }
 
 fn YearDayInt() -> i64 {
-    return YearDay(Epoch());
+    return YearDay(local_unix_seconds(Epoch()));
 }
 
 fn HourInt() -> i64 {
-    let time = ToDateTimeStr(Epoch());
+    let time = ToDateTimeStr(local_unix_seconds(Epoch()));
     let hour, ok = parse_int(time[11..13]);
     assert(ok);
     return hour;
 }
 
 fn WeekdayStr() -> u8[:] {
-    let weekday = Weekday(Epoch());
+    let weekday = Weekday(local_unix_seconds(Epoch()));
     if weekday == 0 { return "Sunday"; }
     if weekday == 1 { return "Monday"; }
     if weekday == 2 { return "Tuesday"; }
