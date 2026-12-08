@@ -860,6 +860,8 @@ fn RequestModelFieldIsNull(parent: json::Node?, field: StructField) -> bool {
 
 fn RequestModelStringView(parent: json::Node?, field: StructField) -> const u8[:], bool {
     let value = RequestModelFieldNode(parent, field);
+    guard value else { return "", false; }
+    match value.val { Null => { return "", true; }, _ => {} }
     let text, ok = json::as_string(value);
     if !ok { return "", false; }
     return text, true;
@@ -867,6 +869,8 @@ fn RequestModelStringView(parent: json::Node?, field: StructField) -> const u8[:
 
 fn RequestModelString(parent: json::Node?, field: StructField) -> u8[>..], bool {
     let value = RequestModelFieldNode(parent, field);
+    guard value else { return [], false; }
+    match value.val { Null => { return [], true; }, _ => {} }
     let text, ok = json::as_string(value);
     if !ok { return [], false; }
     return str(text), true;
@@ -875,6 +879,7 @@ fn RequestModelString(parent: json::Node?, field: StructField) -> u8[>..], bool 
 fn RequestModelInt(parent: json::Node?, field: StructField) -> i64, bool {
     let value = RequestModelFieldNode(parent, field);
     guard value else { return 0, false; }
+    match value.val { Null => { return 0, true; }, _ => {} }
     if field_json_string_option(field) {
         let text, string_ok = json::as_string(value);
         if !string_ok { return 0, false; }
@@ -888,6 +893,7 @@ fn RequestModelInt(parent: json::Node?, field: StructField) -> i64, bool {
 fn RequestModelUint(parent: json::Node?, field: StructField) -> u64, bool {
     let value = RequestModelFieldNode(parent, field);
     guard value else { return 0, false; }
+    match value.val { Null => { return 0, true; }, _ => {} }
     if field_json_string_option(field) {
         let text, string_ok = json::as_string(value);
         if !string_ok { return 0, false; }
@@ -901,6 +907,7 @@ fn RequestModelUint(parent: json::Node?, field: StructField) -> u64, bool {
 fn RequestModelFloat(parent: json::Node?, field: StructField) -> f64, bool {
     let value = RequestModelFieldNode(parent, field);
     guard value else { return 0.0, false; }
+    match value.val { Null => { return 0.0, true; }, _ => {} }
     if field_json_string_option(field) {
         let text, string_ok = json::as_string(value);
         if !string_ok { return 0.0, false; }
@@ -912,6 +919,7 @@ fn RequestModelFloat(parent: json::Node?, field: StructField) -> f64, bool {
 fn RequestModelBool(parent: json::Node?, field: StructField) -> bool, bool {
     let value = RequestModelFieldNode(parent, field);
     guard value else { return false, false; }
+    match value.val { Null => { return false, true; }, _ => {} }
     if field_json_string_option(field) {
         let text, string_ok = json::as_string(value);
         if !string_ok { return false, false; }
@@ -925,7 +933,7 @@ fn RequestModelBool(parent: json::Node?, field: StructField) -> bool, bool {
 // model updates in the caller.
 fn request_each_object<F: fn(json::Node)>(node: json::Node?) -> bool {
     guard node else { return false; }
-    match node.val { Arr => {}, _ => { return false; } }
+    match node.val { Arr => {}, Null => { return true; }, _ => { return false; } }
     var valid = true;
     json::each(node) { item =>
         match item.val { Obj => {}, _ => { valid = false; } }
@@ -965,11 +973,16 @@ fn RequestModelStringArray(parent: json::Node?, field: StructField, values: cons
     values = [];
     let node = RequestModelFieldNode(parent, field);
     guard node else { return false; }
-    match node.val { Arr => {}, _ => { return false; } }
+    match node.val { Arr => {}, Null => { return true; }, _ => { return false; } }
     var valid = true;
     json::each(node) { item =>
-        let value, ok = json::as_string(item);
-        if ok { values.push(value); } else { valid = false; }
+        match item.val {
+            Null => { values.push(""); },
+            _ => {
+                let value, ok = json::as_string(item);
+                if ok { values.push(value); } else { valid = false; }
+            },
+        }
     };
     if !valid { values = []; }
     return valid;
@@ -979,7 +992,7 @@ fn RequestModelIntArray(parent: json::Node?, field: StructField, values: i64[>..
     values = [];
     let node = RequestModelFieldNode(parent, field);
     guard node else { return false; }
-    match node.val { Arr => {}, _ => { return false; } }
+    match node.val { Arr => {}, Null => { return true; }, _ => { return false; } }
     var valid = true;
     json::each(node) { item =>
         let value, ok = request_json_int_value(item, field.Type);
@@ -1026,7 +1039,7 @@ fn RequestModelUintArray(parent: json::Node?, field: StructField, values: u64[>.
     values = [];
     let node = RequestModelFieldNode(parent, field);
     guard node else { return false; }
-    match node.val { Arr => {}, _ => { return false; } }
+    match node.val { Arr => {}, Null => { return true; }, _ => { return false; } }
     var valid = true;
     json::each(node) { item =>
         let value, ok = request_json_uint_value(item, field.Type);
@@ -1040,11 +1053,16 @@ fn RequestModelFloatArray(parent: json::Node?, field: StructField, values: f64[>
     values = [];
     let node = RequestModelFieldNode(parent, field);
     guard node else { return false; }
-    match node.val { Arr => {}, _ => { return false; } }
+    match node.val { Arr => {}, Null => { return true; }, _ => { return false; } }
     var valid = true;
     json::each(node) { item =>
-        let value, ok = json::as_f64(item);
-        if ok { values.push(value); } else { valid = false; }
+        match item.val {
+            Null => { values.push(0.0); },
+            _ => {
+                let value, ok = json::as_f64(item);
+                if ok { values.push(value); } else { valid = false; }
+            },
+        }
     };
     if !valid { values = []; }
     return valid;
@@ -1054,11 +1072,16 @@ fn RequestModelBoolArray(parent: json::Node?, field: StructField, values: bool[>
     values = [];
     let node = RequestModelFieldNode(parent, field);
     guard node else { return false; }
-    match node.val { Arr => {}, _ => { return false; } }
+    match node.val { Arr => {}, Null => { return true; }, _ => { return false; } }
     var valid = true;
     json::each(node) { item =>
-        let value, ok = json::as_bool(item);
-        if ok { values.push(value); } else { valid = false; }
+        match item.val {
+            Null => { values.push(false); },
+            _ => {
+                let value, ok = json::as_bool(item);
+                if ok { values.push(value); } else { valid = false; }
+            },
+        }
     };
     if !valid { values = []; }
     return valid;
@@ -1200,11 +1223,16 @@ fn RequestFieldStringArray(input: ParsedRequestInput&, field: StructField, value
     values = [];
     let node = RequestFieldJsonNode(input, field);
     guard node else { return false; }
-    match node.val { Arr => {}, _ => { return false; } }
+    match node.val { Arr => {}, Null => { return true; }, _ => { return false; } }
     var valid = true;
     json::each(node) { item =>
-        let value, ok = json::as_string(item);
-        if ok { values.push(value); } else { valid = false; }
+        match item.val {
+            Null => { values.push(""); },
+            _ => {
+                let value, ok = json::as_string(item);
+                if ok { values.push(value); } else { valid = false; }
+            },
+        }
     };
     if !valid { values = []; }
     return valid;
@@ -1214,7 +1242,7 @@ fn RequestFieldIntArray(input: ParsedRequestInput&, field: StructField, values: 
     values = [];
     let node = RequestFieldJsonNode(input, field);
     guard node else { return false; }
-    match node.val { Arr => {}, _ => { return false; } }
+    match node.val { Arr => {}, Null => { return true; }, _ => { return false; } }
     var valid = true;
     json::each(node) { item =>
         let value, ok = request_json_int_value(item, field.Type);
@@ -1228,7 +1256,7 @@ fn RequestFieldUintArray(input: ParsedRequestInput&, field: StructField, values:
     values = [];
     let node = RequestFieldJsonNode(input, field);
     guard node else { return false; }
-    match node.val { Arr => {}, _ => { return false; } }
+    match node.val { Arr => {}, Null => { return true; }, _ => { return false; } }
     var valid = true;
     json::each(node) { item =>
         let value, ok = request_json_uint_value(item, field.Type);
@@ -1242,11 +1270,16 @@ fn RequestFieldFloatArray(input: ParsedRequestInput&, field: StructField, values
     values = [];
     let node = RequestFieldJsonNode(input, field);
     guard node else { return false; }
-    match node.val { Arr => {}, _ => { return false; } }
+    match node.val { Arr => {}, Null => { return true; }, _ => { return false; } }
     var valid = true;
     json::each(node) { item =>
-        let value, ok = json::as_f64(item);
-        if ok { values.push(value); } else { valid = false; }
+        match item.val {
+            Null => { values.push(0.0); },
+            _ => {
+                let value, ok = json::as_f64(item);
+                if ok { values.push(value); } else { valid = false; }
+            },
+        }
     };
     if !valid { values = []; }
     return valid;
@@ -1256,11 +1289,16 @@ fn RequestFieldBoolArray(input: ParsedRequestInput&, field: StructField, values:
     values = [];
     let node = RequestFieldJsonNode(input, field);
     guard node else { return false; }
-    match node.val { Arr => {}, _ => { return false; } }
+    match node.val { Arr => {}, Null => { return true; }, _ => { return false; } }
     var valid = true;
     json::each(node) { item =>
-        let value, ok = json::as_bool(item);
-        if ok { values.push(value); } else { valid = false; }
+        match item.val {
+            Null => { values.push(false); },
+            _ => {
+                let value, ok = json::as_bool(item);
+                if ok { values.push(value); } else { valid = false; }
+            },
+        }
     };
     if !valid { values = []; }
     return valid;
@@ -1308,11 +1346,16 @@ fn RequestFieldStringArrayInput(
     A::StringListClear(values);
     let node = RequestFieldJsonNode(input, field);
     if node {
-        match node.val { Arr => {}, _ => { return false; } }
+        match node.val { Arr => {}, Null => { return true; }, _ => { return false; } }
         var valid = true;
         json::each(node) { item =>
-            let value, ok = json::as_string(item);
-            if ok { A::StringListPush(values, value); } else { valid = false; }
+            match item.val {
+                Null => { A::StringListPush(values, ""); },
+                _ => {
+                    let value, ok = json::as_string(item);
+                    if ok { A::StringListPush(values, value); } else { valid = false; }
+                },
+            }
         };
         if !valid { A::StringListClear(values); return false; }
     } else {
@@ -1329,7 +1372,7 @@ fn RequestFieldIntArrayInput(
     values = [];
     let node = RequestFieldJsonNode(input, field);
     if node {
-        match node.val { Arr => {}, _ => { return false; } }
+        match node.val { Arr => {}, Null => { return true; }, _ => { return false; } }
         var valid = true;
         json::each(node) { item =>
             let value, ok = request_json_int_value(item, field.Type);
@@ -1357,7 +1400,7 @@ fn RequestFieldUintArrayInput(
     values = [];
     let node = RequestFieldJsonNode(input, field);
     if node {
-        match node.val { Arr => {}, _ => { return false; } }
+        match node.val { Arr => {}, Null => { return true; }, _ => { return false; } }
         var valid = true;
         json::each(node) { item =>
             let value, ok = request_json_uint_value(item, field.Type);
@@ -1385,11 +1428,16 @@ fn RequestFieldFloatArrayInput(
     values = [];
     let node = RequestFieldJsonNode(input, field);
     if node {
-        match node.val { Arr => {}, _ => { return false; } }
+        match node.val { Arr => {}, Null => { return true; }, _ => { return false; } }
         var valid = true;
         json::each(node) { item =>
-            let value, ok = json::as_f64(item);
-            if ok { values.push(value); } else { valid = false; }
+            match item.val {
+                Null => { values.push(0.0); },
+                _ => {
+                    let value, ok = json::as_f64(item);
+                    if ok { values.push(value); } else { valid = false; }
+                },
+            }
         };
         if !valid { values = []; }
         return valid;
@@ -1413,11 +1461,16 @@ fn RequestFieldBoolArrayInput(
     values = [];
     let node = RequestFieldJsonNode(input, field);
     if node {
-        match node.val { Arr => {}, _ => { return false; } }
+        match node.val { Arr => {}, Null => { return true; }, _ => { return false; } }
         var valid = true;
         json::each(node) { item =>
-            let value, ok = json::as_bool(item);
-            if ok { values.push(value); } else { valid = false; }
+            match item.val {
+                Null => { values.push(false); },
+                _ => {
+                    let value, ok = json::as_bool(item);
+                    if ok { values.push(value); } else { valid = false; }
+                },
+            }
         };
         if !valid { values = []; }
         return valid;
