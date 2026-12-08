@@ -2750,3 +2750,25 @@ fn CQStrArr(
     }
     return values, valid, errors;
 }
+
+fn CQStrStrMap(
+    cache:        RamCache::Cache&, adapter: Adapter&, bucket: const u8[:], ram_key: const u8[:], sql: const u8[:],
+    text_storage: u8[>..]&,
+) -> dictionary<const u8[:], const u8[:]>, bool, pg::Error[] {
+    var key = query_cache_key(bucket, ram_key);
+    key.append(":string-string-map");
+    let cached = RamCache::GetValue(cache, key);
+    let valid_value = RamCache::GetValue(cache, query_cache_found_key(key));
+    if cached.kind == Dummy::ValueKindJson && valid_value.kind == Dummy::ValueKindBool {
+        var json_text = str(cached.text);
+        let values, valid_json = S::JsonAsStrStrMap(json_text, text_storage);
+        if valid_json { var errors: pg::Error[] = []; return values, valid_value.boolean, errors; }
+        RamCache::DeletePrefix(cache, key);
+    }
+    let values, valid, errors = QStrStrMap(adapter, sql, text_storage);
+    if errors.len == 0 {
+        RamCache::SetJsonChecked(cache, key, M::ToJson(values));
+        RamCache::SetBool(cache, query_cache_found_key(key), valid);
+    }
+    return values, valid, errors;
+}

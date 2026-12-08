@@ -120,8 +120,12 @@ copies; ordinary lookups remain indexed.
 
 `Pg::CQIntArr` and `Pg::CQStrArr` cache `QIntArr` and `QStrArr` results as
 validated JSON under type-specific keys. Cache hits rebuild owned Goose arrays
-and retain the original validity result. Go's cached map helpers and
-custom-TTL `CTQ*` helpers are not yet ported.
+and retain the original validity result.
+
+`Pg::CQStrStrMap` caches string-to-string maps as validated JSON and rebuilds
+their key/value views into the caller's `text_storage`, matching the ownership
+contract of `QStrStrMap`. Go's `CQMapArray`, `CQFirstMap`, `CQStrMapMap`, and
+`CQIntStrMap` shapes plus custom-TTL `CTQ*` helpers remain unported.
 
 `D/Pg/Session` ports PostgreSQL session reads, writes, expiry, soft deletion, and
 atomic increment using the existing Goose PostgreSQL adapter and parameterized

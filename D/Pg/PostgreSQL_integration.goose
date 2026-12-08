@@ -572,6 +572,25 @@ fn main() {
     let text_text_map, text_text_map_ok, text_text_map_errors = Pg::QStrStrMap(adapter, "SELECT key_value, value FROM text_text_map_samples ORDER BY position", text_text_map_storage);
     assert(text_text_map_errors.len == 0 && text_text_map_ok && text_text_map_storage.len > 0 && M::SortedKeys(text_text_map).len == 2);
     assert(M::GetOr(text_text_map, "alpha", "") == "two" && M::GetOr(text_text_map, "beta", "") == "three");
+    var cached_text_text_map_storage: u8[>..] = [];
+    let cached_text_text_map, cached_text_text_map_ok, cached_text_text_map_errors = Pg::CQStrStrMap(
+        query_cache, adapter, "integration-array-scores", "shared-arrays",
+        "SELECT key_value, value FROM text_text_map_samples ORDER BY position", cached_text_text_map_storage,
+    );
+    assert(cached_text_text_map_errors.len == 0 && cached_text_text_map_ok && cached_text_text_map_storage.len > 0);
+    assert(M::GetOr(cached_text_text_map, "alpha", "") == "two" && M::GetOr(cached_text_text_map, "beta", "") == "three");
+    var cached_text_text_map_hit_storage: u8[>..] = [];
+    let cached_text_text_map_hit, cached_text_text_map_hit_ok, cached_text_text_map_hit_errors = Pg::CQStrStrMap(
+        query_cache, adapter, "integration-array-scores", "shared-arrays", "SELECT 'ignored', 'query'",
+        cached_text_text_map_hit_storage,
+    );
+    assert(cached_text_text_map_hit_errors.len == 0 && cached_text_text_map_hit_ok && cached_text_text_map_hit_storage.len > 0);
+    assert(M::GetOr(cached_text_text_map_hit, "alpha", "") == "two" && M::GetOr(cached_text_text_map_hit, "beta", "") == "three");
+    let cached_string_array_after_map, cached_string_array_after_map_ok, cached_string_array_after_map_errors = Pg::CQStrArr(
+        query_cache, adapter, "integration-array-scores", "shared-arrays", "SELECT 'ignored'::text",
+    );
+    assert(cached_string_array_after_map_errors.len == 0 && cached_string_array_after_map_ok && A::StringListLen(cached_string_array_after_map) == 2);
+    assert(A::StringListAt(cached_string_array_after_map, 0) == "alpha" && A::StringListAt(cached_string_array_after_map, 1) == "beta");
     var bound_text_text_map_storage: u8[>..] = [];
     let bound_text_text_map, bound_text_text_map_ok, bound_text_text_map_errors = Pg::QStrStrMap(adapter, "SELECT $1::text AS first_value, $2::text AS second_value", tuple_str_str_params, bound_text_text_map_storage);
     assert(bound_text_text_map_errors.len == 0 && bound_text_text_map_ok && M::GetOr(bound_text_text_map, "alpha", "") == "beta");
