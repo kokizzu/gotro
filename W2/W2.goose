@@ -100,6 +100,8 @@ root struct ResponseCommon {
     StatusCode:           i32,
     Redirect:             const u8[:],
     RequestId:            u8[>..] = [],
+    DebugJson:            u8[>..] = [],
+    HasDebugJson:         bool,
     TraceEntries:         u8[>..] = [],
     TraceCount:           i64,
 }
@@ -2235,6 +2237,17 @@ fn compact_db_trace_json(value: const u8[:]) -> u8[>..] {
     return output;
 }
 
+// SetDebugJson stores a caller-serialized JSON value for Fiber's ResponseCommon.Debug.
+// The value is validated, compacted, copied, and HTML-escaped like encoding/json.
+fn SetDebugJson(response: ResponseCommon&, value: const u8[:]) -> bool {
+    if !db_trace_raw_json_valid(value) { return false; }
+    let compact = compact_db_trace_json(value);
+    response.DebugJson.clear();
+    response.DebugJson.append(compact);
+    response.HasDebugJson = true;
+    return true;
+}
+
 fn db_trace_value_valid(value: DbTraceValue) -> bool {
     if value.Kind == DbTraceKindRawJson { return db_trace_raw_json_valid(value.Text); }
     if value.Kind == DbTraceKindString || value.Kind == DbTraceKindInt || value.Kind == DbTraceKindUInt || value.Kind == DbTraceKindBool || value.Kind == DbTraceKindNull { return true; }
@@ -2318,6 +2331,33 @@ fn SetRequestId(response: ResponseCommon&, request_id: const u8[:]) {
 fn SetSessionMaxAge(response: ResponseCommon&, seconds: i64) {
     response.SessionMaxAgeSeconds = seconds;
     response.HasSessionMaxAge = true;
+}
+
+// ResponseJsonWithDebug adds the caller-serialized debug value to a JSON object
+// body. The body must not already contain a top-level "debug" field.
+fn ResponseJsonWithDebug(response: const ResponseCommon&, body: const u8[:]) -> u8[>..], bool {
+    if !response.HasDebugJson { return str(body), true; }
+
+    var tree = S::JsonTree { .. };
+    if !S::JsonParseTree(tree, body) { return [], false; }
+    let root = S::JsonTreeRoot(tree);
+    if S::JsonTreeKind(root) != S::JSON_KIND_OBJECT { return [], false; }
+    if S::JsonTreeKind(S::JsonTreeMember(root, "debug")) != S::JSON_KIND_MISSING { return [], false; }
+
+    var close = body.len - 1;
+    while close >= 0 && (body[close] == ' ' || body[close] == '\t' || body[close] == '\r' || body[close] == '\n') {
+        close -= 1;
+    }
+    if close < 0 || body[close] != '}' { return [], false; }
+
+    var result: u8[>..] = [];
+    result.append(body[..close]);
+    if S::JsonTreeCount(root) > 0 { result.push(','); }
+    json::format_string(result, "debug");
+    result.push(':');
+    result.append(response.DebugJson);
+    result.append(body[close..]);
+    return result, true;
 }
 
 // BeginResponse applies status, redirect, and session-cookie semantics. The

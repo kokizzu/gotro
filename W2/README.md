@@ -244,9 +244,12 @@ Custom Go values still need an application serializer.
 headers. Cookie lifetime uses `CookieConfig.Days` by default; call
 `SetSessionMaxAge` to apply a per-session remaining lifetime, while the logout
 sentinel always expires the cookie immediately. The handler then writes its
-body with `goose-http`'s `finish`. Dynamic `Debug any` serialization and
-automatic Go struct binding remain application work because Goose does not
-provide Go reflection.
+body with `goose-http`'s `finish`. To mirror Fiber's `ResponseCommon.Debug`,
+call `SetDebugJson` with a caller-serialized input value, then pass the output
+object body through `ResponseJsonWithDebug`; it validates the JSON, escapes it
+like Go's encoder, and rejects non-object bodies or an existing top-level
+`debug` field. Serialization of custom Go input types remains application or
+generated-binder work because Goose does not provide Go reflection.
 
 ```go
 W2.GenerateGooseConfigSource(&W2.GeneratorConfig{
