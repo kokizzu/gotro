@@ -16,6 +16,25 @@ fn main() {
     let ping = Tt::TarantoolPingFrame(2);
     assert(ping == "\xCE\x00\x00\x00\x0A\x82\x00\x40\x01\xCE\x00\x00\x00\x02\x80");
 
+    var signed_max_key:   u8[>..] = [];
+    var signed_min_key:   u8[>..] = [];
+    var unsigned_max_key: u8[>..] = [];
+    Tt::TarantoolKeyInt64(9223372036854775807, signed_max_key);
+    Tt::TarantoolKeyInt64(-9223372036854775808, signed_min_key);
+    Tt::TarantoolKeyUInt64(18446744073709551615, unsigned_max_key);
+    assert(signed_max_key == "\x91\xCF\x7F\xFF\xFF\xFF\xFF\xFF\xFF\xFF");
+    assert(signed_min_key == "\x91\xD3\x80\x00\x00\x00\x00\x00\x00\x00");
+    assert(unsigned_max_key == "\x91\xCF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF");
+    let _, signed_select_ok = Tt::TarantoolSelectBody(
+        Tt::TarantoolSpaceID(1), Tt::TarantoolIndexID(0), 0, 10, 0, signed_min_key,
+    );
+    let _, unsigned_select_ok = Tt::TarantoolSelectBody(
+        Tt::TarantoolSpaceID(1), Tt::TarantoolIndexID(0), 0, 10, 0, unsigned_max_key,
+    );
+    assert(signed_select_ok && unsigned_select_ok);
+    Tt::TarantoolKeyInt64(1, signed_max_key);
+    assert(signed_max_key == "\x91\x01");
+
     let sql_body = Tt::TarantoolSQLBody("SELECT 1");
     assert(sql_body == "\x82\x40\xA8SELECT 1\x41\x90");
     let bound_body = Tt::TarantoolSQLBodyWithBinds("SELECT ?", "\x91\x07");

@@ -241,6 +241,23 @@ fn TarantoolIndexName(name: const u8[:]) -> TarantoolIndexRef {
     return TarantoolIndexRef { name: name, is_name: true, .. };
 }
 
+// TarantoolKeyInt64 encodes a signed 64-bit single-part primary key as the
+// one-element MessagePack array accepted by IPROTO_SELECT. The caller owns and
+// may reuse backing storage.
+fn TarantoolKeyInt64(value: i64, backing: u8[>..]&) {
+    backing.clear();
+    S::MsgpAppendArrayHeader(backing, 1);
+    S::MsgpAppendInt(backing, value);
+}
+
+// TarantoolKeyUInt64 is the unsigned counterpart to TarantoolKeyInt64; it
+// preserves the full uint64 range in the MessagePack key array.
+fn TarantoolKeyUInt64(value: u64, backing: u8[>..]&) {
+    backing.clear();
+    S::MsgpAppendArrayHeader(backing, 1);
+    S::MsgpAppendUInt(backing, value);
+}
+
 fn no_error() -> http::Error { return http::Error { call: "", code: 0 }; }
 
 fn protocol_error(call: const u8[:]) -> http::Error {

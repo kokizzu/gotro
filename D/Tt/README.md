@@ -41,6 +41,10 @@ be shared across worker threads as Go does. Use this pipeline for concurrent
 requests from one caller; use independent worker-owned connections for
 parallel work such as migration backfills.
 
+`TarantoolKeyInt64` and `TarantoolKeyUInt64` encode one-part primary-key arrays
+for `TarantoolSelect` without narrowing values to a platform-sized integer.
+They reuse caller-owned byte buffers.
+
 `TarantoolResponseColumnMetadata` decodes one SQL column descriptor into the
 same name, type, collation, nullability, autoincrement, and span fields exposed
 by Go's Tarantool driver. Its string fields borrow the response tree. For
@@ -82,6 +86,11 @@ migration functions use no-op callbacks. The compiled protocol-peer
 integration verifies worker connections, ranged backfill SQL, hook order,
 sequence and index calls, and schema checks; it does not replace a live
 Tarantool server check.
+
+Go additionally provides `GenerateOrm`, which writes generated Go model and
+optional GraphQL files from Go table definitions. Goose has no equivalent
+source generator yet; its Tarantool protocol client and schema migration APIs
+are ported independently.
 
 ## Dependencies
 
