@@ -213,6 +213,57 @@ fn UnixAtLocation(unix_seconds: i64, location: Location&) -> i64, bool {
     return UnixAtOffset(unix_seconds, offset);
 }
 
+// The Go time.Time formatters use the time value's location. These variants
+// retain Goose's explicit Unix-second representation while matching that
+// behavior when callers pass the corresponding Location.
+fn ToIsoStrAtLocation(unix_seconds: i64, location: Location&) -> u8[>..], bool {
+    let local_seconds, ok = UnixAtLocation(unix_seconds, location);
+    if !ok { return [], false; }
+    return ToIsoStr(local_seconds), true;
+}
+
+fn ToDateStrAtLocation(unix_seconds: i64, location: Location&) -> u8[>..], bool {
+    let local_seconds, ok = UnixAtLocation(unix_seconds, location);
+    if !ok { return [], false; }
+    return ToDateStr(local_seconds), true;
+}
+
+fn ToDateTimeStrAtLocation(unix_seconds: i64, location: Location&) -> u8[>..], bool {
+    let local_seconds, ok = UnixAtLocation(unix_seconds, location);
+    if !ok { return [], false; }
+    return ToDateTimeStr(local_seconds), true;
+}
+
+fn ToHumanStrAtLocation(unix_seconds: i64, location: Location&) -> u8[>..], bool {
+    let local_seconds, ok = UnixAtLocation(unix_seconds, location);
+    if !ok { return [], false; }
+    return ToHumanStr(local_seconds), true;
+}
+
+fn ToDateHourStrAtLocation(unix_seconds: i64, location: Location&) -> u8[>..], bool {
+    let local_seconds, ok = UnixAtLocation(unix_seconds, location);
+    if !ok { return [], false; }
+    return ToDateHourStr(local_seconds), true;
+}
+
+fn ToHhmmssStrAtLocation(unix_seconds: i64, location: Location&) -> u8[>..], bool {
+    let local_seconds, ok = UnixAtLocation(unix_seconds, location);
+    if !ok { return [], false; }
+    return ToHhmmssStr(local_seconds), true;
+}
+
+fn WeekdayAtLocation(unix_seconds: i64, location: Location&) -> i64, bool {
+    let local_seconds, ok = UnixAtLocation(unix_seconds, location);
+    if !ok { return 0, false; }
+    return Weekday(local_seconds), true;
+}
+
+fn YearDayAtLocation(unix_seconds: i64, location: Location&) -> i64, bool {
+    let local_seconds, ok = UnixAtLocation(unix_seconds, location);
+    if !ok { return 0, false; }
+    return YearDay(local_seconds), true;
+}
+
 fn valid_location_name(name: const u8[:]) -> bool {
     if name.len == 0 || name[0] == '/' || name[0] == '\\' { return false; }
     var segment_start = 0;

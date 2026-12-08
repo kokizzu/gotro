@@ -375,6 +375,12 @@ local wall-clock seconds for the existing UTC formatters. `LoadLocationFrom`
 supports an application-provided zoneinfo directory, and `ParseLocationData`
 accepts TZif bytes directly.
 
+The `To*AtLocation` formatters and `WeekdayAtLocation` / `YearDayAtLocation`
+apply that location directly, including historical offsets and daylight-saving
+transitions. This matches Go's `time.Time` formatting when the caller supplies
+the same location. Existing formatters remain UTC-based; pass `Epoch()` and a
+loaded `Local` location when local wall-clock output is needed.
+
 The parser uses explicit TZif transition tables and evaluates the POSIX footer
 after the final listed transition. Footer offsets and `Jn`, `n`, and
 `Mm.w.d` transition rules (including signed transition times) are supported,
