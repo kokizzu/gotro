@@ -258,9 +258,9 @@ binders for explicitly selected routes. These binders support scalar strings,
 booleans, signed and unsigned integers, and floats; arrays of strings, signed
 integers, floats, and booleans from JSON, repeated query parameters, or form
 values; JSON maps with string keys and string, signed integer, float64, or
-boolean values; and known nested Go models whose fields use supported scalar
-or collection shapes. Top-level slices of known Go models bind from JSON
-arrays. String-array fields use
+boolean values, plus `map[string][]string`; and known nested Go models whose
+fields use supported scalar or collection shapes. Top-level slices of known Go
+models bind from JSON arrays. String-array fields use
 `A::StringList`; numeric and boolean arrays are copied into the generated
 root. Go `[]byte` and `[]uint8` fields use base64 strings in JSON and decimal
 byte values (0–255) for repeated query or form inputs. Repeated values preserve
@@ -273,9 +273,17 @@ models with string fields take fresh caller-owned
 `W2::ParsedRequestInput` storage per request; both it and the source body must
 remain alive while borrowed nested strings are used.
 Map readers clear partial results on type errors, accept JSON `null` as an
-empty map, and map null entries to the value type's zero value. Signed narrow
-integer maps enforce their declared range. Unsigned maps, float32 maps,
-non-string keys, and composite or dynamic values remain unsupported. Map
+empty map, and map null entries to the value type's zero value.
+`map[string][]string` uses `W2::StringArrayMap`; `StringArrayMapTryGet` returns
+the values and a flag that distinguishes a nil slice from an empty slice.
+The map stores owned updates in an event buffer so repeated nested JSON objects
+merge in source order without copying self-relative parser nodes. Key lookup
+scans the buffer and is intended for small filter maps. Returned string views
+borrow the buffer; keep the map unchanged while using them. `StringArrayMapReset`
+resets the buffer, while `StringArrayMapClear` clears it immediately.
+Signed narrow integer maps enforce their declared range. Unsigned maps,
+float32 maps, non-string keys, and other composite or dynamic values remain
+unsupported. Map
 binding is JSON-only: Fiber's default schema decoder does not support maps in
 query or form values either.
 Nested model types can contain one resizable collection path, emitted last;

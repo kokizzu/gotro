@@ -221,6 +221,52 @@ func TestGooseInputFloat32ArrayType(t *testing.T) {
 	}
 }
 
+func TestGooseInputStringArrayMapType(t *testing.T) {
+	field, ok := gooseInputType(StructField{
+		Name:       "Filters",
+		Type:       "[]string",
+		MapKeyType: "string",
+		IsMap:      true,
+	})
+	if !ok {
+		t.Fatal("gooseInputType rejected map[string][]string")
+	}
+	if field.gooseType != "W2::StringArrayMap" || field.reader != "StringArrayMap" || !field.isMap || !field.isStringArrayMap || !field.isResizable || !field.needsStorage {
+		t.Fatalf("gooseInputType(map[string][]string) = %#v; want string-array map with request-owned storage", field)
+	}
+
+	bindings, err := gooseInputBindingsSource(&RoutesArgs{
+		methodsPkgMap:       M.SS{"Echo": "dAuth"},
+		methodsPathMap:      map[string]string{"Echo": "/echo"},
+		methodsUrlMap:       map[string][]string{},
+		inputFieldsByMethod: map[string][]StructField{"Echo": {{Name: "Filters", Type: "[]string", MapKeyType: "string", IsMap: true}}},
+	}, []string{"Echo"}, "github.com/kokizzu/gotro/W2", "/api")
+	if err != nil {
+		t.Fatalf("map[string][]string Goose input source failed: %v", err)
+	}
+	if !strings.Contains(bindings, "Filters: W2::StringArrayMap") || !strings.Contains(bindings, "W2::RequestFieldStringArrayMap(storage, field_0, out.Filters)") {
+		t.Fatalf("map[string][]string Goose input source is incomplete:\n%s", bindings)
+	}
+
+	nestedBindings, err := gooseInputBindingsSource(&RoutesArgs{
+		methodsPkgMap:  M.SS{"Echo": "dAuth"},
+		methodsPathMap: map[string]string{"Echo": "/echo"},
+		methodsUrlMap:  map[string][]string{},
+		inputFieldsByMethod: map[string][]StructField{
+			"Echo": {{Name: "FilterOptions", Type: "rqAuth.FilterOptions"}},
+		},
+		models: &ModelArgs{fieldsByModel: map[string][]StructField{
+			"rqAuth.FilterOptions": {{Name: "Filters", Type: "[]string", MapKeyType: "string", IsMap: true}},
+		}},
+	}, []string{"Echo"}, "github.com/kokizzu/gotro/W2", "/api")
+	if err != nil {
+		t.Fatalf("nested map[string][]string Goose input source failed: %v", err)
+	}
+	if !strings.Contains(nestedBindings, "Filters: W2::StringArrayMap") || !strings.Contains(nestedBindings, "W2::RequestModelStringArrayMap(node, model_field_0, out.Filters)") || !strings.Contains(nestedBindings, "if !map_ok_0 { return false; }") {
+		t.Fatalf("nested map[string][]string Goose input source is incomplete:\n%s", nestedBindings)
+	}
+}
+
 func TestGenerateFiberCliApiDocsAndGraphql(t *testing.T) {
 	tmp := t.TempDir()
 	domainDir := filepath.Join(tmp, "domain")
@@ -289,6 +335,8 @@ type Echo_In struct {
 	Ratios32Array []float32 ` + "`json:\"ratios32Array\" form:\"ratios32Array\" query:\"ratios32Array\"`" + `
 	Float32Holder rqAuth.Float32Holder ` + "`json:\"float32Holder\"`" + `
 	Ratio float32 ` + "`json:\"ratio\"`" + `
+	Filters map[string][]string ` + "`json:\"filters\"`" + `
+	FilterOptions rqAuth.FilterOptions ` + "`json:\"filterOptions\"`" + `
 }
 
 type Echo_Out struct { Ok bool }
@@ -329,6 +377,9 @@ type Location struct {
 }
 type Preferences struct {
 	Metadata map[string]string ` + "`json:\"metadata\"`" + `
+}
+type FilterOptions struct {
+	Filters map[string][]string ` + "`json:\"filters\"`" + `
 }
 type Labels struct {
 	Tags []string ` + "`json:\"tags\"`" + `
@@ -527,6 +578,9 @@ type LoginStat struct {
 		`W2::RequestModelFloat32(node, model_field_0)`,
 		`Values: f32[>..]`,
 		`W2::RequestModelFloat32Array(node, model_field_1, out.Values)`,
+		`struct EchoGooseModel_rqAuth_FilterOptions`,
+		`Filters: W2::StringArrayMap`,
+		`W2::RequestModelStringArrayMap(node, model_field_0, out.Filters)`,
 		`Counters: dictionary<const u8[:], i64>`,
 		`Name: "Counters", Type: "int8", MapKeyType: "string"`,
 		`Weights: dictionary<const u8[:], f64>`,

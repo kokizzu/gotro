@@ -826,6 +826,52 @@ fn main() {
     assert(nested_scores32_ok && nested_scores32.len == 2 && nested_scores32[0] == 2.5 && nested_scores32[1] == -0.25);
     assert(nested_flags_ok && nested_flags.len == 2 && !nested_flags[0] && nested_flags[1]);
     assert(nested_settings_ok && M::GetStr(nested_settings, "theme") == "dark" && M::GetStr(nested_settings, "lang") == "en");
+
+    let string_array_map_body = "{\"filters\":{\"state\":[\"new\",\"active\"],\"empty\":[],\"null\":null,\"withNull\":[\"first\",null,\"last\"]}}";
+    var string_array_map_input = W2::ParsedRequestInput { .. };
+    assert(W2::ParseRequestInput(body_req, string_array_map_body, string_array_map_input));
+    let string_array_map_field = W2::StructField { Name: "Filters", Type: "[]string", MapKeyType: "string", Tags: "json:\"filters\"", Comment: "", IsArray: false, IsMap: true };
+    var string_array_map = W2::StringArrayMap { .. };
+    assert(W2::RequestFieldStringArrayMap(string_array_map_input, string_array_map_field, string_array_map));
+    var state_values:     const u8[:][>..] = [];
+    var empty_values:     const u8[:][>..] = [];
+    var null_values:      const u8[:][>..] = [];
+    var with_null_values: const u8[:][>..] = [];
+    var state_is_nil = false;
+    var empty_is_nil = false;
+    var null_is_nil = false;
+    var with_null_is_nil = false;
+    let state_found = W2::StringArrayMapTryGet(string_array_map, "state", state_values, state_is_nil);
+    let empty_found = W2::StringArrayMapTryGet(string_array_map, "empty", empty_values, empty_is_nil);
+    let null_found = W2::StringArrayMapTryGet(string_array_map, "null", null_values, null_is_nil);
+    let with_null_found = W2::StringArrayMapTryGet(string_array_map, "withNull", with_null_values, with_null_is_nil);
+    assert(W2::StringArrayMapLen(string_array_map) == 4);
+    assert(state_found && !state_is_nil && state_values.len == 2);
+    assert(state_values[0] == "new" && state_values[1] == "active");
+    assert(empty_found && !empty_is_nil && empty_values.len == 0 && null_found && null_is_nil && null_values.len == 0);
+    assert(with_null_found && !with_null_is_nil && with_null_values.len == 3);
+    assert(with_null_values[0] == "first" && with_null_values[1].len == 0 && with_null_values[2] == "last");
+
+    let invalid_string_array_map_body = "{\"filters\":{\"valid\":[\"one\"],\"invalid\":[\"two\",false]}}";
+    var invalid_string_array_map_input = W2::ParsedRequestInput { .. };
+    assert(W2::ParseRequestInput(body_req, invalid_string_array_map_body, invalid_string_array_map_input));
+    assert(W2::StringArrayMapSet(string_array_map, "stale", ["stale"], false));
+    assert(!W2::RequestFieldStringArrayMap(invalid_string_array_map_input, string_array_map_field, string_array_map));
+    assert(W2::StringArrayMapLen(string_array_map) == 0);
+
+    let repeated_string_array_map_body = "{\"filters\":{\"before\":[\"old\"]},\"filters\":null,\"filters\":{\"after\":[\"new\"]}}";
+    var repeated_string_array_map_input = W2::ParsedRequestInput { .. };
+    assert(W2::ParseRequestInput(body_req, repeated_string_array_map_body, repeated_string_array_map_input));
+    assert(W2::RequestFieldStringArrayMap(repeated_string_array_map_input, string_array_map_field, string_array_map));
+    var before_clear_values: const u8[:][>..] = [];
+    var after_clear_values:  const u8[:][>..] = [];
+    var before_clear_is_nil = false;
+    var after_clear_is_nil = false;
+    assert(W2::StringArrayMapLen(string_array_map) == 1);
+    assert(!W2::StringArrayMapTryGet(string_array_map, "before", before_clear_values, before_clear_is_nil));
+    assert(W2::StringArrayMapTryGet(string_array_map, "after", after_clear_values, after_clear_is_nil));
+    assert(after_clear_values.len == 1 && after_clear_values[0] == "new" && !after_clear_is_nil);
+
     assert(root_members_ok && root_member_names.len == 2 && root_member_names[0] == "Ada" && root_member_names[1] == "Grace" && root_member_age_sum == 70);
     assert(nested_members_ok && nested_member_names.len == 2 && nested_member_names[0] == "Ada" && nested_member_names[1] == "Grace");
     assert(!missing_nested_ok);

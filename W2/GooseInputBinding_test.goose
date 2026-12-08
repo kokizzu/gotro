@@ -59,6 +59,26 @@ fn BindEchoGooseModel_rqAuth_PreferencesPatch(node: json::Node?, out: EchoGooseM
     return true;
 }
 
+struct EchoGooseModel_rqAuth_FilterOptions {
+    Filters: W2::StringArrayMap,
+}
+
+fn BindEchoGooseModel_rqAuth_FilterOptions(node: json::Node?, out: EchoGooseModel_rqAuth_FilterOptions&) -> bool {
+    guard node else { return false; }
+    match node.val { Obj => {}, Null => { return true; }, _ => { return false; } }
+    W2::StringArrayMapReset(out.Filters);
+    return BindEchoGooseModel_rqAuth_FilterOptionsPatch(node, out);
+}
+
+fn BindEchoGooseModel_rqAuth_FilterOptionsPatch(node: json::Node?, out: EchoGooseModel_rqAuth_FilterOptions&) -> bool {
+    guard node else { return false; }
+    match node.val { Obj => {}, Null => { return true; }, _ => { return false; } }
+    let model_field_0 = W2::StructField { Name: "Filters", Type: "[]string", MapKeyType: "string", Tags: "json:\"filters\"", Comment: "", IsArray: false, IsMap: true };
+    let map_ok_0 = W2::RequestModelStringArrayMap(node, model_field_0, out.Filters);
+    if !map_ok_0 { return false; }
+    return true;
+}
+
 struct EchoGooseModel_rqAuth_Stats {
     Counts: dictionary<const u8[:], u64>,
 }
@@ -248,6 +268,8 @@ root struct EchoGooseInput {
     Binary:        EchoGooseModel_rqAuth_Binary,
     Ratios32Array: f32[>..] = [],
     Float32Holder: EchoGooseModel_rqAuth_Float32Holder,
+    Filters:       W2::StringArrayMap,
+    FilterOptions: EchoGooseModel_rqAuth_FilterOptions,
 }
 
 fn BindEchoInput(req: const http::Request&, body: const u8[:], out: EchoGooseInput&, storage: W2::ParsedRequestInput&) -> bool {
@@ -278,6 +300,8 @@ fn BindEchoInput(req: const http::Request&, body: const u8[:], out: EchoGooseInp
     out.Ratios32Array = [];
     out.Float32Holder = EchoGooseModel_rqAuth_Float32Holder { .. };
     out.Binary = EchoGooseModel_rqAuth_Binary { .. };
+    W2::StringArrayMapReset(out.Filters);
+    out.FilterOptions = EchoGooseModel_rqAuth_FilterOptions { .. };
     if !W2::ParseRequestInput(req, body, storage) { return false; }
 
     let field_0 = W2::StructField { Name: "UserId", Type: "uint64", MapKeyType: "", Tags: "json:\"userId,string\" query:\"userId\"", Comment: "", IsArray: false, IsMap: false };
@@ -439,6 +463,19 @@ fn BindEchoInput(req: const http::Request&, body: const u8[:], out: EchoGooseInp
         if !BindEchoGooseModel_rqAuth_Float32HolderPatch(nested_node_26, out.Float32Holder) { return false; }
     }
 
+    let field_27 = W2::StructField { Name: "Filters", Type: "[]string", MapKeyType: "string", Tags: "json:\"filters\"", Comment: "", IsArray: false, IsMap: true };
+    let ok_27 = W2::RequestFieldStringArrayMap(storage, field_27, out.Filters);
+    if W2::RequestFieldPresent(req, storage, field_27) && !ok_27 { return false; }
+
+    let field_28 = W2::StructField { Name: "FilterOptions", Type: "rqAuth.FilterOptions", MapKeyType: "", Tags: "json:\"filterOptions\"", Comment: "", IsArray: false, IsMap: false };
+    if W2::RequestFieldPresent(req, storage, field_28) {
+        var valid_28 = true;
+        let nested_ok_28, nested_present_28 = W2::RequestFieldEachFieldObject(storage, field_28) { nested_node_28 =>
+            if !BindEchoGooseModel_rqAuth_FilterOptionsPatch(nested_node_28, out.FilterOptions) { valid_28 = false; }
+        };
+        if !nested_ok_28 || !nested_present_28 || !valid_28 { return false; }
+    }
+
     if W2::RouteMatches(req, "*", "/api/echo/:userId/:slug") {
         out.UserId = W2::RouteParamU64(req, "*", "/api/echo/:userId/:slug", "userId");
         out.Slug = W2::RouteParam(req, "*", "/api/echo/:userId/:slug", "slug");
@@ -451,9 +488,23 @@ fn main() {
     assert(status == 200);
     var input = EchoGooseInput { .. };
     var storage = W2::ParsedRequestInput { .. };
-    assert(BindEchoInput(request, "{\"userId\":\"9\",\"slug\":\"body\",\"count\":41,\"enabled\":true,\"tags\":[\"up\",\"down\"],\"counts\":[2,4],\"ratios\":[1.25,2.5],\"flags\":[true,false],\"metadata\":{\"region\":\"east\"},\"profile\":{\"name\":\"Ada\",\"age\":37,\"location\":{\"city\":\"Bali\"}},\"profiles\":[{\"name\":\"Grace\",\"age\":29,\"location\":{\"city\":\"Bandung\"}},null],\"preferences\":{\"metadata\":{\"role\":\"admin\"}},\"labels\":{\"tags\":[\"one\",\"two\"]},\"hierarchy\":{\"locations\":[{\"city\":\"Jakarta\"},null]},\"directory\":{\"name\":\"main\",\"hierarchy\":{\"locations\":[{\"city\":\"Surabaya\"}]}},\"stats\":{\"counts\":{\"nested\":5}},\"identifiers\":{\"values\":[4,65535,null]},\"counters\":{\"up\":3,\"null\":null},\"weights\":{\"score\":1.25},\"activeByName\":{\"hero\":true},\"ids\":[0,65535,null],\"quotas\":{\"daily\":4294967295,\"empty\":null},\"ratios32\":{\"score\":1.25,\"empty\":null},\"payload\":\"AAEC/w==\",\"binary\":{\"payload\":\"BAUG\"},\"ratios32Array\":[1.25,-0.5,null],\"float32Holder\":{\"values\":[2.5,-0.25]}}", input, storage));
+    assert(BindEchoInput(request, "{\"userId\":\"9\",\"slug\":\"body\",\"count\":41,\"enabled\":true,\"tags\":[\"up\",\"down\"],\"counts\":[2,4],\"ratios\":[1.25,2.5],\"flags\":[true,false],\"metadata\":{\"region\":\"east\"},\"profile\":{\"name\":\"Ada\",\"age\":37,\"location\":{\"city\":\"Bali\"}},\"profiles\":[{\"name\":\"Grace\",\"age\":29,\"location\":{\"city\":\"Bandung\"}},null],\"preferences\":{\"metadata\":{\"role\":\"admin\"}},\"labels\":{\"tags\":[\"one\",\"two\"]},\"hierarchy\":{\"locations\":[{\"city\":\"Jakarta\"},null]},\"directory\":{\"name\":\"main\",\"hierarchy\":{\"locations\":[{\"city\":\"Surabaya\"}]}},\"stats\":{\"counts\":{\"nested\":5}},\"identifiers\":{\"values\":[4,65535,null]},\"counters\":{\"up\":3,\"null\":null},\"weights\":{\"score\":1.25},\"activeByName\":{\"hero\":true},\"ids\":[0,65535,null],\"quotas\":{\"daily\":4294967295,\"empty\":null},\"ratios32\":{\"score\":1.25,\"empty\":null},\"payload\":\"AAEC/w==\",\"binary\":{\"payload\":\"BAUG\"},\"ratios32Array\":[1.25,-0.5,null],\"float32Holder\":{\"values\":[2.5,-0.25]},\"filters\":{\"state\":[\"open\",\"closed\"],\"empty\":[],\"null\":null},\"filterOptions\":{\"filters\":{\"nested\":[\"one\",\"two\"],\"empty\":[]}}}", input, storage));
     assert(input.UserId == 7 && input.Slug == "from-path");
     assert(input.Count == 41 && input.Enabled);
+    var filter_state: const u8[:][>..] = [];
+    var filter_state_is_nil = false;
+    var filter_null: const u8[:][>..] = [];
+    var filter_null_is_nil = false;
+    assert(W2::StringArrayMapLen(input.Filters) == 3);
+    assert(W2::StringArrayMapTryGet(input.Filters, "state", filter_state, filter_state_is_nil));
+    assert(filter_state.len == 2 && filter_state[0] == "open" && filter_state[1] == "closed" && !filter_state_is_nil);
+    assert(W2::StringArrayMapTryGet(input.Filters, "null", filter_null, filter_null_is_nil) && filter_null.len == 0 && filter_null_is_nil);
+    var nested_filter_values: const u8[:][>..] = [];
+    var nested_filter_is_nil = false;
+    assert(W2::StringArrayMapLen(input.FilterOptions.Filters) == 2);
+    assert(W2::StringArrayMapTryGet(input.FilterOptions.Filters, "nested", nested_filter_values, nested_filter_is_nil));
+    assert(nested_filter_values.len == 2 && nested_filter_values[0] == "one" && nested_filter_values[1] == "two" && !nested_filter_is_nil);
+
     assert(input.Payload.len == 4 && input.Payload[0] == 0 && input.Payload[1] == 1 && input.Payload[2] == 2 && input.Payload[3] == 255);
     assert(input.Binary.Payload.len == 3 && input.Binary.Payload[0] == 4 && input.Binary.Payload[1] == 5 && input.Binary.Payload[2] == 6);
     assert(A::StringListLen(input.Tags) == 2 && A::StringListAt(input.Tags, 0) == "up" && A::StringListAt(input.Tags, 1) == "down");
@@ -489,6 +540,22 @@ fn main() {
     assert(float32_score && float32_score == 1.25 && empty_float32 && empty_float32 == 0.0);
     assert(input.Identifiers.Values.len == 3 && input.Identifiers.Values[0] == 4 && input.Identifiers.Values[1] == 65535 && input.Identifiers.Values[2] == 0);
     assert(input.Profiles[1].Location.City.len == 0);
+
+    var duplicate_nested_string_array_map_storage = W2::ParsedRequestInput { .. };
+    assert(BindEchoInput(request, "{\"filterOptions\":{\"filters\":{\"first\":[\"one\"]}},\"filterOptions\":{\"filters\":{\"second\":[\"two\"]}}}", input, duplicate_nested_string_array_map_storage));
+    var first_nested_filter: const u8[:][>..] = [];
+    var first_nested_filter_is_nil = false;
+    var second_nested_filter: const u8[:][>..] = [];
+    var second_nested_filter_is_nil = false;
+    assert(W2::StringArrayMapLen(input.FilterOptions.Filters) == 2);
+    assert(W2::StringArrayMapTryGet(input.FilterOptions.Filters, "first", first_nested_filter, first_nested_filter_is_nil));
+    assert(W2::StringArrayMapTryGet(input.FilterOptions.Filters, "second", second_nested_filter, second_nested_filter_is_nil));
+    assert(first_nested_filter.len == 1 && first_nested_filter[0] == "one" && !first_nested_filter_is_nil);
+    assert(second_nested_filter.len == 1 && second_nested_filter[0] == "two" && !second_nested_filter_is_nil);
+
+    var empty_nested_string_array_map_storage = W2::ParsedRequestInput { .. };
+    assert(BindEchoInput(request, "{\"filterOptions\":{}}", input, empty_nested_string_array_map_storage));
+    assert(W2::StringArrayMapLen(input.FilterOptions.Filters) == 0);
 
     let streamed_models_request, streamed_models_status = http::parse("POST /api/echo/7/from-path HTTP/1.1\r\nHost: example.test\r\nContent-Type: application/json\r\n\r\n");
     assert(streamed_models_status == 200);
@@ -585,11 +652,19 @@ fn main() {
     assert(!BindEchoInput(invalid_request, "{\"ratios32\":{\"valid\":1.25,\"overflow\":1e100}}", input, invalid_float32_map_storage));
     assert(!M::Has(input.Ratios32, "valid"));
 
+    var invalid_string_array_map_storage = W2::ParsedRequestInput { .. };
+    assert(!BindEchoInput(invalid_request, "{\"filters\":{\"valid\":[\"one\"],\"invalid\":[false]}}", input, invalid_string_array_map_storage));
+    assert(W2::StringArrayMapLen(input.Filters) == 0);
+
+    var invalid_nested_string_array_map_storage = W2::ParsedRequestInput { .. };
+    assert(!BindEchoInput(invalid_request, "{\"filterOptions\":{\"filters\":{\"invalid\":[false]}}}", input, invalid_nested_string_array_map_storage));
+    assert(W2::StringArrayMapLen(input.FilterOptions.Filters) == 0);
+
     let absent_request, absent_status = http::parse("POST /api/echo/7/from-path HTTP/1.1\r\nHost: example.test\r\nContent-Type: application/json\r\n\r\n");
     assert(absent_status == 200);
     var absent_storage = W2::ParsedRequestInput { .. };
     assert(BindEchoInput(absent_request, "{}", input, absent_storage));
-    assert(input.Count == 0 && !input.Enabled);
+    assert(input.Count == 0 && !input.Enabled && W2::StringArrayMapLen(input.Filters) == 0 && W2::StringArrayMapLen(input.FilterOptions.Filters) == 0);
     let absent_region = input.Metadata.get("region");
     assert(A::StringListLen(input.Tags) == 0 && input.Counts.len == 0 && input.Ratios.len == 0 && input.Flags.len == 0 && !absent_region);
     assert(input.Profile.Name.len == 0 && input.Profile.Age == 0 && input.Profile.Location.City.len == 0);

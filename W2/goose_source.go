@@ -172,16 +172,17 @@ func emitGooseW2Imports(output *strings.Builder, importPath string) error {
 }
 
 type gooseInputField struct {
-	field        StructField
-	gooseType    string
-	reader       string
-	zero         string
-	isArray      bool
-	isMap        bool
-	isModel      bool
-	isResizable  bool
-	modelName    string
-	needsStorage bool
+	field            StructField
+	gooseType        string
+	reader           string
+	zero             string
+	isArray          bool
+	isMap            bool
+	isStringArrayMap bool
+	isModel          bool
+	isResizable      bool
+	modelName        string
+	needsStorage     bool
 }
 
 type gooseInputModel struct {
@@ -199,6 +200,16 @@ func gooseInputType(field StructField) (gooseInputField, bool) {
 	if field.IsMap {
 		if field.MapKeyType != "string" {
 			return gooseInputField{}, false
+		}
+		if field.Type == "[]string" {
+			result.gooseType = "W2::StringArrayMap"
+			result.reader = "StringArrayMap"
+			result.zero = "W2::StringArrayMap { .. }"
+			result.isMap = true
+			result.isStringArrayMap = true
+			result.isResizable = true
+			result.needsStorage = true
+			return result, true
 		}
 		switch field.Type {
 		case "string":
@@ -464,7 +475,11 @@ func emitGooseModelBinder(output *strings.Builder, model *gooseInputModel, model
 	output.WriteString("    match node.val { Obj => {}, Null => { return true; }, _ => { return false; } }\n")
 	for _, field := range model.fields {
 		if field.isMap {
-			fmt.Fprintf(output, "    M::Clear(out.%s);\n", field.field.Name)
+			if field.isStringArrayMap {
+				fmt.Fprintf(output, "    W2::StringArrayMapReset(out.%s);\n", field.field.Name)
+			} else {
+				fmt.Fprintf(output, "    M::Clear(out.%s);\n", field.field.Name)
+			}
 		} else {
 			fmt.Fprintf(output, "    out.%s = %s;\n", field.field.Name, field.zero)
 		}
@@ -499,6 +514,11 @@ func emitGooseModelBinder(output *strings.Builder, model *gooseInputModel, model
 			continue
 		}
 		if field.isMap {
+			if field.isStringArrayMap {
+				fmt.Fprintf(output, "    let map_ok_%d = W2::RequestModelStringArrayMap(node, model_field_%d, out.%s);\n", index, index, field.field.Name)
+				fmt.Fprintf(output, "    if !map_ok_%d { return false; }\n", index)
+				continue
+			}
 			mapValueCall := fmt.Sprintf("W2::RequestModel%sValue(map_node_%d, out.%s)", field.reader, index, field.field.Name)
 			if field.reader == "IntMap" || field.reader == "UintMap" {
 				mapValueCall = fmt.Sprintf("W2::RequestModel%sValue(map_node_%d, model_field_%d, out.%s)", field.reader, index, index, field.field.Name)
@@ -612,7 +632,11 @@ func gooseInputBindingsSource(routes *RoutesArgs, methods []string, importPath, 
 		}
 		for _, field := range fields {
 			if field.isMap {
-				fmt.Fprintf(&output, "    M::Clear(out.%s);\n", field.field.Name)
+				if field.isStringArrayMap {
+					fmt.Fprintf(&output, "    W2::StringArrayMapReset(out.%s);\n", field.field.Name)
+				} else {
+					fmt.Fprintf(&output, "    M::Clear(out.%s);\n", field.field.Name)
+				}
 			} else {
 				fmt.Fprintf(&output, "    out.%s = %s;\n", field.field.Name, field.zero)
 			}

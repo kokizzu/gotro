@@ -1,6 +1,7 @@
 import std;
 import A from "../A";
 import base64;
+import binary;
 import json;
 import hash from "github.com/kaitk/goose-hash@v0.0.4";
 import http from "github.com/kaitk/goose-http@v0.5.10";
@@ -687,6 +688,132 @@ struct StructField {
     Comment:    const u8[:],
     IsArray:    bool,
     IsMap:      bool,
+}
+
+// StringArrayMap records owned key/value updates in one buffer. The event log
+// preserves merge and clear order for repeated nested JSON fields.
+struct StringArrayMap {
+    entries: u8[>..],
+}
+
+fn StringArrayMapClear(values: StringArrayMap&) {
+    values.entries = [];
+}
+
+fn StringArrayMapReset(values: StringArrayMap&) {
+    StringArrayMapClear(values);
+}
+
+fn StringArrayMapClearEvent(values: StringArrayMap&) {
+    format_uleb(values.entries, 0);
+}
+
+fn StringArrayMapSet(values: StringArrayMap&, key: const u8[:], items: const u8[:][:], is_nil: bool) -> bool {
+    format_uleb(values.entries, key.len + 1);
+    values.entries.append(key);
+    format_uleb(values.entries, if is_nil { 0 } else { items.len + 1 });
+    if !is_nil {
+        for item in items {
+            format_uleb(values.entries, item.len);
+            values.entries.append(item);
+        }
+    }
+    return true;
+}
+
+fn string_array_map_record(
+    entries: const u8[:], start: i64,
+) -> i64, i64, i64, i64, i64, bool, bool {
+    if start < 0 || start >= entries.len { return 0, 0, 0, 0, 0, false, false; }
+    let encoded_key_length, key_header = parse_uleb(entries[start..]);
+    if key_header <= 0 { return 0, 0, 0, 0, 0, false, false; }
+    if encoded_key_length == 0 { return 0, 0, -2, start + key_header, start + key_header, true, true; }
+    let key_length = encoded_key_length - 1;
+    if key_length > entries.len - start - key_header { return 0, 0, 0, 0, 0, false, false; }
+    let key_start = start + key_header;
+    let key_end = key_start + key_length;
+    if key_end >= entries.len { return 0, 0, 0, 0, 0, false, false; }
+    let encoded_count, count_header = parse_uleb(entries[key_end..]);
+    if count_header <= 0 { return 0, 0, 0, 0, 0, false, false; }
+    let count = if encoded_count == 0 { -1 } else { encoded_count - 1 };
+    var next = key_end + count_header;
+    if count > 0 {
+        for _ in count {
+            if next >= entries.len { return 0, 0, 0, 0, 0, false, false; }
+            let value_length, value_header = parse_uleb(entries[next..]);
+            if value_header <= 0 || value_length > entries.len - next - value_header { return 0, 0, 0, 0, 0, false, false; }
+            next += value_header + value_length;
+        }
+    }
+    return key_start, key_end, count, key_end + count_header, next, true, false;
+}
+
+fn StringArrayMapLen(values: StringArrayMap&) -> i64 {
+    var last_clear = 0;
+    var start = 0;
+    while start < values.entries.len {
+        let _, _, _, _, end, valid, clear = string_array_map_record(values.entries, start);
+        if !valid || end <= start { return 0; }
+        if clear { last_clear = end; }
+        start = end;
+    }
+    var count = 0;
+    start = last_clear;
+    while start < values.entries.len {
+        let key_start, key_end, _, _, end, valid, clear = string_array_map_record(values.entries, start);
+        if !valid || end <= start { return 0; }
+        if !clear {
+            var next = end;
+            var overwritten = false;
+            while next < values.entries.len {
+                let later_key_start, later_key_end, _, _, later_end, later_valid, later_clear = string_array_map_record(values.entries, next);
+                if !later_valid || later_end <= next { return 0; }
+                if later_clear { break; }
+                if values.entries[key_start..key_end] == values.entries[later_key_start..later_key_end] { overwritten = true; }
+                next = later_end;
+            }
+            if !overwritten { count++; }
+        }
+        start = end;
+    }
+    return count;
+}
+
+fn StringArrayMapTryGet(
+    values: StringArrayMap&, key: const u8[:], output: const u8[:][>..]&, is_nil: bool&,
+) -> bool {
+    output = [];
+    is_nil = false;
+    var found = false;
+    var found_count = 0;
+    var found_values_start = 0;
+    var start = 0;
+    while start < values.entries.len {
+        let key_start, key_end, count, values_start, end, valid, clear = string_array_map_record(values.entries, start);
+        if !valid || end <= start { return false; }
+        if clear {
+            found = false;
+        } else if values.entries[key_start..key_end] == key {
+            found = true;
+            found_count = count;
+            found_values_start = values_start;
+        }
+        start = end;
+    }
+    if !found { return false; }
+    is_nil = found_count == -1;
+    if found_count > 0 {
+        var offset = found_values_start;
+        for _ in found_count {
+            if offset >= values.entries.len { return false; }
+            let value_length, value_header = parse_uleb(values.entries[offset..]);
+            if value_header <= 0 || value_length > values.entries.len - offset - value_header { return false; }
+            offset += value_header;
+            output.push(values.entries[offset..offset + value_length]);
+            offset += value_length;
+        }
+    }
+    return true;
 }
 
 struct ErrorSpec {
@@ -2396,6 +2523,53 @@ fn RequestModelStringMap(
     return found;
 }
 
+fn RequestModelStringArrayMapValue(node: const json::Node&, values: StringArrayMap&) -> bool {
+    match node.val {
+        Obj => {},
+        Null => { StringArrayMapClearEvent(values); return true; },
+        _ => { return false; },
+    }
+    var valid = true;
+    json::each(node) { item =>
+        match item.val {
+            Null => { StringArrayMapSet(values, item.key, [], true); },
+            Arr => {
+                var items: const u8[:][>..] = [];
+                var item_valid = true;
+                json::each(item) { value_node =>
+                    match value_node.val {
+                        Null => { items.push(""); },
+                        _ => {
+                            let value, ok = json::as_string(value_node);
+                            if ok { items.push(value); } else { item_valid = false; }
+                        },
+                    }
+                };
+                if !item_valid { valid = false; }
+                else { StringArrayMapSet(values, item.key, items, false); }
+            },
+            _ => { valid = false; },
+        }
+    };
+    if !valid { StringArrayMapClearEvent(values); }
+    return valid;
+}
+
+fn RequestModelStringArrayMap(
+    parent: json::Node?, field: StructField,
+    values: StringArrayMap&,
+) -> bool {
+    var valid = true;
+    let field_ok, _ = RequestModelEachFieldValue(parent, field) { item =>
+        if !RequestModelStringArrayMapValue(item, values) { valid = false; }
+    };
+    if !field_ok || !valid {
+        StringArrayMapClearEvent(values);
+        return false;
+    }
+    return true;
+}
+
 fn request_json_int_map_value(node: const json::Node&, type_name: const u8[:]) -> i64, bool {
     return request_json_int_value(node, type_name);
 }
@@ -2880,6 +3054,15 @@ fn RequestFieldStringMap(
 ) -> bool {
     if !input.json_body || !input.json_valid || input.json_nodes.len == 0 { M::Clear(values); return false; }
     return RequestModelStringMap(input.json_nodes[0], field, values);
+}
+
+fn RequestFieldStringArrayMap(
+    input:  ParsedRequestInput&, field: StructField,
+    values: StringArrayMap&,
+) -> bool {
+    if !input.json_body || !input.json_valid || input.json_nodes.len == 0 { StringArrayMapReset(values); return false; }
+    StringArrayMapReset(values);
+    return RequestModelStringArrayMap(input.json_nodes[0], field, values);
 }
 
 fn RequestFieldIntMap(

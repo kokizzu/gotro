@@ -47,18 +47,18 @@ output fields, models, database reads/writes, statistics, third-party
 dependencies, and errors into typed Goose descriptors. Native Go map fields
 retain their key and value types in those descriptors; the current request map
 reader handles JSON maps with string keys and `string`, signed integer,
-`float64`, or `bool` values. GraphQL SDL omits `sessionToken` response
-fields and removes duplicate output fields, matching the Go generator. Implement the named
-Goose handler functions in the application; W2 does not translate Go business
-logic or GraphQL resolver bodies.
+`float64`, `bool`, or `[]string` values. GraphQL SDL omits `sessionToken`
+response fields and removes duplicate output fields, matching the Go
+generator. Implement the named Goose handler functions in the application; W2
+does not translate Go business logic or GraphQL resolver bodies.
 
 Set `InputBindingsPath` and explicitly select routes with `InputBindingMethods`
 to generate route-specific root structs and `Bind<Method>Input` functions.
 Binders support scalar strings, booleans, signed and unsigned integers, and
 floats; arrays of strings, signed integers, `float32`, `float64`, and booleans
 from JSON, query, or form input; and JSON maps with string keys and supported
-primitive values. Scalar and collection `float32` values narrow to `f32` and
-reject values beyond Go's `float32` range. Repeated query and
+primitive values plus `map[string][]string`. Scalar and collection `float32`
+values narrow to `f32` and reject values beyond Go's `float32` range. Repeated query and
 form values preserve order, `name[]` is accepted, form values replace query
 values, and malformed present values return `false`. Scalar body values
 override query values, and matched path parameters apply last to match Fiber.
@@ -71,6 +71,14 @@ string views; string arrays own their packed values, and numeric and boolean
 arrays are copied into the output root. Known nested Go models with supported
 scalar and collection fields are generated as typed Goose structs and bind
 recursively; nested strings borrow from the parsed request storage too.
+`map[string][]string` fields use `W2::StringArrayMap`; read a key with
+`W2::StringArrayMapTryGet`, which returns the string values and a separate
+flag for nil versus empty slices. Its values are stored in a compact owned
+event buffer so repeated nested JSON objects merge in source order without
+copying self-relative parser nodes. Key lookup scans the event buffer and is
+intended for small filter maps. Returned string values borrow the buffer; keep
+the map unchanged while using them. `StringArrayMapReset` resets the event
+buffer; `StringArrayMapClear` clears it immediately.
 Repeated nested struct objects merge in source order. Null scalar and nested
 struct values leave previously decoded fields intact, matching Go's JSON
 decoder. Repeated map-valued fields retain earlier entries, with later values
@@ -210,11 +218,13 @@ previous scalar value intact.
 `RequestFieldStringArray`,
 `RequestFieldIntArray`, `RequestFieldUintArray`, `RequestFieldFloatArray`,
 `RequestFieldFloat32Array`, `RequestFieldBoolArray`, and
-`RequestField{String,Int,Uint,Float,Float32,Bool}Map` read JSON collection shapes.
+`RequestField{String,Int,Uint,Float,Float32,Bool}Map` and
+`RequestFieldStringArrayMap` read JSON map shapes.
 String-keyed maps support strings, signed and unsigned integers, `float32`,
-`float64`, and booleans; `null` maps become empty maps and null entries use
-their zero value. Unsigned array and map JSON numbers must fit in `int64`,
-which is the exact integer range currently exposed by Goose's JSON reader;
+`float64`, booleans, and string arrays; `null` maps become empty maps and null
+entries use their zero value (array maps preserve nil slices). Unsigned array
+and map JSON numbers must fit in `int64`, which is the exact integer range
+currently exposed by Goose's JSON reader;
 larger `uint64` collection values need application-specific decoding. The
 generated-input variants
 `RequestField{String,Int,Uint,Float,Float32,Bool}ArrayInput` additionally bind repeated
