@@ -795,29 +795,24 @@ fn HhmmssStr() -> u8[>..] {
     return ToHhmmssStr(Epoch());
 }
 
+fn DateHhStrAt(unix_seconds: i64) -> u8[>..] {
+    if unix_seconds == EMPTY { return []; }
+    let date_time = ToDateTimeStr(unix_seconds);
+    return str(date_time[0..4], date_time[5..7], date_time[8..10], ".", date_time[11..13]);
+}
+
+fn DateHhMmStrAt(unix_seconds: i64) -> u8[>..] {
+    if unix_seconds == EMPTY { return []; }
+    let date_time = ToDateTimeStr(unix_seconds);
+    return str(date_time[0..4], date_time[5..7], date_time[8..10], ".", date_time[11..13], date_time[14..16]);
+}
+
 fn DateHhStr() -> u8[>..] {
-    let date = ToDateStr(Epoch());
-    let time = ToDateTimeStr(Epoch());
-    var result: u8[>..] = [];
-    result.append(date[0..4]);
-    result.append(date[5..7]);
-    result.append(date[8..10]);
-    result.push('.');
-    result.append(time[11..13]);
-    return result;
+    return DateHhStrAt(Epoch());
 }
 
 fn DateHhMmStr() -> u8[>..] {
-    let date = ToDateStr(Epoch());
-    let time = ToDateTimeStr(Epoch());
-    var result: u8[>..] = [];
-    result.append(date[0..4]);
-    result.append(date[5..7]);
-    result.append(date[8..10]);
-    result.push('.');
-    result.append(time[11..13]);
-    result.append(time[14..16]);
-    return result;
+    return DateHhMmStrAt(Epoch());
 }
 
 fn DayInt() -> i64 {

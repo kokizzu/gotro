@@ -368,6 +368,11 @@ YearInt int64 current year
 
 ## Goose IANA timezone support
 
+Goose `DateHhStr` and `DateHhMmStr` now derive their output from one epoch
+sample, so a clock tick at a minute or date boundary cannot mix two instants.
+`DateHhStrAt` and `DateHhMmStrAt` format a supplied UTC Unix second for stable,
+deterministic output.
+
 The Goose `T` module can load the host's TZif files with
 `LoadLocation("America/New_York", location)` and resolve an offset for a Unix
 second with `LocationOffsetAt`. `UnixAtLocation` adds that offset to produce

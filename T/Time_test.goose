@@ -31,6 +31,10 @@ fn main() {
     assert(T::ToEpoch("2024-02-29") == 1709164800);
     assert(T::ToEpoch("2023-02-29") == 0);
     assert(T::ToEpoch("not-a-date") == 0);
+    let before_midnight = T::ToEpoch("2024-02-29") + 86399;
+    assert(T::DateHhStrAt(before_midnight) == "20240229.23");
+    assert(T::DateHhMmStrAt(before_midnight) == "20240229.2359");
+    assert(T::DateHhStrAt(T::EMPTY) == "" && T::DateHhMmStrAt(T::EMPTY) == "");
 
     assert(T::ToDateStr(0) == "1970-01-01");
     assert(T::ToDateTimeStr(0) == "1970-01-01 00:00:00");
