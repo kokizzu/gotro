@@ -769,12 +769,16 @@ fn RequestFieldInt(req: const http::Request&, input: ParsedRequestInput&, field:
             if field_json_string_option(field) {
                 let text, string_ok = json::as_string(value);
                 if !string_ok { return 0, false; }
-                return S::AsI(text);
+                let number, number_ok = S::AsI(text);
+                if !number_ok || !request_int_fits_type(number, field.Type) { return 0, false; }
+                return number, true;
             }
-            return json::as_i64(value);
+            return request_json_int_value(value, field.Type);
         }
     }
-    return S::AsI(RequestFieldString(req, input, field));
+    let number, ok = S::AsI(RequestFieldString(req, input, field));
+    if !ok || !request_int_fits_type(number, field.Type) { return 0, false; }
+    return number, true;
 }
 
 fn RequestFieldUint(req: const http::Request&, input: ParsedRequestInput&, field: StructField) -> u64, bool {
@@ -785,14 +789,16 @@ fn RequestFieldUint(req: const http::Request&, input: ParsedRequestInput&, field
             if field_json_string_option(field) {
                 let text, string_ok = json::as_string(value);
                 if !string_ok { return 0, false; }
-                return parse_uint(text, 10);
+                let number, number_ok = parse_uint(text, 10);
+                if !number_ok || !request_uint_fits_type(number, field.Type) { return 0, false; }
+                return number, true;
             }
-            let number, number_ok = json::as_i64(value);
-            if !number_ok || number < 0 { return 0, false; }
-            return number as! u64, true;
+            return request_json_uint_value(value, field.Type);
         }
     }
-    return parse_uint(RequestFieldString(req, input, field), 10);
+    let number, ok = parse_uint(RequestFieldString(req, input, field), 10);
+    if !ok || !request_uint_fits_type(number, field.Type) { return 0, false; }
+    return number, true;
 }
 
 fn RequestFieldFloat(req: const http::Request&, input: ParsedRequestInput&, field: StructField) -> f64, bool {
@@ -872,9 +878,11 @@ fn RequestModelInt(parent: json::Node?, field: StructField) -> i64, bool {
     if field_json_string_option(field) {
         let text, string_ok = json::as_string(value);
         if !string_ok { return 0, false; }
-        return S::AsI(text);
+        let number, number_ok = S::AsI(text);
+        if !number_ok || !request_int_fits_type(number, field.Type) { return 0, false; }
+        return number, true;
     }
-    return json::as_i64(value);
+    return request_json_int_value(value, field.Type);
 }
 
 fn RequestModelUint(parent: json::Node?, field: StructField) -> u64, bool {
@@ -883,11 +891,11 @@ fn RequestModelUint(parent: json::Node?, field: StructField) -> u64, bool {
     if field_json_string_option(field) {
         let text, string_ok = json::as_string(value);
         if !string_ok { return 0, false; }
-        return parse_uint(text, 10);
+        let number, number_ok = parse_uint(text, 10);
+        if !number_ok || !request_uint_fits_type(number, field.Type) { return 0, false; }
+        return number, true;
     }
-    let number, number_ok = json::as_i64(value);
-    if !number_ok || number < 0 { return 0, false; }
-    return number as! u64, true;
+    return request_json_uint_value(value, field.Type);
 }
 
 fn RequestModelFloat(parent: json::Node?, field: StructField) -> f64, bool {
@@ -974,7 +982,7 @@ fn RequestModelIntArray(parent: json::Node?, field: StructField, values: i64[>..
     match node.val { Arr => {}, _ => { return false; } }
     var valid = true;
     json::each(node) { item =>
-        let value, ok = json::as_i64(item);
+        let value, ok = request_json_int_value(item, field.Type);
         if ok { values.push(value); } else { valid = false; }
     };
     if !valid { values = []; }
@@ -986,6 +994,20 @@ fn request_uint_fits_type(value: u64, type_name: const u8[:]) -> bool {
     if type_name == "uint16" && value > 65535 { return false; }
     if type_name == "uint32" && value > 4294967295 { return false; }
     return true;
+}
+
+fn request_int_fits_type(value: i64, type_name: const u8[:]) -> bool {
+    if type_name == "int8" && (value < -128 || value > 127) { return false; }
+    if type_name == "int16" && (value < -32768 || value > 32767) { return false; }
+    if type_name == "int32" && (value < -2147483648 || value > 2147483647) { return false; }
+    return true;
+}
+
+fn request_json_int_value(node: const json::Node&, type_name: const u8[:]) -> i64, bool {
+    match node.val { Null => { return 0, true; }, _ => {} }
+    let value, ok = json::as_i64(node);
+    if !ok || !request_int_fits_type(value, type_name) { return 0, false; }
+    return value, true;
 }
 
 // Goose's JSON number reader currently exposes exact integers as i64. This
@@ -1065,13 +1087,7 @@ fn RequestModelStringMap(
 }
 
 fn request_json_int_map_value(node: const json::Node&, type_name: const u8[:]) -> i64, bool {
-    match node.val { Null => { return 0, true; }, _ => {} }
-    let value, ok = json::as_i64(node);
-    if !ok { return 0, false; }
-    if type_name == "int8" && (value < -128 || value > 127) { return 0, false; }
-    if type_name == "int16" && (value < -32768 || value > 32767) { return 0, false; }
-    if type_name == "int32" && (value < -2147483648 || value > 2147483647) { return 0, false; }
-    return value, true;
+    return request_json_int_value(node, type_name);
 }
 
 fn request_json_uint_map_value(node: const json::Node&, type_name: const u8[:]) -> u64, bool {
@@ -1201,7 +1217,7 @@ fn RequestFieldIntArray(input: ParsedRequestInput&, field: StructField, values: 
     match node.val { Arr => {}, _ => { return false; } }
     var valid = true;
     json::each(node) { item =>
-        let value, ok = json::as_i64(item);
+        let value, ok = request_json_int_value(item, field.Type);
         if ok { values.push(value); } else { valid = false; }
     };
     if !valid { values = []; }
@@ -1316,7 +1332,7 @@ fn RequestFieldIntArrayInput(
         match node.val { Arr => {}, _ => { return false; } }
         var valid = true;
         json::each(node) { item =>
-            let value, ok = json::as_i64(item);
+            let value, ok = request_json_int_value(item, field.Type);
             if ok { values.push(value); } else { valid = false; }
         };
         if !valid { values = []; }
@@ -1327,7 +1343,7 @@ fn RequestFieldIntArrayInput(
         if text.len == 0 { values.push(0); }
         else {
             let value, ok = S::AsI(text);
-            if ok { values.push(value); } else { valid = false; }
+            if ok && request_int_fits_type(value, field.Type) { values.push(value); } else { valid = false; }
         }
     };
     if !valid { values = []; }

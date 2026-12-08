@@ -162,7 +162,11 @@ helpers bind individual scalar fields. `RequestFieldStringChecked` returns a
 success flag for string fields, and `RequestFieldPresent` distinguishes a
 missing optional field from a present malformed value. JSON `null` is a no-op
 for scalar fields, matching Go's JSON decoder; when a query value exists, a
-body `null` leaves that value intact. `RequestFieldStringArray`,
+body `null` leaves that value intact. StructField-based signed and unsigned
+integer readers enforce the declared `int8`/`int16`/`int32` and
+`uint8`/`uint16`/`uint32` bounds for JSON values, and for scalar or array
+values from query and form inputs. JSON integer maps use the same bounds.
+`RequestFieldStringArray`,
 `RequestFieldIntArray`, `RequestFieldUintArray`, `RequestFieldFloatArray`,
 `RequestFieldBoolArray`, and
 `RequestField{String,Int,Uint,Float,Float32,Bool}Map` read JSON collection shapes.
