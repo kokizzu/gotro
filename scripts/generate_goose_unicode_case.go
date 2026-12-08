@@ -6,8 +6,12 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"golang.org/x/text/cases"
+	"golang.org/x/text/language"
 )
 
 type caseRange struct {
@@ -27,12 +31,49 @@ type titleBreakRange struct {
 	first, last int
 }
 
+type fullCaseMapping struct {
+	codepoint int
+	text      string
+}
+
 func main() {
 	ranges := make([]caseRange, 0, 800)
 	titles := make([]titleRange, 0, 8)
 	digits := make([]digitRange, 0, 80)
 	titleBreaks := make([]titleBreakRange, 0, 400)
+	casedRanges := make([]titleBreakRange, 0, 200)
+	caseIgnorableRanges := make([]titleBreakRange, 0, 400)
+	fullTitleMappings := make([]fullCaseMapping, 0, 100)
+	fullLowerMappings := make([]fullCaseMapping, 0, 100)
+	titleCaser := cases.Title(language.English)
+	lowerCaser := cases.Lower(language.English)
 	for codepoint := 0; codepoint <= utf8.MaxRune; codepoint++ {
+		character := rune(codepoint)
+		if isCaseIgnorable(character) {
+			last := len(caseIgnorableRanges) - 1
+			if last >= 0 && caseIgnorableRanges[last].last+1 == codepoint {
+				caseIgnorableRanges[last].last = codepoint
+			} else {
+				caseIgnorableRanges = append(caseIgnorableRanges, titleBreakRange{first: codepoint, last: codepoint})
+			}
+		}
+		isCased := unicode.IsLower(character) || unicode.IsUpper(character) || unicode.IsTitle(character)
+		if isCased {
+			last := len(casedRanges) - 1
+			if last >= 0 && casedRanges[last].last+1 == codepoint {
+				casedRanges[last].last = codepoint
+			} else {
+				casedRanges = append(casedRanges, titleBreakRange{first: codepoint, last: codepoint})
+			}
+			original := string(character)
+			if mapped := titleCaser.String(original); mapped != string(unicode.ToTitle(character)) {
+				fullTitleMappings = append(fullTitleMappings, fullCaseMapping{codepoint: codepoint, text: mapped})
+			}
+			if mapped := lowerCaser.String(original); mapped != string(unicode.ToLower(character)) {
+				fullLowerMappings = append(fullLowerMappings, fullCaseMapping{codepoint: codepoint, text: mapped})
+			}
+		}
+
 		if isTitleWordBreak(rune(codepoint)) {
 			last := len(titleBreaks) - 1
 			if last >= 0 && titleBreaks[last].last+1 == codepoint {
@@ -112,6 +153,20 @@ func main() {
 		fmt.Fprintf(&table, "    %d, %d, %d,\n", item.first, item.last, item.delta)
 	}
 	table.WriteString("];\n")
+	fmt.Fprintf(&table, "\n// Go %s Unicode cased-property data (Unicode %s).\nlet UNICODE_CASED_RANGES: i64[%d] = [\n",
+		runtime.Version(), unicode.Version, len(casedRanges)*2)
+	for _, item := range casedRanges {
+		fmt.Fprintf(&table, "    %d, %d,\n", item.first, item.last)
+	}
+	table.WriteString("];\n")
+	fmt.Fprintf(&table, "\n// Go %s x/text case-ignorable data (Unicode %s).\nlet UNICODE_CASE_IGNORABLE_RANGES: i64[%d] = [\n",
+		runtime.Version(), unicode.Version, len(caseIgnorableRanges)*2)
+	for _, item := range caseIgnorableRanges {
+		fmt.Fprintf(&table, "    %d, %d,\n", item.first, item.last)
+	}
+	table.WriteString("];\n")
+	writeFullCaseMappings(&table, "UNICODE_TITLE_FULL", fullTitleMappings)
+	writeFullCaseMappings(&table, "UNICODE_LOWER_FULL", fullLowerMappings)
 	fmt.Fprintf(&table, "\n// Go %s Unicode decimal-digit data (Unicode %s).\nlet UNICODE_DIGIT_RANGES: i64[%d] = [\n",
 		runtime.Version(), unicode.Version, len(digits)*2)
 	for _, item := range digits {
@@ -145,8 +200,44 @@ func main() {
 	if err = os.Rename(temporaryPath, outputPath); err != nil {
 		fatal(err)
 	}
-	fmt.Printf("Updated %s with %d Unicode case ranges, %d titlecase exceptions, and %d digit ranges using Go %s (Unicode %s)\n",
-		outputPath, len(ranges), len(titles), len(digits), runtime.Version(), unicode.Version)
+	fmt.Printf("Updated %s with %d Unicode case ranges, %d titlecase exceptions, %d cased ranges, %d case-ignorable ranges, %d full title mappings, %d full lowercase mappings, and %d digit ranges using Go %s (Unicode %s)\n",
+		outputPath, len(ranges), len(titles), len(casedRanges), len(caseIgnorableRanges), len(fullTitleMappings), len(fullLowerMappings), len(digits), runtime.Version(), unicode.Version)
+}
+
+func writeFullCaseMappings(output *bytes.Buffer, name string, mappings []fullCaseMapping) {
+	codepoints := make([]int, 0, len(mappings))
+	offsets := make([]int, 0, len(mappings)+1)
+	text := make([]byte, 0, len(mappings)*3)
+	offsets = append(offsets, 0)
+	for _, mapping := range mappings {
+		codepoints = append(codepoints, mapping.codepoint)
+		text = append(text, mapping.text...)
+		offsets = append(offsets, len(text))
+	}
+
+	fmt.Fprintf(output, "\n// Full Unicode %s mappings from golang.org/x/text/cases.\nlet %s_CODEPOINTS: i64[%d] = [\n", strings.ToLower(strings.TrimPrefix(name, "UNICODE_")), name, len(codepoints))
+	writeInts(output, codepoints)
+	output.WriteString("];\n")
+	fmt.Fprintf(output, "let %s_OFFSETS: i64[%d] = [\n", name, len(offsets))
+	writeInts(output, offsets)
+	output.WriteString("];\n")
+	fmt.Fprintf(output, "let %s_BYTES: u8[%d] = [\n", name, len(text))
+	writeInts(output, byteInts(text))
+	output.WriteString("];\n")
+}
+
+func writeInts(output *bytes.Buffer, values []int) {
+	for _, value := range values {
+		fmt.Fprintf(output, "    %d,\n", value)
+	}
+}
+
+func byteInts(values []byte) []int {
+	result := make([]int, len(values))
+	for index, value := range values {
+		result[index] = int(value)
+	}
+	return result
 }
 
 func isTitleWordBreak(codepoint rune) bool {
@@ -162,6 +253,18 @@ func isTitleWordBreak(codepoint rune) bool {
 		return true
 	}
 	return unicode.IsControl(codepoint) || unicode.IsPunct(codepoint) || unicode.IsSymbol(codepoint)
+}
+
+func isCaseIgnorable(codepoint rune) bool {
+	if unicode.In(codepoint, unicode.Mn, unicode.Me, unicode.Cf, unicode.Lm, unicode.Sk) {
+		return true
+	}
+	switch codepoint {
+	case '\'', '.', ':', 0x00B7, 0x0387, 0x055F, 0x05F4, 0x2018, 0x2019, 0x2024, 0x2027,
+		0xFE13, 0xFE52, 0xFE55, 0xFF07, 0xFF0E, 0xFF1A:
+		return true
+	}
+	return false
 }
 
 func fatal(err error) {

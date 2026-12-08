@@ -630,6 +630,24 @@ func TestSplitPadValidateAndBoundaries(t *testing.T) {
 }
 
 func TestCaseConversions(t *testing.T) {
+	if got := ToTitle("ßETA"); got != "Sseta" {
+		t.Fatalf("ToTitle sharp-s expansion mismatch: %q", got)
+	}
+	if got := ToTitle("ﬃOO"); got != "Ffioo" {
+		t.Fatalf("ToTitle ligature expansion mismatch: %q", got)
+	}
+	if got := ToTitle("Aİ"); got != "Ai\u0307" {
+		t.Fatalf("ToTitle full lowercase mapping mismatch: %q", got)
+	}
+	if got := ToTitle("ΟΣ"); got != "Ος" {
+		t.Fatalf("ToTitle final sigma context mismatch: %q", got)
+	}
+	if got := ToTitle("ΟΣΑ"); got != "Οσα" {
+		t.Fatalf("ToTitle medial sigma context mismatch: %q", got)
+	}
+	if got := ToTitle("ΟΣ'Α"); got != "Οσ'α" {
+		t.Fatalf("ToTitle case-ignorable apostrophe context mismatch: %q", got)
+	}
 	if PascalCase("hello_world-test.1foo") != "HelloWorldTest1Foo" {
 		t.Fatalf("PascalCase mismatch: %q", PascalCase("hello_world-test.1foo"))
 	}

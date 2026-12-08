@@ -67,6 +67,9 @@ String numeric helpers preserve `strconv`'s saturated integer and infinite
 float results on overflow; `As*` helpers return the same values with a false
 status for range errors. `AsF` also accepts Go's case-insensitive `Inf`,
 `Infinity`, and `NaN` spellings.
+`ToTitle` uses full Unicode title and lowercase mappings, including multi-rune
+expansions and contextual Greek final sigma, from the pinned `x/text/cases`
+data used by Go.
 
 #### Goose password and AES compatibility
 

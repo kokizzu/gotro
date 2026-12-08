@@ -222,6 +222,12 @@ fn main() {
     assert(S::UpperFirst("𐐨x") == "𐐀x");
     assert(S::FirstIsLower("goose") && !S::FirstIsLower("Goose"));
     assert(S::ToTitle("disa dasi") == "Disa Dasi");
+    assert(S::ToTitle("ßETA") == "Sseta");
+    assert(S::ToTitle("ﬃOO") == "Ffioo");
+    assert(S::ToTitle("Aİ") == "Ai̇");
+    assert(S::ToTitle("ΟΣ") == "Ος");
+    assert(S::ToTitle("ΟΣΑ") == "Οσα");
+    assert(S::ToTitle("ΟΣ'Α") == "Οσ'α");
     assert(S::ToTitle("HELLO, WORLD!") == "Hello, World!");
     assert(S::ToTitle("hello-world") == "Hello-World");
     assert(S::ToTitle("123ABC") == "123Abc");
