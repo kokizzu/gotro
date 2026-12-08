@@ -375,8 +375,9 @@ local wall-clock seconds for the existing UTC formatters. `LoadLocationFrom`
 supports an application-provided zoneinfo directory, and `ParseLocationData`
 accepts TZif bytes directly.
 
-The parser uses explicit TZif transition tables, including daylight-saving
-changes in those tables. It does not yet evaluate the POSIX rule footer used
-for dates after the final explicit transition. `LoadLocation("Local", ...)`
-reads `/etc/localtime`; the default IANA lookup checks common Unix zoneinfo
-directories.
+The parser uses explicit TZif transition tables and evaluates the POSIX footer
+after the final listed transition. Footer offsets and `Jn`, `n`, and
+`Mm.w.d` transition rules (including signed transition times) are supported,
+with Go's default March/November rules when a daylight abbreviation omits its
+rules. `LoadLocation("Local", ...)` reads `/etc/localtime`; the default IANA
+lookup checks common Unix zoneinfo directories.

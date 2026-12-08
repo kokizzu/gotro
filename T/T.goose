@@ -19,6 +19,19 @@ let HMS:        const u8[:] = "150405";
 // Go's zero time.Time represented as UTC Unix seconds.
 let EMPTY: i64 = -62135596800;
 
+const PosixRuleJulian:    i64 = 1;
+const PosixRuleDayOfYear: i64 = 2;
+const PosixRuleMonthWeek: i64 = 3;
+
+struct PosixRule {
+    kind:    i64 = 0,
+    day:     i64 = 0,
+    week:    i64 = 0,
+    month:   i64 = 0,
+    weekday: i64 = 0,
+    seconds: i64 = 0,
+}
+
 // Location keeps the offsets and explicit transition table from a TZif file.
 // The name and all table entries are owned by this value.
 root struct Location {
@@ -28,6 +41,12 @@ root struct Location {
     Transitions:     i64[>..]  = [],
     TransitionTypes: u8[>..]   = [],
     DefaultType:     i64       = 0,
+    FooterValid:     bool      = false,
+    FooterHasDST:    bool      = false,
+    FooterStdOffset: i64       = 0,
+    FooterDstOffset: i64       = 0,
+    FooterStart:     PosixRule = PosixRule {},
+    FooterEnd:       PosixRule = PosixRule {},
 }
 
 // Goose time helpers use Unix seconds in UTC, which keeps the representation
@@ -47,8 +66,8 @@ fn UnixAtOffset(unix_seconds: i64, utc_offset_seconds: i64) -> i64, bool {
 }
 
 // LoadLocation reads an IANA TZif file from the host zoneinfo database.
-// Local reads /etc/localtime. The explicit transition table is honored; the
-// optional POSIX rule footer used for dates beyond that table is not parsed.
+// Local reads /etc/localtime. POSIX footer rules cover dates beyond the
+// explicit transition table.
 fn LoadLocation(name: const u8[:], out: Location&) -> bool {
     clear_location(out);
     if name == "Local" {
@@ -77,8 +96,8 @@ fn load_location_file(name: const u8[:], path: const u8[:], out: Location&) -> b
 
 // ParseLocationData reads the TZif v1/v2/v3/v4 transition table used by Go's
 // time package. Transition timestamps are Unix seconds and type offsets are
-// seconds east of UTC. POSIX footer rules after the last transition are not
-// expanded, so offsets beyond the explicit table stay at its final type.
+// seconds east of UTC. The POSIX footer is parsed for dates beyond the final
+// explicit transition.
 fn ParseLocationData(name: const u8[:], data: u8[:], out: Location&) -> bool {
     clear_location(out);
     if data.len < 44 || data[0..4] != "TZif" { return false; }
@@ -155,11 +174,24 @@ fn ParseLocationData(name: const u8[:], data: u8[:], out: Location&) -> bool {
         out.TransitionTypes.push(transition_type);
         previous_transition = transition;
     }
+    if version != 0 {
+        let footer_start = block_start + block_size;
+        if footer_start < data.len && data[footer_start] == '\n' {
+            var footer_end = footer_start + 1;
+            while footer_end < data.len && data[footer_end] != '\n' { footer_end += 1; }
+            if footer_end < data.len && footer_end > footer_start + 1 {
+                parse_posix_footer(data[footer_start + 1..footer_end], out);
+            }
+        }
+    }
     return true;
 }
 
 fn LocationOffsetAt(unix_seconds: i64, location: Location&) -> i64, bool {
     if location.Offsets.len == 0 || location.Transitions.len != location.TransitionTypes.len || location.DefaultType < 0 || location.DefaultType >= location.Offsets.len { return 0, false; }
+    if location.FooterValid && (location.Transitions.len == 0 || unix_seconds > location.Transitions[location.Transitions.len - 1]) {
+        return posix_footer_offset(unix_seconds, location);
+    }
     var low = 0;
     var high = location.Transitions.len;
     while low < high {
@@ -202,6 +234,12 @@ fn clear_location(location: Location&) {
     location.Transitions = [];
     location.TransitionTypes = [];
     location.DefaultType = 0;
+    location.FooterValid = false;
+    location.FooterHasDST = false;
+    location.FooterStdOffset = 0;
+    location.FooterDstOffset = 0;
+    location.FooterStart = PosixRule {};
+    location.FooterEnd = PosixRule {};
 }
 
 fn tzif_counts(data: u8[:], header: i64) -> i64[6], bool {
@@ -236,6 +274,225 @@ fn tzif_signed64(data: u8[:], offset: i64) -> i64 {
     var bits: u64 = 0;
     for byte in 8 { bits = (bits << 8) | data[offset + byte]; }
     return bits as! i64;
+}
+
+fn parse_posix_footer(text: const u8[:], location: Location&) -> bool {
+    var index, name_ok = posix_name_end(text, 0);
+    if !name_ok { return false; }
+    let standard_posix_offset, next_index, standard_ok = posix_clock(text, index);
+    if !standard_ok { return false; }
+    index = next_index;
+    let standard_offset = -standard_posix_offset;
+    var daylight_offset = standard_offset + 3600;
+    var start_rule = PosixRule {};
+    var end_rule = PosixRule {};
+
+    if index == text.len {
+        location.FooterStdOffset = standard_offset;
+        location.FooterDstOffset = standard_offset;
+        location.FooterHasDST = false;
+        location.FooterStart = start_rule;
+        location.FooterEnd = end_rule;
+        location.FooterValid = true;
+        return true;
+    }
+
+    index, name_ok = posix_name_end(text, index);
+    if !name_ok { return false; }
+    if index < text.len && text[index] != ',' && text[index] != ';' {
+        let daylight_posix_offset, next_daylight_index, daylight_ok = posix_clock(text, index);
+        if !daylight_ok { return false; }
+        daylight_offset = -daylight_posix_offset;
+        index = next_daylight_index;
+    }
+
+    if index == text.len {
+        // Go's tzset uses these defaults when a daylight name has no rules.
+        start_rule = PosixRule { kind: PosixRuleMonthWeek, month: 3, week: 2, weekday: 0, seconds: 7200 };
+        end_rule = PosixRule { kind: PosixRuleMonthWeek, month: 11, week: 1, weekday: 0, seconds: 7200 };
+    } else {
+        if text[index] != ',' && text[index] != ';' { return false; }
+        index += 1;
+        let parsed_start, next_start_index, start_ok = posix_rule(text, index);
+        if !start_ok || next_start_index >= text.len || text[next_start_index] != ',' { return false; }
+        index = next_start_index + 1;
+        let parsed_end, next_end_index, end_ok = posix_rule(text, index);
+        if !end_ok || next_end_index != text.len { return false; }
+        start_rule = parsed_start;
+        end_rule = parsed_end;
+    }
+
+    location.FooterStdOffset = standard_offset;
+    location.FooterDstOffset = daylight_offset;
+    location.FooterHasDST = true;
+    location.FooterStart = start_rule;
+    location.FooterEnd = end_rule;
+    location.FooterValid = true;
+    return true;
+}
+
+fn posix_name_end(text: const u8[:], start: i64) -> i64, bool {
+    if start < 0 || start >= text.len { return start, false; }
+    if text[start] == '<' {
+        var end = start + 1;
+        while end < text.len && text[end] != '>' { end += 1; }
+        if end >= text.len || end == start + 1 { return start, false; }
+        return end + 1, true;
+    }
+    var end = start;
+    while end < text.len {
+        let char = text[end];
+        if (char >= '0' && char <= '9') || char == '+' || char == '-' || char == ',' || char == ';' { break; }
+        end += 1;
+    }
+    if end - start < 3 { return start, false; }
+    return end, true;
+}
+
+fn posix_number(text: const u8[:], start: i64, minimum: i64, maximum: i64) -> i64, i64, bool {
+    if start < 0 || start >= text.len { return 0, start, false; }
+    var index = start;
+    var value: i64 = 0;
+    while index < text.len {
+        let char = text[index];
+        if char < '0' || char > '9' { break; }
+        let digit = (char as! i64) - 48;
+        if value > (maximum - digit) / 10 { return 0, index, false; }
+        value = value * 10 + digit;
+        index += 1;
+    }
+    if index == start || value < minimum { return 0, start, false; }
+    return value, index, true;
+}
+
+// posix_clock parses the POSIX-signed hour[:minute[:second]] form used for
+// both UTC offsets and transition times. Offsets are negated by the caller.
+fn posix_clock(text: const u8[:], start: i64) -> i64, i64, bool {
+    if start < 0 || start >= text.len { return 0, start, false; }
+    var index = start;
+    var sign: i64 = 1;
+    if text[index] == '+' { index += 1; }
+    else if text[index] == '-' { sign = -1; index += 1; }
+    let hours, after_hours, hours_ok = posix_number(text, index, 0, 168);
+    if !hours_ok { return 0, start, false; }
+    index = after_hours;
+    var seconds = hours * 3600;
+    if index < text.len && text[index] == ':' {
+        let minutes, after_minutes, minutes_ok = posix_number(text, index + 1, 0, 59);
+        if !minutes_ok { return 0, start, false; }
+        seconds += minutes * 60;
+        index = after_minutes;
+        if index < text.len && text[index] == ':' {
+            let extra_seconds, after_seconds, seconds_ok = posix_number(text, index + 1, 0, 59);
+            if !seconds_ok { return 0, start, false; }
+            seconds += extra_seconds;
+            index = after_seconds;
+        }
+    }
+    return seconds * sign, index, true;
+}
+
+fn posix_rule(text: const u8[:], start: i64) -> PosixRule, i64, bool {
+    var rule = PosixRule { seconds: 7200 };
+    if start < 0 || start >= text.len { return rule, start, false; }
+    var index = start;
+    if text[index] == 'J' {
+        let day, next_index, ok = posix_number(text, index + 1, 1, 365);
+        if !ok { return rule, start, false; }
+        rule.kind = PosixRuleJulian;
+        rule.day = day;
+        index = next_index;
+    } else if text[index] == 'M' {
+        let month, after_month, month_ok = posix_number(text, index + 1, 1, 12);
+        if !month_ok || after_month >= text.len || text[after_month] != '.' { return rule, start, false; }
+        let week, after_week, week_ok = posix_number(text, after_month + 1, 1, 5);
+        if !week_ok || after_week >= text.len || text[after_week] != '.' { return rule, start, false; }
+        let weekday, after_weekday, weekday_ok = posix_number(text, after_week + 1, 0, 6);
+        if !weekday_ok { return rule, start, false; }
+        rule.kind = PosixRuleMonthWeek;
+        rule.month = month;
+        rule.week = week;
+        rule.weekday = weekday;
+        index = after_weekday;
+    } else {
+        let day, next_index, ok = posix_number(text, index, 0, 365);
+        if !ok { return rule, start, false; }
+        rule.kind = PosixRuleDayOfYear;
+        rule.day = day;
+        index = next_index;
+    }
+
+    if index < text.len && text[index] == '/' {
+        let seconds, next_index, ok = posix_clock(text, index + 1);
+        if !ok { return rule, start, false; }
+        rule.seconds = seconds;
+        index = next_index;
+    }
+    return rule, index, true;
+}
+
+fn posix_footer_offset(unix_seconds: i64, location: Location&) -> i64, bool {
+    if !location.FooterHasDST { return location.FooterStdOffset, true; }
+    let year = civil_year_from_unix(unix_seconds);
+    let start, start_ok = posix_transition(year, location.FooterStart, location.FooterStdOffset);
+    let end, end_ok = posix_transition(year, location.FooterEnd, location.FooterDstOffset);
+    if !start_ok || !end_ok { return 0, false; }
+    if start == end { return location.FooterStdOffset, true; }
+    if start < end {
+        if unix_seconds >= start && unix_seconds < end { return location.FooterDstOffset, true; }
+        return location.FooterStdOffset, true;
+    }
+    // In southern-hemisphere rules the daylight interval spans New Year.
+    if unix_seconds >= start || unix_seconds < end { return location.FooterDstOffset, true; }
+    return location.FooterStdOffset, true;
+}
+
+fn posix_transition(year: i64, rule: PosixRule, offset_before_transition: i64) -> i64, bool {
+    var day_index: i64 = 0;
+    if rule.kind == PosixRuleJulian {
+        day_index = rule.day - 1;
+        if is_leap_year(year) && rule.day >= 60 { day_index += 1; }
+    } else if rule.kind == PosixRuleDayOfYear {
+        day_index = rule.day;
+    } else if rule.kind == PosixRuleMonthWeek {
+        let first_day = days_from_civil(year, rule.month, 1);
+        var first_weekday = (first_day + 4) % 7;
+        if first_weekday < 0 { first_weekday += 7; }
+        let month_day = 1 + (rule.weekday - first_weekday + 7) % 7 + (rule.week - 1) * 7;
+        let actual_month_day = if month_day > month_days(year, rule.month) { month_day - 7 } else { month_day };
+        day_index = days_from_civil(year, rule.month, actual_month_day) - days_from_civil(year, 1, 1);
+    } else {
+        return 0, false;
+    }
+
+    let year_days = days_from_civil(year, 1, 1);
+    let max_i64 = 0x7FFFFFFFFFFFFFFF as! i64;
+    let min_i64 = -max_i64 - 1;
+    if year_days > max_i64 / 86400 || year_days < min_i64 / 86400 { return 0, false; }
+    let year_start = year_days * 86400;
+    let day_seconds = day_index * 86400;
+    let delta = day_seconds + rule.seconds - offset_before_transition;
+    if delta > 0 && year_start > max_i64 - delta { return 0, false; }
+    if delta < 0 && year_start < min_i64 - delta { return 0, false; }
+    return year_start + delta, true;
+}
+
+fn civil_year_from_unix(unix_seconds: i64) -> i64 {
+    let days = floor_div(unix_seconds, 86400);
+    let shifted = days + 719468;
+    let era = floor_div(shifted, 146097);
+    let day_of_era = shifted - era * 146097;
+    let year_of_era = (day_of_era - day_of_era / 1460 + day_of_era / 36524 - day_of_era / 146096) / 365;
+    var year = year_of_era + era * 400;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let month_prime = (5 * day_of_year + 2) / 153;
+    let month = if month_prime < 10 { month_prime + 3 } else { month_prime - 9 };
+    if month <= 2 { year += 1; }
+    return year;
+}
+
+fn is_leap_year(year: i64) -> bool {
+    return year % 400 == 0 || (year % 4 == 0 && year % 100 != 0);
 }
 
 fn ToDateStr(unix_seconds: i64) -> u8[>..] {

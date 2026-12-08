@@ -97,6 +97,65 @@ fn main() {
     let after_ny_fall, after_ny_fall_ok = T::UnixAtLocation(1730613600, new_york);
     assert(before_ny_fall_ok && T::ToDateTimeStr(before_ny_fall) == "2024-11-03 01:59:59");
     assert(after_ny_fall_ok && T::ToDateTimeStr(after_ny_fall) == "2024-11-03 01:00:00");
+    let march_2050 = T::ToEpoch("2050-03-01");
+    let march_first_sunday = march_2050 + ((7 - T::Weekday(march_2050)) % 7) * 86400;
+    let ny_2050_start = march_first_sunday + 7 * 86400 + 7 * 3600;
+    let november_2050 = T::ToEpoch("2050-11-01");
+    let november_first_sunday = november_2050 + ((7 - T::Weekday(november_2050)) % 7) * 86400;
+    let ny_2050_end = november_first_sunday + 6 * 3600;
+    let ny_before_future_start, ny_before_future_start_ok = T::LocationOffsetAt(ny_2050_start - 1, new_york);
+    let ny_after_future_start, ny_after_future_start_ok = T::LocationOffsetAt(ny_2050_start, new_york);
+    let ny_before_future_end, ny_before_future_end_ok = T::LocationOffsetAt(ny_2050_end - 1, new_york);
+    let ny_after_future_end, ny_after_future_end_ok = T::LocationOffsetAt(ny_2050_end, new_york);
+    assert(ny_before_future_start_ok && ny_before_future_start == -18000);
+    assert(ny_after_future_start_ok && ny_after_future_start == -14400);
+    assert(ny_before_future_end_ok && ny_before_future_end == -14400);
+    assert(ny_after_future_end_ok && ny_after_future_end == -18000);
+    var sydney = T::Location {};
+    assert(T::LoadLocation("Australia/Sydney", sydney));
+    let april_2050 = T::ToEpoch("2050-04-01");
+    let april_first_sunday = april_2050 + ((7 - T::Weekday(april_2050)) % 7) * 86400;
+    let sydney_2050_end = april_first_sunday - 8 * 3600;
+    let october_2050 = T::ToEpoch("2050-10-01");
+    let october_first_sunday = october_2050 + ((7 - T::Weekday(october_2050)) % 7) * 86400;
+    let sydney_2050_start = october_first_sunday - 8 * 3600;
+    let sydney_january, sydney_january_ok = T::LocationOffsetAt(T::ToEpoch("2050-01-01"), sydney);
+    let sydney_before_future_end, sydney_before_future_end_ok = T::LocationOffsetAt(sydney_2050_end - 1, sydney);
+    let sydney_after_future_end, sydney_after_future_end_ok = T::LocationOffsetAt(sydney_2050_end, sydney);
+    let sydney_before_future_start, sydney_before_future_start_ok = T::LocationOffsetAt(sydney_2050_start - 1, sydney);
+    let sydney_after_future_start, sydney_after_future_start_ok = T::LocationOffsetAt(sydney_2050_start, sydney);
+    assert(sydney_january_ok && sydney_january == 39600);
+    assert(sydney_before_future_end_ok && sydney_before_future_end == 39600);
+    assert(sydney_after_future_end_ok && sydney_after_future_end == 36000);
+    assert(sydney_before_future_start_ok && sydney_before_future_start == 36000);
+    assert(sydney_after_future_start_ok && sydney_after_future_start == 39600);
+    var chatham = T::Location {};
+    assert(T::LoadLocation("Pacific/Chatham", chatham));
+    let chatham_summer, chatham_summer_ok = T::LocationOffsetAt(T::ToEpoch("2050-01-01"), chatham);
+    let chatham_winter, chatham_winter_ok = T::LocationOffsetAt(T::ToEpoch("2050-07-01"), chatham);
+    assert(chatham_summer_ok && chatham_summer == 49500);
+    assert(chatham_winter_ok && chatham_winter == 45900);
+    let april_first_sunday_2050 = april_first_sunday;
+    let chatham_2050_end = april_first_sunday_2050 - 10 * 3600;
+    let september_2050 = T::ToEpoch("2050-09-01");
+    let september_first_sunday = september_2050 + ((7 - T::Weekday(september_2050)) % 7) * 86400;
+    let october_first_2050 = T::ToEpoch("2050-10-01");
+    let september_fifth_sunday = september_first_sunday + 28 * 86400;
+    let september_last_sunday = if september_fifth_sunday < october_first_2050 { september_fifth_sunday } else { september_fifth_sunday - 7 * 86400 };
+    let chatham_2050_start = september_last_sunday - 10 * 3600;
+    let chatham_before_end, chatham_before_end_ok = T::LocationOffsetAt(chatham_2050_end - 1, chatham);
+    let chatham_after_end, chatham_after_end_ok = T::LocationOffsetAt(chatham_2050_end, chatham);
+    let chatham_before_start, chatham_before_start_ok = T::LocationOffsetAt(chatham_2050_start - 1, chatham);
+    let chatham_after_start, chatham_after_start_ok = T::LocationOffsetAt(chatham_2050_start, chatham);
+    assert(chatham_before_end_ok && chatham_before_end == 49500);
+    assert(chatham_after_end_ok && chatham_after_end == 45900);
+    assert(chatham_before_start_ok && chatham_before_start == 45900);
+    assert(chatham_after_start_ok && chatham_after_start == 49500);
+    var fixed_zone = T::Location {};
+    assert(T::LoadLocation("Etc/GMT0", fixed_zone));
+    let fixed_future, fixed_future_ok = T::LocationOffsetAt(T::ToEpoch("2050-07-01"), fixed_zone);
+    assert(fixed_future_ok && fixed_future == 0);
+    test_posix_footer_rule_kinds();
     let empty_local, empty_local_ok = T::UnixAtLocation(T::EMPTY, new_york);
     assert(empty_local_ok && empty_local == T::EMPTY);
     var invalid_location = T::Location {};
@@ -146,4 +205,77 @@ fn main() {
     assert(clock_ns() - random_sleep_start >= 400000000);
 
     print("Gotro Goose T time tests: ok");
+}
+
+fn test_posix_footer_rule_kinds() {
+    var julian_location = T::Location {};
+    let julian_data = test_tzif_v2("STD0DST,J60/2,J300/2");
+    assert(T::ParseLocationData("posix-julian", julian_data, julian_location));
+    let julian_before, julian_before_ok = T::LocationOffsetAt(T::ToEpoch("2052-03-01") + 7199, julian_location);
+    let julian_after, julian_after_ok = T::LocationOffsetAt(T::ToEpoch("2052-03-01") + 7200, julian_location);
+    assert(julian_before_ok && julian_before == 0);
+    assert(julian_after_ok && julian_after == 3600);
+
+    var day_of_year_location = T::Location {};
+    let day_of_year_data = test_tzif_v2("STD0DST,59/2,300/2");
+    assert(T::ParseLocationData("posix-day-of-year", day_of_year_data, day_of_year_location));
+    let day_of_year_before, day_of_year_before_ok = T::LocationOffsetAt(T::ToEpoch("2052-02-29") + 7199, day_of_year_location);
+    let day_of_year_after, day_of_year_after_ok = T::LocationOffsetAt(T::ToEpoch("2052-02-29") + 7200, day_of_year_location);
+    assert(day_of_year_before_ok && day_of_year_before == 0);
+    assert(day_of_year_after_ok && day_of_year_after == 3600);
+
+    var default_rule_location = T::Location {};
+    let default_rule_data = test_tzif_v2("<S>0<D>");
+    assert(T::ParseLocationData("posix-default-rules", default_rule_data, default_rule_location));
+    let default_standard, default_standard_ok = T::LocationOffsetAt(T::ToEpoch("2050-01-01"), default_rule_location);
+    let default_daylight, default_daylight_ok = T::LocationOffsetAt(T::ToEpoch("2050-07-01"), default_rule_location);
+    assert(default_standard_ok && default_standard == 0);
+    assert(default_daylight_ok && default_daylight == 3600);
+
+    var zero_length_daylight_location = T::Location {};
+    let zero_length_daylight_data = test_tzif_v2("STD0DST,M3.2.0/2,M3.2.0/3");
+    assert(T::ParseLocationData("posix-zero-length-daylight", zero_length_daylight_data, zero_length_daylight_location));
+    let zero_length_daylight, zero_length_daylight_ok = T::LocationOffsetAt(T::ToEpoch("2050-07-01"), zero_length_daylight_location);
+    assert(zero_length_daylight_ok && zero_length_daylight == 0);
+
+    var signed_time_location = T::Location {};
+    let signed_time_data = test_tzif_v2("STD0DST,M3.2.0/-2,M11.1.0/26");
+    assert(T::ParseLocationData("posix-signed-times", signed_time_data, signed_time_location));
+    let march_2050 = T::ToEpoch("2050-03-01");
+    let march_first_sunday = march_2050 + ((7 - T::Weekday(march_2050)) % 7) * 86400;
+    let signed_start = march_first_sunday + 7 * 86400 - 2 * 3600;
+    let november_2050 = T::ToEpoch("2050-11-01");
+    let november_first_sunday = november_2050 + ((7 - T::Weekday(november_2050)) % 7) * 86400;
+    let signed_end = november_first_sunday + 25 * 3600;
+    let signed_before_start, signed_before_start_ok = T::LocationOffsetAt(signed_start - 1, signed_time_location);
+    let signed_after_start, signed_after_start_ok = T::LocationOffsetAt(signed_start, signed_time_location);
+    let signed_before_end, signed_before_end_ok = T::LocationOffsetAt(signed_end - 1, signed_time_location);
+    let signed_after_end, signed_after_end_ok = T::LocationOffsetAt(signed_end, signed_time_location);
+    assert(signed_before_start_ok && signed_before_start == 0);
+    assert(signed_after_start_ok && signed_after_start == 3600);
+    assert(signed_before_end_ok && signed_before_end == 3600);
+    assert(signed_after_end_ok && signed_after_end == 0);
+
+    let invalid_footer_data = test_tzif_v2("STD0DST,M13.2.0,M11.1.0");
+    assert(T::ParseLocationData("posix-invalid-fallback", invalid_footer_data, julian_location));
+    assert(!julian_location.FooterValid);
+    let invalid_footer_offset, invalid_footer_ok = T::LocationOffsetAt(T::ToEpoch("2052-07-01"), julian_location);
+    assert(invalid_footer_ok && invalid_footer_offset == 0);
+}
+
+fn test_tzif_v2(footer: const u8[:]) -> u8[>..] {
+    var data: u8[>..] = [];
+    for header in 2 {
+        data.append("TZif2");
+        for _ in 15 { data.push(0); }
+        for count in 6 {
+            for byte in 3 { data.push(0); }
+            data.push(if count == 4 || count == 5 { 1 } else { 0 });
+        }
+        for _ in 7 { data.push(0); }
+    }
+    data.push('\n');
+    data.append(footer);
+    data.push('\n');
+    return data;
 }
