@@ -459,32 +459,48 @@ func emitGooseModelBinder(output *strings.Builder, model *gooseInputModel, model
 			fmt.Fprintf(output, "    out.%s = %s;\n", field.field.Name, field.zero)
 		}
 	}
+	fmt.Fprintf(output, "    return Bind%sPatch(node, out);\n}\n\n", model.typeName)
+	fmt.Fprintf(output, "fn Bind%sPatch(node: json::Node?, out: %s&) -> bool {\n", model.typeName, model.typeName)
+	output.WriteString("    guard node else { return false; }\n")
+	output.WriteString("    match node.val { Obj => {}, Null => { return true; }, _ => { return false; } }\n")
 	for index, field := range model.fields {
 		fmt.Fprintf(output, "    let model_field_%d = W2::StructField { Name: %s, Type: %s, MapKeyType: %s, Tags: %s, Comment: %s, IsArray: %t, IsMap: %t };\n",
 			index, gooseQuote(field.field.Name), gooseQuote(field.field.Type), gooseQuote(field.field.MapKeyType), gooseQuote(field.field.Tags), gooseQuote(field.field.Comment), field.field.IsArray, field.field.IsMap)
 		if field.isModel && field.isArray {
 			modelType := models[field.modelName].typeName
-			fmt.Fprintf(output, "    var valid_%d = true;\n", index)
-			fmt.Fprintf(output, "    let model_ok_%d = W2::RequestModelEachModel(node, model_field_%d) { item_node_%d =>\n", index, index, index)
-			fmt.Fprintf(output, "        var item_%d = %s { .. };\n", index, modelType)
-			fmt.Fprintf(output, "        if !Bind%s(item_node_%d, item_%d) { valid_%d = false; } else { out.%s.push(item_%d); }\n", modelType, index, index, index, field.field.Name, index)
-			output.WriteString("    };\n")
-			fmt.Fprintf(output, "    if W2::RequestModelFieldNode(node, model_field_%d) && !W2::RequestModelFieldIsNull(node, model_field_%d) && (!model_ok_%d || !valid_%d) { out.%s = []; return false; }\n", index, index, index, index, field.field.Name)
+			fmt.Fprintf(output, "    if W2::RequestModelFieldNode(node, model_field_%d) {\n", index)
+			fmt.Fprintf(output, "        out.%s = [];\n", field.field.Name)
+			fmt.Fprintf(output, "        var valid_%d = true;\n", index)
+			fmt.Fprintf(output, "        let model_ok_%d = W2::RequestModelEachModel(node, model_field_%d) { item_node_%d =>\n", index, index, index)
+			fmt.Fprintf(output, "            var item_%d = %s { .. };\n", index, modelType)
+			fmt.Fprintf(output, "            if !Bind%s(item_node_%d, item_%d) { valid_%d = false; } else { out.%s.push(item_%d); }\n", modelType, index, index, index, field.field.Name, index)
+			output.WriteString("        };\n")
+			fmt.Fprintf(output, "        if !model_ok_%d || !valid_%d { out.%s = []; return false; }\n", index, index, field.field.Name)
+			output.WriteString("    }\n")
 			continue
 		}
 		if field.isModel {
-			fmt.Fprintf(output, "    let nested_node_%d = W2::RequestModelFieldNode(node, model_field_%d);\n", index, index)
-			fmt.Fprintf(output, "    if nested_node_%d && !W2::RequestModelFieldIsNull(node, model_field_%d) && !Bind%s(nested_node_%d, out.%s) { return false; }\n", index, index, models[field.modelName].typeName, index, field.field.Name)
+			modelType := models[field.modelName].typeName
+			fmt.Fprintf(output, "    var valid_%d = true;\n", index)
+			fmt.Fprintf(output, "    let nested_ok_%d, _ = W2::RequestModelEachFieldObject(node, model_field_%d) { nested_node_%d =>\n", index, index, index)
+			fmt.Fprintf(output, "        if !Bind%sPatch(nested_node_%d, out.%s) { valid_%d = false; }\n", modelType, index, field.field.Name, index)
+			output.WriteString("    };\n")
+			fmt.Fprintf(output, "    if !nested_ok_%d || !valid_%d { return false; }\n", index, index)
 			continue
 		}
 		if field.isArray || field.isMap {
-			fmt.Fprintf(output, "    let model_ok_%d = W2::RequestModel%s(node, model_field_%d, out.%s);\n", index, field.reader, index, field.field.Name)
-			fmt.Fprintf(output, "    if W2::RequestModelFieldNode(node, model_field_%d) && !W2::RequestModelFieldIsNull(node, model_field_%d) && !model_ok_%d { return false; }\n", index, index, index)
+			fmt.Fprintf(output, "    if W2::RequestModelFieldNode(node, model_field_%d) {\n", index)
+			fmt.Fprintf(output, "        let model_ok_%d = W2::RequestModel%s(node, model_field_%d, out.%s);\n", index, field.reader, index, field.field.Name)
+			fmt.Fprintf(output, "        if !W2::RequestModelFieldIsNull(node, model_field_%d) && !model_ok_%d { return false; }\n", index, index)
+			output.WriteString("    }\n")
 			continue
 		}
-		fmt.Fprintf(output, "    let model_value_%d, model_ok_%d = W2::RequestModel%s(node, model_field_%d);\n", index, index, field.reader, index)
-		fmt.Fprintf(output, "    if W2::RequestModelFieldNode(node, model_field_%d) && !W2::RequestModelFieldIsNull(node, model_field_%d) && !model_ok_%d { return false; }\n", index, index, index)
-		fmt.Fprintf(output, "    out.%s = model_value_%d;\n", field.field.Name, index)
+		fmt.Fprintf(output, "    let model_value_node_%d = W2::RequestModelScalarFieldNode(node, model_field_%d);\n", index, index)
+		fmt.Fprintf(output, "    if model_value_node_%d && !W2::RequestModelFieldIsNull(node, model_field_%d) {\n", index, index)
+		fmt.Fprintf(output, "        let model_value_%d, model_ok_%d = W2::RequestModel%s(node, model_field_%d);\n", index, index, field.reader, index)
+		fmt.Fprintf(output, "        if !model_ok_%d { return false; }\n", index)
+		fmt.Fprintf(output, "        out.%s = model_value_%d;\n", field.field.Name, index)
+		output.WriteString("    }\n")
 	}
 	output.WriteString("    return true;\n}\n\n")
 }
@@ -599,10 +615,12 @@ func gooseInputBindingsSource(routes *RoutesArgs, methods []string, importPath, 
 				output.WriteString("    };\n")
 				fmt.Fprintf(&output, "    if W2::RequestFieldPresent(req, %s, field_%d) && (!ok_%d || !valid_%d) { out.%s = []; return false; }\n", inputStorage, index, index, index, field.field.Name)
 			} else if field.isModel {
-				fmt.Fprintf(&output, "    let nested_node_%d = W2::RequestFieldJsonNode(%s, field_%d);\n", index, inputStorage, index)
 				fmt.Fprintf(&output, "    if W2::RequestFieldPresent(req, %s, field_%d) {\n", inputStorage, index)
-				fmt.Fprintf(&output, "        guard nested_node_%d else { return false; }\n", index)
-				fmt.Fprintf(&output, "        if !Bind%s(nested_node_%d, out.%s) { return false; }\n", modelCache[field.modelName].typeName, index, field.field.Name)
+				fmt.Fprintf(&output, "        var valid_%d = true;\n", index)
+				fmt.Fprintf(&output, "        let nested_ok_%d, nested_present_%d = W2::RequestFieldEachFieldObject(%s, field_%d) { nested_node_%d =>\n", index, index, inputStorage, index, index)
+				fmt.Fprintf(&output, "            if !Bind%sPatch(nested_node_%d, out.%s) { valid_%d = false; }\n", modelCache[field.modelName].typeName, index, field.field.Name, index)
+				output.WriteString("        };\n")
+				fmt.Fprintf(&output, "        if !nested_ok_%d || !nested_present_%d || !valid_%d { return false; }\n", index, index, index)
 				output.WriteString("    }\n")
 			} else if field.isArray {
 				if field.field.Type == "string" {

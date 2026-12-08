@@ -20,10 +20,19 @@ fn BindEchoGooseModel_rqAuth_Location(node: json::Node?, out: EchoGooseModel_rqA
     guard node else { return false; }
     match node.val { Obj => {}, Null => { return true; }, _ => { return false; } }
     out.City = "";
+    return BindEchoGooseModel_rqAuth_LocationPatch(node, out);
+}
+
+fn BindEchoGooseModel_rqAuth_LocationPatch(node: json::Node?, out: EchoGooseModel_rqAuth_Location&) -> bool {
+    guard node else { return false; }
+    match node.val { Obj => {}, Null => { return true; }, _ => { return false; } }
     let model_field_0 = W2::StructField { Name: "City", Type: "string", MapKeyType: "", Tags: "json:\"city\"", Comment: "", IsArray: false, IsMap: false };
-    let model_value_0, model_ok_0 = W2::RequestModelStringView(node, model_field_0);
-    if W2::RequestModelFieldNode(node, model_field_0) && !W2::RequestModelFieldIsNull(node, model_field_0) && !model_ok_0 { return false; }
-    out.City = model_value_0;
+    let model_value_node_0 = W2::RequestModelScalarFieldNode(node, model_field_0);
+    if model_value_node_0 && !W2::RequestModelFieldIsNull(node, model_field_0) {
+        let model_value_0, model_ok_0 = W2::RequestModelStringView(node, model_field_0);
+        if !model_ok_0 { return false; }
+        out.City = model_value_0;
+    }
     return true;
 }
 
@@ -133,17 +142,32 @@ fn BindEchoGooseModel_rqAuth_User(node: json::Node?, out: EchoGooseModel_rqAuth_
     out.Name = "";
     out.Age = 0;
     out.Location = EchoGooseModel_rqAuth_Location { .. };
+    return BindEchoGooseModel_rqAuth_UserPatch(node, out);
+}
+
+fn BindEchoGooseModel_rqAuth_UserPatch(node: json::Node?, out: EchoGooseModel_rqAuth_User&) -> bool {
+    guard node else { return false; }
+    match node.val { Obj => {}, Null => { return true; }, _ => { return false; } }
     let model_field_0 = W2::StructField { Name: "Name", Type: "string", MapKeyType: "", Tags: "json:\"name\"", Comment: "", IsArray: false, IsMap: false };
-    let model_value_0, model_ok_0 = W2::RequestModelStringView(node, model_field_0);
-    if W2::RequestModelFieldNode(node, model_field_0) && !W2::RequestModelFieldIsNull(node, model_field_0) && !model_ok_0 { return false; }
-    out.Name = model_value_0;
+    let model_value_node_0 = W2::RequestModelScalarFieldNode(node, model_field_0);
+    if model_value_node_0 && !W2::RequestModelFieldIsNull(node, model_field_0) {
+        let model_value_0, model_ok_0 = W2::RequestModelStringView(node, model_field_0);
+        if !model_ok_0 { return false; }
+        out.Name = model_value_0;
+    }
     let model_field_1 = W2::StructField { Name: "Age", Type: "int64", MapKeyType: "", Tags: "json:\"age\"", Comment: "", IsArray: false, IsMap: false };
-    let model_value_1, model_ok_1 = W2::RequestModelInt(node, model_field_1);
-    if W2::RequestModelFieldNode(node, model_field_1) && !W2::RequestModelFieldIsNull(node, model_field_1) && !model_ok_1 { return false; }
-    out.Age = model_value_1;
+    let model_value_node_1 = W2::RequestModelScalarFieldNode(node, model_field_1);
+    if model_value_node_1 && !W2::RequestModelFieldIsNull(node, model_field_1) {
+        let model_value_1, model_ok_1 = W2::RequestModelInt(node, model_field_1);
+        if !model_ok_1 { return false; }
+        out.Age = model_value_1;
+    }
     let model_field_2 = W2::StructField { Name: "Location", Type: "rqAuth.Location", MapKeyType: "", Tags: "json:\"location\"", Comment: "", IsArray: false, IsMap: false };
-    let nested_node_2 = W2::RequestModelFieldNode(node, model_field_2);
-    if nested_node_2 && !W2::RequestModelFieldIsNull(node, model_field_2) && !BindEchoGooseModel_rqAuth_Location(nested_node_2, out.Location) { return false; }
+    var valid_2 = true;
+    let nested_ok_2, _ = W2::RequestModelEachFieldObject(node, model_field_2) { nested_node_2 =>
+        if !BindEchoGooseModel_rqAuth_LocationPatch(nested_node_2, out.Location) { valid_2 = false; }
+    };
+    if !nested_ok_2 || !valid_2 { return false; }
     return true;
 }
 
@@ -247,9 +271,11 @@ fn BindEchoInput(req: const http::Request&, body: const u8[:], out: EchoGooseInp
 
     let field_9 = W2::StructField { Name: "Profile", Type: "rqAuth.User", MapKeyType: "", Tags: "json:\"profile\"", Comment: "", IsArray: false, IsMap: false };
     if W2::RequestFieldPresent(req, storage, field_9) {
-        let nested_node_9 = W2::RequestFieldJsonNode(storage, field_9);
-        guard nested_node_9 else { return false; }
-        if !BindEchoGooseModel_rqAuth_User(nested_node_9, out.Profile) { return false; }
+        var valid_9 = true;
+        let nested_ok_9, nested_present_9 = W2::RequestFieldEachFieldObject(storage, field_9) { nested_node_9 =>
+            if !BindEchoGooseModel_rqAuth_UserPatch(nested_node_9, out.Profile) { valid_9 = false; }
+        };
+        if !nested_ok_9 || !nested_present_9 || !valid_9 { return false; }
     }
 
     let field_10 = W2::StructField { Name: "Profiles", Type: "rqAuth.User", MapKeyType: "", Tags: "json:\"profiles\"", Comment: "", IsArray: true, IsMap: false };
@@ -374,6 +400,13 @@ fn main() {
     assert(float32_score && float32_score == 1.25 && empty_float32 && empty_float32 == 0.0);
     assert(input.Identifiers.Values.len == 3 && input.Identifiers.Values[0] == 4 && input.Identifiers.Values[1] == 65535 && input.Identifiers.Values[2] == 0);
     assert(input.Profiles[1].Location.City.len == 0);
+
+    var duplicate_profile_storage = W2::ParsedRequestInput { .. };
+    assert(BindEchoInput(request, "{\"profile\":{\"name\":\"Ada\",\"age\":31,\"location\":{\"city\":\"Bali\"}},\"profile\":{\"age\":32,\"location\":{\"city\":\"Jakarta\"}}}", input, duplicate_profile_storage));
+    assert(input.Profile.Name == "Ada" && input.Profile.Age == 32 && input.Profile.Location.City == "Jakarta");
+    var duplicate_null_profile_storage = W2::ParsedRequestInput { .. };
+    assert(BindEchoInput(request, "{\"profile\":{\"age\":33},\"profile\":{\"age\":null}}", input, duplicate_null_profile_storage));
+    assert(input.Profile.Age == 33);
 
     let null_override_request, null_override_status = http::parse("POST /api/echo/7/from-path?slug=from-query&count=12&enabled=true HTTP/1.1\r\nHost: example.test\r\nContent-Type: application/json\r\n\r\n");
     assert(null_override_status == 200);

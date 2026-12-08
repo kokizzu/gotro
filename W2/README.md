@@ -70,6 +70,9 @@ string views; string arrays own their packed values, and numeric and boolean
 arrays are copied into the output root. Known nested Go models with supported
 scalar and collection fields are generated as typed Goose structs and bind
 recursively; nested strings borrow from the parsed request storage too.
+Repeated nested struct objects merge in source order. Null scalar and nested
+struct values leave previously decoded fields intact, matching Go's JSON
+decoder.
 Top-level slices of known Go models bind from JSON arrays; null slices become
 empty and null elements become zero-valued models. Nested model types can
 contain one resizable field path, which the generator places last. Arrays

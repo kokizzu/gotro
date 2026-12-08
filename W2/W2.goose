@@ -1047,6 +1047,37 @@ fn RequestModelEachObject<F: fn(json::Node)>(parent: json::Node?, field: StructF
     return request_each_object(RequestModelFieldNode(parent, field)) { item => F(item); };
 }
 
+// request_each_object_field validates and visits every non-null object member
+// whose name matches a struct field. This preserves encoding/json's merge
+// behavior for repeated struct-valued keys.
+fn request_each_object_field<F: fn(json::Node)>(parent: json::Node?, name: const u8[:]) -> bool, bool {
+    guard parent else { return false, false; }
+    match parent.val { Obj => {}, _ => { return false, false; } }
+    var valid = true;
+    var found = false;
+    json::each(parent) { item =>
+        if request_json_key_matches(item.key, name) {
+            found = true;
+            match item.val { Null => {}, Obj => {}, _ => { valid = false; } }
+        }
+    };
+    if !valid { return false, found; }
+    json::each(parent) { item =>
+        if request_json_key_matches(item.key, name) {
+            match item.val { Obj => { F(item); }, _ => {} }
+        }
+    };
+    return true, found;
+}
+
+// RequestModelEachFieldObject visits each object value for a repeated nested
+// struct field, in source order. Null values are no-ops.
+fn RequestModelEachFieldObject<F: fn(json::Node)>(parent: json::Node?, field: StructField) -> bool, bool {
+    let name, found = field_input_name(field, "json");
+    if !found { return true, false; }
+    return request_each_object_field(parent, name) { item => F(item); };
+}
+
 // RequestModelEachModel visits nested arrays of Go-style model values.
 // Null slices are empty and null elements are passed through for zero-value binding.
 fn RequestModelEachModel<F: fn(json::Node)>(parent: json::Node?, field: StructField) -> bool {
@@ -1698,6 +1729,16 @@ fn RequestFieldEachObject<F: fn(json::Node)>(input: ParsedRequestInput&, field: 
 // Null slices are empty and null elements are passed through for zero-value binding.
 fn RequestFieldEachModel<F: fn(json::Node)>(input: ParsedRequestInput&, field: StructField) -> bool {
     return request_each_model(RequestFieldJsonNode(input, field)) { item => F(item); };
+}
+
+// RequestFieldEachFieldObject visits each repeated nested struct object in
+// the request body, in source order. Null values are no-ops.
+fn RequestFieldEachFieldObject<F: fn(json::Node)>(input: ParsedRequestInput&, field: StructField) -> bool, bool {
+    if !input.json_body { return true, false; }
+    if !input.json_valid || input.json_nodes.len == 0 { return false, false; }
+    let name, found = field_input_name(field, "json");
+    if !found { return true, false; }
+    return request_each_object_field(input.json_nodes[0], name) { item => F(item); };
 }
 
 fn RequestInputString(req: const http::Request&, body: const u8[:], name: const u8[:]) -> u8[>..] {
