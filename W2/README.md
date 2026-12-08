@@ -222,11 +222,15 @@ The Go AST bridge generates recursive binders for known nested models whose
 fields use supported scalar and collection types, and binds top-level slices
 of known models from JSON arrays. A nested type can have one resizable field
 path, emitted last; model arrays require fixed-size element models. Null model
-slices become empty and null members become zero-valued models. Unsupported
-collection shapes fail generation. Pure Goose handlers still assign fields
-themselves because Goose has no Go-style runtime reflection. The caller supplies
-the transport peer address, decides which proxies are trusted, and passes any
-tracing context.
+slices become empty and null members become zero-valued models. When a model
+with resizable fields must be processed as an array, use `RequestFieldEachModel`
+or `RequestModelEachModel`, bind each callback item into a local model, and
+consume it before returning; the helper validates the complete array before
+visiting any items. This streams the values without storing dynamic models in a
+Goose array. Unsupported collection shapes fail generation. Pure Goose handlers
+still assign fields themselves because Goose has no Go-style runtime reflection.
+The caller supplies the transport peer address, decides which proxies are
+trusted, and passes any tracing context.
 `RequestHost` returns Fiber's hostname, including its first forwarded-host
 value when present.
 

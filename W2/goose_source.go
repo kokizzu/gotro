@@ -346,7 +346,7 @@ func resolveGooseInputModel(method, modelName string, models *ModelArgs, cache m
 			}
 			if child.isResizable {
 				delete(visiting, modelName)
-				return nil, fmt.Errorf("nested model %s field %s has resizable array elements; Goose arrays require fixed-size model elements", modelName, field.Name)
+				return nil, fmt.Errorf("nested model %s field %s has resizable array elements; Goose arrays require fixed-size model elements, so use W2::RequestModelEachModel to bind items one at a time", modelName, field.Name)
 			}
 			parsedField = gooseInputField{
 				field:        field,
@@ -412,7 +412,7 @@ func resolveGooseInputField(method string, field StructField, models *ModelArgs,
 		model, err := resolveGooseInputModel(method, field.Type, models, cache, visiting, order)
 		if err == nil {
 			if model.isResizable {
-				return gooseInputField{}, fmt.Errorf("field %s (%s) contains resizable fields; Goose arrays require fixed-size model elements", field.Name, field.Type)
+				return gooseInputField{}, fmt.Errorf("field %s (%s) contains resizable fields; Goose arrays require fixed-size model elements, so use W2::RequestFieldEachModel to bind items one at a time", field.Name, field.Type)
 			}
 			return gooseInputField{
 				field:        field,

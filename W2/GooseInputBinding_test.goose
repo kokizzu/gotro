@@ -490,6 +490,47 @@ fn main() {
     assert(input.Identifiers.Values.len == 3 && input.Identifiers.Values[0] == 4 && input.Identifiers.Values[1] == 65535 && input.Identifiers.Values[2] == 0);
     assert(input.Profiles[1].Location.City.len == 0);
 
+    let streamed_models_request, streamed_models_status = http::parse("POST /api/echo/7/from-path HTTP/1.1\r\nHost: example.test\r\nContent-Type: application/json\r\n\r\n");
+    assert(streamed_models_status == 200);
+    var streamed_models_input = EchoGooseInput { .. };
+    var streamed_models_storage = W2::ParsedRequestInput { .. };
+    assert(BindEchoInput(
+        streamed_models_request,
+        "{\"items\":[{\"tags\":[\"red\",\"blue\"]},{\"tags\":[]},null]}",
+        streamed_models_input, streamed_models_storage,
+    ));
+    let streamed_models_field = W2::StructField {
+        Name:    "Items", Type: "rqAuth.Labels", MapKeyType: "", Tags: "json:\"items\"",
+        Comment: "", IsArray: true, IsMap: false,
+    };
+    var streamed_model_count = 0;
+    var streamed_models_valid = true;
+    let streamed_models_ok = W2::RequestFieldEachModel(streamed_models_storage, streamed_models_field) { item_node =>
+        var item = EchoGooseModel_rqAuth_Labels { .. };
+        if !BindEchoGooseModel_rqAuth_Labels(item_node, item) {
+            streamed_models_valid = false;
+        } else if streamed_model_count == 0 {
+            if item.Tags.len != 2 || item.Tags[0] != "red" || item.Tags[1] != "blue" { streamed_models_valid = false; }
+        } else if streamed_model_count == 1 {
+            if item.Tags.len != 0 { streamed_models_valid = false; }
+        } else if item.Tags.len != 0 {
+            streamed_models_valid = false;
+        }
+        streamed_model_count++;
+    };
+    assert(streamed_models_ok && streamed_models_valid && streamed_model_count == 3);
+
+    var invalid_streamed_models_storage = W2::ParsedRequestInput { .. };
+    assert(BindEchoInput(
+        streamed_models_request, "{\"items\":[{\"tags\":[\"valid\"]},7]}",
+        streamed_models_input, invalid_streamed_models_storage,
+    ));
+    var invalid_streamed_model_visits = 0;
+    let invalid_streamed_models_ok = W2::RequestFieldEachModel(invalid_streamed_models_storage, streamed_models_field) { _ =>
+        invalid_streamed_model_visits++;
+    };
+    assert(!invalid_streamed_models_ok && invalid_streamed_model_visits == 0);
+
     var duplicate_profile_storage = W2::ParsedRequestInput { .. };
     assert(BindEchoInput(request, "{\"profile\":{\"name\":\"Ada\",\"age\":31,\"location\":{\"city\":\"Bali\"}},\"profile\":{\"age\":32,\"location\":{\"city\":\"Jakarta\"}}}", input, duplicate_profile_storage));
     assert(input.Profile.Name == "Ada" && input.Profile.Age == 32 && input.Profile.Location.City == "Jakarta");
