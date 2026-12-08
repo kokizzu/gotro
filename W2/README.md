@@ -95,9 +95,10 @@ query, then JSON/form body, then cookie), `RequestUserAgent`, `RequestHeader`,
 `RequestURL`, `RequestIsAjax`, and `RequestFirstPath`. `RequestURL` keeps the
 raw request-target, including its query and percent-encoding. `RequestProto`
 accepts the connection's TLS state explicitly because the parsed `goose-http`
-request does not retain it; it also honors the legacy exact
-`X-Forwarded-Proto: https` check. `RequestHostURL` combines that scheme with
-the request authority.
+request does not retain it; it also supports Fiber's `X-Forwarded-Proto`,
+`X-Forwarded-Protocol`, `X-Forwarded-Ssl`, and `X-Url-Scheme` headers.
+`RequestHost` uses the first `X-Forwarded-Host` value when present, and
+`RequestHostURL` combines that host with the selected scheme.
 `RequestQuery` returns a decoded string; `RequestQueryInt` and
 `RequestQueryFloat` provide the legacy query-only numeric conversions.
 `RequestId` preserves an inbound `X-Request-ID` or generates an `r-`-prefixed
@@ -192,8 +193,8 @@ collection shapes fail generation. Pure Goose handlers still assign fields
 themselves because Goose has no Go-style runtime reflection. The caller supplies
 the transport peer address, decides which proxies are trusted, and passes any
 tracing context.
-`RequestHost` returns the HTTP authority, not Fiber's protocol-prefixed
-hostname.
+`RequestHost` returns Fiber's hostname, including its first forwarded-host
+value when present.
 
 `ResponseCommon` supplies `HasError`, `SetError`, and `SetRedirect` (302 by
 default, matching Fiber's current W2 example; callers can request 303). It also

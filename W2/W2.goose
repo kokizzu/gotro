@@ -1592,9 +1592,14 @@ fn SaveUploadedFile(file: const UploadedFile&, path: const u8[:]) -> bool {
     return L::CreateFile(path, file.Content);
 }
 
-// RequestHost returns the authority used by goose-http: Host for origin-form
-// requests, or the authority from an absolute-form target.
+// RequestHost matches Fiber's Hostname: the first X-Forwarded-Host value when
+// present, otherwise the authority used by goose-http.
 fn RequestHost(req: const http::Request&) -> u8[>..] {
+    let forwarded_host, has_forwarded_host = RequestHeader(req, "x-forwarded-host");
+    if has_forwarded_host && forwarded_host.len > 0 {
+        let comma = find(forwarded_host, ",");
+        return str(if comma < 0 { forwarded_host } else { forwarded_host[..comma] });
+    }
     return str(http::authority(req));
 }
 
@@ -1604,11 +1609,26 @@ fn RequestURL(req: const http::Request&) -> u8[>..] {
     return str(req.target);
 }
 
-// RequestProto matches W.Context.Proto. The caller supplies transport TLS
-// state because goose-http's parsed request does not carry it.
+// RequestProto matches Fiber's default proxy-scheme headers. The caller
+// supplies transport TLS state because goose-http requests do not retain it.
 fn RequestProto(req: const http::Request&, transport_tls: bool) -> u8[>..] {
+    if transport_tls { return "https://"; }
     let forwarded_proto, has_forwarded_proto = RequestHeader(req, "x-forwarded-proto");
-    if transport_tls || (has_forwarded_proto && forwarded_proto == "https") { return "https://"; }
+    if has_forwarded_proto {
+        let comma = find(forwarded_proto, ",");
+        let scheme = if comma < 0 { forwarded_proto } else { forwarded_proto[..comma] };
+        return str(scheme, "://");
+    }
+    let forwarded_protocol, has_forwarded_protocol = RequestHeader(req, "x-forwarded-protocol");
+    if has_forwarded_protocol {
+        let comma = find(forwarded_protocol, ",");
+        let scheme = if comma < 0 { forwarded_protocol } else { forwarded_protocol[..comma] };
+        return str(scheme, "://");
+    }
+    let forwarded_ssl, has_forwarded_ssl = RequestHeader(req, "x-forwarded-ssl");
+    if has_forwarded_ssl && forwarded_ssl == "on" { return "https://"; }
+    let url_scheme, has_url_scheme = RequestHeader(req, "x-url-scheme");
+    if has_url_scheme { return str(url_scheme, "://"); }
     return "http://";
 }
 
