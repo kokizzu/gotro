@@ -1501,6 +1501,26 @@ fn main() {
     );
     assert(string_array_request_ok && find(string_array_request, "'[\\'alpha\\', \\'beta\\']'") >= 0);
     assert(find(string_array_request, "'map(\\'first\\', \\'one\\')'") >= 0);
+    var first_map_array: u64[>..] = [0, 18446744073709551615];
+    var empty_map_array: u64[>..] = [];
+    var uint64_array_map_entries: Native::ClickHouseNativeU64ArrayEntry[>..] = [
+        Native::ClickHouseNativeU64ArrayEntry { key: "ids", value: first_map_array },
+        Native::ClickHouseNativeU64ArrayEntry { key: "empty", value: empty_map_array },
+    ];
+    let uint64_array_map_parameter = Native::ClickHouseNativeParameterUInt64ArrayMap(
+        "mapping", uint64_array_map_entries,
+    );
+    let uint64_array_map_text, uint64_array_map_ok =
+        Native::clickhouse_native_parameter_text(uint64_array_map_parameter);
+    assert(uint64_array_map_ok && uint64_array_map_text == "map('ids', [0, 18446744073709551615], 'empty', [])");
+    var uint64_array_map_parameters: Native::ClickHouseNativeParameter[>..] = [
+        uint64_array_map_parameter,
+    ];
+    let uint64_array_map_request, uint64_array_map_request_ok = Native::ClickHouseNativeQueryRequestWithOptions(
+        "SELECT {mapping:Map(String,Array(UInt64))}", 54460, no_settings, uint64_array_map_parameters,
+    );
+    assert(uint64_array_map_request_ok);
+    assert(find(uint64_array_map_request, "'map(\\'ids\\', [0, 18446744073709551615], \\'empty\\', [])'") >= 0);
     var nullable_string_map_parameters: Native::ClickHouseNativeParameter[>..] = [
         nullable_string_map_parameter,
     ];

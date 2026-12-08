@@ -82,13 +82,16 @@ Decimal precision and scale. Other arrays support signed and unsigned
 integers from 8 through 64 bits, `Bool`, `Float32`, `Float64`, `String`, and UTC
 `DateTime`/`DateTime64`. Maps support `String`, signed and unsigned integers
 from 8 through 64 bits, `Bool`, `Float32`, `Float64`, `Date`, `Date32`,
-`UUID`, and UTC `DateTime`/`DateTime64` values. UUID map entries take exactly
-16 canonical/network-order bytes and serialize as `toUUID('...')`; nullable
-entries use the SQL `NULL` literal. Date maps validate `YYYY-MM-DD`
-text against ClickHouse's `Date` and `Date32` ranges. All supported map value
-types can also be nullable: set the entry's `is_null` flag and use a
-`Map(String, Nullable(T))` placeholder. Map values use ClickHouse expressions
-matching clickhouse-go's native field-dump convention.
+`UUID`, and UTC `DateTime`/`DateTime64` scalar values. A separate typed
+constructor supports `Map(String, Array(UInt64))`; its array values are
+non-null. UUID map entries take exactly 16 canonical/network-order bytes and
+serialize as `toUUID('...')`; nullable scalar entries use the SQL `NULL`
+literal. Date maps validate `YYYY-MM-DD` text against ClickHouse's `Date` and
+`Date32` ranges. Supported scalar map value types can be nullable: set the
+entry's `is_null` flag and use a `Map(String, Nullable(T))` placeholder. Map
+values use ClickHouse expressions matching clickhouse-go's native field-dump
+convention. Goose's parameter API uses explicit typed constructors; it does
+not yet accept Go's arbitrary reflection-backed nested parameter values.
 
 Native inserts accept columnar signed and unsigned integers from 8 through 64
 bits, `Float32`, `Float64`, `Date`, `Date32`, `DateTime`, `DateTime64`, `UUID`,

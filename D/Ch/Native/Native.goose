@@ -149,6 +149,7 @@ const ClickHouseNativeParameterKindNullableMap:      u8                         
 const ClickHouseNativeParameterKindDateMap:          u8                                  = 37;
 const ClickHouseNativeParameterKindDate32Map:        u8                                  = 38;
 const ClickHouseNativeParameterKindUUIDMap:          u8                                  = 39;
+const ClickHouseNativeParameterKindU64ArrayMap:      u8                                  = 40;
 const ClickHouseNativeEmptyInt64Values:              i64[0]                              = [];
 const ClickHouseNativeEmptyInt64ArrayValues:         const i64[:][0]                     = [];
 const ClickHouseNativeEmptyUInt64ArrayValues:        const u64[:][0]                     = [];
@@ -176,6 +177,7 @@ const ClickHouseNativeEmptyStringArrayValues:        const u8[:][:][0]          
 const ClickHouseNativeEmptyDecimalValues:            const u8[:][0]                      = [];
 const ClickHouseNativeEmptyInt64MapEntries:          ClickHouseNativeInt64MapEntry[0]    = [];
 const ClickHouseNativeEmptyUInt64MapEntries:         ClickHouseNativeUInt64MapEntry[0]   = [];
+const ClickHouseNativeEmptyU64ArrayMapEntries:       ClickHouseNativeU64ArrayEntry[0]    = [];
 const ClickHouseNativeEmptyBoolMapEntries:           ClickHouseNativeBoolMapEntry[0]     = [];
 const ClickHouseNativeEmptyFloat64MapEntries:        ClickHouseNativeFloat64MapEntry[0]  = [];
 const ClickHouseNativeEmptyInt32MapEntries:          ClickHouseNativeInt32MapEntry[0]    = [];
@@ -228,6 +230,12 @@ struct ClickHouseNativeUInt64MapEntry {
     key:     const u8[:],
     value:   u64,
     is_null: bool = false,
+}
+
+// UInt64 array map values are borrowed until the query request is encoded.
+struct ClickHouseNativeU64ArrayEntry {
+    key:   const u8[:],
+    value: const u64[:],
 }
 
 struct ClickHouseNativeBoolMapEntry {
@@ -336,6 +344,7 @@ struct ClickHouseNativeParameter {
     const map_entries:          const ClickHouseNativeMapEntry[:]         = ClickHouseNativeEmptyMapEntries,
     const int64_map_entries:    const ClickHouseNativeInt64MapEntry[:]    = ClickHouseNativeEmptyInt64MapEntries,
     const uint64_map_entries:   const ClickHouseNativeUInt64MapEntry[:]   = ClickHouseNativeEmptyUInt64MapEntries,
+    const u64_array_maps:       const ClickHouseNativeU64ArrayEntry[:]    = ClickHouseNativeEmptyU64ArrayMapEntries,
     const bool_map_entries:     const ClickHouseNativeBoolMapEntry[:]     = ClickHouseNativeEmptyBoolMapEntries,
     const float64_map_entries:  const ClickHouseNativeFloat64MapEntry[:]  = ClickHouseNativeEmptyFloat64MapEntries,
     const int32_map_entries:    const ClickHouseNativeInt32MapEntry[:]    = ClickHouseNativeEmptyInt32MapEntries,
@@ -585,6 +594,18 @@ fn ClickHouseNativeParameterUInt64Map(
         key:                key,
         kind:               ClickHouseNativeParameterKindUInt64Map,
         uint64_map_entries: entries,
+    };
+}
+
+// ClickHouseNativeParameterUInt64ArrayMap formats Map(String, Array(UInt64)).
+// The keys and arrays are borrowed until request encoding completes.
+fn ClickHouseNativeParameterUInt64ArrayMap(
+    key: const u8[:], entries: const ClickHouseNativeU64ArrayEntry[:],
+) -> ClickHouseNativeParameter {
+    return ClickHouseNativeParameter {
+        key:            key,
+        kind:           ClickHouseNativeParameterKindU64ArrayMap,
+        u64_array_maps: entries,
     };
 }
 
@@ -1246,6 +1267,21 @@ fn clickhouse_native_parameter_text(parameter: ClickHouseNativeParameter) -> u8[
             output.append(", ");
             if entry.is_null { output.append("NULL"); }
             else { output.append(clickhouse_native_float32_text(entry.value)); }
+        }
+        output.push(')');
+    } else if parameter.kind == ClickHouseNativeParameterKindU64ArrayMap {
+        output.append("map(");
+        for index in parameter.u64_array_maps.len {
+            if index > 0 { output.append(", "); }
+            let entry = parameter.u64_array_maps[index];
+            clickhouse_native_append_parameter_string(output, entry.key);
+            output.append(", ");
+            output.push('[');
+            for value_index in entry.value.len {
+                if value_index > 0 { output.append(", "); }
+                format_uint(output, entry.value[value_index]);
+            }
+            output.push(']');
         }
         output.push(')');
     } else if parameter.kind == ClickHouseNativeParameterKindBoolMap {
