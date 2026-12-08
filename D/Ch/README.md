@@ -93,7 +93,8 @@ bits, `Float32`, `Float64`, `Date`, `Date32`, `DateTime`, `DateTime64`, `UUID`,
 `IPv4`, `IPv6`, `FixedString(N)`, `Decimal(P, S)`, `Array(Int32)`,
 `Array(UInt32)`, `Array(Int64)`, `Array(String)`, `Array(UInt64)`,
 `Array(Int8)`, `Array(UInt8)`, `Array(Int16)`, `Array(UInt16)`, `Array(Bool)`,
-`Array(Float32)`, `Array(Float64)`, `Bool`, and `String` through
+`Array(Float32)`, `Array(Float64)`, `Array(Date)`, `Array(Date32)`,
+`Array(DateTime)`, `Array(DateTime64(scale))`, `Bool`, and `String` through
 the corresponding
 `ClickHouseNativeInsert*Column` constructors. Date values are unsigned or signed
 day counts since the Unix epoch;
@@ -116,7 +117,10 @@ string values; an empty string remains distinct from an empty array.
 `Array(Bool)` accepts ragged rows, including empty arrays, and uses cumulative
 64-bit offsets followed by one byte per boolean value.
 `Array(Float32)` and `Array(Float64)` use cumulative 64-bit offsets followed by
-IEEE little-endian values.
+IEEE little-endian values. Date and DateTime arrays use the same epoch units as
+their scalar constructors; DateTime64 arrays require a scale from 0 through 9.
+All four date/time array forms support ragged rows, including empty arrays, and
+use cumulative 64-bit offsets followed by little-endian element values.
 `ClickHouseNativeInsert` sends a batch using the native ClientQuery and
 ClientData sequence, checks the server's zero-row sample schema against the
 provided column names and types, sends the row block and terminator, then reads

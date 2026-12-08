@@ -333,6 +333,65 @@ fn main() {
         0, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF, 9, 0, 0, 0,
     ];
     assert(uint32_array_ok && uint32_array_block == expected_uint32_array_block);
+    var first_date_array:   u16[>..]          = [0, 20000];
+    var empty_date_array:   u16[>..]          = [];
+    var last_date_array:    u16[>..]          = [42];
+    var insert_date_arrays: const u16[:][>..] = [first_date_array, empty_date_array, last_date_array];
+    var date_array_column = Native::ClickHouseNativeInsertArrayDateColumn("dates", insert_date_arrays);
+    var date_array_columns: Native::ClickHouseNativeInputColumn[1] = [date_array_column];
+    let date_array_block, date_array_ok = Native::ClickHouseNativeInputBlock(54460, date_array_columns);
+    const expected_date_array_payload: u8[30] = [
+        2, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0x20, 0x4E, 0x2A, 0,
+    ];
+    assert(date_array_ok && Native::clickhouse_native_insert_column_type(date_array_column) == "Array(Date)");
+    assert(date_array_block[date_array_block.len - expected_date_array_payload.len..] == expected_date_array_payload);
+    var first_date32_array:   i32[>..]          = [-1, 20000];
+    var empty_date32_array:   i32[>..]          = [];
+    var last_date32_array:    i32[>..]          = [42];
+    var insert_date32_arrays: const i32[:][>..] = [first_date32_array, empty_date32_array, last_date32_array];
+    var date32_array_column = Native::ClickHouseNativeInsertArrayDate32Column("date32s", insert_date32_arrays);
+    var date32_array_columns: Native::ClickHouseNativeInputColumn[1] = [date32_array_column];
+    let date32_array_block, date32_array_ok = Native::ClickHouseNativeInputBlock(54460, date32_array_columns);
+    const expected_date32_array_payload: u8[36] = [
+        2, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0,
+        0xFF, 0xFF, 0xFF, 0xFF, 0x20, 0x4E, 0, 0, 42, 0, 0, 0,
+    ];
+    assert(date32_array_ok && Native::clickhouse_native_insert_column_type(date32_array_column) == "Array(Date32)");
+    assert(date32_array_block[date32_array_block.len - expected_date32_array_payload.len..] == expected_date32_array_payload);
+    var first_datetime_array:   u32[>..]          = [0, 1700000000];
+    var empty_datetime_array:   u32[>..]          = [];
+    var last_datetime_array:    u32[>..]          = [42];
+    var insert_datetime_arrays: const u32[:][>..] = [first_datetime_array, empty_datetime_array, last_datetime_array];
+    var datetime_array_column = Native::ClickHouseNativeInsertArrayDateTimeColumn("times", insert_datetime_arrays);
+    var datetime_array_columns: Native::ClickHouseNativeInputColumn[1] = [datetime_array_column];
+    let datetime_array_block, datetime_array_ok = Native::ClickHouseNativeInputBlock(54460, datetime_array_columns);
+    const expected_datetime_array_payload: u8[36] = [
+        2, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0xF1, 0x53, 0x65, 42, 0, 0, 0,
+    ];
+    assert(datetime_array_ok && Native::clickhouse_native_insert_column_type(datetime_array_column) == "Array(DateTime)");
+    assert(datetime_array_block[datetime_array_block.len - expected_datetime_array_payload.len..] == expected_datetime_array_payload);
+    var first_datetime64_array:   i64[>..]          = [123456789, -1];
+    var empty_datetime64_array:   i64[>..]          = [];
+    var last_datetime64_array:    i64[>..]          = [42];
+    var insert_datetime64_arrays: const i64[:][>..] = [first_datetime64_array, empty_datetime64_array, last_datetime64_array];
+    var datetime64_array_column = Native::ClickHouseNativeInsertArrayDateTime64Column("ticks", insert_datetime64_arrays, 3);
+    var datetime64_array_columns: Native::ClickHouseNativeInputColumn[1] = [datetime64_array_column];
+    let datetime64_array_block, datetime64_array_ok = Native::ClickHouseNativeInputBlock(54460, datetime64_array_columns);
+    const expected_datetime64_array_payload: u8[48] = [
+        2, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0,
+        0x15, 0xCD, 0x5B, 0x07, 0, 0, 0, 0,
+        0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+        42, 0, 0, 0, 0, 0, 0, 0,
+    ];
+    assert(datetime64_array_ok && Native::clickhouse_native_insert_column_type(datetime64_array_column) == "Array(DateTime64(3))");
+    assert(datetime64_array_block[datetime64_array_block.len - expected_datetime64_array_payload.len..] == expected_datetime64_array_payload);
+    var invalid_datetime64_array_columns: Native::ClickHouseNativeInputColumn[1] = [
+        Native::ClickHouseNativeInsertArrayDateTime64Column("invalid", insert_datetime64_arrays, 10),
+    ];
+    let _, invalid_datetime64_array_ok = Native::ClickHouseNativeInputBlock(54460, invalid_datetime64_array_columns);
+    assert(!invalid_datetime64_array_ok);
     var first_float32_array:   f32[>..]          = [1.5, -0.5];
     var empty_float32_array:   f32[>..]          = [];
     var last_float32_array:    f32[>..]          = [0.25];
