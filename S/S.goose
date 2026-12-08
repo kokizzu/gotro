@@ -2123,6 +2123,23 @@ fn JsonAsArrTree(tree: JsonTree&, text: const u8[:]) -> bool {
     return kind == JSON_KIND_ARRAY || kind == JSON_KIND_NULL;
 }
 
+// JsonAsObjArrTree mirrors decoding into []map[string]any while retaining each
+// generic object and nested value in the caller-owned JsonTree. Null arrays and
+// null elements are accepted, matching encoding/json's nil slice/map behavior.
+fn JsonAsObjArrTree(tree: JsonTree&, text: const u8[:]) -> bool {
+    if !JsonParseTree(tree, text) { return false; }
+    let root = JsonTreeRoot(tree);
+    let kind = JsonTreeKind(root);
+    if kind == JSON_KIND_NULL { return true; }
+    if kind != JSON_KIND_ARRAY { return false; }
+    for index in JsonTreeCount(root) {
+        let item = JsonTreeElement(root, index);
+        let item_kind = JsonTreeKind(item);
+        if item_kind != JSON_KIND_OBJECT && item_kind != JSON_KIND_NULL { return false; }
+    }
+    return true;
+}
+
 fn JsonTreeRoot(tree: JsonTree&) -> json::Node? {
     if tree.error.len > 0 || tree.nodes.len == 0 { return null; }
     return tree.nodes[0];
@@ -3121,6 +3138,35 @@ fn MsgpAsArrTree(text: const u8[:]) -> MsgpTree, bool {
     let value, value_ok = MsgpTreeValue(tree, root);
     if !value_ok { return tree, false; }
     return tree, value.kind == MSGP_ARRAY || value.kind == MSGP_NIL;
+}
+
+// MsgpAsObjArrTree mirrors decoding into []map[string]any while preserving
+// dynamic values in MsgpTree. Nil arrays, nil elements, and string-keyed maps
+// are accepted; non-string map keys cannot populate a Go string-keyed map.
+fn MsgpAsObjArrTree(text: const u8[:]) -> MsgpTree, bool {
+    let tree, decoded = MsgpDecodeTree(text);
+    if !decoded { return tree, false; }
+    let root, root_ok = MsgpTreeRoot(tree);
+    if !root_ok { return tree, false; }
+    let value, value_ok = MsgpTreeValue(tree, root);
+    if !value_ok { return tree, false; }
+    if value.kind == MSGP_NIL { return tree, true; }
+    if value.kind != MSGP_ARRAY { return tree, false; }
+    for item_index in value.count {
+        let item, item_ok = MsgpTreeChild(tree, root, item_index);
+        if !item_ok { return tree, false; }
+        let item_value, item_value_ok = MsgpTreeValue(tree, item);
+        if !item_value_ok { return tree, false; }
+        if item_value.kind == MSGP_NIL { continue; }
+        if item_value.kind != MSGP_MAP { return tree, false; }
+        for pair_index in item_value.count {
+            let key, key_ok = MsgpTreeChild(tree, item, pair_index * 2);
+            if !key_ok { return tree, false; }
+            let key_value, key_value_ok = MsgpTreeValue(tree, key);
+            if !key_value_ok || key_value.kind != MSGP_STRING { return tree, false; }
+        }
+    }
+    return tree, true;
 }
 
 // MsgpTreeRoot returns the root node index. The tree borrows all byte/string

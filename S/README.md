@@ -21,6 +21,11 @@ nested values in the corresponding tree. JSON and MessagePack `null`/`nil`
 remain valid nil-map or nil-slice values. MessagePack trees borrow their source
 bytes, so keep the input buffer alive while reading the result.
 
+`JsonAsObjArrTree` and `MsgpAsObjArrTree` validate arrays of generic objects
+while retaining nested values in the tree. They allow null arrays and null
+elements like Go's `[]map[string]any` decoders, and the MessagePack helper
+requires string map keys.
+
 ```go
 const MaxStrLenCB63 = 11
 ```
