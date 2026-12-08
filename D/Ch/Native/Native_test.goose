@@ -645,6 +645,9 @@ fn main() {
     let nullable_date32_map_kind, nullable_date32_map_width = Native::clickhouse_native_cell_layout("Map(String, Nullable(Date32))");
     let nullable_utc_datetime64_map_kind, nullable_utc_datetime64_map_width =
         Native::clickhouse_native_cell_layout("Map(String, Nullable(DateTime64(3, 'UTC')))");
+    let tuple_array_map_kind, tuple_array_map_width = Native::clickhouse_native_cell_layout(
+        "Map(String, Array(Tuple(Int32, String)))",
+    );
     let local_datetime64_map_kind, local_datetime64_map_width =
         Native::clickhouse_native_cell_layout("Map(String, DateTime64(3, 'Asia/Jakarta'))");
     let local_datetime_tuple_kind, local_datetime_tuple_width = Native::clickhouse_native_cell_layout(
@@ -719,6 +722,7 @@ fn main() {
     assert(date_map_kind == Native::ClickHouseNativeCellJson && date_map_width == 0);
     assert(nullable_date32_map_kind == Native::ClickHouseNativeCellJson && nullable_date32_map_width == 0);
     assert(nullable_utc_datetime64_map_kind == Native::ClickHouseNativeCellJson && nullable_utc_datetime64_map_width == 0);
+    assert(tuple_array_map_kind == Native::ClickHouseNativeCellJson && tuple_array_map_width == 0);
     assert(local_datetime64_map_kind == Native::ClickHouseNativeCellJson && local_datetime64_map_width == 0);
     assert(local_datetime_tuple_kind == Native::ClickHouseNativeCellJson && local_datetime_tuple_width == 0);
     assert(decimal32_map_kind == Native::ClickHouseNativeCellJson && decimal32_map_width == 0);

@@ -68,8 +68,8 @@ decimal JSON numbers with their declared scale. Nested arrays through 64
 dimensions are supported when the innermost elements use a supported scalar
 type or supported tuple, including arrays used as map values. Arrays deeper than
 64 dimensions and tuple nesting beyond one nested level are not supported yet.
-Map values may be nested Maps or Tuples with supported fields;
-tuple map fields support scalar map values. Map values that are tuples are
+Map values may be nested Maps or Tuples with supported fields, or arrays of
+supported tuples; tuple map fields support scalar map values. Map values that are tuples are
 rendered as JSON arrays or objects like top-level tuple values.
 
 Native query options support strings, signed and unsigned integer parameters
