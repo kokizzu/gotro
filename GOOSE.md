@@ -303,11 +303,12 @@ helpers but no Go client adapter API to port. The existing Go QLDB adapter in
 full shutdown date as July 31, 2025
 ([AWS service shutdown list](https://docs.aws.amazon.com/general/latest/gr/full_shutdown_services.html)).
 Other known gaps include ClickHouse arrays deeper than 32 dimensions, tuples,
-complex map value types, preserving non-UTC ClickHouse `DateTime` locations,
-ZSTD native compression, and pooling. The `T` package can resolve IANA
-timezone and daylight-saving rules for callers that load and reuse a location;
-ClickHouse native date/time results still use UTC text accessors and do not
-retain each column's declared timezone.
+complex map value types, applying non-UTC zones while formatting nested JSON
+date/time values, ZSTD native compression, and pooling. Scalar native
+`DateTime`/`DateTime64` text accessors now load each column's IANA timezone and
+apply daylight-saving rules, using the server Hello timezone when the type is
+unqualified. The UTC-specific accessors remain strict, and raw epoch values
+remain available through the integer accessors.
 Neither implementation reconciles changed or
 removed Tarantool indexes; schema migration helpers for
 the remaining adapters; PostgreSQL pooling (its TLS transport is TLS 1.3

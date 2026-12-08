@@ -781,6 +781,110 @@ fn main() {
     });
     let local_datetime64_text, local_datetime64_ok = Native::ClickHouseNativeResultDateTime64OffsetText(offset64_result, 0, 0, 25200);
     assert(local_datetime64_ok && local_datetime64_text == "2023-11-15 05:13:20.123");
+    var location_result = Native::ClickHouseNativeResult { rows: 1, .. };
+    let location_name_offset = location_result.text.len;
+    location_result.text.append("local");
+    let location_type_offset = location_result.text.len;
+    location_result.text.append("DateTime('Europe/Amsterdam')");
+    location_result.columns.push(Native::ClickHouseNativeColumn {
+        name_offset: location_name_offset,
+        name_length: 5,
+        type_offset: location_type_offset,
+        type_length: location_result.text.len - location_type_offset,
+        kind:        Native::ClickHouseNativeCellUnsigned,
+    });
+    location_result.cells.push(Native::ClickHouseNativeCell {
+        kind:           Native::ClickHouseNativeCellUnsigned,
+        unsigned_value: 1700000000,
+    });
+    let location_datetime_text, location_datetime_ok = Native::ClickHouseNativeResultDateTimeText(location_result, 0, 0);
+    assert(location_datetime_ok && location_datetime_text == "2023-11-14 23:13:20");
+
+    var location64_result = Native::ClickHouseNativeResult { rows: 1, .. };
+    let location64_name_offset = location64_result.text.len;
+    location64_result.text.append("local64");
+    let location64_type_offset = location64_result.text.len;
+    location64_result.text.append("DateTime64(3, 'Asia/Jakarta')");
+    location64_result.columns.push(Native::ClickHouseNativeColumn {
+        name_offset: location64_name_offset,
+        name_length: 7,
+        type_offset: location64_type_offset,
+        type_length: location64_result.text.len - location64_type_offset,
+        kind:        Native::ClickHouseNativeCellSigned,
+    });
+    location64_result.cells.push(Native::ClickHouseNativeCell {
+        kind:         Native::ClickHouseNativeCellSigned,
+        signed_value: 1700000000123,
+    });
+    let location_datetime64_text, location_datetime64_ok = Native::ClickHouseNativeResultDateTime64Text(location64_result, 0, 0);
+    assert(location_datetime64_ok && location_datetime64_text == "2023-11-15 05:13:20.123");
+
+    var server_timezone_result = Native::ClickHouseNativeResult { rows: 1, .. };
+    server_timezone_result.server_timezone.append("Asia/Jakarta");
+    let server_timezone_name_offset = server_timezone_result.text.len;
+    server_timezone_result.text.append("local64");
+    let server_timezone_type_offset = server_timezone_result.text.len;
+    server_timezone_result.text.append("DateTime64(3)");
+    server_timezone_result.columns.push(Native::ClickHouseNativeColumn {
+        name_offset: server_timezone_name_offset,
+        name_length: 7,
+        type_offset: server_timezone_type_offset,
+        type_length: server_timezone_result.text.len - server_timezone_type_offset,
+        kind:        Native::ClickHouseNativeCellSigned,
+    });
+    server_timezone_result.cells.push(Native::ClickHouseNativeCell {
+        kind:         Native::ClickHouseNativeCellSigned,
+        signed_value: 1700000000123,
+    });
+    let server_timezone_text, server_timezone_ok = Native::ClickHouseNativeResultDateTime64Text(
+        server_timezone_result, 0, 0,
+    );
+    assert(server_timezone_ok && server_timezone_text == "2023-11-15 05:13:20.123");
+    var server_timezone_location = T::Location { .. };
+    assert(Native::ClickHouseNativeResultLoadTimezone(server_timezone_result, 0, server_timezone_location));
+    let server_timezone_reused_text, server_timezone_reused_ok = Native::ClickHouseNativeResultDateTime64AtLocationText(
+        server_timezone_result, 0, 0, server_timezone_location,
+    );
+    assert(server_timezone_reused_ok && server_timezone_reused_text == "2023-11-15 05:13:20.123");
+
+    var location_dst_result = Native::ClickHouseNativeResult { rows: 1, .. };
+    let location_dst_name_offset = location_dst_result.text.len;
+    location_dst_result.text.append("dst");
+    let location_dst_type_offset = location_dst_result.text.len;
+    location_dst_result.text.append("DateTime64(3, 'Europe/Amsterdam')");
+    location_dst_result.columns.push(Native::ClickHouseNativeColumn {
+        name_offset: location_dst_name_offset,
+        name_length: 3,
+        type_offset: location_dst_type_offset,
+        type_length: location_dst_result.text.len - location_dst_type_offset,
+        kind:        Native::ClickHouseNativeCellSigned,
+    });
+    location_dst_result.cells.push(Native::ClickHouseNativeCell {
+        kind:         Native::ClickHouseNativeCellSigned,
+        signed_value: 1719792000456,
+    });
+    let location_dst_text, location_dst_ok = Native::ClickHouseNativeResultDateTime64Text(location_dst_result, 0, 0);
+    assert(location_dst_ok && location_dst_text == "2024-07-01 02:00:00.456");
+
+    var bad_location_result = Native::ClickHouseNativeResult { rows: 1, .. };
+    let bad_location_name_offset = bad_location_result.text.len;
+    bad_location_result.text.append("bad");
+    let bad_location_type_offset = bad_location_result.text.len;
+    bad_location_result.text.append("DateTime('Not/AZone')");
+    bad_location_result.columns.push(Native::ClickHouseNativeColumn {
+        name_offset: bad_location_name_offset,
+        name_length: 3,
+        type_offset: bad_location_type_offset,
+        type_length: bad_location_result.text.len - bad_location_type_offset,
+        kind:        Native::ClickHouseNativeCellUnsigned,
+    });
+    bad_location_result.cells.push(Native::ClickHouseNativeCell {
+        kind:           Native::ClickHouseNativeCellUnsigned,
+        unsigned_value: 1700000000,
+    });
+    let _, bad_location_ok = Native::ClickHouseNativeResultDateTimeText(bad_location_result, 0, 0);
+    assert(!bad_location_ok);
+
     let nullable_int_kind, nullable_int_width = Native::clickhouse_native_cell_layout("Nullable(Int32)");
     let empty_nullable_kind, empty_nullable_width = Native::clickhouse_native_cell_layout("Nullable()");
     let decimal32_kind, decimal32_width = Native::clickhouse_native_cell_layout("Decimal32(2)");

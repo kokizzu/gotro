@@ -35,10 +35,14 @@ up to 76 digits. Coefficients up to 64 bits are returned as signed integers;
 wider coefficients are returned as exact decimal text, with scale. Decimal
 values are not converted through floating point. `ClickHouseNativeResultUInt64`
 and `ClickHouseNativeResultInt64` still expose the underlying unsigned/signed
-day offsets when callers need them. The date/time text accessors accept
-explicit UTC column timezones or an unqualified column when the server's Hello
-reported UTC; they return failure for non-UTC timezones. Raw epoch and tick
-values remain available through the integer accessors. A result is limited to
+day offsets when callers need them. The `DateTimeText` and `DateTime64Text`
+accessors load the column's IANA timezone and apply its DST rules; unqualified
+types use the timezone from the server Hello. The `DateTimeUTCText` variants
+remain strict UTC accessors, and fixed-offset variants remain available when
+the caller already has an offset. For repeated rows, load a reusable
+`T::Location` once with `ClickHouseNativeResultLoadTimezone` and use the
+`DateTimeAtLocationText` / `DateTime64AtLocationText` variants. Raw epoch and
+tick values remain available through the integer accessors. A result is limited to
 10 million cells and 64 MiB of stored text. Unsupported column types, custom
 column serialization, and non-empty Totals/Extremes blocks return an error and
 close the connection so unread bytes cannot be mistaken for the next response.
@@ -53,7 +57,8 @@ array elements and map values are also supported and emitted as ISO date strings
 and `DateTime64` array elements use ISO date-time text with the declared
 fractional scale when the type explicitly specifies UTC or its timezone is
 omitted and the server reports UTC; map values are supported when UTC is
-explicit in the type. Nullable array elements and map values are
+explicit in the type. These JSON paths do not yet apply non-UTC IANA zones.
+Nullable array elements and map values are
 emitted as JSON `null`. Map keys (`K`) may be `String`,
 `FixedString`, UUID, or signed/unsigned integers from 8 through 64 bits; integer
 keys are emitted as JSON object strings and UUID keys use canonical lowercase
@@ -119,18 +124,20 @@ also accepts the same settings and parameters as native queries. All columns
 must have the same row count; a batch is limited to 1 million rows, 100,000
 columns, 10 million cells, and a 16 MiB serialized block.
 
-Other map value types, non-UTC timezone preservation, TLS modes beyond verified
-TLS 1.3, ZSTD native compression, connection pooling, Array(Tuple(...)) columns,
-and reflection-backed ORM behavior have not been ported yet. Native LZ4/LZ4HC
+Other map value types, non-UTC timezone formatting inside JSON arrays/maps/tuples,
+TLS modes beyond verified TLS 1.3, ZSTD native compression, connection pooling,
+Array(Tuple(...)) columns, and reflection-backed ORM behavior have not been ported
+yet. Native LZ4/LZ4HC
 response block decompression is available through `ClickHouseNativeConnectLZ4`
 and `ClickHouseNativeConnectTLSLZ4`; the default connection functions leave
 compression disabled. Compressed query and insert requests send empty ClientData
 blocks in checksummed LZ4 frames; compressed insert batches use the same frame
 format for their row block. Native compressed frames are limited to a 16 MiB
 declared frame size and 16 MiB decompressed payload.
-`ClickHouseNativeResultDateTimeOffsetText` and its `DateTime64` counterpart can
-format a non-UTC timestamp using a caller-supplied fixed offset in seconds; they
-do not load IANA timezone rules or apply daylight-saving transitions.
+`ClickHouseNativeResultDateTimeText` and `ClickHouseNativeResultDateTime64Text`
+load IANA timezone data through `T::LoadLocation` and apply historical and
+daylight-saving offsets. The offset variants still accept a fixed caller-supplied
+offset and do not load IANA timezone rules.
 Nullable wrappers around supported scalar result columns are implemented. The
 integration test uses a local native-protocol peer; a live ClickHouse server
 verification is still pending.

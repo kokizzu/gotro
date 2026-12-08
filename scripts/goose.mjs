@@ -854,6 +854,12 @@ async function runClickHouseIntegration() {
     4, ...Buffer.from('test'),
     1,
   ]);
+  const timezoneServerHello = Buffer.from([
+    0, 21, ...Buffer.from('clickhouse-goose-test'),
+    24, 8, 0xBC, 0xA9, 3, 12, ...Buffer.from('Asia/Jakarta'),
+    4, ...Buffer.from('test'),
+    1,
+  ]);
   const varUInt = (value) => {
     const output = [];
     let remaining = BigInt(value);
@@ -1185,6 +1191,17 @@ async function runClickHouseIntegration() {
     ...chString('float_mapping'), 2, ...chString("'map(\\'fraction\\', -0.5, \\'large\\', 1e+06)'"),
     ...chString('timestamps'), 2, ...chString("'[\\'1970-01-01 00:00:00.123\\', \\'1969-12-31 23:59:59.500\\']'"),
   ]);
+  const timezoneQuery = "SELECT toDateTime(1700000000, 'Asia/Jakarta') AS local_time, toDateTime64('2023-11-14 22:13:20.123', 3, 'Asia/Jakarta') AS local_time64, toDateTime64('2024-07-01 02:00:00.456', 3, 'Europe/Amsterdam') AS dst_time64, toDateTime64('2023-11-14 22:13:20.123', 3) AS server_time64";
+  const timezoneQueryPacket = nativeQueryRequest(timezoneQuery);
+  const timezoneResultBlock = Buffer.from([
+    1, 0, 1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0,
+    4, 1,
+    ...chString('local_time'), ...chString("DateTime('Asia/Jakarta')"), 0, ...uint32LE(1700000000),
+    ...chString('local_time64'), ...chString("DateTime64(3, 'Asia/Jakarta')"), 0, ...int64LE(1700000000123),
+    ...chString('dst_time64'), ...chString("DateTime64(3, 'Europe/Amsterdam')"), 0, ...int64LE(1719792000456),
+    ...chString('server_time64'), ...chString('DateTime64(3)'), 0, ...int64LE(1700000000123),
+    5,
+  ]);
   const emptyBlock = [1, 0, 1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0, 5];
   const emptyClientData = Buffer.from([2, 0, 1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0]);
   const insertQuery = 'INSERT INTO test (id, name, active, delta, delta32, count32, delta16, count16, delta8, count8, ratio32, ratio64, date, date32, time, time64, uuid, ipv4, ipv6, fixed, amount, nums, labels)';
@@ -1252,7 +1269,8 @@ async function runClickHouseIntegration() {
     ...chString('nums'), ...chString('Array(Int64)'), 0,
     ...chString('labels'), ...chString('Array(String)'), 0,
   ]);
-  const handleClickHouseSocket = (socket) => {
+  let timezoneQueryCount = 0;
+  const handleClickHouseSocket = (socket, useTimezoneServer = false) => {
     sockets.add(socket);
     socket.once('close', () => sockets.delete(socket));
     socket.on('error', (error) => {
@@ -1264,7 +1282,7 @@ async function runClickHouseIntegration() {
     socket.on('data', (chunk) => {
       if (!helloReceived) {
         helloReceived = true;
-        socket.write(serverHello);
+        socket.write(useTimezoneServer ? timezoneServerHello : serverHello);
         return;
       }
       pending = Buffer.concat([pending, chunk]);
@@ -1308,6 +1326,18 @@ async function runClickHouseIntegration() {
         return;
       }
       if (pending[0] === 1) {
+        if (useTimezoneServer) {
+          if (pending.length < timezoneQueryPacket.length) return;
+          if (!pending.subarray(0, timezoneQueryPacket.length).equals(timezoneQueryPacket)) {
+            serverError = new Error('ClickHouse timezone query differed from the reviewed fixture');
+            socket.destroy();
+            return;
+          }
+          timezoneQueryCount++;
+          pending = Buffer.alloc(0);
+          socket.write(timezoneResultBlock);
+          return;
+        }
         const compressedQueryText = Buffer.from('SELECT 42');
         const compressedQueryOffset = pending.indexOf(compressedQueryText);
         const compressedQuery = compressedQueryOffset >= 2 && pending[compressedQueryOffset - 2] === 1;
@@ -1356,6 +1386,7 @@ async function runClickHouseIntegration() {
   const certificate = testCertificate('clickhouse');
   const hostnameMismatchCertificate = testCertificate('clickhouse-hostname', '127.0.0.2');
   const server = net.createServer(handleClickHouseSocket);
+  const timezoneServer = net.createServer((socket) => handleClickHouseSocket(socket, true));
   const tlsServer = nodeTls.createServer({
     key: readFileSync(certificate.keyPath),
     cert: readFileSync(certificate.certificatePath),
@@ -1379,6 +1410,11 @@ async function runClickHouseIntegration() {
   });
   const port = server.address().port;
   await new Promise((resolve, reject) => {
+    timezoneServer.once('error', reject);
+    timezoneServer.listen(0, '127.0.0.1', resolve);
+  });
+  const timezonePort = timezoneServer.address().port;
+  await new Promise((resolve, reject) => {
     tlsServer.once('error', reject);
     tlsServer.listen(0, '127.0.0.1', resolve);
   });
@@ -1397,6 +1433,7 @@ async function runClickHouseIntegration() {
       env: {
         ...process.env,
         GOTRO_CLICKHOUSE_TEST_PORT: String(port),
+        GOTRO_CLICKHOUSE_TIMEZONE_TEST_PORT: String(timezonePort),
         GOTRO_CLICKHOUSE_TLS_TEST_PORT: String(tlsPort),
         GOTRO_CLICKHOUSE_TLS_CA: certificate.certificatePath,
         GOTRO_CLICKHOUSE_TLS_MISMATCH_PORT: String(hostnameMismatchPort),
@@ -1411,14 +1448,16 @@ async function runClickHouseIntegration() {
   } finally {
     for (const socket of sockets) socket.destroy();
     await new Promise((resolve) => server.close(resolve));
+    await new Promise((resolve) => timezoneServer.close(resolve));
     await new Promise((resolve) => tlsServer.close(resolve));
     await new Promise((resolve) => hostnameMismatchServer.close(resolve));
     rmSync(certificate.directory, { recursive: true, force: true });
     rmSync(hostnameMismatchCertificate.directory, { recursive: true, force: true });
   }
-  if (status !== 0 || queryCount !== 7 || serverError !== null
+  if (status !== 0 || queryCount !== 7 || timezoneQueryCount !== 1 || serverError !== null
       || hostnameMismatchConnections !== 1 || hostnameMismatchAccepted) {
     if (queryCount !== 7) console.error(`Expected seven ClickHouse queries, got ${queryCount}`);
+    if (timezoneQueryCount !== 1) console.error(`Expected one ClickHouse timezone query, got ${timezoneQueryCount}`);
     if (serverError !== null) console.error(`Unexpected ClickHouse peer socket error: ${serverError.message}`);
     if (hostnameMismatchConnections !== 1 || hostnameMismatchAccepted) {
       console.error('ClickHouse native TLS peer did not reject the trusted certificate with the mismatched IP SAN');

@@ -565,5 +565,37 @@ fn main() {
         "127.0.0.1", mismatch_port, "default", "default", "", mismatch_ca_pem, 1000,
     );
     assert(mismatch_error.code != 0);
+
+    var timezone_port_text: u8[>..] = [];
+    assert(env("GOTRO_CLICKHOUSE_TIMEZONE_TEST_PORT", timezone_port_text));
+    var timezone_port: i64 = 0;
+    for byte in timezone_port_text {
+        assert(byte >= '0' && byte <= '9');
+        timezone_port = timezone_port * 10 + (byte - '0');
+    }
+    let timezone_client, timezone_connect_error = Native::ClickHouseNativeConnect(
+        "127.0.0.1", timezone_port, "default", "default", "", 1000,
+    );
+    if timezone_connect_error.code != 0 { L::Print(timezone_connect_error.call); }
+    assert(timezone_connect_error.code == 0);
+    var timezone_result = Native::ClickHouseNativeResult { .. };
+    let timezone_query_error = Native::ClickHouseNativeQuery(
+        timezone_client,
+        "SELECT toDateTime(1700000000, 'Asia/Jakarta') AS local_time, toDateTime64('2023-11-14 22:13:20.123', 3, 'Asia/Jakarta') AS local_time64, toDateTime64('2024-07-01 02:00:00.456', 3, 'Europe/Amsterdam') AS dst_time64, toDateTime64('2023-11-14 22:13:20.123', 3) AS server_time64",
+        timezone_result,
+    );
+    if timezone_query_error.code != 0 { L::Print(timezone_query_error.call); }
+    assert(timezone_query_error.code == 0 && timezone_result.rows == 1);
+    let local_time_text, local_time_ok = Native::ClickHouseNativeResultDateTimeText(timezone_result, 0, 0);
+    let local_time64_text, local_time64_ok = Native::ClickHouseNativeResultDateTime64Text(timezone_result, 1, 0);
+    let dst_time64_text, dst_time64_ok = Native::ClickHouseNativeResultDateTime64Text(timezone_result, 2, 0);
+    let server_time64_text, server_time64_ok = Native::ClickHouseNativeResultDateTime64Text(timezone_result, 3, 0);
+    let _, server_time_utc_ok = Native::ClickHouseNativeResultDateTime64UTCText(timezone_result, 3, 0);
+    assert(local_time_ok && local_time_text == "2023-11-15 05:13:20");
+    assert(local_time64_ok && local_time64_text == "2023-11-15 05:13:20.123");
+    assert(dst_time64_ok && dst_time64_text == "2024-07-01 02:00:00.456");
+    assert(server_time64_ok && server_time64_text == "2023-11-15 05:13:20.123");
+    assert(!server_time_utc_ok);
+    Native::ClickHouseNativeClose(timezone_client);
     print("Gotro Goose ClickHouse native row integration test: ok");
 }
