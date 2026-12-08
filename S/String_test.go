@@ -373,6 +373,35 @@ func TestNumericAndJsonHelpers(t *testing.T) {
 	if _, ok := AsF("x"); ok {
 		t.Fatalf("AsF invalid should fail")
 	}
+	if got, ok := AsF("0x1.8p+1"); !ok || got != 3 {
+		t.Fatalf("AsF hexadecimal float mismatch: %g %v", got, ok)
+	}
+	if got, ok := AsF("1_000.5"); !ok || got != 1000.5 {
+		t.Fatalf("AsF digit separator mismatch: %g %v", got, ok)
+	}
+	if got, ok := AsF(".5"); !ok || got != 0.5 {
+		t.Fatalf("AsF leading decimal point mismatch: %g %v", got, ok)
+	}
+	if got, ok := AsF("0x1_f.8p+1"); !ok || got != 63 {
+		t.Fatalf("AsF hexadecimal separators mismatch: %g %v", got, ok)
+	}
+	if got, ok := AsF("0x1.0000000000001p0"); !ok || got != 1.0000000000000002 {
+		t.Fatalf("AsF hexadecimal precision mismatch: %g %v", got, ok)
+	}
+	if got, ok := AsF("0x1p-1074"); !ok || got <= 0 {
+		t.Fatalf("AsF hexadecimal subnormal mismatch: %g %v", got, ok)
+	}
+	if got, ok := AsF("0x1p-1075"); !ok || got != 0 {
+		t.Fatalf("AsF hexadecimal underflow mismatch: %g %v", got, ok)
+	}
+	if got, ok := AsF("0x1p1024"); ok || got < 1e308 {
+		t.Fatalf("AsF hexadecimal overflow mismatch: %g %v", got, ok)
+	}
+	for _, value := range []string{"1__0", "1_.0", "0x1p_1"} {
+		if _, ok := AsF(value); ok {
+			t.Errorf("AsF invalid separator %q should fail", value)
+		}
+	}
 	if got := ToI("9223372036854775808"); got != 9223372036854775807 {
 		t.Fatalf("ToI overflow mismatch: %d", got)
 	}

@@ -2476,6 +2476,161 @@ fn strconv_float_is_infinity_text(value: u8[:]) -> bool {
         strconv_ascii_case_equal(value, "+infinity") || strconv_ascii_case_equal(value, "-infinity");
 }
 
+fn strconv_float_underscores_valid(value: u8[:]) -> bool {
+    var offset = 0;
+    if value.len > 0 && (value[0] == '+' || value[0] == '-') { offset = 1; }
+    var is_hex = false;
+    var previous_digit = false;
+    if offset + 1 < value.len && value[offset] == '0' && (value[offset + 1] == 'x' || value[offset + 1] == 'X') {
+        is_hex = true;
+        previous_digit = true;
+        offset += 2;
+    }
+    var underscore_pending = false;
+    while offset < value.len {
+        let byte = value[offset];
+        let digit = (byte >= '0' && byte <= '9') ||
+            (is_hex && ((byte >= 'a' && byte <= 'f') || (byte >= 'A' && byte <= 'F')));
+        if digit {
+            previous_digit = true;
+            underscore_pending = false;
+        } else if byte == '_' {
+            if !previous_digit { return false; }
+            previous_digit = false;
+            underscore_pending = true;
+        } else {
+            if underscore_pending { return false; }
+            previous_digit = false;
+        }
+        offset++;
+    }
+    return !underscore_pending;
+}
+
+fn strconv_float_is_hex(value: u8[:]) -> bool {
+    var offset = 0;
+    if value.len > 0 && (value[0] == '+' || value[0] == '-') { offset = 1; }
+    return offset + 1 < value.len && value[offset] == '0' && (value[offset + 1] == 'x' || value[offset + 1] == 'X');
+}
+
+fn strconv_hex_digit(value: u8) -> u64, bool {
+    if value >= '0' && value <= '9' { return value - '0', true; }
+    if value >= 'a' && value <= 'f' { return value - 'a' + 10, true; }
+    if value >= 'A' && value <= 'F' { return value - 'A' + 10, true; }
+    return 0, false;
+}
+
+// parse_strconv_hex_float follows strconv's 16-hex-digit mantissa and
+// round-to-even path, then builds the IEEE-754 bits directly.
+fn parse_strconv_hex_float(value: u8[:]) -> f64, bool {
+    if value.len < 5 { return 0.0, false; }
+    var offset = 0;
+    var negative = false;
+    if value[0] == '-' { negative = true; offset = 1; }
+    else if value[0] == '+' { offset = 1; }
+    if offset + 1 >= value.len || value[offset] != '0' ||
+        (value[offset + 1] != 'x' && value[offset + 1] != 'X') { return 0.0, false; }
+    offset += 2;
+
+    var saw_dot = false;
+    var saw_digits = false;
+    var digit_count = 0;
+    var kept_digit_count = 0;
+    var decimal_point = 0;
+    var mantissa: u64 = 0;
+    var truncated = false;
+    while offset < value.len {
+        let byte = value[offset];
+        if byte == '.' {
+            if saw_dot { return 0.0, false; }
+            saw_dot = true;
+            decimal_point = digit_count;
+            offset++;
+            continue;
+        }
+        if byte == 'p' || byte == 'P' { break; }
+        let digit, digit_ok = strconv_hex_digit(byte);
+        if !digit_ok { break; }
+        saw_digits = true;
+        if digit == 0 && digit_count == 0 {
+            decimal_point--;
+            offset++;
+            continue;
+        }
+        digit_count++;
+        if kept_digit_count < 16 {
+            mantissa = mantissa * 16 + digit;
+            kept_digit_count++;
+        } else if digit != 0 {
+            truncated = true;
+        }
+        offset++;
+    }
+    if !saw_digits { return 0.0, false; }
+    if !saw_dot { decimal_point = digit_count; }
+    decimal_point *= 4;
+    kept_digit_count *= 4;
+    if offset >= value.len || (value[offset] != 'p' && value[offset] != 'P') { return 0.0, false; }
+    offset++;
+
+    var exponent_negative = false;
+    if offset < value.len && value[offset] == '-' { exponent_negative = true; offset++; }
+    else if offset < value.len && value[offset] == '+' { offset++; }
+    if offset >= value.len { return 0.0, false; }
+    var exponent: i64 = 0;
+    while offset < value.len {
+        let byte = value[offset];
+        if byte < '0' || byte > '9' { return 0.0, false; }
+        if exponent < 100000 { exponent = exponent * 10 + (byte - '0'); }
+        offset++;
+    }
+    if exponent_negative { exponent = -exponent; }
+
+    var float_exponent = exponent + decimal_point - kept_digit_count + 52;
+    // strconv's floatInfo bias is -1023 for float64, so these exponents are
+    // unbiased plus 1023 and the encoded exponent is float_exponent + 1023.
+    let max_exponent: i64 = 1023;
+    let min_exponent: i64 = -1022;
+    while mantissa != 0 && (mantissa >> 54) == 0 {
+        mantissa <<= 1;
+        float_exponent--;
+    }
+    if truncated { mantissa |= 1; }
+    while (mantissa >> 55) != 0 {
+        mantissa = (mantissa >> 1) | (mantissa & 1);
+        float_exponent++;
+    }
+    while mantissa > 1 && float_exponent < min_exponent - 2 {
+        mantissa = (mantissa >> 1) | (mantissa & 1);
+        float_exponent++;
+    }
+    let round = mantissa & 3;
+    mantissa >>= 2;
+    let rounded = round | (mantissa & 1);
+    float_exponent += 2;
+    if rounded == 3 {
+        mantissa++;
+        if mantissa == 9007199254740992 { mantissa >>= 1; float_exponent++; }
+    }
+    if (mantissa >> 52) == 0 { float_exponent = -1023; }
+    var overflow = false;
+    if float_exponent > max_exponent {
+        mantissa = 4503599627370496;
+        float_exponent = max_exponent + 1;
+        overflow = true;
+    }
+    let exponent_bits = (float_exponent + 1023) & 2047;
+    let fraction_mask: u64 = 4503599627370495;
+    var bits = (mantissa & fraction_mask) | ((exponent_bits as! u64) << 52);
+    if negative { bits |= 9223372036854775808; }
+    var encoded: u8[8] = [0; 8];
+    for index in 8 {
+        encoded[index] = ((bits >> ((7 - index) * 8)) & 255) as! u8;
+    }
+    let parsed, parsed_ok = binary::read_f64be(encoded, 0);
+    return parsed, parsed_ok && !overflow;
+}
+
 fn parse_strconv_float(value: u8[:]) -> f64, bool {
     // Goose's parser accepts overflow as infinity; explicit special spellings
     // are reconstructed here so AsF can distinguish them from range errors.
@@ -2491,7 +2646,15 @@ fn parse_strconv_float(value: u8[:]) -> f64, bool {
         if value[0] == '-' { return -overflow_value, true; }
         return overflow_value, true;
     }
-    return parse_flt(value);
+    if find(value, "_") < 0 {
+        if strconv_float_is_hex(value) { return parse_strconv_hex_float(value); }
+        return parse_flt(value);
+    }
+    if !strconv_float_underscores_valid(value) { return 0.0, false; }
+    var normalized: u8[>..] = [];
+    for byte in value { if byte != '_' { normalized.push(byte); } }
+    if strconv_float_is_hex(normalized) { return parse_strconv_hex_float(normalized); }
+    return parse_flt(normalized);
 }
 
 fn Repeat(value: u8[:], count: i64) -> u8[>..] {
