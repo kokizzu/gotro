@@ -534,6 +534,10 @@ fn main() {
     let decoded_negative = decoded_msgpack_ints.get("negative");
     assert(decoded_msgpack_ints_ok && decoded_answer && decoded_negative);
     if decoded_answer && decoded_negative { assert(decoded_answer == 42 && decoded_negative == -7); }
+    let msgpack_null_numeric_map: u8[6] = [0x81, 0xA3, 'n', 'i', 'l', 0xC0];
+    let msgpack_null_int_map, msgpack_null_int_map_ok = S::MsgpAsStrIntMap(msgpack_null_numeric_map, string_map_storage);
+    let msgpack_null_int_value, msgpack_null_int_value_ok = M::TryGet(msgpack_null_int_map, "nil");
+    assert(msgpack_null_int_map_ok && msgpack_null_int_value_ok && msgpack_null_int_value == 0);
     let _, msgpack_ints_bad_value = S::MsgpAsStrIntMap(wrong_msgpack_value, string_map_storage);
     assert(!msgpack_ints_bad_value);
     let _, msgpack_ints_bad_key = S::MsgpAsStrIntMap(wrong_msgpack_key, string_map_storage);
@@ -550,6 +554,9 @@ fn main() {
     let decoded_fraction = decoded_msgpack_floats.get("fraction");
     assert(decoded_msgpack_floats_ok && decoded_fraction);
     if decoded_fraction { assert(decoded_fraction == 1.5); }
+    let msgpack_null_float_map, msgpack_null_float_map_ok = S::MsgpAsStrFloatMap(msgpack_null_numeric_map, string_map_storage);
+    let msgpack_null_float_value, msgpack_null_float_value_ok = M::TryGet(msgpack_null_float_map, "nil");
+    assert(msgpack_null_float_map_ok && msgpack_null_float_value_ok && msgpack_null_float_value == 0.0);
     let _, msgpack_floats_bad_value = S::MsgpAsStrFloatMap(wrong_msgpack_value, string_map_storage);
     assert(!msgpack_floats_bad_value);
 
@@ -562,6 +569,9 @@ fn main() {
     let decoded_no, decoded_no_ok = M::TryGet(decoded_msgpack_bools, "no");
     assert(decoded_msgpack_bools_ok && decoded_yes_ok && decoded_no_ok);
     assert(decoded_yes && !decoded_no);
+    let msgpack_null_bool_map, msgpack_null_bool_map_ok = S::MsgpAsStrBoolMap(msgpack_null_numeric_map, string_map_storage);
+    let msgpack_null_bool_value, msgpack_null_bool_value_ok = M::TryGet(msgpack_null_bool_map, "nil");
+    assert(msgpack_null_bool_map_ok && msgpack_null_bool_value_ok && !msgpack_null_bool_value);
     let wrong_msgpack_integer_value: u8[4] = [0x81, 0xA1, 0x6B, 0x01];
     let _, msgpack_bools_bad_value = S::MsgpAsStrBoolMap(wrong_msgpack_integer_value, string_map_storage);
     assert(!msgpack_bools_bad_value);
@@ -572,6 +582,9 @@ fn main() {
     let decoded_msgpack_uints, decoded_msgpack_uints_ok = S::MsgpAsStrUIntMap(msgpack_uint_map_bytes, string_map_storage);
     let decoded_uint_max, decoded_uint_max_ok = M::TryGet(decoded_msgpack_uints, "max");
     assert(decoded_msgpack_uints_ok && decoded_uint_max_ok && decoded_uint_max == 18446744073709551615);
+    let msgpack_null_uint_map, msgpack_null_uint_map_ok = S::MsgpAsStrUIntMap(msgpack_null_numeric_map, string_map_storage);
+    let msgpack_null_uint_value, msgpack_null_uint_value_ok = M::TryGet(msgpack_null_uint_map, "nil");
+    assert(msgpack_null_uint_map_ok && msgpack_null_uint_value_ok && msgpack_null_uint_value == 0);
     let negative_msgpack_value: u8[4] = [0x81, 0xA1, 0x6B, 0xFF];
     let _, msgpack_uints_bad_value = S::MsgpAsStrUIntMap(negative_msgpack_value, string_map_storage);
     assert(!msgpack_uints_bad_value);
@@ -602,6 +615,14 @@ fn main() {
     assert(nil_msgpack_floats_ok && nil_msgpack_floats.len == 0);
     let nil_msgpack_strings, nil_msgpack_strings_ok = S::MsgpAsStrArr(nil_msgpack);
     assert(nil_msgpack_strings_ok && A::StringListLen(nil_msgpack_strings) == 0);
+    let msgpack_null_int_element: u8[3] = [0x92, 0xC0, 0x01];
+    let msgpack_null_int_values, msgpack_null_int_values_ok = S::MsgpAsIntArr(msgpack_null_int_element);
+    assert(msgpack_null_int_values_ok && msgpack_null_int_values.len == 2);
+    assert(msgpack_null_int_values[0] == 0 && msgpack_null_int_values[1] == 1);
+    let msgpack_null_float_element: u8[7] = [0x92, 0xC0, 0xCA, 0x3F, 0xC0, 0, 0];
+    let msgpack_null_float_values, msgpack_null_float_values_ok = S::MsgpAsFloatArr(msgpack_null_float_element);
+    assert(msgpack_null_float_values_ok && msgpack_null_float_values.len == 2);
+    assert(msgpack_null_float_values[0] == 0.0 && msgpack_null_float_values[1] == 1.5);
     let nil_and_binary_msgpack_strings: u8[15] = [0x94, 0xC0, 0xC4, 0x01, 'a', 0xC5, 0, 1, 'b', 0xC6, 0, 0, 0, 1, 'c'];
     let nil_and_binary_strings, nil_and_binary_strings_ok = S::MsgpAsStrArr(nil_and_binary_msgpack_strings);
     assert(nil_and_binary_strings_ok && A::StringListLen(nil_and_binary_strings) == 4);

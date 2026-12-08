@@ -52,6 +52,8 @@ nil collection from an empty one.
 Typed JSON string, integer, and float array readers map `null` elements to their
 zero values. Typed JSON map readers do the same for string, integer, unsigned
 integer, float, and boolean values, matching Go's `encoding/json` behavior.
+Typed MessagePack array and map readers also accept nil scalar values and map
+them to the corresponding Go zero value.
 
 #### Goose password and AES compatibility
 

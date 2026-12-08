@@ -73,6 +73,32 @@ func TestMessagePackStringDecodersAcceptNilAndBinary(t *testing.T) {
 	}
 }
 
+func TestMessagePackNilTypedValuesUseZeroValues(t *testing.T) {
+	if got, ok := MsgpAsIntArr([]byte{0x92, 0xC0, 0x01}); !ok || !reflect.DeepEqual(got, []int64{0, 1}) {
+		t.Fatalf("MessagePack nil integer-array element mismatch: %#v, %v", got, ok)
+	}
+	if got, ok := MsgpAsFloatArr([]byte{0x92, 0xC0, 0xCA, 0x3F, 0xC0, 0, 0}); !ok || !reflect.DeepEqual(got, []float64{0, 1.5}) {
+		t.Fatalf("MessagePack nil float-array element mismatch: %#v, %v", got, ok)
+	}
+	const nilMap = "\x81\xA3nil\xC0"
+	var ints map[string]int64
+	if err := msgpack.Unmarshal([]byte(nilMap), &ints); err != nil || ints["nil"] != 0 {
+		t.Fatalf("MessagePack nil integer-map value mismatch: %#v, %v", ints, err)
+	}
+	var floats map[string]float64
+	if err := msgpack.Unmarshal([]byte(nilMap), &floats); err != nil || floats["nil"] != 0 {
+		t.Fatalf("MessagePack nil float-map value mismatch: %#v, %v", floats, err)
+	}
+	var uints map[string]uint64
+	if err := msgpack.Unmarshal([]byte(nilMap), &uints); err != nil || uints["nil"] != 0 {
+		t.Fatalf("MessagePack nil unsigned-map value mismatch: %#v, %v", uints, err)
+	}
+	var bools map[string]bool
+	if err := msgpack.Unmarshal([]byte(nilMap), &bools); err != nil || bools["nil"] {
+		t.Fatalf("MessagePack nil bool-map value mismatch: %#v, %v", bools, err)
+	}
+}
+
 func TestJSONStringDecodersAcceptNullValues(t *testing.T) {
 	if got := JsonToStrStrMap(`{"nil":null,"text":"value"}`); !reflect.DeepEqual(got, map[string]string{"nil": "", "text": "value"}) {
 		t.Fatalf("JSON null string-map value mismatch: %#v", got)

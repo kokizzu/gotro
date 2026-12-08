@@ -3343,6 +3343,7 @@ fn msgp_array_header(text: u8[:]) -> i64, i64, bool {
 fn msgp_read_int(text: u8[:], offset: i64) -> i64, i64, bool {
     let marker, marker_ok = binary::read_u8(text, offset);
     if !marker_ok { return 0, offset, false; }
+    if marker == 0xC0 { return 0, offset + 1, true; }
     if marker <= 0x7F { return marker, offset + 1, true; }
     if marker >= 0xE0 { return (marker as! i64) - 256, offset + 1, true; }
     if marker == 0xCC {
@@ -3567,13 +3568,16 @@ fn MsgpReadValue(text: const u8[:], offset: i64) -> MsgpValue, bool {
 
 fn msgp_read_bool_value(text: const u8[:], offset: i64) -> bool, i64, bool {
     let value, ok = MsgpReadValue(text, offset);
-    if !ok || value.kind != MSGP_BOOL { return false, offset, false; }
+    if !ok { return false, offset, false; }
+    if value.kind == MSGP_NIL { return false, value.next, true; }
+    if value.kind != MSGP_BOOL { return false, offset, false; }
     return value.boolean, value.next, true;
 }
 
 fn msgp_read_uint_value(text: const u8[:], offset: i64) -> u64, i64, bool {
     let value, ok = MsgpReadValue(text, offset);
     if !ok { return 0, offset, false; }
+    if value.kind == MSGP_NIL { return 0, value.next, true; }
     if value.kind == MSGP_UINT { return value.unsigned, value.next, true; }
     if value.kind == MSGP_INT && value.signed >= 0 { return value.signed as! u64, value.next, true; }
     return 0, offset, false;
