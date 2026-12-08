@@ -242,6 +242,21 @@ fn main() {
     ];
     let _, overflow_decimal_ok = Native::ClickHouseNativeInputBlock(54460, overflow_decimal_columns);
     assert(!overflow_decimal_ok);
+    var first_int64_array:   i64[>..]          = [1, 2];
+    var empty_int64_array:   i64[>..]          = [];
+    var last_int64_array:    i64[>..]          = [-3];
+    var insert_int64_arrays: const i64[:][>..] = [first_int64_array, empty_int64_array, last_int64_array];
+    var int64_array_columns: Native::ClickHouseNativeInputColumn[1] = [
+        Native::ClickHouseNativeInsertArrayInt64Column("nums", insert_int64_arrays),
+    ];
+    let int64_array_block, int64_array_ok = Native::ClickHouseNativeInputBlock(54460, int64_array_columns);
+    var expected_int64_array_block: u8[>..] = [
+        1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 1, 3,
+        4, 'n', 'u', 'm', 's', 12, 'A', 'r', 'r', 'a', 'y', '(', 'I', 'n', 't', '6', '4', ')', 0,
+        2, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0,
+        1, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0xFD, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+    ];
+    assert(int64_array_ok && int64_array_block == expected_int64_array_block);
     var long_distance_lz4_block: u8[>..] = [0xFF, 241];
     for byte_value in 256 { long_distance_lz4_block.push(byte_value as! u8); }
     long_distance_lz4_block.append([0, 1, 0]);

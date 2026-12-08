@@ -1187,10 +1187,10 @@ async function runClickHouseIntegration() {
   ]);
   const emptyBlock = [1, 0, 1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0, 5];
   const emptyClientData = Buffer.from([2, 0, 1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0]);
-  const insertQuery = 'INSERT INTO test (id, name, active, delta, delta32, count32, delta16, count16, delta8, count8, ratio32, ratio64, date, date32, time, time64, uuid, ipv4, ipv6, fixed, amount)';
+  const insertQuery = 'INSERT INTO test (id, name, active, delta, delta32, count32, delta16, count16, delta8, count8, ratio32, ratio64, date, date32, time, time64, uuid, ipv4, ipv6, fixed, amount, nums)';
   const insertQueryPacket = nativeQueryRequest(insertQuery);
   const insertRowsPacket = Buffer.from([
-    2, 0, 1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 21, 2,
+    2, 0, 1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 22, 2,
     ...chString('id'), ...chString('UInt64'), 0, 42, 0, 0, 0, 0, 0, 0, 0, 99, 0, 0, 0, 0, 0, 0, 0,
     ...chString('name'), ...chString('String'), 0, ...chString('a'), ...chString('bc'),
     ...chString('active'), ...chString('Bool'), 0, 1, 0,
@@ -1221,9 +1221,11 @@ async function runClickHouseIntegration() {
     0x78, 0, 0, 0, 0x64, 0x61, 0x74, 0x61,
     ...chString('amount'), ...chString('Decimal(9, 2)'), 0,
     0xD2, 0x04, 0, 0, 0xCE, 0xFF, 0xFF, 0xFF,
+    ...chString('nums'), ...chString('Array(Int64)'), 0,
+    ...uint64LE(2), ...uint64LE(2), ...int64LE(1), ...int64LE(2),
   ]);
   const insertSamplePacket = Buffer.from([
-    1, 0, 1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 21, 0,
+    1, 0, 1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 22, 0,
     ...chString('id'), ...chString('UInt64'), 0,
     ...chString('name'), ...chString('String'), 0,
     ...chString('active'), ...chString('Bool'), 0,
@@ -1245,6 +1247,7 @@ async function runClickHouseIntegration() {
     ...chString('ipv6'), ...chString('IPv6'), 0,
     ...chString('fixed'), ...chString('FixedString(4)'), 0,
     ...chString('amount'), ...chString('Decimal(9, 2)'), 0,
+    ...chString('nums'), ...chString('Array(Int64)'), 0,
   ]);
   const handleClickHouseSocket = (socket) => {
     sockets.add(socket);

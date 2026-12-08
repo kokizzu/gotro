@@ -454,27 +454,30 @@ fn main() {
     let exec_error = Native::ClickHouseNativeExec(client, "CREATE TABLE test (id UInt64) ENGINE = Memory");
     assert(exec_error.code == 0);
 
-    var insert_ids:          u64[>..]         = [42, 99];
-    var insert_names:        const u8[:][>..] = ["a", "bc"];
-    var insert_active:       bool[>..]        = [true, false];
-    var insert_deltas:       i64[>..]         = [-5, 123];
-    var insert_small_deltas: i32[>..]         = [-5, 123];
-    var insert_counts:       u32[>..]         = [70000, 4294967295];
-    var insert_deltas16:     i16[>..]         = [-32768, 32767];
-    var insert_counts16:     u16[>..]         = [0, 65535];
-    var insert_deltas8:      i8[>..]          = [-128, 127];
-    var insert_counts8:      u8[>..]          = [0, 255];
-    var insert_ratios32:     f32[>..]         = [0.1, -2.5];
-    var insert_ratios64:     f64[>..]         = [1.5, -0.25];
-    var insert_dates:        u16[>..]         = [0, 20000];
-    var insert_dates32:      i32[>..]         = [-1, 123456];
-    var insert_times:        u32[>..]         = [0, 1700000000];
-    var insert_ticks:        i64[>..]         = [123456789, -1];
-    var insert_uuids:        const u8[:][>..] = ["\x00\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0A\x0B\x0C\x0D\x0E\x0F", "\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1A\x1B\x1C\x1D\x1E\x1F"];
-    var insert_ipv4s:        u32[>..]         = [0xC0A80102, 0x08080808];
-    var insert_ipv6s:        const u8[:][>..] = ["\x00\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0A\x0B\x0C\x0D\x0E\x0F", "\xF0\xE1\xD2\xC3\xB4\xA5\x96\x87\x78\x69\x5A\x4B\x3C\x2D\x1E\x0F"];
-    var insert_fixed_values: const u8[:][>..] = ["x", "data"];
-    var insert_amounts:      const u8[:][>..] = ["12.34", "-0.5"];
+    var insert_ids:          u64[>..]          = [42, 99];
+    var insert_names:        const u8[:][>..]  = ["a", "bc"];
+    var insert_active:       bool[>..]         = [true, false];
+    var insert_deltas:       i64[>..]          = [-5, 123];
+    var insert_small_deltas: i32[>..]          = [-5, 123];
+    var insert_counts:       u32[>..]          = [70000, 4294967295];
+    var insert_deltas16:     i16[>..]          = [-32768, 32767];
+    var insert_counts16:     u16[>..]          = [0, 65535];
+    var insert_deltas8:      i8[>..]           = [-128, 127];
+    var insert_counts8:      u8[>..]           = [0, 255];
+    var insert_ratios32:     f32[>..]          = [0.1, -2.5];
+    var insert_ratios64:     f64[>..]          = [1.5, -0.25];
+    var insert_dates:        u16[>..]          = [0, 20000];
+    var insert_dates32:      i32[>..]          = [-1, 123456];
+    var insert_times:        u32[>..]          = [0, 1700000000];
+    var insert_ticks:        i64[>..]          = [123456789, -1];
+    var insert_uuids:        const u8[:][>..]  = ["\x00\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0A\x0B\x0C\x0D\x0E\x0F", "\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1A\x1B\x1C\x1D\x1E\x1F"];
+    var insert_ipv4s:        u32[>..]          = [0xC0A80102, 0x08080808];
+    var insert_ipv6s:        const u8[:][>..]  = ["\x00\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0A\x0B\x0C\x0D\x0E\x0F", "\xF0\xE1\xD2\xC3\xB4\xA5\x96\x87\x78\x69\x5A\x4B\x3C\x2D\x1E\x0F"];
+    var insert_fixed_values: const u8[:][>..]  = ["x", "data"];
+    var insert_amounts:      const u8[:][>..]  = ["12.34", "-0.5"];
+    var nums_first:          i64[>..]          = [1, 2];
+    var nums_empty:          i64[>..]          = [];
+    var nums_rows:           const i64[:][>..] = [nums_first, nums_empty];
     var insert_columns: Native::ClickHouseNativeInputColumn[>..] = [
         Native::ClickHouseNativeInsertUInt64Column("id", insert_ids),
         Native::ClickHouseNativeInsertStringColumn("name", insert_names),
@@ -497,9 +500,10 @@ fn main() {
         Native::ClickHouseNativeInsertIPv6Column("ipv6", insert_ipv6s),
         Native::ClickHouseNativeInsertFixedStringColumn("fixed", insert_fixed_values, 4),
         Native::ClickHouseNativeInsertDecimalColumn("amount", insert_amounts, 9, 2),
+        Native::ClickHouseNativeInsertArrayInt64Column("nums", nums_rows),
     ];
     let insert_error = Native::ClickHouseNativeInsert(
-        client, "INSERT INTO test (id, name, active, delta, delta32, count32, delta16, count16, delta8, count8, ratio32, ratio64, date, date32, time, time64, uuid, ipv4, ipv6, fixed, amount)", insert_columns,
+        client, "INSERT INTO test (id, name, active, delta, delta32, count32, delta16, count16, delta8, count8, ratio32, ratio64, date, date32, time, time64, uuid, ipv4, ipv6, fixed, amount, nums)", insert_columns,
     );
     if insert_error.code != 0 {
         L::Print(insert_error.call);
