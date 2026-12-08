@@ -1187,25 +1187,33 @@ async function runClickHouseIntegration() {
   ]);
   const emptyBlock = [1, 0, 1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0, 5];
   const emptyClientData = Buffer.from([2, 0, 1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0]);
-  const insertQuery = 'INSERT INTO test (id, name, active, delta, delta32, count32)';
+  const insertQuery = 'INSERT INTO test (id, name, active, delta, delta32, count32, delta16, count16, delta8, count8)';
   const insertQueryPacket = nativeQueryRequest(insertQuery);
   const insertRowsPacket = Buffer.from([
-    2, 0, 1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 6, 2,
+    2, 0, 1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 10, 2,
     ...chString('id'), ...chString('UInt64'), 0, 42, 0, 0, 0, 0, 0, 0, 0, 99, 0, 0, 0, 0, 0, 0, 0,
     ...chString('name'), ...chString('String'), 0, ...chString('a'), ...chString('bc'),
     ...chString('active'), ...chString('Bool'), 0, 1, 0,
     ...chString('delta'), ...chString('Int64'), 0, ...int64LE(-5), ...int64LE(123),
     ...chString('delta32'), ...chString('Int32'), 0, 0xFB, 0xFF, 0xFF, 0xFF, 123, 0, 0, 0,
     ...chString('count32'), ...chString('UInt32'), 0, 0x70, 0x11, 0x01, 0x00, 0xFF, 0xFF, 0xFF, 0xFF,
+    ...chString('delta16'), ...chString('Int16'), 0, 0x00, 0x80, 0xFF, 0x7F,
+    ...chString('count16'), ...chString('UInt16'), 0, 0x00, 0x00, 0xFF, 0xFF,
+    ...chString('delta8'), ...chString('Int8'), 0, 0x80, 0x7F,
+    ...chString('count8'), ...chString('UInt8'), 0, 0x00, 0xFF,
   ]);
   const insertSamplePacket = Buffer.from([
-    1, 0, 1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 6, 0,
+    1, 0, 1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 10, 0,
     ...chString('id'), ...chString('UInt64'), 0,
     ...chString('name'), ...chString('String'), 0,
     ...chString('active'), ...chString('Bool'), 0,
     ...chString('delta'), ...chString('Int64'), 0,
     ...chString('delta32'), ...chString('Int32'), 0,
     ...chString('count32'), ...chString('UInt32'), 0,
+    ...chString('delta16'), ...chString('Int16'), 0,
+    ...chString('count16'), ...chString('UInt16'), 0,
+    ...chString('delta8'), ...chString('Int8'), 0,
+    ...chString('count8'), ...chString('UInt8'), 0,
   ]);
   const handleClickHouseSocket = (socket) => {
     sockets.add(socket);

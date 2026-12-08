@@ -460,6 +460,10 @@ fn main() {
     var insert_deltas:       i64[>..]         = [-5, 123];
     var insert_small_deltas: i32[>..]         = [-5, 123];
     var insert_counts:       u32[>..]         = [70000, 4294967295];
+    var insert_deltas16:     i16[>..]         = [-32768, 32767];
+    var insert_counts16:     u16[>..]         = [0, 65535];
+    var insert_deltas8:      i8[>..]          = [-128, 127];
+    var insert_counts8:      u8[>..]          = [0, 255];
     var insert_columns: Native::ClickHouseNativeInputColumn[>..] = [
         Native::ClickHouseNativeInsertUInt64Column("id", insert_ids),
         Native::ClickHouseNativeInsertStringColumn("name", insert_names),
@@ -467,9 +471,13 @@ fn main() {
         Native::ClickHouseNativeInsertInt64Column("delta", insert_deltas),
         Native::ClickHouseNativeInsertInt32Column("delta32", insert_small_deltas),
         Native::ClickHouseNativeInsertUInt32Column("count32", insert_counts),
+        Native::ClickHouseNativeInsertInt16Column("delta16", insert_deltas16),
+        Native::ClickHouseNativeInsertUInt16Column("count16", insert_counts16),
+        Native::ClickHouseNativeInsertInt8Column("delta8", insert_deltas8),
+        Native::ClickHouseNativeInsertUInt8Column("count8", insert_counts8),
     ];
     let insert_error = Native::ClickHouseNativeInsert(
-        client, "INSERT INTO test (id, name, active, delta, delta32, count32)", insert_columns,
+        client, "INSERT INTO test (id, name, active, delta, delta32, count32, delta16, count16, delta8, count8)", insert_columns,
     );
     if insert_error.code != 0 {
         L::Print(insert_error.call);

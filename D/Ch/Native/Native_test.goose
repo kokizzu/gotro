@@ -63,6 +63,10 @@ fn main() {
     var insert_deltas:       i64[>..]         = [-5, 123];
     var insert_small_deltas: i32[>..]         = [-5, 123];
     var insert_counts:       u32[>..]         = [70000, 4294967295];
+    var insert_deltas16:     i16[>..]         = [-32768, 32767];
+    var insert_counts16:     u16[>..]         = [0, 65535];
+    var insert_deltas8:      i8[>..]          = [-128, 127];
+    var insert_counts8:      u8[>..]          = [0, 255];
     var insert_columns: Native::ClickHouseNativeInputColumn[>..] = [
         Native::ClickHouseNativeInsertUInt64Column("id", insert_ids),
         Native::ClickHouseNativeInsertStringColumn("name", insert_names),
@@ -70,10 +74,14 @@ fn main() {
         Native::ClickHouseNativeInsertInt64Column("delta", insert_deltas),
         Native::ClickHouseNativeInsertInt32Column("delta32", insert_small_deltas),
         Native::ClickHouseNativeInsertUInt32Column("count32", insert_counts),
+        Native::ClickHouseNativeInsertInt16Column("delta16", insert_deltas16),
+        Native::ClickHouseNativeInsertUInt16Column("count16", insert_counts16),
+        Native::ClickHouseNativeInsertInt8Column("delta8", insert_deltas8),
+        Native::ClickHouseNativeInsertUInt8Column("count8", insert_counts8),
     ];
     let insert_block, insert_block_ok = Native::ClickHouseNativeInputBlock(54460, insert_columns);
     var expected_insert_block: u8[>..] = [
-        1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 6, 2,
+        1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 10, 2,
         2, 'i', 'd', 6, 'U', 'I', 'n', 't', '6', '4', 0,
         42, 0, 0, 0, 0, 0, 0, 0, 99, 0, 0, 0, 0, 0, 0, 0,
         4, 'n', 'a', 'm', 'e', 6, 'S', 't', 'r', 'i', 'n', 'g', 0,
@@ -85,6 +93,12 @@ fn main() {
         0xFB, 0xFF, 0xFF, 0xFF, 123, 0, 0, 0,
         7, 'c', 'o', 'u', 'n', 't', '3', '2', 6, 'U', 'I', 'n', 't', '3', '2', 0,
         0x70, 0x11, 0x01, 0x00, 0xFF, 0xFF, 0xFF, 0xFF,
+        7, 'd', 'e', 'l', 't', 'a', '1', '6', 5, 'I', 'n', 't', '1', '6', 0,
+        0x00, 0x80, 0xFF, 0x7F,
+        7, 'c', 'o', 'u', 'n', 't', '1', '6', 6, 'U', 'I', 'n', 't', '1', '6', 0,
+        0x00, 0x00, 0xFF, 0xFF,
+        6, 'd', 'e', 'l', 't', 'a', '8', 4, 'I', 'n', 't', '8', 0, 0x80, 0x7F,
+        6, 'c', 'o', 'u', 'n', 't', '8', 5, 'U', 'I', 'n', 't', '8', 0, 0x00, 0xFF,
     ];
     assert(insert_block_ok && insert_block == expected_insert_block);
     var mismatched_insert_columns: Native::ClickHouseNativeInputColumn[>..] = [
