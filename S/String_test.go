@@ -118,6 +118,35 @@ func TestMessagePackIntegerCoercionWrapsAt64Bits(t *testing.T) {
 	}
 }
 
+func TestMessagePackStringMapKeyCoercionAndDuplicateKeys(t *testing.T) {
+	encoded := []byte{
+		0x84,
+		0xC4, 0x01, 'k', 0x01, // binary keys decode to Go strings
+		0xC0, 0x02, // nil keys decode to the empty string
+		0xA1, 'x', 0x01,
+		0xA1, 'x', 0x02, // the final duplicate wins
+	}
+	got, ok := MsgpAsMap(encoded)
+	if !ok || len(got) != 3 || fmt.Sprint(got["k"]) != "1" || fmt.Sprint(got[""]) != "2" || fmt.Sprint(got["x"]) != "2" {
+		t.Fatalf("MessagePack Go string-key coercion mismatch: %#v, %v", got, ok)
+	}
+
+	var objects []map[string]any
+	if err := msgpack.Unmarshal([]byte{0x91, 0x81, 0xC4, 0x01, 'k', 0x01}, &objects); err != nil || len(objects) != 1 || fmt.Sprint(objects[0]["k"]) != "1" {
+		t.Fatalf("MessagePack binary map key in object array mismatch: %#v, %v", objects, err)
+	}
+	if got, ok := MsgpAsMap([]byte{0x81, 0xA1, 'a', 0x01, 0x00}); !ok || fmt.Sprint(got["a"]) != "1" {
+		t.Fatalf("MessagePack map unmarshal should consume the first value: %#v, %v", got, ok)
+	}
+	if got, ok := MsgpAsArr([]byte{0x91, 0x01, 0xC0}); !ok || len(got) != 1 || fmt.Sprint(got[0]) != "1" {
+		t.Fatalf("MessagePack array unmarshal should consume the first value: %#v, %v", got, ok)
+	}
+	objects = nil
+	if err := msgpack.Unmarshal([]byte{0x91, 0x81, 0xA1, 'k', 0x01, 0xC0}, &objects); err != nil || len(objects) != 1 || fmt.Sprint(objects[0]["k"]) != "1" {
+		t.Fatalf("MessagePack object-array unmarshal should consume the first value: %#v, %v", objects, err)
+	}
+}
+
 func TestJSONStringDecodersAcceptNullValues(t *testing.T) {
 	if got := JsonToStrStrMap(`{"nil":null,"text":"value"}`); !reflect.DeepEqual(got, map[string]string{"nil": "", "text": "value"}) {
 		t.Fatalf("JSON null string-map value mismatch: %#v", got)

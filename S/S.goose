@@ -3867,29 +3867,45 @@ fn msgp_read_uint_value(text: const u8[:], offset: i64) -> u64, i64, bool {
 // value while keeping byte payloads as borrowed spans. Nesting is capped at
 // 64 levels and the tree at one million nodes to bound hostile inputs.
 fn MsgpDecodeTree(text: const u8[:]) -> MsgpTree, bool {
+    let tree, decoded = msgp_decode_tree_prefix(text);
+    if !decoded || tree.source.len != text.len { return MsgpTree { .. }, false; }
+    return tree, true;
+}
+
+// msgp_decode_tree_prefix decodes the first wire value like vmihailenco's
+// Unmarshal helper, which does not require end-of-input after that value.
+fn msgp_decode_tree_prefix(text: const u8[:]) -> MsgpTree, bool {
     if text.len == 0 { return MsgpTree { .. }, false; }
     var nodes: MsgpNode[>..] = [];
     let end, ok = msgp_tree_append(text, 0, 0, nodes);
-    if !ok || end != text.len { return MsgpTree { .. }, false; }
-    return MsgpTree { source: text, nodes: nodes }, true;
+    if !ok { return MsgpTree { .. }, false; }
+    return MsgpTree { source: text[..end], nodes: nodes }, true;
 }
 
 // MsgpAsMapTree mirrors Go's MsgpAsMap but preserves generic values in the
 // bounded MessagePack tree. MessagePack nil represents a nil Go map.
 fn MsgpAsMapTree(text: const u8[:]) -> MsgpTree, bool {
-    let tree, decoded = MsgpDecodeTree(text);
+    let tree, decoded = msgp_decode_tree_prefix(text);
     if !decoded { return tree, false; }
     let root, root_ok = MsgpTreeRoot(tree);
     if !root_ok { return tree, false; }
     let value, value_ok = MsgpTreeValue(tree, root);
     if !value_ok { return tree, false; }
-    return tree, value.kind == MSGP_MAP || value.kind == MSGP_NIL;
+    if value.kind == MSGP_NIL { return tree, true; }
+    if value.kind != MSGP_MAP { return tree, false; }
+    for pair_index in value.count {
+        let key, key_ok = MsgpTreeChild(tree, root, pair_index * 2);
+        if !key_ok { return tree, false; }
+        let key_value, key_value_ok = MsgpTreeValue(tree, key);
+        if !key_value_ok || !msgp_value_is_go_string_key(key_value) { return tree, false; }
+    }
+    return tree, true;
 }
 
 // MsgpAsArrTree mirrors Go's MsgpAsArr while preserving generic values in the
 // bounded MessagePack tree. MessagePack nil represents a nil Go slice.
 fn MsgpAsArrTree(text: const u8[:]) -> MsgpTree, bool {
-    let tree, decoded = MsgpDecodeTree(text);
+    let tree, decoded = msgp_decode_tree_prefix(text);
     if !decoded { return tree, false; }
     let root, root_ok = MsgpTreeRoot(tree);
     if !root_ok { return tree, false; }
@@ -3899,10 +3915,10 @@ fn MsgpAsArrTree(text: const u8[:]) -> MsgpTree, bool {
 }
 
 // MsgpAsObjArrTree mirrors decoding into []map[string]any while preserving
-// dynamic values in MsgpTree. Nil arrays, nil elements, and string-keyed maps
-// are accepted; non-string map keys cannot populate a Go string-keyed map.
+// dynamic values in MsgpTree. Nil arrays, nil elements, and keys that Go's
+// string decoder accepts (string, binary, and nil) are supported.
 fn MsgpAsObjArrTree(text: const u8[:]) -> MsgpTree, bool {
-    let tree, decoded = MsgpDecodeTree(text);
+    let tree, decoded = msgp_decode_tree_prefix(text);
     if !decoded { return tree, false; }
     let root, root_ok = MsgpTreeRoot(tree);
     if !root_ok { return tree, false; }
@@ -3921,7 +3937,7 @@ fn MsgpAsObjArrTree(text: const u8[:]) -> MsgpTree, bool {
             let key, key_ok = MsgpTreeChild(tree, item, pair_index * 2);
             if !key_ok { return tree, false; }
             let key_value, key_value_ok = MsgpTreeValue(tree, key);
-            if !key_value_ok || key_value.kind != MSGP_STRING { return tree, false; }
+            if !key_value_ok || !msgp_value_is_go_string_key(key_value) { return tree, false; }
         }
     }
     return tree, true;
@@ -3938,6 +3954,24 @@ fn MsgpTreeRoot(tree: MsgpTree&) -> i64, bool {
 fn MsgpTreeValue(tree: MsgpTree&, node_index: i64) -> MsgpValue, bool {
     if node_index < 0 || node_index >= tree.nodes.len { return MsgpValue { .. }, false; }
     return tree.nodes[node_index].value, true;
+}
+
+fn msgp_value_is_go_string_key(value: MsgpValue) -> bool {
+    return value.kind == MSGP_STRING || value.kind == MSGP_BINARY || value.kind == MSGP_NIL;
+}
+
+fn msgp_value_go_string_key_equals(source: const u8[:], value: MsgpValue, wanted: const u8[:]) -> bool {
+    if value.kind == MSGP_NIL { return wanted.len == 0; }
+    if value.kind != MSGP_STRING && value.kind != MSGP_BINARY { return false; }
+    if value.bytes_start < 0 || value.bytes_len < 0 || value.bytes_start > source.len
+        || value.bytes_len > source.len - value.bytes_start { return false; }
+    return source[value.bytes_start..value.bytes_start + value.bytes_len] == wanted;
+}
+
+fn msgp_value_go_string_key_text(tree: MsgpTree&, value: MsgpValue) -> const u8[:], bool {
+    if value.kind == MSGP_NIL { return "", true; }
+    if value.kind != MSGP_STRING && value.kind != MSGP_BINARY { return "", false; }
+    return msgp_tree_json_text(tree, value);
 }
 
 fn MsgpTreeAsString(tree: MsgpTree&, node_index: i64) -> const u8[:], bool {
@@ -3990,8 +4024,9 @@ fn MsgpTreeIsNil(tree: MsgpTree&, node_index: i64) -> bool {
 
 // MsgpTreeToJson serializes a MessagePack tree when every value can be
 // represented by JSON. Binary payloads use Go's JSON []byte convention and
-// become base64 strings. Non-string map keys, extensions, non-finite floats,
-// and invalid UTF-8 strings are rejected instead of producing invalid JSON.
+// become base64 strings. String, binary, and nil map keys follow Go's
+// string-key decoding. Other key types, extensions, non-finite floats, and
+// invalid UTF-8 strings are rejected instead of producing invalid JSON.
 fn MsgpTreeToJson(tree: MsgpTree&) -> u8[>..], bool {
     let root, ok = MsgpTreeRoot(tree);
     if !ok { return [], false; }
@@ -4048,8 +4083,8 @@ recursive fn msgp_tree_append_json(tree: MsgpTree&, node_index: i64, output: u8[
             let value_index, item_ok = MsgpTreeChild(tree, node_index, index * 2 + 1);
             if !key_ok || !item_ok { return false; }
             let key, key_value_ok = MsgpTreeValue(tree, key_index);
-            if !key_value_ok || key.kind != MSGP_STRING { return false; }
-            let key_text, key_text_ok = msgp_tree_json_text(tree, key);
+            if !key_value_ok { return false; }
+            let key_text, key_text_ok = msgp_value_go_string_key_text(tree, key);
             if !key_text_ok || !msgp_json_utf8_valid(key_text) { return false; }
             json::format_key(output, key_text);
             if !msgp_tree_append_json(tree, value_index, output, depth + 1) { return false; }
@@ -4173,23 +4208,28 @@ fn MsgpTreeChild(tree: MsgpTree&, node_index: i64, child_index: i64) -> i64, boo
     return cursor, true;
 }
 
-// MsgpTreeMapValue looks up a string key and returns the corresponding node.
-// Other MessagePack key types remain available through MsgpTreeChild.
+// MsgpTreeMapValue follows Go's string-map key coercion: string and binary
+// keys are byte strings, nil keys become empty strings, and the last duplicate
+// wins. Other MessagePack key types remain available through MsgpTreeChild.
 fn MsgpTreeMapValue(tree: MsgpTree&, node_index: i64, wanted: const u8[:]) -> i64, bool {
     if node_index < 0 || node_index >= tree.nodes.len { return 0, false; }
     let parent = tree.nodes[node_index];
     if parent.value.kind != MSGP_MAP { return 0, false; }
     var key_index = parent.first_child;
+    var result = 0;
+    var found = false;
     for _ in parent.value.count {
         if key_index < 0 || key_index >= tree.nodes.len { return 0, false; }
         let value_index = tree.nodes[key_index].after_subtree;
         if value_index < 0 || value_index >= tree.nodes.len { return 0, false; }
         let key = tree.nodes[key_index].value;
-        if key.kind == MSGP_STRING
-            && tree.source[key.bytes_start..key.bytes_start + key.bytes_len] == wanted { return value_index, true; }
+        if msgp_value_go_string_key_equals(tree.source, key, wanted) {
+            result = value_index;
+            found = true;
+        }
         key_index = tree.nodes[value_index].after_subtree;
     }
-    return 0, false;
+    return result, found;
 }
 
 // MsgpTreeMapIntValue looks up a signed or unsigned integer map key. Positive
@@ -4201,16 +4241,24 @@ fn MsgpTreeMapIntValue(tree: MsgpTree&, node_index: i64, wanted: i64) -> i64, bo
     let parent = tree.nodes[node_index];
     if parent.value.kind != MSGP_MAP { return 0, false; }
     var key_index = parent.first_child;
+    var result = 0;
+    var found = false;
     for _ in parent.value.count {
         if key_index < 0 || key_index >= tree.nodes.len { return 0, false; }
         let value_index = tree.nodes[key_index].after_subtree;
         if value_index < 0 || value_index >= tree.nodes.len { return 0, false; }
         let key = tree.nodes[key_index].value;
-        if key.kind == MSGP_INT && key.signed == wanted { return value_index, true; }
-        if key.kind == MSGP_UINT && wanted >= 0 && key.unsigned == wanted as! u64 { return value_index, true; }
+        if key.kind == MSGP_INT && key.signed == wanted {
+            result = value_index;
+            found = true;
+        }
+        if key.kind == MSGP_UINT && wanted >= 0 && key.unsigned == wanted as! u64 {
+            result = value_index;
+            found = true;
+        }
         key_index = tree.nodes[value_index].after_subtree;
     }
-    return 0, false;
+    return result, found;
 }
 
 // MsgpArrayItemOffset returns the encoded value offset of one array item.
@@ -4226,22 +4274,27 @@ fn MsgpArrayItemOffset(text: const u8[:], offset: i64, index: i64) -> i64, bool 
     return item_offset, true;
 }
 
-// MsgpMapValueOffset looks up a string key and returns its encoded value
-// offset. Non-string keys are valid MessagePack but are skipped by this helper.
+// MsgpMapValueOffset applies Go's string-map key coercion and returns the last
+// matching encoded value offset. Other MessagePack key types are skipped.
 fn MsgpMapValueOffset(text: const u8[:], offset: i64, wanted: const u8[:]) -> i64, bool {
     let count, next, ok = MsgpMapHeaderAt(text, offset);
     if !ok { return offset, false; }
     var item_offset = next;
+    var result = offset;
+    var found = false;
     for _ in count {
         let key, key_ok = MsgpReadValue(text, item_offset);
         if !key_ok { return offset, false; }
         let value_offset = key.next;
         let value_end, value_ok = MsgpValueEnd(text, value_offset);
         if !value_ok { return offset, false; }
-        if key.kind == MSGP_STRING && text[key.bytes_start..key.bytes_start + key.bytes_len] == wanted { return value_offset, true; }
+        if msgp_value_go_string_key_equals(text, key, wanted) {
+            result = value_offset;
+            found = true;
+        }
         item_offset = value_end;
     }
-    return offset, false;
+    return result, found;
 }
 
 // MsgpMapIntValueOffset looks up a signed or unsigned integer map key and
@@ -4250,17 +4303,25 @@ fn MsgpMapIntValueOffset(text: const u8[:], offset: i64, wanted: i64) -> i64, bo
     let count, next, ok = MsgpMapHeaderAt(text, offset);
     if !ok { return offset, false; }
     var item_offset = next;
+    var result = offset;
+    var found = false;
     for _ in count {
         let key, key_ok = MsgpReadValue(text, item_offset);
         if !key_ok { return offset, false; }
         let value_offset = key.next;
         let value_end, value_ok = MsgpValueEnd(text, value_offset);
         if !value_ok { return offset, false; }
-        if key.kind == MSGP_INT && key.signed == wanted { return value_offset, true; }
-        if key.kind == MSGP_UINT && wanted >= 0 && key.unsigned == wanted as! u64 { return value_offset, true; }
+        if key.kind == MSGP_INT && key.signed == wanted {
+            result = value_offset;
+            found = true;
+        }
+        if key.kind == MSGP_UINT && wanted >= 0 && key.unsigned == wanted as! u64 {
+            result = value_offset;
+            found = true;
+        }
         item_offset = value_end;
     }
-    return offset, false;
+    return result, found;
 }
 
 fn msgp_read_uint(text: const u8[:], offset: i64) -> u64, i64, bool {

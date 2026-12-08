@@ -14,6 +14,9 @@ typed MessagePack value to a caller-owned byte buffer. Compose the headers and
 values to encode nested arrays and maps, then read them with `MsgpDecodeTree`.
 The builder avoids runtime `any` and reflection; the tree borrows payload bytes
 from the encoded source.
+`MsgpDecodeTree` requires the single encoded value to consume the full input.
+The `MsgpAs*Tree` shape helpers match Go's `msgpack.Unmarshal` and read the
+first value, ignoring any following bytes.
 
 `JsonAsMapTree` / `JsonAsArrTree` and `MsgpAsMapTree` / `MsgpAsArrTree` match
 the root-shape checks of Go's dynamic map and array readers while retaining
@@ -23,8 +26,9 @@ bytes, so keep the input buffer alive while reading the result.
 
 `JsonAsObjArrTree` and `MsgpAsObjArrTree` validate arrays of generic objects
 while retaining nested values in the tree. They allow null arrays and null
-elements like Go's `[]map[string]any` decoders, and the MessagePack helper
-requires string map keys.
+elements like Go's `[]map[string]any` decoders. MessagePack string and binary
+keys decode as Go strings, nil keys decode as empty strings, and duplicate
+keys use the last value, matching Go's string-keyed map decoder.
 
 #### Goose replacements for dynamic Go decoders
 
@@ -37,9 +41,9 @@ Go's `JsonAsMap`, `JsonAsArr`, `JsonAsObjArr`, `JsonToMap`, `JsonToArr`,
 | `JsonAsMap` / `JsonToMap` | `JsonAsMapTree` | Strict parse result (`bool`); dynamic nested values stay in `JsonTree`. |
 | `JsonAsArr` / `JsonToArr` | `JsonAsArrTree` | Strict parse result (`bool`); array elements stay in `JsonTree`. |
 | `JsonAsObjArr` / `JsonToObjArr` | `JsonAsObjArrTree` | Validates object or null elements; nested values stay in `JsonTree`. |
-| `MsgpAsMap` / `MsgpToMap` | `MsgpAsMapTree` | Strict parse result (`bool`); keep the source bytes alive for borrowed values. |
-| `MsgpAsArr` / `MsgpToArr` | `MsgpAsArrTree` | Strict parse result (`bool`); keep the source bytes alive for borrowed values. |
-| `MsgpAsObjArr` / `MsgpToObjArr` | `MsgpAsObjArrTree` | Requires string map keys and keeps the source bytes alive. |
+| `MsgpAsMap` / `MsgpToMap` | `MsgpAsMapTree` | Returns success as a `bool`; string and binary keys decode as Go strings, nil keys decode as empty strings, and later duplicate keys replace earlier values. Keeps the source bytes alive for borrowed values. |
+| `MsgpAsArr` / `MsgpToArr` | `MsgpAsArrTree` | Returns success as a `bool` and keeps the source bytes alive for borrowed values. |
+| `MsgpAsObjArr` / `MsgpToObjArr` | `MsgpAsObjArrTree` | Accepts string, binary, and nil map keys like Go and keeps the source bytes alive. |
 
 The Go `As*` functions return `ok` for malformed input; `To*` helpers ignore
 decode errors and return the zero value. Goose tree functions consistently
