@@ -45,10 +45,10 @@ The Go `As*` functions return `ok` for malformed input; `To*` helpers ignore
 decode errors and return the zero value. Goose tree functions consistently
 return a success flag, so callers should check it before reading the tree.
 Typed JSON array readers also accept `null`, and typed MessagePack array readers
-accept `nil`, as valid empty results. The JSON and MessagePack string-map
-readers also accept `null` and `nil` roots as empty dictionaries. Goose returns
-empty slices, lists, and dictionaries because its API does not distinguish a
-nil collection from an empty one.
+accept `nil`, as valid empty results. Typed JSON and MessagePack map readers
+accept `null` and `nil` roots as empty dictionaries. Goose returns empty slices,
+lists, and dictionaries because its API does not distinguish a nil collection
+from an empty one.
 Typed JSON string, integer, and float array readers map `null` elements to their
 zero values. Typed JSON map readers do the same for string, integer, unsigned
 integer, float, and boolean values, matching Go's `encoding/json` behavior.

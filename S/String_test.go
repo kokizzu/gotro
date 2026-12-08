@@ -97,6 +97,10 @@ func TestMessagePackNilTypedValuesUseZeroValues(t *testing.T) {
 	if err := msgpack.Unmarshal([]byte(nilMap), &bools); err != nil || bools["nil"] {
 		t.Fatalf("MessagePack nil bool-map value mismatch: %#v, %v", bools, err)
 	}
+	var nilRoot map[string]int64
+	if err := msgpack.Unmarshal([]byte{0xC0}, &nilRoot); err != nil || nilRoot != nil {
+		t.Fatalf("MessagePack nil map root mismatch: %#v, %v", nilRoot, err)
+	}
 }
 
 func TestJSONStringDecodersAcceptNullValues(t *testing.T) {
@@ -130,6 +134,10 @@ func TestEncodingJSONNullTypedMapValuesUseZeroValues(t *testing.T) {
 	var uints map[string]uint64
 	if err := json.Unmarshal([]byte(`{"nil":null,"count":7}`), &uints); err != nil || uints["nil"] != 0 || uints["count"] != 7 {
 		t.Fatalf("encoding/json uint null map value mismatch: %#v, %v", uints, err)
+	}
+	var nilRoot map[string]int64
+	if err := json.Unmarshal([]byte(`null`), &nilRoot); err != nil || nilRoot != nil {
+		t.Fatalf("encoding/json null map root mismatch: %#v, %v", nilRoot, err)
 	}
 }
 

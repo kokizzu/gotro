@@ -2733,6 +2733,7 @@ fn primitive_map_copy_key(key: const u8[:], backing: u8[>..]&) -> const u8[:] {
 
 fn JsonAsStrIntMap(text: const u8[:], backing: u8[>..]&) -> dictionary<const u8[:], i64>, bool {
     var result = dictionary<const u8[:], i64> {};
+    if json_is_null_text(text) { return result, true; }
     var tree = JsonTree { .. };
     var valid = JsonParseTree(tree, text);
     let root = JsonTreeRoot(tree);
@@ -2763,6 +2764,7 @@ fn JsonAsStrIntMap(text: const u8[:], backing: u8[>..]&) -> dictionary<const u8[
 // f64 once an integer exceeds i64.
 fn JsonAsStrUIntMap(text: const u8[:], backing: u8[>..]&) -> dictionary<const u8[:], u64>, bool {
     var result = dictionary<const u8[:], u64> {};
+    if json_is_null_text(text) { return result, true; }
     var valid = true;
     var reader = json::reader(text);
     json::each_member(reader) { _ =>
@@ -2829,6 +2831,7 @@ fn json_read_uint64_exact(reader: json::Reader&) -> u64, bool {
 
 fn JsonAsStrFloatMap(text: const u8[:], backing: u8[>..]&) -> dictionary<const u8[:], f64>, bool {
     var result = dictionary<const u8[:], f64> {};
+    if json_is_null_text(text) { return result, true; }
     var tree = JsonTree { .. };
     var valid = JsonParseTree(tree, text);
     let root = JsonTreeRoot(tree);
@@ -2856,6 +2859,7 @@ fn JsonAsStrFloatMap(text: const u8[:], backing: u8[>..]&) -> dictionary<const u
 
 fn JsonAsStrBoolMap(text: const u8[:], backing: u8[>..]&) -> dictionary<const u8[:], bool>, bool {
     var result = dictionary<const u8[:], bool> {};
+    if json_is_null_text(text) { return result, true; }
     var tree = JsonTree { .. };
     var valid = JsonParseTree(tree, text);
     let root = JsonTreeRoot(tree);
@@ -3142,6 +3146,7 @@ fn MsgpAsStrStrMap(text: u8[:], backing: u8[>..]&) -> dictionary<const u8[:], co
 
 fn MsgpAsStrIntMap(text: u8[:], backing: u8[>..]&) -> dictionary<const u8[:], i64>, bool {
     var result = dictionary<const u8[:], i64> {};
+    if text.len == 1 && text[0] == 0xC0 { return result, true; }
     let count, start, header_ok = msgp_map_header(text);
     var valid = header_ok && count <= (text.len - start) / 2;
     var offset = start;
@@ -3173,6 +3178,7 @@ fn MsgpAsStrIntMap(text: u8[:], backing: u8[>..]&) -> dictionary<const u8[:], i6
 
 fn MsgpAsStrFloatMap(text: u8[:], backing: u8[>..]&) -> dictionary<const u8[:], f64>, bool {
     var result = dictionary<const u8[:], f64> {};
+    if text.len == 1 && text[0] == 0xC0 { return result, true; }
     let count, start, header_ok = msgp_map_header(text);
     var valid = header_ok && count <= (text.len - start) / 2;
     var offset = start;
@@ -3204,6 +3210,7 @@ fn MsgpAsStrFloatMap(text: u8[:], backing: u8[>..]&) -> dictionary<const u8[:], 
 
 fn MsgpAsStrBoolMap(text: u8[:], backing: u8[>..]&) -> dictionary<const u8[:], bool>, bool {
     var result = dictionary<const u8[:], bool> {};
+    if text.len == 1 && text[0] == 0xC0 { return result, true; }
     let count, start, header_ok = msgp_map_header(text);
     var valid = header_ok && count <= (text.len - start) / 2;
     var offset = start;
@@ -3235,6 +3242,7 @@ fn MsgpAsStrBoolMap(text: u8[:], backing: u8[>..]&) -> dictionary<const u8[:], b
 
 fn MsgpAsStrUIntMap(text: u8[:], backing: u8[>..]&) -> dictionary<const u8[:], u64>, bool {
     var result = dictionary<const u8[:], u64> {};
+    if text.len == 1 && text[0] == 0xC0 { return result, true; }
     let count, start, header_ok = msgp_map_header(text);
     var valid = header_ok && count <= (text.len - start) / 2;
     var offset = start;

@@ -409,6 +409,8 @@ fn main() {
     let json_null_int_map_count, json_null_int_map_count_ok = M::TryGet(json_null_int_map, "count");
     assert(json_null_int_map_ok && json_null_int_map_value_ok && json_null_int_map_count_ok);
     assert(json_null_int_map_value == 0 && json_null_int_map_count == 7);
+    let json_nil_int_root, json_nil_int_root_ok = S::JsonAsStrIntMap("null", typed_json_storage);
+    assert(json_nil_int_root_ok && !M::Has(json_nil_int_root, "any"));
     let _, json_int_map_bad_value = S::JsonAsStrIntMap("{\"good\":1,\"bad\":1.5}", typed_json_storage);
     assert(!json_int_map_bad_value);
     let json_int_map_bad_root, json_int_map_bad_root_ok = S::JsonAsStrIntMap("[1]", typed_json_storage);
@@ -431,6 +433,8 @@ fn main() {
     let json_null_uint_count, json_null_uint_count_ok = M::TryGet(json_null_uint_map, "count");
     assert(json_null_uint_map_ok && json_null_uint_value_ok && json_null_uint_count_ok);
     assert(json_null_uint_value == 0 && json_null_uint_count == 7);
+    let json_nil_uint_root, json_nil_uint_root_ok = S::JsonAsStrUIntMap("null", typed_json_storage);
+    assert(json_nil_uint_root_ok && !M::Has(json_nil_uint_root, "any"));
     let _, json_uint_overflow_ok = S::JsonAsStrUIntMap("{\"bad\":18446744073709551616}", typed_json_storage);
     let _, json_uint_leading_zero_ok = S::JsonAsStrUIntMap("{\"bad\":01}", typed_json_storage);
     let _, json_uint_negative_ok = S::JsonAsStrUIntMap("{\"bad\":-1}", typed_json_storage);
@@ -452,6 +456,8 @@ fn main() {
     let json_null_float_fraction, json_null_float_fraction_ok = M::TryGet(json_null_float_map, "fraction");
     assert(json_null_float_map_ok && json_null_float_value_ok && json_null_float_fraction_ok);
     assert(json_null_float_value == 0.0 && json_null_float_fraction == 1.5);
+    let json_nil_float_root, json_nil_float_root_ok = S::JsonAsStrFloatMap("null", typed_json_storage);
+    assert(json_nil_float_root_ok && !M::Has(json_nil_float_root, "any"));
     let _, json_float_map_bad_value = S::JsonAsStrFloatMap("{\"bad\":true}", typed_json_storage);
     assert(!json_float_map_bad_value);
 
@@ -465,6 +471,8 @@ fn main() {
     let json_null_bool_enabled, json_null_bool_enabled_ok = M::TryGet(json_null_bool_map, "enabled");
     assert(json_null_bool_map_ok && json_null_bool_value_ok && json_null_bool_enabled_ok);
     assert(!json_null_bool_value && json_null_bool_enabled);
+    let json_nil_bool_root, json_nil_bool_root_ok = S::JsonAsStrBoolMap("null", typed_json_storage);
+    assert(json_nil_bool_root_ok && !M::Has(json_nil_bool_root, "any"));
     let _, json_bool_map_bad_value = S::JsonAsStrBoolMap("{\"bad\":0}", typed_json_storage);
     assert(!json_bool_map_bad_value);
 
@@ -535,9 +543,12 @@ fn main() {
     assert(decoded_msgpack_ints_ok && decoded_answer && decoded_negative);
     if decoded_answer && decoded_negative { assert(decoded_answer == 42 && decoded_negative == -7); }
     let msgpack_null_numeric_map: u8[6] = [0x81, 0xA3, 'n', 'i', 'l', 0xC0];
+    let nil_msgpack_numeric_root: u8[1] = [0xC0];
     let msgpack_null_int_map, msgpack_null_int_map_ok = S::MsgpAsStrIntMap(msgpack_null_numeric_map, string_map_storage);
     let msgpack_null_int_value, msgpack_null_int_value_ok = M::TryGet(msgpack_null_int_map, "nil");
     assert(msgpack_null_int_map_ok && msgpack_null_int_value_ok && msgpack_null_int_value == 0);
+    let msgpack_nil_int_root, msgpack_nil_int_root_ok = S::MsgpAsStrIntMap(nil_msgpack_numeric_root, string_map_storage);
+    assert(msgpack_nil_int_root_ok && !M::Has(msgpack_nil_int_root, "any"));
     let _, msgpack_ints_bad_value = S::MsgpAsStrIntMap(wrong_msgpack_value, string_map_storage);
     assert(!msgpack_ints_bad_value);
     let _, msgpack_ints_bad_key = S::MsgpAsStrIntMap(wrong_msgpack_key, string_map_storage);
@@ -557,6 +568,8 @@ fn main() {
     let msgpack_null_float_map, msgpack_null_float_map_ok = S::MsgpAsStrFloatMap(msgpack_null_numeric_map, string_map_storage);
     let msgpack_null_float_value, msgpack_null_float_value_ok = M::TryGet(msgpack_null_float_map, "nil");
     assert(msgpack_null_float_map_ok && msgpack_null_float_value_ok && msgpack_null_float_value == 0.0);
+    let msgpack_nil_float_root, msgpack_nil_float_root_ok = S::MsgpAsStrFloatMap(nil_msgpack_numeric_root, string_map_storage);
+    assert(msgpack_nil_float_root_ok && !M::Has(msgpack_nil_float_root, "any"));
     let _, msgpack_floats_bad_value = S::MsgpAsStrFloatMap(wrong_msgpack_value, string_map_storage);
     assert(!msgpack_floats_bad_value);
 
@@ -572,6 +585,8 @@ fn main() {
     let msgpack_null_bool_map, msgpack_null_bool_map_ok = S::MsgpAsStrBoolMap(msgpack_null_numeric_map, string_map_storage);
     let msgpack_null_bool_value, msgpack_null_bool_value_ok = M::TryGet(msgpack_null_bool_map, "nil");
     assert(msgpack_null_bool_map_ok && msgpack_null_bool_value_ok && !msgpack_null_bool_value);
+    let msgpack_nil_bool_root, msgpack_nil_bool_root_ok = S::MsgpAsStrBoolMap(nil_msgpack_numeric_root, string_map_storage);
+    assert(msgpack_nil_bool_root_ok && !M::Has(msgpack_nil_bool_root, "any"));
     let wrong_msgpack_integer_value: u8[4] = [0x81, 0xA1, 0x6B, 0x01];
     let _, msgpack_bools_bad_value = S::MsgpAsStrBoolMap(wrong_msgpack_integer_value, string_map_storage);
     assert(!msgpack_bools_bad_value);
@@ -585,6 +600,8 @@ fn main() {
     let msgpack_null_uint_map, msgpack_null_uint_map_ok = S::MsgpAsStrUIntMap(msgpack_null_numeric_map, string_map_storage);
     let msgpack_null_uint_value, msgpack_null_uint_value_ok = M::TryGet(msgpack_null_uint_map, "nil");
     assert(msgpack_null_uint_map_ok && msgpack_null_uint_value_ok && msgpack_null_uint_value == 0);
+    let msgpack_nil_uint_root, msgpack_nil_uint_root_ok = S::MsgpAsStrUIntMap(nil_msgpack_numeric_root, string_map_storage);
+    assert(msgpack_nil_uint_root_ok && !M::Has(msgpack_nil_uint_root, "any"));
     let negative_msgpack_value: u8[4] = [0x81, 0xA1, 0x6B, 0xFF];
     let _, msgpack_uints_bad_value = S::MsgpAsStrUIntMap(negative_msgpack_value, string_map_storage);
     assert(!msgpack_uints_bad_value);
