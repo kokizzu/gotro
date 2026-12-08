@@ -896,6 +896,24 @@ fn RequestFieldFloat(req: const http::Request&, input: ParsedRequestInput&, fiel
     return S::AsF(RequestFieldString(req, input, field));
 }
 
+// RequestFieldFloat32 applies Go float32 decoding semantics, including
+// narrowing and rejecting values outside the float32 range.
+fn RequestFieldFloat32(req: const http::Request&, input: ParsedRequestInput&, field: StructField) -> f32, bool {
+    let json_name, json_ok = field_input_name(field, "json");
+    if input.json_body && input.json_valid && json_ok {
+        let value = request_json_scalar_member(input.json_nodes[0], json_name);
+        if value && !request_json_value_is_null(value) {
+            if field_json_string_option(field) {
+                let text, string_ok = json::as_string(value);
+                if !string_ok { return 0.0, false; }
+                return request_text_float32_value(text);
+            }
+            return request_json_float32_value(value);
+        }
+    }
+    return request_text_float32_value(RequestFieldString(req, input, field));
+}
+
 fn RequestFieldBool(req: const http::Request&, input: ParsedRequestInput&, field: StructField) -> bool, bool {
     let json_name, json_ok = field_input_name(field, "json");
     if input.json_body && input.json_valid && json_ok {
@@ -999,6 +1017,20 @@ fn RequestModelFloat(parent: json::Node?, field: StructField) -> f64, bool {
         return S::AsF(text);
     }
     return json::as_f64(value);
+}
+
+// RequestModelFloat32 matches Go's float32 model field conversion and
+// rejects numeric or ,string values outside the representable range.
+fn RequestModelFloat32(parent: json::Node?, field: StructField) -> f32, bool {
+    let value = RequestModelScalarFieldNode(parent, field);
+    guard value else { return 0.0, false; }
+    match value.val { Null => { return 0.0, true; }, _ => {} }
+    if field_json_string_option(field) {
+        let text, string_ok = json::as_string(value);
+        if !string_ok { return 0.0, false; }
+        return request_text_float32_value(text);
+    }
+    return request_json_float32_value(value);
 }
 
 fn RequestModelBool(parent: json::Node?, field: StructField) -> bool, bool {
@@ -1345,18 +1377,16 @@ fn request_json_float32_value(node: const json::Node&) -> f32, bool {
     match node.val { Null => { return 0.0, true; }, _ => {} }
     let value, ok = json::as_f64(node);
     if !ok { return 0.0, false; }
+    if value > 3.4028234663852886e38 || value < -3.4028234663852886e38 { return 0.0, false; }
     let narrowed = value as! f32;
-    let widened = narrowed as! f64;
-    if widened > 3.4028234663852886e38 || widened < -3.4028234663852886e38 { return 0.0, false; }
     return narrowed, true;
 }
 
 fn request_text_float32_value(text: const u8[:]) -> f32, bool {
     let value, ok = S::AsF(text);
     if !ok { return 0.0, false; }
+    if value > 3.4028234663852886e38 || value < -3.4028234663852886e38 { return 0.0, false; }
     let narrowed = value as! f32;
-    let widened = narrowed as! f64;
-    if widened > 3.4028234663852886e38 || widened < -3.4028234663852886e38 { return 0.0, false; }
     return narrowed, true;
 }
 

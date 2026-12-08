@@ -57,7 +57,8 @@ to generate route-specific root structs and `Bind<Method>Input` functions.
 Binders support scalar strings, booleans, signed and unsigned integers, and
 floats; arrays of strings, signed integers, `float32`, `float64`, and booleans
 from JSON, query, or form input; and JSON maps with string keys and supported
-primitive values. Repeated query and
+primitive values. Scalar and collection `float32` values narrow to `f32` and
+reject values beyond Go's `float32` range. Repeated query and
 form values preserve order, `name[]` is accepted, form values replace query
 values, and malformed present values return `false`. Scalar body values
 override query values, and matched path parameters apply last to match Fiber.

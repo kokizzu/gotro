@@ -211,6 +211,10 @@ func TestGooseInputFloat32ArrayType(t *testing.T) {
 	if field.gooseType != "f32[>..]" || field.reader != "Float32Array" {
 		t.Fatalf("gooseInputType([]float32) = type %q, reader %q; want f32 array binding", field.gooseType, field.reader)
 	}
+	field, ok = gooseInputType(StructField{Name: "Ratio", Type: "float32"})
+	if !ok || field.gooseType != "f32" || field.reader != "Float32" {
+		t.Fatalf("gooseInputType(float32) = %#v, %v; want f32 scalar binding", field, ok)
+	}
 	field, ok = gooseInputType(StructField{Name: "Ratios", Type: "float64", IsArray: true})
 	if !ok || field.gooseType != "f64[>..]" || field.reader != "FloatArray" {
 		t.Fatalf("gooseInputType([]float64) = %#v, %v; want f64 array binding", field, ok)
@@ -284,6 +288,7 @@ type Echo_In struct {
 	Binary rqAuth.Binary ` + "`json:\"binary\"`" + `
 	Ratios32Array []float32 ` + "`json:\"ratios32Array\" form:\"ratios32Array\" query:\"ratios32Array\"`" + `
 	Float32Holder rqAuth.Float32Holder ` + "`json:\"float32Holder\"`" + `
+	Ratio float32 ` + "`json:\"ratio\"`" + `
 }
 
 type Echo_Out struct { Ok bool }
@@ -345,6 +350,7 @@ type Binary struct {
 	Payload []byte ` + "`json:\"payload\"`" + `
 }
 type Float32Holder struct {
+	Ratio float32 ` + "`json:\"ratio\"`" + `
 	Values []float32 ` + "`json:\"values\"`" + `
 }
 `
@@ -497,6 +503,8 @@ type LoginStat struct {
 		`W2::RequestFieldBytesArrayInput(req, storage, field_23, values_23)`,
 		`out.Payload = copy(values_23)`,
 		`Ratios32Array: f32[>..] = []`,
+		`Ratio: f32`,
+		`W2::RequestFieldFloat32(req, storage, field_27)`,
 		`W2::RequestFieldFloat32ArrayInput(req, storage, field_25, values_25)`,
 		`out.Ratios32Array = copy(values_25)`,
 		`W2::RequestModelBytesArray(node, model_field_0, out.Payload)`,
@@ -516,8 +524,9 @@ type LoginStat struct {
 		`Values: u64[>..]`,
 		`W2::RequestModelUintArray(node, model_field_0, out.Values)`,
 		`Float32Holder: EchoGooseModel_rqAuth_Float32Holder`,
+		`W2::RequestModelFloat32(node, model_field_0)`,
 		`Values: f32[>..]`,
-		`W2::RequestModelFloat32Array(node, model_field_0, out.Values)`,
+		`W2::RequestModelFloat32Array(node, model_field_1, out.Values)`,
 		`Counters: dictionary<const u8[:], i64>`,
 		`Name: "Counters", Type: "int8", MapKeyType: "string"`,
 		`Weights: dictionary<const u8[:], f64>`,
