@@ -3119,6 +3119,30 @@ fn query_dynamic_tree(
     return valid, errors;
 }
 
+fn query_dynamic_tree_custom_ttl(
+    cache:  RamCache::Cache&, adapter: Adapter&, ttl_seconds: i64,
+    bucket: const u8[:], ram_key: const u8[:], result_kind: const u8[:],
+    sql:    const u8[:], tree: S::JsonTree&,
+) -> bool, pg::Error[] {
+    let key = query_cache_ttl_key(bucket, ram_key, str("custom-", result_kind));
+    if ttl_seconds > 0 {
+        let cached, found, hit = query_cache_get_key(cache, key, Dummy::ValueKindJson);
+        if hit {
+            if S::JsonParseTree(tree, cached.text) {
+                var errors: pg::Error[] = [];
+                return found, errors;
+            }
+            RamCache::DeletePrefix(cache, key);
+        }
+    }
+
+    let valid, errors = load_pg_json_tree(tree, adapter, sql);
+    if errors.len == 0 && valid && ttl_seconds > 0 {
+        query_cache_set_json_ttl(cache, key, tree.source, valid, ttl_seconds);
+    }
+    return valid, errors;
+}
+
 // CQMapArrayTree is a read-only dynamic JSON-tree equivalent of Go's
 // CQMapArray, preserving PostgreSQL row values and nested JSON types.
 fn CQMapArrayTree(
@@ -3148,5 +3172,37 @@ fn CQStrMapMapTree(
 ) -> bool, pg::Error[] {
     return query_dynamic_tree(
         cache, adapter, bucket, ram_key, "dynamic-string-map-map", pg_json_indexed_rows_sql(index, sql), tree,
+    );
+}
+
+// CTQMapArrayTree uses a caller-selected TTL instead of RamCache::Init. It
+// preserves the dynamic JSON values represented by Go's CTQMapArray.
+fn CTQMapArrayTree(
+    cache:  RamCache::Cache&, adapter: Adapter&, ttl_seconds: i64,
+    bucket: const u8[:], ram_key: const u8[:], sql: const u8[:], tree: S::JsonTree&,
+) -> bool, pg::Error[] {
+    return query_dynamic_tree_custom_ttl(
+        cache, adapter, ttl_seconds, bucket, ram_key, "dynamic-row-array", pg_json_rows_sql(sql), tree,
+    );
+}
+
+// CTQFirstMapTree is the custom-TTL JSON-tree equivalent of Go's CTQFirstMap.
+fn CTQFirstMapTree(
+    cache:  RamCache::Cache&, adapter: Adapter&, ttl_seconds: i64,
+    bucket: const u8[:], ram_key: const u8[:], sql: const u8[:], tree: S::JsonTree&,
+) -> bool, pg::Error[] {
+    return query_dynamic_tree_custom_ttl(
+        cache, adapter, ttl_seconds, bucket, ram_key, "dynamic-first-map", pg_json_first_row_sql(sql), tree,
+    );
+}
+
+// CTQStrMapMapTree indexes a JSON-tree result and applies a caller-selected TTL.
+fn CTQStrMapMapTree(
+    cache:  RamCache::Cache&, adapter: Adapter&, ttl_seconds: i64,
+    bucket: const u8[:], ram_key: const u8[:], index: const u8[:], sql: const u8[:], tree: S::JsonTree&,
+) -> bool, pg::Error[] {
+    return query_dynamic_tree_custom_ttl(
+        cache, adapter, ttl_seconds, bucket, ram_key, "dynamic-string-map-map",
+        pg_json_indexed_rows_sql(index, sql), tree,
     );
 }

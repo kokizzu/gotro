@@ -382,6 +382,51 @@ fn main() {
     let dynamic_map_name, dynamic_map_name_ok = S::JsonTreeAsString(S::JsonTreeMember(dynamic_map_entry, "name"));
     assert(dynamic_map_map_valid && dynamic_map_map_errors.len == 0);
     assert(S::JsonTreeKind(dynamic_map_map_root) == S::JSON_KIND_OBJECT && dynamic_map_name_ok && dynamic_map_name == "one");
+
+    let custom_dynamic_rows_key = Pg::query_cache_ttl_key("custom-ttl", "ctq-dynamic-rows", "custom-dynamic-row-array");
+    seed_query_cache_json_ttl(query_cache, custom_dynamic_rows_key, "[{\"id\":7,\"name\":\"alpha\"}]", true, 120);
+    var custom_dynamic_rows = S::JsonTree { .. };
+    let custom_dynamic_rows_valid, custom_dynamic_rows_errors = Pg::CTQMapArrayTree(
+        query_cache, adapter, 120, "custom-ttl", "ctq-dynamic-rows", "SELECT 0::bigint", custom_dynamic_rows,
+    );
+    let custom_dynamic_rows_root = S::JsonTreeRoot(custom_dynamic_rows);
+    let custom_dynamic_row = S::JsonTreeElement(custom_dynamic_rows_root, 0);
+    let custom_dynamic_row_id, custom_dynamic_row_id_ok = S::JsonTreeAsInt(S::JsonTreeMember(custom_dynamic_row, "id"));
+    assert(custom_dynamic_rows_valid && custom_dynamic_rows_errors.len == 0);
+    assert(S::JsonTreeCount(custom_dynamic_rows_root) == 1 && custom_dynamic_row_id_ok && custom_dynamic_row_id == 7);
+
+    let custom_dynamic_first_key = Pg::query_cache_ttl_key("custom-ttl", "ctq-dynamic-first", "custom-dynamic-first-map");
+    seed_query_cache_json_ttl(query_cache, custom_dynamic_first_key, "{\"score\":3.5}", true, 120);
+    var custom_dynamic_first = S::JsonTree { .. };
+    let custom_dynamic_first_valid, custom_dynamic_first_errors = Pg::CTQFirstMapTree(
+        query_cache, adapter, 120, "custom-ttl", "ctq-dynamic-first", "SELECT 0::bigint", custom_dynamic_first,
+    );
+    let custom_dynamic_first_root = S::JsonTreeRoot(custom_dynamic_first);
+    let custom_dynamic_first_score, custom_dynamic_first_score_ok = S::JsonTreeAsFloat(S::JsonTreeMember(custom_dynamic_first_root, "score"));
+    assert(custom_dynamic_first_valid && custom_dynamic_first_errors.len == 0);
+    assert(custom_dynamic_first_score_ok && custom_dynamic_first_score == 3.5);
+
+    let custom_dynamic_map_map_key = Pg::query_cache_ttl_key("custom-ttl", "ctq-dynamic-map-map", "custom-dynamic-string-map-map");
+    seed_query_cache_json_ttl(query_cache, custom_dynamic_map_map_key, "{\"alpha\":{\"name\":\"one\"}}", true, 120);
+    var custom_dynamic_map_map = S::JsonTree { .. };
+    let custom_dynamic_map_map_valid, custom_dynamic_map_map_errors = Pg::CTQStrMapMapTree(
+        query_cache, adapter, 120, "custom-ttl", "ctq-dynamic-map-map", "id", "SELECT 0::bigint", custom_dynamic_map_map,
+    );
+    let custom_dynamic_map_map_root = S::JsonTreeRoot(custom_dynamic_map_map);
+    let custom_dynamic_map_entry = S::JsonTreeMember(custom_dynamic_map_map_root, "alpha");
+    let custom_dynamic_map_name, custom_dynamic_map_name_ok = S::JsonTreeAsString(S::JsonTreeMember(custom_dynamic_map_entry, "name"));
+    assert(custom_dynamic_map_map_valid && custom_dynamic_map_map_errors.len == 0);
+    assert(custom_dynamic_map_name_ok && custom_dynamic_map_name == "one");
+
+    let disabled_custom_dynamic_key = Pg::query_cache_ttl_key("custom-ttl", "ctq-dynamic-disabled", "custom-dynamic-row-array");
+    seed_query_cache_json_ttl(query_cache, disabled_custom_dynamic_key, "[{\"id\":99}]", true, 120);
+    var disabled_custom_dynamic = S::JsonTree { .. };
+    let disabled_custom_dynamic_valid, disabled_custom_dynamic_errors = Pg::CTQMapArrayTree(
+        query_cache, adapter, 0, "custom-ttl", "ctq-dynamic-disabled", "SELECT 0::bigint", disabled_custom_dynamic,
+    );
+    assert(!disabled_custom_dynamic_valid && disabled_custom_dynamic_errors.len > 0);
+    assert(RamCache::GetValue(query_cache, disabled_custom_dynamic_key).kind == Dummy::ValueKindJson);
+
     let cached_int_array, cached_int_array_valid, cached_int_array_errors = Pg::CQIntArr(query_cache, adapter, "scores", "shared-array", "SELECT 1::bigint");
     assert(cached_int_array_valid && cached_int_array_errors.len == 0);
     assert(cached_int_array.len == 3 && cached_int_array[0] == 1 && cached_int_array[1] == -2 && cached_int_array[2] == 3);

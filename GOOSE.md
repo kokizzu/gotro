@@ -134,8 +134,12 @@ and retain the original validity result.
 
 `Pg::CQStrStrMap` caches string-to-string maps as validated JSON and rebuilds
 their key/value views into the caller's `text_storage`, matching the ownership
-contract of `QStrStrMap`. Go's `CQMapArray`, `CQFirstMap`, `CQStrMapMap`, and
-`CQIntStrMap` shapes plus custom-TTL `CTQ*` helpers remain unported.
+contract of `QStrStrMap`. Goose exposes JSON-tree equivalents for Go's dynamic
+`CQMapArray`, `CQFirstMap`, `CQStrMapMap`, and `CTQMapArray`, `CTQFirstMap`, and
+`CTQStrMapMap` results as `CQ*Tree` and `CTQ*Tree`. These preserve nested JSON
+values in `S::JsonTree`; Goose does not provide Go's arbitrary `any`-valued
+`M.SX` and `A.MSX` types. Custom-TTL tree variants honor their supplied TTL,
+including bypassing cache reads and writes when it is zero or negative.
 
 `D/Pg/Session` ports PostgreSQL session reads, writes, expiry, soft deletion, and
 atomic increment using the existing Goose PostgreSQL adapter and parameterized

@@ -683,6 +683,68 @@ fn main() {
     let beta_count, beta_count_ok = S::JsonTreeAsInt(S::JsonTreeMember(string_dynamic_beta, "count"));
     assert(alpha_count_ok && alpha_count == 8 && beta_count_ok && beta_count == 9);
 
+    var custom_dynamic_rows = S::JsonTree { .. };
+    let custom_dynamic_rows_ok, custom_dynamic_rows_errors = Pg::CTQMapArrayTree(
+        query_cache, adapter, 120, "integration-custom-ttl", "dynamic-rows",
+        "SELECT 7::bigint AS id, 'alpha'::text AS name, true AS active UNION ALL SELECT 8, 'beta', false ORDER BY id",
+        custom_dynamic_rows,
+    );
+    assert(custom_dynamic_rows_errors.len == 0 && custom_dynamic_rows_ok);
+    let custom_dynamic_rows_root = S::JsonTreeRoot(custom_dynamic_rows);
+    assert(S::JsonTreeCount(custom_dynamic_rows_root) == 2);
+    var custom_dynamic_rows_hit = S::JsonTree { .. };
+    let custom_dynamic_rows_hit_ok, custom_dynamic_rows_hit_errors = Pg::CTQMapArrayTree(
+        query_cache, adapter, 120, "integration-custom-ttl", "dynamic-rows", "SELECT 99::bigint AS id",
+        custom_dynamic_rows_hit,
+    );
+    assert(custom_dynamic_rows_hit_errors.len == 0 && custom_dynamic_rows_hit_ok);
+    let custom_dynamic_rows_hit_root = S::JsonTreeRoot(custom_dynamic_rows_hit);
+    let custom_dynamic_rows_hit_first = S::JsonTreeElement(custom_dynamic_rows_hit_root, 0);
+    let custom_dynamic_rows_hit_id, custom_dynamic_rows_hit_id_ok = S::JsonTreeAsInt(S::JsonTreeMember(custom_dynamic_rows_hit_first, "id"));
+    assert(S::JsonTreeCount(custom_dynamic_rows_hit_root) == 2 && custom_dynamic_rows_hit_id_ok && custom_dynamic_rows_hit_id == 7);
+
+    var custom_first_dynamic_map = S::JsonTree { .. };
+    let custom_first_dynamic_map_ok, custom_first_dynamic_map_errors = Pg::CTQFirstMapTree(
+        query_cache, adapter, 120, "integration-custom-ttl", "dynamic-first",
+        "SELECT 3.5::double precision AS score, ARRAY['a','b']::text[] AS tags",
+        custom_first_dynamic_map,
+    );
+    assert(custom_first_dynamic_map_errors.len == 0 && custom_first_dynamic_map_ok);
+    let custom_first_dynamic_root = S::JsonTreeRoot(custom_first_dynamic_map);
+    let custom_first_dynamic_score, custom_first_dynamic_score_ok = S::JsonTreeAsFloat(S::JsonTreeMember(custom_first_dynamic_root, "score"));
+    assert(custom_first_dynamic_score_ok && custom_first_dynamic_score == 3.5);
+    var custom_first_dynamic_map_hit = S::JsonTree { .. };
+    let custom_first_dynamic_map_hit_ok, custom_first_dynamic_map_hit_errors = Pg::CTQFirstMapTree(
+        query_cache, adapter, 120, "integration-custom-ttl", "dynamic-first", "SELECT 99::bigint AS id",
+        custom_first_dynamic_map_hit,
+    );
+    assert(custom_first_dynamic_map_hit_errors.len == 0 && custom_first_dynamic_map_hit_ok);
+    let custom_first_dynamic_hit_root = S::JsonTreeRoot(custom_first_dynamic_map_hit);
+    let custom_first_dynamic_hit_score, custom_first_dynamic_hit_score_ok = S::JsonTreeAsFloat(S::JsonTreeMember(custom_first_dynamic_hit_root, "score"));
+    assert(custom_first_dynamic_hit_score_ok && custom_first_dynamic_hit_score == 3.5);
+
+    var custom_string_dynamic_map = S::JsonTree { .. };
+    let custom_string_dynamic_map_ok, custom_string_dynamic_map_errors = Pg::CTQStrMapMapTree(
+        query_cache, adapter, 120, "integration-custom-ttl", "dynamic-index", "id",
+        "SELECT 'alpha'::text AS id, 7::bigint AS count UNION ALL SELECT 'alpha', 8 UNION ALL SELECT 'beta', 9 ORDER BY count",
+        custom_string_dynamic_map,
+    );
+    assert(custom_string_dynamic_map_errors.len == 0 && custom_string_dynamic_map_ok);
+    let custom_string_dynamic_root = S::JsonTreeRoot(custom_string_dynamic_map);
+    let custom_string_dynamic_alpha = S::JsonTreeMember(custom_string_dynamic_root, "alpha");
+    let custom_string_dynamic_count, custom_string_dynamic_count_ok = S::JsonTreeAsInt(S::JsonTreeMember(custom_string_dynamic_alpha, "count"));
+    assert(custom_string_dynamic_count_ok && custom_string_dynamic_count == 8);
+    var custom_string_dynamic_map_hit = S::JsonTree { .. };
+    let custom_string_dynamic_map_hit_ok, custom_string_dynamic_map_hit_errors = Pg::CTQStrMapMapTree(
+        query_cache, adapter, 120, "integration-custom-ttl", "dynamic-index", "id", "SELECT 'ignored'::text AS id",
+        custom_string_dynamic_map_hit,
+    );
+    assert(custom_string_dynamic_map_hit_errors.len == 0 && custom_string_dynamic_map_hit_ok);
+    let custom_string_dynamic_hit_root = S::JsonTreeRoot(custom_string_dynamic_map_hit);
+    let custom_string_dynamic_hit_alpha = S::JsonTreeMember(custom_string_dynamic_hit_root, "alpha");
+    let custom_string_dynamic_hit_count, custom_string_dynamic_hit_count_ok = S::JsonTreeAsInt(S::JsonTreeMember(custom_string_dynamic_hit_alpha, "count"));
+    assert(custom_string_dynamic_hit_count_ok && custom_string_dynamic_hit_count == 8);
+
     var plain_dynamic_rows = S::JsonTree { .. };
     let plain_dynamic_rows_ok, plain_dynamic_rows_errors = Pg::QMapArrayTree(
         adapter,
