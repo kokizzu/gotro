@@ -246,7 +246,10 @@ func gooseInputType(field StructField) (gooseInputField, bool) {
 		case "uint", "uint16", "uint32", "uint64":
 			result.gooseType = "u64[>..]"
 			result.reader = "UintArray"
-		case "float32", "float64":
+		case "float32":
+			result.gooseType = "f32[>..]"
+			result.reader = "Float32Array"
+		case "float64":
 			result.gooseType = "f64[>..]"
 			result.reader = "FloatArray"
 		case "bool":

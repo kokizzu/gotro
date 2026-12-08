@@ -107,6 +107,26 @@ fn BindEchoGooseModel_rqAuth_BinaryPatch(node: json::Node?, out: EchoGooseModel_
     return true;
 }
 
+struct EchoGooseModel_rqAuth_Float32Holder {
+    Values: f32[>..],
+}
+
+fn BindEchoGooseModel_rqAuth_Float32Holder(node: json::Node?, out: EchoGooseModel_rqAuth_Float32Holder&) -> bool {
+    guard node else { return false; }
+    match node.val { Obj => {}, Null => { return true; }, _ => { return false; } }
+    out.Values = [];
+    return BindEchoGooseModel_rqAuth_Float32HolderPatch(node, out);
+}
+
+fn BindEchoGooseModel_rqAuth_Float32HolderPatch(node: json::Node?, out: EchoGooseModel_rqAuth_Float32Holder&) -> bool {
+    guard node else { return false; }
+    match node.val { Obj => {}, Null => { return true; }, _ => { return false; } }
+    let model_field_0 = W2::StructField { Name: "Values", Type: "float32", MapKeyType: "", Tags: "json:\"values\"", Comment: "", IsArray: true, IsMap: false };
+    let model_ok_0 = W2::RequestModelFloat32Array(node, model_field_0, out.Values);
+    if W2::RequestModelFieldNode(node, model_field_0) && !W2::RequestModelFieldIsNull(node, model_field_0) && !model_ok_0 { return false; }
+    return true;
+}
+
 struct EchoGooseModel_rqAuth_Labels {
     Tags: const u8[:][>..],
 }
@@ -201,31 +221,33 @@ fn BindEchoGooseModel_rqAuth_UserPatch(node: json::Node?, out: EchoGooseModel_rq
 }
 
 root struct EchoGooseInput {
-    UserId:       u64,
-    Slug:         u8[>..] = [],
-    Count:        i64,
-    Enabled:      bool,
-    Tags:         A::StringList = A::NewStringList(),
-    Counts:       i64[>..]      = [],
-    Ratios:       f64[>..]      = [],
-    Flags:        bool[>..]     = [],
-    Metadata:     dictionary<const u8[:], const u8[:]>,
-    Profile:      EchoGooseModel_rqAuth_User,
-    Profiles:     EchoGooseModel_rqAuth_User[>..] = [],
-    Preferences:  EchoGooseModel_rqAuth_Preferences,
-    Labels:       EchoGooseModel_rqAuth_Labels,
-    Hierarchy:    EchoGooseModel_rqAuth_Hierarchy,
-    Directory:    EchoGooseModel_rqAuth_Directory,
-    Stats:        EchoGooseModel_rqAuth_Stats,
-    Counters:     dictionary<const u8[:], i64>,
-    Weights:      dictionary<const u8[:], f64>,
-    ActiveByName: dictionary<const u8[:], bool>,
-    IDs:          u64[>..] = [],
-    Quotas:       dictionary<const u8[:], u64>,
-    Ratios32:     dictionary<const u8[:], f32>,
-    Identifiers:  EchoGooseModel_rqAuth_Identifiers,
-    Payload:      u8[>..] = [],
-    Binary:       EchoGooseModel_rqAuth_Binary,
+    UserId:        u64,
+    Slug:          u8[>..] = [],
+    Count:         i64,
+    Enabled:       bool,
+    Tags:          A::StringList = A::NewStringList(),
+    Counts:        i64[>..]      = [],
+    Ratios:        f64[>..]      = [],
+    Flags:         bool[>..]     = [],
+    Metadata:      dictionary<const u8[:], const u8[:]>,
+    Profile:       EchoGooseModel_rqAuth_User,
+    Profiles:      EchoGooseModel_rqAuth_User[>..] = [],
+    Preferences:   EchoGooseModel_rqAuth_Preferences,
+    Labels:        EchoGooseModel_rqAuth_Labels,
+    Hierarchy:     EchoGooseModel_rqAuth_Hierarchy,
+    Directory:     EchoGooseModel_rqAuth_Directory,
+    Stats:         EchoGooseModel_rqAuth_Stats,
+    Counters:      dictionary<const u8[:], i64>,
+    Weights:       dictionary<const u8[:], f64>,
+    ActiveByName:  dictionary<const u8[:], bool>,
+    IDs:           u64[>..] = [],
+    Quotas:        dictionary<const u8[:], u64>,
+    Ratios32:      dictionary<const u8[:], f32>,
+    Identifiers:   EchoGooseModel_rqAuth_Identifiers,
+    Payload:       u8[>..] = [],
+    Binary:        EchoGooseModel_rqAuth_Binary,
+    Ratios32Array: f32[>..] = [],
+    Float32Holder: EchoGooseModel_rqAuth_Float32Holder,
 }
 
 fn BindEchoInput(req: const http::Request&, body: const u8[:], out: EchoGooseInput&, storage: W2::ParsedRequestInput&) -> bool {
@@ -253,6 +275,8 @@ fn BindEchoInput(req: const http::Request&, body: const u8[:], out: EchoGooseInp
     M::Clear(out.Ratios32);
     out.Identifiers = EchoGooseModel_rqAuth_Identifiers { .. };
     out.Payload = [];
+    out.Ratios32Array = [];
+    out.Float32Holder = EchoGooseModel_rqAuth_Float32Holder { .. };
     out.Binary = EchoGooseModel_rqAuth_Binary { .. };
     if !W2::ParseRequestInput(req, body, storage) { return false; }
 
@@ -402,6 +426,19 @@ fn BindEchoInput(req: const http::Request&, body: const u8[:], out: EchoGooseInp
         if !BindEchoGooseModel_rqAuth_BinaryPatch(nested_node_24, out.Binary) { return false; }
     }
 
+    let field_25 = W2::StructField { Name: "Ratios32Array", Type: "float32", MapKeyType: "", Tags: "json:\"ratios32Array\" form:\"ratios32Array\" query:\"ratios32Array\"", Comment: "", IsArray: true, IsMap: false };
+    var values_25: f32[>..] = [];
+    let ok_25 = W2::RequestFieldFloat32ArrayInput(req, storage, field_25, values_25);
+    if W2::RequestFieldPresent(req, storage, field_25) && !ok_25 { return false; }
+    out.Ratios32Array = copy(values_25);
+
+    let field_26 = W2::StructField { Name: "Float32Holder", Type: "rqAuth.Float32Holder", MapKeyType: "", Tags: "json:\"float32Holder\"", Comment: "", IsArray: false, IsMap: false };
+    if W2::RequestFieldPresent(req, storage, field_26) {
+        let nested_node_26 = W2::RequestFieldJsonNode(storage, field_26);
+        guard nested_node_26 else { return false; }
+        if !BindEchoGooseModel_rqAuth_Float32HolderPatch(nested_node_26, out.Float32Holder) { return false; }
+    }
+
     if W2::RouteMatches(req, "*", "/api/echo/:userId/:slug") {
         out.UserId = W2::RouteParamU64(req, "*", "/api/echo/:userId/:slug", "userId");
         out.Slug = W2::RouteParam(req, "*", "/api/echo/:userId/:slug", "slug");
@@ -414,7 +451,7 @@ fn main() {
     assert(status == 200);
     var input = EchoGooseInput { .. };
     var storage = W2::ParsedRequestInput { .. };
-    assert(BindEchoInput(request, "{\"userId\":\"9\",\"slug\":\"body\",\"count\":41,\"enabled\":true,\"tags\":[\"up\",\"down\"],\"counts\":[2,4],\"ratios\":[1.25,2.5],\"flags\":[true,false],\"metadata\":{\"region\":\"east\"},\"profile\":{\"name\":\"Ada\",\"age\":37,\"location\":{\"city\":\"Bali\"}},\"profiles\":[{\"name\":\"Grace\",\"age\":29,\"location\":{\"city\":\"Bandung\"}},null],\"preferences\":{\"metadata\":{\"role\":\"admin\"}},\"labels\":{\"tags\":[\"one\",\"two\"]},\"hierarchy\":{\"locations\":[{\"city\":\"Jakarta\"},null]},\"directory\":{\"name\":\"main\",\"hierarchy\":{\"locations\":[{\"city\":\"Surabaya\"}]}},\"stats\":{\"counts\":{\"nested\":5}},\"identifiers\":{\"values\":[4,65535,null]},\"counters\":{\"up\":3,\"null\":null},\"weights\":{\"score\":1.25},\"activeByName\":{\"hero\":true},\"ids\":[0,65535,null],\"quotas\":{\"daily\":4294967295,\"empty\":null},\"ratios32\":{\"score\":1.25,\"empty\":null},\"payload\":\"AAEC/w==\",\"binary\":{\"payload\":\"BAUG\"}}", input, storage));
+    assert(BindEchoInput(request, "{\"userId\":\"9\",\"slug\":\"body\",\"count\":41,\"enabled\":true,\"tags\":[\"up\",\"down\"],\"counts\":[2,4],\"ratios\":[1.25,2.5],\"flags\":[true,false],\"metadata\":{\"region\":\"east\"},\"profile\":{\"name\":\"Ada\",\"age\":37,\"location\":{\"city\":\"Bali\"}},\"profiles\":[{\"name\":\"Grace\",\"age\":29,\"location\":{\"city\":\"Bandung\"}},null],\"preferences\":{\"metadata\":{\"role\":\"admin\"}},\"labels\":{\"tags\":[\"one\",\"two\"]},\"hierarchy\":{\"locations\":[{\"city\":\"Jakarta\"},null]},\"directory\":{\"name\":\"main\",\"hierarchy\":{\"locations\":[{\"city\":\"Surabaya\"}]}},\"stats\":{\"counts\":{\"nested\":5}},\"identifiers\":{\"values\":[4,65535,null]},\"counters\":{\"up\":3,\"null\":null},\"weights\":{\"score\":1.25},\"activeByName\":{\"hero\":true},\"ids\":[0,65535,null],\"quotas\":{\"daily\":4294967295,\"empty\":null},\"ratios32\":{\"score\":1.25,\"empty\":null},\"payload\":\"AAEC/w==\",\"binary\":{\"payload\":\"BAUG\"},\"ratios32Array\":[1.25,-0.5,null],\"float32Holder\":{\"values\":[2.5,-0.25]}}", input, storage));
     assert(input.UserId == 7 && input.Slug == "from-path");
     assert(input.Count == 41 && input.Enabled);
     assert(input.Payload.len == 4 && input.Payload[0] == 0 && input.Payload[1] == 1 && input.Payload[2] == 2 && input.Payload[3] == 255);
@@ -422,6 +459,8 @@ fn main() {
     assert(A::StringListLen(input.Tags) == 2 && A::StringListAt(input.Tags, 0) == "up" && A::StringListAt(input.Tags, 1) == "down");
     assert(input.Counts.len == 2 && input.Counts[0] == 2 && input.Counts[1] == 4);
     assert(input.Ratios.len == 2 && input.Ratios[0] == 1.25 && input.Ratios[1] == 2.5);
+    assert(input.Ratios32Array.len == 3 && input.Ratios32Array[0] == 1.25 && input.Ratios32Array[1] == -0.5 && input.Ratios32Array[2] == 0.0);
+    assert(input.Float32Holder.Values.len == 2 && input.Float32Holder.Values[0] == 2.5 && input.Float32Holder.Values[1] == -0.25);
     assert(input.Flags.len == 2 && input.Flags[0] && !input.Flags[1]);
     let region = input.Metadata.get("region");
     assert(region && region == "east");

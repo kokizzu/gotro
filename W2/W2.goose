@@ -1203,6 +1203,20 @@ fn RequestModelFloatArray(parent: json::Node?, field: StructField, values: f64[>
     return valid;
 }
 
+fn RequestModelFloat32Array(parent: json::Node?, field: StructField, values: f32[>..]&) -> bool {
+    values = [];
+    let node = RequestModelFieldNode(parent, field);
+    guard node else { return false; }
+    match node.val { Arr => {}, Null => { return true; }, _ => { return false; } }
+    var valid = true;
+    json::each(node) { item =>
+        let value, ok = request_json_float32_value(item);
+        if ok { values.push(value); } else { valid = false; }
+    };
+    if !valid { values = []; }
+    return valid;
+}
+
 fn RequestModelBoolArray(parent: json::Node?, field: StructField, values: bool[>..]&) -> bool {
     values = [];
     let node = RequestModelFieldNode(parent, field);
@@ -1330,8 +1344,20 @@ fn RequestModelFloatMap(parent: json::Node?, field: StructField, values: diction
 fn request_json_float32_value(node: const json::Node&) -> f32, bool {
     match node.val { Null => { return 0.0, true; }, _ => {} }
     let value, ok = json::as_f64(node);
-    if !ok || value > 3.4028234663852886e38 || value < -3.4028234663852886e38 { return 0.0, false; }
-    return value as! f32, true;
+    if !ok { return 0.0, false; }
+    let narrowed = value as! f32;
+    let widened = narrowed as! f64;
+    if widened > 3.4028234663852886e38 || widened < -3.4028234663852886e38 { return 0.0, false; }
+    return narrowed, true;
+}
+
+fn request_text_float32_value(text: const u8[:]) -> f32, bool {
+    let value, ok = S::AsF(text);
+    if !ok { return 0.0, false; }
+    let narrowed = value as! f32;
+    let widened = narrowed as! f64;
+    if widened > 3.4028234663852886e38 || widened < -3.4028234663852886e38 { return 0.0, false; }
+    return narrowed, true;
 }
 
 fn RequestModelFloat32MapValue(node: const json::Node&, values: dictionary<const u8[:], f32>&) -> bool {
@@ -1442,6 +1468,20 @@ fn RequestFieldFloatArray(input: ParsedRequestInput&, field: StructField, values
                 if ok { values.push(value); } else { valid = false; }
             },
         }
+    };
+    if !valid { values = []; }
+    return valid;
+}
+
+fn RequestFieldFloat32Array(input: ParsedRequestInput&, field: StructField, values: f32[>..]&) -> bool {
+    values = [];
+    let node = RequestFieldJsonNode(input, field);
+    guard node else { return false; }
+    match node.val { Arr => {}, Null => { return true; }, _ => { return false; } }
+    var valid = true;
+    json::each(node) { item =>
+        let value, ok = request_json_float32_value(item);
+        if ok { values.push(value); } else { valid = false; }
     };
     if !valid { values = []; }
     return valid;
@@ -1637,6 +1677,34 @@ fn RequestFieldFloatArrayInput(
         if text.len == 0 { values.push(0.0); }
         else {
             let value, ok = S::AsF(text);
+            if ok { values.push(value); } else { valid = false; }
+        }
+    };
+    if !valid { values = []; }
+    return valid;
+}
+
+fn RequestFieldFloat32ArrayInput(
+    req:    const http::Request&, input: ParsedRequestInput&, field: StructField,
+    values: f32[>..]&,
+) -> bool {
+    values = [];
+    let node = RequestFieldJsonNode(input, field);
+    if node {
+        match node.val { Arr => {}, Null => { return true; }, _ => { return false; } }
+        var valid = true;
+        json::each(node) { item =>
+            let value, ok = request_json_float32_value(item);
+            if ok { values.push(value); } else { valid = false; }
+        };
+        if !valid { values = []; }
+        return valid;
+    }
+    var valid = true;
+    request_field_each_text(req, input, field) { text =>
+        if text.len == 0 { values.push(0.0); }
+        else {
+            let value, ok = request_text_float32_value(text);
             if ok { values.push(value); } else { valid = false; }
         }
     };

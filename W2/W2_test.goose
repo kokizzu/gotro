@@ -249,7 +249,7 @@ fn main() {
     assert(vendor_json_input.json_body && vendor_json_input.json_valid);
     let vendor_count, vendor_count_ok = W2::RequestInputInt(vendor_json_req, vendor_json_input, "count");
     assert(vendor_count_ok && vendor_count == 42);
-    let json_body = "{\"sessionToken\":\"body-token\",\"outputFormat\":\"html\",\"debug\":true,\"count\":42,\"ratio\":3.25,\"enabled\":false,\"lat\":-7.25,\"long\":107.5,\"userId\":\"18446744073709551615\",\"display-name\":\"JSON display\",\"tags\":[\"north\",\"south\"],\"counts\":[-2,0,7],\"ratios\":[1.25,-0.5],\"flags\":[true,false],\"metadata\":{\"region\":\"north\",\"quoted\":\"yes\"},\"members\":[{\"name\":\"Ada\",\"age\":37},{\"name\":\"Grace\",\"age\":33}],\"profile\":{\"display\":\"Ada\",\"age\":37,\"score\":1.25,\"active\":true,\"id\":\"18446744073709551615\",\"labels\":[\"nested\",\"json\"],\"counts\":[-1,4],\"scores\":[2.5,-0.25],\"flags\":[false,true],\"settings\":{\"theme\":\"dark\",\"lang\":\"en\"},\"members\":[{\"name\":\"Ada\",\"age\":37},{\"name\":\"Grace\",\"age\":33}]}}";
+    let json_body = "{\"sessionToken\":\"body-token\",\"outputFormat\":\"html\",\"debug\":true,\"count\":42,\"ratio\":3.25,\"enabled\":false,\"lat\":-7.25,\"long\":107.5,\"userId\":\"18446744073709551615\",\"display-name\":\"JSON display\",\"tags\":[\"north\",\"south\"],\"counts\":[-2,0,7],\"ratios\":[1.25,-0.5],\"flags\":[true,false],\"metadata\":{\"region\":\"north\",\"quoted\":\"yes\"},\"members\":[{\"name\":\"Ada\",\"age\":37},{\"name\":\"Grace\",\"age\":33}],\"profile\":{\"display\":\"Ada\",\"age\":37,\"score\":1.25,\"active\":true,\"id\":\"18446744073709551615\",\"labels\":[\"nested\",\"json\"],\"counts\":[-1,4],\"scores\":[2.5,-0.25],\"scores32\":[2.5,-0.25],\"flags\":[false,true],\"settings\":{\"theme\":\"dark\",\"lang\":\"en\"},\"members\":[{\"name\":\"Ada\",\"age\":37},{\"name\":\"Grace\",\"age\":33}]}}";
     assert(W2::RequestSessionToken(body_req, json_body, "sid") == "body-token");
     assert(W2::RequestOutputFormat(body_req, json_body) == "html");
     assert(W2::RequestDebug(body_req, json_body));
@@ -469,6 +469,33 @@ fn main() {
     assert(flags.len == 2 && flags[0] && !flags[1]);
     assert(M::GetStr(metadata, "region") == "north" && M::GetStr(metadata, "quoted") == "yes");
 
+    let ratios32_field = W2::StructField { Name: "Ratios32", Type: "float32", Tags: "json:\"ratios32\" query:\"ratios32\" form:\"ratios32\"", IsArray: true, .. };
+    var ratios32_input = W2::ParsedRequestInput { .. };
+    assert(W2::ParseRequestInput(body_req, "{\"ratios32\":[1.25,-0.5,null]}", ratios32_input));
+    var ratios32: f32[>..] = [];
+    assert(W2::RequestFieldFloat32Array(ratios32_input, ratios32_field, ratios32));
+    assert(ratios32.len == 3 && ratios32[0] == 1.25 && ratios32[1] == -0.5 && ratios32[2] == 0.0);
+    var ratios32_bound: f32[>..] = [];
+    assert(W2::RequestFieldFloat32ArrayInput(body_req, ratios32_input, ratios32_field, ratios32_bound));
+    assert(ratios32_bound.len == 3 && ratios32_bound[0] == 1.25 && ratios32_bound[1] == -0.5 && ratios32_bound[2] == 0.0);
+    var rounded_float32_input = W2::ParsedRequestInput { .. };
+    assert(W2::ParseRequestInput(body_req, "{\"ratios32\":[3.4028235e38]}", rounded_float32_input));
+    var rounded_float32_values: f32[>..] = [];
+    assert(W2::RequestFieldFloat32Array(rounded_float32_input, ratios32_field, rounded_float32_values));
+    assert(rounded_float32_values.len == 1 && (rounded_float32_values[0] as! f64) == 3.4028234663852886e38);
+    let float32_query_req, float32_query_status = http::parse("GET /?ratios32=1.25&ratios32=-0.5 HTTP/1.1\r\nHost: example.test\r\n\r\n");
+    assert(float32_query_status == 200);
+    var float32_query_input = W2::ParsedRequestInput { .. };
+    assert(W2::ParseRequestInput(float32_query_req, "", float32_query_input));
+    var float32_query_values: f32[>..] = [];
+    assert(W2::RequestFieldFloat32ArrayInput(float32_query_req, float32_query_input, ratios32_field, float32_query_values));
+    assert(float32_query_values.len == 2 && float32_query_values[0] == 1.25 && float32_query_values[1] == -0.5);
+    var invalid_ratios32_input = W2::ParsedRequestInput { .. };
+    assert(W2::ParseRequestInput(body_req, "{\"ratios32\":[1.25,1e100]}", invalid_ratios32_input));
+    ratios32 = [9.0];
+    assert(!W2::RequestFieldFloat32Array(invalid_ratios32_input, ratios32_field, ratios32));
+    assert(ratios32.len == 0);
+
     let typed_maps_body = "{\"signed\":{\"negative\":-4,\"zero\":0,\"null\":null},\"floats\":{\"fraction\":1.25,\"integer\":2},\"booleans\":{\"yes\":true,\"no\":false,\"null\":null},\"strings\":{\"null\":null,\"present\":\"ok\"},\"profile\":{\"signed\":{\"nested\":9},\"floats\":{\"nested\":3.5},\"booleans\":{\"nested\":false}}}";
     var typed_maps_input = W2::ParsedRequestInput { .. };
     assert(W2::ParseRequestInput(body_req, typed_maps_body, typed_maps_input));
@@ -535,6 +562,7 @@ fn main() {
     let nested_labels_field = W2::StructField { Name: "Labels", Type: "string", Tags: "json:\"labels\"", IsArray: true, .. };
     let nested_counts_field = W2::StructField { Name: "Counts", Type: "int64", Tags: "json:\"counts\"", IsArray: true, .. };
     let nested_scores_field = W2::StructField { Name: "Scores", Type: "float64", Tags: "json:\"scores\"", IsArray: true, .. };
+    let nested_scores32_field = W2::StructField { Name: "Scores32", Type: "float32", Tags: "json:\"scores32\"", IsArray: true, .. };
     let nested_flags_field = W2::StructField { Name: "Flags", Type: "bool", Tags: "json:\"flags\"", IsArray: true, .. };
     let nested_settings_field = W2::StructField { Name: "Settings", Type: "string", MapKeyType: "string", Tags: "json:\"settings\"", IsMap: true, .. };
     let members_field = W2::StructField { Name: "Members", Type: "Member", Tags: "json:\"members\"", IsArray: true, .. };
@@ -548,7 +576,7 @@ fn main() {
     let duplicate_null_nested_profile = W2::RequestFieldJsonNode(duplicate_null_nested_input, profile_field);
     let duplicate_null_nested_age, duplicate_null_nested_age_ok = W2::RequestModelInt(duplicate_null_nested_profile, nested_age_field);
     assert(duplicate_null_nested_age_ok && duplicate_null_nested_age == 48);
-    let null_nested_body = "{\"profile\":{\"display\":null,\"age\":null,\"score\":null,\"active\":null,\"id\":null,\"labels\":null,\"counts\":null,\"scores\":null,\"flags\":null,\"settings\":null,\"members\":null}}";
+    let null_nested_body = "{\"profile\":{\"display\":null,\"age\":null,\"score\":null,\"active\":null,\"id\":null,\"labels\":null,\"counts\":null,\"scores\":null,\"scores32\":null,\"flags\":null,\"settings\":null,\"members\":null}}";
     var null_nested_input = W2::ParsedRequestInput { .. };
     assert(W2::ParseRequestInput(body_req, null_nested_body, null_nested_input));
     let null_nested_profile = W2::RequestFieldJsonNode(null_nested_input, profile_field);
@@ -561,15 +589,17 @@ fn main() {
     let null_string_age, null_string_age_ok = W2::RequestModelInt(null_nested_profile, nested_age_string_field);
     let null_string_score, null_string_score_ok = W2::RequestModelFloat(null_nested_profile, nested_score_string_field);
     let null_string_active, null_string_active_ok = W2::RequestModelBool(null_nested_profile, nested_active_string_field);
-    var null_nested_labels: const u8[:][>..] = [];
-    var null_nested_counts: i64[>..]         = [];
-    var null_nested_scores: f64[>..]         = [];
-    var null_nested_flags:  bool[>..]        = [];
+    var null_nested_labels:   const u8[:][>..] = [];
+    var null_nested_counts:   i64[>..]         = [];
+    var null_nested_scores:   f64[>..]         = [];
+    var null_nested_scores32: f32[>..]         = [8.0];
+    var null_nested_flags:    bool[>..]        = [];
     var null_nested_settings = dictionary<const u8[:], const u8[:]> {};
     M::Set(null_nested_settings, "stale", "value");
     let null_labels_ok = W2::RequestModelStringArray(null_nested_profile, nested_labels_field, null_nested_labels);
     let null_counts_ok = W2::RequestModelIntArray(null_nested_profile, nested_counts_field, null_nested_counts);
     let null_scores_ok = W2::RequestModelFloatArray(null_nested_profile, nested_scores_field, null_nested_scores);
+    let null_scores32_ok = W2::RequestModelFloat32Array(null_nested_profile, nested_scores32_field, null_nested_scores32);
     let null_flags_ok = W2::RequestModelBoolArray(null_nested_profile, nested_flags_field, null_nested_flags);
     let null_settings_ok = W2::RequestModelStringMap(null_nested_profile, nested_settings_field, null_nested_settings);
     var null_nested_member_visits = 0;
@@ -580,7 +610,7 @@ fn main() {
     assert(null_score_ok && null_score == 0.0 && null_active_ok && !null_active && null_id_ok && null_id == 0);
     assert(null_string_age_ok && null_string_age == 0 && null_string_score_ok && null_string_score == 0.0 && null_string_active_ok && !null_string_active);
     assert(null_labels_ok && null_nested_labels.len == 0 && null_counts_ok && null_nested_counts.len == 0);
-    assert(null_scores_ok && null_nested_scores.len == 0 && null_flags_ok && null_nested_flags.len == 0 && null_settings_ok && !M::Has(null_nested_settings, "stale"));
+    assert(null_scores_ok && null_nested_scores.len == 0 && null_scores32_ok && null_nested_scores32.len == 0 && null_flags_ok && null_nested_flags.len == 0 && null_settings_ok && !M::Has(null_nested_settings, "stale"));
     assert(null_nested_models_ok && null_nested_objects_ok && null_nested_member_visits == 0);
     let null_nested_elements_body = "{\"profile\":{\"labels\":[null],\"counts\":[null],\"scores\":[null],\"flags\":[null]}}";
     var null_nested_elements_input = W2::ParsedRequestInput { .. };
@@ -623,6 +653,8 @@ fn main() {
     let nested_labels_ok = W2::RequestModelStringArray(profile_node, nested_labels_field, nested_labels);
     let nested_counts_ok = W2::RequestModelIntArray(profile_node, nested_counts_field, nested_counts);
     let nested_scores_ok = W2::RequestModelFloatArray(profile_node, nested_scores_field, nested_scores);
+    var nested_scores32: f32[>..] = [];
+    let nested_scores32_ok = W2::RequestModelFloat32Array(profile_node, nested_scores32_field, nested_scores32);
     let nested_flags_ok = W2::RequestModelBoolArray(profile_node, nested_flags_field, nested_flags);
     let nested_settings_ok = W2::RequestModelStringMap(profile_node, nested_settings_field, nested_settings);
     var root_member_names:   const u8[:][>..] = [];
@@ -663,6 +695,7 @@ fn main() {
     assert(nested_labels_ok && nested_labels.len == 2 && nested_labels[0] == "nested" && nested_labels[1] == "json");
     assert(nested_counts_ok && nested_counts.len == 2 && nested_counts[0] == -1 && nested_counts[1] == 4);
     assert(nested_scores_ok && nested_scores.len == 2 && nested_scores[0] == 2.5 && nested_scores[1] == -0.25);
+    assert(nested_scores32_ok && nested_scores32.len == 2 && nested_scores32[0] == 2.5 && nested_scores32[1] == -0.25);
     assert(nested_flags_ok && nested_flags.len == 2 && !nested_flags[0] && nested_flags[1]);
     assert(nested_settings_ok && M::GetStr(nested_settings, "theme") == "dark" && M::GetStr(nested_settings, "lang") == "en");
     assert(root_members_ok && root_member_names.len == 2 && root_member_names[0] == "Ada" && root_member_names[1] == "Grace" && root_member_age_sum == 70);
@@ -713,7 +746,7 @@ fn main() {
     assert(empty_tags.len == 0);
     let form_req, form_status = http::parse("POST /users?sessionToken=query-token&outputFormat=json HTTP/1.1\r\nHost: api.example.test\r\nContent-Type: application/x-www-form-urlencoded\r\n\r\n");
     assert(form_status == 200);
-    let form_body = "sessionToken=form+token&outputFormat=html&debug=1&count=45&ratio=0.75&enabled=false&userId=1845&displayName=form+display";
+    let form_body = "sessionToken=form+token&outputFormat=html&debug=1&count=45&ratio=0.75&enabled=false&userId=1845&displayName=form+display&ratios32=0.25&ratios32=-0.125";
     assert(W2::RequestSessionToken(form_req, form_body, "sid") == "form token");
     assert(W2::RequestOutputFormat(form_req, form_body) == "html");
     assert(W2::RequestDebug(form_req, form_body));
@@ -723,6 +756,9 @@ fn main() {
     let form_user_id, form_user_id_ok = W2::RequestInputUint(form_req, form_body, "userId");
     var parsed_form = W2::ParsedRequestInput { .. };
     assert(W2::ParseRequestInput(form_req, form_body, parsed_form));
+    var float32_form_values: f32[>..] = [];
+    assert(W2::RequestFieldFloat32ArrayInput(form_req, parsed_form, ratios32_field, float32_form_values));
+    assert(float32_form_values.len == 2 && float32_form_values[0] == 0.25 && float32_form_values[1] == -0.125);
     let parsed_form_count, parsed_form_count_ok = W2::RequestInputInt(form_req, parsed_form, "count");
     let form_display = W2::RequestFieldString(form_req, parsed_form, display_field);
     let checked_form_display, checked_form_display_ok = W2::RequestFieldStringChecked(form_req, parsed_form, display_field);

@@ -203,6 +203,20 @@ func TestGooseInputByteArrayType(t *testing.T) {
 	}
 }
 
+func TestGooseInputFloat32ArrayType(t *testing.T) {
+	field, ok := gooseInputType(StructField{Name: "Ratios", Type: "float32", IsArray: true})
+	if !ok {
+		t.Fatal("gooseInputType rejected []float32")
+	}
+	if field.gooseType != "f32[>..]" || field.reader != "Float32Array" {
+		t.Fatalf("gooseInputType([]float32) = type %q, reader %q; want f32 array binding", field.gooseType, field.reader)
+	}
+	field, ok = gooseInputType(StructField{Name: "Ratios", Type: "float64", IsArray: true})
+	if !ok || field.gooseType != "f64[>..]" || field.reader != "FloatArray" {
+		t.Fatalf("gooseInputType([]float64) = %#v, %v; want f64 array binding", field, ok)
+	}
+}
+
 func TestGenerateFiberCliApiDocsAndGraphql(t *testing.T) {
 	tmp := t.TempDir()
 	domainDir := filepath.Join(tmp, "domain")
@@ -268,6 +282,8 @@ type Echo_In struct {
 	Identifiers rqAuth.Identifiers ` + "`json:\"identifiers\"`" + `
 	Payload []byte ` + "`json:\"payload\" form:\"payload\" query:\"payload\"`" + `
 	Binary rqAuth.Binary ` + "`json:\"binary\"`" + `
+	Ratios32Array []float32 ` + "`json:\"ratios32Array\" form:\"ratios32Array\" query:\"ratios32Array\"`" + `
+	Float32Holder rqAuth.Float32Holder ` + "`json:\"float32Holder\"`" + `
 }
 
 type Echo_Out struct { Ok bool }
@@ -327,6 +343,9 @@ type Identifiers struct {
 }
 type Binary struct {
 	Payload []byte ` + "`json:\"payload\"`" + `
+}
+type Float32Holder struct {
+	Values []float32 ` + "`json:\"values\"`" + `
 }
 `
 	if err := os.WriteFile(filepath.Join(modelRqDir, "user.go"), []byte(modelRqSrc), 0644); err != nil {
@@ -477,6 +496,9 @@ type LoginStat struct {
 		`W2::RequestFieldBoolArrayInput(req, storage, field_7, values_7)`,
 		`W2::RequestFieldBytesArrayInput(req, storage, field_23, values_23)`,
 		`out.Payload = copy(values_23)`,
+		`Ratios32Array: f32[>..] = []`,
+		`W2::RequestFieldFloat32ArrayInput(req, storage, field_25, values_25)`,
+		`out.Ratios32Array = copy(values_25)`,
 		`W2::RequestModelBytesArray(node, model_field_0, out.Payload)`,
 		`struct EchoGooseModel_rqAuth_Binary`,
 		`W2::RequestFieldStringMap(storage, field_8, out.Metadata)`,
@@ -493,6 +515,9 @@ type LoginStat struct {
 		`struct EchoGooseModel_rqAuth_Identifiers`,
 		`Values: u64[>..]`,
 		`W2::RequestModelUintArray(node, model_field_0, out.Values)`,
+		`Float32Holder: EchoGooseModel_rqAuth_Float32Holder`,
+		`Values: f32[>..]`,
+		`W2::RequestModelFloat32Array(node, model_field_0, out.Values)`,
 		`Counters: dictionary<const u8[:], i64>`,
 		`Name: "Counters", Type: "int8", MapKeyType: "string"`,
 		`Weights: dictionary<const u8[:], f64>`,

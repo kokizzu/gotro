@@ -55,9 +55,9 @@ logic or GraphQL resolver bodies.
 Set `InputBindingsPath` and explicitly select routes with `InputBindingMethods`
 to generate route-specific root structs and `Bind<Method>Input` functions.
 Binders support scalar strings, booleans, signed and unsigned integers, and
-floats; arrays of strings, signed integers, floats, and booleans from JSON,
-query, or form input; and JSON maps with string keys and supported primitive
-values. Repeated query and
+floats; arrays of strings, signed integers, `float32`, `float64`, and booleans
+from JSON, query, or form input; and JSON maps with string keys and supported
+primitive values. Repeated query and
 form values preserve order, `name[]` is accepted, form values replace query
 values, and malformed present values return `false`. Scalar body values
 override query values, and matched path parameters apply last to match Fiber.
@@ -185,7 +185,7 @@ read in source order; a later non-null value wins, while `null` leaves the
 previous scalar value intact.
 `RequestFieldStringArray`,
 `RequestFieldIntArray`, `RequestFieldUintArray`, `RequestFieldFloatArray`,
-`RequestFieldBoolArray`, and
+`RequestFieldFloat32Array`, `RequestFieldBoolArray`, and
 `RequestField{String,Int,Uint,Float,Float32,Bool}Map` read JSON collection shapes.
 String-keyed maps support strings, signed and unsigned integers, `float32`,
 `float64`, and booleans; `null` maps become empty maps and null entries use
@@ -193,7 +193,7 @@ their zero value. Unsigned array and map JSON numbers must fit in `int64`,
 which is the exact integer range currently exposed by Goose's JSON reader;
 larger `uint64` collection values need application-specific decoding. The
 generated-input variants
-`RequestField{String,Int,Uint,Float,Bool}ArrayInput` additionally bind repeated
+`RequestField{String,Int,Uint,Float,Float32,Bool}ArrayInput` additionally bind repeated
 query and form values, including the full unsigned range supported by the
 declared Go type. Go `[]byte` and `[]uint8` fields use base64 strings in JSON,
 matching `encoding/json`; repeated query and form values are decimal bytes in
@@ -206,7 +206,7 @@ objects and arrays for application-specific model handling. Use
 scalar fields from a nested object. `RequestModelBytesArray`,
 `RequestModelStringArray`,
 `RequestModelIntArray`, `RequestModelUintArray`, `RequestModelFloatArray`,
-`RequestModelBoolArray`, and
+`RequestModelFloat32Array`, `RequestModelBoolArray`, and
 `RequestModel{String,Int,Uint,Float,Float32,Bool}Map` read the same collection
 shapes inside nested objects;
 invalid collection elements clear the destination and report failure. Handlers
