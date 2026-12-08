@@ -2107,6 +2107,22 @@ fn JsonParseTree(tree: JsonTree&, text: const u8[:]) -> bool {
     return true;
 }
 
+// JsonAsMapTree mirrors Go's JsonAsMap while keeping dynamic nested values in
+// an owned JsonTree. JSON null is valid, just as decoding null into a Go map is.
+fn JsonAsMapTree(tree: JsonTree&, text: const u8[:]) -> bool {
+    if !JsonParseTree(tree, text) { return false; }
+    let kind = JsonTreeKind(JsonTreeRoot(tree));
+    return kind == JSON_KIND_OBJECT || kind == JSON_KIND_NULL;
+}
+
+// JsonAsArrTree mirrors Go's JsonAsArr and retains nested values in JsonTree.
+// JSON null is accepted as a nil Go slice would be.
+fn JsonAsArrTree(tree: JsonTree&, text: const u8[:]) -> bool {
+    if !JsonParseTree(tree, text) { return false; }
+    let kind = JsonTreeKind(JsonTreeRoot(tree));
+    return kind == JSON_KIND_ARRAY || kind == JSON_KIND_NULL;
+}
+
 fn JsonTreeRoot(tree: JsonTree&) -> json::Node? {
     if tree.error.len > 0 || tree.nodes.len == 0 { return null; }
     return tree.nodes[0];
@@ -3081,6 +3097,30 @@ fn MsgpDecodeTree(text: const u8[:]) -> MsgpTree, bool {
     let end, ok = msgp_tree_append(text, 0, 0, nodes);
     if !ok || end != text.len { return MsgpTree { .. }, false; }
     return MsgpTree { source: text, nodes: nodes }, true;
+}
+
+// MsgpAsMapTree mirrors Go's MsgpAsMap but preserves generic values in the
+// bounded MessagePack tree. MessagePack nil represents a nil Go map.
+fn MsgpAsMapTree(text: const u8[:]) -> MsgpTree, bool {
+    let tree, decoded = MsgpDecodeTree(text);
+    if !decoded { return tree, false; }
+    let root, root_ok = MsgpTreeRoot(tree);
+    if !root_ok { return tree, false; }
+    let value, value_ok = MsgpTreeValue(tree, root);
+    if !value_ok { return tree, false; }
+    return tree, value.kind == MSGP_MAP || value.kind == MSGP_NIL;
+}
+
+// MsgpAsArrTree mirrors Go's MsgpAsArr while preserving generic values in the
+// bounded MessagePack tree. MessagePack nil represents a nil Go slice.
+fn MsgpAsArrTree(text: const u8[:]) -> MsgpTree, bool {
+    let tree, decoded = MsgpDecodeTree(text);
+    if !decoded { return tree, false; }
+    let root, root_ok = MsgpTreeRoot(tree);
+    if !root_ok { return tree, false; }
+    let value, value_ok = MsgpTreeValue(tree, root);
+    if !value_ok { return tree, false; }
+    return tree, value.kind == MSGP_ARRAY || value.kind == MSGP_NIL;
 }
 
 // MsgpTreeRoot returns the root node index. The tree borrows all byte/string

@@ -15,6 +15,12 @@ values to encode nested arrays and maps, then read them with `MsgpDecodeTree`.
 The builder avoids runtime `any` and reflection; the tree borrows payload bytes
 from the encoded source.
 
+`JsonAsMapTree` / `JsonAsArrTree` and `MsgpAsMapTree` / `MsgpAsArrTree` match
+the root-shape checks of Go's dynamic map and array readers while retaining
+nested values in the corresponding tree. JSON and MessagePack `null`/`nil`
+remain valid nil-map or nil-slice values. MessagePack trees borrow their source
+bytes, so keep the input buffer alive while reading the result.
+
 ```go
 const MaxStrLenCB63 = 11
 ```

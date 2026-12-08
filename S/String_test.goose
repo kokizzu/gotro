@@ -239,6 +239,20 @@ fn main() {
     assert(json_root_visited && A::StringListLen(object_keys) == 3);
     assert(A::StringListAt(object_keys, 0) == "user" && A::StringListAt(object_keys, 2) == "nothing");
 
+    var as_json_map = S::JsonTree { .. };
+    assert(S::JsonAsMapTree(as_json_map, "{\"nested\":[1,true]}"));
+    assert(S::JsonTreeKind(S::JsonTreeRoot(as_json_map)) == S::JSON_KIND_OBJECT);
+    var as_json_array = S::JsonTree { .. };
+    assert(S::JsonAsArrTree(as_json_array, "[{\"name\":\"Ada\"},null]"));
+    assert(S::JsonTreeKind(S::JsonTreeRoot(as_json_array)) == S::JSON_KIND_ARRAY);
+    var null_json_map = S::JsonTree { .. };
+    var null_json_array = S::JsonTree { .. };
+    assert(S::JsonAsMapTree(null_json_map, "null") && S::JsonTreeKind(S::JsonTreeRoot(null_json_map)) == S::JSON_KIND_NULL);
+    assert(S::JsonAsArrTree(null_json_array, "null") && S::JsonTreeKind(S::JsonTreeRoot(null_json_array)) == S::JSON_KIND_NULL);
+    var wrong_json_map = S::JsonTree { .. };
+    var wrong_json_array = S::JsonTree { .. };
+    assert(!S::JsonAsMapTree(wrong_json_map, "[]") && !S::JsonAsArrTree(wrong_json_array, "{}"));
+
     var msgp_source_tree = S::JsonTree { .. };
     let msgp_source_ok = S::JsonParseTree(
         msgp_source_tree,
@@ -269,6 +283,28 @@ fn main() {
     let dynamic_msgp_float, dynamic_msgp_float_ok = S::MsgpTreeAsFloat(dynamic_msgp_tree, dynamic_msgp_value);
     assert(dynamic_msgp_tree_ok && dynamic_msgp_root_ok && dynamic_msgp_values_found);
     assert(dynamic_msgp_value_found && dynamic_msgp_float_ok && dynamic_msgp_float == 1.5);
+
+    let as_msgp_map, as_msgp_map_ok = S::MsgpAsMapTree("\x81\xA1a\x01");
+    let as_msgp_map_root, as_msgp_map_root_ok = S::MsgpTreeRoot(as_msgp_map);
+    let as_msgp_map_value, as_msgp_map_value_found = S::MsgpTreeMapValue(as_msgp_map, as_msgp_map_root, "a");
+    let as_msgp_map_integer, as_msgp_map_integer_ok = S::MsgpTreeAsInt(as_msgp_map, as_msgp_map_value);
+    assert(as_msgp_map_ok && as_msgp_map_root_ok && as_msgp_map_value_found);
+    assert(as_msgp_map_integer_ok && as_msgp_map_integer == 1);
+    let as_msgp_array, as_msgp_array_ok = S::MsgpAsArrTree("\x92\x01\xA1x");
+    let as_msgp_array_root, as_msgp_array_root_ok = S::MsgpTreeRoot(as_msgp_array);
+    let as_msgp_array_first, as_msgp_array_first_found = S::MsgpTreeChild(as_msgp_array, as_msgp_array_root, 0);
+    let as_msgp_array_second, as_msgp_array_second_found = S::MsgpTreeChild(as_msgp_array, as_msgp_array_root, 1);
+    let as_msgp_array_first_integer, as_msgp_array_first_integer_ok = S::MsgpTreeAsInt(as_msgp_array, as_msgp_array_first);
+    let as_msgp_array_second_text, as_msgp_array_second_text_ok = S::MsgpTreeAsString(as_msgp_array, as_msgp_array_second);
+    assert(as_msgp_array_ok && as_msgp_array_root_ok && as_msgp_array_first_found && as_msgp_array_second_found);
+    assert(as_msgp_array_first_integer_ok && as_msgp_array_first_integer == 1);
+    assert(as_msgp_array_second_text_ok && as_msgp_array_second_text == "x");
+    let nil_as_msgp_map, nil_as_msgp_map_ok = S::MsgpAsMapTree("\xC0");
+    let nil_as_msgp_array, nil_as_msgp_array_ok = S::MsgpAsArrTree("\xC0");
+    assert(nil_as_msgp_map_ok && nil_as_msgp_array_ok);
+    let _, wrong_msgp_map_ok = S::MsgpAsMapTree("\x91\x01");
+    let _, wrong_msgp_array_ok = S::MsgpAsArrTree("\x81\xA1a\x01");
+    assert(!wrong_msgp_map_ok && !wrong_msgp_array_ok);
 
     assert(!S::JsonTreeEach(json_name) { _ => {} });
     assert(!S::JsonTreeMember(json_root, "missing"));
