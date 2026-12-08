@@ -2666,7 +2666,12 @@ fn JsonAsStrArr(text: u8[:]) -> A::StringList, bool {
     var reader = json::reader(text);
     var scratch: u8[>..] = [];
     json::each_element(reader) {
-        let value = json::read_string(reader, scratch);
+        var value: u8[>..] = [];
+        if json::peek(reader) == 'n' {
+            json::skip(reader);
+        } else {
+            value.append(json::read_string(reader, scratch));
+        }
         A::StringListPush(result, value);
     };
     return result, json::finish(reader);
@@ -2678,7 +2683,12 @@ fn JsonAsStrStrMap(text: u8[:], backing: u8[>..]&) -> dictionary<const u8[:], co
     var reader = json::reader(text);
     var scratch: u8[>..] = [];
     json::each_member(reader) { key =>
-        let value = json::read_string(reader, scratch);
+        var value: u8[>..] = [];
+        if json::peek(reader) == 'n' {
+            json::skip(reader);
+        } else {
+            value.append(json::read_string(reader, scratch));
+        }
         var key_text: u8[>..] = [];
         key_text.push('"');
         key_text.append(key);

@@ -205,6 +205,10 @@ fn main() {
     assert(json_words_ok && A::StringListLen(json_words) == 2);
     assert(A::StringListAt(json_words, 0) == "a\nb");
     assert(A::StringListAt(json_words, 1) == "世界");
+    let json_null_value_words, json_null_value_words_ok = S::JsonAsStrArr("[null,\"value\"]");
+    assert(json_null_value_words_ok && A::StringListLen(json_null_value_words) == 2);
+    assert(A::StringListAt(json_null_value_words, 0) == "");
+    assert(A::StringListAt(json_null_value_words, 1) == "value");
     let _, json_words_bad = S::JsonAsStrArr("[\"ok\",false]");
     assert(!json_words_bad);
     let json_null_words, json_null_words_ok = S::JsonAsStrArr("null");
@@ -375,6 +379,9 @@ fn main() {
     assert(empty_json_map_ok && !empty_json_key);
     let null_json_map, null_json_map_ok = S::JsonAsStrStrMap(" \n null\t", string_map_storage);
     assert(null_json_map_ok && !M::Has(null_json_map, "any"));
+    let json_null_map_value, json_null_map_value_ok = S::JsonAsStrStrMap("{\"nil\":null,\"text\":\"value\"}", string_map_storage);
+    let json_null_map_nil_value, json_null_map_nil_value_ok = M::TryGet(json_null_map_value, "nil");
+    assert(json_null_map_value_ok && json_null_map_nil_value_ok && json_null_map_nil_value.len == 0);
     let _, wrong_json_map_value_ok = S::JsonAsStrStrMap("{\"good\":\"yes\",\"bad\":1}", string_map_storage);
     assert(!wrong_json_map_value_ok);
     let _, wrong_json_map_root_ok = S::JsonAsStrStrMap("[\"not an object\"]", string_map_storage);

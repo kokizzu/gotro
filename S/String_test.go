@@ -72,6 +72,15 @@ func TestMessagePackStringDecodersAcceptNilAndBinary(t *testing.T) {
 	}
 }
 
+func TestJSONStringDecodersAcceptNullValues(t *testing.T) {
+	if got := JsonToStrStrMap(`{"nil":null,"text":"value"}`); !reflect.DeepEqual(got, map[string]string{"nil": "", "text": "value"}) {
+		t.Fatalf("JSON null string-map value mismatch: %#v", got)
+	}
+	if got, ok := JsonAsStrArr(`[null,"value"]`); !ok || !reflect.DeepEqual(got, []string{"", "value"}) {
+		t.Fatalf("JSON null string-array element mismatch: %#v, %v", got, ok)
+	}
+}
+
 func TestMsgpToStrStrMap(t *testing.T) {
 	map0 := map[string]string{"a": "1", "b": "2"}
 	msgpStr, _ := msgpack.Marshal(map0)
