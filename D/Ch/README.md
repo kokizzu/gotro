@@ -85,7 +85,7 @@ matching clickhouse-go's native field-dump convention.
 Native inserts accept columnar signed and unsigned integers from 8 through 64
 bits, `Float32`, `Float64`, `Date`, `Date32`, `DateTime`, `DateTime64`, `UUID`,
 `IPv4`, `IPv6`, `FixedString(N)`, `Decimal(P, S)`, `Array(Int64)`,
-`Array(String)`, `Bool`,
+`Array(String)`, `Array(UInt64)`, `Bool`,
 and `String` through the corresponding
 `ClickHouseNativeInsert*Column` constructors. Date values are unsigned or signed
 day counts since the Unix epoch;
@@ -104,6 +104,8 @@ the same signed 32-bit exponent range as clickhouse-go.
 64-bit offsets followed by contiguous little-endian values.
 `Array(String)` uses cumulative element offsets followed by length-prefixed
 string values; an empty string remains distinct from an empty array.
+`Array(UInt64)` accepts ragged rows, including empty arrays, and uses cumulative
+64-bit offsets followed by contiguous little-endian unsigned values.
 `ClickHouseNativeInsert` sends a batch using the native ClientQuery and
 ClientData sequence, checks the server's zero-row sample schema against the
 provided column names and types, sends the row block and terminator, then reads

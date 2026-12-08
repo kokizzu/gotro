@@ -272,6 +272,22 @@ fn main() {
         3, 'o', 'n', 'e', 0, 2, 'x', 'y',
     ];
     assert(string_array_ok && string_array_block == expected_string_array_block);
+    var first_uint64_array:   u64[>..]          = [0, 0xFFFFFFFFFFFFFFFF];
+    var empty_uint64_array:   u64[>..]          = [];
+    var last_uint64_array:    u64[>..]          = [4];
+    var insert_uint64_arrays: const u64[:][>..] = [first_uint64_array, empty_uint64_array, last_uint64_array];
+    var uint64_array_columns: Native::ClickHouseNativeInputColumn[1] = [
+        Native::ClickHouseNativeInsertArrayUInt64Column("wide", insert_uint64_arrays),
+    ];
+    let uint64_array_block, uint64_array_ok = Native::ClickHouseNativeInputBlock(54460, uint64_array_columns);
+    var expected_uint64_array_block: u8[>..] = [
+        1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 1, 3,
+        4, 'w', 'i', 'd', 'e', 13, 'A', 'r', 'r', 'a', 'y', '(', 'U', 'I', 'n', 't', '6', '4', ')', 0,
+        2, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+        4, 0, 0, 0, 0, 0, 0, 0,
+    ];
+    assert(uint64_array_ok && uint64_array_block == expected_uint64_array_block);
     var long_distance_lz4_block: u8[>..] = [0xFF, 241];
     for byte_value in 256 { long_distance_lz4_block.push(byte_value as! u8); }
     long_distance_lz4_block.append([0, 1, 0]);
