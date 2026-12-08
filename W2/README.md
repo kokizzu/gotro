@@ -170,6 +170,9 @@ models. StructField-based signed and unsigned integer
 readers enforce the declared `int8`/`int16`/`int32` and
 `uint8`/`uint16`/`uint32` bounds for JSON values, and for scalar or array
 values from query and form inputs. JSON integer maps use the same bounds.
+Scalar JSON field names match case-insensitively. Scalar duplicate values are
+read in source order; a later non-null value wins, while `null` leaves the
+previous scalar value intact.
 `RequestFieldStringArray`,
 `RequestFieldIntArray`, `RequestFieldUintArray`, `RequestFieldFloatArray`,
 `RequestFieldBoolArray`, and

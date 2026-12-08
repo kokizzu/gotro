@@ -544,11 +544,54 @@ fn ParseRequestInput(req: const http::Request&, body: const u8[:], input: Parsed
     return !input.json_body || input.json_valid;
 }
 
+fn request_json_key_matches(raw: const u8[:], wanted: const u8[:]) -> bool {
+    if raw == wanted { return true; }
+    if fiber_param_name_equal(raw, wanted) { return true; }
+    var has_non_ascii = false;
+    for index in raw.len {
+        if raw[index] >= 128 { has_non_ascii = true; break; }
+    }
+    if !has_non_ascii {
+        for index in wanted.len {
+            if wanted[index] >= 128 { has_non_ascii = true; break; }
+        }
+    }
+    if !has_non_ascii { return false; }
+    return S::ToLower(raw) == S::ToLower(wanted);
+}
+
+// request_json_member mirrors encoding/json's tagged-field lookup: names are
+// matched case-insensitively, and later matching object members replace earlier ones.
+fn request_json_member(object: json::Node?, wanted: const u8[:]) -> json::Node? {
+    guard object else { return null; }
+    match object.val { Obj => {}, _ => { return null; } }
+    var found: json::Node? = null;
+    json::each(object) { item =>
+        if request_json_key_matches(item.key, wanted) { found .= item; }
+    };
+    return found;
+}
+
+fn request_json_scalar_member(object: json::Node?, wanted: const u8[:]) -> json::Node? {
+    guard object else { return null; }
+    match object.val { Obj => {}, _ => { return null; } }
+    var found:      json::Node? = null;
+    var found_null: json::Node? = null;
+    json::each(object) { item =>
+        match item.val {
+            Null => { if request_json_key_matches(item.key, wanted) { found_null .= item; } },
+            _ => { if request_json_key_matches(item.key, wanted) { found .= item; } },
+        }
+    };
+    if found { return found; }
+    return found_null;
+}
+
 fn RequestInputString(req: const http::Request&, input: ParsedRequestInput&, name: const u8[:]) -> u8[>..] {
     // Fiber parses query parameters first, then lets body fields replace them.
     if input.json_body {
         if input.json_valid {
-            let value = json::member(input.json_nodes[0], name);
+            let value = request_json_scalar_member(input.json_nodes[0], name);
             let text, ok = json::as_string(value);
             if ok { return str(text); }
         }
@@ -561,7 +604,7 @@ fn RequestInputString(req: const http::Request&, input: ParsedRequestInput&, nam
 
 fn RequestInputInt(req: const http::Request&, input: ParsedRequestInput&, name: const u8[:]) -> i64, bool {
     if input.json_body && input.json_valid {
-        let value = json::member(input.json_nodes[0], name);
+        let value = request_json_scalar_member(input.json_nodes[0], name);
         let number, number_ok = json::as_i64(value);
         if number_ok { return number, true; }
         let text, string_ok = json::as_string(value);
@@ -572,7 +615,7 @@ fn RequestInputInt(req: const http::Request&, input: ParsedRequestInput&, name: 
 
 fn RequestInputUint(req: const http::Request&, input: ParsedRequestInput&, name: const u8[:]) -> u64, bool {
     if input.json_body && input.json_valid {
-        let value = json::member(input.json_nodes[0], name);
+        let value = request_json_scalar_member(input.json_nodes[0], name);
         let number, number_ok = json::as_i64(value);
         if number_ok && number >= 0 { return number as! u64, true; }
         let text, string_ok = json::as_string(value);
@@ -584,7 +627,7 @@ fn RequestInputUint(req: const http::Request&, input: ParsedRequestInput&, name:
 
 fn RequestInputFloat(req: const http::Request&, input: ParsedRequestInput&, name: const u8[:]) -> f64, bool {
     if input.json_body && input.json_valid {
-        let value = json::member(input.json_nodes[0], name);
+        let value = request_json_scalar_member(input.json_nodes[0], name);
         let number, number_ok = json::as_f64(value);
         if number_ok { return number, true; }
         let text, string_ok = json::as_string(value);
@@ -603,7 +646,7 @@ fn parse_bool_value(value: const u8[:]) -> bool, bool {
 
 fn RequestInputBool(req: const http::Request&, input: ParsedRequestInput&, name: const u8[:]) -> bool, bool {
     if input.json_body && input.json_valid {
-        let value = json::member(input.json_nodes[0], name);
+        let value = request_json_scalar_member(input.json_nodes[0], name);
         let parsed, parsed_ok = json::as_bool(value);
         if parsed_ok { return parsed, true; }
         let text, string_ok = json::as_string(value);
@@ -681,7 +724,7 @@ fn RequestFieldString(req: const http::Request&, input: ParsedRequestInput&, fie
     let form_name, form_ok = field_input_name(field, "form");
     if input.json_body {
         if input.json_valid && json_ok {
-            let value = json::member(input.json_nodes[0], json_name);
+            let value = request_json_scalar_member(input.json_nodes[0], json_name);
             let text, ok = json::as_string(value);
             if ok { return str(text); }
         }
@@ -706,7 +749,7 @@ fn request_json_value_is_null(value: json::Node?) -> bool {
 fn RequestFieldStringChecked(req: const http::Request&, input: ParsedRequestInput&, field: StructField) -> u8[>..], bool {
     let json_name, json_ok = field_input_name(field, "json");
     if input.json_body && input.json_valid && json_ok {
-        let value = json::member(input.json_nodes[0], json_name);
+        let value = request_json_scalar_member(input.json_nodes[0], json_name);
         if value && !request_json_value_is_null(value) {
             let text, ok = json::as_string(value);
             if !ok { return [], false; }
@@ -737,7 +780,7 @@ fn RequestFieldStringChecked(req: const http::Request&, input: ParsedRequestInpu
 fn RequestFieldPresent(req: const http::Request&, input: ParsedRequestInput&, field: StructField) -> bool {
     let json_name, json_ok = field_input_name(field, "json");
     if input.json_body && input.json_valid && json_ok {
-        let value = json::member(input.json_nodes[0], json_name);
+        let value = request_json_scalar_member(input.json_nodes[0], json_name);
         if value && !request_json_value_is_null(value) { return true; }
     }
 
@@ -764,7 +807,7 @@ fn RequestFieldPresent(req: const http::Request&, input: ParsedRequestInput&, fi
 fn RequestFieldInt(req: const http::Request&, input: ParsedRequestInput&, field: StructField) -> i64, bool {
     let json_name, json_ok = field_input_name(field, "json");
     if input.json_body && input.json_valid && json_ok {
-        let value = json::member(input.json_nodes[0], json_name);
+        let value = request_json_scalar_member(input.json_nodes[0], json_name);
         if value && !request_json_value_is_null(value) {
             if field_json_string_option(field) {
                 let text, string_ok = json::as_string(value);
@@ -784,7 +827,7 @@ fn RequestFieldInt(req: const http::Request&, input: ParsedRequestInput&, field:
 fn RequestFieldUint(req: const http::Request&, input: ParsedRequestInput&, field: StructField) -> u64, bool {
     let json_name, json_ok = field_input_name(field, "json");
     if input.json_body && input.json_valid && json_ok {
-        let value = json::member(input.json_nodes[0], json_name);
+        let value = request_json_scalar_member(input.json_nodes[0], json_name);
         if value && !request_json_value_is_null(value) {
             if field_json_string_option(field) {
                 let text, string_ok = json::as_string(value);
@@ -804,7 +847,7 @@ fn RequestFieldUint(req: const http::Request&, input: ParsedRequestInput&, field
 fn RequestFieldFloat(req: const http::Request&, input: ParsedRequestInput&, field: StructField) -> f64, bool {
     let json_name, json_ok = field_input_name(field, "json");
     if input.json_body && input.json_valid && json_ok {
-        let value = json::member(input.json_nodes[0], json_name);
+        let value = request_json_scalar_member(input.json_nodes[0], json_name);
         if value && !request_json_value_is_null(value) {
             if field_json_string_option(field) {
                 let text, string_ok = json::as_string(value);
@@ -820,7 +863,7 @@ fn RequestFieldFloat(req: const http::Request&, input: ParsedRequestInput&, fiel
 fn RequestFieldBool(req: const http::Request&, input: ParsedRequestInput&, field: StructField) -> bool, bool {
     let json_name, json_ok = field_input_name(field, "json");
     if input.json_body && input.json_valid && json_ok {
-        let value = json::member(input.json_nodes[0], json_name);
+        let value = request_json_scalar_member(input.json_nodes[0], json_name);
         if value && !request_json_value_is_null(value) {
             if field_json_string_option(field) {
                 let text, string_ok = json::as_string(value);
@@ -840,7 +883,7 @@ fn RequestFieldJsonNode(input: ParsedRequestInput&, field: StructField) -> json:
     if !input.json_body || !input.json_valid || input.json_nodes.len == 0 { return null; }
     let json_name, json_ok = field_input_name(field, "json");
     if !json_ok { return null; }
-    return json::member(input.json_nodes[0], json_name);
+    return request_json_member(input.json_nodes[0], json_name);
 }
 
 // RequestModelFieldNode resolves a tagged field inside a nested JSON object.
@@ -849,7 +892,13 @@ fn RequestModelFieldNode(parent: json::Node?, field: StructField) -> json::Node?
     guard parent else { return null; }
     let json_name, json_ok = field_input_name(field, "json");
     if !json_ok { return null; }
-    return json::member(parent, json_name);
+    return request_json_member(parent, json_name);
+}
+
+fn RequestModelScalarFieldNode(parent: json::Node?, field: StructField) -> json::Node? {
+    let json_name, json_ok = field_input_name(field, "json");
+    if !json_ok { return null; }
+    return request_json_scalar_member(parent, json_name);
 }
 
 fn RequestModelFieldIsNull(parent: json::Node?, field: StructField) -> bool {
@@ -859,7 +908,7 @@ fn RequestModelFieldIsNull(parent: json::Node?, field: StructField) -> bool {
 }
 
 fn RequestModelStringView(parent: json::Node?, field: StructField) -> const u8[:], bool {
-    let value = RequestModelFieldNode(parent, field);
+    let value = RequestModelScalarFieldNode(parent, field);
     guard value else { return "", false; }
     match value.val { Null => { return "", true; }, _ => {} }
     let text, ok = json::as_string(value);
@@ -868,7 +917,7 @@ fn RequestModelStringView(parent: json::Node?, field: StructField) -> const u8[:
 }
 
 fn RequestModelString(parent: json::Node?, field: StructField) -> u8[>..], bool {
-    let value = RequestModelFieldNode(parent, field);
+    let value = RequestModelScalarFieldNode(parent, field);
     guard value else { return [], false; }
     match value.val { Null => { return [], true; }, _ => {} }
     let text, ok = json::as_string(value);
@@ -877,7 +926,7 @@ fn RequestModelString(parent: json::Node?, field: StructField) -> u8[>..], bool 
 }
 
 fn RequestModelInt(parent: json::Node?, field: StructField) -> i64, bool {
-    let value = RequestModelFieldNode(parent, field);
+    let value = RequestModelScalarFieldNode(parent, field);
     guard value else { return 0, false; }
     match value.val { Null => { return 0, true; }, _ => {} }
     if field_json_string_option(field) {
@@ -891,7 +940,7 @@ fn RequestModelInt(parent: json::Node?, field: StructField) -> i64, bool {
 }
 
 fn RequestModelUint(parent: json::Node?, field: StructField) -> u64, bool {
-    let value = RequestModelFieldNode(parent, field);
+    let value = RequestModelScalarFieldNode(parent, field);
     guard value else { return 0, false; }
     match value.val { Null => { return 0, true; }, _ => {} }
     if field_json_string_option(field) {
@@ -905,7 +954,7 @@ fn RequestModelUint(parent: json::Node?, field: StructField) -> u64, bool {
 }
 
 fn RequestModelFloat(parent: json::Node?, field: StructField) -> f64, bool {
-    let value = RequestModelFieldNode(parent, field);
+    let value = RequestModelScalarFieldNode(parent, field);
     guard value else { return 0.0, false; }
     match value.val { Null => { return 0.0, true; }, _ => {} }
     if field_json_string_option(field) {
@@ -917,7 +966,7 @@ fn RequestModelFloat(parent: json::Node?, field: StructField) -> f64, bool {
 }
 
 fn RequestModelBool(parent: json::Node?, field: StructField) -> bool, bool {
-    let value = RequestModelFieldNode(parent, field);
+    let value = RequestModelScalarFieldNode(parent, field);
     guard value else { return false, false; }
     match value.val { Null => { return false, true; }, _ => {} }
     if field_json_string_option(field) {
