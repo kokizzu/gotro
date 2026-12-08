@@ -2828,7 +2828,13 @@ fn JsonTreeRoot(tree: JsonTree&) -> json::Node? {
 }
 
 fn JsonTreeMember(parent: json::Node?, key: const u8[:]) -> json::Node? {
-    return json::member(parent, key);
+    guard parent else { return null; }
+    match parent.val { Obj => {}, _ => { return null; } }
+    var found: json::Node? = null;
+    json::each(parent) { item =>
+        if item.key == key { found .= item; }
+    };
+    return found;
 }
 
 // JsonTreeKind returns a stable tag for a JSON node. Integer and fractional

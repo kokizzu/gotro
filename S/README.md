@@ -29,6 +29,9 @@ while retaining nested values in the tree. They allow null arrays and null
 elements like Go's `[]map[string]any` decoders. MessagePack string and binary
 keys decode as Go strings, nil keys decode as empty strings, and duplicate
 keys use the last value, matching Go's string-keyed map decoder.
+For JSON objects, `JsonTreeMember` returns the last occurrence of a duplicate
+key, like decoding into a Go map; `JsonTreeEach` still visits every member in
+source order.
 
 #### Goose replacements for dynamic Go decoders
 

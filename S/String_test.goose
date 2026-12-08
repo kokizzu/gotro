@@ -314,6 +314,15 @@ fn main() {
     assert(S::JsonTreeKey(json_name) == "name");
     assert(S::JsonTreeKind(S::JsonTreeMember(json_root, "nothing")) == S::JSON_KIND_NULL);
     assert(S::JsonTreeKind(S::JsonTreeMember(json_root, "missing")) == S::JSON_KIND_MISSING);
+    var duplicate_json_tree = S::JsonTree { .. };
+    assert(S::JsonParseTree(duplicate_json_tree, "{\"count\":1,\"count\":2}"));
+    let duplicate_json_count, duplicate_json_count_ok = S::JsonTreeAsInt(S::JsonTreeMember(S::JsonTreeRoot(duplicate_json_tree), "count"));
+    assert(duplicate_json_count_ok && duplicate_json_count == 2);
+    var duplicate_json_object_array = S::JsonTree { .. };
+    assert(S::JsonAsObjArrTree(duplicate_json_object_array, "[{\"count\":1,\"count\":2}]"));
+    let duplicate_object = S::JsonTreeElement(S::JsonTreeRoot(duplicate_json_object_array), 0);
+    let duplicate_object_count, duplicate_object_count_ok = S::JsonTreeAsInt(S::JsonTreeMember(duplicate_object, "count"));
+    assert(duplicate_object_count_ok && duplicate_object_count == 2);
     assert(S::JsonTreeCount(json_name) == -1);
     let json_tags = S::JsonTreeMember(json_user, "tags");
     assert(S::JsonTreeKind(json_tags) == S::JSON_KIND_ARRAY && S::JsonTreeCount(json_tags) == 2);

@@ -62,6 +62,16 @@ func TestStringMapDecodersAcceptNullRoots(t *testing.T) {
 	}
 }
 
+func TestJSONDuplicateMapKeysKeepLastValue(t *testing.T) {
+	got, ok := JsonAsMap(`{"count":1,"count":2}`)
+	if !ok {
+		t.Fatal("JSON object with duplicate map keys should decode")
+	}
+	if count, ok := got["count"].(float64); !ok || count != 2 {
+		t.Fatalf("JSON duplicate map key should keep its last value: %#v", got["count"])
+	}
+}
+
 func TestMessagePackStringDecodersAcceptNilAndBinary(t *testing.T) {
 	array := []byte{0x94, 0xC0, 0xC4, 0x01, 'a', 0xC5, 0, 1, 'b', 0xC6, 0, 0, 0, 1, 'c'}
 	if got, ok := MsgpAsStrArr(array); !ok || !reflect.DeepEqual(got, []string{"", "a", "b", "c"}) {
