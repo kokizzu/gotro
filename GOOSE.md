@@ -304,8 +304,9 @@ helpers but no Go client adapter API to port. The existing Go QLDB adapter in
 `D/Ql/Qldb_adapter.go` does not yet have a Goose counterpart; AWS lists QLDB's
 full shutdown date as July 31, 2025
 ([AWS service shutdown list](https://docs.aws.amazon.com/general/latest/gr/full_shutdown_services.html)).
-Other known gaps include ClickHouse arrays deeper than 64 dimensions, tuples,
-complex map value types, ZSTD native compression, and pooling. Scalar native
+Other known ClickHouse gaps include arrays deeper than 64 dimensions, tuple
+nesting beyond one nested level, unsupported complex map value types, ZSTD
+native compression, and pooling. Scalar native
 `DateTime`/`DateTime64` text accessors and nested JSON readers load IANA timezone
 data and apply daylight-saving rules, using the server Hello timezone when the
 type is unqualified. The UTC-specific accessors remain strict, and raw epoch
