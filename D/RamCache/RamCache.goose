@@ -301,9 +301,11 @@ fn next_order(cache: Cache&) -> i64 {
     return order;
 }
 
-fn store(cache: Cache&, key: const u8[:], value: const Dummy::Value, now: i64) -> bool {
-    if cache.ttl_seconds <= 0 || value.kind == Dummy::ValueKindMissing { return false; }
-    if now > 9223372036854775807 - cache.ttl_seconds { return false; }
+fn store_with_ttl(
+    cache: Cache&, key: const u8[:], value: const Dummy::Value, ttl_seconds: i64, now: i64,
+) -> bool {
+    if ttl_seconds <= 0 || value.kind == Dummy::ValueKindMissing { return false; }
+    if now > 9223372036854775807 - ttl_seconds { return false; }
     expire_oldest_if_needed(cache, now);
     if key.len > 65535 { return false; }
     let hash = key_hash(key);
@@ -349,7 +351,7 @@ fn store(cache: Cache&, key: const u8[:], value: const Dummy::Value, now: i64) -
     cache.integers[index] = value.integer;
     cache.floats[index] = value.float;
     cache.booleans[index] = value.boolean;
-    cache.expires_at[index] = now + cache.ttl_seconds;
+    cache.expires_at[index] = now + ttl_seconds;
     if is_new {
         index_insert(cache, hash, index);
         cache.live_entries += 1;
@@ -364,7 +366,12 @@ fn store(cache: Cache&, key: const u8[:], value: const Dummy::Value, now: i64) -
 }
 
 fn SetValue(cache: Cache&, key: const u8[:], value: Dummy::Value) -> bool {
-    return store(cache, key, copy(value), now_seconds());
+    return store_with_ttl(cache, key, copy(value), cache.ttl_seconds, now_seconds());
+}
+
+// SetValueTTL stores a supported typed value until its entry-specific expiry.
+fn SetValueTTL(cache: Cache&, key: const u8[:], value: Dummy::Value, ttl_seconds: i64) -> bool {
+    return store_with_ttl(cache, key, copy(value), ttl_seconds, now_seconds());
 }
 
 fn Set(cache: Cache&, key: const u8[:], value: Dummy::Value) -> bool {

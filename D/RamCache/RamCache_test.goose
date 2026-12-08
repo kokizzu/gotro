@@ -7,10 +7,17 @@ import RamCache from ".";
 fn main() {
     var cache = RamCache::Cache { .. };
     assert(RamCache::Init(cache, 60, 1));
-    assert(RamCache::store(cache, "boundary", Dummy::Int(59), 59));
+    assert(RamCache::store_with_ttl(cache, "boundary", Dummy::Int(59), 60, 59));
     let boundary_hit = RamCache::get_value_at(cache, "boundary", 61);
     assert(boundary_hit.kind == Dummy::ValueKindInt && boundary_hit.integer == 59);
     assert(RamCache::get_value_at(cache, "boundary", 119).kind == Dummy::ValueKindMissing);
+    assert(RamCache::store_with_ttl(cache, "custom-boundary", Dummy::Int(88), 120, 59));
+    let custom_boundary_hit = RamCache::get_value_at(cache, "custom-boundary", 61);
+    assert(custom_boundary_hit.kind == Dummy::ValueKindInt && custom_boundary_hit.integer == 88);
+    assert(RamCache::get_value_at(cache, "custom-boundary", 179).kind == Dummy::ValueKindMissing);
+    assert(RamCache::SetValueTTL(cache, "custom-ttl", Dummy::Int(31), 120));
+    let custom_ttl = RamCache::GetValue(cache, "custom-ttl");
+    assert(custom_ttl.kind == Dummy::ValueKindInt && custom_ttl.integer == 31);
 
     RamCache::SetStr(cache, "name", "Ada");
     assert(RamCache::GetStr(cache, "name") == "Ada");
