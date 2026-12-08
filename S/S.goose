@@ -2648,7 +2648,14 @@ fn JsonAsIntArr(text: u8[:]) -> i64[>..], bool {
     var result: i64[>..] = [];
     if json_is_null_text(text) { return result, true; }
     var reader = json::reader(text);
-    json::each_element(reader) { result.push(json::read_int(reader)); };
+    json::each_element(reader) {
+        if json::peek(reader) == 'n' {
+            json::skip(reader);
+            result.push(0);
+        } else {
+            result.push(json::read_int(reader));
+        }
+    };
     return result, json::finish(reader);
 }
 
@@ -2656,7 +2663,14 @@ fn JsonAsFloatArr(text: u8[:]) -> f64[>..], bool {
     var result: f64[>..] = [];
     if json_is_null_text(text) { return result, true; }
     var reader = json::reader(text);
-    json::each_element(reader) { result.push(json::read_number(reader)); };
+    json::each_element(reader) {
+        if json::peek(reader) == 'n' {
+            json::skip(reader);
+            result.push(0.0);
+        } else {
+            result.push(json::read_number(reader));
+        }
+    };
     return result, json::finish(reader);
 }
 

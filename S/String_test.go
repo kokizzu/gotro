@@ -79,6 +79,12 @@ func TestJSONStringDecodersAcceptNullValues(t *testing.T) {
 	if got, ok := JsonAsStrArr(`[null,"value"]`); !ok || !reflect.DeepEqual(got, []string{"", "value"}) {
 		t.Fatalf("JSON null string-array element mismatch: %#v, %v", got, ok)
 	}
+	if got, ok := JsonAsIntArr(`[null,7]`); !ok || !reflect.DeepEqual(got, []int64{0, 7}) {
+		t.Fatalf("JSON null integer-array element mismatch: %#v, %v", got, ok)
+	}
+	if got, ok := JsonAsFloatArr(`[null,1.5]`); !ok || !reflect.DeepEqual(got, []float64{0, 1.5}) {
+		t.Fatalf("JSON null float-array element mismatch: %#v, %v", got, ok)
+	}
 }
 
 func TestMsgpToStrStrMap(t *testing.T) {

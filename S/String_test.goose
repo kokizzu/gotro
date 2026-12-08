@@ -193,12 +193,18 @@ fn main() {
 
     let json_ints, json_ints_ok = S::JsonAsIntArr("[1,-2,3]");
     assert(json_ints_ok && json_ints.len == 3 && json_ints[1] == -2);
+    let json_null_int_value, json_null_int_value_ok = S::JsonAsIntArr("[null,7]");
+    assert(json_null_int_value_ok && json_null_int_value.len == 2);
+    assert(json_null_int_value[0] == 0 && json_null_int_value[1] == 7);
     let _, json_ints_bad = S::JsonAsIntArr("[1,\"two\"]");
     assert(!json_ints_bad);
     let json_null_ints, json_null_ints_ok = S::JsonAsIntArr(" null \n");
     assert(json_null_ints_ok && json_null_ints.len == 0);
     let json_floats, json_floats_ok = S::JsonAsFloatArr("[1,2.5,-3]");
     assert(json_floats_ok && json_floats.len == 3 && json_floats[1] == 2.5);
+    let json_null_float_value, json_null_float_value_ok = S::JsonAsFloatArr("[null,1.5]");
+    assert(json_null_float_value_ok && json_null_float_value.len == 2);
+    assert(json_null_float_value[0] == 0.0 && json_null_float_value[1] == 1.5);
     let json_null_floats, json_null_floats_ok = S::JsonAsFloatArr("null");
     assert(json_null_floats_ok && json_null_floats.len == 0);
     let json_words, json_words_ok = S::JsonAsStrArr("[\"a\\nb\",\"世界\"]");
