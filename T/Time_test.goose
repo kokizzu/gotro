@@ -175,6 +175,10 @@ fn main() {
     assert(T::IsValidTimeRange(10, 20, 15));
     assert(T::IsValidTimeRange(10, 20, 20) == false);
     assert(T::AgeAt(0, 31557600) == 1.0);
+    let max_duration_age = 2562047.0 / 24.0 / 365.25;
+    assert(T::AgeAt(0, 10000000000) == max_duration_age);
+    assert(T::AgeAt(-4000000000000, 4000000000000) == max_duration_age);
+    assert(T::AgeAt(4000000000000, -4000000000000) == -max_duration_age);
     let age = T::Age(0);
     let age_at_now = T::AgeAt(0, T::Epoch());
     assert(age > age_at_now - 0.001 && age < age_at_now + 0.001);

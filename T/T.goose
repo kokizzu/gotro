@@ -657,13 +657,31 @@ fn YearDay(unix_seconds: i64) -> i64 {
 }
 
 fn AgeAt(birthdate: i64, point: i64) -> f64 {
-    let elapsed_hours = (point - birthdate) / 3600;
+    let elapsed_hours = elapsed_hours_saturated(point, birthdate);
     return elapsed_hours / 24.0 / 365.25;
 }
 
 fn Age(birthdate: i64) -> f64 {
-    let elapsed_hours = (Epoch() - birthdate) / 3600;
+    let elapsed_hours = elapsed_hours_saturated(Epoch(), birthdate);
     return elapsed_hours / 24.0 / 365.25;
+}
+
+// Go's time.Sub saturates at time.Duration's range before Age/AgeAt divide
+// by one hour. Match that limit and avoid overflowing the Unix-second delta.
+fn elapsed_hours_saturated(later: i64, earlier: i64) -> i64 {
+    const max_hours: i64 = 2562047;
+    let max_i64 = 0x7FFFFFFFFFFFFFFF as! i64;
+    let min_i64 = -max_i64 - 1;
+
+    if later >= earlier {
+        if earlier < 0 && later > max_i64 + earlier { return max_hours; }
+        let hours = (later - earlier) / 3600;
+        return if hours > max_hours { max_hours } else { hours };
+    }
+
+    if earlier > 0 && later < min_i64 + earlier { return -max_hours; }
+    let hours = (later - earlier) / 3600;
+    return if hours < -max_hours { -max_hours } else { hours };
 }
 
 fn UnixNano() -> i64 {
