@@ -196,6 +196,10 @@ fn main() {
     assert(A::StringListLen(invalid_chunks) == 2);
     assert(A::StringListAt(invalid_chunks, 0) == "a�");
     assert(A::StringListAt(invalid_chunks, 1) == "b�");
+    var short_invalid: u8[>..] = [0x80];
+    let short_invalid_chunks = S::SplitN(short_invalid, 2);
+    assert(A::StringListLen(short_invalid_chunks) == 1);
+    assert(A::StringListAt(short_invalid_chunks, 0) == short_invalid);
     assert(S::CharAt("Halo 世界", 5) == "世");
     assert(S::CharAt("Halo 世界", 6) == "");
     assert(S::RemoveCharAt("Halo 世界", 5) == "Halo 界");

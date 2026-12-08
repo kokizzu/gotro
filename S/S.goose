@@ -3715,6 +3715,10 @@ fn SplitN(value: u8[:], chunk_size: i64) -> A::StringList {
         if chunk_size > 0 { A::StringListPush(result, ""); }
         return result;
     }
+    if chunk_size > 0 && value.len < chunk_size {
+        A::StringListPush(result, value);
+        return result;
+    }
     assert(chunk_size != 0);
     var chunk: u8[>..] = [];
     var offset = 0;
