@@ -212,7 +212,7 @@ fn main() {
     assert(full_body == "request body");
     var long_body: u8[>..] = [];
     for _ in 5000 { long_body.push('x'); }
-    assert(W2::RequestRawBody(long_body, true, false).len == 4096);
+    assert(W2::RequestRawBody(long_body, true, false).len == 1024);
     assert(W2::RequestRawBody(long_body, false, true).len == 5000);
     let query_req, query_status = http::parse("GET /users?sessionToken=query%20token HTTP/1.1\r\nHost: api.example.test\r\n\r\n");
     assert(query_status == 200);

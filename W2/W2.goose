@@ -1529,12 +1529,12 @@ fn RequestDebug(req: const http::Request&, input: ParsedRequestInput&) -> bool {
 }
 
 // RequestRawBody preserves the complete body for a configured required-header
-// route, or the first 4096 bytes when debug logging is enabled.
+// route, or the first 1024 bytes when debug logging is enabled, matching Fiber.
 fn RequestRawBody(body: const u8[:], debug: bool, required_header_route: bool) -> u8[>..] {
     var value: u8[>..] = [];
     if required_header_route { value.append(body); }
     else if debug {
-        let length = if body.len > 4096 { 4096 } else { body.len };
+        let length = if body.len > 1024 { 1024 } else { body.len };
         value.append(body[..length]);
     }
     return value;

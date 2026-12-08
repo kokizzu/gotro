@@ -135,7 +135,7 @@ check it against its session store before saving it. Storage and renewal remain
 application-owned; `SetSessionMaxAge` lets a handler pass the store's remaining
 TTL to `BeginResponse` for the session cookie.
 `RequestRawBody` takes the configured required-header-route flag and otherwise
-keeps at most 4096 bytes for debug output. `RequestInputString`,
+keeps at most 1024 bytes for debug output, matching Fiber. `RequestInputString`,
 `RequestInputInt`, `RequestInputUint`, `RequestInputFloat`, and
 `RequestInputBool` apply the same precedence to named scalar fields. They read
 JSON values, URL-encoded form values when the content type is
