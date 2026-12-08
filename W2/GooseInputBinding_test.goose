@@ -44,9 +44,18 @@ fn BindEchoGooseModel_rqAuth_Preferences(node: json::Node?, out: EchoGooseModel_
     guard node else { return false; }
     match node.val { Obj => {}, Null => { return true; }, _ => { return false; } }
     M::Clear(out.Metadata);
+    return BindEchoGooseModel_rqAuth_PreferencesPatch(node, out);
+}
+
+fn BindEchoGooseModel_rqAuth_PreferencesPatch(node: json::Node?, out: EchoGooseModel_rqAuth_Preferences&) -> bool {
+    guard node else { return false; }
+    match node.val { Obj => {}, Null => { return true; }, _ => { return false; } }
     let model_field_0 = W2::StructField { Name: "Metadata", Type: "string", MapKeyType: "string", Tags: "json:\"metadata\"", Comment: "", IsArray: false, IsMap: true };
-    let model_ok_0 = W2::RequestModelStringMap(node, model_field_0, out.Metadata);
-    if W2::RequestModelFieldNode(node, model_field_0) && !W2::RequestModelFieldIsNull(node, model_field_0) && !model_ok_0 { return false; }
+    var valid_0 = true;
+    let map_ok_0, _ = W2::RequestModelEachFieldValue(node, model_field_0) { map_node_0 =>
+        if !W2::RequestModelStringMapValue(map_node_0, out.Metadata) { valid_0 = false; }
+    };
+    if !map_ok_0 || !valid_0 { M::Clear(out.Metadata); return false; }
     return true;
 }
 
@@ -288,9 +297,11 @@ fn BindEchoInput(req: const http::Request&, body: const u8[:], out: EchoGooseInp
 
     let field_11 = W2::StructField { Name: "Preferences", Type: "rqAuth.Preferences", MapKeyType: "", Tags: "json:\"preferences\"", Comment: "", IsArray: false, IsMap: false };
     if W2::RequestFieldPresent(req, storage, field_11) {
-        let nested_node_11 = W2::RequestFieldJsonNode(storage, field_11);
-        guard nested_node_11 else { return false; }
-        if !BindEchoGooseModel_rqAuth_Preferences(nested_node_11, out.Preferences) { return false; }
+        var valid_11 = true;
+        let nested_ok_11, nested_present_11 = W2::RequestFieldEachFieldObject(storage, field_11) { nested_node_11 =>
+            if !BindEchoGooseModel_rqAuth_PreferencesPatch(nested_node_11, out.Preferences) { valid_11 = false; }
+        };
+        if !nested_ok_11 || !nested_present_11 || !valid_11 { return false; }
     }
 
     let field_12 = W2::StructField { Name: "Labels", Type: "rqAuth.Labels", MapKeyType: "", Tags: "json:\"labels\"", Comment: "", IsArray: false, IsMap: false };
@@ -407,6 +418,19 @@ fn main() {
     var duplicate_null_profile_storage = W2::ParsedRequestInput { .. };
     assert(BindEchoInput(request, "{\"profile\":{\"age\":33},\"profile\":{\"age\":null}}", input, duplicate_null_profile_storage));
     assert(input.Profile.Age == 33);
+    var duplicate_map_storage = W2::ParsedRequestInput { .. };
+    assert(BindEchoInput(request, "{\"counters\":{\"first\":1},\"counters\":{\"second\":2}}", input, duplicate_map_storage));
+    let first_counter = input.Counters.get("first");
+    let second_counter = input.Counters.get("second");
+    assert(first_counter && first_counter == 1 && second_counter && second_counter == 2);
+    var duplicate_nested_map_storage = W2::ParsedRequestInput { .. };
+    assert(BindEchoInput(request, "{\"preferences\":{\"metadata\":{\"first\":\"one\"}},\"preferences\":{\"metadata\":{\"second\":\"two\"}}}", input, duplicate_nested_map_storage));
+    let first_metadata = input.Preferences.Metadata.get("first");
+    let second_metadata = input.Preferences.Metadata.get("second");
+    assert(first_metadata && first_metadata == "one" && second_metadata && second_metadata == "two");
+    var null_nested_map_storage = W2::ParsedRequestInput { .. };
+    assert(BindEchoInput(request, "{\"preferences\":{\"metadata\":{\"first\":\"one\"}},\"preferences\":{\"metadata\":null}}", input, null_nested_map_storage));
+    assert(!M::Has(input.Preferences.Metadata, "first"));
 
     let null_override_request, null_override_status = http::parse("POST /api/echo/7/from-path?slug=from-query&count=12&enabled=true HTTP/1.1\r\nHost: example.test\r\nContent-Type: application/json\r\n\r\n");
     assert(null_override_status == 200);

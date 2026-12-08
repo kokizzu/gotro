@@ -1047,9 +1047,9 @@ fn RequestModelEachObject<F: fn(json::Node)>(parent: json::Node?, field: StructF
     return request_each_object(RequestModelFieldNode(parent, field)) { item => F(item); };
 }
 
-// request_each_object_field validates and visits every non-null object member
-// whose name matches a struct field. This preserves encoding/json's merge
-// behavior for repeated struct-valued keys.
+// request_each_object_field validates and visits every matching object or
+// null member in source order. This preserves encoding/json merge behavior for
+// repeated struct- and map-valued keys.
 fn request_each_object_field<F: fn(json::Node)>(parent: json::Node?, name: const u8[:]) -> bool, bool {
     guard parent else { return false, false; }
     match parent.val { Obj => {}, _ => { return false, false; } }
@@ -1064,18 +1064,24 @@ fn request_each_object_field<F: fn(json::Node)>(parent: json::Node?, name: const
     if !valid { return false, found; }
     json::each(parent) { item =>
         if request_json_key_matches(item.key, name) {
-            match item.val { Obj => { F(item); }, _ => {} }
+            F(item);
         }
     };
     return true, found;
 }
 
-// RequestModelEachFieldObject visits each object value for a repeated nested
-// struct field, in source order. Null values are no-ops.
+// RequestModelEachFieldObject visits every matching object or null value for
+// a repeated nested struct field, in source order. Null values are no-ops.
 fn RequestModelEachFieldObject<F: fn(json::Node)>(parent: json::Node?, field: StructField) -> bool, bool {
     let name, found = field_input_name(field, "json");
     if !found { return true, false; }
     return request_each_object_field(parent, name) { item => F(item); };
+}
+
+// RequestModelEachFieldValue visits repeated object or null values for a
+// nested JSON field, in source order.
+fn RequestModelEachFieldValue<F: fn(json::Node)>(parent: json::Node?, field: StructField) -> bool, bool {
+    return RequestModelEachFieldObject(parent, field) { item => F(item); };
 }
 
 // RequestModelEachModel visits nested arrays of Go-style model values.
@@ -1202,14 +1208,8 @@ fn RequestModelBoolArray(parent: json::Node?, field: StructField, values: bool[>
     return valid;
 }
 
-fn RequestModelStringMap(
-    parent: json::Node?, field: StructField,
-    values: dictionary<const u8[:], const u8[:]>&,
-) -> bool {
-    M::Clear(values);
-    let node = RequestModelFieldNode(parent, field);
-    guard node else { return false; }
-    match node.val { Obj => {}, Null => { return true; }, _ => { return false; } }
+fn RequestModelStringMapValue(node: const json::Node&, values: dictionary<const u8[:], const u8[:]>&) -> bool {
+    match node.val { Obj => {}, Null => { M::Clear(values); return true; }, _ => { return false; } }
     var valid = true;
     json::each(node) { item =>
         match item.val {
@@ -1224,6 +1224,19 @@ fn RequestModelStringMap(
     return valid;
 }
 
+fn RequestModelStringMap(
+    parent: json::Node?, field: StructField,
+    values: dictionary<const u8[:], const u8[:]>&,
+) -> bool {
+    M::Clear(values);
+    var valid = true;
+    let field_ok, found = RequestModelEachFieldValue(parent, field) { item =>
+        if !RequestModelStringMapValue(item, values) { valid = false; }
+    };
+    if !field_ok || !valid { M::Clear(values); return false; }
+    return found;
+}
+
 fn request_json_int_map_value(node: const json::Node&, type_name: const u8[:]) -> i64, bool {
     return request_json_int_value(node, type_name);
 }
@@ -1232,14 +1245,8 @@ fn request_json_uint_map_value(node: const json::Node&, type_name: const u8[:]) 
     return request_json_uint_value(node, type_name);
 }
 
-fn RequestModelIntMap(
-    parent: json::Node?, field: StructField,
-    values: dictionary<const u8[:], i64>&,
-) -> bool {
-    M::Clear(values);
-    let node = RequestModelFieldNode(parent, field);
-    guard node else { return false; }
-    match node.val { Obj => {}, Null => { return true; }, _ => { return false; } }
+fn RequestModelIntMapValue(node: const json::Node&, field: StructField, values: dictionary<const u8[:], i64>&) -> bool {
+    match node.val { Obj => {}, Null => { M::Clear(values); return true; }, _ => { return false; } }
     var valid = true;
     json::each(node) { item =>
         let value, ok = request_json_int_map_value(item, field.Type);
@@ -1249,14 +1256,18 @@ fn RequestModelIntMap(
     return valid;
 }
 
-fn RequestModelUintMap(
-    parent: json::Node?, field: StructField,
-    values: dictionary<const u8[:], u64>&,
-) -> bool {
+fn RequestModelIntMap(parent: json::Node?, field: StructField, values: dictionary<const u8[:], i64>&) -> bool {
     M::Clear(values);
-    let node = RequestModelFieldNode(parent, field);
-    guard node else { return false; }
-    match node.val { Obj => {}, Null => { return true; }, _ => { return false; } }
+    var valid = true;
+    let field_ok, found = RequestModelEachFieldValue(parent, field) { item =>
+        if !RequestModelIntMapValue(item, field, values) { valid = false; }
+    };
+    if !field_ok || !valid { M::Clear(values); return false; }
+    return found;
+}
+
+fn RequestModelUintMapValue(node: const json::Node&, field: StructField, values: dictionary<const u8[:], u64>&) -> bool {
+    match node.val { Obj => {}, Null => { M::Clear(values); return true; }, _ => { return false; } }
     var valid = true;
     json::each(node) { item =>
         let value, ok = request_json_uint_map_value(item, field.Type);
@@ -1266,14 +1277,18 @@ fn RequestModelUintMap(
     return valid;
 }
 
-fn RequestModelFloatMap(
-    parent: json::Node?, field: StructField,
-    values: dictionary<const u8[:], f64>&,
-) -> bool {
+fn RequestModelUintMap(parent: json::Node?, field: StructField, values: dictionary<const u8[:], u64>&) -> bool {
     M::Clear(values);
-    let node = RequestModelFieldNode(parent, field);
-    guard node else { return false; }
-    match node.val { Obj => {}, Null => { return true; }, _ => { return false; } }
+    var valid = true;
+    let field_ok, found = RequestModelEachFieldValue(parent, field) { item =>
+        if !RequestModelUintMapValue(item, field, values) { valid = false; }
+    };
+    if !field_ok || !valid { M::Clear(values); return false; }
+    return found;
+}
+
+fn RequestModelFloatMapValue(node: const json::Node&, values: dictionary<const u8[:], f64>&) -> bool {
+    match node.val { Obj => {}, Null => { M::Clear(values); return true; }, _ => { return false; } }
     var valid = true;
     json::each(node) { item =>
         match item.val {
@@ -1288,6 +1303,16 @@ fn RequestModelFloatMap(
     return valid;
 }
 
+fn RequestModelFloatMap(parent: json::Node?, field: StructField, values: dictionary<const u8[:], f64>&) -> bool {
+    M::Clear(values);
+    var valid = true;
+    let field_ok, found = RequestModelEachFieldValue(parent, field) { item =>
+        if !RequestModelFloatMapValue(item, values) { valid = false; }
+    };
+    if !field_ok || !valid { M::Clear(values); return false; }
+    return found;
+}
+
 fn request_json_float32_value(node: const json::Node&) -> f32, bool {
     match node.val { Null => { return 0.0, true; }, _ => {} }
     let value, ok = json::as_f64(node);
@@ -1295,14 +1320,8 @@ fn request_json_float32_value(node: const json::Node&) -> f32, bool {
     return value as! f32, true;
 }
 
-fn RequestModelFloat32Map(
-    parent: json::Node?, field: StructField,
-    values: dictionary<const u8[:], f32>&,
-) -> bool {
-    M::Clear(values);
-    let node = RequestModelFieldNode(parent, field);
-    guard node else { return false; }
-    match node.val { Obj => {}, Null => { return true; }, _ => { return false; } }
+fn RequestModelFloat32MapValue(node: const json::Node&, values: dictionary<const u8[:], f32>&) -> bool {
+    match node.val { Obj => {}, Null => { M::Clear(values); return true; }, _ => { return false; } }
     var valid = true;
     json::each(node) { item =>
         let value, ok = request_json_float32_value(item);
@@ -1312,14 +1331,18 @@ fn RequestModelFloat32Map(
     return valid;
 }
 
-fn RequestModelBoolMap(
-    parent: json::Node?, field: StructField,
-    values: dictionary<const u8[:], bool>&,
-) -> bool {
+fn RequestModelFloat32Map(parent: json::Node?, field: StructField, values: dictionary<const u8[:], f32>&) -> bool {
     M::Clear(values);
-    let node = RequestModelFieldNode(parent, field);
-    guard node else { return false; }
-    match node.val { Obj => {}, Null => { return true; }, _ => { return false; } }
+    var valid = true;
+    let field_ok, found = RequestModelEachFieldValue(parent, field) { item =>
+        if !RequestModelFloat32MapValue(item, values) { valid = false; }
+    };
+    if !field_ok || !valid { M::Clear(values); return false; }
+    return found;
+}
+
+fn RequestModelBoolMapValue(node: const json::Node&, values: dictionary<const u8[:], bool>&) -> bool {
+    match node.val { Obj => {}, Null => { M::Clear(values); return true; }, _ => { return false; } }
     var valid = true;
     json::each(node) { item =>
         match item.val {
@@ -1332,6 +1355,16 @@ fn RequestModelBoolMap(
     };
     if !valid { M::Clear(values); }
     return valid;
+}
+
+fn RequestModelBoolMap(parent: json::Node?, field: StructField, values: dictionary<const u8[:], bool>&) -> bool {
+    M::Clear(values);
+    var valid = true;
+    let field_ok, found = RequestModelEachFieldValue(parent, field) { item =>
+        if !RequestModelBoolMapValue(item, values) { valid = false; }
+    };
+    if !field_ok || !valid { M::Clear(values); return false; }
+    return found;
 }
 
 fn RequestFieldStringArray(input: ParsedRequestInput&, field: StructField, values: const u8[:][>..]&) -> bool {
@@ -1606,117 +1639,48 @@ fn RequestFieldStringMap(
     input:  ParsedRequestInput&, field: StructField,
     values: dictionary<const u8[:], const u8[:]>&,
 ) -> bool {
-    M::Clear(values);
-    let node = RequestFieldJsonNode(input, field);
-    guard node else { return false; }
-    match node.val { Obj => {}, Null => { return true; }, _ => { return false; } }
-    var valid = true;
-    json::each(node) { item =>
-        match item.val {
-            Null => { M::Set(values, item.key, ""); },
-            _ => {
-                let value, ok = json::as_string(item);
-                if ok { M::Set(values, item.key, value); } else { valid = false; }
-            },
-        }
-    };
-    if !valid { M::Clear(values); }
-    return valid;
+    if !input.json_body || !input.json_valid || input.json_nodes.len == 0 { M::Clear(values); return false; }
+    return RequestModelStringMap(input.json_nodes[0], field, values);
 }
 
 fn RequestFieldIntMap(
     input:  ParsedRequestInput&, field: StructField,
     values: dictionary<const u8[:], i64>&,
 ) -> bool {
-    M::Clear(values);
-    let node = RequestFieldJsonNode(input, field);
-    guard node else { return false; }
-    match node.val { Obj => {}, Null => { return true; }, _ => { return false; } }
-    var valid = true;
-    json::each(node) { item =>
-        let value, ok = request_json_int_map_value(item, field.Type);
-        if ok { M::Set(values, item.key, value); } else { valid = false; }
-    };
-    if !valid { M::Clear(values); }
-    return valid;
+    if !input.json_body || !input.json_valid || input.json_nodes.len == 0 { M::Clear(values); return false; }
+    return RequestModelIntMap(input.json_nodes[0], field, values);
 }
 
 fn RequestFieldUintMap(
     input:  ParsedRequestInput&, field: StructField,
     values: dictionary<const u8[:], u64>&,
 ) -> bool {
-    M::Clear(values);
-    let node = RequestFieldJsonNode(input, field);
-    guard node else { return false; }
-    match node.val { Obj => {}, Null => { return true; }, _ => { return false; } }
-    var valid = true;
-    json::each(node) { item =>
-        let value, ok = request_json_uint_map_value(item, field.Type);
-        if ok { M::Set(values, item.key, value); } else { valid = false; }
-    };
-    if !valid { M::Clear(values); }
-    return valid;
+    if !input.json_body || !input.json_valid || input.json_nodes.len == 0 { M::Clear(values); return false; }
+    return RequestModelUintMap(input.json_nodes[0], field, values);
 }
 
 fn RequestFieldFloatMap(
     input:  ParsedRequestInput&, field: StructField,
     values: dictionary<const u8[:], f64>&,
 ) -> bool {
-    M::Clear(values);
-    let node = RequestFieldJsonNode(input, field);
-    guard node else { return false; }
-    match node.val { Obj => {}, Null => { return true; }, _ => { return false; } }
-    var valid = true;
-    json::each(node) { item =>
-        match item.val {
-            Null => { M::Set(values, item.key, 0.0); },
-            _ => {
-                let value, ok = json::as_f64(item);
-                if ok { M::Set(values, item.key, value); } else { valid = false; }
-            },
-        }
-    };
-    if !valid { M::Clear(values); }
-    return valid;
+    if !input.json_body || !input.json_valid || input.json_nodes.len == 0 { M::Clear(values); return false; }
+    return RequestModelFloatMap(input.json_nodes[0], field, values);
 }
 
 fn RequestFieldFloat32Map(
     input:  ParsedRequestInput&, field: StructField,
     values: dictionary<const u8[:], f32>&,
 ) -> bool {
-    M::Clear(values);
-    let node = RequestFieldJsonNode(input, field);
-    guard node else { return false; }
-    match node.val { Obj => {}, Null => { return true; }, _ => { return false; } }
-    var valid = true;
-    json::each(node) { item =>
-        let value, ok = request_json_float32_value(item);
-        if ok { M::Set(values, item.key, value); } else { valid = false; }
-    };
-    if !valid { M::Clear(values); }
-    return valid;
+    if !input.json_body || !input.json_valid || input.json_nodes.len == 0 { M::Clear(values); return false; }
+    return RequestModelFloat32Map(input.json_nodes[0], field, values);
 }
 
 fn RequestFieldBoolMap(
     input:  ParsedRequestInput&, field: StructField,
     values: dictionary<const u8[:], bool>&,
 ) -> bool {
-    M::Clear(values);
-    let node = RequestFieldJsonNode(input, field);
-    guard node else { return false; }
-    match node.val { Obj => {}, Null => { return true; }, _ => { return false; } }
-    var valid = true;
-    json::each(node) { item =>
-        match item.val {
-            Null => { M::Set(values, item.key, false); },
-            _ => {
-                let value, ok = json::as_bool(item);
-                if ok { M::Set(values, item.key, value); } else { valid = false; }
-            },
-        }
-    };
-    if !valid { M::Clear(values); }
-    return valid;
+    if !input.json_body || !input.json_valid || input.json_nodes.len == 0 { M::Clear(values); return false; }
+    return RequestModelBoolMap(input.json_nodes[0], field, values);
 }
 
 // RequestFieldEachObject visits each object in a top-level JSON array field.
@@ -1731,8 +1695,8 @@ fn RequestFieldEachModel<F: fn(json::Node)>(input: ParsedRequestInput&, field: S
     return request_each_model(RequestFieldJsonNode(input, field)) { item => F(item); };
 }
 
-// RequestFieldEachFieldObject visits each repeated nested struct object in
-// the request body, in source order. Null values are no-ops.
+// RequestFieldEachFieldObject visits every repeated nested struct object or
+// null value in the request body, in source order. Null values are no-ops.
 fn RequestFieldEachFieldObject<F: fn(json::Node)>(input: ParsedRequestInput&, field: StructField) -> bool, bool {
     if !input.json_body { return true, false; }
     if !input.json_valid || input.json_nodes.len == 0 { return false, false; }

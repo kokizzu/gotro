@@ -488,7 +488,19 @@ func emitGooseModelBinder(output *strings.Builder, model *gooseInputModel, model
 			fmt.Fprintf(output, "    if !nested_ok_%d || !valid_%d { return false; }\n", index, index)
 			continue
 		}
-		if field.isArray || field.isMap {
+		if field.isMap {
+			mapValueCall := fmt.Sprintf("W2::RequestModel%sValue(map_node_%d, out.%s)", field.reader, index, field.field.Name)
+			if field.reader == "IntMap" || field.reader == "UintMap" {
+				mapValueCall = fmt.Sprintf("W2::RequestModel%sValue(map_node_%d, model_field_%d, out.%s)", field.reader, index, index, field.field.Name)
+			}
+			fmt.Fprintf(output, "    var valid_%d = true;\n", index)
+			fmt.Fprintf(output, "    let map_ok_%d, _ = W2::RequestModelEachFieldValue(node, model_field_%d) { map_node_%d =>\n", index, index, index)
+			fmt.Fprintf(output, "        if !%s { valid_%d = false; }\n", mapValueCall, index)
+			output.WriteString("    };\n")
+			fmt.Fprintf(output, "    if !map_ok_%d || !valid_%d { M::Clear(out.%s); return false; }\n", index, index, field.field.Name)
+			continue
+		}
+		if field.isArray {
 			fmt.Fprintf(output, "    if W2::RequestModelFieldNode(node, model_field_%d) {\n", index)
 			fmt.Fprintf(output, "        let model_ok_%d = W2::RequestModel%s(node, model_field_%d, out.%s);\n", index, field.reader, index, field.field.Name)
 			fmt.Fprintf(output, "        if !W2::RequestModelFieldIsNull(node, model_field_%d) && !model_ok_%d { return false; }\n", index, index)
