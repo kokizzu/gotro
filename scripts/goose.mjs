@@ -1798,7 +1798,7 @@ async function runW2HttpServerIntegration() {
       `http::run(http::Config { port: ${port}, workers: 1, .. }, worker);`,
     );
     if (singleWorkerSource === source) throw new Error('generated W2 server config did not match the fixture');
-    writeFileSync(webPath, `${singleWorkerSource}\nfn health_handler(req: const http::Request&, body: const u8[:], out: http::Reply, router: http::Router&) {\n    http::start(out, 200);\n    http::field(out, "Content-Type", "text/plain");\n    http::finish(out, http::NO_TYPE, "gotro-w2-ok");\n}\nfn optional_middle_handler(req: const http::Request&, body: const u8[:], out: http::Reply, router: http::Router&) {\n    http::start(out, 200);\n    http::field(out, "Content-Type", "text/plain");\n    http::finish(out, http::NO_TYPE, router.params[0].value);\n}\nfn asset_handler(req: const http::Request&, body: const u8[:], out: http::Reply, router: http::Router&) {\n    http::start(out, 200);\n    http::field(out, "Content-Type", "text/plain");\n    http::finish(out, http::NO_TYPE, router.params[0].value);\n}\n`);
+    writeFileSync(webPath, `${singleWorkerSource}\nfn health_handler(req: const http::Request&, body: const u8[:], out: http::Reply, router: http::Router&) {\n    http::start(out, 200);\n    http::field(out, "Content-Type", "text/plain");\n    http::finish(out, http::NO_TYPE, "gotro-w2-ok");\n}\nfn optional_middle_handler(req: const http::Request&, body: const u8[:], out: http::Reply, router: http::Router&) {\n    http::start(out, 200);\n    http::field(out, "Content-Type", "text/plain");\n    http::finish(out, http::NO_TYPE, router.params[0].value);\n}\nfn asset_handler(req: const http::Request&, body: const u8[:], out: http::Reply, router: http::Router&) {\n    http::start(out, 200);\n    http::field(out, "Content-Type", "text/plain");\n    http::finish(out, http::NO_TYPE, router.params[0].value);\n}\nfn download_handler(req: const http::Request&, body: const u8[:], out: http::Reply, router: http::Router&) {\n    http::start(out, 200);\n    http::field(out, "Content-Type", "text/plain");\n    http::finish(out, http::NO_TYPE, router.params[0].value);\n}\n`);
 
     const built = spawnSync(goose, ['build', '-o', executable, webPath], {
       cwd: root,
@@ -1879,6 +1879,14 @@ async function runW2HttpServerIntegration() {
     const wildcardResponse = await requestPath('/API/ASSETS/images/logo.svg');
     if (wildcardResponse.status !== 200 || wildcardResponse.body !== 'images/logo.svg') {
       throw new Error(`generated W2 wildcard route returned an unexpected response: ${JSON.stringify(wildcardResponse)}`);
+    }
+    const plusResponse = await requestPath('/API/DOWNLOAD/archive/backup.tar');
+    if (plusResponse.status !== 200 || plusResponse.body !== 'archive/backup.tar') {
+      throw new Error(`generated W2 required wildcard route returned an unexpected response: ${JSON.stringify(plusResponse)}`);
+    }
+    const emptyPlusResponse = await requestPath('/API/DOWNLOAD/');
+    if (emptyPlusResponse.status === 200) {
+      throw new Error('generated W2 required wildcard route incorrectly accepted an empty capture');
     }
   } catch (error) {
     failure = error;

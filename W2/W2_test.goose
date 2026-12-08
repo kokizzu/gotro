@@ -40,6 +40,9 @@ fn main() {
     let unnamed_wildcard_names = W2::RouteParameterNames("/assets/*");
     assert(A::StringListLen(unnamed_wildcard_names) == 1 && A::StringListAt(unnamed_wildcard_names, 0) == "*");
     assert(W2::RouteParameterSegment("/assets/*", "*") == 2);
+    let plus_names = W2::RouteParameterNames("/download/+");
+    assert(A::StringListLen(plus_names) == 1 && A::StringListAt(plus_names, 0) == "+");
+    assert(W2::RouteParameterSegment("/download/+", "+") == 2);
 
     let request_text = "GET /users/42 HTTP/1.1\r\nHost: example.test\r\n\r\n";
     let req, status = http::parse(request_text);
@@ -74,6 +77,11 @@ fn main() {
     assert(W2::RouteParam(wildcard_req, "GET", "/assets/*filepath", "filepath") == "images/logo.svg");
     assert(W2::RouteMatches(wildcard_req, "GET", "/assets/*"));
     assert(W2::RouteParam(wildcard_req, "GET", "/assets/*", "*") == "images/logo.svg");
+    let plus_req, plus_status = http::parse("GET /download/archive/backup.tar HTTP/1.1\r\nHost: example.test\r\n\r\n");
+    assert(plus_status == 200 && W2::RouteMatches(plus_req, "GET", "/download/+"));
+    assert(W2::RouteParam(plus_req, "GET", "/download/+", "+") == "archive/backup.tar");
+    let plus_empty_req, plus_empty_status = http::parse("GET /download/ HTTP/1.1\r\nHost: example.test\r\n\r\n");
+    assert(plus_empty_status == 200 && !W2::RouteMatches(plus_empty_req, "GET", "/download/+"));
     let json_route_req, json_route_status = http::parse("GET /settings/{\"enabled\":true} HTTP/1.1\r\nHost: example.test\r\n\r\n");
     assert(json_route_status == 200);
     let route_object_source = W2::RouteParam(json_route_req, "GET", "/settings/:value", "value");

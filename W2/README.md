@@ -88,11 +88,12 @@ case-insensitive paths, ignored trailing slashes, and `HEAD` handled by `GET`;
 path parameter values keep their original bytes. Full-segment optional
 parameters (`:name?`) are supported: a missing middle value keeps an empty path
 segment, while a trailing optional segment may be omitted. Greedy `*` captures
-and goose-http's named `*name` extension are supported for one wildcard capture.
-Routes may have up to eight optional parameters. Embedded parameters, multiple
-wildcards, Fiber constraints, and `+` parameters are not currently supported by
-the Goose route adapter. Goose HTTP's rejection of dot segments and escaped
-control bytes remains in effect.
+are optional, and greedy `+` captures require at least one character. Goose
+routes also retain goose-http's named `*name` extension. The adapter supports
+one wildcard capture per route and up to eight optional parameters. Embedded
+parameters, multiple wildcards, and Fiber constraints are not currently
+supported by the Goose route adapter. Goose HTTP's rejection of dot segments
+and escaped control bytes remains in effect.
 Handlers can read path values through `W2::RouteParam`, or use
 `W2::RouteParamInt`, `W2::RouteParamU64`, and `W2::RouteParamBool` to match
 the Go context's numeric and boolean conversion helpers. Missing or malformed

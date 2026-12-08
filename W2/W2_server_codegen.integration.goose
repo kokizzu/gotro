@@ -39,6 +39,9 @@ fn main() {
     routes.push(W2::RouteSpec {
         Name: "Assets", Method: "GET", Path: "/assets/*", Handler: "asset_handler", ..
     });
+    routes.push(W2::RouteSpec {
+        Name: "Download", Method: "GET", Path: "/download/+", Handler: "download_handler", ..
+    });
     let config = W2::GeneratorConfig {
         ProjectName: "w2-http-smoke",
         ApiPrefix:   "/api",

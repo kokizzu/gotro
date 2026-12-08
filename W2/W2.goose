@@ -223,6 +223,8 @@ fn RouteParameterNames(path: const u8[:]) -> A::StringList {
             A::StringListPush(result, path[start + 1..name_end]);
         } else if end == start + 1 && path[start] == '*' {
             A::StringListPush(result, "*");
+        } else if end == start + 1 && path[start] == '+' {
+            A::StringListPush(result, "+");
         }
         start = end;
     }
@@ -243,6 +245,8 @@ fn RouteParameterSegment(path: const u8[:], name: const u8[:]) -> i64 {
             if path[start + 1..name_end] == name { return segment; }
         } else if end == start + 1 && path[start] == '*' && name == "*" {
             return segment;
+        } else if end == start + 1 && path[start] == '+' && name == "+" {
+            return segment;
         }
         segment += 1;
         start = end;
@@ -259,6 +263,23 @@ fn fiber_route_path(path: const u8[:]) -> u8[>..] {
         folded.push(if byte >= 'A' && byte <= 'Z' { byte + 32 } else { byte });
     }
     return folded;
+}
+
+fn fiber_http_route_pattern(pattern: const u8[:]) -> u8[>..] {
+    var output: u8[>..] = [];
+    var start = 0;
+    while start < pattern.len {
+        if pattern[start] != '/' { start++; continue; }
+        start++;
+        var end = start;
+        while end < pattern.len && pattern[end] != '/' { end++; }
+        let segment = pattern[start..end];
+        output.push('/');
+        output.append(if segment == "+" { "*" } else { segment });
+        start = end;
+    }
+    if output.len == 0 { output.push('/'); }
+    return output;
 }
 
 fn fiber_optional_route_segments(pattern: const u8[:]) -> i64 {
@@ -385,9 +406,9 @@ fn fiber_restore_route_params(
         if path_at < original_path.len && original_path[path_at] == '/' { path_at++; }
         var path_end = path_at;
         while path_end < original_path.len && original_path[path_end] != '/' { path_end++; }
-        if segment.len > 0 && segment[0] == '*' {
+        if segment.len > 0 && (segment[0] == '*' || segment[0] == '+') {
             if param_at < param_count {
-                let wildcard_name = if segment.len == 1 { "*" } else { segment[1..] };
+                let wildcard_name = if segment.len == 1 { segment[0..1] } else { segment[1..] };
                 router.params.push(http::Param { name: wildcard_name, value: original_path[path_at..] });
             }
             return;
@@ -416,6 +437,11 @@ fn fiber_try_route(
     if http::on(route_check, method, candidate) {
         router.allow = route_check.allow;
         fiber_restore_route_params(router, original_path, pattern, optional_count, omitted_suffix, route_check.params.len);
+        var empty_required_wildcard = false;
+        for param in router.params {
+            if param.name == "+" && param.value.len == 0 { empty_required_wildcard = true; }
+        }
+        if empty_required_wildcard { router.params.clear(); return false; }
         return true;
     }
     router.allow = route_check.allow;
@@ -429,6 +455,7 @@ fn fiber_try_route(
 fn FiberRouteOn(router: http::Router&, method: const u8[:], pattern: const u8[:]) -> bool {
     let original_path = router.path;
     let normalized_pattern = fiber_route_path(pattern);
+    let http_pattern = fiber_http_route_pattern(normalized_pattern);
     let actual_method = if method == "*" { router.method } else { method };
     let optional_count = fiber_optional_route_segments(normalized_pattern);
     let trailing_optional_count = fiber_trailing_optional_route_segments(normalized_pattern);
@@ -437,12 +464,12 @@ fn FiberRouteOn(router: http::Router&, method: const u8[:], pattern: const u8[:]
     if optional_count > 8 { router.params.clear(); return false; }
     if optional_count == 0 {
         let normalized_path = fiber_route_path(original_path);
-        let matched = fiber_try_route(router, original_path, normalized_path, pattern, actual_method, normalized_pattern, 0, 0);
+        let matched = fiber_try_route(router, original_path, normalized_path, pattern, actual_method, http_pattern, 0, 0);
         if !matched { router.params.clear(); }
         return matched;
     }
     for omitted_suffix in trailing_optional_count + 1 {
-        let candidate = fiber_route_pattern_variant(normalized_pattern, optional_count, omitted_suffix);
+        let candidate = fiber_route_pattern_variant(http_pattern, optional_count, omitted_suffix);
         let normalized_path = fiber_optional_route_path(original_path, normalized_pattern, optional_count, omitted_suffix);
         if fiber_try_route(router, original_path, normalized_path, pattern, actual_method, candidate, optional_count, omitted_suffix) { return true; }
     }
@@ -2687,6 +2714,11 @@ fn append_web_router_matcher(output: u8[>..]&) {
     output.append("    var folded: u8[>..] = [];\n");
     output.append("    for index in end {\n        let byte = path[index];\n        folded.push(if byte >= 'A' && byte <= 'Z' { byte + 32 } else { byte });\n    }\n");
     output.append("    return folded;\n}\n\n");
+    output.append("fn w2_http_route_pattern(pattern: const u8[:]) -> u8[>..] {\n");
+    output.append("    var output: u8[>..] = [];\n    var start = 0;\n    while start < pattern.len {\n");
+    output.append("        if pattern[start] != '/' { start++; continue; }\n        start++;\n        var end = start;\n        while end < pattern.len && pattern[end] != '/' { end++; }\n");
+    output.append("        let segment = pattern[start..end];\n        output.push('/');\n        output.append(if segment == \"+\" { \"*\" } else { segment });\n        start = end;\n    }\n");
+    output.append("    if output.len == 0 { output.push('/'); }\n    return output;\n}\n\n");
     output.append("fn w2_optional_count(pattern: const u8[:]) -> i64 {\n");
     output.append("    var count = 0;\n    var start = 0;\n    while start < pattern.len {\n");
     output.append("        if pattern[start] != '/' { start++; continue; }\n        start++;\n        var end = start;\n");
@@ -2726,8 +2758,8 @@ fn append_web_router_matcher(output: u8[>..]&) {
     output.append("        let skip_optional = optional && optional_index >= optional_count - omitted_suffix;\n        if optional { optional_index++; }\n");
     output.append("        if skip_optional { pattern_at = pattern_end; continue; }\n        if path_at < original_path.len && original_path[path_at] == '/' { path_at++; }\n");
     output.append("        var path_end = path_at;\n        while path_end < original_path.len && original_path[path_end] != '/' { path_end++; }\n");
-    output.append("        if segment.len > 0 && segment[0] == '*' {\n");
-    output.append("            if param_at < param_count { let wildcard_name = if segment.len == 1 { \"*\" } else { segment[1..] }; router.params.push(http::Param { name: wildcard_name, value: original_path[path_at..] }); }\n            return;\n        }\n");
+    output.append("        if segment.len > 0 && (segment[0] == '*' || segment[0] == '+') {\n");
+    output.append("            if param_at < param_count { let wildcard_name = if segment.len == 1 { segment[0..1] } else { segment[1..] }; router.params.push(http::Param { name: wildcard_name, value: original_path[path_at..] }); }\n            return;\n        }\n");
     output.append("        if segment.len > 0 && segment[0] == ':' && param_at < param_count {\n");
     output.append("            let name_end = if optional { segment.len - 1 } else { segment.len };\n");
     output.append("            router.params.push(http::Param { name: segment[1..name_end], value: original_path[path_at..path_end] });\n            param_at++;\n        }\n");
@@ -2735,15 +2767,18 @@ fn append_web_router_matcher(output: u8[>..]&) {
     output.append("fn w2_try_route(router: http::Router&, original_path: const u8[:], normalized_path: const u8[:], pattern: const u8[:], method: const u8[:], candidate: const u8[:], optional_count: i64, omitted_suffix: i64) -> bool {\n");
     output.append("    var route_check = http::Router { method: router.method, path: normalized_path, params: [], allow: router.allow, bad: router.bad };\n");
     output.append("    if http::on(route_check, method, candidate) {\n        router.allow = route_check.allow;\n");
-    output.append("        w2_restore_params(router, original_path, pattern, optional_count, omitted_suffix, route_check.params.len);\n        return true;\n    }\n");
+    output.append("        w2_restore_params(router, original_path, pattern, optional_count, omitted_suffix, route_check.params.len);\n");
+    output.append("        var empty_required_wildcard = false;\n        for param in router.params { if param.name == \"+\" && param.value.len == 0 { empty_required_wildcard = true; } }\n");
+    output.append("        if empty_required_wildcard { router.params.clear(); return false; }\n        return true;\n    }\n");
     output.append("    router.allow = route_check.allow;\n    return false;\n}\n\n");
     output.append("fn w2_route_on(router: http::Router&, method: const u8[:], pattern: const u8[:]) -> bool {\n");
     output.append("    let actual_method = if method == \"*\" { router.method } else { method };\n");
     output.append("    let original_path = router.path;\n    let normalized_pattern = w2_route_path(pattern);\n");
+    output.append("    let http_pattern = w2_http_route_pattern(normalized_pattern);\n");
     output.append("    let optional_count = w2_optional_count(normalized_pattern);\n    if optional_count > 8 { router.params.clear(); return false; }\n");
-    output.append("    if optional_count == 0 {\n        let normalized_path = w2_route_path(original_path);\n        let matched = w2_try_route(router, original_path, normalized_path, pattern, actual_method, normalized_pattern, 0, 0);\n        if !matched { router.params.clear(); }\n        return matched;\n    }\n");
+    output.append("    if optional_count == 0 {\n        let normalized_path = w2_route_path(original_path);\n        let matched = w2_try_route(router, original_path, normalized_path, pattern, actual_method, http_pattern, 0, 0);\n        if !matched { router.params.clear(); }\n        return matched;\n    }\n");
     output.append("    let trailing_optional_count = w2_trailing_optional_count(normalized_pattern);\n    for omitted_suffix in trailing_optional_count + 1 {\n");
-    output.append("        let candidate = w2_pattern_variant(normalized_pattern, optional_count, omitted_suffix);\n");
+    output.append("        let candidate = w2_pattern_variant(http_pattern, optional_count, omitted_suffix);\n");
     output.append("        let normalized_path = w2_optional_path(original_path, normalized_pattern, optional_count, omitted_suffix);\n");
     output.append("        if w2_try_route(router, original_path, normalized_path, pattern, actual_method, candidate, optional_count, omitted_suffix) { return true; }\n");
     output.append("    }\n    router.params.clear();\n    return false;\n}\n\n");
