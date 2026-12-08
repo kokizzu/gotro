@@ -192,6 +192,10 @@ fn main() {
     assert(A::StringListLen(unicode_chunks) == 2);
     assert(A::StringListAt(unicode_chunks, 0) == "a世");
     assert(A::StringListAt(unicode_chunks, 1) == "界z");
+    let invalid_chunks = S::SplitN(invalid_rune_source, 2);
+    assert(A::StringListLen(invalid_chunks) == 2);
+    assert(A::StringListAt(invalid_chunks, 0) == "a�");
+    assert(A::StringListAt(invalid_chunks, 1) == "b�");
     assert(S::CharAt("Halo 世界", 5) == "世");
     assert(S::CharAt("Halo 世界", 6) == "");
     assert(S::RemoveCharAt("Halo 世界", 5) == "Halo 界");

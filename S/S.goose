@@ -3720,8 +3720,8 @@ fn SplitN(value: u8[:], chunk_size: i64) -> A::StringList {
     var offset = 0;
     var count = 0;
     while offset < value.len {
-        let length = utf8_length(value, offset);
-        chunk.append(value[offset..offset + length]);
+        let codepoint, length = unicode_case_decode_rune(value, offset);
+        push_utf8(chunk, codepoint);
         offset += length;
         count += 1;
         if count % chunk_size == 0 {
