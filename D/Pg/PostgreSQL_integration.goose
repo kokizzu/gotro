@@ -239,6 +239,38 @@ fn main() {
     let bound_int, bound_int_ok, bound_int_errors = Pg::QInt(adapter, "SELECT $1::bigint", q_int_params);
     assert(bound_int_errors.len == 0 && bound_int_ok && bound_int == 73);
 
+    let tsv, tsv_errors = Pg::QTsv(
+        adapter,
+        "value\n",
+        "SELECT value FROM text_samples ORDER BY value",
+    );
+    assert(tsv_errors.len == 0 && tsv == "value\nalpha\t\nbeta\t\n");
+
+    var tsv_params = pg::Params { .. };
+    pg::param(tsv_params, "seventy three");
+    pg::param(tsv_params, 73);
+    let bound_tsv, bound_tsv_errors = Pg::QTsv(
+        adapter,
+        "text\tinteger\n",
+        "SELECT $1::text AS text_value, $2::bigint AS integer_value",
+        tsv_params,
+    );
+    assert(bound_tsv_errors.len == 0 && bound_tsv == "text\tinteger\nseventy three\t73\t\n");
+
+    let null_tsv, null_tsv_errors = Pg::QTsv(
+        adapter,
+        "first\tsecond\n",
+        "SELECT NULL::text AS first_value, 'one'::text AS second_value",
+    );
+    assert(null_tsv_errors.len == 0 && null_tsv == "first\tsecond\n\tone\t\n");
+
+    let empty_tsv, empty_tsv_errors = Pg::QTsv(
+        adapter,
+        "header\n",
+        "SELECT 'first'::text AS first_value, 'second'::text AS second_value WHERE FALSE",
+    );
+    assert(empty_tsv_errors.len == 0 && empty_tsv == "header\n");
+
     var insert_scores = dictionary<const u8[:], i64> {};
     insert_scores.insert("score", 42);
     let inserted_score_id, inserted_score_ok, inserted_score_errors = Pg::InsertReturningId(adapter, "scores", insert_scores);

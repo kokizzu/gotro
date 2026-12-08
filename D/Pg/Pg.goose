@@ -736,6 +736,32 @@ fn Query<F: fn(pg::Row)>(adapter: Adapter&, sql: const u8[:], params: const pg::
     return rows, errors;
 }
 
+fn append_tsv_row(output: u8[>..]&, row: pg::Row) {
+    for index in FieldCount(row) {
+        if !IsNull(row, index) { output.append(Text(row, index)); }
+        output.push('\t');
+    }
+    output.push('\n');
+}
+
+// QTsv writes header verbatim, then one tab-delimited line per query row.
+// Fields are PostgreSQL text values; NULL fields become empty, and a tab is
+// written after every field to match the Go RDBMS.QTsv output. Driver errors
+// are returned explicitly alongside any header or rows already collected.
+fn QTsv(adapter: Adapter&, header: const u8[:], sql: const u8[:]) -> u8[>..], pg::Error[] {
+    var output: u8[>..] = [];
+    output.append(header);
+    let _, errors = Query(adapter, sql) { row => append_tsv_row(output, row) };
+    return output, errors;
+}
+
+fn QTsv(adapter: Adapter&, header: const u8[:], sql: const u8[:], params: const pg::Params&) -> u8[>..], pg::Error[] {
+    var output: u8[>..] = [];
+    output.append(header);
+    let _, errors = Query(adapter, sql, params) { row => append_tsv_row(output, row) };
+    return output, errors;
+}
+
 // QInt reads the first column of the first row as a signed 64-bit integer.
 // It reports whether a non-NULL, valid value was present and returns driver
 // errors explicitly instead of panicking like the Go convenience wrapper.
