@@ -3124,9 +3124,14 @@ fn unicode_is_case_ignorable(codepoint: i64) -> bool {
 
 fn unicode_title_sigma_is_final(value: const u8[:], offset: i64) -> bool {
     var next_offset = offset;
-    while next_offset < value.len {
+    var ignored = 0;
+    // Go x/text caps its scan at maxIgnorable+1 runes.
+    while next_offset < value.len && ignored <= 30 {
         let next_codepoint, next_length = unicode_case_decode_rune(value, next_offset);
-        if unicode_is_case_ignorable(next_codepoint) { next_offset += next_length; }
+        if unicode_is_case_ignorable(next_codepoint) {
+            next_offset += next_length;
+            ignored++;
+        }
         else if unicode_is_cased(next_codepoint) { return false; }
         else { return true; }
     }

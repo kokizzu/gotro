@@ -230,6 +230,24 @@ fn main() {
     assert(S::ToTitle("ΟΣ'Α") == "Οσ'α");
     assert(S::ToTitle("ΟΣͅ") == "Οςͅ");
     assert(S::ToTitle("ͅΣ") == "Ις");
+    var long_ignorable_input: u8[>..] = str("ΟΣ");
+    var long_ignorable_want:  u8[>..] = str("Ος");
+    for _ in 31 {
+        long_ignorable_input.append("ͅ");
+        long_ignorable_want.append("ͅ");
+    }
+    long_ignorable_input.append("Α");
+    long_ignorable_want.append("α");
+    assert(S::ToTitle(long_ignorable_input) == long_ignorable_want);
+    var bounded_ignorable_input: u8[>..] = str("ΟΣ");
+    var bounded_ignorable_want:  u8[>..] = str("Οσ");
+    for _ in 30 {
+        bounded_ignorable_input.append("ͅ");
+        bounded_ignorable_want.append("ͅ");
+    }
+    bounded_ignorable_input.append("Α");
+    bounded_ignorable_want.append("α");
+    assert(S::ToTitle(bounded_ignorable_input) == bounded_ignorable_want);
     assert(S::ToTitle("HELLO, WORLD!") == "Hello, World!");
     assert(S::ToTitle("hello-world") == "Hello-World");
     assert(S::ToTitle("123ABC") == "123Abc");

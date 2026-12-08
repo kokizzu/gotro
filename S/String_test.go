@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/vmihailenco/msgpack/v5"
@@ -653,6 +654,16 @@ func TestCaseConversions(t *testing.T) {
 	}
 	if got := ToTitle("ͅΣ"); got != "Ις" {
 		t.Fatalf("ToTitle cased case-ignorable mark before sigma mismatch: %q", got)
+	}
+	longIgnorableInput := "ΟΣ" + strings.Repeat("ͅ", 31) + "Α"
+	longIgnorableWant := "Ος" + strings.Repeat("ͅ", 31) + "α"
+	if got := ToTitle(longIgnorableInput); got != longIgnorableWant {
+		t.Fatalf("ToTitle bounded final-sigma lookahead mismatch: %q", got)
+	}
+	boundedInput := "ΟΣ" + strings.Repeat("ͅ", 30) + "Α"
+	boundedWant := "Οσ" + strings.Repeat("ͅ", 30) + "α"
+	if got := ToTitle(boundedInput); got != boundedWant {
+		t.Fatalf("ToTitle final-sigma lookahead boundary mismatch: %q", got)
 	}
 	if PascalCase("hello_world-test.1foo") != "HelloWorldTest1Foo" {
 		t.Fatalf("PascalCase mismatch: %q", PascalCase("hello_world-test.1foo"))
