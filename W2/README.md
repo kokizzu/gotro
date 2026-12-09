@@ -101,7 +101,7 @@ routes also retain goose-http's named `*name` extension. The adapter supports
 one wildcard capture per route and up to eight optional parameters. Fiber
 constraints supported by the Goose adapter are `int`, `bool`, `float`, `min`,
 `max`, `range`, `minLen`, `maxLen`, `len`, `betweenLen`, `guid`, and
-`alpha`, including
+`alpha` and `regex`, including
 multiple semicolon-separated constraints and Fiber's lowercase aliases
 `minlen`, `maxlen`, and `betweenlen`. GUID accepts canonical, raw hex, a
 38-byte wrapper (the outer bytes are ignored), and `urn:uuid:` forms like
@@ -113,9 +113,18 @@ invalid UTF-8, while route parameter access retains the original path bytes.
 `datetime` supports fixed-width numeric dates using a four-digit year, two-digit
 month, and two-digit day, with one-byte nonnumeric separators (for example, Fiber's
 `datetime(2006\-01\-02)`); it validates month lengths and leap years. Other Go
-time layout tokens and Fiber's `regex` constraint remain unsupported. Embedded
-parameters also remain unsupported. Goose HTTP's rejection of dot segments and
-escaped control bytes remains in effect.
+time layout tokens remain unsupported. Regex patterns use Goose's regex
+standard library and match unanchored text like Fiber's `regexp.MatchString`;
+simple whole-pattern `^`, `$`, `\A`, and `\z` anchors are also supported.
+Other anchor placements, word-boundary escapes, and syntax not supported by
+Goose's regex library mark a compiled route invalid and reject the match. The
+stateless `RouteMatches` and `RouteParam` helpers do not compile regexes during
+each request; call `W2::CompileFiberRoute` once, then use
+`W2::RouteMatchesCompiled` or `W2::RouteParamCompiled`. The compiled descriptor
+borrows its path bytes, which must remain alive and unchanged while it is used.
+Generated servers emit precompiled regexes and do not compile them per request.
+Embedded parameters also remain unsupported. Goose HTTP's rejection of dot
+segments and escaped control bytes remains in effect.
 Handlers can read path values through `W2::RouteParam`, or use
 `W2::RouteParamInt`, `W2::RouteParamU64`, and `W2::RouteParamBool` to match
 the Go context's numeric and boolean conversion helpers. Missing or malformed

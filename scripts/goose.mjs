@@ -1801,6 +1801,7 @@ async function runW2HttpServerIntegration() {
     if (singleWorkerSource === source) throw new Error('generated W2 server config did not match the fixture');
     writeFileSync(webPath, `${singleWorkerSource}\nfn health_handler(req: const http::Request&, body: const u8[:], out: http::Reply, router: http::Router&) {\n    http::start(out, 200);\n    http::field(out, "Content-Type", "text/plain");\n    http::finish(out, http::NO_TYPE, "gotro-w2-ok");\n}\nfn optional_middle_handler(req: const http::Request&, body: const u8[:], out: http::Reply, router: http::Router&) {\n    http::start(out, 200);\n    http::field(out, "Content-Type", "text/plain");\n    http::finish(out, http::NO_TYPE, router.params[0].value);\n}\nfn asset_handler(req: const http::Request&, body: const u8[:], out: http::Reply, router: http::Router&) {\n    http::start(out, 200);\n    http::field(out, "Content-Type", "text/plain");\n    http::finish(out, http::NO_TYPE, router.params[0].value);\n}\nfn download_handler(req: const http::Request&, body: const u8[:], out: http::Reply, router: http::Router&) {\n    http::start(out, 200);\n    http::field(out, "Content-Type", "text/plain");\n    http::finish(out, http::NO_TYPE, router.params[0].value);\n}\n`);
     writeFileSync(webPath, `${readFileSync(webPath, 'utf8')}fn constrained_handler(req: const http::Request&, body: const u8[:], out: http::Reply, router: http::Router&) {\n    http::start(out, 200);\n    http::field(out, "Content-Type", "text/plain");\n    http::finish(out, http::NO_TYPE, router.params[0].value);\n}\nfn weight_handler(req: const http::Request&, body: const u8[:], out: http::Reply, router: http::Router&) {\n    http::start(out, 200);\n    http::field(out, "Content-Type", "text/plain");\n    http::finish(out, http::NO_TYPE, router.params[0].value);\n}\nfn optional_constrained_handler(req: const http::Request&, body: const u8[:], out: http::Reply, router: http::Router&) {\n    http::start(out, 200);\n    http::field(out, "Content-Type", "text/plain");\n    if router.params.len > 0 { http::finish(out, http::NO_TYPE, router.params[0].value); }\n    else { http::finish(out, http::NO_TYPE, "missing"); }\n}\n`);
+    writeFileSync(webPath, `${readFileSync(webPath, 'utf8')}fn regex_handler(req: const http::Request&, body: const u8[:], out: http::Reply, router: http::Router&) {\n    http::start(out, 200);\n    http::field(out, "Content-Type", "text/plain");\n    http::finish(out, http::NO_TYPE, router.params[0].value);\n}\n`);
 
     const built = spawnSync(goose, ['build', '-o', executable, webPath], {
       cwd: root,
@@ -1867,6 +1868,20 @@ async function runW2HttpServerIntegration() {
     const invalidConstrainedResponse = await requestPath('/API/CONSTRAINED/nope');
     if (invalidConstrainedResponse.status === 200) {
       throw new Error(`generated W2 constrained route accepted an invalid int: ${JSON.stringify(invalidConstrainedResponse)}`);
+    }
+    const regexResponse = await requestPath('/API/CODES/AB123');
+    if (regexResponse.status !== 200 || regexResponse.body !== 'AB123') {
+      throw new Error(`generated W2 regex route returned an unexpected response: ${JSON.stringify(regexResponse)}`);
+    }
+    for (const invalidRegexPath of ['/API/CODES/xAB123', '/API/CODES/AB123x']) {
+      const invalidRegexResponse = await requestPath(invalidRegexPath);
+      if (invalidRegexResponse.status === 200) {
+        throw new Error(`generated W2 regex route accepted an invalid value: ${JSON.stringify(invalidRegexResponse)}`);
+      }
+    }
+    const escapedRegexDelimitersResponse = await requestPath('/API/SYMBOLS/A>;B');
+    if (escapedRegexDelimitersResponse.status !== 200 || escapedRegexDelimitersResponse.body !== 'A>;B') {
+      throw new Error('generated W2 regex route mishandled escaped constraint delimiters: ' + JSON.stringify(escapedRegexDelimitersResponse));
     }
     const datetimeResponse = await requestPath('/API/DATES/2005-11-01');
     if (datetimeResponse.status !== 200 || datetimeResponse.body !== '2005-11-01') {

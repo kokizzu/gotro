@@ -60,6 +60,12 @@ fn main() {
     routes.push(W2::RouteSpec {
         Name: "Guid", Method: "GET", Path: "/guids/:value<guid>", Handler: "weight_handler", ..
     });
+    routes.push(W2::RouteSpec {
+        Name: "Regex", Method: "GET", Path: "/codes/:value<regex(^[A-Z]{2}[0-9]+$)>", Handler: "regex_handler", ..
+    });
+    routes.push(W2::RouteSpec {
+        Name: "RegexEscapedDelimiters", Method: "GET", Path: "/symbols/:value<regex(^A\\>\\;B$)>", Handler: "regex_handler", ..
+    });
     let config = W2::GeneratorConfig {
         ProjectName: "w2-http-smoke",
         ApiPrefix:   "/api",

@@ -54,9 +54,9 @@ migration CLI.
 
 ### W2 Fiber route constraints
 
-W2 direct route matching and generated Goose HTTP servers support Fiber's
+W2's compiled direct route matching and generated Goose HTTP servers support Fiber's
 `int`, `bool`, `float`, `min`, `max`, `range`, `minLen`, `maxLen`, `len`,
-`betweenLen`, `guid`, and Unicode-aware `alpha` constraints. Lowercase length aliases are supported,
+`betweenLen`, `guid`, Unicode-aware `alpha`, and `regex` constraints. Lowercase length aliases are supported,
 and GUID parsing accepts the same canonical, raw-hex, 38-byte wrapper, and
 `urn:uuid:` forms as `google/uuid.Parse`. Decimal Float32 range checks match common Fiber
 inputs; Go's hexadecimal-float and underscore syntax are not implemented.
@@ -64,11 +64,17 @@ Alpha validates percent-decoded UTF-8 against the same Unicode 15.0 Letter
 category table used by Go's Unicode data.
 `datetime` supports fixed-width numeric dates with a four-digit year, two-digit
 month and day, and one-byte separators (for example, Fiber's `datetime(2006\-01\-02)`),
-including month-length and leap-year validation. Other Go time layout tokens,
-`regex`, and embedded route parameters remain unsupported. Unsupported
-recognized constraints reject the route instead of silently matching every
-value. See `W2/README.md` for the route adapter's other matching and ownership
-limits.
+including month-length and leap-year validation. Regex uses Goose's regex
+standard library with unanchored `MatchString` behavior and simple whole-pattern
+`^`, `$`, `\A`, and `\z` anchors. Other anchor placements, word-boundary
+escapes, and syntax not supported by that library mark compiled regex routes
+invalid. `CompileFiberRoute` builds the regexes once; use
+`RouteMatchesCompiled` or `RouteParamCompiled` for direct matching. Stateless
+`RouteMatches` and `RouteParam` reject regex constraints instead of compiling on
+every request. Generated servers also precompile regexes. Other Go time layout
+tokens and embedded route parameters remain unsupported. Unsupported recognized
+constraints reject the route instead of silently matching every value. See
+`W2/README.md` for the route adapter's other matching and ownership limits.
 
 ### SQL callsite trace helpers
 
