@@ -104,13 +104,13 @@ at most eight captured parameters (the goose-http router limit) and up to eight
 optional parameters; Fiber supports up to 30 parameters. Routes containing
 multiple `*`/`+` wildcards and fixed literals use Fiber's greedy, right-to-left
 delimiter matching and numbered capture names (`*1`, `*2`, `+1`, and so on).
-Multiple wildcards may be followed by dynamic `:param` tokens and their
-supported constraints after the final wildcard. Dynamic parameters before or
-between multiple wildcards remain unsupported. A segment wildcard may also be
-followed by fixed literals and parameters. A single wildcard between fixed
-literals in one segment also works, such as `/foo*bar` and `/foo+bar`; `*` may capture an
-empty string while `+` requires at least one character. Fiber's inline `+.json`
-and `*.json` forms also work with a fixed literal suffix in the same segment.
+Multiple wildcards may be combined with dynamic `:param` tokens and their
+supported constraints before, between, and after wildcard captures. A segment
+wildcard may also be followed by fixed literals and parameters. A single
+wildcard between fixed literals in one segment also works, such as `/foo*bar`
+and `/foo+bar`; `*` may capture an empty string while `+` requires at least one
+character. Fiber's inline `+.json` and `*.json` forms also work with a fixed
+literal suffix in the same segment.
 Single wildcard captures keep W2's `*` and `+` names, and the named `*name`
 extension keeps its W2 capture name. Fiber
 constraints supported by the Goose adapter are `int`, `bool`, `float`, `min`,

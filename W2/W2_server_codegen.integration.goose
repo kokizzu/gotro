@@ -70,6 +70,12 @@ fn main() {
         Name: "MultipleSegmentWildcards", Method: "GET", Path: "/*v1*/proxy", Handler: "multiple_wildcard_handler", ..
     });
     routes.push(W2::RouteSpec {
+        Name: "MultipleWildcardsInterleaved", Method: "GET", Path: "/:owner/*v1/:middle<int>/fixed*/proxy/:id<int>", Handler: "multiple_wildcard_interleaved_handler", ..
+    });
+    routes.push(W2::RouteSpec {
+        Name: "MultipleWildcardsRegexInterleaved", Method: "GET", Path: "/:owner/*v1/:middle<regex(^[A-Z]+$)>/fixed*/proxy/:id<int>", Handler: "multiple_wildcard_regex_interleaved_handler", ..
+    });
+    routes.push(W2::RouteSpec {
         Name: "MultipleWildcardsDynamic", Method: "GET", Path: "/*v1*/proxy/:id<int>", Handler: "multiple_wildcard_dynamic_handler", ..
     });
     routes.push(W2::RouteSpec {

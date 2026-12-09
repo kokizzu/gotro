@@ -84,10 +84,9 @@ between fixed literals in one segment also works, such as `/foo*bar` and
 character. Fiber's inline `+.json` and `*.json` forms also work with a fixed
 literal suffix. Multiple `*`/`+` wildcards work with fixed literals using
 Fiber's greedy, right-to-left delimiter matching and numbered names (`*1`,
-`*2`, `+1`, and so on), up to goose-http's eight-parameter limit. Combining
-multiple wildcards with dynamic `:param` tokens is supported when those tokens
-follow the final wildcard; parameters before or between multiple wildcards
-remain unsupported.
+`*2`, `+1`, and so on), up to goose-http's eight-parameter limit. Dynamic
+`:param` tokens with supported constraints may appear before, between, or
+after multiple wildcard captures.
 Single wildcard captures keep W2's `*` and `+` names, while the named `*name`
 extension keeps its W2 capture name. Other Go time layout tokens remain
 unsupported.
