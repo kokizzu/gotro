@@ -148,15 +148,20 @@ also accepts the same settings and parameters as native queries. All columns
 must have the same row count; a batch is limited to 1 million rows, 100,000
 columns, 10 million cells, and a 16 MiB serialized block.
 
-Other map value types, TLS modes beyond verified TLS 1.3, ZSTD native compression,
-connection pooling and reflection-backed ORM behavior have not been ported yet.
-Native LZ4/LZ4HC
-response block decompression is available through `ClickHouseNativeConnectLZ4`
-and `ClickHouseNativeConnectTLSLZ4`; the default connection functions leave
-compression disabled. Compressed query and insert requests send empty ClientData
-blocks in checksummed LZ4 frames; compressed insert batches use the same frame
-format for their row block. Native compressed frames are limited to a 16 MiB
-declared frame size and 16 MiB decompressed payload.
+Other map value types, TLS modes beyond verified TLS 1.3, connection pooling and
+reflection-backed ORM behavior have not been ported yet.
+Native LZ4/LZ4HC response block decompression is available through
+`ClickHouseNativeConnectLZ4` and `ClickHouseNativeConnectTLSLZ4`; ZSTD
+compression and decompression are available through the ZSTD connection
+functions below. The default connection functions leave compression disabled.
+Compressed query and insert requests send empty ClientData blocks in checksummed
+codec frames; compressed insert batches use the same frame format for their row
+block. Native compressed frames are limited to a 16 MiB declared frame size and
+16 MiB decompressed payload.
+`ClickHouseNativeConnectZSTD` and `ClickHouseNativeConnectTLSZSTD` enable
+checksummed ClickHouse ZSTD frames. The system ZSTD runtime library is loaded
+only when that codec is used; native LZ4 and uncompressed clients do not require
+it. The same 16 MiB frame and decompressed-payload limits apply.
 `ClickHouseNativeResultDateTimeText` and `ClickHouseNativeResultDateTime64Text`
 load IANA timezone data through `T::LoadLocation` and apply historical and
 daylight-saving offsets. JSON readers for arrays, maps, and tuple fields also

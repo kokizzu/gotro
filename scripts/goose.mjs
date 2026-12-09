@@ -1566,9 +1566,14 @@ async function runClickHouseIntegration() {
           const frame = pending.subarray(frameOffset, frameOffset + frameLength);
           const emptyBlockPayload = Buffer.from([1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0]);
           const compressedEmptyBlockPayload = Buffer.concat([Buffer.from([0xA0]), emptyBlockPayload]);
-          if (queryCount !== 5 || frame[16] !== 0x82 || originalSize !== emptyBlockPayload.length
-              || !frame.subarray(25).equals(compressedEmptyBlockPayload)) {
-            serverError = new Error('ClickHouse compressed query did not send the expected empty LZ4 block');
+          const expectedCodec = queryCount === 5 ? 0x82 : (queryCount === 6 || queryCount === 8) ? 0x90 : 0;
+          const expectedLz4Payload = frame[16] === 0x82 && frame.subarray(25).equals(compressedEmptyBlockPayload);
+          const expectedZstdPayload = frame[16] === 0x90
+            && frame.subarray(25, 29).equals(Buffer.from([0x28, 0xB5, 0x2F, 0xFD]));
+          if (!expectedCodec || frame[16] !== expectedCodec || originalSize !== emptyBlockPayload.length
+              || (expectedCodec === 0x82 && !expectedLz4Payload)
+              || (expectedCodec === 0x90 && !expectedZstdPayload)) {
+            serverError = new Error('ClickHouse compressed query did not send the expected empty LZ4 or ZSTD block');
             socket.destroy();
             return;
           }
@@ -1582,7 +1587,7 @@ async function runClickHouseIntegration() {
         if (queryCount === 2 && !pending.includes(expectedTypedParameters)) return;
         queryCount++;
         pending = Buffer.alloc(0);
-        if (queryCount === 1 || queryCount === 2 || queryCount === 3 || queryCount === 7) socket.write(Buffer.from(block));
+        if (queryCount === 1 || queryCount === 2 || queryCount === 3 || queryCount === 8) socket.write(Buffer.from(block));
         else if (queryCount === 4) socket.write(Buffer.from(emptyBlock));
       }
     });
@@ -1658,9 +1663,9 @@ async function runClickHouseIntegration() {
     rmSync(certificate.directory, { recursive: true, force: true });
     rmSync(hostnameMismatchCertificate.directory, { recursive: true, force: true });
   }
-  if (status !== 0 || queryCount !== 7 || timezoneQueryCount !== 1 || serverError !== null
+  if (status !== 0 || queryCount !== 9 || timezoneQueryCount !== 1 || serverError !== null
       || hostnameMismatchConnections !== 1 || hostnameMismatchAccepted) {
-    if (queryCount !== 7) console.error(`Expected seven ClickHouse queries, got ${queryCount}`);
+    if (queryCount !== 9) console.error(`Expected nine ClickHouse queries, got ${queryCount}`);
     if (timezoneQueryCount !== 1) console.error(`Expected one ClickHouse timezone query, got ${timezoneQueryCount}`);
     if (serverError !== null) console.error(`Unexpected ClickHouse peer socket error: ${serverError.message}`);
     if (hostnameMismatchConnections !== 1 || hostnameMismatchAccepted) {

@@ -1,0 +1,2 @@
+c_sources = ["ffi/zstd.c"];
+c_libs_linux = ["dl"];

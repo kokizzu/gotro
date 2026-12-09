@@ -561,6 +561,16 @@ fn main() {
     assert(Native::ClickHouseNativeResultColumnCount(compressed_result) == 0);
     Native::ClickHouseNativeClose(compressed_client);
 
+    let zstd_client, zstd_connect_error = Native::ClickHouseNativeConnectZSTD(
+        "127.0.0.1", port, "default", "default", "", 1000,
+    );
+    assert(zstd_connect_error.code == 0);
+    var zstd_result = Native::ClickHouseNativeResult { .. };
+    let zstd_query_error = Native::ClickHouseNativeQuery(zstd_client, "SELECT 42", zstd_result);
+    assert(zstd_query_error.code == 0 && zstd_result.rows == 0);
+    assert(Native::ClickHouseNativeResultColumnCount(zstd_result) == 0);
+    Native::ClickHouseNativeClose(zstd_client);
+
     var tls_port_text: u8[>..] = [];
     assert(env("GOTRO_CLICKHOUSE_TLS_TEST_PORT", tls_port_text));
     var tls_port: i64 = 0;
@@ -583,6 +593,16 @@ fn main() {
     let tls_first_name, tls_first_name_ok = Native::ClickHouseNativeResultString(tls_result, 1, 0);
     assert(tls_first_id_ok && tls_first_id == 42 && tls_first_name_ok && tls_first_name == "a");
     Native::ClickHouseNativeClose(tls_client);
+
+    let tls_zstd_client, tls_zstd_connect_error = Native::ClickHouseNativeConnectTLSZSTD(
+        "127.0.0.1", tls_port, "default", "default", "", ca_pem, 1000,
+    );
+    assert(tls_zstd_connect_error.code == 0);
+    var tls_zstd_result = Native::ClickHouseNativeResult { .. };
+    let tls_zstd_query_error = Native::ClickHouseNativeQuery(tls_zstd_client, "SELECT 42", tls_zstd_result);
+    assert(tls_zstd_query_error.code == 0 && tls_zstd_result.rows == 0);
+    assert(Native::ClickHouseNativeResultColumnCount(tls_zstd_result) == 0);
+    Native::ClickHouseNativeClose(tls_zstd_client);
 
     var mismatch_port_text: u8[>..] = [];
     assert(env("GOTRO_CLICKHOUSE_TLS_MISMATCH_PORT", mismatch_port_text));

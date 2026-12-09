@@ -43,6 +43,7 @@ struct ClickHouseNativeClient {
     server_timezone:     u8[128]      = [0; 128],
     server_timezone_len: i64          = 0,
     compression_enabled: bool         = false,
+    compression_zstd:    bool         = false,
     compression_active:  bool         = false,
     compressed_offset:   i64          = 0,
     // last_error also serves as temporary decompressed-block storage while a
@@ -6016,7 +6017,7 @@ fn clickhouse_native_tls_start(client: ClickHouseNativeClient&, host: const u8[:
 
 fn clickhouse_native_connect(
     host:   const u8[:], port: i64, database: const u8[:], username: const u8[:], password: const u8[:],
-    ca_pem: const u8[:], timeout_ms: i64, use_tls: bool, use_compression: bool,
+    ca_pem: const u8[:], timeout_ms: i64, use_tls: bool, use_compression: bool, use_zstd: bool,
 ) -> ClickHouseNativeClient, http::Error {
     if host.len == 0 || port <= 0 || port > 65535 || timeout_ms <= 0 {
         return ClickHouseNativeClient { .. }, clickhouse_native_error("ClickHouse native arguments");
@@ -6024,7 +6025,8 @@ fn clickhouse_native_connect(
     let socket, connect_error = http::connect(host, port, timeout_ms);
     if connect_error.code != 0 { return ClickHouseNativeClient { .. }, connect_error; }
     var client = ClickHouseNativeClient {
-        socket: socket, timeout_ms: timeout_ms, tls_enabled: use_tls, compression_enabled: use_compression,
+        socket:           socket, timeout_ms: timeout_ms, tls_enabled: use_tls, compression_enabled: use_compression,
+        compression_zstd: use_zstd,
     };
     if use_tls && !clickhouse_native_tls_start(client, host, ca_pem) {
         clickhouse_native_close_transport(client);
@@ -6096,24 +6098,36 @@ fn clickhouse_native_connect(
 // ClickHouseNativeConnect opens a plaintext ClickHouse native TCP connection
 // and completes the client/server Hello exchange.
 fn ClickHouseNativeConnect(host: const u8[:], port: i64, database: const u8[:], username: const u8[:], password: const u8[:], timeout_ms: i64) -> ClickHouseNativeClient, http::Error {
-    return clickhouse_native_connect(host, port, database, username, password, [], timeout_ms, false, false);
+    return clickhouse_native_connect(host, port, database, username, password, [], timeout_ms, false, false, false);
 }
 
 // ClickHouseNativeConnectLZ4 opts into native LZ4 response-block decompression.
 fn ClickHouseNativeConnectLZ4(host: const u8[:], port: i64, database: const u8[:], username: const u8[:], password: const u8[:], timeout_ms: i64) -> ClickHouseNativeClient, http::Error {
-    return clickhouse_native_connect(host, port, database, username, password, [], timeout_ms, false, true);
+    return clickhouse_native_connect(host, port, database, username, password, [], timeout_ms, false, true, false);
+}
+
+// ClickHouseNativeConnectZSTD opts into native ZSTD compression. The system
+// ZSTD library is resolved lazily when a compressed frame is sent or received.
+fn ClickHouseNativeConnectZSTD(host: const u8[:], port: i64, database: const u8[:], username: const u8[:], password: const u8[:], timeout_ms: i64) -> ClickHouseNativeClient, http::Error {
+    return clickhouse_native_connect(host, port, database, username, password, [], timeout_ms, false, true, true);
 }
 
 // ClickHouseNativeConnectTLS opens a verified TLS ClickHouse native TCP
 // connection. A non-empty CA PEM adds those roots; empty uses system roots.
 fn ClickHouseNativeConnectTLS(host: const u8[:], port: i64, database: const u8[:], username: const u8[:], password: const u8[:], ca_pem: const u8[:], timeout_ms: i64) -> ClickHouseNativeClient, http::Error {
-    return clickhouse_native_connect(host, port, database, username, password, ca_pem, timeout_ms, true, false);
+    return clickhouse_native_connect(host, port, database, username, password, ca_pem, timeout_ms, true, false, false);
 }
 
 // ClickHouseNativeConnectTLSLZ4 opts into native LZ4 response-block
 // decompression on a verified TLS connection.
 fn ClickHouseNativeConnectTLSLZ4(host: const u8[:], port: i64, database: const u8[:], username: const u8[:], password: const u8[:], ca_pem: const u8[:], timeout_ms: i64) -> ClickHouseNativeClient, http::Error {
-    return clickhouse_native_connect(host, port, database, username, password, ca_pem, timeout_ms, true, true);
+    return clickhouse_native_connect(host, port, database, username, password, ca_pem, timeout_ms, true, true, false);
+}
+
+// ClickHouseNativeConnectTLSZSTD opts into native ZSTD compression on a
+// verified TLS connection.
+fn ClickHouseNativeConnectTLSZSTD(host: const u8[:], port: i64, database: const u8[:], username: const u8[:], password: const u8[:], ca_pem: const u8[:], timeout_ms: i64) -> ClickHouseNativeClient, http::Error {
+    return clickhouse_native_connect(host, port, database, username, password, ca_pem, timeout_ms, true, true, true);
 }
 
 fn ClickHouseNativePing(client: ClickHouseNativeClient&) -> http::Error {
@@ -6137,7 +6151,9 @@ fn clickhouse_native_data_packet(client: ClickHouseNativeClient&, data_block: co
     var packet: u8[>..] = ClickHouseVarUInt(2); // ClientData
     packet.append(ClickHouseVarUInt(0)); // empty table name
     if client.compression_enabled {
-        let frame = NativeCompression::ClickHouseNativeCompressLz4Frame(data_block);
+        let frame = if client.compression_zstd
+            { NativeCompression::ClickHouseNativeCompressZstdFrame(data_block) }
+            else { NativeCompression::ClickHouseNativeCompressLz4Frame(data_block) };
         if frame.len == 0 { return [], false; }
         packet.append(frame);
     } else {

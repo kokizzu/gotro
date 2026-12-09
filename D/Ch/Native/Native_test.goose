@@ -47,6 +47,28 @@ fn main() {
     let compressed_lz4_plain, compressed_lz4_ok = NativeCompression::ClickHouseNativeDecompressFrame(compressed_lz4_frame);
     assert(compressed_lz4_ok && compressed_lz4_plain == lz4_expected);
     assert(compressed_lz4_frame.len < none_frame.len);
+    var go_zstd_frame: u8[>..] = [
+        0x16, 0x77, 0xB8, 0x46, 0x2A, 0x48, 0x37, 0x48, 0x80, 0x40, 0xE8, 0x7D, 0xE7, 0x8E, 0x0D, 0x09,
+        0x90, 0x25, 0x00, 0x00, 0x00, 0xAF, 0x00, 0x00, 0x00, 0x28, 0xB5, 0x2F, 0xFD, 0x04, 0x00, 0x7D,
+        0x00, 0x00, 0x38, 0x48, 0x65, 0x6C, 0x6C, 0x6F, 0x21, 0x0A, 0x01, 0x54, 0x07, 0x03, 0x2B, 0x25,
+        0x05, 0xEB, 0x3D, 0xCA, 0x06,
+    ];
+    var zstd_expected: u8[>..] = [];
+    for _ in 25 { zstd_expected.append("Hello!\n"); }
+    let go_zstd_plain, go_zstd_ok = NativeCompression::ClickHouseNativeDecompressFrame(go_zstd_frame);
+    assert(go_zstd_ok && go_zstd_plain == zstd_expected);
+    let compressed_zstd_frame = NativeCompression::ClickHouseNativeCompressZstdFrame(zstd_expected);
+    assert(compressed_zstd_frame.len > 25 && compressed_zstd_frame[16] == 0x90);
+    let compressed_zstd_plain, compressed_zstd_ok = NativeCompression::ClickHouseNativeDecompressFrame(compressed_zstd_frame);
+    assert(compressed_zstd_ok && compressed_zstd_plain == zstd_expected);
+    var empty_zstd_payload: u8[>..] = [];
+    let empty_zstd_frame = NativeCompression::ClickHouseNativeCompressZstdFrame(empty_zstd_payload);
+    let empty_zstd_plain, empty_zstd_ok = NativeCompression::ClickHouseNativeDecompressFrame(empty_zstd_frame);
+    assert(empty_zstd_ok && empty_zstd_plain.len == 0);
+    var corrupt_zstd_frame = copy(go_zstd_frame);
+    corrupt_zstd_frame[0] ^= 1;
+    let _, corrupt_zstd_ok = NativeCompression::ClickHouseNativeDecompressFrame(corrupt_zstd_frame);
+    assert(!corrupt_zstd_ok);
     var empty_lz4_payload: u8[>..] = [];
     let empty_lz4_frame = NativeCompression::ClickHouseNativeCompressLz4Frame(empty_lz4_payload);
     let empty_lz4_plain, empty_lz4_ok = NativeCompression::ClickHouseNativeDecompressFrame(empty_lz4_frame);

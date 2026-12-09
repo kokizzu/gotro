@@ -2,6 +2,9 @@ import std;
 
 namespace NativeCompression;
 
+extern fn gotro_ch_zstd_compress(input: const u8[:], output: u8[>..]&) -> i32;
+extern fn gotro_ch_zstd_decompress(input: const u8[:], expected_length: u64, output: u8[>..]&) -> i32;
+
 const CityHashK0:                   u64 = 0xC3A5C85C97CB3127;
 const CityHashK1:                   u64 = 0xB492B66FBE98F273;
 const CityHashK2:                   u64 = 0x9AE16A3B2F90404F;
@@ -317,6 +320,25 @@ fn ClickHouseNativeCompressLz4Frame(payload: const u8[:]) -> u8[>..] {
     return frame;
 }
 
+// ClickHouseNativeCompressZstdFrame emits a checksummed native ZSTD frame.
+// The ZSTD library is loaded only when this codec is used.
+fn ClickHouseNativeCompressZstdFrame(payload: const u8[:]) -> u8[>..] {
+    if payload.len as! u64 > ClickHouseNativeMaxFrameSize { return []; }
+    var compressed: u8[>..] = [];
+    if gotro_ch_zstd_compress(payload, compressed) != 1
+        || compressed.len as! u64 > ClickHouseNativeMaxFrameSize - 9 { return []; }
+    var body: u8[>..] = [0x90];
+    append_little_endian_u32(body, (compressed.len + 9) as! u32);
+    append_little_endian_u32(body, payload.len as! u32);
+    body.append(compressed);
+    let hash = cityhash128(body);
+    var frame: u8[>..] = [];
+    append_little_endian_u64(frame, hash.low);
+    append_little_endian_u64(frame, hash.high);
+    frame.append(body);
+    return frame;
+}
+
 fn lz4_decompress_block(input: const u8[:], expected_length: u64) -> u8[>..], bool {
     if expected_length > ClickHouseNativeMaxFrameSize { return [], false; }
     var output:   u8[>..] = [];
@@ -364,6 +386,13 @@ fn lz4_decompress_block(input: const u8[:], expected_length: u64) -> u8[>..], bo
     return output, output.len == expected;
 }
 
+fn zstd_decompress_block(input: const u8[:], expected_length: u64) -> u8[>..], bool {
+    if expected_length > ClickHouseNativeMaxFrameSize { return [], false; }
+    var output: u8[>..] = [];
+    if gotro_ch_zstd_decompress(input, expected_length, output) != 1 { return [], false; }
+    return output, output.len as! u64 == expected_length;
+}
+
 // ClickHouse compressed frames carry CityHash128 of the 9-byte codec header
 // plus payload, then the codec byte, compressed size, original size, and data.
 fn ClickHouseNativeDecompressFrame(frame: const u8[:]) -> u8[>..], bool {
@@ -383,5 +412,6 @@ fn ClickHouseNativeDecompressFrame(frame: const u8[:]) -> u8[>..], bool {
         return output, true;
     }
     if frame[16] == 0x82 { return lz4_decompress_block(payload, original_size); }
+    if frame[16] == 0x90 { return zstd_decompress_block(payload, original_size); }
     return [], false;
 }
