@@ -1005,10 +1005,8 @@ fn ApiComment(field: StructField) -> u8[>..] {
 
 fn RouteParameterNames(path: const u8[:]) -> A::StringList {
     var result = A::NewStringList();
-    var start = 0;
+    var start = if path.len > 0 && path[0] == '/' { 1 } else { 0 };
     while start < path.len {
-        if path[start] != '/' { start += 1; continue; }
-        start += 1;
         var end = start;
         while end < path.len && path[end] != '/' { end += 1; }
         let segment = path[start..end];
@@ -1026,18 +1024,17 @@ fn RouteParameterNames(path: const u8[:]) -> A::StringList {
         } else if segment.len == 1 && segment[0] == '+' {
             A::StringListPush(result, "+");
         }
-        start = end;
+        if end == path.len { break; }
+        start = end + 1;
     }
     return result;
 }
 
 fn RouteParameterSegment(path: const u8[:], name: const u8[:]) -> i64 {
-    var start = 0;
+    var start = if path.len > 0 && path[0] == '/' { 1 } else { 0 };
     // Go's strings.Split retains the leading empty segment of a slash path.
     var segment = 1;
     while start < path.len {
-        if path[start] != '/' { start += 1; continue; }
-        start += 1;
         var end = start;
         while end < path.len && path[end] != '/' { end += 1; }
         let route_segment = path[start..end];
@@ -1056,7 +1053,8 @@ fn RouteParameterSegment(path: const u8[:], name: const u8[:]) -> i64 {
             return segment;
         }
         segment += 1;
-        start = end;
+        if end == path.len { break; }
+        start = end + 1;
     }
     return -1;
 }
@@ -1342,10 +1340,8 @@ fn fiber_route_add_regex(route: CompiledFiberRoute&, pattern: const u8[:]) {
 
 fn CompileFiberRoute(path: const u8[:]) -> CompiledFiberRoute {
     var route = CompiledFiberRoute { Path: path, Regexes: [], Valid: true, Error: "" };
-    var start = 0;
+    var start = if path.len > 0 && path[0] == '/' { 1 } else { 0 };
     while start < path.len {
-        if path[start] != '/' { start++; continue; }
-        start++;
         var end = start;
         while end < path.len && path[end] != '/' { end++; }
         let segment = path[start..end];
@@ -1367,7 +1363,8 @@ fn CompileFiberRoute(path: const u8[:]) -> CompiledFiberRoute {
             }
             param_at = fiber_route_param_start(segment, name_end);
         }
-        start = end;
+        if end == path.len { break; }
+        start = end + 1;
     }
     return route;
 }
@@ -1632,10 +1629,8 @@ fn fiber_constraints_match(value: const u8[:], constraints: const u8[:], regexes
 }
 
 fn fiber_route_params_match_constraints(pattern: const u8[:], params: const http::Param[:], regexes: FiberRouteRegex[:]) -> bool {
-    var start = 0;
+    var start = if pattern.len > 0 && pattern[0] == '/' { 1 } else { 0 };
     while start < pattern.len {
-        if pattern[start] != '/' { start++; continue; }
-        start++;
         var end = start;
         while end < pattern.len && pattern[end] != '/' { end++; }
         let segment = pattern[start..end];
@@ -1658,15 +1653,18 @@ fn fiber_route_params_match_constraints(pattern: const u8[:], params: const http
             }
             param_at = fiber_route_param_start(segment, name_end);
         }
-        start = end;
+        if end == pattern.len { break; }
+        start = end + 1;
     }
     return true;
 }
 
 fn fiber_route_path(path: const u8[:]) -> u8[>..] {
+    if path.len == 0 { return "/"; }
     var end = path.len;
     while end > 1 && path[end - 1] == '/' { end--; }
     var folded: u8[>..] = [];
+    if path[0] != '/' { folded.push('/'); }
     for index in end {
         let byte = path[index];
         folded.push(if byte >= 'A' && byte <= 'Z' { byte + 32 } else { byte });
@@ -1674,19 +1672,43 @@ fn fiber_route_path(path: const u8[:]) -> u8[>..] {
     return folded;
 }
 
+// Fiber's getGroupPath inserts a separator before paths without a leading
+// slash. The app then normalizes the final registered route to start with '/'.
+fn fiber_group_route_path(prefix: const u8[:], path: const u8[:]) -> u8[>..] {
+    var output: u8[>..] = [];
+    if path.len == 0 {
+        var prefix_end = prefix.len;
+        while prefix_end > 0 && prefix[prefix_end - 1] == '/' { prefix_end--; }
+        if prefix_end == 0 { output.push('/'); }
+        else {
+            if prefix[0] != '/' { output.push('/'); }
+            output.append(prefix[0..prefix_end]);
+        }
+    } else {
+        var prefix_end = prefix.len;
+        while prefix_end > 0 && prefix[prefix_end - 1] == '/' { prefix_end--; }
+        if prefix_end > 0 {
+            if prefix[0] != '/' { output.push('/'); }
+            output.append(prefix[0..prefix_end]);
+        }
+        if path[0] != '/' { output.push('/'); }
+        output.append(path);
+    }
+    return output;
+}
+
 fn fiber_http_route_pattern(pattern: const u8[:]) -> u8[>..] {
     var output: u8[>..] = [];
-    var start = 0;
+    var start = if pattern.len > 0 && pattern[0] == '/' { 1 } else { 0 };
     while start < pattern.len {
-        if pattern[start] != '/' { start++; continue; }
-        start++;
         var end = start;
         while end < pattern.len && pattern[end] != '/' { end++; }
         let segment = pattern[start..end];
         output.push('/');
         if segment == "+" { output.push('*'); }
         else { output.append(fiber_route_segment_without_constraint(segment)); }
-        start = end;
+        if end == pattern.len { break; }
+        start = end + 1;
     }
     if output.len == 0 { output.push('/'); }
     return output;
@@ -1939,7 +1961,9 @@ fn fiber_wildcard_suffix_match(
         }
     }
     if wildcard_end < 0 || wildcard_end >= normalized_pattern.len { return -1; }
-    let suffix_pattern = pattern[wildcard_end..];
+    let pattern_offset = if pattern.len > 0 && pattern[0] == '/' { 0 } else { 1 };
+    let raw_wildcard_end = wildcard_end - pattern_offset;
+    let suffix_pattern = pattern[raw_wildcard_end..];
     if inline_wildcard {
         var suffix_at = 0;
         while suffix_at < suffix_pattern.len {
@@ -1949,7 +1973,7 @@ fn fiber_wildcard_suffix_match(
             suffix_at++;
         }
         let normalized_path = fiber_route_path(original_path);
-        let prefix_pattern = pattern[..wildcard_end];
+        let prefix_pattern = pattern[..raw_wildcard_end];
         var split_at = normalized_path.len;
         while split_at >= 0 {
             if fiber_route_literal_match_at(suffix_pattern, 0, suffix_pattern.len, normalized_path, split_at) == normalized_path.len {
@@ -1973,7 +1997,7 @@ fn fiber_wildcard_suffix_match(
     }
     if suffix_pattern.len == 0 || suffix_pattern[0] != '/' { return -1; }
     let normalized_path = fiber_route_path(original_path);
-    let prefix_pattern = pattern[..wildcard_end];
+    let prefix_pattern = pattern[..raw_wildcard_end];
     var split_at = normalized_path.len;
     while split_at >= 0 {
         if split_at == normalized_path.len || normalized_path[split_at] == '/' {
@@ -4600,7 +4624,7 @@ fn BuildWebRoutes(config: GeneratorConfig) -> u8[>..] {
     } else {
         for route_index in config.Routes.len {
             let route = config.Routes[route_index];
-            let full_path = str(config.ApiPrefix, route.Path);
+            let full_path = fiber_group_route_path(config.ApiPrefix, route.Path);
             output.append(if route_index == 0 { "    if " } else { "    else if " });
             if route.Method == "*" {
                 output.append("w2_route_on(r, req.method, ");

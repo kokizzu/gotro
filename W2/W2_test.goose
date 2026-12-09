@@ -49,6 +49,15 @@ fn main() {
     assert(status == 200);
     assert(W2::RouteMatches(req, "GET", "/users/:id"));
     assert(W2::RouteParam(req, "GET", "/users/:id", "id") == "42");
+    assert(W2::RouteMatches(req, "GET", "users/:id"));
+    assert(W2::RouteParam(req, "GET", "users/:id", "id") == "42");
+    assert(W2::RouteParameterSegment("users/:id", "id") == 2);
+    let slashless_param_names = W2::RouteParameterNames(":section/:id");
+    assert(A::StringListLen(slashless_param_names) == 2);
+    assert(W2::RouteParameterSegment(":section/:id", "section") == 1);
+    assert(W2::RouteParameterSegment(":section/:id", "id") == 2);
+    let root_req, root_status = http::parse("GET / HTTP/1.1\r\nHost: example.test\r\n\r\n");
+    assert(root_status == 200 && W2::RouteMatches(root_req, "GET", ""));
     assert(W2::RouteParamU64(req, "GET", "/users/:id", "id") == 42);
     let constrained_int_req, constrained_int_status = http::parse("GET /users/42 HTTP/1.1\r\nHost: example.test\r\n\r\n");
     assert(constrained_int_status == 200 && W2::RouteMatches(constrained_int_req, "GET", "/users/:id<int>"));
@@ -117,6 +126,8 @@ fn main() {
     let constrained_regex_bad_suffix_req, constrained_regex_bad_suffix_status = http::parse("GET /codes/AB123x HTTP/1.1\r\nHost: example.test\r\n\r\n");
     assert(constrained_regex_bad_suffix_status == 200);
     assert(!W2::RouteMatchesCompiled(constrained_regex_bad_suffix_req, "GET", compiled_regex_route));
+    var slashless_compiled_regex_route = W2::CompileFiberRoute("codes/:code<regex(^[A-Z]{2}[0-9]+$)>");
+    assert(slashless_compiled_regex_route.Valid && W2::RouteMatchesCompiled(constrained_regex_req, "GET", slashless_compiled_regex_route));
     let constrained_regex_unanchored_req, constrained_regex_unanchored_status = http::parse("GET /codes/xAB123x HTTP/1.1\r\nHost: example.test\r\n\r\n");
     assert(constrained_regex_unanchored_status == 200);
     var unanchored_regex_route = W2::CompileFiberRoute("/codes/:code<regex([A-Z]{2}[0-9]+)>");
@@ -174,11 +185,15 @@ fn main() {
     let wildcard_req, wildcard_status = http::parse("GET /assets/images/logo.svg HTTP/1.1\r\nHost: example.test\r\n\r\n");
     assert(wildcard_status == 200 && W2::RouteMatches(wildcard_req, "GET", "/assets/*filepath"));
     assert(W2::RouteParam(wildcard_req, "GET", "/assets/*filepath", "filepath") == "images/logo.svg");
+    assert(W2::RouteMatches(wildcard_req, "GET", "assets/*filepath"));
+    assert(W2::RouteParam(wildcard_req, "GET", "assets/*filepath", "filepath") == "images/logo.svg");
     assert(W2::RouteMatches(wildcard_req, "GET", "/assets/*"));
     assert(W2::RouteParam(wildcard_req, "GET", "/assets/*", "*") == "images/logo.svg");
     let wildcard_suffix_req, wildcard_suffix_status = http::parse("GET /assets/images/logo.svg/Thumbnail HTTP/1.1\r\nHost: example.test\r\n\r\n");
     assert(wildcard_suffix_status == 200 && W2::RouteMatches(wildcard_suffix_req, "GET", "/assets/*filepath/thumbnail"));
     assert(W2::RouteParam(wildcard_suffix_req, "GET", "/assets/*filepath/thumbnail", "filepath") == "images/logo.svg");
+    assert(W2::RouteMatches(wildcard_suffix_req, "GET", "assets/*filepath/thumbnail"));
+    assert(W2::RouteParam(wildcard_suffix_req, "GET", "assets/*filepath/thumbnail", "filepath") == "images/logo.svg");
     assert(W2::RouteParam(wildcard_suffix_req, "GET", "/assets/*filepath/icon", "filepath").len == 0);
     let greedy_wildcard_req, greedy_wildcard_status = http::parse("GET /assets/one/thumbnail/two/thumbnail HTTP/1.1\r\nHost: example.test\r\n\r\n");
     assert(greedy_wildcard_status == 200 && W2::RouteParam(greedy_wildcard_req, "GET", "/assets/*filepath/thumbnail", "filepath") == "one/thumbnail/two");
@@ -191,6 +206,7 @@ fn main() {
     assert(W2::RouteParam(wildcard_req, "GET", "/assets/*filepath/:version?", "version").len == 0);
     let plus_suffix_req, plus_suffix_status = http::parse("GET /config/releases/app.JSON HTTP/1.1\r\nHost: example.test\r\n\r\n");
     assert(plus_suffix_status == 200 && W2::RouteMatches(plus_suffix_req, "GET", "/config/+.json"));
+    assert(W2::RouteMatches(plus_suffix_req, "GET", "config/+.json"));
     assert(W2::RouteParam(plus_suffix_req, "GET", "/config/+.json", "+") == "releases/app");
     let plus_suffix_wrong_req, plus_suffix_wrong_status = http::parse("GET /config/releases/app.txt HTTP/1.1\r\nHost: example.test\r\n\r\n");
     assert(plus_suffix_wrong_status == 200 && !W2::RouteMatches(plus_suffix_wrong_req, "GET", "/config/+.json"));

@@ -1903,6 +1903,10 @@ async function runW2HttpServerIntegration() {
     if (constrainedResponse.status !== 200 || constrainedResponse.body !== '42') {
       throw new Error(`generated W2 constrained route returned an unexpected response: ${JSON.stringify(constrainedResponse)}`);
     }
+    const relativePathResponse = await requestPath('/API/RELATIVE/42');
+    if (relativePathResponse.status !== 200 || relativePathResponse.body !== '42') {
+      throw new Error(`generated W2 route without a leading slash returned an unexpected response: ${JSON.stringify(relativePathResponse)}`);
+    }
     const invalidConstrainedResponse = await requestPath('/API/CONSTRAINED/nope');
     if (invalidConstrainedResponse.status === 200) {
       throw new Error(`generated W2 constrained route accepted an invalid int: ${JSON.stringify(invalidConstrainedResponse)}`);

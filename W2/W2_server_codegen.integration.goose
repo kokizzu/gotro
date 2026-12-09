@@ -73,6 +73,9 @@ fn main() {
         Name: "Constrained", Method: "GET", Path: "/constrained/:id<int>", Handler: "constrained_handler", ..
     });
     routes.push(W2::RouteSpec {
+        Name: "RelativePath", Method: "GET", Path: "relative/:id<int>", Handler: "constrained_handler", ..
+    });
+    routes.push(W2::RouteSpec {
         Name: "Date", Method: "GET", Path: "/dates/:date<datetime(2006\\-01\\-02)>", Handler: "constrained_handler", ..
     });
     routes.push(W2::RouteSpec {

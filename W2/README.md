@@ -91,14 +91,18 @@ itself be used as an array element. Unsupported collection types, multiple resiz
 Go types fail generation with route and field context.
 
 Generated handlers receive the `goose-http` request, body, reply, and matched
-router. Generated routes and `RouteMatches` follow Fiber's defaults: ASCII
-case-insensitive paths, ignored trailing slashes, and `HEAD` handled by `GET`;
-path parameter values keep their original bytes. Full-segment optional
+router. Generated route patterns may start with or omit `/`; generated routes
+join `ApiPrefix` and route paths using Fiber group-path rules. `RouteMatches`
+follows Fiber's default path behavior: ASCII case-insensitive matching, ignored
+trailing slashes, and `HEAD` handled by `GET`; path parameter values keep their
+original escaped bytes. Full-segment optional
 parameters (`:name?`) are supported: a missing middle value keeps an empty path
 segment, while a trailing optional segment may be omitted. Greedy `*` captures
 are optional, and greedy `+` captures require at least one character. Goose
 routes also retain goose-http's named `*name` extension. The adapter supports
-one wildcard operator per route and up to eight optional parameters. A
+one wildcard operator per route, at most eight captured parameters (the
+goose-http router limit), and up to eight optional parameters. Fiber supports
+up to 30 parameters. A
 segment wildcard may be followed by fixed literals, parameters, and their
 supported constraints. Fiber's inline `+.json` and `*.json` forms also work
 with a fixed literal suffix in the same segment. Multiple wildcard operators
@@ -119,7 +123,12 @@ invalid UTF-8, while route parameter access retains the original path bytes.
 `datetime` supports fixed-width numeric dates using a four-digit year, two-digit
 month, and two-digit day, with one-byte nonnumeric separators (for example, Fiber's
 `datetime(2006\-01\-02)`); it validates month lengths and leap years. Other Go
-time layout tokens remain unsupported. Regex patterns use Goose's regex
+time layout tokens remain unsupported. W2 fixes path settings to Fiber's
+defaults (`CaseSensitive: false`, `StrictRouting: false`, and
+`UnescapePath: false`); it has no switches for Fiber's alternate settings.
+Percent escapes remain in captured values, matching Fiber's default
+`UnescapePath: false`; only `alpha` validation decodes them. Goose HTTP also
+rejects dot segments and escaped control bytes. Regex patterns use Goose's regex
 standard library and match unanchored text like Fiber's `regexp.MatchString`;
 simple whole-pattern `^`, `$`, `\A`, and `\z` anchors are also supported.
 Other anchor placements, word-boundary escapes, and syntax not supported by
@@ -135,8 +144,7 @@ generated-server extraction. Fiber constraints apply to each embedded
 parameter, including multiple constrained parameters in one segment. Optional
 markers on embedded parameters allow an empty capture while retaining the
 adjacent literal delimiter, as Fiber does; empty optional captures skip their
-constraints. Goose HTTP's rejection of dot segments and escaped control bytes
-remains in effect.
+constraints.
 Handlers can read path values through `W2::RouteParam`, or use
 `W2::RouteParamInt`, `W2::RouteParamU64`, and `W2::RouteParamBool` to match
 the Go context's numeric and boolean conversion helpers. Missing or malformed
