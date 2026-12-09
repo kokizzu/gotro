@@ -43,6 +43,9 @@ fn main() {
         Name: "AssetThumbnail", Method: "GET", Path: "/thumbs/*filepath/thumbnail", Handler: "asset_handler", ..
     });
     routes.push(W2::RouteSpec {
+        Name: "VersionedAsset", Method: "GET", Path: "/files/*filepath/:version<int>/thumbnail", Handler: "asset_handler", ..
+    });
+    routes.push(W2::RouteSpec {
         Name: "Download", Method: "GET", Path: "/download/+", Handler: "download_handler", ..
     });
     routes.push(W2::RouteSpec {

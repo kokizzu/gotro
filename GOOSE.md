@@ -77,9 +77,9 @@ direct and generated-server matching, including parameter-name lookup.
 Constraints are checked against each embedded parameter, including multiple
 constraints in one segment. Optional markers on embedded parameters allow an
 empty capture while retaining the adjacent literal delimiter, as Fiber does;
-an empty optional capture skips its constraints. Greedy wildcards may precede
-fixed literal suffix segments; dynamic parameters or constraints after a
-wildcard remain unsupported. Other Go time layout tokens remain unsupported.
+an empty optional capture skips its constraints. A greedy wildcard may precede
+fixed literals, parameters, and supported constraints; multiple wildcards in
+one route remain unsupported. Other Go time layout tokens remain unsupported.
 Unsupported recognized constraints reject the route instead of silently
 matching every value. See
 `W2/README.md` for the route adapter's other matching and ownership limits.

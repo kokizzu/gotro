@@ -2023,6 +2023,14 @@ async function runW2HttpServerIntegration() {
     if (wildcardWrongSuffixResponse.status === 200) {
       throw new Error('generated W2 wildcard suffix route accepted a different trailing segment');
     }
+    const wildcardParameterSuffixResponse = await requestPath('/API/FILES/images/logo.svg/42/thumbnail');
+    if (wildcardParameterSuffixResponse.status !== 200 || wildcardParameterSuffixResponse.body !== 'images/logo.svg') {
+      throw new Error(`generated W2 wildcard parameter suffix route returned an unexpected response: ${JSON.stringify(wildcardParameterSuffixResponse)}`);
+    }
+    const invalidWildcardParameterSuffixResponse = await requestPath('/API/FILES/images/logo.svg/not-an-int/thumbnail');
+    if (invalidWildcardParameterSuffixResponse.status === 200) {
+      throw new Error('generated W2 wildcard parameter suffix route accepted an invalid constrained value');
+    }
     const plusResponse = await requestPath('/API/DOWNLOAD/archive/backup.tar');
     if (plusResponse.status !== 200 || plusResponse.body !== 'archive/backup.tar') {
       throw new Error(`generated W2 required wildcard route returned an unexpected response: ${JSON.stringify(plusResponse)}`);
