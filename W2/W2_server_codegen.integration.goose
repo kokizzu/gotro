@@ -30,6 +30,18 @@ fn main() {
     routes.push(W2::RouteSpec {
         Name: "Health", Method: "GET", Path: "/health", Handler: "health_handler", ..
     });
+    var many_capture_path: u8[>..] = [];
+    many_capture_path.append("/many");
+    for index in 30 { many_capture_path.append("/:p"); many_capture_path.append(str(index + 1)); }
+    routes.push(W2::RouteSpec {
+        Name: "ManyCaptures", Method: "GET", Path: many_capture_path, Handler: "many_capture_handler", ..
+    });
+    var over_capture_path: u8[>..] = [];
+    over_capture_path.append("/too-many");
+    for index in 31 { over_capture_path.append("/:p"); over_capture_path.append(str(index + 1)); }
+    routes.push(W2::RouteSpec {
+        Name: "OverCaptures", Method: "GET", Path: over_capture_path, Handler: "health_handler", ..
+    });
     routes.push(W2::RouteSpec {
         Name: "Optional", Method: "GET", Path: "/optional/:id?", Handler: "health_handler", ..
     });

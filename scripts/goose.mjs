@@ -1882,6 +1882,7 @@ async function runW2HttpServerIntegration() {
   const webPath = path.join(directory, 'server.goose');
   const cliPath = path.join(directory, 'cli.goose');
   const executable = path.join(directory, 'server');
+  const manyCapturePattern = `/api/many/${Array.from({ length: 30 }, (_, index) => `:p${index + 1}`).join('/')}`;
   const probe = net.createServer();
   let child = null;
   let closeChild = null;
@@ -1931,6 +1932,7 @@ async function runW2HttpServerIntegration() {
 
     writeFileSync(webPath, `${readFileSync(webPath, 'utf8')}fn embedded_constrained_handler(req: const http::Request&, body: const u8[:], out: http::Reply, router: http::Router&) {\n    http::start(out, 200);\n    http::field(out, "Content-Type", "text/plain");\n    if router.params.len == 2 && router.params[0].name == "from" && router.params[1].name == "to" { http::finish(out, http::NO_TYPE, str(router.params[0].value, "-", router.params[1].value)); }\n    else { http::finish(out, http::NO_TYPE, "bad-params"); }\n}\n`);
 
+    writeFileSync(webPath, `${readFileSync(webPath, 'utf8')}fn many_capture_handler(req: const http::Request&, body: const u8[:], out: http::Reply, router: http::Router&) {\n    http::start(out, 200);\n    http::field(out, "Content-Type", "text/plain");\n    http::finish(out, http::NO_TYPE, w2_route_param(req, "GET", "${manyCapturePattern}", "p30"));\n}\n`);
     const built = spawnSync(goose, ['build', '-o', executable, webPath], {
       cwd: root,
       encoding: 'utf8',
@@ -1988,6 +1990,16 @@ async function runW2HttpServerIntegration() {
     if (response === null) throw new Error(`generated W2 server did not start: ${lastError}; ${childOutput}`);
     if (response.status !== 200 || response.contentType !== 'text/plain' || response.body !== 'gotro-w2-ok') {
       throw new Error(`generated W2 route returned an unexpected response: ${JSON.stringify(response)}`);
+    }
+    const captureValues = Array.from({ length: 30 }, (_, index) => String(index + 1)).join('/');
+    const manyCapturesResponse = await requestPath(`/API/MANY/${captureValues}`);
+    if (manyCapturesResponse.status !== 200 || manyCapturesResponse.body !== '30') {
+      throw new Error('generated W2 route did not expose the thirtieth Fiber capture: ' + JSON.stringify(manyCapturesResponse));
+    }
+    const overCaptureValues = Array.from({ length: 31 }, (_, index) => String(index + 1)).join('/');
+    const overCapturesResponse = await requestPath(`/API/TOO-MANY/${overCaptureValues}`);
+    if (overCapturesResponse.status === 200) {
+      throw new Error('generated W2 route accepted more than Fiber’s 30 captures');
     }
     const inlineWildcardResponse = await requestPath('/API/INLINEfreshBAR');
     if (inlineWildcardResponse.status !== 200 || inlineWildcardResponse.body !== 'fresh') {

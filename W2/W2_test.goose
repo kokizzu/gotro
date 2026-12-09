@@ -57,6 +57,19 @@ fn main() {
     assert(W2::RouteParam(req, "GET", "/users/:id", "id") == "42");
     assert(W2::RouteMatches(req, "GET", "users/:id"));
     assert(W2::RouteParam(req, "GET", "users/:id", "id") == "42");
+    let many_capture_req, many_capture_status = http::parse("GET /many/1/2/3/4/5/6/7/8/9 HTTP/1.1\r\nHost: example.test\r\n\r\n");
+    assert(many_capture_status == 200);
+    assert(W2::RouteMatches(many_capture_req, "GET", "/many/:p1/:p2/:p3/:p4/:p5/:p6/:p7/:p8/:p9"));
+    assert(W2::RouteParam(many_capture_req, "GET", "/many/:p1/:p2/:p3/:p4/:p5/:p6/:p7/:p8/:p9", "p9") == "9");
+    let max_capture_req, max_capture_status = http::parse("GET /many/1/2/3/4/5/6/7/8/9/10/11/12/13/14/15/16/17/18/19/20/21/22/23/24/25/26/27/28/29/30 HTTP/1.1\r\nHost: example.test\r\n\r\n");
+    assert(max_capture_status == 200);
+    let max_capture_route = "/many/:p1/:p2/:p3/:p4/:p5/:p6/:p7/:p8/:p9/:p10/:p11/:p12/:p13/:p14/:p15/:p16/:p17/:p18/:p19/:p20/:p21/:p22/:p23/:p24/:p25/:p26/:p27/:p28/:p29/:p30";
+    assert(W2::RouteMatches(max_capture_req, "GET", max_capture_route));
+    assert(W2::RouteParam(max_capture_req, "GET", max_capture_route, "p30") == "30");
+    let over_capture_req, over_capture_status = http::parse("GET /many/1/2/3/4/5/6/7/8/9/10/11/12/13/14/15/16/17/18/19/20/21/22/23/24/25/26/27/28/29/30/31 HTTP/1.1\r\nHost: example.test\r\n\r\n");
+    assert(over_capture_status == 200);
+    let over_capture_route = "/many/:p1/:p2/:p3/:p4/:p5/:p6/:p7/:p8/:p9/:p10/:p11/:p12/:p13/:p14/:p15/:p16/:p17/:p18/:p19/:p20/:p21/:p22/:p23/:p24/:p25/:p26/:p27/:p28/:p29/:p30/:p31";
+    assert(!W2::RouteMatches(over_capture_req, "GET", over_capture_route));
     assert(W2::RouteParameterSegment("users/:id", "id") == 2);
     let slashless_param_names = W2::RouteParameterNames(":section/:id");
     assert(A::StringListLen(slashless_param_names) == 2);
@@ -229,6 +242,11 @@ fn main() {
     assert(A::StringListLen(multiple_inline_names) == 2);
     assert(A::StringListAt(multiple_inline_names, 0) == "*1" && A::StringListAt(multiple_inline_names, 1) == "*2");
     assert(W2::RouteParameterSegment("/a*cde*g/", "*1") == 1 && W2::RouteParameterSegment("/a*cde*g/", "*2") == 1);
+    let many_wildcard_req, many_wildcard_status = http::parse("GET /a1b2c3d4e5f6g7h8i9j HTTP/1.1\r\nHost: example.test\r\n\r\n");
+    assert(many_wildcard_status == 200 && W2::RouteMatches(many_wildcard_req, "GET", "/a*b*c*d*e*f*g*h*i*j"));
+    assert(W2::RouteParam(many_wildcard_req, "GET", "/a*b*c*d*e*f*g*h*i*j", "*9") == "9");
+    let many_wildcard_names = W2::RouteParameterNames("/a*b*c*d*e*f*g*h*i*j");
+    assert(A::StringListLen(many_wildcard_names) == 9 && A::StringListAt(many_wildcard_names, 8) == "*9");
     let adjacent_multi_req, adjacent_multi_status = http::parse("GET /customer/v1/cart/proxy HTTP/1.1\r\nHost: example.test\r\n\r\n");
     assert(adjacent_multi_status == 200 && W2::RouteMatches(adjacent_multi_req, "GET", "/*v1*/proxy"));
     assert(W2::RouteParam(adjacent_multi_req, "GET", "/*v1*/proxy", "*1") == "customer/");
@@ -1394,7 +1412,11 @@ fn main() {
 
     let web = W2::BuildWebRoutes(config);
     assert(find(web, "github.com/kaitk/goose-http@v0.5.10") >= 0);
+    assert(find(web, "struct W2RouteMatcher") >= 0);
+    assert(find(web, "fn w2_route_match(router: W2RouteMatcher&") >= 0);
     assert(find(web, "fn w2_route_on(router: http::Router&,") >= 0);
+    assert(find(web, "fn w2_route_param(req: const http::Request&") >= 0);
+    assert(find(web, "w2_route_parameter_count(normalized_pattern) > 30") >= 0);
     assert(find(web, "fn w2_inline_wildcard_match(") >= 0);
     assert(find(web, "w2_inline_wildcard_match(router, original_path, normalized_pattern, actual_method)") >= 0);
     assert(find(web, "recursive fn w2_multiple_wildcard_match_at(") >= 0);

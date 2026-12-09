@@ -101,9 +101,11 @@ original escaped bytes. Full-segment optional
 parameters (`:name?`) are supported: a missing middle value keeps an empty path
 segment, while a trailing optional segment may be omitted. Greedy `*` captures
 are optional, and greedy `+` captures require at least one character. Goose
-routes also retain goose-http's named `*name` extension. The adapter supports
-at most eight captured parameters (the goose-http router limit) and up to eight
-optional parameters; Fiber supports up to 30 parameters. Routes containing
+routes also retain goose-http's named `*name` extension. W2 route matching
+supports up to 30 captures, matching Fiber's limit. `RouteParam` and generated
+`w2_route_param` handlers can read any capture; the goose-http `router.params`
+adapter still exposes only its first eight because that dependency fixes its
+router capacity at eight. Routes containing
 multiple `*`/`+` wildcards and fixed literals use Fiber's greedy, right-to-left
 delimiter matching and numbered capture names (`*1`, `*2`, `+1`, and so on).
 Multiple wildcards may be combined with dynamic `:param` tokens and their
