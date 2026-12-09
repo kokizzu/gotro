@@ -64,6 +64,9 @@ fn main() {
         Name: "MultipleInlineWildcards", Method: "GET", Path: "/a*cde*g", Handler: "multiple_wildcard_handler", ..
     });
     routes.push(W2::RouteSpec {
+        Name: "MultipleWildcardsOptional", Method: "GET", Path: "/*v1*/optional/:id<int>?", Handler: "multiple_wildcard_optional_handler", ..
+    });
+    routes.push(W2::RouteSpec {
         Name: "MultipleSegmentWildcards", Method: "GET", Path: "/*v1*/proxy", Handler: "multiple_wildcard_handler", ..
     });
     routes.push(W2::RouteSpec {

@@ -262,6 +262,16 @@ fn main() {
     assert(W2::RouteParam(multiple_wildcard_dynamic_req, "GET", "/*v1*/proxy/:id<int>", "*2") == "/cart");
     assert(W2::RouteParam(multiple_wildcard_dynamic_req, "GET", "/*v1*/proxy/:id<int>", "id") == "42");
     assert(W2::RouteMatches(multiple_wildcard_dynamic_req, "GET", "*v1*/proxy/:id<int>"));
+    let multiple_wildcard_optional_req, multiple_wildcard_optional_status = http::parse("GET /customer/v1/cart/optional HTTP/1.1\r\nHost: example.test\r\n\r\n");
+    assert(multiple_wildcard_optional_status == 200 && W2::RouteMatches(multiple_wildcard_optional_req, "GET", "/*v1*/optional/:id<int>?"));
+    assert(W2::RouteParam(multiple_wildcard_optional_req, "GET", "/*v1*/optional/:id<int>?", "*1") == "customer/");
+    assert(W2::RouteParam(multiple_wildcard_optional_req, "GET", "/*v1*/optional/:id<int>?", "*2") == "/cart");
+    assert(W2::RouteParam(multiple_wildcard_optional_req, "GET", "/*v1*/optional/:id<int>?", "id") == "");
+    let multiple_wildcard_optional_value_req, multiple_wildcard_optional_value_status = http::parse("GET /customer/v1/cart/optional/42 HTTP/1.1\r\nHost: example.test\r\n\r\n");
+    assert(multiple_wildcard_optional_value_status == 200 && W2::RouteMatches(multiple_wildcard_optional_value_req, "GET", "/*v1*/optional/:id<int>?"));
+    assert(W2::RouteParam(multiple_wildcard_optional_value_req, "GET", "/*v1*/optional/:id<int>?", "id") == "42");
+    let multiple_wildcard_optional_bad_req, multiple_wildcard_optional_bad_status = http::parse("GET /customer/v1/cart/optional/nope HTTP/1.1\r\nHost: example.test\r\n\r\n");
+    assert(multiple_wildcard_optional_bad_status == 200 && !W2::RouteMatches(multiple_wildcard_optional_bad_req, "GET", "/*v1*/optional/:id<int>?"));
     let multiple_wildcard_dynamic_names = W2::RouteParameterNames("/*v1*/proxy/:id<int>");
     assert(A::StringListLen(multiple_wildcard_dynamic_names) == 3);
     assert(A::StringListAt(multiple_wildcard_dynamic_names, 0) == "*1");
