@@ -61,6 +61,12 @@ fn main() {
         Name: "InlineRequiredWildcard", Method: "GET", Path: "/required+bar", Handler: "asset_handler", ..
     });
     routes.push(W2::RouteSpec {
+        Name: "MultipleInlineWildcards", Method: "GET", Path: "/a*cde*g", Handler: "multiple_wildcard_handler", ..
+    });
+    routes.push(W2::RouteSpec {
+        Name: "MultipleSegmentWildcards", Method: "GET", Path: "/*v1*/proxy", Handler: "multiple_wildcard_handler", ..
+    });
+    routes.push(W2::RouteSpec {
         Name: "EmbeddedFlight", Method: "GET", Path: "/flights/:from-:to", Handler: "embedded_handler", ..
     });
     routes.push(W2::RouteSpec {

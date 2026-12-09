@@ -1922,6 +1922,8 @@ async function runW2HttpServerIntegration() {
 
     writeFileSync(webPath, `${readFileSync(webPath, 'utf8')}fn embedded_handler(req: const http::Request&, body: const u8[:], out: http::Reply, router: http::Router&) {\n    http::start(out, 200);\n    http::field(out, "Content-Type", "text/plain");\n    if router.params.len == 2 && router.params[0].name == "from" && router.params[0].value == "LAX" && router.params[1].name == "to" && router.params[1].value == "SFO" { http::finish(out, http::NO_TYPE, "flight-ok"); }\n    else if router.params.len == 2 && router.params[0].name == "filename" && router.params[0].value == "test" && router.params[1].name == "extension" && router.params[1].value == "PDF" { http::finish(out, http::NO_TYPE, "file-ok"); }\n    else { http::finish(out, http::NO_TYPE, "bad-params"); }\n}\n`);
 
+    writeFileSync(webPath, `${readFileSync(webPath, 'utf8')}fn multiple_wildcard_handler(req: const http::Request&, body: const u8[:], out: http::Reply, router: http::Router&) {\n    http::start(out, 200);\n    http::field(out, "Content-Type", "text/plain");\n    if router.params.len == 2 && router.params[0].name == "*1" && router.params[1].name == "*2" { http::finish(out, http::NO_TYPE, str(router.params[0].value, "|", router.params[1].value)); }\n    else { http::finish(out, http::NO_TYPE, "bad-params"); }\n}\n`);
+
     writeFileSync(webPath, `${readFileSync(webPath, 'utf8')}fn embedded_constrained_handler(req: const http::Request&, body: const u8[:], out: http::Reply, router: http::Router&) {\n    http::start(out, 200);\n    http::field(out, "Content-Type", "text/plain");\n    if router.params.len == 2 && router.params[0].name == "from" && router.params[1].name == "to" { http::finish(out, http::NO_TYPE, str(router.params[0].value, "-", router.params[1].value)); }\n    else { http::finish(out, http::NO_TYPE, "bad-params"); }\n}\n`);
 
     const built = spawnSync(goose, ['build', '-o', executable, webPath], {
@@ -1997,6 +1999,18 @@ async function runW2HttpServerIntegration() {
     const emptyRequiredInlineWildcardResponse = await requestPath('/API/REQUIREDBAR');
     if (emptyRequiredInlineWildcardResponse.status === 200) {
       throw new Error(`generated W2 required inline wildcard accepted an empty capture: ${JSON.stringify(emptyRequiredInlineWildcardResponse)}`);
+    }
+    const multipleInlineWildcardResponse = await requestPath('/API/abbbcdefffg');
+    if (multipleInlineWildcardResponse.status !== 200 || multipleInlineWildcardResponse.body !== 'bbb|fff') {
+      throw new Error(`generated W2 multiple inline wildcards did not preserve greedy captures: ${JSON.stringify(multipleInlineWildcardResponse)}`);
+    }
+    const multipleSegmentWildcardResponse = await requestPath('/API/customer/v1/cart/proxy');
+    if (multipleSegmentWildcardResponse.status !== 200 || multipleSegmentWildcardResponse.body !== 'customer/|/cart') {
+      throw new Error(`generated W2 multiple segment wildcards did not preserve captures: ${JSON.stringify(multipleSegmentWildcardResponse)}`);
+    }
+    const multipleEmptyWildcardResponse = await requestPath('/API/v1/proxy');
+    if (multipleEmptyWildcardResponse.status !== 200 || multipleEmptyWildcardResponse.body !== '|') {
+      throw new Error(`generated W2 multiple optional wildcards rejected empty captures: ${JSON.stringify(multipleEmptyWildcardResponse)}`);
     }
     const embeddedFlightResponse = await requestPath('/API/FLIGHTS/LAX-SFO');
     if (embeddedFlightResponse.status !== 200 || embeddedFlightResponse.body !== 'flight-ok') {
