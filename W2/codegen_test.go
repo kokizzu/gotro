@@ -277,6 +277,30 @@ func TestGooseInputStringArrayMapType(t *testing.T) {
 	}
 }
 
+func TestGooseInputBindingsReportNestedRootStructLimit(t *testing.T) {
+	_, err := gooseInputBindingsSource(&RoutesArgs{
+		methodsPkgMap:  M.SS{"Echo": "dAuth"},
+		methodsPathMap: map[string]string{"Echo": "/echo"},
+		inputFieldsByMethod: map[string][]StructField{
+			"Echo": {{Name: "Profile", Type: "rqAuth.User"}},
+		},
+		models: &ModelArgs{fieldsByModel: map[string][]StructField{
+			"rqAuth.User": {
+				{Name: "Tags", Type: "string", IsArray: true},
+				{Name: "Scores", Type: "int64", IsArray: true},
+				{Name: "Preferences", Type: "rqAuth.Preferences"},
+			},
+			"rqAuth.Preferences": {
+				{Name: "Flags", Type: "bool", IsArray: true},
+				{Name: "Metadata", Type: "string", MapKeyType: "string", IsMap: true},
+			},
+		}},
+	}, []string{"Echo"}, "github.com/kokizzu/gotro/W2", "/api")
+	if err == nil || !strings.Contains(err.Error(), "Goose root structs can own multiple resizable fields but cannot be nested") {
+		t.Fatalf("nested Goose model should report the compiler's root-struct ownership limit, got %v", err)
+	}
+}
+
 func TestGenerateFiberCliApiDocsAndGraphql(t *testing.T) {
 	tmp := t.TempDir()
 	domainDir := filepath.Join(tmp, "domain")
@@ -755,7 +779,7 @@ type LoginStat struct {
 			},
 		}},
 	}, []string{"Echo"}, "github.com/kokizzu/gotro/W2", "/api")
-	if err == nil || !strings.Contains(err.Error(), "2 collection fields") {
-		t.Fatalf("nested Goose models with multiple resizable fields should fail clearly, got %v", err)
+	if err == nil || !strings.Contains(err.Error(), "Goose root structs can own multiple resizable fields but cannot be nested") {
+		t.Fatalf("nested Goose model with multiple resizable fields should report its language limit, got %v", err)
 	}
 }

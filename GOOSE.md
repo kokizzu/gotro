@@ -328,10 +328,12 @@ reject values outside Float32's finite range. Unsigned JSON map values above
 their exact integer tokens. Non-string keys and other composite or dynamic
 values remain unsupported. Map binding is JSON-only: Fiber's default schema
 decoder does not support maps in query or form values either.
-Nested model types can contain one resizable collection path, emitted last;
-model arrays require fixed-size element types. Multiple resizable paths,
-unsupported collection types, and custom Go types fail generation with route
-and field context. Strings inside nested models
+Nested model types can contain one resizable collection path, emitted last.
+Goose allows multiple resizable fields on a `root struct`, but the compiler
+does not allow root structs to be embedded, so generated nested models with
+multiple direct or nested collection paths are rejected with route and field
+context. Model arrays require fixed-size element types; unsupported collection
+types and custom Go types also fail generation. Strings inside nested models
 borrow from parsed request storage; keep both that storage and the source body
 alive while using them. JSON `null` follows Go value-struct behavior and leaves
 the freshly zeroed nested value unchanged. Mapping bound Goose values into Go

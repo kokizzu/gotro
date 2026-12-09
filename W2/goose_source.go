@@ -405,7 +405,7 @@ func resolveGooseInputModel(method, modelName string, models *ModelArgs, cache m
 	}
 	if collectionFields > 1 {
 		delete(visiting, modelName)
-		return nil, fmt.Errorf("nested model %s has %d collection fields; Goose model structs support one resizable field", modelName, collectionFields)
+		return nil, fmt.Errorf("nested model %s has %d resizable collection paths; Goose root structs can own multiple resizable fields but cannot be nested", modelName, collectionFields)
 	}
 	model.isResizable = collectionFields == 1
 	delete(visiting, modelName)

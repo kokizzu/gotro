@@ -86,11 +86,15 @@ struct values leave previously decoded fields intact, matching Go's JSON
 decoder. Repeated map-valued fields retain earlier entries, with later values
 overwriting matching keys in source order; a later `null` map clears it.
 Top-level slices of known Go models bind from JSON arrays; null slices become
-empty and null elements become zero-valued models. Nested model types can
-contain one resizable field path, which the generator places last. Arrays
-require fixed-size model element types, so a model with resizable fields cannot
-itself be used as an array element. Unsupported collection types, multiple resizable paths, and custom
-Go types fail generation with route and field context.
+empty and null elements become zero-valued models. A nested Goose model can
+contain at most one resizable collection path, which the generator places last.
+Goose permits multiple resizable fields only on `root struct`, but the compiler
+does not allow a root struct to be embedded in another struct; the generator
+therefore rejects models with multiple direct or nested collection paths with
+route and field context. Model arrays also require fixed-size element types, so
+a model with a resizable field cannot itself be used as an array element.
+Unsupported collection types and custom Go types fail generation with route and
+field context.
 
 Generated handlers receive the `goose-http` request, body, reply, and matched
 router. Generated route patterns may start with or omit `/`; generated routes
