@@ -811,10 +811,28 @@ async function runRedisClusterIntegration() {
     Buffer.from(`*${values.length}\r\n`),
     ...values.map((value) => bulk(value)),
   ]);
+  const redisClusterSlot = (value) => {
+    const key = Buffer.from(value);
+    let hashKey = key;
+    const open = key.indexOf(0x7B);
+    if (open >= 0) {
+      const close = key.indexOf(0x7D, open + 1);
+      if (close > open + 1) hashKey = key.subarray(open + 1, close);
+    }
+    let crc = 0;
+    for (const byte of hashKey) {
+      crc ^= byte << 8;
+      for (let bit = 0; bit < 8; bit++) {
+        crc = (crc & 0x8000) !== 0 ? ((crc << 1) ^ 0x1021) & 0xFFFF : (crc << 1) & 0xFFFF;
+      }
+    }
+    return crc & 0x3FFF;
+  };
   const peer = (name, respond) => {
-    const state = { name, requests: [], sockets: new Set(), error: null, server: null };
+    const state = { name, requests: [], sockets: new Set(), connectionCount: 0, error: null, server: null };
     state.server = net.createServer((socket) => {
       const connection = { asking: false };
+      state.connectionCount++;
       state.sockets.add(socket);
       socket.once('close', () => state.sockets.delete(socket));
       socket.on('error', (error) => {
@@ -843,17 +861,26 @@ async function runRedisClusterIntegration() {
   };
 
   peer('seed', (args) => {
-    if (args[0] !== 'GET') throw new Error(`Redis seed received unexpected command ${args[0]}`);
-    if (args[1] === 'moved') return `-MOVED 3999 ${endpoint('target')}\r\n`;
-    if (args[1] === 'redirect-loop') return `-MOVED 3999 ${endpoint('array')}\r\n`;
-    throw new Error(`Redis seed received unexpected key ${args[1]}`);
+    const key = args[1];
+    if (key === undefined) throw new Error(`Redis seed received unexpected command ${args[0]}`);
+    if (args[0] === 'GET' && ['moved', 'after-moved', 'ask', 'after-ask'].includes(key)) {
+      return `-MOVED ${redisClusterSlot(key)} ${endpoint('target')}\r\n`;
+    }
+    if (args[0] === 'GET' && ['after-array-moved', 'after-array-ask', 'redirect-loop'].includes(key)) {
+      return `-MOVED ${redisClusterSlot(key)} ${endpoint('array')}\r\n`;
+    }
+    if (args[0] === 'LRANGE' && ['array-moved', 'array-ask'].includes(key)) {
+      return `-MOVED ${redisClusterSlot(key)} ${endpoint('target')}\r\n`;
+    }
+    throw new Error(`Redis seed received unexpected command ${args.join(' ')}`);
   });
   peer('target', (args) => {
     if (args[0] === 'GET' && args[1] === 'moved') return bulk('moved-ok');
     if (args[0] === 'GET' && args[1] === 'after-moved') return bulk('moved-node');
-    if (args[0] === 'GET' && args[1] === 'ask') return `-ASK 3999 ${endpoint('ask')}\r\n`;
+    if (args[0] === 'GET' && args[1] === 'ask') return `-ASK ${redisClusterSlot(args[1])} ${endpoint('ask')}\r\n`;
     if (args[0] === 'GET' && args[1] === 'after-ask') return bulk('moved-node');
-    if (args[0] === 'LRANGE' && args[1] === 'array-moved') return `-MOVED 100 ${endpoint('array')}\r\n`;
+    if (args[0] === 'LRANGE' && args[1] === 'array-moved') return `-MOVED ${redisClusterSlot(args[1])} ${endpoint('array')}\r\n`;
+    if (args[0] === 'LRANGE' && args[1] === 'array-ask') return `-ASK ${redisClusterSlot(args[1])} ${endpoint('ask')}\r\n`;
     throw new Error(`Redis target received unexpected command ${args.join(' ')}`);
   });
   peer('ask', (args, connection) => {
@@ -870,9 +897,8 @@ async function runRedisClusterIntegration() {
   peer('array', (args) => {
     if (args[0] === 'LRANGE' && args[1] === 'array-moved') return array('one', 'two');
     if (args[0] === 'GET' && args[1] === 'after-array-moved') return bulk('array-node');
-    if (args[0] === 'LRANGE' && args[1] === 'array-ask') return `-ASK 100 ${endpoint('ask')}\r\n`;
     if (args[0] === 'GET' && args[1] === 'after-array-ask') return bulk('array-node');
-    if (args[0] === 'GET' && args[1] === 'redirect-loop') return `-MOVED 3999 ${endpoint('seed')}\r\n`;
+    if (args[0] === 'GET' && args[1] === 'redirect-loop') return `-MOVED ${redisClusterSlot(args[1])} ${endpoint('seed')}\r\n`;
     throw new Error(`Redis array node received unexpected command ${args.join(' ')}`);
   });
 
@@ -908,10 +934,21 @@ async function runRedisClusterIntegration() {
   const routeLogsValid = JSON.stringify(askingCommands) === JSON.stringify([
     'ASKING', 'GET ask', 'ASKING', 'LRANGE array-ask 0 -1',
   ]) && loopCommands.length === 9;
-  if (status !== 0 || failedPeer || !routeLogsValid) {
+  const movedCommandsAtSeed = peers.get('seed').requests.filter((args) => args[0] === 'GET' && args[1] === 'moved').length;
+  const movedCommandsAtTarget = peers.get('target').requests.filter((args) => args[0] === 'GET' && args[1] === 'moved').length;
+  const movedSlotCached = movedCommandsAtSeed === 1 && movedCommandsAtTarget === 3;
+  const connectionsReused = [...peers.values()].every((state) => state.connectionCount === 1);
+  if (status !== 0 || failedPeer || !routeLogsValid || !connectionsReused || !movedSlotCached) {
     if (failedPeer) console.error(`Unexpected Redis ${failedPeer.name} peer error: ${failedPeer.error.message}`);
     if (!routeLogsValid) {
       console.error(`Redis redirect test logs differ: ASKING=${JSON.stringify(askingCommands)} loopRequests=${loopCommands.length}`);
+    }
+    if (!connectionsReused) {
+      const counts = [...peers.values()].map((state) => `${state.name}=${state.connectionCount}`).join(' ');
+      console.error(`Redis endpoint connections were not reused: ${counts}`);
+    }
+    if (!movedSlotCached) {
+      console.error(`Redis MOVED slot was not reused: seed=${movedCommandsAtSeed} target=${movedCommandsAtTarget}`);
     }
     process.exitCode = status || 1;
   }

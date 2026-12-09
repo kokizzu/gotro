@@ -26,12 +26,22 @@ fn redis_cluster_test_port(name: const u8[:]) -> i64 {
 
 fn main() {
     let seed_port = redis_cluster_test_port("GOTRO_REDIS_CLUSTER_SEED_PORT");
+
+    var unsupported_database = Rd::RedisSession { .. };
+    let unsupported_database_error = Rd::RedisClusterConnect(
+        unsupported_database, "127.0.0.1", seed_port, "", 1, "", 1000,
+    );
+    assert(unsupported_database_error.call == "Redis Cluster database");
+    assert(unsupported_database_error.code != 0 && !unsupported_database.connected);
+
     var session = Rd::RedisSession { .. };
-    let connect_error = Rd::RedisConnect(session, "127.0.0.1", seed_port, "", 0, "", 1000);
+    let connect_error = Rd::RedisClusterConnect(session, "127.0.0.1", seed_port, "", 0, "", 1000);
     assert(connect_error.code == 0 && session.connected);
 
     let moved_value, moved_error = Rd::RedisGetStr(session, "moved");
     assert(moved_error.code == 0 && moved_value == "moved-ok");
+    let moved_cached, moved_cached_error = Rd::RedisGetStr(session, "moved");
+    assert(moved_cached_error.code == 0 && moved_cached == "moved-ok");
     let moved_again, moved_again_error = Rd::RedisGetStr(session, "after-moved");
     assert(moved_again_error.code == 0 && moved_again == "moved-node");
 
@@ -43,6 +53,8 @@ fn main() {
     let moved_list, moved_list_error = Rd::RedisLrange(session, "array-moved", 0, -1);
     assert(moved_list_error.code == 0 && A::StringListLen(moved_list) == 2);
     assert(A::StringListAt(moved_list, 0) == "one" && A::StringListAt(moved_list, 1) == "two");
+    let moved_after_other_slot, moved_after_other_slot_error = Rd::RedisGetStr(session, "moved");
+    assert(moved_after_other_slot_error.code == 0 && moved_after_other_slot == "moved-ok");
     let array_node_value, array_node_error = Rd::RedisGetStr(session, "after-array-moved");
     assert(array_node_error.code == 0 && array_node_value == "array-node");
 

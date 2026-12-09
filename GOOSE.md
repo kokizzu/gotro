@@ -220,11 +220,13 @@ cutset by decoded UTF-8 code points rather than individual bytes.
   tests from caller-specific package definitions; Goose callers can use the
   typed runtime APIs directly. PostgreSQL's
   request/admin model helpers remain coupled to the Go `W` request layer.
-  Goose Redis uses one TCP socket per session and RESP2. It follows bounded
-  `MOVED` and one-shot `ASK` redirects, but does not maintain Redis Cluster's
-  slot-to-node map or a connection pool; after `MOVED`, the current endpoint is
-  reused until another redirect. Cluster databases other than DB 0 remain
-  unsupported.
+  Goose Redis uses RESP2. `RedisClusterConnect` enforces Redis Cluster's DB 0
+  rule, caches up to 64 node sockets per session, and learns slot owners from
+  successful `MOVED` redirects using Redis CRC16/hash-tag rules. `ASK` remains
+  a one-command redirect. It does not discover topology with `CLUSTER SLOTS` or
+  `CLUSTER SHARDS`, so the first request for an unseen slot starts at the seed
+  and can require redirects. Commands are sequential; this cache is not a
+  concurrent connection pool.
 - `W` is the deprecated Fiber web framework and has no standalone Goose port.
   `W2` carries the portable route and request helpers, but still needs an
   application/server adapter for uploads, Go/Fiber handler invocation, and
@@ -397,10 +399,13 @@ scalar, array, and object accessors instead of a Go-style `map[string]any`; its
 node and string spans borrow the caller-owned tree and backing buffer. It applies
 the configured key prefix to string, TTL, counter, map, and list operations.
 It reconnects/authenticates after a transport failure on the next call without
-replaying the failed command. A session owns one blocking socket; connection
-pooling and concurrent commands are not implemented. Its local peer integration
-test checks binary-safe values, auth/database selection, prefixing, nil replies,
-integers, typed maps, and string arrays.
+replaying the failed command. Standalone sessions own one blocking socket;
+cluster sessions cache one socket per endpoint (up to 64) and reuse it for
+sequential commands. Parallel commands and multiple pooled sockets per endpoint
+are not implemented. Its local peer integration test checks binary-safe values,
+auth/database selection, prefixing, nil replies, integers, typed maps, and
+string arrays. Cluster tests also verify DB 0 enforcement, CRC16 hash tags,
+`MOVED` slot caching, endpoint reuse, and one-shot `ASK` behavior.
 
 `D/README.md` is a service glossary; many additional entries have Docker test
 helpers but no Go client adapter API to port. The Go QLDB adapter in
@@ -410,8 +415,8 @@ client, so a port would require implementing those protocol pieces for a
 service whose full AWS shutdown date was July 31, 2025
 ([AWS service shutdown list](https://docs.aws.amazon.com/general/latest/gr/full_shutdown_services.html)).
 Other known ClickHouse gaps include arrays deeper than 64 dimensions, tuple
-fields containing `Array(Tuple(...))` or Maps with non-scalar values, ZSTD
-native compression, and pooling. Scalar native
+fields containing `Array(Tuple(...))` or Maps with non-scalar values, and
+pooling. Scalar native
 `DateTime`/`DateTime64` text accessors and nested JSON readers load IANA timezone
 data and apply daylight-saving rules, using the server Hello timezone when the
 type is unqualified. The UTC-specific accessors remain strict, and raw epoch

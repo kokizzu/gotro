@@ -13,6 +13,10 @@ import S from "../../S";
 import Rd from "../Rd";
 
 fn main() {
+    assert(Rd::RedisHashSlot("123456789") == 12739);
+    assert(Rd::RedisHashSlot("account:{user1000}:following") == Rd::RedisHashSlot("account:{user1000}:followers"));
+    assert(Rd::RedisHashSlot("{}foo") != Rd::RedisHashSlot("foo"));
+
     let moved_kind, moved_slot, moved_host, moved_port, moved_ok = Rd::RedisParseRedirection(
         "MOVED 3999 127.0.0.1:6381", "seed.example",
     );

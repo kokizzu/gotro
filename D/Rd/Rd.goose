@@ -8,10 +8,12 @@ import S from "../../S";
 
 namespace Rd;
 
-const RedisDefaultHost:   u8[:] = "127.0.0.1";
-const RedisDefaultPort:   i64   = 6379;
-const RedisMaxReplyBytes: i64   = 67108864;
-const RedisMaxReplyItems: i64   = 1000000;
+const RedisDefaultHost:          u8[:] = "127.0.0.1";
+const RedisDefaultPort:          i64   = 6379;
+const RedisMaxReplyBytes:        i64   = 67108864;
+const RedisMaxReplyItems:        i64   = 1000000;
+const RedisMaxCachedConnections: i64   = 64;
+const RedisMaxNodeHostBytes:     i64   = 256;
 
 const RedisReplyInvalid:  u8  = 0;
 const RedisReplySimple:   u8  = 1;
@@ -23,17 +25,32 @@ const RedisRedirectMoved: u8  = 1;
 const RedisRedirectAsk:   u8  = 2;
 const RedisMaxRedirects:  i64 = 8;
 
+struct RedisNodeConnection {
+    port:      i64          = 0,
+    socket:    http::Socket = http::Socket { .. },
+    connected: bool         = false,
+    host:      u8[256]      = [0; 256],
+    host_len:  i64          = 0,
+}
+
 root struct RedisSession {
-    socket:     http::Socket,
-    host:       u8[>..] = [],
-    password:   u8[>..] = [],
-    prefix:     u8[>..] = [],
-    port:       i64     = RedisDefaultPort,
-    database:   i64     = 0,
-    timeout_ms: i64     = 5000,
-    connected:  bool    = false,
-    closed:     bool    = false,
-    last_error: u8[>..] = [],
+    socket:             http::Socket,
+    host:               u8[>..]                  = [],
+    password:           u8[>..]                  = [],
+    prefix:             u8[>..]                  = [],
+    port:               i64                      = RedisDefaultPort,
+    database:           i64                      = 0,
+    timeout_ms:         i64                      = 5000,
+    connected:          bool                     = false,
+    closed:             bool                     = false,
+    cluster_mode:       bool                     = false,
+    seed_host:          u8[>..]                  = [],
+    seed_port:          i64                      = RedisDefaultPort,
+    active_node:        i64                      = -1,
+    next_node_to_evict: i64                      = 0,
+    node_connections:   RedisNodeConnection[>..] = [],
+    slot_routes:        i64[>..]                 = [],
+    last_error:         u8[>..]                  = [],
 }
 
 struct RedisReply {
@@ -64,6 +81,25 @@ fn RedisCommandRequest(args: const u8[:][:]) -> u8[>..], bool {
         output.append("\r\n");
     }
     return output, true;
+}
+
+// RedisHashSlot applies Redis Cluster's CRC16 and first-nonempty hash-tag rules.
+fn RedisHashSlot(key: const u8[:]) -> i64 {
+    var hash_key = key;
+    let open = find(key, "{");
+    if open >= 0 {
+        let close_relative = find(key[open + 1..], "}");
+        if close_relative > 0 { hash_key = key[open + 1..open + 1 + close_relative]; }
+    }
+    var crc: i64 = 0;
+    for byte in hash_key {
+        crc = crc ^ ((byte as i64) << 8);
+        for _ in 8 {
+            if (crc & 0x8000) != 0 { crc = ((crc << 1) ^ 0x1021) & 0xffff; }
+            else { crc = (crc << 1) & 0xffff; }
+        }
+    }
+    return crc & 0x3fff;
 }
 
 fn RedisParseRedirection(error_text: const u8[:], fallback_host: const u8[:]) -> u8, i64, u8[>..], i64, bool {
@@ -103,17 +139,116 @@ fn RedisParseRedirection(error_text: const u8[:], fallback_host: const u8[:]) ->
         else { host.append(address[..colon]); }
         port_start = colon + 1;
     }
-    if host.len == 0 || find(host, " ") >= 0 || find(host, "/") >= 0 { return 0, -1, [], 0, false; }
+    if host.len == 0 || host.len > RedisMaxNodeHostBytes || find(host, " ") >= 0 || find(host, "/") >= 0 {
+        return 0, -1, [], 0, false;
+    }
     let port, port_ok = S::AsI(address[port_start..]);
     if !port_ok || port < 1 || port > 65535 { return 0, -1, [], 0, false; }
     return kind, slot, host, port, true;
 }
 
+fn redis_command_slot(session: RedisSession&, args: const u8[:][:]) -> i64 {
+    if !session.cluster_mode || args.len < 2 { return -1; }
+    // The public Redis helpers below are all single-key commands with key at args[1].
+    if args[0] != "GET" && args[0] != "SET" && args[0] != "DEL" && args[0] != "TTL"
+        && args[0] != "SETEX" && args[0] != "INCR" && args[0] != "DECR"
+        && args[0] != "LPUSH" && args[0] != "RPUSH" && args[0] != "LRANGE" {
+        return -1;
+    }
+    return RedisHashSlot(args[1]);
+}
+
+fn redis_find_node(session: RedisSession&, host: const u8[:], port: i64) -> i64 {
+    if host.len > RedisMaxNodeHostBytes { return -1; }
+    for index in session.node_connections.len {
+        if session.node_connections[index].port == port && session.node_connections[index].host_len == host.len {
+            var same_host = true;
+            for byte_index in host.len {
+                if session.node_connections[index].host[byte_index] != host[byte_index] { same_host = false; }
+            }
+            if same_host { return index; }
+        }
+    }
+    return -1;
+}
+
+fn redis_cache_node(session: RedisSession&, socket: http::Socket) -> i64 {
+    let existing = redis_find_node(session, session.host, session.port);
+    if existing >= 0 {
+        session.node_connections[existing].socket = socket;
+        session.node_connections[existing].connected = true;
+        return existing;
+    }
+
+    var connection = RedisNodeConnection { .. };
+    for byte_index in session.host.len { connection.host[byte_index] = session.host[byte_index]; }
+    connection.host_len = session.host.len;
+    connection.port = session.port;
+    connection.socket = socket;
+    connection.connected = true;
+    if session.node_connections.len < RedisMaxCachedConnections {
+        session.node_connections.push(connection);
+        return session.node_connections.len - 1;
+    }
+
+    let index = session.next_node_to_evict;
+    if session.node_connections[index].connected {
+        http::hangup(session.node_connections[index].socket);
+    }
+    session.slot_routes.clear();
+    session.node_connections[index].port = connection.port;
+    session.node_connections[index].socket = connection.socket;
+    session.node_connections[index].connected = connection.connected;
+    session.node_connections[index].host_len = connection.host_len;
+    for byte_index in connection.host_len { session.node_connections[index].host[byte_index] = connection.host[byte_index]; }
+    session.next_node_to_evict = (index + 1) % RedisMaxCachedConnections;
+    return index;
+}
+
 fn redis_set_endpoint(session: RedisSession&, host: const u8[:], port: i64) {
-    RedisDisconnect(session);
     session.host.clear();
     session.host.append(host);
     session.port = port;
+    let node = redis_find_node(session, host, port);
+    session.active_node = node;
+    if node >= 0 && session.node_connections[node].connected {
+        session.socket = session.node_connections[node].socket;
+        session.connected = true;
+    } else {
+        session.socket = http::Socket { .. };
+        session.connected = false;
+    }
+}
+
+fn redis_slot_route(session: RedisSession&, slot: i64) -> i64 {
+    for index in 0..(session.slot_routes.len / 2) {
+        if session.slot_routes[index * 2] == slot { return session.slot_routes[index * 2 + 1]; }
+    }
+    return -1;
+}
+
+fn redis_set_slot_route(session: RedisSession&, slot: i64, node: i64) {
+    for index in 0..(session.slot_routes.len / 2) {
+        if session.slot_routes[index * 2] == slot {
+            session.slot_routes[index * 2 + 1] = node;
+            return;
+        }
+    }
+    session.slot_routes.push(slot);
+    session.slot_routes.push(node);
+}
+
+fn redis_route_cluster_key(session: RedisSession&, slot: i64) {
+    if !session.cluster_mode || slot < 0 { return; }
+    let route = redis_slot_route(session, slot);
+    var host: u8[>..] = [];
+    var port = session.seed_port;
+    if route >= 0 && route < session.node_connections.len {
+        let node = session.node_connections[route];
+        host.append(node.host[..node.host_len]);
+        port = node.port;
+    } else { host.append(session.seed_host); }
+    redis_set_endpoint(session, host, port);
 }
 
 fn redis_restore_ask_endpoint(session: RedisSession&, host: const u8[:], port: i64) {
@@ -187,9 +322,35 @@ fn RedisReadReply(socket: http::Socket, timeout_ms: i64) -> RedisReply, http::Er
     return RedisReply { .. }, protocol_error("Redis reply type");
 }
 
-fn RedisDisconnect(session: RedisSession&) {
-    if session.connected { http::hangup(session.socket); }
+fn RedisCloseConnections(session: RedisSession&) {
+    for index in session.node_connections.len {
+        if session.node_connections[index].connected {
+            http::hangup(session.node_connections[index].socket);
+            session.node_connections[index].connected = false;
+        }
+    }
+    session.node_connections.clear();
+    session.socket = http::Socket { .. };
     session.connected = false;
+    session.active_node = -1;
+    session.next_node_to_evict = 0;
+    session.slot_routes.clear();
+}
+
+fn RedisDisconnect(session: RedisSession&) {
+    if session.connected {
+        if session.active_node >= 0 && session.active_node < session.node_connections.len {
+            if session.node_connections[session.active_node].connected {
+                http::hangup(session.node_connections[session.active_node].socket);
+                session.node_connections[session.active_node].connected = false;
+            }
+        } else {
+            http::hangup(session.socket);
+        }
+    }
+    session.socket = http::Socket { .. };
+    session.connected = false;
+    session.active_node = -1;
 }
 
 fn redis_send_command(session: RedisSession&, args: const u8[:][:]) -> RedisReply, http::Error {
@@ -217,9 +378,18 @@ fn expect_ok(reply: RedisReply&) -> bool {
 
 fn RedisEnsureConnected(session: RedisSession&) -> http::Error {
     if session.closed { return protocol_error("Redis session is closed"); }
-    if session.connected { return no_error(); }
+    if session.cluster_mode && session.database != 0 { return protocol_error("Redis Cluster database"); }
+    let existing = redis_find_node(session, session.host, session.port);
+    if existing >= 0 && session.node_connections[existing].connected {
+        session.active_node = existing;
+        session.socket = session.node_connections[existing].socket;
+        session.connected = true;
+        return no_error();
+    }
     let socket, connect_error = http::connect(session.host, session.port, session.timeout_ms);
     if connect_error.code != 0 { return connect_error; }
+    let node = redis_cache_node(session, socket);
+    session.active_node = node;
     session.socket = socket;
     session.connected = true;
     if session.password.len > 0 {
@@ -239,8 +409,9 @@ fn RedisEnsureConnected(session: RedisSession&) -> http::Error {
     return no_error();
 }
 
-fn RedisConnect(session: RedisSession&, host: const u8[:], port: i64, password: const u8[:], database: i64, prefix: const u8[:], timeout_ms: i64) -> http::Error {
-    RedisDisconnect(session);
+fn redis_connect(session: RedisSession&, host: const u8[:], port: i64, password: const u8[:], database: i64, prefix: const u8[:], timeout_ms: i64, cluster_mode: bool) -> http::Error {
+    if database < 0 || host.len > RedisMaxNodeHostBytes { return protocol_error("Redis connection options"); }
+    RedisCloseConnections(session);
     session.host.clear();
     session.password.clear();
     session.prefix.clear();
@@ -249,18 +420,36 @@ fn RedisConnect(session: RedisSession&, host: const u8[:], port: i64, password: 
     session.prefix.append(prefix);
     session.port = if port <= 0 { RedisDefaultPort } else { port };
     session.database = database;
+    session.seed_host.clear();
+    session.seed_host.append(session.host);
+    session.seed_port = session.port;
+    session.cluster_mode = cluster_mode;
     session.timeout_ms = if timeout_ms <= 0 { 5000 } else { timeout_ms };
     session.closed = false;
     session.last_error.clear();
     return RedisEnsureConnected(session);
 }
 
+fn RedisConnect(session: RedisSession&, host: const u8[:], port: i64, password: const u8[:], database: i64, prefix: const u8[:], timeout_ms: i64) -> http::Error {
+    return redis_connect(session, host, port, password, database, prefix, timeout_ms, false);
+}
+
+// Redis Cluster has only database zero. Reusing the standalone constructor's
+// SELECT behavior would otherwise open a session that cannot route correctly.
+fn RedisClusterConnect(session: RedisSession&, host: const u8[:], port: i64, password: const u8[:], database: i64, prefix: const u8[:], timeout_ms: i64) -> http::Error {
+    if database != 0 { return protocol_error("Redis Cluster database"); }
+    return redis_connect(session, host, port, password, 0, prefix, timeout_ms, true);
+}
+
 fn RedisCommand(session: RedisSession&, args: const u8[:][:]) -> RedisReply, http::Error {
+    let command_slot = redis_command_slot(session, args);
+    redis_route_cluster_key(session, command_slot);
     var ask_origin_host: u8[>..] = [];
     var ask_origin_port: i64     = 0;
     var restore_after_ask = false;
     var send_asking = false;
-    var redirects: i64 = 0;
+    var redirects:  i64 = 0;
+    var moved_slot: i64 = -1;
     while true {
         let connect_error = RedisEnsureConnected(session);
         if connect_error.code != 0 {
@@ -280,6 +469,7 @@ fn RedisCommand(session: RedisSession&, args: const u8[:][:]) -> RedisReply, htt
 
         let reply, command_error = redis_send_command(session, args);
         if command_error.code == 0 {
+            if moved_slot >= 0 && session.active_node >= 0 { redis_set_slot_route(session, moved_slot, session.active_node); }
             if restore_after_ask { redis_restore_ask_endpoint(session, ask_origin_host, ask_origin_port); }
             return reply, no_error();
         }
@@ -288,7 +478,7 @@ fn RedisCommand(session: RedisSession&, args: const u8[:][:]) -> RedisReply, htt
             return reply, command_error;
         }
 
-        let redirect_kind, _, redirect_host, redirect_port, redirect_ok =
+        let redirect_kind, redirect_slot, redirect_host, redirect_port, redirect_ok =
             RedisParseRedirection(session.last_error, session.host);
         if !redirect_ok || redirects >= RedisMaxRedirects {
             if restore_after_ask { redis_restore_ask_endpoint(session, ask_origin_host, ask_origin_port); }
@@ -298,10 +488,12 @@ fn RedisCommand(session: RedisSession&, args: const u8[:][:]) -> RedisReply, htt
         if redirect_kind == RedisRedirectMoved {
             restore_after_ask = false;
             send_asking = false;
+            moved_slot = if redirect_slot == command_slot { redirect_slot } else { -1 };
             redis_set_endpoint(session, redirect_host, redirect_port);
             continue;
         }
 
+        moved_slot = -1;
         if !restore_after_ask {
             ask_origin_host.clear();
             ask_origin_host.append(session.host);
@@ -368,11 +560,14 @@ fn redis_send_string_array_command(session: RedisSession&, args: const u8[:][:])
 }
 
 fn RedisCommandStringArray(session: RedisSession&, args: const u8[:][:]) -> A::StringList, http::Error {
+    let command_slot = redis_command_slot(session, args);
+    redis_route_cluster_key(session, command_slot);
     var ask_origin_host: u8[>..] = [];
     var ask_origin_port: i64     = 0;
     var restore_after_ask = false;
     var send_asking = false;
-    var redirects: i64 = 0;
+    var redirects:  i64 = 0;
+    var moved_slot: i64 = -1;
     while true {
         let connect_error = RedisEnsureConnected(session);
         if connect_error.code != 0 {
@@ -392,6 +587,7 @@ fn RedisCommandStringArray(session: RedisSession&, args: const u8[:][:]) -> A::S
 
         let items, command_error = redis_send_string_array_command(session, args);
         if command_error.code == 0 {
+            if moved_slot >= 0 && session.active_node >= 0 { redis_set_slot_route(session, moved_slot, session.active_node); }
             if restore_after_ask { redis_restore_ask_endpoint(session, ask_origin_host, ask_origin_port); }
             return items, no_error();
         }
@@ -400,7 +596,7 @@ fn RedisCommandStringArray(session: RedisSession&, args: const u8[:][:]) -> A::S
             return A::NewStringList(), command_error;
         }
 
-        let redirect_kind, _, redirect_host, redirect_port, redirect_ok =
+        let redirect_kind, redirect_slot, redirect_host, redirect_port, redirect_ok =
             RedisParseRedirection(session.last_error, session.host);
         if !redirect_ok || redirects >= RedisMaxRedirects {
             if restore_after_ask { redis_restore_ask_endpoint(session, ask_origin_host, ask_origin_port); }
@@ -410,10 +606,12 @@ fn RedisCommandStringArray(session: RedisSession&, args: const u8[:][:]) -> A::S
         if redirect_kind == RedisRedirectMoved {
             restore_after_ask = false;
             send_asking = false;
+            moved_slot = if redirect_slot == command_slot { redirect_slot } else { -1 };
             redis_set_endpoint(session, redirect_host, redirect_port);
             continue;
         }
 
+        moved_slot = -1;
         if !restore_after_ask {
             ask_origin_host.clear();
             ask_origin_host.append(session.host);
@@ -642,7 +840,7 @@ fn RedisLrange(session: RedisSession&, key: const u8[:], start: i64, stop: i64) 
 }
 
 fn RedisClose(session: RedisSession&) {
-    RedisDisconnect(session);
+    RedisCloseConnections(session);
     session.closed = true;
     session.host.clear();
     session.password.clear();
