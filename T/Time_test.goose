@@ -85,6 +85,7 @@ fn main() {
     assert(local_negative_one_human_ok && T::UnixToHumanStr(-1.5) == local_negative_one_human);
     assert(T::ToHumanStr(0) == "1-Jan-1970 00:00:00");
     assert(T::ToHumanStr(86400) == "2-Jan-1970 00:00:00");
+    assert(T::ToHumanStr(9 * 86400) == "10-Jan-1970 00:00:00");
     assert(T::ToDateTimeStr(-1) == "1969-12-31 23:59:59");
     assert(T::ToHhmmssStr(-1) == "235959");
 
@@ -240,7 +241,8 @@ fn main() {
     assert(T::UnixNanoAfter(1000000) > T::UnixNano());
     assert(T::IsoStr().len >= 19);
     assert(T::DateStr().len == 10 && T::DateTimeStr().len == 19);
-    assert(T::HumanStr().len == 19 && T::HhmmssStr().len == 6);
+    let human_length = T::HumanStr().len;
+    assert(human_length >= 19 && human_length <= 20 && T::HhmmssStr().len == 6);
     assert(T::DateHhStr().len == 11 && T::DateHhMmStr().len == 13);
     assert(T::DayInt() >= 1 && T::DayInt() <= 31);
     assert(T::MonthInt() >= 1 && T::MonthInt() <= 12);
