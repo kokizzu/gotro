@@ -1102,7 +1102,7 @@ async function runClickHouseIntegration() {
     }
     return offsets;
   };
-  const dataBlock = (ids, names, deltas, wide, active, rates, fixed, dates, dates32, times, times64, nullableFlags, nullableValues, amount32, amount64, decimalFlags, decimalValues, amount128, amount256, nullable128Flags, nullable128Values, nullableDateFlags, nullableDates, int32Arrays, stringArrays, uint64Arrays, boolArrays, fixedStringArrays, intMaps, nullableStringMaps, float32Arrays, nullableFloat64Arrays, float32Maps, nullableFloat64Maps, decimal32Arrays, nullableDecimal256Maps, integerStringMaps, unsignedStringMaps, nestedArrays = ids.map(() => []), dateArrays = ids.map(() => []), nullableDate32Arrays = ids.map(() => []), utcDateTimeArrays = ids.map(() => []), nullableUtcDateTime64Arrays = ids.map(() => []), deepNestedArrays = ids.map(() => []), uuidValues = ids.map((id) => Number(id) === 42 ? uuidA : uuidB), uuidArrays = ids.map((id) => Number(id) === 42 ? [uuidA, null, uuidB] : []), uuidMaps = ids.map((id) => Number(id) === 42 ? [[uuidA, uuidB], [uuidB, null]] : []), fourDeepNestedArrays = ids.map((id) => Number(id) === 42 ? [[[[1, null], []], [[-3, 4]]], [[[5]]]] : []), fiveDeepNestedArrays = ids.map((id) => Number(id) === 42 ? [[[[[1, null], []]], [[[-3, 4]]]], [[[[5]]]]] : []), arrayValueMaps = ids.map((id) => Number(id) === 42 ? [['numbers', [1, null]], ['empty', []], ['nil', null], ['tail', [-3, 4]]] : []), tupleValueMaps = ids.map((id) => Number(id) === 42 ? [['first', [-7, null]], ['nil', null], ['last', [4, 'four']]] : []), nestedMapValueMaps = ids.map((id) => Number(id) === 42 ? [['inner', [[1, 'one'], [-2, null]]], ['empty', []]] : []), nestedComplexTupleMaps = ids.map((id) => Number(id) === 42 ? [['one', 1], ['nil', null]] : []), ipv4Arrays = ids.map((id) => Number(id) === 42 ? ['192.0.2.1', '198.51.100.7'] : []), ipv6Arrays = ids.map((id) => Number(id) === 42 ? ['2001:0db8:0000:0000:0000:0000:0000:0001'] : []), ipv4Maps = ids.map((id) => Number(id) === 42 ? [['loopback-test', '127.0.0.1']] : []), ipv6Maps = ids.map((id) => Number(id) === 42 ? [['documentation', '2001:0db8:0000:0000:0000:0000:0000:0002']] : [])) => [
+  const dataBlock = (ids, names, deltas, wide, active, rates, fixed, dates, dates32, times, times64, nullableFlags, nullableValues, amount32, amount64, decimalFlags, decimalValues, amount128, amount256, nullable128Flags, nullable128Values, nullableDateFlags, nullableDates, int32Arrays, stringArrays, uint64Arrays, boolArrays, fixedStringArrays, intMaps, nullableStringMaps, float32Arrays, nullableFloat64Arrays, float32Maps, nullableFloat64Maps, decimal32Arrays, nullableDecimal256Maps, integerStringMaps, unsignedStringMaps, nestedArrays = ids.map(() => []), dateArrays = ids.map(() => []), nullableDate32Arrays = ids.map(() => []), utcDateTimeArrays = ids.map(() => []), nullableUtcDateTime64Arrays = ids.map(() => []), deepNestedArrays = ids.map(() => []), uuidValues = ids.map((id) => Number(id) === 42 ? uuidA : uuidB), uuidArrays = ids.map((id) => Number(id) === 42 ? [uuidA, null, uuidB] : []), uuidMaps = ids.map((id) => Number(id) === 42 ? [[uuidA, uuidB], [uuidB, null]] : []), fourDeepNestedArrays = ids.map((id) => Number(id) === 42 ? [[[[1, null], []], [[-3, 4]]], [[[5]]]] : []), fiveDeepNestedArrays = ids.map((id) => Number(id) === 42 ? [[[[[1, null], []]], [[[-3, 4]]]], [[[[5]]]]] : []), arrayValueMaps = ids.map((id) => Number(id) === 42 ? [['numbers', [1, null]], ['empty', []], ['nil', null], ['tail', [-3, 4]]] : []), tupleValueMaps = ids.map((id) => Number(id) === 42 ? [['first', [-7, null, [[9]]]], ['nil', null], ['last', [4, 'four', [[5]]]]] : []), nestedMapValueMaps = ids.map((id) => Number(id) === 42 ? [['inner', [[1, 'one'], [-2, null]]], ['empty', []]] : []), nestedComplexTupleMaps = ids.map((id) => Number(id) === 42 ? [['one', 1], ['nil', null]] : []), ipv4Arrays = ids.map((id) => Number(id) === 42 ? ['192.0.2.1', '198.51.100.7'] : []), ipv6Arrays = ids.map((id) => Number(id) === 42 ? ['2001:0db8:0000:0000:0000:0000:0000:0001'] : []), ipv4Maps = ids.map((id) => Number(id) === 42 ? [['loopback-test', '127.0.0.1']] : []), ipv6Maps = ids.map((id) => Number(id) === 42 ? [['documentation', '2001:0db8:0000:0000:0000:0000:0000:0002']] : [])) => [
     1, // Data packet
     0, // empty table name
     1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, // block info
@@ -1278,13 +1278,14 @@ async function runClickHouseIntegration() {
     ...arrayOffsets(arrayValueMaps.flatMap((values) => values.map(([, items]) => items ?? []))),
     ...arrayValueMaps.flatMap((values) => values.flatMap(([, items]) => (items ?? []).map((value) => value === null ? 1 : 0))),
     ...arrayValueMaps.flatMap((values) => values.flatMap(([, items]) => (items ?? []).flatMap((value) => int32LE(value ?? 0)))),
-    ...chString('tuple_values_by_key'), ...chString('Map(String, Nullable(Tuple(Int32, Nullable(String))))'), 0,
+    ...chString('tuple_values_by_key'), ...chString('Map(String, Nullable(Tuple(Int32, Nullable(String), Tuple(Tuple(UInt8)))))'), 0,
     ...arrayOffsets(tupleValueMaps),
     ...tupleValueMaps.flatMap((values) => values.flatMap(([key]) => chString(key))),
     ...tupleValueMaps.flatMap((values) => values.map(([, tuple]) => tuple === null ? 1 : 0)),
     ...tupleValueMaps.flatMap((values) => values.flatMap(([, tuple]) => int32LE(tuple?.[0] ?? 0))),
     ...tupleValueMaps.flatMap((values) => values.map(([, tuple]) => tuple === null || tuple[1] === null ? 1 : 0)),
     ...tupleValueMaps.flatMap((values) => values.flatMap(([, tuple]) => chString(tuple?.[1] ?? ''))),
+    ...tupleValueMaps.flatMap((values) => values.flatMap(([, tuple]) => tuple?.[2]?.[0]?.[0] ?? 0)),
     ...chString('nested_map_values_by_key'), ...chString('Map(String, Map(Int32, Nullable(String)))'), 0,
     ...arrayOffsets(nestedMapValueMaps),
     ...nestedMapValueMaps.flatMap((values) => values.flatMap(([key]) => chString(key))),
@@ -1300,10 +1301,12 @@ async function runClickHouseIntegration() {
     ...arrayOffsets(ids.flatMap((id) => Number(id) === 42 ? [[1, -2], [], []] : [])),
     ...ids.flatMap((id) => Number(id) === 42 ? [...int32LE(1), ...int32LE(-2)] : []),
     ...chString('nested_components'),
-    ...chString('Tuple(id Int32, nested Tuple(label String, score Int8), flags Map(String, Nullable(UInt8)))'), 0,
+    ...chString('Tuple(id Int32, nested Tuple(label String, score Int8, deeper Tuple(root Tuple(leaf Nullable(UInt8)))), flags Map(String, Nullable(UInt8)))'), 0,
     ...ids.flatMap((id) => int32LE(Number(id) === 42 ? -3 : 7)),
     ...ids.flatMap((id) => chString(Number(id) === 42 ? 'inner' : 'last')),
     ...ids.flatMap((id) => signedLE(Number(id) === 42 ? 9 : -2, 1)),
+    ...ids.map((id) => Number(id) === 42 ? 0 : 1),
+    ...ids.map((id) => Number(id) === 42 ? 3 : 0),
     ...arrayOffsets(nestedComplexTupleMaps),
     ...nestedComplexTupleMaps.flatMap((values) => values.flatMap(([key]) => chString(key))),
     ...nestedComplexTupleMaps.flatMap((values) => values.map(([, value]) => value === null ? 1 : 0)),
