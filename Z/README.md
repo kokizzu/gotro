@@ -108,20 +108,21 @@ BenchmarkRenderGoTemplate-32       1736002   678.9 ns/op
 
 ### File auto-refresh comparison
 
-On a Ryzen 9 5950X (Linux amd64), a fresh run on 2026-12-09 of the matched
-32-placeholder benchmark measured these five-run medians:
+On a Ryzen 9 5950X (Linux amd64), `make benchmark-z-template` measured these
+five-run medians for the same 32-placeholder file and output:
 
 | Implementation | File, refresh off | File, auto-refresh on |
 | --- | ---: | ---: |
-| Go | 11.0 µs/render | 15.1 µs/render |
-| Goose JIT | 6.8 µs/render | 8.6 µs/render |
+| Go | 3.602 µs/render | 5.653 µs/render |
+| Goose JIT | 3.842 µs/render | 4.917 µs/render |
 
 Auto-refresh checks the file modification time on each render and reads and
 reparses the file only when that time changes. These runs left the file
 unchanged, so they measure the modification-time check without a file reload.
-The measured auto-refresh path was about 1.4× the no-refresh path in Go and 1.3×
-in Goose JIT. On this run Goose JIT was faster than Go in both file modes. The
-Goose result is for JIT; this target does not measure compiled Goose.
+The measured auto-refresh path was about 1.57× the no-refresh path in Go and
+1.28× in Goose JIT. On this run Goose JIT was faster than Go in auto-refresh
+mode, while Go was slightly faster with refresh disabled. The Goose result is
+for JIT; this target does not measure compiled Goose.
 
 ## Performance Optimization Tips
 
