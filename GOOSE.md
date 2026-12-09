@@ -318,11 +318,12 @@ merge in source order without copying self-relative parser nodes. Key lookup
 scans the buffer and is intended for small filter maps. Returned string views
 borrow the buffer; keep the map unchanged while using them. `StringArrayMapReset`
 resets the buffer, while `StringArrayMapClear` clears it immediately.
-Signed narrow integer maps enforce their declared range. Unsigned maps,
-float32 maps, non-string keys, and other composite or dynamic values remain
-unsupported. Map
-binding is JSON-only: Fiber's default schema decoder does not support maps in
-query or form values either.
+Signed and unsigned integer maps enforce the supported range; float32 maps
+reject values outside Float32's finite range. Unsigned JSON map values above
+`i64` should be encoded as strings because the request parser cannot preserve
+their exact integer tokens. Non-string keys and other composite or dynamic
+values remain unsupported. Map binding is JSON-only: Fiber's default schema
+decoder does not support maps in query or form values either.
 Nested model types can contain one resizable collection path, emitted last;
 model arrays require fixed-size element types. Multiple resizable paths,
 unsupported collection types, and custom Go types fail generation with route
@@ -485,8 +486,9 @@ They validate every value before constructing the result, decode escaped keys,
 and use the same caller-owned arena for returned key slices. `JsonAsStrUIntMap`
 reads unsigned integer tokens directly from the source to preserve the full
 `u64` range; the generic JSON tree still represents integers above `i64` as
-`f64`. W2's generated JSON binders do not support unsigned maps, so encode those
-identifiers as strings when binding through W2.
+`f64`. W2's typed unsigned map binders enforce the destination width but cannot
+recover unsigned integer tokens above `i64` from the request parser, so encode
+larger identifiers as strings when binding through W2.
 
 `S::MsgpAsStrIntMap`, `MsgpAsStrUIntMap`, `MsgpAsStrFloatMap`, and
 `MsgpAsStrBoolMap` decode strict string-keyed maps with those primitive values.
