@@ -1,0 +1,60 @@
+import std;
+import A from "../../A";
+import binary;
+import base64;
+import dictionary;
+import hash from "github.com/kaitk/goose-hash@v0.0.4";
+import http from "github.com/kaitk/goose-http@v0.5.10";
+import http.socket;
+import json;
+import M from "../../M";
+import os;
+import Rd from "../Rd";
+import S from "../../S";
+
+fn redis_cluster_test_port(name: const u8[:]) -> i64 {
+    var text: u8[>..] = [];
+    assert(env(name, text));
+    var port: i64 = 0;
+    for byte in text {
+        assert(byte >= '0' && byte <= '9');
+        port = port * 10 + (byte - '0');
+    }
+    assert(port > 0 && port < 65536);
+    return port;
+}
+
+fn main() {
+    let seed_port = redis_cluster_test_port("GOTRO_REDIS_CLUSTER_SEED_PORT");
+    var session = Rd::RedisSession { .. };
+    let connect_error = Rd::RedisConnect(session, "127.0.0.1", seed_port, "", 0, "", 1000);
+    assert(connect_error.code == 0 && session.connected);
+
+    let moved_value, moved_error = Rd::RedisGetStr(session, "moved");
+    assert(moved_error.code == 0 && moved_value == "moved-ok");
+    let moved_again, moved_again_error = Rd::RedisGetStr(session, "after-moved");
+    assert(moved_again_error.code == 0 && moved_again == "moved-node");
+
+    let ask_value, ask_error = Rd::RedisGetStr(session, "ask");
+    assert(ask_error.code == 0 && ask_value == "ask-ok");
+    let after_ask, after_ask_error = Rd::RedisGetStr(session, "after-ask");
+    assert(after_ask_error.code == 0 && after_ask == "moved-node");
+
+    let moved_list, moved_list_error = Rd::RedisLrange(session, "array-moved", 0, -1);
+    assert(moved_list_error.code == 0 && A::StringListLen(moved_list) == 2);
+    assert(A::StringListAt(moved_list, 0) == "one" && A::StringListAt(moved_list, 1) == "two");
+    let array_node_value, array_node_error = Rd::RedisGetStr(session, "after-array-moved");
+    assert(array_node_error.code == 0 && array_node_value == "array-node");
+
+    let asked_list, asked_list_error = Rd::RedisLrange(session, "array-ask", 0, -1);
+    assert(asked_list_error.code == 0 && A::StringListLen(asked_list) == 2);
+    assert(A::StringListAt(asked_list, 0) == "ask-one" && A::StringListAt(asked_list, 1) == "ask-two");
+    let restored_array_node, restored_array_error = Rd::RedisGetStr(session, "after-array-ask");
+    assert(restored_array_error.code == 0 && restored_array_node == "array-node");
+
+    let _, loop_error = Rd::RedisGetStr(session, "redirect-loop");
+    assert(loop_error.call == "Redis server" && starts_with(session.last_error, "MOVED "));
+
+    Rd::RedisClose(session);
+    print("Gotro Goose Redis Cluster redirect integration test: ok");
+}

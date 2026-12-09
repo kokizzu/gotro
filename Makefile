@@ -1,4 +1,4 @@
-.PHONY: verify-tarantool-stack verify-core verify-goose-port verify-dependency-security status-changed-files commit-push pullpush goose-version goose-fetch goose-check goose-test goose-test-file goose-test-integration goose-test-w2-http goose-test-clickhouse-native-integration goose-test-postgres-integration goose-format goose-format-check goose-repo-state goose-fetch-primary goose-publish-check goose-stage goose-review goose-commit goose-push generate-goose-unicode-case benchmark-z-go benchmark-z-goose benchmark-z-template
+.PHONY: verify-tarantool-stack verify-core verify-goose-port verify-dependency-security status-changed-files commit-push pullpush goose-version goose-fetch goose-check goose-test goose-test-file goose-test-integration goose-test-w2-http goose-test-clickhouse-native-integration goose-test-postgres-integration goose-test-redis-cluster goose-format goose-format-check goose-repo-state goose-fetch-primary goose-publish-check goose-stage goose-review goose-commit goose-push generate-goose-unicode-case benchmark-z-go benchmark-z-goose benchmark-z-template
 .NOTPARALLEL: benchmark-z-template
 
 verify-tarantool-stack:
@@ -49,6 +49,9 @@ goose-test-clickhouse-native-integration: goose-fetch
 
 goose-test-postgres-integration: goose-fetch
 	node scripts/goose.mjs test-postgres-integration
+
+goose-test-redis-cluster: goose-fetch
+	node scripts/goose.mjs test-redis-cluster
 
 goose-format:
 	node scripts/goose.mjs format

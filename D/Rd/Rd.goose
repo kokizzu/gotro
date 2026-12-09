@@ -13,12 +13,15 @@ const RedisDefaultPort:   i64   = 6379;
 const RedisMaxReplyBytes: i64   = 67108864;
 const RedisMaxReplyItems: i64   = 1000000;
 
-const RedisReplyInvalid: u8 = 0;
-const RedisReplySimple:  u8 = 1;
-const RedisReplyBulk:    u8 = 2;
-const RedisReplyInteger: u8 = 3;
-const RedisReplyNil:     u8 = 5;
-const RedisReplyError:   u8 = 6;
+const RedisReplyInvalid:  u8  = 0;
+const RedisReplySimple:   u8  = 1;
+const RedisReplyBulk:     u8  = 2;
+const RedisReplyInteger:  u8  = 3;
+const RedisReplyNil:      u8  = 5;
+const RedisReplyError:    u8  = 6;
+const RedisRedirectMoved: u8  = 1;
+const RedisRedirectAsk:   u8  = 2;
+const RedisMaxRedirects:  i64 = 8;
 
 root struct RedisSession {
     socket:     http::Socket,
@@ -61,6 +64,60 @@ fn RedisCommandRequest(args: const u8[:][:]) -> u8[>..], bool {
         output.append("\r\n");
     }
     return output, true;
+}
+
+fn RedisParseRedirection(error_text: const u8[:], fallback_host: const u8[:]) -> u8, i64, u8[>..], i64, bool {
+    let command_end = find(error_text, " ");
+    if command_end <= 0 { return 0, -1, [], 0, false; }
+    let kind = if error_text[..command_end] == "MOVED" { RedisRedirectMoved }
+        else if error_text[..command_end] == "ASK" { RedisRedirectAsk }
+        else { return 0, -1, [], 0, false; };
+
+    let slot_start = command_end + 1;
+    let slot_end_relative = find(error_text[slot_start..], " ");
+    if slot_end_relative <= 0 { return 0, -1, [], 0, false; }
+    let slot_end = slot_start + slot_end_relative;
+    let slot, slot_ok = S::AsI(error_text[slot_start..slot_end]);
+    if !slot_ok || slot < 0 || slot >= 16384 { return 0, -1, [], 0, false; }
+
+    let address_start = slot_end + 1;
+    if address_start >= error_text.len { return 0, -1, [], 0, false; }
+    let address = error_text[address_start..];
+    if find(address, " ") >= 0 || find(address, "\t") >= 0 { return 0, -1, [], 0, false; }
+
+    var host: u8[>..] = [];
+    var port_start = 0;
+    if address[0] == '[' {
+        let closing = find(address, "]");
+        if closing <= 1 || closing + 2 >= address.len || address[closing + 1] != ':' {
+            return 0, -1, [], 0, false;
+        }
+        host.append(address[1..closing]);
+        port_start = closing + 2;
+    } else {
+        let colon = find(address, ":");
+        if colon < 0 || colon + 1 >= address.len || find(address[colon + 1..], ":") >= 0 {
+            return 0, -1, [], 0, false;
+        }
+        if colon == 0 { host.append(fallback_host); }
+        else { host.append(address[..colon]); }
+        port_start = colon + 1;
+    }
+    if host.len == 0 || find(host, " ") >= 0 || find(host, "/") >= 0 { return 0, -1, [], 0, false; }
+    let port, port_ok = S::AsI(address[port_start..]);
+    if !port_ok || port < 1 || port > 65535 { return 0, -1, [], 0, false; }
+    return kind, slot, host, port, true;
+}
+
+fn redis_set_endpoint(session: RedisSession&, host: const u8[:], port: i64) {
+    RedisDisconnect(session);
+    session.host.clear();
+    session.host.append(host);
+    session.port = port;
+}
+
+fn redis_restore_ask_endpoint(session: RedisSession&, host: const u8[:], port: i64) {
+    redis_set_endpoint(session, host, port);
 }
 
 fn read_exact(socket: http::Socket, length: i64, timeout_ms: i64) -> u8[>..], i64 {
@@ -199,9 +256,62 @@ fn RedisConnect(session: RedisSession&, host: const u8[:], port: i64, password: 
 }
 
 fn RedisCommand(session: RedisSession&, args: const u8[:][:]) -> RedisReply, http::Error {
-    let connect_error = RedisEnsureConnected(session);
-    if connect_error.code != 0 { return RedisReply { .. }, connect_error; }
-    return redis_send_command(session, args);
+    var ask_origin_host: u8[>..] = [];
+    var ask_origin_port: i64     = 0;
+    var restore_after_ask = false;
+    var send_asking = false;
+    var redirects: i64 = 0;
+    while true {
+        let connect_error = RedisEnsureConnected(session);
+        if connect_error.code != 0 {
+            if restore_after_ask { redis_restore_ask_endpoint(session, ask_origin_host, ask_origin_port); }
+            return RedisReply { .. }, connect_error;
+        }
+        if send_asking {
+            var asking_args: const u8[:][>..] = ["ASKING"];
+            let asking_reply, asking_error = redis_send_command(session, asking_args);
+            if asking_error.code != 0 || !expect_ok(asking_reply) {
+                if restore_after_ask { redis_restore_ask_endpoint(session, ask_origin_host, ask_origin_port); }
+                if asking_error.code != 0 { return RedisReply { .. }, asking_error; }
+                return RedisReply { .. }, protocol_error("Redis ASKING response");
+            }
+            send_asking = false;
+        }
+
+        let reply, command_error = redis_send_command(session, args);
+        if command_error.code == 0 {
+            if restore_after_ask { redis_restore_ask_endpoint(session, ask_origin_host, ask_origin_port); }
+            return reply, no_error();
+        }
+        if command_error.call != "Redis server" {
+            if restore_after_ask { redis_restore_ask_endpoint(session, ask_origin_host, ask_origin_port); }
+            return reply, command_error;
+        }
+
+        let redirect_kind, _, redirect_host, redirect_port, redirect_ok =
+            RedisParseRedirection(session.last_error, session.host);
+        if !redirect_ok || redirects >= RedisMaxRedirects {
+            if restore_after_ask { redis_restore_ask_endpoint(session, ask_origin_host, ask_origin_port); }
+            return reply, command_error;
+        }
+        redirects++;
+        if redirect_kind == RedisRedirectMoved {
+            restore_after_ask = false;
+            send_asking = false;
+            redis_set_endpoint(session, redirect_host, redirect_port);
+            continue;
+        }
+
+        if !restore_after_ask {
+            ask_origin_host.clear();
+            ask_origin_host.append(session.host);
+            ask_origin_port = session.port;
+            restore_after_ask = true;
+        }
+        redis_set_endpoint(session, redirect_host, redirect_port);
+        send_asking = true;
+    }
+    return RedisReply { .. }, protocol_error("Redis redirect loop");
 }
 
 fn RedisReadStringArray(session: RedisSession&) -> A::StringList, http::Error {
@@ -235,7 +345,7 @@ fn RedisReadStringArray(session: RedisSession&) -> A::StringList, http::Error {
     return items, no_error();
 }
 
-fn RedisCommandStringArray(session: RedisSession&, args: const u8[:][:]) -> A::StringList, http::Error {
+fn redis_send_string_array_command(session: RedisSession&, args: const u8[:][:]) -> A::StringList, http::Error {
     let connect_error = RedisEnsureConnected(session);
     if connect_error.code != 0 { return A::NewStringList(), connect_error; }
     let request, valid = RedisCommandRequest(args);
@@ -255,6 +365,65 @@ fn RedisCommandStringArray(session: RedisSession&, args: const u8[:][:]) -> A::S
     }
     session.last_error.clear();
     return items, no_error();
+}
+
+fn RedisCommandStringArray(session: RedisSession&, args: const u8[:][:]) -> A::StringList, http::Error {
+    var ask_origin_host: u8[>..] = [];
+    var ask_origin_port: i64     = 0;
+    var restore_after_ask = false;
+    var send_asking = false;
+    var redirects: i64 = 0;
+    while true {
+        let connect_error = RedisEnsureConnected(session);
+        if connect_error.code != 0 {
+            if restore_after_ask { redis_restore_ask_endpoint(session, ask_origin_host, ask_origin_port); }
+            return A::NewStringList(), connect_error;
+        }
+        if send_asking {
+            var asking_args: const u8[:][>..] = ["ASKING"];
+            let asking_reply, asking_error = redis_send_command(session, asking_args);
+            if asking_error.code != 0 || !expect_ok(asking_reply) {
+                if restore_after_ask { redis_restore_ask_endpoint(session, ask_origin_host, ask_origin_port); }
+                if asking_error.code != 0 { return A::NewStringList(), asking_error; }
+                return A::NewStringList(), protocol_error("Redis ASKING response");
+            }
+            send_asking = false;
+        }
+
+        let items, command_error = redis_send_string_array_command(session, args);
+        if command_error.code == 0 {
+            if restore_after_ask { redis_restore_ask_endpoint(session, ask_origin_host, ask_origin_port); }
+            return items, no_error();
+        }
+        if command_error.call != "Redis server" {
+            if restore_after_ask { redis_restore_ask_endpoint(session, ask_origin_host, ask_origin_port); }
+            return A::NewStringList(), command_error;
+        }
+
+        let redirect_kind, _, redirect_host, redirect_port, redirect_ok =
+            RedisParseRedirection(session.last_error, session.host);
+        if !redirect_ok || redirects >= RedisMaxRedirects {
+            if restore_after_ask { redis_restore_ask_endpoint(session, ask_origin_host, ask_origin_port); }
+            return A::NewStringList(), command_error;
+        }
+        redirects++;
+        if redirect_kind == RedisRedirectMoved {
+            restore_after_ask = false;
+            send_asking = false;
+            redis_set_endpoint(session, redirect_host, redirect_port);
+            continue;
+        }
+
+        if !restore_after_ask {
+            ask_origin_host.clear();
+            ask_origin_host.append(session.host);
+            ask_origin_port = session.port;
+            restore_after_ask = true;
+        }
+        redis_set_endpoint(session, redirect_host, redirect_port);
+        send_asking = true;
+    }
+    return A::NewStringList(), protocol_error("Redis redirect loop");
 }
 
 fn RedisKey(session: RedisSession&, key: const u8[:]) -> u8[>..] {

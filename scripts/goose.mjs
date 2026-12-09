@@ -800,6 +800,123 @@ async function runRedisIntegration() {
   }
 }
 
+async function runRedisClusterIntegration() {
+  const peers = new Map();
+  const endpoint = (name) => `127.0.0.1:${peers.get(name).server.address().port}`;
+  const bulk = (value) => {
+    const bytes = Buffer.from(value);
+    return Buffer.concat([Buffer.from(`$${bytes.length}\r\n`), bytes, Buffer.from('\r\n')]);
+  };
+  const array = (...values) => Buffer.concat([
+    Buffer.from(`*${values.length}\r\n`),
+    ...values.map((value) => bulk(value)),
+  ]);
+  const peer = (name, respond) => {
+    const state = { name, requests: [], sockets: new Set(), error: null, server: null };
+    state.server = net.createServer((socket) => {
+      const connection = { asking: false };
+      state.sockets.add(socket);
+      socket.once('close', () => state.sockets.delete(socket));
+      socket.on('error', (error) => {
+        if (error.code !== 'ECONNRESET' && error.code !== 'EPIPE') state.error = error;
+      });
+      let pending = Buffer.alloc(0);
+      socket.on('data', (chunk) => {
+        pending = Buffer.concat([pending, chunk]);
+        try {
+          while (pending.length > 0) {
+            const parsed = parseRedisCommand(pending);
+            if (parsed === null) return;
+            const args = parsed.args.map((value) => value.toString('utf8'));
+            state.requests.push(args);
+            pending = pending.subarray(parsed.length);
+            socket.write(respond(args, connection));
+          }
+        } catch (error) {
+          state.error = error;
+          socket.destroy();
+        }
+      });
+    });
+    peers.set(name, state);
+    return state;
+  };
+
+  peer('seed', (args) => {
+    if (args[0] !== 'GET') throw new Error(`Redis seed received unexpected command ${args[0]}`);
+    if (args[1] === 'moved') return `-MOVED 3999 ${endpoint('target')}\r\n`;
+    if (args[1] === 'redirect-loop') return `-MOVED 3999 ${endpoint('array')}\r\n`;
+    throw new Error(`Redis seed received unexpected key ${args[1]}`);
+  });
+  peer('target', (args) => {
+    if (args[0] === 'GET' && args[1] === 'moved') return bulk('moved-ok');
+    if (args[0] === 'GET' && args[1] === 'after-moved') return bulk('moved-node');
+    if (args[0] === 'GET' && args[1] === 'ask') return `-ASK 3999 ${endpoint('ask')}\r\n`;
+    if (args[0] === 'GET' && args[1] === 'after-ask') return bulk('moved-node');
+    if (args[0] === 'LRANGE' && args[1] === 'array-moved') return `-MOVED 100 ${endpoint('array')}\r\n`;
+    throw new Error(`Redis target received unexpected command ${args.join(' ')}`);
+  });
+  peer('ask', (args, connection) => {
+    if (args[0] === 'ASKING' && args.length === 1 && !connection.asking) {
+      connection.asking = true;
+      return '+OK\r\n';
+    }
+    if (!connection.asking) throw new Error('Redis ASK target command was not preceded by ASKING');
+    connection.asking = false;
+    if (args[0] === 'GET' && args[1] === 'ask') return bulk('ask-ok');
+    if (args[0] === 'LRANGE' && args[1] === 'array-ask') return array('ask-one', 'ask-two');
+    throw new Error(`Redis ASK target received unexpected command ${args.join(' ')}`);
+  });
+  peer('array', (args) => {
+    if (args[0] === 'LRANGE' && args[1] === 'array-moved') return array('one', 'two');
+    if (args[0] === 'GET' && args[1] === 'after-array-moved') return bulk('array-node');
+    if (args[0] === 'LRANGE' && args[1] === 'array-ask') return `-ASK 100 ${endpoint('ask')}\r\n`;
+    if (args[0] === 'GET' && args[1] === 'after-array-ask') return bulk('array-node');
+    if (args[0] === 'GET' && args[1] === 'redirect-loop') return `-MOVED 3999 ${endpoint('seed')}\r\n`;
+    throw new Error(`Redis array node received unexpected command ${args.join(' ')}`);
+  });
+
+  await Promise.all([...peers.values()].map((state) => new Promise((resolve, reject) => {
+    state.server.once('error', reject);
+    state.server.listen(0, '127.0.0.1', resolve);
+  })));
+  const seedPort = peers.get('seed').server.address().port;
+  const file = 'D/Rd/Redis_cluster_integration.goose';
+  console.log(`Goose integration run: ${file}`);
+  let status = 1;
+  try {
+    const child = spawn(goose, ['run', file], {
+      cwd: root,
+      env: { ...process.env, GOTRO_REDIS_CLUSTER_SEED_PORT: String(seedPort) },
+      stdio: 'inherit',
+    });
+    status = await new Promise((resolve, reject) => {
+      child.once('error', reject);
+      child.once('close', (code) => resolve(code ?? 1));
+    });
+  } finally {
+    for (const state of peers.values()) {
+      for (const socket of state.sockets) socket.destroy();
+    }
+    await Promise.all([...peers.values()].map((state) => new Promise((resolve) => state.server.close(resolve))));
+  }
+  const failedPeer = [...peers.values()].find((state) => state.error !== null);
+  const askingCommands = peers.get('ask').requests.map((args) => args.join(' '));
+  const loopCommands = [...peers.values()]
+    .flatMap((state) => state.requests)
+    .filter((args) => args[0] === 'GET' && args[1] === 'redirect-loop');
+  const routeLogsValid = JSON.stringify(askingCommands) === JSON.stringify([
+    'ASKING', 'GET ask', 'ASKING', 'LRANGE array-ask 0 -1',
+  ]) && loopCommands.length === 9;
+  if (status !== 0 || failedPeer || !routeLogsValid) {
+    if (failedPeer) console.error(`Unexpected Redis ${failedPeer.name} peer error: ${failedPeer.error.message}`);
+    if (!routeLogsValid) {
+      console.error(`Redis redirect test logs differ: ASKING=${JSON.stringify(askingCommands)} loopRequests=${loopCommands.length}`);
+    }
+    process.exitCode = status || 1;
+  }
+}
+
 async function runRqliteIntegration() {
   const username = 'tester';
   const password = 'p@ss';
@@ -3187,6 +3304,8 @@ if (operation === 'version') {
   if ((process.exitCode ?? 0) !== 0) process.exit(process.exitCode);
   await runRedisIntegration();
   if ((process.exitCode ?? 0) !== 0) process.exit(process.exitCode);
+  await runRedisClusterIntegration();
+  if ((process.exitCode ?? 0) !== 0) process.exit(process.exitCode);
   await runRqliteIntegration();
   if ((process.exitCode ?? 0) !== 0) process.exit(process.exitCode);
   await runClickHouseIntegration();
@@ -3204,6 +3323,8 @@ if (operation === 'version') {
   runGooseCryptoInteroperability();
 } else if (operation === 'test-postgres-integration') {
   await runPostgresIntegration();
+} else if (operation === 'test-redis-cluster') {
+  await runRedisClusterIntegration();
 } else {
-  throw new Error('Usage: make goose-version | goose-fetch | goose-check | goose-test | goose-test-integration | goose-test-w2-http | goose-test-postgres-integration | goose-format | goose-format-check | benchmark-z-template');
+  throw new Error('Usage: make goose-version | goose-fetch | goose-check | goose-test | goose-test-integration | goose-test-w2-http | goose-test-postgres-integration | goose-test-redis-cluster | goose-format | goose-format-check | benchmark-z-template');
 }

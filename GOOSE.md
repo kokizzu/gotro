@@ -208,8 +208,11 @@ cutset by decoded UTF-8 code points rather than individual bytes.
   schema/migration operations, but do not port the Go `GenerateOrm` functions
   that emit project-specific Go ORM source and generated tests. PostgreSQL's
   request/admin model helpers remain coupled to the Go `W` request layer.
-  Goose Redis uses one TCP socket per session and RESP2; cluster redirection and
-  connection pooling are not implemented.
+  Goose Redis uses one TCP socket per session and RESP2. It follows bounded
+  `MOVED` and one-shot `ASK` redirects, but does not maintain Redis Cluster's
+  slot-to-node map or a connection pool; after `MOVED`, the current endpoint is
+  reused until another redirect. Cluster databases other than DB 0 remain
+  unsupported.
 - `W` is the deprecated Fiber web framework and has no standalone Goose port.
   `W2` carries the portable route and request helpers, but still needs an
   application/server adapter for uploads, Go/Fiber handler invocation, and
