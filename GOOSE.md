@@ -75,8 +75,10 @@ every request. Generated servers also precompile regexes. Common embedded
 parameters such as `:from-:to` and `:filename.:extension` are supported in
 direct and generated-server matching, including parameter-name lookup.
 Constraints are checked against each embedded parameter, including multiple
-constraints in one segment. Optional markers on embedded parameters remain
-unsupported and fail closed. Other Go time layout tokens remain unsupported.
+constraints in one segment. Optional markers on embedded parameters allow an
+empty capture while retaining the adjacent literal delimiter, as Fiber does;
+an empty optional capture skips its constraints. Other Go time layout tokens
+remain unsupported.
 Unsupported recognized constraints reject the route instead of silently
 matching every value. See
 `W2/README.md` for the route adapter's other matching and ownership limits.

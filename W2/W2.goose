@@ -1148,10 +1148,6 @@ fn fiber_route_find_literal(
 }
 
 fn fiber_route_embedded_params_match(segment: const u8[:], value: const u8[:], router: http::Router&) -> bool {
-    // Embedded optional parameters still need Fiber's optional-segment
-    // behavior; keep those cases fail-closed. Constraints are checked after
-    // restoring the individual parameter spans.
-    if fiber_find_next_non_escaped_delimiter(segment, 0, '?') >= 0 { return false; }
     var pattern_at = 0;
     var value_at = 0;
     while pattern_at < segment.len {
@@ -1172,6 +1168,8 @@ fn fiber_route_embedded_params_match(segment: const u8[:], value: const u8[:], r
             if constraint_end < 0 { return false; }
             token_end = constraint_end + 1;
         }
+        let optional = token_end < segment.len && segment[token_end] == '?';
+        if optional { token_end++; }
         let next_param = fiber_route_param_start(segment, token_end);
         let delimiter_end = if next_param < 0 { segment.len } else { next_param };
         var value_end = value.len;
@@ -1181,10 +1179,11 @@ fn fiber_route_embedded_params_match(segment: const u8[:], value: const u8[:], r
         } else if next_param >= 0 {
             // Fiber gives each adjacent non-greedy parameter one byte except
             // for the final parameter, which consumes the remaining value.
-            value_end = value_at + 1;
-            if value_end > value.len { return false; }
+            if value_at < value.len { value_end = value_at + 1; }
+            else if optional { value_end = value_at; }
+            else { return false; }
         }
-        if value_end == value_at { return false; }
+        if value_end == value_at && !optional { return false; }
         router.params.push(http::Param { name: segment[param_at + 1..name_end], value: value[value_at..value_end] });
         value_at = value_end;
         pattern_at = token_end;
@@ -1211,6 +1210,16 @@ fn fiber_route_param_constraint(segment: const u8[:], param_at: i64) -> const u8
     let constraint_end = fiber_find_next_non_escaped_delimiter(segment, name_end + 1, '>');
     if constraint_end < 0 { return ""; }
     return segment[name_end + 1..constraint_end];
+}
+
+fn fiber_route_param_optional(segment: const u8[:], param_at: i64) -> bool {
+    var marker_at = fiber_route_param_name_end(segment, param_at);
+    if marker_at < segment.len && segment[marker_at] == '<' {
+        let constraint_end = fiber_find_next_non_escaped_delimiter(segment, marker_at + 1, '>');
+        if constraint_end < 0 { return false; }
+        marker_at = constraint_end + 1;
+    }
+    return marker_at < segment.len && segment[marker_at] == '?';
 }
 
 struct FiberRouteRegex {
@@ -1636,16 +1645,15 @@ fn fiber_route_params_match_constraints(pattern: const u8[:], params: const http
             let constraints = fiber_route_param_constraint(segment, param_at);
             if constraints.len > 0 {
                 let name = segment[param_at + 1..name_end];
+                let optional = fiber_route_param_optional(segment, param_at);
                 var found = false;
                 for param in params {
                     if fiber_param_name_equal(param.name, name) {
                         found = true;
-                        if !fiber_constraints_match(param.value, constraints, regexes) { return false; }
+                        if !(optional && param.value.len == 0) && !fiber_constraints_match(param.value, constraints, regexes) { return false; }
                         break;
                     }
                 }
-                let constraint_end = fiber_find_next_non_escaped_delimiter(segment, name_end + 1, '>');
-                let optional = constraint_end >= 0 && constraint_end + 1 < segment.len && segment[constraint_end + 1] == '?';
                 if !found && !optional { return false; }
             }
             param_at = fiber_route_param_start(segment, name_end);
@@ -4282,10 +4290,11 @@ fn append_web_router_matcher(output: u8[>..]&, regex_specs: const WebRegexSpec[:
     output.append("fn w2_route_param_start(segment: const u8[:], from: i64) -> i64 {\n    var index = from;\n    while index < segment.len {\n        if segment[index] == '\\\\' { index += 2; continue; }\n        if segment[index] == '<' { let constraint_end = w2_find_next_non_escaped_delimiter(segment, index + 1, '>'); if constraint_end < 0 { return -1; } index = constraint_end + 1; continue; }\n        if segment[index] == ':' { if index + 1 < segment.len && segment[index + 1] == ':' { index++; continue; } return index; }\n        index++;\n    }\n    return -1;\n}\n\n");
     output.append("fn w2_route_param_name_end(segment: const u8[:], param_at: i64) -> i64 {\n    if param_at < 0 || param_at >= segment.len || segment[param_at] != ':' { return param_at; }\n    var index = param_at + 1;\n    while index < segment.len {\n        let byte = segment[index];\n        if byte == '\\\\' { index += 2; continue; }\n        if byte == ':' || byte == '?' || byte == '<' || byte == '/' || byte == '-' || byte == '.' { break; }\n        index++;\n    }\n    return index;\n}\n\n");
     output.append("fn w2_route_param_constraint(segment: const u8[:], param_at: i64) -> const u8[:] {\n    let name_end = w2_route_param_name_end(segment, param_at);\n    if name_end >= segment.len || segment[name_end] != '<' { return \"\"; }\n    let constraint_end = w2_find_next_non_escaped_delimiter(segment, name_end + 1, '>');\n    if constraint_end < 0 { return \"\"; }\n    return segment[name_end + 1..constraint_end];\n}\n\n");
+    output.append("fn w2_route_param_optional(segment: const u8[:], param_at: i64) -> bool {\n    var marker_at = w2_route_param_name_end(segment, param_at);\n    if marker_at < segment.len && segment[marker_at] == '<' { let constraint_end = w2_find_next_non_escaped_delimiter(segment, marker_at + 1, '>'); if constraint_end < 0 { return false; } marker_at = constraint_end + 1; }\n    return marker_at < segment.len && segment[marker_at] == '?';\n}\n\n");
     output.append("fn w2_route_segment_has_embedded_params(segment: const u8[:]) -> bool {\n    let first = w2_route_param_start(segment, 0);\n    if first < 0 { return false; }\n    if first != 0 { return true; }\n    let name_end = w2_route_param_name_end(segment, first);\n    if name_end >= segment.len { return false; }\n    if segment[name_end] == '<' { let constraint_end = w2_find_next_non_escaped_delimiter(segment, name_end + 1, '>'); if constraint_end < 0 { return false; } if constraint_end + 1 == segment.len || (constraint_end + 2 == segment.len && segment[constraint_end + 1] == '?') { return false; } }\n    if segment[name_end] == '?' && name_end + 1 == segment.len { return false; }\n    return true;\n}\n\n");
     output.append("fn w2_route_literal_match_at(pattern: const u8[:], pattern_at: i64, pattern_end: i64, value: const u8[:], value_at: i64) -> i64 {\n    var p = pattern_at;\n    var v = value_at;\n    while p < pattern_end {\n        var byte = pattern[p];\n        if byte == '\\\\' && p + 1 < pattern_end { p++; byte = pattern[p]; }\n        if v >= value.len { return -1; }\n        let lower = if byte >= 'A' && byte <= 'Z' { byte + 32 } else { byte };\n        let value_lower = if value[v] >= 'A' && value[v] <= 'Z' { value[v] + 32 } else { value[v] };\n        if lower != value_lower { return -1; }\n        p++;\n        v++;\n    }\n    return v;\n}\n\n");
     output.append("fn w2_route_find_literal(pattern: const u8[:], pattern_at: i64, pattern_end: i64, value: const u8[:], value_at: i64) -> i64 {\n    if pattern_at >= pattern_end { return value_at; }\n    var candidate = value_at;\n    while candidate <= value.len { if w2_route_literal_match_at(pattern, pattern_at, pattern_end, value, candidate) >= 0 { return candidate; } candidate++; }\n    return -1;\n}\n\n");
-    output.append("fn w2_embedded_params_match(segment: const u8[:], value: const u8[:], router: http::Router&) -> bool {\n    if w2_find_next_non_escaped_delimiter(segment, 0, '?') >= 0 { return false; }\n    var pattern_at = 0;\n    var value_at = 0;\n    while pattern_at < segment.len {\n        let param_at = w2_route_param_start(segment, pattern_at);\n        let literal_end = if param_at < 0 { segment.len } else { param_at };\n        if literal_end > pattern_at { let after_literal = w2_route_literal_match_at(segment, pattern_at, literal_end, value, value_at); if after_literal < 0 { return false; } value_at = after_literal; pattern_at = literal_end; }\n        if param_at < 0 { break; }\n        let name_end = w2_route_param_name_end(segment, param_at);\n        if name_end <= param_at + 1 { return false; }\n        var token_end = name_end;\n        if token_end < segment.len && segment[token_end] == '<' { let constraint_end = w2_find_next_non_escaped_delimiter(segment, token_end + 1, '>'); if constraint_end < 0 { return false; } token_end = constraint_end + 1; }\n        let next_param = w2_route_param_start(segment, token_end);\n        let delimiter_end = if next_param < 0 { segment.len } else { next_param };\n        var value_end = value.len;\n        if delimiter_end > token_end { value_end = w2_route_find_literal(segment, token_end, delimiter_end, value, value_at); if value_end < 0 { return false; } }\n        else if next_param >= 0 { value_end = value_at + 1; if value_end > value.len { return false; } }\n        if value_end == value_at { return false; }\n        router.params.push(http::Param { name: segment[param_at + 1..name_end], value: value[value_at..value_end] });\n        value_at = value_end;\n        pattern_at = token_end;\n    }\n    return value_at == value.len;\n}\n\n");
+    output.append("fn w2_embedded_params_match(segment: const u8[:], value: const u8[:], router: http::Router&) -> bool {\n    var pattern_at = 0;\n    var value_at = 0;\n    while pattern_at < segment.len {\n        let param_at = w2_route_param_start(segment, pattern_at);\n        let literal_end = if param_at < 0 { segment.len } else { param_at };\n        if literal_end > pattern_at { let after_literal = w2_route_literal_match_at(segment, pattern_at, literal_end, value, value_at); if after_literal < 0 { return false; } value_at = after_literal; pattern_at = literal_end; }\n        if param_at < 0 { break; }\n        let name_end = w2_route_param_name_end(segment, param_at);\n        if name_end <= param_at + 1 { return false; }\n        var token_end = name_end;\n        if token_end < segment.len && segment[token_end] == '<' { let constraint_end = w2_find_next_non_escaped_delimiter(segment, token_end + 1, '>'); if constraint_end < 0 { return false; } token_end = constraint_end + 1; }\n        let optional = token_end < segment.len && segment[token_end] == '?';\n        if optional { token_end++; }\n        let next_param = w2_route_param_start(segment, token_end);\n        let delimiter_end = if next_param < 0 { segment.len } else { next_param };\n        var value_end = value.len;\n        if delimiter_end > token_end { value_end = w2_route_find_literal(segment, token_end, delimiter_end, value, value_at); if value_end < 0 { return false; } }\n        else if next_param >= 0 { if value_at < value.len { value_end = value_at + 1; } else if optional { value_end = value_at; } else { return false; } }\n        if value_end == value_at && !optional { return false; }\n        router.params.push(http::Param { name: segment[param_at + 1..name_end], value: value[value_at..value_end] });\n        value_at = value_end;\n        pattern_at = token_end;\n    }\n    return value_at == value.len;\n}\n\n");
     output.append("fn w2_find_next_non_escaped_delimiter(text: const u8[:], start: i64, delimiter: u8) -> i64 {\n    var index = start;\n    while index < text.len {\n        if text[index] == delimiter { if index > start && text[index - 1] == '\\\\' { index++; continue; } return index; }\n        index++;\n    }\n    return -1;\n}\n\n");
     output.append("fn w2_route_segment_without_constraint(segment: const u8[:]) -> u8[>..] {\n    var output: u8[>..] = [];\n    var index = 0;\n    var param_at = w2_route_param_start(segment, 0);\n    while index < segment.len {\n        if param_at >= 0 && index == param_at {\n            let name_end = w2_route_param_name_end(segment, param_at);\n            output.append(segment[index..name_end]);\n            index = name_end;\n            if index < segment.len && segment[index] == '<' { let constraint_end = w2_find_next_non_escaped_delimiter(segment, index + 1, '>'); if constraint_end < 0 { output.append(segment[index..]); break; } index = constraint_end + 1; }\n            param_at = w2_route_param_start(segment, index);\n        } else if segment[index] == '\\\\' && index + 1 < segment.len { output.append(segment[index..index + 2]); index += 2; }\n        else { output.push(segment[index]); index++; }\n    }\n    return output;\n}\n\n");
     output.append("fn w2_float32_significant_compare(value: const u8[:], threshold: const u8[:]) -> i64 {\n    var index = 0;\n    if index < value.len && (value[index] == '+' || value[index] == '-') { index++; }\n    var digits: u8[>..] = [];\n    while index < value.len && value[index] != 'e' && value[index] != 'E' {\n        if value[index] >= '0' && value[index] <= '9' { digits.push(value[index]); }\n        index++;\n    }\n    var first_nonzero = 0;\n    while first_nonzero < digits.len && digits[first_nonzero] == '0' { first_nonzero++; }\n    if first_nonzero == digits.len { return -1; }\n    for offset in threshold.len {\n        let digit = if first_nonzero + offset < digits.len { digits[first_nonzero + offset] } else { '0' };\n        if digit < threshold[offset] { return -1; }\n        if digit > threshold[offset] { return 1; }\n    }\n    for offset in first_nonzero + threshold.len..digits.len { if digits[offset] != '0' { return 1; } }\n    return 0;\n}\n\n");
@@ -4308,7 +4317,7 @@ fn append_web_router_matcher(output: u8[>..]&, regex_specs: const WebRegexSpec[:
     output.append("fn w2_constraints_match(value: const u8[:], constraints: const u8[:]) -> bool {\n    var start = 0;\n    while start <= constraints.len {\n");
     output.append("        let separator = w2_find_next_non_escaped_delimiter(constraints, start, ';');\n        let end = if separator < 0 { constraints.len } else { separator };\n        if !w2_constraint_piece_matches(value, trim(constraints[start..end])) { return false; }\n        if separator < 0 { break; }\n        start = end + 1;\n    }\n    return true;\n}\n\n");
     output.append("fn w2_route_params_match_constraints(pattern: const u8[:], params: const http::Param[:]) -> bool {\n    var start = 0;\n    while start < pattern.len {\n        if pattern[start] != '/' { start++; continue; }\n        start++;\n        var end = start;\n        while end < pattern.len && pattern[end] != '/' { end++; }\n");
-    output.append("        let segment = pattern[start..end];\n        var param_at = w2_route_param_start(segment, 0);\n        while param_at >= 0 {\n            let name_end = w2_route_param_name_end(segment, param_at);\n            let constraints = w2_route_param_constraint(segment, param_at);\n            if constraints.len > 0 {\n                let name = segment[param_at + 1..name_end];\n                var found = false;\n                for param in params { if param.name == name { found = true; if !w2_constraints_match(param.value, constraints) { return false; } break; } }\n                let constraint_end = w2_find_next_non_escaped_delimiter(segment, name_end + 1, '>');\n                let optional = constraint_end >= 0 && constraint_end + 1 < segment.len && segment[constraint_end + 1] == '?';\n                if !found && !optional { return false; }\n            }\n            param_at = w2_route_param_start(segment, name_end);\n        }\n        start = end;\n    }\n    return true;\n}\n\n");
+    output.append("        let segment = pattern[start..end];\n        var param_at = w2_route_param_start(segment, 0);\n        while param_at >= 0 {\n            let name_end = w2_route_param_name_end(segment, param_at);\n            let constraints = w2_route_param_constraint(segment, param_at);\n            if constraints.len > 0 {\n                let name = segment[param_at + 1..name_end];\n                let optional = w2_route_param_optional(segment, param_at);\n                var found = false;\n                for param in params { if param.name == name { found = true; if !(optional && param.value.len == 0) && !w2_constraints_match(param.value, constraints) { return false; } break; } }\n                if !found && !optional { return false; }\n            }\n            param_at = w2_route_param_start(segment, name_end);\n        }\n        start = end;\n    }\n    return true;\n}\n\n");
     output.append("fn w2_http_route_pattern(pattern: const u8[:]) -> u8[>..] {\n");
     output.append("    var output: u8[>..] = [];\n    var start = 0;\n    while start < pattern.len {\n");
     output.append("        if pattern[start] != '/' { start++; continue; }\n        start++;\n        var end = start;\n        while end < pattern.len && pattern[end] != '/' { end++; }\n");

@@ -1877,6 +1877,14 @@ async function runW2HttpServerIntegration() {
     if (embeddedConstrainedResponse.status !== 200 || embeddedConstrainedResponse.body !== '123-456') {
       throw new Error(`generated W2 embedded constrained parameters were not split: ${JSON.stringify(embeddedConstrainedResponse)}`);
     }
+    const embeddedOptionalEmptyResponse = await requestPath('/API/FLIGHT-OPTIONAL-IDS/123-');
+    if (embeddedOptionalEmptyResponse.status !== 200 || embeddedOptionalEmptyResponse.body !== '123-') {
+      throw new Error(`generated W2 optional embedded parameter was not restored as empty: ${JSON.stringify(embeddedOptionalEmptyResponse)}`);
+    }
+    const embeddedOptionalInvalidResponse = await requestPath('/API/FLIGHT-OPTIONAL-IDS/123-nope');
+    if (embeddedOptionalInvalidResponse.status === 200) {
+      throw new Error(`generated W2 optional embedded parameter accepted an invalid constraint: ${JSON.stringify(embeddedOptionalInvalidResponse)}`);
+    }
     for (const invalidEmbeddedConstrainedPath of ['/API/FLIGHT-IDS/LAX-456', '/API/FLIGHT-IDS/123-99']) {
       const invalidEmbeddedConstrainedResponse = await requestPath(invalidEmbeddedConstrainedPath);
       if (invalidEmbeddedConstrainedResponse.status === 200) {
