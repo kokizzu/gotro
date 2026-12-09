@@ -98,7 +98,9 @@ parameters (`:name?`) are supported: a missing middle value keeps an empty path
 segment, while a trailing optional segment may be omitted. Greedy `*` captures
 are optional, and greedy `+` captures require at least one character. Goose
 routes also retain goose-http's named `*name` extension. The adapter supports
-one wildcard capture per route and up to eight optional parameters. Fiber
+one wildcard capture per route and up to eight optional parameters. A wildcard
+may be followed by fixed literal path segments; parameters or constraints after
+the wildcard are not supported. Fiber
 constraints supported by the Goose adapter are `int`, `bool`, `float`, `min`,
 `max`, `range`, `minLen`, `maxLen`, `len`, `betweenLen`, `guid`, `alpha`, and
 `regex`, including

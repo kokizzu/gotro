@@ -176,6 +176,12 @@ fn main() {
     assert(W2::RouteParam(wildcard_req, "GET", "/assets/*filepath", "filepath") == "images/logo.svg");
     assert(W2::RouteMatches(wildcard_req, "GET", "/assets/*"));
     assert(W2::RouteParam(wildcard_req, "GET", "/assets/*", "*") == "images/logo.svg");
+    let wildcard_suffix_req, wildcard_suffix_status = http::parse("GET /assets/images/logo.svg/Thumbnail HTTP/1.1\r\nHost: example.test\r\n\r\n");
+    assert(wildcard_suffix_status == 200 && W2::RouteMatches(wildcard_suffix_req, "GET", "/assets/*filepath/thumbnail"));
+    assert(W2::RouteParam(wildcard_suffix_req, "GET", "/assets/*filepath/thumbnail", "filepath") == "images/logo.svg");
+    assert(W2::RouteParam(wildcard_suffix_req, "GET", "/assets/*filepath/icon", "filepath").len == 0);
+    let greedy_wildcard_req, greedy_wildcard_status = http::parse("GET /assets/one/thumbnail/two/thumbnail HTTP/1.1\r\nHost: example.test\r\n\r\n");
+    assert(greedy_wildcard_status == 200 && W2::RouteParam(greedy_wildcard_req, "GET", "/assets/*filepath/thumbnail", "filepath") == "one/thumbnail/two");
     let embedded_flight_req, embedded_flight_status = http::parse("GET /flights/LAX-SFO HTTP/1.1\r\nHost: example.test\r\n\r\n");
     assert(embedded_flight_status == 200 && W2::RouteMatches(embedded_flight_req, "GET", "/flights/:from-:to"));
     assert(W2::RouteParam(embedded_flight_req, "GET", "/flights/:from-:to", "from") == "LAX");
