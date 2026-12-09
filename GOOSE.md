@@ -73,10 +73,12 @@ invalid. `CompileFiberRoute` builds the regexes once; use
 `RouteMatches` and `RouteParam` reject regex constraints instead of compiling on
 every request. Generated servers also precompile regexes. Common embedded
 parameters such as `:from-:to` and `:filename.:extension` are supported in
-direct and generated-server matching, including parameter-name lookup. Embedded
-constraints and optional markers remain unsupported and fail closed. Other Go
-time layout tokens remain unsupported. Unsupported recognized constraints
-reject the route instead of silently matching every value. See
+direct and generated-server matching, including parameter-name lookup.
+Constraints are checked against each embedded parameter, including multiple
+constraints in one segment. Optional markers on embedded parameters remain
+unsupported and fail closed. Other Go time layout tokens remain unsupported.
+Unsupported recognized constraints reject the route instead of silently
+matching every value. See
 `W2/README.md` for the route adapter's other matching and ownership limits.
 
 ### SQL callsite trace helpers

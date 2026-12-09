@@ -1805,6 +1805,8 @@ async function runW2HttpServerIntegration() {
 
     writeFileSync(webPath, `${readFileSync(webPath, 'utf8')}fn embedded_handler(req: const http::Request&, body: const u8[:], out: http::Reply, router: http::Router&) {\n    http::start(out, 200);\n    http::field(out, "Content-Type", "text/plain");\n    if router.params.len == 2 && router.params[0].name == "from" && router.params[0].value == "LAX" && router.params[1].name == "to" && router.params[1].value == "SFO" { http::finish(out, http::NO_TYPE, "flight-ok"); }\n    else if router.params.len == 2 && router.params[0].name == "filename" && router.params[0].value == "test" && router.params[1].name == "extension" && router.params[1].value == "PDF" { http::finish(out, http::NO_TYPE, "file-ok"); }\n    else { http::finish(out, http::NO_TYPE, "bad-params"); }\n}\n`);
 
+    writeFileSync(webPath, `${readFileSync(webPath, 'utf8')}fn embedded_constrained_handler(req: const http::Request&, body: const u8[:], out: http::Reply, router: http::Router&) {\n    http::start(out, 200);\n    http::field(out, "Content-Type", "text/plain");\n    if router.params.len == 2 && router.params[0].name == "from" && router.params[1].name == "to" { http::finish(out, http::NO_TYPE, str(router.params[0].value, "-", router.params[1].value)); }\n    else { http::finish(out, http::NO_TYPE, "bad-params"); }\n}\n`);
+
     const built = spawnSync(goose, ['build', '-o', executable, webPath], {
       cwd: root,
       encoding: 'utf8',
@@ -1870,6 +1872,24 @@ async function runW2HttpServerIntegration() {
     const embeddedFilenameResponse = await requestPath('/API/FILES/test.PDF');
     if (embeddedFilenameResponse.status !== 200 || embeddedFilenameResponse.body !== 'file-ok') {
       throw new Error(`generated W2 embedded filename parameters were not split: ${JSON.stringify(embeddedFilenameResponse)}`);
+    }
+    const embeddedConstrainedResponse = await requestPath('/API/FLIGHT-IDS/123-456');
+    if (embeddedConstrainedResponse.status !== 200 || embeddedConstrainedResponse.body !== '123-456') {
+      throw new Error(`generated W2 embedded constrained parameters were not split: ${JSON.stringify(embeddedConstrainedResponse)}`);
+    }
+    for (const invalidEmbeddedConstrainedPath of ['/API/FLIGHT-IDS/LAX-456', '/API/FLIGHT-IDS/123-99']) {
+      const invalidEmbeddedConstrainedResponse = await requestPath(invalidEmbeddedConstrainedPath);
+      if (invalidEmbeddedConstrainedResponse.status === 200) {
+        throw new Error(`generated W2 embedded constrained route accepted an invalid value: ${JSON.stringify(invalidEmbeddedConstrainedResponse)}`);
+      }
+    }
+    const embeddedRegexResponse = await requestPath('/API/FLIGHT-CODES/LAX-SFO');
+    if (embeddedRegexResponse.status !== 200 || embeddedRegexResponse.body !== 'LAX-SFO') {
+      throw new Error(`generated W2 embedded regex parameters were not split: ${JSON.stringify(embeddedRegexResponse)}`);
+    }
+    const invalidEmbeddedRegexResponse = await requestPath('/API/FLIGHT-CODES/LAX-123');
+    if (invalidEmbeddedRegexResponse.status === 200) {
+      throw new Error(`generated W2 embedded regex route accepted an invalid value: ${JSON.stringify(invalidEmbeddedRegexResponse)}`);
     }
     const constrainedResponse = await requestPath('/API/CONSTRAINED/42');
     if (constrainedResponse.status !== 200 || constrainedResponse.body !== '42') {

@@ -125,9 +125,10 @@ borrows its path bytes, which must remain alive and unchanged while it is used.
 Generated servers emit precompiled regexes and do not compile them per request.
 Common embedded parameters such as `:from-:to` and
 `:filename.:extension` are supported, including parameter-name lookup and
-generated-server extraction. Constraints and optional markers on embedded
-parameters remain unsupported and fail closed. Goose HTTP's rejection of dot
-segments and escaped control bytes remains in effect.
+generated-server extraction. Fiber constraints apply to each embedded
+parameter, including multiple constrained parameters in one segment. Optional
+markers on embedded parameters remain unsupported and fail closed. Goose
+HTTP's rejection of dot segments and escaped control bytes remains in effect.
 Handlers can read path values through `W2::RouteParam`, or use
 `W2::RouteParamInt`, `W2::RouteParamU64`, and `W2::RouteParamBool` to match
 the Go context's numeric and boolean conversion helpers. Missing or malformed

@@ -49,6 +49,12 @@ fn main() {
         Name: "EmbeddedFilename", Method: "GET", Path: "/files/:filename.:extension", Handler: "embedded_handler", ..
     });
     routes.push(W2::RouteSpec {
+        Name: "EmbeddedConstrained", Method: "GET", Path: "/flight-ids/:from<int>-:to<min(100)>", Handler: "embedded_constrained_handler", ..
+    });
+    routes.push(W2::RouteSpec {
+        Name: "EmbeddedRegex", Method: "GET", Path: "/flight-codes/:from<regex(^[A-Z]{3}$)>-:to<regex(^[A-Z]{3}$)>", Handler: "embedded_constrained_handler", ..
+    });
+    routes.push(W2::RouteSpec {
         Name: "Constrained", Method: "GET", Path: "/constrained/:id<int>", Handler: "constrained_handler", ..
     });
     routes.push(W2::RouteSpec {
