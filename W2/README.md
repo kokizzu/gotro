@@ -110,10 +110,12 @@ notation and `NaN`/`Inf`; Go's hexadecimal float and underscore syntax are not
 implemented. `alpha` uses Go's Unicode Letter categories from Unicode 15.0.
 It percent-decodes the value for validation and rejects combining marks and
 invalid UTF-8, while route parameter access retains the original path bytes.
-Embedded parameters remain unsupported. Fiber's `datetime` and `regex`
-constraints are recognized but unimplemented, so a route using one will not
-match. Goose HTTP's rejection of dot segments and escaped control bytes remains
-in effect.
+`datetime` supports fixed-width numeric dates using a four-digit year, two-digit
+month, and two-digit day, with one-byte nonnumeric separators (for example, Fiber's
+`datetime(2006\-01\-02)`); it validates month lengths and leap years. Other Go
+time layout tokens and Fiber's `regex` constraint remain unsupported. Embedded
+parameters also remain unsupported. Goose HTTP's rejection of dot segments and
+escaped control bytes remains in effect.
 Handlers can read path values through `W2::RouteParam`, or use
 `W2::RouteParamInt`, `W2::RouteParamU64`, and `W2::RouteParamBool` to match
 the Go context's numeric and boolean conversion helpers. Missing or malformed

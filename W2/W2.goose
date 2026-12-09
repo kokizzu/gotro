@@ -1178,6 +1178,38 @@ fn fiber_alpha_valid(value: const u8[:]) -> bool {
     return fiber_alpha_unicode_letters(decoded);
 }
 
+// Fiber's datetime constraint uses time.Parse. Support the common fixed-width
+// numeric date layout, including escaped path delimiters such as 2006\-01\-02.
+fn fiber_datetime_numeric_date_matches(layout_input: const u8[:], value: const u8[:]) -> bool {
+    var layout: u8[10] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    var layout_index = 0;
+    var layout_length = 0;
+    while layout_index < layout_input.len {
+        if layout_input[layout_index] == 92 { layout_index++; continue; }
+        if layout_length == 10 { return false; }
+        layout[layout_length] = layout_input[layout_index];
+        layout_length++;
+        layout_index++;
+    }
+    if layout_length != 10 || value.len != 10 { return false; }
+    if layout[..4] != "2006" || layout[5..7] != "01" || layout[8..] != "02" { return false; }
+    if (layout[4] >= '0' && layout[4] <= '9') || (layout[7] >= '0' && layout[7] <= '9') { return false; }
+    if value[4] != layout[4] || value[7] != layout[7] { return false; }
+    for index in value.len {
+        if index == 4 || index == 7 { continue; }
+        if value[index] < '0' || value[index] > '9' { return false; }
+    }
+    let year, year_ok = parse_int(value[..4]);
+    let month, month_ok = parse_int(value[5..7]);
+    let day, day_ok = parse_int(value[8..]);
+    if !year_ok || !month_ok || !day_ok || month < 1 || month > 12 || day < 1 { return false; }
+    let leap_year = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let days_in_month = if month == 2 { if leap_year { 29 } else { 28 } }
+        else if month == 4 || month == 6 || month == 9 || month == 11 { 30 }
+        else { 31 };
+    return day <= days_in_month;
+}
+
 fn fiber_constraint_piece_matches(value: const u8[:], piece: const u8[:]) -> bool {
     let data_start = find(piece, "(");
     var name = piece;
@@ -1248,7 +1280,8 @@ fn fiber_constraint_piece_matches(value: const u8[:], piece: const u8[:]) -> boo
         if !bound_ok || !numeric_ok { return false; }
         return if name == "min" { numeric >= bound } else { numeric <= bound };
     }
-    if name == "datetime" || name == "regex" { return false; }
+    if name == "datetime" { return fiber_datetime_numeric_date_matches(data, value); }
+    if name == "regex" { return false; }
     // Fiber treats unrecognized constraint names as noConstraint.
     return true;
 }
@@ -3834,7 +3867,8 @@ fn append_web_router_matcher(output: u8[>..]&) {
     output.append("    if name == \"minLen\" || name == \"minlen\" || name == \"maxLen\" || name == \"maxlen\" || name == \"len\" {\n        let bound, bound_ok = parse_int(data);\n        if !bound_ok { return false; }\n        if name == \"minLen\" || name == \"minlen\" { return value.len >= bound; }\n        if name == \"maxLen\" || name == \"maxlen\" { return value.len <= bound; }\n        return value.len == bound;\n    }\n");
     output.append("    if name == \"betweenLen\" || name == \"betweenlen\" || name == \"range\" {\n        let separator = find(data, \",\");\n        if separator < 0 { return false; }\n        let lower, lower_ok = parse_int(data[..separator]);\n        let upper, upper_ok = parse_int(trim(data[separator + 1..]));\n        if !lower_ok || !upper_ok { return false; }\n        if name == \"betweenLen\" || name == \"betweenlen\" { return value.len >= lower && value.len <= upper; }\n        let numeric, numeric_ok = parse_int(value);\n        return numeric_ok && numeric >= lower && numeric <= upper;\n    }\n");
     output.append("    if name == \"min\" || name == \"max\" {\n        let bound, bound_ok = parse_int(data);\n        let numeric, numeric_ok = parse_int(value);\n        if !bound_ok || !numeric_ok { return false; }\n        return if name == \"min\" { numeric >= bound } else { numeric <= bound };\n    }\n");
-    output.append("    if name == \"datetime\" || name == \"regex\" { return false; }\n");
+    output.append("    if name == \"datetime\" { return w2_datetime_numeric_date_matches(data, value); }\n");
+    output.append("    if name == \"regex\" { return false; }\n");
     output.append("    return true;\n}\n\n");
     output.append("fn w2_constraints_match(value: const u8[:], constraints: const u8[:]) -> bool {\n    var start = 0;\n    while start <= constraints.len {\n");
     output.append("        let separator = find(constraints[start..], \";\");\n        let end = if separator < 0 { constraints.len } else { start + separator };\n        if !w2_constraint_piece_matches(value, trim(constraints[start..end])) { return false; }\n        if separator < 0 { break; }\n        start = end + 1;\n    }\n    return true;\n}\n\n");
@@ -3929,6 +3963,19 @@ fn append_web_alpha_helpers(output: u8[>..]&) {
     output.append("fn w2_alpha_valid(value: const u8[:]) -> bool {\n    var offset = 0;\n    while offset < value.len {\n        let codepoint, rune_length, valid = w2_utf8_rune(value, offset);\n        if !valid || !w2_unicode_is_letter(codepoint) { return false; }\n        offset += rune_length;\n    }\n    return true;\n}\n\n");
 }
 
+fn append_web_datetime_helpers(output: u8[>..]&) {
+    output.append("fn w2_datetime_numeric_date_matches(layout_input: const u8[:], value: const u8[:]) -> bool {\n");
+    output.append("    var layout: u8[10] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];\n    var layout_index = 0;\n    var layout_length = 0;\n    while layout_index < layout_input.len {\n        if layout_input[layout_index] == 92 { layout_index++; continue; }\n        if layout_length == 10 { return false; }\n        layout[layout_length] = layout_input[layout_index];\n        layout_length++;\n        layout_index++;\n    }\n");
+    output.append("    if layout_length != 10 || value.len != 10 { return false; }\n");
+    output.append("    if layout[..4] != \"2006\" || layout[5..7] != \"01\" || layout[8..] != \"02\" { return false; }\n");
+    output.append("    if (layout[4] >= '0' && layout[4] <= '9') || (layout[7] >= '0' && layout[7] <= '9') { return false; }\n");
+    output.append("    if value[4] != layout[4] || value[7] != layout[7] { return false; }\n    for index in value.len {\n        if index == 4 || index == 7 { continue; }\n        if value[index] < '0' || value[index] > '9' { return false; }\n    }\n");
+    output.append("    let year, year_ok = parse_int(value[..4]);\n    let month, month_ok = parse_int(value[5..7]);\n    let day, day_ok = parse_int(value[8..]);\n    if !year_ok || !month_ok || !day_ok || month < 1 || month > 12 || day < 1 { return false; }\n");
+    output.append("    let leap_year = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);\n");
+    output.append("    let days_in_month = if month == 2 { if leap_year { 29 } else { 28 } } else if month == 4 || month == 6 || month == 9 || month == 11 { 30 } else { 31 };\n");
+    output.append("    return day <= days_in_month;\n}\n\n");
+}
+
 fn BuildWebRoutes(config: GeneratorConfig) -> u8[>..] {
     var output: u8[>..] = [];
     output.append("import http from \"github.com/kaitk/goose-http@v0.5.10\";\n\n");
@@ -3939,6 +3986,7 @@ fn BuildWebRoutes(config: GeneratorConfig) -> u8[>..] {
     output.append("fn w2_guid_compatible(input: const u8[:]) -> bool {\n    if input.len == 38 { return w2_guid_valid(input[1..input.len - 1]); }\n    return w2_guid_valid(input);\n}\n\n");
     append_web_unicode_letter_ranges(output);
     append_web_alpha_helpers(output);
+    append_web_datetime_helpers(output);
     append_web_router_matcher(output);
     output.append("inline fn w2_route(req: const http::Request&, body: const u8[:], out: http::Reply) {\n");
     output.append("    var r = http::router(req);\n");

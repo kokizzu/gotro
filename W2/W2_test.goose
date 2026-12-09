@@ -95,6 +95,16 @@ fn main() {
     assert(constrained_range_status == 200 && W2::RouteMatches(constrained_range_req, "GET", "/ages/:age<min(18);max(120)>"));
     let constrained_range_invalid_req, constrained_range_invalid_status = http::parse("GET /ages/17 HTTP/1.1\r\nHost: example.test\r\n\r\n");
     assert(constrained_range_invalid_status == 200 && !W2::RouteMatches(constrained_range_invalid_req, "GET", "/ages/:age<min(18);max(120)>"));
+    let constrained_datetime_req, constrained_datetime_status = http::parse("GET /dates/2005-11-01 HTTP/1.1\r\nHost: example.test\r\n\r\n");
+    assert(constrained_datetime_status == 200 && W2::RouteMatches(constrained_datetime_req, "GET", "/dates/:date<datetime(2006\\-01\\-02)>"));
+    let constrained_datetime_leap_req, constrained_datetime_leap_status = http::parse("GET /dates/2000-02-29 HTTP/1.1\r\nHost: example.test\r\n\r\n");
+    assert(constrained_datetime_leap_status == 200 && W2::RouteMatches(constrained_datetime_leap_req, "GET", "/dates/:date<datetime(2006\\-01\\-02)>"));
+    let constrained_datetime_invalid_day_req, constrained_datetime_invalid_day_status = http::parse("GET /dates/2023-02-29 HTTP/1.1\r\nHost: example.test\r\n\r\n");
+    assert(constrained_datetime_invalid_day_status == 200 && !W2::RouteMatches(constrained_datetime_invalid_day_req, "GET", "/dates/:date<datetime(2006\\-01\\-02)>"));
+    let constrained_datetime_nonleap_century_req, constrained_datetime_nonleap_century_status = http::parse("GET /dates/1900-02-29 HTTP/1.1\r\nHost: example.test\r\n\r\n");
+    assert(constrained_datetime_nonleap_century_status == 200 && !W2::RouteMatches(constrained_datetime_nonleap_century_req, "GET", "/dates/:date<datetime(2006\\-01\\-02)>"));
+    let constrained_datetime_invalid_format_req, constrained_datetime_invalid_format_status = http::parse("GET /dates/2005-1-01 HTTP/1.1\r\nHost: example.test\r\n\r\n");
+    assert(constrained_datetime_invalid_format_status == 200 && !W2::RouteMatches(constrained_datetime_invalid_format_req, "GET", "/dates/:date<datetime(2006\\-01\\-02)>"));
     let constrained_length_req, constrained_length_status = http::parse("GET /tags/blue HTTP/1.1\r\nHost: example.test\r\n\r\n");
     assert(constrained_length_status == 200 && W2::RouteMatches(constrained_length_req, "GET", "/tags/:tag<minLen(2);maxLen(6)>"));
     let constrained_length_invalid_req, constrained_length_invalid_status = http::parse("GET /tags/x HTTP/1.1\r\nHost: example.test\r\n\r\n");
@@ -1161,6 +1171,8 @@ fn main() {
     assert(find(web, "fn w2_route_on(router: http::Router&,") >= 0);
     assert(find(web, "fn w2_route_params_match_constraints(pattern: const u8[:],") >= 0);
     assert(find(web, "w2_route_params_match_constraints(pattern, router.params)") >= 0);
+    assert(find(web, "fn w2_datetime_numeric_date_matches(") >= 0);
+    assert(find(web, "w2_datetime_numeric_date_matches(data, value)") >= 0);
     assert(find(web, "w2_route_on(r, req.method, \"/api/login/:userId\")") >= 0);
     assert(find(web, "handleLogin(req, body, out, r);") >= 0);
     assert(find(web, "http::otherwise(r, out);") >= 0);

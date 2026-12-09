@@ -1868,6 +1868,14 @@ async function runW2HttpServerIntegration() {
     if (invalidConstrainedResponse.status === 200) {
       throw new Error(`generated W2 constrained route accepted an invalid int: ${JSON.stringify(invalidConstrainedResponse)}`);
     }
+    const datetimeResponse = await requestPath('/API/DATES/2005-11-01');
+    if (datetimeResponse.status !== 200 || datetimeResponse.body !== '2005-11-01') {
+      throw new Error(`generated W2 datetime route returned an unexpected response: ${JSON.stringify(datetimeResponse)}`);
+    }
+    const invalidDatetimeResponse = await requestPath('/API/DATES/2023-02-29');
+    if (invalidDatetimeResponse.status === 200) {
+      throw new Error(`generated W2 datetime route accepted an invalid date: ${JSON.stringify(invalidDatetimeResponse)}`);
+    }
     const floatResponse = await requestPath('/API/WEIGHTS/-1.25e3');
     if (floatResponse.status !== 200 || floatResponse.body !== '-1.25e3') {
       throw new Error(`generated W2 float-constrained route returned an unexpected response: ${JSON.stringify(floatResponse)}`);

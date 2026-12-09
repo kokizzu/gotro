@@ -46,6 +46,9 @@ fn main() {
         Name: "Constrained", Method: "GET", Path: "/constrained/:id<int>", Handler: "constrained_handler", ..
     });
     routes.push(W2::RouteSpec {
+        Name: "Date", Method: "GET", Path: "/dates/:date<datetime(2006\\-01\\-02)>", Handler: "constrained_handler", ..
+    });
+    routes.push(W2::RouteSpec {
         Name: "Weight", Method: "GET", Path: "/weights/:value<float>", Handler: "weight_handler", ..
     });
     routes.push(W2::RouteSpec {

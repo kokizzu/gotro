@@ -62,10 +62,13 @@ and GUID parsing accepts the same canonical, raw-hex, 38-byte wrapper, and
 inputs; Go's hexadecimal-float and underscore syntax are not implemented.
 Alpha validates percent-decoded UTF-8 against the same Unicode 15.0 Letter
 category table used by Go's Unicode data.
-Embedded route parameters and Fiber's `datetime` and `regex` constraints
-remain unsupported. Unsupported recognized constraints reject the
-route instead of silently matching every value. See `W2/README.md` for the
-route adapter's other matching and ownership limits.
+`datetime` supports fixed-width numeric dates with a four-digit year, two-digit
+month and day, and one-byte separators (for example, Fiber's `datetime(2006\-01\-02)`),
+including month-length and leap-year validation. Other Go time layout tokens,
+`regex`, and embedded route parameters remain unsupported. Unsupported
+recognized constraints reject the route instead of silently matching every
+value. See `W2/README.md` for the route adapter's other matching and ownership
+limits.
 
 ### SQL callsite trace helpers
 
