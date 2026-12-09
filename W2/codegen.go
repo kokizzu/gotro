@@ -686,14 +686,77 @@ func unquoteAndSplit(url string) ([]string, map[string]int) {
 	segments := strings.Split(url, `/`)
 	params := []string{}
 	segmentIdxMap := map[string]int{}
-	for idx, param := range segments {
-		if len(param) > 1 && param[0] == ':' {
-			segment := param[1:]
-			params = append(params, segment)
-			segmentIdxMap[segment] = idx
+	for idx, segment := range segments {
+		for _, name := range fiberRouteParamNames(segment) {
+			params = append(params, name)
+			segmentIdxMap[name] = idx
 		}
 	}
 	return params, segmentIdxMap
+}
+
+// fiberRouteParamNames mirrors Fiber v2's named-parameter boundaries for
+// route metadata. In particular, `:from-:to`, `:filename.:extension`, and
+// constrained `:id<int>` params each produce the names Fiber exposes through
+// Ctx.Params. Wildcard params remain outside this typed model-input mapping.
+func fiberRouteParamNames(segment string) []string {
+	params := make([]string, 0, 2)
+	for index := 0; index < len(segment); {
+		if segment[index] == '\\' {
+			index += 2
+			continue
+		}
+		if segment[index] != ':' {
+			index++
+			continue
+		}
+		// Fiber uses a doubled colon to quote a literal colon, with the last
+		// colon in the run starting the named parameter.
+		if index+1 < len(segment) && segment[index+1] == ':' {
+			index++
+			continue
+		}
+
+		nameStart := index + 1
+		nameEnd := nameStart
+		for nameEnd < len(segment) {
+			char := segment[nameEnd]
+			if char == '\\' {
+				nameEnd += 2
+				continue
+			}
+			if char == ':' || char == '?' || char == '<' || char == '/' || char == '-' || char == '.' {
+				break
+			}
+			nameEnd++
+		}
+		if nameEnd > nameStart {
+			name := strings.ReplaceAll(segment[nameStart:nameEnd], `\`, ``)
+			if name != "" {
+				params = append(params, name)
+			}
+		}
+		index = nameEnd
+		if index < len(segment) && segment[index] == '<' {
+			constraintEnd := fiberRouteConstraintEnd(segment, index+1)
+			if constraintEnd < 0 {
+				break
+			}
+			index = constraintEnd + 1
+		} else if index < len(segment) && segment[index] == '?' {
+			index++
+		}
+	}
+	return params
+}
+
+func fiberRouteConstraintEnd(segment string, start int) int {
+	for index := start; index < len(segment); index++ {
+		if segment[index] == '>' && (index == start || segment[index-1] != '\\') {
+			return index
+		}
+	}
+	return -1
 }
 
 func q(str string) string {

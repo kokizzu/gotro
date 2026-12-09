@@ -127,6 +127,16 @@ func TestParseStructFieldsAndSplitHelpers(t *testing.T) {
 		t.Fatalf("unquoteAndSplit idx mismatch: %#v", idx)
 	}
 
+	embeddedParams, embeddedIdx := unquoteAndSplit(`"/v1/:from-:to/:filename.:extension/:id<int>/:optional?"`)
+	if !reflect.DeepEqual(embeddedParams, []string{"from", "to", "filename", "extension", "id", "optional"}) {
+		t.Fatalf("unquoteAndSplit Fiber embedded params mismatch: %#v", embeddedParams)
+	}
+	if embeddedIdx["from"] != 2 || embeddedIdx["to"] != 2 ||
+		embeddedIdx["filename"] != 3 || embeddedIdx["extension"] != 3 ||
+		embeddedIdx["id"] != 4 || embeddedIdx["optional"] != 5 {
+		t.Fatalf("unquoteAndSplit Fiber embedded segment indexes mismatch: %#v", embeddedIdx)
+	}
+
 	if q("abc") != `"abc"` {
 		t.Fatalf("q mismatch")
 	}
@@ -290,7 +300,7 @@ func TestGenerateFiberCliApiDocsAndGraphql(t *testing.T) {
 
 const (
 	Login_Url = "/login/:userId/:encodedId"
-	Echo_Url = "/echo/:userId/:slug"
+	Echo_Url = "/echo/:userId-:slug"
 	ErrConst = "invalid"
 )
 
@@ -447,7 +457,8 @@ type LoginStat struct {
 	}
 	webRoutesStr := string(webRoutes)
 	if !strings.Contains(webRoutesStr, `in.UserId = S.ToU(ctx.Params("userId"))`) ||
-		!strings.Contains(webRoutesStr, `in.EncodedId = ctx.Params("encodedId")`) {
+		!strings.Contains(webRoutesStr, `in.EncodedId = ctx.Params("encodedId")`) ||
+		!strings.Contains(webRoutesStr, `in.Slug = ctx.Params("slug")`) {
 		t.Fatalf("web routes content mismatch:\n%s", webRoutesStr)
 	}
 
@@ -458,6 +469,9 @@ type LoginStat struct {
 	cliArgsStr := string(cliArgs)
 	if !strings.Contains(cliArgsStr, `cliSegmentFromIdx(args[0],patterns[pattern]["userId"])`) {
 		t.Fatalf("cli args content mismatch:\n%s", cliArgsStr)
+	}
+	if !strings.Contains(cliArgsStr, `cliSegmentFromIdx(args[0],patterns[pattern]["slug"])`) {
+		t.Fatalf("CLI args did not map the embedded Fiber parameter:\n%s", cliArgsStr)
 	}
 
 	apiDocs, err := os.ReadFile(apiDocsPath)
@@ -513,6 +527,7 @@ type LoginStat struct {
 		`import B from "github.com/kokizzu/gotro/B";`,
 		`import W2 from "github.com/kokizzu/gotro/W2";`,
 		`Name: "Login", Method: "*", Path: "/login/:userId/:encodedId", Handler: "loginHandler"`,
+		`Name: "Echo", Method: "*", Path: "/echo/:userId-:slug", Handler: "handleEcho"`,
 		`Name: "Profile", Type: "rqAuth.User"`,
 		`Name: "Metadata", Type: "string", MapKeyType: "string"`,
 		`"Auth.Foo"`, `"Auth.Bar"`, `"Auth.LoginStat"`, `"external"`,
@@ -537,8 +552,8 @@ type LoginStat struct {
 		`UserId: u64`,
 		`fn BindEchoInput(req: const http::Request&, body: const u8[:], out: EchoGooseInput&, storage: W2::ParsedRequestInput&)`,
 		`W2::RequestFieldPresent(req, storage, field_0)`,
-		`W2::RouteParamU64(req, "*", "/api/echo/:userId/:slug", "userId")`,
-		`out.Slug = W2::RouteParam(req, "*", "/api/echo/:userId/:slug", "slug")`,
+		`W2::RouteParamU64(req, "*", "/api/echo/:userId-:slug", "userId")`,
+		`out.Slug = W2::RouteParam(req, "*", "/api/echo/:userId-:slug", "slug")`,
 		`out.Slug = copy(value_1)`,
 		`Tags: A::StringList = A::NewStringList()`,
 		`Counts: i64[>..] = []`,
