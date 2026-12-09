@@ -113,16 +113,18 @@ five-run medians for the same 32-placeholder file and output:
 
 | Implementation | File, refresh off | File, auto-refresh on |
 | --- | ---: | ---: |
-| Go | 3.602 µs/render | 5.653 µs/render |
-| Goose JIT | 3.842 µs/render | 4.917 µs/render |
+| Go | 3.605 µs/render | 5.624 µs/render |
+| Goose JIT | 3.894 µs/render | 4.826 µs/render |
 
-Auto-refresh checks the file modification time on each render and reads and
-reparses the file only when that time changes. These runs left the file
-unchanged, so they measure the modification-time check without a file reload.
-The measured auto-refresh path was about 1.57× the no-refresh path in Go and
-1.28× in Goose JIT. On this run Goose JIT was faster than Go in auto-refresh
-mode, while Go was slightly faster with refresh disabled. The Goose result is
-for JIT; this target does not measure compiled Goose.
+Both implementations check the file modification time on every auto-refresh
+render and read/reparse only after it changes: Go calls `Reload`, while Goose
+stats through its platform file-time helper and updates the cached offsets in
+place. These runs left the file unchanged, so they measure the time check but
+not a file reload. The measured auto-refresh path was 1.56× the no-refresh path
+in Go and 1.24× in Goose JIT, not several times slower. Goose JIT was faster
+than Go in auto-refresh mode; Go was slightly faster with refresh disabled.
+These are five-run medians from the current Ryzen 9 5950X Linux run. Goose is
+JIT here; this target does not measure compiled Goose.
 
 ## Performance Optimization Tips
 
