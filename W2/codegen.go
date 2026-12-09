@@ -9,6 +9,7 @@ import (
 	"go/token"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strconv"
 	"strings"
@@ -1191,6 +1192,15 @@ func (r *RoutesArgs) graphqlTypeComment(sf *StructField) string {
 	return sf.Type
 }
 
+func graphqlFieldHidden(sf StructField) bool {
+	tag, err := strconv.Unquote(sf.Tags)
+	if err != nil {
+		return false
+	}
+	value, ok := reflect.StructTag(tag).Lookup("graphql")
+	return ok && value == "-"
+}
+
 func (r *RoutesArgs) IncStatisticsCalls(methodName string, param *CallParam) {
 	m := NewCallList(r.funcStatistics[methodName])
 	m.List[param.ToString()] = param
@@ -1261,7 +1271,7 @@ var graphqlType` + methodName + `Out = graphql.NewObject(graphql.ObjectConfig{
 		// other custom fields
 		outs := r.outputFieldsByMethod[methodName]
 		for _, out := range outs {
-			if out.Name == `sessionToken` {
+			if out.Name == `sessionToken` || graphqlFieldHidden(out) {
 				continue
 			}
 			tBuf.WriteString(`
@@ -1286,6 +1296,9 @@ var graphqlType` + methodName + `Out = graphql.NewObject(graphql.ObjectConfig{
 					},`)
 		ins := r.inputFieldsByMethod[methodName]
 		for _, in := range ins {
+			if graphqlFieldHidden(in) {
+				continue
+			}
 			toBuf.WriteString(`
 					` + S.BT(S.LowerFirst(in.Name)) + `: &graphql.ArgumentConfig{
 						Type: ` + r.graphqlType(&in, imports, types) + `

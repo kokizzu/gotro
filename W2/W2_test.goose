@@ -1319,6 +1319,7 @@ fn main() {
 
     var inputs: W2::StructField[>..] = [];
     inputs.push(W2::StructField { Name: "UserId", Type: "uint64", Tags: "json:\",string\"", Comment: "path id", .. });
+    inputs.push(W2::StructField { Name: "Password", Type: "string", Tags: "graphql:\"-\"", .. });
     inputs.push(W2::StructField { Name: "Name", Type: "string", .. });
     inputs.push(W2::StructField { Name: "Tags", Type: "string", IsArray: true, .. });
     inputs.push(W2::StructField { Name: "Metadata", Type: "string", MapKeyType: "string", IsMap: true, .. });
@@ -1326,10 +1327,12 @@ fn main() {
     var outputs: W2::StructField[>..] = [];
     outputs.push(W2::StructField { Name: "Ok", Type: "bool", .. });
     outputs.push(W2::StructField { Name: "Ok", Type: "bool", .. });
+    outputs.push(W2::StructField { Name: "AccessToken", Type: "string", Tags: "graphql:\"-\"", .. });
     outputs.push(W2::StructField { Name: "Profile", Type: "rqAuth.User", .. });
     outputs.push(W2::StructField { Name: "SessionToken", Type: "string", .. });
     var model_fields: W2::StructField[>..] = [];
     model_fields.push(W2::StructField { Name: "DisplayName", Type: "string", .. });
+    model_fields.push(W2::StructField { Name: "RefreshToken", Type: "string", Tags: "graphql:\"-\"", .. });
     model_fields.push(W2::StructField { Name: "Adapter", Type: "any", .. });
     var reads: const u8[:][>..] = [];
     reads.push("Auth.Users");
@@ -1419,6 +1422,9 @@ fn main() {
     let graphql = W2::BuildGraphqlSDL(config);
     assert(find(graphql, "type Mutation {") >= 0);
     assert(find(graphql, "Login(userId: ID, name: String, tags: [String], metadata: String, sessionToken: String): LoginOut!") >= 0);
+    assert(find(graphql, "password") == -1);
+    assert(find(graphql, "accessToken") == -1);
+    assert(find(graphql, "refreshToken") == -1);
     assert(CountOccurrences(graphql, "sessionToken: String") == 1);
     assert(find(graphql, "type LoginOut {") >= 0);
     assert(CountOccurrences(graphql, "ok: Boolean") == 1);

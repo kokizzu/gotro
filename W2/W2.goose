@@ -3105,6 +3105,11 @@ fn field_json_string_option(field: StructField) -> bool {
     return false;
 }
 
+fn field_graphql_hidden(field: StructField) -> bool {
+    let value, has_tag = field_tag_value(field.Tags, "graphql");
+    return has_tag && value == "-";
+}
+
 fn request_field_name_matches(raw: const u8[:], wanted: const u8[:]) -> bool {
     var name: u8[>..] = [];
     if !http::decode(raw, name, true) { return false; }
@@ -5339,12 +5344,15 @@ fn BuildGraphqlSDL(config: GeneratorConfig) -> u8[>..] {
         output.append("  ");
         output.append(route.Name);
         output.push('(');
+        var emitted_fields = 0;
         for field_index in route.InputFields.len {
             let field = route.InputFields[field_index];
-            if field_index > 0 { output.append(", "); }
+            if field_graphql_hidden(field) { continue; }
+            if emitted_fields > 0 { output.append(", "); }
             output.append(LowerFirstLetter(field.Name));
             output.append(": ");
             output.append(graphql_type(field, config.Models));
+            emitted_fields++;
         }
         output.append("): ");
         output.append(route.Name);
@@ -5359,12 +5367,15 @@ fn BuildGraphqlSDL(config: GeneratorConfig) -> u8[>..] {
             output.append("  ");
             output.append(route.Name);
             output.push('(');
+            var emitted_fields = 0;
             for field_index in route.InputFields.len {
                 let field = route.InputFields[field_index];
-                if field_index > 0 { output.append(", "); }
+                if field_graphql_hidden(field) { continue; }
+                if emitted_fields > 0 { output.append(", "); }
                 output.append(LowerFirstLetter(field.Name));
                 output.append(": ");
                 output.append(graphql_type(field, config.Models));
+                emitted_fields++;
             }
             output.append("): ");
             output.append(route.Name);
@@ -5379,7 +5390,7 @@ fn BuildGraphqlSDL(config: GeneratorConfig) -> u8[>..] {
         output.append("Out {\n");
         for field_index in route.OutputFields.len {
             let field = route.OutputFields[field_index];
-            if LowerFirstLetter(field.Name) == "sessionToken" || output_field_seen(route.OutputFields, field_index) { continue; }
+            if field_graphql_hidden(field) || LowerFirstLetter(field.Name) == "sessionToken" || output_field_seen(route.OutputFields, field_index) { continue; }
             output.append("  ");
             output.append(LowerFirstLetter(field.Name));
             output.append(": ");
@@ -5395,7 +5406,7 @@ fn BuildGraphqlSDL(config: GeneratorConfig) -> u8[>..] {
         output.append(" {\n");
         for field_index in model.Fields.len {
             let field = model.Fields[field_index];
-            if field.Name == "Adapter" { continue; }
+            if field_graphql_hidden(field) || field.Name == "Adapter" { continue; }
             output.append("  ");
             output.append(LowerFirstLetter(field.Name));
             output.append(": ");

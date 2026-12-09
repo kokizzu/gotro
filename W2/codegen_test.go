@@ -307,12 +307,14 @@ const (
 type Login_In struct {
 	UserId uint64
 	Name string ` + "`json:\",string\"`" + `
+	Password string ` + "`json:\"password\" graphql:\"-\"`" + `
 	Profile rqAuth.User
 	Metadata map[string]string ` + "`json:\"metadata\"`" + `
 }
 
 type Login_Out struct {
 	SessionToken string
+	AccessToken string ` + "`json:\"accessToken\" graphql:\"-\"`" + `
 	Ok bool
 }
 
@@ -495,7 +497,9 @@ type LoginStat struct {
 	webGraphqlStr := string(webGraphql)
 	if !strings.Contains(webGraphqlStr, `graphqlTypeLoginOut`) ||
 		!strings.Contains(webGraphqlStr, "`Login`: &graphql.Field") ||
-		!strings.Contains(webGraphqlStr, "`example/project/model/mAuth/rqAuth`") {
+		!strings.Contains(webGraphqlStr, "`example/project/model/mAuth/rqAuth`") ||
+		strings.Contains(webGraphqlStr, "`password`: &graphql.ArgumentConfig") ||
+		strings.Contains(webGraphqlStr, "`accessToken`: &graphql.Field") {
 		t.Fatalf("graphql content mismatch:\n%s", webGraphqlStr)
 	}
 
@@ -538,6 +542,16 @@ type LoginStat struct {
 		if !strings.Contains(gooseText, want) {
 			t.Fatalf("Goose config source missing %q:\n%s", want, gooseText)
 		}
+	}
+	passwordTagPreserved := false
+	for _, line := range strings.Split(gooseText, "\n") {
+		if strings.Contains(line, `Name: "Password"`) && strings.Contains(line, "graphql") {
+			passwordTagPreserved = true
+			break
+		}
+	}
+	if !passwordTagPreserved {
+		t.Fatalf("Goose source did not preserve the password field's GraphQL exclusion tag:\n%s", gooseText)
 	}
 	inputBindingsPath := filepath.Join(domainDir, "main_input_bindings.GEN.goose")
 	inputBindings, err := os.ReadFile(inputBindingsPath)

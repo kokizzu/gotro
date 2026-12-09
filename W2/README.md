@@ -47,10 +47,12 @@ output fields, models, database reads/writes, statistics, third-party
 dependencies, and errors into typed Goose descriptors. Native Go map fields
 retain their key and value types in those descriptors; the current request map
 reader handles JSON maps with string keys and `string`, signed integer,
-`float64`, `bool`, or `[]string` values. GraphQL SDL omits `sessionToken`
-response fields and removes duplicate output fields, matching the Go
-generator. Implement the named Goose handler functions in the application; W2
-does not translate Go business logic or GraphQL resolver bodies.
+`float64`, `bool`, or `[]string` values. GraphQL codegen omits `sessionToken`
+response fields, fields tagged `graphql:"-"`, and duplicate output fields.
+Apply `graphql:"-"` to route input/output or model fields that must not appear
+in the Go GraphQL schema or Goose SDL; the tag does not remove them from request
+binding or API docs. Implement the named Goose handler functions in the
+application; W2 does not translate Go business logic or GraphQL resolver bodies.
 
 Set `InputBindingsPath` and explicitly select routes with `InputBindingMethods`
 to generate route-specific root structs and `Bind<Method>Input` functions.
@@ -400,5 +402,4 @@ svelte/src/pages/api.js --> used for generating API client
 
 ## TODO
 
-- censor fields from GraphQL codegen (eg. password, access tokens)
 - add gRPC codegen
