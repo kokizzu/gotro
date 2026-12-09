@@ -526,10 +526,17 @@ header or rows already collected.
 `Pg::QFirstStrArr` is the typed text projection of Go's `QFirstArray`; it
 returns the first row in an owned `A::StringList`, with separate found, row
 validity, and query-error results. NULL fields become empty strings and mark
-the row invalid. Go's `QArray`, `QFirstMap`, `QMapArray`, `QStrIdxArrMap`,
-`QStrShiftArrMap`, `QStrMapMap`, and `QStrArrMap` return runtime `any` row or
-map values and remain Go-only. `Pg::Query` is the typed callback path for those
-result shapes; `Pg::QTsv` is available for text export.
+the row invalid. Goose cannot return Go's runtime `any` values directly, so
+dynamic result shapes use owned JSON trees. `Pg::QArrayTree` and
+`Pg::QFirstArrayTree` return all rows or the first row as arrays in SELECT
+column order. `Pg::QStrIdxArrMapTree` indexes full row arrays by a zero-based
+result-column position. `Pg::QStrShiftArrMapTree` and its Go-name alias
+`Pg::QStrArrMapTree` index by the first result column and return the remaining
+values as arrays. The conversion preserves SELECT column order, nested JSON,
+and SQL NULL. `Pg::QMapArrayTree`, `Pg::QFirstMapTree`, and
+`Pg::QStrMapMapTree` cover the other Go dynamic query shapes. `Pg::Query` is
+the typed callback path for custom row processing; `Pg::QTsv` is available for
+text export.
 `Pg::QJsonIntArr` reads a JSON array from the first column of the first row and
 applies Go's `X.ToI` conversions to its scalar members. It returns copied
 integer values, a validity flag, and driver errors; missing rows, NULL, and

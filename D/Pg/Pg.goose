@@ -3013,6 +3013,29 @@ fn pg_json_rows_sql(sql: const u8[:]) -> u8[>..] {
     );
 }
 
+fn pg_json_row_arrays_sql(sql: const u8[:]) -> u8[>..] {
+    let query = pg_dynamic_query_body(sql);
+    return str(
+        "SELECT COALESCE(jsonb_agg(gotro_data.value ORDER BY gotro_data.ordinal), '[]'::jsonb)::text FROM (",
+        "SELECT row_number() OVER () AS ordinal, ",
+        "(SELECT COALESCE(json_agg(gotro_value.value ORDER BY gotro_value.ordinal), '[]'::json) ",
+        "FROM json_each(gotro_row.row_json) WITH ORDINALITY AS gotro_value(key, value, ordinal)) AS value ",
+        "FROM (SELECT row_to_json(gotro_source)::json AS row_json FROM (", query,
+        ") AS gotro_source) AS gotro_row",
+        ") AS gotro_data",
+    );
+}
+
+fn pg_json_first_array_sql(sql: const u8[:]) -> u8[>..] {
+    let query = pg_dynamic_query_body(sql);
+    return str(
+        "SELECT COALESCE((SELECT (SELECT COALESCE(json_agg(gotro_value.value ORDER BY gotro_value.ordinal), '[]'::json) ",
+        "FROM json_each(gotro_row.row_json) WITH ORDINALITY AS gotro_value(key, value, ordinal)) ",
+        "FROM (SELECT row_to_json(gotro_source)::json AS row_json FROM (", query,
+        ") AS gotro_source LIMIT 1) AS gotro_row), '[]'::json)::text",
+    );
+}
+
 fn pg_json_first_row_sql(sql: const u8[:]) -> u8[>..] {
     let query = pg_dynamic_query_body(sql);
     return str(
@@ -3044,6 +3067,30 @@ fn pg_json_indexed_rows_sql(index: const u8[:], sql: const u8[:]) -> u8[>..] {
     );
 }
 
+// pg_json_indexed_arrays_sql keeps result columns in their SELECT order by
+// using row_to_json (the json, not jsonb, representation) and json_each's
+// ordinality. key_index is zero-based; value_start is one-based and lets the
+// caller either retain the key column or return only the columns after it.
+fn pg_json_indexed_arrays_sql(key_index: i64, value_start: i64, sql: const u8[:]) -> u8[>..] {
+    let query = pg_dynamic_query_body(sql);
+    let key_position = X::ToS(key_index);
+    let value_position = X::ToS(value_start);
+    return str(
+        "SELECT COALESCE(jsonb_object_agg(gotro_data.key, gotro_data.value ORDER BY gotro_data.ordinal), ",
+        "'{}'::jsonb)::text FROM (",
+        "SELECT row_number() OVER () AS ordinal, COALESCE(gotro_key.value #>> '{}', '') AS key, ",
+        "(SELECT COALESCE(json_agg(gotro_value.value ORDER BY gotro_value.ordinal), '[]'::json) ",
+        "FROM json_each(gotro_row.row_json) WITH ORDINALITY AS gotro_value(key, value, ordinal) ",
+        "WHERE gotro_value.ordinal >= ", value_position, ") AS value ",
+        "FROM (SELECT row_to_json(gotro_source)::json AS row_json FROM (", query,
+        ") AS gotro_source) AS gotro_row ",
+        "CROSS JOIN LATERAL json_each(gotro_row.row_json) WITH ORDINALITY ",
+        "AS gotro_key(key, value, ordinal) ",
+        "WHERE gotro_key.ordinal - 1 = ", key_position,
+        ") AS gotro_data",
+    );
+}
+
 fn load_pg_json_tree(tree: S::JsonTree&, adapter: Adapter&, sql: const u8[:]) -> bool, pg::Error[] {
     let json_text, found, errors = QStr(adapter, sql);
     if !found || errors.len > 0 { return false, errors; }
@@ -3071,6 +3118,31 @@ fn QMapArrayTree(
     return load_pg_json_tree(tree, adapter, pg_json_rows_sql(sql), params);
 }
 
+// QArrayTree returns every row as a JSON array in SELECT-column order, which
+// is the dynamic-tree equivalent of Go's QArray. Nested values and SQL NULL
+// remain typed JSON values.
+fn QArrayTree(adapter: Adapter&, sql: const u8[:], tree: S::JsonTree&) -> bool, pg::Error[] {
+    return load_pg_json_tree(tree, adapter, pg_json_row_arrays_sql(sql));
+}
+
+fn QArrayTree(
+    adapter: Adapter&, sql: const u8[:], params: const pg::Params&, tree: S::JsonTree&,
+) -> bool, pg::Error[] {
+    return load_pg_json_tree(tree, adapter, pg_json_row_arrays_sql(sql), params);
+}
+
+// QFirstArrayTree returns the first row as an ordered JSON array. An empty
+// result returns [], matching Go's QFirstArray empty-slice zero value.
+fn QFirstArrayTree(adapter: Adapter&, sql: const u8[:], tree: S::JsonTree&) -> bool, pg::Error[] {
+    return load_pg_json_tree(tree, adapter, pg_json_first_array_sql(sql));
+}
+
+fn QFirstArrayTree(
+    adapter: Adapter&, sql: const u8[:], params: const pg::Params&, tree: S::JsonTree&,
+) -> bool, pg::Error[] {
+    return load_pg_json_tree(tree, adapter, pg_json_first_array_sql(sql), params);
+}
+
 // QFirstMapTree returns the first result row as an object. An empty query
 // returns an empty object, matching Go's QFirstMap zero value.
 fn QFirstMapTree(adapter: Adapter&, sql: const u8[:], tree: S::JsonTree&) -> bool, pg::Error[] {
@@ -3095,6 +3167,46 @@ fn QStrMapMapTree(
     adapter: Adapter&, index: const u8[:], sql: const u8[:], params: const pg::Params&, tree: S::JsonTree&,
 ) -> bool, pg::Error[] {
     return load_pg_json_tree(tree, adapter, pg_json_indexed_rows_sql(index, sql), params);
+}
+
+// QStrIdxArrMapTree indexes each row by its zero-based result-column position
+// and keeps the full row as a JSON array in SELECT-column order. Duplicate
+// keys keep the last row, matching Go's QStrIdxArrMap. Nested JSON values and
+// SQL NULL are retained as JSON values.
+fn QStrIdxArrMapTree(
+    adapter: Adapter&, key_index: i64, sql: const u8[:], tree: S::JsonTree&,
+) -> bool, pg::Error[] {
+    return load_pg_json_tree(tree, adapter, pg_json_indexed_arrays_sql(key_index, 1, sql));
+}
+
+fn QStrIdxArrMapTree(
+    adapter: Adapter&, key_index: i64, sql: const u8[:], params: const pg::Params&, tree: S::JsonTree&,
+) -> bool, pg::Error[] {
+    return load_pg_json_tree(tree, adapter, pg_json_indexed_arrays_sql(key_index, 1, sql), params);
+}
+
+// QStrShiftArrMapTree indexes by the first result column and returns the rest
+// of each row as an array in SELECT-column order, matching Go's
+// QStrShiftArrMap and QStrArrMap helpers.
+fn QStrShiftArrMapTree(adapter: Adapter&, sql: const u8[:], tree: S::JsonTree&) -> bool, pg::Error[] {
+    return load_pg_json_tree(tree, adapter, pg_json_indexed_arrays_sql(0, 2, sql));
+}
+
+fn QStrShiftArrMapTree(
+    adapter: Adapter&, sql: const u8[:], params: const pg::Params&, tree: S::JsonTree&,
+) -> bool, pg::Error[] {
+    return load_pg_json_tree(tree, adapter, pg_json_indexed_arrays_sql(0, 2, sql), params);
+}
+
+// QStrArrMapTree is the direct Go-name alias for QStrShiftArrMapTree.
+fn QStrArrMapTree(adapter: Adapter&, sql: const u8[:], tree: S::JsonTree&) -> bool, pg::Error[] {
+    return QStrShiftArrMapTree(adapter, sql, tree);
+}
+
+fn QStrArrMapTree(
+    adapter: Adapter&, sql: const u8[:], params: const pg::Params&, tree: S::JsonTree&,
+) -> bool, pg::Error[] {
+    return QStrShiftArrMapTree(adapter, sql, params, tree);
 }
 
 fn query_dynamic_tree(

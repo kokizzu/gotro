@@ -2327,6 +2327,13 @@ async function runPostgresIntegration() {
       name: 'json', oid: 25, size: -1, values: null, bind: ['7'],
       valuesByBind: new Map([['7', ['[{"id": 7}, {"id": 8}]']]]),
     }],
+    ["SELECT COALESCE(jsonb_agg(gotro_data.value ORDER BY gotro_data.ordinal), '[]'::jsonb)::text FROM (SELECT row_number() OVER () AS ordinal, (SELECT COALESCE(json_agg(gotro_value.value ORDER BY gotro_value.ordinal), '[]'::json) FROM json_each(gotro_row.row_json) WITH ORDINALITY AS gotro_value(key, value, ordinal)) AS value FROM (SELECT row_to_json(gotro_source)::json AS row_json FROM (SELECT 2::bigint AS id, 'two'::text AS label UNION ALL SELECT 3, 'three' ORDER BY id) AS gotro_source) AS gotro_row) AS gotro_data", {
+      name: 'json', oid: 25, size: -1, values: ['[[2, "two"], [3, "three"]]'],
+    }],
+    ["SELECT COALESCE((SELECT (SELECT COALESCE(json_agg(gotro_value.value ORDER BY gotro_value.ordinal), '[]'::json) FROM json_each(gotro_row.row_json) WITH ORDINALITY AS gotro_value(key, value, ordinal)) FROM (SELECT row_to_json(gotro_source)::json AS row_json FROM (SELECT $1::text AS name, $2::bigint AS count) AS gotro_source LIMIT 1) AS gotro_row), '[]'::json)::text", {
+      name: 'json', oid: 25, size: -1, values: null, bind: ['first-row', '5'],
+      valuesByBind: new Map([['first-row', ['["first-row", 5]']]]),
+    }],
     ["SELECT COALESCE((SELECT to_jsonb(gotro_row) FROM (SELECT $1::text AS name, $2::boolean AS active) AS gotro_row LIMIT 1), '{}'::jsonb)::text", {
       name: 'json', oid: 25, size: -1, values: null,
       bindValues: [['bound'], ['true', 't']],
@@ -2336,6 +2343,13 @@ async function runPostgresIntegration() {
       name: 'json', oid: 25, size: -1, values: null,
       bindValues: [['gamma'], ['11']],
       valuesByBind: new Map([['gamma', ['{"gamma": {"count": 11, "id": "gamma"}}']]]),
+    }],
+    ["SELECT COALESCE(jsonb_object_agg(gotro_data.key, gotro_data.value ORDER BY gotro_data.ordinal), '{}'::jsonb)::text FROM (SELECT row_number() OVER () AS ordinal, COALESCE(gotro_key.value #>> '{}', '') AS key, (SELECT COALESCE(json_agg(gotro_value.value ORDER BY gotro_value.ordinal), '[]'::json) FROM json_each(gotro_row.row_json) WITH ORDINALITY AS gotro_value(key, value, ordinal) WHERE gotro_value.ordinal >= 1) AS value FROM (SELECT row_to_json(gotro_source)::json AS row_json FROM (SELECT 'first'::text AS id, 'shared'::text AS label, 7::bigint AS count UNION ALL SELECT 'last', 'shared', 8 ORDER BY id) AS gotro_source) AS gotro_row CROSS JOIN LATERAL json_each(gotro_row.row_json) WITH ORDINALITY AS gotro_key(key, value, ordinal) WHERE gotro_key.ordinal - 1 = 1) AS gotro_data", {
+      name: 'json', oid: 25, size: -1, values: ['{"shared": ["last", "shared", 8]}'],
+    }],
+    ["SELECT COALESCE(jsonb_object_agg(gotro_data.key, gotro_data.value ORDER BY gotro_data.ordinal), '{}'::jsonb)::text FROM (SELECT row_number() OVER () AS ordinal, COALESCE(gotro_key.value #>> '{}', '') AS key, (SELECT COALESCE(json_agg(gotro_value.value ORDER BY gotro_value.ordinal), '[]'::json) FROM json_each(gotro_row.row_json) WITH ORDINALITY AS gotro_value(key, value, ordinal) WHERE gotro_value.ordinal >= 2) AS value FROM (SELECT row_to_json(gotro_source)::json AS row_json FROM (SELECT $1::text AS id, 'payload'::text AS label, $2::bigint AS count) AS gotro_source) AS gotro_row CROSS JOIN LATERAL json_each(gotro_row.row_json) WITH ORDINALITY AS gotro_key(key, value, ordinal) WHERE gotro_key.ordinal - 1 = 0) AS gotro_data", {
+      name: 'json', oid: 25, size: -1, values: null, bind: ['bound-key', '12'],
+      valuesByBind: new Map([['bound-key', ['{"bound-key": ["payload", 12]}']]]),
     }],
     [sequenceSelect, { name: 'value', oid: 20, size: 8, values: ['43'] }],
   ]);
@@ -2891,11 +2905,11 @@ async function runPostgresIntegration() {
       || counts.startup !== 3
       || counts.sslRequest !== 2
       || counts.sslRefusal !== 2
-      || counts.parse !== 148
-      || counts.bind !== 221
-      || counts.describe !== 221
-      || counts.execute !== 221
-      || counts.sync !== 221
+      || counts.parse !== 163
+      || counts.bind !== 225
+      || counts.describe !== 225
+      || counts.execute !== 225
+      || counts.sync !== 225
       || tlsCounts.sslRequest !== 2
       || tlsCounts.handshake < 2
       || tlsCounts.startup !== 2

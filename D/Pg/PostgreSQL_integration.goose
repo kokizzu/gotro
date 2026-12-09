@@ -775,6 +775,38 @@ fn main() {
     assert(bound_dynamic_rows_errors.len == 0 && bound_dynamic_rows_ok && S::JsonTreeCount(bound_dynamic_rows_root) == 2);
     assert(bound_dynamic_id_ok && bound_dynamic_id == 7);
 
+    var dynamic_row_arrays = S::JsonTree { .. };
+    let dynamic_row_arrays_ok, dynamic_row_arrays_errors = Pg::QArrayTree(
+        adapter,
+        "SELECT 2::bigint AS id, 'two'::text AS label UNION ALL SELECT 3, 'three' ORDER BY id",
+        dynamic_row_arrays,
+    );
+    let dynamic_row_arrays_root = S::JsonTreeRoot(dynamic_row_arrays);
+    let dynamic_row_arrays_first = S::JsonTreeElement(dynamic_row_arrays_root, 0);
+    let dynamic_row_arrays_first_id, dynamic_row_arrays_first_id_ok = S::JsonTreeAsInt(S::JsonTreeElement(dynamic_row_arrays_first, 0));
+    let dynamic_row_arrays_first_label, dynamic_row_arrays_first_label_ok = S::JsonTreeAsString(S::JsonTreeElement(dynamic_row_arrays_first, 1));
+    assert(dynamic_row_arrays_errors.len == 0 && dynamic_row_arrays_ok && S::JsonTreeCount(dynamic_row_arrays_root) == 2);
+    assert(S::JsonTreeCount(dynamic_row_arrays_first) == 2);
+    assert(dynamic_row_arrays_first_id_ok && dynamic_row_arrays_first_id == 2);
+    assert(dynamic_row_arrays_first_label_ok && dynamic_row_arrays_first_label == "two");
+
+    var first_array_params = pg::Params { .. };
+    pg::param(first_array_params, "first-row");
+    pg::param(first_array_params, 5);
+    var first_dynamic_array = S::JsonTree { .. };
+    let first_dynamic_array_ok, first_dynamic_array_errors = Pg::QFirstArrayTree(
+        adapter,
+        "SELECT $1::text AS name, $2::bigint AS count",
+        first_array_params,
+        first_dynamic_array,
+    );
+    let first_dynamic_array_root = S::JsonTreeRoot(first_dynamic_array);
+    let first_dynamic_array_name, first_dynamic_array_name_ok = S::JsonTreeAsString(S::JsonTreeElement(first_dynamic_array_root, 0));
+    let first_dynamic_array_count, first_dynamic_array_count_ok = S::JsonTreeAsInt(S::JsonTreeElement(first_dynamic_array_root, 1));
+    assert(first_dynamic_array_errors.len == 0 && first_dynamic_array_ok && S::JsonTreeCount(first_dynamic_array_root) == 2);
+    assert(first_dynamic_array_name_ok && first_dynamic_array_name == "first-row");
+    assert(first_dynamic_array_count_ok && first_dynamic_array_count == 5);
+
     var plain_first_dynamic_map = S::JsonTree { .. };
     let plain_first_dynamic_map_ok, plain_first_dynamic_map_errors = Pg::QFirstMapTree(
         adapter, "SELECT 3.5::double precision AS score, ARRAY['a','b']::text[] AS tags", plain_first_dynamic_map,
@@ -821,6 +853,41 @@ fn main() {
     let bound_string_dynamic_count, bound_string_dynamic_count_ok = S::JsonTreeAsInt(S::JsonTreeMember(bound_string_dynamic_gamma, "count"));
     assert(bound_string_dynamic_map_errors.len == 0 && bound_string_dynamic_map_ok);
     assert(bound_string_dynamic_count_ok && bound_string_dynamic_count == 11);
+
+    var indexed_string_array_map = S::JsonTree { .. };
+    let indexed_string_array_map_ok, indexed_string_array_map_errors = Pg::QStrIdxArrMapTree(
+        adapter,
+        1,
+        "SELECT 'first'::text AS id, 'shared'::text AS label, 7::bigint AS count UNION ALL SELECT 'last', 'shared', 8 ORDER BY id",
+        indexed_string_array_map,
+    );
+    let indexed_string_array_root = S::JsonTreeRoot(indexed_string_array_map);
+    let indexed_string_array_row = S::JsonTreeMember(indexed_string_array_root, "shared");
+    let indexed_string_array_first, indexed_string_array_first_ok = S::JsonTreeAsString(S::JsonTreeElement(indexed_string_array_row, 0));
+    let indexed_string_array_count, indexed_string_array_count_ok = S::JsonTreeAsInt(S::JsonTreeElement(indexed_string_array_row, 2));
+    assert(indexed_string_array_map_errors.len == 0 && indexed_string_array_map_ok);
+    assert(S::JsonTreeCount(indexed_string_array_row) == 3);
+    assert(indexed_string_array_first_ok && indexed_string_array_first == "last");
+    assert(indexed_string_array_count_ok && indexed_string_array_count == 8);
+
+    var shifted_array_params = pg::Params { .. };
+    pg::param(shifted_array_params, "bound-key");
+    pg::param(shifted_array_params, 12);
+    var shifted_string_array_map = S::JsonTree { .. };
+    let shifted_string_array_map_ok, shifted_string_array_map_errors = Pg::QStrShiftArrMapTree(
+        adapter,
+        "SELECT $1::text AS id, 'payload'::text AS label, $2::bigint AS count",
+        shifted_array_params,
+        shifted_string_array_map,
+    );
+    let shifted_string_array_root = S::JsonTreeRoot(shifted_string_array_map);
+    let shifted_string_array_row = S::JsonTreeMember(shifted_string_array_root, "bound-key");
+    let shifted_string_array_label, shifted_string_array_label_ok = S::JsonTreeAsString(S::JsonTreeElement(shifted_string_array_row, 0));
+    let shifted_string_array_count, shifted_string_array_count_ok = S::JsonTreeAsInt(S::JsonTreeElement(shifted_string_array_row, 1));
+    assert(shifted_string_array_map_errors.len == 0 && shifted_string_array_map_ok);
+    assert(S::JsonTreeCount(shifted_string_array_row) == 2);
+    assert(shifted_string_array_label_ok && shifted_string_array_label == "payload");
+    assert(shifted_string_array_count_ok && shifted_string_array_count == 12);
 
     var empty_first_dynamic_map = S::JsonTree { .. };
     let empty_first_dynamic_map_ok, empty_first_dynamic_map_errors = Pg::QFirstMapTree(
