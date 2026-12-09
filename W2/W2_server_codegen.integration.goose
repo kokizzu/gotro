@@ -43,6 +43,12 @@ fn main() {
         Name: "Download", Method: "GET", Path: "/download/+", Handler: "download_handler", ..
     });
     routes.push(W2::RouteSpec {
+        Name: "EmbeddedFlight", Method: "GET", Path: "/flights/:from-:to", Handler: "embedded_handler", ..
+    });
+    routes.push(W2::RouteSpec {
+        Name: "EmbeddedFilename", Method: "GET", Path: "/files/:filename.:extension", Handler: "embedded_handler", ..
+    });
+    routes.push(W2::RouteSpec {
         Name: "Constrained", Method: "GET", Path: "/constrained/:id<int>", Handler: "constrained_handler", ..
     });
     routes.push(W2::RouteSpec {

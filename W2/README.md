@@ -100,8 +100,8 @@ are optional, and greedy `+` captures require at least one character. Goose
 routes also retain goose-http's named `*name` extension. The adapter supports
 one wildcard capture per route and up to eight optional parameters. Fiber
 constraints supported by the Goose adapter are `int`, `bool`, `float`, `min`,
-`max`, `range`, `minLen`, `maxLen`, `len`, `betweenLen`, `guid`, and
-`alpha` and `regex`, including
+`max`, `range`, `minLen`, `maxLen`, `len`, `betweenLen`, `guid`, `alpha`, and
+`regex`, including
 multiple semicolon-separated constraints and Fiber's lowercase aliases
 `minlen`, `maxlen`, and `betweenlen`. GUID accepts canonical, raw hex, a
 38-byte wrapper (the outer bytes are ignored), and `urn:uuid:` forms like
@@ -123,7 +123,10 @@ each request; call `W2::CompileFiberRoute` once, then use
 `W2::RouteMatchesCompiled` or `W2::RouteParamCompiled`. The compiled descriptor
 borrows its path bytes, which must remain alive and unchanged while it is used.
 Generated servers emit precompiled regexes and do not compile them per request.
-Embedded parameters also remain unsupported. Goose HTTP's rejection of dot
+Common embedded parameters such as `:from-:to` and
+`:filename.:extension` are supported, including parameter-name lookup and
+generated-server extraction. Constraints and optional markers on embedded
+parameters remain unsupported and fail closed. Goose HTTP's rejection of dot
 segments and escaped control bytes remains in effect.
 Handlers can read path values through `W2::RouteParam`, or use
 `W2::RouteParamInt`, `W2::RouteParamU64`, and `W2::RouteParamBool` to match

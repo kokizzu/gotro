@@ -1012,8 +1012,13 @@ fn RouteParameterNames(path: const u8[:]) -> A::StringList {
         var end = start;
         while end < path.len && path[end] != '/' { end += 1; }
         let segment = path[start..end];
-        if segment.len > 0 && segment[0] == ':' {
-            A::StringListPush(result, fiber_route_segment_param_name(segment));
+        if fiber_route_param_start(segment, 0) >= 0 {
+            var param_at = fiber_route_param_start(segment, 0);
+            while param_at >= 0 {
+                let name_end = fiber_route_param_name_end(segment, param_at);
+                if name_end > param_at + 1 { A::StringListPush(result, segment[param_at + 1..name_end]); }
+                param_at = fiber_route_param_start(segment, name_end);
+            }
         } else if segment.len > 1 && segment[0] == '*' {
             A::StringListPush(result, segment[1..]);
         } else if segment.len == 1 && segment[0] == '*' {
@@ -1036,8 +1041,13 @@ fn RouteParameterSegment(path: const u8[:], name: const u8[:]) -> i64 {
         var end = start;
         while end < path.len && path[end] != '/' { end += 1; }
         let route_segment = path[start..end];
-        if route_segment.len > 0 && route_segment[0] == ':' {
-            if fiber_route_segment_param_name(route_segment) == name { return segment; }
+        if fiber_route_param_start(route_segment, 0) >= 0 {
+            var param_at = fiber_route_param_start(route_segment, 0);
+            while param_at >= 0 {
+                let name_end = fiber_route_param_name_end(route_segment, param_at);
+                if name_end > param_at + 1 && route_segment[param_at + 1..name_end] == name { return segment; }
+                param_at = fiber_route_param_start(route_segment, name_end);
+            }
         } else if route_segment.len > 1 && route_segment[0] == '*' && route_segment[1..] == name {
             return segment;
         } else if route_segment.len == 1 && route_segment[0] == '*' && name == "*" {
@@ -1053,11 +1063,127 @@ fn RouteParameterSegment(path: const u8[:], name: const u8[:]) -> i64 {
 
 fn fiber_route_segment_param_name(segment: const u8[:]) -> const u8[:] {
     if segment.len < 2 || segment[0] != ':' { return ""; }
-    var name_end = segment.len;
-    let constraint_start = find(segment, "<");
-    if constraint_start >= 0 { name_end = constraint_start; }
-    if name_end > 1 && segment[name_end - 1] == '?' { name_end--; }
+    let name_end = fiber_route_param_name_end(segment, 0);
     return segment[1..name_end];
+}
+
+fn fiber_route_param_start(segment: const u8[:], from: i64) -> i64 {
+    var index = from;
+    while index < segment.len {
+        if segment[index] == '\\' { index += 2; continue; }
+        if segment[index] == '<' {
+            let constraint_end = fiber_find_next_non_escaped_delimiter(segment, index + 1, '>');
+            if constraint_end < 0 { return -1; }
+            index = constraint_end + 1;
+            continue;
+        }
+        if segment[index] == ':' {
+            // Fiber treats a doubled colon as a quoted colon, with the final
+            // colon in a run beginning the parameter.
+            if index + 1 < segment.len && segment[index + 1] == ':' { index++; continue; }
+            return index;
+        }
+        index++;
+    }
+    return -1;
+}
+
+fn fiber_route_param_name_end(segment: const u8[:], param_at: i64) -> i64 {
+    if param_at < 0 || param_at >= segment.len || segment[param_at] != ':' { return param_at; }
+    var index = param_at + 1;
+    while index < segment.len {
+        let byte = segment[index];
+        if byte == '\\' { index += 2; continue; }
+        if byte == ':' || byte == '?' || byte == '<' || byte == '/' || byte == '-' || byte == '.' { break; }
+        index++;
+    }
+    return index;
+}
+
+fn fiber_route_segment_has_embedded_params(segment: const u8[:]) -> bool {
+    let first = fiber_route_param_start(segment, 0);
+    if first < 0 { return false; }
+    if first != 0 { return true; }
+    let name_end = fiber_route_param_name_end(segment, first);
+    if name_end >= segment.len { return false; }
+    if segment[name_end] == '<' {
+        let constraint_end = fiber_find_next_non_escaped_delimiter(segment, name_end + 1, '>');
+        if constraint_end < 0 { return false; }
+        if constraint_end + 1 == segment.len { return false; }
+        if constraint_end + 2 == segment.len && segment[constraint_end + 1] == '?' { return false; }
+    }
+    if segment[name_end] == '?' && name_end + 1 == segment.len { return false; }
+    return true;
+}
+
+fn fiber_route_ascii_lower(byte: u8) -> u8 {
+    return if byte >= 'A' && byte <= 'Z' { byte + 32 } else { byte };
+}
+
+fn fiber_route_literal_match_at(
+    pattern: const u8[:], pattern_at: i64, pattern_end: i64, value: const u8[:], value_at: i64,
+) -> i64 {
+    var p = pattern_at;
+    var v = value_at;
+    while p < pattern_end {
+        var byte = pattern[p];
+        if byte == '\\' && p + 1 < pattern_end { p++; byte = pattern[p]; }
+        if v >= value.len || fiber_route_ascii_lower(byte) != fiber_route_ascii_lower(value[v]) { return -1; }
+        p++;
+        v++;
+    }
+    return v;
+}
+
+fn fiber_route_find_literal(
+    pattern: const u8[:], pattern_at: i64, pattern_end: i64, value: const u8[:], value_at: i64,
+) -> i64 {
+    if pattern_at >= pattern_end { return value_at; }
+    var candidate = value_at;
+    while candidate <= value.len {
+        if fiber_route_literal_match_at(pattern, pattern_at, pattern_end, value, candidate) >= 0 { return candidate; }
+        candidate++;
+    }
+    return -1;
+}
+
+fn fiber_route_embedded_params_match(segment: const u8[:], value: const u8[:], router: http::Router&) -> bool {
+    // Embedded constraints and optional parameters need Fiber's per-parameter
+    // matcher. Keep those cases fail-closed until Goose HTTP can represent them.
+    if fiber_find_next_non_escaped_delimiter(segment, 0, '<') >= 0 ||
+        fiber_find_next_non_escaped_delimiter(segment, 0, '?') >= 0 { return false; }
+    var pattern_at = 0;
+    var value_at = 0;
+    while pattern_at < segment.len {
+        let param_at = fiber_route_param_start(segment, pattern_at);
+        let literal_end = if param_at < 0 { segment.len } else { param_at };
+        if literal_end > pattern_at {
+            let after_literal = fiber_route_literal_match_at(segment, pattern_at, literal_end, value, value_at);
+            if after_literal < 0 { return false; }
+            value_at = after_literal;
+            pattern_at = literal_end;
+        }
+        if param_at < 0 { break; }
+        let name_end = fiber_route_param_name_end(segment, param_at);
+        if name_end <= param_at + 1 { return false; }
+        let next_param = fiber_route_param_start(segment, name_end);
+        let delimiter_end = if next_param < 0 { segment.len } else { next_param };
+        var value_end = value.len;
+        if delimiter_end > name_end {
+            value_end = fiber_route_find_literal(segment, name_end, delimiter_end, value, value_at);
+            if value_end < 0 { return false; }
+        } else if next_param >= 0 {
+            // Fiber gives each adjacent non-greedy parameter one byte except
+            // for the final parameter, which consumes the remaining value.
+            value_end = value_at + 1;
+            if value_end > value.len { return false; }
+        }
+        if value_end == value_at { return false; }
+        router.params.push(http::Param { name: segment[param_at + 1..name_end], value: value[value_at..value_end] });
+        value_at = value_end;
+        pattern_at = name_end;
+    }
+    return value_at == value.len;
 }
 
 fn fiber_find_next_non_escaped_delimiter(text: const u8[:], start: i64, delimiter: u8) -> i64 {
@@ -1628,7 +1754,7 @@ fn fiber_optional_route_path(
 fn fiber_restore_route_params(
     router:         http::Router&, original_path: const u8[:], pattern: const u8[:],
     optional_count: i64, omitted_suffix: i64, param_count: i64,
-) {
+) -> bool {
     router.params.clear();
     var pattern_at = 0;
     var path_at = 0;
@@ -1654,15 +1780,24 @@ fn fiber_restore_route_params(
                 let wildcard_name = if segment.len == 1 { segment[0..1] } else { segment[1..] };
                 router.params.push(http::Param { name: wildcard_name, value: original_path[path_at..] });
             }
-            return;
+            return true;
         }
-        if segment.len > 0 && segment[0] == ':' && param_at < param_count {
+        if fiber_route_segment_has_embedded_params(segment) {
+            if param_at >= param_count || !fiber_route_embedded_params_match(segment, original_path[path_at..path_end], router) {
+                router.params.clear();
+                return false;
+            }
+            // goose-http captures a whole slash-delimited segment once, while
+            // Fiber exposes each embedded name as a distinct parameter.
+            param_at++;
+        } else if segment.len > 0 && segment[0] == ':' && param_at < param_count {
             router.params.push(http::Param { name: fiber_route_segment_param_name(segment), value: original_path[path_at..path_end] });
             param_at++;
         }
         pattern_at = pattern_end;
         path_at = path_end;
     }
+    return true;
 }
 
 fn fiber_try_route(
@@ -1679,7 +1814,7 @@ fn fiber_try_route(
     };
     if http::on(route_check, method, candidate) {
         router.allow = route_check.allow;
-        fiber_restore_route_params(router, original_path, pattern, optional_count, omitted_suffix, route_check.params.len);
+        if !fiber_restore_route_params(router, original_path, pattern, optional_count, omitted_suffix, route_check.params.len) { return false; }
         var empty_required_wildcard = false;
         for param in router.params {
             if param.name == "+" && param.value.len == 0 { empty_required_wildcard = true; }
@@ -4110,9 +4245,13 @@ fn append_web_router_matcher(output: u8[>..]&, regex_specs: const WebRegexSpec[:
     output.append("    for index in end {\n        let byte = path[index];\n        folded.push(if byte >= 'A' && byte <= 'Z' { byte + 32 } else { byte });\n    }\n");
     output.append("    return folded;\n}\n\n");
     output.append("fn w2_route_param_name(segment: const u8[:]) -> const u8[:] {\n");
-    output.append("    if segment.len < 2 || segment[0] != ':' { return \"\"; }\n    var name_end = segment.len;\n");
-    output.append("    let constraint_start = find(segment, \"<\");\n    if constraint_start >= 0 { name_end = constraint_start; }\n");
-    output.append("    if name_end > 1 && segment[name_end - 1] == '?' { name_end--; }\n    return segment[1..name_end];\n}\n\n");
+    output.append("    if segment.len < 2 || segment[0] != ':' { return \"\"; }\n    let name_end = w2_route_param_name_end(segment, 0);\n    return segment[1..name_end];\n}\n\n");
+    output.append("fn w2_route_param_start(segment: const u8[:], from: i64) -> i64 {\n    var index = from;\n    while index < segment.len {\n        if segment[index] == '\\\\' { index += 2; continue; }\n        if segment[index] == '<' { let constraint_end = w2_find_next_non_escaped_delimiter(segment, index + 1, '>'); if constraint_end < 0 { return -1; } index = constraint_end + 1; continue; }\n        if segment[index] == ':' { if index + 1 < segment.len && segment[index + 1] == ':' { index++; continue; } return index; }\n        index++;\n    }\n    return -1;\n}\n\n");
+    output.append("fn w2_route_param_name_end(segment: const u8[:], param_at: i64) -> i64 {\n    if param_at < 0 || param_at >= segment.len || segment[param_at] != ':' { return param_at; }\n    var index = param_at + 1;\n    while index < segment.len {\n        let byte = segment[index];\n        if byte == '\\\\' { index += 2; continue; }\n        if byte == ':' || byte == '?' || byte == '<' || byte == '/' || byte == '-' || byte == '.' { break; }\n        index++;\n    }\n    return index;\n}\n\n");
+    output.append("fn w2_route_segment_has_embedded_params(segment: const u8[:]) -> bool {\n    let first = w2_route_param_start(segment, 0);\n    if first < 0 { return false; }\n    if first != 0 { return true; }\n    let name_end = w2_route_param_name_end(segment, first);\n    if name_end >= segment.len { return false; }\n    if segment[name_end] == '<' { let constraint_end = w2_find_next_non_escaped_delimiter(segment, name_end + 1, '>'); if constraint_end < 0 { return false; } if constraint_end + 1 == segment.len || (constraint_end + 2 == segment.len && segment[constraint_end + 1] == '?') { return false; } }\n    if segment[name_end] == '?' && name_end + 1 == segment.len { return false; }\n    return true;\n}\n\n");
+    output.append("fn w2_route_literal_match_at(pattern: const u8[:], pattern_at: i64, pattern_end: i64, value: const u8[:], value_at: i64) -> i64 {\n    var p = pattern_at;\n    var v = value_at;\n    while p < pattern_end {\n        var byte = pattern[p];\n        if byte == '\\\\' && p + 1 < pattern_end { p++; byte = pattern[p]; }\n        if v >= value.len { return -1; }\n        let lower = if byte >= 'A' && byte <= 'Z' { byte + 32 } else { byte };\n        let value_lower = if value[v] >= 'A' && value[v] <= 'Z' { value[v] + 32 } else { value[v] };\n        if lower != value_lower { return -1; }\n        p++;\n        v++;\n    }\n    return v;\n}\n\n");
+    output.append("fn w2_route_find_literal(pattern: const u8[:], pattern_at: i64, pattern_end: i64, value: const u8[:], value_at: i64) -> i64 {\n    if pattern_at >= pattern_end { return value_at; }\n    var candidate = value_at;\n    while candidate <= value.len { if w2_route_literal_match_at(pattern, pattern_at, pattern_end, value, candidate) >= 0 { return candidate; } candidate++; }\n    return -1;\n}\n\n");
+    output.append("fn w2_embedded_params_match(segment: const u8[:], value: const u8[:], router: http::Router&) -> bool {\n    if w2_find_next_non_escaped_delimiter(segment, 0, '<') >= 0 || w2_find_next_non_escaped_delimiter(segment, 0, '?') >= 0 { return false; }\n    var pattern_at = 0;\n    var value_at = 0;\n    while pattern_at < segment.len {\n        let param_at = w2_route_param_start(segment, pattern_at);\n        let literal_end = if param_at < 0 { segment.len } else { param_at };\n        if literal_end > pattern_at { let after_literal = w2_route_literal_match_at(segment, pattern_at, literal_end, value, value_at); if after_literal < 0 { return false; } value_at = after_literal; pattern_at = literal_end; }\n        if param_at < 0 { break; }\n        let name_end = w2_route_param_name_end(segment, param_at);\n        if name_end <= param_at + 1 { return false; }\n        let next_param = w2_route_param_start(segment, name_end);\n        let delimiter_end = if next_param < 0 { segment.len } else { next_param };\n        var value_end = value.len;\n        if delimiter_end > name_end { value_end = w2_route_find_literal(segment, name_end, delimiter_end, value, value_at); if value_end < 0 { return false; } }\n        else if next_param >= 0 { value_end = value_at + 1; if value_end > value.len { return false; } }\n        if value_end == value_at { return false; }\n        router.params.push(http::Param { name: segment[param_at + 1..name_end], value: value[value_at..value_end] });\n        value_at = value_end;\n        pattern_at = name_end;\n    }\n    return value_at == value.len;\n}\n\n");
     output.append("fn w2_find_next_non_escaped_delimiter(text: const u8[:], start: i64, delimiter: u8) -> i64 {\n    var index = start;\n    while index < text.len {\n        if text[index] == delimiter { if index > start && text[index - 1] == '\\\\' { index++; continue; } return index; }\n        index++;\n    }\n    return -1;\n}\n\n");
     output.append("fn w2_route_segment_constraint(segment: const u8[:]) -> const u8[:] {\n");
     output.append("    let constraint_start = find(segment, \"<\");\n    if constraint_start < 0 { return \"\"; }\n");
@@ -4181,7 +4320,7 @@ fn append_web_router_matcher(output: u8[>..]&, regex_specs: const WebRegexSpec[:
     output.append("        else { for index in path_at..current_path_end { let byte = path[index]; output.push(if byte >= 'A' && byte <= 'Z' { byte + 32 } else { byte }); } }\n");
     output.append("        path_at = current_path_end;\n        if has_pattern_segment { pattern_at = pattern_end; }\n    }\n");
     output.append("    if output.len == 0 { output.push('/'); }\n    return output;\n}\n\n");
-    output.append("fn w2_restore_params(router: http::Router&, original_path: const u8[:], pattern: const u8[:], optional_count: i64, omitted_suffix: i64, param_count: i64) {\n");
+    output.append("fn w2_restore_params(router: http::Router&, original_path: const u8[:], pattern: const u8[:], optional_count: i64, omitted_suffix: i64, param_count: i64) -> bool {\n");
     output.append("    router.params.clear();\n    var pattern_at = 0;\n    var path_at = 0;\n    var param_at = 0;\n    var optional_index = 0;\n");
     output.append("    while pattern_at < pattern.len {\n        if pattern[pattern_at] == '/' { pattern_at++; }\n");
     output.append("        var pattern_end = pattern_at;\n        while pattern_end < pattern.len && pattern[pattern_end] != '/' { pattern_end++; }\n");
@@ -4190,14 +4329,14 @@ fn append_web_router_matcher(output: u8[>..]&, regex_specs: const WebRegexSpec[:
     output.append("        if skip_optional { pattern_at = pattern_end; continue; }\n        if path_at < original_path.len && original_path[path_at] == '/' { path_at++; }\n");
     output.append("        var path_end = path_at;\n        while path_end < original_path.len && original_path[path_end] != '/' { path_end++; }\n");
     output.append("        if segment.len > 0 && (segment[0] == '*' || segment[0] == '+') {\n");
-    output.append("            if param_at < param_count { let wildcard_name = if segment.len == 1 { segment[0..1] } else { segment[1..] }; router.params.push(http::Param { name: wildcard_name, value: original_path[path_at..] }); }\n            return;\n        }\n");
-    output.append("        if segment.len > 0 && segment[0] == ':' && param_at < param_count {\n");
+    output.append("            if param_at < param_count { let wildcard_name = if segment.len == 1 { segment[0..1] } else { segment[1..] }; router.params.push(http::Param { name: wildcard_name, value: original_path[path_at..] }); }\n            return true;\n        }\n");
+    output.append("        if w2_route_segment_has_embedded_params(segment) {\n            if param_at >= param_count || !w2_embedded_params_match(segment, original_path[path_at..path_end], router) { router.params.clear(); return false; }\n            param_at++;\n        } else if segment.len > 0 && segment[0] == ':' && param_at < param_count {\n");
     output.append("            router.params.push(http::Param { name: w2_route_param_name(segment), value: original_path[path_at..path_end] });\n            param_at++;\n        }\n");
-    output.append("        pattern_at = pattern_end;\n        path_at = path_end;\n    }\n}\n\n");
+    output.append("        pattern_at = pattern_end;\n        path_at = path_end;\n    }\n    return true;\n}\n\n");
     output.append("fn w2_try_route(router: http::Router&, original_path: const u8[:], normalized_path: const u8[:], pattern: const u8[:], method: const u8[:], candidate: const u8[:], optional_count: i64, omitted_suffix: i64) -> bool {\n");
     output.append("    var route_check = http::Router { method: router.method, path: normalized_path, params: [], allow: router.allow, bad: router.bad };\n");
     output.append("    if http::on(route_check, method, candidate) {\n        router.allow = route_check.allow;\n");
-    output.append("        w2_restore_params(router, original_path, pattern, optional_count, omitted_suffix, route_check.params.len);\n");
+    output.append("        if !w2_restore_params(router, original_path, pattern, optional_count, omitted_suffix, route_check.params.len) { return false; }\n");
     output.append("        var empty_required_wildcard = false;\n        for param in router.params { if param.name == \"+\" && param.value.len == 0 { empty_required_wildcard = true; } }\n");
     output.append("        if empty_required_wildcard { router.params.clear(); return false; }\n        if !w2_route_params_match_constraints(pattern, router.params) { router.params.clear(); return false; }\n        return true;\n    }\n");
     output.append("    router.allow = route_check.allow;\n    return false;\n}\n\n");
