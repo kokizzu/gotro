@@ -1982,6 +1982,22 @@ async function runW2HttpServerIntegration() {
     if (response.status !== 200 || response.contentType !== 'text/plain' || response.body !== 'gotro-w2-ok') {
       throw new Error(`generated W2 route returned an unexpected response: ${JSON.stringify(response)}`);
     }
+    const inlineWildcardResponse = await requestPath('/API/INLINEfreshBAR');
+    if (inlineWildcardResponse.status !== 200 || inlineWildcardResponse.body !== 'fresh') {
+      throw new Error(`generated W2 inline wildcard did not preserve its capture: ${JSON.stringify(inlineWildcardResponse)}`);
+    }
+    const inlineWildcardEmptyResponse = await requestPath('/API/INLINEBAR');
+    if (inlineWildcardEmptyResponse.status !== 200 || inlineWildcardEmptyResponse.body !== '') {
+      throw new Error(`generated W2 optional inline wildcard rejected an empty capture: ${JSON.stringify(inlineWildcardEmptyResponse)}`);
+    }
+    const inlineRequiredWildcardResponse = await requestPath('/API/REQUIREDFreshBAR');
+    if (inlineRequiredWildcardResponse.status !== 200 || inlineRequiredWildcardResponse.body !== 'Fresh') {
+      throw new Error(`generated W2 required inline wildcard did not preserve its capture: ${JSON.stringify(inlineRequiredWildcardResponse)}`);
+    }
+    const emptyRequiredInlineWildcardResponse = await requestPath('/API/REQUIREDBAR');
+    if (emptyRequiredInlineWildcardResponse.status === 200) {
+      throw new Error(`generated W2 required inline wildcard accepted an empty capture: ${JSON.stringify(emptyRequiredInlineWildcardResponse)}`);
+    }
     const embeddedFlightResponse = await requestPath('/API/FLIGHTS/LAX-SFO');
     if (embeddedFlightResponse.status !== 200 || embeddedFlightResponse.body !== 'flight-ok') {
       throw new Error(`generated W2 embedded flight parameters were not split: ${JSON.stringify(embeddedFlightResponse)}`);

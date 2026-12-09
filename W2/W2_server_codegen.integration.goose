@@ -55,6 +55,12 @@ fn main() {
         Name: "Download", Method: "GET", Path: "/download/+", Handler: "download_handler", ..
     });
     routes.push(W2::RouteSpec {
+        Name: "InlineWildcard", Method: "GET", Path: "/inline*bar", Handler: "asset_handler", ..
+    });
+    routes.push(W2::RouteSpec {
+        Name: "InlineRequiredWildcard", Method: "GET", Path: "/required+bar", Handler: "asset_handler", ..
+    });
+    routes.push(W2::RouteSpec {
         Name: "EmbeddedFlight", Method: "GET", Path: "/flights/:from-:to", Handler: "embedded_handler", ..
     });
     routes.push(W2::RouteSpec {

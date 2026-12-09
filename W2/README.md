@@ -102,13 +102,15 @@ are optional, and greedy `+` captures require at least one character. Goose
 routes also retain goose-http's named `*name` extension. The adapter supports
 one wildcard operator per route, at most eight captured parameters (the
 goose-http router limit), and up to eight optional parameters. Fiber supports
-up to 30 parameters. A
-segment wildcard may be followed by fixed literals, parameters, and their
-supported constraints. Fiber's inline `+.json` and `*.json` forms also work
-with a fixed literal suffix in the same segment. Multiple wildcard operators
-in one route and dynamic route tokens in an inline wildcard suffix remain
-unsupported. Fiber's numbered wildcard names are represented as W2's `*` and
-`+` names; the named `*name` extension keeps its W2 capture name. Fiber
+up to 30 parameters. A segment wildcard may be followed by fixed literals,
+parameters, and their supported constraints. A single wildcard between fixed
+literals in one segment also works, such as `/foo*bar` and `/foo+bar`; `*` may
+capture an empty string while `+` requires at least one character. Fiber's
+inline `+.json` and `*.json` forms also work with a fixed literal suffix in the
+same segment. Multiple wildcard operators in one route and dynamic route tokens
+in an inline wildcard suffix remain unsupported. Fiber's numbered wildcard
+names are represented as W2's `*` and `+` names; the named `*name` extension
+keeps its W2 capture name. Fiber
 constraints supported by the Goose adapter are `int`, `bool`, `float`, `min`,
 `max`, `range`, `minLen`, `maxLen`, `len`, `betweenLen`, `guid`, `alpha`, and
 `regex`, including

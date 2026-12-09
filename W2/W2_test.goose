@@ -43,6 +43,12 @@ fn main() {
     let plus_names = W2::RouteParameterNames("/download/+");
     assert(A::StringListLen(plus_names) == 1 && A::StringListAt(plus_names, 0) == "+");
     assert(W2::RouteParameterSegment("/download/+", "+") == 2);
+    let plus_suffix_names = W2::RouteParameterNames("/config/+.json");
+    assert(A::StringListLen(plus_suffix_names) == 1 && A::StringListAt(plus_suffix_names, 0) == "+");
+    assert(W2::RouteParameterSegment("/config/+.json", "+") == 2);
+    let star_suffix_names = W2::RouteParameterNames("/config/*.json");
+    assert(A::StringListLen(star_suffix_names) == 1 && A::StringListAt(star_suffix_names, 0) == "*");
+    assert(W2::RouteParameterSegment("/config/*.json", "*") == 2);
 
     let request_text = "GET /users/42 HTTP/1.1\r\nHost: example.test\r\n\r\n";
     let req, status = http::parse(request_text);
@@ -195,6 +201,26 @@ fn main() {
     assert(W2::RouteMatches(wildcard_suffix_req, "GET", "assets/*filepath/thumbnail"));
     assert(W2::RouteParam(wildcard_suffix_req, "GET", "assets/*filepath/thumbnail", "filepath") == "images/logo.svg");
     assert(W2::RouteParam(wildcard_suffix_req, "GET", "/assets/*filepath/icon", "filepath").len == 0);
+    let inline_wildcard_req, inline_wildcard_status = http::parse("GET /foofaselbar HTTP/1.1\r\nHost: example.test\r\n\r\n");
+    assert(inline_wildcard_status == 200 && W2::RouteMatches(inline_wildcard_req, "GET", "/foo*bar"));
+    assert(W2::RouteParam(inline_wildcard_req, "GET", "/foo*bar", "*") == "fasel");
+    let inline_wildcard_greedy_req, inline_wildcard_greedy_status = http::parse("GET /foo1bar2bar HTTP/1.1\r\nHost: example.test\r\n\r\n");
+    assert(inline_wildcard_greedy_status == 200 && W2::RouteParam(inline_wildcard_greedy_req, "GET", "/foo*bar", "*") == "1bar2");
+    let inline_wildcard_empty_req, inline_wildcard_empty_status = http::parse("GET /foobar HTTP/1.1\r\nHost: example.test\r\n\r\n");
+    assert(inline_wildcard_empty_status == 200 && W2::RouteMatches(inline_wildcard_empty_req, "GET", "/foo*bar"));
+    assert(W2::RouteParam(inline_wildcard_empty_req, "GET", "/foo*bar", "*").len == 0);
+    assert(W2::RouteMatches(inline_wildcard_req, "GET", "/foo+bar"));
+    assert(W2::RouteParam(inline_wildcard_req, "GET", "/foo+bar", "+") == "fasel");
+    assert(!W2::RouteMatches(inline_wildcard_empty_req, "GET", "/foo+bar"));
+    let inline_wildcard_names = W2::RouteParameterNames("/foo*bar");
+    assert(A::StringListLen(inline_wildcard_names) == 1 && A::StringListAt(inline_wildcard_names, 0) == "*");
+    assert(W2::RouteParameterSegment("/foo*bar", "*") == 1);
+    let inline_plus_names = W2::RouteParameterNames("/foo+bar");
+    assert(A::StringListLen(inline_plus_names) == 1 && A::StringListAt(inline_plus_names, 0) == "+");
+    assert(W2::RouteParameterSegment("/foo+bar", "+") == 1);
+    let inline_wildcard_case_req, inline_wildcard_case_status = http::parse("GET /FOOfaselBAR HTTP/1.1\r\nHost: example.test\r\n\r\n");
+    assert(inline_wildcard_case_status == 200 && W2::RouteMatches(inline_wildcard_case_req, "GET", "foo*bar"));
+    assert(W2::RouteParam(inline_wildcard_case_req, "GET", "foo*bar", "*") == "fasel");
     let greedy_wildcard_req, greedy_wildcard_status = http::parse("GET /assets/one/thumbnail/two/thumbnail HTTP/1.1\r\nHost: example.test\r\n\r\n");
     assert(greedy_wildcard_status == 200 && W2::RouteParam(greedy_wildcard_req, "GET", "/assets/*filepath/thumbnail", "filepath") == "one/thumbnail/two");
     let wildcard_param_suffix_req, wildcard_param_suffix_status = http::parse("GET /assets/images/logo.svg/42/thumbnail HTTP/1.1\r\nHost: example.test\r\n\r\n");
@@ -1281,6 +1307,8 @@ fn main() {
     let web = W2::BuildWebRoutes(config);
     assert(find(web, "github.com/kaitk/goose-http@v0.5.10") >= 0);
     assert(find(web, "fn w2_route_on(router: http::Router&,") >= 0);
+    assert(find(web, "fn w2_inline_wildcard_match(") >= 0);
+    assert(find(web, "w2_inline_wildcard_match(router, original_path, normalized_pattern, actual_method)") >= 0);
     assert(find(web, "fn w2_route_params_match_constraints(pattern: const u8[:],") >= 0);
     assert(find(web, "w2_route_params_match_constraints(pattern, router.params)") >= 0);
     assert(find(web, "fn w2_datetime_numeric_date_matches(") >= 0);
