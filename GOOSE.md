@@ -78,8 +78,12 @@ Constraints are checked against each embedded parameter, including multiple
 constraints in one segment. Optional markers on embedded parameters allow an
 empty capture while retaining the adjacent literal delimiter, as Fiber does;
 an empty optional capture skips its constraints. A greedy wildcard may precede
-fixed literals, parameters, and supported constraints; multiple wildcards in
-one route remain unsupported. Other Go time layout tokens remain unsupported.
+fixed literals, parameters, and supported constraints; Fiber's inline `+.json`
+and `*.json` forms also work with a fixed literal suffix. Multiple wildcard
+operators in one route and dynamic route tokens after an inline wildcard remain
+unsupported. Fiber's numbered wildcard names use W2's `*` and `+` names, while
+the named `*name` extension keeps its W2 capture name. Other Go time layout
+tokens remain unsupported.
 Unsupported recognized constraints reject the route instead of silently
 matching every value. See
 `W2/README.md` for the route adapter's other matching and ownership limits.

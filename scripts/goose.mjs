@@ -2031,6 +2031,26 @@ async function runW2HttpServerIntegration() {
     if (invalidWildcardParameterSuffixResponse.status === 200) {
       throw new Error('generated W2 wildcard parameter suffix route accepted an invalid constrained value');
     }
+    const plusSuffixResponse = await requestPath('/API/PACKAGE/releases/app.JSON');
+    if (plusSuffixResponse.status !== 200 || plusSuffixResponse.body !== 'releases/app') {
+      throw new Error(`generated W2 plus-wildcard literal suffix route returned an unexpected response: ${JSON.stringify(plusSuffixResponse)}`);
+    }
+    const plusSuffixWrongResponse = await requestPath('/API/PACKAGE/releases/app.txt');
+    if (plusSuffixWrongResponse.status === 200) {
+      throw new Error('generated W2 plus-wildcard literal suffix route accepted a different extension');
+    }
+    const plusSuffixEmptyResponse = await requestPath('/API/PACKAGE/.json');
+    if (plusSuffixEmptyResponse.status === 200) {
+      throw new Error('generated W2 plus-wildcard literal suffix route accepted an empty capture');
+    }
+    const starSuffixEmptyResponse = await requestPath('/API/OPTIONAL-PACKAGE/.JSON');
+    if (starSuffixEmptyResponse.status !== 200 || starSuffixEmptyResponse.body !== '') {
+      throw new Error(`generated W2 optional-star literal suffix route returned an unexpected response: ${JSON.stringify(starSuffixEmptyResponse)}`);
+    }
+    const starSuffixValueResponse = await requestPath('/API/OPTIONAL-PACKAGE/releases/app.JSON');
+    if (starSuffixValueResponse.status !== 200 || starSuffixValueResponse.body !== 'releases/app') {
+      throw new Error(`generated W2 star-wildcard literal suffix capture returned an unexpected response: ${JSON.stringify(starSuffixValueResponse)}`);
+    }
     const plusResponse = await requestPath('/API/DOWNLOAD/archive/backup.tar');
     if (plusResponse.status !== 200 || plusResponse.body !== 'archive/backup.tar') {
       throw new Error(`generated W2 required wildcard route returned an unexpected response: ${JSON.stringify(plusResponse)}`);

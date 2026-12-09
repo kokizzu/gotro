@@ -189,6 +189,17 @@ fn main() {
     assert(W2::RouteMatches(wildcard_req, "GET", "/assets/*filepath/:version?"));
     assert(W2::RouteParam(wildcard_req, "GET", "/assets/*filepath/:version?", "filepath") == "images/logo.svg");
     assert(W2::RouteParam(wildcard_req, "GET", "/assets/*filepath/:version?", "version").len == 0);
+    let plus_suffix_req, plus_suffix_status = http::parse("GET /config/releases/app.JSON HTTP/1.1\r\nHost: example.test\r\n\r\n");
+    assert(plus_suffix_status == 200 && W2::RouteMatches(plus_suffix_req, "GET", "/config/+.json"));
+    assert(W2::RouteParam(plus_suffix_req, "GET", "/config/+.json", "+") == "releases/app");
+    let plus_suffix_wrong_req, plus_suffix_wrong_status = http::parse("GET /config/releases/app.txt HTTP/1.1\r\nHost: example.test\r\n\r\n");
+    assert(plus_suffix_wrong_status == 200 && !W2::RouteMatches(plus_suffix_wrong_req, "GET", "/config/+.json"));
+    let plus_suffix_empty_req, plus_suffix_empty_status = http::parse("GET /config/.json HTTP/1.1\r\nHost: example.test\r\n\r\n");
+    assert(plus_suffix_empty_status == 200 && !W2::RouteMatches(plus_suffix_empty_req, "GET", "/config/+.json"));
+    assert(W2::RouteMatches(plus_suffix_req, "GET", "/config/*.json"));
+    assert(W2::RouteParam(plus_suffix_req, "GET", "/config/*.json", "*") == "releases/app");
+    assert(W2::RouteMatches(plus_suffix_empty_req, "GET", "/config/*.json"));
+    assert(W2::RouteParam(plus_suffix_empty_req, "GET", "/config/*.json", "*").len == 0);
     let embedded_flight_req, embedded_flight_status = http::parse("GET /flights/LAX-SFO HTTP/1.1\r\nHost: example.test\r\n\r\n");
     assert(embedded_flight_status == 200 && W2::RouteMatches(embedded_flight_req, "GET", "/flights/:from-:to"));
     assert(W2::RouteParam(embedded_flight_req, "GET", "/flights/:from-:to", "from") == "LAX");
