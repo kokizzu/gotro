@@ -1923,6 +1923,8 @@ async function runW2HttpServerIntegration() {
     writeFileSync(webPath, `${readFileSync(webPath, 'utf8')}fn embedded_handler(req: const http::Request&, body: const u8[:], out: http::Reply, router: http::Router&) {\n    http::start(out, 200);\n    http::field(out, "Content-Type", "text/plain");\n    if router.params.len == 2 && router.params[0].name == "from" && router.params[0].value == "LAX" && router.params[1].name == "to" && router.params[1].value == "SFO" { http::finish(out, http::NO_TYPE, "flight-ok"); }\n    else if router.params.len == 2 && router.params[0].name == "filename" && router.params[0].value == "test" && router.params[1].name == "extension" && router.params[1].value == "PDF" { http::finish(out, http::NO_TYPE, "file-ok"); }\n    else { http::finish(out, http::NO_TYPE, "bad-params"); }\n}\n`);
 
     writeFileSync(webPath, `${readFileSync(webPath, 'utf8')}fn multiple_wildcard_handler(req: const http::Request&, body: const u8[:], out: http::Reply, router: http::Router&) {\n    http::start(out, 200);\n    http::field(out, "Content-Type", "text/plain");\n    if router.params.len == 2 && router.params[0].name == "*1" && router.params[1].name == "*2" { http::finish(out, http::NO_TYPE, str(router.params[0].value, "|", router.params[1].value)); }\n    else { http::finish(out, http::NO_TYPE, "bad-params"); }\n}\n`);
+    writeFileSync(webPath, `${readFileSync(webPath, 'utf8')}fn multiple_wildcard_dynamic_handler(req: const http::Request&, body: const u8[:], out: http::Reply, router: http::Router&) {\n    http::start(out, 200);\n    http::field(out, "Content-Type", "text/plain");\n    if router.params.len == 3 && router.params[0].name == "*1" && router.params[1].name == "*2" && router.params[2].name == "id" { http::finish(out, http::NO_TYPE, str(router.params[0].value, "|", router.params[1].value, "|", router.params[2].value)); }\n    else { http::finish(out, http::NO_TYPE, "bad-params"); }\n}\n`);
+    writeFileSync(webPath, `${readFileSync(webPath, 'utf8')}fn multiple_wildcard_regex_handler(req: const http::Request&, body: const u8[:], out: http::Reply, router: http::Router&) {\n    http::start(out, 200);\n    http::field(out, "Content-Type", "text/plain");\n    if router.params.len == 3 && router.params[2].name == "code" { http::finish(out, http::NO_TYPE, str(router.params[0].value, "|", router.params[1].value, "|", router.params[2].value)); }\n    else { http::finish(out, http::NO_TYPE, "bad-params"); }\n}\n`);
 
     writeFileSync(webPath, `${readFileSync(webPath, 'utf8')}fn embedded_constrained_handler(req: const http::Request&, body: const u8[:], out: http::Reply, router: http::Router&) {\n    http::start(out, 200);\n    http::field(out, "Content-Type", "text/plain");\n    if router.params.len == 2 && router.params[0].name == "from" && router.params[1].name == "to" { http::finish(out, http::NO_TYPE, str(router.params[0].value, "-", router.params[1].value)); }\n    else { http::finish(out, http::NO_TYPE, "bad-params"); }\n}\n`);
 
@@ -2007,6 +2009,18 @@ async function runW2HttpServerIntegration() {
     const multipleSegmentWildcardResponse = await requestPath('/API/customer/v1/cart/proxy');
     if (multipleSegmentWildcardResponse.status !== 200 || multipleSegmentWildcardResponse.body !== 'customer/|/cart') {
       throw new Error(`generated W2 multiple segment wildcards did not preserve captures: ${JSON.stringify(multipleSegmentWildcardResponse)}`);
+    }
+    const multipleWildcardDynamicResponse = await requestPath('/API/customer/v1/cart/proxy/42');
+    if (multipleWildcardDynamicResponse.status !== 200 || multipleWildcardDynamicResponse.body !== 'customer/|/cart|42') {
+      throw new Error(`generated W2 multiple wildcards with a constrained parameter suffix did not preserve captures: ${JSON.stringify(multipleWildcardDynamicResponse)}`);
+    }
+    const invalidMultipleWildcardDynamicResponse = await requestPath('/API/customer/v1/cart/proxy/not-an-int');
+    if (invalidMultipleWildcardDynamicResponse.status === 200) {
+      throw new Error('generated W2 multiple wildcard route accepted an invalid constrained suffix parameter');
+    }
+    const multipleWildcardRegexResponse = await requestPath('/API/customer/v1/cart/proxy/AB');
+    if (multipleWildcardRegexResponse.status !== 200 || multipleWildcardRegexResponse.body !== 'customer/|/cart|AB') {
+      throw new Error(`generated W2 multiple wildcard route did not preserve a case-sensitive regex suffix: ${JSON.stringify(multipleWildcardRegexResponse)}`);
     }
     const multipleEmptyWildcardResponse = await requestPath('/API/v1/proxy');
     if (multipleEmptyWildcardResponse.status !== 200 || multipleEmptyWildcardResponse.body !== '|') {

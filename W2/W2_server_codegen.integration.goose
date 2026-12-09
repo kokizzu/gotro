@@ -67,6 +67,12 @@ fn main() {
         Name: "MultipleSegmentWildcards", Method: "GET", Path: "/*v1*/proxy", Handler: "multiple_wildcard_handler", ..
     });
     routes.push(W2::RouteSpec {
+        Name: "MultipleWildcardsDynamic", Method: "GET", Path: "/*v1*/proxy/:id<int>", Handler: "multiple_wildcard_dynamic_handler", ..
+    });
+    routes.push(W2::RouteSpec {
+        Name: "MultipleWildcardsRegex", Method: "GET", Path: "/*v1*/proxy/:code<regex(^[A-Z]{2}$)>", Handler: "multiple_wildcard_regex_handler", ..
+    });
+    routes.push(W2::RouteSpec {
         Name: "EmbeddedFlight", Method: "GET", Path: "/flights/:from-:to", Handler: "embedded_handler", ..
     });
     routes.push(W2::RouteSpec {
