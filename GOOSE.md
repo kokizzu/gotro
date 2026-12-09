@@ -65,10 +65,12 @@ category table used by Go's Unicode data.
 `datetime` supports fixed-width numeric dates with a four-digit year, two-digit
 month and day, and one-byte separators (for example, Fiber's `datetime(2006\-01\-02)`),
 including month-length and leap-year validation. Regex uses Goose's regex
-standard library with unanchored `MatchString` behavior and simple whole-pattern
-`^`, `$`, `\A`, and `\z` anchors. Other anchor placements, word-boundary
-escapes, and syntax not supported by that library mark compiled regex routes
-invalid. `CompileFiberRoute` builds the regexes once; use
+standard library with unanchored `MatchString` behavior. Top-level alternatives
+are compiled branch by branch, preserving edge anchors such as `^left|right$`;
+simple whole-pattern `^`, `$`, `\A`, and `\z` anchors are also supported. Other
+anchor placements, word-boundary escapes, and syntax not supported by that
+library mark compiled regex routes invalid. `CompileFiberRoute` builds the
+regexes once; use
 `RouteMatchesCompiled` or `RouteParamCompiled` for direct matching. Stateless
 `RouteMatches` and `RouteParam` reject regex constraints instead of compiling on
 every request. Generated servers also precompile regexes. Common embedded

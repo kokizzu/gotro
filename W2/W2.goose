@@ -1524,21 +1524,32 @@ fn fiber_regex_has_unsupported_anchor(pattern: const u8[:]) -> bool {
     return false;
 }
 
-fn fiber_regex_has_top_level_alternative(pattern: const u8[:]) -> bool {
+struct FiberRegexBranchSpan {
+    start: i64,
+    end:   i64,
+}
+
+fn fiber_regex_top_level_branches(pattern: const u8[:]) -> FiberRegexBranchSpan[>..] {
+    var branches: FiberRegexBranchSpan[>..] = [];
     var in_class = false;
     var depth = 0;
+    var branch_start = 0;
     var index = 0;
     while index < pattern.len {
         let byte = pattern[index];
-        if byte == '\\' { index += 2; continue; }
+        if byte == '\\' { index += if index + 1 < pattern.len { 2 } else { 1 }; continue; }
         if byte == '[' && !in_class { in_class = true; }
         else if byte == ']' && in_class { in_class = false; }
         else if !in_class && byte == '(' { depth++; }
         else if !in_class && byte == ')' { depth--; }
-        else if !in_class && depth == 0 && byte == '|' { return true; }
+        else if !in_class && depth == 0 && byte == '|' {
+            branches.push(FiberRegexBranchSpan { start: branch_start, end: index });
+            branch_start = index + 1;
+        }
         index++;
     }
-    return false;
+    branches.push(FiberRegexBranchSpan { start: branch_start, end: pattern.len });
+    return branches;
 }
 
 fn fiber_regex_compile_source(pattern: const u8[:]) -> const u8[:], bool, bool, bool, const u8[:] {
@@ -1561,9 +1572,8 @@ fn fiber_regex_compile_source(pattern: const u8[:]) -> const u8[:], bool, bool, 
         end_anchored = true;
     }
     let body = pattern[start..end];
-    let unsupported = fiber_regex_has_unsupported_anchor(body)
-        || ((start_anchored || end_anchored) && fiber_regex_has_top_level_alternative(body));
-    return body, start_anchored, end_anchored, !unsupported, if unsupported { "anchor placement unsupported by Goose regex" } else { "" };
+    let unsupported_body_anchor = fiber_regex_has_unsupported_anchor(body);
+    return body, start_anchored, end_anchored, !unsupported_body_anchor, if unsupported_body_anchor { "anchor placement unsupported by Goose regex" } else { "" };
 }
 
 fn fiber_route_regex_pattern(piece: const u8[:]) -> const u8[:], bool {
@@ -1574,22 +1584,26 @@ fn fiber_route_regex_pattern(piece: const u8[:]) -> const u8[:], bool {
 
 fn fiber_route_add_regex(route: CompiledFiberRoute&, pattern: const u8[:]) {
     for existing in route.Regexes { if existing.Pattern == pattern { return; } }
-    let compiled_pattern, start_anchored, end_anchored, anchors_supported, anchor_error = fiber_regex_compile_source(pattern);
-    var compile_error: u8[>..] = [];
-    let compiled = regex::compile(compiled_pattern, compile_error);
-    let valid = anchors_supported && compile_error.len == 0;
-    route.Regexes.push(FiberRouteRegex {
-        Pattern:         pattern,
-        CompiledPattern: compiled_pattern,
-        Compiled:        copy(compiled),
-        StartAnchored:   start_anchored,
-        EndAnchored:     end_anchored,
-        Valid:           valid,
-    });
-    if !valid {
-        route.Valid = false;
-        if route.Error.len == 0 {
-            route.Error = if !anchors_supported { anchor_error } else { "invalid regex constraint" };
+    let branches = fiber_regex_top_level_branches(pattern);
+    for branch in branches {
+        let branch_pattern = pattern[branch.start..branch.end];
+        let compiled_pattern, start_anchored, end_anchored, anchors_supported, anchor_error = fiber_regex_compile_source(branch_pattern);
+        var compile_error: u8[>..] = [];
+        let compiled = regex::compile(compiled_pattern, compile_error);
+        let valid = anchors_supported && compile_error.len == 0;
+        route.Regexes.push(FiberRouteRegex {
+            Pattern:         pattern,
+            CompiledPattern: compiled_pattern,
+            Compiled:        copy(compiled),
+            StartAnchored:   start_anchored,
+            EndAnchored:     end_anchored,
+            Valid:           valid,
+        });
+        if !valid {
+            route.Valid = false;
+            if route.Error.len == 0 {
+                route.Error = if !anchors_supported { anchor_error } else { "invalid regex constraint" };
+            }
         }
     }
 }
@@ -1626,14 +1640,21 @@ fn CompileFiberRoute(path: const u8[:]) -> CompiledFiberRoute {
 }
 
 fn fiber_regex_matches(regexes: FiberRouteRegex[:], pattern: const u8[:], value: const u8[:]) -> bool {
+    var found = false;
     for compiled in regexes {
         if compiled.Pattern != pattern { continue; }
+        found = true;
         if !compiled.Valid { return false; }
+    }
+    if !found { return false; }
+    for compiled in regexes {
+        if compiled.Pattern != pattern { continue; }
         if compiled.StartAnchored || compiled.EndAnchored {
             let start, end = regex::find(compiled.Compiled, value);
-            return start >= 0 && (!compiled.StartAnchored || start == 0) && (!compiled.EndAnchored || end == value.len);
+            if start >= 0 && (!compiled.StartAnchored || start == 0) && (!compiled.EndAnchored || end == value.len) { return true; }
+        } else if regex::matches(compiled.Compiled, value) {
+            return true;
         }
-        return regex::matches(compiled.Compiled, value);
     }
     return false;
 }
@@ -5106,7 +5127,15 @@ fn web_route_regex_specs(config: GeneratorConfig) -> WebRegexSpec[>..] {
         let compiled_route = CompileFiberRoute(route.Path);
         for compiled_regex in compiled_route.Regexes {
             var found = false;
-            for spec in specs { if spec.Pattern == compiled_regex.Pattern { found = true; break; } }
+            for spec in specs {
+                if spec.Pattern == compiled_regex.Pattern
+                    && spec.CompiledPattern == compiled_regex.CompiledPattern
+                    && spec.StartAnchored == compiled_regex.StartAnchored
+                    && spec.EndAnchored == compiled_regex.EndAnchored {
+                    found = true;
+                    break;
+                }
+            }
             if !found {
                 specs.push(WebRegexSpec {
                     Pattern:         compiled_regex.Pattern,
@@ -5143,23 +5172,30 @@ fn append_web_regex_matcher(output: u8[>..]&, specs: const WebRegexSpec[:]) {
     output.append("fn w2_regex_matches(value: const u8[:], pattern: const u8[:]) -> bool {\n");
     for index in specs.len {
         let spec = specs[index];
+        if !spec.Valid {
+            output.append("    if pattern == ");
+            append_js_string(output, spec.Pattern);
+            output.append(" { return false; }\n");
+        }
+    }
+    for index in specs.len {
+        let spec = specs[index];
+        if !spec.Valid { continue; }
         output.append("    if pattern == ");
         append_js_string(output, spec.Pattern);
         output.append(" {\n");
-        if !spec.Valid {
-            output.append("        return false;\n");
-        } else if spec.StartAnchored || spec.EndAnchored {
+        if spec.StartAnchored || spec.EndAnchored {
             output.append("        let start, end = regex::find(w2_route_regex_");
             format(output, index);
             output.append(", value);\n");
-            output.append("        return start >= 0");
+            output.append("        if start >= 0");
             if spec.StartAnchored { output.append(" && start == 0"); }
             if spec.EndAnchored { output.append(" && end == value.len"); }
-            output.append(";\n");
+            output.append(" { return true; }\n");
         } else {
-            output.append("        return regex::matches(w2_route_regex_");
+            output.append("        if regex::matches(w2_route_regex_");
             format(output, index);
-            output.append(", value);\n");
+            output.append(", value) { return true; }\n");
         }
         output.append("    }\n");
     }

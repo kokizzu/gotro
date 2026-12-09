@@ -158,8 +158,17 @@ fn main() {
     var invalid_regex_route = W2::CompileFiberRoute("/codes/:code<regex([)>");
     assert(!invalid_regex_route.Valid);
     assert(!W2::RouteMatchesCompiled(constrained_regex_req, "GET", invalid_regex_route));
-    var unsupported_regex_route = W2::CompileFiberRoute("/codes/:code<regex(^AB|CD$)>");
-    assert(!unsupported_regex_route.Valid);
+    var anchored_alternative_regex_route = W2::CompileFiberRoute("/codes/:code<regex(^AB|CD$)>");
+    assert(anchored_alternative_regex_route.Valid);
+    assert(W2::RouteMatchesCompiled(constrained_regex_req, "GET", anchored_alternative_regex_route));
+    let anchored_alternative_suffix_req, anchored_alternative_suffix_status = http::parse("GET /codes/123CD HTTP/1.1\r\nHost: example.test\r\n\r\n");
+    assert(anchored_alternative_suffix_status == 200 && W2::RouteMatchesCompiled(anchored_alternative_suffix_req, "GET", anchored_alternative_regex_route));
+    let anchored_alternative_middle_req, anchored_alternative_middle_status = http::parse("GET /codes/xAB123x HTTP/1.1\r\nHost: example.test\r\n\r\n");
+    assert(anchored_alternative_middle_status == 200 && !W2::RouteMatchesCompiled(anchored_alternative_middle_req, "GET", anchored_alternative_regex_route));
+    var grouped_anchored_alternative_regex_route = W2::CompileFiberRoute("/codes/:code<regex(^(AB|CD)$)>");
+    assert(grouped_anchored_alternative_regex_route.Valid);
+    let grouped_alternative_req, grouped_alternative_status = http::parse("GET /codes/CD HTTP/1.1\r\nHost: example.test\r\n\r\n");
+    assert(grouped_alternative_status == 200 && W2::RouteMatchesCompiled(grouped_alternative_req, "GET", grouped_anchored_alternative_regex_route));
     let constrained_length_req, constrained_length_status = http::parse("GET /tags/blue HTTP/1.1\r\nHost: example.test\r\n\r\n");
     assert(constrained_length_status == 200 && W2::RouteMatches(constrained_length_req, "GET", "/tags/:tag<minLen(2);maxLen(6)>"));
     let constrained_length_invalid_req, constrained_length_invalid_status = http::parse("GET /tags/x HTTP/1.1\r\nHost: example.test\r\n\r\n");
@@ -1378,7 +1387,8 @@ fn main() {
     var routes: W2::RouteSpec[>..] = [];
     routes.push(route);
     routes.push(W2::RouteSpec { Name: "Code", Method: "GET", Path: "/codes/:code<regex(^[A-Z]{2}[0-9]+$)>", Handler: "handleCode", .. });
-    routes.push(W2::RouteSpec { Name: "InvalidRegex", Method: "GET", Path: "/bad/:code<regex(^A|B$)>", Handler: "handleBadCode", .. });
+    routes.push(W2::RouteSpec { Name: "InvalidRegex", Method: "GET", Path: "/bad/:code<regex([)>", Handler: "handleBadCode", .. });
+    routes.push(W2::RouteSpec { Name: "RegexAlternatives", Method: "GET", Path: "/regex-alternatives/:code<regex(^AB|CD$)>", Handler: "handleCode", .. });
     routes.push(W2::RouteSpec { Name: "XXX", Method: "*", Path: "/internal", Handler: "ignoredHandler", .. });
     var models: W2::ModelSpec[>..] = [];
     models.push(W2::ModelSpec { Name: "rqAuth.User", Fields: model_fields });
@@ -1428,6 +1438,7 @@ fn main() {
     assert(find(web, "w2_datetime_numeric_date_matches(data, value)") >= 0);
     assert(find(web, "import regex;") >= 0);
     assert(find(web, "let w2_route_regex_0 = regex::compile(\"[A-Z]{2}[0-9]+\")") >= 0);
+    assert(find(web, "regex::compile(\"AB\")") >= 0 && find(web, "regex::compile(\"CD\")") >= 0);
     assert(find(web, "pattern == \"^[A-Z]{2}[0-9]+$\"") >= 0);
     assert(find(web, "regex::find(w2_route_regex_0, value)") >= 0);
     assert(find(web, "W2 warning: invalid or unsupported regex constraint") >= 0);

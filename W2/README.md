@@ -137,12 +137,13 @@ defaults (`CaseSensitive: false`, `StrictRouting: false`, and
 Percent escapes remain in captured values, matching Fiber's default
 `UnescapePath: false`; only `alpha` validation decodes them. Goose HTTP also
 rejects dot segments and escaped control bytes. Regex patterns use Goose's regex
-standard library and match unanchored text like Fiber's `regexp.MatchString`;
-simple whole-pattern `^`, `$`, `\A`, and `\z` anchors are also supported.
-Other anchor placements, word-boundary escapes, and syntax not supported by
-Goose's regex library mark a compiled route invalid and reject the match. The
-stateless `RouteMatches` and `RouteParam` helpers do not compile regexes during
-each request; call `W2::CompileFiberRoute` once, then use
+standard library and match unanchored text like Fiber's `regexp.MatchString`.
+Top-level alternatives are compiled branch by branch, preserving edge anchors
+such as `^left|right$`; simple whole-pattern `^`, `$`, `\A`, and `\z` anchors
+are supported too. Other anchor placements, word-boundary escapes, and syntax
+not supported by Goose's regex library mark a compiled route invalid and reject
+the match. The stateless `RouteMatches` and `RouteParam` helpers do not compile
+regexes during each request; call `W2::CompileFiberRoute` once, then use
 `W2::RouteMatchesCompiled` or `W2::RouteParamCompiled`. The compiled descriptor
 borrows its path bytes, which must remain alive and unchanged while it is used.
 Generated servers emit precompiled regexes and do not compile them per request.

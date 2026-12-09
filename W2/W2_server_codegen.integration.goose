@@ -133,6 +133,9 @@ fn main() {
         Name: "Regex", Method: "GET", Path: "/codes/:value<regex(^[A-Z]{2}[0-9]+$)>", Handler: "regex_handler", ..
     });
     routes.push(W2::RouteSpec {
+        Name: "RegexAlternatives", Method: "GET", Path: "/regex-alternatives/:value<regex(^AB|CD$)>", Handler: "regex_handler", ..
+    });
+    routes.push(W2::RouteSpec {
         Name: "RegexEscapedDelimiters", Method: "GET", Path: "/symbols/:value<regex(^A\\>\\;B$)>", Handler: "regex_handler", ..
     });
     let config = W2::GeneratorConfig {

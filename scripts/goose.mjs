@@ -2121,6 +2121,18 @@ async function runW2HttpServerIntegration() {
         throw new Error(`generated W2 regex route accepted an invalid value: ${JSON.stringify(invalidRegexResponse)}`);
       }
     }
+    for (const [valuePath, expected] of [['AB123', 'AB123'], ['123CD', '123CD']]) {
+      const anchoredAlternativeResponse = await requestPath(`/API/REGEX-ALTERNATIVES/${valuePath}`);
+      if (anchoredAlternativeResponse.status !== 200 || anchoredAlternativeResponse.body !== expected) {
+        throw new Error(`generated W2 anchored-alternative regex route failed: ${JSON.stringify(anchoredAlternativeResponse)}`);
+      }
+    }
+    for (const invalidRegexPath of ['/API/REGEX-ALTERNATIVES/xAB123x', '/API/REGEX-ALTERNATIVES/123CDx']) {
+      const invalidRegexResponse = await requestPath(invalidRegexPath);
+      if (invalidRegexResponse.status === 200) {
+        throw new Error(`generated W2 anchored-alternative regex accepted an invalid value: ${JSON.stringify(invalidRegexResponse)}`);
+      }
+    }
     const escapedRegexDelimitersResponse = await requestPath('/API/SYMBOLS/A>;B');
     if (escapedRegexDelimitersResponse.status !== 200 || escapedRegexDelimitersResponse.body !== 'A>;B') {
       throw new Error('generated W2 regex route mishandled escaped constraint delimiters: ' + JSON.stringify(escapedRegexDelimitersResponse));
