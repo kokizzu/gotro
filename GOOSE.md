@@ -205,8 +205,10 @@ cutset by decoded UTF-8 code points rather than individual bytes.
   other `D/*` folders only provide Docker test helpers, not Gotro client
   adapters, so they are not missing Goose drivers.
 - ClickHouse and Tarantool Goose modules provide the runtime clients and typed
-  schema/migration operations, but do not port the Go `GenerateOrm` functions
-  that emit project-specific Go ORM source and generated tests. PostgreSQL's
+  schema/migration operations. The Go `GenerateOrm` functions are host-language
+  source generators that emit Go models, database-specific helpers, and Go
+  tests from caller-specific package definitions; Goose callers can use the
+  typed runtime APIs directly. PostgreSQL's
   request/admin model helpers remain coupled to the Go `W` request layer.
   Goose Redis uses one TCP socket per session and RESP2. It follows bounded
   `MOVED` and one-shot `ASK` redirects, but does not maintain Redis Cluster's

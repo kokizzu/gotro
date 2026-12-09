@@ -21,6 +21,16 @@ remaining table list, then returns the first error. Unlike Go's map-based
 to the caller. The local HTTP peer integration verifies this continuation and
 the request sequence; a live ClickHouse server check is still pending.
 
+## Go ORM generator boundary
+
+Go's `GenerateOrm` emits Go model structs, `database/sql` CRUD helpers,
+ClickHouse-specific tests, and package paths inferred from its Go caller. It is
+not a ClickHouse runtime operation, and those generated Go files cannot be
+consumed by a Goose project. Goose callers use the typed runtime migration,
+native query, and insert APIs directly. A second generator would need a
+project-specific Goose model and output contract, so the Go source generator is
+not copied as part of the driver port.
+
 ## Goose native query support
 
 The Goose native TCP client currently provides `ClickHouseNativeExec` for

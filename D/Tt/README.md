@@ -87,10 +87,13 @@ integration verifies worker connections, ranged backfill SQL, hook order,
 sequence and index calls, and schema checks; it does not replace a live
 Tarantool server check.
 
-Go additionally provides `GenerateOrm`, which writes generated Go model and
-optional GraphQL files from Go table definitions. Goose has no equivalent
-source generator yet; its Tarantool protocol client and schema migration APIs
-are ported independently.
+Go additionally provides `GenerateOrm`, which writes Go model structs, query
+and mutation helpers, generated Go tests, and optional GraphQL files from Go
+table definitions. This is a Go project source generator rather than a
+Tarantool runtime API; its package names and generated files are specific to
+the Go caller. Goose callers use the statically typed Tarantool protocol and
+schema migration APIs directly, so copying that generator would emit unusable
+Go files instead of a Goose client feature.
 
 ## Dependencies
 
