@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"go/ast"
 	"go/parser"
+	"go/token"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -528,22 +529,42 @@ type LoginStat struct {
 	}
 
 	gooseSourcePath := filepath.Join(tmp, "w2_codegen.goose")
+	graphqlResolversPath := filepath.Join(tmp, "main_graphql_resolvers.GEN.go")
 	err = GenerateGooseConfigSource(cfg, GooseSourceOptions{
-		GooseImportPath:     "github.com/kokizzu/gotro/W2",
-		ApiPrefix:           "/api",
-		Port:                8080,
-		UpdatedAt:           1700000000,
-		HandlerNames:        map[string]string{"Login": "loginHandler"},
-		UploadFields:        map[string]string{"Login": "rawFile"},
-		WebRoutesPath:       "main_routes.goose",
-		CliArgsPath:         "cli_args.goose",
-		ApiDocsPath:         "api.js",
-		GraphqlSDLPath:      "api.graphqls",
-		InputBindingsPath:   "main_input_bindings.GEN.goose",
-		InputBindingMethods: []string{"Echo"},
+		GooseImportPath:      "github.com/kokizzu/gotro/W2",
+		ApiPrefix:            "/api",
+		Port:                 8080,
+		UpdatedAt:            1700000000,
+		HandlerNames:         map[string]string{"Login": "loginHandler"},
+		UploadFields:         map[string]string{"Login": "rawFile"},
+		WebRoutesPath:        "main_routes.goose",
+		CliArgsPath:          "cli_args.goose",
+		ApiDocsPath:          "api.js",
+		GraphqlSDLPath:       "api.graphqls",
+		GraphqlResolversPath: graphqlResolversPath,
+		InputBindingsPath:    "main_input_bindings.GEN.goose",
+		InputBindingMethods:  []string{"Echo"},
 	}, gooseSourcePath)
 	if err != nil {
 		t.Fatalf("GenerateGooseConfigSource failed: %v", err)
+	}
+	graphqlResolvers, err := os.ReadFile(graphqlResolversPath)
+	if err != nil {
+		t.Fatalf("read generated GraphQL resolvers failed: %v", err)
+	}
+	graphqlResolversText := string(graphqlResolvers)
+	for _, want := range []string{
+		`func NewGooseGraphqlResolvers(baseURL string, client *http.Client, headers W2.GooseGraphqlHeaderProvider)`,
+		`ApiPrefix: "/api"`,
+		`{Name: "Login", Path: "/login/:userId/:encodedId"}`,
+		`{Name: "Echo", Path: "/echo/:userId-:slug"}`,
+	} {
+		if !strings.Contains(graphqlResolversText, want) {
+			t.Fatalf("generated GraphQL resolvers missing %q:\n%s", want, graphqlResolversText)
+		}
+	}
+	if _, err := parser.ParseFile(token.NewFileSet(), graphqlResolversPath, graphqlResolvers, parser.AllErrors); err != nil {
+		t.Fatalf("generated GraphQL resolver source is invalid Go: %v\n%s", err, graphqlResolversText)
 	}
 	gooseSource, err := os.ReadFile(gooseSourcePath)
 	if err != nil {

@@ -90,6 +90,8 @@ allowed_paths=(
   "W2/README.md"
   "W2/codegen.go"
   "W2/codegen_test.go"
+  "W2/goose_graphql.go"
+  "W2/goose_graphql_test.go"
   "W2/goose_source.go"
   "X/X.goose"
   "X/Any_test.go"

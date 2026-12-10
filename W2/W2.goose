@@ -5604,7 +5604,7 @@ fn graphql_type(field: StructField, models: const ModelSpec[:]) -> u8[>..] {
 
 fn BuildGraphqlSDL(config: GeneratorConfig) -> u8[>..] {
     var output: u8[>..] = [];
-    output.append("# Goose W2 emits GraphQL SDL; resolver/runtime wiring remains application-owned.\n");
+    output.append("# Goose W2 emits GraphQL SDL; use the generated Go HTTP resolvers with your GraphQL executor.\n");
     var query_count = 0;
     var mutation_count = 0;
     for route_index in config.Routes.len {

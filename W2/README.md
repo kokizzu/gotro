@@ -52,7 +52,25 @@ response fields, fields tagged `graphql:"-"`, and duplicate output fields.
 Apply `graphql:"-"` to route input/output or model fields that must not appear
 in the Go GraphQL schema or Goose SDL; the tag does not remove them from request
 binding or API docs. Implement the named Goose handler functions in the
-application; W2 does not translate Go business logic or GraphQL resolver bodies.
+application. Goose W2 generates SDL, but it does not parse or execute GraphQL
+documents. Set `GooseSourceOptions.GraphqlResolversPath` to also generate a Go
+file containing one HTTP resolver per route. Those resolvers POST GraphQL field
+arguments as JSON to the matching Goose route and return its JSON object, so a
+GraphQL library can use Goose handlers as its execution layer without moving
+the business logic back into Go. The generated file is in `package main` and
+requires the same `GooseImportPath` as the generated W2 config source.
+
+For example, adapt a generated resolver to a GraphQL field with
+`Resolve: func(p graphql.ResolveParams) (any, error) { return resolvers["Login"](p.Context, p.Args) }`.
+Pass a caller-owned `*http.Client`; when the adapter creates its own client it
+uses a ten-second timeout. `GooseGraphqlResolverOptions.Headers` can forward
+request-scoped authentication or other headers. Regular named path parameters,
+including constrained and embedded parameters, are expanded from the GraphQL
+arguments. Wildcard routes need a custom resolver. The adapter bounds request
+and response JSON to 16 MiB and does not include error response bodies in
+transport errors; response numbers decode as `json.Number` to preserve large
+integer values. GraphQL parsing, validation, authorization policy, and
+wildcard route semantics remain with the selected GraphQL library/application.
 Set `GooseSourceOptions.UploadFields` by Go handler method name to carry a
 multipart field into the generated `RouteSpec`. The upload-enabled generated
 route validates the multipart body and calls that handler with a final

@@ -2,6 +2,7 @@ package W2
 
 import (
 	"fmt"
+	"go/format"
 	"os"
 	"path/filepath"
 	"sort"
@@ -14,23 +15,26 @@ import (
 // GooseSourceOptions selects Goose route names and generated output paths.
 // Empty output paths use the defaults documented by GenerateGooseConfigSource.
 type GooseSourceOptions struct {
-	GooseImportPath     string
-	ApiPrefix           string
-	Port                int64
-	UpdatedAt           int64
-	HandlerNames        map[string]string
-	UploadFields        map[string]string // maps Go handler methods to multipart field names in generated Goose routes
-	WebRoutesPath       string
-	CliArgsPath         string
-	ApiDocsPath         string
-	GraphqlSDLPath      string
-	InputBindingsPath   string
-	InputBindingMethods []string // selected routes with supported Goose input types
+	GooseImportPath      string
+	ApiPrefix            string
+	Port                 int64
+	UpdatedAt            int64
+	HandlerNames         map[string]string
+	UploadFields         map[string]string // maps Go handler methods to multipart field names in generated Goose routes
+	WebRoutesPath        string
+	CliArgsPath          string
+	ApiDocsPath          string
+	GraphqlSDLPath       string
+	GraphqlResolversPath string // optional generated Go HTTP resolvers for a GraphQL executor
+	InputBindingsPath    string
+	InputBindingMethods  []string // selected routes with supported Goose input types
 }
 
 // GenerateGooseConfigSource parses the same Go route/model metadata as the
 // existing W2 generators and writes a Goose program that feeds those typed
 // descriptors into Goose's HTTP, CLI, API-doc, and optional GraphQL SDL codegen.
+// It can also emit a Go HTTP resolver adapter for a caller-selected GraphQL
+// executor.
 // This bridge keeps Go AST discovery automatic while generated HTTP code uses
 // goose-http. Optional typed input binders can be generated for selected
 // routes; the application still supplies its Goose handlers and domain logic.
@@ -62,6 +66,9 @@ func GenerateGooseConfigSource(c *GeneratorConfig, options GooseSourceOptions, p
 	if options.GraphqlSDLPath == "" && c.GenGraphQl {
 		options.GraphqlSDLPath = "api.graphqls"
 	}
+	if options.GraphqlResolversPath != "" && options.GraphqlSDLPath == "" {
+		return fmt.Errorf("W2 GraphQL resolver generation requires GraphqlSDLPath or GenGraphQl")
+	}
 
 	routes := c.ParseRoutes(true)
 	for method, fieldName := range options.UploadFields {
@@ -85,6 +92,14 @@ func GenerateGooseConfigSource(c *GeneratorConfig, options GooseSourceOptions, p
 		if err != nil {
 			return err
 		}
+	}
+	for _, outputPath := range []string{options.GraphqlResolversPath, options.InputBindingsPath} {
+		if outputPath != "" && filepath.Clean(outputPath) == filepath.Clean(path) {
+			return fmt.Errorf("W2 config source and generated outputs cannot share a path")
+		}
+	}
+	if options.GraphqlResolversPath != "" && options.InputBindingsPath != "" && filepath.Clean(options.GraphqlResolversPath) == filepath.Clean(options.InputBindingsPath) {
+		return fmt.Errorf("W2 GraphQL resolvers and input bindings cannot share a path")
 	}
 	var output strings.Builder
 	if err := emitGooseW2Imports(&output, options.GooseImportPath); err != nil {
@@ -158,9 +173,64 @@ func GenerateGooseConfigSource(c *GeneratorConfig, options GooseSourceOptions, p
 		return err
 	}
 	if options.InputBindingsPath != "" {
-		return os.WriteFile(options.InputBindingsPath, []byte(inputBindings), 0644)
+		if err := os.WriteFile(options.InputBindingsPath, []byte(inputBindings), 0644); err != nil {
+			return err
+		}
+	}
+	if options.GraphqlResolversPath != "" {
+		resolverSource, err := gooseGraphqlResolversSource(routes, options)
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(options.GraphqlResolversPath, []byte(resolverSource), 0644); err != nil {
+			return err
+		}
 	}
 	return nil
+}
+
+func gooseGraphqlResolversSource(routes *RoutesArgs, options GooseSourceOptions) (string, error) {
+	if routes == nil {
+		return "", fmt.Errorf("W2 GraphQL routes are nil")
+	}
+	if options.GooseImportPath == "" {
+		options.GooseImportPath = "github.com/kokizzu/gotro/W2"
+	}
+	if !strings.HasSuffix(options.GooseImportPath, "/W2") {
+		return "", fmt.Errorf("W2 Goose import path %q must end in %q", options.GooseImportPath, "/W2")
+	}
+	apiPrefix := options.ApiPrefix
+	if apiPrefix == "" {
+		apiPrefix = "/api"
+	}
+	var output strings.Builder
+	output.WriteString("package main\n\nimport (\n    \"net/http\"\n    W2 ")
+	output.WriteString(gooseQuote(options.GooseImportPath))
+	output.WriteString("\n)\n\n")
+	output.WriteString("// NewGooseGraphqlResolvers adapts GraphQL root fields to the generated Goose JSON routes.\n")
+	output.WriteString("func NewGooseGraphqlResolvers(baseURL string, client *http.Client, headers W2.GooseGraphqlHeaderProvider) (map[string]W2.GooseGraphqlResolver, error) {\n")
+	output.WriteString("    return W2.NewGooseGraphqlResolvers(W2.GooseGraphqlResolverOptions{\n")
+	output.WriteString("        BaseURL: baseURL,\n")
+	fmt.Fprintf(&output, "        ApiPrefix: %s,\n", gooseQuote(apiPrefix))
+	output.WriteString("        Client: client,\n")
+	output.WriteString("        Headers: headers,\n")
+	output.WriteString("    }, []W2.GooseGraphqlResolverSpec{\n")
+	for _, method := range routes.methodsPkgMap.SortedKeys() {
+		if method == "XXX" {
+			continue
+		}
+		pathValue, found := routes.methodsPathMap[method]
+		if !found {
+			return "", fmt.Errorf("W2 GraphQL route %s has no string-literal URL", method)
+		}
+		fmt.Fprintf(&output, "        {Name: %s, Path: %s},\n", gooseQuote(method), gooseQuote(pathValue))
+	}
+	output.WriteString("    })\n}\n")
+	formatted, err := format.Source([]byte(output.String()))
+	if err != nil {
+		return "", fmt.Errorf("format generated Goose GraphQL resolvers: %w", err)
+	}
+	return string(formatted), nil
 }
 
 func emitGooseW2Imports(output *strings.Builder, importPath string) error {
