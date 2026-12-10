@@ -516,7 +516,8 @@ fn AnyMapToMsgp(value: Any&) -> u8[>..] {
 }
 
 // AnyToJson emits compact JSON for JSON-compatible MessagePack values. Binary
-// data uses Go's base64 JSON string form; unsupported keys/extensions fail.
+// data uses Go's base64 form; unsupported keys, extensions, invalid UTF-8, and
+// non-finite floats fail.
 fn AnyToJson(value: Any&) -> u8[>..], bool {
     if !AnyIsValid(value) { return [], false; }
     let tree, decoded = S::MsgpDecodeTree(value.msgpack);

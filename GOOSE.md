@@ -39,18 +39,37 @@ migration CLI.
 
 | Go package | Goose coverage | Notes |
 | --- | --- | --- |
-| `D` | Typed SQL builders; Goose clients for ClickHouse (HTTP/native), Elasticsearch, Meilisearch, PostgreSQL, rqlite, Tarantool, and Redis; typed `DummySession` and PostgreSQL session adapter | ClickHouse has Go-compatible table/materialized-view SQL builders and automatic ordinal rename/type/add-column migrations, plus explicit table-list migration and schema-check functions. Clients use caller-owned `goose-http` sockets; PostgreSQL uses `goose-postgres`. ClickHouse HTTP supports `http` and verified `https`; its native TCP client supports plaintext, opt-in verified TLS 1.3 with system roots or a supplied CA PEM, and optional LZ4/LZ4HC compression, plus common scalar and nullable results including UUID as canonical lowercase text, exact Decimal32/64/128/256 coefficients, `Date`/`Date32` ISO-text accessors, and UTC `DateTime`/`DateTime64` text accessors preserving declared fractional scale. Native result arrays, scalar maps, and tuples can be read as compact JSON for integer, boolean, Float32/64, exact decimal, UUID, string, and fixed-string values, including nullable array elements, map values, and tuple fields; named tuples become JSON objects and unnamed tuples become arrays. Nested arrays through 64 levels over supported scalar or tuple leaves are accepted with a depth bound. Tuples can recursively contain supported scalar fields, further tuples, scalar arrays, and scalar-value Maps up to the 64-level type-depth bound. Direct Map values may be supported scalars, arrays, tuples, or nested Maps; `Array(Tuple(...))` and Maps with non-scalar values remain unsupported inside Tuple fields. Arrays deeper than 64 levels and non-finite floats are unsupported. Native named parameters support strings, signed/unsigned integers, booleans, floats, UTC date/time, and exact-text Decimal scalars and arrays; maps support String, signed/unsigned integers, Bool, Float32/64, Date, Date32, UTC DateTime/DateTime64, and exact-text Decimal values, with nullable values through `is_null` entries and matching `Map(String, Nullable(T))` placeholders. PostgreSQL covers URL/SCRAM startup, TLS 1.3 for `sslmode=require`, `verify-ca`, and `verify-full`, hostname verification, system CA roots or an `sslrootcert` PEM file, prepared queries, typed parameters, `QInt`/`QFloat`/`QBool`/`QStr` first-row readers with explicit found and error results, caller-owned-cache `CQInt`/`CQFloat`/`CQBool`/`CQStr` scalar readers with explicit found/errors, per-query deletion and bucket invalidation, `QIntArr`/`QStrArr`/`QJsonIntArr` first-column collectors with validity and error results, `QTsv` text export with Go-compatible tab/newline and NULL formatting, transactional `FixSerialSequence`, exact arbitrary-precision finite NUMERIC coefficients and scales plus tagged NaN and infinity values, checked integer/date/timestamp/UUID parsing, and one-dimensional text arrays with nullable string plus checked signed/unsigned integer, float64, and boolean accessors. `CQ*` uses the `RamCache::Init` TTL chosen by its caller; use three seconds to match Go's default. `QJsonIntArr` applies Go's `X.ToI` conversions to JSON scalar array members. `sslmode=disable` is plaintext-only; `allow` tries plaintext first and retries TLS after a failed startup; `prefer` tries TLS first and downgrades only when the server explicitly responds `N` to PostgreSQL's SSLRequest. `QStr` copies its result so it remains valid after the row callback ends. Tarantool covers CHAP-SHA1, ping, SQL/DML, reconnect-on-next-call, bounded MessagePack traversal, call-based static schema creation, append-column and type-change migrations with Go-compatible default replacement, shorter declared formats, auto-increment sequences, parallel 20,000-ID stable-range backfills (up to eight compiled workers with a usable integer `id` and at least two ranges; otherwise sequential), unique/compound/spatial/ordinary index creation, phase callbacks before reformat and unique1/2/3, compound-unique, and spatial index stages, and field checks; like Go, it does not diff or remove changed index definitions, and field checks do not verify indexes. Redis covers RESP2 strings, counters, typed primitive JSON maps with optional TTL, nested JSON object trees through `RedisGetMSXTree`, and lists. `DummySession` uses a caller-owned typed tagged value (`string`, `int64`, `float64`, `bool`, or validated JSON text), TTLs, expiry, increment, and deletion; JSON text is the typed substitute for `M.SX`, and arbitrary `any` values and concurrent access are not supported. Elasticsearch and Meilisearch expose raw JSON-oriented REST operations. Rqlite supports authenticated or unauthenticated JSON statement batches for `/db/execute` and `/db/query`, returns the raw JSON response, and reports HTTP plus per-statement SQL errors. Remaining driver gaps are listed below. |
-| `D.RamCache` | Caller-owned typed in-memory cache | Supports tagged primitive and validated JSON values, duration-based expiry, Go's time-bucket key suffix for durations of two seconds or longer, and a byte-capped FIFO key index. Goose is single-threaded and uses one index instead of BigCache's shards; stored value bytes are outside this cap, like Go's concurrent-map values. |
-| `A` | Common statically typed array helpers plus `ToJson` and `ToMsgp` overloads for homogeneous primitive arrays | Variable-length strings use `A::StringList`; `[]any` encoders are not ported. |
+| `D` | Typed SQL builders; Goose clients for ClickHouse (HTTP/native), Elasticsearch, Meilisearch, PostgreSQL, rqlite, Tarantool, and Redis; typed `DummySession` and PostgreSQL session adapter | ClickHouse has Go-compatible table/materialized-view SQL builders and automatic ordinal rename/type/add-column migrations, plus explicit table-list migration and schema-check functions. Clients use caller-owned `goose-http` sockets; PostgreSQL uses `goose-postgres`. ClickHouse HTTP supports `http` and verified `https`; its native TCP client supports plaintext, opt-in verified TLS 1.3 with system roots or a supplied CA PEM, and optional LZ4/LZ4HC compression, plus common scalar and nullable results including UUID as canonical lowercase text, exact Decimal32/64/128/256 coefficients, `Date`/`Date32` ISO-text accessors, and UTC `DateTime`/`DateTime64` text accessors preserving declared fractional scale. Native result arrays, scalar maps, and tuples can be read as compact JSON for integer, boolean, Float32/64, exact decimal, UUID, string, and fixed-string values, including nullable array elements, map values, and tuple fields; named tuples become JSON objects and unnamed tuples become arrays. Nested arrays through 64 levels over supported scalar or tuple leaves are accepted with a depth bound. Tuples can recursively contain supported scalar fields, further tuples, scalar arrays, and scalar-value Maps up to the 64-level type-depth bound. Direct Map values may be supported scalars, arrays, tuples, or nested Maps; `Array(Tuple(...))` and Maps with non-scalar values remain unsupported inside Tuple fields. Arrays deeper than 64 levels and non-finite floats are unsupported. Native named parameters support strings, signed/unsigned integers, booleans, floats, UTC date/time, and exact-text Decimal scalars and arrays; maps support String, signed/unsigned integers, Bool, Float32/64, Date, Date32, UTC DateTime/DateTime64, and exact-text Decimal values, with nullable values through `is_null` entries and matching `Map(String, Nullable(T))` placeholders. PostgreSQL covers URL/SCRAM startup, TLS 1.3 for `sslmode=require`, `verify-ca`, and `verify-full`, hostname verification, system CA roots or an `sslrootcert` PEM file, prepared queries, typed parameters, `QInt`/`QFloat`/`QBool`/`QStr` first-row readers with explicit found and error results, caller-owned-cache `CQInt`/`CQFloat`/`CQBool`/`CQStr` scalar readers with explicit found/errors, per-query deletion and bucket invalidation, `QIntArr`/`QStrArr`/`QJsonIntArr` first-column collectors with validity and error results, `QTsv` text export with Go-compatible tab/newline and NULL formatting, transactional `FixSerialSequence`, exact arbitrary-precision finite NUMERIC coefficients and scales plus tagged NaN and infinity values, checked integer/date/timestamp/UUID parsing, and one-dimensional text arrays with nullable string plus checked signed/unsigned integer, float64, and boolean accessors. `CQ*` uses the `RamCache::Init` TTL chosen by its caller; use three seconds to match Go's default. `QJsonIntArr` applies Go's `X.ToI` conversions to JSON scalar array members. `sslmode=disable` is plaintext-only; `allow` tries plaintext first and retries TLS after a failed startup; `prefer` tries TLS first and downgrades only when the server explicitly responds `N` to PostgreSQL's SSLRequest. `QStr` copies its result so it remains valid after the row callback ends. Tarantool covers CHAP-SHA1, ping, SQL/DML, reconnect-on-next-call, bounded MessagePack traversal, call-based static schema creation, append-column and type-change migrations with Go-compatible default replacement, shorter declared formats, auto-increment sequences, parallel 20,000-ID stable-range backfills (up to eight compiled workers with a usable integer `id` and at least two ranges; otherwise sequential), unique/compound/spatial/ordinary index creation, phase callbacks before reformat and unique1/2/3, compound-unique, and spatial index stages, and field checks; like Go, it does not diff or remove changed index definitions, and field checks do not verify indexes. Redis covers RESP2 strings, counters, typed primitive JSON maps with optional TTL, nested JSON object trees through `RedisGetMSXTree`, and lists. `DummySession` uses a caller-owned typed tagged value (`string`, `int64`, `float64`, `bool`, or validated JSON text), TTLs, expiry, increment, and deletion; JSON text is the typed substitute for `M.SX`, and explicit `X::Any` MessagePack values are supported through `SetAny`/`FadeAny`/`GetAny`; concurrent access remains unsupported. Elasticsearch and Meilisearch expose raw JSON-oriented REST operations. Rqlite supports authenticated or unauthenticated JSON statement batches for `/db/execute` and `/db/query`, returns the raw JSON response, and reports HTTP plus per-statement SQL errors. Remaining driver gaps are listed below. |
+| `D.RamCache` | Caller-owned typed in-memory cache | Supports tagged primitive, validated JSON, and `X::Any` MessagePack values, duration-based expiry, Go's time-bucket key suffix for durations of two seconds or longer, and a byte-capped FIFO key index. Goose is single-threaded and uses one index instead of BigCache's shards; stored value bytes are outside this cap, like Go's concurrent-map values. |
+| `A` | Common statically typed array helpers plus `ToJson` and `ToMsgp` overloads for homogeneous primitive arrays | Variable-length strings use `A::StringList`; heterogeneous values use `X::Any` array builders and its JSON/MessagePack conversions; `A` overloads remain homogeneous. |
 | `B`, `C`, `I`, `F` | Boolean, character, integer, float, and date formatting helpers | Float and epoch date formatting have focused parity tests. |
-| `M` | Generic dictionary operations including `Set`, typed `GetStr`, `GetInt`, `GetUint`, `GetFloat`, and `GetBool` accessors for supported maps, key sorting, prefix filtering, merging, `ToScylla`, `Pretty`, `PrettyFunc`, and deterministic JSON/MessagePack encoders for string- and integer-keyed string, signed/unsigned integer, boolean, and float maps | `GetBool` covers string, boolean, and numeric values with Gotro's false-value rules. `IntoJson`, `IntoJsonPretty`, and `IntoMsgp` cover the string-keyed boolean map. Dynamic `map[string]any` reflection and getters remain unsupported. |
+| `M` | Generic dictionary operations including `Set`, typed `GetStr`, `GetInt`, `GetUint`, `GetFloat`, and `GetBool` accessors for supported maps, key sorting, prefix filtering, merging, `ToScylla`, `Pretty`, `PrettyFunc`, and deterministic JSON/MessagePack encoders for string- and integer-keyed string, signed/unsigned integer, boolean, and float maps | `GetBool` covers string, boolean, and numeric values with Gotro's false-value rules. `IntoJson`, `IntoJsonPretty`, and `IntoMsgp` cover the string-keyed boolean map. Use `X::Any` maps for explicit dynamic values; `M` keeps typed map APIs and has no reflection adapter. |
 | `L` | Basic file helpers, list- and callback-based line reading with early stop, call-site-labeled print/error/panic and slow-call logging, CPU/RAM usage sampling from Linux `/proc/stat` and `/proc/meminfo`, and the `WebBR` formatting constant. Optional process execution is in `LProcess` | Call-site file and line are available, but Goose has no runtime stack walk or function-name metadata; parent helpers report their direct call site unless the caller supplies another location. CPU sampling uses a caller-owned `CpuMeter` because Goose has no mutable package globals; its first sample establishes a baseline. `LProcess::RunCmd` captures joined output; `LProcess::PipeRunCmd` streams separate stdout/stderr while the child runs. Both expose explicit process status/code and optional timeout/cwd/environment settings, rather than Go's error-return and logging side effects. Cross-stream interleaving is not preserved. The Go logger backend/configuration and variadic any-value formatting remain Go-only. |
-| `S` | Common string search, splitting (including predicate-based Unicode fields), slicing, validation, formatting, identifier casing, CB63 encoding/decoding/random generation, XXH3 64-bit hashing, unsalted SHA-256 and bcrypt password hashing, the `WebBR` formatting constant, legacy quoting helpers, secure password generation, typed JSON/MessagePack array readers, strict primitive JSON and MessagePack map readers, a dynamic JSON document-tree owner with root/member/scalar accessors, typed MessagePack append helpers for nested arrays/maps, signed/unsigned integers, floats, strings, binary, and extensions, offset-based map/array traversal, bounded flat recursive MessagePack tree materialization with root lookup and typed scalar accessors, recursive JSON-tree to MessagePack and MessagePack-tree to JSON encoders, recursive value-boundary checks, and typed AES-CTR/MessagePack/base62 and bcrypt helpers in `S/Crypto` | `ToLower` and `ToUpper` use generated Go Unicode simple-case mappings; `ToTitle` matches Go's English `x/text/cases.Title` behavior, including multi-rune mappings and contextual final sigma. `LowerFirst` and `UpperFirst` map one UTF-8 code point; identifier casing remains ASCII-only. `ValidatePhone` preserves Unicode decimal digits using generated Go Unicode digit ranges. Predicate splits return the packed A::StringList type. JSON trees follow RFC 8259 and the caller-owned root must be parsed once; the owner retains parser nodes and decoded escapes while borrowing unescaped strings from the source. Go's `json5b` extensions are not accepted, and Goose does not convert JSON into Go-style `map[string]any`/`[]any` values. The typed JSON map readers cover string, signed and unsigned integers, float, and boolean values. `JsonAsStrUIntMap` scans original unsigned integer tokens to preserve exact full-range `u64` values; the generic JSON tree still represents integers outside `i64` as `f64`. Typed MessagePack map readers cover string keys with signed/unsigned integers, floats, booleans, and strings. MessagePack tree nodes and byte spans borrow the source buffer; the tree is capped at 64 nesting levels and one million nodes, offers checked string/bytes/integer/unsigned/float/boolean/nil accessors, and does not create Go-style interface values. `JsonTreeToMsgp` encodes JSON-compatible nodes to MessagePack; `MsgpTreeToJson` encodes the reverse direction, renders binary payloads as base64 strings, and rejects non-string map keys, extension values, non-finite floats, and invalid UTF-8 rather than emitting invalid JSON. `S/Crypto` accepts one caller-encoded MessagePack value and returns decoded MessagePack bytes; Goose does not provide Go's generic `any` marshal/unmarshal API. The legacy AES-CTR format is unauthenticated. Its bcrypt `EncryptPassword` uses Go's default cost (10) and aborts for passwords longer than 72 bytes; `CheckPassword` returns false for either a mismatch or an invalid hash, while Go distinguishes these cases with errors. `RandomCB63` remains random-only; `InitCB63Generator` and `RandomCB63WithGenerator` reproduce Go's monotonic final chunk for multi-chunk IDs. Serialize access to one initialized generator for process-wide uniqueness; concurrent calls need caller synchronization, and independent generators have independent counters. Goose uses scalar XXH3 and does not include Go's architecture-specific SIMD paths. The legacy Z* quoting format is not a safe substitute for bound SQL parameters. |
+| `S` | Common string search, splitting (including predicate-based Unicode fields), slicing, validation, formatting, identifier casing, CB63 encoding/decoding/random generation, XXH3 64-bit hashing, unsalted SHA-256 and bcrypt password hashing, the `WebBR` formatting constant, legacy quoting helpers, secure password generation, typed JSON/MessagePack array readers, strict primitive JSON and MessagePack map readers, a dynamic JSON document-tree owner with root/member/scalar accessors, typed MessagePack append helpers for nested arrays/maps, signed/unsigned integers, floats, strings, binary, and extensions, offset-based map/array traversal, bounded flat recursive MessagePack tree materialization with root lookup and typed scalar accessors, recursive JSON-tree to MessagePack and MessagePack-tree to JSON encoders, recursive value-boundary checks, and typed AES-CTR/MessagePack/base62 and bcrypt helpers in `S/Crypto` | `ToLower` and `ToUpper` use generated Go Unicode simple-case mappings; `ToTitle` matches Go's English `x/text/cases.Title` behavior, including multi-rune mappings and contextual final sigma. `LowerFirst` and `UpperFirst` map one UTF-8 code point; identifier casing remains ASCII-only. `ValidatePhone` preserves Unicode decimal digits using generated Go Unicode digit ranges. Predicate splits return the packed A::StringList type. JSON trees follow RFC 8259 and the caller-owned root must be parsed once; the owner retains parser nodes and decoded escapes while borrowing unescaped strings from the source. Go's `json5b` extensions are not accepted. Goose exposes `X::AnyFromJson` for an owned dynamic value; `S::JsonTree` remains a separate parsed-tree API. The typed JSON map readers cover string, signed and unsigned integers, float, and boolean values. `JsonAsStrUIntMap` scans original unsigned integer tokens to preserve exact full-range `u64` values; the generic JSON tree still represents integers outside `i64` as `f64`. Typed MessagePack map readers cover string keys with signed/unsigned integers, floats, booleans, and strings. MessagePack tree nodes and byte spans borrow the source buffer; the tree is capped at 64 nesting levels and one million nodes, offers checked string/bytes/integer/unsigned/float/boolean/nil accessors, and does not create Go-style interface values; `X::Any` is the separate owned dynamic representation. `JsonTreeToMsgp` encodes JSON-compatible nodes to MessagePack; `MsgpTreeToJson` encodes the reverse direction, renders binary payloads as base64 strings, and supports string, binary, nil, signed, and unsigned map keys and rejects other key types, extension values, non-finite floats, and invalid UTF-8 rather than emitting invalid JSON. `S/Crypto` accepts one caller-encoded MessagePack value and returns decoded MessagePack bytes; Goose does not provide Go's implicit interface conversion; callers can use `X::AnyMessagePack` before encryption and `X::AnyFromMsgp` after decryption. The legacy AES-CTR format is unauthenticated. Its bcrypt `EncryptPassword` uses Go's default cost (10) and aborts for passwords longer than 72 bytes; `CheckPassword` returns false for either a mismatch or an invalid hash, while Go distinguishes these cases with errors. `RandomCB63` remains random-only; `InitCB63Generator` and `RandomCB63WithGenerator` reproduce Go's monotonic final chunk for multi-chunk IDs. Serialize access to one initialized generator for process-wide uniqueness; concurrent calls need caller synchronization, and independent generators have independent counters. Goose uses scalar XXH3 and does not include Go's architecture-specific SIMD paths. The legacy Z* quoting format is not a safe substitute for bound SQL parameters. |
 | `T` | Go's exported time-layout string constants; local-zone current-time and `UnixTo*` formatting, explicit UTC and caller-supplied IANA-zone formatting, age calculations, Unix nanosecond conversions, sleep, random sleep, and closure-based elapsed-time tracking | `LocalOffsetAt` and `UnixAtLocal` use the platform C runtime for the host zone, whose timezone data stays cached instead of being reparsed per call. Current-time helpers and `UnixTo*` match Go's `time.Now` and `time.Unix` local-zone behavior. `UnixAtOffset` applies a checked caller-supplied fixed UTC offset; `LoadLocation`, `LoadLocationFrom`, and `ParseLocationData` read Unix TZif data, while `LocationOffsetAt` applies transitions and POSIX footer rules, including future DST. Callers can reuse a `Location` across timestamps with `UnixAtLocation` and the `To*AtLocation` formatters. The direct `To*` formatters remain UTC-based because an integer Unix timestamp does not carry a Go `time.Time` location. The `EMPTY` sentinel is preserved, and offset application rejects values outside ±24 hours and signed overflow. Fractional Unix-second inputs truncate toward zero before formatting. |
 | `W2` | Typed route descriptors, HTTP route matching and typed parameter extraction using `goose-http` v0.5.10, Goose HTTP server source generation, CLI dispatch source generation, API JavaScript docs, GraphQL SDL generation, common request metadata (including raw URI, POST detection, first-URI-segment extraction, and scheme/host formatting), query-only string/integer/float accessors, a typed request-context builder, session user-agent prefix, random token candidate generation and validation, named scalar query/body helpers, descriptor-based scalar readers, JSON primitive-array and string-map readers, generated JSON/query/form primitive-array binders, model collection binders, and top-level known-model array binders, nested JSON node access, nested scalar and collection readers, callback traversal of root and nested object arrays, multipart file extraction and saving, response status/redirect/cookie handling, and JSON response traces | `GenerateGooseConfigSource` can emit descriptors from the Go AST; pure Goose projects declare them explicitly because Goose has no Go AST/reflection equivalent. `RouteParamInt`, `RouteParamU64`, and `RouteParamBool` apply the Go `X` conversions to the matched route value; absent or invalid numeric parameters become zero and absent booleans become false. Generated route paths may omit their leading slash and `ApiPrefix` joins paths using Fiber group-path rules. Route matching follows Fiber's defaults: ASCII case-insensitive paths, ignored trailing slashes, and `HEAD` handled by `GET`. W2 matching supports up to 30 captures. `RouteParam` and generated `w2_route_param` can read any capture, while the raw `goose-http` `router.params` adapter exposes only the first eight; dot-segment and escaped-control rejection remains in effect. `SessionUserAgentPrefix`, `SessionTokenCandidate`, and `SessionTokenMatchesUserAgent` reproduce W's SHA-256/base64 user-agent prefix and eight-chunk CB63 suffix; the application must still check candidate uniqueness and own the session store, renewal, and lifecycle policy. `SetSessionMaxAge` lets the application pass its session store's remaining TTL to the response cookie. `RequestURL` retains the raw request-target, including query and percent-encoding. `RequestIsAjax` matches the legacy W method check for POST; `RequestFirstPath` matches its URI-suffix behavior, including the query string when no later slash exists. `RequestProto` matches Fiber's default proxy-scheme headers (`X-Forwarded-Proto`, `X-Forwarded-Protocol`, `X-Forwarded-Ssl`, and `X-Url-Scheme`) and accepts transport TLS as an explicit caller input because `goose-http` requests do not retain TLS state. `RequestHost` uses the first `X-Forwarded-Host` value when present; `RequestHostURL` combines that hostname with the selected scheme. `BuildRequestContext` fills a caller-owned typed context with the scalar HTTP metadata from Go's `RequestCommon`; callers supply transport peer/TLS and policy values, and the server adapter supplies the request body and attaches tracer context. `RequestMultipartFile` parses a named upload from that body, and `SaveUploadedFile` writes the extracted content to a caller-selected path. Query-only numeric accessors use Go's conversion behavior: integer queries accept integer or decimal text and truncate decimals toward zero; invalid or absent values become zero. Named string, integer, unsigned integer, float, and boolean inputs follow query-then-JSON/form-body precedence and session cookies override the parsed token; redirects default to 302 with an explicit status override. JSON array/map readers use field tags and borrowed strings require the parsed input to remain alive. Large unsigned JSON numbers should be encoded as strings. Nested model readers cover primitive scalars, primitive arrays, and string maps, and clear collection outputs when a value has the wrong shape. Object-array readers validate all elements before visiting, then visitors use typed nested readers to assign fields. Generated handlers receive the raw request, body, response, and matched router. `AddTrace`, `AddDbChange`, and `Traces` preserve Go's JSON trace shape; `DbTraceValue` supports strings, signed/unsigned integers, finite floats, booleans, and null, while `DbTraceRawJsonValue` validates and embeds caller-serialized nested objects/arrays. `AddDbChangeLogs` handles string triples and `AddDbChangeValueLogs` validates typed batches atomically. Custom Go values still need an application serializer. Assigning generated fields to application structs, non-JSON map binding, reading adapter peer/TLS state, connecting upload receipt and handler execution to a running server, dynamic `Debug any` serialization, GraphQL runtime/resolvers, and Go/Fiber domain invocation remain application-owned. |
 | `W` | Partially represented through `W2` | Portable request and response helpers are listed under `W2`. The original Fiber context/server and middleware, session-store interface, HTML rendering, server-side upload wiring, and SMTP mail transport remain Go-only or application-specific. |
-| `X` | Statically typed scalar conversions and JSON output | Go's `any` type inspection, reflection, and arbitrary container conversions are not ported. |
-| `Z` | `TemplateChain` construction from strings or files, cached marker offsets for `#{key}`, `/*!key*/`, `[/*key*/]`, and `{/*key*/}`, explicit reload, and auto-refresh based on file modification time; rendering from homogeneous scalar dictionaries or mixed `TemplateValue` dictionaries, including stateless file rendering | The cache is stored in one growable byte buffer and updated in place. Auto-refresh stats on each render but reads and reparses only when the mtime changes. `TemplateValue` supports null, string, signed/unsigned integer, float, and boolean values and renders supported scalars through `X::ToS`. `ValueString` borrows its input bytes, which must remain alive through rendering. Arbitrary custom Go `any` types remain unsupported. |
+| `X` | Statically typed conversions plus the explicit recursive `X::Any` value, with JSON/MessagePack conversion, nested array/map access, and map updates | `X::Any` owns one validated MessagePack value and can represent standard scalars, binary, extensions, arrays, and maps. It does not provide Go reflection or automatic custom-struct conversion. |
+| `Z` | `TemplateChain` construction from strings or files, cached marker offsets for `#{key}`, `/*!key*/`, `[/*key*/]`, and `{/*key*/}`, explicit reload, and auto-refresh based on file modification time; rendering from homogeneous scalar dictionaries, mixed `TemplateValue` dictionaries, or string-keyed `X::Any` maps, including stateless file rendering | The cache is stored in one growable byte buffer and updated in place. Auto-refresh stats on each render but reads and reparses only when the mtime changes. `TemplateValue` supports null, string, signed/unsigned integer, float, and boolean values and renders supported scalars through `X::ToS`. `ValueString` borrows its input bytes, which must remain alive through rendering. Custom Go values still need an explicit adapter. |
+
+### Explicit dynamic values with `X::Any`
+
+`X::Any` is an owned representation of exactly one MessagePack value. It
+provides constructors for null, booleans, signed and unsigned integers, floats,
+strings, binary data, and extensions; array and map builders support nesting.
+`AnyFromMsgp` validates and copies one complete value, while `AnyFromJson`
+parses JSON into the same representation. `AnyMessagePack` and `AnyToJson`
+serialize it, and `AnyArray*`/`AnyMap*` helpers provide checked lookup,
+iteration, and string-keyed map updates. `X::ToI`, `ToU`, `ToF`, `ToS`, and
+`ToBool` have `X::Any` overloads.
+
+This explicit value lets Goose code work with heterogeneous data without Go
+reflection. JSON conversion accepts JSON-compatible values, stringifies
+integer map keys, and encodes binary values with Go's base64 convention; it
+rejects extensions, non-finite floats, invalid UTF-8, and unsupported map-key
+types. It does not automatically serialize arbitrary Go structs or replace
+the existing typed overloads in `A`, `M`, database query parameters, or other
+packages. Those APIs can add explicit `X::Any` adapters where needed.
 
 ### W2 Fiber route constraints
 
@@ -141,7 +160,7 @@ performance guarantee. See `Z/README.md` for the current benchmark details.
 
 The Goose `DummySession` checks TTL deadlines on reads and clears expired entries. Go's current `D.DummySession.GetVal` checks only whether `ExpiredAt` is unset; it does not compare the deadline with the current time, so faded values remain readable past their deadline and persistent `SetStr`/`SetInt` records (whose `ExpiredAt` is zero) return nil. Goose follows the expected expiry behavior instead of reproducing that apparent Go bug.
 
-The Goose `D.RamCache` checks TTL deadlines on access and applies an approximate global FIFO byte cap to its key index; stored values are outside that cap, as Go stores them in a separate concurrent map. Go configures BigCache with 1,024 concurrent shards, no background cleanup window, and a per-shard byte cap; it evicts from the shard's FIFO when inserting. The Goose port preserves the key-bucket suffix and typed operations, but eviction distribution and cleanup timing differ, and arbitrary Go `any` values are not supported.
+The Goose `D.RamCache` checks TTL deadlines on access and applies an approximate global FIFO byte cap to its key index; stored values are outside that cap, as Go stores them in a separate concurrent map. Go configures BigCache with 1,024 concurrent shards, no background cleanup window, and a per-shard byte cap; it evicts from the shard's FIFO when inserting. Goose preserves the key-bucket suffix and typed operations, and `SetAny`/`SetAnyTTL` accept explicit `X::Any` values. Eviction distribution and cleanup timing differ, and automatic Go reflection is not provided.
 
 PostgreSQL `Pg::InsertReturningId` executes `GenInsert` with homogeneous typed
 dictionary values and returns the inserted ID; callers control the transaction.
@@ -168,15 +187,17 @@ their key/value views into the caller's `text_storage`, matching the ownership
 contract of `QStrStrMap`. Goose exposes JSON-tree equivalents for Go's dynamic
 `CQMapArray`, `CQFirstMap`, `CQStrMapMap`, and `CTQMapArray`, `CTQFirstMap`, and
 `CTQStrMapMap` results as `CQ*Tree` and `CTQ*Tree`. These preserve nested JSON
-values in `S::JsonTree`; Goose does not provide Go's arbitrary `any`-valued
-`M.SX` and `A.MSX` types. Custom-TTL tree variants honor their supplied TTL,
-including bypassing cache reads and writes when it is zero or negative.
+values in `S::JsonTree`; callers can use `X::Any` for an owned dynamic value,
+but these query helpers do not return Go's `M.SX` and `A.MSX` types directly.
+Custom-TTL tree variants honor their supplied TTL, including bypassing cache
+reads and writes when it is zero or negative.
 
 `D/Pg/Session` ports PostgreSQL session reads, writes, expiry, soft deletion, and
 atomic increment using the existing Goose PostgreSQL adapter and parameterized
 queries. String, integer, float, and boolean values have typed setters and
-expiring setters. `GetJson`/`SetJson`/`FadeJson` use object JSON text as the
-typed replacement for Go's `M.SX`; arbitrary `any` values are not supported.
+expiring setters. `GetJson`/`SetJson`/`FadeJson` store object JSON text; callers
+can convert explicitly with `X::AnyFromJson` and `X::AnyToJson`, though this
+session API has no `X::Any`-specific methods.
 Non-finite float writes are rejected before sending SQL. The adapter uses Go's
 default session actor ID (`1`), and callers supply trusted table identifiers as
 they do to the existing PostgreSQL table helpers. JSONB may normalize large or
@@ -208,9 +229,10 @@ cutset by decoded UTF-8 code points rather than individual bytes.
 ### Go APIs without a direct Goose counterpart
 
 - `M.StructMapper`, `FromStruct`, `ToStruct`, and the `Fastest*` struct-copy helpers
-  rely on Go reflection and arbitrary `any` values. Goose has no equivalent
-  reflection bridge; W2's generated binders cover explicitly selected routes
-  and supported field types instead.
+  rely on Go reflection and arbitrary `any` values. `X::Any` provides an
+  explicit dynamic value, but Goose has no equivalent reflection bridge;
+  W2's generated binders cover explicitly selected routes and supported field
+  types instead.
 - The old QLDB adapter is omitted because AWS has shut the service down. Several
   other `D/*` folders only provide Docker test helpers, not Gotro client
   adapters, so they are not missing Goose drivers.
@@ -239,8 +261,9 @@ cutset by decoded UTF-8 code points rather than individual bytes.
   can receive an explicit source location when the caller knows it. Process
   execution lives under `L::Process`; it returns structured process status
   instead of Go errors.
-- Go's reflection-driven `map[string]any`/`[]any` conversions and arbitrary
-  struct serialization remain outside the typed Goose APIs described above.
+- Automatic Go reflection-driven `map[string]any`/`[]any` conversion and
+  arbitrary struct serialization remain unsupported. `X::Any` supports
+  explicitly constructed or parsed dynamic values without reflection.
 
 `S::MaxStrLenCB63` and `S::ModCB63` expose the Go CB63 chunk width and powers
 table. Goose stores `ModCB63` as a fixed-size read-only array; Go exposes a
@@ -254,8 +277,10 @@ overflow behavior, and negative signed values encode as zero.
 `S/Crypto` exposes `SCrypto::EncryptAESMsgpack` and
 `SCrypto::DecryptAESMsgpack` for MessagePack bytes. The envelope is compatible
 with Go's `S.EncryptAES` for values serialized to the same MessagePack bytes;
-Go's `any`-based value construction and destination unmarshaling remain Go-only.
-The legacy AES-CTR format has no authentication tag.
+use `X::AnyMessagePack` before encryption and `X::AnyFromMsgp` after decryption
+for explicit dynamic values. Automatic Go interface-value construction and
+destination unmarshaling remain Go-only. The legacy AES-CTR format has no
+authentication tag.
 
 The program root declares the AES modules alongside its existing Gotro imports:
 
@@ -370,13 +395,14 @@ explicit null, bool, signed/unsigned integer, Float32/64, string, and binary
 values, matching Go's `MSX` wire shape for those types; duplicate keys and
 unsupported tags are rejected. `TarantoolBindJsonText` handles nested JSON
 objects and arrays as MessagePack. `TarantoolBindMessagePackValue` accepts one
-complete validated MessagePack value for nested arrays, maps, or extensions
-that callers already encode; Goose does not infer or serialize arbitrary Go
-`any` values.
+complete validated MessagePack value for nested arrays, maps, or extensions;
+callers can pass `X::AnyMessagePack` output for explicit dynamic values. Goose
+does not infer or serialize arbitrary Go `any` values automatically.
 `TarantoolSelect` takes offset, limit, and iterator explicitly; pass the same
 values as the Go request builder to match its defaults or overrides. Responses
 remain raw MessagePack bytes, with the existing bounded `S::MsgpTree` accessors
-for typed reads. Generic response helpers traverse `IPROTO_DATA` rows encoded
+for typed reads; callers can pass one complete returned value to
+`X::AnyFromMsgp` for explicit dynamic access. Generic response helpers traverse `IPROTO_DATA` rows encoded
 as arrays or string-keyed maps; map fields and array columns are read through
 checked node accessors. The connection is synchronous and caller-owned: this
 does not port Go's schema resolver, automatic conversion of arbitrary dynamic
@@ -396,7 +422,9 @@ keys and reject JSON values of the wrong type. `RedisSetMSX` and `RedisFadeMSX`
 validate object JSON text before storing it, with `RedisFadeMSX` applying a TTL.
 `RedisGetMSXTree` parses nested JSON objects into `S::JsonTree`, exposing typed
 scalar, array, and object accessors instead of a Go-style `map[string]any`; its
-node and string spans borrow the caller-owned tree and backing buffer. It applies
+node and string spans borrow the caller-owned tree and backing buffer. Callers
+can use `X::AnyFromJson`/`X::AnyToJson` to convert JSON explicitly; Redis methods
+remain JSON-oriented. It applies
 the configured key prefix to string, TTL, counter, map, and list operations.
 It reconnects/authenticates after a transport failure on the next call without
 replaying the failed command. Standalone sessions own one blocking socket;
@@ -425,22 +453,22 @@ Neither implementation reconciles changed or
 removed Tarantool indexes; schema migration helpers for
 the remaining adapters; PostgreSQL pooling (its TLS transport is TLS 1.3
 only);
-Tarantool's
-automatic Go interface-value conversion for non-JSON custom values and concurrent
-request handling; migrations; reflection-based ORM and struct conversion;
-Go-style `any` JSON map/slice conversion; caller/stack introspection; generic
-`any`-based AES MessagePack marshaling and destination unmarshaling;
+Tarantool's automatic Go interface-value conversion for non-JSON custom values
+and concurrent request handling; migrations; reflection-based ORM and struct
+conversion; automatic Go reflection from `any` to JSON maps/slices;
+caller/stack introspection; generic AES destination unmarshaling;
 architecture-specific XXH3 SIMD
-paths; arbitrary dynamic/custom template values; and automatic serialization
-of arbitrary Go values in W2 response traces (nested JSON is supported through
-caller-serialized raw JSON).
+paths; custom Go template values and automatic reflection formatting; and
+automatic serialization of arbitrary Go values in W2 response traces (nested
+JSON can be supplied through caller-serialized raw JSON or `X::AnyToJson`).
 
 Tarantool replays only explicit `0x4001` closed-connection replies; ambiguous
 transport operations are not replayed.
 Goose templates accept homogeneous maps of strings, `i64`, `u64`, `f64`, or
-`bool`, or a mixed map of `Z::TemplateValue` values. Null values render as an
-empty string; arbitrary custom values and Go's reflection-driven formatting
-remain unsupported.
+`bool`, mixed maps of `Z::TemplateValue`, or string-keyed `X::Any` maps. Any
+values render through `X::ToS`; null renders as an empty string and compatible
+arrays/maps render as JSON. Custom Go values and reflection-driven formatting
+still need an application adapter.
 
 The Goose W2 port uses the HTTP/router API in `github.com/kaitk/goose-http`
 `v0.5.10`, the same pinned version used by the local WebSocket benchmark. Unlike
@@ -459,16 +487,16 @@ Custom Go types still need an application serializer.
 
 Goose dictionaries require fixed-size key and value types. Use a concrete type
 such as `dictionary<const u8[:], i64>` or `dictionary<const u8[:], bool>`;
-Gotro's reflection-based access to arbitrary `any` values has no direct
-equivalent in this port. The JSON map serializers accept valid UTF-8 string
+use `X::Any` when one value must contain heterogeneous data. Gotro's automatic
+reflection-based access to arbitrary Go values has no direct equivalent. The JSON map serializers accept valid UTF-8 string
 keys and values; integer keys are serialized as decimal object keys. MessagePack
 output covers homogeneous primitive arrays and maps with string or `i64` keys
 and string, `i64`, boolean, or `f64` values.
 The `M::ToJson` and `M::ToMsgp` overloads route dictionaries with those fixed
-key/value types to the corresponding typed encoders; they do not accept
-arbitrary `any` values. `M::IntoJson`, `M::IntoMsgp`, and `M::IntoJsonPretty`
-cover the string-keyed boolean map (`M.SB`); Goose has no runtime `any` value
-with which to mirror the dynamic `M.SX` variants. For parsed JSON documents,
+key/value types to the corresponding typed encoders; they are separate from
+`X::Any`. `M::IntoJson`, `M::IntoMsgp`, and `M::IntoJsonPretty` cover the
+string-keyed boolean map (`M.SB`); use `X::AnyMap*` for explicit dynamic maps
+instead of an `M.SX` adapter. For parsed JSON documents,
 `M::JsonTreeGetNode` and `M::JsonTreeGetArrayNode` expose borrowed nested nodes,
 and `M::JsonTreeGetMSI`/`MSF`/`MSB`/`MIB` project supported nested maps into
 typed dictionaries. Keep the source `S::JsonTree` alive while using borrowed
@@ -519,15 +547,15 @@ owning `JsonTree` must remain alive while its nodes or borrowed text are in use.
 arrays, nulls, booleans, strings, integers, and floating-point numbers. It keeps
 object member order and string keys; integer JSON tokens become MessagePack
 integers while fractional or exponent tokens become Float64. This provides a
-typed-tree path for dynamic JSON values without implementing Go reflection or
-`any` conversion.
+typed-tree path for dynamic JSON values without Go reflection; explicit owned
+dynamic values are provided separately by `X::AnyFromJson`.
 
 `MsgpTreeToJson` serializes the bounded MessagePack tree in the reverse
 direction. It preserves map entry order, writes unsigned integers without
 precision loss, formats binary payloads as base64 JSON strings, and handles
-nested arrays and string-keyed maps. It rejects non-string map keys, extension
-values, non-finite floats, and invalid UTF-8 text rather than producing invalid
-JSON.
+nested arrays and maps. It supports string, binary, nil, signed, and unsigned
+map keys and rejects other key types, extension values, non-finite floats, and
+invalid UTF-8 text rather than producing invalid JSON.
 
 `Z::FromString` and `Z::ParseFile` create template chains; `Z::ParseTemplate`
 returns a rebuilt chain with replacement source, and `Z::Reload` returns the
@@ -574,8 +602,9 @@ header or rows already collected.
 `Pg::QFirstStrArr` is the typed text projection of Go's `QFirstArray`; it
 returns the first row in an owned `A::StringList`, with separate found, row
 validity, and query-error results. NULL fields become empty strings and mark
-the row invalid. Goose cannot return Go's runtime `any` values directly, so
-dynamic result shapes use owned JSON trees. `Pg::QArrayTree` and
+the row invalid. Goose does not materialize Go runtime interface values from
+query results, so dynamic result shapes use owned JSON trees. Callers can parse
+available JSON text explicitly with `X::AnyFromJson`. `Pg::QArrayTree` and
 `Pg::QFirstArrayTree` return all rows or the first row as arrays in SELECT
 column order. `Pg::QStrIdxArrMapTree` indexes full row arrays by a zero-based
 result-column position. `Pg::QStrShiftArrMapTree` and its Go-name alias
