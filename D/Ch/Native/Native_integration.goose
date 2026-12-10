@@ -635,7 +635,7 @@ fn main() {
     var timezone_result = Native::ClickHouseNativeResult { .. };
     let timezone_query_error = Native::ClickHouseNativeQuery(
         timezone_client,
-        "SELECT toDateTime(1700000000, 'Asia/Jakarta') AS local_time, toDateTime64('2023-11-14 22:13:20.123', 3, 'Asia/Jakarta') AS local_time64, toDateTime64('2024-07-01 02:00:00.456', 3, 'Europe/Amsterdam') AS dst_time64, toDateTime64('2023-11-14 22:13:20.123', 3) AS server_time64, [toDateTime(1700000000, 'Asia/Jakarta')] AS array_time, map('one', toDateTime64('2023-11-14 22:13:20.123', 3, 'Asia/Jakarta')) AS map_time, tuple(toDateTime(1700000000, 'Asia/Jakarta'), toDateTime64('2024-07-01 02:00:00.456', 3, 'Europe/Amsterdam')) AS tuple_time, [[toDateTime64('2023-11-14 22:13:20.123', 3, 'Asia/Jakarta')]] AS nested_array_time, map('one', tuple(toDateTime(1700000000, 'Asia/Jakarta'), toDateTime64('2024-07-01 02:00:00.456', 3, 'Europe/Amsterdam'))) AS map_tuple_time, [toDateTime64('2023-11-14 22:13:20.123', 3)] AS server_array_time, [(1, 'alpha'), (2, 'beta')] AS tuple_array_time, [[(1, 'alpha'), (2, 'beta')], []] AS nested_tuple_array_time, map('group', [(toInt32(1), 'alpha')]) AS map_tuple_array_time",
+        "SELECT toDateTime(1700000000, 'Asia/Jakarta') AS local_time, toDateTime64('2023-11-14 22:13:20.123', 3, 'Asia/Jakarta') AS local_time64, toDateTime64('2024-07-01 02:00:00.456', 3, 'Europe/Amsterdam') AS dst_time64, toDateTime64('2023-11-14 22:13:20.123', 3) AS server_time64, [toDateTime(1700000000, 'Asia/Jakarta')] AS array_time, map('one', toDateTime64('2023-11-14 22:13:20.123', 3, 'Asia/Jakarta')) AS map_time, tuple(toDateTime(1700000000, 'Asia/Jakarta'), toDateTime64('2024-07-01 02:00:00.456', 3, 'Europe/Amsterdam')) AS tuple_time, [[toDateTime64('2023-11-14 22:13:20.123', 3, 'Asia/Jakarta')]] AS nested_array_time, map('one', tuple(toDateTime(1700000000, 'Asia/Jakarta'), toDateTime64('2024-07-01 02:00:00.456', 3, 'Europe/Amsterdam'))) AS map_tuple_time, [toDateTime64('2023-11-14 22:13:20.123', 3)] AS server_array_time, [(1, 'alpha'), (2, 'beta')] AS tuple_array_time, [[(1, 'alpha'), (2, 'beta')], []] AS nested_tuple_array_time, map('group', [(toInt32(1), 'alpha')]) AS map_tuple_array_time, tuple(toInt32(7), CAST([(toInt32(1), 'alpha'), (toInt32(2), 'beta')], 'Array(Tuple(Int32, String))')) AS tuple_array_field, tuple('group', CAST([[(toInt32(3), 'gamma')], []], 'Array(Array(Tuple(Int32, String)))')) AS nested_tuple_array_field",
         timezone_result,
     );
     if timezone_query_error.code != 0 { L::Print(timezone_query_error.call); }
@@ -659,6 +659,8 @@ fn main() {
     let tuple_array_time_json, tuple_array_time_json_ok = Native::ClickHouseNativeResultJson(timezone_result, 10, 0);
     let nested_tuple_array_time_json, nested_tuple_array_time_json_ok = Native::ClickHouseNativeResultJson(timezone_result, 11, 0);
     let map_tuple_array_time_json, map_tuple_array_time_json_ok = Native::ClickHouseNativeResultJson(timezone_result, 12, 0);
+    let tuple_array_field_json, tuple_array_field_json_ok = Native::ClickHouseNativeResultJson(timezone_result, 13, 0);
+    let nested_tuple_array_field_json, nested_tuple_array_field_json_ok = Native::ClickHouseNativeResultJson(timezone_result, 14, 0);
     assert(array_time_json_ok && array_time_json == "[\"2023-11-15 05:13:20\"]");
     assert(map_time_json_ok && map_time_json == "{\"one\":\"2023-11-15 05:13:20.123\"}");
     assert(tuple_time_json_ok && tuple_time_json == "[\"2023-11-15 05:13:20\",\"2024-07-01 02:00:00.456\"]");
@@ -668,6 +670,8 @@ fn main() {
     assert(tuple_array_time_json_ok && tuple_array_time_json == "[[1,\"alpha\"],[2,\"beta\"]]");
     assert(nested_tuple_array_time_json_ok && nested_tuple_array_time_json == "[[[1,\"alpha\"],[2,\"beta\"]],[]]");
     assert(map_tuple_array_time_json_ok && map_tuple_array_time_json == "{\"group\":[[1,\"alpha\"]]}");
+    assert(tuple_array_field_json_ok && tuple_array_field_json == "[7,[[1,\"alpha\"],[2,\"beta\"]]]");
+    assert(nested_tuple_array_field_json_ok && nested_tuple_array_field_json == "[\"group\",[[[3,\"gamma\"]],[]]]");
     Native::ClickHouseNativeClose(timezone_client);
     print("Gotro Goose ClickHouse native row integration test: ok");
 }

@@ -734,6 +734,18 @@ fn main() {
     let nullable_tuple_kind, nullable_tuple_width = Native::clickhouse_native_cell_layout("Tuple(Int32, Nullable(String))");
     let mixed_tuple_kind, mixed_tuple_width = Native::clickhouse_native_cell_layout("Tuple(delta Int32, String)");
     let nested_tuple_kind, nested_tuple_width = Native::clickhouse_native_cell_layout("Tuple(items Array(Int32))");
+    let tuple_array_field_kind, tuple_array_field_width = Native::clickhouse_native_cell_layout(
+        "Tuple(samples Array(Tuple(Int32, String)))",
+    );
+    let nested_tuple_array_field_kind, nested_tuple_array_field_width = Native::clickhouse_native_cell_layout(
+        "Tuple(groups Array(Array(Tuple(Int32, String))))",
+    );
+    let nested_array_tuple_array_field_kind, nested_array_tuple_array_field_width = Native::clickhouse_native_cell_layout(
+        "Tuple(samples Array(Tuple(Int32, Array(Int32))))",
+    );
+    let top_level_complex_tuple_array_kind, top_level_complex_tuple_array_width = Native::clickhouse_native_cell_layout(
+        "Array(Tuple(Int32, Array(Int32)))",
+    );
     let nested_complex_tuple_kind, nested_complex_tuple_width = Native::clickhouse_native_cell_layout(
         "Tuple(id Int32, nested Tuple(label String, score Int8), flags Map(String, Nullable(UInt8)))",
     );
@@ -826,6 +838,10 @@ fn main() {
     assert(nullable_tuple_kind == Native::ClickHouseNativeCellJson && nullable_tuple_width == 0);
     assert(mixed_tuple_kind == 0 && mixed_tuple_width == 0);
     assert(nested_tuple_kind == Native::ClickHouseNativeCellJson && nested_tuple_width == 0);
+    assert(tuple_array_field_kind == Native::ClickHouseNativeCellJson && tuple_array_field_width == 0);
+    assert(nested_tuple_array_field_kind == Native::ClickHouseNativeCellJson && nested_tuple_array_field_width == 0);
+    assert(nested_array_tuple_array_field_kind == 0 && nested_array_tuple_array_field_width == 0);
+    assert(top_level_complex_tuple_array_kind == Native::ClickHouseNativeCellJson && top_level_complex_tuple_array_width == 0);
     assert(nested_complex_tuple_kind == Native::ClickHouseNativeCellJson && nested_complex_tuple_width == 0);
     assert(deep_nested_tuple_kind == Native::ClickHouseNativeCellJson && deep_nested_tuple_width == 0);
     assert(deep_nested_tuple_map_kind == Native::ClickHouseNativeCellJson && deep_nested_tuple_map_width == 0);

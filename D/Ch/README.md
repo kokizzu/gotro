@@ -71,7 +71,8 @@ close the connection so unread bytes cannot be mistaken for the next response.
 `ClickHouseNativeResultJson` returns supported `Array`, `Map`, and `Tuple`
 columns as compact JSON. Unnamed tuples become JSON arrays; named tuples become
 JSON objects. Tuple fields may use supported scalar types, including nullable
-fields, supported scalar arrays, recursively nested Tuples up to the 64-level
+fields, supported scalar arrays, arrays of tuples with supported scalar members
+(including nested array layers), recursively nested Tuples up to the 64-level
 type-depth bound, and Maps with supported scalar values. Array elements and Map values may be signed or unsigned integers,
 booleans, `Float32`, `Float64`, `UUID`, `String`, `FixedString`, `IPv4`, or
 `IPv6`; IP values are emitted as quoted address strings. `Date` and `Date32`
@@ -89,7 +90,7 @@ infinity values. Decimal array elements and map values are emitted as exact
 decimal JSON numbers with their declared scale. Nested arrays through 64
 dimensions are supported when the innermost elements use a supported scalar
 type or supported tuple, including arrays used as map values. Arrays deeper than
-64 dimensions and tuple nesting beyond one nested level are not supported yet.
+64 dimensions are not supported yet.
 Map values may be nested Maps or Tuples with supported fields, or arrays of
 supported tuples; tuple map fields support scalar map values. Map values that are tuples are
 rendered as JSON arrays or objects like top-level tuple values.

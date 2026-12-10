@@ -1420,11 +1420,11 @@ async function runClickHouseIntegration() {
     ...chString('float_mapping'), 2, ...chString("'map(\\'fraction\\', -0.5, \\'large\\', 1e+06)'"),
     ...chString('timestamps'), 2, ...chString("'[\\'1970-01-01 00:00:00.123\\', \\'1969-12-31 23:59:59.500\\']'"),
   ]);
-  const timezoneQuery = "SELECT toDateTime(1700000000, 'Asia/Jakarta') AS local_time, toDateTime64('2023-11-14 22:13:20.123', 3, 'Asia/Jakarta') AS local_time64, toDateTime64('2024-07-01 02:00:00.456', 3, 'Europe/Amsterdam') AS dst_time64, toDateTime64('2023-11-14 22:13:20.123', 3) AS server_time64, [toDateTime(1700000000, 'Asia/Jakarta')] AS array_time, map('one', toDateTime64('2023-11-14 22:13:20.123', 3, 'Asia/Jakarta')) AS map_time, tuple(toDateTime(1700000000, 'Asia/Jakarta'), toDateTime64('2024-07-01 02:00:00.456', 3, 'Europe/Amsterdam')) AS tuple_time, [[toDateTime64('2023-11-14 22:13:20.123', 3, 'Asia/Jakarta')]] AS nested_array_time, map('one', tuple(toDateTime(1700000000, 'Asia/Jakarta'), toDateTime64('2024-07-01 02:00:00.456', 3, 'Europe/Amsterdam'))) AS map_tuple_time, [toDateTime64('2023-11-14 22:13:20.123', 3)] AS server_array_time, [(1, 'alpha'), (2, 'beta')] AS tuple_array_time, [[(1, 'alpha'), (2, 'beta')], []] AS nested_tuple_array_time, map('group', [(toInt32(1), 'alpha')]) AS map_tuple_array_time";
+  const timezoneQuery = "SELECT toDateTime(1700000000, 'Asia/Jakarta') AS local_time, toDateTime64('2023-11-14 22:13:20.123', 3, 'Asia/Jakarta') AS local_time64, toDateTime64('2024-07-01 02:00:00.456', 3, 'Europe/Amsterdam') AS dst_time64, toDateTime64('2023-11-14 22:13:20.123', 3) AS server_time64, [toDateTime(1700000000, 'Asia/Jakarta')] AS array_time, map('one', toDateTime64('2023-11-14 22:13:20.123', 3, 'Asia/Jakarta')) AS map_time, tuple(toDateTime(1700000000, 'Asia/Jakarta'), toDateTime64('2024-07-01 02:00:00.456', 3, 'Europe/Amsterdam')) AS tuple_time, [[toDateTime64('2023-11-14 22:13:20.123', 3, 'Asia/Jakarta')]] AS nested_array_time, map('one', tuple(toDateTime(1700000000, 'Asia/Jakarta'), toDateTime64('2024-07-01 02:00:00.456', 3, 'Europe/Amsterdam'))) AS map_tuple_time, [toDateTime64('2023-11-14 22:13:20.123', 3)] AS server_array_time, [(1, 'alpha'), (2, 'beta')] AS tuple_array_time, [[(1, 'alpha'), (2, 'beta')], []] AS nested_tuple_array_time, map('group', [(toInt32(1), 'alpha')]) AS map_tuple_array_time, tuple(toInt32(7), CAST([(toInt32(1), 'alpha'), (toInt32(2), 'beta')], 'Array(Tuple(Int32, String))')) AS tuple_array_field, tuple('group', CAST([[(toInt32(3), 'gamma')], []], 'Array(Array(Tuple(Int32, String)))')) AS nested_tuple_array_field";
   const timezoneQueryPacket = nativeQueryRequest(timezoneQuery);
   const timezoneResultBlock = Buffer.from([
     1, 0, 1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0,
-    13, 1,
+    15, 1,
     ...chString('local_time'), ...chString("DateTime('Asia/Jakarta')"), 0, ...uint32LE(1700000000),
     ...chString('local_time64'), ...chString("DateTime64(3, 'Asia/Jakarta')"), 0, ...int64LE(1700000000123),
     ...chString('dst_time64'), ...chString("DateTime64(3, 'Europe/Amsterdam')"), 0, ...int64LE(1719792000456),
@@ -1446,6 +1446,10 @@ async function runClickHouseIntegration() {
     1, 0, 0, 0, 2, 0, 0, 0, ...chString('alpha'), ...chString('beta'),
     ...chString('map_tuple_array_time'), ...chString('Map(String, Array(Tuple(Int32, String)))'), 0,
     ...uint64LE(1), ...chString('group'), ...uint64LE(1), 1, 0, 0, 0, ...chString('alpha'),
+    ...chString('tuple_array_field'), ...chString('Tuple(Int32, Array(Tuple(Int32, String)))'), 0,
+    ...int32LE(7), ...uint64LE(2), ...int32LE(1), ...int32LE(2), ...chString('alpha'), ...chString('beta'),
+    ...chString('nested_tuple_array_field'), ...chString('Tuple(String, Array(Array(Tuple(Int32, String))))'), 0,
+    ...chString('group'), ...uint64LE(2), ...uint64LE(1), ...uint64LE(1), ...int32LE(3), ...chString('gamma'),
     5,
   ]);
   const emptyBlock = [1, 0, 1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0, 5];
