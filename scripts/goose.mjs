@@ -2534,6 +2534,14 @@ async function runPostgresIntegration() {
     ['SELECT NULL::bigint', { name: 'value', oid: 20, size: 8, values: [null] }],
     ['SELECT 42::bigint WHERE FALSE', { name: 'value', oid: 20, size: 8, values: null }],
     ['SELECT $1::bigint', { name: 'value', oid: 20, size: 8, values: ['73'], bind: ['73'] }],
+    ['SELECT $1::text IS NULL AND $2::bigint = 73', {
+      name: 'value', oid: 16, size: 1, values: ['t'],
+      validateBinds: (values) => values.length === 2 && values[0] === null && values[1] === '73',
+    }],
+    ['SELECT $1::jsonb::text AS value', {
+      name: 'value', oid: 25, size: -1, values: ['{"a": 1, "z": 18446744073709551615}'],
+      validateBinds: (values) => values.length === 1 && values[0] === '{"a":1,"z":18446744073709551615}',
+    }],
     ['INSERT INTO scores( score ) VALUES ( $1 ) RETURNING id', { name: 'id', oid: 20, size: 8, values: ['88'], bind: ['42'] }],
     ['INSERT INTO users( name ) VALUES ( $1 ) RETURNING id', { name: 'id', oid: 20, size: 8, values: ['89'], bind: ['Ada'] }],
     ['INSERT INTO users( name, unique_id, created_by ) VALUES ( $1, $2, $3 ) RETURNING id', {
@@ -3263,11 +3271,11 @@ async function runPostgresIntegration() {
       || counts.startup !== 3
       || counts.sslRequest !== 2
       || counts.sslRefusal !== 2
-      || counts.parse !== 163
-      || counts.bind !== 231
-      || counts.describe !== 231
-      || counts.execute !== 231
-      || counts.sync !== 231
+      || counts.parse !== 165
+      || counts.bind !== 233
+      || counts.describe !== 233
+      || counts.execute !== 233
+      || counts.sync !== 233
       || tlsCounts.sslRequest !== 2
       || tlsCounts.handshake < 2
       || tlsCounts.startup !== 2

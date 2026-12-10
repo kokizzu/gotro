@@ -2474,6 +2474,62 @@ fn ParamUint64(params: pg::Params&, value: u64) {
     pg::param(params, str(value));
 }
 
+// ParamAny appends one X::Any value using the PostgreSQL client's supported
+// text binds. Arrays and maps become JSON text and need a JSON/JSONB placeholder
+// context. Map keys follow X::AnyToJson's JSON conversion rules. MessagePack
+// extensions and invalid values fail without changing params.
+fn ParamAny(params: pg::Params&, value: X::Any&) -> bool {
+    if !X::AnyIsValid(value) { return false; }
+    let kind = X::AnyKind(value);
+    if kind == X::AnyKindNil {
+        pg::param(params, pg::NULL);
+        return true;
+    }
+    if kind == X::AnyKindBool {
+        let item, valid = X::AnyAsBool(value);
+        if !valid { return false; }
+        pg::param(params, item);
+        return true;
+    }
+    if kind == X::AnyKindInt {
+        let item, valid = X::AnyAsInt(value);
+        if !valid { return false; }
+        pg::param(params, item);
+        return true;
+    }
+    if kind == X::AnyKindUInt {
+        let item, valid = X::AnyAsUInt(value);
+        if !valid { return false; }
+        ParamUint64(params, item);
+        return true;
+    }
+    if kind == X::AnyKindFloat {
+        let item, valid = X::AnyAsFloat(value);
+        if !valid { return false; }
+        ParamFloat64(params, item);
+        return true;
+    }
+    if kind == X::AnyKindString {
+        let item, valid = X::AnyAsString(value);
+        if !valid { return false; }
+        pg::param(params, item);
+        return true;
+    }
+    if kind == X::AnyKindBinary {
+        let item, valid = X::AnyAsBinary(value);
+        if !valid { return false; }
+        ParamBytes(params, item);
+        return true;
+    }
+    if kind == X::AnyKindArray || kind == X::AnyKindMap {
+        let item, valid = X::AnyToJson(value);
+        if !valid { return false; }
+        pg::param(params, item);
+        return true;
+    }
+    return false;
+}
+
 // Float64 reads a text-format float result. It returns zero for NULL or invalid text.
 fn Float64(row: pg::Row, index: i64) -> f64 {
     let text = pg::text(row, index);

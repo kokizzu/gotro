@@ -110,13 +110,19 @@ fn main() {
     assert(session_counter_errors.len == 0 && session_counter_found && session_counter == 8);
 
     var params = pg::Params { .. };
-    pg::param(params, 42);
-    Pg::ParamFloat64(params, 1.25);
-    Pg::ParamFloat64(params, 1e308 * 2.0);
-    Pg::ParamFloat64(params, -1e308 * 2.0);
+    let any_int = X::AnyInt(42);
+    assert(Pg::ParamAny(params, any_int));
+    let any_float = X::AnyFloat(1.25);
+    assert(Pg::ParamAny(params, any_float));
+    let any_positive_infinity = X::AnyFloat(1e308 * 2.0);
+    assert(Pg::ParamAny(params, any_positive_infinity));
+    let any_negative_infinity = X::AnyFloat(-1e308 * 2.0);
+    assert(Pg::ParamAny(params, any_negative_infinity));
     var zero = 0.0;
-    Pg::ParamFloat64(params, zero / zero);
-    Pg::ParamUint64(params, 18446744073709551615);
+    let any_nan = X::AnyFloat(zero / zero);
+    assert(Pg::ParamAny(params, any_nan));
+    let any_uint = X::AnyUInt(18446744073709551615);
+    assert(Pg::ParamAny(params, any_uint));
     var rows_seen = 0;
     var answer = 0;
     var ratio = 0.0;
@@ -293,9 +299,31 @@ fn main() {
     assert(after_bucket_invalidation_errors.len == 0 && after_bucket_invalidation_found && after_bucket_invalidation == 42);
 
     var q_int_params = pg::Params { .. };
-    pg::param(q_int_params, 73);
+    let unsupported_parameter = X::AnyExtension(-7, "\x01\x02");
+    assert(!Pg::ParamAny(q_int_params, unsupported_parameter));
+    var coerced_key_builder = X::AnyMapBegin();
+    let non_json_key = X::AnyInt(1);
+    let non_json_value = X::AnyString("value");
+    assert(X::AnyMapAppend(coerced_key_builder, non_json_key, non_json_value));
+    let coerced_key_map = X::AnyMapFinish(coerced_key_builder);
+    let coerced_key_json, coerced_key_json_ok = X::AnyToJson(coerced_key_map);
+    assert(coerced_key_json_ok && coerced_key_json == "{\"1\":\"value\"}");
+    let invalid_parameter = X::Any { .. };
+    assert(!Pg::ParamAny(q_int_params, invalid_parameter));
+    let q_int_any = X::AnyInt(73);
+    assert(Pg::ParamAny(q_int_params, q_int_any));
     let bound_int, bound_int_ok, bound_int_errors = Pg::QInt(adapter, "SELECT $1::bigint", q_int_params);
     assert(bound_int_errors.len == 0 && bound_int_ok && bound_int == 73);
+
+    var null_and_int_params = pg::Params { .. };
+    let null_any = X::AnyNull();
+    let second_int_any = X::AnyInt(73);
+    assert(Pg::ParamAny(null_and_int_params, null_any));
+    assert(Pg::ParamAny(null_and_int_params, second_int_any));
+    let null_and_int, null_and_int_ok, null_and_int_errors = Pg::QBool(
+        adapter, "SELECT $1::text IS NULL AND $2::bigint = 73", null_and_int_params,
+    );
+    assert(null_and_int_errors.len == 0 && null_and_int_ok && null_and_int);
 
     let tsv, tsv_errors = Pg::QTsv(
         adapter,
@@ -374,31 +402,44 @@ fn main() {
     assert(inserted_name_errors.len == 0 && inserted_name_ok && inserted_name_id == 89);
 
     var q_float_params = pg::Params { .. };
-    Pg::ParamFloat64(q_float_params, 1.25);
+    let q_float_any = X::AnyFloat(1.25);
+    assert(Pg::ParamAny(q_float_params, q_float_any));
     let bound_float, bound_float_ok, bound_float_errors = Pg::QFloat(adapter, "SELECT $1::float8", q_float_params);
     assert(bound_float_errors.len == 0 && bound_float_ok && bound_float == 1.25);
 
     var q_bool_params = pg::Params { .. };
-    pg::param(q_bool_params, true);
+    let q_bool_any = X::AnyBool(true);
+    assert(Pg::ParamAny(q_bool_params, q_bool_any));
     let bound_bool, bound_bool_ok, bound_bool_errors = Pg::QBool(adapter, "SELECT $1::boolean", q_bool_params);
     assert(bound_bool_errors.len == 0 && bound_bool_ok && bound_bool);
 
     var q_str_params = pg::Params { .. };
-    pg::param(q_str_params, "owned result");
+    let q_str_any = X::AnyString("owned result");
+    assert(Pg::ParamAny(q_str_params, q_str_any));
     let bound_str, bound_str_ok, bound_str_errors = Pg::QStr(adapter, "SELECT $1::text", q_str_params);
     assert(bound_str_errors.len == 0 && bound_str_ok && bound_str == "owned result");
     var q_bytes_params = pg::Params { .. };
-    Pg::ParamBytes(q_bytes_params, "\x00\x01\x7F\x80\xFF");
+    let q_bytes_any = X::AnyBinary("\x00\x01\x7F\x80\xFF");
+    assert(Pg::ParamAny(q_bytes_params, q_bytes_any));
     let bound_bytes_hex, bound_bytes_ok, bound_bytes_errors = Pg::QStr(
         adapter, "SELECT encode($1::bytea, 'hex')", q_bytes_params,
     );
     assert(bound_bytes_errors.len == 0 && bound_bytes_ok && bound_bytes_hex == "00017f80ff");
     var q_empty_bytes_params = pg::Params { .. };
-    Pg::ParamBytes(q_empty_bytes_params, "");
+    let q_empty_bytes_any = X::AnyBinary("");
+    assert(Pg::ParamAny(q_empty_bytes_params, q_empty_bytes_any));
     let bound_empty_bytes_hex, bound_empty_bytes_ok, bound_empty_bytes_errors = Pg::QStr(
         adapter, "SELECT encode($1::bytea, 'hex')", q_empty_bytes_params,
     );
     assert(bound_empty_bytes_errors.len == 0 && bound_empty_bytes_ok && bound_empty_bytes_hex == "");
+    var any_json_object_params = pg::Params { .. };
+    let any_json_object, any_json_object_valid = X::AnyFromJson("{\"a\":1,\"z\":18446744073709551615}");
+    assert(any_json_object_valid && Pg::ParamAny(any_json_object_params, any_json_object));
+    let bound_json_object, bound_json_object_ok, bound_json_object_errors = Pg::QStr(
+        adapter, "SELECT $1::jsonb::text AS value", any_json_object_params,
+    );
+    assert(bound_json_object_errors.len == 0 && bound_json_object_ok);
+    assert(bound_json_object == "{\"a\": 1, \"z\": 18446744073709551615}");
     let null_str, null_str_ok, null_str_errors = Pg::QStr(adapter, "SELECT NULL::text");
     assert(null_str_errors.len == 0 && !null_str_ok && null_str.len == 0);
 
@@ -530,7 +571,8 @@ fn main() {
     assert(json_int_values_errors.len == 0 && json_int_values_ok && json_int_values.len == 3);
     assert(json_int_values[0] == 1 && json_int_values[1] == 2 && json_int_values[2] == -3);
     var json_int_params = pg::Params { .. };
-    pg::param(json_int_params, "[4,5]");
+    let json_array_any, json_array_any_valid = X::AnyFromJson("[4,5]");
+    assert(json_array_any_valid && Pg::ParamAny(json_int_params, json_array_any));
     let bound_json_int_values, bound_json_int_values_ok, bound_json_int_values_errors = Pg::QJsonIntArr(adapter, "SELECT $1::text AS json_values", json_int_params);
     assert(bound_json_int_values_errors.len == 0 && bound_json_int_values_ok && bound_json_int_values.len == 2);
     assert(bound_json_int_values[0] == 4 && bound_json_int_values[1] == 5);

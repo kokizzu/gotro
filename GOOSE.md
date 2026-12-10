@@ -694,7 +694,13 @@ inspection and deterministic tests.
 `D/Pg` additionally exposes checked `Pg::Int64` and `Pg::Uint64` readers for
 PostgreSQL text-format numeric columns, `Pg::ParamUint64` for exact decimal-text
 binding, `Pg::ParamBytes` for binary values encoded with PostgreSQL's BYTEA hex
-format, and `Pg::DateUnix` for ISO date text. `Pg::TextArray` decodes
+format, and `Pg::ParamAny` for appending supported `X::Any` values to a
+`pg::Params` list. It maps null, booleans, signed and unsigned integers, floats,
+strings, and binary values to the driver's text binds; arrays and maps are
+serialized as JSON text and need a compatible JSON/JSONB placeholder context;
+map keys follow `X::AnyToJson`'s conversion rules. Invalid values and
+MessagePack extensions are rejected without changing the parameter list.
+`Pg::DateUnix` reads ISO date text. `Pg::TextArray` decodes
 one-dimensional text arrays into an owned packed value with nullable string
 element accessors; `Pg::Int64Array` and `Pg::Uint64Array` validate and convert
 every element, rejecting NULL, malformed values, and overflow. `Pg::Float64Array`
