@@ -189,6 +189,9 @@ fn main() {
     let error_payload = "\x82\x00\xCE\x00\x00\x80\x02\x01\xCE\x00\x00\x00\x02\x80";
     let error_status, error_sync, error_body, error_ok = Tt::TarantoolResponseParts(error_payload);
     assert(error_ok && error_status == 32770 && error_sync == 2 && error_body == "\x80");
+    let missing_index_payload = "\x82\x00\xCD\x80\x23\x01\xCE\x00\x00\x00\x03\x80";
+    let missing_index_status, missing_index_sync, _, missing_index_ok = Tt::TarantoolResponseParts(missing_index_payload);
+    assert(missing_index_ok && missing_index_status == 32803 && missing_index_sync == 3);
     let truncated_payload = "\x82\x00\xCE\x00\x00";
     let _, _, _, truncated_ok = Tt::TarantoolResponseParts(truncated_payload);
     assert(!truncated_ok);
@@ -339,6 +342,42 @@ fn main() {
     const compound_parts: const u8[:][2] = ["tenant", "id"];
     let compound_index_args = Tt::TarantoolSchemaIndexArgs("tenant__id", compound_parts, true, "", "");
     assert(compound_index_args == "\x92\xAAtenant__id\x83\xA5parts\x92\xA6tenant\xA2id\xADif_not_exists\xC3\xA6unique\xC3");
+    const alter_parts: const u8[:][1] = ["age"];
+    let alter_index_args = Tt::TarantoolSchemaAlterIndexArgs(alter_parts, true, "", "");
+    assert(alter_index_args == "\x91\x82\xA5parts\x91\xA3age\xA6unique\xC3");
+    let strict_create_index_args = Tt::TarantoolSchemaIndexArgsWithIfNotExists(
+        "age", alter_parts, true, "", "", false,
+    );
+    assert(strict_create_index_args == "\x92\xA3age\x83\xA5parts\x91\xA3age\xADif_not_exists\xC2\xA6unique\xC3");
+    const reconcile_fields: const Tt::TarantoolSchemaField[2] = [
+        Tt::TarantoolSchemaField { name: "id", type_name: "unsigned" },
+        Tt::TarantoolSchemaField { name: "age", type_name: "integer" },
+    ];
+    const previous_index_props = Tt::TarantoolTableProp {
+        fields: reconcile_fields, auto_increment_id: true, indexes: alter_parts,
+    };
+    const desired_index_props = Tt::TarantoolTableProp {
+        fields: reconcile_fields, auto_increment_id: true, unique1: "age",
+    };
+    let reconcile_validation = Tt::TarantoolValidateIndexReconcile(previous_index_props, desired_index_props);
+    assert(reconcile_validation.code == 0);
+    const removed_primary_props = Tt::TarantoolTableProp { fields: reconcile_fields };
+    let primary_reconcile_validation = Tt::TarantoolValidateIndexReconcile(previous_index_props, removed_primary_props);
+    assert(primary_reconcile_validation.code == 22);
+    const changed_index_fields: const Tt::TarantoolSchemaField[2] = [
+        Tt::TarantoolSchemaField { name: "id", type_name: "unsigned" },
+        Tt::TarantoolSchemaField { name: "age", type_name: "string" },
+    ];
+    const changed_schema_index_props = Tt::TarantoolTableProp {
+        fields: changed_index_fields, auto_increment_id: true, unique1: "age",
+    };
+    let field_reconcile_validation = Tt::TarantoolValidateIndexReconcile(previous_index_props, changed_schema_index_props);
+    assert(field_reconcile_validation.code == 22);
+    const duplicate_index_props = Tt::TarantoolTableProp {
+        fields: reconcile_fields, auto_increment_id: true, unique1: "age", indexes: alter_parts,
+    };
+    let duplicate_index_validation = Tt::TarantoolValidateIndexReconcile(previous_index_props, duplicate_index_props);
+    assert(duplicate_index_validation.code == 22);
     let create_call, create_call_ok = Tt::TarantoolCallBody("box.schema.space.create", create_args);
     assert(create_call_ok && create_call == "\x82\x22\xB7box.schema.space.create\x21\x92\xA5songs\x82\xA6engine\xA5vinyl\xADif_not_exists\xC3");
     const schema_fields: const Tt::TarantoolSchemaField[2] = [

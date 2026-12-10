@@ -341,6 +341,14 @@ async function runTarantoolMigrationIntegration() {
       ...(type ? [[packString('type'), packString(type)]] : []),
     ]),
   ]);
+  const alterIndexArgs = (parts, unique, sequence = '', type = '') => packArray([
+    packMap([
+      [packString('parts'), packArray(parts.map(packString))],
+      [packString('unique'), packBool(unique)],
+      ...(sequence ? [[packString('sequence'), packString(sequence)]] : []),
+      ...(type ? [[packString('type'), packString(type)]] : []),
+    ]),
+  ]);
   const emptyArgs = Buffer.from([0x90]);
   const createArgs = (spaceName) => packArray([
     packString(spaceName),
@@ -507,6 +515,8 @@ async function runTarantoolMigrationIntegration() {
     [0x0a, callBody('box.space.signed:format', emptyArgs), signedFormat],
     [0x0a, callBody('box.space.idchanged:format', emptyArgs), idChangedFormat],
     [0x0a, callBody('box.space.idrenamed:format', emptyArgs), idRenamedFormat],
+    [0x0a, callBody('box.space.songs.index.age:alter', alterIndexArgs(['age'], true)), emptyData],
+    [0x0a, callBody('box.space.songs.index.name__age:drop', emptyArgs), emptyData],
     [0x0a, callBody('box.space.songs:format', emptyArgs), migratedFormat],
     [0x0a, callBody('box.space.songs:format', emptyArgs), migratedFormat],
   ];

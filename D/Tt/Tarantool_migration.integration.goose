@@ -72,6 +72,19 @@ fn main() {
     assert(hook_count == tables.len * 6);
     let check_error = Tt::TarantoolCheckTables(client, tables);
     assert(check_error.code == 0);
+    const previous_indexes: const u8[:][1] = ["age"];
+    let previous_index_props = Tt::TarantoolTableProp {
+        fields:  fields, engine: "vinyl", unique1: "name", uniques: uniques,
+        indexes: previous_indexes, auto_increment_id: true,
+    };
+    let desired_index_props = Tt::TarantoolTableProp {
+        fields:            fields, engine: "vinyl", unique1: "name", unique3: "age",
+        auto_increment_id: true,
+    };
+    let index_reconcile_error = Tt::TarantoolReconcileIndexes(
+        client, "songs", previous_index_props, desired_index_props,
+    );
+    assert(index_reconcile_error.code == 0);
     const wrong_type_fields: const Tt::TarantoolSchemaField[3] = [
         Tt::TarantoolSchemaField { name: "id", type_name: "unsigned" },
         Tt::TarantoolSchemaField { name: "name", type_name: "string" },

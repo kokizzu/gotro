@@ -75,10 +75,10 @@ progress queues are bounded at 1,000 entries. One range, long connection or
 query settings, and tables without a usable `id` use the sequential path. Since
 Goose workers require compiled programs, applications using the parallel
 backfill must be built with a C compiler; `goose run` uses an in-process JIT
-that does not support worker threads. Index definitions are created with
-`if_not_exists`; like the Go adapter, Goose does not reconcile changed or
-removed index definitions. `TarantoolCheckTable(s)` verifies field names and
-types, not indexes. `TarantoolMigrateTablesWithHooks` offers a phase callback
+that does not support worker threads. `TarantoolUpsertTable` creates indexes
+with `if_not_exists`; use the explicit reconciliation API below when the
+previous index definitions are available. `TarantoolCheckTable(s)` verifies
+field names and types, not indexes. `TarantoolMigrateTablesWithHooks` offers a phase callback
 with the phase, space name, and live client before reformatting and before
 unique1/2/3, compound-unique, and spatial index stages. As in Go, these phases
 run even when the corresponding index is not configured; the existing
@@ -86,6 +86,21 @@ migration functions use no-op callbacks. The compiled protocol-peer
 integration verifies worker connections, ranged backfill SQL, hook order,
 sequence and index calls, and schema checks; it does not replace a live
 Tarantool server check.
+
+`TarantoolReconcileIndexes(client, space, previous, desired)` applies an
+explicit index-only migration using the previous and desired table
+properties. It alters changed definitions, creates newly declared indexes,
+and removes only secondary indexes listed by `previous` but absent from
+`desired`. It requires identical field order/types and storage engine, and
+rejects duplicate or non-Lua index names before sending requests. It never
+drops or changes the primary index: Tarantool documents that dropping a
+primary index deletes every tuple, so primary-index changes require a manual
+migration. A missing previously declared secondary index is already removed
+and is treated as success. Index operations run one at a time and are not a
+transaction; if a later operation fails, earlier successful index changes
+remain applied. Store the desired properties as the next migration baseline
+after success. `TarantoolUpsertTable` keeps its existing create-if-missing
+behavior and does not infer previous index state.
 
 Go additionally provides `GenerateOrm`, which writes Go model structs, query
 and mutation helpers, generated Go tests, and optional GraphQL files from Go

@@ -138,6 +138,7 @@ const TarantoolEmptyStrings:         const u8[:][0] = [];
 const TarantoolMigrationBatchSize:   u64            = 20000;
 const TarantoolMigrationWorkerCount: i64            = 8;
 const TarantoolMigrationQueueSize:   i64            = 1000;
+const TarantoolNoSuchIndexStatus:    i64            = 32768 + 35;
 const TarantoolHookBeforeReformat:   u8             = 1;
 const TarantoolHookBeforeUnique1:    u8             = 2;
 const TarantoolHookBeforeUnique2:    u8             = 3;
@@ -195,6 +196,25 @@ struct TarantoolTableProp {
     const indexes: const u8[:][:] = TarantoolEmptyStrings,
     spatial:           const u8[:] = "",
     auto_increment_id: bool        = false,
+}
+
+struct TarantoolSchemaIndexSpec {
+    name: const u8[:] = "",
+    part: const u8[:] = "",
+    const parts: const u8[:][:] = TarantoolEmptyStrings,
+    unique:            bool        = false,
+    sequence:          const u8[:] = "",
+    index_type:        const u8[:] = "",
+    auto_increment_id: bool        = false,
+}
+
+struct TarantoolSchemaIndexPlan {
+    name_start:   i64,
+    name_len:     i64,
+    create_start: i64,
+    create_len:   i64,
+    alter_start:  i64,
+    alter_len:    i64,
 }
 
 struct TarantoolTableMigration {
@@ -527,32 +547,88 @@ fn TarantoolSchemaCreateSpaceArgs(space_name: const u8[:], engine: const u8[:]) 
     return args;
 }
 
+fn append_tarantool_schema_index_options_using_sequence(
+    out:                   u8[>..]&, spec: TarantoolSchemaIndexSpec, sequence: const u8[:],
+    include_if_not_exists: bool, if_not_exists: bool,
+) {
+    var option_count = 2;
+    if include_if_not_exists { option_count += 1; }
+    if sequence.len > 0 { option_count += 1; }
+    if spec.index_type.len > 0 { option_count += 1; }
+    S::MsgpAppendMapHeader(out, option_count);
+    S::MsgpAppendString(out, "parts");
+    if spec.parts.len > 0 {
+        S::MsgpAppendArrayHeader(out, spec.parts.len);
+        for part in spec.parts { S::MsgpAppendString(out, part); }
+    } else {
+        S::MsgpAppendArrayHeader(out, 1);
+        S::MsgpAppendString(out, spec.part);
+    }
+    if include_if_not_exists {
+        S::MsgpAppendString(out, "if_not_exists");
+        S::MsgpAppendBool(out, if_not_exists);
+    }
+    S::MsgpAppendString(out, "unique");
+    S::MsgpAppendBool(out, spec.unique);
+    if sequence.len > 0 {
+        S::MsgpAppendString(out, "sequence");
+        S::MsgpAppendString(out, sequence);
+    }
+    if spec.index_type.len > 0 {
+        S::MsgpAppendString(out, "type");
+        S::MsgpAppendString(out, spec.index_type);
+    }
+}
+
+fn append_tarantool_schema_index_options(
+    out:                   u8[>..]&, spec: TarantoolSchemaIndexSpec, space_name: const u8[:],
+    include_if_not_exists: bool, if_not_exists: bool,
+) {
+    if spec.auto_increment_id {
+        var generated_sequence: u8[>..] = [];
+        generated_sequence.append(space_name);
+        generated_sequence.append("_id");
+        append_tarantool_schema_index_options_using_sequence(
+            out, spec, generated_sequence, include_if_not_exists, if_not_exists,
+        );
+    } else {
+        append_tarantool_schema_index_options_using_sequence(
+            out, spec, spec.sequence, include_if_not_exists, if_not_exists,
+        );
+    }
+}
+
+fn TarantoolSchemaIndexArgsWithIfNotExists(
+    index_name: const u8[:], parts: const u8[:][:], unique: bool,
+    sequence:   const u8[:], index_type: const u8[:], if_not_exists: bool,
+) -> u8[>..] {
+    var args: u8[>..] = [];
+    S::MsgpAppendArrayHeader(args, 2);
+    S::MsgpAppendString(args, index_name);
+    let spec = TarantoolSchemaIndexSpec {
+        name:       index_name, parts: parts, unique: unique, sequence: sequence,
+        index_type: index_type,
+    };
+    append_tarantool_schema_index_options(args, spec, "", true, if_not_exists);
+    return args;
+}
+
 fn TarantoolSchemaIndexArgs(
     index_name: const u8[:], parts: const u8[:][:], unique: bool,
     sequence:   const u8[:], index_type: const u8[:],
 ) -> u8[>..] {
-    var option_count = 3;
-    if sequence.len > 0 { option_count += 1; }
-    if index_type.len > 0 { option_count += 1; }
+    return TarantoolSchemaIndexArgsWithIfNotExists(index_name, parts, unique, sequence, index_type, true);
+}
+
+fn TarantoolSchemaAlterIndexArgs(
+    parts: const u8[:][:], unique: bool, sequence: const u8[:], index_type: const u8[:],
+) -> u8[>..] {
     var args: u8[>..] = [];
-    S::MsgpAppendArrayHeader(args, 2);
-    S::MsgpAppendString(args, index_name);
-    S::MsgpAppendMapHeader(args, option_count);
-    S::MsgpAppendString(args, "parts");
-    S::MsgpAppendArrayHeader(args, parts.len);
-    for part in parts { S::MsgpAppendString(args, part); }
-    S::MsgpAppendString(args, "if_not_exists");
-    S::MsgpAppendBool(args, true);
-    S::MsgpAppendString(args, "unique");
-    S::MsgpAppendBool(args, unique);
-    if sequence.len > 0 {
-        S::MsgpAppendString(args, "sequence");
-        S::MsgpAppendString(args, sequence);
-    }
-    if index_type.len > 0 {
-        S::MsgpAppendString(args, "type");
-        S::MsgpAppendString(args, index_type);
-    }
+    S::MsgpAppendArrayHeader(args, 1);
+    let spec = TarantoolSchemaIndexSpec {
+        name: "", parts: parts, unique: unique, sequence: sequence, index_type: index_type,
+    };
+    append_tarantool_schema_index_options(args, spec, "", false, false);
     return args;
 }
 
@@ -586,6 +662,37 @@ fn TarantoolSchemaCreateIndex(
 ) -> http::Error {
     let args = TarantoolSchemaIndexArgs(index_name, parts, unique, sequence, index_type);
     let _, _, call_error = TarantoolCall(client, TarantoolSchemaIndexFunction(space_name), args);
+    return call_error;
+}
+
+fn tarantool_schema_index_spec_args(
+    spec:          TarantoolSchemaIndexSpec, space_name: const u8[:], include_if_not_exists: bool,
+    if_not_exists: bool,
+) -> u8[>..] {
+    var args: u8[>..] = [];
+    S::MsgpAppendArrayHeader(args, if include_if_not_exists { 2 } else { 1 });
+    if include_if_not_exists { S::MsgpAppendString(args, spec.name); }
+    append_tarantool_schema_index_options(args, spec, space_name, include_if_not_exists, if_not_exists);
+    return args;
+}
+
+fn tarantool_schema_index_object_function(
+    space_name: const u8[:], index_name: const u8[:], method: const u8[:],
+) -> u8[>..] {
+    var function_name: u8[>..] = [];
+    function_name.append("box.space.");
+    function_name.append(space_name);
+    function_name.append(".index.");
+    function_name.append(index_name);
+    function_name.push(':');
+    function_name.append(method);
+    return function_name;
+}
+
+fn tarantool_schema_drop_index(client: Client&, space_name: const u8[:], index_name: const u8[:]) -> http::Error {
+    let function_name = tarantool_schema_index_object_function(space_name, index_name, "drop");
+    let _, _, call_error = TarantoolCall(client, function_name, "\x90");
+    if call_error.code == TarantoolNoSuchIndexStatus { return tarantool_schema_ok(); }
     return call_error;
 }
 
@@ -1893,6 +2000,262 @@ fn tarantool_schema_validate_index_fields(props: TarantoolTableProp) -> http::Er
         if !tarantool_schema_field_exists(props.fields, field_name) {
             return tarantool_schema_error("Tarantool index references an unknown field", 22);
         }
+    }
+    return tarantool_schema_ok();
+}
+
+fn tarantool_schema_identifier(value: const u8[:]) -> bool {
+    if value.len == 0 { return false; }
+    for index in value.len {
+        let byte = value[index];
+        let is_letter = byte >= 'A' && byte <= 'Z' || byte >= 'a' && byte <= 'z';
+        if index == 0 {
+            if !is_letter && byte != '_' { return false; }
+        } else if !is_letter && (byte < '0' || byte > '9') && byte != '_' {
+            return false;
+        }
+    }
+    return true;
+}
+
+fn append_tarantool_plan_u32(out: u8[>..]&, value: i64) {
+    out.push(((value >> 24) & 0xFF) as! u8);
+    out.push(((value >> 16) & 0xFF) as! u8);
+    out.push(((value >> 8) & 0xFF) as! u8);
+    out.push((value & 0xFF) as! u8);
+}
+
+fn read_tarantool_index_plan(data: const u8[:], offset: i64) -> TarantoolSchemaIndexPlan, i64, bool {
+    if offset < 0 || offset + 4 > data.len { return TarantoolSchemaIndexPlan { .. }, offset, false; }
+    let name_len = (((data[offset] as i64) << 24) | ((data[offset + 1] as i64) << 16) |
+        ((data[offset + 2] as i64) << 8) | data[offset + 3]);
+    let name_start = offset + 4;
+    let create_len_offset = name_start + name_len;
+    if name_len <= 0 || create_len_offset + 4 > data.len { return TarantoolSchemaIndexPlan { .. }, offset, false; }
+    let create_len = (((data[create_len_offset] as i64) << 24) | ((data[create_len_offset + 1] as i64) << 16) |
+        ((data[create_len_offset + 2] as i64) << 8) | data[create_len_offset + 3]);
+    let create_start = create_len_offset + 4;
+    let alter_len_offset = create_start + create_len;
+    if create_len <= 0 || alter_len_offset + 4 > data.len { return TarantoolSchemaIndexPlan { .. }, offset, false; }
+    let alter_len = (((data[alter_len_offset] as i64) << 24) | ((data[alter_len_offset + 1] as i64) << 16) |
+        ((data[alter_len_offset + 2] as i64) << 8) | data[alter_len_offset + 3]);
+    let alter_start = alter_len_offset + 4;
+    let next_offset = alter_start + alter_len;
+    if alter_len <= 0 || next_offset > data.len { return TarantoolSchemaIndexPlan { .. }, offset, false; }
+    return TarantoolSchemaIndexPlan {
+        name_start:   name_start, name_len: name_len,
+        create_start: create_start, create_len: create_len,
+        alter_start:  alter_start, alter_len: alter_len,
+    }, next_offset, true;
+}
+
+fn tarantool_index_plan_name(data: const u8[:], plan: TarantoolSchemaIndexPlan) -> const u8[:] {
+    return data[plan.name_start..plan.name_start + plan.name_len];
+}
+
+fn tarantool_index_plan_create_args(data: const u8[:], plan: TarantoolSchemaIndexPlan) -> const u8[:] {
+    return data[plan.create_start..plan.create_start + plan.create_len];
+}
+
+fn tarantool_index_plan_alter_args(data: const u8[:], plan: TarantoolSchemaIndexPlan) -> const u8[:] {
+    return data[plan.alter_start..plan.alter_start + plan.alter_len];
+}
+
+fn append_tarantool_index_plan(
+    plans: u8[>..]&, definition: TarantoolSchemaIndexSpec, space_name: const u8[:],
+) -> bool {
+    if !tarantool_schema_identifier(definition.name) { return false; }
+    var offset: i64 = 0;
+    while offset < plans.len {
+        let existing, next_offset, valid = read_tarantool_index_plan(plans, offset);
+        if !valid || tarantool_index_plan_name(plans, existing) == definition.name { return false; }
+        offset = next_offset;
+    }
+    let create_args = tarantool_schema_index_spec_args(definition, space_name, true, false);
+    let alter_args = tarantool_schema_index_spec_args(definition, space_name, false, false);
+    append_tarantool_plan_u32(plans, definition.name.len);
+    plans.append(definition.name);
+    append_tarantool_plan_u32(plans, create_args.len);
+    plans.append(create_args);
+    append_tarantool_plan_u32(plans, alter_args.len);
+    plans.append(alter_args);
+    return true;
+}
+
+fn tarantool_schema_index_specs(
+    props: TarantoolTableProp, space_name: const u8[:],
+) -> u8[>..], bool {
+    var plans: u8[>..] = [];
+    if props.auto_increment_id {
+        if !append_tarantool_index_plan(plans, TarantoolSchemaIndexSpec {
+            name: "id", part: "id", unique: true, auto_increment_id: true,
+        }, space_name) { return plans, false; }
+    }
+    if props.unique1.len > 0 && !(props.auto_increment_id && props.unique1 == "id") {
+        if !append_tarantool_index_plan(plans, TarantoolSchemaIndexSpec {
+            name: props.unique1, part: props.unique1, unique: true,
+        }, space_name) { return plans, false; }
+    }
+    if props.unique2.len > 0 && !(props.auto_increment_id && props.unique2 == "id") {
+        if !append_tarantool_index_plan(plans, TarantoolSchemaIndexSpec {
+            name: props.unique2, part: props.unique2, unique: true,
+        }, space_name) { return plans, false; }
+    }
+    if props.unique3.len > 0 && !(props.auto_increment_id && props.unique3 == "id") {
+        if !append_tarantool_index_plan(plans, TarantoolSchemaIndexSpec {
+            name: props.unique3, part: props.unique3, unique: true,
+        }, space_name) { return plans, false; }
+    }
+    if props.uniques.len > 1 {
+        let index_name = A::StrJoin(props.uniques, "__");
+        if !append_tarantool_index_plan(plans, TarantoolSchemaIndexSpec {
+            name: index_name, parts: props.uniques, unique: true,
+        }, space_name) { return plans, false; }
+    }
+    if props.spatial.len > 0 {
+        if !append_tarantool_index_plan(plans, TarantoolSchemaIndexSpec {
+            name: props.spatial, part: props.spatial, index_type: "RTREE",
+        }, space_name) { return plans, false; }
+    }
+    for field_name in props.indexes {
+        if !append_tarantool_index_plan(plans, TarantoolSchemaIndexSpec {
+            name: field_name, part: field_name,
+        }, space_name) { return plans, false; }
+    }
+    return plans, true;
+}
+
+fn tarantool_schema_index_plan_equal(
+    left_data:  const u8[:], left: TarantoolSchemaIndexPlan,
+    right_data: const u8[:], right: TarantoolSchemaIndexPlan,
+) -> bool {
+    return tarantool_index_plan_name(left_data, left) == tarantool_index_plan_name(right_data, right) &&
+        tarantool_index_plan_create_args(left_data, left) == tarantool_index_plan_create_args(right_data, right);
+}
+
+fn tarantool_schema_find_index_plan(
+    plans: const u8[:], index_name: const u8[:],
+) -> TarantoolSchemaIndexPlan, bool {
+    var offset: i64 = 0;
+    while offset < plans.len {
+        let plan, next_offset, valid = read_tarantool_index_plan(plans, offset);
+        if !valid { return TarantoolSchemaIndexPlan { .. }, false; }
+        if tarantool_index_plan_name(plans, plan) == index_name { return plan, true; }
+        offset = next_offset;
+    }
+    return TarantoolSchemaIndexPlan { .. }, false;
+}
+
+fn tarantool_schema_primary_index_name(props: TarantoolTableProp) -> u8[>..] {
+    var name: u8[>..] = [];
+    if props.auto_increment_id { name.append("id"); return name; }
+    if props.unique1.len > 0 { name.append(props.unique1); return name; }
+    if props.unique2.len > 0 { name.append(props.unique2); return name; }
+    if props.unique3.len > 0 { name.append(props.unique3); return name; }
+    if props.uniques.len > 1 { name.append(A::StrJoin(props.uniques, "__")); return name; }
+    if props.spatial.len > 0 { name.append(props.spatial); return name; }
+    if props.indexes.len > 0 { name.append(props.indexes[0]); return name; }
+    return name;
+}
+
+fn tarantool_schema_fields_equal(
+    left: const TarantoolSchemaField[:], right: const TarantoolSchemaField[:],
+) -> bool {
+    if left.len != right.len { return false; }
+    for index in left.len {
+        if left[index].name != right[index].name || left[index].type_name != right[index].type_name {
+            return false;
+        }
+    }
+    return true;
+}
+
+fn TarantoolValidateIndexReconcile(
+    previous: TarantoolTableProp, desired: TarantoolTableProp,
+) -> http::Error {
+    let previous_error = tarantool_schema_validate_index_fields(previous);
+    if previous_error.code != 0 { return previous_error; }
+    let desired_error = tarantool_schema_validate_index_fields(desired);
+    if desired_error.code != 0 { return desired_error; }
+    if !tarantool_schema_fields_equal(previous.fields, desired.fields) {
+        return tarantool_schema_error("Tarantool index reconciliation requires unchanged fields", 22);
+    }
+    let previous_engine = if previous.engine.len == 0 { "vinyl" } else { previous.engine };
+    let desired_engine = if desired.engine.len == 0 { "vinyl" } else { desired.engine };
+    if previous_engine != desired_engine {
+        return tarantool_schema_error("Tarantool index reconciliation requires an unchanged engine", 22);
+    }
+    let previous_plans, previous_plans_ok = tarantool_schema_index_specs(previous, "gotro_validation");
+    let desired_plans, desired_plans_ok = tarantool_schema_index_specs(desired, "gotro_validation");
+    if !previous_plans_ok || !desired_plans_ok {
+        return tarantool_schema_error("Tarantool index names must be unique Lua identifiers", 22);
+    }
+    let previous_primary = tarantool_schema_primary_index_name(previous);
+    let desired_primary = tarantool_schema_primary_index_name(desired);
+    if previous_primary != desired_primary {
+        return tarantool_schema_error("Tarantool primary index changes require a manual migration", 22);
+    }
+    if previous_primary.len > 0 {
+        let previous_primary_plan, previous_primary_found = tarantool_schema_find_index_plan(previous_plans, previous_primary);
+        let desired_primary_plan, desired_primary_found = tarantool_schema_find_index_plan(desired_plans, desired_primary);
+        if !previous_primary_found || !desired_primary_found ||
+            !tarantool_schema_index_plan_equal(previous_plans, previous_primary_plan, desired_plans, desired_primary_plan) {
+            return tarantool_schema_error("Tarantool primary index changes require a manual migration", 22);
+        }
+    }
+    return tarantool_schema_ok();
+}
+
+fn TarantoolReconcileIndexes(
+    client: Client&, space_name: const u8[:], previous: TarantoolTableProp, desired: TarantoolTableProp,
+) -> http::Error {
+    if !tarantool_schema_identifier(space_name) {
+        return tarantool_schema_error("Tarantool space name must be a Lua identifier", 22);
+    }
+    let validation_error = TarantoolValidateIndexReconcile(previous, desired);
+    if validation_error.code != 0 { return validation_error; }
+    let previous_plans, _ = tarantool_schema_index_specs(previous, space_name);
+    let desired_plans, _ = tarantool_schema_index_specs(desired, space_name);
+    var desired_offset: i64 = 0;
+    while desired_offset < desired_plans.len {
+        let desired_plan, next_desired_offset, desired_plan_ok = read_tarantool_index_plan(desired_plans, desired_offset);
+        if !desired_plan_ok { return protocol_error("Tarantool desired index plan"); }
+        let desired_name = tarantool_index_plan_name(desired_plans, desired_plan);
+        let previous_plan, previous_found = tarantool_schema_find_index_plan(previous_plans, desired_name);
+        if !previous_found {
+            let _, _, create_error = TarantoolCall(
+                client, TarantoolSchemaIndexFunction(space_name),
+                tarantool_index_plan_create_args(desired_plans, desired_plan),
+            );
+            if create_error.code != 0 { return create_error; }
+        } else if !tarantool_schema_index_plan_equal(previous_plans, previous_plan, desired_plans, desired_plan) {
+            let alter_function = tarantool_schema_index_object_function(space_name, desired_name, "alter");
+            let _, _, alter_error = TarantoolCall(
+                client, alter_function, tarantool_index_plan_alter_args(desired_plans, desired_plan),
+            );
+            if alter_error.code == TarantoolNoSuchIndexStatus {
+                let _, _, create_error = TarantoolCall(
+                    client, TarantoolSchemaIndexFunction(space_name),
+                    tarantool_index_plan_create_args(desired_plans, desired_plan),
+                );
+                if create_error.code != 0 { return create_error; }
+            } else if alter_error.code != 0 {
+                return alter_error;
+            }
+        }
+        desired_offset = next_desired_offset;
+    }
+    var previous_offset: i64 = 0;
+    while previous_offset < previous_plans.len {
+        let previous_plan, next_previous_offset, previous_plan_ok = read_tarantool_index_plan(previous_plans, previous_offset);
+        if !previous_plan_ok { return protocol_error("Tarantool previous index plan"); }
+        let previous_name = tarantool_index_plan_name(previous_plans, previous_plan);
+        let _, desired_found = tarantool_schema_find_index_plan(desired_plans, previous_name);
+        if !desired_found {
+            let drop_error = tarantool_schema_drop_index(client, space_name, previous_name);
+            if drop_error.code != 0 { return drop_error; }
+        }
+        previous_offset = next_previous_offset;
     }
     return tarantool_schema_ok();
 }
