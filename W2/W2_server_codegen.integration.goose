@@ -30,6 +30,10 @@ fn main() {
     routes.push(W2::RouteSpec {
         Name: "Health", Method: "GET", Path: "/health", Handler: "health_handler", ..
     });
+    routes.push(W2::RouteSpec {
+        Name:        "Upload", Method: "POST", Path: "/upload", Handler: "upload_handler",
+        UploadField: "rawFile", ..
+    });
     var many_capture_path: u8[>..] = [];
     many_capture_path.append("/many");
     for index in 30 { many_capture_path.append("/:p"); many_capture_path.append(str(index + 1)); }
@@ -139,10 +143,11 @@ fn main() {
         Name: "RegexEscapedDelimiters", Method: "GET", Path: "/symbols/:value<regex(^A\\>\\;B$)>", Handler: "regex_handler", ..
     });
     let config = W2::GeneratorConfig {
-        ProjectName: "w2-http-smoke",
-        ApiPrefix:   "/api",
-        Port:        port,
-        Routes:      routes,
+        ProjectName:     "w2-http-smoke",
+        ApiPrefix:       "/api",
+        GooseImportPath: "..",
+        Port:            port,
+        Routes:          routes,
         ..
     };
     assert(W2::GenerateGooseHttpAndCli(config, web_path, cli_path));

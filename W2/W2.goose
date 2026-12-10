@@ -827,6 +827,7 @@ struct RouteSpec {
     Method:       const u8[:],
     Path:         const u8[:],
     Handler:      const u8[:],
+    UploadField:  const u8[:] = "",
     InputFields:  const StructField[:],
     OutputFields: const StructField[:],
     Reads:        const u8[:][:],
@@ -842,13 +843,14 @@ struct ModelSpec {
 }
 
 struct GeneratorConfig {
-    ProjectName:  const u8[:],
-    ApiPrefix:    const u8[:],
-    UpdatedAt:    i64,
-    Port:         i64,
-    Routes:       const RouteSpec[:],
-    Models:       const ModelSpec[:],
-    ThirdParties: const u8[:][:],
+    ProjectName:     const u8[:],
+    ApiPrefix:       const u8[:],
+    GooseImportPath: const u8[:] = "",
+    UpdatedAt:       i64,
+    Port:            i64,
+    Routes:          const RouteSpec[:],
+    Models:          const ModelSpec[:],
+    ThirdParties:    const u8[:][:],
 }
 
 // DbChangeEntry is the string-valued Goose form of a database change log.
@@ -5464,7 +5466,30 @@ fn append_web_datetime_helpers(output: u8[>..]&) {
 fn BuildWebRoutes(config: GeneratorConfig) -> u8[>..] {
     var output: u8[>..] = [];
     let regex_specs = web_route_regex_specs(config);
+    var has_upload_route = false;
+    for route in config.Routes { if route.UploadField.len > 0 { has_upload_route = true; break; } }
     output.append("import http from \"github.com/kaitk/goose-http@v0.5.10\";\n");
+    if has_upload_route {
+        let goose_import_path = if config.GooseImportPath.len > 0 { config.GooseImportPath } else { "github.com/kokizzu/gotro/W2" };
+        var goose_base_import_path: u8[>..] = [];
+        if S::EndsWith(goose_import_path, "/W2") {
+            goose_base_import_path.append(goose_import_path[..goose_import_path.len - 3]);
+        } else {
+            goose_base_import_path.append(goose_import_path);
+            goose_base_import_path.append("/..");
+        }
+        for package in ["A", "B", "F", "I", "L", "M", "S", "X"] {
+            output.append("import ");
+            output.append(package);
+            output.append(" from ");
+            append_js_string(output, str(goose_base_import_path, "/", package));
+            output.append(";\n");
+        }
+        output.append("import hash from \"github.com/kaitk/goose-hash@v0.0.4\";\n");
+        output.append("import W2 from ");
+        append_js_string(output, goose_import_path);
+        output.append(";\n");
+    }
     if regex_specs.len > 0 { output.append("import regex;\n"); }
     output.push('\n');
     append_web_route_regex_globals(output, regex_specs);
@@ -5497,9 +5522,18 @@ fn BuildWebRoutes(config: GeneratorConfig) -> u8[>..] {
                 append_js_string(output, full_path);
                 output.append(") {\n");
             }
-            output.append("        ");
-            output.append(route.Handler);
-            output.append("(req, body, out, r);\n    }\n");
+            if route.UploadField.len > 0 {
+                output.append("        var w2_uploaded_file = W2::UploadedFile { .. };\n");
+                output.append("        if W2::RequestMultipartFile(req, body, ");
+                append_js_string(output, route.UploadField);
+                output.append(", w2_uploaded_file) {\n            ");
+                output.append(route.Handler);
+                output.append("(req, body, out, r, w2_uploaded_file);\n        } else {\n            http::start(out, 400);\n            http::field(out, \"Content-Type\", \"text/plain\");\n            http::finish(out, http::NO_TYPE, \"invalid multipart upload\");\n        }\n    }\n");
+            } else {
+                output.append("        ");
+                output.append(route.Handler);
+                output.append("(req, body, out, r);\n    }\n");
+            }
         }
         output.append("    else { http::otherwise(r, out); }\n");
     }

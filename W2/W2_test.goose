@@ -1407,18 +1407,20 @@ fn main() {
     routes.push(W2::RouteSpec { Name: "InvalidRegex", Method: "GET", Path: "/bad/:code<regex([)>", Handler: "handleBadCode", .. });
     routes.push(W2::RouteSpec { Name: "RegexAlternatives", Method: "GET", Path: "/regex-alternatives/:code<regex(^AB|CD$)>", Handler: "handleCode", .. });
     routes.push(W2::RouteSpec { Name: "XXX", Method: "*", Path: "/internal", Handler: "ignoredHandler", .. });
+    routes.push(W2::RouteSpec { Name: "Upload", Method: "POST", Path: "/upload", Handler: "handleUpload", UploadField: "rawFile", .. });
     var models: W2::ModelSpec[>..] = [];
     models.push(W2::ModelSpec { Name: "rqAuth.User", Fields: model_fields });
     var third_parties: const u8[:][>..] = [];
     third_parties.push("mailer");
     let config = W2::GeneratorConfig {
-        ProjectName:  "gotro",
-        ApiPrefix:    "/api",
-        UpdatedAt:    1700000000,
-        Port:         8080,
-        Routes:       routes,
-        Models:       models,
-        ThirdParties: third_parties,
+        ProjectName:     "gotro",
+        GooseImportPath: "example.org/gotro/W2",
+        ApiPrefix:       "/api",
+        UpdatedAt:       1700000000,
+        Port:            8080,
+        Routes:          routes,
+        Models:          models,
+        ThirdParties:    third_parties,
     };
 
     let docs = W2::BuildApiDocs(config);
@@ -1439,6 +1441,7 @@ fn main() {
 
     let web = W2::BuildWebRoutes(config);
     assert(find(web, "github.com/kaitk/goose-http@v0.5.10") >= 0);
+    assert(find(web, "import W2 from \"example.org/gotro/W2\";") >= 0);
     assert(find(web, "struct W2RouteMatcher") >= 0);
     assert(find(web, "fn w2_route_match(router: W2RouteMatcher&") >= 0);
     assert(find(web, "fn w2_route_on(router: http::Router&,") >= 0);
@@ -1461,6 +1464,9 @@ fn main() {
     assert(find(web, "W2 warning: invalid or unsupported regex constraint") >= 0);
     assert(find(web, "w2_route_on(r, req.method, \"/api/login/:userId\")") >= 0);
     assert(find(web, "handleLogin(req, body, out, r);") >= 0);
+    assert(find(web, "W2::RequestMultipartFile(req, body, \"rawFile\", w2_uploaded_file)") >= 0);
+    assert(find(web, "http::start(out, 400);") >= 0);
+    assert(find(web, "handleUpload(req, body, out, r, w2_uploaded_file);") >= 0);
     assert(find(web, "http::otherwise(r, out);") >= 0);
     assert(find(web, "inline fn w2_route(req: const http::Request&") >= 0);
     assert(find(web, "http::serve(cfg, w2_route)") >= 0);
@@ -1487,6 +1493,7 @@ fn main() {
     let empty_config = W2::GeneratorConfig { Routes: no_routes, Models: no_models, .. };
     let empty_web = W2::BuildWebRoutes(empty_config);
     assert(find(empty_web, "http::otherwise(r, out);") >= 0);
+    assert(find(empty_web, "import W2 from") == -1);
     assert(find(empty_web, "else { http::otherwise") == -1);
     let empty_graphql = W2::BuildGraphqlSDL(empty_config);
     assert(find(empty_graphql, "_empty: Boolean") >= 0);

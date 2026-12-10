@@ -19,6 +19,7 @@ type GooseSourceOptions struct {
 	Port                int64
 	UpdatedAt           int64
 	HandlerNames        map[string]string
+	UploadFields        map[string]string // maps Go handler methods to multipart field names in generated Goose routes
 	WebRoutesPath       string
 	CliArgsPath         string
 	ApiDocsPath         string
@@ -63,6 +64,14 @@ func GenerateGooseConfigSource(c *GeneratorConfig, options GooseSourceOptions, p
 	}
 
 	routes := c.ParseRoutes(true)
+	for method, fieldName := range options.UploadFields {
+		if fieldName == "" {
+			return fmt.Errorf("W2 upload field for route %q is empty", method)
+		}
+		if _, found := routes.methodsPathMap[method]; !found {
+			return fmt.Errorf("W2 upload field references unknown route %q", method)
+		}
+	}
 	var inputBindings string
 	if options.InputBindingsPath == "" && len(options.InputBindingMethods) > 0 {
 		return fmt.Errorf("W2 input binding methods require InputBindingsPath")
@@ -101,6 +110,7 @@ func GenerateGooseConfigSource(c *GeneratorConfig, options GooseSourceOptions, p
 		writeName := fmt.Sprintf("route_%d_writes", routeIndex)
 		statsName := fmt.Sprintf("route_%d_stats", routeIndex)
 		depsName := fmt.Sprintf("route_%d_deps", routeIndex)
+		uploadField := options.UploadFields[method]
 
 		emitGooseFields(&output, inputName, routes.inputFieldsByMethod[method])
 		emitGooseFields(&output, outputName, routes.outputFieldsByMethod[method])
@@ -111,8 +121,8 @@ func GenerateGooseConfigSource(c *GeneratorConfig, options GooseSourceOptions, p
 		emitGooseStrings(&output, depsName, gooseThirdPartyDependencies(routes, method))
 
 		fmt.Fprintf(&output,
-			"    routes.push(W2::RouteSpec { Name: %s, Method: \"*\", Path: %s, Handler: %s, InputFields: %s, OutputFields: %s, Reads: %s, Writes: %s, Statistics: %s, Dependencies: %s, Errors: %s });\n",
-			gooseQuote(method), gooseQuote(pathValue), gooseQuote(handler), inputName, outputName,
+			"    routes.push(W2::RouteSpec { Name: %s, Method: \"*\", Path: %s, Handler: %s, UploadField: %s, InputFields: %s, OutputFields: %s, Reads: %s, Writes: %s, Statistics: %s, Dependencies: %s, Errors: %s });\n",
+			gooseQuote(method), gooseQuote(pathValue), gooseQuote(handler), gooseQuote(uploadField), inputName, outputName,
 			readName, writeName, statsName, depsName, errName,
 		)
 	}
@@ -134,6 +144,7 @@ func GenerateGooseConfigSource(c *GeneratorConfig, options GooseSourceOptions, p
 	output.WriteString("    let config = W2::GeneratorConfig {\n")
 	fmt.Fprintf(&output, "        ProjectName: %s,\n", gooseQuote(c.ProjectName))
 	fmt.Fprintf(&output, "        ApiPrefix: %s,\n", gooseQuote(options.ApiPrefix))
+	fmt.Fprintf(&output, "        GooseImportPath: %s,\n", gooseQuote(options.GooseImportPath))
 	fmt.Fprintf(&output, "        UpdatedAt: %d,\n", options.UpdatedAt)
 	fmt.Fprintf(&output, "        Port: %d,\n", options.Port)
 	output.WriteString("        Routes: routes,\n        Models: models,\n        ThirdParties: third_parties,\n    };\n")

@@ -534,6 +534,7 @@ type LoginStat struct {
 		Port:                8080,
 		UpdatedAt:           1700000000,
 		HandlerNames:        map[string]string{"Login": "loginHandler"},
+		UploadFields:        map[string]string{"Login": "rawFile"},
 		WebRoutesPath:       "main_routes.goose",
 		CliArgsPath:         "cli_args.goose",
 		ApiDocsPath:         "api.js",
@@ -554,8 +555,9 @@ type LoginStat struct {
 		`import A from "github.com/kokizzu/gotro/A";`,
 		`import B from "github.com/kokizzu/gotro/B";`,
 		`import W2 from "github.com/kokizzu/gotro/W2";`,
-		`Name: "Login", Method: "*", Path: "/login/:userId/:encodedId", Handler: "loginHandler"`,
-		`Name: "Echo", Method: "*", Path: "/echo/:userId-:slug", Handler: "handleEcho"`,
+		`GooseImportPath: "github.com/kokizzu/gotro/W2"`,
+		`Name: "Login", Method: "*", Path: "/login/:userId/:encodedId", Handler: "loginHandler", UploadField: "rawFile"`,
+		`Name: "Echo", Method: "*", Path: "/echo/:userId-:slug", Handler: "handleEcho", UploadField: ""`,
 		`Name: "Profile", Type: "rqAuth.User"`,
 		`Name: "Metadata", Type: "string", MapKeyType: "string"`,
 		`"Auth.Foo"`, `"Auth.Bar"`, `"Auth.LoginStat"`, `"external"`,
@@ -566,6 +568,16 @@ type LoginStat struct {
 		if !strings.Contains(gooseText, want) {
 			t.Fatalf("Goose config source missing %q:\n%s", want, gooseText)
 		}
+	}
+	if err := GenerateGooseConfigSource(cfg, GooseSourceOptions{
+		UploadFields: map[string]string{"Missing": "rawFile"},
+	}, filepath.Join(tmp, "unknown_upload_route.goose")); err == nil {
+		t.Fatal("GenerateGooseConfigSource accepted an upload mapping for an unknown route")
+	}
+	if err := GenerateGooseConfigSource(cfg, GooseSourceOptions{
+		UploadFields: map[string]string{"Login": ""},
+	}, filepath.Join(tmp, "empty_upload_field.goose")); err == nil {
+		t.Fatal("GenerateGooseConfigSource accepted an empty upload field")
 	}
 	passwordTagPreserved := false
 	for _, line := range strings.Split(gooseText, "\n") {

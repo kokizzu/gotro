@@ -1933,7 +1933,7 @@ function testCertificate(service, sanIp = '127.0.0.1') {
 }
 
 async function runW2HttpServerIntegration() {
-  const directory = mkdtempSync(path.join(os.tmpdir(), 'gotro-w2-http-'));
+  const directory = mkdtempSync(path.join(root, 'W2', '.tmp-w2-http-'));
   const webPath = path.join(directory, 'server.goose');
   const cliPath = path.join(directory, 'cli.goose');
   const executable = path.join(directory, 'server');
@@ -1973,6 +1973,7 @@ async function runW2HttpServerIntegration() {
     );
     if (singleWorkerSource === source) throw new Error('generated W2 server config did not match the fixture');
     writeFileSync(webPath, `${singleWorkerSource}\nfn health_handler(req: const http::Request&, body: const u8[:], out: http::Reply, router: http::Router&) {\n    http::start(out, 200);\n    http::field(out, "Content-Type", "text/plain");\n    http::finish(out, http::NO_TYPE, "gotro-w2-ok");\n}\nfn optional_middle_handler(req: const http::Request&, body: const u8[:], out: http::Reply, router: http::Router&) {\n    http::start(out, 200);\n    http::field(out, "Content-Type", "text/plain");\n    http::finish(out, http::NO_TYPE, router.params[0].value);\n}\nfn asset_handler(req: const http::Request&, body: const u8[:], out: http::Reply, router: http::Router&) {\n    http::start(out, 200);\n    http::field(out, "Content-Type", "text/plain");\n    http::finish(out, http::NO_TYPE, router.params[0].value);\n}\nfn download_handler(req: const http::Request&, body: const u8[:], out: http::Reply, router: http::Router&) {\n    http::start(out, 200);\n    http::field(out, "Content-Type", "text/plain");\n    http::finish(out, http::NO_TYPE, router.params[0].value);\n}\n`);
+    writeFileSync(webPath, `${readFileSync(webPath, 'utf8')}fn upload_handler(req: const http::Request&, body: const u8[:], out: http::Reply, router: http::Router&, upload_file: W2::UploadedFile&) {\n    http::start(out, 200);\n    http::field(out, "Content-Type", "text/plain");\n    http::finish(out, http::NO_TYPE, str(upload_file.FileName, "|", upload_file.Mime, "|", str(upload_file.Size), "|", upload_file.Content));\n}\n`);
     writeFileSync(webPath, `${readFileSync(webPath, 'utf8')}fn constrained_handler(req: const http::Request&, body: const u8[:], out: http::Reply, router: http::Router&) {\n    http::start(out, 200);\n    http::field(out, "Content-Type", "text/plain");\n    http::finish(out, http::NO_TYPE, router.params[0].value);\n}\nfn weight_handler(req: const http::Request&, body: const u8[:], out: http::Reply, router: http::Router&) {\n    http::start(out, 200);\n    http::field(out, "Content-Type", "text/plain");\n    http::finish(out, http::NO_TYPE, router.params[0].value);\n}\nfn optional_constrained_handler(req: const http::Request&, body: const u8[:], out: http::Reply, router: http::Router&) {\n    http::start(out, 200);\n    http::field(out, "Content-Type", "text/plain");\n    if router.params.len > 0 { http::finish(out, http::NO_TYPE, router.params[0].value); }\n    else { http::finish(out, http::NO_TYPE, "missing"); }\n}\n`);
     writeFileSync(webPath, `${readFileSync(webPath, 'utf8')}fn regex_handler(req: const http::Request&, body: const u8[:], out: http::Reply, router: http::Router&) {\n    http::start(out, 200);\n    http::field(out, "Content-Type", "text/plain");\n    http::finish(out, http::NO_TYPE, router.params[0].value);\n}\n`);
 
@@ -2027,6 +2028,23 @@ async function runW2HttpServerIntegration() {
       request.once('timeout', () => request.destroy(new Error('W2 HTTP smoke request timed out')));
       request.once('error', reject);
     });
+    const requestUpload = (body, contentType) => new Promise((resolve, reject) => {
+      const request = httpServer.request({
+        hostname: '127.0.0.1', port, path: '/API/UPLOAD', method: 'POST',
+        headers: { 'content-type': contentType, 'content-length': body.length }, timeout: 500,
+      }, (response) => {
+        const chunks = [];
+        response.on('data', (chunk) => chunks.push(chunk));
+        response.once('end', () => resolve({
+          status: response.statusCode,
+          contentType: response.headers['content-type'],
+          body: Buffer.concat(chunks).toString('utf8'),
+        }));
+      });
+      request.once('timeout', () => request.destroy(new Error('W2 upload smoke request timed out')));
+      request.once('error', reject);
+      request.end(body);
+    });
     const deadline = Date.now() + 10000;
     let response = null;
     let lastError = null;
@@ -2045,6 +2063,36 @@ async function runW2HttpServerIntegration() {
     if (response === null) throw new Error(`generated W2 server did not start: ${lastError}; ${childOutput}`);
     if (response.status !== 200 || response.contentType !== 'text/plain' || response.body !== 'gotro-w2-ok') {
       throw new Error(`generated W2 route returned an unexpected response: ${JSON.stringify(response)}`);
+    }
+    const uploadBoundary = 'gotro-w2-boundary';
+    const uploadBody = Buffer.from([
+      `--${uploadBoundary}\r\n`,
+      'Content-Disposition: form-data; name="comment"\r\n\r\n',
+      'ignore this field\r\n',
+      `--${uploadBoundary}\r\n`,
+      'Content-Disposition: form-data; name="rawFile"; filename="note.txt"\r\n',
+      'Content-Type: text/plain\r\n\r\n',
+      'hello upload\r\n',
+      `--${uploadBoundary}--\r\n`,
+    ].join(''));
+    const uploadResponse = await requestUpload(uploadBody, `multipart/form-data; boundary=${uploadBoundary}`);
+    if (uploadResponse.status !== 200 || uploadResponse.body !== 'note.txt|text/plain|12|hello upload') {
+      throw new Error(`generated W2 upload route did not pass the parsed file to its handler: ${JSON.stringify(uploadResponse)}`);
+    }
+    const missingUploadBody = Buffer.from([
+      `--${uploadBoundary}\r\n`,
+      'Content-Disposition: form-data; name="otherFile"; filename="other.txt"\r\n',
+      'Content-Type: text/plain\r\n\r\n',
+      'other file\r\n',
+      `--${uploadBoundary}--\r\n`,
+    ].join(''));
+    const missingUploadResponse = await requestUpload(missingUploadBody, `multipart/form-data; boundary=${uploadBoundary}`);
+    if (missingUploadResponse.status !== 400 || missingUploadResponse.body !== 'invalid multipart upload') {
+      throw new Error(`generated W2 upload route did not reject a missing file field: ${JSON.stringify(missingUploadResponse)}`);
+    }
+    const wrongTypeResponse = await requestUpload(uploadBody, 'application/octet-stream');
+    if (wrongTypeResponse.status !== 400 || wrongTypeResponse.body !== 'invalid multipart upload') {
+      throw new Error(`generated W2 upload route did not reject a non-multipart request: ${JSON.stringify(wrongTypeResponse)}`);
     }
     const captureValues = Array.from({ length: 30 }, (_, index) => String(index + 1)).join('/');
     const manyCapturesResponse = await requestPath(`/API/MANY/${captureValues}`);

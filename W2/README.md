@@ -53,6 +53,12 @@ Apply `graphql:"-"` to route input/output or model fields that must not appear
 in the Go GraphQL schema or Goose SDL; the tag does not remove them from request
 binding or API docs. Implement the named Goose handler functions in the
 application; W2 does not translate Go business logic or GraphQL resolver bodies.
+Set `GooseSourceOptions.UploadFields` by Go handler method name to carry a
+multipart field into the generated `RouteSpec`. The upload-enabled generated
+route validates the multipart body and calls that handler with a final
+`W2::UploadedFile&` parameter; invalid or missing fields return HTTP 400.
+Without an `UploadFields` entry, the normal four-argument handler signature is
+preserved.
 
 Set `InputBindingsPath` and explicitly select routes with `InputBindingMethods`
 to generate route-specific root structs and `Bind<Method>Input` functions.
@@ -97,7 +103,15 @@ Unsupported collection types and custom Go types fail generation with route and
 field context.
 
 Generated handlers receive the `goose-http` request, body, reply, and matched
-router. Generated route patterns may start with or omit `/`; generated routes
+router. Set `RouteSpec.UploadField` to a multipart field name to make the
+generated route parse that file before dispatch and pass a final
+`W2::UploadedFile&` argument to its handler. Missing or malformed uploads get
+HTTP 400 without invoking the handler. Keep the server's body limit appropriate
+for the files you accept; the selected file content is copied into memory. The
+handler must choose a safe destination instead of using the uploaded filename
+as a path. `GeneratorConfig.GooseImportPath` selects the W2 import used by an
+upload-enabled generated server and defaults to `github.com/kokizzu/gotro/W2`.
+Generated route patterns may start with or omit `/`; generated routes
 join `ApiPrefix` and route paths using Fiber group-path rules. `RouteMatches`
 follows Fiber's default path behavior: ASCII case-insensitive matching, ignored
 trailing slashes, and `HEAD` handled by `GET`; path parameter values keep their
