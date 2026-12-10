@@ -4297,31 +4297,44 @@ fn MsgpAppendExtension(out: u8[>..]&, extension_type: i8, value: const u8[:]) {
 }
 
 // JsonTreeToMsgp encodes one parsed JSON value as a complete MessagePack value.
-// JSON integers remain MessagePack integers; fractional/exponent values become
-// Float64. Object members retain source order and keys are encoded as strings.
+// Integer tokens in the signed/unsigned 64-bit ranges remain exact MessagePack
+// integers; fractional/exponent values become Float64. Object members retain
+// source order and keys are encoded as strings.
 fn JsonTreeToMsgp(tree: JsonTree&) -> u8[>..], bool {
     let root = JsonTreeRoot(tree);
     guard root else { return [], false; }
-    var output: u8[>..] = [];
-    if !json_tree_append_msgp(output, root, 0) { return [], false; }
+    var output:        u8[>..] = [];
+    var source_cursor: i64     = 0;
+    if !json_tree_append_msgp(output, root, tree.source, source_cursor, 0) { return [], false; }
     return output, true;
 }
 
-recursive fn json_tree_append_msgp(output: u8[>..]&, node: json::Node?, depth: i64) -> bool {
+recursive fn json_tree_append_msgp(
+    output: u8[>..]&, node: json::Node?, source: const u8[:], source_cursor: i64&, depth: i64,
+) -> bool {
     guard node else { return false; }
     if depth > 64 { return false; }
     match node.val {
         Null => { MsgpAppendNil(output); },
         Bool value => { MsgpAppendBool(output, value.v); },
-        Int value => { MsgpAppendInt(output, value.v); },
-        Num value => { MsgpAppendFloat64(output, value.v); },
+        Int value => {
+            let token, token_ok = json_next_number_text(source, source_cursor);
+            if !token_ok || !json_number_token_is_integer(token) { return false; }
+            let parsed, parsed_ok = parse_int(token, 10);
+            if !parsed_ok || parsed != value.v { return false; }
+            MsgpAppendInt(output, value.v);
+        },
+        Num value => {
+            let token, token_ok = json_next_number_text(source, source_cursor);
+            if !token_ok || !json_msgp_append_number(output, token, value.v) { return false; }
+        },
         Str value => { MsgpAppendString(output, value.s); },
         Arr value => {
             MsgpAppendArrayHeader(output, value.count);
             var child = node.first;
             var count: i64 = 0;
             while child {
-                if count >= value.count || !json_tree_append_msgp(output, child, depth + 1) { return false; }
+                if count >= value.count || !json_tree_append_msgp(output, child, source, source_cursor, depth + 1) { return false; }
                 child .= child.next;
                 count++;
             }
@@ -4334,13 +4347,76 @@ recursive fn json_tree_append_msgp(output: u8[>..]&, node: json::Node?, depth: i
             while child {
                 if count >= value.count { return false; }
                 MsgpAppendString(output, child.key);
-                if !json_tree_append_msgp(output, child, depth + 1) { return false; }
+                if !json_tree_append_msgp(output, child, source, source_cursor, depth + 1) { return false; }
                 child .= child.next;
                 count++;
             }
             if count != value.count { return false; }
         },
     }
+    return true;
+}
+
+fn json_next_number_text(source: const u8[:], cursor: i64&) -> const u8[:], bool {
+    while cursor < source.len {
+        let byte = source[cursor];
+        if byte == '"' {
+            cursor++;
+            while cursor < source.len {
+                let string_byte = source[cursor];
+                if string_byte == '\\' {
+                    cursor += 2;
+                } else if string_byte == '"' {
+                    cursor++;
+                    break;
+                } else {
+                    cursor++;
+                }
+            }
+        } else if byte == '-' || (byte >= '0' && byte <= '9') {
+            let start = cursor;
+            while cursor < source.len {
+                let number_byte = source[cursor];
+                if number_byte == ',' || number_byte == ']' || number_byte == '}'
+                    || number_byte == ' ' || number_byte == '\t' || number_byte == '\r' || number_byte == '\n' {
+                    break;
+                }
+                cursor++;
+            }
+            return source[start..cursor], true;
+        } else {
+            cursor++;
+        }
+    }
+    return "", false;
+}
+
+fn json_number_token_is_integer(token: const u8[:]) -> bool {
+    return find(token, ".") < 0 && find(token, "e") < 0 && find(token, "E") < 0;
+}
+
+fn json_msgp_append_number(output: u8[>..]&, token: const u8[:], floating: f64) -> bool {
+    if json_number_token_is_integer(token) {
+        if token.len > 0 && token[0] == '-' {
+            let signed, valid = parse_int(token, 10);
+            if !valid { return false; }
+            MsgpAppendInt(output, signed);
+            return true;
+        }
+        let signed, signed_ok = parse_int(token, 10);
+        if signed_ok {
+            MsgpAppendInt(output, signed);
+            return true;
+        }
+        let unsigned, unsigned_ok = parse_uint(token, 10);
+        if !unsigned_ok { return false; }
+        MsgpAppendUInt(output, unsigned);
+        return true;
+    }
+    if floating != floating || floating > 1.7976931348623157e308 || floating < -1.7976931348623157e308 {
+        return false;
+    }
+    MsgpAppendFloat64(output, floating);
     return true;
 }
 

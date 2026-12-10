@@ -88,6 +88,16 @@ fn main() {
     let json_any_text, json_any_text_ok = X::AnyToJson(json_any);
     assert(json_any_ok && json_any_text_ok && json_any_text == "{\"name\":\"Ada\",\"values\":[-7,true,2.5]}");
     assert(X::ToJson(json_any) == json_any_text);
+    let wide_integer_json = "{\"signed\":9223372036854775807,\"minimum\":-9223372036854775808,\"unsigned\":18446744073709551615,\"nested\":[18446744073709551614]}";
+    let wide_integer_any, wide_integer_ok = X::AnyFromJson(wide_integer_json);
+    let wide_unsigned_any, wide_unsigned_found = X::AnyMapGetString(wide_integer_any, "unsigned");
+    let wide_unsigned, wide_unsigned_ok = X::AnyAsUInt(wide_unsigned_any);
+    let wide_integer_roundtrip, wide_integer_roundtrip_ok = X::AnyToJson(wide_integer_any);
+    assert(wide_integer_ok && wide_unsigned_found && wide_unsigned_ok && wide_unsigned == 18446744073709551615);
+    assert(wide_integer_roundtrip_ok && wide_integer_roundtrip == wide_integer_json);
+    let _, overflowing_unsigned_json_ok = X::AnyFromJson("{\"value\":18446744073709551616}");
+    let _, underflowing_signed_json_ok = X::AnyFromJson("{\"value\":-9223372036854775809}");
+    assert(!overflowing_unsigned_json_ok && !underflowing_signed_json_ok);
     let _, invalid_json_any_ok = X::AnyFromJson("{bad json}");
     assert(!invalid_json_any_ok);
     assert(X::ToI(any_signed) == -123 && X::ToF(any_signed) == -123.0);
