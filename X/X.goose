@@ -371,6 +371,111 @@ fn AnyMapGetString(value: Any&, key: const u8[:]) -> Any, bool {
     return AnyFromMsgp(value.msgpack[offset..end]);
 }
 
+fn AnyMapGetIntValue(value: Any&, key: const u8[:]) -> i64 {
+    let item, found = AnyMapGetString(value, key);
+    if !found { return 0; }
+    return ToI(item);
+}
+
+fn AnyMapGetUIntValue(value: Any&, key: const u8[:]) -> u64 {
+    let item, found = AnyMapGetString(value, key);
+    if !found { return 0; }
+    return ToU(item);
+}
+
+fn AnyMapGetFloatValue(value: Any&, key: const u8[:]) -> f64 {
+    let item, found = AnyMapGetString(value, key);
+    if !found { return 0.0; }
+    return ToF(item);
+}
+
+fn AnyMapGetStringValue(value: Any&, key: const u8[:]) -> u8[>..] {
+    let item, found = AnyMapGetString(value, key);
+    if !found { return []; }
+    let kind = AnyKind(item);
+    if kind == AnyKindBinary || kind == AnyKindArray || kind == AnyKindMap || kind == AnyKindExtension {
+        return [];
+    }
+    return ToS(item);
+}
+
+fn AnyMapGetBoolValue(value: Any&, key: const u8[:]) -> bool {
+    let item, found = AnyMapGetString(value, key);
+    if !found { return false; }
+    let decoded, valid = S::MsgpReadValue(item.msgpack, 0);
+    if !valid || decoded.kind == AnyKindNil { return false; }
+    if decoded.kind == AnyKindBool { return decoded.boolean; }
+    if decoded.kind == AnyKindInt { return decoded.signed != 0; }
+    if decoded.kind == AnyKindUInt { return decoded.unsigned != 0; }
+    if decoded.kind == AnyKindFloat { return decoded.floating != 0.0; }
+    if decoded.kind == AnyKindString {
+        let normalized = ToLowerAscii(trim(item.msgpack[decoded.bytes_start..decoded.bytes_start + decoded.bytes_len]));
+        return !(normalized.len == 0 || normalized == "0" || normalized == "f" || normalized == "false");
+    }
+    return false;
+}
+
+// AnyMapSetString replaces all existing entries with the key and stores one
+// replacement at the first matching position. It appends a missing key.
+fn AnyMapSetString(value: Any&, key: const u8[:], item: Any&) -> bool {
+    let count, offset, valid = S::MsgpMapHeaderAt(value.msgpack, 0);
+    if !valid || !AnyIsValid(value) || !AnyIsValid(item) { return false; }
+    var builder = AnyMapBegin();
+    var cursor = offset;
+    var replaced = false;
+    for _ in count {
+        let map_key, key_valid = S::MsgpReadValue(value.msgpack, cursor);
+        if !key_valid { return false; }
+        let map_value, item_valid = S::MsgpReadValue(value.msgpack, map_key.next);
+        if !item_valid { return false; }
+        let decoded_key, decoded_key_valid = AnyFromMsgp(value.msgpack[cursor..map_key.next]);
+        let decoded_item, decoded_item_valid = AnyFromMsgp(value.msgpack[map_key.next..map_value.next]);
+        if !decoded_key_valid || !decoded_item_valid { return false; }
+        let key_text, is_string = AnyAsString(decoded_key);
+        if is_string && key_text == key {
+            if !replaced && !AnyMapAppendString(builder, key, item) { return false; }
+            replaced = true;
+        } else if !AnyMapAppend(builder, decoded_key, decoded_item) {
+            return false;
+        }
+        cursor = map_value.next;
+    }
+    if !replaced && !AnyMapAppendString(builder, key, item) { return false; }
+    let updated = AnyMapFinish(builder);
+    value.msgpack = copy(updated.msgpack);
+    return true;
+}
+
+// AnyMapDeleteString removes all string-keyed entries matching key.
+fn AnyMapDeleteString(value: Any&, key: const u8[:]) -> bool {
+    let count, offset, valid = S::MsgpMapHeaderAt(value.msgpack, 0);
+    if !valid || !AnyIsValid(value) { return false; }
+    var builder = AnyMapBegin();
+    var cursor = offset;
+    var removed = false;
+    for _ in count {
+        let map_key, key_valid = S::MsgpReadValue(value.msgpack, cursor);
+        if !key_valid { return false; }
+        let map_value, item_valid = S::MsgpReadValue(value.msgpack, map_key.next);
+        if !item_valid { return false; }
+        let decoded_key, decoded_key_valid = AnyFromMsgp(value.msgpack[cursor..map_key.next]);
+        let decoded_item, decoded_item_valid = AnyFromMsgp(value.msgpack[map_key.next..map_value.next]);
+        if !decoded_key_valid || !decoded_item_valid { return false; }
+        let key_text, is_string = AnyAsString(decoded_key);
+        if is_string && key_text == key {
+            removed = true;
+        } else if !AnyMapAppend(builder, decoded_key, decoded_item) {
+            return false;
+        }
+        cursor = map_value.next;
+    }
+    if removed {
+        let updated = AnyMapFinish(builder);
+        value.msgpack = copy(updated.msgpack);
+    }
+    return removed;
+}
+
 fn AnyMapGetInt(value: Any&, key: i64) -> Any, bool {
     let offset, found = S::MsgpMapIntValueOffset(value.msgpack, 0, key);
     if !found { return Any { .. }, false; }
@@ -386,6 +491,28 @@ fn AnyFromJson(source: const u8[:]) -> Any, bool {
     let encoded, encoded_ok = S::JsonTreeToMsgp(tree);
     if !encoded_ok { return Any { .. }, false; }
     return AnyFromMsgp(encoded);
+}
+
+fn AnyMapFromJson(source: const u8[:]) -> Any, bool {
+    let value, valid = AnyFromJson(source);
+    if !valid || AnyKind(value) != AnyKindMap { return Any { .. }, false; }
+    return value, true;
+}
+
+fn AnyMapFromMsgp(source: const u8[:]) -> Any, bool {
+    let value, valid = AnyFromMsgp(source);
+    if !valid || AnyKind(value) != AnyKindMap { return Any { .. }, false; }
+    return value, true;
+}
+
+fn AnyMapToJson(value: Any&) -> u8[>..], bool {
+    if AnyKind(value) != AnyKindMap { return [], false; }
+    return AnyToJson(value);
+}
+
+fn AnyMapToMsgp(value: Any&) -> u8[>..] {
+    if AnyKind(value) != AnyKindMap { return []; }
+    return AnyMessagePack(value);
 }
 
 // AnyToJson emits compact JSON for JSON-compatible MessagePack values. Binary

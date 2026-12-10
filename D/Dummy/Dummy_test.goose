@@ -1,7 +1,14 @@
 import std;
 import json;
 import os;
+import A from "../../A";
+import B from "../../B";
+import F from "../../F";
+import I from "../../I";
+import S from "../../S";
 import Dummy from ".";
+import X from "../../X";
+import hash from "github.com/kaitk/goose-hash@v0.0.4";
 
 fn main() {
     var session = Dummy::Session { .. };
@@ -29,6 +36,36 @@ fn main() {
     assert(typed.kind == Dummy::ValueKindFloat && typed.float == 1.25);
     Dummy::Delete(session, "typed");
     assert(Dummy::GetValue(session, "typed").kind == Dummy::ValueKindMissing);
+
+    let dynamic, dynamic_ok = X::AnyFromJson("{\"name\":\"Ada\",\"score\":7}");
+    assert(dynamic_ok && Dummy::SetAny(session, "dynamic", dynamic));
+    let stored_dynamic, stored_dynamic_ok = Dummy::GetAny(session, "dynamic");
+    let stored_dynamic_json, stored_dynamic_json_ok = X::AnyToJson(stored_dynamic);
+    assert(stored_dynamic_ok && stored_dynamic_json_ok);
+    assert(stored_dynamic_json == "{\"name\":\"Ada\",\"score\":7}");
+    assert(Dummy::GetJson(session, "dynamic") == "{\"name\":\"Ada\",\"score\":7}");
+    let dynamic_integer = X::AnyInt(17);
+    assert(Dummy::SetAny(session, "dynamic-integer", dynamic_integer));
+    assert(Dummy::GetInt(session, "dynamic-integer") == 17);
+    assert(Dummy::GetStr(session, "dynamic-integer") == "17");
+    assert(Dummy::GetJson(session, "dynamic-integer") == "17");
+    assert(Dummy::FadeAny(session, "temporary-any", dynamic, 60));
+    let faded_dynamic, faded_dynamic_ok = Dummy::GetAny(session, "temporary-any");
+    assert(faded_dynamic_ok && Dummy::Expiry(session, "temporary-any") >= 1);
+    assert(X::AnyToJson(faded_dynamic) == "{\"name\":\"Ada\",\"score\":7}");
+    assert(Dummy::FadeAny(session, "instant-any", dynamic, 0));
+    let _, expired_dynamic_ok = Dummy::GetAny(session, "instant-any");
+    assert(!expired_dynamic_ok);
+    let invalid_dynamic = X::Any { .. };
+    assert(!Dummy::SetAny(session, "invalid-any", invalid_dynamic));
+    assert(Dummy::GetValue(session, "invalid-any").kind == Dummy::ValueKindMissing);
+    let invalid_dynamic_value = Dummy::AnyValue(invalid_dynamic);
+    Dummy::SetValue(session, "invalid-tagged-any", copy(invalid_dynamic_value));
+    Dummy::FadeValue(session, "invalid-faded-any", copy(invalid_dynamic_value), 60);
+    assert(Dummy::GetValue(session, "invalid-tagged-any").kind == Dummy::ValueKindMissing);
+    assert(Dummy::GetValue(session, "invalid-faded-any").kind == Dummy::ValueKindMissing);
+    let _, missing_dynamic_ok = Dummy::GetAny(session, "missing-any");
+    assert(!missing_dynamic_ok);
 
     Dummy::SetJson(session, "document", "{\"name\":\"Ada\",\"active\":true}");
     assert(Dummy::GetJson(session, "document") == "{\"name\":\"Ada\",\"active\":true}");

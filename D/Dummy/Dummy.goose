@@ -1,6 +1,7 @@
 import std;
 import json;
 import os;
+import X from "../../X";
 
 namespace Dummy;
 
@@ -10,10 +11,11 @@ const ValueKindInt:     u8 = 2;
 const ValueKindFloat:   u8 = 3;
 const ValueKindBool:    u8 = 4;
 const ValueKindJson:    u8 = 5;
+const ValueKindAny:     u8 = 6;
 
-// Value is the typed replacement for Go's interface{} session value. JSON is
-// validated and preserved as its original text. The text field is last so a
-// Value remains a legal owner of a resizable byte array in Goose.
+// Value stores typed session values and owned MessagePack bytes for X::Any.
+// JSON is validated and preserved as its original text. The text field is last
+// so a Value remains a legal owner of a resizable byte array in Goose.
 struct Value {
     kind:    u8      = ValueKindMissing,
     integer: i64     = 0,
@@ -55,6 +57,10 @@ fn Float(value: f64) -> Value {
 
 fn Bool(value: bool) -> Value {
     return Value { kind: ValueKindBool, boolean: value };
+}
+
+fn AnyValue(value: X::Any&) -> Value {
+    return Value { kind: ValueKindAny, text: X::AnyMessagePack(value) };
 }
 
 fn Json(value: const u8[:]) -> Value, bool {
@@ -221,6 +227,10 @@ fn Expiry(session: Session&, key: const u8[:]) -> i64 {
 }
 
 fn FadeValue(session: Session&, key: const u8[:], value: Value, seconds: i64) {
+    if value.kind == ValueKindAny {
+        let _, valid = X::AnyFromMsgp(value.text);
+        if !valid { return; }
+    }
     store(session, key, value, epoch() + seconds, true);
 }
 
@@ -249,6 +259,12 @@ fn FadeBool(session: Session&, key: const u8[:], value: bool, seconds: i64) {
     FadeValue(session, key, Bool(value), seconds);
 }
 
+fn FadeAny(session: Session&, key: const u8[:], value: X::Any&, seconds: i64) -> bool {
+    if !X::AnyIsValid(value) { return false; }
+    FadeValue(session, key, AnyValue(value), seconds);
+    return true;
+}
+
 fn FadeJson(session: Session&, key: const u8[:], value: const u8[:], seconds: i64) -> bool {
     let typed_value, valid = Json(value);
     if !valid { return false; }
@@ -273,12 +289,22 @@ fn GetVal(session: Session&, key: const u8[:]) -> Value {
     return GetValue(session, key);
 }
 
+fn GetAny(session: Session&, key: const u8[:]) -> X::Any, bool {
+    let value = GetValue(session, key);
+    if value.kind != ValueKindAny { return X::AnyNull(), false; }
+    return X::AnyFromMsgp(value.text);
+}
+
 fn GetString(session: Session&, key: const u8[:]) -> u8[>..] {
     let value = GetValue(session, key);
     if value.kind == ValueKindString || value.kind == ValueKindJson { return str(value.text); }
     if value.kind == ValueKindInt { return str(value.integer); }
     if value.kind == ValueKindFloat { return str(value.float); }
     if value.kind == ValueKindBool { return str(value.boolean); }
+    if value.kind == ValueKindAny {
+        let dynamic, valid = X::AnyFromMsgp(value.text);
+        if valid { return X::ToS(dynamic); }
+    }
     return [];
 }
 
@@ -297,6 +323,10 @@ fn GetInt(session: Session&, key: const u8[:]) -> i64 {
         let decimal, decimal_ok = parse_flt(trim(value.text));
         if decimal_ok { return decimal as! i64; }
     }
+    if value.kind == ValueKindAny {
+        let dynamic, valid = X::AnyFromMsgp(value.text);
+        if valid { return X::ToI(dynamic); }
+    }
     return 0;
 }
 
@@ -308,6 +338,10 @@ fn GetFloat(session: Session&, key: const u8[:]) -> f64 {
     if value.kind == ValueKindString || value.kind == ValueKindJson {
         let decimal, valid = parse_flt(trim(value.text));
         if valid { return decimal; }
+    }
+    if value.kind == ValueKindAny {
+        let dynamic, valid = X::AnyFromMsgp(value.text);
+        if valid { return X::ToF(dynamic); }
     }
     return 0.0;
 }
@@ -327,16 +361,31 @@ fn GetBool(session: Session&, key: const u8[:]) -> bool {
         }
         return !(normalized == "false" || normalized == "f" || normalized == "no" || normalized == "n");
     }
+    if value.kind == ValueKindAny {
+        let dynamic, valid = X::AnyFromMsgp(value.text);
+        if valid { return X::ToBool(dynamic); }
+    }
     return false;
 }
 
 fn GetJson(session: Session&, key: const u8[:]) -> u8[>..] {
     let value = GetValue(session, key);
     if value.kind == ValueKindJson { return str(value.text); }
+    if value.kind == ValueKindAny {
+        let dynamic, valid = X::AnyFromMsgp(value.text);
+        if valid {
+            let text, json_ok = X::AnyToJson(dynamic);
+            if json_ok { return text; }
+        }
+    }
     return [];
 }
 
 fn SetValue(session: Session&, key: const u8[:], value: Value) {
+    if value.kind == ValueKindAny {
+        let _, valid = X::AnyFromMsgp(value.text);
+        if !valid { return; }
+    }
     store(session, key, value, 0, false);
 }
 
@@ -362,6 +411,12 @@ fn SetFloat(session: Session&, key: const u8[:], value: f64) {
 
 fn SetBool(session: Session&, key: const u8[:], value: bool) {
     SetValue(session, key, Bool(value));
+}
+
+fn SetAny(session: Session&, key: const u8[:], value: X::Any&) -> bool {
+    if !X::AnyIsValid(value) { return false; }
+    SetValue(session, key, AnyValue(value));
+    return true;
 }
 
 fn SetJsonChecked(session: Session&, key: const u8[:], value: const u8[:]) -> bool {

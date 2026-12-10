@@ -129,7 +129,16 @@ fn Render<V>(template: u8[:], values: dictionary<const u8[:], V>&) -> u8[>..] {
     return render_chain(chain, values);
 }
 
+fn Render(template: u8[:], values: X::Any&) -> u8[>..] {
+    var chain = FromString(template);
+    return render_any_chain(chain, values);
+}
+
 fn Str<V>(template: u8[:], values: dictionary<const u8[:], V>&) -> u8[>..] {
+    return Render(template, values);
+}
+
+fn Str(template: u8[:], values: X::Any&) -> u8[>..] {
     return Render(template, values);
 }
 
@@ -145,7 +154,23 @@ fn Render<V>(chain: TemplateChain&, values: dictionary<const u8[:], V>&) -> u8[>
     return render_chain(chain, values);
 }
 
+fn Render(chain: TemplateChain&, values: X::Any&) -> u8[>..] {
+    if chain.auto_refresh && !chain.in_memory {
+        let filename = chain.cache[..chain.filename_len];
+        let modified_ns, stat_ok = file_mtime_ns(chain.cache[..chain.filename_len + 1]);
+        if stat_ok && !template_mtime_unchanged(modified_ns, chain.modified_ns) {
+            var source: u8[>..] = [];
+            if read_file(filename, source) { set_template(chain, source, modified_ns); }
+        }
+    }
+    return render_any_chain(chain, values);
+}
+
 fn Str<V>(chain: TemplateChain&, values: dictionary<const u8[:], V>&) -> u8[>..] {
+    return Render(chain, values);
+}
+
+fn Str(chain: TemplateChain&, values: X::Any&) -> u8[>..] {
     return Render(chain, values);
 }
 
@@ -153,7 +178,18 @@ fn ByteBuffer<V>(chain: TemplateChain&, values: dictionary<const u8[:], V>&) -> 
     return Render(chain, values);
 }
 
+fn ByteBuffer(chain: TemplateChain&, values: X::Any&) -> u8[>..] {
+    return Render(chain, values);
+}
+
 fn RenderFile<V>(path: u8[:], values: dictionary<const u8[:], V>&) -> u8[>..], bool {
+    if !L::FileExists(path) { return [], false; }
+    var template: u8[>..] = [];
+    if !read_file(path, template) { return [], false; }
+    return Render(template, values), true;
+}
+
+fn RenderFile(path: u8[:], values: X::Any&) -> u8[>..], bool {
     if !L::FileExists(path) { return [], false; }
     var template: u8[>..] = [];
     if !read_file(path, template) { return [], false; }
@@ -287,6 +323,49 @@ fn render_chain<V>(chain: TemplateChain&, values: dictionary<const u8[:], V>&) -
         for key in value_keys {
             let was_used = used.get(key);
             if !was_used { L::Print(str("Unused template parameter on ", filename, ": ", key)); }
+        }
+    }
+    return result;
+}
+
+fn render_any_chain(chain: TemplateChain&, values: X::Any&) -> u8[>..] {
+    let source = chain.cache[chain.filename_len + 1..chain.filename_len + 1 + chain.source_len];
+    var result: u8[>..] = [];
+    var record = chain.filename_len + 1 + chain.source_len;
+    var used = dictionary<const u8[:], bool> {};
+    var missing = dictionary<const u8[:], bool> {};
+    for _ in chain.segment_count {
+        let part_start = cache_i64(chain, record);
+        let part_end = cache_i64(chain, record + 8);
+        let key_start = cache_i64(chain, record + 16);
+        let key_end = cache_i64(chain, record + 24);
+        record += 32;
+        result.append(source[part_start..part_end]);
+        if key_start < 0 { continue; }
+        let key = source[key_start..key_end];
+        let value, found = X::AnyMapGetString(values, key);
+        if found {
+            result.append(X::ToS(value));
+            if chain.print_debug { used.insert(key, true); }
+        } else {
+            result.append(key);
+            if chain.print_debug { missing.insert(key, true); }
+        }
+    }
+    if chain.print_debug {
+        let missing_keys = M::SortedStringKeys(missing);
+        let filename = chain.cache[..chain.filename_len];
+        for key in missing_keys { L::Print(str("Template parameter not found on ", filename, ": ", key)); }
+        let count, is_map = X::AnyMapLen(values);
+        if is_map {
+            for index in count {
+                let map_key, _, entry_ok = X::AnyMapEntry(values, index);
+                if !entry_ok { continue; }
+                let key, is_string = X::AnyAsString(map_key);
+                if !is_string { continue; }
+                let was_used = used.get(key);
+                if !was_used { L::Print(str("Unused template parameter on ", filename, ": ", key)); }
+            }
         }
     }
     return result;

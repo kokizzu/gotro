@@ -1,8 +1,15 @@
 import std;
 import json;
 import os;
+import A from "../../A";
+import B from "../../B";
+import F from "../../F";
+import I from "../../I";
+import S from "../../S";
 import Dummy from "../Dummy";
 import RamCache from ".";
+import X from "../../X";
+import hash from "github.com/kaitk/goose-hash@v0.0.4";
 
 fn main() {
     var cache = RamCache::Cache { .. };
@@ -18,6 +25,27 @@ fn main() {
     assert(RamCache::SetValueTTL(cache, "custom-ttl", Dummy::Int(31), 120));
     let custom_ttl = RamCache::GetValue(cache, "custom-ttl");
     assert(custom_ttl.kind == Dummy::ValueKindInt && custom_ttl.integer == 31);
+    let dynamic, dynamic_ok = X::AnyFromJson("{\"name\":\"Ada\",\"score\":7}");
+    assert(dynamic_ok && RamCache::SetAny(cache, "dynamic", dynamic));
+    let cached_dynamic, cached_dynamic_ok = RamCache::GetAny(cache, "dynamic");
+    let cached_dynamic_json, cached_dynamic_json_ok = X::AnyToJson(cached_dynamic);
+    assert(cached_dynamic_ok && cached_dynamic_json_ok);
+    assert(cached_dynamic_json == "{\"name\":\"Ada\",\"score\":7}");
+    assert(RamCache::GetJson(cache, "dynamic") == "{\"name\":\"Ada\",\"score\":7}");
+    let dynamic_number = X::AnyInt(42);
+    assert(RamCache::SetAny(cache, "dynamic-number", dynamic_number));
+    assert(RamCache::GetInt(cache, "dynamic-number") == 42);
+    assert(RamCache::GetStr(cache, "dynamic-number") == "42");
+    assert(RamCache::GetJson(cache, "dynamic-number") == "42");
+    assert(RamCache::SetAnyTTL(cache, "dynamic-expired", dynamic, 1));
+    let dynamic_expiry = RamCache::get_value_at(cache, "dynamic-expired", RamCache::now_seconds() + 1);
+    assert(dynamic_expiry.kind == Dummy::ValueKindMissing);
+    let invalid_dynamic = X::Any { .. };
+    assert(!RamCache::SetAny(cache, "invalid-dynamic", invalid_dynamic));
+    assert(RamCache::GetValue(cache, "invalid-dynamic").kind == Dummy::ValueKindMissing);
+    let invalid_dynamic_value = Dummy::AnyValue(invalid_dynamic);
+    assert(!RamCache::Set(cache, "invalid-tagged-any", copy(invalid_dynamic_value)));
+    assert(!RamCache::SetValueTTL(cache, "invalid-ttl-any", copy(invalid_dynamic_value), 60));
 
     RamCache::SetStr(cache, "name", "Ada");
     assert(RamCache::GetStr(cache, "name") == "Ada");

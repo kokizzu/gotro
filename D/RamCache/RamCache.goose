@@ -1,6 +1,13 @@
 import std;
 import os;
+import A from "../../A";
+import B from "../../B";
+import F from "../../F";
+import I from "../../I";
+import S from "../../S";
 import Dummy from "../Dummy";
+import X from "../../X";
+import hash from "github.com/kaitk/goose-hash@v0.0.4";
 
 namespace RamCache;
 
@@ -10,9 +17,9 @@ const CacheEntryOverhead: i64 = 23;
 const CacheHashOffset:    u64 = 14695981039346656037;
 const CacheHashPrime:     u64 = 1099511628211;
 
-// Cache is a caller-owned, single-threaded typed counterpart to D.RamCache.
-// Its compact key index is bounded by max_bytes; values use the supported
-// tagged types from D/Dummy. This replaces Go's concurrent map and any values.
+// Cache is a caller-owned, single-threaded counterpart to D.RamCache. Its
+// compact key index is bounded by max_bytes; values use D/Dummy's tagged types,
+// including owned MessagePack values from X::Any.
 root struct Cache {
     key_bytes:        u8[>..]   = [],
     key_offsets:      i64[>..]  = [],
@@ -305,6 +312,10 @@ fn store_with_ttl(
     cache: Cache&, key: const u8[:], value: const Dummy::Value, ttl_seconds: i64, now: i64,
 ) -> bool {
     if ttl_seconds <= 0 || value.kind == Dummy::ValueKindMissing { return false; }
+    if value.kind == Dummy::ValueKindAny {
+        let _, valid = X::AnyFromMsgp(value.text);
+        if !valid { return false; }
+    }
     if now > 9223372036854775807 - ttl_seconds { return false; }
     expire_oldest_if_needed(cache, now);
     if key.len > 65535 { return false; }
@@ -374,6 +385,16 @@ fn SetValueTTL(cache: Cache&, key: const u8[:], value: Dummy::Value, ttl_seconds
     return store_with_ttl(cache, key, copy(value), ttl_seconds, now_seconds());
 }
 
+fn SetAny(cache: Cache&, key: const u8[:], value: X::Any&) -> bool {
+    if !X::AnyIsValid(value) { return false; }
+    return SetValue(cache, key, Dummy::AnyValue(value));
+}
+
+fn SetAnyTTL(cache: Cache&, key: const u8[:], value: X::Any&, ttl_seconds: i64) -> bool {
+    if !X::AnyIsValid(value) { return false; }
+    return SetValueTTL(cache, key, Dummy::AnyValue(value), ttl_seconds);
+}
+
 fn Set(cache: Cache&, key: const u8[:], value: Dummy::Value) -> bool {
     return SetValue(cache, key, copy(value));
 }
@@ -429,12 +450,22 @@ fn Get(cache: Cache&, key: const u8[:]) -> Dummy::Value {
     return GetValue(cache, key);
 }
 
+fn GetAny(cache: Cache&, key: const u8[:]) -> X::Any, bool {
+    let value = GetValue(cache, key);
+    if value.kind != Dummy::ValueKindAny { return X::AnyNull(), false; }
+    return X::AnyFromMsgp(value.text);
+}
+
 fn GetStr(cache: Cache&, key: const u8[:]) -> u8[>..] {
     let value = GetValue(cache, key);
     if value.kind == Dummy::ValueKindString || value.kind == Dummy::ValueKindJson { return str(value.text); }
     if value.kind == Dummy::ValueKindInt { return str(value.integer); }
     if value.kind == Dummy::ValueKindFloat { return str(value.float); }
     if value.kind == Dummy::ValueKindBool { return str(value.boolean); }
+    if value.kind == Dummy::ValueKindAny {
+        let dynamic, valid = X::AnyFromMsgp(value.text);
+        if valid { return X::ToS(dynamic); }
+    }
     return [];
 }
 
@@ -449,6 +480,10 @@ fn GetInt(cache: Cache&, key: const u8[:]) -> i64 {
         let decimal, decimal_valid = parse_flt(trim(value.text));
         if decimal_valid { return decimal as! i64; }
     }
+    if value.kind == Dummy::ValueKindAny {
+        let dynamic, valid = X::AnyFromMsgp(value.text);
+        if valid { return X::ToI(dynamic); }
+    }
     return 0;
 }
 
@@ -460,6 +495,10 @@ fn GetFloat(cache: Cache&, key: const u8[:]) -> f64 {
     if value.kind == Dummy::ValueKindString || value.kind == Dummy::ValueKindJson {
         let decimal, valid = parse_flt(trim(value.text));
         if valid { return decimal; }
+    }
+    if value.kind == Dummy::ValueKindAny {
+        let dynamic, valid = X::AnyFromMsgp(value.text);
+        if valid { return X::ToF(dynamic); }
     }
     return 0.0;
 }
@@ -479,12 +518,23 @@ fn GetBool(cache: Cache&, key: const u8[:]) -> bool {
         }
         return !(normalized == "false" || normalized == "f" || normalized == "no" || normalized == "n");
     }
+    if value.kind == Dummy::ValueKindAny {
+        let dynamic, valid = X::AnyFromMsgp(value.text);
+        if valid { return X::ToBool(dynamic); }
+    }
     return false;
 }
 
 fn GetJson(cache: Cache&, key: const u8[:]) -> u8[>..] {
     let value = GetValue(cache, key);
     if value.kind == Dummy::ValueKindJson { return str(value.text); }
+    if value.kind == Dummy::ValueKindAny {
+        let dynamic, valid = X::AnyFromMsgp(value.text);
+        if valid {
+            let text, json_ok = X::AnyToJson(dynamic);
+            if json_ok { return text; }
+        }
+    }
     return [];
 }
 
