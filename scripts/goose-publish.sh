@@ -87,6 +87,7 @@ allowed_paths=(
   "W2/codegen_test.go"
   "W2/goose_source.go"
   "X/X.goose"
+  "X/Any_test.go"
   "X/Conversion_test.goose"
   "Z/Z.goose"
   "Z/ZTemplate_bench_test.go"

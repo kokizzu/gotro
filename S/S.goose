@@ -5037,7 +5037,9 @@ fn MsgpTreeIsNil(tree: MsgpTree&, node_index: i64) -> bool {
 // represented by JSON. Binary payloads use Go's JSON []byte convention and
 // become base64 strings. String, binary, and nil map keys follow Go's
 // string-key decoding. Other key types, extensions, non-finite floats, and
-// invalid UTF-8 strings are rejected instead of producing invalid JSON.
+// Invalid UTF-8 strings are rejected instead of producing invalid JSON. JSON
+// object keys accept MessagePack strings/binary and signed or unsigned integers,
+// matching Go's JSON encoding of the supported dynamic key types.
 fn MsgpTreeToJson(tree: MsgpTree&) -> u8[>..], bool {
     let root, ok = MsgpTreeRoot(tree);
     if !ok { return [], false; }
@@ -5095,9 +5097,19 @@ recursive fn msgp_tree_append_json(tree: MsgpTree&, node_index: i64, output: u8[
             if !key_ok || !item_ok { return false; }
             let key, key_value_ok = MsgpTreeValue(tree, key_index);
             if !key_value_ok { return false; }
-            let key_text, key_text_ok = msgp_value_go_string_key_text(tree, key);
-            if !key_text_ok || !msgp_json_utf8_valid(key_text) { return false; }
-            json::format_key(output, key_text);
+            if key.kind == MSGP_INT {
+                var key_text: u8[>..] = [];
+                format_int(key_text, key.signed);
+                json::format_key(output, key_text);
+            } else if key.kind == MSGP_UINT {
+                var key_text: u8[>..] = [];
+                format_uint(key_text, key.unsigned);
+                json::format_key(output, key_text);
+            } else {
+                let key_text, key_text_ok = msgp_value_go_string_key_text(tree, key);
+                if !key_text_ok || !msgp_json_utf8_valid(key_text) { return false; }
+                json::format_key(output, key_text);
+            }
             if !msgp_tree_append_json(tree, value_index, output, depth + 1) { return false; }
         }
         output.push('}');

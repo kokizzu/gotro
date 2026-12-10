@@ -2,6 +2,7 @@ package X
 
 import (
 	"bytes"
+	"encoding/json"
 	"reflect"
 	"strings"
 	"testing"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/kokizzu/gotro/A"
 	"github.com/kokizzu/gotro/M"
+	"github.com/vmihailenco/msgpack/v5"
 )
 
 type testStringer struct{}
@@ -32,6 +34,36 @@ func TestNumericConverters(t *testing.T) {
 	}
 	if ToF(`12.5`) != 12.5 || ToF(false) != 0 || ToF(nil) != 0 {
 		t.Fatalf("ToF mismatch")
+	}
+}
+
+func TestGoMessagePackMatchesXAnyWireFixture(t *testing.T) {
+	goWire := []byte{0x93, 0xD3, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xF9, 0xC4, 0x02, 0x00, 0xFF, 0x92, 0xC3, 0xA2, 'o', 'k'}
+	gooseWire := []byte{0x93, 0xF9, 0xC4, 0x02, 0x00, 0xFF, 0x92, 0xC3, 0xA2, 'o', 'k'}
+	value := []any{int64(-7), []byte{0, 0xFF}, []any{true, "ok"}}
+	got, err := msgpack.Marshal(value)
+	if err != nil {
+		t.Fatalf("msgpack.Marshal fixture: %v", err)
+	}
+	if !bytes.Equal(got, goWire) {
+		t.Fatalf("Go MessagePack fixture changed: want=% X got=% X", goWire, got)
+	}
+	wantJSON, err := json.Marshal(value)
+	if err != nil {
+		t.Fatalf("json.Marshal fixture: %v", err)
+	}
+	for _, wire := range [][]byte{goWire, gooseWire} {
+		var decoded []any
+		if err := msgpack.Unmarshal(wire, &decoded); err != nil {
+			t.Fatalf("msgpack.Unmarshal fixture % X: %v", wire, err)
+		}
+		gotJSON, err := json.Marshal(decoded)
+		if err != nil {
+			t.Fatalf("json.Marshal decoded fixture % X: %v", wire, err)
+		}
+		if !bytes.Equal(gotJSON, wantJSON) {
+			t.Fatalf("Go MessagePack semantic round trip mismatch for % X: want=%s got=%s", wire, wantJSON, gotJSON)
+		}
 	}
 }
 

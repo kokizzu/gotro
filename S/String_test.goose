@@ -946,8 +946,16 @@ fn main() {
     S::MsgpAppendInt(integer_key_msgpack, 1);
     S::MsgpAppendString(integer_key_msgpack, "value");
     let integer_key_tree, integer_key_tree_ok = S::MsgpDecodeTree(integer_key_msgpack);
-    let _, integer_key_json_ok = S::MsgpTreeToJson(integer_key_tree);
-    assert(integer_key_tree_ok && !integer_key_json_ok);
+    let integer_key_json, integer_key_json_ok = S::MsgpTreeToJson(integer_key_tree);
+    assert(integer_key_tree_ok && integer_key_json_ok && integer_key_json == "{\"1\":\"value\"}");
+    var unsigned_key_msgpack: u8[>..] = [];
+    S::MsgpAppendMapHeader(unsigned_key_msgpack, 1);
+    S::MsgpAppendUInt(unsigned_key_msgpack, 0xFFFFFFFFFFFFFFFF);
+    S::MsgpAppendBool(unsigned_key_msgpack, true);
+    let unsigned_key_tree, unsigned_key_tree_ok = S::MsgpDecodeTree(unsigned_key_msgpack);
+    let unsigned_key_json, unsigned_key_json_ok = S::MsgpTreeToJson(unsigned_key_tree);
+    assert(unsigned_key_tree_ok && unsigned_key_json_ok);
+    assert(unsigned_key_json == "{\"18446744073709551615\":true}");
     let extension_tree, extension_tree_ok = S::MsgpDecodeTree("\xD4\x01\xAA");
     let _, extension_json_ok = S::MsgpTreeToJson(extension_tree);
     assert(extension_tree_ok && !extension_json_ok);
