@@ -4725,6 +4725,18 @@ fn AddTrace(response: ResponseCommon&, action: const u8[:]) {
     json::format_string(response.TraceEntries, action);
 }
 
+// AddAnyTrace appends a JSON-compatible X::Any value as one trace entry,
+// including nested arrays and maps. Unsupported MessagePack extensions fail
+// without changing the response.
+fn AddAnyTrace(response: ResponseCommon&, value: X::Any&) -> bool {
+    let json_value, valid = X::AnyToJson(value);
+    if !valid || !db_trace_raw_json_valid(json_value) { return false; }
+    let compact = compact_db_trace_json(json_value);
+    begin_trace_entry(response);
+    response.TraceEntries.append(compact);
+    return true;
+}
+
 // AddDbChange records the string-valued form of Go's [field, old, new] trace.
 fn AddDbChange(response: ResponseCommon&, field: const u8[:], old_value: const u8[:], new_value: const u8[:]) {
     begin_trace_entry(response);
@@ -4878,6 +4890,34 @@ fn append_db_change_values(response: ResponseCommon&, field: const u8[:], old_va
 fn AddDbChangeValues(response: ResponseCommon&, field: const u8[:], old_value: DbTraceValue, new_value: DbTraceValue) -> bool {
     if !db_trace_value_valid(old_value) || !db_trace_value_valid(new_value) { return false; }
     append_db_change_values(response, field, old_value, new_value);
+    return true;
+}
+
+fn append_db_change_json_values(
+    response: ResponseCommon&, field: const u8[:], old_value: const u8[:], new_value: const u8[:],
+) {
+    var entry: u8[>..] = [];
+    entry.push('[');
+    json::format_string(entry, field);
+    entry.push(',');
+    entry.append(compact_db_trace_json(old_value));
+    entry.push(',');
+    entry.append(compact_db_trace_json(new_value));
+    entry.push(']');
+    begin_trace_entry(response);
+    response.TraceEntries.append(entry);
+}
+
+// AddDbChangeAnyValues stores arbitrary JSON-compatible old/new values in the
+// usual [field, old, new] shape. It validates both values before appending.
+fn AddDbChangeAnyValues(
+    response: ResponseCommon&, field: const u8[:], old_value: X::Any&, new_value: X::Any&,
+) -> bool {
+    let old_json, old_valid = X::AnyToJson(old_value);
+    let new_json, new_valid = X::AnyToJson(new_value);
+    if !old_valid || !new_valid { return false; }
+    if !db_trace_raw_json_valid(old_json) || !db_trace_raw_json_valid(new_json) { return false; }
+    append_db_change_json_values(response, field, old_json, new_json);
     return true;
 }
 

@@ -315,12 +315,15 @@ value when present.
 default, matching Fiber's current W2 example; callers can request 303). It also
 provides `AddTrace`, string-valued `AddDbChange`, typed string-triple batches
 through `AddDbChangeLogs`, and `Traces`, preserving the Go JSON-array shape for
-string trace values. `DbTraceValue` and `AddDbChangeValueLogs` preserve JSON
-types for strings, signed and unsigned integers, floats, booleans, and null.
-`DbTraceRawJsonValue` accepts caller-serialized nested JSON objects and arrays,
-validates and compacts them, and applies Go's default HTML escaping. Both
-single changes and batches reject malformed JSON before changing the trace.
-Custom Go values still need an application serializer.
+string trace values. `AddAnyTrace` appends JSON-compatible `X::Any` values,
+including nested maps, arrays, and scalars; `AddDbChangeAnyValues` supports
+dynamic old/new values in the `[field, old, new]` form. Both validate and
+serialize the full input before changing the trace, preserve wide integers,
+and apply Go's default HTML escaping. MessagePack extension values are rejected.
+`DbTraceValue` and `AddDbChangeValueLogs` also preserve JSON types for strings,
+signed and unsigned integers, floats, booleans, and null. `DbTraceRawJsonValue`
+continues to accept caller-serialized nested JSON and validates and compacts it.
+Other custom Go values still need an application serializer.
 `BeginResponse` applies status, redirect, and configurable session-cookie
 headers. Cookie lifetime uses `CookieConfig.Days` by default; call
 `SetSessionMaxAge` to apply a per-session remaining lifetime, while the logout
