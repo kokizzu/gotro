@@ -68,6 +68,23 @@ fn GetJson(adapter: Pg::Adapter&, table: const u8[:], key: const u8[:]) -> u8[>.
     return value, true, [];
 }
 
+// GetAny returns the session value as an owned dynamic value. Unlike GetJson,
+// it accepts every JSON value (including arrays, scalars, and null) and
+// preserves wide integers instead of limiting callers to an object map.
+fn GetAny(adapter: Pg::Adapter&, table: const u8[:], key: const u8[:]) -> X::Any, bool, pg::Error[] {
+    var params = pg::Params { .. };
+    pg::param(params, key);
+    let value, found, errors = Pg::QStr(
+        adapter,
+        str("SELECT COALESCE((data->'value')::text,'') FROM ", table, " WHERE unique_id = $1 AND NOT is_deleted"),
+        params,
+    );
+    if errors.len > 0 || !found { return X::AnyNull(), false, errors; }
+    let dynamic, valid = X::AnyFromJson(value);
+    if !valid { return X::AnyNull(), false, []; }
+    return dynamic, true, [];
+}
+
 // Expiry returns the remaining whole seconds, matching Go's PostgreSession.
 // A found record without an expiry returns zero; an already-expired record may
 // return a negative value.
@@ -107,6 +124,14 @@ fn SetJson(adapter: Pg::Adapter&, table: const u8[:], key: const u8[:], value_js
     return set_value(adapter, table, key, value_json, 0, false);
 }
 
+// SetAny stores a JSON-compatible dynamic value and preserves nested values and
+// exact i64/u64 integers. Unsupported MessagePack-only values are rejected.
+fn SetAny(adapter: Pg::Adapter&, table: const u8[:], key: const u8[:], value: X::Any&) -> i64, bool, pg::Error[] {
+    let value_json, valid = X::AnyToJson(value);
+    if !valid { return 0, false, []; }
+    return set_value(adapter, table, key, value_json, 0, false);
+}
+
 // Fade helpers set the same expiration field as Go's PostgreSession.FadeVal.
 // JSON input must be an object, as Go's M.SX is.
 fn FadeStr(adapter: Pg::Adapter&, table: const u8[:], key: const u8[:], value: const u8[:], seconds: i64) -> i64, bool, pg::Error[] {
@@ -127,6 +152,12 @@ fn FadeBool(adapter: Pg::Adapter&, table: const u8[:], key: const u8[:], value: 
 
 fn FadeJson(adapter: Pg::Adapter&, table: const u8[:], key: const u8[:], value_json: const u8[:], seconds: i64) -> i64, bool, pg::Error[] {
     if !json_object_valid(value_json) { return 0, false, []; }
+    return set_value(adapter, table, key, value_json, T::Epoch() + seconds, true);
+}
+
+fn FadeAny(adapter: Pg::Adapter&, table: const u8[:], key: const u8[:], value: X::Any&, seconds: i64) -> i64, bool, pg::Error[] {
+    let value_json, valid = X::AnyToJson(value);
+    if !valid { return 0, false, []; }
     return set_value(adapter, table, key, value_json, T::Epoch() + seconds, true);
 }
 

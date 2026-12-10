@@ -2564,8 +2564,12 @@ async function runPostgresIntegration() {
       valuesByBind: new Map([['session-int-key', ['123']], ['session-bool-key', ['1']]]),
     }],
     ["SELECT COALESCE((data->'value')::text,'') FROM session_records WHERE unique_id = $1 AND NOT is_deleted", {
-      name: 'value', oid: 25, size: -1, values: null, bind: ['session-json-key'],
-      valuesByBind: new Map([['session-json-key', ['{"role": "member"}']]]),
+      name: 'value', oid: 25, size: -1, values: null, bind: ['session-json-key', 'session-any-key', 'session-any-array-key', 'missing-any-key'],
+      valuesByBind: new Map([
+        ['session-json-key', ['{"role": "member"}']],
+        ['session-any-key', ['{"count": 18446744073709551615, "role": "member"}']],
+        ['session-any-array-key', ['["alpha", 18446744073709551615]']],
+      ]),
     }],
     ["SELECT COALESCE(data->>'expired_at','') FROM session_records WHERE unique_id = $1 AND NOT is_deleted", {
       name: 'value', oid: 25, size: -1, values: null, bind: ['session-expiry-key'],
@@ -2577,11 +2581,14 @@ async function runPostgresIntegration() {
         (values[0] === 'session-set-str' && values[1] === '"hello"')
         || (values[0] === 'session-set-int' && values[1] === '123')
         || (values[0] === 'session-set-json' && values[1] === '{"role":"member"}')
+        || (values[0] === 'session-set-any' && values[1] === '{"name":"Ada","nested":[true,18446744073709551615]}')
+        || (values[0] === 'session-set-any-array' && values[1] === '[false,{"id":9223372036854775807}]')
         || (values[0] === 'session-set-float' && values[1] === '1.25')
         || (values[0] === 'session-set-bool' && values[1] === 'true')
       ),
       valuesByBind: new Map([
-        ['session-set-str', ['101']], ['session-set-int', ['102']], ['session-set-json', ['103']],
+        ['session-set-str', ['101']], ['session-set-int', ['102']], ['session-set-json', ['103']], ['session-set-any', ['111']],
+        ['session-set-any-array', ['113']],
         ['session-set-float', ['107']], ['session-set-bool', ['108']],
       ]),
     }],
@@ -2591,11 +2598,12 @@ async function runPostgresIntegration() {
         (values[0] === 'session-fade-str' && values[1] === '"short-lived"')
         || (values[0] === 'session-fade-int' && values[1] === '321')
         || (values[0] === 'session-fade-json' && values[1] === '{"role":"temporary"}')
+        || (values[0] === 'session-fade-any' && values[1] === '{"name":"Ada","nested":[true,18446744073709551615]}')
         || (values[0] === 'session-fade-float' && values[1] === '2.5')
         || (values[0] === 'session-fade-bool' && values[1] === 'false')
       ),
       valuesByBind: new Map([
-        ['session-fade-str', ['104']], ['session-fade-int', ['105']], ['session-fade-json', ['106']],
+        ['session-fade-str', ['104']], ['session-fade-int', ['105']], ['session-fade-json', ['106']], ['session-fade-any', ['112']],
         ['session-fade-float', ['109']], ['session-fade-bool', ['110']],
       ]),
     }],
@@ -3256,10 +3264,10 @@ async function runPostgresIntegration() {
       || counts.sslRequest !== 2
       || counts.sslRefusal !== 2
       || counts.parse !== 163
-      || counts.bind !== 225
-      || counts.describe !== 225
-      || counts.execute !== 225
-      || counts.sync !== 225
+      || counts.bind !== 231
+      || counts.describe !== 231
+      || counts.execute !== 231
+      || counts.sync !== 231
       || tlsCounts.sslRequest !== 2
       || tlsCounts.handshake < 2
       || tlsCounts.startup !== 2

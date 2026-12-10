@@ -61,6 +61,7 @@ allowed_paths=(
   "D/Rd/Redis_integration.goose"
   "D/Rd/Redis_cluster_integration.goose"
   "D/Pg/Pg.goose"
+  "D/Pg/Session/PgSession.goose"
   "D/Pg/PostgreSQL_integration.goose"
   "D/Pg/PostgreSQL_test.goose"
   "D/Tt/Tt.goose"
