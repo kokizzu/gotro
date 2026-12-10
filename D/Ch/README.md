@@ -1,6 +1,17 @@
 
 # Clickhouse Adapter and ORM Generator
 
+## Go connection pools
+
+`Ch.NewPool` builds a caller-owned `database/sql` pool from ClickHouse driver
+options and an explicit `PoolConfig` (`MaxOpenConns`, `MaxIdleConns`, and
+`ConnMaxLifetime`). It returns without pinging the server; call `PingContext`
+when the application needs a readiness check, and close the returned adapter
+when its owner shuts down. `Ch.WrapPool` adapts an existing `*sql.DB` without
+replacing it. The compatibility helper `Ch.Connect1` retains its existing
+defaults of 5 idle connections, 10 open connections, and a one-hour lifetime,
+and still pings before returning.
+
 ## Goose schema SQL builders
 
 `Ch::ClickHouseCreateTableSQL`, `Ch::ClickHouseUpsertTableSQL`, and
