@@ -232,10 +232,15 @@ cutset by decoded UTF-8 code points rather than individual bytes.
 ### Go APIs without a direct Goose counterpart
 
 - `M.StructMapper`, `FromStruct`, `ToStruct`, and the `Fastest*` struct-copy helpers
-  rely on Go reflection and arbitrary `any` values. `X::Any` provides an
-  explicit dynamic value, but Goose has no equivalent reflection bridge;
-  W2's generated binders cover explicitly selected routes and supported field
-  types instead.
+  rely on Go reflection and arbitrary `any` values. For selected data models,
+  `M.GenerateGooseStructMapperSource` parses a Go struct at generation time and
+  emits a Goose record plus typed `X::Any` conversion functions; the generated
+  runtime code uses no reflection. It supports exported scalar fields (`string`,
+  `bool`, signed and unsigned integers, and floats) plus `[]byte`/`[]uint8`,
+  honors the `json` field name, and skips unexported and `json:"-"` fields.
+  Unsupported field types fail generation instead of being silently dropped.
+  The generated decoder ignores unknown keys, preserves existing values for
+  missing or null fields, and leaves the record unchanged if a value is invalid.
 - The old QLDB adapter is omitted because AWS has shut the service down. Several
   other `D/*` folders only provide Docker test helpers, not Gotro client
   adapters, so they are not missing Goose drivers.
