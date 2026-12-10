@@ -37,6 +37,14 @@ fn main() {
     var session = Rd::RedisSession { .. };
     let connect_error = Rd::RedisClusterConnect(session, "127.0.0.1", seed_port, "", 0, "", 1000);
     assert(connect_error.code == 0 && session.connected);
+    assert(session.topology_loaded && session.slot_ranges.len > 0);
+
+    let discovered_target, discovered_target_error = Rd::RedisGetStr(session, "topology-target");
+    assert(discovered_target_error.code == 0 && discovered_target == "target-from-topology");
+    let discovered_target_cached, discovered_target_cached_error = Rd::RedisGetStr(session, "topology-target");
+    assert(discovered_target_cached_error.code == 0 && discovered_target_cached == "target-from-topology");
+    let discovered_array, discovered_array_error = Rd::RedisGetStr(session, "topology-array");
+    assert(discovered_array_error.code == 0 && discovered_array == "array-from-topology");
 
     let moved_value, moved_error = Rd::RedisGetStr(session, "moved");
     assert(moved_error.code == 0 && moved_value == "moved-ok");
@@ -68,5 +76,16 @@ fn main() {
     assert(loop_error.call == "Redis server" && starts_with(session.last_error, "MOVED "));
 
     Rd::RedisClose(session);
+
+    var slots_session = Rd::RedisSession { .. };
+    let slots_connect_error = Rd::RedisClusterConnect(
+        slots_session, "127.0.0.1", seed_port, "", 0, "", 1000,
+    );
+    assert(slots_connect_error.code == 0 && slots_session.topology_loaded);
+    let slots_target, slots_target_error = Rd::RedisGetStr(slots_session, "topology-target");
+    assert(slots_target_error.code == 0 && slots_target == "target-from-topology");
+    let slots_array, slots_array_error = Rd::RedisGetStr(slots_session, "topology-array");
+    assert(slots_array_error.code == 0 && slots_array == "array-from-topology");
+    Rd::RedisClose(slots_session);
     print("Gotro Goose Redis Cluster redirect integration test: ok");
 }

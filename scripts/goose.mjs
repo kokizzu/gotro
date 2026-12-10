@@ -821,6 +821,8 @@ async function runRedisClusterIntegration() {
     Buffer.from(`*${values.length}\r\n`),
     ...values.map((value) => bulk(value)),
   ]);
+  const respArray = (...values) => Buffer.concat([Buffer.from(`*${values.length}\r\n`), ...values]);
+  const respInteger = (value) => Buffer.from(`:${value}\r\n`);
   const redisClusterSlot = (value) => {
     const key = Buffer.from(value);
     let hashKey = key;
@@ -837,6 +839,53 @@ async function runRedisClusterIntegration() {
       }
     }
     return crc & 0x3FFF;
+  };
+  const topologyOwners = Array.from({ length: 16384 }, () => 'seed');
+  const topologyTargetSlot = redisClusterSlot('topology-target');
+  const topologyArraySlot = redisClusterSlot('topology-array');
+  if (topologyTargetSlot === topologyArraySlot) throw new Error('Redis topology fixture keys share a slot');
+  topologyOwners[topologyTargetSlot] = 'target';
+  topologyOwners[topologyArraySlot] = 'array';
+  const topologyResponse = () => {
+    const ranges = [];
+    let start = 0;
+    for (let slot = 1; slot <= topologyOwners.length; slot++) {
+      if (slot < topologyOwners.length && topologyOwners[slot] === topologyOwners[start]) continue;
+      const name = topologyOwners[start];
+      const [, port] = endpoint(name).split(':');
+      const node = respArray(
+        bulk('127.0.0.1'), respInteger(Number(port)), bulk(`${name}-node-id`),
+      );
+      ranges.push(respArray(respInteger(start), respInteger(slot - 1), node));
+      start = slot;
+    }
+    return Buffer.concat([Buffer.from(`*${ranges.length}\r\n`), ...ranges]);
+  };
+  const topologyShardsResponse = () => {
+    const ranges = [];
+    let start = 0;
+    for (let slot = 1; slot <= topologyOwners.length; slot++) {
+      if (slot < topologyOwners.length && topologyOwners[slot] === topologyOwners[start]) continue;
+      const name = topologyOwners[start];
+      const [, port] = endpoint(name).split(':');
+      const node = (role, nodePort, endpointName) => respArray(
+        bulk('health'), bulk('online'),
+        bulk('port'), respInteger(Number(nodePort)),
+        bulk('role'), bulk(role),
+        bulk('endpoint'), bulk(endpointName),
+        bulk('ip'), bulk('127.0.0.1'),
+        bulk('id'), bulk(`${name}-${role}-node-id`),
+      );
+      const nodes = respArray(
+        node('replica', Number(port) + 100, 'unreachable.invalid'),
+        node('master', Number(port), ''),
+      );
+      const slots = respArray(respInteger(start), respInteger(slot - 1));
+      // Return nodes before slots to exercise unordered RESP2 map keys.
+      ranges.push(respArray(bulk('nodes'), nodes, bulk('slots'), slots));
+      start = slot;
+    }
+    return Buffer.concat([Buffer.from(`*${ranges.length}\r\n`), ...ranges]);
   };
   const peer = (name, respond) => {
     const state = { name, requests: [], sockets: new Set(), connectionCount: 0, error: null, server: null };
@@ -870,7 +919,14 @@ async function runRedisClusterIntegration() {
     return state;
   };
 
+  let shardQueries = 0;
   peer('seed', (args) => {
+    if (args[0] === 'CLUSTER' && args[1] === 'SHARDS' && args.length === 2) {
+      shardQueries++;
+      if (shardQueries === 1) return topologyShardsResponse();
+      return `-ERR Unknown subcommand or wrong number of arguments for 'SHARDS'. Try CLUSTER HELP.\r\n`;
+    }
+    if (args[0] === 'CLUSTER' && args[1] === 'SLOTS' && args.length === 2) return topologyResponse();
     const key = args[1];
     if (key === undefined) throw new Error(`Redis seed received unexpected command ${args[0]}`);
     if (args[0] === 'GET' && ['moved', 'after-moved', 'ask', 'after-ask'].includes(key)) {
@@ -885,6 +941,7 @@ async function runRedisClusterIntegration() {
     throw new Error(`Redis seed received unexpected command ${args.join(' ')}`);
   });
   peer('target', (args) => {
+    if (args[0] === 'GET' && args[1] === 'topology-target') return bulk('target-from-topology');
     if (args[0] === 'GET' && args[1] === 'moved') return bulk('moved-ok');
     if (args[0] === 'GET' && args[1] === 'after-moved') return bulk('moved-node');
     if (args[0] === 'GET' && args[1] === 'ask') return `-ASK ${redisClusterSlot(args[1])} ${endpoint('ask')}\r\n`;
@@ -905,6 +962,7 @@ async function runRedisClusterIntegration() {
     throw new Error(`Redis ASK target received unexpected command ${args.join(' ')}`);
   });
   peer('array', (args) => {
+    if (args[0] === 'GET' && args[1] === 'topology-array') return bulk('array-from-topology');
     if (args[0] === 'LRANGE' && args[1] === 'array-moved') return array('one', 'two');
     if (args[0] === 'GET' && args[1] === 'after-array-moved') return bulk('array-node');
     if (args[0] === 'GET' && args[1] === 'after-array-ask') return bulk('array-node');
@@ -947,8 +1005,17 @@ async function runRedisClusterIntegration() {
   const movedCommandsAtSeed = peers.get('seed').requests.filter((args) => args[0] === 'GET' && args[1] === 'moved').length;
   const movedCommandsAtTarget = peers.get('target').requests.filter((args) => args[0] === 'GET' && args[1] === 'moved').length;
   const movedSlotCached = movedCommandsAtSeed === 1 && movedCommandsAtTarget === 3;
-  const connectionsReused = [...peers.values()].every((state) => state.connectionCount === 1);
-  if (status !== 0 || failedPeer || !routeLogsValid || !connectionsReused || !movedSlotCached) {
+  const slotsQueries = peers.get('seed').requests.filter((args) => args[0] === 'CLUSTER' && args[1] === 'SLOTS').length;
+  const shardsRequests = peers.get('seed').requests.filter((args) => args[0] === 'CLUSTER' && args[1] === 'SHARDS').length;
+  const topologyTargetCommands = peers.get('target').requests.filter((args) => args[0] === 'GET' && args[1] === 'topology-target').length;
+  const topologyArrayCommands = peers.get('array').requests.filter((args) => args[0] === 'GET' && args[1] === 'topology-array').length;
+  const topologyRoutesValid = shardsRequests === 2 && slotsQueries === 1
+    && topologyTargetCommands === 3 && topologyArrayCommands === 2;
+  const connectionsReused = peers.get('seed').connectionCount === 2
+    && peers.get('target').connectionCount === 2
+    && peers.get('array').connectionCount === 2
+    && peers.get('ask').connectionCount === 1;
+  if (status !== 0 || failedPeer || !routeLogsValid || !connectionsReused || !movedSlotCached || !topologyRoutesValid) {
     if (failedPeer) console.error(`Unexpected Redis ${failedPeer.name} peer error: ${failedPeer.error.message}`);
     if (!routeLogsValid) {
       console.error(`Redis redirect test logs differ: ASKING=${JSON.stringify(askingCommands)} loopRequests=${loopCommands.length}`);
@@ -959,6 +1026,9 @@ async function runRedisClusterIntegration() {
     }
     if (!movedSlotCached) {
       console.error(`Redis MOVED slot was not reused: seed=${movedCommandsAtSeed} target=${movedCommandsAtTarget}`);
+    }
+    if (!topologyRoutesValid) {
+      console.error(`Redis topology discovery/cache differed: SHARDS=${shardsRequests} SLOTS=${slotsQueries} target=${topologyTargetCommands} array=${topologyArrayCommands}`);
     }
     process.exitCode = status || 1;
   }
