@@ -273,6 +273,38 @@ cutset by decoded UTF-8 code points rather than individual bytes.
   arbitrary struct serialization remain unsupported. `X::Any` supports
   explicitly constructed or parsed dynamic values without reflection.
 
+### Tagged dynamic values
+
+`X::Any` stores every value as MessagePack and preserves the input bytes. The
+opt-in `X::AnyEnum` keeps bool, signed/unsigned integer, float64, string, and
+binary values in tagged fields; arrays, maps, extensions, Float32 values, and
+NaNs use an owned MessagePack fallback. Scalar MessagePack output is canonical,
+so callers that require byte-for-byte preservation should continue using
+`X::Any`. The current Goose C backend cannot bind resizable ADT payloads, so
+`AnyEnum` uses an enum tag plus a shared scalar record and payload buffer.
+
+The paired benchmark is `make benchmark-goose-any-enum`. It runs the same
+workloads through both APIs, alternates their order, verifies equal checksums
+and MessagePack output, and takes 15 samples per path (three process runs with
+five samples each). On Goose v2026.5 and an AMD Ryzen 9 5950X, the median
+results on 2026-12-11 were:
+
+| Runtime | Workload | `X::Any` ns/op | `X::AnyEnum` ns/op | Speedup |
+| --- | --- | ---: | ---: | ---: |
+| JIT | Scalar integer create + read | 78.69 | 10.73 | 7.33x |
+| JIT | Scalar integer create + MessagePack encode | 103.95 | 49.91 | 2.08x |
+| JIT | 3-entry map build + lookup + encode | 1,377.12 | 1,158.60 | 1.19x |
+| Compiled | Scalar integer create + read | 9.86 | 3.26 | 3.03x |
+| Compiled | Scalar integer create + MessagePack encode | 14.33 | 7.01 | 2.04x |
+| Compiled | 3-entry map build + lookup + encode | 197.26 | 137.77 | 1.43x |
+
+These local measurements favored `AnyEnum` in all three workloads. They do not
+measure retained-value memory: the tagged record carries all scalar slots,
+while `Any` carries only its variable-size MessagePack buffer. Goose stores
+resizable data inline and has no allocator counter, so these timings should not
+be read as evidence of lower memory use. The original `Any` API remains
+available for its single-buffer representation and exact-byte semantics.
+
 `S::MaxStrLenCB63` and `S::ModCB63` expose the Go CB63 chunk width and powers
 table. Goose stores `ModCB63` as a fixed-size read-only array; Go exposes a
 mutable slice. The Goose-only `EncodeCB63Int64` and `DecodeCB63Int64` helpers

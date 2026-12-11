@@ -1,4 +1,4 @@
-.PHONY: verify-tarantool-stack verify-core test-clickhouse-pool test-goose-struct-mapper verify-goose-port verify-dependency-security status-changed-files commit-push pullpush goose-version goose-fetch goose-check goose-test goose-test-file goose-test-integration goose-test-w2-http goose-test-clickhouse-native-integration goose-test-clickhouse-http-pool goose-test-postgres-integration goose-test-postgres-pool goose-test-redis-cluster goose-format goose-format-check goose-repo-state goose-fetch-primary goose-publish-check goose-stage goose-review goose-commit goose-push generate-goose-unicode-case benchmark-z-go benchmark-z-goose benchmark-z-template
+.PHONY: verify-tarantool-stack verify-core test-clickhouse-pool test-goose-struct-mapper verify-goose-port verify-dependency-security status-changed-files commit-push pullpush goose-version goose-fetch goose-check goose-test goose-test-file goose-test-integration goose-test-w2-http goose-test-clickhouse-native-integration goose-test-clickhouse-http-pool goose-test-postgres-integration goose-test-postgres-pool goose-test-redis-cluster goose-format goose-format-file goose-format-check goose-repo-state goose-fetch-primary goose-publish-check goose-stage goose-review goose-commit goose-push generate-goose-unicode-case benchmark-z-go benchmark-z-goose benchmark-z-template benchmark-goose-any-enum
 .NOTPARALLEL: benchmark-z-template
 
 verify-tarantool-stack:
@@ -44,6 +44,9 @@ benchmark-z-go:
 benchmark-z-goose: goose-fetch
 	node scripts/goose.mjs benchmark-z
 
+benchmark-goose-any-enum: goose-fetch
+	node scripts/goose.mjs benchmark-any-enum
+
 benchmark-z-template: benchmark-z-go benchmark-z-goose
 
 goose-test-integration: goose-fetch
@@ -69,6 +72,10 @@ goose-test-redis-cluster: goose-fetch
 
 goose-format:
 	node scripts/goose.mjs format
+
+goose-format-file:
+	@test -n "$(GOOSE_FILE)" || (echo 'Usage: make goose-format-file GOOSE_FILE=path/to/file.goose' && exit 1)
+	node scripts/goose.mjs format-file "$(GOOSE_FILE)"
 
 goose-format-check:
 	node scripts/goose.mjs format-check

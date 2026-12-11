@@ -4021,6 +4021,12 @@ if (operation === 'version') {
 } else if (operation === 'format-check' || operation === 'format') {
   const flag = operation === 'format-check' ? ['--check'] : [];
   for (const file of portFiles()) invoke(['format', ...flag, file]);
+} else if (operation === 'format-file') {
+  const file = process.argv[3];
+  if (!file || !portFiles().includes(file)) {
+    throw new Error('format-file requires a repository Goose source path');
+  }
+  invoke(['format', file]);
 } else if (operation === 'check' || operation === 'test') {
   const files = portFiles().filter((file) => file.endsWith('_test.goose'));
   if (files.length === 0) throw new Error('No Goose *_test.goose programs found in the ported packages');
@@ -4047,6 +4053,23 @@ if (operation === 'version') {
   else invoke(['run', file]);
 } else if (operation === 'benchmark-z') {
   invoke(['run', 'Z/ZTemplate_benchmark.goose']);
+} else if (operation === 'benchmark-any-enum') {
+  const file = 'X/Any_benchmark.goose';
+  for (let repetition = 1; repetition <= 3; repetition += 1) {
+    console.log(`=== Goose JIT repetition ${repetition}/3 ===`);
+    invoke(['run', file]);
+  }
+  const { executable, directory } = buildGooseProgram(file, 'gotro-any-enum-bench-');
+  try {
+    for (let repetition = 1; repetition <= 3; repetition += 1) {
+      console.log(`=== Goose compiled repetition ${repetition}/3 ===`);
+      const result = spawnSync(executable, [], { cwd: root, stdio: 'inherit' });
+      if (result.error) throw result.error;
+      if (result.status !== 0) throw new Error(`Compiled Goose benchmark failed (${result.status})`);
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 } else if (operation === 'test-clickhouse-native-integration') {
   await runClickHouseIntegration();
 } else if (operation === 'test-clickhouse-http-pool') {
@@ -4088,5 +4111,5 @@ if (operation === 'version') {
 } else if (operation === 'test-redis-cluster') {
   await runRedisClusterIntegration();
 } else {
-  throw new Error('Usage: make goose-version | goose-fetch | goose-check | goose-test | goose-test-integration | goose-test-w2-http | goose-test-clickhouse-http-pool | goose-test-postgres-integration | goose-test-postgres-pool | goose-test-redis-cluster | goose-format | goose-format-check | benchmark-z-template');
+  throw new Error('Usage: make goose-version | goose-fetch | goose-check | goose-test | goose-test-integration | goose-test-w2-http | goose-test-clickhouse-http-pool | goose-test-postgres-integration | goose-test-postgres-pool | goose-test-redis-cluster | goose-format | goose-format-file | goose-format-check | benchmark-z-template | benchmark-goose-any-enum');
 }
