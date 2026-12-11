@@ -172,6 +172,32 @@ func newTestRequestCtx(method, uri, body, contentType string) *fasthttp.RequestC
 	return ctx
 }
 
+func TestContextFirstPath(t *testing.T) {
+	tests := []struct {
+		name string
+		uri  string
+		want string
+	}{
+		{name: "nested path with query", uri: "http://example.com/first/next?q=7", want: "first"},
+		{name: "query contains slash", uri: "http://example.com/first?next=/child", want: "first"},
+		{name: "origin form", uri: "/first/next?q=7", want: "first"},
+		{name: "origin form query contains slash", uri: "/first?next=/child", want: "first"},
+		{name: "single segment", uri: "http://example.com/first", want: "first"},
+		{name: "trailing slash", uri: "http://example.com/first/", want: "first"},
+		{name: "root", uri: "http://example.com/", want: ""},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rctx := newTestRequestCtx("GET", tt.uri, "", "")
+			ctx := &Context{RequestCtx: rctx}
+			if got := ctx.FirstPath(); got != tt.want {
+				t.Fatalf("FirstPath() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 func createBaseDir(t *testing.T) string {
 	t.Helper()
 	baseDir := filepath.ToSlash(t.TempDir()) + `/`

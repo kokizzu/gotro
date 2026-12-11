@@ -154,14 +154,28 @@ func (ctx *Context) Finish() {
 	}
 }
 
-// TODO: test this, make sure it returns only first segment
 func (ctx *Context) FirstPath() string {
 	uri := ctx.Request.RequestURI()
-	first_slash := bytes.IndexByte(uri[1:], '/')
-	if first_slash < 0 {
-		return string(uri[1:])
+	if schemeEnd := bytes.Index(uri, []byte(`://`)); schemeEnd >= 0 {
+		authorityAndPath := uri[schemeEnd+3:]
+		slash := bytes.IndexByte(authorityAndPath, '/')
+		query := bytes.IndexByte(authorityAndPath, '?')
+		if slash < 0 || (query >= 0 && query < slash) {
+			return ``
+		}
+		uri = authorityAndPath[slash:]
 	}
-	return string(uri[1 : first_slash+1])
+	if query := bytes.IndexByte(uri, '?'); query >= 0 {
+		uri = uri[:query]
+	}
+	if len(uri) > 0 && uri[0] == '/' {
+		uri = uri[1:]
+	}
+	firstSlash := bytes.IndexByte(uri, '/')
+	if firstSlash < 0 {
+		return string(uri)
+	}
+	return string(uri[:firstSlash])
 }
 
 func (ctx *Context) IsWebMaster() bool {
