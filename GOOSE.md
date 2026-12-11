@@ -325,9 +325,31 @@ checksums:
 
 The JIT improved, but the compiled runs regressed; an earlier candidate run
 showed compiled parity, so the result was not consistent across runs. The `u8`
-experiment was rejected and the enum representation retained. The benchmark
-does not measure total `Any` value size, so it makes no claim about per-value
-memory savings.
+experiment was rejected and the enum representation retained. Goose documents
+a C-like enum with no payload as one byte, so `u8` did not make the tag narrower
+([language reference](https://aardappel.github.io/goose/docs/reference.html)).
+The benchmark does not measure total `Any` value size, so it makes no claim
+about per-value memory savings.
+
+A follow-up measured `u16` and `u32` tags against the enum. These widen the tag
+field and replace the exported `AnyTag` type. Values below are medians of three
+process medians, normalized per loop iteration, from one sequence of 15-sample
+runs on the same Goose version and CPU; all checksums matched. The system load
+average was 9.69 when the enum baseline was taken, so treat this as exploratory:
+
+| Runtime | Workload | Enum ns/op | `u16` ns/op | `u32` ns/op | `u16` vs enum | `u32` vs enum |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| JIT | Scalar integer create + read | 12.38 | 6.76 | 6.73 | 1.83x | 1.84x |
+| JIT | Scalar integer create + MessagePack encode | 34.17 | 15.39 | 15.72 | 2.22x | 2.17x |
+| JIT | 3-entry map build + lookup + encode | 1,759.86 | 1,435.76 | 1,396.11 | 1.23x | 1.26x |
+| Compiled | Scalar integer create + read | 3.26 | 3.34 | 3.27 | 0.98x | 1.00x |
+| Compiled | Scalar integer create + MessagePack encode | 1.53 | 1.54 | 1.75 | 1.00x | 0.87x |
+| Compiled | 3-entry map build + lookup + encode | 214.19 | 198.34 | 216.06 | 1.08x | 0.99x |
+
+The JIT gains were similar for both widths. Compiled scalar cases were near
+parity for `u16`; `u32` encoding regressed, `u32` map handling was flat, and
+`u16` map handling improved. Since the enum already uses one byte and preserves
+the tag API, the wider integer tags were rejected.
 
 `S::MaxStrLenCB63` and `S::ModCB63` expose the Go CB63 chunk width and powers
 table. Goose stores `ModCB63` as a fixed-size read-only array; Go exposes a
