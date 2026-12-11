@@ -285,7 +285,8 @@ compound and fallback values retain their input bytes; container builders
 encode scalar children canonically, and mutations retain untouched entry bytes
 while writing a canonical container header. The current Goose C backend cannot
 bind resizable ADT payloads, so `Any` uses an enum tag plus a shared scalar
-record and payload buffer.
+record and payload buffer. `AnyKind` keeps its existing `i64` return type for
+API compatibility.
 
 The benchmark is `make benchmark-goose-any`; it measures the current API's
 scalar create/read, scalar create/encode, and map build/read/encode workloads
@@ -307,6 +308,26 @@ workloads. They do not measure retained-value memory: the tagged record carries
 all scalar slots, while the legacy value carried only its variable-size
 MessagePack buffer. Goose stores resizable data inline and has no allocator
 counter, so these timings should not be read as evidence of lower memory use.
+
+An experiment compared the enum tag with a `u8` tag. The table shows medians of
+three process medians, normalized per loop iteration, from adjacent 15-sample
+runs with Goose v2026.5 on an AMD Ryzen 9 5950X; all samples checked the same
+checksums:
+
+| Runtime | Workload | Enum tag ns/op | `u8` tag ns/op | `u8` relative speed |
+| --- | --- | ---: | ---: | ---: |
+| JIT | Scalar integer create + read | 10.84 | 6.97 | 1.55x faster |
+| JIT | Scalar integer create + MessagePack encode | 29.25 | 15.63 | 1.87x faster |
+| JIT | 3-entry map build + lookup + encode | 1,527.54 | 1,464.56 | 1.04x faster |
+| Compiled | Scalar integer create + read | 3.31 | 3.72 | 0.89x |
+| Compiled | Scalar integer create + MessagePack encode | 1.53 | 1.75 | 0.87x |
+| Compiled | 3-entry map build + lookup + encode | 218.64 | 235.46 | 0.93x |
+
+The JIT improved, but the compiled runs regressed; an earlier candidate run
+showed compiled parity, so the result was not consistent across runs. The `u8`
+experiment was rejected and the enum representation retained. The benchmark
+does not measure total `Any` value size, so it makes no claim about per-value
+memory savings.
 
 `S::MaxStrLenCB63` and `S::ModCB63` expose the Go CB63 chunk width and powers
 table. Goose stores `ModCB63` as a fixed-size read-only array; Go exposes a
