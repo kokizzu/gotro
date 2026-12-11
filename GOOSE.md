@@ -472,10 +472,14 @@ closes its sockets when the worker exits. It accepts one query per route with up
 to eight parameters, text-format rows, a 64 KiB response buffer, and IP or Unix
 socket hosts (the event loop does not resolve hostnames); it does not provide
 TLS. The existing `Pg::Adapter` remains the blocking, one-connection API and
-continues to provide its current TLS support. ClickHouse currently has
-caller-owned synchronous HTTP and native clients; a worker-thread pool would
-block the HTTP event loop, so it needs an asynchronous driver adapter before it
-can provide useful request concurrency. Remaining gaps include TLS for
+continues to provide its current TLS support. ClickHouse HTTP and native
+execution now have bounded `goose-http` lane pools: each lane owns and reuses
+its connection, route calls resume through `WAKE`/`TIMEOUT`/`CLOSED` events, and
+failed SQL is never replayed. The HTTP pool returns raw status/body and maps
+ClickHouse SQL errors; the native pool handles statements without result rows,
+while result-bearing calls retain the existing typed `ClickHouseNativeQuery`
+API. Both pool APIs and their queue/response limits are documented in
+`D/Ch/README.md`. Remaining gaps include TLS for
 `pg.pool` and PostgreSQL TLS protocol versions beyond the blocking adapter's
 TLS 1.3 support;
 Tarantool's automatic Go interface-value conversion for non-JSON custom values

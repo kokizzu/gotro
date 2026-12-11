@@ -1119,6 +1119,12 @@ async function runRqliteIntegration() {
 
 async function runClickHouseIntegration() {
   let queryCount = 0;
+  let nativePoolQueryCount = 0;
+  const nativePoolSockets = new Set();
+  const nativePoolQueriesPerSocket = new Map();
+  const nativePoolClosedSockets = new Set();
+  const socketIds = new WeakMap();
+  let nextSocketId = 1;
   let serverError = null;
   const sockets = new Set();
   let hostnameMismatchConnections = 0;
@@ -1596,8 +1602,13 @@ async function runClickHouseIntegration() {
   ]);
   let timezoneQueryCount = 0;
   const handleClickHouseSocket = (socket, useTimezoneServer = false) => {
+    if (!socketIds.has(socket)) socketIds.set(socket, nextSocketId++);
+    const socketId = socketIds.get(socket);
     sockets.add(socket);
-    socket.once('close', () => sockets.delete(socket));
+    socket.once('close', () => {
+      sockets.delete(socket);
+      if (nativePoolSockets.has(socketId)) nativePoolClosedSockets.add(socketId);
+    });
     socket.on('error', (error) => {
       if (error.code !== 'ECONNRESET' && error.code !== 'EPIPE') serverError = error;
     });
@@ -1706,10 +1717,21 @@ async function runClickHouseIntegration() {
         if (queryCount === 1 && (!pending.includes(expectedSetting)
             || !pending.includes(expectedCustomSetting) || !pending.includes(expectedParameter))) return;
         if (queryCount === 2 && !pending.includes(expectedTypedParameters)) return;
+        if (queryCount >= 9) {
+          if (!pending.includes(Buffer.from('SELECT 42'))) {
+            serverError = new Error('ClickHouse native pool query differed from the reviewed fixture');
+            socket.destroy();
+            return;
+          }
+          nativePoolQueryCount++;
+          nativePoolSockets.add(socketId);
+          nativePoolQueriesPerSocket.set(socketId, (nativePoolQueriesPerSocket.get(socketId) ?? 0) + 1);
+        }
         queryCount++;
         pending = Buffer.alloc(0);
         if (queryCount === 1 || queryCount === 2 || queryCount === 3 || queryCount === 8) socket.write(Buffer.from(block));
         else if (queryCount === 4) socket.write(Buffer.from(emptyBlock));
+        else if (queryCount >= 10 && queryCount <= 12) socket.write(Buffer.from(emptyBlock));
       }
     });
   };
@@ -1775,6 +1797,28 @@ async function runClickHouseIntegration() {
       child.once('error', reject);
       child.once('close', (code) => resolve(code ?? 1));
     });
+    if (status === 0) {
+      const poolFile = 'D/Ch/Native/Native_pool.integration.goose';
+      const { executable, directory } = buildGooseProgram(poolFile, 'gotro-clickhouse-native-pool-');
+      console.log(`Goose integration run: ${poolFile}`);
+      try {
+        const poolChild = spawn(executable, [], {
+          cwd: root,
+          env: { ...process.env, GOTRO_CLICKHOUSE_NATIVE_POOL_PORT: String(port) },
+          stdio: 'inherit',
+        });
+        status = await new Promise((resolve, reject) => {
+          poolChild.once('error', reject);
+          poolChild.once('close', (code) => resolve(code ?? 1));
+        });
+      } finally {
+        rmSync(directory, { recursive: true, force: true });
+      }
+    }
+    const closeDeadline = Date.now() + 1000;
+    while (nativePoolClosedSockets.size < nativePoolSockets.size && Date.now() < closeDeadline) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
   } finally {
     for (const socket of sockets) socket.destroy();
     await new Promise((resolve) => server.close(resolve));
@@ -1784,9 +1828,15 @@ async function runClickHouseIntegration() {
     rmSync(certificate.directory, { recursive: true, force: true });
     rmSync(hostnameMismatchCertificate.directory, { recursive: true, force: true });
   }
-  if (status !== 0 || queryCount !== 9 || timezoneQueryCount !== 1 || serverError !== null
+  if (status !== 0 || queryCount !== 12 || nativePoolQueryCount !== 3 || nativePoolSockets.size !== 2
+      || ![...nativePoolQueriesPerSocket.values()].some((count) => count >= 2)
+      || nativePoolClosedSockets.size !== nativePoolSockets.size
+      || timezoneQueryCount !== 1 || serverError !== null
       || hostnameMismatchConnections !== 1 || hostnameMismatchAccepted) {
-    if (queryCount !== 9) console.error(`Expected nine ClickHouse queries, got ${queryCount}`);
+    if (queryCount !== 12 || nativePoolQueryCount !== 3 || nativePoolSockets.size !== 2
+        || nativePoolClosedSockets.size !== nativePoolSockets.size) {
+      console.error(`Expected nine direct and three pooled ClickHouse queries across two closed lane sockets; got total=${queryCount}, pooled=${nativePoolQueryCount}, sockets=${nativePoolSockets.size}, closed=${nativePoolClosedSockets.size}`);
+    }
     if (timezoneQueryCount !== 1) console.error(`Expected one ClickHouse timezone query, got ${timezoneQueryCount}`);
     if (serverError !== null) console.error(`Unexpected ClickHouse peer socket error: ${serverError.message}`);
     if (hostnameMismatchConnections !== 1 || hostnameMismatchAccepted) {
@@ -1922,6 +1972,176 @@ async function runClickHouseHttpMigrationIntegration() {
     if (requestCount !== expected.length) console.error(`Expected ${expected.length} ClickHouse migration requests, got ${requestCount}`);
     if (serverError !== null) console.error(`Unexpected ClickHouse migration request: ${serverError.message}`);
     process.exitCode = status || 1;
+  }
+}
+
+async function runClickHouseHttpPoolIntegration() {
+  const sockets = new Set();
+  const socketIds = new WeakMap();
+  const closedSockets = new Set();
+  let nextSocketId = 1;
+  let active = 0;
+  let maxActive = 0;
+  let requestCount = 0;
+  let serverError = null;
+  const server = httpServer.createServer((request, response) => {
+    let socketId = socketIds.get(request.socket);
+    if (socketId === undefined) {
+      socketId = nextSocketId++;
+      socketIds.set(request.socket, socketId);
+      sockets.add(request.socket);
+      request.socket.once('close', () => closedSockets.add(socketId));
+    }
+    active++;
+    maxActive = Math.max(maxActive, active);
+    response.once('finish', () => { active--; });
+    const chunks = [];
+    request.on('data', (chunk) => chunks.push(chunk));
+    request.on('end', () => {
+      const query = Buffer.concat(chunks).toString('utf8');
+      if (request.method !== 'POST' || request.url !== '/?database=analytics'
+          || request.headers['x-clickhouse-user'] !== 'tester'
+          || request.headers['x-clickhouse-key'] !== 'secret'
+          || !(request.headers['content-type'] ?? '').startsWith('text/plain')
+          || !['SELECT 42', 'SELECT http_error', 'SELECT sql_error'].includes(query)) {
+        serverError = new Error(`Unexpected ClickHouse pool request: ${request.method} ${request.url}`);
+        response.writeHead(500, { 'Content-Type': 'text/plain' });
+        response.end('unexpected request');
+        return;
+      }
+      requestCount++;
+      const status = query === 'SELECT http_error' ? 503 : 200;
+      const body = query === 'SELECT http_error' ? 'peer unavailable'
+        : query === 'SELECT sql_error' ? 'Code: 62. DB::Exception: fixture SQL error'
+          : '42';
+      setTimeout(() => {
+        response.writeHead(status, { 'Content-Type': 'text/plain' });
+        response.end(body);
+      }, query === 'SELECT 42' ? 100 : 0);
+    });
+  });
+  let directory = null;
+  let child = null;
+  let childOutput = '';
+  let closeChild = null;
+  try {
+    await new Promise((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(0, '127.0.0.1', resolve);
+    });
+    const databasePort = server.address().port;
+    const probe = net.createServer();
+    await new Promise((resolve, reject) => {
+      probe.once('error', reject);
+      probe.listen(0, '127.0.0.1', resolve);
+    });
+    const httpPort = probe.address().port;
+    await new Promise((resolve, reject) => probe.close((error) => error ? reject(error) : resolve()));
+
+    const { executable, directory: buildDirectory } = buildGooseProgram(
+      'D/Ch/ClickHouse_http_pool.integration.goose', 'gotro-clickhouse-http-pool-');
+    directory = buildDirectory;
+    console.log('Goose integration run: D/Ch/ClickHouse_http_pool.integration.goose');
+    child = spawn(executable, [], {
+      cwd: root,
+      env: {
+        ...process.env,
+        GOTRO_CLICKHOUSE_POOL_DB_PORT: String(databasePort),
+        GOTRO_CLICKHOUSE_POOL_HTTP_PORT: String(httpPort),
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    child.stdout.setEncoding('utf8');
+    child.stderr.setEncoding('utf8');
+    child.stdout.on('data', (chunk) => { childOutput = (childOutput + chunk).slice(-2048); });
+    child.stderr.on('data', (chunk) => { childOutput = (childOutput + chunk).slice(-2048); });
+    closeChild = new Promise((resolve) => child.once('close', (code, signal) => resolve({ code, signal })));
+
+    const requestPath = (requestPath) => new Promise((resolve, reject) => {
+      const request = httpServer.get({ hostname: '127.0.0.1', port: httpPort, path: requestPath, timeout: 4000 }, (response) => {
+        const chunks = [];
+        response.on('data', (chunk) => chunks.push(chunk));
+        response.once('end', () => resolve({ status: response.statusCode, body: Buffer.concat(chunks).toString('utf8') }));
+      });
+      request.once('timeout', () => request.destroy(new Error('ClickHouse pool HTTP request timed out')));
+      request.once('error', reject);
+      request.end();
+    });
+    const deadline = Date.now() + 10000;
+    let health = null;
+    let lastError = null;
+    while (Date.now() < deadline) {
+      if (child.exitCode !== null || child.signalCode !== null) {
+        throw new Error(`ClickHouse pool HTTP server exited before accepting requests: ${childOutput}`);
+      }
+      try {
+        health = await requestPath('/health');
+        break;
+      } catch (error) {
+        lastError = error;
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+    }
+    if (health === null || health.status !== 200 || health.body !== 'ready') {
+      throw new Error(`ClickHouse pool HTTP server did not become ready: ${lastError}; ${JSON.stringify(health)}; ${childOutput}`);
+    }
+
+    const concurrent = await Promise.all([requestPath('/db'), requestPath('/db'), requestPath('/db')]);
+    if (concurrent.some((response) => response.status !== 200 || response.body !== '42')) {
+      throw new Error(`ClickHouse pool did not answer queued requests: ${JSON.stringify(concurrent)}; ${childOutput}`);
+    }
+    const httpError = await requestPath('/http-error');
+    const sqlError = await requestPath('/sql-error');
+    if (httpError.status !== 502 || sqlError.status !== 502) {
+      throw new Error(`ClickHouse HTTP/SQL error propagation failed: ${JSON.stringify({ httpError, sqlError })}; ${childOutput}`);
+    }
+    if (requestCount !== 5 || maxActive !== 2 || sockets.size !== 2 || serverError !== null) {
+      throw new Error(`ClickHouse pool concurrency/reuse checks failed: requests=${requestCount}, maxActive=${maxActive}, sockets=${sockets.size}, peerError=${serverError?.message ?? 'none'}`);
+    }
+
+    for (const socket of sockets) socket.destroy();
+    const closeDeadline = Date.now() + 1000;
+    while (closedSockets.size < sockets.size && Date.now() < closeDeadline) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    let recovered = 0;
+    let staleFailures = 0;
+    for (let attempt = 0; attempt < 4 && recovered < 2; attempt++) {
+      const response = await requestPath('/db');
+      if (response.status === 200 && response.body === '42') recovered++;
+      else if (response.status === 502) staleFailures++;
+      else throw new Error(`Unexpected result after a ClickHouse peer disconnect: ${JSON.stringify(response)}`);
+    }
+    if (recovered !== 2 || staleFailures > 2 || sockets.size < 3 || serverError !== null) {
+      throw new Error(`ClickHouse pool did not reset and recover closed lane sessions: recovered=${recovered}, stale=${staleFailures}, sockets=${sockets.size}, peerError=${serverError?.message ?? 'none'}`);
+    }
+
+    child.kill('SIGTERM');
+    const stopped = await Promise.race([
+      closeChild,
+      new Promise((resolve) => setTimeout(() => resolve(null), 5000)),
+    ]);
+    if (stopped === null) {
+      child.kill('SIGKILL');
+      throw new Error(`ClickHouse pool HTTP server did not stop cleanly: ${childOutput}`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    if (stopped.code !== 0 || closedSockets.size !== sockets.size) {
+      throw new Error(`ClickHouse pool did not close every lane session: ${JSON.stringify(stopped)}, closed=${closedSockets.size}/${sockets.size}; ${childOutput}`);
+    }
+    console.log('Gotro Goose ClickHouse HTTP pool queue, per-lane session reuse, errors, and shutdown checks: ok');
+  } finally {
+    if (child && child.exitCode === null && child.signalCode === null) {
+      child.kill('SIGTERM');
+      const stopped = await Promise.race([
+        closeChild,
+        new Promise((resolve) => setTimeout(() => resolve(null), 3000)),
+      ]);
+      if (stopped === null) child.kill('SIGKILL');
+    }
+    for (const socket of sockets) socket.destroy();
+    await new Promise((resolve) => server.close(resolve));
+    if (directory !== null) rmSync(directory, { recursive: true, force: true });
   }
 }
 
@@ -3829,6 +4049,8 @@ if (operation === 'version') {
   invoke(['run', 'Z/ZTemplate_benchmark.goose']);
 } else if (operation === 'test-clickhouse-native-integration') {
   await runClickHouseIntegration();
+} else if (operation === 'test-clickhouse-http-pool') {
+  await runClickHouseHttpPoolIntegration();
 } else if (operation === 'test-w2-http') {
   await runW2HttpServerIntegration();
 } else if (operation === 'test-integration') {
@@ -3845,6 +4067,8 @@ if (operation === 'version') {
   await runClickHouseIntegration();
   if ((process.exitCode ?? 0) !== 0) process.exit(process.exitCode);
   await runClickHouseHttpMigrationIntegration();
+  if ((process.exitCode ?? 0) !== 0) process.exit(process.exitCode);
+  await runClickHouseHttpPoolIntegration();
   if ((process.exitCode ?? 0) !== 0) process.exit(process.exitCode);
   await runMeiliIntegration();
   if ((process.exitCode ?? 0) !== 0) process.exit(process.exitCode);
@@ -3864,5 +4088,5 @@ if (operation === 'version') {
 } else if (operation === 'test-redis-cluster') {
   await runRedisClusterIntegration();
 } else {
-  throw new Error('Usage: make goose-version | goose-fetch | goose-check | goose-test | goose-test-integration | goose-test-w2-http | goose-test-postgres-integration | goose-test-postgres-pool | goose-test-redis-cluster | goose-format | goose-format-check | benchmark-z-template');
+  throw new Error('Usage: make goose-version | goose-fetch | goose-check | goose-test | goose-test-integration | goose-test-w2-http | goose-test-clickhouse-http-pool | goose-test-postgres-integration | goose-test-postgres-pool | goose-test-redis-cluster | goose-format | goose-format-check | benchmark-z-template');
 }

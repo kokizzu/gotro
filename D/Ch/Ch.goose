@@ -484,3 +484,192 @@ fn ClickHouseCreateMaterializedView(
 fn ClickHouseClose(session: http::Session&) {
     http::free(session);
 }
+
+const ClickHouseHTTPPoolJobTag:        i32 = 1;
+const ClickHouseHTTPPoolTransportTag:  i32 = -1;
+const ClickHouseHTTPPoolTooLongTag:    i32 = -2;
+const ClickHouseHTTPPoolMaxQueryBytes: i64 = 8192;
+const ClickHouseHTTPPoolMaxReplyBytes: i64 = 1048576;
+
+struct ClickHouseHTTPPoolConfig {
+    secure:       bool    = false,
+    host:         u8[256] = [0; 256],
+    host_len:     i64     = 0,
+    port:         i64     = 0,
+    database:     u8[128] = [0; 128],
+    database_len: i64     = 0,
+    user:         u8[128] = [0; 128],
+    user_len:     i64     = 0,
+    password:     u8[256] = [0; 256],
+    password_len: i64     = 0,
+    timeout_ms:   i64     = 30000,
+}
+
+struct ClickHouseHTTPPoolJob {
+    reply:     http::MailAddress,
+    query_len: i64      = 0,
+    query:     u8[8192] = [0; 8192],
+}
+
+struct ClickHouseHTTPPoolTicket {
+    pending: bool = false,
+}
+
+struct ClickHouseHTTPPoolResponse {
+    complete: bool        = false,
+    status:   i32         = 0,
+    body:     const u8[:] = "",
+    error:    http::Error = http::Error { .. },
+}
+
+thread_fn clickhouse_http_pool_worker(box: http::Box, config: ClickHouseHTTPPoolConfig) {
+    var session = http::session(config.timeout_ms);
+    session.max_body = ClickHouseHTTPPoolMaxReplyBytes;
+    http::lane(box) { tag, bytes =>
+        if tag == ClickHouseHTTPPoolJobTag {
+            var job = ClickHouseHTTPPoolJob { .. };
+            if http::mail_value(bytes, job) && job.query_len > 0
+                && job.query_len <= ClickHouseHTTPPoolMaxQueryBytes {
+                let response, err = ClickHouseQuery(
+                    session, config.secure, config.host[..config.host_len], config.port,
+                    config.database[..config.database_len], config.user[..config.user_len],
+                    config.password[..config.password_len], job.query[..job.query_len],
+                );
+                if err.code != 0 {
+                    var detail: u8[>..] = [];
+                    format(detail, err.code, " ", err.call);
+                    http::mail_send(job.reply, ClickHouseHTTPPoolTransportTag, detail);
+                    // Never replay an arbitrary query after a failed request:
+                    // writes may have reached ClickHouse. Drop the broken
+                    // connection so the next queued request reconnects cleanly.
+                    http::free(session);
+                    session = http::session(config.timeout_ms);
+                    session.max_body = ClickHouseHTTPPoolMaxReplyBytes;
+                } else {
+                    let sent = http::mail_send(job.reply, response.status as! i32, response.body);
+                    if sent == http::TOO_LONG {
+                        http::mail_send(
+                            job.reply, ClickHouseHTTPPoolTooLongTag,
+                            "ClickHouse pooled response exceeds destination mail_size",
+                        );
+                    }
+                }
+            }
+        }
+    };
+    http::free(session);
+}
+
+// ClickHouseHTTPPoolOpen starts independent HTTP sessions on bounded lane
+// threads. Each lane thread owns and reuses its own session; stop the pool only
+// after http::run returns. Configure each server worker's mail_size to at least
+// ClickHouseHTTPPoolMaxReplyBytes and enable mail_slots/max_waiting.
+fn ClickHouseHTTPPoolOpen(
+    secure: bool, host: const u8[:], port: i64, database: const u8[:],
+    user:   const u8[:], password: const u8[:], threads: i64, slots: i64, timeout_ms: i64,
+) -> http::Lane, bool {
+    if host.len == 0 || host.len > 255 || port <= 0 || port > 65535
+        || database.len > 127 || user.len > 127 || password.len > 255
+        || threads < 1 || threads > 64 || slots < 2 || slots > 256
+        || (slots & (slots - 1)) != 0 || timeout_ms <= 0 {
+        return http::Lane { .. }, false;
+    }
+    var config = ClickHouseHTTPPoolConfig { secure: secure, port: port, timeout_ms: timeout_ms, .. };
+    config.host_len = host.len;
+    config.database_len = database.len;
+    config.user_len = user.len;
+    config.password_len = password.len;
+    for index in host.len { config.host[index] = host[index]; }
+    for index in database.len { config.database[index] = database[index]; }
+    for index in user.len { config.user[index] = user[index]; }
+    for index in password.len { config.password[index] = password[index]; }
+    let lane = http::lane_open(http::LaneConfig {
+        threads: threads as i32,
+        slots:   slots as i32,
+        size:    16384,
+        ..
+    }, config, clickhouse_http_pool_worker);
+    return lane, true;
+}
+
+fn ClickHouseHTTPPoolClose(pool: http::Lane) {
+    http::lane_stop(pool);
+}
+
+// Call once at REQUEST and again for each subsequent event in the same
+// connection state. On WAKE, body is the raw ClickHouse HTTP response. A
+// completed response is borrowed from ev.data and must be consumed in-handler.
+fn ClickHouseHTTPPoolQuery(
+    pool:   http::Lane, ev: http::Event, out: http::Reply,
+    ticket: ClickHouseHTTPPoolTicket&, query: const u8[:], wait_ms: i64,
+) -> ClickHouseHTTPPoolResponse {
+    if ev.kind == http::REQUEST {
+        if ticket.pending || query.len == 0 || query.len > ClickHouseHTTPPoolMaxQueryBytes
+            || wait_ms <= 0 || wait_ms > 2147483647 {
+            return ClickHouseHTTPPoolResponse {
+                error: http::Error { call: "ClickHouse HTTP pool query size/state", code: 413 }, ..
+            };
+        }
+        let reply = http::later(out, wait_ms as i32);
+        var job = ClickHouseHTTPPoolJob { reply: reply, query_len: query.len, .. };
+        for index in query.len { job.query[index] = query[index]; }
+        let sent = http::lane_send_value(pool, ClickHouseHTTPPoolJobTag, job);
+        if sent != http::SENT {
+            return ClickHouseHTTPPoolResponse {
+                error: http::Error { call: "ClickHouse HTTP pool busy", code: 503 }, ..
+            };
+        }
+        ticket.pending = true;
+        return ClickHouseHTTPPoolResponse { .. };
+    }
+    if !ticket.pending { return ClickHouseHTTPPoolResponse { .. }; }
+    if ev.kind == http::WAKE {
+        ticket.pending = false;
+        if ev.tag == ClickHouseHTTPPoolTransportTag {
+            return ClickHouseHTTPPoolResponse {
+                body:  ev.data,
+                error: http::Error { call: "ClickHouse HTTP pool transport", code: 502 }, ..
+            };
+        }
+        if ev.tag == ClickHouseHTTPPoolTooLongTag {
+            return ClickHouseHTTPPoolResponse {
+                body:  ev.data,
+                error: http::Error { call: "ClickHouse HTTP pool response too large", code: 413 }, ..
+            };
+        }
+        return ClickHouseHTTPPoolResponse { complete: true, status: ev.tag, body: ev.data, .. };
+    }
+    if ev.kind == http::TIMEOUT {
+        ticket.pending = false;
+        return ClickHouseHTTPPoolResponse {
+            error: http::Error {
+                call: if ev.tag == http::NO_ROOM { "ClickHouse HTTP pool waiting limit" } else { "ClickHouse HTTP pool timeout" },
+                code: if ev.tag == http::NO_ROOM { 503 } else { 504 },
+            }, ..
+        };
+    }
+    if ev.kind == http::CLOSED {
+        ticket.pending = false;
+        return ClickHouseHTTPPoolResponse {
+            error: http::Error { call: "ClickHouse HTTP pool client closed", code: 499 }, ..
+        };
+    }
+    return ClickHouseHTTPPoolResponse { .. };
+}
+
+fn ClickHouseHTTPPoolResponseError(response: ClickHouseHTTPPoolResponse) -> http::Error {
+    if response.error.code != 0 { return response.error; }
+    if !response.complete { return http::Error { call: "ClickHouse HTTP pool response pending", code: 1 }; }
+    if response.status < 200 || response.status >= 300 {
+        return http::Error { call: "ClickHouse HTTP pool status", code: response.status };
+    }
+    let body = trim(response.body);
+    if find(body, "Code:") == 0 {
+        let detail = trim(body[5..]);
+        let separator = find(detail, ".");
+        let code_text = if separator > 0 { detail[..separator] } else { detail };
+        let server_code, code_ok = parse_int(code_text);
+        return http::Error { call: "ClickHouse HTTP pool SQL", code: if code_ok && server_code != 0 { server_code } else { 1 } };
+    }
+    return http::Error { .. };
+}

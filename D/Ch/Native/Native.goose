@@ -6735,3 +6735,210 @@ fn ClickHouseNativeExecWithOptions(
 fn ClickHouseNativeClose(client: ClickHouseNativeClient&) {
     clickhouse_native_close_transport(client);
 }
+
+const ClickHouseNativePoolJobTag:        i32 = 1;
+const ClickHouseNativePoolErrorTag:      i32 = -1;
+const ClickHouseNativePoolMaxQueryBytes: i64 = 8192;
+const ClickHouseNativePoolNoCompression: i32 = 0;
+const ClickHouseNativePoolLZ4:           i32 = 1;
+const ClickHouseNativePoolZSTD:          i32 = 2;
+
+struct ClickHouseNativePoolConfig {
+    tls:          bool     = false,
+    compression:  i32      = ClickHouseNativePoolNoCompression,
+    host:         u8[256]  = [0; 256],
+    host_len:     i64      = 0,
+    port:         i64      = 0,
+    database:     u8[128]  = [0; 128],
+    database_len: i64      = 0,
+    username:     u8[128]  = [0; 128],
+    username_len: i64      = 0,
+    password:     u8[256]  = [0; 256],
+    password_len: i64      = 0,
+    ca_pem:       u8[4096] = [0; 4096],
+    ca_pem_len:   i64      = 0,
+    timeout_ms:   i64      = 5000,
+}
+
+struct ClickHouseNativePoolJob {
+    reply:     http::MailAddress,
+    query_len: i64      = 0,
+    query:     u8[8192] = [0; 8192],
+}
+
+struct ClickHouseNativePoolTicket {
+    pending: bool = false,
+}
+
+struct ClickHouseNativePoolResponse {
+    complete: bool        = false,
+    body:     const u8[:] = "",
+    error:    http::Error = http::Error { .. },
+}
+
+fn clickhouse_native_pool_connect(config: ClickHouseNativePoolConfig) -> ClickHouseNativeClient, http::Error {
+    let host = config.host[..config.host_len];
+    let database = config.database[..config.database_len];
+    let username = config.username[..config.username_len];
+    let password = config.password[..config.password_len];
+    let ca_pem = config.ca_pem[..config.ca_pem_len];
+    if config.tls {
+        if config.compression == ClickHouseNativePoolLZ4 {
+            return ClickHouseNativeConnectTLSLZ4(host, config.port, database, username, password, ca_pem, config.timeout_ms);
+        }
+        if config.compression == ClickHouseNativePoolZSTD {
+            return ClickHouseNativeConnectTLSZSTD(host, config.port, database, username, password, ca_pem, config.timeout_ms);
+        }
+        return ClickHouseNativeConnectTLS(host, config.port, database, username, password, ca_pem, config.timeout_ms);
+    }
+    if config.compression == ClickHouseNativePoolLZ4 {
+        return ClickHouseNativeConnectLZ4(host, config.port, database, username, password, config.timeout_ms);
+    }
+    if config.compression == ClickHouseNativePoolZSTD {
+        return ClickHouseNativeConnectZSTD(host, config.port, database, username, password, config.timeout_ms);
+    }
+    return ClickHouseNativeConnect(host, config.port, database, username, password, config.timeout_ms);
+}
+
+thread_fn clickhouse_native_pool_worker(box: http::Box, config: ClickHouseNativePoolConfig) {
+    var client = ClickHouseNativeClient { .. };
+    var connected = false;
+    http::lane(box) { tag, bytes =>
+        if tag == ClickHouseNativePoolJobTag {
+            var job = ClickHouseNativePoolJob { .. };
+            if http::mail_value(bytes, job) && job.query_len > 0
+                && job.query_len <= ClickHouseNativePoolMaxQueryBytes {
+                if !connected {
+                    let opened, open_error = clickhouse_native_pool_connect(config);
+                    if open_error.code != 0 {
+                        var detail: u8[>..] = [];
+                        format(detail, open_error.code, " ", open_error.call);
+                        http::mail_send(job.reply, ClickHouseNativePoolErrorTag, detail);
+                    } else {
+                        client = copy(opened);
+                        connected = true;
+                    }
+                }
+                if connected {
+                    let err = ClickHouseNativeExec(client, job.query[..job.query_len]);
+                    if err.code != 0 {
+                        var detail: u8[>..] = [];
+                        format(detail, err.code, " ", err.call);
+                        http::mail_send(job.reply, ClickHouseNativePoolErrorTag, detail);
+                        ClickHouseNativeClose(client);
+                        connected = false;
+                    } else {
+                        http::mail_send(job.reply, 0, "");
+                    }
+                }
+            }
+        }
+    };
+    if connected { ClickHouseNativeClose(client); }
+}
+
+// ClickHouseNativePoolOpen creates a bounded group of native protocol lane
+// threads. Every thread owns its native socket and reuses it for successful
+// executions. Compression is one of the ClickHouseNativePool* constants; a
+// nonempty CA PEM is used only when TLS is enabled. Stop after http::run ends.
+fn ClickHouseNativePoolOpen(
+    tls_enabled: bool, compression: i32,
+    host:        const u8[:], port: i64, database: const u8[:], username: const u8[:],
+    password:    const u8[:], ca_pem: const u8[:], threads: i64, slots: i64, timeout_ms: i64,
+) -> http::Lane, bool {
+    if host.len == 0 || host.len > 255 || port <= 0 || port > 65535
+        || database.len > 127 || username.len > 127 || password.len > 255 || ca_pem.len > 4095
+        || (compression != ClickHouseNativePoolNoCompression && compression != ClickHouseNativePoolLZ4
+            && compression != ClickHouseNativePoolZSTD)
+        || threads < 1 || threads > 64 || slots < 2 || slots > 256
+        || (slots & (slots - 1)) != 0 || timeout_ms <= 0 {
+        return http::Lane { .. }, false;
+    }
+    var config = ClickHouseNativePoolConfig {
+        tls: tls_enabled, compression: compression, port: port, timeout_ms: timeout_ms, ..
+    };
+    config.host_len = host.len;
+    config.database_len = database.len;
+    config.username_len = username.len;
+    config.password_len = password.len;
+    config.ca_pem_len = ca_pem.len;
+    for index in host.len { config.host[index] = host[index]; }
+    for index in database.len { config.database[index] = database[index]; }
+    for index in username.len { config.username[index] = username[index]; }
+    for index in password.len { config.password[index] = password[index]; }
+    for index in ca_pem.len { config.ca_pem[index] = ca_pem[index]; }
+    let lane = http::lane_open(http::LaneConfig {
+        threads: threads as i32,
+        slots:   slots as i32,
+        size:    16384,
+        ..
+    }, config, clickhouse_native_pool_worker);
+    return lane, true;
+}
+
+fn ClickHouseNativePoolClose(pool: http::Lane) {
+    http::lane_stop(pool);
+}
+
+// Send one execution to a native pool. The reply mailbox must be owned by the
+// caller and large enough for a short error diagnostic; the returned status is
+// http::SENT, FULL, TOO_LONG, or STALE.
+fn ClickHouseNativePoolSend(pool: http::Lane, reply: http::MailAddress, query: const u8[:]) -> i32 {
+    if query.len == 0 || query.len > ClickHouseNativePoolMaxQueryBytes { return http::TOO_LONG; }
+    var job = ClickHouseNativePoolJob { reply: reply, query_len: query.len, .. };
+    for index in query.len { job.query[index] = query[index]; }
+    return http::lane_send_value(pool, ClickHouseNativePoolJobTag, job);
+}
+
+// Event-loop form of ClickHouseNativePoolSend. Call at REQUEST and for later
+// events in the same connection state. Native Exec intentionally covers
+// statements without result rows; use ClickHouseNativeQuery for typed results.
+fn ClickHouseNativePoolExec(
+    pool:   http::Lane, ev: http::Event, out: http::Reply,
+    ticket: ClickHouseNativePoolTicket&, query: const u8[:], wait_ms: i64,
+) -> ClickHouseNativePoolResponse {
+    if ev.kind == http::REQUEST {
+        if ticket.pending || query.len == 0 || query.len > ClickHouseNativePoolMaxQueryBytes
+            || wait_ms <= 0 || wait_ms > 2147483647 {
+            return ClickHouseNativePoolResponse {
+                error: http::Error { call: "ClickHouse native pool query size/state", code: 413 }, ..
+            };
+        }
+        let reply = http::later(out, wait_ms as i32);
+        let sent = ClickHouseNativePoolSend(pool, reply, query);
+        if sent != http::SENT {
+            return ClickHouseNativePoolResponse {
+                error: http::Error { call: "ClickHouse native pool busy", code: 503 }, ..
+            };
+        }
+        ticket.pending = true;
+        return ClickHouseNativePoolResponse { .. };
+    }
+    if !ticket.pending { return ClickHouseNativePoolResponse { .. }; }
+    if ev.kind == http::WAKE {
+        ticket.pending = false;
+        if ev.tag != 0 {
+            return ClickHouseNativePoolResponse {
+                body:  ev.data,
+                error: http::Error { call: "ClickHouse native pool execution", code: 502 }, ..
+            };
+        }
+        return ClickHouseNativePoolResponse { complete: true, .. };
+    }
+    if ev.kind == http::TIMEOUT {
+        ticket.pending = false;
+        return ClickHouseNativePoolResponse {
+            error: http::Error {
+                call: if ev.tag == http::NO_ROOM { "ClickHouse native pool waiting limit" } else { "ClickHouse native pool timeout" },
+                code: if ev.tag == http::NO_ROOM { 503 } else { 504 },
+            }, ..
+        };
+    }
+    if ev.kind == http::CLOSED {
+        ticket.pending = false;
+        return ClickHouseNativePoolResponse {
+            error: http::Error { call: "ClickHouse native pool client closed", code: 499 }, ..
+        };
+    }
+    return ClickHouseNativePoolResponse { .. };
+}

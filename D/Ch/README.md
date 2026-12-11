@@ -12,6 +12,34 @@ replacing it. The compatibility helper `Ch.Connect1` retains its existing
 defaults of 5 idle connections, 10 open connections, and a one-hour lifetime,
 and still pings before returning.
 
+## Goose lane pools
+
+The Goose HTTP and native protocol pools use `goose-http` lane threads so
+blocking ClickHouse socket work does not stall an HTTP event loop. Open each
+pool before `http::run`, size its lane count and bounded queue for the service,
+and stop it after the server loop exits. Each lane owns and reuses its own
+connection. A failed request is reported without replaying the SQL; the worker
+drops that connection and reconnects for later work, since a failed write may
+already have reached ClickHouse.
+
+`ClickHouseHTTPPoolOpen` supports asynchronous route handlers through
+`ClickHouseHTTPPoolQuery`: call it for the initial `REQUEST` and again for the
+same request state on `WAKE`, `TIMEOUT`, or `CLOSED`. Consume a completed
+response body while handling `WAKE`. The query limit is 8 KiB and the response
+limit is 1 MiB. Configure the server worker's `mail_size` to at least
+`ClickHouseHTTPPoolMaxReplyBytes`, and enable `mail_slots` and `max_waiting`.
+`ClickHouseHTTPPoolResponseError` maps non-2xx HTTP responses and ClickHouse
+SQL exceptions returned with HTTP 200 to `http::Error`.
+
+`ClickHouseNativePoolOpen` similarly creates a bounded set of native protocol
+connections. `ClickHouseNativePoolExec` is the asynchronous event-loop helper
+for statements that return no rows; `ClickHouseNativePoolSend` is available
+when the caller manages mailbox replies directly. The pool supports the
+existing native TLS and compression modes. Result-bearing queries continue to
+use the existing typed `ClickHouseNativeQuery` API; the execution pool does not
+flatten or change those results. Both pools cap query text at 8 KiB and expose
+connection count and queue capacity as caller-selected settings.
+
 ## Goose schema SQL builders
 
 `Ch::ClickHouseCreateTableSQL`, `Ch::ClickHouseUpsertTableSQL`, and
@@ -162,8 +190,8 @@ columns, 10 million cells, and a 16 MiB serialized block.
 
 Other map value types, TLS protocol support beyond verified TLS 1.3, and
 reflection-backed ORM behavior have not been ported yet. Goose worker threads
-have isolated memory and no locks or atomics, so native and HTTP clients must be
-worker-owned; shared connection pooling requires runtime or driver support.
+have isolated memory and no locks or atomics; use the lane pools above when
+multiple concurrent HTTP requests need worker-owned ClickHouse sessions.
 Native LZ4/LZ4HC response block decompression is available through
 `ClickHouseNativeConnectLZ4` and `ClickHouseNativeConnectTLSLZ4`; ZSTD
 compression and decompression are available through the ZSTD connection
