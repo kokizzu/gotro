@@ -76,7 +76,7 @@ func (sess DummySession) GetVal(key string) any {
 		return nil
 	}
 	if rec, ok := val.(DummyRecord); ok {
-		if rec.ExpiredAt < 1 {
+		if rec.ExpiredAt > 0 && rec.ExpiredAt <= T.Epoch() {
 			return nil
 		}
 		return rec.Value
@@ -104,10 +104,15 @@ func (sess DummySession) GetMSX(key string) M.SX {
 }
 
 func (sess DummySession) Inc(key string) int64 {
-	val := sess.GetInt(key) + 1
-	// TODO: Protect from concurrent access
-	sess.SetInt(key, val)
-	return val
+	var next int64
+	sess.Pool.Update(key, func(old any) any {
+		if rec, ok := old.(DummyRecord); ok && (rec.ExpiredAt <= 0 || rec.ExpiredAt > T.Epoch()) {
+			next = X.ToI(rec.Value)
+		}
+		next++
+		return DummyRecord{Value: next}
+	})
+	return next
 }
 
 func (sess DummySession) SetStr(key, val string) {
