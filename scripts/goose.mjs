@@ -4053,13 +4053,13 @@ if (operation === 'version') {
   else invoke(['run', file]);
 } else if (operation === 'benchmark-z') {
   invoke(['run', 'Z/ZTemplate_benchmark.goose']);
-} else if (operation === 'benchmark-any-enum') {
+} else if (operation === 'benchmark-any') {
   const file = 'X/Any_benchmark.goose';
   for (let repetition = 1; repetition <= 3; repetition += 1) {
     console.log(`=== Goose JIT repetition ${repetition}/3 ===`);
     invoke(['run', file]);
   }
-  const { executable, directory } = buildGooseProgram(file, 'gotro-any-enum-bench-');
+  const { executable, directory } = buildGooseProgram(file, 'gotro-any-bench-');
   try {
     for (let repetition = 1; repetition <= 3; repetition += 1) {
       console.log(`=== Goose compiled repetition ${repetition}/3 ===`);
@@ -4111,5 +4111,5 @@ if (operation === 'version') {
 } else if (operation === 'test-redis-cluster') {
   await runRedisClusterIntegration();
 } else {
-  throw new Error('Usage: make goose-version | goose-fetch | goose-check | goose-test | goose-test-integration | goose-test-w2-http | goose-test-clickhouse-http-pool | goose-test-postgres-integration | goose-test-postgres-pool | goose-test-redis-cluster | goose-format | goose-format-file | goose-format-check | benchmark-z-template | benchmark-goose-any-enum');
+  throw new Error('Usage: make goose-version | goose-fetch | goose-check | goose-test | goose-test-integration | goose-test-w2-http | goose-test-clickhouse-http-pool | goose-test-postgres-integration | goose-test-postgres-pool | goose-test-redis-cluster | goose-format | goose-format-file | goose-format-check | benchmark-z-template | benchmark-goose-any');
 }
