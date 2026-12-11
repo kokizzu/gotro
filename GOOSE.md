@@ -450,18 +450,23 @@ binary decoding. This repository has no Goose Ion or AWS Session/signing
 client, so a port would require implementing those protocol pieces for a
 service whose full AWS shutdown date was July 31, 2025
 ([AWS service shutdown list](https://docs.aws.amazon.com/general/latest/gr/full_shutdown_services.html)).
-Other known ClickHouse gaps include arrays deeper than 64 dimensions, tuple
-fields containing `Array(Tuple(...))` or Maps with non-scalar values, and
-pooling. Scalar native
+Other known ClickHouse gaps include arrays deeper than 64 dimensions and tuple
+fields containing `Array(Tuple(...))` or Maps with non-scalar values. Scalar native
 `DateTime`/`DateTime64` text accessors and nested JSON readers load IANA timezone
 data and apply daylight-saving rules, using the server Hello timezone when the
 type is unqualified. The UTC-specific accessors remain strict, and raw epoch
 values remain available through the integer accessors.
 Go's Tarantool migration helpers do not automatically reconcile changed or
 removed index definitions; Goose provides opt-in `TarantoolReconcileIndexes`
-with schema-safety checks. Remaining gaps include schema migration helpers for
-the remaining adapters; PostgreSQL pooling (its TLS transport is TLS 1.3
-only);
+with schema-safety checks. Existing Go schema-helper APIs for PostgreSQL base
+tables, trigger/function setup, table renames and sequence repair, ClickHouse
+tables/materialized views, Meilisearch indexes, and Tarantool tables/indexes
+already have Goose counterparts. The other adapters expose generic SQL or REST
+operations rather than a portable Go schema-migration contract, so
+application-specific schema changes remain caller-owned. Goose has no shared
+PostgreSQL or ClickHouse pool: worker threads have isolated memory and no locks
+or atomics, so use worker-owned clients; shared pools require runtime or driver
+support. Remaining gaps include TLS 1.3-only PostgreSQL transport;
 Tarantool's automatic Go interface-value conversion for non-JSON custom values
 and concurrent request handling; migrations; reflection-based ORM and struct
 conversion; automatic Go reflection from `any` to JSON maps/slices;

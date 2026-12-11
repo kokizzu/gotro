@@ -160,8 +160,10 @@ also accepts the same settings and parameters as native queries. All columns
 must have the same row count; a batch is limited to 1 million rows, 100,000
 columns, 10 million cells, and a 16 MiB serialized block.
 
-Other map value types, TLS modes beyond verified TLS 1.3, connection pooling and
-reflection-backed ORM behavior have not been ported yet.
+Other map value types, TLS protocol support beyond verified TLS 1.3, and
+reflection-backed ORM behavior have not been ported yet. Goose worker threads
+have isolated memory and no locks or atomics, so native and HTTP clients must be
+worker-owned; shared connection pooling requires runtime or driver support.
 Native LZ4/LZ4HC response block decompression is available through
 `ClickHouseNativeConnectLZ4` and `ClickHouseNativeConnectTLSLZ4`; ZSTD
 compression and decompression are available through the ZSTD connection
