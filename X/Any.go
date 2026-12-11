@@ -683,51 +683,51 @@ func ToBool(any any) bool {
 		return v != 0
 	case *int:
 		if v != nil {
-			return *v == 0
+			return *v != 0
 		}
 	case *uint:
 		if v != nil {
-			return *v == 0
+			return *v != 0
 		}
 	case *int8:
 		if v != nil {
-			return *v == 0
+			return *v != 0
 		}
 	case *int16:
 		if v != nil {
-			return *v == 0
+			return *v != 0
 		}
 	case *int32:
 		if v != nil {
-			return *v == 0
+			return *v != 0
 		}
 	case *int64:
 		if v != nil {
-			return *v == 0
+			return *v != 0
 		}
 	case *uint8:
 		if v != nil {
-			return *v == 0
+			return *v != 0
 		}
 	case *uint16:
 		if v != nil {
-			return *v == 0
+			return *v != 0
 		}
 	case *uint32:
 		if v != nil {
-			return *v == 0
+			return *v != 0
 		}
 	case *uint64:
 		if v != nil {
-			return *v == 0
+			return *v != 0
 		}
 	case *float32:
 		if v != nil {
-			return *v == 0
+			return *v != 0
 		}
 	case *float64:
 		if v != nil {
-			return *v == 0
+			return *v != 0
 		}
 	case fmt.Stringer:
 		val := v.String()

@@ -296,10 +296,10 @@ func TestStringTimeBoolConvertersMoreBranches(t *testing.T) {
 		t.Fatalf("ToTime(default) should return zero time, got %v", got)
 	}
 
-	// pointer branches currently use `== 0` semantics.
+	// Pointer values follow the same truthiness as scalar numeric values.
 	pi := 0
 	pi2 := 2
-	if !ToBool(&pi) || ToBool(&pi2) {
+	if ToBool(&pi) || !ToBool(&pi2) {
 		t.Fatalf("ToBool pointer-int branch mismatch")
 	}
 	if ToBool(boolStr(`false`)) || !ToBool(boolStr(`yes`)) {
@@ -388,12 +388,21 @@ func TestToBoolPointerAndNilBranches(t *testing.T) {
 	f32, f32z := float32(1), float32(0)
 	f64, f64z := float64(1), float64(0)
 
-	// pointer branches intentionally use `== 0` semantics in current implementation.
-	if ToBool(&i) || !ToBool(&iz) || ToBool(&u) || !ToBool(&uz) || ToBool(&i8) || !ToBool(&i8z) ||
-		ToBool(&i16) || !ToBool(&i16z) || ToBool(&i32) || !ToBool(&i32z) || ToBool(&i64) || !ToBool(&i64z) ||
-		ToBool(&u8) || !ToBool(&u8z) || ToBool(&u16) || !ToBool(&u16z) || ToBool(&u32) || !ToBool(&u32z) ||
-		ToBool(&u64) || !ToBool(&u64z) || ToBool(&f32) || !ToBool(&f32z) || ToBool(&f64) || !ToBool(&f64z) {
+	if !ToBool(&i) || ToBool(&iz) || !ToBool(&u) || ToBool(&uz) || !ToBool(&i8) || ToBool(&i8z) ||
+		!ToBool(&i16) || ToBool(&i16z) || !ToBool(&i32) || ToBool(&i32z) || !ToBool(&i64) || ToBool(&i64z) ||
+		!ToBool(&u8) || ToBool(&u8z) || !ToBool(&u16) || ToBool(&u16z) || !ToBool(&u32) || ToBool(&u32z) ||
+		!ToBool(&u64) || ToBool(&u64z) || !ToBool(&f32) || ToBool(&f32z) || !ToBool(&f64) || ToBool(&f64z) {
 		t.Fatalf("ToBool pointer numeric branches mismatch")
+	}
+
+	nilPointers := []any{
+		(*int)(nil), (*uint)(nil), (*int8)(nil), (*int16)(nil), (*int32)(nil), (*int64)(nil),
+		(*uint8)(nil), (*uint16)(nil), (*uint32)(nil), (*uint64)(nil), (*float32)(nil), (*float64)(nil),
+	}
+	for _, value := range nilPointers {
+		if ToBool(value) {
+			t.Fatalf("ToBool(%T(nil)) should be false", value)
+		}
 	}
 }
 
