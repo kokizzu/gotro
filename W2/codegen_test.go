@@ -472,6 +472,7 @@ type LoginStat struct {
 	}
 	GenerateFiberAndCli(cfg)
 	GenerateApiDocs(cfg)
+	GenerateApiClient(cfg)
 
 	webRoutesPath := filepath.Join(tmp, "main_restApi_routes.GEN.go")
 	webGraphqlPath := filepath.Join(tmp, "main_restApi_graphql.GEN.go")
@@ -513,6 +514,24 @@ type LoginStat struct {
 		!strings.Contains(apiDocsStr, `"external"`) ||
 		!strings.Contains(apiDocsStr, `[400, "bad"]`) {
 		t.Fatalf("api docs content mismatch:\n%s", apiDocsStr)
+	}
+
+	apiClientPath := filepath.Join(tmp, "svelte", "api-client.js")
+	apiClient, err := os.ReadFile(apiClientPath)
+	if err != nil {
+		t.Fatalf("read generated API client failed: %v", err)
+	}
+	apiClientStr := string(apiClient)
+	for _, want := range []string{
+		`export const API_ROUTES = Object.freeze({`,
+		`"Login": "/login/:userId/:encodedId"`,
+		`"Echo": "/echo/:userId-:slug"`,
+		`export function createApiClient`,
+		`credentials: "same-origin"`,
+	} {
+		if !strings.Contains(apiClientStr, want) {
+			t.Fatalf("generated API client missing %q:\n%s", want, apiClientStr)
+		}
 	}
 
 	webGraphql, err := os.ReadFile(webGraphqlPath)

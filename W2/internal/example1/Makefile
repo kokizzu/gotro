@@ -13,6 +13,9 @@ webclient:
 	cd svelte && npm install && npm run dev # http://localhost:5500
 	# https://github.com/kokizz/svelte-mpa
 
+webclient-build:
+	cd svelte && npm run build
+
 reverseproxy:
 	caddy fmt -overwrite Caddyfile
 	caddy run -config Caddyfile
@@ -57,6 +60,8 @@ setup-webserver-mac:
 	#grep -qxF '127.0.0.1 localapi.candlestick.com' /etc/hosts || echo '127.0.0.1 localapi.candlestick.com' | sudo tee -a /etc/hosts
 	# https://medium.com/@devahmedshendy/traditional-setup-run-local-development-over-https-using-caddy-964884e75232
 
+.PHONY: webclient-build gen-route gen-apidoc gen-apiclient
+
 ###############
 ### generators
 
@@ -65,9 +70,13 @@ gen-route:
 	cd domain ; go test -bench=Benchmark_Generate_WebApiRoutes_CliArgs 0_generator_test.go
 	cd domain ; cat *.go | grep '//go:generate ' | cut -d ' ' -f 2- | sh -x
 	cd domain ; go test -bench=Benchmark_Generate_SvelteApiDocs 0_generator_test.go
+	cd domain ; go test -bench=Benchmark_Generate_SvelteApiClient 0_generator_test.go
 
 gen-apidoc:
 	cd domain ; go test -bench=Benchmark_Generate_SvelteApiDocs 0_generator_test.go
+
+gen-apiclient:
+	cd domain ; go test -bench=Benchmark_Generate_SvelteApiClient 0_generator_test.go
  
 gen-orm:
 	./gen-orm.sh

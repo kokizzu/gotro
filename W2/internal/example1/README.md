@@ -9,7 +9,7 @@ How to use this template?
 
 How to develop?
 - modify or create new `model/m*/*_tables.go`, then run `make gen-orm` (will generate ORM), you may only add column/field at the end of model.
-- create a new `*_In`, `*_Out`, `*_Url`, and the business logic methods inside `domain`, then run `make gen-route` (will generate routes and API docs).
+- create a new `*_In`, `*_Out`, `*_Url`, and the business logic methods inside `domain`, then run `make gen-route` (generates routes, API docs, and the Svelte JavaScript REST client).
 - create an integration/unit test to make sure that your code is correct
 ![image](https://user-images.githubusercontent.com/1061610/131266911-281090aa-f062-43eb-80cf-9ba561e019d2.png)
 

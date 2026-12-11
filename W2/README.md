@@ -8,7 +8,7 @@ This framework aims to reduce common task that happened during backend API devel
 3. generate API documentation and API clients for different programming languages
 4. testable business logic (by untangling `domain/` and decorator/adapter/presentation)
 
-This codegen currently tied to Tarantool (for OLTP use cases), Clickhouse (for OLAP use cases), and Fiber (for web routes) and only tested for generating json using REST/GraphQL transport and plain JS API docs. But you can always create a new codegen for other databases or other web frameworks or other API clients.
+This codegen currently tied to Tarantool (for OLTP use cases), Clickhouse (for OLAP use cases), and Fiber (for web routes), and is tested for JSON REST/GraphQL transport, JavaScript REST clients, and API docs. You can create another generator for other databases, web frameworks, or API clients.
 
 ## FAQ
 
@@ -37,6 +37,25 @@ How to scale out or load balance?
 you can use strategies in this [blog](//kokizzu.blogspot.com/2022/04/automatic-load-balancer.html)
 
 ## Usage
+
+### Generated JavaScript REST client
+
+Call `GenerateApiClient` from the domain directory to create
+`../svelte/api-client.js`. The generated module exports `API_ROUTES`, a ready
+to use `api` client, and `createApiClient` for custom base URLs, headers, or a
+test `fetch` implementation. Each method accepts an input object, sends it as
+JSON with a same-origin POST, and returns parsed JSON (or text). Route
+parameters are URL-encoded from matching input fields. HTTP failures throw an
+error with `status`, `data`, and `response` properties.
+
+```go
+W2.GenerateApiClient(&W2.GeneratorConfig{ProjectName: PROJECT_NAME})
+```
+
+The `W2/internal/example1/svelte/_components/button.svelte` component shows
+the generated `api.Health()` client in use. Run `make gen-apiclient` from
+`W2/internal/example1` to regenerate it, and `make test-w2-js-client` from the
+repository root to exercise request construction and error handling.
 
 ### Exporting Go route metadata for Goose
 
@@ -415,6 +434,13 @@ func Benchmark_Generate_SvelteApiDocs(b *testing.B) {
 	b.SkipNow()
 }
 
+func Benchmark_Generate_SvelteApiClient(b *testing.B) {
+	W2.GenerateApiClient(&WW.GeneratorConfig{
+		ProjectName: PROJECT_NAME,
+	})
+	b.SkipNow()
+}
+
 ```
 
 2. create a makefile to do the codegen
@@ -425,6 +451,7 @@ gen-route:
 	cd domain ; go test -bench=Benchmark_Generate_WebApiRoutes_CliArgs 0_generator_test.go
 	cd domain ; cat *.go | grep '//go:generate ' | cut -d ' ' -f 2- | sh -x
 	cd domain ; go test -bench=Benchmark_Generate_SvelteApiDocs 0_generator_test.go
+	cd domain ; go test -bench=Benchmark_Generate_SvelteApiClient 0_generator_test.go
 
 ```
 
@@ -435,7 +462,8 @@ this would create few generated file:
 ```
 main_cli_args.GEN.go --> cli arguments handler
 main_restApi_routes.GEN.go --> used to generating fiber route handlers
-svelte/src/pages/api.js --> used for generating API client
+svelte/src/pages/api.js --> generated API docs
+svelte/api-client.js --> generated JavaScript REST client
 ```
 
 ## Example Generated API Docs

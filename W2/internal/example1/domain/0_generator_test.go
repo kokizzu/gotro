@@ -23,3 +23,10 @@ func Benchmark_Generate_SvelteApiDocs(b *testing.B) {
 	})
 	b.SkipNow()
 }
+
+func Benchmark_Generate_SvelteApiClient(b *testing.B) {
+	W2.GenerateApiClient(&W2.GeneratorConfig{
+		ProjectName: conf.PROJECT_NAME,
+	})
+	b.SkipNow()
+}
