@@ -3432,6 +3432,252 @@ async function runPostgresIntegration() {
   }
 }
 
+async function runPostgresPoolIntegration() {
+  const sockets = new Set();
+  const counts = { startup: 0, parse: 0, bind: 0, describe: 0, execute: 0, sync: 0, terminate: 0 };
+  let serverError = null;
+  let child = null;
+  let childOutput = '';
+  let closeChild = null;
+  const message = (kind, body = Buffer.alloc(0)) => {
+    const header = Buffer.alloc(5);
+    header[0] = kind.charCodeAt(0);
+    header.writeInt32BE(body.length + 4, 1);
+    return Buffer.concat([header, body]);
+  };
+  const authAndReady = Buffer.concat([message('R', Buffer.alloc(4)), message('Z', Buffer.from('I'))]);
+  const rowDescription = (() => {
+    const name = Buffer.from('answer\0');
+    const body = Buffer.alloc(2 + name.length + 18);
+    let offset = 0;
+    body.writeInt16BE(1, offset); offset += 2;
+    name.copy(body, offset); offset += name.length;
+    body.writeUInt32BE(0, offset); offset += 4;
+    body.writeInt16BE(0, offset); offset += 2;
+    body.writeUInt32BE(20, offset); offset += 4;
+    body.writeInt16BE(8, offset); offset += 2;
+    body.writeInt32BE(-1, offset); offset += 4;
+    body.writeInt16BE(0, offset);
+    return message('T', body);
+  })();
+  const dataRow = (() => {
+    const value = Buffer.from('42');
+    const body = Buffer.alloc(2 + 4 + value.length);
+    body.writeInt16BE(1, 0);
+    body.writeInt32BE(value.length, 2);
+    value.copy(body, 6);
+    return message('D', body);
+  })();
+  const commandComplete = message('C', Buffer.from('SELECT 1\0'));
+  const parsedQuery = (body) => {
+    const nameEnd = body.indexOf(0);
+    const queryEnd = body.indexOf(0, nameEnd + 1);
+    return nameEnd >= 0 && queryEnd > nameEnd
+      ? body.subarray(nameEnd + 1, queryEnd).toString('utf8')
+      : '';
+  };
+  const hasExpectedBind = (body) => {
+    const portalEnd = body.indexOf(0);
+    const statementEnd = body.indexOf(0, portalEnd + 1);
+    if (portalEnd < 0 || statementEnd < 0) return false;
+    let offset = statementEnd + 1;
+    if (body.length < offset + 2) return false;
+    const formatCount = body.readInt16BE(offset); offset += 2 + 2 * formatCount;
+    if (body.length < offset + 2) return false;
+    const parameterCount = body.readInt16BE(offset); offset += 2;
+    if (parameterCount !== 1 || body.length < offset + 4) return false;
+    const length = body.readInt32BE(offset); offset += 4;
+    return length === 2 && body.length >= offset + length
+      && body.subarray(offset, offset + length).toString('utf8') === '42';
+  };
+  const server = net.createServer((socket) => {
+    sockets.add(socket);
+    socket.once('close', () => sockets.delete(socket));
+    let pending = Buffer.alloc(0);
+    let started = false;
+    let executed = 0;
+    socket.on('data', (chunk) => {
+      pending = Buffer.concat([pending, chunk]);
+      if (!started) {
+        while (pending.length >= 8) {
+          const length = pending.readInt32BE(0);
+          if (length < 8 || length > 1048576) {
+            serverError ??= new Error('PostgreSQL pool peer received an invalid startup packet');
+            socket.destroy();
+            return;
+          }
+          if (pending.length < length) return;
+          const code = pending.readInt32BE(4);
+          if (code === 80877103) {
+            pending = pending.subarray(length);
+            socket.write(Buffer.from('N'));
+            continue;
+          }
+          pending = pending.subarray(length);
+          started = true;
+          counts.startup++;
+          socket.write(authAndReady);
+          break;
+        }
+      }
+      const replies = [];
+      while (started && pending.length >= 5) {
+        const length = pending.readInt32BE(1);
+        if (length < 4 || length > 1048576) {
+          serverError ??= new Error('PostgreSQL pool peer received an invalid frontend message');
+          socket.destroy();
+          return;
+        }
+        if (pending.length < length + 1) break;
+        const kind = String.fromCharCode(pending[0]);
+        const body = pending.subarray(5, length + 1);
+        pending = pending.subarray(length + 1);
+        if (kind === 'P') {
+          counts.parse++;
+          if (parsedQuery(body) !== 'SELECT $1::bigint') {
+            serverError ??= new Error('PostgreSQL pool peer received an unexpected prepared query');
+            socket.destroy();
+            return;
+          }
+          replies.push(message('1'));
+        } else if (kind === 'B') {
+          counts.bind++;
+          if (!hasExpectedBind(body)) {
+            serverError ??= new Error('PostgreSQL pool peer received an unexpected bind parameter');
+            socket.destroy();
+            return;
+          }
+          replies.push(message('2'));
+        }
+        else if (kind === 'D') { counts.describe++; replies.push(rowDescription); }
+        else if (kind === 'E') {
+          counts.execute++;
+          executed++;
+          replies.push(dataRow, commandComplete);
+        } else if (kind === 'S') {
+          counts.sync++;
+          replies.push(message('Z', Buffer.from('I')));
+          if (executed === 2) setTimeout(() => socket.destroy(), 25);
+        } else if (kind === 'C') replies.push(message('3'));
+        else if (kind === 'H') continue;
+        else if (kind === 'X') {
+          counts.terminate++;
+          socket.end();
+          return;
+        } else {
+          serverError ??= new Error(`PostgreSQL pool peer received unexpected frontend message ${kind}`);
+          socket.destroy();
+          return;
+        }
+      }
+      if (replies.length > 0) socket.write(Buffer.concat(replies));
+    });
+  });
+  const probe = net.createServer();
+  let directory = null;
+  try {
+    await new Promise((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(0, '127.0.0.1', resolve);
+    });
+    const dbPort = server.address().port;
+    await new Promise((resolve, reject) => {
+      probe.once('error', reject);
+      probe.listen(0, '127.0.0.1', resolve);
+    });
+    const httpPort = probe.address().port;
+    await new Promise((resolve, reject) => probe.close((error) => error ? reject(error) : resolve()));
+
+    const { executable, directory: buildDirectory } = buildGooseProgram(
+      'D/Pg/PostgreSQL_pool_server.integration.goose', 'gotro-pg-pool-');
+    directory = buildDirectory;
+    console.log('Goose integration run: D/Pg/PostgreSQL_pool_server.integration.goose');
+    child = spawn(executable, [], {
+      cwd: root,
+      env: {
+        ...process.env,
+        GOTRO_PG_POOL_URL: `postgres://gotro@127.0.0.1:${dbPort}/gotro?sslmode=disable`,
+        GOTRO_PG_POOL_HTTP_PORT: String(httpPort),
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    child.stdout.setEncoding('utf8');
+    child.stderr.setEncoding('utf8');
+    child.stdout.on('data', (chunk) => { childOutput = (childOutput + chunk).slice(-2048); });
+    child.stderr.on('data', (chunk) => { childOutput = (childOutput + chunk).slice(-2048); });
+    closeChild = new Promise((resolve) => child.once('close', (code, signal) => resolve({ code, signal })));
+
+    const requestPath = (requestPath) => new Promise((resolve, reject) => {
+      const request = httpServer.get({ hostname: '127.0.0.1', port: httpPort, path: requestPath, timeout: 2000 }, (response) => {
+        const chunks = [];
+        response.on('data', (chunk) => chunks.push(chunk));
+        response.once('end', () => resolve({
+          status: response.statusCode,
+          body: Buffer.concat(chunks).toString('utf8'),
+        }));
+      });
+      request.once('timeout', () => request.destroy(new Error('PostgreSQL pool HTTP request timed out')));
+      request.once('error', reject);
+      request.end();
+    });
+    const deadline = Date.now() + 10000;
+    let health = null;
+    let lastError = null;
+    while (Date.now() < deadline) {
+      if (child.exitCode !== null || child.signalCode !== null) {
+        throw new Error(`PostgreSQL pool HTTP server exited before accepting requests: ${childOutput}`);
+      }
+      try {
+        health = await requestPath('/health');
+        break;
+      } catch (error) {
+        lastError = error;
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+    }
+    if (health === null || health.status !== 200 || health.body !== 'ready') {
+      throw new Error(`PostgreSQL pool HTTP server did not become ready: ${lastError}; ${JSON.stringify(health)}; ${childOutput}`);
+    }
+
+    const concurrent = await Promise.all([requestPath('/db'), requestPath('/db')]);
+    if (concurrent.some((response) => response.status !== 200 || response.body !== '42')) {
+      throw new Error(`PostgreSQL pool did not answer concurrent queries: ${JSON.stringify(concurrent)}; ${childOutput}`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    const reconnected = await requestPath('/db');
+    if (reconnected.status !== 200 || reconnected.body !== '42') {
+      throw new Error(`PostgreSQL pool did not reconnect after the peer closed an idle connection: ${JSON.stringify(reconnected)}; ${childOutput}`);
+    }
+
+    child.kill('SIGTERM');
+    const result = await Promise.race([
+      closeChild,
+      new Promise((resolve) => setTimeout(() => resolve(null), 5000)),
+    ]);
+    if (result === null) {
+      child.kill('SIGKILL');
+      throw new Error(`PostgreSQL pool HTTP server did not stop cleanly: ${childOutput}`);
+    }
+    if (result.code !== 0 || counts.startup !== 2 || counts.execute !== 3 || counts.sync !== 3
+        || counts.terminate < 1 || serverError !== null) {
+      throw new Error(`PostgreSQL pool lifecycle/reconnect checks failed: result=${JSON.stringify(result)}, counts=${JSON.stringify(counts)}, peerError=${serverError?.message ?? 'none'}, output=${childOutput}`);
+    }
+    console.log('Gotro Goose PostgreSQL pool queue, reuse, reconnect, and shutdown checks: ok');
+  } finally {
+    if (child && child.exitCode === null && child.signalCode === null) {
+      child.kill('SIGTERM');
+      const result = await Promise.race([
+        closeChild,
+        new Promise((resolve) => setTimeout(() => resolve(null), 3000)),
+      ]);
+      if (result === null) child.kill('SIGKILL');
+    }
+    for (const socket of sockets) socket.destroy();
+    await new Promise((resolve) => server.close(resolve));
+    if (directory !== null) rmSync(directory, { recursive: true, force: true });
+  }
+}
+
 async function runElasticsearchIntegration() {
   const expectedQuery = '{"query":{"match":{"title":"goose"}}}';
   const expected = [
@@ -3604,6 +3850,8 @@ if (operation === 'version') {
   if ((process.exitCode ?? 0) !== 0) process.exit(process.exitCode);
   await runPostgresIntegration();
   if ((process.exitCode ?? 0) !== 0) process.exit(process.exitCode);
+  await runPostgresPoolIntegration();
+  if ((process.exitCode ?? 0) !== 0) process.exit(process.exitCode);
   await runElasticsearchIntegration();
   if ((process.exitCode ?? 0) !== 0) process.exit(process.exitCode);
   await runW2HttpServerIntegration();
@@ -3611,8 +3859,10 @@ if (operation === 'version') {
   runGooseCryptoInteroperability();
 } else if (operation === 'test-postgres-integration') {
   await runPostgresIntegration();
+} else if (operation === 'test-postgres-pool') {
+  await runPostgresPoolIntegration();
 } else if (operation === 'test-redis-cluster') {
   await runRedisClusterIntegration();
 } else {
-  throw new Error('Usage: make goose-version | goose-fetch | goose-check | goose-test | goose-test-integration | goose-test-w2-http | goose-test-postgres-integration | goose-test-redis-cluster | goose-format | goose-format-check | benchmark-z-template');
+  throw new Error('Usage: make goose-version | goose-fetch | goose-check | goose-test | goose-test-integration | goose-test-w2-http | goose-test-postgres-integration | goose-test-postgres-pool | goose-test-redis-cluster | goose-format | goose-format-check | benchmark-z-template');
 }
