@@ -74,12 +74,20 @@ data used by Go.
 #### Goose password and AES compatibility
 
 `SCrypto::EncryptAESMsgpack` and `SCrypto::DecryptAESMsgpack` use the same
-legacy AES-CTR, MessagePack, and base62 envelope as Go's `EncryptAES` and
-`DecryptAES`. The Goose encryptor takes an already-encoded MessagePack value;
-build it with the `MsgpAppend*` functions. Decryption returns the decoded
-MessagePack bytes and a success flag rather than populating a Go-style `any`
-destination. This legacy envelope is not authenticated, so it does not detect
-all ciphertext changes.
+legacy AES-CTR, MessagePack, and base62 envelope as Go's deprecated
+`EncryptAES` and `DecryptAES`. The Goose encryptor takes an already-encoded
+MessagePack value; build it with the `MsgpAppend*` functions. Decryption
+returns the decoded MessagePack bytes and a success flag rather than populating
+a Go-style `any` destination. This legacy envelope is not authenticated and
+does not detect ciphertext changes.
+
+For new Go data, use `EncryptAESGCM` and `DecryptAESGCM`. They use AES-256-GCM
+with a random nonce and an authenticated `gcm1:` version prefix. Supply a
+securely generated 32-byte key; these functions intentionally reject short,
+long, or empty keys and do not treat passwords as encryption keys. The old
+AES-CTR helpers remain available to read existing data, but should not be used
+to encrypt new secrets. The Goose helpers currently support only the legacy
+AES-CTR envelope.
 
 `HashPassword` matches Go's SHA-256 plus standard base64 output.
 `EncryptPassword` uses the same bcrypt default cost as Go. `CheckPassword`
