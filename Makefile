@@ -18,6 +18,7 @@ test-goose-struct-mapper:
 # Runtime contract tests for the generated W2 JavaScript REST client.
 test-w2-js-client:
 	node W2/internal/example1/svelte/api-client.test.mjs
+	cd W2/internal/example1/svelte && ./node_modules/.bin/tsc --noEmit --strict --target ES2022 --module ESNext --moduleResolution bundler --lib ES2022,DOM api-client.typecheck.ts
 
 # Start the generated Fiber routes with an isolated domain and exercise them over HTTP from Node.
 test-w2-example-api-client:

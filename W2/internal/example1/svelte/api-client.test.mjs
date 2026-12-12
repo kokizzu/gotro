@@ -1,32 +1,17 @@
 import assert from 'node:assert/strict';
 
 const requests = [];
+const jsonResponse = (body, { ok = true, status = 200 } = {}) => ({
+	ok,
+	status,
+	headers: { get: () => 'application/json; charset=utf-8' },
+	text: async () => body,
+});
 const responses = [
-	{
-		ok: true,
-		status: 200,
-		headers: { get: () => 'application/json; charset=utf-8' },
-		json: async () => ({ healthy: true }),
-	},
-	{
-		ok: true,
-		status: 200,
-		headers: { get: () => 'application/json' },
-		json: async () => ({ ok: true }),
-	},
-	{
-		ok: true,
-		status: 200,
-		headers: { get: () => 'application/json' },
-		json: async () => ({ optional: true }),
-	},
-	{
-		ok: false,
-		status: 400,
-		statusText: 'Bad Request',
-		headers: { get: () => 'application/json' },
-		json: async () => ({ message: 'invalid input' }),
-	},
+	jsonResponse('{"healthy":true}'),
+	jsonResponse('{"ok":true}'),
+	jsonResponse('{"optional":true}'),
+	jsonResponse('{"message":"invalid input"}', { ok: false, status: 400 }),
 ];
 
 globalThis.fetch = async (url, options) => {
@@ -87,6 +72,33 @@ await assert.rejects(client.Fail(), error => {
 	assert.deepEqual(error.data, { message: 'invalid input' });
 	return true;
 });
+
+const losslessClient = createApiClient({
+	routes: { Numbers: '/Numbers' },
+	fetchImpl: async () => jsonResponse(
+		'{"safe":9007199254740991,"large":9007199254740993,"negative":-9223372036854775808,"nested":[18446744073709551615],"decimal":1.25,"text":"18446744073709551615"}'
+	),
+});
+const numbers = await losslessClient.Numbers();
+assert.equal(numbers.safe, 9007199254740991);
+assert.equal(numbers.large, '9007199254740993');
+assert.equal(numbers.negative, '-9223372036854775808');
+assert.deepEqual(numbers.nested, ['18446744073709551615']);
+assert.equal(numbers.decimal, 1.25);
+assert.equal(numbers.text, '18446744073709551615');
+
+const bigintRequests = [];
+const bigintClient = createApiClient({
+	routes: { Write: '/Write' },
+	fetchImpl: async (url, options) => {
+		bigintRequests.push({ url, options });
+		return jsonResponse('{"ok":true}');
+	},
+});
+await bigintClient.Write({ positive: 18446744073709551615n, negative: -9223372036854775808n });
+assert.equal(bigintRequests[0].options.body, '{"positive":18446744073709551615,"negative":-9223372036854775808}');
+await assert.rejects(bigintClient.Write({ value: 9007199254740992 }), /unsafe integer Number.*use BigInt/i);
+assert.equal(bigintRequests.length, 1, 'unsafe numeric requests must fail before fetch');
 
 const abortController = new AbortController();
 const abortingClient = createApiClient({

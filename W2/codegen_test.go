@@ -329,7 +329,17 @@ const (
 	ErrConst = "invalid"
 )
 
+type RequestCommon struct {
+	RequestId uint64 ` + "`json:\"requestId,string\"`" + `
+	Internal string ` + "`json:\"-\"`" + `
+}
+
+type ResponseCommon struct {
+	StatusCode int ` + "`json:\"status\"`" + `
+}
+
 type Login_In struct {
+	RequestCommon
 	UserId uint64
 	Name string ` + "`json:\",string\"`" + `
 	Password string ` + "`json:\"password\" graphql:\"-\"`" + `
@@ -338,12 +348,14 @@ type Login_In struct {
 }
 
 type Login_Out struct {
+	ResponseCommon
 	SessionToken string
 	AccessToken string ` + "`json:\"accessToken\" graphql:\"-\"`" + `
 	Ok bool
 }
 
 type Echo_In struct {
+	RequestCommon
 	UserId uint64 ` + "`json:\"userId,string\"`" + `
 	Slug string ` + "`json:\"slug\"`" + `
 	Count int64 ` + "`json:\"count\"`" + `
@@ -376,7 +388,12 @@ type Echo_In struct {
 	FilterOptions rqAuth.FilterOptions ` + "`json:\"filterOptions\"`" + `
 }
 
-type Echo_Out struct { Ok bool }
+type Echo_Out struct {
+	ResponseCommon
+	Ok bool
+	Count int64 ` + "`json:\"count\"`" + `
+	User rqAuth.User ` + "`json:\"user\"`" + `
+}
 
 type Domain struct {}
 
@@ -530,9 +547,40 @@ type LoginStat struct {
 		`"Echo": "/echo/:userId-:slug"`,
 		`export function createApiClient`,
 		`credentials: "same-origin"`,
+		`parseLosslessJSON`,
+		`stringifyApiInput`,
 	} {
 		if !strings.Contains(apiClientStr, want) {
 			t.Fatalf("generated API client missing %q:\n%s", want, apiClientStr)
+		}
+	}
+
+	apiClientTypesPath := filepath.Join(tmp, "svelte", "api-client.d.ts")
+	apiClientTypes, err := os.ReadFile(apiClientTypesPath)
+	if err != nil {
+		t.Fatalf("read generated API client declarations failed: %v", err)
+	}
+	apiClientTypesStr := string(apiClientTypes)
+	for _, want := range []string{
+		`export interface ApiLoginInput`,
+		`userId: ApiIntegerInput;`,
+		`encodedId: string | number | bigint;`,
+		`requestId?: string;`,
+		`export interface ApiEchoInput`,
+		`userId: string;`,
+		`counts?: ApiIntegerInput[];`,
+		`profile?: ApiModel_rqAuth_UserInput;`,
+		`export interface ApiEchoOutput`,
+		`status: ApiInteger;`,
+		`count: ApiInteger;`,
+		`user: ApiModel_rqAuth_User;`,
+		`export interface ApiModel_rqAuth_UserInput`,
+		`age?: ApiIntegerInput;`,
+		`export interface ApiClient`,
+		`Login(input: ApiLoginInput, requestOptions?: ApiRequestOptions): Promise<ApiLoginOutput>;`,
+	} {
+		if !strings.Contains(apiClientTypesStr, want) {
+			t.Fatalf("generated API client declarations missing %q:\n%s", want, apiClientTypesStr)
 		}
 	}
 

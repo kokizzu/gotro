@@ -40,6 +40,38 @@ function mergeHeaders(...sources) {
 	return merged;
 }
 
+const maxSafeIntegerBigInt = BigInt(Number.MAX_SAFE_INTEGER);
+const minSafeIntegerBigInt = BigInt(Number.MIN_SAFE_INTEGER);
+const jsonNumberOrStringPattern = /"(?:\\.|[^"\\])*"|-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/g;
+const jsonIntegerPattern = /^-?(?:0|[1-9]\d*)$/;
+
+function parseLosslessJSON(text) {
+	const normalized = String(text).replace(jsonNumberOrStringPattern, token => {
+		if (token[0] === '"' || !jsonIntegerPattern.test(token)) return token;
+		const value = BigInt(token);
+		if (value > maxSafeIntegerBigInt || value < minSafeIntegerBigInt) return JSON.stringify(token);
+		return token;
+	});
+	return JSON.parse(normalized);
+}
+
+const bigIntTokenPrefix = "__W2_BIGINT__:";
+
+function stringifyApiInput(value) {
+	const serialized = JSON.stringify(value, (_key, item) => {
+		if (typeof item === "bigint") return bigIntTokenPrefix + item.toString();
+		if (typeof item === "string" && item.startsWith(bigIntTokenPrefix)) {
+			throw new TypeError("API input string uses a reserved BigInt serialization prefix");
+		}
+		if (typeof item === "number" && Number.isInteger(item) && !Number.isSafeInteger(item)) {
+			throw new TypeError("API input contains an unsafe integer Number; use BigInt for exact integer values");
+		}
+		return item;
+	});
+	if (serialized === undefined) return serialized;
+	return serialized.replace(/"__W2_BIGINT__:(-?\d+)"/g, "$1");
+}
+
 export function createApiClient({
 	baseUrl = "/api",
 	fetchImpl = globalThis.fetch,
@@ -68,10 +100,11 @@ export function createApiClient({
 					requestOptions.headers
 				),
 				signal: requestOptions.signal,
-				body: JSON.stringify(input),
+				body: stringifyApiInput(input),
 			});
 			const contentType = response.headers?.get?.("content-type") ?? "";
-			const data = contentType.toLowerCase().includes("json") ? await response.json() : await response.text();
+			const text = await response.text();
+			const data = contentType.toLowerCase().includes("json") ? parseLosslessJSON(text) : text;
 			if (!response.ok) {
 				const error = new Error(`API ${name} failed with HTTP ${response.status}`);
 				error.status = response.status;

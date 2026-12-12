@@ -41,14 +41,23 @@ you can use strategies in this [blog](//kokizzu.blogspot.com/2022/04/automatic-l
 ### Generated JavaScript REST client
 
 Call `GenerateApiClient` from the domain directory to create
-`../svelte/api-client.js`. The generated module exports `API_ROUTES`, a ready
-to use `api` client, and `createApiClient` for custom base URLs, default
-headers, or a test `fetch` implementation. Each method accepts an input object
-and an optional request options object, sends JSON with a same-origin POST,
-and returns parsed JSON (or text). Route parameters are URL-encoded from
-matching input fields. Per-call headers override client defaults, and an
-`AbortSignal` can cancel an individual request. HTTP failures throw an error
-with `status`, `data`, and `response` properties.
+`../svelte/api-client.js` and its `api-client.d.ts` TypeScript declarations.
+The declarations include route-specific input and output types, including
+nested model records. The generated module exports `API_ROUTES`, a ready to use
+`api` client, and `createApiClient` for custom base URLs, default headers, or a
+test `fetch` implementation. Each method accepts a typed input object and an
+optional request options object, sends JSON with a same-origin POST, and
+returns parsed JSON (or text). Route parameters are URL-encoded from matching
+input fields. Per-call headers override client defaults, and an `AbortSignal`
+can cancel an individual request. HTTP failures throw an error with `status`,
+`data`, and `response` properties.
+
+JSON integer tokens outside JavaScript's safe integer range are returned as
+decimal strings so their digits are not rounded. The declarations represent
+wide response integers as `ApiInteger` (`number | string`). For wide integer
+request fields, pass a `bigint` (`ApiIntegerInput`) so the client emits the
+exact JSON number token; unsafe integer `number` values are rejected before a
+request is sent. Fields tagged with Go's JSON `,string` option use strings.
 
 ```go
 W2.GenerateApiClient(&W2.GeneratorConfig{ProjectName: PROJECT_NAME})
@@ -67,7 +76,8 @@ const profile = await api.UserProfile({ userId }, {
 The `W2/internal/example1/svelte/_components/button.svelte` component shows
 the generated `api.Health()` client in use. Run `make gen-apiclient` from
 `W2/internal/example1` to regenerate it, and `make test-w2-js-client` from the
-repository root to exercise request construction and error handling.
+repository root to exercise request construction, lossless integer handling,
+and TypeScript declarations.
 
 ### Exporting Go route metadata for Goose
 

@@ -33,11 +33,12 @@ type GeneratorConfig struct {
 
 	ModelPath string // model directory
 
-	WebRoutesFile  string // fiber web route generated file
-	WebGraphqlFile string // fiber /graphql generated handler
-	CliArgsFile    string // cli args handler generated file
-	ApiDocsFile    string // apidocs generated file
-	ApiClientFile  string // generated JavaScript REST client
+	WebRoutesFile      string // fiber web route generated file
+	WebGraphqlFile     string // fiber /graphql generated handler
+	CliArgsFile        string // cli args handler generated file
+	ApiDocsFile        string // apidocs generated file
+	ApiClientFile      string // generated JavaScript REST client
+	ApiClientTypesFile string // generated TypeScript declarations for the REST client
 
 	GenGraphQl bool
 
@@ -85,11 +86,42 @@ func GenerateApiDocs(c *GeneratorConfig) {
 
 // GenerateApiClient writes the browser JavaScript client for the project's routes.
 func GenerateApiClient(c *GeneratorConfig) {
+	if c.ModelPath == `` {
+		c.ModelPath = `../model`
+	}
 	if c.ApiClientFile == `` {
 		c.ApiClientFile = `../svelte/api-client.js`
 	}
+	if c.ApiClientTypesFile == `` {
+		c.ApiClientTypesFile = strings.TrimSuffix(c.ApiClientFile, filepath.Ext(c.ApiClientFile)) + `.d.ts`
+	}
 	r := c.ParseRoutes(false)
+	r.models = parseApiClientModels(c.ModelPath)
 	r.WriteApiClient(c.ApiClientFile)
+	r.WriteApiClientTypes(c.ApiClientTypesFile)
+}
+
+func parseApiClientModels(modelPath string) *ModelArgs {
+	info, err := os.Stat(modelPath)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	L.PanicIf(err, `failed inspecting model directory`)
+	if !info.IsDir() {
+		return nil
+	}
+	models := &ModelArgs{}
+	err = filepath.Walk(modelPath, func(path string, info os.FileInfo, err error) error {
+		if err != nil {
+			return err
+		}
+		if S.EndsWith(path, `.go`) && !S.EndsWith(path, `_test.go`) {
+			models.ParseModel(path)
+		}
+		return nil
+	})
+	L.PanicIf(err, `failed parsing model types`)
+	return models
 }
 
 //go:generate go test -run=XXX -bench=Benchmark_Generate_WebApiRoutes_CliArgs
@@ -131,13 +163,15 @@ func (c *GeneratorConfig) ParseRoutes(parseModelAndCalls bool) *RoutesArgs {
 }
 
 type StructField struct {
-	Name       string
-	Type       string // scalar or collection element type
-	MapKeyType string // concrete key type for native Go map fields
-	Tags       string
-	Comment    string
-	IsArray    bool
-	IsMap      bool
+	Name                  string
+	Type                  string // scalar or collection element type
+	MapKeyType            string // concrete key type for native Go map fields
+	Tags                  string
+	Comment               string
+	IsArray               bool
+	IsMap                 bool
+	IsPointer             bool
+	ArrayElementIsPointer bool
 }
 
 func (f StructField) LowerName() string {
@@ -272,15 +306,19 @@ type RoutesArgs struct {
 	ThirdParties []string
 
 	// domain
-	methodsPkgMap        M.SS // method:package
-	packagesRefCount     M.SI
-	lastPackage          string
-	lastMethod           string
-	methodsPathMap       map[string]string
-	methodsUrlMap        map[string][]string       // method:urlSegments
-	methodsSegmentIdxMap map[string]map[string]int // method:urlSegment:idx
-	inputFieldsByMethod  map[string][]StructField
-	outputFieldsByMethod map[string][]StructField
+	methodsPkgMap          M.SS // method:package
+	packagesRefCount       M.SI
+	lastPackage            string
+	lastMethod             string
+	methodsPathMap         map[string]string
+	methodsUrlMap          map[string][]string       // method:urlSegments
+	methodsSegmentIdxMap   map[string]map[string]int // method:urlSegment:idx
+	inputFieldsByMethod    map[string][]StructField
+	outputFieldsByMethod   map[string][]StructField
+	inputEmbeddedByMethod  map[string][]string
+	outputEmbeddedByMethod map[string][]string
+	clientStructFields     map[string][]StructField
+	clientStructEmbeds     map[string][]string
 
 	// model
 	parseModel bool
@@ -361,6 +399,10 @@ func (r *RoutesArgs) ParseDomain(path string) {
 		r.methodsSegmentIdxMap = map[string]map[string]int{}
 		r.inputFieldsByMethod = map[string][]StructField{}
 		r.outputFieldsByMethod = map[string][]StructField{}
+		r.inputEmbeddedByMethod = map[string][]string{}
+		r.outputEmbeddedByMethod = map[string][]string{}
+		r.clientStructFields = map[string][]StructField{}
+		r.clientStructEmbeds = map[string][]string{}
 		if r.parseCalls {
 			r.funcSetErrorMap = map[string]*ErrMap{}
 			r.funcNewRqList = map[string]*CallList{}
@@ -487,39 +529,23 @@ func parseStructFields(res []StructField, specType ast.Expr) []StructField {
 				if field.Tag != nil {
 					sf.Tags = field.Tag.Value
 				}
-				if typ, ok := field.Type.(*ast.Ident); ok {
-					sf.Type = typ.String()
-				} else if expr, ok := field.Type.(*ast.StarExpr); ok {
-					if sel, ok := expr.X.(*ast.SelectorExpr); ok {
-						sf.Type = sel.X.(*ast.Ident).Name + `.` + sel.Sel.Name
-					} else {
-						L.Describe(expr)
-						// why we don't allow nested? because it would be more painful for FE guys to parse
-						panic(`unhandled type, type nested or not in model 1`)
-					}
+				if expr, ok := field.Type.(*ast.StarExpr); ok {
+					sf.IsPointer = true
+					sf.Type = astTypeString(expr.X)
 				} else if arr, ok := field.Type.(*ast.ArrayType); ok {
-					if expr, ok := arr.Elt.(*ast.StarExpr); ok {
-						if sel, ok := expr.X.(*ast.SelectorExpr); ok {
-							sf.Type = sel.X.(*ast.Ident).Name + `.` + sel.Sel.Name
-						} else {
-							L.Describe(arr)
-							panic(`unhandled type, type nested or not in model 2`)
-						}
-					} else if sel, ok := arr.Elt.(*ast.SelectorExpr); ok {
-						sf.Type = sel.X.(*ast.Ident).Name + `.` + sel.Sel.Name
-					} else if sel, ok := arr.Elt.(*ast.Ident); ok {
-						sf.Type = sel.Name
-					} else {
-						L.Describe(arr)
-						panic(`unhandled type, type nested or not in model 3`)
-					}
 					sf.IsArray = true
+					if expr, ok := arr.Elt.(*ast.StarExpr); ok {
+						sf.ArrayElementIsPointer = true
+						sf.Type = astTypeString(expr.X)
+					} else {
+						sf.Type = astTypeString(arr.Elt)
+					}
 				} else if mapType, ok := field.Type.(*ast.MapType); ok {
 					sf.IsMap = true
 					sf.MapKeyType = astTypeString(mapType.Key)
 					sf.Type = astTypeString(mapType.Value)
 				} else if sel, ok := field.Type.(*ast.SelectorExpr); ok {
-					sf.Type = sel.X.(*ast.Ident).Name + `.` + sel.Sel.Name
+					sf.Type = astTypeString(sel)
 					if sel.Sel.Name == `MapSlice` {
 						sf.IsMap = true
 					} else if sel.Sel.Name == `Time` {
@@ -530,14 +556,31 @@ func parseStructFields(res []StructField, specType ast.Expr) []StructField {
 					}
 					// ignore any other type
 				} else {
-					L.Describe(field)
-					panic(`unhandled type, type nested or not in model 4`)
+					sf.Type = astTypeString(field.Type)
 				}
 				res = append(res, sf)
 			} // else: RequestCommon
 		}
 	}
 	return res
+}
+
+func embeddedStructTypes(specType ast.Expr) []string {
+	stru, ok := specType.(*ast.StructType)
+	if !ok {
+		return nil
+	}
+	types := make([]string, 0, len(stru.Fields.List))
+	for _, field := range stru.Fields.List {
+		if len(field.Names) != 0 {
+			continue
+		}
+		typeName := strings.TrimPrefix(astTypeString(field.Type), `*`)
+		if typeName != `` {
+			types = append(types, typeName)
+		}
+	}
+	return types
 }
 
 func astTypeString(expr ast.Expr) string {
@@ -560,12 +603,17 @@ func (r *RoutesArgs) Visit(n ast.Node) ast.Visitor { // parse domain
 			if spec, ok := spec.(*ast.TypeSpec); ok {
 				val := spec.Name.Name
 				l := len(val)
+				if _, ok := spec.Type.(*ast.StructType); ok {
+					r.clientStructFields[val] = parseStructFields(nil, spec.Type)
+					r.clientStructEmbeds[val] = embeddedStructTypes(spec.Type)
+				}
 				if S.EndsWith(val, `_In`) {
 					methodName := val[:l-3]
 					r.lastMethod = methodName
 					r.methodsPkgMap[methodName] = r.lastPackage
 					r.packagesRefCount[r.lastPackage] += 1
 					r.inputFieldsByMethod[methodName] = parseStructFields(r.inputFieldsByMethod[methodName], spec.Type)
+					r.inputEmbeddedByMethod[methodName] = embeddedStructTypes(spec.Type)
 				}
 				if S.EndsWith(val, `_Out`) {
 					methodName := val[:l-4]
@@ -573,6 +621,7 @@ func (r *RoutesArgs) Visit(n ast.Node) ast.Visitor { // parse domain
 					r.methodsPkgMap[methodName] = r.lastPackage
 					r.packagesRefCount[r.lastPackage] += 1
 					r.outputFieldsByMethod[methodName] = parseStructFields(r.outputFieldsByMethod[methodName], spec.Type)
+					r.outputEmbeddedByMethod[methodName] = embeddedStructTypes(spec.Type)
 				}
 			}
 		}
@@ -1186,6 +1235,38 @@ function mergeHeaders(...sources) {
 	return merged;
 }
 
+const maxSafeIntegerBigInt = BigInt(Number.MAX_SAFE_INTEGER);
+const minSafeIntegerBigInt = BigInt(Number.MIN_SAFE_INTEGER);
+const jsonNumberOrStringPattern = /"(?:\\.|[^"\\])*"|-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/g;
+const jsonIntegerPattern = /^-?(?:0|[1-9]\d*)$/;
+
+function parseLosslessJSON(text) {
+	const normalized = String(text).replace(jsonNumberOrStringPattern, token => {
+		if (token[0] === '"' || !jsonIntegerPattern.test(token)) return token;
+		const value = BigInt(token);
+		if (value > maxSafeIntegerBigInt || value < minSafeIntegerBigInt) return JSON.stringify(token);
+		return token;
+	});
+	return JSON.parse(normalized);
+}
+
+const bigIntTokenPrefix = "__W2_BIGINT__:";
+
+function stringifyApiInput(value) {
+	const serialized = JSON.stringify(value, (_key, item) => {
+		if (typeof item === "bigint") return bigIntTokenPrefix + item.toString();
+		if (typeof item === "string" && item.startsWith(bigIntTokenPrefix)) {
+			throw new TypeError("API input string uses a reserved BigInt serialization prefix");
+		}
+		if (typeof item === "number" && Number.isInteger(item) && !Number.isSafeInteger(item)) {
+			throw new TypeError("API input contains an unsafe integer Number; use BigInt for exact integer values");
+		}
+		return item;
+	});
+	if (serialized === undefined) return serialized;
+	return serialized.replace(/"__W2_BIGINT__:(-?\d+)"/g, "$1");
+}
+
 export function createApiClient({
 	baseUrl = "/api",
 	fetchImpl = globalThis.fetch,
@@ -1214,10 +1295,11 @@ export function createApiClient({
 					requestOptions.headers
 				),
 				signal: requestOptions.signal,
-				body: JSON.stringify(input),
+				body: stringifyApiInput(input),
 			});
 			const contentType = response.headers?.get?.("content-type") ?? "";
-			const data = contentType.toLowerCase().includes("json") ? await response.json() : await response.text();
+			const text = await response.text();
+			const data = contentType.toLowerCase().includes("json") ? parseLosslessJSON(text) : text;
 			if (!response.ok) {
 				const error = new Error(` + "`API ${name} failed with HTTP ${response.status}`" + `);
 				error.status = response.status;
@@ -1236,6 +1318,444 @@ export const api = createApiClient();
 
 	err := os.WriteFile(path, buf.Bytes(), 0644)
 	L.PanicIf(err, `os.WriteFile failed: `+path)
+}
+
+type apiClientProperty struct {
+	name     string
+	typeName string
+	optional bool
+}
+
+func (r *RoutesArgs) WriteApiClientTypes(path string) {
+	methods := r.methodsPkgMap.SortedKeys()
+	inputs := map[string][]apiClientProperty{}
+	outputs := map[string][]apiClientProperty{}
+	neededTypes := map[string]bool{}
+	for _, method := range methods {
+		if method == "XXX" {
+			continue
+		}
+		inputs[method] = r.apiClientMethodProperties(method, true, neededTypes)
+		outputs[method] = r.apiClientMethodProperties(method, false, neededTypes)
+	}
+
+	processed := map[string]bool{}
+	for {
+		keys := make([]string, 0, len(neededTypes))
+		for key := range neededTypes {
+			if !processed[key] {
+				keys = append(keys, key)
+			}
+		}
+		if len(keys) == 0 {
+			break
+		}
+		sort.Strings(keys)
+		for _, key := range keys {
+			processed[key] = true
+			for _, input := range []bool{true, false} {
+				for _, field := range r.apiClientFieldsForType(key) {
+					r.apiClientFieldType(field, input, neededTypes)
+				}
+			}
+		}
+	}
+
+	var buf bytes.Buffer
+	buf.WriteString("// Generated by W2.GenerateApiClient. Do not edit.\n")
+	buf.WriteString("export type ApiInteger = number | string;\n")
+	buf.WriteString("export type ApiIntegerInput = number | bigint;\n")
+	buf.WriteString("export type ApiRequestOptions = { headers?: HeadersInit; signal?: AbortSignal };\n")
+	buf.WriteString("export type ApiClientOptions<TRoutes extends Readonly<Record<string, string>> = typeof API_ROUTES> = { baseUrl?: string; fetchImpl?: typeof fetch; headers?: HeadersInit; routes?: TRoutes };\n")
+	buf.WriteString("export interface ApiError extends Error { status: number; data: unknown; response: Response }\n\n")
+	buf.WriteString("export declare const API_ROUTES: Readonly<{\n")
+	for _, method := range methods {
+		if method == "XXX" {
+			continue
+		}
+		fmt.Fprintf(&buf, "\t%s: %s;\n", apiTSPropertyName(method), strconv.Quote(r.methodsPathMap[method]))
+	}
+	buf.WriteString("}>;\n\n")
+
+	typeKeys := make([]string, 0, len(neededTypes))
+	for key := range neededTypes {
+		typeKeys = append(typeKeys, key)
+	}
+	sort.Strings(typeKeys)
+	for _, key := range typeKeys {
+		for _, input := range []bool{true, false} {
+			suffix := ""
+			if input {
+				suffix = "Input"
+			}
+			fmt.Fprintf(&buf, "export interface %s%s {\n", apiClientNamedType(key), suffix)
+			r.writeApiClientProperties(&buf, r.apiClientTypeProperties(key, input, neededTypes))
+			buf.WriteString("}\n\n")
+		}
+	}
+
+	for _, method := range methods {
+		if method == "XXX" {
+			continue
+		}
+		fmt.Fprintf(&buf, "export interface Api%sInput {\n", method)
+		r.writeApiClientProperties(&buf, inputs[method])
+		fmt.Fprintf(&buf, "}\n\nexport interface Api%sOutput {\n", method)
+		r.writeApiClientProperties(&buf, outputs[method])
+		buf.WriteString("}\n\n")
+	}
+
+	buf.WriteString("export interface ApiClient {\n")
+	for _, method := range methods {
+		if method == "XXX" {
+			continue
+		}
+		inputArg := "input?: Api" + method + "Input"
+		if r.apiMethodHasRequiredPathParam(method) {
+			inputArg = "input: Api" + method + "Input"
+		}
+		fmt.Fprintf(&buf, "\t%s(%s, requestOptions?: ApiRequestOptions): Promise<Api%sOutput>;\n", method, inputArg, method)
+	}
+	buf.WriteString("}\n\n")
+	buf.WriteString("export type ApiClientFor<TRoutes extends Readonly<Record<string, string>>> = { [K in keyof TRoutes]: K extends keyof ApiClient ? ApiClient[K] : (input?: Record<string, unknown>, requestOptions?: ApiRequestOptions) => Promise<unknown> };\n")
+	buf.WriteString("export declare function createApiClient<TRoutes extends Readonly<Record<string, string>> = typeof API_ROUTES>(options?: ApiClientOptions<TRoutes>): ApiClientFor<TRoutes>;\n")
+	buf.WriteString("export declare const api: ApiClient;\n")
+
+	err := os.WriteFile(path, buf.Bytes(), 0644)
+	L.PanicIf(err, "os.WriteFile failed: "+path)
+}
+
+func (r *RoutesArgs) apiClientMethodProperties(method string, input bool, needed map[string]bool) []apiClientProperty {
+	fields := make([]StructField, 0)
+	embedded := r.outputEmbeddedByMethod[method]
+	if input {
+		embedded = r.inputEmbeddedByMethod[method]
+	}
+	for _, typeName := range embedded {
+		fields = append(fields, r.apiClientEmbeddedFields(typeName, map[string]bool{})...)
+	}
+	if input {
+		fields = append(fields, r.inputFieldsByMethod[method]...)
+	} else {
+		fields = append(fields, r.outputFieldsByMethod[method]...)
+	}
+
+	pathParams := map[string]bool{}
+	if input {
+		for _, name := range fiberRouteParamNames(r.methodsPathMap[method]) {
+			pathParams[name] = !apiClientPathParamOptional(r.methodsPathMap[method], name)
+		}
+	}
+
+	properties := make([]apiClientProperty, 0, len(fields)+len(pathParams))
+	propertyIndex := map[string]int{}
+	for _, field := range fields {
+		name, stringEncoded, omitempty, skip := apiClientJSONField(field, input)
+		if skip || name == "" {
+			continue
+		}
+		typeName := r.apiClientFieldType(field, input, needed)
+		if stringEncoded && apiClientScalarStringable(field) {
+			typeName = "string"
+		}
+		optional := input || omitempty
+		if required, ok := pathParams[name]; ok && required {
+			optional = false
+		}
+		if input {
+			for param, required := range pathParams {
+				if required && apiClientFieldMatchesPath(field, name, param) {
+					optional = false
+				}
+			}
+		}
+		property := apiClientProperty{name: name, typeName: typeName, optional: optional}
+		if index, ok := propertyIndex[name]; ok {
+			properties[index] = property
+		} else {
+			propertyIndex[name] = len(properties)
+			properties = append(properties, property)
+		}
+	}
+
+	for param, required := range pathParams {
+		if index, ok := propertyIndex[param]; ok {
+			if required {
+				properties[index].optional = false
+			}
+			continue
+		}
+		properties = append(properties, apiClientProperty{
+			name: param, typeName: "string | number | bigint", optional: !required,
+		})
+	}
+	return properties
+}
+
+func (r *RoutesArgs) apiClientEmbeddedFields(typeName string, seen map[string]bool) []StructField {
+	typeName = strings.TrimPrefix(typeName, "*")
+	if strings.Contains(typeName, ".") || seen[typeName] {
+		return nil
+	}
+	seen[typeName] = true
+	fields := make([]StructField, 0)
+	for _, embedded := range r.clientStructEmbeds[typeName] {
+		fields = append(fields, r.apiClientEmbeddedFields(embedded, seen)...)
+	}
+	return append(fields, r.clientStructFields[typeName]...)
+}
+
+func (r *RoutesArgs) apiClientTypeProperties(key string, input bool, needed map[string]bool) []apiClientProperty {
+	properties := make([]apiClientProperty, 0)
+	indexes := map[string]int{}
+	for _, field := range r.apiClientFieldsForType(key) {
+		name, stringEncoded, omitempty, skip := apiClientJSONField(field, input)
+		if skip || name == "" {
+			continue
+		}
+		typeName := r.apiClientFieldType(field, input, needed)
+		if stringEncoded && apiClientScalarStringable(field) {
+			typeName = "string"
+		}
+		property := apiClientProperty{name: name, typeName: typeName, optional: input || omitempty}
+		if index, ok := indexes[name]; ok {
+			properties[index] = property
+		} else {
+			indexes[name] = len(properties)
+			properties = append(properties, property)
+		}
+	}
+	return properties
+}
+
+func (r *RoutesArgs) apiClientFieldsForType(key string) []StructField {
+	if strings.HasPrefix(key, "model:") {
+		if r.models == nil {
+			return nil
+		}
+		return r.models.fieldsByModel[strings.TrimPrefix(key, "model:")]
+	}
+	return r.apiClientEmbeddedFields(strings.TrimPrefix(key, "domain:"), map[string]bool{})
+}
+
+func (r *RoutesArgs) apiClientFieldType(field StructField, input bool, needed map[string]bool) string {
+	goType := field.Type
+	if field.IsArray {
+		if goType == "byte" || goType == "uint8" {
+			return "string" // encoding/json represents []byte as base64 text
+		}
+		if field.ArrayElementIsPointer {
+			goType = "*" + goType
+		}
+		goType = "[]" + goType
+	}
+	if field.IsMap {
+		keyType := field.MapKeyType
+		if keyType == "" {
+			keyType = "string"
+		}
+		goType = "map[" + keyType + "]" + goType
+	}
+	if field.IsPointer {
+		goType = "*" + goType
+	}
+	return r.apiClientGoTypeToTS(goType, input, needed)
+}
+
+func (r *RoutesArgs) apiClientGoTypeToTS(goType string, input bool, needed map[string]bool) string {
+	goType = strings.TrimSpace(goType)
+	if strings.HasPrefix(goType, "*") {
+		return r.apiClientGoTypeToTS(strings.TrimPrefix(goType, "*"), input, needed) + " | null"
+	}
+	if strings.HasPrefix(goType, "[]") {
+		element := strings.TrimPrefix(goType, "[]")
+		if element == "byte" || element == "uint8" {
+			return "string"
+		}
+		typeName := r.apiClientGoTypeToTS(element, input, needed)
+		if strings.Contains(typeName, " | ") {
+			typeName = "(" + typeName + ")"
+		}
+		return typeName + "[]"
+	}
+	if strings.HasPrefix(goType, "map[") {
+		close := strings.IndexByte(goType, ']')
+		if close < 0 {
+			return "unknown"
+		}
+		valueType := r.apiClientGoTypeToTS(goType[close+1:], input, needed)
+		return "Record<string, " + valueType + ">"
+	}
+
+	switch goType {
+	case "string", "time.Time", "net.IP", "url.URL", "uuid.UUID":
+		return "string"
+	case "bool":
+		return "boolean"
+	case "int8", "int16", "int32", "uint8", "uint16", "uint32", "float32", "float64":
+		return "number"
+	case "int", "uint", "int64", "uint64":
+		if input {
+			return "ApiIntegerInput"
+		}
+		return "ApiInteger"
+	case "any", "interface{}", "json.RawMessage":
+		return "unknown"
+	case "json.Number":
+		return "number | string"
+	case "rqAuth.MapSlice":
+		return "Record<string, unknown>"
+	}
+
+	if modelType, ok := r.apiClientModelType(goType); ok {
+		key := "model:" + modelType
+		needed[key] = true
+		return apiClientNamedType(key) + apiClientTypeSuffix(input)
+	}
+	if _, ok := r.clientStructFields[goType]; ok {
+		key := "domain:" + goType
+		needed[key] = true
+		return apiClientNamedType(key) + apiClientTypeSuffix(input)
+	}
+	return "unknown"
+}
+
+func (r *RoutesArgs) apiClientModelType(goType string) (string, bool) {
+	if r.models == nil {
+		return "", false
+	}
+	if _, ok := r.models.fieldsByModel[goType]; ok {
+		return goType, true
+	}
+	match := ""
+	for modelType := range r.models.fieldsByModel {
+		if !strings.HasSuffix(modelType, "."+goType) {
+			continue
+		}
+		if match != "" {
+			return "", false
+		}
+		match = modelType
+	}
+	return match, match != ""
+}
+
+func apiClientTypeSuffix(input bool) string {
+	if input {
+		return "Input"
+	}
+	return ""
+}
+
+func apiClientNamedType(key string) string {
+	name := strings.TrimPrefix(strings.TrimPrefix(key, "model:"), "domain:")
+	name = strings.NewReplacer(".", "_", "*", "_", "[", "_", "]", "_", " ", "_").Replace(name)
+	if strings.HasPrefix(key, "domain:") {
+		return "ApiDomain_" + name
+	}
+	return "ApiModel_" + name
+}
+
+func apiClientJSONField(field StructField, input bool) (name string, stringEncoded, omitempty, skip bool) {
+	name = field.Name
+	if input {
+		name = lowerFirstLetter(name)
+	}
+	if field.Tags == "" {
+		return name, false, false, false
+	}
+	rawTag, err := strconv.Unquote(field.Tags)
+	if err != nil {
+		return name, false, false, false
+	}
+	jsonTag, exists := reflect.StructTag(rawTag).Lookup("json")
+	if !exists {
+		return name, false, false, false
+	}
+	parts := strings.Split(jsonTag, ",")
+	if parts[0] == "-" {
+		return "", false, false, true
+	}
+	if parts[0] != "" {
+		name = parts[0]
+	}
+	for _, option := range parts[1:] {
+		switch option {
+		case "string":
+			stringEncoded = true
+		case "omitempty":
+			omitempty = true
+		}
+	}
+	return name, stringEncoded, omitempty, false
+}
+
+func apiClientScalarStringable(field StructField) bool {
+	if field.IsArray || field.IsMap {
+		return false
+	}
+	switch strings.TrimPrefix(field.Type, "*") {
+	case "int", "int8", "int16", "int32", "int64", "uint", "uint8", "uint16", "uint32", "uint64", "float32", "float64", "bool":
+		return true
+	default:
+		return false
+	}
+}
+
+func apiClientFieldMatchesPath(field StructField, propertyName, param string) bool {
+	return propertyName == param || lowerFirstLetter(field.Name) == param
+}
+
+func apiClientPathParamOptional(path, name string) bool {
+	marker := ":" + name
+	start := 0
+	for start < len(path) {
+		rel := strings.Index(path[start:], marker)
+		if rel < 0 {
+			return false
+		}
+		index := start + rel
+		if index > 0 && path[index-1] == ':' {
+			start = index + len(marker)
+			continue
+		}
+		end := index + len(marker)
+		if end < len(path) && path[end] == '<' {
+			constraintEnd := fiberRouteConstraintEnd(path, end+1)
+			if constraintEnd >= 0 {
+				end = constraintEnd + 1
+			}
+		}
+		return end < len(path) && path[end] == '?'
+	}
+	return false
+}
+
+func (r *RoutesArgs) apiMethodHasRequiredPathParam(method string) bool {
+	path := r.methodsPathMap[method]
+	for _, name := range fiberRouteParamNames(path) {
+		if !apiClientPathParamOptional(path, name) {
+			return true
+		}
+	}
+	return false
+}
+
+func apiTSPropertyName(name string) string {
+	if token.IsIdentifier(name) {
+		return name
+	}
+	return strconv.Quote(name)
+}
+
+func (r *RoutesArgs) writeApiClientProperties(buf *bytes.Buffer, properties []apiClientProperty) {
+	for _, property := range properties {
+		optional := ""
+		if property.optional {
+			optional = "?"
+		}
+		fmt.Fprintf(buf, "\t%s%s: %s;\n", apiTSPropertyName(property.name), optional, property.typeName)
+	}
 }
 
 var graphqlTypes = map[string]string{
