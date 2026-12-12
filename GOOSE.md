@@ -380,6 +380,19 @@ samples and within the run-to-run spread. A smaller payload-bearing enum
 occupied 9 bytes, but its additional pattern matches roughly doubled JIT scalar
 read time and increased scalar encoding time by about 40%, so it was rejected.
 
+A process-level memory check ran the checksummed `Any` workloads three times
+in Goose JIT mode and three times as compiled executables, timing each process
+with `/usr/bin/time` peak RSS. Median peak RSS for the old separate-slot layout
+versus the shared-slot layout was 53,460 versus 53,520 KiB in JIT mode
+(+60 KiB, +0.1%) and 2,200 versus 2,184 KiB when compiled (-16 KiB, -0.7%).
+Those differences are within process-level noise; this workload does not show
+a whole-process memory reduction. The independent `bytes_of` layout probe does
+measure the fixed scalar prefix directly: 26 bytes before and 17 bytes after,
+9 bytes saved per scalar value. The benchmark uses transient values, and the
+current Goose C backend rejects growable arrays whose element structs contain
+resizable payloads, so it cannot retain a large `Any` array to amplify that
+per-value saving into a reliable RSS measurement.
+
 `S::MaxStrLenCB63` and `S::ModCB63` expose the Go CB63 chunk width and powers
 table. Goose stores `ModCB63` as a fixed-size read-only array; Go exposes a
 mutable slice. The Goose-only `EncodeCB63Int64` and `DecodeCB63Int64` helpers
