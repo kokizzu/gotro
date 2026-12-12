@@ -51,13 +51,27 @@ const client = createApiClient({
 		Optional: '/v1/items/:id?',
 		Fail: '/Fail',
 	},
-	headers: { 'x-client-test': 'present' },
+	headers: { 'x-client-test': 'present', 'x-override': 'client' },
 	fetchImpl: globalThis.fetch,
 });
 
-assert.deepEqual(await client.Echo({ userId: 42, slug: 'Ada Lovelace', count: 3 }), { ok: true });
+const requestController = new AbortController();
+assert.deepEqual(
+	await client.Echo(
+		{ userId: 42, slug: 'Ada Lovelace', count: 3 },
+		{
+			headers: { 'x-call-only': 'request', 'X-Override': 'per-call' },
+			signal: requestController.signal,
+		}
+	),
+	{ ok: true }
+);
 assert.equal(requests[1].url, '/api/echo/42-Ada%20Lovelace');
-assert.equal(requests[1].options.headers['x-client-test'], 'present');
+const callHeaders = new Headers(requests[1].options.headers);
+assert.equal(callHeaders.get('x-client-test'), 'present');
+assert.equal(callHeaders.get('x-call-only'), 'request');
+assert.equal(callHeaders.get('x-override'), 'per-call', 'per-call headers override client defaults');
+assert.equal(requests[1].options.signal, requestController.signal);
 
 assert.deepEqual(await client.Optional(), { optional: true });
 assert.equal(requests[2].url, '/api/v1/items');
@@ -65,10 +79,25 @@ assert.equal(requests[2].url, '/api/v1/items');
 await assert.rejects(client.Echo({ userId: 42 }), /Missing required API path parameter: slug/);
 assert.equal(requests.length, 3, 'missing path parameters must fail before fetch');
 
+await assert.rejects(client.Health({}, []), /request options must be an object/);
+assert.equal(requests.length, 3, 'invalid request options must fail before fetch');
+
 await assert.rejects(client.Fail(), error => {
 	assert.equal(error.status, 400);
 	assert.deepEqual(error.data, { message: 'invalid input' });
 	return true;
 });
+
+const abortController = new AbortController();
+const abortingClient = createApiClient({
+	routes: { Wait: '/Wait' },
+	fetchImpl: (_url, options) =>
+		new Promise((_resolve, reject) => {
+			options.signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true });
+		}),
+});
+const pendingRequest = abortingClient.Wait({}, { signal: abortController.signal });
+abortController.abort();
+await assert.rejects(pendingRequest, error => error.name === 'AbortError');
 
 console.log('generated W2 JavaScript API client checks passed');

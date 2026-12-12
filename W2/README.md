@@ -42,14 +42,26 @@ you can use strategies in this [blog](//kokizzu.blogspot.com/2022/04/automatic-l
 
 Call `GenerateApiClient` from the domain directory to create
 `../svelte/api-client.js`. The generated module exports `API_ROUTES`, a ready
-to use `api` client, and `createApiClient` for custom base URLs, headers, or a
-test `fetch` implementation. Each method accepts an input object, sends it as
-JSON with a same-origin POST, and returns parsed JSON (or text). Route
-parameters are URL-encoded from matching input fields. HTTP failures throw an
-error with `status`, `data`, and `response` properties.
+to use `api` client, and `createApiClient` for custom base URLs, default
+headers, or a test `fetch` implementation. Each method accepts an input object
+and an optional request options object, sends JSON with a same-origin POST,
+and returns parsed JSON (or text). Route parameters are URL-encoded from
+matching input fields. Per-call headers override client defaults, and an
+`AbortSignal` can cancel an individual request. HTTP failures throw an error
+with `status`, `data`, and `response` properties.
 
 ```go
 W2.GenerateApiClient(&W2.GeneratorConfig{ProjectName: PROJECT_NAME})
+```
+
+Pass request-specific headers or cancellation as the second method argument:
+
+```js
+const controller = new AbortController();
+const profile = await api.UserProfile({ userId }, {
+	headers: { Authorization: `Bearer ${accessToken}` },
+	signal: controller.signal,
+});
 ```
 
 The `W2/internal/example1/svelte/_components/button.svelte` component shows

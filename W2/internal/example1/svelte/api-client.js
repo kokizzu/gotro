@@ -31,6 +31,15 @@ function resolveApiPath(template, input) {
 	});
 }
 
+function mergeHeaders(...sources) {
+	const merged = new Headers();
+	for (const source of sources) {
+		if (source == null) continue;
+		new Headers(source).forEach((value, name) => merged.set(name, value));
+	}
+	return merged;
+}
+
 export function createApiClient({
 	baseUrl = "/api",
 	fetchImpl = globalThis.fetch,
@@ -43,15 +52,22 @@ export function createApiClient({
 	const basePath = String(baseUrl ?? "").replace(/\/+$/, "");
 	for (const [name, template] of Object.entries(routes)) {
 		if (typeof template !== "string") throw new TypeError(`API route ${name} must be a string`);
-		client[name] = async (input = {}) => {
+		client[name] = async (input = {}, requestOptions = {}) => {
 			if (input == null) input = {};
 			if (typeof input !== "object" || Array.isArray(input)) throw new TypeError("API input must be an object");
+			if (requestOptions == null) requestOptions = {};
+			if (typeof requestOptions !== "object" || Array.isArray(requestOptions)) throw new TypeError("request options must be an object");
 			const path = resolveApiPath(template, input);
 			const url = basePath + (path.startsWith("/") ? path : `/${path}`);
 			const response = await fetchImpl(url, {
 				method: "POST",
 				credentials: "same-origin",
-				headers: { Accept: "application/json", "Content-Type": "application/json", ...headers },
+				headers: mergeHeaders(
+					{ Accept: "application/json", "Content-Type": "application/json" },
+					headers,
+					requestOptions.headers
+				),
+				signal: requestOptions.signal,
 				body: JSON.stringify(input),
 			});
 			const contentType = response.headers?.get?.("content-type") ?? "";
