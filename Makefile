@@ -1,4 +1,4 @@
-.PHONY: verify-tarantool-stack verify-core test-clickhouse-pool test-goose-struct-mapper test-w2-js-client verify-goose-port verify-dependency-security status-changed-files commit-push pullpush goose-version goose-fetch goose-check goose-test goose-test-file goose-test-integration goose-test-w2-http goose-test-clickhouse-native-integration goose-test-clickhouse-http-pool goose-test-postgres-integration goose-test-postgres-pool goose-test-redis-cluster goose-format goose-format-file goose-format-check goose-repo-state goose-fetch-primary goose-publish-check goose-stage goose-review goose-commit goose-push generate-goose-unicode-case benchmark-z-go benchmark-z-goose benchmark-z-template benchmark-goose-any
+.PHONY: verify-tarantool-stack verify-core test-clickhouse-pool test-goose-struct-mapper test-w2-js-client test-w2-example-api-client verify-goose-port verify-dependency-security status-changed-files commit-push pullpush goose-version goose-fetch goose-check goose-test goose-test-file goose-test-integration goose-test-w2-http goose-test-clickhouse-native-integration goose-test-clickhouse-http-pool goose-test-postgres-integration goose-test-postgres-pool goose-test-redis-cluster goose-format goose-format-file goose-format-check goose-repo-state goose-fetch-primary goose-publish-check goose-stage goose-review goose-commit goose-push generate-goose-unicode-case benchmark-z-go benchmark-z-goose benchmark-z-template benchmark-goose-any
 .NOTPARALLEL: benchmark-z-template
 
 verify-tarantool-stack:
@@ -18,6 +18,10 @@ test-goose-struct-mapper:
 # Runtime contract tests for the generated W2 JavaScript REST client.
 test-w2-js-client:
 	node W2/internal/example1/svelte/api-client.test.mjs
+
+# Start the generated Fiber routes with an isolated domain and exercise them over HTTP from Node.
+test-w2-example-api-client:
+	cd W2/internal/example1 && go test -count=1 -run '^TestGeneratedApiClientAgainstExampleFiberServer$$' .
 
 verify-goose-port:
 	bash ./scripts/verify-goose-port.sh

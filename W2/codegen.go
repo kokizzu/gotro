@@ -793,11 +793,10 @@ import (
 
 	buf.WriteString(`
 func webApiInitRoutes(app *fiber.App) *domain.Domain {
-	var (`)
-	r.writeDomainInitialization(&buf)
+	return webApiInitRoutesWithDomain(app, domain.NewDomain())
+}
 
-	buf.WriteString(`
-	)
+func webApiInitRoutesWithDomain(app *fiber.App, vdomain *domain.Domain) *domain.Domain {
 `)
 
 	// fiber

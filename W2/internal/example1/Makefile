@@ -60,7 +60,7 @@ setup-webserver-mac:
 	#grep -qxF '127.0.0.1 localapi.candlestick.com' /etc/hosts || echo '127.0.0.1 localapi.candlestick.com' | sudo tee -a /etc/hosts
 	# https://medium.com/@devahmedshendy/traditional-setup-run-local-development-over-https-using-caddy-964884e75232
 
-.PHONY: webclient-build gen-route gen-apidoc gen-apiclient
+.PHONY: webclient-build gen-route gen-apidoc gen-apiclient gen-web-routes-cli
 
 ###############
 ### generators
@@ -77,6 +77,9 @@ gen-apidoc:
 
 gen-apiclient:
 	cd domain ; go test -bench=Benchmark_Generate_SvelteApiClient 0_generator_test.go
+
+gen-web-routes-cli:
+	cd domain ; go test -bench=Benchmark_Generate_WebApiRoutes_CliArgs 0_generator_test.go
  
 gen-orm:
 	./gen-orm.sh

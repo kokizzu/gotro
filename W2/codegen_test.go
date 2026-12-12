@@ -484,7 +484,9 @@ type LoginStat struct {
 		t.Fatalf("read web routes failed: %v", err)
 	}
 	webRoutesStr := string(webRoutes)
-	if !strings.Contains(webRoutesStr, `in.UserId = S.ToU(ctx.Params("userId"))`) ||
+	if !strings.Contains(webRoutesStr, `return webApiInitRoutesWithDomain(app, domain.NewDomain())`) ||
+		!strings.Contains(webRoutesStr, `func webApiInitRoutesWithDomain(app *fiber.App, vdomain *domain.Domain) *domain.Domain`) ||
+		!strings.Contains(webRoutesStr, `in.UserId = S.ToU(ctx.Params("userId"))`) ||
 		!strings.Contains(webRoutesStr, `in.EncodedId = ctx.Params("encodedId")`) ||
 		!strings.Contains(webRoutesStr, `in.Slug = ctx.Params("slug")`) {
 		t.Fatalf("web routes content mismatch:\n%s", webRoutesStr)
