@@ -1,0 +1,107 @@
+import std;
+import A from "../A";
+import B from "../B";
+import F from "../F";
+import I from "../I";
+import hash from "github.com/kaitk/goose-hash@v0.0.4";
+import S from "../S";
+import X from "../X";
+
+fn assert_any_array_item(values: X::AnyArray&, index: i64, expected: X::Any&) {
+    let actual, valid = X::AnyArrayAt(values, index);
+    assert(valid && X::AnyMessagePack(actual) == X::AnyMessagePack(expected));
+}
+
+fn main() {
+    var values = X::AnyArray { .. };
+    let null_value = X::AnyNull();
+    let true_value = X::AnyBool(true);
+    let false_value = X::AnyBool(false);
+    let signed_value = X::AnyInt(-9223372036854775808);
+    let unsigned_value = X::AnyUInt(18446744073709551615);
+    let float_value = X::AnyFloat(12.5);
+    let string_value = X::AnyString("hello 世界");
+    let empty_string_value = X::AnyString("");
+    let binary_value = X::AnyBinary("\x00\xFFpayload");
+    let compound_value, compound_valid = X::AnyFromMsgp("\x92\x01\xC3");
+    let extension_value = X::AnyExtension(2, "\xAA\xBB");
+    let float32_value, float32_valid = X::AnyFromMsgp("\xCA\x3F\x80\x00\x00");
+    assert(compound_valid && float32_valid);
+    let positive_signed_value = X::AnyInt(0);
+
+    assert(X::AnyArrayPush(values, null_value));
+    assert(X::AnyArrayPush(values, true_value));
+    assert(X::AnyArrayPush(values, signed_value));
+    assert(X::AnyArrayPush(values, string_value));
+    assert(X::AnyArrayPush(values, false_value));
+    assert(X::AnyArrayPush(values, binary_value));
+    assert(X::AnyArrayPush(values, unsigned_value));
+    assert(X::AnyArrayPush(values, float_value));
+    assert(X::AnyArrayPush(values, compound_value));
+    assert(X::AnyArrayPush(values, extension_value));
+    assert(X::AnyArrayPush(values, float32_value));
+    assert(X::AnyArrayPush(values, empty_string_value));
+    assert(X::AnyArrayPush(values, positive_signed_value));
+    assert(X::AnyArrayLen(values) == 13);
+
+    assert_any_array_item(values, 0, null_value);
+    assert_any_array_item(values, 1, true_value);
+    assert_any_array_item(values, 2, signed_value);
+    assert_any_array_item(values, 3, string_value);
+    assert_any_array_item(values, 4, false_value);
+    assert_any_array_item(values, 5, binary_value);
+    assert_any_array_item(values, 6, unsigned_value);
+    assert_any_array_item(values, 7, float_value);
+    assert_any_array_item(values, 8, compound_value);
+    assert_any_array_item(values, 9, extension_value);
+    assert_any_array_item(values, 10, float32_value);
+    assert_any_array_item(values, 11, empty_string_value);
+    let positive_signed, positive_signed_valid = X::AnyArrayAt(values, 12);
+    assert(positive_signed_valid && positive_signed.kind == X::AnyTag.Int);
+
+    let invalid_value = X::AnyInvalid();
+    assert(!X::AnyArrayPush(values, invalid_value) && X::AnyArrayLen(values) == 13);
+    let _, before_start_valid = X::AnyArrayAt(values, -1);
+    let _, after_end_valid = X::AnyArrayAt(values, 13);
+    assert(!before_start_valid && !after_end_valid);
+
+    let encoded = X::AnyArrayToMsgp(values);
+    var decoded = X::AnyArray { .. };
+    let decoded_valid = X::AnyArrayFromMsgp(decoded, encoded);
+    assert(decoded_valid && X::AnyArrayLen(decoded) == 13);
+    for index in 13 {
+        let original, original_valid = X::AnyArrayAt(values, index);
+        let roundtrip, roundtrip_valid = X::AnyArrayAt(decoded, index);
+        assert(original_valid && roundtrip_valid);
+        assert(X::AnyMessagePack(original) == X::AnyMessagePack(roundtrip));
+    }
+    assert(!X::AnyArrayFromMsgp(decoded, "\x01") && X::AnyArrayLen(decoded) == 13);
+    assert(!X::AnyArrayFromMsgp(decoded, "\x91\xC1") && X::AnyArrayLen(decoded) == 13);
+    var empty = X::AnyArray { .. };
+    assert(X::AnyArrayFromMsgp(empty, "\x90") && X::AnyArrayLen(empty) == 0);
+    assert(X::AnyArrayToMsgp(empty) == "\x90");
+
+    var large = X::AnyArray { .. };
+    for index in 1000000 {
+        let item = X::AnyInt(index);
+        assert(X::AnyArrayPush(large, item));
+    }
+    assert(X::AnyArrayLen(large) == 1000000);
+    let first, first_valid = X::AnyArrayAt(large, 0);
+    let last, last_valid = X::AnyArrayAt(large, 999999);
+    assert(first_valid && first.kind == X::AnyTag.Int && X::ToI(first) == 0);
+    assert(last_valid && last.kind == X::AnyTag.Int && X::ToI(last) == 999999);
+    let index_bytes = bytes_of(large.items).len;
+    let payload_bytes = bytes_of(large.payloads).len;
+    assert(index_bytes == 9000000 && payload_bytes == 0);
+    print("Goose AnyArray 1M Int storage: ", index_bytes, " index bytes + ", payload_bytes, " payload bytes = ", index_bytes + payload_bytes, " bytes");
+
+    var malformed = X::AnyArray { .. };
+    malformed.items.push(X::AnyArrayItem.String { start: 1, end: 0 });
+    let _, malformed_range_valid = X::AnyArrayAt(malformed, 0);
+    assert(!malformed_range_valid);
+    malformed.items[0] = X::AnyArrayItem.Binary { start: 0, end: 1 };
+    let _, out_of_bounds_range_valid = X::AnyArrayAt(malformed, 0);
+    assert(!out_of_bounds_range_valid);
+    print("Gotro Goose X AnyArray tests: ok");
+}

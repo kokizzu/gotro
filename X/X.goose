@@ -140,6 +140,26 @@ struct Any {
     data:         u8[>..] = [],
 }
 
+// AnyArrayItem is a fixed-size tagged union. Scalar values stay inline, while
+// variable payload variants refer into AnyArray's shared byte buffer.
+enum AnyArrayItem {
+    Null,
+    Bool { value: bool },
+    Int { value: i64 },
+    UInt { value: u64 },
+    Float { value: f64 },
+    String { start: u32, end: u32 },
+    Binary { start: u32, end: u32 },
+    MessagePack { start: u32, end: u32 },
+}
+
+// AnyArray stores fixed-size entries and one shared payload buffer instead of
+// one resizable payload allocation per element.
+root struct AnyArray {
+    items:    AnyArrayItem[>..] = [],
+    payloads: u8[>..]           = [],
+}
+
 // Builders collect encoded children before writing a count-prefixed container.
 // This avoids storing nested growable arrays inside a Goose struct.
 struct AnyArrayBuilder {
@@ -415,6 +435,109 @@ fn AnyArrayAt(value: Any&, index: i64) -> Any, bool {
     let end, end_valid = S::MsgpValueEnd(value.data, offset);
     if !end_valid { return Any { .. }, false; }
     return AnyFromMsgp(value.data[offset..end]);
+}
+
+// AnyArrayPush appends a tagged value and stores only variable payload bytes
+// in the shared buffer.
+fn AnyArrayPush(values: AnyArray&, value: Any&) -> bool {
+    if !AnyIsValid(value) { return false; }
+    let payload_length = if value.kind == AnyTag.String || value.kind == AnyTag.Binary || value.kind == AnyTag.MessagePack { value.data.len } else { 0 };
+    if payload_length < 0 || values.payloads.len + payload_length > 4294967295 { return false; }
+    let start = values.payloads.len as! u32;
+    let end = (values.payloads.len + payload_length) as! u32;
+    if value.kind == AnyTag.Null { values.items.push(AnyArrayItem.Null); }
+    else if value.kind == AnyTag.Bool { values.items.push(AnyArrayItem.Bool { value: value.scalar_value != 0 }); }
+    else if value.kind == AnyTag.Int { values.items.push(AnyArrayItem.Int { value: value.scalar_value as! i64 }); }
+    else if value.kind == AnyTag.UInt { values.items.push(AnyArrayItem.UInt { value: value.scalar_value }); }
+    else if value.kind == AnyTag.Float { values.items.push(AnyArrayItem.Float { value: value.float_value }); }
+    else if value.kind == AnyTag.String {
+        values.payloads.append(value.data);
+        values.items.push(AnyArrayItem.String { start: start, end: end });
+    } else if value.kind == AnyTag.Binary {
+        values.payloads.append(value.data);
+        values.items.push(AnyArrayItem.Binary { start: start, end: end });
+    } else if value.kind == AnyTag.MessagePack {
+        values.payloads.append(value.data);
+        values.items.push(AnyArrayItem.MessagePack { start: start, end: end });
+    } else { return false; }
+    return true;
+}
+
+fn AnyArrayLen(values: AnyArray&) -> i64 {
+    return values.items.len;
+}
+
+fn AnyArrayAt(values: AnyArray&, index: i64) -> Any, bool {
+    if index < 0 || index >= values.items.len { return Any { .. }, false; }
+    match values.items[index] {
+        Null => { return AnyNull(), true; },
+        Bool item => { return AnyBool(item.value), true; },
+        Int item => { return AnyInt(item.value), true; },
+        UInt item => { return AnyUInt(item.value), true; },
+        Float item => { return AnyFloat(item.value), true; },
+        String item => {
+            let start = item.start as! i64;
+            let end = item.end as! i64;
+            if start > end || end > values.payloads.len { return Any { .. }, false; }
+            return AnyString(values.payloads[start..end]), true;
+        },
+        Binary item => {
+            let start = item.start as! i64;
+            let end = item.end as! i64;
+            if start > end || end > values.payloads.len { return Any { .. }, false; }
+            return AnyBinary(values.payloads[start..end]), true;
+        },
+        MessagePack item => {
+            let start = item.start as! i64;
+            let end = item.end as! i64;
+            if start > end || end > values.payloads.len { return Any { .. }, false; }
+            var data: u8[>..] = [];
+            data.append(values.payloads[start..end]);
+            let value = Any { kind: AnyTag.MessagePack, data: copy(data), .. };
+            if !AnyIsValid(value) { return Any { .. }, false; }
+            return value, true;
+        },
+    }
+}
+
+fn AnyArrayToMsgp(values: AnyArray&) -> u8[>..] {
+    var encoded: u8[>..] = [];
+    S::MsgpAppendArrayHeader(encoded, values.items.len);
+    for index in values.items.len {
+        let value, valid = AnyArrayAt(values, index);
+        if !valid || !any_append_msgp(encoded, value) { return []; }
+    }
+    return encoded;
+}
+
+fn AnyArrayFromMsgp(values: AnyArray&, source: const u8[:]) -> bool {
+    let source_end, source_valid = S::MsgpValueEnd(source, 0);
+    if !source_valid || source_end != source.len { return false; }
+    let source_value, source_value_valid = S::MsgpReadValue(source, 0);
+    if !source_value_valid || source_value.kind != AnyKindArray { return false; }
+    let count, cursor_start, header_valid = S::MsgpArrayHeaderAt(source, 0);
+    if !header_valid { return false; }
+
+    values.items = [];
+    values.payloads = [];
+    var cursor = cursor_start;
+    for _ in count {
+        let item_end, item_end_valid = S::MsgpValueEnd(source, cursor);
+        if !item_end_valid { values.items = []; values.payloads = []; return false; }
+        let item, item_valid = AnyFromMsgp(source[cursor..item_end]);
+        if !item_valid || !AnyArrayPush(values, item) {
+            values.items = [];
+            values.payloads = [];
+            return false;
+        }
+        cursor = item_end;
+    }
+    if cursor != source.len {
+        values.items = [];
+        values.payloads = [];
+        return false;
+    }
+    return true;
 }
 
 fn AnyMapBegin() -> AnyMapBuilder {
