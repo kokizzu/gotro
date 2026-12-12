@@ -4,6 +4,149 @@ import json;
 
 namespace A;
 
+// XItem is the fixed-size tagged-union entry stored in a heterogeneous X.
+// Strings, binary values, and MessagePack fallbacks refer into X.payloads.
+enum XItem {
+    Null,
+    Bool { value: bool },
+    Int { value: i64 },
+    UInt { value: u64 },
+    Float { value: f64 },
+    String { start: u32, end: u32 },
+    Binary { start: u32, end: u32 },
+    MessagePack { start: u32, end: u32 },
+}
+
+// X is the packed Goose counterpart of Go's []any. Variable-size payloads
+// share one byte buffer instead of allocating one resizable value per item.
+root struct X {
+    items:    XItem[>..] = [],
+    payloads: u8[>..]    = [],
+}
+
+fn XClear(values: X&) {
+    values.items = [];
+    values.payloads = [];
+}
+
+fn XLen(values: X&) -> i64 {
+    return values.items.len;
+}
+
+fn XItemAt(values: X&, index: i64) -> XItem, bool {
+    if index < 0 || index >= values.items.len { return XItem.Null, false; }
+    return values.items[index], true;
+}
+
+fn XPayloadAt(values: X&, start: u32, end: u32) -> const u8[:], bool {
+    let start_index = start as! i64;
+    let end_index = end as! i64;
+    if start_index > end_index || end_index > values.payloads.len { return "", false; }
+    return values.payloads[start_index..end_index], true;
+}
+
+fn XPushNull(values: X&) -> bool {
+    values.items.push(XItem.Null);
+    return true;
+}
+
+fn XPushBool(values: X&, value: bool) -> bool {
+    values.items.push(XItem.Bool { value: value });
+    return true;
+}
+
+fn XPushInt(values: X&, value: i64) -> bool {
+    values.items.push(XItem.Int { value: value });
+    return true;
+}
+
+fn XPushUInt(values: X&, value: u64) -> bool {
+    values.items.push(XItem.UInt { value: value });
+    return true;
+}
+
+fn XPushFloat(values: X&, value: f64) -> bool {
+    values.items.push(XItem.Float { value: value });
+    return true;
+}
+
+fn XPushString(values: X&, value: const u8[:]) -> bool {
+    if values.payloads.len + value.len > 4294967295 { return false; }
+    let start = values.payloads.len as! u32;
+    let end = (values.payloads.len + value.len) as! u32;
+    values.payloads.append(value);
+    values.items.push(XItem.String { start: start, end: end });
+    return true;
+}
+
+fn XPushBinary(values: X&, value: const u8[:]) -> bool {
+    if values.payloads.len + value.len > 4294967295 { return false; }
+    let start = values.payloads.len as! u32;
+    let end = (values.payloads.len + value.len) as! u32;
+    values.payloads.append(value);
+    values.items.push(XItem.Binary { start: start, end: end });
+    return true;
+}
+
+// XPushMessagePack stores one raw value; callers should use X::AnyArrayPush
+// when they need validation before appending.
+fn XPushMessagePack(values: X&, value: const u8[:]) -> bool {
+    if values.payloads.len + value.len > 4294967295 { return false; }
+    let start = values.payloads.len as! u32;
+    let end = (values.payloads.len + value.len) as! u32;
+    values.payloads.append(value);
+    values.items.push(XItem.MessagePack { start: start, end: end });
+    return true;
+}
+
+fn XToMsgp(values: X&) -> u8[>..] {
+    var encoded: u8[>..] = [];
+    msgpack_array_header(encoded, values.items.len);
+    for index in values.items.len {
+        match values.items[index] {
+            Null => { encoded.push(0xC0); },
+            Bool item => { encoded.push(if item.value { 0xC3 } else { 0xC2 }); },
+            Int item => { msgpack_int(encoded, item.value); },
+            UInt item => { msgpack_uint(encoded, item.value); },
+            Float item => { encoded.push(0xCB); binary::write_f64be(encoded, item.value); },
+            String item => {
+                let value, valid = XPayloadAt(values, item.start, item.end);
+                if !valid { return []; }
+                msgpack_string(encoded, value);
+            },
+            Binary item => {
+                let value, valid = XPayloadAt(values, item.start, item.end);
+                if !valid { return []; }
+                msgpack_binary(encoded, value);
+            },
+            MessagePack item => {
+                let value, valid = XPayloadAt(values, item.start, item.end);
+                if !valid { return []; }
+                encoded.append(value);
+            },
+        }
+    }
+    return encoded;
+}
+
+fn ToMsgp(values: X&) -> u8[>..] { return XToMsgp(values); }
+
+fn msgpack_binary(out: u8[>..]&, value: const u8[:]) {
+    let length = value.len;
+    assert(length <= 0xFFFFFFFF);
+    if length <= 0xFF {
+        out.push(0xC4);
+        out.push(length as! u8);
+    } else if length <= 0xFFFF {
+        out.push(0xC5);
+        binary::write_u16be(out, length as! u16);
+    } else {
+        out.push(0xC6);
+        binary::write_u32be(out, length as! u32);
+    }
+    out.append(value);
+}
+
 // StringList stores variable-length strings in one byte buffer with spans.
 struct StringList {
     count: i64,

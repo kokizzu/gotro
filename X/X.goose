@@ -1,4 +1,5 @@
 import std;
+import A from "../A";
 import B from "../B";
 import F from "../F";
 import I from "../I";
@@ -6,6 +7,8 @@ import S from "../S";
 import json;
 
 namespace X;
+
+type AnyArray = A::X;
 
 fn ToU(value: u64) -> u64 { return value; }
 fn ToU(value: i64) -> u64 { return value as! u64; }
@@ -138,26 +141,6 @@ struct Any {
     scalar_value: u64     = 0,
     float_value:  f64     = 0.0,
     data:         u8[>..] = [],
-}
-
-// AnyArrayItem is a fixed-size tagged union. Scalar values stay inline, while
-// variable payload variants refer into AnyArray's shared byte buffer.
-enum AnyArrayItem {
-    Null,
-    Bool { value: bool },
-    Int { value: i64 },
-    UInt { value: u64 },
-    Float { value: f64 },
-    String { start: u32, end: u32 },
-    Binary { start: u32, end: u32 },
-    MessagePack { start: u32, end: u32 },
-}
-
-// AnyArray stores fixed-size entries and one shared payload buffer instead of
-// one resizable payload allocation per element.
-root struct AnyArray {
-    items:    AnyArrayItem[>..] = [],
-    payloads: u8[>..]           = [],
 }
 
 // Builders collect encoded children before writing a count-prefixed container.
@@ -445,20 +428,20 @@ fn AnyArrayPush(values: AnyArray&, value: Any&) -> bool {
     if payload_length < 0 || values.payloads.len + payload_length > 4294967295 { return false; }
     let start = values.payloads.len as! u32;
     let end = (values.payloads.len + payload_length) as! u32;
-    if value.kind == AnyTag.Null { values.items.push(AnyArrayItem.Null); }
-    else if value.kind == AnyTag.Bool { values.items.push(AnyArrayItem.Bool { value: value.scalar_value != 0 }); }
-    else if value.kind == AnyTag.Int { values.items.push(AnyArrayItem.Int { value: value.scalar_value as! i64 }); }
-    else if value.kind == AnyTag.UInt { values.items.push(AnyArrayItem.UInt { value: value.scalar_value }); }
-    else if value.kind == AnyTag.Float { values.items.push(AnyArrayItem.Float { value: value.float_value }); }
+    if value.kind == AnyTag.Null { values.items.push(A::XItem.Null); }
+    else if value.kind == AnyTag.Bool { values.items.push(A::XItem.Bool { value: value.scalar_value != 0 }); }
+    else if value.kind == AnyTag.Int { values.items.push(A::XItem.Int { value: value.scalar_value as! i64 }); }
+    else if value.kind == AnyTag.UInt { values.items.push(A::XItem.UInt { value: value.scalar_value }); }
+    else if value.kind == AnyTag.Float { values.items.push(A::XItem.Float { value: value.float_value }); }
     else if value.kind == AnyTag.String {
         values.payloads.append(value.data);
-        values.items.push(AnyArrayItem.String { start: start, end: end });
+        values.items.push(A::XItem.String { start: start, end: end });
     } else if value.kind == AnyTag.Binary {
         values.payloads.append(value.data);
-        values.items.push(AnyArrayItem.Binary { start: start, end: end });
+        values.items.push(A::XItem.Binary { start: start, end: end });
     } else if value.kind == AnyTag.MessagePack {
         values.payloads.append(value.data);
-        values.items.push(AnyArrayItem.MessagePack { start: start, end: end });
+        values.items.push(A::XItem.MessagePack { start: start, end: end });
     } else { return false; }
     return true;
 }
@@ -508,6 +491,19 @@ fn AnyArrayToMsgp(values: AnyArray&) -> u8[>..] {
         if !valid || !any_append_msgp(encoded, value) { return []; }
     }
     return encoded;
+}
+
+fn AnyArrayToJson(values: AnyArray&) -> u8[>..], bool {
+    let encoded = AnyArrayToMsgp(values);
+    let value, valid = AnyFromMsgp(encoded);
+    if !valid || AnyKind(value) != AnyKindArray { return [], false; }
+    return AnyToJson(value);
+}
+
+fn AnyArrayFromJson(values: AnyArray&, source: const u8[:]) -> bool {
+    let value, valid = AnyFromJson(source);
+    if !valid || AnyKind(value) != AnyKindArray { return false; }
+    return AnyArrayFromMsgp(values, AnyToMsgp(value));
 }
 
 fn AnyArrayFromMsgp(values: AnyArray&, source: const u8[:]) -> bool {

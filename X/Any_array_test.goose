@@ -59,6 +59,15 @@ fn main() {
     let positive_signed, positive_signed_valid = X::AnyArrayAt(values, 12);
     assert(positive_signed_valid && positive_signed.kind == X::AnyTag.Int);
 
+    var from_a_x = A::X { .. };
+    assert(X::AnyArrayPush(from_a_x, positive_signed_value));
+    assert(X::AnyArrayLen(from_a_x) == 1);
+    let from_a_item, from_a_item_valid = X::AnyArrayAt(from_a_x, 0);
+    assert(from_a_item_valid && from_a_item.kind == X::AnyTag.Int);
+    var from_x_alias = X::AnyArray { .. };
+    assert(A::XPushInt(from_x_alias, -8));
+    assert(A::XLen(from_x_alias) == 1);
+
     let invalid_value = X::AnyInvalid();
     assert(!X::AnyArrayPush(values, invalid_value) && X::AnyArrayLen(values) == 13);
     let _, before_start_valid = X::AnyArrayAt(values, -1);
@@ -66,6 +75,7 @@ fn main() {
     assert(!before_start_valid && !after_end_valid);
 
     let encoded = X::AnyArrayToMsgp(values);
+    assert(A::ToMsgp(values) == encoded);
     var decoded = X::AnyArray { .. };
     let decoded_valid = X::AnyArrayFromMsgp(decoded, encoded);
     assert(decoded_valid && X::AnyArrayLen(decoded) == 13);
@@ -80,6 +90,20 @@ fn main() {
     var empty = X::AnyArray { .. };
     assert(X::AnyArrayFromMsgp(empty, "\x90") && X::AnyArrayLen(empty) == 0);
     assert(X::AnyArrayToMsgp(empty) == "\x90");
+
+    var json_values = X::AnyArray { .. };
+    let json_text_value = X::AnyString("array");
+    let json_number_value = X::AnyInt(8);
+    let json_bool_value = X::AnyBool(false);
+    assert(X::AnyArrayPush(json_values, json_text_value));
+    assert(X::AnyArrayPush(json_values, json_number_value));
+    assert(X::AnyArrayPush(json_values, json_bool_value));
+    let json_text, json_valid = X::AnyArrayToJson(json_values);
+    assert(json_valid && json_text == "[\"array\",8,false]");
+    var from_json = X::AnyArray { .. };
+    assert(X::AnyArrayFromJson(from_json, json_text));
+    assert(X::AnyArrayToMsgp(from_json) == X::AnyArrayToMsgp(json_values));
+    assert(!X::AnyArrayFromJson(from_json, "{}") && X::AnyArrayLen(from_json) == 3);
 
     var large = X::AnyArray { .. };
     for index in 1000000 {
@@ -97,10 +121,10 @@ fn main() {
     print("Goose AnyArray 1M Int storage: ", index_bytes, " index bytes + ", payload_bytes, " payload bytes = ", index_bytes + payload_bytes, " bytes");
 
     var malformed = X::AnyArray { .. };
-    malformed.items.push(X::AnyArrayItem.String { start: 1, end: 0 });
+    malformed.items.push(A::XItem.String { start: 1, end: 0 });
     let _, malformed_range_valid = X::AnyArrayAt(malformed, 0);
     assert(!malformed_range_valid);
-    malformed.items[0] = X::AnyArrayItem.Binary { start: 0, end: 1 };
+    malformed.items[0] = A::XItem.Binary { start: 0, end: 1 };
     let _, out_of_bounds_range_valid = X::AnyArrayAt(malformed, 0);
     assert(!out_of_bounds_range_valid);
     print("Gotro Goose X AnyArray tests: ok");

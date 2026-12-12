@@ -5,6 +5,37 @@ import json;
 import math;
 
 fn main() {
+    var packed_any = A::X { .. };
+    assert(A::XPushInt(packed_any, -7));
+    assert(A::XPushString(packed_any, "A"));
+    assert(A::XLen(packed_any) == 2);
+    let first_any, first_any_valid = A::XItemAt(packed_any, 0);
+    assert(first_any_valid);
+    match first_any {
+        Int item => { assert(item.value == -7); },
+        _ => { assert(false); },
+    }
+    let second_any, second_any_valid = A::XItemAt(packed_any, 1);
+    assert(second_any_valid);
+    match second_any {
+        String item => {
+            let bytes, bytes_valid = A::XPayloadAt(packed_any, item.start, item.end);
+            assert(bytes_valid && bytes == "A");
+        },
+        _ => { assert(false); },
+    }
+    assert(A::ToMsgp(packed_any) == "\x92\xF9\xA1A");
+
+    var typed_any = A::X { .. };
+    assert(A::XPushNull(typed_any));
+    assert(A::XPushBool(typed_any, true));
+    assert(A::XPushUInt(typed_any, 18446744073709551615));
+    assert(A::XPushFloat(typed_any, 1.5));
+    assert(A::XPushBinary(typed_any, "\x00\xFF"));
+    assert(A::XLen(typed_any) == 5 && A::ToMsgp(typed_any).len > 0);
+    A::XClear(typed_any);
+    assert(A::XLen(typed_any) == 0 && typed_any.payloads.len == 0);
+
     let words = split("satu,dua,tiga", ',');
     assert(A::StrJoin(words, "-") == "satu-dua-tiga");
     assert(A::StrJoin(split("", ','), "-") == "");
