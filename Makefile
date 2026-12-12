@@ -20,9 +20,9 @@ test-w2-js-client:
 	node W2/internal/example1/svelte/api-client.test.mjs
 	cd W2/internal/example1/svelte && ./node_modules/.bin/tsc --noEmit --strict --target ES2022 --module ESNext --moduleResolution bundler --lib ES2022,DOM api-client.typecheck.ts
 
-# Start the generated Fiber routes with an isolated domain and exercise them over HTTP from Node.
+# Test command dispatch and exercise the generated Fiber routes over HTTP from Node.
 test-w2-example-api-client:
-	cd W2/internal/example1 && go test -count=1 -run '^TestGeneratedApiClientAgainstExampleFiberServer$$' .
+	cd W2/internal/example1 && go test -count=1 -run '^(TestDispatchApplication|TestGeneratedApiClientAgainstExampleFiberServer)$$' .
 
 verify-goose-port:
 	bash ./scripts/verify-goose-port.sh

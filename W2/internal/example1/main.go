@@ -3,14 +3,14 @@ package main
 import (
 	"os"
 
-	"github.com/rs/zerolog"
-
 	"example1/conf"
+	"example1/domain"
 	"example1/model"
-	"github.com/kokizzu/gotro/B"
-	"github.com/kokizzu/gotro/L"
 
 	"github.com/joho/godotenv"
+	"github.com/kokizzu/gotro/B"
+	"github.com/kokizzu/gotro/L"
+	"github.com/rs/zerolog"
 	//"github.com/lightstep/otel-launcher-go/launcher"
 )
 
@@ -27,7 +27,7 @@ func main() {
 	L.PanicIf(err, `godotenv.Load .env.override`)
 
 	args := os.Args
-	if len(args) < 2 {
+	if len(args) < 2 || args[1] == `help` {
 		L.Print(`must start with: run, web/rest, grpc, or cron as first argument`)
 		return
 	}
@@ -36,7 +36,20 @@ func main() {
 	conf.SERVICE_MODE = B.ToS(cliMode)
 	conf.LoadFromEnv(cliMode)
 
-	model.RunMigration()
+	started := dispatchApplication(args, applicationEntrypoints{
+		migrate: model.RunMigration,
+		cli:     cliArgsRunner,
+		rest:    NewWebApi,
+		grpc:    func() {}, // TODO: implement gRPC with Twirp
+		cron: func() {
+			d := domain.NewDomain()
+			runCron(d)
+			d.WaitInterrupt()
+		},
+	})
+	if !started {
+		L.Print(`unknown mode: ` + args[1] + `; must start with: run, web/rest, grpc, or cron`)
+	}
 
 	//if !cliMode {
 	//	// telemetry
@@ -56,39 +69,36 @@ func main() {
 	//	L.IsError(err, `gops agent.Listen`)
 	//}
 	//
-	//switch args[1] {
-	//case `run`, `cli`, `cmd`:
-	//	// start command line mode
-	//	if len(args) < 2 {
-	//		L.Print(`2nd parameter must be the url segments domainRole/action`)
-	//		return
-	//	}
-	//	cliArgsRunner(args)
-	//	// 2nd param: role/action
-	//	// input/output always from stdin/stdout
-	//	// all logs should be to stderr
-	//	// other args:
-	//	//  --auth=cookie,jwt,impersonation-key
-	//	//  --in-format=json,queryString
-	//	//  --upload=key=filename
-	//	//  --out-format=json,yaml,table,csv
-	//	// TODO: codegen the available commands/options from d*
-	//case `web`, `rest`:
-	//	// start web mode (also websocket)
-	//	// TODO: overwrite logger to json format
-	//	NewWebApi()
-	//case `grpc`:
-	//	// TODO: overwrite logger to json format
-	//	// start grpc server, use twitch's twirp instead of google's
-	//case `cron`:
-	//	d := domain.NewDomain()
-	//	runCron(d)
-	//	d.WaitInterrupt()
-	//	// TODO: overwrite logger to json format
-	//	// start cron runner if 1st param = cron
-	//	// must set 1 tarantool key with autoexpire and defer unset
-	//	// if only 1 instance may run at the same time
-	//case `help`:
-	//	// TODO: generate list of all arguments and their input/output
-	//}
+}
+
+type applicationEntrypoints struct {
+	migrate func()
+	cli     func([]string)
+	rest    func()
+	grpc    func()
+	cron    func()
+}
+
+func dispatchApplication(args []string, entrypoints applicationEntrypoints) bool {
+	if len(args) < 2 {
+		return false
+	}
+
+	switch args[1] {
+	case `run`, `cli`, `cmd`:
+		entrypoints.migrate()
+		entrypoints.cli(args)
+	case `web`, `rest`:
+		entrypoints.migrate()
+		entrypoints.rest()
+	case `grpc`:
+		entrypoints.migrate()
+		entrypoints.grpc()
+	case `cron`:
+		entrypoints.migrate()
+		entrypoints.cron()
+	default:
+		return false
+	}
+	return true
 }

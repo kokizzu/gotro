@@ -6,7 +6,7 @@ compose:
 
 apiserver:
 	killall example1.exe || true
-	air -c air.toml # localhost:9090
+	air -c .air.toml # localhost:9090
 
 webclient:
 	#sudo chown -R `whoami` /usr/lib/node_modules/
@@ -60,7 +60,7 @@ setup-webserver-mac:
 	#grep -qxF '127.0.0.1 localapi.candlestick.com' /etc/hosts || echo '127.0.0.1 localapi.candlestick.com' | sudo tee -a /etc/hosts
 	# https://medium.com/@devahmedshendy/traditional-setup-run-local-development-over-https-using-caddy-964884e75232
 
-.PHONY: webclient-build gen-route gen-apidoc gen-apiclient gen-web-routes-cli
+.PHONY: apiserver webclient-build gen-route gen-apidoc gen-apiclient gen-web-routes-cli
 
 ###############
 ### generators
