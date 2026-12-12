@@ -7,8 +7,8 @@ import hash from "github.com/kaitk/goose-hash@v0.0.4";
 import S from "../S";
 import X from "../X";
 
-const AnyBenchmarkScalarIterations: i64 = 100000;
-const AnyBenchmarkMapIterations:    i64 = 4096;
+const AnyBenchmarkScalarIterations: i64 = 25000000;
+const AnyBenchmarkMapIterations:    i64 = 500000;
 const AnyBenchmarkSamples:          i64 = 5;
 
 fn scalar_create_read() -> i64 {
@@ -89,9 +89,9 @@ fn main() {
         let decoded, decoded_ok = X::AnyMapFromMsgp(encoded);
         assert(decoded_ok && X::AnyMapToMsgp(decoded) == encoded);
     }
-    assert(scalar_create_read() == 1792258);
-    assert(scalar_create_encode() == 15834195);
-    assert(map_build_read_encode() == 572121);
+    assert(scalar_create_read() == 449992251);
+    assert(scalar_create_encode() == 3958664204);
+    assert(map_build_read_encode() == 70684121);
 
     for sample in AnyBenchmarkSamples {
         run_sample(sample + 1);
