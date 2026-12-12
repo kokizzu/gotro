@@ -76,8 +76,8 @@ func TestQueryHelpersForwardParameters(t *testing.T) {
 	db := sqlx.NewDb(sql.OpenDB(queryConnector{capture: capture}), "query-helper-test")
 	t.Cleanup(func() { _ = db.Close() })
 
-	query := "SELECT id, value WHERE id = $1 AND value = $2"
-	params := []any{"needle", int64(9)}
+	query := "SELECT id, value WHERE value = $1 AND id = $2"
+	params := []any{"needle' OR 1=1 --", int64(9)}
 	assertForwarded := func(t *testing.T) {
 		t.Helper()
 		if capture.query != query {
