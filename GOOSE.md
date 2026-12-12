@@ -284,9 +284,10 @@ remain available. Scalar MessagePack output is canonical. Directly supplied
 compound and fallback values retain their input bytes; container builders
 encode scalar children canonically, and mutations retain untouched entry bytes
 while writing a canonical container header. The current Goose C backend cannot
-bind resizable ADT payloads, so `Any` uses an enum tag plus a shared scalar
-record and payload buffer. `AnyKind` keeps its existing `i64` return type for
-API compatibility.
+bind resizable ADT payloads, so `Any` keeps a C-like enum tag, a shared `u64`
+slot for bool/signed/unsigned values, a separate `f64` slot, and one resizable
+payload buffer. `AnyKind` keeps its existing `i64` return type for API
+compatibility.
 
 The benchmark is `make benchmark-goose-any`; it measures the current API's
 scalar create/read, scalar create/encode, and map build/read/encode workloads
@@ -350,6 +351,34 @@ The JIT gains were similar for both widths. Compiled scalar cases were near
 parity for `u16`; `u32` encoding regressed, `u32` map handling was flat, and
 `u16` map handling improved. Since the enum already uses one byte and preserves
 the tag API, the wider integer tags were rejected.
+
+A 2026-12-12 layout experiment kept the exported C-like `AnyTag` and direct
+scalar reads, but merged bool, signed integer, and unsigned integer storage into
+one `u64` field. It reduced the fixed scalar prefix from 26 to 17 bytes per
+value (34.6%); the comparison excludes the resizable byte payload, which both
+layouts share. The constructors and accessors remain the supported way to
+create and inspect scalar values.
+
+The table reports medians of three process medians, each process taking five
+checksummed samples, normalized per operation. All candidate samples matched
+the expected checksums on Goose v2026.5 and the same AMD Ryzen 9 5950X used for
+the preceding Any measurements:
+
+| Runtime | Workload | Shared-slot `Any` ns/op |
+| --- | --- | ---: |
+| JIT | Scalar integer create + read | 10.37 |
+| JIT | Scalar integer create + MessagePack encode | 29.90 |
+| JIT | 3-entry map build + lookup + encode | 1,552.12 |
+| Compiled | Scalar integer create + read | 3.03 |
+| Compiled | Scalar integer create + MessagePack encode | 1.69 |
+| Compiled | 3-entry map build + lookup + encode | 206.39 |
+
+The runs are comparable to the immediately preceding separate-slot baseline:
+JIT medians were similar to its earlier sample ranges, while compiled read and
+map medians were lower; compiled encode was about 2% above the baseline's usual
+samples and within the run-to-run spread. A smaller payload-bearing enum
+occupied 9 bytes, but its additional pattern matches roughly doubled JIT scalar
+read time and increased scalar encoding time by about 40%, so it was rejected.
 
 `S::MaxStrLenCB63` and `S::ModCB63` expose the Go CB63 chunk width and powers
 table. Goose stores `ModCB63` as a fixed-size read-only array; Go exposes a

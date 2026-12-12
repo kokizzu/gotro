@@ -119,8 +119,8 @@ const AnyKindMap:       i64 = 8;
 const AnyKindExtension: i64 = 9;
 const AnyKindInvalid:   i64 = -1;
 
-// Any stores common scalar values in typed fields. Arrays, maps, extensions,
-// Float32 values, and NaNs use an owned MessagePack fallback.
+// Any stores common integer and boolean values in one scalar field. Arrays,
+// maps, extensions, Float32 values, and NaNs use an owned MessagePack fallback.
 enum AnyTag {
     Invalid,
     Null,
@@ -134,12 +134,10 @@ enum AnyTag {
 }
 
 struct Any {
-    kind:        AnyTag  = AnyTag.Invalid,
-    bool_value:  bool    = false,
-    int_value:   i64     = 0,
-    uint_value:  u64     = 0,
-    float_value: f64     = 0.0,
-    data:        u8[>..] = [],
+    kind:         AnyTag  = AnyTag.Invalid,
+    scalar_value: u64     = 0,
+    float_value:  f64     = 0.0,
+    data:         u8[>..] = [],
 }
 
 // Builders collect encoded children before writing a count-prefixed container.
@@ -154,13 +152,14 @@ struct AnyMapBuilder {
     items: u8[>..] = [],
 }
 
-// AnyNull and the scalar constructors keep common values in typed fields,
-// avoiding MessagePack encoding and decoding for scalar-only operations.
+// AnyNull and the scalar constructors avoid MessagePack work for scalar-only
+// operations. Signed integers use the same 64-bit slot as unsigned integers;
+// casting back preserves their two's-complement representation.
 fn AnyInvalid() -> Any { return Any { .. }; }
 fn AnyNull() -> Any { return Any { kind: AnyTag.Null, .. }; }
-fn AnyBool(value: bool) -> Any { return Any { kind: AnyTag.Bool, bool_value: value, .. }; }
-fn AnyInt(value: i64) -> Any { return Any { kind: AnyTag.Int, int_value: value, .. }; }
-fn AnyUInt(value: u64) -> Any { return Any { kind: AnyTag.UInt, uint_value: value, .. }; }
+fn AnyBool(value: bool) -> Any { return Any { kind: AnyTag.Bool, scalar_value: if value { 1 } else { 0 }, .. }; }
+fn AnyInt(value: i64) -> Any { return Any { kind: AnyTag.Int, scalar_value: value as! u64, .. }; }
+fn AnyUInt(value: u64) -> Any { return Any { kind: AnyTag.UInt, scalar_value: value, .. }; }
 fn AnyFloat(value: f64) -> Any { return Any { kind: AnyTag.Float, float_value: value, .. }; }
 
 fn AnyString(value: const u8[:]) -> Any {
@@ -251,9 +250,9 @@ fn AnyToMsgp(value: Any&) -> u8[>..] {
     if value.kind == AnyTag.Invalid { return encoded; }
     if value.kind == AnyTag.MessagePack && !AnyIsValid(value) { return encoded; }
     if value.kind == AnyTag.Null { S::MsgpAppendNil(encoded); }
-    else if value.kind == AnyTag.Bool { S::MsgpAppendBool(encoded, value.bool_value); }
-    else if value.kind == AnyTag.Int { S::MsgpAppendInt(encoded, value.int_value); }
-    else if value.kind == AnyTag.UInt { S::MsgpAppendUInt(encoded, value.uint_value); }
+    else if value.kind == AnyTag.Bool { S::MsgpAppendBool(encoded, value.scalar_value != 0); }
+    else if value.kind == AnyTag.Int { S::MsgpAppendInt(encoded, value.scalar_value as! i64); }
+    else if value.kind == AnyTag.UInt { S::MsgpAppendUInt(encoded, value.scalar_value); }
     else if value.kind == AnyTag.Float { S::MsgpAppendFloat64(encoded, value.float_value); }
     else if value.kind == AnyTag.String { S::MsgpAppendString(encoded, value.data); }
     else if value.kind == AnyTag.Binary { S::MsgpAppendBinary(encoded, value.data); }
@@ -271,7 +270,7 @@ fn FromMsgp(source: const u8[:], destination: Any&) -> bool {
 }
 
 fn AnyAsBool(value: Any&) -> bool, bool {
-    if value.kind == AnyTag.Bool { return value.bool_value, true; }
+    if value.kind == AnyTag.Bool { return value.scalar_value != 0, true; }
     if value.kind == AnyTag.MessagePack {
         let decoded, valid = S::MsgpReadValue(value.data, 0);
         if valid && decoded.next == value.data.len && decoded.kind == AnyKindBool {
@@ -282,9 +281,9 @@ fn AnyAsBool(value: Any&) -> bool, bool {
 }
 
 fn AnyAsInt(value: Any&) -> i64, bool {
-    if value.kind == AnyTag.Int { return value.int_value, true; }
-    if value.kind == AnyTag.UInt && value.uint_value <= 0x7FFFFFFFFFFFFFFF {
-        return value.uint_value as! i64, true;
+    if value.kind == AnyTag.Int { return value.scalar_value as! i64, true; }
+    if value.kind == AnyTag.UInt && value.scalar_value <= 0x7FFFFFFFFFFFFFFF {
+        return value.scalar_value as! i64, true;
     }
     if value.kind == AnyTag.MessagePack {
         let decoded, valid = S::MsgpReadValue(value.data, 0);
@@ -298,8 +297,8 @@ fn AnyAsInt(value: Any&) -> i64, bool {
 }
 
 fn AnyAsUInt(value: Any&) -> u64, bool {
-    if value.kind == AnyTag.UInt { return value.uint_value, true; }
-    if value.kind == AnyTag.Int && value.int_value >= 0 { return value.int_value as! u64, true; }
+    if value.kind == AnyTag.UInt { return value.scalar_value, true; }
+    if value.kind == AnyTag.Int && value.scalar_value as! i64 >= 0 { return value.scalar_value, true; }
     if value.kind == AnyTag.MessagePack {
         let decoded, valid = S::MsgpReadValue(value.data, 0);
         if !valid || decoded.next != value.data.len { return 0, false; }
@@ -311,8 +310,8 @@ fn AnyAsUInt(value: Any&) -> u64, bool {
 
 fn AnyAsFloat(value: Any&) -> f64, bool {
     if value.kind == AnyTag.Float { return value.float_value, true; }
-    if value.kind == AnyTag.Int { return value.int_value, true; }
-    if value.kind == AnyTag.UInt { return value.uint_value, true; }
+    if value.kind == AnyTag.Int { return value.scalar_value as! i64, true; }
+    if value.kind == AnyTag.UInt { return value.scalar_value, true; }
     if value.kind == AnyTag.MessagePack {
         let decoded, valid = S::MsgpReadValue(value.data, 0);
         if !valid || decoded.next != value.data.len { return 0.0, false; }
@@ -374,9 +373,9 @@ fn AnyExtensionBytes(value: Any&) -> const u8[:], bool {
 fn any_append_msgp(out: u8[>..]&, value: Any&) -> bool {
     if !AnyIsValid(value) { return false; }
     if value.kind == AnyTag.Null { S::MsgpAppendNil(out); }
-    else if value.kind == AnyTag.Bool { S::MsgpAppendBool(out, value.bool_value); }
-    else if value.kind == AnyTag.Int { S::MsgpAppendInt(out, value.int_value); }
-    else if value.kind == AnyTag.UInt { S::MsgpAppendUInt(out, value.uint_value); }
+    else if value.kind == AnyTag.Bool { S::MsgpAppendBool(out, value.scalar_value != 0); }
+    else if value.kind == AnyTag.Int { S::MsgpAppendInt(out, value.scalar_value as! i64); }
+    else if value.kind == AnyTag.UInt { S::MsgpAppendUInt(out, value.scalar_value); }
     else if value.kind == AnyTag.Float { S::MsgpAppendFloat64(out, value.float_value); }
     else if value.kind == AnyTag.String { S::MsgpAppendString(out, value.data); }
     else if value.kind == AnyTag.Binary { S::MsgpAppendBinary(out, value.data); }
@@ -539,9 +538,9 @@ fn AnyMapGetBoolValue(value: Any&, key: const u8[:]) -> bool {
     let item, found = AnyMapGetString(value, key);
     if !found { return false; }
     if item.kind == AnyTag.Null { return false; }
-    if item.kind == AnyTag.Bool { return item.bool_value; }
-    if item.kind == AnyTag.Int { return item.int_value != 0; }
-    if item.kind == AnyTag.UInt { return item.uint_value != 0; }
+    if item.kind == AnyTag.Bool { return item.scalar_value != 0; }
+    if item.kind == AnyTag.Int { return item.scalar_value != 0; }
+    if item.kind == AnyTag.UInt { return item.scalar_value != 0; }
     if item.kind == AnyTag.Float { return item.float_value != 0.0; }
     let text, text_ok = AnyAsString(item);
     if text_ok {
@@ -661,9 +660,9 @@ fn AnyMapToMsgp(value: Any&) -> u8[>..] {
 }
 
 fn ToU(value: Any&) -> u64 {
-    if value.kind == AnyTag.Bool { return if value.bool_value { 1 } else { 0 }; }
-    if value.kind == AnyTag.Int { return ToU(value.int_value); }
-    if value.kind == AnyTag.UInt { return value.uint_value; }
+    if value.kind == AnyTag.Bool { return if value.scalar_value != 0 { 1 } else { 0 }; }
+    if value.kind == AnyTag.Int { return ToU(value.scalar_value as! i64); }
+    if value.kind == AnyTag.UInt { return value.scalar_value; }
     if value.kind == AnyTag.Float { return ToU(value.float_value); }
     if value.kind == AnyTag.String || value.kind == AnyTag.Binary { return ToU(value.data); }
     if value.kind == AnyTag.MessagePack {
@@ -681,9 +680,9 @@ fn ToU(value: Any&) -> u64 {
 }
 
 fn ToByte(value: Any&) -> u8 {
-    if value.kind == AnyTag.Bool { return if value.bool_value { 1 } else { 0 }; }
-    if value.kind == AnyTag.Int { return ToByte(value.int_value); }
-    if value.kind == AnyTag.UInt { return ToByte(value.uint_value); }
+    if value.kind == AnyTag.Bool { return if value.scalar_value != 0 { 1 } else { 0 }; }
+    if value.kind == AnyTag.Int { return ToByte(value.scalar_value as! i64); }
+    if value.kind == AnyTag.UInt { return ToByte(value.scalar_value); }
     if value.kind == AnyTag.Float { return ToByte(value.float_value); }
     if value.kind == AnyTag.String || value.kind == AnyTag.Binary { return ToByte(value.data); }
     if value.kind == AnyTag.MessagePack {
@@ -701,9 +700,9 @@ fn ToByte(value: Any&) -> u8 {
 }
 
 fn ToI(value: Any&) -> i64 {
-    if value.kind == AnyTag.Bool { return if value.bool_value { 1 } else { 0 }; }
-    if value.kind == AnyTag.Int { return value.int_value; }
-    if value.kind == AnyTag.UInt { return value.uint_value as! i64; }
+    if value.kind == AnyTag.Bool { return if value.scalar_value != 0 { 1 } else { 0 }; }
+    if value.kind == AnyTag.Int { return value.scalar_value as! i64; }
+    if value.kind == AnyTag.UInt { return value.scalar_value as! i64; }
     if value.kind == AnyTag.Float { return ToI(value.float_value); }
     if value.kind == AnyTag.String || value.kind == AnyTag.Binary { return ToI(value.data); }
     if value.kind == AnyTag.MessagePack {
@@ -721,9 +720,9 @@ fn ToI(value: Any&) -> i64 {
 }
 
 fn ToF(value: Any&) -> f64 {
-    if value.kind == AnyTag.Bool { return if value.bool_value { 1.0 } else { 0.0 }; }
-    if value.kind == AnyTag.Int { return value.int_value; }
-    if value.kind == AnyTag.UInt { return value.uint_value; }
+    if value.kind == AnyTag.Bool { return if value.scalar_value != 0 { 1.0 } else { 0.0 }; }
+    if value.kind == AnyTag.Int { return value.scalar_value as! i64; }
+    if value.kind == AnyTag.UInt { return value.scalar_value; }
     if value.kind == AnyTag.Float { return value.float_value; }
     if value.kind == AnyTag.String || value.kind == AnyTag.Binary { return ToF(value.data); }
     if value.kind == AnyTag.MessagePack {
@@ -742,9 +741,9 @@ fn ToF(value: Any&) -> f64 {
 
 fn ToS(value: Any&) -> u8[>..] {
     if value.kind == AnyTag.Null || value.kind == AnyTag.Invalid { return []; }
-    if value.kind == AnyTag.Bool { return ToS(value.bool_value); }
-    if value.kind == AnyTag.Int { return ToS(value.int_value); }
-    if value.kind == AnyTag.UInt { return ToS(value.uint_value); }
+    if value.kind == AnyTag.Bool { return ToS(value.scalar_value != 0); }
+    if value.kind == AnyTag.Int { return ToS(value.scalar_value as! i64); }
+    if value.kind == AnyTag.UInt { return ToS(value.scalar_value); }
     if value.kind == AnyTag.Float { return ToS(value.float_value); }
     if value.kind == AnyTag.String || value.kind == AnyTag.Binary { return str(value.data); }
     if value.kind == AnyTag.MessagePack {
@@ -767,9 +766,9 @@ fn ToS(value: Any&) -> u8[>..] {
 }
 
 fn ToBool(value: Any&) -> bool {
-    if value.kind == AnyTag.Bool { return value.bool_value; }
-    if value.kind == AnyTag.Int { return value.int_value != 0; }
-    if value.kind == AnyTag.UInt { return value.uint_value != 0; }
+    if value.kind == AnyTag.Bool { return value.scalar_value != 0; }
+    if value.kind == AnyTag.Int { return value.scalar_value != 0; }
+    if value.kind == AnyTag.UInt { return value.scalar_value != 0; }
     if value.kind == AnyTag.Float { return value.float_value != 0.0; }
     if value.kind == AnyTag.String || value.kind == AnyTag.Binary { return ToBool(value.data); }
     if value.kind == AnyTag.MessagePack {

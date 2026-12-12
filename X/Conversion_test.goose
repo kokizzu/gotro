@@ -199,12 +199,13 @@ fn main() {
     let _, any_extension_json_ok = X::AnyToJson(any_extension);
     assert(!any_extension_json_ok);
 
-    // Any stores scalar variants in typed fields and preserves exact MessagePack
-    // bytes for compound values and the fallback cases.
+    // Any shares one integer slot across bool, signed, and unsigned variants,
+    // and preserves exact MessagePack bytes for compound values and fallback cases.
     let tagged_invalid = X::AnyInvalid();
     let tagged_null = X::AnyNull();
     let tagged_bool = X::AnyBool(true);
     let tagged_signed = X::AnyInt(-123);
+    let tagged_signed_min = X::AnyInt(-9223372036854775808);
     let tagged_unsigned = X::AnyUInt(18446744073709551615);
     let tagged_float = X::AnyFloat(12.5);
     let tagged_string = X::AnyString("value 世界");
@@ -214,11 +215,13 @@ fn main() {
     let tagged_bool_value, tagged_bool_ok = X::AnyAsBool(tagged_bool);
     assert(X::AnyKind(tagged_bool) == X::AnyKindBool && tagged_bool_ok && tagged_bool_value);
     let tagged_signed_value, tagged_signed_ok = X::AnyAsInt(tagged_signed);
+    let tagged_signed_min_value, tagged_signed_min_ok = X::AnyAsInt(tagged_signed_min);
     let tagged_unsigned_value, tagged_unsigned_ok = X::AnyAsUInt(tagged_unsigned);
     let tagged_float_value, tagged_float_ok = X::AnyAsFloat(tagged_float);
     let tagged_string_value, tagged_string_ok = X::AnyAsString(tagged_string);
     let tagged_binary_value, tagged_binary_ok = X::AnyAsBinary(tagged_binary);
     assert(tagged_signed_ok && tagged_signed_value == -123);
+    assert(tagged_signed_min_ok && tagged_signed_min_value == -9223372036854775808);
     assert(tagged_unsigned_ok && tagged_unsigned_value == 18446744073709551615);
     assert(tagged_float_ok && tagged_float_value == 12.5);
     assert(tagged_string_ok && tagged_string_value == "value 世界");
@@ -234,6 +237,9 @@ fn main() {
     assert(X::ToBool(tagged_off_text) && !X::ToBool(tagged_false_text));
     assert(X::ToS(tagged_string) == "value 世界");
     assert(X::AnyToMsgp(tagged_signed) == X::AnyMessagePack(any_signed));
+    let tagged_signed_min_wire = X::AnyToMsgp(tagged_signed_min);
+    let tagged_signed_min_decoded, tagged_signed_min_decoded_ok = X::AnyFromMsgp(tagged_signed_min_wire);
+    assert(tagged_signed_min_decoded_ok && X::ToI(tagged_signed_min_decoded) == -9223372036854775808);
     assert(X::AnyToMsgp(tagged_string) == X::AnyMessagePack(any_string));
     let _, tagged_trailing_ok = X::AnyFromMsgp("\x01\x02");
     let _, tagged_truncated_ok = X::AnyFromMsgp("\xD9\x03x");
