@@ -73,7 +73,10 @@ existing encoded-array APIs. This is separate from `AnyArrayBegin`,
 `AnyArrayAppend`, and `AnyArrayFinish`, which build one encoded array `Any`.
 `X::AnyArray` is an alias of `A::X`; the lower-level `A::XPush*`, `XLen`,
 `XItemAt`, `XPayloadAt`, and `ToMsgp` helpers operate on the same storage.
-JSON conversion uses `X::AnyArrayToJson` and `X::AnyArrayFromJson`.
+`AnyArraySet`, `AnyArrayInsert`, `AnyArrayRemove`, and `AnyArrayPop` provide
+indexed edits. These rebuild and compact the shared payload buffer so all
+remaining string, binary, and MessagePack offsets stay valid; edits take O(n)
+time. JSON conversion uses `X::AnyArrayToJson` and `X::AnyArrayFromJson`.
 
 This explicit value lets Goose code work with heterogeneous data without Go
 reflection. JSON conversion accepts JSON-compatible values, stringifies

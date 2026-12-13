@@ -74,6 +74,44 @@ fn main() {
     let _, after_end_valid = X::AnyArrayAt(values, 13);
     assert(!before_start_valid && !after_end_valid);
 
+    var mutated = X::AnyArray { .. };
+    let mutation_one = X::AnyInt(1);
+    let mutation_text = X::AnyString("old");
+    let mutation_binary = X::AnyBinary("\x00\xFF");
+    let mutation_four = X::AnyUInt(4);
+    assert(X::AnyArrayPush(mutated, mutation_one));
+    assert(X::AnyArrayPush(mutated, mutation_text));
+    assert(X::AnyArrayPush(mutated, mutation_binary));
+    assert(X::AnyArrayPush(mutated, mutation_four));
+
+    let replacement_text = X::AnyString("a much longer replacement");
+    assert(X::AnyArraySet(mutated, 1, replacement_text));
+    let inserted_float = X::AnyFloat(2.5);
+    assert(X::AnyArrayInsert(mutated, 2, inserted_float));
+    assert(X::AnyArrayLen(mutated) == 5);
+    assert_any_array_item(mutated, 0, mutation_one);
+    assert_any_array_item(mutated, 1, replacement_text);
+    assert_any_array_item(mutated, 2, inserted_float);
+    assert_any_array_item(mutated, 3, mutation_binary);
+    assert_any_array_item(mutated, 4, mutation_four);
+
+    let removed_binary, removed_binary_ok = X::AnyArrayRemove(mutated, 3);
+    assert(removed_binary_ok && X::AnyMessagePack(removed_binary) == X::AnyMessagePack(mutation_binary));
+    let popped_four, popped_four_ok = X::AnyArrayPop(mutated);
+    assert(popped_four_ok && X::AnyMessagePack(popped_four) == X::AnyMessagePack(mutation_four));
+    assert(X::AnyArrayLen(mutated) == 3);
+    assert_any_array_item(mutated, 0, mutation_one);
+    assert_any_array_item(mutated, 1, replacement_text);
+    assert_any_array_item(mutated, 2, inserted_float);
+
+    assert(!X::AnyArraySet(mutated, 3, mutation_one));
+    assert(!X::AnyArrayInsert(mutated, -1, mutation_one));
+    let _, invalid_remove_ok = X::AnyArrayRemove(mutated, -1);
+    assert(!invalid_remove_ok && X::AnyArrayLen(mutated) == 3);
+    var empty_mutated = X::AnyArray { .. };
+    let _, empty_pop_ok = X::AnyArrayPop(empty_mutated);
+    assert(!empty_pop_ok && X::AnyArrayLen(empty_mutated) == 0);
+
     let encoded = X::AnyArrayToMsgp(values);
     assert(A::ToMsgp(values) == encoded);
     var decoded = X::AnyArray { .. };

@@ -446,6 +446,60 @@ fn AnyArrayPush(values: AnyArray&, value: Any&) -> bool {
     return true;
 }
 
+// AnyArraySet replaces one item and compacts the shared payload buffer.
+fn AnyArraySet(values: AnyArray&, index: i64, value: Any&) -> bool {
+    if index < 0 || index >= values.items.len || !AnyIsValid(value) { return false; }
+    var updated = AnyArray { .. };
+    for current in values.items.len {
+        if current == index {
+            if !AnyArrayPush(updated, value) { return false; }
+        } else {
+            let item, valid = AnyArrayAt(values, current);
+            if !valid || !AnyArrayPush(updated, item) { return false; }
+        }
+    }
+    values.items = copy(updated.items);
+    values.payloads = copy(updated.payloads);
+    return true;
+}
+
+// AnyArrayInsert inserts before index; len appends to the end.
+fn AnyArrayInsert(values: AnyArray&, index: i64, value: Any&) -> bool {
+    if index < 0 || index > values.items.len || !AnyIsValid(value) { return false; }
+    var updated = AnyArray { .. };
+    for current in values.items.len {
+        if current == index && !AnyArrayPush(updated, value) { return false; }
+        let item, valid = AnyArrayAt(values, current);
+        if !valid || !AnyArrayPush(updated, item) { return false; }
+    }
+    if index == values.items.len && !AnyArrayPush(updated, value) { return false; }
+    values.items = copy(updated.items);
+    values.payloads = copy(updated.payloads);
+    return true;
+}
+
+// AnyArrayRemove removes index, compacts payload storage, and returns the old item.
+fn AnyArrayRemove(values: AnyArray&, index: i64) -> Any, bool {
+    if index < 0 || index >= values.items.len { return Any { .. }, false; }
+    let removed, removed_valid = AnyArrayAt(values, index);
+    if !removed_valid { return Any { .. }, false; }
+    var updated = AnyArray { .. };
+    for current in values.items.len {
+        if current == index { continue; }
+        let item, valid = AnyArrayAt(values, current);
+        if !valid || !AnyArrayPush(updated, item) { return Any { .. }, false; }
+    }
+    values.items = copy(updated.items);
+    values.payloads = copy(updated.payloads);
+    return removed, true;
+}
+
+// AnyArrayPop removes and returns the last item; empty arrays return false.
+fn AnyArrayPop(values: AnyArray&) -> Any, bool {
+    if values.items.len == 0 { return Any { .. }, false; }
+    return AnyArrayRemove(values, values.items.len - 1);
+}
+
 fn AnyArrayLen(values: AnyArray&) -> i64 {
     return values.items.len;
 }
