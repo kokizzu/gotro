@@ -611,6 +611,57 @@ fn main() {
     }
     assert(add_cookie_cases == 8);
 
+    let request_write_fixture = L::ReadFile("W2/testdata/net_http_request_write_head.tsv");
+    let request_write_fields_fixture = L::ReadFile("W2/testdata/net_http_request_write_fields.tsv");
+    assert(request_write_fixture.len > 0 && request_write_fields_fixture.len > 0);
+    let request_write_lines = S::Split(request_write_fixture, "\n");
+    let request_write_fields_lines = S::Split(request_write_fields_fixture, "\n");
+    var request_write_cases = 0;
+    for line_index in request_write_lines.len {
+        let line = request_write_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 6);
+        let request_method: const u8[:] = if fields[1] == "-" { "" } else { fields[1] };
+        let request_host:   const u8[:] = if fields[3] == "-" { "" } else { fields[3] };
+        let user_agent:     const u8[:] = if fields[4] == "-" { "" } else { fields[4] };
+        var header_texts = A::NewStringList();
+        var name_indices:  i64[>..]  = [];
+        var value_indices: i64[>..]  = [];
+        var value_present: bool[>..] = [];
+        for field_line_index in request_write_fields_lines.len {
+            let field_line = request_write_fields_lines[field_line_index];
+            if field_line.len == 0 || field_line[0] == '#' { continue; }
+            let field_parts = S::Split(field_line, "|");
+            assert(field_parts.len == 3);
+            if field_parts[0] != fields[0] { continue; }
+            let field_value: u8[>..] = if field_parts[2] == "@empty" || field_parts[2] == "@nil-values" || field_parts[2] == "@empty-list" { "" }
+                else { field_parts[2] };
+            name_indices.push(A::StringListLen(header_texts));
+            A::StringListPush(header_texts, field_parts[1]);
+            value_indices.push(A::StringListLen(header_texts));
+            A::StringListPush(header_texts, field_value);
+            value_present.push(field_parts[2] != "@nil-values" && field_parts[2] != "@empty-list");
+        }
+        var header_fields: W2Http::HeaderField[>..] = [];
+        for field_index in name_indices.len {
+            header_fields.push(W2Http::HeaderField {
+                Name:     A::StringListAt(header_texts, name_indices[field_index]),
+                Value:    A::StringListAt(header_texts, value_indices[field_index]),
+                HasValue: value_present[field_index],
+            });
+        }
+        var request_buf: u8[>..] = [];
+        W2Http::WriteRequestHead(request_buf, request_method, fields[2], request_host, user_agent, header_fields);
+        let expected = S::Replace(fields[5], "\\r\\n", "\r\n");
+        if request_buf != expected {
+            print("Request.Write head mismatch for ", fields[0], ": got ", request_buf, ", want ", expected);
+        }
+        assert(request_buf == expected);
+        request_write_cases++;
+    }
+    assert(request_write_cases == 4);
+
     let multipart_file_fixture = L::ReadFile("W2/testdata/net_http_multipart_file_parity.tsv");
     assert(multipart_file_fixture.len > 0);
     let multipart_file_lines = S::Split(multipart_file_fixture, "\n");

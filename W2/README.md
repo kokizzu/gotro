@@ -306,14 +306,18 @@ the query. Multipart file parts are skipped. The boolean result from
 a missing item from a present empty value. These helpers take the complete body
 already read by the server adapter; existing `RequestInput*` and
 `RequestField*` precedence is unchanged.
+`WriteRequestHead` serializes a prepared HTTP/1.1 request head with Go's
+default method and User-Agent behavior and sorted, sanitized headers; callers
+provide the already-derived RequestURI and Host. It does not implement body
+framing, proxy-form targets, or client transport behavior.
 The shared tests adapt applicable cases from Go's `net/http/request_test.go`,
 `net/http/readrequest_test.go`, and `net/http/cookie_test.go`: 49
 request/query/form cases, 10 parsed request-field cases (`Method`,
 `RequestURI`, `Host`, `UserAgent`, and `Referer`), 9 raw-header cases covering
 `Header.Get` and `Header.Values`, 14 inbound cookie cases, 15 inbound Basic
 authorization cases, 4 `SetBasicAuth` cases, eight rows covering Go's four
-`AddCookie` cases, 43 raw request-parser cases, and 10 multipart file cases
-(162 total).
+`AddCookie` cases, 4 no-body `Request.Write` head cases, 43 raw request-parser
+cases, and 10 multipart file cases (166 total).
 The multipart fixtures compare Goose's
 `RequestMultipartFile` with Go's `Request.FormFile`, including repeated file
 fields, file order, empty and missing filenames, malformed multipart tails,

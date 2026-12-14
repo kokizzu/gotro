@@ -1,0 +1,5 @@
+#case|method (- means Go's default)|RequestURI|Host (- means URL has no host)|User-Agent (- means default)|Request.Write bytes (CRLF escaped)
+techcrunch-custom|GET|/|www.techcrunch.com|Fake|GET / HTTP/1.1\r\nHost: www.techcrunch.com\r\nUser-Agent: Fake\r\nAccept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8\r\nAccept-Charset: ISO-8859-1,utf-8;q=0.7,*;q=0.7\r\nAccept-Encoding: gzip,deflate\r\nAccept-Language: en-us,en;q=0.5\r\nKeep-Alive: 300\r\nProxy-Connection: keep-alive\r\n\r\n
+default-agent|GET|/search|www.google.com|-|GET /search HTTP/1.1\r\nHost: www.google.com\r\nUser-Agent: Go-http-client/1.1\r\n\r\n
+empty-user-agent-and-header-lists|GET|/foo|-|-|GET /foo HTTP/1.1\r\nHost: \r\nUser-Agent: Go-http-client/1.1\r\nX-Empty: \r\nX-Foo: X-Bar\r\n\r\n
+default-method|-|/path?x=1|example.test|-|GET /path?x=1 HTTP/1.1\r\nHost: example.test\r\nUser-Agent: Go-http-client/1.1\r\n\r\n

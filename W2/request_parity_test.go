@@ -557,6 +557,56 @@ func TestW2SharedNetHTTPAddCookieParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPRequestWriteHeadParity(t *testing.T) {
+	cases := readDelimitedParityRows(t, "net_http_request_write_head.tsv", 6, "|")
+	fieldRows := readDelimitedParityRows(t, "net_http_request_write_fields.tsv", 3, "|")
+	if len(cases) != 4 {
+		t.Fatalf("shared Request.Write head cases = %d, want 4", len(cases))
+	}
+	for line, fields := range cases {
+		t.Run(fields[0], func(t *testing.T) {
+			method := fields[1]
+			if method == "-" {
+				method = ""
+			}
+			request, err := http.NewRequest(method, fields[2], nil)
+			if err != nil {
+				t.Fatalf("NewRequest: %v", err)
+			}
+			if fields[3] != "-" {
+				request.Host = fields[3]
+			}
+			if fields[4] != "-" {
+				request.Header.Set("User-Agent", fields[4])
+			}
+			for _, row := range fieldRows {
+				if row[0] != fields[0] {
+					continue
+				}
+				if row[2] == "@nil-values" {
+					request.Header[row[1]] = nil
+				} else if row[2] == "@empty-list" {
+					request.Header[row[1]] = []string{}
+				} else {
+					value := row[2]
+					if value == "@empty" {
+						value = ""
+					}
+					request.Header[row[1]] = append(request.Header[row[1]], value)
+				}
+			}
+			var got strings.Builder
+			if err := request.Write(&got); err != nil {
+				t.Fatalf("Request.Write: %v", err)
+			}
+			want := decodeResponseHeaderFixtureEscapes(fields[5])
+			if got.String() != want {
+				t.Fatalf("Request.Write = %q, want %q (fixture row %d)", got.String(), want, line+1)
+			}
+		})
+	}
+}
+
 func readDelimitedParityRows(t *testing.T, name string, columns int, delimiter string) [][]string {
 	t.Helper()
 	file, err := os.Open("testdata/" + name)

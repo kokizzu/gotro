@@ -78,6 +78,44 @@ fn WriteResponseHeaderSubset(
     fields:  const HeaderField[:],
     exclude: A::StringList&,
 ) {
+    w2_write_header_subset(out.buf, fields, exclude);
+}
+
+// WriteRequestHead serializes a prepared HTTP/1.1 request head. The caller
+// supplies Request.RequestURI and Request.Host; body framing and proxy mode
+// remain the responsibility of the client transport.
+fn WriteRequestHead(
+    out:        u8[>..]&,
+    method:     const u8[:],
+    target:     const u8[:],
+    host:       const u8[:],
+    user_agent: const u8[:],
+    fields:     const HeaderField[:],
+) {
+    out.append(if method.len == 0 { "GET" } else { method });
+    out.push(' ');
+    out.append(target);
+    out.append(" HTTP/1.1\r\nHost: ");
+    out.append(host);
+    out.append("\r\nUser-Agent: ");
+    w2_append_sanitized_header_value(out, if user_agent.len == 0 { "Go-http-client/1.1" } else { user_agent });
+    out.append("\r\n");
+
+    var exclude = A::NewStringList();
+    A::StringListPush(exclude, "Host");
+    A::StringListPush(exclude, "User-Agent");
+    A::StringListPush(exclude, "Content-Length");
+    A::StringListPush(exclude, "Transfer-Encoding");
+    A::StringListPush(exclude, "Trailer");
+    w2_write_header_subset(out, fields, exclude);
+    out.append("\r\n");
+}
+
+fn w2_write_header_subset(
+    out:     u8[>..]&,
+    fields:  const HeaderField[:],
+    exclude: A::StringList&,
+) {
     var ordered: HeaderField[>..] = [];
     for field in fields { ordered.push(field); }
 
@@ -98,20 +136,24 @@ fn WriteResponseHeaderSubset(
         if !field.HasValue || A::StringListContains(exclude, field.Name) || !w2_http_token_is_valid(field.Name) {
             continue;
         }
-        var sanitized: u8[>..] = [];
-        for byte in field.Value {
-            if byte == '\r' || byte == '\n' { sanitized.push(' '); }
-            else { sanitized.push(byte); }
-        }
-        var start = 0;
-        var end = sanitized.len;
-        while start < end && w2_header_ascii_space(sanitized[start]) { start++; }
-        while end > start && w2_header_ascii_space(sanitized[end - 1]) { end--; }
-        out.buf.append(field.Name);
-        out.buf.append(": ");
-        out.buf.append(sanitized[start..end]);
-        out.buf.append("\r\n");
+        out.append(field.Name);
+        out.append(": ");
+        w2_append_sanitized_header_value(out, field.Value);
+        out.append("\r\n");
     }
+}
+
+fn w2_append_sanitized_header_value(out: u8[>..]&, value: const u8[:]) {
+    var sanitized: u8[>..] = [];
+    for byte in value {
+        if byte == '\r' || byte == '\n' { sanitized.push(' '); }
+        else { sanitized.push(byte); }
+    }
+    var start = 0;
+    var end = sanitized.len;
+    while start < end && w2_header_ascii_space(sanitized[start]) { start++; }
+    while end > start && w2_header_ascii_space(sanitized[end - 1]) { end--; }
+    out.append(sanitized[start..end]);
 }
 
 fn w2_header_name_greater(left: const u8[:], right: const u8[:]) -> bool {
