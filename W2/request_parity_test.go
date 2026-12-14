@@ -1220,6 +1220,49 @@ func TestW2SharedResponseStatusLineParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPRedirectParity(t *testing.T) {
+	for line, fields := range readDelimitedParityRows(t, "net_http_redirect_parity.txt", 9, "|") {
+		t.Run(strconv.Itoa(line+1), func(t *testing.T) {
+			status := mustAtoi(t, fields[3])
+			recorder := httptest.NewRecorder()
+			if fields[4] == "true" {
+				recorder.Header()["Content-Type"] = []string{fields[5]}
+			}
+			requestPath, err := url.PathUnescape(fields[1])
+			if err != nil {
+				requestPath = fields[1]
+			}
+			request := &http.Request{Method: fields[0], URL: &url.URL{Path: requestPath, RawPath: fields[1]}}
+			http.Redirect(recorder, request, fields[2], status)
+
+			if recorder.Code != status {
+				t.Fatalf("redirect status = %d, want %d", recorder.Code, status)
+			}
+			if got := recorder.Header().Get("Location"); got != fields[6] {
+				t.Fatalf("redirect Location = %q, want %q", got, fields[6])
+			}
+			if fields[7] == "@present-empty" {
+				if _, ok := recorder.Header()["Content-Type"]; !ok {
+					t.Fatal("redirect lost explicitly present empty Content-Type")
+				}
+			} else if got := recorder.Header().Get("Content-Type"); got != optionalField(fields[7]) {
+				t.Fatalf("redirect Content-Type = %q, want %q", got, optionalField(fields[7]))
+			}
+			wantBody := fields[8]
+			if wantBody == "@skip" {
+				return
+			} else if wantBody == "@empty" {
+				wantBody = ""
+			} else {
+				wantBody = strings.ReplaceAll(wantBody, "@NL@", "\n")
+			}
+			if got := recorder.Body.String(); got != wantBody {
+				t.Fatalf("redirect body = %q, want %q", got, wantBody)
+			}
+		})
+	}
+}
+
 func TestW2SharedResponseFramingParity(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		status, err := strconv.Atoi(strings.TrimPrefix(r.URL.Path, "/"))

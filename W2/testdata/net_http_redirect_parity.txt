@@ -1,0 +1,36 @@
+# method|request escaped path|target|status|has content-type|content-type|location|response content-type|body (@NL@ is newline; @skip omits body assertion)
+GET|/dir/source|next|302|false|-|/dir/next|text/html; charset=utf-8|<a href="/dir/next">Found</a>.@NL@@NL@
+GET|/dir/source|/new?x=1&y=2|301|false|-|/new?x=1&y=2|text/html; charset=utf-8|<a href="/new?x=1&amp;y=2">Moved Permanently</a>.@NL@@NL@
+HEAD|/dir/source|../target|307|false|-|/target|text/html; charset=utf-8|@empty
+POST|/dir/source|/target|303|false|-|/target|-|@empty
+GET|/source|/target|302|true|application/custom|/target|application/custom|@empty
+GET|/dir/source|a/../b/|308|false|-|/dir/b/|text/html; charset=utf-8|<a href="/dir/b/">Permanent Redirect</a>.@NL@@NL@
+GET|/source|https://example.test/a/é?q=é|302|false|-|https://example.test/a/%c3%a9?q=%c3%a9|text/html; charset=utf-8|<a href="https://example.test/a/é?q=é">Found</a>.@NL@@NL@
+GET|/dir/source|?q=1|302|false|-|/dir/?q=1|text/html; charset=utf-8|<a href="/dir/?q=1">Found</a>.@NL@@NL@
+GET|/dir/source|../|302|false|-|/|text/html; charset=utf-8|<a href="/">Found</a>.@NL@@NL@
+GET|/dir/source|//cdn.example/path|302|false|-|//cdn.example/path|text/html; charset=utf-8|<a href="//cdn.example/path">Found</a>.@NL@@NL@
+GET|/dir/source|mailto:user@example.test|302|false|-|mailto:user@example.test|text/html; charset=utf-8|<a href="mailto:user@example.test">Found</a>.@NL@@NL@
+GET|/dir/source|/?q=<&"'>|302|false|-|/?q=<&"'>|text/html; charset=utf-8|<a href="/?q=&lt;&amp;&#34;&#39;&gt;">Found</a>.@NL@@NL@
+GET|/dir/source|/bad%ZZ|302|false|-|/bad%ZZ|text/html; charset=utf-8|<a href="/bad%ZZ">Found</a>.@NL@@NL@
+GET|/qux/|///foobar.com/baz|302|false|-|/foobar.com/baz|text/html; charset=utf-8|<a href="/foobar.com/baz">Found</a>.@NL@@NL@
+GET|/qux/|http://foobar.com/baz|302|false|-|http://foobar.com/baz|text/html; charset=utf-8|<a href="http://foobar.com/baz">Found</a>.@NL@@NL@
+GET|/qux/|https://foobar.com/baz|302|false|-|https://foobar.com/baz|text/html; charset=utf-8|<a href="https://foobar.com/baz">Found</a>.@NL@@NL@
+GET|/qux/|test://foobar.com/baz|302|false|-|test://foobar.com/baz|text/html; charset=utf-8|<a href="test://foobar.com/baz">Found</a>.@NL@@NL@
+GET|/qux/|/foobar.com/baz|302|false|-|/foobar.com/baz|text/html; charset=utf-8|<a href="/foobar.com/baz">Found</a>.@NL@@NL@
+GET|/qux/|foobar.com/baz|302|false|-|/qux/foobar.com/baz|text/html; charset=utf-8|<a href="/qux/foobar.com/baz">Found</a>.@NL@@NL@
+GET|/qux/|../quux/foobar.com/baz|302|false|-|/quux/foobar.com/baz|text/html; charset=utf-8|<a href="/quux/foobar.com/baz">Found</a>.@NL@@NL@
+GET|/qux/|/foo?next=http://bar.com/|302|false|-|/foo?next=http://bar.com/|text/html; charset=utf-8|<a href="/foo?next=http://bar.com/">Found</a>.@NL@@NL@
+GET|/qux/|http://localhost:8080/_ah/login?continue=http://localhost:8080/|302|false|-|http://localhost:8080/_ah/login?continue=http://localhost:8080/|text/html; charset=utf-8|<a href="http://localhost:8080/_ah/login?continue=http://localhost:8080/">Found</a>.@NL@@NL@
+GET|/qux/|/фубар|302|false|-|/%d1%84%d1%83%d0%b1%d0%b0%d1%80|text/html; charset=utf-8|<a href="/фубар">Found</a>.@NL@@NL@
+GET|/qux/|http://foo.com/фубар|302|false|-|http://foo.com/%d1%84%d1%83%d0%b1%d0%b0%d1%80|text/html; charset=utf-8|<a href="http://foo.com/фубар">Found</a>.@NL@@NL@
+GET|/qux/|/foo?next=http://bar.com/&other=1|302|false|-|/foo?next=http://bar.com/&other=1|text/html; charset=utf-8|<a href="/foo?next=http://bar.com/&amp;other=1">Found</a>.@NL@@NL@
+GET|/qux/|/foo|302|false|-|/foo|text/html; charset=utf-8|<a href="/foo">Found</a>.@NL@@NL@
+HEAD|/qux/|/foo|302|false|-|/foo|text/html; charset=utf-8|@empty
+POST|/qux/|/foo|302|false|-|/foo|-|@empty
+DELETE|/qux/|/foo|302|false|-|/foo|-|@empty
+foo|/qux/|/foo|302|false|-|/foo|-|@empty
+GET|/qux/|/foo|302|true|application/test|/foo|application/test|@empty
+GET|/qux/|/foo|302|true||/foo|@present-empty|@empty
+GET|/qux/|/foo|302|true||/foo|@present-empty|@empty
+GET|/foo%2Fbar/|qux%2Fbaz|301|false|-|/foo%2Fbar/qux%2Fbaz|text/html; charset=utf-8|<a href="/foo%2Fbar/qux%2Fbaz">Moved Permanently</a>.@NL@@NL@
+GET|not-empty-but-no-leading-slash||304|false|-|.|text/html; charset=utf-8|@skip

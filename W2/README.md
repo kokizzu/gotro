@@ -342,7 +342,7 @@ authorization cases, 4 `SetBasicAuth` cases, eight rows covering Go's four
 10 `ParseCookie` cases, 36 `ParseSetCookie` cases, four `Response.Cookies`
 header collections, 17 response-read cases, 12 `Response.Location` cases, 16
 `ParseTime` cases, 43 raw request-parser cases, and 10 multipart file cases
-(338 shared fixture rows total, plus 3000/3001-cookie limit boundary checks).
+(373 shared fixture rows total, plus 3000/3001-cookie limit boundary checks).
 The multipart fixtures compare Goose's
 `RequestMultipartFile` with Go's `Request.FormFile`, including repeated file
 fields, file order, empty and missing filenames, malformed multipart tails,
@@ -542,6 +542,14 @@ server API. A shared HEAD case compares the Go server and Goose `Reply.head`
 for an explicit Content-Type, preserved body length, and an empty transmitted
 body. Six shared redirect cases cover absolute HTTP, HTTPS, and custom-scheme
 URLs, plus scheme-relative, root-relative, and query-preserving Location values.
+`W2Http::WriteRedirectResponse` mirrors `net/http.Redirect`'s relative-path
+cleanup, percent-escaped non-ASCII Location, default HTML content type, and
+GET-only escaped body. It suppresses that body when Content-Type already exists
+and for HEAD or other methods. Thirty-five shared cases cover Go's redirect URL
+table, escaped request paths, malformed request paths, relative/dot paths,
+queries, absolute and scheme-relative URLs, Unicode, HTML metacharacters,
+malformed percent escapes, explicit empty Content-Type, and GET/HEAD/POST body
+rules.
 Seventeen shared response-read cases compare Go `net/http.ReadResponse` with
 goose-http `read_response`: fixed and duplicate lengths, chunk extensions,
 trailers, connection-close bodies, skipped 100/103 interim responses, HEAD,

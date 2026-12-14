@@ -150,6 +150,54 @@ fn main() {
     }
     assert(response_cases == 9);
 
+    let redirect_fixture = L::ReadFile("W2/testdata/net_http_redirect_parity.txt");
+    assert(redirect_fixture.len > 0);
+    let redirect_lines = S::Split(redirect_fixture, "\n");
+    var redirect_cases = 0;
+    for line_index in redirect_lines.len {
+        let line = redirect_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 9);
+        let status_code = S::AsI(fields[3]) as! i32;
+        let has_content_type = fields[4] == "true";
+        let common: u8[>..] = if has_content_type { str("Content-Type: ", fields[5], "\r\n") } else { "" };
+        var response_buf: u8[>..] = [];
+        var keep_alive = true;
+        var stream = http::Stream { .. };
+        var reply = http::Reply {
+            buf:        response_buf,
+            common:     common,
+            keep_alive: keep_alive,
+            minor:      1,
+            head:       fields[0] == "HEAD",
+            stream:     stream,
+            ..
+        };
+        let got_status = W2Http::WriteRedirectResponse(
+            reply,
+            fields[0],
+            fields[1],
+            fields[2],
+            status_code,
+            has_content_type,
+        );
+        assert(got_status == status_code);
+        assert(find(response_buf, str("Location: ", fields[6], "\r\n")) >= 0);
+        if fields[7] == "-" { assert(find(response_buf, "Content-Type:") < 0); }
+        else if fields[7] == "@present-empty" { assert(find(response_buf, "Content-Type: \r\n") >= 0); }
+        else { assert(find(response_buf, str("Content-Type: ", fields[7], "\r\n")) >= 0); }
+        let header_end = find(response_buf, "\r\n\r\n");
+        assert(header_end >= 0);
+        let want_body: u8[>..] = if fields[8] == "@empty" { "" } else { S::Replace(fields[8], "@NL@", "\n") };
+        if fields[8] != "@skip" && response_buf[header_end + 4..] != want_body {
+            print("redirect body mismatch at fixture line ", line_index, ": got ", response_buf[header_end + 4..], ", want ", want_body);
+            assert(false);
+        }
+        redirect_cases++;
+    }
+    assert(redirect_cases == 35);
+
     let status_fixture = L::ReadFile("W2/testdata/net_http_response_status_parity.tsv");
     assert(status_fixture.len > 0);
     let status_lines = S::Split(status_fixture, "\n");

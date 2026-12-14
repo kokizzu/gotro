@@ -379,6 +379,159 @@ fn WriteResponseHeaderSubset(
     w2_write_header_subset(out.buf, fields, exclude);
 }
 
+// WriteRedirectResponse follows net/http.Redirect for the relative URL
+// cleanup, Location escaping, content-type default, and GET-only HTML body.
+// request_path is Request.URL.EscapedPath; has_content_type reflects whether
+// the caller already set Content-Type before redirecting.
+fn WriteRedirectResponse(
+    out:              http::Reply,
+    method:           const u8[:],
+    request_path:     const u8[:],
+    target:           const u8[:],
+    status:           i32,
+    has_content_type: bool,
+) -> i32 {
+    let redirect_target = w2_http_redirect_target(request_path, target);
+    StartResponse(out, status);
+    WriteResponseHeader(out, "Location", w2_http_hex_escape_non_ascii(redirect_target));
+
+    var body: u8[>..] = [];
+    if !has_content_type && (method == "GET" || method == "HEAD") {
+        WriteResponseHeader(out, "Content-Type", "text/html; charset=utf-8");
+    }
+    if !has_content_type && method == "GET" {
+        body = str(
+            "<a href=\"",
+            w2_http_html_escape(redirect_target),
+            "\">",
+            W2StatusText(status),
+            "</a>.\n\n",
+        );
+    }
+    http::finish(out, http::NO_TYPE, body);
+    return status;
+}
+
+fn w2_http_redirect_target(request_path: const u8[:], target: const u8[:]) -> u8[>..] {
+    if !w2_http_redirect_url_is_valid(target) { return str(target); }
+    if w2_url_reference_has_scheme(target) || w2_http_is_scheme_relative(target) {
+        return str(target);
+    }
+
+    var joined: u8[>..] = [];
+    if target.len > 0 && target[0] == '/' {
+        joined.append(target);
+    } else {
+        var old_path: u8[>..] = [];
+        if request_path.len == 0 { old_path.push('/'); }
+        else { old_path.append(request_path); }
+        var last_slash = -1;
+        for index in old_path.len { if old_path[index] == '/' { last_slash = index; } }
+        if last_slash >= 0 { joined.append(old_path[..last_slash + 1]); }
+        joined.append(target);
+    }
+
+    let query = find(joined, "?");
+    let path = if query < 0 { joined } else { joined[..query] };
+    let trailing_slash = path.len > 0 && path[path.len - 1] == '/';
+    var clean = w2_http_clean_redirect_path(path);
+    if trailing_slash && clean.len > 0 && clean[clean.len - 1] != '/' { clean.push('/'); }
+    if query >= 0 { clean.append(joined[query..]); }
+    return clean;
+}
+
+fn w2_http_clean_redirect_path(path: const u8[:]) -> u8[>..] {
+    var starts: i64[>..] = [];
+    var ends:   i64[>..] = [];
+    let absolute = path.len > 0 && path[0] == '/';
+    var start = if absolute { 1 } else { 0 };
+    while start <= path.len {
+        let slash = find(path[start..], "/");
+        let end = if slash < 0 { path.len } else { start + slash };
+        let segment = path[start..end];
+        let last = end == path.len;
+        if segment == ".." {
+            if starts.len > 0 && path[starts[starts.len - 1]..ends[ends.len - 1]] != ".." {
+                starts.resize(starts.len - 1, 0);
+                ends.resize(ends.len - 1, 0);
+            } else if !absolute {
+                starts.push(start);
+                ends.push(end);
+            }
+        } else if segment.len > 0 && segment != "." {
+            starts.push(start);
+            ends.push(end);
+        }
+        if last { break; }
+        start = end + 1;
+    }
+
+    var result: u8[>..] = [];
+    if absolute { result.push('/'); }
+    for index in starts.len {
+        if result.len > 0 && result[result.len - 1] != '/' { result.push('/'); }
+        result.append(path[starts[index]..ends[index]]);
+    }
+    if result.len == 0 { result.append(if absolute { "/" } else { "." }); }
+    return result;
+}
+
+fn w2_http_redirect_url_is_valid(value: const u8[:]) -> bool {
+    var index = 0;
+    while index < value.len {
+        let byte = value[index];
+        if byte < 0x20 || byte == 0x7f { return false; }
+        if byte == '%' {
+            if index + 2 >= value.len || !w2_http_is_hex(value[index + 1]) || !w2_http_is_hex(value[index + 2]) {
+                return false;
+            }
+            index += 2;
+        }
+        index++;
+    }
+    return true;
+}
+
+fn w2_http_is_scheme_relative(value: const u8[:]) -> bool {
+    if value.len < 3 || value[..2] != "//" { return false; }
+    for byte in value[2..] {
+        if byte == '/' || byte == '?' || byte == '#' { return false; }
+        return true;
+    }
+    return false;
+}
+
+fn w2_http_is_hex(byte: u8) -> bool {
+    return byte >= '0' && byte <= '9' || byte >= 'a' && byte <= 'f' || byte >= 'A' && byte <= 'F';
+}
+
+fn w2_http_hex_escape_non_ascii(value: const u8[:]) -> u8[>..] {
+    let hex = "0123456789abcdef";
+    var result: u8[>..] = [];
+    for byte in value {
+        if byte < 0x80 { result.push(byte); }
+        else {
+            result.push('%');
+            result.push(hex[(byte >> 4) as! i64]);
+            result.push(hex[(byte & 0x0f) as! i64]);
+        }
+    }
+    return result;
+}
+
+fn w2_http_html_escape(value: const u8[:]) -> u8[>..] {
+    var result: u8[>..] = [];
+    for byte in value {
+        if byte == '&' { result.append("&amp;"); }
+        else if byte == '<' { result.append("&lt;"); }
+        else if byte == '>' { result.append("&gt;"); }
+        else if byte == '"' { result.append("&#34;"); }
+        else if byte == '\'' { result.append("&#39;"); }
+        else { result.push(byte); }
+    }
+    return result;
+}
+
 // WriteRequestHead serializes a prepared HTTP/1.1 request head. The caller
 // supplies Request.RequestURI, Request.Host, and its IDNA-normalized host;
 // invalid Host bytes are written as an empty field and IPv6 zones are removed.
