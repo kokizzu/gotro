@@ -317,7 +317,9 @@ request/query/form cases, 10 parsed request-field cases (`Method`,
 `Header.Get` and `Header.Values`, 14 inbound cookie cases, 15 inbound Basic
 authorization cases, 4 `SetBasicAuth` cases, eight rows covering Go's four
 `AddCookie` cases, 12 `Cookie.Valid` cases, 13 `Request.Write` head cases,
-43 raw request-parser cases, and 10 multipart file cases (187 total).
+36 `ParseSetCookie` cases, four `Response.Cookies` header collections,
+43 raw request-parser cases, and 10 multipart file cases (227 shared fixture
+rows total, plus an over-limit cookie-count boundary check).
 The multipart fixtures compare Goose's
 `RequestMultipartFile` with Go's `Request.FormFile`, including repeated file
 fields, file order, empty and missing filenames, malformed multipart tails,
@@ -522,8 +524,15 @@ in Go's `Cookie.String` order. `CookieConfig.Expires` takes a
 are omitted. Thirty-two shared cases compare the complete serialized cookie from
 Go and Goose, including lifetime, logout, value/path sanitization, domain and
 expiry boundaries, Partitioned, invalid names, and Go's behavior of omitting
-an unrecognized SameSite attribute while preserving the cookie. The handler
-then writes its body with
+an unrecognized SameSite attribute while preserving the cookie.
+`W2Http::ParseSetCookie` parses the cookie name/value and Path, Domain, Max-Age,
+Expires, Secure, HttpOnly, SameSite, and Partitioned attributes; it also
+preserves `Raw` and returns unknown or malformed attributes in `Unparsed`.
+`ResponseCookieLines` skips malformed response fields in order like
+`Response.Cookies`, then callers can parse each returned line. The 3000-field
+default limit is covered; Go's `GODEBUG=httpcookiemaxnum` override is not.
+The shared parser cases cover the two Go date layouts, with invalid dates kept
+in `RawExpires` and reported in `Unparsed`. The handler then writes its body with
 `goose-http`'s `finish`. To mirror Fiber's
 `ResponseCommon.Debug`,
 call `SetDebugJson` with a caller-serialized input value, then pass the output

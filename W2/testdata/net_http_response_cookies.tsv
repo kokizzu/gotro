@@ -1,0 +1,5 @@
+# case|ordered Set-Cookie lines (~ separated, - means none)|expected count|ordered Raw cookie strings (~ separated, - means none)
+empty|-|0|-
+valid-and-skipped|sid=1~broken~quoted="a b"|2|sid=1~quoted="a b"
+duplicates|sid=first~sid=second; Path=/~broken|2|sid=first~sid=second; Path=/
+all-invalid|@empty~missing-equals~=bad~bad=\|0|-

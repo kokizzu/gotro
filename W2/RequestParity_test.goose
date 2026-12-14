@@ -637,6 +637,80 @@ fn main() {
     }
     assert(cookie_valid_cases == 12);
 
+    let set_cookie_fixture = L::ReadFile("W2/testdata/net_http_set_cookie_parse.tsv");
+    assert(set_cookie_fixture.len > 0);
+    let set_cookie_lines = S::Split(set_cookie_fixture, "\n");
+    var set_cookie_cases = 0;
+    for line_index in set_cookie_lines.len {
+        let line = set_cookie_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 16);
+        let input: const u8[:] = if fields[1] == "@empty" { "" } else { fields[1] };
+        var cookie, error_code = W2Http::ParseSetCookie(input);
+        let want_error_code: i64 = if fields[2] == "ok" { 0 } else if fields[2] == "blank" { 1 }
+            else if fields[2] == "equal" { 2 } else if fields[2] == "name" { 3 } else { 4 };
+        assert(error_code == want_error_code);
+        if error_code == 0 {
+            let want_value:       const u8[:] = if fields[4] == "@empty" { "" } else { fields[4] };
+            let want_path:        const u8[:] = if fields[6] == "-" { "" } else { fields[6] };
+            let want_domain:      const u8[:] = if fields[7] == "-" { "" } else { fields[7] };
+            let want_raw_expires: const u8[:] = if fields[13] == "-" { "" } else { fields[13] };
+            let want_expires:     const u8[:] = if fields[14] == "-" { "" } else { fields[14] };
+            assert(W2Http::ParsedSetCookieRaw(cookie) == input);
+            assert(W2Http::ParsedSetCookieName(cookie) == fields[3] && W2Http::ParsedSetCookieValue(cookie) == want_value);
+            assert(cookie.Quoted == (fields[5] == "true"));
+            assert(W2Http::ParsedSetCookiePath(cookie) == want_path && W2Http::ParsedSetCookieDomain(cookie) == want_domain);
+            assert(cookie.MaxAge == S::AsI(fields[8]) && cookie.Secure == (fields[9] == "true"));
+            assert(cookie.HttpOnly == (fields[10] == "true") && cookie.SameSite == S::AsI(fields[11]));
+            assert(cookie.Partitioned == (fields[12] == "true"));
+            assert(W2Http::ParsedSetCookieRawExpires(cookie) == want_raw_expires);
+            assert(W2Http::ParsedSetCookieExpiresUTC(cookie) == want_expires);
+            let want_unparsed: const u8[:][>..] = if fields[15] == "-" { [] } else { S::Split(fields[15], "~") };
+            assert(W2Http::ParsedSetCookieUnparsedLen(cookie) == want_unparsed.len);
+            for unparsed_index in want_unparsed.len {
+                assert(W2Http::ParsedSetCookieUnparsedAt(cookie, unparsed_index) == want_unparsed[unparsed_index]);
+            }
+        }
+        set_cookie_cases++;
+    }
+    assert(set_cookie_cases == 36);
+
+    let response_cookies_fixture = L::ReadFile("W2/testdata/net_http_response_cookies.tsv");
+    assert(response_cookies_fixture.len > 0);
+    let response_cookies_lines = S::Split(response_cookies_fixture, "\n");
+    var response_cookies_cases = 0;
+    for line_index in response_cookies_lines.len {
+        let line = response_cookies_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 4);
+        var raw_headers: const u8[:][>..] = [];
+        if fields[1] != "-" {
+            let header_values = S::Split(fields[1], "~");
+            for header_index in header_values.len {
+                raw_headers.push(if header_values[header_index] == "@empty" { "" } else { header_values[header_index] });
+            }
+        }
+        var cookies = W2Http::ResponseCookieLines(copy(raw_headers));
+        assert(A::StringListLen(cookies) == S::AsI(fields[2]));
+        if fields[3] == "-" {
+            assert(A::StringListLen(cookies) == 0);
+        } else {
+            let expected_raw = S::Split(fields[3], "~");
+            assert(A::StringListLen(cookies) == expected_raw.len);
+            for cookie_index in expected_raw.len {
+                assert(A::StringListAt(cookies, cookie_index) == expected_raw[cookie_index]);
+            }
+        }
+        response_cookies_cases++;
+    }
+    assert(response_cookies_cases == 4);
+    var too_many_cookie_headers: const u8[:][>..] = [];
+    for _ in 3001 { too_many_cookie_headers.push("a="); }
+    var too_many_cookies = W2Http::ResponseCookieLines(copy(too_many_cookie_headers));
+    assert(A::StringListLen(too_many_cookies) == 0);
+
     let request_write_fixture = L::ReadFile("W2/testdata/net_http_request_write_head.tsv");
     let request_write_fields_fixture = L::ReadFile("W2/testdata/net_http_request_write_fields.tsv");
     assert(request_write_fixture.len > 0 && request_write_fields_fixture.len > 0);

@@ -1,0 +1,37 @@
+# case|Set-Cookie line (@empty is a blank line)|error|name|value|quoted|path|domain|max-age|secure|http-only|same-site|partitioned|raw-expires|expires UTC|unparsed attributes (~ separated)
+basic|Cookie-1=v$1|ok|Cookie-1|v$1|false|-|-|0|false|false|0|false|-|-|-
+nid|NID=99=YsDT5i3E-CXax-; expires=Wed, 23-Nov-2011 01:05:03 GMT; path=/; domain=.google.ch; HttpOnly|ok|NID|99=YsDT5i3E-CXax-|false|/|.google.ch|0|false|true|0|false|Wed, 23-Nov-2011 01:05:03 GMT|2011-11-23 01:05:03|-
+aspxauth|.ASPXAUTH=7E3AA; expires=Wed, 07-Mar-2012 14:25:06 GMT; path=/; HttpOnly|ok|.ASPXAUTH|7E3AA|false|/|-|0|false|true|0|false|Wed, 07-Mar-2012 14:25:06 GMT|2012-03-07 14:25:06|-
+aspnet-session|ASP.NET_SessionId=foo; path=/; HttpOnly|ok|ASP.NET_SessionId|foo|false|/|-|0|false|true|0|false|-|-|-
+samesite-bare|samesitedefault=foo; SameSite|ok|samesitedefault|foo|false|-|-|0|false|false|1|false|-|-|-
+samesite-invalid|samesiteinvalidisdefault=foo; SameSite=invalid|ok|samesiteinvalidisdefault|foo|false|-|-|0|false|false|1|false|-|-|-
+samesite-lax|samesitelax=foo; SameSite=Lax|ok|samesitelax|foo|false|-|-|0|false|false|2|false|-|-|-
+samesite-strict|samesitestrict=foo; SameSite=Strict|ok|samesitestrict|foo|false|-|-|0|false|false|3|false|-|-|-
+samesite-none|samesitenone=foo; SameSite=None|ok|samesitenone|foo|false|-|-|0|false|false|4|false|-|-|-
+special-1|special-1=a z|ok|special-1|a z|false|-|-|0|false|false|0|false|-|-|-
+special-2|special-2=" z"|ok|special-2| z|true|-|-|0|false|false|0|false|-|-|-
+special-3|special-3="a "|ok|special-3|a |true|-|-|0|false|false|0|false|-|-|-
+special-4|special-4=" "|ok|special-4| |true|-|-|0|false|false|0|false|-|-|-
+special-5|special-5=a,z|ok|special-5|a,z|false|-|-|0|false|false|0|false|-|-|-
+special-6|special-6=",z"|ok|special-6|,z|true|-|-|0|false|false|0|false|-|-|-
+special-7|special-7=a,|ok|special-7|a,|false|-|-|0|false|false|0|false|-|-|-
+special-8|special-8=","|ok|special-8|,|true|-|-|0|false|false|0|false|-|-|-
+special-9|special-9 =","|ok|special-9|,|true|-|-|0|false|false|0|false|-|-|-
+quoted|cookie="quoted"|ok|cookie|quoted|true|-|-|0|false|false|0|false|-|-|-
+blank|@empty|blank|-|-|false|-|-|0|false|false|0|false|-|-|-
+no-equals|equal-not-found|equal|-|-|false|-|-|0|false|false|0|false|-|-|-
+invalid-name|=v|name|-|-|false|-|-|0|false|false|0|false|-|-|-
+invalid-value|k1=\|value|-|-|false|-|-|0|false|false|0|false|-|-|-
+full-attributes|session=abc; max-age=3600; domain=.example.test; path=/safe; secure; httponly; samesite=Strict; partitioned; expires=Wed, 23-Nov-2011 01:05:03 GMT|ok|session|abc|false|/safe|.example.test|3600|true|true|3|true|Wed, 23-Nov-2011 01:05:03 GMT|2011-11-23 01:05:03|-
+max-age-zero|zero=x; Max-Age=0|ok|zero|x|false|-|-|-1|false|false|0|false|-|-|-
+max-age-negative|negative=x; Max-Age=-12|ok|negative|x|false|-|-|-1|false|false|0|false|-|-|-
+max-age-leading-zero|leading=x; max-age=03|ok|leading|x|false|-|-|0|false|false|0|false|-|-|max-age=03
+unknown-attribute|unknown=x; Priority=High|ok|unknown|x|false|-|-|0|false|false|0|false|-|-|Priority=High
+quoted-attribute|quoted=x; SameSite="Lax"|ok|quoted|x|false|-|-|0|false|false|0|false|-|-|SameSite="Lax"
+invalid-expires|date=x; expires=not-a-date|ok|date|x|false|-|-|0|false|false|0|false|not-a-date|-|expires=not-a-date
+rfc1123-expires|date=x; expires=Wed, 23 Nov 2011 01:05:03 GMT|ok|date|x|false|-|-|0|false|false|0|false|Wed, 23 Nov 2011 01:05:03 GMT|2011-11-23 01:05:03|-
+empty-value|empty=|ok|empty|@empty|false|-|-|0|false|false|0|false|-|-|-
+flag-attributes|flags=x; Secure; HttpOnly|ok|flags|x|false|-|-|0|true|true|0|false|-|-|-
+domain-kept-unvalidated|domain=x; Domain=bad domain|ok|domain|x|false|-|bad domain|0|false|false|0|false|-|-|-
+invalid-path-attribute|path=x; Path=/bad\path|ok|path|x|false|-|-|0|false|false|0|false|-|-|Path=/bad\path
+max-age-overflow|overflow=x; Max-Age=9223372036854775808|ok|overflow|x|false|-|-|0|false|false|0|false|-|-|Max-Age=9223372036854775808

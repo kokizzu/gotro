@@ -592,6 +592,119 @@ func TestW2SharedNetHTTPCookieValidParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPSetCookieParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_set_cookie_parse.tsv", 16, "|")
+	if len(rows) != 36 {
+		t.Fatalf("shared ParseSetCookie cases = %d, want 36", len(rows))
+	}
+	errorText := map[string]string{
+		"blank": "http: blank cookie",
+		"equal": "http: '=' not found in cookie",
+		"name":  "http: invalid cookie name",
+		"value": "http: invalid cookie value",
+	}
+	for _, fields := range rows {
+		t.Run(fields[0], func(t *testing.T) {
+			line := fields[1]
+			if line == "@empty" {
+				line = ""
+			}
+			cookie, err := http.ParseSetCookie(line)
+			if fields[2] != "ok" {
+				wantError, ok := errorText[fields[2]]
+				if !ok {
+					t.Fatalf("unknown expected ParseSetCookie error %q", fields[2])
+				}
+				if err == nil || err.Error() != wantError || cookie != nil {
+					t.Fatalf("ParseSetCookie error result = (%#v, %v), want nil and %q", cookie, err, wantError)
+				}
+				return
+			}
+			if err != nil || cookie == nil {
+				t.Fatalf("ParseSetCookie(%q) = (%#v, %v), want cookie", line, cookie, err)
+			}
+			wantValue := fields[4]
+			if wantValue == "@empty" {
+				wantValue = ""
+			}
+			wantPath, wantDomain, wantRawExpires, wantExpires := fields[6], fields[7], fields[13], fields[14]
+			for _, value := range []*string{&wantPath, &wantDomain, &wantRawExpires, &wantExpires} {
+				if *value == "-" {
+					*value = ""
+				}
+			}
+			wantMaxAge, err := strconv.Atoi(fields[8])
+			if err != nil {
+				t.Fatalf("invalid fixture MaxAge %q: %v", fields[8], err)
+			}
+			wantSameSite, err := strconv.Atoi(fields[11])
+			if err != nil {
+				t.Fatalf("invalid fixture SameSite %q: %v", fields[11], err)
+			}
+			wantUnparsed := []string(nil)
+			if fields[15] != "-" {
+				wantUnparsed = strings.Split(fields[15], "~")
+			}
+			gotExpires := ""
+			if !cookie.Expires.IsZero() {
+				gotExpires = cookie.Expires.UTC().Format("2006-01-02 15:04:05")
+			}
+			if cookie.Raw != line || cookie.Name != fields[3] || cookie.Value != wantValue || cookie.Quoted != (fields[5] == "true") ||
+				cookie.Path != wantPath || cookie.Domain != wantDomain || cookie.MaxAge != wantMaxAge ||
+				cookie.Secure != (fields[9] == "true") || cookie.HttpOnly != (fields[10] == "true") || int(cookie.SameSite) != wantSameSite ||
+				cookie.Partitioned != (fields[12] == "true") || cookie.RawExpires != wantRawExpires || gotExpires != wantExpires ||
+				!slices.Equal(cookie.Unparsed, wantUnparsed) {
+				t.Fatalf("ParseSetCookie(%q) = %+v (expires=%q), want fields name=%q value=%q quoted=%s path=%q domain=%q max-age=%d secure=%s http-only=%s same-site=%d partitioned=%s raw-expires=%q expires=%q unparsed=%q",
+					line, cookie, gotExpires, fields[3], wantValue, fields[5], wantPath, wantDomain, wantMaxAge, fields[9], fields[10], wantSameSite, fields[12], wantRawExpires, wantExpires, wantUnparsed)
+			}
+		})
+	}
+}
+
+func TestW2SharedNetHTTPResponseCookiesParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_response_cookies.tsv", 4, "|")
+	if len(rows) != 4 {
+		t.Fatalf("shared Response.Cookies cases = %d, want 4", len(rows))
+	}
+	for _, fields := range rows {
+		t.Run(fields[0], func(t *testing.T) {
+			response := &http.Response{Header: make(http.Header)}
+			if fields[1] != "-" {
+				for _, line := range strings.Split(fields[1], "~") {
+					response.Header.Add("Set-Cookie", line)
+				}
+			}
+			got := response.Cookies()
+			wantCount, err := strconv.Atoi(fields[2])
+			if err != nil {
+				t.Fatalf("invalid fixture cookie count %q: %v", fields[2], err)
+			}
+			var wantRaw []string
+			if fields[3] != "-" {
+				wantRaw = strings.Split(fields[3], "~")
+			}
+			if len(got) != wantCount || len(got) != len(wantRaw) {
+				t.Fatalf("Response.Cookies() returned %d cookies, want count %d and raw entries %d", len(got), wantCount, len(wantRaw))
+			}
+			for i := range got {
+				if got[i].Raw != wantRaw[i] {
+					t.Fatalf("Response.Cookies()[%d].Raw = %q, want %q", i, got[i].Raw, wantRaw[i])
+				}
+			}
+		})
+	}
+
+	// Go's default limit is 3000 response cookie fields; avoid storing a large
+	// repeated fixture while checking the same boundary in both implementations.
+	response := &http.Response{Header: make(http.Header)}
+	for range 3001 {
+		response.Header.Add("Set-Cookie", "a=")
+	}
+	if got := response.Cookies(); len(got) != 0 {
+		t.Fatalf("Response.Cookies() with 3001 fields returned %d cookies, want 0", len(got))
+	}
+}
+
 func TestW2SharedNetHTTPRequestWriteHeadParity(t *testing.T) {
 	cases := readDelimitedParityRows(t, "net_http_request_write_head.tsv", 6, "|")
 	fieldRows := readDelimitedParityRows(t, "net_http_request_write_fields.tsv", 3, "|")

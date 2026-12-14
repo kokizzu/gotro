@@ -1,4 +1,5 @@
 import A from "../../A";
+import S from "../../S";
 import http from "github.com/kaitk/goose-http@v0.5.10";
 
 namespace W2Http;
@@ -411,6 +412,253 @@ fn w2_http_token_is_valid(name: const u8[:]) -> bool {
 
 fn w2_cookie_value_byte(byte: u8) -> bool {
     return byte >= ' ' && byte < 0x7f && byte != '"' && byte != ';' && byte != '\\';
+}
+
+// ParsedSetCookie mirrors the fields net/http exposes after parsing one
+// Set-Cookie response field. ExpiresUTC is empty for an absent or invalid date.
+struct ParsedSetCookie {
+    NameAt:        i64,
+    ValueAt:       i64,
+    Quoted:        bool,
+    PathAt:        i64,
+    DomainAt:      i64,
+    MaxAge:        i64,
+    Secure:        bool,
+    HttpOnly:      bool,
+    SameSite:      i64,
+    Partitioned:   bool,
+    RawExpiresAt:  i64,
+    ExpiresUTCAt:  i64,
+    RawAt:         i64,
+    UnparsedAt:    i64,
+    UnparsedCount: i64,
+    Strings:       A::StringList,
+}
+
+// ParseSetCookie follows net/http.ParseSetCookie for the common RFC 6265
+// cookie fields. Error codes are 1 blank, 2 missing '=', 3 invalid name, and
+// 4 invalid value; zero means success.
+fn ParseSetCookie(line: const u8[:]) -> ParsedSetCookie, i64 {
+    var cookie = ParsedSetCookie {
+        NameAt:       -1, ValueAt: -1, PathAt: -1, DomainAt: -1, RawExpiresAt: -1,
+        ExpiresUTCAt: -1, RawAt: -1, UnparsedAt: -1, Strings: A::NewStringList(), ..
+    };
+    cookie.RawAt = w2_parsed_cookie_store(cookie, line);
+    var unparsed = A::NewStringList();
+    let trimmed = w2_cookie_trim_ows(line);
+    let parts = S::Split(trimmed, ";");
+    if parts.len == 1 && parts[0].len == 0 { return cookie, 1; }
+
+    let first = w2_cookie_trim_ows(parts[0]);
+    let equals = find(first, "=");
+    if equals < 0 { return cookie, 2; }
+    let name = w2_cookie_trim_ows(first[..equals]);
+    if !w2_http_token_is_valid(name) { return cookie, 3; }
+    let value, quoted, value_ok = w2_parse_cookie_value(first[equals + 1..], true);
+    if !value_ok { return cookie, 4; }
+    cookie.NameAt = w2_parsed_cookie_store(cookie, name);
+    cookie.ValueAt = w2_parsed_cookie_store(cookie, value);
+    cookie.Quoted = quoted;
+
+    for part_index in 1..parts.len {
+        let part = w2_cookie_trim_ows(parts[part_index]);
+        if part.len == 0 { continue; }
+        let attr_equals = find(part, "=");
+        let attr:      const u8[:] = if attr_equals < 0 { part } else { part[..attr_equals] };
+        let raw_value: const u8[:] = if attr_equals < 0 { "" } else { part[attr_equals + 1..] };
+        let lower_attr, attr_is_ascii = w2_cookie_ascii_lower(attr);
+        if !attr_is_ascii { continue; }
+        let attr_value, _, attr_value_ok = w2_parse_cookie_value(raw_value, false);
+        if !attr_value_ok {
+            A::StringListPush(unparsed, part);
+            cookie.UnparsedCount++;
+            continue;
+        }
+
+        if lower_attr == "samesite" {
+            let lower_value, value_is_ascii = w2_cookie_ascii_lower(attr_value);
+            if !value_is_ascii { cookie.SameSite = 1; continue; }
+            if lower_value == "lax" { cookie.SameSite = 2; }
+            else if lower_value == "strict" { cookie.SameSite = 3; }
+            else if lower_value == "none" { cookie.SameSite = 4; }
+            else { cookie.SameSite = 1; }
+            continue;
+        }
+        if lower_attr == "secure" { cookie.Secure = true; continue; }
+        if lower_attr == "httponly" { cookie.HttpOnly = true; continue; }
+        if lower_attr == "domain" { cookie.DomainAt = w2_parsed_cookie_store(cookie, attr_value); continue; }
+        if lower_attr == "path" { cookie.PathAt = w2_parsed_cookie_store(cookie, attr_value); continue; }
+        if lower_attr == "partitioned" { cookie.Partitioned = true; continue; }
+        if lower_attr == "max-age" {
+            let seconds, seconds_ok = S::AsI(attr_value);
+            if !seconds_ok || attr_value.len == 0 || (seconds != 0 && attr_value[0] == '0') {
+                A::StringListPush(unparsed, part);
+                cookie.UnparsedCount++;
+                continue;
+            }
+            cookie.MaxAge = if seconds <= 0 { -1 } else { seconds };
+            continue;
+        }
+        if lower_attr == "expires" {
+            cookie.RawExpiresAt = w2_parsed_cookie_store(cookie, attr_value);
+            let expires = w2_cookie_parse_expires(attr_value);
+            if expires.len == 0 {
+                A::StringListPush(unparsed, part);
+                cookie.UnparsedCount++;
+            } else {
+                cookie.ExpiresUTCAt = w2_parsed_cookie_store(cookie, expires);
+            }
+            continue;
+        }
+        A::StringListPush(unparsed, part);
+        cookie.UnparsedCount++;
+    }
+    if cookie.UnparsedCount > 0 {
+        var packed: u8[>..] = [];
+        for unparsed_index in cookie.UnparsedCount {
+            let attr = A::StringListAt(unparsed, unparsed_index);
+            format_uleb(packed, attr.len);
+            packed.append(attr);
+        }
+        cookie.UnparsedAt = w2_parsed_cookie_store(cookie, packed);
+    }
+    return cookie, 0;
+}
+
+fn w2_parsed_cookie_store(cookie: ParsedSetCookie&, value: const u8[:]) -> i64 {
+    let index = A::StringListLen(cookie.Strings);
+    A::StringListPush(cookie.Strings, value);
+    return index;
+}
+
+fn w2_parsed_cookie_text(cookie: ParsedSetCookie&, index: i64) -> u8[>..] {
+    if index < 0 { return []; }
+    return str(A::StringListAt(cookie.Strings, index));
+}
+
+fn ParsedSetCookieName(cookie: ParsedSetCookie&) -> u8[>..] { return w2_parsed_cookie_text(cookie, cookie.NameAt); }
+fn ParsedSetCookieValue(cookie: ParsedSetCookie&) -> u8[>..] { return w2_parsed_cookie_text(cookie, cookie.ValueAt); }
+fn ParsedSetCookiePath(cookie: ParsedSetCookie&) -> u8[>..] { return w2_parsed_cookie_text(cookie, cookie.PathAt); }
+fn ParsedSetCookieDomain(cookie: ParsedSetCookie&) -> u8[>..] { return w2_parsed_cookie_text(cookie, cookie.DomainAt); }
+fn ParsedSetCookieRawExpires(cookie: ParsedSetCookie&) -> u8[>..] { return w2_parsed_cookie_text(cookie, cookie.RawExpiresAt); }
+fn ParsedSetCookieExpiresUTC(cookie: ParsedSetCookie&) -> u8[>..] { return w2_parsed_cookie_text(cookie, cookie.ExpiresUTCAt); }
+fn ParsedSetCookieRaw(cookie: ParsedSetCookie&) -> u8[>..] { return w2_parsed_cookie_text(cookie, cookie.RawAt); }
+
+fn ParsedSetCookieUnparsedLen(cookie: ParsedSetCookie&) -> i64 { return cookie.UnparsedCount; }
+
+fn ParsedSetCookieUnparsedAt(cookie: ParsedSetCookie&, index: i64) -> u8[:] {
+    assert(index >= 0 && index < cookie.UnparsedCount && cookie.UnparsedAt >= 0);
+    let packed = A::StringListAt(cookie.Strings, cookie.UnparsedAt);
+    var offset = 0;
+    for current in index {
+        let length, header = parse_uleb(packed[offset..]);
+        offset += header + length;
+    }
+    let length, header = parse_uleb(packed[offset..]);
+    return packed[offset + header..offset + header + length];
+}
+
+// ResponseCookieLines mirrors the filtering and order of net/http.Response.Cookies
+// while returning original field lines; call ParseSetCookie for parsed fields.
+// More than 3000 fields yield an empty result. Go's GODEBUG override for this
+// limit is intentionally omitted.
+fn ResponseCookieLines(headers: const u8[:][>..]) -> A::StringList {
+    var cookies = A::NewStringList();
+    if headers.len > 3000 { return cookies; }
+    for header in headers {
+        let _, error_code = ParseSetCookie(header);
+        if error_code == 0 { A::StringListPush(cookies, header); }
+    }
+    return cookies;
+}
+
+fn w2_cookie_trim_ows(value: const u8[:]) -> const u8[:] {
+    var start = 0;
+    var end = value.len;
+    while start < end && (value[start] == ' ' || value[start] == '\t') { start++; }
+    while end > start && (value[end - 1] == ' ' || value[end - 1] == '\t') { end--; }
+    return value[start..end];
+}
+
+fn w2_parse_cookie_value(raw: const u8[:], allow_quotes: bool) -> u8[>..], bool, bool {
+    var value = raw;
+    var quoted = false;
+    if allow_quotes && value.len > 1 && value[0] == '"' && value[value.len - 1] == '"' {
+        value = value[1..value.len - 1];
+        quoted = true;
+    }
+    for byte in value { if !w2_cookie_value_byte(byte) { return [], quoted, false; } }
+    return str(value), quoted, true;
+}
+
+fn w2_cookie_ascii_lower(value: const u8[:]) -> u8[>..], bool {
+    var result: u8[>..] = [];
+    for byte in value {
+        if byte >= 0x80 { return [], false; }
+        if byte >= 'A' && byte <= 'Z' { result.push(byte + ('a' - 'A')); }
+        else { result.push(byte); }
+    }
+    return result, true;
+}
+
+fn w2_cookie_parse_expires(value: const u8[:]) -> u8[>..] {
+    if value.len != 29 || value[3] != ',' || value[4] != ' ' ||
+        (value[7] != ' ' && value[7] != '-') || value[11] != value[7] || value[16] != ' ' ||
+        value[19] != ':' || value[22] != ':' || value[25] != ' ' ||
+        !w2_cookie_weekday_is_valid(value[0..3]) {
+        return [];
+    }
+    for byte in value[26..29] {
+        if !(byte >= 'A' && byte <= 'Z' || byte >= 'a' && byte <= 'z') { return []; }
+    }
+    let month = w2_cookie_month_number(value[8..11]);
+    let day = w2_cookie_date_number(value[5..7]);
+    let year = w2_cookie_date_number(value[12..16]);
+    let hour = w2_cookie_date_number(value[17..19]);
+    let minute = w2_cookie_date_number(value[20..22]);
+    let second = w2_cookie_date_number(value[23..25]);
+    if month == 0 || year < 0 || day < 1 || day > w2_cookie_days_in_month(month, year) ||
+        hour < 0 || hour > 23 || minute < 0 || minute > 59 || second < 0 || second > 59 {
+        return [];
+    }
+    var result: u8[>..] = [];
+    format_int(result, year, 10, 4, '0');
+    result.push('-');
+    format_int(result, month, 10, 2, '0');
+    result.push('-');
+    format_int(result, day, 10, 2, '0');
+    result.push(' ');
+    format_int(result, hour, 10, 2, '0');
+    result.push(':');
+    format_int(result, minute, 10, 2, '0');
+    result.push(':');
+    format_int(result, second, 10, 2, '0');
+    return result;
+}
+
+fn w2_cookie_month_number(value: const u8[:]) -> i64 {
+    if value == "Jan" { return 1; }
+    if value == "Feb" { return 2; }
+    if value == "Mar" { return 3; }
+    if value == "Apr" { return 4; }
+    if value == "May" { return 5; }
+    if value == "Jun" { return 6; }
+    if value == "Jul" { return 7; }
+    if value == "Aug" { return 8; }
+    if value == "Sep" { return 9; }
+    if value == "Oct" { return 10; }
+    if value == "Nov" { return 11; }
+    if value == "Dec" { return 12; }
+    return 0;
+}
+
+fn w2_cookie_days_in_month(month: i64, year: i64) -> i64 {
+    if month == 2 {
+        if year % 400 == 0 || year % 4 == 0 && year % 100 != 0 { return 29; }
+        return 28;
+    }
+    if month == 4 || month == 6 || month == 9 || month == 11 { return 30; }
+    return 31;
 }
 
 // CookieValid mirrors the field checks from net/http.Cookie.Valid.
