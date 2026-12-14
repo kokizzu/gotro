@@ -254,6 +254,41 @@ func TestW2SharedNetHTTPRequestParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPRequestFieldsParity(t *testing.T) {
+	for line, fields := range readDelimitedParityRows(t, "net_http_request_fields_parity.tsv", 6, "|") {
+		t.Run(strconv.Itoa(line+1), func(t *testing.T) {
+			rawRequest := strings.ReplaceAll(fields[0], "\\r\\n", "\r\n")
+			request, err := http.ReadRequest(bufio.NewReader(strings.NewReader(rawRequest)))
+			if err != nil {
+				t.Fatalf("parse request fields: %v", err)
+			}
+			if request.Method != fields[1] {
+				t.Errorf("Method = %q, want %q", request.Method, fields[1])
+			}
+			if request.RequestURI != fields[2] {
+				t.Errorf("RequestURI = %q, want %q", request.RequestURI, fields[2])
+			}
+			if request.Host != fields[3] {
+				t.Errorf("Host = %q, want %q", request.Host, fields[3])
+			}
+			wantUserAgent := fields[4]
+			if wantUserAgent == "-" {
+				wantUserAgent = ""
+			}
+			if request.UserAgent() != wantUserAgent {
+				t.Errorf("UserAgent() = %q, want %q", request.UserAgent(), wantUserAgent)
+			}
+			wantReferer := fields[5]
+			if wantReferer == "-" {
+				wantReferer = ""
+			}
+			if request.Referer() != wantReferer {
+				t.Errorf("Referer() = %q, want %q", request.Referer(), wantReferer)
+			}
+		})
+	}
+}
+
 func TestW2SharedNetHTTPHeaderParity(t *testing.T) {
 	for line, fields := range readDelimitedParityRows(t, "net_http_header_parity.tsv", 4, "|") {
 		t.Run(strconv.Itoa(line+1), func(t *testing.T) {
@@ -279,6 +314,13 @@ func TestW2SharedNetHTTPHeaderParity(t *testing.T) {
 			}
 			if got := request.Header.Values(fields[1]); !slices.Equal(got, want) {
 				t.Fatalf("header values for %q = %q, want %q", fields[1], got, want)
+			}
+			wantFirst := ""
+			if len(want) > 0 {
+				wantFirst = want[0]
+			}
+			if got := request.Header.Get(fields[1]); got != wantFirst {
+				t.Errorf("Header.Get(%q) = %q, want first value %q", fields[1], got, wantFirst)
 			}
 		})
 	}

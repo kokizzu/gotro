@@ -54,14 +54,17 @@ migration CLI.
 
 The `W2/http` module provides Goose HTTP accessors for multi-value
 header/cookie/query fields, Basic authorization, `net/http`-style form-value
-precedence, and multipart file extraction. Shared Go/Goose fixtures adapt 126
-applicable cases from Go's `net/http` request and cookie tests, including
-`Request.FormFile` metadata/content and malformed request framing. Go's
-`http.ReadRequest` and Goose's `http::parse` agree on 26 of 29 parser cases;
-Goose still requires HTTP/1.1 `Host` and does not support authority-form
-`CONNECT`. Client/transport, server lifecycle, and `ResponseWriter` tests are
-outside this request-helper surface. See `W2/README.md` for case breakdowns and
-the remaining parser differences.
+precedence, and multipart file extraction. Shared Go/Goose fixtures adapt 150
+applicable cases from Go's `net/http` request, read-request, and cookie tests.
+They cover parsed request fields, `Header.Get`/`Values`, `Request.FormFile`
+metadata/content, and malformed request framing. Go's `http.ReadRequest` and
+Goose's `http::parse` agree on 34 of 43 parser cases. Goose requires `Host` on
+HTTP/1.1 requests, rejects the four tested `CONNECT` forms, `NOTIFY`, the
+HTTP/2 `PRI` preface, and one valid chunked request that also carries a numeric
+`Content-Length`; Go accepts the request and ignores that field.
+Client/transport, server lifecycle, and `ResponseWriter` tests are outside this
+request-helper surface. See
+`W2/README.md` for the case breakdown and parser differences.
 
 ### Explicit dynamic values with `X::Any`
 

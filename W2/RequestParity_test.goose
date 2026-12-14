@@ -212,6 +212,34 @@ fn main() {
     }
     assert(net_http_cases == 49);
 
+    let request_fields_fixture = L::ReadFile("W2/testdata/net_http_request_fields_parity.tsv");
+    assert(request_fields_fixture.len > 0);
+    let request_fields_lines = S::Split(request_fields_fixture, "\n");
+    var request_fields_cases = 0;
+    for line_index in request_fields_lines.len {
+        let line = request_fields_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 6);
+        let raw_request = S::Replace(fields[0], "\\r\\n", "\r\n");
+        let req, status = http::parse(raw_request);
+        if status != 200 {
+            print("net/http request-fields parse failed at fixture line ", line_index, " with status ", status);
+            assert(false);
+        }
+        let expected_host = if fields[3] == "-" { "" } else { fields[3] };
+        let expected_user_agent = if fields[4] == "-" { "" } else { fields[4] };
+        let expected_referer = if fields[5] == "-" { "" } else { fields[5] };
+        assert(req.method == fields[1]);
+        assert(W2::RequestURL(req) == fields[2]);
+        assert(W2::RequestHost(req) == expected_host);
+        assert(W2::RequestUserAgent(req) == expected_user_agent);
+        let referer, has_referer = W2::RequestHeader(req, "Referer");
+        assert((has_referer && referer == expected_referer) || (!has_referer && expected_referer.len == 0));
+        request_fields_cases++;
+    }
+    assert(request_fields_cases == 10);
+
     let header_fixture = L::ReadFile("W2/testdata/net_http_header_parity.tsv");
     assert(header_fixture.len > 0);
     let header_lines = S::Split(header_fixture, "\n");
@@ -238,6 +266,9 @@ fn main() {
             let expected = if fields[3] == "@empty" { "" } else { fields[3] };
             assert(A::StringListAt(values, 1) == expected);
         }
+        let first_expected = if expected_count == 0 || fields[2] == "@none" || fields[2] == "@empty" { "" } else { fields[2] };
+        let first_value, found = W2::RequestHeader(req, fields[1]);
+        assert(found == (expected_count > 0) && first_value == first_expected);
         header_cases++;
     }
     assert(header_cases == 9);
@@ -261,7 +292,7 @@ fn main() {
         }
         parse_cases++;
     }
-    assert(parse_cases == 29);
+    assert(parse_cases == 43);
 
     let cookie_fixture = L::ReadFile("W2/testdata/net_http_cookie_parity.tsv");
     assert(cookie_fixture.len > 0);
