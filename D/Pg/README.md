@@ -1,15 +1,18 @@
 # PostgreSQL pools in Goose
 
-`Pg::Adapter` is the existing blocking, single-connection interface. For
-asynchronous Goose HTTP handlers, `goose-postgres` v0.0.10 provides `pg.pool`,
-a connection pool owned by one `goose-http` worker. Keep one `pg::Ticket` in
-each request's state and call `pg::query` on every event; it returns
-`pg::WAITS` while the exchange waits and resumes the same request on `WAKE`.
+`Pg::Adapter` is the blocking, single-connection interface. For asynchronous
+Goose HTTP handlers, `D/Pg/PgPool.goose` is Gotro's local event-loop pool. It
+preserves the `pg.pool` ticket/query API from `goose-postgres` v0.0.10 while
+adding nonblocking TLS; the third-party checkout remains unchanged. Each HTTP
+worker owns its pool. Keep one `pg::Ticket` in each request's state and call
+`pg::query` for every event; it returns `pg::WAITS` while that exchange waits
+and resumes it on `WAKE`.
 
 ```goose
 import http from "github.com/kaitk/goose-http@v0.5.16";
 import pg from "github.com/kaitk/goose-postgres@v0.0.10";
-import pg.pool;
+import tls from "github.com/kaitk/goose-tls@v0.0.6";
+import .PgPool;
 
 struct RequestState {
     ticket: pg::Ticket = pg::Ticket { .. },
@@ -31,7 +34,9 @@ fn query_route(ev: http::Event, st: RequestState&, out: http::Reply, db: pg::Poo
 }
 
 thread_fn worker(cfg: http::Config, db_cfg: pg::Config) {
-    var db = pg::pool(db_cfg, 4); // per worker; account for workers × pool size
+    var db = pg::pool(db_cfg, 4); // plaintext; size is per worker
+    // For TLS, use:
+    // var db = pg::pool_tls(db_cfg, 4, "require", "/etc/ssl/certs/postgres.pem");
     let err = http::serve(cfg, RequestState { .. }) { ev, st, out =>
         query_route(ev, st, out, db);
     };
@@ -40,16 +45,23 @@ thread_fn worker(cfg: http::Config, db_cfg: pg::Config) {
 }
 ```
 
-Set `http::Config.mail_slots` and `max_waiting` to nonzero values. Size the
-pool per worker so `workers × pool size` stays within the database's connection
-budget. The pool opens connections as requests need them, queues requests when
-all slots are busy, and reconnects when an idle connection has been closed.
-Close it after `http::serve` returns. The local integration test covers two
-concurrent requests on one connection, reuse, reconnect after an idle peer
-close, and clean shutdown.
+`pool_tls(cfg, size, mode, ca_path)` accepts `disable`, `prefer`, `require`,
+`verify-ca`, and `verify-full`. It verifies the certificate chain and host
+using system roots, or a PEM CA bundle read from `ca_path`. `prefer` falls back
+to plaintext only when the server explicitly answers `N` to PostgreSQL's
+SSLRequest. TLS handshake or certificate failures never downgrade. The TLS
+modes use the `pg::Config` host as the verification name; Goose's event-loop
+socket does not resolve DNS hostnames, so use an IP literal with a matching
+IP subject alternative name. `allow` is unsupported by this pool.
 
-This pool handles one query per route, with up to eight parameters and text
-rows. The upstream implementation caps each query response at 64 KiB, does not
-resolve hostnames on the event loop, and currently has no TLS support; use an
-IP address or Unix socket. The blocking `Pg::Adapter` remains the option for
-transactions, TLS, and the existing synchronous query/session helpers.
+The pool opens connections as requests need them, queues requests when all
+slots are busy, and reconnects after idle peer closes. It supports one query
+per route, up to eight parameters, text-format rows, and a 64 KiB response
+buffer. Size it so `workers × pool size` stays within PostgreSQL's connection
+budget, and close it after `http::serve` returns. The local protocol-peer test
+covers queueing, reuse, reconnect, SSL refusal fallback, required-TLS refusal,
+a trusted TLS query, hostname-verification failure, and clean shutdown:
+
+```sh
+make -s goose-test-postgres-pool
+```
