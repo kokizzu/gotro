@@ -7,9 +7,12 @@ import hash from "github.com/kaitk/goose-hash@v0.0.4";
 import S from "../S";
 import X from "../X";
 
-const AnyBenchmarkScalarIterations: i64 = 25000000;
-const AnyBenchmarkMapIterations:    i64 = 500000;
-const AnyBenchmarkSamples:          i64 = 5;
+const AnyBenchmarkScalarIterations:  i64 = 25000000;
+const AnyBenchmarkMapIterations:     i64 = 500000;
+const AnyBenchmarkSamples:           i64 = 5;
+const AnyBenchmarkMSXItems:          i64 = 128;
+const AnyBenchmarkMSXKeys:           i64 = 8;
+const AnyBenchmarkMSXEditIterations: i64 = 20;
 
 fn scalar_create_read() -> i64 {
     var checksum: i64 = 0;
@@ -54,6 +57,28 @@ fn map_build_read_encode() -> i64 {
     return checksum;
 }
 
+fn make_msx_benchmark_map(row: i64) -> X::Any {
+    var builder = X::AnyMapBegin();
+    for key in AnyBenchmarkMSXKeys {
+        let key_text = str("k", key);
+        let value = X::AnyInt(row * AnyBenchmarkMSXKeys + key);
+        assert(X::AnyMapAppendString(builder, key_text, value));
+    }
+    return X::AnyMapFinish(builder);
+}
+
+fn msx_edit_encode(values: A::MSX&, replacement: X::Any&) -> i64 {
+    var checksum = 0;
+    for iteration in AnyBenchmarkMSXEditIterations {
+        let index = (iteration * 37) % AnyBenchmarkMSXItems;
+        if !X::MSXSet(values, index, replacement) { return -1; }
+        let encoded, valid = X::MSXToMsgpChecked(values);
+        if !valid || encoded.len == 0 { return -1; }
+        checksum += encoded.len + encoded[0] + encoded[encoded.len - 1];
+    }
+    return checksum;
+}
+
 fn emit(label: const u8[:], sample: i64, elapsed: i64, checksum: i64) {
     print(str("BENCH ", label, " sample=", sample, " elapsed_ns=", elapsed, " checksum=", checksum));
 }
@@ -70,6 +95,16 @@ fn run_sample(sample: i64) {
     let map_start = time_ns();
     let map_checksum = map_build_read_encode();
     emit("any.map_build_read_encode", sample, time_ns() - map_start, map_checksum);
+
+    var msx_values = A::MSX { .. };
+    for row in AnyBenchmarkMSXItems {
+        let map = make_msx_benchmark_map(row);
+        assert(X::MSXPush(msx_values, map));
+    }
+    let replacement = make_msx_benchmark_map(-1);
+    let msx_start = time_ns();
+    let msx_checksum = msx_edit_encode(msx_values, replacement);
+    emit("any.msx_edit_encode_128x8", sample, time_ns() - msx_start, msx_checksum);
 }
 
 fn main() {

@@ -92,6 +92,22 @@ entries that violate that shape. It uses the same compact tagged-entry and
 shared-payload layout as `A::X`, but generic AnyArray functions cannot accept
 it. Direct mutation of its public storage fields can still bypass validation.
 
+The `any.msx_edit_encode_128x8` workload in `make benchmark-goose-any` builds
+128 maps with eight string-keyed fields, then times 20 indexed replacements
+and checked whole-array MessagePack serializations per sample. Fixture setup is
+outside the timed region; all samples produced checksum `124800`. On Goose
+v2026.5 and an AMD Ryzen 9 5950X, the median across 15 samples was:
+
+| Runtime | Before (`d4cdd5f`) | After packed-span reuse | Speedup |
+| --- | ---: | ---: | ---: |
+| Goose JIT | 101.268 ms | 13.726 ms | 7.38x |
+| Goose compiled | 14.398 ms | 1.934 ms | 7.45x |
+
+The edit and serialization paths now validate each stored map once per
+operation and copy its encoded span directly instead of decoding and
+re-encoding each map. The benchmark is a local reference measurement, not a
+cross-machine performance guarantee.
+
 This explicit value lets Goose code work with heterogeneous data without Go
 reflection. JSON conversion accepts JSON-compatible values, stringifies
 integer map keys, and encodes binary values with Go's base64 convention; it

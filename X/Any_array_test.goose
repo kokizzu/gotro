@@ -17,6 +17,16 @@ fn assert_msx_item(values: A::MSX&, index: i64, expected: X::Any&) {
     assert(valid && X::AnyMessagePack(actual) == X::AnyMessagePack(expected));
 }
 
+fn assert_msx_matches_array(values: A::MSX&, expected: X::AnyArray&) {
+    assert(X::MSXLen(values) == X::AnyArrayLen(expected));
+    for index in X::AnyArrayLen(expected) {
+        let actual, actual_valid = X::MSXAt(values, index);
+        let wanted, wanted_valid = X::AnyArrayAt(expected, index);
+        assert(actual_valid && wanted_valid);
+        assert(X::AnyMessagePack(actual) == X::AnyMessagePack(wanted));
+    }
+}
+
 fn main() {
     var values = X::AnyArray { .. };
     let null_value = X::AnyNull();
@@ -258,7 +268,59 @@ fn main() {
     let popped_msx_map, popped_msx_map_ok = X::MSXPop(map_array);
     assert(popped_msx_map_ok && X::AnyMessagePack(popped_msx_map) == X::AnyMessagePack(second_map));
     assert(X::MSXLen(map_array) == 1);
+    assert_msx_item(map_array, 0, second_map);
     X::MSXClear(map_array);
     assert(X::MSXLen(map_array) == 0);
+
+    var edited_msx = A::MSX { .. };
+    var edited_reference = X::AnyArray { .. };
+    for step in 40 {
+        let action = (step * 7 + 3) % 4;
+        let length = X::AnyArrayLen(edited_reference);
+        if action == 0 || length == 0 {
+            let index = step % (length + 1);
+            if step % 2 == 0 {
+                assert(X::MSXInsert(edited_msx, index, first_map));
+                assert(X::AnyArrayInsert(edited_reference, index, first_map));
+            } else {
+                assert(X::MSXInsert(edited_msx, index, second_map));
+                assert(X::AnyArrayInsert(edited_reference, index, second_map));
+            }
+        } else if action == 1 {
+            let index = step % length;
+            if step % 2 == 0 {
+                assert(X::MSXSet(edited_msx, index, second_map));
+                assert(X::AnyArraySet(edited_reference, index, second_map));
+            } else {
+                assert(X::MSXSet(edited_msx, index, first_map));
+                assert(X::AnyArraySet(edited_reference, index, first_map));
+            }
+        } else if action == 2 {
+            let index = step % length;
+            let actual_removed, actual_removed_ok = X::MSXRemove(edited_msx, index);
+            let expected_removed, expected_removed_ok = X::AnyArrayRemove(edited_reference, index);
+            assert(actual_removed_ok && expected_removed_ok);
+            assert(X::AnyMessagePack(actual_removed) == X::AnyMessagePack(expected_removed));
+        } else {
+            let actual_popped, actual_popped_ok = X::MSXPop(edited_msx);
+            let expected_popped, expected_popped_ok = X::AnyArrayPop(edited_reference);
+            assert(actual_popped_ok && expected_popped_ok);
+            assert(X::AnyMessagePack(actual_popped) == X::AnyMessagePack(expected_popped));
+        }
+
+        assert_msx_matches_array(edited_msx, edited_reference);
+        let edited_msgp, edited_msgp_ok = X::MSXToMsgpChecked(edited_msx);
+        assert(edited_msgp_ok);
+        var edited_msgp_roundtrip = A::MSX { .. };
+        assert(X::MSXFromMsgp(edited_msgp_roundtrip, edited_msgp));
+        assert_msx_matches_array(edited_msgp_roundtrip, edited_reference);
+        if step % 8 == 0 {
+            let edited_json, edited_json_ok = X::MSXToJson(edited_msx);
+            assert(edited_json_ok);
+            var edited_json_roundtrip = A::MSX { .. };
+            assert(X::MSXFromJson(edited_json_roundtrip, edited_json));
+            assert_msx_matches_array(edited_json_roundtrip, edited_reference);
+        }
+    }
     print("Gotro Goose X AnyArray tests: ok");
 }
