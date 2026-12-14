@@ -108,23 +108,28 @@ BenchmarkRenderGoTemplate-32       1736002   678.9 ns/op
 
 ### File auto-refresh comparison
 
-On a Ryzen 9 5950X (Linux amd64), `make benchmark-z-template` measured these
-five-run medians for the same 32-placeholder file and output:
+On 2026-12-14, an AMD Ryzen 9 5950X (Linux amd64) run of
+`make benchmark-z-template` measured Go, Goose JIT, and compiled Goose on the
+same 32-placeholder template and expected output. Go uses five 300 ms benchmark
+runs; each Goose mode uses three processes with five samples of 100,000 renders.
+Setup and output checks are outside the timed loops. Median time per render:
 
-| Implementation | File, refresh off | File, auto-refresh on |
-| --- | ---: | ---: |
-| Go | 3.605 µs/render | 5.624 µs/render |
-| Goose JIT | 3.894 µs/render | 4.826 µs/render |
+| Implementation | In memory | File, refresh off | File, auto-refresh on |
+| --- | ---: | ---: | ---: |
+| Go | 8.828 µs | 8.553 µs | 13.491 µs |
+| Goose JIT | 4.479 µs | 4.688 µs | 6.290 µs |
+| Goose compiled | 0.738 µs | 0.691 µs | 2.047 µs |
 
 Both implementations check the file modification time on every auto-refresh
 render and read/reparse only after it changes: Go calls `Reload`, while Goose
 stats through its platform file-time helper and updates the cached offsets in
-place. These runs left the file unchanged, so they measure the time check but
-not a file reload. The measured auto-refresh path was 1.56× the no-refresh path
-in Go and 1.24× in Goose JIT, not several times slower. Goose JIT was faster
-than Go in auto-refresh mode; Go was slightly faster with refresh disabled.
-These are five-run medians from the current Ryzen 9 5950X Linux run. Goose is
-JIT here; this target does not measure compiled Goose.
+place. The file stayed unchanged, so these runs measure the time check, not a
+file reload. Go uses `M.SX`; Goose uses a homogeneous string dictionary, so
+container representations differ. The host load average was 31 during this
+run, with Ollama and ffmpeg active; treat these as loaded-machine reference
+measurements rather than idle-system baselines. The benchmark target now runs
+both Goose modes; the earlier table omitted compiled Goose because the runner
+only invoked `goose run`.
 
 ## Performance Optimization Tips
 

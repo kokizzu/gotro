@@ -54,12 +54,12 @@ fn main() {
     expected.push('\n');
 
     let memory_chain = Z::FromString(template);
-    measure("Goose JIT memory", memory_chain, values, expected);
+    measure("Goose memory", memory_chain, values, expected);
 
     let path = "Z/z_template_benchmark_32.html";
     let no_refresh_chain, no_refresh_ok = Z::ParseFile(false, false, path);
     let auto_refresh_chain, auto_refresh_ok = Z::ParseFile(true, false, path);
     assert(no_refresh_ok && auto_refresh_ok);
-    measure("Goose JIT file no-refresh", no_refresh_chain, values, expected);
-    measure("Goose JIT file auto-refresh", auto_refresh_chain, values, expected);
+    measure("Goose file no-refresh", no_refresh_chain, values, expected);
+    measure("Goose file auto-refresh", auto_refresh_chain, values, expected);
 }

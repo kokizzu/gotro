@@ -182,27 +182,30 @@ length prefix.
 Exact native packet tests cover these encodings, including `UInt64` maximum
 values.
 
-### Z auto-refresh benchmark
+### Z template benchmark
 
-On 2026-12-09, `make benchmark-z-template` compared the same 32-marker fixture
-and output across Go and Goose JIT on an AMD Ryzen 9 5950X. Setup and expected-
-output checks are outside the timed loops; medians are from five samples of
-100,000 Goose renders and five 300 ms Go benchmark runs. Auto-refresh stats the
-file on every render and rereads/reparses only when its nonzero modification
-time changes. Refresh-off skips the stat check. Goose keeps the filename,
-source, and cached span offsets in one growable buffer, while Go stores parts
-and keys in slices; this representation difference does not remove the mtime
-fast path.
+On 2026-12-14, `make benchmark-z-template` compared the same 32-marker fixture
+and expected output across Go, Goose JIT, and compiled Goose on an AMD Ryzen 9
+5950X. Setup and output checks are outside the timed loops; Goose medians use
+three processes with five samples of 100,000 renders each, and Go uses five
+300 ms benchmark runs. Auto-refresh stats the file on each render and reads or
+reparses only when its nonzero modification time changes. The file stayed
+unchanged during these measurements. Refresh-off skips the stat check. Goose
+keeps the filename, source, and cached span offsets in one growable buffer,
+while Go stores parts and keys in slices.
 
-| Scenario | Go median | Goose JIT median | Go / Goose |
+| Scenario | Go median | Goose JIT median | Goose compiled median |
 | --- | ---: | ---: | ---: |
-| File, auto-refresh off | 11.0 µs/render | 6.8 µs/render | 1.62× |
-| File, auto-refresh on, unchanged mtime | 15.1 µs/render | 8.6 µs/render | 1.76× |
+| In memory | 8.828 µs/render | 4.479 µs/render | 0.738 µs/render |
+| File, refresh off | 8.553 µs/render | 4.688 µs/render | 0.691 µs/render |
+| File, auto-refresh on, unchanged mtime | 13.491 µs/render | 6.290 µs/render | 2.047 µs/render |
 
-Ratios above 1× mean Goose JIT was faster in these local runs. The Goose
+The host load average was 31 with Ollama and ffmpeg active, so these are
+loaded-machine reference measurements, not an idle-system baseline. The Goose
 benchmark uses a homogeneous string dictionary while Go uses `M.SX`, so their
-container representations differ; these measurements are not a cross-machine
-performance guarantee. See `Z/README.md` for the current benchmark details.
+container representations differ. The earlier table had no compiled Goose
+column because its runner only invoked `goose run`; the target now measures
+both JIT and compiled modes. See `Z/README.md` for details.
 
 The Goose `DummySession` checks TTL deadlines on reads and clears expired entries. Go's current `D.DummySession.GetVal` checks only whether `ExpiredAt` is unset; it does not compare the deadline with the current time, so faded values remain readable past their deadline and persistent `SetStr`/`SetInt` records (whose `ExpiredAt` is zero) return nil. Goose follows the expected expiry behavior instead of reproducing that apparent Go bug.
 

@@ -4052,7 +4052,22 @@ if (operation === 'version') {
   if (file === 'D/Tt/Tarantool_test.goose') invokeCompiled(file);
   else invoke(['run', file]);
 } else if (operation === 'benchmark-z') {
-  invoke(['run', 'Z/ZTemplate_benchmark.goose']);
+  const file = 'Z/ZTemplate_benchmark.goose';
+  for (let repetition = 1; repetition <= 3; repetition += 1) {
+    console.log(`=== Goose JIT Z template repetition ${repetition}/3 ===`);
+    invoke(['run', file]);
+  }
+  const { executable, directory } = buildGooseProgram(file, 'gotro-z-bench-');
+  try {
+    for (let repetition = 1; repetition <= 3; repetition += 1) {
+      console.log(`=== Goose compiled Z template repetition ${repetition}/3 ===`);
+      const result = spawnSync(executable, [], { cwd: root, stdio: 'inherit' });
+      if (result.error) throw result.error;
+      if (result.status !== 0) throw new Error(`Compiled Goose Z template benchmark failed (${result.status})`);
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 } else if (operation === 'benchmark-any') {
   const file = 'X/Any_benchmark.goose';
   for (let repetition = 1; repetition <= 3; repetition += 1) {
