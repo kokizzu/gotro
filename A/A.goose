@@ -24,14 +24,22 @@ root struct X {
     payloads: u8[>..]    = [],
 }
 
+// MSX aliases the packed dynamic array used for its map entries. Use X::MSX*
+// operations to keep the string-keyed map constraint on each entry.
+type MSX = X;
+
 fn XClear(values: X&) {
     values.items = [];
     values.payloads = [];
 }
 
+fn MSXClear(values: MSX&) { XClear(values); }
+
 fn XLen(values: X&) -> i64 {
     return values.items.len;
 }
+
+fn MSXLen(values: MSX&) -> i64 { return XLen(values); }
 
 fn XItemAt(values: X&, index: i64) -> XItem, bool {
     if index < 0 || index >= values.items.len { return XItem.Null, false; }
