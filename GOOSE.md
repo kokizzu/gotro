@@ -656,11 +656,13 @@ increments/decrements, JSON maps of strings, integers, floats, and booleans, and
 list operations. Typed map readers use caller-owned backing for their string
 keys and reject JSON values of the wrong type. `RedisSetMSX` and `RedisFadeMSX`
 validate object JSON text before storing it, with `RedisFadeMSX` applying a TTL.
-`RedisGetMSXTree` parses nested JSON objects into `S::JsonTree`, exposing typed
-scalar, array, and object accessors instead of a Go-style `map[string]any`; its
-node and string spans borrow the caller-owned tree and backing buffer. Callers
-can use `X::AnyFromJson`/`X::AnyToJson` to convert JSON explicitly; Redis methods
-remain JSON-oriented. It applies
+`RedisSetAnyMap`, `RedisFadeAnyMap`, and `RedisGetAnyMap` provide the owned
+`X::Any` counterpart for mixed nested Go `map[string]any` values; root keys must
+be strings, values may include nested objects, arrays, numbers, booleans, strings,
+and null, and missing/empty reads return an empty map. `RedisGetMSXTree` remains
+available for borrowed `S::JsonTree` reads whose node and string spans reference
+the caller-owned tree and backing buffer. Both APIs reject malformed JSON and
+non-object roots on reads. It applies
 the configured key prefix to string, TTL, counter, map, and list operations.
 It reconnects/authenticates after a transport failure on the next call without
 replaying the failed command. Standalone sessions own one blocking socket;

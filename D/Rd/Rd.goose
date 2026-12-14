@@ -5,6 +5,7 @@ import http.socket;
 import json;
 import M from "../../M";
 import S from "../../S";
+import X from "../../X";
 
 namespace Rd;
 
@@ -1071,6 +1072,14 @@ fn RedisFadeMSX(session: RedisSession&, key: const u8[:], value_json: const u8[:
     return RedisFadeStr(session, key, value_json, seconds);
 }
 
+// RedisFadeAnyMap serializes an owned dynamic map to JSON before setting its TTL.
+fn RedisFadeAnyMap(session: RedisSession&, key: const u8[:], value: X::Any&, seconds: i64) -> http::Error {
+    if !redis_any_map_string_keys(value) { return protocol_error("Redis JSON object"); }
+    let value_json, valid = X::AnyMapToJson(value);
+    if !valid { return protocol_error("Redis JSON object"); }
+    return RedisFadeStr(session, key, value_json, seconds);
+}
+
 fn RedisGetStr(session: RedisSession&, key: const u8[:]) -> u8[>..], http::Error {
     let full_key = RedisKey(session, key);
     var args: const u8[:][>..] = ["GET", full_key];
@@ -1147,6 +1156,36 @@ fn RedisGetMSXTree(
     return root, no_error();
 }
 
+// RedisGetAnyMap parses a JSON object into owned X::Any storage. A missing or
+// empty value returns an empty map, matching Go's S.JsonToMap behavior.
+fn RedisGetAnyMap(session: RedisSession&, key: const u8[:]) -> X::Any, http::Error {
+    let text, error = RedisGetStr(session, key);
+    if error.code != 0 { return X::AnyInvalid(), error; }
+    if text.len == 0 {
+        let empty, valid = X::AnyMapFromJson("{}");
+        if !valid { return X::AnyInvalid(), protocol_error("Redis JSON object"); }
+        return empty, no_error();
+    }
+    let value, valid = X::AnyMapFromJson(text);
+    if !valid { return X::AnyInvalid(), protocol_error("Redis JSON object"); }
+    return value, no_error();
+}
+
+fn redis_any_map_string_keys(value: X::Any&) -> bool {
+    let encoded = X::AnyToMsgp(value);
+    let count, start, valid = S::MsgpMapHeaderAt(encoded, 0);
+    if !valid { return false; }
+    var cursor = start;
+    for _ in count {
+        let key, key_valid = S::MsgpReadValue(encoded, cursor);
+        if !key_valid || key.kind != S::MSGP_STRING { return false; }
+        let next, value_valid = S::MsgpValueEnd(encoded, key.next);
+        if !value_valid { return false; }
+        cursor = next;
+    }
+    return cursor == encoded.len;
+}
+
 fn redis_json_object_valid(text: const u8[:]) -> bool {
     var tree = S::JsonTree { .. };
     if !S::JsonParseTree(tree, text) { return false; }
@@ -1194,6 +1233,15 @@ fn RedisSetMSS(session: RedisSession&, key: const u8[:], value: dictionary<const
 // rather than Go's reflection-backed dynamic M.SX map.
 fn RedisSetMSX(session: RedisSession&, key: const u8[:], value_json: const u8[:]) -> http::Error {
     if !redis_json_object_valid(value_json) { return protocol_error("Redis JSON object"); }
+    return RedisSetStr(session, key, value_json);
+}
+
+// RedisSetAnyMap serializes a dynamic map to JSON. Its root keys must be
+// strings, matching Go's map[string]any contract; nested values may be mixed.
+fn RedisSetAnyMap(session: RedisSession&, key: const u8[:], value: X::Any&) -> http::Error {
+    if !redis_any_map_string_keys(value) { return protocol_error("Redis JSON object"); }
+    let value_json, valid = X::AnyMapToJson(value);
+    if !valid { return protocol_error("Redis JSON object"); }
     return RedisSetStr(session, key, value_json);
 }
 

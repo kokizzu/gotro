@@ -1,11 +1,15 @@
 import std;
 import A from "../../A";
+import B from "../../B";
 import hash from "github.com/kaitk/goose-hash@v0.0.4";
 import http from "github.com/kaitk/goose-http@v0.5.10";
 import http.socket;
+import F from "../../F";
+import I from "../../I";
 import M from "../../M";
 import os;
 import S from "../../S";
+import X from "../../X";
 import Rd from "../Rd";
 
 fn main() {
@@ -112,9 +116,43 @@ fn main() {
     assert(S::JsonTreeKind(S::JsonTreeElement(dynamic_items, 2)) == S::JSON_KIND_NULL);
     assert(dynamic_second_ok && dynamic_second == 9);
 
+    let dynamic_json = "{\"active\":true,\"name\":\"Ada\",\"nested\":{\"items\":[\"x\",9,null],\"score\":1.25}}";
+    let dynamic_any, dynamic_any_ok = X::AnyMapFromJson(dynamic_json);
+    assert(dynamic_any_ok);
+    assert(Rd::RedisSetAnyMap(session, "dynamic_map", dynamic_any).code == 0);
+    let dynamic_any_read, dynamic_any_error = Rd::RedisGetAnyMap(session, "dynamic_map");
+    let dynamic_any_json, dynamic_any_json_ok = X::AnyMapToJson(dynamic_any_read);
+    assert(dynamic_any_error.code == 0 && dynamic_any_json_ok && dynamic_any_json.len > 0);
+    let any_active, any_active_ok = X::AnyMapGetString(dynamic_any_read, "active");
+    let any_active_value, any_active_value_ok = X::AnyAsBool(any_active);
+    let any_name, any_name_ok = X::AnyMapGetString(dynamic_any_read, "name");
+    let any_name_value, any_name_value_ok = X::AnyAsString(any_name);
+    assert(any_active_ok && any_active_value_ok && any_active_value);
+    assert(any_name_ok && any_name_value_ok && any_name_value == "Ada");
+    let any_nested, any_nested_ok = X::AnyMapGetString(dynamic_any_read, "nested");
+    let any_items, any_items_ok = X::AnyMapGetString(any_nested, "items");
+    let any_third, any_third_ok = X::AnyArrayAt(any_items, 2);
+    let any_score, any_score_ok = X::AnyMapGetString(any_nested, "score");
+    let any_score_value, any_score_value_ok = X::AnyAsFloat(any_score);
+    assert(any_nested_ok && any_items_ok && any_third_ok && X::AnyIsNull(any_third));
+    assert(any_score_ok && any_score_value_ok && any_score_value == 1.25);
+
     assert(Rd::RedisFadeMSX(session, "dynamic_map", "{\"name\":\"Ada\",\"active\":true,\"nested\":{\"items\":[\"x\",9,null]}}", 30).code == 0);
     let dynamic_expiry, dynamic_expiry_error = Rd::RedisExpiry(session, "dynamic_map");
     assert(dynamic_expiry_error.code == 0 && dynamic_expiry == 30);
+    assert(Rd::RedisFadeAnyMap(session, "dynamic_map", dynamic_any, 30).code == 0);
+    let dynamic_any_expiry, dynamic_any_expiry_error = Rd::RedisExpiry(session, "dynamic_map");
+    assert(dynamic_any_expiry_error.code == 0 && dynamic_any_expiry == 30);
+
+    var invalid_any_array_builder = X::AnyArrayBegin();
+    let invalid_any_array = X::AnyArrayFinish(invalid_any_array_builder);
+    assert(Rd::RedisSetAnyMap(session, "dynamic_map", invalid_any_array).code != 0);
+    assert(Rd::RedisFadeAnyMap(session, "dynamic_map", invalid_any_array, 30).code != 0);
+    var invalid_any_key_builder = X::AnyMapBegin();
+    let invalid_any_key_value = X::AnyBool(true);
+    assert(X::AnyMapAppendInt(invalid_any_key_builder, 1, invalid_any_key_value));
+    let invalid_any_key_map = X::AnyMapFinish(invalid_any_key_builder);
+    assert(Rd::RedisSetAnyMap(session, "dynamic_map", invalid_any_key_map).code != 0);
 
     let invalid_dynamic_set_error = Rd::RedisSetMSX(session, "dynamic_not_object", "[1,2]");
     assert(invalid_dynamic_set_error.code != 0);
@@ -123,18 +161,25 @@ fn main() {
     var non_object_backing: u8[>..] = [];
     let _, non_object_error = Rd::RedisGetMSXTree(session, "dynamic_not_object", non_object_tree, non_object_backing);
     assert(non_object_error.code != 0);
+    let _, non_object_any_error = Rd::RedisGetAnyMap(session, "dynamic_not_object");
+    assert(non_object_any_error.code != 0);
 
     assert(Rd::RedisSetStr(session, "dynamic_invalid", "{\"broken\":").code == 0);
     var invalid_tree = S::JsonTree { .. };
     var invalid_json_backing: u8[>..] = [];
     let _, invalid_json_error = Rd::RedisGetMSXTree(session, "dynamic_invalid", invalid_tree, invalid_json_backing);
     assert(invalid_json_error.code != 0);
+    let _, invalid_json_any_error = Rd::RedisGetAnyMap(session, "dynamic_invalid");
+    assert(invalid_json_any_error.code != 0);
 
     var empty_tree = S::JsonTree { .. };
     var empty_backing: u8[>..] = [];
     let empty_root, empty_error = Rd::RedisGetMSXTree(session, "missing_dynamic_map", empty_tree, empty_backing);
     assert(empty_error.code == 0 && S::JsonTreeKind(empty_root) == S::JSON_KIND_OBJECT);
     assert(S::JsonTreeCount(empty_root) == 0);
+    let empty_any, empty_any_error = Rd::RedisGetAnyMap(session, "missing_dynamic_map");
+    let empty_any_count, empty_any_valid = X::AnyMapLen(empty_any);
+    assert(empty_any_error.code == 0 && empty_any_valid && empty_any_count == 0);
 
     assert(Rd::RedisDel(session, "value").code == 0);
 

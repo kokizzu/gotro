@@ -718,12 +718,19 @@ async function runRedisIntegration() {
     ['GET', 'ns:invalid_map'],
     ['SET', 'ns:dynamic_map', '{"name":"Ada","active":true,"nested":{"items":["x",9,null]}}'],
     ['GET', 'ns:dynamic_map'],
+    ['SET', 'ns:dynamic_map', '{"active":true,"name":"Ada","nested":{"items":["x",9,null],"score":1.25}}'],
+    ['GET', 'ns:dynamic_map'],
     ['SETEX', 'ns:dynamic_map', '30', '{"name":"Ada","active":true,"nested":{"items":["x",9,null]}}'],
+    ['TTL', 'ns:dynamic_map'],
+    ['SETEX', 'ns:dynamic_map', '30', '{"active":true,"name":"Ada","nested":{"items":["x",9,null],"score":1.25}}'],
     ['TTL', 'ns:dynamic_map'],
     ['SET', 'ns:dynamic_not_object', '[1,2]'],
     ['GET', 'ns:dynamic_not_object'],
+    ['GET', 'ns:dynamic_not_object'],
     ['SET', 'ns:dynamic_invalid', '{"broken":'],
     ['GET', 'ns:dynamic_invalid'],
+    ['GET', 'ns:dynamic_invalid'],
+    ['GET', 'ns:missing_dynamic_map'],
     ['GET', 'ns:missing_dynamic_map'],
     ['DEL', 'ns:value'],
     ['GET', 'ns:drop'],
@@ -742,9 +749,11 @@ async function runRedisIntegration() {
     '+OK\r\n', '$14\r\n{"ratio":1.25}\r\n',
     '+OK\r\n', '$15\r\n{"active":true}\r\n', '$15\r\n{"active":true}\r\n',
     '+OK\r\n', '$14\r\n{"count":true}\r\n',
-    '+OK\r\n', redisBulk('{"name":"Ada","active":true,"nested":{"items":["x",9,null]}}'), '+OK\r\n', ':30\r\n',
-    '+OK\r\n', redisBulk('[1,2]'),
-    '+OK\r\n', redisBulk('{"broken":'), '$-1\r\n', ':1\r\n',
+    '+OK\r\n', redisBulk('{"name":"Ada","active":true,"nested":{"items":["x",9,null]}}'),
+    '+OK\r\n', redisBulk('{"active":true,"name":"Ada","nested":{"items":["x",9,null],"score":1.25}}'),
+    '+OK\r\n', ':30\r\n', '+OK\r\n', ':30\r\n',
+    '+OK\r\n', redisBulk('[1,2]'), redisBulk('[1,2]'),
+    '+OK\r\n', redisBulk('{"broken":'), redisBulk('{"broken":'), '$-1\r\n', '$-1\r\n', ':1\r\n',
     null, '+OK\r\n', '+OK\r\n', '+OK\r\n',
   ].map((value) => value === null ? null : Buffer.from(value));
   const sockets = new Set();
@@ -4500,8 +4509,10 @@ if (operation === 'version') {
   await runPostgresIntegration();
 } else if (operation === 'test-postgres-pool') {
   await runPostgresPoolIntegration();
+} else if (operation === 'test-redis') {
+  await runRedisIntegration();
 } else if (operation === 'test-redis-cluster') {
   await runRedisClusterIntegration();
 } else {
-  throw new Error('Usage: make goose-version | goose-fetch | goose-check | goose-test | goose-test-integration | goose-test-w2-http | goose-test-clickhouse-http-pool | goose-test-postgres-integration | goose-test-postgres-pool | goose-test-redis-cluster | goose-format | goose-format-file | goose-format-check | benchmark-z-template | benchmark-goose-any');
+  throw new Error('Usage: make goose-version | goose-fetch | goose-check | goose-test | goose-test-integration | goose-test-w2-http | goose-test-clickhouse-http-pool | goose-test-postgres-integration | goose-test-postgres-pool | goose-test-redis | goose-test-redis-cluster | goose-format | goose-format-file | goose-format-check | benchmark-z-template | benchmark-goose-any');
 }

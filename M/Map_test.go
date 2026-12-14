@@ -569,3 +569,22 @@ func TestSXNestedAndArrayGettersMoreBranches(t *testing.T) {
 		t.Fatalf("GetIntArr many types mismatch: %#v", got)
 	}
 }
+
+func TestSXRedisAnyMapJSONFixture(t *testing.T) {
+	value := SX{
+		"active": true,
+		"name":   "Ada",
+		"nested": map[string]any{
+			"items": []any{"x", int64(9), nil},
+			"score": 1.25,
+		},
+	}
+	got, ok := value.IntoJson()
+	if !ok {
+		t.Fatal("could not encode mixed Redis map fixture")
+	}
+	want := `{"active":true,"name":"Ada","nested":{"items":["x",9,null],"score":1.25}}`
+	if got != want {
+		t.Fatalf("mixed Redis map JSON mismatch:\n got: %s\nwant: %s", got, want)
+	}
+}
