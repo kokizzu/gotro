@@ -491,7 +491,11 @@ Go's status phrases and unknown-code fallback; `W2Http::WriteResponseHeader`
 matches `net/http.Header.Write` by replacing CR/LF in `Location` and
 `X-Request-Id` values with spaces and trimming surrounding ASCII whitespace.
 Eight shared cases cover ordinary values, whitespace, and attempted header
-injection. `W2Http::SetResponseCookie` quotes spaces and commas in values and
+injection. Goose checks body suppression for 1xx, 204, and 304, and four-byte
+body framing for other status cases. A Go `httptest` server verifies the
+`ResponseWriter` body and Content-Length behavior for all 61 final statuses in
+the shared status table; informational 1xx responses are interim in Go's
+server API. `W2Http::SetResponseCookie` quotes spaces and commas in values and
 removes invalid bytes and semicolons to match Go's cookie value/path
 sanitization. Eighteen shared cases cover cookie attributes, lifetime, logout,
 quoting, and value/path sanitization. The handler then writes its body with

@@ -570,6 +570,61 @@ func TestW2SharedResponseStatusLineParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedResponseFramingParity(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		status, err := strconv.Atoi(strings.TrimPrefix(r.URL.Path, "/"))
+		if err != nil {
+			http.Error(w, "invalid fixture status", http.StatusBadRequest)
+			return
+		}
+		w.WriteHeader(status)
+		_, _ = io.WriteString(w, "body")
+	}))
+	defer server.Close()
+
+	client := server.Client()
+	client.CheckRedirect = func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }
+	caseCount := 0
+	for line, fields := range readDelimitedParityRows(t, "net_http_response_status_parity.tsv", 3, "|") {
+		status := mustAtoi(t, fields[0])
+		if status < 200 { // Informational responses are interim on a real server.
+			continue
+		}
+		t.Run(strconv.Itoa(line+1), func(t *testing.T) {
+			resp, err := client.Get(server.URL + "/" + fields[0])
+			if err != nil {
+				t.Fatalf("request Go response for status %d: %v", status, err)
+			}
+			body, readErr := io.ReadAll(resp.Body)
+			closeErr := resp.Body.Close()
+			if readErr != nil {
+				t.Fatalf("read Go response body for status %d: %v", status, readErr)
+			}
+			if closeErr != nil {
+				t.Fatalf("close Go response body for status %d: %v", status, closeErr)
+			}
+			if resp.StatusCode != status {
+				t.Fatalf("Go server status = %d, want %d", resp.StatusCode, status)
+			}
+
+			bodyless := status == http.StatusNoContent || status == http.StatusNotModified
+			if bodyless {
+				if resp.Header.Get("Content-Length") != "" || len(body) != 0 {
+					t.Fatalf("Go response for bodyless status %d has length %q and body %q", status, resp.Header.Get("Content-Length"), body)
+				}
+			} else {
+				if resp.Header.Get("Content-Length") != "4" || string(body) != "body" {
+					t.Fatalf("Go response framing for status %d = length %q, body %q; want length 4 and body", status, resp.Header.Get("Content-Length"), body)
+				}
+			}
+		})
+		caseCount++
+	}
+	if caseCount != 61 {
+		t.Fatalf("shared Go response framing cases = %d, want 61 non-informational statuses", caseCount)
+	}
+}
+
 func TestW2SharedResponseHeaderParity(t *testing.T) {
 	for line, fields := range readDelimitedParityRows(t, "net_http_response_header_parity.tsv", 3, "|") {
 		t.Run(strconv.Itoa(line+1), func(t *testing.T) {
