@@ -357,9 +357,12 @@ accepts that request and ignores the field. A completed matching multipart
 text field is retained if a later part is malformed; an unterminated matching
 field is discarded, as in Go's `net/http` behavior. Both parsers reject raw
 invalid percent escapes in a request target before the accessors run.
-The corpus targets the request helpers exposed by `W2/http`; Go client and
-transport internals, server lifecycle, and `ResponseWriter` tests do not share
-these helper contracts.
+The corpus targets the request helpers exposed by `W2/http`. Go's
+`Request.Context`, `Clone`, `PathValue`, `NewRequest` body-reader inference and
+`GetBody`, plus `Header` map clone/allocation internals, have no equivalent API
+in these Goose helpers. Go client/transport connection reuse, server lifecycle,
+and `ResponseWriter` state-machine tests also do not share these helper
+contracts.
 
 The response status-line fixture covers all 62 non-empty Go
 `net/http.StatusText` values, the unknown-code fallback for 306 and 599, and
