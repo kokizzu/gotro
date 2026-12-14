@@ -218,7 +218,7 @@ container representations differ. The earlier table had no compiled Goose
 column because its runner only invoked `goose run`; the target now measures
 both JIT and compiled modes. See `Z/README.md` for details.
 
-The Goose `DummySession` checks TTL deadlines on reads and clears expired entries. Go's current `D.DummySession.GetVal` checks only whether `ExpiredAt` is unset; it does not compare the deadline with the current time, so faded values remain readable past their deadline and persistent `SetStr`/`SetInt` records (whose `ExpiredAt` is zero) return nil. Goose follows the expected expiry behavior instead of reproducing that apparent Go bug.
+Both Goose and Go `DummySession` reads enforce TTL deadlines, and persistent `Set*` values remain readable. Go returns nil for an expired record but leaves it stored; Goose clears an expired slot when it is read, so their storage reclamation differs.
 
 The Goose `D.RamCache` checks TTL deadlines on access and applies an approximate global FIFO byte cap to its key index; stored values are outside that cap, as Go stores them in a separate concurrent map. Go configures BigCache with 1,024 concurrent shards, no background cleanup window, and a per-shard byte cap; it evicts from the shard's FIFO when inserting. Goose preserves the key-bucket suffix and typed operations, and `SetAny`/`SetAnyTTL` accept explicit `X::Any` values. Eviction distribution and cleanup timing differ, and automatic Go reflection is not provided.
 
