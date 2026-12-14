@@ -1191,6 +1191,34 @@ func TestW2SharedNetHTTPResponseLocationParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPParseTimeParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_parse_time.tsv", 3, "|")
+	if len(rows) != 16 {
+		t.Fatalf("shared ParseTime cases = %d, want 16", len(rows))
+	}
+	for line, fields := range rows {
+		t.Run(fields[0], func(t *testing.T) {
+			value := fields[1]
+			if value == "@empty" {
+				value = ""
+			}
+			got, err := http.ParseTime(value)
+			if fields[2] == "@error" {
+				if err == nil {
+					t.Fatalf("Go http.ParseTime accepted fixture line %d: %q", line+1, value)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Go http.ParseTime rejected fixture line %d: %q: %v", line+1, value, err)
+			}
+			if formatted := got.UTC().Format("2006-01-02 15:04:05"); formatted != fields[2] {
+				t.Fatalf("Go http.ParseTime = %q, want %q", formatted, fields[2])
+			}
+		})
+	}
+}
+
 func TestW2SharedResponseHeadParity(t *testing.T) {
 	for line, fields := range readDelimitedParityRows(t, "net_http_response_head_parity.tsv", 4, "|") {
 		t.Run(strconv.Itoa(line+1), func(t *testing.T) {

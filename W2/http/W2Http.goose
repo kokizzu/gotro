@@ -154,6 +154,152 @@ fn w2_remove_url_dot_segments(path: const u8[:]) -> u8[>..] {
     return result;
 }
 
+// ParseHTTPTime accepts Go net/http's RFC1123, RFC850, and ANSI C HTTP date
+// layouts. A false flag means the value is not a supported HTTP date.
+fn ParseHTTPTime(value: const u8[:]) -> i64, bool {
+    var year_text: u8[>..] = [];
+    var month:     i64     = 0;
+    var day:       i64     = 0;
+    var hour:      i64     = 0;
+    var minute:    i64     = 0;
+    var second:    i64     = 0;
+    if value.len == 29 {
+        if value[3] != ',' || value[4] != ' ' || value[7] != ' ' || value[11] != ' ' || value[16] != ' '
+            || value[19] != ':' || value[22] != ':' || value[25] != ' ' || !w2_http_short_weekday(value[..3])
+            || !w2_http_zone_is_valid(value[26..29]) { return 0, false; }
+        let parsed_day, day_ok = w2_http_parse_digits(value[5..7]);
+        if !day_ok { return 0, false; }
+        day = parsed_day;
+        month = w2_http_month_number(value[8..11]);
+        year_text.append(value[12..16]);
+        let parsed_hour, parsed_minute, parsed_second, clock_ok = w2_http_parse_clock(value[17..25]);
+        if !clock_ok { return 0, false; }
+        hour = parsed_hour;
+        minute = parsed_minute;
+        second = parsed_second;
+        if month == 0 { return 0, false; }
+    } else if value.len == 30 {
+        if value[6] != ',' || value[7] != ' ' || value[10] != '-' || value[14] != '-'
+            || value[17] != ' ' || value[20] != ':' || value[23] != ':' || value[26] != ' '
+            || !w2_http_long_weekday(value[..6]) || !w2_http_zone_is_valid(value[27..30]) { return 0, false; }
+        let parsed_day, day_ok = w2_http_parse_digits(value[8..10]);
+        if !day_ok { return 0, false; }
+        day = parsed_day;
+        month = w2_http_month_number(value[11..14]);
+        let short_year, year_ok = w2_http_parse_digits(value[15..17]);
+        if !year_ok { return 0, false; }
+        year_text.append(if short_year >= 69 { "19" } else { "20" });
+        year_text.append(value[15..17]);
+        let parsed_hour, parsed_minute, parsed_second, clock_ok = w2_http_parse_clock(value[18..26]);
+        if !clock_ok { return 0, false; }
+        hour = parsed_hour;
+        minute = parsed_minute;
+        second = parsed_second;
+        if month == 0 { return 0, false; }
+    } else if value.len == 24 {
+        if value[3] != ' ' || value[7] != ' ' || value[10] != ' ' || value[13] != ':' || value[16] != ':'
+            || value[19] != ' ' || !w2_http_short_weekday(value[..3]) { return 0, false; }
+        month = w2_http_month_number(value[4..7]);
+        if value[8] == ' ' {
+            let parsed_day, day_ok = w2_http_parse_digits(value[9..10]);
+            if !day_ok { return 0, false; }
+            day = parsed_day;
+        } else {
+            let parsed_day, day_ok = w2_http_parse_digits(value[8..10]);
+            if !day_ok { return 0, false; }
+            day = parsed_day;
+        }
+        year_text.append(value[20..24]);
+        let parsed_hour, parsed_minute, parsed_second, clock_ok = w2_http_parse_clock(value[11..19]);
+        if !clock_ok { return 0, false; }
+        hour = parsed_hour;
+        minute = parsed_minute;
+        second = parsed_second;
+        if month == 0 { return 0, false; }
+    } else {
+        return 0, false;
+    }
+
+    if year_text.len != 4 || hour < 0 || hour > 23 || minute < 0 || minute > 59 || second < 0 || second > 59 {
+        return 0, false;
+    }
+    let year, year_ok = w2_http_parse_digits(year_text);
+    if !year_ok { return 0, false; }
+    let midnight, date_ok = w2_http_date_to_epoch(year, month, day);
+    if !date_ok { return 0, false; }
+    return midnight + hour * 3600 + minute * 60 + second, true;
+}
+
+fn w2_http_parse_digits(value: const u8[:]) -> i64, bool {
+    if value.len == 0 { return 0, false; }
+    var result = 0;
+    for byte in value {
+        if byte < '0' || byte > '9' { return 0, false; }
+        result = result * 10 + (byte - '0');
+    }
+    return result, true;
+}
+
+fn w2_http_date_to_epoch(year: i64, month: i64, day: i64) -> i64, bool {
+    if month < 1 || month > 12 || day < 1 { return 0, false; }
+    var days_in_month: i64 = 31;
+    if month == 2 {
+        days_in_month = if year % 400 == 0 || year % 4 == 0 && year % 100 != 0 { 29 } else { 28 };
+    } else if month == 4 || month == 6 || month == 9 || month == 11 {
+        days_in_month = 30;
+    }
+    if day > days_in_month { return 0, false; }
+
+    var adjusted_year = year;
+    if month <= 2 { adjusted_year--; }
+    var era = adjusted_year / 400;
+    if adjusted_year < 0 && adjusted_year % 400 != 0 { era--; }
+    let year_of_era = adjusted_year - era * 400;
+    let adjusted_month = if month > 2 { month - 3 } else { month + 9 };
+    let day_of_year = (153 * adjusted_month + 2) / 5 + day - 1;
+    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+    let days = era * 146097 + day_of_era - 719468;
+    return days * 86400, true;
+}
+
+fn w2_http_parse_clock(value: const u8[:]) -> i64, i64, i64, bool {
+    if value.len != 8 || value[2] != ':' || value[5] != ':' { return 0, 0, 0, false; }
+    let hour, hour_ok = w2_http_parse_digits(value[0..2]);
+    let minute, minute_ok = w2_http_parse_digits(value[3..5]);
+    let second, second_ok = w2_http_parse_digits(value[6..8]);
+    return hour, minute, second, hour_ok && minute_ok && second_ok;
+}
+
+fn w2_http_month_number(value: const u8[:]) -> i64 {
+    if value == "Jan" { return 1; }
+    if value == "Feb" { return 2; }
+    if value == "Mar" { return 3; }
+    if value == "Apr" { return 4; }
+    if value == "May" { return 5; }
+    if value == "Jun" { return 6; }
+    if value == "Jul" { return 7; }
+    if value == "Aug" { return 8; }
+    if value == "Sep" { return 9; }
+    if value == "Oct" { return 10; }
+    if value == "Nov" { return 11; }
+    if value == "Dec" { return 12; }
+    return 0;
+}
+
+fn w2_http_short_weekday(value: const u8[:]) -> bool {
+    return value == "Mon" || value == "Tue" || value == "Wed" || value == "Thu" || value == "Fri"
+        || value == "Sat" || value == "Sun";
+}
+
+fn w2_http_long_weekday(value: const u8[:]) -> bool {
+    return value == "Monday" || value == "Tuesday" || value == "Wednesday" || value == "Thursday"
+        || value == "Friday" || value == "Saturday" || value == "Sunday";
+}
+
+fn w2_http_zone_is_valid(value: const u8[:]) -> bool {
+    return value == "GMT";
+}
+
 // StartResponse writes an HTTP/1.x status line using Go net/http reason
 // phrases, then the common fields and connection policy used by goose-http.
 fn StartResponse(out: http::Reply, status: i32) {

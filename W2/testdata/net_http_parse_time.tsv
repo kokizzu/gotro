@@ -1,0 +1,17 @@
+# name|HTTP date value|expected UTC date-time or @error
+empty|@empty|@error
+invalid-text|invalid|@error
+iso-date-is-not-http-date|1994-11-06T08:49:37Z00:00|@error
+rfc1123|Sun, 06 Nov 1994 08:49:37 GMT|1994-11-06 08:49:37
+rfc850|Sunday, 06-Nov-94 08:49:37 GMT|1994-11-06 08:49:37
+ansi-c|Sun Nov  6 08:49:37 1994|1994-11-06 08:49:37
+invalid-month|Sun, 06 Xxx 1994 08:49:37 GMT|@error
+day-out-of-range|Sun, 31 Feb 1994 08:49:37 GMT|@error
+hour-out-of-range|Sun, 06 Nov 1994 24:49:37 GMT|@error
+rfc850-pivot-68|Sunday, 06-Nov-68 08:49:37 GMT|2068-11-06 08:49:37
+rfc850-pivot-69|Sunday, 06-Nov-69 08:49:37 GMT|1969-11-06 08:49:37
+weekday-mismatch|Mon, 06 Nov 1994 08:49:37 GMT|1994-11-06 08:49:37
+unknown-zone-abbreviation|Sun, 06 Nov 1994 08:49:37 PST|@error
+leap-day|Tue, 29 Feb 2000 00:00:00 GMT|2000-02-29 00:00:00
+non-leap-century|Mon, 29 Feb 1900 00:00:00 GMT|@error
+numeric-zone-is-not-http-date|Sun, 06 Nov 1994 08:49:37 +0000|@error

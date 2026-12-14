@@ -11,6 +11,7 @@ import I from "../I";
 import L from "../L";
 import M from "../M";
 import S from "../S";
+import T from "../T";
 import X from "../X";
 import W2 from "../W2";
 import W2Http from "./http";
@@ -833,6 +834,26 @@ fn main() {
         response_location_cases++;
     }
     assert(response_location_cases == 12);
+
+    let parse_time_fixture = L::ReadFile("W2/testdata/net_http_parse_time.tsv");
+    assert(parse_time_fixture.len > 0);
+    let parse_time_lines = S::Split(parse_time_fixture, "\n");
+    var parse_time_cases = 0;
+    for line_index in parse_time_lines.len {
+        let line = parse_time_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 3);
+        let value: const u8[:] = if fields[1] == "@empty" { "" } else { fields[1] };
+        let unix_seconds, valid = W2Http::ParseHTTPTime(value);
+        if fields[2] == "@error" {
+            assert(!valid);
+        } else {
+            assert(valid && T::ToDateTimeStr(unix_seconds) == fields[2]);
+        }
+        parse_time_cases++;
+    }
+    assert(parse_time_cases == 16);
 
     let request_write_fixture = L::ReadFile("W2/testdata/net_http_request_write_head.tsv");
     let request_write_fields_fixture = L::ReadFile("W2/testdata/net_http_request_write_fields.tsv");
