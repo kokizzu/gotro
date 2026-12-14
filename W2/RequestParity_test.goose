@@ -198,6 +198,27 @@ fn main() {
     }
     assert(redirect_cases == 35);
 
+    let version_fixture = L::ReadFile("W2/testdata/net_http_parse_http_version.tsv");
+    assert(version_fixture.len > 0);
+    let version_lines = S::Split(version_fixture, "\n");
+    var version_cases = 0;
+    for line_index in version_lines.len {
+        let line = version_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 4);
+        let want_major = S::AsI(fields[1]);
+        let want_minor = S::AsI(fields[2]);
+        let want_ok = fields[3] == "true";
+        let got_major, got_minor, got_ok = W2Http::ParseHTTPVersion(fields[0]);
+        if got_major != want_major || got_minor != want_minor || got_ok != want_ok {
+            print("ParseHTTPVersion mismatch at fixture line ", line_index, ": got (", got_major, ", ", got_minor, ", ", got_ok, "), want (", want_major, ", ", want_minor, ", ", want_ok, ")");
+            assert(false);
+        }
+        version_cases++;
+    }
+    assert(version_cases == 17);
+
     let status_fixture = L::ReadFile("W2/testdata/net_http_response_status_parity.tsv");
     assert(status_fixture.len > 0);
     let status_lines = S::Split(status_fixture, "\n");

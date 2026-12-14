@@ -1263,6 +1263,20 @@ func TestW2SharedNetHTTPRedirectParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPParseHTTPVersionParity(t *testing.T) {
+	for line, fields := range readDelimitedParityRows(t, "net_http_parse_http_version.tsv", 4, "|") {
+		t.Run(strconv.Itoa(line+1), func(t *testing.T) {
+			major, minor, ok := http.ParseHTTPVersion(fields[0])
+			wantMajor := mustAtoi(t, fields[1])
+			wantMinor := mustAtoi(t, fields[2])
+			wantOK := fields[3] == "true"
+			if major != wantMajor || minor != wantMinor || ok != wantOK {
+				t.Fatalf("ParseHTTPVersion(%q) = (%d, %d, %t), want (%d, %d, %t)", fields[0], major, minor, ok, wantMajor, wantMinor, wantOK)
+			}
+		})
+	}
+}
+
 func TestW2SharedResponseFramingParity(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		status, err := strconv.Atoi(strings.TrimPrefix(r.URL.Path, "/"))

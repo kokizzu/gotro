@@ -193,6 +193,16 @@ fn w2_remove_url_dot_segments(path: const u8[:]) -> u8[>..] {
     return result;
 }
 
+// ParseHTTPVersion accepts the one-digit HTTP/X.Y form used by net/http.
+// Unsupported or malformed versions return zero values and false.
+fn ParseHTTPVersion(value: const u8[:]) -> i64, i64, bool {
+    if value.len != 8 || value[..5] != "HTTP/" || value[6] != '.' { return 0, 0, false; }
+    let major, major_ok = w2_http_parse_digits(value[5..6]);
+    let minor, minor_ok = w2_http_parse_digits(value[7..8]);
+    if !major_ok || !minor_ok { return 0, 0, false; }
+    return major, minor, true;
+}
+
 // ParseHTTPTime accepts Go net/http's RFC1123, RFC850, and ANSI C HTTP date
 // layouts. A false flag means the value is not a supported HTTP date.
 fn ParseHTTPTime(value: const u8[:]) -> i64, bool {
