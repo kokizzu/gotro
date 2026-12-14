@@ -404,6 +404,11 @@ fn AnyArrayFinish(builder: AnyArrayBuilder&) -> Any {
     return Any { kind: AnyTag.MessagePack, data: encoded, .. };
 }
 
+fn AnyEmptyArray() -> Any {
+    var builder = AnyArrayBegin();
+    return AnyArrayFinish(builder);
+}
+
 fn AnyArrayLen(value: Any&) -> i64, bool {
     if value.kind != AnyTag.MessagePack || !AnyIsValid(value) { return 0, false; }
     let decoded, valid = S::MsgpReadValue(value.data, 0);

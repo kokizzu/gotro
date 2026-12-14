@@ -73,6 +73,7 @@ func gooseMapperCollectionsFixtureSource() []byte {
 		"}\n" +
 		"type Account struct {\n" +
 		"Profile Address `json:\"profile\"`\n" +
+		"Contacts []Address `json:\"contacts\"`\n" +
 		"Tags []string `json:\"tags\"`\n" +
 		"Scores []int16 `json:\"scores\"`\n" +
 		"Flags map[string]bool `json:\"flags\"`\n" +
@@ -92,6 +93,7 @@ func TestGenerateGooseStructMapperSourceNestedCollections(t *testing.T) {
 	for _, want := range []string{
 		"struct AccountRecord_Address {",
 		"Profile:     AccountRecord_Address,",
+		"Contacts:    X::Any",
 		"A::StringList",
 		"i16[>..]",
 		"Flags:       X::Any",
@@ -99,7 +101,10 @@ func TestGenerateGooseStructMapperSourceNestedCollections(t *testing.T) {
 		"hasNickname: bool = false,",
 		"fn AccountRecord_AddressToAny(value: AccountRecord_Address&) -> X::Any {",
 		"X::AnyArrayBegin()",
-		"X::AnyMapEntry(item_3,",
+		"let encoded_1 = copy(value.Contacts)",
+		"X::AnyArrayLen(item_1)",
+		"AccountRecord_AddressFromAny(array_item_1, nested_1)",
+		"X::AnyMapEntry(item_4,",
 		"X::AnyNull()",
 	} {
 		if !strings.Contains(generated, want) {
@@ -127,6 +132,18 @@ func TestGenerateGooseStructMapperSourceNestedCollections(t *testing.T) {
 const gooseMapperCollectionsFixtureMain = `fn main() {
     var source = AccountRecord { .. };
     source.Profile.City = "Jakarta";
+    let empty_contact_count, empty_contacts_valid = X::AnyArrayLen(source.Contacts);
+    assert(empty_contacts_valid && empty_contact_count == 0);
+    var contacts_builder = X::AnyArrayBegin();
+    var bandung_address = AccountRecord_Address { .. };
+    bandung_address.City = "Bandung";
+    var surabaya_address = AccountRecord_Address { .. };
+    surabaya_address.City = "Surabaya";
+    let bandung = AccountRecord_AddressToAny(bandung_address);
+    let surabaya = AccountRecord_AddressToAny(surabaya_address);
+    assert(X::AnyArrayAppend(contacts_builder, bandung));
+    assert(X::AnyArrayAppend(contacts_builder, surabaya));
+    source.Contacts = X::AnyArrayFinish(contacts_builder);
     source.Tags = A::NewStringList();
     A::StringListPush(source.Tags, "music");
     A::StringListPush(source.Tags, "code");
@@ -149,6 +166,14 @@ const gooseMapperCollectionsFixtureMain = `fn main() {
     assert(X::AnyKind(value) == X::AnyKindMap);
     let profile, profile_found = X::AnyMapGetString(value, "profile");
     assert(profile_found && X::AnyMapGetStringValue(profile, "city") == "Jakarta");
+    let contacts, contacts_found = X::AnyMapGetString(value, "contacts");
+    let contact_count, contacts_valid = X::AnyArrayLen(contacts);
+    assert(contacts_found && contacts_valid && contact_count == 2);
+    let first_contact, first_contact_valid = X::AnyArrayAt(contacts, 0);
+    let second_contact, second_contact_valid = X::AnyArrayAt(contacts, 1);
+    assert(first_contact_valid && second_contact_valid);
+    assert(X::AnyMapGetStringValue(first_contact, "city") == "Bandung");
+    assert(X::AnyMapGetStringValue(second_contact, "city") == "Surabaya");
     let tags, tags_found = X::AnyMapGetString(value, "tags");
     let tag_count, tags_valid = X::AnyArrayLen(tags);
     assert(tags_found && tags_valid && tag_count == 2);
@@ -167,6 +192,13 @@ const gooseMapperCollectionsFixtureMain = `fn main() {
     var decoded = AccountRecord { .. };
     assert(AccountRecordFromAny(value, decoded));
     assert(decoded.Profile.City == "Jakarta");
+    let decoded_contact_count, decoded_contacts_valid = X::AnyArrayLen(decoded.Contacts);
+    assert(decoded_contacts_valid && decoded_contact_count == 2);
+    let decoded_contact, decoded_contact_valid = X::AnyArrayAt(decoded.Contacts, 0);
+    let decoded_contact_two, decoded_contact_two_valid = X::AnyArrayAt(decoded.Contacts, 1);
+    assert(decoded_contact_valid && decoded_contact_two_valid);
+    assert(X::AnyMapGetStringValue(decoded_contact, "city") == "Bandung");
+    assert(X::AnyMapGetStringValue(decoded_contact_two, "city") == "Surabaya");
     assert(A::StringListLen(decoded.Tags) == 2);
     assert(A::StringListAt(decoded.Tags, 0) == "music" && A::StringListAt(decoded.Tags, 1) == "code");
     assert(decoded.Scores.len == 2 && decoded.Scores[0] == -7 && decoded.Scores[1] == 12);
@@ -184,6 +216,12 @@ const gooseMapperCollectionsFixtureMain = `fn main() {
     let bad_map, bad_map_valid = X::AnyMapFromJson("{\"flags\":{\"enabled\":\"bad\"}}");
     assert(bad_map_valid && !AccountRecordFromAny(bad_map, decoded));
     assert(X::AnyMapGetBoolValue(decoded.Flags, "enabled") && decoded.Profile.City == "Jakarta");
+    let bad_contact, bad_contact_valid = X::AnyMapFromJson("{\"contacts\":[{\"city\":1}]}");
+    assert(bad_contact_valid && !AccountRecordFromAny(bad_contact, decoded));
+    let retained_contact_count, retained_contacts_valid = X::AnyArrayLen(decoded.Contacts);
+    let retained_contact, retained_contact_valid = X::AnyArrayAt(decoded.Contacts, 0);
+    assert(retained_contacts_valid && retained_contact_count == 2 && retained_contact_valid);
+    assert(X::AnyMapGetStringValue(retained_contact, "city") == "Bandung");
     let null_map_patch, null_map_valid = X::AnyMapFromJson("{\"flags\":null}");
     assert(null_map_valid && AccountRecordFromAny(null_map_patch, decoded));
     assert(X::AnyKind(decoded.Flags) == X::AnyKindNil);

@@ -288,8 +288,10 @@ cutset by decoded UTF-8 code points rather than individual bytes.
   `M.GenerateGooseStructMapperSource` parses a Go struct at generation time and
   emits a Goose record plus conversion functions; the generated runtime code
   uses no reflection. It supports exported scalar fields, pointers to supported
-  fields, nested local structs, slices of supported scalar values, `[]byte` and
-  `[]uint8`, and string-keyed maps with supported scalar values. Go map fields
+  fields, nested local structs, slices of supported scalar values, and slices
+  of nested local structs represented as validated `X::Any` arrays (Goose does
+  not permit growable records as native array elements); `[]byte` and `[]uint8`,
+  and string-keyed maps with supported scalar values. Go map fields
   use owning `X::Any` maps in the Goose record because Goose dictionaries borrow
   string keys. The generator honors `json` field names and skips unexported and
   `json:"-"` fields. Unsupported field types fail generation instead of being
