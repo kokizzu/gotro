@@ -499,12 +499,16 @@ server API. A shared HEAD case compares the Go server and Goose `Reply.head`
 for an explicit Content-Type, preserved body length, and an empty transmitted
 body. Six shared redirect cases cover absolute HTTP, HTTPS, and custom-scheme
 URLs, plus scheme-relative, root-relative, and query-preserving Location values.
-`W2Http::SetResponseCookie` quotes spaces and commas in values and
-removes invalid bytes and semicolons to match Go's cookie value/path
-sanitization. Twenty shared cases cover cookie attributes, lifetime, logout,
-quoting, value/path sanitization, invalid cookie names, and Go's behavior of
-omitting an unrecognized SameSite attribute while preserving the cookie. The
-handler then writes its body with
+`W2Http::SetResponseCookie` quotes spaces and commas in values, sanitizes the
+path, omits invalid domains, strips an optional leading domain dot, and writes
+valid GMT expiry, Max-Age, HttpOnly, Secure, SameSite, and Partitioned fields
+in Go's `Cookie.String` order. `CookieConfig.Expires` takes a
+`net/http.TimeFormat`-compatible GMT date string; malformed or pre-1601 dates
+are omitted. Thirty-two shared cases compare the complete serialized cookie from
+Go and Goose, including lifetime, logout, value/path sanitization, domain and
+expiry boundaries, Partitioned, invalid names, and Go's behavior of omitting
+an unrecognized SameSite attribute while preserving the cookie. The handler
+then writes its body with
 `goose-http`'s `finish`. To mirror Fiber's
 `ResponseCommon.Debug`,
 call `SetDebugJson` with a caller-serialized input value, then pass the output

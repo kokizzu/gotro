@@ -150,18 +150,21 @@ fn W2StatusText(status: i32) -> const u8[:] {
     }
 }
 
-// SetResponseCookie matches net/http.Cookie's value and path sanitization for
-// W2's response-cookie fields. goose-http only accepts strict cookie-octets,
-// while net/http preserves spaces and commas by quoting the value.
+// SetResponseCookie follows net/http.Cookie.String for the cookie fields used
+// by W2. goose-http only accepts strict cookie-octets, while net/http preserves
+// spaces and commas by quoting the value.
 fn SetResponseCookie(
-    out:       http::Reply,
-    name:      const u8[:],
-    value:     const u8[:],
-    max_age:   i64,
-    path:      const u8[:],
-    secure:    bool,
-    http_only: bool,
-    same_site: const u8[:],
+    out:         http::Reply,
+    name:        const u8[:],
+    value:       const u8[:],
+    max_age:     i64,
+    path:        const u8[:],
+    secure:      bool,
+    http_only:   bool,
+    same_site:   const u8[:],
+    domain:      const u8[:],
+    expires:     const u8[:],
+    partitioned: bool,
 ) -> bool {
     if !w2_cookie_name_is_token(name) { return false; }
 
@@ -175,23 +178,33 @@ fn SetResponseCookie(
     }
     if quoted { header_value.push('"'); }
 
-    // W2 uses -1 for an unspecified lifetime and zero for immediate expiry.
-    if max_age != -1 {
-        header_value.append("; Max-Age=");
-        format(header_value, max(max_age, 0));
-    }
     if path.len > 0 {
         header_value.append("; Path=");
         for byte in path {
             if byte >= ' ' && byte < 0x7f && byte != ';' { header_value.push(byte); }
         }
     }
-    if secure { header_value.append("; Secure"); }
+    if domain.len > 0 && w2_cookie_domain_is_valid(domain) {
+        header_value.append("; Domain=");
+        if domain[0] == '.' { header_value.append(domain[1..]); }
+        else { header_value.append(domain); }
+    }
+    if w2_cookie_expires_is_valid(expires) {
+        header_value.append("; Expires=");
+        header_value.append(expires);
+    }
+    // W2 uses -1 for an unspecified lifetime and zero for immediate expiry.
+    if max_age != -1 {
+        header_value.append("; Max-Age=");
+        format(header_value, max(max_age, 0));
+    }
     if http_only { header_value.append("; HttpOnly"); }
+    if secure { header_value.append("; Secure"); }
     if same_site == "Strict" || same_site == "Lax" || same_site == "None" {
         header_value.append("; SameSite=");
         header_value.append(same_site);
     }
+    if partitioned { header_value.append("; Partitioned"); }
 
     // The name and serialized attributes are fixed/token-checked and value/path
     // bytes are sanitized above, so this contains no response-splitting bytes.
@@ -199,6 +212,97 @@ fn SetResponseCookie(
     out.buf.append(header_value);
     out.buf.append("\r\n");
     return true;
+}
+
+fn w2_cookie_domain_is_valid(domain: const u8[:]) -> bool {
+    if domain.len == 0 || domain.len > 255 { return false; }
+    let first = if domain[0] == '.' { 1 } else { 0 };
+    if first == domain.len { return false; }
+
+    var last = '.';
+    var part_length = 0;
+    var has_letter = false;
+    for index in first..domain.len {
+        let byte = domain[index];
+        let alpha = byte >= 'a' && byte <= 'z' || byte >= 'A' && byte <= 'Z';
+        if alpha {
+            has_letter = true;
+            part_length++;
+        } else if byte >= '0' && byte <= '9' {
+            part_length++;
+        } else if byte == '-' {
+            if last == '.' { return false; }
+            part_length++;
+        } else if byte == '.' {
+            if last == '.' || last == '-' || part_length == 0 || part_length > 63 { return false; }
+            part_length = 0;
+        } else {
+            return false;
+        }
+        last = byte;
+    }
+    if last == '-' || part_length > 63 { return false; }
+    if has_letter { return true; }
+    return w2_cookie_domain_is_ipv4(domain);
+}
+
+fn w2_cookie_domain_is_ipv4(domain: const u8[:]) -> bool {
+    var part = 0;
+    var digits = 0;
+    var value = 0;
+    for byte in domain {
+        if byte >= '0' && byte <= '9' {
+            digits++;
+            if digits > 3 { return false; }
+            value = value * 10 + byte - 48;
+            if value > 255 { return false; }
+        } else if byte == '.' {
+            if digits == 0 || part >= 3 { return false; }
+            part++;
+            digits = 0;
+            value = 0;
+        } else {
+            return false;
+        }
+    }
+    return part == 3 && digits > 0;
+}
+
+fn w2_cookie_expires_is_valid(expires: const u8[:]) -> bool {
+    if expires.len != 29 || expires[3] != ',' || expires[4] != ' ' || expires[7] != ' ' ||
+        expires[11] != ' ' || expires[16] != ' ' || expires[19] != ':' || expires[22] != ':' ||
+        expires[25] != ' ' || expires[26..29] != "GMT" || !w2_cookie_weekday_is_valid(expires[0..3]) ||
+        !w2_cookie_month_is_valid(expires[8..11]) {
+        return false;
+    }
+    let day = w2_cookie_date_number(expires[5..7]);
+    let year = w2_cookie_date_number(expires[12..16]);
+    let hour = w2_cookie_date_number(expires[17..19]);
+    let minute = w2_cookie_date_number(expires[20..22]);
+    let second = w2_cookie_date_number(expires[23..25]);
+    return day >= 1 && day <= 31 && year >= 1601 && hour >= 0 && hour <= 23 &&
+        minute >= 0 && minute <= 59 && second >= 0 && second <= 59;
+}
+
+fn w2_cookie_date_number(value: const u8[:]) -> i64 {
+    var result = 0;
+    if value.len == 0 { return -1; }
+    for byte in value {
+        if byte < '0' || byte > '9' { return -1; }
+        result = result * 10 + byte - 48;
+    }
+    return result;
+}
+
+fn w2_cookie_weekday_is_valid(value: const u8[:]) -> bool {
+    return value == "Mon" || value == "Tue" || value == "Wed" || value == "Thu" ||
+        value == "Fri" || value == "Sat" || value == "Sun";
+}
+
+fn w2_cookie_month_is_valid(value: const u8[:]) -> bool {
+    return value == "Jan" || value == "Feb" || value == "Mar" || value == "Apr" ||
+        value == "May" || value == "Jun" || value == "Jul" || value == "Aug" ||
+        value == "Sep" || value == "Oct" || value == "Nov" || value == "Dec";
 }
 
 fn w2_cookie_name_is_token(name: const u8[:]) -> bool {

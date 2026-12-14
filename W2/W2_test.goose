@@ -1332,7 +1332,7 @@ fn main() {
     assert(response_status == 302);
     assert(find(response_buf, "Location: /login\r\n") >= 0);
     assert(find(response_buf, "X-Request-Id: req-123\r\n") >= 0);
-    assert(find(response_buf, "Set-Cookie: sid=newtoken; Max-Age=2592000; Path=/; HttpOnly; SameSite=Lax\r\n") >= 0);
+    assert(find(response_buf, "Set-Cookie: sid=newtoken; Path=/; Max-Age=2592000; HttpOnly; SameSite=Lax\r\n") >= 0);
 
     var renewed_session = W2::ResponseCommon {
         SessionToken: "renewed-token",
@@ -1347,7 +1347,7 @@ fn main() {
         Name: "sid", Logout: "LOGOUT", Days: 30, Path: "/", ..
     });
     http::finish(renewed_reply, http::NO_TYPE, "");
-    assert(find(renewed_buf, "Set-Cookie: sid=renewed-token; Max-Age=120; Path=/\r\n") >= 0);
+    assert(find(renewed_buf, "Set-Cookie: sid=renewed-token; Path=/; Max-Age=120\r\n") >= 0);
 
     var logout_response = W2::ResponseCommon { SessionToken: "LOGOUT", .. };
     W2::SetSessionMaxAge(logout_response, 120);
@@ -1359,7 +1359,7 @@ fn main() {
         Name: "sid", Logout: "LOGOUT", Days: 30, Path: "/", ..
     });
     http::finish(logout_reply, http::NO_TYPE, "");
-    assert(find(logout_buf, "Set-Cookie: sid=; Max-Age=0; Path=/\r\n") >= 0);
+    assert(find(logout_buf, "Set-Cookie: sid=; Path=/; Max-Age=0\r\n") >= 0);
 
     var inputs: W2::StructField[>..] = [];
     inputs.push(W2::StructField { Name: "UserId", Type: "uint64", Tags: "json:\",string\"", Comment: "path id", .. });

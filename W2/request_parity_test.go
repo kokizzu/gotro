@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kokizzu/gotro/W"
 	"github.com/valyala/fasthttp"
@@ -694,9 +695,9 @@ func TestW2SharedResponseHeaderParity(t *testing.T) {
 }
 
 func TestW2SharedResponseCookieParity(t *testing.T) {
-	rows := readDelimitedParityRows(t, "response_cookie_parity.tsv", 9, "\t")
-	if len(rows) != 20 {
-		t.Fatalf("shared response-cookie cases = %d, want 20", len(rows))
+	rows := readDelimitedParityRows(t, "response_cookie_parity.tsv", 12, "\t")
+	if len(rows) != 32 {
+		t.Fatalf("shared response-cookie cases = %d, want 32", len(rows))
 	}
 	for line, fields := range rows {
 		t.Run(strconv.Itoa(line+1), func(t *testing.T) {
@@ -706,6 +707,15 @@ func TestW2SharedResponseCookieParity(t *testing.T) {
 				Path:  decodeCookieFixtureEscapes(fields[3]),
 			}
 			var err error
+			if fields[8] != "-" {
+				cookie.Domain = fields[8]
+			}
+			if fields[9] != "-" {
+				cookie.Expires, err = time.Parse(http.TimeFormat, fields[9])
+				if err != nil {
+					t.Fatalf("parse cookie expiry %q: %v", fields[9], err)
+				}
+			}
 			cookie.Secure, err = strconv.ParseBool(fields[4])
 			if err != nil {
 				t.Fatalf("invalid Secure value: %v", err)
@@ -728,6 +738,10 @@ func TestW2SharedResponseCookieParity(t *testing.T) {
 			default:
 				t.Fatalf("unsupported SameSite fixture value %q", fields[6])
 			}
+			if fields[10] != "true" && fields[10] != "false" {
+				t.Fatalf("invalid Partitioned fixture value %q", fields[10])
+			}
+			cookie.Partitioned = fields[10] == "true"
 			if fields[0] == "LOGOUT" {
 				cookie.Value = ""
 				cookie.MaxAge = -1
@@ -744,12 +758,12 @@ func TestW2SharedResponseCookieParity(t *testing.T) {
 			recorder := httptest.NewRecorder()
 			http.SetCookie(recorder, cookie)
 			got := recorder.Header().Get("Set-Cookie")
-			if fields[8] == "-" {
+			if fields[11] == "-" {
 				if got != "" {
 					t.Fatalf("Go Set-Cookie = %q, want no header", got)
 				}
-			} else if canonicalCookie(got) != canonicalCookie(fields[8]) {
-				t.Fatalf("Go Set-Cookie = %q, want %q", got, fields[8])
+			} else if got != fields[11] {
+				t.Fatalf("Go Set-Cookie = %q, want %q", got, fields[11])
 			}
 		})
 	}

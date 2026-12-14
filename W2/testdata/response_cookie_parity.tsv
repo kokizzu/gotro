@@ -1,21 +1,33 @@
-# value<TAB>max-age seconds or -<TAB>cookie days<TAB>path<TAB>secure<TAB>http-only<TAB>same-site<TAB>cookie name<TAB>Set-Cookie or -
-newtoken	120	30	/	false	true	Lax	sid	sid=newtoken; Max-Age=120; Path=/; HttpOnly; SameSite=Lax
-days-token	-	2	/	false	true	Lax	sid	sid=days-token; Max-Age=172800; Path=/; HttpOnly; SameSite=Lax
-zero-token	0	30	/	false	true	Lax	sid	sid=zero-token; Max-Age=0; Path=/; HttpOnly; SameSite=Lax
-LOGOUT	120	30	/	false	true	Lax	sid	sid=; Max-Age=0; Path=/; HttpOnly; SameSite=Lax
-secure-token	3600	30	/account	true	false	Strict	sid	sid=secure-token; Max-Age=3600; Path=/account; Secure; SameSite=Strict
-none-token	3600	30	/	true	true	None	sid	sid=none-token; Max-Age=3600; Path=/; Secure; HttpOnly; SameSite=None
-session-token	-	0	/	false	false	-	sid	sid=session-token; Path=/
-max-age-token	86400	0	/api	false	true	-	sid	sid=max-age-token; Max-Age=86400; Path=/api; HttpOnly
-space token	-	0	/	false	false	-	sid	sid="space token"; Path=/
-semi;colon	-	0	/	false	false	-	sid	sid=semicolon; Path=/
-back\slash	-	0	/	false	false	-	sid	sid=backslash; Path=/
-double"quote	-	0	/	false	false	-	sid	sid=doublequote; Path=/
-path-space-token	-	0	/path with space/	false	false	-	sid	sid=path-space-token; Path=/path with space/
-path-semi-token	-	0	/just;no;semicolon	false	false	-	sid	sid=path-semi-token; Path=/justnosemicolon
-comma,value	-	0	/	false	false	-	sid	sid="comma,value"; Path=/
-\x00~\x7f\x80	-	0	/	false	false	-	sid	sid=~; Path=/
-path-\x00control\x7f	-	0	/	false	false	-	sid	sid=path-control; Path=/
-plain-token	-	0	/path-\x00control\x7f	false	false	-	sid	sid=plain-token; Path=/path-control
-unknown-samesite	-	0	/	false	false	Unknown	sid	sid=unknown-samesite; Path=/
-invalid-name-token	-	0	/	false	false	-	bad name	-
+# value<TAB>max-age seconds or -<TAB>cookie days<TAB>path<TAB>secure<TAB>http-only<TAB>same-site<TAB>cookie name<TAB>domain or -<TAB>Expires in HTTP-date format or -<TAB>partitioned<TAB>Set-Cookie or -
+newtoken	120	30	/	false	true	Lax	sid	-	-	false	sid=newtoken; Path=/; Max-Age=120; HttpOnly; SameSite=Lax
+days-token	-	2	/	false	true	Lax	sid	-	-	false	sid=days-token; Path=/; Max-Age=172800; HttpOnly; SameSite=Lax
+zero-token	0	30	/	false	true	Lax	sid	-	-	false	sid=zero-token; Path=/; Max-Age=0; HttpOnly; SameSite=Lax
+LOGOUT	120	30	/	false	true	Lax	sid	-	-	false	sid=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax
+secure-token	3600	30	/account	true	false	Strict	sid	-	-	false	sid=secure-token; Path=/account; Max-Age=3600; Secure; SameSite=Strict
+none-token	3600	30	/	true	true	None	sid	-	-	false	sid=none-token; Path=/; Max-Age=3600; HttpOnly; Secure; SameSite=None
+session-token	-	0	/	false	false	-	sid	-	-	false	sid=session-token; Path=/
+max-age-token	86400	0	/api	false	true	-	sid	-	-	false	sid=max-age-token; Path=/api; Max-Age=86400; HttpOnly
+space token	-	0	/	false	false	-	sid	-	-	false	sid="space token"; Path=/
+semi;colon	-	0	/	false	false	-	sid	-	-	false	sid=semicolon; Path=/
+back\slash	-	0	/	false	false	-	sid	-	-	false	sid=backslash; Path=/
+double"quote	-	0	/	false	false	-	sid	-	-	false	sid=doublequote; Path=/
+path-space-token	-	0	/path with space/	false	false	-	sid	-	-	false	sid=path-space-token; Path=/path with space/
+path-semi-token	-	0	/just;no;semicolon	false	false	-	sid	-	-	false	sid=path-semi-token; Path=/justnosemicolon
+comma,value	-	0	/	false	false	-	sid	-	-	false	sid="comma,value"; Path=/
+\x00~\x7f\x80	-	0	/	false	false	-	sid	-	-	false	sid=~; Path=/
+path-\x00control\x7f	-	0	/	false	false	-	sid	-	-	false	sid=path-control; Path=/
+plain-token	-	0	/path-\x00control\x7f	false	false	-	sid	-	-	false	sid=plain-token; Path=/path-control
+unknown-samesite	-	0	/	false	false	Unknown	sid	-	-	false	sid=unknown-samesite; Path=/
+invalid-name-token	-	0	/	false	false	-	bad name	-	-	false	-
+domain-leading-dot	-	0		false	false	-	sid	.example.com	-	false	sid=domain-leading-dot; Domain=example.com
+domain-valid-ip	-	0		false	false	-	sid	127.0.0.1	-	false	sid=domain-valid-ip; Domain=127.0.0.1
+domain-invalid-semicolon	-	0		false	false	-	sid	wrong;bad.abc	-	false	sid=domain-invalid-semicolon
+domain-invalid-hyphen	-	0		false	false	-	sid	bad-.abc	-	false	sid=domain-invalid-hyphen
+domain-invalid-ipv6	-	0		false	false	-	sid	::1	-	false	sid=domain-invalid-ipv6
+domain-invalid-dotted-ip	-	0		false	false	-	sid	.127.0.0.1	-	false	sid=domain-invalid-dotted-ip
+domain-invalid-ipv4	-	0		false	false	-	sid	999.999.999.999	-	false	sid=domain-invalid-ipv4
+expires-valid	-	0		false	false	-	sid	-	Tue, 10 Nov 2009 23:00:00 GMT	false	sid=expires-valid; Expires=Tue, 10 Nov 2009 23:00:00 GMT
+expires-1601	-	0		false	false	-	sid	-	Mon, 01 Jan 1601 01:01:01 GMT	false	sid=expires-1601; Expires=Mon, 01 Jan 1601 01:01:01 GMT
+expires-1600	-	0		false	false	-	sid	-	Sat, 01 Jan 1600 00:00:00 GMT	false	sid=expires-1600
+partitioned	-	0	/	true	false	None	sid	-	-	true	sid=partitioned; Path=/; Secure; SameSite=None; Partitioned
+all-attributes	3600	0	/secure	true	true	Lax	sid	.example.com	Tue, 10 Nov 2009 23:00:00 GMT	true	sid=all-attributes; Path=/secure; Domain=example.com; Expires=Tue, 10 Nov 2009 23:00:00 GMT; Max-Age=3600; HttpOnly; Secure; SameSite=Lax; Partitioned

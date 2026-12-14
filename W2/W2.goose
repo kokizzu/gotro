@@ -967,15 +967,19 @@ root struct UploadedFile {
     Content:  u8[>..] = [],
 }
 
-// CookieConfig keeps application cookie policy explicit at the W2 boundary.
+// CookieConfig keeps response-cookie policy explicit at the W2 boundary.
+// Expires accepts a Go net/http.TimeFormat-compatible GMT date string.
 struct CookieConfig {
-    Name:     const u8[:],
-    Logout:   const u8[:],
-    Days:     i64,
-    Path:     const u8[:],
-    Secure:   bool,
-    HttpOnly: bool,
-    SameSite: const u8[:],
+    Name:        const u8[:],
+    Logout:      const u8[:],
+    Days:        i64,
+    Path:        const u8[:],
+    Domain:      const u8[:],
+    Expires:     const u8[:],
+    Secure:      bool,
+    HttpOnly:    bool,
+    SameSite:    const u8[:],
+    Partitioned: bool,
 }
 
 fn LowerFirstLetter(value: const u8[:]) -> u8[>..] {
@@ -5030,6 +5034,9 @@ fn BeginResponse(out: http::Reply, response: const ResponseCommon&, cookie: Cook
             cookie.Secure,
             cookie.HttpOnly,
             cookie.SameSite,
+            cookie.Domain,
+            cookie.Expires,
+            cookie.Partitioned,
         );
     }
     if response.Redirect.len > 0 { W2Http::WriteResponseHeader(out, "Location", response.Redirect); }
