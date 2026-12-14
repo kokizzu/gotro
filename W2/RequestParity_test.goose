@@ -131,6 +131,53 @@ fn main() {
     }
     assert(response_cases == 3);
 
+    let cookie_fixture = L::ReadFile("W2/testdata/response_cookie_parity.tsv");
+    assert(cookie_fixture.len > 0);
+    let cookie_lines = S::Split(cookie_fixture, "\n");
+    var response_cookie_cases = 0;
+    for line_index in cookie_lines.len {
+        let line = cookie_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "\t");
+        assert(fields.len == 8);
+        var response = W2::ResponseCommon { StatusCode: 200, .. };
+        response.SessionToken = fields[0];
+        if fields[1] != "-" { W2::SetSessionMaxAge(response, S::AsI(fields[1])); }
+        var response_buf: u8[>..] = [];
+        var keep_alive = true;
+        var stream = http::Stream { .. };
+        var reply = http::Reply { buf: response_buf, common: "", keep_alive: keep_alive, minor: 1, head: false, stream: stream, .. };
+        let status_code = W2::BeginResponse(reply, response, W2::CookieConfig {
+            Name:     "sid",
+            Logout:   "LOGOUT",
+            Days:     S::AsI(fields[2]),
+            Path:     fields[3],
+            Secure:   fields[4] == "true",
+            HttpOnly: fields[5] == "true",
+            SameSite: if fields[6] == "-" { "" } else { fields[6] },
+            ..
+        });
+        http::finish(reply, http::NO_TYPE, "");
+        assert(status_code == 200);
+        let cookie_start = find(response_buf, "Set-Cookie: ");
+        assert(cookie_start >= 0);
+        let cookie_end = find(response_buf[cookie_start..], "\r\n");
+        assert(cookie_end > 0);
+        let actual_cookie = response_buf[cookie_start + 12..cookie_start + cookie_end];
+        let actual_parts = S::Split(actual_cookie, "; ");
+        let expected_parts = S::Split(fields[7], "; ");
+        assert(actual_parts.len == expected_parts.len);
+        for expected_index in expected_parts.len {
+            var found = false;
+            for actual_index in actual_parts.len {
+                if actual_parts[actual_index] == expected_parts[expected_index] { found = true; }
+            }
+            assert(found);
+        }
+        response_cookie_cases++;
+    }
+    assert(response_cookie_cases == 8);
+
     let trace_fixture = L::ReadFile("W2/testdata/trace_parity.tsv");
     assert(trace_fixture.len > 0);
     let trace_lines = S::Split(trace_fixture, "\n");

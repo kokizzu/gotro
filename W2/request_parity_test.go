@@ -533,6 +533,54 @@ func TestW2SharedResponseParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedResponseCookieParity(t *testing.T) {
+	for line, fields := range readDelimitedParityRows(t, "response_cookie_parity.tsv", 8, "\t") {
+		t.Run(strconv.Itoa(line+1), func(t *testing.T) {
+			cookie := &http.Cookie{Name: "sid", Value: fields[0], Path: fields[3]}
+			var err error
+			cookie.Secure, err = strconv.ParseBool(fields[4])
+			if err != nil {
+				t.Fatalf("invalid Secure value: %v", err)
+			}
+			cookie.HttpOnly, err = strconv.ParseBool(fields[5])
+			if err != nil {
+				t.Fatalf("invalid HttpOnly value: %v", err)
+			}
+			switch fields[6] {
+			case "-":
+				cookie.SameSite = http.SameSiteDefaultMode
+			case "Lax":
+				cookie.SameSite = http.SameSiteLaxMode
+			case "Strict":
+				cookie.SameSite = http.SameSiteStrictMode
+			case "None":
+				cookie.SameSite = http.SameSiteNoneMode
+			default:
+				t.Fatalf("unsupported SameSite fixture value %q", fields[6])
+			}
+			if fields[0] == "LOGOUT" {
+				cookie.Value = ""
+				cookie.MaxAge = -1
+			} else if fields[1] != "-" {
+				maxAge := mustAtoi(t, fields[1])
+				if maxAge <= 0 {
+					cookie.MaxAge = -1
+				} else {
+					cookie.MaxAge = maxAge
+				}
+			} else if days := mustAtoi(t, fields[2]); days > 0 {
+				cookie.MaxAge = days * 86400
+			}
+			recorder := httptest.NewRecorder()
+			http.SetCookie(recorder, cookie)
+			got := recorder.Header().Get("Set-Cookie")
+			if canonicalCookie(got) != canonicalCookie(fields[7]) {
+				t.Fatalf("Go Set-Cookie = %q, want %q", got, fields[7])
+			}
+		})
+	}
+}
+
 func TestW2SharedTraceParity(t *testing.T) {
 	for line, fields := range readParityRows(t, "trace_parity.tsv", 5) {
 		t.Run(strconv.Itoa(line+1), func(t *testing.T) {

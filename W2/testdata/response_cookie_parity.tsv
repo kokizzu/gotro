@@ -1,0 +1,9 @@
+# session token<TAB>max-age seconds or -<TAB>cookie days<TAB>path<TAB>secure<TAB>http-only<TAB>same-site<TAB>Set-Cookie value
+newtoken	120	30	/	false	true	Lax	sid=newtoken; Max-Age=120; Path=/; HttpOnly; SameSite=Lax
+days-token	-	2	/	false	true	Lax	sid=days-token; Max-Age=172800; Path=/; HttpOnly; SameSite=Lax
+zero-token	0	30	/	false	true	Lax	sid=zero-token; Max-Age=0; Path=/; HttpOnly; SameSite=Lax
+LOGOUT	120	30	/	false	true	Lax	sid=; Max-Age=0; Path=/; HttpOnly; SameSite=Lax
+secure-token	3600	30	/account	true	false	Strict	sid=secure-token; Max-Age=3600; Path=/account; Secure; SameSite=Strict
+none-token	3600	30	/	true	true	None	sid=none-token; Max-Age=3600; Path=/; Secure; HttpOnly; SameSite=None
+session-token	-	0	/	false	false	-	sid=session-token; Path=/
+max-age-token	86400	0	/api	false	true	-	sid=max-age-token; Max-Age=86400; Path=/api; HttpOnly
