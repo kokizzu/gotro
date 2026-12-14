@@ -32,7 +32,7 @@ test-w2-graphql:
 
 # Same request metadata fixture must pass in Go W and Goose W2.
 test-w2-parity:
-	go test -count=1 ./W2 -run '^TestW2RequestMetadataParity$$'
+	go test -count=1 ./W2 -run '^TestW2(RequestMetadata|SharedRequestBinding|SharedResponse|SharedTrace)Parity$$'
 	$(MAKE) -s goose-test-file TEST_FILE=W2/RequestParity_test.goose
 
 # Exact JSON number tokens are checked against Go and Goose from one fixture.

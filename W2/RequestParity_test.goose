@@ -32,4 +32,113 @@ fn main() {
         case_count++;
     }
     assert(case_count == 8);
+
+    let binding_fixture = L::ReadFile("W2/testdata/request_binding_parity.tsv");
+    assert(binding_fixture.len > 0);
+    let binding_lines = S::Split(binding_fixture, "\n");
+    var binding_cases = 0;
+    for line_index in binding_lines.len {
+        let line = binding_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "\t");
+        assert(fields.len == 7);
+        let cookie_header: u8[>..] = if fields[2] == "-" { "" } else { str("Cookie: sid=", fields[2], "\r\n") };
+        let request_text = str(
+            "POST ", fields[0], " HTTP/1.1\r\nHost: example.test\r\nContent-Type: application/json\r\n",
+            cookie_header, "\r\n",
+        );
+        let req, status = http::parse(request_text);
+        assert(status == 200);
+        let body = if fields[1] == "-" { "" } else { fields[1] };
+        var input = W2::ParsedRequestInput { .. };
+        assert(W2::ParseRequestInput(req, body, input));
+        let session_token = W2::RequestSessionToken(req, input, "sid");
+        let count, count_ok = W2::RequestInputInt(req, input, "count");
+        assert(count_ok && count == S::AsI(fields[4]));
+        assert(session_token == fields[3]);
+
+        let profile_field = W2::StructField { Name: "Profile", Type: "Profile", Tags: "json:\"profile\"", .. };
+        let display_field = W2::StructField { Name: "Display", Type: "string", Tags: "json:\"display\"", .. };
+        let scores_field = W2::StructField { Name: "Scores", Type: "int64", Tags: "json:\"scores\"", IsArray: true, .. };
+        let profile = W2::RequestFieldJsonNode(input, profile_field);
+        let display, _ = W2::RequestModelString(profile, display_field);
+        var scores: i64[>..] = [];
+        let scores_ok = W2::RequestModelIntArray(profile, scores_field, scores);
+        var want_scores: const u8[:][>..] = [];
+        if fields[6] != "-" { want_scores = S::Split(fields[6], ","); }
+        if fields[6] == "-" {
+            assert(scores.len == 0);
+        } else {
+            assert(scores_ok && scores.len == want_scores.len);
+            for score_index in scores.len { assert(scores[score_index] == S::AsI(want_scores[score_index])); }
+        }
+        assert(display == fields[5]);
+        binding_cases++;
+    }
+    assert(binding_cases == 3);
+
+    let response_fixture = L::ReadFile("W2/testdata/response_parity.tsv");
+    assert(response_fixture.len > 0);
+    let response_lines = S::Split(response_fixture, "\n");
+    var response_cases = 0;
+    for line_index in response_lines.len {
+        let line = response_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "\t");
+        assert(fields.len == 7);
+        let status_code = S::AsI(fields[0]) as! i32;
+        var response = W2::ResponseCommon { StatusCode: status_code, .. };
+        if fields[1] != "-" { W2::SetRedirect(response, fields[1], status_code); }
+        if fields[2] != "-" { response.SessionToken = fields[2]; }
+        if fields[3] != "-" { W2::SetSessionMaxAge(response, S::AsI(fields[3])); }
+        var response_buf: u8[>..] = [];
+        var keep_alive = true;
+        var stream = http::Stream { .. };
+        var reply = http::Reply { buf: response_buf, common: "", keep_alive: keep_alive, minor: 1, head: false, stream: stream, .. };
+        let response_status = W2::BeginResponse(reply, response, W2::CookieConfig {
+            Name: "sid", Logout: "LOGOUT", Days: 30, Path: "/", HttpOnly: true, SameSite: "Lax", ..
+        });
+        http::finish(reply, http::NO_TYPE, "");
+        assert(response_status == S::AsI(fields[4]));
+        if fields[5] == "-" {
+            assert(find(response_buf, "Location:") < 0);
+        } else {
+            assert(find(response_buf, str("Location: ", fields[5], "\r\n")) >= 0);
+        }
+        if fields[6] == "-" {
+            assert(find(response_buf, "Set-Cookie:") < 0);
+        } else {
+            let cookie_start = find(response_buf, "Set-Cookie: ");
+            assert(cookie_start >= 0);
+            let cookie_end = find(response_buf[cookie_start..], "\r\n");
+            assert(cookie_end > 0);
+            let actual_cookie = response_buf[cookie_start + 12..cookie_start + cookie_end];
+            let expected_parts = S::Split(fields[6], "; ");
+            for part_index in expected_parts.len { assert(find(actual_cookie, expected_parts[part_index]) >= 0); }
+        }
+        response_cases++;
+    }
+    assert(response_cases == 3);
+
+    let trace_fixture = L::ReadFile("W2/testdata/trace_parity.tsv");
+    assert(trace_fixture.len > 0);
+    let trace_lines = S::Split(trace_fixture, "\n");
+    var trace_cases = 0;
+    for line_index in trace_lines.len {
+        let line = trace_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "\t");
+        assert(fields.len == 5);
+        var traced = W2::ResponseCommon { .. };
+        if fields[0] == "action" {
+            W2::AddTrace(traced, fields[1]);
+        } else if fields[0] == "change" {
+            W2::AddDbChange(traced, fields[1], fields[2], fields[3]);
+        } else {
+            assert(false);
+        }
+        assert(W2::Traces(traced) == fields[4]);
+        trace_cases++;
+    }
+    assert(trace_cases == 2);
 }

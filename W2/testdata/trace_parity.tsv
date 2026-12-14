@@ -1,0 +1,3 @@
+# kind<TAB>field/action<TAB>old value<TAB>new value<TAB>expected JSON
+action	signed in	-	-	["signed in"]
+change	display name	old	new	[["display name","old","new"]]

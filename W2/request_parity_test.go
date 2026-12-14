@@ -2,8 +2,15 @@ package W2
 
 import (
 	"bufio"
+	"encoding/json"
+	"fmt"
 	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"os"
+	"sort"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -63,4 +70,184 @@ func TestW2RequestMetadataParity(t *testing.T) {
 	if caseCount == 0 {
 		t.Fatal("shared Go/Goose fixture contained no cases")
 	}
+}
+
+type w2ParityProfile struct {
+	Display string  `json:"display"`
+	Scores  []int64 `json:"scores"`
+}
+
+type w2ParityRequest struct {
+	SessionToken string          `json:"sessionToken" query:"sessionToken"`
+	Count        int64           `json:"count" query:"count"`
+	Profile      w2ParityProfile `json:"profile"`
+}
+
+func readParityRows(t *testing.T, name string, columns int) [][]string {
+	t.Helper()
+	file, err := os.Open("testdata/" + name)
+	if err != nil {
+		t.Fatalf("open shared Go/Goose fixture %s: %v", name, err)
+	}
+	defer file.Close()
+
+	var rows [][]string
+	scanner := bufio.NewScanner(file)
+	for lineNumber := 1; scanner.Scan(); lineNumber++ {
+		line := strings.TrimSpace(scanner.Text())
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		fields := strings.Split(line, "\t")
+		if len(fields) != columns {
+			t.Fatalf("fixture %s line %d has %d columns, want %d", name, lineNumber, len(fields), columns)
+		}
+		rows = append(rows, fields)
+	}
+	if err := scanner.Err(); err != nil {
+		t.Fatalf("read shared Go/Goose fixture %s: %v", name, err)
+	}
+	if len(rows) == 0 {
+		t.Fatalf("shared Go/Goose fixture %s contained no cases", name)
+	}
+	return rows
+}
+
+func TestW2SharedRequestBindingParity(t *testing.T) {
+	for line, fields := range readParityRows(t, "request_binding_parity.tsv", 7) {
+		t.Run(strconv.Itoa(line+1), func(t *testing.T) {
+			requestURL, err := url.ParseRequestURI(fields[0])
+			if err != nil {
+				t.Fatalf("parse request target: %v", err)
+			}
+			var got w2ParityRequest
+			query := requestURL.Query()
+			if value := query.Get("sessionToken"); value != "" {
+				got.SessionToken = value
+			}
+			if value := query.Get("count"); value != "" {
+				got.Count, err = strconv.ParseInt(value, 10, 64)
+				if err != nil {
+					t.Fatalf("parse query count: %v", err)
+				}
+			}
+			if fields[1] != "-" {
+				if err := json.Unmarshal([]byte(fields[1]), &got); err != nil {
+					t.Fatalf("decode JSON body: %v", err)
+				}
+			}
+			if fields[2] != "-" {
+				got.SessionToken = fields[2]
+			}
+			wantCount, err := strconv.ParseInt(fields[4], 10, 64)
+			if err != nil {
+				t.Fatalf("invalid expected count: %v", err)
+			}
+			var wantScores []int64
+			if fields[6] != "-" {
+				for _, raw := range strings.Split(fields[6], ",") {
+					score, err := strconv.ParseInt(raw, 10, 64)
+					if err != nil {
+						t.Fatalf("invalid expected score: %v", err)
+					}
+					wantScores = append(wantScores, score)
+				}
+			}
+			if got.SessionToken != fields[3] || got.Count != wantCount || got.Profile.Display != fields[5] || fmt.Sprint(got.Profile.Scores) != fmt.Sprint(wantScores) {
+				t.Fatalf("bound result = %+v, want token=%q count=%d display=%q scores=%v", got, fields[3], wantCount, fields[5], wantScores)
+			}
+		})
+	}
+}
+
+func TestW2SharedResponseParity(t *testing.T) {
+	for line, fields := range readParityRows(t, "response_parity.tsv", 7) {
+		t.Run(strconv.Itoa(line+1), func(t *testing.T) {
+			status, err := strconv.Atoi(fields[0])
+			if err != nil {
+				t.Fatalf("invalid status: %v", err)
+			}
+			maxAge := 0
+			if fields[3] != "-" {
+				maxAge, err = strconv.Atoi(fields[3])
+				if err != nil {
+					t.Fatalf("invalid max age: %v", err)
+				}
+			}
+			recorder := httptest.NewRecorder()
+			if fields[2] != "-" {
+				cookie := &http.Cookie{Name: "sid", Value: fields[2], Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode}
+				if fields[2] == "LOGOUT" {
+					cookie.Value = ""
+					cookie.MaxAge = -1
+				} else {
+					cookie.MaxAge = maxAge
+				}
+				http.SetCookie(recorder, cookie)
+			}
+			if fields[1] != "-" {
+				http.Redirect(recorder, httptest.NewRequest(http.MethodGet, "http://example.test/source", nil), fields[1], status)
+			} else {
+				recorder.WriteHeader(status)
+			}
+			if recorder.Code != mustAtoi(t, fields[4]) || recorder.Header().Get("Location") != optionalField(fields[5]) {
+				t.Fatalf("Go response status/location = %d/%q, want %s/%q", recorder.Code, recorder.Header().Get("Location"), fields[4], optionalField(fields[5]))
+			}
+			gotCookie := "-"
+			if cookie := recorder.Header().Get("Set-Cookie"); cookie != "" {
+				gotCookie = cookie
+			}
+			if gotCookie != "-" && canonicalCookie(gotCookie) != canonicalCookie(fields[6]) {
+				t.Fatalf("Go Set-Cookie = %q, want %q", gotCookie, fields[6])
+			}
+			if gotCookie == "-" && fields[6] != "-" {
+				t.Fatalf("Go Set-Cookie = %q, want %q", gotCookie, fields[6])
+			}
+		})
+	}
+}
+
+func TestW2SharedTraceParity(t *testing.T) {
+	for line, fields := range readParityRows(t, "trace_parity.tsv", 5) {
+		t.Run(strconv.Itoa(line+1), func(t *testing.T) {
+			var value any
+			switch fields[0] {
+			case "action":
+				value = []string{fields[1]}
+			case "change":
+				value = [][]string{{fields[1], fields[2], fields[3]}}
+			default:
+				t.Fatalf("unknown trace fixture kind %q", fields[0])
+			}
+			got, err := json.Marshal(value)
+			if err != nil {
+				t.Fatalf("marshal Go trace: %v", err)
+			}
+			if string(got) != fields[4] {
+				t.Fatalf("Go trace JSON = %s, want %s", got, fields[4])
+			}
+		})
+	}
+}
+
+func mustAtoi(t *testing.T, value string) int {
+	t.Helper()
+	parsed, err := strconv.Atoi(value)
+	if err != nil {
+		t.Fatalf("invalid fixture integer %q: %v", value, err)
+	}
+	return parsed
+}
+
+func optionalField(value string) string {
+	if value == "-" {
+		return ""
+	}
+	return value
+}
+
+func canonicalCookie(value string) string {
+	parts := strings.Split(value, "; ")
+	sort.Strings(parts)
+	return strings.Join(parts, "; ")
 }

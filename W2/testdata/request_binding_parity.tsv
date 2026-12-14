@@ -1,0 +1,4 @@
+# request-target<TAB>JSON body<TAB>sid cookie<TAB>session token<TAB>count<TAB>nested display<TAB>nested scores
+/items?sessionToken=query-token&count=8	{"sessionToken":"body-token","count":42,"profile":{"display":"Ada","scores":[2,3]}}	sid-cookie	sid-cookie	42	Ada	2,3
+/items?sessionToken=query-token&count=8	{}	-	query-token	8		-
+/items?sessionToken=query-token&count=8	{"sessionToken":null,"count":null,"profile":{"display":null,"scores":null}}	-	query-token	8		-
