@@ -694,10 +694,14 @@ func TestW2SharedResponseHeaderParity(t *testing.T) {
 }
 
 func TestW2SharedResponseCookieParity(t *testing.T) {
-	for line, fields := range readDelimitedParityRows(t, "response_cookie_parity.tsv", 8, "\t") {
+	rows := readDelimitedParityRows(t, "response_cookie_parity.tsv", 9, "\t")
+	if len(rows) != 20 {
+		t.Fatalf("shared response-cookie cases = %d, want 20", len(rows))
+	}
+	for line, fields := range rows {
 		t.Run(strconv.Itoa(line+1), func(t *testing.T) {
 			cookie := &http.Cookie{
-				Name:  "sid",
+				Name:  fields[7],
 				Value: decodeCookieFixtureEscapes(fields[0]),
 				Path:  decodeCookieFixtureEscapes(fields[3]),
 			}
@@ -719,6 +723,8 @@ func TestW2SharedResponseCookieParity(t *testing.T) {
 				cookie.SameSite = http.SameSiteStrictMode
 			case "None":
 				cookie.SameSite = http.SameSiteNoneMode
+			case "Unknown":
+				cookie.SameSite = http.SameSite(99)
 			default:
 				t.Fatalf("unsupported SameSite fixture value %q", fields[6])
 			}
@@ -738,8 +744,12 @@ func TestW2SharedResponseCookieParity(t *testing.T) {
 			recorder := httptest.NewRecorder()
 			http.SetCookie(recorder, cookie)
 			got := recorder.Header().Get("Set-Cookie")
-			if canonicalCookie(got) != canonicalCookie(fields[7]) {
-				t.Fatalf("Go Set-Cookie = %q, want %q", got, fields[7])
+			if fields[8] == "-" {
+				if got != "" {
+					t.Fatalf("Go Set-Cookie = %q, want no header", got)
+				}
+			} else if canonicalCookie(got) != canonicalCookie(fields[8]) {
+				t.Fatalf("Go Set-Cookie = %q, want %q", got, fields[8])
 			}
 		})
 	}

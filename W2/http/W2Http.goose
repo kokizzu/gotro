@@ -164,7 +164,6 @@ fn SetResponseCookie(
     same_site: const u8[:],
 ) -> bool {
     if !w2_cookie_name_is_token(name) { return false; }
-    if same_site != "" && same_site != "Strict" && same_site != "Lax" && same_site != "None" { return false; }
 
     var header_value: u8[>..] = [];
     header_value.append(name);
@@ -189,7 +188,7 @@ fn SetResponseCookie(
     }
     if secure { header_value.append("; Secure"); }
     if http_only { header_value.append("; HttpOnly"); }
-    if same_site.len > 0 {
+    if same_site == "Strict" || same_site == "Lax" || same_site == "None" {
         header_value.append("; SameSite=");
         header_value.append(same_site);
     }

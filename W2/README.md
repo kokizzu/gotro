@@ -501,8 +501,10 @@ body. Six shared redirect cases cover absolute HTTP, HTTPS, and custom-scheme
 URLs, plus scheme-relative, root-relative, and query-preserving Location values.
 `W2Http::SetResponseCookie` quotes spaces and commas in values and
 removes invalid bytes and semicolons to match Go's cookie value/path
-sanitization. Eighteen shared cases cover cookie attributes, lifetime, logout,
-quoting, and value/path sanitization. The handler then writes its body with
+sanitization. Twenty shared cases cover cookie attributes, lifetime, logout,
+quoting, value/path sanitization, invalid cookie names, and Go's behavior of
+omitting an unrecognized SameSite attribute while preserving the cookie. The
+handler then writes its body with
 `goose-http`'s `finish`. To mirror Fiber's
 `ResponseCommon.Debug`,
 call `SetDebugJson` with a caller-serialized input value, then pass the output
