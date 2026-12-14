@@ -85,12 +85,12 @@ distinguish failure from valid empty-array encoding; the existing
 `X::AnyArrayToJson` already returns a success flag, and JSON parsing uses
 `X::AnyArrayFromJson`.
 
-`A::MSX` is the packed storage alias for Go's `[]map[string]any`. Use the
-`X::MSX*` helpers to append, read, edit, clear, and convert it. They accept
+`A::MSX` is the distinct packed counterpart of Go's `[]map[string]any`. Use
+the `X::MSX*` helpers to append, read, edit, clear, and convert it. They accept
 only maps with unique string keys; checked serialization and parsing reject
-entries that violate that shape. Since `A::MSX` shares the packed `A::X`
-representation, the low-level `A::X*` and `X::AnyArray*` helpers can bypass
-the map-only check.
+entries that violate that shape. It uses the same compact tagged-entry and
+shared-payload layout as `A::X`, but generic AnyArray functions cannot accept
+it. Direct mutation of its public storage fields can still bypass validation.
 
 This explicit value lets Goose code work with heterogeneous data without Go
 reflection. JSON conversion accepts JSON-compatible values, stringifies

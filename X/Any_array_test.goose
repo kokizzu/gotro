@@ -201,7 +201,12 @@ fn main() {
     let map_array_json, map_array_json_ok = X::MSXToJson(map_array);
     assert(map_array_json_ok && map_array_json == "[{\"id\":7},{\"label\":\"second\"}]");
     let map_array_msgp, map_array_msgp_ok = X::MSXToMsgpChecked(map_array);
-    assert(map_array_msgp_ok && map_array_msgp == X::AnyArrayToMsgp(map_array));
+    assert(map_array_msgp_ok && map_array_msgp == X::MSXToMsgp(map_array));
+    var expected_map_array_builder = X::AnyArrayBegin();
+    assert(X::AnyArrayAppend(expected_map_array_builder, first_map));
+    assert(X::AnyArrayAppend(expected_map_array_builder, second_map));
+    let expected_map_array = X::AnyArrayFinish(expected_map_array_builder);
+    assert(map_array_msgp == X::AnyMessagePack(expected_map_array));
 
     var parsed_map_array = A::MSX { .. };
     assert(X::MSXFromJson(parsed_map_array, map_array_json));
@@ -230,8 +235,14 @@ fn main() {
     assert(!X::MSXFromMsgp(parsed_map_array, X::AnyMessagePack(invalid_msx_array)));
     assert(!X::MSXFromJson(parsed_map_array, "[{\"id\":1,\"id\":2}]") && X::MSXLen(parsed_map_array) == 2);
 
+    var empty_msx = A::MSX { .. };
+    let empty_msx_json, empty_msx_json_ok = X::MSXToJson(empty_msx);
+    assert(empty_msx_json_ok && empty_msx_json == "[]");
+    let _, empty_msx_pop_ok = X::MSXPop(empty_msx);
+    assert(!empty_msx_pop_ok && X::MSXLen(empty_msx) == 0);
+
     var invalid_msx = A::MSX { .. };
-    assert(A::XPushInt(invalid_msx, 1));
+    invalid_msx.items.push(A::XItem.Int { value: 1 });
     let _, invalid_msx_msgp_ok = X::MSXToMsgpChecked(invalid_msx);
     assert(!invalid_msx_msgp_ok);
     assert(!X::MSXSet(map_array, 0, scalar_for_msx) && X::MSXLen(map_array) == 2);
