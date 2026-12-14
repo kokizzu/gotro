@@ -54,9 +54,10 @@ migration CLI.
 
 The `W2/http` module provides Goose HTTP accessors for multi-value
 header/cookie/query fields, Basic authorization, and `net/http`-style
-form-value precedence. Shared Go/Goose fixtures cover relevant `net/http`
-request, cookie, header, authentication, and parser cases; see `W2/README.md`
-for the covered behavior and intentional parser gaps.
+form-value precedence. Shared Go/Goose fixtures adapt 111 applicable cases from
+the Go `net/http` request and cookie tests, covering request parsing, headers,
+cookies, Basic authentication, and form behavior within this helper surface;
+see `W2/README.md` for the covered behavior and intentional parser gaps.
 
 ### Explicit dynamic values with `X::Any`
 

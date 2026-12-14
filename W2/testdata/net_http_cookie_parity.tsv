@@ -9,3 +9,7 @@ Cookie: Sid=upper\r\n|sid|@none|@none|@none
 Cookie: Sid=upper\r\n|Sid|upper|@none|@none
 Cookie: sid=one\r\nX-Other: value\r\nCookie: sid=two\r\n|sid|one|two|@none
 Cookie: =ignored; sid=ok\r\n||@none|@none|@none
+Cookie:\r\n|sid|@none|@none|@none
+Cookie: sid=one; sid=two;\r\n|sid|one|two|@none
+Cookie:\r\nCookie: sid=ok\r\n|sid|ok|@none|@none
+Cookie: =ignored; sid=ok\r\n||@none|@none|@none

@@ -248,8 +248,8 @@ func TestW2SharedNetHTTPRequestParity(t *testing.T) {
 	if caseCount == 0 {
 		t.Fatal("shared Go/Goose net/http fixture contained no cases")
 	}
-	if caseCount != 34 {
-		t.Fatalf("shared Go/Goose net/http fixture has %d cases, want 34", caseCount)
+	if caseCount != 49 {
+		t.Fatalf("shared Go/Goose net/http fixture has %d cases, want 49", caseCount)
 	}
 }
 

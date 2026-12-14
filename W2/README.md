@@ -303,19 +303,22 @@ the query. Multipart file parts are skipped. The boolean result from
 a missing item from a present empty value. These helpers take the complete body
 already read by the server adapter; existing `RequestInput*` and
 `RequestField*` precedence is unchanged.
-The shared tests port relevant cases from Go's `net/http/request_test.go`:
-34 request/query/form cases, 6 raw-header cases, 10 cookie cases, 15 Basic
-authorization cases, and 16 raw request-parser cases (81 total). They cover
-repeated and absent headers/cookies, case handling, empty values, query
-decoding, URL-encoded method and content-type rules, multipart text and file
-fields, malformed bodies, and request framing.
-Go's `http.ReadRequest` and Goose's `http::parse` agree on 14 of the 16 parser
+The shared tests adapt applicable cases from Go's `net/http/request_test.go`
+and `net/http/cookie_test.go`: 49 request/query/form cases, 9 raw-header cases,
+14 cookie cases, 15 Basic authorization cases, and 24 raw request-parser cases
+(111 total). They cover repeated and absent headers/cookies, case handling,
+empty values, query decoding, URL-encoded method and content-type rules,
+multipart text and file fields, malformed bodies, and request framing.
+Go's `http.ReadRequest` and Goose's `http::parse` agree on 21 of the 24 parser
 cases. Goose requires the HTTP/1.1 `Host` header and refuses authority-form
 `CONNECT` requests because `goose-http` does not implement tunnels; Go's parser
 accepts both. A completed matching multipart text field is retained if a later
 part is malformed; an unterminated matching field is discarded, as in Go's
 `net/http` behavior. Both parsers reject raw invalid percent escapes in a
 request target before the accessors run.
+The corpus targets the request helpers exposed by `W2/http`; Go client and
+transport internals, server lifecycle, and `ResponseWriter` tests do not share
+these helper contracts.
 `RequestOutputFormat`, `RequestDebug`, `RequestRawBody`, `RequestHost`,
 `RequestURL`, `RequestIsAjax`, and `RequestFirstPath`. `RequestURL` keeps the
 raw request-target, including its query and percent-encoding. `RequestProto`

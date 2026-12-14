@@ -33,3 +33,18 @@ GET|/items?tag=slash%2Famp%26equals%3Dend|-|-|tag|slash/amp&equals=end|slash/amp
 POST|/items?tag=query|multipart/form-data; boundary=gotro-file-only|--gotro-file-only\r\nContent-Disposition: form-data; name="tag"; filename="upload.txt"\r\nContent-Type: text/plain\r\n\r\nfile bytes\r\n--gotro-file-only--\r\n|tag|query|query|-|first,second
 POST|/items?tag=query|multipart/form-data|ignored body|tag|query|query|-|first,second
 POST|/items?tag=query|multipart/mixed; boundary=gotro-mixed|--gotro-mixed\r\nContent-Disposition: form-data; name="tag"\r\n\r\nmixed body\r\n--gotro-mixed--\r\n|tag|query|query|-|first,second
+POST|/search?q=foo&q=bar&both=x&prio=1&orphan=nope&empty=not|application/x-www-form-urlencoded; param=value|z=post&both=y&prio=2&=nokey&orphan&empty=&|q|foo,bar|foo|-|first,second
+POST|/search?q=foo&q=bar&both=x&prio=1&orphan=nope&empty=not|application/x-www-form-urlencoded; param=value|z=post&both=y&prio=2&=nokey&orphan&empty=&|z|-|post|post|first,second
+POST|/search?q=foo&q=bar&both=x&prio=1&orphan=nope&empty=not|application/x-www-form-urlencoded; param=value|z=post&both=y&prio=2&=nokey&orphan&empty=&|both|x|y|y|first,second
+POST|/search?q=foo&q=bar&both=x&prio=1&orphan=nope&empty=not|application/x-www-form-urlencoded; param=value|z=post&both=y&prio=2&=nokey&orphan&empty=&|prio|1|2|2|first,second
+POST|/search?q=foo&q=bar&both=x&prio=1&orphan=nope&empty=not|application/x-www-form-urlencoded; param=value|z=post&both=y&prio=2&=nokey&orphan&empty=&|orphan|nope|@empty|@empty|first,second
+POST|/search?q=foo&q=bar&both=x&prio=1&orphan=nope&empty=not|application/x-www-form-urlencoded; param=value|z=post&both=y&prio=2&=nokey&orphan&empty=&|empty|not|@empty|@empty|first,second
+POST|/search?q=foo&q=bar&both=x&prio=1&orphan=nope&empty=not|application/x-www-form-urlencoded; param=value|z=post&both=y&prio=2&=nokey&orphan&empty=&||-|nokey|nokey|first,second
+POST|/search?q=foo;q=bar&a=1|application/x-www-form-urlencoded|q|q|-|@empty|@empty|first,second
+PATCH|/search?q=foo;q=bar&a=1|application/x-www-form-urlencoded|q|q|-|@empty|@empty|first,second
+PUT|/search?q=foo;q=bar&a=1|application/x-www-form-urlencoded|q|q|-|@empty|@empty|first,second
+GET|/search?q=foo;q=bar&a=1|application/x-www-form-urlencoded|q|q|-|-|-|first,second
+POST|/search?q=foo;q=bar&a=1|application/x-www-form-urlencoded|q|a|1|1|-|first,second
+POST|/items?tag=query|application/unknown|tag=body|tag|query|query|-|first,second
+POST|/items?tag=query|text/plain; boundary=|tag=body|tag|query|query|-|first,second
+POST|/items?tag=bad;pair&tag=query|multipart/form-data; boundary=gotro-semicolon-multipart|--gotro-semicolon-multipart\r\nContent-Disposition: form-data; name="tag"\r\n\r\nmultipart value\r\n--gotro-semicolon-multipart--\r\n|tag|query|query|multipart value|first,second

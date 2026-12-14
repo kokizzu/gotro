@@ -210,7 +210,7 @@ fn main() {
         assert(post_form_found == expected_post_form_found && post_form_value == expected_post_form_value);
         net_http_cases++;
     }
-    assert(net_http_cases == 34);
+    assert(net_http_cases == 49);
 
     let header_fixture = L::ReadFile("W2/testdata/net_http_header_parity.tsv");
     assert(header_fixture.len > 0);
@@ -240,7 +240,7 @@ fn main() {
         }
         header_cases++;
     }
-    assert(header_cases == 6);
+    assert(header_cases == 9);
 
     let parse_fixture = L::ReadFile("W2/testdata/net_http_parse_parity.txt");
     assert(parse_fixture.len > 0);
@@ -255,10 +255,13 @@ fn main() {
         let _, status = http::parse(raw_request);
         assert(fields[0] == "ok" || fields[0] == "error");
         assert(fields[1] == "ok" || fields[1] == "error");
-        assert((status == 200) == (fields[1] == "ok"));
+        if (status == 200) != (fields[1] == "ok") {
+            print("raw request parser mismatch at fixture line ", line_index, ": expected ", fields[1], " got status ", status, " for ", raw_request);
+            assert(false);
+        }
         parse_cases++;
     }
-    assert(parse_cases == 16);
+    assert(parse_cases == 24);
 
     let cookie_fixture = L::ReadFile("W2/testdata/net_http_cookie_parity.tsv");
     assert(cookie_fixture.len > 0);
@@ -290,7 +293,7 @@ fn main() {
         if found { assert(first == expected_first); }
         cookie_cases++;
     }
-    assert(cookie_cases == 10);
+    assert(cookie_cases == 14);
 
     let basic_auth_fixture = L::ReadFile("W2/testdata/net_http_basic_auth_parity.txt");
     assert(basic_auth_fixture.len > 0);

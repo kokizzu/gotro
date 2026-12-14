@@ -5,3 +5,6 @@ X-Commas: first, second\r\n|x-commas|first, second|@none
 X-Empty:\r\n|X-EMPTY|@empty|@none
 X-Trim:   padded value  \r\n|X-TRIM|padded value|@none
 X-Other: other\r\nX-Mixed: one\r\nx-mixed: two\r\n|X-MIXED|one|two
+X-Repeat:\r\nx-repeat: after-empty\r\n|X-RePeAt|@empty|after-empty
+x-repeat: first\r\nX-REPEAT: second\r\n|X-Repeat|first|second
+X-Repeat: first\r\nx-other: ignored\r\nx-repeat: third\r\n|X-REPEAT|first|third

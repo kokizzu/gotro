@@ -15,3 +15,11 @@ ok|ok|POST / HTTP/1.1\r\nHost: example.test\r\nContent-Length: 2\r\nContent-Leng
 error|error|GET / HTTP/1.1\r\nHost: first.example\r\nHost: second.example\r\n\r\n
 error|error|GET /bad path HTTP/1.1\r\nHost: example.test\r\n\r\n
 error|error|GET /bad%ZZ HTTP/1.1\r\nHost: example.test\r\n\r\n
+ok|error|HEAD / HTTP/1.1\r\n\r\n
+error|error|POST / HTTP/1.1\r\nHost: example.test\r\nContent-Length: 10\r\nContent-Length: 0\r\n\r\nGopher hey\r\n
+error|error|POST / HTTP/1.1\r\nHost: example.test\r\nContent-Length: 10\r\nContent-Length: 6\r\n\r\nGopher\r\n
+ok|ok|PUT / HTTP/1.1\r\nHost: example.test\r\nContent-Length: 6 \r\nContent-Length: 6\r\nContent-Length:6\r\n\r\nGopher\r\n
+error|error|PUT / HTTP/1.1\r\nHost: example.test\r\nContent-Length: 1\r\nContent-Length: 6 \r\n\r\n
+error|error|POST / HTTP/1.1\r\nHost: example.test\r\nContent-Length:\r\nContent-Length: 3\r\n\r\n
+ok|ok|HEAD / HTTP/1.1\r\nHost: example.test\r\nContent-Length:0\r\nContent-Length: 0\r\n\r\n
+error|error|HEAD / HTTP/1.1\r\nHost: first.example\r\nHost: second.example\r\n\r\n\r\n
