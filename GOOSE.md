@@ -778,8 +778,8 @@ and string, `i64`, boolean, or `f64` values.
 `X::ToArr(value, out)` copies a root MessagePack array held by `X::Any` into
 the compact `AnyArray` (`A::X`) representation; it clears `out` and returns
 false for a non-array or invalid value. The caller-owned output follows Goose's
-root-struct ownership rules. `X::ArrToStrArr` and `X::ArrToIntArr` convert
-elements in order with `X::ToS` and `X::ToI`, respectively.
+root-struct ownership rules. `X::ArrToStrArr`, `X::ArrToIntArr`, and `X::ToAF`
+convert elements in order with `X::ToS`, `X::ToI`, and `X::ToF`, respectively.
 The `M::ToJson` and `M::ToMsgp` overloads route dictionaries with those fixed
 key/value types to the corresponding typed encoders; they are separate from
 `X::Any`. `M::IntoJson`, `M::IntoMsgp`, and `M::IntoJsonPretty` cover the

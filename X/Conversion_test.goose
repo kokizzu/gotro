@@ -34,6 +34,9 @@ fn main() {
     let converted_ints = X::ArrToIntArr(converted_array);
     assert(converted_ints.len == 4 && converted_ints[0] == -7 && converted_ints[1] == 2);
     assert(converted_ints[2] == 1 && converted_ints[3] == 0);
+    let converted_floats = X::ToAF(converted_array);
+    assert(converted_floats.len == 4 && converted_floats[0] == -7.0 && converted_floats[1] == 2.0);
+    assert(converted_floats[2] == 1.0 && converted_floats[3] == 0.0);
     let converted_strings = X::ArrToStrArr(converted_array);
     assert(A::StringListLen(converted_strings) == 4);
     assert(A::StringListAt(converted_strings, 0) == "-7");

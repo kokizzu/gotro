@@ -100,6 +100,9 @@ func TestStringBoolAndArrayConverters(t *testing.T) {
 	if got, want := ArrToIntArr(shared), []int64{-7, 2, 1, 0}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("ArrToIntArr shared fixture mismatch: want=%#v got=%#v", want, got)
 	}
+	if got, want := ToAF(shared), []float64{-7, 2, 1, 0}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("ToAF shared fixture mismatch: want=%#v got=%#v", want, got)
+	}
 	if got, want := ArrToStrArr(shared), []string{"-7", "2", "true", ""}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("ArrToStrArr shared fixture mismatch: want=%#v got=%#v", want, got)
 	}

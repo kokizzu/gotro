@@ -1186,6 +1186,17 @@ fn ArrToIntArr(any_arr: AnyArray&) -> i64[>..] {
     return result;
 }
 
+// ToAF converts each AnyArray element with X.ToF, retaining order.
+fn ToAF(any_arr: AnyArray&) -> f64[>..] {
+    var result: f64[>..] = [];
+    for index in AnyArrayLen(any_arr) {
+        let value, valid = AnyArrayAt(any_arr, index);
+        if !valid { return []; }
+        result.push(ToF(value));
+    }
+    return result;
+}
+
 fn ToMsgp(value: Any&) -> u8[>..] { return AnyToMsgp(value); }
 
 fn ToJson(value: Any&) -> u8[>..] {
