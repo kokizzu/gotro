@@ -1,0 +1,17 @@
+# net/http result|goose-http result|raw request (CRLF escaped; @empty means zero bytes)
+ok|ok|GET / HTTP/1.1\r\nHost: example.test\r\n\r\n
+ok|ok|GET / HTTP/1.1\r\nHost: example.test\r\nheader:foo\r\n\r\n
+ok|error|GET / HTTP/1.1\r\nheader:foo\r\n\r\n
+ok|ok|GET / HTTP/1.0\r\n\r\n
+ok|ok|OPTIONS * HTTP/1.1\r\nHost: example.test\r\n\r\n
+ok|error|CONNECT example.test:443 HTTP/1.1\r\nHost: example.test:443\r\n\r\n
+ok|ok|GET http://example.test/path?q=1 HTTP/1.1\r\nHost: example.test\r\n\r\n
+error|error|@empty
+error|error|GET / HTTP/1.1\r\nHost: example.test\r\n
+error|error|BAD METHOD / HTTP/1.1\r\nHost: example.test\r\n\r\n
+error|error|GET / HTTP/1.1\r\nHost: example.test\r\nX-Invalid header\r\n\r\n
+error|error|POST / HTTP/1.1\r\nHost: example.test\r\nContent-Length: 1\r\nContent-Length: 2\r\n\r\nab
+ok|ok|POST / HTTP/1.1\r\nHost: example.test\r\nContent-Length: 2\r\nContent-Length: 2\r\n\r\nab
+error|error|GET / HTTP/1.1\r\nHost: first.example\r\nHost: second.example\r\n\r\n
+error|error|GET /bad path HTTP/1.1\r\nHost: example.test\r\n\r\n
+error|error|GET /bad%ZZ HTTP/1.1\r\nHost: example.test\r\n\r\n

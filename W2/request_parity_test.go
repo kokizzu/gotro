@@ -248,9 +248,161 @@ func TestW2SharedNetHTTPRequestParity(t *testing.T) {
 	if caseCount == 0 {
 		t.Fatal("shared Go/Goose net/http fixture contained no cases")
 	}
-	if caseCount != 22 {
-		t.Fatalf("shared Go/Goose net/http fixture has %d cases, want 22", caseCount)
+	if caseCount != 34 {
+		t.Fatalf("shared Go/Goose net/http fixture has %d cases, want 34", caseCount)
 	}
+}
+
+func TestW2SharedNetHTTPHeaderParity(t *testing.T) {
+	for line, fields := range readDelimitedParityRows(t, "net_http_header_parity.tsv", 4, "|") {
+		t.Run(strconv.Itoa(line+1), func(t *testing.T) {
+			headerBlock := fields[0]
+			if headerBlock == "-" {
+				headerBlock = ""
+			} else {
+				headerBlock = strings.ReplaceAll(headerBlock, `\r\n`, "\r\n")
+			}
+			requestText := "GET / HTTP/1.1\r\nHost: example.test\r\n" + headerBlock + "\r\n"
+			request, err := http.ReadRequest(bufio.NewReader(strings.NewReader(requestText)))
+			if err != nil {
+				t.Fatalf("parse raw request headers: %v", err)
+			}
+			want := make([]string, 0, 2)
+			for _, field := range fields[2:] {
+				if field != "@none" {
+					if field == "@empty" {
+						field = ""
+					}
+					want = append(want, field)
+				}
+			}
+			if got := request.Header.Values(fields[1]); !slices.Equal(got, want) {
+				t.Fatalf("header values for %q = %q, want %q", fields[1], got, want)
+			}
+		})
+	}
+}
+
+func TestW2SharedNetHTTPParserParity(t *testing.T) {
+	for line, fields := range readDelimitedParityRows(t, "net_http_parse_parity.txt", 3, "|") {
+		t.Run(strconv.Itoa(line+1), func(t *testing.T) {
+			rawRequest := fields[2]
+			if rawRequest == "@empty" {
+				rawRequest = ""
+			} else {
+				rawRequest = strings.ReplaceAll(rawRequest, `\r\n`, "\r\n")
+			}
+			_, err := http.ReadRequest(bufio.NewReader(strings.NewReader(rawRequest)))
+			gotAccepted := err == nil
+			wantAccepted := fields[0] == "ok"
+			if (fields[0] != "ok" && fields[0] != "error") || (fields[1] != "ok" && fields[1] != "error") {
+				t.Fatalf("unknown Go or Goose parse outcome %q/%q", fields[0], fields[1])
+			}
+			if gotAccepted != wantAccepted {
+				t.Fatalf("net/http.ReadRequest accepted=%t (error=%v), want accepted=%t", gotAccepted, err, wantAccepted)
+			}
+		})
+	}
+}
+
+func TestW2SharedNetHTTPCookieParity(t *testing.T) {
+	for line, fields := range readDelimitedParityRows(t, "net_http_cookie_parity.tsv", 5, "|") {
+		t.Run(strconv.Itoa(line+1), func(t *testing.T) {
+			cookieHeaders := fields[0]
+			if cookieHeaders == "-" {
+				cookieHeaders = ""
+			} else {
+				cookieHeaders = strings.ReplaceAll(cookieHeaders, `\r\n`, "\r\n")
+			}
+			requestText := "GET / HTTP/1.1\r\nHost: example.test\r\n" + cookieHeaders + "\r\n"
+			request, err := http.ReadRequest(bufio.NewReader(strings.NewReader(requestText)))
+			if err != nil {
+				t.Fatalf("parse raw request cookies: %v", err)
+			}
+			wantValues := make([]string, 0, 3)
+			for _, field := range fields[2:] {
+				if field == "@none" {
+					continue
+				}
+				if field == "@empty" {
+					field = ""
+				}
+				wantValues = append(wantValues, field)
+			}
+			cookies := request.CookiesNamed(fields[1])
+			gotValues := make([]string, len(cookies))
+			for i, cookie := range cookies {
+				gotValues[i] = cookie.Value
+			}
+			if !slices.Equal(gotValues, wantValues) {
+				t.Fatalf("CookiesNamed(%q) = %q, want %q", fields[1], gotValues, wantValues)
+			}
+			cookie, err := request.Cookie(fields[1])
+			if len(wantValues) == 0 {
+				if err == nil || cookie != nil {
+					t.Fatalf("Cookie(%q) = %#v, %v, want missing cookie", fields[1], cookie, err)
+				}
+			} else if err != nil || cookie == nil || cookie.Value != wantValues[0] {
+				t.Fatalf("Cookie(%q) = %#v, %v, want first value %q", fields[1], cookie, err, wantValues[0])
+			}
+		})
+	}
+}
+
+func TestW2SharedNetHTTPBasicAuthParity(t *testing.T) {
+	for line, fields := range readDelimitedParityRows(t, "net_http_basic_auth_parity.txt", 4, "|") {
+		t.Run(strconv.Itoa(line+1), func(t *testing.T) {
+			headerBlock := fields[0]
+			if headerBlock == "-" {
+				headerBlock = ""
+			} else {
+				headerBlock = strings.ReplaceAll(headerBlock, `\r\n`, "\r\n")
+			}
+			requestText := "GET / HTTP/1.1\r\nHost: example.test\r\n" + headerBlock + "\r\n"
+			request, err := http.ReadRequest(bufio.NewReader(strings.NewReader(requestText)))
+			if err != nil {
+				t.Fatalf("parse raw Basic authorization: %v", err)
+			}
+			username, password, ok := request.BasicAuth()
+			wantOK := fields[3] == "true"
+			if fields[3] != "true" && fields[3] != "false" {
+				t.Fatalf("invalid Basic authorization result %q", fields[3])
+			}
+			if ok != wantOK || username != fields[1] || password != fields[2] {
+				t.Fatalf("BasicAuth() = (%q, %q, %t), want (%q, %q, %t)", username, password, ok, fields[1], fields[2], wantOK)
+			}
+		})
+	}
+}
+
+func readDelimitedParityRows(t *testing.T, name string, columns int, delimiter string) [][]string {
+	t.Helper()
+	file, err := os.Open("testdata/" + name)
+	if err != nil {
+		t.Fatalf("open shared Go/Goose fixture %s: %v", name, err)
+	}
+	defer file.Close()
+
+	var rows [][]string
+	scanner := bufio.NewScanner(file)
+	for lineNumber := 1; scanner.Scan(); lineNumber++ {
+		line := strings.TrimSpace(scanner.Text())
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		fields := strings.Split(line, delimiter)
+		if len(fields) != columns {
+			t.Fatalf("fixture %s line %d has %d columns, want %d", name, lineNumber, len(fields), columns)
+		}
+		rows = append(rows, fields)
+	}
+	if err := scanner.Err(); err != nil {
+		t.Fatalf("read shared Go/Goose fixture %s: %v", name, err)
+	}
+	if len(rows) == 0 {
+		t.Fatalf("shared Go/Goose fixture %s contained no cases", name)
+	}
+	return rows
 }
 
 func TestW2SharedResponseParity(t *testing.T) {

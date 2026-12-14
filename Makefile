@@ -36,7 +36,7 @@ test-w2-graphql:
 
 # Shared Go/Goose request, binding, response, trace, and net/http parity checks.
 test-w2-parity:
-	go test -count=1 ./W2 -run '^TestW2(RequestMetadata|SharedRequestBinding|SharedNetHTTPRequest|SharedResponse|SharedTrace)Parity$$'
+	go test -count=1 ./W2 -run '^TestW2(RequestMetadata|SharedRequestBinding|SharedNetHTTP(Request|Header|Parser|Cookie|BasicAuth)|SharedResponse|SharedTrace)Parity$$'
 	$(MAKE) -s goose-test-file TEST_FILE=W2/RequestParity_test.goose
 
 # Exact JSON number tokens are checked against Go and Goose from one fixture.

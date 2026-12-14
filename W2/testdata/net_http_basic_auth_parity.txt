@@ -1,0 +1,16 @@
+# Authorization header block (CRLF escaped)|username|password|valid
+Authorization: Basic QWxhZGRpbjpvcGVuIHNlc2FtZQ==\r\n|Aladdin|open sesame|true
+Authorization: BASIC QWxhZGRpbjpvcGVuIHNlc2FtZQ==\r\n|Aladdin|open sesame|true
+Authorization: basic QWxhZGRpbjpvcGVuIHNlc2FtZQ==\r\n|Aladdin|open sesame|true
+Authorization: Basic QWxhZGRpbjpvcGVuOnNlc2FtZQ==\r\n|Aladdin|open:sesame|true
+Authorization: Basic Og==\r\n|||true
+Authorization: Basic OnBhc3M=\r\n||pass|true
+Authorization: BasicQWxhZGRpbjpvcGVuIHNlc2FtZQ==\r\n|||false
+Authorization: QWxhZGRpbjpvcGVuIHNlc2FtZQ==\r\n|||false
+Authorization: Basic \r\n|||false
+Authorization: Basic Aladdin:open sesame\r\n|||false
+Authorization: Digest username="Aladdin"\r\n|||false
+Authorization: Basic QWxhZGRpbg==\r\n|||false
+-|||false
+Authorization: Basic QWxhZGRpbg==\r\nAuthorization: Basic QWxhZGRpbjpvcGVuIHNlc2FtZQ==\r\n|||false
+Authorization:   Basic QWxhZGRpbjpvcGVuIHNlc2FtZQ==  \r\n|Aladdin|open sesame|true

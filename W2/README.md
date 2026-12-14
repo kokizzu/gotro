@@ -289,26 +289,33 @@ The basic net/http-style accessors live in the `W2/http` module
 (`W2/http/W2Http.goose`), in the `W2Http` namespace, separate from W2's route
 and generator helpers. Import the module as
 `github.com/kokizzu/gotro/W2/http`. `RequestHeaderValues` preserves every
-matching header value in wire order, and `RequestQueryValues` returns every
-matching query value in order after percent-decoding; both return owned
-`A::StringList` values. `RequestFormValue` and `RequestPostFormValue` provide
+matching header value in wire order, `RequestCookieValues` preserves all
+matching request-cookie values, and `RequestQueryValues` returns every matching
+query value in order after percent-decoding; each returns owned `A::StringList`
+values. `RequestCookieValue` returns the first matching cookie.
+`RequestBasicAuth` returns decoded username/password pairs for valid Basic
+authorization fields. `RequestFormValue` and `RequestPostFormValue` provide
 first-value access with standard form precedence: URL-encoded POST, PUT, and
 PATCH bodies are checked first; `RequestFormValue` then checks the query
 before multipart text fields, while `RequestPostFormValue` never falls back to
-the query. Multipart file parts are skipped. Their boolean result distinguishes
-a missing key from a present empty value. These helpers take the complete body
+the query. Multipart file parts are skipped. The boolean result from
+`RequestCookieValue`, `RequestFormValue`, and `RequestPostFormValue` distinguishes
+a missing item from a present empty value. These helpers take the complete body
 already read by the server adapter; existing `RequestInput*` and
 `RequestField*` precedence is unchanged.
-The 22-case shared Go/Goose fixture follows relevant `net/http` request tests:
-query and header duplicates (including blank values and comma-containing header
-values), URL decoding and encoded keys, malformed form-body escapes, empty and
-key-only values, URL-encoded POST/PUT/PATCH precedence, unsupported methods,
-multipart text/file fields, quoted boundaries, and malformed multipart input. A
-completed matching multipart text field is retained if a later part is
-malformed; an unterminated matching field is discarded, as in Go's `net/http`
-behavior. `goose-http` rejects raw invalid percent escapes in the request target
-with status 400 before these helpers can run; that input therefore cannot share
-the same helper assertion as `httptest.NewRequest`.
+The shared tests port relevant cases from Go's `net/http/request_test.go`:
+34 request/query/form cases, 6 raw-header cases, 10 cookie cases, 15 Basic
+authorization cases, and 16 raw request-parser cases (81 total). They cover
+repeated and absent headers/cookies, case handling, empty values, query
+decoding, URL-encoded method and content-type rules, multipart text and file
+fields, malformed bodies, and request framing.
+Go's `http.ReadRequest` and Goose's `http::parse` agree on 14 of the 16 parser
+cases. Goose requires the HTTP/1.1 `Host` header and refuses authority-form
+`CONNECT` requests because `goose-http` does not implement tunnels; Go's parser
+accepts both. A completed matching multipart text field is retained if a later
+part is malformed; an unterminated matching field is discarded, as in Go's
+`net/http` behavior. Both parsers reject raw invalid percent escapes in a
+request target before the accessors run.
 `RequestOutputFormat`, `RequestDebug`, `RequestRawBody`, `RequestHost`,
 `RequestURL`, `RequestIsAjax`, and `RequestFirstPath`. `RequestURL` keeps the
 raw request-target, including its query and percent-encoding. `RequestProto`

@@ -1,0 +1,11 @@
+# Cookie header block (CRLF escaped)|cookie name|first value|second value|third value
+-|sid|@none|@none|@none
+Cookie: sid=secret\r\n|sid|secret|@none|@none
+Cookie: sid=first; sid=second\r\nCookie: sid=third\r\n|sid|first|second|third
+Cookie: other=ignored; sid="quoted value"; broken; =ignored\r\n|sid|quoted value|@none|@none
+Cookie: sid=\r\n|sid|@empty|@none|@none
+Cookie: sid=a=b; sid=%2B+value\r\n|sid|a=b|%2B+value|@none
+Cookie: Sid=upper\r\n|sid|@none|@none|@none
+Cookie: Sid=upper\r\n|Sid|upper|@none|@none
+Cookie: sid=one\r\nX-Other: value\r\nCookie: sid=two\r\n|sid|one|two|@none
+Cookie: =ignored; sid=ok\r\n||@none|@none|@none

@@ -1,0 +1,7 @@
+# raw header block (CRLF escaped)|lookup name|first value|second value
+-|X-Missing|@none|@none
+X-Repeat: first\r\nx-repeat: second\r\n|X-REPEAT|first|second
+X-Commas: first, second\r\n|x-commas|first, second|@none
+X-Empty:\r\n|X-EMPTY|@empty|@none
+X-Trim:   padded value  \r\n|X-TRIM|padded value|@none
+X-Other: other\r\nX-Mixed: one\r\nx-mixed: two\r\n|X-MIXED|one|two

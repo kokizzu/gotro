@@ -21,3 +21,15 @@ GET|/items?ta%67=hello%2Bworld&tag=kept+value|-|-|tag|hello+world,kept value|hel
 POST|/items?tag=query|application/x-www-form-urlencoded; charset=utf-8|tag=%ZZ&tag=body+after+bad|tag|query|body after bad|body after bad|first,second
 POST|/items|multipart/form-data; boundary="gotro-quoted"; charset=utf-8|--gotro-quoted\r\nContent-Disposition: form-data; name="tag"; filename=""\r\nContent-Type: text/plain\r\n\r\nempty filename text\r\n--gotro-quoted--\r\n|tag|-|empty filename text|empty filename text|first,second
 GET|/items?tag=%2B&tag=+&tag=%20|-|-|tag|+,@space,@space|+|-|first,second
+POST|/items?tag=query|-|tag=body|tag|query|query|-|first,second
+POST|/items?tag=query|text/plain|tag=body|tag|query|query|-|first,second
+DELETE|/items?tag=query|application/x-www-form-urlencoded|tag=body|tag|query|query|-|first,second
+HEAD|/items?tag=query|application/x-www-form-urlencoded|tag=body|tag|query|query|-|first,second
+POST|/items?tag=query|APPLICATION/X-WWW-FORM-URLENCODED; charset=utf-8|tag=upper+body|tag|query|upper body|upper body|first,second
+POST|/items?tag=query|application/x-www-form-urlencoded|other=ignored&tag=body+first&tag=body+second|tag|query|body first|body first|first,second
+POST|/items?=query|application/x-www-form-urlencoded|=body&=second||query|body|body|first,second
+POST|/items?tag=query|application/x-www-form-urlencoded|&&tag=after&&|tag|query|after|after|first,second
+GET|/items?tag=slash%2Famp%26equals%3Dend|-|-|tag|slash/amp&equals=end|slash/amp&equals=end|-|first,second
+POST|/items?tag=query|multipart/form-data; boundary=gotro-file-only|--gotro-file-only\r\nContent-Disposition: form-data; name="tag"; filename="upload.txt"\r\nContent-Type: text/plain\r\n\r\nfile bytes\r\n--gotro-file-only--\r\n|tag|query|query|-|first,second
+POST|/items?tag=query|multipart/form-data|ignored body|tag|query|query|-|first,second
+POST|/items?tag=query|multipart/mixed; boundary=gotro-mixed|--gotro-mixed\r\nContent-Disposition: form-data; name="tag"\r\n\r\nmixed body\r\n--gotro-mixed--\r\n|tag|query|query|-|first,second

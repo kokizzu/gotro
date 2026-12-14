@@ -13,6 +13,34 @@ fn RequestHeaderValues(req: const http::Request&, name: const u8[:]) -> A::Strin
     return values;
 }
 
+// RequestCookieValues returns every matching request-cookie value in header
+// order. Cookie names are case-sensitive, and the returned strings are owned.
+fn RequestCookieValues(req: const http::Request&, name: const u8[:]) -> A::StringList {
+    var values = A::NewStringList();
+    http::each_cookie(req) { cookie_name, cookie_value =>
+        if cookie_name == name { A::StringListPush(values, cookie_value); }
+    };
+    return values;
+}
+
+// RequestCookieValue returns the first matching request-cookie value, like
+// net/http.Request.Cookie. The boolean distinguishes a missing cookie from an
+// explicitly empty value.
+fn RequestCookieValue(req: const http::Request&, name: const u8[:]) -> u8[>..], bool {
+    let values = RequestCookieValues(req, name);
+    if A::StringListLen(values) == 0 { return [], false; }
+    return str(A::StringListAt(values, 0)), true;
+}
+
+// RequestBasicAuth returns decoded Basic credentials, or empty strings and
+// false when the request does not contain a valid Basic authorization field.
+fn RequestBasicAuth(req: const http::Request&) -> u8[>..], u8[>..], bool {
+    var decoded: u8[>..] = [];
+    let username, password, ok = http::basic_auth(req, decoded);
+    if !ok { return [], [], false; }
+    return str(username), str(password), true;
+}
+
 // RequestQueryValues returns all values for name in query order, percent-
 // decoded with '+' treated as a space, like net/url.Values.
 fn RequestQueryValues(req: const http::Request&, name: const u8[:]) -> A::StringList {

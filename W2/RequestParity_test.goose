@@ -210,5 +210,105 @@ fn main() {
         assert(post_form_found == expected_post_form_found && post_form_value == expected_post_form_value);
         net_http_cases++;
     }
-    assert(net_http_cases == 22);
+    assert(net_http_cases == 34);
+
+    let header_fixture = L::ReadFile("W2/testdata/net_http_header_parity.tsv");
+    assert(header_fixture.len > 0);
+    let header_lines = S::Split(header_fixture, "\n");
+    var header_cases = 0;
+    for line_index in header_lines.len {
+        let line = header_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 4);
+        let extra_headers: u8[>..] = if fields[0] == "-" { "" } else { S::Replace(fields[0], "\\r\\n", "\r\n") };
+        let request_text = str("GET / HTTP/1.1\r\nHost: example.test\r\n", extra_headers, "\r\n");
+        let req, status = http::parse(request_text);
+        assert(status == 200);
+        let values = W2Http::RequestHeaderValues(req, fields[1]);
+        var expected_count = 0;
+        if fields[2] != "@none" { expected_count++; }
+        if fields[3] != "@none" { expected_count++; }
+        assert(A::StringListLen(values) == expected_count);
+        if fields[2] != "@none" {
+            let expected = if fields[2] == "@empty" { "" } else { fields[2] };
+            assert(A::StringListAt(values, 0) == expected);
+        }
+        if fields[3] != "@none" {
+            let expected = if fields[3] == "@empty" { "" } else { fields[3] };
+            assert(A::StringListAt(values, 1) == expected);
+        }
+        header_cases++;
+    }
+    assert(header_cases == 6);
+
+    let parse_fixture = L::ReadFile("W2/testdata/net_http_parse_parity.txt");
+    assert(parse_fixture.len > 0);
+    let parse_lines = S::Split(parse_fixture, "\n");
+    var parse_cases = 0;
+    for line_index in parse_lines.len {
+        let line = parse_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 3);
+        let raw_request: u8[>..] = if fields[2] == "@empty" { "" } else { S::Replace(fields[2], "\\r\\n", "\r\n") };
+        let _, status = http::parse(raw_request);
+        assert(fields[0] == "ok" || fields[0] == "error");
+        assert(fields[1] == "ok" || fields[1] == "error");
+        assert((status == 200) == (fields[1] == "ok"));
+        parse_cases++;
+    }
+    assert(parse_cases == 16);
+
+    let cookie_fixture = L::ReadFile("W2/testdata/net_http_cookie_parity.tsv");
+    assert(cookie_fixture.len > 0);
+    let cookie_lines = S::Split(cookie_fixture, "\n");
+    var cookie_cases = 0;
+    for line_index in cookie_lines.len {
+        let line = cookie_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 5);
+        let cookie_headers: u8[>..] = if fields[0] == "-" { "" } else { S::Replace(fields[0], "\\r\\n", "\r\n") };
+        let request_text = str("GET / HTTP/1.1\r\nHost: example.test\r\n", cookie_headers, "\r\n");
+        let req, status = http::parse(request_text);
+        assert(status == 200);
+        let values = W2Http::RequestCookieValues(req, fields[1]);
+        var expected_count = 0;
+        for value_index in 2..5 { if fields[value_index] != "@none" { expected_count++; } }
+        assert(A::StringListLen(values) == expected_count);
+        var expected_first: u8[>..] = [];
+        if expected_count > 0 {
+            expected_first = if fields[2] == "@empty" { "" } else { fields[2] };
+            for value_index in expected_count {
+                let expected = if fields[value_index + 2] == "@empty" { "" } else { fields[value_index + 2] };
+                assert(A::StringListAt(values, value_index) == expected);
+            }
+        }
+        let first, found = W2Http::RequestCookieValue(req, fields[1]);
+        assert(found == (expected_count > 0));
+        if found { assert(first == expected_first); }
+        cookie_cases++;
+    }
+    assert(cookie_cases == 10);
+
+    let basic_auth_fixture = L::ReadFile("W2/testdata/net_http_basic_auth_parity.txt");
+    assert(basic_auth_fixture.len > 0);
+    let basic_auth_lines = S::Split(basic_auth_fixture, "\n");
+    var basic_auth_cases = 0;
+    for line_index in basic_auth_lines.len {
+        let line = basic_auth_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 4);
+        let auth_headers: u8[>..] = if fields[0] == "-" { "" } else { S::Replace(fields[0], "\\r\\n", "\r\n") };
+        let request_text = str("GET / HTTP/1.1\r\nHost: example.test\r\n", auth_headers, "\r\n");
+        let req, status = http::parse(request_text);
+        assert(status == 200);
+        let username, password, ok = W2Http::RequestBasicAuth(req);
+        assert(ok == (fields[3] == "true"));
+        assert(username == fields[1] && password == fields[2]);
+        basic_auth_cases++;
+    }
+    assert(basic_auth_cases == 15);
 }
