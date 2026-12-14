@@ -291,6 +291,12 @@ the query. Multipart file parts are skipped. Their boolean result distinguishes
 a missing key from a present empty value. These helpers take the complete body
 already read by the server adapter; existing `RequestInput*` and
 `RequestField*` precedence is unchanged.
+The shared Go/Goose fixture follows relevant `net/http` request tests: query and
+header duplicates, URL decoding, empty and key-only values, URL-encoded
+POST/PUT/PATCH precedence, unsupported methods, multipart text/file fields, and
+malformed input. A completed matching multipart text field is retained if a
+later part is malformed; an unterminated matching field is discarded, as in
+Go's `net/http` behavior.
 `RequestOutputFormat`, `RequestDebug`, `RequestRawBody`, `RequestHost`,
 `RequestURL`, `RequestIsAjax`, and `RequestFirstPath`. `RequestURL` keeps the
 raw request-target, including its query and percent-encoding. `RequestProto`

@@ -91,6 +91,7 @@ fn request_multipart_text_value(
 
     var found = false;
     var reading_value = false;
+    var value_complete = false;
     let body_ok = http::each_part(parts, body) { part =>
         match part {
             Head head => {
@@ -104,13 +105,16 @@ fn request_multipart_text_value(
                 }
             },
             Data data => { if reading_value { value.append(data.bytes); } },
-            End => { reading_value = false; },
+            End => {
+                if reading_value { value_complete = true; }
+                reading_value = false;
+            },
         }
     };
 
-    // net/http ignores multipart parse errors. A malformed body does not
-    // populate its form, so discard partial values from goose-http as well.
-    if !body_ok || !http::multipart_done(parts) {
+    // Keep a fully ended matching field if a later part is malformed, as
+    // net/http does for this case. Discard values whose own part never ended.
+    if (!body_ok || !http::multipart_done(parts)) && !value_complete {
         value.clear();
         found = false;
     }

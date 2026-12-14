@@ -199,5 +199,5 @@ fn main() {
         assert(post_form_found == expected_post_form_found && post_form_value == expected_post_form_value);
         net_http_cases++;
     }
-    assert(net_http_cases == 12);
+    assert(net_http_cases == 18);
 }

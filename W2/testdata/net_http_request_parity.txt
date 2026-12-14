@@ -1,13 +1,19 @@
 # method|target|content type|body (CRLF escaped)|key|query values|FormValue|PostFormValue|X-Repeat values
 POST|/items?tag=query+one&tag=query%2Btwo|application/x-www-form-urlencoded; charset=utf-8|tag=body+one&tag=body%2Btwo|tag|query one,query+two|body one|body one|first,second
 GET|/items?tag=first&tag=second|-|-|tag|first,second|first|-|first,second
+GET|/items?tag|-|-|tag|@empty|@empty|-|first,second
 POST|/items?tag=query|application/x-www-form-urlencoded|tag=|tag|query|@empty|@empty|first,second
+POST|/items?tag=query|application/x-www-form-urlencoded|tag|tag|query|@empty|@empty|first,second
 POST|/items?tag=query&tag=query2|multipart/form-data; boundary=gotro-nethttp-parity|--gotro-nethttp-parity\r\nContent-Disposition: form-data; name="tag"; filename="ignored.txt"\r\nContent-Type: text/plain\r\n\r\nfile bytes\r\n--gotro-nethttp-parity\r\nContent-Disposition: form-data; name="tag"\r\n\r\nmultipart first\r\n--gotro-nethttp-parity\r\nContent-Disposition: form-data; name="tag"\r\n\r\nmultipart second\r\n--gotro-nethttp-parity--\r\n|tag|query,query2|query|multipart first|first,second
 POST|/items|multipart/form-data; boundary=gotro-empty-field|--gotro-empty-field\r\nContent-Disposition: form-data; name="tag"\r\n\r\n\r\n--gotro-empty-field\r\nContent-Disposition: form-data; name="tag"\r\n\r\nsecond value\r\n--gotro-empty-field--\r\n|tag|-|@empty|@empty|first,second
 PUT|/items?tag=query|application/x-www-form-urlencoded|other=ignored&tag=put+value|tag|query|put value|put value|first,second
+PATCH|/items?tag=query|application/x-www-form-urlencoded|tag=patch+value|tag|query|patch value|patch value|first,second
 GET|/items?tag=&tag=hello+world|application/x-www-form-urlencoded|tag=get-body|tag|@empty,hello world|@empty|-|first,second
 POST|/items?tag=query|application/json|tag=ignored|tag|query|query|-|first,second
+FOO|/items|application/x-www-form-urlencoded|tag=ignored|tag|-|-|-|first,second
 GET|/items?tag=query|multipart/form-data; boundary=gotro-get-multipart|--gotro-get-multipart\r\nContent-Disposition: form-data; name="tag"\r\n\r\nget multipart\r\n--gotro-get-multipart--\r\n|tag|query|query|get multipart|first,second
-POST|/items|multipart/form-data; boundary=gotro-bad-multipart|--gotro-bad-multipart\r\nContent-Disposition: form-data; name="tag"\r\n\r\npartial value\r\n--gotro-bad-multipart\r\nX-Invalid: header without terminator|tag|-|-|-|first,second
+POST|/items|multipart/form-data; boundary=gotro-bad-multipart|--gotro-bad-multipart\r\nContent-Disposition: form-data; name="tag"\r\n\r\npartial value\r\n--gotro-bad-multipart\r\nX-Invalid: header without terminator|tag|-|partial value|partial value|first,second
+POST|/items|multipart/form-data; boundary=gotro-no-close|--gotro-no-close\r\nContent-Disposition: form-data; name="tag"\r\n\r\nunclosed value|tag|-|-|-|first,second
+POST|/items|multipart/form-data; boundary=gotro-bad-first|--gotro-bad-first\r\nX-Invalid header\r\n\r\nvalue\r\n--gotro-bad-first--\r\n|tag|-|-|-|first,second
 GET|/items?tag=invalid;pair&tag=good|-|-|tag|good|good|-|first,second
 POST|/items?tag=query|application/x-www-form-urlencoded|tag=invalid;pair&tag=good|tag|query|good|good|first,second
