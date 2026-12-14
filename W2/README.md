@@ -326,6 +326,12 @@ invalid percent escapes in a request target before the accessors run.
 The corpus targets the request helpers exposed by `W2/http`; Go client and
 transport internals, server lifecycle, and `ResponseWriter` tests do not share
 these helper contracts.
+
+The response status-line fixture covers all 62 non-empty Go
+`net/http.StatusText` values, the unknown-code fallback for 306 and 599, and
+HTTP/1.0 versus HTTP/1.1 output. It verifies that 1xx, 204, and 304 responses
+retain bodyless framing.
+
 `RequestOutputFormat`, `RequestDebug`, `RequestRawBody`, `RequestHost`,
 `RequestURL`, `RequestIsAjax`, and `RequestFirstPath`. `RequestURL` keeps the
 raw request-target, including its query and percent-encoding. `RequestProto`
@@ -480,12 +486,13 @@ Other custom Go values still need an application serializer.
 `BeginResponse` applies status, redirect, and configurable session-cookie
 headers. Cookie lifetime uses `CookieConfig.Days` by default; call
 `SetSessionMaxAge` to apply a per-session remaining lifetime, while the logout
-sentinel always expires the cookie immediately. `W2Http::SetResponseCookie`
-matches Go's cookie value/path sanitization for these fields: it quotes spaces
-and commas in values and removes invalid bytes and semicolons before writing
-the header. Eighteen shared Go/Goose cases cover cookie attributes, lifetime,
-logout, quoting, and value/path sanitization. The handler then writes its body
-with `goose-http`'s `finish`. To mirror Fiber's `ResponseCommon.Debug`,
+sentinel always expires the cookie immediately. `W2Http::StartResponse` uses
+Go's status phrases and unknown-code fallback; `W2Http::SetResponseCookie`
+quotes spaces and commas in values and removes invalid bytes and semicolons to
+match Go's cookie value/path sanitization. Eighteen shared Go/Goose cases cover
+cookie attributes, lifetime, logout, quoting, and value/path sanitization. The
+handler then writes its body with `goose-http`'s `finish`. To mirror Fiber's
+`ResponseCommon.Debug`,
 call `SetDebugJson` with a caller-serialized input value, then pass the output
 object body through `ResponseJsonWithDebug`; it validates the JSON, escapes it
 like Go's encoder, and rejects non-object bodies or an existing top-level

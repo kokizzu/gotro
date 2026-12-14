@@ -32,6 +32,101 @@ fn RequestCookieValue(req: const http::Request&, name: const u8[:]) -> u8[>..], 
     return str(A::StringListAt(values, 0)), true;
 }
 
+// StartResponse writes an HTTP/1.x status line using Go net/http reason
+// phrases, then the common fields and connection policy used by goose-http.
+fn StartResponse(out: http::Reply, status: i32) {
+    out.stream.status = status;
+    out.stream.bodyless = status < 200 || status == 204 || status == 304;
+    out.buf.append(if out.minor == 0 { "HTTP/1.0 " } else { "HTTP/1.1 " });
+    append_w2_status_code(out.buf, status);
+    let text = W2StatusText(status);
+    if text.len > 0 {
+        out.buf.push(' ');
+        out.buf.append(text);
+    } else {
+        out.buf.append(" status code ");
+        format(out.buf, status);
+    }
+    out.buf.append("\r\n");
+    out.buf.append(out.common);
+    if !out.keep_alive { out.buf.append("Connection: close\r\n"); }
+    else if out.minor == 0 { out.buf.append("Connection: keep-alive\r\n"); }
+}
+
+fn append_w2_status_code(out: u8[>..]&, status: i32) {
+    if status >= 0 && status < 10 { out.append("00"); }
+    else if status >= 0 && status < 100 { out.push('0'); }
+    format(out, status);
+}
+
+fn W2StatusText(status: i32) -> const u8[:] {
+    match status {
+        100 => "Continue",
+        101 => "Switching Protocols",
+        102 => "Processing",
+        103 => "Early Hints",
+        200 => "OK",
+        201 => "Created",
+        202 => "Accepted",
+        203 => "Non-Authoritative Information",
+        204 => "No Content",
+        205 => "Reset Content",
+        206 => "Partial Content",
+        207 => "Multi-Status",
+        208 => "Already Reported",
+        226 => "IM Used",
+        300 => "Multiple Choices",
+        301 => "Moved Permanently",
+        302 => "Found",
+        303 => "See Other",
+        304 => "Not Modified",
+        305 => "Use Proxy",
+        307 => "Temporary Redirect",
+        308 => "Permanent Redirect",
+        400 => "Bad Request",
+        401 => "Unauthorized",
+        402 => "Payment Required",
+        403 => "Forbidden",
+        404 => "Not Found",
+        405 => "Method Not Allowed",
+        406 => "Not Acceptable",
+        407 => "Proxy Authentication Required",
+        408 => "Request Timeout",
+        409 => "Conflict",
+        410 => "Gone",
+        411 => "Length Required",
+        412 => "Precondition Failed",
+        413 => "Request Entity Too Large",
+        414 => "Request URI Too Long",
+        415 => "Unsupported Media Type",
+        416 => "Requested Range Not Satisfiable",
+        417 => "Expectation Failed",
+        418 => "I'm a teapot",
+        421 => "Misdirected Request",
+        422 => "Unprocessable Entity",
+        423 => "Locked",
+        424 => "Failed Dependency",
+        425 => "Too Early",
+        426 => "Upgrade Required",
+        428 => "Precondition Required",
+        429 => "Too Many Requests",
+        431 => "Request Header Fields Too Large",
+        451 => "Unavailable For Legal Reasons",
+        500 => "Internal Server Error",
+        501 => "Not Implemented",
+        502 => "Bad Gateway",
+        503 => "Service Unavailable",
+        504 => "Gateway Timeout",
+        505 => "HTTP Version Not Supported",
+        506 => "Variant Also Negotiates",
+        507 => "Insufficient Storage",
+        508 => "Loop Detected",
+        510 => "Not Extended",
+        511 => "Network Authentication Required",
+        _ => "",
+    }
+}
+
 // SetResponseCookie matches net/http.Cookie's value and path sanitization for
 // W2's response-cookie fields. goose-http only accepts strict cookie-octets,
 // while net/http preserves spaces and commas by quoting the value.

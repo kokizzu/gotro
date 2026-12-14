@@ -5013,7 +5013,7 @@ fn BeginResponse(out: http::Reply, response: const ResponseCommon&, cookie: Cook
         else if response.Redirect.len > 0 { 302 }
         else if response.StatusCode > 0 { response.StatusCode }
         else { 200 };
-    http::start(out, status);
+    W2Http::StartResponse(out, status);
     if response.SessionToken.len > 0 {
         let clear_cookie = response.SessionToken == cookie.Logout;
         let max_age = if clear_cookie { 0 }

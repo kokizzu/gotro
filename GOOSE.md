@@ -63,10 +63,11 @@ HTTP/1.1 requests, rejects the four tested `CONNECT` forms, `NOTIFY`, the
 HTTP/2 `PRI` preface, and one valid chunked request that also carries a numeric
 `Content-Length`; Go accepts the request and ignores that field.
 Client/transport, server lifecycle, and `ResponseWriter` tests are outside this
-request-helper surface. Separately, `BeginResponse` has 18 shared Set-Cookie
-cases; `W2Http::SetResponseCookie` mirrors Go's cookie value/path sanitization
-where `goose-http`'s stricter cookie-octet writer would otherwise drop valid
-Go-quoted values. See
+request-helper surface. Separately, `BeginResponse` has 65 shared status-line
+cases covering every Go `StatusText`, unknown-code fallbacks, HTTP/1.0, and
+bodyless responses, plus 18 Set-Cookie cases. The W2 HTTP module supplies
+Go-compatible status phrases and cookie value/path sanitization where
+`goose-http`'s status table and stricter cookie-octet writer differ. See
 `W2/README.md` for the case breakdown and parser differences.
 
 ### Explicit dynamic values with `X::Any`

@@ -533,6 +533,43 @@ func TestW2SharedResponseParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedResponseStatusLineParity(t *testing.T) {
+	for line, fields := range readDelimitedParityRows(t, "net_http_response_status_parity.tsv", 3, "|") {
+		t.Run(strconv.Itoa(line+1), func(t *testing.T) {
+			status := mustAtoi(t, fields[0])
+			minor := mustAtoi(t, fields[2])
+			wantText := optionalField(fields[1])
+			if got := http.StatusText(status); got != wantText {
+				t.Fatalf("http.StatusText(%d) = %q, fixture says %q", status, got, wantText)
+			}
+			if wantText == "" {
+				wantText = fmt.Sprintf("status code %d", status)
+			}
+
+			response := &http.Response{
+				StatusCode: status,
+				ProtoMajor: 1,
+				ProtoMinor: minor,
+				Header:     make(http.Header),
+				Body:       http.NoBody,
+			}
+			var wire strings.Builder
+			if err := response.Write(&wire); err != nil {
+				t.Fatalf("write Go HTTP response: %v", err)
+			}
+			gotLine, _, ok := strings.Cut(wire.String(), "\r\n")
+			if !ok {
+				t.Fatalf("Go response has no status line: %q", wire.String())
+			}
+			gotLine += "\r\n"
+			wantLine := fmt.Sprintf("HTTP/1.%d %03d %s\r\n", minor, status, wantText)
+			if gotLine != wantLine {
+				t.Fatalf("Go response status line = %q, want %q", gotLine, wantLine)
+			}
+		})
+	}
+}
+
 func TestW2SharedResponseCookieParity(t *testing.T) {
 	for line, fields := range readDelimitedParityRows(t, "response_cookie_parity.tsv", 8, "\t") {
 		t.Run(strconv.Itoa(line+1), func(t *testing.T) {

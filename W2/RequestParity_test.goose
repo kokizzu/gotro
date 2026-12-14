@@ -147,6 +147,51 @@ fn main() {
     }
     assert(response_cases == 3);
 
+    let status_fixture = L::ReadFile("W2/testdata/net_http_response_status_parity.tsv");
+    assert(status_fixture.len > 0);
+    let status_lines = S::Split(status_fixture, "\n");
+    var response_status_cases = 0;
+    for line_index in status_lines.len {
+        let line = status_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 3);
+        let status_code = S::AsI(fields[0]) as! i32;
+        let minor = S::AsI(fields[2]) as! i32;
+        var response = W2::ResponseCommon { StatusCode: status_code, .. };
+        var response_buf: u8[>..] = [];
+        var keep_alive = true;
+        var stream = http::Stream { .. };
+        var reply = http::Reply {
+            buf:        response_buf,
+            common:     "",
+            keep_alive: keep_alive,
+            minor:      minor,
+            head:       false,
+            stream:     stream,
+            ..
+        };
+        let response_status = W2::BeginResponse(reply, response, W2::CookieConfig { Name: "sid", .. });
+        http::finish(reply, http::NO_TYPE, "body");
+        assert(response_status == status_code);
+
+        let reason: u8[>..] = if fields[1] == "-" { str("status code ", fields[0]) } else { str(fields[1]) };
+        let expected_line = str("HTTP/1.", fields[2], " ", fields[0], " ", reason, "\r\n");
+        if response_buf.len < expected_line.len || response_buf[..expected_line.len] != expected_line {
+            print("response status mismatch for code ", fields[0], ": got ", response_buf, ", want ", expected_line);
+            assert(false);
+        }
+        if status_code < 200 || status_code == 204 || status_code == 304 {
+            assert(find(response_buf, "Content-Length:") < 0);
+            assert(find(response_buf, "\r\n\r\nbody") < 0);
+        } else {
+            assert(find(response_buf, "Content-Length: 4\r\n") >= 0);
+            assert(find(response_buf, "\r\n\r\nbody") >= 0);
+        }
+        response_status_cases++;
+    }
+    assert(response_status_cases == 65);
+
     let cookie_fixture = L::ReadFile("W2/testdata/response_cookie_parity.tsv");
     assert(cookie_fixture.len > 0);
     let cookie_lines = S::Split(cookie_fixture, "\n");
