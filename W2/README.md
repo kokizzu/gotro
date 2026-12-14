@@ -340,10 +340,10 @@ authorization cases, 4 `SetBasicAuth` cases, eight rows covering Go's four
 `AddCookie` cases, 12 `Cookie.Valid` cases, 15 `Request.Write` head cases,
 12 request-body framing cases, and 10 proxy-form request cases,
 10 `ParseCookie` cases, 36 `ParseSetCookie` cases, 17 `ParseHTTPVersion`
-cases, four `Response.Cookies` header collections, 17 response-read cases,
-12 `Response.Location` cases, 16 `ParseTime` cases, 43 raw request-parser
-cases, and 10 multipart file cases
-(390 shared fixture rows total, plus 3000/3001-cookie limit boundary checks).
+cases, 50 `DetectContentType` cases, four `Response.Cookies` header
+collections, 17 response-read cases, 12 `Response.Location` cases, 16
+`ParseTime` cases, 43 raw request-parser cases, and 10 multipart file cases
+(440 shared fixture rows total, plus 3000/3001-cookie limit boundary checks).
 The multipart fixtures compare Goose's
 `RequestMultipartFile` with Go's `Request.FormFile`, including repeated file
 fields, file order, empty and missing filenames, malformed multipart tails,
@@ -361,7 +361,13 @@ invalid percent escapes in a request target before the accessors run.
 `W2Http::ParseHTTPVersion` matches Go's exact `HTTP/X.Y` shape and returns
 zero values for malformed, signed, multi-digit, or otherwise unsupported forms;
 17 shared cases use Go's `request_test.go` table.
-The corpus targets the request helpers exposed by `W2/http`. Go's
+`W2Http::DetectContentType` mirrors Go's MIME signature order and text/binary
+fallback over the first 512 bytes. Fifty shared cases adapt `sniff_test.go` and
+cover extra PDF, PostScript, BOM, web font, archive, and HTML/XML fallback
+signatures; a separate case checks the 512-byte cutoff. Automatic response
+sniffing while streaming through `ResponseWriter` remains outside this direct
+helper comparison.
+The request fixtures target the helper APIs exposed by `W2/http`. Go's
 `Request.Context`, `Clone`, `PathValue`, `NewRequest` body-reader inference and
 `GetBody`, plus `Header` map clone/allocation internals, have no equivalent API
 in these Goose helpers. Go client/transport connection reuse, server lifecycle,

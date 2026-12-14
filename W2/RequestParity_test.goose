@@ -42,6 +42,49 @@ fn net_http_expected_values(raw: const u8[:]) -> A::StringList {
     return values;
 }
 
+fn net_http_sniff_hex_value(byte: u8) -> i64 {
+    if byte >= '0' && byte <= '9' { return byte - '0'; }
+    if byte >= 'a' && byte <= 'f' { return byte - 'a' + 10; }
+    if byte >= 'A' && byte <= 'F' { return byte - 'A' + 10; }
+    return -1;
+}
+
+fn net_http_decode_sniff_bytes(value: const u8[:]) -> u8[>..] {
+    if value.len < 2 || value[0] != '"' || value[value.len - 1] != '"' { return []; }
+    var decoded: u8[>..] = [];
+    var index = 1;
+    while index < value.len - 1 {
+        if value[index] != '\\' {
+            decoded.push(value[index]);
+            index++;
+            continue;
+        }
+        if index + 1 >= value.len - 1 { return []; }
+        let escaped = value[index + 1];
+        if escaped == 'x' {
+            if index + 3 >= value.len - 1 { return []; }
+            let high = net_http_sniff_hex_value(value[index + 2]);
+            let low = net_http_sniff_hex_value(value[index + 3]);
+            if high < 0 || low < 0 { return []; }
+            decoded.push(((high << 4) | low) as! u8);
+            index += 4;
+        } else if escaped == 'n' {
+            decoded.push('\n');
+            index += 2;
+        } else if escaped == 'r' {
+            decoded.push('\r');
+            index += 2;
+        } else if escaped == 't' {
+            decoded.push('\t');
+            index += 2;
+        } else if escaped == '\\' || escaped == '"' {
+            decoded.push(escaped);
+            index += 2;
+        } else { return []; }
+    }
+    return decoded;
+}
+
 fn main() {
     let fixture = L::ReadFile("W2/testdata/request_metadata_parity.txt");
     assert(fixture.len > 0);
@@ -218,6 +261,33 @@ fn main() {
         version_cases++;
     }
     assert(version_cases == 17);
+
+    let sniff_fixture = L::ReadFile("W2/testdata/net_http_detect_content_type.tsv");
+    assert(sniff_fixture.len > 0);
+    let sniff_lines = S::Split(sniff_fixture, "\n");
+    var sniff_cases = 0;
+    for line_index in sniff_lines.len {
+        let line = sniff_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 2);
+        let data = net_http_decode_sniff_bytes(fields[0]);
+        let got = W2Http::DetectContentType(data);
+        if got != fields[1] {
+            print("DetectContentType mismatch at fixture line ", line_index, ": got ", got, ", want ", fields[1]);
+            assert(false);
+        }
+        sniff_cases++;
+    }
+    assert(sniff_cases == 50);
+    var sniff_limit_data: u8[>..] = [];
+    var sniff_limit_index = 0;
+    while sniff_limit_index < 512 {
+        sniff_limit_data.push('A');
+        sniff_limit_index++;
+    }
+    sniff_limit_data.append("\x89PNG\r\n\x1a\n");
+    assert(W2Http::DetectContentType(sniff_limit_data) == "text/plain; charset=utf-8");
 
     let status_fixture = L::ReadFile("W2/testdata/net_http_response_status_parity.tsv");
     assert(status_fixture.len > 0);

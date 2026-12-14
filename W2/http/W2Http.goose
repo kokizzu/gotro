@@ -203,6 +203,169 @@ fn ParseHTTPVersion(value: const u8[:]) -> i64, i64, bool {
     return major, minor, true;
 }
 
+// DetectContentType mirrors net/http.DetectContentType, examining at most the
+// first 512 bytes and returning the MIME sniff result without allocating.
+fn DetectContentType(input: const u8[:]) -> const u8[:] {
+    let data = if input.len > 512 { input[..512] } else { input };
+    var first_non_ws = 0;
+    while first_non_ws < data.len && w2_http_sniff_is_whitespace(data[first_non_ws]) {
+        first_non_ws++;
+    }
+
+    if w2_http_sniff_html(data, first_non_ws, "<!DOCTYPE HTML") ||
+        w2_http_sniff_html(data, first_non_ws, "<HTML") ||
+        w2_http_sniff_html(data, first_non_ws, "<HEAD") ||
+        w2_http_sniff_html(data, first_non_ws, "<SCRIPT") ||
+        w2_http_sniff_html(data, first_non_ws, "<IFRAME") ||
+        w2_http_sniff_html(data, first_non_ws, "<H1") ||
+        w2_http_sniff_html(data, first_non_ws, "<DIV") ||
+        w2_http_sniff_html(data, first_non_ws, "<FONT") ||
+        w2_http_sniff_html(data, first_non_ws, "<TABLE") ||
+        w2_http_sniff_html(data, first_non_ws, "<A") ||
+        w2_http_sniff_html(data, first_non_ws, "<STYLE") ||
+        w2_http_sniff_html(data, first_non_ws, "<TITLE") ||
+        w2_http_sniff_html(data, first_non_ws, "<B") ||
+        w2_http_sniff_html(data, first_non_ws, "<BODY") ||
+        w2_http_sniff_html(data, first_non_ws, "<BR") ||
+        w2_http_sniff_html(data, first_non_ws, "<P") ||
+        w2_http_sniff_html(data, first_non_ws, "<!--") {
+        return "text/html; charset=utf-8";
+    }
+    if w2_http_sniff_masked(data, first_non_ws, "<?xml", "\xff\xff\xff\xff\xff") {
+        return "text/xml; charset=utf-8";
+    }
+    if w2_http_sniff_prefix(data, 0, "%PDF-") { return "application/pdf"; }
+    if w2_http_sniff_prefix(data, 0, "%!PS-Adobe-") { return "application/postscript"; }
+
+    if w2_http_sniff_masked(data, 0, "\xfe\xff\x00\x00", "\xff\xff\x00\x00") {
+        return "text/plain; charset=utf-16be";
+    }
+    if w2_http_sniff_masked(data, 0, "\xff\xfe\x00\x00", "\xff\xff\x00\x00") {
+        return "text/plain; charset=utf-16le";
+    }
+    if w2_http_sniff_masked(data, 0, "\xef\xbb\xbf\x00", "\xff\xff\xff\x00") {
+        return "text/plain; charset=utf-8";
+    }
+
+    if w2_http_sniff_prefix(data, 0, "\x00\x00\x01\x00") ||
+        w2_http_sniff_prefix(data, 0, "\x00\x00\x02\x00") { return "image/x-icon"; }
+    if w2_http_sniff_prefix(data, 0, "BM") { return "image/bmp"; }
+    if w2_http_sniff_prefix(data, 0, "GIF87a") || w2_http_sniff_prefix(data, 0, "GIF89a") {
+        return "image/gif";
+    }
+    if w2_http_sniff_masked(
+        data,
+        0,
+        "RIFF\x00\x00\x00\x00WEBPVP",
+        "\xff\xff\xff\xff\x00\x00\x00\x00\xff\xff\xff\xff\xff\xff",
+    ) { return "image/webp"; }
+    if w2_http_sniff_prefix(data, 0, "\x89PNG\x0d\x0a\x1a\x0a") { return "image/png"; }
+    if w2_http_sniff_prefix(data, 0, "\xff\xd8\xff") { return "image/jpeg"; }
+
+    if w2_http_sniff_masked(
+        data,
+        0,
+        "FORM\x00\x00\x00\x00AIFF",
+        "\xff\xff\xff\xff\x00\x00\x00\x00\xff\xff\xff\xff",
+    ) { return "audio/aiff"; }
+    if w2_http_sniff_prefix(data, 0, "ID3") { return "audio/mpeg"; }
+    if w2_http_sniff_prefix(data, 0, "OggS\x00") { return "application/ogg"; }
+    if w2_http_sniff_prefix(data, 0, "MThd\x00\x00\x00\x06") { return "audio/midi"; }
+    if w2_http_sniff_masked(
+        data,
+        0,
+        "RIFF\x00\x00\x00\x00AVI ",
+        "\xff\xff\xff\xff\x00\x00\x00\x00\xff\xff\xff\xff",
+    ) { return "video/avi"; }
+    if w2_http_sniff_masked(
+        data,
+        0,
+        "RIFF\x00\x00\x00\x00WAVE",
+        "\xff\xff\xff\xff\x00\x00\x00\x00\xff\xff\xff\xff",
+    ) { return "audio/wave"; }
+    if w2_http_sniff_mp4(data) { return "video/mp4"; }
+    if w2_http_sniff_prefix(data, 0, "\x1a\x45\xdf\xa3") { return "video/webm"; }
+
+    if w2_http_sniff_ms_font_object(data) { return "application/vnd.ms-fontobject"; }
+    if w2_http_sniff_prefix(data, 0, "\x00\x01\x00\x00") { return "font/ttf"; }
+    if w2_http_sniff_prefix(data, 0, "OTTO") { return "font/otf"; }
+    if w2_http_sniff_prefix(data, 0, "ttcf") { return "font/collection"; }
+    if w2_http_sniff_prefix(data, 0, "wOFF") { return "font/woff"; }
+    if w2_http_sniff_prefix(data, 0, "wOF2") { return "font/woff2"; }
+
+    if w2_http_sniff_prefix(data, 0, "\x1f\x8b\x08") { return "application/x-gzip"; }
+    if w2_http_sniff_prefix(data, 0, "PK\x03\x04") { return "application/zip"; }
+    if w2_http_sniff_prefix(data, 0, "Rar!\x1a\x07\x00") ||
+        w2_http_sniff_prefix(data, 0, "Rar!\x1a\x07\x01\x00") {
+        return "application/x-rar-compressed";
+    }
+    if w2_http_sniff_prefix(data, 0, "\x00asm") { return "application/wasm"; }
+
+    if w2_http_sniff_is_text(data, first_non_ws) { return "text/plain; charset=utf-8"; }
+    return "application/octet-stream";
+}
+
+fn w2_http_sniff_is_whitespace(byte: u8) -> bool {
+    return byte == '\t' || byte == '\n' || byte == '\x0c' || byte == '\r' || byte == ' ';
+}
+
+fn w2_http_sniff_prefix(data: const u8[:], offset: i64, signature: const u8[:]) -> bool {
+    if offset < 0 || offset + signature.len > data.len { return false; }
+    return data[offset..offset + signature.len] == signature;
+}
+
+fn w2_http_sniff_masked(
+    data:    const u8[:],
+    offset:  i64,
+    pattern: const u8[:],
+    mask:    const u8[:],
+) -> bool {
+    if pattern.len != mask.len || offset < 0 || offset + pattern.len > data.len { return false; }
+    for index in pattern.len {
+        if data[offset + index] & mask[index] != pattern[index] { return false; }
+    }
+    return true;
+}
+
+fn w2_http_sniff_html(data: const u8[:], offset: i64, signature: const u8[:]) -> bool {
+    if offset < 0 || offset + signature.len >= data.len { return false; }
+    for index in signature.len {
+        let expected = signature[index];
+        var actual = data[offset + index];
+        if expected >= 'A' && expected <= 'Z' { actual &= 0xdf; }
+        if actual != expected { return false; }
+    }
+    let terminator = data[offset + signature.len];
+    return terminator == ' ' || terminator == '>';
+}
+
+fn w2_http_sniff_mp4(data: const u8[:]) -> bool {
+    if data.len < 12 || data[4..8] != "ftyp" { return false; }
+    let box_size = (data[0] as! i64) * 16777216 + (data[1] as! i64) * 65536 + (data[2] as! i64) * 256 + data[3];
+    if box_size > data.len || box_size % 4 != 0 { return false; }
+    var offset = 8;
+    while offset < box_size {
+        if offset != 12 && data[offset..offset + 3] == "mp4" { return true; }
+        offset += 4;
+    }
+    return false;
+}
+
+fn w2_http_sniff_ms_font_object(data: const u8[:]) -> bool {
+    if data.len < 36 || data[34..36] != "LP" { return false; }
+    for index in 34 { if data[index] != 0 { return false; } }
+    return true;
+}
+
+fn w2_http_sniff_is_text(data: const u8[:], offset: i64) -> bool {
+    for byte in data[offset..] {
+        if byte <= 0x08 || byte == 0x0b || (byte >= 0x0e && byte <= 0x1a) || (byte >= 0x1c && byte <= 0x1f) {
+            return false;
+        }
+    }
+    return true;
+}
+
 // ParseHTTPTime accepts Go net/http's RFC1123, RFC850, and ANSI C HTTP date
 // layouts. A false flag means the value is not a supported HTTP date.
 fn ParseHTTPTime(value: const u8[:]) -> i64, bool {

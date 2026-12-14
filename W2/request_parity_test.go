@@ -1277,6 +1277,30 @@ func TestW2SharedNetHTTPParseHTTPVersionParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPDetectContentTypeParity(t *testing.T) {
+	caseCount := 0
+	for line, fields := range readDelimitedParityRows(t, "net_http_detect_content_type.tsv", 2, "|") {
+		t.Run(strconv.Itoa(line+1), func(t *testing.T) {
+			data, err := strconv.Unquote(fields[0])
+			if err != nil {
+				t.Fatalf("decode sniff fixture string: %v", err)
+			}
+			if got := http.DetectContentType([]byte(data)); got != fields[1] {
+				t.Fatalf("DetectContentType(%q) = %q, want %q", data, got, fields[1])
+			}
+		})
+		caseCount++
+	}
+	if caseCount != 50 {
+		t.Fatalf("DetectContentType fixture cases = %d, want 50", caseCount)
+	}
+
+	data := []byte(strings.Repeat("A", 512) + "\x89PNG\r\n\x1a\n")
+	if got := http.DetectContentType(data); got != "text/plain; charset=utf-8" {
+		t.Fatalf("DetectContentType beyond 512-byte limit = %q, want text/plain", got)
+	}
+}
+
 func TestW2SharedResponseFramingParity(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		status, err := strconv.Atoi(strings.TrimPrefix(r.URL.Path, "/"))
