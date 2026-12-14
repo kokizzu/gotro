@@ -30,7 +30,7 @@ fn main() {
     if query_error.code != 0 && client.last_error.len > 0 { L::Print(client.last_error); }
     assert(query_error.code == 0);
     assert(result.rows == 2);
-    assert(Native::ClickHouseNativeResultColumnCount(result) == 60);
+    assert(Native::ClickHouseNativeResultColumnCount(result) == 61);
     assert(Native::ClickHouseNativeResultColumnName(result, 0) == "id");
     assert(Native::ClickHouseNativeResultColumnType(result, 0) == "UInt64");
     assert(Native::ClickHouseNativeResultColumnName(result, 1) == "name");
@@ -151,6 +151,8 @@ fn main() {
     assert(Native::ClickHouseNativeResultColumnType(result, 58) == "Map(String, IPv4)");
     assert(Native::ClickHouseNativeResultColumnName(result, 59) == "ipv6_by_key");
     assert(Native::ClickHouseNativeResultColumnType(result, 59) == "Map(String, IPv6)");
+    assert(Native::ClickHouseNativeResultColumnName(result, 60) == "nested_array_tuple_field");
+    assert(Native::ClickHouseNativeResultColumnType(result, 60) == "Tuple(samples Array(Tuple(Int32, Array(Int32))), groups Map(String, Array(Int32)))");
 
     let first_id, first_id_ok = Native::ClickHouseNativeResultUInt64(result, 0, 0);
     let second_id, second_id_ok = Native::ClickHouseNativeResultUInt64(result, 0, 1);
@@ -232,6 +234,8 @@ fn main() {
     let second_ipv6_values, second_ipv6_values_ok = Native::ClickHouseNativeResultJson(result, 57, 1);
     let first_ipv4_by_key, first_ipv4_by_key_ok = Native::ClickHouseNativeResultJson(result, 58, 0);
     let first_ipv6_by_key, first_ipv6_by_key_ok = Native::ClickHouseNativeResultJson(result, 59, 0);
+    let first_nested_array_tuple_field, first_nested_array_tuple_field_ok = Native::ClickHouseNativeResultJson(result, 60, 0);
+    let second_nested_array_tuple_field, second_nested_array_tuple_field_ok = Native::ClickHouseNativeResultJson(result, 60, 1);
     let _, wrong_numbers_type_ok = Native::ClickHouseNativeResultJson(result, 0, 0);
     assert(first_numbers_ok && first_numbers == "[-7,null,8]");
     assert(second_numbers_ok && second_numbers == "[]");
@@ -307,6 +311,8 @@ fn main() {
     assert(second_ipv6_values_ok && second_ipv6_values == "[]");
     assert(first_ipv4_by_key_ok && first_ipv4_by_key == "{\"loopback-test\":\"127.0.0.1\"}");
     assert(first_ipv6_by_key_ok && first_ipv6_by_key == "{\"documentation\":\"2001:db8:0:0:0:0:0:2\"}");
+    assert(first_nested_array_tuple_field_ok && first_nested_array_tuple_field == "{\"samples\":[[-2,[3,4]],[5,[]]],\"groups\":{\"east\":[6,7],\"empty\":[]}}");
+    assert(second_nested_array_tuple_field_ok && second_nested_array_tuple_field == "{\"samples\":[],\"groups\":{}}");
     let first_delta, first_delta_ok = Native::ClickHouseNativeResultInt64(result, 2, 0);
     let second_delta, second_delta_ok = Native::ClickHouseNativeResultInt64(result, 2, 1);
     assert(first_delta_ok && first_delta == -5 && second_delta_ok && second_delta == 123);
