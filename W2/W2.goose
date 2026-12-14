@@ -4701,16 +4701,17 @@ fn RequestIsAjax(req: const http::Request&) -> bool {
     return req.method == "POST";
 }
 
-// RequestFirstPath preserves W.Context.FirstPath's URI-suffix behavior. When
-// the URI has another slash, it returns the first path segment; otherwise it
-// returns everything after the first byte, including any query string.
+// RequestFirstPath matches W.Context.FirstPath: remove the query before
+// returning the first path segment, including when the query contains slashes.
 fn RequestFirstPath(req: const http::Request&) -> u8[>..] {
     let target = req.target;
     if target.len == 0 { return ""; }
-    if target.len == 1 { return ""; }
-    let next_slash = find(target[1..], "/");
-    if next_slash < 0 { return str(target[1..]); }
-    return str(target[1..next_slash + 1]);
+    let query = find(target, "?");
+    let path = if query < 0 { target } else { target[..query] };
+    if path.len <= 1 { return ""; }
+    let next_slash = find(path[1..], "/");
+    if next_slash < 0 { return str(path[1..]); }
+    return str(path[1..next_slash + 1]);
 }
 
 fn HasError(response: const ResponseCommon&) -> bool {

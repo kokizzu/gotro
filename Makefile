@@ -1,4 +1,4 @@
-.PHONY: verify-tarantool-stack verify-core test-clickhouse-pool test-goose-struct-mapper update-goose-struct-mapper-fixtures test-w2-graphql test-w2-js-client test-w2-example-api-client verify-goose-port verify-dependency-security status-changed-files commit-push pullpush goose-version goose-fetch goose-check goose-test goose-test-file goose-test-integration goose-test-w2-http goose-test-clickhouse-native-integration goose-test-clickhouse-http-pool goose-test-postgres-integration goose-test-postgres-pool goose-test-redis-cluster goose-format goose-format-file goose-format-check goose-repo-state goose-fetch-primary goose-publish-check goose-stage goose-review goose-commit goose-push generate-goose-unicode-case benchmark-z-go benchmark-z-goose benchmark-z-template benchmark-goose-any
+.PHONY: verify-tarantool-stack verify-core test-clickhouse-pool test-goose-struct-mapper update-goose-struct-mapper-fixtures test-w2-graphql test-w2-parity test-w2-js-client test-w2-example-api-client verify-goose-port verify-dependency-security status-changed-files commit-push pullpush goose-version goose-fetch goose-check goose-test goose-test-file goose-test-integration goose-test-w2-http goose-test-clickhouse-native-integration goose-test-clickhouse-http-pool goose-test-postgres-integration goose-test-postgres-pool goose-test-redis-cluster goose-format goose-format-file goose-format-check goose-repo-state goose-fetch-primary goose-publish-check goose-stage goose-review goose-commit goose-push generate-goose-unicode-case benchmark-z-go benchmark-z-goose benchmark-z-template benchmark-goose-any
 .NOTPARALLEL: benchmark-z-template
 
 verify-tarantool-stack:
@@ -29,6 +29,11 @@ test-w2-js-client:
 # GraphQL-over-HTTP handler parsing, authorization, validation, and execution tests.
 test-w2-graphql:
 	go test -mod=mod ./W2 -run '^Test(NewGraphqlHTTPHandler|GraphqlHTTPHandler|WriteUrlAndGraphqlHelpers)'
+
+# Same request metadata fixture must pass in Go W and Goose W2.
+test-w2-parity:
+	go test -count=1 ./W2 -run '^TestW2RequestMetadataParity$$'
+	$(MAKE) -s goose-test-file TEST_FILE=W2/RequestParity_test.goose
 
 # Test command dispatch and exercise the generated Fiber routes over HTTP from Node.
 test-w2-example-api-client:

@@ -1,0 +1,9 @@
+# method|request-target|first-path|is-ajax
+GET|/users|users|false
+GET|/users?tab=active|users|false
+GET|/users?next=/child|users|false
+GET|/users/42?next=/child|users|false
+GET|/files/a%2Fb?x=a%2Bb|files|false
+POST|/submit|submit|true
+HEAD|/submit|submit|false
+GET|/|-|false

@@ -451,9 +451,8 @@ fn main() {
     assert(!W2::RequestIsAjax(head_req));
     let query_path_req, query_path_status = http::parse("GET /users?tab=active HTTP/1.1\r\nHost: example.test\r\n\r\n");
     assert(query_path_status == 200);
-    // Match the Go W.Context.FirstPath implementation, which returns the
-    // complete URI suffix when there is no second path segment.
-    assert(W2::RequestFirstPath(query_path_req) == "users?tab=active");
+    // FirstPath strips the query before selecting the first path segment.
+    assert(W2::RequestFirstPath(query_path_req) == "users");
     assert(W2::RequestURL(query_path_req) == "/users?tab=active");
     let escaped_path_req, escaped_path_status = http::parse("GET /files/a%2Fb?x=a%2Bb HTTP/1.1\r\nHost: example.test\r\n\r\n");
     assert(escaped_path_status == 200);
