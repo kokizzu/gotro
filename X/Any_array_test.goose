@@ -114,6 +114,8 @@ fn main() {
 
     let encoded = X::AnyArrayToMsgp(values);
     assert(A::ToMsgp(values) == encoded);
+    let checked_encoded, checked_encoded_ok = X::AnyArrayToMsgpChecked(values);
+    assert(checked_encoded_ok && checked_encoded == encoded);
     var decoded = X::AnyArray { .. };
     let decoded_valid = X::AnyArrayFromMsgp(decoded, encoded);
     assert(decoded_valid && X::AnyArrayLen(decoded) == 13);
@@ -128,6 +130,8 @@ fn main() {
     var empty = X::AnyArray { .. };
     assert(X::AnyArrayFromMsgp(empty, "\x90") && X::AnyArrayLen(empty) == 0);
     assert(X::AnyArrayToMsgp(empty) == "\x90");
+    let checked_empty_msgp, checked_empty_msgp_ok = X::AnyArrayToMsgpChecked(empty);
+    assert(checked_empty_msgp_ok && checked_empty_msgp == "\x90");
 
     var json_values = X::AnyArray { .. };
     let json_text_value = X::AnyString("array");
@@ -162,8 +166,16 @@ fn main() {
     malformed.items.push(A::XItem.String { start: 1, end: 0 });
     let _, malformed_range_valid = X::AnyArrayAt(malformed, 0);
     assert(!malformed_range_valid);
+    let _, malformed_msgp_valid = X::AnyArrayToMsgpChecked(malformed);
+    assert(!malformed_msgp_valid);
+    let _, malformed_json_valid = X::AnyArrayToJson(malformed);
+    assert(!malformed_json_valid);
     malformed.items[0] = A::XItem.Binary { start: 0, end: 1 };
     let _, out_of_bounds_range_valid = X::AnyArrayAt(malformed, 0);
     assert(!out_of_bounds_range_valid);
+    malformed.payloads.push(0xC1);
+    malformed.items[0] = A::XItem.MessagePack { start: 0, end: 1 };
+    let _, malformed_raw_msgp_valid = X::AnyArrayToMsgpChecked(malformed);
+    assert(!malformed_raw_msgp_valid);
     print("Gotro Goose X AnyArray tests: ok");
 }

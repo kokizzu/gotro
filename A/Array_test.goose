@@ -25,6 +25,8 @@ fn main() {
         _ => { assert(false); },
     }
     assert(A::ToMsgp(packed_any) == "\x92\xF9\xA1A");
+    let packed_any_checked, packed_any_checked_ok = A::XToMsgpChecked(packed_any);
+    assert(packed_any_checked_ok && packed_any_checked == A::ToMsgp(packed_any));
 
     var typed_any = A::X { .. };
     assert(A::XPushNull(typed_any));
@@ -35,6 +37,12 @@ fn main() {
     assert(A::XLen(typed_any) == 5 && A::ToMsgp(typed_any).len > 0);
     A::XClear(typed_any);
     assert(A::XLen(typed_any) == 0 && typed_any.payloads.len == 0);
+    let empty_any_msgp, empty_any_msgp_ok = A::ToMsgpChecked(typed_any);
+    assert(empty_any_msgp_ok && empty_any_msgp == "\x90");
+    var malformed_any = A::X { .. };
+    malformed_any.items.push(A::XItem.String { start: 1, end: 0 });
+    let _, malformed_any_msgp_ok = A::XToMsgpChecked(malformed_any);
+    assert(!malformed_any_msgp_ok);
 
     let words = split("satu,dua,tiga", ',');
     assert(A::StrJoin(words, "-") == "satu-dua-tiga");

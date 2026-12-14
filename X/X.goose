@@ -538,17 +538,24 @@ fn AnyArrayAt(values: AnyArray&, index: i64) -> Any, bool {
 }
 
 fn AnyArrayToMsgp(values: AnyArray&) -> u8[>..] {
+    let encoded, _valid = AnyArrayToMsgpChecked(values);
+    return encoded;
+}
+
+// AnyArrayToMsgpChecked distinguishes invalid stored data from a valid empty array.
+fn AnyArrayToMsgpChecked(values: AnyArray&) -> u8[>..], bool {
     var encoded: u8[>..] = [];
     S::MsgpAppendArrayHeader(encoded, values.items.len);
     for index in values.items.len {
         let value, valid = AnyArrayAt(values, index);
-        if !valid || !any_append_msgp(encoded, value) { return []; }
+        if !valid || !any_append_msgp(encoded, value) { return [], false; }
     }
-    return encoded;
+    return encoded, true;
 }
 
 fn AnyArrayToJson(values: AnyArray&) -> u8[>..], bool {
-    let encoded = AnyArrayToMsgp(values);
+    let encoded, encoded_valid = AnyArrayToMsgpChecked(values);
+    if !encoded_valid { return [], false; }
     let value, valid = AnyFromMsgp(encoded);
     if !valid || AnyKind(value) != AnyKindArray { return [], false; }
     return AnyToJson(value);

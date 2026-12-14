@@ -100,6 +100,13 @@ fn XPushMessagePack(values: X&, value: const u8[:]) -> bool {
 }
 
 fn XToMsgp(values: X&) -> u8[>..] {
+    let encoded, _valid = XToMsgpChecked(values);
+    return encoded;
+}
+
+// XToMsgpChecked returns false for invalid payload offsets; a valid empty X
+// still encodes as the one-byte empty-array MessagePack value.
+fn XToMsgpChecked(values: X&) -> u8[>..], bool {
     var encoded: u8[>..] = [];
     msgpack_array_header(encoded, values.items.len);
     for index in values.items.len {
@@ -111,25 +118,26 @@ fn XToMsgp(values: X&) -> u8[>..] {
             Float item => { encoded.push(0xCB); binary::write_f64be(encoded, item.value); },
             String item => {
                 let value, valid = XPayloadAt(values, item.start, item.end);
-                if !valid { return []; }
+                if !valid { return [], false; }
                 msgpack_string(encoded, value);
             },
             Binary item => {
                 let value, valid = XPayloadAt(values, item.start, item.end);
-                if !valid { return []; }
+                if !valid { return [], false; }
                 msgpack_binary(encoded, value);
             },
             MessagePack item => {
                 let value, valid = XPayloadAt(values, item.start, item.end);
-                if !valid { return []; }
+                if !valid { return [], false; }
                 encoded.append(value);
             },
         }
     }
-    return encoded;
+    return encoded, true;
 }
 
 fn ToMsgp(values: X&) -> u8[>..] { return XToMsgp(values); }
+fn ToMsgpChecked(values: X&) -> u8[>..], bool { return XToMsgpChecked(values); }
 
 fn msgpack_binary(out: u8[>..]&, value: const u8[:]) {
     let length = value.len;

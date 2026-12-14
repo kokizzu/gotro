@@ -76,7 +76,12 @@ existing encoded-array APIs. This is separate from `AnyArrayBegin`,
 `AnyArraySet`, `AnyArrayInsert`, `AnyArrayRemove`, and `AnyArrayPop` provide
 indexed edits. These rebuild and compact the shared payload buffer so all
 remaining string, binary, and MessagePack offsets stay valid; edits take O(n)
-time. JSON conversion uses `X::AnyArrayToJson` and `X::AnyArrayFromJson`.
+time. `A::XToMsgpChecked` checks packed payload offsets, while
+`X::AnyArrayToMsgpChecked` also validates each tagged value and its MessagePack
+payload. Both distinguish serialization failure from valid empty-array
+encoding; the existing `A::ToMsgp` and `X::AnyArrayToMsgp` remain convenience
+wrappers. `X::AnyArrayToJson` already returns a success flag, and JSON parsing
+uses `X::AnyArrayFromJson`.
 
 This explicit value lets Goose code work with heterogeneous data without Go
 reflection. JSON conversion accepts JSON-compatible values, stringifies
