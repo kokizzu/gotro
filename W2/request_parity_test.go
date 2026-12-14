@@ -2,6 +2,7 @@ package W2
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -861,6 +862,69 @@ func TestW2SharedNetHTTPRequestWriteHeadParity(t *testing.T) {
 			want := decodeResponseHeaderFixtureEscapes(fields[5])
 			if got.String() != want {
 				t.Fatalf("Request.Write = %q, want %q (fixture row %d)", got.String(), want, line+1)
+			}
+		})
+	}
+}
+
+func TestW2SharedNetHTTPRequestWriteBodyParity(t *testing.T) {
+	cases := readDelimitedParityRows(t, "net_http_request_write_body.tsv", 9, "|")
+	if len(cases) != 10 {
+		t.Fatalf("shared Request.Write body cases = %d, want 10", len(cases))
+	}
+	for _, fields := range cases {
+		t.Run(fields[0], func(t *testing.T) {
+			request, err := http.NewRequest(fields[1], fields[2], nil)
+			if err != nil {
+				t.Fatalf("NewRequest: %v", err)
+			}
+			if fields[3] != "-" {
+				request.Header.Set("Content-Type", fields[3])
+			}
+			if fields[4] != "-" {
+				request.Header.Set(fields[4], fields[5])
+			}
+			if fields[6] != "-" {
+				body := []byte(fields[6])
+				request.Body = io.NopCloser(bytes.NewReader(body))
+				request.ContentLength = int64(len(body))
+			}
+			if fields[7] == "chunked" {
+				request.ContentLength = -1
+				request.TransferEncoding = []string{"chunked"}
+			}
+
+			var wire bytes.Buffer
+			if err := request.Write(&wire); err != nil {
+				t.Fatalf("Request.Write: %v", err)
+			}
+			headEnd := bytes.Index(wire.Bytes(), []byte("\r\n\r\n"))
+			if headEnd < 0 {
+				t.Fatalf("Request.Write omitted the header terminator: %q", wire.String())
+			}
+			head := string(wire.Bytes()[:headEnd])
+			body := wire.Bytes()[headEnd+4:]
+			frame := "none"
+			for _, line := range strings.Split(head, "\r\n") {
+				switch {
+				case line == "Transfer-Encoding: chunked":
+					frame = "chunked"
+				case strings.HasPrefix(line, "Content-Length: "):
+					frame = "length:" + strings.TrimPrefix(line, "Content-Length: ")
+				}
+			}
+			if frame != fields[7] {
+				t.Fatalf("Request.Write framing = %q, want %q (head %q)", frame, fields[7], head)
+			}
+			wantBody := []byte(nil)
+			if fields[6] != "-" {
+				wantBody = []byte(fields[6])
+			}
+			if fields[7] == "chunked" {
+				wantBody = []byte(strconv.Itoa(len(wantBody)) + "\r\n" + string(wantBody) + "\r\n0\r\n\r\n")
+			}
+			if !bytes.Equal(body, wantBody) {
+				t.Fatalf("Request.Write body = %q, want %q", body, wantBody)
 			}
 		})
 	}

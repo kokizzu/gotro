@@ -1,0 +1,11 @@
+#case|method|url|media (- means omitted)|header name (- means omitted)|header value (- means omitted)|body (- means absent)|Go Request.Write framing|Goose goose-http framing
+get-no-body|GET|http://example.test/path?x=1|-|-|-|-|none|none
+get-fixed-body|GET|http://example.test/body|application/octet-stream|-|-|get-body|length:8|length:8
+post-json|POST|http://example.test/json|application/json|-|-|{"ok":true}|length:11|length:11
+post-no-body|POST|http://example.test/submit|-|-|-|-|length:0|length:0
+put-utf8-body|PUT|http://example.test/name|text/plain; charset=utf-8|-|-|café|length:5|length:5
+patch-custom-header|PATCH|http://example.test/item|text/plain|X-Trace|parity|patch|length:5|length:5
+delete-no-body|DELETE|http://example.test/item|-|-|-|-|none|none
+post-chunked|POST|http://example.test/chunked|application/octet-stream|-|-|abcdef|chunked|length:6
+post-content-length-header|POST|http://example.test/derived|-|Content-Length|999|abc|length:3|refused
+post-transfer-encoding-header|POST|http://example.test/derived|-|Transfer-Encoding|chunked|abc|length:3|refused

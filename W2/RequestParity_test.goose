@@ -906,6 +906,55 @@ fn main() {
     }
     assert(request_write_cases == 13);
 
+    let request_body_fixture = L::ReadFile("W2/testdata/net_http_request_write_body.tsv");
+    assert(request_body_fixture.len > 0);
+    let request_body_lines = S::Split(request_body_fixture, "\n");
+    var request_body_cases = 0;
+    for line_index in request_body_lines.len {
+        let line = request_body_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 9);
+        var request_lines:   u8[>..] = [];
+        var request_payload: u8[>..] = [];
+        var request = http::ClientRequest { lines: request_lines, payload: request_payload };
+        if fields[3] != "-" { request.media = fields[3]; }
+        if fields[4] != "-" { http::header(request, fields[4], fields[5]); }
+        if fields[6] != "-" { request.payload.append(fields[6]); }
+        if fields[8] == "refused" {
+            assert(request.refused == "header");
+            request_body_cases++;
+            continue;
+        }
+        assert(request.refused.len == 0);
+        let url, url_ok = http::parse_url(fields[2]);
+        assert(url_ok);
+        var request_wire: u8[>..] = [];
+        http::write_request(request_wire, fields[1], url, request);
+        let request_head_end = find(request_wire, "\r\n\r\n");
+        assert(request_head_end >= 0);
+        let request_head = request_wire[..request_head_end + 2];
+        let request_body = request_wire[request_head_end + 4..];
+        if fields[8] == "none" {
+            assert(find(request_head, "\r\nContent-Length: ") < 0);
+            assert(find(request_head, "\r\nTransfer-Encoding: ") < 0);
+        } else if fields[8] == "chunked" {
+            assert(find(request_head, "\r\nTransfer-Encoding: chunked\r\n") >= 0);
+            assert(find(request_head, "\r\nContent-Length: ") < 0);
+        } else {
+            assert(starts_with(fields[8], "length:"));
+            let expected_length = fields[8][7..];
+            assert(find(request_head, str("\r\nContent-Length: ", expected_length, "\r\n")) >= 0);
+            assert(find(request_head, "\r\nTransfer-Encoding: ") < 0);
+        }
+        let expected_body = if fields[6] == "-" { "" } else { fields[6] };
+        assert(request_body == expected_body);
+        if fields[3] != "-" { assert(find(request_head, str("\r\nContent-Type: ", fields[3], "\r\n")) >= 0); }
+        if fields[4] != "-" { assert(find(request_head, str("\r\n", fields[4], ": ", fields[5], "\r\n")) >= 0); }
+        request_body_cases++;
+    }
+    assert(request_body_cases == 10);
+
     let multipart_file_fixture = L::ReadFile("W2/testdata/net_http_multipart_file_parity.tsv");
     assert(multipart_file_fixture.len > 0);
     let multipart_file_lines = S::Split(multipart_file_fixture, "\n");
