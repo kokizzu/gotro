@@ -261,7 +261,7 @@ fn main() {
         }
         parse_cases++;
     }
-    assert(parse_cases == 24);
+    assert(parse_cases == 29);
 
     let cookie_fixture = L::ReadFile("W2/testdata/net_http_cookie_parity.tsv");
     assert(cookie_fixture.len > 0);
@@ -314,4 +314,36 @@ fn main() {
         basic_auth_cases++;
     }
     assert(basic_auth_cases == 15);
+
+    let multipart_file_fixture = L::ReadFile("W2/testdata/net_http_multipart_file_parity.tsv");
+    assert(multipart_file_fixture.len > 0);
+    let multipart_file_lines = S::Split(multipart_file_fixture, "\n");
+    var multipart_file_cases = 0;
+    for line_index in multipart_file_lines.len {
+        let line = multipart_file_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 7);
+        let request_text = str(
+            "POST /upload HTTP/1.1\r\nHost: example.test\r\nContent-Type: ", fields[0], "\r\n\r\n",
+        );
+        let req, status = http::parse(request_text);
+        assert(status == 200);
+        let body = S::Replace(fields[2], "\\r\\n", "\r\n");
+        var file = W2::UploadedFile { .. };
+        let got = W2::RequestMultipartFile(req, body, fields[1], file);
+        let want = fields[3] == "true";
+        assert(got == want);
+        if want {
+            assert(file.FileName == fields[4]);
+            assert(file.Mime == fields[5]);
+            assert(file.Content == fields[6]);
+            assert(file.Size == fields[6].len);
+        } else {
+            assert(file.FileName.len == 0 && file.Mime.len == 0);
+            assert(file.Content.len == 0 && file.Size == 0);
+        }
+        multipart_file_cases++;
+    }
+    assert(multipart_file_cases == 10);
 }

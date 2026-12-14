@@ -4559,7 +4559,7 @@ fn RequestMultipartFile(
                 } else if !found_file && part_name == field_name && filename.len > 0 {
                     found_file = true;
                     reading_file = true;
-                    file.FileName.append(filename);
+                    file.FileName.append(request_file_basename(filename));
                     let mime, has_mime = http::field_in(head.fields, "content-type");
                     if has_mime { file.Mime.append(mime); }
                 }
@@ -4574,6 +4574,18 @@ fn RequestMultipartFile(
     }
     file.Size = file.Content.len;
     return true;
+}
+
+// net/http multipart parsing applies filepath.Base to uploaded filenames.
+// Match the host's Unix separator behavior without trusting the name as a path.
+fn request_file_basename(filename: const u8[:]) -> const u8[:] {
+    var end = filename.len;
+    while end > 0 && filename[end - 1] == '/' { end--; }
+    if end == 0 && filename.len > 0 { return "/"; }
+
+    var start = 0;
+    for index in end { if filename[index] == '/' { start = index + 1; } }
+    return filename[start..end];
 }
 
 fn clear_uploaded_file(file: UploadedFile&) {

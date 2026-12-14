@@ -305,17 +305,20 @@ already read by the server adapter; existing `RequestInput*` and
 `RequestField*` precedence is unchanged.
 The shared tests adapt applicable cases from Go's `net/http/request_test.go`
 and `net/http/cookie_test.go`: 49 request/query/form cases, 9 raw-header cases,
-14 cookie cases, 15 Basic authorization cases, and 24 raw request-parser cases
-(111 total). They cover repeated and absent headers/cookies, case handling,
-empty values, query decoding, URL-encoded method and content-type rules,
-multipart text and file fields, malformed bodies, and request framing.
-Go's `http.ReadRequest` and Goose's `http::parse` agree on 21 of the 24 parser
-cases. Goose requires the HTTP/1.1 `Host` header and refuses authority-form
-`CONNECT` requests because `goose-http` does not implement tunnels; Go's parser
-accepts both. A completed matching multipart text field is retained if a later
-part is malformed; an unterminated matching field is discarded, as in Go's
-`net/http` behavior. Both parsers reject raw invalid percent escapes in a
-request target before the accessors run.
+14 cookie cases, 15 Basic authorization cases, 29 raw request-parser cases, and
+10 multipart file cases (126 total). The multipart fixtures compare Goose's
+`RequestMultipartFile` with Go's `Request.FormFile`, including repeated file
+fields, file order, empty and missing filenames, malformed multipart tails,
+and basename handling for path-like filenames. They also cover repeated and
+absent headers/cookies, case handling, empty values, query decoding,
+URL-encoded method and content-type rules, malformed bodies, and request
+framing. Go's `http.ReadRequest` and Goose's `http::parse` agree on 26 of the
+29 parser cases. Goose requires the HTTP/1.1 `Host` header and refuses
+authority-form `CONNECT` requests because `goose-http` does not implement
+tunnels; Go's parser accepts those cases. A completed matching multipart text
+field is retained if a later part is malformed; an unterminated matching field
+is discarded, as in Go's `net/http` behavior. Both parsers reject raw invalid
+percent escapes in a request target before the accessors run.
 The corpus targets the request helpers exposed by `W2/http`; Go client and
 transport internals, server lifecycle, and `ResponseWriter` tests do not share
 these helper contracts.

@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -302,6 +303,44 @@ func TestW2SharedNetHTTPParserParity(t *testing.T) {
 				t.Fatalf("net/http.ReadRequest accepted=%t (error=%v), want accepted=%t", gotAccepted, err, wantAccepted)
 			}
 		})
+	}
+}
+
+func TestW2SharedNetHTTPMultipartFileParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_multipart_file_parity.tsv", 7, "|")
+	for line, fields := range rows {
+		t.Run(strconv.Itoa(line+1), func(t *testing.T) {
+			body := strings.ReplaceAll(fields[2], `\r\n`, "\r\n")
+			request := httptest.NewRequest("POST", "/upload", strings.NewReader(body))
+			request.Header.Set("Content-Type", fields[0])
+
+			file, header, err := request.FormFile(fields[1])
+			wantOK := fields[3] == "true"
+			if fields[3] != "true" && fields[3] != "false" {
+				t.Fatalf("invalid expected multipart-file result %q", fields[3])
+			}
+			if !wantOK {
+				if err == nil || file != nil || header != nil {
+					t.Fatalf("FormFile(%q) = (%v, %v, %v), want missing/invalid file", fields[1], file, header, err)
+				}
+				return
+			}
+			if err != nil || file == nil || header == nil {
+				t.Fatalf("FormFile(%q) = (%v, %v, %v), want file", fields[1], file, header, err)
+			}
+			content, readErr := io.ReadAll(file)
+			closeErr := file.Close()
+			if readErr != nil || closeErr != nil {
+				t.Fatalf("read/close multipart file: read=%v close=%v", readErr, closeErr)
+			}
+			if header.Filename != fields[4] || header.Header.Get("Content-Type") != fields[5] || string(content) != fields[6] {
+				t.Fatalf("FormFile(%q) = filename %q, content type %q, content %q; want %q, %q, %q",
+					fields[1], header.Filename, header.Header.Get("Content-Type"), string(content), fields[4], fields[5], fields[6])
+			}
+		})
+	}
+	if len(rows) != 10 {
+		t.Fatalf("shared Go/Goose multipart-file fixture has %d cases, want 10", len(rows))
 	}
 }
 

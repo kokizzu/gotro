@@ -53,11 +53,15 @@ migration CLI.
 | `Z` | `TemplateChain` construction from strings or files, cached marker offsets for `#{key}`, `/*!key*/`, `[/*key*/]`, and `{/*key*/}`, explicit reload, and auto-refresh based on file modification time; rendering from homogeneous scalar dictionaries, mixed `TemplateValue` dictionaries, or string-keyed `X::Any` maps, including stateless file rendering | The cache is stored in one growable byte buffer and updated in place. Auto-refresh stats on each render but reads and reparses only when the mtime changes. `TemplateValue` supports null, string, signed/unsigned integer, float, and boolean values and renders supported scalars through `X::ToS`. `ValueString` borrows its input bytes, which must remain alive through rendering. Custom Go values still need an explicit adapter. |
 
 The `W2/http` module provides Goose HTTP accessors for multi-value
-header/cookie/query fields, Basic authorization, and `net/http`-style
-form-value precedence. Shared Go/Goose fixtures adapt 111 applicable cases from
-the Go `net/http` request and cookie tests, covering request parsing, headers,
-cookies, Basic authentication, and form behavior within this helper surface;
-see `W2/README.md` for the covered behavior and intentional parser gaps.
+header/cookie/query fields, Basic authorization, `net/http`-style form-value
+precedence, and multipart file extraction. Shared Go/Goose fixtures adapt 126
+applicable cases from Go's `net/http` request and cookie tests, including
+`Request.FormFile` metadata/content and malformed request framing. Go's
+`http.ReadRequest` and Goose's `http::parse` agree on 26 of 29 parser cases;
+Goose still requires HTTP/1.1 `Host` and does not support authority-form
+`CONNECT`. Client/transport, server lifecycle, and `ResponseWriter` tests are
+outside this request-helper surface. See `W2/README.md` for case breakdowns and
+the remaining parser differences.
 
 ### Explicit dynamic values with `X::Any`
 
