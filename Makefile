@@ -1,4 +1,4 @@
-.PHONY: verify-tarantool-stack verify-core test-clickhouse-pool test-l test-goose-struct-mapper update-goose-struct-mapper-fixtures test-w2-graphql test-w2-parity test-json-number-parity test-w2-js-client test-w2-example-api-client verify-goose-port verify-dependency-security status-changed-files commit-push pullpush goose-version goose-fetch goose-check goose-test goose-test-file goose-test-integration goose-test-w2-http goose-test-clickhouse-native-integration goose-test-clickhouse-http-pool goose-test-postgres-integration goose-test-postgres-pool goose-test-redis-cluster goose-format goose-format-file goose-format-check goose-repo-state goose-fetch-primary goose-publish-check goose-stage goose-review goose-commit goose-push generate-goose-unicode-case benchmark-z-go benchmark-z-goose benchmark-z-template benchmark-goose-any
+.PHONY: verify-tarantool-stack verify-core test-clickhouse-pool test-clickhouse-native-json-parity test-l test-goose-struct-mapper update-goose-struct-mapper-fixtures test-w2-graphql test-w2-parity test-json-number-parity test-w2-js-client test-w2-example-api-client verify-goose-port verify-dependency-security status-changed-files commit-push pullpush goose-version goose-fetch goose-check goose-test goose-test-file goose-test-integration goose-test-w2-http goose-test-clickhouse-native-integration goose-test-clickhouse-http-pool goose-test-postgres-integration goose-test-postgres-pool goose-test-redis-cluster goose-format goose-format-file goose-format-check goose-repo-state goose-fetch-primary goose-publish-check goose-stage goose-review goose-commit goose-push generate-goose-unicode-case benchmark-z-go benchmark-z-goose benchmark-z-template benchmark-goose-any
 .NOTPARALLEL: benchmark-z-template
 
 verify-tarantool-stack:
@@ -10,6 +10,10 @@ verify-core:
 # Service-free tests for the Go ClickHouse pool adapter.
 test-clickhouse-pool:
 	go test D/Ch/clickhouse_adapter.go D/Ch/clickhouse_adapter_test.go
+
+# Go/Goose JSON parity for nested ClickHouse tuple and map result values.
+test-clickhouse-native-json-parity:
+	go test -count=1 ./D/Ch -run '^TestClickHouseNestedTupleMapJSONParity$$'
 
 # Go logging and caller inspection helpers.
 test-l:

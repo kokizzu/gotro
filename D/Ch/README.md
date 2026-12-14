@@ -101,7 +101,8 @@ columns as compact JSON. Unnamed tuples become JSON arrays; named tuples become
 JSON objects. Tuple fields may use supported scalar types, including nullable
 fields, supported scalar arrays, arrays of tuples with supported scalar members
 (including nested array layers), recursively nested Tuples up to the 64-level
-type-depth bound, and Maps with supported scalar values. Array elements and Map values may be signed or unsigned integers,
+type-depth bound, and Maps whose values are supported scalars, scalar arrays, or
+Tuples with supported scalar or scalar-array fields. Array elements and Map values may be signed or unsigned integers,
 booleans, `Float32`, `Float64`, `UUID`, `String`, `FixedString`, `IPv4`, or
 `IPv6`; IP values are emitted as quoted address strings. `Date` and `Date32`
 array elements and map values are also supported and emitted as ISO date strings. `DateTime`
@@ -115,13 +116,15 @@ emitted as JSON `null`. Map keys (`K`) may be `String`,
 keys are emitted as JSON object strings and UUID keys use canonical lowercase
 text. Non-finite floats are rejected because JSON has no NaN or
 infinity values. Decimal array elements and map values are emitted as exact
-decimal JSON numbers with their declared scale. Nested arrays through 64
+decimal JSON numbers with their declared scale. Nested arrays through 128
 dimensions are supported when the innermost elements use a supported scalar
 type or supported tuple, including arrays used as map values. Arrays deeper than
-64 dimensions are not supported yet.
-Map values may be nested Maps or Tuples with supported fields, or arrays of
-supported tuples; tuple map fields support scalar map values. Map values that are tuples are
-rendered as JSON arrays or objects like top-level tuple values.
+128 dimensions are not supported yet. Map values may be nested Maps or Tuples
+with supported fields, or arrays of supported tuples. Tuple-field Maps support
+scalar and scalar-array values, plus tuple values whose fields are supported
+scalars or scalar arrays. Tuple-valued Map entries are rendered as JSON arrays
+or objects like top-level tuple values; nested Maps inside these tuple values
+remain unsupported.
 
 Native query options support strings, signed and unsigned integer parameters
 from 8 through 64 bits, `Bool`, `Float32`, `Float64`, UTC

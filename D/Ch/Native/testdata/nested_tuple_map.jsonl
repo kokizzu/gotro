@@ -1,0 +1,2 @@
+{"samples":[[-2,[3,4]],[5,[]]],"groups":{"east":[6,7],"empty":[]},"records":{"primary":{"label":"one","count":7,"samples":[8,9]},"secondary":{"label":"two","count":null,"samples":[]},"missing":null}}
+{"samples":[],"groups":{},"records":{}}

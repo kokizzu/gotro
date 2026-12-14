@@ -1,0 +1,113 @@
+package Ch
+
+import (
+	"encoding/json"
+	"os"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/ClickHouse/clickhouse-go/v2/lib/column"
+)
+
+const nestedTupleMapType = "Tuple(samples Array(Tuple(Int32, Array(Int32))), groups Map(String, Array(Int32)), records Map(String, Nullable(Tuple(label String, count Nullable(Int32), samples Array(Int32)))))"
+
+type nestedTupleMapGoRow struct {
+	Samples [][]any                    `json:"samples"`
+	Groups  map[string][]int32         `json:"groups"`
+	Records map[string]*map[string]any `json:"records"`
+}
+
+type clickHouseJSONMapEntry struct {
+	key   any
+	value any
+}
+
+type clickHouseJSONMap struct {
+	entries []clickHouseJSONMapEntry
+}
+
+func (m *clickHouseJSONMap) Put(key, value any) {
+	m.entries = append(m.entries, clickHouseJSONMapEntry{key: key, value: value})
+}
+
+func (m *clickHouseJSONMap) Iterator() column.MapIterator {
+	return &clickHouseJSONMapIterator{entries: m.entries}
+}
+
+type clickHouseJSONMapIterator struct {
+	entries []clickHouseJSONMapEntry
+	index   int
+}
+
+func (i *clickHouseJSONMapIterator) Next() bool {
+	if i.index >= len(i.entries) {
+		return false
+	}
+	i.index++
+	return true
+}
+
+func (i *clickHouseJSONMapIterator) Key() any   { return i.entries[i.index-1].key }
+func (i *clickHouseJSONMapIterator) Value() any { return i.entries[i.index-1].value }
+
+func TestClickHouseNestedTupleMapJSONParity(t *testing.T) {
+	fixture, err := os.ReadFile("Native/testdata/nested_tuple_map.jsonl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantLines := strings.Split(strings.TrimSpace(string(fixture)), "\n")
+	if len(wantLines) != 2 {
+		t.Fatalf("fixture has %d rows, want 2", len(wantLines))
+	}
+
+	ctx := &column.ServerContext{}
+	root, err := column.Type(nestedTupleMapType).Column("", ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := []map[string]any{
+		{
+			"samples": [][]any{{int32(-2), []int32{3, 4}}, {int32(5), []int32{}}},
+			"groups":  map[string][]int32{"east": {6, 7}, "empty": {}},
+			"records": &clickHouseJSONMap{entries: []clickHouseJSONMapEntry{
+				{key: "primary", value: map[string]any{"label": "one", "count": int32(7), "samples": []int32{8, 9}}},
+				{key: "secondary", value: map[string]any{"label": "two", "count": nil, "samples": []int32{}}},
+			}},
+		},
+		{
+			"samples": [][]any{},
+			"groups":  map[string][]int32{},
+			"records": &clickHouseJSONMap{},
+		},
+	}
+	for i, row := range rows {
+		if err := root.AppendRow(row); err != nil {
+			t.Fatalf("append row %d: %v", i, err)
+		}
+		var rowValue nestedTupleMapGoRow
+		if err := root.ScanRow(&rowValue, i); err != nil {
+			t.Fatalf("scan row %d: %v", i, err)
+		}
+		if i == 0 {
+			// Model a nullable tuple map entry returned by Decode. The driver's
+			// AppendRow path rejects nil Tuple values, but its Row shape uses a
+			// nil *map[string]any for that decoded value.
+			rowValue.Records["missing"] = nil
+		}
+		got, err := json.Marshal(rowValue)
+		if err != nil {
+			t.Fatalf("marshal row %d: %v", i, err)
+		}
+		var gotValue, wantValue any
+		if err := json.Unmarshal(got, &gotValue); err != nil {
+			t.Fatalf("decode actual row %d: %v", i, err)
+		}
+		if err := json.Unmarshal([]byte(wantLines[i]), &wantValue); err != nil {
+			t.Fatalf("decode fixture row %d: %v", i, err)
+		}
+		if !reflect.DeepEqual(gotValue, wantValue) {
+			t.Errorf("row %d JSON mismatch\n got: %s\nwant: %s", i, got, wantLines[i])
+		}
+	}
+}

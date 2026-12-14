@@ -13,6 +13,9 @@ import NativeCompression from "./Compression";
 import T from "../../../T";
 
 fn main() {
+    let nested_tuple_map_fixture = L::ReadFile("D/Ch/Native/testdata/nested_tuple_map.jsonl");
+    let nested_tuple_map_expected = S::Split(nested_tuple_map_fixture, "\n");
+    assert(nested_tuple_map_expected.len >= 2);
     var deep_array_128_type: u8[>..] = [];
     for _ in 128 { deep_array_128_type.append("Array("); }
     deep_array_128_type.append("Int32");
@@ -156,7 +159,7 @@ fn main() {
     assert(Native::ClickHouseNativeResultColumnName(result, 59) == "ipv6_by_key");
     assert(Native::ClickHouseNativeResultColumnType(result, 59) == "Map(String, IPv6)");
     assert(Native::ClickHouseNativeResultColumnName(result, 60) == "nested_array_tuple_field");
-    assert(Native::ClickHouseNativeResultColumnType(result, 60) == "Tuple(samples Array(Tuple(Int32, Array(Int32))), groups Map(String, Array(Int32)))");
+    assert(Native::ClickHouseNativeResultColumnType(result, 60) == "Tuple(samples Array(Tuple(Int32, Array(Int32))), groups Map(String, Array(Int32)), records Map(String, Nullable(Tuple(label String, count Nullable(Int32), samples Array(Int32)))))");
     assert(Native::ClickHouseNativeResultColumnName(result, 61) == "deep_array_128");
     assert(Native::ClickHouseNativeResultColumnType(result, 61) == deep_array_128_type);
 
@@ -319,8 +322,8 @@ fn main() {
     assert(second_ipv6_values_ok && second_ipv6_values == "[]");
     assert(first_ipv4_by_key_ok && first_ipv4_by_key == "{\"loopback-test\":\"127.0.0.1\"}");
     assert(first_ipv6_by_key_ok && first_ipv6_by_key == "{\"documentation\":\"2001:db8:0:0:0:0:0:2\"}");
-    assert(first_nested_array_tuple_field_ok && first_nested_array_tuple_field == "{\"samples\":[[-2,[3,4]],[5,[]]],\"groups\":{\"east\":[6,7],\"empty\":[]}}");
-    assert(second_nested_array_tuple_field_ok && second_nested_array_tuple_field == "{\"samples\":[],\"groups\":{}}");
+    assert(first_nested_array_tuple_field_ok && first_nested_array_tuple_field == nested_tuple_map_expected[0]);
+    assert(second_nested_array_tuple_field_ok && second_nested_array_tuple_field == nested_tuple_map_expected[1]);
     var deep_array_128_expected: u8[>..] = [];
     for _ in 128 { deep_array_128_expected.push('['); }
     deep_array_128_expected.append("17");
