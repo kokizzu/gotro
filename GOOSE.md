@@ -320,12 +320,16 @@ cutset by decoded UTF-8 code points rather than individual bytes.
   pure Goose SDL generation does not include a GraphQL runtime.
 - `L` ports direct call-site locations for text logging and provides explicit
   `Trace(enabled)`, per-call timing thresholds, and caller-owned CPU/RAM meters
-  that preserve one-second sampling caches without package globals. It does not
-  port Go's global logger setup, variadic any-value formatting, caller-chain and
-  stack-trace introspection, or log backend configuration. Goose parent helpers
-  can receive an explicit source location when the caller knows it. Process
-  execution lives under `L::Process`; it returns structured process status
-  instead of Go errors.
+  that preserve one-second sampling caches without package globals. `L/log`
+  adds a caller-owned logger with severity filtering, call-site locations, and
+  MessagePack-backed `X::Any` argument arrays rendered as JSON values to stderr.
+  It avoids global logger state and Go's variadic `any` formatting; callers
+  explicitly build an `X::Any` array, and the logger currently writes only to
+  stderr without Go's configurable backends, color, or timestamp formatter.
+  Goose parent helpers can receive an explicit source location when the caller
+  knows it. Runtime caller-chain and stack-trace introspection remain unavailable
+  because Goose does not expose a runtime stack walk. Process execution lives
+  under `L::Process`; it returns structured process status instead of Go errors.
 - Automatic Go reflection-driven `map[string]any`/`[]any` conversion and
   arbitrary struct serialization remain unsupported. `X::Any` supports
   explicitly constructed or parsed dynamic values without reflection.

@@ -269,3 +269,17 @@ Go's package-global `DEBUG` and prints the call-site file and line. Goose's
 in milliseconds. `PercentRAM()` samples immediately; use `PercentRAMCached` with
 a caller-owned `RamMeter` to reuse the last successful reading within the same
 wall-clock second, matching Go's cache without mutable module-global state.
+
+## Goose logger module
+
+The `L/log` Goose module provides caller-owned logging configuration. Create a
+`Logger` with a minimum `Level`, then call `ShouldLog`, `FormatRecord`, or `Log`.
+`FormatRecord` and `Log` accept a MessagePack-backed `X::Any` array so callers
+can log scalar or nested JSON-compatible values explicitly; each value is
+rendered as JSON on its own line. Records include the direct Goose call-site by
+default, and `NewLogger(level, false)` omits it. `Log` writes to stderr and
+returns false for filtered records or invalid argument arrays.
+
+This is a portable caller-owned logger, not a clone of Go's package-global
+`go-logging` setup: it does not provide configurable backends, colored output,
+timestamps, runtime function names, or variadic arbitrary-Go-value formatting.
