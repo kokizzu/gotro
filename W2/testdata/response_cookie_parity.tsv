@@ -7,3 +7,13 @@ secure-token	3600	30	/account	true	false	Strict	sid=secure-token; Max-Age=3600; 
 none-token	3600	30	/	true	true	None	sid=none-token; Max-Age=3600; Path=/; Secure; HttpOnly; SameSite=None
 session-token	-	0	/	false	false	-	sid=session-token; Path=/
 max-age-token	86400	0	/api	false	true	-	sid=max-age-token; Max-Age=86400; Path=/api; HttpOnly
+space token	-	0	/	false	false	-	sid="space token"; Path=/
+semi;colon	-	0	/	false	false	-	sid=semicolon; Path=/
+back\slash	-	0	/	false	false	-	sid=backslash; Path=/
+double"quote	-	0	/	false	false	-	sid=doublequote; Path=/
+path-space-token	-	0	/path with space/	false	false	-	sid=path-space-token; Path=/path with space/
+path-semi-token	-	0	/just;no;semicolon	false	false	-	sid=path-semi-token; Path=/justnosemicolon
+comma,value	-	0	/	false	false	-	sid="comma,value"; Path=/
+\x00~\x7f\x80	-	0	/	false	false	-	sid=~; Path=/
+path-\x00control\x7f	-	0	/	false	false	-	sid=path-control; Path=/
+plain-token	-	0	/path-\x00control\x7f	false	false	-	sid=plain-token; Path=/path-control

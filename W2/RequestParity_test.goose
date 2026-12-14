@@ -13,6 +13,22 @@ import X from "../X";
 import W2 from "../W2";
 import W2Http from "./http";
 
+fn decode_w2_cookie_fixture_escapes(value: const u8[:]) -> u8[>..] {
+    var decoded: u8[>..] = [];
+    var index = 0;
+    while index < value.len {
+        if index + 3 < value.len && value[index] == '\\' && value[index + 1] == 'x' {
+            let code = value[index + 2..index + 4];
+            if code == "00" { decoded.push(0); index += 4; continue; }
+            if code == "7f" { decoded.push(0x7f); index += 4; continue; }
+            if code == "80" { decoded.push(0x80); index += 4; continue; }
+        }
+        decoded.push(value[index]);
+        index++;
+    }
+    return decoded;
+}
+
 fn net_http_expected_values(raw: const u8[:]) -> A::StringList {
     var values = A::NewStringList();
     if raw == "-" { return values; }
@@ -140,8 +156,10 @@ fn main() {
         if line.len == 0 || line[0] == '#' { continue; }
         let fields = S::Split(line, "\t");
         assert(fields.len == 8);
+        let cookie_value = decode_w2_cookie_fixture_escapes(fields[0]);
+        let cookie_path = decode_w2_cookie_fixture_escapes(fields[3]);
         var response = W2::ResponseCommon { StatusCode: 200, .. };
-        response.SessionToken = fields[0];
+        response.SessionToken = cookie_value;
         if fields[1] != "-" { W2::SetSessionMaxAge(response, S::AsI(fields[1])); }
         var response_buf: u8[>..] = [];
         var keep_alive = true;
@@ -151,7 +169,7 @@ fn main() {
             Name:     "sid",
             Logout:   "LOGOUT",
             Days:     S::AsI(fields[2]),
-            Path:     fields[3],
+            Path:     cookie_path,
             Secure:   fields[4] == "true",
             HttpOnly: fields[5] == "true",
             SameSite: if fields[6] == "-" { "" } else { fields[6] },
@@ -160,23 +178,30 @@ fn main() {
         http::finish(reply, http::NO_TYPE, "");
         assert(status_code == 200);
         let cookie_start = find(response_buf, "Set-Cookie: ");
+        if cookie_start < 0 { print("response cookie missing for value ", fields[0], ", path ", fields[3], ": ", response_buf); }
         assert(cookie_start >= 0);
         let cookie_end = find(response_buf[cookie_start..], "\r\n");
         assert(cookie_end > 0);
         let actual_cookie = response_buf[cookie_start + 12..cookie_start + cookie_end];
         let actual_parts = S::Split(actual_cookie, "; ");
         let expected_parts = S::Split(fields[7], "; ");
+        if actual_parts.len != expected_parts.len {
+            print("response cookie mismatch for value ", fields[0], ": got ", actual_cookie, ", want ", fields[7]);
+        }
         assert(actual_parts.len == expected_parts.len);
         for expected_index in expected_parts.len {
             var found = false;
             for actual_index in actual_parts.len {
                 if actual_parts[actual_index] == expected_parts[expected_index] { found = true; }
             }
+            if !found {
+                print("response cookie mismatch for value ", fields[0], ": got ", actual_cookie, ", want ", fields[7]);
+            }
             assert(found);
         }
         response_cookie_cases++;
     }
-    assert(response_cookie_cases == 8);
+    assert(response_cookie_cases == 18);
 
     let trace_fixture = L::ReadFile("W2/testdata/trace_parity.tsv");
     assert(trace_fixture.len > 0);

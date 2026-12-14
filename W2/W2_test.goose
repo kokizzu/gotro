@@ -11,6 +11,7 @@ import M from "../M";
 import S from "../S";
 import X from "../X";
 import W2 from "../W2";
+import W2Http from "./http";
 
 fn CountOccurrences(text: const u8[:], needle: const u8[:]) -> i64 {
     var count = 0;

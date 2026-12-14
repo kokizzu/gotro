@@ -480,8 +480,12 @@ Other custom Go values still need an application serializer.
 `BeginResponse` applies status, redirect, and configurable session-cookie
 headers. Cookie lifetime uses `CookieConfig.Days` by default; call
 `SetSessionMaxAge` to apply a per-session remaining lifetime, while the logout
-sentinel always expires the cookie immediately. The handler then writes its
-body with `goose-http`'s `finish`. To mirror Fiber's `ResponseCommon.Debug`,
+sentinel always expires the cookie immediately. `W2Http::SetResponseCookie`
+matches Go's cookie value/path sanitization for these fields: it quotes spaces
+and commas in values and removes invalid bytes and semicolons before writing
+the header. Eighteen shared Go/Goose cases cover cookie attributes, lifetime,
+logout, quoting, and value/path sanitization. The handler then writes its body
+with `goose-http`'s `finish`. To mirror Fiber's `ResponseCommon.Debug`,
 call `SetDebugJson` with a caller-serialized input value, then pass the output
 object body through `ResponseJsonWithDebug`; it validates the JSON, escapes it
 like Go's encoder, and rejects non-object bodies or an existing top-level

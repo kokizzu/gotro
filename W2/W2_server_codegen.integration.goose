@@ -11,6 +11,7 @@ import M from "../M";
 import S from "../S";
 import X from "../X";
 import W2 from ".";
+import W2Http from "./http";
 
 fn main() {
     var web_path:  u8[>..] = [];

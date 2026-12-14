@@ -10,6 +10,7 @@ import M from "../M";
 import regex;
 import S from "../S";
 import X from "../X";
+import W2Http from "./http";
 
 namespace W2;
 
@@ -5020,15 +5021,16 @@ fn BeginResponse(out: http::Reply, response: const ResponseCommon&, cookie: Cook
             else if cookie.Days > 0 { cookie.Days * 86400 }
             else { -1 };
         let value = if clear_cookie { "" } else { response.SessionToken };
-        http::set_cookie(out, http::Cookie {
-            name:      cookie.Name,
-            value:     value,
-            max_age:   max_age,
-            path:      cookie.Path,
-            secure:    cookie.Secure,
-            http_only: cookie.HttpOnly,
-            same_site: cookie.SameSite,
-        });
+        W2Http::SetResponseCookie(
+            out,
+            cookie.Name,
+            value,
+            max_age,
+            cookie.Path,
+            cookie.Secure,
+            cookie.HttpOnly,
+            cookie.SameSite,
+        );
     }
     if response.Redirect.len > 0 { http::field(out, "Location", response.Redirect); }
     if response.RequestId.len > 0 { http::field(out, "X-Request-ID", response.RequestId); }

@@ -536,7 +536,11 @@ func TestW2SharedResponseParity(t *testing.T) {
 func TestW2SharedResponseCookieParity(t *testing.T) {
 	for line, fields := range readDelimitedParityRows(t, "response_cookie_parity.tsv", 8, "\t") {
 		t.Run(strconv.Itoa(line+1), func(t *testing.T) {
-			cookie := &http.Cookie{Name: "sid", Value: fields[0], Path: fields[3]}
+			cookie := &http.Cookie{
+				Name:  "sid",
+				Value: decodeCookieFixtureEscapes(fields[0]),
+				Path:  decodeCookieFixtureEscapes(fields[3]),
+			}
 			var err error
 			cookie.Secure, err = strconv.ParseBool(fields[4])
 			if err != nil {
@@ -624,4 +628,8 @@ func canonicalCookie(value string) string {
 	parts := strings.Split(value, "; ")
 	sort.Strings(parts)
 	return strings.Join(parts, "; ")
+}
+
+func decodeCookieFixtureEscapes(value string) string {
+	return strings.NewReplacer(`\x00`, "\x00", `\x7f`, "\x7f", `\x80`, "\x80").Replace(value)
 }

@@ -32,6 +32,74 @@ fn RequestCookieValue(req: const http::Request&, name: const u8[:]) -> u8[>..], 
     return str(A::StringListAt(values, 0)), true;
 }
 
+// SetResponseCookie matches net/http.Cookie's value and path sanitization for
+// W2's response-cookie fields. goose-http only accepts strict cookie-octets,
+// while net/http preserves spaces and commas by quoting the value.
+fn SetResponseCookie(
+    out:       http::Reply,
+    name:      const u8[:],
+    value:     const u8[:],
+    max_age:   i64,
+    path:      const u8[:],
+    secure:    bool,
+    http_only: bool,
+    same_site: const u8[:],
+) -> bool {
+    if !w2_cookie_name_is_token(name) { return false; }
+    if same_site != "" && same_site != "Strict" && same_site != "Lax" && same_site != "None" { return false; }
+
+    var header_value: u8[>..] = [];
+    header_value.append(name);
+    header_value.push('=');
+    let quoted = find(value, " ") >= 0 || find(value, ",") >= 0;
+    if quoted { header_value.push('"'); }
+    for byte in value {
+        if w2_cookie_value_byte(byte) { header_value.push(byte); }
+    }
+    if quoted { header_value.push('"'); }
+
+    // W2 uses -1 for an unspecified lifetime and zero for immediate expiry.
+    if max_age != -1 {
+        header_value.append("; Max-Age=");
+        format(header_value, max(max_age, 0));
+    }
+    if path.len > 0 {
+        header_value.append("; Path=");
+        for byte in path {
+            if byte >= ' ' && byte < 0x7f && byte != ';' { header_value.push(byte); }
+        }
+    }
+    if secure { header_value.append("; Secure"); }
+    if http_only { header_value.append("; HttpOnly"); }
+    if same_site.len > 0 {
+        header_value.append("; SameSite=");
+        header_value.append(same_site);
+    }
+
+    // The name and serialized attributes are fixed/token-checked and value/path
+    // bytes are sanitized above, so this contains no response-splitting bytes.
+    out.buf.append("Set-Cookie: ");
+    out.buf.append(header_value);
+    out.buf.append("\r\n");
+    return true;
+}
+
+fn w2_cookie_name_is_token(name: const u8[:]) -> bool {
+    if name.len == 0 { return false; }
+    for byte in name {
+        let alphanumeric = byte >= '0' && byte <= '9' || byte >= 'A' && byte <= 'Z' || byte >= 'a' && byte <= 'z';
+        let punctuation = byte == '!' || byte == '#' || byte == '$' || byte == '%' || byte == '&' || byte == 39 ||
+            byte == '*' || byte == '+' || byte == '-' || byte == '.' || byte == '^' || byte == '_' || byte == '`' ||
+            byte == '|' || byte == '~';
+        if !alphanumeric && !punctuation { return false; }
+    }
+    return true;
+}
+
+fn w2_cookie_value_byte(byte: u8) -> bool {
+    return byte >= ' ' && byte < 0x7f && byte != '"' && byte != ';' && byte != '\\';
+}
+
 // RequestBasicAuth returns decoded Basic credentials, or empty strings and
 // false when the request does not contain a valid Basic authorization field.
 fn RequestBasicAuth(req: const http::Request&) -> u8[>..], u8[>..], bool {

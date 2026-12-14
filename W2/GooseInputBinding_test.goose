@@ -10,6 +10,7 @@ import L from "../L";
 import M from "../M";
 import S from "../S";
 import W2 from "../W2";
+import W2Http from "./http";
 import X from "../X";
 
 struct EchoGooseModel_rqAuth_Location {
