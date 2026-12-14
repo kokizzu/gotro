@@ -784,8 +784,8 @@ func TestW2SharedNetHTTPResponseCookiesParity(t *testing.T) {
 func TestW2SharedNetHTTPRequestWriteHeadParity(t *testing.T) {
 	cases := readDelimitedParityRows(t, "net_http_request_write_head.tsv", 6, "|")
 	fieldRows := readDelimitedParityRows(t, "net_http_request_write_fields.tsv", 3, "|")
-	if len(cases) != 13 {
-		t.Fatalf("shared Request.Write head cases = %d, want 13", len(cases))
+	if len(cases) != 15 {
+		t.Fatalf("shared Request.Write head cases = %d, want 15", len(cases))
 	}
 	for line, fields := range cases {
 		t.Run(fields[0], func(t *testing.T) {
@@ -833,11 +833,11 @@ func TestW2SharedNetHTTPRequestWriteHeadParity(t *testing.T) {
 				if fields[0] != "ipv6-zone-from-url" && fields[0] != "ipv6-zone-from-host" &&
 					fields[0] != "opaque-path" && fields[0] != "opaque-absolute" &&
 					fields[0] != "connect-default" && fields[0] != "connect-opaque" {
-					request.Host = fields[3]
+					request.Host = decodeResponseHeaderFixtureEscapes(fields[3])
 				}
 			}
 			if fields[4] != "-" {
-				request.Header.Set("User-Agent", fields[4])
+				request.Header.Set("User-Agent", decodeResponseHeaderFixtureEscapes(fields[4]))
 			}
 			for _, row := range fieldRows {
 				if row[0] != fields[0] {
@@ -944,9 +944,9 @@ func TestW2SharedNetHTTPRequestWriteBodyParity(t *testing.T) {
 }
 
 func TestW2SharedNetHTTPRequestWriteProxyParity(t *testing.T) {
-	cases := readDelimitedParityRows(t, "net_http_request_write_proxy.tsv", 10, "|")
-	if len(cases) != 9 {
-		t.Fatalf("shared Request.WriteProxy cases = %d, want 9", len(cases))
+	cases := readDelimitedParityRows(t, "net_http_request_write_proxy.tsv", 11, "|")
+	if len(cases) != 10 {
+		t.Fatalf("shared Request.WriteProxy cases = %d, want 10", len(cases))
 	}
 	for _, fields := range cases {
 		t.Run(fields[0], func(t *testing.T) {
@@ -962,7 +962,7 @@ func TestW2SharedNetHTTPRequestWriteProxyParity(t *testing.T) {
 				request.URL.RawPath = ""
 			}
 			if fields[3] != "-" {
-				request.Host = fields[3]
+				request.Host = decodeResponseHeaderFixtureEscapes(fields[3])
 			}
 			if fields[4] != "-" {
 				body := []byte(fields[4])
@@ -978,7 +978,17 @@ func TestW2SharedNetHTTPRequestWriteProxyParity(t *testing.T) {
 			}
 
 			var wire bytes.Buffer
-			if err := request.WriteProxy(&wire); err != nil {
+			err = request.WriteProxy(&wire)
+			if fields[9] == "invalid-host" {
+				if err == nil || !strings.Contains(err.Error(), "invalid Host header") {
+					t.Fatalf("Request.WriteProxy error = %v, want invalid Host header", err)
+				}
+				if wire.Len() != 0 {
+					t.Fatalf("Request.WriteProxy wrote %q before rejecting invalid Host", wire.String())
+				}
+				return
+			}
+			if err != nil {
 				t.Fatalf("Request.WriteProxy: %v", err)
 			}
 			headEnd := bytes.Index(wire.Bytes(), []byte("\r\n\r\n"))
@@ -988,8 +998,8 @@ func TestW2SharedNetHTTPRequestWriteProxyParity(t *testing.T) {
 			head := string(wire.Bytes()[:headEnd])
 			body := wire.Bytes()[headEnd+4:]
 			requestLine := strings.SplitN(head, "\r\n", 2)[0]
-			if requestLine != fields[9] {
-				t.Fatalf("Request.WriteProxy line = %q, want %q", requestLine, fields[9])
+			if requestLine != fields[10] {
+				t.Fatalf("Request.WriteProxy line = %q, want %q", requestLine, fields[10])
 			}
 			frame := "none"
 			for _, line := range strings.Split(head, "\r\n") {

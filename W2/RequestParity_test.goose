@@ -867,8 +867,8 @@ fn main() {
         let fields = S::Split(line, "|");
         assert(fields.len == 6);
         let request_method: const u8[:] = if fields[1] == "-" { "" } else { fields[1] };
-        let request_host:   const u8[:] = if fields[3] == "-" { "" } else { fields[3] };
-        let user_agent:     const u8[:] = if fields[4] == "-" { "" } else { fields[4] };
+        let request_host:   u8[>..]     = if fields[3] == "-" { [] } else { S::Replace(S::Replace(fields[3], "\\r", "\r"), "\\n", "\n") };
+        let user_agent:     u8[>..]     = if fields[4] == "-" { [] } else { S::Replace(S::Replace(fields[4], "\\r", "\r"), "\\n", "\n") };
         var header_texts = A::NewStringList();
         var name_indices:  i64[>..]  = [];
         var value_indices: i64[>..]  = [];
@@ -904,7 +904,7 @@ fn main() {
         assert(request_buf == expected);
         request_write_cases++;
     }
-    assert(request_write_cases == 13);
+    assert(request_write_cases == 15);
 
     let request_body_fixture = L::ReadFile("W2/testdata/net_http_request_write_body.tsv");
     assert(request_body_fixture.len > 0);
@@ -998,21 +998,27 @@ fn main() {
         let line = request_proxy_lines[line_index];
         if line.len == 0 || line[0] == '#' { continue; }
         let fields = S::Split(line, "|");
-        assert(fields.len == 10);
+        assert(fields.len == 11);
         let url, url_ok = http::parse_url(fields[2]);
         assert(url_ok);
-        let host:          const u8[:] = if fields[3] == "-" { url.authority } else { fields[3] };
+        var host: u8[>..] = if fields[3] == "-" { str(url.authority) } else { S::Replace(S::Replace(fields[3], "\\r", "\r"), "\\n", "\n") };
         let expected_body: const u8[:] = if fields[4] == "-" || fields[4] == "@empty" { "" } else { fields[4] };
         let proxy_scheme:  const u8[:] = if fields[7] == "none" { "" } else if url.secure { "https" } else { "http" };
         var proxy_fields: W2Http::HeaderField[>..] = [];
         var proxy_wire:   u8[>..]                  = [];
-        W2Http::WriteProxyRequest(
+        let proxy_ok = W2Http::WriteProxyRequest(
             proxy_wire, fields[1], proxy_scheme, url.target,
             host, "Go-http-client/1.1", proxy_fields, expected_body, fields[5] == "chunked", fields[8] == "true",
         );
+        if fields[9] == "invalid-host" {
+            assert(!proxy_ok && proxy_wire.len == 0);
+            request_proxy_cases++;
+            continue;
+        }
+        assert(proxy_ok);
         let request_line_end = find(proxy_wire, "\r\n");
         assert(request_line_end >= 0);
-        assert(proxy_wire[..request_line_end] == fields[9]);
+        assert(proxy_wire[..request_line_end] == fields[10]);
         let proxy_head_end = find(proxy_wire, "\r\n\r\n");
         assert(proxy_head_end >= 0);
         let proxy_head = proxy_wire[..proxy_head_end + 2];
@@ -1037,7 +1043,7 @@ fn main() {
         }
         request_proxy_cases++;
     }
-    assert(request_proxy_cases == 9);
+    assert(request_proxy_cases == 10);
 
     let multipart_file_fixture = L::ReadFile("W2/testdata/net_http_multipart_file_parity.tsv");
     assert(multipart_file_fixture.len > 0);

@@ -341,8 +341,9 @@ fn WriteResponseHeaderSubset(
 }
 
 // WriteRequestHead serializes a prepared HTTP/1.1 request head. The caller
-// supplies Request.RequestURI and Request.Host; body framing and proxy mode
-// remain the responsibility of the client transport.
+// supplies Request.RequestURI, Request.Host, and its IDNA-normalized host;
+// invalid Host bytes are written as an empty field and IPv6 zones are removed.
+// Body framing and proxy mode remain the responsibility of the client transport.
 fn WriteRequestHead(
     out:        u8[>..]&,
     method:     const u8[:],
@@ -391,7 +392,8 @@ fn WriteRequest(
 // CONNECT; a scheme-less CONNECT uses authority form only when the URL path is
 // empty. The caller supplies an already-derived request target, host, and
 // authority-form decision; URL parsing, opaque URLs, proxy connections, and
-// transport errors are outside this helper.
+// transport errors are outside this helper. It returns false for an invalid
+// Host value, matching Request.WriteProxy's error-before-write behavior.
 fn WriteProxyRequest(
     out:            u8[>..]&,
     method:         const u8[:],
@@ -403,11 +405,14 @@ fn WriteProxyRequest(
     body:           const u8[:],
     chunked:        bool,
     authority_form: bool,
-) {
-    let proxy_target: u8[>..] = if scheme.len > 0 { str(scheme, "://", host, target) }
-        else if method == "CONNECT" && authority_form { str(host) }
+) -> bool {
+    if !w2_valid_request_host(host) { return false; }
+    let request_host = w2_clean_request_host(host);
+    let proxy_target: u8[>..] = if scheme.len > 0 { str(scheme, "://", request_host, target) }
+        else if method == "CONNECT" && authority_form { str(request_host) }
         else { str(target) };
-    WriteRequest(out, method, proxy_target, host, user_agent, fields, body, chunked);
+    WriteRequest(out, method, proxy_target, request_host, user_agent, fields, body, chunked);
+    return true;
 }
 
 fn w2_write_request_head(
@@ -421,11 +426,12 @@ fn w2_write_request_head(
     write_content_length: bool,
     chunked:              bool,
 ) {
+    let request_host = w2_clean_request_host(host);
     out.append(if method.len == 0 { "GET" } else { method });
     out.push(' ');
     out.append(target);
     out.append(" HTTP/1.1\r\nHost: ");
-    out.append(host);
+    out.append(request_host);
     out.append("\r\nUser-Agent: ");
     w2_append_sanitized_header_value(out, if user_agent.len == 0 { "Go-http-client/1.1" } else { user_agent });
     out.append("\r\n");
@@ -444,6 +450,42 @@ fn w2_write_request_head(
     A::StringListPush(exclude, "Trailer");
     w2_write_header_subset(out, fields, exclude);
     out.append("\r\n");
+}
+
+// ValidHostHeader matches net/http's conservative byte allow-list. Invalid
+// direct-request hosts become an empty Host field; proxy callers return false.
+fn w2_valid_request_host(host: const u8[:]) -> bool {
+    for byte in host {
+        if (byte >= '0' && byte <= '9') || (byte >= 'a' && byte <= 'z') || (byte >= 'A' && byte <= 'Z') {
+            continue;
+        }
+        if byte == '!' || byte == '$' || byte == '%' || byte == '&' || byte == '(' || byte == ')' ||
+            byte == '*' || byte == '+' || byte == ',' || byte == '-' || byte == '.' || byte == ':' ||
+            byte == ';' || byte == '=' || byte == '[' || byte == 39 || byte == ']' || byte == '_' || byte == '~' {
+            continue;
+        }
+        return false;
+    }
+    return true;
+}
+
+// Go removes RFC 6874 zone identifiers from bracketed IPv6 hosts before
+// writing Host and proxy absolute-form targets. IDNA conversion stays with
+// the caller that prepares host values.
+fn w2_clean_request_host(host: const u8[:]) -> u8[>..] {
+    if !w2_valid_request_host(host) { return []; }
+    if host.len == 0 || host[0] != '[' { return str(host); }
+    var closing_bracket = -1;
+    for index in host.len {
+        if host[index] == ']' { closing_bracket = index; }
+    }
+    if closing_bracket < 0 { return str(host); }
+    var zone = -1;
+    for index in closing_bracket {
+        if host[index] == '%' { zone = index; }
+    }
+    if zone < 0 { return str(host); }
+    return str(host[..zone], host[closing_bracket..]);
 }
 
 fn w2_append_chunk_size(out: u8[>..]&, size: i64) {

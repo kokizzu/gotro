@@ -8,7 +8,9 @@ opaque-absolute|GET|http://y.google.com/%2F/%2F/|x.google.com|-|GET http://y.goo
 custom-case-key|GET|/|www.google.com|-|GET / HTTP/1.1\r\nHost: www.google.com\r\nUser-Agent: Go-http-client/1.1\r\nALL-CAPS: x\r\n\r\n
 connect-default|CONNECT|proxy.com|proxy.com|-|CONNECT proxy.com HTTP/1.1\r\nHost: proxy.com\r\nUser-Agent: Go-http-client/1.1\r\n\r\n
 connect-opaque|CONNECT|backend:443|proxy.com|-|CONNECT backend:443 HTTP/1.1\r\nHost: proxy.com\r\nUser-Agent: Go-http-client/1.1\r\n\r\n
-ipv6-zone-from-url|GET|/|[fe80::1]|-|GET / HTTP/1.1\r\nHost: [fe80::1]\r\nUser-Agent: Go-http-client/1.1\r\n\r\n
-ipv6-zone-from-host|GET|/|[fe80::1]:8080|-|GET / HTTP/1.1\r\nHost: [fe80::1]:8080\r\nUser-Agent: Go-http-client/1.1\r\n\r\n
+ipv6-zone-from-url|GET|/|[fe80::1%en0]|-|GET / HTTP/1.1\r\nHost: [fe80::1]\r\nUser-Agent: Go-http-client/1.1\r\n\r\n
+ipv6-zone-from-host|GET|/|[fe80::1%en0]:8080|-|GET / HTTP/1.1\r\nHost: [fe80::1]:8080\r\nUser-Agent: Go-http-client/1.1\r\n\r\n
 nil-header-values|GET|/foo|-|-|GET /foo HTTP/1.1\r\nHost: \r\nUser-Agent: Go-http-client/1.1\r\nX-Foo: X-Bar\r\n\r\n
 empty-header-list|GET|/foo|-|-|GET /foo HTTP/1.1\r\nHost: \r\nUser-Agent: Go-http-client/1.1\r\nX-Foo: X-Bar\r\n\r\n
+bad-host-header|GET|/after|foo.com\nnewline|-|GET /after HTTP/1.1\r\nHost: \r\nUser-Agent: Go-http-client/1.1\r\n\r\n
+bad-user-agent|GET|/after|foo|evil\r\nX-Evil: evil|GET /after HTTP/1.1\r\nHost: foo\r\nUser-Agent: evil  X-Evil: evil\r\n\r\n

@@ -307,8 +307,10 @@ a missing item from a present empty value. These helpers take the complete body
 already read by the server adapter; existing `RequestInput*` and
 `RequestField*` precedence is unchanged.
 `WriteRequestHead` serializes a prepared HTTP/1.1 request head with Go's
-default method and User-Agent behavior and sorted, sanitized headers; callers
-provide the already-derived RequestURI and Host. For a complete request,
+default method and User-Agent behavior and sorted, sanitized headers. It
+replaces CR/LF in User-Agent, empties invalid direct-request Host values, and
+removes IPv6 zone identifiers; callers provide the already-derived RequestURI
+and IDNA-normalized Host. For a complete request,
 `WriteRequest` writes a buffered body with a derived Content-Length or an
 optional single-chunk HTTP/1.1 body, and ignores caller-supplied managed framing
 fields. It emits zero length for empty POST/PUT/PATCH requests and a terminal
@@ -316,9 +318,11 @@ zero chunk for an empty chunked request. The shared body tests compare these
 W2/http bytes with Go's `Request.Write`, including UTF-8 byte counts and
 chunked bodies. `WriteProxyRequest` builds absolute-form targets from prepared
 scheme/host/request-target parts, including CONNECT when a scheme is present;
-a scheme-less CONNECT uses authority form only for an empty URL path. Nine
-shared cases compare this with Go's `Request.WriteProxy`. It does not parse
-URLs or open a proxy connection.
+a scheme-less CONNECT uses authority form only for an empty URL path. It returns
+false without writing when Host contains invalid bytes, matching Go's
+error-before-write behavior. Ten shared cases compare this with Go's
+`Request.WriteProxy`. It does not parse URLs, perform IDNA conversion, or open
+a proxy connection.
 The pinned `goose-http` client has a separate fixed-length buffered writer; it
 rejects caller-supplied Content-Length/Transfer-Encoding
 and cannot emit chunked request bodies. Streaming bodies, trailers,
@@ -330,12 +334,12 @@ request/query/form cases, 10 parsed request-field cases (`Method`,
 `RequestURI`, `Host`, `UserAgent`, and `Referer`), 9 raw-header cases covering
 `Header.Get` and `Header.Values`, 14 inbound cookie cases, 15 inbound Basic
 authorization cases, 4 `SetBasicAuth` cases, eight rows covering Go's four
-`AddCookie` cases, 12 `Cookie.Valid` cases, 13 `Request.Write` head cases and
-12 request-body framing cases, and nine proxy-form request cases,
+`AddCookie` cases, 12 `Cookie.Valid` cases, 15 `Request.Write` head cases,
+12 request-body framing cases, and 10 proxy-form request cases,
 10 `ParseCookie` cases, 36 `ParseSetCookie` cases, four `Response.Cookies`
 header collections, 17 response-read cases, 12 `Response.Location` cases, 16
 `ParseTime` cases, 43 raw request-parser cases, and 10 multipart file cases
-(303 shared fixture rows total, plus 3000/3001-cookie limit boundary checks).
+(306 shared fixture rows total, plus 3000/3001-cookie limit boundary checks).
 The multipart fixtures compare Goose's
 `RequestMultipartFile` with Go's `Request.FormFile`, including repeated file
 fields, file order, empty and missing filenames, malformed multipart tails,
