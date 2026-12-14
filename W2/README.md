@@ -292,7 +292,9 @@ and generator helpers. Import the module as
 matching header value in wire order, `RequestCookieValues` preserves all
 matching request-cookie values, and `RequestQueryValues` returns every matching
 query value in order after percent-decoding; each returns owned `A::StringList`
-values. `RequestCookieValue` returns the first matching cookie.
+values. `RequestHeaderHasToken` checks the first matching header value with
+net/http's case-insensitive comma/space/tab token boundaries.
+`RequestCookieValue` returns the first matching cookie.
 `RequestBasicAuth` returns decoded username/password pairs for valid Basic
 authorization fields. `BasicAuthHeaderValue` creates the value used by
 `Request.SetBasicAuth`; `AddCookieHeaderValue` adds one sanitized cookie to an
@@ -332,14 +334,15 @@ The shared tests adapt applicable cases from Go's `net/http/request_test.go`,
 `net/http/readrequest_test.go`, and `net/http/cookie_test.go`: 49
 request/query/form cases, 10 parsed request-field cases (`Method`,
 `RequestURI`, `Host`, `UserAgent`, and `Referer`), 9 raw-header cases covering
-`Header.Get` and `Header.Values`, 14 inbound cookie cases, 15 inbound Basic
+`Header.Get` and `Header.Values`, 32 token cases adapted from
+`net/http/header_test.go`, 14 inbound cookie cases, 15 inbound Basic
 authorization cases, 4 `SetBasicAuth` cases, eight rows covering Go's four
 `AddCookie` cases, 12 `Cookie.Valid` cases, 15 `Request.Write` head cases,
 12 request-body framing cases, and 10 proxy-form request cases,
 10 `ParseCookie` cases, 36 `ParseSetCookie` cases, four `Response.Cookies`
 header collections, 17 response-read cases, 12 `Response.Location` cases, 16
 `ParseTime` cases, 43 raw request-parser cases, and 10 multipart file cases
-(306 shared fixture rows total, plus 3000/3001-cookie limit boundary checks).
+(338 shared fixture rows total, plus 3000/3001-cookie limit boundary checks).
 The multipart fixtures compare Goose's
 `RequestMultipartFile` with Go's `Request.FormFile`, including repeated file
 fields, file order, empty and missing filenames, malformed multipart tails,

@@ -328,6 +328,74 @@ func TestW2SharedNetHTTPHeaderParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPHeaderTokenParity(t *testing.T) {
+	cases := readDelimitedParityRows(t, "net_http_header_has_token.tsv", 4, "|")
+	if len(cases) != 32 {
+		t.Fatalf("shared Header.hasToken cases = %d, want 32", len(cases))
+	}
+	for _, fields := range cases {
+		t.Run(fields[0], func(t *testing.T) {
+			header := make(http.Header)
+			for _, value := range strings.Split(fields[1], "~") {
+				if value == "@empty" {
+					value = ""
+				} else {
+					value = decodeResponseHeaderFixtureEscapes(value)
+				}
+				header.Add("Connection", value)
+			}
+			token := fields[2]
+			if token == "@empty" {
+				token = ""
+			}
+			got := netHTTPHasToken(header.Get("Connection"), token)
+			want := fields[3] == "true"
+			if got != want {
+				t.Fatalf("net/http hasToken(%q, %q) = %t, want %t", header.Get("Connection"), fields[2], got, want)
+			}
+		})
+	}
+}
+
+// netHTTPHasToken is the unexported net/http.hasToken contract tested against
+// the standard-library hasTokenTests table in W2/testdata/net_http_header_has_token.tsv.
+func netHTTPHasToken(value, token string) bool {
+	if token == "" || len(token) > len(value) {
+		return false
+	}
+	for start := 0; start+len(token) <= len(value); start++ {
+		if start > 0 && !netHTTPHeaderTokenBoundary(value[start-1]) {
+			continue
+		}
+		end := start + len(token)
+		if end < len(value) && !netHTTPHeaderTokenBoundary(value[end]) {
+			continue
+		}
+		equal := true
+		for offset := 0; offset < len(token); offset++ {
+			if netHTTPASCIILower(value[start+offset]) != netHTTPASCIILower(token[offset]) {
+				equal = false
+				break
+			}
+		}
+		if equal {
+			return true
+		}
+	}
+	return false
+}
+
+func netHTTPHeaderTokenBoundary(value byte) bool {
+	return value == ' ' || value == ',' || value == '\t'
+}
+
+func netHTTPASCIILower(value byte) byte {
+	if value >= 'A' && value <= 'Z' {
+		return value + ('a' - 'A')
+	}
+	return value
+}
+
 func TestW2SharedNetHTTPHeaderWriteSubsetParity(t *testing.T) {
 	cases := readDelimitedParityRows(t, "net_http_header_write_parity.tsv", 3, "|")
 	fieldRows := readDelimitedParityRows(t, "net_http_header_write_fields.tsv", 3, "|")

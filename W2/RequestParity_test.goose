@@ -509,6 +509,34 @@ fn main() {
     }
     assert(header_cases == 9);
 
+    let header_token_fixture = L::ReadFile("W2/testdata/net_http_header_has_token.tsv");
+    assert(header_token_fixture.len > 0);
+    let header_token_lines = S::Split(header_token_fixture, "\n");
+    var header_token_cases = 0;
+    for line_index in header_token_lines.len {
+        let line = header_token_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 4);
+        var request_text: u8[>..] = "GET / HTTP/1.1\r\nHost: example.test\r\n";
+        let header_values = S::Split(fields[1], "~");
+        for value_index in header_values.len {
+            let encoded_value = header_values[value_index];
+            let value: u8[>..] = if encoded_value == "@empty" { "" } else { S::Replace(encoded_value, "\\t", "\t") };
+            request_text.append("Connection: ");
+            request_text.append(value);
+            request_text.append("\r\n");
+        }
+        request_text.append("\r\n");
+        let req, status = http::parse(request_text);
+        assert(status == 200);
+        let token = if fields[2] == "@empty" { "" } else { fields[2] };
+        let got = W2Http::RequestHeaderHasToken(req, "Connection", token);
+        assert(got == (fields[3] == "true"));
+        header_token_cases++;
+    }
+    assert(header_token_cases == 32);
+
     let parse_fixture = L::ReadFile("W2/testdata/net_http_parse_parity.txt");
     assert(parse_fixture.len > 0);
     let parse_lines = S::Split(parse_fixture, "\n");

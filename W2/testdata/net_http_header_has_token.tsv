@@ -1,0 +1,33 @@
+#case|Connection values (~ separates repeated fields, @empty is an empty value, \t is tab)|token|want
+empty-both|@empty|@empty|false
+empty-header|@empty|foo|false
+exact|foo|foo|true
+trailing-space|foo |foo|true
+leading-space| foo|foo|true
+both-space| foo |foo|true
+comma-no-space|foo,bar|foo|true
+comma-suffix|bar,foo|foo|true
+comma-prefix-space|bar, foo|foo|true
+comma-multiple|bar,foo, baz|foo|true
+comma-middle-space|bar, foo,baz|foo|true
+comma-multiple-repeat|bar,foo, baz|foo|true
+comma-spaced|bar, foo, baz|foo|true
+uppercase|FOO|foo|true
+uppercase-trailing-space|FOO |foo|true
+uppercase-leading-space| FOO|foo|true
+uppercase-both-space| FOO |foo|true
+uppercase-comma-no-space|FOO,BAR|foo|true
+uppercase-comma-suffix|BAR,FOO|foo|true
+uppercase-comma-space|BAR, FOO|foo|true
+uppercase-comma-multiple|BAR,FOO, baz|foo|true
+uppercase-comma-mixed|BAR, FOO,BAZ|foo|true
+uppercase-comma-spaced|BAR, FOO, BAZ|foo|true
+uppercase-comma-middle|BAR,FOO, BAZ|foo|true
+long-prefix|foobar|foo|false
+long-suffix|barfoo |foo|false
+empty-token|foo|@empty|false
+tab-edges|\tFOO\t|foo|true
+tab-middle|bar\tfoo|foo|true
+semicolon-boundary|foo;bar|foo|false
+repeated-first-misses|x~foo|foo|false
+repeated-first-matches|bar, FOO~x|foo|true

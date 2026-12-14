@@ -26,6 +26,45 @@ fn RequestHeaderValues(req: const http::Request&, name: const u8[:]) -> A::Strin
     return values;
 }
 
+// RequestHeaderHasToken checks the first value returned by net/http.Header.Get
+// for a case-insensitive token bounded by comma, space, or tab.
+fn RequestHeaderHasToken(req: const http::Request&, name: const u8[:], token: const u8[:]) -> bool {
+    let values = RequestHeaderValues(req, name);
+    if A::StringListLen(values) == 0 { return false; }
+    return w2_http_header_has_token(A::StringListAt(values, 0), token);
+}
+
+fn w2_http_header_has_token(value: const u8[:], token: const u8[:]) -> bool {
+    if token.len == 0 || token.len > value.len { return false; }
+    var start = 0;
+    while start + token.len <= value.len {
+        let end = start + token.len;
+        let start_boundary = start == 0 || w2_http_header_token_boundary(value[start - 1]);
+        let end_boundary = end == value.len || w2_http_header_token_boundary(value[end]);
+        if start_boundary && end_boundary {
+            var equal = true;
+            for offset in token.len {
+                if w2_http_ascii_lower(value[start + offset]) != w2_http_ascii_lower(token[offset]) {
+                    equal = false;
+                    break;
+                }
+            }
+            if equal { return true; }
+        }
+        start++;
+    }
+    return false;
+}
+
+fn w2_http_header_token_boundary(byte: u8) -> bool {
+    return byte == ' ' || byte == ',' || byte == '\t';
+}
+
+fn w2_http_ascii_lower(byte: u8) -> u8 {
+    if byte >= 'A' && byte <= 'Z' { return byte + 32; }
+    return byte;
+}
+
 // RequestCookieValues returns every matching request-cookie value in header
 // order. Cookie names are case-sensitive, and the returned strings are owned.
 fn RequestCookieValues(req: const http::Request&, name: const u8[:]) -> A::StringList {
