@@ -107,7 +107,8 @@ const ClickHouseNativeDateTime64TypeNames: const u8[:][10] = [
 ];
 const ClickHouseNativeMaxResultCells:                u64                                 = 10000000;
 const ClickHouseNativeMaxResultText:                 u64                                 = 67108864;
-const ClickHouseNativeMaxArrayDepth:                 i64                                 = 64;
+const ClickHouseNativeMaxArrayDepth:                 i64                                 = 128;
+const ClickHouseNativeMaxTypeDepth:                  i64                                 = 64;
 const ClickHouseNativeSettingFlagImportant:          u64                                 = 1;
 const ClickHouseNativeSettingFlagCustom:             u64                                 = 2;
 const ClickHouseNativeParameterKindString:           u8                                  = 0;
@@ -1627,23 +1628,21 @@ fn clickhouse_native_tuple_identifier(value: const u8[:]) -> bool {
 }
 
 recursive fn clickhouse_native_nested_json_type_supported(column_type: const u8[:], depth: i64) -> bool {
-    if depth > ClickHouseNativeMaxArrayDepth { return false; }
+    if depth > ClickHouseNativeMaxTypeDepth { return false; }
     let nullable_inner = clickhouse_native_type_parameters(column_type, "Nullable");
     let effective_type = if nullable_inner.len > 0 { nullable_inner } else { column_type };
     let _, _, array_supported = clickhouse_native_array_json_type(effective_type);
     if clickhouse_native_array_json_scalar_type(effective_type) || array_supported { return true; }
-    let array_tuple_type, array_tuple_depth, array_tuple_supported = clickhouse_native_array_tuple_json_type(effective_type);
+    let array_tuple_type, _, array_tuple_supported = clickhouse_native_array_tuple_json_type(effective_type);
     var tuple_parameters: const u8[:] = clickhouse_native_type_parameters(effective_type, "Tuple");
-    var tuple_depth = depth;
+    let tuple_depth = depth;
     if tuple_parameters.len == 0 && array_tuple_supported {
-        tuple_depth += array_tuple_depth;
-        if tuple_depth >= ClickHouseNativeMaxArrayDepth { return false; }
         let nullable_tuple = clickhouse_native_type_parameters(array_tuple_type, "Nullable");
         let effective_tuple = if nullable_tuple.len > 0 { nullable_tuple } else { array_tuple_type };
         tuple_parameters = clickhouse_native_type_parameters(effective_tuple, "Tuple");
     }
     if tuple_parameters.len > 0 {
-        if tuple_depth >= ClickHouseNativeMaxArrayDepth { return false; }
+        if tuple_depth >= ClickHouseNativeMaxTypeDepth { return false; }
         var start:       i64  = 0;
         var nesting:     i64  = 0;
         var cursor:      i64  = 0;
@@ -1964,7 +1963,7 @@ fn clickhouse_native_map_json_layout(column_type: const u8[:]) -> i64, i64, i64,
 
 recursive fn clickhouse_native_map_json_nested_supported(column_type: const u8[:], depth: i64) -> bool {
     let key_start, key_end, value_start, value_end = clickhouse_native_map_json_layout(column_type);
-    if key_start < 0 || depth >= ClickHouseNativeMaxArrayDepth { return false; }
+    if key_start < 0 || depth >= ClickHouseNativeMaxTypeDepth { return false; }
     if !clickhouse_native_map_json_key_supported(column_type[key_start..key_end]) { return false; }
     if clickhouse_native_map_json_value_supported(column_type[value_start..value_end]) { return true; }
     return clickhouse_native_map_json_nested_supported(column_type[value_start..value_end], depth + 1);
@@ -4991,7 +4990,7 @@ recursive fn clickhouse_native_read_nested_tuple_json_column(
     client:      ClickHouseNativeClient&, result: ClickHouseNativeResult&, rows: u64,
     column_type: const u8[:], outer_null_base: i64, outer_null_count: i64, depth: i64,
 ) -> i64, bool {
-    if depth >= ClickHouseNativeMaxArrayDepth || (outer_null_count > 0 && outer_null_count != rows as! i64) {
+    if depth >= ClickHouseNativeMaxTypeDepth || (outer_null_count > 0 && outer_null_count != rows as! i64) {
         return -1, false;
     }
     let field_count, _, supported = clickhouse_native_tuple_json_field_count(column_type);
