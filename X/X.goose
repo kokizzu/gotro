@@ -575,25 +575,18 @@ fn AnyArrayFromMsgp(values: AnyArray&, source: const u8[:]) -> bool {
     let count, cursor_start, header_valid = S::MsgpArrayHeaderAt(source, 0);
     if !header_valid { return false; }
 
-    values.items = [];
-    values.payloads = [];
+    var updated = AnyArray { .. };
     var cursor = cursor_start;
     for _ in count {
         let item_end, item_end_valid = S::MsgpValueEnd(source, cursor);
-        if !item_end_valid { values.items = []; values.payloads = []; return false; }
+        if !item_end_valid { return false; }
         let item, item_valid = AnyFromMsgp(source[cursor..item_end]);
-        if !item_valid || !AnyArrayPush(values, item) {
-            values.items = [];
-            values.payloads = [];
-            return false;
-        }
+        if !item_valid || !AnyArrayPush(updated, item) { return false; }
         cursor = item_end;
     }
-    if cursor != source.len {
-        values.items = [];
-        values.payloads = [];
-        return false;
-    }
+    if cursor != source.len { return false; }
+    values.items = copy(updated.items);
+    values.payloads = copy(updated.payloads);
     return true;
 }
 

@@ -12,6 +12,16 @@ fn assert_any_array_item(values: X::AnyArray&, index: i64, expected: X::Any&) {
     assert(valid && X::AnyMessagePack(actual) == X::AnyMessagePack(expected));
 }
 
+fn assert_any_array_matches(actual: X::AnyArray&, expected: X::AnyArray&) {
+    assert(X::AnyArrayLen(actual) == X::AnyArrayLen(expected));
+    for index in X::AnyArrayLen(expected) {
+        let actual_item, actual_valid = X::AnyArrayAt(actual, index);
+        let expected_item, expected_valid = X::AnyArrayAt(expected, index);
+        assert(actual_valid && expected_valid);
+        assert(X::AnyMessagePack(actual_item) == X::AnyMessagePack(expected_item));
+    }
+}
+
 fn assert_msx_item(values: A::MSX&, index: i64, expected: X::Any&) {
     let actual, valid = X::MSXAt(values, index);
     assert(valid && X::AnyMessagePack(actual) == X::AnyMessagePack(expected));
@@ -142,6 +152,8 @@ fn main() {
     }
     assert(!X::AnyArrayFromMsgp(decoded, "\x01") && X::AnyArrayLen(decoded) == 13);
     assert(!X::AnyArrayFromMsgp(decoded, "\x91\xC1") && X::AnyArrayLen(decoded) == 13);
+    assert(!X::AnyArrayFromMsgp(decoded, "\x92\x01\xC1"));
+    assert_any_array_matches(decoded, values);
     var empty = X::AnyArray { .. };
     assert(X::AnyArrayFromMsgp(empty, "\x90") && X::AnyArrayLen(empty) == 0);
     assert(X::AnyArrayToMsgp(empty) == "\x90");

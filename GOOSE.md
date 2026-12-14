@@ -83,7 +83,8 @@ value, using the shared `A::MsgpValueEnd` scanner. The checked serializers
 distinguish failure from valid empty-array encoding; the existing
 `A::ToMsgp` and `X::AnyArrayToMsgp` remain convenience wrappers.
 `X::AnyArrayToJson` already returns a success flag, and JSON parsing uses
-`X::AnyArrayFromJson`.
+`X::AnyArrayFromJson`. MessagePack and JSON imports build a temporary array and
+replace the destination only after the complete input has been accepted.
 
 `A::MSX` is the distinct packed counterpart of Go's `[]map[string]any`. Use
 the `X::MSX*` helpers to append, read, edit, clear, and convert it. They accept
