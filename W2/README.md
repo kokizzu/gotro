@@ -314,10 +314,15 @@ optional single-chunk HTTP/1.1 body, and ignores caller-supplied managed framing
 fields. It emits zero length for empty POST/PUT/PATCH requests and a terminal
 zero chunk for an empty chunked request. The shared body tests compare these
 W2/http bytes with Go's `Request.Write`, including UTF-8 byte counts and
-chunked bodies. The pinned `goose-http` client has a separate fixed-length
-buffered writer; it rejects caller-supplied Content-Length/Transfer-Encoding
+chunked bodies. `WriteProxyRequest` builds absolute-form targets from prepared
+scheme/host/request-target parts, including CONNECT when a scheme is present;
+a scheme-less CONNECT uses authority form only for an empty URL path. Nine
+shared cases compare this with Go's `Request.WriteProxy`. It does not parse
+URLs or open a proxy connection.
+The pinned `goose-http` client has a separate fixed-length buffered writer; it
+rejects caller-supplied Content-Length/Transfer-Encoding
 and cannot emit chunked request bodies. Streaming bodies, trailers,
-`Request.WriteProxy`, stream read/close failures, and destination write failures
+opaque URL handling, stream read/close failures, and destination write failures
 remain outside W2/http's buffered serializer.
 The shared tests adapt applicable cases from Go's `net/http/request_test.go`,
 `net/http/readrequest_test.go`, and `net/http/cookie_test.go`: 49
@@ -326,11 +331,11 @@ request/query/form cases, 10 parsed request-field cases (`Method`,
 `Header.Get` and `Header.Values`, 14 inbound cookie cases, 15 inbound Basic
 authorization cases, 4 `SetBasicAuth` cases, eight rows covering Go's four
 `AddCookie` cases, 12 `Cookie.Valid` cases, 13 `Request.Write` head cases and
-12 request-body framing cases,
+12 request-body framing cases, and nine proxy-form request cases,
 10 `ParseCookie` cases, 36 `ParseSetCookie` cases, four `Response.Cookies`
 header collections, 17 response-read cases, 12 `Response.Location` cases, 16
 `ParseTime` cases, 43 raw request-parser cases, and 10 multipart file cases
-(294 shared fixture rows total, plus 3000/3001-cookie limit boundary checks).
+(303 shared fixture rows total, plus 3000/3001-cookie limit boundary checks).
 The multipart fixtures compare Goose's
 `RequestMultipartFile` with Go's `Request.FormFile`, including repeated file
 fields, file order, empty and missing filenames, malformed multipart tails,

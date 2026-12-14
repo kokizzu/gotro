@@ -990,6 +990,55 @@ fn main() {
     }
     assert(request_body_cases == 12);
 
+    let request_proxy_fixture = L::ReadFile("W2/testdata/net_http_request_write_proxy.tsv");
+    assert(request_proxy_fixture.len > 0);
+    let request_proxy_lines = S::Split(request_proxy_fixture, "\n");
+    var request_proxy_cases = 0;
+    for line_index in request_proxy_lines.len {
+        let line = request_proxy_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 10);
+        let url, url_ok = http::parse_url(fields[2]);
+        assert(url_ok);
+        let host:          const u8[:] = if fields[3] == "-" { url.authority } else { fields[3] };
+        let expected_body: const u8[:] = if fields[4] == "-" || fields[4] == "@empty" { "" } else { fields[4] };
+        let proxy_scheme:  const u8[:] = if fields[7] == "none" { "" } else if url.secure { "https" } else { "http" };
+        var proxy_fields: W2Http::HeaderField[>..] = [];
+        var proxy_wire:   u8[>..]                  = [];
+        W2Http::WriteProxyRequest(
+            proxy_wire, fields[1], proxy_scheme, url.target,
+            host, "Go-http-client/1.1", proxy_fields, expected_body, fields[5] == "chunked", fields[8] == "true",
+        );
+        let request_line_end = find(proxy_wire, "\r\n");
+        assert(request_line_end >= 0);
+        assert(proxy_wire[..request_line_end] == fields[9]);
+        let proxy_head_end = find(proxy_wire, "\r\n\r\n");
+        assert(proxy_head_end >= 0);
+        let proxy_head = proxy_wire[..proxy_head_end + 2];
+        let proxy_body = proxy_wire[proxy_head_end + 4..];
+        assert(find(proxy_head, str("\r\nHost: ", host, "\r\n")) >= 0);
+        if fields[5] == "none" {
+            assert(find(proxy_head, "\r\nContent-Length: ") < 0);
+            assert(find(proxy_head, "\r\nTransfer-Encoding: ") < 0);
+            assert(proxy_body.len == 0);
+        } else if fields[5] == "chunked" {
+            assert(find(proxy_head, "\r\nTransfer-Encoding: chunked\r\n") >= 0);
+            assert(find(proxy_head, "\r\nContent-Length: ") < 0);
+            let expected_chunk_body: u8[>..] = if expected_body.len == 0 { "0\r\n\r\n" }
+                else { str(fields[6], "\r\n", expected_body, "\r\n0\r\n\r\n") };
+            assert(proxy_body == expected_chunk_body);
+        } else {
+            assert(starts_with(fields[5], "length:"));
+            let expected_length = fields[5][7..];
+            assert(find(proxy_head, str("\r\nContent-Length: ", expected_length, "\r\n")) >= 0);
+            assert(find(proxy_head, "\r\nTransfer-Encoding: ") < 0);
+            assert(proxy_body == expected_body);
+        }
+        request_proxy_cases++;
+    }
+    assert(request_proxy_cases == 9);
+
     let multipart_file_fixture = L::ReadFile("W2/testdata/net_http_multipart_file_parity.tsv");
     assert(multipart_file_fixture.len > 0);
     let multipart_file_lines = S::Split(multipart_file_fixture, "\n");

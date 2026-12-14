@@ -1,0 +1,10 @@
+#case|method|url|host override (- means URL host)|body (- absent, @empty present but zero bytes)|Go framing|chunk size hex (- unless chunked)|scheme mode (url/none)|authority-form CONNECT (true/false)|expected proxy request line
+get-http-absolute|GET|http://example.test/a?b=1|-|-|none|-|url|false|GET http://example.test/a?b=1 HTTP/1.1
+post-https-body|POST|https://example.test/upload|-|proxy-body|length:10|-|url|false|POST https://example.test/upload HTTP/1.1
+get-host-override|GET|http://origin.example/path|edge.example:8443|-|none|-|url|false|GET http://edge.example:8443/path HTTP/1.1
+connect-absolute|CONNECT|https://edge.example:8443|-|-|none|-|url|false|CONNECT https://edge.example:8443/ HTTP/1.1
+connect-authority|CONNECT|https://edge.example:8443|-|-|none|-|none|true|CONNECT edge.example:8443 HTTP/1.1
+connect-path|CONNECT|https://edge.example/tunnel?token=abc|-|-|none|-|none|false|CONNECT /tunnel?token=abc HTTP/1.1
+connect-root|CONNECT|https://edge.example/|-|-|none|-|none|false|CONNECT / HTTP/1.1
+post-chunked|POST|http://example.test/chunked|-|abcdef|chunked|6|url|false|POST http://example.test/chunked HTTP/1.1
+post-empty-chunked|POST|http://example.test/chunked-empty|-|@empty|chunked|0|url|false|POST http://example.test/chunked-empty HTTP/1.1

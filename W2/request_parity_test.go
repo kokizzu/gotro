@@ -943,6 +943,87 @@ func TestW2SharedNetHTTPRequestWriteBodyParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPRequestWriteProxyParity(t *testing.T) {
+	cases := readDelimitedParityRows(t, "net_http_request_write_proxy.tsv", 10, "|")
+	if len(cases) != 9 {
+		t.Fatalf("shared Request.WriteProxy cases = %d, want 9", len(cases))
+	}
+	for _, fields := range cases {
+		t.Run(fields[0], func(t *testing.T) {
+			request, err := http.NewRequest(fields[1], fields[2], nil)
+			if err != nil {
+				t.Fatalf("NewRequest: %v", err)
+			}
+			if fields[7] == "none" {
+				request.URL.Scheme = ""
+			}
+			if fields[8] == "true" {
+				request.URL.Path = ""
+				request.URL.RawPath = ""
+			}
+			if fields[3] != "-" {
+				request.Host = fields[3]
+			}
+			if fields[4] != "-" {
+				body := []byte(fields[4])
+				if fields[4] == "@empty" {
+					body = []byte{}
+				}
+				request.Body = io.NopCloser(bytes.NewReader(body))
+				request.ContentLength = int64(len(body))
+			}
+			if fields[5] == "chunked" {
+				request.ContentLength = -1
+				request.TransferEncoding = []string{"chunked"}
+			}
+
+			var wire bytes.Buffer
+			if err := request.WriteProxy(&wire); err != nil {
+				t.Fatalf("Request.WriteProxy: %v", err)
+			}
+			headEnd := bytes.Index(wire.Bytes(), []byte("\r\n\r\n"))
+			if headEnd < 0 {
+				t.Fatalf("Request.WriteProxy omitted the header terminator: %q", wire.String())
+			}
+			head := string(wire.Bytes()[:headEnd])
+			body := wire.Bytes()[headEnd+4:]
+			requestLine := strings.SplitN(head, "\r\n", 2)[0]
+			if requestLine != fields[9] {
+				t.Fatalf("Request.WriteProxy line = %q, want %q", requestLine, fields[9])
+			}
+			frame := "none"
+			for _, line := range strings.Split(head, "\r\n") {
+				switch {
+				case line == "Transfer-Encoding: chunked":
+					frame = "chunked"
+				case strings.HasPrefix(line, "Content-Length: "):
+					frame = "length:" + strings.TrimPrefix(line, "Content-Length: ")
+				}
+			}
+			if frame != fields[5] {
+				t.Fatalf("Request.WriteProxy framing = %q, want %q (head %q)", frame, fields[5], head)
+			}
+			wantBody := []byte(nil)
+			if fields[4] != "-" && fields[4] != "@empty" {
+				wantBody = []byte(fields[4])
+			}
+			if fields[5] == "chunked" {
+				if len(wantBody) == 0 {
+					if fields[6] != "0" {
+						t.Fatalf("empty chunk size = %q, want 0", fields[6])
+					}
+					wantBody = []byte("0\r\n\r\n")
+				} else {
+					wantBody = []byte(fields[6] + "\r\n" + string(wantBody) + "\r\n0\r\n\r\n")
+				}
+			}
+			if !bytes.Equal(body, wantBody) {
+				t.Fatalf("Request.WriteProxy body = %q, want %q", body, wantBody)
+			}
+		})
+	}
+}
+
 func readDelimitedParityRows(t *testing.T, name string, columns int, delimiter string) [][]string {
 	t.Helper()
 	file, err := os.Open("testdata/" + name)

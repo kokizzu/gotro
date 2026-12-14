@@ -386,6 +386,30 @@ fn WriteRequest(
     }
 }
 
+// WriteProxyRequest writes a request in proxy form from prepared URL parts.
+// When scheme is present it uses scheme://host plus target, including for
+// CONNECT; a scheme-less CONNECT uses authority form only when the URL path is
+// empty. The caller supplies an already-derived request target, host, and
+// authority-form decision; URL parsing, opaque URLs, proxy connections, and
+// transport errors are outside this helper.
+fn WriteProxyRequest(
+    out:            u8[>..]&,
+    method:         const u8[:],
+    scheme:         const u8[:],
+    target:         const u8[:],
+    host:           const u8[:],
+    user_agent:     const u8[:],
+    fields:         const HeaderField[:],
+    body:           const u8[:],
+    chunked:        bool,
+    authority_form: bool,
+) {
+    let proxy_target: u8[>..] = if scheme.len > 0 { str(scheme, "://", host, target) }
+        else if method == "CONNECT" && authority_form { str(host) }
+        else { str(target) };
+    WriteRequest(out, method, proxy_target, host, user_agent, fields, body, chunked);
+}
+
 fn w2_write_request_head(
     out:                  u8[>..]&,
     method:               const u8[:],
