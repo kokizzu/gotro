@@ -145,7 +145,7 @@ fn main() {
         }
         response_cases++;
     }
-    assert(response_cases == 3);
+    assert(response_cases == 9);
 
     let status_fixture = L::ReadFile("W2/testdata/net_http_response_status_parity.tsv");
     assert(status_fixture.len > 0);

@@ -487,7 +487,11 @@ func readDelimitedParityRows(t *testing.T, name string, columns int, delimiter s
 }
 
 func TestW2SharedResponseParity(t *testing.T) {
-	for line, fields := range readParityRows(t, "response_parity.tsv", 7) {
+	rows := readParityRows(t, "response_parity.tsv", 7)
+	if len(rows) != 9 {
+		t.Fatalf("shared response cases = %d, want 9", len(rows))
+	}
+	for line, fields := range rows {
 		t.Run(strconv.Itoa(line+1), func(t *testing.T) {
 			status, err := strconv.Atoi(fields[0])
 			if err != nil {

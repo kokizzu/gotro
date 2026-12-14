@@ -497,7 +497,9 @@ body framing for other status cases. A Go `httptest` server verifies the
 the shared status table; informational 1xx responses are interim in Go's
 server API. A shared HEAD case compares the Go server and Goose `Reply.head`
 for an explicit Content-Type, preserved body length, and an empty transmitted
-body. `W2Http::SetResponseCookie` quotes spaces and commas in values and
+body. Six shared redirect cases cover absolute HTTP, HTTPS, and custom-scheme
+URLs, plus scheme-relative, root-relative, and query-preserving Location values.
+`W2Http::SetResponseCookie` quotes spaces and commas in values and
 removes invalid bytes and semicolons to match Go's cookie value/path
 sanitization. Eighteen shared cases cover cookie attributes, lifetime, logout,
 quoting, and value/path sanitization. The handler then writes its body with

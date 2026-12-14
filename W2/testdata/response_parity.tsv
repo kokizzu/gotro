@@ -1,4 +1,10 @@
 # status<TAB>redirect<TAB>session token<TAB>max age seconds<TAB>expected status<TAB>location<TAB>Set-Cookie value
 302	/login	newtoken	120	302	/login	sid=newtoken; Max-Age=120; Path=/; HttpOnly; SameSite=Lax
 303	/continue	-	-	303	/continue	-
+302	http://foobar.com/baz	-	-	302	http://foobar.com/baz	-
+302	https://foobar.com/baz	-	-	302	https://foobar.com/baz	-
+302	test://foobar.com/baz	-	-	302	test://foobar.com/baz	-
+302	//foobar.com/baz	-	-	302	//foobar.com/baz	-
+302	/foobar.com/baz	-	-	302	/foobar.com/baz	-
+302	/foo?next=http://bar.com/	-	-	302	/foo?next=http://bar.com/	-
 200	-	LOGOUT	120	200	-	sid=; Max-Age=0; Path=/; HttpOnly; SameSite=Lax
