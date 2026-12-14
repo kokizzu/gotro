@@ -110,8 +110,37 @@ including constrained and embedded parameters, are expanded from the GraphQL
 arguments. Wildcard routes need a custom resolver. The adapter bounds request
 and response JSON to 16 MiB and does not include error response bodies in
 transport errors; response numbers decode as `json.Number` to preserve large
-integer values. GraphQL parsing, validation, authorization policy, and
-wildcard route semantics remain with the selected GraphQL library/application.
+integer values.
+
+For Go GraphQL endpoints, `NewGraphqlHTTPHandler` uses the same
+`github.com/gql-go/graphql` API emitted by W2's Go schema generator. It accepts
+JSON POST requests, runs GraphQL parsing, schema validation, and query or
+mutation execution, and passes the request context to field resolvers. A
+request authorization callback is required; it runs before GraphQL parsing or
+resolver execution, and its internal error is returned only as a generic 403
+response. Public endpoints must opt in with an explicit allow-all callback.
+The body limit defaults to 1 MiB and syntax nesting is capped at 64; both limits
+can be configured. GraphQL parse, validation, and execution errors use the
+GraphQL `errors` response. This HTTP handler does not serve subscriptions.
+
+```go
+handler, err := W2.NewGraphqlHTTPHandler(W2.GraphqlHTTPHandlerOptions{
+    Schema: initGraphqlSchemaResolver(domain),
+    Authorize: func(ctx context.Context, _ W2.GraphqlRequest) error {
+        return authorizeGraphqlRequest(ctx)
+    },
+})
+if err != nil {
+    return err
+}
+http.Handle("/graphql", handler)
+```
+
+The authorization callback owns the application policy; individual resolvers
+must still enforce resource-level access where needed. Pure Goose code can
+generate SDL and HTTP resolver adapters, but it still needs a GraphQL runtime
+to parse and execute documents.
+
 Set `GooseSourceOptions.UploadFields` by Go handler method name to carry a
 multipart field into the generated `RouteSpec`. The upload-enabled generated
 route validates the multipart body and calls that handler with a final

@@ -1,0 +1,292 @@
+package W2
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	graphql "github.com/gql-go/graphql"
+)
+
+type graphqlHTTPTestContextKey struct{}
+
+func newGraphqlHTTPTestSchema(t *testing.T, greetCalls, mutationCalls *atomic.Int64) graphql.Schema {
+	t.Helper()
+
+	query := graphql.NewObject(graphql.ObjectConfig{
+		Name: "Query",
+		Fields: graphql.Fields{
+			"greet": &graphql.Field{
+				Type: graphql.String,
+				Args: graphql.FieldConfigArgument{
+					"name": &graphql.ArgumentConfig{Type: graphql.NewNonNull(graphql.String)},
+				},
+				Resolve: func(p graphql.ResolveParams) (any, error) {
+					greetCalls.Add(1)
+					if p.Context.Value(graphqlHTTPTestContextKey{}) != "caller" {
+						return nil, errors.New("request context did not reach resolver")
+					}
+					return "Hello, " + p.Args["name"].(string), nil
+				},
+			},
+			"echoInt": &graphql.Field{
+				Type: graphql.Int,
+				Args: graphql.FieldConfigArgument{
+					"value": &graphql.ArgumentConfig{Type: graphql.NewNonNull(graphql.Int)},
+				},
+				Resolve: func(p graphql.ResolveParams) (any, error) {
+					return p.Args["value"], nil
+				},
+			},
+			"echoID": &graphql.Field{
+				Type: graphql.ID,
+				Args: graphql.FieldConfigArgument{
+					"value": &graphql.ArgumentConfig{Type: graphql.NewNonNull(graphql.ID)},
+				},
+				Resolve: func(p graphql.ResolveParams) (any, error) {
+					return p.Args["value"], nil
+				},
+			},
+		},
+	})
+	mutation := graphql.NewObject(graphql.ObjectConfig{
+		Name: "Mutation",
+		Fields: graphql.Fields{
+			"increment": &graphql.Field{
+				Type: graphql.Int,
+				Resolve: func(graphql.ResolveParams) (any, error) {
+					return mutationCalls.Add(1), nil
+				},
+			},
+		},
+	})
+	schema, err := graphql.NewSchema(graphql.SchemaConfig{Query: query, Mutation: mutation})
+	if err != nil {
+		t.Fatalf("build test GraphQL schema: %v", err)
+	}
+	return schema
+}
+
+func postGraphqlRequest(handler http.Handler, body string, ctx context.Context) *httptest.ResponseRecorder {
+	request := httptest.NewRequest(http.MethodPost, "/graphql", strings.NewReader(body))
+	request.Header.Set("Content-Type", "application/json")
+	if ctx != nil {
+		request = request.WithContext(ctx)
+	}
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	return response
+}
+
+func decodeGraphqlResponse(t *testing.T, response *httptest.ResponseRecorder) map[string]any {
+	t.Helper()
+	var payload map[string]any
+	decoder := json.NewDecoder(response.Body)
+	decoder.UseNumber()
+	if err := decoder.Decode(&payload); err != nil {
+		t.Fatalf("decode GraphQL response: %v; body=%q", err, response.Body.String())
+	}
+	return payload
+}
+
+func TestNewGraphqlHTTPHandlerRequiresSchemaAndAuthorization(t *testing.T) {
+	if _, err := NewGraphqlHTTPHandler(GraphqlHTTPHandlerOptions{}); err == nil {
+		t.Fatal("expected an empty schema to be rejected")
+	}
+
+	var greets, mutations atomic.Int64
+	schema := newGraphqlHTTPTestSchema(t, &greets, &mutations)
+	if _, err := NewGraphqlHTTPHandler(GraphqlHTTPHandlerOptions{Schema: schema}); err == nil {
+		t.Fatal("expected a missing authorization hook to be rejected")
+	}
+}
+
+func TestGraphqlHTTPHandlerParsesValidatesExecutesAndPropagatesContext(t *testing.T) {
+	var greets, mutations atomic.Int64
+	schema := newGraphqlHTTPTestSchema(t, &greets, &mutations)
+	authorizeCalls := 0
+	handler, err := NewGraphqlHTTPHandler(GraphqlHTTPHandlerOptions{
+		Schema: schema,
+		Authorize: func(ctx context.Context, request GraphqlRequest) error {
+			authorizeCalls++
+			if ctx.Value(graphqlHTTPTestContextKey{}) != "caller" {
+				t.Error("authorization hook did not receive request context")
+			}
+			if authorizeCalls == 1 && request.OperationName != "Greeting" {
+				t.Errorf("operation name = %q, want Greeting", request.OperationName)
+			}
+			return nil
+		},
+	})
+	if err != nil {
+		t.Fatalf("NewGraphqlHTTPHandler: %v", err)
+	}
+
+	ctx := context.WithValue(context.Background(), graphqlHTTPTestContextKey{}, "caller")
+	response := postGraphqlRequest(handler, `{"query":"query Greeting($name: String!) { greet(name: $name) }","operationName":"Greeting","variables":{"name":"Ada"}}`, ctx)
+	if response.Code != http.StatusOK {
+		t.Fatalf("query status = %d, want 200; body=%q", response.Code, response.Body.String())
+	}
+	if got := decodeGraphqlResponse(t, response)["data"].(map[string]any)["greet"]; got != "Hello, Ada" {
+		t.Fatalf("query data.greet = %#v, want Hello, Ada", got)
+	}
+	if authorizeCalls != 1 {
+		t.Fatalf("authorization calls = %d, want 1", authorizeCalls)
+	}
+
+	response = postGraphqlRequest(handler, `{"query":"mutation { increment }"}`, ctx)
+	if response.Code != http.StatusOK {
+		t.Fatalf("mutation status = %d, want 200; body=%q", response.Code, response.Body.String())
+	}
+	if got := decodeGraphqlResponse(t, response)["data"].(map[string]any)["increment"]; got != json.Number("1") {
+		t.Fatalf("mutation data.increment = %#v, want 1", got)
+	}
+	if mutations.Load() != 1 {
+		t.Fatalf("mutation resolver calls = %d, want 1", mutations.Load())
+	}
+
+	response = postGraphqlRequest(handler, `{"query":"query Number($value: Int!) { echoInt(value: $value) }","variables":{"value":42}}`, ctx)
+	if got := decodeGraphqlResponse(t, response)["data"].(map[string]any)["echoInt"]; got != json.Number("42") {
+		t.Fatalf("integer variable result = %#v, want 42", got)
+	}
+	response = postGraphqlRequest(handler, `{"query":"query Identifier($value: ID!) { echoID(value: $value) }","variables":{"value":18446744073709551615}}`, ctx)
+	if got := decodeGraphqlResponse(t, response)["data"].(map[string]any)["echoID"]; got != "18446744073709551615" {
+		t.Fatalf("large ID variable result = %#v, want decimal string without precision loss", got)
+	}
+}
+
+func TestGraphqlHTTPHandlerRejectsParseAndValidationErrorsBeforeResolvers(t *testing.T) {
+	var greets, mutations atomic.Int64
+	schema := newGraphqlHTTPTestSchema(t, &greets, &mutations)
+	handler, err := NewGraphqlHTTPHandler(GraphqlHTTPHandlerOptions{
+		Schema: schema,
+		Authorize: func(context.Context, GraphqlRequest) error {
+			return nil
+		},
+	})
+	if err != nil {
+		t.Fatalf("NewGraphqlHTTPHandler: %v", err)
+	}
+
+	for _, query := range []string{`{ greet(`, `{ greet(name: "Ada") missing }`} {
+		response := postGraphqlRequest(handler, `{"query":`+mustJSONString(t, query)+`}`, nil)
+		if response.Code != http.StatusOK {
+			t.Fatalf("GraphQL error status = %d, want 200; body=%q", response.Code, response.Body.String())
+		}
+		payload := decodeGraphqlResponse(t, response)
+		if payload["errors"] == nil {
+			t.Fatalf("query %q returned no GraphQL errors: %#v", query, payload)
+		}
+	}
+	if mutations.Load() != 0 {
+		t.Fatalf("mutation resolver calls = %d, want 0", mutations.Load())
+	}
+	if greets.Load() != 0 {
+		t.Fatalf("greet resolver calls = %d, want 0 for parse/validation failures", greets.Load())
+	}
+}
+
+func TestGraphqlHTTPHandlerBlocksUnauthorizedRequestsBeforeResolvers(t *testing.T) {
+	var greets, mutations atomic.Int64
+	schema := newGraphqlHTTPTestSchema(t, &greets, &mutations)
+	handler, err := NewGraphqlHTTPHandler(GraphqlHTTPHandlerOptions{
+		Schema: schema,
+		Authorize: func(context.Context, GraphqlRequest) error {
+			return errors.New("sensitive authorization detail")
+		},
+	})
+	if err != nil {
+		t.Fatalf("NewGraphqlHTTPHandler: %v", err)
+	}
+
+	response := postGraphqlRequest(handler, `{"query":"mutation { increment }"}`, nil)
+	if response.Code != http.StatusForbidden {
+		t.Fatalf("authorization status = %d, want 403; body=%q", response.Code, response.Body.String())
+	}
+	if strings.Contains(response.Body.String(), "sensitive authorization detail") || !strings.Contains(response.Body.String(), "forbidden") {
+		t.Fatalf("authorization response leaked details or omitted public error: %q", response.Body.String())
+	}
+	if mutations.Load() != 0 {
+		t.Fatalf("mutation resolver calls = %d, want 0", mutations.Load())
+	}
+}
+
+func TestGraphqlHTTPHandlerRejectsInvalidHTTPRequests(t *testing.T) {
+	var greets, mutations atomic.Int64
+	schema := newGraphqlHTTPTestSchema(t, &greets, &mutations)
+	handler, err := NewGraphqlHTTPHandler(GraphqlHTTPHandlerOptions{
+		Schema:       schema,
+		MaxBodyBytes: 40,
+		Authorize: func(context.Context, GraphqlRequest) error {
+			return nil
+		},
+	})
+	if err != nil {
+		t.Fatalf("NewGraphqlHTTPHandler: %v", err)
+	}
+
+	cases := []struct {
+		name        string
+		method      string
+		contentType string
+		body        string
+		status      int
+	}{
+		{name: "method", method: http.MethodGet, contentType: "application/json", status: http.StatusMethodNotAllowed},
+		{name: "content type", method: http.MethodPost, contentType: "text/plain", body: `{}`, status: http.StatusUnsupportedMediaType},
+		{name: "malformed JSON", method: http.MethodPost, contentType: "application/json", body: `{`, status: http.StatusBadRequest},
+		{name: "trailing JSON", method: http.MethodPost, contentType: "application/json", body: `{"query":"{ __typename }"} {}`, status: http.StatusBadRequest},
+		{name: "missing query", method: http.MethodPost, contentType: "application/json", body: `{}`, status: http.StatusBadRequest},
+		{name: "oversized", method: http.MethodPost, contentType: "application/json", body: strings.Repeat(" ", 41), status: http.StatusRequestEntityTooLarge},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			request := httptest.NewRequest(test.method, "/graphql", strings.NewReader(test.body))
+			request.Header.Set("Content-Type", test.contentType)
+			response := httptest.NewRecorder()
+			handler.ServeHTTP(response, request)
+			if response.Code != test.status {
+				t.Fatalf("status = %d, want %d; body=%q", response.Code, test.status, response.Body.String())
+			}
+		})
+	}
+}
+
+func TestGraphqlHTTPHandlerRejectsExcessiveNestingBeforeAuthorization(t *testing.T) {
+	var greets, mutations atomic.Int64
+	schema := newGraphqlHTTPTestSchema(t, &greets, &mutations)
+	authorizeCalls := 0
+	handler, err := NewGraphqlHTTPHandler(GraphqlHTTPHandlerOptions{
+		Schema:   schema,
+		MaxDepth: 2,
+		Authorize: func(context.Context, GraphqlRequest) error {
+			authorizeCalls++
+			return nil
+		},
+	})
+	if err != nil {
+		t.Fatalf("NewGraphqlHTTPHandler: %v", err)
+	}
+
+	response := postGraphqlRequest(handler, `{"query":"{ a { b { c } } }"}`, nil)
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("deep query status = %d, want 400; body=%q", response.Code, response.Body.String())
+	}
+	if authorizeCalls != 0 {
+		t.Fatalf("authorization calls = %d, want 0 for rejected nesting", authorizeCalls)
+	}
+}
+
+func mustJSONString(t *testing.T, value string) string {
+	t.Helper()
+	encoded, err := json.Marshal(value)
+	if err != nil {
+		t.Fatalf("encode GraphQL query: %v", err)
+	}
+	return string(encoded)
+}

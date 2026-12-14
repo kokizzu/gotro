@@ -1831,7 +1831,7 @@ func (r *RoutesArgs) WriteGraphql(path string) {
 import (`)
 
 	imports := M.SB{
-		//`github.com/   graphql-go/graphql`:     true,
+		`github.com/gql-go/graphql`:  true,
 		`github.com/goccy/go-json`:   true,
 		`github.com/kokizzu/gotro/L`: true,
 		`github.com/kokizzu/gotro/X`: true,

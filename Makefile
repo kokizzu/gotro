@@ -1,4 +1,4 @@
-.PHONY: verify-tarantool-stack verify-core test-clickhouse-pool test-goose-struct-mapper update-goose-struct-mapper-fixtures test-w2-js-client test-w2-example-api-client verify-goose-port verify-dependency-security status-changed-files commit-push pullpush goose-version goose-fetch goose-check goose-test goose-test-file goose-test-integration goose-test-w2-http goose-test-clickhouse-native-integration goose-test-clickhouse-http-pool goose-test-postgres-integration goose-test-postgres-pool goose-test-redis-cluster goose-format goose-format-file goose-format-check goose-repo-state goose-fetch-primary goose-publish-check goose-stage goose-review goose-commit goose-push generate-goose-unicode-case benchmark-z-go benchmark-z-goose benchmark-z-template benchmark-goose-any
+.PHONY: verify-tarantool-stack verify-core test-clickhouse-pool test-goose-struct-mapper update-goose-struct-mapper-fixtures test-w2-graphql test-w2-js-client test-w2-example-api-client verify-goose-port verify-dependency-security status-changed-files commit-push pullpush goose-version goose-fetch goose-check goose-test goose-test-file goose-test-integration goose-test-w2-http goose-test-clickhouse-native-integration goose-test-clickhouse-http-pool goose-test-postgres-integration goose-test-postgres-pool goose-test-redis-cluster goose-format goose-format-file goose-format-check goose-repo-state goose-fetch-primary goose-publish-check goose-stage goose-review goose-commit goose-push generate-goose-unicode-case benchmark-z-go benchmark-z-goose benchmark-z-template benchmark-goose-any
 .NOTPARALLEL: benchmark-z-template
 
 verify-tarantool-stack:
@@ -25,6 +25,10 @@ update-goose-struct-mapper-fixtures:
 test-w2-js-client:
 	node W2/internal/example1/svelte/api-client.test.mjs
 	cd W2/internal/example1/svelte && ./node_modules/.bin/tsc --noEmit --strict --target ES2022 --module ESNext --moduleResolution bundler --lib ES2022,DOM api-client.typecheck.ts
+
+# GraphQL-over-HTTP handler parsing, authorization, validation, and execution tests.
+test-w2-graphql:
+	go test -mod=mod ./W2 -run '^Test(NewGraphqlHTTPHandler|GraphqlHTTPHandler|WriteUrlAndGraphqlHelpers)'
 
 # Test command dispatch and exercise the generated Fiber routes over HTTP from Node.
 test-w2-example-api-client:

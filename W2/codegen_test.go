@@ -589,7 +589,8 @@ type LoginStat struct {
 		t.Fatalf("read graphql failed: %v", err)
 	}
 	webGraphqlStr := string(webGraphql)
-	if !strings.Contains(webGraphqlStr, `graphqlTypeLoginOut`) ||
+	if !strings.Contains(webGraphqlStr, "`github.com/gql-go/graphql`") ||
+		!strings.Contains(webGraphqlStr, `graphqlTypeLoginOut`) ||
 		!strings.Contains(webGraphqlStr, "`Login`: &graphql.Field") ||
 		!strings.Contains(webGraphqlStr, "`example/project/model/mAuth/rqAuth`") ||
 		strings.Contains(webGraphqlStr, "`password`: &graphql.ArgumentConfig") ||
