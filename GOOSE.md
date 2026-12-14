@@ -67,8 +67,9 @@ surface. Separately, W2 has 65 shared response status-line cases covering every
 Go `StatusText`, unknown-code fallbacks, HTTP/1.0, and bodyless responses; eight
 fixed response-header cases; eight `Header.WriteSubset` cases for sorting,
 exclusions, invalid names, repeated values, and value sanitization; a shared
-HEAD response case; and 32 exact Set-Cookie comparisons. The W2 HTTP module
-supplies Go-compatible status phrases and cookie serialization where
+HEAD response case; 32 exact Set-Cookie comparisons; four outbound Basic-auth
+cases; and eight rows adapted from Go's four outbound `AddCookie` cases. The
+W2 HTTP module supplies Go-compatible status phrases and cookie serialization where
 `goose-http`'s status table and stricter cookie-octet writer differ. See
 `W2/README.md` for the case breakdown and parser differences.
 

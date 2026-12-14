@@ -1,0 +1,9 @@
+#case|existing Cookie header or -|name|value|quoted|expected Cookie header (@empty means empty)
+empty|-|@none||false|@empty
+single|-|cookie-1|v$1|false|cookie-1=v$1
+multiple-first|-|cookie-1|v$1|false|cookie-1=v$1
+multiple-second|cookie-1=v$1|cookie-2|v$2|false|cookie-1=v$1; cookie-2=v$2
+multiple-third|cookie-1=v$1; cookie-2=v$2|cookie-3|v$3|false|cookie-1=v$1; cookie-2=v$2; cookie-3=v$3
+quoted-first|-|cookie-1|quoted|true|cookie-1="quoted"
+quoted-second|cookie-1="quoted"|cookie-2|quoted with spaces|true|cookie-1="quoted"; cookie-2="quoted with spaces"
+quoted-third|cookie-1="quoted"; cookie-2="quoted with spaces"|cookie-3|quoted,with,commas|true|cookie-1="quoted"; cookie-2="quoted with spaces"; cookie-3="quoted,with,commas"

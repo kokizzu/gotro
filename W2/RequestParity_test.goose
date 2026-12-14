@@ -579,6 +579,38 @@ fn main() {
     }
     assert(basic_auth_cases == 15);
 
+    let set_basic_auth_fixture = L::ReadFile("W2/testdata/net_http_set_basic_auth.tsv");
+    assert(set_basic_auth_fixture.len > 0);
+    let set_basic_auth_lines = S::Split(set_basic_auth_fixture, "\n");
+    var set_basic_auth_cases = 0;
+    for line_index in set_basic_auth_lines.len {
+        let line = set_basic_auth_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 3);
+        assert(W2Http::BasicAuthHeaderValue(fields[0], fields[1]) == fields[2]);
+        set_basic_auth_cases++;
+    }
+    assert(set_basic_auth_cases == 4);
+
+    let add_cookie_fixture = L::ReadFile("W2/testdata/net_http_add_cookie.tsv");
+    assert(add_cookie_fixture.len > 0);
+    let add_cookie_lines = S::Split(add_cookie_fixture, "\n");
+    var add_cookie_cases = 0;
+    for line_index in add_cookie_lines.len {
+        let line = add_cookie_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 6);
+        let existing: u8[>..] = if fields[1] == "-" { "" } else { fields[1] };
+        let got:      u8[>..] = if fields[2] == "@none" { str(existing) }
+            else { W2Http::AddCookieHeaderValue(existing, fields[2], fields[3], fields[4] == "true") };
+        let expected: u8[>..] = if fields[5] == "@empty" { "" } else { fields[5] };
+        assert(got == expected);
+        add_cookie_cases++;
+    }
+    assert(add_cookie_cases == 8);
+
     let multipart_file_fixture = L::ReadFile("W2/testdata/net_http_multipart_file_parity.tsv");
     assert(multipart_file_fixture.len > 0);
     let multipart_file_lines = S::Split(multipart_file_fixture, "\n");

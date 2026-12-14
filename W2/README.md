@@ -294,7 +294,10 @@ matching request-cookie values, and `RequestQueryValues` returns every matching
 query value in order after percent-decoding; each returns owned `A::StringList`
 values. `RequestCookieValue` returns the first matching cookie.
 `RequestBasicAuth` returns decoded username/password pairs for valid Basic
-authorization fields. `RequestFormValue` and `RequestPostFormValue` provide
+authorization fields. `BasicAuthHeaderValue` creates the value used by
+`Request.SetBasicAuth`; `AddCookieHeaderValue` adds one sanitized cookie to an
+existing `Cookie` header value, matching `Request.AddCookie` quoting and
+separator behavior. `RequestFormValue` and `RequestPostFormValue` provide
 first-value access with standard form precedence: URL-encoded POST, PUT, and
 PATCH bodies are checked first; `RequestFormValue` then checks the query
 before multipart text fields, while `RequestPostFormValue` never falls back to
@@ -307,8 +310,10 @@ The shared tests adapt applicable cases from Go's `net/http/request_test.go`,
 `net/http/readrequest_test.go`, and `net/http/cookie_test.go`: 49
 request/query/form cases, 10 parsed request-field cases (`Method`,
 `RequestURI`, `Host`, `UserAgent`, and `Referer`), 9 raw-header cases covering
-`Header.Get` and `Header.Values`, 14 cookie cases, 15 Basic authorization
-cases, 43 raw request-parser cases, and 10 multipart file cases (150 total).
+`Header.Get` and `Header.Values`, 14 inbound cookie cases, 15 inbound Basic
+authorization cases, 4 `SetBasicAuth` cases, eight rows covering Go's four
+`AddCookie` cases, 43 raw request-parser cases, and 10 multipart file cases
+(162 total).
 The multipart fixtures compare Goose's
 `RequestMultipartFile` with Go's `Request.FormFile`, including repeated file
 fields, file order, empty and missing filenames, malformed multipart tails,

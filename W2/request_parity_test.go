@@ -510,6 +510,53 @@ func TestW2SharedNetHTTPBasicAuthParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPSetBasicAuthParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_set_basic_auth.tsv", 3, "|")
+	if len(rows) != 4 {
+		t.Fatalf("shared SetBasicAuth cases = %d, want 4", len(rows))
+	}
+	for line, fields := range rows {
+		t.Run(strconv.Itoa(line+1), func(t *testing.T) {
+			request, err := http.NewRequest(http.MethodGet, "http://example.test/", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			request.SetBasicAuth(fields[0], fields[1])
+			if got := request.Header.Get("Authorization"); got != fields[2] {
+				t.Fatalf("SetBasicAuth header = %q, want %q", got, fields[2])
+			}
+		})
+	}
+}
+
+func TestW2SharedNetHTTPAddCookieParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_add_cookie.tsv", 6, "|")
+	if len(rows) != 8 {
+		t.Fatalf("shared AddCookie cases = %d, want 8 rows covering four Go cases", len(rows))
+	}
+	for line, fields := range rows {
+		t.Run(strconv.Itoa(line+1), func(t *testing.T) {
+			request, err := http.NewRequest(http.MethodGet, "http://example.test/", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if fields[1] != "-" {
+				request.Header.Set("Cookie", fields[1])
+			}
+			if fields[2] != "@none" {
+				request.AddCookie(&http.Cookie{Name: fields[2], Value: fields[3], Quoted: fields[4] == "true"})
+			}
+			want := fields[5]
+			if want == "@empty" {
+				want = ""
+			}
+			if got := request.Header.Get("Cookie"); got != want {
+				t.Fatalf("AddCookie header = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
 func readDelimitedParityRows(t *testing.T, name string, columns int, delimiter string) [][]string {
 	t.Helper()
 	file, err := os.Open("testdata/" + name)

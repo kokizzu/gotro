@@ -380,6 +380,76 @@ fn RequestBasicAuth(req: const http::Request&) -> u8[>..], u8[>..], bool {
     return str(username), str(password), true;
 }
 
+// BasicAuthHeaderValue matches Request.SetBasicAuth's Authorization value.
+// It returns the value so callers can put it in their request header map.
+fn BasicAuthHeaderValue(username: const u8[:], password: const u8[:]) -> u8[>..] {
+    var credentials: u8[>..] = [];
+    credentials.append(username);
+    credentials.push(':');
+    credentials.append(password);
+    var value: u8[>..] = [];
+    value.append("Basic ");
+    w2_base64_std_encode(credentials, value);
+    return value;
+}
+
+// AddCookieHeaderValue matches Request.AddCookie for one cookie, given the
+// current Cookie header value (the first value returned by Header.Get).
+fn AddCookieHeaderValue(
+    existing: const u8[:], name: const u8[:], value: const u8[:], quoted: bool,
+) -> u8[>..] {
+    var cookie: u8[>..] = [];
+    for byte in name {
+        if byte == '\r' || byte == '\n' { cookie.push('-'); }
+        else { cookie.push(byte); }
+    }
+    cookie.push('=');
+
+    var sanitized: u8[>..] = [];
+    for byte in value { if w2_cookie_value_byte(byte) { sanitized.push(byte); } }
+    let quote_value = quoted || find(sanitized, " ") >= 0 || find(sanitized, ",") >= 0;
+    if quote_value { cookie.push('"'); }
+    cookie.append(sanitized);
+    if quote_value { cookie.push('"'); }
+
+    var result: u8[>..] = [];
+    if existing.len > 0 {
+        result.append(existing);
+        result.append("; ");
+    }
+    result.append(cookie);
+    return result;
+}
+
+fn w2_base64_std_encode(input: const u8[:], out: u8[>..]&) {
+    let alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    var index = 0;
+    while index + 3 <= input.len {
+        let first = input[index] as! i64;
+        let second = input[index + 1] as! i64;
+        let third = input[index + 2] as! i64;
+        out.push(alphabet[first >> 2]);
+        out.push(alphabet[((first & 3) << 4) | (second >> 4)]);
+        out.push(alphabet[((second & 15) << 2) | (third >> 6)]);
+        out.push(alphabet[third & 63]);
+        index += 3;
+    }
+    let remaining = input.len - index;
+    if remaining == 1 {
+        let first = input[index] as! i64;
+        out.push(alphabet[first >> 2]);
+        out.push(alphabet[(first & 3) << 4]);
+        out.append("==");
+    } else if remaining == 2 {
+        let first = input[index] as! i64;
+        let second = input[index + 1] as! i64;
+        out.push(alphabet[first >> 2]);
+        out.push(alphabet[((first & 3) << 4) | (second >> 4)]);
+        out.push(alphabet[(second & 15) << 2]);
+        out.push('=');
+    }
+}
+
 // RequestQueryValues returns all values for name in query order, percent-
 // decoded with '+' treated as a space, like net/url.Values.
 fn RequestQueryValues(req: const http::Request&, name: const u8[:]) -> A::StringList {

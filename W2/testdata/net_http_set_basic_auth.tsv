@@ -1,0 +1,5 @@
+#username|password|Authorization value from Request.SetBasicAuth
+Aladdin|open sesame|Basic QWxhZGRpbjpvcGVuIHNlc2FtZQ==
+||Basic Og==
+user|pass|Basic dXNlcjpwYXNz
+ab|cd|Basic YWI6Y2Q=
