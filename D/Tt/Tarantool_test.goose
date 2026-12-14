@@ -1,11 +1,15 @@
 import std;
 import A from "../../A";
+import B from "../../B";
+import F from "../../F";
 import hash from "github.com/kaitk/goose-hash@v0.0.4";
 import http from "github.com/kaitk/goose-http@v0.5.10";
 import http.socket;
+import I from "../../I";
 import json;
 import S from "../../S";
 import Tt from "../Tt";
+import X from "../../X";
 
 fn main() {
     assert(!Tt::TarantoolShouldDisconnect(http::Error { call: "", code: 0 }));
@@ -130,6 +134,56 @@ fn main() {
     ];
     let _, invalid_msgpack_ok = Tt::TarantoolSQLBindMaps(invalid_msgpack_maps);
     assert(!invalid_msgpack_ok);
+
+    var dynamic_array_builder = X::AnyArrayBegin();
+    let dynamic_integer = X::AnyInt(-7);
+    let dynamic_text = X::AnyString("ok");
+    assert(X::AnyArrayAppend(dynamic_array_builder, dynamic_integer));
+    assert(X::AnyArrayAppend(dynamic_array_builder, dynamic_text));
+    let dynamic_array = X::AnyArrayFinish(dynamic_array_builder);
+    var dynamic_array_backing: u8[>..] = [0xFF];
+    let dynamic_array_bind, dynamic_array_bind_ok = Tt::TarantoolBindAny(dynamic_array, dynamic_array_backing);
+    assert(dynamic_array_bind_ok && dynamic_array_bind.kind == Tt::TarantoolBindMessagePack);
+    assert(dynamic_array_backing == "\x92\xF9\xA2ok");
+
+    var dynamic_map_builder = X::AnyMapBegin();
+    assert(X::AnyMapAppendString(dynamic_map_builder, "name", dynamic_text));
+    assert(X::AnyMapAppendString(dynamic_map_builder, "values", dynamic_array));
+    let dynamic_map = X::AnyMapFinish(dynamic_map_builder);
+    var dynamic_map_backing: u8[>..] = [];
+    let dynamic_map_bind, dynamic_map_bind_ok = Tt::TarantoolBindAny(dynamic_map, dynamic_map_backing);
+    assert(dynamic_map_bind_ok && dynamic_map_bind.bytes_value == "\x82\xA4name\xA2ok\xA6values\x92\xF9\xA2ok");
+    var dynamic_map_bind_entries: Tt::TarantoolBindMapEntry[1] = [
+        Tt::TarantoolBindMapEntry { key: "payload", value: dynamic_map_bind },
+    ];
+    var dynamic_map_binds: Tt::TarantoolBindMap[1] = [
+        Tt::TarantoolBindMap { entries: dynamic_map_bind_entries },
+    ];
+    let dynamic_map_wire, dynamic_map_wire_ok = Tt::TarantoolSQLBindMaps(dynamic_map_binds);
+    assert(dynamic_map_wire_ok && dynamic_map_wire == "\x91\x81\xA7payload\x82\xA4name\xA2ok\xA6values\x92\xF9\xA2ok");
+
+    var dynamic_scalars_builder = X::AnyArrayBegin();
+    let dynamic_null = X::AnyNull();
+    let dynamic_bool = X::AnyBool(true);
+    let dynamic_uint = X::AnyUInt(300);
+    let dynamic_float = X::AnyFloat(1.5);
+    let dynamic_binary = X::AnyBinary("\x00\xFF");
+    let dynamic_extension = X::AnyExtension(5, "ab");
+    assert(X::AnyArrayAppend(dynamic_scalars_builder, dynamic_null));
+    assert(X::AnyArrayAppend(dynamic_scalars_builder, dynamic_bool));
+    assert(X::AnyArrayAppend(dynamic_scalars_builder, dynamic_uint));
+    assert(X::AnyArrayAppend(dynamic_scalars_builder, dynamic_float));
+    assert(X::AnyArrayAppend(dynamic_scalars_builder, dynamic_binary));
+    assert(X::AnyArrayAppend(dynamic_scalars_builder, dynamic_extension));
+    let dynamic_scalars = X::AnyArrayFinish(dynamic_scalars_builder);
+    var dynamic_scalars_backing: u8[>..] = [];
+    let _, dynamic_scalars_ok = Tt::TarantoolBindAny(dynamic_scalars, dynamic_scalars_backing);
+    assert(dynamic_scalars_ok && dynamic_scalars_backing == "\x96\xC0\xC3\xCD\x01\x2C\xCB\x3F\xF8\x00\x00\x00\x00\x00\x00\xC4\x02\x00\xFF\xD5\x05ab");
+
+    var invalid_dynamic_backing: u8[>..] = [0xFF];
+    var invalid_dynamic:         X::Any  = X::Any { .. };
+    let _, invalid_dynamic_ok = Tt::TarantoolBindAny(invalid_dynamic, invalid_dynamic_backing);
+    assert(!invalid_dynamic_ok && invalid_dynamic_backing.len == 0);
 
     let timestamp_4, timestamp_4_ok = Tt::TarantoolBindTimestamp(1, 0);
     let timestamp_8, timestamp_8_ok = Tt::TarantoolBindTimestamp(1, 1);

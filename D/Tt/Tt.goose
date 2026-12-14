@@ -5,6 +5,7 @@ import http from "github.com/kaitk/goose-http@v0.5.10";
 import http.socket;
 import A from "../../A";
 import S from "../../S";
+import X from "../../X";
 
 namespace Tt;
 
@@ -105,6 +106,20 @@ fn TarantoolBindJsonText(value: const u8[:]) -> TarantoolBindValue {
 
 fn TarantoolBindMessagePackValue(value: const u8[:]) -> TarantoolBindValue {
     return TarantoolBindValue { kind: TarantoolBindMessagePack, bytes_value: value };
+}
+
+// TarantoolBindAny serializes one dynamic X::Any value into caller-owned
+// backing. Keep backing alive through SQL bind serialization and the request.
+fn TarantoolBindAny(value: X::Any&, backing: u8[>..]&) -> TarantoolBindValue, bool {
+    backing.clear();
+    if !X::AnyIsValid(value) { return TarantoolBindNull(), false; }
+
+    let encoded = X::AnyToMsgp(value);
+    let end, valid = S::MsgpValueEnd(encoded, 0);
+    if !valid || end != encoded.len { return TarantoolBindNull(), false; }
+
+    backing.append(encoded);
+    return TarantoolBindMessagePackValue(backing), true;
 }
 
 let IPROTO_AUTH:          u64 = 7;

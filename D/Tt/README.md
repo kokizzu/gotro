@@ -63,7 +63,10 @@ to caller-owned backing buffers; keep those buffers alive through query
 serialization. Duplicate keys, unknown tags, and invalid JSON text are
 rejected. `TarantoolBindJsonText` encodes nested JSON objects, arrays, and
 scalar values as MessagePack, with the same depth limit as
-`S::JsonTreeToMsgp`.
+`S::JsonTreeToMsgp`. `TarantoolBindAny` explicitly serializes one valid
+`X::Any` value, including nested arrays, maps, binary values, and supported
+MessagePack extensions; it copies the encoded value into caller-owned backing,
+which must remain alive through bind serialization and the request.
 
 When a field type changes, Goose follows Go's migration policy: it temporarily
 allows nulls for changed fields, overwrites their values with the type default,

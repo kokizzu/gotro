@@ -596,18 +596,25 @@ explicit null, bool, signed/unsigned integer, Float32/64, string, and binary
 values, matching Go's `MSX` wire shape for those types; duplicate keys and
 unsupported tags are rejected. `TarantoolBindJsonText` handles nested JSON
 objects and arrays as MessagePack. `TarantoolBindMessagePackValue` accepts one
-complete validated MessagePack value for nested arrays, maps, or extensions;
-callers can pass `X::AnyMessagePack` output for explicit dynamic values. Goose
-does not infer or serialize arbitrary Go `any` values automatically.
+complete validated MessagePack value for nested arrays, maps, or extensions.
+`TarantoolBindAny` accepts a valid `X::Any` value, serializes it to one
+validated MessagePack value, and copies it into caller-owned backing. Keep that
+backing alive through query serialization and the request. This is an explicit
+dynamic-value adapter; it does not infer or serialize arbitrary Go `any` values
+automatically.
 `TarantoolSelect` takes offset, limit, and iterator explicitly; pass the same
 values as the Go request builder to match its defaults or overrides. Responses
 remain raw MessagePack bytes, with the existing bounded `S::MsgpTree` accessors
 for typed reads; callers can pass one complete returned value to
 `X::AnyFromMsgp` for explicit dynamic access. Generic response helpers traverse `IPROTO_DATA` rows encoded
 as arrays or string-keyed maps; map fields and array columns are read through
-checked node accessors. The connection is synchronous and caller-owned: this
-does not port Go's schema resolver, automatic conversion of arbitrary dynamic
-`any` values, connection pool, or concurrent request multiplexing. It retries
+checked node accessors. `TarantoolPipeline` sends multiple independent requests
+in one write and dispatches replies by sync ID, including out-of-order replies.
+The connection remains caller-owned: a single caller must own it during a
+pipeline, and Goose threads cannot share its socket or variable-length buffers.
+Use separate worker-owned connections for parallel backfills. This does not
+port Go's schema resolver, automatic conversion of arbitrary dynamic `any`
+values, or goroutine-backed connection pool. It retries
 the explicit `0x4001` closed-connection response for up to three request
 attempts; transport errors after sending a request are not replayed because
 execution may be ambiguous. Unit tests compare request
