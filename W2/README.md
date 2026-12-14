@@ -495,7 +495,9 @@ injection. Goose checks body suppression for 1xx, 204, and 304, and four-byte
 body framing for other status cases. A Go `httptest` server verifies the
 `ResponseWriter` body and Content-Length behavior for all 61 final statuses in
 the shared status table; informational 1xx responses are interim in Go's
-server API. `W2Http::SetResponseCookie` quotes spaces and commas in values and
+server API. A shared HEAD case compares the Go server and Goose `Reply.head`
+for an explicit Content-Type, preserved body length, and an empty transmitted
+body. `W2Http::SetResponseCookie` quotes spaces and commas in values and
 removes invalid bytes and semicolons to match Go's cookie value/path
 sanitization. Eighteen shared cases cover cookie attributes, lifetime, logout,
 quoting, and value/path sanitization. The handler then writes its body with

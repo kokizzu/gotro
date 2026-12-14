@@ -192,6 +192,36 @@ fn main() {
     }
     assert(response_status_cases == 65);
 
+    let head_fixture = L::ReadFile("W2/testdata/net_http_response_head_parity.tsv");
+    assert(head_fixture.len > 0);
+    let head_lines = S::Split(head_fixture, "\n");
+    var head_cases = 0;
+    for line_index in head_lines.len {
+        let line = head_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 4);
+        let status_code = S::AsI(fields[0]) as! i32;
+        let expected_length = S::AsI(fields[3]);
+        assert(fields[2].len == expected_length);
+        var response = W2::ResponseCommon { StatusCode: status_code, .. };
+        var response_buf: u8[>..] = [];
+        var keep_alive = true;
+        var stream = http::Stream { .. };
+        var reply = http::Reply { buf: response_buf, common: "", keep_alive: keep_alive, minor: 1, head: true, stream: stream, .. };
+        let response_status = W2::BeginResponse(reply, response, W2::CookieConfig { Name: "sid", .. });
+        assert(http::field(reply, "Content-Type", fields[1]));
+        http::finish(reply, http::NO_TYPE, fields[2]);
+        assert(response_status == status_code);
+        assert(find(response_buf, str("Content-Type: ", fields[1], "\r\n")) >= 0);
+        assert(find(response_buf, str("Content-Length: ", fields[3], "\r\n")) >= 0);
+        let header_end = find(response_buf, "\r\n\r\n");
+        assert(header_end >= 0);
+        assert(response_buf.len == header_end + 4);
+        head_cases++;
+    }
+    assert(head_cases == 1);
+
     let response_header_fixture = L::ReadFile("W2/testdata/net_http_response_header_parity.tsv");
     assert(response_header_fixture.len > 0);
     let response_header_lines = S::Split(response_header_fixture, "\n");

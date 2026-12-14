@@ -625,6 +625,47 @@ func TestW2SharedResponseFramingParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedResponseHeadParity(t *testing.T) {
+	for line, fields := range readDelimitedParityRows(t, "net_http_response_head_parity.tsv", 4, "|") {
+		t.Run(strconv.Itoa(line+1), func(t *testing.T) {
+			status := mustAtoi(t, fields[0])
+			contentLength := mustAtoi(t, fields[3])
+			if len(fields[2]) != contentLength {
+				t.Fatalf("fixture body length = %d, want %d", len(fields[2]), contentLength)
+			}
+
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", fields[1])
+				w.WriteHeader(status)
+				_, _ = io.WriteString(w, fields[2])
+			}))
+			defer server.Close()
+
+			resp, err := server.Client().Head(server.URL)
+			if err != nil {
+				t.Fatalf("send Go HEAD request: %v", err)
+			}
+			body, readErr := io.ReadAll(resp.Body)
+			closeErr := resp.Body.Close()
+			if readErr != nil {
+				t.Fatalf("read Go HEAD response: %v", readErr)
+			}
+			if closeErr != nil {
+				t.Fatalf("close Go HEAD response: %v", closeErr)
+			}
+			if resp.StatusCode != status || resp.Header.Get("Content-Type") != fields[1] {
+				t.Fatalf("Go HEAD status/content-type = %d/%q, want %d/%q", resp.StatusCode, resp.Header.Get("Content-Type"), status, fields[1])
+			}
+			if resp.ContentLength != int64(contentLength) || resp.Header.Get("Content-Length") != fields[3] {
+				t.Fatalf("Go HEAD Content-Length = %d/%q, want %d", resp.ContentLength, resp.Header.Get("Content-Length"), contentLength)
+			}
+			if len(body) != 0 {
+				t.Fatalf("Go HEAD response body = %q, want empty", body)
+			}
+		})
+	}
+}
+
 func TestW2SharedResponseHeaderParity(t *testing.T) {
 	for line, fields := range readDelimitedParityRows(t, "net_http_response_header_parity.tsv", 3, "|") {
 		t.Run(strconv.Itoa(line+1), func(t *testing.T) {
