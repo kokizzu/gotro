@@ -611,6 +611,32 @@ fn main() {
     }
     assert(add_cookie_cases == 8);
 
+    let cookie_valid_fixture = L::ReadFile("W2/testdata/net_http_cookie_valid.tsv");
+    assert(cookie_valid_fixture.len > 0);
+    let cookie_valid_lines = S::Split(cookie_valid_fixture, "\n");
+    var cookie_valid_cases = 0;
+    for line_index in cookie_valid_lines.len {
+        let line = cookie_valid_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 11);
+        let is_nil = fields[1] == "true";
+        let name:   const u8[:] = if fields[2] == "-" { "" } else { fields[2] };
+        let value:  const u8[:] = if fields[3] == "@empty" { "" } else { fields[3] };
+        let path:   const u8[:] = if fields[4] == "-" { "" } else { fields[4] };
+        let domain: const u8[:] = if fields[5] == "-" { "" } else { fields[5] };
+        let has_expires = fields[6] == "true";
+        let expires_year: i64 = if fields[7] == "1600" { 1600 } else if fields[7] == "1970" { 1970 } else { 0 };
+        let secure = fields[8] == "true";
+        let partitioned = fields[9] == "true";
+        let got = W2Http::CookieValid(
+            is_nil, name, value, path, domain, has_expires, expires_year, secure, partitioned,
+        );
+        assert(got == (fields[10] == "true"));
+        cookie_valid_cases++;
+    }
+    assert(cookie_valid_cases == 12);
+
     let request_write_fixture = L::ReadFile("W2/testdata/net_http_request_write_head.tsv");
     let request_write_fields_fixture = L::ReadFile("W2/testdata/net_http_request_write_fields.tsv");
     assert(request_write_fixture.len > 0 && request_write_fields_fixture.len > 0);

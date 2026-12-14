@@ -413,6 +413,27 @@ fn w2_cookie_value_byte(byte: u8) -> bool {
     return byte >= ' ' && byte < 0x7f && byte != '"' && byte != ';' && byte != '\\';
 }
 
+// CookieValid mirrors the field checks from net/http.Cookie.Valid.
+fn CookieValid(
+    is_nil:       bool,
+    name:         const u8[:],
+    value:        const u8[:],
+    path:         const u8[:],
+    domain:       const u8[:],
+    has_expires:  bool,
+    expires_year: i64,
+    secure:       bool,
+    partitioned:  bool,
+) -> bool {
+    if is_nil || !w2_http_token_is_valid(name) { return false; }
+    if has_expires && expires_year < 1601 { return false; }
+    for byte in value { if !w2_cookie_value_byte(byte) { return false; } }
+    for byte in path { if byte < ' ' || byte >= 0x7f || byte == ';' { return false; } }
+    if domain.len > 0 && !w2_cookie_domain_is_valid(domain) { return false; }
+    if partitioned && !secure { return false; }
+    return true;
+}
+
 // RequestBasicAuth returns decoded Basic credentials, or empty strings and
 // false when the request does not contain a valid Basic authorization field.
 fn RequestBasicAuth(req: const http::Request&) -> u8[>..], u8[>..], bool {

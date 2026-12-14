@@ -1,0 +1,13 @@
+#case|nil Cookie|name (- means empty)|value (@empty means empty)|path or -|domain or -|has expiry|expiry year|Secure|Partitioned|Cookie.Valid result
+nil|true|-|@empty|-|-|false|0|false|false|false
+invalid-empty-name|false||@empty|-|-|false|0|false|false|false
+invalid-value|false|invalid-value|foo"bar|-|-|false|0|false|false|false
+invalid-path|false|invalid-path|@empty|/foo;bar/|-|false|0|false|false|false
+invalid-partitioned|false|invalid-secure-for-partitioned|foo|/|-|false|0|false|true|false
+invalid-domain|false|invalid-domain|@empty|-|example.com:80|false|0|false|false|false
+invalid-expiry|false|invalid-expiry|@empty|-|-|true|1600|false|false|false
+valid-empty|false|valid-empty|@empty|-|-|false|0|false|false|true
+valid-expires|false|valid-expires|foo|/bar|example.com|true|1970|false|false|true
+valid-max-age|false|valid-max-age|foo|/bar|example.com|false|0|false|false|true
+valid-all-fields|false|valid-all-fields|foo|/bar|example.com|true|1970|false|false|true
+valid-partitioned|false|valid-partitioned|foo|/|-|false|0|true|true|true

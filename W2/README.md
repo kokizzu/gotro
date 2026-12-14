@@ -316,8 +316,8 @@ request/query/form cases, 10 parsed request-field cases (`Method`,
 `RequestURI`, `Host`, `UserAgent`, and `Referer`), 9 raw-header cases covering
 `Header.Get` and `Header.Values`, 14 inbound cookie cases, 15 inbound Basic
 authorization cases, 4 `SetBasicAuth` cases, eight rows covering Go's four
-`AddCookie` cases, 13 `Request.Write` head cases, 43 raw request-parser cases,
-and 10 multipart file cases (175 total).
+`AddCookie` cases, 12 `Cookie.Valid` cases, 13 `Request.Write` head cases,
+43 raw request-parser cases, and 10 multipart file cases (187 total).
 The multipart fixtures compare Goose's
 `RequestMultipartFile` with Go's `Request.FormFile`, including repeated file
 fields, file order, empty and missing filenames, malformed multipart tails,

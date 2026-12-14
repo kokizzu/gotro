@@ -557,6 +557,41 @@ func TestW2SharedNetHTTPAddCookieParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPCookieValidParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_cookie_valid.tsv", 11, "|")
+	if len(rows) != 12 {
+		t.Fatalf("shared Cookie.Valid cases = %d, want 12", len(rows))
+	}
+	for _, fields := range rows {
+		t.Run(fields[0], func(t *testing.T) {
+			var cookie *http.Cookie
+			if fields[1] != "true" {
+				value := fields[3]
+				if value == "@empty" {
+					value = ""
+				}
+				cookie = &http.Cookie{
+					Name:        fields[2],
+					Value:       value,
+					Path:        optionalField(fields[4]),
+					Domain:      optionalField(fields[5]),
+					Secure:      fields[8] == "true",
+					Partitioned: fields[9] == "true",
+				}
+				if fields[6] == "true" {
+					year := mustAtoi(t, fields[7])
+					cookie.Expires = time.Date(year, time.January, 1, 0, 0, 0, 0, time.UTC)
+				}
+			}
+			got := cookie.Valid() == nil
+			want := fields[10] == "true"
+			if got != want {
+				t.Fatalf("Cookie.Valid() = %t, want %t", got, want)
+			}
+		})
+	}
+}
+
 func TestW2SharedNetHTTPRequestWriteHeadParity(t *testing.T) {
 	cases := readDelimitedParityRows(t, "net_http_request_write_head.tsv", 6, "|")
 	fieldRows := readDelimitedParityRows(t, "net_http_request_write_fields.tsv", 3, "|")
