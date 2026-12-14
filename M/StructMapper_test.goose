@@ -24,18 +24,24 @@ root struct AccountRecord {
 
 fn AccountRecordToAny(value: AccountRecord&) -> X::Any {
     var result = X::AnyMapBegin();
-    let item_0 = X::AnyUInt(value.ID);
-    if !X::AnyMapAppendString(result, "id", item_0) { return X::Any { .. }; }
-    let item_1 = X::AnyInt(value.Small);
-    if !X::AnyMapAppendString(result, "small", item_1) { return X::Any { .. }; }
-    let item_2 = X::AnyBool(value.Active);
-    if !X::AnyMapAppendString(result, "active", item_2) { return X::Any { .. }; }
-    let item_3 = X::AnyFloat(value.Score);
-    if !X::AnyMapAppendString(result, "score", item_3) { return X::Any { .. }; }
-    let item_4 = X::AnyString(value.Name);
-    if !X::AnyMapAppendString(result, "displayName", item_4) { return X::Any { .. }; }
-    let item_5 = X::AnyBinary(value.Data);
-    if !X::AnyMapAppendString(result, "data", item_5) { return X::Any { .. }; }
+    let encoded_0 = X::AnyUInt(value.ID);
+    let field_0 = encoded_0;
+    if !X::AnyMapAppendString(result, "id", field_0) { return X::Any { .. }; }
+    let encoded_1 = X::AnyInt(value.Small);
+    let field_1 = encoded_1;
+    if !X::AnyMapAppendString(result, "small", field_1) { return X::Any { .. }; }
+    let encoded_2 = X::AnyBool(value.Active);
+    let field_2 = encoded_2;
+    if !X::AnyMapAppendString(result, "active", field_2) { return X::Any { .. }; }
+    let encoded_3 = X::AnyFloat(value.Score);
+    let field_3 = encoded_3;
+    if !X::AnyMapAppendString(result, "score", field_3) { return X::Any { .. }; }
+    let encoded_4 = X::AnyString(value.Name);
+    let field_4 = encoded_4;
+    if !X::AnyMapAppendString(result, "displayName", field_4) { return X::Any { .. }; }
+    let encoded_5 = X::AnyBinary(value.Data);
+    let field_5 = encoded_5;
+    if !X::AnyMapAppendString(result, "data", field_5) { return X::Any { .. }; }
     return X::AnyMapFinish(result);
 }
 
@@ -92,6 +98,7 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
     out.Data = copy(mapped_5);
     return true;
 }
+
 fn main() {
     var source = AccountRecord {
         ID:     18446744073709551615,

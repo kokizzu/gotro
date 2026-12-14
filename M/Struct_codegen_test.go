@@ -2,6 +2,7 @@ package M
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -32,7 +33,7 @@ func TestGenerateGooseStructMapperSource(t *testing.T) {
 	for _, want := range []string{
 		"import std;\nimport binary;\nimport dictionary;\nimport os;\nimport base64;\nimport hash from \"github.com/kaitk/goose-hash@v0.0.4\";\nimport json;\nimport A from \"../A\";\nimport B from \"../B\";\nimport F from \"../F\";\nimport I from \"../I\";\nimport S from \"../S\";\nimport X from \"../X\";",
 		"root struct AccountRecord {\n    ID:     u64,\n    Small:  i8,\n    Active: bool,\n    Score:  f32,\n    Name:   u8[>..] = [],\n    Data:   u8[>..] = [],",
-		`X::AnyMapAppendString(result, "id", item_0)`,
+		`X::AnyMapAppendString(result, "id", field_0)`,
 		`X::AnyUInt(value.ID)`,
 		`X::AnyBinary(value.Data)`,
 		`if decoded_1 < -128 || decoded_1 > 127 { return false; }`,
@@ -64,6 +65,172 @@ func TestGenerateGooseStructMapperSource(t *testing.T) {
 	}
 }
 
+func gooseMapperCollectionsFixtureSource() []byte {
+	return []byte("package example\n" +
+		"type LabelKey string\n" +
+		"type Address struct {\n" +
+		"City string `json:\"city\"`\n" +
+		"}\n" +
+		"type Account struct {\n" +
+		"Profile Address `json:\"profile\"`\n" +
+		"Tags []string `json:\"tags\"`\n" +
+		"Scores []int16 `json:\"scores\"`\n" +
+		"Flags map[string]bool `json:\"flags\"`\n" +
+		"Labels map[LabelKey]string `json:\"labels\"`\n" +
+		"Nickname *string `json:\"nickname\"`\n" +
+		"}\n")
+}
+
+func TestGenerateGooseStructMapperSourceNestedCollections(t *testing.T) {
+	generated, err := GenerateGooseStructMapperSource(gooseMapperCollectionsFixtureSource(), GooseStructMapperOptions{
+		TypeName:      "Account",
+		GooseTypeName: "AccountRecord",
+	})
+	if err != nil {
+		t.Fatalf("GenerateGooseStructMapperSource: %v", err)
+	}
+	for _, want := range []string{
+		"struct AccountRecord_Address {",
+		"Profile:     AccountRecord_Address,",
+		"A::StringList",
+		"i16[>..]",
+		"Flags:       X::Any",
+		"Labels:      X::Any",
+		"hasNickname: bool = false,",
+		"fn AccountRecord_AddressToAny(value: AccountRecord_Address&) -> X::Any {",
+		"X::AnyArrayBegin()",
+		"X::AnyMapEntry(item_3,",
+		"X::AnyNull()",
+	} {
+		if !strings.Contains(generated, want) {
+			t.Errorf("generated mapper missing %q:\n%s", want, generated)
+		}
+	}
+	fixture, err := os.ReadFile("StructMapperCollections_test.goose")
+	if err != nil {
+		t.Fatalf("read compiled Goose mapper fixture: %v", err)
+	}
+	mainStart := bytes.Index(fixture, []byte("fn main() {"))
+	if mainStart < 0 || !bytes.Equal(fixture[:mainStart], []byte(generated)) {
+		got := fixture[:max(0, mainStart)]
+		mismatch := 0
+		for mismatch < len(generated) && mismatch < len(got) && generated[mismatch] == got[mismatch] {
+			mismatch++
+		}
+		start := max(0, mismatch-24)
+		wantEnd := min(len(generated), mismatch+48)
+		gotEnd := min(len(got), mismatch+48)
+		t.Fatalf("compiled Goose collection mapper fixture is stale at byte %d; regenerate its generated section\ngenerated: %q\nfixture:   %q", mismatch, generated[start:wantEnd], string(got[start:gotEnd]))
+	}
+}
+
+const gooseMapperCollectionsFixtureMain = `fn main() {
+    var source = AccountRecord { .. };
+    source.Profile.City = "Jakarta";
+    source.Tags = A::NewStringList();
+    A::StringListPush(source.Tags, "music");
+    A::StringListPush(source.Tags, "code");
+    source.Scores.push(-7);
+    source.Scores.push(12);
+    var flags_builder = X::AnyMapBegin();
+    let enabled_flag = X::AnyBool(true);
+    let beta_flag = X::AnyBool(false);
+    assert(X::AnyMapAppendString(flags_builder, "enabled", enabled_flag));
+    assert(X::AnyMapAppendString(flags_builder, "beta", beta_flag));
+    source.Flags = X::AnyMapFinish(flags_builder);
+    var labels_builder = X::AnyMapBegin();
+    let primary_label = X::AnyString("music");
+    assert(X::AnyMapAppendString(labels_builder, "primary", primary_label));
+    source.Labels = X::AnyMapFinish(labels_builder);
+    source.hasNickname = true;
+    source.Nickname = "Kyz";
+
+    let value = AccountRecordToAny(source);
+    assert(X::AnyKind(value) == X::AnyKindMap);
+    let profile, profile_found = X::AnyMapGetString(value, "profile");
+    assert(profile_found && X::AnyMapGetStringValue(profile, "city") == "Jakarta");
+    let tags, tags_found = X::AnyMapGetString(value, "tags");
+    let tag_count, tags_valid = X::AnyArrayLen(tags);
+    assert(tags_found && tags_valid && tag_count == 2);
+    let first_tag, first_tag_valid = X::AnyArrayAt(tags, 0);
+    assert(first_tag_valid && X::ToS(first_tag) == "music");
+    let scores, scores_found = X::AnyMapGetString(value, "scores");
+    let score_count, scores_valid = X::AnyArrayLen(scores);
+    assert(scores_found && scores_valid && score_count == 2);
+    let flags, flags_found = X::AnyMapGetString(value, "flags");
+    assert(flags_found && X::AnyMapGetBoolValue(flags, "enabled"));
+    assert(!X::AnyMapGetBoolValue(flags, "beta"));
+    let labels, labels_found = X::AnyMapGetString(value, "labels");
+    assert(labels_found && X::AnyMapGetStringValue(labels, "primary") == "music");
+    assert(X::AnyMapGetStringValue(value, "nickname") == "Kyz");
+
+    var decoded = AccountRecord { .. };
+    assert(AccountRecordFromAny(value, decoded));
+    assert(decoded.Profile.City == "Jakarta");
+    assert(A::StringListLen(decoded.Tags) == 2);
+    assert(A::StringListAt(decoded.Tags, 0) == "music" && A::StringListAt(decoded.Tags, 1) == "code");
+    assert(decoded.Scores.len == 2 && decoded.Scores[0] == -7 && decoded.Scores[1] == 12);
+    assert(X::AnyMapGetBoolValue(decoded.Flags, "enabled") && !X::AnyMapGetBoolValue(decoded.Flags, "beta"));
+    assert(X::AnyMapGetStringValue(decoded.Labels, "primary") == "music");
+    assert(decoded.hasNickname && decoded.Nickname == "Kyz");
+
+    let null_patch, null_valid = X::AnyMapFromJson("{\"nickname\":null}");
+    assert(null_valid && AccountRecordFromAny(null_patch, decoded));
+    assert(!decoded.hasNickname);
+
+    let bad_patch, bad_valid = X::AnyMapFromJson("{\"scores\":[\"bad\"]}");
+    assert(bad_valid && !AccountRecordFromAny(bad_patch, decoded));
+    assert(decoded.Scores.len == 2 && decoded.Scores[0] == -7 && decoded.Profile.City == "Jakarta");
+    let bad_map, bad_map_valid = X::AnyMapFromJson("{\"flags\":{\"enabled\":\"bad\"}}");
+    assert(bad_map_valid && !AccountRecordFromAny(bad_map, decoded));
+    assert(X::AnyMapGetBoolValue(decoded.Flags, "enabled") && decoded.Profile.City == "Jakarta");
+    let null_map_patch, null_map_valid = X::AnyMapFromJson("{\"flags\":null}");
+    assert(null_map_valid && AccountRecordFromAny(null_map_patch, decoded));
+    assert(X::AnyKind(decoded.Flags) == X::AnyKindNil);
+    print("Gotro Goose nested mapper tests: ok");
+}`
+
+func TestUpdateGooseStructMapperFixtures(t *testing.T) {
+	if os.Getenv("UPDATE_GOOSE_MAPPER_FIXTURES") != "1" {
+		t.Skip("set UPDATE_GOOSE_MAPPER_FIXTURES=1 through the Makefile target to regenerate fixtures")
+	}
+	generated, err := GenerateGooseStructMapperSource(gooseMapperFixtureSource(), GooseStructMapperOptions{
+		TypeName:      "Account",
+		GooseTypeName: "AccountRecord",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := updateGooseMapperFixture("StructMapper_test.goose", generated, ""); err != nil {
+		t.Fatal(err)
+	}
+	generated, err = GenerateGooseStructMapperSource(gooseMapperCollectionsFixtureSource(), GooseStructMapperOptions{
+		TypeName:      "Account",
+		GooseTypeName: "AccountRecord",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := updateGooseMapperFixture("StructMapperCollections_test.goose", generated, gooseMapperCollectionsFixtureMain); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func updateGooseMapperFixture(path, generated, newMain string) error {
+	if newMain == "" {
+		fixture, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		mainStart := bytes.Index(fixture, []byte("fn main() {"))
+		if mainStart < 0 {
+			return fmt.Errorf("fixture %s has no main function", path)
+		}
+		newMain = string(fixture[mainStart:])
+	}
+	return os.WriteFile(path, []byte(generated+newMain), 0644)
+}
+
 func TestGenerateGooseStructMapperSourceRejectsUnsupportedInput(t *testing.T) {
 	tests := []struct {
 		name      string
@@ -75,8 +242,10 @@ func TestGenerateGooseStructMapperSourceRejectsUnsupportedInput(t *testing.T) {
 		{name: "missing type", source: "package p\ntype Other struct { A int }", typeName: "Wanted", wantError: "was not found"},
 		{name: "non-struct", source: "package p\ntype Wanted int", typeName: "Wanted", wantError: "not a struct"},
 		{name: "generic", source: "package p\ntype Wanted[T any] struct { A T }", typeName: "Wanted", wantError: "generic types"},
-		{name: "pointer", source: "package p\ntype Wanted struct { A *int }", typeName: "Wanted", wantError: "unsupported Go field type *int"},
-		{name: "map", source: "package p\ntype Wanted struct { A map[string]int }", typeName: "Wanted", wantError: "unsupported Go field type map[string]int"},
+		{name: "pointer to pointer", source: "package p\ntype Wanted struct { A **int }", typeName: "Wanted", wantError: "pointer-to-pointer"},
+		{name: "non-string map key", source: "package p\ntype Wanted struct { A map[int]string }", typeName: "Wanted", wantError: "only maps with string keys"},
+		{name: "JSON number", source: "package p\nimport \"encoding/json\"\ntype Wanted struct { A json.Number }", typeName: "Wanted", wantError: "unsupported Go field type json.Number"},
+		{name: "recursive struct", source: "package p\ntype Wanted struct { Child *Wanted }", typeName: "Wanted", wantError: "recursive struct"},
 		{name: "duplicate json key", source: "package p\ntype Wanted struct { A int `json:\"same\"`; B string `json:\"same\"` }", typeName: "Wanted", wantError: "duplicate map key"},
 		{name: "bad syntax", source: "package p\ntype Wanted struct {", typeName: "Wanted", wantError: "parse Go mapper source"},
 		{name: "invalid Goose name", source: "package p\ntype Wanted struct { A int }", typeName: "Wanted", gooseName: "not-valid", wantError: "Goose type name"},

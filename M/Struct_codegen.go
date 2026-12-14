@@ -27,19 +27,37 @@ type gooseStructMapperField struct {
 	gooseType string
 	kind      string
 	resizable bool
+	pointer   bool
 	min       string
 	max       string
+	element   *gooseStructMapperField
+	nested    string
+}
+
+type gooseStructMapperStruct struct {
+	goName    string
+	gooseName string
+	fields    []gooseStructMapperField
+}
+
+type gooseStructMapperContext struct {
+	declarations map[string]ast.Expr
+	structs      map[string]*gooseStructMapperStruct
+	visiting     map[string]bool
+	order        []*gooseStructMapperStruct
+	rootGoose    string
 }
 
 // GenerateGooseStructMapperSource emits a Goose record and typed converters
 // between that record and X::Any string-keyed maps. It parses Go source at
 // generation time; generated Goose code has no reflection dependency.
 //
-// Exported scalar fields of type string, bool, integer, unsigned integer, and
-// float are supported, as are []byte fields. The `json` field name is honored;
-// unexported and json:"-" fields are skipped. Pointers, maps, nested structs,
-// and other collection types return an error so unsupported fields never
-// silently disappear.
+// Exported scalar fields, pointers to supported fields, nested local structs,
+// slices of supported values, and string-keyed maps of supported scalar values
+// are supported. Go map fields use owned X::Any maps in the generated record,
+// preserving dynamic keys and values without borrowed dictionary keys. The
+// `json` field name is honored; unexported and json:"-" fields are skipped.
+// Unsupported types return an error so fields never silently disappear.
 func GenerateGooseStructMapperSource(source []byte, options GooseStructMapperOptions) (string, error) {
 	if options.TypeName == "" || !token.IsIdentifier(options.TypeName) {
 		return "", fmt.Errorf("Goose struct mapper type name must be a Go identifier")
@@ -69,7 +87,7 @@ func GenerateGooseStructMapperSource(source []byte, options GooseStructMapperOpt
 	if err != nil {
 		return "", fmt.Errorf("parse Go mapper source: %w", err)
 	}
-	var declaration *ast.StructType
+	declarations := make(map[string]ast.Expr)
 	for _, decl := range file.Decls {
 		gen, ok := decl.(*ast.GenDecl)
 		if !ok || gen.Tok != token.TYPE {
@@ -77,69 +95,30 @@ func GenerateGooseStructMapperSource(source []byte, options GooseStructMapperOpt
 		}
 		for _, spec := range gen.Specs {
 			typeSpec, ok := spec.(*ast.TypeSpec)
-			if !ok || typeSpec.Name.Name != options.TypeName {
+			if !ok {
 				continue
 			}
 			if typeSpec.TypeParams != nil && len(typeSpec.TypeParams.List) > 0 {
-				return "", fmt.Errorf("Goose struct mapper %s: generic types are not supported", options.TypeName)
+				if typeSpec.Name.Name == options.TypeName {
+					return "", fmt.Errorf("Goose struct mapper %s: generic types are not supported", options.TypeName)
+				}
+				continue
 			}
-			structType, ok := typeSpec.Type.(*ast.StructType)
-			if !ok {
-				return "", fmt.Errorf("Goose struct mapper %s: declaration is not a struct", options.TypeName)
-			}
-			declaration = structType
-			break
+			declarations[typeSpec.Name.Name] = typeSpec.Type
 		}
 	}
-	if declaration == nil {
+	if _, found := declarations[options.TypeName]; !found {
 		return "", fmt.Errorf("Goose struct mapper type %s was not found", options.TypeName)
 	}
-
-	fields := make([]gooseStructMapperField, 0, len(declaration.Fields.List))
-	keys := make(map[string]struct{}, len(declaration.Fields.List))
-	for _, field := range declaration.Fields.List {
-		if len(field.Names) == 0 {
-			return "", fmt.Errorf("Goose struct mapper %s: embedded fields are not supported", options.TypeName)
-		}
-		for _, name := range field.Names {
-			if !ast.IsExported(name.Name) {
-				continue
-			}
-			key, skip, err := gooseMapperFieldKey(field.Tag, name.Name)
-			if err != nil {
-				return "", fmt.Errorf("Goose struct mapper %s field %s: %w", options.TypeName, name.Name, err)
-			}
-			if skip {
-				continue
-			}
-			if _, duplicate := keys[key]; duplicate {
-				return "", fmt.Errorf("Goose struct mapper %s: duplicate map key %q", options.TypeName, key)
-			}
-			keys[key] = struct{}{}
-			mapped, err := gooseMapperFieldType(field.Type)
-			if err != nil {
-				return "", fmt.Errorf("Goose struct mapper %s field %s: %w", options.TypeName, name.Name, err)
-			}
-			mapped.name = name.Name
-			mapped.key = key
-			fields = append(fields, mapped)
-		}
+	mapper := gooseStructMapperContext{
+		declarations: declarations,
+		structs:      make(map[string]*gooseStructMapperStruct),
+		visiting:     make(map[string]bool),
+		rootGoose:    options.GooseTypeName,
 	}
-	if len(fields) == 0 {
-		return "", fmt.Errorf("Goose struct mapper %s has no supported exported fields", options.TypeName)
-	}
-
-	// Goose root structs place dynamically sized fields after fixed-size fields.
-	ordered := make([]gooseStructMapperField, 0, len(fields))
-	for _, field := range fields {
-		if !field.resizable {
-			ordered = append(ordered, field)
-		}
-	}
-	for _, field := range fields {
-		if field.resizable {
-			ordered = append(ordered, field)
-		}
+	root, err := mapper.collectStruct(options.TypeName, options.GooseTypeName)
+	if err != nil {
+		return "", err
 	}
 
 	var output strings.Builder
@@ -156,57 +135,14 @@ func GenerateGooseStructMapperSource(source []byte, options GooseStructMapperOpt
 		fmt.Fprintf(&output, "import %s from %s;\n", name, gooseMapperQuote(importPath))
 	}
 	fmt.Fprintf(&output, "import X from %s;\n\n", gooseMapperQuote(options.XImportPath))
-	fmt.Fprintf(&output, "root struct %s {\n", options.GooseTypeName)
-	fieldNameWidth := 0
-	for _, field := range ordered {
-		if width := utf8.RuneCountInString(field.name); width > fieldNameWidth {
-			fieldNameWidth = width
+	for _, mapped := range mapper.order {
+		gooseMapperWriteStruct(&output, mapped, mapped == root)
+	}
+	for _, mapped := range mapper.order {
+		if err := gooseMapperWriteConverters(&output, mapped); err != nil {
+			return "", err
 		}
 	}
-	for _, field := range ordered {
-		padding := strings.Repeat(" ", fieldNameWidth-utf8.RuneCountInString(field.name))
-		if field.resizable {
-			fmt.Fprintf(&output, "    %s:%s %s = [],\n", field.name, padding, field.gooseType)
-		} else {
-			fmt.Fprintf(&output, "    %s:%s %s,\n", field.name, padding, field.gooseType)
-		}
-	}
-	output.WriteString("}\n\n")
-
-	fmt.Fprintf(&output, "fn %sToAny(value: %s&) -> X::Any {\n", options.GooseTypeName, options.GooseTypeName)
-	output.WriteString("    var result = X::AnyMapBegin();\n")
-	for index, field := range fields {
-		value := gooseMapperEncodeValue(field, "value."+field.name)
-		fmt.Fprintf(&output, "    let item_%d = %s;\n", index, value)
-		fmt.Fprintf(&output, "    if !X::AnyMapAppendString(result, %s, item_%d) { return X::Any { .. }; }\n", gooseMapperQuote(field.key), index)
-	}
-	output.WriteString("    return X::AnyMapFinish(result);\n}\n\n")
-
-	fmt.Fprintf(&output, "fn %sFromAny(value: X::Any&, out: %s&) -> bool {\n", options.GooseTypeName, options.GooseTypeName)
-	output.WriteString("    if X::AnyKind(value) != X::AnyKindMap { return false; }\n")
-	for index, field := range fields {
-		if field.resizable {
-			fmt.Fprintf(&output, "    var mapped_%d = copy(out.%s);\n", index, field.name)
-		} else {
-			fmt.Fprintf(&output, "    var mapped_%d = out.%s;\n", index, field.name)
-		}
-		fmt.Fprintf(&output, "    let item_%d, found_%d = X::AnyMapGetString(value, %s);\n", index, index, gooseMapperQuote(field.key))
-		fmt.Fprintf(&output, "    if found_%d && !X::AnyIsNull(item_%d) {\n", index, index)
-		decode, err := gooseMapperDecodeValue(field, index)
-		if err != nil {
-			return "", fmt.Errorf("Goose struct mapper %s field %s: %w", options.TypeName, field.name, err)
-		}
-		output.WriteString(decode)
-		output.WriteString("    }\n")
-	}
-	for index, field := range fields {
-		value := fmt.Sprintf("mapped_%d", index)
-		if field.resizable {
-			value = fmt.Sprintf("copy(mapped_%d)", index)
-		}
-		fmt.Fprintf(&output, "    out.%s = %s;\n", field.name, value)
-	}
-	output.WriteString("    return true;\n}\n")
 	return output.String(), nil
 }
 
@@ -240,52 +176,363 @@ func gooseMapperFieldKey(tag *ast.BasicLit, name string) (string, bool, error) {
 	return key, false, nil
 }
 
-func gooseMapperFieldType(expr ast.Expr) (gooseStructMapperField, error) {
-	if array, ok := expr.(*ast.ArrayType); ok {
-		if array.Len != nil {
+func (mapper *gooseStructMapperContext) collectStruct(goName, gooseName string) (*gooseStructMapperStruct, error) {
+	if mapper.visiting[goName] {
+		return nil, fmt.Errorf("Goose struct mapper %s: recursive struct %s is not supported", goName, goName)
+	}
+	if existing := mapper.structs[goName]; existing != nil {
+		return existing, nil
+	}
+	decl, found := mapper.declarations[goName]
+	if !found {
+		return nil, fmt.Errorf("Goose struct mapper nested type %s was not found in the source", goName)
+	}
+	declaration, ok := decl.(*ast.StructType)
+	if !ok {
+		return nil, fmt.Errorf("Goose struct mapper nested type %s is not a struct", goName)
+	}
+	mapped := &gooseStructMapperStruct{goName: goName, gooseName: gooseName}
+	mapper.structs[goName] = mapped
+	mapper.visiting[goName] = true
+	keys := make(map[string]struct{}, len(declaration.Fields.List))
+	for _, field := range declaration.Fields.List {
+		if len(field.Names) == 0 {
+			return nil, fmt.Errorf("Goose struct mapper %s: embedded fields are not supported", goName)
+		}
+		for _, name := range field.Names {
+			if !ast.IsExported(name.Name) {
+				continue
+			}
+			key, skip, err := gooseMapperFieldKey(field.Tag, name.Name)
+			if err != nil {
+				return nil, fmt.Errorf("Goose struct mapper %s field %s: %w", goName, name.Name, err)
+			}
+			if skip {
+				continue
+			}
+			if _, duplicate := keys[key]; duplicate {
+				return nil, fmt.Errorf("Goose struct mapper %s: duplicate map key %q", goName, key)
+			}
+			keys[key] = struct{}{}
+			mappedField, err := mapper.fieldType(field.Type, make(map[string]bool))
+			if err != nil {
+				return nil, fmt.Errorf("Goose struct mapper %s field %s: %w", goName, name.Name, err)
+			}
+			mappedField.name = name.Name
+			mappedField.key = key
+			mapped.fields = append(mapped.fields, mappedField)
+		}
+	}
+	if len(mapped.fields) == 0 {
+		return nil, fmt.Errorf("Goose struct mapper %s has no supported exported fields", goName)
+	}
+	generatedNames := make(map[string]bool, len(mapped.fields)*2)
+	for _, field := range mapped.fields {
+		for _, generatedName := range []string{field.name, gooseMapperPresentName(field.name)} {
+			if generatedName == "" {
+				continue
+			}
+			if generatedNames[generatedName] {
+				return nil, fmt.Errorf("Goose struct mapper %s: generated field name %q conflicts with another field", goName, generatedName)
+			}
+			generatedNames[generatedName] = true
+		}
+	}
+	mapper.visiting[goName] = false
+	mapper.order = append(mapper.order, mapped)
+	return mapped, nil
+}
+
+func (mapper *gooseStructMapperContext) fieldType(expr ast.Expr, aliases map[string]bool) (gooseStructMapperField, error) {
+	switch value := expr.(type) {
+	case *ast.StarExpr:
+		mapped, err := mapper.fieldType(value.X, aliases)
+		if err != nil {
+			return gooseStructMapperField{}, err
+		}
+		if mapped.pointer {
+			return gooseStructMapperField{}, fmt.Errorf("pointer-to-pointer fields are not supported")
+		}
+		mapped.pointer = true
+		return mapped, nil
+	case *ast.ArrayType:
+		if value.Len != nil {
 			return gooseStructMapperField{}, fmt.Errorf("fixed-size arrays are not supported")
 		}
-		element, ok := array.Elt.(*ast.Ident)
-		if !ok || element.Name != "byte" && element.Name != "uint8" {
-			return gooseStructMapperField{}, fmt.Errorf("only []byte and []uint8 slices are supported")
+		if element, ok := value.Elt.(*ast.Ident); ok && (element.Name == "byte" || element.Name == "uint8") {
+			return gooseStructMapperField{gooseType: "u8[>..]", kind: "binary", resizable: true}, nil
 		}
-		return gooseStructMapperField{gooseType: "u8[>..]", kind: "binary", resizable: true}, nil
-	}
-	ident, ok := expr.(*ast.Ident)
-	if !ok {
+		element, err := mapper.fieldType(value.Elt, aliases)
+		if err != nil {
+			return gooseStructMapperField{}, err
+		}
+		if element.pointer || element.kind == "slice" || element.kind == "map" {
+			return gooseStructMapperField{}, fmt.Errorf("slices of pointers or nested collections are not supported")
+		}
+		if element.kind == "struct" {
+			return gooseStructMapperField{}, fmt.Errorf("slices of nested structs are not supported")
+		}
+		if element.kind == "string" {
+			return gooseStructMapperField{gooseType: "A::StringList", kind: "string_slice", resizable: true, element: &element}, nil
+		}
+		mapped := gooseStructMapperField{
+			gooseType: element.gooseType + "[>..]",
+			kind:      "slice",
+			resizable: true,
+			element:   &element,
+		}
+		return mapped, nil
+	case *ast.MapType:
+		key, err := mapper.fieldType(value.Key, aliases)
+		if err != nil || key.kind != "string" {
+			return gooseStructMapperField{}, fmt.Errorf("only maps with string keys are supported")
+		}
+		element, err := mapper.fieldType(value.Value, aliases)
+		if err != nil {
+			return gooseStructMapperField{}, err
+		}
+		if element.pointer || element.kind == "struct" || element.kind == "slice" || element.kind == "map" {
+			return gooseStructMapperField{}, fmt.Errorf("maps must have supported scalar values")
+		}
+		return gooseStructMapperField{
+			gooseType: "X::Any",
+			kind:      "map",
+			resizable: true,
+			element:   &element,
+		}, nil
+	case *ast.Ident:
+		if primitive, ok := gooseMapperPrimitive(value.Name); ok {
+			return primitive, nil
+		}
+		decl, found := mapper.declarations[value.Name]
+		if !found {
+			return gooseStructMapperField{}, fmt.Errorf("unsupported Go field type %s", value.Name)
+		}
+		if structure, ok := decl.(*ast.StructType); ok {
+			_ = structure
+			nestedName := mapper.rootGoose + "_" + value.Name
+			if _, err := mapper.collectStruct(value.Name, nestedName); err != nil {
+				return gooseStructMapperField{}, err
+			}
+			return gooseStructMapperField{gooseType: nestedName, kind: "struct", nested: nestedName, resizable: true}, nil
+		}
+		if aliases[value.Name] {
+			return gooseStructMapperField{}, fmt.Errorf("recursive type alias %s is not supported", value.Name)
+		}
+		aliases[value.Name] = true
+		mapped, err := mapper.fieldType(decl, aliases)
+		delete(aliases, value.Name)
+		return mapped, err
+	case *ast.SelectorExpr:
 		return gooseStructMapperField{}, fmt.Errorf("unsupported Go field type %s", exprString(expr))
-	}
-	switch ident.Name {
-	case "string":
-		return gooseStructMapperField{gooseType: "u8[>..]", kind: "string", resizable: true}, nil
-	case "bool":
-		return gooseStructMapperField{gooseType: "bool", kind: "bool"}, nil
-	case "int", "int64":
-		return gooseStructMapperField{gooseType: "i64", kind: "int"}, nil
-	case "int8":
-		return gooseStructMapperField{gooseType: "i8", kind: "int", min: "-128", max: "127"}, nil
-	case "int16":
-		return gooseStructMapperField{gooseType: "i16", kind: "int", min: "-32768", max: "32767"}, nil
-	case "int32", "rune":
-		return gooseStructMapperField{gooseType: "i32", kind: "int", min: "-2147483648", max: "2147483647"}, nil
-	case "uint", "uint64":
-		return gooseStructMapperField{gooseType: "u64", kind: "uint"}, nil
-	case "uint8", "byte":
-		return gooseStructMapperField{gooseType: "u8", kind: "uint", max: "255"}, nil
-	case "uint16":
-		return gooseStructMapperField{gooseType: "u16", kind: "uint", max: "65535"}, nil
-	case "uint32":
-		return gooseStructMapperField{gooseType: "u32", kind: "uint", max: "4294967295"}, nil
-	case "float32":
-		return gooseStructMapperField{gooseType: "f32", kind: "float"}, nil
-	case "float64":
-		return gooseStructMapperField{gooseType: "f64", kind: "float"}, nil
 	default:
-		return gooseStructMapperField{}, fmt.Errorf("unsupported Go field type %s", ident.Name)
+		return gooseStructMapperField{}, fmt.Errorf("unsupported Go field type %s", exprString(expr))
 	}
 }
 
-func gooseMapperEncodeValue(field gooseStructMapperField, value string) string {
+func gooseMapperPrimitive(name string) (gooseStructMapperField, bool) {
+	switch name {
+	case "string":
+		return gooseStructMapperField{gooseType: "u8[>..]", kind: "string", resizable: true}, true
+	case "bool":
+		return gooseStructMapperField{gooseType: "bool", kind: "bool"}, true
+	case "int", "int64":
+		return gooseStructMapperField{gooseType: "i64", kind: "int"}, true
+	case "int8":
+		return gooseStructMapperField{gooseType: "i8", kind: "int", min: "-128", max: "127"}, true
+	case "int16":
+		return gooseStructMapperField{gooseType: "i16", kind: "int", min: "-32768", max: "32767"}, true
+	case "int32", "rune":
+		return gooseStructMapperField{gooseType: "i32", kind: "int", min: "-2147483648", max: "2147483647"}, true
+	case "uint", "uint64", "uintptr":
+		return gooseStructMapperField{gooseType: "u64", kind: "uint"}, true
+	case "uint8", "byte":
+		return gooseStructMapperField{gooseType: "u8", kind: "uint", max: "255"}, true
+	case "uint16":
+		return gooseStructMapperField{gooseType: "u16", kind: "uint", max: "65535"}, true
+	case "uint32":
+		return gooseStructMapperField{gooseType: "u32", kind: "uint", max: "4294967295"}, true
+	case "float32":
+		return gooseStructMapperField{gooseType: "f32", kind: "float"}, true
+	case "float64":
+		return gooseStructMapperField{gooseType: "f64", kind: "float"}, true
+	default:
+		return gooseStructMapperField{}, false
+	}
+}
+
+func gooseMapperWriteStruct(output *strings.Builder, mapped *gooseStructMapperStruct, root bool) {
+	if root {
+		fmt.Fprintf(output, "root struct %s {\n", mapped.gooseName)
+	} else {
+		fmt.Fprintf(output, "struct %s {\n", mapped.gooseName)
+	}
+	fieldNames := make([]string, 0, len(mapped.fields)*2)
+	for _, field := range mapped.fields {
+		fieldNames = append(fieldNames, field.name)
+		if field.pointer {
+			fieldNames = append(fieldNames, gooseMapperPresentName(field.name))
+		}
+	}
+	fieldNameWidth := 0
+	resizableTypeWidth := 0
+	for _, name := range fieldNames {
+		if width := utf8.RuneCountInString(name); width > fieldNameWidth {
+			fieldNameWidth = width
+		}
+	}
+	for _, field := range mapped.fields {
+		if field.resizable && field.kind != "struct" {
+			if width := utf8.RuneCountInString(field.gooseType); width > resizableTypeWidth {
+				resizableTypeWidth = width
+			}
+		}
+	}
+	writeField := func(name, gooseType, defaultValue string, alignResizableType bool) {
+		padding := strings.Repeat(" ", fieldNameWidth-utf8.RuneCountInString(name))
+		if defaultValue != "" {
+			typePadding := ""
+			if alignResizableType {
+				typePadding = strings.Repeat(" ", resizableTypeWidth-utf8.RuneCountInString(gooseType))
+			}
+			fmt.Fprintf(output, "    %s:%s %s%s = %s,\n", name, padding, gooseType, typePadding, defaultValue)
+		} else {
+			fmt.Fprintf(output, "    %s:%s %s,\n", name, padding, gooseType)
+		}
+	}
+	for _, field := range mapped.fields {
+		if field.pointer {
+			writeField(gooseMapperPresentName(field.name), "bool", "false", false)
+		}
+		if !field.resizable {
+			writeField(field.name, field.gooseType, "", false)
+		}
+	}
+	for _, field := range mapped.fields {
+		if field.resizable {
+			defaultValue := ""
+			if field.kind == "string" || field.kind == "binary" || field.kind == "slice" {
+				defaultValue = "[]"
+			} else if field.kind == "string_slice" {
+				defaultValue = "A::NewStringList()"
+			} else if field.kind == "map" {
+				defaultValue = "X::AnyNull()"
+			}
+			writeField(field.name, field.gooseType, defaultValue, field.kind != "string_slice")
+		}
+	}
+	output.WriteString("}\n\n")
+}
+
+func gooseMapperWriteConverters(output *strings.Builder, mapped *gooseStructMapperStruct) error {
+	fmt.Fprintf(output, "fn %sToAny(value: %s&) -> X::Any {\n", mapped.gooseName, mapped.gooseName)
+	output.WriteString("    var result = X::AnyMapBegin();\n")
+	sequence := 0
+	for index, field := range mapped.fields {
+		if field.pointer {
+			fmt.Fprintf(output, "    var field_%d = X::AnyNull();\n", index)
+			fmt.Fprintf(output, "    if value.%s {\n", gooseMapperPresentName(field.name))
+			encoded := gooseMapperEmitEncode(output, field, "value."+field.name, &sequence, "        ")
+			fmt.Fprintf(output, "        field_%d = copy(%s);\n", index, encoded)
+			output.WriteString("    }\n")
+		} else {
+			encoded := gooseMapperEmitEncode(output, field, "value."+field.name, &sequence, "    ")
+			fmt.Fprintf(output, "    let field_%d = %s;\n", index, encoded)
+		}
+		fmt.Fprintf(output, "    if !X::AnyMapAppendString(result, %s, field_%d) { return X::Any { .. }; }\n", gooseMapperQuote(field.key), index)
+	}
+	output.WriteString("    return X::AnyMapFinish(result);\n}\n\n")
+
+	fmt.Fprintf(output, "fn %sFromAny(value: X::Any&, out: %s&) -> bool {\n", mapped.gooseName, mapped.gooseName)
+	output.WriteString("    if X::AnyKind(value) != X::AnyKindMap { return false; }\n")
+	sequence = 0
+	for index, field := range mapped.fields {
+		init := "out." + field.name
+		if field.kind == "string" || field.kind == "binary" || field.kind == "slice" || field.kind == "string_slice" || field.kind == "struct" || field.kind == "map" {
+			init = "copy(" + init + ")"
+		}
+		fmt.Fprintf(output, "    var mapped_%d = %s;\n", index, init)
+		if field.pointer {
+			fmt.Fprintf(output, "    var present_%d = out.%s;\n", index, gooseMapperPresentName(field.name))
+		}
+		fmt.Fprintf(output, "    let item_%d, found_%d = X::AnyMapGetString(value, %s);\n", index, index, gooseMapperQuote(field.key))
+		if field.pointer {
+			fmt.Fprintf(output, "    if found_%d {\n", index)
+			fmt.Fprintf(output, "        if X::AnyIsNull(item_%d) { present_%d = false; }\n", index, index)
+			fmt.Fprintf(output, "        else {\n")
+			if err := gooseMapperEmitDecode(output, field, fmt.Sprintf("item_%d", index), fmt.Sprintf("mapped_%d", index), &sequence, "            "); err != nil {
+				return err
+			}
+			fmt.Fprintf(output, "            present_%d = true;\n", index)
+			output.WriteString("        }\n    }\n")
+		} else if field.kind == "map" {
+			fmt.Fprintf(output, "    if found_%d {\n", index)
+			fmt.Fprintf(output, "        if X::AnyIsNull(item_%d) { mapped_%d = X::AnyNull(); }\n", index, index)
+			output.WriteString("        else {\n")
+			if err := gooseMapperEmitDecode(output, field, fmt.Sprintf("item_%d", index), fmt.Sprintf("mapped_%d", index), &sequence, "            "); err != nil {
+				return err
+			}
+			output.WriteString("        }\n    }\n")
+		} else {
+			fmt.Fprintf(output, "    if found_%d && !X::AnyIsNull(item_%d) {\n", index, index)
+			if err := gooseMapperEmitDecode(output, field, fmt.Sprintf("item_%d", index), fmt.Sprintf("mapped_%d", index), &sequence, "        "); err != nil {
+				return err
+			}
+			output.WriteString("    }\n")
+		}
+	}
+	for index, field := range mapped.fields {
+		value := fmt.Sprintf("mapped_%d", index)
+		if field.resizable {
+			value = "copy(" + value + ")"
+		}
+		fmt.Fprintf(output, "    out.%s = %s;\n", field.name, value)
+		if field.pointer {
+			fmt.Fprintf(output, "    out.%s = present_%d;\n", gooseMapperPresentName(field.name), index)
+		}
+	}
+	output.WriteString("    return true;\n}\n\n")
+	return nil
+}
+
+func gooseMapperEmitEncode(output *strings.Builder, field gooseStructMapperField, value string, sequence *int, indent string) string {
+	index := *sequence
+	*sequence = *sequence + 1
+	result := fmt.Sprintf("encoded_%d", index)
+	switch field.kind {
+	case "string", "binary", "bool", "int", "uint", "float":
+		fmt.Fprintf(output, "%slet %s = %s;\n", indent, result, gooseMapperEncodeScalar(field, value))
+	case "struct":
+		fmt.Fprintf(output, "%slet %s = %sToAny(%s);\n", indent, result, field.nested, value)
+	case "slice":
+		builder := fmt.Sprintf("array_%d", index)
+		loopValue := fmt.Sprintf("element_%d", index)
+		fmt.Fprintf(output, "%svar %s = X::AnyArrayBegin();\n", indent, builder)
+		fmt.Fprintf(output, "%sfor %s in %s {\n", indent, loopValue, value)
+		child := gooseMapperEmitEncode(output, *field.element, loopValue, sequence, indent+"    ")
+		fmt.Fprintf(output, "%s    if !X::AnyArrayAppend(%s, %s) { return X::Any { .. }; }\n", indent, builder, child)
+		fmt.Fprintf(output, "%s}\n", indent)
+		fmt.Fprintf(output, "%slet %s = X::AnyArrayFinish(%s);\n", indent, result, builder)
+	case "string_slice":
+		builder := fmt.Sprintf("array_%d", index)
+		position := fmt.Sprintf("position_%d", index)
+		valueAt := fmt.Sprintf("element_%d", index)
+		fmt.Fprintf(output, "%svar %s = X::AnyArrayBegin();\n", indent, builder)
+		fmt.Fprintf(output, "%sfor %s in A::StringListLen(%s) {\n", indent, position, value)
+		fmt.Fprintf(output, "%s    let %s = A::StringListAt(%s, %s);\n", indent, valueAt, value, position)
+		child := gooseMapperEmitEncode(output, *field.element, valueAt, sequence, indent+"    ")
+		fmt.Fprintf(output, "%s    if !X::AnyArrayAppend(%s, %s) { return X::Any { .. }; }\n", indent, builder, child)
+		fmt.Fprintf(output, "%s}\n", indent)
+		fmt.Fprintf(output, "%slet %s = X::AnyArrayFinish(%s);\n", indent, result, builder)
+	case "map":
+		fmt.Fprintf(output, "%slet %s = copy(%s);\n", indent, result, value)
+	default:
+		fmt.Fprintf(output, "%slet %s = X::AnyNull();\n", indent, result)
+	}
+	return result
+}
+
+func gooseMapperEncodeScalar(field gooseStructMapperField, value string) string {
 	switch field.kind {
 	case "string":
 		return "X::AnyString(" + value + ")"
@@ -304,55 +551,136 @@ func gooseMapperEncodeValue(field gooseStructMapperField, value string) string {
 	}
 }
 
-func gooseMapperDecodeValue(field gooseStructMapperField, index int) (string, error) {
-	var output strings.Builder
+func gooseMapperEmitDecode(output *strings.Builder, field gooseStructMapperField, source, target string, sequence *int, indent string) error {
+	index := *sequence
+	*sequence = *sequence + 1
+	switch field.kind {
+	case "string", "binary", "bool", "int", "uint", "float":
+		gooseMapperDecodeScalar(output, field, source, target, index, indent)
+	case "struct":
+		decoded := fmt.Sprintf("nested_%d", index)
+		fmt.Fprintf(output, "%svar %s = %s { .. };\n", indent, decoded, field.nested)
+		fmt.Fprintf(output, "%sif !%sFromAny(%s, %s) { return false; }\n", indent, field.nested, source, decoded)
+		fmt.Fprintf(output, "%s%s = copy(%s);\n", indent, target, decoded)
+	case "slice":
+		count := fmt.Sprintf("count_%d", index)
+		valid := fmt.Sprintf("count_valid_%d", index)
+		position := fmt.Sprintf("position_%d", index)
+		item := fmt.Sprintf("array_item_%d", index)
+		fmt.Fprintf(output, "%slet %s, %s = X::AnyArrayLen(%s);\n", indent, count, valid, source)
+		fmt.Fprintf(output, "%sif !%s { return false; }\n", indent, valid)
+		fmt.Fprintf(output, "%s%s.clear();\n", indent, target)
+		fmt.Fprintf(output, "%sfor %s in %s {\n", indent, position, count)
+		fmt.Fprintf(output, "%s    let %s, item_valid_%d = X::AnyArrayAt(%s, %s);\n", indent, item, index, source, position)
+		fmt.Fprintf(output, "%s    if !item_valid_%d { return false; }\n", indent, index)
+		value := fmt.Sprintf("array_value_%d", index)
+		fmt.Fprintf(output, "%s    var %s: %s = %s;\n", indent, value, field.element.gooseType, gooseMapperZeroValue(*field.element))
+		if err := gooseMapperEmitDecode(output, *field.element, item, value, sequence, indent+"    "); err != nil {
+			return err
+		}
+		fmt.Fprintf(output, "%s    %s.push(%s);\n", indent, target, value)
+		fmt.Fprintf(output, "%s}\n", indent)
+	case "string_slice":
+		count := fmt.Sprintf("count_%d", index)
+		valid := fmt.Sprintf("count_valid_%d", index)
+		position := fmt.Sprintf("position_%d", index)
+		item := fmt.Sprintf("array_item_%d", index)
+		decodedList := fmt.Sprintf("decoded_strings_%d", index)
+		fmt.Fprintf(output, "%slet %s, %s = X::AnyArrayLen(%s);\n", indent, count, valid, source)
+		fmt.Fprintf(output, "%sif !%s { return false; }\n", indent, valid)
+		fmt.Fprintf(output, "%svar %s = A::NewStringList();\n", indent, decodedList)
+		fmt.Fprintf(output, "%sfor %s in %s {\n", indent, position, count)
+		fmt.Fprintf(output, "%s    let %s, item_valid_%d = X::AnyArrayAt(%s, %s);\n", indent, item, index, source, position)
+		fmt.Fprintf(output, "%s    if !item_valid_%d { return false; }\n", indent, index)
+		value := fmt.Sprintf("array_value_%d", index)
+		fmt.Fprintf(output, "%s    var %s: u8[>..] = [];\n", indent, value)
+		if err := gooseMapperEmitDecode(output, *field.element, item, value, sequence, indent+"    "); err != nil {
+			return err
+		}
+		fmt.Fprintf(output, "%s    A::StringListPush(%s, %s);\n", indent, decodedList, value)
+		fmt.Fprintf(output, "%s}\n", indent)
+		fmt.Fprintf(output, "%s%s = copy(%s);\n", indent, target, decodedList)
+	case "map":
+		count := fmt.Sprintf("count_%d", index)
+		valid := fmt.Sprintf("count_valid_%d", index)
+		position := fmt.Sprintf("position_%d", index)
+		keyAny := fmt.Sprintf("key_any_%d", index)
+		valueAny := fmt.Sprintf("value_any_%d", index)
+		key := fmt.Sprintf("map_key_%d", index)
+		mapValue := fmt.Sprintf("map_value_%d", index)
+		fmt.Fprintf(output, "%sif X::AnyKind(%s) != X::AnyKindMap { return false; }\n", indent, source)
+		fmt.Fprintf(output, "%slet %s, %s = X::AnyMapLen(%s);\n", indent, count, valid, source)
+		fmt.Fprintf(output, "%sif !%s { return false; }\n", indent, valid)
+		fmt.Fprintf(output, "%sfor %s in %s {\n", indent, position, count)
+		fmt.Fprintf(output, "%s    let %s, %s, entry_valid_%d = X::AnyMapEntry(%s, %s);\n", indent, keyAny, valueAny, index, source, position)
+		fmt.Fprintf(output, "%s    if !entry_valid_%d { return false; }\n", indent, index)
+		fmt.Fprintf(output, "%s    let %s, key_valid_%d = X::AnyAsString(%s);\n", indent, key, index, keyAny)
+		fmt.Fprintf(output, "%s    if !key_valid_%d { return false; }\n", indent, index)
+		fmt.Fprintf(output, "%s    var %s: %s = %s;\n", indent, mapValue, field.element.gooseType, gooseMapperZeroValue(*field.element))
+		if err := gooseMapperEmitDecode(output, *field.element, valueAny, mapValue, sequence, indent+"    "); err != nil {
+			return err
+		}
+		fmt.Fprintf(output, "%s}\n", indent)
+		fmt.Fprintf(output, "%s%s = copy(%s);\n", indent, target, source)
+	default:
+		return fmt.Errorf("unsupported mapper value kind %q", field.kind)
+	}
+	return nil
+}
+
+func gooseMapperDecodeScalar(output *strings.Builder, field gooseStructMapperField, source, target string, index int, indent string) {
+	decoded := fmt.Sprintf("decoded_%d", index)
+	valid := fmt.Sprintf("valid_%d", index)
+	reader := "AnyAsInt"
 	switch field.kind {
 	case "string":
-		fmt.Fprintf(&output, "        let decoded_%d, valid_%d = X::AnyAsString(item_%d);\n", index, index, index)
-		fmt.Fprintf(&output, "        if !valid_%d { return false; }\n", index)
-		fmt.Fprintf(&output, "        mapped_%d = str(decoded_%d);\n", index, index)
+		reader = "AnyAsString"
 	case "binary":
-		fmt.Fprintf(&output, "        let decoded_%d, valid_%d = X::AnyAsBinary(item_%d);\n", index, index, index)
-		fmt.Fprintf(&output, "        if !valid_%d { return false; }\n", index)
-		fmt.Fprintf(&output, "        mapped_%d = str(decoded_%d);\n", index, index)
+		reader = "AnyAsBinary"
 	case "bool":
-		fmt.Fprintf(&output, "        let decoded_%d, valid_%d = X::AnyAsBool(item_%d);\n", index, index, index)
-		fmt.Fprintf(&output, "        if !valid_%d { return false; }\n", index)
-		fmt.Fprintf(&output, "        mapped_%d = decoded_%d;\n", index, index)
-	case "int":
-		fmt.Fprintf(&output, "        let decoded_%d, valid_%d = X::AnyAsInt(item_%d);\n", index, index, index)
-		fmt.Fprintf(&output, "        if !valid_%d { return false; }\n", index)
-		if field.min != "" {
-			fmt.Fprintf(&output, "        if decoded_%d < %s || decoded_%d > %s { return false; }\n", index, field.min, index, field.max)
-		}
-		if field.gooseType == "i64" {
-			fmt.Fprintf(&output, "        mapped_%d = decoded_%d;\n", index, index)
-		} else {
-			fmt.Fprintf(&output, "        mapped_%d = decoded_%d as! %s;\n", index, index, field.gooseType)
-		}
+		reader = "AnyAsBool"
 	case "uint":
-		fmt.Fprintf(&output, "        let decoded_%d, valid_%d = X::AnyAsUInt(item_%d);\n", index, index, index)
-		fmt.Fprintf(&output, "        if !valid_%d { return false; }\n", index)
-		if field.max != "" {
-			fmt.Fprintf(&output, "        if decoded_%d > %s { return false; }\n", index, field.max)
-		}
-		if field.gooseType == "u64" {
-			fmt.Fprintf(&output, "        mapped_%d = decoded_%d;\n", index, index)
-		} else {
-			fmt.Fprintf(&output, "        mapped_%d = decoded_%d as! %s;\n", index, index, field.gooseType)
-		}
+		reader = "AnyAsUInt"
 	case "float":
-		fmt.Fprintf(&output, "        let decoded_%d, valid_%d = X::AnyAsFloat(item_%d);\n", index, index, index)
-		fmt.Fprintf(&output, "        if !valid_%d { return false; }\n", index)
-		if field.gooseType == "f64" {
-			fmt.Fprintf(&output, "        mapped_%d = decoded_%d;\n", index, index)
-		} else {
-			fmt.Fprintf(&output, "        mapped_%d = decoded_%d as! %s;\n", index, index, field.gooseType)
-		}
-	default:
-		return "", fmt.Errorf("unsupported mapper value kind %q", field.kind)
+		reader = "AnyAsFloat"
 	}
-	return output.String(), nil
+	fmt.Fprintf(output, "%slet %s, %s = X::%s(%s);\n", indent, decoded, valid, reader, source)
+	fmt.Fprintf(output, "%sif !%s { return false; }\n", indent, valid)
+	if field.kind == "int" && field.min != "" {
+		fmt.Fprintf(output, "%sif %s < %s || %s > %s { return false; }\n", indent, decoded, field.min, decoded, field.max)
+	}
+	if field.kind == "uint" && field.max != "" {
+		fmt.Fprintf(output, "%sif %s > %s { return false; }\n", indent, decoded, field.max)
+	}
+	assign := decoded
+	switch field.kind {
+	case "string", "binary":
+		assign = "str(" + decoded + ")"
+	case "int", "uint", "float":
+		if field.gooseType != "i64" && field.gooseType != "u64" && field.gooseType != "f64" {
+			assign += " as! " + field.gooseType
+		}
+	}
+	fmt.Fprintf(output, "%s%s = %s;\n", indent, target, assign)
+}
+
+func gooseMapperZeroValue(field gooseStructMapperField) string {
+	switch field.kind {
+	case "string", "binary", "slice", "string_slice":
+		return "[]"
+	case "bool":
+		return "false"
+	case "float":
+		return "0.0"
+	case "struct":
+		return field.nested + " { .. }"
+	default:
+		return "0"
+	}
+}
+
+func gooseMapperPresentName(name string) string {
+	return "has" + name
 }
 
 func gooseMapperQuote(value string) string {
