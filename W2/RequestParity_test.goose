@@ -1,6 +1,8 @@
 import std;
 import hash from "github.com/kaitk/goose-hash@v0.0.4";
 import http from "github.com/kaitk/goose-http@v0.5.10";
+import http.client;
+import tls from "github.com/kaitk/goose-tls@v0.0.6";
 import json;
 import A from "../A";
 import B from "../B";
@@ -756,6 +758,60 @@ fn main() {
     three_thousand_cookie_line.append(";a=");
     var over_limit_cookies, over_limit_error = W2Http::ParseCookie(three_thousand_cookie_line);
     assert(over_limit_error == 5 && A::StringListLen(over_limit_cookies) == 0);
+
+    let read_response_fixture = L::ReadFile("W2/testdata/net_http_read_response.tsv");
+    assert(read_response_fixture.len > 0);
+    let read_response_lines = S::Split(read_response_fixture, "\n");
+    var read_response_cases = 0;
+    for line_index in read_response_lines.len {
+        let line = read_response_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 13);
+        let closed = fields[2] == "true";
+        let head = fields[3] == "true";
+        assert((fields[2] == "true" || fields[2] == "false") && (fields[3] == "true" || fields[3] == "false"));
+        let max_body = S::AsI(fields[4]);
+        let raw: u8[>..] = S::Replace(S::Replace(fields[12], "\\r", "\r"), "\\n", "\n");
+        for prefix_len in raw.len {
+            var partial = http::ClientResponse { .. };
+            let partial_result = http::read_response(raw[..prefix_len], false, head, max_body, partial);
+            if fields[5] == "malformed" {
+                assert(partial_result == http::INCOMPLETE || partial_result == http::READ_MALFORMED);
+            } else {
+                assert(partial_result == http::INCOMPLETE);
+            }
+        }
+
+        var response = http::ClientResponse { .. };
+        let result = http::read_response(raw, closed, head, max_body, response);
+        let want_result = if fields[5] == "complete" { http::READ_COMPLETE }
+            else if fields[5] == "close" { http::READ_AT_CLOSE } else { http::READ_MALFORMED };
+        assert(result == want_result);
+        if fields[5] != "malformed" {
+            assert(response.status == S::AsI(fields[6]));
+            let want_body: const u8[:] = if fields[7] == "@empty" { "" } else { fields[7] };
+            assert(response.body == want_body);
+            if fields[8] == "-" {
+                let missing, has_missing = http::header(response, "X-Case");
+                assert(!has_missing && missing.len == 0);
+            } else {
+                let case_header, has_case_header = http::header(response, "X-Case");
+                assert(has_case_header && case_header == fields[8]);
+            }
+            if fields[9] == "-" {
+                let missing_length, has_length = http::header(response, "Content-Length");
+                assert(!has_length && missing_length.len == 0);
+            } else {
+                let content_length, has_length = http::header(response, "Content-Length");
+                assert(has_length && content_length == fields[9]);
+            }
+            // Go checks fields[11]'s trailer value. goose-http's ClientResponse
+            // retains status, header lines, and body but has no trailer map.
+        }
+        read_response_cases++;
+    }
+    assert(read_response_cases == 17);
 
     let request_write_fixture = L::ReadFile("W2/testdata/net_http_request_write_head.tsv");
     let request_write_fields_fixture = L::ReadFile("W2/testdata/net_http_request_write_fields.tsv");

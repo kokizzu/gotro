@@ -1,0 +1,18 @@
+# name|method|closed|head|maximum body bytes|Goose result|status|body|X-Case|Content-Length header|Go parsed ContentLength|Go trailer|raw response with escaped CR/LF
+length|GET|false|false|64|complete|201|hello|fixed|5|5|-|HTTP/1.1 201 Created\r\nX-Case: fixed\r\nContent-Length: 5\r\n\r\nhello
+same-content-length-twice|GET|false|false|64|complete|200|body|same|4|4|-|HTTP/1.1 200 OK\r\nX-Case: same\r\nContent-Length: 4\r\nContent-Length: 4\r\n\r\nbody
+chunked-with-extension|GET|false|false|64|complete|200|helloworld|chunked|-|-1|-|HTTP/1.1 200 OK\r\nX-Case: chunked\r\nTransfer-Encoding: chunked\r\n\r\n5;part=one\r\nhello\r\n5\r\nworld\r\n0\r\n\r\n
+chunked-with-trailer|GET|false|false|64|complete|200|hello|trailer|-|-1|X-Sum=done|HTTP/1.1 200 OK\r\nX-Case: trailer\r\nTrailer: X-Sum\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n0\r\nX-Sum: done\r\n\r\n
+close-delimited|GET|true|false|64|close|200|until close|close|-|-1|-|HTTP/1.0 200 OK\r\nX-Case: close\r\nConnection: close\r\n\r\nuntil close
+interim-100-and-103|GET|false|false|64|complete|201|ok|final|2|2|-|HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 103 Early Hints\r\nLink: </style.css>; rel=preload\r\n\r\nHTTP/1.1 201 Created\r\nX-Case: final\r\nContent-Length: 2\r\n\r\nok
+head-response|HEAD|false|true|64|complete|200|@empty|head|99|99|-|HTTP/1.1 200 OK\r\nX-Case: head\r\nContent-Length: 99\r\n\r\n
+204-no-content|GET|false|false|64|complete|204|@empty|empty|-|0|-|HTTP/1.1 204 No Content\r\nX-Case: empty\r\n\r\n
+304-not-modified|GET|false|false|64|complete|304|@empty|cached|100|0|-|HTTP/1.1 304 Not Modified\r\nX-Case: cached\r\nContent-Length: 100\r\n\r\n
+zero-length|GET|false|false|64|complete|200|@empty|zero|0|0|-|HTTP/1.1 200 OK\r\nX-Case: zero\r\nContent-Length: 0\r\n\r\n
+wrong-protocol|GET|false|false|64|malformed|0|@empty|-|-|0|-|HTTP/2 200 OK\r\n\r\n
+bad-status-code|GET|false|false|64|malformed|0|@empty|-|-|0|-|HTTP/1.1 20X Bad\r\n\r\n
+no-status-line|GET|false|false|64|malformed|0|@empty|-|-|0|-|not an HTTP response\r\n\r\n
+conflicting-content-lengths|GET|false|false|64|malformed|0|@empty|-|-|0|-|HTTP/1.1 200 OK\r\nContent-Length: 1\r\nContent-Length: 2\r\n\r\nab
+unsupported-transfer-encoding|GET|false|false|64|malformed|0|@empty|-|-|0|-|HTTP/1.1 200 OK\r\nTransfer-Encoding: gzip\r\n\r\n
+short-body-at-close|GET|true|false|64|malformed|0|@empty|-|-|0|-|HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhel
+signed-chunk-size|GET|false|false|64|malformed|0|@empty|-|-|0|-|HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n+5\r\nhello\r\n0\r\n\r\n

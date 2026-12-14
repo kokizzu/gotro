@@ -319,7 +319,7 @@ authorization cases, 4 `SetBasicAuth` cases, eight rows covering Go's four
 `AddCookie` cases, 12 `Cookie.Valid` cases, 13 `Request.Write` head cases,
 10 `ParseCookie` cases, 36 `ParseSetCookie` cases, four `Response.Cookies`
 header collections, 43 raw request-parser cases, and 10 multipart file cases
-(237 shared fixture rows total, plus 3000/3001-cookie limit boundary checks).
+(254 shared fixture rows total, plus 3000/3001-cookie limit boundary checks).
 The multipart fixtures compare Goose's
 `RequestMultipartFile` with Go's `Request.FormFile`, including repeated file
 fields, file order, empty and missing filenames, malformed multipart tails,
@@ -516,6 +516,17 @@ server API. A shared HEAD case compares the Go server and Goose `Reply.head`
 for an explicit Content-Type, preserved body length, and an empty transmitted
 body. Six shared redirect cases cover absolute HTTP, HTTPS, and custom-scheme
 URLs, plus scheme-relative, root-relative, and query-preserving Location values.
+Seventeen shared response-read cases compare Go `net/http.ReadResponse` with
+goose-http `read_response`: fixed and duplicate lengths, chunk extensions,
+trailers, connection-close bodies, skipped 100/103 interim responses, HEAD,
+204/304, zero-length bodies, and malformed or truncated responses. Each Goose
+case is also checked at every shorter input prefix to ensure it does not report
+an incomplete response as complete. Go's declared chunk trailer and parsed
+`ContentLength` are validated after reading; in particular, a 304 retains its
+wire `Content-Length` header while Go reports a zero-length body. goose-http's
+`ClientResponse` has no trailer map or parsed length field, so those values are
+not available to Goose callers. The fixture intentionally does not cover 101
+protocol upgrades, which are outside this response reader's API.
 `W2Http::SetResponseCookie` quotes spaces and commas in values, sanitizes the
 path, omits invalid domains, strips an optional leading domain dot, and writes
 valid GMT expiry, Max-Age, HttpOnly, Secure, SameSite, and Partitioned fields

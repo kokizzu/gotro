@@ -1039,6 +1039,119 @@ func TestW2SharedResponseFramingParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPResponseReadParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_read_response.tsv", 13, "|")
+	if len(rows) != 17 {
+		t.Fatalf("shared response-read cases = %d, want 17", len(rows))
+	}
+	for line, fields := range rows {
+		t.Run(fields[0], func(t *testing.T) {
+			closed := fields[2] == "true"
+			head := fields[3] == "true"
+			if (fields[2] != "true" && fields[2] != "false") || (fields[3] != "true" && fields[3] != "false") {
+				t.Fatalf("fixture line %d has invalid close/head flags", line+1)
+			}
+			if _, err := strconv.ParseInt(fields[4], 10, 64); err != nil {
+				t.Fatalf("fixture line %d has invalid max-body value %q: %v", line+1, fields[4], err)
+			}
+
+			raw := strings.NewReplacer(`\r`, "\r", `\n`, "\n").Replace(fields[12])
+			reader := bufio.NewReader(strings.NewReader(raw))
+			request := &http.Request{Method: fields[1]}
+			var response *http.Response
+			var gotBody []byte
+			var readErr error
+			for {
+				response, readErr = http.ReadResponse(reader, request)
+				if readErr != nil {
+					break
+				}
+				// The goose-http reader returns the final response after skipping
+				// informational responses; consume the same sequence with Go.
+				if response.StatusCode >= 100 && response.StatusCode < 200 && response.StatusCode != http.StatusSwitchingProtocols {
+					if response.Body != nil {
+						if _, err := io.Copy(io.Discard, response.Body); err != nil {
+							readErr = err
+							break
+						}
+						if err := response.Body.Close(); err != nil {
+							readErr = err
+							break
+						}
+					}
+					continue
+				}
+				if response.Body != nil {
+					gotBody, readErr = io.ReadAll(response.Body)
+					if err := response.Body.Close(); readErr == nil {
+						readErr = err
+					}
+				}
+				break
+			}
+
+			wantMalformed := fields[5] == "malformed"
+			if wantMalformed {
+				if readErr == nil {
+					status := 0
+					if response != nil {
+						status = response.StatusCode
+					}
+					t.Fatalf("Go ReadResponse/body accepted malformed fixture with status %d and body %q", status, gotBody)
+				}
+				return
+			}
+			if readErr != nil {
+				t.Fatalf("Go ReadResponse/body: %v", readErr)
+			}
+			if response == nil {
+				t.Fatal("Go ReadResponse returned no response")
+			}
+			status, err := strconv.Atoi(fields[6])
+			if err != nil {
+				t.Fatalf("invalid fixture status %q: %v", fields[6], err)
+			}
+			if response.StatusCode != status {
+				t.Fatalf("Go response status = %d, want %d", response.StatusCode, status)
+			}
+			wantBody := fields[7]
+			if wantBody == "@empty" {
+				wantBody = ""
+			}
+			if string(gotBody) != wantBody {
+				t.Fatalf("Go response body = %q, want %q", gotBody, wantBody)
+			}
+			if fields[8] != "-" && response.Header.Get("X-Case") != fields[8] {
+				t.Fatalf("Go X-Case = %q, want %q", response.Header.Get("X-Case"), fields[8])
+			}
+			if fields[9] != "-" {
+				if response.Header.Get("Content-Length") != fields[9] {
+					t.Fatalf("Go Content-Length header = %q, want %q", response.Header.Get("Content-Length"), fields[9])
+				}
+			}
+			contentLength, err := strconv.ParseInt(fields[10], 10, 64)
+			if err != nil {
+				t.Fatalf("invalid fixture parsed ContentLength %q: %v", fields[10], err)
+			}
+			if response.ContentLength != contentLength {
+				t.Fatalf("Go parsed ContentLength = %d, want %d", response.ContentLength, contentLength)
+			}
+			if fields[11] != "-" {
+				name, value, ok := strings.Cut(fields[11], "=")
+				if !ok || response.Trailer.Get(name) != value {
+					t.Fatalf("Go response trailer %q = %q, want %q", name, response.Trailer.Get(name), value)
+				}
+			}
+			if head != (fields[1] == "HEAD") {
+				t.Fatalf("fixture HEAD flag %t does not match method %q", head, fields[1])
+			}
+			if closed && fields[5] != "close" {
+				t.Fatalf("fixture marks non-close-delimited response %q as connection closed", fields[0])
+			}
+		})
+	}
+}
+
 func TestW2SharedResponseHeadParity(t *testing.T) {
 	for line, fields := range readDelimitedParityRows(t, "net_http_response_head_parity.tsv", 4, "|") {
 		t.Run(strconv.Itoa(line+1), func(t *testing.T) {
