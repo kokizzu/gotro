@@ -1154,6 +1154,38 @@ fn ToBool(value: Any&) -> bool {
     return false;
 }
 
+// ToArr copies a valid MessagePack array value into out's compact AnyArray
+// representation. Non-array or invalid values clear out and return false,
+// matching Go's empty result for an input that is not a []any.
+fn ToArr(value: Any&, out: AnyArray&) -> bool {
+    A::XClear(out);
+    if value.kind != AnyTag.MessagePack { return false; }
+    return AnyArrayFromMsgp(out, value.data);
+}
+
+// ArrToStrArr converts each AnyArray element with X.ToS, retaining the
+// original order and returning strings in Gotro's packed StringList form.
+fn ArrToStrArr(any_arr: AnyArray&) -> A::StringList {
+    var result = A::NewStringList();
+    for index in AnyArrayLen(any_arr) {
+        let value, valid = AnyArrayAt(any_arr, index);
+        if !valid { return A::NewStringList(); }
+        A::StringListPush(result, ToS(value));
+    }
+    return result;
+}
+
+// ArrToIntArr converts each AnyArray element with X.ToI, retaining order.
+fn ArrToIntArr(any_arr: AnyArray&) -> i64[>..] {
+    var result: i64[>..] = [];
+    for index in AnyArrayLen(any_arr) {
+        let value, valid = AnyArrayAt(any_arr, index);
+        if !valid { return []; }
+        result.push(ToI(value));
+    }
+    return result;
+}
+
 fn ToMsgp(value: Any&) -> u8[>..] { return AnyToMsgp(value); }
 
 fn ToJson(value: Any&) -> u8[>..] {

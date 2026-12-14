@@ -26,6 +26,27 @@ fn main() {
     assert(!X::ToBool(" FALSE ") && !X::ToBool("n") && !X::ToBool("0"));
     assert(X::ToBool("off") && X::ToBool("yes"));
 
+    let parsed_any_array, parsed_any_array_ok = X::AnyFromJson("[-7, \"2\", true, null]");
+    assert(parsed_any_array_ok);
+    var converted_array = X::AnyArray { .. };
+    assert(X::ToArr(parsed_any_array, converted_array));
+    assert(X::AnyArrayLen(converted_array) == 4);
+    let converted_ints = X::ArrToIntArr(converted_array);
+    assert(converted_ints.len == 4 && converted_ints[0] == -7 && converted_ints[1] == 2);
+    assert(converted_ints[2] == 1 && converted_ints[3] == 0);
+    let converted_strings = X::ArrToStrArr(converted_array);
+    assert(A::StringListLen(converted_strings) == 4);
+    assert(A::StringListAt(converted_strings, 0) == "-7");
+    assert(A::StringListAt(converted_strings, 1) == "2");
+    assert(A::StringListAt(converted_strings, 2) == "true");
+    assert(A::StringListAt(converted_strings, 3) == "");
+    let parsed_any_map, parsed_any_map_ok = X::AnyFromJson("{\"key\": 1}");
+    assert(parsed_any_map_ok && !X::ToArr(parsed_any_map, converted_array));
+    assert(X::AnyArrayLen(converted_array) == 0);
+    var invalid_any = X::AnyInvalid();
+    assert(!X::ToArr(invalid_any, converted_array));
+    assert(X::AnyArrayLen(converted_array) == 0);
+
     assert(X::ToJson("a\"b") == "\"a\\\"b\"");
     assert(X::ToJson(i) == "-123" && X::ToJson(f) == "12.75");
     assert(X::ToJson(true) == "true");

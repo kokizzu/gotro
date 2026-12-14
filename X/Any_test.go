@@ -92,6 +92,17 @@ func TestStringBoolAndArrayConverters(t *testing.T) {
 	if got := ArrToIntArr([]any{`3`, 4.8}); !reflect.DeepEqual(got, []int64{3, 4}) {
 		t.Fatalf("ArrToIntArr mismatch: %#v", got)
 	}
+
+	shared := []any{int64(-7), `2`, true, nil}
+	if got := ToArr(shared); !reflect.DeepEqual(got, shared) {
+		t.Fatalf("ToArr shared fixture mismatch: %#v", got)
+	}
+	if got, want := ArrToIntArr(shared), []int64{-7, 2, 1, 0}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("ArrToIntArr shared fixture mismatch: want=%#v got=%#v", want, got)
+	}
+	if got, want := ArrToStrArr(shared), []string{"-7", "2", "true", ""}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("ArrToStrArr shared fixture mismatch: want=%#v got=%#v", want, got)
+	}
 }
 
 func TestTimeMsgpackAndMapConverters(t *testing.T) {

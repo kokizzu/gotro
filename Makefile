@@ -1,4 +1,4 @@
-.PHONY: verify-tarantool-stack verify-core test-clickhouse-pool test-clickhouse-native-json-parity test-redis-any-map-parity test-l test-goose-struct-mapper update-goose-struct-mapper-fixtures test-w2-graphql test-w2-parity test-json-number-parity test-w2-js-client test-w2-example-api-client verify-goose-port verify-dependency-security status-changed-files commit-push pullpush goose-version goose-fetch goose-check goose-test goose-test-file goose-test-integration goose-test-w2-http goose-test-clickhouse-native-integration goose-test-clickhouse-http-pool goose-test-postgres-integration goose-test-postgres-pool goose-test-redis goose-test-redis-cluster goose-format goose-format-file goose-format-check goose-repo-state goose-fetch-primary goose-publish-check goose-stage goose-review goose-commit goose-push generate-goose-unicode-case benchmark-z-go benchmark-z-goose benchmark-z-template benchmark-goose-any
+.PHONY: verify-tarantool-stack verify-core test-clickhouse-pool test-clickhouse-native-json-parity test-redis-any-map-parity test-l test-goose-struct-mapper update-goose-struct-mapper-fixtures test-w2-graphql test-w2-parity test-x-any-array-conversion-parity test-json-number-parity test-w2-js-client test-w2-example-api-client verify-goose-port verify-dependency-security status-changed-files commit-push pullpush goose-version goose-fetch goose-check goose-test goose-test-file goose-test-integration goose-test-w2-http goose-test-clickhouse-native-integration goose-test-clickhouse-http-pool goose-test-postgres-integration goose-test-postgres-pool goose-test-redis goose-test-redis-cluster goose-format goose-format-file goose-format-check goose-repo-state goose-fetch-primary goose-publish-check goose-stage goose-review goose-commit goose-push generate-goose-unicode-case benchmark-z-go benchmark-z-goose benchmark-z-template benchmark-goose-any
 .NOTPARALLEL: benchmark-z-template
 
 verify-tarantool-stack:
@@ -52,6 +52,11 @@ test-w2-parity:
 test-json-number-parity:
 	go test -count=1 ./S
 	$(MAKE) -s goose-test-file TEST_FILE=S/JsonNumberParity_test.goose
+
+# Go/Goose parity for dynamic X arrays and their typed conversions.
+test-x-any-array-conversion-parity:
+	go test -count=1 ./X -run '^TestStringBoolAndArrayConverters$$'
+	$(MAKE) -s goose-test-file TEST_FILE=X/Conversion_test.goose
 
 # Test command dispatch and exercise the generated Fiber routes over HTTP from Node.
 test-w2-example-api-client:
