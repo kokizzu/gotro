@@ -699,9 +699,11 @@ The pool queues requests when every connection is busy, reopens connections
 after failures, and closes its sockets when the worker exits. It accepts one
 query per route with up to eight parameters, text-format rows, a 64 KiB response
 buffer, and IP or Unix socket hosts (the event loop does not resolve
-hostnames). `pg::pool_tls` adds nonblocking TLS 1.3 with system roots or a PEM CA,
-host verification, and `prefer` fallback only after SSLRequest refusal. Both
-PostgreSQL Goose transports retain their blocking and asynchronous APIs.
+hostnames). `pg::pool_tls` adds nonblocking TLS 1.3 with system roots or a PEM
+CA and host verification. Its `prefer` mode downgrades only after explicit
+SSLRequest refusal; `allow` tries plaintext first and retries TLS on a startup
+failure. Both PostgreSQL Goose transports retain their blocking and
+asynchronous APIs.
 ClickHouse HTTP and native
 execution now have bounded `goose-http` lane pools: each lane owns and reuses
 its connection, route calls resume through `WAKE`/`TIMEOUT`/`CLOSED` events, and

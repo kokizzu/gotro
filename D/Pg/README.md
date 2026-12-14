@@ -45,14 +45,15 @@ thread_fn worker(cfg: http::Config, db_cfg: pg::Config) {
 }
 ```
 
-`pool_tls(cfg, size, mode, ca_path)` accepts `disable`, `prefer`, `require`,
-`verify-ca`, and `verify-full`. It verifies the certificate chain and host
-using system roots, or a PEM CA bundle read from `ca_path`. `prefer` falls back
-to plaintext only when the server explicitly answers `N` to PostgreSQL's
-SSLRequest. TLS handshake or certificate failures never downgrade. The TLS
-modes use the `pg::Config` host as the verification name; Goose's event-loop
-socket does not resolve DNS hostnames, so use an IP literal with a matching
-IP subject alternative name. `allow` is unsupported by this pool.
+`pool_tls(cfg, size, mode, ca_path)` accepts `disable`, `prefer`, `allow`,
+`require`, `verify-ca`, and `verify-full`. TLS verifies the certificate chain
+and host using system roots, or a PEM CA bundle read from `ca_path`. `prefer`
+tries TLS first and falls back to plaintext only when the server explicitly
+answers `N` to PostgreSQL's SSLRequest. `allow` tries plaintext first and
+retries with a fresh TLS connection if PostgreSQL startup fails. TLS handshake
+or certificate failures never downgrade. The TLS modes use the `pg::Config`
+host as the verification name; Goose's event-loop socket does not resolve DNS
+hostnames, so use an IP literal with a matching IP subject alternative name.
 
 The pool opens connections as requests need them, queues requests when all
 slots are busy, and reconnects after idle peer closes. It supports one query

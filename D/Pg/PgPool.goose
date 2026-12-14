@@ -20,12 +20,12 @@
 //   if n == pg::WAITS { return; }              // called again at the next event
 //   if n == pg::FAILS { ... }                  // st.ticket.code, db.reason
 //
-// pool_tls accepts disable, prefer, require, verify-ca, or verify-full. The
-// latter three verify the certificate chain and host, using system roots or
-// ca_path's PEM trust bundle. prefer falls back only when SSLRequest receives
-// an explicit N; allow is unsupported. The whole answer to the query is read into its connection's buffer,
-// POOL_INPUT bytes, before the block sees the first row, so the block runs
-// for every row within one call and the route answers in that call.
+// pool_tls accepts disable, prefer, allow, require, verify-ca, or verify-full.
+// The TLS modes verify the certificate chain and host, using system roots or
+// ca_path's PEM trust bundle. prefer falls back only on an explicit SSLRequest
+// refusal; allow tries plaintext first and retries TLS after a startup failure.
+// The whole query answer is read into the connection's POOL_INPUT-byte buffer
+// before the row block runs, so the route answers in that call.
 namespace pg;
 
 import std;
@@ -63,6 +63,7 @@ let SLOT_TLS_HANDSHAKE: u8 = 6;
 let POOL_TLS_DISABLED: u8 = 0;
 let POOL_TLS_PREFER:   u8 = 1;
 let POOL_TLS_REQUIRED: u8 = 2;
+let POOL_TLS_ALLOW:    u8 = 3;
 
 // A request's place with the pool, in the request's state.
 let TICKET_NEW:    u8 = 0;
@@ -110,13 +111,14 @@ struct Ticket {
 // program didn't pass on, is adopted by the next request that finds none
 // idle, which reads and drops the answers to queries it didn't send.
 struct Slot {
-    s:          http::Socket      = http::Socket { .. },
-    phase:      u8                = SLOT_CLOSED,
-    tls_conn:   tls::Conn         = tls::Conn { .. },
-    tls_status: i64               = -4,
-    wire_at:    i64               = 0,
-    wire_len:   i64               = 0,
-    owner:      http::MailAddress = http::MailAddress { .. },
+    s:             http::Socket      = http::Socket { .. },
+    phase:         u8                = SLOT_CLOSED,
+    tls_attempted: bool              = false,
+    tls_conn:      tls::Conn         = tls::Conn { .. },
+    tls_status:    i64               = -4,
+    wire_at:       i64               = 0,
+    wire_len:      i64               = 0,
+    owner:         http::MailAddress = http::MailAddress { .. },
     // Bit k: the pool's statement k is prepared on this connection.
     prepared: u64 = 0,
     // input[at..len] holds what has arrived and step hasn't read.
@@ -159,8 +161,8 @@ fn pool(cfg: pg::Config, size: i64) -> Pool {
 }
 
 // pool_tls is the local Gotro-owned pool variant. TLS modes are disable,
-// prefer, and require; verify-ca and verify-full use the same verified-host
-// behavior as Pg::Adapter. ca_path, when set, names a PEM trust bundle.
+// prefer, allow, and require; verify-ca and verify-full use the same
+// verified-host behavior as Pg::Adapter. ca_path names an optional PEM bundle.
 fn pool_tls(cfg: pg::Config, size: i64, mode: const u8[:], ca_path: const u8[:]) -> Pool {
     var p = Pool { cfg: cfg, .. };
     p.cfg.max_message = min(cfg.max_message, POOL_INPUT - 1);
@@ -168,6 +170,8 @@ fn pool_tls(cfg: pg::Config, size: i64, mode: const u8[:], ca_path: const u8[:])
         p.tls_mode = POOL_TLS_DISABLED;
     } else if mode == "prefer" {
         p.tls_mode = POOL_TLS_PREFER;
+    } else if mode == "allow" {
+        p.tls_mode = POOL_TLS_ALLOW;
     } else if mode == "require" || mode == "verify-ca" || mode == "verify-full" {
         p.tls_mode = POOL_TLS_REQUIRED;
     } else {
@@ -578,7 +582,8 @@ fn drive<R, W>(p: Pool&, t: Ticket&, out: http::Reply, ms: i64, sql: const u8[:]
                 let where = socket_address(p.cfg);
                 return down(p, t, pg::SQLCLIENT_UNABLE_TO_ESTABLISH_SQLCONNECTION, cant_connect(where, p.cfg.port, e));
             }
-            if p.tls_mode != POOL_TLS_DISABLED {
+            if p.tls_mode == POOL_TLS_REQUIRED || p.tls_mode == POOL_TLS_PREFER
+                || (p.tls_mode == POOL_TLS_ALLOW && s.tls_attempted) {
                 let ssl_request: u8[8] = [0, 0, 0, 8, 4, 210, 22, 47];
                 for i in ssl_request.len { s.wire_out[i] = ssl_request[i]; }
                 s.wire_len = ssl_request.len;
@@ -611,7 +616,21 @@ fn drive<R, W>(p: Pool&, t: Ticket&, out: http::Reply, ms: i64, sql: const u8[:]
                 s.phase = SLOT_OPEN;
                 continue;
             }
-            if e == pg::FAILED { return lost_slot(p, t, body); }
+            if e == pg::FAILED {
+                if p.tls_mode == POOL_TLS_ALLOW && !s.tls_attempted {
+                    // libpq's allow mode retries with TLS after a plaintext
+                    // startup failure, using a fresh connection.
+                    hang_up(s);
+                    s.tls_attempted = true;
+                    s.c = pg::Conn { .. };
+                    s.prepared = 0;
+                    t.first = -1;
+                    t.parse = -1;
+                    t.statement = -1;
+                    continue;
+                }
+                return lost_slot(p, t, body);
+            }
             if e == pg::WANT_INPUT { return more(p, t, out, ms, open); }
             continue;
         }
@@ -821,6 +840,7 @@ fn hang_up(s: Slot&) {
     }
     http::hangup(s.s);
     s.phase = SLOT_CLOSED;
+    s.tls_attempted = false;
     s.tls_status = -4;
     s.wire_at = 0;
     s.wire_len = 0;

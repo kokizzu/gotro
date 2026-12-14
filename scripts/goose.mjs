@@ -3685,7 +3685,7 @@ async function runPostgresIntegration() {
 async function runPostgresPoolIntegration() {
   const sockets = new Set();
   const counts = { sslRequest: 0, sslRefusal: 0, startup: 0, parse: 0, bind: 0, describe: 0, execute: 0, sync: 0, terminate: 0 };
-  const tlsCounts = { sslRequest: 0, handshake: 0, startup: 0, parse: 0, bind: 0, describe: 0, execute: 0, sync: 0, terminate: 0 };
+  const tlsCounts = { sslRequest: 0, plainStartups: 0, handshake: 0, startup: 0, parse: 0, bind: 0, describe: 0, execute: 0, sync: 0, terminate: 0 };
   const tlsCertificate = testCertificate('postgres-pool');
   let tlsContext = nodeTls.createSecureContext({
     key: readFileSync(tlsCertificate.keyPath),
@@ -3838,16 +3838,7 @@ async function runPostgresPoolIntegration() {
     sockets.add(socket);
     socket.once('close', () => sockets.delete(socket));
     let clearPending = Buffer.alloc(0);
-    const onClearData = (chunk) => {
-      clearPending = Buffer.concat([clearPending, chunk]);
-      if (clearPending.length < 8) return;
-      if (clearPending.length !== 8 || clearPending.readInt32BE(0) !== 8 || clearPending.readInt32BE(4) !== 80877103) {
-        serverError ??= new Error('PostgreSQL TLS pool peer received an invalid SSLRequest');
-        socket.destroy();
-        return;
-      }
-      tlsCounts.sslRequest++;
-      socket.off('data', onClearData);
+    const startTls = () => {
       socket.write(Buffer.from('S'));
       const secured = new nodeTls.TLSSocket(socket, { isServer: true, secureContext: tlsContext });
       sockets.add(secured);
@@ -3936,6 +3927,38 @@ async function runPostgresPoolIntegration() {
         if (replies.length > 0) secured.write(Buffer.concat(replies));
       });
     };
+    const onClearData = (chunk) => {
+      clearPending = Buffer.concat([clearPending, chunk]);
+      if (clearPending.length < 8) return;
+      if (clearPending.readInt32BE(0) === 8 && clearPending.readInt32BE(4) === 80877103) {
+        tlsCounts.sslRequest++;
+        socket.off('data', onClearData);
+        startTls();
+        return;
+      }
+      const packetLength = clearPending.readInt32BE(0);
+      if (packetLength < 8 || packetLength > 1048576) {
+        serverError ??= new Error('PostgreSQL TLS pool peer received an invalid SSLRequest');
+        socket.destroy();
+        return;
+      }
+      if (clearPending.length < packetLength) return;
+      if (clearPending.readInt32BE(4) !== 196608) {
+        serverError ??= new Error('PostgreSQL TLS pool peer received an unexpected plaintext packet');
+        socket.destroy();
+        return;
+      }
+      tlsCounts.plainStartups++;
+      socket.off('data', onClearData);
+      const errorFields = Buffer.concat([
+        Buffer.from('SFATAL\0', 'binary'),
+        Buffer.from('VFATAL\0', 'binary'),
+        Buffer.from('C28000\0', 'binary'),
+        Buffer.from('MSSL is required\0', 'binary'),
+        Buffer.from([0]),
+      ]);
+      socket.end(message('E', errorFields));
+    };
     socket.on('data', onClearData);
   });
   const probe = net.createServer();
@@ -3993,7 +4016,7 @@ async function runPostgresPoolIntegration() {
       request.once('error', reject);
       request.end();
     });
-    const failureCheck = async (targetDbPort, caPath, expectedText) => {
+    const failureCheck = async (targetDbPort, caPath, expectedText, sslMode = 'require') => {
       let httpPortForCheck = 0;
       for (let allocation = 0; allocation < 10; allocation++) {
         await new Promise((resolve, reject) => {
@@ -4015,7 +4038,7 @@ async function runPostgresPoolIntegration() {
         env: {
           ...process.env,
           GOTRO_PG_POOL_URL: `postgres://gotro@127.0.0.1:${targetDbPort}/gotro?sslmode=disable`,
-          GOTRO_PG_POOL_SSLMODE: 'require',
+          GOTRO_PG_POOL_SSLMODE: sslMode,
           GOTRO_PG_POOL_CA: caPath,
           GOTRO_PG_POOL_HTTP_PORT: String(httpPortForCheck),
         },
@@ -4159,6 +4182,66 @@ async function runPostgresPoolIntegration() {
         || tlsCounts.terminate < 1 || serverError !== null) {
       throw new Error(`PostgreSQL pool TLS checks failed: result=${JSON.stringify(tlsResult)}, counts=${JSON.stringify(tlsCounts)}, peerError=${serverError?.message ?? 'none'}, output=${childOutput}`);
     }
+    await new Promise((resolve, reject) => {
+      probe.once('error', reject);
+      probe.listen(0, '127.0.0.1', resolve);
+    });
+    const allowHttpPort = probe.address().port;
+    usedHttpPorts.add(allowHttpPort);
+    await new Promise((resolve, reject) => probe.close((error) => error ? reject(error) : resolve()));
+    childOutput = '';
+    child = spawn(executable, [], {
+      cwd: root,
+      env: {
+        ...process.env,
+        GOTRO_PG_POOL_URL: `postgres://gotro@127.0.0.1:${tlsDbPort}/gotro?sslmode=disable`,
+        GOTRO_PG_POOL_SSLMODE: 'allow',
+        GOTRO_PG_POOL_CA: tlsCertificate.certificatePath,
+        GOTRO_PG_POOL_HTTP_PORT: String(allowHttpPort),
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    child.stdout.setEncoding('utf8');
+    child.stderr.setEncoding('utf8');
+    child.stdout.on('data', (chunk) => { childOutput = (childOutput + chunk).slice(-2048); });
+    child.stderr.on('data', (chunk) => { childOutput = (childOutput + chunk).slice(-2048); });
+    closeChild = new Promise((resolve) => child.once('close', (code, signal) => resolve({ code, signal })));
+    const allowDeadline = Date.now() + 10000;
+    let allowHealth = null;
+    lastError = null;
+    while (Date.now() < allowDeadline) {
+      if (child.exitCode !== null || child.signalCode !== null) {
+        throw new Error(`PostgreSQL allow-mode HTTP server exited before accepting requests: ${childOutput}`);
+      }
+      try {
+        allowHealth = await requestPath(allowHttpPort, '/health');
+        break;
+      } catch (error) {
+        lastError = error;
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+    }
+    if (allowHealth === null || allowHealth.status !== 200 || allowHealth.body !== 'ready') {
+      throw new Error(`PostgreSQL allow-mode HTTP server did not become ready: ${lastError}; ${JSON.stringify(allowHealth)}; ${childOutput}`);
+    }
+    const allowResponse = await requestPath(allowHttpPort, '/db');
+    if (allowResponse.status !== 200 || allowResponse.body !== '42') {
+      throw new Error(`PostgreSQL pool allow-mode TLS retry failed: ${JSON.stringify(allowResponse)}; ${childOutput}`);
+    }
+    child.kill('SIGTERM');
+    const allowResult = await Promise.race([
+      closeChild,
+      new Promise((resolve) => setTimeout(() => resolve(null), 5000)),
+    ]);
+    if (allowResult === null) {
+      child.kill('SIGKILL');
+      throw new Error(`PostgreSQL allow-mode HTTP server did not stop cleanly: ${childOutput}`);
+    }
+    if (allowResult.code !== 0 || tlsCounts.plainStartups !== 1 || tlsCounts.sslRequest !== 2
+        || tlsCounts.handshake < 2 || tlsCounts.startup !== 2 || tlsCounts.execute !== 2
+        || tlsCounts.sync !== 2 || tlsCounts.terminate < 2 || serverError !== null) {
+      throw new Error(`PostgreSQL allow-mode plaintext/TLS checks failed: result=${JSON.stringify(allowResult)}, counts=${JSON.stringify(tlsCounts)}, peerError=${serverError?.message ?? 'none'}, output=${childOutput}`);
+    }
     await failureCheck(dbPort, '', 'PostgreSQL server refused TLS');
     hostnameMismatchCertificate = testCertificate('postgres-pool-wrong-host', '127.0.0.2');
     tlsContext = nodeTls.createSecureContext({
@@ -4168,12 +4251,12 @@ async function runPostgresPoolIntegration() {
       maxVersion: 'TLSv1.3',
     });
     ignoreExpectedTlsFailure = true;
-    await failureCheck(tlsDbPort, hostnameMismatchCertificate.certificatePath, 'PostgreSQL TLS handshake failed');
-    if (counts.sslRequest !== 3 || counts.sslRefusal !== 3 || tlsCounts.sslRequest !== 2
-        || tlsCounts.startup !== 1 || tlsCounts.execute !== 1) {
+    await failureCheck(tlsDbPort, hostnameMismatchCertificate.certificatePath, 'PostgreSQL TLS handshake failed', 'allow');
+    if (counts.sslRequest !== 3 || counts.sslRefusal !== 3 || tlsCounts.sslRequest !== 3
+        || tlsCounts.plainStartups !== 2 || tlsCounts.startup !== 2 || tlsCounts.execute !== 2) {
       throw new Error(`PostgreSQL pool SSL refusal and hostname-verification counts differed: plain=${JSON.stringify(counts)}, tls=${JSON.stringify(tlsCounts)}`);
     }
-    console.log('Gotro Goose PostgreSQL pool queue, TLS fallback, verified TLS, reuse, and shutdown checks: ok');
+    console.log('Gotro Goose PostgreSQL pool queue, TLS fallback, verified TLS, allow-mode retry, reuse, and shutdown checks: ok');
   } finally {
     if (child && child.exitCode === null && child.signalCode === null) {
       child.kill('SIGTERM');
