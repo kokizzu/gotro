@@ -138,8 +138,16 @@ http.Handle("/graphql", handler)
 
 The authorization callback owns the application policy; individual resolvers
 must still enforce resource-level access where needed. Pure Goose code can
-generate SDL and HTTP resolver adapters, but it still needs a GraphQL runtime
-to parse and execute documents.
+generate SDL and HTTP resolver adapters, but it does not parse or execute
+GraphQL documents. A Goose executor is not bundled: matching the generated SDL
+requires a lexer/parser, operation and variable handling, input coercion,
+schema validation, fragments/directives, nested field execution, and GraphQL
+error behavior. A narrow hand-written subset would accept only some valid
+documents and could diverge from the generated schema's semantics. That would
+be a second GraphQL runtime rather than a bounded W2 adapter, so it is not a
+safe in-scope clone. The supported bridge is to run `NewGraphqlHTTPHandler`
+with the Go GraphQL runtime and use generated Go resolvers to call the Goose
+HTTP routes; Goose retains the application handlers and business logic.
 
 Set `GooseSourceOptions.UploadFields` by Go handler method name to carry a
 multipart field into the generated `RouteSpec`. The upload-enabled generated
