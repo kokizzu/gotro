@@ -192,6 +192,37 @@ fn main() {
     }
     assert(response_status_cases == 65);
 
+    let response_header_fixture = L::ReadFile("W2/testdata/net_http_response_header_parity.tsv");
+    assert(response_header_fixture.len > 0);
+    let response_header_lines = S::Split(response_header_fixture, "\n");
+    var response_header_cases = 0;
+    for line_index in response_header_lines.len {
+        let line = response_header_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 3);
+        let redirect:   u8[>..] = if fields[0] == "-" { "" } else { S::Replace(S::Replace(fields[0], "\\r", "\r"), "\\n", "\n") };
+        let request_id: u8[>..] = if fields[1] == "-" { "" } else { S::Replace(S::Replace(S::Replace(fields[1], "\\r", "\r"), "\\n", "\n"), "\\t", "\t") };
+        var response = W2::ResponseCommon { StatusCode: 302, .. };
+        if fields[0] != "-" { W2::SetRedirect(response, redirect, 302); }
+        if fields[1] != "-" { W2::SetRequestId(response, request_id); }
+        var response_buf: u8[>..] = [];
+        var keep_alive = true;
+        var stream = http::Stream { .. };
+        var reply = http::Reply { buf: response_buf, common: "", keep_alive: keep_alive, minor: 1, head: false, stream: stream, .. };
+        let response_status = W2::BeginResponse(reply, response, W2::CookieConfig { Name: "sid", .. });
+        http::finish(reply, http::NO_TYPE, "");
+        assert(response_status == 302);
+        let expected_headers = S::Replace(S::Replace(fields[2], "\\r", "\r"), "\\n", "\n");
+        if find(response_buf, expected_headers) < 0 {
+            print("response header mismatch at fixture line ", line_index, ": got ", response_buf, ", want ", expected_headers);
+            assert(false);
+        }
+        assert(find(response_buf, "\r\nInjected: yes\r\n") < 0);
+        response_header_cases++;
+    }
+    assert(response_header_cases == 8);
+
     let cookie_fixture = L::ReadFile("W2/testdata/response_cookie_parity.tsv");
     assert(cookie_fixture.len > 0);
     let cookie_lines = S::Split(cookie_fixture, "\n");

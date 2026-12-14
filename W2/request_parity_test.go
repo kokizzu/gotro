@@ -570,6 +570,29 @@ func TestW2SharedResponseStatusLineParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedResponseHeaderParity(t *testing.T) {
+	for line, fields := range readDelimitedParityRows(t, "net_http_response_header_parity.tsv", 3, "|") {
+		t.Run(strconv.Itoa(line+1), func(t *testing.T) {
+			header := make(http.Header)
+			if fields[0] != "-" {
+				header.Set("Location", decodeResponseHeaderFixtureEscapes(fields[0]))
+			}
+			if fields[1] != "-" {
+				header.Set("X-Request-ID", decodeResponseHeaderFixtureEscapes(fields[1]))
+			}
+
+			var got strings.Builder
+			if err := header.Write(&got); err != nil {
+				t.Fatalf("write Go response headers: %v", err)
+			}
+			want := decodeResponseHeaderFixtureEscapes(fields[2])
+			if got.String() != want {
+				t.Fatalf("Go Header.Write = %q, fixture expects %q", got.String(), want)
+			}
+		})
+	}
+}
+
 func TestW2SharedResponseCookieParity(t *testing.T) {
 	for line, fields := range readDelimitedParityRows(t, "response_cookie_parity.tsv", 8, "\t") {
 		t.Run(strconv.Itoa(line+1), func(t *testing.T) {
@@ -669,4 +692,8 @@ func canonicalCookie(value string) string {
 
 func decodeCookieFixtureEscapes(value string) string {
 	return strings.NewReplacer(`\x00`, "\x00", `\x7f`, "\x7f", `\x80`, "\x80").Replace(value)
+}
+
+func decodeResponseHeaderFixtureEscapes(value string) string {
+	return strings.NewReplacer(`\r`, "\r", `\n`, "\n", `\t`, "\t").Replace(value)
 }

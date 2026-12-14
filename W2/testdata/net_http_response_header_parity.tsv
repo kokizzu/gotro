@@ -1,0 +1,9 @@
+# redirect|request ID|net/http Header.Write output (CRLF escaped)
+-|alpha-42|X-Request-Id: alpha-42\r\n
+/safe/path|-|Location: /safe/path\r\n
+/with space?q=x y| \ttrace-17 \t|Location: /with space?q=x y\r\nX-Request-Id: trace-17\r\n
+/ok\r\nInjected: yes|-|Location: /ok  Injected: yes\r\n
+-|first\r\nInjected: yes|X-Request-Id: first  Injected: yes\r\n
+-|left\rright|X-Request-Id: left right\r\n
+-|left\nright|X-Request-Id: left right\r\n
+-|\r\n|X-Request-Id: \r\n

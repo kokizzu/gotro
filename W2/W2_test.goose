@@ -1331,7 +1331,7 @@ fn main() {
     http::finish(reply, http::NO_TYPE, "");
     assert(response_status == 302);
     assert(find(response_buf, "Location: /login\r\n") >= 0);
-    assert(find(response_buf, "X-Request-ID: req-123\r\n") >= 0);
+    assert(find(response_buf, "X-Request-Id: req-123\r\n") >= 0);
     assert(find(response_buf, "Set-Cookie: sid=newtoken; Max-Age=2592000; Path=/; HttpOnly; SameSite=Lax\r\n") >= 0);
 
     var renewed_session = W2::ResponseCommon {

@@ -53,6 +53,29 @@ fn StartResponse(out: http::Reply, status: i32) {
     else if out.minor == 0 { out.buf.append("Connection: keep-alive\r\n"); }
 }
 
+// WriteResponseHeader matches net/http.Header.Write for a W2-owned response
+// field: it replaces CR/LF in the value with spaces and trims surrounding
+// ASCII spaces, tabs, CR, and LF before writing the field line.
+fn WriteResponseHeader(out: http::Reply, name: const u8[:], value: const u8[:]) {
+    var start = 0;
+    var end = value.len;
+    while start < end && w2_header_ascii_space(value[start]) { start++; }
+    while end > start && w2_header_ascii_space(value[end - 1]) { end--; }
+
+    out.buf.append(name);
+    out.buf.append(": ");
+    for index in start..end {
+        let byte = value[index];
+        if byte == '\r' || byte == '\n' { out.buf.push(' '); }
+        else { out.buf.push(byte); }
+    }
+    out.buf.append("\r\n");
+}
+
+fn w2_header_ascii_space(byte: u8) -> bool {
+    return byte == ' ' || byte == '\t' || byte == '\r' || byte == '\n';
+}
+
 fn append_w2_status_code(out: u8[>..]&, status: i32) {
     if status >= 0 && status < 10 { out.append("00"); }
     else if status >= 0 && status < 100 { out.push('0'); }

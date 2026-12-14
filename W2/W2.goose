@@ -5032,8 +5032,8 @@ fn BeginResponse(out: http::Reply, response: const ResponseCommon&, cookie: Cook
             cookie.SameSite,
         );
     }
-    if response.Redirect.len > 0 { http::field(out, "Location", response.Redirect); }
-    if response.RequestId.len > 0 { http::field(out, "X-Request-ID", response.RequestId); }
+    if response.Redirect.len > 0 { W2Http::WriteResponseHeader(out, "Location", response.Redirect); }
+    if response.RequestId.len > 0 { W2Http::WriteResponseHeader(out, "X-Request-Id", response.RequestId); }
     return status;
 }
 
