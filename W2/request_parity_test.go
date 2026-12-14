@@ -1152,6 +1152,45 @@ func TestW2SharedNetHTTPResponseReadParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPResponseLocationParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_response_location.tsv", 5, "|")
+	if len(rows) != 12 {
+		t.Fatalf("shared Response.Location cases = %d, want 12", len(rows))
+	}
+	for line, fields := range rows {
+		t.Run(fields[0], func(t *testing.T) {
+			response := &http.Response{Header: make(http.Header)}
+			if fields[1] != "@empty" {
+				response.Header.Set("Location", fields[1])
+			}
+			if fields[2] != "@empty" {
+				base, err := url.Parse(fields[2])
+				if err != nil {
+					t.Fatalf("fixture line %d has invalid request URL %q: %v", line+1, fields[2], err)
+				}
+				response.Request = &http.Request{URL: base}
+			}
+
+			got, err := response.Location()
+			if fields[4] == "missing" {
+				if err != http.ErrNoLocation {
+					t.Fatalf("Go Response.Location error = %v, want %v", err, http.ErrNoLocation)
+				}
+				return
+			}
+			if fields[4] != "ok" {
+				t.Fatalf("fixture line %d has unknown expected error %q", line+1, fields[4])
+			}
+			if err != nil {
+				t.Fatalf("Go Response.Location: %v", err)
+			}
+			if got.String() != fields[3] {
+				t.Fatalf("Go Response.Location = %q, want %q", got.String(), fields[3])
+			}
+		})
+	}
+}
+
 func TestW2SharedResponseHeadParity(t *testing.T) {
 	for line, fields := range readDelimitedParityRows(t, "net_http_response_head_parity.tsv", 4, "|") {
 		t.Run(strconv.Itoa(line+1), func(t *testing.T) {

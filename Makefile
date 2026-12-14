@@ -43,9 +43,9 @@ test-w2-js-client:
 test-w2-graphql:
 	go test -mod=mod ./W2 -run '^Test(NewGraphqlHTTPHandler|GraphqlHTTPHandler|WriteUrlAndGraphqlHelpers)'
 
-# Shared Go/Goose request, binding, outbound request-head/auth/cookie, response-read/status/header/framing/HEAD/cookie, trace, and net/http parity checks.
+# Shared Go/Goose request, binding, outbound request-head/auth/cookie, response-read/location/status/header/framing/HEAD/cookie, trace, and net/http parity checks.
 test-w2-parity:
-	go test -count=1 ./W2 -run '^TestW2(RequestMetadata|SharedRequestBinding|SharedNetHTTP(RequestWriteHead|Request(Fields)?|Header(WriteSubset)?|ResponseRead|Parser|AddCookie|CookieValid|CookieParse|SetCookie|ResponseCookies|Cookie|BasicAuth(Write)?|SetBasicAuth|MultipartFile)|SharedResponse(StatusLine|Header|Framing|Head|Cookie)?|SharedTrace)Parity$$'
+	go test -count=1 ./W2 -run '^TestW2(RequestMetadata|SharedRequestBinding|SharedNetHTTP(RequestWriteHead|Request(Fields)?|Header(WriteSubset)?|Response(Read|Location)|Parser|AddCookie|CookieValid|CookieParse|SetCookie|ResponseCookies|Cookie|BasicAuth(Write)?|SetBasicAuth|MultipartFile)|SharedResponse(StatusLine|Header|Framing|Head|Cookie)?|SharedTrace)Parity$$'
 	$(MAKE) -s goose-test-file TEST_FILE=W2/RequestParity_test.goose
 
 # Exact JSON number tokens are checked against Go and Goose from one fixture.

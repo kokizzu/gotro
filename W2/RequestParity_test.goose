@@ -813,6 +813,27 @@ fn main() {
     }
     assert(read_response_cases == 17);
 
+    let response_location_fixture = L::ReadFile("W2/testdata/net_http_response_location.tsv");
+    assert(response_location_fixture.len > 0);
+    let response_location_lines = S::Split(response_location_fixture, "\n");
+    var response_location_cases = 0;
+    for line_index in response_location_lines.len {
+        let line = response_location_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 5);
+        let location:    const u8[:] = if fields[1] == "@empty" { "" } else { fields[1] };
+        let request_url: const u8[:] = if fields[2] == "@empty" { "" } else { fields[2] };
+        var resolved, error_code = W2Http::ResponseLocation(location, request_url);
+        if fields[4] == "missing" {
+            assert(error_code == 1 && resolved.len == 0);
+        } else {
+            assert(fields[4] == "ok" && error_code == 0 && resolved == fields[3]);
+        }
+        response_location_cases++;
+    }
+    assert(response_location_cases == 12);
+
     let request_write_fixture = L::ReadFile("W2/testdata/net_http_request_write_head.tsv");
     let request_write_fields_fixture = L::ReadFile("W2/testdata/net_http_request_write_fields.tsv");
     assert(request_write_fixture.len > 0 && request_write_fields_fixture.len > 0);

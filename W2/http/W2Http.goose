@@ -4,6 +4,9 @@ import http from "github.com/kaitk/goose-http@v0.5.10";
 
 namespace W2Http;
 
+let W2_URL_AUTHORITY_END = byte_set("/?#");
+let W2_URL_REFERENCE_SUFFIX = byte_set("?#");
+
 // HeaderField borrows one key/value entry from a Go net/http.Header map; keep
 // the referenced strings alive until WriteResponseHeaderSubset returns.
 // Use HasValue=false for keys whose value slice is nil or empty.
@@ -40,6 +43,115 @@ fn RequestCookieValue(req: const http::Request&, name: const u8[:]) -> u8[>..], 
     let values = RequestCookieValues(req, name);
     if A::StringListLen(values) == 0 { return [], false; }
     return str(A::StringListAt(values, 0)), true;
+}
+
+// ResponseLocation resolves a nonempty Location value against request_url,
+// returning an owned URL string and 0. Error 1 means no Location was sent;
+// error 2 means request_url is not an absolute hierarchical URL.
+fn ResponseLocation(location: const u8[:], request_url: const u8[:]) -> u8[>..], i64 {
+    if location.len == 0 { return [], 1; }
+    if w2_url_reference_has_scheme(location) || request_url.len == 0 { return str(location), 0; }
+
+    let scheme_end = find(request_url, "://");
+    guard scheme_end > 0 && w2_url_scheme_is_valid(request_url[..scheme_end]) else { return [], 2; }
+    let authority_start = scheme_end + 3;
+    let rest = request_url[authority_start..];
+    var authority_end = find_any(rest, W2_URL_AUTHORITY_END);
+    if authority_end < 0 { authority_end = rest.len; }
+    guard authority_end > 0 else { return [], 2; }
+    let origin = request_url[..authority_start + authority_end];
+    if starts_with(location, "//") { return str(request_url[..scheme_end + 1], location), 0; }
+
+    if location[0] == '#' {
+        let fragment = find(rest[authority_end..], "#");
+        let base_without_fragment = if fragment < 0 { rest[authority_end..] }
+            else { rest[authority_end..authority_end + fragment] };
+        return str(origin, base_without_fragment, location), 0;
+    }
+
+    var base_suffix = rest[authority_end..];
+    let base_fragment = find(base_suffix, "#");
+    if base_fragment >= 0 { base_suffix = base_suffix[..base_fragment]; }
+    let base_query = find(base_suffix, "?");
+    let base_path = if base_query < 0 { base_suffix } else { base_suffix[..base_query] };
+
+    if location[0] == '?' { return str(origin, base_path, location), 0; }
+
+    let location_suffix_at = find_any(location, W2_URL_REFERENCE_SUFFIX);
+    let location_path = if location_suffix_at < 0 { location } else { location[..location_suffix_at] };
+    let location_suffix = if location_suffix_at < 0 { "" } else { location[location_suffix_at..] };
+    if location[0] == '/' {
+        return str(origin, w2_remove_url_dot_segments(location_path), location_suffix), 0;
+    }
+
+    var slash = -1;
+    for index in base_path.len {
+        if base_path[index] == '/' { slash = index; }
+    }
+    let directory: const u8[:] = if base_path.len == 0 { "/" }
+        else if slash < 0 { "/" } else { base_path[..slash + 1] };
+    let joined = str(directory, location_path);
+    return str(origin, w2_remove_url_dot_segments(joined), location_suffix), 0;
+}
+
+fn w2_url_reference_has_scheme(value: const u8[:]) -> bool {
+    let colon = find(value, ":");
+    return colon > 0 && w2_url_scheme_is_valid(value[..colon]);
+}
+
+fn w2_url_scheme_is_valid(value: const u8[:]) -> bool {
+    if value.len == 0 { return false; }
+    let first = value[0];
+    if !(first >= 'A' && first <= 'Z' || first >= 'a' && first <= 'z') { return false; }
+    var index = 1;
+    while index < value.len {
+        let byte = value[index];
+        if !(byte >= 'A' && byte <= 'Z' || byte >= 'a' && byte <= 'z' || byte >= '0' && byte <= '9'
+             || byte == '+' || byte == '-' || byte == '.') { return false; }
+        index++;
+    }
+    return true;
+}
+
+fn w2_remove_url_dot_segments(path: const u8[:]) -> u8[>..] {
+    let absolute = path.len > 0 && path[0] == '/';
+    var starts: i64[>..] = [];
+    var ends:   i64[>..] = [];
+    var trailing_slash = path.len > 0 && path[path.len - 1] == '/';
+    var start = if absolute { 1 } else { 0 };
+    while start <= path.len {
+        let slash = find(path[start..], "/");
+        let end = if slash < 0 { path.len } else { start + slash };
+        let segment = path[start..end];
+        let last = end == path.len;
+        if segment == "." {
+            if last { trailing_slash = true; }
+        } else if segment == ".." {
+            if starts.len > 0 {
+                starts.resize(starts.len - 1, 0);
+                ends.resize(ends.len - 1, 0);
+            }
+            if last { trailing_slash = true; }
+        } else if segment.len > 0 {
+            starts.push(start);
+            ends.push(end);
+        } else if !last {
+            starts.push(start);
+            ends.push(end);
+        }
+        if last { break; }
+        start = end + 1;
+    }
+
+    var result: u8[>..] = [];
+    if absolute { result.push('/'); }
+    for index in starts.len {
+        if index > 0 { result.push('/'); }
+        result.append(path[starts[index]..ends[index]]);
+    }
+    if trailing_slash && result.len > 0 && result[result.len - 1] != '/' { result.push('/'); }
+    if absolute && result.len == 0 { result.push('/'); }
+    return result;
 }
 
 // StartResponse writes an HTTP/1.x status line using Go net/http reason

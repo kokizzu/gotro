@@ -1,0 +1,13 @@
+# name|Location header|request URL|resolved URL|expected error
+root-relative|/foo|http://bar.com/baz|http://bar.com/foo|ok
+absolute-http|http://foo.com/|http://bar.com/baz|http://foo.com/|ok
+missing-location|@empty|http://bar.com/baz|@empty|missing
+without-base|/bar|@empty|/bar|ok
+scheme-relative|//cdn.example.test/a|https://bar.com/baz|https://cdn.example.test/a|ok
+relative-path|child|https://bar.com/a/b?old#frag|https://bar.com/a/child|ok
+query-only|?next=1|https://bar.com/a/b?old#frag|https://bar.com/a/b?next=1|ok
+fragment-only|#next|https://bar.com/a/b?old#frag|https://bar.com/a/b?old#next|ok
+parent-path|../child|https://bar.com/a/b|https://bar.com/child|ok
+absolute-custom-scheme|mailto:user@example.com|https://bar.com/a/b|mailto:user@example.com|ok
+no-base-relative|relative/path|@empty|relative/path|ok
+base-directory|child|https://bar.com/a/|https://bar.com/a/child|ok

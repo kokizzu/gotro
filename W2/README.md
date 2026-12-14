@@ -318,8 +318,9 @@ request/query/form cases, 10 parsed request-field cases (`Method`,
 authorization cases, 4 `SetBasicAuth` cases, eight rows covering Go's four
 `AddCookie` cases, 12 `Cookie.Valid` cases, 13 `Request.Write` head cases,
 10 `ParseCookie` cases, 36 `ParseSetCookie` cases, four `Response.Cookies`
-header collections, 43 raw request-parser cases, and 10 multipart file cases
-(254 shared fixture rows total, plus 3000/3001-cookie limit boundary checks).
+header collections, 17 response-read cases, 12 `Response.Location` cases, 43
+raw request-parser cases, and 10 multipart file cases (266 shared fixture rows
+total, plus 3000/3001-cookie limit boundary checks).
 The multipart fixtures compare Goose's
 `RequestMultipartFile` with Go's `Request.FormFile`, including repeated file
 fields, file order, empty and missing filenames, malformed multipart tails,
@@ -527,6 +528,11 @@ wire `Content-Length` header while Go reports a zero-length body. goose-http's
 `ClientResponse` has no trailer map or parsed length field, so those values are
 not available to Goose callers. The fixture intentionally does not cover 101
 protocol upgrades, which are outside this response reader's API.
+`W2Http::ResponseLocation` mirrors `net/http.Response.Location` for missing
+headers, absolute references, root and scheme-relative locations, relative
+paths including `.`/`..`, query-only and fragment-only references, and absent
+request URLs. Its error code 1 means no Location header; code 2 means the base
+is not a hierarchical absolute URL.
 `W2Http::SetResponseCookie` quotes spaces and commas in values, sanitizes the
 path, omits invalid domains, strips an optional leading domain dot, and writes
 valid GMT expiry, Max-Age, HttpOnly, Secure, SameSite, and Partitioned fields
