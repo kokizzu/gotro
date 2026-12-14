@@ -52,6 +52,10 @@ migration CLI.
 | `X` | Statically typed conversions plus explicit `X::Any` values and adapters over packed `A::X`, with JSON/MessagePack conversion, nested array/map access, and map updates | `X::Any` owns one dynamic value; `X::AnyArray` aliases the indexed `A::X` root type. Neither inspects custom structs at runtime; the Go-side `M.GenerateGooseStructMapperSource` emits explicit typed converters for supported fields. |
 | `Z` | `TemplateChain` construction from strings or files, cached marker offsets for `#{key}`, `/*!key*/`, `[/*key*/]`, and `{/*key*/}`, explicit reload, and auto-refresh based on file modification time; rendering from homogeneous scalar dictionaries, mixed `TemplateValue` dictionaries, or string-keyed `X::Any` maps, including stateless file rendering | The cache is stored in one growable byte buffer and updated in place. Auto-refresh stats on each render but reads and reparses only when the mtime changes. `TemplateValue` supports null, string, signed/unsigned integer, float, and boolean values and renders supported scalars through `X::ToS`. `ValueString` borrows its input bytes, which must remain alive through rendering. Custom Go values still need an explicit adapter. |
 
+The `W2/http` module provides basic Goose HTTP accessors for multi-value
+header/query fields and `net/http`-style form-value precedence; see
+`W2/README.md` and the shared Go/Goose parity checks.
+
 ### Explicit dynamic values with `X::Any`
 
 `X::Any` is an owned representation of exactly one MessagePack value. It

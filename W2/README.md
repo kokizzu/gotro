@@ -277,6 +277,20 @@ and `RequestHeaders`. `RequestHeaders` snapshots all headers with lowercase
 names like `W.Context.Headers`; if a request contains repeated names, the last
 value visited wins. Pass caller-owned key storage and keep it alive while using
 the map; header values borrow from the request.
+The basic net/http-style accessors live in the `W2/http` module
+(`W2/http/W2Http.goose`), in the `W2Http` namespace, separate from W2's route
+and generator helpers. Import the module as
+`github.com/kokizzu/gotro/W2/http`. `RequestHeaderValues` preserves every
+matching header value in wire order, and `RequestQueryValues` returns every
+matching query value in order after percent-decoding; both return owned
+`A::StringList` values. `RequestFormValue` and `RequestPostFormValue` provide
+first-value access with standard form precedence: URL-encoded POST, PUT, and
+PATCH bodies are checked first; `RequestFormValue` then checks the query
+before multipart text fields, while `RequestPostFormValue` never falls back to
+the query. Multipart file parts are skipped. Their boolean result distinguishes
+a missing key from a present empty value. These helpers take the complete body
+already read by the server adapter; existing `RequestInput*` and
+`RequestField*` precedence is unchanged.
 `RequestOutputFormat`, `RequestDebug`, `RequestRawBody`, `RequestHost`,
 `RequestURL`, `RequestIsAjax`, and `RequestFirstPath`. `RequestURL` keeps the
 raw request-target, including its query and percent-encoding. `RequestProto`

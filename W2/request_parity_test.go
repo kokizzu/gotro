@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -157,6 +158,84 @@ func TestW2SharedRequestBindingParity(t *testing.T) {
 				t.Fatalf("bound result = %+v, want token=%q count=%d display=%q scores=%v", got, fields[3], wantCount, fields[5], wantScores)
 			}
 		})
+	}
+}
+
+func TestW2SharedNetHTTPRequestParity(t *testing.T) {
+	file, err := os.Open("testdata/net_http_request_parity.txt")
+	if err != nil {
+		t.Fatalf("open shared Go/Goose net/http fixture: %v", err)
+	}
+	defer file.Close()
+
+	parseValues := func(raw string) []string {
+		if raw == "-" {
+			return nil
+		}
+		values := strings.Split(raw, ",")
+		for i := range values {
+			if values[i] == "@empty" {
+				values[i] = ""
+			}
+		}
+		return values
+	}
+	parseValue := func(raw string) (string, bool) {
+		if raw == "-" {
+			return "", false
+		}
+		if raw == "@empty" {
+			return "", true
+		}
+		return raw, true
+	}
+
+	scanner := bufio.NewScanner(file)
+	caseCount := 0
+	for lineNumber := 1; scanner.Scan(); lineNumber++ {
+		line := strings.TrimSpace(scanner.Text())
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		fields := strings.Split(line, "|")
+		if len(fields) != 9 {
+			t.Fatalf("fixture line %d has %d fields, want 9", lineNumber, len(fields))
+		}
+		body := strings.ReplaceAll(fields[3], `\r\n`, "\r\n")
+		request := httptest.NewRequest(fields[0], fields[1], strings.NewReader(body))
+		if fields[2] != "-" {
+			request.Header.Set("Content-Type", fields[2])
+		}
+		request.Header.Add("X-Repeat", "first")
+		request.Header.Add("x-repeat", "second")
+
+		if got, want := request.URL.Query()[fields[4]], parseValues(fields[5]); !slices.Equal(got, want) {
+			t.Errorf("fixture line %d URL query values = %q, want %q", lineNumber, got, want)
+		}
+		if got, want := request.Header.Values("x-repeat"), parseValues(fields[8]); !slices.Equal(got, want) {
+			t.Errorf("fixture line %d repeated header values = %q, want %q", lineNumber, got, want)
+		}
+
+		formValue := request.FormValue(fields[4])
+		wantFormValue, wantFormFound := parseValue(fields[6])
+		_, formFound := request.Form[fields[4]]
+		if formFound != wantFormFound || formValue != wantFormValue {
+			t.Errorf("fixture line %d FormValue = (%q, present=%t), want (%q, present=%t)", lineNumber, formValue, formFound, wantFormValue, wantFormFound)
+		}
+
+		postFormValue := request.PostFormValue(fields[4])
+		wantPostFormValue, wantPostFormFound := parseValue(fields[7])
+		_, postFormFound := request.PostForm[fields[4]]
+		if postFormFound != wantPostFormFound || postFormValue != wantPostFormValue {
+			t.Errorf("fixture line %d PostFormValue = (%q, present=%t), want (%q, present=%t)", lineNumber, postFormValue, postFormFound, wantPostFormValue, wantPostFormFound)
+		}
+		caseCount++
+	}
+	if err := scanner.Err(); err != nil {
+		t.Fatalf("read shared Go/Goose net/http fixture: %v", err)
+	}
+	if caseCount == 0 {
+		t.Fatal("shared Go/Goose net/http fixture contained no cases")
 	}
 }
 

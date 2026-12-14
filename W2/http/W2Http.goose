@@ -1,0 +1,118 @@
+import A from "../../A";
+import http from "github.com/kaitk/goose-http@v0.5.10";
+
+namespace W2Http;
+
+// RequestHeaderValues returns every matching request-header value in wire
+// order, case-insensitively. The returned strings are owned by the list.
+fn RequestHeaderValues(req: const http::Request&, name: const u8[:]) -> A::StringList {
+    var values = A::NewStringList();
+    http::each_field(req) { field_name, field_value =>
+        if http::same_name(field_name, name) { A::StringListPush(values, field_value); }
+    };
+    return values;
+}
+
+// RequestQueryValues returns all values for name in query order, percent-
+// decoded with '+' treated as a space, like net/url.Values.
+fn RequestQueryValues(req: const http::Request&, name: const u8[:]) -> A::StringList {
+    var values = A::NewStringList();
+    http::each_query(req.target) { raw_name, raw_value =>
+        var decoded_name: u8[>..] = [];
+        if find(raw_name, ";") < 0 && find(raw_value, ";") < 0 && http::decode(raw_name, decoded_name, true) && decoded_name == name {
+            var decoded_value: u8[>..] = [];
+            if http::decode(raw_value, decoded_value, true) { A::StringListPush(values, decoded_value); }
+        }
+    };
+    return values;
+}
+
+// RequestPostFormValue returns the first value from the request body only.
+// URL-encoded bodies are read for POST, PUT, and PATCH, matching net/http.
+// Multipart text fields follow goose-http's multipart parser; file parts are
+// skipped. The caller supplies the already-read body.
+fn RequestPostFormValue(
+    req: const http::Request&, body: const u8[:], name: const u8[:],
+) -> u8[>..], bool {
+    if http::has_type(req, "application/x-www-form-urlencoded") && request_method_parses_urlencoded_form(req) {
+        return request_urlencoded_form_value(body, name);
+    }
+    if http::has_type(req, "multipart/form-data") { return request_multipart_text_value(req, body, name); }
+    return [], false;
+}
+
+// RequestFormValue follows net/http.Request.FormValue precedence: a
+// URL-encoded POST/PUT/PATCH body, then query values, then multipart text
+// fields. It returns true when the key is present, including an empty value.
+fn RequestFormValue(
+    req: const http::Request&, body: const u8[:], name: const u8[:],
+) -> u8[>..], bool {
+    if http::has_type(req, "application/x-www-form-urlencoded") && request_method_parses_urlencoded_form(req) {
+        let value, found = request_urlencoded_form_value(body, name);
+        if found { return value, true; }
+    }
+
+    let query_values = RequestQueryValues(req, name);
+    if A::StringListLen(query_values) > 0 { return str(A::StringListAt(query_values, 0)), true; }
+
+    if http::has_type(req, "multipart/form-data") { return request_multipart_text_value(req, body, name); }
+    return [], false;
+}
+
+fn request_method_parses_urlencoded_form(req: const http::Request&) -> bool {
+    return req.method == "POST" || req.method == "PUT" || req.method == "PATCH";
+}
+
+fn request_urlencoded_form_value(body: const u8[:], name: const u8[:]) -> u8[>..], bool {
+    var value: u8[>..] = [];
+    var found = false;
+    http::each_form(body) { raw_name, raw_value =>
+        // net/url rejects an unescaped semicolon in either side of a pair.
+        if !found && find(raw_name, ";") < 0 && find(raw_value, ";") < 0 {
+            var decoded_name: u8[>..] = [];
+            if http::decode(raw_name, decoded_name, true) && decoded_name == name {
+                var decoded_value: u8[>..] = [];
+                if http::decode(raw_value, decoded_value, true) {
+                    value.append(decoded_value);
+                    found = true;
+                }
+            }
+        }
+    };
+    return value, found;
+}
+
+fn request_multipart_text_value(
+    req: const http::Request&, body: const u8[:], name: const u8[:],
+) -> u8[>..], bool {
+    var value: u8[>..] = [];
+    var parts = http::Multipart { .. };
+    if !http::start_multipart(req, parts) { return value, false; }
+
+    var found = false;
+    var reading_value = false;
+    let body_ok = http::each_part(parts, body) { part =>
+        match part {
+            Head head => {
+                reading_value = false;
+                let part_name, filename, ok = http::disposition(head.fields);
+                if !ok {
+                    http::fail_multipart(parts);
+                } else if !found && part_name == name && filename.len == 0 {
+                    found = true;
+                    reading_value = true;
+                }
+            },
+            Data data => { if reading_value { value.append(data.bytes); } },
+            End => { reading_value = false; },
+        }
+    };
+
+    // net/http ignores multipart parse errors. A malformed body does not
+    // populate its form, so discard partial values from goose-http as well.
+    if !body_ok || !http::multipart_done(parts) {
+        value.clear();
+        found = false;
+    }
+    return value, found;
+}

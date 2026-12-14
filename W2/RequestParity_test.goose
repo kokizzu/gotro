@@ -11,6 +11,17 @@ import M from "../M";
 import S from "../S";
 import X from "../X";
 import W2 from "../W2";
+import W2Http from "./http";
+
+fn net_http_expected_values(raw: const u8[:]) -> A::StringList {
+    var values = A::NewStringList();
+    if raw == "-" { return values; }
+    let parts = S::Split(raw, ",");
+    for part in parts {
+        A::StringListPush(values, if part == "@empty" { "" } else { part });
+    }
+    return values;
+}
 
 fn main() {
     let fixture = L::ReadFile("W2/testdata/request_metadata_parity.txt");
@@ -141,4 +152,52 @@ fn main() {
         trace_cases++;
     }
     assert(trace_cases == 2);
+
+    let net_http_fixture = L::ReadFile("W2/testdata/net_http_request_parity.txt");
+    assert(net_http_fixture.len > 0);
+    let net_http_lines = S::Split(net_http_fixture, "\n");
+    var net_http_cases = 0;
+    for line_index in net_http_lines.len {
+        let line = net_http_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 9);
+
+        let content_type: u8[>..] = if fields[2] == "-" { "" } else { str("Content-Type: ", fields[2], "\r\n") };
+        let request_text = str(
+            fields[0], " ", fields[1], " HTTP/1.1\r\nHost: example.test\r\n",
+            "X-Repeat: first\r\nx-repeat: second\r\n", content_type, "\r\n",
+        );
+        let req, status = http::parse(request_text);
+        assert(status == 200);
+        let body: u8[>..] = if fields[3] == "-" { "" } else { S::Replace(fields[3], "\\r\\n", "\r\n") };
+        let query_values = W2Http::RequestQueryValues(req, fields[4]);
+        let expected_query_values = net_http_expected_values(fields[5]);
+        assert(A::StringListLen(query_values) == A::StringListLen(expected_query_values));
+        for value_index in A::StringListLen(query_values) {
+            assert(A::StringListAt(query_values, value_index) == A::StringListAt(expected_query_values, value_index));
+        }
+
+        let header_values = W2Http::RequestHeaderValues(req, "x-repeat");
+        let expected_header_values = net_http_expected_values(fields[8]);
+        assert(A::StringListLen(header_values) == A::StringListLen(expected_header_values));
+        for value_index in A::StringListLen(header_values) {
+            assert(A::StringListAt(header_values, value_index) == A::StringListAt(expected_header_values, value_index));
+        }
+
+        let form_value, form_found = W2Http::RequestFormValue(req, body, fields[4]);
+        let expected_form_found = fields[6] != "-";
+        let expected_form_value = if fields[6] == "@empty" || fields[6] == "-" { "" } else { fields[6] };
+        if form_found != expected_form_found || form_value != expected_form_value {
+            print("FormValue mismatch: ", fields[0], " ", fields[1], " got=", form_value, " present=", form_found);
+            assert(false);
+        }
+
+        let post_form_value, post_form_found = W2Http::RequestPostFormValue(req, body, fields[4]);
+        let expected_post_form_found = fields[7] != "-";
+        let expected_post_form_value = if fields[7] == "@empty" || fields[7] == "-" { "" } else { fields[7] };
+        assert(post_form_found == expected_post_form_found && post_form_value == expected_post_form_value);
+        net_http_cases++;
+    }
+    assert(net_http_cases == 12);
 }
