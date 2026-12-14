@@ -32,6 +32,10 @@ keys use the last value, matching Go's string-keyed map decoder.
 For JSON objects, `JsonTreeMember` returns the last occurrence of a duplicate
 key, like decoding into a Go map; `JsonTreeEach` still visits every member in
 source order.
+`JsonTreeNumberTokens` returns original number lexemes in source order,
+including large integer tokens and decimal spellings that floating-point
+conversion would round. Align them with a depth-first tree traversal to read
+exact values alongside nodes.
 
 #### Goose replacements for dynamic Go decoders
 

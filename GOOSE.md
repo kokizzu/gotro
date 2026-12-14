@@ -763,7 +763,9 @@ They validate every value before constructing the result, decode escaped keys,
 and use the same caller-owned arena for returned key slices. `JsonAsStrUIntMap`
 reads unsigned integer tokens directly from the source to preserve the full
 `u64` range; the generic JSON tree still represents integers above `i64` as
-`f64`. W2's typed unsigned map binders enforce the destination width but cannot
+`f64`. `JsonTreeNumberTokens` exposes original number lexemes in source order,
+so callers can access large integers and decimal spellings exactly. W2's typed
+unsigned map binders enforce the destination width but cannot
 recover unsigned integer tokens above `i64` from the request parser, so encode
 larger identifiers as strings when binding through W2.
 

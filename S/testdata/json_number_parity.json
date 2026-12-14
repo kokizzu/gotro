@@ -1,0 +1,1 @@
+{"note":"number-like text 987 and escaped quote \\\"42\\\"","small":0,"signed_min":-9223372036854775808,"signed_max":9223372036854775807,"uint64_max":18446744073709551615,"above_uint64":18446744073709551616,"fraction":1.2300,"exponent":1e+03,"items":[-0,0.0000000000000000000001]}

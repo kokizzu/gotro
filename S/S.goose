@@ -3900,6 +3900,20 @@ fn JsonTreeEach<F: fn(json::Node)>(value: json::Node?) -> bool {
     return true;
 }
 
+// JsonTreeNumberTokens returns original JSON numeric lexemes in source order.
+// The parser's numeric value can be rounded for integers outside its native range.
+fn JsonTreeNumberTokens(tree: JsonTree&) -> A::StringList, bool {
+    if !JsonTreeRoot(tree) { return A::NewStringList(), false; }
+    var tokens = A::NewStringList();
+    var source_cursor = 0;
+    while source_cursor < tree.source.len {
+        let token, ok = json_next_number_text(tree.source, source_cursor);
+        if !ok { break; }
+        A::StringListPush(tokens, token);
+    }
+    return tokens, true;
+}
+
 fn JsonTreeAsString(value: json::Node?) -> const u8[:], bool {
     return json::as_string(value);
 }
