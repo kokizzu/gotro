@@ -17,3 +17,7 @@ POST|/items|multipart/form-data; boundary=gotro-no-close|--gotro-no-close\r\nCon
 POST|/items|multipart/form-data; boundary=gotro-bad-first|--gotro-bad-first\r\nX-Invalid header\r\n\r\nvalue\r\n--gotro-bad-first--\r\n|tag|-|-|-|first,second
 GET|/items?tag=invalid;pair&tag=good|-|-|tag|good|good|-|first,second
 POST|/items?tag=query|application/x-www-form-urlencoded|tag=invalid;pair&tag=good|tag|query|good|good|first,second
+GET|/items?ta%67=hello%2Bworld&tag=kept+value|-|-|tag|hello+world,kept value|hello+world|-|first,second
+POST|/items?tag=query|application/x-www-form-urlencoded; charset=utf-8|tag=%ZZ&tag=body+after+bad|tag|query|body after bad|body after bad|first,second
+POST|/items|multipart/form-data; boundary="gotro-quoted"; charset=utf-8|--gotro-quoted\r\nContent-Disposition: form-data; name="tag"; filename=""\r\nContent-Type: text/plain\r\n\r\nempty filename text\r\n--gotro-quoted--\r\n|tag|-|empty filename text|empty filename text|first,second
+GET|/items?tag=%2B&tag=+&tag=%20|-|-|tag|+,@space,@space|+|-|first,second

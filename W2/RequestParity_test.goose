@@ -18,7 +18,7 @@ fn net_http_expected_values(raw: const u8[:]) -> A::StringList {
     if raw == "-" { return values; }
     let parts = S::Split(raw, ",");
     for part in parts {
-        A::StringListPush(values, if part == "@empty" { "" } else { part });
+        A::StringListPush(values, if part == "@empty" { "" } else if part == "@space" { " " } else { part });
     }
     return values;
 }
@@ -166,10 +166,14 @@ fn main() {
         let content_type: u8[>..] = if fields[2] == "-" { "" } else { str("Content-Type: ", fields[2], "\r\n") };
         let request_text = str(
             fields[0], " ", fields[1], " HTTP/1.1\r\nHost: example.test\r\n",
-            "X-Repeat: first\r\nx-repeat: second\r\n", content_type, "\r\n",
+            "X-Repeat: first\r\nx-repeat: second\r\n",
+            "X-Comma: first, second\r\nx-comma: third\r\nX-Empty:\r\n", content_type, "\r\n",
         );
         let req, status = http::parse(request_text);
-        assert(status == 200);
+        if status != 200 {
+            print("net/http fixture request parse failed at line ", line_index, " with status ", status);
+            assert(false);
+        }
         let body: u8[>..] = if fields[3] == "-" { "" } else { S::Replace(fields[3], "\\r\\n", "\r\n") };
         let query_values = W2Http::RequestQueryValues(req, fields[4]);
         let expected_query_values = net_http_expected_values(fields[5]);
@@ -184,6 +188,13 @@ fn main() {
         for value_index in A::StringListLen(header_values) {
             assert(A::StringListAt(header_values, value_index) == A::StringListAt(expected_header_values, value_index));
         }
+        let comma_values = W2Http::RequestHeaderValues(req, "x-comma");
+        assert(A::StringListLen(comma_values) == 2);
+        assert(A::StringListAt(comma_values, 0) == "first, second");
+        assert(A::StringListAt(comma_values, 1) == "third");
+        let empty_header_values = W2Http::RequestHeaderValues(req, "x-empty");
+        assert(A::StringListLen(empty_header_values) == 1);
+        assert(A::StringListAt(empty_header_values, 0) == "");
 
         let form_value, form_found = W2Http::RequestFormValue(req, body, fields[4]);
         let expected_form_found = fields[6] != "-";
@@ -199,5 +210,5 @@ fn main() {
         assert(post_form_found == expected_post_form_found && post_form_value == expected_post_form_value);
         net_http_cases++;
     }
-    assert(net_http_cases == 18);
+    assert(net_http_cases == 22);
 }

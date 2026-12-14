@@ -176,6 +176,8 @@ func TestW2SharedNetHTTPRequestParity(t *testing.T) {
 		for i := range values {
 			if values[i] == "@empty" {
 				values[i] = ""
+			} else if values[i] == "@space" {
+				values[i] = " "
 			}
 		}
 		return values
@@ -208,12 +210,21 @@ func TestW2SharedNetHTTPRequestParity(t *testing.T) {
 		}
 		request.Header.Add("X-Repeat", "first")
 		request.Header.Add("x-repeat", "second")
+		request.Header.Add("X-Comma", "first, second")
+		request.Header.Add("x-comma", "third")
+		request.Header.Add("X-Empty", "")
 
 		if got, want := request.URL.Query()[fields[4]], parseValues(fields[5]); !slices.Equal(got, want) {
 			t.Errorf("fixture line %d URL query values = %q, want %q", lineNumber, got, want)
 		}
 		if got, want := request.Header.Values("x-repeat"), parseValues(fields[8]); !slices.Equal(got, want) {
 			t.Errorf("fixture line %d repeated header values = %q, want %q", lineNumber, got, want)
+		}
+		if got, want := request.Header.Values("x-comma"), []string{"first, second", "third"}; !slices.Equal(got, want) {
+			t.Errorf("fixture line %d comma-containing header values = %q, want %q", lineNumber, got, want)
+		}
+		if got, want := request.Header.Values("x-empty"), []string{""}; !slices.Equal(got, want) {
+			t.Errorf("fixture line %d empty header values = %q, want %q", lineNumber, got, want)
 		}
 
 		formValue := request.FormValue(fields[4])
@@ -236,6 +247,9 @@ func TestW2SharedNetHTTPRequestParity(t *testing.T) {
 	}
 	if caseCount == 0 {
 		t.Fatal("shared Go/Goose net/http fixture contained no cases")
+	}
+	if caseCount != 22 {
+		t.Fatalf("shared Go/Goose net/http fixture has %d cases, want 22", caseCount)
 	}
 }
 
