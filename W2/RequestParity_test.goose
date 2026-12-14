@@ -711,6 +711,52 @@ fn main() {
     var too_many_cookies = W2Http::ResponseCookieLines(copy(too_many_cookie_headers));
     assert(A::StringListLen(too_many_cookies) == 0);
 
+    let parse_cookie_fixture = L::ReadFile("W2/testdata/net_http_parse_cookie.tsv");
+    assert(parse_cookie_fixture.len > 0);
+    let parse_cookie_lines = S::Split(parse_cookie_fixture, "\n");
+    var parse_cookie_cases = 0;
+    for line_index in parse_cookie_lines.len {
+        let line = parse_cookie_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 9);
+        let input: const u8[:] = if fields[1] == "@empty" { "" } else { fields[1] };
+        var cookies, error_code = W2Http::ParseCookie(input);
+        let want_error_code: i64 = if fields[2] == "ok" { 0 } else if fields[2] == "blank" { 1 }
+            else if fields[2] == "equal" { 2 } else if fields[2] == "name" { 3 } else { 4 };
+        assert(error_code == want_error_code);
+        if error_code == 0 {
+            var expected_count = 0;
+            if fields[3] != "-" { expected_count++; }
+            if fields[6] != "-" { expected_count++; }
+            assert(A::StringListLen(cookies) == expected_count * 3);
+            var output_index = 0;
+            for base in [3, 6] {
+                if fields[base] == "-" { continue; }
+                let expected_value: const u8[:] = if fields[base + 1] == "@empty" { "" } else { fields[base + 1] };
+                assert(A::StringListAt(cookies, output_index) == fields[base]);
+                assert(A::StringListAt(cookies, output_index + 1) == expected_value);
+                assert(A::StringListAt(cookies, output_index + 2) == fields[base + 2]);
+                output_index += 3;
+            }
+        } else {
+            assert(A::StringListLen(cookies) == 0);
+        }
+        parse_cookie_cases++;
+    }
+    assert(parse_cookie_cases == 10);
+
+    var three_thousand_cookie_line: u8[>..] = [];
+    for cookie_index in 3000 {
+        if cookie_index > 0 { three_thousand_cookie_line.push(';'); }
+        three_thousand_cookie_line.append("a=");
+    }
+    var three_thousand_cookies, three_thousand_error = W2Http::ParseCookie(three_thousand_cookie_line);
+    assert(three_thousand_error == 0 && A::StringListLen(three_thousand_cookies) == 9000);
+    three_thousand_cookie_line.append(";a=");
+    var over_limit_cookies, over_limit_error = W2Http::ParseCookie(three_thousand_cookie_line);
+    assert(over_limit_error == 5 && A::StringListLen(over_limit_cookies) == 0);
+
     let request_write_fixture = L::ReadFile("W2/testdata/net_http_request_write_head.tsv");
     let request_write_fields_fixture = L::ReadFile("W2/testdata/net_http_request_write_fields.tsv");
     assert(request_write_fixture.len > 0 && request_write_fields_fixture.len > 0);

@@ -1,0 +1,11 @@
+# case|Cookie header line (@empty is blank)|error|cookie 1 name|cookie 1 value|quoted|cookie 2 name|cookie 2 value|quoted
+basic|Cookie-1=v$1|ok|Cookie-1|v$1|false|-|-|false
+two|Cookie-1=v$1;c2=v2|ok|Cookie-1|v$1|false|c2|v2|false
+quoted-two|Cookie-1="v$1";c2="v2"|ok|Cookie-1|v$1|true|c2|v2|true
+empty-value|k1=|ok|k1|@empty|false|-|-|false
+blank|@empty|blank|-|-|false|-|-|false
+no-equals|equal-not-found|equal|-|-|false|-|-|false
+invalid-name|=v1|name|-|-|false|-|-|false
+invalid-value|k1=\|value|-|-|false|-|-|false
+extra-equals-and-space|  sid=a=b ;c2="v2" 	|ok|sid|a=b|false|c2|v2|true
+invalid-second|first=ok;broken|equal|-|-|false|-|-|false

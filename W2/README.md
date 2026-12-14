@@ -317,9 +317,9 @@ request/query/form cases, 10 parsed request-field cases (`Method`,
 `Header.Get` and `Header.Values`, 14 inbound cookie cases, 15 inbound Basic
 authorization cases, 4 `SetBasicAuth` cases, eight rows covering Go's four
 `AddCookie` cases, 12 `Cookie.Valid` cases, 13 `Request.Write` head cases,
-36 `ParseSetCookie` cases, four `Response.Cookies` header collections,
-43 raw request-parser cases, and 10 multipart file cases (227 shared fixture
-rows total, plus an over-limit cookie-count boundary check).
+10 `ParseCookie` cases, 36 `ParseSetCookie` cases, four `Response.Cookies`
+header collections, 43 raw request-parser cases, and 10 multipart file cases
+(237 shared fixture rows total, plus 3000/3001-cookie limit boundary checks).
 The multipart fixtures compare Goose's
 `RequestMultipartFile` with Go's `Request.FormFile`, including repeated file
 fields, file order, empty and missing filenames, malformed multipart tails,
@@ -528,6 +528,8 @@ an unrecognized SameSite attribute while preserving the cookie.
 `W2Http::ParseSetCookie` parses the cookie name/value and Path, Domain, Max-Age,
 Expires, Secure, HttpOnly, SameSite, and Partitioned attributes; it also
 preserves `Raw` and returns unknown or malformed attributes in `Unparsed`.
+`W2Http::ParseCookie` returns name/value/quoted triples and rejects a header if
+any pair is malformed, matching `net/http.ParseCookie`'s strict behavior.
 `ResponseCookieLines` skips malformed response fields in order like
 `Response.Cookies`, then callers can parse each returned line. The 3000-field
 default limit is covered; Go's `GODEBUG=httpcookiemaxnum` override is not.

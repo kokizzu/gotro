@@ -592,6 +592,81 @@ func TestW2SharedNetHTTPCookieValidParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPCookieParseParity(t *testing.T) {
+	t.Setenv("GODEBUG", "")
+	rows := readDelimitedParityRows(t, "net_http_parse_cookie.tsv", 9, "|")
+	if len(rows) != 10 {
+		t.Fatalf("shared ParseCookie cases = %d, want 10", len(rows))
+	}
+	errorText := map[string]string{
+		"blank": "http: blank cookie",
+		"equal": "http: '=' not found in cookie",
+		"name":  "http: invalid cookie name",
+		"value": "http: invalid cookie value",
+	}
+	for _, fields := range rows {
+		t.Run(fields[0], func(t *testing.T) {
+			line := fields[1]
+			if line == "@empty" {
+				line = ""
+			}
+			cookies, err := http.ParseCookie(line)
+			if fields[2] != "ok" {
+				wantError, ok := errorText[fields[2]]
+				if !ok {
+					t.Fatalf("unknown expected ParseCookie error %q", fields[2])
+				}
+				if err == nil || err.Error() != wantError || len(cookies) != 0 {
+					t.Fatalf("ParseCookie result = (%#v, %v), want no cookies and %q", cookies, err, wantError)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("ParseCookie(%q) error = %v", line, err)
+			}
+			wantCount := 0
+			for _, base := range []int{3, 6} {
+				if fields[base] != "-" {
+					wantCount++
+				}
+			}
+			if len(cookies) != wantCount {
+				t.Fatalf("ParseCookie(%q) returned %d cookies, want %d", line, len(cookies), wantCount)
+			}
+			for index, base := range []int{3, 6} {
+				if base >= len(fields) || fields[base] == "-" {
+					continue
+				}
+				wantValue := fields[base+1]
+				if wantValue == "@empty" {
+					wantValue = ""
+				}
+				if cookies[index].Name != fields[base] || cookies[index].Value != wantValue || cookies[index].Quoted != (fields[base+2] == "true") {
+					t.Fatalf("cookie %d = %+v, want name=%q value=%q quoted=%s", index, cookies[index], fields[base], wantValue, fields[base+2])
+				}
+			}
+		})
+	}
+
+	for _, count := range []int{3000, 3001} {
+		var line strings.Builder
+		for i := 0; i < count; i++ {
+			if i > 0 {
+				line.WriteByte(';')
+			}
+			line.WriteString("a=")
+		}
+		cookies, err := http.ParseCookie(line.String())
+		if count == 3000 {
+			if err != nil || len(cookies) != count {
+				t.Fatalf("ParseCookie with %d values returned %d cookies, %v", count, len(cookies), err)
+			}
+		} else if err == nil || err.Error() != "http: number of cookies exceeded limit" || len(cookies) != 0 {
+			t.Fatalf("ParseCookie with %d values returned %d cookies, %v; want limit error", count, len(cookies), err)
+		}
+	}
+}
+
 func TestW2SharedNetHTTPSetCookieParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_set_cookie_parse.tsv", 16, "|")
 	if len(rows) != 36 {

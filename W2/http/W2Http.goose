@@ -414,6 +414,32 @@ fn w2_cookie_value_byte(byte: u8) -> bool {
     return byte >= ' ' && byte < 0x7f && byte != '"' && byte != ';' && byte != '\\';
 }
 
+// ParseCookie mirrors net/http.ParseCookie. It returns name, value, and quoted
+// triples in an A::StringList. Error codes are 1 blank, 2 missing '=', 3
+// invalid name, 4 invalid value, and 5 more than 3000 cookie pairs.
+fn ParseCookie(line: const u8[:]) -> A::StringList, i64 {
+    var cookies = A::NewStringList();
+    var pair_count = 1;
+    for byte in line { if byte == ';' { pair_count++; } }
+    if pair_count > 3000 { return cookies, 5; }
+
+    let parts = S::Split(w2_cookie_trim_ows(line), ";");
+    if parts.len == 1 && parts[0].len == 0 { return cookies, 1; }
+    for part_value in parts {
+        let part = w2_cookie_trim_ows(part_value);
+        let equals = find(part, "=");
+        if equals < 0 { return A::NewStringList(), 2; }
+        let name = part[..equals];
+        if !w2_http_token_is_valid(name) { return A::NewStringList(), 3; }
+        let value, quoted, value_ok = w2_parse_cookie_value(part[equals + 1..], true);
+        if !value_ok { return A::NewStringList(), 4; }
+        A::StringListPush(cookies, name);
+        A::StringListPush(cookies, value);
+        A::StringListPush(cookies, if quoted { "true" } else { "false" });
+    }
+    return cookies, 0;
+}
+
 // ParsedSetCookie mirrors the fields net/http exposes after parsing one
 // Set-Cookie response field. ExpiresUTC is empty for an absent or invalid date.
 struct ParsedSetCookie {
