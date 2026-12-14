@@ -313,6 +313,11 @@ cutset by decoded UTF-8 code points rather than individual bytes.
   sockets per session. Redis CRC16/hash-tag routing selects the slot owner;
   `MOVED` replies update slot routes and `ASK` redirects one command. Commands
   are sequential, so this socket cache is not a concurrent connection pool.
+  Goose threads share no mutable values: a multi-worker `goose-http` service
+  should create one `RedisSession` inside each `thread_fn` worker and reuse it
+  only in that worker. This gives worker-level parallelism and one reused
+  connection per standalone worker; `D/Rd` does not currently multiplex
+  simultaneous commands or pool multiple standalone sockets inside one worker.
 - `W` is the deprecated Fiber web framework and has no standalone Goose port.
   `W2` provides portable multipart parsing, generated upload-aware routes, and
   optional HTTP resolver adapters. Its Go `NewGraphqlHTTPHandler` integrates
