@@ -491,8 +491,14 @@ Go's status phrases and unknown-code fallback; `W2Http::WriteResponseHeader`
 matches `net/http.Header.Write` by replacing CR/LF in `Location` and
 `X-Request-Id` values with spaces and trimming surrounding ASCII whitespace.
 Eight shared cases cover ordinary values, whitespace, and attempted header
-injection. Goose checks body suppression for 1xx, 204, and 304, and four-byte
-body framing for other status cases. A Go `httptest` server verifies the
+injection. The general `W2Http::WriteResponseHeaderSubset` helper matches
+`net/http.Header.WriteSubset`: it sorts keys bytewise, checks exclusions
+against the original key, preserves value order, skips invalid names and
+empty-value keys, and sanitizes CR/LF in values. Eight shared cases adapt
+Go's `header_test.go`, including repeated values, exact-key exclusions,
+empty value lists, large-key sorting, and invalid names. Goose checks body
+suppression for 1xx, 204, and 304, and four-byte body framing for other status
+cases. A Go `httptest` server verifies the
 `ResponseWriter` body and Content-Length behavior for all 61 final statuses in
 the shared status table; informational 1xx responses are interim in Go's
 server API. A shared HEAD case compares the Go server and Goose `Reply.head`

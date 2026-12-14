@@ -253,6 +253,64 @@ fn main() {
     }
     assert(response_header_cases == 8);
 
+    let header_write_fixture = L::ReadFile("W2/testdata/net_http_header_write_parity.tsv");
+    let header_write_fields_fixture = L::ReadFile("W2/testdata/net_http_header_write_fields.tsv");
+    assert(header_write_fixture.len > 0 && header_write_fields_fixture.len > 0);
+    let header_write_lines = S::Split(header_write_fixture, "\n");
+    let header_write_fields_lines = S::Split(header_write_fields_fixture, "\n");
+    var header_write_cases = 0;
+    for line_index in header_write_lines.len {
+        let line = header_write_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 3);
+        var header_texts = A::NewStringList();
+        var name_indices:  i64[>..]  = [];
+        var value_indices: i64[>..]  = [];
+        var value_present: bool[>..] = [];
+        for field_line_index in header_write_fields_lines.len {
+            let field_line = header_write_fields_lines[field_line_index];
+            if field_line.len == 0 || field_line[0] == '#' { continue; }
+            let field_parts = S::Split(field_line, "|");
+            assert(field_parts.len == 3);
+            if field_parts[0] != fields[0] { continue; }
+            let name = S::Replace(S::Replace(field_parts[1], "\\r", "\r"), "\\n", "\n");
+            let value: u8[>..] = if field_parts[2] == "@empty" || field_parts[2] == "@nil-values" || field_parts[2] == "@empty-list" { "" }
+                else { S::Replace(S::Replace(field_parts[2], "\\r", "\r"), "\\n", "\n") };
+            name_indices.push(A::StringListLen(header_texts));
+            A::StringListPush(header_texts, name);
+            value_indices.push(A::StringListLen(header_texts));
+            A::StringListPush(header_texts, value);
+            value_present.push(field_parts[2] != "@nil-values" && field_parts[2] != "@empty-list");
+        }
+        var header_fields: W2Http::HeaderField[>..] = [];
+        for field_index in name_indices.len {
+            header_fields.push(W2Http::HeaderField {
+                Name:     A::StringListAt(header_texts, name_indices[field_index]),
+                Value:    A::StringListAt(header_texts, value_indices[field_index]),
+                HasValue: value_present[field_index],
+            });
+        }
+        var excluded = A::NewStringList();
+        if fields[1] != "-" {
+            let excluded_names = S::Split(fields[1], ",");
+            for exclude_index in excluded_names.len { A::StringListPush(excluded, excluded_names[exclude_index]); }
+        }
+        var response_buf: u8[>..] = [];
+        var keep_alive = true;
+        var stream = http::Stream { .. };
+        var reply = http::Reply { buf: response_buf, common: "", keep_alive: keep_alive, minor: 1, head: false, stream: stream, .. };
+        W2Http::WriteResponseHeaderSubset(reply, header_fields, excluded);
+        let expected: u8[>..] = if fields[2] == "@empty" { "" }
+            else { S::Replace(S::Replace(fields[2], "\\r", "\r"), "\\n", "\n") };
+        if response_buf != expected {
+            print("Header.WriteSubset mismatch for ", fields[0], ": got ", response_buf, ", want ", expected);
+        }
+        assert(response_buf == expected);
+        header_write_cases++;
+    }
+    assert(header_write_cases == 8);
+
     let cookie_fixture = L::ReadFile("W2/testdata/response_cookie_parity.tsv");
     assert(cookie_fixture.len > 0);
     let cookie_lines = S::Split(cookie_fixture, "\n");

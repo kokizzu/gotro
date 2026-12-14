@@ -1,0 +1,9 @@
+# case|exact excluded header names, comma-separated or -|expected bytes (CRLF escaped, @empty means empty)
+empty|-|@empty
+sorted|-|Content-Length: 0\r\nContent-Type: text/html; charset=UTF-8\r\n
+repeated|-|Content-Length: 0\r\nContent-Length: 1\r\nContent-Length: 2\r\n
+exclude-one|Content-Length|Content-Encoding: gzip\r\nExpires: -1\r\n
+exclude-many|Content-Length,Expires,Content-Encoding|@empty
+empty-values|-|Blank: \r\nDouble-Blank: \r\nDouble-Blank: \r\n
+sort-large|k5|k1: 1a\r\nk1: 1b\r\nk2: 2a\r\nk2: 2b\r\nk3: 3a\r\nk3: 3b\r\nk4: 4a\r\nk4: 4b\r\nk6: 6a\r\nk6: 6b\r\nk7: 7a\r\nk7: 7b\r\nk8: 8a\r\nk8: 8b\r\nk9: 9a\r\nk9: 9b\r\n
+invalid-fields|-|Content-Type: text/html; charset=UTF-8\r\nNewlineInValue: 1  Bar: 2\r\n

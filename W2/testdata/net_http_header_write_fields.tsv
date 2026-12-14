@@ -1,0 +1,40 @@
+# case|exact header key|value (@nil-values, @empty-list, or @empty are sentinels; CRLF escaped)
+sorted|Content-Type|text/html; charset=UTF-8
+sorted|Content-Length|0
+repeated|Content-Length|0
+repeated|Content-Length|1
+repeated|Content-Length|2
+exclude-one|Expires|-1
+exclude-one|Content-Length|0
+exclude-one|Content-Encoding|gzip
+exclude-many|Expires|-1
+exclude-many|Content-Length|0
+exclude-many|Content-Encoding|gzip
+empty-values|Nil|@nil-values
+empty-values|Empty|@empty-list
+empty-values|Blank|@empty
+empty-values|Double-Blank|@empty
+empty-values|Double-Blank|@empty
+sort-large|k1|1a
+sort-large|k1|1b
+sort-large|k2|2a
+sort-large|k2|2b
+sort-large|k3|3a
+sort-large|k3|3b
+sort-large|k4|4a
+sort-large|k4|4b
+sort-large|k5|5a
+sort-large|k5|5b
+sort-large|k6|6a
+sort-large|k6|6b
+sort-large|k7|7a
+sort-large|k7|7b
+sort-large|k8|8a
+sort-large|k8|8b
+sort-large|k9|9a
+sort-large|k9|9b
+invalid-fields|Content-Type|text/html; charset=UTF-8
+invalid-fields|NewlineInValue|1\r\nBar: 2
+invalid-fields|NewlineInKey\r\n|1
+invalid-fields|Colon:InKey|1
+invalid-fields|Evil: 1\r\nSmuggledValue|1

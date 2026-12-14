@@ -3,6 +3,15 @@ import http from "github.com/kaitk/goose-http@v0.5.10";
 
 namespace W2Http;
 
+// HeaderField borrows one key/value entry from a Go net/http.Header map; keep
+// the referenced strings alive until WriteResponseHeaderSubset returns.
+// Use HasValue=false for keys whose value slice is nil or empty.
+struct HeaderField {
+    Name:     const u8[:],
+    Value:    const u8[:],
+    HasValue: bool,
+}
+
 // RequestHeaderValues returns every matching request-header value in wire
 // order, case-insensitively. The returned strings are owned by the list.
 fn RequestHeaderValues(req: const http::Request&, name: const u8[:]) -> A::StringList {
@@ -53,27 +62,68 @@ fn StartResponse(out: http::Reply, status: i32) {
     else if out.minor == 0 { out.buf.append("Connection: keep-alive\r\n"); }
 }
 
-// WriteResponseHeader matches net/http.Header.Write for a W2-owned response
-// field: it replaces CR/LF in the value with spaces and trims surrounding
-// ASCII spaces, tabs, CR, and LF before writing the field line.
+// WriteResponseHeader writes one validated W2 response field using
+// net/http.Header.Write value sanitization.
 fn WriteResponseHeader(out: http::Reply, name: const u8[:], value: const u8[:]) {
-    var start = 0;
-    var end = value.len;
-    while start < end && w2_header_ascii_space(value[start]) { start++; }
-    while end > start && w2_header_ascii_space(value[end - 1]) { end--; }
+    var fields: HeaderField[1] = [HeaderField { Name: name, Value: value, HasValue: true }];
+    var exclude = A::NewStringList();
+    WriteResponseHeaderSubset(out, fields, exclude);
+}
 
-    out.buf.append(name);
-    out.buf.append(": ");
-    for index in start..end {
-        let byte = value[index];
-        if byte == '\r' || byte == '\n' { out.buf.push(' '); }
-        else { out.buf.push(byte); }
+// WriteResponseHeaderSubset matches net/http.Header.WriteSubset. Keys are
+// sorted bytewise, exclusions match the original key exactly, repeated values
+// stay in input order, and invalid field names are silently skipped.
+fn WriteResponseHeaderSubset(
+    out:     http::Reply,
+    fields:  const HeaderField[:],
+    exclude: A::StringList&,
+) {
+    var ordered: HeaderField[>..] = [];
+    for field in fields { ordered.push(field); }
+
+    var index = 1;
+    while index < ordered.len {
+        let current = ordered[index];
+        var previous = index;
+        while previous > 0 {
+            if !w2_header_name_greater(ordered[previous - 1].Name, current.Name) { break; }
+            ordered[previous] = ordered[previous - 1];
+            previous--;
+        }
+        ordered[previous] = current;
+        index++;
     }
-    out.buf.append("\r\n");
+
+    for field in ordered {
+        if !field.HasValue || A::StringListContains(exclude, field.Name) || !w2_http_token_is_valid(field.Name) {
+            continue;
+        }
+        var sanitized: u8[>..] = [];
+        for byte in field.Value {
+            if byte == '\r' || byte == '\n' { sanitized.push(' '); }
+            else { sanitized.push(byte); }
+        }
+        var start = 0;
+        var end = sanitized.len;
+        while start < end && w2_header_ascii_space(sanitized[start]) { start++; }
+        while end > start && w2_header_ascii_space(sanitized[end - 1]) { end--; }
+        out.buf.append(field.Name);
+        out.buf.append(": ");
+        out.buf.append(sanitized[start..end]);
+        out.buf.append("\r\n");
+    }
+}
+
+fn w2_header_name_greater(left: const u8[:], right: const u8[:]) -> bool {
+    let common_length = min(left.len, right.len);
+    for index in common_length {
+        if left[index] != right[index] { return left[index] > right[index]; }
+    }
+    return left.len > right.len;
 }
 
 fn w2_header_ascii_space(byte: u8) -> bool {
-    return byte == ' ' || byte == '\t' || byte == '\r' || byte == '\n';
+    return byte == ' ' || byte == '\t';
 }
 
 fn append_w2_status_code(out: u8[>..]&, status: i32) {
@@ -166,7 +216,7 @@ fn SetResponseCookie(
     expires:     const u8[:],
     partitioned: bool,
 ) -> bool {
-    if !w2_cookie_name_is_token(name) { return false; }
+    if !w2_http_token_is_valid(name) { return false; }
 
     var header_value: u8[>..] = [];
     header_value.append(name);
@@ -305,7 +355,7 @@ fn w2_cookie_month_is_valid(value: const u8[:]) -> bool {
         value == "Sep" || value == "Oct" || value == "Nov" || value == "Dec";
 }
 
-fn w2_cookie_name_is_token(name: const u8[:]) -> bool {
+fn w2_http_token_is_valid(name: const u8[:]) -> bool {
     if name.len == 0 { return false; }
     for byte in name {
         let alphanumeric = byte >= '0' && byte <= '9' || byte >= 'A' && byte <= 'Z' || byte >= 'a' && byte <= 'z';

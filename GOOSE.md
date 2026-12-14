@@ -62,11 +62,13 @@ Goose's `http::parse` agree on 34 of 43 parser cases. Goose requires `Host` on
 HTTP/1.1 requests, rejects the four tested `CONNECT` forms, `NOTIFY`, the
 HTTP/2 `PRI` preface, and one valid chunked request that also carries a numeric
 `Content-Length`; Go accepts the request and ignores that field.
-Client/transport, server lifecycle, and `ResponseWriter` tests are outside this
-request-helper surface. Separately, `BeginResponse` has 65 shared status-line
-cases covering every Go `StatusText`, unknown-code fallbacks, HTTP/1.0, and
-bodyless responses, plus 18 Set-Cookie cases. The W2 HTTP module supplies
-Go-compatible status phrases and cookie value/path sanitization where
+Client/transport and full server-lifecycle tests remain outside this helper
+surface. Separately, W2 has 65 shared response status-line cases covering every
+Go `StatusText`, unknown-code fallbacks, HTTP/1.0, and bodyless responses; eight
+fixed response-header cases; eight `Header.WriteSubset` cases for sorting,
+exclusions, invalid names, repeated values, and value sanitization; a shared
+HEAD response case; and 32 exact Set-Cookie comparisons. The W2 HTTP module
+supplies Go-compatible status phrases and cookie serialization where
 `goose-http`'s status table and stricter cookie-octet writer differ. See
 `W2/README.md` for the case breakdown and parser differences.
 

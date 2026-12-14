@@ -327,6 +327,59 @@ func TestW2SharedNetHTTPHeaderParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPHeaderWriteSubsetParity(t *testing.T) {
+	cases := readDelimitedParityRows(t, "net_http_header_write_parity.tsv", 3, "|")
+	fieldRows := readDelimitedParityRows(t, "net_http_header_write_fields.tsv", 3, "|")
+	if len(cases) != 8 {
+		t.Fatalf("shared Header.WriteSubset cases = %d, want 8", len(cases))
+	}
+	for line, fields := range cases {
+		t.Run(fields[0], func(t *testing.T) {
+			header := make(http.Header)
+			for _, row := range fieldRows {
+				if row[0] != fields[0] {
+					continue
+				}
+				name := decodeResponseHeaderFixtureEscapes(row[1])
+				if row[2] == "@nil-values" {
+					header[name] = nil
+					continue
+				}
+				if row[2] == "@empty-list" {
+					header[name] = []string{}
+					continue
+				}
+				value := row[2]
+				if value == "@empty" {
+					value = ""
+				} else {
+					value = strings.ReplaceAll(value, `\r\n`, "\r\n")
+				}
+				header[name] = append(header[name], value)
+			}
+			exclude := make(map[string]bool)
+			if fields[1] != "-" {
+				for _, name := range strings.Split(fields[1], ",") {
+					exclude[name] = true
+				}
+			}
+			var got strings.Builder
+			if err := header.WriteSubset(&got, exclude); err != nil {
+				t.Fatalf("Go Header.WriteSubset: %v", err)
+			}
+			want := fields[2]
+			if want == "@empty" {
+				want = ""
+			} else {
+				want = decodeResponseHeaderFixtureEscapes(want)
+			}
+			if got.String() != want {
+				t.Fatalf("Go Header.WriteSubset = %q, want %q (fixture row %d)", got.String(), want, line+1)
+			}
+		})
+	}
+}
+
 func TestW2SharedNetHTTPParserParity(t *testing.T) {
 	for line, fields := range readDelimitedParityRows(t, "net_http_parse_parity.txt", 3, "|") {
 		t.Run(strconv.Itoa(line+1), func(t *testing.T) {
