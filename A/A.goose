@@ -88,10 +88,11 @@ fn XPushBinary(values: X&, value: const u8[:]) -> bool {
     return true;
 }
 
-// XPushMessagePack stores one raw value; callers should use X::AnyArrayPush
-// when they need validation before appending.
+// XPushMessagePack stores one complete, validated MessagePack value.
 fn XPushMessagePack(values: X&, value: const u8[:]) -> bool {
     if values.payloads.len + value.len > 4294967295 { return false; }
+    let value_end, valid = MsgpValueEnd(value, 0);
+    if !valid || value_end != value.len { return false; }
     let start = values.payloads.len as! u32;
     let end = (values.payloads.len + value.len) as! u32;
     values.payloads.append(value);
@@ -485,4 +486,94 @@ fn msgpack_string(out: u8[>..]&, value: u8[:]) {
         binary::write_u32be(out, length as! u32);
     }
     out.append(value);
+}
+
+// MsgpValueEnd returns the byte offset after one complete MessagePack value.
+// It rejects malformed markers, truncated fields, and excessive nesting.
+fn MsgpValueEnd(text: const u8[:], offset: i64) -> i64, bool {
+    return msgp_value_end(text, offset, 0);
+}
+
+recursive fn msgp_value_end(text: const u8[:], offset: i64, depth: i64) -> i64, bool {
+    if depth > 64 || offset < 0 || offset >= text.len { return offset, false; }
+    let marker = text[offset];
+    if marker <= 0x7F || marker >= 0xE0 || marker == 0xC0 || marker == 0xC2 || marker == 0xC3 {
+        return offset + 1, true;
+    }
+    if marker >= 0xA0 && marker <= 0xBF { return msgp_checked_end(text, offset + 1, marker & 0x1F); }
+    if marker >= 0x90 && marker <= 0x9F { return msgp_children_end(text, offset + 1, marker & 0x0F, depth); }
+    if marker >= 0x80 && marker <= 0x8F { return msgp_children_end(text, offset + 1, (marker & 0x0F) * 2, depth); }
+    if marker == 0xC1 { return offset, false; }
+    if marker == 0xCC || marker == 0xD0 { return msgp_checked_end(text, offset + 1, 1); }
+    if marker == 0xCD || marker == 0xD1 { return msgp_checked_end(text, offset + 1, 2); }
+    if marker == 0xCE || marker == 0xD2 || marker == 0xCA { return msgp_checked_end(text, offset + 1, 4); }
+    if marker == 0xCF || marker == 0xD3 || marker == 0xCB { return msgp_checked_end(text, offset + 1, 8); }
+    if marker == 0xC4 || marker == 0xD9 {
+        let length, ok = binary::read_u8(text, offset + 1);
+        if !ok { return offset, false; }
+        return msgp_checked_end(text, offset + 2, length);
+    }
+    if marker == 0xC5 || marker == 0xDA || marker == 0xDC || marker == 0xDE {
+        let length, ok = binary::read_u16be(text, offset + 1);
+        if !ok { return offset, false; }
+        if marker == 0xDC { return msgp_children_end(text, offset + 3, length, depth); }
+        if marker == 0xDE { return msgp_children_end(text, offset + 3, length * 2, depth); }
+        return msgp_checked_end(text, offset + 3, length);
+    }
+    if marker == 0xC6 || marker == 0xDB || marker == 0xDD || marker == 0xDF {
+        let length, ok = binary::read_u32be(text, offset + 1);
+        if !ok { return offset, false; }
+        if marker == 0xDD { return msgp_children_end(text, offset + 5, length, depth); }
+        if marker == 0xDF {
+            let item_count: i64 = length;
+            return msgp_children_end(text, offset + 5, item_count * 2, depth);
+        }
+        return msgp_checked_end(text, offset + 5, length);
+    }
+    if marker == 0xD4 || marker == 0xD5 || marker == 0xD6 || marker == 0xD7 || marker == 0xD8 {
+        let length, start, ok = msgp_extension_length(text, offset, marker);
+        if !ok { return offset, false; }
+        return msgp_checked_end(text, start, length);
+    }
+    if marker == 0xC7 {
+        let length, ok = binary::read_u8(text, offset + 1);
+        if !ok { return offset, false; }
+        return msgp_checked_end(text, offset + 3, length);
+    }
+    if marker == 0xC8 {
+        let length, ok = binary::read_u16be(text, offset + 1);
+        if !ok { return offset, false; }
+        return msgp_checked_end(text, offset + 4, length);
+    }
+    if marker == 0xC9 {
+        let length, ok = binary::read_u32be(text, offset + 1);
+        if !ok { return offset, false; }
+        return msgp_checked_end(text, offset + 6, length);
+    }
+    return offset, false;
+}
+
+fn msgp_checked_end(text: const u8[:], start: i64, length: i64) -> i64, bool {
+    if start < 0 || length < 0 || start > text.len || length > text.len - start { return start, false; }
+    return start + length, true;
+}
+
+fn msgp_extension_length(text: const u8[:], offset: i64, marker: u8) -> i64, i64, bool {
+    if marker == 0xD4 { return 1, offset + 2, offset + 2 <= text.len; }
+    if marker == 0xD5 { return 2, offset + 2, offset + 2 <= text.len; }
+    if marker == 0xD6 { return 4, offset + 2, offset + 2 <= text.len; }
+    if marker == 0xD7 { return 8, offset + 2, offset + 2 <= text.len; }
+    if marker == 0xD8 { return 16, offset + 2, offset + 2 <= text.len; }
+    return 0, offset, false;
+}
+
+recursive fn msgp_children_end(text: const u8[:], start: i64, count: i64, depth: i64) -> i64, bool {
+    if count < 0 || start < 0 || start > text.len || count > text.len - start { return start, false; }
+    var offset = start;
+    for _ in count {
+        let next, ok = msgp_value_end(text, offset, depth + 1);
+        if !ok { return offset, false; }
+        offset = next;
+    }
+    return offset, true;
 }

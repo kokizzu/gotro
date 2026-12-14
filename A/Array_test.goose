@@ -44,6 +44,21 @@ fn main() {
     let _, malformed_any_msgp_ok = A::XToMsgpChecked(malformed_any);
     assert(!malformed_any_msgp_ok);
 
+    var raw_messagepack = A::X { .. };
+    assert(A::XPushMessagePack(raw_messagepack, "\x92\x01\xC3"));
+    assert(A::XPushMessagePack(raw_messagepack, "\x82\xA1a\x01\xA1b\xC0"));
+    assert(A::XPushMessagePack(raw_messagepack, "\xC4\x02\x00\xFF"));
+    assert(A::XPushMessagePack(raw_messagepack, "\xC7\x02\x05\xAA\xBB"));
+    let raw_items_before_invalid = A::XLen(raw_messagepack);
+    let raw_payload_before_invalid = raw_messagepack.payloads.len;
+    assert(!A::XPushMessagePack(raw_messagepack, ""));
+    assert(!A::XPushMessagePack(raw_messagepack, "\xC1"));
+    assert(!A::XPushMessagePack(raw_messagepack, "\x01\x02"));
+    assert(!A::XPushMessagePack(raw_messagepack, "\xD9"));
+    assert(!A::XPushMessagePack(raw_messagepack, "\x91"));
+    assert(A::XLen(raw_messagepack) == raw_items_before_invalid);
+    assert(raw_messagepack.payloads.len == raw_payload_before_invalid);
+
     let words = split("satu,dua,tiga", ',');
     assert(A::StrJoin(words, "-") == "satu-dua-tiga");
     assert(A::StrJoin(split("", ','), "-") == "");
