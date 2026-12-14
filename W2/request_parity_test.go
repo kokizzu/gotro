@@ -868,9 +868,9 @@ func TestW2SharedNetHTTPRequestWriteHeadParity(t *testing.T) {
 }
 
 func TestW2SharedNetHTTPRequestWriteBodyParity(t *testing.T) {
-	cases := readDelimitedParityRows(t, "net_http_request_write_body.tsv", 9, "|")
-	if len(cases) != 10 {
-		t.Fatalf("shared Request.Write body cases = %d, want 10", len(cases))
+	cases := readDelimitedParityRows(t, "net_http_request_write_body.tsv", 11, "|")
+	if len(cases) != 12 {
+		t.Fatalf("shared Request.Write body cases = %d, want 12", len(cases))
 	}
 	for _, fields := range cases {
 		t.Run(fields[0], func(t *testing.T) {
@@ -886,6 +886,9 @@ func TestW2SharedNetHTTPRequestWriteBodyParity(t *testing.T) {
 			}
 			if fields[6] != "-" {
 				body := []byte(fields[6])
+				if fields[6] == "@empty" {
+					body = []byte{}
+				}
 				request.Body = io.NopCloser(bytes.NewReader(body))
 				request.ContentLength = int64(len(body))
 			}
@@ -919,9 +922,19 @@ func TestW2SharedNetHTTPRequestWriteBodyParity(t *testing.T) {
 			wantBody := []byte(nil)
 			if fields[6] != "-" {
 				wantBody = []byte(fields[6])
+				if fields[6] == "@empty" {
+					wantBody = []byte{}
+				}
 			}
 			if fields[7] == "chunked" {
-				wantBody = []byte(strconv.Itoa(len(wantBody)) + "\r\n" + string(wantBody) + "\r\n0\r\n\r\n")
+				if len(wantBody) == 0 {
+					if fields[10] != "0" {
+						t.Fatalf("empty chunk size = %q, want 0", fields[10])
+					}
+					wantBody = []byte("0\r\n\r\n")
+				} else {
+					wantBody = []byte(fields[10] + "\r\n" + string(wantBody) + "\r\n0\r\n\r\n")
+				}
 			}
 			if !bytes.Equal(body, wantBody) {
 				t.Fatalf("Request.Write body = %q, want %q", body, wantBody)

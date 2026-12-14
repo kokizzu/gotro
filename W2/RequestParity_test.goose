@@ -914,46 +914,81 @@ fn main() {
         let line = request_body_lines[line_index];
         if line.len == 0 || line[0] == '#' { continue; }
         let fields = S::Split(line, "|");
-        assert(fields.len == 9);
+        assert(fields.len == 11);
         var request_lines:   u8[>..] = [];
         var request_payload: u8[>..] = [];
         var request = http::ClientRequest { lines: request_lines, payload: request_payload };
         if fields[3] != "-" { request.media = fields[3]; }
         if fields[4] != "-" { http::header(request, fields[4], fields[5]); }
-        if fields[6] != "-" { request.payload.append(fields[6]); }
+        if fields[6] != "-" && fields[6] != "@empty" { request.payload.append(fields[6]); }
+        let expected_body = if fields[6] == "-" || fields[6] == "@empty" { "" } else { fields[6] };
         if fields[8] == "refused" {
             assert(request.refused == "header");
-            request_body_cases++;
-            continue;
+        } else {
+            assert(request.refused.len == 0);
         }
-        assert(request.refused.len == 0);
         let url, url_ok = http::parse_url(fields[2]);
         assert(url_ok);
-        var request_wire: u8[>..] = [];
-        http::write_request(request_wire, fields[1], url, request);
-        let request_head_end = find(request_wire, "\r\n\r\n");
-        assert(request_head_end >= 0);
-        let request_head = request_wire[..request_head_end + 2];
-        let request_body = request_wire[request_head_end + 4..];
-        if fields[8] == "none" {
-            assert(find(request_head, "\r\nContent-Length: ") < 0);
-            assert(find(request_head, "\r\nTransfer-Encoding: ") < 0);
-        } else if fields[8] == "chunked" {
-            assert(find(request_head, "\r\nTransfer-Encoding: chunked\r\n") >= 0);
-            assert(find(request_head, "\r\nContent-Length: ") < 0);
-        } else {
-            assert(starts_with(fields[8], "length:"));
-            let expected_length = fields[8][7..];
-            assert(find(request_head, str("\r\nContent-Length: ", expected_length, "\r\n")) >= 0);
-            assert(find(request_head, "\r\nTransfer-Encoding: ") < 0);
+        if fields[8] != "refused" {
+            var request_wire: u8[>..] = [];
+            http::write_request(request_wire, fields[1], url, request);
+            let request_head_end = find(request_wire, "\r\n\r\n");
+            assert(request_head_end >= 0);
+            let request_head = request_wire[..request_head_end + 2];
+            let request_body = request_wire[request_head_end + 4..];
+            if fields[8] == "none" {
+                assert(find(request_head, "\r\nContent-Length: ") < 0);
+                assert(find(request_head, "\r\nTransfer-Encoding: ") < 0);
+            } else if fields[8] == "chunked" {
+                assert(find(request_head, "\r\nTransfer-Encoding: chunked\r\n") >= 0);
+                assert(find(request_head, "\r\nContent-Length: ") < 0);
+            } else {
+                assert(starts_with(fields[8], "length:"));
+                let expected_length = fields[8][7..];
+                assert(find(request_head, str("\r\nContent-Length: ", expected_length, "\r\n")) >= 0);
+                assert(find(request_head, "\r\nTransfer-Encoding: ") < 0);
+            }
+            assert(request_body == expected_body);
+            if fields[3] != "-" { assert(find(request_head, str("\r\nContent-Type: ", fields[3], "\r\n")) >= 0); }
+            if fields[4] != "-" { assert(find(request_head, str("\r\n", fields[4], ": ", fields[5], "\r\n")) >= 0); }
         }
-        let expected_body = if fields[6] == "-" { "" } else { fields[6] };
-        assert(request_body == expected_body);
-        if fields[3] != "-" { assert(find(request_head, str("\r\nContent-Type: ", fields[3], "\r\n")) >= 0); }
-        if fields[4] != "-" { assert(find(request_head, str("\r\n", fields[4], ": ", fields[5], "\r\n")) >= 0); }
+
+        var w2_fields: W2Http::HeaderField[>..] = [];
+        if fields[3] != "-" {
+            w2_fields.push(W2Http::HeaderField { Name: "Content-Type", Value: fields[3], HasValue: true });
+        }
+        if fields[4] != "-" {
+            w2_fields.push(W2Http::HeaderField { Name: fields[4], Value: fields[5], HasValue: true });
+        }
+        var w2_wire: u8[>..] = [];
+        W2Http::WriteRequest(w2_wire, fields[1], url.target, url.authority, "Go-http-client/1.1", w2_fields, expected_body, fields[9] == "chunked");
+        let w2_head_end = find(w2_wire, "\r\n\r\n");
+        assert(w2_head_end >= 0);
+        let w2_head = w2_wire[..w2_head_end + 2];
+        let w2_body = w2_wire[w2_head_end + 4..];
+        if fields[9] == "none" {
+            assert(find(w2_head, "\r\nContent-Length: ") < 0);
+            assert(find(w2_head, "\r\nTransfer-Encoding: ") < 0);
+        } else if fields[9] == "chunked" {
+            assert(find(w2_head, "\r\nTransfer-Encoding: chunked\r\n") >= 0);
+            assert(find(w2_head, "\r\nContent-Length: ") < 0);
+            let expected_chunk_body: u8[>..] = if expected_body.len == 0 { "0\r\n\r\n" }
+                else { str(fields[10], "\r\n", expected_body, "\r\n0\r\n\r\n") };
+            assert(w2_body == expected_chunk_body);
+        } else {
+            assert(starts_with(fields[9], "length:"));
+            let expected_length = fields[9][7..];
+            assert(find(w2_head, str("\r\nContent-Length: ", expected_length, "\r\n")) >= 0);
+            assert(find(w2_head, "\r\nTransfer-Encoding: ") < 0);
+            assert(w2_body == expected_body);
+        }
+        if fields[3] != "-" { assert(find(w2_head, str("\r\nContent-Type: ", fields[3], "\r\n")) >= 0); }
+        if fields[4] != "-" && fields[4] != "Content-Length" && fields[4] != "Transfer-Encoding" {
+            assert(find(w2_head, str("\r\n", fields[4], ": ", fields[5], "\r\n")) >= 0);
+        }
         request_body_cases++;
     }
-    assert(request_body_cases == 10);
+    assert(request_body_cases == 12);
 
     let multipart_file_fixture = L::ReadFile("W2/testdata/net_http_multipart_file_parity.tsv");
     assert(multipart_file_fixture.len > 0);

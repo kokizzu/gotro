@@ -351,6 +351,52 @@ fn WriteRequestHead(
     user_agent: const u8[:],
     fields:     const HeaderField[:],
 ) {
+    w2_write_request_head(out, method, target, host, user_agent, fields, 0, false, false);
+}
+
+// WriteRequest writes a complete buffered HTTP/1.1 request. A nonempty body
+// gets a derived Content-Length unless chunked is true. Empty POST, PUT, and
+// PATCH requests get Content-Length: 0; other empty requests omit framing.
+// Chunked bodies use one data chunk and the final zero chunk. Caller-supplied
+// Host, User-Agent, Content-Length, Transfer-Encoding, and Trailer fields are
+// ignored, like Request.Write's managed fields. This slice-based helper does
+// not stream readers, emit trailers, or report destination write errors.
+fn WriteRequest(
+    out:        u8[>..]&,
+    method:     const u8[:],
+    target:     const u8[:],
+    host:       const u8[:],
+    user_agent: const u8[:],
+    fields:     const HeaderField[:],
+    body:       const u8[:],
+    chunked:    bool,
+) {
+    let request_method = if method.len == 0 { "GET" } else { method };
+    let write_length = !chunked && (body.len > 0 || request_method == "POST" || request_method == "PUT" || request_method == "PATCH");
+    w2_write_request_head(out, request_method, target, host, user_agent, fields, body.len, write_length, chunked);
+    if chunked {
+        if body.len > 0 {
+            w2_append_chunk_size(out, body.len);
+            out.append(body);
+            out.append("\r\n");
+        }
+        out.append("0\r\n\r\n");
+    } else {
+        out.append(body);
+    }
+}
+
+fn w2_write_request_head(
+    out:                  u8[>..]&,
+    method:               const u8[:],
+    target:               const u8[:],
+    host:                 const u8[:],
+    user_agent:           const u8[:],
+    fields:               const HeaderField[:],
+    content_length:       i64,
+    write_content_length: bool,
+    chunked:              bool,
+) {
     out.append(if method.len == 0 { "GET" } else { method });
     out.push(' ');
     out.append(target);
@@ -360,6 +406,12 @@ fn WriteRequestHead(
     w2_append_sanitized_header_value(out, if user_agent.len == 0 { "Go-http-client/1.1" } else { user_agent });
     out.append("\r\n");
 
+    if chunked {
+        out.append("Transfer-Encoding: chunked\r\n");
+    } else if write_content_length {
+        format(out, "Content-Length: ", content_length, "\r\n");
+    }
+
     var exclude = A::NewStringList();
     A::StringListPush(exclude, "Host");
     A::StringListPush(exclude, "User-Agent");
@@ -367,6 +419,27 @@ fn WriteRequestHead(
     A::StringListPush(exclude, "Transfer-Encoding");
     A::StringListPush(exclude, "Trailer");
     w2_write_header_subset(out, fields, exclude);
+    out.append("\r\n");
+}
+
+fn w2_append_chunk_size(out: u8[>..]&, size: i64) {
+    let hex = "0123456789abcdef";
+    var reversed: u8[16] = [0; 16];
+    var value = size;
+    var count = 0;
+    if value == 0 {
+        out.push('0');
+    } else {
+        while value > 0 {
+            reversed[count] = hex[value % 16];
+            count++;
+            value /= 16;
+        }
+        while count > 0 {
+            count--;
+            out.push(reversed[count]);
+        }
+    }
     out.append("\r\n");
 }
 
