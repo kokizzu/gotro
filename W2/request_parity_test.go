@@ -560,8 +560,8 @@ func TestW2SharedNetHTTPAddCookieParity(t *testing.T) {
 func TestW2SharedNetHTTPRequestWriteHeadParity(t *testing.T) {
 	cases := readDelimitedParityRows(t, "net_http_request_write_head.tsv", 6, "|")
 	fieldRows := readDelimitedParityRows(t, "net_http_request_write_fields.tsv", 3, "|")
-	if len(cases) != 4 {
-		t.Fatalf("shared Request.Write head cases = %d, want 4", len(cases))
+	if len(cases) != 13 {
+		t.Fatalf("shared Request.Write head cases = %d, want 13", len(cases))
 	}
 	for line, fields := range cases {
 		t.Run(fields[0], func(t *testing.T) {
@@ -573,8 +573,44 @@ func TestW2SharedNetHTTPRequestWriteHeadParity(t *testing.T) {
 			if err != nil {
 				t.Fatalf("NewRequest: %v", err)
 			}
+			switch fields[0] {
+			case "host-header-ignored":
+				request.Header.Set("Host", "bad.example.com")
+			case "opaque-path":
+				request, err = http.NewRequest(method, "http://www.google.com/", nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				request.URL.Opaque = "/%2F/%2F/"
+			case "opaque-absolute":
+				request, err = http.NewRequest(method, "http://x.google.com/", nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				request.URL.Opaque = "//y.google.com/%2F/%2F/"
+			case "connect-default":
+				request, err = http.NewRequest("CONNECT", "https://proxy.com", nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+			case "connect-opaque":
+				request, err = http.NewRequest("CONNECT", "https://proxy.com", nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				request.URL.Opaque = "backend:443"
+			case "ipv6-zone-from-url":
+				request.URL.Host = "[fe80::1%en0]"
+			case "ipv6-zone-from-host":
+				request.URL.Host = "www.example.com"
+				request.Host = "[fe80::1%en0]:8080"
+			}
 			if fields[3] != "-" {
-				request.Host = fields[3]
+				if fields[0] != "ipv6-zone-from-url" && fields[0] != "ipv6-zone-from-host" &&
+					fields[0] != "opaque-path" && fields[0] != "opaque-absolute" &&
+					fields[0] != "connect-default" && fields[0] != "connect-opaque" {
+					request.Host = fields[3]
+				}
 			}
 			if fields[4] != "-" {
 				request.Header.Set("User-Agent", fields[4])

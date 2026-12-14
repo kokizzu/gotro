@@ -1,5 +1,14 @@
-#case|method (- means Go's default)|RequestURI|Host (- means URL has no host)|User-Agent (- means default)|Request.Write bytes (CRLF escaped)
+#case|method (- means Go's default)|prepared RequestURI|Goose Host value|User-Agent (- means default)|Request.Write bytes (CRLF escaped)
 techcrunch-custom|GET|/|www.techcrunch.com|Fake|GET / HTTP/1.1\r\nHost: www.techcrunch.com\r\nUser-Agent: Fake\r\nAccept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8\r\nAccept-Charset: ISO-8859-1,utf-8;q=0.7,*;q=0.7\r\nAccept-Encoding: gzip,deflate\r\nAccept-Language: en-us,en;q=0.5\r\nKeep-Alive: 300\r\nProxy-Connection: keep-alive\r\n\r\n
 default-agent|GET|/search|www.google.com|-|GET /search HTTP/1.1\r\nHost: www.google.com\r\nUser-Agent: Go-http-client/1.1\r\n\r\n
-empty-user-agent-and-header-lists|GET|/foo|-|-|GET /foo HTTP/1.1\r\nHost: \r\nUser-Agent: Go-http-client/1.1\r\nX-Empty: \r\nX-Foo: X-Bar\r\n\r\n
 default-method|-|/path?x=1|example.test|-|GET /path?x=1 HTTP/1.1\r\nHost: example.test\r\nUser-Agent: Go-http-client/1.1\r\n\r\n
+host-header-ignored|GET|/search|-|-|GET /search HTTP/1.1\r\nHost: \r\nUser-Agent: Go-http-client/1.1\r\n\r\n
+opaque-path|GET|/%2F/%2F/|www.google.com|-|GET /%2F/%2F/ HTTP/1.1\r\nHost: www.google.com\r\nUser-Agent: Go-http-client/1.1\r\n\r\n
+opaque-absolute|GET|http://y.google.com/%2F/%2F/|x.google.com|-|GET http://y.google.com/%2F/%2F/ HTTP/1.1\r\nHost: x.google.com\r\nUser-Agent: Go-http-client/1.1\r\n\r\n
+custom-case-key|GET|/|www.google.com|-|GET / HTTP/1.1\r\nHost: www.google.com\r\nUser-Agent: Go-http-client/1.1\r\nALL-CAPS: x\r\n\r\n
+connect-default|CONNECT|proxy.com|proxy.com|-|CONNECT proxy.com HTTP/1.1\r\nHost: proxy.com\r\nUser-Agent: Go-http-client/1.1\r\n\r\n
+connect-opaque|CONNECT|backend:443|proxy.com|-|CONNECT backend:443 HTTP/1.1\r\nHost: proxy.com\r\nUser-Agent: Go-http-client/1.1\r\n\r\n
+ipv6-zone-from-url|GET|/|[fe80::1]|-|GET / HTTP/1.1\r\nHost: [fe80::1]\r\nUser-Agent: Go-http-client/1.1\r\n\r\n
+ipv6-zone-from-host|GET|/|[fe80::1]:8080|-|GET / HTTP/1.1\r\nHost: [fe80::1]:8080\r\nUser-Agent: Go-http-client/1.1\r\n\r\n
+nil-header-values|GET|/foo|-|-|GET /foo HTTP/1.1\r\nHost: \r\nUser-Agent: Go-http-client/1.1\r\nX-Foo: X-Bar\r\n\r\n
+empty-header-list|GET|/foo|-|-|GET /foo HTTP/1.1\r\nHost: \r\nUser-Agent: Go-http-client/1.1\r\nX-Foo: X-Bar\r\n\r\n

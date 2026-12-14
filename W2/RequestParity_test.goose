@@ -660,7 +660,7 @@ fn main() {
         assert(request_buf == expected);
         request_write_cases++;
     }
-    assert(request_write_cases == 4);
+    assert(request_write_cases == 13);
 
     let multipart_file_fixture = L::ReadFile("W2/testdata/net_http_multipart_file_parity.tsv");
     assert(multipart_file_fixture.len > 0);

@@ -5,7 +5,9 @@ techcrunch-custom|Accept-Encoding|gzip,deflate
 techcrunch-custom|Keep-Alive|300
 techcrunch-custom|Accept-Charset|ISO-8859-1,utf-8;q=0.7,*;q=0.7
 techcrunch-custom|Accept|text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8
-empty-user-agent-and-header-lists|X-Foo|X-Bar
-empty-user-agent-and-header-lists|X-Empty|@empty
-empty-user-agent-and-header-lists|X-Idempotency-Key|@nil-values
-empty-user-agent-and-header-lists|X-Empty-List|@empty-list
+host-header-ignored|Host|bad.example.com
+custom-case-key|ALL-CAPS|x
+nil-header-values|X-Foo|X-Bar
+nil-header-values|X-Idempotency-Key|@nil-values
+empty-header-list|X-Foo|X-Bar
+empty-header-list|X-Idempotency-Key|@empty-list
