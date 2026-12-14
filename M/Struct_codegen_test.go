@@ -67,12 +67,17 @@ func TestGenerateGooseStructMapperSource(t *testing.T) {
 
 func gooseMapperCollectionsFixtureSource() []byte {
 	return []byte("package example\n" +
+		"import \"time\"\n" +
 		"type LabelKey string\n" +
 		"type Address struct {\n" +
 		"City string `json:\"city\"`\n" +
 		"}\n" +
 		"type Account struct {\n" +
 		"Profile Address `json:\"profile\"`\n" +
+		"Timeout time.Duration `json:\"timeout\"`\n" +
+		"OptionalTimeout *time.Duration `json:\"optionalTimeout\"`\n" +
+		"Intervals []time.Duration `json:\"intervals\"`\n" +
+		"Timeouts map[string]time.Duration `json:\"timeouts\"`\n" +
 		"Contacts []Address `json:\"contacts\"`\n" +
 		"Tags []string `json:\"tags\"`\n" +
 		"Scores []int16 `json:\"scores\"`\n" +
@@ -92,19 +97,20 @@ func TestGenerateGooseStructMapperSourceNestedCollections(t *testing.T) {
 	}
 	for _, want := range []string{
 		"struct AccountRecord_Address {",
-		"Profile:     AccountRecord_Address,",
-		"Contacts:    X::Any",
+		"Profile:",
+		"AccountRecord_Address,",
+		"Contacts:",
 		"A::StringList",
 		"i16[>..]",
-		"Flags:       X::Any",
-		"Labels:      X::Any",
-		"hasNickname: bool = false,",
+		"Flags:",
+		"Labels:",
+		"hasNickname:",
 		"fn AccountRecord_AddressToAny(value: AccountRecord_Address&) -> X::Any {",
 		"X::AnyArrayBegin()",
-		"let encoded_1 = copy(value.Contacts)",
-		"X::AnyArrayLen(item_1)",
-		"AccountRecord_AddressFromAny(array_item_1, nested_1)",
-		"X::AnyMapEntry(item_4,",
+		"copy(value.Contacts)",
+		"X::AnyArrayLen(item_",
+		"AccountRecord_AddressFromAny(array_item_",
+		"X::AnyMapEntry(item_",
 		"X::AnyNull()",
 	} {
 		if !strings.Contains(generated, want) {
@@ -129,9 +135,50 @@ func TestGenerateGooseStructMapperSourceNestedCollections(t *testing.T) {
 	}
 }
 
+func TestGenerateGooseStructMapperSourceTimeDuration(t *testing.T) {
+	source := []byte("package example\n" +
+		"import clock \"time\"\n" +
+		"type RetryPolicy struct {\n" +
+		"Timeout clock.Duration `json:\"timeout\"`\n" +
+		"Optional *clock.Duration `json:\"optional\"`\n" +
+		"Steps []clock.Duration `json:\"steps\"`\n" +
+		"ByName map[string]clock.Duration `json:\"byName\"`\n" +
+		"}\n")
+	generated, err := GenerateGooseStructMapperSource(source, GooseStructMapperOptions{TypeName: "RetryPolicy"})
+	if err != nil {
+		t.Fatalf("GenerateGooseStructMapperSource: %v", err)
+	}
+	for _, want := range []string{
+		"Timeout:",
+		"Optional:",
+		"Steps:",
+		"ByName:",
+		"i64[>..]",
+		"X::Any   = X::AnyNull()",
+		"X::AnyInt(value.Timeout)",
+		"X::AnyAsInt(item_0)",
+		"X::AnyInt(element_",
+	} {
+		if !strings.Contains(generated, want) {
+			t.Errorf("generated mapper missing %q:\n%s", want, generated)
+		}
+	}
+}
+
 const gooseMapperCollectionsFixtureMain = `fn main() {
     var source = AccountRecord { .. };
     source.Profile.City = "Jakarta";
+    source.Timeout = 5000000000;
+    source.hasOptionalTimeout = true;
+    source.OptionalTimeout = 250000000;
+    source.Intervals.push(100000000);
+    source.Intervals.push(250000000);
+    var timeout_map_builder = X::AnyMapBegin();
+    let short_timeout = X::AnyInt(1000000);
+    let long_timeout = X::AnyInt(3000000000);
+    assert(X::AnyMapAppendString(timeout_map_builder, "short", short_timeout));
+    assert(X::AnyMapAppendString(timeout_map_builder, "long", long_timeout));
+    source.Timeouts = X::AnyMapFinish(timeout_map_builder);
     let empty_contact_count, empty_contacts_valid = X::AnyArrayLen(source.Contacts);
     assert(empty_contacts_valid && empty_contact_count == 0);
     var contacts_builder = X::AnyArrayBegin();
@@ -166,6 +213,12 @@ const gooseMapperCollectionsFixtureMain = `fn main() {
     assert(X::AnyKind(value) == X::AnyKindMap);
     let profile, profile_found = X::AnyMapGetString(value, "profile");
     assert(profile_found && X::AnyMapGetStringValue(profile, "city") == "Jakarta");
+    let timeout, timeout_found = X::AnyMapGetString(value, "timeout");
+    let timeout_ns, timeout_valid = X::AnyAsInt(timeout);
+    assert(timeout_found && timeout_valid && timeout_ns == 5000000000);
+    let intervals, intervals_found = X::AnyMapGetString(value, "intervals");
+    let interval_count, intervals_valid = X::AnyArrayLen(intervals);
+    assert(intervals_found && intervals_valid && interval_count == 2);
     let contacts, contacts_found = X::AnyMapGetString(value, "contacts");
     let contact_count, contacts_valid = X::AnyArrayLen(contacts);
     assert(contacts_found && contacts_valid && contact_count == 2);
@@ -192,6 +245,12 @@ const gooseMapperCollectionsFixtureMain = `fn main() {
     var decoded = AccountRecord { .. };
     assert(AccountRecordFromAny(value, decoded));
     assert(decoded.Profile.City == "Jakarta");
+    assert(decoded.Timeout == 5000000000);
+    assert(decoded.hasOptionalTimeout && decoded.OptionalTimeout == 250000000);
+    assert(decoded.Intervals.len == 2 && decoded.Intervals[0] == 100000000 && decoded.Intervals[1] == 250000000);
+    let short_timeout_any, short_timeout_found = X::AnyMapGetString(decoded.Timeouts, "short");
+    let short_timeout_ns, short_timeout_valid = X::AnyAsInt(short_timeout_any);
+    assert(short_timeout_found && short_timeout_valid && short_timeout_ns == 1000000);
     let decoded_contact_count, decoded_contacts_valid = X::AnyArrayLen(decoded.Contacts);
     assert(decoded_contacts_valid && decoded_contact_count == 2);
     let decoded_contact, decoded_contact_valid = X::AnyArrayAt(decoded.Contacts, 0);
@@ -209,10 +268,16 @@ const gooseMapperCollectionsFixtureMain = `fn main() {
     let null_patch, null_valid = X::AnyMapFromJson("{\"nickname\":null}");
     assert(null_valid && AccountRecordFromAny(null_patch, decoded));
     assert(!decoded.hasNickname);
+    let null_timeout_patch, null_timeout_valid = X::AnyMapFromJson("{\"optionalTimeout\":null}");
+    assert(null_timeout_valid && AccountRecordFromAny(null_timeout_patch, decoded));
+    assert(!decoded.hasOptionalTimeout);
 
     let bad_patch, bad_valid = X::AnyMapFromJson("{\"scores\":[\"bad\"]}");
     assert(bad_valid && !AccountRecordFromAny(bad_patch, decoded));
     assert(decoded.Scores.len == 2 && decoded.Scores[0] == -7 && decoded.Profile.City == "Jakarta");
+    let bad_duration, bad_duration_valid = X::AnyMapFromJson("{\"timeout\":\"bad\"}");
+    assert(bad_duration_valid && !AccountRecordFromAny(bad_duration, decoded));
+    assert(decoded.Timeout == 5000000000 && decoded.Profile.City == "Jakarta");
     let bad_map, bad_map_valid = X::AnyMapFromJson("{\"flags\":{\"enabled\":\"bad\"}}");
     assert(bad_map_valid && !AccountRecordFromAny(bad_map, decoded));
     assert(X::AnyMapGetBoolValue(decoded.Flags, "enabled") && decoded.Profile.City == "Jakarta");

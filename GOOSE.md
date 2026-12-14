@@ -293,7 +293,8 @@ cutset by decoded UTF-8 code points rather than individual bytes.
   fields, nested local structs, slices of supported scalar values, and slices
   of nested local structs represented as validated `X::Any` arrays (Goose does
   not permit growable records as native array elements); `[]byte` and `[]uint8`,
-  and string-keyed maps with supported scalar values. Go map fields
+  string-keyed maps with supported scalar values, and `time.Duration` mapped
+  to signed `i64` nanoseconds (including pointer, slice, and map forms). Go map fields
   use owning `X::Any` maps in the Goose record because Goose dictionaries borrow
   string keys. The generator honors `json` field names and skips unexported and
   `json:"-"` fields. Unsupported field types fail generation instead of being

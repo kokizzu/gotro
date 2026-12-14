@@ -18,14 +18,19 @@ struct AccountRecord_Address {
 }
 
 root struct AccountRecord {
-    hasNickname: bool = false,
-    Profile:     AccountRecord_Address,
-    Contacts:    X::Any        = X::AnyEmptyArray(),
-    Tags:        A::StringList = A::NewStringList(),
-    Scores:      i16[>..]      = [],
-    Flags:       X::Any        = X::AnyNull(),
-    Labels:      X::Any        = X::AnyNull(),
-    Nickname:    u8[>..]       = [],
+    Timeout:            i64,
+    hasOptionalTimeout: bool = false,
+    OptionalTimeout:    i64,
+    hasNickname:        bool = false,
+    Profile:            AccountRecord_Address,
+    Intervals:          i64[>..]      = [],
+    Timeouts:           X::Any        = X::AnyNull(),
+    Contacts:           X::Any        = X::AnyEmptyArray(),
+    Tags:               A::StringList = A::NewStringList(),
+    Scores:             i16[>..]      = [],
+    Flags:              X::Any        = X::AnyNull(),
+    Labels:             X::Any        = X::AnyNull(),
+    Nickname:           u8[>..]       = [],
 }
 
 fn AccountRecord_AddressToAny(value: AccountRecord_Address&) -> X::Any {
@@ -54,38 +59,58 @@ fn AccountRecordToAny(value: AccountRecord&) -> X::Any {
     let encoded_0 = AccountRecord_AddressToAny(value.Profile);
     let field_0 = encoded_0;
     if !X::AnyMapAppendString(result, "profile", field_0) { return X::Any { .. }; }
-    let encoded_1 = copy(value.Contacts);
+    let encoded_1 = X::AnyInt(value.Timeout);
     let field_1 = encoded_1;
-    if !X::AnyMapAppendString(result, "contacts", field_1) { return X::Any { .. }; }
-    var array_2 = X::AnyArrayBegin();
-    for position_2 in A::StringListLen(value.Tags) {
-        let element_2 = A::StringListAt(value.Tags, position_2);
-        let encoded_3 = X::AnyString(element_2);
-        if !X::AnyArrayAppend(array_2, encoded_3) { return X::Any { .. }; }
+    if !X::AnyMapAppendString(result, "timeout", field_1) { return X::Any { .. }; }
+    var field_2 = X::AnyNull();
+    if value.hasOptionalTimeout {
+        let encoded_2 = X::AnyInt(value.OptionalTimeout);
+        field_2 = copy(encoded_2);
     }
-    let encoded_2 = X::AnyArrayFinish(array_2);
-    let field_2 = encoded_2;
-    if !X::AnyMapAppendString(result, "tags", field_2) { return X::Any { .. }; }
-    var array_4 = X::AnyArrayBegin();
-    for element_4 in value.Scores {
-        let encoded_5 = X::AnyInt(element_4);
-        if !X::AnyArrayAppend(array_4, encoded_5) { return X::Any { .. }; }
+    if !X::AnyMapAppendString(result, "optionalTimeout", field_2) { return X::Any { .. }; }
+    var array_3 = X::AnyArrayBegin();
+    for element_3 in value.Intervals {
+        let encoded_4 = X::AnyInt(element_3);
+        if !X::AnyArrayAppend(array_3, encoded_4) { return X::Any { .. }; }
     }
-    let encoded_4 = X::AnyArrayFinish(array_4);
-    let field_3 = encoded_4;
-    if !X::AnyMapAppendString(result, "scores", field_3) { return X::Any { .. }; }
-    let encoded_6 = copy(value.Flags);
-    let field_4 = encoded_6;
-    if !X::AnyMapAppendString(result, "flags", field_4) { return X::Any { .. }; }
-    let encoded_7 = copy(value.Labels);
-    let field_5 = encoded_7;
-    if !X::AnyMapAppendString(result, "labels", field_5) { return X::Any { .. }; }
-    var field_6 = X::AnyNull();
+    let encoded_3 = X::AnyArrayFinish(array_3);
+    let field_3 = encoded_3;
+    if !X::AnyMapAppendString(result, "intervals", field_3) { return X::Any { .. }; }
+    let encoded_5 = copy(value.Timeouts);
+    let field_4 = encoded_5;
+    if !X::AnyMapAppendString(result, "timeouts", field_4) { return X::Any { .. }; }
+    let encoded_6 = copy(value.Contacts);
+    let field_5 = encoded_6;
+    if !X::AnyMapAppendString(result, "contacts", field_5) { return X::Any { .. }; }
+    var array_7 = X::AnyArrayBegin();
+    for position_7 in A::StringListLen(value.Tags) {
+        let element_7 = A::StringListAt(value.Tags, position_7);
+        let encoded_8 = X::AnyString(element_7);
+        if !X::AnyArrayAppend(array_7, encoded_8) { return X::Any { .. }; }
+    }
+    let encoded_7 = X::AnyArrayFinish(array_7);
+    let field_6 = encoded_7;
+    if !X::AnyMapAppendString(result, "tags", field_6) { return X::Any { .. }; }
+    var array_9 = X::AnyArrayBegin();
+    for element_9 in value.Scores {
+        let encoded_10 = X::AnyInt(element_9);
+        if !X::AnyArrayAppend(array_9, encoded_10) { return X::Any { .. }; }
+    }
+    let encoded_9 = X::AnyArrayFinish(array_9);
+    let field_7 = encoded_9;
+    if !X::AnyMapAppendString(result, "scores", field_7) { return X::Any { .. }; }
+    let encoded_11 = copy(value.Flags);
+    let field_8 = encoded_11;
+    if !X::AnyMapAppendString(result, "flags", field_8) { return X::Any { .. }; }
+    let encoded_12 = copy(value.Labels);
+    let field_9 = encoded_12;
+    if !X::AnyMapAppendString(result, "labels", field_9) { return X::Any { .. }; }
+    var field_10 = X::AnyNull();
     if value.hasNickname {
-        let encoded_8 = X::AnyString(value.Nickname);
-        field_6 = copy(encoded_8);
+        let encoded_13 = X::AnyString(value.Nickname);
+        field_10 = copy(encoded_13);
     }
-    if !X::AnyMapAppendString(result, "nickname", field_6) { return X::Any { .. }; }
+    if !X::AnyMapAppendString(result, "nickname", field_10) { return X::Any { .. }; }
     return X::AnyMapFinish(result);
 }
 
@@ -98,121 +123,193 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
         if !AccountRecord_AddressFromAny(item_0, nested_0) { return false; }
         mapped_0 = copy(nested_0);
     }
-    var mapped_1 = copy(out.Contacts);
-    let item_1, found_1 = X::AnyMapGetString(value, "contacts");
+    var mapped_1 = out.Timeout;
+    let item_1, found_1 = X::AnyMapGetString(value, "timeout");
     if found_1 && !X::AnyIsNull(item_1) {
-        let count_1, count_valid_1 = X::AnyArrayLen(item_1);
-        if !count_valid_1 { return false; }
-        for position_1 in count_1 {
-            let array_item_1, item_valid_1 = X::AnyArrayAt(item_1, position_1);
-            if !item_valid_1 { return false; }
-            var nested_1 = AccountRecord_Address { .. };
-            if !AccountRecord_AddressFromAny(array_item_1, nested_1) { return false; }
-        }
-        mapped_1 = copy(item_1);
+        let decoded_1, valid_1 = X::AnyAsInt(item_1);
+        if !valid_1 { return false; }
+        mapped_1 = decoded_1;
     }
-    var mapped_2 = copy(out.Tags);
-    let item_2, found_2 = X::AnyMapGetString(value, "tags");
-    if found_2 && !X::AnyIsNull(item_2) {
-        let count_2, count_valid_2 = X::AnyArrayLen(item_2);
-        if !count_valid_2 { return false; }
-        var decoded_strings_2 = A::NewStringList();
-        for position_2 in count_2 {
-            let array_item_2, item_valid_2 = X::AnyArrayAt(item_2, position_2);
-            if !item_valid_2 { return false; }
-            var array_value_2: u8[>..] = [];
-            let decoded_3, valid_3 = X::AnyAsString(array_item_2);
-            if !valid_3 { return false; }
-            array_value_2 = str(decoded_3);
-            A::StringListPush(decoded_strings_2, array_value_2);
+    var mapped_2 = out.OptionalTimeout;
+    var present_2 = out.hasOptionalTimeout;
+    let item_2, found_2 = X::AnyMapGetString(value, "optionalTimeout");
+    if found_2 {
+        if X::AnyIsNull(item_2) { present_2 = false; }
+        else {
+            let decoded_2, valid_2 = X::AnyAsInt(item_2);
+            if !valid_2 { return false; }
+            mapped_2 = decoded_2;
+            present_2 = true;
         }
-        mapped_2 = copy(decoded_strings_2);
     }
-    var mapped_3 = copy(out.Scores);
-    let item_3, found_3 = X::AnyMapGetString(value, "scores");
+    var mapped_3 = copy(out.Intervals);
+    let item_3, found_3 = X::AnyMapGetString(value, "intervals");
     if found_3 && !X::AnyIsNull(item_3) {
-        let count_4, count_valid_4 = X::AnyArrayLen(item_3);
-        if !count_valid_4 { return false; }
+        let count_3, count_valid_3 = X::AnyArrayLen(item_3);
+        if !count_valid_3 { return false; }
         mapped_3.clear();
-        for position_4 in count_4 {
-            let array_item_4, item_valid_4 = X::AnyArrayAt(item_3, position_4);
-            if !item_valid_4 { return false; }
-            var array_value_4: i16 = 0;
-            let decoded_5, valid_5 = X::AnyAsInt(array_item_4);
-            if !valid_5 { return false; }
-            if decoded_5 < -32768 || decoded_5 > 32767 { return false; }
-            array_value_4 = decoded_5 as! i16;
-            mapped_3.push(array_value_4);
+        for position_3 in count_3 {
+            let array_item_3, item_valid_3 = X::AnyArrayAt(item_3, position_3);
+            if !item_valid_3 { return false; }
+            var array_value_3: i64 = 0;
+            let decoded_4, valid_4 = X::AnyAsInt(array_item_3);
+            if !valid_4 { return false; }
+            array_value_3 = decoded_4;
+            mapped_3.push(array_value_3);
         }
     }
-    var mapped_4 = copy(out.Flags);
-    let item_4, found_4 = X::AnyMapGetString(value, "flags");
+    var mapped_4 = copy(out.Timeouts);
+    let item_4, found_4 = X::AnyMapGetString(value, "timeouts");
     if found_4 {
         if X::AnyIsNull(item_4) { mapped_4 = X::AnyNull(); }
         else {
             if X::AnyKind(item_4) != X::AnyKindMap { return false; }
-            let count_6, count_valid_6 = X::AnyMapLen(item_4);
-            if !count_valid_6 { return false; }
-            for position_6 in count_6 {
-                let key_any_6, value_any_6, entry_valid_6 = X::AnyMapEntry(item_4, position_6);
-                if !entry_valid_6 { return false; }
-                let map_key_6, key_valid_6 = X::AnyAsString(key_any_6);
-                if !key_valid_6 { return false; }
-                var map_value_6: bool = false;
-                let decoded_7, valid_7 = X::AnyAsBool(value_any_6);
-                if !valid_7 { return false; }
-                map_value_6 = decoded_7;
+            let count_5, count_valid_5 = X::AnyMapLen(item_4);
+            if !count_valid_5 { return false; }
+            for position_5 in count_5 {
+                let key_any_5, value_any_5, entry_valid_5 = X::AnyMapEntry(item_4, position_5);
+                if !entry_valid_5 { return false; }
+                let map_key_5, key_valid_5 = X::AnyAsString(key_any_5);
+                if !key_valid_5 { return false; }
+                var map_value_5: i64 = 0;
+                let decoded_6, valid_6 = X::AnyAsInt(value_any_5);
+                if !valid_6 { return false; }
+                map_value_5 = decoded_6;
             }
             mapped_4 = copy(item_4);
         }
     }
-    var mapped_5 = copy(out.Labels);
-    let item_5, found_5 = X::AnyMapGetString(value, "labels");
-    if found_5 {
-        if X::AnyIsNull(item_5) { mapped_5 = X::AnyNull(); }
-        else {
-            if X::AnyKind(item_5) != X::AnyKindMap { return false; }
-            let count_8, count_valid_8 = X::AnyMapLen(item_5);
-            if !count_valid_8 { return false; }
-            for position_8 in count_8 {
-                let key_any_8, value_any_8, entry_valid_8 = X::AnyMapEntry(item_5, position_8);
-                if !entry_valid_8 { return false; }
-                let map_key_8, key_valid_8 = X::AnyAsString(key_any_8);
-                if !key_valid_8 { return false; }
-                var map_value_8: u8[>..] = [];
-                let decoded_9, valid_9 = X::AnyAsString(value_any_8);
-                if !valid_9 { return false; }
-                map_value_8 = str(decoded_9);
-            }
-            mapped_5 = copy(item_5);
+    var mapped_5 = copy(out.Contacts);
+    let item_5, found_5 = X::AnyMapGetString(value, "contacts");
+    if found_5 && !X::AnyIsNull(item_5) {
+        let count_7, count_valid_7 = X::AnyArrayLen(item_5);
+        if !count_valid_7 { return false; }
+        for position_7 in count_7 {
+            let array_item_7, item_valid_7 = X::AnyArrayAt(item_5, position_7);
+            if !item_valid_7 { return false; }
+            var nested_7 = AccountRecord_Address { .. };
+            if !AccountRecord_AddressFromAny(array_item_7, nested_7) { return false; }
+        }
+        mapped_5 = copy(item_5);
+    }
+    var mapped_6 = copy(out.Tags);
+    let item_6, found_6 = X::AnyMapGetString(value, "tags");
+    if found_6 && !X::AnyIsNull(item_6) {
+        let count_8, count_valid_8 = X::AnyArrayLen(item_6);
+        if !count_valid_8 { return false; }
+        var decoded_strings_8 = A::NewStringList();
+        for position_8 in count_8 {
+            let array_item_8, item_valid_8 = X::AnyArrayAt(item_6, position_8);
+            if !item_valid_8 { return false; }
+            var array_value_8: u8[>..] = [];
+            let decoded_9, valid_9 = X::AnyAsString(array_item_8);
+            if !valid_9 { return false; }
+            array_value_8 = str(decoded_9);
+            A::StringListPush(decoded_strings_8, array_value_8);
+        }
+        mapped_6 = copy(decoded_strings_8);
+    }
+    var mapped_7 = copy(out.Scores);
+    let item_7, found_7 = X::AnyMapGetString(value, "scores");
+    if found_7 && !X::AnyIsNull(item_7) {
+        let count_10, count_valid_10 = X::AnyArrayLen(item_7);
+        if !count_valid_10 { return false; }
+        mapped_7.clear();
+        for position_10 in count_10 {
+            let array_item_10, item_valid_10 = X::AnyArrayAt(item_7, position_10);
+            if !item_valid_10 { return false; }
+            var array_value_10: i16 = 0;
+            let decoded_11, valid_11 = X::AnyAsInt(array_item_10);
+            if !valid_11 { return false; }
+            if decoded_11 < -32768 || decoded_11 > 32767 { return false; }
+            array_value_10 = decoded_11 as! i16;
+            mapped_7.push(array_value_10);
         }
     }
-    var mapped_6 = copy(out.Nickname);
-    var present_6 = out.hasNickname;
-    let item_6, found_6 = X::AnyMapGetString(value, "nickname");
-    if found_6 {
-        if X::AnyIsNull(item_6) { present_6 = false; }
+    var mapped_8 = copy(out.Flags);
+    let item_8, found_8 = X::AnyMapGetString(value, "flags");
+    if found_8 {
+        if X::AnyIsNull(item_8) { mapped_8 = X::AnyNull(); }
         else {
-            let decoded_10, valid_10 = X::AnyAsString(item_6);
-            if !valid_10 { return false; }
-            mapped_6 = str(decoded_10);
-            present_6 = true;
+            if X::AnyKind(item_8) != X::AnyKindMap { return false; }
+            let count_12, count_valid_12 = X::AnyMapLen(item_8);
+            if !count_valid_12 { return false; }
+            for position_12 in count_12 {
+                let key_any_12, value_any_12, entry_valid_12 = X::AnyMapEntry(item_8, position_12);
+                if !entry_valid_12 { return false; }
+                let map_key_12, key_valid_12 = X::AnyAsString(key_any_12);
+                if !key_valid_12 { return false; }
+                var map_value_12: bool = false;
+                let decoded_13, valid_13 = X::AnyAsBool(value_any_12);
+                if !valid_13 { return false; }
+                map_value_12 = decoded_13;
+            }
+            mapped_8 = copy(item_8);
+        }
+    }
+    var mapped_9 = copy(out.Labels);
+    let item_9, found_9 = X::AnyMapGetString(value, "labels");
+    if found_9 {
+        if X::AnyIsNull(item_9) { mapped_9 = X::AnyNull(); }
+        else {
+            if X::AnyKind(item_9) != X::AnyKindMap { return false; }
+            let count_14, count_valid_14 = X::AnyMapLen(item_9);
+            if !count_valid_14 { return false; }
+            for position_14 in count_14 {
+                let key_any_14, value_any_14, entry_valid_14 = X::AnyMapEntry(item_9, position_14);
+                if !entry_valid_14 { return false; }
+                let map_key_14, key_valid_14 = X::AnyAsString(key_any_14);
+                if !key_valid_14 { return false; }
+                var map_value_14: u8[>..] = [];
+                let decoded_15, valid_15 = X::AnyAsString(value_any_14);
+                if !valid_15 { return false; }
+                map_value_14 = str(decoded_15);
+            }
+            mapped_9 = copy(item_9);
+        }
+    }
+    var mapped_10 = copy(out.Nickname);
+    var present_10 = out.hasNickname;
+    let item_10, found_10 = X::AnyMapGetString(value, "nickname");
+    if found_10 {
+        if X::AnyIsNull(item_10) { present_10 = false; }
+        else {
+            let decoded_16, valid_16 = X::AnyAsString(item_10);
+            if !valid_16 { return false; }
+            mapped_10 = str(decoded_16);
+            present_10 = true;
         }
     }
     out.Profile = copy(mapped_0);
-    out.Contacts = copy(mapped_1);
-    out.Tags = copy(mapped_2);
-    out.Scores = copy(mapped_3);
-    out.Flags = copy(mapped_4);
-    out.Labels = copy(mapped_5);
-    out.Nickname = copy(mapped_6);
-    out.hasNickname = present_6;
+    out.Timeout = mapped_1;
+    out.OptionalTimeout = mapped_2;
+    out.hasOptionalTimeout = present_2;
+    out.Intervals = copy(mapped_3);
+    out.Timeouts = copy(mapped_4);
+    out.Contacts = copy(mapped_5);
+    out.Tags = copy(mapped_6);
+    out.Scores = copy(mapped_7);
+    out.Flags = copy(mapped_8);
+    out.Labels = copy(mapped_9);
+    out.Nickname = copy(mapped_10);
+    out.hasNickname = present_10;
     return true;
 }
 
 fn main() {
     var source = AccountRecord { .. };
     source.Profile.City = "Jakarta";
+    source.Timeout = 5000000000;
+    source.hasOptionalTimeout = true;
+    source.OptionalTimeout = 250000000;
+    source.Intervals.push(100000000);
+    source.Intervals.push(250000000);
+    var timeout_map_builder = X::AnyMapBegin();
+    let short_timeout = X::AnyInt(1000000);
+    let long_timeout = X::AnyInt(3000000000);
+    assert(X::AnyMapAppendString(timeout_map_builder, "short", short_timeout));
+    assert(X::AnyMapAppendString(timeout_map_builder, "long", long_timeout));
+    source.Timeouts = X::AnyMapFinish(timeout_map_builder);
     let empty_contact_count, empty_contacts_valid = X::AnyArrayLen(source.Contacts);
     assert(empty_contacts_valid && empty_contact_count == 0);
     var contacts_builder = X::AnyArrayBegin();
@@ -247,6 +344,12 @@ fn main() {
     assert(X::AnyKind(value) == X::AnyKindMap);
     let profile, profile_found = X::AnyMapGetString(value, "profile");
     assert(profile_found && X::AnyMapGetStringValue(profile, "city") == "Jakarta");
+    let timeout, timeout_found = X::AnyMapGetString(value, "timeout");
+    let timeout_ns, timeout_valid = X::AnyAsInt(timeout);
+    assert(timeout_found && timeout_valid && timeout_ns == 5000000000);
+    let intervals, intervals_found = X::AnyMapGetString(value, "intervals");
+    let interval_count, intervals_valid = X::AnyArrayLen(intervals);
+    assert(intervals_found && intervals_valid && interval_count == 2);
     let contacts, contacts_found = X::AnyMapGetString(value, "contacts");
     let contact_count, contacts_valid = X::AnyArrayLen(contacts);
     assert(contacts_found && contacts_valid && contact_count == 2);
@@ -273,6 +376,12 @@ fn main() {
     var decoded = AccountRecord { .. };
     assert(AccountRecordFromAny(value, decoded));
     assert(decoded.Profile.City == "Jakarta");
+    assert(decoded.Timeout == 5000000000);
+    assert(decoded.hasOptionalTimeout && decoded.OptionalTimeout == 250000000);
+    assert(decoded.Intervals.len == 2 && decoded.Intervals[0] == 100000000 && decoded.Intervals[1] == 250000000);
+    let short_timeout_any, short_timeout_found = X::AnyMapGetString(decoded.Timeouts, "short");
+    let short_timeout_ns, short_timeout_valid = X::AnyAsInt(short_timeout_any);
+    assert(short_timeout_found && short_timeout_valid && short_timeout_ns == 1000000);
     let decoded_contact_count, decoded_contacts_valid = X::AnyArrayLen(decoded.Contacts);
     assert(decoded_contacts_valid && decoded_contact_count == 2);
     let decoded_contact, decoded_contact_valid = X::AnyArrayAt(decoded.Contacts, 0);
@@ -290,10 +399,16 @@ fn main() {
     let null_patch, null_valid = X::AnyMapFromJson("{\"nickname\":null}");
     assert(null_valid && AccountRecordFromAny(null_patch, decoded));
     assert(!decoded.hasNickname);
+    let null_timeout_patch, null_timeout_valid = X::AnyMapFromJson("{\"optionalTimeout\":null}");
+    assert(null_timeout_valid && AccountRecordFromAny(null_timeout_patch, decoded));
+    assert(!decoded.hasOptionalTimeout);
 
     let bad_patch, bad_valid = X::AnyMapFromJson("{\"scores\":[\"bad\"]}");
     assert(bad_valid && !AccountRecordFromAny(bad_patch, decoded));
     assert(decoded.Scores.len == 2 && decoded.Scores[0] == -7 && decoded.Profile.City == "Jakarta");
+    let bad_duration, bad_duration_valid = X::AnyMapFromJson("{\"timeout\":\"bad\"}");
+    assert(bad_duration_valid && !AccountRecordFromAny(bad_duration, decoded));
+    assert(decoded.Timeout == 5000000000 && decoded.Profile.City == "Jakarta");
     let bad_map, bad_map_valid = X::AnyMapFromJson("{\"flags\":{\"enabled\":\"bad\"}}");
     assert(bad_map_valid && !AccountRecordFromAny(bad_map, decoded));
     assert(X::AnyMapGetBoolValue(decoded.Flags, "enabled") && decoded.Profile.City == "Jakarta");

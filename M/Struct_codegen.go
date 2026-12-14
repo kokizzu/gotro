@@ -42,6 +42,7 @@ type gooseStructMapperStruct struct {
 
 type gooseStructMapperContext struct {
 	declarations map[string]ast.Expr
+	imports      map[string]string
 	structs      map[string]*gooseStructMapperStruct
 	visiting     map[string]bool
 	order        []*gooseStructMapperStruct
@@ -88,6 +89,24 @@ func GenerateGooseStructMapperSource(source []byte, options GooseStructMapperOpt
 		return "", fmt.Errorf("parse Go mapper source: %w", err)
 	}
 	declarations := make(map[string]ast.Expr)
+	imports := make(map[string]string, len(file.Imports))
+	for _, spec := range file.Imports {
+		importPath, err := strconv.Unquote(spec.Path.Value)
+		if err != nil {
+			return "", fmt.Errorf("parse Go mapper import path: %w", err)
+		}
+		name := importPath
+		if separator := strings.LastIndexByte(name, '/'); separator >= 0 {
+			name = name[separator+1:]
+		}
+		if spec.Name != nil {
+			if spec.Name.Name == "." || spec.Name.Name == "_" {
+				continue
+			}
+			name = spec.Name.Name
+		}
+		imports[name] = importPath
+	}
 	for _, decl := range file.Decls {
 		gen, ok := decl.(*ast.GenDecl)
 		if !ok || gen.Tok != token.TYPE {
@@ -112,6 +131,7 @@ func GenerateGooseStructMapperSource(source []byte, options GooseStructMapperOpt
 	}
 	mapper := gooseStructMapperContext{
 		declarations: declarations,
+		imports:      imports,
 		structs:      make(map[string]*gooseStructMapperStruct),
 		visiting:     make(map[string]bool),
 		rootGoose:    options.GooseTypeName,
@@ -327,6 +347,11 @@ func (mapper *gooseStructMapperContext) fieldType(expr ast.Expr, aliases map[str
 		delete(aliases, value.Name)
 		return mapped, err
 	case *ast.SelectorExpr:
+		packageName, packageNameOK := value.X.(*ast.Ident)
+		if packageNameOK && mapper.imports[packageName.Name] == "time" && value.Sel.Name == "Duration" {
+			mapped, _ := gooseMapperPrimitive("int64")
+			return mapped, nil
+		}
 		return gooseStructMapperField{}, fmt.Errorf("unsupported Go field type %s", exprString(expr))
 	default:
 		return gooseStructMapperField{}, fmt.Errorf("unsupported Go field type %s", exprString(expr))
