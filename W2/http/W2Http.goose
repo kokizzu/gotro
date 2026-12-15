@@ -862,7 +862,7 @@ fn WriteProxyRequestWithClose(
     authority_form:   bool,
     close_connection: bool,
 ) -> bool {
-    if !w2_valid_request_host(host) { return false; }
+    if !ValidRequestHost(host) { return false; }
     let request_host = w2_clean_request_host(host);
     let proxy_target: u8[>..] = if scheme.len > 0 { str(scheme, "://", request_host, target) }
         else if method == "CONNECT" && authority_form { str(request_host) }
@@ -913,7 +913,7 @@ fn w2_write_request_head(
 
 // ValidHostHeader matches net/http's conservative byte allow-list. Invalid
 // direct-request hosts become an empty Host field; proxy callers return false.
-fn w2_valid_request_host(host: const u8[:]) -> bool {
+fn ValidRequestHost(host: const u8[:]) -> bool {
     for byte in host {
         if (byte >= '0' && byte <= '9') || (byte >= 'a' && byte <= 'z') || (byte >= 'A' && byte <= 'Z') {
             continue;
@@ -932,7 +932,7 @@ fn w2_valid_request_host(host: const u8[:]) -> bool {
 // writing Host and proxy absolute-form targets. IDNA conversion stays with
 // the caller that prepares host values.
 fn w2_clean_request_host(host: const u8[:]) -> u8[>..] {
-    if !w2_valid_request_host(host) { return []; }
+    if !ValidRequestHost(host) { return []; }
     if host.len == 0 || host[0] != '[' { return str(host); }
     var closing_bracket = -1;
     for index in host.len {

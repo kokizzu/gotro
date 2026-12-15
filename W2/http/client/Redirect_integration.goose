@@ -203,6 +203,27 @@ fn verify_custom_host_redirect(session: http::Session&, base_url: const u8[:]) {
     }
 }
 
+fn verify_host_sanitization(session: http::Session&, base_url: const u8[:]) {
+    let fixture = L::ReadFile("W2/testdata/net_http_client_host_sanitization.tsv");
+    assert(fixture.len > 0);
+    let lines = S::Split(fixture, "\n");
+    var cases = 0;
+    for line in lines {
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 3);
+        let host = S::Replace(S::Replace(fields[1], "\\\\r", "\r"), "\\\\n", "\n");
+        var headers: W2Http::HeaderField[>..] = [];
+        headers.push(W2Http::HeaderField { Name: "Host", Value: host, HasValue: true });
+        let response, error = W2HttpClient::Do(
+            session, "GET", str(base_url, "/host-sanitization"), headers, "", "",
+        );
+        assert(error.code == 0 && response.status == 200 && response.body == "host-sanitized");
+        cases++;
+    }
+    assert(cases == 2);
+}
+
 fn verify_redirect_body_reuse(session: http::Session&, base_url: const u8[:]) {
     let response, error = W2HttpClient::Do(
         session, "GET", str(base_url, "/redirect-body-start"), [], "", "",
@@ -776,6 +797,7 @@ fn main() {
     verify_cookie_jar_explicit_mutation(session, base_url);
     verify_cookie_jar_host_scope(session, port);
     verify_custom_host_redirect(session, base_url);
+    verify_host_sanitization(session, base_url);
     verify_redirect_body_reuse(session, base_url);
     verify_user_agent(session, base_url);
     verify_connection_close(session, base_url);

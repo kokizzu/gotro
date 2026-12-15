@@ -2753,7 +2753,12 @@ async function runW2HttpClientIntegration() {
     .split('\n')
     .filter((line) => line.length > 0 && !line.startsWith('#'))
     .map((line) => line.split('|'));
+  const hostSanitizationRows = readFileSync(path.join(root, 'W2/testdata/net_http_client_host_sanitization.tsv'), 'utf8')
+    .split('\n')
+    .filter((line) => line.length > 0 && !line.startsWith('#'))
+    .map((line) => line.split('|'));
   const idnaRequests = [];
+  const hostSanitizationRequests = [];
   const timeoutRows = readFileSync(path.join(root, 'W2/testdata/net_http_client_timeout.tsv'), 'utf8')
     .split('\n')
     .filter((line) => line.length > 0 && !line.startsWith('#'))
@@ -2847,6 +2852,16 @@ async function runW2HttpClientIntegration() {
           }
           idnaRequests.push(record);
           response.end('idna-ok');
+          return;
+        }
+        if (parsed.pathname === '/host-sanitization') {
+          const fields = hostSanitizationRows[hostSanitizationRequests.length];
+          const wantHost = fields?.[2] === '@empty' ? '' : fields?.[2];
+          if (!fields || request.headers.host !== wantHost || request.headers['x-evil'] !== undefined) {
+            throw new Error(`sanitized Host request = ${JSON.stringify(request.headers.host)}, want ${JSON.stringify(wantHost)}, X-Evil ${JSON.stringify(request.headers['x-evil'])}`);
+          }
+          hostSanitizationRequests.push(record);
+          response.end('host-sanitized');
           return;
         }
         if (parsed.pathname === '/head') {
@@ -3471,6 +3486,9 @@ async function runW2HttpClientIntegration() {
     }
     if (idnaRows.length !== 2 || idnaRequests.length !== idnaRows.length) {
       throw new Error(`IDNA integration rows/requests = ${idnaRows.length}/${idnaRequests.length}, want 2/2`);
+    }
+    if (hostSanitizationRows.length !== 2 || hostSanitizationRequests.length !== hostSanitizationRows.length) {
+      throw new Error(`Host sanitization integration rows/requests = ${hostSanitizationRows.length}/${hostSanitizationRequests.length}, want 2/2`);
     }
     if (tlsHandshakeConnections !== 1) throw new Error(`Goose TLS handshake attempts = ${tlsHandshakeConnections}, want 1`);
     if (responseSequenceErrors.length > 0) throw new Error(`response sequence request mismatch: ${responseSequenceErrors.join('; ')}`);

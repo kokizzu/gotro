@@ -839,7 +839,11 @@ fn w2_http_client_exchange_with_host_ascii<InfoCallback: fn(ClientCallbackEvent,
     if request.refused.len > 0 {
         return response, w2_http_client_policy_error(if request.refused == "body" { "body" } else { "header" });
     }
-    if use_host_override { parsed_url.authority = host; }
+    var sanitized_host: u8[>..] = [];
+    if use_host_override {
+        sanitized_host = w2_http_client_sanitize_request_host(host);
+        parsed_url.authority = sanitized_host;
+    }
 
     var wire: u8[>..] = [];
     http::write_request(wire, method, parsed_url, request);
@@ -1706,4 +1710,29 @@ fn w2_idna_codepoint_count(codepoints: const i64[:], want: i64) -> i64 {
 fn w2_http_client_host_has_non_ascii(host: const u8[:]) -> bool {
     for byte in host { if byte >= 128 { return true; } }
     return false;
+}
+
+// Keep a custom Host field from becoming request-line or header syntax. Match
+// net/http's PunycodeHostPort followed by ValidHostHeader for ASCII fields:
+// invalid ASCII is sent as an empty Host, while valid U-labels become A-labels.
+fn w2_http_client_sanitize_request_host(host: const u8[:]) -> u8[>..] {
+    var sanitized: u8[>..] = [];
+    if w2_http_client_host_has_non_ascii(host) {
+        var colon = -1;
+        for index in host.len {
+            if host[index] == ':' {
+                if colon >= 0 { return []; }
+                colon = index;
+            }
+        }
+        let domain: const u8[:] = if colon >= 0 { host[..colon] } else { host };
+        let ascii_domain, ok = IDNAToASCII(domain);
+        if !ok { return []; }
+        sanitized.append(ascii_domain);
+        if colon >= 0 { sanitized.append(host[colon..]); }
+    } else {
+        sanitized = str(host);
+    }
+    if !W2Http::ValidRequestHost(sanitized) { return []; }
+    return sanitized;
 }

@@ -1,0 +1,4 @@
+# Go net/http transport_test.go TestRequestSanitization; also verify custom Host IDNA.
+# Host values use escaped CR/LF. @empty means Go writes an empty Host field.
+crlf-injection|go.dev\\r\\nX-Evil:evil|@empty
+unicode-custom-host|bücher.example|xn--bcher-kva.example

@@ -414,7 +414,7 @@ sequences from Go's `TestPostRedirects` and `TestDeleteRedirects`, checking
 final status and each hop's method, body, and Content-Type in both Go and
 Goose. Three shared cases also port Go's `TestClientHeadContentLength`,
 checking explicit, zero, and absent Content-Length while the response body
-stays empty. Separate shared fixtures cover 14 Referer cases and 14
+stays empty. Separate shared fixtures cover 14 Referer cases and 18
 sensitive-header host-policy cases, exercising all six header names that Go
 classifies as sensitive. The local integration also verifies multi-hop
 body-header removal and that a 307 after a 301 does not restore the dropped
@@ -455,7 +455,9 @@ rejected before dialing. A fifth response sequence ports
 `TestTransportIgnores408`: a stray `408` after a complete `200` response does
 not replace its status or body. `TestTransportRejectsSignInContentLength`
 confirms `Content-Length: +3` fails before returning a response. A policy check
-covers Referer behavior across an HTTPS-to-HTTP-to-HTTPS chain.
+covers Referer behavior across an HTTPS-to-HTTP-to-HTTPS chain. The custom Host
+case from `TestRequestSanitization` verifies that CRLF injection is removed and
+that valid Unicode host overrides are sent as IDNA A-labels.
 
 Four shared TLS scenarios cover a CA-trusted IP certificate, rejection by
 system roots of an untrusted certificate, rejection of a trusted certificate

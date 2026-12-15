@@ -2921,6 +2921,54 @@ func TestW2SharedNetHTTPClientIDNAParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPClientHostSanitizationParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_client_host_sanitization.tsv", 3, "|")
+	if len(rows) != 2 {
+		t.Fatalf("shared Host sanitization cases = %d, want 2", len(rows))
+	}
+	type hostObservation struct {
+		host  string
+		xEvil string
+	}
+	observations := make(chan hostObservation, len(rows))
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		observations <- hostObservation{host: r.Host, xEvil: r.Header.Get("X-Evil")}
+		_, _ = io.WriteString(w, "host-sanitized")
+	}))
+	defer server.Close()
+
+	for _, fields := range rows {
+		t.Run(fields[0], func(t *testing.T) {
+			host := strings.NewReplacer(`\\r`, "\r", `\\n`, "\n").Replace(fields[1])
+			wantHost := fields[2]
+			if wantHost == "@empty" {
+				wantHost = ""
+			}
+			request, err := http.NewRequest(http.MethodGet, server.URL+"/host-sanitization", nil)
+			if err != nil {
+				t.Fatalf("make request: %v", err)
+			}
+			request.Host = host
+			response, err := server.Client().Do(request)
+			if err != nil {
+				t.Fatalf("Go net/http sanitized Host request: %v", err)
+			}
+			body, readErr := io.ReadAll(response.Body)
+			_ = response.Body.Close()
+			if readErr != nil || response.StatusCode != http.StatusOK || string(body) != "host-sanitized" {
+				t.Fatalf("sanitized Host response = %d %q, %v", response.StatusCode, body, readErr)
+			}
+			got := <-observations
+			if got.host != wantHost {
+				t.Errorf("server observed Host = %q, want %q", got.host, wantHost)
+			}
+			if got.xEvil != "" {
+				t.Errorf("sanitized request carried injected X-Evil header %q", got.xEvil)
+			}
+		})
+	}
+}
+
 func TestW2SharedNetHTTPClientTLSParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_client_tls.tsv", 4, "|")
 	if len(rows) != 4 {
