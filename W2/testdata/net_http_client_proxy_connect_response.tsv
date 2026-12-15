@@ -1,0 +1,3 @@
+#case|response status|response header|callback action|callback error|method|target host|target path
+accepted|200|accepted|success|-|HEAD|127.0.0.1|/
+rejected-403|403|denied|error|403|HEAD|127.0.0.1|/

@@ -3724,6 +3724,165 @@ func TestW2SharedNetHTTPClientHTTPProxyConnectParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPClientHTTPProxyConnectResponseCallbackParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_client_proxy_connect_response.tsv", 8, "|")
+	if len(rows) != 2 {
+		t.Fatalf("shared CONNECT response callback cases = %d, want 2", len(rows))
+	}
+	var targetRequests atomic.Int64
+	target := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodHead || r.URL.Path != "/" {
+			t.Errorf("tunneled target request = %s %s, want HEAD /", r.Method, r.URL)
+		}
+		targetRequests.Add(1)
+		w.Header().Set("Connection", "close")
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer target.Close()
+	targetURL, err := url.Parse(target.URL)
+	if err != nil {
+		t.Fatalf("parse TLS target URL: %v", err)
+	}
+	proxyRequests := make(chan struct{}, len(rows))
+	callbackErrorConnectionClosed := make(chan struct{}, 1)
+	var proxyRequestIndex atomic.Int64
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodConnect {
+			t.Errorf("proxy request = %s %s, want CONNECT", r.Method, r.RequestURI)
+			return
+		}
+		index := int(proxyRequestIndex.Add(1) - 1)
+		if index >= len(rows) {
+			t.Errorf("unexpected CONNECT request %s", r.RequestURI)
+			return
+		}
+		fields := rows[index]
+		wantAuthority := net.JoinHostPort(fields[6], targetURL.Port())
+		if r.RequestURI != wantAuthority || r.Host != wantAuthority {
+			t.Errorf("CONNECT authority/Host = %q/%q, want %q", r.RequestURI, r.Host, wantAuthority)
+		}
+		proxyRequests <- struct{}{}
+		hijacker, ok := w.(http.Hijacker)
+		if !ok {
+			t.Error("HTTP proxy response writer does not support hijacking")
+			return
+		}
+		clientConn, buffered, err := hijacker.Hijack()
+		if err != nil {
+			t.Errorf("hijack proxy connection: %v", err)
+			return
+		}
+		if fields[1] != "200" {
+			_, writeErr := fmt.Fprintf(clientConn,
+				"HTTP/1.1 %s Forbidden\r\nX-Proxy-Response: %s\r\nContent-Length: 0\r\n\r\n",
+				fields[1], fields[2],
+			)
+			if writeErr != nil {
+				t.Errorf("write CONNECT rejection: %v", writeErr)
+				_ = clientConn.Close()
+				return
+			}
+			go func() {
+				_, _ = io.Copy(io.Discard, buffered)
+				callbackErrorConnectionClosed <- struct{}{}
+			}()
+			return
+		}
+		defer clientConn.Close()
+		targetConn, err := net.Dial("tcp", target.Listener.Addr().String())
+		if err != nil {
+			t.Errorf("dial TLS target: %v", err)
+			return
+		}
+		defer targetConn.Close()
+		if _, err := fmt.Fprintf(clientConn,
+			"HTTP/1.1 200 Connection Established\r\nX-Proxy-Response: %s\r\n\r\n", fields[2],
+		); err != nil {
+			t.Errorf("write CONNECT success: %v", err)
+			return
+		}
+		go func() { _, _ = io.Copy(targetConn, buffered) }()
+		_, _ = io.Copy(clientConn, targetConn)
+	}))
+	defer proxy.Close()
+	proxyURL, err := url.Parse(proxy.URL)
+	if err != nil {
+		t.Fatalf("parse proxy URL: %v", err)
+	}
+	targetTransport, ok := target.Client().Transport.(*http.Transport)
+	if !ok {
+		t.Fatalf("TLS target transport has type %T, want *http.Transport", target.Client().Transport)
+	}
+	var callbackCalls atomic.Int64
+	for _, fields := range rows {
+		fields := fields
+		t.Run(fields[0], func(t *testing.T) {
+			transport := targetTransport.Clone()
+			transport.Proxy = http.ProxyURL(proxyURL)
+			transport.OnProxyConnectResponse = func(_ context.Context, gotProxy *url.URL, connectRequest *http.Request, connectResponse *http.Response) error {
+				callbackCalls.Add(1)
+				if gotProxy.String() != proxyURL.String() {
+					t.Errorf("OnProxyConnectResponse proxy URL = %q, want %q", gotProxy, proxyURL)
+				}
+				if "https://"+connectRequest.URL.String() != target.URL {
+					t.Errorf("CONNECT request URL = %q, want target %q", connectRequest.URL, target.URL)
+				}
+				wantStatus, _ := strconv.Atoi(fields[1])
+				if connectRequest.Method != http.MethodConnect || connectResponse.StatusCode != wantStatus ||
+					connectResponse.Header.Get("X-Proxy-Response") != fields[2] {
+					t.Errorf("CONNECT response callback saw %s status %d header %q; want CONNECT %d %q",
+						connectRequest.Method, connectResponse.StatusCode, connectResponse.Header.Get("X-Proxy-Response"),
+						wantStatus, fields[2])
+				}
+				if fields[3] == "error" {
+					return errors.New(fields[4])
+				}
+				return nil
+			}
+			defer transport.CloseIdleConnections()
+			client := &http.Client{Transport: transport, Timeout: 3 * time.Second}
+			response, requestErr := client.Head(target.URL + fields[7])
+			if fields[3] == "success" {
+				if requestErr != nil {
+					t.Fatalf("HEAD through CONNECT response callback: %v", requestErr)
+				}
+				if response.StatusCode != http.StatusOK {
+					t.Errorf("tunneled response status = %d, want 200", response.StatusCode)
+				}
+				_ = response.Body.Close()
+				return
+			}
+			if requestErr == nil || !strings.Contains(requestErr.Error(), fields[4]) {
+				if response != nil {
+					_ = response.Body.Close()
+				}
+				t.Fatalf("callback rejection error = %v, want substring %q", requestErr, fields[4])
+			}
+			select {
+			case <-callbackErrorConnectionClosed:
+			case <-time.After(3 * time.Second):
+				t.Fatal("proxy connection stayed open after OnProxyConnectResponse returned an error")
+			}
+		})
+	}
+	for range rows {
+		select {
+		case <-proxyRequests:
+		case <-time.After(3 * time.Second):
+			t.Fatal("proxy did not receive both CONNECT requests")
+		}
+	}
+	if got := callbackCalls.Load(); got != int64(len(rows)) {
+		t.Errorf("OnProxyConnectResponse calls = %d, want %d", got, len(rows))
+	}
+	if got := proxyRequestIndex.Load(); got != int64(len(rows)) {
+		t.Errorf("CONNECT requests = %d, want %d", got, len(rows))
+	}
+	if got := targetRequests.Load(); got != 1 {
+		t.Errorf("TLS target requests = %d, want only the accepted callback request", got)
+	}
+}
+
 func mustURLHost(t *testing.T, rawURL string) string {
 	t.Helper()
 	parsed, err := url.Parse(rawURL)

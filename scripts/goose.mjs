@@ -2770,12 +2770,17 @@ async function runW2HttpClientIntegration() {
     .split('\n')
     .filter((line) => line.length > 0 && !line.startsWith('#'))
     .map((line) => line.split('|'));
+  const proxyConnectResponseRows = readFileSync(path.join(root, 'W2/testdata/net_http_client_proxy_connect_response.tsv'), 'utf8')
+    .split('\n')
+    .filter((line) => line.length > 0 && !line.startsWith('#'))
+    .map((line) => line.split('|'));
   const idnaRequests = [];
   const hostSanitizationRequests = [];
   const gzipRequests = [];
   const proxyRequests = [];
   const tlsProxyRequests = [];
   const proxyConnectRequests = [];
+  const proxyConnectResponseRequests = [];
   const tlsProxyConnectRequests = [];
   const proxyConnectSockets = new Set();
   const gzipLimitRequests = [];
@@ -3388,17 +3393,42 @@ async function runW2HttpClientIntegration() {
     socket.destroy();
   });
   server.on('connect', (request, clientSocket, head) => {
-    const fields = proxyConnectRows[proxyConnectRequests.length];
-    const expectedAuthority = fields ? `${fields[2]}:${tlsPort}` : '';
+    const responseCase = proxyConnectRequests.length >= proxyConnectRows.length;
+    const responseIndex = proxyConnectResponseRequests.length;
+    const fields = responseCase ? proxyConnectResponseRows[responseIndex] : proxyConnectRows[proxyConnectRequests.length];
+    const expectedHost = fields ? (responseCase ? fields[6] : fields[2]) : '';
+    const expectedAuthority = fields ? `${expectedHost}:${tlsPort}` : '';
     if (!fields || request.method !== 'CONNECT' || request.url !== expectedAuthority ||
         request.headers.host !== expectedAuthority || request.headers['proxy-authorization'] !== undefined ||
-        (fields[7] !== 'none' && (request.headers['user-agent'] !== fields[8] || request.headers['x-proxy-mode'] !== fields[9]))) {
+        (!responseCase && fields[7] !== 'none' && (request.headers['user-agent'] !== fields[8] || request.headers['x-proxy-mode'] !== fields[9]))) {
       serverErrors.push(`proxy CONNECT = ${request.method} ${request.url} Host=${request.headers.host}, want CONNECT ${expectedAuthority}`);
       clientSocket.destroy();
       return;
     }
-    proxyConnectRequests.push({ method: request.method, authority: request.url, host: request.headers.host });
-    if (fields[5] === 'proxy-error') {
+    if (responseCase) {
+      proxyConnectResponseRequests.push({ authority: request.url, host: request.headers.host, status: Number(fields[1]), header: fields[2] });
+      if (fields[1] !== '200') {
+        clientSocket.on('error', () => {});
+        proxyConnectSockets.add(clientSocket);
+        let clientClosed = false;
+        const closeTimer = setTimeout(() => {
+          if (!clientClosed) {
+            serverErrors.push('proxy connection stayed open after CONNECT response callback error');
+            clientSocket.destroy();
+          }
+        }, 3000);
+        clientSocket.once('close', () => {
+          clientClosed = true;
+          clearTimeout(closeTimer);
+          proxyConnectSockets.delete(clientSocket);
+        });
+        clientSocket.write(`HTTP/1.1 ${fields[1]} Forbidden\r\nX-Proxy-Response: ${fields[2]}\r\nContent-Length: 0\r\n\r\n`);
+        return;
+      }
+    } else {
+      proxyConnectRequests.push({ method: request.method, authority: request.url, host: request.headers.host });
+    }
+    if (!responseCase && fields[5] === 'proxy-error') {
       clientSocket.end('HTTP/1.1 407 Proxy Authentication Required\r\nContent-Length: 0\r\nConnection: close\r\n\r\n');
       return;
     }
@@ -3413,7 +3443,9 @@ async function runW2HttpClientIntegration() {
     proxyConnectSockets.add(targetSocket);
     targetSocket.once('close', () => proxyConnectSockets.delete(targetSocket));
     targetSocket.once('connect', () => {
-      clientSocket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+      clientSocket.write(responseCase
+        ? `HTTP/1.1 200 Connection Established\r\nX-Proxy-Response: ${fields[2]}\r\n\r\n`
+        : 'HTTP/1.1 200 Connection Established\r\n\r\n');
       if (head.length > 0) targetSocket.write(head);
       clientSocket.pipe(targetSocket);
       targetSocket.pipe(clientSocket);
@@ -3711,17 +3743,28 @@ async function runW2HttpClientIntegration() {
       throw new Error(`HTTP/HTTPS proxy integration rows/requests = ${httpProxyRows.length}/${proxyRequests.length}/${tlsProxyRows.length}/${tlsProxyRequests.length}, want 2/2/1/1`);
     }
     if (proxyConnectRows.length !== 7 || proxyConnectRequests.length !== proxyConnectRows.length ||
-        tlsProxyConnectRequests.length !== 4 ||
+        proxyConnectResponseRows.length !== 2 || proxyConnectResponseRequests.length !== proxyConnectResponseRows.length ||
+        tlsProxyConnectRequests.length !== 5 ||
         tlsProxyConnectRequests[0].method !== 'GET' || tlsProxyConnectRequests[1].method !== 'HEAD' ||
         tlsProxyConnectRequests[2].method !== 'GET' || tlsProxyConnectRequests[3].method !== 'GET' ||
+        tlsProxyConnectRequests[4].method !== 'HEAD' ||
         tlsProxyConnectRequests.some((request) => request.host !== `127.0.0.1:${tlsPort}`)) {
-      throw new Error(`CONNECT integration rows/proxy/target = ${proxyConnectRows.length}/${proxyConnectRequests.length}/${JSON.stringify(tlsProxyConnectRequests)}, want 7/7/four verified target requests`);
+      throw new Error(`CONNECT integration rows/proxy/callback/target = ${proxyConnectRows.length}/${proxyConnectRequests.length}/${proxyConnectResponseRequests.length}/${JSON.stringify(tlsProxyConnectRequests)}, want 7/7/2/five verified target requests`);
     }
     for (let index = 0; index < proxyConnectRows.length; index++) {
       const fields = proxyConnectRows[index];
       const authority = `${fields[2]}:${tlsPort}`;
       if (proxyConnectRequests[index].authority !== authority || proxyConnectRequests[index].host !== authority) {
         throw new Error(`CONNECT ${fields[0]} authority/Host = ${proxyConnectRequests[index].authority}/${proxyConnectRequests[index].host}, want ${authority}`);
+      }
+    }
+    for (let index = 0; index < proxyConnectResponseRows.length; index++) {
+      const fields = proxyConnectResponseRows[index];
+      const authority = `${fields[6]}:${tlsPort}`;
+      const request = proxyConnectResponseRequests[index];
+      if (request.authority !== authority || request.host !== authority ||
+          request.status !== Number(fields[1]) || request.header !== fields[2]) {
+        throw new Error(`CONNECT response callback ${fields[0]} = ${JSON.stringify(request)}, want ${authority} status ${fields[1]} header ${fields[2]}`);
       }
     }
     if (gzipRows.length !== 16 || gzipRequests.length !== gzipRows.length ||

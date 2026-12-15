@@ -113,6 +113,14 @@ enum ClientCallbackKind {
     Cookie,
     Redirect,
     Informational,
+    ProxyConnectResponse,
+}
+
+struct ProxyConnectResponseEvent {
+    ProxyURL:        const u8[:],
+    TargetAuthority: const u8[:],
+    Status:          i64,
+    RawHeaders:      const u8[:],
 }
 
 struct RedirectEvent {
@@ -134,6 +142,7 @@ struct ClientCallbackEvent {
     Kind:              ClientCallbackKind,
     Redirect:          RedirectEvent,
     InformationalCode: i64,
+    ProxyConnect:      ProxyConnectResponseEvent,
     Cookie:            CookieJarEvent,
 }
 
@@ -160,17 +169,40 @@ fn w2_http_client_empty_redirect_event() -> RedirectEvent {
     };
 }
 
+fn w2_http_client_empty_proxy_connect_response_event() -> ProxyConnectResponseEvent {
+    return ProxyConnectResponseEvent { ProxyURL: "", TargetAuthority: "", Status: 0, RawHeaders: "" };
+}
+
+fn w2_http_client_proxy_connect_response_callback_event(
+    proxy_url:        const u8[:],
+    target_authority: const u8[:],
+    status:           i64,
+    raw_headers:      const u8[:],
+) -> ClientCallbackEvent {
+    return ClientCallbackEvent {
+        Kind:              ClientCallbackKind.ProxyConnectResponse,
+        Redirect:          w2_http_client_empty_redirect_event(),
+        InformationalCode: 0,
+        ProxyConnect: ProxyConnectResponseEvent {
+            ProxyURL: proxy_url, TargetAuthority: target_authority, Status: status, RawHeaders: raw_headers,
+        },
+        Cookie: w2_http_client_empty_cookie_event(),
+    };
+}
+
 fn w2_http_client_cookie_callback_event(event: CookieJarEvent) -> ClientCallbackEvent {
     return ClientCallbackEvent {
-        Kind:   ClientCallbackKind.Cookie, Redirect: w2_http_client_empty_redirect_event(), InformationalCode: 0,
-        Cookie: copy(event),
+        Kind:         ClientCallbackKind.Cookie, Redirect: w2_http_client_empty_redirect_event(), InformationalCode: 0,
+        ProxyConnect: w2_http_client_empty_proxy_connect_response_event(),
+        Cookie:       copy(event),
     };
 }
 
 fn w2_http_client_redirect_callback_event(event: RedirectEvent) -> ClientCallbackEvent {
     return ClientCallbackEvent {
-        Kind:   ClientCallbackKind.Redirect, Redirect: event, InformationalCode: 0,
-        Cookie: w2_http_client_empty_cookie_event(),
+        Kind:         ClientCallbackKind.Redirect, Redirect: event, InformationalCode: 0,
+        ProxyConnect: w2_http_client_empty_proxy_connect_response_event(),
+        Cookie:       w2_http_client_empty_cookie_event(),
     };
 }
 
@@ -183,6 +215,7 @@ fn w2_http_client_informational_callback_event(
     return ClientCallbackEvent {
         Kind:              ClientCallbackKind.Informational, Redirect: w2_http_client_empty_redirect_event(),
         InformationalCode: code,
+        ProxyConnect:      w2_http_client_empty_proxy_connect_response_event(),
         Cookie:            CookieJarEvent { URL: raw_headers, IsResponse: false, SetCookieLines: w2_http_client_empty_cookies() },
     };
 }
@@ -718,6 +751,42 @@ fn DoWithHTTPProxyGetConnectHeaders<GetHeaders: fn(
     };
 }
 
+// DoWithHTTPProxyOnConnectResponse exposes the parsed status and raw headers
+// from every HTTPS CONNECT response before the tunnel status is validated.
+// Returning an error closes the proxy connection and aborts the request.
+fn DoWithHTTPProxyOnConnectResponse<OnConnectResponse: fn(ProxyConnectResponseEvent) -> http::Error>(
+    session:         http::Session&,
+    method:          const u8[:],
+    url:             const u8[:],
+    proxy_url:       const u8[:],
+    connect_headers: const W2Http::HeaderField[:],
+    headers:         const W2Http::HeaderField[:],
+    media:           const u8[:],
+    body:            const u8[:],
+) -> http::ClientResponse, http::Error {
+    if proxy_url.len == 0 {
+        return http::ClientResponse { .. }, w2_http_client_policy_error("HTTP proxy URL");
+    }
+    var ignored_trailers = TrailerList { .. };
+    return w2_http_client_do(
+        session, method, url, headers, media, body, false, 0, true, DefaultExpectContinueTimeout, false,
+        ignored_trailers, [], proxy_url, connect_headers,
+    ) { event, cookies =>
+        if event.Kind == ClientCallbackKind.ProxyConnectResponse {
+            let callback_error = OnConnectResponse(event.ProxyConnect);
+            if callback_error.code != 0 {
+                RejectRedirect(
+                    if callback_error.call.len > 0 { callback_error.call } else { "proxy CONNECT response callback" },
+                )
+            } else {
+                FollowRedirect()
+            }
+        } else {
+            FollowRedirect()
+        }
+    };
+}
+
 // DoWithTrailers follows Do's default redirect behavior and returns the final
 // response's chunked trailer fields in owned storage separate from its headers.
 fn DoWithTrailers(
@@ -836,6 +905,12 @@ fn InformationalHeaderValue(raw_headers: const u8[:], name: const u8[:]) -> cons
         line_start = line_end + 2;
     }
     return "", false;
+}
+
+// ProxyConnectResponseHeaderValue finds a case-insensitive field in a
+// ProxyConnectResponseEvent's raw header lines.
+fn ProxyConnectResponseHeaderValue(event: ProxyConnectResponseEvent, name: const u8[:]) -> const u8[:], bool {
+    return InformationalHeaderValue(event.RawHeaders, name);
 }
 
 // DoWithGot1xxResponse invokes the callback for every informational HTTP/1.x
@@ -1545,8 +1620,8 @@ fn w2_http_client_exchange_with_host_ascii<InfoCallback: fn(ClientCallbackEvent,
     var informational_scan = 0;
     let open_error = if proxy_connect {
         w2_http_client_open_proxy_tunnel(
-            session, connection_url, parsed_url, proxy_connect_authority, proxy_connect_headers,
-        )
+            session, proxy_url, connection_url, parsed_url, proxy_connect_authority, proxy_connect_headers,
+        ) { event, cookies => InfoCallback(event, cookies) }
     } else {
         http::open(session, connection_url)
     };
@@ -1656,8 +1731,9 @@ fn w2_http_client_proxy_connect_authority(target: http::Url) -> u8[>..] {
     return authority;
 }
 
-fn w2_http_client_open_proxy_tunnel(
+fn w2_http_client_open_proxy_tunnel<InfoCallback: fn(ClientCallbackEvent, const u8[:][>..]&) -> RedirectDecision>(
     session:   http::Session&,
+    proxy_url: const u8[:],
     proxy:     http::Url,
     target:    http::Url,
     authority: const u8[:],
@@ -1724,7 +1800,32 @@ fn w2_http_client_open_proxy_tunnel(
             http::hangup(session);
             return w2_http_client_policy_error("proxy CONNECT response");
         }
-        if w2_http_response_status_code(response_head) != 200 {
+        let status = w2_http_response_status_code(response_head);
+        let status_end = find(response_head, "\r\n");
+        let response_headers_end = find(response_head, "\r\n\r\n");
+        if status < 0 || status_end < 0 || response_headers_end < 0 {
+            http::hangup(session);
+            return w2_http_client_policy_error("proxy CONNECT response");
+        }
+        let raw_headers: const u8[:] = if response_headers_end <= status_end + 2 { "" }
+        else { response_head[status_end + 2..response_headers_end] };
+        var callback_cookies: const u8[:][>..] = [];
+        let callback_event = w2_http_client_proxy_connect_response_callback_event(
+            proxy_url, authority, status, raw_headers,
+        );
+        let callback_decision = InfoCallback(callback_event, callback_cookies);
+        if callback_decision.Action == RedirectAction.Reject {
+            http::hangup(session);
+            return w2_http_client_policy_error(
+                if callback_decision.Error.len > 0 { callback_decision.Error }
+                else { "proxy CONNECT response callback" },
+            );
+        }
+        if callback_decision.Action != RedirectAction.Follow {
+            http::hangup(session);
+            return w2_http_client_policy_error("invalid proxy CONNECT response callback decision");
+        }
+        if status != 200 {
             http::hangup(session);
             return w2_http_client_policy_error("proxy CONNECT rejected");
         }

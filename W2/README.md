@@ -423,6 +423,10 @@ build those fields from the proxy URL and target authority, matching the
 header-selection portion of `Transport.GetProxyConnectHeader`. W2 has no
 request context for the callback; it runs before dialing and returns the first
 redirect response so target-specific headers are not reused for another host.
+`DoWithHTTPProxyOnConnectResponse` exposes the proxy URL, target authority,
+status, and raw CONNECT response headers before the 200 check. Returning an
+error closes the connection and fails the request; shared cases cover accepted
+200 and callback-rejected 403 responses, matching `TestOnProxyConnectResponse`.
 Shared Go/Goose cases cover HTTP and HTTPS proxies for HTTP targets, a
 `TestTransportProxy`-style CONNECT for GET and HEAD, target trust and hostname
 failures, static and callback-selected CONNECT-only headers, and a proxy's 407

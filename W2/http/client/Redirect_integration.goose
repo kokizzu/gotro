@@ -221,6 +221,48 @@ fn verify_http_proxy_case(
     assert(error.code == 0 && response.status == 200 && response.body == expected_body);
 }
 
+fn verify_http_proxy_connect_response_callback(
+    session:   http::Session&,
+    proxy_url: const u8[:],
+    tls_port:  i64,
+) {
+    let fixture = L::ReadFile("W2/testdata/net_http_client_proxy_connect_response.tsv");
+    assert(fixture.len > 0);
+    let lines = S::Split(fixture, "\n");
+    var cases = 0;
+    for line_index in lines.len {
+        let line = lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 8);
+        let target_url = str("https://", fields[6], ":", tls_port, fields[7]);
+        let response, error = W2HttpClient::DoWithHTTPProxyOnConnectResponse(
+            session, fields[5], target_url, proxy_url, [], [], "", "",
+        ) { event =>
+            let header_value, has_header = W2HttpClient::ProxyConnectResponseHeaderValue(
+                event, "X-Proxy-Response",
+            );
+            let want_status = S::AsI(fields[1]);
+            let event_ok = event.ProxyURL == proxy_url && event.TargetAuthority == str(fields[6], ":", tls_port)
+                && event.Status == want_status && has_header && header_value == fields[2];
+            if !event_ok {
+                http::Error { call: "proxy CONNECT response event mismatch", code: 22 }
+            } else if fields[3] == "error" {
+                http::Error { call: fields[4], code: 22 }
+            } else {
+                http::Error { call: "", code: 0 }
+            }
+        };
+        if fields[3] == "success" {
+            assert(error.code == 0 && response.status == 200);
+        } else {
+            assert(fields[3] == "error" && error.code != 0 && error.call == fields[4] && response.status == 0);
+        }
+        cases++;
+    }
+    assert(cases == 2);
+}
+
 fn verify_http_proxy(
     session:       http::Session&,
     tls_session:   http::Session&,
@@ -305,6 +347,7 @@ fn verify_http_proxy(
         connect_cases++;
     }
     assert(connect_cases == 7);
+    verify_http_proxy_connect_response_callback(tls_session, proxy_url, tls_port);
 
     let untrusted_response, untrusted_error = W2HttpClient::DoWithHTTPProxy(
         session, "GET", "http://origin.test:8081/proxy/secure?q=three", tls_proxy_url, [], "", "",
