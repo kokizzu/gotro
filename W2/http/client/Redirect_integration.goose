@@ -121,11 +121,14 @@ fn verify_response_trailers(session: http::Session&, base_url: const u8[:]) {
         session, "GET", str(base_url, "/trailers"), empty_headers, "", "", trailers,
     );
     assert(error.code == 0 && response.status == 200 && response.body == "trailer-body");
-    assert(W2HttpClient::TrailerCount(trailers) == 2);
+    assert(W2HttpClient::TrailerCount(trailers) == 3);
     assert(W2HttpClient::TrailerFieldName(trailers, 0) == "X-Sum");
     assert(W2HttpClient::TrailerFieldValue(trailers, 0) == "done");
     assert(W2HttpClient::TrailerFieldName(trailers, 1) == "X-Mode");
     assert(W2HttpClient::TrailerFieldValue(trailers, 1) == "full");
+    assert(W2HttpClient::TrailerFieldName(trailers, 2) == "X-Skipped");
+    assert(W2HttpClient::TrailerFieldValueCount(trailers, 2) == 0);
+    assert(W2HttpClient::TrailerFieldValueCount(trailers, 0) == 1);
     let _, has_trailer_in_headers = http::header(response, "X-Sum");
     assert(!has_trailer_in_headers);
     let trailer_header, has_trailer_header = http::header(response, "Trailer");
@@ -135,11 +138,13 @@ fn verify_response_trailers(session: http::Session&, base_url: const u8[:]) {
         session, "GET", str(base_url, "/trailers-redirect"), empty_headers, "", "", trailers,
     );
     assert(redirected_error.code == 0 && redirected_response.status == 200 && redirected_response.body == "trailer-body");
-    assert(W2HttpClient::TrailerCount(trailers) == 2);
+    assert(W2HttpClient::TrailerCount(trailers) == 3);
     assert(W2HttpClient::TrailerFieldName(trailers, 0) == "X-Sum");
     assert(W2HttpClient::TrailerFieldValue(trailers, 0) == "done");
     assert(W2HttpClient::TrailerFieldName(trailers, 1) == "X-Mode");
     assert(W2HttpClient::TrailerFieldValue(trailers, 1) == "full");
+    assert(W2HttpClient::TrailerFieldName(trailers, 2) == "X-Skipped");
+    assert(W2HttpClient::TrailerFieldValueCount(trailers, 2) == 0);
 
     let empty_response, empty_error = W2HttpClient::DoWithTrailers(
         session, "GET", str(base_url, "/no-trailers"), empty_headers, "", "", trailers,

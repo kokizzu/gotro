@@ -1170,7 +1170,8 @@ fn main() {
             assert(!has_transfer_encoding && transfer_encoding.len == 0);
             if fields[0] == "chunked-with-trailer" || fields[0] == "chunked-with-repeated-trailer" ||
                 fields[0] == "chunked-lowercase-trailer" || fields[0] == "interim-then-chunked-trailer" ||
-                fields[0] == "interim-100-103-then-chunked-trailer" || fields[0] == "chunked-empty-trailer" {
+                fields[0] == "interim-100-103-then-chunked-trailer" || fields[0] == "chunked-empty-trailer" ||
+                fields[0] == "chunked-multiple-declared-trailers" || fields[0] == "chunked-empty-value-trailer" {
                 let trailer_declaration, has_trailer_declaration = W2HttpClient::ResponseHeaderValue(response, "Trailer");
                 assert(!has_trailer_declaration && trailer_declaration.len == 0);
             }
@@ -1179,21 +1180,56 @@ fn main() {
                 assert(has_raw_content_length && raw_content_length == "99");
             }
             if fields[13] == "-" {
-                assert(W2HttpClient::TrailerCount(trailer_fields) == 0);
+                if fields[0] == "chunked-empty-trailer" {
+                    assert(W2HttpClient::TrailerCount(trailer_fields) == 1);
+                    assert(W2HttpClient::TrailerFieldName(trailer_fields, 0) == "X-Empty");
+                    assert(W2HttpClient::TrailerFieldValueCount(trailer_fields, 0) == 0);
+                } else {
+                    assert(W2HttpClient::TrailerCount(trailer_fields) == 0);
+                }
             } else {
                 let expected_trailers = S::Split(fields[13], ";");
-                assert(W2HttpClient::TrailerCount(trailer_fields) == expected_trailers.len);
+                var unique_names = 0;
                 for trailer_index in expected_trailers.len {
                     let trailer_parts = S::Split(expected_trailers[trailer_index], "=");
                     assert(trailer_parts.len == 2);
-                    assert(W2HttpClient::TrailerFieldName(trailer_fields, trailer_index) == trailer_parts[0]);
-                    assert(W2HttpClient::TrailerFieldValue(trailer_fields, trailer_index) == trailer_parts[1]);
+                    let value = if trailer_parts[1] == "@empty" { "" } else { trailer_parts[1] };
+                    var field_index = -1;
+                    for candidate in W2HttpClient::TrailerCount(trailer_fields) {
+                        if W2HttpClient::TrailerFieldName(trailer_fields, candidate) == trailer_parts[0] {
+                            field_index = candidate;
+                        }
+                    }
+                    assert(field_index >= 0);
+                    var value_index = 0;
+                    var first_occurrence = true;
+                    for prior_index in trailer_index {
+                        let prior_parts = S::Split(expected_trailers[prior_index], "=");
+                        if prior_parts[0] == trailer_parts[0] {
+                            first_occurrence = false;
+                            value_index++;
+                        }
+                    }
+                    if first_occurrence { unique_names++; }
+                    assert(W2HttpClient::TrailerFieldValueAt(trailer_fields, field_index, value_index) == value);
+                }
+                let declared_extra = if fields[0] == "chunked-multiple-declared-trailers" { 1 } else { 0 };
+                assert(W2HttpClient::TrailerCount(trailer_fields) == unique_names + declared_extra);
+                for field_index in W2HttpClient::TrailerCount(trailer_fields) {
+                    var expected_value_count = 0;
+                    for pair_index in expected_trailers.len {
+                        let pair_parts = S::Split(expected_trailers[pair_index], "=");
+                        if pair_parts[0] == W2HttpClient::TrailerFieldName(trailer_fields, field_index) {
+                            expected_value_count++;
+                        }
+                    }
+                    assert(W2HttpClient::TrailerFieldValueCount(trailer_fields, field_index) == expected_value_count);
                 }
             }
         }
         read_response_cases++;
     }
-    assert(read_response_cases == 40);
+    assert(read_response_cases == 44);
 
     let response_body_boundary_fixture = L::ReadFile("W2/testdata/net_http_response_body_boundary.tsv");
     assert(response_body_boundary_fixture.len > 0);

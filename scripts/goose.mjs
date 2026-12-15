@@ -2881,7 +2881,7 @@ async function runW2HttpClientIntegration() {
       try {
         if (parsed.pathname === '/trailers') {
           if (request.method !== 'GET' || body !== '') throw new Error(`trailer request = ${request.method} ${JSON.stringify(body)}, want GET with empty body`);
-          response.writeHead(200, { 'Content-Type': 'text/plain', Trailer: 'X-Sum, X-Mode' });
+          response.writeHead(200, { 'Content-Type': 'text/plain', Trailer: 'X-Sum, X-Mode, X-Skipped' });
           response.write('trailer-');
           response.addTrailers({ 'X-Sum': 'done', 'X-Mode': 'full' });
           response.end('body');

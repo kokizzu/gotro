@@ -3882,8 +3882,8 @@ func TestW2SharedResponseFramingParity(t *testing.T) {
 
 func TestW2SharedNetHTTPResponseReadParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_read_response.tsv", 15, "|")
-	if len(rows) != 40 {
-		t.Fatalf("shared response-read cases = %d, want 40", len(rows))
+	if len(rows) != 44 {
+		t.Fatalf("shared response-read cases = %d, want 44", len(rows))
 	}
 	for line, fields := range rows {
 		t.Run(fields[0], func(t *testing.T) {
@@ -4007,22 +4007,37 @@ func TestW2SharedNetHTTPResponseReadParity(t *testing.T) {
 			}
 			if fields[13] != "-" {
 				wantPairs := strings.Split(fields[13], ";")
-				wantName := ""
-				var gotValues []string
-				for index, pair := range wantPairs {
+				wantValuesByName := map[string][]string{}
+				for _, pair := range wantPairs {
 					name, value, ok := strings.Cut(pair, "=")
 					if !ok || name == "" {
 						t.Fatalf("invalid trailer fixture value %q", pair)
 					}
-					if index == 0 {
-						wantName = name
-						gotValues = response.Trailer.Values(name)
-					} else if name != wantName {
-						t.Fatalf("mixed trailer names in fixture %q", fields[13])
+					if value == "@empty" {
+						value = ""
 					}
-					if len(gotValues) != len(wantPairs) || gotValues[index] != value {
-						t.Fatalf("Go response trailer %q = %q, want %q", wantName, gotValues, wantPairs)
+					wantValuesByName[name] = append(wantValuesByName[name], value)
+				}
+				for name, wantValues := range wantValuesByName {
+					gotValues := response.Trailer.Values(name)
+					if len(gotValues) != len(wantValues) {
+						t.Fatalf("Go response trailer %q = %q, want %q", name, gotValues, wantValues)
 					}
+					for index, wantValue := range wantValues {
+						if gotValues[index] != wantValue {
+							t.Fatalf("Go response trailer %q = %q, want %q", name, gotValues, wantValues)
+						}
+					}
+				}
+			}
+			if fields[0] == "chunked-empty-trailer" {
+				if values, present := response.Trailer["X-Empty"]; !present || len(values) != 0 {
+					t.Fatalf("Go declared empty trailer = %q, present=%t; want empty value list", values, present)
+				}
+			}
+			if fields[0] == "chunked-multiple-declared-trailers" {
+				if values, present := response.Trailer["X-Empty"]; !present || len(values) != 0 {
+					t.Fatalf("Go skipped declared trailer = %q, present=%t; want empty value list", values, present)
 				}
 			}
 			if head != (fields[1] == "HEAD") {

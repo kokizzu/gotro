@@ -349,7 +349,7 @@ authorization cases, 4 `SetBasicAuth` cases, eight rows covering Go's four
 `Request.Write`/`Request.WriteProxy` cases,
 10 `ParseCookie` cases, 36 `ParseSetCookie` cases, 17 `ParseHTTPVersion`
 cases, 50 `DetectContentType` cases, six `http.Error` cases, four
-`Response.Cookies` header collections, 40 response-read cases, 40
+`Response.Cookies` header collections, 44 response-read cases, 40
 response-read error cases, 12 `Response.Location` cases, 16 `ParseTime` cases,
 43 raw request-parser cases, 18 request-framing cases, two response-body
 boundary cases adapted from Go's `TestReadResponseCloseInMiddle`, and 10
@@ -405,8 +405,9 @@ The request fixtures target the helper APIs exposed by `W2/http`. The optional
 `W2HttpClient::Do` adapter adds a buffered HTTP client over `goose-http` and
 follows Go's default redirect policy; it defaults an empty method to GET and
 rejects invalid HTTP method tokens before dialing. `DoWithCookieJar` adds
-caller-supplied cookie-jar callbacks. `DoWithTrailers` returns an owned list of
-the final response's transmitted chunked trailer fields. Six shared cases adapt Go's
+caller-supplied cookie-jar callbacks. `DoWithTrailers` returns an owned,
+grouped trailer list for the final response, including declared fields without
+values. Six shared cases adapt Go's
 `TestRequestInvalidMethod`: GET and M-SEARCH are sent, while methods with
 spaces, slash, CRLF injection, or non-ASCII bytes are rejected before the peer
 receives a request. A shared 45-row fixture compares redirect
@@ -754,7 +755,7 @@ table, escaped request paths, malformed request paths, relative/dot paths,
 queries, absolute and scheme-relative URLs, Unicode, HTML metacharacters,
 malformed percent escapes, explicit empty Content-Type, and GET/HEAD/POST body
 rules.
-Forty shared response-read cases compare Go `net/http.ReadResponse` with
+Forty-four shared response-read cases compare Go `net/http.ReadResponse` with
 `W2HttpClient::ReadResponse`, the W2/http adapter over goose-http. They cover
 fixed and duplicate lengths, chunk extensions, trailers, connection-close
 bodies, skipped 100/103 interim responses, HEAD, 204/304, reasonless status
@@ -782,16 +783,15 @@ For a closed short fixed-length body, Go returns a response with its declared
 length and partial bytes, then `io.ReadAll` reports `io.ErrUnexpectedEOF`;
 Goose reports `READ_MALFORMED`, and the adapter preserves those available bytes
 in the response value.
-`ReadResponseWithTrailers` returns owned, canonicalized chunked trailer fields
-separately from the initial headers; repeated field lines keep their wire order,
-and names remain valid after the raw response buffer is reused. `DoWithTrailers`
-provides the same output for the final response from the buffered client, while
-discarding trailer fields from followed redirects. The normal `Do` wrapper
-continues to return goose-http's `ClientResponse`, which has no trailer map or
-parsed length field. These APIs expose transmitted trailer field lines; they do
-not report declared trailer names that received no value as Go's
-`Response.Trailer` map does. The fixture does not cover 101 protocol upgrades,
-which are outside this response reader's API.
+`ReadResponseWithTrailers` returns an owned, canonicalized `TrailerList`
+separately from the initial headers. It groups repeated values by field name,
+preserves declared names with no values, and includes received fields even if
+the response did not declare them. `DoWithTrailers` provides the same output
+for the final buffered response while discarding trailer fields from followed
+redirects. The normal `Do` wrapper continues to return goose-http's
+`ClientResponse`, which has no trailer map or parsed length field. The fixture
+does not cover 101 protocol upgrades, which are outside this response reader's
+API.
 Another 40 shared cases port Go's `TestReadResponseErrors`: truncated input,
 invalid status/version syntax, duplicate and empty Content-Length values
 (including 204/304), and leading-space/tab header names. The Go tests check

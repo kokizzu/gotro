@@ -19,17 +19,24 @@ struct ResponseHeaderLimitState {
 // TrailerField stores offsets into TrailerList.Data so it can live in a
 // resizable array without placing a resizable payload in each array element.
 struct TrailerField {
-    NameAt:   i64,
-    NameLen:  i64,
-    ValueAt:  i64,
-    ValueLen: i64,
+    NameAt:  i64,
+    NameLen: i64,
 }
 
-// TrailerList owns parsed response trailer names and values in one byte buffer.
+struct TrailerValue {
+    FieldIndex: i64,
+    ValueAt:    i64,
+    ValueLen:   i64,
+}
+
+// TrailerList owns canonical response trailer names and values in one byte
+// buffer. Repeated values share one field; declared fields can have no values.
 root struct TrailerList {
     Fields:     TrailerField[>..] = [],
+    Values:     TrailerValue[>..] = [],
     Data:       u8[>..]           = [],
     FirstField: i64,
+    FirstValue: i64,
 }
 
 fn TrailerCount(trailers: TrailerList&) -> i64 {
@@ -42,20 +49,47 @@ fn TrailerFieldName(trailers: TrailerList&, index: i64) -> u8[:] {
     return trailers.Data[field.NameAt..field.NameAt + field.NameLen];
 }
 
+fn TrailerFieldValueCount(trailers: TrailerList&, index: i64) -> i64 {
+    if index < 0 || index >= TrailerCount(trailers) { return 0; }
+    let field_index = trailers.FirstField + index;
+    var count = 0;
+    for value_index in trailers.Values.len - trailers.FirstValue {
+        let value = trailers.Values[trailers.FirstValue + value_index];
+        if value.FieldIndex == field_index { count++; }
+    }
+    return count;
+}
+
+fn TrailerFieldValueAt(trailers: TrailerList&, index: i64, value_index: i64) -> u8[:] {
+    if index < 0 || index >= TrailerCount(trailers) || value_index < 0 { return ""; }
+    let field_index = trailers.FirstField + index;
+    var matching_value = 0;
+    for current_index in trailers.Values.len - trailers.FirstValue {
+        let value = trailers.Values[trailers.FirstValue + current_index];
+        if value.FieldIndex != field_index { continue; }
+        if matching_value == value_index { return trailers.Data[value.ValueAt..value.ValueAt + value.ValueLen]; }
+        matching_value++;
+    }
+    return "";
+}
+
+// TrailerFieldValue returns the first transmitted value for a field, or an
+// empty slice when Go's Response.Trailer entry has no value.
 fn TrailerFieldValue(trailers: TrailerList&, index: i64) -> u8[:] {
-    if index < 0 || index >= TrailerCount(trailers) { return ""; }
-    let field = trailers.Fields[trailers.FirstField + index];
-    return trailers.Data[field.ValueAt..field.ValueAt + field.ValueLen];
+    return TrailerFieldValueAt(trailers, index, 0);
 }
 
 fn w2_http_client_clear_trailers(trailers: TrailerList&) {
     trailers.Fields.clear();
+    trailers.Values.clear();
     trailers.Data.clear();
     trailers.FirstField = 0;
+    trailers.FirstValue = 0;
 }
 
 fn w2_http_client_begin_response_trailers(trailers: TrailerList&) {
     trailers.FirstField = trailers.Fields.len;
+    trailers.FirstValue = trailers.Values.len;
 }
 
 // One callback event in DoWithCookieJar. IsResponse=false asks the callback
@@ -224,9 +258,9 @@ fn w2_http_client_parse_response_trailers(
     raw:      const u8[:],
     head:     bool,
     status:   i64,
-    trailers: W2Http::HeaderField[>..]&,
+    trailers: TrailerList&,
 ) -> bool {
-    if head || status == 101 || status == 204 || status == 304 || (status >= 100 && status < 200) {
+    if status == 101 || (status >= 100 && status < 200) {
         return true;
     }
 
@@ -271,6 +305,32 @@ fn w2_http_client_parse_response_trailers(
     }
     if !chunked { return true; }
 
+    line_start = message_start + status_line_end + 2;
+    while line_start < message_header_end {
+        let relative_end = find(raw[line_start..message_header_end], "\r\n");
+        let line_end = if relative_end < 0 { message_header_end } else { line_start + relative_end };
+        let line = raw[line_start..line_end];
+        let colon = find(line, ":");
+        if colon > 0 && w2_http_client_header_name_equal(line[..colon], "Trailer") {
+            let declared = line[colon + 1..];
+            var token_start = 0;
+            while token_start < declared.len {
+                let comma = find(declared[token_start..], ",");
+                let token_end = if comma < 0 { declared.len } else { token_start + comma };
+                let name = w2_http_client_trim_ows(declared[token_start..token_end]);
+                if name.len > 0 {
+                    if w2_http_client_forbidden_trailer_name(name) { return false; }
+                    w2_http_client_ensure_trailer_field(trailers, name);
+                }
+                if comma < 0 { break; }
+                token_start = token_end + 1;
+            }
+        }
+        if relative_end < 0 { break; }
+        line_start = line_end + 2;
+    }
+    if head || status == 204 || status == 304 { return true; }
+
     var position = message_header_end + 4;
     loop {
         if position >= raw.len { return false; }
@@ -293,11 +353,9 @@ fn w2_http_client_parse_response_trailers(
                 let trailer_line = raw[position..trailer_line_end];
                 let colon = find(trailer_line, ":");
                 if colon <= 0 { return false; }
-                trailers.push(W2Http::HeaderField {
-                    Name:     trailer_line[..colon],
-                    Value:    w2_http_client_trim_ows(trailer_line[colon + 1..]),
-                    HasValue: true,
-                });
+                w2_http_client_append_trailer_value(
+                    trailers, trailer_line[..colon], w2_http_client_trim_ows(trailer_line[colon + 1..]),
+                );
                 position = trailer_line_end + 2;
             }
         }
@@ -314,22 +372,37 @@ fn w2_http_client_copy_response_trailers(
     status:   i64,
     trailers: TrailerList&,
 ) -> bool {
-    var borrowed: W2Http::HeaderField[>..] = [];
-    if !w2_http_client_parse_response_trailers(raw, head, status, borrowed) { return false; }
-    for field in borrowed {
-        let name = w2_http_client_canonical_header_name(field.Name);
-        let name_at = trailers.Data.len;
-        trailers.Data.append(name);
-        let value_at = trailers.Data.len;
-        trailers.Data.append(field.Value);
-        trailers.Fields.push(TrailerField {
-            NameAt:   name_at,
-            NameLen:  field.Name.len,
-            ValueAt:  value_at,
-            ValueLen: field.Value.len,
-        });
+    if !w2_http_client_parse_response_trailers(raw, head, status, trailers) {
+        w2_http_client_begin_response_trailers(trailers);
+        return false;
     }
     return true;
+}
+
+fn w2_http_client_ensure_trailer_field(trailers: TrailerList&, name: const u8[:]) -> i64 {
+    let canonical = w2_http_client_canonical_header_name(name);
+    for index in TrailerCount(trailers) {
+        let field = trailers.Fields[trailers.FirstField + index];
+        let existing = trailers.Data[field.NameAt..field.NameAt + field.NameLen];
+        if w2_http_client_ascii_equal_fold(existing, canonical) { return trailers.FirstField + index; }
+    }
+    let name_at = trailers.Data.len;
+    trailers.Data.append(canonical);
+    trailers.Fields.push(TrailerField { NameAt: name_at, NameLen: canonical.len });
+    return trailers.Fields.len - 1;
+}
+
+fn w2_http_client_append_trailer_value(trailers: TrailerList&, name: const u8[:], value: const u8[:]) {
+    let field_index = w2_http_client_ensure_trailer_field(trailers, name);
+    let value_at = trailers.Data.len;
+    trailers.Data.append(value);
+    trailers.Values.push(TrailerValue { FieldIndex: field_index, ValueAt: value_at, ValueLen: value.len });
+}
+
+fn w2_http_client_forbidden_trailer_name(name: const u8[:]) -> bool {
+    return w2_http_client_ascii_equal_fold(name, "Transfer-Encoding") ||
+        w2_http_client_ascii_equal_fold(name, "Trailer") ||
+        w2_http_client_ascii_equal_fold(name, "Content-Length");
 }
 
 fn w2_http_client_canonical_header_name(name: const u8[:]) -> u8[>..] {
