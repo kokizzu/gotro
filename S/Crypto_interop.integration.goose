@@ -17,7 +17,9 @@ fn main() {
     var gcm_message: u8[>..] = [];
     S::MsgpAppendString(gcm_message, "Goose AES-GCM interop 世界");
     let gcm_key = "0123456789abcdef0123456789abcdef";
-    let gcm_encrypted, gcm_encrypt_ok = SCrypto::EncryptAESGCMMsgpack(gcm_message, gcm_key);
+    let gcm_value, gcm_value_ok = X::AnyFromMsgp(gcm_message);
+    assert(gcm_value_ok);
+    let gcm_encrypted, gcm_encrypt_ok = SCrypto::EncryptAESGCMAny(gcm_value, gcm_key);
     assert(gcm_encrypt_ok);
     print("GOTRO_AES_GCM_CIPHERTEXT=", gcm_encrypted);
 

@@ -525,12 +525,14 @@ when starting from an explicit dynamic value. Decoding into a custom Goose
 record still requires a caller-specific mapper. The legacy AES-CTR format has
 no authentication tag.
 
-`SCrypto::EncryptAESGCMMsgpack`, `SCrypto::DecryptAESGCMMsgpack`, and
-`SCrypto::DecryptAESGCMAny` use the same versioned authenticated AES-256-GCM
-envelope as Go's `EncryptAESGCM` and `DecryptAESGCM`. They require exactly 32
-key bytes, use an OS-random 12-byte nonce, authenticate the `gcm1:` prefix,
-and reject malformed MessagePack or unauthenticated ciphertext. Goose takes
-and returns encoded MessagePack bytes rather than Go's implicit `any` values.
+`SCrypto::EncryptAESGCMMsgpack`, `SCrypto::EncryptAESGCMAny`,
+`SCrypto::DecryptAESGCMMsgpack`, and `SCrypto::DecryptAESGCMAny` use the same
+versioned authenticated AES-256-GCM envelope as Go's `EncryptAESGCM` and
+`DecryptAESGCM`. They require exactly 32 key bytes, use an OS-random 12-byte
+nonce, authenticate the `gcm1:` prefix, and reject malformed MessagePack or
+unauthenticated ciphertext. The `Any` helpers use Goose's explicitly owned
+`X::Any` values; the MessagePack helpers take and return encoded bytes rather
+than Go's implicit `any` values.
 
 The program root declares the AES modules alongside its existing Gotro imports:
 

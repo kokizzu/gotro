@@ -93,10 +93,10 @@ securely generated 32-byte key; these functions intentionally reject short,
 long, or empty keys and do not treat passwords as encryption keys. The old
 AES-CTR helpers remain available to read existing data, but should not be used
 to encrypt new secrets. Goose exposes `EncryptAESGCMMsgpack`,
-`DecryptAESGCMMsgpack`, and `DecryptAESGCMAny` for the same authenticated
-envelope, using a 32-byte key and an OS-generated 12-byte nonce. The Goose
-encryptor accepts one already-encoded MessagePack value; the `Any` helper
-decodes authenticated payloads into the owned dynamic value type.
+`EncryptAESGCMAny`, `DecryptAESGCMMsgpack`, and `DecryptAESGCMAny` for the same
+authenticated envelope, using a 32-byte key and an OS-generated 12-byte nonce.
+The MessagePack helper accepts one already-encoded value; the `Any` helpers
+encode/decode the owned dynamic value type.
 
 `HashPassword` matches Go's SHA-256 plus standard base64 output.
 `EncryptPassword` uses the same bcrypt default cost as Go. `CheckPassword`

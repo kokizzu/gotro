@@ -157,6 +157,13 @@ fn EncryptAESGCMMsgpack(message: const u8[:], key: const u8[:]) -> u8[>..], bool
     return encoded, true;
 }
 
+// EncryptAESGCMAny serializes an owned X::Any value and encrypts it with the
+// authenticated Go-compatible AES-256-GCM envelope.
+fn EncryptAESGCMAny(value: X::Any&, key: const u8[:]) -> u8[>..], bool {
+    if !X::AnyIsValid(value) { return [], false; }
+    return EncryptAESGCMMsgpack(X::AnyMessagePack(value), key);
+}
+
 // DecryptAESGCMMsgpack authenticates and decodes one Go-compatible gcm1
 // envelope. It rejects wrong keys, malformed base62, bad tags, and invalid
 // or trailing MessagePack bytes without exposing unauthenticated plaintext.

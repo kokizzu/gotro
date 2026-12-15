@@ -35,6 +35,15 @@ fn main() {
     }
     assert(gcm_vectors == 1);
 
+    let scalar_any = X::AnyString("AES-GCM dynamic scalar 世界");
+    let scalar_any_encrypted, scalar_any_encrypt_ok = SCrypto::EncryptAESGCMAny(scalar_any, "0123456789abcdef0123456789abcdef");
+    let scalar_any_decrypted, scalar_any_decrypt_ok = SCrypto::DecryptAESGCMAny(scalar_any_encrypted, "0123456789abcdef0123456789abcdef");
+    assert(scalar_any_encrypt_ok && scalar_any_decrypt_ok);
+    assert(X::AnyMessagePack(scalar_any_decrypted) == X::AnyMessagePack(scalar_any));
+    let invalid_any = X::AnyInvalid();
+    let invalid_any_encrypted, invalid_any_encrypt_ok = SCrypto::EncryptAESGCMAny(invalid_any, "0123456789abcdef0123456789abcdef");
+    assert(!invalid_any_encrypt_ok && invalid_any_encrypted.len == 0);
+
     var gcm_message: u8[>..] = [];
     S::MsgpAppendString(gcm_message, "Goose AES-GCM interop 世界");
     let gcm_key = "0123456789abcdef0123456789abcdef";
@@ -99,6 +108,12 @@ fn main() {
     let nested_any, nested_any_ok = SCrypto::DecryptAESAny(nested_encrypted, "");
     let nested_len, nested_map_ok = X::AnyMapLen(nested_any);
     assert(nested_any_ok && nested_map_ok && nested_len == 3);
+    let nested_gcm_value, nested_gcm_value_ok = X::AnyFromMsgp(nested);
+    assert(nested_gcm_value_ok);
+    let nested_gcm_encrypted, nested_gcm_encrypt_ok = SCrypto::EncryptAESGCMAny(nested_gcm_value, gcm_key);
+    let nested_gcm_decrypted, nested_gcm_decrypt_ok = SCrypto::DecryptAESGCMAny(nested_gcm_encrypted, gcm_key);
+    assert(nested_gcm_encrypt_ok && nested_gcm_decrypt_ok);
+    assert(X::AnyMessagePack(nested_gcm_decrypted) == X::AnyMessagePack(nested_gcm_value));
     assert(X::AnyMapGetUIntValue(nested_any, "count") == 18446744073709551615);
     assert(X::AnyMapGetBoolValue(nested_any, "ok"));
     let nested_items, nested_items_ok = X::AnyMapGetString(nested_any, "items");
