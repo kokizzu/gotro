@@ -3489,7 +3489,8 @@ async function runW2HttpClientIntegration() {
       ? proxyAuthConnectCase ? `127.0.0.1:${tlsPort}`
         : headerLimitCase || timeoutCase ? fields[4] : `${responseCase ? fields[6] : fields[2]}:${tlsPort}`
       : '';
-    const expectedProxyAuthorization = proxyAuthConnectCase ? fields[5] : undefined;
+    const expectedProxyAuthorization = proxyAuthConnectCase ? fields[5]
+      : fields && fields[12] !== '@none' ? fields[12] : undefined;
     if (!fields || request.method !== 'CONNECT' || request.url !== expectedAuthority ||
         request.headers.host !== expectedAuthority || request.headers['proxy-authorization'] !== expectedProxyAuthorization ||
         (!responseCase && !headerLimitCase && !timeoutCase && !proxyAuthConnectCase && fields[7] !== 'none' &&

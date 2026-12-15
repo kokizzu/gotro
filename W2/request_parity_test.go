@@ -19,6 +19,7 @@ import (
 	"net/textproto"
 	"net/url"
 	"os"
+	"reflect"
 	"slices"
 	"sort"
 	"strconv"
@@ -3831,7 +3832,7 @@ func TestW2SharedNetHTTPClientURLUserinfoAuthorizationParity(t *testing.T) {
 }
 
 func TestW2SharedNetHTTPClientHTTPProxyConnectParity(t *testing.T) {
-	rows := readDelimitedParityRows(t, "net_http_client_proxy_connect.tsv", 12, "|")
+	rows := readDelimitedParityRows(t, "net_http_client_proxy_connect.tsv", 13, "|")
 	if len(rows) != 7 {
 		t.Fatalf("shared HTTP proxy CONNECT cases = %d, want 7", len(rows))
 	}
@@ -3877,6 +3878,13 @@ func TestW2SharedNetHTTPClientHTTPProxyConnectParity(t *testing.T) {
 			t.Errorf("CONNECT headers = User-Agent %q X-Proxy-Mode %q, want %q / %q",
 				r.Header.Get("User-Agent"), r.Header.Get("X-Proxy-Mode"), rows[index][8], rows[index][9])
 		}
+		wantProxyAuthorization := rows[index][12]
+		if wantProxyAuthorization == "@none" {
+			wantProxyAuthorization = ""
+		}
+		if r.Header.Get("Proxy-Authorization") != wantProxyAuthorization {
+			t.Errorf("CONNECT Proxy-Authorization = %q, want %q", r.Header.Get("Proxy-Authorization"), wantProxyAuthorization)
+		}
 		proxyRequests <- r.RequestURI
 		if rows[index][5] == "proxy-error" {
 			w.WriteHeader(http.StatusProxyAuthRequired)
@@ -3918,11 +3926,15 @@ func TestW2SharedNetHTTPClientHTTPProxyConnectParity(t *testing.T) {
 	for _, fields := range rows {
 		fields := fields
 		t.Run(fields[0], func(t *testing.T) {
+			requestProxyURL := *proxyURL
+			if fields[12] != "@none" {
+				requestProxyURL.User = url.UserPassword("aladdin", "opensesame")
+			}
 			requestURL := *targetURL
 			requestURL.Host = net.JoinHostPort(fields[2], targetURL.Port())
 			requestURL.Path = fields[3]
 			transport := targetTransport.Clone()
-			transport.Proxy = http.ProxyURL(proxyURL)
+			transport.Proxy = http.ProxyURL(&requestProxyURL)
 			switch fields[7] {
 			case "static":
 				transport.ProxyConnectHeader = http.Header{
@@ -3949,6 +3961,7 @@ func TestW2SharedNetHTTPClientHTTPProxyConnectParity(t *testing.T) {
 			default:
 				t.Fatalf("unknown CONNECT header mode %q", fields[7])
 			}
+			originalConnectHeader := transport.ProxyConnectHeader.Clone()
 			if fields[4] == "system" {
 				transport.TLSClientConfig = targetTransport.TLSClientConfig.Clone()
 				transport.TLSClientConfig.RootCAs = nil
@@ -3971,6 +3984,9 @@ func TestW2SharedNetHTTPClientHTTPProxyConnectParity(t *testing.T) {
 						_ = response.Body.Close()
 					}
 					t.Fatal("CONNECT proxy rejection unexpectedly succeeded")
+				}
+				if fields[12] != "@none" && !reflect.DeepEqual(transport.ProxyConnectHeader, originalConnectHeader) {
+					t.Errorf("failed CONNECT mutated ProxyConnectHeader: got %v, want %v", transport.ProxyConnectHeader, originalConnectHeader)
 				}
 				return
 			}

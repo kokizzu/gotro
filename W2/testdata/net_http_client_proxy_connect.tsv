@@ -1,8 +1,8 @@
-#case|method|target host|target path|trust mode|expected result|expected response body|connect mode|expected user-agent|expected x-proxy-mode|static user-agent|static x-proxy-mode
-trusted-ip|GET|127.0.0.1|/proxy-connect/tls|test-ca|success|tls-proxy-connect-ok|none|-|-|-|-
-untrusted-ip|GET|127.0.0.1|/proxy-connect/tls|system|tls-error|-|none|-|-|-|-
-trusted-wrong-host|GET|wrong-host.invalid|/proxy-connect/tls|test-ca|tls-error|-|none|-|-|-|-
-proxy-auth-required|GET|127.0.0.1|/proxy-connect/tls|test-ca|proxy-error|-|none|-|-|-|-
-transport-proxy-head|HEAD|127.0.0.1|/|test-ca|success|-|static|fixture|shared|fixture|shared
-transport-proxy-get-connect-header|GET|127.0.0.1|/proxy-connect/tls|test-ca|success|tls-proxy-connect-ok|dynamic|foo2|bar2|foo|bar
-dynamic-connect-header-stops-at-redirect|GET|127.0.0.1|/proxy-connect/redirect|test-ca|redirect-stop|redirect-connect-body|dynamic|foo2|bar2|foo|bar
+#case|method|target host|target path|trust mode|expected result|expected response body|connect mode|expected user-agent|expected x-proxy-mode|static user-agent|static x-proxy-mode|expected proxy authorization
+trusted-ip|GET|127.0.0.1|/proxy-connect/tls|test-ca|success|tls-proxy-connect-ok|none|-|-|-|-|@none
+untrusted-ip|GET|127.0.0.1|/proxy-connect/tls|system|tls-error|-|none|-|-|-|-|@none
+trusted-wrong-host|GET|wrong-host.invalid|/proxy-connect/tls|test-ca|tls-error|-|none|-|-|-|-|@none
+proxy-auth-required|GET|127.0.0.1|/proxy-connect/tls|test-ca|proxy-error|-|static|fixture|shared|-|-|Basic YWxhZGRpbjpvcGVuc2VzYW1l
+transport-proxy-head|HEAD|127.0.0.1|/|test-ca|success|-|static|fixture|shared|fixture|shared|@none
+transport-proxy-get-connect-header|GET|127.0.0.1|/proxy-connect/tls|test-ca|success|tls-proxy-connect-ok|dynamic|foo2|bar2|foo|bar|@none
+dynamic-connect-header-stops-at-redirect|GET|127.0.0.1|/proxy-connect/redirect|test-ca|redirect-stop|redirect-connect-body|dynamic|foo2|bar2|foo|bar|@none
