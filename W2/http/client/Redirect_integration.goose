@@ -376,6 +376,11 @@ fn verify_empty_method(session: http::Session&, base_url: const u8[:]) {
     assert(error.code == 0 && response.status == 200 && response.body == "GET");
 }
 
+fn verify_alpha_port(session: http::Session&, base_url: const u8[:]) {
+    let response, error = W2HttpClient::Do(session, "GET", str(base_url, "bad-port"), [], "", "");
+    assert(error.code != 0 && error.call == "url" && response.status == 0);
+}
+
 fn verify_informational_responses(port: i64) {
     let fixture = L::ReadFile("W2/testdata/net_http_client_informational.tsv");
     assert(fixture.len > 0);
@@ -551,6 +556,7 @@ fn main() {
     verify_invalid_headers(session, base_url);
     verify_empty_response_reuse(session, base_url);
     verify_empty_method(session, base_url);
+    verify_alpha_port(session, base_url);
 
     var informational_port_text: u8[>..] = [];
     assert(env("GOTRO_W2_HTTP_CLIENT_INFORMATIONAL_PORT", informational_port_text));

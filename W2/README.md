@@ -439,8 +439,9 @@ and unknown `123` responses are skipped before the final response, while `101`
 is returned as terminal. Goose does not expose Go's `Got1xxResponse` trace
 callback or a duplex protocol-switch body, so the `101` session is closed after
 its status and headers are read. The `TestTransportEmptyMethod` case also
-confirms that an empty method is sent as `GET`. A policy check covers Referer
-behavior across an HTTPS-to-HTTP-to-HTTPS chain.
+confirms that an empty method is sent as `GET`; a malformed alphabetic port is
+rejected before opening a socket. A policy check covers Referer behavior
+across an HTTPS-to-HTTP-to-HTTPS chain.
 
 Four shared TLS scenarios cover a CA-trusted IP certificate, rejection by
 system roots of an untrusted certificate, rejection of a trusted certificate

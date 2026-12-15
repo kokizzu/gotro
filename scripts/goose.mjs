@@ -3324,6 +3324,7 @@ async function runW2HttpClientIntegration() {
     if (emptyMethodRows.length !== 1 || emptyMethodRows[0].method !== 'GET' || emptyMethodRows[0].body !== '') {
       throw new Error(`empty-method request mismatch: ${JSON.stringify(emptyMethodRows)}`);
     }
+    if (byPath('/bad-port').length !== 0) throw new Error('nonnumeric port reached the local HTTP peer');
     if (tlsRows.length !== 4 || tlsRequests.length !== 1 || tlsRequests[0].method !== 'GET' ||
         tlsRequests[0].pathname !== '/tls' || tlsRequests[0].body !== '') {
       throw new Error(`TLS integration cases/requests mismatch: ${JSON.stringify({ cases: tlsRows.length, requests: tlsRequests })}`);

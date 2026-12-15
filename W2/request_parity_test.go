@@ -19,6 +19,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -2303,6 +2304,36 @@ func TestW2SharedNetHTTPClientEmptyMethodParity(t *testing.T) {
 	body, err := io.ReadAll(response.Body)
 	if err != nil || response.StatusCode != http.StatusOK || string(body) != http.MethodGet {
 		t.Fatalf("response = %d %q, %v; want 200 GET", response.StatusCode, body, err)
+	}
+}
+
+func TestW2SharedNetHTTPClientAlphaPortParity(t *testing.T) {
+	var requestCount atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		requestCount.Add(1)
+		_, _ = io.WriteString(w, "unexpected request")
+	}))
+	defer server.Close()
+
+	var dialCount atomic.Int32
+	transport := &http.Transport{
+		DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
+			dialCount.Add(1)
+			return (&net.Dialer{}).DialContext(ctx, network, address)
+		},
+	}
+	defer transport.CloseIdleConnections()
+	client := &http.Client{Transport: transport}
+	invalidURL := server.URL + "abc/bad-port"
+	response, err := client.Get(invalidURL)
+	if response != nil {
+		_ = response.Body.Close()
+	}
+	if err == nil || !strings.Contains(err.Error(), "invalid port") {
+		t.Fatalf("GET %q error = %v; want invalid port", invalidURL, err)
+	}
+	if dialCount.Load() != 0 || requestCount.Load() != 0 {
+		t.Fatalf("invalid port reached dial/server: %d dials, %d requests", dialCount.Load(), requestCount.Load())
 	}
 }
 
