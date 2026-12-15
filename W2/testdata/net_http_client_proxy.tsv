@@ -1,0 +1,3 @@
+#case|method|absolute target URL|body (- means empty)|Proxy-Authorization|expected response body
+http-get|GET|http://origin.test:8081/proxy/get?q=one|-|@none|proxy-http-ok
+http-post-auth|POST|http://origin.test:8081/proxy/post?q=two|payload|Basic dXNlcjpwYXNz|proxy-http-ok

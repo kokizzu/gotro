@@ -411,7 +411,13 @@ values. `DoWithRequestTrailers` sends a buffered request body with chunked
 framing and sorted trailer declarations; repeated values and declared keys
 without values are supported. It rejects invalid trailer names and control
 bytes before opening a connection. Six shared Go/Goose cases cover those
-behaviors through a local HTTP peer. Six shared cases adapt Go's
+behaviors through a local HTTP peer. `DoWithHTTPProxy` sends HTTP URLs through
+an `http://` proxy using absolute-form request targets; callers provide
+`Proxy-Authorization` as a request header. Two shared Go/Goose cases check the
+proxy-visible method, target URL, Host, body, authorization header, and response.
+HTTPS targets are rejected because this client does not implement CONNECT
+tunneling. It also does not select proxies from environment variables, accept
+credentials in proxy URLs, or implement SOCKS. Six shared cases adapt Go's
 `TestRequestInvalidMethod`: GET and M-SEARCH are sent, while methods with
 spaces, slash, CRLF injection, or non-ASCII bytes are rejected before the peer
 receives a request. A shared 45-row fixture compares redirect
@@ -508,8 +514,9 @@ replayed for 307/308; it cannot represent Go's non-replayable reader without
 `GetBody`. The caller owns the `Session`, including its per-connect/send/read
 wait limit; it is not equivalent to Go's end-to-end `Client.Timeout`, despite
 the shared timeout-phase checks. CookieJar storage/policy, request-context
-cancellation, proxy configuration, body streaming/close behavior, transport
-retries and multi-connection pooling remain outside this client surface.
+cancellation, automatic proxy selection, HTTPS CONNECT, SOCKS, body
+streaming/close behavior, transport retries and multi-connection pooling remain
+outside this client surface.
 `W2HttpClient` automatically requests gzip when the caller has no nonempty
 `Accept-Encoding`, the method is not HEAD, and Range is absent. It transparently
 decodes only a gzip response it requested itself, then removes

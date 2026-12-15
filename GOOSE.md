@@ -90,9 +90,13 @@ hundred empty-body responses confirm HTTP/1 connection reuse.
 callback order; callers supply cookie storage and URL/expiry policy. Shared
 redirect checks cover explicit-cookie replacement/deletion, host-scoped jar
 callbacks across two hosts, and CookieJar URL matching with a custom
-`Request.Host`. Custom
-`CheckRedirect`, request-context cancellation, end-to-end `Client.Timeout`
-semantics, proxy settings, non-replayable streaming bodies,
+`Request.Host`. `DoWithHTTPProxy` supports HTTP target URLs through an explicit
+`http://` proxy with absolute-form request targets and caller-supplied
+`Proxy-Authorization`; two shared cases compare the proxy-visible request with
+Go `net/http`. HTTPS targets need CONNECT tunneling and are rejected. Automatic
+environment proxy selection, proxy URL credentials, and SOCKS remain
+unsupported. Custom `CheckRedirect`, request-context cancellation, end-to-end
+`Client.Timeout` semantics, non-replayable streaming bodies,
 transport retry/pooling, and full server-lifecycle tests remain outside this
 surface; see `W2/README.md` for the exact case breakdown and limits. Four shared
 TLS fixtures cover trusted and untrusted certificates, hostname mismatch, and

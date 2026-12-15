@@ -202,6 +202,41 @@ fn verify_request_trailers(session: http::Session&, base_url: const u8[:]) {
     assert(cases == 6);
 }
 
+fn verify_http_proxy(session: http::Session&, proxy_url: const u8[:]) {
+    let fixture = L::ReadFile("W2/testdata/net_http_client_proxy.tsv");
+    assert(fixture.len > 0);
+    let lines = S::Split(fixture, "\n");
+    var cases = 0;
+    for line_index in lines.len {
+        let line = lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 6);
+        var headers: W2Http::HeaderField[>..] = [];
+        if fields[4] != "@none" {
+            headers.push(W2Http::HeaderField { Name: "Proxy-Authorization", Value: fields[4], HasValue: true });
+        }
+        let body:  const u8[:] = if fields[3] == "-" { "" } else { fields[3] };
+        let media: const u8[:] = if body.len > 0 { "text/plain" } else { "" };
+        let response, error = W2HttpClient::DoWithHTTPProxy(
+            session, fields[1], fields[2], proxy_url, headers, media, body,
+        );
+        assert(error.code == 0 && response.status == 200 && response.body == fields[5]);
+        cases++;
+    }
+    assert(cases == 2);
+
+    let https_response, https_error = W2HttpClient::DoWithHTTPProxy(
+        session, "GET", "https://origin.test:8443/proxy/tunnel", proxy_url, [], "", "",
+    );
+    assert(https_error.code != 0 && https_error.call == "proxy CONNECT unsupported" && https_response.status == 0);
+
+    let direct_response, direct_error = W2HttpClient::DoWithHTTPProxy(
+        session, "GET", "http://origin.test:8081/proxy/direct", "", [], "", "",
+    );
+    assert(direct_error.code != 0 && direct_error.call == "HTTP proxy URL" && direct_response.status == 0);
+}
+
 fn verify_cookie_jar(session: http::Session&, base_url: const u8[:]) {
     var headers: W2Http::HeaderField[>..] = [];
     headers.push(W2Http::HeaderField { Name: "Cookie", Value: "explicit=one", HasValue: true });
@@ -897,6 +932,7 @@ fn main() {
     headers.push(W2Http::HeaderField { Name: "Content-Type", Value: "text/plain", HasValue: true });
     var session = http::session(2000);
     session.via = "127.0.0.1";
+    verify_http_proxy(session, base_url);
     verify_gzip_cases(session, base_url);
     verify_gzip_output_limit(base_url);
     verify_response_trailers(session, base_url);

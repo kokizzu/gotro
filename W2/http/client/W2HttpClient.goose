@@ -628,6 +628,28 @@ fn Do(
     ) { event, cookies => FollowRedirect() };
 }
 
+// DoWithHTTPProxy sends HTTP target URLs through an HTTP proxy using absolute-
+// form request targets. Proxy-Authorization can be supplied in headers. HTTPS
+// target URLs, which require CONNECT tunneling, are rejected before dialing.
+fn DoWithHTTPProxy(
+    session:   http::Session&,
+    method:    const u8[:],
+    url:       const u8[:],
+    proxy_url: const u8[:],
+    headers:   const W2Http::HeaderField[:],
+    media:     const u8[:],
+    body:      const u8[:],
+) -> http::ClientResponse, http::Error {
+    if proxy_url.len == 0 {
+        return http::ClientResponse { .. }, w2_http_client_policy_error("HTTP proxy URL");
+    }
+    var ignored_trailers = TrailerList { .. };
+    return w2_http_client_do(
+        session, method, url, headers, media, body, false, 0, false, DefaultExpectContinueTimeout, false,
+        ignored_trailers, [], proxy_url,
+    ) { event, cookies => FollowRedirect() };
+}
+
 // DoWithTrailers follows Do's default redirect behavior and returns the final
 // response's chunked trailer fields in owned storage separate from its headers.
 fn DoWithTrailers(
@@ -824,6 +846,7 @@ fn w2_http_client_do<Callback: fn(ClientCallbackEvent, const u8[:][>..]&) -> Red
     deliver_1xx:               bool,
     trailers:                  TrailerList&,
     request_trailers:          const W2Http::HeaderField[:],
+    proxy_url:                 const u8[:] = "",
 ) -> http::ClientResponse, http::Error {
     var current_url:    u8[>..]     = str(url);
     var current_method: const u8[:] = if method.len == 0 { "GET" } else { method };
@@ -878,6 +901,7 @@ fn w2_http_client_do<Callback: fn(ClientCallbackEvent, const u8[:][>..]&) -> Red
             deliver_1xx,
             trailers,
             request_trailers,
+            proxy_url,
         ) { event, cookies => Callback(event, cookies) };
         if request_error.code != 0 { return response, request_error; }
 
@@ -1000,6 +1024,7 @@ fn w2_http_client_send<InfoCallback: fn(ClientCallbackEvent, const u8[:][>..]&) 
     deliver_1xx:                  bool,
     trailers:                     TrailerList&,
     request_trailers:             const W2Http::HeaderField[:],
+    proxy_url:                    const u8[:] = "",
 ) -> http::ClientResponse, http::Error {
     let cookie_header, has_cookie_header = w2_http_client_cookie_header(
         headers, jar_cookies, explicit_cookie_override, has_explicit_cookie_override, strip_sensitive_headers,
@@ -1017,7 +1042,7 @@ fn w2_http_client_send<InfoCallback: fn(ClientCallbackEvent, const u8[:][>..]&) 
     }
     return w2_http_client_exchange_with_host(
         session, method, url, host_override, send_host_override && host_override.len > 0, request, headers,
-        max_response_header_bytes, expect_continue_timeout, deliver_1xx, trailers, active_request_trailers,
+        max_response_header_bytes, expect_continue_timeout, deliver_1xx, trailers, active_request_trailers, proxy_url,
     ) { event, cookies => InfoCallback(event, cookies) };
 }
 
@@ -1331,6 +1356,7 @@ fn w2_http_client_exchange_with_host<InfoCallback: fn(ClientCallbackEvent, const
     deliver_1xx:               bool,
     trailers:                  TrailerList&,
     request_trailers:          const W2Http::HeaderField[:],
+    proxy_url:                 const u8[:] = "",
 ) -> http::ClientResponse, http::Error {
     var response = http::ClientResponse { .. };
     let parsed_url, url_ok = http::parse_url(url);
@@ -1338,7 +1364,7 @@ fn w2_http_client_exchange_with_host<InfoCallback: fn(ClientCallbackEvent, const
     if !w2_http_client_host_has_non_ascii(parsed_url.host) {
         let ascii_response, ascii_error = w2_http_client_exchange_with_host_ascii(
             session, method, url, host, use_host_override, request, headers,
-            max_response_header_bytes, expect_continue_timeout, deliver_1xx, trailers, request_trailers,
+            max_response_header_bytes, expect_continue_timeout, deliver_1xx, trailers, request_trailers, proxy_url,
         ) { event, cookie_lines => InfoCallback(event, cookie_lines) };
         return ascii_response, ascii_error;
     }
@@ -1352,7 +1378,7 @@ fn w2_http_client_exchange_with_host<InfoCallback: fn(ClientCallbackEvent, const
     normalized_url.append(parsed_url.target);
     let ascii_response, ascii_error = w2_http_client_exchange_with_host_ascii(
         session, method, normalized_url, host, use_host_override, request, headers,
-        max_response_header_bytes, expect_continue_timeout, deliver_1xx, trailers, request_trailers,
+        max_response_header_bytes, expect_continue_timeout, deliver_1xx, trailers, request_trailers, proxy_url,
     ) { event, cookie_lines => InfoCallback(event, cookie_lines) };
     return ascii_response, ascii_error;
 }
@@ -1371,11 +1397,27 @@ fn w2_http_client_exchange_with_host_ascii<InfoCallback: fn(ClientCallbackEvent,
     deliver_1xx:               bool,
     trailers:                  TrailerList&,
     request_trailers:          const W2Http::HeaderField[:],
+    proxy_url:                 const u8[:] = "",
 ) -> http::ClientResponse, http::Error {
     var response = http::ClientResponse { .. };
     w2_http_client_begin_response_trailers(trailers);
     var parsed_url, url_ok = http::parse_url(url);
     if !url_ok { return response, w2_http_client_policy_error("url"); }
+    var connection_url = parsed_url;
+    var proxy_absolute_target: u8[>..] = [];
+    if proxy_url.len > 0 {
+        let proxy, proxy_ok = http::parse_url(proxy_url);
+        if !proxy_ok || proxy.secure || proxy.target != "/" {
+            return response, w2_http_client_policy_error("HTTP proxy URL");
+        }
+        if parsed_url.secure {
+            return response, w2_http_client_policy_error("proxy CONNECT unsupported");
+        }
+        proxy_absolute_target.append("http://");
+        proxy_absolute_target.append(parsed_url.authority);
+        proxy_absolute_target.append(parsed_url.target);
+        connection_url = proxy;
+    }
     if request.refused.len > 0 {
         return response, w2_http_client_policy_error(if request.refused == "body" { "body" } else { "header" });
     }
@@ -1389,6 +1431,13 @@ fn w2_http_client_exchange_with_host_ascii<InfoCallback: fn(ClientCallbackEvent,
     http::write_request(wire, method, parsed_url, request);
     let rewritten_wire = w2_http_client_rewrite_transport_headers(wire, headers);
     wire = copy(rewritten_wire);
+    if proxy_url.len > 0 {
+        var proxy_wire: u8[>..] = [];
+        if !w2_http_client_proxy_form_request(wire, proxy_absolute_target, proxy_wire) {
+            return response, w2_http_client_policy_error("proxy request");
+        }
+        wire = copy(proxy_wire);
+    }
     if request_trailers.len > 0 {
         var trailer_wire: u8[>..] = [];
         if !w2_http_client_apply_request_trailers(wire, request_trailers, trailer_wire) {
@@ -1411,7 +1460,7 @@ fn w2_http_client_exchange_with_host_ascii<InfoCallback: fn(ClientCallbackEvent,
         SearchFrom: 0, PendingFrom: 0, Counted: 0, Complete: false,
     };
     var informational_scan = 0;
-    let open_error = http::open(session, parsed_url);
+    let open_error = http::open(session, connection_url);
     if open_error.code != 0 { return response, open_error; }
     var write_error = if gate_body {
         http::put(session, wire[..request_body_start])
@@ -1503,6 +1552,24 @@ fn w2_http_client_exchange_with_host_ascii<InfoCallback: fn(ClientCallbackEvent,
             return response, w2_http_client_policy_error("response");
         }
     }
+}
+
+fn w2_http_client_proxy_form_request(
+    wire:            const u8[:],
+    absolute_target: const u8[:],
+    out:             u8[>..]&,
+) -> bool {
+    let line_end = find(wire, "\r\n");
+    if line_end < 0 { return false; }
+    let method_end = find(wire[..line_end], " ");
+    if method_end <= 0 { return false; }
+    let target_start = method_end + 1;
+    let target_end = find(wire[target_start..line_end], " ");
+    if target_end < 0 { return false; }
+    out.append(wire[..target_start]);
+    out.append(absolute_target);
+    out.append(wire[target_start + target_end..]);
+    return true;
 }
 
 // net/http removes these wire-only fields after transparent decoding. Keep all

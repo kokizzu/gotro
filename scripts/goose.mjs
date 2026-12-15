@@ -2762,9 +2762,14 @@ async function runW2HttpClientIntegration() {
     .split('\n')
     .filter((line) => line.length > 0 && !line.startsWith('#'))
     .map((line) => line.split('|'));
+  const proxyRows = readFileSync(path.join(root, 'W2/testdata/net_http_client_proxy.tsv'), 'utf8')
+    .split('\n')
+    .filter((line) => line.length > 0 && !line.startsWith('#'))
+    .map((line) => line.split('|'));
   const idnaRequests = [];
   const hostSanitizationRequests = [];
   const gzipRequests = [];
+  const proxyRequests = [];
   const gzipLimitRequests = [];
   const timeoutRows = readFileSync(path.join(root, 'W2/testdata/net_http_client_timeout.tsv'), 'utf8')
     .split('\n')
@@ -2879,6 +2884,16 @@ async function runW2HttpClientIntegration() {
       const record = { url: parsed.pathname + parsed.search, method: request.method, headers: request.headers, body, remotePort: request.socket.remotePort };
       requests.push(record);
       try {
+        if (parsed.hostname === 'origin.test') {
+          const fields = proxyRows.find((row) => row[2] === request.url);
+          if (!fields || request.method !== fields[1] || request.headers.host !== new URL(fields[2]).host ||
+              (request.headers['proxy-authorization'] ?? '@none') !== fields[4] || body !== (fields[3] === '-' ? '' : fields[3])) {
+            throw new Error(`proxy request = ${request.method} ${request.url} Host=${request.headers.host} Proxy-Authorization=${request.headers['proxy-authorization'] ?? '@none'} body=${JSON.stringify(body)}`);
+          }
+          proxyRequests.push(record);
+          response.end(fields[5]);
+          return;
+        }
         if (parsed.pathname === '/trailers') {
           if (request.method !== 'GET' || body !== '') throw new Error(`trailer request = ${request.method} ${JSON.stringify(body)}, want GET with empty body`);
           response.writeHead(200, { 'Content-Type': 'text/plain', Trailer: 'X-Sum, X-Mode, X-Skipped' });
@@ -3610,6 +3625,9 @@ async function runW2HttpClientIntegration() {
     }
     if (hostSanitizationRows.length !== 2 || hostSanitizationRequests.length !== hostSanitizationRows.length) {
       throw new Error(`Host sanitization integration rows/requests = ${hostSanitizationRows.length}/${hostSanitizationRequests.length}, want 2/2`);
+    }
+    if (proxyRows.length !== 2 || proxyRequests.length !== proxyRows.length) {
+      throw new Error(`HTTP proxy integration rows/requests = ${proxyRows.length}/${proxyRequests.length}, want 2/2`);
     }
     if (gzipRows.length !== 16 || gzipRequests.length !== gzipRows.length ||
         gzipRows.some((fields) => gzipRequests.filter((request) => request.url === `/gzip/${fields[0]}`).length !== 1)) {
