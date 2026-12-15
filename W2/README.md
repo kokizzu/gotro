@@ -439,7 +439,9 @@ and unknown `123` responses are skipped before the final response, ten interim
 responses are skipped in one exchange, and `101` is returned as terminal.
 Goose does not expose Go's `Got1xxResponse` trace callback or a duplex
 protocol-switch body, so the `101` session is closed after its status and
-headers are read. The `TestTransportEmptyMethod` case also confirms that an
+headers are read. The shared `100` case exercises interim parsing with a
+buffered body; it does not model Go's request-body wait for `100 Continue`.
+The `TestTransportEmptyMethod` case also confirms that an
 empty method is sent as `GET`; nonnumeric ports and a missing URL host are
 rejected before dialing. A fifth response sequence ports
 `TestTransportIgnores408`: a stray `408` after a complete `200` response does
@@ -484,8 +486,17 @@ the shared timeout-phase checks. CookieJar storage/policy, custom
 `CheckRedirect`, request-context cancellation, proxy configuration,
 automatic gzip, body streaming/close behavior, transport retries and
 multi-connection pooling remain outside this client surface. Go's
-`Request.Context`, `Clone`, `PathValue`, reader inference/`GetBody`, and Header
-map allocation internals have no equivalent in these Goose helpers. URL
+`Request.Context`, `RequestURI`, `Clone`, `PathValue`, reader inference/`GetBody`,
+and Header map allocation internals have no equivalent in these Goose helpers.
+The `TestTransportExpect100Continue*` cases need the transport to gate a
+streaming request body and decide whether to send it based on interim/final
+responses and `ExpectContinueTimeout`; this adapter sends its already-buffered
+body before reading responses. `TestTransportResponseHeaderLength` and
+`TestTransportLimits1xxResponses` need a configurable aggregate response-header
+limit, which this client API does not expose.
+`TestTransportDoesNotLimitDelivered1xxResponses` needs the `Got1xxResponse`
+callback. `TestTransportIDNA` needs custom DNS resolver and DNS trace hooks
+that this API does not expose. URL
 userinfo-generated Basic authorization remains unsupported; callers can pass
 an explicit Authorization header. The W2-owned exchange honors caller-selected
 `Host` values while retaining the URL peer and TLS authority. Server tests for
