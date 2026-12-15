@@ -8,9 +8,9 @@ let W2_URL_AUTHORITY_END = byte_set("/?#");
 let W2_URL_REFERENCE_SUFFIX = byte_set("?#");
 let W2_HTTP_MAX_REQUEST_COOKIES = 3000;
 
-// HeaderField borrows one key/value entry from a Go net/http.Header map; keep
-// the referenced strings alive until WriteResponseHeaderSubset returns.
-// Use HasValue=false for keys whose value slice is nil or empty.
+// HeaderField holds borrowed field-name and value bytes. Keep the referenced
+// bytes alive while the fields are in use. Use HasValue=false for keys whose
+// value slice is nil or empty.
 struct HeaderField {
     Name:     const u8[:],
     Value:    const u8[:],

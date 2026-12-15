@@ -155,6 +155,131 @@ fn ReadResponse(
     return result;
 }
 
+// ReadResponseWithTrailers reads the same buffered response as ReadResponse
+// and returns chunked trailer fields separately from the initial response
+// headers. goose-http's ClientResponse has no trailer map, so callers that
+// retain the raw response can still access Go Response.Trailer semantics.
+fn ReadResponseWithTrailers(
+    raw:      const u8[:],
+    closed:   bool,
+    head:     bool,
+    max_body: i64,
+    response: http::ClientResponse&,
+    trailers: W2Http::HeaderField[>..]&,
+) -> i64 {
+    trailers.clear();
+    let result = ReadResponse(raw, closed, head, max_body, response);
+    if result != http::READ_COMPLETE && result != http::READ_AT_CLOSE { return result; }
+    if !w2_http_client_parse_response_trailers(raw, head, response.status, trailers) {
+        trailers.clear();
+        return http::READ_MALFORMED;
+    }
+    return result;
+}
+
+fn w2_http_client_parse_response_trailers(
+    raw:      const u8[:],
+    head:     bool,
+    status:   i64,
+    trailers: W2Http::HeaderField[>..]&,
+) -> bool {
+    if head || status == 101 || status == 204 || status == 304 || (status >= 100 && status < 200) {
+        return true;
+    }
+
+    var message_start = 0;
+    var message_header_end = -1;
+    loop {
+        if message_start >= raw.len { return false; }
+        let relative_end = find(raw[message_start..], "\r\n\r\n");
+        if relative_end < 0 { return false; }
+        message_header_end = message_start + relative_end;
+        let code = w2_http_response_status_code(raw[message_start..message_header_end + 4]);
+        if code >= 100 && code < 200 && code != 101 {
+            message_start = message_header_end + 4;
+            continue;
+        }
+        break;
+    }
+
+    let status_line_end = find(raw[message_start..message_header_end + 2], "\r\n");
+    if status_line_end < 0 { return false; }
+    var line_start = message_start + status_line_end + 2;
+    var chunked = false;
+    while line_start < message_header_end {
+        let relative_end = find(raw[line_start..message_header_end], "\r\n");
+        let line_end = if relative_end < 0 { message_header_end } else { line_start + relative_end };
+        let line = raw[line_start..line_end];
+        let colon = find(line, ":");
+        if colon > 0 && w2_http_client_header_name_equal(line[..colon], "Transfer-Encoding") {
+            let encodings = line[colon + 1..];
+            var token_start = 0;
+            while token_start < encodings.len {
+                let comma = find(encodings[token_start..], ",");
+                let token_end = if comma < 0 { encodings.len } else { token_start + comma };
+                let token = w2_http_client_trim_ows(encodings[token_start..token_end]);
+                if token.len > 0 { chunked = w2_http_client_ascii_equal_fold(token, "chunked"); }
+                if comma < 0 { break; }
+                token_start = token_end + 1;
+            }
+        }
+        if relative_end < 0 { break; }
+        line_start = line_end + 2;
+    }
+    if !chunked { return true; }
+
+    var position = message_header_end + 4;
+    loop {
+        if position >= raw.len { return false; }
+        let relative_end = find(raw[position..], "\r\n");
+        if relative_end < 0 { return false; }
+        let line_end = position + relative_end;
+        let size_line = raw[position..line_end];
+        let extension = find(size_line, ";");
+        let size_text = if extension < 0 { size_line } else { size_line[..extension] };
+        let size, size_ok = w2_http_client_parse_chunk_size(size_text);
+        if !size_ok { return false; }
+        position = line_end + 2;
+        if size == 0 {
+            loop {
+                if position >= raw.len { return false; }
+                let trailer_line_end_offset = find(raw[position..], "\r\n");
+                if trailer_line_end_offset < 0 { return false; }
+                let trailer_line_end = position + trailer_line_end_offset;
+                if trailer_line_end == position { return true; }
+                let trailer_line = raw[position..trailer_line_end];
+                let colon = find(trailer_line, ":");
+                if colon <= 0 { return false; }
+                trailers.push(W2Http::HeaderField {
+                    Name:     trailer_line[..colon],
+                    Value:    w2_http_client_trim_ows(trailer_line[colon + 1..]),
+                    HasValue: true,
+                });
+                position = trailer_line_end + 2;
+            }
+        }
+        if size > raw.len - position || raw.len - position - size < 2 { return false; }
+        position += size;
+        if raw[position..position + 2] != "\r\n" { return false; }
+        position += 2;
+    }
+}
+
+fn w2_http_client_parse_chunk_size(value: const u8[:]) -> i64, bool {
+    if value.len == 0 { return 0, false; }
+    var size: i64 = 0;
+    for byte in value {
+        var digit = -1;
+        if byte >= '0' && byte <= '9' { digit = byte - '0'; }
+        else if byte >= 'a' && byte <= 'f' { digit = byte - 'a' + 10; }
+        else if byte >= 'A' && byte <= 'F' { digit = byte - 'A' + 10; }
+        else { return 0, false; }
+        if size > (9223372036854775807 - digit) / 16 { return 0, false; }
+        size = size * 16 + digit;
+    }
+    return size, true;
+}
+
 // goose-http skips informational responses while searching for a final one.
 // Go treats 101 as terminal, so parse its headers through a synthetic empty
 // response and restore the protocol-switch status for the caller.

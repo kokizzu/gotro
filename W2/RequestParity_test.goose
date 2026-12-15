@@ -1122,12 +1122,17 @@ fn main() {
         let raw: u8[>..] = S::Replace(S::Replace(fields[14], "\\r", "\r"), "\\n", "\n");
         for prefix_len in raw.len {
             var partial = http::ClientResponse { .. };
-            let partial_result = W2HttpClient::ReadResponse(raw[..prefix_len], false, head, max_body, partial);
+            var partial_trailers: W2Http::HeaderField[>..] = [];
+            let partial_result = W2HttpClient::ReadResponseWithTrailers(
+                raw[..prefix_len], false, head, max_body, partial, partial_trailers,
+            );
             assert(partial_result == http::INCOMPLETE || partial_result == http::READ_MALFORMED);
+            assert(partial_trailers.len == 0);
         }
 
         var response = http::ClientResponse { .. };
-        let result = W2HttpClient::ReadResponse(raw, closed, head, max_body, response);
+        var trailer_fields: W2Http::HeaderField[>..] = [];
+        let result = W2HttpClient::ReadResponseWithTrailers(raw, closed, head, max_body, response, trailer_fields);
         assert(fields[6] == "complete" || fields[6] == "close" || fields[6] == "malformed" || fields[6] == "malformed-body");
         let want_result = if fields[6] == "complete" { http::READ_COMPLETE }
             else if fields[6] == "close" { http::READ_AT_CLOSE } else { http::READ_MALFORMED };
@@ -1167,12 +1172,22 @@ fn main() {
                 let raw_content_length, has_raw_content_length = http::header(response, "Content-Length");
                 assert(has_raw_content_length && raw_content_length == "99");
             }
-            // Go checks fields[12]'s trailer value. goose-http's ClientResponse
-            // retains status, header lines, and body but has no trailer map.
+            if fields[13] == "-" {
+                assert(trailer_fields.len == 0);
+            } else {
+                let expected_trailers = S::Split(fields[13], ";");
+                assert(trailer_fields.len == expected_trailers.len);
+                for trailer_index in expected_trailers.len {
+                    let trailer_parts = S::Split(expected_trailers[trailer_index], "=");
+                    assert(trailer_parts.len == 2);
+                    assert(trailer_fields[trailer_index].Name == trailer_parts[0]);
+                    assert(trailer_fields[trailer_index].Value == trailer_parts[1] && trailer_fields[trailer_index].HasValue);
+                }
+            }
         }
         read_response_cases++;
     }
-    assert(read_response_cases == 35);
+    assert(read_response_cases == 38);
 
     let response_body_boundary_fixture = L::ReadFile("W2/testdata/net_http_response_body_boundary.tsv");
     assert(response_body_boundary_fixture.len > 0);

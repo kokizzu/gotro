@@ -349,7 +349,7 @@ authorization cases, 4 `SetBasicAuth` cases, eight rows covering Go's four
 `Request.Write`/`Request.WriteProxy` cases,
 10 `ParseCookie` cases, 36 `ParseSetCookie` cases, 17 `ParseHTTPVersion`
 cases, 50 `DetectContentType` cases, six `http.Error` cases, four
-`Response.Cookies` header collections, 35 response-read cases, 40
+`Response.Cookies` header collections, 38 response-read cases, 40
 response-read error cases, 12 `Response.Location` cases, 16 `ParseTime` cases,
 43 raw request-parser cases, 18 request-framing cases, two response-body
 boundary cases adapted from Go's `TestReadResponseCloseInMiddle`, and 10
@@ -753,7 +753,7 @@ table, escaped request paths, malformed request paths, relative/dot paths,
 queries, absolute and scheme-relative URLs, Unicode, HTML metacharacters,
 malformed percent escapes, explicit empty Content-Type, and GET/HEAD/POST body
 rules.
-Thirty-five shared response-read cases compare Go `net/http.ReadResponse` with
+Thirty-eight shared response-read cases compare Go `net/http.ReadResponse` with
 `W2HttpClient::ReadResponse`, the W2/http adapter over goose-http. They cover
 fixed and duplicate lengths, chunk extensions, trailers, connection-close
 bodies, skipped 100/103 interim responses, HEAD, 204/304, reasonless status
@@ -781,9 +781,12 @@ For a closed short fixed-length body, Go returns a response with its declared
 length and partial bytes, then `io.ReadAll` reports `io.ErrUnexpectedEOF`;
 Goose reports `READ_MALFORMED`, and the adapter preserves those available bytes
 in the response value.
-goose-http's `ClientResponse` has no trailer map or parsed length field, so
-those values are not available to Goose callers. The fixture does not cover
-101 protocol upgrades, which are outside this response reader's API.
+`ReadResponseWithTrailers` exposes chunked trailer fields separately from the
+initial headers when callers retain the raw response bytes; repeated field
+lines keep their wire order. The buffered `Do` adapter still returns
+goose-http's `ClientResponse`, which has no trailer map or parsed length field,
+so it does not expose trailers. The fixture does not cover 101 protocol
+upgrades, which are outside this response reader's API.
 Another 40 shared cases port Go's `TestReadResponseErrors`: truncated input,
 invalid status/version syntax, duplicate and empty Content-Length values
 (including 204/304), and leading-space/tab header names. The Go tests check

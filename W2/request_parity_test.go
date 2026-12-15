@@ -3882,8 +3882,8 @@ func TestW2SharedResponseFramingParity(t *testing.T) {
 
 func TestW2SharedNetHTTPResponseReadParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_read_response.tsv", 15, "|")
-	if len(rows) != 35 {
-		t.Fatalf("shared response-read cases = %d, want 35", len(rows))
+	if len(rows) != 38 {
+		t.Fatalf("shared response-read cases = %d, want 38", len(rows))
 	}
 	for line, fields := range rows {
 		t.Run(fields[0], func(t *testing.T) {
@@ -4003,9 +4003,23 @@ func TestW2SharedNetHTTPResponseReadParity(t *testing.T) {
 				t.Fatalf("Go parsed ContentLength = %d, want %d", response.ContentLength, contentLength)
 			}
 			if fields[13] != "-" {
-				name, value, ok := strings.Cut(fields[13], "=")
-				if !ok || response.Trailer.Get(name) != value {
-					t.Fatalf("Go response trailer %q = %q, want %q", name, response.Trailer.Get(name), value)
+				wantPairs := strings.Split(fields[13], ";")
+				wantName := ""
+				var gotValues []string
+				for index, pair := range wantPairs {
+					name, value, ok := strings.Cut(pair, "=")
+					if !ok || name == "" {
+						t.Fatalf("invalid trailer fixture value %q", pair)
+					}
+					if index == 0 {
+						wantName = name
+						gotValues = response.Trailer.Values(name)
+					} else if name != wantName {
+						t.Fatalf("mixed trailer names in fixture %q", fields[13])
+					}
+					if len(gotValues) != len(wantPairs) || gotValues[index] != value {
+						t.Fatalf("Go response trailer %q = %q, want %q", wantName, gotValues, wantPairs)
+					}
 				}
 			}
 			if head != (fields[1] == "HEAD") {
