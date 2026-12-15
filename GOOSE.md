@@ -109,7 +109,13 @@ buffered response reads. Shared direct and HTTP CONNECT timeout cases compare
 Go's `Client.Timeout`, while local SOCKS5 integration verifies direct and
 environment-selected timeout behavior and socket closure. Goose buffers the
 response, so a body timeout returns status zero rather than Go's response plus
-partial-body error. Request-context cancellation, non-replayable streaming
+partial-body error. Every W2 option wrapper also accepts an optional trailing
+`client_timeout_ms`, allowing its redirect, CookieJar, trailer, informational
+response, TLS-name, proxy CONNECT, and other option behavior to share the same
+overall deadline. Five shared Go/Goose cases verify timeout composition with
+redirect policy, a CookieJar that carries a cookie to the next hop, request and
+response trailers, and the `Got1xxResponse` callback. Request-context
+cancellation, non-replayable streaming
 bodies, transport retry/pooling, and full server-lifecycle tests remain outside
 this surface; see `W2/README.md` for the exact case breakdown and limits. Four shared
 TLS fixtures cover trusted and untrusted certificates, hostname mismatch, and

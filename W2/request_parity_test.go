@@ -4997,6 +4997,186 @@ func TestW2SharedNetHTTPClientTLSHandshakeTimeoutParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPClientTimeoutBudgetWithOptionsParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_client_timeout_options.tsv", 5, "|")
+	if len(rows) != 5 {
+		t.Fatalf("shared client timeout option cases = %d, want 5", len(rows))
+	}
+	delays := make(map[string]time.Duration, len(rows)+1)
+	for _, fields := range rows {
+		delays[fields[1]] = time.Duration(mustAtoi(t, fields[3])) * time.Millisecond
+		if fields[0] == "redirect-policy" || fields[0] == "cookie-jar" {
+			delays["/client-timeout-options/redirect-final?case="+fields[0]] = delays[fields[1]]
+		}
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		wait := func(delay time.Duration) bool {
+			timer := time.NewTimer(delay)
+			defer timer.Stop()
+			select {
+			case <-r.Context().Done():
+				return false
+			case <-timer.C:
+				return true
+			}
+		}
+		switch r.URL.Path {
+		case "/client-timeout-options/redirect-policy", "/client-timeout-options/cookie-jar":
+			if !wait(delays[r.URL.Path]) {
+				return
+			}
+			if r.URL.Path == "/client-timeout-options/cookie-jar" {
+				http.SetCookie(w, &http.Cookie{Name: "timeout", Value: "option", Path: "/"})
+			}
+			w.Header().Set("Location", "/client-timeout-options/redirect-final?case="+strings.TrimPrefix(r.URL.Path, "/client-timeout-options/"))
+			w.WriteHeader(http.StatusFound)
+		case "/client-timeout-options/redirect-final":
+			if r.URL.Query().Get("case") == "cookie-jar" {
+				if cookie, err := r.Cookie("timeout"); err != nil || cookie.Value != "option" {
+					t.Errorf("redirect CookieJar value = (%v, %v), want option", cookie, err)
+					return
+				}
+			}
+			if wait(delays[r.URL.RequestURI()]) {
+				_, _ = io.WriteString(w, "final")
+			}
+		case "/client-timeout-options/during-body":
+			w.Header().Set("Content-Length", "8")
+			w.WriteHeader(http.StatusOK)
+			_, _ = io.WriteString(w, "part")
+			w.(http.Flusher).Flush()
+			if wait(delays[r.URL.Path]) {
+				_, _ = io.WriteString(w, "done")
+			}
+		case "/client-timeout-options/before-headers":
+			requestBody, err := io.ReadAll(r.Body)
+			if err != nil {
+				t.Errorf("read timeout request body/trailers: %v", err)
+				return
+			}
+			if string(requestBody) != "payload" || r.Trailer.Get("X-Request-Trailer") != "request-trailer" {
+				t.Errorf("timeout request body/trailer = %q/%q, want payload/request-trailer", requestBody, r.Trailer.Get("X-Request-Trailer"))
+				return
+			}
+			if wait(delays[r.URL.Path]) {
+				_, _ = io.WriteString(w, "late")
+			}
+		case "/client-timeout-options/informational":
+			w.WriteHeader(http.StatusEarlyHints)
+			w.(http.Flusher).Flush()
+			if wait(delays[r.URL.Path]) {
+				_, _ = io.WriteString(w, "late")
+			}
+		case "/client-timeout/redirect-total":
+			if !wait(600 * time.Millisecond) {
+				return
+			}
+			w.Header().Set("Location", "/client-timeout/redirect-final")
+			w.WriteHeader(http.StatusFound)
+		case "/client-timeout/redirect-final":
+			if wait(600 * time.Millisecond) {
+				_, _ = io.WriteString(w, "final")
+			}
+		case "/client-timeout/during-body":
+			w.Header().Set("Content-Length", "8")
+			w.WriteHeader(http.StatusOK)
+			_, _ = io.WriteString(w, "part")
+			w.(http.Flusher).Flush()
+			if wait(500 * time.Millisecond) {
+				_, _ = io.WriteString(w, "done")
+			}
+		case "/client-timeout/before-headers":
+			requestBody, err := io.ReadAll(r.Body)
+			if err != nil {
+				t.Errorf("read request body before delayed response: %v", err)
+				return
+			}
+			if string(requestBody) != "payload" || r.Trailer.Get("X-Request-Trailer") != "request-trailer" {
+				t.Errorf("request body/trailer = %q/%q, want payload/request-trailer", requestBody, r.Trailer.Get("X-Request-Trailer"))
+				return
+			}
+			if wait(500 * time.Millisecond) {
+				_, _ = io.WriteString(w, "late")
+			}
+		case "/response-header-timeout/informational":
+			w.WriteHeader(http.StatusEarlyHints)
+			w.(http.Flusher).Flush()
+			if wait(600 * time.Millisecond) {
+				_, _ = io.WriteString(w, "late")
+			}
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	for _, fields := range rows {
+		fields := fields
+		t.Run(fields[0], func(t *testing.T) {
+			timeout := time.Duration(mustAtoi(t, fields[2])) * time.Millisecond
+			client := &http.Client{Timeout: timeout}
+			var redirectCallbacks atomic.Int32
+			if fields[0] == "redirect-policy" {
+				client.CheckRedirect = func(_ *http.Request, _ []*http.Request) error {
+					redirectCallbacks.Add(1)
+					return nil
+				}
+			}
+			if fields[0] == "cookie-jar" {
+				jar, err := cookiejar.New(nil)
+				if err != nil {
+					t.Fatalf("create cookie jar: %v", err)
+				}
+				client.Jar = jar
+			}
+			method := http.MethodGet
+			requestBody := io.Reader(nil)
+			if fields[0] == "request-trailers" {
+				method = http.MethodPost
+				requestBody = strings.NewReader("payload")
+			}
+			request, err := http.NewRequest(method, server.URL+fields[1], requestBody)
+			if err != nil {
+				t.Fatalf("create request: %v", err)
+			}
+			if fields[0] == "request-trailers" {
+				request.Trailer = http.Header{"X-Request-Trailer": {"request-trailer"}}
+			}
+			var got1xxCallbacks atomic.Int32
+			if fields[0] == "got1xx" {
+				trace := &httptrace.ClientTrace{Got1xxResponse: func(_ int, _ textproto.MIMEHeader) error {
+					got1xxCallbacks.Add(1)
+					return nil
+				}}
+				request = request.WithContext(httptrace.WithClientTrace(request.Context(), trace))
+			}
+			response, requestErr := client.Do(request)
+			if fields[0] == "response-trailers" {
+				if requestErr != nil || response == nil {
+					t.Fatalf("body-timeout request = (%v, %v), want response headers before body timeout", response, requestErr)
+				}
+				body, readErr := io.ReadAll(response.Body)
+				_ = response.Body.Close()
+				requireNetHTTPTimeout(t, readErr)
+				if string(body) != "part" {
+					t.Fatalf("partial body = %q, want %q", body, "part")
+				}
+				return
+			}
+			if response != nil {
+				_ = response.Body.Close()
+			}
+			requireNetHTTPTimeout(t, requestErr)
+			if fields[0] == "redirect-policy" && redirectCallbacks.Load() != 1 {
+				t.Fatalf("CheckRedirect callbacks = %d, want 1 before total timeout", redirectCallbacks.Load())
+			}
+			if fields[0] == "got1xx" && got1xxCallbacks.Load() != 1 {
+				t.Fatalf("Got1xxResponse callbacks = %d, want 1 before total timeout", got1xxCallbacks.Load())
+			}
+		})
+	}
+}
+
 func requireNetHTTPTimeout(t *testing.T, err error) {
 	t.Helper()
 	if err == nil {

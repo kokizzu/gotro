@@ -83,12 +83,13 @@ fn ProxyFromEnvironment(request_url: const u8[:]) -> u8[>..], http::Error {
 // explicit HTTP(S) and no-auth SOCKS5 proxy URLs; HTTPS-proxy CONNECT is not
 // supported by this client.
 fn DoWithProxyFromEnvironment(
-    session: http::Session&,
-    method:  const u8[:],
-    url:     const u8[:],
-    headers: const W2Http::HeaderField[:],
-    media:   const u8[:],
-    body:    const u8[:],
+    session:           http::Session&,
+    method:            const u8[:],
+    url:               const u8[:],
+    headers:           const W2Http::HeaderField[:],
+    media:             const u8[:],
+    body:              const u8[:],
+    client_timeout_ms: i64 = 0,
 ) -> http::ClientResponse, http::Error {
     var http_proxy_upper:  u8[>..] = [];
     var http_proxy_lower:  u8[>..] = [];
@@ -109,7 +110,7 @@ fn DoWithProxyFromEnvironment(
         session, method, url, headers, media, body, false, 0, false, DefaultExpectContinueTimeout, false,
         ignored_trailers, [], "", [], true,
         http_proxy_upper, http_proxy_lower, https_proxy_upper, https_proxy_lower,
-        no_proxy_upper, no_proxy_lower, request_method,
+        no_proxy_upper, no_proxy_lower, request_method, 0, client_timeout_ms,
     ) { event, cookies => FollowRedirect() };
 }
 
@@ -811,18 +812,19 @@ fn Do(
 // tls.Config.ServerName. An empty value uses the URL host. Proxy-specific
 // entry points still derive their TLS name from the URL host.
 fn DoWithTLSClientServerName(
-    session:     http::Session&,
-    method:      const u8[:],
-    url:         const u8[:],
-    headers:     const W2Http::HeaderField[:],
-    media:       const u8[:],
-    body:        const u8[:],
-    server_name: const u8[:],
+    session:           http::Session&,
+    method:            const u8[:],
+    url:               const u8[:],
+    headers:           const W2Http::HeaderField[:],
+    media:             const u8[:],
+    body:              const u8[:],
+    server_name:       const u8[:],
+    client_timeout_ms: i64 = 0,
 ) -> http::ClientResponse, http::Error {
     var ignored_trailers = TrailerList { .. };
     return w2_http_client_do(
         session, method, url, headers, media, body, false, 0, false, DefaultExpectContinueTimeout, false,
-        ignored_trailers, [], "", [], false, "", "", "", "", "", "", "", 0, 0, server_name,
+        ignored_trailers, [], "", [], false, "", "", "", "", "", "", "", 0, client_timeout_ms, server_name,
     ) { event, cookies => FollowRedirect() };
 }
 
@@ -884,11 +886,13 @@ fn DoWithResponseHeaderTimeout(
     media:                      const u8[:],
     body:                       const u8[:],
     response_header_timeout_ms: i64,
+    client_timeout_ms:          i64 = 0,
 ) -> http::ClientResponse, http::Error {
     var ignored_trailers = TrailerList { .. };
     return w2_http_client_do(
         session, method, url, headers, media, body, false, 0, false, DefaultExpectContinueTimeout, false,
         ignored_trailers, [], "", [], false, "", "", "", "", "", "", "", response_header_timeout_ms,
+        client_timeout_ms,
     ) { event, cookies => FollowRedirect() };
 }
 
@@ -898,13 +902,14 @@ fn DoWithResponseHeaderTimeout(
 // opens a fresh proxy tunnel; HTTP/2 and SOCKS username/password auth are not
 // supported.
 fn DoWithSOCKS5Proxy(
-    session:   http::Session&,
-    method:    const u8[:],
-    url:       const u8[:],
-    proxy_url: const u8[:],
-    headers:   const W2Http::HeaderField[:],
-    media:     const u8[:],
-    body:      const u8[:],
+    session:           http::Session&,
+    method:            const u8[:],
+    url:               const u8[:],
+    proxy_url:         const u8[:],
+    headers:           const W2Http::HeaderField[:],
+    media:             const u8[:],
+    body:              const u8[:],
+    client_timeout_ms: i64 = 0,
 ) -> http::ClientResponse, http::Error {
     if !w2_http_client_is_socks5_url(proxy_url) {
         return http::ClientResponse { .. }, w2_http_client_policy_error("SOCKS5 proxy URL");
@@ -912,7 +917,7 @@ fn DoWithSOCKS5Proxy(
     var ignored_trailers = TrailerList { .. };
     return w2_http_client_do(
         session, method, url, headers, media, body, false, 0, false, DefaultExpectContinueTimeout, false,
-        ignored_trailers, [], proxy_url,
+        ignored_trailers, [], proxy_url, [], false, "", "", "", "", "", "", "", 0, client_timeout_ms,
     ) { event, cookies => FollowRedirect() };
 }
 
@@ -948,15 +953,16 @@ fn DoWithSOCKS5ProxyClientTimeout(
 // can be supplied in headers for HTTP requests. HTTPS-proxy CONNECT tunneling
 // is not supported.
 fn DoWithHTTPProxy(
-    session:   http::Session&,
-    method:    const u8[:],
-    url:       const u8[:],
-    proxy_url: const u8[:],
-    headers:   const W2Http::HeaderField[:],
-    media:     const u8[:],
-    body:      const u8[:],
+    session:           http::Session&,
+    method:            const u8[:],
+    url:               const u8[:],
+    proxy_url:         const u8[:],
+    headers:           const W2Http::HeaderField[:],
+    media:             const u8[:],
+    body:              const u8[:],
+    client_timeout_ms: i64 = 0,
 ) -> http::ClientResponse, http::Error {
-    return DoWithHTTPProxyConnectHeaders(session, method, url, proxy_url, [], headers, media, body);
+    return DoWithHTTPProxyConnectHeaders(session, method, url, proxy_url, [], headers, media, body, client_timeout_ms);
 }
 
 // DoWithHTTPProxyMaxResponseHeaderBytes applies the response-header limit to
@@ -971,6 +977,7 @@ fn DoWithHTTPProxyMaxResponseHeaderBytes(
     media:                     const u8[:],
     body:                      const u8[:],
     max_response_header_bytes: i64,
+    client_timeout_ms:         i64 = 0,
 ) -> http::ClientResponse, http::Error {
     if proxy_url.len == 0 {
         return http::ClientResponse { .. }, w2_http_client_policy_error("HTTP proxy URL");
@@ -978,7 +985,8 @@ fn DoWithHTTPProxyMaxResponseHeaderBytes(
     var ignored_trailers = TrailerList { .. };
     return w2_http_client_do(
         session, method, url, headers, media, body, false, max_response_header_bytes, false,
-        DefaultExpectContinueTimeout, false, ignored_trailers, [], proxy_url,
+        DefaultExpectContinueTimeout, false, ignored_trailers, [], proxy_url, [], false,
+        "", "", "", "", "", "", "", 0, client_timeout_ms,
     ) { event, cookies => FollowRedirect() };
 }
 
@@ -987,14 +995,15 @@ fn DoWithHTTPProxyMaxResponseHeaderBytes(
 // to the tunneled origin request. HTTP targets continue to use absolute-form
 // requests and do not send these CONNECT-only fields.
 fn DoWithHTTPProxyConnectHeaders(
-    session:         http::Session&,
-    method:          const u8[:],
-    url:             const u8[:],
-    proxy_url:       const u8[:],
-    connect_headers: const W2Http::HeaderField[:],
-    headers:         const W2Http::HeaderField[:],
-    media:           const u8[:],
-    body:            const u8[:],
+    session:           http::Session&,
+    method:            const u8[:],
+    url:               const u8[:],
+    proxy_url:         const u8[:],
+    connect_headers:   const W2Http::HeaderField[:],
+    headers:           const W2Http::HeaderField[:],
+    media:             const u8[:],
+    body:              const u8[:],
+    client_timeout_ms: i64 = 0,
 ) -> http::ClientResponse, http::Error {
     if proxy_url.len == 0 {
         return http::ClientResponse { .. }, w2_http_client_policy_error("HTTP proxy URL");
@@ -1002,7 +1011,8 @@ fn DoWithHTTPProxyConnectHeaders(
     var ignored_trailers = TrailerList { .. };
     return w2_http_client_do(
         session, method, url, headers, media, body, false, 0, false, DefaultExpectContinueTimeout, false,
-        ignored_trailers, [], proxy_url, connect_headers,
+        ignored_trailers, [], proxy_url, connect_headers, false,
+        "", "", "", "", "", "", "", 0, client_timeout_ms,
     ) { event, cookies => FollowRedirect() };
 }
 
@@ -1014,14 +1024,15 @@ fn DoWithHTTPProxyConnectHeaders(
 fn DoWithHTTPProxyGetConnectHeaders<GetHeaders: fn(
     const u8[:], const u8[:], W2Http::HeaderField[>..]&,
 ) -> bool>(
-    session:         http::Session&,
-    method:          const u8[:],
-    url:             const u8[:],
-    proxy_url:       const u8[:],
-    connect_headers: const W2Http::HeaderField[:],
-    headers:         const W2Http::HeaderField[:],
-    media:           const u8[:],
-    body:            const u8[:],
+    session:           http::Session&,
+    method:            const u8[:],
+    url:               const u8[:],
+    proxy_url:         const u8[:],
+    connect_headers:   const W2Http::HeaderField[:],
+    headers:           const W2Http::HeaderField[:],
+    media:             const u8[:],
+    body:              const u8[:],
+    client_timeout_ms: i64 = 0,
 ) -> http::ClientResponse, http::Error {
     if proxy_url.len == 0 {
         return http::ClientResponse { .. }, w2_http_client_policy_error("HTTP proxy URL");
@@ -1034,7 +1045,7 @@ fn DoWithHTTPProxyGetConnectHeaders<GetHeaders: fn(
     let target, target_ok = http::parse_url(normalized_target_url);
     if !target_ok { return http::ClientResponse { .. }, w2_http_client_policy_error("url"); }
     if !target.secure {
-        return DoWithHTTPProxy(session, method, url, proxy_url, headers, media, body);
+        return DoWithHTTPProxy(session, method, url, proxy_url, headers, media, body, client_timeout_ms);
     }
     var normalized_proxy_url: u8[>..] = [];
     var ignored_proxy_auth:   u8[>..] = [];
@@ -1057,7 +1068,8 @@ fn DoWithHTTPProxyGetConnectHeaders<GetHeaders: fn(
     var ignored_trailers = TrailerList { .. };
     return w2_http_client_do(
         session, method, url, headers, media, body, false, 0, true, DefaultExpectContinueTimeout, false,
-        ignored_trailers, [], proxy_url, dynamic_headers,
+        ignored_trailers, [], proxy_url, dynamic_headers, false,
+        "", "", "", "", "", "", "", 0, client_timeout_ms,
     ) { event, cookies =>
         if event.Kind == ClientCallbackKind.Redirect { UseLastRedirectResponse() } else { FollowRedirect() }
     };
@@ -1067,14 +1079,15 @@ fn DoWithHTTPProxyGetConnectHeaders<GetHeaders: fn(
 // from every HTTPS CONNECT response before the tunnel status is validated.
 // Returning an error closes the proxy connection and aborts the request.
 fn DoWithHTTPProxyOnConnectResponse<OnConnectResponse: fn(ProxyConnectResponseEvent) -> http::Error>(
-    session:         http::Session&,
-    method:          const u8[:],
-    url:             const u8[:],
-    proxy_url:       const u8[:],
-    connect_headers: const W2Http::HeaderField[:],
-    headers:         const W2Http::HeaderField[:],
-    media:           const u8[:],
-    body:            const u8[:],
+    session:           http::Session&,
+    method:            const u8[:],
+    url:               const u8[:],
+    proxy_url:         const u8[:],
+    connect_headers:   const W2Http::HeaderField[:],
+    headers:           const W2Http::HeaderField[:],
+    media:             const u8[:],
+    body:              const u8[:],
+    client_timeout_ms: i64 = 0,
 ) -> http::ClientResponse, http::Error {
     if proxy_url.len == 0 {
         return http::ClientResponse { .. }, w2_http_client_policy_error("HTTP proxy URL");
@@ -1082,7 +1095,8 @@ fn DoWithHTTPProxyOnConnectResponse<OnConnectResponse: fn(ProxyConnectResponseEv
     var ignored_trailers = TrailerList { .. };
     return w2_http_client_do(
         session, method, url, headers, media, body, false, 0, true, DefaultExpectContinueTimeout, false,
-        ignored_trailers, [], proxy_url, connect_headers,
+        ignored_trailers, [], proxy_url, connect_headers, false,
+        "", "", "", "", "", "", "", 0, client_timeout_ms,
     ) { event, cookies =>
         if event.Kind == ClientCallbackKind.ProxyConnectResponse {
             let callback_error = OnConnectResponse(event.ProxyConnect);
@@ -1102,18 +1116,19 @@ fn DoWithHTTPProxyOnConnectResponse<OnConnectResponse: fn(ProxyConnectResponseEv
 // DoWithTrailers follows Do's default redirect behavior and returns the final
 // response's chunked trailer fields in owned storage separate from its headers.
 fn DoWithTrailers(
-    session:  http::Session&,
-    method:   const u8[:],
-    url:      const u8[:],
-    headers:  const W2Http::HeaderField[:],
-    media:    const u8[:],
-    body:     const u8[:],
-    trailers: TrailerList&,
+    session:           http::Session&,
+    method:            const u8[:],
+    url:               const u8[:],
+    headers:           const W2Http::HeaderField[:],
+    media:             const u8[:],
+    body:              const u8[:],
+    trailers:          TrailerList&,
+    client_timeout_ms: i64 = 0,
 ) -> http::ClientResponse, http::Error {
     w2_http_client_clear_trailers(trailers);
     return w2_http_client_do(
         session, method, url, headers, media, body, false, 0, false, DefaultExpectContinueTimeout, false,
-        trailers, [],
+        trailers, [], "", [], false, "", "", "", "", "", "", "", 0, client_timeout_ms,
     ) { event, cookies => FollowRedirect() };
 }
 
@@ -1122,18 +1137,20 @@ fn DoWithTrailers(
 // names and values are validated before opening a connection. Values are
 // already final because this API does not stream request bodies.
 fn DoWithRequestTrailers(
-    session:          http::Session&,
-    method:           const u8[:],
-    url:              const u8[:],
-    headers:          const W2Http::HeaderField[:],
-    media:            const u8[:],
-    body:             const u8[:],
-    request_trailers: const W2Http::HeaderField[:],
+    session:           http::Session&,
+    method:            const u8[:],
+    url:               const u8[:],
+    headers:           const W2Http::HeaderField[:],
+    media:             const u8[:],
+    body:              const u8[:],
+    request_trailers:  const W2Http::HeaderField[:],
+    client_timeout_ms: i64 = 0,
 ) -> http::ClientResponse, http::Error {
     var ignored_trailers = TrailerList { .. };
     return w2_http_client_do(
         session, method, url, headers, media, body, false, 0, false, DefaultExpectContinueTimeout, false,
-        ignored_trailers, request_trailers,
+        ignored_trailers, request_trailers, "", [], false, "", "", "", "", "", "", "", 0,
+        client_timeout_ms,
     ) { event, cookies => FollowRedirect() };
 }
 
@@ -1149,11 +1166,12 @@ fn DoWithExpectContinueTimeout(
     media:                   const u8[:],
     body:                    const u8[:],
     expect_continue_timeout: i64,
+    client_timeout_ms:       i64 = 0,
 ) -> http::ClientResponse, http::Error {
     var ignored_trailers = TrailerList { .. };
     return w2_http_client_do(
         session, method, url, headers, media, body, false, 0, false, expect_continue_timeout, false,
-        ignored_trailers, [],
+        ignored_trailers, [], "", [], false, "", "", "", "", "", "", "", 0, client_timeout_ms,
     ) { event, cookies => FollowRedirect() };
 }
 
@@ -1168,11 +1186,13 @@ fn DoWithMaxResponseHeaderBytes(
     media:                     const u8[:],
     body:                      const u8[:],
     max_response_header_bytes: i64,
+    client_timeout_ms:         i64 = 0,
 ) -> http::ClientResponse, http::Error {
     var ignored_trailers = TrailerList { .. };
     return w2_http_client_do(
         session, method, url, headers, media, body, false, max_response_header_bytes, false,
-        DefaultExpectContinueTimeout, false, ignored_trailers, [],
+        DefaultExpectContinueTimeout, false, ignored_trailers, [], "", [], false,
+        "", "", "", "", "", "", "", 0, client_timeout_ms,
     ) { event, cookies => FollowRedirect() };
 }
 
@@ -1182,17 +1202,18 @@ fn DoWithMaxResponseHeaderBytes(
 // returns the current buffered response with an http::Error; choosing the
 // response leaves its body available because goose-http buffers exchanges.
 fn DoWithRedirectPolicy<Redirect: fn(RedirectEvent) -> RedirectDecision>(
-    session: http::Session&,
-    method:  const u8[:],
-    url:     const u8[:],
-    headers: const W2Http::HeaderField[:],
-    media:   const u8[:],
-    body:    const u8[:],
+    session:           http::Session&,
+    method:            const u8[:],
+    url:               const u8[:],
+    headers:           const W2Http::HeaderField[:],
+    media:             const u8[:],
+    body:              const u8[:],
+    client_timeout_ms: i64 = 0,
 ) -> http::ClientResponse, http::Error {
     var ignored_trailers = TrailerList { .. };
     return w2_http_client_do(
         session, method, url, headers, media, body, false, 0, true, DefaultExpectContinueTimeout, false,
-        ignored_trailers, [],
+        ignored_trailers, [], "", [], false, "", "", "", "", "", "", "", 0, client_timeout_ms,
     ) { event, cookies =>
         var decision = FollowRedirect();
         if event.Kind == ClientCallbackKind.Redirect { decision = Redirect(event.Redirect); }
@@ -1238,11 +1259,13 @@ fn DoWithGot1xxResponse<Got1xx: fn(i64, const u8[:]) -> http::Error>(
     media:                     const u8[:],
     body:                      const u8[:],
     max_response_header_bytes: i64,
+    client_timeout_ms:         i64 = 0,
 ) -> http::ClientResponse, http::Error {
     var ignored_trailers = TrailerList { .. };
     return w2_http_client_do(
         session, method, url, headers, media, body, false, max_response_header_bytes, false,
-        DefaultExpectContinueTimeout, true, ignored_trailers, [],
+        DefaultExpectContinueTimeout, true, ignored_trailers, [], "", [], false,
+        "", "", "", "", "", "", "", 0, client_timeout_ms,
     ) { event, cookies =>
         var decision = FollowRedirect();
         if event.Kind == ClientCallbackKind.Informational {
@@ -1270,17 +1293,19 @@ fn CloseIdleConnections(session: http::Session&) {
 // Set-Cookie lines and leave the output empty. The caller owns cookie storage
 // and policy.
 fn DoWithCookieJar<Jar: fn(CookieJarEvent, const u8[:][>..]&)>(
-    session: http::Session&,
-    method:  const u8[:],
-    url:     const u8[:],
-    headers: const W2Http::HeaderField[:],
-    media:   const u8[:],
-    body:    const u8[:],
+    session:           http::Session&,
+    method:            const u8[:],
+    url:               const u8[:],
+    headers:           const W2Http::HeaderField[:],
+    media:             const u8[:],
+    body:              const u8[:],
+    client_timeout_ms: i64 = 0,
 ) -> http::ClientResponse, http::Error {
     var ignored_trailers = TrailerList { .. };
     return w2_http_client_do(
         session, method, url, headers, media, body, true, 0, false, DefaultExpectContinueTimeout,
-        false, ignored_trailers, [],
+        false, ignored_trailers, [], "", [], false,
+        "", "", "", "", "", "", "", 0, client_timeout_ms,
     ) { event, cookies =>
         if event.Kind == ClientCallbackKind.Cookie { Jar(event.Cookie, cookies); }
         FollowRedirect()

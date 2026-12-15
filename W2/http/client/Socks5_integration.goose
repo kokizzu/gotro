@@ -50,7 +50,7 @@ fn main() {
             http::free(session);
         } else {
             var session = http::session(5000);
-            response, request_error = W2HttpClient::DoWithSOCKS5ProxyClientTimeout(
+            response, request_error = W2HttpClient::DoWithSOCKS5Proxy(
                 session, fields[3], target_url, proxy_url, [], "", "", 3000,
             );
             http::free(session);
@@ -67,7 +67,7 @@ fn main() {
     let environment_url = str("http://proxyenv.test:", http_port, "/socks5/proxy-env");
     let selected_environment_proxy, selection_error = W2HttpClient::ProxyFromEnvironment(environment_url);
     assert(selection_error.code == 0 && selected_environment_proxy == str("socks5h://127.0.0.1:", socks_port));
-    let environment_response, environment_error = W2HttpClient::DoWithProxyFromEnvironmentClientTimeout(
+    let environment_response, environment_error = W2HttpClient::DoWithProxyFromEnvironment(
         environment_session, "GET", environment_url, [], "", "", 3000,
     );
     let environment_sentinel, has_environment_sentinel = http::header(environment_response, "X-Sentinel");

@@ -575,6 +575,14 @@ checks that this deadline bounds the handshake. A shorter Session timeout
 still takes precedence. Stalled HTTP-proxy CONNECT and SOCKS5 target responses
 compare Go's timeout result, and Goose integration confirms the stalled proxy
 sockets close; the SOCKS5 environment-selected route is covered too.
+Every client option wrapper also accepts an optional final `client_timeout_ms`
+argument, so TLS server-name, response-header limits/timeouts, Expect-Continue,
+HTTP/SOCKS/environment proxies, request and response trailers, redirect policy,
+CookieJar, Got1xxResponse, and proxy CONNECT callbacks can share the same
+overall deadline. Existing calls omit it and keep their previous behavior. A
+shared five-case Go/Goose fixture checks timeout composition across redirect
+policy, CookieJar, request/response trailers, and Got1xxResponse; the proxy
+CONNECT timeout case also runs with the response callback enabled.
 The Goose adapter buffers response bodies, so a body timeout returns an error
 and status zero from these timeout helpers; Go returns
 the response headers first and reports the timeout while the caller reads the
@@ -607,10 +615,8 @@ despite Go's default ten-hop limit.
 This adapter takes an already-buffered body, so any nonempty body can be
 replayed for 307/308; it cannot represent Go's non-replayable reader without
 `GetBody`. The caller owns the `Session`, including its per-connect/send/read
-wait limit. The overall-timeout entry points cover direct requests, HTTP proxy,
-SOCKS5, and environment-selected proxy calls. Custom CONNECT, redirect,
-CookieJar, and trailer callback options do not yet have timeout-composed
-variants. CookieJar storage/policy and request-context cancellation,
+wait limit. All option wrappers can compose their behavior with an overall
+client timeout. CookieJar storage/policy and request-context cancellation,
 HTTPS-proxy CONNECT (TLS inside TLS), body streaming/close behavior, transport
 retries and multi-connection pooling remain outside this client surface.
 The corresponding Go tests are outside the adapter contract: automatic HTTP/2

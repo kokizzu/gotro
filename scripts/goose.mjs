@@ -2830,6 +2830,10 @@ async function runW2HttpClientIntegration() {
     .split('\n')
     .filter((line) => line.length > 0 && !line.startsWith('#'))
     .map((line) => line.split('|'));
+  const clientTimeoutOptionRows = readFileSync(path.join(root, 'W2/testdata/net_http_client_timeout_options.tsv'), 'utf8')
+    .split('\n')
+    .filter((line) => line.length > 0 && !line.startsWith('#'))
+    .map((line) => line.split('|'));
   const responseHeaderTimeoutRows = readFileSync(path.join(root, 'W2/testdata/net_http_response_header_timeout.tsv'), 'utf8')
     .split('\n')
     .filter((line) => line.length > 0 && !line.startsWith('#'))
@@ -2947,7 +2951,10 @@ async function runW2HttpClientIntegration() {
     request.once('end', () => {
       const body = Buffer.concat(chunks).toString('utf8');
       const parsed = new URL(request.url ?? '/', 'http://127.0.0.1');
-      const record = { url: parsed.pathname + parsed.search, method: request.method, headers: request.headers, body, remotePort: request.socket.remotePort };
+      const record = {
+        url: parsed.pathname + parsed.search, method: request.method, headers: request.headers,
+        trailers: request.trailers, body, remotePort: request.socket.remotePort,
+      };
       requests.push(record);
       try {
         if (parsed.hostname === 'origin.test') {
@@ -3132,6 +3139,61 @@ async function runW2HttpClientIntegration() {
             pendingResponseTimers.delete(timer);
           });
           return;
+        }
+        if (parsed.pathname.startsWith('/client-timeout-options/')) {
+          const name = parsed.pathname.slice('/client-timeout-options/'.length);
+          const caseName = parsed.searchParams.get('case') ?? name;
+          const fields = clientTimeoutOptionRows.find((row) => row[0] === caseName || row[1] === parsed.pathname);
+          if (!fields) throw new Error(`missing client timeout option fixture for ${parsed.pathname}`);
+          const delay = Number(fields[3]);
+          const schedule = (callback) => {
+            const timer = setTimeout(() => {
+              pendingResponseTimers.delete(timer);
+              if (!response.destroyed) callback();
+            }, delay);
+            pendingResponseTimers.add(timer);
+            response.once('close', () => {
+              clearTimeout(timer);
+              pendingResponseTimers.delete(timer);
+            });
+          };
+          if (name === 'redirect-policy' || name === 'cookie-jar') {
+            schedule(() => {
+              if (name === 'cookie-jar') response.setHeader('Set-Cookie', 'timeout=option; Path=/');
+              response.writeHead(302, { Location: `/client-timeout-options/redirect-final?case=${name}` });
+              response.end('redirect');
+            });
+            return;
+          }
+          if (name === 'redirect-final') {
+            if (caseName === 'cookie-jar' && request.headers.cookie !== 'timeout=option') {
+              throw new Error(`timeout CookieJar redirect sent ${request.headers.cookie ?? '@none'}, want timeout=option`);
+            }
+            schedule(() => response.end('final'));
+            return;
+          }
+          if (name === 'during-body') {
+            response.writeHead(200, { 'Content-Length': '8' });
+            response.write('part');
+            response.flushHeaders();
+            schedule(() => response.end('done'));
+            return;
+          }
+          if (name === 'before-headers') {
+            if (request.method !== 'POST' || body !== 'payload' ||
+                (request.headers.trailer ?? '').toLowerCase() !== 'x-request-trailer' ||
+                request.trailers['x-request-trailer'] !== 'request-trailer') {
+              throw new Error(`timeout request trailer request = ${request.method} body=${JSON.stringify(body)} Trailer=${request.headers.trailer ?? '@none'} trailers=${JSON.stringify(request.trailers)}`);
+            }
+            schedule(() => response.end('late'));
+            return;
+          }
+          if (name === 'informational') {
+            response.socket.write('HTTP/1.1 103 Early Hints\r\nLink: </timeout.css>; rel=preload\r\n\r\n');
+            schedule(() => response.end('late'));
+            return;
+          }
+          throw new Error(`unknown client timeout option ${name}`);
         }
         if (parsed.pathname.startsWith('/client-timeout/')) {
           const name = parsed.pathname.slice('/client-timeout/'.length);
@@ -4156,13 +4218,13 @@ async function runW2HttpClientIntegration() {
     if (proxyConnectRows.length !== 7 || proxyConnectRequests.length !== proxyConnectRows.length ||
         proxyConnectResponseRows.length !== 2 || proxyConnectResponseRequests.length !== proxyConnectResponseRows.length ||
         proxyConnectHeaderLimitRows.length !== 1 || proxyConnectHeaderLimitRequests.length !== proxyConnectHeaderLimitRows.length ||
-        proxyConnectTimeoutRows.length !== 2 || proxyConnectTimeoutRequests.length !== proxyConnectTimeoutRows.length ||
+        proxyConnectTimeoutRows.length !== 3 || proxyConnectTimeoutRequests.length !== proxyConnectTimeoutRows.length ||
         tlsProxyConnectRequests.length !== 5 ||
         tlsProxyConnectRequests[0].method !== 'GET' || tlsProxyConnectRequests[1].method !== 'HEAD' ||
         tlsProxyConnectRequests[2].method !== 'GET' || tlsProxyConnectRequests[3].method !== 'GET' ||
         tlsProxyConnectRequests[4].method !== 'HEAD' ||
         tlsProxyConnectRequests.some((request) => request.host !== `127.0.0.1:${tlsPort}`)) {
-      throw new Error(`CONNECT integration rows/proxy/callback/limit/timeout/target = ${proxyConnectRows.length}/${proxyConnectRequests.length}/${proxyConnectResponseRequests.length}/${proxyConnectHeaderLimitRequests.length}/${proxyConnectTimeoutRequests.length}/${JSON.stringify(tlsProxyConnectRequests)}, want 7/7/2/1/2/five verified target requests`);
+      throw new Error(`CONNECT integration rows/proxy/callback/limit/timeout/target = ${proxyConnectRows.length}/${proxyConnectRequests.length}/${proxyConnectResponseRequests.length}/${proxyConnectHeaderLimitRequests.length}/${proxyConnectTimeoutRequests.length}/${JSON.stringify(tlsProxyConnectRequests)}, want 7/7/2/1/3/five verified target requests`);
     }
     for (let index = 0; index < proxyConnectRows.length; index++) {
       const fields = proxyConnectRows[index];
@@ -4314,6 +4376,27 @@ async function runW2HttpClientIntegration() {
       throw new Error(`client timeout budget integration cases/requests mismatch: ${JSON.stringify({
         cases: clientTimeoutBudgetRows.length,
         requests: clientTimeoutBudgetRequests.map((request) => request.url),
+      })}`);
+    }
+    const clientTimeoutOptionRequests = requests.filter((request) => request.url.startsWith('/client-timeout-options/'));
+    const requestTrailerOption = clientTimeoutOptionRequests.find((request) =>
+      request.url === '/client-timeout-options/before-headers');
+    const cookieJarFinal = clientTimeoutOptionRequests.find((request) =>
+      request.url === '/client-timeout-options/redirect-final?case=cookie-jar');
+    if (clientTimeoutOptionRows.length !== 5 || clientTimeoutOptionRequests.length !== 7 ||
+        clientTimeoutOptionRows.some((fields) => clientTimeoutOptionRequests.filter((request) =>
+          request.url === fields[1]).length !== 1) ||
+        clientTimeoutOptionRequests.filter((request) =>
+          request.url.startsWith('/client-timeout-options/redirect-final?case=')).length !== 2 ||
+        !requestTrailerOption || requestTrailerOption.method !== 'POST' || requestTrailerOption.body !== 'payload' ||
+        requestTrailerOption.trailers['x-request-trailer'] !== 'request-trailer' ||
+        !cookieJarFinal || cookieJarFinal.headers.cookie !== 'timeout=option') {
+      throw new Error(`client timeout option integration mismatch: ${JSON.stringify({
+        cases: clientTimeoutOptionRows.length,
+        requests: clientTimeoutOptionRequests.map((request) => ({
+          url: request.url, method: request.method, body: request.body,
+          cookie: request.headers.cookie, trailers: request.trailers,
+        })),
       })}`);
     }
     const responseHeaderTimeoutRequests = requests.filter((request) =>

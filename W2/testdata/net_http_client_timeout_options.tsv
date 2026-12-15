@@ -1,0 +1,6 @@
+# case|path|client timeout ms|server delay ms|option whose behavior must remain composed
+redirect-policy|/client-timeout-options/redirect-policy|1000|600|CheckRedirect
+cookie-jar|/client-timeout-options/cookie-jar|1000|600|Client.Jar
+response-trailers|/client-timeout-options/during-body|150|500|response trailers
+request-trailers|/client-timeout-options/before-headers|150|500|request trailers
+got1xx|/client-timeout-options/informational|250|600|Got1xxResponse

@@ -21,7 +21,7 @@ fn verify_tls_case(
     var error = http::Error { .. };
     if tls_server_name.len > 0 {
         response, error = W2HttpClient::DoWithTLSClientServerName(
-            session, "GET", url, [], "", "", tls_server_name,
+            session, "GET", url, [], "", "", tls_server_name, 10000,
         );
     } else {
         response, error = W2HttpClient::Do(session, "GET", url, [], "", "");
@@ -66,7 +66,7 @@ fn verify_response_header_timeout_cases(base_url: const u8[:]) {
         }
         let url = str(base_url, "/response-header-timeout/", fields[0]);
         let response, error = W2HttpClient::DoWithResponseHeaderTimeout(
-            session, "GET", url, [], "", "", timeout_ms,
+            session, "GET", url, [], "", "", timeout_ms, 1000,
         );
         if fields[4] == "timeout" {
             assert(error.code == http::ETIMEDOUT && error.call == "timeout awaiting response headers");
@@ -314,7 +314,9 @@ fn verify_http_proxy_case(
     }
     let body:  const u8[:] = if raw_body == "-" { "" } else { raw_body };
     let media: const u8[:] = if body.len > 0 { "text/plain" } else { "" };
-    let response, error = W2HttpClient::DoWithHTTPProxy(session, method, target_url, proxy_url, headers, media, body);
+    let response, error = W2HttpClient::DoWithHTTPProxy(
+        session, method, target_url, proxy_url, headers, media, body, 10000,
+    );
     assert(error.code == 0 && response.status == 200 && response.body == expected_body);
 }
 
@@ -334,7 +336,7 @@ fn verify_http_proxy_connect_response_callback(
         assert(fields.len == 8);
         let target_url = str("https://", fields[6], ":", tls_port, fields[7]);
         let response, error = W2HttpClient::DoWithHTTPProxyOnConnectResponse(
-            session, fields[5], target_url, proxy_url, [], [], "", "",
+            session, fields[5], target_url, proxy_url, [], [], "", "", 10000,
         ) { event =>
             let header_value, has_header = W2HttpClient::ProxyConnectResponseHeaderValue(
                 event, "X-Proxy-Response",
@@ -374,7 +376,7 @@ fn verify_http_proxy_connect_header_limit(
         let fields = S::Split(line, "|");
         assert(fields.len == 5);
         let response, error = W2HttpClient::DoWithHTTPProxyMaxResponseHeaderBytes(
-            session, fields[2], fields[3], proxy_url, [], "", "", S::AsI(fields[1]),
+            session, fields[2], fields[3], proxy_url, [], "", "", S::AsI(fields[1]), 10000,
         );
         assert(error.code != 0 && response.status == 0);
         cases++;
@@ -396,16 +398,26 @@ fn verify_http_proxy_connect_timeout(
         assert(fields.len == 6);
         let timeout_ms = S::AsI(fields[1]);
         assert(timeout_ms > 0);
-        let session_timeout_ms = if fields[5] == "client" { 2000 } else { timeout_ms };
+        let session_timeout_ms = if fields[5] == "client" || fields[5] == "client-callback" { 2000 } else { timeout_ms };
         var timeout_session = http::session(session_timeout_ms);
         timeout_session.via = "127.0.0.1";
         var response = http::ClientResponse { .. };
         var error = http::Error { .. };
+        var callback_count = 0;
         if fields[5] == "client" {
             response, error = W2HttpClient::DoWithHTTPProxyClientTimeout(
                 timeout_session, fields[2], fields[3], proxy_url, [], "", "", timeout_ms,
             );
             assert(error.code == http::ETIMEDOUT && error.call == "Client.Timeout exceeded");
+        } else if fields[5] == "client-callback" {
+            response, error = W2HttpClient::DoWithHTTPProxyOnConnectResponse(
+                timeout_session, fields[2], fields[3], proxy_url, [], [], "", "", timeout_ms,
+            ) { event =>
+                callback_count++;
+                http::Error { .. }
+            };
+            assert(error.code == http::ETIMEDOUT && error.call == "Client.Timeout exceeded");
+            assert(callback_count == 0);
         } else {
             assert(fields[5] == "session");
             response, error = W2HttpClient::DoWithHTTPProxy(
@@ -417,7 +429,7 @@ fn verify_http_proxy_connect_timeout(
         http::free(timeout_session);
         cases++;
     }
-    assert(cases == 2);
+    assert(cases == 3);
 }
 
 fn verify_http_proxy_url_credentials(
@@ -458,7 +470,7 @@ fn verify_http_proxy_url_credentials(
                 });
             }
             response, error = W2HttpClient::DoWithHTTPProxyConnectHeaders(
-                tls_session, fields[3], target_url, credential_proxy_url, connect_headers, [], "", "",
+                tls_session, fields[3], target_url, credential_proxy_url, connect_headers, [], "", "", 10000,
             );
         }
         assert(error.code == 0 && response.status == 200 && response.body == fields[7]);
@@ -562,7 +574,7 @@ fn verify_http_proxy(
                 static_connect_headers.push(W2Http::HeaderField { Name: "User-Agent", Value: fields[10], HasValue: true });
                 static_connect_headers.push(W2Http::HeaderField { Name: "X-Proxy-Mode", Value: fields[11], HasValue: true });
                 response, error = W2HttpClient::DoWithHTTPProxyGetConnectHeaders(
-                    tls_session, fields[1], target_url, case_proxy_url, static_connect_headers, [], "", "",
+                    tls_session, fields[1], target_url, case_proxy_url, static_connect_headers, [], "", "", 10000,
                 ) { got_proxy, got_target, dynamic_headers =>
                     let arguments_ok = got_proxy == case_proxy_url && got_target == str(fields[2], ":", tls_port);
                     if arguments_ok {
@@ -578,7 +590,7 @@ fn verify_http_proxy(
                     connect_headers.push(W2Http::HeaderField { Name: "X-Proxy-Mode", Value: fields[9], HasValue: true });
                 }
                 response, error = W2HttpClient::DoWithHTTPProxyConnectHeaders(
-                    tls_session, fields[1], target_url, case_proxy_url, connect_headers, [], "", "",
+                    tls_session, fields[1], target_url, case_proxy_url, connect_headers, [], "", "", 10000,
                 );
             }
             if fields[5] == "success" {
@@ -1079,7 +1091,7 @@ fn verify_response_sequences(port: i64) {
         if fields[0] == "deliver-ten-1xx" || fields[0] == "reject-first-1xx" {
             var delivered = 0;
             let response, error = W2HttpClient::DoWithGot1xxResponse(
-                session, fields[1], url, [], media, body, max_response_header_bytes,
+                session, fields[1], url, [], media, body, max_response_header_bytes, 10000,
             ) { code, raw_headers =>
                 delivered++;
                 let value, has_value = W2HttpClient::InformationalHeaderValue(raw_headers, "x-header");
@@ -1111,7 +1123,7 @@ fn verify_response_sequences(port: i64) {
             continue;
         }
         let response, error = W2HttpClient::DoWithMaxResponseHeaderBytes(
-            session, fields[1], url, [], media, body, max_response_header_bytes,
+            session, fields[1], url, [], media, body, max_response_header_bytes, 10000,
         );
         if fields[4] == "error" {
             if error.code == 0 || response.status != 0 {
@@ -1232,6 +1244,97 @@ fn verify_redirect_no_location_cases(session: http::Session&, base_url: const u8
     assert(cases == 2);
 }
 
+fn verify_client_timeout_option_composition(base_url: const u8[:]) {
+    let fixture = L::ReadFile("W2/testdata/net_http_client_timeout_options.tsv");
+    assert(fixture.len > 0);
+    let lines = S::Split(fixture, "\n");
+    var cases = 0;
+    for line_index in lines.len {
+        let line = lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 5 && fields[4] != "");
+        let timeout_ms = S::AsI(fields[2]);
+        let delay_ms = S::AsI(fields[3]);
+        assert(timeout_ms > 0 && delay_ms > 0);
+        if fields[0] == "redirect-policy" || fields[0] == "cookie-jar" {
+            assert(delay_ms < timeout_ms && delay_ms * 2 > timeout_ms);
+        } else {
+            assert(delay_ms > timeout_ms);
+        }
+        var session = http::session(2000);
+        session.via = "127.0.0.1";
+        var response = http::ClientResponse { .. };
+        var error = http::Error { .. };
+        var callback_count = 0;
+        var empty_headers: W2Http::HeaderField[>..] = [];
+        let url = str(base_url, fields[1]);
+        if fields[0] == "redirect-policy" {
+            response, error = W2HttpClient::DoWithRedirectPolicy(
+                session, "GET", url, [], "", "", timeout_ms,
+            ) { event =>
+                assert(event.Status == 302 && event.RedirectCount == callback_count);
+                callback_count++;
+                W2HttpClient::FollowRedirect()
+            };
+            assert(callback_count == 1);
+        } else if fields[0] == "cookie-jar" {
+            var jar_cookie = 0;
+            var sent_jar_cookie = 0;
+            response, error = W2HttpClient::DoWithCookieJar(
+                session, "GET", url, [], "", "", timeout_ms,
+            ) { event, cookies =>
+                if event.IsResponse {
+                    assert(event.URL == url && event.SetCookieLines.len == 1);
+                    assert(event.SetCookieLines[0] == "timeout=option; Path=/");
+                    jar_cookie = 1;
+                } else {
+                    callback_count++;
+                    if event.URL == str(base_url, "/client-timeout-options/redirect-final?case=cookie-jar") {
+                        assert(jar_cookie == 1);
+                        W2HttpClient::CookieJarPush(cookies, "timeout", "option");
+                        sent_jar_cookie++;
+                    }
+                }
+            };
+            assert(callback_count == 2 && jar_cookie == 1 && sent_jar_cookie == 1);
+        } else if fields[0] == "response-trailers" {
+            var trailers = W2HttpClient::TrailerList { .. };
+            response, error = W2HttpClient::DoWithTrailers(
+                session, "GET", url, empty_headers, "", "", trailers, timeout_ms,
+            );
+            assert(W2HttpClient::TrailerCount(trailers) == 0);
+        } else if fields[0] == "request-trailers" {
+            var request_trailers: W2Http::HeaderField[1] = [W2Http::HeaderField {
+                Name: "X-Request-Trailer", Value: "request-trailer", HasValue: true,
+            }];
+            response, error = W2HttpClient::DoWithRequestTrailers(
+                session, "POST", url, [], "text/plain", "payload", request_trailers, timeout_ms,
+            );
+        } else if fields[0] == "got1xx" {
+            response, error = W2HttpClient::DoWithGot1xxResponse(
+                session, "GET", url, [], "", "", 10 * 1024 * 1024, timeout_ms,
+            ) { code, raw_headers =>
+                assert(code == 103 && raw_headers.len > 0);
+                callback_count++;
+                http::Error { .. }
+            };
+            assert(callback_count == 1);
+        } else {
+            assert(false);
+        }
+        if error.code != http::ETIMEDOUT || error.call != "Client.Timeout exceeded" || response.status != 0 {
+            print("timeout option ", fields[0], " returned status ", response.status,
+                " error ", error.call, ":", error.code);
+            assert(false);
+        }
+        assert(session.ms == 2000);
+        http::free(session);
+        cases++;
+    }
+    assert(cases == 5);
+}
+
 fn verify_expect_continue_cases(port: i64) {
     let fixture = L::ReadFile("W2/testdata/net_http_client_expect_continue.tsv");
     assert(fixture.len > 0);
@@ -1258,7 +1361,7 @@ fn verify_expect_continue_cases(port: i64) {
             }
         } else {
             let response, error = W2HttpClient::DoWithExpectContinueTimeout(
-                mut_session, "PUT", url, headers, "", "request body", timeout_ms,
+                mut_session, "PUT", url, headers, "", "request body", timeout_ms, 10000,
             );
             if error.code != 0 || response.status != want_status || response.body.len != 0 {
                 print("Expect: 100-continue ", fields[0], " response ", response.status, " error ", error.code);
@@ -1571,6 +1674,7 @@ fn main() {
     }
     assert(timeout_cases == 2);
     verify_client_timeout_budget_cases(base_url);
+    verify_client_timeout_option_composition(base_url);
     verify_response_header_timeout_cases(base_url);
 
     let redirected_post, post_error = W2HttpClient::Do(session, "POST", str(base_url, "/method-301"), headers, "text/plain", "payload");
