@@ -1,0 +1,5 @@
+#case|first-header-count|second-header-count|first-cookie-name|remaining-cookie-name|lookup-name|expected-result-count|expected-first-value
+at-limit|3000|0|sid|sid|sid|3000|0
+single-header-over-limit|3001|0|sid|sid|sid|0|@none
+combined-headers-over-limit|1500|1501|sid|sid|sid|0|@none
+filtered-lookup-over-limit|1|3000|sid|other|sid|0|@none

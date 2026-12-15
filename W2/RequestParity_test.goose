@@ -86,6 +86,14 @@ fn net_http_decode_sniff_bytes(value: const u8[:]) -> u8[>..] {
     return decoded;
 }
 
+fn append_net_http_cookie_pairs(out: u8[>..]&, count: i64, first_name: const u8[:], rest_name: const u8[:]) {
+    for index in count {
+        if index > 0 { out.append("; "); }
+        let name = if index == 0 { first_name } else { rest_name };
+        format(out, name, "=", index);
+    }
+}
+
 fn main() {
     let fixture = L::ReadFile("W2/testdata/request_metadata_parity.txt");
     assert(fixture.len > 0);
@@ -862,6 +870,42 @@ fn main() {
         cookie_cases++;
     }
     assert(cookie_cases == 14);
+
+    let cookie_limit_fixture = L::ReadFile("W2/testdata/net_http_request_cookie_limit.tsv");
+    assert(cookie_limit_fixture.len > 0);
+    let cookie_limit_lines = S::Split(cookie_limit_fixture, "\n");
+    var cookie_limit_cases = 0;
+    for line_index in cookie_limit_lines.len {
+        let line = cookie_limit_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 8);
+        let first_count = S::AsI(fields[1]);
+        let second_count = S::AsI(fields[2]);
+        var request_text: u8[>..] = "GET / HTTP/1.1\r\nHost: example.test\r\n";
+        if first_count > 0 {
+            request_text.append("Cookie: ");
+            append_net_http_cookie_pairs(request_text, first_count, fields[3], fields[4]);
+            request_text.append("\r\n");
+        }
+        if second_count > 0 {
+            request_text.append("Cookie: ");
+            append_net_http_cookie_pairs(request_text, second_count, fields[4], fields[4]);
+            request_text.append("\r\n");
+        }
+        request_text.append("\r\n");
+        let req, status = http::parse(request_text, 1 << 20);
+        assert(status == 200);
+        let values = W2Http::RequestCookieValues(req, fields[5]);
+        let expected_count = S::AsI(fields[6]);
+        assert(A::StringListLen(values) == expected_count);
+        let first, found = W2Http::RequestCookieValue(req, fields[5]);
+        let should_find = fields[7] != "@none";
+        assert(found == should_find);
+        if should_find { assert(first == fields[7]); }
+        cookie_limit_cases++;
+    }
+    assert(cookie_limit_cases == 4);
 
     let basic_auth_fixture = L::ReadFile("W2/testdata/net_http_basic_auth_parity.txt");
     assert(basic_auth_fixture.len > 0);

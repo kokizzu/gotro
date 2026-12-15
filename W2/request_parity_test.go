@@ -623,6 +623,72 @@ func TestW2SharedNetHTTPCookieParity(t *testing.T) {
 	}
 }
 
+func TestW2NetHTTPRequestCookieLimitParity(t *testing.T) {
+	t.Setenv("GODEBUG", "")
+	rows := readDelimitedParityRows(t, "net_http_request_cookie_limit.tsv", 8, "|")
+	for line, fields := range rows {
+		t.Run(fields[0], func(t *testing.T) {
+			requestText := strings.Builder{}
+			requestText.WriteString("GET / HTTP/1.1\r\nHost: example.test\r\n")
+			counts := [2]int{}
+			for index := range counts {
+				count, err := strconv.Atoi(fields[index+1])
+				if err != nil || count < 0 {
+					t.Fatalf("fixture line %d has invalid cookie count %q", line+1, fields[index+1])
+				}
+				counts[index] = count
+				if count == 0 {
+					continue
+				}
+				requestText.WriteString("Cookie: ")
+				if index == 0 {
+					appendNetHTTPCookiePairs(&requestText, count, fields[3], fields[4])
+				} else {
+					appendNetHTTPCookiePairs(&requestText, count, fields[4], fields[4])
+				}
+				requestText.WriteString("\r\n")
+			}
+			requestText.WriteString("\r\n")
+
+			request, err := http.ReadRequest(bufio.NewReader(strings.NewReader(requestText.String())))
+			if err != nil {
+				t.Fatalf("parse request with %d and %d cookie pairs: %v", counts[0], counts[1], err)
+			}
+			wantCount, err := strconv.Atoi(fields[6])
+			if err != nil {
+				t.Fatalf("fixture line %d has invalid expected count %q", line+1, fields[6])
+			}
+			cookies := request.CookiesNamed(fields[5])
+			if len(cookies) != wantCount || len(request.Cookies()) != wantCount {
+				t.Fatalf("CookiesNamed/Cookies count = %d/%d, want %d", len(cookies), len(request.Cookies()), wantCount)
+			}
+			cookie, err := request.Cookie(fields[5])
+			if fields[7] == "@none" {
+				if err == nil || cookie != nil {
+					t.Fatalf("Cookie(%q) = %#v, %v, want no cookie", fields[5], cookie, err)
+				}
+			} else if err != nil || cookie == nil || cookie.Value != fields[7] {
+				t.Fatalf("Cookie(%q) = %#v, %v; want first value %q", fields[5], cookie, err, fields[7])
+			}
+		})
+	}
+}
+
+func appendNetHTTPCookiePairs(out *strings.Builder, count int, firstName, restName string) {
+	for index := range count {
+		if index > 0 {
+			out.WriteString("; ")
+		}
+		name := restName
+		if index == 0 {
+			name = firstName
+		}
+		out.WriteString(name)
+		out.WriteByte('=')
+		out.WriteString(strconv.Itoa(index))
+	}
+}
+
 func TestW2SharedNetHTTPBasicAuthParity(t *testing.T) {
 	for line, fields := range readDelimitedParityRows(t, "net_http_basic_auth_parity.txt", 4, "|") {
 		t.Run(strconv.Itoa(line+1), func(t *testing.T) {

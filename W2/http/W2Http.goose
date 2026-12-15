@@ -6,6 +6,7 @@ namespace W2Http;
 
 let W2_URL_AUTHORITY_END = byte_set("/?#");
 let W2_URL_REFERENCE_SUFFIX = byte_set("?#");
+let W2_HTTP_MAX_REQUEST_COOKIES = 3000;
 
 // HeaderField borrows one key/value entry from a Go net/http.Header map; keep
 // the referenced strings alive until WriteResponseHeaderSubset returns.
@@ -69,10 +70,24 @@ fn w2_http_ascii_lower(byte: u8) -> u8 {
 // order. Cookie names are case-sensitive, and the returned strings are owned.
 fn RequestCookieValues(req: const http::Request&, name: const u8[:]) -> A::StringList {
     var values = A::NewStringList();
+    if w2_request_cookie_count(req) > W2_HTTP_MAX_REQUEST_COOKIES { return values; }
     http::each_cookie(req) { cookie_name, cookie_value =>
         if cookie_name == name { A::StringListPush(values, cookie_value); }
     };
     return values;
+}
+
+// Go's net/http readCookies rejects the entire request-cookie set when the
+// semicolon count plus one across Cookie fields exceeds its default limit.
+fn w2_request_cookie_count(req: const http::Request&) -> i64 {
+    var count = 0;
+    http::each_field(req) { name, value =>
+        if http::same_name(name, "Cookie") {
+            count++;
+            for byte in value { if byte == ';' { count++; } }
+        }
+    };
+    return count;
 }
 
 // RequestCookieValue returns the first matching request-cookie value, like

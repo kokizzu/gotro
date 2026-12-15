@@ -341,7 +341,8 @@ The shared tests adapt applicable cases from Go's `net/http/request_test.go`,
 request/query/form cases, 10 parsed request-field cases (`Method`,
 `RequestURI`, `Host`, `UserAgent`, and `Referer`), 9 raw-header cases covering
 `Header.Get` and `Header.Values`, 32 token cases adapted from
-`net/http/header_test.go`, 14 inbound cookie cases, 15 inbound Basic
+`net/http/header_test.go`, 14 inbound cookie cases and four combined-cookie
+count-limit cases, 15 inbound Basic
 authorization cases, 4 `SetBasicAuth` cases, eight rows covering Go's four
 `AddCookie` cases, 12 `Cookie.Valid` cases, 15 `Request.Write` head cases,
 12 request-body framing cases, 10 proxy-form request cases, and five exact-wire
@@ -354,7 +355,11 @@ response-read error cases, 12 `Response.Location` cases, 16 `ParseTime` cases,
 boundary cases adapted from Go's `TestReadResponseCloseInMiddle`, and 10
 multipart file cases. The counts
 exclude auxiliary fixture rows that provide header fields for other cases, and
-the 3000/3001-cookie limit boundary checks.
+the 3000/3001-pair `ParseCookie` and `Request.Cookies` limit boundary checks.
+`W2Http::RequestCookieValues` matches `net/http`'s default 3000-pair limit:
+it counts semicolons plus one across every Cookie field before filtering by
+name, and returns no matches when the combined count is higher. Goose uses
+that default and does not expose Go's `GODEBUG=httpcookiemaxnum` override.
 The multipart fixtures compare Goose's
 `RequestMultipartFile` with Go's `Request.FormFile`, including repeated file
 fields, file order, empty and missing filenames, malformed multipart tails,
