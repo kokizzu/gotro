@@ -34,6 +34,7 @@ enum RedirectAction {
 enum ClientCallbackKind {
     Cookie,
     Redirect,
+    Informational,
 }
 
 struct RedirectEvent {
@@ -52,9 +53,10 @@ struct RedirectDecision {
 }
 
 struct ClientCallbackEvent {
-    Kind:     ClientCallbackKind,
-    Redirect: RedirectEvent,
-    Cookie:   CookieJarEvent,
+    Kind:              ClientCallbackKind,
+    Redirect:          RedirectEvent,
+    InformationalCode: i64,
+    Cookie:            CookieJarEvent,
 }
 
 // CookieJarPush appends one cookie to the name/value/quoted triples returned
@@ -82,13 +84,28 @@ fn w2_http_client_empty_redirect_event() -> RedirectEvent {
 
 fn w2_http_client_cookie_callback_event(event: CookieJarEvent) -> ClientCallbackEvent {
     return ClientCallbackEvent {
-        Kind: ClientCallbackKind.Cookie, Redirect: w2_http_client_empty_redirect_event(), Cookie: copy(event),
+        Kind:   ClientCallbackKind.Cookie, Redirect: w2_http_client_empty_redirect_event(), InformationalCode: 0,
+        Cookie: copy(event),
     };
 }
 
 fn w2_http_client_redirect_callback_event(event: RedirectEvent) -> ClientCallbackEvent {
     return ClientCallbackEvent {
-        Kind: ClientCallbackKind.Redirect, Redirect: event, Cookie: w2_http_client_empty_cookie_event(),
+        Kind:   ClientCallbackKind.Redirect, Redirect: event, InformationalCode: 0,
+        Cookie: w2_http_client_empty_cookie_event(),
+    };
+}
+
+fn w2_http_client_informational_callback_event(
+    code:        i64,
+    raw_headers: const u8[:],
+) -> ClientCallbackEvent {
+    // The informational callback borrows raw header lines in Cookie.URL; the
+    // cookie list stays empty so no header slices need to outlive this exchange.
+    return ClientCallbackEvent {
+        Kind:              ClientCallbackKind.Informational, Redirect: w2_http_client_empty_redirect_event(),
+        InformationalCode: code,
+        Cookie:            CookieJarEvent { URL: raw_headers, IsResponse: false, SetCookieLines: w2_http_client_empty_cookies() },
     };
 }
 
@@ -299,7 +316,7 @@ fn Do(
     body:    const u8[:],
 ) -> http::ClientResponse, http::Error {
     return w2_http_client_do(
-        session, method, url, headers, media, body, false, 0, false, DefaultExpectContinueTimeout,
+        session, method, url, headers, media, body, false, 0, false, DefaultExpectContinueTimeout, false,
     ) { event, cookies => FollowRedirect() };
 }
 
@@ -317,7 +334,7 @@ fn DoWithExpectContinueTimeout(
     expect_continue_timeout: i64,
 ) -> http::ClientResponse, http::Error {
     return w2_http_client_do(
-        session, method, url, headers, media, body, false, 0, false, expect_continue_timeout,
+        session, method, url, headers, media, body, false, 0, false, expect_continue_timeout, false,
     ) { event, cookies => FollowRedirect() };
 }
 
@@ -335,7 +352,7 @@ fn DoWithMaxResponseHeaderBytes(
 ) -> http::ClientResponse, http::Error {
     return w2_http_client_do(
         session, method, url, headers, media, body, false, max_response_header_bytes, false,
-        DefaultExpectContinueTimeout,
+        DefaultExpectContinueTimeout, false,
     ) { event, cookies => FollowRedirect() };
 }
 
@@ -353,10 +370,60 @@ fn DoWithRedirectPolicy<Redirect: fn(RedirectEvent) -> RedirectDecision>(
     body:    const u8[:],
 ) -> http::ClientResponse, http::Error {
     return w2_http_client_do(
-        session, method, url, headers, media, body, false, 0, true, DefaultExpectContinueTimeout,
+        session, method, url, headers, media, body, false, 0, true, DefaultExpectContinueTimeout, false,
     ) { event, cookies =>
         var decision = FollowRedirect();
         if event.Kind == ClientCallbackKind.Redirect { decision = Redirect(event.Redirect); }
+        decision
+    };
+}
+
+// InformationalHeaderValue returns one case-insensitive field value from the
+// raw header lines supplied to DoWithGot1xxResponse. Duplicate field lines
+// return the first value, matching Go Header.Get.
+fn InformationalHeaderValue(raw_headers: const u8[:], name: const u8[:]) -> const u8[:], bool {
+    var line_start = 0;
+    while line_start < raw_headers.len {
+        let relative_end = find(raw_headers[line_start..], "\r\n");
+        let line_end = if relative_end < 0 { raw_headers.len } else { line_start + relative_end };
+        let line = raw_headers[line_start..line_end];
+        let colon = find(line, ":");
+        if colon > 0 && w2_http_client_header_name_equal(line[..colon], name) {
+            return w2_http_client_trim_ows(line[colon + 1..]), true;
+        }
+        if relative_end < 0 { break; }
+        line_start = line_end + 2;
+    }
+    return "", false;
+}
+
+// DoWithGot1xxResponse invokes the callback for every informational HTTP/1.x
+// response except terminal 101. The callback receives the status and raw
+// CRLF-separated header lines; use InformationalHeaderValue for case-insensitive
+// lookup. A nonzero callback error aborts the exchange. Observed 1xx blocks
+// reset the byte limit as Go's Transport does.
+fn DoWithGot1xxResponse<Got1xx: fn(i64, const u8[:]) -> http::Error>(
+    session:                   http::Session&,
+    method:                    const u8[:],
+    url:                       const u8[:],
+    headers:                   const W2Http::HeaderField[:],
+    media:                     const u8[:],
+    body:                      const u8[:],
+    max_response_header_bytes: i64,
+) -> http::ClientResponse, http::Error {
+    return w2_http_client_do(
+        session, method, url, headers, media, body, false, max_response_header_bytes, false,
+        DefaultExpectContinueTimeout, true,
+    ) { event, cookies =>
+        var decision = FollowRedirect();
+        if event.Kind == ClientCallbackKind.Informational {
+            let callback_error = Got1xx(event.InformationalCode, event.Cookie.URL);
+            if callback_error.code != 0 {
+                decision = RejectRedirect(
+                    if callback_error.call.len > 0 { callback_error.call } else { "informational response callback" },
+                );
+            }
+        }
         decision
     };
 }
@@ -383,6 +450,7 @@ fn DoWithCookieJar<Jar: fn(CookieJarEvent, const u8[:][>..]&)>(
 ) -> http::ClientResponse, http::Error {
     return w2_http_client_do(
         session, method, url, headers, media, body, true, 0, false, DefaultExpectContinueTimeout,
+        false,
     ) { event, cookies =>
         if event.Kind == ClientCallbackKind.Cookie { Jar(event.Cookie, cookies); }
         FollowRedirect()
@@ -400,6 +468,7 @@ fn w2_http_client_do<Callback: fn(ClientCallbackEvent, const u8[:][>..]&) -> Red
     max_response_header_bytes: i64,
     redirect_policy_enabled:   bool,
     expect_continue_timeout:   i64,
+    deliver_1xx:               bool,
 ) -> http::ClientResponse, http::Error {
     var current_url:    u8[>..]     = str(url);
     var current_method: const u8[:] = if method.len == 0 { "GET" } else { method };
@@ -448,7 +517,8 @@ fn w2_http_client_do<Callback: fn(ClientCallbackEvent, const u8[:][>..]&) -> Red
             has_referer,
             max_response_header_bytes,
             expect_continue_timeout,
-        );
+            deliver_1xx,
+        ) { event, cookies => Callback(event, cookies) };
         if request_error.code != 0 { return response, request_error; }
 
         if cookie_jar_enabled {
@@ -529,7 +599,7 @@ fn w2_http_client_do<Callback: fn(ClientCallbackEvent, const u8[:][>..]&) -> Red
     return http::ClientResponse { .. }, w2_http_client_policy_error("unreachable");
 }
 
-fn w2_http_client_send(
+fn w2_http_client_send<InfoCallback: fn(ClientCallbackEvent, const u8[:][>..]&) -> RedirectDecision>(
     session:                      http::Session&,
     method:                       const u8[:],
     url:                          const u8[:],
@@ -548,6 +618,7 @@ fn w2_http_client_send(
     has_referer:                  bool,
     max_response_header_bytes:    i64,
     expect_continue_timeout:      i64,
+    deliver_1xx:                  bool,
 ) -> http::ClientResponse, http::Error {
     let cookie_header, has_cookie_header = w2_http_client_cookie_header(
         headers, jar_cookies, explicit_cookie_override, has_explicit_cookie_override, strip_sensitive_headers,
@@ -561,8 +632,8 @@ fn w2_http_client_send(
     );
     return w2_http_client_exchange_with_host(
         session, method, url, host_override, send_host_override && host_override.len > 0, request, headers,
-        max_response_header_bytes, expect_continue_timeout,
-    );
+        max_response_header_bytes, expect_continue_timeout, deliver_1xx,
+    ) { event, cookies => InfoCallback(event, cookies) };
 }
 
 fn w2_http_client_fill_request(
@@ -693,7 +764,7 @@ fn w2_http_client_rewrite_transport_headers(
 // goose-http's request writer owns User-Agent and rejects Connection. Use its
 // public HTTP/1 socket primitives so W2 can match those Go semantics and honor
 // Request.Host without changing the URL peer or TLS name.
-fn w2_http_client_exchange_with_host(
+fn w2_http_client_exchange_with_host<InfoCallback: fn(ClientCallbackEvent, const u8[:][>..]&) -> RedirectDecision>(
     session:                   http::Session&,
     method:                    const u8[:],
     url:                       const u8[:],
@@ -703,6 +774,7 @@ fn w2_http_client_exchange_with_host(
     headers:                   const W2Http::HeaderField[:],
     max_response_header_bytes: i64,
     expect_continue_timeout:   i64,
+    deliver_1xx:               bool,
 ) -> http::ClientResponse, http::Error {
     var response = http::ClientResponse { .. };
     var parsed_url, url_ok = http::parse_url(url);
@@ -730,6 +802,7 @@ fn w2_http_client_exchange_with_host(
     var response_header_limit_state = ResponseHeaderLimitState {
         SearchFrom: 0, PendingFrom: 0, Counted: 0, Complete: false,
     };
+    var informational_scan = 0;
     let open_error = http::open(session, parsed_url);
     if open_error.code != 0 { return response, open_error; }
     var write_error = if gate_body {
@@ -742,9 +815,11 @@ fn w2_http_client_exchange_with_host(
         return response, write_error;
     }
     if gate_body {
-        let send_body, continue_error = w2_http_client_wait_for_continue(
+        let send_body, next_scan, continue_error = w2_http_client_wait_for_continue(
             session, raw, headers, response_header_limit, response_header_limit_state, expect_continue_timeout,
-        );
+            deliver_1xx,
+        ) { event, cookies => InfoCallback(event, cookies) };
+        informational_scan = next_scan;
         if continue_error.code != 0 {
             http::hangup(session);
             response.status = 0;
@@ -766,13 +841,25 @@ fn w2_http_client_exchange_with_host(
             return response, read_error;
         }
         if count > 0 { raw.append(buffer[..count]); }
-        if w2_http_client_response_header_limit_exceeded(
+        var response_raw: const u8[:] = raw;
+        if deliver_1xx {
+            let next_scan, _, _, informational_error = w2_http_client_scan_informational(
+                raw, informational_scan, response_header_limit,
+            ) { event, cookies => InfoCallback(event, cookies) };
+            informational_scan = next_scan;
+            if informational_error.code != 0 {
+                http::hangup(session);
+                response.status = 0;
+                return response, informational_error;
+            }
+            response_raw = raw[informational_scan..];
+        } else if w2_http_client_response_header_limit_exceeded(
             raw, response_header_limit, response_header_limit_state,
         ) {
             http::hangup(session);
             return response, w2_http_client_policy_error("response headers exceeded");
         }
-        let read = ReadResponse(raw, count == 0, method == "HEAD", session.max_body, response);
+        let read = ReadResponse(response_raw, count == 0, method == "HEAD", session.max_body, response);
         if read == http::READ_COMPLETE || read == http::READ_AT_CLOSE {
             let connection, has_connection = http::header(response, "Connection");
             if read == http::READ_AT_CLOSE || response.status == 101 ||
@@ -807,53 +894,112 @@ fn w2_http_client_expects_continue(headers: const W2Http::HeaderField[:]) -> boo
     return false;
 }
 
-fn w2_http_client_wait_for_continue(
+fn w2_http_client_scan_informational<InfoCallback: fn(ClientCallbackEvent, const u8[:][>..]&) -> RedirectDecision>(
+    raw:   const u8[:],
+    start: i64,
+    limit: i64,
+) -> i64, i64, bool, http::Error {
+    var scan = start;
+    var got_continue = false;
+    loop {
+        let relative_end = find(raw[scan..], "\r\n\r\n");
+        if relative_end < 0 {
+            if raw.len - scan > limit { return scan, 0, got_continue, w2_http_client_policy_error("response headers exceeded"); }
+            return scan, 0, got_continue, w2_http_client_no_error();
+        }
+        let header_end = scan + relative_end + 4;
+        let head = raw[scan..header_end];
+        if head.len > limit { return scan, 0, got_continue, w2_http_client_policy_error("response headers exceeded"); }
+        let status = w2_http_response_status_code(head);
+        if status < 0 { return scan, 0, got_continue, w2_http_client_no_error(); }
+        if status < 100 || status >= 200 || status == 101 {
+            return scan, status, got_continue, w2_http_client_no_error();
+        }
+        let status_end = find(head, "\r\n");
+        let header_end_offset = find(head, "\r\n\r\n");
+        if status_end < 0 || header_end_offset < 0 {
+            return scan, 0, got_continue, w2_http_client_policy_error("response");
+        }
+        let raw_headers = head[status_end + 2..header_end_offset];
+        var callback_cookies: const u8[:][>..] = [];
+        let callback_event = w2_http_client_informational_callback_event(status, raw_headers);
+        let decision = InfoCallback(callback_event, callback_cookies);
+        if decision.Action == RedirectAction.Reject {
+            return scan, 0, got_continue, w2_http_client_policy_error(
+                if decision.Error.len > 0 { decision.Error } else { "informational response callback" },
+            );
+        }
+        if decision.Action != RedirectAction.Follow {
+            return scan, 0, got_continue, w2_http_client_policy_error("invalid informational callback decision");
+        }
+        if status == 100 { got_continue = true; }
+        scan = header_end;
+    }
+}
+
+fn w2_http_client_wait_for_continue<InfoCallback: fn(ClientCallbackEvent, const u8[:][>..]&) -> RedirectDecision>(
     session:                 http::Session&,
     raw:                     u8[>..]&,
     headers:                 const W2Http::HeaderField[:],
     response_header_limit:   i64,
     response_header_state:   ResponseHeaderLimitState&,
     expect_continue_timeout: i64,
-) -> bool, http::Error {
+    deliver_1xx:             bool,
+) -> bool, i64, http::Error {
     let session_timeout = session.ms;
     let deadline = http::net_clock_ms() + expect_continue_timeout;
     var header_scan = 0;
     var buffer: u8[16384] = [0; 16384];
     loop {
         let remaining = deadline - http::net_clock_ms();
-        if remaining <= 0 { return true, http::Error { .. }; }
+        if remaining <= 0 { return true, header_scan, http::Error { .. }; }
         let wait_ms = if session_timeout < 0 || remaining < session_timeout { remaining } else { session_timeout };
         session.ms = wait_ms;
         let count, read_error = http::take(session, buffer);
         session.ms = session_timeout;
         if read_error.code != 0 {
             if read_error.code == http::ETIMEDOUT {
-                if session_timeout < 0 || remaining <= session_timeout { return true, http::Error { .. }; }
+                if session_timeout < 0 || remaining <= session_timeout {
+                    return true, header_scan, http::Error { .. };
+                }
             }
-            return false, read_error;
+            return false, header_scan, read_error;
         }
-        if count == 0 { return false, w2_http_client_policy_error("response"); }
+        if count == 0 { return false, header_scan, w2_http_client_policy_error("response"); }
         raw.append(buffer[..count]);
-        if w2_http_client_response_header_limit_exceeded(raw, response_header_limit, response_header_state) {
-            return false, w2_http_client_policy_error("response headers exceeded");
-        }
-
-        loop {
-            let relative_end = find(raw[header_scan..], "\r\n\r\n");
-            if relative_end < 0 { break; }
-            let header_end = header_scan + relative_end + 4;
-            let head = raw[header_scan..header_end];
-            header_scan = header_end;
-            let status = w2_http_response_status_code(head);
-            if status < 0 { return false, w2_http_client_policy_error("response"); }
-            if status == 100 { return true, http::Error { .. }; }
-            if status >= 100 && status < 200 && status != 101 { continue; }
-            if status >= 200 || status == 101 {
-                let close = w2_http_client_response_head_closes(head) ||
+        if deliver_1xx {
+            let next_scan, final_status, got_continue, scan_error = w2_http_client_scan_informational(
+                raw, header_scan, response_header_limit,
+            ) { event, cookies => InfoCallback(event, cookies) };
+            header_scan = next_scan;
+            if scan_error.code != 0 { return false, header_scan, scan_error; }
+            if got_continue { return true, header_scan, w2_http_client_no_error(); }
+            if final_status >= 200 || final_status == 101 {
+                let close = w2_http_client_response_head_closes(raw[header_scan..]) ||
                     w2_http_client_request_connection_closes(headers);
-                return !close, http::Error { .. };
+                return !close, header_scan, w2_http_client_no_error();
             }
-            return false, w2_http_client_policy_error("response");
+        } else {
+            if w2_http_client_response_header_limit_exceeded(raw, response_header_limit, response_header_state) {
+                return false, header_scan, w2_http_client_policy_error("response headers exceeded");
+            }
+            loop {
+                let relative_end = find(raw[header_scan..], "\r\n\r\n");
+                if relative_end < 0 { break; }
+                let header_end = header_scan + relative_end + 4;
+                let head = raw[header_scan..header_end];
+                header_scan = header_end;
+                let status = w2_http_response_status_code(head);
+                if status < 0 { return false, header_scan, w2_http_client_policy_error("response"); }
+                if status == 100 { return true, header_scan, http::Error { .. }; }
+                if status >= 100 && status < 200 && status != 101 { continue; }
+                if status >= 200 || status == 101 {
+                    let close = w2_http_client_response_head_closes(head) ||
+                        w2_http_client_request_connection_closes(headers);
+                    return !close, header_scan, http::Error { .. };
+                }
+                return false, header_scan, w2_http_client_policy_error("response");
+            }
         }
     }
 }

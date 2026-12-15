@@ -414,6 +414,40 @@ fn verify_response_sequences(port: i64) {
         let body:  const u8[:] = if fields[2] == "-" { "" } else { fields[2] };
         let media: const u8[:] = if body.len > 0 { "text/plain" } else { "" };
         let max_response_header_bytes = if fields[8] == "-" { 0 } else { S::AsI(fields[8]) };
+        if fields[0] == "deliver-ten-1xx" || fields[0] == "reject-first-1xx" {
+            var delivered = 0;
+            let response, error = W2HttpClient::DoWithGot1xxResponse(
+                session, fields[1], url, [], media, body, max_response_header_bytes,
+            ) { code, raw_headers =>
+                delivered++;
+                let value, has_value = W2HttpClient::InformationalHeaderValue(raw_headers, "x-header");
+                if code != 123 || !has_value || value.len != 100 {
+                    print("Got1xxResponse received code ", code, " and header length ", value.len);
+                    assert(false);
+                }
+                for byte in value { if byte != 'a' { assert(false); } }
+                if fields[0] == "reject-first-1xx" {
+                    http::Error { call: "stop after first informational response", code: 1 }
+                } else {
+                    http::Error { .. }
+                }
+            };
+            if fields[0] == "reject-first-1xx" {
+                if error.code == 0 || response.status != 0 || delivered != 1 {
+                    print("Got1xxResponse did not abort after one informational response: status ", response.status, ", error ", error.code, ", callbacks ", delivered);
+                    assert(false);
+                }
+            } else {
+                if error.code != 0 || response.status != S::AsI(fields[4]) {
+                    print("Got1xxResponse response sequence failed: status ", response.status, ", error ", error.code);
+                    assert(false);
+                }
+                assert(delivered == 10);
+            }
+            http::free(session);
+            cases++;
+            continue;
+        }
         let response, error = W2HttpClient::DoWithMaxResponseHeaderBytes(
             session, fields[1], url, [], media, body, max_response_header_bytes,
         );
@@ -457,7 +491,7 @@ fn verify_response_sequences(port: i64) {
         http::free(session);
         cases++;
     }
-    assert(cases == 9);
+    assert(cases == 11);
 }
 
 fn verify_redirect_policy_callbacks(session: http::Session&, base_url: const u8[:]) {

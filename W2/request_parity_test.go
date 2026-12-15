@@ -13,6 +13,8 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"net/http/httptrace"
+	"net/textproto"
 	"net/url"
 	"os"
 	"slices"
@@ -2711,7 +2713,28 @@ func TestW2SharedNetHTTPClientResponseSequencesParity(t *testing.T) {
 			if fields[2] == "-" {
 				request.Body = nil
 			}
+			got1xx := 0
+			if fields[0] == "deliver-ten-1xx" || fields[0] == "reject-first-1xx" {
+				request = request.WithContext(httptrace.WithClientTrace(request.Context(), &httptrace.ClientTrace{
+					Got1xxResponse: func(code int, header textproto.MIMEHeader) error {
+						got1xx++
+						if code != 123 || header.Get("X-Header") != strings.Repeat("a", 100) {
+							return fmt.Errorf("Got1xxResponse = %d, %q", code, header.Get("X-Header"))
+						}
+						if fields[0] == "reject-first-1xx" {
+							return errors.New("stop after first informational response")
+						}
+						return nil
+					},
+				}))
+			}
 			response, err := client.Do(request)
+			if fields[0] == "reject-first-1xx" {
+				if err == nil || response != nil || got1xx != 1 {
+					t.Fatalf("Do = response %v, error %v, callbacks %d; want callback abort after one 1xx", response, err, got1xx)
+				}
+				return
+			}
 			if fields[4] == "error" {
 				if err == nil || response != nil {
 					t.Fatalf("Do = response %v, error %v; want no response and an error", response, err)
@@ -2728,6 +2751,9 @@ func TestW2SharedNetHTTPClientResponseSequencesParity(t *testing.T) {
 			}
 			if response.StatusCode != wantStatus {
 				t.Fatalf("status = %d, want %d", response.StatusCode, wantStatus)
+			}
+			if fields[0] == "deliver-ten-1xx" && got1xx != 10 {
+				t.Errorf("Got1xxResponse calls = %d, want 10", got1xx)
 			}
 			if fields[5] != "-" && response.Header.Get(fields[5]) != fields[6] {
 				t.Errorf("final header %s = %q, want %q", fields[5], response.Header.Get(fields[5]), fields[6])
@@ -2760,6 +2786,15 @@ func expandW2HTTPResponseSequence(raw string) string {
 		for range 6 {
 			response.WriteString("HTTP/1.1 123 Interim\r\nX-Pad: ")
 			response.WriteString(strings.Repeat("a", 80))
+			response.WriteString("\r\n\r\n")
+		}
+		response.WriteString("HTTP/1.1 204 No Content\r\n\r\n")
+		return response.String()
+	case "@ten-1xx-large":
+		var response strings.Builder
+		for range 10 {
+			response.WriteString("HTTP/1.1 123 Interim\r\nX-Header: ")
+			response.WriteString(strings.Repeat("a", 100))
 			response.WriteString("\r\n\r\n")
 		}
 		response.WriteString("HTTP/1.1 204 No Content\r\n\r\n")

@@ -5,6 +5,8 @@ terminal-101|GET|-|HTTP/1.1 101 Switching Protocols<CRLF><CRLF>HTTP/1.1 204 No C
 ignore-stray-408|GET|-|HTTP/1.1 200 OK<CRLF>Content-Length: 2<CRLF><CRLF>okHTTP/1.1 408 bye<CRLF>|200|-|-|ok|-
 reject-signed-content-length|GET|-|HTTP/1.1 200 OK<CRLF>Content-Length: +3<CRLF><CRLF>abc|error|-|-|-|-
 ignore-ten-1xx|GET|-|HTTP/1.1 123 Interim<CRLF><CRLF>HTTP/1.1 123 Interim<CRLF><CRLF>HTTP/1.1 123 Interim<CRLF><CRLF>HTTP/1.1 123 Interim<CRLF><CRLF>HTTP/1.1 123 Interim<CRLF><CRLF>HTTP/1.1 123 Interim<CRLF><CRLF>HTTP/1.1 123 Interim<CRLF><CRLF>HTTP/1.1 123 Interim<CRLF><CRLF>HTTP/1.1 123 Interim<CRLF><CRLF>HTTP/1.1 123 Interim<CRLF><CRLF>HTTP/1.1 204 No Content<CRLF><CRLF>|204|-|-|-|-
+deliver-ten-1xx|GET|-|@ten-1xx-large|204|-|-|-|1000
+reject-first-1xx|GET|-|@ten-1xx-large|error|-|-|-|1000
 exact-header-limit|GET|-|@header-476|204|-|-|-|512
 over-header-limit|GET|-|@header-477|error|-|-|-|512
 over-interim-header-limit|GET|-|@six-1xx|error|-|-|-|512

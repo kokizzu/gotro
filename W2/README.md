@@ -432,7 +432,7 @@ missing and invalid Location values, and Go's ten-redirect limit including
 the retained last response. Nine shared `TestTransportRejectsInvalidHeaders`
 rows compare valid and invalid field names and values; Goose rejects invalid
 headers before opening a socket. One hundred empty-body responses also confirm
-that Go and Goose reuse their HTTP/1 connection. Nine shared response-sequence
+that Go and Goose reuse their HTTP/1 connection. Eleven shared response-sequence
 fixtures cover Go's `TestTransportReading100Continue`,
 `TestTransportIgnore1xxResponses`, and `TestTransportTreat101Terminal`: `100`
 and unknown `123` responses are skipped before the final response, ten interim
@@ -440,11 +440,15 @@ responses are skipped in one exchange, and `101` is returned as terminal. The
 same fixture ports `TestTransportResponseHeaderLength` and
 `TestTransportLimits1xxResponses`: a response header under a configured cap is
 accepted, while an oversized final header and cumulative oversized interim
-headers fail before a response is returned.
-Goose does not expose Go's `Got1xxResponse` trace callback or a duplex
-protocol-switch body, so the `101` session is closed after its status and
-headers are read. The shared `100` case exercises interim parsing with a
-buffered body; it does not model Go's request-body wait for `100 Continue`.
+headers fail before a response is returned. `DoWithGot1xxResponse` delivers
+each nonterminal 1xx status and its raw CRLF-separated header lines; the shared
+ten-response case verifies callback delivery resets Go's per-response header
+limit, and a callback error aborts after its first 1xx.
+`InformationalHeaderValue` provides case-insensitive field lookup. The `101`
+session is closed after its status and headers are read because Goose
+does not expose a duplex protocol-switch body. The shared `100` case exercises
+interim parsing with a buffered request body; the separate Expect-Continue
+cases verify the request-body gate and timeout against Go's transport.
 The `TestTransportEmptyMethod` case also confirms that an
 empty method is sent as `GET`; nonnumeric ports and a missing URL host are
 rejected before dialing. A fifth response sequence ports
@@ -510,9 +514,9 @@ caller, so streaming request readers and `GetBody` semantics remain outside
 this adapter. `W2HttpClient::DoWithMaxResponseHeaderBytes`
 provides the Go transport's aggregate response-header cap, counting interim
 1xx blocks; a nonpositive value uses Go's 10 MiB default.
-`TestTransportDoesNotLimitDelivered1xxResponses` needs the `Got1xxResponse`
-callback. `TestTransportIDNA` needs custom DNS resolver and DNS trace hooks
-that this API does not expose. URL
+`TestTransportDoesNotLimitDelivered1xxResponses` is covered through
+`DoWithGot1xxResponse`. `TestTransportIDNA` needs custom DNS resolver and DNS
+trace hooks that this API does not expose. URL
 userinfo-generated Basic authorization remains unsupported; callers can pass
 an explicit Authorization header. The W2-owned exchange honors caller-selected
 `Host` values while retaining the URL peer and TLS authority. Server tests for

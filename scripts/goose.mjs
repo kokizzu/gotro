@@ -2775,6 +2775,11 @@ async function runW2HttpClientIntegration() {
         `HTTP/1.1 123 Interim\r\nX-Pad: ${'a'.repeat(80)}\r\n\r\n`).join('');
       return `${interim}HTTP/1.1 204 No Content\r\n\r\n`;
     }
+    if (raw === '@ten-1xx-large') {
+      const interim = Array.from({ length: 10 }, () =>
+        `HTTP/1.1 123 Interim\r\nX-Header: ${'a'.repeat(100)}\r\n\r\n`).join('');
+      return `${interim}HTTP/1.1 204 No Content\r\n\r\n`;
+    }
     return raw.replaceAll('<CRLF>', '\r\n');
   };
   const responseSequenceResponses = new Map(responseSequenceRows.map((fields) => [fields[0], expandResponseSequence(fields[3])]));
