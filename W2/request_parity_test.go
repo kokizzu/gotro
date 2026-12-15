@@ -2419,6 +2419,12 @@ func TestW2SharedNetHTTPClientResponseSequencesParity(t *testing.T) {
 				request.Body = nil
 			}
 			response, err := client.Do(request)
+			if fields[4] == "error" {
+				if err == nil || response != nil {
+					t.Fatalf("Do = response %v, error %v; want no response and an error", response, err)
+				}
+				return
+			}
 			if err != nil {
 				t.Fatalf("Do: %v", err)
 			}

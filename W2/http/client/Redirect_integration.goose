@@ -402,6 +402,15 @@ fn verify_response_sequences(port: i64) {
         let body:  const u8[:] = if fields[2] == "-" { "" } else { fields[2] };
         let media: const u8[:] = if body.len > 0 { "text/plain" } else { "" };
         let response, error = W2HttpClient::Do(session, fields[1], url, [], media, body);
+        if fields[4] == "error" {
+            if error.code == 0 || response.status != 0 {
+                print("response sequence ", fields[0], " returned status ", response.status, ", error ", error.code, "; want error without a response");
+                assert(false);
+            }
+            http::free(session);
+            cases++;
+            continue;
+        }
         if error.code != 0 {
             print("response sequence ", fields[0], " failed: ", error.call, ":", error.code);
             assert(false);
@@ -429,7 +438,7 @@ fn verify_response_sequences(port: i64) {
         http::free(session);
         cases++;
     }
-    assert(cases == 4);
+    assert(cases == 5);
 }
 
 fn main() {
