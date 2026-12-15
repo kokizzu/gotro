@@ -2879,6 +2879,27 @@ async function runW2HttpClientIntegration() {
       const record = { url: parsed.pathname + parsed.search, method: request.method, headers: request.headers, body, remotePort: request.socket.remotePort };
       requests.push(record);
       try {
+        if (parsed.pathname === '/trailers') {
+          if (request.method !== 'GET' || body !== '') throw new Error(`trailer request = ${request.method} ${JSON.stringify(body)}, want GET with empty body`);
+          response.writeHead(200, { 'Content-Type': 'text/plain', Trailer: 'X-Sum, X-Mode' });
+          response.write('trailer-');
+          response.addTrailers({ 'X-Sum': 'done', 'X-Mode': 'full' });
+          response.end('body');
+          return;
+        }
+        if (parsed.pathname === '/trailers-redirect') {
+          if (request.method !== 'GET' || body !== '') throw new Error(`trailer redirect request = ${request.method} ${JSON.stringify(body)}, want GET with empty body`);
+          response.writeHead(302, { Location: '/trailers', Trailer: 'X-Redirect' });
+          response.write('redirecting');
+          response.addTrailers({ 'X-Redirect': 'discarded' });
+          response.end();
+          return;
+        }
+        if (parsed.pathname === '/no-trailers') {
+          if (request.method !== 'GET' || body !== '') throw new Error(`no-trailer request = ${request.method} ${JSON.stringify(body)}, want GET with empty body`);
+          response.end('plain');
+          return;
+        }
         if (parsed.pathname === '/gzip/output-limit') {
           const acceptEncodingValues = rawRequestHeaderValues(request, 'Accept-Encoding');
           if (request.method !== 'GET' || acceptEncodingValues.length !== 1 || acceptEncodingValues[0] !== 'gzip') {
@@ -3576,6 +3597,11 @@ async function runW2HttpClientIntegration() {
       throw new Error(`gzip integration rows/requests = ${gzipRows.length}/${gzipRequests.length}, want one request per fixture: ${JSON.stringify(gzipRequests.map((request) => request.url))}`);
     }
     if (gzipLimitRequests.length !== 1) throw new Error(`gzip output-limit requests = ${gzipLimitRequests.length}, want one`);
+    if (requests.filter((request) => request.url === '/trailers').length !== 2 ||
+        requests.filter((request) => request.url === '/trailers-redirect').length !== 1 ||
+        requests.filter((request) => request.url === '/no-trailers').length !== 1) {
+      throw new Error(`response trailer integration requests = ${JSON.stringify(requests.filter((request) => request.url === '/trailers' || request.url === '/trailers-redirect' || request.url === '/no-trailers'))}, want two final trailer responses and one redirect/no-trailer request`);
+    }
     const gzipReuse = ['auto-gzip-length', 'auto-gzip-chunked'].map((name) => gzipRequests.find((request) => request.url === `/gzip/${name}`));
     if (gzipReuse.some((request) => !request) || gzipReuse[0].remotePort !== gzipReuse[1].remotePort) {
       throw new Error(`Goose did not reuse its connection across fixed-length and chunked gzip responses: ${JSON.stringify(gzipReuse.map((request) => request?.remotePort))}`);

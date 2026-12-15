@@ -114,6 +114,40 @@ fn verify_gzip_output_limit(base_url: const u8[:]) {
     http::free(session);
 }
 
+fn verify_response_trailers(session: http::Session&, base_url: const u8[:]) {
+    var trailers = W2HttpClient::TrailerList { .. };
+    var empty_headers: W2Http::HeaderField[>..] = [];
+    let response, error = W2HttpClient::DoWithTrailers(
+        session, "GET", str(base_url, "/trailers"), empty_headers, "", "", trailers,
+    );
+    assert(error.code == 0 && response.status == 200 && response.body == "trailer-body");
+    assert(W2HttpClient::TrailerCount(trailers) == 2);
+    assert(W2HttpClient::TrailerFieldName(trailers, 0) == "X-Sum");
+    assert(W2HttpClient::TrailerFieldValue(trailers, 0) == "done");
+    assert(W2HttpClient::TrailerFieldName(trailers, 1) == "X-Mode");
+    assert(W2HttpClient::TrailerFieldValue(trailers, 1) == "full");
+    let _, has_trailer_in_headers = http::header(response, "X-Sum");
+    assert(!has_trailer_in_headers);
+    let trailer_header, has_trailer_header = http::header(response, "Trailer");
+    assert(!has_trailer_header && trailer_header.len == 0);
+
+    let redirected_response, redirected_error = W2HttpClient::DoWithTrailers(
+        session, "GET", str(base_url, "/trailers-redirect"), empty_headers, "", "", trailers,
+    );
+    assert(redirected_error.code == 0 && redirected_response.status == 200 && redirected_response.body == "trailer-body");
+    assert(W2HttpClient::TrailerCount(trailers) == 2);
+    assert(W2HttpClient::TrailerFieldName(trailers, 0) == "X-Sum");
+    assert(W2HttpClient::TrailerFieldValue(trailers, 0) == "done");
+    assert(W2HttpClient::TrailerFieldName(trailers, 1) == "X-Mode");
+    assert(W2HttpClient::TrailerFieldValue(trailers, 1) == "full");
+
+    let empty_response, empty_error = W2HttpClient::DoWithTrailers(
+        session, "GET", str(base_url, "/no-trailers"), empty_headers, "", "", trailers,
+    );
+    assert(empty_error.code == 0 && empty_response.status == 200 && empty_response.body == "plain");
+    assert(W2HttpClient::TrailerCount(trailers) == 0);
+}
+
 fn verify_cookie_jar(session: http::Session&, base_url: const u8[:]) {
     var headers: W2Http::HeaderField[>..] = [];
     headers.push(W2Http::HeaderField { Name: "Cookie", Value: "explicit=one", HasValue: true });
@@ -811,6 +845,7 @@ fn main() {
     session.via = "127.0.0.1";
     verify_gzip_cases(session, base_url);
     verify_gzip_output_limit(base_url);
+    verify_response_trailers(session, base_url);
 
     let policy_fixture = L::ReadFile("W2/testdata/net_http_client_redirect_policy.tsv");
     assert(policy_fixture.len > 0);

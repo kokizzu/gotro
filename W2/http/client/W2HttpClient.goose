@@ -16,6 +16,48 @@ struct ResponseHeaderLimitState {
     Complete:    bool,
 }
 
+// TrailerField stores offsets into TrailerList.Data so it can live in a
+// resizable array without placing a resizable payload in each array element.
+struct TrailerField {
+    NameAt:   i64,
+    NameLen:  i64,
+    ValueAt:  i64,
+    ValueLen: i64,
+}
+
+// TrailerList owns parsed response trailer names and values in one byte buffer.
+root struct TrailerList {
+    Fields:     TrailerField[>..] = [],
+    Data:       u8[>..]           = [],
+    FirstField: i64,
+}
+
+fn TrailerCount(trailers: TrailerList&) -> i64 {
+    return trailers.Fields.len - trailers.FirstField;
+}
+
+fn TrailerFieldName(trailers: TrailerList&, index: i64) -> u8[:] {
+    if index < 0 || index >= TrailerCount(trailers) { return ""; }
+    let field = trailers.Fields[trailers.FirstField + index];
+    return trailers.Data[field.NameAt..field.NameAt + field.NameLen];
+}
+
+fn TrailerFieldValue(trailers: TrailerList&, index: i64) -> u8[:] {
+    if index < 0 || index >= TrailerCount(trailers) { return ""; }
+    let field = trailers.Fields[trailers.FirstField + index];
+    return trailers.Data[field.ValueAt..field.ValueAt + field.ValueLen];
+}
+
+fn w2_http_client_clear_trailers(trailers: TrailerList&) {
+    trailers.Fields.clear();
+    trailers.Data.clear();
+    trailers.FirstField = 0;
+}
+
+fn w2_http_client_begin_response_trailers(trailers: TrailerList&) {
+    trailers.FirstField = trailers.Fields.len;
+}
+
 // One callback event in DoWithCookieJar. IsResponse=false asks the callback
 // for cookies to send. IsResponse=true supplies valid Set-Cookie field values
 // from the response; the callback's cookie output is ignored in that case. URL
@@ -124,8 +166,9 @@ fn RejectRedirect(error: const u8[:]) -> RedirectDecision {
 
 // ReadResponse adapts goose-http's response parser to Go's tolerant HTTP/1.x
 // response handling. It normalizes accepted protocol versions, duplicate
-// status-line spacing, and HTTP/1.0 Transfer-Encoding handling; closed,
-// truncated fixed-length responses retain their available body bytes.
+// status-line spacing, HTTP/1.0 Transfer-Encoding handling, and chunked Trailer
+// declaration handling; closed, truncated fixed-length responses retain their
+// available body bytes.
 fn ReadResponse(
     raw:      const u8[:],
     closed:   bool,
@@ -156,22 +199,22 @@ fn ReadResponse(
 }
 
 // ReadResponseWithTrailers reads the same buffered response as ReadResponse
-// and returns chunked trailer fields separately from the initial response
-// headers. goose-http's ClientResponse has no trailer map, so callers that
-// retain the raw response can still access Go Response.Trailer semantics.
+// and returns owned, canonicalized chunked trailer fields separately from the
+// initial response headers. The returned TrailerList remains valid after raw
+// is released or reused.
 fn ReadResponseWithTrailers(
     raw:      const u8[:],
     closed:   bool,
     head:     bool,
     max_body: i64,
     response: http::ClientResponse&,
-    trailers: W2Http::HeaderField[>..]&,
+    trailers: TrailerList&,
 ) -> i64 {
-    trailers.clear();
+    w2_http_client_clear_trailers(trailers);
     let result = ReadResponse(raw, closed, head, max_body, response);
     if result != http::READ_COMPLETE && result != http::READ_AT_CLOSE { return result; }
-    if !w2_http_client_parse_response_trailers(raw, head, response.status, trailers) {
-        trailers.clear();
+    if !w2_http_client_copy_response_trailers(raw, head, response.status, trailers) {
+        w2_http_client_clear_trailers(trailers);
         return http::READ_MALFORMED;
     }
     return result;
@@ -263,6 +306,51 @@ fn w2_http_client_parse_response_trailers(
         if raw[position..position + 2] != "\r\n" { return false; }
         position += 2;
     }
+}
+
+fn w2_http_client_copy_response_trailers(
+    raw:      const u8[:],
+    head:     bool,
+    status:   i64,
+    trailers: TrailerList&,
+) -> bool {
+    var borrowed: W2Http::HeaderField[>..] = [];
+    if !w2_http_client_parse_response_trailers(raw, head, status, borrowed) { return false; }
+    for field in borrowed {
+        let name = w2_http_client_canonical_header_name(field.Name);
+        let name_at = trailers.Data.len;
+        trailers.Data.append(name);
+        let value_at = trailers.Data.len;
+        trailers.Data.append(field.Value);
+        trailers.Fields.push(TrailerField {
+            NameAt:   name_at,
+            NameLen:  field.Name.len,
+            ValueAt:  value_at,
+            ValueLen: field.Value.len,
+        });
+    }
+    return true;
+}
+
+fn w2_http_client_canonical_header_name(name: const u8[:]) -> u8[>..] {
+    var result: u8[>..] = [];
+    var capitalize = true;
+    for byte in name {
+        if byte == '-' {
+            result.push(byte);
+            capitalize = true;
+            continue;
+        }
+        if capitalize && byte >= 'a' && byte <= 'z' {
+            result.push(byte - 'a' + 'A');
+        } else if !capitalize && byte >= 'A' && byte <= 'Z' {
+            result.push(byte - 'A' + 'a');
+        } else {
+            result.push(byte);
+        }
+        capitalize = false;
+    }
+    return result;
 }
 
 fn w2_http_client_parse_chunk_size(value: const u8[:]) -> i64, bool {
@@ -460,8 +548,28 @@ fn Do(
     media:   const u8[:],
     body:    const u8[:],
 ) -> http::ClientResponse, http::Error {
+    var ignored_trailers = TrailerList { .. };
     return w2_http_client_do(
         session, method, url, headers, media, body, false, 0, false, DefaultExpectContinueTimeout, false,
+        ignored_trailers,
+    ) { event, cookies => FollowRedirect() };
+}
+
+// DoWithTrailers follows Do's default redirect behavior and returns the final
+// response's chunked trailer fields in owned storage separate from its headers.
+fn DoWithTrailers(
+    session:  http::Session&,
+    method:   const u8[:],
+    url:      const u8[:],
+    headers:  const W2Http::HeaderField[:],
+    media:    const u8[:],
+    body:     const u8[:],
+    trailers: TrailerList&,
+) -> http::ClientResponse, http::Error {
+    w2_http_client_clear_trailers(trailers);
+    return w2_http_client_do(
+        session, method, url, headers, media, body, false, 0, false, DefaultExpectContinueTimeout, false,
+        trailers,
     ) { event, cookies => FollowRedirect() };
 }
 
@@ -478,8 +586,10 @@ fn DoWithExpectContinueTimeout(
     body:                    const u8[:],
     expect_continue_timeout: i64,
 ) -> http::ClientResponse, http::Error {
+    var ignored_trailers = TrailerList { .. };
     return w2_http_client_do(
         session, method, url, headers, media, body, false, 0, false, expect_continue_timeout, false,
+        ignored_trailers,
     ) { event, cookies => FollowRedirect() };
 }
 
@@ -495,9 +605,10 @@ fn DoWithMaxResponseHeaderBytes(
     body:                      const u8[:],
     max_response_header_bytes: i64,
 ) -> http::ClientResponse, http::Error {
+    var ignored_trailers = TrailerList { .. };
     return w2_http_client_do(
         session, method, url, headers, media, body, false, max_response_header_bytes, false,
-        DefaultExpectContinueTimeout, false,
+        DefaultExpectContinueTimeout, false, ignored_trailers,
     ) { event, cookies => FollowRedirect() };
 }
 
@@ -514,8 +625,10 @@ fn DoWithRedirectPolicy<Redirect: fn(RedirectEvent) -> RedirectDecision>(
     media:   const u8[:],
     body:    const u8[:],
 ) -> http::ClientResponse, http::Error {
+    var ignored_trailers = TrailerList { .. };
     return w2_http_client_do(
         session, method, url, headers, media, body, false, 0, true, DefaultExpectContinueTimeout, false,
+        ignored_trailers,
     ) { event, cookies =>
         var decision = FollowRedirect();
         if event.Kind == ClientCallbackKind.Redirect { decision = Redirect(event.Redirect); }
@@ -556,9 +669,10 @@ fn DoWithGot1xxResponse<Got1xx: fn(i64, const u8[:]) -> http::Error>(
     body:                      const u8[:],
     max_response_header_bytes: i64,
 ) -> http::ClientResponse, http::Error {
+    var ignored_trailers = TrailerList { .. };
     return w2_http_client_do(
         session, method, url, headers, media, body, false, max_response_header_bytes, false,
-        DefaultExpectContinueTimeout, true,
+        DefaultExpectContinueTimeout, true, ignored_trailers,
     ) { event, cookies =>
         var decision = FollowRedirect();
         if event.Kind == ClientCallbackKind.Informational {
@@ -593,9 +707,10 @@ fn DoWithCookieJar<Jar: fn(CookieJarEvent, const u8[:][>..]&)>(
     media:   const u8[:],
     body:    const u8[:],
 ) -> http::ClientResponse, http::Error {
+    var ignored_trailers = TrailerList { .. };
     return w2_http_client_do(
         session, method, url, headers, media, body, true, 0, false, DefaultExpectContinueTimeout,
-        false,
+        false, ignored_trailers,
     ) { event, cookies =>
         if event.Kind == ClientCallbackKind.Cookie { Jar(event.Cookie, cookies); }
         FollowRedirect()
@@ -614,7 +729,9 @@ fn w2_http_client_do<Callback: fn(ClientCallbackEvent, const u8[:][>..]&) -> Red
     redirect_policy_enabled:   bool,
     expect_continue_timeout:   i64,
     deliver_1xx:               bool,
+    trailers:                  TrailerList&,
 ) -> http::ClientResponse, http::Error {
+    w2_http_client_clear_trailers(trailers);
     var current_url:    u8[>..]     = str(url);
     var current_method: const u8[:] = if method.len == 0 { "GET" } else { method };
     if !w2_http_client_valid_method(current_method) {
@@ -666,6 +783,7 @@ fn w2_http_client_do<Callback: fn(ClientCallbackEvent, const u8[:][>..]&) -> Red
             max_response_header_bytes,
             expect_continue_timeout,
             deliver_1xx,
+            trailers,
         ) { event, cookies => Callback(event, cookies) };
         if request_error.code != 0 { return response, request_error; }
 
@@ -786,6 +904,7 @@ fn w2_http_client_send<InfoCallback: fn(ClientCallbackEvent, const u8[:][>..]&) 
     max_response_header_bytes:    i64,
     expect_continue_timeout:      i64,
     deliver_1xx:                  bool,
+    trailers:                     TrailerList&,
 ) -> http::ClientResponse, http::Error {
     let cookie_header, has_cookie_header = w2_http_client_cookie_header(
         headers, jar_cookies, explicit_cookie_override, has_explicit_cookie_override, strip_sensitive_headers,
@@ -799,7 +918,7 @@ fn w2_http_client_send<InfoCallback: fn(ClientCallbackEvent, const u8[:][>..]&) 
     );
     return w2_http_client_exchange_with_host(
         session, method, url, host_override, send_host_override && host_override.len > 0, request, headers,
-        max_response_header_bytes, expect_continue_timeout, deliver_1xx,
+        max_response_header_bytes, expect_continue_timeout, deliver_1xx, trailers,
     ) { event, cookies => InfoCallback(event, cookies) };
 }
 
@@ -967,6 +1086,7 @@ fn w2_http_client_exchange_with_host<InfoCallback: fn(ClientCallbackEvent, const
     max_response_header_bytes: i64,
     expect_continue_timeout:   i64,
     deliver_1xx:               bool,
+    trailers:                  TrailerList&,
 ) -> http::ClientResponse, http::Error {
     var response = http::ClientResponse { .. };
     let parsed_url, url_ok = http::parse_url(url);
@@ -974,7 +1094,7 @@ fn w2_http_client_exchange_with_host<InfoCallback: fn(ClientCallbackEvent, const
     if !w2_http_client_host_has_non_ascii(parsed_url.host) {
         let ascii_response, ascii_error = w2_http_client_exchange_with_host_ascii(
             session, method, url, host, use_host_override, request, headers,
-            max_response_header_bytes, expect_continue_timeout, deliver_1xx,
+            max_response_header_bytes, expect_continue_timeout, deliver_1xx, trailers,
         ) { event, cookie_lines => InfoCallback(event, cookie_lines) };
         return ascii_response, ascii_error;
     }
@@ -988,7 +1108,7 @@ fn w2_http_client_exchange_with_host<InfoCallback: fn(ClientCallbackEvent, const
     normalized_url.append(parsed_url.target);
     let ascii_response, ascii_error = w2_http_client_exchange_with_host_ascii(
         session, method, normalized_url, host, use_host_override, request, headers,
-        max_response_header_bytes, expect_continue_timeout, deliver_1xx,
+        max_response_header_bytes, expect_continue_timeout, deliver_1xx, trailers,
     ) { event, cookie_lines => InfoCallback(event, cookie_lines) };
     return ascii_response, ascii_error;
 }
@@ -1005,8 +1125,10 @@ fn w2_http_client_exchange_with_host_ascii<InfoCallback: fn(ClientCallbackEvent,
     max_response_header_bytes: i64,
     expect_continue_timeout:   i64,
     deliver_1xx:               bool,
+    trailers:                  TrailerList&,
 ) -> http::ClientResponse, http::Error {
     var response = http::ClientResponse { .. };
+    w2_http_client_begin_response_trailers(trailers);
     var parsed_url, url_ok = http::parse_url(url);
     if !url_ok { return response, w2_http_client_policy_error("url"); }
     if request.refused.len > 0 {
@@ -1095,6 +1217,11 @@ fn w2_http_client_exchange_with_host_ascii<InfoCallback: fn(ClientCallbackEvent,
         }
         let read = ReadResponse(response_raw, count == 0, method == "HEAD", session.max_body, response);
         if read == http::READ_COMPLETE || read == http::READ_AT_CLOSE {
+            if !w2_http_client_copy_response_trailers(raw, method == "HEAD", response.status, trailers) {
+                http::hangup(session);
+                response.status = 0;
+                return response, w2_http_client_policy_error("response trailers");
+            }
             let connection, has_connection = http::header(response, "Connection");
             if read == http::READ_AT_CLOSE || response.status == 101 ||
                 has_connection && w2_http_client_connection_has_close(connection) ||
@@ -1593,6 +1720,7 @@ fn w2_http_response_needs_normalization(raw: const u8[:]) -> bool {
     if starts_with(status_line, "HTTP/1.0  ") || starts_with(status_line, "HTTP/1.1  ") { return true; }
     if w2_http_response_version_needs_normalization(status_line) { return true; }
     if w2_http_response_status_needs_normalization(raw) >= 0 { return true; }
+    if w2_http_response_has_chunked_trailer(raw) { return true; }
     if !starts_with(status_line, "HTTP/1.0 ") { return false; }
 
     var line_start = status_end + 2;
@@ -1615,6 +1743,7 @@ fn w2_http_normalize_response(raw: const u8[:]) -> u8[>..] {
     let double_space = starts_with(status_line, "HTTP/1.0  ") || starts_with(status_line, "HTTP/1.1  ");
     let normalize_version = w2_http_response_version_needs_normalization(status_line);
     let ignore_transfer_encoding = starts_with(status_line, "HTTP/1.0 ");
+    let remove_trailer_declaration = w2_http_response_has_chunked_trailer(raw);
 
     var normalized:        u8[>..] = [];
     var normalized_status: u8[>..] = [];
@@ -1641,7 +1770,12 @@ fn w2_http_normalize_response(raw: const u8[:]) -> u8[>..] {
     loop {
         if line_start + 1 < raw.len && raw[line_start] == '\r' && raw[line_start + 1] == '\n' {
             normalized.append("\r\n");
-            normalized.append(raw[line_start + 2..]);
+            let remainder = raw[line_start + 2..];
+            if remove_trailer_declaration {
+                normalized.append(w2_http_remove_final_chunked_trailer_declaration(remainder));
+            } else {
+                normalized.append(remainder);
+            }
             break;
         }
         let line_length = find(raw[line_start..], "\r\n");
@@ -1653,13 +1787,123 @@ fn w2_http_normalize_response(raw: const u8[:]) -> u8[>..] {
         let colon = find(line, ":");
         let skip_transfer_encoding = ignore_transfer_encoding && colon > 0
             && w2_http_client_header_name_equal(line[..colon], "Transfer-Encoding");
-        if !skip_transfer_encoding {
+        let skip_trailer = remove_trailer_declaration && colon > 0
+            && w2_http_client_header_name_equal(line[..colon], "Trailer");
+        if !skip_transfer_encoding && !skip_trailer {
             normalized.append(line);
             normalized.append("\r\n");
         }
         line_start += line_length + 2;
     }
     return normalized;
+}
+
+fn w2_http_response_has_chunked_trailer(raw: const u8[:]) -> bool {
+    var message_start = 0;
+    var status_end = -1;
+    var header_end = -1;
+    loop {
+        if message_start >= raw.len { return false; }
+        let relative_header_end = find(raw[message_start..], "\r\n\r\n");
+        if relative_header_end < 0 { return false; }
+        header_end = message_start + relative_header_end;
+        status_end = find(raw[message_start..header_end + 2], "\r\n");
+        if status_end < 0 { return false; }
+        status_end += message_start;
+        let code = w2_http_response_status_code(raw[message_start..header_end + 4]);
+        if code >= 100 && code < 200 && code != 101 {
+            message_start = header_end + 4;
+            continue;
+        }
+        break;
+    }
+    if starts_with(raw[message_start..status_end], "HTTP/1.0 ") { return false; }
+    var chunked = false;
+    var has_trailer = false;
+    var line_start = status_end + 2;
+    while line_start < header_end {
+        let line_length = find(raw[line_start..header_end], "\r\n");
+        let line_end = if line_length < 0 { header_end } else { line_start + line_length };
+        let line = raw[line_start..line_end];
+        let colon = find(line, ":");
+        if colon > 0 {
+            let name = line[..colon];
+            let value = w2_http_client_trim_ows(line[colon + 1..]);
+            if w2_http_client_header_name_equal(name, "Transfer-Encoding") {
+                chunked = w2_http_client_ascii_equal_fold(value, "chunked");
+            } else if w2_http_client_header_name_equal(name, "Trailer") {
+                has_trailer = true;
+            }
+        }
+        if line_length < 0 { break; }
+        line_start = line_end + 2;
+    }
+    return chunked && has_trailer;
+}
+
+fn w2_http_remove_final_chunked_trailer_declaration(raw: const u8[:]) -> u8[>..] {
+    var normalized: u8[>..] = [];
+    var message_start = 0;
+    loop {
+        if message_start >= raw.len { return normalized; }
+        let relative_header_end = find(raw[message_start..], "\r\n\r\n");
+        if relative_header_end < 0 {
+            normalized.append(raw[message_start..]);
+            return normalized;
+        }
+        let header_end = message_start + relative_header_end;
+        let relative_status_end = find(raw[message_start..header_end + 2], "\r\n");
+        if relative_status_end < 0 {
+            normalized.append(raw[message_start..]);
+            return normalized;
+        }
+        let status_end = message_start + relative_status_end;
+        let status = w2_http_response_status_code(raw[message_start..header_end + 4]);
+        var chunked = false;
+        var has_trailer = false;
+        var line_start = status_end + 2;
+        while line_start < header_end {
+            let line_length = find(raw[line_start..header_end], "\r\n");
+            let line_end = if line_length < 0 { header_end } else { line_start + line_length };
+            let line = raw[line_start..line_end];
+            let colon = find(line, ":");
+            if colon > 0 {
+                let name = line[..colon];
+                let value = w2_http_client_trim_ows(line[colon + 1..]);
+                if w2_http_client_header_name_equal(name, "Transfer-Encoding") {
+                    chunked = w2_http_client_ascii_equal_fold(value, "chunked");
+                } else if w2_http_client_header_name_equal(name, "Trailer") {
+                    has_trailer = true;
+                }
+            }
+            if line_length < 0 { break; }
+            line_start = line_end + 2;
+        }
+        let is_interim = status >= 100 && status < 200 && status != 101;
+        let remove_trailer = !is_interim && status != 101 && chunked && has_trailer;
+        normalized.append(raw[message_start..status_end + 2]);
+        line_start = status_end + 2;
+        while line_start < header_end {
+            let line_length = find(raw[line_start..header_end], "\r\n");
+            let line_end = if line_length < 0 { header_end } else { line_start + line_length };
+            let line = raw[line_start..line_end];
+            let colon = find(line, ":");
+            if !(remove_trailer && colon > 0 && w2_http_client_header_name_equal(line[..colon], "Trailer")) {
+                normalized.append(line);
+                normalized.append("\r\n");
+            }
+            if line_length < 0 { break; }
+            line_start = line_end + 2;
+        }
+        normalized.append("\r\n");
+        let after_headers = header_end + 4;
+        if is_interim {
+            message_start = after_headers;
+            continue;
+        }
+        normalized.append(raw[after_headers..]);
+        return normalized;
+    }
 }
 
 fn w2_http_response_version_needs_normalization(status_line: const u8[:]) -> bool {

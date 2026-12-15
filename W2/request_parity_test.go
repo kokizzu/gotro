@@ -3882,8 +3882,8 @@ func TestW2SharedResponseFramingParity(t *testing.T) {
 
 func TestW2SharedNetHTTPResponseReadParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_read_response.tsv", 15, "|")
-	if len(rows) != 38 {
-		t.Fatalf("shared response-read cases = %d, want 38", len(rows))
+	if len(rows) != 40 {
+		t.Fatalf("shared response-read cases = %d, want 40", len(rows))
 	}
 	for line, fields := range rows {
 		t.Run(fields[0], func(t *testing.T) {
@@ -3986,6 +3986,9 @@ func TestW2SharedNetHTTPResponseReadParity(t *testing.T) {
 			}
 			if string(gotBody) != wantBody {
 				t.Fatalf("Go response body = %q, want %q", gotBody, wantBody)
+			}
+			if len(response.TransferEncoding) > 0 && response.TransferEncoding[0] == "chunked" && response.Header.Get("Trailer") != "" {
+				t.Fatalf("Go response Header retains Trailer declaration %q", response.Header.Get("Trailer"))
 			}
 			if fields[9] != "-" && response.Header.Get("X-Case") != fields[9] {
 				t.Fatalf("Go X-Case = %q, want %q", response.Header.Get("X-Case"), fields[9])

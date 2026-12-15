@@ -1122,16 +1122,16 @@ fn main() {
         let raw: u8[>..] = S::Replace(S::Replace(fields[14], "\\r", "\r"), "\\n", "\n");
         for prefix_len in raw.len {
             var partial = http::ClientResponse { .. };
-            var partial_trailers: W2Http::HeaderField[>..] = [];
+            var partial_trailers = W2HttpClient::TrailerList { .. };
             let partial_result = W2HttpClient::ReadResponseWithTrailers(
                 raw[..prefix_len], false, head, max_body, partial, partial_trailers,
             );
             assert(partial_result == http::INCOMPLETE || partial_result == http::READ_MALFORMED);
-            assert(partial_trailers.len == 0);
+            assert(W2HttpClient::TrailerCount(partial_trailers) == 0);
         }
 
         var response = http::ClientResponse { .. };
-        var trailer_fields: W2Http::HeaderField[>..] = [];
+        var trailer_fields = W2HttpClient::TrailerList { .. };
         let result = W2HttpClient::ReadResponseWithTrailers(raw, closed, head, max_body, response, trailer_fields);
         assert(fields[6] == "complete" || fields[6] == "close" || fields[6] == "malformed" || fields[6] == "malformed-body");
         let want_result = if fields[6] == "complete" { http::READ_COMPLETE }
@@ -1168,26 +1168,32 @@ fn main() {
             }
             let transfer_encoding, has_transfer_encoding = W2HttpClient::ResponseHeaderValue(response, "Transfer-Encoding");
             assert(!has_transfer_encoding && transfer_encoding.len == 0);
+            if fields[0] == "chunked-with-trailer" || fields[0] == "chunked-with-repeated-trailer" ||
+                fields[0] == "chunked-lowercase-trailer" || fields[0] == "interim-then-chunked-trailer" ||
+                fields[0] == "interim-100-103-then-chunked-trailer" || fields[0] == "chunked-empty-trailer" {
+                let trailer_declaration, has_trailer_declaration = W2HttpClient::ResponseHeaderValue(response, "Trailer");
+                assert(!has_trailer_declaration && trailer_declaration.len == 0);
+            }
             if fields[0] == "chunked-and-content-length" {
                 let raw_content_length, has_raw_content_length = http::header(response, "Content-Length");
                 assert(has_raw_content_length && raw_content_length == "99");
             }
             if fields[13] == "-" {
-                assert(trailer_fields.len == 0);
+                assert(W2HttpClient::TrailerCount(trailer_fields) == 0);
             } else {
                 let expected_trailers = S::Split(fields[13], ";");
-                assert(trailer_fields.len == expected_trailers.len);
+                assert(W2HttpClient::TrailerCount(trailer_fields) == expected_trailers.len);
                 for trailer_index in expected_trailers.len {
                     let trailer_parts = S::Split(expected_trailers[trailer_index], "=");
                     assert(trailer_parts.len == 2);
-                    assert(trailer_fields[trailer_index].Name == trailer_parts[0]);
-                    assert(trailer_fields[trailer_index].Value == trailer_parts[1] && trailer_fields[trailer_index].HasValue);
+                    assert(W2HttpClient::TrailerFieldName(trailer_fields, trailer_index) == trailer_parts[0]);
+                    assert(W2HttpClient::TrailerFieldValue(trailer_fields, trailer_index) == trailer_parts[1]);
                 }
             }
         }
         read_response_cases++;
     }
-    assert(read_response_cases == 38);
+    assert(read_response_cases == 40);
 
     let response_body_boundary_fixture = L::ReadFile("W2/testdata/net_http_response_body_boundary.tsv");
     assert(response_body_boundary_fixture.len > 0);
