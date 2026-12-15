@@ -241,6 +241,54 @@ fn main() {
     }
     assert(redirect_cases == 35);
 
+    let error_fixture = L::ReadFile("W2/testdata/net_http_error_parity.tsv");
+    assert(error_fixture.len > 0);
+    let error_lines = S::Split(error_fixture, "\n");
+    var error_cases = 0;
+    for line_index in error_lines.len {
+        let line = error_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 8);
+        let status_code = S::AsI(fields[0]) as! i32;
+        let message = S::Replace(fields[1], "@NL@", "\n");
+        var error_fields: W2Http::HeaderField[>..] = [];
+        if fields[2] != "@none@" { error_fields.push(W2Http::HeaderField { Name: "Content-Length", Value: fields[2], HasValue: true }); }
+        if fields[3] != "@none@" { error_fields.push(W2Http::HeaderField { Name: "Content-Type", Value: fields[3], HasValue: true }); }
+        if fields[4] != "@none@" { error_fields.push(W2Http::HeaderField { Name: "X-Content-Type-Options", Value: fields[4], HasValue: true }); }
+        if fields[5] != "@none@" { error_fields.push(W2Http::HeaderField { Name: "Other", Value: fields[5], HasValue: true }); }
+        if fields[6] != "@none@" { error_fields.push(W2Http::HeaderField { Name: "Content-Encoding", Value: fields[6], HasValue: true }); }
+        var response_buf: u8[>..] = [];
+        var keep_alive = true;
+        var stream = http::Stream { .. };
+        var reply = http::Reply { buf: response_buf, common: "", keep_alive: keep_alive, minor: 1, head: fields[7] == "HEAD", stream: stream, .. };
+        assert(W2Http::WriteErrorResponse(reply, error_fields, message, status_code) == status_code);
+        assert(stream.status == status_code);
+        assert(find(response_buf, "Content-Type: text/plain; charset=utf-8\r\n") >= 0);
+        assert(find(response_buf, "X-Content-Type-Options: nosniff\r\n") >= 0);
+        if fields[3] != "@none@" { assert(find(response_buf, str("Content-Type: ", fields[3], "\r\n")) < 0); }
+        if fields[4] != "@none@" { assert(find(response_buf, str("X-Content-Type-Options: ", fields[4], "\r\n")) < 0); }
+        if fields[5] == "@none@" { assert(find(response_buf, "Other:") < 0); }
+        else { assert(find(response_buf, str("Other: ", fields[5], "\r\n")) >= 0); }
+        if fields[6] == "@none@" { assert(find(response_buf, "Content-Encoding:") < 0); }
+        else { assert(find(response_buf, str("Content-Encoding: ", fields[6], "\r\n")) >= 0); }
+        let header_end = find(response_buf, "\r\n\r\n");
+        assert(header_end >= 0);
+        let expected_body = str(message, "\n");
+        let suppress_body = fields[7] == "HEAD" || status_code < 200 || status_code == 204 || status_code == 304;
+        let expected_wire_body: const u8[:] = if suppress_body { "" } else { expected_body };
+        assert(response_buf[header_end + 4..] == expected_wire_body);
+        if status_code == 204 {
+            assert(find(response_buf, "Content-Length:") < 0);
+        } else {
+            var expected_length: u8[>..] = [];
+            format(expected_length, expected_body.len);
+            assert(find(response_buf, str("Content-Length: ", expected_length, "\r\n")) >= 0);
+        }
+        error_cases++;
+    }
+    assert(error_cases == 6);
+
     let version_fixture = L::ReadFile("W2/testdata/net_http_parse_http_version.tsv");
     assert(version_fixture.len > 0);
     let version_lines = S::Split(version_fixture, "\n");

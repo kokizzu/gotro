@@ -340,10 +340,10 @@ authorization cases, 4 `SetBasicAuth` cases, eight rows covering Go's four
 `AddCookie` cases, 12 `Cookie.Valid` cases, 15 `Request.Write` head cases,
 12 request-body framing cases, and 10 proxy-form request cases,
 10 `ParseCookie` cases, 36 `ParseSetCookie` cases, 17 `ParseHTTPVersion`
-cases, 50 `DetectContentType` cases, four `Response.Cookies` header
+cases, 50 `DetectContentType` cases, six `http.Error` cases, four `Response.Cookies` header
 collections, 17 response-read cases, 12 `Response.Location` cases, 16
 `ParseTime` cases, 43 raw request-parser cases, and 10 multipart file cases
-(440 shared fixture rows total, plus 3000/3001-cookie limit boundary checks).
+(446 shared fixture rows total, plus 3000/3001-cookie limit boundary checks).
 The multipart fixtures compare Goose's
 `RequestMultipartFile` with Go's `Request.FormFile`, including repeated file
 fields, file order, empty and missing filenames, malformed multipart tails,
@@ -367,12 +367,19 @@ cover extra PDF, PostScript, BOM, web font, archive, and HTML/XML fallback
 signatures; a separate case checks the 512-byte cutoff. Automatic response
 sniffing while streaming through `ResponseWriter` remains outside this direct
 helper comparison.
+`W2Http::WriteErrorResponse` follows `net/http.Error`: it removes a supplied
+Content-Length, overwrites Content-Type and X-Content-Type-Options, preserves
+other headers, and appends one newline to the message. Six shared server
+fixtures cover overwritten and absent headers, a custom status, retained
+Content-Encoding, empty text, an existing newline, HEAD, and 204 body
+suppression.
 The request fixtures target the helper APIs exposed by `W2/http`. Go's
 `Request.Context`, `Clone`, `PathValue`, `NewRequest` body-reader inference and
 `GetBody`, plus `Header` map clone/allocation internals, have no equivalent API
 in these Goose helpers. Go client/transport connection reuse, server lifecycle,
 and `ResponseWriter` state-machine tests also do not share these helper
-contracts.
+contracts; `WriteErrorResponse` covers the portable `http.Error` header/body
+behavior only.
 
 The response status-line fixture covers all 62 non-empty Go
 `net/http.StatusText` values, the unknown-code fallback for 306 and 599, and

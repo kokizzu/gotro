@@ -1,0 +1,7 @@
+# status|message (@NL@ is a newline)|Content-Length|Content-Type|X-Content-Type-Options|Other|Content-Encoding (@none@ means absent)|request method
+400|oops|1000|application/json|scratch and sniff|foo|@none@|GET
+432|custom status|@none@|@none@|@none@|other|@none@|GET
+500|already@NL@|0||bad|kept|br|GET
+418||999|text/html||@none@|@none@|GET
+204|no content body|123|application/json|bad|kept|@none@|GET
+400|head body|1000|application/json|bad|kept|@none@|HEAD

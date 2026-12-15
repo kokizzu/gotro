@@ -1301,6 +1301,78 @@ func TestW2SharedNetHTTPDetectContentTypeParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPErrorParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_error_parity.tsv", 8, "|")
+	for line, fields := range rows {
+		t.Run(strconv.Itoa(line+1), func(t *testing.T) {
+			status := mustAtoi(t, fields[0])
+			message := strings.ReplaceAll(fields[1], "@NL@", "\n")
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				for index, name := range []string{"Content-Length", "Content-Type", "X-Content-Type-Options", "Other", "Content-Encoding"} {
+					value := fields[index+2]
+					if value != "@none@" {
+						w.Header().Set(name, value)
+					}
+				}
+				http.Error(w, message, status)
+			}))
+			defer server.Close()
+
+			transport := &http.Transport{DisableCompression: true}
+			client := &http.Client{Transport: transport}
+			defer transport.CloseIdleConnections()
+			request, err := http.NewRequest(fields[7], server.URL, nil)
+			if err != nil {
+				t.Fatalf("create %s error-fixture request: %v", fields[7], err)
+			}
+			response, err := client.Do(request)
+			if err != nil {
+				t.Fatalf("send error-fixture request: %v", err)
+			}
+			defer response.Body.Close()
+			body, err := io.ReadAll(response.Body)
+			if err != nil {
+				t.Fatalf("read error response: %v", err)
+			}
+
+			wantBody := message + "\n"
+			wantWireBody := wantBody
+			wantLength := len(wantBody)
+			if fields[7] == http.MethodHead {
+				wantWireBody = ""
+			} else if status == http.StatusNoContent {
+				wantWireBody = ""
+				wantLength = 0
+			}
+			if response.StatusCode != status || string(body) != wantWireBody {
+				t.Fatalf("http.Error response = status %d, body %q; want %d, %q", response.StatusCode, body, status, wantWireBody)
+			}
+			if got := response.Header.Get("Content-Type"); got != "text/plain; charset=utf-8" {
+				t.Fatalf("Content-Type = %q, want text/plain; charset=utf-8", got)
+			}
+			if got := response.Header.Get("X-Content-Type-Options"); got != "nosniff" {
+				t.Fatalf("X-Content-Type-Options = %q, want nosniff", got)
+			}
+			if got := response.Header.Get("Other"); got != optionalErrorHeader(fields[5]) {
+				t.Fatalf("Other = %q, want %q", got, optionalErrorHeader(fields[5]))
+			}
+			if got := response.Header.Get("Content-Encoding"); got != optionalErrorHeader(fields[6]) {
+				t.Fatalf("Content-Encoding = %q, want %q", got, optionalErrorHeader(fields[6]))
+			}
+			if response.ContentLength != int64(wantLength) {
+				t.Fatalf("Content-Length = %d, want %d", response.ContentLength, wantLength)
+			}
+		})
+	}
+}
+
+func optionalErrorHeader(value string) string {
+	if value == "@none@" {
+		return ""
+	}
+	return value
+}
+
 func TestW2SharedResponseFramingParity(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		status, err := strconv.Atoi(strings.TrimPrefix(r.URL.Path, "/"))

@@ -585,6 +585,46 @@ fn WriteRedirectResponse(
     return status;
 }
 
+// WriteErrorResponse follows net/http.Error for an HTTP response assembled by
+// W2/http. fields are the caller's existing response-header entries; out.common
+// remains reserved for server-wide headers. Content-Length is dropped, the
+// content type and nosniff policy are replaced, other headers are preserved,
+// and message is terminated with one newline.
+fn WriteErrorResponse(
+    out:     http::Reply,
+    fields:  const HeaderField[:],
+    message: const u8[:],
+    status:  i32,
+) -> i32 {
+    StartResponse(out, status);
+
+    var error_fields: HeaderField[>..] = [];
+    for field in fields {
+        if w2_http_header_name_equal(field.Name, "Content-Length")
+            || w2_http_header_name_equal(field.Name, "Content-Type")
+            || w2_http_header_name_equal(field.Name, "X-Content-Type-Options") {
+            continue;
+        }
+        error_fields.push(field);
+    }
+    error_fields.push(HeaderField { Name: "Content-Type", Value: "text/plain; charset=utf-8", HasValue: true });
+    error_fields.push(HeaderField { Name: "X-Content-Type-Options", Value: "nosniff", HasValue: true });
+    var exclude = A::NewStringList();
+    WriteResponseHeaderSubset(out, error_fields, exclude);
+
+    let body = str(message, "\n");
+    http::finish(out, http::NO_TYPE, body);
+    return status;
+}
+
+fn w2_http_header_name_equal(left: const u8[:], right: const u8[:]) -> bool {
+    if left.len != right.len { return false; }
+    for index in left.len {
+        if w2_http_ascii_lower(left[index]) != w2_http_ascii_lower(right[index]) { return false; }
+    }
+    return true;
+}
+
 fn w2_http_redirect_target(request_path: const u8[:], target: const u8[:]) -> u8[>..] {
     if !w2_http_redirect_url_is_valid(target) { return str(target); }
     if w2_url_reference_has_scheme(target) || w2_http_is_scheme_relative(target) {
