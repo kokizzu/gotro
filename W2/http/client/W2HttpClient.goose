@@ -1,5 +1,6 @@
 import http from "github.com/kaitk/goose-http@v0.5.10";
 import http.client;
+import tls from "github.com/kaitk/goose-tls@v0.0.6";
 import W2Http from "..";
 import W2HttpGzip from "../gzip";
 
@@ -628,10 +629,12 @@ fn Do(
     ) { event, cookies => FollowRedirect() };
 }
 
-// DoWithHTTPProxy sends HTTP target URLs through an HTTP or HTTPS proxy using
-// absolute-form request targets. HTTPS proxy certificates are verified by the
-// session's TLS context. Proxy-Authorization can be supplied in headers. HTTPS
-// target URLs, which require CONNECT tunneling, are rejected before dialing.
+// DoWithHTTPProxy sends HTTP targets through HTTP or HTTPS proxies using
+// absolute-form request targets, and HTTPS targets through an HTTP proxy with
+// CONNECT followed by target-verified TLS. HTTPS proxy certificates and
+// tunneled target certificates use the session's TLS context. Proxy-Authorization
+// can be supplied in headers for HTTP requests. HTTPS-proxy CONNECT tunneling
+// is not supported.
 fn DoWithHTTPProxy(
     session:   http::Session&,
     method:    const u8[:],
@@ -1406,17 +1409,24 @@ fn w2_http_client_exchange_with_host_ascii<InfoCallback: fn(ClientCallbackEvent,
     if !url_ok { return response, w2_http_client_policy_error("url"); }
     var connection_url = parsed_url;
     var proxy_absolute_target: u8[>..] = [];
+    var proxy_connect = false;
+    var proxy_connect_authority: u8[>..] = [];
     if proxy_url.len > 0 {
         let proxy, proxy_ok = http::parse_url(proxy_url);
         if !proxy_ok || proxy.target != "/" {
             return response, w2_http_client_policy_error("HTTP proxy URL");
         }
         if parsed_url.secure {
-            return response, w2_http_client_policy_error("proxy CONNECT unsupported");
+            if proxy.secure {
+                return response, w2_http_client_policy_error("HTTPS proxy CONNECT unsupported");
+            }
+            proxy_connect = true;
+            proxy_connect_authority = w2_http_client_proxy_connect_authority(parsed_url);
+        } else {
+            proxy_absolute_target.append("http://");
+            proxy_absolute_target.append(parsed_url.authority);
+            proxy_absolute_target.append(parsed_url.target);
         }
-        proxy_absolute_target.append("http://");
-        proxy_absolute_target.append(parsed_url.authority);
-        proxy_absolute_target.append(parsed_url.target);
         connection_url = proxy;
     }
     if request.refused.len > 0 {
@@ -1432,7 +1442,7 @@ fn w2_http_client_exchange_with_host_ascii<InfoCallback: fn(ClientCallbackEvent,
     http::write_request(wire, method, parsed_url, request);
     let rewritten_wire = w2_http_client_rewrite_transport_headers(wire, headers);
     wire = copy(rewritten_wire);
-    if proxy_url.len > 0 {
+    if proxy_url.len > 0 && !proxy_connect {
         var proxy_wire: u8[>..] = [];
         if !w2_http_client_proxy_form_request(wire, proxy_absolute_target, proxy_wire) {
             return response, w2_http_client_policy_error("proxy request");
@@ -1461,7 +1471,11 @@ fn w2_http_client_exchange_with_host_ascii<InfoCallback: fn(ClientCallbackEvent,
         SearchFrom: 0, PendingFrom: 0, Counted: 0, Complete: false,
     };
     var informational_scan = 0;
-    let open_error = http::open(session, connection_url);
+    let open_error = if proxy_connect {
+        w2_http_client_open_proxy_tunnel(session, connection_url, parsed_url, proxy_connect_authority)
+    } else {
+        http::open(session, connection_url)
+    };
     if open_error.code != 0 { return response, open_error; }
     var write_error = if gate_body {
         http::put(session, wire[..request_body_start])
@@ -1525,7 +1539,7 @@ fn w2_http_client_exchange_with_host_ascii<InfoCallback: fn(ClientCallbackEvent,
                 return response, w2_http_client_policy_error("response trailers");
             }
             let connection, has_connection = http::header(response, "Connection");
-            if read == http::READ_AT_CLOSE || response.status == 101 ||
+            if proxy_connect || read == http::READ_AT_CLOSE || response.status == 101 ||
                 has_connection && w2_http_client_connection_has_close(connection) ||
                 w2_http_client_request_connection_closes(headers) {
                 http::hangup(session);
@@ -1552,6 +1566,89 @@ fn w2_http_client_exchange_with_host_ascii<InfoCallback: fn(ClientCallbackEvent,
             response.status = 0;
             return response, w2_http_client_policy_error("response");
         }
+    }
+}
+
+fn w2_http_client_proxy_connect_authority(target: http::Url) -> u8[>..] {
+    var authority: u8[>..] = [];
+    if find(target.host, ":") >= 0 {
+        authority.append("[");
+        authority.append(target.host);
+        authority.append("]");
+    } else {
+        authority.append(target.host);
+    }
+    format(authority, ":", target.port);
+    return authority;
+}
+
+fn w2_http_client_open_proxy_tunnel(
+    session:   http::Session&,
+    proxy:     http::Url,
+    target:    http::Url,
+    authority: const u8[:],
+) -> http::Error {
+    let open_error = http::open(session, proxy);
+    if open_error.code != 0 { return open_error; }
+
+    let connect_wire = str(
+        "CONNECT ", authority, " HTTP/1.1\r\nHost: ", authority, "\r\n\r\n",
+    );
+    let write_error = http::put(session, connect_wire);
+    if write_error.code != 0 {
+        http::hangup(session);
+        return write_error;
+    }
+
+    var raw:    u8[>..]   = [];
+    var buffer: u8[16384] = [0; 16384];
+    loop {
+        let count, read_error = http::take(session, buffer);
+        if read_error.code != 0 {
+            http::hangup(session);
+            return read_error;
+        }
+        if count == 0 {
+            http::hangup(session);
+            return w2_http_client_policy_error("proxy CONNECT response");
+        }
+        if raw.len + count > DefaultMaxResponseHeaderBytes {
+            http::hangup(session);
+            return w2_http_client_policy_error("proxy CONNECT response headers exceeded");
+        }
+        raw.append(buffer[..count]);
+        let header_end = find(raw, "\r\n\r\n");
+        if header_end < 0 { continue; }
+        let response_head = raw[..header_end + 4];
+        if !starts_with(response_head, "HTTP/1.0 ") && !starts_with(response_head, "HTTP/1.1 ") {
+            http::hangup(session);
+            return w2_http_client_policy_error("proxy CONNECT response");
+        }
+        if w2_http_response_status_code(response_head) != 200 {
+            http::hangup(session);
+            return w2_http_client_policy_error("proxy CONNECT rejected");
+        }
+
+        if !tls::ok(session.ctx) {
+            http::hangup(session);
+            return w2_http_client_policy_error("tls");
+        }
+        session.c = tls::connect(session.ctx, target.host);
+        if !tls::ok(session.c) {
+            http::hangup(session);
+            return w2_http_client_policy_error("tls");
+        }
+        let buffered_tls = raw[header_end + 4..];
+        if buffered_tls.len > 0 && tls::feed(session.c, buffered_tls) != buffered_tls.len {
+            http::hangup(session);
+            return w2_http_client_policy_error("tls");
+        }
+        let handshake_error = http::handshake(session);
+        if handshake_error.code != 0 {
+            http::hangup(session);
+            return handshake_error;
+        }
+        return w2_http_client_no_error();
     }
 }
 

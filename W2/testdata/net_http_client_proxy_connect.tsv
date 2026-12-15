@@ -1,0 +1,6 @@
+#case|method|target host|target path|trust mode|expected result|expected response body
+trusted-ip|GET|127.0.0.1|/proxy-connect/tls|test-ca|success|tls-proxy-connect-ok
+untrusted-ip|GET|127.0.0.1|/proxy-connect/tls|system|tls-error|-
+trusted-wrong-host|GET|wrong-host.invalid|/proxy-connect/tls|test-ca|tls-error|-
+proxy-auth-required|GET|127.0.0.1|/proxy-connect/tls|test-ca|proxy-error|-
+transport-proxy-head|HEAD|127.0.0.1|/|test-ca|success|-

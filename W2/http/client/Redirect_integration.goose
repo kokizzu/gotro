@@ -226,6 +226,7 @@ fn verify_http_proxy(
     tls_session:   http::Session&,
     proxy_url:     const u8[:],
     tls_proxy_url: const u8[:],
+    tls_port:      i64,
 ) {
     let fixture = L::ReadFile("W2/testdata/net_http_client_proxy.tsv");
     assert(fixture.len > 0);
@@ -246,15 +247,48 @@ fn verify_http_proxy(
     }
     assert(cases == 3);
 
+    let connect_fixture = L::ReadFile("W2/testdata/net_http_client_proxy_connect.tsv");
+    assert(connect_fixture.len > 0);
+    let connect_lines = S::Split(connect_fixture, "\n");
+    var connect_cases = 0;
+    for line_index in connect_lines.len {
+        let line = connect_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 7);
+        let target_url = str("https://", fields[2], ":", tls_port, fields[3]);
+        if fields[4] == "test-ca" {
+            let response, error = W2HttpClient::DoWithHTTPProxy(
+                tls_session, fields[1], target_url, proxy_url, [], "", "",
+            );
+            if fields[5] == "success" {
+                let expected_body = if fields[6] == "-" { "" } else { fields[6] };
+                assert(error.code == 0 && response.status == 200 && response.body == expected_body);
+            } else if fields[5] == "proxy-error" {
+                assert(error.code != 0 && error.call == "proxy CONNECT rejected" && response.status == 0);
+            } else {
+                assert(fields[5] == "tls-error" && error.code != 0 && response.status == 0);
+            }
+        } else {
+            assert(fields[4] == "system" && fields[5] == "tls-error");
+            let response, error = W2HttpClient::DoWithHTTPProxy(
+                session, fields[1], target_url, proxy_url, [], "", "",
+            );
+            assert(error.code != 0 && response.status == 0);
+        }
+        connect_cases++;
+    }
+    assert(connect_cases == 5);
+
     let untrusted_response, untrusted_error = W2HttpClient::DoWithHTTPProxy(
         session, "GET", "http://origin.test:8081/proxy/secure?q=three", tls_proxy_url, [], "", "",
     );
     assert(untrusted_error.code != 0 && untrusted_response.status == 0);
 
     let https_response, https_error = W2HttpClient::DoWithHTTPProxy(
-        session, "GET", "https://origin.test:8443/proxy/tunnel", proxy_url, [], "", "",
+        session, "GET", "https://origin.test:8443/proxy/tunnel", tls_proxy_url, [], "", "",
     );
-    assert(https_error.code != 0 && https_error.call == "proxy CONNECT unsupported" && https_response.status == 0);
+    assert(https_error.code != 0 && https_error.call == "HTTPS proxy CONNECT unsupported" && https_response.status == 0);
 
     let direct_response, direct_error = W2HttpClient::DoWithHTTPProxy(
         session, "GET", "http://origin.test:8081/proxy/direct", "", [], "", "",
@@ -1117,7 +1151,7 @@ fn main() {
     assert(tls_proxy_trusted);
     tls_proxy_session.via = "127.0.0.1";
     verify_http_proxy(
-        session, tls_proxy_session, base_url, str("https://127.0.0.1:", tls_port),
+        session, tls_proxy_session, base_url, str("https://127.0.0.1:", tls_port), tls_port,
     );
     http::free(tls_proxy_session);
     verify_idna_tls_case(tls_port, ca_pem);

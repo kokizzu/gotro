@@ -2766,11 +2766,18 @@ async function runW2HttpClientIntegration() {
     .split('\n')
     .filter((line) => line.length > 0 && !line.startsWith('#'))
     .map((line) => line.split('|'));
+  const proxyConnectRows = readFileSync(path.join(root, 'W2/testdata/net_http_client_proxy_connect.tsv'), 'utf8')
+    .split('\n')
+    .filter((line) => line.length > 0 && !line.startsWith('#'))
+    .map((line) => line.split('|'));
   const idnaRequests = [];
   const hostSanitizationRequests = [];
   const gzipRequests = [];
   const proxyRequests = [];
   const tlsProxyRequests = [];
+  const proxyConnectRequests = [];
+  const tlsProxyConnectRequests = [];
+  const proxyConnectSockets = new Set();
   const gzipLimitRequests = [];
   const timeoutRows = readFileSync(path.join(root, 'W2/testdata/net_http_client_timeout.tsv'), 'utf8')
     .split('\n')
@@ -3380,6 +3387,37 @@ async function runW2HttpClientIntegration() {
     plainHttpTlsErrors++;
     socket.destroy();
   });
+  server.on('connect', (request, clientSocket, head) => {
+    const fields = proxyConnectRows[proxyConnectRequests.length];
+    const expectedAuthority = fields ? `${fields[2]}:${tlsPort}` : '';
+    if (!fields || request.method !== 'CONNECT' || request.url !== expectedAuthority ||
+        request.headers.host !== expectedAuthority || request.headers['proxy-authorization'] !== undefined) {
+      serverErrors.push(`proxy CONNECT = ${request.method} ${request.url} Host=${request.headers.host}, want CONNECT ${expectedAuthority}`);
+      clientSocket.destroy();
+      return;
+    }
+    proxyConnectRequests.push({ method: request.method, authority: request.url, host: request.headers.host });
+    if (fields[5] === 'proxy-error') {
+      clientSocket.end('HTTP/1.1 407 Proxy Authentication Required\r\nContent-Length: 0\r\nConnection: close\r\n\r\n');
+      return;
+    }
+    clientSocket.on('error', () => {});
+    proxyConnectSockets.add(clientSocket);
+    clientSocket.once('close', () => proxyConnectSockets.delete(clientSocket));
+    const targetSocket = net.connect({ host: '127.0.0.1', port: tlsPort });
+    targetSocket.on('error', (error) => {
+      serverErrors.push(`proxy CONNECT target socket: ${error.message}`);
+      clientSocket.destroy();
+    });
+    proxyConnectSockets.add(targetSocket);
+    targetSocket.once('close', () => proxyConnectSockets.delete(targetSocket));
+    targetSocket.once('connect', () => {
+      clientSocket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+      if (head.length > 0) targetSocket.write(head);
+      clientSocket.pipe(targetSocket);
+      targetSocket.pipe(clientSocket);
+    });
+  });
   const tlsServer = httpsServer.createServer({
     key: readFileSync(tlsCertificate.keyPath),
     cert: readFileSync(tlsCertificate.certificatePath),
@@ -3404,6 +3442,21 @@ async function runW2HttpClientIntegration() {
         }
         tlsProxyRequests.push({ method: request.method, target: request.url, host: request.headers.host, body });
         response.end(fields[6]);
+        return;
+      }
+      if (pathname === '/proxy-connect/tls' || pathname === '/') {
+        const fields = proxyConnectRows.find((row) => row[0] === 'trusted-ip');
+        const headCase = pathname === '/';
+        const wantHost = fields ? `${fields[2]}:${tlsPort}` : '';
+        if (!fields || request.method !== (headCase ? 'HEAD' : 'GET') || request.headers.host !== wantHost || body !== '') {
+          serverErrors.push(`tunneled target request = ${request.method} ${request.url} Host=${request.headers.host} body=${JSON.stringify(body)}`);
+          response.writeHead(500, { 'Connection': 'close' });
+          response.end('invalid tunneled request');
+          return;
+        }
+        tlsProxyConnectRequests.push({ method: request.method, pathname, host: request.headers.host });
+        response.writeHead(200, { 'Connection': 'close' });
+        response.end(headCase || fields[6] === '-' ? '' : fields[6]);
         return;
       }
       if (pathname.startsWith('/idna/')) {
@@ -3431,6 +3484,7 @@ async function runW2HttpClientIntegration() {
       response.end('tls-ok');
     });
   });
+  tlsServer.on('tlsClientError', () => {});
   let tlsHandshakeConnections = 0;
   const tlsHandshakeSockets = new Set();
   const tlsHandshakeServer = net.createServer((socket) => {
@@ -3648,6 +3702,19 @@ async function runW2HttpClientIntegration() {
         tlsProxyRows.length !== 1 || tlsProxyRequests.length !== tlsProxyRows.length) {
       throw new Error(`HTTP/HTTPS proxy integration rows/requests = ${httpProxyRows.length}/${proxyRequests.length}/${tlsProxyRows.length}/${tlsProxyRequests.length}, want 2/2/1/1`);
     }
+    if (proxyConnectRows.length !== 5 || proxyConnectRequests.length !== proxyConnectRows.length ||
+        tlsProxyConnectRequests.length !== 2 ||
+        tlsProxyConnectRequests[0].method !== 'GET' || tlsProxyConnectRequests[1].method !== 'HEAD' ||
+        tlsProxyConnectRequests.some((request) => request.host !== `127.0.0.1:${tlsPort}`)) {
+      throw new Error(`CONNECT integration rows/proxy/target = ${proxyConnectRows.length}/${proxyConnectRequests.length}/${JSON.stringify(tlsProxyConnectRequests)}, want 5/5/two verified target requests`);
+    }
+    for (let index = 0; index < proxyConnectRows.length; index++) {
+      const fields = proxyConnectRows[index];
+      const authority = `${fields[2]}:${tlsPort}`;
+      if (proxyConnectRequests[index].authority !== authority || proxyConnectRequests[index].host !== authority) {
+        throw new Error(`CONNECT ${fields[0]} authority/Host = ${proxyConnectRequests[index].authority}/${proxyConnectRequests[index].host}, want ${authority}`);
+      }
+    }
     if (gzipRows.length !== 16 || gzipRequests.length !== gzipRows.length ||
         gzipRows.some((fields) => gzipRequests.filter((request) => request.url === `/gzip/${fields[0]}`).length !== 1)) {
       throw new Error(`gzip integration rows/requests = ${gzipRows.length}/${gzipRequests.length}, want one request per fixture: ${JSON.stringify(gzipRequests.map((request) => request.url))}`);
@@ -3770,6 +3837,7 @@ async function runW2HttpClientIntegration() {
       if (childClosed) await childClosed;
     }
     if (server.closeAllConnections) server.closeAllConnections();
+    for (const socket of proxyConnectSockets) socket.destroy();
     for (const socket of expectContinueSockets) socket.destroy();
     if (tlsServer.closeAllConnections) tlsServer.closeAllConnections();
     for (const socket of tlsHandshakeSockets) socket.destroy();

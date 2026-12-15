@@ -3517,6 +3517,155 @@ func TestW2SharedNetHTTPClientHTTPProxyParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPClientHTTPProxyConnectParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_client_proxy_connect.tsv", 7, "|")
+	if len(rows) != 5 {
+		t.Fatalf("shared HTTP proxy CONNECT cases = %d, want 5", len(rows))
+	}
+	var targetRequests atomic.Int64
+	target := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !((r.Method == "GET" && r.URL.Path == "/proxy-connect/tls") || (r.Method == "HEAD" && r.URL.Path == "/")) {
+			t.Errorf("unexpected tunneled target request = %s %s", r.Method, r.URL)
+		}
+		targetRequests.Add(1)
+		w.Header().Set("Connection", "close")
+		if r.Method != "HEAD" {
+			_, _ = io.WriteString(w, "tls-proxy-connect-ok")
+		}
+	}))
+	defer target.Close()
+	targetURL, err := url.Parse(target.URL)
+	if err != nil {
+		t.Fatalf("parse TLS target URL: %v", err)
+	}
+	proxyRequests := make(chan string, len(rows))
+	var proxyRequestIndex atomic.Int64
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodConnect {
+			t.Errorf("proxy request = %s %s, want CONNECT", r.Method, r.RequestURI)
+			return
+		}
+		index := int(proxyRequestIndex.Add(1) - 1)
+		if index >= len(rows) {
+			t.Errorf("unexpected CONNECT request %s", r.RequestURI)
+			return
+		}
+		proxyRequests <- r.RequestURI
+		if rows[index][5] == "proxy-error" {
+			w.WriteHeader(http.StatusProxyAuthRequired)
+			return
+		}
+		hijacker, ok := w.(http.Hijacker)
+		if !ok {
+			t.Error("HTTP proxy response writer does not support hijacking")
+			return
+		}
+		clientConn, buffered, err := hijacker.Hijack()
+		if err != nil {
+			t.Errorf("hijack proxy connection: %v", err)
+			return
+		}
+		defer clientConn.Close()
+		targetConn, err := net.Dial("tcp", target.Listener.Addr().String())
+		if err != nil {
+			t.Errorf("dial TLS target: %v", err)
+			return
+		}
+		defer targetConn.Close()
+		if _, err := io.WriteString(clientConn, "HTTP/1.1 200 Connection Established\r\n\r\n"); err != nil {
+			t.Errorf("write CONNECT response: %v", err)
+			return
+		}
+		go func() { _, _ = io.Copy(targetConn, buffered) }()
+		_, _ = io.Copy(clientConn, targetConn)
+	}))
+	defer proxy.Close()
+	proxyURL, err := url.Parse(proxy.URL)
+	if err != nil {
+		t.Fatalf("parse proxy URL: %v", err)
+	}
+	targetTransport, ok := target.Client().Transport.(*http.Transport)
+	if !ok {
+		t.Fatalf("TLS target transport has type %T, want *http.Transport", target.Client().Transport)
+	}
+	for _, fields := range rows {
+		fields := fields
+		t.Run(fields[0], func(t *testing.T) {
+			requestURL := *targetURL
+			requestURL.Host = net.JoinHostPort(fields[2], targetURL.Port())
+			requestURL.Path = fields[3]
+			transport := targetTransport.Clone()
+			transport.Proxy = http.ProxyURL(proxyURL)
+			if fields[4] == "system" {
+				transport.TLSClientConfig = targetTransport.TLSClientConfig.Clone()
+				transport.TLSClientConfig.RootCAs = nil
+			} else if fields[4] != "test-ca" {
+				t.Fatalf("unknown target trust mode %q", fields[4])
+			}
+			defer transport.CloseIdleConnections()
+			client := &http.Client{Transport: transport, Timeout: 3 * time.Second}
+			request, err := http.NewRequest(fields[1], requestURL.String(), nil)
+			if err != nil {
+				t.Fatalf("make tunneled request: %v", err)
+			}
+			response, requestErr := client.Do(request)
+			if fields[5] == "proxy-error" {
+				if requestErr == nil {
+					if response != nil {
+						_ = response.Body.Close()
+					}
+					t.Fatal("CONNECT proxy rejection unexpectedly succeeded")
+				}
+				return
+			}
+			if fields[5] == "success" {
+				if requestErr != nil {
+					t.Fatalf("trusted CONNECT request: %v", requestErr)
+				}
+				defer response.Body.Close()
+				body, readErr := io.ReadAll(response.Body)
+				wantBody := fields[6]
+				if wantBody == "-" {
+					wantBody = ""
+				}
+				if readErr != nil || response.StatusCode != http.StatusOK || string(body) != wantBody {
+					t.Fatalf("CONNECT response = status %d body %q error %v, want 200 %q", response.StatusCode, body, readErr, wantBody)
+				}
+				return
+			}
+			if requestErr == nil {
+				if response != nil {
+					_ = response.Body.Close()
+				}
+				t.Fatal("CONNECT request unexpectedly succeeded")
+			}
+			switch fields[0] {
+			case "untrusted-ip":
+				var unknownAuthority x509.UnknownAuthorityError
+				if !errors.As(requestErr, &unknownAuthority) {
+					t.Fatalf("untrusted CONNECT target error = %v, want unknown authority", requestErr)
+				}
+			case "trusted-wrong-host":
+				var hostname x509.HostnameError
+				if !errors.As(requestErr, &hostname) {
+					t.Fatalf("wrong-host CONNECT target error = %v, want hostname verification error", requestErr)
+				}
+			default:
+				t.Fatalf("unknown CONNECT error fixture %q", fields[0])
+			}
+		})
+	}
+	for _, fields := range rows {
+		wantAuthority := net.JoinHostPort(fields[2], targetURL.Port())
+		if got := <-proxyRequests; got != wantAuthority {
+			t.Errorf("proxy CONNECT target = %q, want %q", got, wantAuthority)
+		}
+	}
+	if got := targetRequests.Load(); got != 2 {
+		t.Errorf("TLS target requests = %d, want two trusted requests", got)
+	}
+}
+
 func mustURLHost(t *testing.T, rawURL string) string {
 	t.Helper()
 	parsed, err := url.Parse(rawURL)

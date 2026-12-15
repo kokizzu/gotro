@@ -412,14 +412,15 @@ framing and sorted trailer declarations; repeated values and declared keys
 without values are supported. It rejects invalid trailer names and control
 bytes before opening a connection. Six shared Go/Goose cases cover those
 behaviors through a local HTTP peer. `DoWithHTTPProxy` sends HTTP URLs through
-an explicit `http://` or `https://` proxy using absolute-form request targets;
-the session verifies an HTTPS proxy's certificate, and callers provide
-`Proxy-Authorization` as a request header. Three shared Go/Goose cases check
-plain and TLS proxy requests, including the proxy-visible method, target URL,
-Host, body, authorization header, and response. HTTPS targets are rejected
-because this client does not implement CONNECT tunneling. It also does not
-select proxies from environment variables, accept credentials in proxy URLs,
-or implement SOCKS. Six shared cases adapt Go's
+an explicit `http://` or `https://` proxy using absolute-form request targets.
+It also sends HTTPS URLs through an HTTP proxy with CONNECT, then verifies the
+target certificate and hostname using the session's TLS context. Callers
+provide `Proxy-Authorization` as a request header for HTTP proxy requests.
+Shared Go/Goose cases cover HTTP and HTTPS proxies for HTTP targets, a
+`TestTransportProxy`-style CONNECT for GET and HEAD, target trust and hostname
+failures, and a proxy's 407 rejection. HTTPS-proxy CONNECT (nested TLS), proxy
+environment selection, credentials in proxy URLs, and SOCKS remain
+unsupported. Six shared cases adapt Go's
 `TestRequestInvalidMethod`: GET and M-SEARCH are sent, while methods with
 spaces, slash, CRLF injection, or non-ASCII bytes are rejected before the peer
 receives a request. A shared 45-row fixture compares redirect
