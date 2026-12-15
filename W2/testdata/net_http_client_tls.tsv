@@ -1,0 +1,5 @@
+# name|host|trust mode|expected result
+trusted-ip|127.0.0.1|test-ca|success
+untrusted-ip|127.0.0.1|system|tls-error
+trusted-wrong-host|wrong-host.invalid|test-ca|tls-error
+https-to-http|127.0.0.1|system|protocol-error

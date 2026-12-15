@@ -3,6 +3,8 @@ package W2
 import (
 	"bufio"
 	"bytes"
+	"context"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -1589,6 +1591,197 @@ func TestW2SharedNetHTTPClientHeadContentLengthParity(t *testing.T) {
 				t.Errorf("HEAD body = %q, err %v; want empty", body, err)
 			}
 		})
+	}
+}
+
+func TestW2SharedNetHTTPClientTLSParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_client_tls.tsv", 4, "|")
+	if len(rows) != 4 {
+		t.Fatalf("shared client TLS cases = %d, want 4", len(rows))
+	}
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, "tls-ok")
+	}))
+	defer server.Close()
+	plainServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, "plain-http")
+	}))
+	defer plainServer.Close()
+
+	serverClient := server.Client()
+	serverTransport, ok := serverClient.Transport.(*http.Transport)
+	if !ok {
+		t.Fatalf("httptest client transport has type %T, want *http.Transport", serverClient.Transport)
+	}
+	untrustedTransport := serverTransport.Clone()
+	untrustedTransport.TLSClientConfig = serverTransport.TLSClientConfig.Clone()
+	untrustedTransport.TLSClientConfig.RootCAs = nil
+	defer untrustedTransport.CloseIdleConnections()
+
+	wrongHostTransport := serverTransport.Clone()
+	wrongHostTransport.DialContext = func(ctx context.Context, network, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, network, server.Listener.Addr().String())
+	}
+	defer wrongHostTransport.CloseIdleConnections()
+
+	for _, fields := range rows {
+		fields := fields
+		t.Run(fields[0], func(t *testing.T) {
+			parsed, err := url.Parse(server.URL)
+			if err != nil {
+				t.Fatalf("parse test server URL: %v", err)
+			}
+			if fields[0] == "https-to-http" {
+				parsed, err = url.Parse(plainServer.URL)
+				if err != nil {
+					t.Fatalf("parse plain test server URL: %v", err)
+				}
+				parsed.Scheme = "https"
+			}
+			if fields[1] != "127.0.0.1" {
+				parsed.Host = net.JoinHostPort(fields[1], parsed.Port())
+			}
+			parsed.Path = "/tls"
+			client := &http.Client{Timeout: 3 * time.Second}
+			switch fields[2] {
+			case "test-ca":
+				client.Transport = serverTransport
+			case "system":
+				client.Transport = untrustedTransport
+			default:
+				t.Fatalf("unknown TLS trust mode %q", fields[2])
+			}
+			if fields[0] == "trusted-wrong-host" {
+				client.Transport = wrongHostTransport
+			}
+
+			response, requestErr := client.Get(parsed.String())
+			if fields[3] == "success" {
+				if requestErr != nil {
+					t.Fatalf("trusted TLS request: %v", requestErr)
+				}
+				defer response.Body.Close()
+				body, readErr := io.ReadAll(response.Body)
+				if readErr != nil || response.StatusCode != http.StatusOK || string(body) != "tls-ok" {
+					t.Fatalf("trusted TLS response = status %d body %q error %v, want 200 tls-ok", response.StatusCode, body, readErr)
+				}
+				return
+			}
+
+			if requestErr == nil {
+				if response != nil {
+					_ = response.Body.Close()
+				}
+				t.Fatal("TLS request unexpectedly succeeded")
+			}
+			switch fields[3] {
+			case "tls-error":
+				switch fields[0] {
+				case "untrusted-ip":
+					var unknownAuthority x509.UnknownAuthorityError
+					if !errors.As(requestErr, &unknownAuthority) {
+						t.Fatalf("untrusted TLS error = %v, want an unknown-authority error", requestErr)
+					}
+				case "trusted-wrong-host":
+					var hostname x509.HostnameError
+					if !errors.As(requestErr, &hostname) {
+						t.Fatalf("wrong-host TLS error = %v, want a hostname-verification error", requestErr)
+					}
+				default:
+					t.Fatalf("unexpected TLS-error fixture %q", fields[0])
+				}
+			case "protocol-error":
+				if fields[0] != "https-to-http" || !strings.Contains(requestErr.Error(), "HTTP response to HTTPS client") {
+					t.Fatalf("unexpected protocol-error fixture %q", fields[0])
+				}
+			default:
+				t.Fatalf("unknown TLS expectation %q", fields[3])
+			}
+		})
+	}
+}
+
+func TestW2SharedNetHTTPClientTimeoutParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_client_timeout.tsv", 5, "|")
+	if len(rows) != 2 {
+		t.Fatalf("shared client timeout cases = %d, want 2", len(rows))
+	}
+	for _, fields := range rows {
+		fields := fields
+		t.Run(fields[0], func(t *testing.T) {
+			timeout := time.Duration(mustAtoi(t, fields[2])) * time.Millisecond
+			delay := time.Duration(mustAtoi(t, fields[3])) * time.Millisecond
+			switch fields[1] {
+			case "headers":
+				if fields[4] != "timeout-before-response" {
+					t.Fatalf("header timeout expectation = %q", fields[4])
+				}
+			case "body":
+				if fields[4] != "timeout-during-body" {
+					t.Fatalf("body timeout expectation = %q", fields[4])
+				}
+			default:
+				t.Fatalf("unknown timeout phase %q", fields[1])
+			}
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				waitForClientOrDelay := func() bool {
+					timer := time.NewTimer(delay)
+					defer timer.Stop()
+					select {
+					case <-r.Context().Done():
+						return false
+					case <-timer.C:
+						return true
+					}
+				}
+
+				if fields[1] == "headers" {
+					if !waitForClientOrDelay() {
+						return
+					}
+					_, _ = io.WriteString(w, "late")
+					return
+				}
+				w.Header().Set("Content-Length", "8")
+				w.WriteHeader(http.StatusOK)
+				_, _ = io.WriteString(w, "part")
+				w.(http.Flusher).Flush()
+				if waitForClientOrDelay() {
+					_, _ = io.WriteString(w, "done")
+				}
+			}))
+			defer server.Close()
+
+			client := &http.Client{Timeout: timeout}
+			response, requestErr := client.Get(server.URL + "/timeout")
+			if fields[1] == "headers" {
+				if response != nil {
+					_ = response.Body.Close()
+				}
+				requireNetHTTPTimeout(t, requestErr)
+				return
+			}
+			if requestErr != nil {
+				t.Fatalf("request returned before body read: %v", requestErr)
+			}
+			defer response.Body.Close()
+			body, readErr := io.ReadAll(response.Body)
+			requireNetHTTPTimeout(t, readErr)
+			if string(body) != "part" {
+				t.Fatalf("partial body = %q, want %q", body, "part")
+			}
+		})
+	}
+}
+
+func requireNetHTTPTimeout(t *testing.T, err error) {
+	t.Helper()
+	if err == nil {
+		t.Fatal("request did not time out")
+	}
+	var networkError net.Error
+	if !errors.Is(err, context.DeadlineExceeded) && !(errors.As(err, &networkError) && networkError.Timeout()) {
+		t.Fatalf("request error = %v, want a timeout", err)
 	}
 }
 

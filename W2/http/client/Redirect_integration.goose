@@ -9,6 +9,27 @@ import http.client;
 import W2Http from "..";
 import W2HttpClient from ".";
 
+fn verify_tls_case(session: http::Session&, url: const u8[:], want_success: bool) {
+    session.via = "127.0.0.1";
+    let response, error = W2HttpClient::Do(session, "GET", url, [], "", "");
+    if want_success {
+        assert(error.code == 0 && response.status == 200 && response.body == "tls-ok");
+    } else {
+        assert(error.code != 0 && response.status == 0);
+    }
+    http::free(session);
+}
+
+fn verify_timeout_case(session: http::Session&, url: const u8[:]) {
+    session.via = "127.0.0.1";
+    let response, error = W2HttpClient::Do(session, "GET", url, [], "", "");
+    // goose-http buffers the complete response, so a body timeout is returned
+    // from Do with no partial response object. Go returns headers first and
+    // reports the same body-phase timeout from Response.Body.Read.
+    assert(error.code != 0 && response.status == 0);
+    http::free(session);
+}
+
 fn main() {
     var port_text: u8[>..] = [];
     assert(env("GOTRO_W2_HTTP_CLIENT_PORT", port_text));
@@ -124,6 +145,63 @@ fn main() {
         head_cases++;
     }
     assert(head_cases == 3);
+
+    var tls_port_text: u8[>..] = [];
+    assert(env("GOTRO_W2_HTTP_CLIENT_TLS_PORT", tls_port_text));
+    var tls_port: i64 = 0;
+    for byte in tls_port_text {
+        assert(byte >= '0' && byte <= '9');
+        tls_port = tls_port * 10 + byte - '0';
+    }
+    assert(tls_port > 0 && tls_port < 65536);
+    var ca_path: u8[>..] = [];
+    assert(env("GOTRO_W2_HTTP_CLIENT_CA_PATH", ca_path));
+    let ca_pem = L::ReadFile(ca_path);
+    assert(ca_pem.len > 0);
+    let tls_fixture = L::ReadFile("W2/testdata/net_http_client_tls.tsv");
+    assert(tls_fixture.len > 0);
+    let tls_lines = S::Split(tls_fixture, "\n");
+    var tls_cases = 0;
+    for line_index in tls_lines.len {
+        let line = tls_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 4);
+        let peer_port = if fields[0] == "https-to-http" { port } else { tls_port };
+        let tls_url = str("https://", fields[1], ":", peer_port, "/tls");
+        let want_success = fields[3] == "success";
+        if fields[2] == "test-ca" {
+            var trusted_session, trusted = http::session_trusting(ca_pem, 2000);
+            assert(trusted);
+            verify_tls_case(trusted_session, tls_url, want_success);
+        } else {
+            assert(fields[2] == "system");
+            var system_session = http::session(2000);
+            verify_tls_case(system_session, tls_url, want_success);
+        }
+        tls_cases++;
+    }
+    assert(tls_cases == 4);
+
+    let timeout_fixture = L::ReadFile("W2/testdata/net_http_client_timeout.tsv");
+    assert(timeout_fixture.len > 0);
+    let timeout_lines = S::Split(timeout_fixture, "\n");
+    var timeout_cases = 0;
+    for line_index in timeout_lines.len {
+        let line = timeout_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 5);
+        let timeout_ms = S::AsI(fields[2]);
+        assert(timeout_ms > 0 && S::AsI(fields[3]) > timeout_ms);
+        assert((fields[1] == "headers" && fields[4] == "timeout-before-response") ||
+            (fields[1] == "body" && fields[4] == "timeout-during-body"));
+        var timeout_session = http::session(timeout_ms);
+        let path = if fields[1] == "headers" { "/timeout-headers" } else { "/timeout-body" };
+        verify_timeout_case(timeout_session, str(base_url, path));
+        timeout_cases++;
+    }
+    assert(timeout_cases == 2);
 
     let redirected_post, post_error = W2HttpClient::Do(session, "POST", str(base_url, "/method-301"), headers, "text/plain", "payload");
     assert(post_error.code == 0 && redirected_post.status == 200 && redirected_post.body == "final-301");

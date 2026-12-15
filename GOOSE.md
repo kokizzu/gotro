@@ -68,14 +68,22 @@ The optional `W2HttpClient::Do` adapter also tests Go's default redirect policy
 for buffered requests: 45 shared method/status/body-policy cases, 16 multi-hop
 POST/DELETE sequences adapted from Go's `TestPostRedirects` and
 `TestDeleteRedirects`, three shared HEAD/Content-Length cases, 14 Referer cases,
-and 14 sensitive-header host-policy cases. Its local HTTP integration covers
-37 supported method/status rows plus the same redirect sequences, HEAD body
-suppression, body-header stripping, Referer, credential handling,
-invalid/missing Location, and the redirect limit.
+and 14 sensitive-header host-policy cases. Shared TLS fixtures check a trusted
+CA, unknown-authority rejection, and hostname rejection; local TLS runs use
+TLS 1.3. Shared timeout fixtures check header and body phases against Go's
+`Client.Timeout` and Goose's per-I/O session wait limit. Goose detects both,
+but its buffered response returns the body-phase failure from `Do` with status
+zero, while Go exposes the response and partial body before its body-read
+timeout. Its local HTTP integration covers 37 supported method/status rows
+plus the same redirect sequences, HEAD body suppression, body-header
+stripping, Referer, credential handling, invalid/missing Location, and the
+redirect limit.
 Custom `CheckRedirect`, CookieJar callbacks, request-context cancellation,
-end-to-end `Client.Timeout`, proxy settings, non-replayable streaming bodies,
+end-to-end `Client.Timeout` semantics, proxy settings, non-replayable streaming bodies,
 transport retry/pooling, and full server-lifecycle tests remain outside this
-surface; see `W2/README.md` for the exact case breakdown and limits. Separately,
+surface; see `W2/README.md` for the exact case breakdown and limits. Four shared
+TLS fixtures cover trusted and untrusted certificates, hostname mismatch, and
+HTTPS-to-HTTP protocol mismatch; the TLS peer uses TLS 1.3. Separately,
 W2 has 65 shared response status-line cases covering every
 Go `StatusText`, unknown-code fallbacks, HTTP/1.0, and bodyless responses; eight
 fixed response-header cases; eight `Header.WriteSubset` cases for sorting,

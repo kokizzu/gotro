@@ -1,0 +1,3 @@
+# name|phase|client timeout ms|server delay ms|Go expectation
+before-headers|headers|200|600|timeout-before-response
+during-body|body|200|600|timeout-during-body

@@ -1,6 +1,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { accessSync, constants, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import httpServer from 'node:http';
+import httpsServer from 'node:https';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -2743,6 +2744,18 @@ async function runW2HttpServerIntegration() {
 async function runW2HttpClientIntegration() {
   const requests = [];
   const serverErrors = [];
+  const tlsRows = readFileSync(path.join(root, 'W2/testdata/net_http_client_tls.tsv'), 'utf8')
+    .split('\n')
+    .filter((line) => line.length > 0 && !line.startsWith('#'))
+    .map((line) => line.split('|'));
+  const timeoutRows = readFileSync(path.join(root, 'W2/testdata/net_http_client_timeout.tsv'), 'utf8')
+    .split('\n')
+    .filter((line) => line.length > 0 && !line.startsWith('#'))
+    .map((line) => line.split('|'));
+  const timeoutFixtures = new Map(timeoutRows.map((fields) => [`/timeout-${fields[1] === 'headers' ? 'headers' : 'body'}`, fields]));
+  const tlsCertificate = testCertificate('w2-http-client');
+  const tlsRequests = [];
+  const pendingResponseTimers = new Set();
   const sequenceRows = readFileSync(path.join(root, 'W2/testdata/net_http_client_redirect_sequence.tsv'), 'utf8')
     .split('\n')
     .filter((line) => line.length > 0 && !line.startsWith('#'))
@@ -2759,6 +2772,7 @@ async function runW2HttpClientIntegration() {
   const hasSensitiveFixture = (headers) => Object.entries(sensitiveHeaderValues).every(([name, value]) => headers[name] === value);
   const hasAnySensitiveHeader = (headers) => Object.keys(sensitiveHeaderValues).some((name) => headers[name] !== undefined);
   let port = 0;
+  let tlsPort = 0;
   const server = httpServer.createServer((request, response) => {
     const chunks = [];
     request.on('data', (chunk) => chunks.push(chunk));
@@ -2773,6 +2787,36 @@ async function runW2HttpClientIntegration() {
           const contentLength = parsed.searchParams.get('cl');
           response.writeHead(200, contentLength === null ? {} : { 'Content-Length': contentLength });
           response.end();
+          return;
+        }
+        if (parsed.pathname === '/timeout-headers' || parsed.pathname === '/timeout-body') {
+          const fields = timeoutFixtures.get(parsed.pathname);
+          if (!fields) throw new Error(`missing timeout fixture for ${parsed.pathname}`);
+          const delay = Number(fields[3]);
+          if (parsed.pathname === '/timeout-headers') {
+            const timer = setTimeout(() => {
+              pendingResponseTimers.delete(timer);
+              if (!response.destroyed) response.end('late');
+            }, delay);
+            pendingResponseTimers.add(timer);
+            response.once('close', () => {
+              clearTimeout(timer);
+              pendingResponseTimers.delete(timer);
+            });
+            return;
+          }
+          response.writeHead(200, { 'Content-Length': '8' });
+          response.write('part');
+          response.flushHeaders();
+          const timer = setTimeout(() => {
+            pendingResponseTimers.delete(timer);
+            if (!response.destroyed) response.end('done');
+          }, delay);
+          pendingResponseTimers.add(timer);
+          response.once('close', () => {
+            clearTimeout(timer);
+            pendingResponseTimers.delete(timer);
+          });
           return;
         }
         const sequence = parsed.pathname.match(/^\/sequence\/([^/]+)$/);
@@ -2919,20 +2963,60 @@ async function runW2HttpClientIntegration() {
       }
     });
   });
-
-  await new Promise((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(0, '127.0.0.1', resolve);
+  let plainHttpTlsErrors = 0;
+  server.on('clientError', (_error, socket) => {
+    plainHttpTlsErrors++;
+    socket.destroy();
   });
-  port = server.address().port;
+  const tlsServer = httpsServer.createServer({
+    key: readFileSync(tlsCertificate.keyPath),
+    cert: readFileSync(tlsCertificate.certificatePath),
+    minVersion: 'TLSv1.3',
+    maxVersion: 'TLSv1.3',
+  }, (request, response) => {
+    const chunks = [];
+    request.on('data', (chunk) => chunks.push(chunk));
+    request.once('end', () => {
+      const body = Buffer.concat(chunks).toString('utf8');
+      const pathname = new URL(request.url ?? '/', 'https://127.0.0.1').pathname;
+      tlsRequests.push({ method: request.method, pathname, body });
+      if (request.method !== 'GET' || pathname !== '/tls' || body !== '') {
+        response.writeHead(500, { 'Content-Type': 'text/plain' });
+        response.end('unexpected TLS request');
+        return;
+      }
+      response.end('tls-ok');
+    });
+  });
+
   let child = null;
   let childOutput = '';
   let childClosed = null;
+  let httpListening = false;
+  let tlsListening = false;
   try {
+    await new Promise((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(0, '127.0.0.1', resolve);
+    });
+    httpListening = true;
+    port = server.address().port;
+    await new Promise((resolve, reject) => {
+      tlsServer.once('error', reject);
+      tlsServer.listen(0, '127.0.0.1', resolve);
+    });
+    tlsListening = true;
+    tlsPort = tlsServer.address().port;
+
     console.log('Goose integration run: W2/http/client/Redirect_integration.goose');
     child = spawn(goose, ['run', 'W2/http/client/Redirect_integration.goose'], {
       cwd: root,
-      env: { ...process.env, GOTRO_W2_HTTP_CLIENT_PORT: String(port) },
+      env: {
+        ...process.env,
+        GOTRO_W2_HTTP_CLIENT_PORT: String(port),
+        GOTRO_W2_HTTP_CLIENT_TLS_PORT: String(tlsPort),
+        GOTRO_W2_HTTP_CLIENT_CA_PATH: tlsCertificate.certificatePath,
+      },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     child.stdout.setEncoding('utf8');
@@ -2992,6 +3076,16 @@ async function runW2HttpClientIntegration() {
     if (headRows.length !== 3 || headRows.some((request) => request.method !== 'HEAD' || request.body !== '')) {
       throw new Error(`HEAD integration requests mismatch: ${JSON.stringify(headRows)}`);
     }
+    if (tlsRows.length !== 4 || tlsRequests.length !== 1 || tlsRequests[0].method !== 'GET' ||
+        tlsRequests[0].pathname !== '/tls' || tlsRequests[0].body !== '') {
+      throw new Error(`TLS integration cases/requests mismatch: ${JSON.stringify({ cases: tlsRows.length, requests: tlsRequests })}`);
+    }
+    if (plainHttpTlsErrors !== 1) throw new Error(`HTTPS-to-HTTP mismatch count = ${plainHttpTlsErrors}, want 1`);
+    const timedHeaders = byPath('/timeout-headers');
+    const timedBody = byPath('/timeout-body');
+    if (timeoutRows.length !== 2 || timedHeaders.length !== 1 || timedBody.length !== 1) {
+      throw new Error(`timeout integration cases/requests mismatch: ${JSON.stringify({ cases: timeoutRows.length, headers: timedHeaders, body: timedBody })}`);
+    }
     if (byPath('/no-location').length !== 1) throw new Error('3xx response without Location was followed');
     const loop = byPath('/loop');
     if (loop.length !== 11 || loop[0].url !== '/loop?hop=0' || loop[10].url !== '/loop?hop=10') {
@@ -3003,9 +3097,14 @@ async function runW2HttpClientIntegration() {
       if (childClosed) await childClosed;
     }
     if (server.closeAllConnections) server.closeAllConnections();
-    await new Promise((resolve) => server.close(resolve));
+    if (tlsServer.closeAllConnections) tlsServer.closeAllConnections();
+    for (const timer of pendingResponseTimers) clearTimeout(timer);
+    pendingResponseTimers.clear();
+    if (httpListening) await new Promise((resolve) => server.close(resolve));
+    if (tlsListening) await new Promise((resolve) => tlsServer.close(resolve));
+    rmSync(tlsCertificate.directory, { recursive: true, force: true });
   }
-  console.log('Gotro Goose HTTP client redirect integration test: ok');
+  console.log('Gotro Goose HTTP client redirect/TLS/timeout integration test: ok');
 }
 
 async function runPostgresIntegration() {

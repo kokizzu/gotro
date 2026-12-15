@@ -419,10 +419,21 @@ missing and invalid Location values, and Go's ten-redirect limit including
 the retained last response. A policy check covers Referer behavior across an
 HTTPS-to-HTTP-to-HTTPS chain.
 
+Four shared TLS scenarios cover a CA-trusted IP certificate, rejection by
+system roots of an untrusted certificate, rejection of a trusted certificate
+for the wrong hostname, and `TestHTTPSClientDetectsHTTPServer`. The Goose TLS
+peer is TLS 1.3 and uses the generated certificate as its test CA. Two shared
+timeout scenarios compare Go `Client.Timeout` while waiting for response
+headers and while reading a partial body with Goose's session wait limit in
+those phases. Goose detects
+both timeouts, but its buffered `Do` returns an error with status zero; Go
+returns the body-phase response headers and the bytes read before the timeout.
+
 This adapter takes an already-buffered body, so any nonempty body can be
 replayed for 307/308; it cannot represent Go's non-replayable reader without
 `GetBody`. The caller owns the `Session`, including its per-connect/send/read
-wait limit; that is not Go's end-to-end `Client.Timeout`. CookieJar callbacks,
+wait limit; it is not equivalent to Go's end-to-end `Client.Timeout`, despite
+the shared timeout-phase checks. CookieJar callbacks,
 custom `CheckRedirect`, request-context cancellation, proxy configuration,
 automatic gzip, body streaming/close behavior, transport retries and
 multi-connection pooling remain outside this client surface. Go's
