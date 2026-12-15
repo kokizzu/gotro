@@ -439,13 +439,12 @@ short dialer read deadline because that Go test shortens an internal timer
 through a private hook, while Goose uses its session read timeout.
 Shared Go/Goose cases cover HTTP and HTTPS proxies for HTTP targets, a
 `TestTransportProxy`-style CONNECT for GET and HEAD, target trust and hostname
-failures, static and callback-selected CONNECT-only headers, and a proxy's 407
-rejection. HTTPS-proxy CONNECT (nested TLS), proxy
-environment selection, credentials in proxy URLs, and SOCKS remain
-unsupported. Six shared cases adapt Go's
-`TestRequestInvalidMethod`: GET and M-SEARCH are sent, while methods with
-spaces, slash, CRLF injection, or non-ASCII bytes are rejected before the peer
-receives a request. A shared 45-row fixture compares redirect
+failures, static and callback-selected CONNECT-only headers, proxy URL
+credentials, and a proxy's 407 rejection. HTTPS-proxy CONNECT (nested TLS),
+proxy environment selection, and SOCKS remain unsupported. Six shared cases
+adapt Go's `TestRequestInvalidMethod`: GET and M-SEARCH are sent, while methods
+with spaces, slash, CRLF injection, or non-ASCII bytes are rejected before the
+peer receives a request. A shared 45-row fixture compares redirect
 status/method/body rules against Go's `http.Client`; Goose checks the same
 policy rows and sends 37 supported method cases through a local HTTP peer.
 Eight rows for the arbitrary `MADEUPMETHOD` token remain policy-unit cases
