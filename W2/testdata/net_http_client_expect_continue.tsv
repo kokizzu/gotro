@@ -1,0 +1,7 @@
+# case|expect-continue timeout milliseconds|response status|response Connection: close|request body|minimum body delay milliseconds
+send-on-continue|3600000|200|false|request body|0
+default-client-send-on-continue|1000|200|false|request body|0
+send-on-early-200|3600000|200|false|request body|0
+skip-on-early-200-close|3600000|200|true|-|0
+send-on-early-500|3600000|500|false|request body|0
+send-after-timeout|100|200|false|request body|70

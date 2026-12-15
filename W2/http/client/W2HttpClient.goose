@@ -6,6 +6,7 @@ namespace W2HttpClient;
 
 let MaxRedirects = 10;
 let DefaultMaxResponseHeaderBytes = 10 * 1024 * 1024;
+let DefaultExpectContinueTimeout = 1000;
 
 struct ResponseHeaderLimitState {
     SearchFrom:  i64,
@@ -286,9 +287,9 @@ fn w2_http_client_cookie_url(url: const u8[:], host: const u8[:], use_host: bool
 // storage and matching policy remain caller-owned. A Host HeaderField follows
 // Go's separate Request.Host behavior across relative and absolute redirects.
 // DoWithRedirectPolicy adds a CheckRedirect-style follow/stop/reject callback.
-// It does not expose mutable next-request headers. Request contexts, proxy
-// configuration, and streaming request bodies remain unsupported by
-// goose-http's blocking client.
+// It does not expose mutable next-request headers. Request contexts and proxy
+// configuration remain unsupported by goose-http's blocking client. Expect:
+// 100-continue uses the default one-second body gate.
 fn Do(
     session: http::Session&,
     method:  const u8[:],
@@ -297,7 +298,27 @@ fn Do(
     media:   const u8[:],
     body:    const u8[:],
 ) -> http::ClientResponse, http::Error {
-    return w2_http_client_do(session, method, url, headers, media, body, false, 0, false) { event, cookies => FollowRedirect() };
+    return w2_http_client_do(
+        session, method, url, headers, media, body, false, 0, false, DefaultExpectContinueTimeout,
+    ) { event, cookies => FollowRedirect() };
+}
+
+// DoWithExpectContinueTimeout follows Go's HTTP/1 Expect: 100-continue body
+// gate. Timeout is in milliseconds; a nonpositive value sends the body with
+// the headers without waiting. A caller-provided Session still bounds each
+// connect/send/read operation independently.
+fn DoWithExpectContinueTimeout(
+    session:                 http::Session&,
+    method:                  const u8[:],
+    url:                     const u8[:],
+    headers:                 const W2Http::HeaderField[:],
+    media:                   const u8[:],
+    body:                    const u8[:],
+    expect_continue_timeout: i64,
+) -> http::ClientResponse, http::Error {
+    return w2_http_client_do(
+        session, method, url, headers, media, body, false, 0, false, expect_continue_timeout,
+    ) { event, cookies => FollowRedirect() };
 }
 
 // DoWithMaxResponseHeaderBytes applies Go Transport.MaxResponseHeaderBytes
@@ -314,6 +335,7 @@ fn DoWithMaxResponseHeaderBytes(
 ) -> http::ClientResponse, http::Error {
     return w2_http_client_do(
         session, method, url, headers, media, body, false, max_response_header_bytes, false,
+        DefaultExpectContinueTimeout,
     ) { event, cookies => FollowRedirect() };
 }
 
@@ -330,7 +352,9 @@ fn DoWithRedirectPolicy<Redirect: fn(RedirectEvent) -> RedirectDecision>(
     media:   const u8[:],
     body:    const u8[:],
 ) -> http::ClientResponse, http::Error {
-    return w2_http_client_do(session, method, url, headers, media, body, false, 0, true) { event, cookies =>
+    return w2_http_client_do(
+        session, method, url, headers, media, body, false, 0, true, DefaultExpectContinueTimeout,
+    ) { event, cookies =>
         var decision = FollowRedirect();
         if event.Kind == ClientCallbackKind.Redirect { decision = Redirect(event.Redirect); }
         decision
@@ -357,7 +381,9 @@ fn DoWithCookieJar<Jar: fn(CookieJarEvent, const u8[:][>..]&)>(
     media:   const u8[:],
     body:    const u8[:],
 ) -> http::ClientResponse, http::Error {
-    return w2_http_client_do(session, method, url, headers, media, body, true, 0, false) { event, cookies =>
+    return w2_http_client_do(
+        session, method, url, headers, media, body, true, 0, false, DefaultExpectContinueTimeout,
+    ) { event, cookies =>
         if event.Kind == ClientCallbackKind.Cookie { Jar(event.Cookie, cookies); }
         FollowRedirect()
     };
@@ -373,6 +399,7 @@ fn w2_http_client_do<Callback: fn(ClientCallbackEvent, const u8[:][>..]&) -> Red
     cookie_jar_enabled:        bool,
     max_response_header_bytes: i64,
     redirect_policy_enabled:   bool,
+    expect_continue_timeout:   i64,
 ) -> http::ClientResponse, http::Error {
     var current_url:    u8[>..]     = str(url);
     var current_method: const u8[:] = if method.len == 0 { "GET" } else { method };
@@ -420,6 +447,7 @@ fn w2_http_client_do<Callback: fn(ClientCallbackEvent, const u8[:][>..]&) -> Red
             referer,
             has_referer,
             max_response_header_bytes,
+            expect_continue_timeout,
         );
         if request_error.code != 0 { return response, request_error; }
 
@@ -519,6 +547,7 @@ fn w2_http_client_send(
     referer:                      const u8[:],
     has_referer:                  bool,
     max_response_header_bytes:    i64,
+    expect_continue_timeout:      i64,
 ) -> http::ClientResponse, http::Error {
     let cookie_header, has_cookie_header = w2_http_client_cookie_header(
         headers, jar_cookies, explicit_cookie_override, has_explicit_cookie_override, strip_sensitive_headers,
@@ -532,7 +561,7 @@ fn w2_http_client_send(
     );
     return w2_http_client_exchange_with_host(
         session, method, url, host_override, send_host_override && host_override.len > 0, request, headers,
-        max_response_header_bytes,
+        max_response_header_bytes, expect_continue_timeout,
     );
 }
 
@@ -673,6 +702,7 @@ fn w2_http_client_exchange_with_host(
     request:                   http::ClientRequest&,
     headers:                   const W2Http::HeaderField[:],
     max_response_header_bytes: i64,
+    expect_continue_timeout:   i64,
 ) -> http::ClientResponse, http::Error {
     var response = http::ClientResponse { .. };
     var parsed_url, url_ok = http::parse_url(url);
@@ -686,14 +716,10 @@ fn w2_http_client_exchange_with_host(
     http::write_request(wire, method, parsed_url, request);
     let rewritten_wire = w2_http_client_rewrite_transport_headers(wire, headers);
     wire = copy(rewritten_wire);
-    let open_error = http::open(session, parsed_url);
-    if open_error.code != 0 { return response, open_error; }
-    let write_error = http::put(session, wire);
-    if write_error.code != 0 {
-        http::hangup(session);
-        return response, write_error;
-    }
-
+    let request_header_end = find(wire, "\r\n\r\n");
+    let request_body_start = request_header_end + 4;
+    let has_request_body = request_header_end >= 0 && request_body_start < wire.len;
+    let gate_body = has_request_body && expect_continue_timeout > 0 && w2_http_client_expects_continue(headers);
     var raw:    u8[>..]   = [];
     var buffer: u8[16384] = [0; 16384];
     let response_header_limit = if max_response_header_bytes > 0 {
@@ -704,6 +730,34 @@ fn w2_http_client_exchange_with_host(
     var response_header_limit_state = ResponseHeaderLimitState {
         SearchFrom: 0, PendingFrom: 0, Counted: 0, Complete: false,
     };
+    let open_error = http::open(session, parsed_url);
+    if open_error.code != 0 { return response, open_error; }
+    var write_error = if gate_body {
+        http::put(session, wire[..request_body_start])
+    } else {
+        http::put(session, wire)
+    };
+    if write_error.code != 0 {
+        http::hangup(session);
+        return response, write_error;
+    }
+    if gate_body {
+        let send_body, continue_error = w2_http_client_wait_for_continue(
+            session, raw, headers, response_header_limit, response_header_limit_state, expect_continue_timeout,
+        );
+        if continue_error.code != 0 {
+            http::hangup(session);
+            response.status = 0;
+            return response, continue_error;
+        }
+        if send_body {
+            write_error = http::put(session, wire[request_body_start..]);
+            if write_error.code != 0 {
+                http::hangup(session);
+                return response, write_error;
+            }
+        }
+    }
     loop {
         let count, read_error = http::take(session, buffer);
         if read_error.code != 0 {
@@ -734,6 +788,97 @@ fn w2_http_client_exchange_with_host(
             return response, w2_http_client_policy_error("response");
         }
     }
+}
+
+fn w2_http_client_expects_continue(headers: const W2Http::HeaderField[:]) -> bool {
+    for field in headers {
+        if !field.HasValue || !w2_http_client_header_name_equal(field.Name, "Expect") { continue; }
+        var token_start = 0;
+        loop {
+            let relative_end = find(field.Value[token_start..], ",");
+            let token_end = if relative_end < 0 { field.Value.len } else { token_start + relative_end };
+            if w2_http_client_header_name_equal(w2_http_client_trim_ows(field.Value[token_start..token_end]), "100-continue") {
+                return true;
+            }
+            if relative_end < 0 { break; }
+            token_start = token_end + 1;
+        }
+    }
+    return false;
+}
+
+fn w2_http_client_wait_for_continue(
+    session:                 http::Session&,
+    raw:                     u8[>..]&,
+    headers:                 const W2Http::HeaderField[:],
+    response_header_limit:   i64,
+    response_header_state:   ResponseHeaderLimitState&,
+    expect_continue_timeout: i64,
+) -> bool, http::Error {
+    let session_timeout = session.ms;
+    let deadline = http::net_clock_ms() + expect_continue_timeout;
+    var header_scan = 0;
+    var buffer: u8[16384] = [0; 16384];
+    loop {
+        let remaining = deadline - http::net_clock_ms();
+        if remaining <= 0 { return true, http::Error { .. }; }
+        let wait_ms = if session_timeout < 0 || remaining < session_timeout { remaining } else { session_timeout };
+        session.ms = wait_ms;
+        let count, read_error = http::take(session, buffer);
+        session.ms = session_timeout;
+        if read_error.code != 0 {
+            if read_error.code == http::ETIMEDOUT {
+                if session_timeout < 0 || remaining <= session_timeout { return true, http::Error { .. }; }
+            }
+            return false, read_error;
+        }
+        if count == 0 { return false, w2_http_client_policy_error("response"); }
+        raw.append(buffer[..count]);
+        if w2_http_client_response_header_limit_exceeded(raw, response_header_limit, response_header_state) {
+            return false, w2_http_client_policy_error("response headers exceeded");
+        }
+
+        loop {
+            let relative_end = find(raw[header_scan..], "\r\n\r\n");
+            if relative_end < 0 { break; }
+            let header_end = header_scan + relative_end + 4;
+            let head = raw[header_scan..header_end];
+            header_scan = header_end;
+            let status = w2_http_response_status_code(head);
+            if status < 0 { return false, w2_http_client_policy_error("response"); }
+            if status == 100 { return true, http::Error { .. }; }
+            if status >= 100 && status < 200 && status != 101 { continue; }
+            if status >= 200 || status == 101 {
+                let close = w2_http_client_response_head_closes(head) ||
+                    w2_http_client_request_connection_closes(headers);
+                return !close, http::Error { .. };
+            }
+            return false, w2_http_client_policy_error("response");
+        }
+    }
+}
+
+fn w2_http_client_response_head_closes(head: const u8[:]) -> bool {
+    let status_end = find(head, "\r\n");
+    let header_end = find(head, "\r\n\r\n");
+    if status_end < 0 || header_end < 0 { return true; }
+    let status_line = head[..status_end];
+    var has_keep_alive = false;
+    var line_start = status_end + 2;
+    while line_start < header_end {
+        let relative_end = find(head[line_start..header_end], "\r\n");
+        let line_end = if relative_end < 0 { header_end } else { line_start + relative_end };
+        let line = head[line_start..line_end];
+        let colon = find(line, ":");
+        if colon > 0 && w2_http_client_header_name_equal(line[..colon], "Connection") {
+            let value = w2_http_client_trim_ows(line[colon + 1..]);
+            if w2_http_client_connection_has_close(value) { return true; }
+            has_keep_alive = w2_http_client_connection_has_token(value, "keep-alive");
+        }
+        if relative_end < 0 { break; }
+        line_start = line_end + 2;
+    }
+    return starts_with(status_line, "HTTP/1.0") && !has_keep_alive;
 }
 
 fn w2_http_client_response_header_limit_exceeded(
@@ -784,6 +929,10 @@ fn w2_http_client_request_connection_closes(headers: const W2Http::HeaderField[:
 }
 
 fn w2_http_client_connection_has_close(value: const u8[:]) -> bool {
+    return w2_http_client_connection_has_token(value, "close");
+}
+
+fn w2_http_client_connection_has_token(value: const u8[:], want: const u8[:]) -> bool {
     var token_start = 0;
     loop {
         let relative_end = find(value[token_start..], ",");
@@ -794,7 +943,7 @@ fn w2_http_client_connection_has_close(value: const u8[:]) -> bool {
             (value[trimmed_start] == ' ' || value[trimmed_start] == '\t') { trimmed_start++; }
         while trimmed_end > trimmed_start &&
             (value[trimmed_end - 1] == ' ' || value[trimmed_end - 1] == '\t') { trimmed_end--; }
-        if w2_http_client_header_name_equal(value[trimmed_start..trimmed_end], "close") { return true; }
+        if w2_http_client_header_name_equal(value[trimmed_start..trimmed_end], want) { return true; }
         if relative_end < 0 { break; }
         token_start = token_end + 1;
     }
@@ -854,7 +1003,7 @@ fn w2_http_client_explicit_cookie_pairs(headers: const W2Http::HeaderField[:]) -
 }
 
 fn w2_http_client_append_explicit_cookie_pair(pairs: const u8[:][>..]&, raw: const u8[:]) {
-    let pair = w2_http_client_trim_cookie_ows(raw);
+    let pair = w2_http_client_trim_ows(raw);
     let equals = find(pair, "=");
     if equals <= 0 { return; }
     let name = pair[..equals];
@@ -866,7 +1015,7 @@ fn w2_http_client_append_explicit_cookie_pair(pairs: const u8[:][>..]&, raw: con
     pairs.push(pair);
 }
 
-fn w2_http_client_trim_cookie_ows(value: const u8[:]) -> const u8[:] {
+fn w2_http_client_trim_ows(value: const u8[:]) -> const u8[:] {
     var start = 0;
     var end = value.len;
     while start < end && (value[start] == ' ' || value[start] == '\t') { start++; }

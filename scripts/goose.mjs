@@ -2752,6 +2752,13 @@ async function runW2HttpClientIntegration() {
     .split('\n')
     .filter((line) => line.length > 0 && !line.startsWith('#'))
     .map((line) => line.split('|'));
+  const expectContinueRows = readFileSync(path.join(root, 'W2/testdata/net_http_client_expect_continue.tsv'), 'utf8')
+    .split('\n')
+    .filter((line) => line.length > 0 && !line.startsWith('#'))
+    .map((line) => line.split('|'));
+  const expectContinueRequests = [];
+  const expectContinueErrors = [];
+  const expectContinueSockets = new Set();
   const responseSequenceRows = readFileSync(path.join(root, 'W2/testdata/net_http_client_response_sequences.tsv'), 'utf8')
     .split('\n')
     .filter((line) => line.length > 0 && !line.startsWith('#'))
@@ -2797,6 +2804,7 @@ async function runW2HttpClientIntegration() {
   let tlsPort = 0;
   let tlsHandshakePort = 0;
   let responseSequencePort = 0;
+  let expectContinuePort = 0;
   let redirectBodyRemotePort = null;
   let closeRequestSocket = null;
   let closeResponseSocket = null;
@@ -3267,6 +3275,91 @@ async function runW2HttpClientIntegration() {
     });
   });
 
+  const expectContinueServer = net.createServer((socket) => {
+    expectContinueSockets.add(socket);
+    socket.once('close', () => expectContinueSockets.delete(socket));
+    socket.on('error', () => {});
+    let incoming = Buffer.alloc(0);
+    let parsed = false;
+    let bodyStart = 0;
+    let contentLength = 0;
+    let row = null;
+    let record = null;
+    let startedAt = 0;
+    let responseSent = false;
+    const writeFinal = () => {
+      if (responseSent) return;
+      responseSent = true;
+      const status = Number(row[2]);
+      const close = row[3] === 'true' ? 'Connection: close\r\n' : '';
+      socket.write(`HTTP/1.1 ${status} ${httpServer.STATUS_CODES[status]}\r\nContent-Length: 0\r\n${close}\r\n`);
+    };
+    socket.on('data', (chunk) => {
+      incoming = Buffer.concat([incoming, chunk]);
+      if (!parsed) {
+        const headerEnd = incoming.indexOf('\r\n\r\n');
+        if (headerEnd < 0) return;
+        const headerText = incoming.subarray(0, headerEnd).toString('latin1');
+        const requestLine = headerText.split('\r\n')[0];
+        const [method, target] = requestLine.split(' ');
+        const pathPart = new URL(target ?? '/', 'http://127.0.0.1').pathname;
+        const name = pathPart.startsWith('/expect/') ? pathPart.slice('/expect/'.length) : '';
+        row = expectContinueRows.find((fields) => fields[0] === name);
+        if (!row) {
+          expectContinueErrors.push(`unexpected Expect request ${method} ${target}`);
+          socket.destroy();
+          return;
+        }
+        const expectMatch = headerText.match(/\r\nexpect:\s*([^\r\n]+)/i);
+        const lengthMatch = headerText.match(/\r\ncontent-length:\s*(\d+)/i);
+        contentLength = lengthMatch ? Number(lengthMatch[1]) : 0;
+        bodyStart = headerEnd + 4;
+        startedAt = Date.now();
+        record = { name, method, expect: expectMatch?.[1] ?? '', body: '', bodyDelayMs: null };
+        expectContinueRequests.push(record);
+        if (method !== 'PUT' || record.expect.toLowerCase() !== '100-continue' || contentLength !== Buffer.byteLength('request body')) {
+          expectContinueErrors.push(`${name}: request headers were ${method}, Expect ${record.expect}, Content-Length ${contentLength}`);
+          socket.destroy();
+          return;
+        }
+        parsed = true;
+        if (incoming.length > bodyStart) {
+          expectContinueErrors.push(`${name}: body arrived before continue/final response (${incoming.length - bodyStart} bytes)`);
+        }
+        if (name === 'send-on-continue' || name === 'default-client-send-on-continue') {
+          socket.write('HTTP/1.1 100 Continue\r\n\r\n');
+        } else if (name !== 'send-after-timeout') {
+          writeFinal();
+          if (row[3] === 'true') socket.end();
+        }
+      }
+      if (!parsed || !row || !record) return;
+      const body = incoming.subarray(bodyStart);
+      const expectedBody = row[4] === '-' ? '' : row[4];
+      if (body.length > contentLength) {
+        expectContinueErrors.push(`${row[0]}: received ${body.length} body bytes, expected at most ${contentLength}`);
+        socket.destroy();
+        return;
+      }
+      if (expectedBody.length === 0) {
+        if (body.length > 0) expectContinueErrors.push(`${row[0]}: close response received ${body.length} body bytes`);
+        return;
+      }
+      if (body.length < contentLength) return;
+      record.body = body.subarray(0, contentLength).toString('utf8');
+      record.bodyDelayMs = Date.now() - startedAt;
+      const minimumDelay = Number(row[5]);
+      if (record.body !== expectedBody) {
+        expectContinueErrors.push(`${row[0]}: body ${JSON.stringify(record.body)}, expected ${JSON.stringify(expectedBody)}`);
+      }
+      if (record.bodyDelayMs < minimumDelay) {
+        expectContinueErrors.push(`${row[0]}: body arrived after ${record.bodyDelayMs}ms, expected at least ${minimumDelay}ms`);
+      }
+      if (row[0] === 'send-on-continue' || row[0] === 'default-client-send-on-continue' || row[0] === 'send-after-timeout') writeFinal();
+      socket.end();
+    });
+  });
+
   let child = null;
   let childOutput = '';
   let childClosed = null;
@@ -3284,6 +3377,11 @@ async function runW2HttpClientIntegration() {
       responseSequenceServer.listen(0, '127.0.0.1', resolve);
     });
     responseSequencePort = responseSequenceServer.address().port;
+    await new Promise((resolve, reject) => {
+      expectContinueServer.once('error', reject);
+      expectContinueServer.listen(0, '127.0.0.1', resolve);
+    });
+    expectContinuePort = expectContinueServer.address().port;
     await new Promise((resolve, reject) => {
       tlsHandshakeServer.once('error', reject);
       tlsHandshakeServer.listen(0, '127.0.0.1', resolve);
@@ -3304,6 +3402,7 @@ async function runW2HttpClientIntegration() {
         GOTRO_W2_HTTP_CLIENT_PORT: String(port),
         GOTRO_W2_HTTP_CLIENT_TLS_HANDSHAKE_PORT: String(tlsHandshakePort),
         GOTRO_W2_HTTP_CLIENT_RESPONSE_SEQUENCE_PORT: String(responseSequencePort),
+        GOTRO_W2_HTTP_CLIENT_EXPECT_CONTINUE_PORT: String(expectContinuePort),
         GOTRO_W2_HTTP_CLIENT_TLS_PORT: String(tlsPort),
         GOTRO_W2_HTTP_CLIENT_CA_PATH: tlsCertificate.certificatePath,
       },
@@ -3325,6 +3424,11 @@ async function runW2HttpClientIntegration() {
     if (serverErrors.length > 0) throw new Error(`Goose HTTP client peer assertion failed: ${serverErrors.join('; ')}`);
     if (tlsHandshakeConnections !== 1) throw new Error(`Goose TLS handshake attempts = ${tlsHandshakeConnections}, want 1`);
     if (responseSequenceErrors.length > 0) throw new Error(`response sequence request mismatch: ${responseSequenceErrors.join('; ')}`);
+    if (expectContinueErrors.length > 0) throw new Error(`Expect: 100-continue peer assertion failed: ${expectContinueErrors.join('; ')}`);
+    if (expectContinueRequests.length !== expectContinueRows.length ||
+        expectContinueRows.some((fields) => expectContinueRequests.filter((request) => request.name === fields[0]).length !== 1)) {
+      throw new Error(`Expect: 100-continue request count mismatch: ${JSON.stringify(expectContinueRequests)}`);
+    }
     if (responseSequenceRequests.length !== responseSequenceRows.length ||
         responseSequenceRows.some((fields) => responseSequenceRequests.filter((name) => name === fields[0]).length !== 1)) {
       throw new Error(`response sequence peer requests = ${JSON.stringify(responseSequenceRequests)}, want one request for each fixture`);
@@ -3410,12 +3514,14 @@ async function runW2HttpClientIntegration() {
       if (childClosed) await childClosed;
     }
     if (server.closeAllConnections) server.closeAllConnections();
+    for (const socket of expectContinueSockets) socket.destroy();
     if (tlsServer.closeAllConnections) tlsServer.closeAllConnections();
     for (const socket of tlsHandshakeSockets) socket.destroy();
     for (const socket of responseSequenceSockets) socket.destroy();
     for (const timer of pendingResponseTimers) clearTimeout(timer);
     pendingResponseTimers.clear();
     if (httpListening) await new Promise((resolve) => server.close(resolve));
+    if (expectContinuePort > 0) await new Promise((resolve) => expectContinueServer.close(resolve));
     if (tlsListening) await new Promise((resolve) => tlsServer.close(resolve));
     if (tlsHandshakeServer.listening) await new Promise((resolve) => tlsHandshakeServer.close(resolve));
     if (responseSequenceServer.listening) await new Promise((resolve) => responseSequenceServer.close(resolve));

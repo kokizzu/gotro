@@ -512,6 +512,45 @@ fn verify_redirect_policy_callbacks(session: http::Session&, base_url: const u8[
     assert(cases == 5);
 }
 
+fn verify_expect_continue_cases(port: i64) {
+    let fixture = L::ReadFile("W2/testdata/net_http_client_expect_continue.tsv");
+    assert(fixture.len > 0);
+    let lines = S::Split(fixture, "\n");
+    var cases = 0;
+    for line_index in lines.len {
+        let line = lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 6);
+        let timeout_ms = S::AsI(fields[1]);
+        let want_status = S::AsI(fields[2]);
+        var mut_session = http::session(2000);
+        mut_session.via = "127.0.0.1";
+        var headers: W2Http::HeaderField[>..] = [];
+        headers.push(W2Http::HeaderField { Name: "Expect", Value: "100-continue", HasValue: true });
+        headers.push(W2Http::HeaderField { Name: "Content-Type", Value: "text/plain", HasValue: true });
+        let url = str("http://127.0.0.1:", port, "/expect/", fields[0]);
+        if fields[0] == "default-client-send-on-continue" {
+            let response, error = W2HttpClient::Do(mut_session, "PUT", url, headers, "", "request body");
+            if error.code != 0 || response.status != want_status || response.body.len != 0 {
+                print("Expect: 100-continue ", fields[0], " response ", response.status, " error ", error.code);
+                assert(false);
+            }
+        } else {
+            let response, error = W2HttpClient::DoWithExpectContinueTimeout(
+                mut_session, "PUT", url, headers, "", "request body", timeout_ms,
+            );
+            if error.code != 0 || response.status != want_status || response.body.len != 0 {
+                print("Expect: 100-continue ", fields[0], " response ", response.status, " error ", error.code);
+                assert(false);
+            }
+        }
+        http::free(mut_session);
+        cases++;
+    }
+    assert(cases == 6);
+}
+
 fn main() {
     var port_text: u8[>..] = [];
     assert(env("GOTRO_W2_HTTP_CLIENT_PORT", port_text));
@@ -522,6 +561,16 @@ fn main() {
     }
     assert(port > 0 && port < 65536);
     let base_url = str("http://127.0.0.1:", port);
+
+    var expect_continue_port_text: u8[>..] = [];
+    assert(env("GOTRO_W2_HTTP_CLIENT_EXPECT_CONTINUE_PORT", expect_continue_port_text));
+    var expect_continue_port: i64 = 0;
+    for byte in expect_continue_port_text {
+        assert(byte >= '0' && byte <= '9');
+        expect_continue_port = expect_continue_port * 10 + byte - '0';
+    }
+    assert(expect_continue_port > 0 && expect_continue_port < 65536);
+    verify_expect_continue_cases(expect_continue_port);
 
     var headers: W2Http::HeaderField[>..] = [];
     headers.push(W2Http::HeaderField { Name: "X-Request-ID", Value: "redirect-fixture", HasValue: true });

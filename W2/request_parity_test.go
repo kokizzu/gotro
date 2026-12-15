@@ -1702,6 +1702,133 @@ func TestW2SharedNetHTTPRedirectCheckRedirectParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPClientExpect100ContinueParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_client_expect_continue.tsv", 6, "|")
+	if len(rows) != 6 {
+		t.Fatalf("shared Expect: 100-continue cases = %d, want 6", len(rows))
+	}
+	for _, fields := range rows {
+		fields := fields
+		t.Run(fields[0], func(t *testing.T) {
+			listener, err := net.Listen("tcp", "127.0.0.1:0")
+			if err != nil {
+				t.Fatalf("listen: %v", err)
+			}
+			defer listener.Close()
+			serverErr := make(chan error, 1)
+			go func() {
+				conn, err := listener.Accept()
+				if err != nil {
+					serverErr <- err
+					return
+				}
+				defer conn.Close()
+				_ = conn.SetDeadline(time.Now().Add(3 * time.Second))
+				reader := bufio.NewReader(conn)
+				request, err := http.ReadRequest(reader)
+				if err != nil {
+					serverErr <- fmt.Errorf("read request: %w", err)
+					return
+				}
+				if request.Method != http.MethodPut || request.Header.Get("Expect") != "100-continue" {
+					serverErr <- fmt.Errorf("request = %s with Expect %q", request.Method, request.Header.Get("Expect"))
+					return
+				}
+				status, _ := strconv.Atoi(fields[2])
+				closeResponse := fields[3] == "true"
+				writeResponse := func() error {
+					if _, err := fmt.Fprintf(conn, "HTTP/1.1 %d %s\r\nContent-Length: 0\r\n", status, http.StatusText(status)); err != nil {
+						return err
+					}
+					if closeResponse {
+						if _, err := io.WriteString(conn, "Connection: close\r\n"); err != nil {
+							return err
+						}
+					}
+					_, err := io.WriteString(conn, "\r\n")
+					return err
+				}
+				if fields[0] == "send-on-continue" || fields[0] == "default-client-send-on-continue" {
+					if _, err := io.WriteString(conn, "HTTP/1.1 100 Continue\r\n\r\n"); err != nil {
+						serverErr <- err
+						return
+					}
+				} else if fields[0] != "send-after-timeout" {
+					if err := writeResponse(); err != nil {
+						serverErr <- err
+						return
+					}
+				}
+
+				if fields[4] == "-" {
+					if buffered := reader.Buffered(); buffered != 0 {
+						serverErr <- fmt.Errorf("body bytes already buffered for close response: %d", buffered)
+						return
+					}
+					_ = conn.SetReadDeadline(time.Now().Add(250 * time.Millisecond))
+					if got, err := reader.ReadByte(); err == nil {
+						serverErr <- fmt.Errorf("unexpected request body byte %q", got)
+						return
+					} else if timeoutErr, ok := err.(net.Error); !ok || !timeoutErr.Timeout() {
+						if !errors.Is(err, io.EOF) {
+							serverErr <- fmt.Errorf("read after close response: %w", err)
+							return
+						}
+					}
+				} else {
+					body := make([]byte, len(fields[4]))
+					started := time.Now()
+					if _, err := io.ReadFull(request.Body, body); err != nil {
+						serverErr <- fmt.Errorf("read request body: %w", err)
+						return
+					}
+					if string(body) != fields[4] {
+						serverErr <- fmt.Errorf("body = %q, want %q", body, fields[4])
+						return
+					}
+					minimumDelay, _ := strconv.Atoi(fields[5])
+					if elapsed := time.Since(started).Milliseconds(); elapsed < int64(minimumDelay) {
+						serverErr <- fmt.Errorf("body arrived after %dms, want at least %dms", elapsed, minimumDelay)
+						return
+					}
+					if fields[0] == "send-after-timeout" {
+						if err := writeResponse(); err != nil {
+							serverErr <- err
+							return
+						}
+					} else if fields[0] == "send-on-continue" || fields[0] == "default-client-send-on-continue" {
+						if err := writeResponse(); err != nil {
+							serverErr <- err
+							return
+						}
+					}
+				}
+				serverErr <- nil
+			}()
+
+			timeoutMS := mustAtoi(t, fields[1])
+			transport := &http.Transport{ExpectContinueTimeout: time.Duration(timeoutMS) * time.Millisecond}
+			request, err := http.NewRequest(http.MethodPut, "http://"+listener.Addr().String()+"/expect", strings.NewReader("request body"))
+			if err != nil {
+				t.Fatalf("make request: %v", err)
+			}
+			request.Header.Set("Expect", "100-continue")
+			response, err := transport.RoundTrip(request)
+			if err != nil {
+				t.Fatalf("RoundTrip: %v", err)
+			}
+			if response.StatusCode != mustAtoi(t, fields[2]) {
+				t.Errorf("status = %d, want %s", response.StatusCode, fields[2])
+			}
+			_ = response.Body.Close()
+			transport.CloseIdleConnections()
+			if err := <-serverErr; err != nil {
+				t.Errorf("server oracle: %v", err)
+			}
+		})
+	}
+}
+
 func TestW2SharedNetHTTPRedirectSequenceParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_client_redirect_sequence.tsv", 6, "|")
 	if len(rows) != 16 {

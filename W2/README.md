@@ -501,10 +501,13 @@ callback cannot mutate next-request headers, and a rejection returns the
 buffered response alongside the policy error. Go's
 `Request.Context`, `RequestURI`, `Clone`, `PathValue`, reader inference/`GetBody`,
 and Header map allocation internals have no equivalent in these Goose helpers.
-The `TestTransportExpect100Continue*` cases need the transport to gate a
-streaming request body and decide whether to send it based on interim/final
-responses and `ExpectContinueTimeout`; this adapter sends its already-buffered
-body before reading responses. `W2HttpClient::DoWithMaxResponseHeaderBytes`
+Go's five `TestTransportExpect100Continue*` outcomes are covered: send after
+100, send after early 200/500 when the connection remains open, skip the body
+for an early close response, and send after the configured wait expires.
+`DoWithExpectContinueTimeout` configures that wait in milliseconds; the other
+client entry points use a one-second default. The body is buffered by the
+caller, so streaming request readers and `GetBody` semantics remain outside
+this adapter. `W2HttpClient::DoWithMaxResponseHeaderBytes`
 provides the Go transport's aggregate response-header cap, counting interim
 1xx blocks; a nonpositive value uses Go's 10 MiB default.
 `TestTransportDoesNotLimitDelivered1xxResponses` needs the `Got1xxResponse`
