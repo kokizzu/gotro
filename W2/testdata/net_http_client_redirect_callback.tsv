@@ -1,0 +1,6 @@
+# case|path|method|action|expected status|expected body (- means not compared)|callback count|callback error
+use-last-response|/callback-use-last|GET|use-response|302|callback-last-body|1|-
+reject-redirect|/callback-reject|GET|reject|302|-|1|redirect denied
+follow-two-hop|/callback-chain-start|GET|follow|200|callback-final-body|2|-
+follow-method-change|/callback-post-start|POST|follow|200|callback-post-final-body|1|-
+custom-policy-over-default-limit|/callback-long?hop=0|GET|follow|200|callback-long-final|15|-

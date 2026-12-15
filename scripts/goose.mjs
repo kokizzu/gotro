@@ -3144,6 +3144,35 @@ async function runW2HttpClientIntegration() {
         } else if (parsed.pathname === '/invalid-location') {
           response.writeHead(302, { Location: 'http://[' });
           response.end('invalid-location');
+        } else if (parsed.pathname === '/callback-use-last') {
+          response.writeHead(302, { Location: '/callback-unused-final' });
+          response.end('callback-last-body');
+        } else if (parsed.pathname === '/callback-reject') {
+          response.writeHead(302, { Location: '/callback-reject-final' });
+          response.end('callback-reject-body');
+        } else if (parsed.pathname === '/callback-chain-start') {
+          response.writeHead(302, { Location: '/callback-chain-middle' });
+          response.end('callback-chain-hop-one');
+        } else if (parsed.pathname === '/callback-chain-middle') {
+          response.writeHead(302, { Location: '/callback-chain-final' });
+          response.end('callback-chain-hop-two');
+        } else if (parsed.pathname === '/callback-chain-final') {
+          response.end('callback-final-body');
+        } else if (parsed.pathname === '/callback-post-start') {
+          if (request.method !== 'POST' || body !== '') throw new Error(`POST redirect callback request was ${request.method} with ${JSON.stringify(body)}`);
+          response.writeHead(301, { Location: '/callback-post-final' });
+          response.end('callback-post-redirect');
+        } else if (parsed.pathname === '/callback-post-final') {
+          if (request.method !== 'GET' || body !== '') throw new Error(`redirected POST callback request was ${request.method} with ${JSON.stringify(body)}`);
+          response.end('callback-post-final-body');
+        } else if (parsed.pathname === '/callback-long') {
+          const hop = Number(parsed.searchParams.get('hop') ?? '0');
+          if (hop < 15) {
+            response.writeHead(302, { Location: `/callback-long?hop=${hop + 1}` });
+            response.end('callback-long-redirect');
+          } else {
+            response.end('callback-long-final');
+          }
         } else if (parsed.pathname === '/loop') {
           const hop = Number(parsed.searchParams.get('hop') ?? '0');
           response.writeHead(302, { Location: `/loop?hop=${hop + 1}` });

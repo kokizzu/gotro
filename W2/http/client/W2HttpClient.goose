@@ -24,6 +24,38 @@ struct CookieJarEvent {
     SetCookieLines: const u8[:][>..],
 }
 
+enum RedirectAction {
+    Follow,
+    UseResponse,
+    Reject,
+}
+
+enum ClientCallbackKind {
+    Cookie,
+    Redirect,
+}
+
+struct RedirectEvent {
+    FromURL:       const u8[:],
+    ToURL:         const u8[:],
+    FromMethod:    const u8[:],
+    ToMethod:      const u8[:],
+    Status:        i64,
+    RedirectCount: i64,
+    ViaCount:      i64,
+}
+
+struct RedirectDecision {
+    Action: RedirectAction,
+    Error:  const u8[:],
+}
+
+struct ClientCallbackEvent {
+    Kind:     ClientCallbackKind,
+    Redirect: RedirectEvent,
+    Cookie:   CookieJarEvent,
+}
+
 // CookieJarPush appends one cookie to the name/value/quoted triples returned
 // from a DoWithCookieJar request event.
 fn CookieJarPush(cookies: const u8[:][>..]&, name: const u8[:], value: const u8[:], quoted: bool = false) {
@@ -35,6 +67,40 @@ fn CookieJarPush(cookies: const u8[:][>..]&, name: const u8[:], value: const u8[
 fn w2_http_client_empty_cookies() -> const u8[:][>..] {
     var cookies: const u8[:][>..] = [];
     return cookies;
+}
+
+fn w2_http_client_empty_cookie_event() -> CookieJarEvent {
+    return CookieJarEvent { URL: "", IsResponse: false, SetCookieLines: w2_http_client_empty_cookies() };
+}
+
+fn w2_http_client_empty_redirect_event() -> RedirectEvent {
+    return RedirectEvent {
+        FromURL: "", ToURL: "", FromMethod: "", ToMethod: "", Status: 0, RedirectCount: 0, ViaCount: 0,
+    };
+}
+
+fn w2_http_client_cookie_callback_event(event: CookieJarEvent) -> ClientCallbackEvent {
+    return ClientCallbackEvent {
+        Kind: ClientCallbackKind.Cookie, Redirect: w2_http_client_empty_redirect_event(), Cookie: copy(event),
+    };
+}
+
+fn w2_http_client_redirect_callback_event(event: RedirectEvent) -> ClientCallbackEvent {
+    return ClientCallbackEvent {
+        Kind: ClientCallbackKind.Redirect, Redirect: event, Cookie: w2_http_client_empty_cookie_event(),
+    };
+}
+
+fn FollowRedirect() -> RedirectDecision {
+    return RedirectDecision { Action: RedirectAction.Follow, Error: "" };
+}
+
+fn UseLastRedirectResponse() -> RedirectDecision {
+    return RedirectDecision { Action: RedirectAction.UseResponse, Error: "" };
+}
+
+fn RejectRedirect(error: const u8[:]) -> RedirectDecision {
+    return RedirectDecision { Action: RedirectAction.Reject, Error: error };
 }
 
 // ReadResponse adapts goose-http's response parser to Go's tolerant HTTP/1.x
@@ -219,8 +285,10 @@ fn w2_http_client_cookie_url(url: const u8[:], host: const u8[:], use_host: bool
 // policy errors use code 22. DoWithCookieJar exposes the Jar callbacks; cookie
 // storage and matching policy remain caller-owned. A Host HeaderField follows
 // Go's separate Request.Host behavior across relative and absolute redirects.
-// Custom CheckRedirect callbacks, request contexts, proxy configuration, and
-// streaming request bodies remain unsupported by goose-http's blocking client.
+// DoWithRedirectPolicy adds a CheckRedirect-style follow/stop/reject callback.
+// It does not expose mutable next-request headers. Request contexts, proxy
+// configuration, and streaming request bodies remain unsupported by
+// goose-http's blocking client.
 fn Do(
     session: http::Session&,
     method:  const u8[:],
@@ -229,7 +297,7 @@ fn Do(
     media:   const u8[:],
     body:    const u8[:],
 ) -> http::ClientResponse, http::Error {
-    return w2_http_client_do(session, method, url, headers, media, body, false, 0) { event, cookies => {} };
+    return w2_http_client_do(session, method, url, headers, media, body, false, 0, false) { event, cookies => FollowRedirect() };
 }
 
 // DoWithMaxResponseHeaderBytes applies Go Transport.MaxResponseHeaderBytes
@@ -245,8 +313,28 @@ fn DoWithMaxResponseHeaderBytes(
     max_response_header_bytes: i64,
 ) -> http::ClientResponse, http::Error {
     return w2_http_client_do(
-        session, method, url, headers, media, body, false, max_response_header_bytes,
-    ) { event, cookies => {} };
+        session, method, url, headers, media, body, false, max_response_header_bytes, false,
+    ) { event, cookies => FollowRedirect() };
+}
+
+// DoWithRedirectPolicy follows Go Client.CheckRedirect's follow, stop, and
+// error outcomes for the default redirectable status codes. The event exposes
+// current/next URL and method, status, and request-chain counts. A rejection
+// returns the current buffered response with an http::Error; choosing the
+// response leaves its body available because goose-http buffers exchanges.
+fn DoWithRedirectPolicy<Redirect: fn(RedirectEvent) -> RedirectDecision>(
+    session: http::Session&,
+    method:  const u8[:],
+    url:     const u8[:],
+    headers: const W2Http::HeaderField[:],
+    media:   const u8[:],
+    body:    const u8[:],
+) -> http::ClientResponse, http::Error {
+    return w2_http_client_do(session, method, url, headers, media, body, false, 0, true) { event, cookies =>
+        var decision = FollowRedirect();
+        if event.Kind == ClientCallbackKind.Redirect { decision = Redirect(event.Redirect); }
+        decision
+    };
 }
 
 // CloseIdleConnections closes the currently idle socket held by this session.
@@ -269,10 +357,13 @@ fn DoWithCookieJar<Jar: fn(CookieJarEvent, const u8[:][>..]&)>(
     media:   const u8[:],
     body:    const u8[:],
 ) -> http::ClientResponse, http::Error {
-    return w2_http_client_do(session, method, url, headers, media, body, true, 0) { event, cookies => Jar(event, cookies); };
+    return w2_http_client_do(session, method, url, headers, media, body, true, 0, false) { event, cookies =>
+        if event.Kind == ClientCallbackKind.Cookie { Jar(event.Cookie, cookies); }
+        FollowRedirect()
+    };
 }
 
-fn w2_http_client_do<Jar: fn(CookieJarEvent, const u8[:][>..]&)>(
+fn w2_http_client_do<Callback: fn(ClientCallbackEvent, const u8[:][>..]&) -> RedirectDecision>(
     session:                   http::Session&,
     method:                    const u8[:],
     url:                       const u8[:],
@@ -281,6 +372,7 @@ fn w2_http_client_do<Jar: fn(CookieJarEvent, const u8[:][>..]&)>(
     body:                      const u8[:],
     cookie_jar_enabled:        bool,
     max_response_header_bytes: i64,
+    redirect_policy_enabled:   bool,
 ) -> http::ClientResponse, http::Error {
     var current_url:    u8[>..]     = str(url);
     var current_method: const u8[:] = if method.len == 0 { "GET" } else { method };
@@ -307,7 +399,8 @@ fn w2_http_client_do<Jar: fn(CookieJarEvent, const u8[:][>..]&)>(
             let jar_request = CookieJarEvent {
                 URL: jar_url, IsResponse: false, SetCookieLines: w2_http_client_empty_cookies(),
             };
-            Jar(jar_request, jar_cookies);
+            let callback_event = w2_http_client_cookie_callback_event(copy(jar_request));
+            let ignored_decision = Callback(callback_event, jar_cookies);
         }
         let response, request_error = w2_http_client_send(
             session,
@@ -337,7 +430,8 @@ fn w2_http_client_do<Jar: fn(CookieJarEvent, const u8[:][>..]&)>(
                     URL: jar_url, IsResponse: true, SetCookieLines: copy(response_cookie_lines),
                 };
                 var ignored_cookies: const u8[:][>..] = [];
-                Jar(jar_response, ignored_cookies);
+                let callback_event = w2_http_client_cookie_callback_event(copy(jar_response));
+                let ignored_decision = Callback(callback_event, ignored_cookies);
 
                 let changed = w2_http_client_remove_explicit_cookie_pairs(
                     explicit_cookie_pairs, removed_explicit_cookie_flags, response_cookie_lines,
@@ -361,9 +455,31 @@ fn w2_http_client_do<Jar: fn(CookieJarEvent, const u8[:][>..]&)>(
         if location_error != 0 { return response, w2_http_client_policy_error("redirect location"); }
         let _, next_url_ok = http::parse_url(next_url);
         if !next_url_ok { return response, w2_http_client_policy_error("redirect URL"); }
+        if !redirect_policy_enabled && redirects >= MaxRedirects {
+            return response, w2_http_client_policy_error("redirect limit");
+        }
+        if redirect_policy_enabled {
+            let redirect_event = RedirectEvent {
+                FromURL:       current_url,
+                ToURL:         next_url,
+                FromMethod:    current_method,
+                ToMethod:      next_method,
+                Status:        response.status,
+                RedirectCount: redirects,
+                ViaCount:      redirects + 1,
+            };
+            var ignored_cookies: const u8[:][>..] = [];
+            let decision = Callback(w2_http_client_redirect_callback_event(redirect_event), ignored_cookies);
+            if decision.Action == RedirectAction.UseResponse { return response, w2_http_client_no_error(); }
+            if decision.Action == RedirectAction.Reject {
+                return response, w2_http_client_policy_error(if decision.Error.len > 0 { decision.Error } else { "redirect rejected" });
+            }
+            if decision.Action != RedirectAction.Follow {
+                return response, w2_http_client_policy_error("invalid redirect decision");
+            }
+        }
         if !ShouldCopySensitiveHeaders(url, next_url) { strip_sensitive_headers = true; }
 
-        if redirects >= MaxRedirects { return response, w2_http_client_policy_error("redirect limit"); }
         redirects++;
 
         let explicit_referer, _ = w2_http_client_header(headers, "Referer");

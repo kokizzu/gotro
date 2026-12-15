@@ -460,6 +460,58 @@ fn verify_response_sequences(port: i64) {
     assert(cases == 9);
 }
 
+fn verify_redirect_policy_callbacks(session: http::Session&, base_url: const u8[:]) {
+    let fixture = L::ReadFile("W2/testdata/net_http_client_redirect_callback.tsv");
+    assert(fixture.len > 0);
+    let lines = S::Split(fixture, "\n");
+    var cases = 0;
+    for line_index in lines.len {
+        let line = lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 8);
+        var callback_count = 0;
+        let response, error = W2HttpClient::DoWithRedirectPolicy(
+            session, fields[2], str(base_url, fields[1]), [], "", "",
+        ) { event =>
+            let want_to = if fields[0] == "use-last-response" { "/callback-unused-final" }
+                else if fields[0] == "reject-redirect" { "/callback-reject-final" }
+                else if fields[0] == "follow-two-hop" && callback_count == 0 { "/callback-chain-middle" }
+                else if fields[0] == "follow-two-hop" { "/callback-chain-final" }
+                else { "/callback-post-final" };
+            let expected_from: u8[>..] = if fields[0] == "custom-policy-over-default-limit" {
+                str("/callback-long?hop=", callback_count)
+            } else if callback_count == 0 { fields[1] } else { "/callback-chain-middle" };
+            let expected_to: u8[>..] = if fields[0] == "custom-policy-over-default-limit" {
+                str("/callback-long?hop=", callback_count + 1)
+            } else { want_to };
+            let want_from_method = if callback_count == 0 { fields[2] } else { "GET" };
+            let want_to_method: const u8[:] = "GET";
+            assert(event.FromURL == str(base_url, expected_from));
+            assert(event.ToURL == str(base_url, expected_to));
+            assert(event.FromMethod == want_from_method && event.ToMethod == want_to_method);
+            assert(event.Status == 302 || event.Status == 301);
+            assert(event.RedirectCount == callback_count && event.ViaCount == callback_count + 1);
+            callback_count++;
+            if fields[3] == "use-response" { W2HttpClient::UseLastRedirectResponse() }
+            else if fields[3] == "reject" { W2HttpClient::RejectRedirect(fields[7]) }
+            else { W2HttpClient::FollowRedirect() }
+        };
+
+        assert(callback_count == S::AsI(fields[6]));
+        let want_status = S::AsI(fields[4]);
+        if fields[3] == "reject" {
+            assert(error.code != 0 && error.call == fields[7] && response.status == want_status);
+        } else {
+            assert(error.code == 0 && response.status == want_status);
+            if fields[5] != "-" { assert(response.body == fields[5]); }
+        }
+        http::free(session);
+        cases++;
+    }
+    assert(cases == 5);
+}
+
 fn main() {
     var port_text: u8[>..] = [];
     assert(env("GOTRO_W2_HTTP_CLIENT_PORT", port_text));
@@ -576,6 +628,7 @@ fn main() {
     }
     assert(head_cases == 3);
 
+    verify_redirect_policy_callbacks(session, base_url);
     verify_cookie_jar(session, base_url);
     verify_cookie_jar_explicit_mutation(session, base_url);
     verify_cookie_jar_host_scope(session, port);

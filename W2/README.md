@@ -481,15 +481,24 @@ two hosts and verifies that the callback receives each redirect URL and that
 the caller's host-scoped cookie state is not leaked across hosts. A custom
 `Host` case verifies that jar callbacks use the overridden authority on
 relative redirects and return to the URL authority after an absolute redirect.
+Shared `TestClientRedirects` callback cases also verify the pending response,
+the `via` count, POST-to-GET conversion, last-response selection, rejection
+with the redirect response preserved, and a custom policy that follows 15 hops
+despite Go's default ten-hop limit.
 
 This adapter takes an already-buffered body, so any nonempty body can be
 replayed for 307/308; it cannot represent Go's non-replayable reader without
 `GetBody`. The caller owns the `Session`, including its per-connect/send/read
 wait limit; it is not equivalent to Go's end-to-end `Client.Timeout`, despite
-the shared timeout-phase checks. CookieJar storage/policy, custom
-`CheckRedirect`, request-context cancellation, proxy configuration,
-automatic gzip, body streaming/close behavior, transport retries and
-multi-connection pooling remain outside this client surface. Go's
+the shared timeout-phase checks. CookieJar storage/policy, request-context
+cancellation, proxy configuration, automatic gzip, body streaming/close
+behavior, transport retries and multi-connection pooling remain outside this
+client surface. `W2HttpClient::DoWithRedirectPolicy` adds a `CheckRedirect`-
+style callback with current/next URL and method, response status, and redirect
+chain counts. It can follow, return the last response, or reject with an error;
+custom callbacks can allow more than Go's default ten-redirect limit. The
+callback cannot mutate next-request headers, and a rejection returns the
+buffered response alongside the policy error. Go's
 `Request.Context`, `RequestURI`, `Clone`, `PathValue`, reader inference/`GetBody`,
 and Header map allocation internals have no equivalent in these Goose helpers.
 The `TestTransportExpect100Continue*` cases need the transport to gate a

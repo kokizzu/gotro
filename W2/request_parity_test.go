@@ -1559,6 +1559,149 @@ func TestW2SharedNetHTTPRedirectClientPolicyParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPRedirectCheckRedirectParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_client_redirect_callback.tsv", 8, "|")
+	if len(rows) != 5 {
+		t.Fatalf("shared CheckRedirect cases = %d, want 5", len(rows))
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/callback-post-start" && r.Method != http.MethodPost {
+			t.Errorf("initial callback method = %s, want POST", r.Method)
+		}
+		if r.URL.Path == "/callback-post-final" && r.Method != http.MethodGet {
+			t.Errorf("redirected callback method = %s, want GET", r.Method)
+		}
+		switch r.URL.Path {
+		case "/callback-use-last":
+			w.Header().Set("Location", "/callback-unused-final")
+			w.WriteHeader(http.StatusFound)
+			_, _ = io.WriteString(w, "callback-last-body")
+		case "/callback-reject":
+			w.Header().Set("Location", "/callback-reject-final")
+			w.WriteHeader(http.StatusFound)
+			_, _ = io.WriteString(w, "callback-reject-body")
+		case "/callback-chain-start":
+			w.Header().Set("Location", "/callback-chain-middle")
+			w.WriteHeader(http.StatusFound)
+			_, _ = io.WriteString(w, "callback-chain-hop-one")
+		case "/callback-chain-middle":
+			w.Header().Set("Location", "/callback-chain-final")
+			w.WriteHeader(http.StatusFound)
+			_, _ = io.WriteString(w, "callback-chain-hop-two")
+		case "/callback-chain-final":
+			_, _ = io.WriteString(w, "callback-final-body")
+		case "/callback-post-start":
+			w.Header().Set("Location", "/callback-post-final")
+			w.WriteHeader(http.StatusMovedPermanently)
+			_, _ = io.WriteString(w, "callback-post-redirect")
+		case "/callback-post-final":
+			_, _ = io.WriteString(w, "callback-post-final-body")
+		case "/callback-long":
+			hop := mustAtoi(t, r.URL.Query().Get("hop"))
+			if hop < 15 {
+				w.Header().Set("Location", fmt.Sprintf("/callback-long?hop=%d", hop+1))
+				w.WriteHeader(http.StatusFound)
+				_, _ = io.WriteString(w, "callback-long-redirect")
+			} else {
+				_, _ = io.WriteString(w, "callback-long-final")
+			}
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	for _, fields := range rows {
+		fields := fields
+		t.Run(fields[0], func(t *testing.T) {
+			wantCallbacks := mustAtoi(t, fields[6])
+			callbackCount := 0
+			rejectErr := errors.New(fields[7])
+			client := server.Client()
+			client.CheckRedirect = func(request *http.Request, via []*http.Request) error {
+				if request.Response == nil || request.Response.StatusCode != http.StatusFound && request.Response.StatusCode != http.StatusMovedPermanently {
+					t.Errorf("callback response = %v, want redirect response", request.Response)
+				}
+				if len(via) != callbackCount+1 {
+					t.Errorf("callback via count = %d, want %d", len(via), callbackCount+1)
+				}
+				wantFrom := fields[1]
+				wantTo := "/callback-unused-final"
+				wantFromMethod := fields[2]
+				wantToMethod := fields[2]
+				if fields[0] == "reject-redirect" {
+					wantTo = "/callback-reject-final"
+				}
+				if fields[0] == "follow-two-hop" {
+					if callbackCount == 0 {
+						wantTo = "/callback-chain-middle"
+					} else {
+						wantFrom = "/callback-chain-middle"
+						wantTo = "/callback-chain-final"
+					}
+				}
+				if fields[0] == "follow-method-change" {
+					wantTo = "/callback-post-final"
+					wantToMethod = http.MethodGet
+				}
+				if fields[0] == "custom-policy-over-default-limit" {
+					wantFrom = fmt.Sprintf("/callback-long?hop=%d", callbackCount)
+					wantTo = fmt.Sprintf("/callback-long?hop=%d", callbackCount+1)
+				}
+				if len(via) > 0 {
+					if got := via[len(via)-1].URL.RequestURI(); got != wantFrom {
+						t.Errorf("callback from URL = %q, want %q", got, wantFrom)
+					}
+					if got := via[len(via)-1].Method; got != wantFromMethod {
+						t.Errorf("callback from method = %q, want %q", got, wantFromMethod)
+					}
+				}
+				if request.URL.RequestURI() != wantTo || request.Method != wantToMethod {
+					t.Errorf("callback next request = %s %s, want %s %s", request.Method, request.URL.RequestURI(), wantToMethod, wantTo)
+				}
+				callbackCount++
+				switch fields[3] {
+				case "use-response":
+					return http.ErrUseLastResponse
+				case "reject":
+					return rejectErr
+				default:
+					return nil
+				}
+			}
+
+			request, err := http.NewRequest(fields[2], server.URL+fields[1], nil)
+			if err != nil {
+				t.Fatalf("make request: %v", err)
+			}
+			response, err := client.Do(request)
+			if callbackCount != wantCallbacks {
+				t.Errorf("CheckRedirect calls = %d, want %d", callbackCount, wantCallbacks)
+			}
+			if fields[3] == "reject" {
+				if err == nil || response == nil || !strings.Contains(err.Error(), fields[7]) {
+					t.Fatalf("Do = response %v, error %v; want response and callback error %q", response, err, fields[7])
+				}
+			} else if err != nil {
+				t.Fatalf("Do: %v", err)
+			}
+			if response == nil {
+				t.Fatal("Do returned a nil response")
+			}
+			defer response.Body.Close()
+			if got, want := response.StatusCode, mustAtoi(t, fields[4]); got != want {
+				t.Fatalf("status = %d, want %d", got, want)
+			}
+			if fields[5] != "-" {
+				body, readErr := io.ReadAll(response.Body)
+				if readErr != nil || string(body) != fields[5] {
+					t.Errorf("body = %q, %v; want %q", body, readErr, fields[5])
+				}
+			}
+		})
+	}
+}
+
 func TestW2SharedNetHTTPRedirectSequenceParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_client_redirect_sequence.tsv", 6, "|")
 	if len(rows) != 16 {
