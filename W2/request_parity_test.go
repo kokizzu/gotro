@@ -1012,6 +1012,55 @@ func TestW2SharedNetHTTPRequestWriteBodyParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPRequestWriteCloseParity(t *testing.T) {
+	cases := readDelimitedParityRows(t, "net_http_request_write_close.tsv", 8, "|")
+	if len(cases) != 5 {
+		t.Fatalf("shared close-aware Request.Write cases = %d, want 5", len(cases))
+	}
+	for _, fields := range cases {
+		t.Run(fields[0], func(t *testing.T) {
+			newRequest := func() *http.Request {
+				request, err := http.NewRequest(fields[1], fields[2], nil)
+				if err != nil {
+					t.Fatalf("NewRequest: %v", err)
+				}
+				request.Close = fields[3] == "true"
+				if fields[4] != "-" {
+					body := []byte(fields[4])
+					if fields[4] == "@empty" {
+						body = []byte{}
+					}
+					request.Body = io.NopCloser(bytes.NewReader(body))
+					request.ContentLength = int64(len(body))
+				}
+				if fields[5] == "true" {
+					request.ContentLength = -1
+					request.TransferEncoding = []string{"chunked"}
+				}
+				return request
+			}
+
+			wantRequest := decodeResponseHeaderFixtureEscapes(fields[6])
+			var requestWire bytes.Buffer
+			if err := newRequest().Write(&requestWire); err != nil {
+				t.Fatalf("Request.Write: %v", err)
+			}
+			if requestWire.String() != wantRequest {
+				t.Fatalf("Request.Write = %q, want %q", requestWire.String(), wantRequest)
+			}
+
+			wantProxy := decodeResponseHeaderFixtureEscapes(fields[7])
+			var proxyWire bytes.Buffer
+			if err := newRequest().WriteProxy(&proxyWire); err != nil {
+				t.Fatalf("Request.WriteProxy: %v", err)
+			}
+			if proxyWire.String() != wantProxy {
+				t.Fatalf("Request.WriteProxy = %q, want %q", proxyWire.String(), wantProxy)
+			}
+		})
+	}
+}
+
 func TestW2SharedNetHTTPRequestWriteProxyParity(t *testing.T) {
 	cases := readDelimitedParityRows(t, "net_http_request_write_proxy.tsv", 11, "|")
 	if len(cases) != 10 {

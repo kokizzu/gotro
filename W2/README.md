@@ -325,6 +325,12 @@ false without writing when Host contains invalid bytes, matching Go's
 error-before-write behavior. Ten shared cases compare this with Go's
 `Request.WriteProxy`. It does not parse URLs, perform IDNA conversion, or open
 a proxy connection.
+`WriteRequestWithClose` and `WriteProxyRequestWithClose` add Go's
+`Request.Close` wire field while preserving the existing writer APIs. Five
+shared cases adapted from `requestwrite_test.go` compare complete request and
+proxy-request bytes for chunked GET, close plus chunked/fixed POST, empty
+chunked POST, and empty PATCH. They check the exact position of
+`Connection: close`, framing headers, request line, and body bytes.
 The pinned `goose-http` client has a separate fixed-length buffered writer; it
 rejects caller-supplied Content-Length/Transfer-Encoding
 and cannot emit chunked request bodies. Streaming bodies, trailers,
@@ -338,14 +344,16 @@ request/query/form cases, 10 parsed request-field cases (`Method`,
 `net/http/header_test.go`, 14 inbound cookie cases, 15 inbound Basic
 authorization cases, 4 `SetBasicAuth` cases, eight rows covering Go's four
 `AddCookie` cases, 12 `Cookie.Valid` cases, 15 `Request.Write` head cases,
-12 request-body framing cases, and 10 proxy-form request cases,
+12 request-body framing cases, 10 proxy-form request cases, and five exact-wire
+`Request.Write`/`Request.WriteProxy` cases,
 10 `ParseCookie` cases, 36 `ParseSetCookie` cases, 17 `ParseHTTPVersion`
 cases, 50 `DetectContentType` cases, six `http.Error` cases, four
 `Response.Cookies` header collections, 33 response-read cases, 40
 response-read error cases, 12 `Response.Location` cases, 16 `ParseTime` cases,
 43 raw request-parser cases, two response-body boundary cases adapted from
-Go's `TestReadResponseCloseInMiddle`, and 10 multipart file cases
-(505 shared fixture rows total, plus 3000/3001-cookie limit boundary checks).
+Go's `TestReadResponseCloseInMiddle`, and 10 multipart file cases. The counts
+exclude auxiliary fixture rows that provide header fields for other cases, and
+the 3000/3001-cookie limit boundary checks.
 The multipart fixtures compare Goose's
 `RequestMultipartFile` with Go's `Request.FormFile`, including repeated file
 fields, file order, empty and missing filenames, malformed multipart tails,

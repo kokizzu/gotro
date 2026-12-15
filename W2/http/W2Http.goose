@@ -757,7 +757,7 @@ fn WriteRequestHead(
     user_agent: const u8[:],
     fields:     const HeaderField[:],
 ) {
-    w2_write_request_head(out, method, target, host, user_agent, fields, 0, false, false);
+    w2_write_request_head(out, method, target, host, user_agent, fields, 0, false, false, false);
 }
 
 // WriteRequest writes a complete buffered HTTP/1.1 request. A nonempty body
@@ -777,9 +777,25 @@ fn WriteRequest(
     body:       const u8[:],
     chunked:    bool,
 ) {
+    WriteRequestWithClose(out, method, target, host, user_agent, fields, body, chunked, false);
+}
+
+// WriteRequestWithClose adds Request.Close's Connection: close field in Go's
+// request-wire order while preserving the buffered body and framing behavior.
+fn WriteRequestWithClose(
+    out:              u8[>..]&,
+    method:           const u8[:],
+    target:           const u8[:],
+    host:             const u8[:],
+    user_agent:       const u8[:],
+    fields:           const HeaderField[:],
+    body:             const u8[:],
+    chunked:          bool,
+    close_connection: bool,
+) {
     let request_method = if method.len == 0 { "GET" } else { method };
     let write_length = !chunked && (body.len > 0 || request_method == "POST" || request_method == "PUT" || request_method == "PATCH");
-    w2_write_request_head(out, request_method, target, host, user_agent, fields, body.len, write_length, chunked);
+    w2_write_request_head(out, request_method, target, host, user_agent, fields, body.len, write_length, chunked, close_connection);
     if chunked {
         if body.len > 0 {
             w2_append_chunk_size(out, body.len);
@@ -811,12 +827,32 @@ fn WriteProxyRequest(
     chunked:        bool,
     authority_form: bool,
 ) -> bool {
+    return WriteProxyRequestWithClose(
+        out, method, scheme, target, host, user_agent, fields, body, chunked, authority_form, false,
+    );
+}
+
+// WriteProxyRequestWithClose is WriteProxyRequest with Request.Close's
+// Connection: close field placed before the transfer-framing fields.
+fn WriteProxyRequestWithClose(
+    out:              u8[>..]&,
+    method:           const u8[:],
+    scheme:           const u8[:],
+    target:           const u8[:],
+    host:             const u8[:],
+    user_agent:       const u8[:],
+    fields:           const HeaderField[:],
+    body:             const u8[:],
+    chunked:          bool,
+    authority_form:   bool,
+    close_connection: bool,
+) -> bool {
     if !w2_valid_request_host(host) { return false; }
     let request_host = w2_clean_request_host(host);
     let proxy_target: u8[>..] = if scheme.len > 0 { str(scheme, "://", request_host, target) }
         else if method == "CONNECT" && authority_form { str(request_host) }
         else { str(target) };
-    WriteRequest(out, method, proxy_target, request_host, user_agent, fields, body, chunked);
+    WriteRequestWithClose(out, method, proxy_target, request_host, user_agent, fields, body, chunked, close_connection);
     return true;
 }
 
@@ -830,6 +866,7 @@ fn w2_write_request_head(
     content_length:       i64,
     write_content_length: bool,
     chunked:              bool,
+    close_connection:     bool,
 ) {
     let request_host = w2_clean_request_host(host);
     out.append(if method.len == 0 { "GET" } else { method });
@@ -840,6 +877,8 @@ fn w2_write_request_head(
     out.append("\r\nUser-Agent: ");
     w2_append_sanitized_header_value(out, if user_agent.len == 0 { "Go-http-client/1.1" } else { user_agent });
     out.append("\r\n");
+
+    if close_connection { out.append("Connection: close\r\n"); }
 
     if chunked {
         out.append("Transfer-Encoding: chunked\r\n");

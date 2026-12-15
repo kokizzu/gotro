@@ -1311,6 +1311,38 @@ fn main() {
     }
     assert(request_body_cases == 12);
 
+    let request_write_close_fixture = L::ReadFile("W2/testdata/net_http_request_write_close.tsv");
+    assert(request_write_close_fixture.len > 0);
+    let request_write_close_lines = S::Split(request_write_close_fixture, "\n");
+    var request_write_close_cases = 0;
+    for line_index in request_write_close_lines.len {
+        let line = request_write_close_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 8);
+        let url, url_ok = http::parse_url(fields[2]);
+        assert(url_ok);
+        let body: const u8[:] = if fields[4] == "-" || fields[4] == "@empty" { "" } else { fields[4] };
+        let chunked = fields[5] == "true";
+        let close_connection = fields[3] == "true";
+        let want_request = S::Replace(fields[6], "\\r\\n", "\r\n");
+        var request_wire: u8[>..] = [];
+        W2Http::WriteRequestWithClose(
+            request_wire, fields[1], url.target, url.authority, "Go-http-client/1.1", [], body, chunked, close_connection,
+        );
+        assert(request_wire == want_request);
+
+        let scheme: const u8[:] = if url.secure { "https" } else { "http" };
+        let want_proxy = S::Replace(fields[7], "\\r\\n", "\r\n");
+        var proxy_wire: u8[>..] = [];
+        let proxy_ok = W2Http::WriteProxyRequestWithClose(
+            proxy_wire, fields[1], scheme, url.target, url.authority, "Go-http-client/1.1", [], body, chunked, false, close_connection,
+        );
+        assert(proxy_ok && proxy_wire == want_proxy);
+        request_write_close_cases++;
+    }
+    assert(request_write_close_cases == 5);
+
     let request_proxy_fixture = L::ReadFile("W2/testdata/net_http_request_write_proxy.tsv");
     assert(request_proxy_fixture.len > 0);
     let request_proxy_lines = S::Split(request_proxy_fixture, "\n");

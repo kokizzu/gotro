@@ -69,10 +69,12 @@ fixed response-header cases; eight `Header.WriteSubset` cases for sorting,
 exclusions, invalid names, repeated values, and value sanitization; a shared
 HEAD response case; 32 exact Set-Cookie comparisons; 12 `Cookie.Valid` cases;
 four outbound Basic-auth cases; eight rows adapted from Go's four outbound
-`AddCookie` cases; and 13 `Request.Write` head cases covering derived
+`AddCookie` cases; and 15 `Request.Write` head cases covering derived
 opaque/CONNECT targets, IPv6 host zone removal, header ordering, and absent
-value lists. Request bodies and client
-transport behavior remain outside this helper. The W2 HTTP module supplies
+value lists. The buffered W2/http writer also checks body framing and five
+exact-wire close/chunked request cases against Go's `Request.Write` and
+`Request.WriteProxy`; streaming readers, body-close behavior, and transport
+lifecycle remain outside this helper. The W2 HTTP module supplies
 Go-compatible status phrases and cookie serialization where
 `goose-http`'s status table and stricter cookie-octet writer differ. See
 `W2/README.md` for the case breakdown and parser differences.
