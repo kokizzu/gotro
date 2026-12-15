@@ -80,10 +80,12 @@ data used by Go.
 `SCrypto::EncryptAESMsgpack` and `SCrypto::DecryptAESMsgpack` use the same
 legacy AES-CTR, MessagePack, and base62 envelope as Go's deprecated
 `EncryptAES` and `DecryptAES`. The Goose encryptor takes an already-encoded
-MessagePack value; build it with the `MsgpAppend*` functions. Decryption
-returns the decoded MessagePack bytes and a success flag rather than populating
-a Go-style `any` destination. This legacy envelope is not authenticated and
-does not detect ciphertext changes.
+MessagePack value; build it with the `MsgpAppend*` functions.
+`SCrypto::DecryptAESAny` decodes the envelope into tagged `X::Any` values,
+including nested maps and arrays, which callers can inspect through the `X`
+API. Decoding into a custom Goose record still requires a caller-specific
+mapper. This legacy envelope is not authenticated and does not detect
+ciphertext changes.
 
 For new Go data, use `EncryptAESGCM` and `DecryptAESGCM`. They use AES-256-GCM
 with a random nonce and an authenticated `gcm1:` version prefix. Supply a

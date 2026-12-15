@@ -4,6 +4,7 @@ import bignum.aes;
 import bignum.bcrypt;
 import entropy from "SorinS/entropygoose@v0.9.5";
 import S from "..";
+import X from "../../X";
 
 namespace SCrypto;
 
@@ -124,6 +125,15 @@ fn DecryptAESMsgpack(encoded: const u8[:], key: const u8[:]) -> u8[>..], bool {
     let end, message_valid = S::MsgpValueEnd(message, 0);
     if !message_valid || end != message.len { return [], false; }
     return message, true;
+}
+
+// DecryptAESAny decrypts one legacy AES-CTR MessagePack envelope into Gotro's
+// tagged dynamic value. Nested arrays, maps, and extensions remain owned
+// MessagePack payloads inside X::Any; callers can inspect them with X helpers.
+fn DecryptAESAny(encoded: const u8[:], key: const u8[:]) -> X::Any, bool {
+    let message, decrypted = DecryptAESMsgpack(encoded, key);
+    if !decrypted { return X::AnyInvalid(), false; }
+    return X::AnyFromMsgp(message);
 }
 
 // EncryptPassword creates a Go x/crypto-compatible bcrypt hash at Go's

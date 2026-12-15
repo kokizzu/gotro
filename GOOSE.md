@@ -517,10 +517,11 @@ overflow behavior, and negative signed values encode as zero.
 `S/Crypto` exposes `SCrypto::EncryptAESMsgpack` and
 `SCrypto::DecryptAESMsgpack` for MessagePack bytes. The envelope is compatible
 with Go's `S.EncryptAES` for values serialized to the same MessagePack bytes;
-use `X::AnyMessagePack` before encryption and `X::AnyFromMsgp` after decryption
-for explicit dynamic values. Automatic Go interface-value construction and
-destination unmarshaling remain Go-only. The legacy AES-CTR format has no
-authentication tag.
+`SCrypto::DecryptAESAny` decodes envelopes into tagged `X::Any` values,
+including nested maps and arrays. Use `X::AnyMessagePack` before encryption
+when starting from an explicit dynamic value. Decoding into a custom Goose
+record still requires a caller-specific mapper. The legacy AES-CTR format has
+no authentication tag.
 
 The program root declares the AES modules alongside its existing Gotro imports:
 
@@ -732,7 +733,8 @@ beyond the TLS 1.3 support in the blocking adapter and event-loop pool;
 Tarantool's automatic Go interface-value conversion for non-JSON custom values
 and concurrent request handling; migrations; reflection-based ORM and struct
 conversion; automatic Go reflection from `any` to JSON maps/slices;
-caller/stack introspection; generic AES destination unmarshaling;
+caller/stack introspection; automatic AES unmarshaling into arbitrary Go
+struct destinations;
 architecture-specific XXH3 SIMD
 paths; custom Go template values and automatic reflection formatting; and
 automatic serialization of arbitrary Go values in W2 response traces (nested
