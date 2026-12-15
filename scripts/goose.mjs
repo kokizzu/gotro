@@ -2752,14 +2752,14 @@ async function runW2HttpClientIntegration() {
     .split('\n')
     .filter((line) => line.length > 0 && !line.startsWith('#'))
     .map((line) => line.split('|'));
-  const informationalRows = readFileSync(path.join(root, 'W2/testdata/net_http_client_informational.tsv'), 'utf8')
+  const responseSequenceRows = readFileSync(path.join(root, 'W2/testdata/net_http_client_response_sequences.tsv'), 'utf8')
     .split('\n')
     .filter((line) => line.length > 0 && !line.startsWith('#'))
     .map((line) => line.split('|'));
-  const informationalResponses = new Map(informationalRows.map((fields) => [fields[0], fields[3].replaceAll('<CRLF>', '\r\n')]));
-  const informationalRequests = [];
-  const informationalErrors = [];
-  const informationalSockets = new Set();
+  const responseSequenceResponses = new Map(responseSequenceRows.map((fields) => [fields[0], fields[3].replaceAll('<CRLF>', '\r\n')]));
+  const responseSequenceRequests = [];
+  const responseSequenceErrors = [];
+  const responseSequenceSockets = new Set();
   const timeoutFixtures = new Map(timeoutRows.map((fields) => [`/timeout-${fields[1] === 'headers' ? 'headers' : 'body'}`, fields]));
   const tlsCertificate = testCertificate('w2-http-client');
   const tlsRequests = [];
@@ -2781,7 +2781,7 @@ async function runW2HttpClientIntegration() {
   const hasAnySensitiveHeader = (headers) => Object.keys(sensitiveHeaderValues).some((name) => headers[name] !== undefined);
   let port = 0;
   let tlsPort = 0;
-  let informationalPort = 0;
+  let responseSequencePort = 0;
   let redirectBodyRemotePort = null;
   let closeRequestSocket = null;
   let closeResponseSocket = null;
@@ -3169,9 +3169,9 @@ async function runW2HttpClientIntegration() {
       response.end('tls-ok');
     });
   });
-  const informationalServer = net.createServer((socket) => {
-    informationalSockets.add(socket);
-    socket.once('close', () => informationalSockets.delete(socket));
+  const responseSequenceServer = net.createServer((socket) => {
+    responseSequenceSockets.add(socket);
+    socket.once('close', () => responseSequenceSockets.delete(socket));
     socket.on('error', () => {});
     let request = Buffer.alloc(0);
     let replied = false;
@@ -3184,7 +3184,7 @@ async function runW2HttpClientIntegration() {
       const requestLine = headerText.split('\r\n')[0];
       const [method, target] = requestLine.split(' ');
       const name = target?.replace(/^\//, '');
-      const fields = informationalRows.find((row) => row[0] === name);
+      const fields = responseSequenceRows.find((row) => row[0] === name);
       if (!fields) {
         socket.destroy();
         return;
@@ -3194,15 +3194,15 @@ async function runW2HttpClientIntegration() {
       if (request.length < headerEnd + 4 + requestBodyLength) return;
       const body = request.subarray(headerEnd + 4, headerEnd + 4 + requestBodyLength).toString('utf8');
       const expectedBody = fields[2] === '-' ? '' : fields[2];
-      const response = informationalResponses.get(name);
+      const response = responseSequenceResponses.get(name);
       if (!response) {
         socket.destroy();
         return;
       }
       replied = true;
-      informationalRequests.push(name);
+      responseSequenceRequests.push(name);
       if (method !== fields[1] || body !== expectedBody) {
-        informationalErrors.push(`${name}: received ${method} ${JSON.stringify(body)}, expected ${fields[1]} ${JSON.stringify(expectedBody)}`);
+        responseSequenceErrors.push(`${name}: received ${method} ${JSON.stringify(body)}, expected ${fields[1]} ${JSON.stringify(expectedBody)}`);
         socket.destroy();
         return;
       }
@@ -3223,10 +3223,10 @@ async function runW2HttpClientIntegration() {
     httpListening = true;
     port = server.address().port;
     await new Promise((resolve, reject) => {
-      informationalServer.once('error', reject);
-      informationalServer.listen(0, '127.0.0.1', resolve);
+      responseSequenceServer.once('error', reject);
+      responseSequenceServer.listen(0, '127.0.0.1', resolve);
     });
-    informationalPort = informationalServer.address().port;
+    responseSequencePort = responseSequenceServer.address().port;
     await new Promise((resolve, reject) => {
       tlsServer.once('error', reject);
       tlsServer.listen(0, '127.0.0.1', resolve);
@@ -3240,7 +3240,7 @@ async function runW2HttpClientIntegration() {
       env: {
         ...process.env,
         GOTRO_W2_HTTP_CLIENT_PORT: String(port),
-        GOTRO_W2_HTTP_CLIENT_INFORMATIONAL_PORT: String(informationalPort),
+        GOTRO_W2_HTTP_CLIENT_RESPONSE_SEQUENCE_PORT: String(responseSequencePort),
         GOTRO_W2_HTTP_CLIENT_TLS_PORT: String(tlsPort),
         GOTRO_W2_HTTP_CLIENT_CA_PATH: tlsCertificate.certificatePath,
       },
@@ -3260,10 +3260,10 @@ async function runW2HttpClientIntegration() {
     if (result.code !== 0) throw new Error(`Goose HTTP client integration failed (${result.code}, ${result.signal}): ${childOutput}`);
 
     if (serverErrors.length > 0) throw new Error(`Goose HTTP client peer assertion failed: ${serverErrors.join('; ')}`);
-    if (informationalErrors.length > 0) throw new Error(`informational response request mismatch: ${informationalErrors.join('; ')}`);
-    if (informationalRequests.length !== informationalRows.length ||
-        informationalRows.some((fields) => informationalRequests.filter((name) => name === fields[0]).length !== 1)) {
-      throw new Error(`informational response peer requests = ${JSON.stringify(informationalRequests)}, want one request for each fixture`);
+    if (responseSequenceErrors.length > 0) throw new Error(`response sequence request mismatch: ${responseSequenceErrors.join('; ')}`);
+    if (responseSequenceRequests.length !== responseSequenceRows.length ||
+        responseSequenceRows.some((fields) => responseSequenceRequests.filter((name) => name === fields[0]).length !== 1)) {
+      throw new Error(`response sequence peer requests = ${JSON.stringify(responseSequenceRequests)}, want one request for each fixture`);
     }
     const byPath = (pathname) => requests.filter((request) => request.url.split('?')[0] === pathname);
     const initial301 = byPath('/method-301');
@@ -3347,12 +3347,12 @@ async function runW2HttpClientIntegration() {
     }
     if (server.closeAllConnections) server.closeAllConnections();
     if (tlsServer.closeAllConnections) tlsServer.closeAllConnections();
-    for (const socket of informationalSockets) socket.destroy();
+    for (const socket of responseSequenceSockets) socket.destroy();
     for (const timer of pendingResponseTimers) clearTimeout(timer);
     pendingResponseTimers.clear();
     if (httpListening) await new Promise((resolve) => server.close(resolve));
     if (tlsListening) await new Promise((resolve) => tlsServer.close(resolve));
-    if (informationalServer.listening) await new Promise((resolve) => informationalServer.close(resolve));
+    if (responseSequenceServer.listening) await new Promise((resolve) => responseSequenceServer.close(resolve));
     rmSync(tlsCertificate.directory, { recursive: true, force: true });
   }
   console.log('Gotro Goose HTTP client redirect/TLS/timeout integration test: ok');

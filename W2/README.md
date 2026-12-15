@@ -440,8 +440,10 @@ is returned as terminal. Goose does not expose Go's `Got1xxResponse` trace
 callback or a duplex protocol-switch body, so the `101` session is closed after
 its status and headers are read. The `TestTransportEmptyMethod` case also
 confirms that an empty method is sent as `GET`; nonnumeric ports and a missing
-URL host are rejected before dialing. A policy check covers Referer behavior
-across an HTTPS-to-HTTP-to-HTTPS chain.
+URL host are rejected before dialing. A fourth raw response sequence ports
+`TestTransportIgnores408`: a stray `408` after a complete `200` response does
+not replace its status or body. A policy check covers Referer behavior across
+an HTTPS-to-HTTP-to-HTTPS chain.
 
 Four shared TLS scenarios cover a CA-trusted IP certificate, rejection by
 system roots of an untrusted certificate, rejection of a trusted certificate

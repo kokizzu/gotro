@@ -2364,8 +2364,8 @@ func TestW2SharedNetHTTPClientNoHostParity(t *testing.T) {
 	}
 }
 
-func TestW2SharedNetHTTPClientInformationalResponsesParity(t *testing.T) {
-	rows := readDelimitedParityRows(t, "net_http_client_informational.tsv", 8, "|")
+func TestW2SharedNetHTTPClientResponseSequencesParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_client_response_sequences.tsv", 8, "|")
 	responses := make(map[string]string, len(rows))
 	fixtures := make(map[string][]string, len(rows))
 	for _, fields := range rows {
@@ -2376,7 +2376,7 @@ func TestW2SharedNetHTTPClientInformationalResponsesParity(t *testing.T) {
 		name := strings.TrimPrefix(r.URL.Path, "/")
 		raw, ok := responses[name]
 		if !ok {
-			http.Error(w, "unknown informational response fixture", http.StatusNotFound)
+			http.Error(w, "unknown response sequence fixture", http.StatusNotFound)
 			return
 		}
 		fields := fixtures[name]
@@ -2390,16 +2390,16 @@ func TestW2SharedNetHTTPClientInformationalResponsesParity(t *testing.T) {
 		}
 		conn, writer, err := w.(http.Hijacker).Hijack()
 		if err != nil {
-			t.Errorf("hijack informational response peer: %v", err)
+			t.Errorf("hijack response sequence peer: %v", err)
 			return
 		}
 		defer conn.Close()
 		if _, err := writer.WriteString(raw); err != nil {
-			t.Errorf("write raw informational response: %v", err)
+			t.Errorf("write raw response sequence: %v", err)
 			return
 		}
 		if err := writer.Flush(); err != nil {
-			t.Errorf("flush raw informational response: %v", err)
+			t.Errorf("flush raw response sequence: %v", err)
 		}
 	}))
 	defer server.Close()
