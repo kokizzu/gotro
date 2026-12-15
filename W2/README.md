@@ -340,10 +340,11 @@ authorization cases, 4 `SetBasicAuth` cases, eight rows covering Go's four
 `AddCookie` cases, 12 `Cookie.Valid` cases, 15 `Request.Write` head cases,
 12 request-body framing cases, and 10 proxy-form request cases,
 10 `ParseCookie` cases, 36 `ParseSetCookie` cases, 17 `ParseHTTPVersion`
-cases, 50 `DetectContentType` cases, six `http.Error` cases, four `Response.Cookies` header
-collections, 17 response-read cases, 12 `Response.Location` cases, 16
+cases, 50 `DetectContentType` cases, six `http.Error` cases, four
+`Response.Cookies` header collections, 33 response-read cases, 12
+`Response.Location` cases, 16
 `ParseTime` cases, 43 raw request-parser cases, and 10 multipart file cases
-(446 shared fixture rows total, plus 3000/3001-cookie limit boundary checks).
+(462 shared fixture rows total, plus 3000/3001-cookie limit boundary checks).
 The multipart fixtures compare Goose's
 `RequestMultipartFile` with Go's `Request.FormFile`, including repeated file
 fields, file order, empty and missing filenames, malformed multipart tails,
@@ -567,17 +568,30 @@ table, escaped request paths, malformed request paths, relative/dot paths,
 queries, absolute and scheme-relative URLs, Unicode, HTML metacharacters,
 malformed percent escapes, explicit empty Content-Type, and GET/HEAD/POST body
 rules.
-Seventeen shared response-read cases compare Go `net/http.ReadResponse` with
-goose-http `read_response`: fixed and duplicate lengths, chunk extensions,
-trailers, connection-close bodies, skipped 100/103 interim responses, HEAD,
-204/304, zero-length bodies, and malformed or truncated responses. Each Goose
-case is also checked at every shorter input prefix to ensure it does not report
-an incomplete response as complete. Go's declared chunk trailer and parsed
-`ContentLength` are validated after reading; in particular, a 304 retains its
-wire `Content-Length` header while Go reports a zero-length body. goose-http's
-`ClientResponse` has no trailer map or parsed length field, so those values are
-not available to Goose callers. The fixture intentionally does not cover 101
-protocol upgrades, which are outside this response reader's API.
+Thirty-three shared response-read cases compare Go `net/http.ReadResponse` with
+`W2HttpClient::ReadResponse`, the W2/http adapter over goose-http. They cover
+fixed and duplicate lengths, chunk extensions, trailers, connection-close
+bodies, skipped 100/103 interim responses, HEAD, 204/304, reasonless status
+lines, multipart ranges, HTTP/1.0 transfer encoding, and malformed or truncated
+responses. Each Goose case is also checked at every shorter input prefix to
+ensure it does not report an incomplete response as complete. The adapter
+normalizes the duplicated status-line space and ignores Transfer-Encoding in
+HTTP/1.0 responses as Go does. `W2HttpClient::ResponseHeaderValue` presents the
+Go `Response.Header` view: it hides Transfer-Encoding and ignores
+Content-Length when transfer framing is present, even though the underlying
+Goose response retains that raw Content-Length line. The shared fixture records
+Go and Goose outcomes separately: malformed inputs are rejected by both, and
+successful responses match on status, body, and the Go-visible headers. Five
+close-delimited responses return `READ_AT_CLOSE` from Goose; Go's body reader
+completes at EOF, so those completion signals differ at the API level while
+both return the same body. Go's declared chunk trailer
+and parsed `ContentLength` are validated after reading; in particular, a 304
+retains its wire `Content-Length` header while Go reports a zero-length body.
+goose-http's `ClientResponse` has no trailer map or parsed length field, so
+those values are not available to Goose callers. The fixture does not cover
+101 protocol upgrades, which are outside this response reader's API.
+Programs using the optional `W2HttpClient` module must import goose-http's
+`http.client` package and goose-tls v0.0.6 from their root Goose file.
 `W2Http::ResponseLocation` mirrors `net/http.Response.Location` for missing
 headers, absolute references, root and scheme-relative locations, relative
 paths including `.`/`..`, query-only and fragment-only references, and absent

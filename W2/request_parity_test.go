@@ -1429,9 +1429,9 @@ func TestW2SharedResponseFramingParity(t *testing.T) {
 }
 
 func TestW2SharedNetHTTPResponseReadParity(t *testing.T) {
-	rows := readDelimitedParityRows(t, "net_http_read_response.tsv", 13, "|")
-	if len(rows) != 17 {
-		t.Fatalf("shared response-read cases = %d, want 17", len(rows))
+	rows := readDelimitedParityRows(t, "net_http_read_response.tsv", 15, "|")
+	if len(rows) != 33 {
+		t.Fatalf("shared response-read cases = %d, want 33", len(rows))
 	}
 	for line, fields := range rows {
 		t.Run(fields[0], func(t *testing.T) {
@@ -1444,7 +1444,7 @@ func TestW2SharedNetHTTPResponseReadParity(t *testing.T) {
 				t.Fatalf("fixture line %d has invalid max-body value %q: %v", line+1, fields[4], err)
 			}
 
-			raw := strings.NewReplacer(`\r`, "\r", `\n`, "\n").Replace(fields[12])
+			raw := strings.NewReplacer(`\r`, "\r", `\n`, "\n").Replace(fields[14])
 			reader := bufio.NewReader(strings.NewReader(raw))
 			request := &http.Request{Method: fields[1]}
 			var response *http.Response
@@ -1496,37 +1496,39 @@ func TestW2SharedNetHTTPResponseReadParity(t *testing.T) {
 			if response == nil {
 				t.Fatal("Go ReadResponse returned no response")
 			}
-			status, err := strconv.Atoi(fields[6])
+			status, err := strconv.Atoi(fields[7])
 			if err != nil {
-				t.Fatalf("invalid fixture status %q: %v", fields[6], err)
+				t.Fatalf("invalid fixture status %q: %v", fields[7], err)
 			}
 			if response.StatusCode != status {
 				t.Fatalf("Go response status = %d, want %d", response.StatusCode, status)
 			}
-			wantBody := fields[7]
+			wantBody := fields[8]
 			if wantBody == "@empty" {
 				wantBody = ""
+			} else {
+				wantBody = strings.NewReplacer("@CR@", "\r", "@NL@", "\n").Replace(wantBody)
 			}
 			if string(gotBody) != wantBody {
 				t.Fatalf("Go response body = %q, want %q", gotBody, wantBody)
 			}
-			if fields[8] != "-" && response.Header.Get("X-Case") != fields[8] {
-				t.Fatalf("Go X-Case = %q, want %q", response.Header.Get("X-Case"), fields[8])
+			if fields[9] != "-" && response.Header.Get("X-Case") != fields[9] {
+				t.Fatalf("Go X-Case = %q, want %q", response.Header.Get("X-Case"), fields[9])
 			}
-			if fields[9] != "-" {
-				if response.Header.Get("Content-Length") != fields[9] {
-					t.Fatalf("Go Content-Length header = %q, want %q", response.Header.Get("Content-Length"), fields[9])
+			if fields[10] != "-" {
+				if response.Header.Get("Content-Length") != fields[10] {
+					t.Fatalf("Go Content-Length header = %q, want %q", response.Header.Get("Content-Length"), fields[10])
 				}
 			}
-			contentLength, err := strconv.ParseInt(fields[10], 10, 64)
+			contentLength, err := strconv.ParseInt(fields[12], 10, 64)
 			if err != nil {
-				t.Fatalf("invalid fixture parsed ContentLength %q: %v", fields[10], err)
+				t.Fatalf("invalid fixture parsed ContentLength %q: %v", fields[12], err)
 			}
 			if response.ContentLength != contentLength {
 				t.Fatalf("Go parsed ContentLength = %d, want %d", response.ContentLength, contentLength)
 			}
-			if fields[11] != "-" {
-				name, value, ok := strings.Cut(fields[11], "=")
+			if fields[13] != "-" {
+				name, value, ok := strings.Cut(fields[13], "=")
 				if !ok || response.Trailer.Get(name) != value {
 					t.Fatalf("Go response trailer %q = %q, want %q", name, response.Trailer.Get(name), value)
 				}
@@ -1534,8 +1536,8 @@ func TestW2SharedNetHTTPResponseReadParity(t *testing.T) {
 			if head != (fields[1] == "HEAD") {
 				t.Fatalf("fixture HEAD flag %t does not match method %q", head, fields[1])
 			}
-			if closed && fields[5] != "close" {
-				t.Fatalf("fixture marks non-close-delimited response %q as connection closed", fields[0])
+			if fields[6] == "close" && !closed {
+				t.Fatalf("fixture marks response %q as close-delimited without a closed connection", fields[0])
 			}
 		})
 	}

@@ -15,6 +15,7 @@ import T from "../T";
 import X from "../X";
 import W2 from "../W2";
 import W2Http from "./http";
+import W2HttpClient from "./http/client";
 
 fn decode_w2_cookie_fixture_escapes(value: const u8[:]) -> u8[>..] {
     var decoded: u8[>..] = [];
@@ -983,16 +984,16 @@ fn main() {
         let line = read_response_lines[line_index];
         if line.len == 0 || line[0] == '#' { continue; }
         let fields = S::Split(line, "|");
-        assert(fields.len == 13);
+        assert(fields.len == 15);
         let closed = fields[2] == "true";
         let head = fields[3] == "true";
         assert((fields[2] == "true" || fields[2] == "false") && (fields[3] == "true" || fields[3] == "false"));
         let max_body = S::AsI(fields[4]);
-        let raw: u8[>..] = S::Replace(S::Replace(fields[12], "\\r", "\r"), "\\n", "\n");
+        let raw: u8[>..] = S::Replace(S::Replace(fields[14], "\\r", "\r"), "\\n", "\n");
         for prefix_len in raw.len {
             var partial = http::ClientResponse { .. };
-            let partial_result = http::read_response(raw[..prefix_len], false, head, max_body, partial);
-            if fields[5] == "malformed" {
+            let partial_result = W2HttpClient::ReadResponse(raw[..prefix_len], false, head, max_body, partial);
+            if fields[6] == "malformed" {
                 assert(partial_result == http::INCOMPLETE || partial_result == http::READ_MALFORMED);
             } else {
                 assert(partial_result == http::INCOMPLETE);
@@ -1000,34 +1001,47 @@ fn main() {
         }
 
         var response = http::ClientResponse { .. };
-        let result = http::read_response(raw, closed, head, max_body, response);
-        let want_result = if fields[5] == "complete" { http::READ_COMPLETE }
-            else if fields[5] == "close" { http::READ_AT_CLOSE } else { http::READ_MALFORMED };
-        assert(result == want_result);
-        if fields[5] != "malformed" {
-            assert(response.status == S::AsI(fields[6]));
-            let want_body: const u8[:] = if fields[7] == "@empty" { "" } else { fields[7] };
+        let result = W2HttpClient::ReadResponse(raw, closed, head, max_body, response);
+        let want_result = if fields[6] == "complete" { http::READ_COMPLETE }
+            else if fields[6] == "close" { http::READ_AT_CLOSE } else { http::READ_MALFORMED };
+        if result != want_result {
+            print("ReadResponse fixture ", fields[0], ": result ", result, ", want ", want_result);
+            assert(false);
+        }
+        if fields[6] != "malformed" {
+            assert(response.status == S::AsI(fields[7]));
+            let want_body: u8[>..] = if fields[8] == "@empty" { [] }
+                else { S::Replace(S::Replace(fields[8], "@CR@", "\r"), "@NL@", "\n") };
             assert(response.body == want_body);
-            if fields[8] == "-" {
-                let missing, has_missing = http::header(response, "X-Case");
+            if fields[9] == "-" {
+                let missing, has_missing = W2HttpClient::ResponseHeaderValue(response, "X-Case");
                 assert(!has_missing && missing.len == 0);
             } else {
-                let case_header, has_case_header = http::header(response, "X-Case");
-                assert(has_case_header && case_header == fields[8]);
+                let case_header, has_case_header = W2HttpClient::ResponseHeaderValue(response, "X-Case");
+                assert(has_case_header && case_header == fields[9]);
             }
-            if fields[9] == "-" {
-                let missing_length, has_length = http::header(response, "Content-Length");
+            if fields[11] == "-" {
+                let missing_length, has_length = W2HttpClient::ResponseHeaderValue(response, "Content-Length");
                 assert(!has_length && missing_length.len == 0);
             } else {
-                let content_length, has_length = http::header(response, "Content-Length");
-                assert(has_length && content_length == fields[9]);
+                let content_length, has_length = W2HttpClient::ResponseHeaderValue(response, "Content-Length");
+                if !has_length || content_length != fields[11] {
+                    print("ResponseHeaderValue Content-Length at ", fields[0], ": got ", content_length, " present=", has_length, ", want ", fields[11]);
+                    assert(false);
+                }
             }
-            // Go checks fields[11]'s trailer value. goose-http's ClientResponse
+            let transfer_encoding, has_transfer_encoding = W2HttpClient::ResponseHeaderValue(response, "Transfer-Encoding");
+            assert(!has_transfer_encoding && transfer_encoding.len == 0);
+            if fields[0] == "chunked-and-content-length" {
+                let raw_content_length, has_raw_content_length = http::header(response, "Content-Length");
+                assert(has_raw_content_length && raw_content_length == "99");
+            }
+            // Go checks fields[12]'s trailer value. goose-http's ClientResponse
             // retains status, header lines, and body but has no trailer map.
         }
         read_response_cases++;
     }
-    assert(read_response_cases == 17);
+    assert(read_response_cases == 33);
 
     let response_location_fixture = L::ReadFile("W2/testdata/net_http_response_location.tsv");
     assert(response_location_fixture.len > 0);
