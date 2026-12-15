@@ -491,8 +491,8 @@ func TestW2SharedNetHTTPParserParity(t *testing.T) {
 func testW2SharedNetHTTPParserFramingParity(t *testing.T) {
 	t.Helper()
 	rows := readDelimitedParityRows(t, "net_http_request_transfer_parity.tsv", 9, "|")
-	if len(rows) != 18 {
-		t.Fatalf("shared request framing cases = %d, want 18", len(rows))
+	if len(rows) != 20 {
+		t.Fatalf("shared request framing cases = %d, want 20", len(rows))
 	}
 	for _, fields := range rows {
 		t.Run(fields[0], func(t *testing.T) {
@@ -500,6 +500,7 @@ func testW2SharedNetHTTPParserFramingParity(t *testing.T) {
 			if fields[1] != "-" {
 				headers = strings.ReplaceAll(fields[1], `\r\n`, "\r\n")
 				headers = strings.ReplaceAll(headers, "@empty", "")
+				headers = strings.ReplaceAll(headers, "@VTAB", "\x0b")
 			}
 			rawRequest := "POST / HTTP/1.1\r\nHost: example.test\r\n"
 			if headers != "" {

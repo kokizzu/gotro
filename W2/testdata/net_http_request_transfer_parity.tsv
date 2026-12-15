@@ -15,5 +15,7 @@ transfer-encoding-unsupported|Transfer-Encoding: fugazi|1048576|error|-|-|400|-|
 transfer-encoding-empty|Transfer-Encoding: @empty|1048576|error|-|-|400|-|-
 transfer-encoding-list|Transfer-Encoding: chunked, identity|1048576|error|-|-|400|-|-
 transfer-encoding-repeated|Transfer-Encoding: chunked\r\nTransfer-Encoding: identity|1048576|error|-|-|400|-|-
+transfer-encoding-duplicate-codings|Transfer-Encoding: chunked, chunked\r\nTransfer-Encoding: identity\r\nTransfer-Encoding: chunked|1048576|error|-|-|400|-|-
+transfer-encoding-vertical-tab|Transfer-Encoding: @VTABchunked|1048576|error|-|-|400|-|-
 transfer-encoding-chain-ending-chunked|Transfer-Encoding: gzip, chunked|1048576|error|-|-|501|-|-
 transfer-encoding-overrides-content-length|Transfer-Encoding: chunked\r\nContent-Length: 3|1048576|ok|-1|chunked|400|-|-

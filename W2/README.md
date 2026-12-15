@@ -371,7 +371,7 @@ field is discarded, as in Go's `net/http` behavior. Both parsers reject raw
 invalid percent escapes in a request target before the accessors run.
 For every complete request each parser accepts, the suite also checks every
 header prefix before `\r\n\r\n`: each prefix stays incomplete, and the complete
-header parses. Eighteen cases based on Go's `transfer_test.go` compare parsed
+header parses. Twenty cases based on Go's `transfer_test.go` compare parsed
 Content-Length and chunked framing, including empty, signed, duplicate,
 overflow, and maximum-int64 lengths plus invalid, repeated, and combined
 Transfer-Encoding values. The pinned Goose parser rejects the Go-valid

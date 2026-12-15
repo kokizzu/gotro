@@ -807,7 +807,7 @@ fn main() {
         let fields = S::Split(line, "|");
         assert(fields.len == 9);
         let headers: u8[>..] = if fields[1] == "-" { [] }
-            else { S::Replace(S::Replace(fields[1], "\\r\\n", "\r\n"), "@empty", "") };
+            else { S::Replace(S::Replace(S::Replace(fields[1], "\\r\\n", "\r\n"), "@VTAB", "\x0b"), "@empty", "") };
         var request_text: u8[>..] = "POST / HTTP/1.1\r\nHost: example.test\r\n";
         if headers.len > 0 {
             request_text.append(headers);
@@ -829,7 +829,7 @@ fn main() {
         }
         transfer_cases++;
     }
-    assert(transfer_cases == 18);
+    assert(transfer_cases == 20);
 
     let cookie_fixture = L::ReadFile("W2/testdata/net_http_cookie_parity.tsv");
     assert(cookie_fixture.len > 0);
