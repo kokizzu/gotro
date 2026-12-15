@@ -5284,6 +5284,150 @@ func TestW2SharedNetHTTPDetectContentTypeParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPResponseWriterContentTypeParity(t *testing.T) {
+	type sniffCase struct {
+		body []byte
+		want string
+	}
+	rows := readDelimitedParityRows(t, "net_http_detect_content_type.tsv", 2, "|")
+	cases := make([]sniffCase, 0, len(rows))
+	for line, fields := range rows {
+		body, err := strconv.Unquote(fields[0])
+		if err != nil {
+			t.Fatalf("decode response sniff fixture row %d: %v", line+1, err)
+		}
+		want := fields[1]
+		if len(body) == 0 {
+			want = ""
+		}
+		cases = append(cases, sniffCase{body: []byte(body), want: want})
+	}
+	if len(cases) != 50 {
+		t.Fatalf("response sniff fixture cases = %d, want 50", len(cases))
+	}
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
+		if request.URL.Path == "/explicit-empty-content-type" {
+			w.Header()["Content-Type"] = []string{""}
+			_, _ = w.Write([]byte("<html><body>explicit empty</body></html>"))
+			return
+		}
+		if request.URL.Path == "/sniff-limit" {
+			body := append(bytes.Repeat([]byte{'A'}, 512), []byte("\x89PNG\r\n\x1a\n")...)
+			_, _ = w.Write(body)
+			return
+		}
+		if request.URL.Path == "/bodyless" {
+			status, err := strconv.Atoi(request.URL.Query().Get("status"))
+			if err != nil || (status != http.StatusNoContent && status != http.StatusNotModified) {
+				http.Error(w, "bad bodyless status", http.StatusBadRequest)
+				return
+			}
+			w.WriteHeader(status)
+			_, _ = w.Write([]byte("<html><body>must be suppressed</body></html>"))
+			return
+		}
+		if request.URL.Path == "/bodyless-explicit-content-type" {
+			w.Header().Set("Content-Type", "foo/bar")
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		index, err := strconv.Atoi(request.URL.Query().Get("i"))
+		if err != nil || index < 0 || index >= len(cases) {
+			http.Error(w, "bad case index", http.StatusBadRequest)
+			return
+		}
+		_, _ = w.Write(cases[index].body)
+	}))
+	defer server.Close()
+
+	for index, testCase := range cases {
+		response, err := http.Get(fmt.Sprintf("%s/?i=%d", server.URL, index))
+		if err != nil {
+			t.Fatalf("GET response sniff case %d: %v", index, err)
+		}
+		body, readErr := io.ReadAll(response.Body)
+		closeErr := response.Body.Close()
+		if readErr != nil || closeErr != nil {
+			t.Fatalf("read response sniff case %d: read=%v close=%v", index, readErr, closeErr)
+		}
+		if got := response.Header.Get("Content-Type"); got != testCase.want {
+			t.Errorf("response Content-Type case %d = %q, want %q", index, got, testCase.want)
+		}
+		if !bytes.Equal(body, testCase.body) {
+			t.Errorf("response body case %d = %q, want %q", index, body, testCase.body)
+		}
+	}
+
+	limitBody := append(bytes.Repeat([]byte{'A'}, 512), []byte("\x89PNG\r\n\x1a\n")...)
+	response, err := http.Get(server.URL + "/sniff-limit")
+	if err != nil {
+		t.Fatalf("GET response sniff cutoff case: %v", err)
+	}
+	body, readErr := io.ReadAll(response.Body)
+	closeErr := response.Body.Close()
+	if readErr != nil || closeErr != nil {
+		t.Fatalf("read response sniff cutoff: read=%v close=%v", readErr, closeErr)
+	}
+	if got := response.Header.Get("Content-Type"); got != "text/plain; charset=utf-8" {
+		t.Fatalf("response sniff cutoff Content-Type = %q, want text/plain; charset=utf-8", got)
+	}
+	if !bytes.Equal(body, limitBody) {
+		t.Fatalf("response sniff cutoff body length = %d, want %d", len(body), len(limitBody))
+	}
+
+	for _, status := range []int{http.StatusNoContent, http.StatusNotModified} {
+		response, err := http.Get(fmt.Sprintf("%s/bodyless?status=%d", server.URL, status))
+		if err != nil {
+			t.Fatalf("GET bodyless status %d: %v", status, err)
+		}
+		body, readErr := io.ReadAll(response.Body)
+		closeErr := response.Body.Close()
+		if readErr != nil || closeErr != nil {
+			t.Fatalf("read bodyless status %d: read=%v close=%v", status, readErr, closeErr)
+		}
+		if response.StatusCode != status || len(body) != 0 || response.Header.Get("Content-Type") != "" {
+			t.Fatalf("bodyless status %d = status %d, body %q, Content-Type %q", status, response.StatusCode, body, response.Header.Get("Content-Type"))
+		}
+		if _, present := response.Header["Content-Length"]; present {
+			t.Fatalf("bodyless status %d unexpectedly has Content-Length", status)
+		}
+	}
+
+	response, err = http.Get(server.URL + "/bodyless-explicit-content-type")
+	if err != nil {
+		t.Fatalf("GET bodyless explicit Content-Type: %v", err)
+	}
+	body, readErr = io.ReadAll(response.Body)
+	closeErr = response.Body.Close()
+	if readErr != nil || closeErr != nil {
+		t.Fatalf("read bodyless explicit Content-Type: read=%v close=%v", readErr, closeErr)
+	}
+	if response.StatusCode != http.StatusNoContent || len(body) != 0 || response.Header.Get("Content-Type") != "foo/bar" {
+		t.Fatalf("bodyless explicit Content-Type = status %d, body %q, Content-Type %q", response.StatusCode, body, response.Header.Get("Content-Type"))
+	}
+	if _, present := response.Header["Content-Length"]; present {
+		t.Fatal("bodyless explicit Content-Type unexpectedly has Content-Length")
+	}
+
+	response, err = http.Get(server.URL + "/explicit-empty-content-type")
+	if err != nil {
+		t.Fatalf("GET explicit-empty Content-Type case: %v", err)
+	}
+	body, readErr = io.ReadAll(response.Body)
+	closeErr = response.Body.Close()
+	if readErr != nil || closeErr != nil {
+		t.Fatalf("read explicit-empty Content-Type response: read=%v close=%v", readErr, closeErr)
+	}
+	values, present := response.Header["Content-Type"]
+	if !present || !slices.Equal(values, []string{""}) {
+		t.Fatalf("explicit-empty Content-Type = %q (present=%t), want one present empty value", values, present)
+	}
+	if got, want := string(body), "<html><body>explicit empty</body></html>"; got != want {
+		t.Fatalf("explicit-empty Content-Type body = %q, want %q", got, want)
+	}
+}
+
 func TestW2SharedNetHTTPErrorParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_error_parity.tsv", 8, "|")
 	for line, fields := range rows {

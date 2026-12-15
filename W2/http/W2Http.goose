@@ -556,6 +556,18 @@ fn WriteResponseHeader(out: http::Reply, name: const u8[:], value: const u8[:]) 
     WriteResponseHeaderSubset(out, fields, exclude);
 }
 
+// FinishResponse applies net/http.ResponseWriter's default Content-Type sniff
+// to a nonempty body when the caller has not already written that header, then
+// delegates framing, bodyless-status handling, and HEAD suppression to
+// goose-http. Pass content_type_set=true for an explicitly present header,
+// including an empty value. Empty bodies are not sniffed.
+fn FinishResponse(out: http::Reply, body: const u8[:], content_type_set: bool) {
+    if !content_type_set && !out.stream.bodyless && body.len > 0 {
+        WriteResponseHeader(out, "Content-Type", DetectContentType(body));
+    }
+    http::finish(out, http::NO_TYPE, body);
+}
+
 // WriteResponseHeaderSubset matches net/http.Header.WriteSubset. Keys are
 // sorted bytewise, exclusions match the original key exactly, repeated values
 // stay in input order, and invalid field names are silently skipped.

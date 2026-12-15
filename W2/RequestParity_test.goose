@@ -407,6 +407,123 @@ fn main() {
     sniff_limit_data.append("\x89PNG\r\n\x1a\n");
     assert(W2Http::DetectContentType(sniff_limit_data) == "text/plain; charset=utf-8");
 
+    var response_sniff_cases = 0;
+    for line_index in sniff_lines.len {
+        let line = sniff_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        let data = net_http_decode_sniff_bytes(fields[0]);
+        var response_buf: u8[>..] = [];
+        var keep_alive = true;
+        var stream = http::Stream { .. };
+        var reply = http::Reply {
+            buf:        response_buf,
+            common:     "",
+            keep_alive: keep_alive,
+            minor:      1,
+            head:       false,
+            stream:     stream,
+            ..
+        };
+        http::start(reply, 200);
+        W2Http::FinishResponse(reply, data, false);
+        let header_end = find(response_buf, "\r\n\r\n");
+        assert(header_end >= 0);
+        let want_content_type: const u8[:] = if data.len == 0 { "" } else { fields[1] };
+        if want_content_type.len == 0 {
+            assert(find(response_buf[..header_end], "\r\nContent-Type:") < 0);
+        } else {
+            assert(find(response_buf[..header_end], str("\r\nContent-Type: ", want_content_type, "\r\n")) >= 0);
+        }
+        assert(response_buf[header_end + 4..] == data);
+        response_sniff_cases++;
+    }
+    assert(response_sniff_cases == 50);
+
+    var response_limit_buf: u8[>..] = [];
+    var response_limit_keep_alive = true;
+    var response_limit_stream = http::Stream { .. };
+    var response_limit_reply = http::Reply {
+        buf:        response_limit_buf,
+        common:     "",
+        keep_alive: response_limit_keep_alive,
+        minor:      1,
+        head:       false,
+        stream:     response_limit_stream,
+        ..
+    };
+    http::start(response_limit_reply, 200);
+    W2Http::FinishResponse(response_limit_reply, sniff_limit_data, false);
+    assert(find(response_limit_buf, "\r\nContent-Type: text/plain; charset=utf-8\r\n") >= 0);
+    let response_limit_header_end = find(response_limit_buf, "\r\n\r\n");
+    assert(response_limit_header_end >= 0);
+    assert(response_limit_buf[response_limit_header_end + 4..] == sniff_limit_data);
+
+    var bodyless_status_index = 0;
+    while bodyless_status_index < 2 {
+        let status = (if bodyless_status_index == 0 { 204 } else { 304 }) as! i32;
+        var bodyless_buf: u8[>..] = [];
+        var bodyless_keep_alive = true;
+        var bodyless_stream = http::Stream { .. };
+        var bodyless_reply = http::Reply {
+            buf:        bodyless_buf,
+            common:     "",
+            keep_alive: bodyless_keep_alive,
+            minor:      1,
+            head:       false,
+            stream:     bodyless_stream,
+            ..
+        };
+        W2Http::StartResponse(bodyless_reply, status);
+        W2Http::FinishResponse(bodyless_reply, "<html><body>suppressed</body></html>", false);
+        assert(find(bodyless_buf, "\r\nContent-Type:") < 0);
+        assert(find(bodyless_buf, "\r\nContent-Length:") < 0);
+        let bodyless_header_end = find(bodyless_buf, "\r\n\r\n");
+        assert(bodyless_header_end >= 0 && bodyless_buf[bodyless_header_end + 4..].len == 0);
+        bodyless_status_index++;
+    }
+
+    var explicit_type_204_buf: u8[>..] = [];
+    var explicit_type_204_keep_alive = true;
+    var explicit_type_204_stream = http::Stream { .. };
+    var explicit_type_204_reply = http::Reply {
+        buf:        explicit_type_204_buf,
+        common:     "",
+        keep_alive: explicit_type_204_keep_alive,
+        minor:      1,
+        head:       false,
+        stream:     explicit_type_204_stream,
+        ..
+    };
+    W2Http::StartResponse(explicit_type_204_reply, 204);
+    W2Http::WriteResponseHeader(explicit_type_204_reply, "Content-Type", "foo/bar");
+    W2Http::FinishResponse(explicit_type_204_reply, "body", true);
+    assert(find(explicit_type_204_buf, "\r\nContent-Type: foo/bar\r\n") >= 0);
+    assert(find(explicit_type_204_buf, "\r\nContent-Length:") < 0);
+    let explicit_type_204_header_end = find(explicit_type_204_buf, "\r\n\r\n");
+    assert(explicit_type_204_header_end >= 0 && explicit_type_204_buf[explicit_type_204_header_end + 4..].len == 0);
+
+    var empty_type_buf: u8[>..] = [];
+    var empty_type_keep_alive = true;
+    var empty_type_stream = http::Stream { .. };
+    var empty_type_reply = http::Reply {
+        buf:        empty_type_buf,
+        common:     "",
+        keep_alive: empty_type_keep_alive,
+        minor:      1,
+        head:       false,
+        stream:     empty_type_stream,
+        ..
+    };
+    http::start(empty_type_reply, 200);
+    assert(http::field(empty_type_reply, "Content-Type", ""));
+    let explicit_empty_type_body = "<html><body>explicit empty</body></html>";
+    W2Http::FinishResponse(empty_type_reply, explicit_empty_type_body, true);
+    assert(find(empty_type_buf, "\r\nContent-Type: \r\n") >= 0);
+    let empty_type_header_end = find(empty_type_buf, "\r\n\r\n");
+    assert(empty_type_header_end >= 0);
+    assert(empty_type_buf[empty_type_header_end + 4..] == explicit_empty_type_body);
+
     let status_fixture = L::ReadFile("W2/testdata/net_http_response_status_parity.tsv");
     assert(status_fixture.len > 0);
     let status_lines = S::Split(status_fixture, "\n");
