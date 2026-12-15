@@ -591,6 +591,10 @@ completes at EOF, so those completion signals differ at the API level while
 both return the same body. Go's declared chunk trailer and parsed
 `ContentLength` are validated after reading; in particular, a 304
 retains its wire `Content-Length` header while Go reports a zero-length body.
+For a closed short fixed-length body, Go returns a response with its declared
+length and partial bytes, then `io.ReadAll` reports `io.ErrUnexpectedEOF`;
+Goose reports `READ_MALFORMED`, and the adapter preserves those available bytes
+in the response value.
 goose-http's `ClientResponse` has no trailer map or parsed length field, so
 those values are not available to Goose callers. The fixture does not cover
 101 protocol upgrades, which are outside this response reader's API.

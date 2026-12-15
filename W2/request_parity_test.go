@@ -1481,6 +1481,29 @@ func TestW2SharedNetHTTPResponseReadParity(t *testing.T) {
 			}
 
 			wantMalformed := fields[5] == "malformed"
+			if fields[5] == "short-body" {
+				if !errors.Is(readErr, io.ErrUnexpectedEOF) {
+					t.Fatalf("Go response body error = %v, want io.ErrUnexpectedEOF", readErr)
+				}
+				if response == nil {
+					t.Fatal("Go ReadResponse returned no response for the short body")
+				}
+				if string(gotBody) != fields[8] {
+					t.Fatalf("Go short response body = %q, want %q", gotBody, fields[8])
+				}
+				wantStatus, err := strconv.Atoi(fields[7])
+				if err != nil {
+					t.Fatalf("invalid fixture status %q: %v", fields[7], err)
+				}
+				wantContentLength, err := strconv.ParseInt(fields[12], 10, 64)
+				if err != nil {
+					t.Fatalf("invalid fixture content length %q: %v", fields[12], err)
+				}
+				if response.StatusCode != wantStatus || response.ContentLength != wantContentLength || response.Header.Get("Content-Length") != fields[10] {
+					t.Fatalf("Go short response status/length/header = %d/%d/%q, want %d/%d/%q", response.StatusCode, response.ContentLength, response.Header.Get("Content-Length"), wantStatus, wantContentLength, fields[10])
+				}
+				return
+			}
 			if wantMalformed {
 				if readErr == nil {
 					status := 0

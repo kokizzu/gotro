@@ -5,7 +5,8 @@ namespace W2HttpClient;
 
 // ReadResponse adapts goose-http's response parser to Go's tolerant HTTP/1.x
 // response handling. It normalizes accepted protocol versions, duplicate
-// status-line spacing, and HTTP/1.0 Transfer-Encoding handling.
+// status-line spacing, and HTTP/1.0 Transfer-Encoding handling; closed,
+// truncated fixed-length responses retain their available body bytes.
 fn ReadResponse(
     raw:      const u8[:],
     closed:   bool,
@@ -14,14 +15,20 @@ fn ReadResponse(
     response: http::ClientResponse&,
 ) -> i64 {
     if raw == "HTTP/1.1" || raw == "HTTP/2.0" { return http::READ_MALFORMED; }
+    var result: i64 = http::INCOMPLETE;
     if !w2_http_response_needs_normalization(raw) {
-        return http::read_response(raw, closed, head, max_body, response);
+        result = http::read_response(raw, closed, head, max_body, response);
+    } else {
+        let normalized = w2_http_normalize_response(raw);
+        let normalized_status_code = w2_http_response_status_needs_normalization(raw);
+        result = http::read_response(normalized, closed, head, max_body, response);
+        if normalized_status_code >= 0 && (result == http::READ_COMPLETE || result == http::READ_AT_CLOSE) {
+            response.status = normalized_status_code;
+        }
     }
-    let normalized = w2_http_normalize_response(raw);
-    let normalized_status_code = w2_http_response_status_needs_normalization(raw);
-    let result = http::read_response(normalized, closed, head, max_body, response);
-    if normalized_status_code >= 0 && (result == http::READ_COMPLETE || result == http::READ_AT_CLOSE) {
-        response.status = normalized_status_code;
+    if result == http::READ_MALFORMED && closed {
+        let partial_body = w2_http_short_fixed_response_body(raw, response, head, max_body);
+        if partial_body.len > 0 { response.body = copy(partial_body); }
     }
     return result;
 }
@@ -122,6 +129,59 @@ fn w2_http_response_version_needs_normalization(status_line: const u8[:]) -> boo
     if !starts_with(version, "HTTP/") || version[6] != '.' { return false; }
     if version[5] < '0' || version[5] > '9' || version[7] < '0' || version[7] > '9' { return false; }
     return true;
+}
+
+fn w2_http_short_fixed_response_body(
+    raw:      const u8[:],
+    response: const http::ClientResponse&,
+    head:     bool,
+    max_body: i64,
+) -> u8[>..] {
+    if head || response.status < 200 || response.status == 204 || response.status == 304 { return []; }
+    let status_end = find(raw, "\r\n");
+    let header_end = find(raw, "\r\n\r\n");
+    if status_end < 0 || header_end < status_end { return []; }
+
+    var content_length_count = 0;
+    var line_start = status_end + 2;
+    while line_start < header_end {
+        let line_length = find(raw[line_start..header_end], "\r\n");
+        let line_end = if line_length < 0 { header_end } else { line_start + line_length };
+        let line = raw[line_start..line_end];
+        if line.len == 0 || line[0] == ' ' || line[0] == '\t' { return []; }
+        let colon = find(line, ":");
+        if colon <= 0 { return []; }
+        if w2_http_client_header_name_equal(line[..colon], "Transfer-Encoding") { return []; }
+        if w2_http_client_header_name_equal(line[..colon], "Content-Length") { content_length_count++; }
+        if line_length < 0 { break; }
+        line_start = line_end + 2;
+    }
+    if content_length_count != 1 { return []; }
+
+    let content_length, has_content_length = http::header(response, "Content-Length");
+    if !has_content_length { return []; }
+    let expected_length = w2_http_parse_limited_content_length(content_length, max_body);
+    if expected_length < 0 { return []; }
+
+    let body_start = header_end + 4;
+    if body_start > raw.len { return []; }
+    let body = raw[body_start..];
+    if body.len == 0 || body.len >= expected_length { return []; }
+    return str(body);
+}
+
+fn w2_http_parse_limited_content_length(value: const u8[:], limit: i64) -> i64 {
+    if value.len == 0 { return -1; }
+    var parsed: i64 = 0;
+    for byte in value {
+        if byte < '0' || byte > '9' { return -1; }
+        let digit = byte - '0';
+        if limit >= 0 && (parsed > limit / 10 || (parsed == limit / 10 && digit > limit % 10)) { return -1; }
+        if parsed > 922337203685477580 { return -1; }
+        parsed = parsed * 10 + digit;
+        if parsed < 0 { return -1; }
+    }
+    return parsed;
 }
 
 fn w2_http_response_status_needs_normalization(raw: const u8[:]) -> i64 {

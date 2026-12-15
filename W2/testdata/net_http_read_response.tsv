@@ -14,7 +14,7 @@ bad-status-code|GET|false|false|64|malformed|malformed|0|@empty|-|-|-|0|-|HTTP/1
 no-status-line|GET|false|false|64|malformed|malformed|0|@empty|-|-|-|0|-|not an HTTP response\r\n\r\n
 conflicting-content-lengths|GET|false|false|64|malformed|malformed|0|@empty|-|-|-|0|-|HTTP/1.1 200 OK\r\nContent-Length: 1\r\nContent-Length: 2\r\n\r\nab
 unsupported-transfer-encoding|GET|false|false|64|malformed|malformed|0|@empty|-|-|-|0|-|HTTP/1.1 200 OK\r\nTransfer-Encoding: gzip\r\n\r\n
-short-body-at-close|GET|true|false|64|malformed|malformed|0|@empty|-|-|-|0|-|HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhel
+short-body-at-close|GET|true|false|64|short-body|malformed-body|200|hel|-|5|5|5|-|HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhel
 signed-chunk-size|GET|false|false|64|malformed|malformed|0|@empty|-|-|-|0|-|HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n+5\r\nhello\r\n0\r\n\r\n
 http11-close-delimited|GET|true|false|64|complete|close|200|Body here@NL@|-|-|-|-1|-|HTTP/1.1 200 OK\r\n\r\nBody here\n
 http10-fixed-length|GET|false|false|64|complete|complete|200|Body here@NL@|-|10|10|10|-|HTTP/1.0 200 OK\r\nContent-Length: 10\r\nConnection: close\r\n\r\nBody here\n

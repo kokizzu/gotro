@@ -993,15 +993,12 @@ fn main() {
         for prefix_len in raw.len {
             var partial = http::ClientResponse { .. };
             let partial_result = W2HttpClient::ReadResponse(raw[..prefix_len], false, head, max_body, partial);
-            if fields[6] == "malformed" {
-                assert(partial_result == http::INCOMPLETE || partial_result == http::READ_MALFORMED);
-            } else {
-                assert(partial_result == http::INCOMPLETE || partial_result == http::READ_MALFORMED);
-            }
+            assert(partial_result == http::INCOMPLETE || partial_result == http::READ_MALFORMED);
         }
 
         var response = http::ClientResponse { .. };
         let result = W2HttpClient::ReadResponse(raw, closed, head, max_body, response);
+        assert(fields[6] == "complete" || fields[6] == "close" || fields[6] == "malformed" || fields[6] == "malformed-body");
         let want_result = if fields[6] == "complete" { http::READ_COMPLETE }
             else if fields[6] == "close" { http::READ_AT_CLOSE } else { http::READ_MALFORMED };
         if result != want_result {
@@ -1012,7 +1009,11 @@ fn main() {
             assert(response.status == S::AsI(fields[7]));
             let want_body: u8[>..] = if fields[8] == "@empty" { [] }
                 else { S::Replace(S::Replace(fields[8], "@CR@", "\r"), "@NL@", "\n") };
-            assert(response.body == want_body);
+            if response.body != want_body {
+                let content_length, has_content_length = http::header(response, "Content-Length");
+                print("ReadResponse body at ", fields[0], ": got ", response.body, " (", response.body.len, "), want ", want_body, " (", want_body.len, "), Content-Length ", content_length, " present=", has_content_length);
+                assert(false);
+            }
             if fields[9] == "-" {
                 let missing, has_missing = W2HttpClient::ResponseHeaderValue(response, "X-Case");
                 assert(!has_missing && missing.len == 0);
