@@ -768,6 +768,28 @@ fn Do(
     ) { event, cookies => FollowRedirect() };
 }
 
+// DoWithClientTimeout applies one overall timeout budget to a direct HTTP/1
+// request, including connection setup, writes, response reads, and redirects.
+// Timeout is in milliseconds; a nonpositive value disables the deadline. The
+// Session timeout can still be shorter and will then report its own error.
+// HTTPS proxy and SOCKS5 entry points have separate tunnel operations and are
+// not accepted by this API.
+fn DoWithClientTimeout(
+    session:           http::Session&,
+    method:            const u8[:],
+    url:               const u8[:],
+    headers:           const W2Http::HeaderField[:],
+    media:             const u8[:],
+    body:              const u8[:],
+    client_timeout_ms: i64,
+) -> http::ClientResponse, http::Error {
+    var ignored_trailers = TrailerList { .. };
+    return w2_http_client_do(
+        session, method, url, headers, media, body, false, 0, false, DefaultExpectContinueTimeout, false,
+        ignored_trailers, [], "", [], false, "", "", "", "", "", "", "", 0, client_timeout_ms,
+    ) { event, cookies => FollowRedirect() };
+}
+
 // DoWithResponseHeaderTimeout applies Go Transport.ResponseHeaderTimeout to
 // each HTTP/1 request. Timeout is in milliseconds; a nonpositive value
 // disables the header deadline. The caller's Session timeout still bounds
@@ -1183,6 +1205,7 @@ fn w2_http_client_do<Callback: fn(ClientCallbackEvent, const u8[:][>..]&) -> Red
     no_proxy_lower:             const u8[:]                  = "",
     request_method_env:         const u8[:]                  = "",
     response_header_timeout_ms: i64                          = 0,
+    client_timeout_ms:          i64                          = 0,
 ) -> http::ClientResponse, http::Error {
     var current_url:    u8[>..]     = str(url);
     var current_method: const u8[:] = if method.len == 0 { "GET" } else { method };
@@ -1195,6 +1218,8 @@ fn w2_http_client_do<Callback: fn(ClientCallbackEvent, const u8[:][>..]&) -> Red
     var first_request = true;
     var referer: u8[>..] = [];
     var has_referer = false;
+    var client_deadline_ms = 0;
+    if client_timeout_ms > 0 { client_deadline_ms = http::net_clock_ms() + client_timeout_ms; }
     let requested_host, has_requested_host = w2_http_client_header(headers, "Host");
     let host_override: const u8[:] = if has_requested_host { requested_host } else { "" };
     var send_host_override = host_override.len > 0;
@@ -1258,6 +1283,7 @@ fn w2_http_client_do<Callback: fn(ClientCallbackEvent, const u8[:][>..]&) -> Red
             request_trailers,
             active_proxy_url,
             proxy_connect_headers,
+            client_deadline_ms,
         ) { event, cookies => Callback(event, cookies) };
         if request_error.code != 0 { return response, request_error; }
 
@@ -1525,6 +1551,7 @@ fn w2_http_client_send<InfoCallback: fn(ClientCallbackEvent, const u8[:][>..]&) 
     request_trailers:             const W2Http::HeaderField[:],
     proxy_url:                    const u8[:]                  = "",
     proxy_connect_headers:        const W2Http::HeaderField[:] = [],
+    client_deadline_ms:           i64                          = 0,
 ) -> http::ClientResponse, http::Error {
     let cookie_header, has_cookie_header = w2_http_client_cookie_header(
         headers, jar_cookies, explicit_cookie_override, has_explicit_cookie_override, strip_sensitive_headers,
@@ -1545,6 +1572,7 @@ fn w2_http_client_send<InfoCallback: fn(ClientCallbackEvent, const u8[:][>..]&) 
         max_response_header_bytes, expect_continue_timeout, response_header_timeout_ms, deliver_1xx, trailers,
         active_request_trailers, proxy_url,
         proxy_connect_headers,
+        client_deadline_ms,
     ) { event, cookies => InfoCallback(event, cookies) };
 }
 
@@ -1864,6 +1892,7 @@ fn w2_http_client_exchange_with_host<InfoCallback: fn(ClientCallbackEvent, const
     request_trailers:           const W2Http::HeaderField[:],
     proxy_url:                  const u8[:]                  = "",
     proxy_connect_headers:      const W2Http::HeaderField[:] = [],
+    client_deadline_ms:         i64                          = 0,
 ) -> http::ClientResponse, http::Error {
     var response = http::ClientResponse { .. };
     var normalized_target_url: u8[>..] = [];
@@ -1879,6 +1908,7 @@ fn w2_http_client_exchange_with_host<InfoCallback: fn(ClientCallbackEvent, const
             max_response_header_bytes, expect_continue_timeout, response_header_timeout_ms, deliver_1xx, trailers,
             request_trailers, proxy_url,
             proxy_connect_headers,
+            client_deadline_ms,
         ) { event, cookie_lines => InfoCallback(event, cookie_lines) };
         return ascii_response, ascii_error;
     }
@@ -1895,6 +1925,7 @@ fn w2_http_client_exchange_with_host<InfoCallback: fn(ClientCallbackEvent, const
         max_response_header_bytes, expect_continue_timeout, response_header_timeout_ms, deliver_1xx, trailers,
         request_trailers, proxy_url,
         proxy_connect_headers,
+        client_deadline_ms,
     ) { event, cookie_lines => InfoCallback(event, cookie_lines) };
     return ascii_response, ascii_error;
 }
@@ -1916,6 +1947,7 @@ fn w2_http_client_exchange_with_host_ascii<InfoCallback: fn(ClientCallbackEvent,
     request_trailers:           const W2Http::HeaderField[:],
     proxy_url:                  const u8[:]                  = "",
     proxy_connect_headers:      const W2Http::HeaderField[:] = [],
+    client_deadline_ms:         i64                          = 0,
 ) -> http::ClientResponse, http::Error {
     var response = http::ClientResponse { .. };
     w2_http_client_begin_response_trailers(trailers);
@@ -2012,6 +2044,13 @@ fn w2_http_client_exchange_with_host_ascii<InfoCallback: fn(ClientCallbackEvent,
         SearchFrom: 0, PendingFrom: 0, Counted: 0, Complete: false,
     };
     var informational_scan = 0;
+    let original_session_timeout = session.ms;
+    if w2_http_client_apply_client_deadline(session, client_deadline_ms) {
+        return response, w2_http_client_client_timeout_error();
+    }
+    let open_client_deadline_wins = w2_http_client_client_deadline_wins(
+        original_session_timeout, client_deadline_ms,
+    );
     let open_error = if socks5_proxy {
         w2_http_client_open_socks5_tunnel(session, parsed_proxy, parsed_url)
     } else if proxy_connect {
@@ -2022,20 +2061,38 @@ fn w2_http_client_exchange_with_host_ascii<InfoCallback: fn(ClientCallbackEvent,
     } else {
         http::open(session, connection_url)
     };
-    if open_error.code != 0 { return response, open_error; }
+    session.ms = original_session_timeout;
+    if open_error.code != 0 {
+        if open_error.code == http::ETIMEDOUT && open_client_deadline_wins {
+            http::hangup(session);
+            return response, w2_http_client_client_timeout_error();
+        }
+        return response, open_error;
+    }
+    if w2_http_client_apply_client_deadline(session, client_deadline_ms) {
+        http::hangup(session);
+        return response, w2_http_client_client_timeout_error();
+    }
+    let write_client_deadline_wins = w2_http_client_client_deadline_wins(
+        original_session_timeout, client_deadline_ms,
+    );
     var write_error = if gate_body {
         http::put(session, wire[..request_body_start])
     } else {
         http::put(session, wire)
     };
+    session.ms = original_session_timeout;
     if write_error.code != 0 {
         http::hangup(session);
+        if write_error.code == http::ETIMEDOUT && write_client_deadline_wins {
+            return response, w2_http_client_client_timeout_error();
+        }
         return response, write_error;
     }
     if gate_body {
         let send_body, next_scan, continue_error = w2_http_client_wait_for_continue(
             session, raw, headers, response_header_limit, response_header_limit_state, expect_continue_timeout,
-            deliver_1xx,
+            deliver_1xx, client_deadline_ms,
         ) { event, cookies => InfoCallback(event, cookies) };
         informational_scan = next_scan;
         if continue_error.code != 0 {
@@ -2044,9 +2101,22 @@ fn w2_http_client_exchange_with_host_ascii<InfoCallback: fn(ClientCallbackEvent,
             return response, continue_error;
         }
         if send_body {
+            if w2_http_client_apply_client_deadline(session, client_deadline_ms) {
+                http::hangup(session);
+                response.status = 0;
+                return response, w2_http_client_client_timeout_error();
+            }
+            let body_write_client_deadline_wins = w2_http_client_client_deadline_wins(
+                original_session_timeout, client_deadline_ms,
+            );
             write_error = http::put(session, wire[request_body_start..]);
+            session.ms = original_session_timeout;
             if write_error.code != 0 {
                 http::hangup(session);
+                if write_error.code == http::ETIMEDOUT && body_write_client_deadline_wins {
+                    response.status = 0;
+                    return response, w2_http_client_client_timeout_error();
+                }
                 return response, write_error;
             }
         }
@@ -2059,6 +2129,20 @@ fn w2_http_client_exchange_with_host_ascii<InfoCallback: fn(ClientCallbackEvent,
     loop {
         let original_session_timeout = session.ms;
         var response_header_wait_ms = 0;
+        var client_deadline_limited = false;
+        if client_deadline_ms > 0 {
+            let client_deadline_wait_ms = client_deadline_ms - http::net_clock_ms();
+            if client_deadline_wait_ms <= 0 {
+                http::hangup(session);
+                response.status = 0;
+                return response, w2_http_client_client_timeout_error();
+            }
+            if original_session_timeout < 0 || client_deadline_wait_ms < session.ms {
+                session.ms = client_deadline_wait_ms;
+                client_deadline_limited = true;
+            }
+        }
+        var response_header_deadline_limited = false;
         if response_header_timeout_active {
             response_header_wait_ms = response_header_deadline - http::net_clock_ms();
             if response_header_wait_ms <= 0 {
@@ -2066,8 +2150,10 @@ fn w2_http_client_exchange_with_host_ascii<InfoCallback: fn(ClientCallbackEvent,
                 response.status = 0;
                 return response, w2_http_client_response_header_timeout_error();
             }
-            if original_session_timeout < 0 || response_header_wait_ms < original_session_timeout {
+            if session.ms < 0 || response_header_wait_ms < session.ms {
                 session.ms = response_header_wait_ms;
+                response_header_deadline_limited = true;
+                client_deadline_limited = false;
             }
         }
         let count, read_error = http::take(session, buffer);
@@ -2075,8 +2161,11 @@ fn w2_http_client_exchange_with_host_ascii<InfoCallback: fn(ClientCallbackEvent,
         if read_error.code != 0 {
             http::hangup(session);
             response.status = 0;
+            if read_error.code == http::ETIMEDOUT && client_deadline_limited {
+                return response, w2_http_client_client_timeout_error();
+            }
             if response_header_timeout_active && read_error.code == http::ETIMEDOUT &&
-                (original_session_timeout < 0 || response_header_wait_ms <= original_session_timeout) {
+                response_header_deadline_limited {
                 return response, w2_http_client_response_header_timeout_error();
             }
             return response, read_error;
@@ -2586,6 +2675,7 @@ fn w2_http_client_wait_for_continue<InfoCallback: fn(ClientCallbackEvent, const 
     response_header_state:   ResponseHeaderLimitState&,
     expect_continue_timeout: i64,
     deliver_1xx:             bool,
+    client_deadline_ms:      i64,
 ) -> bool, i64, http::Error {
     let session_timeout = session.ms;
     let deadline = http::net_clock_ms() + expect_continue_timeout;
@@ -2594,12 +2684,22 @@ fn w2_http_client_wait_for_continue<InfoCallback: fn(ClientCallbackEvent, const 
     loop {
         let remaining = deadline - http::net_clock_ms();
         if remaining <= 0 { return true, header_scan, http::Error { .. }; }
-        let wait_ms = if session_timeout < 0 || remaining < session_timeout { remaining } else { session_timeout };
+        var wait_ms = if session_timeout < 0 || remaining < session_timeout { remaining } else { session_timeout };
+        var client_deadline_limited = false;
+        if client_deadline_ms > 0 {
+            let client_remaining = client_deadline_ms - http::net_clock_ms();
+            if client_remaining <= 0 { return false, header_scan, w2_http_client_client_timeout_error(); }
+            if client_remaining < wait_ms {
+                wait_ms = client_remaining;
+                client_deadline_limited = true;
+            }
+        }
         session.ms = wait_ms;
         let count, read_error = http::take(session, buffer);
         session.ms = session_timeout;
         if read_error.code != 0 {
             if read_error.code == http::ETIMEDOUT {
+                if client_deadline_limited { return false, header_scan, w2_http_client_client_timeout_error(); }
                 if session_timeout < 0 || remaining <= session_timeout {
                     return true, header_scan, http::Error { .. };
                 }
@@ -2950,6 +3050,24 @@ fn w2_http_client_policy_error(call: const u8[:]) -> http::Error {
 
 fn w2_http_client_response_header_timeout_error() -> http::Error {
     return http::Error { call: "timeout awaiting response headers", code: http::ETIMEDOUT };
+}
+
+fn w2_http_client_client_timeout_error() -> http::Error {
+    return http::Error { call: "Client.Timeout exceeded", code: http::ETIMEDOUT };
+}
+
+fn w2_http_client_apply_client_deadline(session: http::Session&, deadline_ms: i64) -> bool {
+    if deadline_ms <= 0 { return false; }
+    let remaining = deadline_ms - http::net_clock_ms();
+    if remaining <= 0 { return true; }
+    if session.ms < 0 || remaining < session.ms { session.ms = remaining; }
+    return false;
+}
+
+fn w2_http_client_client_deadline_wins(session_timeout_ms: i64, deadline_ms: i64) -> bool {
+    if deadline_ms <= 0 { return false; }
+    let remaining = deadline_ms - http::net_clock_ms();
+    return remaining > 0 && (session_timeout_ms < 0 || remaining < session_timeout_ms);
 }
 
 fn w2_http_response_needs_normalization(raw: const u8[:]) -> bool {

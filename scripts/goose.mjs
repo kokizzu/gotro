@@ -2818,6 +2818,10 @@ async function runW2HttpClientIntegration() {
     .split('\n')
     .filter((line) => line.length > 0 && !line.startsWith('#'))
     .map((line) => line.split('|'));
+  const clientTimeoutBudgetRows = readFileSync(path.join(root, 'W2/testdata/net_http_client_timeout_budget.tsv'), 'utf8')
+    .split('\n')
+    .filter((line) => line.length > 0 && !line.startsWith('#'))
+    .map((line) => line.split('|'));
   const responseHeaderTimeoutRows = readFileSync(path.join(root, 'W2/testdata/net_http_response_header_timeout.tsv'), 'utf8')
     .split('\n')
     .filter((line) => line.length > 0 && !line.startsWith('#'))
@@ -3119,6 +3123,51 @@ async function runW2HttpClientIntegration() {
             pendingResponseTimers.delete(timer);
           });
           return;
+        }
+        if (parsed.pathname.startsWith('/client-timeout/')) {
+          const name = parsed.pathname.slice('/client-timeout/'.length);
+          const caseName = name === 'redirect-final' ? 'redirect-total' : name;
+          const fields = clientTimeoutBudgetRows.find((row) => row[0] === caseName);
+          if (!fields) throw new Error(`missing client timeout budget fixture for ${parsed.pathname}`);
+          const delay = Number(fields[3]);
+          const schedule = (callback) => {
+            const timer = setTimeout(() => {
+              pendingResponseTimers.delete(timer);
+              if (!response.destroyed) callback();
+            }, delay);
+            pendingResponseTimers.add(timer);
+            response.once('close', () => {
+              clearTimeout(timer);
+              pendingResponseTimers.delete(timer);
+            });
+          };
+          if (name === 'before-headers') {
+            schedule(() => response.end('late'));
+            return;
+          }
+          if (name === 'during-body') {
+            response.writeHead(200, { 'Content-Length': '8' });
+            response.write('part');
+            response.flushHeaders();
+            schedule(() => response.end('done'));
+            return;
+          }
+          if (name === 'fast-completion') {
+            schedule(() => response.end('fast'));
+            return;
+          }
+          if (name === 'redirect-total') {
+            schedule(() => {
+              response.writeHead(302, { Location: '/client-timeout/redirect-final' });
+              response.end('redirect');
+            });
+            return;
+          }
+          if (name === 'redirect-final') {
+            schedule(() => response.end('final'));
+            return;
+          }
+          throw new Error(`unknown client timeout budget case ${name}`);
         }
         const responseHeaderTimeoutFields = responseHeaderTimeoutFixtures.get(parsed.pathname);
         if (parsed.pathname === '/response-header-timeout/redirect-final') {
@@ -4138,7 +4187,7 @@ async function runW2HttpClientIntegration() {
     if (gzipReuse.some((request) => !request) || gzipReuse[0].remotePort !== gzipReuse[1].remotePort) {
       throw new Error(`Goose did not reuse its connection across fixed-length and chunked gzip responses: ${JSON.stringify(gzipReuse.map((request) => request?.remotePort))}`);
     }
-    if (tlsHandshakeConnections !== 1) throw new Error(`Goose TLS handshake attempts = ${tlsHandshakeConnections}, want 1`);
+    if (tlsHandshakeConnections !== 2) throw new Error(`Goose TLS handshake attempts = ${tlsHandshakeConnections}, want 2 (Session timeout and overall client timeout)`);
     if (responseSequenceErrors.length > 0) throw new Error(`response sequence request mismatch: ${responseSequenceErrors.join('; ')}`);
     if (expectContinueErrors.length > 0) throw new Error(`Expect: 100-continue peer assertion failed: ${expectContinueErrors.join('; ')}`);
     if (expectContinueRequests.length !== expectContinueRows.length ||
@@ -4226,6 +4275,16 @@ async function runW2HttpClientIntegration() {
     const timedBody = byPath('/timeout-body');
     if (timeoutRows.length !== 2 || timedHeaders.length !== 1 || timedBody.length !== 1) {
       throw new Error(`timeout integration cases/requests mismatch: ${JSON.stringify({ cases: timeoutRows.length, headers: timedHeaders, body: timedBody })}`);
+    }
+    const clientTimeoutBudgetRequests = requests.filter((request) => request.url.startsWith('/client-timeout/'));
+    if (clientTimeoutBudgetRows.length !== 4 || clientTimeoutBudgetRequests.length !== 6 ||
+        clientTimeoutBudgetRows.some((fields) => clientTimeoutBudgetRequests.filter((request) =>
+          request.url === `/client-timeout/${fields[0]}`).length !== (fields[0] === 'before-headers' ? 2 : 1)) ||
+        clientTimeoutBudgetRequests.filter((request) => request.url === '/client-timeout/redirect-final').length !== 1) {
+      throw new Error(`client timeout budget integration cases/requests mismatch: ${JSON.stringify({
+        cases: clientTimeoutBudgetRows.length,
+        requests: clientTimeoutBudgetRequests.map((request) => request.url),
+      })}`);
     }
     const responseHeaderTimeoutRequests = requests.filter((request) =>
       request.url.startsWith('/response-header-timeout/'));

@@ -73,6 +73,48 @@ fn verify_response_header_timeout_cases(base_url: const u8[:]) {
     http::free(session);
 }
 
+fn verify_client_timeout_budget_cases(base_url: const u8[:]) {
+    let fixture = L::ReadFile("W2/testdata/net_http_client_timeout_budget.tsv");
+    assert(fixture.len > 0);
+    let lines = S::Split(fixture, "\n");
+    var cases = 0;
+    for line_index in lines.len {
+        let line = lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 5);
+        let timeout_ms = S::AsI(fields[2]);
+        let delay_ms = S::AsI(fields[3]);
+        assert(timeout_ms > 0);
+        if fields[1] == "redirect" { assert(delay_ms < timeout_ms && delay_ms * 2 > timeout_ms); }
+        else if fields[4] == "timeout" { assert(delay_ms > timeout_ms); }
+        else { assert(fields[4] == "success" && delay_ms < timeout_ms); }
+        var timeout_session = http::session(2000);
+        let response, error = W2HttpClient::DoWithClientTimeout(
+            timeout_session, "GET", str(base_url, "/client-timeout/", fields[0]), [], "", "", timeout_ms,
+        );
+        if fields[4] == "timeout" {
+            assert(error.code == http::ETIMEDOUT && error.call == "Client.Timeout exceeded");
+            assert(response.status == 0);
+        } else {
+            assert(fields[4] == "success");
+            assert(error.code == 0 && response.status == 200 && response.body == "fast");
+        }
+        assert(timeout_session.ms == 2000);
+        http::free(timeout_session);
+        cases++;
+    }
+    assert(cases == 4);
+
+    var short_session = http::session(100);
+    let short_response, short_error = W2HttpClient::DoWithClientTimeout(
+        short_session, "GET", str(base_url, "/client-timeout/before-headers"), [], "", "", 1000,
+    );
+    assert(short_error.code == http::ETIMEDOUT && short_error.call != "Client.Timeout exceeded");
+    assert(short_response.status == 0 && short_session.ms == 100);
+    http::free(short_session);
+}
+
 fn verify_gzip_cases(session: http::Session&, base_url: const u8[:]) {
     let fixture = L::ReadFile("W2/testdata/net_http_client_gzip.tsv");
     assert(fixture.len > 0);
@@ -980,6 +1022,17 @@ fn verify_tls_handshake_timeout(port: i64) {
         assert(false);
     }
     http::free(session);
+
+    var client_timeout_session = http::session(2000);
+    client_timeout_session.via = "127.0.0.1";
+    let client_response, client_error = W2HttpClient::DoWithClientTimeout(
+        client_timeout_session, "GET", url, [], "", "", 250,
+    );
+    if client_error.code != http::ETIMEDOUT || client_error.call != "Client.Timeout exceeded" || client_response.status != 0 {
+        print("overall TLS client timeout returned status ", client_response.status, ", error ", client_error.code, " ", client_error.call);
+        assert(false);
+    }
+    http::free(client_timeout_session);
 }
 
 fn verify_response_sequences(port: i64) {
@@ -1488,6 +1541,7 @@ fn main() {
         timeout_cases++;
     }
     assert(timeout_cases == 2);
+    verify_client_timeout_budget_cases(base_url);
     verify_response_header_timeout_cases(base_url);
 
     let redirected_post, post_error = W2HttpClient::Do(session, "POST", str(base_url, "/method-301"), headers, "text/plain", "payload");

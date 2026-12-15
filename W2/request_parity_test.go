@@ -4612,6 +4612,114 @@ func TestW2SharedNetHTTPClientTimeoutParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPClientTimeoutBudgetParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_client_timeout_budget.tsv", 5, "|")
+	if len(rows) != 4 {
+		t.Fatalf("shared client timeout budget cases = %d, want 4", len(rows))
+	}
+	var redirectRequests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		name := strings.TrimPrefix(r.URL.Path, "/client-timeout/")
+		caseName := name
+		if name == "redirect-final" {
+			caseName = "redirect-total"
+		}
+		var fields []string
+		for _, row := range rows {
+			if row[0] == caseName {
+				fields = row
+				break
+			}
+		}
+		if fields == nil {
+			http.NotFound(w, r)
+			return
+		}
+		phase := fields[1]
+		if name == "redirect-final" {
+			phase = name
+		}
+		if phase == "redirect" || phase == "redirect-final" {
+			redirectRequests.Add(1)
+		}
+		delay := time.Duration(mustAtoi(t, fields[3])) * time.Millisecond
+		if fields[1] == "body" {
+			w.Header().Set("Content-Length", "8")
+			w.WriteHeader(http.StatusOK)
+			_, _ = io.WriteString(w, "part")
+			w.(http.Flusher).Flush()
+			select {
+			case <-r.Context().Done():
+			case <-time.After(delay):
+				_, _ = io.WriteString(w, "done")
+			}
+			return
+		}
+		select {
+		case <-r.Context().Done():
+			return
+		case <-time.After(delay):
+		}
+		switch phase {
+		case "headers":
+			_, _ = io.WriteString(w, "late")
+		case "fast":
+			_, _ = io.WriteString(w, "fast")
+		case "redirect":
+			w.Header().Set("Location", "/client-timeout/redirect-final")
+			w.Header().Set("Content-Length", "0")
+			w.WriteHeader(http.StatusFound)
+		case "redirect-final":
+			_, _ = io.WriteString(w, "final")
+		default:
+			t.Errorf("unknown client timeout phase %q", fields[1])
+		}
+	}))
+	defer server.Close()
+
+	for _, fields := range rows {
+		fields := fields
+		t.Run(fields[0], func(t *testing.T) {
+			if fields[0] == "redirect-total" {
+				redirectRequests.Store(0)
+			}
+			timeout := time.Duration(mustAtoi(t, fields[2])) * time.Millisecond
+			client := &http.Client{Timeout: timeout}
+			response, requestErr := client.Get(server.URL + "/client-timeout/" + fields[0])
+			if fields[4] == "timeout" {
+				if fields[1] == "body" {
+					if response == nil || requestErr != nil {
+						t.Fatalf("body timeout request = (%v, %v), want headers before the body timeout", response, requestErr)
+					}
+					body, readErr := io.ReadAll(response.Body)
+					_ = response.Body.Close()
+					requireNetHTTPTimeout(t, readErr)
+					if string(body) != "part" {
+						t.Fatalf("partial body = %q, want %q", body, "part")
+					}
+					return
+				}
+				if response != nil {
+					_ = response.Body.Close()
+				}
+				requireNetHTTPTimeout(t, requestErr)
+				if fields[0] == "redirect-total" && redirectRequests.Load() != 2 {
+					t.Fatalf("redirect hops reached before total timeout = %d, error=%v response=%v, want both hops", redirectRequests.Load(), requestErr, response)
+				}
+				return
+			}
+			if requestErr != nil {
+				t.Fatalf("request returned an unexpected error: %v", requestErr)
+			}
+			defer response.Body.Close()
+			body, readErr := io.ReadAll(response.Body)
+			if readErr != nil || response.StatusCode != http.StatusOK || string(body) != "fast" {
+				t.Fatalf("response = %d %q, %v; want 200 %q", response.StatusCode, body, readErr, "fast")
+			}
+		})
+	}
+}
+
 func TestW2SharedNetHTTPResponseHeaderTimeoutParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_response_header_timeout.tsv", 5, "|")
 	if len(rows) != 8 {
@@ -4785,14 +4893,19 @@ func TestW2SharedNetHTTPClientTLSHandshakeTimeoutParity(t *testing.T) {
 		t.Fatalf("listen for stalled TLS peer: %v", err)
 	}
 	defer listener.Close()
-	accepted := make(chan struct{}, 1)
+	accepted := make(chan struct{}, 2)
 	stopPeer := make(chan struct{})
 	go func() {
-		conn, acceptErr := listener.Accept()
-		if acceptErr == nil {
-			defer conn.Close()
+		for range 2 {
+			conn, acceptErr := listener.Accept()
+			if acceptErr != nil {
+				return
+			}
 			accepted <- struct{}{}
-			<-stopPeer
+			go func() {
+				defer conn.Close()
+				<-stopPeer
+			}()
 		}
 	}()
 	defer close(stopPeer)
@@ -4809,10 +4922,25 @@ func TestW2SharedNetHTTPClientTLSHandshakeTimeoutParity(t *testing.T) {
 	if !strings.Contains(requestErr.Error(), "TLS handshake timeout") {
 		t.Fatalf("TLS handshake error = %v, want timeout", requestErr)
 	}
+	clientTimeout := &http.Client{Timeout: 250 * time.Millisecond}
+	response, requestErr = clientTimeout.Get("https://" + listener.Addr().String() + "/client-timeout")
+	if response != nil {
+		_ = response.Body.Close()
+		t.Fatal("overall client timeout returned a response from the stalled TLS peer")
+	}
+	requireNetHTTPTimeout(t, requestErr)
+	if !strings.Contains(requestErr.Error(), "Client.Timeout") {
+		t.Fatalf("overall TLS client timeout error = %v, want Client.Timeout", requestErr)
+	}
 	select {
 	case <-accepted:
 	case <-time.After(time.Second):
-		t.Fatal("TLS client never reached the stalled peer")
+		t.Fatal("first TLS client never reached the stalled peer")
+	}
+	select {
+	case <-accepted:
+	case <-time.After(time.Second):
+		t.Fatal("overall-timeout TLS client never reached the stalled peer")
 	}
 }
 

@@ -1,0 +1,5 @@
+# name|phase|client timeout ms|server delay ms|expected result
+before-headers|headers|150|500|timeout
+during-body|body|150|500|timeout
+fast-completion|fast|1000|25|success
+redirect-total|redirect|1000|600|timeout

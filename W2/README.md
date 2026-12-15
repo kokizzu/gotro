@@ -541,6 +541,17 @@ partial and informational headers, resets for each redirect request, and is
 removed once final headers arrive so the Session timeout governs body reads.
 Goose reports the header timeout with `ETIMEDOUT` and the call name
 `timeout awaiting response headers`.
+`DoWithClientTimeout` applies one overall deadline to direct HTTP/1 requests
+from connection setup through request writing, buffered response reading, and
+all redirect hops. Four shared Go/Goose cases cover timeout before headers,
+timeout while a response body is incomplete, fast completion, and two redirect
+hops that each fit the budget but exceed it together. A stalled TLS peer also
+checks that this deadline bounds the handshake. A shorter Session timeout
+still takes precedence. The Goose adapter buffers response bodies, so a body
+timeout returns an error and status zero from `DoWithClientTimeout`; Go returns
+the response headers first and reports the timeout while the caller reads the
+body. Goose reports `ETIMEDOUT` with the call name `Client.Timeout exceeded`,
+without Go's `url.Error` and `context.DeadlineExceeded` wrapping.
 A stalled local TLS peer also ports `TestTransportTLSHandshakeTimeout`; the Go
 transport's handshake timer and Goose's session wait limit both fail before
 the peer can send an HTTP response.
@@ -568,11 +579,11 @@ despite Go's default ten-hop limit.
 This adapter takes an already-buffered body, so any nonempty body can be
 replayed for 307/308; it cannot represent Go's non-replayable reader without
 `GetBody`. The caller owns the `Session`, including its per-connect/send/read
-wait limit; it is not equivalent to Go's end-to-end `Client.Timeout`, despite
-the shared timeout-phase checks. CookieJar storage/policy, request-context
-cancellation, HTTPS-proxy CONNECT (TLS inside TLS), body
-streaming/close behavior, transport retries and multi-connection pooling remain
-outside this client surface.
+wait limit. `DoWithClientTimeout` adds an end-to-end deadline for direct
+requests; proxy and SOCKS5 tunnel entry points still use the Session limit for
+each operation. CookieJar storage/policy, request-context cancellation,
+HTTPS-proxy CONNECT (TLS inside TLS), body streaming/close behavior, transport
+retries and multi-connection pooling remain outside this client surface.
 `W2HttpClient` automatically requests gzip when the caller has no nonempty
 `Accept-Encoding`, the method is not HEAD, and Range is absent. It transparently
 decodes only a gzip response it requested itself, then removes
