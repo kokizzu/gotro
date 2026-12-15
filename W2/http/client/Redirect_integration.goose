@@ -309,6 +309,61 @@ fn verify_head_chunked_response(session: http::Session&, base_url: const u8[:]) 
     }
 }
 
+fn decode_header_fixture_bytes(value: const u8[:]) -> u8[>..] {
+    var output: u8[>..] = [];
+    var offset = 0;
+    loop {
+        if offset >= value.len { break; }
+        if starts_with(value[offset..], "<NUL>") {
+            output.push(0);
+            offset += 5;
+            continue;
+        }
+        if starts_with(value[offset..], "<LF>") {
+            output.push('\n');
+            offset += 4;
+            continue;
+        }
+        output.push(value[offset]);
+        offset++;
+    }
+    return output;
+}
+
+fn verify_invalid_headers(session: http::Session&, base_url: const u8[:]) {
+    let fixture = L::ReadFile("W2/testdata/net_http_client_invalid_headers.tsv");
+    assert(fixture.len > 0);
+    let lines = S::Split(fixture, "\n");
+    var case_count = 0;
+    var valid_count = 0;
+    for line_index in lines.len {
+        let line = lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 3);
+        var name:  u8[>..] = decode_header_fixture_bytes(fields[0]);
+        var value: u8[>..] = decode_header_fixture_bytes(fields[1]);
+        var headers: W2Http::HeaderField[1] = [W2Http::HeaderField {
+            Name:     name,
+            Value:    value,
+            HasValue: true,
+        }];
+        let response, error = W2HttpClient::Do(session, "GET", str(base_url, "/header-validity"), headers, "", "");
+        if fields[2] == "true" {
+            if error.code != 0 || response.status != 200 || response.body != "header-ok" {
+                print("valid header fixture row ", case_count + 1, " returned error ", error.call, ":", error.code);
+                assert(false);
+            }
+            valid_count++;
+        } else if error.code == 0 || error.call != "header" {
+            print("invalid header fixture row ", case_count + 1, " returned ", error.call, ":", error.code);
+            assert(false);
+        }
+        case_count++;
+    }
+    assert(case_count == 9 && valid_count == 3);
+}
+
 fn main() {
     var port_text: u8[>..] = [];
     assert(env("GOTRO_W2_HTTP_CLIENT_PORT", port_text));
@@ -435,6 +490,7 @@ fn main() {
     verify_connection_reuse(session, base_url);
     verify_close_idle_connections(session, base_url);
     verify_head_chunked_response(session, base_url);
+    verify_invalid_headers(session, base_url);
 
     var tls_port_text: u8[>..] = [];
     assert(env("GOTRO_W2_HTTP_CLIENT_TLS_PORT", tls_port_text));

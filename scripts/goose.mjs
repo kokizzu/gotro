@@ -3101,6 +3101,8 @@ async function runW2HttpClientIntegration() {
           headChunkedSocket = request.socket;
           response.writeHead(200, { 'Transfer-Encoding': 'chunked' });
           response.end();
+        } else if (parsed.pathname === '/header-validity') {
+          response.end('header-ok');
         } else if (parsed.pathname === '/no-location') {
           response.writeHead(302, { 'Content-Type': 'text/plain' });
           response.end('no-location');
@@ -3238,6 +3240,10 @@ async function runW2HttpClientIntegration() {
     const headChunkedRows = requests.filter((request) => request.url === '/head-chunked');
     if (headChunkedRows.length !== 2 || headChunkedRows.some((request) => request.method !== 'HEAD' || request.body !== '')) {
       throw new Error(`chunked HEAD integration requests mismatch: ${JSON.stringify(headChunkedRows)}`);
+    }
+    const headerValidityRows = byPath('/header-validity');
+    if (headerValidityRows.length !== 3 || headerValidityRows.some((request) => request.method !== 'GET')) {
+      throw new Error(`header validity integration requests mismatch: ${JSON.stringify(headerValidityRows)}`);
     }
     if (tlsRows.length !== 4 || tlsRequests.length !== 1 || tlsRequests[0].method !== 'GET' ||
         tlsRequests[0].pathname !== '/tls' || tlsRequests[0].body !== '') {

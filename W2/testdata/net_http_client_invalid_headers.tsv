@@ -1,0 +1,10 @@
+# Adapted from net/http TestTransportRejectsInvalidHeaders: name|value|valid
+Foo|capital-key|true
+Foo|foo<NUL>bar|false
+Foo|two<LF>lines|false
+bogus<LF>key|v|false
+A space|v|false
+имя|v|false
+name|валю|true
+|v|false
+k||true

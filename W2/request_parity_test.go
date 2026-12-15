@@ -2189,6 +2189,67 @@ func TestW2SharedNetHTTPClientHeadChunkedResponseParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPClientInvalidHeadersParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_client_invalid_headers.tsv", 3, "|")
+	if len(rows) != 9 {
+		t.Fatalf("shared invalid-header cases = %d, want 9", len(rows))
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, "header-ok")
+	}))
+	defer server.Close()
+
+	dialCount := 0
+	transport := &http.Transport{
+		DisableKeepAlives: true,
+		DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
+			dialCount++
+			return (&net.Dialer{}).DialContext(ctx, network, address)
+		},
+	}
+	defer transport.CloseIdleConnections()
+	client := &http.Client{Transport: transport}
+	validCount := 0
+	for _, fields := range rows {
+		name := strings.NewReplacer("<NUL>", "\x00", "<LF>", "\n").Replace(fields[0])
+		value := strings.NewReplacer("<NUL>", "\x00", "<LF>", "\n").Replace(fields[1])
+		request, err := http.NewRequest(http.MethodGet, server.URL, nil)
+		if err != nil {
+			t.Fatalf("make request: %v", err)
+		}
+		request.Header[name] = []string{value}
+
+		beforeDial := dialCount
+		response, err := client.Do(request)
+		wantValid := fields[2] == "true"
+		if wantValid {
+			if err != nil {
+				t.Errorf("valid header %q=%q: %v", fields[0], fields[1], err)
+				continue
+			}
+			body, readErr := io.ReadAll(response.Body)
+			_ = response.Body.Close()
+			if readErr != nil || response.StatusCode != http.StatusOK || string(body) != "header-ok" {
+				t.Errorf("valid header response = %d %q, %v", response.StatusCode, body, readErr)
+			}
+			validCount++
+			continue
+		}
+		if response != nil {
+			_ = response.Body.Close()
+		}
+		if err == nil {
+			t.Errorf("invalid header %q=%q unexpectedly succeeded", fields[0], fields[1])
+		}
+		if dialCount != beforeDial {
+			t.Errorf("invalid header %q=%q dialed before rejection", fields[0], fields[1])
+		}
+	}
+	if dialCount != validCount {
+		t.Errorf("dial count = %d, want %d successful valid-header requests", dialCount, validCount)
+	}
+}
+
 func TestW2SharedNetHTTPClientTLSParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_client_tls.tsv", 4, "|")
 	if len(rows) != 4 {

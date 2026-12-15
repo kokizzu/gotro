@@ -82,7 +82,9 @@ cases, request/response `Connection: close`, fixed/chunked
 `TestTransportReadToEndReusesConn` reuse, `CloseIdleConnections` forcing a
 fresh socket, chunked-framed HEAD responses retaining socket reuse, Referer,
 credential handling,
-invalid/missing Location, and the redirect limit.
+invalid/missing Location, the redirect limit, and nine
+`TestTransportRejectsInvalidHeaders` cases that reject invalid fields before
+opening a socket while accepting non-ASCII values and empty values.
 `W2HttpClient::DoWithCookieJar` mirrors Go's per-request and response-cookie
 callback order; callers supply cookie storage and URL/expiry policy. Shared
 redirect checks cover explicit-cookie replacement/deletion, host-scoped jar
