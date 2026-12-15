@@ -23,5 +23,8 @@ no-proxy-port-match|http://example.com/|proxy|-|-|-|example.com:80|-|-|<nil>|-
 no-proxy-port-mismatch|http://example.com:81/|proxy|-|-|-|example.com:80|-|-|http://proxy|-
 no-proxy-ipv4-cidr|http://127.42.1.2/|proxy|-|-|-|127.0.0.0/8|-|-|<nil>|-
 ipv6-loopback-bypass|http://[::1]:8080/|proxy|-|-|-|-|-|-|<nil>|-
+ipv6-cidr-match|http://[2001:db8:abcd::1]/|proxy|-|-|-|2001:db8::/32|-|-|<nil>|-
+ipv6-cidr-prefix-miss|http://[2001:db9::1]/|proxy|-|-|-|2001:db8::/32|-|-|http://proxy|-
+ipv6-cidr-exact-match|http://[2001:db8::1]/|proxy|-|-|-|2001:db8::1/128|-|-|<nil>|-
 cgi-error-precedes-no-proxy|http://example.com/|proxy|-|-|-|example.com|-|GET|<nil>|error
 invalid-proxy-ignored|http://example.com/|://invalid|-|-|-|-|-|-|<nil>|-

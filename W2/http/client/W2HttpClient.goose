@@ -1424,11 +1424,15 @@ fn w2_http_client_proxy_environment_bypass(host: const u8[:], port: i64, no_prox
             for byte in prefix_text {
                 if byte < '0' || byte > '9' { prefix_valid = false; continue; }
                 prefix = prefix * 10 + (byte - '0');
-                if prefix > 32 { prefix_valid = false; break; }
+                if prefix > 128 { prefix_valid = false; break; }
             }
             if address_valid && network_valid && prefix_valid && prefix <= 32 {
                 if prefix == 0 { return true; }
                 if (address >> (32 - prefix)) == (network >> (32 - prefix)) { return true; }
+            }
+            if prefix_valid && prefix <= 128 &&
+                w2_http_client_ipv6_cidr_contains(canonical_host, pattern[..slash], prefix) {
+                return true;
             }
             continue;
         }
@@ -1504,6 +1508,78 @@ fn w2_http_client_parse_ipv4(host: const u8[:]) -> i64, bool {
         address = (address << 8) | value;
     }
     return address, true;
+}
+
+fn w2_http_client_ipv6_cidr_contains(host: const u8[:], network: const u8[:], prefix: i64) -> bool {
+    var address_groups: i64[8] = [0; 8];
+    var network_groups: i64[8] = [0; 8];
+    if !w2_http_client_parse_ipv6(host, address_groups) || !w2_http_client_parse_ipv6(network, network_groups) {
+        return false;
+    }
+    for index in 8 {
+        let remaining_bits = prefix - index * 16;
+        if remaining_bits >= 16 {
+            if address_groups[index] != network_groups[index] { return false; }
+            continue;
+        }
+        if remaining_bits <= 0 { return true; }
+        let mask = 65535 - ((1 << (16 - remaining_bits)) - 1);
+        return (address_groups[index] & mask) == (network_groups[index] & mask);
+    }
+    return true;
+}
+
+fn w2_http_client_parse_ipv6(host: const u8[:], groups: i64[8]&) -> bool {
+    groups = [0; 8];
+    if host.len == 0 || find(host, "%") >= 0 { return false; }
+    let compression = find(host, "::");
+    if compression < 0 {
+        let parsed, count, valid = w2_http_client_parse_ipv6_side(host);
+        if !valid || count != 8 { return false; }
+        for index in 8 { groups[index] = parsed[index]; }
+        return true;
+    }
+    if find(host[compression + 2..], "::") >= 0 { return false; }
+    let left, left_count, left_valid = w2_http_client_parse_ipv6_side(host[..compression]);
+    let right, right_count, right_valid = w2_http_client_parse_ipv6_side(host[compression + 2..]);
+    if !left_valid || !right_valid || left_count + right_count >= 8 { return false; }
+    for index in left_count { groups[index] = left[index]; }
+    let right_start = 8 - right_count;
+    for index in right_count { groups[right_start + index] = right[index]; }
+    return true;
+}
+
+fn w2_http_client_parse_ipv6_side(side: const u8[:]) -> i64[8], i64, bool {
+    var groups: i64[8] = [0; 8];
+    if side.len == 0 { return groups, 0, true; }
+    let components = S::Split(side, ":");
+    var count = 0;
+    for component_index in components.len {
+        let component = components[component_index];
+        if component.len == 0 { return groups, count, false; }
+        if find(component, ".") >= 0 {
+            if component_index != components.len - 1 || count > 6 { return groups, count, false; }
+            let address, valid = w2_http_client_parse_ipv4(component);
+            if !valid { return groups, count, false; }
+            groups[count] = (address >> 16) & 65535;
+            groups[count + 1] = address & 65535;
+            count += 2;
+            continue;
+        }
+        if component.len > 4 || count >= 8 { return groups, count, false; }
+        var value = 0;
+        for byte in component {
+            var digit = -1;
+            if byte >= '0' && byte <= '9' { digit = byte - '0'; }
+            else if byte >= 'a' && byte <= 'f' { digit = byte - 'a' + 10; }
+            else if byte >= 'A' && byte <= 'F' { digit = byte - 'A' + 10; }
+            if digit < 0 { return groups, count, false; }
+            value = value * 16 + digit;
+        }
+        groups[count] = value;
+        count++;
+    }
+    return groups, count, true;
 }
 
 // Go rejects non-token request methods before dialing. Do defaults an empty

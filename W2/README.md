@@ -454,16 +454,16 @@ Go's `TestSOCKS5Proxy`. `ProxyFromEnvironment` reads `HTTP_PROXY`,
 `HTTPS_PROXY`, and `NO_PROXY`, preferring uppercase values and falling back to
 lowercase. It defaults a proxy written as `host[:port]` to `http://`, selects
 by target scheme, bypasses localhost/loopback, and supports `NO_PROXY` wildcard,
-exact and suffix domains, IPv4 literals/CIDR, bracketed IPv6 literals, and
-optional ports. It rejects an HTTP proxy from CGI environments where
-`REQUEST_METHOD` is set. `ProxyFromEnvironmentValues` accepts explicit values
+exact and suffix domains, IPv4 and IPv6 literals/CIDRs, and optional ports.
+Shared rows cover IPv6 subnet hits, misses, and exact `/128` matches. It rejects
+an HTTP proxy from CGI environments where `REQUEST_METHOD` is set.
+`ProxyFromEnvironmentValues` accepts explicit values
 for deterministic parity tests; shared rows are checked against Go's actual
 `net/http.ProxyFromEnvironment` in isolated processes. `DoWithProxyFromEnvironment`
 applies that selection to each redirect. A live integration confirms an
 environment-selected `socks5h` proxy carries a domain target through the SOCKS
-tunnel. IPv6 CIDR exclusions and HTTPS-proxy CONNECT (TLS inside TLS) remain
-unsupported. Six shared cases
-adapt Go's `TestRequestInvalidMethod`: GET and M-SEARCH are sent, while methods
+tunnel. HTTPS-proxy CONNECT (TLS inside TLS) remains unsupported. Six shared
+cases adapt Go's `TestRequestInvalidMethod`: GET and M-SEARCH are sent, while methods
 with spaces, slash, CRLF injection, or non-ASCII bytes are rejected before the
 peer receives a request. A shared 45-row fixture compares redirect
 status/method/body rules against Go's `http.Client`; Goose checks the same

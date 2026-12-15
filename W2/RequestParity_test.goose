@@ -154,7 +154,7 @@ fn main() {
         assert((proxy_error.code != 0) == (fields[10] == "error"));
         proxy_environment_cases++;
     }
-    assert(proxy_environment_cases == 26);
+    assert(proxy_environment_cases == 29);
 
     let fixture = L::ReadFile("W2/testdata/request_metadata_parity.txt");
     assert(fixture.len > 0);
