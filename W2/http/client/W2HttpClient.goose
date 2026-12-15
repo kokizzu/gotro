@@ -664,6 +664,30 @@ fn Do(
     ) { event, cookies => FollowRedirect() };
 }
 
+// DoWithSOCKS5Proxy sends HTTP/1 requests through a SOCKS5 proxy. It uses the
+// no-authentication SOCKS5 method, asks the proxy to resolve DNS names, and
+// verifies TLS for HTTPS targets with the session's TLS context. Each request
+// opens a fresh proxy tunnel; HTTP/2 and SOCKS username/password auth are not
+// supported.
+fn DoWithSOCKS5Proxy(
+    session:   http::Session&,
+    method:    const u8[:],
+    url:       const u8[:],
+    proxy_url: const u8[:],
+    headers:   const W2Http::HeaderField[:],
+    media:     const u8[:],
+    body:      const u8[:],
+) -> http::ClientResponse, http::Error {
+    if !w2_http_client_is_socks5_url(proxy_url) {
+        return http::ClientResponse { .. }, w2_http_client_policy_error("SOCKS5 proxy URL");
+    }
+    var ignored_trailers = TrailerList { .. };
+    return w2_http_client_do(
+        session, method, url, headers, media, body, false, 0, false, DefaultExpectContinueTimeout, false,
+        ignored_trailers, [], proxy_url,
+    ) { event, cookies => FollowRedirect() };
+}
+
 // DoWithHTTPProxy sends HTTP targets through HTTP or HTTPS proxies using
 // absolute-form request targets, and HTTPS targets through an HTTP proxy with
 // CONNECT followed by target-verified TLS. HTTPS proxy certificates and
@@ -1613,31 +1637,46 @@ fn w2_http_client_exchange_with_host_ascii<InfoCallback: fn(ClientCallbackEvent,
     var parsed_url, url_ok = http::parse_url(url);
     if !url_ok { return response, w2_http_client_policy_error("url"); }
     var connection_url = parsed_url;
-    var normalized_proxy_url:  u8[>..] = [];
-    var proxy_authorization:   u8[>..] = [];
-    var proxy_absolute_target: u8[>..] = [];
+    var normalized_proxy_url:        u8[>..] = [];
+    var normalized_socks5_proxy_url: u8[>..] = [];
+    var proxy_authorization:         u8[>..] = [];
+    var proxy_absolute_target:       u8[>..] = [];
+    var socks5_proxy = false;
+    var parsed_proxy = http::Url { .. };
     var proxy_connect = false;
     var proxy_connect_authority: u8[>..] = [];
     if proxy_url.len > 0 {
-        if !w2_http_client_prepare_url_userinfo(proxy_url, normalized_proxy_url, proxy_authorization) {
-            return response, w2_http_client_policy_error("HTTP proxy URL");
-        }
-        let proxy, proxy_ok = http::parse_url(normalized_proxy_url);
-        if !proxy_ok || proxy.target != "/" {
-            return response, w2_http_client_policy_error("HTTP proxy URL");
-        }
-        if parsed_url.secure {
-            if proxy.secure {
-                return response, w2_http_client_policy_error("HTTPS proxy CONNECT unsupported");
+        if w2_http_client_is_socks5_url(proxy_url) {
+            if !w2_http_client_normalize_socks5_url(proxy_url, normalized_socks5_proxy_url) {
+                return response, w2_http_client_policy_error("SOCKS5 proxy URL");
             }
-            proxy_connect = true;
-            proxy_connect_authority = w2_http_client_proxy_connect_authority(parsed_url);
+            let proxy, proxy_ok = http::parse_url(normalized_socks5_proxy_url);
+            if !proxy_ok || proxy.target != "/" || find(proxy.authority, "@") >= 0 {
+                return response, w2_http_client_policy_error("SOCKS5 proxy URL");
+            }
+            parsed_proxy = proxy;
+            socks5_proxy = true;
         } else {
-            proxy_absolute_target.append("http://");
-            proxy_absolute_target.append(parsed_url.authority);
-            proxy_absolute_target.append(parsed_url.target);
+            if !w2_http_client_prepare_url_userinfo(proxy_url, normalized_proxy_url, proxy_authorization) {
+                return response, w2_http_client_policy_error("HTTP proxy URL");
+            }
+            let proxy, proxy_ok = http::parse_url(normalized_proxy_url);
+            if !proxy_ok || proxy.target != "/" {
+                return response, w2_http_client_policy_error("HTTP proxy URL");
+            }
+            if parsed_url.secure {
+                if proxy.secure {
+                    return response, w2_http_client_policy_error("HTTPS proxy CONNECT unsupported");
+                }
+                proxy_connect = true;
+                proxy_connect_authority = w2_http_client_proxy_connect_authority(parsed_url);
+            } else {
+                proxy_absolute_target.append("http://");
+                proxy_absolute_target.append(parsed_url.authority);
+                proxy_absolute_target.append(parsed_url.target);
+            }
+            connection_url = proxy;
         }
-        connection_url = proxy;
     }
     if request.refused.len > 0 {
         return response, w2_http_client_policy_error(if request.refused == "body" { "body" } else { "header" });
@@ -1652,7 +1691,7 @@ fn w2_http_client_exchange_with_host_ascii<InfoCallback: fn(ClientCallbackEvent,
     http::write_request(wire, method, parsed_url, request);
     let rewritten_wire = w2_http_client_rewrite_transport_headers(wire, headers);
     wire = copy(rewritten_wire);
-    if proxy_url.len > 0 && !proxy_connect {
+    if proxy_url.len > 0 && !proxy_connect && !socks5_proxy {
         var proxy_wire: u8[>..] = [];
         if !w2_http_client_proxy_form_request(wire, proxy_absolute_target, proxy_wire) {
             return response, w2_http_client_policy_error("proxy request");
@@ -1688,7 +1727,9 @@ fn w2_http_client_exchange_with_host_ascii<InfoCallback: fn(ClientCallbackEvent,
         SearchFrom: 0, PendingFrom: 0, Counted: 0, Complete: false,
     };
     var informational_scan = 0;
-    let open_error = if proxy_connect {
+    let open_error = if socks5_proxy {
+        w2_http_client_open_socks5_tunnel(session, parsed_proxy, parsed_url)
+    } else if proxy_connect {
         w2_http_client_open_proxy_tunnel(
             session, proxy_url, connection_url, parsed_url, proxy_connect_authority, proxy_connect_headers,
             response_header_limit, proxy_authorization,
@@ -1800,6 +1841,136 @@ fn w2_http_client_proxy_connect_authority(target: http::Url) -> u8[>..] {
     }
     format(authority, ":", target.port);
     return authority;
+}
+
+fn w2_http_client_is_socks5_url(url: const u8[:]) -> bool {
+    return starts_with(url, "socks5://") || starts_with(url, "socks5h://");
+}
+
+fn w2_http_client_normalize_socks5_url(url: const u8[:], normalized: u8[>..]&) -> bool {
+    if starts_with(url, "socks5://") {
+        normalized.append("http://");
+        normalized.append(url[9..]);
+    } else if starts_with(url, "socks5h://") {
+        normalized.append("http://");
+        normalized.append(url[10..]);
+    } else {
+        return false;
+    }
+    return true;
+}
+
+fn w2_http_client_open_socks5_tunnel(
+    session: http::Session&,
+    proxy:   http::Url,
+    target:  http::Url,
+) -> http::Error {
+    http::hangup(session);
+    let socket, connect_error = http::connect(proxy.host, proxy.port, session.ms);
+    if connect_error.code != 0 { return connect_error; }
+    session.s = socket;
+
+    var greeting: u8[3] = [5, 1, 0];
+    let greeting_error = http::send_all(session.s, greeting, session.ms);
+    if greeting_error.code != 0 {
+        http::hangup(session);
+        return greeting_error;
+    }
+    var greeting_response: u8[2] = [0; 2];
+    if !w2_http_client_socks5_receive_exact(session, greeting_response, 2) ||
+        greeting_response[0] != 5 || greeting_response[1] != 0 {
+        http::hangup(session);
+        return w2_http_client_policy_error("SOCKS5 greeting");
+    }
+
+    var connect_request: u8[>..] = [];
+    connect_request.push(5);
+    connect_request.push(1);
+    connect_request.push(0);
+    let address, is_literal = http::address(target.host);
+    if is_literal {
+        if find(target.host, ":") >= 0 {
+            connect_request.push(4);
+            connect_request.append(address.ip);
+        } else {
+            connect_request.push(1);
+            connect_request.append(address.ip[12..16]);
+        }
+    } else {
+        if target.host.len == 0 || target.host.len > 255 {
+            http::hangup(session);
+            return w2_http_client_policy_error("SOCKS5 target host");
+        }
+        connect_request.push(3);
+        connect_request.push(target.host.len as! u8);
+        connect_request.append(target.host);
+    }
+    connect_request.push(((target.port >> 8) & 0xff) as! u8);
+    connect_request.push((target.port & 0xff) as! u8);
+    let connect_send_error = http::send_all(session.s, connect_request, session.ms);
+    if connect_send_error.code != 0 {
+        http::hangup(session);
+        return connect_send_error;
+    }
+
+    var reply: u8[4] = [0; 4];
+    if !w2_http_client_socks5_receive_exact(session, reply, 4) ||
+        reply[0] != 5 || reply[1] != 0 || reply[2] != 0 {
+        http::hangup(session);
+        return w2_http_client_policy_error("SOCKS5 CONNECT response");
+    }
+    var trailing_bytes = 0;
+    if reply[3] == 1 {
+        trailing_bytes = 6;
+    } else if reply[3] == 4 {
+        trailing_bytes = 18;
+    } else if reply[3] == 3 {
+        var domain_length: u8[1] = [0];
+        if !w2_http_client_socks5_receive_exact(session, domain_length, 1) {
+            http::hangup(session);
+            return w2_http_client_policy_error("SOCKS5 CONNECT response");
+        }
+        trailing_bytes = (domain_length[0] as i64) + 2;
+    } else {
+        http::hangup(session);
+        return w2_http_client_policy_error("SOCKS5 CONNECT response");
+    }
+    var trailing: u8[257] = [0; 257];
+    if !w2_http_client_socks5_receive_exact(session, trailing[..trailing_bytes], trailing_bytes) {
+        http::hangup(session);
+        return w2_http_client_policy_error("SOCKS5 CONNECT response");
+    }
+
+    if target.secure {
+        if !tls::ok(session.ctx) {
+            http::hangup(session);
+            return w2_http_client_policy_error("tls");
+        }
+        session.c = tls::connect(session.ctx, target.host);
+        if !tls::ok(session.c) {
+            http::hangup(session);
+            return w2_http_client_policy_error("tls");
+        }
+        let handshake_error = http::handshake(session);
+        if handshake_error.code != 0 {
+            http::hangup(session);
+            return handshake_error;
+        }
+    }
+    // Mark this session as proxy-bound so a later direct http::open cannot
+    // mistake the tunneled socket for a direct target connection.
+    session.peer = "socks5";
+    return w2_http_client_no_error();
+}
+
+fn w2_http_client_socks5_receive_exact(session: http::Session&, out: u8[:], size: i64) -> bool {
+    var offset = 0;
+    while offset < size {
+        let count = http::recv(session.s, out[offset..size], session.ms);
+        if count <= 0 { return false; }
+        offset += count;
+    }
+    return true;
 }
 
 fn w2_http_client_open_proxy_tunnel<InfoCallback: fn(ClientCallbackEvent, const u8[:][>..]&) -> RedirectDecision>(

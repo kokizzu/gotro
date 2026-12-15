@@ -96,6 +96,40 @@ fn append_net_http_cookie_pairs(out: u8[>..]&, count: i64, first_name: const u8[
 }
 
 fn main() {
+    var invalid_socks_session = http::session(100);
+    let invalid_socks_response, invalid_socks_error = W2HttpClient::DoWithSOCKS5Proxy(
+        invalid_socks_session, "GET", "http://127.0.0.1/", "http://127.0.0.1:1", [], "", "",
+    );
+    assert(invalid_socks_response.status == 0 && invalid_socks_error.call == "SOCKS5 proxy URL");
+    let socks_auth_response, socks_auth_error = W2HttpClient::DoWithSOCKS5Proxy(
+        invalid_socks_session, "GET", "http://127.0.0.1/", "socks5://user:pass@127.0.0.1:1080", [], "", "",
+    );
+    assert(socks_auth_response.status == 0 && socks_auth_error.call == "SOCKS5 proxy URL");
+    let socks_path_response, socks_path_error = W2HttpClient::DoWithSOCKS5Proxy(
+        invalid_socks_session, "GET", "http://127.0.0.1/", "socks5://127.0.0.1:1080/path", [], "", "",
+    );
+    assert(socks_path_response.status == 0 && socks_path_error.call == "SOCKS5 proxy URL");
+    http::free(invalid_socks_session);
+
+    let socks5_fixture = L::ReadFile("W2/testdata/net_http_client_socks5.tsv");
+    assert(socks5_fixture.len > 0);
+    let socks5_lines = S::Split(socks5_fixture, "\n");
+    var socks5_cases = 0;
+    for line_index in socks5_lines.len {
+        let line = socks5_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 9);
+        assert((fields[1] == "http" || fields[1] == "https") && fields[3] == "HEAD");
+        assert((fields[2] == "127.0.0.1" || fields[2] == "localhost"));
+        assert(fields[4] == str("/socks5/", fields[0]));
+        assert(fields[5] == "200" && fields[6] == "X-Sentinel");
+        assert(starts_with(fields[7], "socks5-"));
+        assert((fields[8] == "socks5" || fields[8] == "socks5h"));
+        socks5_cases++;
+    }
+    assert(socks5_cases == 3);
+
     let fixture = L::ReadFile("W2/testdata/request_metadata_parity.txt");
     assert(fixture.len > 0);
     let lines = S::Split(fixture, "\n");

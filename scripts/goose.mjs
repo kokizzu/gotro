@@ -4173,6 +4173,193 @@ async function runW2HttpClientIntegration() {
   console.log('Gotro Goose HTTP client redirect/TLS/timeout integration test: ok');
 }
 
+async function runW2Socks5Integration() {
+  const rows = readFileSync(path.join(root, 'W2/testdata/net_http_client_socks5.tsv'), 'utf8')
+    .split('\n')
+    .filter((line) => line.length > 0 && !line.startsWith('#'))
+    .map((line) => line.split('|'));
+  const certificate = testCertificate('w2-socks5');
+  const serverErrors = [];
+  const tunnelRequests = [];
+  const targetRequests = [];
+  const sockets = new Set();
+  let child = null;
+  let childOutput = '';
+  const respond = (scheme) => (request, response) => {
+    const fields = rows.find((candidate) => candidate[1] === scheme && candidate[4] === request.url);
+    if (!fields || request.method !== fields[3]) {
+      serverErrors.push(`target request = ${request.method} ${request.url}, want a ${scheme} fixture method/path`);
+      response.writeHead(500, { Connection: 'close' });
+      response.end('unexpected SOCKS5 target request');
+      return;
+    }
+    targetRequests.push({ name: fields[0], scheme: fields[1], method: request.method, path: request.url });
+    response.setHeader(fields[6], fields[7]);
+    response.writeHead(Number(fields[5]));
+    response.end('HEAD body is suppressed');
+  };
+  const targetHttp = httpServer.createServer(respond('http'));
+  const targetHttps = httpsServer.createServer({
+    key: readFileSync(certificate.keyPath),
+    cert: readFileSync(certificate.certificatePath),
+    minVersion: 'TLSv1.3',
+    maxVersion: 'TLSv1.3',
+  }, respond('https'));
+  const socks5Server = net.createServer((client) => {
+    sockets.add(client);
+    client.once('close', () => sockets.delete(client));
+    client.on('error', () => {});
+    let pending = Buffer.alloc(0);
+    let stage = 0;
+    const onData = (chunk) => {
+      pending = Buffer.concat([pending, chunk]);
+      while (stage < 2) {
+        if (stage === 0) {
+          if (pending.length < 2) return;
+          const methodCount = pending[1];
+          if (pending.length < 2 + methodCount) return;
+          const methods = pending.subarray(2, 2 + methodCount);
+          if (pending[0] !== 5 || !methods.includes(0)) {
+            client.write(Buffer.from([5, 0xff]));
+            client.destroy();
+            return;
+          }
+          pending = pending.subarray(2 + methodCount);
+          client.write(Buffer.from([5, 0]));
+          stage = 1;
+          continue;
+        }
+        if (pending.length < 4) return;
+        const addressType = pending[3];
+        let addressLength;
+        if (addressType === 1) addressLength = 4;
+        else if (addressType === 4) addressLength = 16;
+        else if (addressType === 3) {
+          if (pending.length < 5) return;
+          addressLength = 1 + pending[4];
+        } else {
+          serverErrors.push(`SOCKS5 address type = ${addressType}, want IPv4, IPv6, or domain`);
+          client.destroy();
+          return;
+        }
+        const requestLength = 4 + addressLength + 2;
+        if (pending.length < requestLength) return;
+        if (pending[0] !== 5 || pending[1] !== 1 || pending[2] !== 0) {
+          serverErrors.push(`invalid SOCKS5 CONNECT header ${pending.subarray(0, 4).toString('hex')}`);
+          client.destroy();
+          return;
+        }
+        let host;
+        let portAt;
+        if (addressType === 1) {
+          host = [...pending.subarray(4, 8)].join('.');
+          portAt = 8;
+        } else if (addressType === 4) {
+          const address = pending.subarray(4, 20);
+          host = Array.from({ length: 8 }, (_, index) => address.readUInt16BE(index * 2).toString(16)).join(':');
+          portAt = 20;
+        } else {
+          const length = pending[4];
+          host = pending.subarray(5, 5 + length).toString('utf8');
+          portAt = 5 + length;
+        }
+        const port = pending.readUInt16BE(portAt);
+        const extra = pending.subarray(requestLength);
+        const targetScheme = port === targetHttp.address()?.port ? 'http'
+          : port === targetHttps.address()?.port ? 'https' : '';
+        const targetFields = rows.find((fields) => fields[1] === targetScheme);
+        if (!targetFields || (host !== '127.0.0.1' && host !== 'localhost')) {
+          serverErrors.push(`SOCKS5 target = ${host}:${port}, want one of the local test targets`);
+          client.write(Buffer.from([5, 5, 0, 1, 0, 0, 0, 0, 0, 0]));
+          client.destroy();
+          return;
+        }
+        tunnelRequests.push({ scheme: targetFields[1], host, port, addressType });
+        stage = 2;
+        client.pause();
+        client.removeListener('data', onData);
+        const target = net.connect({ host: '127.0.0.1', port });
+        sockets.add(target);
+        target.once('close', () => sockets.delete(target));
+        target.on('error', (error) => {
+          serverErrors.push(`SOCKS5 target connect: ${error.message}`);
+          client.destroy();
+        });
+        target.once('connect', () => {
+          client.write(Buffer.from([5, 0, 0, 1, 0, 0, 0, 0, 0, 0]));
+          if (extra.length > 0) target.write(extra);
+          client.pipe(target);
+          target.pipe(client);
+          client.resume();
+        });
+      }
+    };
+    client.on('data', onData);
+  });
+
+  try {
+    await Promise.all([
+      new Promise((resolve, reject) => {
+        targetHttp.once('error', reject);
+        targetHttp.listen(0, '127.0.0.1', resolve);
+      }),
+      new Promise((resolve, reject) => {
+        targetHttps.once('error', reject);
+        targetHttps.listen(0, '127.0.0.1', resolve);
+      }),
+    ]);
+    await new Promise((resolve, reject) => {
+      socks5Server.once('error', reject);
+      socks5Server.listen(0, '127.0.0.1', resolve);
+    });
+
+    child = spawn(goose, ['run', 'W2/http/client/Socks5_integration.goose'], {
+      cwd: root,
+      env: {
+        ...process.env,
+        GOTRO_W2_SOCKS5_PORT: String(socks5Server.address().port),
+        GOTRO_W2_SOCKS5_HTTP_PORT: String(targetHttp.address().port),
+        GOTRO_W2_SOCKS5_TLS_PORT: String(targetHttps.address().port),
+        GOTRO_W2_SOCKS5_CA_PATH: certificate.certificatePath,
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    child.stdout.setEncoding('utf8');
+    child.stderr.setEncoding('utf8');
+    child.stdout.on('data', (chunk) => { childOutput = (childOutput + chunk).slice(-4096); });
+    child.stderr.on('data', (chunk) => { childOutput = (childOutput + chunk).slice(-4096); });
+    const result = await new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => child.kill('SIGKILL'), 12000);
+      child.once('error', reject);
+      child.once('close', (code, signal) => {
+        clearTimeout(timeout);
+        resolve({ code, signal });
+      });
+    });
+    if (result.code !== 0 || result.signal !== null) {
+      throw new Error(`Goose SOCKS5 client integration exited ${JSON.stringify(result)}: ${childOutput}`);
+    }
+    if (rows.length !== 3 || targetRequests.length !== rows.length || tunnelRequests.length !== rows.length || serverErrors.length > 0) {
+      throw new Error(`SOCKS5 integration rows/tunnels/target requests = ${rows.length}/${JSON.stringify(tunnelRequests)}/${JSON.stringify(targetRequests)}; errors=${serverErrors.join('; ')}`);
+    }
+    for (const fields of rows) {
+      const wantAddressType = fields[2] === 'localhost' ? 3 : 1;
+      if (tunnelRequests.filter((request) => request.scheme === fields[1] && request.host === fields[2] && request.addressType === wantAddressType).length !== 1 ||
+          targetRequests.filter((request) => request.name === fields[0] && request.method === fields[3] && request.path === fields[4]).length !== 1) {
+        throw new Error(`SOCKS5 ${fields[0]} did not traverse exactly one verified tunnel`);
+      }
+    }
+    console.log('Goose SOCKS5 HTTP/HTTPS target and tunnel checks: ok');
+  } finally {
+    if (child !== null && child.exitCode === null && child.signalCode === null) child.kill('SIGTERM');
+    for (const socket of sockets) socket.destroy();
+    if (socks5Server.listening) await new Promise((resolve) => socks5Server.close(resolve));
+    if (targetHttp.listening) await new Promise((resolve) => targetHttp.close(resolve));
+    if (targetHttps.listening) await new Promise((resolve) => targetHttps.close(resolve));
+    rmSync(certificate.directory, { recursive: true, force: true });
+  }
+}
+
 async function runPostgresIntegration() {
   const sockets = new Set();
   const counts = { startup: 0, sslRequest: 0, sslRefusal: 0, parse: 0, bind: 0, describe: 0, execute: 0, sync: 0 };
@@ -5938,6 +6125,8 @@ if (operation === 'version') {
   await runW2HttpServerIntegration();
 } else if (operation === 'test-w2-http-client') {
   await runW2HttpClientIntegration();
+} else if (operation === 'test-w2-http-client-socks5') {
+  await runW2Socks5Integration();
 } else if (operation === 'test-crypto-interoperability') {
   runGooseCryptoInteroperability();
 } else if (operation === 'test-integration') {
@@ -5977,5 +6166,5 @@ if (operation === 'version') {
 } else if (operation === 'test-redis-cluster') {
   await runRedisClusterIntegration();
 } else {
-  throw new Error('Usage: make goose-version | goose-fetch | goose-check | goose-test | goose-test-integration | goose-test-w2-http | goose-test-w2-http-client | goose-test-clickhouse-http-pool | goose-test-postgres-integration | goose-test-postgres-pool | goose-test-redis | goose-test-redis-cluster | test-crypto-interoperability | goose-format | goose-format-file | goose-format-check | benchmark-z-template | benchmark-goose-any');
+  throw new Error('Usage: make goose-version | goose-fetch | goose-check | goose-test | goose-test-integration | goose-test-w2-http | goose-test-w2-http-client | goose-test-w2-http-client-socks5 | goose-test-clickhouse-http-pool | goose-test-postgres-integration | goose-test-postgres-pool | goose-test-redis | goose-test-redis-cluster | test-crypto-interoperability | goose-format | goose-format-file | goose-format-check | benchmark-z-template | benchmark-goose-any');
 }

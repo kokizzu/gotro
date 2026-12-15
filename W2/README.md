@@ -440,11 +440,18 @@ closes the proxy socket, matching the cleanup behavior in
 `TestTransportProxyHTTPSConnectLeak`; the external Go parity test uses a
 short dialer read deadline because that Go test shortens an internal timer
 through a private hook, while Goose uses its session read timeout.
+`DoWithSOCKS5Proxy` supports `socks5://` and `socks5h://` URLs with the no-auth
+method for HTTP/1 requests. It sends IP literals as SOCKS address bytes and
+hostnames as domain names for proxy-side resolution; HTTPS uses the session's
+TLS trust and hostname checks. Each request opens a fresh tunnel. Username and
+password authentication and HTTP/2 are not implemented.
 Shared Go/Goose cases cover HTTP and HTTPS proxies for HTTP targets, a
 `TestTransportProxy`-style CONNECT for GET and HEAD, target trust and hostname
 failures, static and callback-selected CONNECT-only headers, proxy URL
-credentials, and a proxy's 407 rejection. HTTPS-proxy CONNECT (nested TLS),
-proxy environment selection, and SOCKS remain unsupported. Six shared cases
+credentials, and a proxy's 407 rejection. Three SOCKS5 cases cover HTTP over
+IPv4, HTTP with a DNS hostname, and HTTPS over IPv4, matching the HTTP/1 part of
+Go's `TestSOCKS5Proxy`. HTTPS-proxy CONNECT (nested TLS) and proxy environment
+selection remain unsupported. Six shared cases
 adapt Go's `TestRequestInvalidMethod`: GET and M-SEARCH are sent, while methods
 with spaces, slash, CRLF injection, or non-ASCII bytes are rejected before the
 peer receives a request. A shared 45-row fixture compares redirect
@@ -541,7 +548,7 @@ replayed for 307/308; it cannot represent Go's non-replayable reader without
 `GetBody`. The caller owns the `Session`, including its per-connect/send/read
 wait limit; it is not equivalent to Go's end-to-end `Client.Timeout`, despite
 the shared timeout-phase checks. CookieJar storage/policy, request-context
-cancellation, automatic proxy selection, HTTPS CONNECT, SOCKS, body
+cancellation, automatic proxy selection, HTTPS CONNECT, body
 streaming/close behavior, transport retries and multi-connection pooling remain
 outside this client surface.
 `W2HttpClient` automatically requests gzip when the caller has no nonempty

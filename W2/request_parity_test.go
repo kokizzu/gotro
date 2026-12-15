@@ -3566,6 +3566,62 @@ func TestW2SharedNetHTTPClientHTTPProxyParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPClientSOCKS5ProxyParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_client_socks5.tsv", 9, "|")
+	proxyURL, stopProxy := startW2SOCKS5Proxy(t)
+	defer stopProxy()
+
+	for _, fields := range rows {
+		fields := fields
+		t.Run(fields[0], func(t *testing.T) {
+			handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != fields[3] || r.URL.Path != fields[4] {
+					t.Errorf("target request = %s %s, want %s %s", r.Method, r.URL.Path, fields[3], fields[4])
+				}
+				w.Header().Set(fields[6], fields[7])
+				w.WriteHeader(mustAtoi(t, fields[5]))
+			})
+			var target *httptest.Server
+			if fields[1] == "https" {
+				target = httptest.NewTLSServer(handler)
+			} else {
+				target = httptest.NewServer(handler)
+			}
+			defer target.Close()
+
+			caseProxyURL := strings.Replace(proxyURL, "socks5://", fields[8]+"://", 1)
+			parsedProxy, err := url.Parse(caseProxyURL)
+			if err != nil {
+				t.Fatalf("parse SOCKS5 proxy URL: %v", err)
+			}
+			transport := &http.Transport{Proxy: http.ProxyURL(parsedProxy)}
+			if fields[1] == "https" {
+				trusted, ok := target.Client().Transport.(*http.Transport)
+				if !ok {
+					t.Fatalf("TLS target transport has type %T, want *http.Transport", target.Client().Transport)
+				}
+				transport = trusted.Clone()
+				transport.Proxy = http.ProxyURL(parsedProxy)
+			}
+			defer transport.CloseIdleConnections()
+			client := &http.Client{Transport: transport, Timeout: 3 * time.Second}
+			targetURL := strings.Replace(target.URL, "127.0.0.1", fields[2], 1) + fields[4]
+			request, err := http.NewRequest(fields[3], targetURL, nil)
+			if err != nil {
+				t.Fatalf("make SOCKS5 request: %v", err)
+			}
+			response, err := client.Do(request)
+			if err != nil {
+				t.Fatalf("Go net/http SOCKS5 request: %v", err)
+			}
+			defer response.Body.Close()
+			if response.StatusCode != mustAtoi(t, fields[5]) || response.Header.Get(fields[6]) != fields[7] {
+				t.Errorf("SOCKS5 response = %d %q, want %s %q", response.StatusCode, response.Header.Get(fields[6]), fields[5], fields[7])
+			}
+		})
+	}
+}
+
 func TestW2SharedNetHTTPClientHTTPProxyURLCredentialsParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_client_proxy_url_credentials.tsv", 8, "|")
 	if len(rows) != 2 {
@@ -5418,6 +5474,127 @@ func mustAtoi(t *testing.T, value string) int {
 		t.Fatalf("invalid fixture integer %q: %v", value, err)
 	}
 	return parsed
+}
+
+func startW2SOCKS5Proxy(t *testing.T) (string, func()) {
+	t.Helper()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen for SOCKS5 proxy: %v", err)
+	}
+	acceptDone := make(chan struct{})
+	go func() {
+		defer close(acceptDone)
+		for {
+			connection, acceptErr := listener.Accept()
+			if acceptErr != nil {
+				return
+			}
+			go serveW2SOCKS5Connection(t, connection)
+		}
+	}()
+	stop := func() {
+		_ = listener.Close()
+		<-acceptDone
+	}
+	return "socks5://" + listener.Addr().String(), stop
+}
+
+func serveW2SOCKS5Connection(t *testing.T, client net.Conn) {
+	defer client.Close()
+	_ = client.SetDeadline(time.Now().Add(5 * time.Second))
+	var greeting [2]byte
+	if _, err := io.ReadFull(client, greeting[:]); err != nil {
+		t.Errorf("read SOCKS5 greeting: %v", err)
+		return
+	}
+	if greeting[0] != 5 || greeting[1] == 0 {
+		t.Errorf("SOCKS5 greeting = %v, want version 5 and at least one method", greeting)
+		return
+	}
+	methods := make([]byte, int(greeting[1]))
+	if _, err := io.ReadFull(client, methods); err != nil {
+		t.Errorf("read SOCKS5 methods: %v", err)
+		return
+	}
+	noAuth := slices.Contains(methods, byte(0))
+	method := byte(0)
+	if !noAuth {
+		method = 0xff
+	}
+	if _, err := client.Write([]byte{5, method}); err != nil || !noAuth {
+		if err != nil {
+			t.Errorf("write SOCKS5 method selection: %v", err)
+		}
+		return
+	}
+
+	var request [4]byte
+	if _, err := io.ReadFull(client, request[:]); err != nil {
+		t.Errorf("read SOCKS5 CONNECT header: %v", err)
+		return
+	}
+	if request[0] != 5 || request[1] != 1 || request[2] != 0 {
+		t.Errorf("SOCKS5 CONNECT header = %v, want version 5, CONNECT, reserved 0", request)
+		return
+	}
+	var host string
+	switch request[3] {
+	case 1:
+		var address [4]byte
+		if _, err := io.ReadFull(client, address[:]); err != nil {
+			t.Errorf("read SOCKS5 IPv4 address: %v", err)
+			return
+		}
+		host = net.IP(address[:]).String()
+	case 4:
+		var address [16]byte
+		if _, err := io.ReadFull(client, address[:]); err != nil {
+			t.Errorf("read SOCKS5 IPv6 address: %v", err)
+			return
+		}
+		host = net.IP(address[:]).String()
+	case 3:
+		var size [1]byte
+		if _, err := io.ReadFull(client, size[:]); err != nil {
+			t.Errorf("read SOCKS5 domain length: %v", err)
+			return
+		}
+		address := make([]byte, int(size[0]))
+		if _, err := io.ReadFull(client, address); err != nil {
+			t.Errorf("read SOCKS5 domain: %v", err)
+			return
+		}
+		host = string(address)
+	default:
+		t.Errorf("SOCKS5 address type = %d, want IPv4, IPv6, or domain", request[3])
+		return
+	}
+	var portBytes [2]byte
+	if _, err := io.ReadFull(client, portBytes[:]); err != nil {
+		t.Errorf("read SOCKS5 port: %v", err)
+		return
+	}
+	port := int(portBytes[0])<<8 | int(portBytes[1])
+	connectHost := host
+	if host == "localhost" {
+		connectHost = "127.0.0.1"
+	}
+	target, err := net.DialTimeout("tcp", net.JoinHostPort(connectHost, strconv.Itoa(port)), 2*time.Second)
+	if err != nil {
+		_, _ = client.Write([]byte{5, 5, 0, 1, 0, 0, 0, 0, 0, 0})
+		t.Errorf("connect SOCKS5 target %s:%d: %v", host, port, err)
+		return
+	}
+	defer target.Close()
+	if _, err = client.Write([]byte{5, 0, 0, 1, 0, 0, 0, 0, 0, 0}); err != nil {
+		t.Errorf("write SOCKS5 CONNECT success: %v", err)
+		return
+	}
+	_ = client.SetDeadline(time.Time{})
+	_ = target.SetDeadline(time.Now().Add(5 * time.Second))
+	go func() { _, _ = io.Copy(target, client) }()
+	_, _ = io.Copy(client, target)
 }
 
 func optionalField(value string) string {
