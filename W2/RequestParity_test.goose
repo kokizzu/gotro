@@ -524,6 +524,43 @@ fn main() {
     assert(empty_type_header_end >= 0);
     assert(empty_type_buf[empty_type_header_end + 4..] == explicit_empty_type_body);
 
+    let encoding_fixture = L::ReadFile("W2/testdata/net_http_content_encoding_sniff.tsv");
+    assert(encoding_fixture.len > 0);
+    let encoding_lines = S::Split(encoding_fixture, "\n");
+    var encoding_cases = 0;
+    for line_index in encoding_lines.len {
+        let line = encoding_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 4);
+        let data = net_http_decode_sniff_bytes(fields[2]);
+        let content_encoding: const u8[:] = if fields[1] == "@none@" || fields[1] == "@empty@" { "" } else { fields[1] };
+        var response_buf: u8[>..] = [];
+        var keep_alive = true;
+        var stream = http::Stream { .. };
+        var reply = http::Reply {
+            buf:        response_buf,
+            common:     "",
+            keep_alive: keep_alive,
+            minor:      1,
+            head:       false,
+            stream:     stream,
+            ..
+        };
+        http::start(reply, 200);
+        if fields[1] != "@none@" { W2Http::WriteResponseHeader(reply, "Content-Encoding", content_encoding); }
+        W2Http::FinishResponse(reply, data, false);
+        let header_end = find(response_buf, "\r\n\r\n");
+        assert(header_end >= 0);
+        if fields[1] == "@none@" { assert(find(response_buf[..header_end], "\r\nContent-Encoding:") < 0); }
+        else { assert(find(response_buf[..header_end], str("\r\nContent-Encoding: ", content_encoding, "\r\n")) >= 0); }
+        if fields[3] == "@none@" { assert(find(response_buf[..header_end], "\r\nContent-Type:") < 0); }
+        else { assert(find(response_buf[..header_end], str("\r\nContent-Type: ", fields[3], "\r\n")) >= 0); }
+        assert(response_buf[header_end + 4..] == data);
+        encoding_cases++;
+    }
+    assert(encoding_cases == 5);
+
     let status_fixture = L::ReadFile("W2/testdata/net_http_response_status_parity.tsv");
     assert(status_fixture.len > 0);
     let status_lines = S::Split(status_fixture, "\n");

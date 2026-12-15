@@ -557,15 +557,41 @@ fn WriteResponseHeader(out: http::Reply, name: const u8[:], value: const u8[:]) 
 }
 
 // FinishResponse applies net/http.ResponseWriter's default Content-Type sniff
-// to a nonempty body when the caller has not already written that header, then
-// delegates framing, bodyless-status handling, and HEAD suppression to
-// goose-http. Pass content_type_set=true for an explicitly present header,
-// including an empty value. Empty bodies are not sniffed.
+// to a nonempty body when the caller has not already written that header and
+// Content-Encoding is empty, then delegates framing, bodyless-status handling,
+// and HEAD suppression to goose-http. Pass content_type_set=true for an
+// explicitly present Content-Type, including an empty value. Write any
+// Content-Encoding header before calling this function. Empty bodies are not
+// sniffed.
 fn FinishResponse(out: http::Reply, body: const u8[:], content_type_set: bool) {
-    if !content_type_set && !out.stream.bodyless && body.len > 0 {
+    if !content_type_set && !w2_http_response_header_value_nonempty(out.buf, "Content-Encoding")
+        && !out.stream.bodyless && body.len > 0 {
         WriteResponseHeader(out, "Content-Type", DetectContentType(body));
     }
     http::finish(out, http::NO_TYPE, body);
+}
+
+fn w2_http_response_header_value_nonempty(response: const u8[:], header_name: const u8[:]) -> bool {
+    let terminator = find(response, "\r\n\r\n");
+    let header_end = if terminator < 0 { response.len } else { terminator };
+    let status_end = find(response[..header_end], "\r\n");
+    if status_end < 0 { return false; }
+    var line_start = status_end + 2;
+    while line_start < header_end {
+        let remaining = response[line_start..header_end];
+        let line_end = find(remaining, "\r\n");
+        let line = if line_end < 0 { remaining } else { remaining[..line_end] };
+        if line.len == 0 { return false; }
+        let colon = find(line, ":");
+        if colon > 0 && w2_http_header_name_equal(line[..colon], header_name) {
+            var value = line[colon + 1..];
+            if value.len > 0 && value[0] == ' ' { value = value[1..]; }
+            return value.len > 0;
+        }
+        if line_end < 0 { break; }
+        line_start += line_end + 2;
+    }
+    return false;
 }
 
 // WriteResponseHeaderSubset matches net/http.Header.WriteSubset. Keys are

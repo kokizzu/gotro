@@ -394,15 +394,21 @@ fallback over the first 512 bytes. Fifty shared cases adapt `sniff_test.go` and
 cover extra PDF, PostScript, BOM, web font, archive, and HTML/XML fallback
 signatures; a separate case checks the 512-byte cutoff. `W2Http::FinishResponse`
 applies that sniffing to a nonempty buffered body if the caller has not already
-written `Content-Type`, then delegates body framing and HEAD/status suppression
-to goose-http. Pass `content_type_set=true` when the header already exists,
-including an explicitly empty value. Fifty shared cases adapted from Go's
-`TestServerContentTypeSniff` compare the response header and exact body; extra
+written `Content-Type` and the response does not have a nonempty
+`Content-Encoding`, then delegates body framing and HEAD/status suppression to
+goose-http. Write `Content-Encoding` before calling the helper; an absent or
+empty value still permits sniffing, while any nonempty value suppresses it,
+matching Go's `TestContentEncodingNoSniffing`. Pass `content_type_set=true`
+when the header already exists, including an explicitly empty value. Fifty
+shared cases adapted from Go's `TestServerContentTypeSniff` compare the response
+header and exact body; extra
 cases check the 512-byte cutoff, empty bodies, 204/304 body suppression, an
 explicit type on 204, and the explicit-empty-header rule from
-`TestServerIssue5953`. Raw `http::finish` does not sniff automatically, so use
-this W2 helper when matching Go's default is desired. Streaming writes and
-flush-time behavior remain outside this buffered adapter.
+`TestServerIssue5953`. Five more shared cases check absent, empty, gzip, zlib,
+and nonstandard `Content-Encoding` values while verifying exact body bytes.
+Raw `http::finish` does not sniff automatically, so use this W2 helper when
+matching Go's default is desired. Streaming writes and flush-time behavior
+remain outside this buffered adapter.
 `W2Http::WriteErrorResponse` follows `net/http.Error`: it removes a supplied
 Content-Length, overwrites Content-Type and X-Content-Type-Options, preserves
 other headers, and appends one newline to the message. Six shared server

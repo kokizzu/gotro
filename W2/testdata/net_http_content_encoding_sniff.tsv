@@ -1,0 +1,6 @@
+# Go net/http TestContentEncodingNoSniffing adaptation: case|Content-Encoding (@none@ absent, @empty@ explicitly empty)|body Go-quoted|Content-Type (@none@ absent)
+absent-gzip-signature|@none@|"\x1F\x8B\x08\x00"|application/x-gzip
+empty-encoding-id3|@empty@|"ID3"|audio/mpeg
+gzip-encoding-html|application/gzip|"<html><body>encoded</body></html>"|@none@
+zlib-encoding-html|application/zlib|"<html><body>encoded</body></html>"|@none@
+phony-encoding-html|foo/bar|"<html><body>encoded</body></html>"|@none@

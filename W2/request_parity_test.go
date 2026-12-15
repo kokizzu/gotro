@@ -5305,8 +5305,34 @@ func TestW2SharedNetHTTPResponseWriterContentTypeParity(t *testing.T) {
 	if len(cases) != 50 {
 		t.Fatalf("response sniff fixture cases = %d, want 50", len(cases))
 	}
+	encodingRows := readDelimitedParityRows(t, "net_http_content_encoding_sniff.tsv", 4, "|")
+	if len(encodingRows) != 5 {
+		t.Fatalf("Content-Encoding sniff cases = %d, want 5", len(encodingRows))
+	}
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
+		if request.URL.Path == "/content-encoding-sniff" {
+			index, err := strconv.Atoi(request.URL.Query().Get("i"))
+			if err != nil || index < 0 || index >= len(encodingRows) {
+				http.Error(w, "bad content-encoding case", http.StatusBadRequest)
+				return
+			}
+			fields := encodingRows[index]
+			if fields[1] != "@none@" {
+				value := fields[1]
+				if value == "@empty@" {
+					value = ""
+				}
+				w.Header().Set("Content-Encoding", value)
+			}
+			body, err := strconv.Unquote(fields[2])
+			if err != nil {
+				http.Error(w, "bad content-encoding body", http.StatusBadRequest)
+				return
+			}
+			_, _ = w.Write([]byte(body))
+			return
+		}
 		if request.URL.Path == "/explicit-empty-content-type" {
 			w.Header()["Content-Type"] = []string{""}
 			_, _ = w.Write([]byte("<html><body>explicit empty</body></html>"))
@@ -5425,6 +5451,41 @@ func TestW2SharedNetHTTPResponseWriterContentTypeParity(t *testing.T) {
 	}
 	if got, want := string(body), "<html><body>explicit empty</body></html>"; got != want {
 		t.Fatalf("explicit-empty Content-Type body = %q, want %q", got, want)
+	}
+
+	for index, fields := range encodingRows {
+		body, err := strconv.Unquote(fields[2])
+		if err != nil {
+			t.Fatalf("decode Content-Encoding sniff body row %d: %v", index+1, err)
+		}
+		response, err := http.Get(fmt.Sprintf("%s/content-encoding-sniff?i=%d", server.URL, index))
+		if err != nil {
+			t.Fatalf("GET Content-Encoding sniff row %d: %v", index+1, err)
+		}
+		responseBody, readErr := io.ReadAll(response.Body)
+		closeErr := response.Body.Close()
+		if readErr != nil || closeErr != nil {
+			t.Fatalf("read Content-Encoding sniff row %d: read=%v close=%v", index+1, readErr, closeErr)
+		}
+		wantEncoding := fields[1]
+		wantEncodingPresent := wantEncoding != "@none@"
+		if wantEncoding == "@none@" || wantEncoding == "@empty@" {
+			wantEncoding = ""
+		}
+		gotEncoding, gotEncodingPresent := response.Header["Content-Encoding"]
+		if gotEncodingPresent != wantEncodingPresent || (gotEncodingPresent && !slices.Equal(gotEncoding, []string{wantEncoding})) {
+			t.Errorf("Content-Encoding row %d = %q (present=%t), want %q (present=%t)", index+1, gotEncoding, gotEncodingPresent, wantEncoding, wantEncodingPresent)
+		}
+		wantContentType := fields[3]
+		if wantContentType == "@none@" {
+			wantContentType = ""
+		}
+		if got := response.Header.Get("Content-Type"); got != wantContentType {
+			t.Errorf("Content-Type row %d = %q, want %q", index+1, got, wantContentType)
+		}
+		if !bytes.Equal(responseBody, []byte(body)) {
+			t.Errorf("body row %d = %q, want %q", index+1, responseBody, body)
+		}
 	}
 }
 

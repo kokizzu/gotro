@@ -55,8 +55,9 @@ migration CLI.
 The `W2/http` module provides Goose HTTP accessors for multi-value
 header/cookie/query fields, Basic authorization, `net/http`-style form-value
 precedence, multipart file extraction, and buffered response Content-Type
-sniffing through `W2Http::FinishResponse`. Shared Go/Goose fixtures adapt the
-applicable request, header, cookie, response, and transfer cases from Go's
+sniffing through `W2Http::FinishResponse`, including Go's rule that a nonempty
+`Content-Encoding` suppresses automatic sniffing. Shared Go/Goose fixtures
+adapt the applicable request, header, cookie, response, and transfer cases from Go's
 `net/http` tests; `W2/README.md` maintains current per-fixture counts and known
 behavior differences. They cover parsed request fields, `Header.Get`/`Values`,
 `Request.FormFile` metadata/content, response sniffing/body preservation, and
