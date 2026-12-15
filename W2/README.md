@@ -341,10 +341,10 @@ authorization cases, 4 `SetBasicAuth` cases, eight rows covering Go's four
 12 request-body framing cases, and 10 proxy-form request cases,
 10 `ParseCookie` cases, 36 `ParseSetCookie` cases, 17 `ParseHTTPVersion`
 cases, 50 `DetectContentType` cases, six `http.Error` cases, four
-`Response.Cookies` header collections, 33 response-read cases, 12
-`Response.Location` cases, 16
-`ParseTime` cases, 43 raw request-parser cases, and 10 multipart file cases
-(462 shared fixture rows total, plus 3000/3001-cookie limit boundary checks).
+`Response.Cookies` header collections, 33 response-read cases, 40
+response-read error cases, 12 `Response.Location` cases, 16 `ParseTime` cases,
+43 raw request-parser cases, and 10 multipart file cases
+(502 shared fixture rows total, plus 3000/3001-cookie limit boundary checks).
 The multipart fixtures compare Goose's
 `RequestMultipartFile` with Go's `Request.FormFile`, including repeated file
 fields, file order, empty and missing filenames, malformed multipart tails,
@@ -575,21 +575,33 @@ bodies, skipped 100/103 interim responses, HEAD, 204/304, reasonless status
 lines, multipart ranges, HTTP/1.0 transfer encoding, and malformed or truncated
 responses. Each Goose case is also checked at every shorter input prefix to
 ensure it does not report an incomplete response as complete. The adapter
-normalizes the duplicated status-line space and ignores Transfer-Encoding in
-HTTP/1.0 responses as Go does. `W2HttpClient::ResponseHeaderValue` presents the
-Go `Response.Header` view: it hides Transfer-Encoding and ignores
-Content-Length when transfer framing is present, even though the underlying
+normalizes the duplicated status-line space, accepted non-1.0/1.1 protocol
+versions, and status codes outside goose-http's range; it also ignores
+Transfer-Encoding in HTTP/1.0 responses as Go does. The temporary normalized
+status and protocol are not exposed by goose-http's `ClientResponse`, so the
+adapter restores Go-accepted status codes after parsing.
+`W2HttpClient::ResponseHeaderValue` presents Go's `Response.Header` view. It
+hides Transfer-Encoding and ignores Content-Length when transfer framing is
+present, even though the underlying
 Goose response retains that raw Content-Length line. The shared fixture records
 Go and Goose outcomes separately: malformed inputs are rejected by both, and
 successful responses match on status, body, and the Go-visible headers. Five
 close-delimited responses return `READ_AT_CLOSE` from Goose; Go's body reader
 completes at EOF, so those completion signals differ at the API level while
-both return the same body. Go's declared chunk trailer
-and parsed `ContentLength` are validated after reading; in particular, a 304
+both return the same body. Go's declared chunk trailer and parsed
+`ContentLength` are validated after reading; in particular, a 304
 retains its wire `Content-Length` header while Go reports a zero-length body.
 goose-http's `ClientResponse` has no trailer map or parsed length field, so
 those values are not available to Goose callers. The fixture does not cover
 101 protocol upgrades, which are outside this response reader's API.
+Another 40 shared cases port Go's `TestReadResponseErrors`: truncated input,
+invalid status/version syntax, duplicate and empty Content-Length values
+(including 204/304), and leading-space/tab header names. The Go tests check
+`io.ErrUnexpectedEOF` separately from malformed-response errors; Goose checks
+`INCOMPLETE` separately from `READ_MALFORMED`. This includes Go-accepted status
+codes 000, 001, and 999 and versions HTTP/1.2 and HTTP/2.0, which the adapter
+normalizes internally because goose-http only parses its supported HTTP/1.x
+form and its response type has no protocol-version field.
 Programs using the optional `W2HttpClient` module must import goose-http's
 `http.client` package and goose-tls v0.0.6 from their root Goose file.
 `W2Http::ResponseLocation` mirrors `net/http.Response.Location` for missing

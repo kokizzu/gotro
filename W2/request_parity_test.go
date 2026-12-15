@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -1538,6 +1539,53 @@ func TestW2SharedNetHTTPResponseReadParity(t *testing.T) {
 			}
 			if fields[6] == "close" && !closed {
 				t.Fatalf("fixture marks response %q as close-delimited without a closed connection", fields[0])
+			}
+		})
+	}
+}
+
+func TestW2SharedNetHTTPResponseReadErrorsParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_read_response_errors.tsv", 6, "|")
+	if len(rows) != 40 {
+		t.Fatalf("shared response-read error cases = %d, want 40", len(rows))
+	}
+	for line, fields := range rows {
+		t.Run(fields[0], func(t *testing.T) {
+			if fields[1] != "true" && fields[1] != "false" {
+				t.Fatalf("fixture line %d has invalid closed flag %q", line+1, fields[1])
+			}
+			raw := strings.NewReplacer(`\r`, "\r", `\n`, "\n", `\t`, "\t").Replace(fields[5])
+			response, err := http.ReadResponse(bufio.NewReader(strings.NewReader(raw)), nil)
+			switch fields[2] {
+			case "incomplete":
+				if !errors.Is(err, io.ErrUnexpectedEOF) {
+					t.Fatalf("Go ReadResponse error = %v, want io.ErrUnexpectedEOF", err)
+				}
+				return
+			case "malformed":
+				if err == nil || errors.Is(err, io.ErrUnexpectedEOF) {
+					t.Fatalf("Go ReadResponse error = %v, want malformed-response error", err)
+				}
+				return
+			case "response":
+				if err != nil {
+					t.Fatalf("Go ReadResponse: %v", err)
+				}
+			default:
+				t.Fatalf("fixture line %d has unknown Go outcome %q", line+1, fields[2])
+			}
+			if response == nil {
+				t.Fatal("Go ReadResponse returned no response")
+			}
+			status, err := strconv.Atoi(fields[4])
+			if err != nil {
+				t.Fatalf("fixture line %d has invalid status %q: %v", line+1, fields[4], err)
+			}
+			if response.StatusCode != status {
+				t.Fatalf("Go response status = %d, want %d", response.StatusCode, status)
+			}
+			if response.Body != nil {
+				_ = response.Body.Close()
 			}
 		})
 	}

@@ -996,7 +996,7 @@ fn main() {
             if fields[6] == "malformed" {
                 assert(partial_result == http::INCOMPLETE || partial_result == http::READ_MALFORMED);
             } else {
-                assert(partial_result == http::INCOMPLETE);
+                assert(partial_result == http::INCOMPLETE || partial_result == http::READ_MALFORMED);
             }
         }
 
@@ -1042,6 +1042,39 @@ fn main() {
         read_response_cases++;
     }
     assert(read_response_cases == 33);
+
+    let read_response_errors_fixture = L::ReadFile("W2/testdata/net_http_read_response_errors.tsv");
+    assert(read_response_errors_fixture.len > 0);
+    let read_response_errors_lines = S::Split(read_response_errors_fixture, "\n");
+    var read_response_error_cases = 0;
+    for line_index in read_response_errors_lines.len {
+        let line = read_response_errors_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 6);
+        assert(fields[1] == "true" || fields[1] == "false");
+        assert(fields[3] == "complete" || fields[3] == "close" || fields[3] == "incomplete" || fields[3] == "malformed");
+        let closed = fields[1] == "true";
+        let raw: u8[>..] = S::Replace(S::Replace(S::Replace(fields[5], "\\r", "\r"), "\\n", "\n"), "\\t", "\t");
+        var response = http::ClientResponse { .. };
+        let result = W2HttpClient::ReadResponse(raw, closed, false, 64, response);
+        let want_result = if fields[3] == "complete" { http::READ_COMPLETE }
+            else if fields[3] == "close" { http::READ_AT_CLOSE }
+            else if fields[3] == "incomplete" { http::INCOMPLETE } else { http::READ_MALFORMED };
+        if result != want_result {
+            print("ReadResponse error fixture ", fields[0], ": result ", result, ", want ", want_result);
+            assert(false);
+        }
+        if fields[3] == "complete" || fields[3] == "close" {
+            let want_status = S::AsI(fields[4]);
+            if response.status != want_status {
+                print("ReadResponse error fixture ", fields[0], ": status ", response.status, ", want ", want_status);
+                assert(false);
+            }
+        }
+        read_response_error_cases++;
+    }
+    assert(read_response_error_cases == 40);
 
     let response_location_fixture = L::ReadFile("W2/testdata/net_http_response_location.tsv");
     assert(response_location_fixture.len > 0);

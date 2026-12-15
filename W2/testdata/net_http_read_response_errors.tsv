@@ -1,0 +1,41 @@
+# name|closed|Go outcome|Goose outcome|Go status|raw response with escaped CR/LF
+empty|false|incomplete|incomplete|0|
+incomplete-status-and-headers|false|incomplete|incomplete|0|HTTP/1.1 301 Moved Permanently\r\nFoo: bar
+version-only-http11|false|malformed|malformed|0|HTTP/1.1
+version-only-http2|false|malformed|malformed|0|HTTP/2.0
+status-nonalnum|false|malformed|malformed|0|HTTP/1.1 20X Unknown\r\nFoo: bar\r\n\r\n
+status-alpha|false|malformed|malformed|0|HTTP/1.1 abcd Unknown\r\nFoo: bar\r\n\r\n
+status-unicode|false|malformed|malformed|0|HTTP/1.1 二百/两百 OK\r\nFoo: bar\r\n\r\n
+status-leading-space|false|malformed|malformed|0|HTTP/1.1  Unknown\r\nFoo: bar\r\n\r\n
+status-hex|false|malformed|malformed|0|HTTP/1.1 c8 OK\r\nFoo: bar\r\n\r\n
+status-hex-prefix|false|malformed|malformed|0|HTTP/1.1 0x12d Moved Permanently\r\nFoo: bar\r\n\r\n
+status-200|true|response|close|200|HTTP/1.1 200 OK\r\nFoo: bar\r\n\r\n
+status-000|true|response|close|0|HTTP/1.1 000 OK\r\nFoo: bar\r\n\r\n
+status-001|true|response|close|1|HTTP/1.1 001 OK\r\nFoo: bar\r\n\r\n
+status-404|true|response|close|404|HTTP/1.1 404 NOTFOUND\r\nFoo: bar\r\n\r\n
+status-2-digits|false|malformed|malformed|0|HTTP/1.1 20 OK\r\nFoo: bar\r\n\r\n
+status-00|false|malformed|malformed|0|HTTP/1.1 00 OK\r\nFoo: bar\r\n\r\n
+status-negative-10|false|malformed|malformed|0|HTTP/1.1 -10 OK\r\nFoo: bar\r\n\r\n
+status-4-digits|false|malformed|malformed|0|HTTP/1.1 1000 OK\r\nFoo: bar\r\n\r\n
+status-999|true|response|close|999|HTTP/1.1 999 Done\r\nFoo: bar\r\n\r\n
+status-negative-1|false|malformed|malformed|0|HTTP/1.1 -1 OK\r\nFoo: bar\r\n\r\n
+status-negative-200|false|malformed|malformed|0|HTTP/1.1 -200 OK\r\nFoo: bar\r\n\r\n
+version-http12|true|response|close|200|HTTP/1.2 200 OK\r\n\r\n
+version-http20|true|response|close|200|HTTP/2.0 200 OK\r\n\r\n
+version-large-minor|false|malformed|malformed|0|HTTP/1.100000000002 200 OK\r\n\r\n
+version-negative-minor|false|malformed|malformed|0|HTTP/1.-1 200 OK\r\n\r\n
+version-alpha|false|malformed|malformed|0|HTTP/A.B 200 OK\r\n\r\n
+version-no-minor|false|malformed|malformed|0|HTTP/1 200 OK\r\n\r\n
+version-lowercase|false|malformed|malformed|0|http/1.1 200 OK\r\n\r\n
+content-length-conflict|false|malformed|malformed|0|HTTP/1.1 200 OK\r\nContent-Length: 10\r\nContent-Length: 7\r\n\r\nGopher hey\r\n
+content-length-identical|false|response|complete|200|HTTP/1.1 200 OK\r\nContent-Length: 7\r\nContent-Length: 7\r\n\r\nGophers\r\n
+content-length-zero-conflict|false|malformed|malformed|0|HTTP/1.1 201 OK\r\nContent-Length: 0\r\nContent-Length: 7\r\n\r\nGophers\r\n
+content-length-trailing-space-same|false|response|complete|300|HTTP/1.1 300 OK\r\nContent-Length: 0\r\nContent-Length: 0 \r\n\r\nGophers\r\n
+content-length-both-empty|false|malformed|malformed|0|HTTP/1.1 200 OK\r\nContent-Length:\r\nContent-Length:\r\n\r\nGophers\r\n
+content-length-empty-conflict|false|malformed|malformed|0|HTTP/1.1 206 OK\r\nContent-Length:\r\nContent-Length: 0 \r\nConnection: close\r\n\r\nGophers\r\n
+content-length-204-conflict|false|malformed|malformed|0|HTTP/1.1 204 OK\r\nContent-Length: 7\r\nContent-Length: 8\r\n\r\n
+content-length-204-identical|false|response|complete|204|HTTP/1.1 204 OK\r\nContent-Length: 3\r\nContent-Length: 3\r\n\r\n
+content-length-304-conflict|false|malformed|malformed|0|HTTP/1.1 304 OK\r\nContent-Length: 880\r\nContent-Length: 1\r\n\r\n
+content-length-304-identical|false|response|complete|304|HTTP/1.1 304 OK\r\nContent-Length: 961\r\nContent-Length: 961\r\n\r\n
+header-leading-space|false|malformed|malformed|0|HTTP/1.1 200 OK\r\n Content-type: text/html\r\nFoo: bar\r\n\r\n
+header-leading-tab|false|malformed|malformed|0|HTTP/1.1 200 OK\r\n\tContent-type: text/html\r\nFoo: bar\r\n\r\n
