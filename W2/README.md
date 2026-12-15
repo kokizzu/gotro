@@ -403,7 +403,8 @@ Content-Encoding, empty text, an existing newline, HEAD, and 204 body
 suppression.
 The request fixtures target the helper APIs exposed by `W2/http`. The optional
 `W2HttpClient::Do` adapter adds a buffered HTTP client over `goose-http` and
-follows Go's default redirect policy. A shared 45-row fixture compares redirect
+follows Go's default redirect policy; `DoWithCookieJar` adds caller-supplied
+cookie-jar callbacks. A shared 45-row fixture compares redirect
 status/method/body rules against Go's `http.Client`; Goose checks the same
 policy rows and sends 37 supported method cases through a local HTTP peer.
 Eight rows for the arbitrary `MADEUPMETHOD` token remain policy-unit cases
@@ -434,12 +435,23 @@ those phases. Goose detects
 both timeouts, but its buffered `Do` returns an error with status zero; Go
 returns the body-phase response headers and the bytes read before the timeout.
 
+`W2HttpClient::DoWithCookieJar` exposes Go `Client.Jar`-style callbacks before
+each request and after responses with valid `Set-Cookie` fields. On request
+events, the callback appends cookie name/value/quoted triples with
+`CookieJarPush`; on response events, it receives the valid raw cookie lines to
+store. The caller owns storage, URL matching, expiry, and public-suffix policy;
+this is an adapter point, not a built-in persistent RFC cookie jar. The Go and
+Goose integration cases follow a two-hop redirect, update a quoted cookie,
+ignore an invalid cookie, and check request/response callback order. They also
+cover Go's `Header.Get("Cookie")` behavior when jar cookies are appended to
+repeated explicit Cookie fields.
+
 This adapter takes an already-buffered body, so any nonempty body can be
 replayed for 307/308; it cannot represent Go's non-replayable reader without
 `GetBody`. The caller owns the `Session`, including its per-connect/send/read
 wait limit; it is not equivalent to Go's end-to-end `Client.Timeout`, despite
-the shared timeout-phase checks. CookieJar callbacks,
-custom `CheckRedirect`, request-context cancellation, proxy configuration,
+the shared timeout-phase checks. CookieJar storage/policy, custom
+`CheckRedirect`, request-context cancellation, proxy configuration,
 automatic gzip, body streaming/close behavior, transport retries and
 multi-connection pooling remain outside this client surface. Go's
 `Request.Context`, `Clone`, `PathValue`, reader inference/`GetBody`, and Header

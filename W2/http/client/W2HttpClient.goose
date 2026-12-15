@@ -6,6 +6,28 @@ namespace W2HttpClient;
 
 let MaxRedirects = 10;
 
+// One callback event in DoWithCookieJar. IsResponse=false asks the callback
+// for cookies to send. IsResponse=true supplies valid Set-Cookie field values
+// from the response; the callback's cookie output is ignored in that case.
+struct CookieJarEvent {
+    URL:            const u8[:],
+    IsResponse:     bool,
+    SetCookieLines: const u8[:][>..],
+}
+
+// CookieJarPush appends one cookie to the name/value/quoted triples returned
+// from a DoWithCookieJar request event.
+fn CookieJarPush(cookies: const u8[:][>..]&, name: const u8[:], value: const u8[:], quoted: bool = false) {
+    cookies.push(name);
+    cookies.push(value);
+    cookies.push(if quoted { "true" } else { "false" });
+}
+
+fn w2_http_client_empty_cookies() -> const u8[:][>..] {
+    var cookies: const u8[:][>..] = [];
+    return cookies;
+}
+
 // ReadResponse adapts goose-http's response parser to Go's tolerant HTTP/1.x
 // response handling. It normalizes accepted protocol versions, duplicate
 // status-line spacing, and HTTP/1.0 Transfer-Encoding handling; closed,
@@ -111,10 +133,26 @@ fn RedirectReferer(
 // stripping. A 3xx response without Location is returned unchanged. A
 // redirect-policy failure returns the last response plus an http::Error whose
 // call is "redirect location", "redirect URL", or "redirect limit"; synthetic
-// policy errors use code 22. Cookie jars, custom CheckRedirect callbacks,
-// request contexts, proxy configuration, and streaming request bodies remain
-// caller-owned or unsupported by goose-http's blocking client.
+// policy errors use code 22. DoWithCookieJar exposes the Jar callbacks; cookie
+// storage and matching policy remain caller-owned. Custom CheckRedirect
+// callbacks, request contexts, proxy configuration, and streaming request
+// bodies remain unsupported by goose-http's blocking client.
 fn Do(
+    session: http::Session&,
+    method:  const u8[:],
+    url:     const u8[:],
+    headers: const W2Http::HeaderField[:],
+    media:   const u8[:],
+    body:    const u8[:],
+) -> http::ClientResponse, http::Error {
+    return DoWithCookieJar(session, method, url, headers, media, body) { event, cookies => {} };
+}
+
+// DoWithCookieJar adds Go net/http Client.Jar callback points to Do's buffered
+// client. On request events, append name/value/quoted triples to the callback's
+// cookie output for that URL. On response events, process the valid Set-Cookie
+// lines and leave the output empty. The caller owns cookie storage and policy.
+fn DoWithCookieJar<Jar: fn(CookieJarEvent, const u8[:][>..]&)>(
     session: http::Session&,
     method:  const u8[:],
     url:     const u8[:],
@@ -132,6 +170,11 @@ fn Do(
     var has_referer = false;
 
     loop {
+        let jar_request = CookieJarEvent {
+            URL: current_url, IsResponse: false, SetCookieLines: w2_http_client_empty_cookies(),
+        };
+        var jar_cookies: const u8[:][>..] = [];
+        Jar(jar_request, jar_cookies);
         let response, request_error = w2_http_client_send(
             session,
             current_method,
@@ -141,11 +184,21 @@ fn Do(
             body,
             include_body,
             strip_sensitive_headers,
+            jar_cookies,
             !first_request,
             referer,
             has_referer,
         );
         if request_error.code != 0 { return response, request_error; }
+
+        let response_cookie_lines = ResponseCookieLines(response);
+        if response_cookie_lines.len > 0 {
+            let jar_response = CookieJarEvent {
+                URL: current_url, IsResponse: true, SetCookieLines: copy(response_cookie_lines),
+            };
+            var ignored_cookies: const u8[:][>..] = [];
+            Jar(jar_response, ignored_cookies);
+        }
 
         let next_method, follow, replay_body = RedirectBehavior(current_method, response.status, include_body && body.len > 0);
         if !follow { return response, w2_http_client_no_error(); }
@@ -189,21 +242,25 @@ fn w2_http_client_send(
     body:                    const u8[:],
     include_body:            bool,
     strip_sensitive_headers: bool,
+    jar_cookies:             const u8[:][>..]&,
     replace_referer:         bool,
     referer:                 const u8[:],
     has_referer:             bool,
 ) -> http::ClientResponse, http::Error {
+    let jar_cookie_header, has_jar_cookie_header = w2_http_client_jar_cookie_header(headers, jar_cookies, strip_sensitive_headers);
     return http::request(session, method, url) { request =>
         for field in headers {
             if !field.HasValue { continue; }
             let sensitive = w2_http_client_sensitive_header(field.Name);
             let body_header = w2_http_client_body_header(field.Name);
+            if has_jar_cookie_header && w2_http_client_header_name_equal(field.Name, "Cookie") { continue; }
             if strip_sensitive_headers && sensitive { continue; }
             if !include_body && body_header { continue; }
             if replace_referer && w2_http_client_header_name_equal(field.Name, "Referer") { continue; }
             if media.len > 0 && w2_http_client_header_name_equal(field.Name, "Content-Type") { continue; }
             http::header(request, field.Name, field.Value);
         }
+        if has_jar_cookie_header { http::header(request, "Cookie", jar_cookie_header); }
         if replace_referer && has_referer { http::header(request, "Referer", referer); }
         if include_body && (body.len > 0 || media.len > 0) { http::body(request, media, body); }
     };
@@ -216,6 +273,59 @@ fn w2_http_client_header(headers: const W2Http::HeaderField[:], name: const u8[:
         }
     }
     return "", false;
+}
+
+fn w2_http_client_jar_cookie_header(
+    headers:                 const W2Http::HeaderField[:],
+    jar_cookies:             const u8[:][>..]&,
+    strip_sensitive_headers: bool,
+) -> u8[>..], bool {
+    let cookie_count = jar_cookies.len / 3;
+    if cookie_count == 0 { return [], false; }
+
+    var result: u8[>..] = [];
+    if !strip_sensitive_headers {
+        let existing, _ = w2_http_client_header(headers, "Cookie");
+        result = str(existing);
+    }
+    for cookie_index in cookie_count {
+        let offset = cookie_index * 3;
+        let next_result = W2Http::AddCookieHeaderValue(
+            result,
+            jar_cookies[offset],
+            jar_cookies[offset + 1],
+            jar_cookies[offset + 2] == "true",
+        );
+        result = copy(next_result);
+    }
+    return result, true;
+}
+
+// ResponseCookieLines adapts the response's raw field lines to the same
+// validation and 3000-cookie limit used by net/http.Response.Cookies.
+fn ResponseCookieLines(response: const http::ClientResponse&) -> const u8[:][>..] {
+    var values: const u8[:][>..] = [];
+    var position = 0;
+    var cookie_count = 0;
+    while position < response.fields.len {
+        let line_end = find(response.fields[position..], "\r\n");
+        if line_end < 0 { break; }
+        let line = response.fields[position..position + line_end];
+        let colon = find(line, ":");
+        if colon > 0 && w2_http_client_header_name_equal(line[..colon], "Set-Cookie") {
+            cookie_count++;
+            if cookie_count > 3000 { return []; }
+            var start = colon + 1;
+            while start < line.len && (line[start] == ' ' || line[start] == '\t') { start++; }
+            var end = line.len;
+            while end > start && (line[end - 1] == ' ' || line[end - 1] == '\t') { end--; }
+            let value = line[start..end];
+            let _, error_code = W2Http::ParseSetCookie(value);
+            if error_code == 0 { values.push(value); }
+        }
+        position += line_end + 2;
+    }
+    return values;
 }
 
 fn w2_http_client_sensitive_header(name: const u8[:]) -> bool {

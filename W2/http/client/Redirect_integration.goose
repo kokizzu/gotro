@@ -30,6 +30,54 @@ fn verify_timeout_case(session: http::Session&, url: const u8[:]) {
     http::free(session);
 }
 
+fn verify_cookie_jar(session: http::Session&, base_url: const u8[:]) {
+    var headers: W2Http::HeaderField[>..] = [];
+    headers.push(W2Http::HeaderField { Name: "Cookie", Value: "explicit=one", HasValue: true });
+    headers.push(W2Http::HeaderField { Name: "cookie", Value: "explicit2=two", HasValue: true });
+    var session_cookie = 0;
+    var has_branch_cookie = false;
+    var request_events = 0;
+    var response_events = 0;
+
+    let response, error = W2HttpClient::DoWithCookieJar(
+        session, "GET", str(base_url, "/cookie-jar-start"), headers, "", "",
+    ) { event, cookies =>
+        if event.IsResponse {
+            if response_events == 0 {
+                assert(event.URL == str(base_url, "/cookie-jar-start"));
+                assert(event.SetCookieLines.len == 1);
+                assert(event.SetCookieLines[0] == "session=one; Path=/");
+                session_cookie = 1;
+            } else if response_events == 1 {
+                assert(event.URL == str(base_url, "/cookie-jar-middle"));
+                assert(event.SetCookieLines.len == 2);
+                assert(event.SetCookieLines[0] == "session=two; Path=/");
+                assert(event.SetCookieLines[1] == "branch=\"two words\"; Path=/");
+                session_cookie = 2;
+                has_branch_cookie = true;
+            } else {
+                assert(false);
+            }
+            response_events++;
+        } else {
+            if request_events == 0 { assert(event.URL == str(base_url, "/cookie-jar-start")); }
+            else if request_events == 1 { assert(event.URL == str(base_url, "/cookie-jar-middle")); }
+            else if request_events == 2 { assert(event.URL == str(base_url, "/cookie-jar-final")); }
+            else { assert(false); }
+            request_events++;
+
+            if session_cookie == 1 { W2HttpClient::CookieJarPush(cookies, "session", "one"); }
+            else if session_cookie == 2 { W2HttpClient::CookieJarPush(cookies, "session", "two"); }
+            if has_branch_cookie { W2HttpClient::CookieJarPush(cookies, "branch", "two words", true); }
+        }
+    };
+
+    assert(error.code == 0 && response.status == 200 && response.body == "cookie-jar-ok");
+    assert(request_events == 3 && response_events == 2);
+    let sent_cookies, has_sent_cookies = http::header(response, "X-Seen-Cookie");
+    assert(has_sent_cookies && sent_cookies == "explicit=one; session=two; branch=\"two words\"");
+}
+
 fn main() {
     var port_text: u8[>..] = [];
     assert(env("GOTRO_W2_HTTP_CLIENT_PORT", port_text));
@@ -145,6 +193,8 @@ fn main() {
         head_cases++;
     }
     assert(head_cases == 3);
+
+    verify_cookie_jar(session, base_url);
 
     var tls_port_text: u8[>..] = [];
     assert(env("GOTRO_W2_HTTP_CLIENT_TLS_PORT", tls_port_text));

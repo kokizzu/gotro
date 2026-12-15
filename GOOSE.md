@@ -78,8 +78,10 @@ the body-read timeout. Its local HTTP integration covers 37 supported method/sta
 plus the same redirect sequences, HEAD body suppression, body-header
 stripping, Referer, credential handling, invalid/missing Location, and the
 redirect limit.
-Custom `CheckRedirect`, CookieJar callbacks, request-context cancellation,
-end-to-end `Client.Timeout` semantics, proxy settings, non-replayable streaming bodies,
+`W2HttpClient::DoWithCookieJar` mirrors Go's per-request and response-cookie
+callback order; callers supply cookie storage and URL/expiry policy. Custom
+`CheckRedirect`, request-context cancellation, end-to-end `Client.Timeout`
+semantics, proxy settings, non-replayable streaming bodies,
 transport retry/pooling, and full server-lifecycle tests remain outside this
 surface; see `W2/README.md` for the exact case breakdown and limits. Four shared
 TLS fixtures cover trusted and untrusted certificates, hostname mismatch, and

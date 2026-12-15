@@ -2942,6 +2942,28 @@ async function runW2HttpClientIntegration() {
           if (hasAnySensitiveHeader(request.headers)) throw new Error('sensitive headers were restored after returning to the original host');
           response.setHeader('X-Sensitive-Headers', 'absent');
           response.end('sensitive-strip-final');
+        } else if (parsed.pathname === '/cookie-jar-start') {
+          if (request.headers.cookie !== 'explicit=one; explicit2=two') {
+            throw new Error(`initial Cookie headers = ${request.headers.cookie}, want both explicit cookie fields`);
+          }
+          response.writeHead(302, { Location: '/cookie-jar-middle', 'Set-Cookie': 'session=one; Path=/' });
+          response.end('cookie-jar-start');
+        } else if (parsed.pathname === '/cookie-jar-middle') {
+          if (request.headers.cookie !== 'explicit=one; session=one') {
+            throw new Error(`first jar redirect Cookie = ${request.headers.cookie}, want Header.Get cookie and session=one`);
+          }
+          response.writeHead(302, {
+            Location: '/cookie-jar-final',
+            'Set-Cookie': ['session=two; Path=/', 'branch="two words"; Path=/', 'bad name=ignored; Path=/'],
+          });
+          response.end('cookie-jar-middle');
+        } else if (parsed.pathname === '/cookie-jar-final') {
+          const want = 'explicit=one; session=two; branch="two words"';
+          if (request.headers.cookie !== want) {
+            throw new Error(`second jar redirect Cookie = ${request.headers.cookie}, want ${want}`);
+          }
+          response.setHeader('X-Seen-Cookie', request.headers.cookie);
+          response.end('cookie-jar-ok');
         } else if (parsed.pathname === '/no-location') {
           response.writeHead(302, { 'Content-Type': 'text/plain' });
           response.end('no-location');

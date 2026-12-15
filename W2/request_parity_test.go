@@ -11,6 +11,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
 	"os"
@@ -1657,6 +1658,80 @@ func TestW2SharedNetHTTPClientHeadContentLengthParity(t *testing.T) {
 				t.Errorf("HEAD body = %q, err %v; want empty", body, err)
 			}
 		})
+	}
+}
+
+func TestW2SharedNetHTTPClientCookieJarParity(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		want := map[string]string{}
+		switch r.URL.Path {
+		case "/cookie-jar-start":
+			want = map[string]string{"explicit": "one", "explicit2": "two"}
+			w.Header().Add("Set-Cookie", "session=one; Path=/")
+			w.Header().Set("Location", "/cookie-jar-middle")
+			w.WriteHeader(http.StatusFound)
+			return
+		case "/cookie-jar-middle":
+			want = map[string]string{"explicit": "one", "session": "one"}
+			w.Header().Add("Set-Cookie", "session=two; Path=/")
+			w.Header().Add("Set-Cookie", `branch="two words"; Path=/`)
+			w.Header().Add("Set-Cookie", "bad name=ignored; Path=/")
+			w.Header().Set("Location", "/cookie-jar-final")
+			w.WriteHeader(http.StatusFound)
+			return
+		case "/cookie-jar-final":
+			want = map[string]string{"explicit": "one", "session": "two", "branch": "two words"}
+		default:
+			http.Error(w, "unexpected path", http.StatusNotFound)
+			return
+		}
+
+		got := make(map[string]string)
+		for _, cookie := range r.Cookies() {
+			got[cookie.Name] = cookie.Value
+		}
+		if len(got) != len(want) {
+			http.Error(w, fmt.Sprintf("cookies = %#v, want %#v", got, want), http.StatusBadRequest)
+			return
+		}
+		for name, value := range want {
+			if got[name] != value {
+				http.Error(w, fmt.Sprintf("cookie %q = %q, want %q", name, got[name], value), http.StatusBadRequest)
+				return
+			}
+		}
+		if r.URL.Path == "/cookie-jar-final" {
+			w.Header().Set("X-Seen-Cookie", r.Header.Get("Cookie"))
+			_, _ = io.WriteString(w, "cookie-jar-ok")
+		}
+	}))
+	defer server.Close()
+
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatalf("create cookie jar: %v", err)
+	}
+	client := &http.Client{Jar: jar}
+	request, err := http.NewRequest(http.MethodGet, server.URL+"/cookie-jar-start", nil)
+	if err != nil {
+		t.Fatalf("create cookie-jar request: %v", err)
+	}
+	request.Header.Add("Cookie", "explicit=one")
+	request.Header.Add("Cookie", "explicit2=two")
+	response, err := client.Do(request)
+	if err != nil {
+		t.Fatalf("follow CookieJar redirects: %v", err)
+	}
+	defer response.Body.Close()
+	body, err := io.ReadAll(response.Body)
+	if err != nil {
+		t.Fatalf("read final CookieJar response: %v", err)
+	}
+	if response.StatusCode != http.StatusOK || string(body) != "cookie-jar-ok" {
+		t.Fatalf("final CookieJar response = %d %q, want 200 cookie-jar-ok", response.StatusCode, body)
+	}
+	if got, want := response.Header.Get("X-Seen-Cookie"), `explicit=one; session=two; branch="two words"`; got != want {
+		t.Errorf("final Cookie header = %q, want %q", got, want)
 	}
 }
 
