@@ -1080,6 +1080,28 @@ fn main() {
     }
     assert(read_response_cases == 33);
 
+    let response_body_boundary_fixture = L::ReadFile("W2/testdata/net_http_response_body_boundary.tsv");
+    assert(response_body_boundary_fixture.len > 0);
+    let response_body_boundary_lines = S::Split(response_body_boundary_fixture, "\n");
+    var response_body_boundary_cases = 0;
+    for line_index in response_body_boundary_lines.len {
+        let line = response_body_boundary_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 4);
+        let first_raw = S::Replace(S::Replace(fields[2], "\\r", "\r"), "\\n", "\n");
+        let next_raw = S::Replace(S::Replace(fields[3], "\\r", "\r"), "\\n", "\n");
+        let combined_raw = str(first_raw, next_raw);
+        var response = http::ClientResponse { .. };
+        let result = W2HttpClient::ReadResponse(combined_raw, false, false, 64, response);
+        assert(result == http::READ_COMPLETE && response.status == 200 && response.body == fields[1]);
+        var next_response = http::ClientResponse { .. };
+        let next_result = W2HttpClient::ReadResponse(next_raw, false, false, 64, next_response);
+        assert(next_result == http::READ_COMPLETE && next_response.status == 201 && next_response.body == "next");
+        response_body_boundary_cases++;
+    }
+    assert(response_body_boundary_cases == 2);
+
     let read_response_errors_fixture = L::ReadFile("W2/testdata/net_http_read_response_errors.tsv");
     assert(read_response_errors_fixture.len > 0);
     let read_response_errors_lines = S::Split(read_response_errors_fixture, "\n");

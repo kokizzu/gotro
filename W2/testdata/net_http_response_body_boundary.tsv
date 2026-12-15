@@ -1,0 +1,3 @@
+# name|expected first body|first response (CRLF escaped)|following response (CRLF escaped)
+fixed-length|ABCDEFGHIJ|HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\nABCDEFGHIJ|HTTP/1.1 201 Created\r\nContent-Length: 4\r\n\r\nnext
+chunked|ABCDEFGHIJ|HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n4\r\nABCD\r\n6\r\nEFGHIJ\r\n0\r\n\r\n|HTTP/1.1 201 Created\r\nContent-Length: 4\r\n\r\nnext

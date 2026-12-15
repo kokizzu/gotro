@@ -1604,6 +1604,49 @@ func TestW2SharedNetHTTPResponseReadParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedResponseBodyBoundaryParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_response_body_boundary.tsv", 4, "|")
+	if len(rows) != 2 {
+		t.Fatalf("shared response-body boundary cases = %d, want 2", len(rows))
+	}
+	for _, fields := range rows {
+		t.Run(fields[0], func(t *testing.T) {
+			firstRaw := strings.NewReplacer(`\r`, "\r", `\n`, "\n").Replace(fields[2])
+			nextRaw := strings.NewReplacer(`\r`, "\r", `\n`, "\n").Replace(fields[3])
+			reader := bufio.NewReader(strings.NewReader(firstRaw + nextRaw))
+			request := &http.Request{Method: http.MethodGet}
+			response, err := http.ReadResponse(reader, request)
+			if err != nil {
+				t.Fatalf("first Go ReadResponse: %v", err)
+			}
+			prefix := make([]byte, 2)
+			if n, err := io.ReadFull(response.Body, prefix); err != nil || n != len(prefix) || string(prefix) != fields[1][:2] {
+				t.Fatalf("partial Go body read = %q, %d, %v", prefix[:n], n, err)
+			}
+			if err := response.Body.Close(); err != nil {
+				t.Fatalf("close partially read Go body: %v", err)
+			}
+			next, err := http.ReadResponse(reader, request)
+			if err != nil {
+				t.Fatalf("following Go ReadResponse after close: %v", err)
+			}
+			if next.StatusCode != http.StatusCreated {
+				t.Fatalf("following response status = %d, want %d", next.StatusCode, http.StatusCreated)
+			}
+			body, err := io.ReadAll(next.Body)
+			if err != nil {
+				t.Fatalf("read following Go body: %v", err)
+			}
+			if string(body) != "next" {
+				t.Fatalf("following Go body = %q, want %q", body, "next")
+			}
+			if err := next.Body.Close(); err != nil {
+				t.Fatalf("close following Go body: %v", err)
+			}
+		})
+	}
+}
+
 func TestW2SharedNetHTTPResponseReadErrorsParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_read_response_errors.tsv", 6, "|")
 	if len(rows) != 40 {
