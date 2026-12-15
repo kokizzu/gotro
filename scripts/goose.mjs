@@ -4370,9 +4370,10 @@ function runGooseCryptoInteroperability() {
   }
   const aesMatches = [...(gooseResult.stdout ?? '').matchAll(/^GOTRO_AES_CIPHERTEXT=([A-Za-z0-9]+)$/gm)];
   const aesGCMMatches = [...(gooseResult.stdout ?? '').matchAll(/^GOTRO_AES_GCM_CIPHERTEXT=(gcm1:[A-Za-z0-9]+)$/gm)];
+  const aesGCMNestedMatches = [...(gooseResult.stdout ?? '').matchAll(/^GOTRO_AES_GCM_NESTED_CIPHERTEXT=(gcm1:[A-Za-z0-9]+)$/gm)];
   const bcryptMatches = [...(gooseResult.stdout ?? '').matchAll(/^GOTRO_BCRYPT_HASH=(\$2a\$[0-9]{2}\$[./A-Za-z0-9]{53})$/gm)];
-  if (aesMatches.length !== 1 || aesGCMMatches.length !== 1 || bcryptMatches.length !== 1) {
-    console.error(`Expected one Goose AES envelope, one AES-GCM envelope, and one bcrypt hash marker from ${file}`);
+  if (aesMatches.length !== 1 || aesGCMMatches.length !== 1 || aesGCMNestedMatches.length !== 1 || bcryptMatches.length !== 1) {
+    console.error(`Expected Goose AES, scalar and nested AES-GCM envelopes, and a bcrypt hash marker from ${file}`);
     process.exitCode = 1;
     return;
   }
@@ -4398,6 +4399,18 @@ function runGooseCryptoInteroperability() {
   if (aesGCMResult.stderr) process.stderr.write(aesGCMResult.stderr);
   if (aesGCMResult.status !== 0) {
     process.exitCode = aesGCMResult.status ?? 1;
+    return;
+  }
+  const aesGCMNestedResult = spawnSync('go', ['test', './S', '-run', '^TestGooseAESGCMNestedInteroperability$', '-count=1'], {
+    cwd: root,
+    env: { ...process.env, GOTRO_GOOSE_AES_GCM_NESTED_CIPHERTEXT: aesGCMNestedMatches[0][1] },
+    encoding: 'utf8',
+  });
+  if (aesGCMNestedResult.error) throw aesGCMNestedResult.error;
+  if (aesGCMNestedResult.stdout) process.stdout.write(aesGCMNestedResult.stdout);
+  if (aesGCMNestedResult.stderr) process.stderr.write(aesGCMNestedResult.stderr);
+  if (aesGCMNestedResult.status !== 0) {
+    process.exitCode = aesGCMNestedResult.status ?? 1;
     return;
   }
   const bcryptResult = spawnSync('go', ['test', './S', '-run', '^TestGooseBcryptInteroperability$', '-count=1'], {
