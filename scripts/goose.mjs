@@ -4186,6 +4186,13 @@ async function runW2Socks5Integration() {
   let child = null;
   let childOutput = '';
   const respond = (scheme) => (request, response) => {
+    if (scheme === 'http' && request.method === 'GET' && request.url === '/socks5/proxy-env') {
+      targetRequests.push({ name: 'proxy-environment', scheme, method: request.method, path: request.url });
+      response.setHeader('X-Sentinel', 'socks5-environment-proxy-ok');
+      response.writeHead(200);
+      response.end('selected through environment proxy');
+      return;
+    }
     const fields = rows.find((candidate) => candidate[1] === scheme && candidate[4] === request.url);
     if (!fields || request.method !== fields[3]) {
       serverErrors.push(`target request = ${request.method} ${request.url}, want a ${scheme} fixture method/path`);
@@ -4268,7 +4275,7 @@ async function runW2Socks5Integration() {
         const targetScheme = port === targetHttp.address()?.port ? 'http'
           : port === targetHttps.address()?.port ? 'https' : '';
         const targetFields = rows.find((fields) => fields[1] === targetScheme);
-        if (!targetFields || (host !== '127.0.0.1' && host !== 'localhost')) {
+        if (!targetFields || (host !== '127.0.0.1' && host !== 'localhost' && host !== 'proxyenv.test')) {
           serverErrors.push(`SOCKS5 target = ${host}:${port}, want one of the local test targets`);
           client.write(Buffer.from([5, 5, 0, 1, 0, 0, 0, 0, 0, 0]));
           client.destroy();
@@ -4321,6 +4328,13 @@ async function runW2Socks5Integration() {
         GOTRO_W2_SOCKS5_HTTP_PORT: String(targetHttp.address().port),
         GOTRO_W2_SOCKS5_TLS_PORT: String(targetHttps.address().port),
         GOTRO_W2_SOCKS5_CA_PATH: certificate.certificatePath,
+        HTTP_PROXY: `socks5h://127.0.0.1:${socks5Server.address().port}`,
+        http_proxy: '',
+        HTTPS_PROXY: '',
+        https_proxy: '',
+        NO_PROXY: '',
+        no_proxy: '',
+        REQUEST_METHOD: '',
       },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
@@ -4339,7 +4353,7 @@ async function runW2Socks5Integration() {
     if (result.code !== 0 || result.signal !== null) {
       throw new Error(`Goose SOCKS5 client integration exited ${JSON.stringify(result)}: ${childOutput}`);
     }
-    if (rows.length !== 3 || targetRequests.length !== rows.length || tunnelRequests.length !== rows.length || serverErrors.length > 0) {
+    if (rows.length !== 3 || targetRequests.length !== rows.length + 1 || tunnelRequests.length !== rows.length + 1 || serverErrors.length > 0) {
       throw new Error(`SOCKS5 integration rows/tunnels/target requests = ${rows.length}/${JSON.stringify(tunnelRequests)}/${JSON.stringify(targetRequests)}; errors=${serverErrors.join('; ')}`);
     }
     for (const fields of rows) {
@@ -4349,7 +4363,11 @@ async function runW2Socks5Integration() {
         throw new Error(`SOCKS5 ${fields[0]} did not traverse exactly one verified tunnel`);
       }
     }
-    console.log('Goose SOCKS5 HTTP/HTTPS target and tunnel checks: ok');
+    if (tunnelRequests.filter((request) => request.host === 'proxyenv.test' && request.addressType === 3).length !== 1 ||
+        targetRequests.filter((request) => request.name === 'proxy-environment').length !== 1) {
+      throw new Error('DoWithProxyFromEnvironment did not select its SOCKS5h proxy exactly once');
+    }
+    console.log('Goose SOCKS5 and environment proxy integration checks: ok');
   } finally {
     if (child !== null && child.exitCode === null && child.signalCode === null) child.kill('SIGTERM');
     for (const socket of sockets) socket.destroy();

@@ -19,6 +19,7 @@ import (
 	"net/textproto"
 	"net/url"
 	"os"
+	"os/exec"
 	"reflect"
 	"slices"
 	"sort"
@@ -3620,6 +3621,84 @@ func TestW2SharedNetHTTPClientSOCKS5ProxyParity(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestW2SharedNetHTTPProxyFromEnvironmentParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_proxy_from_environment.tsv", 11, "|")
+	for _, fields := range rows {
+		fields := fields
+		t.Run(fields[0], func(t *testing.T) {
+			env := make([]string, 0, len(os.Environ())+9)
+			for _, item := range os.Environ() {
+				key, _, ok := strings.Cut(item, "=")
+				if !ok {
+					continue
+				}
+				switch strings.ToUpper(key) {
+				case "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "REQUEST_METHOD", "GOTRO_W2_PROXY_REFERENCE", "GOTRO_W2_PROXY_URL":
+					continue
+				}
+				env = append(env, item)
+			}
+			setEnv := func(key, value string) {
+				if value != "-" {
+					env = append(env, key+"="+value)
+				}
+			}
+			for _, pair := range [][2]string{
+				{"HTTP_PROXY", fields[2]}, {"http_proxy", fields[3]},
+				{"HTTPS_PROXY", fields[4]}, {"https_proxy", fields[5]},
+				{"NO_PROXY", fields[6]}, {"no_proxy", fields[7]},
+				{"REQUEST_METHOD", fields[8]},
+				{"GOTRO_W2_PROXY_REFERENCE", "1"}, {"GOTRO_W2_PROXY_URL", fields[1]},
+			} {
+				setEnv(pair[0], pair[1])
+			}
+			command := exec.Command(os.Args[0], "-test.run=^TestW2ProxyFromEnvironmentReferenceChild$")
+			command.Env = env
+			output, err := command.CombinedOutput()
+			if err != nil {
+				t.Fatalf("net/http ProxyFromEnvironment reference failed: %v\n%s", err, output)
+			}
+			const prefix = "GOTRO_PROXY_RESULT="
+			got := ""
+			for _, line := range strings.Split(string(output), "\n") {
+				if strings.HasPrefix(line, prefix) {
+					got = strings.TrimPrefix(line, prefix)
+				}
+			}
+			if got == "" {
+				t.Fatalf("net/http ProxyFromEnvironment emitted no result:\n%s", output)
+			}
+			want := fields[9]
+			if fields[10] == "error" {
+				want = "<error>"
+			}
+			if got != want {
+				t.Fatalf("net/http ProxyFromEnvironment(%q) = %q, want %q", fields[1], got, want)
+			}
+		})
+	}
+}
+
+func TestW2ProxyFromEnvironmentReferenceChild(t *testing.T) {
+	if os.Getenv("GOTRO_W2_PROXY_REFERENCE") != "1" {
+		return
+	}
+	request, err := http.NewRequest(http.MethodGet, os.Getenv("GOTRO_W2_PROXY_URL"), nil)
+	if err != nil {
+		t.Fatalf("make net/http proxy reference request: %v", err)
+	}
+	proxy, err := http.ProxyFromEnvironment(request)
+	if err != nil {
+		fmt.Println("GOTRO_PROXY_RESULT=<error>")
+		return
+	}
+	if proxy == nil {
+		fmt.Println("GOTRO_PROXY_RESULT=<nil>")
+		return
+	}
+	fmt.Printf("GOTRO_PROXY_RESULT=%s\n", proxy.String())
 }
 
 func TestW2SharedNetHTTPClientHTTPProxyURLCredentialsParity(t *testing.T) {

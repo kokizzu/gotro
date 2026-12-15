@@ -130,6 +130,32 @@ fn main() {
     }
     assert(socks5_cases == 3);
 
+    let proxy_environment_fixture = L::ReadFile("W2/testdata/net_http_proxy_from_environment.tsv");
+    assert(proxy_environment_fixture.len > 0);
+    let proxy_environment_lines = S::Split(proxy_environment_fixture, "\n");
+    var proxy_environment_cases = 0;
+    for line_index in proxy_environment_lines.len {
+        let line = proxy_environment_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 11);
+        let proxy_url, proxy_error = W2HttpClient::ProxyFromEnvironmentValues(
+            fields[1],
+            if fields[2] == "-" { "" } else { fields[2] },
+            if fields[3] == "-" { "" } else { fields[3] },
+            if fields[4] == "-" { "" } else { fields[4] },
+            if fields[5] == "-" { "" } else { fields[5] },
+            if fields[6] == "-" { "" } else { fields[6] },
+            if fields[7] == "-" { "" } else { fields[7] },
+            if fields[8] == "-" { "" } else { fields[8] },
+        );
+        let expected_proxy = if fields[9] == "<nil>" { "" } else { fields[9] };
+        assert(proxy_url == expected_proxy);
+        assert((proxy_error.code != 0) == (fields[10] == "error"));
+        proxy_environment_cases++;
+    }
+    assert(proxy_environment_cases == 26);
+
     let fixture = L::ReadFile("W2/testdata/request_metadata_parity.txt");
     assert(fixture.len > 0);
     let lines = S::Split(fixture, "\n");

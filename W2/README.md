@@ -450,8 +450,19 @@ Shared Go/Goose cases cover HTTP and HTTPS proxies for HTTP targets, a
 failures, static and callback-selected CONNECT-only headers, proxy URL
 credentials, and a proxy's 407 rejection. Three SOCKS5 cases cover HTTP over
 IPv4, HTTP with a DNS hostname, and HTTPS over IPv4, matching the HTTP/1 part of
-Go's `TestSOCKS5Proxy`. HTTPS-proxy CONNECT (nested TLS) and proxy environment
-selection remain unsupported. Six shared cases
+Go's `TestSOCKS5Proxy`. `ProxyFromEnvironment` reads `HTTP_PROXY`,
+`HTTPS_PROXY`, and `NO_PROXY`, preferring uppercase values and falling back to
+lowercase. It defaults a proxy written as `host[:port]` to `http://`, selects
+by target scheme, bypasses localhost/loopback, and supports `NO_PROXY` wildcard,
+exact and suffix domains, IPv4 literals/CIDR, bracketed IPv6 literals, and
+optional ports. It rejects an HTTP proxy from CGI environments where
+`REQUEST_METHOD` is set. `ProxyFromEnvironmentValues` accepts explicit values
+for deterministic parity tests; shared rows are checked against Go's actual
+`net/http.ProxyFromEnvironment` in isolated processes. `DoWithProxyFromEnvironment`
+applies that selection to each redirect. A live integration confirms an
+environment-selected `socks5h` proxy carries a domain target through the SOCKS
+tunnel. IPv6 CIDR exclusions and HTTPS-proxy CONNECT (TLS inside TLS) remain
+unsupported. Six shared cases
 adapt Go's `TestRequestInvalidMethod`: GET and M-SEARCH are sent, while methods
 with spaces, slash, CRLF injection, or non-ASCII bytes are rejected before the
 peer receives a request. A shared 45-row fixture compares redirect
@@ -548,7 +559,7 @@ replayed for 307/308; it cannot represent Go's non-replayable reader without
 `GetBody`. The caller owns the `Session`, including its per-connect/send/read
 wait limit; it is not equivalent to Go's end-to-end `Client.Timeout`, despite
 the shared timeout-phase checks. CookieJar storage/policy, request-context
-cancellation, automatic proxy selection, HTTPS CONNECT, body
+cancellation, HTTPS-proxy CONNECT (TLS inside TLS), body
 streaming/close behavior, transport retries and multi-connection pooling remain
 outside this client surface.
 `W2HttpClient` automatically requests gzip when the caller has no nonempty

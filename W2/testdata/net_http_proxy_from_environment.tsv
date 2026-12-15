@@ -1,0 +1,27 @@
+# name|request URL|HTTP_PROXY|http_proxy|HTTPS_PROXY|https_proxy|NO_PROXY|no_proxy|REQUEST_METHOD|expected proxy URL|expected error
+host-port|http://example.com/|127.0.0.1:8080|-|-|-|-|-|-|http://127.0.0.1:8080|-
+host-only|http://example.com/|cache.corp.example.com|-|-|-|-|-|-|http://cache.corp.example.com|-
+https-proxy-value|http://example.com/|https://cache.corp.example.com|-|-|-|-|-|-|https://cache.corp.example.com|-
+scheme-http|http://insecure.tld/|http.proxy.tld|-|secure.proxy.tld|-|-|-|-|http://http.proxy.tld|-
+scheme-https|https://secure.tld/|http.proxy.tld|-|secure.proxy.tld|-|-|-|-|http://secure.proxy.tld|-
+scheme-https-proxy|https://secure.tld/|http.proxy.tld|-|https://secure.proxy.tld|-|-|-|-|https://secure.proxy.tld|-
+socks5-proxy|http://example.com/|socks5://127.0.0.1|-|-|-|-|-|-|socks5://127.0.0.1|-
+socks5h-proxy|http://example.com/|socks5h://127.0.0.1|-|-|-|-|-|-|socks5h://127.0.0.1|-
+cgi-http-proxy|http://example.com/|http://10.1.2.3:8080|-|-|-|-|-|POST|<nil>|error
+no-proxy-defined|http://example.com/|-|-|-|-|-|-|-|<nil>|-
+no-proxy-apex|http://example.com/|proxy|-|-|-|example.com|-|-|<nil>|-
+leading-dot-does-not-match-apex|http://example.com/|proxy|-|-|-|.example.com|-|-|http://proxy|-
+partial-domain-does-not-match|http://example.com/|proxy|-|-|-|ample.com|-|-|http://proxy|-
+domain-matches-subdomain|http://foo.example.com/|proxy|-|-|-|example.com|-|-|<nil>|-
+other-domain-does-not-match|http://example.com/|proxy|-|-|-|.foo.com|-|-|http://proxy|-
+lowercase-variables|http://example.com/|-|proxy|-|-|-|example.com|-|<nil>|-
+uppercase-precedence|http://example.com/|upper.proxy|lower.proxy|-|-|-|-|-|http://upper.proxy|-
+localhost-bypass|http://localhost:8080/|proxy|-|-|-|-|-|-|<nil>|-
+loopback-bypass|http://127.0.0.1:8080/|proxy|-|-|-|-|-|-|<nil>|-
+wildcard-bypass|http://example.com/|proxy|-|-|-|*|-|-|<nil>|-
+no-proxy-port-match|http://example.com/|proxy|-|-|-|example.com:80|-|-|<nil>|-
+no-proxy-port-mismatch|http://example.com:81/|proxy|-|-|-|example.com:80|-|-|http://proxy|-
+no-proxy-ipv4-cidr|http://127.42.1.2/|proxy|-|-|-|127.0.0.0/8|-|-|<nil>|-
+ipv6-loopback-bypass|http://[::1]:8080/|proxy|-|-|-|-|-|-|<nil>|-
+cgi-error-precedes-no-proxy|http://example.com/|proxy|-|-|-|example.com|-|GET|<nil>|error
+invalid-proxy-ignored|http://example.com/|://invalid|-|-|-|-|-|-|<nil>|-

@@ -62,5 +62,17 @@ fn main() {
         cases++;
     }
     assert(cases == 3);
-    print("Gotro Goose SOCKS5 HTTP and HTTPS client integration: ok");
+
+    var environment_session = http::session(3000);
+    let environment_url = str("http://proxyenv.test:", http_port, "/socks5/proxy-env");
+    let selected_environment_proxy, selection_error = W2HttpClient::ProxyFromEnvironment(environment_url);
+    assert(selection_error.code == 0 && selected_environment_proxy == str("socks5h://127.0.0.1:", socks_port));
+    let environment_response, environment_error = W2HttpClient::DoWithProxyFromEnvironment(
+        environment_session, "GET", environment_url, [], "", "",
+    );
+    let environment_sentinel, has_environment_sentinel = http::header(environment_response, "X-Sentinel");
+    assert(environment_error.code == 0 && environment_response.status == 200);
+    assert(has_environment_sentinel && environment_sentinel == "socks5-environment-proxy-ok");
+    http::free(environment_session);
+    print("Gotro Goose SOCKS5 and environment proxy integration: ok");
 }

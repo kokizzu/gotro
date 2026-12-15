@@ -1,6 +1,7 @@
 import http from "github.com/kaitk/goose-http@v0.5.10";
 import http.client;
 import tls from "github.com/kaitk/goose-tls@v0.0.6";
+import S from "../../../S";
 import W2Http from "..";
 import W2HttpGzip from "../gzip";
 
@@ -9,6 +10,108 @@ namespace W2HttpClient;
 let MaxRedirects = 10;
 let DefaultMaxResponseHeaderBytes = 10 * 1024 * 1024;
 let DefaultExpectContinueTimeout = 1000;
+
+// ProxyFromEnvironmentValues applies the HTTP_PROXY, HTTPS_PROXY, and NO_PROXY
+// selection rules to explicit environment values. Empty uppercase values fall
+// back to the lowercase value. A nonempty request_method triggers Go's CGI
+// HTTP_PROXY protection for HTTP requests.
+fn ProxyFromEnvironmentValues(
+    request_url:       const u8[:],
+    http_proxy_upper:  const u8[:],
+    http_proxy_lower:  const u8[:],
+    https_proxy_upper: const u8[:],
+    https_proxy_lower: const u8[:],
+    no_proxy_upper:    const u8[:],
+    no_proxy_lower:    const u8[:],
+    request_method:    const u8[:],
+) -> u8[>..], http::Error {
+    var normalized_request_url: u8[>..] = [];
+    var ignored_request_auth:   u8[>..] = [];
+    if !w2_http_client_prepare_url_userinfo(request_url, normalized_request_url, ignored_request_auth) {
+        return [], w2_http_client_policy_error("proxy request URL");
+    }
+    let target, target_ok = http::parse_url(normalized_request_url);
+    if !target_ok { return [], w2_http_client_policy_error("proxy request URL"); }
+
+    let http_proxy = w2_http_client_preferred_environment_value(http_proxy_upper, http_proxy_lower);
+    let https_proxy = w2_http_client_preferred_environment_value(https_proxy_upper, https_proxy_lower);
+    let raw_proxy = if target.secure { https_proxy } else { http_proxy };
+    if raw_proxy.len == 0 { return [], w2_http_client_no_error(); }
+
+    var proxy_url: u8[>..] = [];
+    if !w2_http_client_normalize_environment_proxy(raw_proxy, proxy_url) {
+        // Like httpproxy.Config.init, an invalid proxy URL is ignored.
+        return [], w2_http_client_no_error();
+    }
+    if !target.secure && request_method.len > 0 {
+        return [], w2_http_client_policy_error("CGI HTTP_PROXY refused");
+    }
+
+    let no_proxy = w2_http_client_preferred_environment_value(no_proxy_upper, no_proxy_lower);
+    if w2_http_client_proxy_environment_bypass(target.host, target.port, no_proxy) {
+        return [], w2_http_client_no_error();
+    }
+    return proxy_url, w2_http_client_no_error();
+}
+
+// ProxyFromEnvironment reads the conventional proxy variables and returns the
+// selected URL for inspection. Use DoWithProxyFromEnvironment to send requests
+// through that proxy, with selection repeated for each redirect target.
+fn ProxyFromEnvironment(request_url: const u8[:]) -> u8[>..], http::Error {
+    var http_proxy_upper:  u8[>..] = [];
+    var http_proxy_lower:  u8[>..] = [];
+    var https_proxy_upper: u8[>..] = [];
+    var https_proxy_lower: u8[>..] = [];
+    var no_proxy_upper:    u8[>..] = [];
+    var no_proxy_lower:    u8[>..] = [];
+    var request_method:    u8[>..] = [];
+    env("HTTP_PROXY", http_proxy_upper);
+    env("http_proxy", http_proxy_lower);
+    env("HTTPS_PROXY", https_proxy_upper);
+    env("https_proxy", https_proxy_lower);
+    env("NO_PROXY", no_proxy_upper);
+    env("no_proxy", no_proxy_lower);
+    env("REQUEST_METHOD", request_method);
+    return ProxyFromEnvironmentValues(
+        request_url, http_proxy_upper, http_proxy_lower, https_proxy_upper, https_proxy_lower,
+        no_proxy_upper, no_proxy_lower, request_method,
+    );
+}
+
+// DoWithProxyFromEnvironment uses HTTP_PROXY/HTTPS_PROXY and NO_PROXY (or the
+// lowercase forms) and reselects the proxy after each redirect. It supports
+// explicit HTTP(S) and no-auth SOCKS5 proxy URLs; HTTPS-proxy CONNECT is not
+// supported by this client.
+fn DoWithProxyFromEnvironment(
+    session: http::Session&,
+    method:  const u8[:],
+    url:     const u8[:],
+    headers: const W2Http::HeaderField[:],
+    media:   const u8[:],
+    body:    const u8[:],
+) -> http::ClientResponse, http::Error {
+    var http_proxy_upper:  u8[>..] = [];
+    var http_proxy_lower:  u8[>..] = [];
+    var https_proxy_upper: u8[>..] = [];
+    var https_proxy_lower: u8[>..] = [];
+    var no_proxy_upper:    u8[>..] = [];
+    var no_proxy_lower:    u8[>..] = [];
+    var request_method:    u8[>..] = [];
+    env("HTTP_PROXY", http_proxy_upper);
+    env("http_proxy", http_proxy_lower);
+    env("HTTPS_PROXY", https_proxy_upper);
+    env("https_proxy", https_proxy_lower);
+    env("NO_PROXY", no_proxy_upper);
+    env("no_proxy", no_proxy_lower);
+    env("REQUEST_METHOD", request_method);
+    var ignored_trailers = TrailerList { .. };
+    return w2_http_client_do(
+        session, method, url, headers, media, body, false, 0, false, DefaultExpectContinueTimeout, false,
+        ignored_trailers, [], "", [], true,
+        http_proxy_upper, http_proxy_lower, https_proxy_upper, https_proxy_lower,
+        no_proxy_upper, no_proxy_lower, request_method,
+    ) { event, cookies => FollowRedirect() };
+}
 
 struct ResponseHeaderLimitState {
     SearchFrom:  i64,
@@ -646,9 +749,10 @@ fn w2_http_client_cookie_url(url: const u8[:], host: const u8[:], use_host: bool
 // storage and matching policy remain caller-owned. A Host HeaderField follows
 // Go's separate Request.Host behavior across relative and absolute redirects.
 // DoWithRedirectPolicy adds a CheckRedirect-style follow/stop/reject callback.
-// It does not expose mutable next-request headers. Request contexts and proxy
-// configuration remain unsupported by goose-http's blocking client. Expect:
-// 100-continue uses the default one-second body gate.
+// It does not expose mutable next-request headers. Request contexts are not
+// available in goose-http's blocking client; explicit and environment-selected
+// proxy entry points are provided separately. Expect: 100-continue uses the
+// default one-second body gate.
 fn Do(
     session: http::Session&,
     method:  const u8[:],
@@ -1050,6 +1154,14 @@ fn w2_http_client_do<Callback: fn(ClientCallbackEvent, const u8[:][>..]&) -> Red
     request_trailers:          const W2Http::HeaderField[:],
     proxy_url:                 const u8[:]                  = "",
     proxy_connect_headers:     const W2Http::HeaderField[:] = [],
+    use_environment_proxy:     bool                         = false,
+    http_proxy_upper:          const u8[:]                  = "",
+    http_proxy_lower:          const u8[:]                  = "",
+    https_proxy_upper:         const u8[:]                  = "",
+    https_proxy_lower:         const u8[:]                  = "",
+    no_proxy_upper:            const u8[:]                  = "",
+    no_proxy_lower:            const u8[:]                  = "",
+    request_method_env:        const u8[:]                  = "",
 ) -> http::ClientResponse, http::Error {
     var current_url:    u8[>..]     = str(url);
     var current_method: const u8[:] = if method.len == 0 { "GET" } else { method };
@@ -1090,6 +1202,15 @@ fn w2_http_client_do<Callback: fn(ClientCallbackEvent, const u8[:][>..]&) -> Red
             let callback_event = w2_http_client_cookie_callback_event(copy(jar_request));
             let ignored_decision = Callback(callback_event, jar_cookies);
         }
+        var active_proxy_url: u8[>..] = str(proxy_url);
+        if use_environment_proxy {
+            let selected_proxy_url, proxy_error = ProxyFromEnvironmentValues(
+                current_url, http_proxy_upper, http_proxy_lower, https_proxy_upper, https_proxy_lower,
+                no_proxy_upper, no_proxy_lower, request_method_env,
+            );
+            if proxy_error.code != 0 { return http::ClientResponse { .. }, proxy_error; }
+            active_proxy_url = str(selected_proxy_url);
+        }
         let response, request_error = w2_http_client_send(
             session,
             current_method,
@@ -1113,7 +1234,7 @@ fn w2_http_client_do<Callback: fn(ClientCallbackEvent, const u8[:][>..]&) -> Red
             deliver_1xx,
             trailers,
             request_trailers,
-            proxy_url,
+            active_proxy_url,
             proxy_connect_headers,
         ) { event, cookies => Callback(event, cookies) };
         if request_error.code != 0 { return response, request_error; }
@@ -1199,6 +1320,142 @@ fn w2_http_client_do<Callback: fn(ClientCallbackEvent, const u8[:][>..]&) -> Red
         first_request = false;
     }
     return http::ClientResponse { .. }, w2_http_client_policy_error("unreachable");
+}
+
+fn w2_http_client_preferred_environment_value(upper: const u8[:], lower: const u8[:]) -> const u8[:] {
+    return if upper.len > 0 { upper } else { lower };
+}
+
+fn w2_http_client_normalize_environment_proxy(raw: const u8[:], normalized: u8[>..]&) -> bool {
+    normalized = [];
+    if find(raw, "://") < 0 { normalized.append("http://"); }
+    normalized.append(raw);
+
+    var url_for_validation: u8[>..] = [];
+    if w2_http_client_is_socks5_url(normalized) {
+        if !w2_http_client_normalize_socks5_url(normalized, url_for_validation) { return false; }
+    } else {
+        url_for_validation = str(normalized);
+    }
+    let parsed, valid = http::parse_url(url_for_validation);
+    return valid && parsed.host.len > 0;
+}
+
+fn w2_http_client_proxy_environment_bypass(host: const u8[:], port: i64, no_proxy: const u8[:]) -> bool {
+    if w2_http_client_host_equal(host, "localhost") || w2_http_client_host_equal(host, "::1") ||
+        w2_http_client_ipv4_loopback(host) {
+        return true;
+    }
+
+    var canonical_host: u8[>..] = str(host);
+    if w2_http_client_host_has_non_ascii(host) {
+        let ascii_host, valid = IDNAToASCII(host);
+        if !valid { return false; }
+        canonical_host = str(ascii_host);
+    }
+    var request_port: u8[>..] = [];
+    format(request_port, port);
+
+    let entries = S::Split(no_proxy, ",");
+    for entry in entries {
+        var start = 0;
+        var end = entry.len;
+        while start < end && (entry[start] == ' ' || entry[start] == '\t') { start++; }
+        while end > start && (entry[end - 1] == ' ' || entry[end - 1] == '\t') { end--; }
+        if start == end { continue; }
+        var pattern = entry[start..end];
+        if pattern == "*" { return true; }
+
+        let slash = find(pattern, "/");
+        if slash >= 0 {
+            let address, address_valid = w2_http_client_parse_ipv4(canonical_host);
+            let network, network_valid = w2_http_client_parse_ipv4(pattern[..slash]);
+            let prefix_text = pattern[slash + 1..];
+            var prefix_valid = prefix_text.len > 0;
+            var prefix = 0;
+            for byte in prefix_text {
+                if byte < '0' || byte > '9' { prefix_valid = false; continue; }
+                prefix = prefix * 10 + (byte - '0');
+                if prefix > 32 { prefix_valid = false; break; }
+            }
+            if address_valid && network_valid && prefix_valid && prefix <= 32 {
+                if prefix == 0 { return true; }
+                if (address >> (32 - prefix)) == (network >> (32 - prefix)) { return true; }
+            }
+            continue;
+        }
+
+        var pattern_port: u8[>..] = [];
+        if starts_with(pattern, "[") {
+            let close = find(pattern, "]");
+            if close >= 0 {
+                if close + 1 < pattern.len && pattern[close + 1] == ':' {
+                    pattern_port.append(pattern[close + 2..]);
+                }
+                pattern = pattern[1..close];
+            }
+        } else {
+            let colon = find(pattern, ":");
+            if colon >= 0 && find(pattern[colon + 1..], ":") < 0 {
+                pattern_port.append(pattern[colon + 1..]);
+                pattern = pattern[..colon];
+            }
+        }
+        if pattern_port.len > 0 && pattern_port != request_port { continue; }
+
+        if starts_with(pattern, "*.") { pattern = pattern[1..]; }
+        if starts_with(pattern, ".") {
+            let raw_suffix = pattern[1..];
+            var canonical_suffix: u8[>..] = str(".", raw_suffix);
+            if w2_http_client_host_has_non_ascii(raw_suffix) {
+                let ascii_suffix, valid = IDNAToASCII(raw_suffix);
+                if !valid { continue; }
+                canonical_suffix = str(".", ascii_suffix);
+            }
+            if canonical_host.len > canonical_suffix.len &&
+                w2_http_client_host_equal(canonical_host[canonical_host.len - canonical_suffix.len..], canonical_suffix) {
+                return true;
+            }
+            continue;
+        }
+        var canonical_pattern: u8[>..] = str(pattern);
+        if w2_http_client_host_has_non_ascii(pattern) {
+            let ascii_pattern, valid = IDNAToASCII(pattern);
+            if !valid { continue; }
+            canonical_pattern = str(ascii_pattern);
+        }
+        if w2_http_client_host_equal(canonical_host, canonical_pattern) { return true; }
+        let suffix = str(".", canonical_pattern);
+        if canonical_host.len > suffix.len &&
+            w2_http_client_host_equal(canonical_host[canonical_host.len - suffix.len..], suffix) {
+            return true;
+        }
+    }
+    return false;
+}
+
+fn w2_http_client_ipv4_loopback(host: const u8[:]) -> bool {
+    let address, valid = w2_http_client_parse_ipv4(host);
+    return valid && (address >> 24) == 127;
+}
+
+fn w2_http_client_parse_ipv4(host: const u8[:]) -> i64, bool {
+    let octets = S::Split(host, ".");
+    if octets.len != 4 { return 0, false; }
+    var address: i64 = 0;
+    for index in octets.len {
+        let octet = octets[index];
+        if octet.len == 0 { return 0, false; }
+        if octet.len > 1 && octet[0] == '0' { return 0, false; }
+        var value = 0;
+        for byte in octet {
+            if byte < '0' || byte > '9' { return 0, false; }
+            value = value * 10 + (byte - '0');
+            if value > 255 { return 0, false; }
+        }
+        address = (address << 8) | value;
+    }
+    return address, true;
 }
 
 // Go rejects non-token request methods before dialing. Do defaults an empty
