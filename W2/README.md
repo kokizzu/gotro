@@ -404,10 +404,13 @@ suppression.
 The request fixtures target the helper APIs exposed by `W2/http`. The optional
 `W2HttpClient::Do` adapter adds a buffered HTTP client over `goose-http` and
 follows Go's default redirect policy; it defaults an empty method to GET and
-rejects invalid HTTP method tokens before dialing. `DoWithCookieJar` adds
-caller-supplied cookie-jar callbacks. `DoWithTrailers` returns an owned,
-grouped trailer list for the final response, including declared fields without
-values. `DoWithRequestTrailers` sends a buffered request body with chunked
+rejects invalid HTTP method tokens before dialing. Like `net/http.Client`, it
+derives Basic `Authorization` from destination URL userinfo unless a non-empty
+explicit value is supplied. Redirects derive credentials from each target URL;
+explicit authorization follows the standard sensitive-header redirect policy.
+`DoWithCookieJar` adds caller-supplied cookie-jar callbacks. `DoWithTrailers`
+returns an owned, grouped trailer list for the final response, including
+declared fields without values. `DoWithRequestTrailers` sends a buffered request body with chunked
 framing and sorted trailer declarations; repeated values and declared keys
 without values are supported. It rejects invalid trailer names and control
 bytes before opening a connection. Six shared Go/Goose cases cover those
@@ -586,9 +589,11 @@ per-host resolver callback or `DNSStart`/`DNSDone` trace events. A separate
 TLS 1.3 integration verifies Punycode SNI and certificate name against a local
 trusted certificate; Goose's HTTP/2 branch of Go's test is not covered. This
 conversion does not implement full UTS #46 mapping, Unicode normalization, or
-complete IDNA validation. URL
-userinfo-generated Basic authorization remains unsupported; callers can pass
-an explicit Authorization header. The W2-owned exchange honors caller-selected
+complete IDNA validation. `Do` derives Basic authorization from destination
+URL userinfo when no non-empty explicit Authorization is supplied. Nine
+shared cases cover escaped and empty credentials, explicit-header precedence,
+HTTP and HTTPS requests, and credential derivation across redirects. The
+W2-owned exchange honors caller-selected
 `Host` values while retaining the URL peer and TLS authority. Server tests for
 sockets, deadlines, hijacking, connection state and request-context
 cancellation, plus `ResponseWriter` flush/hijack/write-state tests, also have

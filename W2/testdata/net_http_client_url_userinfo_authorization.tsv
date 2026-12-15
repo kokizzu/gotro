@@ -1,0 +1,10 @@
+#case|scheme|encoded username|encoded password|start path|expected start Authorization|explicit Authorization|response body|redirect host|redirect username|redirect password|redirect path|expected final Authorization
+escaped-http|http|My%20User|My%20Pass|/url-auth/escaped-http|Basic TXkgVXNlcjpNeSBQYXNz|@none|url-auth-http-ok|@none|@none|@none|@none|@none
+empty-password|http|gopher||/url-auth/empty-password|Basic Z29waGVyOg==|@none|url-auth-empty-ok|@none|@none|@none|@none|@none
+explicit-header|http|My%20User|My%20Pass|/url-auth/explicit|Basic caller-specified|Basic caller-specified|url-auth-explicit-ok|@none|@none|@none|@none|@none
+empty-explicit-header|http|u|p|/url-auth/empty-explicit|Basic dTpw|@empty|url-auth-empty-explicit-ok|@none|@none|@none|@none|@none
+same-host-redirect|http|u|p|/url-auth/same-start|Basic dTpw|@none|url-auth-same-final|same|@none|@none|/url-auth/same-final|@none
+same-host-new-userinfo|http|u|p|/url-auth/same-new-start|Basic dTpw|@none|url-auth-same-new-final|same|new-user|new-pass|/url-auth/same-new-final|Basic bmV3LXVzZXI6bmV3LXBhc3M=
+cross-host-strip|http|u|p|/url-auth/cross-start|Basic dTpw|@none|url-auth-cross-final|other.test|@none|@none|/url-auth/cross-final|@none
+cross-host-new-userinfo|http|u|p|/url-auth/cross-new-start|Basic dTpw|@none|url-auth-cross-new-final|other.test|new-user|new-pass|/url-auth/cross-new-final|Basic bmV3LXVzZXI6bmV3LXBhc3M=
+escaped-https|https|My%20User|My%20Pass|/url-auth/escaped-https|Basic TXkgVXNlcjpNeSBQYXNz|@none|url-auth-https-ok|@none|@none|@none|@none|@none

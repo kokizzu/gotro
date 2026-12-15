@@ -3643,6 +3643,145 @@ func TestW2SharedNetHTTPClientHTTPProxyURLCredentialsParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPClientURLUserinfoAuthorizationParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_client_url_userinfo_authorization.tsv", 13, "|")
+	if len(rows) != 9 {
+		t.Fatalf("shared URL userinfo authorization cases = %d, want 9", len(rows))
+	}
+	var httpServer *httptest.Server
+	var httpPort string
+	var httpRequests atomic.Int64
+	httpServer = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var fields []string
+		final := false
+		for _, row := range rows {
+			if row[1] != "http" {
+				continue
+			}
+			if r.URL.Path == row[4] {
+				fields = row
+				break
+			}
+			if row[11] != "@none" && r.URL.Path == row[11] {
+				fields = row
+				final = true
+				break
+			}
+		}
+		if fields == nil {
+			http.Error(w, "unexpected URL userinfo path", http.StatusNotFound)
+			return
+		}
+		wantHost := "auth.test"
+		wantAuthorization := fields[5]
+		if final {
+			wantAuthorization = fields[12]
+			if fields[8] != "same" {
+				wantHost = fields[8]
+			}
+		} else if fields[6] != "@none" && fields[6] != "@empty" {
+			wantAuthorization = fields[6]
+		}
+		if wantAuthorization == "@none" {
+			wantAuthorization = ""
+		}
+		wantPath := fields[4]
+		if final {
+			wantPath = fields[11]
+		}
+		if r.Method != http.MethodGet || r.RequestURI != wantPath || r.Host != wantHost+":"+httpPort ||
+			r.Header.Get("Authorization") != wantAuthorization {
+			t.Errorf("%s request = %s RequestURI=%q Host=%q Authorization=%q, want GET %q Host=%s:%s Authorization=%q",
+				fields[0], r.URL.Path, r.RequestURI, r.Host, r.Header.Get("Authorization"), wantPath, wantHost,
+				httpPort, wantAuthorization)
+		}
+		httpRequests.Add(1)
+		if !final && fields[8] != "@none" {
+			redirectHost := fields[8]
+			if redirectHost == "same" {
+				redirectHost = "auth.test"
+			}
+			userinfo := ""
+			if fields[9] != "@none" {
+				userinfo = fields[9] + ":" + fields[10] + "@"
+			}
+			location := fmt.Sprintf("http://%s%s:%s%s", userinfo, redirectHost, httpPort, fields[11])
+			w.Header().Set("Location", location)
+			w.WriteHeader(http.StatusFound)
+			_, _ = io.WriteString(w, "redirecting")
+			return
+		}
+		_, _ = io.WriteString(w, fields[7])
+	}))
+	defer httpServer.Close()
+	_, httpPort, err := net.SplitHostPort(httpServer.Listener.Addr().String())
+	if err != nil {
+		t.Fatalf("split HTTP test server address: %v", err)
+	}
+	httpTransport := &http.Transport{DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, network, httpServer.Listener.Addr().String())
+	}}
+	defer httpTransport.CloseIdleConnections()
+	httpClient := &http.Client{Transport: httpTransport, Timeout: 3 * time.Second}
+	var httpsServer *httptest.Server
+	var httpsRequests atomic.Int64
+	httpsServer = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fields := rows[len(rows)-1]
+		if r.Method != http.MethodGet || r.URL.Path != fields[4] || r.RequestURI != fields[4] ||
+			r.Host != httpsServer.Listener.Addr().String() ||
+			r.Header.Get("Authorization") != fields[5] || r.Header.Get("Proxy-Authorization") != "" {
+			t.Errorf("HTTPS URL userinfo request = %s %s Host=%q Authorization=%q Proxy-Authorization=%q",
+				r.Method, r.URL.Path, r.Host, r.Header.Get("Authorization"), r.Header.Get("Proxy-Authorization"))
+		}
+		httpsRequests.Add(1)
+		_, _ = io.WriteString(w, fields[7])
+	}))
+	defer httpsServer.Close()
+	httpsHost := httpsServer.Listener.Addr().String()
+	for _, fields := range rows {
+		if fields[1] == "https" {
+			requestURL := fmt.Sprintf("https://%s:%s@%s%s", fields[2], fields[3], httpsHost, fields[4])
+			response, err := httpsServer.Client().Get(requestURL)
+			if err != nil {
+				t.Fatalf("Go net/http HTTPS URL userinfo request: %v", err)
+			}
+			body, readErr := io.ReadAll(response.Body)
+			response.Body.Close()
+			if readErr != nil || response.StatusCode != http.StatusOK || string(body) != fields[7] {
+				t.Fatalf("HTTPS URL userinfo response = %d %q error %v, want 200 %q", response.StatusCode, body, readErr, fields[7])
+			}
+			continue
+		}
+		requestURL := fmt.Sprintf("http://%s:%s@auth.test:%s%s", fields[2], fields[3], httpPort, fields[4])
+		request, err := http.NewRequest(http.MethodGet, requestURL, nil)
+		if err != nil {
+			t.Fatalf("create URL userinfo request: %v", err)
+		}
+		if fields[6] != "@none" {
+			value := fields[6]
+			if value == "@empty" {
+				value = ""
+			}
+			request.Header.Set("Authorization", value)
+		}
+		response, err := httpClient.Do(request)
+		if err != nil {
+			t.Fatalf("Go net/http URL userinfo request %s: %v", fields[0], err)
+		}
+		body, readErr := io.ReadAll(response.Body)
+		response.Body.Close()
+		if readErr != nil || response.StatusCode != http.StatusOK || string(body) != fields[7] {
+			t.Fatalf("URL userinfo response %s = %d %q error %v, want 200 %q", fields[0], response.StatusCode, body, readErr, fields[7])
+		}
+	}
+	if got := httpRequests.Load(); got != 12 {
+		t.Errorf("HTTP URL userinfo requests = %d, want 12", got)
+	}
+	if got := httpsRequests.Load(); got != 1 {
+		t.Errorf("HTTPS URL userinfo requests = %d, want 1", got)
+	}
+}
+
 func TestW2SharedNetHTTPClientHTTPProxyConnectParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_client_proxy_connect.tsv", 12, "|")
 	if len(rows) != 7 {

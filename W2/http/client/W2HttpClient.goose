@@ -637,8 +637,10 @@ fn w2_http_client_cookie_url(url: const u8[:], host: const u8[:], use_host: bool
 
 // Do sends one buffered HTTP request and follows Go's default redirect set,
 // method/body rules, ten-hop limit, Referer behavior, and sensitive-header
-// stripping. A 3xx response without Location is returned unchanged. A
-// redirect-policy failure returns the last response plus an http::Error whose
+// stripping. It derives Basic Authorization from URL userinfo when no
+// non-empty explicit Authorization value is supplied; each redirect derives
+// credentials from that destination URL. A 3xx response without Location is
+// returned unchanged. A redirect-policy failure returns the last response plus an http::Error whose
 // call is "redirect location", "redirect URL", or "redirect limit"; synthetic
 // policy errors use code 22. DoWithCookieJar exposes the Jar callbacks; cookie
 // storage and matching policy remain caller-owned. A Host HeaderField follows
@@ -747,14 +749,19 @@ fn DoWithHTTPProxyGetConnectHeaders<GetHeaders: fn(
     if proxy_url.len == 0 {
         return http::ClientResponse { .. }, w2_http_client_policy_error("HTTP proxy URL");
     }
-    let target, target_ok = http::parse_url(url);
+    var normalized_target_url: u8[>..] = [];
+    var ignored_target_auth:   u8[>..] = [];
+    if !w2_http_client_prepare_url_userinfo(url, normalized_target_url, ignored_target_auth) {
+        return http::ClientResponse { .. }, w2_http_client_policy_error("url");
+    }
+    let target, target_ok = http::parse_url(normalized_target_url);
     if !target_ok { return http::ClientResponse { .. }, w2_http_client_policy_error("url"); }
     if !target.secure {
         return DoWithHTTPProxy(session, method, url, proxy_url, headers, media, body);
     }
     var normalized_proxy_url: u8[>..] = [];
     var ignored_proxy_auth:   u8[>..] = [];
-    if !w2_http_client_prepare_proxy_url(proxy_url, normalized_proxy_url, ignored_proxy_auth) {
+    if !w2_http_client_prepare_url_userinfo(proxy_url, normalized_proxy_url, ignored_proxy_auth) {
         return http::ClientResponse { .. }, w2_http_client_policy_error("HTTP proxy URL");
     }
     let proxy, proxy_ok = http::parse_url(normalized_proxy_url);
@@ -1042,6 +1049,14 @@ fn w2_http_client_do<Callback: fn(ClientCallbackEvent, const u8[:][>..]&) -> Red
     var has_explicit_cookie_override = false;
 
     loop {
+        var normalized_current_url:  u8[>..] = [];
+        var generated_authorization: u8[>..] = [];
+        let explicit_authorization, has_explicit_authorization = w2_http_client_header(headers, "Authorization");
+        if !has_explicit_authorization || explicit_authorization.len == 0 || strip_sensitive_headers {
+            if !w2_http_client_prepare_url_userinfo(current_url, normalized_current_url, generated_authorization) {
+                return http::ClientResponse { .. }, w2_http_client_policy_error("url");
+            }
+        }
         let jar_url = w2_http_client_cookie_url(current_url, host_override, send_host_override);
         var jar_cookies: const u8[:][>..] = [];
         if cookie_jar_enabled {
@@ -1056,6 +1071,7 @@ fn w2_http_client_do<Callback: fn(ClientCallbackEvent, const u8[:][>..]&) -> Red
             current_method,
             current_url,
             headers,
+            generated_authorization,
             media,
             body,
             include_body,
@@ -1108,7 +1124,12 @@ fn w2_http_client_do<Callback: fn(ClientCallbackEvent, const u8[:][>..]&) -> Red
         let next_url, location_error = W2Http::ResponseLocation(location, current_url);
         if location_error == 1 { return response, w2_http_client_no_error(); }
         if location_error != 0 { return response, w2_http_client_policy_error("redirect location"); }
-        let _, next_url_ok = http::parse_url(next_url);
+        var normalized_next_url: u8[>..] = [];
+        var ignored_next_auth:   u8[>..] = [];
+        if !w2_http_client_prepare_url_userinfo(next_url, normalized_next_url, ignored_next_auth) {
+            return response, w2_http_client_policy_error("redirect URL");
+        }
+        let _, next_url_ok = http::parse_url(normalized_next_url);
         if !next_url_ok { return response, w2_http_client_policy_error("redirect URL"); }
         if !redirect_policy_enabled && redirects >= MaxRedirects {
             return response, w2_http_client_policy_error("redirect limit");
@@ -1180,6 +1201,7 @@ fn w2_http_client_send<InfoCallback: fn(ClientCallbackEvent, const u8[:][>..]&) 
     method:                       const u8[:],
     url:                          const u8[:],
     headers:                      const W2Http::HeaderField[:],
+    generated_authorization:      const u8[:],
     media:                        const u8[:],
     body:                         const u8[:],
     include_body:                 bool,
@@ -1207,7 +1229,7 @@ fn w2_http_client_send<InfoCallback: fn(ClientCallbackEvent, const u8[:][>..]&) 
     var request_payload: u8[>..] = [];
     var request = http::ClientRequest { lines: request_lines, payload: request_payload };
     w2_http_client_fill_request(
-        request, method, headers, media, body, include_body, strip_sensitive_headers, cookie_header,
+        request, method, headers, generated_authorization, media, body, include_body, strip_sensitive_headers, cookie_header,
         has_cookie_header, has_explicit_cookie_override, replace_referer, referer, has_referer,
     );
     var active_request_trailers: W2Http::HeaderField[>..] = [];
@@ -1225,6 +1247,7 @@ fn w2_http_client_fill_request(
     request:                      http::ClientRequest&,
     method:                       const u8[:],
     headers:                      const W2Http::HeaderField[:],
+    generated_authorization:      const u8[:],
     media:                        const u8[:],
     body:                         const u8[:],
     include_body:                 bool,
@@ -1241,6 +1264,7 @@ fn w2_http_client_fill_request(
         if w2_http_client_header_name_equal(field.Name, "User-Agent") ||
             w2_http_client_header_name_equal(field.Name, "Connection") { continue; }
         if !field.HasValue || w2_http_client_header_name_equal(field.Name, "Host") { continue; }
+        if generated_authorization.len > 0 && w2_http_client_header_name_equal(field.Name, "Authorization") { continue; }
         let sensitive = w2_http_client_sensitive_header(field.Name);
         let body_header = w2_http_client_body_header(field.Name);
         if (has_cookie_header || has_explicit_cookie_override) && w2_http_client_header_name_equal(field.Name, "Cookie") { continue; }
@@ -1253,6 +1277,7 @@ fn w2_http_client_fill_request(
     if add_gzip { http::header(request, "Accept-Encoding", "gzip"); }
     if has_cookie_header { http::header(request, "Cookie", cookie_header); }
     if replace_referer && has_referer { http::header(request, "Referer", referer); }
+    if generated_authorization.len > 0 { http::header(request, "Authorization", generated_authorization); }
     if include_body && (body.len > 0 || media.len > 0) { http::body(request, media, body); }
 }
 
@@ -1535,11 +1560,16 @@ fn w2_http_client_exchange_with_host<InfoCallback: fn(ClientCallbackEvent, const
     proxy_connect_headers:     const W2Http::HeaderField[:] = [],
 ) -> http::ClientResponse, http::Error {
     var response = http::ClientResponse { .. };
-    let parsed_url, url_ok = http::parse_url(url);
+    var normalized_target_url: u8[>..] = [];
+    var ignored_target_auth:   u8[>..] = [];
+    if !w2_http_client_prepare_url_userinfo(url, normalized_target_url, ignored_target_auth) {
+        return response, w2_http_client_policy_error("url");
+    }
+    let parsed_url, url_ok = http::parse_url(normalized_target_url);
     if !url_ok { return response, w2_http_client_policy_error("url"); }
     if !w2_http_client_host_has_non_ascii(parsed_url.host) {
         let ascii_response, ascii_error = w2_http_client_exchange_with_host_ascii(
-            session, method, url, host, use_host_override, request, headers,
+            session, method, normalized_target_url, host, use_host_override, request, headers,
             max_response_header_bytes, expect_continue_timeout, deliver_1xx, trailers, request_trailers, proxy_url,
             proxy_connect_headers,
         ) { event, cookie_lines => InfoCallback(event, cookie_lines) };
@@ -1589,7 +1619,7 @@ fn w2_http_client_exchange_with_host_ascii<InfoCallback: fn(ClientCallbackEvent,
     var proxy_connect = false;
     var proxy_connect_authority: u8[>..] = [];
     if proxy_url.len > 0 {
-        if !w2_http_client_prepare_proxy_url(proxy_url, normalized_proxy_url, proxy_authorization) {
+        if !w2_http_client_prepare_url_userinfo(proxy_url, normalized_proxy_url, proxy_authorization) {
             return response, w2_http_client_policy_error("HTTP proxy URL");
         }
         let proxy, proxy_ok = http::parse_url(normalized_proxy_url);
@@ -1920,27 +1950,28 @@ fn w2_http_client_proxy_form_request(
     return true;
 }
 
-fn w2_http_client_prepare_proxy_url(
-    proxy_url: const u8[:], normalized_url: u8[>..]&, proxy_authorization: u8[>..]&,
+// Strip URL userinfo before parsing or sending and return its Basic auth value.
+fn w2_http_client_prepare_url_userinfo(
+    raw_url: const u8[:], normalized_url: u8[>..]&, authorization: u8[>..]&,
 ) -> bool {
     normalized_url = [];
-    normalized_url.append(proxy_url);
-    proxy_authorization = [];
-    let scheme_separator = find(proxy_url, "://");
+    normalized_url.append(raw_url);
+    authorization = [];
+    let scheme_separator = find(raw_url, "://");
     if scheme_separator < 0 { return true; }
     let authority_start = scheme_separator + 3;
     var authority_end = authority_start;
-    while authority_end < proxy_url.len && proxy_url[authority_end] != '/' &&
-        proxy_url[authority_end] != '?' && proxy_url[authority_end] != '#' {
+    while authority_end < raw_url.len && raw_url[authority_end] != '/' &&
+        raw_url[authority_end] != '?' && raw_url[authority_end] != '#' {
         authority_end++;
     }
     var at = -1;
     for index in authority_end - authority_start {
-        if proxy_url[authority_start + index] == '@' { at = authority_start + index; }
+        if raw_url[authority_start + index] == '@' { at = authority_start + index; }
     }
     if at < 0 { return true; }
 
-    let user_info = proxy_url[authority_start..at];
+    let user_info = raw_url[authority_start..at];
     let password_separator = find(user_info, ":");
     let encoded_username: const u8[:] = if password_separator < 0 { user_info }
     else { user_info[..password_separator] };
@@ -1951,10 +1982,10 @@ fn w2_http_client_prepare_proxy_url(
     if !http::decode(encoded_username, username, false) || !http::decode(encoded_password, password, false) {
         return false;
     }
-    proxy_authorization = W2Http::BasicAuthHeaderValue(username, password);
+    authorization = W2Http::BasicAuthHeaderValue(username, password);
     normalized_url = [];
-    normalized_url.append(proxy_url[..authority_start]);
-    normalized_url.append(proxy_url[at + 1..]);
+    normalized_url.append(raw_url[..authority_start]);
+    normalized_url.append(raw_url[at + 1..]);
     return true;
 }
 

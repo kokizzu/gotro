@@ -2787,6 +2787,10 @@ async function runW2HttpClientIntegration() {
     .filter((line) => line.length > 0 && !line.startsWith('#'))
     .map((line) => line.split('|'));
   const proxyAuthConnectRows = proxyAuthRows.filter((fields) => fields[0] === 'https');
+  const urlAuthRows = readFileSync(path.join(root, 'W2/testdata/net_http_client_url_userinfo_authorization.tsv'), 'utf8')
+    .split('\n')
+    .filter((line) => line.length > 0 && !line.startsWith('#'))
+    .map((line) => line.split('|'));
   const idnaRequests = [];
   const hostSanitizationRequests = [];
   const gzipRequests = [];
@@ -2801,6 +2805,7 @@ async function runW2HttpClientIntegration() {
   const proxyAuthRequests = [];
   const proxyAuthConnectRequests = [];
   const proxyAuthTargetRequests = [];
+  const urlAuthRequests = [];
   const tlsProxyConnectRequests = [];
   const proxyConnectSockets = new Set();
   const gzipLimitRequests = [];
@@ -2935,6 +2940,35 @@ async function runW2HttpClientIntegration() {
           }
           proxyRequests.push(record);
           response.end(fields[6]);
+          return;
+        }
+        const urlAuthStart = urlAuthRows.find((row) => row[1] === 'http' && row[4] === parsed.pathname);
+        const urlAuthFinal = urlAuthRows.find((row) => row[1] === 'http' && row[11] !== '@none' && row[11] === parsed.pathname);
+        const urlAuthFields = urlAuthStart ?? urlAuthFinal;
+        if (urlAuthFields) {
+          const isFinal = !urlAuthStart;
+          const wantHost = `${isFinal && urlAuthFields[8] !== 'same' ? urlAuthFields[8] : 'auth.test'}:${port}`;
+          const wantAuthorization = isFinal || urlAuthFields[6] === '@none' || urlAuthFields[6] === '@empty'
+            ? (isFinal ? (urlAuthFields[12] === '@none' ? undefined : urlAuthFields[12]) : urlAuthFields[5])
+            : urlAuthFields[6];
+          const wantPath = isFinal ? urlAuthFields[11] : urlAuthFields[4];
+          if (request.method !== 'GET' || request.url !== wantPath || request.headers.host !== wantHost ||
+              request.headers.authorization !== (wantAuthorization === '@none' ? undefined : wantAuthorization) ||
+              request.headers['proxy-authorization'] !== undefined || body !== '') {
+            throw new Error(`URL userinfo request ${urlAuthFields[0]} = ${request.method} ${request.url} Host=${request.headers.host} Authorization=${request.headers.authorization ?? '@none'}, want ${wantHost} Authorization=${wantAuthorization ?? '@none'}`);
+          }
+          urlAuthRequests.push({
+            case: urlAuthFields[0], path: parsed.pathname, host: request.headers.host,
+            authorization: request.headers.authorization,
+          });
+          if (!isFinal && urlAuthFields[8] !== '@none') {
+            const redirectHost = urlAuthFields[8] === 'same' ? 'auth.test' : urlAuthFields[8];
+            const userinfo = urlAuthFields[9] === '@none' ? '' : `${urlAuthFields[9]}:${urlAuthFields[10]}@`;
+            response.writeHead(302, { Location: `http://${userinfo}${redirectHost}:${port}${urlAuthFields[11]}` });
+            response.end('url-auth-redirect');
+            return;
+          }
+          response.end(urlAuthFields[7]);
           return;
         }
         if (parsed.pathname === '/trailers') {
@@ -3582,6 +3616,25 @@ async function runW2HttpClientIntegration() {
       const body = Buffer.concat(chunks).toString('utf8');
       const parsed = new URL(request.url ?? '/', 'https://127.0.0.1');
       const pathname = parsed.pathname;
+      const urlAuthFields = urlAuthRows.find((row) => row[1] === 'https' && row[4] === pathname);
+      if (urlAuthFields) {
+        const wantHost = `127.0.0.1:${tlsPort}`;
+        if (request.method !== 'GET' || request.headers.host !== wantHost ||
+            request.headers.authorization !== urlAuthFields[5] ||
+            request.headers['proxy-authorization'] !== undefined || body !== '') {
+          serverErrors.push(`HTTPS URL userinfo request ${urlAuthFields[0]} = ${request.method} ${request.url} Host=${request.headers.host} Authorization=${request.headers.authorization ?? '@none'} Proxy-Authorization=${request.headers['proxy-authorization'] ?? '@none'}`);
+          response.writeHead(500, { 'Connection': 'close' });
+          response.end('invalid HTTPS URL userinfo request');
+          return;
+        }
+        urlAuthRequests.push({
+          case: urlAuthFields[0], path: pathname, host: request.headers.host,
+          authorization: request.headers.authorization,
+        });
+        response.writeHead(200, { 'Connection': 'close' });
+        response.end(urlAuthFields[7]);
+        return;
+      }
       if (parsed.hostname === 'origin.test') {
         const fields = proxyRows.find((row) => row[1] === 'https' && row[3] === request.url);
         if (!fields || request.method !== fields[2] || request.headers.host !== new URL(fields[3]).host ||
@@ -3893,6 +3946,28 @@ async function runW2HttpClientIntegration() {
         proxyAuthTargetRequests[0].pathname !== proxyAuthRows[1][4] ||
         proxyAuthTargetRequests[0].host !== `127.0.0.1:${tlsPort}`) {
       throw new Error(`proxy URL credential integration = HTTP ${JSON.stringify(proxyAuthRequests)}, CONNECT ${JSON.stringify(proxyAuthConnectRequests)}, origin ${JSON.stringify(proxyAuthTargetRequests)}, want HTTP auth, CONNECT auth, and no origin leak`);
+    }
+    if (urlAuthRows.length !== 9 || urlAuthRequests.length !== 13) {
+      throw new Error(`URL userinfo authorization rows/requests = ${urlAuthRows.length}/${urlAuthRequests.length}, want 9 rows and 13 requests`);
+    }
+    for (const fields of urlAuthRows) {
+      const caseRequests = urlAuthRequests.filter((request) => request.case === fields[0]);
+      const redirect = fields[1] === 'http' && fields[8] !== '@none';
+      const wantCount = redirect ? 2 : 1;
+      const startAuth = fields[6] === '@none' || fields[6] === '@empty' ? fields[5] : fields[6];
+      const wantStartHost = `${fields[1] === 'https' ? '127.0.0.1' : 'auth.test'}:${fields[1] === 'https' ? tlsPort : port}`;
+      if (caseRequests.length !== wantCount || caseRequests[0].path !== fields[4] ||
+          caseRequests[0].host !== wantStartHost || caseRequests[0].authorization !== startAuth) {
+        throw new Error(`URL userinfo start ${fields[0]} = ${JSON.stringify(caseRequests)}, want ${wantStartHost} Authorization=${startAuth}`);
+      }
+      if (redirect) {
+        const finalHost = `${fields[8] === 'same' ? 'auth.test' : fields[8]}:${port}`;
+        const finalAuthorization = fields[12] === '@none' ? undefined : fields[12];
+        if (caseRequests[1].path !== fields[11] || caseRequests[1].host !== finalHost ||
+            caseRequests[1].authorization !== finalAuthorization) {
+          throw new Error(`URL userinfo redirect ${fields[0]} = ${JSON.stringify(caseRequests[1])}, want ${fields[11]} Host=${finalHost} Authorization=${finalAuthorization ?? '@none'}`);
+        }
+      }
     }
     if (proxyConnectRows.length !== 7 || proxyConnectRequests.length !== proxyConnectRows.length ||
         proxyConnectResponseRows.length !== 2 || proxyConnectResponseRequests.length !== proxyConnectResponseRows.length ||

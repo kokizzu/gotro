@@ -358,6 +358,47 @@ fn verify_http_proxy_url_credentials(
     assert(cases == 2);
 }
 
+fn verify_url_userinfo_authorization(
+    session:     http::Session&,
+    tls_session: http::Session&,
+    http_port:   i64,
+    tls_port:    i64,
+) {
+    let fixture = L::ReadFile("W2/testdata/net_http_client_url_userinfo_authorization.tsv");
+    assert(fixture.len > 0);
+    let lines = S::Split(fixture, "\n");
+    var cases = 0;
+    for line_index in lines.len {
+        let line = lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 13);
+        let authority = if fields[1] == "https" { str("127.0.0.1:", tls_port) }
+        else { str("auth.test:", http_port) };
+        let request_url = str(
+            fields[1], "://", fields[2], ":", fields[3], "@", authority, fields[4],
+        );
+        var headers: W2Http::HeaderField[>..] = [];
+        if fields[6] != "@none" {
+            let explicit_authorization = if fields[6] == "@empty" { "" } else { fields[6] };
+            headers.push(W2Http::HeaderField {
+                Name: "Authorization", Value: explicit_authorization, HasValue: true,
+            });
+        }
+        var response = http::ClientResponse { .. };
+        var error = http::Error { .. };
+        if fields[1] == "https" {
+            response, error = W2HttpClient::Do(tls_session, "GET", request_url, headers, "", "");
+        } else {
+            assert(fields[1] == "http");
+            response, error = W2HttpClient::Do(session, "GET", request_url, headers, "", "");
+        }
+        assert(error.code == 0 && response.status == 200 && response.body == fields[7]);
+        cases++;
+    }
+    assert(cases == 9);
+}
+
 fn verify_http_proxy(
     session:       http::Session&,
     tls_session:   http::Session&,
@@ -1320,6 +1361,7 @@ fn main() {
     verify_http_proxy(
         session, tls_proxy_session, base_url, str("https://127.0.0.1:", tls_port), tls_port,
     );
+    verify_url_userinfo_authorization(session, tls_proxy_session, port, tls_port);
     http::free(tls_proxy_session);
     verify_idna_tls_case(tls_port, ca_pem);
     let tls_fixture = L::ReadFile("W2/testdata/net_http_client_tls.tsv");
