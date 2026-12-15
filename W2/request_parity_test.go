@@ -2337,6 +2337,33 @@ func TestW2SharedNetHTTPClientAlphaPortParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPClientNoHostParity(t *testing.T) {
+	var dialCount atomic.Int32
+	transport := &http.Transport{
+		DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
+			dialCount.Add(1)
+			return (&net.Dialer{}).DialContext(ctx, network, address)
+		},
+	}
+	defer transport.CloseIdleConnections()
+	client := &http.Client{Transport: transport}
+	request := &http.Request{
+		Method: http.MethodGet,
+		URL:    &url.URL{Scheme: "http"},
+		Header: make(http.Header),
+	}
+	response, err := client.Do(request)
+	if response != nil {
+		_ = response.Body.Close()
+	}
+	if err == nil || !strings.Contains(err.Error(), "no Host in request URL") {
+		t.Fatalf("request without host error = %v; want no Host in request URL", err)
+	}
+	if dialCount.Load() != 0 {
+		t.Fatalf("request without host dialed %d times", dialCount.Load())
+	}
+}
+
 func TestW2SharedNetHTTPClientInformationalResponsesParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_client_informational.tsv", 8, "|")
 	responses := make(map[string]string, len(rows))
