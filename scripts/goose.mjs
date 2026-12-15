@@ -3048,6 +3048,8 @@ async function runW2HttpClientIntegration() {
             throw new Error(`redirect response body was not drained before the next hop: remote ports ${redirectBodyRemotePort} and ${request.socket.remotePort}`);
           }
           response.end('redirect-body-reused');
+        } else if (parsed.pathname === '/user-agent') {
+          response.end(request.headers['user-agent'] === undefined ? 'missing' : request.headers['user-agent'] === '' ? 'empty' : request.headers['user-agent']);
         } else if (parsed.pathname === '/no-location') {
           response.writeHead(302, { 'Content-Type': 'text/plain' });
           response.end('no-location');

@@ -210,6 +210,50 @@ fn verify_redirect_body_reuse(session: http::Session&, base_url: const u8[:]) {
     assert(error.code == 0 && response.status == 200 && response.body == "redirect-body-reused");
 }
 
+fn verify_user_agent(session: http::Session&, base_url: const u8[:]) {
+    let default_response, default_error = W2HttpClient::Do(
+        session, "GET", str(base_url, "/user-agent"), [], "", "",
+    );
+    assert(default_error.code == 0 && default_response.status == 200);
+    if default_response.body != "Go-http-client/1.1" {
+        print("default User-Agent = ", default_response.body);
+        assert(false);
+    }
+
+    var custom_headers: W2Http::HeaderField[>..] = [];
+    custom_headers.push(W2Http::HeaderField { Name: "User-Agent", Value: "custom-agent/1", HasValue: true });
+    let custom_response, custom_error = W2HttpClient::Do(
+        session, "GET", str(base_url, "/user-agent"), custom_headers, "", "",
+    );
+    assert(custom_error.code == 0 && custom_response.status == 200);
+    assert(custom_response.body == "custom-agent/1");
+
+    var repeated_headers: W2Http::HeaderField[>..] = [];
+    repeated_headers.push(W2Http::HeaderField { Name: "User-Agent", Value: "first-agent", HasValue: true });
+    repeated_headers.push(W2Http::HeaderField { Name: "User-Agent", Value: "second-agent", HasValue: true });
+    let repeated_response, repeated_error = W2HttpClient::Do(
+        session, "GET", str(base_url, "/user-agent"), repeated_headers, "", "",
+    );
+    assert(repeated_error.code == 0 && repeated_response.status == 200);
+    assert(repeated_response.body == "first-agent");
+
+    var empty_headers: W2Http::HeaderField[>..] = [];
+    empty_headers.push(W2Http::HeaderField { Name: "User-Agent", Value: "", HasValue: true });
+    let empty_response, empty_error = W2HttpClient::Do(
+        session, "GET", str(base_url, "/user-agent"), empty_headers, "", "",
+    );
+    assert(empty_error.code == 0 && empty_response.status == 200);
+    assert(empty_response.body == "missing");
+
+    var nil_headers: W2Http::HeaderField[>..] = [];
+    nil_headers.push(W2Http::HeaderField { Name: "User-Agent", Value: "", HasValue: false });
+    let nil_response, nil_error = W2HttpClient::Do(
+        session, "GET", str(base_url, "/user-agent"), nil_headers, "", "",
+    );
+    assert(nil_error.code == 0 && nil_response.status == 200);
+    assert(nil_response.body == "missing");
+}
+
 fn main() {
     var port_text: u8[>..] = [];
     assert(env("GOTRO_W2_HTTP_CLIENT_PORT", port_text));
@@ -331,6 +375,7 @@ fn main() {
     verify_cookie_jar_host_scope(session, port);
     verify_custom_host_redirect(session, base_url);
     verify_redirect_body_reuse(session, base_url);
+    verify_user_agent(session, base_url);
 
     var tls_port_text: u8[>..] = [];
     assert(env("GOTRO_W2_HTTP_CLIENT_TLS_PORT", tls_port_text));

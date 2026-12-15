@@ -421,7 +421,8 @@ body-header removal and that a 307 after a 301 does not restore the dropped
 body, Go's custom `Request.Host` behavior across relative and absolute
 redirects, CookieJar lookup URLs using that effective host, relative redirects
 and generated Referer, redirect-body draining with same-connection reuse,
-explicit Referer, HEAD body
+five `TestTransportUserAgent` cases for default, custom, repeated, empty, and
+nil values, explicit Referer, HEAD body
 suppression, same-domain credential forwarding, sticky stripping after a
 cross-domain hop,
 missing and invalid Location values, and Go's ten-redirect limit including
@@ -464,11 +465,10 @@ automatic gzip, body streaming/close behavior, transport retries and
 multi-connection pooling remain outside this client surface. Go's
 `Request.Context`, `Clone`, `PathValue`, reader inference/`GetBody`, and Header
 map allocation internals have no equivalent in these Goose helpers. URL
-userinfo-generated Basic authorization and caller-selected Host overrides are
-also unsupported by goose-http's URL and request-header API; callers can pass
-an explicit Authorization header. The dependency's default User-Agent also
-differs from Go's transport. Server tests for sockets, deadlines, hijacking,
-connection state and request-context
+userinfo-generated Basic authorization remains unsupported; callers can pass
+an explicit Authorization header. The W2-owned exchange honors caller-selected
+`Host` values while retaining the URL peer and TLS authority. Server tests for
+sockets, deadlines, hijacking, connection state and request-context
 cancellation, plus `ResponseWriter` flush/hijack/write-state tests, also have
 no equivalent W2 helper contract. `WriteErrorResponse` and
 `WriteRedirectResponse` cover portable wire behavior; they do not implement Go's

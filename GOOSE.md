@@ -77,8 +77,9 @@ detects both, but its buffered response returns the body-phase failure from
 the body-read timeout. Its local HTTP integration covers 37 supported method/status rows
 plus the same redirect sequences, HEAD body suppression, body-header
 stripping, custom `Request.Host` on relative versus absolute redirects,
-redirect-body draining with connection reuse, Referer, credential handling,
-invalid/missing Location, and the redirect limit.
+redirect-body draining with connection reuse, five `TestTransportUserAgent`
+cases, Referer, credential handling, invalid/missing Location, and the redirect
+limit.
 `W2HttpClient::DoWithCookieJar` mirrors Go's per-request and response-cookie
 callback order; callers supply cookie storage and URL/expiry policy. Shared
 redirect checks cover explicit-cookie replacement/deletion, host-scoped jar

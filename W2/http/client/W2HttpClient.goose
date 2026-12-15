@@ -318,22 +318,16 @@ fn w2_http_client_send(
     let cookie_header, has_cookie_header = w2_http_client_cookie_header(
         headers, jar_cookies, explicit_cookie_override, has_explicit_cookie_override, strip_sensitive_headers,
     );
-    if send_host_override && host_override.len > 0 {
-        var request_lines:   u8[>..] = [];
-        var request_payload: u8[>..] = [];
-        var request = http::ClientRequest { lines: request_lines, payload: request_payload };
-        w2_http_client_fill_request(
-            request, headers, media, body, include_body, strip_sensitive_headers, cookie_header,
-            has_cookie_header, has_explicit_cookie_override, replace_referer, referer, has_referer,
-        );
-        return w2_http_client_exchange_with_host(session, method, url, host_override, request);
-    }
-    return http::request(session, method, url) { request =>
-        w2_http_client_fill_request(
-            request, headers, media, body, include_body, strip_sensitive_headers, cookie_header,
-            has_cookie_header, has_explicit_cookie_override, replace_referer, referer, has_referer,
-        );
-    };
+    var request_lines:   u8[>..] = [];
+    var request_payload: u8[>..] = [];
+    var request = http::ClientRequest { lines: request_lines, payload: request_payload };
+    w2_http_client_fill_request(
+        request, headers, media, body, include_body, strip_sensitive_headers, cookie_header,
+        has_cookie_header, has_explicit_cookie_override, replace_referer, referer, has_referer,
+    );
+    return w2_http_client_exchange_with_host(
+        session, method, url, host_override, send_host_override && host_override.len > 0, request, headers,
+    );
 }
 
 fn w2_http_client_fill_request(
@@ -351,6 +345,7 @@ fn w2_http_client_fill_request(
     has_referer:                  bool,
 ) {
     for field in headers {
+        if w2_http_client_header_name_equal(field.Name, "User-Agent") { continue; }
         if !field.HasValue || w2_http_client_header_name_equal(field.Name, "Host") { continue; }
         let sensitive = w2_http_client_sensitive_header(field.Name);
         let body_header = w2_http_client_body_header(field.Name);
@@ -366,15 +361,84 @@ fn w2_http_client_fill_request(
     if include_body && (body.len > 0 || media.len > 0) { http::body(request, media, body); }
 }
 
-// goose-http's header helper intentionally owns Host. Build the request with
-// its public HTTP/1 socket primitives so Go's separate Request.Host override
-// can change the wire authority without changing the URL peer or TLS name.
+fn w2_http_client_rewrite_user_agent(
+    wire:    const u8[:],
+    headers: const W2Http::HeaderField[:],
+) -> u8[>..] {
+    let header_end = find(wire, "\r\n\r\n");
+    guard header_end >= 0 else { return str(wire); }
+
+    var user_agent: u8[>..] = [];
+    var has_user_agent_field = false;
+    var write_user_agent = true;
+    for field in headers {
+        if !w2_http_client_header_name_equal(field.Name, "User-Agent") { continue; }
+        has_user_agent_field = true;
+        write_user_agent = field.HasValue && field.Value.len > 0;
+        if write_user_agent { user_agent.append(field.Value); }
+        break;
+    }
+    if !has_user_agent_field { user_agent.append("Go-http-client/1.1"); }
+
+    var clean_user_agent: u8[>..] = [];
+    if write_user_agent {
+        for byte in user_agent {
+            if byte == '\r' || byte == '\n' { clean_user_agent.push(' '); }
+            else { clean_user_agent.push(byte); }
+        }
+    }
+
+    let head = wire[..header_end];
+    var output: u8[>..] = [];
+    var line_start = 0;
+    var line_number = 0;
+    var wrote_user_agent = false;
+    loop {
+        let relative_end = find(head[line_start..], "\r\n");
+        let line_end = if relative_end < 0 { head.len } else { line_start + relative_end };
+        let line = head[line_start..line_end];
+        if line_number == 0 {
+            output.append(line);
+            output.append("\r\n");
+        } else {
+            let colon = find(line, ":");
+            let name: const u8[:] = if colon >= 0 { line[..colon] } else { "" };
+            if !w2_http_client_header_name_equal(name, "User-Agent") {
+                output.append(line);
+                output.append("\r\n");
+                if write_user_agent && w2_http_client_header_name_equal(name, "Host") {
+                    output.append("User-Agent: ");
+                    output.append(clean_user_agent);
+                    output.append("\r\n");
+                    wrote_user_agent = true;
+                }
+            }
+        }
+        if line_end == head.len { break; }
+        line_start = line_end + 2;
+        line_number++;
+    }
+    if write_user_agent && !wrote_user_agent {
+        output.append("User-Agent: ");
+        output.append(clean_user_agent);
+        output.append("\r\n");
+    }
+    output.append("\r\n");
+    output.append(wire[header_end + 4..]);
+    return output;
+}
+
+// goose-http's request writer owns User-Agent. Use its public HTTP/1 socket
+// primitives so W2 can write Go's default/empty User-Agent semantics and honor
+// Go's separate Request.Host override without changing the URL peer or TLS name.
 fn w2_http_client_exchange_with_host(
-    session: http::Session&,
-    method:  const u8[:],
-    url:     const u8[:],
-    host:    const u8[:],
-    request: http::ClientRequest&,
+    session:           http::Session&,
+    method:            const u8[:],
+    url:               const u8[:],
+    host:              const u8[:],
+    use_host_override: bool,
+    request:           http::ClientRequest&,
+    headers:           const W2Http::HeaderField[:],
 ) -> http::ClientResponse, http::Error {
     var response = http::ClientResponse { .. };
     var parsed_url, url_ok = http::parse_url(url);
@@ -382,10 +446,12 @@ fn w2_http_client_exchange_with_host(
     if request.refused.len > 0 {
         return response, w2_http_client_policy_error(if request.refused == "body" { "body" } else { "header" });
     }
-    parsed_url.authority = host;
+    if use_host_override { parsed_url.authority = host; }
 
     var wire: u8[>..] = [];
     http::write_request(wire, method, parsed_url, request);
+    let rewritten_wire = w2_http_client_rewrite_user_agent(wire, headers);
+    wire = copy(rewritten_wire);
     let open_error = http::open(session, parsed_url);
     if open_error.code != 0 { return response, open_error; }
     let write_error = http::put(session, wire);

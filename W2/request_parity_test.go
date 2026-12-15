@@ -1960,6 +1960,64 @@ func TestW2SharedNetHTTPClientRedirectBodyReuseParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPClientUserAgentParity(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		values, ok := r.Header[http.CanonicalHeaderKey("User-Agent")]
+		if !ok {
+			_, _ = io.WriteString(w, "missing")
+			return
+		}
+		if len(values) == 0 {
+			_, _ = io.WriteString(w, "empty")
+			return
+		}
+		_, _ = io.WriteString(w, values[0])
+	}))
+	defer server.Close()
+
+	cases := []struct {
+		name         string
+		userAgent    string
+		headerValues []string
+		setHeader    bool
+		nilHeader    bool
+		wantBody     string
+	}{
+		{name: "default", wantBody: "Go-http-client/1.1"},
+		{name: "explicit", userAgent: "custom-agent/1", setHeader: true, wantBody: "custom-agent/1"},
+		{name: "first explicit value", headerValues: []string{"first-agent", "second-agent"}, wantBody: "first-agent"},
+		{name: "empty suppresses default", setHeader: true, wantBody: "missing"},
+		{name: "nil suppresses default", nilHeader: true, wantBody: "missing"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			request, err := http.NewRequest(http.MethodGet, server.URL, nil)
+			if err != nil {
+				t.Fatalf("create request: %v", err)
+			}
+			if tc.nilHeader {
+				request.Header[http.CanonicalHeaderKey("User-Agent")] = nil
+			} else if tc.headerValues != nil {
+				request.Header[http.CanonicalHeaderKey("User-Agent")] = tc.headerValues
+			} else if tc.setHeader {
+				request.Header.Set("User-Agent", tc.userAgent)
+			}
+			response, err := (&http.Client{}).Do(request)
+			if err != nil {
+				t.Fatalf("send request: %v", err)
+			}
+			defer response.Body.Close()
+			body, err := io.ReadAll(response.Body)
+			if err != nil {
+				t.Fatalf("read response: %v", err)
+			}
+			if got := string(body); got != tc.wantBody {
+				t.Fatalf("User-Agent result = %q, want %q", got, tc.wantBody)
+			}
+		})
+	}
+}
+
 func TestW2SharedNetHTTPClientTLSParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_client_tls.tsv", 4, "|")
 	if len(rows) != 4 {
