@@ -311,6 +311,53 @@ fn verify_http_proxy_connect_timeout(
     assert(cases == 1);
 }
 
+fn verify_http_proxy_url_credentials(
+    session:     http::Session&,
+    tls_session: http::Session&,
+    proxy_url:   const u8[:],
+    tls_port:    i64,
+) {
+    let fixture = L::ReadFile("W2/testdata/net_http_client_proxy_url_credentials.tsv");
+    assert(fixture.len > 0);
+    let lines = S::Split(fixture, "\n");
+    let proxy, proxy_ok = http::parse_url(proxy_url);
+    assert(proxy_ok);
+    var cases = 0;
+    for line_index in lines.len {
+        let line = lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 8);
+        let credential_proxy_url = str("http://", fields[1], ":", fields[2], "@", proxy.authority);
+        let target_url = if fields[0] == "http" {
+            str("http://origin.test", fields[4])
+        } else {
+            assert(fields[0] == "https");
+            str("https://127.0.0.1:", tls_port, fields[4])
+        };
+        var response = http::ClientResponse { .. };
+        var error = http::Error { .. };
+        if fields[0] == "http" {
+            response, error = W2HttpClient::DoWithHTTPProxy(
+                session, fields[3], target_url, credential_proxy_url, [], "", "",
+            );
+        } else {
+            var connect_headers: W2Http::HeaderField[>..] = [];
+            if fields[6] != "@none" {
+                connect_headers.push(W2Http::HeaderField {
+                    Name: "Proxy-Authorization", Value: fields[6], HasValue: true,
+                });
+            }
+            response, error = W2HttpClient::DoWithHTTPProxyConnectHeaders(
+                tls_session, fields[3], target_url, credential_proxy_url, connect_headers, [], "", "",
+            );
+        }
+        assert(error.code == 0 && response.status == 200 && response.body == fields[7]);
+        cases++;
+    }
+    assert(cases == 2);
+}
+
 fn verify_http_proxy(
     session:       http::Session&,
     tls_session:   http::Session&,
@@ -398,6 +445,7 @@ fn verify_http_proxy(
     verify_http_proxy_connect_response_callback(tls_session, proxy_url, tls_port);
     verify_http_proxy_connect_header_limit(tls_session, proxy_url);
     verify_http_proxy_connect_timeout(proxy_url);
+    verify_http_proxy_url_credentials(session, tls_session, proxy_url, tls_port);
 
     let untrusted_response, untrusted_error = W2HttpClient::DoWithHTTPProxy(
         session, "GET", "http://origin.test:8081/proxy/secure?q=three", tls_proxy_url, [], "", "",

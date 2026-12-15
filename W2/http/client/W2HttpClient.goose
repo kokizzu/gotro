@@ -752,7 +752,12 @@ fn DoWithHTTPProxyGetConnectHeaders<GetHeaders: fn(
     if !target.secure {
         return DoWithHTTPProxy(session, method, url, proxy_url, headers, media, body);
     }
-    let proxy, proxy_ok = http::parse_url(proxy_url);
+    var normalized_proxy_url: u8[>..] = [];
+    var ignored_proxy_auth:   u8[>..] = [];
+    if !w2_http_client_prepare_proxy_url(proxy_url, normalized_proxy_url, ignored_proxy_auth) {
+        return http::ClientResponse { .. }, w2_http_client_policy_error("HTTP proxy URL");
+    }
+    let proxy, proxy_ok = http::parse_url(normalized_proxy_url);
     if !proxy_ok || proxy.target != "/" {
         return http::ClientResponse { .. }, w2_http_client_policy_error("HTTP proxy URL");
     }
@@ -1578,11 +1583,16 @@ fn w2_http_client_exchange_with_host_ascii<InfoCallback: fn(ClientCallbackEvent,
     var parsed_url, url_ok = http::parse_url(url);
     if !url_ok { return response, w2_http_client_policy_error("url"); }
     var connection_url = parsed_url;
+    var normalized_proxy_url:  u8[>..] = [];
+    var proxy_authorization:   u8[>..] = [];
     var proxy_absolute_target: u8[>..] = [];
     var proxy_connect = false;
     var proxy_connect_authority: u8[>..] = [];
     if proxy_url.len > 0 {
-        let proxy, proxy_ok = http::parse_url(proxy_url);
+        if !w2_http_client_prepare_proxy_url(proxy_url, normalized_proxy_url, proxy_authorization) {
+            return response, w2_http_client_policy_error("HTTP proxy URL");
+        }
+        let proxy, proxy_ok = http::parse_url(normalized_proxy_url);
         if !proxy_ok || proxy.target != "/" {
             return response, w2_http_client_policy_error("HTTP proxy URL");
         }
@@ -1626,6 +1636,13 @@ fn w2_http_client_exchange_with_host_ascii<InfoCallback: fn(ClientCallbackEvent,
         }
         wire = copy(trailer_wire);
     }
+    if proxy_url.len > 0 && !proxy_connect && proxy_authorization.len > 0 {
+        var proxy_auth_wire: u8[>..] = [];
+        if !w2_http_client_append_proxy_authorization(wire, proxy_authorization, proxy_auth_wire) {
+            return response, w2_http_client_policy_error("proxy authorization");
+        }
+        wire = copy(proxy_auth_wire);
+    }
     let request_header_end = find(wire, "\r\n\r\n");
     let request_body_start = request_header_end + 4;
     let has_request_body = request_header_end >= 0 && (request_body_start < wire.len || request_trailers.len > 0);
@@ -1644,7 +1661,7 @@ fn w2_http_client_exchange_with_host_ascii<InfoCallback: fn(ClientCallbackEvent,
     let open_error = if proxy_connect {
         w2_http_client_open_proxy_tunnel(
             session, proxy_url, connection_url, parsed_url, proxy_connect_authority, proxy_connect_headers,
-            response_header_limit,
+            response_header_limit, proxy_authorization,
         ) { event, cookies => InfoCallback(event, cookies) }
     } else {
         http::open(session, connection_url)
@@ -1763,6 +1780,7 @@ fn w2_http_client_open_proxy_tunnel<InfoCallback: fn(ClientCallbackEvent, const 
     authority:             const u8[:],
     headers:               const W2Http::HeaderField[:],
     response_header_limit: i64,
+    proxy_authorization:   const u8[:],
 ) -> http::Error {
     var connect_lines:   u8[>..] = [];
     var connect_payload: u8[>..] = [];
@@ -1783,8 +1801,14 @@ fn w2_http_client_open_proxy_tunnel<InfoCallback: fn(ClientCallbackEvent, const 
         http::header(connect_request, "User-Agent", "goose-http");
     }
     for field in headers {
-        if !field.HasValue || w2_http_client_header_name_equal(field.Name, "User-Agent") { continue; }
+        if !field.HasValue || w2_http_client_header_name_equal(field.Name, "User-Agent") ||
+            proxy_authorization.len > 0 && w2_http_client_header_name_equal(field.Name, "Proxy-Authorization") {
+            continue;
+        }
         http::header(connect_request, field.Name, field.Value);
+    }
+    if proxy_authorization.len > 0 {
+        http::header(connect_request, "Proxy-Authorization", proxy_authorization);
     }
     if connect_request.refused.len > 0 { return w2_http_client_policy_error("proxy CONNECT header"); }
 
@@ -1893,6 +1917,58 @@ fn w2_http_client_proxy_form_request(
     out.append(wire[..target_start]);
     out.append(absolute_target);
     out.append(wire[target_start + target_end..]);
+    return true;
+}
+
+fn w2_http_client_prepare_proxy_url(
+    proxy_url: const u8[:], normalized_url: u8[>..]&, proxy_authorization: u8[>..]&,
+) -> bool {
+    normalized_url = [];
+    normalized_url.append(proxy_url);
+    proxy_authorization = [];
+    let scheme_separator = find(proxy_url, "://");
+    if scheme_separator < 0 { return true; }
+    let authority_start = scheme_separator + 3;
+    var authority_end = authority_start;
+    while authority_end < proxy_url.len && proxy_url[authority_end] != '/' &&
+        proxy_url[authority_end] != '?' && proxy_url[authority_end] != '#' {
+        authority_end++;
+    }
+    var at = -1;
+    for index in authority_end - authority_start {
+        if proxy_url[authority_start + index] == '@' { at = authority_start + index; }
+    }
+    if at < 0 { return true; }
+
+    let user_info = proxy_url[authority_start..at];
+    let password_separator = find(user_info, ":");
+    let encoded_username: const u8[:] = if password_separator < 0 { user_info }
+    else { user_info[..password_separator] };
+    let encoded_password: const u8[:] = if password_separator < 0 { "" }
+    else { user_info[password_separator + 1..] };
+    var username: u8[>..] = [];
+    var password: u8[>..] = [];
+    if !http::decode(encoded_username, username, false) || !http::decode(encoded_password, password, false) {
+        return false;
+    }
+    proxy_authorization = W2Http::BasicAuthHeaderValue(username, password);
+    normalized_url = [];
+    normalized_url.append(proxy_url[..authority_start]);
+    normalized_url.append(proxy_url[at + 1..]);
+    return true;
+}
+
+fn w2_http_client_append_proxy_authorization(
+    wire: const u8[:], proxy_authorization: const u8[:], out: u8[>..]&,
+) -> bool {
+    let header_end = find(wire, "\r\n\r\n");
+    if header_end < 0 { return false; }
+    out = [];
+    out.append(wire[..header_end]);
+    out.append("\r\nProxy-Authorization: ");
+    out.append(proxy_authorization);
+    out.append("\r\n\r\n");
+    out.append(wire[header_end + 4..]);
     return true;
 }
 

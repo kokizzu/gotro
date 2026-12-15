@@ -414,8 +414,10 @@ bytes before opening a connection. Six shared Go/Goose cases cover those
 behaviors through a local HTTP peer. `DoWithHTTPProxy` sends HTTP URLs through
 an explicit `http://` or `https://` proxy using absolute-form request targets.
 It also sends HTTPS URLs through an HTTP proxy with CONNECT, then verifies the
-target certificate and hostname using the session's TLS context. Callers
-provide `Proxy-Authorization` as a request header for HTTP proxy requests.
+target certificate and hostname using the session's TLS context. Callers can
+provide `Proxy-Authorization` as a request header. When the proxy URL contains
+userinfo, Basic credentials are added for HTTP proxy requests and CONNECT;
+they override a static CONNECT value, matching Go's `Transport` behavior.
 `DoWithHTTPProxyConnectHeaders` sets validated headers on HTTPS CONNECT only,
 matching Go's `Transport.ProxyConnectHeader`; those fields do not reach the
 tunneled origin request. `DoWithHTTPProxyGetConnectHeaders` lets a callback

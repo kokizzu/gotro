@@ -3517,6 +3517,132 @@ func TestW2SharedNetHTTPClientHTTPProxyParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPClientHTTPProxyURLCredentialsParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_client_proxy_url_credentials.tsv", 8, "|")
+	if len(rows) != 2 {
+		t.Fatalf("shared proxy URL credential cases = %d, want 2", len(rows))
+	}
+	var targetRequests atomic.Int64
+	target := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fields := rows[1]
+		if r.Method != fields[3] || r.URL.Path != fields[4] || r.Header.Get("Proxy-Authorization") != "" {
+			t.Errorf("tunneled request = %s %s Proxy-Authorization=%q; want %s %s and no proxy auth",
+				r.Method, r.URL, r.Header.Get("Proxy-Authorization"), fields[3], fields[4])
+		}
+		targetRequests.Add(1)
+		_, _ = io.WriteString(w, fields[7])
+	}))
+	defer target.Close()
+	targetURL, err := url.Parse(target.URL)
+	if err != nil {
+		t.Fatalf("parse TLS target URL: %v", err)
+	}
+	var proxyRequestIndex atomic.Int64
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		index := int(proxyRequestIndex.Add(1) - 1)
+		if index >= len(rows) {
+			t.Errorf("unexpected proxy request %s %s", r.Method, r.RequestURI)
+			return
+		}
+		fields := rows[index]
+		if r.Header.Get("Proxy-Authorization") != fields[5] {
+			t.Errorf("proxy authorization = %q, want URL credentials %q", r.Header.Get("Proxy-Authorization"), fields[5])
+		}
+		if fields[0] == "http" {
+			wantURL := "http://origin.test" + fields[4]
+			if r.Method != fields[3] || r.URL.String() != wantURL || r.Host != "origin.test" {
+				t.Errorf("HTTP proxy request = %s %q Host=%q, want %s %q Host=origin.test",
+					r.Method, r.URL, r.Host, fields[3], wantURL)
+			}
+			_, _ = io.WriteString(w, fields[7])
+			return
+		}
+		if fields[0] != "https" || r.Method != http.MethodConnect || r.RequestURI != targetURL.Host || r.Host != targetURL.Host {
+			t.Errorf("HTTPS proxy request = %s %q Host=%q, want CONNECT %q", r.Method, r.RequestURI, r.Host, targetURL.Host)
+			return
+		}
+		hijacker, ok := w.(http.Hijacker)
+		if !ok {
+			t.Error("proxy response writer does not support hijacking")
+			return
+		}
+		clientConn, buffered, err := hijacker.Hijack()
+		if err != nil {
+			t.Errorf("hijack credential CONNECT: %v", err)
+			return
+		}
+		defer clientConn.Close()
+		targetConn, err := net.Dial("tcp", target.Listener.Addr().String())
+		if err != nil {
+			t.Errorf("dial TLS target: %v", err)
+			return
+		}
+		defer targetConn.Close()
+		if _, err := io.WriteString(clientConn, "HTTP/1.1 200 Connection Established\r\n\r\n"); err != nil {
+			t.Errorf("write CONNECT success: %v", err)
+			return
+		}
+		go func() { _, _ = io.Copy(targetConn, buffered) }()
+		_, _ = io.Copy(clientConn, targetConn)
+	}))
+	defer proxy.Close()
+	for _, fields := range rows {
+		fields := fields
+		t.Run(fields[0], func(t *testing.T) {
+			username, err := url.PathUnescape(fields[1])
+			if err != nil {
+				t.Fatalf("decode proxy username: %v", err)
+			}
+			password, err := url.PathUnescape(fields[2])
+			if err != nil {
+				t.Fatalf("decode proxy password: %v", err)
+			}
+			proxyURL, err := url.Parse(proxy.URL)
+			if err != nil {
+				t.Fatalf("parse proxy URL: %v", err)
+			}
+			proxyURL.User = url.UserPassword(username, password)
+			transport := &http.Transport{Proxy: http.ProxyURL(proxyURL)}
+			requestURL := "http://origin.test" + fields[4]
+			if fields[0] == "https" {
+				targetTransport, ok := target.Client().Transport.(*http.Transport)
+				if !ok {
+					t.Fatalf("TLS target transport has type %T, want *http.Transport", target.Client().Transport)
+				}
+				transport = targetTransport.Clone()
+				transport.Proxy = http.ProxyURL(proxyURL)
+				transport.ProxyConnectHeader = http.Header{"Proxy-Authorization": {fields[6]}}
+				requestURL = target.URL + fields[4]
+			} else {
+				transport.Proxy = http.ProxyURL(proxyURL)
+			}
+			defer transport.CloseIdleConnections()
+			request, err := http.NewRequest(fields[3], requestURL, nil)
+			if err != nil {
+				t.Fatalf("create proxied request: %v", err)
+			}
+			if fields[0] == "http" && fields[6] != "@none" {
+				request.Header.Set("Proxy-Authorization", fields[6])
+			}
+			response, requestErr := (&http.Client{Transport: transport, Timeout: 3 * time.Second}).Do(request)
+			if requestErr != nil {
+				t.Fatalf("request through credentialed proxy: %v", requestErr)
+			}
+			defer response.Body.Close()
+			body, readErr := io.ReadAll(response.Body)
+			if readErr != nil || response.StatusCode != http.StatusOK || string(body) != fields[7] {
+				t.Fatalf("proxy response = status %d body %q error %v, want 200 %q", response.StatusCode, body, readErr, fields[7])
+			}
+		})
+	}
+	if got := proxyRequestIndex.Load(); got != int64(len(rows)) {
+		t.Errorf("proxy requests = %d, want %d", got, len(rows))
+	}
+	if got := targetRequests.Load(); got != 1 {
+		t.Errorf("tunneled origin requests = %d, want 1", got)
+	}
+}
+
 func TestW2SharedNetHTTPClientHTTPProxyConnectParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_client_proxy_connect.tsv", 12, "|")
 	if len(rows) != 7 {
