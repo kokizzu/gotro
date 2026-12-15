@@ -232,13 +232,32 @@ fn RedirectBehavior(method: const u8[:], status: i64, body_present: bool) -> con
 // ShouldCopySensitiveHeaders matches Go's host-domain redirect rule: an
 // explicit Authorization/Cookie header may follow the same host or a
 // subdomain, but not an unrelated host. The comparison ignores ports and
-// ASCII case. Non-ASCII IDNA canonicalization is not provided by this layer.
+// ASCII case and compares supported Unicode labels after Punycode encoding.
 fn ShouldCopySensitiveHeaders(initial_url: const u8[:], destination_url: const u8[:]) -> bool {
     let initial, initial_ok = http::parse_url(initial_url);
     let destination, destination_ok = http::parse_url(destination_url);
     if !initial_ok || !destination_ok { return false; }
     let initial_host = initial.host;
     let destination_host = destination.host;
+    if w2_http_client_host_has_non_ascii(initial_host) {
+        let ascii_initial_host, initial_valid = IDNAToASCII(initial_host);
+        if !initial_valid { return false; }
+        if w2_http_client_host_has_non_ascii(destination_host) {
+            let ascii_destination_host, destination_valid = IDNAToASCII(destination_host);
+            if !destination_valid { return false; }
+            return w2_http_client_host_same_or_subdomain(ascii_initial_host, ascii_destination_host);
+        }
+        return w2_http_client_host_same_or_subdomain(ascii_initial_host, destination_host);
+    }
+    if w2_http_client_host_has_non_ascii(destination_host) {
+        let ascii_destination_host, valid = IDNAToASCII(destination_host);
+        if !valid { return false; }
+        return w2_http_client_host_same_or_subdomain(initial_host, ascii_destination_host);
+    }
+    return w2_http_client_host_same_or_subdomain(initial_host, destination_host);
+}
+
+fn w2_http_client_host_same_or_subdomain(initial_host: const u8[:], destination_host: const u8[:]) -> bool {
     if w2_http_client_host_equal(initial_host, destination_host) { return true; }
     let no_domain_suffix = byte_set(":%");
     if find_any(initial_host, no_domain_suffix) >= 0 || find_any(destination_host, no_domain_suffix) >= 0 {
@@ -761,10 +780,48 @@ fn w2_http_client_rewrite_transport_headers(
     return output;
 }
 
-// goose-http's request writer owns User-Agent and rejects Connection. Use its
-// public HTTP/1 socket primitives so W2 can match those Go semantics and honor
-// Request.Host without changing the URL peer or TLS name.
+// Convert Unicode URL hosts before goose-http uses them for resolution, the
+// Host field, or the TLS server name. The actual exchange stays on its public
+// HTTP/1 socket API.
 fn w2_http_client_exchange_with_host<InfoCallback: fn(ClientCallbackEvent, const u8[:][>..]&) -> RedirectDecision>(
+    session:                   http::Session&,
+    method:                    const u8[:],
+    url:                       const u8[:],
+    host:                      const u8[:],
+    use_host_override:         bool,
+    request:                   http::ClientRequest&,
+    headers:                   const W2Http::HeaderField[:],
+    max_response_header_bytes: i64,
+    expect_continue_timeout:   i64,
+    deliver_1xx:               bool,
+) -> http::ClientResponse, http::Error {
+    var response = http::ClientResponse { .. };
+    let parsed_url, url_ok = http::parse_url(url);
+    if !url_ok { return response, w2_http_client_policy_error("url"); }
+    if !w2_http_client_host_has_non_ascii(parsed_url.host) {
+        let ascii_response, ascii_error = w2_http_client_exchange_with_host_ascii(
+            session, method, url, host, use_host_override, request, headers,
+            max_response_header_bytes, expect_continue_timeout, deliver_1xx,
+        ) { event, cookie_lines => InfoCallback(event, cookie_lines) };
+        return ascii_response, ascii_error;
+    }
+
+    let ascii_host, idna_ok = IDNAToASCII(parsed_url.host);
+    if !idna_ok { return response, w2_http_client_policy_error("idna host"); }
+    var normalized_url: u8[>..] = [];
+    normalized_url.append(if parsed_url.secure { "https://" } else { "http://" });
+    normalized_url.append(ascii_host);
+    normalized_url.append(parsed_url.authority[parsed_url.host.len..]);
+    normalized_url.append(parsed_url.target);
+    let ascii_response, ascii_error = w2_http_client_exchange_with_host_ascii(
+        session, method, normalized_url, host, use_host_override, request, headers,
+        max_response_header_bytes, expect_continue_timeout, deliver_1xx,
+    ) { event, cookie_lines => InfoCallback(event, cookie_lines) };
+    return ascii_response, ascii_error;
+}
+
+// Request.Host without changing the URL peer or TLS name.
+fn w2_http_client_exchange_with_host_ascii<InfoCallback: fn(ClientCallbackEvent, const u8[:][>..]&) -> RedirectDecision>(
     session:                   http::Session&,
     method:                    const u8[:],
     url:                       const u8[:],
@@ -1481,4 +1538,172 @@ fn w2_http_client_header_name_equal(left: const u8[:], right: const u8[:]) -> bo
 fn w2_http_client_ascii_lower(byte: u8) -> u8 {
     if byte >= 'A' && byte <= 'Z' { return byte + 32; }
     return byte;
+}
+
+// IDNAToASCII encodes Unicode domain labels with the RFC 3492 Punycode
+// algorithm. ASCII labels are lowercased. Input is expected to be valid UTF-8
+// and already normalized; Unicode case mapping, UTS #46 processing, and NFC
+// normalization are not implemented here.
+fn IDNAToASCII(host: const u8[:]) -> u8[>..], bool {
+    if host.len == 0 || host.len > 255 { return [], false; }
+    var output: u8[>..] = [];
+    var label_start = 0;
+    while label_start < host.len {
+        let relative_dot = find(host[label_start..], ".");
+        let label_end = if relative_dot < 0 { host.len } else { label_start + relative_dot };
+        let label, ok = w2_idna_label_to_ascii(host[label_start..label_end]);
+        if !ok { return [], false; }
+        output.append(label);
+        if relative_dot < 0 { break; }
+        output.push('.');
+        label_start = label_end + 1;
+        if label_start == host.len { return output, output.len <= 254; }
+    }
+    return output, output.len <= 253;
+}
+
+fn w2_idna_label_to_ascii(label: const u8[:]) -> u8[>..], bool {
+    if label.len == 0 { return [], false; }
+    var codepoints: i64[>..] = [];
+    var position = 0;
+    var has_non_ascii = false;
+    while position < label.len {
+        let codepoint, next_position, valid = w2_idna_decode_utf8(label, position);
+        if !valid { return [], false; }
+        if codepoint >= 128 { has_non_ascii = true; }
+        codepoints.push(codepoint);
+        position = next_position;
+    }
+
+    if !has_non_ascii {
+        var ascii_label: u8[>..] = [];
+        for codepoint in codepoints {
+            let byte = codepoint as! u8;
+            if !w2_idna_ascii_label_byte(byte) { return [], false; }
+            ascii_label.push(w2_idna_ascii_lower(byte));
+        }
+        if ascii_label.len > 63 || ascii_label[0] == '-' || ascii_label[ascii_label.len - 1] == '-' {
+            return [], false;
+        }
+        return ascii_label, true;
+    }
+
+    var encoded: u8[>..] = str("xn--");
+    var basic = 0;
+    for codepoint in codepoints {
+        if codepoint < 128 {
+            let byte = codepoint as! u8;
+            if !w2_idna_ascii_label_byte(byte) { return [], false; }
+            encoded.push(w2_idna_ascii_lower(byte));
+            basic++;
+        }
+    }
+    var handled = basic;
+    if basic > 0 { encoded.push('-'); }
+    var n:     i64 = 128;
+    var delta: i64 = 0;
+    var bias:  i64 = 72;
+    while handled < codepoints.len {
+        var next = 0x10FFFF;
+        for codepoint in codepoints {
+            if codepoint >= n && codepoint < next { next = codepoint; }
+        }
+        if next == 0x10FFFF && w2_idna_codepoint_count(codepoints, next) == 0 { return [], false; }
+        let step = (next - n) * (handled + 1);
+        if step < 0 || delta > 0x7FFFFFFF - step { return [], false; }
+        delta += step;
+        n = next;
+        for codepoint in codepoints {
+            if codepoint < n { delta++; }
+            if codepoint == n {
+                var q = delta;
+                var k: i64 = 36;
+                loop {
+                    let threshold = if k <= bias + 1 { 1 } else if k >= bias + 26 { 26 } else { k - bias };
+                    if q < threshold { break; }
+                    let digit = threshold + ((q - threshold) % (36 - threshold));
+                    encoded.push(w2_idna_digit(digit));
+                    q = (q - threshold) / (36 - threshold);
+                    k += 36;
+                }
+                encoded.push(w2_idna_digit(q));
+                bias = w2_idna_adapt(delta, handled + 1, handled == basic);
+                delta = 0;
+                handled++;
+            }
+        }
+        delta++;
+        n++;
+        if encoded.len > 63 { return [], false; }
+    }
+    if encoded.len > 63 { return [], false; }
+    return encoded, true;
+}
+
+fn w2_idna_decode_utf8(value: const u8[:], start: i64) -> i64, i64, bool {
+    let first = value[start] as! i64;
+    if first < 128 { return first, start + 1, true; }
+    if first >= 0xC2 && first <= 0xDF {
+        if start + 1 >= value.len { return 0, start, false; }
+        let second = value[start + 1] as! i64;
+        if second < 0x80 || second > 0xBF { return 0, start, false; }
+        return (first - 0xC0) * 64 + second - 0x80, start + 2, true;
+    }
+    if first >= 0xE0 && first <= 0xEF {
+        if start + 2 >= value.len { return 0, start, false; }
+        let second = value[start + 1] as! i64;
+        let third = value[start + 2] as! i64;
+        if second < 0x80 || second > 0xBF || third < 0x80 || third > 0xBF { return 0, start, false; }
+        if first == 0xE0 && second < 0xA0 || first == 0xED && second >= 0xA0 { return 0, start, false; }
+        return (first - 0xE0) * 4096 + (second - 0x80) * 64 + third - 0x80, start + 3, true;
+    }
+    if first >= 0xF0 && first <= 0xF4 {
+        if start + 3 >= value.len { return 0, start, false; }
+        let second = value[start + 1] as! i64;
+        let third = value[start + 2] as! i64;
+        let fourth = value[start + 3] as! i64;
+        if second < 0x80 || second > 0xBF || third < 0x80 || third > 0xBF || fourth < 0x80 || fourth > 0xBF {
+            return 0, start, false;
+        }
+        if first == 0xF0 && second < 0x90 || first == 0xF4 && second > 0x8F { return 0, start, false; }
+        return (first - 0xF0) * 262144 + (second - 0x80) * 4096 +
+            (third - 0x80) * 64 + fourth - 0x80, start + 4, true;
+    }
+    return 0, start, false;
+}
+
+fn w2_idna_ascii_label_byte(byte: u8) -> bool {
+    return byte == '-' || byte >= 'a' && byte <= 'z' || byte >= 'A' && byte <= 'Z' || byte >= '0' && byte <= '9';
+}
+
+fn w2_idna_ascii_lower(byte: u8) -> u8 {
+    if byte >= 'A' && byte <= 'Z' { return byte + 32; }
+    return byte;
+}
+
+fn w2_idna_digit(digit: i64) -> u8 {
+    if digit < 26 { return ('a' + digit) as! u8; }
+    return ('0' + digit - 26) as! u8;
+}
+
+fn w2_idna_adapt(delta_in: i64, num_points: i64, first_time: bool) -> i64 {
+    var delta = if first_time { delta_in / 700 } else { delta_in / 2 };
+    delta += delta / num_points;
+    var k: i64 = 0;
+    while delta > 455 {
+        delta /= 35;
+        k += 36;
+    }
+    return k + 36 * delta / (delta + 38);
+}
+
+fn w2_idna_codepoint_count(codepoints: const i64[:], want: i64) -> i64 {
+    var count = 0;
+    for codepoint in codepoints { if codepoint == want { count++; } }
+    return count;
+}
+
+fn w2_http_client_host_has_non_ascii(host: const u8[:]) -> bool {
+    for byte in host { if byte >= 128 { return true; } }
+    return false;
 }

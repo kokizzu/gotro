@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
 	"errors"
@@ -2804,6 +2805,122 @@ func expandW2HTTPResponseSequence(raw string) string {
 	}
 }
 
+func TestW2SharedNetHTTPClientIDNAParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_idna.tsv", 2, "|")
+	if len(rows) != 2 {
+		t.Fatalf("shared IDNA cases = %d, want 2", len(rows))
+	}
+	var port string
+	wantHosts := make(map[string]string, len(rows))
+	for index, fields := range rows {
+		wantHosts[fmt.Sprintf("/idna/%d", index)] = fields[1]
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		wantHost, ok := wantHosts[r.URL.Path]
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		wantHost = net.JoinHostPort(wantHost, port)
+		if r.Host != wantHost {
+			t.Errorf("request Host = %q, want IDNA host %q", r.Host, wantHost)
+		}
+		_, _ = io.WriteString(w, "idna-ok")
+	}))
+	defer server.Close()
+	_, port, err := net.SplitHostPort(server.Listener.Addr().String())
+	if err != nil {
+		t.Fatalf("server listener address: %v", err)
+	}
+	for index, fields := range rows {
+		t.Run(fields[0], func(t *testing.T) {
+			var dialCount atomic.Int32
+			transport := &http.Transport{DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
+				wantAddress := net.JoinHostPort(fields[1], port)
+				if network != "tcp" || address != wantAddress {
+					return nil, fmt.Errorf("DialContext = %s %q, want tcp %q", network, address, wantAddress)
+				}
+				dialCount.Add(1)
+				return (&net.Dialer{}).DialContext(ctx, network, server.Listener.Addr().String())
+			}}
+			defer transport.CloseIdleConnections()
+			client := &http.Client{Transport: transport}
+			url := fmt.Sprintf("http://%s:%s/idna/%d", fields[0], port, index)
+			request, err := http.NewRequest(http.MethodGet, url, nil)
+			if err != nil {
+				t.Fatalf("make Unicode-host request: %v", err)
+			}
+			var gotConn string
+			request = request.WithContext(httptrace.WithClientTrace(request.Context(), &httptrace.ClientTrace{
+				GetConn: func(hostPort string) { gotConn = hostPort },
+			}))
+			response, err := client.Do(request)
+			if err != nil {
+				t.Fatalf("Do: %v", err)
+			}
+			body, readErr := io.ReadAll(response.Body)
+			_ = response.Body.Close()
+			wantConn := net.JoinHostPort(fields[1], port)
+			if readErr != nil || response.StatusCode != http.StatusOK || string(body) != "idna-ok" {
+				t.Fatalf("response = %d %q, %v", response.StatusCode, body, readErr)
+			}
+			if gotConn != wantConn || dialCount.Load() != 1 {
+				t.Errorf("GetConn = %q, dials = %d; want %q and one custom dial", gotConn, dialCount.Load(), wantConn)
+			}
+		})
+	}
+
+	const unicodeHost = "гофер.го"
+	const asciiHost = "xn--c1ae0ajs.xn--c1aw"
+	var serverPort string
+	tlsServer := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Host != net.JoinHostPort(asciiHost, serverPort) {
+			t.Errorf("TLS request Host = %q, want IDNA host %q", r.Host, net.JoinHostPort(asciiHost, serverPort))
+		}
+		if r.TLS == nil || r.TLS.ServerName != asciiHost {
+			t.Errorf("TLS ServerName = %v, want %q", r.TLS, asciiHost)
+		}
+		_, _ = io.WriteString(w, "idna-tls-ok")
+	}))
+	tlsServer.StartTLS()
+	defer tlsServer.Close()
+	_, serverPort, err = net.SplitHostPort(tlsServer.Listener.Addr().String())
+	if err != nil {
+		t.Fatalf("TLS server listener address: %v", err)
+	}
+	transport := &http.Transport{
+		TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, // local fixture; handler checks the SNI name
+		DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
+			wantAddress := net.JoinHostPort(asciiHost, serverPort)
+			if network != "tcp" || address != wantAddress {
+				return nil, fmt.Errorf("TLS DialContext = %s %q, want tcp %q", network, address, wantAddress)
+			}
+			return (&net.Dialer{}).DialContext(ctx, network, tlsServer.Listener.Addr().String())
+		},
+	}
+	defer transport.CloseIdleConnections()
+	request, err := http.NewRequest(http.MethodGet, "https://"+unicodeHost+":"+serverPort+"/idna-tls", nil)
+	if err != nil {
+		t.Fatalf("make Unicode-host TLS request: %v", err)
+	}
+	var gotTLSConn string
+	request = request.WithContext(httptrace.WithClientTrace(request.Context(), &httptrace.ClientTrace{
+		GetConn: func(hostPort string) { gotTLSConn = hostPort },
+	}))
+	response, err := (&http.Client{Transport: transport}).Do(request)
+	if err != nil {
+		t.Fatalf("IDNA TLS request: %v", err)
+	}
+	body, readErr := io.ReadAll(response.Body)
+	_ = response.Body.Close()
+	if readErr != nil || response.StatusCode != http.StatusOK || string(body) != "idna-tls-ok" {
+		t.Fatalf("IDNA TLS response = %d %q, %v", response.StatusCode, body, readErr)
+	}
+	if gotTLSConn != net.JoinHostPort(asciiHost, serverPort) {
+		t.Errorf("TLS GetConn = %q, want %q", gotTLSConn, net.JoinHostPort(asciiHost, serverPort))
+	}
+}
+
 func TestW2SharedNetHTTPClientTLSParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_client_tls.tsv", 4, "|")
 	if len(rows) != 4 {
@@ -3231,8 +3348,8 @@ func TestW2SharedNetHTTPRedirectRefererAfterDowngradeParity(t *testing.T) {
 
 func TestW2SharedNetHTTPRedirectSensitiveHeadersParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_client_redirect_sensitive_headers.tsv", 3, "|")
-	if len(rows) != 14 {
-		t.Fatalf("shared sensitive-header redirect cases = %d, want 14", len(rows))
+	if len(rows) != 18 {
+		t.Fatalf("shared sensitive-header redirect cases = %d, want 18", len(rows))
 	}
 	for _, fields := range rows {
 		fields := fields

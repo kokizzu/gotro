@@ -1556,7 +1556,7 @@ fn main() {
         assert(W2HttpClient::ShouldCopySensitiveHeaders(initial_url, destination_url) == (fields[2] == "true"));
         sensitive_header_cases++;
     }
-    assert(sensitive_header_cases == 14);
+    assert(sensitive_header_cases == 18);
 
     let referer_fixture = L::ReadFile("W2/testdata/net_http_client_redirect_referer.tsv");
     assert(referer_fixture.len > 0);

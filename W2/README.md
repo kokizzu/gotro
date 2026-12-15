@@ -515,8 +515,18 @@ this adapter. `W2HttpClient::DoWithMaxResponseHeaderBytes`
 provides the Go transport's aggregate response-header cap, counting interim
 1xx blocks; a nonpositive value uses Go's 10 MiB default.
 `TestTransportDoesNotLimitDelivered1xxResponses` is covered through
-`DoWithGot1xxResponse`. `TestTransportIDNA` needs custom DNS resolver and DNS
-trace hooks that this API does not expose. URL
+`DoWithGot1xxResponse`. W2 converts the Unicode hosts from Go's
+`TestTransportIDNA` to Punycode before dialing, writing the Host field, or
+setting TLS server names. The paired Go test verifies `GetConn` and a custom
+`DialContext` see the A-label; the Goose integration uses the available static
+`Session.via` route and checks the emitted Host. A second host case covers
+`bücher.example`, and the shared redirect policy fixture checks
+Unicode/Punycode same-host and subdomain handling. Goose does not expose Go's
+per-host resolver callback or `DNSStart`/`DNSDone` trace events. A separate
+TLS 1.3 integration verifies Punycode SNI and certificate name against a local
+trusted certificate; Goose's HTTP/2 branch of Go's test is not covered. This
+conversion does not implement full UTS #46 mapping, Unicode normalization, or
+complete IDNA validation. URL
 userinfo-generated Basic authorization remains unsupported; callers can pass
 an explicit Authorization header. The W2-owned exchange honors caller-selected
 `Host` values while retaining the URL peer and TLS authority. Server tests for

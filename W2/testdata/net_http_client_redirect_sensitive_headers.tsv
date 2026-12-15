@@ -13,3 +13,7 @@ http://127.0.0.1/|http://x.127.0.0.1/|true
 http://[2001:db8::1]/|http://[2001:db8::1]/|true
 http://[2001:db8::1]/|http://x.[2001:db8::1]/|false
 http://example.test/|http://[::1%25.foo.com]/|false
+http://bücher.example/|http://xn--bcher-kva.example/|true
+http://bücher.example/|http://sub.bücher.example/|true
+http://гофер.го/|http://xn--c1ae0ajs.xn--c1aw/|true
+http://гофер.го/|http://xn--c1ae0ajs.xn--c1aw.evil/|false

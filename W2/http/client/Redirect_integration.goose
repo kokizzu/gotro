@@ -585,6 +585,64 @@ fn verify_expect_continue_cases(port: i64) {
     assert(cases == 6);
 }
 
+fn verify_idna_cases(port: i64) {
+    let fixture = L::ReadFile("W2/testdata/net_http_idna.tsv");
+    assert(fixture.len > 0);
+    let lines = S::Split(fixture, "\n");
+    var cases = 0;
+    for line_index in lines.len {
+        let line = lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 2);
+        var session = http::session(2000);
+        session.via = "127.0.0.1";
+        let url = str("http://", fields[0], ":", port, "/idna/", cases);
+        let response, error = W2HttpClient::Do(session, "GET", url, [], "", "");
+        if error.code != 0 || response.status != 200 || response.body != "idna-ok" {
+            print("IDNA request ", fields[0], " failed: status ", response.status, " error ", error.code);
+            assert(false);
+        }
+        http::free(session);
+        cases++;
+    }
+    assert(cases == 2);
+
+    let _, invalid_leading_hyphen = W2HttpClient::IDNAToASCII("-invalid.example");
+    let _, invalid_empty_label = W2HttpClient::IDNAToASCII("example..test");
+    assert(!invalid_leading_hyphen && !invalid_empty_label);
+}
+
+fn verify_idna_sensitive_host_policy() {
+    let fixture = L::ReadFile("W2/testdata/net_http_client_redirect_sensitive_headers.tsv");
+    assert(fixture.len > 0);
+    let lines = S::Split(fixture, "\n");
+    var cases = 0;
+    for line_index in lines.len {
+        let line = lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 3);
+        let want = fields[2] == "true";
+        assert(W2HttpClient::ShouldCopySensitiveHeaders(fields[0], fields[1]) == want);
+        cases++;
+    }
+    assert(cases == 18);
+}
+
+fn verify_idna_tls_case(port: i64, ca_pem: const u8[:]) {
+    let session, trusted = http::session_trusting(ca_pem, 2000);
+    assert(trusted);
+    session.via = "127.0.0.1";
+    let url = str("https://гофер.го:", port, "/idna/0");
+    let response, error = W2HttpClient::Do(session, "GET", url, [], "", "");
+    if error.code != 0 || response.status != 200 || response.body != "idna-tls-ok" {
+        print("IDNA TLS request failed: status ", response.status, " error ", error.code);
+        assert(false);
+    }
+    http::free(session);
+}
+
 fn main() {
     var port_text: u8[>..] = [];
     assert(env("GOTRO_W2_HTTP_CLIENT_PORT", port_text));
@@ -595,6 +653,8 @@ fn main() {
     }
     assert(port > 0 && port < 65536);
     let base_url = str("http://127.0.0.1:", port);
+    verify_idna_cases(port);
+    verify_idna_sensitive_host_policy();
 
     var expect_continue_port_text: u8[>..] = [];
     assert(env("GOTRO_W2_HTTP_CLIENT_EXPECT_CONTINUE_PORT", expect_continue_port_text));
@@ -760,6 +820,7 @@ fn main() {
     assert(env("GOTRO_W2_HTTP_CLIENT_CA_PATH", ca_path));
     let ca_pem = L::ReadFile(ca_path);
     assert(ca_pem.len > 0);
+    verify_idna_tls_case(tls_port, ca_pem);
     let tls_fixture = L::ReadFile("W2/testdata/net_http_client_tls.tsv");
     assert(tls_fixture.len > 0);
     let tls_lines = S::Split(tls_fixture, "\n");

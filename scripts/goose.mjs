@@ -2250,14 +2250,15 @@ async function runMeiliIntegration() {
   }
 }
 
-function testCertificate(service, sanIp = '127.0.0.1') {
+function testCertificate(service, sanIp = '127.0.0.1', sanDns = []) {
   const directory = mkdtempSync(path.join(os.tmpdir(), `gotro-${service}-tls-`));
   const keyPath = path.join(directory, 'server.key');
   const certificatePath = path.join(directory, 'server.pem');
+  const subjectAltName = [`IP:${sanIp}`, ...sanDns.map((name) => `DNS:${name}`)].join(',');
   const generated = spawnSync('openssl', [
     'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-sha256', '-days', '1',
     '-keyout', keyPath, '-out', certificatePath, '-subj', `/CN=${sanIp}`,
-    '-addext', `subjectAltName=IP:${sanIp}`,
+    '-addext', `subjectAltName=${subjectAltName}`,
   ], { encoding: 'utf8' });
   if (generated.status !== 0) {
     rmSync(directory, { recursive: true, force: true });
@@ -2748,6 +2749,11 @@ async function runW2HttpClientIntegration() {
     .split('\n')
     .filter((line) => line.length > 0 && !line.startsWith('#'))
     .map((line) => line.split('|'));
+  const idnaRows = readFileSync(path.join(root, 'W2/testdata/net_http_idna.tsv'), 'utf8')
+    .split('\n')
+    .filter((line) => line.length > 0 && !line.startsWith('#'))
+    .map((line) => line.split('|'));
+  const idnaRequests = [];
   const timeoutRows = readFileSync(path.join(root, 'W2/testdata/net_http_client_timeout.tsv'), 'utf8')
     .split('\n')
     .filter((line) => line.length > 0 && !line.startsWith('#'))
@@ -2787,8 +2793,12 @@ async function runW2HttpClientIntegration() {
   const responseSequenceErrors = [];
   const responseSequenceSockets = new Set();
   const timeoutFixtures = new Map(timeoutRows.map((fields) => [`/timeout-${fields[1] === 'headers' ? 'headers' : 'body'}`, fields]));
-  const tlsCertificate = testCertificate('w2-http-client');
+  const tlsCertificate = testCertificate('w2-http-client', '127.0.0.1', [
+    'xn--c1ae0ajs.xn--c1aw', 'xn--bcher-kva.example',
+  ]);
   const tlsRequests = [];
+  const tlsIdnaRequests = [];
+  const tlsIdnaErrors = [];
   const pendingResponseTimers = new Set();
   const sequenceRows = readFileSync(path.join(root, 'W2/testdata/net_http_client_redirect_sequence.tsv'), 'utf8')
     .split('\n')
@@ -2827,6 +2837,18 @@ async function runW2HttpClientIntegration() {
       const record = { url: parsed.pathname + parsed.search, method: request.method, headers: request.headers, body };
       requests.push(record);
       try {
+        if (parsed.pathname.startsWith('/idna/')) {
+          const index = Number(parsed.pathname.slice('/idna/'.length));
+          const fields = idnaRows[index];
+          if (!fields || fields.length !== 2) throw new Error(`missing IDNA fixture row ${index}`);
+          const wantHost = `${fields[1]}:${port}`;
+          if (request.method !== 'GET' || request.headers.host !== wantHost || body !== '') {
+            throw new Error(`IDNA request ${index} = ${request.method} ${request.headers.host} ${JSON.stringify(body)}, want GET ${wantHost} with empty body`);
+          }
+          idnaRequests.push(record);
+          response.end('idna-ok');
+          return;
+        }
         if (parsed.pathname === '/head') {
           if (request.method !== 'HEAD' || body !== '') throw new Error(`HEAD request was ${request.method} with ${JSON.stringify(body)}`);
           const contentLength = parsed.searchParams.get('cl');
@@ -3217,6 +3239,22 @@ async function runW2HttpClientIntegration() {
     request.once('end', () => {
       const body = Buffer.concat(chunks).toString('utf8');
       const pathname = new URL(request.url ?? '/', 'https://127.0.0.1').pathname;
+      if (pathname.startsWith('/idna/')) {
+        const index = Number(pathname.slice('/idna/'.length));
+        const fields = idnaRows[index];
+        const wantHost = fields ? `${fields[1]}:${tlsPort}` : '';
+        const servername = request.socket.servername ?? '';
+        if (!fields || request.method !== 'GET' || request.headers.host !== wantHost ||
+            servername !== fields[1] || body !== '') {
+          tlsIdnaErrors.push(`IDNA TLS request ${index} = ${request.method} ${request.headers.host} SNI=${servername} body=${JSON.stringify(body)}, want Host/SNI ${wantHost}/${fields?.[1] ?? '<fixture>'}`);
+          response.writeHead(500, { 'Content-Type': 'text/plain' });
+          response.end('invalid IDNA TLS request');
+          return;
+        }
+        tlsIdnaRequests.push({ pathname, host: request.headers.host, servername });
+        response.end('idna-tls-ok');
+        return;
+      }
       tlsRequests.push({ method: request.method, pathname, body });
       if (request.method !== 'GET' || pathname !== '/tls' || body !== '') {
         response.writeHead(500, { 'Content-Type': 'text/plain' });
@@ -3427,6 +3465,13 @@ async function runW2HttpClientIntegration() {
     if (result.code !== 0) throw new Error(`Goose HTTP client integration failed (${result.code}, ${result.signal}): ${childOutput}`);
 
     if (serverErrors.length > 0) throw new Error(`Goose HTTP client peer assertion failed: ${serverErrors.join('; ')}`);
+    if (tlsIdnaErrors.length > 0) throw new Error(`Goose IDNA TLS peer assertion failed: ${tlsIdnaErrors.join('; ')}`);
+    if (tlsIdnaRequests.length !== 1 || tlsIdnaRequests[0].servername !== 'xn--c1ae0ajs.xn--c1aw') {
+      throw new Error(`IDNA TLS integration requests = ${JSON.stringify(tlsIdnaRequests)}, want one Punycode SNI request`);
+    }
+    if (idnaRows.length !== 2 || idnaRequests.length !== idnaRows.length) {
+      throw new Error(`IDNA integration rows/requests = ${idnaRows.length}/${idnaRequests.length}, want 2/2`);
+    }
     if (tlsHandshakeConnections !== 1) throw new Error(`Goose TLS handshake attempts = ${tlsHandshakeConnections}, want 1`);
     if (responseSequenceErrors.length > 0) throw new Error(`response sequence request mismatch: ${responseSequenceErrors.join('; ')}`);
     if (expectContinueErrors.length > 0) throw new Error(`Expect: 100-continue peer assertion failed: ${expectContinueErrors.join('; ')}`);
