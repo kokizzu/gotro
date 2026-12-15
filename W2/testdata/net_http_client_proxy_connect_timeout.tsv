@@ -1,2 +1,3 @@
-#case|timeout ms|method|target URL|CONNECT authority
-stalled-connect|250|GET|https://origin.test/|origin.test:443
+#case|timeout ms|method|target URL|CONNECT authority|timeout source
+stalled-connect-session|250|GET|https://origin.test/|origin.test:443|session
+stalled-connect-client-timeout|500|GET|https://origin.test/|origin.test:443|client

@@ -70,11 +70,13 @@ POST/DELETE sequences adapted from Go's `TestPostRedirects` and
 `TestDeleteRedirects`, three shared HEAD/Content-Length cases, 14 Referer cases,
 and 14 sensitive-header host-policy cases. Four shared TLS fixtures cover a
 trusted CA, unknown authority, hostname mismatch, and HTTPS-to-HTTP mismatch;
-the TLS peer uses TLS 1.3. Shared timeout fixtures check header and body phases
-against Go's `Client.Timeout` and Goose's per-I/O session wait limit. Goose
-detects both, but its buffered response returns the body-phase failure from
-`Do` with status zero, while Go exposes the response and partial body before
-the body-read timeout. Its local HTTP integration covers 37 supported method/status rows
+the TLS peer uses TLS 1.3. Two shared timeout cases compare Go's
+`Client.Timeout` at the header and body phases with Goose's per-I/O Session
+wait limit; four more cases check the overall timeout budget across direct
+requests and redirects. Goose detects both phase timeouts, but its buffered
+response returns a body failure from `Do` with status zero, while Go exposes
+the response and partial body before the body-read timeout. Its local HTTP
+integration covers 37 supported method/status rows
 plus the same redirect sequences, HEAD body suppression, body-header
 stripping, custom `Request.Host` on relative versus absolute redirects,
 redirect-body draining with connection reuse, five `TestTransportUserAgent`
@@ -94,12 +96,19 @@ callbacks across two hosts, and CookieJar URL matching with a custom
 `http://` and `https://` proxies with absolute-form request targets and
 caller-supplied `Proxy-Authorization`; three shared cases compare plain and
 TLS proxy requests with Go `net/http`. The session verifies HTTPS proxy
-certificates. HTTPS targets need CONNECT tunneling and are rejected. Automatic
-environment proxy selection, proxy URL credentials, and SOCKS remain
-unsupported. Custom `CheckRedirect`, request-context cancellation, end-to-end
-`Client.Timeout` semantics, non-replayable streaming bodies,
-transport retry/pooling, and full server-lifecycle tests remain outside this
-surface; see `W2/README.md` for the exact case breakdown and limits. Four shared
+certificates. HTTPS targets use CONNECT over HTTP proxies; HTTPS-proxy CONNECT
+(TLS inside TLS) remains unsupported. `DoWithProxyFromEnvironment` selects
+HTTP/HTTPS proxies from the environment, including `NO_PROXY`; proxy URL
+credentials and no-auth SOCKS5 are also implemented.
+`DoWithClientTimeout` and its HTTP proxy, SOCKS5, and environment-selected
+variants apply one overall budget through connection setup, redirects, and
+buffered response reads. Shared direct and HTTP CONNECT timeout cases compare
+Go's `Client.Timeout`, while local SOCKS5 integration verifies direct and
+environment-selected timeout behavior and socket closure. Goose buffers the
+response, so a body timeout returns status zero rather than Go's response plus
+partial-body error. Request-context cancellation, non-replayable streaming
+bodies, transport retry/pooling, and full server-lifecycle tests remain outside
+this surface; see `W2/README.md` for the exact case breakdown and limits. Four shared
 TLS fixtures cover trusted and untrusted certificates, hostname mismatch, and
 HTTPS-to-HTTP protocol mismatch; the TLS peer uses TLS 1.3. Separately,
 W2 has 65 shared response status-line cases covering every

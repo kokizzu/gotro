@@ -3677,7 +3677,9 @@ async function runW2HttpClientIntegration() {
       return;
     }
     if (timeoutCase) {
-      proxyConnectTimeoutRequests.push({ authority: request.url, host: request.headers.host, timeout: Number(fields[1]) });
+      proxyConnectTimeoutRequests.push({
+        authority: request.url, host: request.headers.host, timeout: Number(fields[1]), source: fields[5],
+      });
       clientSocket.on('error', () => {});
       proxyConnectSockets.add(clientSocket);
       let resolveClosed;
@@ -4127,13 +4129,13 @@ async function runW2HttpClientIntegration() {
     if (proxyConnectRows.length !== 7 || proxyConnectRequests.length !== proxyConnectRows.length ||
         proxyConnectResponseRows.length !== 2 || proxyConnectResponseRequests.length !== proxyConnectResponseRows.length ||
         proxyConnectHeaderLimitRows.length !== 1 || proxyConnectHeaderLimitRequests.length !== proxyConnectHeaderLimitRows.length ||
-        proxyConnectTimeoutRows.length !== 1 || proxyConnectTimeoutRequests.length !== proxyConnectTimeoutRows.length ||
+        proxyConnectTimeoutRows.length !== 2 || proxyConnectTimeoutRequests.length !== proxyConnectTimeoutRows.length ||
         tlsProxyConnectRequests.length !== 5 ||
         tlsProxyConnectRequests[0].method !== 'GET' || tlsProxyConnectRequests[1].method !== 'HEAD' ||
         tlsProxyConnectRequests[2].method !== 'GET' || tlsProxyConnectRequests[3].method !== 'GET' ||
         tlsProxyConnectRequests[4].method !== 'HEAD' ||
         tlsProxyConnectRequests.some((request) => request.host !== `127.0.0.1:${tlsPort}`)) {
-      throw new Error(`CONNECT integration rows/proxy/callback/limit/timeout/target = ${proxyConnectRows.length}/${proxyConnectRequests.length}/${proxyConnectResponseRequests.length}/${proxyConnectHeaderLimitRequests.length}/${proxyConnectTimeoutRequests.length}/${JSON.stringify(tlsProxyConnectRequests)}, want 7/7/2/1/1/five verified target requests`);
+      throw new Error(`CONNECT integration rows/proxy/callback/limit/timeout/target = ${proxyConnectRows.length}/${proxyConnectRequests.length}/${proxyConnectResponseRequests.length}/${proxyConnectHeaderLimitRequests.length}/${proxyConnectTimeoutRequests.length}/${JSON.stringify(tlsProxyConnectRequests)}, want 7/7/2/1/2/five verified target requests`);
     }
     for (let index = 0; index < proxyConnectRows.length; index++) {
       const fields = proxyConnectRows[index];
@@ -4161,7 +4163,8 @@ async function runW2HttpClientIntegration() {
     for (let index = 0; index < proxyConnectTimeoutRows.length; index++) {
       const fields = proxyConnectTimeoutRows[index];
       const request = proxyConnectTimeoutRequests[index];
-      if (request.authority !== fields[4] || request.host !== fields[4] || request.timeout !== Number(fields[1])) {
+      if (request.authority !== fields[4] || request.host !== fields[4] ||
+          request.timeout !== Number(fields[1]) || request.source !== fields[5]) {
         throw new Error(`CONNECT timeout ${fields[0]} = ${JSON.stringify(request)}, want ${fields[4]} and ${fields[1]} ms`);
       }
     }
@@ -4344,6 +4347,7 @@ async function runW2Socks5Integration() {
   const serverErrors = [];
   const tunnelRequests = [];
   const targetRequests = [];
+  const timeoutResponseClosures = [];
   const sockets = new Set();
   let child = null;
   let childOutput = '';
@@ -4353,6 +4357,13 @@ async function runW2Socks5Integration() {
       response.setHeader('X-Sentinel', 'socks5-environment-proxy-ok');
       response.writeHead(200);
       response.end('selected through environment proxy');
+      return;
+    }
+    if (scheme === 'http' && request.method === 'GET' && request.url === '/socks5/client-timeout') {
+      targetRequests.push({ name: 'client-timeout', scheme, method: request.method, path: request.url });
+      let resolveClosed;
+      timeoutResponseClosures.push(new Promise((resolve) => { resolveClosed = resolve; }));
+      response.once('close', resolveClosed);
       return;
     }
     const fields = rows.find((candidate) => candidate[1] === scheme && candidate[4] === request.url);
@@ -4515,19 +4526,31 @@ async function runW2Socks5Integration() {
     if (result.code !== 0 || result.signal !== null) {
       throw new Error(`Goose SOCKS5 client integration exited ${JSON.stringify(result)}: ${childOutput}`);
     }
-    if (rows.length !== 3 || targetRequests.length !== rows.length + 1 || tunnelRequests.length !== rows.length + 1 || serverErrors.length > 0) {
+    if (timeoutResponseClosures.length !== 2) {
+      throw new Error(`SOCKS5 client timeout requests = ${timeoutResponseClosures.length}, want 2`);
+    }
+    const clientTimeoutClosed = await Promise.race([
+      Promise.all(timeoutResponseClosures).then(() => true),
+      new Promise((resolve) => setTimeout(() => resolve(false), 3000)),
+    ]);
+    if (!clientTimeoutClosed) throw new Error('SOCKS5 target sockets did not close after Client.Timeout');
+    if (rows.length !== 3 || targetRequests.length !== rows.length + 3 || tunnelRequests.length !== rows.length + 3 || serverErrors.length > 0) {
       throw new Error(`SOCKS5 integration rows/tunnels/target requests = ${rows.length}/${JSON.stringify(tunnelRequests)}/${JSON.stringify(targetRequests)}; errors=${serverErrors.join('; ')}`);
     }
     for (const fields of rows) {
       const wantAddressType = fields[2] === 'localhost' ? 3 : 1;
-      if (tunnelRequests.filter((request) => request.scheme === fields[1] && request.host === fields[2] && request.addressType === wantAddressType).length !== 1 ||
+      const wantTunnelCount = fields[1] === 'http' && fields[2] === '127.0.0.1' ? 2 : 1;
+      if (tunnelRequests.filter((request) => request.scheme === fields[1] && request.host === fields[2] && request.addressType === wantAddressType).length !== wantTunnelCount ||
           targetRequests.filter((request) => request.name === fields[0] && request.method === fields[3] && request.path === fields[4]).length !== 1) {
-        throw new Error(`SOCKS5 ${fields[0]} did not traverse exactly one verified tunnel`);
+        throw new Error(`SOCKS5 ${fields[0]} did not traverse the expected verified tunnel count ${wantTunnelCount}: ${JSON.stringify({ tunnelRequests, targetRequests })}`);
       }
     }
-    if (tunnelRequests.filter((request) => request.host === 'proxyenv.test' && request.addressType === 3).length !== 1 ||
+    if (tunnelRequests.filter((request) => request.host === 'proxyenv.test' && request.addressType === 3).length !== 2 ||
         targetRequests.filter((request) => request.name === 'proxy-environment').length !== 1) {
       throw new Error('DoWithProxyFromEnvironment did not select its SOCKS5h proxy exactly once');
+    }
+    if (targetRequests.filter((request) => request.name === 'client-timeout').length !== 2) {
+      throw new Error('SOCKS5 explicit and environment client-timeout requests were not both observed');
     }
     console.log('Goose SOCKS5 and environment proxy integration checks: ok');
   } finally {

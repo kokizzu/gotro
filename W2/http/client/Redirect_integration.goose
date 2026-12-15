@@ -380,19 +380,31 @@ fn verify_http_proxy_connect_timeout(
         let line = lines[line_index];
         if line.len == 0 || line[0] == '#' { continue; }
         let fields = S::Split(line, "|");
-        assert(fields.len == 5);
+        assert(fields.len == 6);
         let timeout_ms = S::AsI(fields[1]);
         assert(timeout_ms > 0);
-        var timeout_session = http::session(timeout_ms);
+        let session_timeout_ms = if fields[5] == "client" { 2000 } else { timeout_ms };
+        var timeout_session = http::session(session_timeout_ms);
         timeout_session.via = "127.0.0.1";
-        let response, error = W2HttpClient::DoWithHTTPProxy(
-            timeout_session, fields[2], fields[3], proxy_url, [], "", "",
-        );
-        assert(error.code != 0 && response.status == 0);
+        var response = http::ClientResponse { .. };
+        var error = http::Error { .. };
+        if fields[5] == "client" {
+            response, error = W2HttpClient::DoWithHTTPProxyClientTimeout(
+                timeout_session, fields[2], fields[3], proxy_url, [], "", "", timeout_ms,
+            );
+            assert(error.code == http::ETIMEDOUT && error.call == "Client.Timeout exceeded");
+        } else {
+            assert(fields[5] == "session");
+            response, error = W2HttpClient::DoWithHTTPProxy(
+                timeout_session, fields[2], fields[3], proxy_url, [], "", "",
+            );
+            assert(error.code != 0);
+        }
+        assert(response.status == 0 && timeout_session.ms == session_timeout_ms);
         http::free(timeout_session);
         cases++;
     }
-    assert(cases == 1);
+    assert(cases == 2);
 }
 
 fn verify_http_proxy_url_credentials(

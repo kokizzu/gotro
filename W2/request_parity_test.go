@@ -3627,6 +3627,25 @@ func TestW2SharedNetHTTPClientSOCKS5ProxyParity(t *testing.T) {
 			}
 		})
 	}
+	t.Run("client-timeout", func(t *testing.T) {
+		server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, request *http.Request) {
+			<-request.Context().Done()
+		}))
+		defer server.Close()
+
+		parsedProxy, err := url.Parse(proxyURL)
+		if err != nil {
+			t.Fatalf("parse SOCKS5 proxy URL: %v", err)
+		}
+		transport := &http.Transport{Proxy: http.ProxyURL(parsedProxy)}
+		defer transport.CloseIdleConnections()
+		client := &http.Client{Transport: transport, Timeout: 500 * time.Millisecond}
+		response, requestErr := client.Get(server.URL + "/socks5/client-timeout")
+		if response != nil {
+			_ = response.Body.Close()
+		}
+		requireNetHTTPTimeout(t, requestErr)
+	})
 }
 
 func TestW2SharedNetHTTPProxyFromEnvironmentParity(t *testing.T) {
@@ -4442,9 +4461,9 @@ func TestW2SharedNetHTTPClientHTTPProxyConnectHeaderLimitParity(t *testing.T) {
 }
 
 func TestW2SharedNetHTTPClientHTTPProxyConnectTimeoutParity(t *testing.T) {
-	rows := readDelimitedParityRows(t, "net_http_client_proxy_connect_timeout.tsv", 5, "|")
-	if len(rows) != 1 {
-		t.Fatalf("shared CONNECT timeout cases = %d, want 1", len(rows))
+	rows := readDelimitedParityRows(t, "net_http_client_proxy_connect_timeout.tsv", 6, "|")
+	if len(rows) != 2 {
+		t.Fatalf("shared CONNECT timeout cases = %d, want 2", len(rows))
 	}
 	for _, fields := range rows {
 		fields := fields
@@ -4463,12 +4482,14 @@ func TestW2SharedNetHTTPClientHTTPProxyConnectTimeoutParity(t *testing.T) {
 				t.Fatalf("parse proxy URL: %v", err)
 			}
 			serverDone := make(chan error, 1)
+			accepted := make(chan net.Conn, 1)
 			go func() {
 				conn, err := listener.Accept()
 				if err != nil {
 					serverDone <- fmt.Errorf("accept proxy connection: %w", err)
 					return
 				}
+				accepted <- conn
 				defer conn.Close()
 				_ = conn.SetReadDeadline(time.Now().Add(3 * time.Second))
 				reader := bufio.NewReader(conn)
@@ -4489,9 +4510,10 @@ func TestW2SharedNetHTTPClientHTTPProxyConnectTimeoutParity(t *testing.T) {
 				serverDone <- nil
 			}()
 
-			transport := &http.Transport{
-				Proxy: http.ProxyURL(proxyURL),
-				DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
+			transport := &http.Transport{Proxy: http.ProxyURL(proxyURL)}
+			client := &http.Client{Transport: transport}
+			if fields[5] == "session" {
+				transport.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
 					conn, err := (&net.Dialer{}).DialContext(ctx, network, address)
 					if err != nil {
 						return nil, err
@@ -4501,10 +4523,13 @@ func TestW2SharedNetHTTPClientHTTPProxyConnectTimeoutParity(t *testing.T) {
 						return nil, err
 					}
 					return conn, nil
-				},
+				}
+			} else if fields[5] == "client" {
+				client.Timeout = timeout
+			} else {
+				t.Fatalf("unknown timeout source %q", fields[5])
 			}
 			defer transport.CloseIdleConnections()
-			client := &http.Client{Transport: transport}
 			request, err := http.NewRequest(fields[2], fields[3], nil)
 			if err != nil {
 				t.Fatalf("create request: %v", err)
@@ -4517,6 +4542,18 @@ func TestW2SharedNetHTTPClientHTTPProxyConnectTimeoutParity(t *testing.T) {
 			var timeoutErr net.Error
 			if !errors.As(requestErr, &timeoutErr) || !timeoutErr.Timeout() {
 				t.Fatalf("stalled CONNECT error = %v, want a timed-out proxy read", requestErr)
+			}
+			if fields[5] == "client" {
+				// Keep this case focused on Client.Timeout's returned error. Close
+				// the test peer after the call so an unanswered CONNECT cannot leave
+				// the test server blocked on its socket read.
+				select {
+				case conn := <-accepted:
+					_ = conn.Close()
+				case <-time.After(time.Second):
+					t.Fatal("proxy did not accept the client-timeout CONNECT")
+				}
+				return
 			}
 			select {
 			case serverErr := <-serverDone:

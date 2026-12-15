@@ -42,16 +42,16 @@ fn main() {
         var response = http::ClientResponse { .. };
         var request_error = http::Error { .. };
         if fields[1] == "https" {
-            var session, trusted = http::session_trusting(ca_pem, 3000);
+            var session, trusted = http::session_trusting(ca_pem, 5000);
             assert(trusted);
-            response, request_error = W2HttpClient::DoWithSOCKS5Proxy(
-                session, fields[3], target_url, proxy_url, [], "", "",
+            response, request_error = W2HttpClient::DoWithSOCKS5ProxyClientTimeout(
+                session, fields[3], target_url, proxy_url, [], "", "", 3000,
             );
             http::free(session);
         } else {
-            var session = http::session(3000);
-            response, request_error = W2HttpClient::DoWithSOCKS5Proxy(
-                session, fields[3], target_url, proxy_url, [], "", "",
+            var session = http::session(5000);
+            response, request_error = W2HttpClient::DoWithSOCKS5ProxyClientTimeout(
+                session, fields[3], target_url, proxy_url, [], "", "", 3000,
             );
             http::free(session);
         }
@@ -63,16 +63,34 @@ fn main() {
     }
     assert(cases == 3);
 
-    var environment_session = http::session(3000);
+    var environment_session = http::session(5000);
     let environment_url = str("http://proxyenv.test:", http_port, "/socks5/proxy-env");
     let selected_environment_proxy, selection_error = W2HttpClient::ProxyFromEnvironment(environment_url);
     assert(selection_error.code == 0 && selected_environment_proxy == str("socks5h://127.0.0.1:", socks_port));
-    let environment_response, environment_error = W2HttpClient::DoWithProxyFromEnvironment(
-        environment_session, "GET", environment_url, [], "", "",
+    let environment_response, environment_error = W2HttpClient::DoWithProxyFromEnvironmentClientTimeout(
+        environment_session, "GET", environment_url, [], "", "", 3000,
     );
     let environment_sentinel, has_environment_sentinel = http::header(environment_response, "X-Sentinel");
     assert(environment_error.code == 0 && environment_response.status == 200);
     assert(has_environment_sentinel && environment_sentinel == "socks5-environment-proxy-ok");
     http::free(environment_session);
+
+    var socks_timeout_session = http::session(5000);
+    let socks_timeout_url = str("http://127.0.0.1:", http_port, "/socks5/client-timeout");
+    let socks_timeout_response, socks_timeout_error = W2HttpClient::DoWithSOCKS5ProxyClientTimeout(
+        socks_timeout_session, "GET", socks_timeout_url, str("socks5://127.0.0.1:", socks_port), [], "", "", 750,
+    );
+    assert(socks_timeout_error.code == http::ETIMEDOUT && socks_timeout_error.call == "Client.Timeout exceeded");
+    assert(socks_timeout_response.status == 0 && socks_timeout_session.ms == 5000);
+    http::free(socks_timeout_session);
+
+    var environment_timeout_session = http::session(5000);
+    let environment_timeout_url = str("http://proxyenv.test:", http_port, "/socks5/client-timeout");
+    let environment_timeout_response, environment_timeout_error = W2HttpClient::DoWithProxyFromEnvironmentClientTimeout(
+        environment_timeout_session, "GET", environment_timeout_url, [], "", "", 750,
+    );
+    assert(environment_timeout_error.code == http::ETIMEDOUT && environment_timeout_error.call == "Client.Timeout exceeded");
+    assert(environment_timeout_response.status == 0 && environment_timeout_session.ms == 5000);
+    http::free(environment_timeout_session);
     print("Gotro Goose SOCKS5 and environment proxy integration: ok");
 }

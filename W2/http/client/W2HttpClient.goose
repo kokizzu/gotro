@@ -113,6 +113,42 @@ fn DoWithProxyFromEnvironment(
     ) { event, cookies => FollowRedirect() };
 }
 
+// DoWithProxyFromEnvironmentClientTimeout adds one overall deadline to the
+// environment-selected proxy request and all redirect hops. The timeout is in
+// milliseconds; a nonpositive value disables it. The Session timeout can be
+// shorter and still wins.
+fn DoWithProxyFromEnvironmentClientTimeout(
+    session:           http::Session&,
+    method:            const u8[:],
+    url:               const u8[:],
+    headers:           const W2Http::HeaderField[:],
+    media:             const u8[:],
+    body:              const u8[:],
+    client_timeout_ms: i64,
+) -> http::ClientResponse, http::Error {
+    var http_proxy_upper:  u8[>..] = [];
+    var http_proxy_lower:  u8[>..] = [];
+    var https_proxy_upper: u8[>..] = [];
+    var https_proxy_lower: u8[>..] = [];
+    var no_proxy_upper:    u8[>..] = [];
+    var no_proxy_lower:    u8[>..] = [];
+    var request_method:    u8[>..] = [];
+    env("HTTP_PROXY", http_proxy_upper);
+    env("http_proxy", http_proxy_lower);
+    env("HTTPS_PROXY", https_proxy_upper);
+    env("https_proxy", https_proxy_lower);
+    env("NO_PROXY", no_proxy_upper);
+    env("no_proxy", no_proxy_lower);
+    env("REQUEST_METHOD", request_method);
+    var ignored_trailers = TrailerList { .. };
+    return w2_http_client_do(
+        session, method, url, headers, media, body, false, 0, false, DefaultExpectContinueTimeout, false,
+        ignored_trailers, [], "", [], true,
+        http_proxy_upper, http_proxy_lower, https_proxy_upper, https_proxy_lower,
+        no_proxy_upper, no_proxy_lower, request_method, 0, client_timeout_ms,
+    ) { event, cookies => FollowRedirect() };
+}
+
 struct ResponseHeaderLimitState {
     SearchFrom:  i64,
     PendingFrom: i64,
@@ -772,8 +808,7 @@ fn Do(
 // request, including connection setup, writes, response reads, and redirects.
 // Timeout is in milliseconds; a nonpositive value disables the deadline. The
 // Session timeout can still be shorter and will then report its own error.
-// HTTPS proxy and SOCKS5 entry points have separate tunnel operations and are
-// not accepted by this API.
+// Use the proxy-specific ClientTimeout variants for tunneled requests.
 fn DoWithClientTimeout(
     session:           http::Session&,
     method:            const u8[:],
@@ -787,6 +822,31 @@ fn DoWithClientTimeout(
     return w2_http_client_do(
         session, method, url, headers, media, body, false, 0, false, DefaultExpectContinueTimeout, false,
         ignored_trailers, [], "", [], false, "", "", "", "", "", "", "", 0, client_timeout_ms,
+    ) { event, cookies => FollowRedirect() };
+}
+
+// DoWithHTTPProxyClientTimeout applies one overall deadline to an explicit
+// HTTP proxy request, including CONNECT setup, TLS, response reads, and
+// redirects. Timeout is in milliseconds; a nonpositive value disables it. A
+// shorter Session timeout still takes precedence.
+fn DoWithHTTPProxyClientTimeout(
+    session:           http::Session&,
+    method:            const u8[:],
+    url:               const u8[:],
+    proxy_url:         const u8[:],
+    headers:           const W2Http::HeaderField[:],
+    media:             const u8[:],
+    body:              const u8[:],
+    client_timeout_ms: i64,
+) -> http::ClientResponse, http::Error {
+    if proxy_url.len == 0 {
+        return http::ClientResponse { .. }, w2_http_client_policy_error("HTTP proxy URL");
+    }
+    var ignored_trailers = TrailerList { .. };
+    return w2_http_client_do(
+        session, method, url, headers, media, body, false, 0, false, DefaultExpectContinueTimeout, false,
+        ignored_trailers, [], proxy_url, [], false,
+        "", "", "", "", "", "", "", 0, client_timeout_ms,
     ) { event, cookies => FollowRedirect() };
 }
 
@@ -831,6 +891,31 @@ fn DoWithSOCKS5Proxy(
     return w2_http_client_do(
         session, method, url, headers, media, body, false, 0, false, DefaultExpectContinueTimeout, false,
         ignored_trailers, [], proxy_url,
+    ) { event, cookies => FollowRedirect() };
+}
+
+// DoWithSOCKS5ProxyClientTimeout applies one overall deadline to proxy
+// negotiation, the tunneled HTTP/1 request, response reads, and redirects.
+// Timeout is in milliseconds; a nonpositive value disables it. A shorter
+// Session timeout still takes precedence.
+fn DoWithSOCKS5ProxyClientTimeout(
+    session:           http::Session&,
+    method:            const u8[:],
+    url:               const u8[:],
+    proxy_url:         const u8[:],
+    headers:           const W2Http::HeaderField[:],
+    media:             const u8[:],
+    body:              const u8[:],
+    client_timeout_ms: i64,
+) -> http::ClientResponse, http::Error {
+    if !w2_http_client_is_socks5_url(proxy_url) {
+        return http::ClientResponse { .. }, w2_http_client_policy_error("SOCKS5 proxy URL");
+    }
+    var ignored_trailers = TrailerList { .. };
+    return w2_http_client_do(
+        session, method, url, headers, media, body, false, 0, false, DefaultExpectContinueTimeout, false,
+        ignored_trailers, [], proxy_url, [], false,
+        "", "", "", "", "", "", "", 0, client_timeout_ms,
     ) { event, cookies => FollowRedirect() };
 }
 
