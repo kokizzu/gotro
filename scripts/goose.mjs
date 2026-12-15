@@ -2756,7 +2756,21 @@ async function runW2HttpClientIntegration() {
     .split('\n')
     .filter((line) => line.length > 0 && !line.startsWith('#'))
     .map((line) => line.split('|'));
-  const responseSequenceResponses = new Map(responseSequenceRows.map((fields) => [fields[0], fields[3].replaceAll('<CRLF>', '\r\n')]));
+  const expandResponseSequence = (raw) => {
+    if (raw === '@header-476') {
+      return `HTTP/1.1 204 No Content\r\nX-Pad: ${'a'.repeat(476)}\r\n\r\n`;
+    }
+    if (raw === '@header-477') {
+      return `HTTP/1.1 204 No Content\r\nX-Pad: ${'a'.repeat(477)}\r\n\r\n`;
+    }
+    if (raw === '@six-1xx') {
+      const interim = Array.from({ length: 6 }, () =>
+        `HTTP/1.1 123 Interim\r\nX-Pad: ${'a'.repeat(80)}\r\n\r\n`).join('');
+      return `${interim}HTTP/1.1 204 No Content\r\n\r\n`;
+    }
+    return raw.replaceAll('<CRLF>', '\r\n');
+  };
+  const responseSequenceResponses = new Map(responseSequenceRows.map((fields) => [fields[0], expandResponseSequence(fields[3])]));
   const responseSequenceRequests = [];
   const responseSequenceErrors = [];
   const responseSequenceSockets = new Set();
@@ -3215,7 +3229,12 @@ async function runW2HttpClientIntegration() {
         socket.destroy();
         return;
       }
-      socket.end(response, 'latin1');
+      if (name === 'exact-header-limit') {
+        socket.write(response.slice(0, -2), 'latin1');
+        setTimeout(() => socket.end(response.slice(-2), 'latin1'), 5);
+      } else {
+        socket.end(response, 'latin1');
+      }
     });
   });
 

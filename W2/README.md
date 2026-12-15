@@ -432,11 +432,15 @@ missing and invalid Location values, and Go's ten-redirect limit including
 the retained last response. Nine shared `TestTransportRejectsInvalidHeaders`
 rows compare valid and invalid field names and values; Goose rejects invalid
 headers before opening a socket. One hundred empty-body responses also confirm
-that Go and Goose reuse their HTTP/1 connection. Four shared response-sequence
+that Go and Goose reuse their HTTP/1 connection. Nine shared response-sequence
 fixtures cover Go's `TestTransportReading100Continue`,
 `TestTransportIgnore1xxResponses`, and `TestTransportTreat101Terminal`: `100`
 and unknown `123` responses are skipped before the final response, ten interim
-responses are skipped in one exchange, and `101` is returned as terminal.
+responses are skipped in one exchange, and `101` is returned as terminal. The
+same fixture ports `TestTransportResponseHeaderLength` and
+`TestTransportLimits1xxResponses`: a response header under a configured cap is
+accepted, while an oversized final header and cumulative oversized interim
+headers fail before a response is returned.
 Goose does not expose Go's `Got1xxResponse` trace callback or a duplex
 protocol-switch body, so the `101` session is closed after its status and
 headers are read. The shared `100` case exercises interim parsing with a
@@ -491,9 +495,9 @@ and Header map allocation internals have no equivalent in these Goose helpers.
 The `TestTransportExpect100Continue*` cases need the transport to gate a
 streaming request body and decide whether to send it based on interim/final
 responses and `ExpectContinueTimeout`; this adapter sends its already-buffered
-body before reading responses. `TestTransportResponseHeaderLength` and
-`TestTransportLimits1xxResponses` need a configurable aggregate response-header
-limit, which this client API does not expose.
+body before reading responses. `W2HttpClient::DoWithMaxResponseHeaderBytes`
+provides the Go transport's aggregate response-header cap, counting interim
+1xx blocks; a nonpositive value uses Go's 10 MiB default.
 `TestTransportDoesNotLimitDelivered1xxResponses` needs the `Got1xxResponse`
 callback. `TestTransportIDNA` needs custom DNS resolver and DNS trace hooks
 that this API does not expose. URL

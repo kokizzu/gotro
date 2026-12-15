@@ -2365,11 +2365,11 @@ func TestW2SharedNetHTTPClientNoHostParity(t *testing.T) {
 }
 
 func TestW2SharedNetHTTPClientResponseSequencesParity(t *testing.T) {
-	rows := readDelimitedParityRows(t, "net_http_client_response_sequences.tsv", 8, "|")
+	rows := readDelimitedParityRows(t, "net_http_client_response_sequences.tsv", 9, "|")
 	responses := make(map[string]string, len(rows))
 	fixtures := make(map[string][]string, len(rows))
 	for _, fields := range rows {
-		responses[fields[0]] = strings.NewReplacer("<CRLF>", "\r\n").Replace(fields[3])
+		responses[fields[0]] = expandW2HTTPResponseSequence(fields[3])
 		fixtures[fields[0]] = fields
 	}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -2394,7 +2394,21 @@ func TestW2SharedNetHTTPClientResponseSequencesParity(t *testing.T) {
 			return
 		}
 		defer conn.Close()
-		if _, err := writer.WriteString(raw); err != nil {
+		if name == "exact-header-limit" {
+			if _, err := writer.WriteString(raw[:len(raw)-2]); err != nil {
+				t.Errorf("write split response header prefix: %v", err)
+				return
+			}
+			if err := writer.Flush(); err != nil {
+				t.Errorf("flush split response header prefix: %v", err)
+				return
+			}
+			time.Sleep(5 * time.Millisecond)
+			if _, err := writer.WriteString(raw[len(raw)-2:]); err != nil {
+				t.Errorf("write split response header terminator: %v", err)
+				return
+			}
+		} else if _, err := writer.WriteString(raw); err != nil {
 			t.Errorf("write raw response sequence: %v", err)
 			return
 		}
@@ -2404,9 +2418,18 @@ func TestW2SharedNetHTTPClientResponseSequencesParity(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := server.Client()
 	for _, fields := range rows {
 		t.Run(fields[0], func(t *testing.T) {
+			client := server.Client()
+			if fields[8] != "-" {
+				limit, err := strconv.ParseInt(fields[8], 10, 64)
+				if err != nil || limit <= 0 {
+					t.Fatalf("invalid response header limit %q", fields[8])
+				}
+				transport := &http.Transport{MaxResponseHeaderBytes: limit}
+				defer transport.CloseIdleConnections()
+				client = &http.Client{Transport: transport}
+			}
 			requestBody := ""
 			if fields[2] != "-" {
 				requestBody = fields[2]
@@ -2453,6 +2476,26 @@ func TestW2SharedNetHTTPClientResponseSequencesParity(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func expandW2HTTPResponseSequence(raw string) string {
+	switch raw {
+	case "@header-476":
+		return "HTTP/1.1 204 No Content\r\nX-Pad: " + strings.Repeat("a", 476) + "\r\n\r\n"
+	case "@header-477":
+		return "HTTP/1.1 204 No Content\r\nX-Pad: " + strings.Repeat("a", 477) + "\r\n\r\n"
+	case "@six-1xx":
+		var response strings.Builder
+		for range 6 {
+			response.WriteString("HTTP/1.1 123 Interim\r\nX-Pad: ")
+			response.WriteString(strings.Repeat("a", 80))
+			response.WriteString("\r\n\r\n")
+		}
+		response.WriteString("HTTP/1.1 204 No Content\r\n\r\n")
+		return response.String()
+	default:
+		return strings.NewReplacer("<CRLF>", "\r\n").Replace(raw)
 	}
 }
 

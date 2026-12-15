@@ -407,17 +407,23 @@ fn verify_response_sequences(port: i64) {
         let line = lines[line_index];
         if line.len == 0 || line[0] == '#' { continue; }
         let fields = S::Split(line, "|");
-        assert(fields.len == 8);
+        assert(fields.len == 9);
         var session = http::session(2000);
         session.via = "127.0.0.1";
         let url = str("http://127.0.0.1:", port, "/", fields[0]);
         let body:  const u8[:] = if fields[2] == "-" { "" } else { fields[2] };
         let media: const u8[:] = if body.len > 0 { "text/plain" } else { "" };
-        let response, error = W2HttpClient::Do(session, fields[1], url, [], media, body);
+        let max_response_header_bytes = if fields[8] == "-" { 0 } else { S::AsI(fields[8]) };
+        let response, error = W2HttpClient::DoWithMaxResponseHeaderBytes(
+            session, fields[1], url, [], media, body, max_response_header_bytes,
+        );
         if fields[4] == "error" {
             if error.code == 0 || response.status != 0 {
                 print("response sequence ", fields[0], " returned status ", response.status, ", error ", error.code, "; want error without a response");
                 assert(false);
+            }
+            if fields[0] == "over-header-limit" || fields[0] == "over-interim-header-limit" {
+                assert(error.call == "response headers exceeded");
             }
             http::free(session);
             cases++;
@@ -451,7 +457,7 @@ fn verify_response_sequences(port: i64) {
         http::free(session);
         cases++;
     }
-    assert(cases == 6);
+    assert(cases == 9);
 }
 
 fn main() {

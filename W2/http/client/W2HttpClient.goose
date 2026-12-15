@@ -5,6 +5,14 @@ import W2Http from "..";
 namespace W2HttpClient;
 
 let MaxRedirects = 10;
+let DefaultMaxResponseHeaderBytes = 10 * 1024 * 1024;
+
+struct ResponseHeaderLimitState {
+    SearchFrom:  i64,
+    PendingFrom: i64,
+    Counted:     i64,
+    Complete:    bool,
+}
 
 // One callback event in DoWithCookieJar. IsResponse=false asks the callback
 // for cookies to send. IsResponse=true supplies valid Set-Cookie field values
@@ -221,7 +229,24 @@ fn Do(
     media:   const u8[:],
     body:    const u8[:],
 ) -> http::ClientResponse, http::Error {
-    return w2_http_client_do(session, method, url, headers, media, body, false) { event, cookies => {} };
+    return w2_http_client_do(session, method, url, headers, media, body, false, 0) { event, cookies => {} };
+}
+
+// DoWithMaxResponseHeaderBytes applies Go Transport.MaxResponseHeaderBytes
+// semantics to the accumulated HTTP/1 response headers. A nonpositive limit
+// uses net/http's 10 MiB default. Interim 1xx headers count toward the limit.
+fn DoWithMaxResponseHeaderBytes(
+    session:                   http::Session&,
+    method:                    const u8[:],
+    url:                       const u8[:],
+    headers:                   const W2Http::HeaderField[:],
+    media:                     const u8[:],
+    body:                      const u8[:],
+    max_response_header_bytes: i64,
+) -> http::ClientResponse, http::Error {
+    return w2_http_client_do(
+        session, method, url, headers, media, body, false, max_response_header_bytes,
+    ) { event, cookies => {} };
 }
 
 // CloseIdleConnections closes the currently idle socket held by this session.
@@ -244,17 +269,18 @@ fn DoWithCookieJar<Jar: fn(CookieJarEvent, const u8[:][>..]&)>(
     media:   const u8[:],
     body:    const u8[:],
 ) -> http::ClientResponse, http::Error {
-    return w2_http_client_do(session, method, url, headers, media, body, true) { event, cookies => Jar(event, cookies); };
+    return w2_http_client_do(session, method, url, headers, media, body, true, 0) { event, cookies => Jar(event, cookies); };
 }
 
 fn w2_http_client_do<Jar: fn(CookieJarEvent, const u8[:][>..]&)>(
-    session:            http::Session&,
-    method:             const u8[:],
-    url:                const u8[:],
-    headers:            const W2Http::HeaderField[:],
-    media:              const u8[:],
-    body:               const u8[:],
-    cookie_jar_enabled: bool,
+    session:                   http::Session&,
+    method:                    const u8[:],
+    url:                       const u8[:],
+    headers:                   const W2Http::HeaderField[:],
+    media:                     const u8[:],
+    body:                      const u8[:],
+    cookie_jar_enabled:        bool,
+    max_response_header_bytes: i64,
 ) -> http::ClientResponse, http::Error {
     var current_url:    u8[>..]     = str(url);
     var current_method: const u8[:] = if method.len == 0 { "GET" } else { method };
@@ -300,6 +326,7 @@ fn w2_http_client_do<Jar: fn(CookieJarEvent, const u8[:][>..]&)>(
             !first_request,
             referer,
             has_referer,
+            max_response_header_bytes,
         );
         if request_error.code != 0 { return response, request_error; }
 
@@ -375,6 +402,7 @@ fn w2_http_client_send(
     replace_referer:              bool,
     referer:                      const u8[:],
     has_referer:                  bool,
+    max_response_header_bytes:    i64,
 ) -> http::ClientResponse, http::Error {
     let cookie_header, has_cookie_header = w2_http_client_cookie_header(
         headers, jar_cookies, explicit_cookie_override, has_explicit_cookie_override, strip_sensitive_headers,
@@ -388,6 +416,7 @@ fn w2_http_client_send(
     );
     return w2_http_client_exchange_with_host(
         session, method, url, host_override, send_host_override && host_override.len > 0, request, headers,
+        max_response_header_bytes,
     );
 }
 
@@ -520,13 +549,14 @@ fn w2_http_client_rewrite_transport_headers(
 // public HTTP/1 socket primitives so W2 can match those Go semantics and honor
 // Request.Host without changing the URL peer or TLS name.
 fn w2_http_client_exchange_with_host(
-    session:           http::Session&,
-    method:            const u8[:],
-    url:               const u8[:],
-    host:              const u8[:],
-    use_host_override: bool,
-    request:           http::ClientRequest&,
-    headers:           const W2Http::HeaderField[:],
+    session:                   http::Session&,
+    method:                    const u8[:],
+    url:                       const u8[:],
+    host:                      const u8[:],
+    use_host_override:         bool,
+    request:                   http::ClientRequest&,
+    headers:                   const W2Http::HeaderField[:],
+    max_response_header_bytes: i64,
 ) -> http::ClientResponse, http::Error {
     var response = http::ClientResponse { .. };
     var parsed_url, url_ok = http::parse_url(url);
@@ -550,6 +580,14 @@ fn w2_http_client_exchange_with_host(
 
     var raw:    u8[>..]   = [];
     var buffer: u8[16384] = [0; 16384];
+    let response_header_limit = if max_response_header_bytes > 0 {
+        max_response_header_bytes
+    } else {
+        DefaultMaxResponseHeaderBytes
+    };
+    var response_header_limit_state = ResponseHeaderLimitState {
+        SearchFrom: 0, PendingFrom: 0, Counted: 0, Complete: false,
+    };
     loop {
         let count, read_error = http::take(session, buffer);
         if read_error.code != 0 {
@@ -558,6 +596,12 @@ fn w2_http_client_exchange_with_host(
             return response, read_error;
         }
         if count > 0 { raw.append(buffer[..count]); }
+        if w2_http_client_response_header_limit_exceeded(
+            raw, response_header_limit, response_header_limit_state,
+        ) {
+            http::hangup(session);
+            return response, w2_http_client_policy_error("response headers exceeded");
+        }
         let read = ReadResponse(raw, count == 0, method == "HEAD", session.max_body, response);
         if read == http::READ_COMPLETE || read == http::READ_AT_CLOSE {
             let connection, has_connection = http::header(response, "Connection");
@@ -573,6 +617,36 @@ fn w2_http_client_exchange_with_host(
             response.status = 0;
             return response, w2_http_client_policy_error("response");
         }
+    }
+}
+
+fn w2_http_client_response_header_limit_exceeded(
+    raw:   const u8[:],
+    limit: i64,
+    state: ResponseHeaderLimitState&,
+) -> bool {
+    if state.Complete { return false; }
+    loop {
+        let relative_end = find(raw[state.SearchFrom..], "\r\n\r\n");
+        if relative_end < 0 {
+            let pending_bytes = state.Counted + raw.len - state.PendingFrom;
+            if pending_bytes > limit { return true; }
+            state.SearchFrom = if raw.len > 3 { raw.len - 3 } else { state.PendingFrom };
+            if state.SearchFrom < state.PendingFrom { state.SearchFrom = state.PendingFrom; }
+            return false;
+        }
+
+        let header_end = state.SearchFrom + relative_end + 4;
+        state.Counted += header_end - state.PendingFrom;
+        if state.Counted > limit { return true; }
+        let status = w2_http_response_status_code(raw[state.PendingFrom..header_end]);
+        state.PendingFrom = header_end;
+        state.SearchFrom = header_end;
+        if status < 100 || status >= 200 || status == 101 {
+            state.Complete = true;
+            return false;
+        }
+        if state.SearchFrom == raw.len { return false; }
     }
 }
 
