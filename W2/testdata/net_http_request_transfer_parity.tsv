@@ -1,4 +1,4 @@
-#case|headers (CRLF escaped; @empty is an empty field value)|Goose max body|Go result|Go Content-Length|Go Transfer-Encoding|Goose status|Goose Content-Length|Goose Transfer-Encoding
+#case|headers (CRLF escaped; @empty is an empty field value)|Goose body limit|Go result|Go Content-Length|Go Transfer-Encoding|Goose status|Goose Content-Length|Goose Transfer-Encoding
 no-framing|-|1048576|ok|0|-|200|0|-
 content-length-three|Content-Length: 3|1048576|ok|3|-|200|3|-
 content-length-leading-zeroes|Content-Length: 003|1048576|ok|3|-|200|3|-

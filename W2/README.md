@@ -350,8 +350,9 @@ authorization cases, 4 `SetBasicAuth` cases, eight rows covering Go's four
 cases, 50 `DetectContentType` cases, six `http.Error` cases, four
 `Response.Cookies` header collections, 33 response-read cases, 40
 response-read error cases, 12 `Response.Location` cases, 16 `ParseTime` cases,
-43 raw request-parser cases, 18 request-framing cases, two response-body boundary cases adapted from
-Go's `TestReadResponseCloseInMiddle`, and 10 multipart file cases. The counts
+43 raw request-parser cases, 18 request-framing cases, two response-body
+boundary cases adapted from Go's `TestReadResponseCloseInMiddle`, and 10
+multipart file cases. The counts
 exclude auxiliary fixture rows that provide header fields for other cases, and
 the 3000/3001-cookie limit boundary checks.
 The multipart fixtures compare Goose's
