@@ -2773,6 +2773,7 @@ async function runW2HttpClientIntegration() {
   const hasAnySensitiveHeader = (headers) => Object.keys(sensitiveHeaderValues).some((name) => headers[name] !== undefined);
   let port = 0;
   let tlsPort = 0;
+  let redirectBodyRemotePort = null;
   const server = httpServer.createServer((request, response) => {
     const chunks = [];
     request.on('data', (chunk) => chunks.push(chunk));
@@ -3038,6 +3039,15 @@ async function runW2HttpClientIntegration() {
             throw new Error(`absolute redirect Host/Cookie = ${request.headers.host}, ${request.headers.cookie}`);
           }
           response.end('host-copy-ok');
+        } else if (parsed.pathname === '/redirect-body-start') {
+          redirectBodyRemotePort = request.socket.remotePort;
+          response.writeHead(302, { Location: '/redirect-body-final', 'Content-Length': '13' });
+          response.end('redirect-body');
+        } else if (parsed.pathname === '/redirect-body-final') {
+          if (request.socket.remotePort !== redirectBodyRemotePort) {
+            throw new Error(`redirect response body was not drained before the next hop: remote ports ${redirectBodyRemotePort} and ${request.socket.remotePort}`);
+          }
+          response.end('redirect-body-reused');
         } else if (parsed.pathname === '/no-location') {
           response.writeHead(302, { 'Content-Type': 'text/plain' });
           response.end('no-location');

@@ -1927,6 +1927,39 @@ func TestW2SharedNetHTTPClientHostRedirectParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPClientRedirectBodyReuseParity(t *testing.T) {
+	var firstRemoteAddr string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/redirect-body-start":
+			firstRemoteAddr = r.RemoteAddr
+			http.Redirect(w, r, "/redirect-body-final", http.StatusFound)
+		case "/redirect-body-final":
+			if r.RemoteAddr != firstRemoteAddr {
+				http.Error(w, fmt.Sprintf("redirect used a new connection: %q, want %q", r.RemoteAddr, firstRemoteAddr), http.StatusBadRequest)
+				return
+			}
+			_, _ = io.WriteString(w, "redirect-body-reused")
+		default:
+			http.Error(w, "unexpected path", http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+
+	response, err := (&http.Client{}).Get(server.URL + "/redirect-body-start")
+	if err != nil {
+		t.Fatalf("follow redirect with a response body: %v", err)
+	}
+	defer response.Body.Close()
+	body, err := io.ReadAll(response.Body)
+	if err != nil {
+		t.Fatalf("read redirect body reuse response: %v", err)
+	}
+	if response.StatusCode != http.StatusOK || string(body) != "redirect-body-reused" {
+		t.Fatalf("redirect body reuse response = %d %q, want 200 redirect-body-reused", response.StatusCode, body)
+	}
+}
+
 func TestW2SharedNetHTTPClientTLSParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_client_tls.tsv", 4, "|")
 	if len(rows) != 4 {

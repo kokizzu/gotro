@@ -203,6 +203,13 @@ fn verify_custom_host_redirect(session: http::Session&, base_url: const u8[:]) {
     }
 }
 
+fn verify_redirect_body_reuse(session: http::Session&, base_url: const u8[:]) {
+    let response, error = W2HttpClient::Do(
+        session, "GET", str(base_url, "/redirect-body-start"), [], "", "",
+    );
+    assert(error.code == 0 && response.status == 200 && response.body == "redirect-body-reused");
+}
+
 fn main() {
     var port_text: u8[>..] = [];
     assert(env("GOTRO_W2_HTTP_CLIENT_PORT", port_text));
@@ -323,6 +330,7 @@ fn main() {
     verify_cookie_jar_explicit_mutation(session, base_url);
     verify_cookie_jar_host_scope(session, port);
     verify_custom_host_redirect(session, base_url);
+    verify_redirect_body_reuse(session, base_url);
 
     var tls_port_text: u8[>..] = [];
     assert(env("GOTRO_W2_HTTP_CLIENT_TLS_PORT", tls_port_text));

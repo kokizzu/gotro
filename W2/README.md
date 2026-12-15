@@ -420,7 +420,8 @@ classifies as sensitive. The local integration also verifies multi-hop
 body-header removal and that a 307 after a 301 does not restore the dropped
 body, Go's custom `Request.Host` behavior across relative and absolute
 redirects, CookieJar lookup URLs using that effective host, relative redirects
-and generated Referer, explicit Referer, HEAD body
+and generated Referer, redirect-body draining with same-connection reuse,
+explicit Referer, HEAD body
 suppression, same-domain credential forwarding, sticky stripping after a
 cross-domain hop,
 missing and invalid Location values, and Go's ten-redirect limit including
