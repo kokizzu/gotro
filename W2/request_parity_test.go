@@ -2395,6 +2395,36 @@ func TestW2SharedNetHTTPClientConnectionReuseParity(t *testing.T) {
 			}
 		})
 	}
+	t.Run("no-content", func(t *testing.T) {
+		var remotePorts []string
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_, port, err := net.SplitHostPort(r.RemoteAddr)
+			if err != nil {
+				http.Error(w, "invalid remote address", http.StatusInternalServerError)
+				return
+			}
+			remotePorts = append(remotePorts, port)
+			w.WriteHeader(http.StatusNoContent)
+		}))
+		defer server.Close()
+		transport := &http.Transport{}
+		defer transport.CloseIdleConnections()
+		client := &http.Client{Transport: transport}
+		for i := 0; i < 4; i++ {
+			response, err := client.Get(server.URL)
+			if err != nil {
+				t.Fatalf("request %d: %v", i+1, err)
+			}
+			body, readErr := io.ReadAll(response.Body)
+			closeErr := response.Body.Close()
+			if readErr != nil || closeErr != nil || response.StatusCode != http.StatusNoContent || len(body) != 0 {
+				t.Fatalf("response %d = status %d body %q read %v close %v; want empty 204", i+1, response.StatusCode, body, readErr, closeErr)
+			}
+		}
+		if len(remotePorts) != 4 || remotePorts[0] != remotePorts[1] || remotePorts[1] != remotePorts[2] || remotePorts[2] != remotePorts[3] {
+			t.Fatalf("204 response remote ports = %v, want one reused connection", remotePorts)
+		}
+	})
 }
 
 func TestW2SharedNetHTTPClientCloseIdleConnectionsParity(t *testing.T) {
@@ -3832,8 +3862,8 @@ func TestW2SharedResponseFramingParity(t *testing.T) {
 
 func TestW2SharedNetHTTPResponseReadParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_read_response.tsv", 15, "|")
-	if len(rows) != 33 {
-		t.Fatalf("shared response-read cases = %d, want 33", len(rows))
+	if len(rows) != 35 {
+		t.Fatalf("shared response-read cases = %d, want 35", len(rows))
 	}
 	for line, fields := range rows {
 		t.Run(fields[0], func(t *testing.T) {

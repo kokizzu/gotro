@@ -29,6 +29,8 @@ multipart-byteranges|GET|true|false|64|complete|close|206|some body|-|-|-|-1|-|H
 206-fixed-range|GET|false|false|64|complete|complete|206|foobar|-|6|6|6|-|HTTP/1.1 206 Partial Content\r\nContent-Type: text/plain; charset=utf-8\r\nAccept-Ranges: bytes\r\nContent-Range: bytes 0-5/1862\r\nContent-Length: 6\r\n\r\nfoobar
 connection-close-same-line|HEAD|false|true|64|complete|complete|200|@empty|-|256|256|256|-|HTTP/1.1 200 OK\r\nContent-Length: 256\r\nConnection: keep-alive, close\r\n\r\n
 connection-close-repeated|HEAD|false|true|64|complete|complete|200|@empty|-|256|256|256|-|HTTP/1.1 200 OK\r\nContent-Length: 256\r\nConnection: keep-alive\r\nConnection: close\r\n\r\n
+204-chunked-framing|GET|false|false|64|complete|complete|204|@empty|-|-|-|0|-|HTTP/1.1 204 No Content\r\nTransfer-Encoding: chunked\r\n\r\n
+304-chunked-framing|GET|false|false|64|complete|complete|304|@empty|-|-|-|0|-|HTTP/1.1 304 Not Modified\r\nTransfer-Encoding: chunked\r\n\r\n
 http10-bogus-transfer-encoding|GET|true|false|64|complete|close|200|Body here@NL@|-|-|-|-1|-|HTTP/1.0 200 OK\r\nTransfer-Encoding: bogus\r\n\r\nBody here\n
 http10-bogus-transfer-encoding-with-length|GET|false|false|64|complete|complete|200|Body here@NL@|-|10|10|10|-|HTTP/1.0 200 OK\r\nTransfer-Encoding: bogus\r\nContent-Length: 10\r\n\r\nBody here\n
 two-spaces-before-status|GET|true|false|64|complete|close|401|Your Authentication failed.@CR@@NL@|-|-|-|-1|-|HTTP/1.0  401 Unauthorized\r\nContent-type: text/html\r\nWWW-Authenticate: Basic realm=""\r\n\r\nYour Authentication failed.\r\n

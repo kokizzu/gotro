@@ -1172,7 +1172,7 @@ fn main() {
         }
         read_response_cases++;
     }
-    assert(read_response_cases == 33);
+    assert(read_response_cases == 35);
 
     let response_body_boundary_fixture = L::ReadFile("W2/testdata/net_http_response_body_boundary.tsv");
     assert(response_body_boundary_fixture.len > 0);

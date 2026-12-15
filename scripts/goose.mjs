@@ -2867,6 +2867,7 @@ async function runW2HttpClientIntegration() {
   let closeIdleSocket = null;
   let headChunkedSocket = null;
   let emptyBodyReuseSocket = null;
+  let noContentReuseSocket = null;
   let fixedReuseSocket = null;
   let chunkedReuseSocket = null;
   const server = httpServer.createServer((request, response) => {
@@ -3259,6 +3260,13 @@ async function runW2HttpClientIntegration() {
           emptyBodyReuseSocket = request.socket;
           response.writeHead(200, { 'Content-Length': '0' });
           response.end();
+        } else if (parsed.pathname === '/reuse-no-content') {
+          if (noContentReuseSocket !== null && request.socket !== noContentReuseSocket) {
+            throw new Error('204 response did not reuse its keep-alive socket');
+          }
+          noContentReuseSocket = request.socket;
+          response.writeHead(204);
+          response.end();
         } else if (parsed.pathname === '/no-location') {
           response.writeHead(302, { 'Content-Type': 'text/plain' });
           response.end('no-location');
@@ -3635,6 +3643,10 @@ async function runW2HttpClientIntegration() {
     const emptyBodyRows = byPath('/reuse-empty');
     if (emptyBodyRows.length !== 100 || emptyBodyRows.some((request) => request.method !== 'GET' || request.body !== '')) {
       throw new Error(`empty-body reuse requests mismatch: ${JSON.stringify(emptyBodyRows.length)}`);
+    }
+    const noContentRows = byPath('/reuse-no-content');
+    if (noContentRows.length !== 4 || noContentRows.some((request) => request.method !== 'GET' || request.body !== '')) {
+      throw new Error(`204 reuse requests mismatch: ${JSON.stringify(noContentRows.length)}`);
     }
     const emptyMethodRows = byPath('/empty-method');
     if (emptyMethodRows.length !== 1 || emptyMethodRows[0].method !== 'GET' || emptyMethodRows[0].body !== '') {

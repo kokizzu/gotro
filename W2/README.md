@@ -349,7 +349,7 @@ authorization cases, 4 `SetBasicAuth` cases, eight rows covering Go's four
 `Request.Write`/`Request.WriteProxy` cases,
 10 `ParseCookie` cases, 36 `ParseSetCookie` cases, 17 `ParseHTTPVersion`
 cases, 50 `DetectContentType` cases, six `http.Error` cases, four
-`Response.Cookies` header collections, 33 response-read cases, 40
+`Response.Cookies` header collections, 35 response-read cases, 40
 response-read error cases, 12 `Response.Location` cases, 16 `ParseTime` cases,
 43 raw request-parser cases, 18 request-framing cases, two response-body
 boundary cases adapted from Go's `TestReadResponseCloseInMiddle`, and 10
@@ -431,8 +431,9 @@ credential forwarding, sticky stripping after a cross-domain hop,
 missing and invalid Location values, and Go's ten-redirect limit including
 the retained last response. Nine shared `TestTransportRejectsInvalidHeaders`
 rows compare valid and invalid field names and values; Goose rejects invalid
-headers before opening a socket. One hundred empty-body responses also confirm
-that Go and Goose reuse their HTTP/1 connection. Eleven shared response-sequence
+headers before opening a socket. One hundred empty 200 responses and four 204
+responses also confirm that Go and Goose reuse their HTTP/1 connection, covering
+Go's `TestChunkedNoContent` empty-response transport case. Eleven shared response-sequence
 fixtures cover Go's `TestTransportReading100Continue`,
 `TestTransportIgnore1xxResponses`, and `TestTransportTreat101Terminal`: `100`
 and unknown `123` responses are skipped before the final response, ten interim
@@ -748,12 +749,13 @@ table, escaped request paths, malformed request paths, relative/dot paths,
 queries, absolute and scheme-relative URLs, Unicode, HTML metacharacters,
 malformed percent escapes, explicit empty Content-Type, and GET/HEAD/POST body
 rules.
-Thirty-three shared response-read cases compare Go `net/http.ReadResponse` with
+Thirty-five shared response-read cases compare Go `net/http.ReadResponse` with
 `W2HttpClient::ReadResponse`, the W2/http adapter over goose-http. They cover
 fixed and duplicate lengths, chunk extensions, trailers, connection-close
 bodies, skipped 100/103 interim responses, HEAD, 204/304, reasonless status
 lines, multipart ranges, HTTP/1.0 transfer encoding, and malformed or truncated
-responses. Each Goose case is also checked at every shorter input prefix to
+responses, including bodyless 204/304 responses that advertise chunked framing.
+Each Goose case is also checked at every shorter input prefix to
 ensure it does not report an incomplete response as complete. The adapter
 normalizes the duplicated status-line space, accepted non-1.0/1.1 protocol
 versions, and status codes outside goose-http's range; it also ignores

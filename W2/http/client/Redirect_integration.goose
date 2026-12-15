@@ -476,6 +476,13 @@ fn verify_empty_response_reuse(session: http::Session&, base_url: const u8[:]) {
     }
 }
 
+fn verify_no_content_reuse(session: http::Session&, base_url: const u8[:]) {
+    for _ in 4 {
+        let response, error = W2HttpClient::Do(session, "GET", str(base_url, "/reuse-no-content"), [], "", "");
+        assert(error.code == 0 && response.status == 204 && response.body.len == 0);
+    }
+}
+
 fn verify_empty_method(session: http::Session&, base_url: const u8[:]) {
     let response, error = W2HttpClient::Do(session, "", str(base_url, "/empty-method"), [], "", "");
     assert(error.code == 0 && response.status == 200 && response.body == "GET");
@@ -892,6 +899,7 @@ fn main() {
     verify_head_chunked_response(session, base_url);
     verify_invalid_headers(session, base_url);
     verify_empty_response_reuse(session, base_url);
+    verify_no_content_reuse(session, base_url);
     verify_empty_method(session, base_url);
     verify_alpha_port(session, base_url);
     verify_missing_host(session);
