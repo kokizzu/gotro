@@ -1,6 +1,7 @@
 package M
 
 import (
+	"os"
 	"reflect"
 	"sort"
 	"strings"
@@ -353,6 +354,23 @@ func TestOtherMapHelpers(t *testing.T) {
 	sort.Strings(started)
 	if !reflect.DeepEqual(started, []string{"ab", "ac"}) {
 		t.Fatalf("SSKeysStartedWith mismatch: %#v", started)
+	}
+}
+
+func TestSXGetIntArrJSONFixture(t *testing.T) {
+	encoded, err := os.ReadFile("testdata/map_get_int_arr.json")
+	if err != nil {
+		t.Fatalf("read shared map accessor fixture: %v", err)
+	}
+	var values SX
+	if err := json.Unmarshal(encoded, &values); err != nil {
+		t.Fatalf("decode shared map accessor fixture: %v", err)
+	}
+	if got, want := values.GetIntArr("int_values"), []int64{0, 1, -2, 3, -4}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("GetIntArr numeric JSON values = %#v, want %#v", got, want)
+	}
+	if got := values.GetIntArr("missing"); len(got) != 0 {
+		t.Fatalf("GetIntArr missing = %#v, want empty", got)
 	}
 }
 

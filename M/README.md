@@ -652,3 +652,24 @@ func (sm *StructMapper) MapToStruct(m SX, s any)
 ```go
 func (sm *StructMapper) StructToMap(s any) (m SX)
 ```
+
+## Goose map support
+
+Go's `M.SX` stores arbitrary runtime values in `map[string]any`. Goose's
+`dictionary<K, V>` has one fixed value type, so `M/M.goose` provides typed map
+helpers and JSON tree projections rather than an in-memory `SX` equivalent.
+
+For mixed JSON objects and nested values, parse once with `S::JsonParseTree`.
+`M::JsonTreeGetNode` and `M::JsonTreeGetArrayNode` return nodes borrowing that
+tree; use the `S::JsonTree*` readers while keeping the tree alive. The
+`JsonTreeGetMSI`, `JsonTreeGetMSF`, `JsonTreeGetMSB`, and `JsonTreeGetMIB`
+helpers project objects into typed dictionaries and skip members with
+incompatible value types. `JsonTreeGetIntArr` projects JSON number arrays to
+`i64`, truncating fractional numbers toward zero and skipping non-number
+elements. It does not coerce numeric strings or arbitrary Go slice element
+types as `SX.GetIntArr` can.
+
+For fully heterogeneous values, `X::AnyFromJson` and `X::AnyArrayFromJson`
+provide MessagePack-backed dynamic values and arrays, with map and array access
+through `X::AnyMapGetString` and `X::AnyArrayAt`. These are separate from
+`M`'s typed dictionary API.

@@ -3,6 +3,7 @@ import binary;
 import dictionary;
 import json;
 import A from "../A";
+import L from "../L";
 import M from "../M";
 import hash from "github.com/kaitk/goose-hash@v0.0.4";
 import S from "../S";
@@ -12,6 +13,21 @@ fn pretty_identity(key: u8[:], value: u8[:]) -> u8[:] {
 }
 
 fn main() {
+    let map_accessor_fixture = L::ReadFile("M/testdata/map_get_int_arr.json");
+    assert(map_accessor_fixture.len > 0);
+    var map_accessor_tree = S::JsonTree { .. };
+    assert(S::JsonParseTree(map_accessor_tree, map_accessor_fixture));
+    let map_int_values, map_int_values_ok = M::JsonTreeGetIntArr(map_accessor_tree, "int_values");
+    assert(map_int_values_ok && map_int_values.len == 5);
+    assert(map_int_values[0] == 0 && map_int_values[1] == 1 && map_int_values[2] == -2);
+    assert(map_int_values[3] == 3 && map_int_values[4] == -4);
+    let map_empty_values, map_empty_values_ok = M::JsonTreeGetIntArr(map_accessor_tree, "empty_values");
+    assert(map_empty_values_ok && map_empty_values.len == 0);
+    let map_invalid_values, map_invalid_values_ok = M::JsonTreeGetIntArr(map_accessor_tree, "not_array");
+    assert(!map_invalid_values_ok && map_invalid_values.len == 0);
+    let map_missing_values, map_missing_values_ok = M::JsonTreeGetIntArr(map_accessor_tree, "missing");
+    assert(!map_missing_values_ok && map_missing_values.len == 0);
+
     var dynamic_map_tree = S::JsonTree { .. };
     let dynamic_map_parsed = S::JsonParseTree(
         dynamic_map_tree,

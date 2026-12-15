@@ -131,6 +131,28 @@ fn JsonTreeGetArrayNode(tree: S::JsonTree&, key: const u8[:]) -> json::Node?, bo
     return value, S::JsonTreeKind(value) == S::JSON_KIND_ARRAY;
 }
 
+// JsonTreeGetIntArr projects JSON number arrays into i64 values. It mirrors
+// GetIntArr for the numeric elements produced by Go's default JSON decoder:
+// integer values are copied, fractional values truncate toward zero, and
+// non-number elements are skipped. Other dynamic Go slice coercions, such as
+// parsing numeric strings, are outside this statically typed projection.
+fn JsonTreeGetIntArr(tree: S::JsonTree&, key: const u8[:]) -> i64[>..], bool {
+    var result: i64[>..] = [];
+    let value = S::JsonTreeMember(S::JsonTreeRoot(tree), key);
+    if S::JsonTreeKind(value) != S::JSON_KIND_ARRAY { return result, false; }
+    S::JsonTreeEach(value) { child =>
+        let kind = S::JsonTreeKind(child);
+        if kind == S::JSON_KIND_INT {
+            let integer, ok = S::JsonTreeAsInt(child);
+            if ok { result.push(integer); }
+        } else if kind == S::JSON_KIND_NUMBER {
+            let number, ok = S::JsonTreeAsFloat(child);
+            if ok { result.push(number as! i64); }
+        }
+    };
+    return result, true;
+}
+
 fn json_tree_map_object(tree: S::JsonTree&, key: const u8[:]) -> json::Node?, bool {
     let value = S::JsonTreeMember(S::JsonTreeRoot(tree), key);
     return value, S::JsonTreeKind(value) == S::JSON_KIND_OBJECT;

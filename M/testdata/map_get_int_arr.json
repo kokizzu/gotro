@@ -1,0 +1,1 @@
+{"int_values":[0,1,-2,3.75,-4.75,true,null,{"nested":5},[6]],"empty_values":[],"nullable":null,"not_array":{"x":1}}
