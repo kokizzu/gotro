@@ -378,10 +378,14 @@ suppression.
 The request fixtures target the helper APIs exposed by `W2/http`. Go's
 `Request.Context`, `Clone`, `PathValue`, `NewRequest` body-reader inference and
 `GetBody`, plus `Header` map clone/allocation internals, have no equivalent API
-in these Goose helpers. Go client/transport connection reuse, server lifecycle,
-and `ResponseWriter` state-machine tests also do not share these helper
-contracts; `WriteErrorResponse` covers the portable `http.Error` header/body
-behavior only.
+in these Goose helpers. Go `Client` tests for redirect following, CookieJar
+callbacks, cancellation, timeout, and retry behavior, and `Transport` tests for
+connection pooling/reuse, rely on Go's client lifecycle controls. Server tests
+for sockets, deadlines, hijacking, connection state, and request-context
+cancellation, plus `ResponseWriter` flush/hijack/write-state tests, also have
+no equivalent W2 helper contract. `WriteErrorResponse` and
+`WriteRedirectResponse` cover the portable wire-level behavior only; they do
+not implement Go's server or client lifecycle.
 
 The response status-line fixture covers all 62 non-empty Go
 `net/http.StatusText` values, the unknown-code fallback for 306 and 599, and
