@@ -427,6 +427,10 @@ redirect response so target-specific headers are not reused for another host.
 status, and raw CONNECT response headers before the 200 check. Returning an
 error closes the connection and fails the request; shared cases cover accepted
 200 and callback-rejected 403 responses, matching `TestOnProxyConnectResponse`.
+`DoWithHTTPProxyMaxResponseHeaderBytes` applies one explicit limit to both the
+CONNECT response and the tunneled response. A 1 KiB malicious infinite CONNECT
+response is rejected and its socket is closed, matching
+`TestProxyWithInfiniteHeader`.
 Shared Go/Goose cases cover HTTP and HTTPS proxies for HTTP targets, a
 `TestTransportProxy`-style CONNECT for GET and HEAD, target trust and hostname
 failures, static and callback-selected CONNECT-only headers, and a proxy's 407

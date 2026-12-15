@@ -1,0 +1,2 @@
+#case|response header limit|method|target URL|CONNECT authority
+infinite-header|1024|GET|https://origin.test/|origin.test:443

@@ -3883,6 +3883,94 @@ func TestW2SharedNetHTTPClientHTTPProxyConnectResponseCallbackParity(t *testing.
 	}
 }
 
+func TestW2SharedNetHTTPClientHTTPProxyConnectHeaderLimitParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_client_proxy_connect_header_limit.tsv", 5, "|")
+	if len(rows) != 1 {
+		t.Fatalf("shared CONNECT header limit cases = %d, want 1", len(rows))
+	}
+	for _, fields := range rows {
+		fields := fields
+		t.Run(fields[0], func(t *testing.T) {
+			limit, err := strconv.ParseInt(fields[1], 10, 64)
+			if err != nil || limit <= 0 {
+				t.Fatalf("invalid response header limit %q", fields[1])
+			}
+			listener, err := net.Listen("tcp", "127.0.0.1:0")
+			if err != nil {
+				t.Fatalf("listen for infinite-header proxy: %v", err)
+			}
+			defer listener.Close()
+			proxyURL, err := url.Parse("http://" + listener.Addr().String())
+			if err != nil {
+				t.Fatalf("parse proxy URL: %v", err)
+			}
+			serverDone := make(chan error, 1)
+			accepted := make(chan net.Conn, 1)
+			go func() {
+				conn, err := listener.Accept()
+				if err != nil {
+					serverDone <- fmt.Errorf("accept proxy connection: %w", err)
+					return
+				}
+				accepted <- conn
+				defer conn.Close()
+				request, err := http.ReadRequest(bufio.NewReader(conn))
+				if err != nil {
+					serverDone <- fmt.Errorf("read CONNECT request: %w", err)
+					return
+				}
+				if request.Method != http.MethodConnect || request.Host != fields[4] {
+					serverDone <- fmt.Errorf("proxy request = %s Host=%q, want CONNECT Host=%q", request.Method, request.Host, fields[4])
+					return
+				}
+				infiniteBytes := bytes.Repeat([]byte("infinite stream of bytes"), 1024)
+				for {
+					if _, err := conn.Write(infiniteBytes); err != nil {
+						serverDone <- nil
+						return
+					}
+				}
+			}()
+
+			transport := &http.Transport{
+				Proxy:                  http.ProxyURL(proxyURL),
+				MaxResponseHeaderBytes: limit,
+			}
+			defer transport.CloseIdleConnections()
+			client := &http.Client{Transport: transport, Timeout: 5 * time.Second}
+			request, err := http.NewRequest(fields[2], fields[3], nil)
+			if err != nil {
+				t.Fatalf("create request: %v", err)
+			}
+			started := time.Now()
+			response, requestErr := client.Do(request)
+			elapsed := time.Since(started)
+			if response != nil {
+				_ = response.Body.Close()
+			}
+			if requestErr == nil {
+				t.Fatal("request through an infinite CONNECT response unexpectedly succeeded")
+			}
+			if elapsed >= 3*time.Second {
+				t.Fatalf("infinite CONNECT response took %s to fail, want under 3s: %v", elapsed, requestErr)
+			}
+			select {
+			case serverErr := <-serverDone:
+				if serverErr != nil {
+					t.Fatal(serverErr)
+				}
+			case <-time.After(3 * time.Second):
+				select {
+				case conn := <-accepted:
+					_ = conn.Close()
+				default:
+				}
+				t.Fatal("proxy connection remained open after the CONNECT response limit was exceeded")
+			}
+		})
+	}
+}
+
 func mustURLHost(t *testing.T, rawURL string) string {
 	t.Helper()
 	parsed, err := url.Parse(rawURL)

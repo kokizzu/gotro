@@ -680,6 +680,29 @@ fn DoWithHTTPProxy(
     return DoWithHTTPProxyConnectHeaders(session, method, url, proxy_url, [], headers, media, body);
 }
 
+// DoWithHTTPProxyMaxResponseHeaderBytes applies the response-header limit to
+// both the HTTPS CONNECT response and the tunneled origin response. A zero or
+// negative limit uses net/http's 10 MiB default.
+fn DoWithHTTPProxyMaxResponseHeaderBytes(
+    session:                   http::Session&,
+    method:                    const u8[:],
+    url:                       const u8[:],
+    proxy_url:                 const u8[:],
+    headers:                   const W2Http::HeaderField[:],
+    media:                     const u8[:],
+    body:                      const u8[:],
+    max_response_header_bytes: i64,
+) -> http::ClientResponse, http::Error {
+    if proxy_url.len == 0 {
+        return http::ClientResponse { .. }, w2_http_client_policy_error("HTTP proxy URL");
+    }
+    var ignored_trailers = TrailerList { .. };
+    return w2_http_client_do(
+        session, method, url, headers, media, body, false, max_response_header_bytes, false,
+        DefaultExpectContinueTimeout, false, ignored_trailers, [], proxy_url,
+    ) { event, cookies => FollowRedirect() };
+}
+
 // DoWithHTTPProxyConnectHeaders adds validated fields to HTTPS CONNECT
 // requests, matching Transport.ProxyConnectHeader. The headers are not added
 // to the tunneled origin request. HTTP targets continue to use absolute-form
@@ -1621,6 +1644,7 @@ fn w2_http_client_exchange_with_host_ascii<InfoCallback: fn(ClientCallbackEvent,
     let open_error = if proxy_connect {
         w2_http_client_open_proxy_tunnel(
             session, proxy_url, connection_url, parsed_url, proxy_connect_authority, proxy_connect_headers,
+            response_header_limit,
         ) { event, cookies => InfoCallback(event, cookies) }
     } else {
         http::open(session, connection_url)
@@ -1732,12 +1756,13 @@ fn w2_http_client_proxy_connect_authority(target: http::Url) -> u8[>..] {
 }
 
 fn w2_http_client_open_proxy_tunnel<InfoCallback: fn(ClientCallbackEvent, const u8[:][>..]&) -> RedirectDecision>(
-    session:   http::Session&,
-    proxy_url: const u8[:],
-    proxy:     http::Url,
-    target:    http::Url,
-    authority: const u8[:],
-    headers:   const W2Http::HeaderField[:],
+    session:               http::Session&,
+    proxy_url:             const u8[:],
+    proxy:                 http::Url,
+    target:                http::Url,
+    authority:             const u8[:],
+    headers:               const W2Http::HeaderField[:],
+    response_header_limit: i64,
 ) -> http::Error {
     var connect_lines:   u8[>..] = [];
     var connect_payload: u8[>..] = [];
@@ -1788,7 +1813,7 @@ fn w2_http_client_open_proxy_tunnel<InfoCallback: fn(ClientCallbackEvent, const 
             http::hangup(session);
             return w2_http_client_policy_error("proxy CONNECT response");
         }
-        if raw.len + count > DefaultMaxResponseHeaderBytes {
+        if raw.len + count > response_header_limit {
             http::hangup(session);
             return w2_http_client_policy_error("proxy CONNECT response headers exceeded");
         }
