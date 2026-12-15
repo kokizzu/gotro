@@ -34,7 +34,10 @@ fn main() {
 
     var result = Native::ClickHouseNativeResult { .. };
     let query_error = Native::ClickHouseNativeQuery(client, "SELECT id, name FROM test", result);
-    if query_error.code != 0 && client.last_error.len > 0 { L::Print(client.last_error); }
+    if query_error.code != 0 {
+        L::Print(query_error.call);
+        if client.last_error.len > 0 { L::Print(client.last_error); }
+    }
     assert(query_error.code == 0);
     assert(result.rows == 2);
     assert(Native::ClickHouseNativeResultColumnCount(result) == 62);
@@ -159,7 +162,7 @@ fn main() {
     assert(Native::ClickHouseNativeResultColumnName(result, 59) == "ipv6_by_key");
     assert(Native::ClickHouseNativeResultColumnType(result, 59) == "Map(String, IPv6)");
     assert(Native::ClickHouseNativeResultColumnName(result, 60) == "nested_array_tuple_field");
-    assert(Native::ClickHouseNativeResultColumnType(result, 60) == "Tuple(samples Array(Tuple(Int32, Array(Int32))), groups Map(String, Array(Int32)), records Map(String, Nullable(Tuple(label String, count Nullable(Int32), samples Array(Int32)))))");
+    assert(Native::ClickHouseNativeResultColumnType(result, 60) == "Tuple(samples Array(Tuple(Int32, Array(Int32))), groups Map(String, Array(Int32)), records Map(String, Nullable(Tuple(label String, count Nullable(Int32), samples Array(Int32), metadata Map(String, Nullable(Int32)), samples_by_key Map(String, Array(Int32))))))");
     assert(Native::ClickHouseNativeResultColumnName(result, 61) == "deep_array_128");
     assert(Native::ClickHouseNativeResultColumnType(result, 61) == deep_array_128_type);
 

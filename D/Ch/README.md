@@ -122,9 +122,9 @@ type or supported tuple, including arrays used as map values. Arrays deeper than
 128 dimensions are not supported yet. Map values may be nested Maps or Tuples
 with supported fields, or arrays of supported tuples. Tuple-field Maps support
 scalar and scalar-array values, plus tuple values whose fields are supported
-scalars or scalar arrays. Tuple-valued Map entries are rendered as JSON arrays
-or objects like top-level tuple values; nested Maps inside these tuple values
-remain unsupported.
+scalars, scalar arrays, or Maps with supported scalar or scalar-array values.
+Tuple-valued Map entries are rendered as JSON arrays or objects like top-level
+tuple values.
 
 Native query options support strings, signed and unsigned integer parameters
 from 8 through 64 bits, `Bool`, `Float32`, `Float64`, UTC

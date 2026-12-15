@@ -757,8 +757,10 @@ service whose full AWS shutdown date was July 31, 2025
 ([AWS service shutdown list](https://docs.aws.amazon.com/general/latest/gr/full_shutdown_services.html)).
 Other known ClickHouse gaps include arrays deeper than the 128-level bound,
 nested tuple/map values inside `Array(Tuple(...))`, and nested Map values inside
-Tuple-field Maps. Tuple fields support `Array(Tuple(...))` when tuple members
-are supported scalars or scalar arrays, plus Maps with supported scalar or
+Tuple-field Maps (for example, a Tuple field whose Map values are themselves
+Maps). A Map field inside a Map-valued Tuple supports scalar and scalar-array
+values. Tuple fields support `Array(Tuple(...))` when tuple members are
+supported scalars or scalar arrays, plus Maps with supported scalar or
 scalar-array values and Tuples whose fields use those supported shapes. Scalar native
 `DateTime`/`DateTime64` text accessors and nested JSON readers load IANA timezone
 data and apply daylight-saving rules, using the server Hello timezone when the
