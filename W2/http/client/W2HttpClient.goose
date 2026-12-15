@@ -492,6 +492,9 @@ fn w2_http_client_do<Callback: fn(ClientCallbackEvent, const u8[:][>..]&) -> Red
 ) -> http::ClientResponse, http::Error {
     var current_url:    u8[>..]     = str(url);
     var current_method: const u8[:] = if method.len == 0 { "GET" } else { method };
+    if !w2_http_client_valid_method(current_method) {
+        return http::ClientResponse { .. }, w2_http_client_policy_error("method");
+    }
     var include_body = true;
     var redirects = 0;
     var strip_sensitive_headers = false;
@@ -617,6 +620,25 @@ fn w2_http_client_do<Callback: fn(ClientCallbackEvent, const u8[:][>..]&) -> Red
         first_request = false;
     }
     return http::ClientResponse { .. }, w2_http_client_policy_error("unreachable");
+}
+
+// Go rejects non-token request methods before dialing. Do defaults an empty
+// method to GET above, then validates the effective method before goose-http.
+fn w2_http_client_valid_method(method: const u8[:]) -> bool {
+    if method.len == 0 { return false; }
+    for byte in method {
+        if (byte >= 'A' && byte <= 'Z') || (byte >= 'a' && byte <= 'z') || (byte >= '0' && byte <= '9') {
+            continue;
+        }
+        // RFC token punctuation: ! # $ % & ' * + - . ^ _ ` | ~
+        if byte == 33 || byte == 35 || byte == 36 || byte == 37 || byte == 38 || byte == 39 ||
+            byte == 42 || byte == 43 || byte == 45 || byte == 46 || byte == 94 || byte == 95 ||
+            byte == 96 || byte == 124 || byte == 126 {
+            continue;
+        }
+        return false;
+    }
+    return true;
 }
 
 fn w2_http_client_send<InfoCallback: fn(ClientCallbackEvent, const u8[:][>..]&) -> RedirectDecision>(

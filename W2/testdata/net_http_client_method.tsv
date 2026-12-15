@@ -1,0 +1,7 @@
+#case|method (\r and \n are escaped)|valid
+get|GET|valid
+m-search|M-SEARCH|valid
+bad-space|bad method|invalid
+bad-slash|BAD/METHOD|invalid
+bad-newline|GET\r\nX-Injected: yes|invalid
+non-ascii|MÉTODO|invalid

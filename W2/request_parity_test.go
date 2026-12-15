@@ -2612,6 +2612,26 @@ func TestW2SharedNetHTTPClientEmptyMethodParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPClientMethodValidationParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_client_method.tsv", 3, "|")
+	if len(rows) != 6 {
+		t.Fatalf("shared HTTP method cases = %d, want 6", len(rows))
+	}
+	for _, fields := range rows {
+		t.Run(fields[0], func(t *testing.T) {
+			method := strings.NewReplacer(`\r`, "\r", `\n`, "\n").Replace(fields[1])
+			_, err := http.NewRequest(method, "http://example.test/", nil)
+			if fields[2] == "valid" {
+				if err != nil {
+					t.Fatalf("NewRequest(%q): %v", method, err)
+				}
+			} else if err == nil {
+				t.Fatalf("NewRequest(%q) succeeded, want invalid-method error", method)
+			}
+		})
+	}
+}
+
 func TestW2SharedNetHTTPClientAlphaPortParity(t *testing.T) {
 	var requestCount atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

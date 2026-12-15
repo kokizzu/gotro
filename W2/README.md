@@ -403,8 +403,12 @@ Content-Encoding, empty text, an existing newline, HEAD, and 204 body
 suppression.
 The request fixtures target the helper APIs exposed by `W2/http`. The optional
 `W2HttpClient::Do` adapter adds a buffered HTTP client over `goose-http` and
-follows Go's default redirect policy; `DoWithCookieJar` adds caller-supplied
-cookie-jar callbacks. A shared 45-row fixture compares redirect
+follows Go's default redirect policy; it defaults an empty method to GET and
+rejects invalid HTTP method tokens before dialing. `DoWithCookieJar` adds
+caller-supplied cookie-jar callbacks. Six shared cases adapt Go's
+`TestRequestInvalidMethod`: GET and M-SEARCH are sent, while methods with
+spaces, slash, CRLF injection, or non-ASCII bytes are rejected before the peer
+receives a request. A shared 45-row fixture compares redirect
 status/method/body rules against Go's `http.Client`; Goose checks the same
 policy rows and sends 37 supported method cases through a local HTTP peer.
 Eight rows for the arbitrary `MADEUPMETHOD` token remain policy-unit cases

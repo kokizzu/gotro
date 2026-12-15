@@ -488,6 +488,32 @@ fn verify_empty_method(session: http::Session&, base_url: const u8[:]) {
     assert(error.code == 0 && response.status == 200 && response.body == "GET");
 }
 
+fn verify_method_tokens(session: http::Session&, base_url: const u8[:]) {
+    let fixture = L::ReadFile("W2/testdata/net_http_client_method.tsv");
+    assert(fixture.len > 0);
+    let lines = S::Split(fixture, "\n");
+    var cases = 0;
+    for line_index in lines.len {
+        let line = lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 3);
+        let method: u8[>..] = S::Replace(S::Replace(fields[1], "\\r", "\r"), "\\n", "\n");
+        let response, error = W2HttpClient::Do(session, method, str(base_url, "/method-check"), [], "", "");
+        if fields[2] == "valid" {
+            if error.code != 0 || response.status != 200 || response.body != method {
+                print("valid method ", fields[0], " returned status ", response.status, " error ", error.call);
+                assert(false);
+            }
+        } else if error.code == 0 || error.call != "method" || response.status != 0 {
+            print("invalid method ", fields[0], " reached transport: status ", response.status, " error ", error.call);
+            assert(false);
+        }
+        cases++;
+    }
+    assert(cases == 6);
+}
+
 fn verify_alpha_port(session: http::Session&, base_url: const u8[:]) {
     let response, error = W2HttpClient::Do(session, "GET", str(base_url, "bad-port"), [], "", "");
     assert(error.code != 0 && error.call == "url" && response.status == 0);
@@ -901,6 +927,7 @@ fn main() {
     verify_empty_response_reuse(session, base_url);
     verify_no_content_reuse(session, base_url);
     verify_empty_method(session, base_url);
+    verify_method_tokens(session, base_url);
     verify_alpha_port(session, base_url);
     verify_missing_host(session);
 

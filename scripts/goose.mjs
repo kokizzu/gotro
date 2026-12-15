@@ -3206,6 +3206,8 @@ async function runW2HttpClientIntegration() {
         } else if (parsed.pathname === '/empty-method') {
           if (request.method !== 'GET') throw new Error(`empty method was sent as ${request.method}, want GET`);
           response.end(request.method);
+        } else if (parsed.pathname === '/method-check') {
+          response.end(request.method);
         } else if (parsed.pathname === '/connection-close-request') {
           if (request.headers.connection !== 'close') {
             throw new Error(`request Connection header = ${request.headers.connection}, want close`);
@@ -3651,6 +3653,10 @@ async function runW2HttpClientIntegration() {
     const emptyMethodRows = byPath('/empty-method');
     if (emptyMethodRows.length !== 1 || emptyMethodRows[0].method !== 'GET' || emptyMethodRows[0].body !== '') {
       throw new Error(`empty-method request mismatch: ${JSON.stringify(emptyMethodRows)}`);
+    }
+    const methodRows = byPath('/method-check');
+    if (methodRows.length !== 2 || methodRows[0].method !== 'GET' || methodRows[1].method !== 'M-SEARCH' || methodRows.some((request) => request.body !== '')) {
+      throw new Error(`method validation requests mismatch: ${JSON.stringify(methodRows)}`);
     }
     if (byPath('/bad-port').length !== 0) throw new Error('nonnumeric port reached the local HTTP peer');
     if (tlsRows.length !== 4 || tlsRequests.length !== 1 || tlsRequests[0].method !== 'GET' ||
