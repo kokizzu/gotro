@@ -166,6 +166,43 @@ fn verify_cookie_jar_host_scope(session: http::Session&, port: i64) {
     assert(has_sent_cookies && sent_cookies == "scope=beta");
 }
 
+fn verify_custom_host_redirect(session: http::Session&, base_url: const u8[:]) {
+    var headers: W2Http::HeaderField[>..] = [];
+    headers.push(W2Http::HeaderField { Name: "Host", Value: "virtual.example.test", HasValue: true });
+    var has_virtual_cookie = false;
+    var request_events = 0;
+    var response_events = 0;
+    let response, error = W2HttpClient::DoWithCookieJar(
+        session, "GET", str(base_url, "/host-copy-start"), headers, "", "",
+    ) { event, cookies =>
+        if event.IsResponse {
+            assert(event.URL == "http://virtual.example.test/host-copy-start");
+            assert(event.SetCookieLines.len == 1 && event.SetCookieLines[0] == "host=virtual; Path=/");
+            has_virtual_cookie = true;
+            response_events++;
+        } else {
+            if request_events == 0 {
+                assert(event.URL == "http://virtual.example.test/host-copy-start");
+                assert(!has_virtual_cookie);
+            } else if request_events == 1 {
+                assert(event.URL == "http://virtual.example.test/host-copy-middle");
+                assert(has_virtual_cookie);
+                W2HttpClient::CookieJarPush(cookies, "host", "virtual");
+            } else if request_events == 2 {
+                assert(event.URL == str(base_url, "/host-copy-final"));
+                assert(has_virtual_cookie);
+            } else { assert(false); }
+            request_events++;
+        }
+    };
+    assert(request_events == 3 && response_events == 1);
+    if error.code != 0 { print("custom Host redirect error ", error.code, ": ", error.call); assert(false); }
+    if response.status != 200 || response.body != "host-copy-ok" {
+        print("custom Host redirect response ", response.status, ": ", response.body);
+        assert(false);
+    }
+}
+
 fn main() {
     var port_text: u8[>..] = [];
     assert(env("GOTRO_W2_HTTP_CLIENT_PORT", port_text));
@@ -285,6 +322,7 @@ fn main() {
     verify_cookie_jar(session, base_url);
     verify_cookie_jar_explicit_mutation(session, base_url);
     verify_cookie_jar_host_scope(session, port);
+    verify_custom_host_redirect(session, base_url);
 
     var tls_port_text: u8[>..] = [];
     assert(env("GOTRO_W2_HTTP_CLIENT_TLS_PORT", tls_port_text));

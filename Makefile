@@ -45,7 +45,7 @@ test-w2-graphql:
 
 # Shared Go/Goose request, binding, outbound request-head/body/auth/cookie, redirect/CookieJar/TLS/timeout/error/version/sniffing, response-read/error/body-boundary/location/time/status/header-token/framing/HEAD/cookie/close-header, trace, and net/http parity checks.
 test-w2-parity:
-	go test -count=1 ./W2 -run '^TestW2(RequestMetadata|SharedRequestBinding|SharedNetHTTP(Redirect|Client(HeadContentLength|CookieJar(ExplicitMutation|HostScope)?|TLS|Timeout)|Error|ParseHTTPVersion|DetectContentType|RequestWrite(Head|Body|Proxy|Close)|Request(Fields)?|Header(WriteSubset|Token)?|Response(Read|ReadErrors|Location)|ParseTime|Parser|AddCookie|CookieValid|CookieParse|SetCookie|ResponseCookies|Cookie|BasicAuth(Write)?|SetBasicAuth|MultipartFile)|SharedResponse(StatusLine|Header|Framing|Head|Cookie|CloseHeader|BodyBoundary)?|SharedTrace)Parity$$'
+	go test -count=1 ./W2 -run '^TestW2(RequestMetadata|SharedRequestBinding|SharedNetHTTP(Redirect|Client(HeadContentLength|HostRedirect|CookieJar(ExplicitMutation|HostScope)?|TLS|Timeout)|Error|ParseHTTPVersion|DetectContentType|RequestWrite(Head|Body|Proxy|Close)|Request(Fields)?|Header(WriteSubset|Token)?|Response(Read|ReadErrors|Location)|ParseTime|Parser|AddCookie|CookieValid|CookieParse|SetCookie|ResponseCookies|Cookie|BasicAuth(Write)?|SetBasicAuth|MultipartFile)|SharedResponse(StatusLine|Header|Framing|Head|Cookie|CloseHeader|BodyBoundary)?|SharedTrace)Parity$$'
 	$(MAKE) -s goose-test-file TEST_FILE=W2/RequestParity_test.goose
 
 # Exercise Gotro's buffered Goose HTTP client against an isolated local peer.

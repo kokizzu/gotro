@@ -76,12 +76,13 @@ detects both, but its buffered response returns the body-phase failure from
 `Do` with status zero, while Go exposes the response and partial body before
 the body-read timeout. Its local HTTP integration covers 37 supported method/status rows
 plus the same redirect sequences, HEAD body suppression, body-header
-stripping, Referer, credential handling, invalid/missing Location, and the
-redirect limit.
+stripping, custom `Request.Host` on relative versus absolute redirects,
+Referer, credential handling, invalid/missing Location, and the redirect limit.
 `W2HttpClient::DoWithCookieJar` mirrors Go's per-request and response-cookie
 callback order; callers supply cookie storage and URL/expiry policy. Shared
-redirect checks cover explicit-cookie replacement/deletion and host-scoped jar
-callbacks across two hosts. Custom
+redirect checks cover explicit-cookie replacement/deletion, host-scoped jar
+callbacks across two hosts, and CookieJar URL matching with a custom
+`Request.Host`. Custom
 `CheckRedirect`, request-context cancellation, end-to-end `Client.Timeout`
 semantics, proxy settings, non-replayable streaming bodies,
 transport retry/pooling, and full server-lifecycle tests remain outside this

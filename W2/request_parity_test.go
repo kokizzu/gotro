@@ -1867,6 +1867,66 @@ func TestW2SharedNetHTTPClientCookieJarHostScopeParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPClientHostRedirectParity(t *testing.T) {
+	var serverURL string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/host-copy-start":
+			if got, want := r.Host, "virtual.example.test"; got != want || r.Header.Get("Cookie") != "" {
+				http.Error(w, fmt.Sprintf("initial Host/Cookie = %q/%q", got, r.Header.Get("Cookie")), http.StatusBadRequest)
+				return
+			}
+			http.SetCookie(w, &http.Cookie{Name: "host", Value: "virtual", Path: "/"})
+			w.Header().Set("Location", "/host-copy-middle")
+			w.WriteHeader(http.StatusFound)
+		case "/host-copy-middle":
+			if got, want := r.Host, "virtual.example.test"; got != want || r.Header.Get("Cookie") != "host=virtual" {
+				http.Error(w, fmt.Sprintf("relative redirect Host/Cookie = %q/%q", got, r.Header.Get("Cookie")), http.StatusBadRequest)
+				return
+			}
+			w.Header().Set("Location", serverURL+"/host-copy-final")
+			w.WriteHeader(http.StatusFound)
+		case "/host-copy-final":
+			parsedURL, err := url.Parse(serverURL)
+			if err != nil {
+				http.Error(w, "invalid local server URL", http.StatusInternalServerError)
+				return
+			}
+			if got, want := r.Host, parsedURL.Host; got != want || r.Header.Get("Cookie") != "" {
+				http.Error(w, fmt.Sprintf("absolute redirect Host/Cookie = %q/%q, want %q/no cookie", got, r.Header.Get("Cookie"), want), http.StatusBadRequest)
+				return
+			}
+			_, _ = io.WriteString(w, "host-copy-ok")
+		default:
+			http.Error(w, "unexpected path", http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+	serverURL = server.URL
+
+	request, err := http.NewRequest(http.MethodGet, serverURL+"/host-copy-start", nil)
+	if err != nil {
+		t.Fatalf("create custom-Host redirect request: %v", err)
+	}
+	request.Host = "virtual.example.test"
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatalf("create custom-Host CookieJar: %v", err)
+	}
+	response, err := (&http.Client{Jar: jar}).Do(request)
+	if err != nil {
+		t.Fatalf("follow custom-Host redirects: %v", err)
+	}
+	defer response.Body.Close()
+	body, err := io.ReadAll(response.Body)
+	if err != nil {
+		t.Fatalf("read custom-Host response: %v", err)
+	}
+	if response.StatusCode != http.StatusOK || string(body) != "host-copy-ok" {
+		t.Fatalf("custom-Host response = %d %q, want 200 host-copy-ok", response.StatusCode, body)
+	}
+}
+
 func TestW2SharedNetHTTPClientTLSParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_client_tls.tsv", 4, "|")
 	if len(rows) != 4 {

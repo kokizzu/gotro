@@ -8,7 +8,8 @@ let MaxRedirects = 10;
 
 // One callback event in DoWithCookieJar. IsResponse=false asks the callback
 // for cookies to send. IsResponse=true supplies valid Set-Cookie field values
-// from the response; the callback's cookie output is ignored in that case.
+// from the response; the callback's cookie output is ignored in that case. URL
+// follows Go's effective cookie URL, including a custom Host HeaderField.
 struct CookieJarEvent {
     URL:            const u8[:],
     IsResponse:     bool,
@@ -128,15 +129,36 @@ fn RedirectReferer(
     return str(previous_url[..authority_start], authority, previous_url[authority_start + authority_end..]), true;
 }
 
+fn w2_http_client_location_is_relative(location: const u8[:]) -> bool {
+    let colon = find(location, ":");
+    if colon < 0 { return true; }
+    let delimiters = byte_set("/?#");
+    let first_delimiter = find_any(location, delimiters);
+    return first_delimiter >= 0 && first_delimiter < colon;
+}
+
+fn w2_http_client_cookie_url(url: const u8[:], host: const u8[:], use_host: bool) -> u8[>..] {
+    if !use_host || host.len == 0 { return str(url); }
+    let scheme_end = find(url, "://");
+    if scheme_end < 0 { return str(url); }
+    let authority_start = scheme_end + 3;
+    let rest = url[authority_start..];
+    let delimiters = byte_set("/?#");
+    var authority_end = find_any(rest, delimiters);
+    if authority_end < 0 { authority_end = rest.len; }
+    return str(url[..authority_start], host, rest[authority_end..]);
+}
+
 // Do sends one buffered HTTP request and follows Go's default redirect set,
 // method/body rules, ten-hop limit, Referer behavior, and sensitive-header
 // stripping. A 3xx response without Location is returned unchanged. A
 // redirect-policy failure returns the last response plus an http::Error whose
 // call is "redirect location", "redirect URL", or "redirect limit"; synthetic
 // policy errors use code 22. DoWithCookieJar exposes the Jar callbacks; cookie
-// storage and matching policy remain caller-owned. Custom CheckRedirect
-// callbacks, request contexts, proxy configuration, and streaming request
-// bodies remain unsupported by goose-http's blocking client.
+// storage and matching policy remain caller-owned. A Host HeaderField follows
+// Go's separate Request.Host behavior across relative and absolute redirects.
+// Custom CheckRedirect callbacks, request contexts, proxy configuration, and
+// streaming request bodies remain unsupported by goose-http's blocking client.
 fn Do(
     session: http::Session&,
     method:  const u8[:],
@@ -150,8 +172,9 @@ fn Do(
 
 // DoWithCookieJar adds Go net/http Client.Jar callback points to Do's buffered
 // client. On request events, append name/value/quoted triples to the callback's
-// cookie output for that URL. On response events, process the valid Set-Cookie
-// lines and leave the output empty. The caller owns cookie storage and policy.
+// cookie output for that effective URL. On response events, process the valid
+// Set-Cookie lines and leave the output empty. The caller owns cookie storage
+// and policy.
 fn DoWithCookieJar<Jar: fn(CookieJarEvent, const u8[:][>..]&)>(
     session: http::Session&,
     method:  const u8[:],
@@ -180,6 +203,9 @@ fn w2_http_client_do<Jar: fn(CookieJarEvent, const u8[:][>..]&)>(
     var first_request = true;
     var referer: u8[>..] = [];
     var has_referer = false;
+    let requested_host, has_requested_host = w2_http_client_header(headers, "Host");
+    let host_override: const u8[:] = if has_requested_host { requested_host } else { "" };
+    var send_host_override = host_override.len > 0;
     var explicit_cookie_pairs: const u8[:][>..] = [];
     if cookie_jar_enabled { explicit_cookie_pairs = w2_http_client_explicit_cookie_pairs(headers); }
     var removed_explicit_cookie_flags: bool[>..] = [];
@@ -188,10 +214,11 @@ fn w2_http_client_do<Jar: fn(CookieJarEvent, const u8[:][>..]&)>(
     var has_explicit_cookie_override = false;
 
     loop {
+        let jar_url = w2_http_client_cookie_url(current_url, host_override, send_host_override);
         var jar_cookies: const u8[:][>..] = [];
         if cookie_jar_enabled {
             let jar_request = CookieJarEvent {
-                URL: current_url, IsResponse: false, SetCookieLines: w2_http_client_empty_cookies(),
+                URL: jar_url, IsResponse: false, SetCookieLines: w2_http_client_empty_cookies(),
             };
             Jar(jar_request, jar_cookies);
         }
@@ -207,6 +234,8 @@ fn w2_http_client_do<Jar: fn(CookieJarEvent, const u8[:][>..]&)>(
             jar_cookies,
             explicit_cookie_override,
             has_explicit_cookie_override,
+            host_override,
+            send_host_override,
             !first_request,
             referer,
             has_referer,
@@ -217,7 +246,7 @@ fn w2_http_client_do<Jar: fn(CookieJarEvent, const u8[:][>..]&)>(
             let response_cookie_lines = ResponseCookieLines(response);
             if response_cookie_lines.len > 0 {
                 let jar_response = CookieJarEvent {
-                    URL: current_url, IsResponse: true, SetCookieLines: copy(response_cookie_lines),
+                    URL: jar_url, IsResponse: true, SetCookieLines: copy(response_cookie_lines),
                 };
                 var ignored_cookies: const u8[:][>..] = [];
                 Jar(jar_response, ignored_cookies);
@@ -260,6 +289,7 @@ fn w2_http_client_do<Jar: fn(CookieJarEvent, const u8[:][>..]&)>(
         }
 
         current_url = str(next_url);
+        send_host_override = host_override.len > 0 && w2_http_client_location_is_relative(location);
         current_method = next_method;
         include_body = include_body && replay_body;
         first_request = false;
@@ -279,6 +309,8 @@ fn w2_http_client_send(
     jar_cookies:                  const u8[:][>..]&,
     explicit_cookie_override:     const u8[:],
     has_explicit_cookie_override: bool,
+    host_override:                const u8[:],
+    send_host_override:           bool,
     replace_referer:              bool,
     referer:                      const u8[:],
     has_referer:                  bool,
@@ -286,22 +318,106 @@ fn w2_http_client_send(
     let cookie_header, has_cookie_header = w2_http_client_cookie_header(
         headers, jar_cookies, explicit_cookie_override, has_explicit_cookie_override, strip_sensitive_headers,
     );
+    if send_host_override && host_override.len > 0 {
+        var request_lines:   u8[>..] = [];
+        var request_payload: u8[>..] = [];
+        var request = http::ClientRequest { lines: request_lines, payload: request_payload };
+        w2_http_client_fill_request(
+            request, headers, media, body, include_body, strip_sensitive_headers, cookie_header,
+            has_cookie_header, has_explicit_cookie_override, replace_referer, referer, has_referer,
+        );
+        return w2_http_client_exchange_with_host(session, method, url, host_override, request);
+    }
     return http::request(session, method, url) { request =>
-        for field in headers {
-            if !field.HasValue { continue; }
-            let sensitive = w2_http_client_sensitive_header(field.Name);
-            let body_header = w2_http_client_body_header(field.Name);
-            if (has_cookie_header || has_explicit_cookie_override) && w2_http_client_header_name_equal(field.Name, "Cookie") { continue; }
-            if strip_sensitive_headers && sensitive { continue; }
-            if !include_body && body_header { continue; }
-            if replace_referer && w2_http_client_header_name_equal(field.Name, "Referer") { continue; }
-            if media.len > 0 && w2_http_client_header_name_equal(field.Name, "Content-Type") { continue; }
-            http::header(request, field.Name, field.Value);
-        }
-        if has_cookie_header { http::header(request, "Cookie", cookie_header); }
-        if replace_referer && has_referer { http::header(request, "Referer", referer); }
-        if include_body && (body.len > 0 || media.len > 0) { http::body(request, media, body); }
+        w2_http_client_fill_request(
+            request, headers, media, body, include_body, strip_sensitive_headers, cookie_header,
+            has_cookie_header, has_explicit_cookie_override, replace_referer, referer, has_referer,
+        );
     };
+}
+
+fn w2_http_client_fill_request(
+    request:                      http::ClientRequest&,
+    headers:                      const W2Http::HeaderField[:],
+    media:                        const u8[:],
+    body:                         const u8[:],
+    include_body:                 bool,
+    strip_sensitive_headers:      bool,
+    cookie_header:                const u8[:],
+    has_cookie_header:            bool,
+    has_explicit_cookie_override: bool,
+    replace_referer:              bool,
+    referer:                      const u8[:],
+    has_referer:                  bool,
+) {
+    for field in headers {
+        if !field.HasValue || w2_http_client_header_name_equal(field.Name, "Host") { continue; }
+        let sensitive = w2_http_client_sensitive_header(field.Name);
+        let body_header = w2_http_client_body_header(field.Name);
+        if (has_cookie_header || has_explicit_cookie_override) && w2_http_client_header_name_equal(field.Name, "Cookie") { continue; }
+        if strip_sensitive_headers && sensitive { continue; }
+        if !include_body && body_header { continue; }
+        if replace_referer && w2_http_client_header_name_equal(field.Name, "Referer") { continue; }
+        if media.len > 0 && w2_http_client_header_name_equal(field.Name, "Content-Type") { continue; }
+        http::header(request, field.Name, field.Value);
+    }
+    if has_cookie_header { http::header(request, "Cookie", cookie_header); }
+    if replace_referer && has_referer { http::header(request, "Referer", referer); }
+    if include_body && (body.len > 0 || media.len > 0) { http::body(request, media, body); }
+}
+
+// goose-http's header helper intentionally owns Host. Build the request with
+// its public HTTP/1 socket primitives so Go's separate Request.Host override
+// can change the wire authority without changing the URL peer or TLS name.
+fn w2_http_client_exchange_with_host(
+    session: http::Session&,
+    method:  const u8[:],
+    url:     const u8[:],
+    host:    const u8[:],
+    request: http::ClientRequest&,
+) -> http::ClientResponse, http::Error {
+    var response = http::ClientResponse { .. };
+    var parsed_url, url_ok = http::parse_url(url);
+    if !url_ok { return response, w2_http_client_policy_error("url"); }
+    if request.refused.len > 0 {
+        return response, w2_http_client_policy_error(if request.refused == "body" { "body" } else { "header" });
+    }
+    parsed_url.authority = host;
+
+    var wire: u8[>..] = [];
+    http::write_request(wire, method, parsed_url, request);
+    let open_error = http::open(session, parsed_url);
+    if open_error.code != 0 { return response, open_error; }
+    let write_error = http::put(session, wire);
+    if write_error.code != 0 {
+        http::hangup(session);
+        return response, write_error;
+    }
+
+    var raw:    u8[>..]   = [];
+    var buffer: u8[16384] = [0; 16384];
+    loop {
+        let count, read_error = http::take(session, buffer);
+        if read_error.code != 0 {
+            http::hangup(session);
+            response.status = 0;
+            return response, read_error;
+        }
+        if count > 0 { raw.append(buffer[..count]); }
+        let read = ReadResponse(raw, count == 0, method == "HEAD", session.max_body, response);
+        if read == http::READ_COMPLETE || read == http::READ_AT_CLOSE {
+            let connection, has_connection = http::header(response, "Connection");
+            if read == http::READ_AT_CLOSE || has_connection && w2_http_client_header_name_equal(connection, "close") {
+                http::hangup(session);
+            }
+            return response, w2_http_client_no_error();
+        }
+        if read != http::INCOMPLETE || count == 0 {
+            http::hangup(session);
+            response.status = 0;
+            return response, w2_http_client_policy_error("response");
+        }
+    }
 }
 
 fn w2_http_client_header(headers: const W2Http::HeaderField[:], name: const u8[:]) -> const u8[:], bool {

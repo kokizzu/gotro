@@ -418,7 +418,9 @@ stays empty. Separate shared fixtures cover 14 Referer cases and 14
 sensitive-header host-policy cases, exercising all six header names that Go
 classifies as sensitive. The local integration also verifies multi-hop
 body-header removal and that a 307 after a 301 does not restore the dropped
-body, relative redirects and generated Referer, explicit Referer, HEAD body
+body, Go's custom `Request.Host` behavior across relative and absolute
+redirects, CookieJar lookup URLs using that effective host, relative redirects
+and generated Referer, explicit Referer, HEAD body
 suppression, same-domain credential forwarding, sticky stripping after a
 cross-domain hop,
 missing and invalid Location values, and Go's ten-redirect limit including
@@ -447,7 +449,9 @@ jar cookies meet repeated explicit Cookie fields. A second redirect sequence
 checks that a response update or `Max-Age=0` deletion removes the stale matching
 explicit cookie before the next request. A four-hop sequence switches between
 two hosts and verifies that the callback receives each redirect URL and that
-the caller's host-scoped cookie state is not leaked across hosts.
+the caller's host-scoped cookie state is not leaked across hosts. A custom
+`Host` case verifies that jar callbacks use the overridden authority on
+relative redirects and return to the URL authority after an absolute redirect.
 
 This adapter takes an already-buffered body, so any nonempty body can be
 replayed for 307/308; it cannot represent Go's non-replayable reader without
