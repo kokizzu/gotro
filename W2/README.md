@@ -418,10 +418,15 @@ target certificate and hostname using the session's TLS context. Callers
 provide `Proxy-Authorization` as a request header for HTTP proxy requests.
 `DoWithHTTPProxyConnectHeaders` sets validated headers on HTTPS CONNECT only,
 matching Go's `Transport.ProxyConnectHeader`; those fields do not reach the
-tunneled origin request.
+tunneled origin request. `DoWithHTTPProxyGetConnectHeaders` lets a callback
+build those fields from the proxy URL and target authority, matching the
+header-selection portion of `Transport.GetProxyConnectHeader`. W2 has no
+request context for the callback; it runs before dialing and returns the first
+redirect response so target-specific headers are not reused for another host.
 Shared Go/Goose cases cover HTTP and HTTPS proxies for HTTP targets, a
 `TestTransportProxy`-style CONNECT for GET and HEAD, target trust and hostname
-failures, CONNECT-only custom headers, and a proxy's 407 rejection. HTTPS-proxy CONNECT (nested TLS), proxy
+failures, static and callback-selected CONNECT-only headers, and a proxy's 407
+rejection. HTTPS-proxy CONNECT (nested TLS), proxy
 environment selection, credentials in proxy URLs, and SOCKS remain
 unsupported. Six shared cases adapt Go's
 `TestRequestInvalidMethod`: GET and M-SEARCH are sent, while methods with

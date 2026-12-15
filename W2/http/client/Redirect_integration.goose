@@ -255,35 +255,56 @@ fn verify_http_proxy(
         let line = connect_lines[line_index];
         if line.len == 0 || line[0] == '#' { continue; }
         let fields = S::Split(line, "|");
-        assert(fields.len == 9);
+        assert(fields.len == 12);
         let target_url = str("https://", fields[2], ":", tls_port, fields[3]);
-        var connect_headers: W2Http::HeaderField[>..] = [];
-        if fields[7] != "-" {
-            connect_headers.push(W2Http::HeaderField { Name: "User-Agent", Value: fields[7], HasValue: true });
-            connect_headers.push(W2Http::HeaderField { Name: "X-Proxy-Mode", Value: fields[8], HasValue: true });
-        }
         if fields[4] == "test-ca" {
-            let response, error = W2HttpClient::DoWithHTTPProxyConnectHeaders(
-                tls_session, fields[1], target_url, proxy_url, connect_headers, [], "", "",
-            );
+            var response = http::ClientResponse { .. };
+            var error = http::Error { .. };
+            if fields[7] == "dynamic" {
+                var static_connect_headers: W2Http::HeaderField[>..] = [];
+                static_connect_headers.push(W2Http::HeaderField { Name: "User-Agent", Value: fields[10], HasValue: true });
+                static_connect_headers.push(W2Http::HeaderField { Name: "X-Proxy-Mode", Value: fields[11], HasValue: true });
+                response, error = W2HttpClient::DoWithHTTPProxyGetConnectHeaders(
+                    tls_session, fields[1], target_url, proxy_url, static_connect_headers, [], "", "",
+                ) { got_proxy, got_target, dynamic_headers =>
+                    let arguments_ok = got_proxy == proxy_url && got_target == str(fields[2], ":", tls_port);
+                    if arguments_ok {
+                        dynamic_headers.push(W2Http::HeaderField { Name: "User-Agent", Value: fields[8], HasValue: true });
+                        dynamic_headers.push(W2Http::HeaderField { Name: "X-Proxy-Mode", Value: fields[9], HasValue: true });
+                    }
+                    arguments_ok
+                };
+            } else {
+                assert(fields[7] == "none" || fields[7] == "static");
+                var connect_headers: W2Http::HeaderField[>..] = [];
+                if fields[7] == "static" {
+                    connect_headers.push(W2Http::HeaderField { Name: "User-Agent", Value: fields[8], HasValue: true });
+                    connect_headers.push(W2Http::HeaderField { Name: "X-Proxy-Mode", Value: fields[9], HasValue: true });
+                }
+                response, error = W2HttpClient::DoWithHTTPProxyConnectHeaders(
+                    tls_session, fields[1], target_url, proxy_url, connect_headers, [], "", "",
+                );
+            }
             if fields[5] == "success" {
                 let expected_body = if fields[6] == "-" { "" } else { fields[6] };
                 assert(error.code == 0 && response.status == 200 && response.body == expected_body);
+            } else if fields[5] == "redirect-stop" {
+                assert(error.code == 0 && response.status == 302 && response.body == fields[6]);
             } else if fields[5] == "proxy-error" {
                 assert(error.code != 0 && error.call == "proxy CONNECT rejected" && response.status == 0);
             } else {
                 assert(fields[5] == "tls-error" && error.code != 0 && response.status == 0);
             }
         } else {
-            assert(fields[4] == "system" && fields[5] == "tls-error");
+            assert(fields[4] == "system" && fields[5] == "tls-error" && fields[7] == "none");
             let response, error = W2HttpClient::DoWithHTTPProxyConnectHeaders(
-                session, fields[1], target_url, proxy_url, connect_headers, [], "", "",
+                session, fields[1], target_url, proxy_url, [], [], "", "",
             );
             assert(error.code != 0 && response.status == 0);
         }
         connect_cases++;
     }
-    assert(connect_cases == 5);
+    assert(connect_cases == 7);
 
     let untrusted_response, untrusted_error = W2HttpClient::DoWithHTTPProxy(
         session, "GET", "http://origin.test:8081/proxy/secure?q=three", tls_proxy_url, [], "", "",

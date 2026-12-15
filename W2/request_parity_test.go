@@ -3518,17 +3518,26 @@ func TestW2SharedNetHTTPClientHTTPProxyParity(t *testing.T) {
 }
 
 func TestW2SharedNetHTTPClientHTTPProxyConnectParity(t *testing.T) {
-	rows := readDelimitedParityRows(t, "net_http_client_proxy_connect.tsv", 9, "|")
-	if len(rows) != 5 {
-		t.Fatalf("shared HTTP proxy CONNECT cases = %d, want 5", len(rows))
+	rows := readDelimitedParityRows(t, "net_http_client_proxy_connect.tsv", 12, "|")
+	if len(rows) != 7 {
+		t.Fatalf("shared HTTP proxy CONNECT cases = %d, want 7", len(rows))
 	}
 	var targetRequests atomic.Int64
 	target := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !((r.Method == "GET" && r.URL.Path == "/proxy-connect/tls") || (r.Method == "HEAD" && r.URL.Path == "/")) {
+		if !((r.Method == "GET" && (r.URL.Path == "/proxy-connect/tls" || r.URL.Path == "/proxy-connect/redirect")) || (r.Method == "HEAD" && r.URL.Path == "/")) {
 			t.Errorf("unexpected tunneled target request = %s %s", r.Method, r.URL)
+		}
+		if r.Header.Get("X-Proxy-Mode") != "" {
+			t.Errorf("CONNECT-only X-Proxy-Mode reached tunneled origin: %q", r.Header.Get("X-Proxy-Mode"))
 		}
 		targetRequests.Add(1)
 		w.Header().Set("Connection", "close")
+		if r.URL.Path == "/proxy-connect/redirect" {
+			w.Header().Set("Location", "https://redirect.invalid/proxy-connect/tls")
+			w.WriteHeader(http.StatusFound)
+			_, _ = io.WriteString(w, "redirect-connect-body")
+			return
+		}
 		if r.Method != "HEAD" {
 			_, _ = io.WriteString(w, "tls-proxy-connect-ok")
 		}
@@ -3540,6 +3549,7 @@ func TestW2SharedNetHTTPClientHTTPProxyConnectParity(t *testing.T) {
 	}
 	proxyRequests := make(chan string, len(rows))
 	var proxyRequestIndex atomic.Int64
+	var getConnectHeaderCalls atomic.Int64
 	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodConnect {
 			t.Errorf("proxy request = %s %s, want CONNECT", r.Method, r.RequestURI)
@@ -3550,9 +3560,9 @@ func TestW2SharedNetHTTPClientHTTPProxyConnectParity(t *testing.T) {
 			t.Errorf("unexpected CONNECT request %s", r.RequestURI)
 			return
 		}
-		if rows[index][7] != "-" && (r.Header.Get("User-Agent") != rows[index][7] || r.Header.Get("X-Proxy-Mode") != rows[index][8]) {
+		if rows[index][7] != "none" && (r.Header.Get("User-Agent") != rows[index][8] || r.Header.Get("X-Proxy-Mode") != rows[index][9]) {
 			t.Errorf("CONNECT headers = User-Agent %q X-Proxy-Mode %q, want %q / %q",
-				r.Header.Get("User-Agent"), r.Header.Get("X-Proxy-Mode"), rows[index][7], rows[index][8])
+				r.Header.Get("User-Agent"), r.Header.Get("X-Proxy-Mode"), rows[index][8], rows[index][9])
 		}
 		proxyRequests <- r.RequestURI
 		if rows[index][5] == "proxy-error" {
@@ -3600,11 +3610,31 @@ func TestW2SharedNetHTTPClientHTTPProxyConnectParity(t *testing.T) {
 			requestURL.Path = fields[3]
 			transport := targetTransport.Clone()
 			transport.Proxy = http.ProxyURL(proxyURL)
-			if fields[7] != "-" {
+			switch fields[7] {
+			case "static":
 				transport.ProxyConnectHeader = http.Header{
-					"User-Agent":   {fields[7]},
-					"X-Proxy-Mode": {fields[8]},
+					"User-Agent":   {fields[8]},
+					"X-Proxy-Mode": {fields[9]},
 				}
+			case "dynamic":
+				transport.ProxyConnectHeader = http.Header{
+					"User-Agent":   {fields[10]},
+					"X-Proxy-Mode": {fields[11]},
+				}
+				transport.GetProxyConnectHeader = func(_ context.Context, gotProxy *url.URL, gotTarget string) (http.Header, error) {
+					getConnectHeaderCalls.Add(1)
+					if gotProxy.String() != proxyURL.String() || gotTarget != net.JoinHostPort(fields[2], targetURL.Port()) {
+						t.Errorf("GetProxyConnectHeader arguments = %q, %q; want %q, %q",
+							gotProxy, gotTarget, proxyURL, net.JoinHostPort(fields[2], targetURL.Port()))
+					}
+					return http.Header{
+						"User-Agent":   {fields[8]},
+						"X-Proxy-Mode": {fields[9]},
+					}, nil
+				}
+			case "none":
+			default:
+				t.Fatalf("unknown CONNECT header mode %q", fields[7])
 			}
 			if fields[4] == "system" {
 				transport.TLSClientConfig = targetTransport.TLSClientConfig.Clone()
@@ -3614,6 +3644,9 @@ func TestW2SharedNetHTTPClientHTTPProxyConnectParity(t *testing.T) {
 			}
 			defer transport.CloseIdleConnections()
 			client := &http.Client{Transport: transport, Timeout: 3 * time.Second}
+			if fields[5] == "redirect-stop" {
+				client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+			}
 			request, err := http.NewRequest(fields[1], requestURL.String(), nil)
 			if err != nil {
 				t.Fatalf("make tunneled request: %v", err)
@@ -3625,6 +3658,18 @@ func TestW2SharedNetHTTPClientHTTPProxyConnectParity(t *testing.T) {
 						_ = response.Body.Close()
 					}
 					t.Fatal("CONNECT proxy rejection unexpectedly succeeded")
+				}
+				return
+			}
+			if fields[5] == "redirect-stop" {
+				if requestErr != nil {
+					t.Fatalf("dynamic CONNECT redirect response: %v", requestErr)
+				}
+				defer response.Body.Close()
+				body, readErr := io.ReadAll(response.Body)
+				if readErr != nil || response.StatusCode != http.StatusFound || string(body) != fields[6] {
+					t.Fatalf("dynamic CONNECT redirect = status %d body %q error %v, want 302 %q",
+						response.StatusCode, body, readErr, fields[6])
 				}
 				return
 			}
@@ -3671,8 +3716,11 @@ func TestW2SharedNetHTTPClientHTTPProxyConnectParity(t *testing.T) {
 			t.Errorf("proxy CONNECT target = %q, want %q", got, wantAuthority)
 		}
 	}
-	if got := targetRequests.Load(); got != 2 {
-		t.Errorf("TLS target requests = %d, want two trusted requests", got)
+	if got := targetRequests.Load(); got != 4 {
+		t.Errorf("TLS target requests = %d, want four trusted requests", got)
+	}
+	if got := getConnectHeaderCalls.Load(); got != 2 {
+		t.Errorf("GetProxyConnectHeader calls = %d, want two", got)
 	}
 }
 

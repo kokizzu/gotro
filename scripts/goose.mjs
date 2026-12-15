@@ -3392,7 +3392,7 @@ async function runW2HttpClientIntegration() {
     const expectedAuthority = fields ? `${fields[2]}:${tlsPort}` : '';
     if (!fields || request.method !== 'CONNECT' || request.url !== expectedAuthority ||
         request.headers.host !== expectedAuthority || request.headers['proxy-authorization'] !== undefined ||
-        (fields[7] !== '-' && (request.headers['user-agent'] !== fields[7] || request.headers['x-proxy-mode'] !== fields[8]))) {
+        (fields[7] !== 'none' && (request.headers['user-agent'] !== fields[8] || request.headers['x-proxy-mode'] !== fields[9]))) {
       serverErrors.push(`proxy CONNECT = ${request.method} ${request.url} Host=${request.headers.host}, want CONNECT ${expectedAuthority}`);
       clientSocket.destroy();
       return;
@@ -3445,9 +3445,10 @@ async function runW2HttpClientIntegration() {
         response.end(fields[6]);
         return;
       }
-      if (pathname === '/proxy-connect/tls' || pathname === '/') {
+      if (pathname === '/proxy-connect/tls' || pathname === '/proxy-connect/redirect' || pathname === '/') {
         const fields = proxyConnectRows.find((row) => row[0] === 'trusted-ip');
         const headCase = pathname === '/';
+        const redirectCase = pathname === '/proxy-connect/redirect';
         const wantHost = fields ? `${fields[2]}:${tlsPort}` : '';
         if (!fields || request.method !== (headCase ? 'HEAD' : 'GET') || request.headers.host !== wantHost ||
             request.headers['x-proxy-mode'] !== undefined || body !== '') {
@@ -3457,6 +3458,11 @@ async function runW2HttpClientIntegration() {
           return;
         }
         tlsProxyConnectRequests.push({ method: request.method, pathname, host: request.headers.host });
+        if (redirectCase) {
+          response.writeHead(302, { 'Location': 'https://redirect.invalid/proxy-connect/tls', 'Connection': 'close' });
+          response.end('redirect-connect-body');
+          return;
+        }
         response.writeHead(200, { 'Connection': 'close' });
         response.end(headCase || fields[6] === '-' ? '' : fields[6]);
         return;
@@ -3704,11 +3710,12 @@ async function runW2HttpClientIntegration() {
         tlsProxyRows.length !== 1 || tlsProxyRequests.length !== tlsProxyRows.length) {
       throw new Error(`HTTP/HTTPS proxy integration rows/requests = ${httpProxyRows.length}/${proxyRequests.length}/${tlsProxyRows.length}/${tlsProxyRequests.length}, want 2/2/1/1`);
     }
-    if (proxyConnectRows.length !== 5 || proxyConnectRequests.length !== proxyConnectRows.length ||
-        tlsProxyConnectRequests.length !== 2 ||
+    if (proxyConnectRows.length !== 7 || proxyConnectRequests.length !== proxyConnectRows.length ||
+        tlsProxyConnectRequests.length !== 4 ||
         tlsProxyConnectRequests[0].method !== 'GET' || tlsProxyConnectRequests[1].method !== 'HEAD' ||
+        tlsProxyConnectRequests[2].method !== 'GET' || tlsProxyConnectRequests[3].method !== 'GET' ||
         tlsProxyConnectRequests.some((request) => request.host !== `127.0.0.1:${tlsPort}`)) {
-      throw new Error(`CONNECT integration rows/proxy/target = ${proxyConnectRows.length}/${proxyConnectRequests.length}/${JSON.stringify(tlsProxyConnectRequests)}, want 5/5/two verified target requests`);
+      throw new Error(`CONNECT integration rows/proxy/target = ${proxyConnectRows.length}/${proxyConnectRequests.length}/${JSON.stringify(tlsProxyConnectRequests)}, want 7/7/four verified target requests`);
     }
     for (let index = 0; index < proxyConnectRows.length; index++) {
       const fields = proxyConnectRows[index];

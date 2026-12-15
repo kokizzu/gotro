@@ -671,6 +671,53 @@ fn DoWithHTTPProxyConnectHeaders(
     ) { event, cookies => FollowRedirect() };
 }
 
+// DoWithHTTPProxyGetConnectHeaders builds HTTPS CONNECT headers from the
+// proxy URL and target authority, like Transport.GetProxyConnectHeader. The
+// callback overrides connect_headers, receives no request context, and runs
+// before dialing. To avoid reusing target-specific headers after redirects,
+// this adapter returns the first redirect response without following it.
+fn DoWithHTTPProxyGetConnectHeaders<GetHeaders: fn(
+    const u8[:], const u8[:], W2Http::HeaderField[>..]&,
+) -> bool>(
+    session:         http::Session&,
+    method:          const u8[:],
+    url:             const u8[:],
+    proxy_url:       const u8[:],
+    connect_headers: const W2Http::HeaderField[:],
+    headers:         const W2Http::HeaderField[:],
+    media:           const u8[:],
+    body:            const u8[:],
+) -> http::ClientResponse, http::Error {
+    if proxy_url.len == 0 {
+        return http::ClientResponse { .. }, w2_http_client_policy_error("HTTP proxy URL");
+    }
+    let target, target_ok = http::parse_url(url);
+    if !target_ok { return http::ClientResponse { .. }, w2_http_client_policy_error("url"); }
+    if !target.secure {
+        return DoWithHTTPProxy(session, method, url, proxy_url, headers, media, body);
+    }
+    let proxy, proxy_ok = http::parse_url(proxy_url);
+    if !proxy_ok || proxy.target != "/" {
+        return http::ClientResponse { .. }, w2_http_client_policy_error("HTTP proxy URL");
+    }
+    if proxy.secure {
+        return http::ClientResponse { .. }, w2_http_client_policy_error("HTTPS proxy CONNECT unsupported");
+    }
+
+    var dynamic_headers: W2Http::HeaderField[>..] = [];
+    let authority = w2_http_client_proxy_connect_authority(target);
+    if !GetHeaders(proxy_url, authority, dynamic_headers) {
+        return http::ClientResponse { .. }, w2_http_client_policy_error("proxy CONNECT header callback");
+    }
+    var ignored_trailers = TrailerList { .. };
+    return w2_http_client_do(
+        session, method, url, headers, media, body, false, 0, true, DefaultExpectContinueTimeout, false,
+        ignored_trailers, [], proxy_url, dynamic_headers,
+    ) { event, cookies =>
+        if event.Kind == ClientCallbackKind.Redirect { UseLastRedirectResponse() } else { FollowRedirect() }
+    };
+}
+
 // DoWithTrailers follows Do's default redirect behavior and returns the final
 // response's chunked trailer fields in owned storage separate from its headers.
 fn DoWithTrailers(
