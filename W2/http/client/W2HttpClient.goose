@@ -628,8 +628,9 @@ fn Do(
     ) { event, cookies => FollowRedirect() };
 }
 
-// DoWithHTTPProxy sends HTTP target URLs through an HTTP proxy using absolute-
-// form request targets. Proxy-Authorization can be supplied in headers. HTTPS
+// DoWithHTTPProxy sends HTTP target URLs through an HTTP or HTTPS proxy using
+// absolute-form request targets. HTTPS proxy certificates are verified by the
+// session's TLS context. Proxy-Authorization can be supplied in headers. HTTPS
 // target URLs, which require CONNECT tunneling, are rejected before dialing.
 fn DoWithHTTPProxy(
     session:   http::Session&,
@@ -1407,7 +1408,7 @@ fn w2_http_client_exchange_with_host_ascii<InfoCallback: fn(ClientCallbackEvent,
     var proxy_absolute_target: u8[>..] = [];
     if proxy_url.len > 0 {
         let proxy, proxy_ok = http::parse_url(proxy_url);
-        if !proxy_ok || proxy.secure || proxy.target != "/" {
+        if !proxy_ok || proxy.target != "/" {
             return response, w2_http_client_policy_error("HTTP proxy URL");
         }
         if parsed_url.secure {

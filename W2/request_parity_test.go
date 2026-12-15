@@ -3439,51 +3439,67 @@ func TestW2SharedNetHTTPClientTLSParity(t *testing.T) {
 }
 
 func TestW2SharedNetHTTPClientHTTPProxyParity(t *testing.T) {
-	rows := readDelimitedParityRows(t, "net_http_client_proxy.tsv", 6, "|")
-	if len(rows) != 2 {
-		t.Fatalf("shared HTTP proxy cases = %d, want 2", len(rows))
+	rows := readDelimitedParityRows(t, "net_http_client_proxy.tsv", 7, "|")
+	if len(rows) != 3 {
+		t.Fatalf("shared HTTP proxy cases = %d, want 3", len(rows))
 	}
 	var requestIndex atomic.Int64
-	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		index := int(requestIndex.Add(1) - 1)
-		if index >= len(rows) {
-			t.Errorf("unexpected proxy request %s %s", r.Method, r.RequestURI)
-			return
+	proxyHandler := func(secure bool) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			index := int(requestIndex.Add(1) - 1)
+			if index >= len(rows) {
+				t.Errorf("unexpected proxy request %s %s", r.Method, r.RequestURI)
+				return
+			}
+			fields := rows[index]
+			body, err := io.ReadAll(r.Body)
+			if err != nil {
+				t.Errorf("read proxy request body: %v", err)
+			}
+			wantBody := optionalParityValue(fields[4])
+			wantProxyAuth := optionalParityValue(fields[5])
+			if (fields[1] == "https") != secure || r.Method != fields[2] || r.RequestURI != fields[3] || r.Host != mustURLHost(t, fields[3]) ||
+				string(body) != wantBody || r.Header.Get("Proxy-Authorization") != wantProxyAuth {
+				t.Errorf("proxy request = TLS=%t %s %s Host=%q Proxy-Authorization=%q body=%q; want TLS=%t %s %s Host=%q Proxy-Authorization=%q body=%q",
+					secure, r.Method, r.RequestURI, r.Host, r.Header.Get("Proxy-Authorization"), body,
+					fields[1] == "https", fields[2], fields[3], mustURLHost(t, fields[3]), wantProxyAuth, wantBody)
+			}
+			_, _ = io.WriteString(w, fields[6])
 		}
-		fields := rows[index]
-		body, err := io.ReadAll(r.Body)
-		if err != nil {
-			t.Errorf("read proxy request body: %v", err)
-		}
-		wantBody := optionalParityValue(fields[3])
-		wantProxyAuth := optionalParityValue(fields[4])
-		if r.Method != fields[1] || r.RequestURI != fields[2] || r.Host != mustURLHost(t, fields[2]) ||
-			string(body) != wantBody || r.Header.Get("Proxy-Authorization") != wantProxyAuth {
-			t.Errorf("proxy request = %s %s Host=%q Proxy-Authorization=%q body=%q; want %s %s Host=%q Proxy-Authorization=%q body=%q",
-				r.Method, r.RequestURI, r.Host, r.Header.Get("Proxy-Authorization"), body,
-				fields[1], fields[2], mustURLHost(t, fields[2]), wantProxyAuth, wantBody)
-		}
-		_, _ = io.WriteString(w, fields[5])
-	}))
-	defer proxy.Close()
-
-	proxyURL, err := url.Parse(proxy.URL)
-	if err != nil {
-		t.Fatalf("parse proxy URL: %v", err)
 	}
-	transport := &http.Transport{Proxy: http.ProxyURL(proxyURL)}
-	defer transport.CloseIdleConnections()
-	client := &http.Client{Transport: transport, Timeout: 3 * time.Second}
+	proxy := httptest.NewServer(proxyHandler(false))
+	defer proxy.Close()
+	tlsProxy := httptest.NewTLSServer(proxyHandler(true))
+	defer tlsProxy.Close()
 	for _, fields := range rows {
 		fields := fields
 		t.Run(fields[0], func(t *testing.T) {
-			requestBody := optionalParityValue(fields[3])
-			request, err := http.NewRequest(fields[1], fields[2], strings.NewReader(requestBody))
+			proxyURL := proxy.URL
+			if fields[1] == "https" {
+				proxyURL = tlsProxy.URL
+			}
+			parsedProxy, err := url.Parse(proxyURL)
+			if err != nil {
+				t.Fatalf("parse proxy URL: %v", err)
+			}
+			transport := &http.Transport{Proxy: http.ProxyURL(parsedProxy)}
+			if fields[1] == "https" {
+				trustedTransport, ok := tlsProxy.Client().Transport.(*http.Transport)
+				if !ok {
+					t.Fatalf("TLS proxy client transport has type %T, want *http.Transport", tlsProxy.Client().Transport)
+				}
+				transport = trustedTransport.Clone()
+				transport.Proxy = http.ProxyURL(parsedProxy)
+			}
+			defer transport.CloseIdleConnections()
+			client := &http.Client{Transport: transport, Timeout: 3 * time.Second}
+			requestBody := optionalParityValue(fields[4])
+			request, err := http.NewRequest(fields[2], fields[3], strings.NewReader(requestBody))
 			if err != nil {
 				t.Fatalf("make proxy request: %v", err)
 			}
-			if fields[4] != "@none" {
-				request.Header.Set("Proxy-Authorization", fields[4])
+			if fields[5] != "@none" {
+				request.Header.Set("Proxy-Authorization", fields[5])
 			}
 			response, err := client.Do(request)
 			if err != nil {
@@ -3491,8 +3507,8 @@ func TestW2SharedNetHTTPClientHTTPProxyParity(t *testing.T) {
 			}
 			defer response.Body.Close()
 			body, readErr := io.ReadAll(response.Body)
-			if readErr != nil || response.StatusCode != http.StatusOK || string(body) != fields[5] {
-				t.Fatalf("proxy response = status %d body %q error %v, want 200 %q", response.StatusCode, body, readErr, fields[5])
+			if readErr != nil || response.StatusCode != http.StatusOK || string(body) != fields[6] {
+				t.Fatalf("proxy response = status %d body %q error %v, want 200 %q", response.StatusCode, body, readErr, fields[6])
 			}
 		})
 	}

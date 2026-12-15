@@ -2770,6 +2770,7 @@ async function runW2HttpClientIntegration() {
   const hostSanitizationRequests = [];
   const gzipRequests = [];
   const proxyRequests = [];
+  const tlsProxyRequests = [];
   const gzipLimitRequests = [];
   const timeoutRows = readFileSync(path.join(root, 'W2/testdata/net_http_client_timeout.tsv'), 'utf8')
     .split('\n')
@@ -2885,13 +2886,13 @@ async function runW2HttpClientIntegration() {
       requests.push(record);
       try {
         if (parsed.hostname === 'origin.test') {
-          const fields = proxyRows.find((row) => row[2] === request.url);
-          if (!fields || request.method !== fields[1] || request.headers.host !== new URL(fields[2]).host ||
-              (request.headers['proxy-authorization'] ?? '@none') !== fields[4] || body !== (fields[3] === '-' ? '' : fields[3])) {
+          const fields = proxyRows.find((row) => row[1] === 'http' && row[3] === request.url);
+          if (!fields || request.method !== fields[2] || request.headers.host !== new URL(fields[3]).host ||
+              (request.headers['proxy-authorization'] ?? '@none') !== fields[5] || body !== (fields[4] === '-' ? '' : fields[4])) {
             throw new Error(`proxy request = ${request.method} ${request.url} Host=${request.headers.host} Proxy-Authorization=${request.headers['proxy-authorization'] ?? '@none'} body=${JSON.stringify(body)}`);
           }
           proxyRequests.push(record);
-          response.end(fields[5]);
+          response.end(fields[6]);
           return;
         }
         if (parsed.pathname === '/trailers') {
@@ -3389,7 +3390,22 @@ async function runW2HttpClientIntegration() {
     request.on('data', (chunk) => chunks.push(chunk));
     request.once('end', () => {
       const body = Buffer.concat(chunks).toString('utf8');
-      const pathname = new URL(request.url ?? '/', 'https://127.0.0.1').pathname;
+      const parsed = new URL(request.url ?? '/', 'https://127.0.0.1');
+      const pathname = parsed.pathname;
+      if (parsed.hostname === 'origin.test') {
+        const fields = proxyRows.find((row) => row[1] === 'https' && row[3] === request.url);
+        if (!fields || request.method !== fields[2] || request.headers.host !== new URL(fields[3]).host ||
+            (request.headers['proxy-authorization'] ?? '@none') !== fields[5] || body !== (fields[4] === '-' ? '' : fields[4])) {
+          const message = `HTTPS proxy request = ${request.method} ${request.url} Host=${request.headers.host} Proxy-Authorization=${request.headers['proxy-authorization'] ?? '@none'} body=${JSON.stringify(body)}`;
+          serverErrors.push(message);
+          response.writeHead(500, { 'Content-Type': 'text/plain' });
+          response.end('invalid HTTPS proxy request');
+          return;
+        }
+        tlsProxyRequests.push({ method: request.method, target: request.url, host: request.headers.host, body });
+        response.end(fields[6]);
+        return;
+      }
       if (pathname.startsWith('/idna/')) {
         const index = Number(pathname.slice('/idna/'.length));
         const fields = idnaRows[index];
@@ -3626,8 +3642,11 @@ async function runW2HttpClientIntegration() {
     if (hostSanitizationRows.length !== 2 || hostSanitizationRequests.length !== hostSanitizationRows.length) {
       throw new Error(`Host sanitization integration rows/requests = ${hostSanitizationRows.length}/${hostSanitizationRequests.length}, want 2/2`);
     }
-    if (proxyRows.length !== 2 || proxyRequests.length !== proxyRows.length) {
-      throw new Error(`HTTP proxy integration rows/requests = ${proxyRows.length}/${proxyRequests.length}, want 2/2`);
+    const httpProxyRows = proxyRows.filter((fields) => fields[1] === 'http');
+    const tlsProxyRows = proxyRows.filter((fields) => fields[1] === 'https');
+    if (httpProxyRows.length !== 2 || proxyRequests.length !== httpProxyRows.length ||
+        tlsProxyRows.length !== 1 || tlsProxyRequests.length !== tlsProxyRows.length) {
+      throw new Error(`HTTP/HTTPS proxy integration rows/requests = ${httpProxyRows.length}/${proxyRequests.length}/${tlsProxyRows.length}/${tlsProxyRequests.length}, want 2/2/1/1`);
     }
     if (gzipRows.length !== 16 || gzipRequests.length !== gzipRows.length ||
         gzipRows.some((fields) => gzipRequests.filter((request) => request.url === `/gzip/${fields[0]}`).length !== 1)) {

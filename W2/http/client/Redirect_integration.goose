@@ -202,7 +202,31 @@ fn verify_request_trailers(session: http::Session&, base_url: const u8[:]) {
     assert(cases == 6);
 }
 
-fn verify_http_proxy(session: http::Session&, proxy_url: const u8[:]) {
+fn verify_http_proxy_case(
+    session:             http::Session&,
+    proxy_url:           const u8[:],
+    method:              const u8[:],
+    target_url:          const u8[:],
+    raw_body:            const u8[:],
+    proxy_authorization: const u8[:],
+    expected_body:       const u8[:],
+) {
+    var headers: W2Http::HeaderField[>..] = [];
+    if proxy_authorization != "@none" {
+        headers.push(W2Http::HeaderField { Name: "Proxy-Authorization", Value: proxy_authorization, HasValue: true });
+    }
+    let body:  const u8[:] = if raw_body == "-" { "" } else { raw_body };
+    let media: const u8[:] = if body.len > 0 { "text/plain" } else { "" };
+    let response, error = W2HttpClient::DoWithHTTPProxy(session, method, target_url, proxy_url, headers, media, body);
+    assert(error.code == 0 && response.status == 200 && response.body == expected_body);
+}
+
+fn verify_http_proxy(
+    session:       http::Session&,
+    tls_session:   http::Session&,
+    proxy_url:     const u8[:],
+    tls_proxy_url: const u8[:],
+) {
     let fixture = L::ReadFile("W2/testdata/net_http_client_proxy.tsv");
     assert(fixture.len > 0);
     let lines = S::Split(fixture, "\n");
@@ -211,20 +235,21 @@ fn verify_http_proxy(session: http::Session&, proxy_url: const u8[:]) {
         let line = lines[line_index];
         if line.len == 0 || line[0] == '#' { continue; }
         let fields = S::Split(line, "|");
-        assert(fields.len == 6);
-        var headers: W2Http::HeaderField[>..] = [];
-        if fields[4] != "@none" {
-            headers.push(W2Http::HeaderField { Name: "Proxy-Authorization", Value: fields[4], HasValue: true });
+        assert(fields.len == 7);
+        if fields[1] == "http" {
+            verify_http_proxy_case(session, proxy_url, fields[2], fields[3], fields[4], fields[5], fields[6]);
+        } else {
+            assert(fields[1] == "https");
+            verify_http_proxy_case(tls_session, tls_proxy_url, fields[2], fields[3], fields[4], fields[5], fields[6]);
         }
-        let body:  const u8[:] = if fields[3] == "-" { "" } else { fields[3] };
-        let media: const u8[:] = if body.len > 0 { "text/plain" } else { "" };
-        let response, error = W2HttpClient::DoWithHTTPProxy(
-            session, fields[1], fields[2], proxy_url, headers, media, body,
-        );
-        assert(error.code == 0 && response.status == 200 && response.body == fields[5]);
         cases++;
     }
-    assert(cases == 2);
+    assert(cases == 3);
+
+    let untrusted_response, untrusted_error = W2HttpClient::DoWithHTTPProxy(
+        session, "GET", "http://origin.test:8081/proxy/secure?q=three", tls_proxy_url, [], "", "",
+    );
+    assert(untrusted_error.code != 0 && untrusted_response.status == 0);
 
     let https_response, https_error = W2HttpClient::DoWithHTTPProxy(
         session, "GET", "https://origin.test:8443/proxy/tunnel", proxy_url, [], "", "",
@@ -932,7 +957,6 @@ fn main() {
     headers.push(W2Http::HeaderField { Name: "Content-Type", Value: "text/plain", HasValue: true });
     var session = http::session(2000);
     session.via = "127.0.0.1";
-    verify_http_proxy(session, base_url);
     verify_gzip_cases(session, base_url);
     verify_gzip_output_limit(base_url);
     verify_response_trailers(session, base_url);
@@ -1089,6 +1113,13 @@ fn main() {
     assert(env("GOTRO_W2_HTTP_CLIENT_CA_PATH", ca_path));
     let ca_pem = L::ReadFile(ca_path);
     assert(ca_pem.len > 0);
+    var tls_proxy_session, tls_proxy_trusted = http::session_trusting(ca_pem, 2000);
+    assert(tls_proxy_trusted);
+    tls_proxy_session.via = "127.0.0.1";
+    verify_http_proxy(
+        session, tls_proxy_session, base_url, str("https://127.0.0.1:", tls_port),
+    );
+    http::free(tls_proxy_session);
     verify_idna_tls_case(tls_port, ca_pem);
     let tls_fixture = L::ReadFile("W2/testdata/net_http_client_tls.tsv");
     assert(tls_fixture.len > 0);
