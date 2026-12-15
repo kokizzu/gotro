@@ -1,0 +1,3 @@
+#case|status|path|body
+301-moved-permanently|301|/no-location-301|no-location-301-body
+308-permanent-redirect|308|/no-location-308|no-location-308-body

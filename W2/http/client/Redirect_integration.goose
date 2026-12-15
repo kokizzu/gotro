@@ -1074,6 +1074,26 @@ fn verify_redirect_policy_callbacks(session: http::Session&, base_url: const u8[
     assert(cases == 5);
 }
 
+fn verify_redirect_no_location_cases(session: http::Session&, base_url: const u8[:]) {
+    let fixture = L::ReadFile("W2/testdata/net_http_client_redirect_no_location.tsv");
+    assert(fixture.len > 0);
+    let lines = S::Split(fixture, "\n");
+    var cases = 0;
+    for line_index in lines.len {
+        let line = lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 4);
+        let expected_status = S::AsI(fields[1]);
+        let response, error = W2HttpClient::Do(session, "GET", str(base_url, fields[2]), [], "", "");
+        assert(error.code == 0 && response.status == expected_status && response.body == fields[3]);
+        let foo, has_foo = http::header(response, "Foo");
+        assert(has_foo && foo == "Bar");
+        cases++;
+    }
+    assert(cases == 2);
+}
+
 fn verify_expect_continue_cases(port: i64) {
     let fixture = L::ReadFile("W2/testdata/net_http_client_expect_continue.tsv");
     assert(fixture.len > 0);
@@ -1477,6 +1497,7 @@ fn main() {
 
     let no_location, no_location_error = W2HttpClient::Do(session, "GET", str(base_url, "/no-location"), [], "", "");
     assert(no_location_error.code == 0 && no_location.status == 302 && no_location.body == "no-location");
+    verify_redirect_no_location_cases(session, base_url);
 
     let invalid_location, invalid_location_error = W2HttpClient::Do(session, "GET", str(base_url, "/invalid-location"), [], "", "");
     assert(invalid_location_error.call == "redirect URL" && invalid_location_error.code != 0);

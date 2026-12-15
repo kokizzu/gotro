@@ -1564,6 +1564,54 @@ func TestW2SharedNetHTTPRedirectClientPolicyParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPClientRedirectNoLocationParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_client_redirect_no_location.tsv", 4, "|")
+	if len(rows) != 2 {
+		t.Fatalf("shared redirect-without-Location cases = %d, want 2", len(rows))
+	}
+	statuses := make(map[string]int, len(rows))
+	for _, fields := range rows {
+		statuses[fields[2]] = mustAtoi(t, fields[1])
+	}
+	var requests atomic.Int64
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var fields []string
+		for _, row := range rows {
+			if row[2] == r.URL.Path {
+				fields = row
+				break
+			}
+		}
+		if fields == nil {
+			http.NotFound(w, r)
+			return
+		}
+		if r.Method != http.MethodGet || r.Body == nil || r.ContentLength != 0 {
+			t.Errorf("redirect-without-Location request = %s %s content-length %d, want empty GET", r.Method, r.URL.Path, r.ContentLength)
+		}
+		requests.Add(1)
+		w.Header().Set("Foo", "Bar")
+		w.WriteHeader(statuses[r.URL.Path])
+		_, _ = io.WriteString(w, fields[3])
+	}))
+	defer server.Close()
+	for _, fields := range rows {
+		response, err := server.Client().Get(server.URL + fields[2])
+		if err != nil {
+			t.Fatalf("Go net/http %s response without Location: %v", fields[0], err)
+		}
+		body, readErr := io.ReadAll(response.Body)
+		response.Body.Close()
+		if readErr != nil || response.StatusCode != mustAtoi(t, fields[1]) || response.Header.Get("Foo") != "Bar" || string(body) != fields[3] {
+			t.Errorf("%s response = status %d Foo=%q body=%q read error %v, want status %s Foo=Bar body=%q",
+				fields[0], response.StatusCode, response.Header.Get("Foo"), body, readErr, fields[1], fields[3])
+		}
+	}
+	if got := requests.Load(); got != int64(len(rows)) {
+		t.Errorf("redirect-without-Location peer requests = %d, want %d", got, len(rows))
+	}
+}
+
 func TestW2SharedNetHTTPRedirectCheckRedirectParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_client_redirect_callback.tsv", 8, "|")
 	if len(rows) != 5 {

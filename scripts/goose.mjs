@@ -2791,6 +2791,10 @@ async function runW2HttpClientIntegration() {
     .split('\n')
     .filter((line) => line.length > 0 && !line.startsWith('#'))
     .map((line) => line.split('|'));
+  const noLocationRows = readFileSync(path.join(root, 'W2/testdata/net_http_client_redirect_no_location.tsv'), 'utf8')
+    .split('\n')
+    .filter((line) => line.length > 0 && !line.startsWith('#'))
+    .map((line) => line.split('|'));
   const idnaRequests = [];
   const hostSanitizationRequests = [];
   const gzipRequests = [];
@@ -2806,6 +2810,7 @@ async function runW2HttpClientIntegration() {
   const proxyAuthConnectRequests = [];
   const proxyAuthTargetRequests = [];
   const urlAuthRequests = [];
+  const noLocationRequests = [];
   const tlsProxyConnectRequests = [];
   const proxyConnectSockets = new Set();
   const gzipLimitRequests = [];
@@ -3404,6 +3409,14 @@ async function runW2HttpClientIntegration() {
         } else if (parsed.pathname === '/no-location') {
           response.writeHead(302, { 'Content-Type': 'text/plain' });
           response.end('no-location');
+        } else if (noLocationRows.some((fields) => fields[2] === parsed.pathname)) {
+          const fields = noLocationRows.find((row) => row[2] === parsed.pathname);
+          if (request.method !== 'GET' || body !== '') {
+            throw new Error(`redirect-without-Location ${fields[0]} request = ${request.method} ${JSON.stringify(body)}, want empty GET`);
+          }
+          noLocationRequests.push({ case: fields[0], path: parsed.pathname, method: request.method, body });
+          response.writeHead(Number(fields[1]), { Foo: 'Bar' });
+          response.end(fields[3]);
         } else if (parsed.pathname === '/invalid-location') {
           response.writeHead(302, { Location: 'http://[' });
           response.end('invalid-location');
@@ -4122,6 +4135,16 @@ async function runW2HttpClientIntegration() {
       throw new Error(`timeout integration cases/requests mismatch: ${JSON.stringify({ cases: timeoutRows.length, headers: timedHeaders, body: timedBody })}`);
     }
     if (byPath('/no-location').length !== 1) throw new Error('3xx response without Location was followed');
+    if (noLocationRows.length !== 2 || noLocationRequests.length !== 2 ||
+        noLocationRequests.some((request) => request.method !== 'GET' || request.body !== '')) {
+      throw new Error(`redirect-without-Location requests mismatch: ${JSON.stringify(noLocationRequests)}`);
+    }
+    for (const fields of noLocationRows) {
+      const observed = noLocationRequests.filter((request) => request.case === fields[0]);
+      if (observed.length !== 1 || observed[0].path !== fields[2]) {
+        throw new Error(`redirect-without-Location ${fields[0]} was followed or omitted: ${JSON.stringify(observed)}`);
+      }
+    }
     const loop = byPath('/loop');
     if (loop.length !== 11 || loop[0].url !== '/loop?hop=0' || loop[10].url !== '/loop?hop=10') {
       throw new Error(`redirect limit request count/sequence mismatch: ${JSON.stringify(loop.map(({ url }) => url))}`);
