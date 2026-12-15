@@ -431,8 +431,9 @@ credential forwarding, sticky stripping after a cross-domain hop,
 missing and invalid Location values, and Go's ten-redirect limit including
 the retained last response. Nine shared `TestTransportRejectsInvalidHeaders`
 rows compare valid and invalid field names and values; Goose rejects invalid
-headers before opening a socket. A policy check covers Referer behavior across
-an HTTPS-to-HTTP-to-HTTPS chain.
+headers before opening a socket. One hundred empty-body responses also confirm
+that Go and Goose reuse their HTTP/1 connection. A policy check covers Referer
+behavior across an HTTPS-to-HTTP-to-HTTPS chain.
 
 Four shared TLS scenarios cover a CA-trusted IP certificate, rejection by
 system roots of an untrusted certificate, rejection of a trusted certificate

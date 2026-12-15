@@ -2778,6 +2778,7 @@ async function runW2HttpClientIntegration() {
   let closeResponseSocket = null;
   let closeIdleSocket = null;
   let headChunkedSocket = null;
+  let emptyBodyReuseSocket = null;
   let fixedReuseSocket = null;
   let chunkedReuseSocket = null;
   const server = httpServer.createServer((request, response) => {
@@ -3103,6 +3104,13 @@ async function runW2HttpClientIntegration() {
           response.end();
         } else if (parsed.pathname === '/header-validity') {
           response.end('header-ok');
+        } else if (parsed.pathname === '/reuse-empty') {
+          if (emptyBodyReuseSocket !== null && request.socket !== emptyBodyReuseSocket) {
+            throw new Error('empty response body did not reuse its keep-alive socket');
+          }
+          emptyBodyReuseSocket = request.socket;
+          response.writeHead(200, { 'Content-Length': '0' });
+          response.end();
         } else if (parsed.pathname === '/no-location') {
           response.writeHead(302, { 'Content-Type': 'text/plain' });
           response.end('no-location');
@@ -3244,6 +3252,10 @@ async function runW2HttpClientIntegration() {
     const headerValidityRows = byPath('/header-validity');
     if (headerValidityRows.length !== 3 || headerValidityRows.some((request) => request.method !== 'GET')) {
       throw new Error(`header validity integration requests mismatch: ${JSON.stringify(headerValidityRows)}`);
+    }
+    const emptyBodyRows = byPath('/reuse-empty');
+    if (emptyBodyRows.length !== 100 || emptyBodyRows.some((request) => request.method !== 'GET' || request.body !== '')) {
+      throw new Error(`empty-body reuse requests mismatch: ${JSON.stringify(emptyBodyRows.length)}`);
     }
     if (tlsRows.length !== 4 || tlsRequests.length !== 1 || tlsRequests[0].method !== 'GET' ||
         tlsRequests[0].pathname !== '/tls' || tlsRequests[0].body !== '') {

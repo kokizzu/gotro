@@ -364,6 +364,13 @@ fn verify_invalid_headers(session: http::Session&, base_url: const u8[:]) {
     assert(case_count == 9 && valid_count == 3);
 }
 
+fn verify_empty_response_reuse(session: http::Session&, base_url: const u8[:]) {
+    for _ in 100 {
+        let response, error = W2HttpClient::Do(session, "GET", str(base_url, "/reuse-empty"), [], "", "");
+        assert(error.code == 0 && response.status == 200 && response.body.len == 0);
+    }
+}
+
 fn main() {
     var port_text: u8[>..] = [];
     assert(env("GOTRO_W2_HTTP_CLIENT_PORT", port_text));
@@ -491,6 +498,7 @@ fn main() {
     verify_close_idle_connections(session, base_url);
     verify_head_chunked_response(session, base_url);
     verify_invalid_headers(session, base_url);
+    verify_empty_response_reuse(session, base_url);
 
     var tls_port_text: u8[>..] = [];
     assert(env("GOTRO_W2_HTTP_CLIENT_TLS_PORT", tls_port_text));

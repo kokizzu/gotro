@@ -2250,6 +2250,40 @@ func TestW2SharedNetHTTPClientInvalidHeadersParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPClientEmptyBodyReuseParity(t *testing.T) {
+	const requests = 100
+	remotePorts := make(chan string, requests)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, port, err := net.SplitHostPort(r.RemoteAddr)
+		if err != nil {
+			http.Error(w, "invalid remote address", http.StatusInternalServerError)
+			return
+		}
+		remotePorts <- port
+	}))
+	defer server.Close()
+
+	client := server.Client()
+	firstPort := ""
+	for i := 0; i < requests; i++ {
+		response, err := client.Get(server.URL)
+		if err != nil {
+			t.Fatalf("GET %d: %v", i+1, err)
+		}
+		body, readErr := io.ReadAll(response.Body)
+		_ = response.Body.Close()
+		if readErr != nil || response.StatusCode != http.StatusOK || len(body) != 0 {
+			t.Fatalf("empty response %d = %d %q, %v", i+1, response.StatusCode, body, readErr)
+		}
+		port := <-remotePorts
+		if i == 0 {
+			firstPort = port
+		} else if port != firstPort {
+			t.Fatalf("request %d remote port = %s, first port = %s; empty response connection was not reused", i+1, port, firstPort)
+		}
+	}
+}
+
 func TestW2SharedNetHTTPClientTLSParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_client_tls.tsv", 4, "|")
 	if len(rows) != 4 {
