@@ -599,6 +599,21 @@ CookieJar, and trailer callback options do not yet have timeout-composed
 variants. CookieJar storage/policy and request-context cancellation,
 HTTPS-proxy CONNECT (TLS inside TLS), body streaming/close behavior, transport
 retries and multi-connection pooling remain outside this client surface.
+The corresponding Go tests are outside the adapter contract: automatic HTTP/2
+(`TestTransportAutomaticHTTP2*`); bidirectional CONNECT and protocol upgrades
+(`TestTransportCONNECTBidi`, `TestTransportCONNECTRejected`,
+`TestTransportResponseBodyWritableOnProtocolSwitch`);
+context cancellation (`TestClientDoCanceledVsTimeout`, `TestTransportCancelRequest*`);
+streaming body read/close lifecycles (`TestTransportBodyReadError`,
+`TestTransportCloseResponseBody`, `TestClientCallsCloseOnlyOnce`); custom dial
+hooks and transport tracing (`TestTransportDialContext*`,
+`TestTransportDialTLS*`, `TestTransportEventTrace*`); and pooled connection
+limits, concurrency, and idle eviction (`TestTransportConcurrency`,
+`TestTransportMaxConnsPerHost*`, `TestTransportIdleConnTimeout`). W2 buffers
+request and response bytes and opens a fresh socket for each request, so these
+tests need runtime behaviors the adapter does not expose. Tests that inject a
+custom `RoundTripper`, such as `TestClientRedirectResponseWithoutRequest`, also
+have no W2 equivalent.
 `W2HttpClient` automatically requests gzip when the caller has no nonempty
 `Accept-Encoding`, the method is not HEAD, and Range is absent. It transparently
 decodes only a gzip response it requested itself, then removes
