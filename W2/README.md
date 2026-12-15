@@ -581,8 +581,9 @@ HTTP/SOCKS/environment proxies, request and response trailers, redirect policy,
 CookieJar, Got1xxResponse, and proxy CONNECT callbacks can share the same
 overall deadline. Existing calls omit it and keep their previous behavior. A
 shared five-case Go/Goose fixture checks timeout composition across redirect
-policy, CookieJar, request/response trailers, and Got1xxResponse; the proxy
-CONNECT timeout case also runs with the response callback enabled.
+policy, CookieJar, request/response trailers, and Got1xxResponse; proxy CONNECT
+timeout checks cover the Session deadline, the overall client deadline, and
+the callback-bearing wrapper.
 The Goose adapter buffers response bodies, so a body timeout returns an error
 and status zero from these timeout helpers; Go returns
 the response headers first and reports the timeout while the caller reads the
@@ -655,6 +656,11 @@ chain counts. It can follow, return the last response, or reject with an error;
 custom callbacks can allow more than Go's default ten-redirect limit. The
 callback cannot mutate next-request headers, and a rejection returns the
 buffered response alongside the policy error. Go's
+generated Referer is suppressed on an HTTPS-to-HTTP downgrade, while an
+explicit Referer header is preserved when redirect headers are copied, matching
+`net/http.Client`. A live TLS-to-HTTP redirect check covers that distinction.
+Sensitive-header redirect forwarding also follows Go's exact ASCII host
+comparison behavior. Go's
 `Request.Context`, `RequestURI`, `Clone`, `PathValue`, reader inference/`GetBody`,
 and Header map allocation internals have no equivalent in these Goose helpers.
 Go's five `TestTransportExpect100Continue*` outcomes are covered: send after

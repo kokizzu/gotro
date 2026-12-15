@@ -4478,8 +4478,8 @@ func TestW2SharedNetHTTPClientHTTPProxyConnectHeaderLimitParity(t *testing.T) {
 
 func TestW2SharedNetHTTPClientHTTPProxyConnectTimeoutParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_client_proxy_connect_timeout.tsv", 6, "|")
-	if len(rows) != 2 {
-		t.Fatalf("shared CONNECT timeout cases = %d, want 2", len(rows))
+	if len(rows) != 3 {
+		t.Fatalf("shared CONNECT timeout cases = %d, want 3", len(rows))
 	}
 	for _, fields := range rows {
 		fields := fields
@@ -4528,6 +4528,7 @@ func TestW2SharedNetHTTPClientHTTPProxyConnectTimeoutParity(t *testing.T) {
 
 			transport := &http.Transport{Proxy: http.ProxyURL(proxyURL)}
 			client := &http.Client{Transport: transport}
+			proxyCallbackCalled := false
 			if fields[5] == "session" {
 				transport.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
 					conn, err := (&net.Dialer{}).DialContext(ctx, network, address)
@@ -4540,8 +4541,14 @@ func TestW2SharedNetHTTPClientHTTPProxyConnectTimeoutParity(t *testing.T) {
 					}
 					return conn, nil
 				}
-			} else if fields[5] == "client" {
+			} else if fields[5] == "client" || fields[5] == "client-callback" {
 				client.Timeout = timeout
+				if fields[5] == "client-callback" {
+					transport.OnProxyConnectResponse = func(_ context.Context, _ *url.URL, _ *http.Request, _ *http.Response) error {
+						proxyCallbackCalled = true
+						return nil
+					}
+				}
 			} else {
 				t.Fatalf("unknown timeout source %q", fields[5])
 			}
@@ -4559,7 +4566,10 @@ func TestW2SharedNetHTTPClientHTTPProxyConnectTimeoutParity(t *testing.T) {
 			if !errors.As(requestErr, &timeoutErr) || !timeoutErr.Timeout() {
 				t.Fatalf("stalled CONNECT error = %v, want a timed-out proxy read", requestErr)
 			}
-			if fields[5] == "client" {
+			if fields[5] == "client" || fields[5] == "client-callback" {
+				if proxyCallbackCalled {
+					t.Fatal("proxy response callback ran before the stalled CONNECT timed out")
+				}
 				// Keep this case focused on Client.Timeout's returned error. Close
 				// the test peer after the call so an unanswered CONNECT cannot leave
 				// the test server blocked on its socket read.
@@ -5063,7 +5073,6 @@ func TestW2SharedNetHTTPClientTimeoutBudgetWithOptionsParity(t *testing.T) {
 			}
 		case "/client-timeout-options/informational":
 			w.WriteHeader(http.StatusEarlyHints)
-			w.(http.Flusher).Flush()
 			if wait(delays[r.URL.Path]) {
 				_, _ = io.WriteString(w, "late")
 			}
@@ -5141,6 +5150,7 @@ func TestW2SharedNetHTTPClientTimeoutBudgetWithOptionsParity(t *testing.T) {
 			}
 			if fields[0] == "request-trailers" {
 				request.Trailer = http.Header{"X-Request-Trailer": {"request-trailer"}}
+				request.TransferEncoding = []string{"chunked"}
 			}
 			var got1xxCallbacks atomic.Int32
 			if fields[0] == "got1xx" {
@@ -5197,12 +5207,8 @@ func TestW2SharedNetHTTPRedirectInvalidLocationParity(t *testing.T) {
 	defer server.Close()
 
 	response, err := server.Client().Get(server.URL)
-	if err == nil || response == nil {
-		t.Fatalf("Go net/http invalid redirect Location = (%v, %v), want response and error", response, err)
-	}
-	defer response.Body.Close()
-	if response.StatusCode != http.StatusFound {
-		t.Fatalf("invalid redirect response status = %d, want 302", response.StatusCode)
+	if err == nil || response != nil {
+		t.Fatalf("Go net/http invalid redirect Location = (%v, %v), want nil response and error", response, err)
 	}
 }
 
@@ -5375,8 +5381,9 @@ func TestW2SharedNetHTTPRedirectRefererAfterDowngradeParity(t *testing.T) {
 			if len(transport.requests) != 3 {
 				t.Fatalf("redirect request count = %d, want 3", len(transport.requests))
 			}
-			if got := transport.requests[1].Header.Get("Referer"); got != "" {
-				t.Errorf("HTTPS-to-HTTP Referer = %q, want empty", got)
+			wantFirst := test.explicit
+			if got := transport.requests[1].Header.Get("Referer"); got != wantFirst {
+				t.Errorf("HTTPS-to-HTTP Referer = %q, want %q", got, wantFirst)
 			}
 			if got := transport.requests[2].Header.Get("Referer"); got != test.want {
 				t.Errorf("HTTP-to-HTTPS Referer after downgrade = %q, want %q", got, test.want)

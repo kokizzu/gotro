@@ -3,7 +3,7 @@ http://example.test/|http://example.test/|true
 http://example.test/|https://example.test/|true
 http://example.test:1234/|http://example.test:4321/|true
 http://example.test/|http://sub.example.test/|true
-http://EXAMPLE.TEST/|http://Sub.Example.Test/|true
+http://EXAMPLE.TEST/|http://Sub.Example.Test/|false
 http://example.test:8080/|https://sub.example.test:443/|true
 http://example.test/|http://notexample.test/|false
 http://example.test/|http://example.test.evil/|false
@@ -11,7 +11,7 @@ http://example.test/|http://evil-example.test/|false
 http://127.0.0.1/|http://127.0.0.1/|true
 http://127.0.0.1/|http://x.127.0.0.1/|true
 http://[2001:db8::1]/|http://[2001:db8::1]/|true
-http://[2001:db8::1]/|http://x.[2001:db8::1]/|false
+http://[2001:db8::1]/|http://[2001:db8::2]/|false
 http://example.test/|http://[::1%25.foo.com]/|false
 http://bücher.example/|http://xn--bcher-kva.example/|true
 http://bücher.example/|http://sub.bücher.example/|true

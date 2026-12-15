@@ -2883,6 +2883,7 @@ async function runW2HttpClientIntegration() {
     'xn--c1ae0ajs.xn--c1aw', 'xn--bcher-kva.example', 'example.com',
   ]);
   const tlsRequests = [];
+  const explicitRefererDowngradeTLSRequests = [];
   const tlsServerNameOverrideRequests = [];
   const tlsIdnaRequests = [];
   const tlsIdnaErrors = [];
@@ -3419,7 +3420,8 @@ async function runW2HttpClientIntegration() {
           }
           response.writeHead(302, { Location: '/referer-final' });
           response.end('referer-middle');
-        } else if (parsed.pathname === '/referer-final' || parsed.pathname === '/explicit-referer-final') {
+        } else if (parsed.pathname === '/referer-final' || parsed.pathname === '/explicit-referer-final' ||
+                   parsed.pathname === '/explicit-referer-downgrade-final') {
           response.setHeader('X-Seen-Referer', request.headers.referer ?? '');
           response.end('referer-final');
         } else if (parsed.pathname === '/explicit-referer-start') {
@@ -3844,6 +3846,24 @@ async function runW2HttpClientIntegration() {
       const body = Buffer.concat(chunks).toString('utf8');
       const parsed = new URL(request.url ?? '/', 'https://127.0.0.1');
       const pathname = parsed.pathname;
+      if (pathname === '/explicit-referer-downgrade-start') {
+        const wantHost = `127.0.0.1:${tlsPort}`;
+        const wantReferer = 'https://caller.example/path';
+        if (request.method !== 'GET' || request.headers.host !== wantHost ||
+            request.headers.referer !== wantReferer || body !== '') {
+          serverErrors.push(`HTTPS explicit Referer downgrade start = ${request.method} Host=${request.headers.host} Referer=${request.headers.referer ?? '@none'} body=${JSON.stringify(body)}`);
+          response.writeHead(500, { 'Connection': 'close' });
+          response.end('invalid explicit Referer downgrade start');
+          return;
+        }
+        explicitRefererDowngradeTLSRequests.push({ pathname, host: request.headers.host, referer: request.headers.referer });
+        response.writeHead(302, {
+          Location: `http://127.0.0.1:${port}/explicit-referer-downgrade-final`,
+          Connection: 'close',
+        });
+        response.end('explicit-referer-downgrade-start');
+        return;
+      }
       const urlAuthFields = urlAuthRows.find((row) => row[1] === 'https' && row[4] === pathname);
       if (urlAuthFields) {
         const wantHost = `127.0.0.1:${tlsPort}`;
@@ -4171,6 +4191,14 @@ async function runW2HttpClientIntegration() {
     if (tlsServerNameOverrideRequests.length !== 1 || tlsServerNameOverrideRequests[0].host !== `some-other-host.tld:${tlsPort}` ||
         tlsServerNameOverrideRequests[0].servername !== 'example.com') {
       throw new Error(`TLS server-name override requests = ${JSON.stringify(tlsServerNameOverrideRequests)}, want URL Host some-other-host.tld and TLS name example.com`);
+    }
+    const explicitRefererDowngradeFinal = requests.filter((request) => request.url === '/explicit-referer-downgrade-final');
+    if (explicitRefererDowngradeTLSRequests.length !== 1 || explicitRefererDowngradeFinal.length !== 1 ||
+        explicitRefererDowngradeFinal[0].headers.referer !== 'https://caller.example/path') {
+      throw new Error(`explicit Referer HTTPS-to-HTTP redirect = ${JSON.stringify({
+        tls: explicitRefererDowngradeTLSRequests,
+        final: explicitRefererDowngradeFinal.map((request) => request.headers.referer),
+      })}, want explicit Referer preserved at both hops`);
     }
     if (idnaRows.length !== 2 || idnaRequests.length !== idnaRows.length) {
       throw new Error(`IDNA integration rows/requests = ${idnaRows.length}/${idnaRequests.length}, want 2/2`);

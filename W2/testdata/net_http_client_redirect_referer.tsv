@@ -9,7 +9,7 @@ https://test.com/a|https://link.com/next|@empty|https://test.com/a
 https://test.com/a#fragment|https://link.com/next|@empty|https://test.com/a#fragment
 https://test.com/a|http://link.com/next|@empty|@empty
 https://gopher:go@test.com/a|http://link.com/next|@empty|@empty
-https://test.com/a|http://link.com/next|https://foo.com|@empty
-https://gopher:go@test.com/a|http://link.com/next|https://foo.com|@empty
+https://test.com/a|http://link.com/next|https://foo.com|https://foo.com
+https://gopher:go@test.com/a|http://link.com/next|https://foo.com|https://foo.com
 https://test.com/a|https://link.com/next|https://foo.com|https://foo.com
 https://gopher:go@test.com/a|https://link.com/next|https://foo.com|https://foo.com

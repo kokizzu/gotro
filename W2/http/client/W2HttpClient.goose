@@ -719,7 +719,7 @@ fn ShouldCopySensitiveHeaders(initial_url: const u8[:], destination_url: const u
 }
 
 fn w2_http_client_host_same_or_subdomain(initial_host: const u8[:], destination_host: const u8[:]) -> bool {
-    if w2_http_client_host_equal(initial_host, destination_host) { return true; }
+    if w2_http_client_host_exact(initial_host, destination_host) { return true; }
     let no_domain_suffix = byte_set(":%");
     if find_any(initial_host, no_domain_suffix) >= 0 || find_any(destination_host, no_domain_suffix) >= 0 {
         return false;
@@ -727,20 +727,25 @@ fn w2_http_client_host_same_or_subdomain(initial_host: const u8[:], destination_
     if destination_host.len <= initial_host.len { return false; }
     let suffix_start = destination_host.len - initial_host.len;
     if destination_host[suffix_start - 1] != '.' { return false; }
-    return w2_http_client_host_equal(destination_host[suffix_start..], initial_host);
+    return w2_http_client_host_exact(destination_host[suffix_start..], initial_host);
 }
 
-// RedirectReferer applies Go's redirect Referer rules: it removes URL
-// userinfo, keeps an explicit value, and omits it on an HTTPS-to-HTTP hop.
-// It preserves URL.String's fragment behavior, even though fragments are not
-// sent in the HTTP request target.
+fn w2_http_client_host_exact(left: const u8[:], right: const u8[:]) -> bool {
+    if left.len != right.len { return false; }
+    for index in left.len { if left[index] != right[index] { return false; } }
+    return true;
+}
+
+// RedirectReferer preserves an explicit Referer value, as net/http.Client does
+// when copying the original headers. It omits a generated Referer on a secure
+// to insecure redirect and strips URL userinfo from generated values.
 fn RedirectReferer(
     previous_url:     const u8[:],
     destination_url:  const u8[:],
     explicit_referer: const u8[:],
 ) -> u8[>..], bool {
-    if starts_with(previous_url, "https://") && starts_with(destination_url, "http://") { return [], false; }
     if explicit_referer.len > 0 { return str(explicit_referer), true; }
+    if starts_with(previous_url, "https://") && starts_with(destination_url, "http://") { return [], false; }
     let scheme_end = find(previous_url, "://");
     guard scheme_end > 0 else { return [], false; }
     let authority_start = scheme_end + 3;
@@ -1487,7 +1492,7 @@ fn w2_http_client_do<Callback: fn(ClientCallbackEvent, const u8[:][>..]&) -> Red
 
         let explicit_referer, _ = w2_http_client_header(headers, "Referer");
         let next_referer, next_has_referer = RedirectReferer(current_url, next_url, explicit_referer);
-        if starts_with(current_url, "https://") && starts_with(next_url, "http://") {
+        if starts_with(current_url, "https://") && starts_with(next_url, "http://") && explicit_referer.len == 0 {
             has_referer = false;
             referer = [];
         } else {
@@ -1510,6 +1515,12 @@ fn w2_http_client_preferred_environment_value(upper: const u8[:], lower: const u
 
 fn w2_http_client_normalize_environment_proxy(raw: const u8[:], normalized: u8[>..]&) -> bool {
     normalized = [];
+    // Go's httpproxy parser retries this malformed scheme prefix as an http URL.
+    if starts_with(raw, "://") {
+        normalized.append("http://");
+        normalized.append(raw);
+        return true;
+    }
     if find(raw, "://") < 0 { normalized.append("http://"); }
     normalized.append(raw);
 

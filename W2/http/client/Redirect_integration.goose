@@ -1432,6 +1432,28 @@ fn verify_idna_tls_case(port: i64, ca_pem: const u8[:]) {
     http::free(session);
 }
 
+fn verify_explicit_referer_https_downgrade(
+    session:  http::Session&,
+    tls_port: i64,
+) {
+    session.via = "127.0.0.1";
+    var headers: W2Http::HeaderField[>..] = [];
+    headers.push(W2Http::HeaderField {
+        Name: "Referer", Value: "https://caller.example/path", HasValue: true,
+    });
+    let response, error = W2HttpClient::Do(
+        session,
+        "GET",
+        str("https://127.0.0.1:", tls_port, "/explicit-referer-downgrade-start"),
+        headers,
+        "",
+        "",
+    );
+    assert(error.code == 0 && response.status == 200);
+    let referer, has_referer = http::header(response, "X-Seen-Referer");
+    assert(has_referer && referer == "https://caller.example/path");
+}
+
 fn main() {
     var port_text: u8[>..] = [];
     assert(env("GOTRO_W2_HTTP_CLIENT_PORT", port_text));
@@ -1623,6 +1645,7 @@ fn main() {
         session, tls_proxy_session, base_url, str("https://127.0.0.1:", tls_port), tls_port,
     );
     verify_url_userinfo_authorization(session, tls_proxy_session, port, tls_port);
+    verify_explicit_referer_https_downgrade(tls_proxy_session, tls_port);
     http::free(tls_proxy_session);
     verify_idna_tls_case(tls_port, ca_pem);
     let tls_fixture = L::ReadFile("W2/testdata/net_http_client_tls.tsv");

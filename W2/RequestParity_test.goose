@@ -1859,7 +1859,7 @@ fn main() {
     let explicit_after_downgrade, has_explicit_after_downgrade = W2HttpClient::RedirectReferer(
         "https://start.example/start", "http://middle.example/path", "https://caller.example/original",
     );
-    assert(!has_explicit_after_downgrade && explicit_after_downgrade.len == 0);
+    assert(has_explicit_after_downgrade && explicit_after_downgrade == "https://caller.example/original");
     let explicit_after_upgrade, has_explicit_after_upgrade = W2HttpClient::RedirectReferer(
         "http://middle.example/path", "https://final.example/done", "https://caller.example/original",
     );
