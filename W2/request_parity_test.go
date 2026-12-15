@@ -2284,6 +2284,28 @@ func TestW2SharedNetHTTPClientEmptyBodyReuseParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPClientEmptyMethodParity(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, r.Method)
+	}))
+	defer server.Close()
+
+	request, err := http.NewRequest(http.MethodGet, server.URL, nil)
+	if err != nil {
+		t.Fatalf("make request: %v", err)
+	}
+	request.Method = ""
+	response, err := server.Client().Do(request)
+	if err != nil {
+		t.Fatalf("Do with empty method: %v", err)
+	}
+	defer response.Body.Close()
+	body, err := io.ReadAll(response.Body)
+	if err != nil || response.StatusCode != http.StatusOK || string(body) != http.MethodGet {
+		t.Fatalf("response = %d %q, %v; want 200 GET", response.StatusCode, body, err)
+	}
+}
+
 func TestW2SharedNetHTTPClientInformationalResponsesParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_client_informational.tsv", 8, "|")
 	responses := make(map[string]string, len(rows))

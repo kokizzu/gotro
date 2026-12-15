@@ -3066,6 +3066,9 @@ async function runW2HttpClientIntegration() {
           response.end('redirect-body-reused');
         } else if (parsed.pathname === '/user-agent') {
           response.end(request.headers['user-agent'] === undefined ? 'missing' : request.headers['user-agent'] === '' ? 'empty' : request.headers['user-agent']);
+        } else if (parsed.pathname === '/empty-method') {
+          if (request.method !== 'GET') throw new Error(`empty method was sent as ${request.method}, want GET`);
+          response.end(request.method);
         } else if (parsed.pathname === '/connection-close-request') {
           if (request.headers.connection !== 'close') {
             throw new Error(`request Connection header = ${request.headers.connection}, want close`);
@@ -3316,6 +3319,10 @@ async function runW2HttpClientIntegration() {
     const emptyBodyRows = byPath('/reuse-empty');
     if (emptyBodyRows.length !== 100 || emptyBodyRows.some((request) => request.method !== 'GET' || request.body !== '')) {
       throw new Error(`empty-body reuse requests mismatch: ${JSON.stringify(emptyBodyRows.length)}`);
+    }
+    const emptyMethodRows = byPath('/empty-method');
+    if (emptyMethodRows.length !== 1 || emptyMethodRows[0].method !== 'GET' || emptyMethodRows[0].body !== '') {
+      throw new Error(`empty-method request mismatch: ${JSON.stringify(emptyMethodRows)}`);
     }
     if (tlsRows.length !== 4 || tlsRequests.length !== 1 || tlsRequests[0].method !== 'GET' ||
         tlsRequests[0].pathname !== '/tls' || tlsRequests[0].body !== '') {
