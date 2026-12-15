@@ -644,13 +644,30 @@ fn DoWithHTTPProxy(
     media:     const u8[:],
     body:      const u8[:],
 ) -> http::ClientResponse, http::Error {
+    return DoWithHTTPProxyConnectHeaders(session, method, url, proxy_url, [], headers, media, body);
+}
+
+// DoWithHTTPProxyConnectHeaders adds validated fields to HTTPS CONNECT
+// requests, matching Transport.ProxyConnectHeader. The headers are not added
+// to the tunneled origin request. HTTP targets continue to use absolute-form
+// requests and do not send these CONNECT-only fields.
+fn DoWithHTTPProxyConnectHeaders(
+    session:         http::Session&,
+    method:          const u8[:],
+    url:             const u8[:],
+    proxy_url:       const u8[:],
+    connect_headers: const W2Http::HeaderField[:],
+    headers:         const W2Http::HeaderField[:],
+    media:           const u8[:],
+    body:            const u8[:],
+) -> http::ClientResponse, http::Error {
     if proxy_url.len == 0 {
         return http::ClientResponse { .. }, w2_http_client_policy_error("HTTP proxy URL");
     }
     var ignored_trailers = TrailerList { .. };
     return w2_http_client_do(
         session, method, url, headers, media, body, false, 0, false, DefaultExpectContinueTimeout, false,
-        ignored_trailers, [], proxy_url,
+        ignored_trailers, [], proxy_url, connect_headers,
     ) { event, cookies => FollowRedirect() };
 }
 
@@ -850,7 +867,8 @@ fn w2_http_client_do<Callback: fn(ClientCallbackEvent, const u8[:][>..]&) -> Red
     deliver_1xx:               bool,
     trailers:                  TrailerList&,
     request_trailers:          const W2Http::HeaderField[:],
-    proxy_url:                 const u8[:] = "",
+    proxy_url:                 const u8[:]                  = "",
+    proxy_connect_headers:     const W2Http::HeaderField[:] = [],
 ) -> http::ClientResponse, http::Error {
     var current_url:    u8[>..]     = str(url);
     var current_method: const u8[:] = if method.len == 0 { "GET" } else { method };
@@ -906,6 +924,7 @@ fn w2_http_client_do<Callback: fn(ClientCallbackEvent, const u8[:][>..]&) -> Red
             trailers,
             request_trailers,
             proxy_url,
+            proxy_connect_headers,
         ) { event, cookies => Callback(event, cookies) };
         if request_error.code != 0 { return response, request_error; }
 
@@ -1028,7 +1047,8 @@ fn w2_http_client_send<InfoCallback: fn(ClientCallbackEvent, const u8[:][>..]&) 
     deliver_1xx:                  bool,
     trailers:                     TrailerList&,
     request_trailers:             const W2Http::HeaderField[:],
-    proxy_url:                    const u8[:] = "",
+    proxy_url:                    const u8[:]                  = "",
+    proxy_connect_headers:        const W2Http::HeaderField[:] = [],
 ) -> http::ClientResponse, http::Error {
     let cookie_header, has_cookie_header = w2_http_client_cookie_header(
         headers, jar_cookies, explicit_cookie_override, has_explicit_cookie_override, strip_sensitive_headers,
@@ -1047,6 +1067,7 @@ fn w2_http_client_send<InfoCallback: fn(ClientCallbackEvent, const u8[:][>..]&) 
     return w2_http_client_exchange_with_host(
         session, method, url, host_override, send_host_override && host_override.len > 0, request, headers,
         max_response_header_bytes, expect_continue_timeout, deliver_1xx, trailers, active_request_trailers, proxy_url,
+        proxy_connect_headers,
     ) { event, cookies => InfoCallback(event, cookies) };
 }
 
@@ -1360,7 +1381,8 @@ fn w2_http_client_exchange_with_host<InfoCallback: fn(ClientCallbackEvent, const
     deliver_1xx:               bool,
     trailers:                  TrailerList&,
     request_trailers:          const W2Http::HeaderField[:],
-    proxy_url:                 const u8[:] = "",
+    proxy_url:                 const u8[:]                  = "",
+    proxy_connect_headers:     const W2Http::HeaderField[:] = [],
 ) -> http::ClientResponse, http::Error {
     var response = http::ClientResponse { .. };
     let parsed_url, url_ok = http::parse_url(url);
@@ -1369,6 +1391,7 @@ fn w2_http_client_exchange_with_host<InfoCallback: fn(ClientCallbackEvent, const
         let ascii_response, ascii_error = w2_http_client_exchange_with_host_ascii(
             session, method, url, host, use_host_override, request, headers,
             max_response_header_bytes, expect_continue_timeout, deliver_1xx, trailers, request_trailers, proxy_url,
+            proxy_connect_headers,
         ) { event, cookie_lines => InfoCallback(event, cookie_lines) };
         return ascii_response, ascii_error;
     }
@@ -1383,6 +1406,7 @@ fn w2_http_client_exchange_with_host<InfoCallback: fn(ClientCallbackEvent, const
     let ascii_response, ascii_error = w2_http_client_exchange_with_host_ascii(
         session, method, normalized_url, host, use_host_override, request, headers,
         max_response_header_bytes, expect_continue_timeout, deliver_1xx, trailers, request_trailers, proxy_url,
+        proxy_connect_headers,
     ) { event, cookie_lines => InfoCallback(event, cookie_lines) };
     return ascii_response, ascii_error;
 }
@@ -1401,7 +1425,8 @@ fn w2_http_client_exchange_with_host_ascii<InfoCallback: fn(ClientCallbackEvent,
     deliver_1xx:               bool,
     trailers:                  TrailerList&,
     request_trailers:          const W2Http::HeaderField[:],
-    proxy_url:                 const u8[:] = "",
+    proxy_url:                 const u8[:]                  = "",
+    proxy_connect_headers:     const W2Http::HeaderField[:] = [],
 ) -> http::ClientResponse, http::Error {
     var response = http::ClientResponse { .. };
     w2_http_client_begin_response_trailers(trailers);
@@ -1472,7 +1497,9 @@ fn w2_http_client_exchange_with_host_ascii<InfoCallback: fn(ClientCallbackEvent,
     };
     var informational_scan = 0;
     let open_error = if proxy_connect {
-        w2_http_client_open_proxy_tunnel(session, connection_url, parsed_url, proxy_connect_authority)
+        w2_http_client_open_proxy_tunnel(
+            session, connection_url, parsed_url, proxy_connect_authority, proxy_connect_headers,
+        )
     } else {
         http::open(session, connection_url)
     };
@@ -1587,13 +1614,39 @@ fn w2_http_client_open_proxy_tunnel(
     proxy:     http::Url,
     target:    http::Url,
     authority: const u8[:],
+    headers:   const W2Http::HeaderField[:],
 ) -> http::Error {
+    var connect_lines:   u8[>..] = [];
+    var connect_payload: u8[>..] = [];
+    var connect_request = http::ClientRequest { lines: connect_lines, payload: connect_payload };
+    var has_user_agent = false;
+    for field in headers {
+        if field.HasValue && w2_http_client_header_name_equal(field.Name, "User-Agent") {
+            has_user_agent = true;
+        }
+    }
+    if has_user_agent {
+        for field in headers {
+            if field.HasValue && w2_http_client_header_name_equal(field.Name, "User-Agent") {
+                http::header(connect_request, field.Name, field.Value);
+            }
+        }
+    } else {
+        http::header(connect_request, "User-Agent", "goose-http");
+    }
+    for field in headers {
+        if !field.HasValue || w2_http_client_header_name_equal(field.Name, "User-Agent") { continue; }
+        http::header(connect_request, field.Name, field.Value);
+    }
+    if connect_request.refused.len > 0 { return w2_http_client_policy_error("proxy CONNECT header"); }
+
     let open_error = http::open(session, proxy);
     if open_error.code != 0 { return open_error; }
 
-    let connect_wire = str(
-        "CONNECT ", authority, " HTTP/1.1\r\nHost: ", authority, "\r\n\r\n",
-    );
+    var connect_wire: u8[>..] = [];
+    format(connect_wire, "CONNECT ", authority, " HTTP/1.1\r\nHost: ", authority, "\r\n");
+    connect_wire.append(connect_request.lines);
+    connect_wire.append("\r\n");
     let write_error = http::put(session, connect_wire);
     if write_error.code != 0 {
         http::hangup(session);

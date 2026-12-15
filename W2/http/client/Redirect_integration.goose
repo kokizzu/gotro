@@ -255,11 +255,16 @@ fn verify_http_proxy(
         let line = connect_lines[line_index];
         if line.len == 0 || line[0] == '#' { continue; }
         let fields = S::Split(line, "|");
-        assert(fields.len == 7);
+        assert(fields.len == 9);
         let target_url = str("https://", fields[2], ":", tls_port, fields[3]);
+        var connect_headers: W2Http::HeaderField[>..] = [];
+        if fields[7] != "-" {
+            connect_headers.push(W2Http::HeaderField { Name: "User-Agent", Value: fields[7], HasValue: true });
+            connect_headers.push(W2Http::HeaderField { Name: "X-Proxy-Mode", Value: fields[8], HasValue: true });
+        }
         if fields[4] == "test-ca" {
-            let response, error = W2HttpClient::DoWithHTTPProxy(
-                tls_session, fields[1], target_url, proxy_url, [], "", "",
+            let response, error = W2HttpClient::DoWithHTTPProxyConnectHeaders(
+                tls_session, fields[1], target_url, proxy_url, connect_headers, [], "", "",
             );
             if fields[5] == "success" {
                 let expected_body = if fields[6] == "-" { "" } else { fields[6] };
@@ -271,8 +276,8 @@ fn verify_http_proxy(
             }
         } else {
             assert(fields[4] == "system" && fields[5] == "tls-error");
-            let response, error = W2HttpClient::DoWithHTTPProxy(
-                session, fields[1], target_url, proxy_url, [], "", "",
+            let response, error = W2HttpClient::DoWithHTTPProxyConnectHeaders(
+                session, fields[1], target_url, proxy_url, connect_headers, [], "", "",
             );
             assert(error.code != 0 && response.status == 0);
         }

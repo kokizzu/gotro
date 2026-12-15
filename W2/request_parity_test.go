@@ -3518,7 +3518,7 @@ func TestW2SharedNetHTTPClientHTTPProxyParity(t *testing.T) {
 }
 
 func TestW2SharedNetHTTPClientHTTPProxyConnectParity(t *testing.T) {
-	rows := readDelimitedParityRows(t, "net_http_client_proxy_connect.tsv", 7, "|")
+	rows := readDelimitedParityRows(t, "net_http_client_proxy_connect.tsv", 9, "|")
 	if len(rows) != 5 {
 		t.Fatalf("shared HTTP proxy CONNECT cases = %d, want 5", len(rows))
 	}
@@ -3549,6 +3549,10 @@ func TestW2SharedNetHTTPClientHTTPProxyConnectParity(t *testing.T) {
 		if index >= len(rows) {
 			t.Errorf("unexpected CONNECT request %s", r.RequestURI)
 			return
+		}
+		if rows[index][7] != "-" && (r.Header.Get("User-Agent") != rows[index][7] || r.Header.Get("X-Proxy-Mode") != rows[index][8]) {
+			t.Errorf("CONNECT headers = User-Agent %q X-Proxy-Mode %q, want %q / %q",
+				r.Header.Get("User-Agent"), r.Header.Get("X-Proxy-Mode"), rows[index][7], rows[index][8])
 		}
 		proxyRequests <- r.RequestURI
 		if rows[index][5] == "proxy-error" {
@@ -3596,6 +3600,12 @@ func TestW2SharedNetHTTPClientHTTPProxyConnectParity(t *testing.T) {
 			requestURL.Path = fields[3]
 			transport := targetTransport.Clone()
 			transport.Proxy = http.ProxyURL(proxyURL)
+			if fields[7] != "-" {
+				transport.ProxyConnectHeader = http.Header{
+					"User-Agent":   {fields[7]},
+					"X-Proxy-Mode": {fields[8]},
+				}
+			}
 			if fields[4] == "system" {
 				transport.TLSClientConfig = targetTransport.TLSClientConfig.Clone()
 				transport.TLSClientConfig.RootCAs = nil

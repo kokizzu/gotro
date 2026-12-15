@@ -416,9 +416,12 @@ an explicit `http://` or `https://` proxy using absolute-form request targets.
 It also sends HTTPS URLs through an HTTP proxy with CONNECT, then verifies the
 target certificate and hostname using the session's TLS context. Callers
 provide `Proxy-Authorization` as a request header for HTTP proxy requests.
+`DoWithHTTPProxyConnectHeaders` sets validated headers on HTTPS CONNECT only,
+matching Go's `Transport.ProxyConnectHeader`; those fields do not reach the
+tunneled origin request.
 Shared Go/Goose cases cover HTTP and HTTPS proxies for HTTP targets, a
 `TestTransportProxy`-style CONNECT for GET and HEAD, target trust and hostname
-failures, and a proxy's 407 rejection. HTTPS-proxy CONNECT (nested TLS), proxy
+failures, CONNECT-only custom headers, and a proxy's 407 rejection. HTTPS-proxy CONNECT (nested TLS), proxy
 environment selection, credentials in proxy URLs, and SOCKS remain
 unsupported. Six shared cases adapt Go's
 `TestRequestInvalidMethod`: GET and M-SEARCH are sent, while methods with

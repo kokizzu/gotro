@@ -3391,7 +3391,8 @@ async function runW2HttpClientIntegration() {
     const fields = proxyConnectRows[proxyConnectRequests.length];
     const expectedAuthority = fields ? `${fields[2]}:${tlsPort}` : '';
     if (!fields || request.method !== 'CONNECT' || request.url !== expectedAuthority ||
-        request.headers.host !== expectedAuthority || request.headers['proxy-authorization'] !== undefined) {
+        request.headers.host !== expectedAuthority || request.headers['proxy-authorization'] !== undefined ||
+        (fields[7] !== '-' && (request.headers['user-agent'] !== fields[7] || request.headers['x-proxy-mode'] !== fields[8]))) {
       serverErrors.push(`proxy CONNECT = ${request.method} ${request.url} Host=${request.headers.host}, want CONNECT ${expectedAuthority}`);
       clientSocket.destroy();
       return;
@@ -3448,7 +3449,8 @@ async function runW2HttpClientIntegration() {
         const fields = proxyConnectRows.find((row) => row[0] === 'trusted-ip');
         const headCase = pathname === '/';
         const wantHost = fields ? `${fields[2]}:${tlsPort}` : '';
-        if (!fields || request.method !== (headCase ? 'HEAD' : 'GET') || request.headers.host !== wantHost || body !== '') {
+        if (!fields || request.method !== (headCase ? 'HEAD' : 'GET') || request.headers.host !== wantHost ||
+            request.headers['x-proxy-mode'] !== undefined || body !== '') {
           serverErrors.push(`tunneled target request = ${request.method} ${request.url} Host=${request.headers.host} body=${JSON.stringify(body)}`);
           response.writeHead(500, { 'Connection': 'close' });
           response.end('invalid tunneled request');
