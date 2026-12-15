@@ -1,7 +1,10 @@
 import http from "github.com/kaitk/goose-http@v0.5.10";
 import http.client;
+import W2Http from "..";
 
 namespace W2HttpClient;
+
+let MaxRedirects = 10;
 
 // ReadResponse adapts goose-http's response parser to Go's tolerant HTTP/1.x
 // response handling. It normalizes accepted protocol versions, duplicate
@@ -43,6 +46,206 @@ fn ResponseHeaderValue(response: const http::ClientResponse&, name: const u8[:])
         if has_transfer_encoding { return "", false; }
     }
     return http::header(response, name);
+}
+
+// RedirectBehavior matches net/http's 301/302/303 method conversion and
+// 307/308 method/body policy. Unlike Go's reader-backed request body, Do owns
+// a buffered byte slice, so a nonempty body can always be replayed.
+fn RedirectBehavior(method: const u8[:], status: i64, body_present: bool) -> const u8[:], bool, bool {
+    if status == 301 || status == 302 || status == 303 {
+        if method != "GET" && method != "HEAD" { return "GET", true, false; }
+        return method, true, false;
+    }
+    if status == 307 || status == 308 { return method, true, true; }
+    return method, false, false;
+}
+
+// ShouldCopySensitiveHeaders matches Go's host-domain redirect rule: an
+// explicit Authorization/Cookie header may follow the same host or a
+// subdomain, but not an unrelated host. The comparison ignores ports and
+// ASCII case. Non-ASCII IDNA canonicalization is not provided by this layer.
+fn ShouldCopySensitiveHeaders(initial_url: const u8[:], destination_url: const u8[:]) -> bool {
+    let initial, initial_ok = http::parse_url(initial_url);
+    let destination, destination_ok = http::parse_url(destination_url);
+    if !initial_ok || !destination_ok { return false; }
+    let initial_host = initial.host;
+    let destination_host = destination.host;
+    if w2_http_client_host_equal(initial_host, destination_host) { return true; }
+    let no_domain_suffix = byte_set(":%");
+    if find_any(initial_host, no_domain_suffix) >= 0 || find_any(destination_host, no_domain_suffix) >= 0 {
+        return false;
+    }
+    if destination_host.len <= initial_host.len { return false; }
+    let suffix_start = destination_host.len - initial_host.len;
+    if destination_host[suffix_start - 1] != '.' { return false; }
+    return w2_http_client_host_equal(destination_host[suffix_start..], initial_host);
+}
+
+// RedirectReferer applies Go's redirect Referer rules: it removes URL
+// userinfo, keeps an explicit value, and omits it on an HTTPS-to-HTTP hop.
+// It preserves URL.String's fragment behavior, even though fragments are not
+// sent in the HTTP request target.
+fn RedirectReferer(
+    previous_url:     const u8[:],
+    destination_url:  const u8[:],
+    explicit_referer: const u8[:],
+) -> u8[>..], bool {
+    if starts_with(previous_url, "https://") && starts_with(destination_url, "http://") { return [], false; }
+    if explicit_referer.len > 0 { return str(explicit_referer), true; }
+    let scheme_end = find(previous_url, "://");
+    guard scheme_end > 0 else { return [], false; }
+    let authority_start = scheme_end + 3;
+    let rest = previous_url[authority_start..];
+    let url_delimiters = byte_set("/?#");
+    var authority_end = find_any(rest, url_delimiters);
+    if authority_end < 0 { authority_end = rest.len; }
+    var authority = rest[..authority_end];
+    let userinfo_end = find(authority, "@");
+    if userinfo_end >= 0 { authority = authority[userinfo_end + 1..]; }
+    guard authority_start + authority_end <= previous_url.len else { return [], false; }
+    return str(previous_url[..authority_start], authority, previous_url[authority_start + authority_end..]), true;
+}
+
+// Do sends one buffered HTTP request and follows Go's default redirect set,
+// method/body rules, ten-hop limit, Referer behavior, and sensitive-header
+// stripping. A 3xx response without Location is returned unchanged. A
+// redirect-policy failure returns the last response plus an http::Error whose
+// call is "redirect location", "redirect URL", or "redirect limit"; synthetic
+// policy errors use code 22. Cookie jars, custom CheckRedirect callbacks,
+// request contexts, proxy configuration, and streaming request bodies remain
+// caller-owned or unsupported by goose-http's blocking client.
+fn Do(
+    session: http::Session&,
+    method:  const u8[:],
+    url:     const u8[:],
+    headers: const W2Http::HeaderField[:],
+    media:   const u8[:],
+    body:    const u8[:],
+) -> http::ClientResponse, http::Error {
+    var current_url:    u8[>..]     = str(url);
+    var current_method: const u8[:] = if method.len == 0 { "GET" } else { method };
+    var include_body = true;
+    var redirects = 0;
+    var strip_sensitive_headers = false;
+    var first_request = true;
+    var referer: u8[>..] = [];
+    var has_referer = false;
+
+    loop {
+        let response, request_error = w2_http_client_send(
+            session,
+            current_method,
+            current_url,
+            headers,
+            media,
+            body,
+            include_body,
+            strip_sensitive_headers,
+            !first_request,
+            referer,
+            has_referer,
+        );
+        if request_error.code != 0 { return response, request_error; }
+
+        let next_method, follow, replay_body = RedirectBehavior(current_method, response.status, include_body && body.len > 0);
+        if !follow { return response, w2_http_client_no_error(); }
+        let location, has_location = http::header(response, "Location");
+        if !has_location || location.len == 0 { return response, w2_http_client_no_error(); }
+
+        let next_url, location_error = W2Http::ResponseLocation(location, current_url);
+        if location_error == 1 { return response, w2_http_client_no_error(); }
+        if location_error != 0 { return response, w2_http_client_policy_error("redirect location"); }
+        let _, next_url_ok = http::parse_url(next_url);
+        if !next_url_ok { return response, w2_http_client_policy_error("redirect URL"); }
+        if !ShouldCopySensitiveHeaders(url, next_url) { strip_sensitive_headers = true; }
+
+        if redirects >= MaxRedirects { return response, w2_http_client_policy_error("redirect limit"); }
+        redirects++;
+
+        let explicit_referer, _ = w2_http_client_header(headers, "Referer");
+        let next_referer, next_has_referer = RedirectReferer(current_url, next_url, explicit_referer);
+        if starts_with(current_url, "https://") && starts_with(next_url, "http://") {
+            has_referer = false;
+            referer = [];
+        } else {
+            referer = copy(next_referer);
+            has_referer = next_has_referer;
+        }
+
+        current_url = str(next_url);
+        current_method = next_method;
+        include_body = include_body && replay_body;
+        first_request = false;
+    }
+    return http::ClientResponse { .. }, w2_http_client_policy_error("unreachable");
+}
+
+fn w2_http_client_send(
+    session:                 http::Session&,
+    method:                  const u8[:],
+    url:                     const u8[:],
+    headers:                 const W2Http::HeaderField[:],
+    media:                   const u8[:],
+    body:                    const u8[:],
+    include_body:            bool,
+    strip_sensitive_headers: bool,
+    replace_referer:         bool,
+    referer:                 const u8[:],
+    has_referer:             bool,
+) -> http::ClientResponse, http::Error {
+    return http::request(session, method, url) { request =>
+        for field in headers {
+            if !field.HasValue { continue; }
+            let sensitive = w2_http_client_sensitive_header(field.Name);
+            let body_header = w2_http_client_body_header(field.Name);
+            if strip_sensitive_headers && sensitive { continue; }
+            if !include_body && body_header { continue; }
+            if replace_referer && w2_http_client_header_name_equal(field.Name, "Referer") { continue; }
+            if media.len > 0 && w2_http_client_header_name_equal(field.Name, "Content-Type") { continue; }
+            http::header(request, field.Name, field.Value);
+        }
+        if replace_referer && has_referer { http::header(request, "Referer", referer); }
+        if include_body && (body.len > 0 || media.len > 0) { http::body(request, media, body); }
+    };
+}
+
+fn w2_http_client_header(headers: const W2Http::HeaderField[:], name: const u8[:]) -> const u8[:], bool {
+    for field in headers {
+        if w2_http_client_header_name_equal(field.Name, name) {
+            return if field.HasValue { field.Value } else { "" }, field.HasValue;
+        }
+    }
+    return "", false;
+}
+
+fn w2_http_client_sensitive_header(name: const u8[:]) -> bool {
+    return w2_http_client_header_name_equal(name, "Authorization") ||
+        w2_http_client_header_name_equal(name, "Www-Authenticate") ||
+        w2_http_client_header_name_equal(name, "Cookie") ||
+        w2_http_client_header_name_equal(name, "Cookie2") ||
+        w2_http_client_header_name_equal(name, "Proxy-Authorization") ||
+        w2_http_client_header_name_equal(name, "Proxy-Authenticate");
+}
+
+fn w2_http_client_body_header(name: const u8[:]) -> bool {
+    return w2_http_client_header_name_equal(name, "Content-Encoding") ||
+        w2_http_client_header_name_equal(name, "Content-Language") ||
+        w2_http_client_header_name_equal(name, "Content-Location") ||
+        w2_http_client_header_name_equal(name, "Content-Type");
+}
+
+fn w2_http_client_host_equal(left: const u8[:], right: const u8[:]) -> bool {
+    if left.len != right.len { return false; }
+    for index in left.len {
+        if w2_http_client_ascii_lower(left[index]) != w2_http_client_ascii_lower(right[index]) { return false; }
+    }
+    return true;
+}
+
+fn w2_http_client_no_error() -> http::Error { return http::Error { call: "", code: 0 }; }
+
+fn w2_http_client_policy_error(call: const u8[:]) -> http::Error {
+    return http::Error { call: call, code: 22 };
 }
 
 fn w2_http_response_needs_normalization(raw: const u8[:]) -> bool {

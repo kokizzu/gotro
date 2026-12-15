@@ -64,8 +64,19 @@ Goose's `http::parse` agree on 34 of 43 parser cases. Goose requires `Host` on
 HTTP/1.1 requests, rejects the four tested `CONNECT` forms, `NOTIFY`, the
 HTTP/2 `PRI` preface, and one valid chunked request that also carries a numeric
 `Content-Length`; Go accepts the request and ignores that field.
-Client/transport and full server-lifecycle tests remain outside this helper
-surface. Separately, W2 has 65 shared response status-line cases covering every
+The optional `W2HttpClient::Do` adapter also tests Go's default redirect policy
+for buffered requests: 45 shared method/status/body-policy cases, 16 multi-hop
+POST/DELETE sequences adapted from Go's `TestPostRedirects` and
+`TestDeleteRedirects`, three shared HEAD/Content-Length cases, 14 Referer cases,
+and 14 sensitive-header host-policy cases. Its local HTTP integration covers
+37 supported method/status rows plus the same redirect sequences, HEAD body
+suppression, body-header stripping, Referer, credential handling,
+invalid/missing Location, and the redirect limit.
+Custom `CheckRedirect`, CookieJar callbacks, request-context cancellation,
+end-to-end `Client.Timeout`, proxy settings, non-replayable streaming bodies,
+transport retry/pooling, and full server-lifecycle tests remain outside this
+surface; see `W2/README.md` for the exact case breakdown and limits. Separately,
+W2 has 65 shared response status-line cases covering every
 Go `StatusText`, unknown-code fallbacks, HTTP/1.0, and bodyless responses; eight
 fixed response-header cases; eight `Header.WriteSubset` cases for sorting,
 exclusions, invalid names, repeated values, and value sanitization; a shared

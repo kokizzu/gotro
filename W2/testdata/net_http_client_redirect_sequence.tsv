@@ -1,0 +1,17 @@
+# name|method|redirect status sequence|initial body|request method:body:content-type trace|final status
+post-no-redirect|POST|-|first|POST:first:application/test|200
+post-301-302|POST|301,302|c301|POST:c301:application/test;GET::;GET::|200
+post-302-302|POST|302,302|c302|POST:c302:application/test;GET::;GET::|200
+post-303-301|POST|303,301|c303wc301|POST:c303wc301:application/test;GET::;GET::|200
+post-304|POST|304|c304|POST:c304:application/test|304
+post-305|POST|305|c305|POST:c305:application/test|305
+post-307-303-308-302|POST|307,303,308,302|c307|POST:c307:application/test;POST:c307:application/test;GET::;GET::;GET::|200
+post-308-302-301|POST|308,302,301|c308|POST:c308:application/test;POST:c308:application/test;GET::;GET::|200
+post-404|POST|404|c404|POST:c404:application/test|404
+delete-no-redirect|DELETE|-|first|DELETE:first:application/test|200
+delete-301-302-308|DELETE|301,302,308|c301|DELETE:c301:application/test;GET::;GET::;GET::|200
+delete-302-302|DELETE|302,302|c302|DELETE:c302:application/test;GET::;GET::|200
+delete-303|DELETE|303|c303|DELETE:c303:application/test;GET::|200
+delete-307-301-308-303-302-304|DELETE|307,301,308,303,302,304|c307|DELETE:c307:application/test;DELETE:c307:application/test;GET::;GET::;GET::;GET::|304
+delete-308-307|DELETE|308,307|c308|DELETE:c308:application/test;DELETE:c308:application/test;DELETE:c308:application/test|200
+delete-404|DELETE|404|c404|DELETE:c404:application/test|404

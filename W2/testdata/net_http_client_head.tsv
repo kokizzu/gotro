@@ -1,0 +1,4 @@
+# name|Content-Length response header|want Content-Length|want Go Response.ContentLength
+head-content-length|1234|1234|1234
+head-zero-content-length|0|0|0
+head-no-content-length|@empty|@empty|-1

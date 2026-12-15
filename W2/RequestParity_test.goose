@@ -1478,4 +1478,74 @@ fn main() {
         multipart_file_cases++;
     }
     assert(multipart_file_cases == 10);
+
+    let client_redirect_fixture = L::ReadFile("W2/testdata/net_http_client_redirect_policy.tsv");
+    assert(client_redirect_fixture.len > 0);
+    let client_redirect_lines = S::Split(client_redirect_fixture, "\n");
+    var client_redirect_cases = 0;
+    for line_index in client_redirect_lines.len {
+        let line = client_redirect_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 7);
+        let status = S::AsI(fields[2]);
+        let body_present = fields[3] == "true";
+        let next_method, follows, replays_body = W2HttpClient::RedirectBehavior(fields[1], status, body_present);
+        assert(next_method == fields[4]);
+        assert(follows == (fields[5] == "true"));
+        assert(replays_body == (fields[6] == "true"));
+        client_redirect_cases++;
+    }
+    assert(client_redirect_cases == 45);
+
+    let sensitive_header_fixture = L::ReadFile("W2/testdata/net_http_client_redirect_sensitive_headers.tsv");
+    assert(sensitive_header_fixture.len > 0);
+    let sensitive_header_lines = S::Split(sensitive_header_fixture, "\n");
+    var sensitive_header_cases = 0;
+    for line_index in sensitive_header_lines.len {
+        let line = sensitive_header_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 3);
+        let initial_url = fields[0];
+        let destination_url = fields[1];
+        assert(W2HttpClient::ShouldCopySensitiveHeaders(initial_url, destination_url) == (fields[2] == "true"));
+        sensitive_header_cases++;
+    }
+    assert(sensitive_header_cases == 14);
+
+    let referer_fixture = L::ReadFile("W2/testdata/net_http_client_redirect_referer.tsv");
+    assert(referer_fixture.len > 0);
+    let referer_lines = S::Split(referer_fixture, "\n");
+    var referer_cases = 0;
+    for line_index in referer_lines.len {
+        let line = referer_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 4);
+        let explicit: const u8[:] = if fields[2] == "@empty" { "" } else { fields[2] };
+        let expected: const u8[:] = if fields[3] == "@empty" { "" } else { fields[3] };
+        let got, has_got = W2HttpClient::RedirectReferer(fields[0], fields[1], explicit);
+        assert(has_got == (expected.len > 0));
+        assert(got == expected);
+        referer_cases++;
+    }
+    assert(referer_cases == 14);
+
+    let after_downgrade, has_after_downgrade = W2HttpClient::RedirectReferer(
+        "https://start.example/start", "http://middle.example/path", "",
+    );
+    assert(!has_after_downgrade && after_downgrade.len == 0);
+    let after_upgrade, has_after_upgrade = W2HttpClient::RedirectReferer(
+        "http://middle.example/path", "https://final.example/done", "",
+    );
+    assert(has_after_upgrade && after_upgrade == "http://middle.example/path");
+    let explicit_after_downgrade, has_explicit_after_downgrade = W2HttpClient::RedirectReferer(
+        "https://start.example/start", "http://middle.example/path", "https://caller.example/original",
+    );
+    assert(!has_explicit_after_downgrade && explicit_after_downgrade.len == 0);
+    let explicit_after_upgrade, has_explicit_after_upgrade = W2HttpClient::RedirectReferer(
+        "http://middle.example/path", "https://final.example/done", "https://caller.example/original",
+    );
+    assert(has_explicit_after_upgrade && explicit_after_upgrade == "https://caller.example/original");
 }

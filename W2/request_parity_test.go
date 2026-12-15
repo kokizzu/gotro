@@ -1417,6 +1417,419 @@ func TestW2SharedNetHTTPRedirectParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPRedirectClientPolicyParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_client_redirect_policy.tsv", 7, "|")
+	if len(rows) != 45 {
+		t.Fatalf("shared redirect client policy cases = %d, want 45", len(rows))
+	}
+	for _, fields := range rows {
+		fields := fields
+		t.Run(fields[0], func(t *testing.T) {
+			status := mustAtoi(t, fields[2])
+			bodyPresent := fields[3] == "true"
+			follow := fields[5] == "true"
+			replayBody := fields[6] == "true"
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				body, _ := io.ReadAll(r.Body)
+				if r.URL.Path == "/start" {
+					w.Header().Set("Location", "/final")
+					w.WriteHeader(status)
+					_, _ = io.WriteString(w, "redirect response")
+					return
+				}
+				w.Header().Set("X-Observed-Method", r.Method)
+				w.Header().Set("X-Observed-Body", string(body))
+				w.Header().Set("X-Observed-Content-Type", r.Header.Get("Content-Type"))
+				w.WriteHeader(http.StatusOK)
+				if r.Method != http.MethodHead {
+					_, _ = fmt.Fprintf(w, "%s|%s", r.Method, body)
+				}
+			}))
+			defer server.Close()
+
+			requestBody := ""
+			if bodyPresent {
+				requestBody = "payload"
+			}
+			request, err := http.NewRequest(fields[1], server.URL+"/start", strings.NewReader(requestBody))
+			if err != nil {
+				t.Fatalf("make initial request: %v", err)
+			}
+			request.Header.Set("Content-Type", "application/test")
+			response, err := server.Client().Do(request)
+			if err != nil {
+				t.Fatalf("Go net/http redirect request: %v", err)
+			}
+			defer response.Body.Close()
+			if follow {
+				if response.StatusCode != http.StatusOK {
+					t.Fatalf("final status = %d, want 200", response.StatusCode)
+				}
+				wantBody := ""
+				wantContentType := ""
+				if replayBody {
+					wantContentType = "application/test"
+					if bodyPresent {
+						wantBody = "payload"
+					}
+				}
+				if got := response.Header.Get("X-Observed-Method"); got != fields[4] {
+					t.Errorf("redirect method = %q, want %q", got, fields[4])
+				}
+				if got := response.Header.Get("X-Observed-Body"); got != wantBody {
+					t.Errorf("redirect body = %q, want %q", got, wantBody)
+				}
+				if got := response.Header.Get("X-Observed-Content-Type"); got != wantContentType {
+					t.Errorf("redirect Content-Type = %q, want %q", got, wantContentType)
+				}
+			} else if response.StatusCode != status {
+				t.Fatalf("unfollowed status = %d, want %d", response.StatusCode, status)
+			}
+		})
+	}
+}
+
+func TestW2SharedNetHTTPRedirectSequenceParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_client_redirect_sequence.tsv", 6, "|")
+	if len(rows) != 16 {
+		t.Fatalf("shared redirect sequence cases = %d, want 16", len(rows))
+	}
+	for _, fields := range rows {
+		fields := fields
+		t.Run(fields[0], func(t *testing.T) {
+			statuses := []int{}
+			if fields[2] != "-" {
+				for _, part := range strings.Split(fields[2], ",") {
+					statuses = append(statuses, mustAtoi(t, part))
+				}
+			}
+			var server *httptest.Server
+			var trace []string
+			server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				body, _ := io.ReadAll(r.Body)
+				trace = append(trace, fmt.Sprintf("%s:%s:%s", r.Method, body, r.Header.Get("Content-Type")))
+				hop := mustAtoi(t, r.URL.Query().Get("hop"))
+				if hop < len(statuses) {
+					status := statuses[hop]
+					if status >= 300 && status < 400 {
+						w.Header().Set("Location", fmt.Sprintf("%s/sequence/%s?hop=%d", server.URL, fields[0], hop+1))
+					}
+					w.WriteHeader(status)
+					_, _ = io.WriteString(w, "redirect")
+					return
+				}
+				w.WriteHeader(http.StatusOK)
+				_, _ = io.WriteString(w, "done")
+			}))
+			defer server.Close()
+
+			request, err := http.NewRequest(fields[1], server.URL+"/sequence/"+fields[0]+"?hop=0", strings.NewReader(fields[3]))
+			if err != nil {
+				t.Fatalf("make initial request: %v", err)
+			}
+			request.Header.Set("Content-Type", "application/test")
+			response, err := server.Client().Do(request)
+			if err != nil {
+				t.Fatalf("Go net/http redirect sequence: %v", err)
+			}
+			defer response.Body.Close()
+			if response.StatusCode != mustAtoi(t, fields[5]) {
+				t.Errorf("final status = %d, want %s", response.StatusCode, fields[5])
+			}
+			if got := strings.Join(trace, ";"); got != fields[4] {
+				t.Errorf("request trace = %q, want %q", got, fields[4])
+			}
+		})
+	}
+}
+
+func TestW2SharedNetHTTPClientHeadContentLengthParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_client_head.tsv", 4, "|")
+	if len(rows) != 3 {
+		t.Fatalf("shared client HEAD cases = %d, want 3", len(rows))
+	}
+	for _, fields := range rows {
+		fields := fields
+		t.Run(fields[0], func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if value := r.URL.Query().Get("cl"); value != "" {
+					w.Header().Set("Content-Length", value)
+				}
+			}))
+			defer server.Close()
+
+			url := server.URL + "/head"
+			if fields[1] != "@empty" {
+				url += "?cl=" + fields[1]
+			}
+			request, err := http.NewRequest(http.MethodHead, url, nil)
+			if err != nil {
+				t.Fatalf("make HEAD request: %v", err)
+			}
+			response, err := server.Client().Do(request)
+			if err != nil {
+				t.Fatalf("Go net/http HEAD request: %v", err)
+			}
+			defer response.Body.Close()
+			if response.StatusCode != http.StatusOK {
+				t.Fatalf("HEAD status = %d, want 200", response.StatusCode)
+			}
+			wantHeaderLength := fields[2]
+			if wantHeaderLength == "@empty" {
+				wantHeaderLength = ""
+			}
+			if got := response.Header.Get("Content-Length"); got != wantHeaderLength {
+				t.Errorf("HEAD Content-Length header = %q, want %q", got, wantHeaderLength)
+			}
+			if response.ContentLength != int64(mustAtoi(t, fields[3])) {
+				t.Errorf("HEAD ContentLength = %d, want %s", response.ContentLength, fields[3])
+			}
+			body, err := io.ReadAll(response.Body)
+			if err != nil || len(body) != 0 {
+				t.Errorf("HEAD body = %q, err %v; want empty", body, err)
+			}
+		})
+	}
+}
+
+func TestW2SharedNetHTTPRedirectInvalidLocationParity(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Location", "http://[")
+		w.WriteHeader(http.StatusFound)
+		_, _ = io.WriteString(w, "invalid-location")
+	}))
+	defer server.Close()
+
+	response, err := server.Client().Get(server.URL)
+	if err == nil || response == nil {
+		t.Fatalf("Go net/http invalid redirect Location = (%v, %v), want response and error", response, err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusFound {
+		t.Fatalf("invalid redirect response status = %d, want 302", response.StatusCode)
+	}
+}
+
+func TestW2SharedNetHTTPRedirectClientDoesNotRestoreDroppedBody(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		switch r.URL.Path {
+		case "/start":
+			if r.Method != http.MethodPost || string(body) != "payload" || r.Header.Get("Content-Type") != "application/test" ||
+				r.Header.Get("Content-Encoding") != "gzip" || r.Header.Get("Content-Language") != "en" || r.Header.Get("Content-Location") != "/payload" {
+				t.Errorf("initial request = %s %q with headers %v, want POST payload and body headers", r.Method, body, r.Header)
+			}
+			http.Redirect(w, r, "/middle", http.StatusMovedPermanently)
+		case "/middle":
+			if r.Method != http.MethodGet || len(body) != 0 || r.Header.Get("Content-Type") != "" ||
+				r.Header.Get("Content-Encoding") != "" || r.Header.Get("Content-Language") != "" || r.Header.Get("Content-Location") != "" {
+				t.Errorf("middle request = %s %q with body headers %v, want bodyless GET", r.Method, body, r.Header)
+			}
+			http.Redirect(w, r, "/final", http.StatusTemporaryRedirect)
+		case "/final":
+			w.Header().Set("X-Observed-Method", r.Method)
+			w.Header().Set("X-Observed-Body", string(body))
+			w.Header().Set("X-Observed-Content-Type", r.Header.Get("Content-Type"))
+			w.Header().Set("X-Observed-Content-Encoding", r.Header.Get("Content-Encoding"))
+			w.Header().Set("X-Observed-Content-Language", r.Header.Get("Content-Language"))
+			w.Header().Set("X-Observed-Content-Location", r.Header.Get("Content-Location"))
+			w.WriteHeader(http.StatusOK)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	request, err := http.NewRequest(http.MethodPost, server.URL+"/start", strings.NewReader("payload"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header.Set("Content-Type", "application/test")
+	request.Header.Set("Content-Encoding", "gzip")
+	request.Header.Set("Content-Language", "en")
+	request.Header.Set("Content-Location", "/payload")
+	response, err := server.Client().Do(request)
+	if err != nil {
+		t.Fatalf("Go net/http multi-hop redirect: %v", err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK || response.Header.Get("X-Observed-Method") != http.MethodGet ||
+		response.Header.Get("X-Observed-Body") != "" || response.Header.Get("X-Observed-Content-Type") != "" ||
+		response.Header.Get("X-Observed-Content-Encoding") != "" || response.Header.Get("X-Observed-Content-Language") != "" ||
+		response.Header.Get("X-Observed-Content-Location") != "" {
+		t.Fatalf("Go redirect restored dropped body headers: status=%d method=%q body=%q type=%q encoding=%q language=%q location=%q", response.StatusCode,
+			response.Header.Get("X-Observed-Method"), response.Header.Get("X-Observed-Body"), response.Header.Get("X-Observed-Content-Type"),
+			response.Header.Get("X-Observed-Content-Encoding"), response.Header.Get("X-Observed-Content-Language"), response.Header.Get("X-Observed-Content-Location"))
+	}
+}
+
+type w2RedirectCaptureTransport struct {
+	location string
+	requests []*http.Request
+}
+
+func (transport *w2RedirectCaptureTransport) RoundTrip(request *http.Request) (*http.Response, error) {
+	copy := request.Clone(request.Context())
+	copy.Header = request.Header.Clone()
+	transport.requests = append(transport.requests, copy)
+	status := http.StatusOK
+	header := make(http.Header)
+	if len(transport.requests) == 1 {
+		status = http.StatusFound
+		header.Set("Location", transport.location)
+	}
+	return &http.Response{
+		Status:     fmt.Sprintf("%d %s", status, http.StatusText(status)),
+		StatusCode: status,
+		Header:     header,
+		Body:       io.NopCloser(strings.NewReader("")),
+		Request:    request,
+	}, nil
+}
+
+type w2RedirectSequenceTransport struct {
+	locations []string
+	requests  []*http.Request
+}
+
+func (transport *w2RedirectSequenceTransport) RoundTrip(request *http.Request) (*http.Response, error) {
+	copy := request.Clone(request.Context())
+	copy.Header = request.Header.Clone()
+	transport.requests = append(transport.requests, copy)
+	status := http.StatusOK
+	header := make(http.Header)
+	if redirectIndex := len(transport.requests) - 1; redirectIndex < len(transport.locations) {
+		status = http.StatusFound
+		header.Set("Location", transport.locations[redirectIndex])
+	}
+	return &http.Response{
+		Status:     fmt.Sprintf("%d %s", status, http.StatusText(status)),
+		StatusCode: status,
+		Header:     header,
+		Body:       io.NopCloser(strings.NewReader("")),
+		Request:    request,
+	}, nil
+}
+
+func TestW2SharedNetHTTPRedirectRefererParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_client_redirect_referer.tsv", 4, "|")
+	if len(rows) != 14 {
+		t.Fatalf("shared redirect Referer cases = %d, want 14", len(rows))
+	}
+	for _, fields := range rows {
+		fields := fields
+		t.Run(strconv.Itoa(len(fields))+"/"+fields[0], func(t *testing.T) {
+			location := fields[1]
+			if location == "@empty" {
+				location = ""
+			}
+			transport := &w2RedirectCaptureTransport{location: location}
+			client := &http.Client{Transport: transport}
+			request, err := http.NewRequest(http.MethodGet, fields[0], nil)
+			if err != nil {
+				t.Fatalf("make initial request: %v", err)
+			}
+			if fields[2] != "@empty" {
+				request.Header.Set("Referer", fields[2])
+			}
+			response, err := client.Do(request)
+			if err != nil {
+				t.Fatalf("Go net/http redirect request: %v", err)
+			}
+			_ = response.Body.Close()
+			if len(transport.requests) != 2 {
+				t.Fatalf("redirect request count = %d, want 2", len(transport.requests))
+			}
+			want := fields[3]
+			if want == "@empty" {
+				want = ""
+			}
+			if got := transport.requests[1].Header.Get("Referer"); got != want {
+				t.Errorf("redirect Referer = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+func TestW2SharedNetHTTPRedirectRefererAfterDowngradeParity(t *testing.T) {
+	for _, test := range []struct {
+		name, explicit, want string
+	}{
+		{name: "generated", want: "http://middle.example/path"},
+		{name: "explicit", explicit: "https://caller.example/original", want: "https://caller.example/original"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			transport := &w2RedirectSequenceTransport{locations: []string{
+				"http://middle.example/path",
+				"https://final.example/done",
+			}}
+			client := &http.Client{Transport: transport}
+			request, err := http.NewRequest(http.MethodGet, "https://start.example/start", nil)
+			if err != nil {
+				t.Fatalf("make initial request: %v", err)
+			}
+			if test.explicit != "" {
+				request.Header.Set("Referer", test.explicit)
+			}
+			response, err := client.Do(request)
+			if err != nil {
+				t.Fatalf("Go net/http redirect chain: %v", err)
+			}
+			_ = response.Body.Close()
+			if len(transport.requests) != 3 {
+				t.Fatalf("redirect request count = %d, want 3", len(transport.requests))
+			}
+			if got := transport.requests[1].Header.Get("Referer"); got != "" {
+				t.Errorf("HTTPS-to-HTTP Referer = %q, want empty", got)
+			}
+			if got := transport.requests[2].Header.Get("Referer"); got != test.want {
+				t.Errorf("HTTP-to-HTTPS Referer after downgrade = %q, want %q", got, test.want)
+			}
+		})
+	}
+}
+
+func TestW2SharedNetHTTPRedirectSensitiveHeadersParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_client_redirect_sensitive_headers.tsv", 3, "|")
+	if len(rows) != 14 {
+		t.Fatalf("shared sensitive-header redirect cases = %d, want 14", len(rows))
+	}
+	for _, fields := range rows {
+		fields := fields
+		t.Run(fields[0]+"-to-"+fields[1], func(t *testing.T) {
+			transport := &w2RedirectCaptureTransport{location: fields[1]}
+			client := &http.Client{Transport: transport}
+			request, err := http.NewRequest(http.MethodGet, fields[0], nil)
+			if err != nil {
+				t.Fatalf("make initial request: %v", err)
+			}
+			request.Header.Set("Authorization", "Bearer fixture")
+			request.Header.Set("Www-Authenticate", `Basic realm="fixture"`)
+			request.Header.Set("Cookie", "session=fixture")
+			request.Header.Set("Cookie2", `$Version="1"`)
+			request.Header.Set("Proxy-Authorization", "Basic cHJveHk6Zml4dHVyZQ==")
+			request.Header.Set("Proxy-Authenticate", `Basic realm="proxy-fixture"`)
+			response, err := client.Do(request)
+			if err != nil {
+				t.Fatalf("Go net/http redirect request: %v", err)
+			}
+			_ = response.Body.Close()
+			if len(transport.requests) != 2 {
+				t.Fatalf("redirect request count = %d, want 2", len(transport.requests))
+			}
+			wantForward := fields[2] == "true"
+			for _, header := range []string{
+				"Authorization", "Www-Authenticate", "Cookie", "Cookie2", "Proxy-Authorization", "Proxy-Authenticate",
+			} {
+				got := transport.requests[1].Header.Get(header) != ""
+				if got != wantForward {
+					t.Errorf("redirect %s forwarded = %t, want %t", header, got, wantForward)
+				}
+			}
+		})
+	}
+}
+
 func TestW2SharedNetHTTPParseHTTPVersionParity(t *testing.T) {
 	for line, fields := range readDelimitedParityRows(t, "net_http_parse_http_version.tsv", 4, "|") {
 		t.Run(strconv.Itoa(line+1), func(t *testing.T) {

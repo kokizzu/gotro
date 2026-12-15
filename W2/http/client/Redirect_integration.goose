@@ -1,0 +1,207 @@
+import std;
+import A from "../../../A";
+import L from "../../../L";
+import hash from "github.com/kaitk/goose-hash@v0.0.4";
+import S from "../../../S";
+import http from "github.com/kaitk/goose-http@v0.5.10";
+import tls from "github.com/kaitk/goose-tls@v0.0.6";
+import http.client;
+import W2Http from "..";
+import W2HttpClient from ".";
+
+fn main() {
+    var port_text: u8[>..] = [];
+    assert(env("GOTRO_W2_HTTP_CLIENT_PORT", port_text));
+    var port: i64 = 0;
+    for byte in port_text {
+        assert(byte >= '0' && byte <= '9');
+        port = port * 10 + byte - '0';
+    }
+    assert(port > 0 && port < 65536);
+    let base_url = str("http://127.0.0.1:", port);
+
+    var headers: W2Http::HeaderField[>..] = [];
+    headers.push(W2Http::HeaderField { Name: "X-Request-ID", Value: "redirect-fixture", HasValue: true });
+    headers.push(W2Http::HeaderField { Name: "Content-Type", Value: "text/plain", HasValue: true });
+    var session = http::session(2000);
+    session.via = "127.0.0.1";
+
+    let policy_fixture = L::ReadFile("W2/testdata/net_http_client_redirect_policy.tsv");
+    assert(policy_fixture.len > 0);
+    let policy_lines = S::Split(policy_fixture, "\n");
+    var policy_cases = 0;
+    for line_index in policy_lines.len {
+        let line = policy_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 7);
+        if fields[1] == "MADEUPMETHOD" {
+            // The policy unit test covers this Go test method token; Node's
+            // HTTP parser rejects it before the local peer handler can inspect it.
+            policy_cases++;
+            continue;
+        }
+        let expected_method: const u8[:] = if fields[1].len == 0 { "GET" } else { fields[1] };
+        let initial_body:    const u8[:] = if fields[3] == "true" { "payload" } else { "" };
+        var policy_headers: W2Http::HeaderField[>..] = [];
+        policy_headers.push(W2Http::HeaderField { Name: "Content-Type", Value: "application/test", HasValue: true });
+        let policy_url = str(
+            base_url, "/matrix/", fields[0], "?status=", fields[2],
+            "&method=", expected_method, "&hasbody=", fields[3],
+        );
+        let result, policy_error = W2HttpClient::Do(session, fields[1], policy_url, policy_headers, "", initial_body);
+        assert(policy_error.code == 0);
+        if fields[5] == "true" {
+            assert(result.status == 200);
+            let got_method, has_method = http::header(result, "X-Seen-Method");
+            let got_body, has_body = http::header(result, "X-Seen-Body");
+            let got_type, has_type = http::header(result, "X-Seen-Content-Type");
+            let want_body: const u8[:] = if fields[6] == "true" && initial_body.len > 0 { "payload" } else { "" };
+            let want_type: const u8[:] = if fields[6] == "true" { "application/test" } else { "" };
+            assert(has_method && got_method == fields[4]);
+            assert(has_body && got_body == want_body);
+            assert(has_type && got_type == want_type);
+        } else {
+            let want_status = S::AsI(fields[2]);
+            if result.status != want_status {
+                print("redirect case ", fields[0], ": status ", result.status, ", want ", want_status);
+                assert(false);
+            }
+            var want_response_body: u8[>..] = [];
+            if expected_method != "HEAD" && fields[2] != "304" {
+                want_response_body.append("redirect-");
+                want_response_body.append(fields[0]);
+            }
+            if result.body != want_response_body {
+                print("redirect case ", fields[0], ": body ", result.body, ", want ", want_response_body);
+                assert(false);
+            }
+        }
+        policy_cases++;
+    }
+    assert(policy_cases == 45);
+
+    let sequence_fixture = L::ReadFile("W2/testdata/net_http_client_redirect_sequence.tsv");
+    assert(sequence_fixture.len > 0);
+    let sequence_lines = S::Split(sequence_fixture, "\n");
+    var sequence_cases = 0;
+    for line_index in sequence_lines.len {
+        let line = sequence_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 6);
+        var sequence_headers: W2Http::HeaderField[>..] = [];
+        sequence_headers.push(W2Http::HeaderField { Name: "Content-Type", Value: "application/test", HasValue: true });
+        let sequence_result, sequence_error = W2HttpClient::Do(
+            session, fields[1], str(base_url, "/sequence/", fields[0], "?hop=0"), sequence_headers, "", fields[3],
+        );
+        if sequence_error.code != 0 || sequence_result.status != S::AsI(fields[5]) {
+            print("redirect sequence ", fields[0], ": status ", sequence_result.status, ", error ", sequence_error.call);
+            assert(false);
+        }
+        sequence_cases++;
+    }
+    assert(sequence_cases == 16);
+
+    let head_fixture = L::ReadFile("W2/testdata/net_http_client_head.tsv");
+    assert(head_fixture.len > 0);
+    let head_lines = S::Split(head_fixture, "\n");
+    var head_cases = 0;
+    for line_index in head_lines.len {
+        let line = head_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 4);
+        let head_url = if fields[1] == "@empty" { str(base_url, "/head") }
+            else { str(base_url, "/head?cl=", fields[1]) };
+        let head_result, head_error = W2HttpClient::Do(session, "HEAD", head_url, [], "", "");
+        let got_length, has_length = http::header(head_result, "Content-Length");
+        let want_length: const u8[:] = if fields[2] == "@empty" { "" } else { fields[2] };
+        assert(head_error.code == 0 && head_result.status == 200);
+        assert(head_result.body.len == 0);
+        assert(has_length == (want_length.len > 0));
+        assert(got_length == want_length);
+        head_cases++;
+    }
+    assert(head_cases == 3);
+
+    let redirected_post, post_error = W2HttpClient::Do(session, "POST", str(base_url, "/method-301"), headers, "text/plain", "payload");
+    assert(post_error.code == 0 && redirected_post.status == 200 && redirected_post.body == "final-301");
+    let method_301, has_method_301 = http::header(redirected_post, "X-Seen-Method");
+    let body_301, has_body_301 = http::header(redirected_post, "X-Seen-Body");
+    let type_301, has_type_301 = http::header(redirected_post, "X-Seen-Content-Type");
+    let referer_301, has_referer_301 = http::header(redirected_post, "X-Seen-Referer");
+    assert(has_method_301 && method_301 == "GET");
+    assert(has_body_301 && body_301.len == 0);
+    assert(has_type_301 && type_301.len == 0);
+    assert(has_referer_301 && referer_301 == str(base_url, "/method-301"));
+
+    let redirected_put, put_error = W2HttpClient::Do(session, "PUT", str(base_url, "/method-307"), headers, "text/plain", "payload");
+    assert(put_error.code == 0 && redirected_put.status == 200 && redirected_put.body == "final-307");
+    let method_307, has_method_307 = http::header(redirected_put, "X-Seen-Method");
+    let body_307, has_body_307 = http::header(redirected_put, "X-Seen-Body");
+    let type_307, has_type_307 = http::header(redirected_put, "X-Seen-Content-Type");
+    assert(has_method_307 && method_307 == "PUT");
+    assert(has_body_307 && body_307 == "payload");
+    assert(has_type_307 && type_307 == "text/plain");
+
+    var body_headers: W2Http::HeaderField[>..] = [];
+    body_headers.push(W2Http::HeaderField { Name: "X-Request-ID", Value: "redirect-fixture", HasValue: true });
+    body_headers.push(W2Http::HeaderField { Name: "Content-Encoding", Value: "gzip", HasValue: true });
+    body_headers.push(W2Http::HeaderField { Name: "Content-Language", Value: "en", HasValue: true });
+    body_headers.push(W2Http::HeaderField { Name: "Content-Location", Value: "/payload", HasValue: true });
+    let body_dropped, drop_error = W2HttpClient::Do(session, "POST", str(base_url, "/drop-body-start"), body_headers, "text/plain", "payload");
+    assert(drop_error.code == 0 && body_dropped.status == 200 && body_dropped.body == "final-drop-body");
+    let method_after_drop, has_method_after_drop = http::header(body_dropped, "X-Seen-Method");
+    let body_after_drop, has_body_after_drop = http::header(body_dropped, "X-Seen-Body");
+    let type_after_drop, has_type_after_drop = http::header(body_dropped, "X-Seen-Content-Type");
+    assert(has_method_after_drop && method_after_drop == "GET");
+    assert(has_body_after_drop && body_after_drop.len == 0);
+    assert(has_type_after_drop && type_after_drop.len == 0);
+
+    let referer_chain, referer_error = W2HttpClient::Do(session, "GET", str(base_url, "/referer-start"), [], "", "");
+    assert(referer_error.code == 0 && referer_chain.status == 200);
+    let chain_referer, has_chain_referer = http::header(referer_chain, "X-Seen-Referer");
+    assert(has_chain_referer && chain_referer == str(base_url, "/referer-middle"));
+
+    var explicit_referer_headers: W2Http::HeaderField[>..] = [];
+    explicit_referer_headers.push(W2Http::HeaderField { Name: "Referer", Value: "https://caller.example/path", HasValue: true });
+    let explicit_referer, explicit_referer_error = W2HttpClient::Do(
+        session, "GET", str(base_url, "/explicit-referer-start"), explicit_referer_headers, "", "",
+    );
+    assert(explicit_referer_error.code == 0 && explicit_referer.status == 200);
+    let explicit_value, has_explicit_value = http::header(explicit_referer, "X-Seen-Referer");
+    assert(has_explicit_value && explicit_value == "https://caller.example/path");
+
+    var sensitive_headers: W2Http::HeaderField[>..] = [];
+    sensitive_headers.push(W2Http::HeaderField { Name: "Authorization", Value: "Bearer fixture", HasValue: true });
+    sensitive_headers.push(W2Http::HeaderField { Name: "Www-Authenticate", Value: "Basic realm=\"fixture\"", HasValue: true });
+    sensitive_headers.push(W2Http::HeaderField { Name: "Cookie", Value: "session=fixture", HasValue: true });
+    sensitive_headers.push(W2Http::HeaderField { Name: "Cookie2", Value: "$Version=\"1\"", HasValue: true });
+    sensitive_headers.push(W2Http::HeaderField { Name: "Proxy-Authorization", Value: "Basic cHJveHk6Zml4dHVyZQ==", HasValue: true });
+    sensitive_headers.push(W2Http::HeaderField { Name: "Proxy-Authenticate", Value: "Basic realm=\"proxy-fixture\"", HasValue: true });
+    let trusted_url = str("http://example.test:", port_text);
+    let copied, copied_error = W2HttpClient::Do(session, "GET", str(trusted_url, "/sensitive-copy-start"), sensitive_headers, "", "");
+    assert(copied_error.code == 0 && copied.status == 200);
+    let copied_headers, has_copied_headers = http::header(copied, "X-Sensitive-Headers");
+    assert(has_copied_headers && copied_headers == "present");
+
+    let stripped, stripped_error = W2HttpClient::Do(session, "GET", str(trusted_url, "/sensitive-strip-start"), sensitive_headers, "", "");
+    assert(stripped_error.code == 0 && stripped.status == 200);
+    let stripped_headers, has_stripped_headers = http::header(stripped, "X-Sensitive-Headers");
+    assert(has_stripped_headers && stripped_headers == "absent");
+
+    let no_location, no_location_error = W2HttpClient::Do(session, "GET", str(base_url, "/no-location"), [], "", "");
+    assert(no_location_error.code == 0 && no_location.status == 302 && no_location.body == "no-location");
+
+    let invalid_location, invalid_location_error = W2HttpClient::Do(session, "GET", str(base_url, "/invalid-location"), [], "", "");
+    assert(invalid_location_error.call == "redirect URL" && invalid_location_error.code != 0);
+    assert(invalid_location.status == 302 && invalid_location.body == "invalid-location");
+
+    let limited, limit_error = W2HttpClient::Do(session, "GET", str(base_url, "/loop?hop=0"), [], "", "");
+    assert(limit_error.call == "redirect limit" && limit_error.code != 0);
+    assert(limited.status == 302 && limited.body == "hop=10");
+
+    http::free(session);
+    print("Gotro Goose HTTP client redirect integration test: ok");
+}

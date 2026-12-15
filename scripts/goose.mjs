@@ -2740,6 +2740,274 @@ async function runW2HttpServerIntegration() {
   console.log('Gotro Goose generated W2 HTTP server test: ok');
 }
 
+async function runW2HttpClientIntegration() {
+  const requests = [];
+  const serverErrors = [];
+  const sequenceRows = readFileSync(path.join(root, 'W2/testdata/net_http_client_redirect_sequence.tsv'), 'utf8')
+    .split('\n')
+    .filter((line) => line.length > 0 && !line.startsWith('#'))
+    .map((line) => line.split('|'));
+  const sequenceFixtures = new Map(sequenceRows.map((fields) => [fields[0], fields]));
+  const sensitiveHeaderValues = {
+    authorization: 'Bearer fixture',
+    'www-authenticate': 'Basic realm="fixture"',
+    cookie: 'session=fixture',
+    cookie2: '$Version="1"',
+    'proxy-authorization': 'Basic cHJveHk6Zml4dHVyZQ==',
+    'proxy-authenticate': 'Basic realm="proxy-fixture"',
+  };
+  const hasSensitiveFixture = (headers) => Object.entries(sensitiveHeaderValues).every(([name, value]) => headers[name] === value);
+  const hasAnySensitiveHeader = (headers) => Object.keys(sensitiveHeaderValues).some((name) => headers[name] !== undefined);
+  let port = 0;
+  const server = httpServer.createServer((request, response) => {
+    const chunks = [];
+    request.on('data', (chunk) => chunks.push(chunk));
+    request.once('end', () => {
+      const body = Buffer.concat(chunks).toString('utf8');
+      const parsed = new URL(request.url ?? '/', 'http://127.0.0.1');
+      const record = { url: parsed.pathname + parsed.search, method: request.method, headers: request.headers, body };
+      requests.push(record);
+      try {
+        if (parsed.pathname === '/head') {
+          if (request.method !== 'HEAD' || body !== '') throw new Error(`HEAD request was ${request.method} with ${JSON.stringify(body)}`);
+          const contentLength = parsed.searchParams.get('cl');
+          response.writeHead(200, contentLength === null ? {} : { 'Content-Length': contentLength });
+          response.end();
+          return;
+        }
+        const sequence = parsed.pathname.match(/^\/sequence\/([^/]+)$/);
+        if (sequence) {
+          const fields = sequenceFixtures.get(sequence[1]);
+          if (!fields) throw new Error(`unknown redirect sequence ${sequence[1]}`);
+          const hop = Number(parsed.searchParams.get('hop') ?? '0');
+          const statuses = fields[2] === '-' ? [] : fields[2].split(',').map(Number);
+          if (hop < 0 || !Number.isInteger(hop)) throw new Error(`invalid redirect sequence hop ${hop}`);
+          if (hop < statuses.length) {
+            const status = statuses[hop];
+            if (status >= 300 && status < 400) {
+              response.writeHead(status, { Location: `/sequence/${sequence[1]}?hop=${hop + 1}` });
+            } else {
+              response.writeHead(status);
+            }
+            response.end(`sequence-${sequence[1]}-${hop}`);
+          } else {
+            response.end(`sequence-${sequence[1]}-done`);
+          }
+          return;
+        }
+        const matrixStart = parsed.pathname.match(/^\/matrix\/([^/]+)$/);
+        const matrixFinal = parsed.pathname.match(/^\/matrix-final\/([^/]+)$/);
+        if (matrixStart) {
+          const expectedMethod = parsed.searchParams.get('method');
+          const expectedBody = parsed.searchParams.get('hasbody') === 'true' ? 'payload' : '';
+          const status = Number(parsed.searchParams.get('status'));
+          if (request.method !== expectedMethod || body !== expectedBody || request.headers['content-type'] !== 'application/test') {
+            throw new Error(`redirect matrix initial request ${matrixStart[1]} mismatch: ${request.method}, ${JSON.stringify(body)}, ${request.headers['content-type']}`);
+          }
+          response.writeHead(status, { Location: `/matrix-final/${matrixStart[1]}` });
+          response.end(`redirect-${matrixStart[1]}`);
+        } else if (matrixFinal) {
+          for (const [name, value] of Object.entries({
+            'X-Seen-Method': request.method,
+            'X-Seen-Body': body,
+            'X-Seen-Content-Type': request.headers['content-type'] ?? '',
+          })) response.setHeader(name, value);
+          response.end(`final-${matrixFinal[1]}`);
+        } else if (parsed.pathname === '/method-301') {
+          if (request.method !== 'POST' || body !== 'payload') throw new Error(`initial 301 request was ${request.method} with ${JSON.stringify(body)}`);
+          response.writeHead(301, { Location: '/final-301' });
+          response.end('redirect-301');
+        } else if (parsed.pathname === '/final-301') {
+          for (const [name, value] of Object.entries({
+            'X-Seen-Method': request.method,
+            'X-Seen-Body': body,
+            'X-Seen-Content-Type': request.headers['content-type'] ?? '',
+            'X-Seen-Referer': request.headers.referer ?? '',
+          })) response.setHeader(name, value);
+          response.end('final-301');
+        } else if (parsed.pathname === '/method-307') {
+          if (request.method !== 'PUT' || body !== 'payload') throw new Error(`initial 307 request was ${request.method} with ${JSON.stringify(body)}`);
+          response.writeHead(307, { Location: '/final-307' });
+          response.end('redirect-307');
+        } else if (parsed.pathname === '/final-307') {
+          for (const [name, value] of Object.entries({
+            'X-Seen-Method': request.method,
+            'X-Seen-Body': body,
+            'X-Seen-Content-Type': request.headers['content-type'] ?? '',
+          })) response.setHeader(name, value);
+          response.end('final-307');
+        } else if (parsed.pathname === '/drop-body-start') {
+          if (request.method !== 'POST' || body !== 'payload' || request.headers['content-type'] !== 'text/plain' ||
+              request.headers['content-encoding'] !== 'gzip' || request.headers['content-language'] !== 'en' ||
+              request.headers['content-location'] !== '/payload') {
+            throw new Error(`initial body-drop request mismatch: ${request.method}, ${JSON.stringify(body)}, ${JSON.stringify({
+              type: request.headers['content-type'], encoding: request.headers['content-encoding'],
+              language: request.headers['content-language'], location: request.headers['content-location'],
+            })}`);
+          }
+          response.writeHead(301, { Location: '/drop-body-middle' });
+          response.end('drop-body-301');
+        } else if (parsed.pathname === '/drop-body-middle') {
+          if (request.method !== 'GET' || body !== '' || ['content-type', 'content-encoding', 'content-language', 'content-location'].some((name) => request.headers[name] !== undefined)) {
+            throw new Error(`301 did not drop method/body headers before 307: ${request.method}, ${JSON.stringify(body)}, ${JSON.stringify(request.headers)}`);
+          }
+          response.writeHead(307, { Location: '/drop-body-final' });
+          response.end('drop-body-307');
+        } else if (parsed.pathname === '/drop-body-final') {
+          if (request.method !== 'GET' || body !== '' || ['content-type', 'content-encoding', 'content-language', 'content-location'].some((name) => request.headers[name] !== undefined)) {
+            throw new Error(`307 restored body headers after 301: ${request.method}, ${JSON.stringify(body)}, ${JSON.stringify(request.headers)}`);
+          }
+          for (const [name, value] of Object.entries({
+            'X-Seen-Method': request.method,
+            'X-Seen-Body': body,
+            'X-Seen-Content-Type': request.headers['content-type'] ?? '',
+          })) response.setHeader(name, value);
+          response.end('final-drop-body');
+        } else if (parsed.pathname === '/referer-start') {
+          response.writeHead(302, { Location: '/referer-middle' });
+          response.end('referer-start');
+        } else if (parsed.pathname === '/referer-middle') {
+          if (request.headers.referer !== `http://127.0.0.1:${port}/referer-start`) {
+            throw new Error(`first generated Referer = ${request.headers.referer}, want prior URL`);
+          }
+          response.writeHead(302, { Location: '/referer-final' });
+          response.end('referer-middle');
+        } else if (parsed.pathname === '/referer-final' || parsed.pathname === '/explicit-referer-final') {
+          response.setHeader('X-Seen-Referer', request.headers.referer ?? '');
+          response.end('referer-final');
+        } else if (parsed.pathname === '/explicit-referer-start') {
+          response.writeHead(302, { Location: '/explicit-referer-final' });
+          response.end('explicit-referer-start');
+        } else if (parsed.pathname === '/sensitive-copy-start') {
+          if (!hasSensitiveFixture(request.headers)) throw new Error('initial trusted redirect did not contain all six Go-sensitive headers');
+          response.writeHead(302, { Location: `http://sub.example.test:${port}/sensitive-copy-final` });
+          response.end('sensitive-copy-start');
+        } else if (parsed.pathname === '/sensitive-copy-final') {
+          if (!hasSensitiveFixture(request.headers)) throw new Error('same-domain redirect stripped one or more sensitive headers');
+          response.setHeader('X-Sensitive-Headers', 'present');
+          response.end('sensitive-copy-final');
+        } else if (parsed.pathname === '/sensitive-strip-start') {
+          if (!hasSensitiveFixture(request.headers)) throw new Error('cross-domain redirect did not start with all six sensitive headers');
+          response.writeHead(302, { Location: `http://unrelated.test:${port}/sensitive-strip-middle` });
+          response.end('sensitive-strip-start');
+        } else if (parsed.pathname === '/sensitive-strip-middle') {
+          if (hasAnySensitiveHeader(request.headers)) throw new Error('cross-domain redirect retained a sensitive header');
+          response.writeHead(302, { Location: `http://example.test:${port}/sensitive-strip-final` });
+          response.end('sensitive-strip-middle');
+        } else if (parsed.pathname === '/sensitive-strip-final') {
+          if (hasAnySensitiveHeader(request.headers)) throw new Error('sensitive headers were restored after returning to the original host');
+          response.setHeader('X-Sensitive-Headers', 'absent');
+          response.end('sensitive-strip-final');
+        } else if (parsed.pathname === '/no-location') {
+          response.writeHead(302, { 'Content-Type': 'text/plain' });
+          response.end('no-location');
+        } else if (parsed.pathname === '/invalid-location') {
+          response.writeHead(302, { Location: 'http://[' });
+          response.end('invalid-location');
+        } else if (parsed.pathname === '/loop') {
+          const hop = Number(parsed.searchParams.get('hop') ?? '0');
+          response.writeHead(302, { Location: `/loop?hop=${hop + 1}` });
+          response.end(`hop=${hop}`);
+        } else {
+          response.writeHead(404, { 'Content-Type': 'text/plain' });
+          response.end('unexpected path');
+        }
+      } catch (error) {
+        serverErrors.push(error instanceof Error ? error.message : String(error));
+        if (!response.headersSent) response.writeHead(500, { 'Content-Type': 'text/plain' });
+        response.end('integration assertion failed');
+      }
+    });
+  });
+
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  port = server.address().port;
+  let child = null;
+  let childOutput = '';
+  let childClosed = null;
+  try {
+    console.log('Goose integration run: W2/http/client/Redirect_integration.goose');
+    child = spawn(goose, ['run', 'W2/http/client/Redirect_integration.goose'], {
+      cwd: root,
+      env: { ...process.env, GOTRO_W2_HTTP_CLIENT_PORT: String(port) },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    child.stdout.setEncoding('utf8');
+    child.stderr.setEncoding('utf8');
+    child.stdout.on('data', (chunk) => { childOutput = (childOutput + chunk).slice(-4096); });
+    child.stderr.on('data', (chunk) => { childOutput = (childOutput + chunk).slice(-4096); });
+    childClosed = new Promise((resolve, reject) => {
+      child.once('error', reject);
+      child.once('close', (code, signal) => resolve({ code, signal }));
+    });
+    const timeout = setTimeout(() => child.kill('SIGKILL'), 15000);
+    const result = await childClosed;
+    clearTimeout(timeout);
+    if (result.code !== 0) throw new Error(`Goose HTTP client integration failed (${result.code}, ${result.signal}): ${childOutput}`);
+
+    if (serverErrors.length > 0) throw new Error(`Goose HTTP client peer assertion failed: ${serverErrors.join('; ')}`);
+    const byPath = (pathname) => requests.filter((request) => request.url.split('?')[0] === pathname);
+    const initial301 = byPath('/method-301');
+    const final301 = byPath('/final-301');
+    if (initial301.length !== 1 || initial301[0].method !== 'POST' || initial301[0].body !== 'payload') {
+      throw new Error(`initial 301 request mismatch: ${JSON.stringify(initial301)}`);
+    }
+    if (final301.length !== 1 || final301[0].method !== 'GET' || final301[0].body !== '' ||
+        final301[0].headers['content-type'] !== undefined || final301[0].headers['x-request-id'] !== 'redirect-fixture' ||
+        final301[0].headers.referer !== `http://127.0.0.1:${port}/method-301`) {
+      throw new Error(`301 redirect request mismatch: ${JSON.stringify(final301)}`);
+    }
+    const initial307 = byPath('/method-307');
+    const final307 = byPath('/final-307');
+    if (initial307.length !== 1 || initial307[0].method !== 'PUT' || initial307[0].body !== 'payload') {
+      throw new Error(`initial 307 request mismatch: ${JSON.stringify(initial307)}`);
+    }
+    if (final307.length !== 1 || final307[0].method !== 'PUT' || final307[0].body !== 'payload' ||
+        final307[0].headers['content-type'] !== 'text/plain' || final307[0].headers['x-request-id'] !== 'redirect-fixture') {
+      throw new Error(`307 redirect request mismatch: ${JSON.stringify(final307)}`);
+    }
+    const bodyDropMiddle = byPath('/drop-body-middle');
+    const bodyDropFinal = byPath('/drop-body-final');
+    if (bodyDropMiddle.length !== 1 || bodyDropMiddle[0].method !== 'GET' || bodyDropMiddle[0].body !== '' ||
+        ['content-type', 'content-encoding', 'content-language', 'content-location'].some((name) => bodyDropMiddle[0].headers[name] !== undefined) || bodyDropFinal.length !== 1 ||
+        bodyDropFinal[0].method !== 'GET' || bodyDropFinal[0].body !== '' || bodyDropFinal[0].headers['content-type'] !== undefined) {
+      throw new Error(`301→307 redirect restored a dropped request body: ${JSON.stringify({ bodyDropMiddle, bodyDropFinal })}`);
+    }
+    const policyRows = requests.filter((request) => request.url.startsWith('/matrix/'));
+    const policyFinalRows = requests.filter((request) => request.url.startsWith('/matrix-final/'));
+    if (policyRows.length !== 37 || policyFinalRows.length !== 23) {
+      throw new Error(`redirect matrix counts = ${policyRows.length} starts and ${policyFinalRows.length} final requests, want 37 and 23`);
+    }
+    if (sequenceRows.length !== 16) throw new Error(`redirect sequence fixture rows = ${sequenceRows.length}, want 16`);
+    for (const fields of sequenceRows) {
+      const prefix = `/sequence/${fields[0]}?`;
+      const sequenceRequests = requests.filter((request) => request.url.startsWith(prefix));
+      const got = sequenceRequests.map((request) => `${request.method}:${request.body}:${request.headers['content-type'] ?? ''}`).join(';');
+      if (got !== fields[4]) throw new Error(`redirect sequence ${fields[0]} trace = ${got}, want ${fields[4]}`);
+    }
+    const headRows = requests.filter((request) => request.url.startsWith('/head'));
+    if (headRows.length !== 3 || headRows.some((request) => request.method !== 'HEAD' || request.body !== '')) {
+      throw new Error(`HEAD integration requests mismatch: ${JSON.stringify(headRows)}`);
+    }
+    if (byPath('/no-location').length !== 1) throw new Error('3xx response without Location was followed');
+    const loop = byPath('/loop');
+    if (loop.length !== 11 || loop[0].url !== '/loop?hop=0' || loop[10].url !== '/loop?hop=10') {
+      throw new Error(`redirect limit request count/sequence mismatch: ${JSON.stringify(loop.map(({ url }) => url))}`);
+    }
+  } finally {
+    if (child && child.exitCode === null && child.signalCode === null) {
+      child.kill('SIGTERM');
+      if (childClosed) await childClosed;
+    }
+    if (server.closeAllConnections) server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+  }
+  console.log('Gotro Goose HTTP client redirect integration test: ok');
+}
+
 async function runPostgresIntegration() {
   const sockets = new Set();
   const counts = { startup: 0, sslRequest: 0, sslRefusal: 0, parse: 0, bind: 0, describe: 0, execute: 0, sync: 0 };
@@ -4503,6 +4771,8 @@ if (operation === 'version') {
   await runClickHouseHttpPoolIntegration();
 } else if (operation === 'test-w2-http') {
   await runW2HttpServerIntegration();
+} else if (operation === 'test-w2-http-client') {
+  await runW2HttpClientIntegration();
 } else if (operation === 'test-crypto-interoperability') {
   runGooseCryptoInteroperability();
 } else if (operation === 'test-integration') {
@@ -4542,5 +4812,5 @@ if (operation === 'version') {
 } else if (operation === 'test-redis-cluster') {
   await runRedisClusterIntegration();
 } else {
-  throw new Error('Usage: make goose-version | goose-fetch | goose-check | goose-test | goose-test-integration | goose-test-w2-http | goose-test-clickhouse-http-pool | goose-test-postgres-integration | goose-test-postgres-pool | goose-test-redis | goose-test-redis-cluster | test-crypto-interoperability | goose-format | goose-format-file | goose-format-check | benchmark-z-template | benchmark-goose-any');
+  throw new Error('Usage: make goose-version | goose-fetch | goose-check | goose-test | goose-test-integration | goose-test-w2-http | goose-test-w2-http-client | goose-test-clickhouse-http-pool | goose-test-postgres-integration | goose-test-postgres-pool | goose-test-redis | goose-test-redis-cluster | test-crypto-interoperability | goose-format | goose-format-file | goose-format-check | benchmark-z-template | benchmark-goose-any');
 }

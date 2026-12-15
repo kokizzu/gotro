@@ -396,17 +396,47 @@ other headers, and appends one newline to the message. Six shared server
 fixtures cover overwritten and absent headers, a custom status, retained
 Content-Encoding, empty text, an existing newline, HEAD, and 204 body
 suppression.
-The request fixtures target the helper APIs exposed by `W2/http`. Go's
-`Request.Context`, `Clone`, `PathValue`, `NewRequest` body-reader inference and
-`GetBody`, plus `Header` map clone/allocation internals, have no equivalent API
-in these Goose helpers. Go `Client` tests for redirect following, CookieJar
-callbacks, cancellation, timeout, and retry behavior, and `Transport` tests for
-connection pooling/reuse, rely on Go's client lifecycle controls. Server tests
-for sockets, deadlines, hijacking, connection state, and request-context
+The request fixtures target the helper APIs exposed by `W2/http`. The optional
+`W2HttpClient::Do` adapter adds a buffered HTTP client over `goose-http` and
+follows Go's default redirect policy. A shared 45-row fixture compares redirect
+status/method/body rules against Go's `http.Client`; Goose checks the same
+policy rows and sends 37 supported method cases through a local HTTP peer.
+Eight rows for the arbitrary `MADEUPMETHOD` token remain policy-unit cases
+because Node's HTTP parser rejects that method before the integration handler
+can inspect it. A shared 16-row fixture ports the multi-hop POST and DELETE
+sequences from Go's `TestPostRedirects` and `TestDeleteRedirects`, checking
+final status and each hop's method, body, and Content-Type in both Go and
+Goose. Three shared cases also port Go's `TestClientHeadContentLength`,
+checking explicit, zero, and absent Content-Length while the response body
+stays empty. Separate shared fixtures cover 14 Referer cases and 14
+sensitive-header host-policy cases, exercising all six header names that Go
+classifies as sensitive. The local integration also verifies multi-hop
+body-header removal and that a 307 after a 301 does not restore the dropped
+body, relative redirects and generated Referer, explicit Referer, HEAD body
+suppression, same-domain credential forwarding, sticky stripping after a
+cross-domain hop,
+missing and invalid Location values, and Go's ten-redirect limit including
+the retained last response. A policy check covers Referer behavior across an
+HTTPS-to-HTTP-to-HTTPS chain.
+
+This adapter takes an already-buffered body, so any nonempty body can be
+replayed for 307/308; it cannot represent Go's non-replayable reader without
+`GetBody`. The caller owns the `Session`, including its per-connect/send/read
+wait limit; that is not Go's end-to-end `Client.Timeout`. CookieJar callbacks,
+custom `CheckRedirect`, request-context cancellation, proxy configuration,
+automatic gzip, body streaming/close behavior, transport retries and
+multi-connection pooling remain outside this client surface. Go's
+`Request.Context`, `Clone`, `PathValue`, reader inference/`GetBody`, and Header
+map allocation internals have no equivalent in these Goose helpers. URL
+userinfo-generated Basic authorization and caller-selected Host overrides are
+also unsupported by goose-http's URL and request-header API; callers can pass
+an explicit Authorization header. The dependency's default User-Agent also
+differs from Go's transport. Server tests for sockets, deadlines, hijacking,
+connection state and request-context
 cancellation, plus `ResponseWriter` flush/hijack/write-state tests, also have
 no equivalent W2 helper contract. `WriteErrorResponse` and
-`WriteRedirectResponse` cover the portable wire-level behavior only; they do
-not implement Go's server or client lifecycle.
+`WriteRedirectResponse` cover portable wire behavior; they do not implement Go's
+server lifecycle.
 
 The response status-line fixture covers all 62 non-empty Go
 `net/http.StatusText` values, the unknown-code fallback for 306 and 599, and

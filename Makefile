@@ -1,4 +1,4 @@
-.PHONY: verify-tarantool-stack verify-core test-clickhouse-pool test-clickhouse-native-json-parity test-redis-any-map-parity test-l test-goose-struct-mapper update-goose-struct-mapper-fixtures test-w2-graphql test-w2-parity test-x-any-array-conversion-parity test-json-number-parity test-crypto-aes-gcm test-w2-js-client test-w2-example-api-client verify-goose-port verify-dependency-security status-changed-files commit-push pullpush goose-version goose-fetch goose-check goose-test goose-test-file goose-test-integration goose-test-w2-http goose-test-clickhouse-native-integration goose-test-clickhouse-http-pool goose-test-postgres-integration goose-test-postgres-pool goose-test-redis goose-test-redis-cluster goose-format goose-format-file goose-format-check goose-repo-state goose-fetch-primary goose-publish-check goose-stage goose-review goose-commit goose-push generate-goose-unicode-case benchmark-z-go benchmark-z-goose benchmark-z-template benchmark-goose-any
+.PHONY: verify-tarantool-stack verify-core test-clickhouse-pool test-clickhouse-native-json-parity test-redis-any-map-parity test-l test-goose-struct-mapper update-goose-struct-mapper-fixtures test-w2-graphql test-w2-parity test-w2-http-client-redirect test-x-any-array-conversion-parity test-json-number-parity test-crypto-aes-gcm test-w2-js-client test-w2-example-api-client verify-goose-port verify-dependency-security status-changed-files commit-push pullpush goose-version goose-fetch goose-check goose-test goose-test-file goose-test-integration goose-test-w2-http goose-test-clickhouse-native-integration goose-test-clickhouse-http-pool goose-test-postgres-integration goose-test-postgres-pool goose-test-redis goose-test-redis-cluster goose-format goose-format-file goose-format-check goose-repo-state goose-fetch-primary goose-publish-check goose-stage goose-review goose-commit goose-push generate-goose-unicode-case benchmark-z-go benchmark-z-goose benchmark-z-template benchmark-goose-any
 .NOTPARALLEL: benchmark-z-template
 
 verify-tarantool-stack:
@@ -45,8 +45,12 @@ test-w2-graphql:
 
 # Shared Go/Goose request, binding, outbound request-head/body/auth/cookie, redirect/error/version/sniffing, response-read/error/body-boundary/location/time/status/header-token/framing/HEAD/cookie/close-header, trace, and net/http parity checks.
 test-w2-parity:
-	go test -count=1 ./W2 -run '^TestW2(RequestMetadata|SharedRequestBinding|SharedNetHTTP(Redirect|Error|ParseHTTPVersion|DetectContentType|RequestWrite(Head|Body|Proxy|Close)|Request(Fields)?|Header(WriteSubset|Token)?|Response(Read|ReadErrors|Location)|ParseTime|Parser|AddCookie|CookieValid|CookieParse|SetCookie|ResponseCookies|Cookie|BasicAuth(Write)?|SetBasicAuth|MultipartFile)|SharedResponse(StatusLine|Header|Framing|Head|Cookie|CloseHeader|BodyBoundary)?|SharedTrace)Parity$$'
+	go test -count=1 ./W2 -run '^TestW2(RequestMetadata|SharedRequestBinding|SharedNetHTTP(Redirect|ClientHeadContentLength|Error|ParseHTTPVersion|DetectContentType|RequestWrite(Head|Body|Proxy|Close)|Request(Fields)?|Header(WriteSubset|Token)?|Response(Read|ReadErrors|Location)|ParseTime|Parser|AddCookie|CookieValid|CookieParse|SetCookie|ResponseCookies|Cookie|BasicAuth(Write)?|SetBasicAuth|MultipartFile)|SharedResponse(StatusLine|Header|Framing|Head|Cookie|CloseHeader|BodyBoundary)?|SharedTrace)Parity$$'
 	$(MAKE) -s goose-test-file TEST_FILE=W2/RequestParity_test.goose
+
+# Exercise Gotro's buffered Goose HTTP client against an isolated local peer.
+test-w2-http-client-redirect: goose-fetch
+	node scripts/goose.mjs test-w2-http-client
 
 # Exact JSON number tokens are checked against Go and Goose from one fixture.
 test-json-number-parity:
