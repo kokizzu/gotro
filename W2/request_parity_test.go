@@ -2121,6 +2121,39 @@ func TestW2SharedNetHTTPClientConnectionReuseParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPClientCloseIdleConnectionsParity(t *testing.T) {
+	var remotePorts []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, port, err := net.SplitHostPort(r.RemoteAddr)
+		if err != nil {
+			http.Error(w, "invalid remote address", http.StatusInternalServerError)
+			return
+		}
+		remotePorts = append(remotePorts, port)
+		_, _ = io.WriteString(w, "close-idle-ok")
+	}))
+	defer server.Close()
+
+	client := &http.Client{}
+	for i := 0; i < 2; i++ {
+		if i == 1 {
+			client.CloseIdleConnections()
+		}
+		response, err := client.Get(server.URL)
+		if err != nil {
+			t.Fatalf("request %d: %v", i+1, err)
+		}
+		body, err := io.ReadAll(response.Body)
+		_ = response.Body.Close()
+		if err != nil || response.StatusCode != http.StatusOK || string(body) != "close-idle-ok" {
+			t.Fatalf("response %d = %d %q, %v", i+1, response.StatusCode, body, err)
+		}
+	}
+	if len(remotePorts) != 2 || remotePorts[0] == remotePorts[1] {
+		t.Fatalf("server remote ports = %v, want CloseIdleConnections to force a new connection", remotePorts)
+	}
+}
+
 func TestW2SharedNetHTTPClientTLSParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_client_tls.tsv", 4, "|")
 	if len(rows) != 4 {

@@ -294,6 +294,14 @@ fn verify_connection_reuse(session: http::Session&, base_url: const u8[:]) {
     verify_reused_path(session, base_url, "/connection-reuse-chunked");
 }
 
+fn verify_close_idle_connections(session: http::Session&, base_url: const u8[:]) {
+    let first, first_error = W2HttpClient::Do(session, "GET", str(base_url, "/close-idle"), [], "", "");
+    assert(first_error.code == 0 && first.status == 200 && first.body == "close-idle-ok");
+    W2HttpClient::CloseIdleConnections(session);
+    let second, second_error = W2HttpClient::Do(session, "GET", str(base_url, "/close-idle"), [], "", "");
+    assert(second_error.code == 0 && second.status == 200 && second.body == "close-idle-ok");
+}
+
 fn main() {
     var port_text: u8[>..] = [];
     assert(env("GOTRO_W2_HTTP_CLIENT_PORT", port_text));
@@ -418,6 +426,7 @@ fn main() {
     verify_user_agent(session, base_url);
     verify_connection_close(session, base_url);
     verify_connection_reuse(session, base_url);
+    verify_close_idle_connections(session, base_url);
 
     var tls_port_text: u8[>..] = [];
     assert(env("GOTRO_W2_HTTP_CLIENT_TLS_PORT", tls_port_text));

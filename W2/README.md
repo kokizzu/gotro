@@ -422,8 +422,9 @@ body, Go's custom `Request.Host` behavior across relative and absolute
 redirects, CookieJar lookup URLs using that effective host, relative redirects
 and generated Referer, redirect-body draining with same-connection reuse,
 five `TestTransportUserAgent` cases for default, custom, repeated, empty, and
-nil values, request/response `Connection: close`, and fixed/chunked
-`TestTransportReadToEndReusesConn` socket reuse, explicit
+nil values, request/response `Connection: close`, fixed/chunked
+`TestTransportReadToEndReusesConn` socket reuse, and `CloseIdleConnections`
+forcing the next Goose request onto a fresh socket, explicit
 Referer, HEAD body
 suppression, same-domain credential forwarding, sticky stripping after a
 cross-domain hop,

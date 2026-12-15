@@ -79,7 +79,8 @@ plus the same redirect sequences, HEAD body suppression, body-header
 stripping, custom `Request.Host` on relative versus absolute redirects,
 redirect-body draining with connection reuse, five `TestTransportUserAgent`
 cases, request/response `Connection: close`, fixed/chunked
-`TestTransportReadToEndReusesConn` reuse, Referer, credential handling,
+`TestTransportReadToEndReusesConn` reuse, `CloseIdleConnections` forcing a
+fresh socket, Referer, credential handling,
 invalid/missing Location, and the redirect limit.
 `W2HttpClient::DoWithCookieJar` mirrors Go's per-request and response-cookie
 callback order; callers supply cookie storage and URL/expiry policy. Shared

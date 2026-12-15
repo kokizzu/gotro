@@ -170,6 +170,13 @@ fn Do(
     return w2_http_client_do(session, method, url, headers, media, body, false) { event, cookies => {} };
 }
 
+// CloseIdleConnections closes the currently idle socket held by this session.
+// A subsequent Do call opens a fresh connection. The Goose session owns one
+// connection rather than Go Transport's pooled set of connections.
+fn CloseIdleConnections(session: http::Session&) {
+    http::hangup(session);
+}
+
 // DoWithCookieJar adds Go net/http Client.Jar callback points to Do's buffered
 // client. On request events, append name/value/quoted triples to the callback's
 // cookie output for that effective URL. On response events, process the valid

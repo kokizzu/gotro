@@ -2776,6 +2776,7 @@ async function runW2HttpClientIntegration() {
   let redirectBodyRemotePort = null;
   let closeRequestSocket = null;
   let closeResponseSocket = null;
+  let closeIdleSocket = null;
   let fixedReuseSocket = null;
   let chunkedReuseSocket = null;
   const server = httpServer.createServer((request, response) => {
@@ -3085,6 +3086,12 @@ async function runW2HttpClientIntegration() {
           response.writeHead(200, { 'Transfer-Encoding': 'chunked' });
           response.write('foo');
           response.end('bar');
+        } else if (parsed.pathname === '/close-idle') {
+          if (closeIdleSocket !== null && request.socket === closeIdleSocket) {
+            throw new Error('CloseIdleConnections reused its previous idle socket');
+          }
+          closeIdleSocket = request.socket;
+          response.end('close-idle-ok');
         } else if (parsed.pathname === '/no-location') {
           response.writeHead(302, { 'Content-Type': 'text/plain' });
           response.end('no-location');
