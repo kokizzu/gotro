@@ -8,6 +8,7 @@ import tls from "github.com/kaitk/goose-tls@v0.0.6";
 import http.client;
 import W2Http from "..";
 import W2HttpClient from ".";
+import W2HttpGzip from "../gzip";
 
 fn verify_tls_case(session: http::Session&, url: const u8[:], want_success: bool) {
     session.via = "127.0.0.1";
@@ -27,6 +28,89 @@ fn verify_timeout_case(session: http::Session&, url: const u8[:]) {
     // from Do with no partial response object. Go returns headers first and
     // reports the same body-phase timeout from Response.Body.Read.
     assert(error.code != 0 && response.status == 0);
+    http::free(session);
+}
+
+fn verify_gzip_cases(session: http::Session&, base_url: const u8[:]) {
+    let fixture = L::ReadFile("W2/testdata/net_http_client_gzip.tsv");
+    assert(fixture.len > 0);
+    let lines = S::Split(fixture, "\n");
+    var cases = 0;
+    for line_index in lines.len {
+        let line = lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 10);
+        var headers: W2Http::HeaderField[>..] = [];
+        if fields[2] == "@empty" {
+            headers.push(W2Http::HeaderField { Name: "Accept-Encoding", Value: "", HasValue: true });
+        } else if fields[2] == "@empty+br" {
+            headers.push(W2Http::HeaderField { Name: "Accept-Encoding", Value: "", HasValue: true });
+            headers.push(W2Http::HeaderField { Name: "Accept-Encoding", Value: "br", HasValue: true });
+        } else if fields[2] != "@none" {
+            headers.push(W2Http::HeaderField { Name: "Accept-Encoding", Value: fields[2], HasValue: true });
+        }
+        if fields[3] != "@none" {
+            headers.push(W2Http::HeaderField { Name: "Range", Value: fields[3], HasValue: true });
+        }
+
+        let url = str(base_url, "/gzip/", fields[0]);
+        let response, error = W2HttpClient::Do(session, fields[1], url, headers, "", "");
+        let want_status = if fields[3] == "@none" { 200 } else { 206 };
+        let want_decode = fields[9] == "yes";
+        if fields[8] == "error" {
+            assert(error.code != 0 && error.call == "gzip" && response.status == want_status);
+        } else {
+            assert(error.code == 0 && response.status == want_status);
+            if fields[8] == "plain" {
+                assert(response.body == "gzip parity payload 0123456789");
+            } else if fields[8] == "members" {
+                assert(response.body == "first-member-second-member");
+            } else if fields[8] == "empty" {
+                assert(response.body.len == 0);
+            } else if fields[8] == "compressed" {
+                var decoded: u8[>..] = [];
+                assert(W2HttpGzip::Decode(response.body, 1024, decoded) == 1);
+                assert(decoded == "gzip parity payload 0123456789");
+            } else if fields[8] == "nested" {
+                assert(response.body.len > 2 && response.body[0] == 0x1f && response.body[1] == 0x8b);
+                var decoded: u8[>..] = [];
+                assert(W2HttpGzip::Decode(response.body, 1024, decoded) == 1);
+                assert(decoded == "gzip parity payload 0123456789");
+            } else { assert(false); }
+        }
+
+        let content_encoding, has_content_encoding = http::header(response, "Content-Encoding");
+        let content_length, has_content_length = http::header(response, "Content-Length");
+        if want_decode {
+            assert(!has_content_encoding && !has_content_length);
+        } else {
+            let expected_encoding = if fields[4] == "@none" { "" } else { fields[4] };
+            assert(has_content_encoding == (expected_encoding.len > 0));
+            if has_content_encoding { assert(content_encoding == expected_encoding); }
+            assert(has_content_length == (fields[6] == "length"));
+            if fields[6] == "chunked" {
+                let transfer_encoding, has_transfer_encoding = http::header(response, "Transfer-Encoding");
+                assert(has_transfer_encoding && transfer_encoding == "chunked");
+            }
+        }
+        let content_type, has_content_type = http::header(response, "Content-Type");
+        assert(has_content_type && content_type == "text/plain");
+        cases++;
+    }
+    assert(cases == 16);
+}
+
+fn verify_gzip_output_limit(base_url: const u8[:]) {
+    var session = http::session(2000);
+    session.via = "127.0.0.1";
+    session.max_body = 128;
+    let response, error = W2HttpClient::Do(session, "GET", str(base_url, "/gzip/output-limit"), [], "", "");
+    assert(error.call == "gzip output limit" && response.status == 200);
+    assert(response.body.len > 2 && response.body[0] == 0x1f && response.body[1] == 0x8b);
+    let _, has_content_encoding = http::header(response, "Content-Encoding");
+    let _, has_content_length = http::header(response, "Content-Length");
+    assert(!has_content_encoding && !has_content_length);
     http::free(session);
 }
 
@@ -692,6 +776,8 @@ fn main() {
     headers.push(W2Http::HeaderField { Name: "Content-Type", Value: "text/plain", HasValue: true });
     var session = http::session(2000);
     session.via = "127.0.0.1";
+    verify_gzip_cases(session, base_url);
+    verify_gzip_output_limit(base_url);
 
     let policy_fixture = L::ReadFile("W2/testdata/net_http_client_redirect_policy.tsv");
     assert(policy_fixture.len > 0);

@@ -5,6 +5,7 @@ import httpsServer from 'node:https';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { gzipSync } from 'node:zlib';
 import nodeTls from 'node:tls';
 import { fileURLToPath } from 'node:url';
 
@@ -2757,8 +2758,14 @@ async function runW2HttpClientIntegration() {
     .split('\n')
     .filter((line) => line.length > 0 && !line.startsWith('#'))
     .map((line) => line.split('|'));
+  const gzipRows = readFileSync(path.join(root, 'W2/testdata/net_http_client_gzip.tsv'), 'utf8')
+    .split('\n')
+    .filter((line) => line.length > 0 && !line.startsWith('#'))
+    .map((line) => line.split('|'));
   const idnaRequests = [];
   const hostSanitizationRequests = [];
+  const gzipRequests = [];
+  const gzipLimitRequests = [];
   const timeoutRows = readFileSync(path.join(root, 'W2/testdata/net_http_client_timeout.tsv'), 'utf8')
     .split('\n')
     .filter((line) => line.length > 0 && !line.startsWith('#'))
@@ -2820,6 +2827,35 @@ async function runW2HttpClientIntegration() {
   };
   const hasSensitiveFixture = (headers) => Object.entries(sensitiveHeaderValues).every(([name, value]) => headers[name] === value);
   const hasAnySensitiveHeader = (headers) => Object.keys(sensitiveHeaderValues).some((name) => headers[name] !== undefined);
+  const rawRequestHeaderValues = (request, name) => {
+    const values = [];
+    for (let index = 0; index + 1 < request.rawHeaders.length; index += 2) {
+      if (request.rawHeaders[index].toLowerCase() === name.toLowerCase()) values.push(request.rawHeaders[index + 1]);
+    }
+    return values;
+  };
+  const gzipPayloads = (kind) => {
+    const plain = Buffer.from('gzip parity payload 0123456789');
+    const compress = (input) => gzipSync(input, { mtime: 0 });
+    if (kind === 'plain') return { wire: plain, decoded: plain };
+    if (kind === 'gzip') return { wire: compress(plain), decoded: plain };
+    if (kind === 'members') {
+      const first = Buffer.from('first-member-');
+      const second = Buffer.from('second-member');
+      return { wire: Buffer.concat([compress(first), compress(second)]), decoded: Buffer.concat([first, second]) };
+    }
+    if (kind === 'nested') {
+      const inner = compress(plain);
+      return { wire: compress(inner), decoded: inner };
+    }
+    if (kind === 'short') return { wire: Buffer.from([0x1f, 0x8b]), decoded: Buffer.alloc(0) };
+    if (kind === 'bad-crc') {
+      const wire = Buffer.from(compress(plain));
+      wire[wire.length - 8] ^= 0xff;
+      return { wire, decoded: Buffer.alloc(0) };
+    }
+    throw new Error(`unknown gzip fixture payload kind ${kind}`);
+  };
   let port = 0;
   let tlsPort = 0;
   let tlsHandshakePort = 0;
@@ -2839,9 +2875,44 @@ async function runW2HttpClientIntegration() {
     request.once('end', () => {
       const body = Buffer.concat(chunks).toString('utf8');
       const parsed = new URL(request.url ?? '/', 'http://127.0.0.1');
-      const record = { url: parsed.pathname + parsed.search, method: request.method, headers: request.headers, body };
+      const record = { url: parsed.pathname + parsed.search, method: request.method, headers: request.headers, body, remotePort: request.socket.remotePort };
       requests.push(record);
       try {
+        if (parsed.pathname === '/gzip/output-limit') {
+          const acceptEncodingValues = rawRequestHeaderValues(request, 'Accept-Encoding');
+          if (request.method !== 'GET' || acceptEncodingValues.length !== 1 || acceptEncodingValues[0] !== 'gzip') {
+            throw new Error(`gzip output-limit request = ${request.method} ${JSON.stringify(acceptEncodingValues)}, want GET with gzip`);
+          }
+          gzipLimitRequests.push(record);
+          const wire = gzipSync(Buffer.alloc(4096, 'a'), { mtime: 0 });
+          response.writeHead(200, { 'Content-Type': 'text/plain', 'Content-Encoding': 'gzip', 'Content-Length': String(wire.length) });
+          response.end(wire);
+          return;
+        }
+        if (parsed.pathname.startsWith('/gzip/')) {
+          const name = parsed.pathname.slice('/gzip/'.length);
+          const fields = gzipRows.find((row) => row[0] === name);
+          if (!fields) throw new Error(`missing gzip fixture row ${name}`);
+          const acceptEncodingValues = rawRequestHeaderValues(request, 'Accept-Encoding');
+          const acceptEncoding = acceptEncodingValues.length === 0
+            ? '@none'
+            : acceptEncodingValues.map((value) => value === '' ? '@empty' : value).join(';');
+          const range = request.headers.range ?? '@none';
+          if (request.method !== fields[1] || acceptEncoding !== fields[7] || range !== fields[3]) {
+            throw new Error(`${name}: received ${request.method}, Accept-Encoding ${JSON.stringify(acceptEncoding)}, Range ${JSON.stringify(range)}; want ${fields[1]}, ${JSON.stringify(fields[7])}, ${JSON.stringify(fields[3])}`);
+          }
+          gzipRequests.push(record);
+          const { wire } = gzipPayloads(fields[5]);
+          const status = fields[3] === '@none' ? 200 : 206;
+          const responseHeaders = { 'Content-Type': 'text/plain' };
+          if (fields[4] !== '@none') responseHeaders['Content-Encoding'] = fields[4];
+          if (fields[6] === 'length') responseHeaders['Content-Length'] = String(wire.length);
+          else responseHeaders['Transfer-Encoding'] = 'chunked';
+          response.writeHead(status, responseHeaders);
+          if (request.method === 'HEAD') response.end();
+          else response.end(wire);
+          return;
+        }
         if (parsed.pathname.startsWith('/idna/')) {
           const index = Number(parsed.pathname.slice('/idna/'.length));
           const fields = idnaRows[index];
@@ -3489,6 +3560,15 @@ async function runW2HttpClientIntegration() {
     }
     if (hostSanitizationRows.length !== 2 || hostSanitizationRequests.length !== hostSanitizationRows.length) {
       throw new Error(`Host sanitization integration rows/requests = ${hostSanitizationRows.length}/${hostSanitizationRequests.length}, want 2/2`);
+    }
+    if (gzipRows.length !== 16 || gzipRequests.length !== gzipRows.length ||
+        gzipRows.some((fields) => gzipRequests.filter((request) => request.url === `/gzip/${fields[0]}`).length !== 1)) {
+      throw new Error(`gzip integration rows/requests = ${gzipRows.length}/${gzipRequests.length}, want one request per fixture: ${JSON.stringify(gzipRequests.map((request) => request.url))}`);
+    }
+    if (gzipLimitRequests.length !== 1) throw new Error(`gzip output-limit requests = ${gzipLimitRequests.length}, want one`);
+    const gzipReuse = ['auto-gzip-length', 'auto-gzip-chunked'].map((name) => gzipRequests.find((request) => request.url === `/gzip/${name}`));
+    if (gzipReuse.some((request) => !request) || gzipReuse[0].remotePort !== gzipReuse[1].remotePort) {
+      throw new Error(`Goose did not reuse its connection across fixed-length and chunked gzip responses: ${JSON.stringify(gzipReuse.map((request) => request?.remotePort))}`);
     }
     if (tlsHandshakeConnections !== 1) throw new Error(`Goose TLS handshake attempts = ${tlsHandshakeConnections}, want 1`);
     if (responseSequenceErrors.length > 0) throw new Error(`response sequence request mismatch: ${responseSequenceErrors.join('; ')}`);

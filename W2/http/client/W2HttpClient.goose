@@ -1,6 +1,7 @@
 import http from "github.com/kaitk/goose-http@v0.5.10";
 import http.client;
 import W2Http from "..";
+import W2HttpGzip from "../gzip";
 
 namespace W2HttpClient;
 
@@ -646,7 +647,7 @@ fn w2_http_client_send<InfoCallback: fn(ClientCallbackEvent, const u8[:][>..]&) 
     var request_payload: u8[>..] = [];
     var request = http::ClientRequest { lines: request_lines, payload: request_payload };
     w2_http_client_fill_request(
-        request, headers, media, body, include_body, strip_sensitive_headers, cookie_header,
+        request, method, headers, media, body, include_body, strip_sensitive_headers, cookie_header,
         has_cookie_header, has_explicit_cookie_override, replace_referer, referer, has_referer,
     );
     return w2_http_client_exchange_with_host(
@@ -657,6 +658,7 @@ fn w2_http_client_send<InfoCallback: fn(ClientCallbackEvent, const u8[:][>..]&) 
 
 fn w2_http_client_fill_request(
     request:                      http::ClientRequest&,
+    method:                       const u8[:],
     headers:                      const W2Http::HeaderField[:],
     media:                        const u8[:],
     body:                         const u8[:],
@@ -669,6 +671,7 @@ fn w2_http_client_fill_request(
     referer:                      const u8[:],
     has_referer:                  bool,
 ) {
+    let add_gzip = w2_http_client_should_add_gzip(method, headers);
     for field in headers {
         if w2_http_client_header_name_equal(field.Name, "User-Agent") ||
             w2_http_client_header_name_equal(field.Name, "Connection") { continue; }
@@ -682,9 +685,32 @@ fn w2_http_client_fill_request(
         if media.len > 0 && w2_http_client_header_name_equal(field.Name, "Content-Type") { continue; }
         http::header(request, field.Name, field.Value);
     }
+    if add_gzip { http::header(request, "Accept-Encoding", "gzip"); }
     if has_cookie_header { http::header(request, "Cookie", cookie_header); }
     if replace_referer && has_referer { http::header(request, "Referer", referer); }
     if include_body && (body.len > 0 || media.len > 0) { http::body(request, media, body); }
+}
+
+// Match net/http.Transport's automatic compression rule. Only the first
+// value returned by Header.Get matters; an empty Accept-Encoding value may be
+// replaced with gzip, while HEAD and ranged requests opt out.
+fn w2_http_client_should_add_gzip(method: const u8[:], headers: const W2Http::HeaderField[:]) -> bool {
+    if method == "HEAD" { return false; }
+    var has_accept_encoding_value = false;
+    var has_range_value = false;
+    var found_accept_encoding = false;
+    var found_range = false;
+    for field in headers {
+        if !found_accept_encoding && w2_http_client_header_name_equal(field.Name, "Accept-Encoding") {
+            found_accept_encoding = true;
+            has_accept_encoding_value = field.HasValue && field.Value.len > 0;
+        }
+        if !found_range && w2_http_client_header_name_equal(field.Name, "Range") {
+            found_range = true;
+            has_range_value = field.HasValue && field.Value.len > 0;
+        }
+    }
+    return !has_accept_encoding_value && !has_range_value && W2HttpGzip::Available();
 }
 
 // Replace goose-http's transport-managed User-Agent/Connection fields with
@@ -928,6 +954,21 @@ fn w2_http_client_exchange_with_host_ascii<InfoCallback: fn(ClientCallbackEvent,
                 w2_http_client_request_connection_closes(headers) {
                 http::hangup(session);
             }
+            if w2_http_client_should_add_gzip(method, headers) {
+                let content_encoding, has_content_encoding = http::header(response, "Content-Encoding");
+                if has_content_encoding && w2_http_client_ascii_equal_fold(content_encoding, "gzip") {
+                    w2_http_client_remove_gzip_headers(response);
+                    var decoded_body: u8[>..] = [];
+                    let decode_status = W2HttpGzip::Decode(response.body, session.max_body, decoded_body);
+                    if decode_status != 1 {
+                        return response, w2_http_client_policy_error(
+                            if decode_status == -2 { "gzip output limit" } else { "gzip" },
+                        );
+                    }
+                    response.body.clear();
+                    response.body.append(decoded_body);
+                }
+            }
             return response, w2_http_client_no_error();
         }
         if read != http::INCOMPLETE || count == 0 {
@@ -936,6 +977,36 @@ fn w2_http_client_exchange_with_host_ascii<InfoCallback: fn(ClientCallbackEvent,
             return response, w2_http_client_policy_error("response");
         }
     }
+}
+
+// net/http removes these wire-only fields after transparent decoding. Keep all
+// other response fields in their original order and spelling.
+fn w2_http_client_remove_gzip_headers(response: http::ClientResponse&) {
+    var fields: u8[>..] = [];
+    var position = 0;
+    while position < response.fields.len {
+        let relative_end = find(response.fields[position..], "\r\n");
+        if relative_end < 0 { break; }
+        let end = position + relative_end;
+        let line = response.fields[position..end];
+        let colon = find(line, ":");
+        let remove = colon > 0 && (
+            w2_http_client_header_name_equal(line[..colon], "Content-Encoding") ||
+            w2_http_client_header_name_equal(line[..colon], "Content-Length")
+        );
+        if !remove { fields.append(line); fields.append("\r\n"); }
+        position = end + 2;
+    }
+    response.fields.clear();
+    response.fields.append(fields);
+}
+
+fn w2_http_client_ascii_equal_fold(left: const u8[:], right: const u8[:]) -> bool {
+    if left.len != right.len { return false; }
+    for index in left.len {
+        if w2_http_client_ascii_lower(left[index]) != w2_http_client_ascii_lower(right[index]) { return false; }
+    }
+    return true;
 }
 
 fn w2_http_client_expects_continue(headers: const W2Http::HeaderField[:]) -> bool {

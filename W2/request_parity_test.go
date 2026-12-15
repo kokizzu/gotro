@@ -3,6 +3,7 @@ package W2
 import (
 	"bufio"
 	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
@@ -170,6 +171,7 @@ func TestW2SharedRequestBindingParity(t *testing.T) {
 			}
 		})
 	}
+
 }
 
 func TestW2SharedNetHTTPRequestParity(t *testing.T) {
@@ -2967,6 +2969,234 @@ func TestW2SharedNetHTTPClientHostSanitizationParity(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestW2SharedNetHTTPClientGzipParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_client_gzip.tsv", 10, "|")
+	if len(rows) != 16 {
+		t.Fatalf("shared gzip cases = %d, want 16", len(rows))
+	}
+	for _, fields := range rows {
+		t.Run(fields[0], func(t *testing.T) {
+			wireBody, decodedBody := netHTTPGzipParityBody(t, fields[5])
+			wantStatus := http.StatusOK
+			if fields[3] != "@none" {
+				wantStatus = http.StatusPartialContent
+			}
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != fields[1] {
+					t.Errorf("request method = %q, want %q", r.Method, fields[1])
+				}
+				if got, want := r.Header.Values("Accept-Encoding"), gzipParityHeaderValues(fields[7]); !slices.Equal(got, want) {
+					t.Errorf("Accept-Encoding values = %#v, want %#v", got, want)
+				}
+				if got := r.Header.Get("Range"); got != optionalParityValue(fields[3]) {
+					t.Errorf("Range = %q, want %q", got, optionalParityValue(fields[3]))
+				}
+				if fields[4] != "@none" {
+					w.Header().Set("Content-Encoding", fields[4])
+				}
+				w.Header().Set("Content-Type", "text/plain")
+				if fields[6] == "length" {
+					w.Header().Set("Content-Length", strconv.Itoa(len(wireBody)))
+				}
+				w.WriteHeader(wantStatus)
+				if fields[1] == http.MethodHead {
+					return
+				}
+				if fields[6] == "chunked" {
+					w.(http.Flusher).Flush()
+				}
+				_, _ = w.Write(wireBody)
+			}))
+			defer server.Close()
+
+			request, err := http.NewRequest(fields[1], server.URL+"/gzip/"+fields[0], nil)
+			if err != nil {
+				t.Fatalf("create gzip request: %v", err)
+			}
+			switch fields[2] {
+			case "@none":
+			case "@empty":
+				request.Header["Accept-Encoding"] = []string{""}
+			case "@empty+br":
+				request.Header["Accept-Encoding"] = []string{"", "br"}
+			default:
+				request.Header.Set("Accept-Encoding", fields[2])
+			}
+			if fields[3] != "@none" {
+				request.Header.Set("Range", fields[3])
+			}
+			wantOriginalAcceptEncoding := []string(nil)
+			switch fields[2] {
+			case "@empty":
+				wantOriginalAcceptEncoding = []string{""}
+			case "@empty+br":
+				wantOriginalAcceptEncoding = []string{"", "br"}
+			case "@none":
+			default:
+				wantOriginalAcceptEncoding = []string{fields[2]}
+			}
+
+			response, err := server.Client().Do(request)
+			if err != nil {
+				t.Fatalf("send gzip request: %v", err)
+			}
+			body, readErr := io.ReadAll(response.Body)
+			_ = response.Body.Close()
+			wantDecode := fields[9] == "yes"
+			if fields[8] == "error" {
+				if readErr == nil {
+					t.Fatal("reading malformed gzip body succeeded")
+				}
+			} else {
+				if readErr != nil {
+					t.Fatalf("read response body: %v", readErr)
+				}
+				wantBody := decodedBody
+				if fields[8] == "compressed" {
+					wantBody = wireBody
+				}
+				if fields[8] == "empty" {
+					wantBody = nil
+				}
+				if !bytes.Equal(body, wantBody) {
+					t.Fatalf("response body = %x, want %x (%s)", body, wantBody, fields[8])
+				}
+			}
+			if response.StatusCode != wantStatus {
+				t.Errorf("status = %d, want %d", response.StatusCode, wantStatus)
+			}
+			if response.Uncompressed != wantDecode {
+				t.Errorf("Uncompressed = %t, want %t", response.Uncompressed, wantDecode)
+			}
+			wantContentEncoding := optionalParityValue(fields[4])
+			wantContentLength := ""
+			if fields[6] == "length" {
+				wantContentLength = strconv.Itoa(len(wireBody))
+			}
+			if wantDecode {
+				wantContentEncoding = ""
+				wantContentLength = ""
+				if response.ContentLength != -1 {
+					t.Errorf("decoded ContentLength = %d, want -1", response.ContentLength)
+				}
+			} else if fields[6] == "length" && response.ContentLength != int64(len(wireBody)) {
+				t.Errorf("ContentLength = %d, want %d", response.ContentLength, len(wireBody))
+			}
+			if got := response.Header.Get("Content-Encoding"); got != wantContentEncoding {
+				t.Errorf("Content-Encoding = %q, want %q", got, wantContentEncoding)
+			}
+			if got := response.Header.Get("Content-Length"); got != wantContentLength {
+				t.Errorf("Content-Length header = %q, want %q", got, wantContentLength)
+			}
+			if got := response.Header.Get("Content-Type"); got != "text/plain" {
+				t.Errorf("Content-Type = %q, want text/plain", got)
+			}
+			if got := request.Header.Values("Accept-Encoding"); !slices.Equal(got, wantOriginalAcceptEncoding) {
+				t.Errorf("request Accept-Encoding was mutated to %#v, want %#v", got, wantOriginalAcceptEncoding)
+			}
+		})
+	}
+
+	for _, framing := range []string{"length", "chunked"} {
+		t.Run("gzip-connection-reuse-"+framing, func(t *testing.T) {
+			wireBody, wantBody := netHTTPGzipParityBody(t, "gzip")
+			var remoteAddresses []string
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if got := r.Header.Get("Accept-Encoding"); got != "gzip" {
+					t.Errorf("Accept-Encoding = %q, want gzip", got)
+				}
+				remoteAddresses = append(remoteAddresses, r.RemoteAddr)
+				w.Header().Set("Content-Encoding", "gzip")
+				w.Header().Set("Content-Type", "text/plain")
+				if framing == "length" {
+					w.Header().Set("Content-Length", strconv.Itoa(len(wireBody)))
+				}
+				w.WriteHeader(http.StatusOK)
+				if framing == "chunked" {
+					w.(http.Flusher).Flush()
+				}
+				_, _ = w.Write(wireBody)
+			}))
+			defer server.Close()
+			transport := &http.Transport{}
+			defer transport.CloseIdleConnections()
+			client := &http.Client{Transport: transport}
+			for range 2 {
+				response, err := client.Get(server.URL)
+				if err != nil {
+					t.Fatalf("request %d: %v", len(remoteAddresses)+1, err)
+				}
+				body, readErr := io.ReadAll(response.Body)
+				_ = response.Body.Close()
+				if readErr != nil || !bytes.Equal(body, wantBody) || !response.Uncompressed {
+					t.Fatalf("response = %q, %v, Uncompressed=%t", body, readErr, response.Uncompressed)
+				}
+			}
+			if len(remoteAddresses) != 2 || remoteAddresses[0] != remoteAddresses[1] {
+				t.Errorf("gzip responses used connections %v, want one reused connection", remoteAddresses)
+			}
+		})
+	}
+}
+
+func netHTTPGzipParityBody(t *testing.T, kind string) ([]byte, []byte) {
+	t.Helper()
+	compress := func(input []byte) []byte {
+		t.Helper()
+		var output bytes.Buffer
+		writer := gzip.NewWriter(&output)
+		if _, err := writer.Write(input); err != nil {
+			t.Fatalf("write gzip fixture: %v", err)
+		}
+		if err := writer.Close(); err != nil {
+			t.Fatalf("finish gzip fixture: %v", err)
+		}
+		return output.Bytes()
+	}
+	plain := []byte("gzip parity payload 0123456789")
+	switch kind {
+	case "plain":
+		return plain, plain
+	case "gzip":
+		return compress(plain), plain
+	case "members":
+		first, second := []byte("first-member-"), []byte("second-member")
+		return append(compress(first), compress(second)...), append(first, second...)
+	case "nested":
+		inner := compress(plain)
+		return compress(inner), inner
+	case "short":
+		return []byte{0x1f, 0x8b}, nil
+	case "bad-crc":
+		bad := compress(plain)
+		bad[len(bad)-8] ^= 0xff
+		return bad, nil
+	default:
+		t.Fatalf("unknown gzip fixture payload kind %q", kind)
+		return nil, nil
+	}
+}
+
+func optionalParityValue(value string) string {
+	if value == "@none" {
+		return ""
+	}
+	return value
+}
+
+func gzipParityHeaderValues(value string) []string {
+	if value == "@none" {
+		return nil
+	}
+	values := strings.Split(value, ";")
+	for index, headerValue := range values {
+		if headerValue == "@empty" {
+			values[index] = ""
+		}
+	}
+	return values
 }
 
 func TestW2SharedNetHTTPClientTLSParity(t *testing.T) {

@@ -1,0 +1,17 @@
+# case|method|accept-encoding (@none/@empty/@empty+br supported)|range (@none means absent)|response encoding|wire body kind|framing|wire Accept-Encoding|body result|transparent decode
+auto-gzip-length|GET|@none|@none|gzip|gzip|length|gzip|plain|yes
+auto-gzip-chunked|GET|@none|@none|gzip|gzip|chunked|gzip|plain|yes
+explicit-gzip|GET|gzip|@none|gzip|gzip|length|gzip|compressed|no
+explicit-identity|GET|identity|@none|gzip|gzip|length|identity|compressed|no
+empty-header-autogzip|GET|@empty|@none|gzip|gzip|length|@empty;gzip|plain|yes
+empty-first-value-autogzip|GET|@empty+br|@none|gzip|gzip|length|@empty;br;gzip|plain|yes
+head-no-autogzip|HEAD|@none|@none|gzip|gzip|length|@none|empty|no
+range-no-autogzip|GET|@none|bytes=0-5|@none|plain|length|@none|plain|no
+case-insensitive-encoding|GET|@none|@none|GZIP|gzip|length|gzip|plain|yes
+compound-encoding-preserved|GET|@none|@none|gzip, br|gzip|length|gzip|compressed|no
+concatenated-members|GET|@none|@none|gzip|members|length|gzip|members|yes
+nested-gzip-once|GET|@none|@none|gzip|nested|length|gzip|nested|yes
+short-gzip-error|GET|@none|@none|gzip|short|length|gzip|error|yes
+bad-crc-error|GET|@none|@none|gzip|bad-crc|length|gzip|error|yes
+other-encoding-preserved|GET|@none|@none|br|plain|length|gzip|plain|no
+auto-no-encoding|GET|@none|@none|@none|plain|length|gzip|plain|no

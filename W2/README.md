@@ -497,9 +497,24 @@ replayed for 307/308; it cannot represent Go's non-replayable reader without
 `GetBody`. The caller owns the `Session`, including its per-connect/send/read
 wait limit; it is not equivalent to Go's end-to-end `Client.Timeout`, despite
 the shared timeout-phase checks. CookieJar storage/policy, request-context
-cancellation, proxy configuration, automatic gzip, body streaming/close
-behavior, transport retries and multi-connection pooling remain outside this
-client surface. `W2HttpClient::DoWithRedirectPolicy` adds a `CheckRedirect`-
+cancellation, proxy configuration, body streaming/close behavior, transport
+retries and multi-connection pooling remain outside this client surface.
+`W2HttpClient` automatically requests gzip when the caller has no nonempty
+`Accept-Encoding`, the method is not HEAD, and Range is absent. It transparently
+decodes only a gzip response it requested itself, then removes
+`Content-Encoding` and `Content-Length`, matching `net/http.Transport`. Explicit
+nonempty encoding preferences pass through without automatic decoding. An
+explicit empty value still triggers Go-compatible automatic negotiation and
+the caller's header slice is left unchanged. The Gotro-owned decoder uses the
+system zlib runtime when available and caps decoded output at the Goose
+session's response-body limit; if zlib is unavailable, W2 does not advertise
+gzip support. Because this API buffers the response, gzip read failures are
+returned from `Do` alongside the parsed status instead of later from
+`Response.Body.Read`. Shared Go/Goose fixtures cover fixed-length and chunked
+bodies, empty and explicit request values, HEAD, Range, case-insensitive and
+compound encodings, concatenated members, one-level decoding, and malformed
+streams.
+`W2HttpClient::DoWithRedirectPolicy` adds a `CheckRedirect`-
 style callback with current/next URL and method, response status, and redirect
 chain counts. It can follow, return the last response, or reject with an error;
 custom callbacks can allow more than Go's default ten-redirect limit. The

@@ -16,6 +16,7 @@ import X from "../X";
 import W2 from "../W2";
 import W2Http from "./http";
 import W2HttpClient from "./http/client";
+import W2HttpGzip from "./http/gzip";
 
 fn decode_w2_cookie_fixture_escapes(value: const u8[:]) -> u8[>..] {
     var decoded: u8[>..] = [];
