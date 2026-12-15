@@ -1,0 +1,2 @@
+# name|status|HTTP minor|keep alive|common headers or -|body|raw input with escaped CR/LF
+close-header-once|200|0|false|-|AAAA|HTTP/1.0 200 OK\r\n\r\nAAAA

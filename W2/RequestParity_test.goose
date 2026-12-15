@@ -383,6 +383,42 @@ fn main() {
     }
     assert(response_status_cases == 65);
 
+    let close_header_fixture = L::ReadFile("W2/testdata/net_http_response_close_header.tsv");
+    assert(close_header_fixture.len > 0);
+    let close_header_lines = S::Split(close_header_fixture, "\n");
+    var close_header_cases = 0;
+    for line_index in close_header_lines.len {
+        let line = close_header_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 7);
+        let status_code = S::AsI(fields[1]) as! i32;
+        let minor = S::AsI(fields[2]) as! i32;
+        let keep_alive = fields[3] == "true";
+        let common: u8[>..] = if fields[4] == "-" { [] } else { S::Replace(fields[4], "\\r\\n", "\r\n") };
+        let body:   u8[>..] = if fields[5] == "@empty" { [] } else { fields[5] };
+        var response = W2::ResponseCommon { StatusCode: status_code, .. };
+        var response_buf: u8[>..] = [];
+        var stream = http::Stream { .. };
+        var reply = http::Reply {
+            buf:        response_buf,
+            common:     common,
+            keep_alive: keep_alive,
+            minor:      minor,
+            head:       false,
+            stream:     stream,
+            ..
+        };
+        W2::BeginResponse(reply, response, W2::CookieConfig { Name: "sid", .. });
+        http::finish(reply, http::NO_TYPE, body);
+        let connection_close = "Connection: close\r\n";
+        let first_connection_close = find(response_buf, connection_close);
+        assert(first_connection_close >= 0);
+        assert(find(response_buf[first_connection_close + connection_close.len..], connection_close) < 0);
+        close_header_cases++;
+    }
+    assert(close_header_cases == 1);
+
     let head_fixture = L::ReadFile("W2/testdata/net_http_response_head_parity.tsv");
     assert(head_fixture.len > 0);
     let head_lines = S::Split(head_fixture, "\n");

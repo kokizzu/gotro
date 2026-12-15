@@ -1221,6 +1221,43 @@ func TestW2SharedResponseStatusLineParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedResponseCloseHeaderParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_response_close_header.tsv", 7, "|")
+	if len(rows) != 1 {
+		t.Fatalf("shared response close-header cases = %d, want 1", len(rows))
+	}
+	for _, fields := range rows {
+		t.Run(fields[0], func(t *testing.T) {
+			raw := strings.NewReplacer(`\r`, "\r", `\n`, "\n").Replace(fields[6])
+			response, err := http.ReadResponse(bufio.NewReader(strings.NewReader(raw)), nil)
+			if err != nil {
+				t.Fatalf("Go ReadResponse: %v", err)
+			}
+			var first bytes.Buffer
+			if err := response.Write(&first); err != nil {
+				t.Fatalf("first Go Response.Write: %v", err)
+			}
+			if response.Body != nil {
+				_ = response.Body.Close()
+			}
+			response, err = http.ReadResponse(bufio.NewReader(&first), nil)
+			if err != nil {
+				t.Fatalf("second Go ReadResponse: %v", err)
+			}
+			var second strings.Builder
+			if err := response.Write(&second); err != nil {
+				t.Fatalf("second Go Response.Write: %v", err)
+			}
+			if response.Body != nil {
+				_ = response.Body.Close()
+			}
+			if got := strings.Count(second.String(), "Connection: close\r\n"); got != 1 {
+				t.Fatalf("Go Response.Write emitted %d Connection: close headers; wire=%q", got, second.String())
+			}
+		})
+	}
+}
+
 func TestW2SharedNetHTTPRedirectParity(t *testing.T) {
 	for line, fields := range readDelimitedParityRows(t, "net_http_redirect_parity.txt", 9, "|") {
 		t.Run(strconv.Itoa(line+1), func(t *testing.T) {

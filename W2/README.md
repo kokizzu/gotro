@@ -344,7 +344,7 @@ cases, 50 `DetectContentType` cases, six `http.Error` cases, four
 `Response.Cookies` header collections, 33 response-read cases, 40
 response-read error cases, 12 `Response.Location` cases, 16 `ParseTime` cases,
 43 raw request-parser cases, and 10 multipart file cases
-(502 shared fixture rows total, plus 3000/3001-cookie limit boundary checks).
+(503 shared fixture rows total, plus 3000/3001-cookie limit boundary checks).
 The multipart fixtures compare Goose's
 `RequestMultipartFile` with Go's `Request.FormFile`, including repeated file
 fields, file order, empty and missing filenames, malformed multipart tails,
@@ -386,6 +386,9 @@ The response status-line fixture covers all 62 non-empty Go
 `net/http.StatusText` values, the unknown-code fallback for 306 and 599, and
 HTTP/1.0 versus HTTP/1.1 output. It verifies that 1xx, 204, and 304 responses
 retain bodyless framing.
+One additional shared case ports Go's `TestResponseWritesOnlySingleConnectionClose`
+through `W2::BeginResponse` and verifies that both Go and Goose emit exactly one
+`Connection: close` field for an HTTP/1.0 response.
 
 `RequestOutputFormat`, `RequestDebug`, `RequestRawBody`, `RequestHost`,
 `RequestURL`, `RequestIsAjax`, and `RequestFirstPath`. `RequestURL` keeps the
