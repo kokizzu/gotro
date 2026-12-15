@@ -2444,8 +2444,12 @@ func TestW2SharedNetHTTPClientResponseSequencesParity(t *testing.T) {
 			}
 			if wantStatus != http.StatusSwitchingProtocols {
 				body, readErr := io.ReadAll(response.Body)
-				if readErr != nil || string(body) != fields[7] {
-					t.Errorf("body = %q, %v; want %q", body, readErr, fields[7])
+				wantBody := fields[7]
+				if wantBody == "-" {
+					wantBody = ""
+				}
+				if readErr != nil || string(body) != wantBody {
+					t.Errorf("body = %q, %v; want %q", body, readErr, wantBody)
 				}
 			}
 		})

@@ -431,14 +431,15 @@ fn verify_response_sequences(port: i64) {
             let _, has_interim_header = http::header(response, "Foo");
             assert(!has_interim_header);
         }
-        if fields[0] != "terminal-101" && response.body != fields[7] {
-            print("response sequence ", fields[0], " body ", response.body, ", want ", fields[7]);
+        let want_body: const u8[:] = if fields[7] == "-" { "" } else { fields[7] };
+        if fields[0] != "terminal-101" && response.body != want_body {
+            print("response sequence ", fields[0], " body ", response.body, ", want ", want_body);
             assert(false);
         }
         http::free(session);
         cases++;
     }
-    assert(cases == 5);
+    assert(cases == 6);
 }
 
 fn main() {

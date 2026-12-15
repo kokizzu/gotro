@@ -432,15 +432,16 @@ missing and invalid Location values, and Go's ten-redirect limit including
 the retained last response. Nine shared `TestTransportRejectsInvalidHeaders`
 rows compare valid and invalid field names and values; Goose rejects invalid
 headers before opening a socket. One hundred empty-body responses also confirm
-that Go and Goose reuse their HTTP/1 connection. Three shared raw-response
+that Go and Goose reuse their HTTP/1 connection. Four shared response-sequence
 fixtures cover Go's `TestTransportReading100Continue`,
 `TestTransportIgnore1xxResponses`, and `TestTransportTreat101Terminal`: `100`
-and unknown `123` responses are skipped before the final response, while `101`
-is returned as terminal. Goose does not expose Go's `Got1xxResponse` trace
-callback or a duplex protocol-switch body, so the `101` session is closed after
-its status and headers are read. The `TestTransportEmptyMethod` case also
-confirms that an empty method is sent as `GET`; nonnumeric ports and a missing
-URL host are rejected before dialing. A fourth raw response sequence ports
+and unknown `123` responses are skipped before the final response, ten interim
+responses are skipped in one exchange, and `101` is returned as terminal.
+Goose does not expose Go's `Got1xxResponse` trace callback or a duplex
+protocol-switch body, so the `101` session is closed after its status and
+headers are read. The `TestTransportEmptyMethod` case also confirms that an
+empty method is sent as `GET`; nonnumeric ports and a missing URL host are
+rejected before dialing. A fifth response sequence ports
 `TestTransportIgnores408`: a stray `408` after a complete `200` response does
 not replace its status or body. `TestTransportRejectsSignInContentLength`
 confirms `Content-Length: +3` fails before returning a response. A policy check
