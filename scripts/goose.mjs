@@ -2777,6 +2777,7 @@ async function runW2HttpClientIntegration() {
   let closeRequestSocket = null;
   let closeResponseSocket = null;
   let closeIdleSocket = null;
+  let headChunkedSocket = null;
   let fixedReuseSocket = null;
   let chunkedReuseSocket = null;
   const server = httpServer.createServer((request, response) => {
@@ -3092,6 +3093,14 @@ async function runW2HttpClientIntegration() {
           }
           closeIdleSocket = request.socket;
           response.end('close-idle-ok');
+        } else if (parsed.pathname === '/head-chunked') {
+          if (request.method !== 'HEAD') throw new Error(`chunked HEAD route received ${request.method}`);
+          if (headChunkedSocket !== null && request.socket !== headChunkedSocket) {
+            throw new Error('chunked HEAD response did not reuse its keep-alive socket');
+          }
+          headChunkedSocket = request.socket;
+          response.writeHead(200, { 'Transfer-Encoding': 'chunked' });
+          response.end();
         } else if (parsed.pathname === '/no-location') {
           response.writeHead(302, { 'Content-Type': 'text/plain' });
           response.end('no-location');
@@ -3222,9 +3231,13 @@ async function runW2HttpClientIntegration() {
       const got = sequenceRequests.map((request) => `${request.method}:${request.body}:${request.headers['content-type'] ?? ''}`).join(';');
       if (got !== fields[4]) throw new Error(`redirect sequence ${fields[0]} trace = ${got}, want ${fields[4]}`);
     }
-    const headRows = requests.filter((request) => request.url.startsWith('/head'));
+    const headRows = requests.filter((request) => request.url === '/head' || request.url.startsWith('/head?'));
     if (headRows.length !== 3 || headRows.some((request) => request.method !== 'HEAD' || request.body !== '')) {
       throw new Error(`HEAD integration requests mismatch: ${JSON.stringify(headRows)}`);
+    }
+    const headChunkedRows = requests.filter((request) => request.url === '/head-chunked');
+    if (headChunkedRows.length !== 2 || headChunkedRows.some((request) => request.method !== 'HEAD' || request.body !== '')) {
+      throw new Error(`chunked HEAD integration requests mismatch: ${JSON.stringify(headChunkedRows)}`);
     }
     if (tlsRows.length !== 4 || tlsRequests.length !== 1 || tlsRequests[0].method !== 'GET' ||
         tlsRequests[0].pathname !== '/tls' || tlsRequests[0].body !== '') {

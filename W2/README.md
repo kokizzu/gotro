@@ -426,8 +426,8 @@ nil values, request/response `Connection: close`, fixed/chunked
 `TestTransportReadToEndReusesConn` socket reuse, and `CloseIdleConnections`
 forcing the next Goose request onto a fresh socket, explicit
 Referer, HEAD body
-suppression, same-domain credential forwarding, sticky stripping after a
-cross-domain hop,
+suppression, chunked-framed HEAD responses with same-socket reuse, same-domain
+credential forwarding, sticky stripping after a cross-domain hop,
 missing and invalid Location values, and Go's ten-redirect limit including
 the retained last response. A policy check covers Referer behavior across an
 HTTPS-to-HTTP-to-HTTPS chain.

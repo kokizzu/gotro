@@ -2154,6 +2154,41 @@ func TestW2SharedNetHTTPClientCloseIdleConnectionsParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPClientHeadChunkedResponseParity(t *testing.T) {
+	var remotePorts []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodHead {
+			http.Error(w, "expected HEAD", http.StatusMethodNotAllowed)
+			return
+		}
+		_, port, err := net.SplitHostPort(r.RemoteAddr)
+		if err != nil {
+			http.Error(w, "invalid remote address", http.StatusInternalServerError)
+			return
+		}
+		remotePorts = append(remotePorts, port)
+		w.Header().Set("Transfer-Encoding", "chunked")
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+
+	client := &http.Client{}
+	for i := 0; i < 2; i++ {
+		response, err := client.Head(server.URL)
+		if err != nil {
+			t.Fatalf("HEAD request %d: %v", i+1, err)
+		}
+		body, readErr := io.ReadAll(response.Body)
+		_ = response.Body.Close()
+		if readErr != nil || response.StatusCode != http.StatusOK || len(body) != 0 {
+			t.Fatalf("HEAD response %d = %d %q, %v", i+1, response.StatusCode, body, readErr)
+		}
+	}
+	if len(remotePorts) != 2 || remotePorts[0] != remotePorts[1] {
+		t.Fatalf("server remote ports = %v, want chunked HEAD responses to leave the connection reusable", remotePorts)
+	}
+}
+
 func TestW2SharedNetHTTPClientTLSParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_client_tls.tsv", 4, "|")
 	if len(rows) != 4 {

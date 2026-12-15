@@ -302,6 +302,13 @@ fn verify_close_idle_connections(session: http::Session&, base_url: const u8[:])
     assert(second_error.code == 0 && second.status == 200 && second.body == "close-idle-ok");
 }
 
+fn verify_head_chunked_response(session: http::Session&, base_url: const u8[:]) {
+    for _ in 2 {
+        let response, error = W2HttpClient::Do(session, "HEAD", str(base_url, "/head-chunked"), [], "", "");
+        assert(error.code == 0 && response.status == 200 && response.body.len == 0);
+    }
+}
+
 fn main() {
     var port_text: u8[>..] = [];
     assert(env("GOTRO_W2_HTTP_CLIENT_PORT", port_text));
@@ -427,6 +434,7 @@ fn main() {
     verify_connection_close(session, base_url);
     verify_connection_reuse(session, base_url);
     verify_close_idle_connections(session, base_url);
+    verify_head_chunked_response(session, base_url);
 
     var tls_port_text: u8[>..] = [];
     assert(env("GOTRO_W2_HTTP_CLIENT_TLS_PORT", tls_port_text));
