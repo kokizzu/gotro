@@ -2636,6 +2636,43 @@ func TestW2SharedNetHTTPClientTimeoutParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPClientTLSHandshakeTimeoutParity(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen for stalled TLS peer: %v", err)
+	}
+	defer listener.Close()
+	accepted := make(chan struct{}, 1)
+	stopPeer := make(chan struct{})
+	go func() {
+		conn, acceptErr := listener.Accept()
+		if acceptErr == nil {
+			defer conn.Close()
+			accepted <- struct{}{}
+			<-stopPeer
+		}
+	}()
+	defer close(stopPeer)
+
+	transport := &http.Transport{Proxy: nil, TLSHandshakeTimeout: 250 * time.Millisecond}
+	defer transport.CloseIdleConnections()
+	client := &http.Client{Transport: transport}
+	response, requestErr := client.Get("https://" + listener.Addr().String() + "/handshake-timeout")
+	if response != nil {
+		_ = response.Body.Close()
+		t.Fatal("TLS handshake timeout returned a response")
+	}
+	requireNetHTTPTimeout(t, requestErr)
+	if !strings.Contains(requestErr.Error(), "TLS handshake timeout") {
+		t.Fatalf("TLS handshake error = %v, want timeout", requestErr)
+	}
+	select {
+	case <-accepted:
+	case <-time.After(time.Second):
+		t.Fatal("TLS client never reached the stalled peer")
+	}
+}
+
 func requireNetHTTPTimeout(t *testing.T, err error) {
 	t.Helper()
 	if err == nil {

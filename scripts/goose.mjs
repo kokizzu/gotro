@@ -2781,6 +2781,7 @@ async function runW2HttpClientIntegration() {
   const hasAnySensitiveHeader = (headers) => Object.keys(sensitiveHeaderValues).some((name) => headers[name] !== undefined);
   let port = 0;
   let tlsPort = 0;
+  let tlsHandshakePort = 0;
   let responseSequencePort = 0;
   let redirectBodyRemotePort = null;
   let closeRequestSocket = null;
@@ -3169,6 +3170,14 @@ async function runW2HttpClientIntegration() {
       response.end('tls-ok');
     });
   });
+  let tlsHandshakeConnections = 0;
+  const tlsHandshakeSockets = new Set();
+  const tlsHandshakeServer = net.createServer((socket) => {
+    tlsHandshakeConnections++;
+    tlsHandshakeSockets.add(socket);
+    socket.once('close', () => tlsHandshakeSockets.delete(socket));
+    socket.on('error', () => {});
+  });
   const responseSequenceServer = net.createServer((socket) => {
     responseSequenceSockets.add(socket);
     socket.once('close', () => responseSequenceSockets.delete(socket));
@@ -3228,6 +3237,11 @@ async function runW2HttpClientIntegration() {
     });
     responseSequencePort = responseSequenceServer.address().port;
     await new Promise((resolve, reject) => {
+      tlsHandshakeServer.once('error', reject);
+      tlsHandshakeServer.listen(0, '127.0.0.1', resolve);
+    });
+    tlsHandshakePort = tlsHandshakeServer.address().port;
+    await new Promise((resolve, reject) => {
       tlsServer.once('error', reject);
       tlsServer.listen(0, '127.0.0.1', resolve);
     });
@@ -3240,6 +3254,7 @@ async function runW2HttpClientIntegration() {
       env: {
         ...process.env,
         GOTRO_W2_HTTP_CLIENT_PORT: String(port),
+        GOTRO_W2_HTTP_CLIENT_TLS_HANDSHAKE_PORT: String(tlsHandshakePort),
         GOTRO_W2_HTTP_CLIENT_RESPONSE_SEQUENCE_PORT: String(responseSequencePort),
         GOTRO_W2_HTTP_CLIENT_TLS_PORT: String(tlsPort),
         GOTRO_W2_HTTP_CLIENT_CA_PATH: tlsCertificate.certificatePath,
@@ -3260,6 +3275,7 @@ async function runW2HttpClientIntegration() {
     if (result.code !== 0) throw new Error(`Goose HTTP client integration failed (${result.code}, ${result.signal}): ${childOutput}`);
 
     if (serverErrors.length > 0) throw new Error(`Goose HTTP client peer assertion failed: ${serverErrors.join('; ')}`);
+    if (tlsHandshakeConnections !== 1) throw new Error(`Goose TLS handshake attempts = ${tlsHandshakeConnections}, want 1`);
     if (responseSequenceErrors.length > 0) throw new Error(`response sequence request mismatch: ${responseSequenceErrors.join('; ')}`);
     if (responseSequenceRequests.length !== responseSequenceRows.length ||
         responseSequenceRows.some((fields) => responseSequenceRequests.filter((name) => name === fields[0]).length !== 1)) {
@@ -3347,11 +3363,13 @@ async function runW2HttpClientIntegration() {
     }
     if (server.closeAllConnections) server.closeAllConnections();
     if (tlsServer.closeAllConnections) tlsServer.closeAllConnections();
+    for (const socket of tlsHandshakeSockets) socket.destroy();
     for (const socket of responseSequenceSockets) socket.destroy();
     for (const timer of pendingResponseTimers) clearTimeout(timer);
     pendingResponseTimers.clear();
     if (httpListening) await new Promise((resolve) => server.close(resolve));
     if (tlsListening) await new Promise((resolve) => tlsServer.close(resolve));
+    if (tlsHandshakeServer.listening) await new Promise((resolve) => tlsHandshakeServer.close(resolve));
     if (responseSequenceServer.listening) await new Promise((resolve) => responseSequenceServer.close(resolve));
     rmSync(tlsCertificate.directory, { recursive: true, force: true });
   }

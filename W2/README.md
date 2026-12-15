@@ -456,6 +456,9 @@ headers and while reading a partial body with Goose's session wait limit in
 those phases. Goose detects
 both timeouts, but its buffered `Do` returns an error with status zero; Go
 returns the body-phase response headers and the bytes read before the timeout.
+A stalled local TLS peer also ports `TestTransportTLSHandshakeTimeout`; the Go
+transport's handshake timer and Goose's session wait limit both fail before
+the peer can send an HTTP response.
 
 `W2HttpClient::DoWithCookieJar` exposes Go `Client.Jar`-style callbacks before
 each request and after responses with valid `Set-Cookie` fields. On request

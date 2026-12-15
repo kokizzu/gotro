@@ -386,6 +386,18 @@ fn verify_missing_host(session: http::Session&) {
     assert(error.code != 0 && error.call == "url" && response.status == 0);
 }
 
+fn verify_tls_handshake_timeout(port: i64) {
+    var session = http::session(500);
+    session.via = "127.0.0.1";
+    let url = str("https://127.0.0.1:", port, "/handshake-timeout");
+    let response, error = W2HttpClient::Do(session, "GET", url, [], "", "");
+    if error.code == 0 || response.status != 0 {
+        print("TLS handshake timeout returned status ", response.status, ", error ", error.code);
+        assert(false);
+    }
+    http::free(session);
+}
+
 fn verify_response_sequences(port: i64) {
     let fixture = L::ReadFile("W2/testdata/net_http_client_response_sequences.tsv");
     assert(fixture.len > 0);
@@ -573,6 +585,16 @@ fn main() {
     verify_empty_method(session, base_url);
     verify_alpha_port(session, base_url);
     verify_missing_host(session);
+
+    var tls_handshake_port_text: u8[>..] = [];
+    assert(env("GOTRO_W2_HTTP_CLIENT_TLS_HANDSHAKE_PORT", tls_handshake_port_text));
+    var tls_handshake_port: i64 = 0;
+    for byte in tls_handshake_port_text {
+        assert(byte >= '0' && byte <= '9');
+        tls_handshake_port = tls_handshake_port * 10 + byte - '0';
+    }
+    assert(tls_handshake_port > 0 && tls_handshake_port < 65536);
+    verify_tls_handshake_timeout(tls_handshake_port);
 
     var response_sequence_port_text: u8[>..] = [];
     assert(env("GOTRO_W2_HTTP_CLIENT_RESPONSE_SEQUENCE_PORT", response_sequence_port_text));
