@@ -1,0 +1,7 @@
+#case|body|trailer fields (semicolon-separated name=value; @none means declared with no value; \r/\n are escapes)|error substring (- means accepted)|expected body|expected declared names|expected trailer values
+valid-multiple|payload|X-Client-B=valueb;X-Repeat=one;X-Client-A=valuea;X-Repeat=two;X-Empty=@none;X-Zero=|-|payload|X-Client-A,X-Client-B,X-Empty,X-Repeat,X-Zero|X-Client-A#1=valuea;X-Client-B#1=valueb;X-Empty#0=;X-Repeat#2=one,two;X-Zero#1=
+invalid-name|payload|\r\nTrx=value|invalid trailer field name|-|-|-
+invalid-value|payload|Trx=x\r\nX-Another-One|invalid trailer field value|-|-|-
+forbidden-content-length|payload|Content-Length=value|invalid Trailer key|-|-|-
+forbidden-transfer-encoding|payload|Transfer-Encoding=value|invalid Trailer key|-|-|-
+forbidden-trailer|payload|Trailer=value|invalid Trailer key|-|-|-

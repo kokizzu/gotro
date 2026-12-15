@@ -153,6 +153,55 @@ fn verify_response_trailers(session: http::Session&, base_url: const u8[:]) {
     assert(W2HttpClient::TrailerCount(trailers) == 0);
 }
 
+fn verify_request_trailers(session: http::Session&, base_url: const u8[:]) {
+    let fixture = L::ReadFile("W2/testdata/net_http_client_request_trailers.tsv");
+    assert(fixture.len > 0);
+    let lines = S::Split(fixture, "\n");
+    var cases = 0;
+    for line_index in lines.len {
+        let line = lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 7);
+        var trailers: W2Http::HeaderField[>..] = [];
+        if fields[0] == "invalid-name" {
+            trailers.push(W2Http::HeaderField { Name: "\r\nTrx", Value: "value", HasValue: true });
+        } else if fields[0] == "invalid-value" {
+            trailers.push(W2Http::HeaderField { Name: "Trx", Value: "x\r\nX-Another-One", HasValue: true });
+        } else {
+            for pair in S::Split(fields[2], ";") {
+                let equals = find(pair, "=");
+                assert(equals >= 0);
+                let name = pair[..equals];
+                let value = pair[equals + 1..];
+                if value == "@none" {
+                    trailers.push(W2Http::HeaderField { Name: name, Value: "", HasValue: false });
+                } else {
+                    trailers.push(W2Http::HeaderField { Name: name, Value: value, HasValue: true });
+                }
+            }
+        }
+
+        var headers: W2Http::HeaderField[>..] = [];
+        let response, error = W2HttpClient::DoWithRequestTrailers(
+            session, "POST", str(base_url, "/request-trailers/", fields[0]), headers,
+            "text/plain", fields[1], trailers,
+        );
+        if fields[3] != "-" {
+            assert(error.code != 0 && error.call == "request trailers" && response.status == 0);
+        } else {
+            assert(error.code == 0 && response.status == 200);
+            let want = str(fields[1], "|", fields[5], "|", fields[6]);
+            if response.body != want {
+                print("request trailer response = ", response.body, ", want ", want);
+                assert(false);
+            }
+        }
+        cases++;
+    }
+    assert(cases == 6);
+}
+
 fn verify_cookie_jar(session: http::Session&, base_url: const u8[:]) {
     var headers: W2Http::HeaderField[>..] = [];
     headers.push(W2Http::HeaderField { Name: "Cookie", Value: "explicit=one", HasValue: true });
@@ -851,6 +900,7 @@ fn main() {
     verify_gzip_cases(session, base_url);
     verify_gzip_output_limit(base_url);
     verify_response_trailers(session, base_url);
+    verify_request_trailers(session, base_url);
 
     let policy_fixture = L::ReadFile("W2/testdata/net_http_client_redirect_policy.tsv");
     assert(policy_fixture.len > 0);

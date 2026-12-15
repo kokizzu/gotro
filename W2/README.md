@@ -407,7 +407,11 @@ follows Go's default redirect policy; it defaults an empty method to GET and
 rejects invalid HTTP method tokens before dialing. `DoWithCookieJar` adds
 caller-supplied cookie-jar callbacks. `DoWithTrailers` returns an owned,
 grouped trailer list for the final response, including declared fields without
-values. Six shared cases adapt Go's
+values. `DoWithRequestTrailers` sends a buffered request body with chunked
+framing and sorted trailer declarations; repeated values and declared keys
+without values are supported. It rejects invalid trailer names and control
+bytes before opening a connection. Six shared Go/Goose cases cover those
+behaviors through a local HTTP peer. Six shared cases adapt Go's
 `TestRequestInvalidMethod`: GET and M-SEARCH are sent, while methods with
 spaces, slash, CRLF injection, or non-ASCII bytes are rejected before the peer
 receives a request. A shared 45-row fixture compares redirect
@@ -535,7 +539,8 @@ for an early close response, and send after the configured wait expires.
 `DoWithExpectContinueTimeout` configures that wait in milliseconds; the other
 client entry points use a one-second default. The body is buffered by the
 caller, so streaming request readers and `GetBody` semantics remain outside
-this adapter. `W2HttpClient::DoWithMaxResponseHeaderBytes`
+this adapter; request trailer values are final when this API is called rather
+than being mutated while a reader streams. `W2HttpClient::DoWithMaxResponseHeaderBytes`
 provides the Go transport's aggregate response-header cap, counting interim
 1xx blocks; a nonpositive value uses Go's 10 MiB default.
 `TestTransportDoesNotLimitDelivered1xxResponses` is covered through

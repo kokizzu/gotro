@@ -2460,6 +2460,88 @@ func TestW2SharedNetHTTPClientCloseIdleConnectionsParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPClientRequestTrailersParity(t *testing.T) {
+	cases := readDelimitedParityRows(t, "net_http_client_request_trailers.tsv", 7, "|")
+	if len(cases) != 6 {
+		t.Fatalf("shared client request trailer cases = %d, want 6", len(cases))
+	}
+	var received atomic.Int64
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		received.Add(1)
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			http.Error(w, "failed to read body", http.StatusBadRequest)
+			return
+		}
+		keys := make([]string, 0, len(r.Trailer))
+		for name := range r.Trailer {
+			keys = append(keys, name)
+		}
+		sort.Strings(keys)
+		values := make([]string, 0, len(keys))
+		for _, name := range keys {
+			values = append(values, fmt.Sprintf("%s#%d=%s", name, len(r.Trailer[name]), strings.Join(r.Trailer[name], ",")))
+		}
+		_, _ = fmt.Fprintf(w, "%s|%s|%s", body, strings.Join(keys, ","), strings.Join(values, ";"))
+	}))
+	defer server.Close()
+
+	for _, fields := range cases {
+		t.Run(fields[0], func(t *testing.T) {
+			request, err := http.NewRequest(http.MethodPost, server.URL+"/"+fields[0], strings.NewReader(fields[1]))
+			if err != nil {
+				t.Fatalf("NewRequest: %v", err)
+			}
+			request.ContentLength = -1
+			request.Trailer = make(http.Header)
+			for _, pair := range strings.Split(fields[2], ";") {
+				name, value, ok := strings.Cut(pair, "=")
+				if !ok {
+					t.Fatalf("invalid trailer fixture pair %q", pair)
+				}
+				decode := func(value string) string {
+					return strings.NewReplacer("\\r", "\r", "\\n", "\n").Replace(value)
+				}
+				name = decode(name)
+				if value == "@none" {
+					request.Trailer[name] = nil
+				} else {
+					request.Trailer.Add(name, decode(value))
+				}
+			}
+
+			response, err := http.DefaultClient.Do(request)
+			if fields[3] != "-" {
+				if err == nil {
+					t.Fatalf("Client.Do accepted invalid request trailer; response = %#v", response)
+				}
+				if !strings.Contains(err.Error(), fields[3]) {
+					t.Fatalf("Client.Do error = %q, want substring %q", err, fields[3])
+				}
+				if response != nil {
+					t.Fatalf("Client.Do returned response for invalid trailer: %#v", response)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Client.Do: %v", err)
+			}
+			body, readErr := io.ReadAll(response.Body)
+			_ = response.Body.Close()
+			if readErr != nil || response.StatusCode != http.StatusOK {
+				t.Fatalf("response = %d %q, read error %v", response.StatusCode, body, readErr)
+			}
+			want := strings.Join([]string{fields[4], fields[5], fields[6]}, "|")
+			if string(body) != want {
+				t.Fatalf("request trailer result = %q, want %q", body, want)
+			}
+		})
+	}
+	if got := received.Load(); got != 1 {
+		t.Fatalf("server received %d requests, want only the valid trailer request", got)
+	}
+}
+
 func TestW2SharedNetHTTPClientHeadChunkedResponseParity(t *testing.T) {
 	var remotePorts []string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

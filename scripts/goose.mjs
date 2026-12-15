@@ -2887,6 +2887,25 @@ async function runW2HttpClientIntegration() {
           response.end('body');
           return;
         }
+        if (parsed.pathname === '/request-trailers/valid-multiple') {
+          if (request.method !== 'POST' || body !== 'payload') {
+            throw new Error(`request trailer body = ${request.method} ${JSON.stringify(body)}, want POST payload`);
+          }
+          const declaration = request.headers.trailer ?? '';
+          const declaredNames = declaration.split(',').map((name) => name.trim()).filter(Boolean);
+          const values = new Map(declaredNames.map((name) => [name, []]));
+          for (let index = 0; index + 1 < request.rawTrailers.length; index += 2) {
+            const name = request.rawTrailers[index];
+            if (!values.has(name)) throw new Error(`request sent undeclared trailer ${name}`);
+            values.get(name).push(request.rawTrailers[index + 1]);
+          }
+          const actual = [...values.entries()]
+            .sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0)
+            .map(([name, fieldValues]) => `${name}#${fieldValues.length}=${fieldValues.join(',')}`)
+            .join(';');
+          response.end(`${body}|${declaredNames.join(',')}|${actual}`);
+          return;
+        }
         if (parsed.pathname === '/trailers-redirect') {
           if (request.method !== 'GET' || body !== '') throw new Error(`trailer redirect request = ${request.method} ${JSON.stringify(body)}, want GET with empty body`);
           response.writeHead(302, { Location: '/trailers', Trailer: 'X-Redirect' });
@@ -3601,6 +3620,14 @@ async function runW2HttpClientIntegration() {
         requests.filter((request) => request.url === '/trailers-redirect').length !== 1 ||
         requests.filter((request) => request.url === '/no-trailers').length !== 1) {
       throw new Error(`response trailer integration requests = ${JSON.stringify(requests.filter((request) => request.url === '/trailers' || request.url === '/trailers-redirect' || request.url === '/no-trailers'))}, want two final trailer responses and one redirect/no-trailer request`);
+    }
+    const requestTrailerRows = requests.filter((request) => request.url.startsWith('/request-trailers/'));
+    if (requestTrailerRows.length !== 1 || requestTrailerRows[0].url !== '/request-trailers/valid-multiple' ||
+        requestTrailerRows[0].method !== 'POST' || requestTrailerRows[0].body !== 'payload' ||
+        requestTrailerRows[0].headers['transfer-encoding'] !== 'chunked' ||
+        requestTrailerRows[0].headers['content-length'] !== undefined ||
+        requestTrailerRows[0].headers.trailer !== 'X-Client-A,X-Client-B,X-Empty,X-Repeat,X-Zero') {
+      throw new Error(`request trailer integration requests = ${JSON.stringify(requestTrailerRows)}, want one chunked request with sorted declarations and no Content-Length`);
     }
     const gzipReuse = ['auto-gzip-length', 'auto-gzip-chunked'].map((name) => gzipRequests.find((request) => request.url === `/gzip/${name}`));
     if (gzipReuse.some((request) => !request) || gzipReuse[0].remotePort !== gzipReuse[1].remotePort) {
