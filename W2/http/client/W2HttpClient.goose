@@ -2083,6 +2083,7 @@ fn w2_http_client_exchange_with_host_ascii<InfoCallback: fn(ClientCallbackEvent,
         }
         if count > 0 { raw.append(buffer[..count]); }
         var response_raw: const u8[:] = raw;
+        var response_headers_ready = false;
         if deliver_1xx {
             let next_scan, final_status, _, informational_error = w2_http_client_scan_informational(
                 raw, informational_scan, response_header_limit,
@@ -2093,15 +2094,18 @@ fn w2_http_client_exchange_with_host_ascii<InfoCallback: fn(ClientCallbackEvent,
                 response.status = 0;
                 return response, informational_error;
             }
-            if final_status >= 200 || final_status == 101 { response_header_timeout_active = false; }
+            response_headers_ready = final_status >= 200 || final_status == 101;
             response_raw = raw[informational_scan..];
         } else if w2_http_client_response_header_limit_exceeded(
             raw, response_header_limit, response_header_limit_state,
         ) {
             http::hangup(session);
             return response, w2_http_client_policy_error("response headers exceeded");
+        } else {
+            response_headers_ready = response_header_limit_state.Complete;
         }
-        if response_header_limit_state.Complete { response_header_timeout_active = false; }
+        if response_headers_ready { response_header_timeout_active = false; }
+        if !response_headers_ready && count > 0 { continue; }
         let read = ReadResponse(response_raw, count == 0, method == "HEAD", session.max_body, response);
         if read == http::READ_COMPLETE || read == http::READ_AT_CLOSE {
             if !w2_http_client_copy_response_trailers(raw, method == "HEAD", response.status, trailers) {

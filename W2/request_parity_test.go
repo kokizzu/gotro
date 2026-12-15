@@ -2924,6 +2924,10 @@ func TestW2SharedNetHTTPClientResponseSequencesParity(t *testing.T) {
 				if err == nil || response != nil {
 					t.Fatalf("Do = response %v, error %v; want no response and an error", response, err)
 				}
+				if fields[0] == "large-over-header-limit" &&
+					!strings.Contains(err.Error(), "server response headers exceeded 524288 bytes") {
+					t.Fatalf("large response-header error = %v; want configured 512 KiB limit", err)
+				}
 				return
 			}
 			if err != nil {
@@ -2966,6 +2970,8 @@ func expandW2HTTPResponseSequence(raw string) string {
 		return "HTTP/1.1 204 No Content\r\nX-Pad: " + strings.Repeat("a", 476) + "\r\n\r\n"
 	case "@header-477":
 		return "HTTP/1.1 204 No Content\r\nX-Pad: " + strings.Repeat("a", 477) + "\r\n\r\n"
+	case "@header-1048576":
+		return "HTTP/1.1 204 No Content\r\nX-Pad: " + strings.Repeat("a", 1<<20) + "\r\n\r\n"
 	case "@six-1xx":
 		var response strings.Builder
 		for range 6 {

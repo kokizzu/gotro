@@ -1040,8 +1040,12 @@ fn verify_response_sequences(port: i64) {
                 print("response sequence ", fields[0], " returned status ", response.status, ", error ", error.code, "; want error without a response");
                 assert(false);
             }
-            if fields[0] == "over-header-limit" || fields[0] == "over-interim-header-limit" {
-                assert(error.call == "response headers exceeded");
+            if fields[0] == "over-header-limit" || fields[0] == "large-over-header-limit" ||
+                fields[0] == "over-interim-header-limit" {
+                if error.call != "response headers exceeded" {
+                    print("response sequence ", fields[0], " error call ", error.call, ":", error.code);
+                    assert(false);
+                }
             }
             http::free(session);
             cases++;
@@ -1075,7 +1079,7 @@ fn verify_response_sequences(port: i64) {
         http::free(session);
         cases++;
     }
-    assert(cases == 11);
+    assert(cases == 12);
 }
 
 fn verify_redirect_policy_callbacks(session: http::Session&, base_url: const u8[:]) {

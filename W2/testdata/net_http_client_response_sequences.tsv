@@ -9,4 +9,5 @@ deliver-ten-1xx|GET|-|@ten-1xx-large|204|-|-|-|1000
 reject-first-1xx|GET|-|@ten-1xx-large|error|-|-|-|1000
 exact-header-limit|GET|-|@header-476|204|-|-|-|512
 over-header-limit|GET|-|@header-477|error|-|-|-|512
+large-over-header-limit|GET|-|@header-1048576|error|-|-|-|524288
 over-interim-header-limit|GET|-|@six-1xx|error|-|-|-|512

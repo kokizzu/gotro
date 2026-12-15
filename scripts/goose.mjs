@@ -2843,6 +2843,9 @@ async function runW2HttpClientIntegration() {
     if (raw === '@header-477') {
       return `HTTP/1.1 204 No Content\r\nX-Pad: ${'a'.repeat(477)}\r\n\r\n`;
     }
+    if (raw === '@header-1048576') {
+      return `HTTP/1.1 204 No Content\r\nX-Pad: ${'a'.repeat(1 << 20)}\r\n\r\n`;
+    }
     if (raw === '@six-1xx') {
       const interim = Array.from({ length: 6 }, () =>
         `HTTP/1.1 123 Interim\r\nX-Pad: ${'a'.repeat(80)}\r\n\r\n`).join('');

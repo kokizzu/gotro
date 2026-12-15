@@ -502,7 +502,8 @@ responses are skipped in one exchange, and `101` is returned as terminal. The
 same fixture ports `TestTransportResponseHeaderLength` and
 `TestTransportLimits1xxResponses`: a response header under a configured cap is
 accepted, while an oversized final header and cumulative oversized interim
-headers fail before a response is returned. `DoWithGot1xxResponse` delivers
+headers fail before a response is returned, including Go's 1 MiB header with
+a 512 KiB cap case. `DoWithGot1xxResponse` delivers
 each nonterminal 1xx status and its raw CRLF-separated header lines; the shared
 ten-response case verifies callback delivery resets Go's per-response header
 limit, and a callback error aborts after its first 1xx.
