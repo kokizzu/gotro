@@ -145,7 +145,7 @@ fn Do(
     media:   const u8[:],
     body:    const u8[:],
 ) -> http::ClientResponse, http::Error {
-    return DoWithCookieJar(session, method, url, headers, media, body) { event, cookies => {} };
+    return w2_http_client_do(session, method, url, headers, media, body, false) { event, cookies => {} };
 }
 
 // DoWithCookieJar adds Go net/http Client.Jar callback points to Do's buffered
@@ -160,6 +160,18 @@ fn DoWithCookieJar<Jar: fn(CookieJarEvent, const u8[:][>..]&)>(
     media:   const u8[:],
     body:    const u8[:],
 ) -> http::ClientResponse, http::Error {
+    return w2_http_client_do(session, method, url, headers, media, body, true) { event, cookies => Jar(event, cookies); };
+}
+
+fn w2_http_client_do<Jar: fn(CookieJarEvent, const u8[:][>..]&)>(
+    session:            http::Session&,
+    method:             const u8[:],
+    url:                const u8[:],
+    headers:            const W2Http::HeaderField[:],
+    media:              const u8[:],
+    body:               const u8[:],
+    cookie_jar_enabled: bool,
+) -> http::ClientResponse, http::Error {
     var current_url:    u8[>..]     = str(url);
     var current_method: const u8[:] = if method.len == 0 { "GET" } else { method };
     var include_body = true;
@@ -168,13 +180,21 @@ fn DoWithCookieJar<Jar: fn(CookieJarEvent, const u8[:][>..]&)>(
     var first_request = true;
     var referer: u8[>..] = [];
     var has_referer = false;
+    var explicit_cookie_pairs: const u8[:][>..] = [];
+    if cookie_jar_enabled { explicit_cookie_pairs = w2_http_client_explicit_cookie_pairs(headers); }
+    var removed_explicit_cookie_flags: bool[>..] = [];
+    for _ in explicit_cookie_pairs.len { removed_explicit_cookie_flags.push(false); }
+    var explicit_cookie_override: u8[>..] = [];
+    var has_explicit_cookie_override = false;
 
     loop {
-        let jar_request = CookieJarEvent {
-            URL: current_url, IsResponse: false, SetCookieLines: w2_http_client_empty_cookies(),
-        };
         var jar_cookies: const u8[:][>..] = [];
-        Jar(jar_request, jar_cookies);
+        if cookie_jar_enabled {
+            let jar_request = CookieJarEvent {
+                URL: current_url, IsResponse: false, SetCookieLines: w2_http_client_empty_cookies(),
+            };
+            Jar(jar_request, jar_cookies);
+        }
         let response, request_error = w2_http_client_send(
             session,
             current_method,
@@ -185,19 +205,33 @@ fn DoWithCookieJar<Jar: fn(CookieJarEvent, const u8[:][>..]&)>(
             include_body,
             strip_sensitive_headers,
             jar_cookies,
+            explicit_cookie_override,
+            has_explicit_cookie_override,
             !first_request,
             referer,
             has_referer,
         );
         if request_error.code != 0 { return response, request_error; }
 
-        let response_cookie_lines = ResponseCookieLines(response);
-        if response_cookie_lines.len > 0 {
-            let jar_response = CookieJarEvent {
-                URL: current_url, IsResponse: true, SetCookieLines: copy(response_cookie_lines),
-            };
-            var ignored_cookies: const u8[:][>..] = [];
-            Jar(jar_response, ignored_cookies);
+        if cookie_jar_enabled {
+            let response_cookie_lines = ResponseCookieLines(response);
+            if response_cookie_lines.len > 0 {
+                let jar_response = CookieJarEvent {
+                    URL: current_url, IsResponse: true, SetCookieLines: copy(response_cookie_lines),
+                };
+                var ignored_cookies: const u8[:][>..] = [];
+                Jar(jar_response, ignored_cookies);
+
+                let changed = w2_http_client_remove_explicit_cookie_pairs(
+                    explicit_cookie_pairs, removed_explicit_cookie_flags, response_cookie_lines,
+                );
+                if changed {
+                    explicit_cookie_override = w2_http_client_join_explicit_cookie_pairs(
+                        explicit_cookie_pairs, removed_explicit_cookie_flags,
+                    );
+                    has_explicit_cookie_override = true;
+                }
+            }
         }
 
         let next_method, follow, replay_body = RedirectBehavior(current_method, response.status, include_body && body.len > 0);
@@ -234,33 +268,37 @@ fn DoWithCookieJar<Jar: fn(CookieJarEvent, const u8[:][>..]&)>(
 }
 
 fn w2_http_client_send(
-    session:                 http::Session&,
-    method:                  const u8[:],
-    url:                     const u8[:],
-    headers:                 const W2Http::HeaderField[:],
-    media:                   const u8[:],
-    body:                    const u8[:],
-    include_body:            bool,
-    strip_sensitive_headers: bool,
-    jar_cookies:             const u8[:][>..]&,
-    replace_referer:         bool,
-    referer:                 const u8[:],
-    has_referer:             bool,
+    session:                      http::Session&,
+    method:                       const u8[:],
+    url:                          const u8[:],
+    headers:                      const W2Http::HeaderField[:],
+    media:                        const u8[:],
+    body:                         const u8[:],
+    include_body:                 bool,
+    strip_sensitive_headers:      bool,
+    jar_cookies:                  const u8[:][>..]&,
+    explicit_cookie_override:     const u8[:],
+    has_explicit_cookie_override: bool,
+    replace_referer:              bool,
+    referer:                      const u8[:],
+    has_referer:                  bool,
 ) -> http::ClientResponse, http::Error {
-    let jar_cookie_header, has_jar_cookie_header = w2_http_client_jar_cookie_header(headers, jar_cookies, strip_sensitive_headers);
+    let cookie_header, has_cookie_header = w2_http_client_cookie_header(
+        headers, jar_cookies, explicit_cookie_override, has_explicit_cookie_override, strip_sensitive_headers,
+    );
     return http::request(session, method, url) { request =>
         for field in headers {
             if !field.HasValue { continue; }
             let sensitive = w2_http_client_sensitive_header(field.Name);
             let body_header = w2_http_client_body_header(field.Name);
-            if has_jar_cookie_header && w2_http_client_header_name_equal(field.Name, "Cookie") { continue; }
+            if (has_cookie_header || has_explicit_cookie_override) && w2_http_client_header_name_equal(field.Name, "Cookie") { continue; }
             if strip_sensitive_headers && sensitive { continue; }
             if !include_body && body_header { continue; }
             if replace_referer && w2_http_client_header_name_equal(field.Name, "Referer") { continue; }
             if media.len > 0 && w2_http_client_header_name_equal(field.Name, "Content-Type") { continue; }
             http::header(request, field.Name, field.Value);
         }
-        if has_jar_cookie_header { http::header(request, "Cookie", jar_cookie_header); }
+        if has_cookie_header { http::header(request, "Cookie", cookie_header); }
         if replace_referer && has_referer { http::header(request, "Referer", referer); }
         if include_body && (body.len > 0 || media.len > 0) { http::body(request, media, body); }
     };
@@ -275,18 +313,28 @@ fn w2_http_client_header(headers: const W2Http::HeaderField[:], name: const u8[:
     return "", false;
 }
 
-fn w2_http_client_jar_cookie_header(
-    headers:                 const W2Http::HeaderField[:],
-    jar_cookies:             const u8[:][>..]&,
-    strip_sensitive_headers: bool,
+fn w2_http_client_cookie_header(
+    headers:                      const W2Http::HeaderField[:],
+    jar_cookies:                  const u8[:][>..]&,
+    explicit_cookie_override:     const u8[:],
+    has_explicit_cookie_override: bool,
+    strip_sensitive_headers:      bool,
 ) -> u8[>..], bool {
     let cookie_count = jar_cookies.len / 3;
-    if cookie_count == 0 { return [], false; }
+    if cookie_count == 0 {
+        if has_explicit_cookie_override && !strip_sensitive_headers {
+            return str(explicit_cookie_override), true;
+        }
+        return [], false;
+    }
 
     var result: u8[>..] = [];
     if !strip_sensitive_headers {
-        let existing, _ = w2_http_client_header(headers, "Cookie");
-        result = str(existing);
+        if has_explicit_cookie_override { result = str(explicit_cookie_override); }
+        else {
+            let existing, _ = w2_http_client_header(headers, "Cookie");
+            result = str(existing);
+        }
     }
     for cookie_index in cookie_count {
         let offset = cookie_index * 3;
@@ -299,6 +347,124 @@ fn w2_http_client_jar_cookie_header(
         result = copy(next_result);
     }
     return result, true;
+}
+
+fn w2_http_client_explicit_cookie_pairs(headers: const W2Http::HeaderField[:]) -> const u8[:][>..] {
+    var pairs: const u8[:][>..] = [];
+    for field in headers {
+        if !field.HasValue || !w2_http_client_header_name_equal(field.Name, "Cookie") { continue; }
+        var start = 0;
+        for index in field.Value.len {
+            if field.Value[index] == ';' {
+                w2_http_client_append_explicit_cookie_pair(pairs, field.Value[start..index]);
+                start = index + 1;
+            }
+        }
+        w2_http_client_append_explicit_cookie_pair(pairs, field.Value[start..]);
+    }
+    return pairs;
+}
+
+fn w2_http_client_append_explicit_cookie_pair(pairs: const u8[:][>..]&, raw: const u8[:]) {
+    let pair = w2_http_client_trim_cookie_ows(raw);
+    let equals = find(pair, "=");
+    if equals <= 0 { return; }
+    let name = pair[..equals];
+    var value = pair[equals + 1..];
+    if value.len >= 2 && value[0] == '"' && value[value.len - 1] == '"' {
+        value = value[1..value.len - 1];
+    }
+    if !W2Http::CookieValid(false, name, value, "", "", false, 0, false, false) { return; }
+    pairs.push(pair);
+}
+
+fn w2_http_client_trim_cookie_ows(value: const u8[:]) -> const u8[:] {
+    var start = 0;
+    var end = value.len;
+    while start < end && (value[start] == ' ' || value[start] == '\t') { start++; }
+    while end > start && (value[end - 1] == ' ' || value[end - 1] == '\t') { end--; }
+    return value[start..end];
+}
+
+fn w2_http_client_remove_explicit_cookie_pairs(
+    pairs:                 const u8[:][>..]&,
+    removed_flags:         bool[>..]&,
+    response_cookie_lines: const u8[:][>..]&,
+) -> bool {
+    var changed = false;
+    for pair_index in pairs.len {
+        if removed_flags[pair_index] { continue; }
+        let pair = pairs[pair_index];
+        let equals = find(pair, "=");
+        if equals <= 0 { continue; }
+        let name = pair[..equals];
+        var remove = false;
+        for line in response_cookie_lines {
+            let cookie, error_code = W2Http::ParseSetCookie(line);
+            if error_code == 0 && W2Http::ParsedSetCookieName(cookie) == name {
+                remove = true;
+                break;
+            }
+        }
+        if remove {
+            removed_flags[pair_index] = true;
+            changed = true;
+        }
+    }
+    return changed;
+}
+
+fn w2_http_client_cookie_pair_less(left: const u8[:], right: const u8[:]) -> bool {
+    let left_equals = find(left, "=");
+    let right_equals = find(right, "=");
+    if left_equals <= 0 { return false; }
+    if right_equals <= 0 { return true; }
+    let left_name = left[..left_equals];
+    let right_name = right[..right_equals];
+    let left_value = w2_http_client_explicit_cookie_value(left, left_equals);
+    let right_value = w2_http_client_explicit_cookie_value(right, right_equals);
+    let left_length = left_name.len + 1 + left_value.len;
+    let right_length = right_name.len + 1 + right_value.len;
+    var length = left_length;
+    if right_length < length { length = right_length; }
+    for index in length {
+        let left_byte = if index < left_name.len { left_name[index] }
+            else if index == left_name.len { '=' }
+            else { left_value[index - left_name.len - 1] };
+        let right_byte = if index < right_name.len { right_name[index] }
+            else if index == right_name.len { '=' }
+            else { right_value[index - right_name.len - 1] };
+        if left_byte != right_byte { return left_byte < right_byte; }
+    }
+    return left_length < right_length;
+}
+
+fn w2_http_client_explicit_cookie_value(pair: const u8[:], equals: i64) -> const u8[:] {
+    var value = pair[equals + 1..];
+    if value.len >= 2 && value[0] == '"' && value[value.len - 1] == '"' {
+        value = value[1..value.len - 1];
+    }
+    return value;
+}
+
+fn w2_http_client_join_explicit_cookie_pairs(
+    pairs: const u8[:][>..]&, removed_flags: bool[>..]&,
+) -> u8[>..] {
+    var sorted_pairs: const u8[:][>..] = [];
+    for pair_index in pairs.len {
+        if !removed_flags[pair_index] { sorted_pairs.push(pairs[pair_index]); }
+    }
+    sort(sorted_pairs) { left, right => w2_http_client_cookie_pair_less(left, right) };
+    var result: u8[>..] = [];
+    for pair in sorted_pairs {
+        let equals = find(pair, "=");
+        if equals <= 0 { continue; }
+        if result.len > 0 { result.append("; "); }
+        result.append(pair[..equals]);
+        result.push('=');
+        result.append(w2_http_client_explicit_cookie_value(pair, equals));
+    }
+    return result;
 }
 
 // ResponseCookieLines adapts the response's raw field lines to the same

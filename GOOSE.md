@@ -79,7 +79,9 @@ plus the same redirect sequences, HEAD body suppression, body-header
 stripping, Referer, credential handling, invalid/missing Location, and the
 redirect limit.
 `W2HttpClient::DoWithCookieJar` mirrors Go's per-request and response-cookie
-callback order; callers supply cookie storage and URL/expiry policy. Custom
+callback order; callers supply cookie storage and URL/expiry policy. Shared
+redirect checks cover explicit-cookie replacement/deletion and host-scoped jar
+callbacks across two hosts. Custom
 `CheckRedirect`, request-context cancellation, end-to-end `Client.Timeout`
 semantics, proxy settings, non-replayable streaming bodies,
 transport retry/pooling, and full server-lifecycle tests remain outside this

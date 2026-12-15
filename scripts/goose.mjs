@@ -2964,6 +2964,60 @@ async function runW2HttpClientIntegration() {
           }
           response.setHeader('X-Seen-Cookie', request.headers.cookie);
           response.end('cookie-jar-ok');
+        } else if (parsed.pathname === '/cookie-jar-override-start') {
+          if (request.headers.cookie !== 'manual=old; keep=one; same="z"; same=a') {
+            throw new Error(`initial explicit Cookie = ${request.headers.cookie}, want manual=old; keep=one; same="z"; same=a`);
+          }
+          response.writeHead(302, {
+            Location: '/cookie-jar-override-middle',
+            'Set-Cookie': 'manual=one; Path=/',
+          });
+          response.end('cookie-jar-override-start');
+        } else if (parsed.pathname === '/cookie-jar-override-middle') {
+          if (request.headers.cookie !== 'keep=one; same=a; same=z; manual=one') {
+            throw new Error(`updated explicit Cookie = ${request.headers.cookie}, want keep=one; same=a; same=z; manual=one`);
+          }
+          response.writeHead(302, {
+            Location: '/cookie-jar-override-final',
+            'Set-Cookie': ['manual=two; Path=/', 'keep=; Max-Age=0; Path=/'],
+          });
+          response.end('cookie-jar-override-middle');
+        } else if (parsed.pathname === '/cookie-jar-override-final') {
+          if (request.headers.cookie !== 'same=a; same=z; manual=two') {
+            throw new Error(`final explicit Cookie = ${request.headers.cookie}, want same=a; same=z; manual=two`);
+          }
+          response.setHeader('X-Seen-Cookie', request.headers.cookie);
+          response.end('cookie-jar-override-ok');
+        } else if (parsed.pathname === '/cookie-jar-host-start') {
+          if (request.headers.host !== `cookie-a.example.test:${port}` || request.headers.cookie !== undefined) {
+            throw new Error(`host-scoped first request = ${request.headers.host}, ${request.headers.cookie}`);
+          }
+          response.writeHead(302, {
+            Location: `http://cookie-b.example.test:${port}/cookie-jar-host-middle`,
+            'Set-Cookie': 'scope=alpha; Path=/',
+          });
+          response.end('cookie-jar-host-start');
+        } else if (parsed.pathname === '/cookie-jar-host-middle') {
+          if (request.headers.host !== `cookie-b.example.test:${port}` || request.headers.cookie !== undefined) {
+            throw new Error(`host-scoped B request received A cookie: ${request.headers.host}, ${request.headers.cookie}`);
+          }
+          response.writeHead(302, {
+            Location: `http://cookie-a.example.test:${port}/cookie-jar-host-return`,
+            'Set-Cookie': 'scope=beta; Path=/',
+          });
+          response.end('cookie-jar-host-middle');
+        } else if (parsed.pathname === '/cookie-jar-host-return') {
+          if (request.headers.host !== `cookie-a.example.test:${port}` || request.headers.cookie !== 'scope=alpha') {
+            throw new Error(`host-scoped return to A = ${request.headers.host}, ${request.headers.cookie}, want scope=alpha`);
+          }
+          response.writeHead(302, { Location: `http://cookie-b.example.test:${port}/cookie-jar-host-final` });
+          response.end('cookie-jar-host-return');
+        } else if (parsed.pathname === '/cookie-jar-host-final') {
+          if (request.headers.host !== `cookie-b.example.test:${port}` || request.headers.cookie !== 'scope=beta') {
+            throw new Error(`host-scoped final request to B = ${request.headers.host}, ${request.headers.cookie}, want scope=beta`);
+          }
+          response.setHeader('X-Seen-Cookie', request.headers.cookie);
+          response.end('cookie-jar-host-ok');
         } else if (parsed.pathname === '/no-location') {
           response.writeHead(302, { 'Content-Type': 'text/plain' });
           response.end('no-location');

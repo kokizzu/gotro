@@ -1735,6 +1735,138 @@ func TestW2SharedNetHTTPClientCookieJarParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPClientCookieJarExplicitMutationParity(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/cookie-jar-override-start":
+			if got, want := r.Header.Get("Cookie"), `manual=old; keep=one; same="z"; same=a`; got != want {
+				http.Error(w, fmt.Sprintf("initial Cookie = %q, want %q", got, want), http.StatusBadRequest)
+				return
+			}
+			w.Header().Add("Set-Cookie", "manual=one; Path=/")
+			w.Header().Set("Location", "/cookie-jar-override-middle")
+			w.WriteHeader(http.StatusFound)
+		case "/cookie-jar-override-middle":
+			if got, want := r.Header.Get("Cookie"), "keep=one; same=a; same=z; manual=one"; got != want {
+				http.Error(w, fmt.Sprintf("updated Cookie = %q, want %q", got, want), http.StatusBadRequest)
+				return
+			}
+			w.Header().Add("Set-Cookie", "manual=two; Path=/")
+			w.Header().Add("Set-Cookie", "keep=; Max-Age=0; Path=/")
+			w.Header().Set("Location", "/cookie-jar-override-final")
+			w.WriteHeader(http.StatusFound)
+		case "/cookie-jar-override-final":
+			if got, want := r.Header.Get("Cookie"), "same=a; same=z; manual=two"; got != want {
+				http.Error(w, fmt.Sprintf("final Cookie = %q, want %q", got, want), http.StatusBadRequest)
+				return
+			}
+			w.Header().Set("X-Seen-Cookie", r.Header.Get("Cookie"))
+			_, _ = io.WriteString(w, "cookie-jar-override-ok")
+		default:
+			http.Error(w, "unexpected path", http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatalf("create cookie jar: %v", err)
+	}
+	client := &http.Client{Jar: jar}
+	request, err := http.NewRequest(http.MethodGet, server.URL+"/cookie-jar-override-start", nil)
+	if err != nil {
+		t.Fatalf("create CookieJar override request: %v", err)
+	}
+	request.Header.Set("Cookie", `manual=old; keep=one; same="z"; same=a`)
+	response, err := client.Do(request)
+	if err != nil {
+		t.Fatalf("follow CookieJar override redirects: %v", err)
+	}
+	defer response.Body.Close()
+	body, err := io.ReadAll(response.Body)
+	if err != nil {
+		t.Fatalf("read final CookieJar override response: %v", err)
+	}
+	if response.StatusCode != http.StatusOK || string(body) != "cookie-jar-override-ok" {
+		t.Fatalf("final CookieJar override response = %d %q, want 200 cookie-jar-override-ok", response.StatusCode, body)
+	}
+	if got, want := response.Header.Get("X-Seen-Cookie"), "same=a; same=z; manual=two"; got != want {
+		t.Errorf("final Cookie header = %q, want %q", got, want)
+	}
+}
+
+func TestW2SharedNetHTTPClientCookieJarHostScopeParity(t *testing.T) {
+	var port string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/cookie-jar-host-start":
+			if !strings.HasPrefix(r.Host, "cookie-a.example.test:") || r.Header.Get("Cookie") != "" {
+				http.Error(w, fmt.Sprintf("first host/cookie = %q/%q", r.Host, r.Header.Get("Cookie")), http.StatusBadRequest)
+				return
+			}
+			http.SetCookie(w, &http.Cookie{Name: "scope", Value: "alpha", Path: "/"})
+			w.Header().Set("Location", fmt.Sprintf("http://cookie-b.example.test:%s/cookie-jar-host-middle", port))
+			w.WriteHeader(http.StatusFound)
+		case "/cookie-jar-host-middle":
+			if !strings.HasPrefix(r.Host, "cookie-b.example.test:") || r.Header.Get("Cookie") != "" {
+				http.Error(w, fmt.Sprintf("B host received A cookie: %q/%q", r.Host, r.Header.Get("Cookie")), http.StatusBadRequest)
+				return
+			}
+			http.SetCookie(w, &http.Cookie{Name: "scope", Value: "beta", Path: "/"})
+			w.Header().Set("Location", fmt.Sprintf("http://cookie-a.example.test:%s/cookie-jar-host-return", port))
+			w.WriteHeader(http.StatusFound)
+		case "/cookie-jar-host-return":
+			if !strings.HasPrefix(r.Host, "cookie-a.example.test:") || r.Header.Get("Cookie") != "scope=alpha" {
+				http.Error(w, fmt.Sprintf("A host cookie = %q/%q, want scope=alpha", r.Host, r.Header.Get("Cookie")), http.StatusBadRequest)
+				return
+			}
+			w.Header().Set("Location", fmt.Sprintf("http://cookie-b.example.test:%s/cookie-jar-host-final", port))
+			w.WriteHeader(http.StatusFound)
+		case "/cookie-jar-host-final":
+			if !strings.HasPrefix(r.Host, "cookie-b.example.test:") || r.Header.Get("Cookie") != "scope=beta" {
+				http.Error(w, fmt.Sprintf("B host cookie = %q/%q, want scope=beta", r.Host, r.Header.Get("Cookie")), http.StatusBadRequest)
+				return
+			}
+			w.Header().Set("X-Seen-Cookie", r.Header.Get("Cookie"))
+			_, _ = io.WriteString(w, "cookie-jar-host-ok")
+		default:
+			http.Error(w, "unexpected path", http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+
+	serverURL, err := url.Parse(server.URL)
+	if err != nil {
+		t.Fatalf("parse test server URL: %v", err)
+	}
+	port = serverURL.Port()
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatalf("create cookie jar: %v", err)
+	}
+	dialer := &net.Dialer{}
+	transport := &http.Transport{DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
+		return dialer.DialContext(ctx, network, server.Listener.Addr().String())
+	}}
+	defer transport.CloseIdleConnections()
+	client := &http.Client{Transport: transport, Jar: jar}
+	response, err := client.Get(fmt.Sprintf("http://cookie-a.example.test:%s/cookie-jar-host-start", port))
+	if err != nil {
+		t.Fatalf("follow host-scoped CookieJar redirects: %v", err)
+	}
+	defer response.Body.Close()
+	body, err := io.ReadAll(response.Body)
+	if err != nil {
+		t.Fatalf("read host-scoped CookieJar response: %v", err)
+	}
+	if response.StatusCode != http.StatusOK || string(body) != "cookie-jar-host-ok" {
+		t.Fatalf("host-scoped CookieJar response = %d %q, want 200 cookie-jar-host-ok", response.StatusCode, body)
+	}
+	if got, want := response.Header.Get("X-Seen-Cookie"), "scope=beta"; got != want {
+		t.Errorf("final host-scoped Cookie header = %q, want %q", got, want)
+	}
+}
+
 func TestW2SharedNetHTTPClientTLSParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_client_tls.tsv", 4, "|")
 	if len(rows) != 4 {

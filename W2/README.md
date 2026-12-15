@@ -441,10 +441,13 @@ events, the callback appends cookie name/value/quoted triples with
 `CookieJarPush`; on response events, it receives the valid raw cookie lines to
 store. The caller owns storage, URL matching, expiry, and public-suffix policy;
 this is an adapter point, not a built-in persistent RFC cookie jar. The Go and
-Goose integration cases follow a two-hop redirect, update a quoted cookie,
-ignore an invalid cookie, and check request/response callback order. They also
-cover Go's `Header.Get("Cookie")` behavior when jar cookies are appended to
-repeated explicit Cookie fields.
+Goose integration cases check request/response callback order, valid-cookie
+filtering, quoted values, and Go's `Header.Get("Cookie")` merge behavior when
+jar cookies meet repeated explicit Cookie fields. A second redirect sequence
+checks that a response update or `Max-Age=0` deletion removes the stale matching
+explicit cookie before the next request. A four-hop sequence switches between
+two hosts and verifies that the callback receives each redirect URL and that
+the caller's host-scoped cookie state is not leaked across hosts.
 
 This adapter takes an already-buffered body, so any nonempty body can be
 replayed for 307/308; it cannot represent Go's non-replayable reader without

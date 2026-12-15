@@ -78,6 +78,94 @@ fn verify_cookie_jar(session: http::Session&, base_url: const u8[:]) {
     assert(has_sent_cookies && sent_cookies == "explicit=one; session=two; branch=\"two words\"");
 }
 
+fn verify_cookie_jar_explicit_mutation(session: http::Session&, base_url: const u8[:]) {
+    var headers: W2Http::HeaderField[>..] = [];
+    headers.push(W2Http::HeaderField {
+        Name: "Cookie", Value: "manual=old; keep=one; same=\"z\"; same=a", HasValue: true,
+    });
+    var manual_cookie = 0;
+    var request_events = 0;
+    var response_events = 0;
+
+    let response, error = W2HttpClient::DoWithCookieJar(
+        session, "GET", str(base_url, "/cookie-jar-override-start"), headers, "", "",
+    ) { event, cookies =>
+        if event.IsResponse {
+            if response_events == 0 {
+                assert(event.URL == str(base_url, "/cookie-jar-override-start"));
+                assert(event.SetCookieLines.len == 1 && event.SetCookieLines[0] == "manual=one; Path=/");
+                manual_cookie = 1;
+            } else if response_events == 1 {
+                assert(event.URL == str(base_url, "/cookie-jar-override-middle"));
+                assert(event.SetCookieLines.len == 2);
+                assert(event.SetCookieLines[0] == "manual=two; Path=/");
+                assert(event.SetCookieLines[1] == "keep=; Max-Age=0; Path=/");
+                manual_cookie = 2;
+            } else { assert(false); }
+            response_events++;
+        } else {
+            if request_events == 0 { assert(event.URL == str(base_url, "/cookie-jar-override-start")); }
+            else if request_events == 1 { assert(event.URL == str(base_url, "/cookie-jar-override-middle")); }
+            else if request_events == 2 { assert(event.URL == str(base_url, "/cookie-jar-override-final")); }
+            else { assert(false); }
+            request_events++;
+            if manual_cookie == 1 { W2HttpClient::CookieJarPush(cookies, "manual", "one"); }
+            else if manual_cookie == 2 { W2HttpClient::CookieJarPush(cookies, "manual", "two"); }
+        }
+    };
+
+    assert(error.code == 0 && response.status == 200 && response.body == "cookie-jar-override-ok");
+    assert(request_events == 3 && response_events == 2);
+    let sent_cookies, has_sent_cookies = http::header(response, "X-Seen-Cookie");
+    assert(has_sent_cookies && sent_cookies == "same=a; same=z; manual=two");
+}
+
+fn verify_cookie_jar_host_scope(session: http::Session&, port: i64) {
+    let host_a = str("http://cookie-a.example.test:", port);
+    let host_b = str("http://cookie-b.example.test:", port);
+    var cookie_a: const u8[:] = "";
+    var cookie_b: const u8[:] = "";
+    var request_events = 0;
+    var response_events = 0;
+
+    let response, error = W2HttpClient::DoWithCookieJar(
+        session, "GET", str(host_a, "/cookie-jar-host-start"), [], "", "",
+    ) { event, cookies =>
+        if event.IsResponse {
+            if response_events == 0 {
+                assert(event.URL == str(host_a, "/cookie-jar-host-start"));
+                assert(event.SetCookieLines.len == 1 && event.SetCookieLines[0] == "scope=alpha; Path=/");
+                cookie_a = "alpha";
+            } else if response_events == 1 {
+                assert(event.URL == str(host_b, "/cookie-jar-host-middle"));
+                assert(event.SetCookieLines.len == 1 && event.SetCookieLines[0] == "scope=beta; Path=/");
+                cookie_b = "beta";
+            } else { assert(false); }
+            response_events++;
+        } else {
+            if request_events == 0 {
+                assert(event.URL == str(host_a, "/cookie-jar-host-start"));
+                assert(cookie_a.len == 0);
+            } else if request_events == 1 {
+                assert(event.URL == str(host_b, "/cookie-jar-host-middle"));
+                assert(cookie_b.len == 0);
+            } else if request_events == 2 {
+                assert(event.URL == str(host_a, "/cookie-jar-host-return"));
+                W2HttpClient::CookieJarPush(cookies, "scope", cookie_a);
+            } else if request_events == 3 {
+                assert(event.URL == str(host_b, "/cookie-jar-host-final"));
+                W2HttpClient::CookieJarPush(cookies, "scope", cookie_b);
+            } else { assert(false); }
+            request_events++;
+        }
+    };
+
+    assert(error.code == 0 && response.status == 200 && response.body == "cookie-jar-host-ok");
+    assert(request_events == 4 && response_events == 2);
+    let sent_cookies, has_sent_cookies = http::header(response, "X-Seen-Cookie");
+    assert(has_sent_cookies && sent_cookies == "scope=beta");
+}
+
 fn main() {
     var port_text: u8[>..] = [];
     assert(env("GOTRO_W2_HTTP_CLIENT_PORT", port_text));
@@ -195,6 +283,8 @@ fn main() {
     assert(head_cases == 3);
 
     verify_cookie_jar(session, base_url);
+    verify_cookie_jar_explicit_mutation(session, base_url);
+    verify_cookie_jar_host_scope(session, port);
 
     var tls_port_text: u8[>..] = [];
     assert(env("GOTRO_W2_HTTP_CLIENT_TLS_PORT", tls_port_text));
