@@ -432,8 +432,14 @@ missing and invalid Location values, and Go's ten-redirect limit including
 the retained last response. Nine shared `TestTransportRejectsInvalidHeaders`
 rows compare valid and invalid field names and values; Goose rejects invalid
 headers before opening a socket. One hundred empty-body responses also confirm
-that Go and Goose reuse their HTTP/1 connection. A policy check covers Referer
-behavior across an HTTPS-to-HTTP-to-HTTPS chain.
+that Go and Goose reuse their HTTP/1 connection. Three shared raw-response
+fixtures cover Go's `TestTransportReading100Continue`,
+`TestTransportIgnore1xxResponses`, and `TestTransportTreat101Terminal`: `100`
+and unknown `123` responses are skipped before the final response, while `101`
+is returned as terminal. Goose does not expose Go's `Got1xxResponse` trace
+callback or a duplex protocol-switch body, so the `101` session is closed after
+its status and headers are read. A policy check covers Referer behavior across
+an HTTPS-to-HTTP-to-HTTPS chain.
 
 Four shared TLS scenarios cover a CA-trusted IP certificate, rejection by
 system roots of an untrusted certificate, rejection of a trusted certificate

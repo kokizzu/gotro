@@ -1,0 +1,4 @@
+# name|method|request body (- means empty)|raw response with <CRLF> markers|final status|final header|final value|final body
+ignore-123|GET|-|HTTP/1.1 123 OneTwoThree<CRLF>Foo: bar<CRLF><CRLF>HTTP/1.1 200 OK<CRLF>Bar: baz<CRLF>Content-Length: 5<CRLF><CRLF>Hello|200|Bar|baz|Hello
+read-100|POST|request-body|HTTP/1.1 100 Continue<CRLF><CRLF>HTTP/1.1 200 OK<CRLF>X-Continue: accepted<CRLF>Content-Length: 12<CRLF><CRLF>continued-ok|200|X-Continue|accepted|continued-ok
+terminal-101|GET|-|HTTP/1.1 101 Switching Protocols<CRLF><CRLF>HTTP/1.1 204 No Content<CRLF><CRLF>|101|-|-|-

@@ -371,6 +371,52 @@ fn verify_empty_response_reuse(session: http::Session&, base_url: const u8[:]) {
     }
 }
 
+fn verify_informational_responses(port: i64) {
+    let fixture = L::ReadFile("W2/testdata/net_http_client_informational.tsv");
+    assert(fixture.len > 0);
+    let lines = S::Split(fixture, "\n");
+    var cases = 0;
+    for line_index in lines.len {
+        let line = lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 8);
+        var session = http::session(2000);
+        session.via = "127.0.0.1";
+        let url = str("http://127.0.0.1:", port, "/", fields[0]);
+        let body:  const u8[:] = if fields[2] == "-" { "" } else { fields[2] };
+        let media: const u8[:] = if body.len > 0 { "text/plain" } else { "" };
+        let response, error = W2HttpClient::Do(session, fields[1], url, [], media, body);
+        if error.code != 0 {
+            print("informational response ", fields[0], " failed: ", error.call, ":", error.code);
+            assert(false);
+        }
+        let want_status = S::AsI(fields[4]);
+        if response.status != want_status {
+            print("informational response ", fields[0], " status ", response.status, ", want ", want_status);
+            assert(false);
+        }
+        if fields[5] != "-" {
+            let header, has_header = http::header(response, fields[5]);
+            if !has_header || header != fields[6] {
+                print("informational response ", fields[0], " final header mismatch");
+                assert(false);
+            }
+        }
+        if fields[0] == "ignore-123" {
+            let _, has_interim_header = http::header(response, "Foo");
+            assert(!has_interim_header);
+        }
+        if fields[0] != "terminal-101" && response.body != fields[7] {
+            print("informational response ", fields[0], " body ", response.body, ", want ", fields[7]);
+            assert(false);
+        }
+        http::free(session);
+        cases++;
+    }
+    assert(cases == 3);
+}
+
 fn main() {
     var port_text: u8[>..] = [];
     assert(env("GOTRO_W2_HTTP_CLIENT_PORT", port_text));
@@ -499,6 +545,16 @@ fn main() {
     verify_head_chunked_response(session, base_url);
     verify_invalid_headers(session, base_url);
     verify_empty_response_reuse(session, base_url);
+
+    var informational_port_text: u8[>..] = [];
+    assert(env("GOTRO_W2_HTTP_CLIENT_INFORMATIONAL_PORT", informational_port_text));
+    var informational_port: i64 = 0;
+    for byte in informational_port_text {
+        assert(byte >= '0' && byte <= '9');
+        informational_port = informational_port * 10 + byte - '0';
+    }
+    assert(informational_port > 0 && informational_port < 65536);
+    verify_informational_responses(informational_port);
 
     var tls_port_text: u8[>..] = [];
     assert(env("GOTRO_W2_HTTP_CLIENT_TLS_PORT", tls_port_text));

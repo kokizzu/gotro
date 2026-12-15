@@ -2284,6 +2284,88 @@ func TestW2SharedNetHTTPClientEmptyBodyReuseParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPClientInformationalResponsesParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_client_informational.tsv", 8, "|")
+	responses := make(map[string]string, len(rows))
+	fixtures := make(map[string][]string, len(rows))
+	for _, fields := range rows {
+		responses[fields[0]] = strings.NewReplacer("<CRLF>", "\r\n").Replace(fields[3])
+		fixtures[fields[0]] = fields
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		name := strings.TrimPrefix(r.URL.Path, "/")
+		raw, ok := responses[name]
+		if !ok {
+			http.Error(w, "unknown informational response fixture", http.StatusNotFound)
+			return
+		}
+		fields := fixtures[name]
+		body, err := io.ReadAll(r.Body)
+		wantBody := ""
+		if fields[2] != "-" {
+			wantBody = fields[2]
+		}
+		if err != nil || r.Method != fields[1] || string(body) != wantBody {
+			t.Errorf("request %s = %s %q, %v; want %s %q", name, r.Method, body, err, fields[1], wantBody)
+		}
+		conn, writer, err := w.(http.Hijacker).Hijack()
+		if err != nil {
+			t.Errorf("hijack informational response peer: %v", err)
+			return
+		}
+		defer conn.Close()
+		if _, err := writer.WriteString(raw); err != nil {
+			t.Errorf("write raw informational response: %v", err)
+			return
+		}
+		if err := writer.Flush(); err != nil {
+			t.Errorf("flush raw informational response: %v", err)
+		}
+	}))
+	defer server.Close()
+
+	client := server.Client()
+	for _, fields := range rows {
+		t.Run(fields[0], func(t *testing.T) {
+			requestBody := ""
+			if fields[2] != "-" {
+				requestBody = fields[2]
+			}
+			request, err := http.NewRequest(fields[1], server.URL+"/"+fields[0], strings.NewReader(requestBody))
+			if err != nil {
+				t.Fatalf("make request: %v", err)
+			}
+			if fields[2] == "-" {
+				request.Body = nil
+			}
+			response, err := client.Do(request)
+			if err != nil {
+				t.Fatalf("Do: %v", err)
+			}
+			defer response.Body.Close()
+			wantStatus, err := strconv.Atoi(fields[4])
+			if err != nil {
+				t.Fatalf("invalid status fixture %q: %v", fields[4], err)
+			}
+			if response.StatusCode != wantStatus {
+				t.Fatalf("status = %d, want %d", response.StatusCode, wantStatus)
+			}
+			if fields[5] != "-" && response.Header.Get(fields[5]) != fields[6] {
+				t.Errorf("final header %s = %q, want %q", fields[5], response.Header.Get(fields[5]), fields[6])
+			}
+			if fields[0] == "ignore-123" && response.Header.Get("Foo") != "" {
+				t.Errorf("interim Foo header leaked into final response: %q", response.Header.Get("Foo"))
+			}
+			if wantStatus != http.StatusSwitchingProtocols {
+				body, readErr := io.ReadAll(response.Body)
+				if readErr != nil || string(body) != fields[7] {
+					t.Errorf("body = %q, %v; want %q", body, readErr, fields[7])
+				}
+			}
+		})
+	}
+}
+
 func TestW2SharedNetHTTPClientTLSParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_client_tls.tsv", 4, "|")
 	if len(rows) != 4 {

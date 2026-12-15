@@ -41,6 +41,9 @@ fn ReadResponse(
     response: http::ClientResponse&,
 ) -> i64 {
     if raw == "HTTP/1.1" || raw == "HTTP/2.0" { return http::READ_MALFORMED; }
+    if w2_http_response_status_code(raw) == 101 {
+        return w2_http_read_switching_protocols(raw, max_body, response);
+    }
     var result: i64 = http::INCOMPLETE;
     if !w2_http_response_needs_normalization(raw) {
         result = http::read_response(raw, closed, head, max_body, response);
@@ -57,6 +60,57 @@ fn ReadResponse(
         if partial_body.len > 0 { response.body = copy(partial_body); }
     }
     return result;
+}
+
+// goose-http skips informational responses while searching for a final one.
+// Go treats 101 as terminal, so parse its headers through a synthetic empty
+// response and restore the protocol-switch status for the caller.
+fn w2_http_read_switching_protocols(
+    raw:      const u8[:],
+    max_body: i64,
+    response: http::ClientResponse&,
+) -> i64 {
+    let status_end = find(raw, "\r\n");
+    let header_end = find(raw, "\r\n\r\n");
+    if status_end < 0 || header_end < 0 { return http::INCOMPLETE; }
+
+    var synthetic: u8[>..] = [];
+    synthetic.append("HTTP/1.1 200 OK\r\n");
+    var line_start = status_end + 2;
+    while line_start < header_end {
+        let line_length = find(raw[line_start..header_end], "\r\n");
+        let line_end = if line_length < 0 { header_end } else { line_start + line_length };
+        let line = raw[line_start..line_end];
+        let colon = find(line, ":");
+        if colon > 0 &&
+            !w2_http_client_header_name_equal(line[..colon], "Content-Length") &&
+            !w2_http_client_header_name_equal(line[..colon], "Transfer-Encoding") {
+            synthetic.append(line);
+            synthetic.append("\r\n");
+        }
+        if line_length < 0 { break; }
+        line_start = line_end + 2;
+    }
+    synthetic.append("Content-Length: 0\r\n\r\n");
+    let result = http::read_response(synthetic, false, false, max_body, response);
+    if result == http::READ_COMPLETE { response.status = 101; }
+    return result;
+}
+
+fn w2_http_response_status_code(raw: const u8[:]) -> i64 {
+    let status_end = find(raw, "\r\n");
+    if status_end < 0 { return -1; }
+    let status_line = raw[..status_end];
+    let status_start = w2_http_status_code_start(status_line);
+    if status_start < 0 || status_start + 3 > status_line.len { return -1; }
+    if status_start + 3 < status_line.len && status_line[status_start + 3] != ' ' { return -1; }
+    var code: i64 = 0;
+    for index in 3 {
+        let byte = status_line[status_start + index];
+        if byte < '0' || byte > '9' { return -1; }
+        code = code * 10 + byte - '0';
+    }
+    return code;
 }
 
 // ResponseHeaderValue returns the view of Response.Header.Get that Go exposes:
@@ -507,7 +561,7 @@ fn w2_http_client_exchange_with_host(
         let read = ReadResponse(raw, count == 0, method == "HEAD", session.max_body, response);
         if read == http::READ_COMPLETE || read == http::READ_AT_CLOSE {
             let connection, has_connection = http::header(response, "Connection");
-            if read == http::READ_AT_CLOSE ||
+            if read == http::READ_AT_CLOSE || response.status == 101 ||
                 has_connection && w2_http_client_connection_has_close(connection) ||
                 w2_http_client_request_connection_closes(headers) {
                 http::hangup(session);
