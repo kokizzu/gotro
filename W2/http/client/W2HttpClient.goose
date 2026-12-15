@@ -804,6 +804,28 @@ fn Do(
     ) { event, cookies => FollowRedirect() };
 }
 
+// DoWithTLSClientServerName is Do with an explicit TLS verification name for
+// HTTPS targets. The URL host still selects the peer and HTTP Host value;
+// server_name is used for TLS SNI and certificate verification on direct HTTPS
+// requests. A redirect keeps the same override, matching a fixed
+// tls.Config.ServerName. An empty value uses the URL host. Proxy-specific
+// entry points still derive their TLS name from the URL host.
+fn DoWithTLSClientServerName(
+    session:     http::Session&,
+    method:      const u8[:],
+    url:         const u8[:],
+    headers:     const W2Http::HeaderField[:],
+    media:       const u8[:],
+    body:        const u8[:],
+    server_name: const u8[:],
+) -> http::ClientResponse, http::Error {
+    var ignored_trailers = TrailerList { .. };
+    return w2_http_client_do(
+        session, method, url, headers, media, body, false, 0, false, DefaultExpectContinueTimeout, false,
+        ignored_trailers, [], "", [], false, "", "", "", "", "", "", "", 0, 0, server_name,
+    ) { event, cookies => FollowRedirect() };
+}
+
 // DoWithClientTimeout applies one overall timeout budget to a direct HTTP/1
 // request, including connection setup, writes, response reads, and redirects.
 // Timeout is in milliseconds; a nonpositive value disables the deadline. The
@@ -1291,6 +1313,7 @@ fn w2_http_client_do<Callback: fn(ClientCallbackEvent, const u8[:][>..]&) -> Red
     request_method_env:         const u8[:]                  = "",
     response_header_timeout_ms: i64                          = 0,
     client_timeout_ms:          i64                          = 0,
+    tls_server_name:            const u8[:]                  = "",
 ) -> http::ClientResponse, http::Error {
     var current_url:    u8[>..]     = str(url);
     var current_method: const u8[:] = if method.len == 0 { "GET" } else { method };
@@ -1369,6 +1392,7 @@ fn w2_http_client_do<Callback: fn(ClientCallbackEvent, const u8[:][>..]&) -> Red
             active_proxy_url,
             proxy_connect_headers,
             client_deadline_ms,
+            tls_server_name,
         ) { event, cookies => Callback(event, cookies) };
         if request_error.code != 0 { return response, request_error; }
 
@@ -1713,6 +1737,7 @@ fn w2_http_client_send<InfoCallback: fn(ClientCallbackEvent, const u8[:][>..]&) 
     proxy_url:                    const u8[:]                  = "",
     proxy_connect_headers:        const W2Http::HeaderField[:] = [],
     client_deadline_ms:           i64                          = 0,
+    tls_server_name:              const u8[:]                  = "",
 ) -> http::ClientResponse, http::Error {
     let cookie_header, has_cookie_header = w2_http_client_cookie_header(
         headers, jar_cookies, explicit_cookie_override, has_explicit_cookie_override, strip_sensitive_headers,
@@ -1734,6 +1759,7 @@ fn w2_http_client_send<InfoCallback: fn(ClientCallbackEvent, const u8[:][>..]&) 
         active_request_trailers, proxy_url,
         proxy_connect_headers,
         client_deadline_ms,
+        tls_server_name,
     ) { event, cookies => InfoCallback(event, cookies) };
 }
 
@@ -2054,6 +2080,7 @@ fn w2_http_client_exchange_with_host<InfoCallback: fn(ClientCallbackEvent, const
     proxy_url:                  const u8[:]                  = "",
     proxy_connect_headers:      const W2Http::HeaderField[:] = [],
     client_deadline_ms:         i64                          = 0,
+    tls_server_name:            const u8[:]                  = "",
 ) -> http::ClientResponse, http::Error {
     var response = http::ClientResponse { .. };
     var normalized_target_url: u8[>..] = [];
@@ -2070,6 +2097,7 @@ fn w2_http_client_exchange_with_host<InfoCallback: fn(ClientCallbackEvent, const
             request_trailers, proxy_url,
             proxy_connect_headers,
             client_deadline_ms,
+            tls_server_name,
         ) { event, cookie_lines => InfoCallback(event, cookie_lines) };
         return ascii_response, ascii_error;
     }
@@ -2087,6 +2115,7 @@ fn w2_http_client_exchange_with_host<InfoCallback: fn(ClientCallbackEvent, const
         request_trailers, proxy_url,
         proxy_connect_headers,
         client_deadline_ms,
+        tls_server_name,
     ) { event, cookie_lines => InfoCallback(event, cookie_lines) };
     return ascii_response, ascii_error;
 }
@@ -2109,11 +2138,14 @@ fn w2_http_client_exchange_with_host_ascii<InfoCallback: fn(ClientCallbackEvent,
     proxy_url:                  const u8[:]                  = "",
     proxy_connect_headers:      const W2Http::HeaderField[:] = [],
     client_deadline_ms:         i64                          = 0,
+    tls_server_name:            const u8[:]                  = "",
 ) -> http::ClientResponse, http::Error {
     var response = http::ClientResponse { .. };
     w2_http_client_begin_response_trailers(trailers);
     var parsed_url, url_ok = http::parse_url(url);
     if !url_ok { return response, w2_http_client_policy_error("url"); }
+    let effective_tls_server_name, tls_name_ok = w2_http_client_tls_server_name(parsed_url, tls_server_name);
+    if !tls_name_ok { return response, w2_http_client_policy_error("TLS server name"); }
     var connection_url = parsed_url;
     var normalized_proxy_url:        u8[>..] = [];
     var normalized_socks5_proxy_url: u8[>..] = [];
@@ -2219,6 +2251,8 @@ fn w2_http_client_exchange_with_host_ascii<InfoCallback: fn(ClientCallbackEvent,
             session, proxy_url, connection_url, parsed_url, proxy_connect_authority, proxy_connect_headers,
             response_header_limit, proxy_authorization,
         ) { event, cookies => InfoCallback(event, cookies) }
+    } else if parsed_url.secure && tls_server_name.len > 0 {
+        w2_http_client_open_tls_server_name(session, connection_url, effective_tls_server_name)
     } else {
         http::open(session, connection_url)
     };
@@ -2422,6 +2456,46 @@ fn w2_http_client_normalize_socks5_url(url: const u8[:], normalized: u8[>..]&) -
         return false;
     }
     return true;
+}
+
+fn w2_http_client_tls_server_name(target: http::Url, override: const u8[:]) -> u8[>..], bool {
+    if !target.secure || override.len == 0 { return target.host, true; }
+    let _, is_literal = http::address(override);
+    if is_literal { return override, true; }
+    let ascii_name, ok = IDNAToASCII(override);
+    if !ok { return [], false; }
+    return ascii_name, true;
+}
+
+// Open the HTTPS peer as a raw socket first, then wrap it with Goose TLS using
+// the caller's verification/SNI name. goose-http's normal open derives that
+// name from the URL host, so this path keeps the URL peer and TLS identity
+// separate while leaving request formatting and response handling unchanged.
+fn w2_http_client_open_tls_server_name(
+    session:     http::Session&,
+    target:      http::Url,
+    server_name: const u8[:],
+) -> http::Error {
+    http::hangup(session);
+    var raw_target = target;
+    raw_target.secure = false;
+    let open_error = http::open(session, raw_target);
+    if open_error.code != 0 { return open_error; }
+    if !tls::ok(session.ctx) {
+        http::hangup(session);
+        return w2_http_client_policy_error("tls");
+    }
+    session.c = tls::connect(session.ctx, server_name);
+    if !tls::ok(session.c) {
+        http::hangup(session);
+        return w2_http_client_policy_error("tls");
+    }
+    let handshake_error = http::handshake(session);
+    if handshake_error.code != 0 {
+        http::hangup(session);
+        return handshake_error;
+    }
+    return w2_http_client_no_error();
 }
 
 fn w2_http_client_open_socks5_tunnel(

@@ -3388,11 +3388,14 @@ func gzipParityHeaderValues(value string) []string {
 }
 
 func TestW2SharedNetHTTPClientTLSParity(t *testing.T) {
-	rows := readDelimitedParityRows(t, "net_http_client_tls.tsv", 4, "|")
-	if len(rows) != 4 {
-		t.Fatalf("shared client TLS cases = %d, want 4", len(rows))
+	rows := readDelimitedParityRows(t, "net_http_client_tls.tsv", 5, "|")
+	if len(rows) != 6 {
+		t.Fatalf("shared client TLS cases = %d, want 6", len(rows))
 	}
-	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/tls-server-name-override" && (r.TLS == nil || r.TLS.ServerName != "example.com") {
+			t.Errorf("TLS ServerName = %v, want example.com for override case", r.TLS)
+		}
 		_, _ = io.WriteString(w, "tls-ok")
 	}))
 	defer server.Close()
@@ -3435,6 +3438,9 @@ func TestW2SharedNetHTTPClientTLSParity(t *testing.T) {
 				parsed.Host = net.JoinHostPort(fields[1], parsed.Port())
 			}
 			parsed.Path = "/tls"
+			if strings.HasPrefix(fields[0], "server-name-override") {
+				parsed.Path = "/tls-server-name-override"
+			}
 			client := &http.Client{Timeout: 3 * time.Second}
 			switch fields[2] {
 			case "test-ca":
@@ -3446,6 +3452,16 @@ func TestW2SharedNetHTTPClientTLSParity(t *testing.T) {
 			}
 			if fields[0] == "trusted-wrong-host" {
 				client.Transport = wrongHostTransport
+			}
+			if fields[4] != "-" {
+				serverNameOverrideTransport := serverTransport.Clone()
+				serverNameOverrideTransport.TLSClientConfig = serverTransport.TLSClientConfig.Clone()
+				serverNameOverrideTransport.TLSClientConfig.ServerName = fields[4]
+				serverNameOverrideTransport.DialContext = func(ctx context.Context, network, _ string) (net.Conn, error) {
+					return (&net.Dialer{}).DialContext(ctx, network, server.Listener.Addr().String())
+				}
+				defer serverNameOverrideTransport.CloseIdleConnections()
+				client.Transport = serverNameOverrideTransport
 			}
 
 			response, requestErr := client.Get(parsed.String())
@@ -3475,7 +3491,7 @@ func TestW2SharedNetHTTPClientTLSParity(t *testing.T) {
 					if !errors.As(requestErr, &unknownAuthority) {
 						t.Fatalf("untrusted TLS error = %v, want an unknown-authority error", requestErr)
 					}
-				case "trusted-wrong-host":
+				case "trusted-wrong-host", "server-name-override-mismatch":
 					var hostname x509.HostnameError
 					if !errors.As(requestErr, &hostname) {
 						t.Fatalf("wrong-host TLS error = %v, want a hostname-verification error", requestErr)

@@ -10,9 +10,22 @@ import W2Http from "..";
 import W2HttpClient from ".";
 import W2HttpGzip from "../gzip";
 
-fn verify_tls_case(session: http::Session&, url: const u8[:], want_success: bool) {
-    session.via = "127.0.0.1";
-    let response, error = W2HttpClient::Do(session, "GET", url, [], "", "");
+fn verify_tls_case(
+    session:         http::Session&,
+    url:             const u8[:],
+    want_success:    bool,
+    tls_server_name: const u8[:],
+) {
+    if tls_server_name.len > 0 { session.via = "127.0.0.1"; }
+    var response = http::ClientResponse { .. };
+    var error = http::Error { .. };
+    if tls_server_name.len > 0 {
+        response, error = W2HttpClient::DoWithTLSClientServerName(
+            session, "GET", url, [], "", "", tls_server_name,
+        );
+    } else {
+        response, error = W2HttpClient::Do(session, "GET", url, [], "", "");
+    }
     if want_success {
         assert(error.code == 0 && response.status == 200 && response.body == "tls-ok");
     } else {
@@ -1517,22 +1530,26 @@ fn main() {
         let line = tls_lines[line_index];
         if line.len == 0 || line[0] == '#' { continue; }
         let fields = S::Split(line, "|");
-        assert(fields.len == 4);
+        assert(fields.len == 5);
         let peer_port = if fields[0] == "https-to-http" { port } else { tls_port };
-        let tls_url = str("https://", fields[1], ":", peer_port, "/tls");
+        let tls_path = if starts_with(fields[0], "server-name-override") {
+            "/tls-server-name-override"
+        } else { "/tls" };
+        let tls_url = str("https://", fields[1], ":", peer_port, tls_path);
         let want_success = fields[3] == "success";
+        let tls_server_name = if fields[4] == "-" { "" } else { fields[4] };
         if fields[2] == "test-ca" {
             var trusted_session, trusted = http::session_trusting(ca_pem, 2000);
             assert(trusted);
-            verify_tls_case(trusted_session, tls_url, want_success);
+            verify_tls_case(trusted_session, tls_url, want_success, tls_server_name);
         } else {
             assert(fields[2] == "system");
             var system_session = http::session(2000);
-            verify_tls_case(system_session, tls_url, want_success);
+            verify_tls_case(system_session, tls_url, want_success, tls_server_name);
         }
         tls_cases++;
     }
-    assert(tls_cases == 4);
+    assert(tls_cases == 6);
 
     let timeout_fixture = L::ReadFile("W2/testdata/net_http_client_timeout.tsv");
     assert(timeout_fixture.len > 0);

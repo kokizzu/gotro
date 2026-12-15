@@ -417,7 +417,12 @@ bytes before opening a connection. Six shared Go/Goose cases cover those
 behaviors through a local HTTP peer. `DoWithHTTPProxy` sends HTTP URLs through
 an explicit `http://` or `https://` proxy using absolute-form request targets.
 It also sends HTTPS URLs through an HTTP proxy with CONNECT, then verifies the
-target certificate and hostname using the session's TLS context. Callers can
+target certificate and hostname using the session's TLS context.
+`DoWithTLSClientServerName` mirrors `Transport.TLSClientConfig.ServerName`: it
+keeps the URL host for peer selection and the HTTP Host field while using the
+supplied name for TLS SNI and certificate verification on direct HTTPS
+requests. Proxy-specific entry points continue to derive the TLS name from the
+URL host. Callers can
 provide `Proxy-Authorization` as a request header. When the proxy URL contains
 userinfo, Basic credentials are added for HTTP proxy requests and CONNECT;
 they override a static CONNECT value, matching Go's `Transport` behavior.
@@ -522,10 +527,13 @@ covers Referer behavior across an HTTPS-to-HTTP-to-HTTPS chain. The custom Host
 case from `TestRequestSanitization` verifies that CRLF injection is removed and
 that valid Unicode host overrides are sent as IDNA A-labels.
 
-Four shared TLS scenarios cover a CA-trusted IP certificate, rejection by
+Six shared TLS scenarios cover a CA-trusted IP certificate, rejection by
 system roots of an untrusted certificate, rejection of a trusted certificate
-for the wrong hostname, and `TestHTTPSClientDetectsHTTPServer`. The Goose TLS
-peer is TLS 1.3 and uses the generated certificate as its test CA. Two shared
+for the wrong hostname, `TestHTTPSClientDetectsHTTPServer`, and
+`TestTransportUsesTLSConfigServerName` with a URL host distinct from the
+certificate name, plus rejection when the override itself mismatches. The
+Goose TLS peer is TLS 1.3 and uses the generated certificate as its test CA.
+Two shared
 timeout scenarios compare Go `Client.Timeout` while waiting for response
 headers and while reading a partial body with Goose's session wait limit in
 those phases. Goose detects

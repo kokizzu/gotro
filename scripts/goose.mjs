@@ -2868,9 +2868,10 @@ async function runW2HttpClientIntegration() {
   const responseSequenceSockets = new Set();
   const timeoutFixtures = new Map(timeoutRows.map((fields) => [`/timeout-${fields[1] === 'headers' ? 'headers' : 'body'}`, fields]));
   const tlsCertificate = testCertificate('w2-http-client', '127.0.0.1', [
-    'xn--c1ae0ajs.xn--c1aw', 'xn--bcher-kva.example',
+    'xn--c1ae0ajs.xn--c1aw', 'xn--bcher-kva.example', 'example.com',
   ]);
   const tlsRequests = [];
+  const tlsServerNameOverrideRequests = [];
   const tlsIdnaRequests = [];
   const tlsIdnaErrors = [];
   const pendingResponseTimers = new Set();
@@ -3859,6 +3860,20 @@ async function runW2HttpClientIntegration() {
         response.end('idna-tls-ok');
         return;
       }
+      if (pathname === '/tls-server-name-override') {
+        const servername = request.socket.servername ?? '';
+        const wantHost = `some-other-host.tld:${tlsPort}`;
+        if (request.method !== 'GET' || request.headers.host !== wantHost ||
+            servername !== 'example.com' || body !== '') {
+          serverErrors.push(`TLS server-name override request = ${request.method} Host=${request.headers.host} SNI=${servername} body=${JSON.stringify(body)}, want Host/SNI ${wantHost}/example.com`);
+          response.writeHead(500, { 'Connection': 'close' });
+          response.end('invalid TLS server-name override');
+          return;
+        }
+        tlsServerNameOverrideRequests.push({ host: request.headers.host, servername });
+        response.end('tls-ok');
+        return;
+      }
       tlsRequests.push({ method: request.method, pathname, body });
       if (request.method !== 'GET' || pathname !== '/tls' || body !== '') {
         response.writeHead(500, { 'Content-Type': 'text/plain' });
@@ -4083,6 +4098,10 @@ async function runW2HttpClientIntegration() {
     if (tlsIdnaRequests.length !== 1 || tlsIdnaRequests[0].servername !== 'xn--c1ae0ajs.xn--c1aw') {
       throw new Error(`IDNA TLS integration requests = ${JSON.stringify(tlsIdnaRequests)}, want one Punycode SNI request`);
     }
+    if (tlsServerNameOverrideRequests.length !== 1 || tlsServerNameOverrideRequests[0].host !== `some-other-host.tld:${tlsPort}` ||
+        tlsServerNameOverrideRequests[0].servername !== 'example.com') {
+      throw new Error(`TLS server-name override requests = ${JSON.stringify(tlsServerNameOverrideRequests)}, want URL Host some-other-host.tld and TLS name example.com`);
+    }
     if (idnaRows.length !== 2 || idnaRequests.length !== idnaRows.length) {
       throw new Error(`IDNA integration rows/requests = ${idnaRows.length}/${idnaRequests.length}, want 2/2`);
     }
@@ -4269,7 +4288,7 @@ async function runW2HttpClientIntegration() {
       throw new Error(`method validation requests mismatch: ${JSON.stringify(methodRows)}`);
     }
     if (byPath('/bad-port').length !== 0) throw new Error('nonnumeric port reached the local HTTP peer');
-    if (tlsRows.length !== 4 || tlsRequests.length !== 1 || tlsRequests[0].method !== 'GET' ||
+    if (tlsRows.length !== 6 || tlsRequests.length !== 1 || tlsRequests[0].method !== 'GET' ||
         tlsRequests[0].pathname !== '/tls' || tlsRequests[0].body !== '') {
       throw new Error(`TLS integration cases/requests mismatch: ${JSON.stringify({ cases: tlsRows.length, requests: tlsRequests })}`);
     }

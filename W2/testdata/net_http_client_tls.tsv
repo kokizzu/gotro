@@ -1,5 +1,7 @@
-# name|host|trust mode|expected result
-trusted-ip|127.0.0.1|test-ca|success
-untrusted-ip|127.0.0.1|system|tls-error
-trusted-wrong-host|wrong-host.invalid|test-ca|tls-error
-https-to-http|127.0.0.1|system|protocol-error
+# name|host|trust mode|expected result|TLS server name override or -
+trusted-ip|127.0.0.1|test-ca|success|-
+untrusted-ip|127.0.0.1|system|tls-error|-
+trusted-wrong-host|wrong-host.invalid|test-ca|tls-error|-
+https-to-http|127.0.0.1|system|protocol-error|-
+server-name-override|some-other-host.tld|test-ca|success|example.com
+server-name-override-mismatch|127.0.0.1|test-ca|tls-error|wrong-host.invalid
