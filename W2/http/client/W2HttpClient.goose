@@ -768,6 +768,26 @@ fn Do(
     ) { event, cookies => FollowRedirect() };
 }
 
+// DoWithResponseHeaderTimeout applies Go Transport.ResponseHeaderTimeout to
+// each HTTP/1 request. Timeout is in milliseconds; a nonpositive value
+// disables the header deadline. The caller's Session timeout still bounds
+// connect, write, and body-read operations.
+fn DoWithResponseHeaderTimeout(
+    session:                    http::Session&,
+    method:                     const u8[:],
+    url:                        const u8[:],
+    headers:                    const W2Http::HeaderField[:],
+    media:                      const u8[:],
+    body:                       const u8[:],
+    response_header_timeout_ms: i64,
+) -> http::ClientResponse, http::Error {
+    var ignored_trailers = TrailerList { .. };
+    return w2_http_client_do(
+        session, method, url, headers, media, body, false, 0, false, DefaultExpectContinueTimeout, false,
+        ignored_trailers, [], "", [], false, "", "", "", "", "", "", "", response_header_timeout_ms,
+    ) { event, cookies => FollowRedirect() };
+}
+
 // DoWithSOCKS5Proxy sends HTTP/1 requests through a SOCKS5 proxy. It uses the
 // no-authentication SOCKS5 method, asks the proxy to resolve DNS names, and
 // verifies TLS for HTTPS targets with the session's TLS context. Each request
@@ -1139,29 +1159,30 @@ fn DoWithCookieJar<Jar: fn(CookieJarEvent, const u8[:][>..]&)>(
 }
 
 fn w2_http_client_do<Callback: fn(ClientCallbackEvent, const u8[:][>..]&) -> RedirectDecision>(
-    session:                   http::Session&,
-    method:                    const u8[:],
-    url:                       const u8[:],
-    headers:                   const W2Http::HeaderField[:],
-    media:                     const u8[:],
-    body:                      const u8[:],
-    cookie_jar_enabled:        bool,
-    max_response_header_bytes: i64,
-    redirect_policy_enabled:   bool,
-    expect_continue_timeout:   i64,
-    deliver_1xx:               bool,
-    trailers:                  TrailerList&,
-    request_trailers:          const W2Http::HeaderField[:],
-    proxy_url:                 const u8[:]                  = "",
-    proxy_connect_headers:     const W2Http::HeaderField[:] = [],
-    use_environment_proxy:     bool                         = false,
-    http_proxy_upper:          const u8[:]                  = "",
-    http_proxy_lower:          const u8[:]                  = "",
-    https_proxy_upper:         const u8[:]                  = "",
-    https_proxy_lower:         const u8[:]                  = "",
-    no_proxy_upper:            const u8[:]                  = "",
-    no_proxy_lower:            const u8[:]                  = "",
-    request_method_env:        const u8[:]                  = "",
+    session:                    http::Session&,
+    method:                     const u8[:],
+    url:                        const u8[:],
+    headers:                    const W2Http::HeaderField[:],
+    media:                      const u8[:],
+    body:                       const u8[:],
+    cookie_jar_enabled:         bool,
+    max_response_header_bytes:  i64,
+    redirect_policy_enabled:    bool,
+    expect_continue_timeout:    i64,
+    deliver_1xx:                bool,
+    trailers:                   TrailerList&,
+    request_trailers:           const W2Http::HeaderField[:],
+    proxy_url:                  const u8[:]                  = "",
+    proxy_connect_headers:      const W2Http::HeaderField[:] = [],
+    use_environment_proxy:      bool                         = false,
+    http_proxy_upper:           const u8[:]                  = "",
+    http_proxy_lower:           const u8[:]                  = "",
+    https_proxy_upper:          const u8[:]                  = "",
+    https_proxy_lower:          const u8[:]                  = "",
+    no_proxy_upper:             const u8[:]                  = "",
+    no_proxy_lower:             const u8[:]                  = "",
+    request_method_env:         const u8[:]                  = "",
+    response_header_timeout_ms: i64                          = 0,
 ) -> http::ClientResponse, http::Error {
     var current_url:    u8[>..]     = str(url);
     var current_method: const u8[:] = if method.len == 0 { "GET" } else { method };
@@ -1231,6 +1252,7 @@ fn w2_http_client_do<Callback: fn(ClientCallbackEvent, const u8[:][>..]&) -> Red
             has_referer,
             max_response_header_bytes,
             expect_continue_timeout,
+            response_header_timeout_ms,
             deliver_1xx,
             trailers,
             request_trailers,
@@ -1497,6 +1519,7 @@ fn w2_http_client_send<InfoCallback: fn(ClientCallbackEvent, const u8[:][>..]&) 
     has_referer:                  bool,
     max_response_header_bytes:    i64,
     expect_continue_timeout:      i64,
+    response_header_timeout_ms:   i64,
     deliver_1xx:                  bool,
     trailers:                     TrailerList&,
     request_trailers:             const W2Http::HeaderField[:],
@@ -1519,7 +1542,8 @@ fn w2_http_client_send<InfoCallback: fn(ClientCallbackEvent, const u8[:][>..]&) 
     }
     return w2_http_client_exchange_with_host(
         session, method, url, host_override, send_host_override && host_override.len > 0, request, headers,
-        max_response_header_bytes, expect_continue_timeout, deliver_1xx, trailers, active_request_trailers, proxy_url,
+        max_response_header_bytes, expect_continue_timeout, response_header_timeout_ms, deliver_1xx, trailers,
+        active_request_trailers, proxy_url,
         proxy_connect_headers,
     ) { event, cookies => InfoCallback(event, cookies) };
 }
@@ -1825,20 +1849,21 @@ fn w2_http_client_append_chunk_size(out: u8[>..]&, size: i64) {
 // Host field, or the TLS server name. The actual exchange stays on its public
 // HTTP/1 socket API.
 fn w2_http_client_exchange_with_host<InfoCallback: fn(ClientCallbackEvent, const u8[:][>..]&) -> RedirectDecision>(
-    session:                   http::Session&,
-    method:                    const u8[:],
-    url:                       const u8[:],
-    host:                      const u8[:],
-    use_host_override:         bool,
-    request:                   http::ClientRequest&,
-    headers:                   const W2Http::HeaderField[:],
-    max_response_header_bytes: i64,
-    expect_continue_timeout:   i64,
-    deliver_1xx:               bool,
-    trailers:                  TrailerList&,
-    request_trailers:          const W2Http::HeaderField[:],
-    proxy_url:                 const u8[:]                  = "",
-    proxy_connect_headers:     const W2Http::HeaderField[:] = [],
+    session:                    http::Session&,
+    method:                     const u8[:],
+    url:                        const u8[:],
+    host:                       const u8[:],
+    use_host_override:          bool,
+    request:                    http::ClientRequest&,
+    headers:                    const W2Http::HeaderField[:],
+    max_response_header_bytes:  i64,
+    expect_continue_timeout:    i64,
+    response_header_timeout_ms: i64,
+    deliver_1xx:                bool,
+    trailers:                   TrailerList&,
+    request_trailers:           const W2Http::HeaderField[:],
+    proxy_url:                  const u8[:]                  = "",
+    proxy_connect_headers:      const W2Http::HeaderField[:] = [],
 ) -> http::ClientResponse, http::Error {
     var response = http::ClientResponse { .. };
     var normalized_target_url: u8[>..] = [];
@@ -1851,7 +1876,8 @@ fn w2_http_client_exchange_with_host<InfoCallback: fn(ClientCallbackEvent, const
     if !w2_http_client_host_has_non_ascii(parsed_url.host) {
         let ascii_response, ascii_error = w2_http_client_exchange_with_host_ascii(
             session, method, normalized_target_url, host, use_host_override, request, headers,
-            max_response_header_bytes, expect_continue_timeout, deliver_1xx, trailers, request_trailers, proxy_url,
+            max_response_header_bytes, expect_continue_timeout, response_header_timeout_ms, deliver_1xx, trailers,
+            request_trailers, proxy_url,
             proxy_connect_headers,
         ) { event, cookie_lines => InfoCallback(event, cookie_lines) };
         return ascii_response, ascii_error;
@@ -1866,7 +1892,8 @@ fn w2_http_client_exchange_with_host<InfoCallback: fn(ClientCallbackEvent, const
     normalized_url.append(parsed_url.target);
     let ascii_response, ascii_error = w2_http_client_exchange_with_host_ascii(
         session, method, normalized_url, host, use_host_override, request, headers,
-        max_response_header_bytes, expect_continue_timeout, deliver_1xx, trailers, request_trailers, proxy_url,
+        max_response_header_bytes, expect_continue_timeout, response_header_timeout_ms, deliver_1xx, trailers,
+        request_trailers, proxy_url,
         proxy_connect_headers,
     ) { event, cookie_lines => InfoCallback(event, cookie_lines) };
     return ascii_response, ascii_error;
@@ -1874,20 +1901,21 @@ fn w2_http_client_exchange_with_host<InfoCallback: fn(ClientCallbackEvent, const
 
 // Request.Host without changing the URL peer or TLS name.
 fn w2_http_client_exchange_with_host_ascii<InfoCallback: fn(ClientCallbackEvent, const u8[:][>..]&) -> RedirectDecision>(
-    session:                   http::Session&,
-    method:                    const u8[:],
-    url:                       const u8[:],
-    host:                      const u8[:],
-    use_host_override:         bool,
-    request:                   http::ClientRequest&,
-    headers:                   const W2Http::HeaderField[:],
-    max_response_header_bytes: i64,
-    expect_continue_timeout:   i64,
-    deliver_1xx:               bool,
-    trailers:                  TrailerList&,
-    request_trailers:          const W2Http::HeaderField[:],
-    proxy_url:                 const u8[:]                  = "",
-    proxy_connect_headers:     const W2Http::HeaderField[:] = [],
+    session:                    http::Session&,
+    method:                     const u8[:],
+    url:                        const u8[:],
+    host:                       const u8[:],
+    use_host_override:          bool,
+    request:                    http::ClientRequest&,
+    headers:                    const W2Http::HeaderField[:],
+    max_response_header_bytes:  i64,
+    expect_continue_timeout:    i64,
+    response_header_timeout_ms: i64,
+    deliver_1xx:                bool,
+    trailers:                   TrailerList&,
+    request_trailers:           const W2Http::HeaderField[:],
+    proxy_url:                  const u8[:]                  = "",
+    proxy_connect_headers:      const W2Http::HeaderField[:] = [],
 ) -> http::ClientResponse, http::Error {
     var response = http::ClientResponse { .. };
     w2_http_client_begin_response_trailers(trailers);
@@ -2023,17 +2051,40 @@ fn w2_http_client_exchange_with_host_ascii<InfoCallback: fn(ClientCallbackEvent,
             }
         }
     }
+    var response_header_deadline = 0;
+    var response_header_timeout_active = response_header_timeout_ms > 0;
+    if response_header_timeout_active {
+        response_header_deadline = http::net_clock_ms() + response_header_timeout_ms;
+    }
     loop {
+        let original_session_timeout = session.ms;
+        var response_header_wait_ms = 0;
+        if response_header_timeout_active {
+            response_header_wait_ms = response_header_deadline - http::net_clock_ms();
+            if response_header_wait_ms <= 0 {
+                http::hangup(session);
+                response.status = 0;
+                return response, w2_http_client_response_header_timeout_error();
+            }
+            if original_session_timeout < 0 || response_header_wait_ms < original_session_timeout {
+                session.ms = response_header_wait_ms;
+            }
+        }
         let count, read_error = http::take(session, buffer);
+        session.ms = original_session_timeout;
         if read_error.code != 0 {
             http::hangup(session);
             response.status = 0;
+            if response_header_timeout_active && read_error.code == http::ETIMEDOUT &&
+                (original_session_timeout < 0 || response_header_wait_ms <= original_session_timeout) {
+                return response, w2_http_client_response_header_timeout_error();
+            }
             return response, read_error;
         }
         if count > 0 { raw.append(buffer[..count]); }
         var response_raw: const u8[:] = raw;
         if deliver_1xx {
-            let next_scan, _, _, informational_error = w2_http_client_scan_informational(
+            let next_scan, final_status, _, informational_error = w2_http_client_scan_informational(
                 raw, informational_scan, response_header_limit,
             ) { event, cookies => InfoCallback(event, cookies) };
             informational_scan = next_scan;
@@ -2042,6 +2093,7 @@ fn w2_http_client_exchange_with_host_ascii<InfoCallback: fn(ClientCallbackEvent,
                 response.status = 0;
                 return response, informational_error;
             }
+            if final_status >= 200 || final_status == 101 { response_header_timeout_active = false; }
             response_raw = raw[informational_scan..];
         } else if w2_http_client_response_header_limit_exceeded(
             raw, response_header_limit, response_header_limit_state,
@@ -2049,6 +2101,7 @@ fn w2_http_client_exchange_with_host_ascii<InfoCallback: fn(ClientCallbackEvent,
             http::hangup(session);
             return response, w2_http_client_policy_error("response headers exceeded");
         }
+        if response_header_limit_state.Complete { response_header_timeout_active = false; }
         let read = ReadResponse(response_raw, count == 0, method == "HEAD", session.max_body, response);
         if read == http::READ_COMPLETE || read == http::READ_AT_CLOSE {
             if !w2_http_client_copy_response_trailers(raw, method == "HEAD", response.status, trailers) {
@@ -2889,6 +2942,10 @@ fn w2_http_client_no_error() -> http::Error { return http::Error { call: "", cod
 
 fn w2_http_client_policy_error(call: const u8[:]) -> http::Error {
     return http::Error { call: call, code: 22 };
+}
+
+fn w2_http_client_response_header_timeout_error() -> http::Error {
+    return http::Error { call: "timeout awaiting response headers", code: http::ETIMEDOUT };
 }
 
 fn w2_http_response_needs_normalization(raw: const u8[:]) -> bool {

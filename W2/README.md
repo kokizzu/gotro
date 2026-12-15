@@ -530,6 +530,16 @@ headers and while reading a partial body with Goose's session wait limit in
 those phases. Goose detects
 both timeouts, but its buffered `Do` returns an error with status zero; Go
 returns the body-phase response headers and the bytes read before the timeout.
+A separate `DoWithResponseHeaderTimeout` option ports the HTTP/1
+`Transport.ResponseHeaderTimeout` behavior. Eight shared Go/Goose cases cover
+fast/slow/fast responses, a delayed body that exceeds the header deadline, a
+disabled deadline, a delayed 103 followed by a stalled final response, and a
+two-hop redirect whose per-hop waits are each below the limit while their sum
+exceeds it. The deadline starts after request transmission, continues across
+partial and informational headers, resets for each redirect request, and is
+removed once final headers arrive so the Session timeout governs body reads.
+Goose reports the header timeout with `ETIMEDOUT` and the call name
+`timeout awaiting response headers`.
 A stalled local TLS peer also ports `TestTransportTLSHandshakeTimeout`; the Go
 transport's handshake timer and Goose's session wait limit both fail before
 the peer can send an HTTP response.

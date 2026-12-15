@@ -2818,6 +2818,13 @@ async function runW2HttpClientIntegration() {
     .split('\n')
     .filter((line) => line.length > 0 && !line.startsWith('#'))
     .map((line) => line.split('|'));
+  const responseHeaderTimeoutRows = readFileSync(path.join(root, 'W2/testdata/net_http_response_header_timeout.tsv'), 'utf8')
+    .split('\n')
+    .filter((line) => line.length > 0 && !line.startsWith('#'))
+    .map((line) => line.split('|'));
+  const responseHeaderTimeoutFixtures = new Map(responseHeaderTimeoutRows.map((fields) => [
+    `/response-header-timeout/${fields[0]}`, fields,
+  ]));
   const expectContinueRows = readFileSync(path.join(root, 'W2/testdata/net_http_client_expect_continue.tsv'), 'utf8')
     .split('\n')
     .filter((line) => line.length > 0 && !line.startsWith('#'))
@@ -3108,6 +3115,88 @@ async function runW2HttpClientIntegration() {
             clearTimeout(timer);
             pendingResponseTimers.delete(timer);
           });
+          return;
+        }
+        const responseHeaderTimeoutFields = responseHeaderTimeoutFixtures.get(parsed.pathname);
+        if (parsed.pathname === '/response-header-timeout/redirect-final') {
+          const fields = responseHeaderTimeoutFixtures.get('/response-header-timeout/redirect-chain');
+          const timer = setTimeout(() => {
+            pendingResponseTimers.delete(timer);
+            if (!response.destroyed) response.end('redirected');
+          }, Number(fields[3]));
+          pendingResponseTimers.add(timer);
+          response.once('close', () => {
+            clearTimeout(timer);
+            pendingResponseTimers.delete(timer);
+          });
+          return;
+        }
+        if (responseHeaderTimeoutFields) {
+          const fields = responseHeaderTimeoutFields;
+          const delay = Number(fields[3]);
+          const finishLater = (bodyText) => {
+            const timer = setTimeout(() => {
+              pendingResponseTimers.delete(timer);
+              if (!response.destroyed) response.end(bodyText);
+            }, delay);
+            pendingResponseTimers.add(timer);
+            response.once('close', () => {
+              clearTimeout(timer);
+              pendingResponseTimers.delete(timer);
+            });
+          };
+          if (fields[1] === 'fast') {
+            response.end('fast');
+          } else if (fields[1] === 'body') {
+            response.writeHead(200, { 'Content-Length': '8' });
+            response.write('part');
+            response.flushHeaders();
+            finishLater('done');
+          } else if (fields[1] === 'informational') {
+            response.socket.write('HTTP/1.1 103 Early Hints\r\nLink: </style.css>; rel=preload\r\n\r\n');
+            finishLater('late');
+          } else if (fields[1] === 'redirect') {
+            const timer = setTimeout(() => {
+              pendingResponseTimers.delete(timer);
+              if (!response.destroyed) {
+                response.writeHead(302, { Location: '/response-header-timeout/redirect-final' });
+                response.end();
+              }
+            }, delay);
+            pendingResponseTimers.add(timer);
+            response.once('close', () => {
+              clearTimeout(timer);
+              pendingResponseTimers.delete(timer);
+            });
+          } else if (fields[1] === 'partial') {
+            const socket = response.socket;
+            const partialTimers = new Set();
+            const writeLater = (chunk, finish = false) => {
+              const timer = setTimeout(() => {
+                pendingResponseTimers.delete(timer);
+                partialTimers.delete(timer);
+                if (socket.destroyed) return;
+                if (finish) socket.end(chunk);
+                else socket.write(chunk);
+                if (!finish) writeLater('\r\npart', true);
+              }, delay);
+              partialTimers.add(timer);
+              pendingResponseTimers.add(timer);
+            };
+            response.once('close', () => {
+              for (const timer of partialTimers) {
+                clearTimeout(timer);
+                pendingResponseTimers.delete(timer);
+              }
+              partialTimers.clear();
+            });
+            socket.write('HTTP/1.1 200 OK\r\nContent-Length: 4\r\nX-Test:');
+            writeLater(' value\r\n');
+          } else if (fields[1] === 'headers') {
+            finishLater('late');
+          } else {
+            throw new Error(`unknown response-header timeout phase ${fields[1]}`);
+          }
           return;
         }
         const sequence = parsed.pathname.match(/^\/sequence\/([^/]+)$/);
@@ -4134,6 +4223,17 @@ async function runW2HttpClientIntegration() {
     const timedBody = byPath('/timeout-body');
     if (timeoutRows.length !== 2 || timedHeaders.length !== 1 || timedBody.length !== 1) {
       throw new Error(`timeout integration cases/requests mismatch: ${JSON.stringify({ cases: timeoutRows.length, headers: timedHeaders, body: timedBody })}`);
+    }
+    const responseHeaderTimeoutRequests = requests.filter((request) =>
+      request.url.startsWith('/response-header-timeout/'));
+    if (responseHeaderTimeoutRows.length !== 8 || responseHeaderTimeoutRequests.length !== responseHeaderTimeoutRows.length + 1 ||
+        responseHeaderTimeoutRows.some((fields) => responseHeaderTimeoutRequests.filter((request) =>
+          request.url === `/response-header-timeout/${fields[0]}`).length !== 1) ||
+        responseHeaderTimeoutRequests.filter((request) => request.url === '/response-header-timeout/redirect-final').length !== 1) {
+      throw new Error(`response-header timeout integration cases/requests mismatch: ${JSON.stringify({
+        cases: responseHeaderTimeoutRows.length,
+        requests: responseHeaderTimeoutRequests.map((request) => request.url),
+      })}`);
     }
     if (byPath('/no-location').length !== 1) throw new Error('3xx response without Location was followed');
     if (noLocationRows.length !== 2 || noLocationRequests.length !== 2 ||

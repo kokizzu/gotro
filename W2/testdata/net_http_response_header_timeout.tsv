@@ -1,0 +1,9 @@
+# case|phase|response header timeout ms|server delay ms|expectation
+fast-before|fast|250|0|success
+stalled-headers|headers|250|600|timeout
+fast-after|fast|250|0|success
+stalled-body|body|250|350|success
+disabled-header-timeout|headers|0|150|success
+informational-then-stall|informational|250|600|timeout
+redirect-chain|redirect|250|175|success
+partial-header-timeout|partial|250|150|timeout

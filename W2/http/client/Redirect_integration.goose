@@ -31,6 +31,48 @@ fn verify_timeout_case(session: http::Session&, url: const u8[:]) {
     http::free(session);
 }
 
+fn verify_response_header_timeout_cases(base_url: const u8[:]) {
+    let fixture = L::ReadFile("W2/testdata/net_http_response_header_timeout.tsv");
+    assert(fixture.len > 0);
+    let lines = S::Split(fixture, "\n");
+    var session = http::session(2000);
+    var cases = 0;
+    for line_index in lines.len {
+        let line = lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 5);
+        let timeout_ms = S::AsI(fields[2]);
+        assert(timeout_ms >= 0);
+        if fields[1] == "headers" || fields[1] == "body" || fields[1] == "informational" {
+            assert(S::AsI(fields[3]) > timeout_ms);
+        } else if fields[1] == "redirect" {
+            assert(S::AsI(fields[3]) < timeout_ms);
+        } else if fields[1] == "partial" {
+            assert(S::AsI(fields[3]) * 2 > timeout_ms);
+        }
+        let url = str(base_url, "/response-header-timeout/", fields[0]);
+        let response, error = W2HttpClient::DoWithResponseHeaderTimeout(
+            session, "GET", url, [], "", "", timeout_ms,
+        );
+        if fields[4] == "timeout" {
+            assert(error.code == http::ETIMEDOUT && error.call == "timeout awaiting response headers");
+            assert(response.status == 0);
+        } else {
+            assert(fields[4] == "success");
+            assert(error.code == 0 && response.status == 200);
+            let want_body = if fields[1] == "fast" { "fast" }
+                else if fields[1] == "body" { "partdone" }
+                else if fields[1] == "redirect" { "redirected" }
+                else { "late" };
+            assert(response.body == want_body);
+        }
+        cases++;
+    }
+    assert(cases == 8);
+    http::free(session);
+}
+
 fn verify_gzip_cases(session: http::Session&, base_url: const u8[:]) {
     let fixture = L::ReadFile("W2/testdata/net_http_client_gzip.tsv");
     assert(fixture.len > 0);
@@ -1442,6 +1484,7 @@ fn main() {
         timeout_cases++;
     }
     assert(timeout_cases == 2);
+    verify_response_header_timeout_cases(base_url);
 
     let redirected_post, post_error = W2HttpClient::Do(session, "POST", str(base_url, "/method-301"), headers, "text/plain", "payload");
     assert(post_error.code == 0 && redirected_post.status == 200 && redirected_post.body == "final-301");

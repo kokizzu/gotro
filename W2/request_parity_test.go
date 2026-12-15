@@ -4606,6 +4606,173 @@ func TestW2SharedNetHTTPClientTimeoutParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPResponseHeaderTimeoutParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_response_header_timeout.tsv", 5, "|")
+	if len(rows) != 8 {
+		t.Fatalf("shared response-header timeout cases = %d, want 8", len(rows))
+	}
+
+	type responseHeaderTimeoutSpec struct {
+		fields []string
+		delay  time.Duration
+	}
+	specs := make(map[string]responseHeaderTimeoutSpec, len(rows))
+	for _, fields := range rows {
+		specs[fields[0]] = responseHeaderTimeoutSpec{
+			fields: fields,
+			delay:  time.Duration(mustAtoi(t, fields[3])) * time.Millisecond,
+		}
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		name := strings.TrimPrefix(r.URL.Path, "/response-header-timeout/")
+		spec, ok := specs[name]
+		phase := ""
+		if name == "redirect-final" {
+			spec, ok = specs["redirect-chain"]
+			phase = "redirect-final"
+		}
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		fields := spec.fields
+		delay := spec.delay
+		if phase == "" {
+			phase = fields[1]
+		}
+		wait := func() bool {
+			timer := time.NewTimer(delay)
+			defer timer.Stop()
+			select {
+			case <-r.Context().Done():
+				return false
+			case <-timer.C:
+				return true
+			}
+		}
+		switch phase {
+		case "fast":
+			_, _ = io.WriteString(w, "fast")
+		case "headers":
+			if wait() {
+				_, _ = io.WriteString(w, "late")
+			}
+		case "body":
+			w.Header().Set("Content-Length", "8")
+			w.WriteHeader(http.StatusOK)
+			_, _ = io.WriteString(w, "part")
+			w.(http.Flusher).Flush()
+			if wait() {
+				_, _ = io.WriteString(w, "done")
+			}
+		case "informational":
+			hijacker, ok := w.(http.Hijacker)
+			if !ok {
+				t.Error("HTTP server does not support connection hijacking for informational-header test")
+				return
+			}
+			connection, buffered, hijackErr := hijacker.Hijack()
+			if hijackErr != nil {
+				t.Errorf("hijack informational-header connection: %v", hijackErr)
+				return
+			}
+			defer connection.Close()
+			_, _ = buffered.WriteString("HTTP/1.1 103 Early Hints\r\nLink: </style.css>; rel=preload\r\n\r\n")
+			_ = buffered.Flush()
+			if wait() {
+				_, _ = buffered.WriteString("HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\nlate")
+				_ = buffered.Flush()
+			}
+		case "redirect":
+			if wait() {
+				w.Header().Set("Location", "/response-header-timeout/redirect-final")
+				w.WriteHeader(http.StatusFound)
+			}
+		case "redirect-final":
+			if wait() {
+				_, _ = io.WriteString(w, "redirected")
+			}
+		case "partial":
+			hijacker, ok := w.(http.Hijacker)
+			if !ok {
+				t.Error("HTTP server does not support connection hijacking for partial-header test")
+				return
+			}
+			connection, buffered, hijackErr := hijacker.Hijack()
+			if hijackErr != nil {
+				t.Errorf("hijack partial-header connection: %v", hijackErr)
+				return
+			}
+			defer connection.Close()
+			_, _ = buffered.WriteString("HTTP/1.1 200 OK\r\nContent-Length: 4\r\nX-Test:")
+			_ = buffered.Flush()
+			if !wait() {
+				return
+			}
+			_, _ = buffered.WriteString(" value\r\n")
+			_ = buffered.Flush()
+			if !wait() {
+				return
+			}
+			_, _ = buffered.WriteString("\r\npart")
+			_ = buffered.Flush()
+		default:
+			t.Errorf("unknown response-header timeout phase %q", fields[1])
+		}
+	}))
+	defer server.Close()
+
+	transport := &http.Transport{
+		ResponseHeaderTimeout: time.Duration(mustAtoi(t, rows[0][2])) * time.Millisecond,
+	}
+	defer transport.CloseIdleConnections()
+	client := &http.Client{Transport: transport}
+	for _, fields := range rows {
+		fields := fields
+		t.Run(fields[0], func(t *testing.T) {
+			timeoutMS := mustAtoi(t, fields[2])
+			requestClient := client
+			var disabledTransport *http.Transport
+			if timeoutMS == 0 {
+				disabledTransport = &http.Transport{}
+				defer disabledTransport.CloseIdleConnections()
+				requestClient = &http.Client{Transport: disabledTransport}
+			}
+			response, requestErr := requestClient.Get(server.URL + "/response-header-timeout/" + fields[0])
+			if fields[4] == "timeout" {
+				if response != nil {
+					_ = response.Body.Close()
+					t.Fatalf("timed-out request returned status %d", response.StatusCode)
+				}
+				requireNetHTTPTimeout(t, requestErr)
+				if !strings.Contains(requestErr.Error(), "timeout awaiting response headers") {
+					t.Fatalf("response-header timeout error = %v", requestErr)
+				}
+				return
+			}
+			if requestErr != nil {
+				t.Fatalf("request returned an unexpected error: %v", requestErr)
+			}
+			defer response.Body.Close()
+			body, readErr := io.ReadAll(response.Body)
+			if readErr != nil {
+				t.Fatalf("read response body: %v", readErr)
+			}
+			wantBody := "fast"
+			if fields[1] == "body" {
+				wantBody = "partdone"
+			} else if fields[1] == "headers" {
+				wantBody = "late"
+			} else if fields[1] == "redirect" {
+				wantBody = "redirected"
+			}
+			if response.StatusCode != http.StatusOK || string(body) != wantBody {
+				t.Fatalf("response = %d %q, want 200 %q", response.StatusCode, body, wantBody)
+			}
+		})
+	}
+}
+
 func TestW2SharedNetHTTPClientTLSHandshakeTimeoutParity(t *testing.T) {
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
