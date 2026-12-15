@@ -3971,6 +3971,95 @@ func TestW2SharedNetHTTPClientHTTPProxyConnectHeaderLimitParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPClientHTTPProxyConnectTimeoutParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_client_proxy_connect_timeout.tsv", 5, "|")
+	if len(rows) != 1 {
+		t.Fatalf("shared CONNECT timeout cases = %d, want 1", len(rows))
+	}
+	for _, fields := range rows {
+		fields := fields
+		t.Run(fields[0], func(t *testing.T) {
+			timeout := time.Duration(mustAtoi(t, fields[1])) * time.Millisecond
+			if timeout <= 0 {
+				t.Fatalf("invalid CONNECT timeout %q", fields[1])
+			}
+			listener, err := net.Listen("tcp", "127.0.0.1:0")
+			if err != nil {
+				t.Fatalf("listen for stalled CONNECT proxy: %v", err)
+			}
+			defer listener.Close()
+			proxyURL, err := url.Parse("http://" + listener.Addr().String())
+			if err != nil {
+				t.Fatalf("parse proxy URL: %v", err)
+			}
+			serverDone := make(chan error, 1)
+			go func() {
+				conn, err := listener.Accept()
+				if err != nil {
+					serverDone <- fmt.Errorf("accept proxy connection: %w", err)
+					return
+				}
+				defer conn.Close()
+				_ = conn.SetReadDeadline(time.Now().Add(3 * time.Second))
+				reader := bufio.NewReader(conn)
+				request, err := http.ReadRequest(reader)
+				if err != nil {
+					serverDone <- fmt.Errorf("read CONNECT request: %w", err)
+					return
+				}
+				if request.Method != http.MethodConnect || request.Host != fields[4] {
+					serverDone <- fmt.Errorf("proxy request = %s Host=%q, want CONNECT Host=%q", request.Method, request.Host, fields[4])
+					return
+				}
+				var oneByte [1]byte
+				if _, err := reader.Read(oneByte[:]); err != io.EOF {
+					serverDone <- fmt.Errorf("proxy read after CONNECT = %v, want EOF after client timeout", err)
+					return
+				}
+				serverDone <- nil
+			}()
+
+			transport := &http.Transport{
+				Proxy: http.ProxyURL(proxyURL),
+				DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
+					conn, err := (&net.Dialer{}).DialContext(ctx, network, address)
+					if err != nil {
+						return nil, err
+					}
+					if err := conn.SetReadDeadline(time.Now().Add(timeout)); err != nil {
+						_ = conn.Close()
+						return nil, err
+					}
+					return conn, nil
+				},
+			}
+			defer transport.CloseIdleConnections()
+			client := &http.Client{Transport: transport}
+			request, err := http.NewRequest(fields[2], fields[3], nil)
+			if err != nil {
+				t.Fatalf("create request: %v", err)
+			}
+			response, requestErr := client.Do(request)
+			if response != nil {
+				_ = response.Body.Close()
+				t.Fatalf("stalled CONNECT returned response %d", response.StatusCode)
+			}
+			var timeoutErr net.Error
+			if !errors.As(requestErr, &timeoutErr) || !timeoutErr.Timeout() {
+				t.Fatalf("stalled CONNECT error = %v, want a timed-out proxy read", requestErr)
+			}
+			select {
+			case serverErr := <-serverDone:
+				if serverErr != nil {
+					t.Fatal(serverErr)
+				}
+			case <-time.After(3 * time.Second):
+				t.Fatal("proxy connection remained open after the CONNECT request timed out")
+			}
+		})
+	}
+}
+
 func mustURLHost(t *testing.T, rawURL string) string {
 	t.Helper()
 	parsed, err := url.Parse(rawURL)

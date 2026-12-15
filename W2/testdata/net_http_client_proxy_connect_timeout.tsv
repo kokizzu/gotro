@@ -1,0 +1,2 @@
+#case|timeout ms|method|target URL|CONNECT authority
+stalled-connect|250|GET|https://origin.test/|origin.test:443

@@ -285,6 +285,32 @@ fn verify_http_proxy_connect_header_limit(
     assert(cases == 1);
 }
 
+fn verify_http_proxy_connect_timeout(
+    proxy_url: const u8[:],
+) {
+    let fixture = L::ReadFile("W2/testdata/net_http_client_proxy_connect_timeout.tsv");
+    assert(fixture.len > 0);
+    let lines = S::Split(fixture, "\n");
+    var cases = 0;
+    for line_index in lines.len {
+        let line = lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 5);
+        let timeout_ms = S::AsI(fields[1]);
+        assert(timeout_ms > 0);
+        var timeout_session = http::session(timeout_ms);
+        timeout_session.via = "127.0.0.1";
+        let response, error = W2HttpClient::DoWithHTTPProxy(
+            timeout_session, fields[2], fields[3], proxy_url, [], "", "",
+        );
+        assert(error.code != 0 && response.status == 0);
+        http::free(timeout_session);
+        cases++;
+    }
+    assert(cases == 1);
+}
+
 fn verify_http_proxy(
     session:       http::Session&,
     tls_session:   http::Session&,
@@ -371,6 +397,7 @@ fn verify_http_proxy(
     assert(connect_cases == 7);
     verify_http_proxy_connect_response_callback(tls_session, proxy_url, tls_port);
     verify_http_proxy_connect_header_limit(tls_session, proxy_url);
+    verify_http_proxy_connect_timeout(proxy_url);
 
     let untrusted_response, untrusted_error = W2HttpClient::DoWithHTTPProxy(
         session, "GET", "http://origin.test:8081/proxy/secure?q=three", tls_proxy_url, [], "", "",

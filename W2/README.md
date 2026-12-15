@@ -430,7 +430,11 @@ error closes the connection and fails the request; shared cases cover accepted
 `DoWithHTTPProxyMaxResponseHeaderBytes` applies one explicit limit to both the
 CONNECT response and the tunneled response. A 1 KiB malicious infinite CONNECT
 response is rejected and its socket is closed, matching
-`TestProxyWithInfiniteHeader`.
+`TestProxyWithInfiniteHeader`. A stalled CONNECT response also times out and
+closes the proxy socket, matching the cleanup behavior in
+`TestTransportProxyHTTPSConnectLeak`; the external Go parity test uses a
+short dialer read deadline because that Go test shortens an internal timer
+through a private hook, while Goose uses its session read timeout.
 Shared Go/Goose cases cover HTTP and HTTPS proxies for HTTP targets, a
 `TestTransportProxy`-style CONNECT for GET and HEAD, target trust and hostname
 failures, static and callback-selected CONNECT-only headers, and a proxy's 407

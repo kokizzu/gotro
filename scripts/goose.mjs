@@ -2778,6 +2778,10 @@ async function runW2HttpClientIntegration() {
     .split('\n')
     .filter((line) => line.length > 0 && !line.startsWith('#'))
     .map((line) => line.split('|'));
+  const proxyConnectTimeoutRows = readFileSync(path.join(root, 'W2/testdata/net_http_client_proxy_connect_timeout.tsv'), 'utf8')
+    .split('\n')
+    .filter((line) => line.length > 0 && !line.startsWith('#'))
+    .map((line) => line.split('|'));
   const idnaRequests = [];
   const hostSanitizationRequests = [];
   const gzipRequests = [];
@@ -2787,6 +2791,8 @@ async function runW2HttpClientIntegration() {
   const proxyConnectResponseRequests = [];
   const proxyConnectHeaderLimitRequests = [];
   const proxyConnectHeaderLimitClosures = [];
+  const proxyConnectTimeoutRequests = [];
+  const proxyConnectTimeoutClosures = [];
   const tlsProxyConnectRequests = [];
   const proxyConnectSockets = new Set();
   const gzipLimitRequests = [];
@@ -3402,17 +3408,20 @@ async function runW2HttpClientIntegration() {
     const afterStandardConnect = proxyConnectRequests.length >= proxyConnectRows.length;
     const responseIndex = proxyConnectResponseRequests.length;
     const responseCase = afterStandardConnect && responseIndex < proxyConnectResponseRows.length;
-    const headerLimitCase = afterStandardConnect && !responseCase;
     const limitIndex = proxyConnectHeaderLimitRequests.length;
-    const fields = headerLimitCase
-      ? proxyConnectHeaderLimitRows[limitIndex]
-      : responseCase ? proxyConnectResponseRows[responseIndex] : proxyConnectRows[proxyConnectRequests.length];
+    const headerLimitCase = afterStandardConnect && !responseCase && limitIndex < proxyConnectHeaderLimitRows.length;
+    const timeoutCase = afterStandardConnect && !responseCase && !headerLimitCase;
+    const timeoutIndex = proxyConnectTimeoutRequests.length;
+    const fields = timeoutCase
+      ? proxyConnectTimeoutRows[timeoutIndex]
+      : headerLimitCase ? proxyConnectHeaderLimitRows[limitIndex]
+        : responseCase ? proxyConnectResponseRows[responseIndex] : proxyConnectRows[proxyConnectRequests.length];
     const expectedAuthority = fields
-      ? headerLimitCase ? fields[4] : `${responseCase ? fields[6] : fields[2]}:${tlsPort}`
+      ? headerLimitCase || timeoutCase ? fields[4] : `${responseCase ? fields[6] : fields[2]}:${tlsPort}`
       : '';
     if (!fields || request.method !== 'CONNECT' || request.url !== expectedAuthority ||
         request.headers.host !== expectedAuthority || request.headers['proxy-authorization'] !== undefined ||
-        (!responseCase && !headerLimitCase && fields[7] !== 'none' && (request.headers['user-agent'] !== fields[8] || request.headers['x-proxy-mode'] !== fields[9]))) {
+        (!responseCase && !headerLimitCase && !timeoutCase && fields[7] !== 'none' && (request.headers['user-agent'] !== fields[8] || request.headers['x-proxy-mode'] !== fields[9]))) {
       serverErrors.push(`proxy CONNECT = ${request.method} ${request.url} Host=${request.headers.host}, want CONNECT ${expectedAuthority}`);
       clientSocket.destroy();
       return;
@@ -3430,12 +3439,17 @@ async function runW2HttpClientIntegration() {
           clientSocket.destroy();
         }
       }, 3000);
-      clientSocket.once('close', () => {
+      const markClosed = () => {
         clientClosed = true;
         clearTimeout(closeTimer);
         proxyConnectSockets.delete(clientSocket);
         resolveClosed();
+      };
+      clientSocket.once('end', () => {
+        markClosed();
+        clientSocket.destroy();
       });
+      clientSocket.once('close', markClosed);
       const infiniteHeaderBytes = Buffer.from('infinite stream of bytes'.repeat(1024));
       const writeInfiniteHeader = () => {
         while (!clientSocket.destroyed && clientSocket.writable) {
@@ -3446,6 +3460,32 @@ async function runW2HttpClientIntegration() {
         }
       };
       writeInfiniteHeader();
+      return;
+    }
+    if (timeoutCase) {
+      proxyConnectTimeoutRequests.push({ authority: request.url, host: request.headers.host, timeout: Number(fields[1]) });
+      clientSocket.on('error', () => {});
+      proxyConnectSockets.add(clientSocket);
+      let resolveClosed;
+      proxyConnectTimeoutClosures.push(new Promise((resolve) => { resolveClosed = resolve; }));
+      let clientClosed = false;
+      const closeTimer = setTimeout(() => {
+        if (!clientClosed) {
+          serverErrors.push('proxy connection stayed open after the CONNECT request timed out');
+          clientSocket.destroy();
+        }
+      }, 3000);
+      const markClosed = () => {
+        clientClosed = true;
+        clearTimeout(closeTimer);
+        proxyConnectSockets.delete(clientSocket);
+        resolveClosed();
+      };
+      clientSocket.once('end', () => {
+        markClosed();
+        clientSocket.destroy();
+      });
+      clientSocket.once('close', markClosed);
       return;
     }
     if (responseCase) {
@@ -3460,11 +3500,16 @@ async function runW2HttpClientIntegration() {
             clientSocket.destroy();
           }
         }, 3000);
-        clientSocket.once('close', () => {
+        const markClosed = () => {
           clientClosed = true;
           clearTimeout(closeTimer);
           proxyConnectSockets.delete(clientSocket);
+        };
+        clientSocket.once('end', () => {
+          markClosed();
+          clientSocket.destroy();
         });
+        clientSocket.once('close', markClosed);
         clientSocket.write(`HTTP/1.1 ${fields[1]} Forbidden\r\nX-Proxy-Response: ${fields[2]}\r\nContent-Length: 0\r\n\r\n`);
         return;
       }
@@ -3768,12 +3813,13 @@ async function runW2HttpClientIntegration() {
     clearTimeout(timeout);
     if (result.code !== 0) throw new Error(`Goose HTTP client integration failed (${result.code}, ${result.signal}): ${childOutput}`);
 
-    if (proxyConnectHeaderLimitClosures.length > 0) {
+    const proxyConnectClosures = [...proxyConnectHeaderLimitClosures, ...proxyConnectTimeoutClosures];
+    if (proxyConnectClosures.length > 0) {
       const closed = await Promise.race([
-        Promise.all(proxyConnectHeaderLimitClosures).then(() => true),
+        Promise.all(proxyConnectClosures).then(() => true),
         new Promise((resolve) => setTimeout(() => resolve(false), 3000)),
       ]);
-      if (!closed) serverErrors.push('proxy connection did not close after the CONNECT response limit failure');
+      if (!closed) serverErrors.push('proxy connection did not close after the CONNECT limit or timeout failure');
     }
 
     if (serverErrors.length > 0) throw new Error(`Goose HTTP client peer assertion failed: ${serverErrors.join('; ')}`);
@@ -3796,12 +3842,13 @@ async function runW2HttpClientIntegration() {
     if (proxyConnectRows.length !== 7 || proxyConnectRequests.length !== proxyConnectRows.length ||
         proxyConnectResponseRows.length !== 2 || proxyConnectResponseRequests.length !== proxyConnectResponseRows.length ||
         proxyConnectHeaderLimitRows.length !== 1 || proxyConnectHeaderLimitRequests.length !== proxyConnectHeaderLimitRows.length ||
+        proxyConnectTimeoutRows.length !== 1 || proxyConnectTimeoutRequests.length !== proxyConnectTimeoutRows.length ||
         tlsProxyConnectRequests.length !== 5 ||
         tlsProxyConnectRequests[0].method !== 'GET' || tlsProxyConnectRequests[1].method !== 'HEAD' ||
         tlsProxyConnectRequests[2].method !== 'GET' || tlsProxyConnectRequests[3].method !== 'GET' ||
         tlsProxyConnectRequests[4].method !== 'HEAD' ||
         tlsProxyConnectRequests.some((request) => request.host !== `127.0.0.1:${tlsPort}`)) {
-      throw new Error(`CONNECT integration rows/proxy/callback/limit/target = ${proxyConnectRows.length}/${proxyConnectRequests.length}/${proxyConnectResponseRequests.length}/${proxyConnectHeaderLimitRequests.length}/${JSON.stringify(tlsProxyConnectRequests)}, want 7/7/2/1/five verified target requests`);
+      throw new Error(`CONNECT integration rows/proxy/callback/limit/timeout/target = ${proxyConnectRows.length}/${proxyConnectRequests.length}/${proxyConnectResponseRequests.length}/${proxyConnectHeaderLimitRequests.length}/${proxyConnectTimeoutRequests.length}/${JSON.stringify(tlsProxyConnectRequests)}, want 7/7/2/1/1/five verified target requests`);
     }
     for (let index = 0; index < proxyConnectRows.length; index++) {
       const fields = proxyConnectRows[index];
@@ -3824,6 +3871,13 @@ async function runW2HttpClientIntegration() {
       const request = proxyConnectHeaderLimitRequests[index];
       if (request.authority !== fields[4] || request.host !== fields[4] || request.limit !== Number(fields[1])) {
         throw new Error(`CONNECT response header limit ${fields[0]} = ${JSON.stringify(request)}, want ${fields[4]} and ${fields[1]} bytes`);
+      }
+    }
+    for (let index = 0; index < proxyConnectTimeoutRows.length; index++) {
+      const fields = proxyConnectTimeoutRows[index];
+      const request = proxyConnectTimeoutRequests[index];
+      if (request.authority !== fields[4] || request.host !== fields[4] || request.timeout !== Number(fields[1])) {
+        throw new Error(`CONNECT timeout ${fields[0]} = ${JSON.stringify(request)}, want ${fields[4]} and ${fields[1]} ms`);
       }
     }
     if (gzipRows.length !== 16 || gzipRequests.length !== gzipRows.length ||
