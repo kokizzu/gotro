@@ -1,12 +1,15 @@
 import std;
 import bignum from "SorinS/bigmongoose@v0.9.5";
 import bignum.aes;
+import bignum.gcm;
 import bignum.bcrypt;
 import entropy from "SorinS/entropygoose@v0.9.5";
 import S from "..";
 import X from "../../X";
 
 namespace SCrypto;
+
+const aes_gcm_version_prefix = "gcm1:";
 
 const aes_base62_alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
 
@@ -132,6 +135,51 @@ fn DecryptAESMsgpack(encoded: const u8[:], key: const u8[:]) -> u8[>..], bool {
 // MessagePack payloads inside X::Any; callers can inspect them with X helpers.
 fn DecryptAESAny(encoded: const u8[:], key: const u8[:]) -> X::Any, bool {
     let message, decrypted = DecryptAESMsgpack(encoded, key);
+    if !decrypted { return X::AnyInvalid(), false; }
+    return X::AnyFromMsgp(message);
+}
+
+// EncryptAESGCMMsgpack emits Go's versioned AES-256-GCM MessagePack envelope.
+// The key must be exactly 32 bytes; the version prefix is authenticated as AAD.
+fn EncryptAESGCMMsgpack(message: const u8[:], key: const u8[:]) -> u8[>..], bool {
+    if key.len != 32 || message.len == 0 || message.len > bignum::GCM_MAX { return [], false; }
+    let end, valid = S::MsgpValueEnd(message, 0);
+    if !valid || end != message.len { return [], false; }
+
+    var nonce: u8[12] = [0; 12];
+    if !entropy::try_random_bytes(nonce) { return [], false; }
+    let sealed = bignum::aes_gcm_seal(key, nonce, aes_gcm_version_prefix, message);
+    var payload: u8[>..] = [];
+    payload.append(nonce);
+    payload.append(sealed);
+    var encoded: u8[>..] = aes_gcm_version_prefix;
+    encoded.append(aes_base62_encode(payload));
+    return encoded, true;
+}
+
+// DecryptAESGCMMsgpack authenticates and decodes one Go-compatible gcm1
+// envelope. It rejects wrong keys, malformed base62, bad tags, and invalid
+// or trailing MessagePack bytes without exposing unauthenticated plaintext.
+fn DecryptAESGCMMsgpack(encoded: const u8[:], key: const u8[:]) -> u8[>..], bool {
+    if key.len != 32 || encoded.len <= aes_gcm_version_prefix.len ||
+       encoded[..aes_gcm_version_prefix.len] != aes_gcm_version_prefix {
+        return [], false;
+    }
+    let payload, valid = aes_base62_decode(encoded[aes_gcm_version_prefix.len..]);
+    if !valid || payload.len < 12 + 16 { return [], false; }
+
+    var nonce: u8[12] = [0; 12];
+    for index in 12 { nonce[index] = payload[index]; }
+    let message, authenticated = bignum::aes_gcm_open(key, nonce, aes_gcm_version_prefix, payload[12..]);
+    if !authenticated || message.len == 0 { return [], false; }
+    let end, message_valid = S::MsgpValueEnd(message, 0);
+    if !message_valid || end != message.len { return [], false; }
+    return message, true;
+}
+
+// DecryptAESGCMAny returns one authenticated envelope as an owned X::Any.
+fn DecryptAESGCMAny(encoded: const u8[:], key: const u8[:]) -> X::Any, bool {
+    let message, decrypted = DecryptAESGCMMsgpack(encoded, key);
     if !decrypted { return X::AnyInvalid(), false; }
     return X::AnyFromMsgp(message);
 }

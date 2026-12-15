@@ -2,9 +2,50 @@ package S
 
 import (
 	"bytes"
+	"os"
 	"strings"
 	"testing"
+
+	"github.com/jxskiss/base62"
+	"github.com/vmihailenco/msgpack/v5"
 )
+
+func TestAESGCMInteropFixture(t *testing.T) {
+	data, err := os.ReadFile("testdata/aes_gcm_interop.tsv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(string(data)), "\n")
+	if len(lines) != 2 {
+		t.Fatalf("AES-GCM fixture rows = %d, want header and one vector", len(lines))
+	}
+	fields := strings.Split(lines[1], "|")
+	if len(fields) != 3 {
+		t.Fatalf("AES-GCM fixture fields = %d, want 3", len(fields))
+	}
+	key := []byte(fields[0])
+	nonce := []byte("0123456789ab")
+	plaintext, err := msgpack.Marshal(fields[2])
+	if err != nil {
+		t.Fatal(err)
+	}
+	gcm, err := newAESGCM(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sealed := gcm.Seal(append([]byte(nil), nonce...), nonce, plaintext, []byte(aesGCMVersionPrefix))
+	gotEnvelope := aesGCMVersionPrefix + base62.EncodeToString(sealed)
+	if gotEnvelope != fields[1] {
+		t.Fatalf("AES-GCM fixture envelope = %s, want %s", gotEnvelope, fields[1])
+	}
+	var decoded string
+	if err := DecryptAESGCM(fields[1], key, &decoded); err != nil {
+		t.Fatalf("DecryptAESGCM fixture: %v", err)
+	}
+	if decoded != fields[2] {
+		t.Fatalf("AES-GCM fixture plaintext = %q, want %q", decoded, fields[2])
+	}
+}
 
 func TestAESGCMRoundTripUsesVersionedEnvelope(t *testing.T) {
 	type payload struct {

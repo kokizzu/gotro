@@ -92,8 +92,11 @@ with a random nonce and an authenticated `gcm1:` version prefix. Supply a
 securely generated 32-byte key; these functions intentionally reject short,
 long, or empty keys and do not treat passwords as encryption keys. The old
 AES-CTR helpers remain available to read existing data, but should not be used
-to encrypt new secrets. The Goose helpers currently support only the legacy
-AES-CTR envelope.
+to encrypt new secrets. Goose exposes `EncryptAESGCMMsgpack`,
+`DecryptAESGCMMsgpack`, and `DecryptAESGCMAny` for the same authenticated
+envelope, using a 32-byte key and an OS-generated 12-byte nonce. The Goose
+encryptor accepts one already-encoded MessagePack value; the `Any` helper
+decodes authenticated payloads into the owned dynamic value type.
 
 `HashPassword` matches Go's SHA-256 plus standard base64 output.
 `EncryptPassword` uses the same bcrypt default cost as Go. `CheckPassword`

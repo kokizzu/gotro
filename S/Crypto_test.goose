@@ -3,8 +3,10 @@ import A from "../A";
 import B from "../B";
 import F from "../F";
 import I from "../I";
+import L from "../L";
 import bignum from "SorinS/bigmongoose@v0.9.5";
 import bignum.aes;
+import bignum.gcm;
 import bignum.bcrypt;
 import entropy from "SorinS/entropygoose@v0.9.5";
 import hash from "github.com/kaitk/goose-hash@v0.0.4";
@@ -13,6 +15,59 @@ import X from "../X";
 import SCrypto from "./Crypto";
 
 fn main() {
+    let gcm_fixture = L::ReadFile("S/testdata/aes_gcm_interop.tsv");
+    assert(gcm_fixture.len > 0);
+    let gcm_lines = S::Split(gcm_fixture, "\n");
+    var gcm_vectors = 0;
+    for line_index in gcm_lines.len {
+        let line = gcm_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 3);
+        var expected_message: u8[>..] = [];
+        S::MsgpAppendString(expected_message, fields[2]);
+        let decrypted, decrypted_ok = SCrypto::DecryptAESGCMMsgpack(fields[1], fields[0]);
+        assert(decrypted_ok && decrypted == expected_message);
+        let any_value, any_ok = SCrypto::DecryptAESGCMAny(fields[1], fields[0]);
+        let any_text, any_text_ok = X::AnyAsString(any_value);
+        assert(any_ok && any_text_ok && any_text == fields[2]);
+        gcm_vectors++;
+    }
+    assert(gcm_vectors == 1);
+
+    var gcm_message: u8[>..] = [];
+    S::MsgpAppendString(gcm_message, "Goose AES-GCM interop 世界");
+    let gcm_key = "0123456789abcdef0123456789abcdef";
+    let gcm_encrypted, gcm_encrypt_ok = SCrypto::EncryptAESGCMMsgpack(gcm_message, gcm_key);
+    assert(gcm_encrypt_ok && gcm_encrypted[0..5] == "gcm1:");
+    let gcm_decrypted, gcm_decrypt_ok = SCrypto::DecryptAESGCMMsgpack(gcm_encrypted, gcm_key);
+    assert(gcm_decrypt_ok && gcm_decrypted == gcm_message);
+    let gcm_encrypted_again, gcm_encrypt_again_ok = SCrypto::EncryptAESGCMMsgpack(gcm_message, gcm_key);
+    assert(gcm_encrypt_again_ok && gcm_encrypted_again != gcm_encrypted);
+
+    let _, empty_key_encrypt_ok = SCrypto::EncryptAESGCMMsgpack(gcm_message, "");
+    let _, short_key_encrypt_ok = SCrypto::EncryptAESGCMMsgpack(gcm_message, "short");
+    let _, long_key_encrypt_ok = SCrypto::EncryptAESGCMMsgpack(gcm_message, "0123456789abcdef0123456789abcdefx");
+    let _, empty_key_decrypt_ok = SCrypto::DecryptAESGCMMsgpack(gcm_encrypted, "");
+    let _, short_key_decrypt_ok = SCrypto::DecryptAESGCMMsgpack(gcm_encrypted, "short");
+    let _, long_key_decrypt_ok = SCrypto::DecryptAESGCMMsgpack(gcm_encrypted, "0123456789abcdef0123456789abcdefx");
+    let _, bad_version_ok = SCrypto::DecryptAESGCMMsgpack("legacy-envelope", gcm_key);
+    let _, truncated_ok = SCrypto::DecryptAESGCMMsgpack("gcm1:A", gcm_key);
+    let _, malformed_base62_ok = SCrypto::DecryptAESGCMMsgpack("gcm1:invalid!", gcm_key);
+    let _, invalid_message_ok = SCrypto::EncryptAESGCMMsgpack([], gcm_key);
+    assert(!empty_key_encrypt_ok && !short_key_encrypt_ok && !long_key_encrypt_ok);
+    assert(!empty_key_decrypt_ok && !short_key_decrypt_ok && !long_key_decrypt_ok);
+    assert(!bad_version_ok && !truncated_ok && !malformed_base62_ok && !invalid_message_ok);
+    var tampered = gcm_encrypted;
+    tampered[5] = if tampered[5] == 'A' { 'B' } else { 'A' };
+    let _, tampered_ok = SCrypto::DecryptAESGCMMsgpack(tampered, gcm_key);
+    assert(!tampered_ok);
+    var wrong_key: u8[>..] = [];
+    wrong_key.append(gcm_key);
+    wrong_key[0] ^= 1;
+    let _, wrong_key_ok = SCrypto::DecryptAESGCMMsgpack(gcm_encrypted, wrong_key);
+    assert(!wrong_key_ok);
+
     var message: u8[>..] = [];
     S::MsgpAppendString(message, "Goose AES MessagePack round trip 世界");
 

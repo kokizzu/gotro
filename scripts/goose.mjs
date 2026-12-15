@@ -4369,9 +4369,10 @@ function runGooseCryptoInteroperability() {
     return;
   }
   const aesMatches = [...(gooseResult.stdout ?? '').matchAll(/^GOTRO_AES_CIPHERTEXT=([A-Za-z0-9]+)$/gm)];
+  const aesGCMMatches = [...(gooseResult.stdout ?? '').matchAll(/^GOTRO_AES_GCM_CIPHERTEXT=(gcm1:[A-Za-z0-9]+)$/gm)];
   const bcryptMatches = [...(gooseResult.stdout ?? '').matchAll(/^GOTRO_BCRYPT_HASH=(\$2a\$[0-9]{2}\$[./A-Za-z0-9]{53})$/gm)];
-  if (aesMatches.length !== 1 || bcryptMatches.length !== 1) {
-    console.error(`Expected one Goose AES envelope and one bcrypt hash marker from ${file}`);
+  if (aesMatches.length !== 1 || aesGCMMatches.length !== 1 || bcryptMatches.length !== 1) {
+    console.error(`Expected one Goose AES envelope, one AES-GCM envelope, and one bcrypt hash marker from ${file}`);
     process.exitCode = 1;
     return;
   }
@@ -4385,6 +4386,18 @@ function runGooseCryptoInteroperability() {
   if (aesResult.stderr) process.stderr.write(aesResult.stderr);
   if (aesResult.status !== 0) {
     process.exitCode = aesResult.status ?? 1;
+    return;
+  }
+  const aesGCMResult = spawnSync('go', ['test', './S', '-run', '^TestGooseAESGCMInteroperability$', '-count=1'], {
+    cwd: root,
+    env: { ...process.env, GOTRO_GOOSE_AES_GCM_CIPHERTEXT: aesGCMMatches[0][1] },
+    encoding: 'utf8',
+  });
+  if (aesGCMResult.error) throw aesGCMResult.error;
+  if (aesGCMResult.stdout) process.stdout.write(aesGCMResult.stdout);
+  if (aesGCMResult.stderr) process.stderr.write(aesGCMResult.stderr);
+  if (aesGCMResult.status !== 0) {
+    process.exitCode = aesGCMResult.status ?? 1;
     return;
   }
   const bcryptResult = spawnSync('go', ['test', './S', '-run', '^TestGooseBcryptInteroperability$', '-count=1'], {
@@ -4477,6 +4490,8 @@ if (operation === 'version') {
   await runClickHouseHttpPoolIntegration();
 } else if (operation === 'test-w2-http') {
   await runW2HttpServerIntegration();
+} else if (operation === 'test-crypto-interoperability') {
+  runGooseCryptoInteroperability();
 } else if (operation === 'test-integration') {
   await runTarantoolIntegration();
   if ((process.exitCode ?? 0) !== 0) process.exit(process.exitCode);
@@ -4514,5 +4529,5 @@ if (operation === 'version') {
 } else if (operation === 'test-redis-cluster') {
   await runRedisClusterIntegration();
 } else {
-  throw new Error('Usage: make goose-version | goose-fetch | goose-check | goose-test | goose-test-integration | goose-test-w2-http | goose-test-clickhouse-http-pool | goose-test-postgres-integration | goose-test-postgres-pool | goose-test-redis | goose-test-redis-cluster | goose-format | goose-format-file | goose-format-check | benchmark-z-template | benchmark-goose-any');
+  throw new Error('Usage: make goose-version | goose-fetch | goose-check | goose-test | goose-test-integration | goose-test-w2-http | goose-test-clickhouse-http-pool | goose-test-postgres-integration | goose-test-postgres-pool | goose-test-redis | goose-test-redis-cluster | test-crypto-interoperability | goose-format | goose-format-file | goose-format-check | benchmark-z-template | benchmark-goose-any');
 }

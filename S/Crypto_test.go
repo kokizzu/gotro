@@ -22,6 +22,19 @@ func TestGooseAESInteroperability(t *testing.T) {
 	assert.Equal(t, "Goose AES MessagePack round trip 世界", decrypted)
 }
 
+func TestGooseAESGCMInteroperability(t *testing.T) {
+	encrypted := os.Getenv("GOTRO_GOOSE_AES_GCM_CIPHERTEXT")
+	if encrypted == "" {
+		t.Skip("Goose integration runner supplies a generated envelope")
+	}
+	key := []byte("0123456789abcdef0123456789abcdef")
+	var decrypted string
+	if err := DecryptAESGCM(encrypted, key, &decrypted); err != nil {
+		t.Fatalf("Go could not decrypt the Goose AES-GCM MessagePack envelope: %v", err)
+	}
+	assert.Equal(t, "Goose AES-GCM interop 世界", decrypted)
+}
+
 func TestGooseBcryptInteroperability(t *testing.T) {
 	hash := os.Getenv("GOTRO_GOOSE_BCRYPT_HASH")
 	if hash == "" {
