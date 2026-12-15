@@ -2018,6 +2018,109 @@ func TestW2SharedNetHTTPClientUserAgentParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPClientConnectionCloseParity(t *testing.T) {
+	cases := []struct {
+		name          string
+		requestClose  bool
+		responseClose bool
+	}{
+		{name: "request Connection close", requestClose: true},
+		{name: "response Connection close", responseClose: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var remotePorts []string
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if tc.requestClose && r.Header.Get("Connection") != "close" {
+					http.Error(w, "request did not ask to close the connection", http.StatusBadRequest)
+					return
+				}
+				_, port, err := net.SplitHostPort(r.RemoteAddr)
+				if err != nil {
+					http.Error(w, "invalid remote address", http.StatusInternalServerError)
+					return
+				}
+				remotePorts = append(remotePorts, port)
+				if tc.responseClose {
+					w.Header().Set("Connection", "close")
+				}
+				_, _ = io.WriteString(w, port)
+			}))
+			defer server.Close()
+
+			client := &http.Client{}
+			for i := 0; i < 2; i++ {
+				request, err := http.NewRequest(http.MethodGet, server.URL, nil)
+				if err != nil {
+					t.Fatalf("create request %d: %v", i+1, err)
+				}
+				if tc.requestClose {
+					request.Header.Set("Connection", "close")
+				}
+				response, err := client.Do(request)
+				if err != nil {
+					t.Fatalf("send request %d: %v", i+1, err)
+				}
+				body, err := io.ReadAll(response.Body)
+				_ = response.Body.Close()
+				if err != nil {
+					t.Fatalf("read response %d: %v", i+1, err)
+				}
+				if response.StatusCode != http.StatusOK || len(body) == 0 {
+					t.Fatalf("response %d = %d %q, want 200 and a remote port", i+1, response.StatusCode, body)
+				}
+			}
+			if len(remotePorts) != 2 || remotePorts[0] == remotePorts[1] {
+				t.Fatalf("server remote ports = %v, want two distinct connections", remotePorts)
+			}
+		})
+	}
+}
+
+func TestW2SharedNetHTTPClientConnectionReuseParity(t *testing.T) {
+	for _, path := range []string{"/connection-reuse-fixed", "/connection-reuse-chunked"} {
+		t.Run(strings.TrimPrefix(path, "/connection-reuse-"), func(t *testing.T) {
+			var remotePorts []string
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				_, port, err := net.SplitHostPort(r.RemoteAddr)
+				if err != nil {
+					http.Error(w, "invalid remote address", http.StatusInternalServerError)
+					return
+				}
+				remotePorts = append(remotePorts, port)
+				if path == "/connection-reuse-fixed" {
+					w.Header().Set("Content-Length", "6")
+				} else {
+					w.WriteHeader(http.StatusOK)
+					w.(http.Flusher).Flush()
+				}
+				_, _ = io.WriteString(w, "foobar")
+			}))
+			defer server.Close()
+
+			client := &http.Client{}
+			responses := make([]*http.Response, 0, 3)
+			for i := 0; i < 3; i++ {
+				response, err := client.Get(server.URL + path)
+				if err != nil {
+					t.Fatalf("request %d: %v", i+1, err)
+				}
+				responses = append(responses, response)
+				body, err := io.ReadAll(response.Body)
+				if err != nil || string(body) != "foobar" {
+					t.Fatalf("response %d = %q, %v; want foobar", i+1, body, err)
+				}
+			}
+			for _, response := range responses {
+				_ = response.Body.Close()
+			}
+			if len(remotePorts) != 3 || remotePorts[0] != remotePorts[1] || remotePorts[1] != remotePorts[2] {
+				t.Fatalf("server remote ports = %v, want one reused connection", remotePorts)
+			}
+		})
+	}
+}
+
 func TestW2SharedNetHTTPClientTLSParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_client_tls.tsv", 4, "|")
 	if len(rows) != 4 {

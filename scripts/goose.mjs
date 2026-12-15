@@ -2774,6 +2774,10 @@ async function runW2HttpClientIntegration() {
   let port = 0;
   let tlsPort = 0;
   let redirectBodyRemotePort = null;
+  let closeRequestSocket = null;
+  let closeResponseSocket = null;
+  let fixedReuseSocket = null;
+  let chunkedReuseSocket = null;
   const server = httpServer.createServer((request, response) => {
     const chunks = [];
     request.on('data', (chunk) => chunks.push(chunk));
@@ -3050,6 +3054,37 @@ async function runW2HttpClientIntegration() {
           response.end('redirect-body-reused');
         } else if (parsed.pathname === '/user-agent') {
           response.end(request.headers['user-agent'] === undefined ? 'missing' : request.headers['user-agent'] === '' ? 'empty' : request.headers['user-agent']);
+        } else if (parsed.pathname === '/connection-close-request') {
+          if (request.headers.connection !== 'close') {
+            throw new Error(`request Connection header = ${request.headers.connection}, want close`);
+          }
+          if (request.socket === closeRequestSocket) {
+            throw new Error('request Connection: close reused the previous socket');
+          }
+          closeRequestSocket = request.socket;
+          response.end('request-close-ok');
+        } else if (parsed.pathname === '/connection-close-response') {
+          if (request.socket === closeResponseSocket) {
+            throw new Error('response Connection: close reused the previous socket');
+          }
+          closeResponseSocket = request.socket;
+          response.writeHead(200, { Connection: 'close' });
+          response.end('response-close-ok');
+        } else if (parsed.pathname === '/connection-reuse-fixed') {
+          if (fixedReuseSocket !== null && request.socket !== fixedReuseSocket) {
+            throw new Error('fixed-length response did not reuse its keep-alive socket');
+          }
+          fixedReuseSocket = request.socket;
+          response.writeHead(200, { 'Content-Length': '6' });
+          response.end('foobar');
+        } else if (parsed.pathname === '/connection-reuse-chunked') {
+          if (chunkedReuseSocket !== null && request.socket !== chunkedReuseSocket) {
+            throw new Error('chunked response did not reuse its keep-alive socket');
+          }
+          chunkedReuseSocket = request.socket;
+          response.writeHead(200, { 'Transfer-Encoding': 'chunked' });
+          response.write('foo');
+          response.end('bar');
         } else if (parsed.pathname === '/no-location') {
           response.writeHead(302, { 'Content-Type': 'text/plain' });
           response.end('no-location');

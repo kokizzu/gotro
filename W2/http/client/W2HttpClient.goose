@@ -345,7 +345,8 @@ fn w2_http_client_fill_request(
     has_referer:                  bool,
 ) {
     for field in headers {
-        if w2_http_client_header_name_equal(field.Name, "User-Agent") { continue; }
+        if w2_http_client_header_name_equal(field.Name, "User-Agent") ||
+            w2_http_client_header_name_equal(field.Name, "Connection") { continue; }
         if !field.HasValue || w2_http_client_header_name_equal(field.Name, "Host") { continue; }
         let sensitive = w2_http_client_sensitive_header(field.Name);
         let body_header = w2_http_client_body_header(field.Name);
@@ -361,7 +362,9 @@ fn w2_http_client_fill_request(
     if include_body && (body.len > 0 || media.len > 0) { http::body(request, media, body); }
 }
 
-fn w2_http_client_rewrite_user_agent(
+// Replace goose-http's transport-managed User-Agent/Connection fields with
+// Go's default User-Agent, empty-value suppression, and explicit close header.
+fn w2_http_client_rewrite_transport_headers(
     wire:    const u8[:],
     headers: const W2Http::HeaderField[:],
 ) -> u8[>..] {
@@ -380,11 +383,21 @@ fn w2_http_client_rewrite_user_agent(
     }
     if !has_user_agent_field { user_agent.append("Go-http-client/1.1"); }
 
+    let connection_value, has_connection_field = w2_http_client_header(headers, "Connection");
+    let write_connection = has_connection_field;
+
     var clean_user_agent: u8[>..] = [];
     if write_user_agent {
         for byte in user_agent {
             if byte == '\r' || byte == '\n' { clean_user_agent.push(' '); }
             else { clean_user_agent.push(byte); }
+        }
+    }
+    var clean_connection: u8[>..] = [];
+    if write_connection {
+        for byte in connection_value {
+            if byte == '\r' || byte == '\n' { clean_connection.push(' '); }
+            else { clean_connection.push(byte); }
         }
     }
 
@@ -393,6 +406,7 @@ fn w2_http_client_rewrite_user_agent(
     var line_start = 0;
     var line_number = 0;
     var wrote_user_agent = false;
+    var wrote_connection = false;
     loop {
         let relative_end = find(head[line_start..], "\r\n");
         let line_end = if relative_end < 0 { head.len } else { line_start + relative_end };
@@ -403,7 +417,9 @@ fn w2_http_client_rewrite_user_agent(
         } else {
             let colon = find(line, ":");
             let name: const u8[:] = if colon >= 0 { line[..colon] } else { "" };
-            if !w2_http_client_header_name_equal(name, "User-Agent") {
+            let is_transport_header = w2_http_client_header_name_equal(name, "User-Agent") ||
+                w2_http_client_header_name_equal(name, "Connection");
+            if !is_transport_header {
                 output.append(line);
                 output.append("\r\n");
                 if write_user_agent && w2_http_client_header_name_equal(name, "Host") {
@@ -411,6 +427,12 @@ fn w2_http_client_rewrite_user_agent(
                     output.append(clean_user_agent);
                     output.append("\r\n");
                     wrote_user_agent = true;
+                }
+                if write_connection && w2_http_client_header_name_equal(name, "Host") {
+                    output.append("Connection: ");
+                    output.append(clean_connection);
+                    output.append("\r\n");
+                    wrote_connection = true;
                 }
             }
         }
@@ -423,14 +445,19 @@ fn w2_http_client_rewrite_user_agent(
         output.append(clean_user_agent);
         output.append("\r\n");
     }
+    if write_connection && !wrote_connection {
+        output.append("Connection: ");
+        output.append(clean_connection);
+        output.append("\r\n");
+    }
     output.append("\r\n");
     output.append(wire[header_end + 4..]);
     return output;
 }
 
-// goose-http's request writer owns User-Agent. Use its public HTTP/1 socket
-// primitives so W2 can write Go's default/empty User-Agent semantics and honor
-// Go's separate Request.Host override without changing the URL peer or TLS name.
+// goose-http's request writer owns User-Agent and rejects Connection. Use its
+// public HTTP/1 socket primitives so W2 can match those Go semantics and honor
+// Request.Host without changing the URL peer or TLS name.
 fn w2_http_client_exchange_with_host(
     session:           http::Session&,
     method:            const u8[:],
@@ -450,7 +477,7 @@ fn w2_http_client_exchange_with_host(
 
     var wire: u8[>..] = [];
     http::write_request(wire, method, parsed_url, request);
-    let rewritten_wire = w2_http_client_rewrite_user_agent(wire, headers);
+    let rewritten_wire = w2_http_client_rewrite_transport_headers(wire, headers);
     wire = copy(rewritten_wire);
     let open_error = http::open(session, parsed_url);
     if open_error.code != 0 { return response, open_error; }
@@ -473,7 +500,9 @@ fn w2_http_client_exchange_with_host(
         let read = ReadResponse(raw, count == 0, method == "HEAD", session.max_body, response);
         if read == http::READ_COMPLETE || read == http::READ_AT_CLOSE {
             let connection, has_connection = http::header(response, "Connection");
-            if read == http::READ_AT_CLOSE || has_connection && w2_http_client_header_name_equal(connection, "close") {
+            if read == http::READ_AT_CLOSE ||
+                has_connection && w2_http_client_connection_has_close(connection) ||
+                w2_http_client_request_connection_closes(headers) {
                 http::hangup(session);
             }
             return response, w2_http_client_no_error();
@@ -493,6 +522,32 @@ fn w2_http_client_header(headers: const W2Http::HeaderField[:], name: const u8[:
         }
     }
     return "", false;
+}
+
+fn w2_http_client_request_connection_closes(headers: const W2Http::HeaderField[:]) -> bool {
+    for field in headers {
+        if w2_http_client_header_name_equal(field.Name, "Connection") && field.HasValue &&
+            w2_http_client_connection_has_close(field.Value) { return true; }
+    }
+    return false;
+}
+
+fn w2_http_client_connection_has_close(value: const u8[:]) -> bool {
+    var token_start = 0;
+    loop {
+        let relative_end = find(value[token_start..], ",");
+        let token_end = if relative_end < 0 { value.len } else { token_start + relative_end };
+        var trimmed_start = token_start;
+        var trimmed_end = token_end;
+        while trimmed_start < trimmed_end &&
+            (value[trimmed_start] == ' ' || value[trimmed_start] == '\t') { trimmed_start++; }
+        while trimmed_end > trimmed_start &&
+            (value[trimmed_end - 1] == ' ' || value[trimmed_end - 1] == '\t') { trimmed_end--; }
+        if w2_http_client_header_name_equal(value[trimmed_start..trimmed_end], "close") { return true; }
+        if relative_end < 0 { break; }
+        token_start = token_end + 1;
+    }
+    return false;
 }
 
 fn w2_http_client_cookie_header(

@@ -254,6 +254,46 @@ fn verify_user_agent(session: http::Session&, base_url: const u8[:]) {
     assert(nil_response.body == "missing");
 }
 
+fn verify_connection_close(session: http::Session&, base_url: const u8[:]) {
+    var request_close_headers: W2Http::HeaderField[>..] = [];
+    request_close_headers.push(W2Http::HeaderField { Name: "Connection", Value: "close", HasValue: true });
+    let request_close_first, request_close_first_error = W2HttpClient::Do(
+        session, "GET", str(base_url, "/connection-close-request"), request_close_headers, "", "",
+    );
+    let request_close_second, request_close_second_error = W2HttpClient::Do(
+        session, "GET", str(base_url, "/connection-close-request"), request_close_headers, "", "",
+    );
+    if request_close_first_error.code != 0 || request_close_second_error.code != 0 {
+        print("request Connection close errors = ", request_close_first_error.code, ": ", request_close_first_error.call,
+            " / ", request_close_second_error.code, ": ", request_close_second_error.call);
+        assert(false);
+    }
+    assert(request_close_first.status == 200 && request_close_second.status == 200);
+    assert(request_close_first.body == "request-close-ok" && request_close_second.body == "request-close-ok");
+
+    let response_close_first, response_close_first_error = W2HttpClient::Do(
+        session, "GET", str(base_url, "/connection-close-response"), [], "", "",
+    );
+    let response_close_second, response_close_second_error = W2HttpClient::Do(
+        session, "GET", str(base_url, "/connection-close-response"), [], "", "",
+    );
+    assert(response_close_first_error.code == 0 && response_close_second_error.code == 0);
+    assert(response_close_first.status == 200 && response_close_second.status == 200);
+    assert(response_close_first.body == "response-close-ok" && response_close_second.body == "response-close-ok");
+}
+
+fn verify_reused_path(session: http::Session&, base_url: const u8[:], path: const u8[:]) {
+    for _ in 3 {
+        let response, error = W2HttpClient::Do(session, "GET", str(base_url, path), [], "", "");
+        assert(error.code == 0 && response.status == 200 && response.body == "foobar");
+    }
+}
+
+fn verify_connection_reuse(session: http::Session&, base_url: const u8[:]) {
+    verify_reused_path(session, base_url, "/connection-reuse-fixed");
+    verify_reused_path(session, base_url, "/connection-reuse-chunked");
+}
+
 fn main() {
     var port_text: u8[>..] = [];
     assert(env("GOTRO_W2_HTTP_CLIENT_PORT", port_text));
@@ -376,6 +416,8 @@ fn main() {
     verify_custom_host_redirect(session, base_url);
     verify_redirect_body_reuse(session, base_url);
     verify_user_agent(session, base_url);
+    verify_connection_close(session, base_url);
+    verify_connection_reuse(session, base_url);
 
     var tls_port_text: u8[>..] = [];
     assert(env("GOTRO_W2_HTTP_CLIENT_TLS_PORT", tls_port_text));
