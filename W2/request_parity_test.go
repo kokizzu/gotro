@@ -468,6 +468,72 @@ func TestW2SharedNetHTTPParserParity(t *testing.T) {
 			if gotAccepted != wantAccepted {
 				t.Fatalf("net/http.ReadRequest accepted=%t (error=%v), want accepted=%t", gotAccepted, err, wantAccepted)
 			}
+			if wantAccepted {
+				headEnd := strings.Index(rawRequest, "\r\n\r\n")
+				if headEnd < 0 {
+					t.Fatal("accepted request has no complete header terminator")
+				}
+				for cut := 0; cut < headEnd+4; cut++ {
+					prefix := rawRequest[:cut]
+					if _, err := http.ReadRequest(bufio.NewReader(strings.NewReader(prefix))); err == nil {
+						t.Fatalf("net/http.ReadRequest accepted truncated header prefix of %d/%d bytes", cut, headEnd+4)
+					}
+				}
+				if _, err := http.ReadRequest(bufio.NewReader(strings.NewReader(rawRequest[:headEnd+4]))); err != nil {
+					t.Fatalf("net/http.ReadRequest rejected complete header: %v", err)
+				}
+			}
+		})
+	}
+	testW2SharedNetHTTPParserFramingParity(t)
+}
+
+func testW2SharedNetHTTPParserFramingParity(t *testing.T) {
+	t.Helper()
+	rows := readDelimitedParityRows(t, "net_http_request_transfer_parity.tsv", 9, "|")
+	if len(rows) != 18 {
+		t.Fatalf("shared request framing cases = %d, want 18", len(rows))
+	}
+	for _, fields := range rows {
+		t.Run(fields[0], func(t *testing.T) {
+			headers := ""
+			if fields[1] != "-" {
+				headers = strings.ReplaceAll(fields[1], `\r\n`, "\r\n")
+				headers = strings.ReplaceAll(headers, "@empty", "")
+			}
+			rawRequest := "POST / HTTP/1.1\r\nHost: example.test\r\n"
+			if headers != "" {
+				rawRequest += headers + "\r\n"
+			}
+			rawRequest += "\r\n"
+			request, err := http.ReadRequest(bufio.NewReader(strings.NewReader(rawRequest)))
+			wantAccepted := fields[3] == "ok"
+			if (fields[3] != "ok" && fields[3] != "error") ||
+				(fields[5] != "-" && fields[5] != "chunked") {
+				t.Fatalf("invalid Go framing expectation %q/%q", fields[3], fields[5])
+			}
+			if (err == nil) != wantAccepted {
+				t.Fatalf("net/http.ReadRequest accepted=%t (error=%v), want accepted=%t", err == nil, err, wantAccepted)
+			}
+			if !wantAccepted {
+				return
+			}
+			defer request.Body.Close()
+			wantLength, parseErr := strconv.ParseInt(fields[4], 10, 64)
+			if parseErr != nil {
+				t.Fatalf("parse expected Content-Length %q: %v", fields[4], parseErr)
+			}
+			if request.ContentLength != wantLength {
+				t.Fatalf("net/http ContentLength = %d, want %d", request.ContentLength, wantLength)
+			}
+			gotTransferEncoding := strings.Join(request.TransferEncoding, ",")
+			wantTransferEncoding := ""
+			if fields[5] != "-" {
+				wantTransferEncoding = fields[5]
+			}
+			if gotTransferEncoding != wantTransferEncoding {
+				t.Fatalf("net/http TransferEncoding = %q, want %q", gotTransferEncoding, wantTransferEncoding)
+			}
 		})
 	}
 }

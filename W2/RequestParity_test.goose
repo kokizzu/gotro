@@ -778,9 +778,58 @@ fn main() {
             print("raw request parser mismatch at fixture line ", line_index, ": expected ", fields[1], " got status ", status, " for ", raw_request);
             assert(false);
         }
+        if fields[1] == "ok" {
+            let head_end = find(raw_request, "\r\n\r\n");
+            assert(head_end >= 0);
+            var prefix_len = 0;
+            while prefix_len < head_end + 4 {
+                let _, prefix_status = http::parse(raw_request[..prefix_len]);
+                if prefix_status == 200 {
+                    print("request parser accepted an incomplete header prefix of ", prefix_len, " bytes at fixture line ", line_index);
+                    assert(false);
+                }
+                prefix_len++;
+            }
+            let _, complete_head_status = http::parse(raw_request[..head_end + 4]);
+            assert(complete_head_status == 200);
+        }
         parse_cases++;
     }
     assert(parse_cases == 43);
+
+    let transfer_fixture = L::ReadFile("W2/testdata/net_http_request_transfer_parity.tsv");
+    assert(transfer_fixture.len > 0);
+    let transfer_lines = S::Split(transfer_fixture, "\n");
+    var transfer_cases = 0;
+    for line_index in transfer_lines.len {
+        let line = transfer_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 9);
+        let headers: u8[>..] = if fields[1] == "-" { [] }
+            else { S::Replace(S::Replace(fields[1], "\\r\\n", "\r\n"), "@empty", "") };
+        var request_text: u8[>..] = "POST / HTTP/1.1\r\nHost: example.test\r\n";
+        if headers.len > 0 {
+            request_text.append(headers);
+            request_text.append("\r\n");
+        }
+        request_text.append("\r\n");
+        let body_limit = S::AsI(fields[2]);
+        let request, status = http::parse(request_text, http::MAX_HEAD, body_limit);
+        let expected_status = S::AsI(fields[6]) as! i32;
+        if status != expected_status {
+            print("request framing status mismatch at fixture line ", line_index, ": got ", status, ", want ", expected_status);
+            assert(false);
+        }
+        if status == 200 {
+            let got_length = if request.chunked { -1 } else { request.body };
+            let got_transfer_encoding = if request.chunked { "chunked" } else { "-" };
+            assert(got_length == S::AsI(fields[7]));
+            assert(got_transfer_encoding == fields[8]);
+        }
+        transfer_cases++;
+    }
+    assert(transfer_cases == 18);
 
     let cookie_fixture = L::ReadFile("W2/testdata/net_http_cookie_parity.tsv");
     assert(cookie_fixture.len > 0);

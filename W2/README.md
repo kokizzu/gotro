@@ -350,7 +350,7 @@ authorization cases, 4 `SetBasicAuth` cases, eight rows covering Go's four
 cases, 50 `DetectContentType` cases, six `http.Error` cases, four
 `Response.Cookies` header collections, 33 response-read cases, 40
 response-read error cases, 12 `Response.Location` cases, 16 `ParseTime` cases,
-43 raw request-parser cases, two response-body boundary cases adapted from
+43 raw request-parser cases, 18 request-framing cases, two response-body boundary cases adapted from
 Go's `TestReadResponseCloseInMiddle`, and 10 multipart file cases. The counts
 exclude auxiliary fixture rows that provide header fields for other cases, and
 the 3000/3001-cookie limit boundary checks.
@@ -368,6 +368,18 @@ accepts that request and ignores the field. A completed matching multipart
 text field is retained if a later part is malformed; an unterminated matching
 field is discarded, as in Go's `net/http` behavior. Both parsers reject raw
 invalid percent escapes in a request target before the accessors run.
+For every complete request each parser accepts, the suite also checks every
+header prefix before `\r\n\r\n`: each prefix stays incomplete, and the complete
+header parses. Eighteen cases based on Go's `transfer_test.go` compare parsed
+Content-Length and chunked framing, including empty, signed, duplicate,
+overflow, and maximum-int64 lengths plus invalid, repeated, and combined
+Transfer-Encoding values. The pinned Goose parser rejects the Go-valid
+maximum-int64 Content-Length because it limits the decimal field to 18 digits;
+it also rejects Transfer-Encoding together with Content-Length as a request
+smuggling safeguard. Goose's configured body limit can return 413 where
+`net/http.ReadRequest` accepts the header and exposes its declared length. A
+transfer-coding chain ending in `chunked` returns 501 from Goose and a parse
+error from Go.
 `W2Http::ParseHTTPVersion` matches Go's exact `HTTP/X.Y` shape and returns
 zero values for malformed, signed, multi-digit, or otherwise unsupported forms;
 17 shared cases use Go's `request_test.go` table.

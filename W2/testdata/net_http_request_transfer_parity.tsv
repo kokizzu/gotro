@@ -1,0 +1,19 @@
+#case|headers (CRLF escaped; @empty is an empty field value)|Goose max body|Go result|Go Content-Length|Go Transfer-Encoding|Goose status|Goose Content-Length|Goose Transfer-Encoding
+no-framing|-|1048576|ok|0|-|200|0|-
+content-length-three|Content-Length: 3|1048576|ok|3|-|200|3|-
+content-length-leading-zeroes|Content-Length: 003|1048576|ok|3|-|200|3|-
+content-length-empty|Content-Length: @empty|1048576|error|-|-|400|-|-
+content-length-plus|Content-Length: +3|1048576|error|-|-|400|-|-
+content-length-negative|Content-Length: -3|1048576|error|-|-|400|-|-
+content-length-max-int64|Content-Length: 9223372036854775807|9223372036854775807|ok|9223372036854775807|-|400|-|-
+content-length-overflow|Content-Length: 9223372036854775808|9223372036854775807|error|-|-|400|-|-
+content-length-repeated-equal|Content-Length: 3\r\nContent-Length: 3|1048576|ok|3|-|200|3|-
+content-length-repeated-different|Content-Length: 3\r\nContent-Length: 4|1048576|error|-|-|400|-|-
+content-length-over-limit|Content-Length: 3|2|ok|3|-|413|-|-
+transfer-encoding-chunked|Transfer-Encoding: chunked|1048576|ok|-1|chunked|200|-1|chunked
+transfer-encoding-unsupported|Transfer-Encoding: fugazi|1048576|error|-|-|400|-|-
+transfer-encoding-empty|Transfer-Encoding: @empty|1048576|error|-|-|400|-|-
+transfer-encoding-list|Transfer-Encoding: chunked, identity|1048576|error|-|-|400|-|-
+transfer-encoding-repeated|Transfer-Encoding: chunked\r\nTransfer-Encoding: identity|1048576|error|-|-|400|-|-
+transfer-encoding-chain-ending-chunked|Transfer-Encoding: gzip, chunked|1048576|error|-|-|501|-|-
+transfer-encoding-overrides-content-length|Transfer-Encoding: chunked\r\nContent-Length: 3|1048576|ok|-1|chunked|400|-|-
