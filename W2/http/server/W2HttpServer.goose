@@ -94,6 +94,146 @@ fn MatchingMethods(
     return header, true;
 }
 
+// PatternsValid checks that all patterns are syntactically valid and can be
+// registered together without the conflicts rejected by net/http.ServeMux.
+fn PatternsValid(patterns: const u8[:][>..]&) -> bool {
+    for pattern_index in patterns.len {
+        let method, _, path, valid = mux_pattern_parts(patterns[pattern_index]);
+        if !valid || !mux_pattern_path_valid(path, method) { return false; }
+        for previous_index in pattern_index {
+            if mux_patterns_conflict(patterns[pattern_index], patterns[previous_index]) { return false; }
+        }
+    }
+    return true;
+}
+
+fn mux_patterns_conflict(left: const u8[:], right: const u8[:]) -> bool {
+    let left_method, left_host, left_path, left_valid = mux_pattern_parts(left);
+    let right_method, right_host, right_path, right_valid = mux_pattern_parts(right);
+    if !left_valid || !right_valid || left_host != right_host { return false; }
+    let method_relation = mux_compare_methods(left_method, right_method);
+    if method_relation == MUX_REL_DISJOINT { return false; }
+    let path_relation = mux_compare_paths(left_path, right_path);
+    let relation = mux_combine_relations(method_relation, path_relation);
+    return relation == MUX_REL_EQUIVALENT || relation == MUX_REL_OVERLAPS;
+}
+
+const MUX_REL_DISJOINT:      i64 = 0;
+const MUX_REL_EQUIVALENT:    i64 = 1;
+const MUX_REL_MORE_GENERAL:  i64 = 2;
+const MUX_REL_MORE_SPECIFIC: i64 = 3;
+const MUX_REL_OVERLAPS:      i64 = 4;
+
+fn mux_compare_methods(left: const u8[:], right: const u8[:]) -> i64 {
+    if left == right { return MUX_REL_EQUIVALENT; }
+    if left.len == 0 { return MUX_REL_MORE_GENERAL; }
+    if right.len == 0 { return MUX_REL_MORE_SPECIFIC; }
+    if left == "GET" && right == "HEAD" { return MUX_REL_MORE_GENERAL; }
+    if left == "HEAD" && right == "GET" { return MUX_REL_MORE_SPECIFIC; }
+    return MUX_REL_DISJOINT;
+}
+
+fn mux_compare_paths(left: const u8[:], right: const u8[:]) -> i64 {
+    let left_segments = mux_path_tokens(left);
+    let right_segments = mux_path_tokens(right);
+    let left_count = A::StringListLen(left_segments);
+    let right_count = A::StringListLen(right_segments);
+    let left_multi = A::StringListAt(left_segments, left_count - 1) == "M";
+    let right_multi = A::StringListAt(right_segments, right_count - 1) == "M";
+    if left_count != right_count && !left_multi && !right_multi { return MUX_REL_DISJOINT; }
+
+    let shared_count = if left_count < right_count { left_count } else { right_count };
+    var relation = MUX_REL_EQUIVALENT;
+    for index in shared_count {
+        let segment_relation = mux_compare_path_tokens(
+            A::StringListAt(left_segments, index), A::StringListAt(right_segments, index),
+        );
+        relation = mux_combine_relations(relation, segment_relation);
+        if relation == MUX_REL_DISJOINT { return relation; }
+    }
+    if left_count == right_count { return relation; }
+    if left_count < right_count && left_multi {
+        return mux_combine_relations(relation, MUX_REL_MORE_GENERAL);
+    }
+    if right_count < left_count && right_multi {
+        return mux_combine_relations(relation, MUX_REL_MORE_SPECIFIC);
+    }
+    return MUX_REL_DISJOINT;
+}
+
+fn mux_path_tokens(path: const u8[:]) -> A::StringList {
+    var tokens = A::NewStringList();
+    if path == "/" {
+        A::StringListPush(tokens, "M");
+        return tokens;
+    }
+    var rest = path[1..];
+    var has_segment = true;
+    while has_segment {
+        let segment, next, has_next = mux_next_segment(rest, has_segment);
+        let last = !has_next;
+        if segment.len == 0 && last && path[path.len - 1] == '/' {
+            A::StringListPush(tokens, "M");
+        } else {
+            let open = find(segment, "{");
+            let close = find(segment, "}");
+            if open == 0 && close == segment.len - 1 && segment.len >= 3 {
+                let wildcard = segment[1..segment.len - 1];
+                if wildcard == "$" { A::StringListPush(tokens, "L/"); }
+                else if ends_with(wildcard, "...") { A::StringListPush(tokens, "M"); }
+                else { A::StringListPush(tokens, "S"); }
+            } else {
+                var decoded: u8[>..] = [];
+                if !http::decode(segment, decoded, false) { decoded.clear(); decoded.append(segment); }
+                var literal: u8[>..] = [];
+                literal.append("L");
+                literal.append(decoded);
+                A::StringListPush(tokens, literal);
+            }
+        }
+        rest = next;
+        has_segment = has_next;
+    }
+    return tokens;
+}
+
+fn mux_compare_path_tokens(left: const u8[:], right: const u8[:]) -> i64 {
+    let left_kind = left[0];
+    let right_kind = right[0];
+    if left_kind == 'M' && right_kind == 'M' { return MUX_REL_EQUIVALENT; }
+    if left_kind == 'M' { return MUX_REL_MORE_GENERAL; }
+    if right_kind == 'M' { return MUX_REL_MORE_SPECIFIC; }
+    if left_kind == 'S' && right_kind == 'S' { return MUX_REL_EQUIVALENT; }
+    if left_kind == 'S' {
+        if right[1..] == "/" { return MUX_REL_DISJOINT; }
+        return MUX_REL_MORE_GENERAL;
+    }
+    if right_kind == 'S' {
+        if left[1..] == "/" { return MUX_REL_DISJOINT; }
+        return MUX_REL_MORE_SPECIFIC;
+    }
+    if left[1..] == right[1..] { return MUX_REL_EQUIVALENT; }
+    return MUX_REL_DISJOINT;
+}
+
+fn mux_combine_relations(left: i64, right: i64) -> i64 {
+    if left == MUX_REL_EQUIVALENT { return right; }
+    if left == MUX_REL_DISJOINT { return MUX_REL_DISJOINT; }
+    if left == MUX_REL_OVERLAPS {
+        if right == MUX_REL_DISJOINT { return MUX_REL_DISJOINT; }
+        return MUX_REL_OVERLAPS;
+    }
+    if left == MUX_REL_MORE_GENERAL || left == MUX_REL_MORE_SPECIFIC {
+        if right == MUX_REL_EQUIVALENT { return left; }
+        if (left == MUX_REL_MORE_GENERAL && right == MUX_REL_MORE_SPECIFIC) ||
+            (left == MUX_REL_MORE_SPECIFIC && right == MUX_REL_MORE_GENERAL) {
+            return MUX_REL_OVERLAPS;
+        }
+        return right;
+    }
+    return MUX_REL_DISJOINT;
+}
+
 fn mux_string_less(left: const u8[:], right: const u8[:]) -> bool {
     var index: i64 = 0;
     while index < left.len && index < right.len {

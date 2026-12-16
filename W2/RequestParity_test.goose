@@ -314,12 +314,32 @@ fn verify_net_http_servemux_methods() {
     assert(cases == 8);
 }
 
+fn verify_net_http_servemux_conflicts() {
+    let fixture = L::ReadFile("W2/testdata/net_http_servemux_conflicts.tsv");
+    assert(fixture.len > 0);
+    let lines = S::Split(fixture, "\n");
+    var cases = 0;
+    for line_index in lines.len {
+        let line = lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 2);
+        var patterns: const u8[:][>..] = [];
+        let pattern_list = S::Split(fields[0], "~");
+        for pattern in pattern_list { patterns.push(pattern); }
+        assert(W2HttpServer::PatternsValid(patterns) == (fields[1] == "true"));
+        cases++;
+    }
+    assert(cases == 30);
+}
+
 fn main() {
     verify_cookiejar_storage_parity();
     verify_net_http_byte_range_parity();
     verify_net_http_servemux_patterns();
     verify_net_http_servemux_route_selection();
     verify_net_http_servemux_methods();
+    verify_net_http_servemux_conflicts();
     var invalid_socks_session = http::session(100);
     let invalid_socks_response, invalid_socks_error = W2HttpClient::DoWithSOCKS5Proxy(
         invalid_socks_session, "GET", "http://127.0.0.1/", "http://127.0.0.1:1", [], "", "",

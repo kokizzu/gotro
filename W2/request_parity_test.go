@@ -5880,6 +5880,34 @@ func serveMuxMethodOutcome(patterns []string, method, host, requestPath string) 
 	return recorder.Code, recorder.Header().Get("Allow")
 }
 
+func TestW2SharedNetHTTPServeMuxConflictParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_servemux_conflicts.tsv", 2, "|")
+	for line, fields := range rows {
+		t.Run(strconv.Itoa(line+1), func(t *testing.T) {
+			patterns := strings.Split(fields[0], "~")
+			if got, want := serveMuxPatternsValid(patterns), fields[1] == "true"; got != want {
+				t.Fatalf("net/http.ServeMux accepts pattern set = %t, want %t", got, want)
+			}
+		})
+	}
+	if len(rows) != 30 {
+		t.Fatalf("ServeMux conflict fixture cases = %d, want 30", len(rows))
+	}
+}
+
+func serveMuxPatternsValid(patterns []string) (valid bool) {
+	defer func() {
+		if recover() != nil {
+			valid = false
+		}
+	}()
+	mux := http.NewServeMux()
+	for _, pattern := range patterns {
+		mux.HandleFunc(pattern, func(http.ResponseWriter, *http.Request) {})
+	}
+	return true
+}
+
 func TestW2SharedNetHTTPDetectContentTypeParity(t *testing.T) {
 	caseCount := 0
 	for line, fields := range readDelimitedParityRows(t, "net_http_detect_content_type.tsv", 2, "|") {

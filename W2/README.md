@@ -723,14 +723,15 @@ W2-owned exchange honors caller-selected
 `Host` values while retaining the URL peer and TLS authority. The separate
 `W2/http/server` module parses and matches Go 1.22+ `ServeMux` patterns, selects
 the most-specific route from non-conflicting patterns, and returns decoded
-`PathValue` pairs. Fifty-one single-pattern cases and twelve route-selection
-cases compare against Go's public `net/http.ServeMux`. Eight more cases check
-method mismatch status and sorted `Allow` values, including GET's implicit
-HEAD support. `MatchingMethods` returns the `Allow` value for matching hosts
-and paths. This helper does not
-register handlers, report conflicting pattern registrations, normalize and
-redirect unclean request paths, or replace W2's existing Fiber route semantics;
-wildcard identifiers currently use the ASCII subset of Go identifiers.
+`PathValue` pairs. `PatternsValid` checks a set for syntax errors and
+registration conflicts. Fifty-one single-pattern cases, twelve route-selection
+cases, and thirty conflicting/non-conflicting registration sets compare against
+Go's public `net/http.ServeMux`. Eight more cases check method mismatch status
+and sorted `Allow` values, including GET's implicit HEAD support.
+`MatchingMethods` returns the `Allow` value for matching hosts and paths. This
+helper does not register handlers or normalize and redirect unclean request
+paths, and it does not replace W2's existing Fiber route semantics; wildcard
+identifiers currently use the ASCII subset of Go identifiers.
 W2 has a shared `ParseByteRanges` helper, but no `FileServer`/`ServeContent`
 implementation for file-backed range responses or conditional requests.
 Server tests for sockets, deadlines, hijacking, connection state and
@@ -739,7 +740,7 @@ tests, also have no equivalent Goose server hooks. `WriteErrorResponse` and
 `WriteRedirectResponse` cover portable wire behavior; they do not implement Go's
 server lifecycle. This audit found no further directly comparable test family
 for W2's current buffered helper/client surface; `test-w2-parity` currently
-contains 93 shared Go-oracle test groups. The remaining standard-library tests
+contains 95 shared Go-oracle test groups. The remaining standard-library tests
 require APIs or protocols outside that surface, including HTTP/2, streaming
 bodies, request contexts, custom transport hooks, and managed connection pools.
 

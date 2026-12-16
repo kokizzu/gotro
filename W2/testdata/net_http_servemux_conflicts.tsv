@@ -1,0 +1,31 @@
+# patterns separated by ~|register without conflict
+/a~/a|false
+/a~/ab|true
+/{x}~/{y}|false
+/{x}~/a|true
+/{x}/{y}~/{x}/a|true
+/a/{x}~/{x}/b|false
+GET /~GET /foo|true
+GET /~/foo|false
+GET /foo~HEAD /|false
+GET /foo~HEAD /foo|true
+GET /foo~POST /foo|true
+/~GET /|true
+example.test/a~/a|true
+a.test/a~b.test/a|true
+a.test/a~a.test/a|false
+/foo/{x}~/foo/{rest...}|true
+/foo/{$}~/foo/{x}|true
+GET /a/{x}~HEAD /a/b|true
+GET /a/b~HEAD /a/{x}|false
+GET /~HEAD /|true
+/a/b/cd~/a/b/cd|false
+/a/b/cd~/a/b/c|true
+/a/b/c~/a/c/c|true
+/{x}/{y}~/{x}/a/b|true
+/{x}~/a/{y}|true
+/{x}/{y}~/{x}/a/|true
+/{x}~/a/{y...}|true
+/{x}/a/{y}~/{x}/a/{y...}|true
+/{x}/{y}~/{x}/a/{$}|true
+/{x}/{y}/{$}~/{x}/a/{$}|true
