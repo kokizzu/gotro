@@ -360,6 +360,11 @@ duplicate text fields, GET multipart parsing, file-only values, and empty
 filenames treated as text. The counts
 exclude auxiliary fixture rows that provide header fields for other cases, and
 the 3000/3001-pair `ParseCookie` and `Request.Cookies` limit boundary checks.
+The `Request.Write` cases include Go's `TestRequestBadHostHeader` and
+`TestRequestBadUserAgent`, and the parser covers `TestStarRequest`. Go's
+reader-based `NewRequest` length/get-body inference and `MaxBytesReader`'s
+streaming limit behavior have no Goose equivalent: this adapter accepts
+buffered bodies and does not expose `io.Reader` semantics.
 `W2Http::RequestCookieValues` matches `net/http`'s default 3000-pair limit:
 it counts semicolons plus one across every Cookie field before filtering by
 name, and returns no matches when the combined count is higher. Goose uses
