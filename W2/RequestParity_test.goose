@@ -655,7 +655,7 @@ fn verify_net_http_transfer_encoding_response() {
         let line = lines[line_index];
         if line.len == 0 || line[0] == '#' { continue; }
         let fields = S::Split(line, "|");
-        assert(fields.len == 3);
+        assert(fields.len == 6);
         var response_buf: u8[>..] = [];
         var keep_alive = true;
         var stream = http::Stream { .. };
@@ -668,19 +668,39 @@ fn verify_net_http_transfer_encoding_response() {
             stream:     stream,
             ..
         };
-        http::start(reply, 200);
-        W2Http::WriteResponseHeader(reply, "Transfer-Encoding", fields[1]);
-        W2Http::FinishResponse(reply, fields[2], false);
+        http::start(reply, S::AsI(fields[1]) as! i32);
+        W2Http::WriteResponseHeader(reply, "Transfer-Encoding", fields[2]);
+        W2Http::FinishResponse(reply, fields[3], false);
         let header_end = find(response_buf, "\r\n\r\n");
         assert(header_end >= 0);
         assert(find(response_buf[..header_end], "\r\nContent-Type:") < 0);
         assert(find(response_buf[..header_end], "\r\nContent-Length:") < 0);
+        var actual_transfer_encoding = A::NewStringList();
+        let header_lines = S::Split(response_buf[..header_end], "\r\n");
+        for header_line in header_lines {
+            let colon = find(header_line, ":");
+            if colon <= 0 || !http::same_name(header_line[..colon], "Transfer-Encoding") { continue; }
+            var value = header_line[colon + 1..];
+            if value.len > 0 && value[0] == ' ' { value = value[1..]; }
+            A::StringListPush(actual_transfer_encoding, value);
+        }
+        let expected_transfer_encoding = net_http_expected_values(fields[4]);
+        assert(A::StringListLen(actual_transfer_encoding) == A::StringListLen(expected_transfer_encoding));
+        for value_index in A::StringListLen(actual_transfer_encoding) {
+            if A::StringListAt(actual_transfer_encoding, value_index) != A::StringListAt(expected_transfer_encoding, value_index) {
+                print("Transfer-Encoding response fixture line ", line_index, " header mismatch");
+                assert(false);
+            }
+        }
         let response_body = response_buf[header_end + 4..];
-        if fields[0] == "HEAD" { assert(response_body.len == 0); }
-        else { assert(response_body == fields[2]); }
+        let expected_body = net_http_decode_sniff_bytes(fields[5]);
+        if response_body != expected_body {
+            print("Transfer-Encoding response fixture line ", line_index, " body mismatch");
+            assert(false);
+        }
         cases++;
     }
-    assert(cases == 2);
+    assert(cases == 6);
 }
 
 fn verify_net_http_content_length_zero() {

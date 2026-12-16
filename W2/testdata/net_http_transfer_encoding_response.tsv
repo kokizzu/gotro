@@ -1,3 +1,7 @@
-# method|Transfer-Encoding value|body; adapted from net/http.TestNoContentLengthIfTransferEncoding.
-GET|foo|<html>
-HEAD|foo|<html>
+# method|status|Transfer-Encoding value|body|expected Transfer-Encoding values|raw body; adapted from net/http.TestNoContentLengthIfTransferEncoding and TestHandlerSetTransferEncoding{Chunked,Gzip}.
+GET|200|foo|<html>|foo,chunked|"6\r\n<html>\r\n0\r\n\r\n"
+HEAD|200|foo|<html>|-|""
+GET|200|chunked|hello|chunked|"5\r\nhello\r\n0\r\n\r\n"
+GET|200|gzip|hello|gzip,chunked|"5\r\nhello\r\n0\r\n\r\n"
+GET|204|foo|hello|-|""
+GET|304|foo|hello|-|""

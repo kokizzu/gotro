@@ -409,10 +409,16 @@ or empty value still permits sniffing, while any nonempty value suppresses it.
 An otherwise unframed empty response gets `Content-Length: 0` to match Go's
 `TestContentLengthZero` on HTTP/1.0 and HTTP/1.1; HEAD, bodyless statuses,
 explicit lengths, and nonempty Transfer-Encoding are excluded.
-Transfer-Encoding also suppresses the automatically derived Content-Length to
-match Go's `TestNoContentLengthIfTransferEncoding`; the supplied body is
-appended unchanged except for HEAD, so callers must provide any transfer coding
-they declare. Pass `content_type_set=true`
+Transfer-Encoding also suppresses the automatically derived Content-Length.
+For HTTP/1.1, `FinishResponse` keeps the caller's coding field, adds
+`Transfer-Encoding: chunked` unless the value is exactly `chunked`, and frames
+the supplied already-coded body as one chunk plus the terminating chunk. This
+matches Go's `TestNoContentLengthIfTransferEncoding` and
+`TestHandlerSetTransferEncoding{Chunked,Gzip}` behaviors. Six shared cases
+check `foo`, `chunked`, and `gzip` responses, exact chunk framing, and the
+absence of automatic Content-Type/Content-Length; HEAD, 204, and 304 responses
+suppress Transfer-Encoding and the body. The helper buffers the whole body and
+does not perform gzip coding itself. Pass `content_type_set=true`
 when the header already exists, including an explicitly empty value. Fifty
 shared cases adapted from Go's `TestServerContentTypeSniff` compare the response
 header and exact body; extra

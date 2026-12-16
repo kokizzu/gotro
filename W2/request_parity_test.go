@@ -6689,15 +6689,23 @@ func TestW2SharedNetHTTPErrorParity(t *testing.T) {
 }
 
 func TestW2SharedNetHTTPTransferEncodingResponseParity(t *testing.T) {
-	rows := readDelimitedParityRows(t, "net_http_transfer_encoding_response.tsv", 3, "|")
-	if len(rows) != 2 {
-		t.Fatalf("shared Transfer-Encoding response cases = %d, want 2", len(rows))
+	rows := readDelimitedParityRows(t, "net_http_transfer_encoding_response.tsv", 6, "|")
+	if len(rows) != 6 {
+		t.Fatalf("shared Transfer-Encoding response cases = %d, want 6", len(rows))
 	}
 	for line, fields := range rows {
 		t.Run(strconv.Itoa(line+1), func(t *testing.T) {
-			body := []byte(fields[2])
+			body := []byte(fields[3])
+			wantBody, err := strconv.Unquote(fields[5])
+			if err != nil {
+				t.Fatalf("unquote expected Transfer-Encoding body: %v", err)
+			}
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				w.Header().Set("Transfer-Encoding", fields[1])
+				w.Header().Set("Transfer-Encoding", fields[2])
+				status, _ := strconv.Atoi(fields[1])
+				if status != http.StatusOK {
+					w.WriteHeader(status)
+				}
 				_, _ = w.Write(body)
 			}))
 			defer server.Close()
@@ -6726,19 +6734,31 @@ func TestW2SharedNetHTTPTransferEncodingResponseParity(t *testing.T) {
 				}
 				headers.WriteString(line)
 			}
-			for _, forbidden := range []string{"Content-Length:", "Content-Type:"} {
-				if strings.Contains(strings.ToLower(headers.String()), strings.ToLower(forbidden)) {
-					t.Errorf("%s Transfer-Encoding %q response unexpectedly contains %s: %s", fields[0], fields[1], forbidden, headers.String())
+			var transferEncodings []string
+			for _, headerLine := range strings.Split(headers.String(), "\r\n") {
+				name, value, ok := strings.Cut(headerLine, ":")
+				if ok && strings.EqualFold(name, "Transfer-Encoding") {
+					transferEncodings = append(transferEncodings, strings.TrimSpace(value))
 				}
 			}
-			if fields[0] == http.MethodHead {
-				responseBody, err := io.ReadAll(reader)
-				if err != nil {
-					t.Fatalf("read HEAD response body: %v", err)
+			var wantTransferEncodings []string
+			if fields[4] != "-" {
+				wantTransferEncodings = strings.Split(fields[4], ",")
+			}
+			if !slices.Equal(transferEncodings, wantTransferEncodings) {
+				t.Errorf("Transfer-Encoding values = %q, want %q; headers: %s", transferEncodings, wantTransferEncodings, headers.String())
+			}
+			for _, forbidden := range []string{"Content-Length:", "Content-Type:"} {
+				if strings.Contains(strings.ToLower(headers.String()), strings.ToLower(forbidden)) {
+					t.Errorf("%s status %s Transfer-Encoding %q response unexpectedly contains %s: %s", fields[0], fields[1], fields[2], forbidden, headers.String())
 				}
-				if len(responseBody) != 0 {
-					t.Errorf("HEAD response body = %q, want empty", responseBody)
-				}
+			}
+			responseBody, err := io.ReadAll(reader)
+			if err != nil {
+				t.Fatalf("read raw Transfer-Encoding response body: %v", err)
+			}
+			if string(responseBody) != wantBody {
+				t.Errorf("raw Transfer-Encoding response body = %q, want %q", responseBody, wantBody)
 			}
 		})
 	}

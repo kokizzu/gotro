@@ -641,6 +641,11 @@ fn StartResponse(out: http::Reply, status: i32) {
 // WriteResponseHeader writes one validated W2 response field using
 // net/http.Header.Write value sanitization.
 fn WriteResponseHeader(out: http::Reply, name: const u8[:], value: const u8[:]) {
+    if w2_http_header_name_equal(name, "Transfer-Encoding") &&
+        (out.head || out.stream.bodyless || w2_http_response_body_disallowed(out.buf)) {
+        out.stream.bodyless = true;
+        return;
+    }
     var fields: HeaderField[1] = [HeaderField { Name: name, Value: value, HasValue: true }];
     var exclude = A::NewStringList();
     WriteResponseHeaderSubset(out, fields, exclude);
@@ -652,34 +657,79 @@ fn WriteResponseHeader(out: http::Reply, name: const u8[:], value: const u8[:]) 
 // delegates framing, bodyless-status handling, and HEAD suppression to
 // goose-http. An empty body gets Content-Length: 0 unless the response is
 // bodyless, HEAD, has an explicit Content-Length, or has Transfer-Encoding.
-// With a nonempty Transfer-Encoding, it suppresses the derived Content-Length
-// and appends the body unchanged, except that HEAD stays empty; callers must
-// supply any transfer coding they declare. Pass content_type_set=true for an
-// explicitly present Content-Type, including an empty value. Write
+// With a nonempty Transfer-Encoding, it suppresses the derived Content-Length,
+// appends Transfer-Encoding: chunked unless the caller already supplied exactly
+// that value, and frames the buffered body as one chunk. HEAD and statuses that
+// forbid bodies suppress Transfer-Encoding and the body. Pass content_type_set=true
+// for an explicitly present Content-Type, including an empty value. Write
 // Content-Encoding and Transfer-Encoding before calling this function. Empty
 // bodies are not sniffed.
 fn FinishResponse(out: http::Reply, body: const u8[:], content_type_set: bool) {
     let transfer_encoding_set = w2_http_response_header_value_nonempty(out.buf, "Transfer-Encoding");
+    let body_disallowed = out.head || out.stream.bodyless || w2_http_response_body_disallowed(out.buf);
     if !content_type_set && !w2_http_response_header_value_nonempty(out.buf, "Content-Encoding")
-        && !transfer_encoding_set
-        && !out.stream.bodyless && body.len > 0 {
+        && !transfer_encoding_set && !body_disallowed && body.len > 0 {
         WriteResponseHeader(out, "Content-Type", DetectContentType(body));
     }
-    if body.len == 0 && !out.stream.bodyless && !out.head && !transfer_encoding_set
+    if body.len == 0 && !body_disallowed && !transfer_encoding_set
         && !w2_http_response_header_present(out.buf, "Content-Length") {
         WriteResponseHeader(out, "Content-Length", "0");
     }
-    if transfer_encoding_set && !out.stream.bodyless {
+    if transfer_encoding_set && !body_disallowed {
         // goose-http derives Content-Length from the buffered body without
         // considering headers written through http::field. Finish as bodyless
-        // to suppress that derived length, then pass through the body bytes.
+        // to suppress that derived length, then write HTTP/1.1 chunk framing.
+        if !w2_http_response_header_value_equals(out.buf, "Transfer-Encoding", "chunked") {
+            WriteResponseHeader(out, "Transfer-Encoding", "chunked");
+        }
         out.stream.bodyless = true;
         http::finish(out, http::NO_TYPE, "");
         out.stream.bodyless = false;
-        if !out.head { out.buf.append(body); }
+        if body.len > 0 {
+            w2_append_chunk_size(out.buf, body.len);
+            out.buf.append(body);
+            out.buf.append("\r\n");
+        }
+        out.buf.append("0\r\n\r\n");
         return;
     }
     http::finish(out, http::NO_TYPE, body);
+}
+
+fn w2_http_response_body_disallowed(response: const u8[:]) -> bool {
+    let status_end = find(response, "\r\n");
+    if status_end < 0 { return false; }
+    let status_separator = find(response[..status_end], " ");
+    if status_separator < 0 || status_separator + 4 > status_end { return false; }
+    let status = S::AsI(response[status_separator + 1..status_separator + 4]);
+    return status < 200 || status == 204 || status == 304;
+}
+
+fn w2_http_response_header_value_equals(
+    response:    const u8[:],
+    header_name: const u8[:],
+    expected:    const u8[:],
+) -> bool {
+    let terminator = find(response, "\r\n\r\n");
+    let header_end = if terminator < 0 { response.len } else { terminator };
+    let status_end = find(response[..header_end], "\r\n");
+    if status_end < 0 { return false; }
+    var line_start = status_end + 2;
+    while line_start < header_end {
+        let remaining = response[line_start..header_end];
+        let line_end = find(remaining, "\r\n");
+        let line = if line_end < 0 { remaining } else { remaining[..line_end] };
+        if line.len == 0 { return false; }
+        let colon = find(line, ":");
+        if colon > 0 && w2_http_header_name_equal(line[..colon], header_name) {
+            var value = line[colon + 1..];
+            if value.len > 0 && value[0] == ' ' { value = value[1..]; }
+            return value == expected;
+        }
+        if line_end < 0 { break; }
+        line_start += line_end + 2;
+    }
+    return false;
 }
 
 fn w2_http_response_header_value_nonempty(response: const u8[:], header_name: const u8[:]) -> bool {
