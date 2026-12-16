@@ -5630,11 +5630,21 @@ func TestW2SharedNetHTTPByteRangeParity(t *testing.T) {
 	if len(rows) != 48 {
 		t.Fatalf("byte-range fixture cases = %d, want 48", len(rows))
 	}
+}
 
-	tooMany := strings.TrimSuffix(strings.Repeat("0-0,", 201), ",")
-	valid, ranges := serveContentRanges(t, "bytes="+tooMany, 1000)
-	if !valid || len(ranges) != 0 {
-		t.Fatalf("net/http.ServeContent over-limit ranges = (%t, %v), want (true, [])", valid, ranges)
+func TestW2SharedNetHTTPByteRangeLimitParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_byte_range_limits.tsv", 2, "|")
+	if len(rows) != 2 {
+		t.Fatalf("shared byte-range limit cases = %d, want 2", len(rows))
+	}
+	for _, fields := range rows {
+		count := mustAtoi(t, fields[0])
+		want := mustAtoi(t, fields[1])
+		spec := strings.TrimSuffix(strings.Repeat("0-0,", count), ",")
+		valid, ranges := serveContentRanges(t, "bytes="+spec, 1000)
+		if !valid || len(ranges) != want {
+			t.Errorf("net/http.ServeContent with %d ranges = (%t, %d ranges), want (true, %d ranges)", count, valid, len(ranges), want)
+		}
 	}
 }
 

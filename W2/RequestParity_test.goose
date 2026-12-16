@@ -270,13 +270,30 @@ fn verify_net_http_byte_range_parity() {
     }
     assert(cases == 48);
 
-    var too_many: u8[>..] = [];
-    for index in 201 {
-        if index > 0 { too_many.push(','); }
-        too_many.append("0-0");
+    let range_limit_fixture = L::ReadFile("W2/testdata/net_http_byte_range_limits.tsv");
+    assert(range_limit_fixture.len > 0);
+    let range_limit_lines = S::Split(range_limit_fixture, "\n");
+    var range_limit_cases = 0;
+    for line_index in range_limit_lines.len {
+        let line = range_limit_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 2);
+        let count = S::AsI(fields[0]);
+        let want = S::AsI(fields[1]);
+        var spec: u8[>..] = [];
+        for index in count {
+            if index > 0 { spec.push(','); }
+            spec.append("0-0");
+        }
+        let parsed, valid = W2Http::ParseByteRanges(str("bytes=", spec), 1000);
+        if !valid || parsed.len != want {
+            print("byte-range limit fixture ", count, ": valid ", valid, " ranges ", parsed.len, ", want ", want);
+            assert(false);
+        }
+        range_limit_cases++;
     }
-    let ignored, valid = W2Http::ParseByteRanges(str("bytes=", too_many), 1000);
-    assert(valid && ignored.len == 0);
+    assert(range_limit_cases == 2);
 }
 
 fn verify_net_http_serve_content_parity() {

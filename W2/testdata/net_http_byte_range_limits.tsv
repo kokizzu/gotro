@@ -1,0 +1,3 @@
+# requested range count|expected range count under net/http's default limit
+200|200
+201|0

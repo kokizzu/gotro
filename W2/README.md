@@ -746,7 +746,9 @@ identifiers.
 The `W2/http/server/servecontent` module adds `ServeContentBytes` for immutable
 in-memory bodies. It mirrors Go's byte ranges, multipart range responses,
 ETag/date preconditions, `If-Range`, error-header cleanup, content sniffing,
-and common MIME extensions; 84 shared Go-oracle cases cover default HTML/HTM
+and common MIME extensions; the public `ParseByteRanges` helper also matches
+Go's default range-count boundary: 200 ranges are accepted and 201 are ignored.
+Eighty-four shared Go-oracle cases cover default HTML/HTM
 lookup, HEAD and explicit Content-Type precedence, plus default and opt-in
 error-header behavior using Go's public `net/http.ServeContent` as the oracle.
 All 72 GET fixture rows also run as HEAD in Goose. The 58 ordinary and
