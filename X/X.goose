@@ -1019,6 +1019,235 @@ fn AnyMapToJson(value: Any&) -> u8[>..], bool {
     return AnyToJson(value);
 }
 
+fn x_any_yaml_append_prefix(out: u8[>..]&, spaces: i64, dashes: i64) {
+    for _ in spaces { out.push(' '); }
+    for _ in dashes { out.append("- "); }
+}
+
+fn x_any_yaml_plain_string(value: const u8[:]) -> bool {
+    if value.len == 0 || value[0] == ' ' || value[value.len - 1] == ' ' { return false; }
+    if value == "null" || value == "Null" || value == "NULL" ||
+        value == "true" || value == "True" || value == "TRUE" ||
+        value == "false" || value == "False" || value == "FALSE" ||
+        value == "yes" || value == "no" || value == "on" || value == "off" { return false; }
+    let _, integer = parse_int(value, 10);
+    let _, number = parse_flt(value);
+    if integer || number { return false; }
+    for byte in value {
+        if byte == ':' || byte == '#' || byte == '[' || byte == ']' ||
+            byte == '{' || byte == '}' || byte == ',' || byte == '"' ||
+            byte == '\'' || byte == '\n' || byte == '\r' || byte == '\t' ||
+            byte == '&' || byte == '*' || byte == '!' || byte == '|' ||
+            byte == '>' || byte == '%' || byte == '@' || byte == '`' || byte == '\\' {
+            return false;
+        }
+    }
+    if value[0] == '-' || value[0] == '?' { return false; }
+    return true;
+}
+
+fn x_any_yaml_append_text(out: u8[>..]&, value: const u8[:]) {
+    if x_any_yaml_plain_string(value) { out.append(value); }
+    else { json::format_string(out, value); }
+}
+
+fn x_any_yaml_string_less(left: const u8[:], right: const u8[:]) -> bool {
+    let shared_length = min(left.len, right.len);
+    for index in shared_length {
+        if left[index] != right[index] { return left[index] < right[index]; }
+    }
+    return left.len < right.len;
+}
+
+fn x_any_yaml_append_scalar(source: const u8[:], value: S::MsgpValue, out: u8[>..]&) -> bool {
+    if value.kind == AnyKindNil { out.append("null"); return true; }
+    if value.kind == AnyKindBool {
+        out.append(if value.boolean { "true" } else { "false" });
+        return true;
+    }
+    if value.kind == AnyKindInt { out.append(I::ToS(value.signed)); return true; }
+    if value.kind == AnyKindUInt { out.append(I::UToS(value.unsigned)); return true; }
+    if value.kind == AnyKindFloat {
+        if value.floating != value.floating { out.append(".nan"); return true; }
+        if value.floating > 0.0 && value.floating / 2.0 == value.floating { out.append(".inf"); return true; }
+        if value.floating < 0.0 && value.floating / 2.0 == value.floating { out.append("-.inf"); return true; }
+        out.append(F::ToS(value.floating));
+        return true;
+    }
+    if value.kind == AnyKindString {
+        let start = value.bytes_start;
+        let end = start + value.bytes_len;
+        if start < 0 || end > source.len { return false; }
+        x_any_yaml_append_text(out, source[start..end]);
+        return true;
+    }
+    return false;
+}
+
+recursive fn x_any_yaml_render(
+    source:       const u8[:],
+    offset:       i64,
+    out:          u8[>..]&,
+    first_indent: i64,
+    first_dashes: i64,
+    indentation:  i64,
+    depth:        i64,
+) -> i64, bool {
+    if depth > 64 { return offset, false; }
+    let value, valid = S::MsgpReadValue(source, offset);
+    if !valid { return offset, false; }
+    if value.kind == AnyKindArray {
+        var count, cursor, header_valid = S::MsgpArrayHeaderAt(source, offset);
+        if !header_valid { return offset, false; }
+        if count == 0 {
+            x_any_yaml_append_prefix(out, first_indent, first_dashes);
+            out.append("[]\n");
+            return value.next, true;
+        }
+        for index in count {
+            let child, child_valid = S::MsgpReadValue(source, cursor);
+            if !child_valid { return offset, false; }
+            var child_end = cursor;
+            var rendered = false;
+            if index == 0 {
+                child_end, rendered = x_any_yaml_render(
+                    source, cursor, out, first_indent, first_dashes + 1, indentation + 2, depth + 1,
+                );
+            } else {
+                child_end, rendered = x_any_yaml_render(
+                    source, cursor, out, indentation, 1, indentation + 2, depth + 1,
+                );
+            }
+            if !rendered || child_end != child.next { return offset, false; }
+            cursor = child_end;
+        }
+        return value.next, cursor == value.next;
+    }
+    if value.kind == AnyKindBinary {
+        let start = value.bytes_start;
+        let end = start + value.bytes_len;
+        if start < 0 || end > source.len { return offset, false; }
+        if value.bytes_len == 0 {
+            x_any_yaml_append_prefix(out, first_indent, first_dashes);
+            out.append("[]\n");
+            return value.next, true;
+        }
+        for index in value.bytes_len {
+            if index == 0 { x_any_yaml_append_prefix(out, first_indent, first_dashes + 1); }
+            else { x_any_yaml_append_prefix(out, indentation, 1); }
+            out.append(I::ToS(source[start + index]));
+            out.push('\n');
+        }
+        return value.next, true;
+    }
+    if value.kind == AnyKindMap {
+        var count, cursor, header_valid = S::MsgpMapHeaderAt(source, offset);
+        if !header_valid { return offset, false; }
+        if count == 0 {
+            x_any_yaml_append_prefix(out, first_indent, first_dashes);
+            out.append("{}\n");
+            return value.next, true;
+        }
+        var previous_key_start: i64 = 0;
+        var previous_key_end:   i64 = 0;
+        var has_previous = false;
+        for output_index in count {
+            var candidate_key_start:    i64 = 0;
+            var candidate_key_end:      i64 = 0;
+            var candidate_value_offset: i64 = 0;
+            var candidate_found = false;
+            var scan = cursor;
+            for _ in count {
+                let key, key_valid = S::MsgpReadValue(source, scan);
+                if !key_valid || key.kind != AnyKindString { return offset, false; }
+                let key_start = key.bytes_start;
+                let key_end = key_start + key.bytes_len;
+                if key_start < 0 || key_end > source.len { return offset, false; }
+                let value_offset = key.next;
+                let child, child_valid = S::MsgpReadValue(source, value_offset);
+                if !child_valid { return offset, false; }
+                if !has_previous || x_any_yaml_string_less(source[previous_key_start..previous_key_end], source[key_start..key_end]) {
+                    if !candidate_found || x_any_yaml_string_less(source[key_start..key_end], source[candidate_key_start..candidate_key_end]) {
+                        candidate_key_start = key_start;
+                        candidate_key_end = key_end;
+                        candidate_value_offset = value_offset;
+                        candidate_found = true;
+                    } else if source[key_start..key_end] == source[candidate_key_start..candidate_key_end] {
+                        candidate_value_offset = value_offset;
+                    }
+                }
+                scan = child.next;
+            }
+            if !candidate_found { return offset, false; }
+            if output_index == 0 { x_any_yaml_append_prefix(out, first_indent, first_dashes); }
+            else { x_any_yaml_append_prefix(out, indentation, 0); }
+            x_any_yaml_append_text(out, source[candidate_key_start..candidate_key_end]);
+            let value_offset = candidate_value_offset;
+            let child, child_valid = S::MsgpReadValue(source, value_offset);
+            if !child_valid { return offset, false; }
+            if child.kind == AnyKindArray || child.kind == AnyKindMap || child.kind == AnyKindBinary {
+                var empty = false;
+                if child.kind == AnyKindArray {
+                    let child_count, _, child_header_valid = S::MsgpArrayHeaderAt(source, value_offset);
+                    if !child_header_valid { return offset, false; }
+                    empty = child_count == 0;
+                } else if child.kind == AnyKindMap {
+                    let child_count, _, child_header_valid = S::MsgpMapHeaderAt(source, value_offset);
+                    if !child_header_valid { return offset, false; }
+                    empty = child_count == 0;
+                } else { empty = child.bytes_len == 0; }
+                if empty {
+                    out.append(": ");
+                    out.append(if child.kind == AnyKindMap { "{}\n" } else { "[]\n" });
+                } else {
+                    out.append(":\n");
+                    var child_end = value_offset;
+                    var rendered = false;
+                    if child.kind == AnyKindMap {
+                        child_end, rendered = x_any_yaml_render(
+                            source, value_offset, out, indentation + 2, 0, indentation + 2, depth + 1,
+                        );
+                    } else {
+                        child_end, rendered = x_any_yaml_render(
+                            source, value_offset, out, indentation, 0, indentation, depth + 1,
+                        );
+                    }
+                    if !rendered || child_end != child.next { return offset, false; }
+                }
+            } else {
+                out.append(": ");
+                if !x_any_yaml_append_scalar(source, child, out) { return offset, false; }
+                out.push('\n');
+            }
+            previous_key_start = candidate_key_start;
+            previous_key_end = candidate_key_end;
+            has_previous = true;
+        }
+        return value.next, true;
+    }
+
+    x_any_yaml_append_prefix(out, first_indent, first_dashes);
+    if !x_any_yaml_append_scalar(source, value, out) { return offset, false; }
+    out.push('\n');
+    return value.next, true;
+}
+
+// AnyToYaml serializes the explicitly represented dynamic value. It supports
+// scalar values, byte slices, arrays, and maps with string keys; extension
+// values, invalid values, and non-string map keys return false. Reflection- or
+// struct-based Go values have no Goose representation here.
+fn AnyToYaml(value: Any&) -> u8[>..], bool {
+    if !AnyIsValid(value) { return [], false; }
+    let source = AnyToMsgp(value);
+    if source.len == 0 { return [], false; }
+    let end, valid = S::MsgpValueEnd(source, 0);
+    if !valid || end != source.len { return [], false; }
+    var output: u8[>..] = [];
+    let rendered_end, rendered = x_any_yaml_render(source, 0, output, 0, 0, 0, 0);
+    if !rendered || rendered_end != source.len { return [], false; }
+    return output, true;
+}
+
 fn AnyMapToMsgp(value: Any&) -> u8[>..] {
     var encoded: u8[>..] = [];
     if value.kind != AnyTag.MessagePack || !AnyIsValid(value) { return encoded; }

@@ -193,3 +193,10 @@ ToU convert any data type to uint
 func ToYaml(any any) string
 ```
 ToYaml convert to yaml text
+
+Go's `X.ToYaml(any)` also accepts reflected structs. Goose provides
+`X::AnyToYaml` for values explicitly represented by `X::Any`: nulls, booleans,
+numbers, strings, byte slices, arrays, and string-keyed maps. It sorts map keys
+like Go's YAML encoder. Goose has no reflection-based struct conversion here;
+invalid values, MessagePack extensions, and maps with non-string keys return
+`valid = false`.
