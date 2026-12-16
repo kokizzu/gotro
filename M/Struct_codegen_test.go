@@ -85,7 +85,9 @@ func gooseMapperCollectionsFixtureSource() []byte {
 		"FixedBytes [4]byte `json:\"fixedBytes\"`\n" +
 		"FixedFlags [2]bool `json:\"fixedFlags\"`\n" +
 		"FixedRates [2]float64 `json:\"fixedRates\"`\n" +
+		"FixedNames [2]string `json:\"fixedNames\"`\n" +
 		"OptionalCodes *[2]uint16 `json:\"optionalCodes\"`\n" +
+		"OptionalNames *[2]string `json:\"optionalNames\"`\n" +
 		"Flags map[string]bool `json:\"flags\"`\n" +
 		"Aliases map[string][]string `json:\"aliases\"`\n" +
 		"ScoreGroups map[string][]int16 `json:\"scoreGroups\"`\n" +
@@ -116,7 +118,15 @@ func TestGenerateGooseStructMapperSourceNestedCollections(t *testing.T) {
 		"FixedFlags:",
 		"bool[2]",
 		"f64[2]",
+		"FixedNames:",
+		"OptionalNames:",
+		"A::StringList",
+		"fn AccountRecordFixedStringDefaults(count: i64) -> A::StringList",
+		"AccountRecordFixedStringDefaults(2)",
+		"A::StringListLen(value.FixedNames) != 2",
+		"X::AnyAsString(array_item_",
 		"hasOptionalCodes:",
+		"hasOptionalNames:",
 		"u16[2]",
 		"X::AnyArrayLen(item_",
 		"X::AnyUInt(element_",
@@ -197,6 +207,20 @@ func TestGenerateGooseStructMapperSourceTimeDuration(t *testing.T) {
 }
 
 const gooseMapperCollectionsFixtureMain = `fn main() {
+    var zero_value = AccountRecord { .. };
+    let zero_value_any = AccountRecordToAny(zero_value);
+    assert(X::AnyIsValid(zero_value_any));
+    let zero_fixed_names, zero_fixed_names_found = X::AnyMapGetString(zero_value_any, "fixedNames");
+    let zero_fixed_count, zero_fixed_valid = X::AnyArrayLen(zero_fixed_names);
+    let zero_fixed_name_0, zero_fixed_name_0_valid = X::AnyArrayAt(zero_fixed_names, 0);
+    let zero_fixed_name_1, zero_fixed_name_1_valid = X::AnyArrayAt(zero_fixed_names, 1);
+    assert(zero_fixed_names_found && zero_fixed_valid && zero_fixed_count == 2);
+    assert(zero_fixed_name_0_valid && zero_fixed_name_1_valid);
+    let zero_fixed_name_0_text, zero_fixed_name_0_text_valid = X::AnyAsString(zero_fixed_name_0);
+    let zero_fixed_name_1_text, zero_fixed_name_1_text_valid = X::AnyAsString(zero_fixed_name_1);
+    assert(zero_fixed_name_0_text_valid && zero_fixed_name_1_text_valid);
+    assert(zero_fixed_name_0_text == "" && zero_fixed_name_1_text == "");
+
     var source = AccountRecord { .. };
     source.Profile.City = "Jakarta";
     source.Timeout = 5000000000;
@@ -238,9 +262,16 @@ const gooseMapperCollectionsFixtureMain = `fn main() {
     source.FixedFlags[1] = false;
     source.FixedRates[0] = -1.25;
     source.FixedRates[1] = 2.5;
+    source.FixedNames = A::NewStringList();
+    A::StringListPush(source.FixedNames, "primary");
+    A::StringListPush(source.FixedNames, "alternate");
     source.hasOptionalCodes = true;
     source.OptionalCodes[0] = 0;
     source.OptionalCodes[1] = 65535;
+    source.hasOptionalNames = true;
+    source.OptionalNames = A::NewStringList();
+    A::StringListPush(source.OptionalNames, "first");
+    A::StringListPush(source.OptionalNames, "second");
     var flags_builder = X::AnyMapBegin();
     let enabled_flag = X::AnyBool(true);
     let beta_flag = X::AnyBool(false);
@@ -274,6 +305,23 @@ const gooseMapperCollectionsFixtureMain = `fn main() {
 
     let value = AccountRecordToAny(source);
     assert(X::AnyKind(value) == X::AnyKindMap);
+    let fixed_names, fixed_names_found = X::AnyMapGetString(value, "fixedNames");
+    let fixed_names_count, fixed_names_valid = X::AnyArrayLen(fixed_names);
+    let fixed_name_0, fixed_name_0_valid = X::AnyArrayAt(fixed_names, 0);
+    let fixed_name_1, fixed_name_1_valid = X::AnyArrayAt(fixed_names, 1);
+    let fixed_name_0_value, fixed_name_0_string = X::AnyAsString(fixed_name_0);
+    let fixed_name_1_value, fixed_name_1_string = X::AnyAsString(fixed_name_1);
+    assert(fixed_names_found && fixed_names_valid && fixed_names_count == 2);
+    assert(fixed_name_0_valid && fixed_name_1_valid && fixed_name_0_string && fixed_name_1_string);
+    assert(fixed_name_0_value == "primary" && fixed_name_1_value == "alternate");
+    let optional_names, optional_names_found = X::AnyMapGetString(value, "optionalNames");
+    let optional_names_count, optional_names_valid = X::AnyArrayLen(optional_names);
+    assert(optional_names_found && optional_names_valid && optional_names_count == 2);
+    var invalid_fixed_names_source = source;
+    invalid_fixed_names_source.FixedNames = A::NewStringList();
+    A::StringListPush(invalid_fixed_names_source.FixedNames, "wrong length");
+    let invalid_fixed_names = AccountRecordToAny(invalid_fixed_names_source);
+    assert(!X::AnyIsValid(invalid_fixed_names));
     let profile, profile_found = X::AnyMapGetString(value, "profile");
     assert(profile_found && X::AnyMapGetStringValue(profile, "city") == "Jakarta");
     let timeout, timeout_found = X::AnyMapGetString(value, "timeout");
@@ -388,9 +436,13 @@ const gooseMapperCollectionsFixtureMain = `fn main() {
     assert(decoded.FixedBytes[0] == 0 && decoded.FixedBytes[1] == 1 && decoded.FixedBytes[2] == 128 && decoded.FixedBytes[3] == 255);
     assert(decoded.FixedFlags[0] && !decoded.FixedFlags[1]);
     assert(decoded.FixedRates[0] == -1.25 && decoded.FixedRates[1] == 2.5);
+    assert(A::StringListLen(decoded.FixedNames) == 2);
+    assert(A::StringListAt(decoded.FixedNames, 0) == "primary" && A::StringListAt(decoded.FixedNames, 1) == "alternate");
     let decoded_value = AccountRecordToAny(decoded);
     assert(X::AnyKind(decoded_value) == X::AnyKindMap);
     assert(decoded.hasOptionalCodes && decoded.OptionalCodes[0] == 0 && decoded.OptionalCodes[1] == 65535);
+    assert(decoded.hasOptionalNames && A::StringListLen(decoded.OptionalNames) == 2);
+    assert(A::StringListAt(decoded.OptionalNames, 0) == "first" && A::StringListAt(decoded.OptionalNames, 1) == "second");
     assert(X::AnyMapGetBoolValue(decoded.Flags, "enabled") && !X::AnyMapGetBoolValue(decoded.Flags, "beta"));
     let decoded_aliases, decoded_aliases_found = X::AnyMapGetString(decoded.Aliases, "artist");
     let decoded_alias_count, decoded_alias_count_valid = X::AnyArrayLen(decoded_aliases);
@@ -430,9 +482,18 @@ const gooseMapperCollectionsFixtureMain = `fn main() {
     let bad_fixed_byte, bad_fixed_byte_valid = X::AnyMapFromJson("{\"fixedBytes\":[0,1,256,3]}");
     assert(bad_fixed_byte_valid && !AccountRecordFromAny(bad_fixed_byte, decoded));
     assert(decoded.FixedBytes[0] == 0 && decoded.FixedBytes[1] == 1 && decoded.FixedBytes[2] == 128 && decoded.FixedBytes[3] == 255);
+    let bad_fixed_name_length, bad_fixed_name_length_valid = X::AnyMapFromJson("{\"fixedNames\":[\"only one\"]}");
+    assert(bad_fixed_name_length_valid && !AccountRecordFromAny(bad_fixed_name_length, decoded));
+    assert(A::StringListLen(decoded.FixedNames) == 2 && A::StringListAt(decoded.FixedNames, 0) == "primary");
+    let bad_fixed_name_type, bad_fixed_name_type_valid = X::AnyMapFromJson("{\"fixedNames\":[\"valid\",1]}");
+    assert(bad_fixed_name_type_valid && !AccountRecordFromAny(bad_fixed_name_type, decoded));
+    assert(A::StringListLen(decoded.FixedNames) == 2 && A::StringListAt(decoded.FixedNames, 1) == "alternate");
     let null_codes_patch, null_codes_valid = X::AnyMapFromJson("{\"optionalCodes\":null}");
     assert(null_codes_valid && AccountRecordFromAny(null_codes_patch, decoded));
     assert(!decoded.hasOptionalCodes);
+    let null_names_patch, null_names_valid = X::AnyMapFromJson("{\"optionalNames\":null}");
+    assert(null_names_valid && AccountRecordFromAny(null_names_patch, decoded));
+    assert(!decoded.hasOptionalNames);
     let bad_duration, bad_duration_valid = X::AnyMapFromJson("{\"timeout\":\"bad\"}");
     assert(bad_duration_valid && !AccountRecordFromAny(bad_duration, decoded));
     assert(decoded.Timeout == 5000000000 && decoded.Profile.City == "Jakarta");
@@ -515,7 +576,6 @@ func TestGenerateGooseStructMapperSourceRejectsUnsupportedInput(t *testing.T) {
 		{name: "non-struct", source: "package p\ntype Wanted int", typeName: "Wanted", wantError: "not a struct"},
 		{name: "generic", source: "package p\ntype Wanted[T any] struct { A T }", typeName: "Wanted", wantError: "generic types"},
 		{name: "pointer to pointer", source: "package p\ntype Wanted struct { A **int }", typeName: "Wanted", wantError: "pointer-to-pointer"},
-		{name: "fixed array of strings", source: "package p\ntype Wanted struct { A [2]string }", typeName: "Wanted", wantError: "fixed-size arrays require supported scalar elements"},
 		{name: "fixed array of local structs", source: "package p\ntype Child struct { Value int }\ntype Wanted struct { A [2]Child }", typeName: "Wanted", wantError: "fixed-size arrays require supported scalar elements"},
 		{name: "fixed array with non-literal length", source: "package p\nconst count = 2\ntype Wanted struct { A [count]int }", typeName: "Wanted", wantError: "fixed-size arrays require a non-negative integer literal length"},
 		{name: "zero-length fixed array", source: "package p\ntype Wanted struct { A [0]int }", typeName: "Wanted", wantError: "Goose does not support zero-length fixed arrays"},
