@@ -186,11 +186,10 @@ fn store(session: Session&, key: const u8[:], value: const Value&, expires_at: i
     maybe_compact(session);
 }
 
+// Expired reads stay stored, matching Go DummySession until overwrite or delete.
 fn is_expired(session: Session&, index: i64, now: i64) -> bool {
     if index < 0 || session.kinds[index] == ValueKindMissing { return true; }
-    if !session.has_expiry[index] || session.expires_at[index] > now { return false; }
-    clear_slot(session, index);
-    return true;
+    return session.has_expiry[index] && session.expires_at[index] <= now;
 }
 
 fn Delete(session: Session&, key: const u8[:]) {
@@ -221,9 +220,8 @@ fn ClearAll(session: Session&) {
 
 fn Expiry(session: Session&, key: const u8[:]) -> i64 {
     let index = find(session, key);
-    let now = epoch();
-    if is_expired(session, index, now) || !session.has_expiry[index] { return 0; }
-    return session.expires_at[index] - now;
+    if index < 0 || session.kinds[index] == ValueKindMissing || !session.has_expiry[index] { return 0; }
+    return session.expires_at[index] - epoch();
 }
 
 fn FadeValue(session: Session&, key: const u8[:], value: Value, seconds: i64) {

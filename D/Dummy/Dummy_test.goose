@@ -27,9 +27,9 @@ fn main() {
     let expiry = Dummy::Expiry(session, "temporary");
     assert(expiry >= 1 && expiry <= 60);
 
-    Dummy::FadeInt(session, "expired", 7, 0);
+    Dummy::FadeInt(session, "expired", 7, -10);
     assert(Dummy::GetValue(session, "expired").kind == Dummy::ValueKindMissing);
-    assert(Dummy::Expiry(session, "expired") == 0);
+    assert(Dummy::Expiry(session, "expired") <= -10);
 
     Dummy::FadeVal(session, "typed", Dummy::Float(1.25), 60);
     let typed = Dummy::GetVal(session, "typed");

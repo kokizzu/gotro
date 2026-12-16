@@ -29,9 +29,15 @@ func TestDummySessionExpiry(t *testing.T) {
 		t.Fatalf("Expiry for unexpired value = %d, want positive seconds", got)
 	}
 
-	sess.Pool.Set("expired", DummyRecord{Value: int64(10), ExpiredAt: T.Epoch() - 1})
+	sess.Pool.Set("expired", DummyRecord{Value: int64(10), ExpiredAt: T.Epoch() - 10})
 	if got := sess.GetVal("expired"); got != nil {
 		t.Fatalf("GetVal for expired value = %#v, want nil", got)
+	}
+	if got := sess.Expiry("expired"); got > -10 {
+		t.Fatalf("Expiry for expired value = %d, want at most -10 seconds", got)
+	}
+	if got := sess.Pool.Get("expired"); got == nil {
+		t.Fatal("expired value was removed from the pool; Go retains it until overwritten or deleted")
 	}
 }
 
