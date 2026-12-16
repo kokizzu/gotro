@@ -735,9 +735,14 @@ generated Referer is suppressed on an HTTPS-to-HTTP downgrade, while an
 explicit Referer header is preserved when redirect headers are copied, matching
 `net/http.Client`. A live TLS-to-HTTP redirect check covers that distinction.
 Sensitive-header redirect forwarding also follows Go's exact ASCII host
-comparison behavior. Go's
-`Request.Context`, `RequestURI`, `Clone`, `PathValue`, reader inference/`GetBody`,
-and Header map allocation internals have no equivalent in these Goose helpers.
+comparison behavior. `W2::RequestURL` retains Go's raw `RequestURI`, but Goose
+does not construct a `url.URL`; `Request.Context` and `Request.Clone` also have
+no equivalent request-lifetime semantics. ServeMux matching returns named
+path/value pairs through its separate helper instead of storing Go's
+`Request.PathValue` map. Reader inference and `GetBody` remain unavailable for
+buffered request bodies. Go's `Header.Clone` map-of-slices has no direct
+equivalent because W2 represents ordered raw headers as `HeaderField` slices;
+the client copies those slices into owned storage when it retains them.
 Go's five `TestTransportExpect100Continue*` outcomes are covered: send after
 100, send after early 200/500 when the connection remains open, skip the body
 for an early close response, and send after the configured wait expires.
