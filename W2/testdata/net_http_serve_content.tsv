@@ -78,3 +78,7 @@ GET|abcdefgh|asset.unknown|Wed, 25 Jun 2014 17:12:18 GMT|If-None-Match=W/"truc|E
 GET|abcdefgh|asset.unknown|Wed, 25 Jun 2014 17:12:18 GMT|If-None-Match=w/"case-sensitive"|ETag="A"|200|text/plain; charset=utf-8|-|bytes|Wed, 25 Jun 2014 17:12:18 GMT|8|abcdefgh
 GET|abcdefgh|asset.unknown|Wed, 25 Jun 2014 17:12:18 GMT|If-None-Match="spaced etag"|ETag="A"|200|text/plain; charset=utf-8|-|bytes|Wed, 25 Jun 2014 17:12:18 GMT|8|abcdefgh
 GET|abcdefgh|asset.unknown|Wed, 25 Jun 2014 17:12:18 GMT|If-None-Match=|ETag="A"|200|text/plain; charset=utf-8|-|bytes|Wed, 25 Jun 2014 17:12:18 GMT|8|abcdefgh
+GET|abcdefgh|index.html|-|-|-|200|text/html; charset=utf-8|-|bytes|-|8|abcdefgh
+HEAD|abcdefgh|index.html|-|-|-|200|text/html; charset=utf-8|-|bytes|-|8|-
+GET|abcdefgh|index.htm|-|-|-|200|text/html; charset=utf-8|-|bytes|-|8|abcdefgh
+GET|abcdefgh|index.html|-|-|Content-Type=application/example|200|application/example|-|bytes|-|8|abcdefgh

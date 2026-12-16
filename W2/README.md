@@ -743,8 +743,9 @@ identifiers.
 The `W2/http/server/servecontent` module adds `ServeContentBytes` for immutable
 in-memory bodies. It mirrors Go's byte ranges, multipart range responses,
 ETag/date preconditions, `If-Range`, error-header cleanup, content sniffing,
-and common MIME extensions; 80 shared Go-oracle cases cover default and
-opt-in error-header behavior using Go's public
+and common MIME extensions; 84 shared Go-oracle cases cover default HTML/HTM
+lookup, HEAD and explicit Content-Type precedence, plus default and opt-in
+error-header behavior using Go's public
 `net/http.ServeContent` as the oracle. `ServeContentBytesWithOptions(..., true)`
 opts into preserving `Cache-Control`, `Content-Encoding`, `ETag`, and
 `Last-Modified` on range errors, matching Go's

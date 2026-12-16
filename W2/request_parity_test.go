@@ -5701,8 +5701,8 @@ func TestW2SharedNetHTTPServeContentParity(t *testing.T) {
 			}
 		})
 	}
-	if len(rows) != 79 {
-		t.Fatalf("ServeContent fixture cases = %d, want 79", len(rows))
+	if len(rows) != 83 {
+		t.Fatalf("ServeContent fixture cases = %d, want 83", len(rows))
 	}
 }
 
