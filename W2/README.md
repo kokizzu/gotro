@@ -808,6 +808,9 @@ returns 400; these differences are kept in the shared fixture.
 remaining standard-library tests
 require APIs or protocols outside that surface, including HTTP/2, streaming
 bodies, request contexts, custom transport hooks, and managed connection pools.
+Run `make test-w2-net-http` for the complete supported suite: shared Go/Goose
+fixtures plus the local-peer Goose HTTP client, SOCKS5, and W2 server
+integrations.
 
 The response status-line fixture covers all 62 non-empty Go
 `net/http.StatusText` values, the unknown-code fallback for 306 and 599, and
