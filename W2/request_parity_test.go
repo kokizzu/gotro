@@ -5895,6 +5895,51 @@ func TestW2SharedNetHTTPServeMuxConflictParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPServeMuxRedirectParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_servemux_redirects.tsv", 6, "|")
+	for line, fields := range rows {
+		t.Run(strconv.Itoa(line+1), func(t *testing.T) {
+			patterns := []string(nil)
+			if fields[0] != "-" {
+				patterns = strings.Split(fields[0], "~")
+			}
+			status, location := serveMuxRedirectOutcome(patterns, fields[1], fields[2], fields[3])
+			if want := mustAtoi(t, fields[4]); status != want {
+				t.Errorf("net/http.ServeMux status = %d, want %d (location %q)", status, want, location)
+			}
+			wantLocation := fields[5]
+			if wantLocation == "-" {
+				wantLocation = ""
+			}
+			if location != wantLocation {
+				t.Errorf("net/http.ServeMux Location = %q, want %q", location, wantLocation)
+			}
+		})
+	}
+	if len(rows) != 31 {
+		t.Fatalf("ServeMux redirect fixture cases = %d, want 31", len(rows))
+	}
+}
+
+func serveMuxRedirectOutcome(patterns []string, method, host, requestTarget string) (int, string) {
+	mux := http.NewServeMux()
+	for _, pattern := range patterns {
+		mux.HandleFunc(pattern, func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusNoContent)
+		})
+	}
+	recorder := httptest.NewRecorder()
+	var request *http.Request
+	if method == "CONNECT" {
+		request = httptest.NewRequest(method, requestTarget, nil)
+		request.Host = host
+	} else {
+		request = httptest.NewRequest(method, "http://"+host+requestTarget, nil)
+	}
+	mux.ServeHTTP(recorder, request)
+	return recorder.Code, recorder.Header().Get("Location")
+}
+
 func serveMuxPatternsValid(patterns []string) (valid bool) {
 	defer func() {
 		if recover() != nil {

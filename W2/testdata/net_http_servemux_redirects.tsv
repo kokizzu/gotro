@@ -1,0 +1,32 @@
+# patterns (- for none)|method|request host|request target|status|Location (- for empty)
+/dir/|GET|example.test|/dir|307|/dir/
+/dir/|GET|example.test|/dir?x=1&x=2|307|/dir/?x=1&x=2
+/dir/|GET|example.test|/dir?|307|/dir/
+/dir/|GET|example.test|/dir/|204|-
+/dir~/dir/|GET|example.test|/dir|204|-
+-|GET|example.test|/../search|307|/search
+-|GET|example.test|/dir/..|307|/
+/dir/file|GET|example.test|/dir/./file|307|/dir/file
+-|GET|example.test|//foo.txt|307|/foo.txt
+-|GET|example.test|///foo.txt|307|/foo.txt
+-|GET|example.test|/../../foo.txt|307|/foo.txt
+-|GET|example.test|/a//b/|307|/a/b/
+-|GET|example.test|/a/b//../c|307|/a/c
+/{rest...}|GET|example.test|/dir|204|-
+/{rest...}~/dir/|GET|example.test|/dir|307|/dir/
+/dir/{rest...}|GET|example.test|/dir|307|/dir/
+/dir/{id}|GET|example.test|/dir|404|-
+GET /dir/|GET|example.test|/dir|307|/dir/
+/dir/|CONNECT|example.test|/dir|307|/dir/
+-|CONNECT|example.test|/../search|404|-
+/dir/{id}|CONNECT|example.test|/dir/..|204|-
+/dir/{rest...}|CONNECT|example.test|/dir/./file|204|-
+example.test/dir/|GET|example.test:8080|/dir|307|/dir/
+example.test/dir/|CONNECT|example.test:8080|/dir|404|-
+/foo/{id}|GET|example.test|/foo/%2E%2E|204|-
+-|GET|example.test|//foo.txt?x=1&x=2|307|/foo.txt?x=1&x=2
+-|GET|example.test|/a%20b//c|307|/a%2520b/c
+/dir%20name/|GET|example.test|/dir%20name|307|/dir%20name/
+/dir/|GET|example.test|/dir?a=%2f+%2B|307|/dir/?a=%2f+%2B
+/foo/{id}|GET|example.test|/foo/%2e|204|-
+POST /dir/|GET|example.test|/dir|405|-

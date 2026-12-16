@@ -107,6 +107,161 @@ fn PatternsValid(patterns: const u8[:][>..]&) -> bool {
     return true;
 }
 
+// RequestOutcome mirrors the route status and canonical redirect selected by
+// Go 1.22+ net/http.ServeMux for an escaped request target. Successful fixture
+// handlers return 204; method mismatches return 405 and misses return 404.
+// CONNECT paths remain uncleaned, while its implicit slash redirect is checked
+// before the request Host fallback just as in net/http.
+fn RequestOutcome(
+    patterns: const u8[:][>..]&, method: const u8[:], request_host: const u8[:], request_target: const u8[:],
+) -> i64, u8[>..], bool {
+    if !PatternsValid(patterns) { return 0, [], false; }
+    let query_at = find(request_target, "?");
+    let escaped_path: const u8[:] = if query_at < 0 { request_target } else { request_target[..query_at] };
+    let raw_query:    const u8[:] = if query_at < 0 { "" } else { request_target[query_at + 1..] };
+
+    var route_host: u8[>..] = [];
+    route_host.append(request_host);
+    var route_path: u8[>..] = [];
+    route_path.append(escaped_path);
+    if method == "CONNECT" {
+        if !mux_path_is_exact_match(patterns, method, "", route_path) && route_path.len > 0 && !ends_with(route_path, "/") {
+            var slash_path: u8[>..] = [];
+            slash_path.append(route_path);
+            slash_path.push('/');
+            if mux_path_is_exact_match(patterns, method, "", slash_path) {
+                var decoded_path: u8[>..] = [];
+                if !http::decode(route_path, decoded_path, false) { return 0, [], false; }
+                let redirect_path = mux_clean_path(decoded_path);
+                redirect_path.push('/');
+                return 307, mux_redirect_location(redirect_path, raw_query), true;
+            }
+        }
+    } else {
+        route_host.clear();
+        route_host.append(mux_host_without_port(request_host));
+        route_path = mux_clean_path(escaped_path);
+        if !mux_path_is_exact_match(patterns, method, route_host, route_path) &&
+            route_path.len > 0 && !ends_with(route_path, "/") {
+            var slash_path: u8[>..] = [];
+            slash_path.append(route_path);
+            slash_path.push('/');
+            if mux_path_is_exact_match(patterns, method, route_host, slash_path) {
+                var decoded_path: u8[>..] = [];
+                if !http::decode(escaped_path, decoded_path, false) { return 0, [], false; }
+                let redirect_path = mux_clean_path(decoded_path);
+                redirect_path.push('/');
+                return 307, mux_redirect_location(redirect_path, raw_query), true;
+            }
+        }
+        if route_path != escaped_path {
+            return 307, mux_redirect_location(route_path, raw_query), true;
+        }
+    }
+
+    let _, _, route_set_valid, matched = MatchPatterns(patterns, method, route_host, route_path);
+    if !route_set_valid { return 0, [], false; }
+    if matched { return 204, [], true; }
+    let allow, methods_valid = MatchingMethods(patterns, method, route_host, route_path);
+    if !methods_valid { return 0, [], false; }
+    if allow.len > 0 { return 405, [], true; }
+    if route_path.len > 0 && !ends_with(route_path, "/") {
+        var slash_path: u8[>..] = [];
+        slash_path.append(route_path);
+        slash_path.push('/');
+        let slash_allow, slash_methods_valid = MatchingMethods(patterns, method, route_host, slash_path);
+        if !slash_methods_valid { return 0, [], false; }
+        if slash_allow.len > 0 { return 405, [], true; }
+    }
+    return 404, [], true;
+}
+
+fn mux_path_is_exact_match(
+    patterns: const u8[:][>..]&, method: const u8[:], host: const u8[:], path: const u8[:],
+) -> bool {
+    let index, _, valid, matched = MatchPatterns(patterns, method, host, path);
+    if !valid || !matched { return false; }
+    let _, _, pattern_path, _ = mux_pattern_parts(patterns[index]);
+    let tokens = mux_path_tokens(pattern_path);
+    let token_count = A::StringListLen(tokens);
+    if token_count == 0 || A::StringListAt(tokens, token_count - 1) != "M" { return true; }
+    if !ends_with(path, "/") { return false; }
+    var slash_count: i64 = 0;
+    for byte in path { if byte == '/' { slash_count++; } }
+    return slash_count == token_count;
+}
+
+fn mux_clean_path(path: const u8[:]) -> u8[>..] {
+    if path.len == 0 { return "/"; }
+    var source: u8[>..] = [];
+    if path[0] != '/' { source.push('/'); }
+    source.append(path);
+    let keep_trailing_slash = source[source.len - 1] == '/';
+    var segment_starts:  i64[>..]    = [];
+    var segment_lengths: i64[>..]    = [];
+    var segment_count:   i64         = 0;
+    var rest:            const u8[:] = source[1..];
+    var offset:          i64         = 1;
+    var has_segment = true;
+    while has_segment {
+        let segment, next, has_next = mux_next_segment(rest, has_segment);
+        if segment.len > 0 && segment != "." {
+            if segment == ".." {
+                if segment_count > 0 { segment_count--; }
+            } else {
+                if segment_count == segment_starts.len {
+                    segment_starts.push(offset);
+                    segment_lengths.push(segment.len);
+                } else {
+                    segment_starts[segment_count] = offset;
+                    segment_lengths[segment_count] = segment.len;
+                }
+                segment_count++;
+            }
+        }
+        offset += segment.len + 1;
+        rest = next;
+        has_segment = has_next;
+    }
+    var result: u8[>..] = [];
+    result.push('/');
+    for index in segment_count {
+        if result.len > 1 { result.push('/'); }
+        let start = segment_starts[index];
+        result.append(source[start..start + segment_lengths[index]]);
+    }
+    if keep_trailing_slash && result.len > 1 { result.push('/'); }
+    return result;
+}
+
+fn mux_redirect_location(path: const u8[:], raw_query: const u8[:]) -> u8[>..] {
+    var location = mux_url_escape_path(path);
+    if raw_query.len > 0 {
+        location.push('?');
+        location.append(raw_query);
+    }
+    return location;
+}
+
+fn mux_url_escape_path(path: const u8[:]) -> u8[>..] {
+    let hex = "0123456789ABCDEF";
+    var escaped: u8[>..] = [];
+    for byte in path {
+        let alphanumeric = (byte >= 'A' && byte <= 'Z') || (byte >= 'a' && byte <= 'z') ||
+            (byte >= '0' && byte <= '9');
+        let path_character = byte == '-' || byte == '_' || byte == '.' || byte == '~' || byte == '!' ||
+            byte == '$' || byte == '&' || byte == '\'' || byte == '(' || byte == ')' || byte == '*' ||
+            byte == '+' || byte == ',' || byte == ';' || byte == '=' || byte == ':' || byte == '@' || byte == '/';
+        if alphanumeric || path_character { escaped.push(byte); }
+        else {
+            escaped.push('%');
+            escaped.push(hex[(byte >> 4) as! i64]);
+            escaped.push(hex[(byte & 0x0F) as! i64]);
+        }
+    }
+    return escaped;
+}
+
 fn mux_patterns_conflict(left: const u8[:], right: const u8[:]) -> bool {
     let left_method, left_host, left_path, left_valid = mux_pattern_parts(left);
     let right_method, right_host, right_path, right_valid = mux_pattern_parts(right);

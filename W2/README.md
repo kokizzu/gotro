@@ -728,10 +728,13 @@ registration conflicts. Fifty-one single-pattern cases, twelve route-selection
 cases, and thirty conflicting/non-conflicting registration sets compare against
 Go's public `net/http.ServeMux`. Eight more cases check method mismatch status
 and sorted `Allow` values, including GET's implicit HEAD support.
-`MatchingMethods` returns the `Allow` value for matching hosts and paths. This
-helper does not register handlers or normalize and redirect unclean request
-paths, and it does not replace W2's existing Fiber route semantics; wildcard
-identifiers currently use the ASCII subset of Go identifiers.
+`MatchingMethods` returns the `Allow` value for matching hosts and paths.
+`RequestOutcome` adds 31 Go-oracle cases for 307 path-cleaning and implicit
+trailing-slash redirects, preserved non-empty query strings, CONNECT's
+uncleaned paths, catch-all exactness, route status, and port handling. The
+helper does not register handlers or replace W2's existing Fiber route
+semantics; wildcard identifiers currently use the ASCII subset of Go
+identifiers.
 W2 has a shared `ParseByteRanges` helper, but no `FileServer`/`ServeContent`
 implementation for file-backed range responses or conditional requests.
 Server tests for sockets, deadlines, hijacking, connection state and
@@ -740,7 +743,7 @@ tests, also have no equivalent Goose server hooks. `WriteErrorResponse` and
 `WriteRedirectResponse` cover portable wire behavior; they do not implement Go's
 server lifecycle. This audit found no further directly comparable test family
 for W2's current buffered helper/client surface; `test-w2-parity` currently
-contains 95 shared Go-oracle test groups. The remaining standard-library tests
+contains 96 shared Go-oracle test groups. The remaining standard-library tests
 require APIs or protocols outside that surface, including HTTP/2, streaming
 bodies, request contexts, custom transport hooks, and managed connection pools.
 
