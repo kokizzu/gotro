@@ -14,6 +14,22 @@ fn any_json_parse_fixture_input(name: const u8[:]) -> const u8[:] {
     if name == "invalid-utf8-value" { return "{\"x\":\"\xFF\"}"; }
     if name == "invalid-utf8-key" { return "{\"\xFF\":1}"; }
     if name == "normalized-key-collision" { return "{\"\xFF\":1,\"\xEF\xBF\xBD\":2}"; }
+    if name == "fraction-trailing-zero" { return "1.2300"; }
+    if name == "exponent-integral" { return "1e+03"; }
+    if name == "negative-zero-integer" { return "-0"; }
+    if name == "negative-zero-fraction" { return "-0.0"; }
+    if name == "smallest-subnormal" { return "5e-324"; }
+    if name == "overflowing-exponent" { return "1e400"; }
+    if name == "underflowing-exponent" { return "1e-4000"; }
+    if name == "negative-underflowing-exponent" { return "-1e-4000"; }
+    if name == "small-exponent-boundary" { return "1e-6"; }
+    if name == "small-exponent-scientific" { return "1e-7"; }
+    if name == "large-exponent-scientific" { return "1e21"; }
+    if name == "fraction-rounding" { return "1.234567890123456789"; }
+    if name == "maximum-finite-float" { return "1.7976931348623157e308"; }
+    if name == "fixed-large-fraction" { return "1.23e20"; }
+    if name == "fixed-small-fraction" { return "1.23e-6"; }
+    if name == "nested-numeric-edges" { return "{\"values\":[-0,1e-6,1e-21,1e21,1.23e20,-1e-4000]}"; }
     return "";
 }
 
@@ -28,18 +44,21 @@ fn main() {
         if line.len == 0 || line[0] == '#' { continue; }
         let fields = S::Split(line, "\t");
         assert(fields.len == 2);
-        let expected_value, expected_valid = X::AnyFromJson(fields[1]);
-        assert(expected_valid);
-        let expected_text, expected_text_valid = X::AnyAsString(expected_value);
-        assert(expected_text_valid);
         let input = any_json_parse_fixture_input(fields[0]);
         let value, valid = X::AnyFromJson(input);
-        if !valid {
-            print("JSON parse fixture ", fields[0], " rejected input");
-            failed_cases++;
+        if fields[1] == "!invalid-json-number" {
+            if valid { print("JSON parse fixture ", fields[0], " accepted invalid number"); failed_cases++; }
         } else {
+            let expected_value, expected_valid = X::AnyFromJson(fields[1]);
+            assert(expected_valid);
+            let expected_text, expected_text_valid = X::AnyAsString(expected_value);
+            assert(expected_text_valid);
+            if !valid {
+                print("JSON parse fixture ", fields[0], " rejected input");
+                failed_cases++;
+            }
             let actual_text, actual_valid = X::AnyToJson(value);
-            if !actual_valid || actual_text != expected_text {
+            if valid && (!actual_valid || actual_text != expected_text) {
                 print("JSON parse fixture ", fields[0], " actual=", actual_text, " expected=", expected_text);
                 failed_cases++;
             }
@@ -50,6 +69,6 @@ fn main() {
         }
         case_count++;
     }
-    assert(case_count == 5);
+    assert(case_count == 21);
     assert(failed_cases == 0);
 }

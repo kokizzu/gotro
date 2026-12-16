@@ -143,10 +143,11 @@ provides constructors for null, booleans, signed and unsigned integers, floats,
 strings, binary data, and extensions; array and map builders support nesting.
 `AnyFromMsgp` validates and copies one complete value, while `AnyFromJson`
 parses JSON into the same representation, preserving integer tokens in the
-signed/unsigned 64-bit ranges and rejecting integer overflow. JSON object
-duplicates keep the last value, and invalid UTF-8 is replaced with U+FFFD like
-Go's JSON decoder. `AnyMessagePack` and `AnyToJson` serialize it, and
-`AnyArray*`/`AnyMap*` helpers provide checked lookup,
+signed/unsigned 64-bit ranges and rejecting integer overflow. Unlike Go's
+default interface decoding to `float64`, this preserves integers above 2^53
+exactly. JSON object duplicates keep the last value, and invalid UTF-8 is
+replaced with U+FFFD like Go's JSON decoder. `AnyMessagePack` and `AnyToJson`
+serialize it, and `AnyArray*`/`AnyMap*` helpers provide checked lookup,
 iteration, and string-keyed map updates. `X::ToI`, `ToU`, `ToF`, `ToS`, and
 `ToBool` have `X::Any` overloads.
 

@@ -4334,6 +4334,11 @@ recursive fn json_tree_append_msgp(
         Int value => {
             let token, token_ok = json_next_number_text(source, source_cursor);
             if !token_ok || !json_number_token_is_integer(token) { return false; }
+            if token == "-0" {
+                // Preserve the negative-zero sign used by Go's interface decoder.
+                MsgpAppendFloat64(output, -0.0);
+                return true;
+            }
             let parsed, parsed_ok = parse_int(token, 10);
             if !parsed_ok || parsed != value.v { return false; }
             MsgpAppendInt(output, value.v);

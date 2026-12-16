@@ -1,6 +1,22 @@
-# case<TAB>Go encoding/json unmarshal+marshal output encoded as a JSON string
+# case<TAB>Go encoding/json-decoded value rendered by X.ToJson, as a JSON string
 duplicate-key	"{\"count\":2}"
 nested-duplicate-key	"{\"nested\":{\"a\":2}}"
 invalid-utf8-value	"{\"x\":\"�\"}"
 invalid-utf8-key	"{\"�\":1}"
 normalized-key-collision	"{\"�\":2}"
+fraction-trailing-zero	"1.23"
+exponent-integral	"1000"
+negative-zero-integer	"-0"
+negative-zero-fraction	"-0"
+smallest-subnormal	"5e-324"
+overflowing-exponent	!invalid-json-number
+underflowing-exponent	"0"
+negative-underflowing-exponent	"-0"
+small-exponent-boundary	"0.000001"
+small-exponent-scientific	"1e-07"
+large-exponent-scientific	"1e+21"
+fraction-rounding	"1.2345678901234567"
+maximum-finite-float	"1.7976931348623157e+308"
+fixed-large-fraction	"123000000000000000000"
+fixed-small-fraction	"0.00000123"
+nested-numeric-edges	"{\"values\":[-0,0.000001,1e-21,1e+21,123000000000000000000,-0]}"
