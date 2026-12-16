@@ -155,6 +155,10 @@ reflect over Go structs; invalid UTF-8 bytes are replaced like Go's encoder,
 while non-finite floats, unsupported map keys, and MessagePack extensions return
 `valid = false`.
 
+`X::AnyToJson` uses the same supported values and Go-compatible key ordering,
+escaping, binary-to-base64 conversion, and invalid UTF-8 replacement, but emits
+compact JSON.
+
 `X::AnyToJson5` ports the corresponding `X.ToJson5` behavior for explicitly
 represented values: nil becomes `''`, scalars and binary values use Go's
 `X.ToJson5` formatting, arrays and string-keyed maps use compact JSON, signed

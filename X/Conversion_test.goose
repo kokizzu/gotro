@@ -118,7 +118,7 @@ fn main() {
     let wide_unsigned, wide_unsigned_ok = X::AnyAsUInt(wide_unsigned_any);
     let wide_integer_roundtrip, wide_integer_roundtrip_ok = X::AnyToJson(wide_integer_any);
     assert(wide_integer_ok && wide_unsigned_found && wide_unsigned_ok && wide_unsigned == 18446744073709551615);
-    assert(wide_integer_roundtrip_ok && wide_integer_roundtrip == wide_integer_json);
+    assert(wide_integer_roundtrip_ok && wide_integer_roundtrip == "{\"minimum\":-9223372036854775808,\"nested\":[18446744073709551614],\"signed\":9223372036854775807,\"unsigned\":18446744073709551615}");
     let _, overflowing_unsigned_json_ok = X::AnyFromJson("{\"value\":18446744073709551616}");
     let _, underflowing_signed_json_ok = X::AnyFromJson("{\"value\":-9223372036854775809}");
     assert(!overflowing_unsigned_json_ok && !underflowing_signed_json_ok);
@@ -177,7 +177,7 @@ fn main() {
     let _, any_missing_key_ok = X::AnyMapGetString(any_map, "missing");
     assert(!any_missing_key_ok);
     let any_map_json, any_map_json_ok = X::AnyToJson(any_map);
-    assert(any_map_json_ok && any_map_json == "{\"items\":[null,-123,\"value 世界\"],\"7\":true,\"ready\":true,\"truthy\":\"no\"}");
+    assert(any_map_json_ok && any_map_json == "{\"7\":true,\"items\":[null,-123,\"value 世界\"],\"ready\":true,\"truthy\":\"no\"}");
     assert(X::ToS(any_map) == any_map_json);
     let any_map_msgpack = X::AnyMapToMsgp(any_map);
     let any_map_msgpack_roundtrip, any_map_msgpack_ok = X::AnyMapFromMsgp(any_map_msgpack);

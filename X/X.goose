@@ -1006,12 +1006,12 @@ fn AnyMapDeleteString(value: Any&, key: const u8[:]) -> bool {
     return removed;
 }
 
+// AnyToJson emits compact JSON with Go-compatible key ordering and escaping.
 fn AnyToJson(value: Any&) -> u8[>..], bool {
     if !AnyIsValid(value) { return [], false; }
-    let encoded = AnyToMsgp(value);
-    let tree, decoded = S::MsgpDecodeTree(encoded);
-    if !decoded { return [], false; }
-    return S::MsgpTreeToJson(tree);
+    var output: u8[>..] = [];
+    if !x_any_json_append_compact_json(value, output) { return [], false; }
+    return output, true;
 }
 
 fn AnyFromJson(source: const u8[:]) -> Any, bool {
@@ -1352,7 +1352,7 @@ fn x_any_json5_map_key_mode(source: const u8[:], offset: i64) -> i64, bool {
     return mode, map_valid && map_value.next == cursor;
 }
 
-fn x_any_json5_append_compact_json(value: Any&, output: u8[>..]&) -> bool {
+fn x_any_json_append_compact_json(value: Any&, output: u8[>..]&) -> bool {
     let pretty, valid = AnyToJsonPretty(value);
     if !valid { return false; }
     var in_string = false;
@@ -1393,7 +1393,7 @@ recursive fn x_any_json5_render(source: const u8[:], offset: i64, output: u8[>..
     if value.kind == AnyKindArray {
         let array, array_valid = AnyFromMsgp(source[offset..value.next]);
         if !array_valid { return offset, false; }
-        if !x_any_json5_append_compact_json(array, output) { return offset, false; }
+        if !x_any_json_append_compact_json(array, output) { return offset, false; }
         return value.next, true;
     }
     if value.kind == AnyKindMap {
@@ -1402,7 +1402,7 @@ recursive fn x_any_json5_render(source: const u8[:], offset: i64, output: u8[>..
         if mode != 2 {
             let map, map_valid = AnyFromMsgp(source[offset..value.next]);
             if !map_valid { return offset, false; }
-            if !x_any_json5_append_compact_json(map, output) { return offset, false; }
+            if !x_any_json_append_compact_json(map, output) { return offset, false; }
             return value.next, true;
         }
         var count, cursor, header_valid = S::MsgpMapHeaderAt(source, offset);
