@@ -5791,6 +5791,62 @@ func serveContentFixtureValue(value string) string {
 	return value
 }
 
+func TestW2SharedNetHTTPServeContentErrorHeadersParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_serve_content_error_headers.tsv", 18, "|")
+	t.Setenv("GODEBUG", "httpservecontentkeepheaders=1")
+	for line, fields := range rows {
+		t.Run(strconv.Itoa(line+1), func(t *testing.T) {
+			if fields[0] != "true" {
+				t.Fatalf("keep-error-headers = %q, want true", fields[0])
+			}
+			content := []byte(fields[2])
+			modtime := time.Time{}
+			if fields[4] != "-" {
+				var err error
+				modtime, err = time.Parse(time.RFC1123, fields[4])
+				if err != nil {
+					t.Fatalf("parse modtime %q: %v", fields[4], err)
+				}
+			}
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				setServeContentFixtureHeaders(t, w.Header(), fields[6])
+				http.ServeContent(w, r, fields[3], modtime, bytes.NewReader(content))
+			}))
+			defer server.Close()
+
+			request, err := http.NewRequest(fields[1], server.URL+"/content", nil)
+			if err != nil {
+				t.Fatalf("create request: %v", err)
+			}
+			request.Header.Set("Accept-Encoding", "identity")
+			setServeContentFixtureHeaders(t, request.Header, fields[5])
+			response, err := server.Client().Do(request)
+			if err != nil {
+				t.Fatalf("request Go ServeContent oracle: %v", err)
+			}
+			defer response.Body.Close()
+			body, err := io.ReadAll(response.Body)
+			if err != nil {
+				t.Fatalf("read Go ServeContent error response: %v", err)
+			}
+			got := []string{
+				strconv.Itoa(response.StatusCode), response.Header.Get("Content-Type"),
+				response.Header.Get("Content-Range"), response.Header.Get("Content-Encoding"),
+				response.Header.Get("ETag"), response.Header.Get("Last-Modified"),
+				response.Header.Get("Cache-Control"), response.Header.Get("Content-Length"),
+				response.Header.Get("Other-Header"), response.Header.Get("X-Content-Type-Options"),
+				strings.ReplaceAll(string(body), "\n", `\n`),
+			}
+			if want := fields[7:]; !slices.Equal(got, want) {
+				t.Fatalf("net/http.ServeContent keep-error-headers = %q, want %q", got, want)
+			}
+		})
+	}
+	if len(rows) != 1 {
+		t.Fatalf("ServeContent keep-error-headers cases = %d, want 1", len(rows))
+	}
+}
+
 func TestW2SharedNetHTTPServeMuxPatternParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_servemux_patterns.tsv", 7, "|")
 	for line, fields := range rows {

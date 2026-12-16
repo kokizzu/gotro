@@ -738,10 +738,16 @@ identifiers.
 The `W2/http/server/servecontent` module adds `ServeContentBytes` for immutable
 in-memory bodies. It mirrors Go's byte ranges, multipart range responses,
 ETag/date preconditions, `If-Range`, error-header cleanup, content sniffing,
-and common MIME extensions; 79 shared cases use Go's public
-`net/http.ServeContent` as the oracle. This helper accepts a canonical HTTP
-date string and does not provide filesystem or `io.Seeker` support, nor the
-complete platform MIME database.
+and common MIME extensions; 80 shared Go-oracle cases cover default and
+opt-in error-header behavior using Go's public
+`net/http.ServeContent` as the oracle. `ServeContentBytesWithOptions(..., true)`
+opts into preserving `Cache-Control`, `Content-Encoding`, `ETag`, and
+`Last-Modified` on range errors, matching Go's
+`httpservecontentkeepheaders=1` behavior for this path; the existing
+`ServeContentBytes` keeps the default cleanup behavior. The option is explicit
+and does not read process `GODEBUG`. This helper accepts a canonical HTTP date
+string and does not provide filesystem or `io.Seeker` support, nor the complete
+platform MIME database.
 Server tests for sockets, deadlines, hijacking, connection state and
 request-context cancellation, plus `ResponseWriter` flush/hijack/write-state
 tests, also have no equivalent Goose server hooks. `WriteErrorResponse` and

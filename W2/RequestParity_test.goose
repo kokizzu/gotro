@@ -90,6 +90,84 @@ fn net_http_decode_sniff_bytes(value: const u8[:]) -> u8[>..] {
     return decoded;
 }
 
+fn verify_net_http_serve_content_error_headers() {
+    let fixture = L::ReadFile("W2/testdata/net_http_serve_content_error_headers.tsv");
+    assert(fixture.len > 0);
+    let lines = S::Split(fixture, "\n");
+    var cases = 0;
+    for line_index in lines.len {
+        let line = lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 18);
+
+        var request_headers: u8[>..] = [];
+        if fields[5] != "-" {
+            let entries = S::Split(fields[5], "~");
+            for entry in entries {
+                let separator = find(entry, "=");
+                assert(separator > 0);
+                request_headers.append(entry[..separator]);
+                request_headers.append(": ");
+                request_headers.append(entry[separator + 1..]);
+                request_headers.append("\r\n");
+            }
+        }
+        let request_text = str(fields[1], " /content HTTP/1.1\r\nHost: example.test\r\n", request_headers, "\r\n");
+        let request, parse_status = http::parse(request_text);
+        assert(parse_status == 200);
+
+        var response_headers: W2Http::HeaderField[>..] = [];
+        if fields[6] != "-" {
+            let entries = S::Split(fields[6], "~");
+            for entry in entries {
+                let separator = find(entry, "=");
+                assert(separator > 0);
+                response_headers.push(W2Http::HeaderField {
+                    Name: entry[..separator], Value: entry[separator + 1..], HasValue: true,
+                });
+            }
+        }
+
+        var response_buf: u8[>..] = [];
+        var keep_alive = true;
+        var stream = http::Stream { .. };
+        var reply = http::Reply {
+            buf:  response_buf, common: "", keep_alive: keep_alive, minor: 1,
+            head: fields[1] == "HEAD", stream: stream, ..
+        };
+        let keep_error_headers = fields[0] == "true";
+        let modtime: const u8[:] = if fields[4] == "-" { "" } else { fields[4] };
+        let status = W2HttpServer::ServeContentBytesWithOptions(
+            reply, request, fields[3], modtime, fields[2], response_headers, keep_error_headers,
+        );
+        assert(status == S::AsI(fields[7]) as! i32);
+
+        let header_end = find(response_buf, "\r\n\r\n");
+        assert(header_end >= 0);
+        let header_block = response_buf[..header_end];
+        var body: u8[>..] = [];
+        body.append(response_buf[header_end + 4..]);
+        if body.len > 0 && body[body.len - 1] == '\n' {
+            body[body.len - 1] = '\\';
+            body.push('n');
+        }
+        assert(net_http_fixture_value(I::ToS(status)) == fields[7]);
+        assert(net_http_fixture_value(net_http_fixture_header_value(header_block, "Content-Type")) == fields[8]);
+        assert(net_http_fixture_value(net_http_fixture_header_value(header_block, "Content-Range")) == fields[9]);
+        assert(net_http_fixture_value(net_http_fixture_header_value(header_block, "Content-Encoding")) == fields[10]);
+        assert(net_http_fixture_value(net_http_fixture_header_value(header_block, "ETag")) == fields[11]);
+        assert(net_http_fixture_value(net_http_fixture_header_value(header_block, "Last-Modified")) == fields[12]);
+        assert(net_http_fixture_value(net_http_fixture_header_value(header_block, "Cache-Control")) == fields[13]);
+        assert(net_http_fixture_value(net_http_fixture_header_value(header_block, "Content-Length")) == fields[14]);
+        assert(net_http_fixture_value(net_http_fixture_header_value(header_block, "Other-Header")) == fields[15]);
+        assert(net_http_fixture_value(net_http_fixture_header_value(header_block, "X-Content-Type-Options")) == fields[16]);
+        assert(net_http_fixture_value(body) == fields[17]);
+        cases++;
+    }
+    assert(cases == 1);
+}
+
 fn append_net_http_cookie_pairs(out: u8[>..]&, count: i64, first_name: const u8[:], rest_name: const u8[:]) {
     for index in count {
         if index > 0 { out.append("; "); }
@@ -540,6 +618,7 @@ fn main() {
     verify_cookiejar_storage_parity();
     verify_net_http_byte_range_parity();
     verify_net_http_serve_content_parity();
+    verify_net_http_serve_content_error_headers();
     verify_net_http_servemux_patterns();
     verify_net_http_servemux_route_selection();
     verify_net_http_servemux_methods();

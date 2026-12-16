@@ -18,6 +18,23 @@ fn ServeContentBytes(
     return W2HttpServeContent::ServeContentBytes(out, request, name, modtime, content, response_headers);
 }
 
+// ServeContentBytesWithOptions exposes the error-header compatibility option.
+// When preserve_error_headers is true, range errors retain the handler's
+// Cache-Control, Content-Encoding, ETag, and Last-Modified fields.
+fn ServeContentBytesWithOptions(
+    out:                    http::Reply,
+    request:                const http::Request&,
+    name:                   const u8[:],
+    modtime:                const u8[:],
+    content:                const u8[:],
+    response_headers:       const W2Http::HeaderField[:],
+    preserve_error_headers: bool,
+) -> i32 {
+    return W2HttpServeContent::ServeContentBytesWithOptions(
+        out, request, name, modtime, content, response_headers, preserve_error_headers,
+    );
+}
+
 let MUX_PATTERN_SPACE = byte_set(" \t");
 let MUX_HOST_FORBIDDEN = byte_set("{ \t\r\n");
 

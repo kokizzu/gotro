@@ -20,6 +20,21 @@ fn ServeContentBytes(
     content:          const u8[:],
     response_headers: const W2Http::HeaderField[:],
 ) -> i32 {
+    return ServeContentBytesWithOptions(out, request, name, modtime, content, response_headers, false);
+}
+
+// ServeContentBytesWithOptions lets callers preserve Cache-Control,
+// Content-Encoding, ETag, and Last-Modified on range errors, matching Go's
+// httpservecontentkeepheaders compatibility switch when enabled.
+fn ServeContentBytesWithOptions(
+    out:                    http::Reply,
+    request:                const http::Request&,
+    name:                   const u8[:],
+    modtime:                const u8[:],
+    content:                const u8[:],
+    response_headers:       const W2Http::HeaderField[:],
+    preserve_error_headers: bool,
+) -> i32 {
     var modtime_seconds: i64 = 0;
     var has_modtime = modtime.len > 0;
     if modtime.len > 0 {
@@ -108,7 +123,8 @@ fn ServeContentBytes(
             content_range.append("bytes */");
             content_range.append(w2_serve_content_number(size));
         }
-        let fields = w2_serve_content_build_fields(response_headers, last_modified, content_type, !has_content_type, content_range, no_overlap, "", false, false, false, false, true, true, true, true);
+        let remove_error_headers = !preserve_error_headers;
+        let fields = w2_serve_content_build_fields(response_headers, last_modified, content_type, !has_content_type, content_range, no_overlap, "", false, false, false, false, remove_error_headers, remove_error_headers, remove_error_headers, remove_error_headers);
         let message: const u8[:] = if no_overlap { "invalid range: failed to overlap" } else { "invalid range" };
         return W2Http::WriteErrorResponse(out, fields, message, 416);
     }
