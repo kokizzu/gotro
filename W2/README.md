@@ -339,7 +339,9 @@ remain outside W2/http's buffered serializer.
 The shared tests adapt applicable cases from Go's `net/http/request_test.go`,
 `net/http/readrequest_test.go`, and `net/http/cookie_test.go`: 49
 request/query/form cases, 10 parsed request-field cases (`Method`,
-`RequestURI`, `Host`, `UserAgent`, and `Referer`), 9 raw-header cases covering
+`RequestURI`, `Host`, `UserAgent`, and `Referer`), plus 10 `ReadRequest`
+field/body cases checking protocol and connection metadata, framing, fixed and
+chunked body bytes, and a parsed trailer, 9 raw-header cases covering
 `Header.Get` and `Header.Values`, 32 token cases adapted from
 `net/http/header_test.go`, 14 inbound cookie cases and four combined-cookie
 count-limit cases, 15 inbound Basic
@@ -398,6 +400,14 @@ smuggling safeguard. Goose's configured body limit can return 413 where
 `net/http.ReadRequest` accepts the header and exposes its declared length. A
 transfer-coding chain ending in `chunked` returns 501 from Goose and a parse
 error from Go.
+The 10 `ReadRequest` field/body cases check Go's `Close`, `ContentLength`, and
+`TransferEncoding` against Goose's `keep_alive`, declared `body` length, and
+`chunked` fields. Both sides also consume the same fixed-length and chunked
+body fixtures; these verify that fixed-length reading leaves following bytes
+alone and that the chunked trailer value is available after the final chunk.
+Goose keeps the request target as sent rather than constructing Go's parsed
+`url.URL`, and its incremental `read_body` state machine does not expose the
+general `io.ReadCloser` methods or read/close error semantics of `Request.Body`.
 `W2Http::ParseHTTPVersion` matches Go's exact `HTTP/X.Y` shape and returns
 zero values for malformed, signed, multi-digit, or otherwise unsupported forms;
 17 shared cases use Go's `request_test.go` table.

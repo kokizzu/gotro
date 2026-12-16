@@ -1795,6 +1795,84 @@ fn main() {
     }
     assert(request_fields_cases == 10);
 
+    let readrequest_fields_fixture = L::ReadFile("W2/testdata/net_http_readrequest_fields_parity.tsv");
+    assert(readrequest_fields_fixture.len > 0);
+    let readrequest_fields_lines = S::Split(readrequest_fields_fixture, "\n");
+    var readrequest_fields_cases = 0;
+    for line_index in readrequest_fields_lines.len {
+        let line = readrequest_fields_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 21);
+        let raw_request = S::Replace(fields[1], "\\r\\n", "\r\n");
+        let req, status = http::parse(raw_request);
+        if status != 200 {
+            print("net/http ReadRequest-fields parse failed for ", fields[0], " with status ", status);
+            assert(false);
+        }
+        assert(req.method == fields[2]);
+        assert(W2::RequestURL(req) == fields[3]);
+        assert(W2::RequestHost(req) == fields[4]);
+        assert(req.minor == S::AsI(fields[10]));
+        assert(req.body == S::AsI(fields[11]));
+        assert(req.chunked == (fields[12] == "true"));
+        assert(req.keep_alive == (fields[13] == "true"));
+        assert(req.expect == (fields[14] == "true"));
+        assert(req.len == raw_request.len);
+        let request_line_end = find(raw_request, "\r\n");
+        let header_end = find(raw_request, "\r\n\r\n");
+        assert(request_line_end >= 0 && header_end >= 0);
+        assert(req.fields == raw_request[request_line_end + 2..header_end + 2]);
+        let expected_expect = if fields[15] == "-" { "" } else { fields[15] };
+        let expect_header, has_expect_header = W2::RequestHeader(req, "Expect");
+        assert((has_expect_header && expect_header == expected_expect) || (!has_expect_header && expected_expect.len == 0));
+
+        var wire_body: u8[>..] = [];
+        if fields[16] != "-" {
+            wire_body = S::Replace(S::Replace(fields[16], "\\r\\n", "\r\n"), "@LF", "\n");
+        }
+        var expected_body: u8[>..] = [];
+        if fields[17] != "-" { expected_body = S::Replace(fields[17], "@LF", "\n"); }
+        var expected_unread: u8[>..] = [];
+        if fields[20] != "-" { expected_unread = fields[20]; }
+        if req.chunked {
+            var body_reader:   http::BodyReader = http::BodyReader.ChunkSize;
+            var body_bytes:    u8[>..]          = [];
+            var trailer_bytes: u8[>..]          = [];
+            var consumed = 0;
+            while body_reader != http::BodyReader.None {
+                let data_start, data_end, body_status = http::read_body(wire_body[consumed..], body_reader);
+                assert(body_status == 200);
+                if body_reader == http::BodyReader.None {
+                    trailer_bytes.append(wire_body[consumed + data_start..consumed + data_end]);
+                } else {
+                    body_bytes.append(wire_body[consumed + data_start..consumed + data_end]);
+                }
+                consumed += data_end;
+            }
+            assert(consumed == wire_body.len && body_bytes == expected_body && expected_unread.len == 0);
+            assert(trailer_bytes.len >= 2 && trailer_bytes[trailer_bytes.len - 2..] == "\r\n");
+            let trailer_fields = trailer_bytes[..trailer_bytes.len - 2];
+            let expected_trailer_name = fields[18];
+            if expected_trailer_name == "-" {
+                assert(trailer_fields.len == 0);
+            } else {
+                let trailer_value, has_trailer = http::field_in(trailer_fields, expected_trailer_name);
+                assert(has_trailer && trailer_value == fields[19]);
+            }
+        } else if req.body > 0 {
+            var body_reader: http::BodyReader = http::BodyReader.Length { left: req.body };
+            let data_start, data_end, body_status = http::read_body(wire_body, body_reader);
+            assert(body_status == 200 && body_reader == http::BodyReader.None);
+            assert(wire_body[data_start..data_end] == expected_body);
+            assert(wire_body[data_end..] == expected_unread);
+        } else {
+            assert(wire_body.len == 0 && expected_body.len == 0 && fields[18] == "-" && expected_unread.len == 0);
+        }
+        readrequest_fields_cases++;
+    }
+    assert(readrequest_fields_cases == 10);
+
     let header_fixture = L::ReadFile("W2/testdata/net_http_header_parity.tsv");
     assert(header_fixture.len > 0);
     let header_lines = S::Split(header_fixture, "\n");

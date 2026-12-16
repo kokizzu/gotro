@@ -61,9 +61,10 @@ sniffing through `W2Http::FinishResponse`, including Go's rule that a nonempty
 `Content-Encoding` suppresses automatic sniffing. Shared Go/Goose fixtures
 adapt the applicable request, header, cookie, response, and transfer cases from Go's
 `net/http` tests; `W2/README.md` maintains current per-fixture counts and known
-behavior differences. They cover parsed request fields, `Header.Get`/`Values`,
-`Request.FormFile` metadata/content, response sniffing/body preservation, and
-malformed request framing. `W2HttpServer::ParseRequest` applies the Go server's
+behavior differences. They cover parsed request fields, a 10-case `ReadRequest`
+field/body/trailer comparison, `Header.Get`/`Values`, `Request.FormFile`
+metadata/content, response sniffing/body preservation, and malformed request
+framing. `W2HttpServer::ParseRequest` applies the Go server's
 default 1 MiB request-header cap before delegating to goose-http and returns
 431 for oversized headers; a positive caller limit can override it. Forty-seven
 shared server-status cases cover Go method/host/header validation and protocol
@@ -81,6 +82,11 @@ the pinned Goose parser rejects it under its HTTP/1.1 Host requirement. Goose
 also rejects the four tested `CONNECT` forms, `NOTIFY`, the HTTP/2 `PRI`
 preface, and one valid chunked request that also carries a numeric
 `Content-Length`; Go accepts the request and ignores that field.
+The `ReadRequest` cases compare shared request metadata and fixed/chunked body
+consumption, including preservation of bytes after a fixed-length body and a
+chunked trailer value. Goose keeps the request target raw rather than
+constructing Go's `url.URL`, and its incremental body state machine does not
+provide Go's general `io.ReadCloser` interface or read/close error semantics.
 The optional `W2HttpClient::Do` adapter also tests Go's default redirect policy
 for buffered requests: 45 shared method/status/body-policy cases, 16 multi-hop
 POST/DELETE sequences adapted from Go's `TestPostRedirects` and

@@ -305,6 +305,106 @@ func TestW2SharedNetHTTPRequestFieldsParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPReadRequestFieldsParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_readrequest_fields_parity.tsv", 21, "|")
+	if len(rows) != 10 {
+		t.Fatalf("shared ReadRequest field cases = %d, want 10", len(rows))
+	}
+	for _, fields := range rows {
+		t.Run(fields[0], func(t *testing.T) {
+			rawRequest := strings.ReplaceAll(fields[1], "\\r\\n", "\r\n")
+			wireBody := fields[16]
+			if wireBody == "-" {
+				wireBody = ""
+			} else {
+				wireBody = strings.ReplaceAll(wireBody, "\\r\\n", "\r\n")
+				wireBody = strings.ReplaceAll(wireBody, "@LF", "\n")
+			}
+			rawRequest += wireBody
+			reader := bufio.NewReader(strings.NewReader(rawRequest))
+			request, err := http.ReadRequest(reader)
+			if err != nil {
+				t.Fatalf("net/http.ReadRequest: %v", err)
+			}
+			defer request.Body.Close()
+
+			if request.Method != fields[2] || request.RequestURI != fields[3] || request.Host != fields[4] {
+				t.Errorf("method/URI/host = %q/%q/%q, want %q/%q/%q", request.Method, request.RequestURI, request.Host, fields[2], fields[3], fields[4])
+			}
+			wantProtoMajor, err := strconv.Atoi(fields[5])
+			if err != nil {
+				t.Fatalf("invalid ProtoMajor fixture value %q: %v", fields[5], err)
+			}
+			wantProtoMinor, err := strconv.Atoi(fields[6])
+			if err != nil {
+				t.Fatalf("invalid ProtoMinor fixture value %q: %v", fields[6], err)
+			}
+			if request.ProtoMajor != wantProtoMajor || request.ProtoMinor != wantProtoMinor {
+				t.Errorf("protocol = HTTP/%d.%d, want HTTP/%d.%d", request.ProtoMajor, request.ProtoMinor, wantProtoMajor, wantProtoMinor)
+			}
+			wantClose, err := strconv.ParseBool(fields[7])
+			if err != nil {
+				t.Fatalf("invalid Close fixture value %q: %v", fields[7], err)
+			}
+			if request.Close != wantClose {
+				t.Errorf("Close = %t, want %t", request.Close, wantClose)
+			}
+			wantContentLength, err := strconv.ParseInt(fields[8], 10, 64)
+			if err != nil {
+				t.Fatalf("invalid ContentLength fixture value %q: %v", fields[8], err)
+			}
+			if request.ContentLength != wantContentLength {
+				t.Errorf("ContentLength = %d, want %d", request.ContentLength, wantContentLength)
+			}
+			wantTransferEncoding := fields[9]
+			if wantTransferEncoding == "-" {
+				wantTransferEncoding = ""
+			}
+			if got := strings.Join(request.TransferEncoding, ","); got != wantTransferEncoding {
+				t.Errorf("TransferEncoding = %q, want %q", got, wantTransferEncoding)
+			}
+			wantExpect := fields[15]
+			if wantExpect == "-" {
+				wantExpect = ""
+			}
+			if got := request.Header.Get("Expect"); got != wantExpect {
+				t.Errorf("Header.Get(Expect) = %q, want %q", got, wantExpect)
+			}
+			wantBody := fields[17]
+			if wantBody == "-" {
+				wantBody = ""
+			} else {
+				wantBody = strings.ReplaceAll(wantBody, "@LF", "\n")
+			}
+			gotBody, err := io.ReadAll(request.Body)
+			if err != nil {
+				t.Fatalf("read request body: %v", err)
+			}
+			if string(gotBody) != wantBody {
+				t.Errorf("body = %q, want %q", gotBody, wantBody)
+			}
+			wantUnread := fields[20]
+			if wantUnread == "-" {
+				wantUnread = ""
+			}
+			gotUnread, err := io.ReadAll(reader)
+			if err != nil {
+				t.Fatalf("read bytes after request body: %v", err)
+			}
+			if string(gotUnread) != wantUnread {
+				t.Errorf("bytes after request body = %q, want %q", gotUnread, wantUnread)
+			}
+			if fields[18] == "-" {
+				if len(request.Trailer) != 0 {
+					t.Errorf("trailers = %v, want none", request.Trailer)
+				}
+			} else if got := request.Trailer.Get(fields[18]); got != fields[19] {
+				t.Errorf("trailer %q = %q, want %q", fields[18], got, fields[19])
+			}
+		})
+	}
+}
+
 func TestW2SharedNetHTTPHeaderParity(t *testing.T) {
 	for line, fields := range readDelimitedParityRows(t, "net_http_header_parity.tsv", 4, "|") {
 		t.Run(strconv.Itoa(line+1), func(t *testing.T) {
