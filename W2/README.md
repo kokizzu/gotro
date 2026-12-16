@@ -352,8 +352,12 @@ cases, 50 `DetectContentType` cases, six `http.Error` cases, four
 `Response.Cookies` header collections, 44 response-read cases, 40
 response-read error cases, 12 `Response.Location` cases, 16 `ParseTime` cases,
 43 raw request-parser cases, 18 request-framing cases, two response-body
-boundary cases adapted from Go's `TestReadResponseCloseInMiddle`, and 10
-multipart file cases. The counts
+boundary cases adapted from Go's `TestReadResponseCloseInMiddle`, 10 multipart
+file cases, and four combined multipart request cases. The combined cases
+exercise Go's `TestMultipartRequest` behavior through `FormValue`,
+`PostFormValue`, and `FormFile` on the same body: query/body precedence,
+duplicate text fields, GET multipart parsing, file-only values, and empty
+filenames treated as text. The counts
 exclude auxiliary fixture rows that provide header fields for other cases, and
 the 3000/3001-pair `ParseCookie` and `Request.Cookies` limit boundary checks.
 `W2Http::RequestCookieValues` matches `net/http`'s default 3000-pair limit:

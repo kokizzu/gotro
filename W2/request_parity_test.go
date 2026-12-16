@@ -588,6 +588,68 @@ func TestW2SharedNetHTTPMultipartFileParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPMultipartRequestParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_multipart_request_parity.tsv", 14, "|")
+	for line, fields := range rows {
+		t.Run(strconv.Itoa(line+1), func(t *testing.T) {
+			body := strings.ReplaceAll(fields[3], `\r\n`, "\r\n")
+			request := httptest.NewRequest(fields[0], fields[1], strings.NewReader(body))
+			request.Header.Set("Content-Type", fields[2])
+
+			formValue := request.FormValue(fields[4])
+			_, formFound := request.Form[fields[4]]
+			postFormValue := request.PostFormValue(fields[4])
+			_, postFormFound := request.PostForm[fields[4]]
+			wantFormFound := fields[5] == "true"
+			wantPostFormFound := fields[7] == "true"
+			if (fields[5] != "true" && fields[5] != "false") || (fields[7] != "true" && fields[7] != "false") {
+				t.Fatalf("invalid form-presence expectations %q/%q", fields[5], fields[7])
+			}
+			wantFormValue := fields[6]
+			if wantFormValue == "@empty" || wantFormValue == "-" {
+				wantFormValue = ""
+			}
+			wantPostFormValue := fields[8]
+			if wantPostFormValue == "@empty" || wantPostFormValue == "-" {
+				wantPostFormValue = ""
+			}
+			if formFound != wantFormFound || formValue != wantFormValue {
+				t.Errorf("FormValue(%q) = (%q, present=%t), want (%q, present=%t)", fields[4], formValue, formFound, wantFormValue, wantFormFound)
+			}
+			if postFormFound != wantPostFormFound || postFormValue != wantPostFormValue {
+				t.Errorf("PostFormValue(%q) = (%q, present=%t), want (%q, present=%t)", fields[4], postFormValue, postFormFound, wantPostFormValue, wantPostFormFound)
+			}
+
+			file, header, err := request.FormFile(fields[9])
+			wantFileFound := fields[10] == "true"
+			if fields[10] != "true" && fields[10] != "false" {
+				t.Fatalf("invalid multipart-file expectation %q", fields[10])
+			}
+			if !wantFileFound {
+				if err == nil || file != nil || header != nil {
+					t.Fatalf("FormFile(%q) = (%v, %v, %v), want missing file", fields[9], file, header, err)
+				}
+				return
+			}
+			if err != nil || file == nil || header == nil {
+				t.Fatalf("FormFile(%q) = (%v, %v, %v), want file", fields[9], file, header, err)
+			}
+			content, readErr := io.ReadAll(file)
+			closeErr := file.Close()
+			if readErr != nil || closeErr != nil {
+				t.Fatalf("read/close multipart file: read=%v close=%v", readErr, closeErr)
+			}
+			if header.Filename != fields[11] || header.Header.Get("Content-Type") != fields[12] || string(content) != fields[13] {
+				t.Fatalf("FormFile(%q) = filename %q, content type %q, content %q; want %q, %q, %q",
+					fields[9], header.Filename, header.Header.Get("Content-Type"), string(content), fields[11], fields[12], fields[13])
+			}
+		})
+	}
+	if len(rows) != 4 {
+		t.Fatalf("shared Go/Goose multipart-request fixture has %d cases, want 4", len(rows))
+	}
+}
+
 func TestW2SharedNetHTTPCookieParity(t *testing.T) {
 	for line, fields := range readDelimitedParityRows(t, "net_http_cookie_parity.tsv", 5, "|") {
 		t.Run(strconv.Itoa(line+1), func(t *testing.T) {

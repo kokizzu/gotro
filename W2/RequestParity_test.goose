@@ -1795,6 +1795,47 @@ fn main() {
     }
     assert(multipart_file_cases == 10);
 
+    let multipart_request_fixture = L::ReadFile("W2/testdata/net_http_multipart_request_parity.tsv");
+    assert(multipart_request_fixture.len > 0);
+    let multipart_request_lines = S::Split(multipart_request_fixture, "\n");
+    var multipart_request_cases = 0;
+    for line_index in multipart_request_lines.len {
+        let line = multipart_request_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 14);
+        let request_text = str(
+            fields[0], " ", fields[1], " HTTP/1.1\r\nHost: example.test\r\nContent-Type: ", fields[2], "\r\n\r\n",
+        );
+        let req, status = http::parse(request_text);
+        assert(status == 200);
+        let body = S::Replace(fields[3], "\\r\\n", "\r\n");
+
+        let form_value, form_found = W2Http::RequestFormValue(req, body, fields[4]);
+        let post_form_value, post_form_found = W2Http::RequestPostFormValue(req, body, fields[4]);
+        let expected_form_value = if fields[6] == "@empty" || fields[6] == "-" { "" } else { fields[6] };
+        let expected_post_form_value = if fields[8] == "@empty" || fields[8] == "-" { "" } else { fields[8] };
+        assert(form_found == (fields[5] == "true"));
+        assert(form_value == expected_form_value);
+        assert(post_form_found == (fields[7] == "true"));
+        assert(post_form_value == expected_post_form_value);
+
+        var file = W2::UploadedFile { .. };
+        let file_found = W2::RequestMultipartFile(req, body, fields[9], file);
+        assert(file_found == (fields[10] == "true"));
+        if file_found {
+            assert(file.FileName == fields[11]);
+            assert(file.Mime == fields[12]);
+            assert(file.Content == fields[13]);
+            assert(file.Size == fields[13].len);
+        } else {
+            assert(file.FileName.len == 0 && file.Mime.len == 0);
+            assert(file.Content.len == 0 && file.Size == 0);
+        }
+        multipart_request_cases++;
+    }
+    assert(multipart_request_cases == 4);
+
     let client_redirect_fixture = L::ReadFile("W2/testdata/net_http_client_redirect_policy.tsv");
     assert(client_redirect_fixture.len > 0);
     let client_redirect_lines = S::Split(client_redirect_fixture, "\n");
