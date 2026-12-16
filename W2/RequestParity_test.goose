@@ -1018,7 +1018,7 @@ fn main() {
         }
         parse_cases++;
     }
-    assert(parse_cases == 43);
+    assert(parse_cases == 44);
 
     let transfer_fixture = L::ReadFile("W2/testdata/net_http_request_transfer_parity.tsv");
     assert(transfer_fixture.len > 0);
@@ -1590,7 +1590,7 @@ fn main() {
         assert(request_buf == expected);
         request_write_cases++;
     }
-    assert(request_write_cases == 15);
+    assert(request_write_cases == 16);
 
     let request_body_fixture = L::ReadFile("W2/testdata/net_http_request_write_body.tsv");
     assert(request_body_fixture.len > 0);

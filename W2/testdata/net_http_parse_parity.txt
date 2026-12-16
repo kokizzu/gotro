@@ -4,6 +4,7 @@ ok|ok|GET / HTTP/1.1\r\nHost: example.test\r\nheader:foo\r\n\r\n
 ok|error|GET / HTTP/1.1\r\nheader:foo\r\n\r\n
 ok|ok|GET / HTTP/1.0\r\n\r\n
 ok|ok|OPTIONS * HTTP/1.1\r\nHost: example.test\r\n\r\n
+ok|error|M-SEARCH * HTTP/1.1\r\n\r\n
 ok|error|CONNECT example.test:443 HTTP/1.1\r\nHost: example.test:443\r\n\r\n
 ok|ok|GET http://example.test/path?q=1 HTTP/1.1\r\nHost: example.test\r\n\r\n
 error|error|@empty

@@ -1059,8 +1059,8 @@ func TestW2SharedNetHTTPResponseCookiesParity(t *testing.T) {
 func TestW2SharedNetHTTPRequestWriteHeadParity(t *testing.T) {
 	cases := readDelimitedParityRows(t, "net_http_request_write_head.tsv", 6, "|")
 	fieldRows := readDelimitedParityRows(t, "net_http_request_write_fields.tsv", 3, "|")
-	if len(cases) != 15 {
-		t.Fatalf("shared Request.Write head cases = %d, want 15", len(cases))
+	if len(cases) != 16 {
+		t.Fatalf("shared Request.Write head cases = %d, want 16", len(cases))
 	}
 	for line, fields := range cases {
 		t.Run(fields[0], func(t *testing.T) {
@@ -1068,9 +1068,18 @@ func TestW2SharedNetHTTPRequestWriteHeadParity(t *testing.T) {
 			if method == "-" {
 				method = ""
 			}
-			request, err := http.NewRequest(method, fields[2], nil)
+			var request *http.Request
+			var err error
+			if fields[0] == "star-request" {
+				request, err = http.ReadRequest(bufio.NewReader(strings.NewReader("M-SEARCH * HTTP/1.1\r\n\r\n")))
+				if err == nil {
+					request.Body = nil
+				}
+			} else {
+				request, err = http.NewRequest(method, fields[2], nil)
+			}
 			if err != nil {
-				t.Fatalf("NewRequest: %v", err)
+				t.Fatalf("prepare Request.Write case: %v", err)
 			}
 			switch fields[0] {
 			case "host-header-ignored":

@@ -344,14 +344,14 @@ request/query/form cases, 10 parsed request-field cases (`Method`,
 `net/http/header_test.go`, 14 inbound cookie cases and four combined-cookie
 count-limit cases, 15 inbound Basic
 authorization cases, 4 `SetBasicAuth` cases, eight rows covering Go's four
-`AddCookie` cases, 12 `Cookie.Valid` cases, 15 `Request.Write` head cases,
+`AddCookie` cases, 12 `Cookie.Valid` cases, 16 `Request.Write` head cases,
 12 request-body framing cases, 10 proxy-form request cases, and five exact-wire
 `Request.Write`/`Request.WriteProxy` cases,
 10 `ParseCookie` cases, 36 `ParseSetCookie` cases, 17 `ParseHTTPVersion`
 cases, 50 `DetectContentType` cases, six `http.Error` cases, four
 `Response.Cookies` header collections, 44 response-read cases, 40
 response-read error cases, 12 `Response.Location` cases, 16 `ParseTime` cases,
-43 raw request-parser cases, 18 request-framing cases, two response-body
+44 raw request-parser cases, 18 request-framing cases, two response-body
 boundary cases adapted from Go's `TestReadResponseCloseInMiddle`, 10 multipart
 file cases, and four combined multipart request cases. The combined cases
 exercise Go's `TestMultipartRequest` behavior through `FormValue`,
@@ -371,10 +371,13 @@ and basename handling for path-like filenames. They also cover repeated and
 absent headers/cookies, case handling, empty values, query decoding,
 URL-encoded method and content-type rules, malformed bodies, and request
 framing. Go's `http.ReadRequest` and Goose's `http::parse` agree on 34 of the
-43 parser cases. In this corpus Goose requires `Host` on HTTP/1.1 requests,
-rejects all four tested `CONNECT` forms, `NOTIFY`, the HTTP/2 `PRI` preface,
-and one valid chunked request that also carries a numeric `Content-Length`; Go
-accepts that request and ignores the field. A completed matching multipart
+44 parser cases. The added Go `TestStarRequest` input verifies that Go accepts
+an asterisk-form M-SEARCH request without Host; the pinned Goose parser rejects
+it under its HTTP/1.1 Host requirement. The paired writer case checks its
+bodyless outgoing wire format. Goose also rejects all four tested `CONNECT`
+forms, `NOTIFY`, the HTTP/2 `PRI` preface, and one valid chunked request that
+also carries a numeric `Content-Length`; Go accepts that request and ignores
+the field. A completed matching multipart
 text field is retained if a later part is malformed; an unterminated matching
 field is discarded, as in Go's `net/http` behavior. Both parsers reject raw
 invalid percent escapes in a request target before the accessors run.
