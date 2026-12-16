@@ -63,9 +63,11 @@ behavior differences. They cover parsed request fields, `Header.Get`/`Values`,
 `Request.FormFile` metadata/content, response sniffing/body preservation, and
 malformed request framing. Go's
 `http.ReadRequest` and
-Goose's `http::parse` agree on 34 of 43 parser cases. Goose requires `Host` on
-HTTP/1.1 requests, rejects the four tested `CONNECT` forms, `NOTIFY`, the
-HTTP/2 `PRI` preface, and one valid chunked request that also carries a numeric
+Goose's `http::parse` agree on 34 of 44 parser cases. Go accepts the
+asterisk-form `M-SEARCH *` request without `Host` in `TestStarRequest`, while
+the pinned Goose parser rejects it under its HTTP/1.1 Host requirement. Goose
+also rejects the four tested `CONNECT` forms, `NOTIFY`, the HTTP/2 `PRI`
+preface, and one valid chunked request that also carries a numeric
 `Content-Length`; Go accepts the request and ignores that field.
 The optional `W2HttpClient::Do` adapter also tests Go's default redirect policy
 for buffered requests: 45 shared method/status/body-policy cases, 16 multi-hop
