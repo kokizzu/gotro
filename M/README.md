@@ -664,10 +664,11 @@ For mixed JSON objects and nested values, parse once with `S::JsonParseTree`.
 tree; use the `S::JsonTree*` readers while keeping the tree alive. The
 `JsonTreeGetMSI`, `JsonTreeGetMSF`, `JsonTreeGetMSB`, and `JsonTreeGetMIB`
 helpers project objects into typed dictionaries and skip members with
-incompatible value types. `JsonTreeGetIntArr` projects JSON number arrays to
-`i64`, truncating fractional numbers toward zero and skipping non-number
-elements. It does not coerce numeric strings or arbitrary Go slice element
-types as `SX.GetIntArr` can.
+incompatible value types. `JsonTreeGetIntArr` projects JSON arrays to `i64`,
+truncating fractional numbers toward zero and parsing numeric strings through
+the same integer-then-float paths as `SX.GetIntArr`. This preserves its existing
+behavior where an integer string is appended twice. Other elements are skipped;
+non-JSON Go slice element types are outside this projection.
 
 For fully heterogeneous values, `X::AnyFromJson` and `X::AnyArrayFromJson`
 provide MessagePack-backed dynamic values and arrays, with map and array access

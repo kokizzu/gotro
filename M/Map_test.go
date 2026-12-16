@@ -369,6 +369,9 @@ func TestSXGetIntArrJSONFixture(t *testing.T) {
 	if got, want := values.GetIntArr("int_values"), []int64{0, 1, -2, 3, -4}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("GetIntArr numeric JSON values = %#v, want %#v", got, want)
 	}
+	if got, want := values.GetIntArr("string_values"), []int64{6, 6, 7, 1}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("GetIntArr mixed JSON values = %#v, want %#v", got, want)
+	}
 	if got := values.GetIntArr("missing"); len(got) != 0 {
 		t.Fatalf("GetIntArr missing = %#v, want empty", got)
 	}

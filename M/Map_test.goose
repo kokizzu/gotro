@@ -21,6 +21,10 @@ fn main() {
     assert(map_int_values_ok && map_int_values.len == 5);
     assert(map_int_values[0] == 0 && map_int_values[1] == 1 && map_int_values[2] == -2);
     assert(map_int_values[3] == 3 && map_int_values[4] == -4);
+    let map_string_values, map_string_values_ok = M::JsonTreeGetIntArr(map_accessor_tree, "string_values");
+    assert(map_string_values_ok && map_string_values.len == 4);
+    assert(map_string_values[0] == 6 && map_string_values[1] == 6);
+    assert(map_string_values[2] == 7 && map_string_values[3] == 1);
     let map_empty_values, map_empty_values_ok = M::JsonTreeGetIntArr(map_accessor_tree, "empty_values");
     assert(map_empty_values_ok && map_empty_values.len == 0);
     let map_invalid_values, map_invalid_values_ok = M::JsonTreeGetIntArr(map_accessor_tree, "not_array");
