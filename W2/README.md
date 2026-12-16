@@ -738,7 +738,7 @@ identifiers.
 The `W2/http/server/servecontent` module adds `ServeContentBytes` for immutable
 in-memory bodies. It mirrors Go's byte ranges, multipart range responses,
 ETag/date preconditions, `If-Range`, error-header cleanup, content sniffing,
-and common MIME extensions; 74 shared cases use Go's public
+and common MIME extensions; 79 shared cases use Go's public
 `net/http.ServeContent` as the oracle. This helper accepts a canonical HTTP
 date string and does not provide filesystem or `io.Seeker` support, nor the
 complete platform MIME database.

@@ -327,7 +327,7 @@ fn verify_net_http_serve_content_parity() {
         }
         cases++;
     }
-    assert(cases == 74);
+    assert(cases == 79);
 }
 
 fn net_http_fixture_header_value(headers: const u8[:], name: const u8[:]) -> u8[>..] {
