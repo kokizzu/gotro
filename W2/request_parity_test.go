@@ -11,6 +11,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime"
+	"mime/multipart"
 	"net"
 	"net/http"
 	"net/http/cookiejar"
@@ -5605,6 +5607,88 @@ func TestW2SharedNetHTTPParseHTTPVersionParity(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestW2SharedNetHTTPByteRangeParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_byte_ranges.tsv", 4, "|")
+	for line, fields := range rows {
+		t.Run(strconv.Itoa(line+1), func(t *testing.T) {
+			size := int64(mustAtoi(t, fields[1]))
+			valid, gotRanges := serveContentRanges(t, fields[0], size)
+			if want := fields[2] == "true"; valid != want {
+				t.Fatalf("net/http.ServeContent range validity = %t, want %t", valid, want)
+			}
+			wantRanges := []string(nil)
+			if fields[3] != "-" {
+				wantRanges = strings.Split(fields[3], ",")
+			}
+			if !slices.Equal(gotRanges, wantRanges) {
+				t.Fatalf("net/http.ServeContent ranges = %v, want %v", gotRanges, wantRanges)
+			}
+		})
+	}
+	if len(rows) != 48 {
+		t.Fatalf("byte-range fixture cases = %d, want 48", len(rows))
+	}
+
+	tooMany := strings.TrimSuffix(strings.Repeat("0-0,", 201), ",")
+	valid, ranges := serveContentRanges(t, "bytes="+tooMany, 1000)
+	if !valid || len(ranges) != 0 {
+		t.Fatalf("net/http.ServeContent over-limit ranges = (%t, %v), want (true, [])", valid, ranges)
+	}
+}
+
+// serveContentRanges uses Go's public ServeContent path as the reference
+// implementation, including its response behavior for malformed and
+// unsatisfiable Range headers.
+func serveContentRanges(t *testing.T, rangeHeader string, size int64) (bool, []string) {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodGet, "http://example.test/content", nil)
+	if rangeHeader != "" {
+		req.Header.Set("Range", rangeHeader)
+	}
+	recorder := httptest.NewRecorder()
+	content := strings.NewReader(strings.Repeat("x", int(size)))
+	http.ServeContent(recorder, req, "content.bin", time.Time{}, content)
+	response := recorder.Result()
+	defer response.Body.Close()
+
+	if response.StatusCode == http.StatusRequestedRangeNotSatisfiable {
+		return false, nil
+	}
+	if response.StatusCode != http.StatusPartialContent {
+		return true, nil
+	}
+	contentType, params, err := mime.ParseMediaType(response.Header.Get("Content-Type"))
+	if err != nil {
+		t.Fatalf("parse ServeContent Content-Type: %v", err)
+	}
+	if contentType != "multipart/byteranges" {
+		return true, []string{formatContentRange(t, response.Header.Get("Content-Range"))}
+	}
+	reader := multipart.NewReader(response.Body, params["boundary"])
+	var ranges []string
+	for {
+		part, err := reader.NextPart()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatalf("read ServeContent multipart range: %v", err)
+		}
+		ranges = append(ranges, formatContentRange(t, part.Header.Get("Content-Range")))
+		_ = part.Close()
+	}
+	return true, ranges
+}
+
+func formatContentRange(t *testing.T, value string) string {
+	t.Helper()
+	var start, end, size int64
+	if count, err := fmt.Sscanf(value, "bytes %d-%d/%d", &start, &end, &size); err != nil || count != 3 {
+		t.Fatalf("parse Go Content-Range %q: count=%d err=%v", value, count, err)
+	}
+	return fmt.Sprintf("%d:%d", start, end-start+1)
 }
 
 func TestW2SharedNetHTTPDetectContentTypeParity(t *testing.T) {

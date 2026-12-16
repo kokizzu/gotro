@@ -151,8 +151,57 @@ fn verify_cookiejar_storage_parity() {
     assert(expiry_jar.NameAt.len == 0);
 }
 
+fn verify_net_http_byte_range_parity() {
+    let fixture = L::ReadFile("W2/testdata/net_http_byte_ranges.tsv");
+    assert(fixture.len > 0);
+    let lines = S::Split(fixture, "\n");
+    var cases = 0;
+    for line_index in lines.len {
+        let line = lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 4);
+        var expected: W2Http::ByteRange[>..] = [];
+        if fields[3] != "-" {
+            let entries = S::Split(fields[3], ",");
+            for entry in entries {
+                let interval = S::Split(entry, ":");
+                assert(interval.len == 2);
+                expected.push(W2Http::ByteRange { Start: S::AsI(interval[0]), Length: S::AsI(interval[1]) });
+            }
+        }
+        let actual, valid = W2Http::ParseByteRanges(fields[0], S::AsI(fields[1]));
+        let expected_valid = fields[2] == "true";
+        if valid != expected_valid || actual.len != expected.len {
+            print("byte-range fixture mismatch at line ", line_index, ": valid ", valid, " ranges ", actual.len,
+                  ", want valid ", expected_valid, " ranges ", expected.len);
+            assert(false);
+        }
+        for range_index in actual.len {
+            if actual[range_index].Start != expected[range_index].Start ||
+                actual[range_index].Length != expected[range_index].Length {
+                print("byte-range fixture mismatch at line ", line_index, " range ", range_index,
+                      ": got ", actual[range_index].Start, ":", actual[range_index].Length,
+                      ", want ", expected[range_index].Start, ":", expected[range_index].Length);
+                assert(false);
+            }
+        }
+        cases++;
+    }
+    assert(cases == 48);
+
+    var too_many: u8[>..] = [];
+    for index in 201 {
+        if index > 0 { too_many.push(','); }
+        too_many.append("0-0");
+    }
+    let ignored, valid = W2Http::ParseByteRanges(str("bytes=", too_many), 1000);
+    assert(valid && ignored.len == 0);
+}
+
 fn main() {
     verify_cookiejar_storage_parity();
+    verify_net_http_byte_range_parity();
     var invalid_socks_session = http::session(100);
     let invalid_socks_response, invalid_socks_error = W2HttpClient::DoWithSOCKS5Proxy(
         invalid_socks_session, "GET", "http://127.0.0.1/", "http://127.0.0.1:1", [], "", "",

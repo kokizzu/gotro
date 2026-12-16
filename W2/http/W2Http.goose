@@ -208,6 +208,96 @@ fn w2_remove_url_dot_segments(path: const u8[:]) -> u8[>..] {
     return result;
 }
 
+// ByteRange is a half-open byte interval in the selected representation.
+struct ByteRange {
+    Start:  i64,
+    Length: i64,
+}
+
+// ParseByteRanges parses the byte-range form used by net/http.ServeContent.
+// Over-limit headers are ignored, matching Go's default 200-range limit.
+fn ParseByteRanges(value: const u8[:], size: i64) -> ByteRange[>..], bool {
+    var ranges: ByteRange[>..] = [];
+    if value.len == 0 { return ranges, true; }
+    if size < 0 || !starts_with(value, "bytes=") { return ranges, false; }
+
+    let spec = value[6..];
+    var count = 1;
+    for byte in spec { if byte == ',' { count++; } }
+    if count > 200 { return ranges, true; }
+
+    var no_overlap = false;
+    var start = 0;
+    while start <= spec.len {
+        let comma = find(spec[start..], ",");
+        let end = if comma < 0 { spec.len } else { start + comma };
+        let part = w2_http_trim_range(spec[start..end]);
+        if part.len > 0 {
+            let dash = find(part, "-");
+            if dash < 0 { return [], false; }
+            let first = w2_http_trim_range(part[..dash]);
+            let last = w2_http_trim_range(part[dash + 1..]);
+            if first.len == 0 {
+                if last.len == 0 || last[0] == '-' { return [], false; }
+                let suffix, ok = w2_http_parse_range_integer(last);
+                if !ok || suffix < 0 { return [], false; }
+                let bounded_suffix = if suffix > size { size } else { suffix };
+                let range_start = size - bounded_suffix;
+                ranges.push(ByteRange { Start: range_start, Length: size - range_start });
+            } else {
+                let range_start, start_ok = w2_http_parse_range_integer(first);
+                if !start_ok || range_start < 0 { return [], false; }
+                if range_start >= size {
+                    no_overlap = true;
+                } else if last.len == 0 {
+                    ranges.push(ByteRange { Start: range_start, Length: size - range_start });
+                } else {
+                    let range_end, end_ok = w2_http_parse_range_integer(last);
+                    if !end_ok || range_start > range_end { return [], false; }
+                    let bounded_end = if range_end >= size { size - 1 } else { range_end };
+                    ranges.push(ByteRange { Start: range_start, Length: bounded_end - range_start + 1 });
+                }
+            }
+        }
+        if comma < 0 { break; }
+        start = end + 1;
+    }
+    if no_overlap && ranges.len == 0 { return ranges, false; }
+    return ranges, true;
+}
+
+fn w2_http_trim_range(value: const u8[:]) -> const u8[:] {
+    var first = 0;
+    var last = value.len;
+    while first < last && (value[first] == ' ' || value[first] == '\t' || value[first] == '\r' || value[first] == '\n') {
+        first++;
+    }
+    while last > first && (value[last - 1] == ' ' || value[last - 1] == '\t' || value[last - 1] == '\r' || value[last - 1] == '\n') {
+        last--;
+    }
+    return value[first..last];
+}
+
+fn w2_http_parse_range_integer(value: const u8[:]) -> i64, bool {
+    if value.len == 0 { return 0, false; }
+    if value[0] == '-' {
+        for index in 1..value.len { if value[index] != '0' { return 0, false; } }
+        return 0, value.len > 1;
+    }
+    var index = if value[0] == '+' { 1 } else { 0 };
+    if index == value.len { return 0, false; }
+    var number: i64 = 0;
+    while index < value.len {
+        let byte = value[index];
+        if byte < '0' || byte > '9' { return 0, false; }
+        let digit = (byte - '0') as! i64;
+        if number > (9223372036854775807 - digit) / 10 { return 0, false; }
+        number = number * 10 + digit;
+        index++;
+    }
+    return number, true;
+}
+
 // ParseHTTPVersion accepts the one-digit HTTP/X.Y form used by net/http.
 // Unsupported or malformed versions return zero values and false.
 fn ParseHTTPVersion(value: const u8[:]) -> i64, i64, bool {
