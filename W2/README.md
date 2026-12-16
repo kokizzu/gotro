@@ -349,7 +349,7 @@ authorization cases, 4 `SetBasicAuth` cases, eight rows covering Go's four
 `Request.Write`/`Request.WriteProxy` cases,
 10 `ParseCookie` cases, 36 `ParseSetCookie` cases, 17 `ParseHTTPVersion`
 cases, 50 `DetectContentType` cases, six `http.Error` cases, four
-`Response.Cookies` header collections, 44 response-read cases, 40
+`Response.Cookies` header collections, 45 response-read cases, 40
 response-read error cases, 12 `Response.Location` cases, 16 `ParseTime` cases,
 44 raw request-parser cases, 18 request-framing cases, two response-body
 boundary cases adapted from Go's `TestReadResponseCloseInMiddle`, 10 multipart
@@ -1002,6 +1002,9 @@ For a closed short fixed-length body, Go returns a response with its declared
 length and partial bytes, then `io.ReadAll` reports `io.ErrUnexpectedEOF`;
 Goose reports `READ_MALFORMED`, and the adapter preserves those available bytes
 in the response value.
+One row also adapts `net/http/transfer_test.go`'s
+`TestFinalChunkedBodyReadEOF`: a 10-byte chunk ending in a newline followed by
+a 9-byte chunk must produce the exact concatenated body.
 `ReadResponseWithTrailers` returns an owned, canonicalized `TrailerList`
 separately from the initial headers. It groups repeated values by field name,
 preserves declared names with no values, and includes received fields even if

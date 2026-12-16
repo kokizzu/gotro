@@ -6742,8 +6742,8 @@ func TestW2SharedResponseFramingParity(t *testing.T) {
 
 func TestW2SharedNetHTTPResponseReadParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_read_response.tsv", 15, "|")
-	if len(rows) != 44 {
-		t.Fatalf("shared response-read cases = %d, want 44", len(rows))
+	if len(rows) != 45 {
+		t.Fatalf("shared response-read cases = %d, want 45", len(rows))
 	}
 	for line, fields := range rows {
 		t.Run(fields[0], func(t *testing.T) {
