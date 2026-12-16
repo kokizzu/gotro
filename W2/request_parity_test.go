@@ -5706,6 +5706,31 @@ func TestW2SharedNetHTTPServeContentParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPServeContentHeadParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_serve_content.tsv", 13, "|")
+	headCases := 0
+	for line, fields := range rows {
+		if fields[0] != "GET" || (fields[6] != "200" && fields[6] != "206" && fields[6] != "304") || fields[7] == "@multipart" {
+			continue
+		}
+		t.Run(strconv.Itoa(line+1), func(t *testing.T) {
+			headFields := slices.Clone(fields)
+			headFields[0] = "HEAD"
+			headFields[12] = "-"
+			got := serveContentFixtureOutcome(t, headFields)
+			want := slices.Clone(fields[6:])
+			want[6] = "-"
+			if !slices.Equal(got, want) {
+				t.Errorf("net/http.ServeContent HEAD outcome = %q, want %q", got, want)
+			}
+		})
+		headCases++
+	}
+	if headCases != 58 {
+		t.Fatalf("paired ServeContent HEAD cases = %d, want 58", headCases)
+	}
+}
+
 func serveContentFixtureOutcome(t *testing.T, fields []string) []string {
 	t.Helper()
 	content := []byte(nil)

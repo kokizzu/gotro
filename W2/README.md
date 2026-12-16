@@ -745,8 +745,11 @@ in-memory bodies. It mirrors Go's byte ranges, multipart range responses,
 ETag/date preconditions, `If-Range`, error-header cleanup, content sniffing,
 and common MIME extensions; 84 shared Go-oracle cases cover default HTML/HTM
 lookup, HEAD and explicit Content-Type precedence, plus default and opt-in
-error-header behavior using Go's public
-`net/http.ServeContent` as the oracle. `ServeContentBytesWithOptions(..., true)`
+error-header behavior using Go's public `net/http.ServeContent` as the oracle.
+The Go/Goose suite also runs 58 full-body, single-range, and not-modified GET
+cases as HEAD to check matching headers and body suppression; multipart and
+error responses remain GET-only in this paired check.
+`ServeContentBytesWithOptions(..., true)`
 opts into preserving `Cache-Control`, `Content-Encoding`, `ETag`, and
 `Last-Modified` on range errors, matching Go's
 `httpservecontentkeepheaders=1` behavior for this path; the existing
