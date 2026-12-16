@@ -201,3 +201,10 @@ keys. It sorts map keys by their formatted text like Go's YAML
 encoder. Goose has no reflection-based struct conversion here; invalid values,
 MessagePack extensions, nil keys, and maps with binary or compound keys return
 `valid = false`. The pinned Go YAML encoder panics on a nil interface map key.
+
+Goose also provides `X::AnyToJsonPretty`, which emits two-space-indented JSON
+for explicitly represented `X::Any` values and sorts object keys by their JSON
+text. Its string escaping matches Go's default HTML-safe JSON encoder. It has no
+reflection-based struct conversion; invalid UTF-8 bytes are replaced as in Go,
+while non-finite floats, unsupported map keys, and MessagePack extensions return
+`valid = false`.

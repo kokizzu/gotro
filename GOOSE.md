@@ -148,6 +148,13 @@ serialize it, and `AnyArray*`/`AnyMap*` helpers provide checked lookup,
 iteration, and string-keyed map updates. `X::ToI`, `ToU`, `ToF`, `ToS`, and
 `ToBool` have `X::Any` overloads.
 
+`X::AnyToJsonPretty` emits two-space-indented JSON for the supported explicit
+dynamic values and sorts object keys by their JSON text, matching Go's default
+`json.MarshalIndent` escaping, including HTML-sensitive characters. It does not
+reflect over Go structs; invalid UTF-8 bytes are replaced like Go's encoder,
+while non-finite floats, unsupported map keys, and MessagePack extensions return
+`valid = false`.
+
 For a persistent indexed heterogeneous array, use the root `X::AnyArray` with
 `AnyArrayPush`, `AnyArrayLen`, and `AnyArrayAt`. Its fixed-size tagged-union
 entries keep scalar values inline; strings, binary values, and MessagePack
