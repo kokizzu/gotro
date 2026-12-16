@@ -6049,8 +6049,8 @@ func TestW2SharedNetHTTPServeMuxPatternParity(t *testing.T) {
 			}
 		})
 	}
-	if len(rows) != 60 {
-		t.Fatalf("ServeMux pattern fixture cases = %d, want 60", len(rows))
+	if len(rows) != 95 {
+		t.Fatalf("ServeMux pattern fixture cases = %d, want 95", len(rows))
 	}
 }
 

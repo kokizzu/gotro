@@ -59,3 +59,38 @@ example}.test/files/{id}|GET|example.test|/files/abc|true|false|-
 /%7B/%7D|GET|example.test|/{/%7d|true|true|-
 /%7B/%7D|GET|example.test|/%7B/%7D|true|true|-
 /%x|GET|example.test|/%25x|true|true|-
+/a/|GET|example.test|/a/|true|true|-
+/path/to/something|GET|example.test|/path/to/something|true|true|-
+/{w1}/lit/{w2}|GET|example.test|/first/lit/last|true|true|w1=first,w2=last
+/{w1}/lit/{w2}/|GET|example.test|/first/lit/last/|true|true|w1=first,w2=last
+example.com/|GET|example.com|/|true|true|-
+GET /|GET|example.test|/|true|true|-
+POST example.com/foo/{w}|POST|example.com|/foo/value|true|true|w=value
+DELETE example.com/a/{foo12}/{$}|DELETE|example.com|/a/value/|true|true|foo12=value
+/foo/{$}|GET|example.test|/foo/|true|true|-
+/{a}/foo/{rest...}|GET|example.test|/value/foo/tail/more|true|true|a=value,rest=tail/more
+/%61%62/%7b/%|GET|example.test|/ab/%7B/%25|true|true|-
+GET	  /|GET|example.test|/|true|true|-
+POST 	  example.com/foo/{w}|POST|example.com|/foo/value|true|true|w=value
+DELETE    	example.com/a/{foo12}/{$}|DELETE|example.com|/a/value/|true|true|foo12=value
+//|GET|example.test|//|true|false|-
+/foo///./../bar|GET|example.test|/foo/bar|true|false|-
+a.com/foo//|GET|a.com|/foo/|true|false|-
+ |GET|example.test|/|false|false|-
+/{w}x|GET|example.test|/|false|false|-
+/x{w}|GET|example.test|/|false|false|-
+/{wx|GET|example.test|/|false|false|-
+/a/{/}/c|GET|example.test|/|false|false|-
+/a/{%61}/c|GET|example.test|/|false|false|-
+/{a$}|GET|example.test|/|false|false|-
+/{}|GET|example.test|/|false|false|-
+POST a.com/x/{}/y|GET|example.test|/|false|false|-
+/{...}|GET|example.test|/|false|false|-
+/{$...}|GET|example.test|/|false|false|-
+/{$}/|GET|example.test|/|false|false|-
+/{$}/x|GET|example.test|/|false|false|-
+/abc/{$}/x|GET|example.test|/|false|false|-
+/{a...}/|GET|example.test|/|false|false|-
+/{a...}/x|GET|example.test|/|false|false|-
+{a}/b|GET|example.test|/|false|false|-
+/a/{x}/b/{x...}|GET|example.test|/|false|false|-
