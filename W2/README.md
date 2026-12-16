@@ -805,7 +805,8 @@ parser reports 505 and 400 respectively. Go also returns 501 for four
 unsupported transfer-encoding values where Goose's stricter request parser
 returns 400; these differences are kept in the shared fixture.
 `test-w2-parity` currently contains 99 shared Go-oracle test groups. The
-remaining standard-library tests
+Go parity driver's `net_http_*` fixture references are all consumed by a Goose
+parity test or local-peer integration. Other standard-library tests
 require APIs or protocols outside that surface, including HTTP/2, streaming
 bodies, request contexts, custom transport hooks, and managed connection pools.
 Run `make test-w2-net-http` for the complete supported suite: shared Go/Goose
