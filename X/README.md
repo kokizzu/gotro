@@ -197,11 +197,15 @@ ToTime convert any to time
 
 The Goose port exposes `X::ToTime(X::Any&) -> X::Timestamp, bool`. Its
 nanosecond UTC instant covers null, `YYYY-MM-DD`, `YYYY-MM-DD HH:MM:SS`,
-fractional seconds with one through six digits, binary forms of those strings,
-and standard MessagePack timestamp extensions. Numeric calendar fields follow
-Go's `time.Date` normalization. Unsupported dynamic kinds and malformed values
-return `false`; Go's location name, monotonic clock reading, arbitrary Go
-`time.Time` values, and pointer forms have no Goose representation.
+fractional seconds with one through six digits, RFC3339 timestamps with up to
+nine fractional digits and numeric UTC offsets, binary forms of the legacy
+layouts, and standard MessagePack timestamp extensions. `X::AnyTimestamp`
+encodes a `Timestamp` as canonical MessagePack timestamp32, timestamp64, or
+timestamp96. JSON, JSON5, and YAML helpers render that extension as a quoted
+RFC3339 UTC string; other extension types remain unsupported by those helpers.
+Numeric calendar fields in legacy layouts follow Go's `time.Date` normalization.
+Unsupported dynamic kinds and malformed values return `false`; Go's location
+name and monotonic clock reading are not retained.
 
 #### func  ToU
 

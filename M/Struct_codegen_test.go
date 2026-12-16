@@ -233,6 +233,119 @@ func TestGenerateGooseStructMapperSourceRejectsNestedMapSlices(t *testing.T) {
 	}
 }
 
+func TestGenerateGooseStructMapperSourceTimeTime(t *testing.T) {
+	source := gooseMapperTimeFixtureSource()
+	generated, err := GenerateGooseStructMapperSource(source, GooseStructMapperOptions{TypeName: "Audit", GooseTypeName: "AuditRecord"})
+	if err != nil {
+		t.Fatalf("GenerateGooseStructMapperSource: %v", err)
+	}
+	for _, want := range []string{
+		"When:",
+		"X::Timestamp",
+		"hasOptionalTime:",
+		"History:",
+		"ByName:",
+		"Fixed:",
+		"X::AnyTimestamp(value.When)",
+		"X::ToTime(item_",
+		"X::AnyTimestamp(element_",
+		"X::Timestamp[2]",
+	} {
+		if !strings.Contains(generated, want) {
+			t.Errorf("generated mapper missing %q:\n%s", want, generated)
+		}
+	}
+	fixture, err := os.ReadFile("StructMapperTime_test.goose")
+	if err != nil {
+		t.Fatalf("read compiled Goose time mapper fixture: %v", err)
+	}
+	mainStart := bytes.Index(fixture, []byte("fn main() {"))
+	if mainStart < 0 || !bytes.Equal(fixture[:mainStart], []byte(generated)) {
+		t.Fatalf("compiled Goose time mapper fixture is stale; regenerate its generated section")
+	}
+}
+
+func gooseMapperTimeFixtureSource() []byte {
+	return []byte("package example\n" +
+		"import clock \"time\"\n" +
+		"type Audit struct {\n" +
+		"When clock.Time `json:\"when\"`\n" +
+		"OptionalTime *clock.Time `json:\"optionalTime\"`\n" +
+		"History []clock.Time `json:\"history\"`\n" +
+		"ByName map[string]clock.Time `json:\"byName\"`\n" +
+		"Fixed [2]clock.Time `json:\"fixed\"`\n" +
+		"}\n")
+}
+
+const gooseMapperTimeFixtureMain = `fn main() {
+    let created = X::Timestamp { UnixSeconds: 1709258584, Nanoseconds: 123456789 };
+    let before_epoch = X::Timestamp { UnixSeconds: -1, Nanoseconds: 987654321 };
+    var history: X::Timestamp[>..] = [];
+    history.push(created);
+    history.push(before_epoch);
+    var by_name_builder = X::AnyMapBegin();
+    let by_name_timestamp = X::AnyTimestamp(created);
+    assert(X::AnyMapAppendString(by_name_builder, "primary", by_name_timestamp));
+    let by_name = X::AnyMapFinish(by_name_builder);
+    var source = AuditRecord {
+        When: created,
+        hasOptionalTime: true,
+        OptionalTime: before_epoch,
+        Fixed: [created, before_epoch],
+        History: copy(history),
+        ByName: copy(by_name),
+        ..
+    };
+
+    let value = AuditRecordToAny(source);
+    assert(X::AnyIsValid(value));
+    let encoded_when, when_found = X::AnyMapGetString(value, "when");
+    let encoded_time = X::AnyMessagePack(encoded_when);
+    assert(when_found && encoded_time == "\xD7\xFF\x1D\x6F\x34\x54\x65\xE1\x37\x58");
+    let when_json, when_json_valid = X::AnyToJson(encoded_when);
+    assert(when_json_valid && when_json == "\"2024-03-01T02:03:04.123456789Z\"");
+    let encoded_history, history_found = X::AnyMapGetString(value, "history");
+    let history_count, history_valid = X::AnyArrayLen(encoded_history);
+    assert(history_found && history_valid && history_count == 2);
+    let encoded_fixed, fixed_found = X::AnyMapGetString(value, "fixed");
+    let fixed_count, fixed_valid = X::AnyArrayLen(encoded_fixed);
+    assert(fixed_found && fixed_valid && fixed_count == 2);
+    let encoded_optional, optional_found = X::AnyMapGetString(value, "optionalTime");
+    assert(optional_found && X::AnyKind(encoded_optional) == X::AnyKindExtension);
+    let nested_json, nested_json_valid = X::AnyToJson(value);
+    let nested_json5, nested_json5_valid = X::AnyToJson5(value);
+    let nested_yaml, nested_yaml_valid = X::AnyToYaml(value);
+    assert(nested_json_valid && find(nested_json, "\"primary\":\"2024-03-01T02:03:04.123456789Z\"") >= 0);
+    assert(nested_json5_valid && find(nested_json5, "\"primary\":\"2024-03-01T02:03:04.123456789Z\"") >= 0);
+    assert(nested_yaml_valid && find(nested_yaml, "2024-03-01T02:03:04.123456789Z") >= 0);
+    let zero_time_any = X::AnyTimestamp(X::Timestamp { .. });
+    let zero_time_json, zero_time_json_valid = X::AnyToJson(zero_time_any);
+    assert(zero_time_json_valid && zero_time_json == "\"0001-01-01T00:00:00Z\"");
+
+    var decoded = AuditRecord { .. };
+    assert(AuditRecordFromAny(value, decoded));
+    assert(decoded.When.UnixSeconds == created.UnixSeconds && decoded.When.Nanoseconds == created.Nanoseconds);
+    assert(decoded.hasOptionalTime && decoded.OptionalTime.UnixSeconds == -1 && decoded.OptionalTime.Nanoseconds == 987654321);
+    assert(decoded.History.len == 2 && decoded.History[1].UnixSeconds == -1 && decoded.History[1].Nanoseconds == 987654321);
+    assert(decoded.Fixed[0].UnixSeconds == created.UnixSeconds && decoded.Fixed[0].Nanoseconds == 123456789);
+    assert(decoded.Fixed[1].UnixSeconds == -1 && decoded.Fixed[1].Nanoseconds == 987654321);
+    let decoded_by_name, decoded_by_name_found = X::AnyMapGetString(decoded.ByName, "primary");
+    let decoded_by_name_time, decoded_by_name_valid = X::ToTime(decoded_by_name);
+    assert(decoded_by_name_found && decoded_by_name_valid);
+    assert(decoded_by_name_time.UnixSeconds == created.UnixSeconds && decoded_by_name_time.Nanoseconds == created.Nanoseconds);
+
+    let json_time_patch, json_time_valid = X::AnyMapFromJson("{\"when\":\"2024-03-01T02:33:04.123456789+00:30\"}");
+    assert(json_time_valid && AuditRecordFromAny(json_time_patch, decoded));
+    assert(decoded.When.UnixSeconds == created.UnixSeconds && decoded.When.Nanoseconds == created.Nanoseconds);
+    let null_pointer_patch, null_pointer_valid = X::AnyMapFromJson("{\"optionalTime\":null}");
+    assert(null_pointer_valid && AuditRecordFromAny(null_pointer_patch, decoded));
+    assert(!decoded.hasOptionalTime);
+    let invalid_time_patch, invalid_time_valid = X::AnyMapFromJson("{\"when\":\"2024-02-30T00:00:00Z\"}");
+    assert(invalid_time_valid && !AuditRecordFromAny(invalid_time_patch, decoded));
+    assert(decoded.When.UnixSeconds == created.UnixSeconds && decoded.When.Nanoseconds == created.Nanoseconds);
+    print("Gotro Goose time mapper tests: ok");
+}`
+
 func TestGenerateGooseStructMapperSourceTimeDuration(t *testing.T) {
 	source := []byte("package example\n" +
 		"import clock \"time\"\n" +
@@ -602,6 +715,16 @@ func TestUpdateGooseStructMapperFixtures(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := updateGooseMapperFixture("StructMapperCollections_test.goose", generated, gooseMapperCollectionsFixtureMain); err != nil {
+		t.Fatal(err)
+	}
+	generated, err = GenerateGooseStructMapperSource(gooseMapperTimeFixtureSource(), GooseStructMapperOptions{
+		TypeName:      "Audit",
+		GooseTypeName: "AuditRecord",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := updateGooseMapperFixture("StructMapperTime_test.goose", generated, gooseMapperTimeFixtureMain); err != nil {
 		t.Fatal(err)
 	}
 	generated, err = GenerateGooseStructMapperSource(gooseMapperMessagePackFixtureSource(), GooseStructMapperOptions{

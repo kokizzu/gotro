@@ -193,6 +193,23 @@ fn AnyExtension(extension_type: i8, value: const u8[:]) -> Any {
     return extension;
 }
 
+// AnyTimestamp stores a timestamp using the standard MessagePack extension -1.
+// Invalid nanoseconds return an invalid Any value.
+fn AnyTimestamp(value: Timestamp) -> Any {
+    if value.Nanoseconds < 0 || value.Nanoseconds >= 1000000000 { return AnyInvalid(); }
+    var payload: u8[>..] = [];
+    if value.Nanoseconds == 0 && value.UnixSeconds >= 0 && value.UnixSeconds <= 0xFFFFFFFF {
+        binary::write_u32be(payload, value.UnixSeconds as! u32);
+    } else if value.UnixSeconds >= 0 && value.UnixSeconds <= 0x3FFFFFFFF {
+        let packed = ((value.Nanoseconds as! u64) << 34) | (value.UnixSeconds as! u64);
+        binary::write_u64be(payload, packed);
+    } else {
+        binary::write_u32be(payload, value.Nanoseconds as! u32);
+        binary::write_i64be(payload, value.UnixSeconds);
+    }
+    return AnyExtension(-1, payload);
+}
+
 fn AnyIsValid(value: Any&) -> bool {
     if value.kind == AnyTag.Invalid { return false; }
     if value.kind != AnyTag.MessagePack { return true; }
@@ -1444,6 +1461,14 @@ fn x_any_json_pretty_append_scalar(
         x_any_json_pretty_append_string(output, source[start..end]);
         return true;
     }
+    if value.kind == AnyKindExtension && value.extension_type == -1 {
+        let timestamp, valid = x_any_timestamp_from_msgpack_value(source, value);
+        if !valid { return false; }
+        let text, text_valid = x_any_timestamp_rfc3339(timestamp);
+        if !text_valid { return false; }
+        x_any_json_pretty_append_string(output, text);
+        return true;
+    }
     if value.kind == AnyKindBinary {
         let start = value.bytes_start;
         let end = start + value.bytes_len;
@@ -1552,8 +1577,8 @@ recursive fn x_any_json_pretty_render(source: const u8[:], offset: i64, output: 
 // AnyToJsonPretty mirrors Go's two-space indented JSON for explicitly
 // represented X::Any values. Map keys use JSON's lexically sorted text form.
 // Reflection is unavailable; non-finite floats, unsupported map keys, and
-// MessagePack extensions are rejected. Invalid UTF-8 strings are replaced with
-// U+FFFD like Go's JSON encoder.
+// non-timestamp MessagePack extensions are rejected. Invalid UTF-8 strings are
+// replaced with U+FFFD like Go's JSON encoder.
 fn AnyToJsonPretty(value: Any&) -> u8[>..], bool {
     if !AnyIsValid(value) { return [], false; }
     let source = AnyToMsgp(value);
@@ -1627,6 +1652,14 @@ recursive fn x_any_json5_render(source: const u8[:], offset: i64, output: u8[>..
         output.append(S::ZJJ(source[start..end]));
         return value.next, true;
     }
+    if value.kind == AnyKindExtension && value.extension_type == -1 {
+        let timestamp, timestamp_valid = x_any_timestamp_from_msgpack_value(source, value);
+        if !timestamp_valid { return offset, false; }
+        let text, text_valid = x_any_timestamp_rfc3339(timestamp);
+        if !text_valid { return offset, false; }
+        json::format_string(output, text);
+        return value.next, true;
+    }
     if value.kind == AnyKindArray {
         let array, array_valid = AnyFromMsgp(source[offset..value.next]);
         if !array_valid { return offset, false; }
@@ -1670,7 +1703,7 @@ recursive fn x_any_json5_render(source: const u8[:], offset: i64, output: u8[>..
 // maps keep bare keys and recursively format their values, and unsigned-keyed
 // maps use JSON's quoted keys. It cannot infer
 // Go's original static map type or reflect over structs; mixed/unsupported map
-// keys and MessagePack extensions return valid=false.
+// keys and non-timestamp MessagePack extensions return valid=false.
 fn AnyToJson5(value: Any&) -> u8[>..], bool {
     if !AnyIsValid(value) { return [], false; }
     let source = AnyToMsgp(value);
@@ -1840,6 +1873,14 @@ fn x_any_yaml_append_scalar(source: const u8[:], value: S::MsgpValue, out: u8[>.
         x_any_yaml_append_text(out, source[start..end]);
         return true;
     }
+    if value.kind == AnyKindExtension && value.extension_type == -1 {
+        let timestamp, timestamp_valid = x_any_timestamp_from_msgpack_value(source, value);
+        if !timestamp_valid { return false; }
+        let text, text_valid = x_any_timestamp_rfc3339(timestamp);
+        if !text_valid { return false; }
+        json::format_string(out, text);
+        return true;
+    }
     return false;
 }
 
@@ -2000,9 +2041,9 @@ recursive fn x_any_yaml_render(
 
 // AnyToYaml serializes the explicitly represented dynamic value. It supports
 // scalar values, byte slices, arrays, and maps with boolean, numeric, or string
-// keys; extension values, invalid values, nil keys, and maps with binary or
-// compound keys return false. Reflection- or struct-based Go values have no
-// Goose representation here.
+// keys; non-timestamp extension values, invalid values, nil keys, and maps with
+// binary or compound keys return false. Reflection- or struct-based Go values
+// have no Goose representation here.
 fn AnyToYaml(value: Any&) -> u8[>..], bool {
     if !AnyIsValid(value) { return [], false; }
     let source = AnyToMsgp(value);
@@ -2172,8 +2213,65 @@ fn ToTime(value: Any&) -> Timestamp, bool {
     return Timestamp { .. }, false;
 }
 
+fn parse_any_timestamp_rfc3339(value: const u8[:]) -> Timestamp, bool {
+    let empty = Timestamp { .. };
+    if value.len < 20 || value[4] != '-' || value[7] != '-' || value[10] != 'T' ||
+        value[13] != ':' || value[16] != ':' { return empty, false; }
+
+    let year, year_ok = parse_any_timestamp_digits(value[..4]);
+    let month, month_ok = parse_any_timestamp_digits(value[5..7]);
+    let day, day_ok = parse_any_timestamp_digits(value[8..10]);
+    let hour, hour_ok = parse_any_timestamp_digits(value[11..13]);
+    let minute, minute_ok = parse_any_timestamp_digits(value[14..16]);
+    let second, second_ok = parse_any_timestamp_digits(value[17..19]);
+    if !year_ok || !month_ok || !day_ok || !hour_ok || !minute_ok || !second_ok { return empty, false; }
+    if month < 1 || month > 12 || day < 1 || day > any_timestamp_days_in_month(year, month) ||
+        hour > 23 || minute > 59 || second > 59 { return empty, false; }
+
+    var zone_start = value.len - 1;
+    var utc_offset: i64 = 0;
+    if value[value.len - 1] != 'Z' {
+        if value.len < 25 { return empty, false; }
+        zone_start = value.len - 6;
+        if (value[zone_start] != '+' && value[zone_start] != '-') || value[zone_start + 3] != ':' {
+            return empty, false;
+        }
+        let offset_hour, offset_hour_ok = parse_any_timestamp_digits(value[zone_start + 1..zone_start + 3]);
+        let offset_minute, offset_minute_ok = parse_any_timestamp_digits(value[zone_start + 4..zone_start + 6]);
+        if !offset_hour_ok || !offset_minute_ok || offset_hour > 23 || offset_minute > 59 { return empty, false; }
+        utc_offset = offset_hour * 3600 + offset_minute * 60;
+        if value[zone_start] == '-' { utc_offset = -utc_offset; }
+    }
+
+    var nanoseconds: i64 = 0;
+    if zone_start > 19 {
+        if value[19] != '.' { return empty, false; }
+        let fraction_length = zone_start - 20;
+        if fraction_length < 1 || fraction_length > 9 { return empty, false; }
+        var place: i64 = 100000000;
+        for digit in value[20..zone_start] {
+            if digit < '0' || digit > '9' { return empty, false; }
+            nanoseconds += (digit - '0') * place;
+            place /= 10;
+        }
+    } else if zone_start != 19 { return empty, false; }
+
+    var parsed: Timestamp;
+    if year == 0 {
+        parsed = Timestamp {
+            UnixSeconds: any_timestamp_days_from_civil(year, month, day) * 86400 + hour * 3600 + minute * 60 + second,
+            Nanoseconds: nanoseconds,
+        };
+    } else {
+        parsed = any_timestamp_from_fields(year, month, day, hour, minute, second, nanoseconds);
+    }
+    parsed.UnixSeconds -= utc_offset;
+    return parsed, true;
+}
+
 fn parse_any_timestamp_text(value: const u8[:]) -> Timestamp, bool {
     let empty = Timestamp { .. };
+    if value.len >= 20 && value[10] == 'T' { return parse_any_timestamp_rfc3339(value); }
     if value.len != 10 && value.len != 19 && (value.len < 21 || value.len > 26) { return empty, false; }
     let zero_text: const u8[:] = "0000-00-00 00:00:00.000000";
     if value == zero_text[..value.len] { return empty, true; }
@@ -2201,6 +2299,15 @@ fn parse_any_timestamp_text(value: const u8[:]) -> Timestamp, bool {
     return any_timestamp_from_fields(year, month, day, hour, minute, second, nanoseconds), true;
 }
 
+fn any_timestamp_days_in_month(year: i64, month: i64) -> i64 {
+    if month == 2 {
+        if year % 400 == 0 || (year % 4 == 0 && year % 100 != 0) { return 29; }
+        return 28;
+    }
+    if month == 4 || month == 6 || month == 9 || month == 11 { return 30; }
+    return 31;
+}
+
 fn parse_any_timestamp_msgpack(value: const u8[:]) -> Timestamp, bool {
     let empty = Timestamp { .. };
     if value.len == 4 {
@@ -2221,6 +2328,55 @@ fn parse_any_timestamp_msgpack(value: const u8[:]) -> Timestamp, bool {
         return Timestamp { UnixSeconds: seconds, Nanoseconds: nanoseconds }, true;
     }
     return empty, false;
+}
+
+fn x_any_timestamp_from_msgpack_value(source: const u8[:], value: S::MsgpValue) -> Timestamp, bool {
+    if value.kind != AnyKindExtension || value.extension_type != -1 { return Timestamp { .. }, false; }
+    let end = value.bytes_start + value.bytes_len;
+    if value.bytes_start < 0 || end > source.len { return Timestamp { .. }, false; }
+    return parse_any_timestamp_msgpack(source[value.bytes_start..end]);
+}
+
+fn x_any_timestamp_rfc3339(value: Timestamp) -> u8[>..], bool {
+    if value.Nanoseconds < 0 || value.Nanoseconds >= 1000000000 { return [], false; }
+    let days = any_timestamp_floor_div(value.UnixSeconds, 86400);
+    let day_start = days * 86400;
+    let second_of_day = value.UnixSeconds - day_start;
+    let civil_days = days + 719468;
+    let era = any_timestamp_floor_div(civil_days, 146097);
+    let day_of_era = civil_days - era * 146097;
+    let year_of_era = (day_of_era - day_of_era / 1460 + day_of_era / 36524 - day_of_era / 146096) / 365;
+    var year = year_of_era + era * 400;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let month_prime = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * month_prime + 2) / 5 + 1;
+    let month = if month_prime < 10 { month_prime + 3 } else { month_prime - 9 };
+    if month <= 2 { year++; }
+    if year < 0 || year > 9999 { return [], false; }
+
+    var result: u8[>..] = [];
+    format_int(result, year, 10, 4, '0');
+    result.push('-');
+    format_int(result, month, 10, 2, '0');
+    result.push('-');
+    format_int(result, day, 10, 2, '0');
+    result.push('T');
+    format_int(result, second_of_day / 3600, 10, 2, '0');
+    result.push(':');
+    format_int(result, (second_of_day / 60) % 60, 10, 2, '0');
+    result.push(':');
+    format_int(result, second_of_day % 60, 10, 2, '0');
+    if value.Nanoseconds > 0 {
+        var fraction: u8[>..] = [];
+        format_int(fraction, value.Nanoseconds, 10, 9, '0');
+        var fraction_length = 9;
+        var trailing = value.Nanoseconds;
+        while trailing % 10 == 0 { trailing /= 10; fraction_length--; }
+        result.push('.');
+        result.append(fraction[..fraction_length]);
+    }
+    result.push('Z');
+    return result, true;
 }
 
 fn any_timestamp_from_fields(

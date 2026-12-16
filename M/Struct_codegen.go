@@ -56,13 +56,16 @@ type gooseStructMapperContext struct {
 // between that record and X::Any string-keyed maps. It parses Go source at
 // generation time; generated Goose code has no reflection dependency.
 //
-// Exported scalar fields, pointers to supported fields, nested local structs,
-// fixed-size arrays with literal lengths and boolean, numeric, or string scalar elements,
-// slices of supported values (including nested local structs), and string-keyed maps
-// of supported scalar values are supported. Go map fields use owned X::Any maps in the generated record,
-// preserving dynamic keys and values without borrowed dictionary keys. The
-// TagName selects the Go struct tag used for field names and exclusions. It
-// defaults to `json`; for example, set it to `msgpack` for MessagePack records.
+// Exported scalar fields (including imported time.Time), pointers to supported
+// fields, nested local structs, fixed-size arrays with literal lengths and
+// boolean, numeric, string, or time.Time scalar elements, slices of supported
+// values (including nested local structs), and string-keyed maps
+// of supported scalar values are supported. Go map fields use owned X::Any maps
+// in the generated record, preserving dynamic keys and values without borrowed
+// dictionary keys. Their values remain dynamic; time.Time entries must be
+// represented as X::AnyTimestamp values. TagName selects the Go struct tag
+// used for field names and exclusions, defaulting to `json`; set it to
+// `msgpack` for MessagePack records.
 // Unexported fields and fields tagged `-` in the selected namespace are skipped.
 // Unsupported types return an error so fields never silently disappear.
 func GenerateGooseStructMapperSource(source []byte, options GooseStructMapperOptions) (string, error) {
@@ -406,9 +409,14 @@ func (mapper *gooseStructMapperContext) fieldType(expr ast.Expr, aliases map[str
 		return mapped, err
 	case *ast.SelectorExpr:
 		packageName, packageNameOK := value.X.(*ast.Ident)
-		if packageNameOK && mapper.imports[packageName.Name] == "time" && value.Sel.Name == "Duration" {
-			mapped, _ := gooseMapperPrimitive("int64")
-			return mapped, nil
+		if packageNameOK && mapper.imports[packageName.Name] == "time" {
+			switch value.Sel.Name {
+			case "Duration":
+				mapped, _ := gooseMapperPrimitive("int64")
+				return mapped, nil
+			case "Time":
+				return gooseStructMapperField{gooseType: "X::Timestamp", kind: "timestamp"}, nil
+			}
 		}
 		return gooseStructMapperField{}, fmt.Errorf("unsupported Go field type %s", exprString(expr))
 	default:
@@ -601,7 +609,7 @@ func gooseMapperEmitEncode(output *strings.Builder, field gooseStructMapperField
 	*sequence = *sequence + 1
 	result := fmt.Sprintf("encoded_%d", index)
 	switch field.kind {
-	case "string", "binary", "bool", "int", "uint", "float":
+	case "string", "binary", "bool", "int", "uint", "float", "timestamp":
 		fmt.Fprintf(output, "%slet %s = %s;\n", indent, result, gooseMapperEncodeScalar(field, value))
 	case "struct":
 		fmt.Fprintf(output, "%slet %s = %sToAny(%s);\n", indent, result, field.nested, value)
@@ -672,6 +680,8 @@ func gooseMapperEncodeScalar(field gooseStructMapperField, value string) string 
 		return "X::AnyUInt(" + value + ")"
 	case "float":
 		return "X::AnyFloat(" + value + ")"
+	case "timestamp":
+		return "X::AnyTimestamp(" + value + ")"
 	default:
 		return "X::AnyNull()"
 	}
@@ -683,6 +693,12 @@ func gooseMapperEmitDecode(output *strings.Builder, field gooseStructMapperField
 	switch field.kind {
 	case "string", "binary", "bool", "int", "uint", "float":
 		gooseMapperDecodeScalar(output, field, source, target, index, indent)
+	case "timestamp":
+		decoded := fmt.Sprintf("decoded_%d", index)
+		valid := fmt.Sprintf("valid_%d", index)
+		fmt.Fprintf(output, "%slet %s, %s = X::ToTime(%s);\n", indent, decoded, valid, source)
+		fmt.Fprintf(output, "%sif !%s { return false; }\n", indent, valid)
+		fmt.Fprintf(output, "%s%s = %s;\n", indent, target, decoded)
 	case "struct":
 		decoded := fmt.Sprintf("nested_%d", index)
 		fmt.Fprintf(output, "%svar %s = %s { .. };\n", indent, decoded, field.nested)
@@ -808,7 +824,7 @@ func gooseMapperEmitDecode(output *strings.Builder, field gooseStructMapperField
 
 func gooseMapperScalarKind(kind string) bool {
 	switch kind {
-	case "string", "bool", "int", "uint", "float":
+	case "string", "bool", "int", "uint", "float", "timestamp":
 		return true
 	default:
 		return false
@@ -817,7 +833,7 @@ func gooseMapperScalarKind(kind string) bool {
 
 func gooseMapperFixedArrayScalarKind(kind string) bool {
 	switch kind {
-	case "bool", "int", "uint", "float":
+	case "bool", "int", "uint", "float", "timestamp":
 		return true
 	default:
 		return false
@@ -874,6 +890,8 @@ func gooseMapperZeroValue(field gooseStructMapperField) string {
 		return "false"
 	case "float":
 		return "0.0"
+	case "timestamp":
+		return "X::Timestamp { .. }"
 	case "struct":
 		return field.nested + " { .. }"
 	default:

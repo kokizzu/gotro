@@ -434,17 +434,21 @@ cutset by decoded UTF-8 code points rather than individual bytes.
   rely on Go reflection and arbitrary `any` values. For selected data models,
   `M.GenerateGooseStructMapperSource` parses a Go struct at generation time and
   emits a Goose record plus conversion functions; the generated runtime code
-  uses no reflection. It supports exported scalar fields, pointers to supported
-  fields, nested local structs, and selectable struct-tag namespaces (default
-  `json`; use `msgpack` for Tarantool records). It also supports fixed-size
-  boolean and numeric scalar arrays with literal lengths, and fixed-size string
-  arrays stored as `A::StringList`
-  with exact-length validation; slices of supported scalar values and slices
+  uses no reflection. It supports exported scalar fields including imported
+  `time.Time` (mapped to `X::Timestamp` and MessagePack timestamp extension -1),
+  pointers to supported fields, nested local structs, and selectable struct-tag
+  namespaces (default `json`; use `msgpack` for Tarantool records). It also
+  supports fixed-size boolean, numeric, and timestamp scalar arrays with literal
+  lengths, and fixed-size string arrays stored as `A::StringList` with exact-length
+  validation; slices of supported scalar values and slices
   of nested local structs represented as validated `X::Any` arrays
   (Goose does not permit growable records as native array elements); `[]byte`
   and `[]uint8`, string-keyed maps with supported scalar values or one-dimensional
-  slices of supported scalars, and `time.Duration` mapped
-  to signed `i64` nanoseconds (including pointer, slice, and map forms). Fixed
+  slices of supported scalars, `time.Duration` mapped to signed `i64` nanoseconds,
+  and `time.Time` mapped to timestamps for scalar, pointer, slice, and fixed-array
+  fields. Map fields remain dynamic `X::Any` values; timestamp entries use
+  `X::AnyTimestamp`. Timestamp extensions serialize as RFC3339 UTC strings in
+  JSON, JSON5, and YAML helpers. Fixed
   numeric fixed arrays preserve their exact length in `X::Any` arrays; fixed
   byte arrays are numeric arrays, while byte slices retain the binary mapping.
   Fixed string arrays use `A::StringList` with exact-length validation. Fixed

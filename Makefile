@@ -34,6 +34,7 @@ test-l:
 test-goose-struct-mapper:
 	go test ./M -run '^TestGenerateGooseStructMapperSource'
 	$(MAKE) -s goose-test-file TEST_FILE=M/StructMapperMsgpack_test.goose
+	$(MAKE) -s goose-test-file TEST_FILE=M/StructMapperTime_test.goose
 
 # Regenerate the checked-in Goose fixtures from the struct mapper.
 update-goose-struct-mapper-fixtures:
@@ -41,6 +42,7 @@ update-goose-struct-mapper-fixtures:
 	$(MAKE) -s goose-format-file GOOSE_FILE=M/StructMapper_test.goose
 	$(MAKE) -s goose-format-file GOOSE_FILE=M/StructMapperCollections_test.goose
 	$(MAKE) -s goose-format-file GOOSE_FILE=M/StructMapperMsgpack_test.goose
+	$(MAKE) -s goose-format-file GOOSE_FILE=M/StructMapperTime_test.goose
 
 # Runtime contract tests for the generated W2 JavaScript REST client.
 test-w2-js-client:
