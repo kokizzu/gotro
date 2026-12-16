@@ -1,0 +1,3 @@
+# method|Transfer-Encoding value|body; adapted from net/http.TestNoContentLengthIfTransferEncoding.
+GET|foo|<html>
+HEAD|foo|<html>

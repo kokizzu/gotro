@@ -402,10 +402,14 @@ cover extra PDF, PostScript, BOM, web font, archive, and HTML/XML fallback
 signatures; a separate case checks the 512-byte cutoff. `W2Http::FinishResponse`
 applies that sniffing to a nonempty buffered body if the caller has not already
 written `Content-Type` and the response does not have a nonempty
-`Content-Encoding`, then delegates body framing and HEAD/status suppression to
-goose-http. Write `Content-Encoding` before calling the helper; an absent or
-empty value still permits sniffing, while any nonempty value suppresses it,
-matching Go's `TestContentEncodingNoSniffing`. Pass `content_type_set=true`
+`Content-Encoding` or `Transfer-Encoding`, then delegates body framing and
+HEAD/status suppression to goose-http for ordinary replies. Write
+`Content-Encoding` and `Transfer-Encoding` before calling the helper; an absent
+or empty value still permits sniffing, while any nonempty value suppresses it.
+Transfer-Encoding also suppresses the automatically derived Content-Length to
+match Go's `TestNoContentLengthIfTransferEncoding`; the supplied body is
+appended unchanged except for HEAD, so callers must provide any transfer coding
+they declare. Pass `content_type_set=true`
 when the header already exists, including an explicitly empty value. Fifty
 shared cases adapted from Go's `TestServerContentTypeSniff` compare the response
 header and exact body; extra
@@ -413,6 +417,8 @@ cases check the 512-byte cutoff, empty bodies, 204/304 body suppression, an
 explicit type on 204, and the explicit-empty-header rule from
 `TestServerIssue5953`. Five more shared cases check absent, empty, gzip, zlib,
 and nonstandard `Content-Encoding` values while verifying exact body bytes.
+GET and HEAD shared raw-response cases adapt
+`TestNoContentLengthIfTransferEncoding`.
 Thirteen more cases cover body lengths 0, 1, 511, 512, and 513, signatures at
 and across the sniff limit, and empty-body server behavior. Go's live
 `ResponseWriter` oracle repeats each through whole writes, bytewise writes,

@@ -648,15 +648,30 @@ fn WriteResponseHeader(out: http::Reply, name: const u8[:], value: const u8[:]) 
 
 // FinishResponse applies net/http.ResponseWriter's default Content-Type sniff
 // to a nonempty body when the caller has not already written that header and
-// Content-Encoding is empty, then delegates framing, bodyless-status handling,
-// and HEAD suppression to goose-http. Pass content_type_set=true for an
-// explicitly present Content-Type, including an empty value. Write any
-// Content-Encoding header before calling this function. Empty bodies are not
-// sniffed.
+// Content-Encoding and Transfer-Encoding are empty. For ordinary replies it
+// delegates framing, bodyless-status handling, and HEAD suppression to
+// goose-http. With a nonempty Transfer-Encoding, it suppresses the derived
+// Content-Length and appends the body unchanged, except that HEAD stays empty;
+// callers must supply any transfer coding they declare. Pass
+// content_type_set=true for an explicitly present Content-Type, including an
+// empty value. Write Content-Encoding and Transfer-Encoding before calling
+// this function. Empty bodies are not sniffed.
 fn FinishResponse(out: http::Reply, body: const u8[:], content_type_set: bool) {
+    let transfer_encoding_set = w2_http_response_header_value_nonempty(out.buf, "Transfer-Encoding");
     if !content_type_set && !w2_http_response_header_value_nonempty(out.buf, "Content-Encoding")
+        && !transfer_encoding_set
         && !out.stream.bodyless && body.len > 0 {
         WriteResponseHeader(out, "Content-Type", DetectContentType(body));
+    }
+    if transfer_encoding_set && !out.stream.bodyless {
+        // goose-http derives Content-Length from the buffered body without
+        // considering headers written through http::field. Finish as bodyless
+        // to suppress that derived length, then pass through the body bytes.
+        out.stream.bodyless = true;
+        http::finish(out, http::NO_TYPE, "");
+        out.stream.bodyless = false;
+        if !out.head { out.buf.append(body); }
+        return;
     }
     http::finish(out, http::NO_TYPE, body);
 }

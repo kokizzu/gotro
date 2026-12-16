@@ -6688,6 +6688,62 @@ func TestW2SharedNetHTTPErrorParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPTransferEncodingResponseParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_transfer_encoding_response.tsv", 3, "|")
+	if len(rows) != 2 {
+		t.Fatalf("shared Transfer-Encoding response cases = %d, want 2", len(rows))
+	}
+	for line, fields := range rows {
+		t.Run(strconv.Itoa(line+1), func(t *testing.T) {
+			body := []byte(fields[2])
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Transfer-Encoding", fields[1])
+				_, _ = w.Write(body)
+			}))
+			defer server.Close()
+
+			conn, err := net.Dial("tcp", server.Listener.Addr().String())
+			if err != nil {
+				t.Fatalf("dial net/http response fixture: %v", err)
+			}
+			defer conn.Close()
+			if err := conn.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
+				t.Fatalf("set response fixture deadline: %v", err)
+			}
+			if _, err := io.WriteString(conn, fields[0]+" / HTTP/1.1\r\nHost: example.test\r\nConnection: close\r\n\r\n"); err != nil {
+				t.Fatalf("write raw response fixture request: %v", err)
+			}
+
+			reader := bufio.NewReader(conn)
+			var headers strings.Builder
+			for {
+				line, err := reader.ReadString('\n')
+				if err != nil {
+					t.Fatalf("read raw response headers: %v", err)
+				}
+				if line == "\r\n" {
+					break
+				}
+				headers.WriteString(line)
+			}
+			for _, forbidden := range []string{"Content-Length:", "Content-Type:"} {
+				if strings.Contains(strings.ToLower(headers.String()), strings.ToLower(forbidden)) {
+					t.Errorf("%s Transfer-Encoding %q response unexpectedly contains %s: %s", fields[0], fields[1], forbidden, headers.String())
+				}
+			}
+			if fields[0] == http.MethodHead {
+				responseBody, err := io.ReadAll(reader)
+				if err != nil {
+					t.Fatalf("read HEAD response body: %v", err)
+				}
+				if len(responseBody) != 0 {
+					t.Errorf("HEAD response body = %q, want empty", responseBody)
+				}
+			}
+		})
+	}
+}
+
 func optionalErrorHeader(value string) string {
 	if value == "@none@" {
 		return ""
