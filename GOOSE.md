@@ -155,6 +155,16 @@ reflect over Go structs; invalid UTF-8 bytes are replaced like Go's encoder,
 while non-finite floats, unsupported map keys, and MessagePack extensions return
 `valid = false`.
 
+`X::AnyToJson5` ports the corresponding `X.ToJson5` behavior for explicitly
+represented values: nil becomes `''`, scalars and binary values use Go's
+`X.ToJson5` formatting, arrays and string-keyed maps use compact JSON, signed
+integer-keyed maps keep bare integer keys, and unsigned-keyed maps use JSON's
+quoted keys. `AnyMapAppend` and `AnyMapAppendInt` preserve positive signed-key
+intent with MessagePack's signed integer markers. For externally supplied
+MessagePack, the marker is the only available signedness information; the
+original static Go map type and arbitrary struct fields cannot be recovered.
+Mixed or unsupported map keys and MessagePack extensions return `valid = false`.
+
 For a persistent indexed heterogeneous array, use the root `X::AnyArray` with
 `AnyArrayPush`, `AnyArrayLen`, and `AnyArrayAt`. Its fixed-size tagged-union
 entries keep scalar values inline; strings, binary values, and MessagePack

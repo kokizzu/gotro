@@ -119,6 +119,16 @@ func ToJson5(x any) string
 ```
 ToJson5 convert to json5
 
+Goose provides `X::AnyToJson5` for explicit `X::Any` values. It formats nil,
+scalars, binary values, arrays, string-keyed maps, and integer-keyed maps; arrays
+and string-keyed maps use compact JSON, signed integer map keys remain bare, and
+unsigned map keys are quoted as JSON. `AnyMapAppend` and `AnyMapAppendInt`
+preserve positive signed-key intent with MessagePack's signed integer markers.
+For externally supplied MessagePack, that marker is the only available
+signedness information. The original Go static map type and reflection-based
+structs are unavailable; mixed or unsupported map keys and MessagePack
+extensions return `valid = false`.
+
 #### func  ToJsonPretty
 
 ```go

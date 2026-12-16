@@ -600,9 +600,28 @@ fn AnyMapBegin() -> AnyMapBuilder {
     return AnyMapBuilder { .. };
 }
 
+// Positive signed keys use MessagePack's signed integer markers so their
+// original signedness remains available to formatters such as AnyToJson5.
+fn any_append_msgp_signed_map_key(out: u8[>..]&, value: i64) {
+    if value < 0 { S::MsgpAppendInt(out, value); }
+    else if value <= 0x7F { out.push(0xD0); out.push(value as! u8); }
+    else if value <= 0x7FFF {
+        out.push(0xD1);
+        binary::write_i16be(out, value as! i16);
+    } else if value <= 0x7FFFFFFF {
+        out.push(0xD2);
+        binary::write_i32be(out, value as! i32);
+    } else {
+        out.push(0xD3);
+        binary::write_i64be(out, value);
+    }
+}
+
 fn AnyMapAppend(builder: AnyMapBuilder&, key: Any&, value: Any&) -> bool {
     if !AnyIsValid(key) || !AnyIsValid(value) { return false; }
-    if !any_append_msgp(builder.items, key) || !any_append_msgp(builder.items, value) { return false; }
+    if key.kind == AnyTag.Int { any_append_msgp_signed_map_key(builder.items, key.scalar_value as! i64); }
+    else if !any_append_msgp(builder.items, key) { return false; }
+    if !any_append_msgp(builder.items, value) { return false; }
     builder.count++;
     return true;
 }
@@ -617,7 +636,7 @@ fn AnyMapAppendString(builder: AnyMapBuilder&, key: const u8[:], value: Any&) ->
 
 fn AnyMapAppendInt(builder: AnyMapBuilder&, key: i64, value: Any&) -> bool {
     if !AnyIsValid(value) { return false; }
-    S::MsgpAppendInt(builder.items, key);
+    any_append_msgp_signed_map_key(builder.items, key);
     if !any_append_msgp(builder.items, value) { return false; }
     builder.count++;
     return true;
@@ -1306,6 +1325,123 @@ fn AnyToJsonPretty(value: Any&) -> u8[>..], bool {
     if !valid || end != source.len { return [], false; }
     var output: u8[>..] = [];
     let rendered_end, rendered = x_any_json_pretty_render(source, 0, output, 0);
+    if !rendered || rendered_end != source.len { return [], false; }
+    return output, true;
+}
+
+fn x_any_json5_map_key_mode(source: const u8[:], offset: i64) -> i64, bool {
+    var count, cursor, valid = S::MsgpMapHeaderAt(source, offset);
+    if !valid { return 0, false; }
+    if count == 0 { return 1, true; }
+    var mode: i64 = 0;
+    for _ in count {
+        let key, key_valid = S::MsgpReadValue(source, cursor);
+        if !key_valid { return 0, false; }
+        var key_mode: i64 = 0;
+        if key.kind == AnyKindString { key_mode = 1; }
+        else if key.kind == AnyKindInt { key_mode = 2; }
+        else if key.kind == AnyKindUInt { key_mode = 3; }
+        else { return 0, false; }
+        if mode != 0 && mode != key_mode { return 0, false; }
+        mode = key_mode;
+        let child, child_valid = S::MsgpReadValue(source, key.next);
+        if !child_valid { return 0, false; }
+        cursor = child.next;
+    }
+    let map_value, map_valid = S::MsgpReadValue(source, offset);
+    return mode, map_valid && map_value.next == cursor;
+}
+
+fn x_any_json5_append_compact_json(value: Any&, output: u8[>..]&) -> bool {
+    let pretty, valid = AnyToJsonPretty(value);
+    if !valid { return false; }
+    var in_string = false;
+    var escaped = false;
+    for index in pretty.len {
+        let byte = pretty[index];
+        if in_string {
+            output.push(byte);
+            if escaped { escaped = false; }
+            else if byte == '\\' { escaped = true; }
+            else if byte == '"' { in_string = false; }
+        } else if byte == '"' {
+            in_string = true;
+            output.push(byte);
+        } else if byte != ' ' && byte != '\n' && byte != '\r' && byte != '\t' {
+            output.push(byte);
+        }
+    }
+    return !in_string;
+}
+
+recursive fn x_any_json5_render(source: const u8[:], offset: i64, output: u8[>..]&, depth: i64) -> i64, bool {
+    if depth > 64 { return offset, false; }
+    let value, valid = S::MsgpReadValue(source, offset);
+    if !valid { return offset, false; }
+    if value.kind == AnyKindNil { output.append("''"); return value.next, true; }
+    if value.kind == AnyKindBool { json::format_bool(output, value.boolean); return value.next, true; }
+    if value.kind == AnyKindInt { output.append(I::ToS(value.signed)); return value.next, true; }
+    if value.kind == AnyKindUInt { output.append(I::UToS(value.unsigned)); return value.next, true; }
+    if value.kind == AnyKindFloat { output.append(F::ToS(value.floating)); return value.next, true; }
+    if value.kind == AnyKindString || value.kind == AnyKindBinary {
+        let start = value.bytes_start;
+        let end = start + value.bytes_len;
+        if start < 0 || end > source.len { return offset, false; }
+        output.append(S::ZJJ(source[start..end]));
+        return value.next, true;
+    }
+    if value.kind == AnyKindArray {
+        let array, array_valid = AnyFromMsgp(source[offset..value.next]);
+        if !array_valid { return offset, false; }
+        if !x_any_json5_append_compact_json(array, output) { return offset, false; }
+        return value.next, true;
+    }
+    if value.kind == AnyKindMap {
+        let mode, mode_valid = x_any_json5_map_key_mode(source, offset);
+        if !mode_valid { return offset, false; }
+        if mode != 2 {
+            let map, map_valid = AnyFromMsgp(source[offset..value.next]);
+            if !map_valid { return offset, false; }
+            if !x_any_json5_append_compact_json(map, output) { return offset, false; }
+            return value.next, true;
+        }
+        var count, cursor, header_valid = S::MsgpMapHeaderAt(source, offset);
+        if !header_valid { return offset, false; }
+        output.push('{');
+        for index in count {
+            let key, key_valid = S::MsgpReadValue(source, cursor);
+            if !key_valid { return offset, false; }
+            if index > 0 { output.push(','); }
+            if key.kind == AnyKindInt { output.append(I::ToS(key.signed)); }
+            else if key.kind == AnyKindUInt { output.append(I::UToS(key.unsigned)); }
+            else { return offset, false; }
+            output.push(':');
+            let child, child_valid = S::MsgpReadValue(source, key.next);
+            if !child_valid { return offset, false; }
+            let child_end, rendered = x_any_json5_render(source, key.next, output, depth + 1);
+            if !rendered || child_end != child.next { return offset, false; }
+            cursor = child_end;
+        }
+        output.push('}');
+        return value.next, cursor == value.next;
+    }
+    return offset, false;
+}
+
+// AnyToJson5 follows the Go X.ToJson5 branches for explicitly represented
+// values: arrays and string-keyed maps use compact JSON, signed integer-keyed
+// maps keep bare keys and recursively format their values, and unsigned-keyed
+// maps use JSON's quoted keys. It cannot infer
+// Go's original static map type or reflect over structs; mixed/unsupported map
+// keys and MessagePack extensions return valid=false.
+fn AnyToJson5(value: Any&) -> u8[>..], bool {
+    if !AnyIsValid(value) { return [], false; }
+    let source = AnyToMsgp(value);
+    if source.len == 0 { return [], false; }
+    let end, valid = S::MsgpValueEnd(source, 0);
+    if !valid || end != source.len { return [], false; }
+    var output: u8[>..] = [];
+    let rendered_end, rendered = x_any_json5_render(source, 0, output, 0);
     if !rendered || rendered_end != source.len { return [], false; }
     return output, true;
 }
