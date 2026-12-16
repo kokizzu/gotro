@@ -247,6 +247,14 @@ fn AnyFromMsgp(source: const u8[:]) -> Any, bool {
     return Any { kind: AnyTag.MessagePack, data: encoded, .. }, true;
 }
 
+// AnyFromMsgpTree converts one borrowed tree node to an owned dynamic value.
+// The returned Any does not depend on the tree or its source buffer.
+fn AnyFromMsgpTree(tree: S::MsgpTree&, node_index: i64) -> Any, bool {
+    let encoded, valid = S::MsgpTreeEncodedValue(tree, node_index);
+    if !valid { return Any { .. }, false; }
+    return AnyFromMsgp(encoded);
+}
+
 // AnyToMsgp returns canonical MessagePack for a scalar or copies the
 // opaque MessagePack fallback.
 fn AnyToMsgp(value: Any&) -> u8[>..] {

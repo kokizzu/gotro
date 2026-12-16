@@ -2997,6 +2997,7 @@ fn xxh3_hash_long(input: const u8[:]) -> u64 {
 // caller's input; arrays and maps expose their count for lazy traversal.
 struct MsgpValue {
     kind:           i64  = MSGP_NIL,
+    source_start:   i64  = 0,
     next:           i64  = 0,
     signed:         i64  = 0,
     unsigned:       u64  = 0,
@@ -5062,6 +5063,16 @@ fn MsgpTreeValue(tree: MsgpTree&, node_index: i64) -> MsgpValue, bool {
     return tree.nodes[node_index].value, true;
 }
 
+// MsgpTreeEncodedValue returns the exact encoded value bytes borrowed from the
+// tree source. Keep the source alive while using this view.
+fn MsgpTreeEncodedValue(tree: MsgpTree&, node_index: i64) -> const u8[:], bool {
+    let value, valid = MsgpTreeValue(tree, node_index);
+    if !valid || value.source_start < 0 || value.next < value.source_start || value.next > tree.source.len {
+        return "", false;
+    }
+    return tree.source[value.source_start..value.next], true;
+}
+
 fn msgp_value_is_go_string_key(value: MsgpValue) -> bool {
     return value.kind == MSGP_STRING || value.kind == MSGP_BINARY || value.kind == MSGP_NIL;
 }
@@ -5268,8 +5279,9 @@ fn msgp_json_utf8_continuation(value: u8) -> bool {
 
 recursive fn msgp_tree_append(text: const u8[:], offset: i64, depth: i64, nodes: MsgpNode[>..]&) -> i64, bool {
     if depth > 64 || nodes.len >= 1000000 { return offset, false; }
-    let value, valid = MsgpReadValue(text, offset);
+    var value, valid = MsgpReadValue(text, offset);
     if !valid { return offset, false; }
+    value.source_start = offset;
     if value.kind == MSGP_ARRAY && value.count > 1000000 { return offset, false; }
     if value.kind == MSGP_MAP && value.count > 500000 { return offset, false; }
 

@@ -280,10 +280,13 @@ fn main() {
     let response_row, response_row_ok = Tt::TarantoolResponseRow(response_tree, 1);
     let response_column, response_column_ok = Tt::TarantoolResponseColumn(response_tree, 1, 1);
     let response_text, response_text_ok = S::MsgpTreeAsString(response_tree, response_column);
+    let response_any, response_any_ok = X::AnyFromMsgpTree(response_tree, response_column);
+    let response_any_text, response_any_text_ok = X::AnyAsString(response_any);
     let response_metadata, response_metadata_ok = Tt::TarantoolResponseMetadata(response_tree);
     assert(response_tree_ok && response_data_ok && response_rows_ok && response_row_ok && response_column_ok);
     assert(response_data == response_rows && response_tree.nodes[response_data].value.kind == S::MSGP_ARRAY);
     assert(response_text_ok && response_text == "bar");
+    assert(response_any_ok && response_any_text_ok && response_any_text == response_text);
     assert(response_metadata_ok && response_tree.nodes[response_metadata].value.kind == S::MSGP_ARRAY);
 
     var response_with_sql_info: u8[>..] = [];

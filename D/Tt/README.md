@@ -434,9 +434,14 @@ Use `TarantoolResponseTree` to build the bounded `S::MsgpTree`, then
 `TarantoolResponseColumn` for array-encoded tuples. For map-encoded tuples,
 use `TarantoolResponseRowField` with a string key; read the resulting node with
 `S::MsgpTreeAsString`, `AsInt`, `AsUInt`, `AsFloat`, `AsBool`, or `AsBytes`.
-The tree borrows the response body, so keep that byte buffer alive while
-reading it. Earlier `TarantoolSQLResponse*` names remain available as aliases.
-The client remains one blocking connection without Go's connection pool,
+`S::MsgpTreeEncodedValue` exposes an exact borrowed MessagePack span for any
+node, and `X::AnyFromMsgpTree` converts one node into an owned dynamic value,
+including nested arrays/maps, Float32 values, and extensions. The tree borrows
+the response body, so keep that byte buffer alive while reading nodes or
+creating an `Any`; the returned `Any` owns its variable-size payload and remains
+valid afterward. Tree decoding is bounded to 64 nested levels and one million
+nodes. Earlier `TarantoolSQLResponse*` names remain available as aliases. The
+client remains one blocking connection without Go's connection pool,
 concurrent multiplexing, or arbitrary interface-value conversion. It retries
 an explicit Tarantool `0x4001` (“using closed connection”) response up to three
 request attempts by default, matching Go's `RetryDo`. Use
