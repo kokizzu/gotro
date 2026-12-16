@@ -427,11 +427,14 @@ cutset by decoded UTF-8 code points rather than individual bytes.
   `CLUSTER SLOTS` on servers that reject SHARDS, and caches up to 64 node
   sockets per session. Redis CRC16/hash-tag routing selects the slot owner;
   `MOVED` replies update slot routes and `ASK` redirects one command. The
-  blocking `RedisSession` remains sequential. For standalone `goose-http`
-  routes, a separate `RedisEventPool`/`RedisPoolTicket` API multiplexes
-  concurrent commands over a bounded per-worker connection pool; create one
-  pool inside each `thread_fn` worker. Cluster discovery and redirection remain
-  on the synchronous `RedisSession` API.
+  blocking `RedisSession` remains sequential. `RedisEventPool` and
+  `RedisPoolTicket` multiplex concurrent RESP2 commands through a bounded
+  worker-local connection pool. `RedisPoolOpen` handles standalone endpoints;
+  `RedisClusterPoolOpen` performs one blocking topology discovery at worker
+  startup, then routes single-key requests by an explicit key argument index.
+  Cluster MOVED replies update the cached slot and ASK uses a one-command
+  `ASKING` exchange. Topology is not periodically refreshed, and the raw API
+  does not infer multi-key routing. Create one pool inside each `thread_fn`.
 - `W` is the deprecated Fiber web framework and has no standalone Goose port.
   `W2` provides portable multipart parsing, generated upload-aware routes, and
   optional HTTP resolver adapters. Its Go `NewGraphqlHTTPHandler` integrates
@@ -812,17 +815,18 @@ string, TTL, counter, map, and list operations. It reconnects/authenticates
 after a transport failure on the next call without replaying the failed
 command. Standalone sessions own one blocking socket; cluster sessions cache
 one socket per endpoint (up to 64) and reuse it for sequential commands.
-`D/Rd/RedisPool.goose` adds a standalone-only event-loop pool for raw RESP2
-commands and replies, with bounded 64 KiB request/reply frames, AUTH/SELECT on
-new sockets, and no command replay after send begins. Callers using this
-low-level API apply key prefixes and decode command-specific replies
-themselves; Cluster routing stays on `RedisSession`. The pool's local peer
-integration checks concurrent tickets, FIFO waiter saturation, raw nested
-reply framing, authentication/database selection, timeout cleanup, malformed
-replies, and reconnection. The `RedisSession` local peer integration checks
-binary-safe values, prefixing, nil replies, integers, typed maps, and string
-arrays. Cluster tests verify DB 0 enforcement, CRC16 hash tags, `MOVED` slot
-caching, endpoint reuse, and one-shot `ASK` behavior.
+`D/Rd/RedisPool.goose` adds bounded event-loop pooling for raw RESP2 commands,
+with 64 KiB request/reply frames and AUTH/SELECT on new sockets. Its standalone
+API routes one endpoint; its Cluster API discovers topology at worker startup,
+routes a caller-selected single-key argument, caches MOVED slots, and performs
+one-shot ASKING retries. Cluster topology is not refreshed periodically, and
+multi-key routing is not inferred. Callers apply key prefixes and decode
+command-specific replies themselves. Isolated peer integrations check
+concurrent tickets, FIFO saturation, exact reply framing, authentication,
+timeout cleanup, malformed replies, reconnection, MOVED caching, and one-shot
+ASK routing. The `RedisSession` peer integrations separately verify
+binary-safe values, prefixing, typed replies, Cluster topology discovery,
+endpoint reuse, and redirects.
 
 `D/README.md` is a service glossary; many additional entries have Docker test
 helpers but no Go client adapter API to port. The Go QLDB adapter in

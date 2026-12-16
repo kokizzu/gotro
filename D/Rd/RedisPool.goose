@@ -1,4 +1,4 @@
-// A worker-local, event-loop-driven RESP2 pool for standalone Redis endpoints.
+// A worker-local, event-loop-driven RESP2 pool for standalone or Cluster Redis.
 // Use one pool per Goose HTTP worker; the existing RedisSession keeps its
 // blocking standalone and Cluster APIs.
 import std;
@@ -93,26 +93,35 @@ let REDIS_POOL_STAGE_NONE:    u8 = 0;
 let REDIS_POOL_STAGE_AUTH:    u8 = 1;
 let REDIS_POOL_STAGE_SELECT:  u8 = 2;
 let REDIS_POOL_STAGE_COMMAND: u8 = 3;
+let REDIS_POOL_STAGE_ASKING:  u8 = 4;
 
 let REDIS_POOL_MAIL_TAG: i32 = 0x7264;
+const RedisPoolMaxRedirects: i64 = 8;
 
 struct RedisPoolSlot {
     socket: http::Socket      = http::Socket { .. },
     phase:  u8                = REDIS_POOL_CLOSED,
     owner:  http::MailAddress = http::MailAddress { .. },
+    host:   u8[256]           = [0; 256],
+    length: i64               = 0,
+    port:   i64               = 0,
 }
 
 // One pool belongs to one Goose HTTP worker. Each active command owns a
 // separate connection; requests beyond pool_size wait in a bounded FIFO.
 root struct RedisEventPool {
-    host:      u8[>..]                = [],
-    port:      i64                    = 0,
-    password:  u8[>..]                = [],
-    database:  i64                    = 0,
-    waiting:   i64                    = 0,
-    wait_head: i64                    = 0,
-    waiters:   http::MailAddress[>..] = [],
-    slots:     RedisPoolSlot[>..]     = [],
+    host:      u8[>..]                  = [],
+    port:      i64                      = 0,
+    password:  u8[>..]                  = [],
+    database:  i64                      = 0,
+    waiting:   i64                      = 0,
+    wait_head: i64                      = 0,
+    waiters:   http::MailAddress[>..]   = [],
+    slots:     RedisPoolSlot[>..]       = [],
+    cluster:   bool                     = false,
+    nodes:     RedisNodeConnection[>..] = [],
+    ranges:    RedisSlotRange[>..]      = [],
+    routes:    i64[>..]                 = [],
 }
 
 // Keep this ticket in the request's HTTP state until it finishes. Its RESP
@@ -122,6 +131,12 @@ struct RedisPoolTicket {
     connection:   i64                        = -1,
     address:      http::MailAddress          = http::MailAddress { .. },
     wait_ms:      i64                        = 0,
+    target_host:  u8[256]                    = [0; 256],
+    target_len:   i64                        = 0,
+    target_port:  i64                        = 0,
+    cluster_slot: i64                        = -1,
+    redirects:    i64                        = 0,
+    ask_pending:  bool                       = false,
     stage:        u8                         = REDIS_POOL_STAGE_NONE,
     sent:         i64                        = 0,
     request_len:  i64                        = 0,
@@ -141,9 +156,8 @@ struct RedisPoolResponse {
     error:    http::Error = http::Error { .. },
 }
 
-// RedisPoolOpen creates a worker-local, standalone RESP2 pool. A connection
-// is authenticated and SELECTed once when first opened, then reused. The
-// helper leaves RedisSession and its Cluster-specific routing unchanged.
+// RedisPoolOpen creates a worker-local standalone RESP2 pool. A connection is
+// authenticated and SELECTed once when first opened, then reused.
 fn RedisPoolOpen(
     pool:     RedisEventPool&, host: const u8[:], port: i64, password: const u8[:],
     database: i64, pool_size: i64, max_waiters: i64,
@@ -164,6 +178,40 @@ fn RedisPoolOpen(
     return true;
 }
 
+// RedisClusterPoolOpen performs blocking topology discovery once, then keeps
+// the slot ranges in the worker-local event-loop pool. Topology sockets close
+// before return; command sockets are opened lazily. MOVED replies update the
+// cached slot, while ASK is applied to one command only.
+fn RedisClusterPoolOpen(
+    pool:      RedisEventPool&, host: const u8[:], port: i64, password: const u8[:],
+    pool_size: i64, max_waiters: i64, timeout_ms: i64,
+) -> http::Error {
+    var topology = RedisSession { .. };
+    let topology_error = RedisClusterConnect(topology, host, port, password, 0, "", timeout_ms);
+    if topology_error.code != 0 {
+        RedisClose(topology);
+        return topology_error;
+    }
+    let opened = RedisPoolOpen(
+        pool, topology.seed_host, topology.seed_port, password, 0, pool_size, max_waiters,
+    );
+    if !opened {
+        RedisClose(topology);
+        return http::Error { call: "Redis Cluster pool options", code: 22 };
+    }
+    pool.cluster = true;
+    for index in topology.node_connections.len {
+        let source = topology.node_connections[index];
+        var node = RedisNodeConnection { port: source.port, host_len: source.host_len, .. };
+        for byte_index in source.host_len { node.host[byte_index] = source.host[byte_index]; }
+        pool.nodes.push(node);
+    }
+    pool.ranges = copy(topology.slot_ranges);
+    pool.routes = copy(topology.slot_routes);
+    RedisClose(topology);
+    return http::Error { .. };
+}
+
 // RedisPoolClose hangs up worker-owned sockets after its event loop exits.
 fn RedisPoolClose(pool: RedisEventPool&) {
     for index in pool.slots.len { redis_pool_hangup(pool.slots[index]); }
@@ -171,6 +219,10 @@ fn RedisPoolClose(pool: RedisEventPool&) {
     pool.wait_head = 0;
     pool.waiters.clear();
     pool.slots.clear();
+    pool.nodes.clear();
+    pool.ranges.clear();
+    pool.routes.clear();
+    pool.cluster = false;
     pool.host.clear();
     pool.password.clear();
     pool.port = 0;
@@ -179,11 +231,46 @@ fn RedisPoolClose(pool: RedisEventPool&) {
 
 // RedisPoolRequest starts on REQUEST and resumes on WAKE. It sends one RESP2
 // command and returns one complete raw RESP2 reply frame. It never retries a
-// command after sending began, so a caller can decide how to handle an
-// ambiguous disconnect without accidentally repeating a write.
+// command after a transport failure; the Cluster API separately retries only
+// explicit MOVED/ASK replies, which Redis returns before executing that command.
 fn RedisPoolRequest(
     pool: RedisEventPool&, ticket: RedisPoolTicket&, ev: http::Event,
     out:  http::Reply, args: const u8[:][:], wait_ms: i64,
+) -> RedisPoolResponse {
+    if pool.cluster { return redis_pool_error(ticket, "Use RedisClusterPoolRequest for Cluster commands", 409); }
+    return redis_pool_request_at(pool, ticket, ev, out, args, wait_ms, pool.host, pool.port, -1);
+}
+
+// RedisClusterPoolRequest sends a single-key Cluster command. key_index
+// identifies the key argument in args so the pool can route it without
+// guessing command key specifications. The caller passes the effective key,
+// including any application prefix, in that argument.
+fn RedisClusterPoolRequest(
+    pool: RedisEventPool&, ticket: RedisPoolTicket&, ev: http::Event,
+    out:  http::Reply, args: const u8[:][:], key_index: i64, wait_ms: i64,
+) -> RedisPoolResponse {
+    if !pool.cluster { return redis_pool_error(ticket, "Redis Cluster pool is not open", 409); }
+    if ev.kind == http::REQUEST {
+        if key_index < 0 || key_index >= args.len {
+            return redis_pool_error(ticket, "Redis Cluster key argument index", 400);
+        }
+        let slot = RedisHashSlot(args[key_index]);
+        let node_index = redis_pool_cluster_route(pool, slot);
+        if node_index < 0 || node_index >= pool.nodes.len {
+            return redis_pool_error(ticket, "Redis Cluster slot has no owner", 502);
+        }
+        let node = pool.nodes[node_index];
+        return redis_pool_request_at(
+            pool, ticket, ev, out, args, wait_ms, node.host[..node.host_len], node.port, slot,
+        );
+    }
+    return redis_pool_request_at(pool, ticket, ev, out, args, wait_ms, "", 0, ticket.cluster_slot);
+}
+
+fn redis_pool_request_at(
+    pool: RedisEventPool&, ticket: RedisPoolTicket&, ev: http::Event,
+    out:  http::Reply, args: const u8[:][:], wait_ms: i64,
+    host: const u8[:], port: i64, cluster_slot: i64,
 ) -> RedisPoolResponse {
     if ev.kind == http::REQUEST {
         if ticket.state != REDIS_POOL_TICKET_NEW && ticket.state != REDIS_POOL_TICKET_FINISHED {
@@ -200,6 +287,12 @@ fn RedisPoolRequest(
         for index in request.len { ticket.request[index] = request[index]; }
         ticket.request_len = request.len;
         ticket.wait_ms = wait_ms;
+        ticket.cluster_slot = cluster_slot;
+        ticket.redirects = 0;
+        ticket.ask_pending = false;
+        if !redis_pool_set_target(ticket, host, port) {
+            return redis_pool_error(ticket, "Redis pool endpoint", 400);
+        }
     } else if ticket.state == REDIS_POOL_TICKET_NEW || ticket.state == REDIS_POOL_TICKET_FINISHED {
         return redis_pool_response(ticket);
     }
@@ -240,6 +333,11 @@ fn redis_pool_ticket_reset(ticket: RedisPoolTicket&) {
     ticket.connection = -1;
     ticket.address = http::MailAddress { .. };
     ticket.wait_ms = 0;
+    ticket.target_len = 0;
+    ticket.target_port = 0;
+    ticket.cluster_slot = -1;
+    ticket.redirects = 0;
+    ticket.ask_pending = false;
     ticket.stage = REDIS_POOL_STAGE_NONE;
     ticket.sent = 0;
     ticket.request_len = 0;
@@ -247,6 +345,56 @@ fn redis_pool_ticket_reset(ticket: RedisPoolTicket&) {
     ticket.reply_len = 0;
     ticket.response_len = 0;
     ticket.error = http::Error { .. };
+}
+
+fn redis_pool_set_target(ticket: RedisPoolTicket&, host: const u8[:], port: i64) -> bool {
+    if host.len == 0 || host.len > ticket.target_host.len || port <= 0 || port >= 65536 { return false; }
+    for index in host.len { ticket.target_host[index] = host[index]; }
+    ticket.target_len = host.len;
+    ticket.target_port = port;
+    return true;
+}
+
+fn redis_pool_same_host(node: RedisNodeConnection, host: const u8[:], port: i64) -> bool {
+    if node.port != port || node.host_len != host.len { return false; }
+    for index in host.len { if node.host[index] != host[index] { return false; } }
+    return true;
+}
+
+fn redis_pool_cluster_add_node(pool: RedisEventPool&, host: const u8[:], port: i64) -> i64 {
+    for index in pool.nodes.len {
+        if redis_pool_same_host(pool.nodes[index], host, port) { return index; }
+    }
+    if host.len == 0 || host.len > RedisMaxNodeHostBytes || port <= 0 || port >= 65536
+        || pool.nodes.len >= RedisMaxKnownNodes {
+        return -1;
+    }
+    var node = RedisNodeConnection { port: port, host_len: host.len, .. };
+    for index in host.len { node.host[index] = host[index]; }
+    pool.nodes.push(node);
+    return pool.nodes.len - 1;
+}
+
+fn redis_pool_cluster_route(pool: RedisEventPool&, slot: i64) -> i64 {
+    for index in 0..(pool.routes.len / 2) {
+        if pool.routes[index * 2] == slot { return pool.routes[index * 2 + 1]; }
+    }
+    for index in pool.ranges.len {
+        let range = pool.ranges[index];
+        if slot >= range.first_slot && slot <= range.last_slot { return range.node_index; }
+    }
+    return -1;
+}
+
+fn redis_pool_cluster_set_route(pool: RedisEventPool&, slot: i64, node: i64) {
+    for index in 0..(pool.routes.len / 2) {
+        if pool.routes[index * 2] == slot {
+            pool.routes[index * 2 + 1] = node;
+            return;
+        }
+    }
+    pool.routes.push(slot);
+    pool.routes.push(node);
 }
 
 fn redis_pool_response(ticket: RedisPoolTicket&) -> RedisPoolResponse {
@@ -279,7 +427,7 @@ fn redis_pool_owns(pool: RedisEventPool&, ticket: RedisPoolTicket&) -> bool {
 fn redis_pool_acquire(
     pool: RedisEventPool&, ticket: RedisPoolTicket&, out: http::Reply,
 ) -> bool {
-    ticket.address = http::later(out, ticket.wait_ms as i32);
+    if ticket.address.key == 0 { ticket.address = http::later(out, ticket.wait_ms as i32); }
     loop {
         var ready = -1;
         var available = -1;
@@ -365,6 +513,20 @@ fn redis_pool_hangup(slot: RedisPoolSlot&) {
     slot.phase = REDIS_POOL_CLOSED;
 }
 
+fn redis_pool_ensure_endpoint(slot: RedisPoolSlot&, ticket: RedisPoolTicket&) {
+    var same = slot.length == ticket.target_len && slot.port == ticket.target_port;
+    if same {
+        for index in ticket.target_len {
+            if slot.host[index] != ticket.target_host[index] { same = false; break; }
+        }
+    }
+    if same { return; }
+    redis_pool_hangup(slot);
+    for index in ticket.target_len { slot.host[index] = ticket.target_host[index]; }
+    slot.length = ticket.target_len;
+    slot.port = ticket.target_port;
+}
+
 fn redis_pool_wait(
     pool: RedisEventPool&, ticket: RedisPoolTicket&, out: http::Reply, events: u32,
 ) -> RedisPoolResponse {
@@ -378,8 +540,9 @@ fn redis_pool_drive(
 ) -> RedisPoolResponse {
     loop {
         let slot .= pool.slots[ticket.connection];
+        redis_pool_ensure_endpoint(slot, ticket);
         if slot.phase == REDIS_POOL_CLOSED {
-            let socket, error = http::connect_start(pool.host, pool.port);
+            let socket, error = http::connect_start(slot.host[..slot.length], slot.port);
             if error.code != 0 { return redis_pool_down(pool, ticket, "Redis pool connect failed", 502); }
             slot.socket = socket;
             slot.phase = REDIS_POOL_CONNECTING;
@@ -402,13 +565,13 @@ fn redis_pool_drive(
                 if !redis_pool_start_wire(slot, ticket, args, REDIS_POOL_STAGE_SELECT) {
                     return redis_pool_down(pool, ticket, "Redis SELECT request is invalid", 502);
                 }
-            } else if !redis_pool_start_request(slot, ticket) {
+            } else if !redis_pool_start_command(slot, ticket) {
                 return redis_pool_down(pool, ticket, "Redis command request is invalid", 502);
             }
             continue;
         }
         if slot.phase == REDIS_POOL_READY {
-            if !redis_pool_start_request(slot, ticket) {
+            if !redis_pool_start_command(slot, ticket) {
                 return redis_pool_down(pool, ticket, "Redis command request is invalid", 502);
             }
             continue;
@@ -446,7 +609,7 @@ fn redis_pool_drive(
                         if !redis_pool_start_wire(slot, ticket, args, REDIS_POOL_STAGE_SELECT) {
                             return redis_pool_down(pool, ticket, "Redis SELECT request is invalid", 502);
                         }
-                    } else if !redis_pool_start_request(slot, ticket) {
+                    } else if !redis_pool_start_command(slot, ticket) {
                         return redis_pool_down(pool, ticket, "Redis command request is invalid", 502);
                     }
                     continue;
@@ -456,9 +619,34 @@ fn redis_pool_drive(
                         return redis_pool_down(pool, ticket, "Redis SELECT response was not OK", 502);
                     }
                     ticket.reply_len = 0;
+                    if !redis_pool_start_command(slot, ticket) {
+                        return redis_pool_down(pool, ticket, "Redis command request is invalid", 502);
+                    }
+                    continue;
+                }
+                if ticket.stage == REDIS_POOL_STAGE_ASKING {
+                    if ticket.reply[..frame_end] != "+OK\r\n" {
+                        return redis_pool_down(pool, ticket, "Redis ASKING response was not OK", 502);
+                    }
+                    ticket.reply_len = 0;
                     if !redis_pool_start_request(slot, ticket) {
                         return redis_pool_down(pool, ticket, "Redis command request is invalid", 502);
                     }
+                    continue;
+                }
+                if pool.cluster && ticket.stage == REDIS_POOL_STAGE_COMMAND
+                    && redis_pool_follow_redirect(pool, ticket) {
+                    slot.phase = REDIS_POOL_READY;
+                    redis_pool_release(pool, ticket.connection);
+                    ticket.connection = -1;
+                    ticket.state = REDIS_POOL_TICKET_NEW;
+                    ticket.stage = REDIS_POOL_STAGE_NONE;
+                    ticket.sent = 0;
+                    ticket.send_len = 0;
+                    ticket.reply_len = 0;
+                    ticket.response_len = 0;
+                    ticket.error = http::Error { .. };
+                    if !redis_pool_acquire(pool, ticket, out) { return redis_pool_response(ticket); }
                     continue;
                 }
                 ticket.response_len = frame_end;
@@ -480,6 +668,40 @@ fn redis_pool_drive(
             ticket.reply_len += received;
         }
     }
+}
+
+fn redis_pool_start_command(slot: RedisPoolSlot&, ticket: RedisPoolTicket&) -> bool {
+    if ticket.ask_pending {
+        var args: const u8[:][>..] = ["ASKING"];
+        if !redis_pool_start_wire(slot, ticket, args, REDIS_POOL_STAGE_ASKING) { return false; }
+        ticket.ask_pending = false;
+        return true;
+    }
+    return redis_pool_start_request(slot, ticket);
+}
+
+fn redis_pool_follow_redirect(pool: RedisEventPool&, ticket: RedisPoolTicket&) -> bool {
+    if ticket.reply_len < 5 || ticket.reply[0] != '-' || ticket.redirects >= RedisPoolMaxRedirects {
+        return false;
+    }
+    let error_text = ticket.reply[1..ticket.reply_len - 2];
+    let kind, slot, host, port, valid = RedisParseRedirection(
+        error_text, ticket.target_host[..ticket.target_len],
+    );
+    if !valid || slot != ticket.cluster_slot { return false; }
+    let node = redis_pool_cluster_add_node(pool, host, port);
+    if node < 0 { return false; }
+    if kind == RedisRedirectMoved {
+        redis_pool_cluster_set_route(pool, slot, node);
+        ticket.ask_pending = false;
+    } else if kind == RedisRedirectAsk {
+        ticket.ask_pending = true;
+    } else {
+        return false;
+    }
+    if !redis_pool_set_target(ticket, host, port) { return false; }
+    ticket.redirects++;
+    return true;
 }
 
 fn redis_pool_start_request(slot: RedisPoolSlot&, ticket: RedisPoolTicket&) -> bool {
