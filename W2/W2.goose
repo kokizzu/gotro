@@ -4870,6 +4870,13 @@ fn SetDebugJson(response: ResponseCommon&, value: const u8[:]) -> bool {
     return true;
 }
 
+// SetDebugAny serializes an explicit X::Any value for Fiber's ResponseCommon.Debug.
+fn SetDebugAny(response: ResponseCommon&, value: X::Any&) -> bool {
+    let json_value, valid = X::AnyToJson(value);
+    if !valid { return false; }
+    return SetDebugJson(response, json_value);
+}
+
 fn db_trace_value_valid(value: DbTraceValue) -> bool {
     if value.Kind == DbTraceKindRawJson { return db_trace_raw_json_valid(value.Text); }
     if value.Kind == DbTraceKindString || value.Kind == DbTraceKindInt || value.Kind == DbTraceKindUInt || value.Kind == DbTraceKindBool || value.Kind == DbTraceKindNull { return true; }

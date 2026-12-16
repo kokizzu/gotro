@@ -1149,11 +1149,12 @@ The shared parser cases cover the two Go date layouts, with invalid dates kept
 in `RawExpires` and reported in `Unparsed`. The handler then writes its body with
 `goose-http`'s `finish`. To mirror Fiber's
 `ResponseCommon.Debug`,
-call `SetDebugJson` with a caller-serialized input value, then pass the output
-object body through `ResponseJsonWithDebug`; it validates the JSON, escapes it
-like Go's encoder, and rejects non-object bodies or an existing top-level
-`debug` field. Serialization of custom Go input types remains application or
-generated-binder work because Goose does not provide Go reflection.
+call `SetDebugAny` with an explicit `X::Any` value, or `SetDebugJson` with a
+caller-serialized input value, then pass the output object body through
+`ResponseJsonWithDebug`; it validates the JSON, escapes it like Go's encoder,
+and rejects non-object bodies or an existing top-level `debug` field.
+Serialization of custom Go input types remains application or generated-binder
+work because Goose does not provide Go reflection.
 
 ```go
 W2.GenerateGooseConfigSource(&W2.GeneratorConfig{

@@ -1244,8 +1244,16 @@ fn main() {
     assert(debug_body_ok && debug_body == "{\"ok\":true,\"debug\":{\"count\":7,\"html\":\"\\u003c\\u003e\\u0026\"}}");
     let empty_debug_body, empty_debug_body_ok = W2::ResponseJsonWithDebug(debug_response, "{}");
     assert(empty_debug_body_ok && empty_debug_body == "{\"debug\":{\"count\":7,\"html\":\"\\u003c\\u003e\\u0026\"}}");
+    let debug_any, debug_any_ok = X::AnyFromJson("{\"html\":\"<>&\",\"profile\":[1,18446744073709551615]}");
+    assert(debug_any_ok && W2::SetDebugAny(debug_response, debug_any));
+    let debug_any_body, debug_any_body_ok = W2::ResponseJsonWithDebug(debug_response, "{\"ok\":true}");
+    assert(debug_any_body_ok && debug_any_body == "{\"ok\":true,\"debug\":{\"html\":\"\\u003c\\u003e\\u0026\",\"profile\":[1,18446744073709551615]}}");
+    let debug_any_before_failure = debug_response.DebugJson;
+    let unsupported_debug_any = X::AnyExtension(-7, "\x01\x02");
+    assert(!W2::SetDebugAny(debug_response, unsupported_debug_any));
+    assert(debug_response.DebugJson == debug_any_before_failure);
     assert(!W2::SetDebugJson(debug_response, "{\"broken\":}"));
-    assert(debug_response.DebugJson == "{\"count\":7,\"html\":\"\\u003c\\u003e\\u0026\"}");
+    assert(debug_response.DebugJson == debug_any_before_failure);
     let _, non_object_debug_body_ok = W2::ResponseJsonWithDebug(debug_response, "[]");
     let _, duplicate_debug_body_ok = W2::ResponseJsonWithDebug(debug_response, "{\"debug\":false}");
     assert(!non_object_debug_body_ok && !duplicate_debug_body_ok);

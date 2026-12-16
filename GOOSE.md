@@ -964,7 +964,9 @@ input before changing the trace, preserve wide integers, and apply Go's default
 HTML escaping; MessagePack extensions are rejected. `DbTraceRawJsonValue`
 accepts caller-serialized nested JSON objects and arrays and validates and
 compacts them. Arbitrary reflected Go values and custom Go types still need an
-application serializer.
+application serializer. `SetDebugAny` applies the same explicit-`X::Any`
+conversion to Fiber's debug payload; `SetDebugJson` remains available when the
+caller already has JSON text.
 
 Goose dictionaries require fixed-size key and value types. Use a concrete type
 such as `dictionary<const u8[:], i64>` or `dictionary<const u8[:], bool>`;
