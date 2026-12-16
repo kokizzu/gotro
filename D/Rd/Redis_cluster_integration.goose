@@ -2,15 +2,19 @@ import std;
 import A from "../../A";
 import binary;
 import base64;
+import B from "../../B";
 import dictionary;
 import hash from "github.com/kaitk/goose-hash@v0.0.4";
 import http from "github.com/kaitk/goose-http@v0.5.10";
 import http.socket;
+import I from "../../I";
 import json;
 import M from "../../M";
 import os;
 import Rd from "../Rd";
 import S from "../../S";
+import F from "../../F";
+import X from "../../X";
 
 fn redis_cluster_test_port(name: const u8[:]) -> i64 {
     var text: u8[>..] = [];
