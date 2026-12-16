@@ -1,0 +1,29 @@
+# case|raw request with escaped CRLF|Go net/http.Server status|Goose http::parse status; adapted from TestServerValidatesHostHeader, TestServerValidatesHeaders, and TestUnsupportedTransferEncodingsReturn501.
+host-missing-http11|GET / HTTP/1.1\r\n\r\n|400|400
+host-empty-http11|GET / HTTP/1.1\r\nHost: \r\n\r\n|200|200
+host-ipv4|GET / HTTP/1.1\r\nHost: 1.2.3.4\r\n\r\n|200|200
+host-domain|GET / HTTP/1.1\r\nHost: foo.com\r\n\r\n|200|200
+host-underscore|GET / HTTP/1.1\r\nHost: foo-bar_baz.com\r\n\r\n|200|200
+host-port|GET / HTTP/1.1\r\nHost: foo.com:80\r\n\r\n|200|200
+host-ipv6-unbracketed|GET / HTTP/1.1\r\nHost: ::1\r\n\r\n|200|200
+host-ipv6-bracketed|GET / HTTP/1.1\r\nHost: [::1]\r\n\r\n|200|200
+host-ipv6-port|GET / HTTP/1.1\r\nHost: [::1]:80\r\n\r\n|200|200
+host-ipv6-zone|GET / HTTP/1.1\r\nHost: [::1%25en0]:80\r\n\r\n|200|200
+host-open-brace|GET / HTTP/1.1\r\nHost: {\r\n\r\n|400|400
+host-close-brace|GET / HTTP/1.1\r\nHost: }\r\n\r\n|400|400
+host-duplicate-http11|GET / HTTP/1.1\r\nHost: first\r\nHost: second\r\n\r\n|400|400
+host-missing-http10|GET / HTTP/1.0\r\n\r\n|200|200
+host-duplicate-http10|GET / HTTP/1.0\r\nHost: first\r\nHost: second\r\n\r\n|400|400
+host-brace-http10|GET / HTTP/1.0\r\nHost: {\r\n\r\n|400|400
+header-empty|GET / HTTP/1.1\r\nHost: foo\r\n\r\n|200|200
+header-valid|GET / HTTP/1.1\r\nHost: foo\r\nFoo: bar\r\n\r\n|200|200
+header-name-space|GET / HTTP/1.1\r\nHost: foo\r\nA space: foo\r\n\r\n|400|400
+header-space-before-colon|GET / HTTP/1.1\r\nHost: foo\r\nFoo : bar\r\n\r\n|400|400
+header-empty-name|GET / HTTP/1.1\r\nHost: foo\r\n: empty key\r\n\r\n|400|400
+header-bad-content-length|GET / HTTP/1.1\r\nHost: foo\r\nContent-Length: notdigits\r\n\r\n|400|400
+header-bad-length-with-chunked|GET / HTTP/1.1\r\nHost: foo\r\nContent-Length: notdigits\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n|400|400
+header-value-space|GET / HTTP/1.1\r\nHost: foo\r\nfoo: foo foo\r\n\r\n|200|200
+transfer-coding-fugazi|POST / HTTP/1.1\r\nHost: foo\r\nTransfer-Encoding: fugazi\r\n\r\n|501|400
+transfer-coding-foo-bar|POST / HTTP/1.1\r\nHost: foo\r\nTransfer-Encoding: foo-bar\r\n\r\n|501|400
+transfer-coding-unknown|POST / HTTP/1.1\r\nHost: foo\r\nTransfer-Encoding: unknown\r\n\r\n|501|400
+transfer-coding-quoted-chunked|POST / HTTP/1.1\r\nHost: foo\r\nTransfer-Encoding: " chunked"\r\n\r\n|501|400

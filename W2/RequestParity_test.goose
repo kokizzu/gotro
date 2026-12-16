@@ -771,6 +771,61 @@ fn verify_net_http_content_length_zero() {
     assert(cases == 2);
 }
 
+fn verify_net_http_disable_content_length() {
+    let fixture = L::ReadFile("W2/testdata/net_http_disable_content_length.tsv");
+    assert(fixture.len > 0);
+    let lines = S::Split(fixture, "\n");
+    var cases = 0;
+    for line_index in lines.len {
+        let line = lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 7);
+        let minor = S::AsI(fields[1]) as! i32;
+        let body: const u8[:] = if fields[3] == "@empty" { "" } else { fields[3] };
+        var response_buf: u8[>..] = [];
+        var keep_alive = minor > 0;
+        var stream = http::Stream { .. };
+        var reply = http::Reply {
+            buf:   response_buf, common: "", keep_alive: keep_alive,
+            minor: minor, head: fields[0] == "HEAD", stream: stream, ..
+        };
+        W2Http::StartResponse(reply, S::AsI(fields[2]) as! i32);
+        W2Http::FinishResponseWithoutContentLength(reply, body, false);
+        let header_end = find(response_buf, "\r\n\r\n");
+        assert(header_end >= 0);
+        let headers = response_buf[..header_end];
+        assert(find(headers, "\r\nContent-Length:") < 0);
+        assert(net_http_fixture_value(net_http_fixture_header_value(headers, "Content-Type")) == fields[4]);
+        assert(net_http_fixture_value(net_http_fixture_header_value(headers, "Transfer-Encoding")) == fields[5]);
+        let expected_body = net_http_decode_sniff_bytes(fields[6]);
+        assert(response_buf[header_end + 4..] == expected_body);
+        cases++;
+    }
+    assert(cases == 5);
+}
+
+fn verify_net_http_server_request_status() {
+    let fixture = L::ReadFile("W2/testdata/net_http_server_request_status.tsv");
+    assert(fixture.len > 0);
+    let lines = S::Split(fixture, "\n");
+    var cases = 0;
+    for line_index in lines.len {
+        let line = lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 4);
+        let request_text = S::Replace(fields[1], "\\r\\n", "\r\n");
+        let _, status = http::parse(request_text);
+        if status != S::AsI(fields[3]) {
+            print("server request status mismatch at fixture line ", line_index, ": got ", status, ", want ", fields[3]);
+            assert(false);
+        }
+        cases++;
+    }
+    assert(cases == 28);
+}
+
 fn main() {
     verify_cookiejar_storage_parity();
     verify_net_http_byte_range_parity();
@@ -784,6 +839,8 @@ fn main() {
     verify_net_http_transfer_encoding_response();
     verify_net_http_identity_response();
     verify_net_http_content_length_zero();
+    verify_net_http_disable_content_length();
+    verify_net_http_server_request_status();
     var invalid_socks_session = http::session(100);
     let invalid_socks_response, invalid_socks_error = W2HttpClient::DoWithSOCKS5Proxy(
         invalid_socks_session, "GET", "http://127.0.0.1/", "http://127.0.0.1:1", [], "", "",

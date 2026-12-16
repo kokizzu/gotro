@@ -789,9 +789,15 @@ Server tests for sockets, deadlines, hijacking, connection state and
 request-context cancellation, plus `ResponseWriter` flush/hijack/write-state
 tests, also have no equivalent Goose server hooks. `WriteErrorResponse` and
 `WriteRedirectResponse` cover portable wire behavior; they do not implement Go's
-server lifecycle. This audit found no further directly comparable test family
-for W2's current buffered helper/client surface; `test-w2-parity` currently
-contains 97 shared Go-oracle test groups. The remaining standard-library tests
+server lifecycle. `FinishResponseWithoutContentLength`
+mirrors a nil `Content-Length` header: it uses chunked framing for HTTP/1.1 and
+close-delimited framing for HTTP/1.0 while retaining content sniffing. A shared
+fixture covers GET, HEAD, empty-body, 204, and HTTP/1.0 variants. Another 28
+shared cases exercise live server statuses for Host validation, header
+validation, and unsupported request transfer encodings. Go returns 501 for four
+unsupported transfer-encoding values where Goose's stricter request parser
+returns 400; the fixture records that difference. `test-w2-parity` currently
+contains 99 shared Go-oracle test groups. The remaining standard-library tests
 require APIs or protocols outside that surface, including HTTP/2, streaming
 bodies, request contexts, custom transport hooks, and managed connection pools.
 

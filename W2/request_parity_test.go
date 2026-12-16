@@ -6856,6 +6856,125 @@ func TestW2SharedNetHTTPContentLengthZeroParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPDisableContentLengthParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_disable_content_length.tsv", 7, "|")
+	if len(rows) != 5 {
+		t.Fatalf("shared disabled Content-Length response cases = %d, want 5", len(rows))
+	}
+	for line, fields := range rows {
+		t.Run(strconv.Itoa(line+1), func(t *testing.T) {
+			minor := mustAtoi(t, fields[1])
+			status := mustAtoi(t, fields[2])
+			body := fields[3]
+			if body == "@empty" {
+				body = ""
+			}
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header()["Content-Length"] = nil
+				if status != http.StatusOK {
+					w.WriteHeader(status)
+				}
+				_, _ = io.WriteString(w, body)
+			}))
+			defer server.Close()
+
+			var response *http.Response
+			var err error
+			if minor == 0 {
+				conn, err := net.Dial("tcp", server.Listener.Addr().String())
+				if err != nil {
+					t.Fatalf("dial HTTP/1.0 disabled-length oracle: %v", err)
+				}
+				defer conn.Close()
+				if err := conn.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
+					t.Fatalf("set HTTP/1.0 disabled-length deadline: %v", err)
+				}
+				if _, err := io.WriteString(conn, "GET / HTTP/1.0\r\nHost: example.test\r\n\r\n"); err != nil {
+					t.Fatalf("write HTTP/1.0 disabled-length request: %v", err)
+				}
+				request := &http.Request{Method: fields[0], ProtoMajor: 1, ProtoMinor: 0}
+				response, err = http.ReadResponse(bufio.NewReader(conn), request)
+			} else {
+				request, err := http.NewRequest(fields[0], server.URL, nil)
+				if err != nil {
+					t.Fatalf("create disabled-length request: %v", err)
+				}
+				response, err = server.Client().Do(request)
+			}
+			if err != nil {
+				t.Fatalf("request live net/http disabled-length response: %v", err)
+			}
+			defer response.Body.Close()
+			if response.StatusCode != status {
+				t.Errorf("status = %d, want %d", response.StatusCode, status)
+			}
+			if _, present := response.Header["Content-Length"]; present {
+				t.Errorf("Content-Length unexpectedly present: %q", response.Header["Content-Length"])
+			}
+			wantTransferEncoding := []string(nil)
+			if fields[5] != "-" {
+				wantTransferEncoding = []string{fields[5]}
+			}
+			if fields[5] == "chunked" && response.ContentLength != -1 {
+				t.Errorf("chunked response ContentLength = %d, want -1", response.ContentLength)
+			}
+			if !slices.Equal(response.TransferEncoding, wantTransferEncoding) {
+				t.Errorf("TransferEncoding = %q, want %q", response.TransferEncoding, wantTransferEncoding)
+			}
+			wantContentType := fields[4]
+			if wantContentType == "-" {
+				wantContentType = ""
+			}
+			if got := response.Header.Get("Content-Type"); got != wantContentType {
+				t.Errorf("Content-Type = %q, want %q", got, wantContentType)
+			}
+			got, err := io.ReadAll(response.Body)
+			if err != nil {
+				t.Fatalf("read disabled-length response: %v", err)
+			}
+			wantBody := body
+			if fields[0] == http.MethodHead || status == http.StatusNoContent {
+				wantBody = ""
+			}
+			if string(got) != wantBody {
+				t.Errorf("body = %q, want %q", got, wantBody)
+			}
+		})
+	}
+}
+
+func TestW2SharedNetHTTPServerRequestStatusParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_server_request_status.tsv", 4, "|")
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+	for _, fields := range rows {
+		t.Run(fields[0], func(t *testing.T) {
+			requestText := strings.ReplaceAll(fields[1], `\r\n`, "\r\n")
+			conn, err := net.Dial("tcp", server.Listener.Addr().String())
+			if err != nil {
+				t.Fatalf("dial live net/http server: %v", err)
+			}
+			defer conn.Close()
+			if err := conn.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
+				t.Fatalf("set server request status deadline: %v", err)
+			}
+			if _, err := io.WriteString(conn, requestText); err != nil {
+				t.Fatalf("write raw request: %v", err)
+			}
+			response, err := http.ReadResponse(bufio.NewReader(conn), nil)
+			if err != nil {
+				t.Fatalf("read live net/http server response: %v", err)
+			}
+			defer response.Body.Close()
+			if got, want := response.StatusCode, mustAtoi(t, fields[2]); got != want {
+				t.Errorf("net/http server status = %d, want %d", got, want)
+			}
+		})
+	}
+}
+
 func optionalErrorHeader(value string) string {
 	if value == "@none@" {
 		return ""

@@ -718,6 +718,52 @@ fn FinishResponse(out: http::Reply, body: const u8[:], content_type_set: bool) {
     http::finish(out, http::NO_TYPE, body);
 }
 
+// FinishResponseWithoutContentLength mirrors a net/http handler that disables
+// the automatic Content-Length header. For HTTP/1.1 it uses chunked framing;
+// for HTTP/1.0 it closes the connection after a raw body. It still sniffs a
+// Content-Type when appropriate. HEAD and bodyless statuses keep their body
+// suppressed and do not gain a Content-Length. Call this when no explicit
+// Content-Length was written.
+fn FinishResponseWithoutContentLength(out: http::Reply, body: const u8[:], content_type_set: bool) {
+    let transfer_encoding_set = w2_http_response_header_value_nonempty(out.buf, "Transfer-Encoding");
+    let identity_transfer_encoding = out.stream.framing == http::Framing.Raw;
+    let bodyless_status = out.stream.bodyless || w2_http_response_body_disallowed(out.buf);
+    if bodyless_status {
+        out.stream.bodyless = true;
+        http::finish(out, http::NO_TYPE, "");
+        out.stream.bodyless = false;
+        return;
+    }
+    if !content_type_set && !w2_http_response_header_value_nonempty(out.buf, "Content-Encoding")
+        && !transfer_encoding_set && !identity_transfer_encoding && body.len > 0 {
+        WriteResponseHeader(out, "Content-Type", DetectContentType(body));
+    }
+    if transfer_encoding_set || identity_transfer_encoding {
+        FinishResponse(out, body, true);
+        return;
+    }
+    if out.head {
+        out.stream.bodyless = true;
+        http::finish(out, http::NO_TYPE, "");
+        out.stream.bodyless = false;
+        return;
+    }
+    if out.minor > 0 {
+        WriteResponseHeader(out, "Transfer-Encoding", "chunked");
+        FinishResponse(out, body, true);
+        return;
+    }
+    if out.keep_alive {
+        WriteResponseHeader(out, "Connection", "close");
+        out.keep_alive = false;
+    }
+    out.stream.bodyless = true;
+    http::finish(out, http::NO_TYPE, "");
+    out.stream.bodyless = false;
+    out.stream.framing = http::Framing.Close;
+    out.buf.append(body);
+}
+
 fn w2_http_response_body_disallowed(response: const u8[:]) -> bool {
     let status_end = find(response, "\r\n");
     if status_end < 0 { return false; }

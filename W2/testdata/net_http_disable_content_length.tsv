@@ -1,0 +1,6 @@
+# method|HTTP minor version|status|body (@empty means no write)|Content-Type (- means absent)|Transfer-Encoding (- means absent)|expected wire body; adapted from net/http.TestDisableContentLength.
+GET|1|200|OK|text/plain; charset=utf-8|chunked|"2\r\nOK\r\n0\r\n\r\n"
+HEAD|1|200|OK|text/plain; charset=utf-8|-|""
+GET|1|200|@empty|-|chunked|"0\r\n\r\n"
+GET|1|204|OK|-|-|""
+GET|0|200|OK|text/plain; charset=utf-8|-|"OK"
