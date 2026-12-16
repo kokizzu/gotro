@@ -6945,13 +6945,16 @@ func TestW2SharedNetHTTPDisableContentLengthParity(t *testing.T) {
 
 func TestW2SharedNetHTTPServerRequestStatusParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_server_request_status.tsv", 4, "|")
+	if len(rows) != 39 {
+		t.Fatalf("shared server request status cases = %d, want 39", len(rows))
+	}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
 	defer server.Close()
 	for _, fields := range rows {
 		t.Run(fields[0], func(t *testing.T) {
-			requestText := strings.ReplaceAll(fields[1], `\r\n`, "\r\n")
+			requestText := decodeResponseHeaderFixtureEscapes(fields[1])
 			conn, err := net.Dial("tcp", server.Listener.Addr().String())
 			if err != nil {
 				t.Fatalf("dial live net/http server: %v", err)
@@ -7726,5 +7729,8 @@ func decodeCookieFixtureEscapes(value string) string {
 }
 
 func decodeResponseHeaderFixtureEscapes(value string) string {
-	return strings.NewReplacer(`\r`, "\r", `\n`, "\n", `\t`, "\t").Replace(value)
+	return strings.NewReplacer(
+		`\r`, "\r", `\n`, "\n", `\t`, "\t",
+		`\x00`, "\x00", `\x06`, "\x06", `\x7f`, "\x7f", `\xff`, "\xff",
+	).Replace(value)
 }

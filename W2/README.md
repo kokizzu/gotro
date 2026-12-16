@@ -792,12 +792,14 @@ tests, also have no equivalent Goose server hooks. `WriteErrorResponse` and
 server lifecycle. `FinishResponseWithoutContentLength`
 mirrors a nil `Content-Length` header: it uses chunked framing for HTTP/1.1 and
 close-delimited framing for HTTP/1.0 while retaining content sniffing. A shared
-fixture covers GET, HEAD, empty-body, 204, and HTTP/1.0 variants. Another 28
-shared cases exercise live server statuses for Host validation, header
-validation, and unsupported request transfer encodings. Go returns 501 for four
-unsupported transfer-encoding values where Goose's stricter request parser
-returns 400; the fixture records that difference. `test-w2-parity` currently
-contains 99 shared Go-oracle test groups. The remaining standard-library tests
+fixture covers GET, HEAD, empty-body, 204, and HTTP/1.0 variants. Another 39
+shared cases exercise live server statuses for method, Host, and header
+validation plus unsupported request transfer encodings. They include extension
+and malformed method tokens, control and high-byte Host/header fields, and tab
+handling in header names and values. Go returns 501 for four unsupported
+transfer-encoding values where Goose's stricter request parser returns 400;
+the fixture records that difference. `test-w2-parity` currently contains 99
+shared Go-oracle test groups. The remaining standard-library tests
 require APIs or protocols outside that surface, including HTTP/2, streaming
 bodies, request contexts, custom transport hooks, and managed connection pools.
 

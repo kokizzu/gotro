@@ -54,6 +54,33 @@ fn net_http_sniff_hex_value(byte: u8) -> i64 {
     return -1;
 }
 
+fn net_http_decode_request_escapes(value: const u8[:]) -> u8[>..] {
+    var decoded: u8[>..] = [];
+    var index = 0;
+    while index < value.len {
+        if value[index] != '\\' || index + 1 >= value.len {
+            decoded.push(value[index]);
+            index++;
+            continue;
+        }
+        let escaped = value[index + 1];
+        if escaped == 'r' { decoded.push('\r'); index += 2; }
+        else if escaped == 'n' { decoded.push('\n'); index += 2; }
+        else if escaped == 't' { decoded.push('\t'); index += 2; }
+        else if escaped == 'x' && index + 3 < value.len {
+            let high = net_http_sniff_hex_value(value[index + 2]);
+            let low = net_http_sniff_hex_value(value[index + 3]);
+            if high < 0 || low < 0 { return []; }
+            decoded.push(((high << 4) | low) as! u8);
+            index += 4;
+        } else {
+            decoded.push(value[index]);
+            index++;
+        }
+    }
+    return decoded;
+}
+
 fn net_http_decode_sniff_bytes(value: const u8[:]) -> u8[>..] {
     if value.len < 2 || value[0] != '"' || value[value.len - 1] != '"' { return []; }
     var decoded: u8[>..] = [];
@@ -815,7 +842,7 @@ fn verify_net_http_server_request_status() {
         if line.len == 0 || line[0] == '#' { continue; }
         let fields = S::Split(line, "|");
         assert(fields.len == 4);
-        let request_text = S::Replace(fields[1], "\\r\\n", "\r\n");
+        let request_text = net_http_decode_request_escapes(fields[1]);
         let _, status = http::parse(request_text);
         if status != S::AsI(fields[3]) {
             print("server request status mismatch at fixture line ", line_index, ": got ", status, ", want ", fields[3]);
@@ -823,7 +850,7 @@ fn verify_net_http_server_request_status() {
         }
         cases++;
     }
-    assert(cases == 28);
+    assert(cases == 39);
 }
 
 fn main() {

@@ -1,4 +1,4 @@
-# case|raw request with escaped CRLF|Go net/http.Server status|Goose http::parse status; adapted from TestServerValidatesHostHeader, TestServerValidatesHeaders, and TestUnsupportedTransferEncodingsReturn501.
+# case|raw request with escaped control bytes|Go net/http.Server status|Goose http::parse status; adapted from TestServerValidatesMethod, TestServerValidatesHostHeader, TestServerValidatesHeaders, and TestUnsupportedTransferEncodingsReturn501.
 host-missing-http11|GET / HTTP/1.1\r\n\r\n|400|400
 host-empty-http11|GET / HTTP/1.1\r\nHost: \r\n\r\n|200|200
 host-ipv4|GET / HTTP/1.1\r\nHost: 1.2.3.4\r\n\r\n|200|200
@@ -27,3 +27,14 @@ transfer-coding-fugazi|POST / HTTP/1.1\r\nHost: foo\r\nTransfer-Encoding: fugazi
 transfer-coding-foo-bar|POST / HTTP/1.1\r\nHost: foo\r\nTransfer-Encoding: foo-bar\r\n\r\n|501|400
 transfer-coding-unknown|POST / HTTP/1.1\r\nHost: foo\r\nTransfer-Encoding: unknown\r\n\r\n|501|400
 transfer-coding-quoted-chunked|POST / HTTP/1.1\r\nHost: foo\r\nTransfer-Encoding: " chunked"\r\n\r\n|501|400
+method-extension-token|M-SEARCH / HTTP/1.1\r\nHost: foo\r\n\r\n|200|200
+method-invalid-token|GE(T / HTTP/1.1\r\nHost: foo\r\n\r\n|400|400
+host-control-byte|GET / HTTP/1.1\r\nHost: foo\x06bar\r\n\r\n|400|400
+host-high-byte|GET / HTTP/1.1\r\nHost: foo\xffbar\r\n\r\n|400|400
+header-name-tab|GET / HTTP/1.1\r\nHost: foo\r\nFoo\t: bar\r\n\r\n|400|400
+header-name-nul|GET / HTTP/1.1\r\nHost: foo\r\nfoo\x00bar: value\r\n\r\n|400|400
+header-name-high-byte|GET / HTTP/1.1\r\nHost: foo\r\nfoo\xffbar: value\r\n\r\n|400|400
+header-value-tab|GET / HTTP/1.1\r\nHost: foo\r\nFoo: foo\tbar\r\n\r\n|200|200
+header-value-nul|GET / HTTP/1.1\r\nHost: foo\r\nFoo: foo\x00bar\r\n\r\n|400|400
+header-value-del|GET / HTTP/1.1\r\nHost: foo\r\nFoo: foo\x7fbar\r\n\r\n|400|400
+header-value-high-byte|GET / HTTP/1.1\r\nHost: foo\r\nFoo: foo\xffbar\r\n\r\n|200|200
