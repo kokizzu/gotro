@@ -1,13 +1,16 @@
 import std;
 import A from "../../../A";
+import F from "../../../F";
 import L from "../../../L";
 import S from "../../../S";
+import T from "../../../T";
 import hash from "github.com/kaitk/goose-hash@v0.0.4";
 import http from "github.com/kaitk/goose-http@v0.5.10";
 import tls from "github.com/kaitk/goose-tls@v0.0.6";
 import http.client;
 import W2Http from "..";
 import W2HttpClient from ".";
+import W2HttpCookieJar from "../cookiejar";
 import W2HttpGzip from "../gzip";
 
 fn port_from_env(name: const u8[:]) -> i64 {

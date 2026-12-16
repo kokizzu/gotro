@@ -3,6 +3,7 @@ import http.client;
 import tls from "github.com/kaitk/goose-tls@v0.0.6";
 import S from "../../../S";
 import W2Http from "..";
+import W2HttpCookieJar from "../cookiejar";
 import W2HttpGzip from "../gzip";
 
 namespace W2HttpClient;
@@ -241,6 +242,11 @@ struct CookieJarEvent {
     URL:            const u8[:],
     IsResponse:     bool,
     SetCookieLines: const u8[:][>..],
+}
+
+root struct OwnedHeaderFields {
+    Fields: W2Http::HeaderField[>..] = [],
+    Data:   u8[>..]                  = [],
 }
 
 enum RedirectAction {
@@ -1320,6 +1326,60 @@ fn DoWithCookieJar<Jar: fn(CookieJarEvent, const u8[:][>..]&)>(
     };
 }
 
+// DoWithOwnedCookieJar applies response cookies to the supplied owned jar
+// before following redirects, then selects cookies for each next request. It
+// copies request fields into owned storage so the jar can be safely mutated.
+fn DoWithOwnedCookieJar(
+    session:           http::Session&,
+    jar:               W2HttpCookieJar::CookieJar&,
+    method:            const u8[:],
+    url:               const u8[:],
+    headers:           const W2Http::HeaderField[:],
+    media:             const u8[:],
+    body:              const u8[:],
+    client_timeout_ms: i64 = 0,
+) -> http::ClientResponse, http::Error {
+    var ignored_trailers = TrailerList { .. };
+    let owned_method = str(method);
+    let owned_url = str(url);
+    let owned_media = str(media);
+    let owned_body = str(body);
+    var owned_headers = OwnedHeaderFields { .. };
+    w2_http_client_copy_header_fields(headers, owned_headers);
+    var empty_request_trailers: W2Http::HeaderField[>..] = [];
+    var empty_proxy_headers:    W2Http::HeaderField[>..] = [];
+    return w2_http_client_do_core(
+        session, owned_method, owned_url, owned_headers.Fields, owned_media, owned_body, true, 0,
+        false, DefaultExpectContinueTimeout, false, ignored_trailers, empty_request_trailers,
+        true, jar, "", empty_proxy_headers, false,
+        "", "", "", "", "", "", "", 0, client_timeout_ms, "",
+    ) { event, cookies => FollowRedirect() };
+}
+
+fn w2_http_client_copy_header_fields(source: const W2Http::HeaderField[:], owned: OwnedHeaderFields&) {
+    var name_offsets:  i64[>..] = [];
+    var name_lengths:  i64[>..] = [];
+    var value_offsets: i64[>..] = [];
+    var value_lengths: i64[>..] = [];
+    for field in source {
+        name_offsets.push(owned.Data.len);
+        name_lengths.push(field.Name.len);
+        owned.Data.append(field.Name);
+        owned.Data.push(0);
+        value_offsets.push(owned.Data.len);
+        value_lengths.push(field.Value.len);
+        owned.Data.append(field.Value);
+        owned.Data.push(0);
+    }
+    for index in source.len {
+        owned.Fields.push(W2Http::HeaderField {
+            Name:     owned.Data[name_offsets[index]..name_offsets[index] + name_lengths[index]],
+            Value:    owned.Data[value_offsets[index]..value_offsets[index] + value_lengths[index]],
+            HasValue: source[index].HasValue,
+        });
+    }
+}
+
 fn w2_http_client_do<Callback: fn(ClientCallbackEvent, const u8[:][>..]&) -> RedirectDecision>(
     session:                    http::Session&,
     method:                     const u8[:],
@@ -1348,8 +1408,48 @@ fn w2_http_client_do<Callback: fn(ClientCallbackEvent, const u8[:][>..]&) -> Red
     client_timeout_ms:          i64                          = 0,
     tls_server_name:            const u8[:]                  = "",
 ) -> http::ClientResponse, http::Error {
-    var current_url:    u8[>..]     = str(url);
-    var current_method: const u8[:] = if method.len == 0 { "GET" } else { method };
+    var unused_cookie_jar = W2HttpCookieJar::CookieJar { .. };
+    return w2_http_client_do_core(
+        session, method, url, headers, media, body, cookie_jar_enabled, max_response_header_bytes,
+        redirect_policy_enabled, expect_continue_timeout, deliver_1xx, trailers, request_trailers,
+        false, unused_cookie_jar, proxy_url, proxy_connect_headers, use_environment_proxy, http_proxy_upper, http_proxy_lower,
+        https_proxy_upper, https_proxy_lower, no_proxy_upper, no_proxy_lower, request_method_env,
+        response_header_timeout_ms, client_timeout_ms, tls_server_name,
+    ) { event, cookies => Callback(event, cookies) };
+}
+
+fn w2_http_client_do_core<Callback: fn(ClientCallbackEvent, const u8[:][>..]&) -> RedirectDecision>(
+    session:                    http::Session&,
+    method:                     const u8[:],
+    url:                        const u8[:],
+    headers:                    const W2Http::HeaderField[:],
+    media:                      const u8[:],
+    body:                       const u8[:],
+    cookie_jar_enabled:         bool,
+    max_response_header_bytes:  i64,
+    redirect_policy_enabled:    bool,
+    expect_continue_timeout:    i64,
+    deliver_1xx:                bool,
+    trailers:                   TrailerList&,
+    request_trailers:           const W2Http::HeaderField[:],
+    owned_cookie_jar_enabled:   bool,
+    owned_cookie_jar:           W2HttpCookieJar::CookieJar&,
+    proxy_url:                  const u8[:]                  = "",
+    proxy_connect_headers:      const W2Http::HeaderField[:] = [],
+    use_environment_proxy:      bool                         = false,
+    http_proxy_upper:           const u8[:]                  = "",
+    http_proxy_lower:           const u8[:]                  = "",
+    https_proxy_upper:          const u8[:]                  = "",
+    https_proxy_lower:          const u8[:]                  = "",
+    no_proxy_upper:             const u8[:]                  = "",
+    no_proxy_lower:             const u8[:]                  = "",
+    request_method_env:         const u8[:]                  = "",
+    response_header_timeout_ms: i64                          = 0,
+    client_timeout_ms:          i64                          = 0,
+    tls_server_name:            const u8[:]                  = "",
+) -> http::ClientResponse, http::Error {
+    var current_url:    u8[>..] = str(url);
+    var current_method: u8[>..] = str(if method.len == 0 { "GET" } else { method });
     if !w2_http_client_valid_method(current_method) {
         return http::ClientResponse { .. }, w2_http_client_policy_error("method");
     }
@@ -1383,11 +1483,15 @@ fn w2_http_client_do<Callback: fn(ClientCallbackEvent, const u8[:][>..]&) -> Red
         let jar_url = w2_http_client_cookie_url(current_url, host_override, send_host_override);
         var jar_cookies: const u8[:][>..] = [];
         if cookie_jar_enabled {
-            let jar_request = CookieJarEvent {
-                URL: jar_url, IsResponse: false, SetCookieLines: w2_http_client_empty_cookies(),
-            };
-            let callback_event = w2_http_client_cookie_callback_event(copy(jar_request));
-            let ignored_decision = Callback(callback_event, jar_cookies);
+            if owned_cookie_jar_enabled {
+                W2HttpCookieJar::Cookies(owned_cookie_jar, jar_url, jar_cookies);
+            } else {
+                let jar_request = CookieJarEvent {
+                    URL: jar_url, IsResponse: false, SetCookieLines: w2_http_client_empty_cookies(),
+                };
+                let callback_event = w2_http_client_cookie_callback_event(copy(jar_request));
+                let ignored_decision = Callback(callback_event, jar_cookies);
+            }
         }
         // The jar callback may return borrowed views into its store. The next
         // response callback can mutate that store, so detach cookie values
@@ -1407,6 +1511,7 @@ fn w2_http_client_do<Callback: fn(ClientCallbackEvent, const u8[:][>..]&) -> Red
                 jar_cookie_storage[start..start + jar_cookie_lengths[cookie_index]],
             );
         }
+        jar_cookies.resize(0, "");
         var active_proxy_url: u8[>..] = str(proxy_url);
         if use_environment_proxy {
             let selected_proxy_url, proxy_error = ProxyFromEnvironmentValues(
@@ -1450,12 +1555,16 @@ fn w2_http_client_do<Callback: fn(ClientCallbackEvent, const u8[:][>..]&) -> Red
         if cookie_jar_enabled {
             let response_cookie_lines = ResponseCookieLines(response);
             if response_cookie_lines.len > 0 {
-                let jar_response = CookieJarEvent {
-                    URL: jar_url, IsResponse: true, SetCookieLines: copy(response_cookie_lines),
-                };
-                var ignored_cookies: const u8[:][>..] = [];
-                let callback_event = w2_http_client_cookie_callback_event(copy(jar_response));
-                let ignored_decision = Callback(callback_event, ignored_cookies);
+                if owned_cookie_jar_enabled {
+                    W2HttpCookieJar::SetCookies(owned_cookie_jar, jar_url, response_cookie_lines);
+                } else {
+                    let jar_response = CookieJarEvent {
+                        URL: jar_url, IsResponse: true, SetCookieLines: copy(response_cookie_lines),
+                    };
+                    var ignored_cookies: const u8[:][>..] = [];
+                    let callback_event = w2_http_client_cookie_callback_event(copy(jar_response));
+                    let ignored_decision = Callback(callback_event, ignored_cookies);
+                }
 
                 let changed = w2_http_client_remove_explicit_cookie_pairs(
                     explicit_cookie_pairs, removed_explicit_cookie_flags, response_cookie_lines,
@@ -1523,7 +1632,8 @@ fn w2_http_client_do<Callback: fn(ClientCallbackEvent, const u8[:][>..]&) -> Red
 
         current_url = str(next_url);
         send_host_override = host_override.len > 0 && w2_http_client_location_is_relative(location);
-        current_method = next_method;
+        let next_method_copy = str(next_method);
+        current_method = copy(next_method_copy);
         include_body = include_body && replay_body;
         first_request = false;
     }

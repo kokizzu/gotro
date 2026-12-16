@@ -742,6 +742,23 @@ fn verify_owned_cookie_jar(session: http::Session&, base_url: const u8[:]) {
     assert(stored[3] == "branch" && stored[4] == "two words" && stored[5] == "true");
     let sent_cookies, has_sent_cookies = http::header(response, "X-Seen-Cookie");
     assert(has_sent_cookies && sent_cookies == "session=two; branch=\"two words\"");
+
+    var automatic_jar = W2HttpCookieJar::CookieJar { .. };
+    W2HttpCookieJar::SetCookies(automatic_jar, str(base_url, "/"), seeded_cookie_lines);
+    let automatic_response, automatic_error = W2HttpClient::DoWithOwnedCookieJar(
+        session, automatic_jar, "GET", start_url, [], "", "",
+    );
+    assert(
+        automatic_error.code == 0 && automatic_response.status == 200 &&
+            automatic_response.body == "cookie-jar-owned-ok",
+    );
+    var automatic_stored: const u8[:][>..] = [];
+    W2HttpCookieJar::Cookies(automatic_jar, final_url, automatic_stored);
+    assert(automatic_stored.len == 6);
+    assert(automatic_stored[0] == "session" && automatic_stored[1] == "two");
+    assert(automatic_stored[3] == "branch" && automatic_stored[4] == "two words");
+    let automatic_sent, has_automatic_sent = http::header(automatic_response, "X-Seen-Cookie");
+    assert(has_automatic_sent && automatic_sent == "session=two; branch=\"two words\"");
 }
 
 fn verify_cookie_jar_explicit_mutation(session: http::Session&, base_url: const u8[:]) {

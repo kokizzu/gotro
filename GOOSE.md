@@ -105,12 +105,13 @@ callback order. `W2HttpCookieJar::CookieJar` is an optional in-memory store
 with host/domain/path matching, expiry, secure-cookie rules, and Go-compatible
 path/creation ordering; its 94-action shared fixture is checked against
 `net/http/cookiejar.New(nil)`. The live redirect integration sends cookies
-selected from a preloaded jar and verifies the final request header. `Cookies`
-skips expired entries without mutating the jar; a subsequent `SetCookies` call
-prunes them. Goose's ownership checker currently rejects mutating the same
-multi-array jar from inside a generic `DoWithCookieJar` callback. Managing
-redirect requests outside one `DoWithCookieJar` call remains necessary to
-apply the owned jar's response updates between hops. The jar has no
+selected from a preloaded jar and verifies the final request header.
+`DoWithOwnedCookieJar` also applies response cookies before automatic redirect
+requests and selects the updated values on each hop. `Cookies` skips expired
+entries without mutating the jar; a subsequent `SetCookies` call prunes them.
+Goose's ownership checker rejects mutating the same multi-array jar from inside
+a generic `DoWithCookieJar` callback, so that callback API remains for custom
+cookie sources. The jar has no
 public-suffix list, so callers needing site isolation must supply a different
 policy. One live client test uses a preloaded jar through automatic redirects;
 another stops at each redirect, applies its `Set-Cookie` response to the owned

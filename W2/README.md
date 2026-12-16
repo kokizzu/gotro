@@ -612,18 +612,20 @@ outside the same generic callback. `Cookies` is read-only: expired entries are
 skipped and the next `SetCookies` call removes them. Its returned triples
 borrow the jar's storage and remain valid only until its next mutation. The
 current Goose ownership checker rejects calling `SetCookies` on a captured
-multi-array jar from inside a `DoWithCookieJar` callback. To apply response
-updates during a redirect chain, manage those requests and redirects outside
-one `DoWithCookieJar` call. The jar has no public-suffix list, matching Go's
+multi-array jar from inside a `DoWithCookieJar` callback. Use
+`DoWithOwnedCookieJar` to pass the store directly; it applies response cookies
+before following redirects and selects cookies for each next request. It owns
+copies of request fields so jar mutation cannot invalidate borrowed input. The
+jar has no public-suffix list, matching Go's
 `cookiejar.New(nil)` behavior; callers needing site isolation must supply a
 different policy. The 94-action shared Go/Goose fixture uses
 Go's `net/http/cookiejar` as the oracle for default paths, domain and IP
 handling, path boundaries and ordering, expiry/deletion, secure localhost
 cookies, quoted values, host canonicalization, and nil-PSL behavior. Goose
 client integrations send cookies selected from a preloaded owned jar across
-automatic redirects and verify the final Cookie header; a second integration
-stops at each redirect, stores its `Set-Cookie` response, and checks that the
-replacement cookie is sent on the next hop. Separate callback tests check
+automatic redirects and verify the final Cookie header; a second test exercises
+`DoWithOwnedCookieJar` replacing cookies automatically between redirect hops,
+while a stopped-hop test checks the same storage updates explicitly. Separate callback tests check
 response-update/deletion policy, event order, valid-cookie filtering, and Go's
 `Header.Get("Cookie")` merge behavior when jar cookies meet repeated explicit
 Cookie fields. A four-hop sequence switches between
