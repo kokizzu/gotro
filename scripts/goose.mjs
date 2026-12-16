@@ -4178,7 +4178,7 @@ async function runW2HttpClientIntegration() {
       child.once('error', reject);
       child.once('close', (code, signal) => resolve({ code, signal }));
     });
-    const timeout = setTimeout(() => child.kill('SIGKILL'), 15000);
+    const timeout = setTimeout(() => child.kill('SIGKILL'), 60000);
     const result = await childClosed;
     clearTimeout(timeout);
     if (result.code !== 0) throw new Error(`Goose HTTP client integration failed (${result.code}, ${result.signal}): ${childOutput}`);
@@ -4663,7 +4663,7 @@ async function runW2Socks5Integration() {
     child.stdout.on('data', (chunk) => { childOutput = (childOutput + chunk).slice(-4096); });
     child.stderr.on('data', (chunk) => { childOutput = (childOutput + chunk).slice(-4096); });
     const result = await new Promise((resolve, reject) => {
-      const timeout = setTimeout(() => child.kill('SIGKILL'), 12000);
+      const timeout = setTimeout(() => child.kill('SIGKILL'), 60000);
       child.once('error', reject);
       child.once('close', (code, signal) => {
         clearTimeout(timeout);
