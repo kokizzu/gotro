@@ -249,19 +249,44 @@ fn RedisClusterPoolRequest(
     pool: RedisEventPool&, ticket: RedisPoolTicket&, ev: http::Event,
     out:  http::Reply, args: const u8[:][:], key_index: i64, wait_ms: i64,
 ) -> RedisPoolResponse {
+    var key_indexes: i64[1] = [key_index];
+    return RedisClusterPoolRequestKeys(pool, ticket, ev, out, args, key_indexes, wait_ms);
+}
+
+// RedisClusterPoolRequestKeys routes keyless commands to the seed endpoint,
+// or routes a command using explicit key argument indexes. Multi-key requests
+// are accepted only when every supplied key hashes to the same Cluster slot.
+fn RedisClusterPoolRequestKeys(
+    pool: RedisEventPool&, ticket: RedisPoolTicket&, ev: http::Event,
+    out:  http::Reply, args: const u8[:][:], key_indexes: const i64[:], wait_ms: i64,
+) -> RedisPoolResponse {
     if !pool.cluster { return redis_pool_error(ticket, "Redis Cluster pool is not open", 409); }
     if ev.kind == http::REQUEST {
-        if key_index < 0 || key_index >= args.len {
-            return redis_pool_error(ticket, "Redis Cluster key argument index", 400);
+        var slot: i64 = -1;
+        if key_indexes.len > 0 {
+            for index in key_indexes {
+                if index < 0 || index >= args.len {
+                    return redis_pool_error(ticket, "Redis Cluster key argument index", 400);
+                }
+                let key_slot = RedisHashSlot(args[index]);
+                if slot >= 0 && slot != key_slot {
+                    return redis_pool_error(ticket, "Redis Cluster CROSSSLOT keys hash to different slots", 400);
+                }
+                slot = key_slot;
+            }
         }
-        let slot = RedisHashSlot(args[key_index]);
-        let node_index = redis_pool_cluster_route(pool, slot);
-        if node_index < 0 || node_index >= pool.nodes.len {
-            return redis_pool_error(ticket, "Redis Cluster slot has no owner", 502);
+        var host: const u8[:] = pool.host;
+        var port = pool.port;
+        if slot >= 0 {
+            let node_index = redis_pool_cluster_route(pool, slot);
+            if node_index < 0 || node_index >= pool.nodes.len {
+                return redis_pool_error(ticket, "Redis Cluster slot has no owner", 502);
+            }
+            host = pool.nodes[node_index].host[..pool.nodes[node_index].host_len];
+            port = pool.nodes[node_index].port;
         }
-        let node = pool.nodes[node_index];
         return redis_pool_request_at(
-            pool, ticket, ev, out, args, wait_ms, node.host[..node.host_len], node.port, slot,
+            pool, ticket, ev, out, args, wait_ms, host, port, slot,
         );
     }
     return redis_pool_request_at(pool, ticket, ev, out, args, wait_ms, "", 0, ticket.cluster_slot);

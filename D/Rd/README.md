@@ -7,7 +7,7 @@ commands without changing the blocking API.
 ## Event-loop pool
 
 `D/Rd/RedisPool.goose` adds an independent, worker-local pool for standalone
-RESP2 commands and Redis Cluster single-key commands. Import the module beside
+RESP2 commands and Redis Cluster commands. Import the module beside
 `Rd.goose`:
 
 ```goose
@@ -41,8 +41,8 @@ of 1–65,536 tickets. Command and reply frames are each limited to 64 KiB to
 bound per-request memory. Use `RedisPoolReplyFrameEnd` to validate or locate
 one RESP2 frame. Call `RedisPoolClose` after the worker's HTTP loop exits.
 
-For a Cluster worker, open the same pool type with topology discovery and pass
-the key argument index on each request:
+For a Cluster worker, open the same pool type with topology discovery. The
+single-key convenience call takes that key's argument index:
 
 ```goose
 var pool = Rd::RedisEventPool { .. };
@@ -53,16 +53,34 @@ let result = Rd::RedisClusterPoolRequest(pool, state.ticket, ev, out, args, 1, 5
 if result.waiting { return; }
 ```
 
+Use `RedisClusterPoolRequestKeys` when a command has no key arguments or has
+multiple keys. Pass an empty index slice for keyless commands such as `PING`,
+or every key argument index for a multi-key command:
+
+```goose
+var no_keys: i64[>..] = [];
+let ping = Rd::RedisClusterPoolRequestKeys(pool, state.ticket, ev, out, ["PING"], no_keys, 5000);
+// For MGET, pass indexes [1, 2] for args = ["MGET", key1, key2].
+```
+
+Multi-key requests are sent only when all indexed keys hash to the same slot;
+otherwise the helper returns HTTP 400 before sending. Invalid indexes are also
+rejected locally. Keyless commands go to the configured seed endpoint. The
+caller still supplies key indexes explicitly; the pool does not infer Redis
+command key specifications.
+
 This lower-level API accepts raw command arguments and returns a raw response
 frame. Callers apply key prefixes and decode command-specific values themselves.
 For Cluster, `RedisClusterPoolOpen` uses the existing blocking topology
 discovery once at worker startup, copies the slot map, and closes those
-discovery sockets. `RedisClusterPoolRequest` takes the argument index of the
-single key used for slot routing; that argument must contain the effective key,
-including any application prefix. MOVED updates the cached slot and retries up
-to eight redirects; ASK sends `ASKING` before retrying only that command.
-Topology is not periodically refreshed, and multi-key command key specifications
-are not inferred. Cluster remains DB 0. The blocking `RedisSession` API remains
+discovery sockets. `RedisClusterPoolRequest` is a single-key convenience call;
+its argument must contain the effective key, including any application prefix.
+`RedisClusterPoolRequestKeys` supports keyless commands routed to the seed and
+multi-key commands whose explicit keys all hash to the same slot; it rejects
+cross-slot keys before sending. MOVED updates the cached slot and retries up to
+eight redirects; ASK sends `ASKING` before retrying only that command. Topology
+is not periodically refreshed, and command key specifications are not
+inferred. Cluster remains DB 0. The blocking `RedisSession` API remains
 unchanged.
 
 A command is never replayed after a transport failure once sending begins; a

@@ -27,6 +27,9 @@ const ROUTE_DELAY_C:     u8 = 7;
 const ROUTE_OVERFLOW:    u8 = 8;
 const ROUTE_TIMEOUT:     u8 = 9;
 const ROUTE_RECOVER:     u8 = 10;
+const ROUTE_PING:        u8 = 11;
+const ROUTE_MGET:        u8 = 12;
+const ROUTE_CROSSSLOT:   u8 = 13;
 
 struct RedisClusterPoolHTTPState {
     ticket: Rd::RedisPoolTicket = Rd::RedisPoolTicket { .. },
@@ -64,6 +67,9 @@ fn redis_cluster_pool_http_route(
         else if ev.req.target == "/overflow" { state.route = ROUTE_OVERFLOW; }
         else if ev.req.target == "/timeout" { state.route = ROUTE_TIMEOUT; }
         else if ev.req.target == "/recover" { state.route = ROUTE_RECOVER; }
+        else if ev.req.target == "/ping" { state.route = ROUTE_PING; }
+        else if ev.req.target == "/mget" { state.route = ROUTE_MGET; }
+        else if ev.req.target == "/crossslot" { state.route = ROUTE_CROSSSLOT; }
         else {
             http::respond(out, 404, "text/plain", "not found");
             return;
@@ -88,11 +94,26 @@ fn redis_cluster_pool_http_route(
         wait_ms = 200;
     } else if state.route == ROUTE_RECOVER {
         args = ["GET", "recover"];
+    } else if state.route == ROUTE_PING {
+        args = ["PING"];
+    } else if state.route == ROUTE_MGET {
+        args = ["MGET", "multi:{same}:left", "multi:{same}:right"];
+    } else if state.route == ROUTE_CROSSSLOT {
+        args = ["MGET", "multi:{left}:value", "multi:{right}:value"];
     } else {
         http::respond(out, 500, "text/plain", "Redis Cluster pool route state is invalid");
         return;
     }
-    let result = Rd::RedisClusterPoolRequest(pool, state.ticket, ev, out, args, 1, wait_ms);
+    var result = Rd::RedisPoolResponse { .. };
+    if state.route == ROUTE_PING {
+        var no_keys: i64[>..] = [];
+        result = Rd::RedisClusterPoolRequestKeys(pool, state.ticket, ev, out, args, no_keys, wait_ms);
+    } else if state.route == ROUTE_MGET || state.route == ROUTE_CROSSSLOT {
+        var key_indexes: i64[>..] = [1, 2];
+        result = Rd::RedisClusterPoolRequestKeys(pool, state.ticket, ev, out, args, key_indexes, wait_ms);
+    } else {
+        result = Rd::RedisClusterPoolRequest(pool, state.ticket, ev, out, args, 1, wait_ms);
+    }
     if result.waiting { return; }
     if !result.complete {
         http::respond(out, 500, "text/plain", "Redis Cluster pool returned an incomplete ticket");

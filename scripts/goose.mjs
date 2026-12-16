@@ -1561,6 +1561,10 @@ async function runRedisClusterPoolIntegration() {
 
   peer('seed', (args, connection, socket) => {
     if (args[0] === 'CLUSTER' && args[1] === 'SHARDS' && args.length === 2) return topology();
+    if (args[0] === 'PING' && args.length === 1) return '+PONG\r\n';
+    if (args[0] === 'MGET' && args[1] === 'multi:{same}:left' && args[2] === 'multi:{same}:right') {
+      return array(bulk('left'), bulk('right'));
+    }
     if (args[0] !== 'GET' || args.length !== 2) throw new Error(`Unexpected seed command ${args.join(' ')}`);
     const key = args[1];
     if (key === 'pool:{moved}:value') return `-MOVED ${redisClusterSlot(key)} ${endpoint('target')}\r\n`;
@@ -1702,6 +1706,20 @@ async function runRedisClusterPoolIntegration() {
     assertStatus(afterAsk, 200, 'Redis Cluster ASK route');
     if (!afterAsk.body.equals(bulk('ask-ok'))) throw new Error('Redis Cluster ASK retry did not run');
 
+    const ping = await app.request('/ping');
+    assertStatus(ping, 200, 'keyless Redis Cluster command');
+    if (!ping.body.equals(Buffer.from('+PONG\r\n'))) throw new Error('Keyless Redis Cluster command changed reply bytes');
+    const multi = await app.request('/mget');
+    assertStatus(multi, 200, 'same-slot multi-key Redis Cluster command');
+    if (!multi.body.equals(array(bulk('left'), bulk('right')))) {
+      throw new Error('Redis Cluster same-slot multi-key command returned the wrong reply');
+    }
+    const crossslot = await app.request('/crossslot');
+    assertStatus(crossslot, 400, 'cross-slot Redis Cluster command');
+    if (!crossslot.body.toString('utf8').includes('CROSSSLOT')) {
+      throw new Error(`Redis Cluster cross-slot rejection was unclear: ${crossslot.body.toString('utf8')}`);
+    }
+
     const delayA = app.request('/delay-a');
     const delayB = app.request('/delay-b');
     await waitFor('two simultaneous Cluster commands', () => activeCommands === 2);
@@ -1744,12 +1762,15 @@ async function runRedisClusterPoolIntegration() {
     const movedAtSeed = seedCommands.filter((args) => args[0] === 'GET' && args[1] === 'pool:{moved}:value').length;
     const movedAtTarget = targetCommands.filter((args) => args[0] === 'GET' && args[1] === 'pool:{moved}:value').length;
     const askAtSeed = seedCommands.filter((args) => args[0] === 'GET' && args[1] === 'pool:{ask}:value').length;
+    const pingCommands = seedCommands.filter((args) => args.length === 1 && args[0] === 'PING').length;
+    const multiCommands = seedCommands.filter((args) => args[0] === 'MGET').length;
     const askingAtTarget = targetCommands.filter((args) => args[0] === 'ASKING').length;
     const askCommandCount = targetCommands.filter((args) => args[0] === 'GET' && args[1] === 'pool:{ask}:value').length;
     const connectionCount = [...peers.values()].reduce((sum, state) => sum + state.connectionCount, 0);
     const errors = [...peers.values()].filter((state) => state.error !== null);
     if (movedAtSeed !== 1 || movedAtTarget !== 2 || askAtSeed !== 2
       || askingAtTarget !== 2 || askCommandCount !== 2
+      || pingCommands !== 1 || multiCommands !== 1
       || maximumActiveCommands !== 2 || authCount !== connectionCount
       || seedCommands.some((args) => args[0] === 'SELECT') || errors.length > 0 || serverError !== null) {
       throw new Error(`Redis Cluster pool checks differed: MOVED seed/target=${movedAtSeed}/${movedAtTarget}, ASK seed/target=${askAtSeed}/${askingAtTarget}/${askCommandCount}, concurrent=${maximumActiveCommands}, AUTH/connections=${authCount}/${connectionCount}, errors=${errors.map((state) => `${state.name}:${state.error.message}`).join(';')}${serverError ? `; ${serverError.message}` : ''}`);

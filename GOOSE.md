@@ -818,13 +818,16 @@ one socket per endpoint (up to 64) and reuse it for sequential commands.
 `D/Rd/RedisPool.goose` adds bounded event-loop pooling for raw RESP2 commands,
 with 64 KiB request/reply frames and AUTH/SELECT on new sockets. Its standalone
 API routes one endpoint; its Cluster API discovers topology at worker startup,
-routes a caller-selected single-key argument, caches MOVED slots, and performs
-one-shot ASKING retries. Cluster topology is not refreshed periodically, and
-multi-key routing is not inferred. Callers apply key prefixes and decode
-command-specific replies themselves. Isolated peer integrations check
+routes caller-selected key argument indexes, sends keyless commands to the seed,
+and accepts multi-key commands only when every key hashes to the same slot.
+Cross-slot input is rejected before send. The pool caches MOVED slots and
+performs one-shot ASKING retries. Cluster topology is not refreshed
+periodically, and command key specifications are not inferred. Callers apply
+key prefixes and decode command-specific replies themselves. Isolated peer integrations check
 concurrent tickets, FIFO saturation, exact reply framing, authentication,
 timeout cleanup, malformed replies, reconnection, MOVED caching, and one-shot
-ASK routing. The `RedisSession` peer integrations separately verify
+ASK routing, keyless PING, same-slot MGET, and local CROSSSLOT rejection. The
+`RedisSession` peer integrations separately verify
 binary-safe values, prefixing, typed replies, Cluster topology discovery,
 endpoint reuse, and redirects.
 
