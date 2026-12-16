@@ -349,8 +349,9 @@ authorization cases, 4 `SetBasicAuth` cases, eight rows covering Go's four
 `AddCookie` cases, 12 `Cookie.Valid` cases, 16 `Request.Write` head cases,
 12 request-body framing cases, 10 proxy-form request cases, and five exact-wire
 `Request.Write`/`Request.WriteProxy` cases,
-10 `ParseCookie` cases, 36 `ParseSetCookie` cases, 17 `ParseHTTPVersion`
-cases, 50 `DetectContentType` cases, six `http.Error` cases, four
+10 `ParseCookie` cases, 36 `ParseSetCookie` cases, 30 cookie serialization
+cases adapted from Go's `TestWriteSetCookies`, 17 `ParseHTTPVersion` cases,
+50 `DetectContentType` cases, six `http.Error` cases, four
 `Response.Cookies` header collections, 45 response-read cases, 40
 response-read error cases, 12 `Response.Location` cases, 16 `ParseTime` cases,
 44 raw request-parser cases, 18 request-framing cases, two response-body
@@ -841,7 +842,7 @@ server accepts the PRI preface and CONNECT request with status 200; Goose's
 parser reports 505 and 400 respectively. Go also returns 501 for four
 unsupported transfer-encoding values where Goose's stricter request parser
 returns 400; these differences are kept in the shared fixture.
-`test-w2-parity` currently contains 101 shared Go-oracle test groups. The
+`test-w2-parity` currently contains 102 shared Go-oracle test groups. The
 Go parity driver's `net_http_*` fixture references are all consumed by a Goose
 parity test or local-peer integration. Other standard-library tests
 require APIs or protocols outside that surface, including HTTP/2, streaming

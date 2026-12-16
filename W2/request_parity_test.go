@@ -1180,6 +1180,72 @@ func TestW2SharedNetHTTPSetCookieParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPSetCookieWriteParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_set_cookie_write.tsv", 11, "|")
+	if len(rows) != 30 {
+		t.Fatalf("shared Cookie.String cases = %d, want 30", len(rows))
+	}
+	fixtureValue := func(value string) string {
+		if value == "@empty" || value == "-" {
+			return ""
+		}
+		return value
+	}
+	for _, fields := range rows {
+		t.Run(fields[0], func(t *testing.T) {
+			maxAge, err := strconv.Atoi(fields[2])
+			if err != nil {
+				t.Fatalf("invalid fixture MaxAge %q: %v", fields[2], err)
+			}
+			goMaxAge := maxAge
+			if maxAge == -1 {
+				goMaxAge = 0
+			} else if maxAge == 0 {
+				goMaxAge = -1
+			}
+			var expires time.Time
+			if fields[5] != "-" {
+				expires, err = time.Parse(http.TimeFormat, fields[5])
+				if err != nil {
+					t.Fatalf("invalid fixture Expires %q: %v", fields[5], err)
+				}
+			}
+			sameSite := http.SameSiteDefaultMode
+			switch fields[8] {
+			case "Lax":
+				sameSite = http.SameSiteLaxMode
+			case "Strict":
+				sameSite = http.SameSiteStrictMode
+			case "None":
+				sameSite = http.SameSiteNoneMode
+			}
+			cookie := &http.Cookie{
+				Name:        fixtureValue(fields[0]),
+				Value:       fixtureValue(fields[1]),
+				MaxAge:      goMaxAge,
+				Path:        fixtureValue(fields[3]),
+				Domain:      fixtureValue(fields[4]),
+				Expires:     expires,
+				Secure:      fields[6] == "true",
+				HttpOnly:    fields[7] == "true",
+				SameSite:    sameSite,
+				Partitioned: fields[9] == "true",
+			}
+			want := fixtureValue(fields[10])
+			if got := cookie.String(); got != want {
+				t.Fatalf("Cookie.String() = %q, want %q", got, want)
+			}
+			if want != "" {
+				recorder := httptest.NewRecorder()
+				http.SetCookie(recorder, cookie)
+				if got := recorder.Header().Get("Set-Cookie"); got != want {
+					t.Fatalf("http.SetCookie header = %q, want %q", got, want)
+				}
+			}
+		})
+	}
+}
+
 func TestW2SharedNetHTTPResponseCookiesParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_response_cookies.tsv", 4, "|")
 	if len(rows) != 4 {

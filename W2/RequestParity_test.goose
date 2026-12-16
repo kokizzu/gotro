@@ -915,8 +915,49 @@ fn verify_net_http_server_request_status() {
     assert(default_limit_status == 200 && strict_limit_status == 431 && negative_limit_status == 200);
 }
 
+fn verify_net_http_set_cookie_write() {
+    let fixture = L::ReadFile("W2/testdata/net_http_set_cookie_write.tsv");
+    assert(fixture.len > 0);
+    let lines = S::Split(fixture, "\n");
+    var cases = 0;
+    for line_index in lines.len {
+        let line = lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 11);
+        let name: const u8[:] = if fields[0] == "@empty" { "" } else { fields[0] };
+        let value: const u8[:] = if fields[1] == "@empty" { "" } else { fields[1] };
+        let max_age = S::AsI(fields[2]);
+        let path: const u8[:] = if fields[3] == "-" { "" } else { fields[3] };
+        let domain: const u8[:] = if fields[4] == "-" { "" } else { fields[4] };
+        let expires: const u8[:] = if fields[5] == "-" { "" } else { fields[5] };
+        let same_site: const u8[:] = if fields[8] == "Default" { "" } else { fields[8] };
+        var response_buffer: u8[>..] = [];
+        var keep_alive = true;
+        var stream = http::Stream { .. };
+        var reply = http::Reply {
+            buf: response_buffer, common: "", keep_alive: keep_alive, minor: 1,
+            head: false, stream: stream, ..
+        };
+        let wrote = W2Http::SetResponseCookie(
+            reply, name, value, max_age, path, fields[6] == "true",
+            fields[7] == "true", same_site, domain, expires, fields[9] == "true",
+        );
+        let want_write = fields[10] != "-";
+        assert(wrote == want_write);
+        if want_write {
+            assert(response_buffer == str("Set-Cookie: ", fields[10], "\r\n"));
+        } else {
+            assert(response_buffer.len == 0);
+        }
+        cases++;
+    }
+    assert(cases == 30);
+}
+
 fn main() {
     verify_cookiejar_storage_parity();
+    verify_net_http_set_cookie_write();
     verify_net_http_byte_range_parity();
     verify_net_http_serve_content_parity();
     verify_net_http_serve_content_error_headers();
