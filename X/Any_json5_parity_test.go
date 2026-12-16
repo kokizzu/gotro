@@ -23,6 +23,14 @@ func anyJSON5ParityFixtureValue(name string) any {
 		return 12.5
 	case "large-float":
 		return 1e20
+	case "integral-float":
+		return 1000.0
+	case "negative-zero-float":
+		return math.Copysign(0, -1)
+	case "small-float":
+		return 1e-7
+	case "float32-decimal":
+		return float32(0.1)
 	case "nan":
 		return math.NaN()
 	case "positive-infinity":
@@ -53,6 +61,12 @@ func anyJSON5ParityFixtureValue(name string) any {
 		return map[int64]any{1: []any{nil, "x"}}
 	case "nested-integer-map":
 		return map[int64]any{1: map[int64]any{2: "x"}}
+	case "integer-map-float":
+		return map[int64]any{7: math.Copysign(0, -1)}
+	case "nested-integer-map-float":
+		return map[int64]any{1: map[int64]any{2: 1e-7}}
+	case "string-map-float":
+		return map[string]any{"number": 1e20}
 	default:
 		panic("unknown JSON5 parity fixture case: " + name)
 	}
@@ -88,7 +102,7 @@ func TestAnyJson5ParityFixture(t *testing.T) {
 	if err := scanner.Err(); err != nil {
 		t.Fatalf("read shared Go/Goose JSON5 fixture: %v", err)
 	}
-	if caseCount != 21 {
-		t.Fatalf("shared Go/Goose JSON5 fixture has %d cases, want 21", caseCount)
+	if caseCount != 28 {
+		t.Fatalf("shared Go/Goose JSON5 fixture has %d cases, want 28", caseCount)
 	}
 }

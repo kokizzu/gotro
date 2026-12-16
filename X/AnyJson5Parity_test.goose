@@ -15,6 +15,14 @@ fn any_json5_fixture_value(name: const u8[:]) -> X::Any {
     if name == "uint" { return X::AnyUInt(0xFFFFFFFFFFFFFFFF); }
     if name == "float" { return X::AnyFloat(12.5); }
     if name == "large-float" { return X::AnyFloat(1.0e20); }
+    if name == "integral-float" { return X::AnyFloat(1000.0); }
+    if name == "negative-zero-float" { return X::AnyFloat(-0.0); }
+    if name == "small-float" { return X::AnyFloat(1e-7); }
+    if name == "float32-decimal" {
+        let value, valid = X::AnyFromMsgp("\xCA\x3D\xCC\xCC\xCD");
+        assert(valid);
+        return value;
+    }
     if name == "nan" {
         let value, valid = X::AnyFromMsgp("\xCB\x7F\xF8\x00\x00\x00\x00\x00\x00");
         assert(valid);
@@ -75,6 +83,29 @@ fn any_json5_fixture_value(name: const u8[:]) -> X::Any {
         assert(X::AnyMapAppend(outer_builder, outer_key, inner));
         return X::AnyMapFinish(outer_builder);
     }
+    if name == "integer-map-float" {
+        var builder = X::AnyMapBegin();
+        let key = X::AnyInt(7);
+        let value = X::AnyFloat(-0.0);
+        assert(X::AnyMapAppend(builder, key, value));
+        return X::AnyMapFinish(builder);
+    }
+    if name == "nested-integer-map-float" {
+        var inner_builder = X::AnyMapBegin();
+        let inner_key = X::AnyInt(2);
+        let inner_value = X::AnyFloat(1e-7);
+        assert(X::AnyMapAppend(inner_builder, inner_key, inner_value));
+        let inner = X::AnyMapFinish(inner_builder);
+        var outer_builder = X::AnyMapBegin();
+        let outer_key = X::AnyInt(1);
+        assert(X::AnyMapAppend(outer_builder, outer_key, inner));
+        return X::AnyMapFinish(outer_builder);
+    }
+    if name == "string-map-float" {
+        let value, valid = X::AnyFromJson("{\"number\":1e20}");
+        assert(valid);
+        return value;
+    }
     assert(false);
     return X::AnyInvalid();
 }
@@ -101,7 +132,7 @@ fn main() {
         }
         case_count++;
     }
-    assert(case_count == 21);
+    assert(case_count == 28);
 
     var signed_map_builder = X::AnyMapBegin();
     let signed_value = X::AnyString("seven");
