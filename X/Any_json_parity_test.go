@@ -20,6 +20,8 @@ func anyJSONParityFixtureValue(name string) any {
 		return uint64(^uint64(0))
 	case "float":
 		return 12.5
+	case "float32":
+		return float32(0.1)
 	case "string":
 		return `quote" slash\ line` + "\n"
 	case "binary":
@@ -83,7 +85,7 @@ func TestAnyJsonParityFixture(t *testing.T) {
 	if err := scanner.Err(); err != nil {
 		t.Fatalf("read shared Go/Goose JSON fixture: %v", err)
 	}
-	if caseCount != 19 {
-		t.Fatalf("shared Go/Goose JSON fixture has %d cases, want 19", caseCount)
+	if caseCount != 20 {
+		t.Fatalf("shared Go/Goose JSON fixture has %d cases, want 20", caseCount)
 	}
 }

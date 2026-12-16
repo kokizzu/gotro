@@ -8,6 +8,15 @@ import hash from "github.com/kaitk/goose-hash@v0.0.4";
 import S from "../S";
 import X from "../X";
 
+fn any_json_pretty_float32(value: f32) -> X::Any {
+    var msgpack: u8[>..] = [];
+    msgpack.push(0xCA);
+    binary::write_f32be(msgpack, value);
+    let encoded, valid = X::AnyFromMsgp(msgpack);
+    assert(valid);
+    return encoded;
+}
+
 fn any_json_pretty_fixture_value(name: const u8[:]) -> X::Any {
     if name == "null" { return X::AnyNull(); }
     if name == "bool" { return X::AnyBool(true); }
@@ -15,6 +24,18 @@ fn any_json_pretty_fixture_value(name: const u8[:]) -> X::Any {
     if name == "float" { return X::AnyFloat(12.5); }
     if name == "float-small" { return X::AnyFloat(0.0000001); }
     if name == "float-large" { return X::AnyFloat(1.0e21); }
+    if name == "float-integral" { return X::AnyFloat(1000.0); }
+    if name == "float-negative-zero" { return X::AnyFloat(-0.0); }
+    if name == "float-small-boundary" { return X::AnyFloat(1e-6); }
+    if name == "float-small-exponent" { return X::AnyFloat(1e-7); }
+    if name == "float-large-fixed" { return X::AnyFloat(1e20); }
+    if name == "float32-decimal" { return any_json_pretty_float32(0.1); }
+    if name == "float32-small-cutoff" { return any_json_pretty_float32(1e-6); }
+    if name == "float32-large-cutoff" { return any_json_pretty_float32(1e21); }
+    if name == "float32-negative-zero" { return any_json_pretty_float32(-0.0); }
+    if name == "float32-large-fixed" { return any_json_pretty_float32(1e20); }
+    if name == "float32-small-exponent" { return any_json_pretty_float32(1e-7); }
+    if name == "float32-maximum" { return any_json_pretty_float32(3.4028234663852886e38); }
     if name == "uint" { return X::AnyUInt(0xFFFFFFFFFFFFFFFF); }
     if name == "html-string" { return X::AnyString("<tag>&\xE2\x80\xA8>"); }
     if name == "escaped-string" { return X::AnyString("quote\" slash\\ tab\t nul\x00"); }
@@ -46,6 +67,13 @@ fn any_json_pretty_fixture_value(name: const u8[:]) -> X::Any {
         assert(X::AnyMapAppend(builder, key, value));
         return X::AnyMapFinish(builder);
     }
+    if name == "nested-float32" {
+        var builder = X::AnyMapBegin();
+        let key = X::AnyString("f");
+        let value = any_json_pretty_float32(0.1);
+        assert(X::AnyMapAppend(builder, key, value));
+        return X::AnyMapFinish(builder);
+    }
     assert(false);
     return X::AnyInvalid();
 }
@@ -72,7 +100,7 @@ fn main() {
         }
         case_count++;
     }
-    assert(case_count == 17);
+    assert(case_count == 30);
 
     let extension = X::AnyExtension(2, "opaque");
     let _, extension_ok = X::AnyToJsonPretty(extension);

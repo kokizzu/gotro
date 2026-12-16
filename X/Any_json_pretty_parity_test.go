@@ -3,6 +3,7 @@ package X
 import (
 	"bufio"
 	"encoding/json"
+	"math"
 	"os"
 	"strings"
 	"testing"
@@ -22,6 +23,30 @@ func anyJSONPrettyFixtureValue(name string) any {
 		return 1e-7
 	case "float-large":
 		return 1e21
+	case "float-integral":
+		return 1000.0
+	case "float-negative-zero":
+		return math.Copysign(0, -1)
+	case "float-small-boundary":
+		return 1e-6
+	case "float-small-exponent":
+		return 1e-7
+	case "float-large-fixed":
+		return 1e20
+	case "float32-decimal":
+		return float32(0.1)
+	case "float32-small-cutoff":
+		return float32(1e-6)
+	case "float32-large-cutoff":
+		return float32(1e21)
+	case "float32-negative-zero":
+		return float32(math.Copysign(0, -1))
+	case "float32-large-fixed":
+		return float32(1e20)
+	case "float32-small-exponent":
+		return float32(1e-7)
+	case "float32-maximum":
+		return float32(math.MaxFloat32)
 	case "uint":
 		return uint64(^uint64(0))
 	case "html-string":
@@ -47,6 +72,8 @@ func anyJSONPrettyFixtureValue(name string) any {
 		return map[int64]any{7: "seven", -2: "negative"}
 	case "binary-key-map":
 		return map[string]any{"bin": true}
+	case "nested-float32":
+		return map[string]any{"f": float32(0.1)}
 	default:
 		panic("unknown pretty JSON fixture case: " + name)
 	}
@@ -82,7 +109,7 @@ func TestAnyJsonPrettyParityFixture(t *testing.T) {
 	if err := scanner.Err(); err != nil {
 		t.Fatalf("read shared Go/Goose pretty JSON fixture: %v", err)
 	}
-	if caseCount != 17 {
-		t.Fatalf("shared Go/Goose pretty JSON fixture has %d cases, want 17", caseCount)
+	if caseCount != 30 {
+		t.Fatalf("shared Go/Goose pretty JSON fixture has %d cases, want 30", caseCount)
 	}
 }

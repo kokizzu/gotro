@@ -1400,7 +1400,9 @@ fn x_any_json_pretty_key_compare(source: const u8[:], left_offset: i64, right_of
     return 0, true;
 }
 
-fn x_any_json_pretty_append_scalar(source: const u8[:], value: S::MsgpValue, output: u8[>..]&) -> bool {
+fn x_any_json_pretty_append_scalar(
+    source: const u8[:], offset: i64, value: S::MsgpValue, output: u8[>..]&,
+) -> bool {
     if value.kind == AnyKindNil { output.append("null"); return true; }
     if value.kind == AnyKindBool { json::format_bool(output, value.boolean); return true; }
     if value.kind == AnyKindInt { json::format_int(output, value.signed); return true; }
@@ -1409,6 +1411,14 @@ fn x_any_json_pretty_append_scalar(source: const u8[:], value: S::MsgpValue, out
         if value.floating != value.floating
             || value.floating > 1.7976931348623157e308
             || value.floating < -1.7976931348623157e308 { return false; }
+        if source[offset] == 0xCA {
+            // Keep float32's shortest decimal before applying JSON notation rules.
+            let float32_text = str(value.floating as! f32);
+            let float32_value, parsed = parse_flt(float32_text);
+            if !parsed { return false; }
+            x_any_json_pretty_append_number(output, float32_value);
+            return true;
+        }
         x_any_json_pretty_append_number(output, value.floating);
         return true;
     }
@@ -1520,7 +1530,7 @@ recursive fn x_any_json_pretty_render(source: const u8[:], offset: i64, output: 
         output.push('}');
         return value.next, true;
     }
-    if !x_any_json_pretty_append_scalar(source, value, output) { return offset, false; }
+    if !x_any_json_pretty_append_scalar(source, offset, value, output) { return offset, false; }
     return value.next, true;
 }
 

@@ -14,6 +14,11 @@ fn any_json_fixture_value(name: const u8[:]) -> X::Any {
     if name == "int" { return X::AnyInt(-7); }
     if name == "uint" { return X::AnyUInt(0xFFFFFFFFFFFFFFFF); }
     if name == "float" { return X::AnyFloat(12.5); }
+    if name == "float32" {
+        let value, valid = X::AnyFromMsgp("\xCA\x3D\xCC\xCC\xCD");
+        assert(valid);
+        return value;
+    }
     if name == "string" { return X::AnyString("quote\" slash\\ line\n"); }
     if name == "binary" { return X::AnyBinary("bytes"); }
     if name == "invalid-utf8" { return X::AnyString("\xFF"); }
@@ -86,6 +91,6 @@ fn main() {
         }
         case_count++;
     }
-    assert(case_count == 19);
+    assert(case_count == 20);
     assert(failed_cases == 0);
 }
