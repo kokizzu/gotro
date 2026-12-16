@@ -103,7 +103,7 @@ hundred empty-body responses confirm HTTP/1 connection reuse.
 `W2HttpClient::DoWithCookieJar` mirrors Go's per-request and response-cookie
 callback order. `W2HttpCookieJar::CookieJar` is an optional in-memory store
 with host/domain/path matching, expiry, secure-cookie rules, and Go-compatible
-path/creation ordering; its 133-action shared fixture is checked against
+path/creation ordering; its 173-action shared fixture is checked against
 `net/http/cookiejar.New(nil)`. The live redirect integration sends cookies
 selected from a preloaded jar and verifies the final request header.
 `DoWithOwnedCookieJar` also applies response cookies before automatic redirect

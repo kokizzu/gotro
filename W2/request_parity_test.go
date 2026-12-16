@@ -2308,8 +2308,8 @@ func TestW2SharedCookieJarStorageParity(t *testing.T) {
 		t.Fatalf("create cookie jar: %v", err)
 	}
 	rows := readDelimitedParityRows(t, "net_http_cookiejar.tsv", 4, "|")
-	if len(rows) != 133 {
-		t.Fatalf("shared CookieJar cases = %d, want 133", len(rows))
+	if len(rows) != 173 {
+		t.Fatalf("shared CookieJar cases = %d, want 173", len(rows))
 	}
 	for index, row := range rows {
 		action, rawURL, value := row[0], row[2], row[3]
