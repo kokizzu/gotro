@@ -1,0 +1,9 @@
+# non-conflicting patterns separated by ~|method|host|escaped path|status|Allow header (- for empty)
+GET /item~POST /item|PUT|example.test|/item|405|GET, HEAD, POST
+GET /item|HEAD|example.test|/item|204|-
+HEAD /item|GET|example.test|/item|405|HEAD
+GET /one~POST /two|PUT|example.test|/one|405|GET, HEAD
+GET /one~POST /two|PUT|example.test|/none|404|-
+GET host.test/item~POST /item|PUT|host.test:8080|/item|405|GET, HEAD, POST
+GET /item~HEAD /item|PUT|example.test|/item|405|GET, HEAD
+/|PUT|example.test|/any/deep|204|-

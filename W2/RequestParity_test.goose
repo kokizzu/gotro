@@ -237,7 +237,7 @@ fn verify_net_http_servemux_patterns() {
         }
         cases++;
     }
-    assert(cases == 49);
+    assert(cases == 51);
 }
 
 fn verify_net_http_servemux_route_selection() {
@@ -279,11 +279,47 @@ fn verify_net_http_servemux_route_selection() {
     assert(cases == 12);
 }
 
+fn verify_net_http_servemux_methods() {
+    let fixture = L::ReadFile("W2/testdata/net_http_servemux_methods.tsv");
+    assert(fixture.len > 0);
+    let lines = S::Split(fixture, "\n");
+    var cases = 0;
+    for line_index in lines.len {
+        let line = lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 6);
+        var patterns: const u8[:][>..] = [];
+        let pattern_list = S::Split(fields[0], "~");
+        for pattern in pattern_list { patterns.push(pattern); }
+        let _, _, valid, matched = W2HttpServer::MatchPatterns(patterns, fields[1], fields[2], fields[3]);
+        assert(valid);
+        var status:       i64     = 404;
+        var actual_allow: u8[>..] = [];
+        if matched {
+            status = 204;
+        } else {
+            let allow, methods_valid = W2HttpServer::MatchingMethods(patterns, fields[1], fields[2], fields[3]);
+            assert(methods_valid);
+            if allow.len > 0 {
+                status = 405;
+                actual_allow.append(allow);
+            }
+        }
+        assert(status == S::AsI(fields[4]));
+        let expected_allow: const u8[:] = if fields[5] == "-" { "" } else { fields[5] };
+        assert(actual_allow == expected_allow);
+        cases++;
+    }
+    assert(cases == 8);
+}
+
 fn main() {
     verify_cookiejar_storage_parity();
     verify_net_http_byte_range_parity();
     verify_net_http_servemux_patterns();
     verify_net_http_servemux_route_selection();
+    verify_net_http_servemux_methods();
     var invalid_socks_session = http::session(100);
     let invalid_socks_response, invalid_socks_error = W2HttpClient::DoWithSOCKS5Proxy(
         invalid_socks_session, "GET", "http://127.0.0.1/", "http://127.0.0.1:1", [], "", "",

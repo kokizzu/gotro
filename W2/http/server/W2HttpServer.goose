@@ -17,7 +17,7 @@ fn MatchPattern(
     if !mux_pattern_path_valid(route_path, route_method) {
         return A::NewStringList(), false, false;
     }
-    if !mux_method_matches(route_method, method) || !mux_host_matches(route_host, host) {
+    if !mux_method_matches(route_method, method) || !mux_host_matches_for_mode(route_host, host, method == "CONNECT") {
         return A::NewStringList(), true, false;
     }
     let values, matched = mux_path_matches(route_path, path, method == "CONNECT");
@@ -47,6 +47,61 @@ fn MatchPatterns(
     let values, valid, matched = MatchPattern(patterns[best_index], method, host, path);
     if !valid || !matched { return -1, A::NewStringList(), false, false; }
     return best_index, values, true, true;
+}
+
+// MatchingMethods returns a sorted comma-space Allow value for patterns whose
+// host and path match, or an empty string if no method-specific pattern matches.
+// The caller checks MatchPatterns first; an empty-method pattern already matches
+// every request and therefore does not produce a method-mismatch response.
+fn MatchingMethods(
+    patterns: const u8[:][>..]&, request_method: const u8[:], host: const u8[:], path: const u8[:],
+) -> u8[>..], bool {
+    var candidates = A::NewStringList();
+    for pattern_index in patterns.len {
+        let route_method, route_host, route_path, valid = mux_pattern_parts(patterns[pattern_index]);
+        if !valid || !mux_pattern_path_valid(route_path, route_method) {
+            return [], false;
+        }
+        if route_method.len == 0 || !mux_host_matches_for_mode(route_host, host, request_method == "CONNECT") {
+            continue;
+        }
+        let _, path_matches = mux_path_matches(route_path, path, request_method == "CONNECT");
+        if !path_matches { continue; }
+        if !A::StringListContains(candidates, route_method) { A::StringListPush(candidates, route_method); }
+        if route_method == "GET" && !A::StringListContains(candidates, "HEAD") {
+            A::StringListPush(candidates, "HEAD");
+        }
+    }
+
+    var emitted = A::NewStringList();
+    var header: u8[>..] = [];
+    let candidate_count = A::StringListLen(candidates);
+    for _ in candidate_count {
+        var smallest: u8[>..] = [];
+        for candidate_index in candidate_count {
+            let candidate = A::StringListAt(candidates, candidate_index);
+            if A::StringListContains(emitted, candidate) { continue; }
+            if smallest.len == 0 || mux_string_less(candidate, smallest) {
+                smallest.clear();
+                smallest.append(candidate);
+            }
+        }
+        if smallest.len == 0 { break; }
+        if A::StringListLen(emitted) > 0 { header.append(", "); }
+        header.append(smallest);
+        A::StringListPush(emitted, smallest);
+    }
+    return header, true;
+}
+
+fn mux_string_less(left: const u8[:], right: const u8[:]) -> bool {
+    var index: i64 = 0;
+    while index < left.len && index < right.len {
+        if left[index] < right[index] { return true; }
+        if left[index] > right[index] { return false; }
+        index++;
+    }
+    return left.len < right.len;
 }
 
 fn mux_pattern_specificity(pattern: const u8[:], method: const u8[:]) -> i64 {
@@ -195,9 +250,9 @@ fn mux_method_matches(pattern: const u8[:], method: const u8[:]) -> bool {
     return pattern.len == 0 || pattern == method || (pattern == "GET" && method == "HEAD");
 }
 
-fn mux_host_matches(pattern: const u8[:], request_host: const u8[:]) -> bool {
+fn mux_host_matches_for_mode(pattern: const u8[:], request_host: const u8[:], preserve_port: bool) -> bool {
     if pattern.len == 0 { return true; }
-    let host = mux_host_without_port(request_host);
+    let host = if preserve_port { request_host } else { mux_host_without_port(request_host) };
     if host.len != pattern.len { return false; }
     for index in pattern.len {
         if pattern[index] != host[index] { return false; }

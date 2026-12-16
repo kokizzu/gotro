@@ -45,6 +45,8 @@ example.test|GET|example.test|/|false|false|-
 /foo/{id}|GET|example.test|/foo/%2E|true|true|id=.
 CONNECT //|CONNECT|example.test|//|true|true|-
 //|CONNECT|example.test|//foo|true|true|-
+CONNECT example.test/{$}|CONNECT|example.test|/|true|true|-
+CONNECT example.test/{$}|CONNECT|example.test:8080|/|true|false|-
 /a/}|GET|example.test|/a/}|true|true|-
 /a/%7Bid%7D|GET|example.test|/a/%7Bid%7D|true|true|-
 example}.test/files/{id}|GET|example.test|/files/abc|true|false|-

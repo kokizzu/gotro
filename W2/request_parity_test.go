@@ -5724,8 +5724,8 @@ func TestW2SharedNetHTTPServeMuxPatternParity(t *testing.T) {
 			}
 		})
 	}
-	if len(rows) != 49 {
-		t.Fatalf("ServeMux pattern fixture cases = %d, want 49", len(rows))
+	if len(rows) != 51 {
+		t.Fatalf("ServeMux pattern fixture cases = %d, want 51", len(rows))
 	}
 }
 
@@ -5747,7 +5747,13 @@ func serveMuxPatternOutcome(pattern, method, host, requestPath string) (valid, m
 		}
 	})
 	valid = true
-	request := httptest.NewRequest(method, "http://"+host+requestPath, nil)
+	var request *http.Request
+	if method == "CONNECT" {
+		request = httptest.NewRequest(method, requestPath, nil)
+		request.Host = host
+	} else {
+		request = httptest.NewRequest(method, "http://"+host+requestPath, nil)
+	}
 	mux.ServeHTTP(httptest.NewRecorder(), request)
 	return valid, matched, pathValues
 }
@@ -5836,6 +5842,42 @@ func serveMuxRoutesOutcome(patterns []string, method, host, requestPath string) 
 	request := httptest.NewRequest(method, "http://"+host+requestPath, nil)
 	mux.ServeHTTP(httptest.NewRecorder(), request)
 	return valid, routeIndex, pathValues
+}
+
+func TestW2SharedNetHTTPServeMuxMethodParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_servemux_methods.tsv", 6, "|")
+	for line, fields := range rows {
+		t.Run(strconv.Itoa(line+1), func(t *testing.T) {
+			patterns := strings.Split(fields[0], "~")
+			status, allow := serveMuxMethodOutcome(patterns, fields[1], fields[2], fields[3])
+			if want := mustAtoi(t, fields[4]); status != want {
+				t.Fatalf("net/http.ServeMux status = %d, want %d", status, want)
+			}
+			wantAllow := fields[5]
+			if wantAllow == "-" {
+				wantAllow = ""
+			}
+			if allow != wantAllow {
+				t.Fatalf("net/http.ServeMux Allow = %q, want %q", allow, wantAllow)
+			}
+		})
+	}
+	if len(rows) != 8 {
+		t.Fatalf("ServeMux method fixture cases = %d, want 8", len(rows))
+	}
+}
+
+func serveMuxMethodOutcome(patterns []string, method, host, requestPath string) (int, string) {
+	mux := http.NewServeMux()
+	for _, pattern := range patterns {
+		mux.HandleFunc(pattern, func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusNoContent)
+		})
+	}
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequest(method, "http://"+host+requestPath, nil)
+	mux.ServeHTTP(recorder, request)
+	return recorder.Code, recorder.Header().Get("Allow")
 }
 
 func TestW2SharedNetHTTPDetectContentTypeParity(t *testing.T) {
