@@ -195,6 +195,14 @@ func ToTime(x any) time.Time
 ```
 ToTime convert any to time
 
+The Goose port exposes `X::ToTime(X::Any&) -> X::Timestamp, bool`. Its
+nanosecond UTC instant covers null, `YYYY-MM-DD`, `YYYY-MM-DD HH:MM:SS`,
+fractional seconds with one through six digits, binary forms of those strings,
+and standard MessagePack timestamp extensions. Numeric calendar fields follow
+Go's `time.Date` normalization. Unsupported dynamic kinds and malformed values
+return `false`; Go's location name, monotonic clock reading, arbitrary Go
+`time.Time` values, and pointer forms have no Goose representation.
+
 #### func  ToU
 
 ```go

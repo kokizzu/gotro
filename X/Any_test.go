@@ -123,6 +123,9 @@ func TestTimeMsgpackAndMapConverters(t *testing.T) {
 	if got := ToTime(`bad`); !got.IsZero() {
 		t.Fatalf("ToTime invalid should return zero time, got %v", got)
 	}
+	if got, want := ToTime(`2024-13-32 24:00:00.4`), time.Date(2025, time.February, 2, 0, 0, 0, 400000000, time.UTC); !got.Equal(want) {
+		t.Fatalf("ToTime normalized fields mismatch: want=%v got=%v", want, got)
+	}
 
 	type payload struct {
 		A int
@@ -163,6 +166,41 @@ func TestTimeMsgpackAndMapConverters(t *testing.T) {
 	}
 	if got := ToMSS(map[string]string{`a`: `b`}); got[`a`] != `b` {
 		t.Fatalf("ToMSS mismatch: %#v", got)
+	}
+}
+
+func TestGooseTimestampMessagePackFixture(t *testing.T) {
+	cases := []struct {
+		name string
+		wire []byte
+		want time.Time
+	}{
+		{
+			name: "timestamp64",
+			wire: []byte{0xD7, 0xFF, 0x1D, 0x6F, 0x34, 0x54, 0x65, 0xE1, 0x37, 0x58},
+			want: time.Unix(1709258584, 123456789).UTC(),
+		},
+		{
+			name: "timestamp32",
+			wire: []byte{0xD6, 0xFF, 0x65, 0xE1, 0x37, 0x58},
+			want: time.Unix(1709258584, 0).UTC(),
+		},
+		{
+			name: "timestamp96_negative_seconds",
+			wire: []byte{0xC7, 0x0C, 0xFF, 0x3A, 0xDE, 0x68, 0xB1, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF},
+			want: time.Unix(-1, 987654321).UTC(),
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var got time.Time
+			if err := msgpack.Unmarshal(tc.wire, &got); err != nil {
+				t.Fatalf("msgpack.Unmarshal timestamp: %v", err)
+			}
+			if !got.Equal(tc.want) {
+				t.Fatalf("timestamp mismatch: want=%s got=%s", tc.want.Format(time.RFC3339Nano), got.Format(time.RFC3339Nano))
+			}
+		})
 	}
 }
 

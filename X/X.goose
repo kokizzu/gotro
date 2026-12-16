@@ -11,6 +11,13 @@ namespace X;
 
 type AnyArray = A::X;
 
+// Timestamp is a UTC instant with nanosecond precision. Its zero value matches
+// Go's time.Time{}; Go location names and monotonic clock data are not retained.
+struct Timestamp {
+    UnixSeconds: i64 = -62135596800,
+    Nanoseconds: i64 = 0,
+}
+
 fn ToU(value: u64) -> u64 { return value; }
 fn ToU(value: i64) -> u64 { return value as! u64; }
 fn ToU(value: f64) -> u64 { return value as! u64; }
@@ -2141,6 +2148,134 @@ fn ToBool(value: Any&) -> bool {
         }
     }
     return false;
+}
+
+// ToTime converts an explicit X::Any value to a UTC timestamp. Null maps to
+// Go's zero time; strings and binary values use Go's ToTime text layouts, and
+// extension -1 decodes the standard MessagePack timestamp. Invalid or
+// unsupported values return a zero timestamp and false instead of logging.
+fn ToTime(value: Any&) -> Timestamp, bool {
+    let kind = AnyKind(value);
+    if kind == AnyKindNil { return Timestamp { .. }, true; }
+    if kind == AnyKindString || kind == AnyKindBinary {
+        let text, valid = AnyAsStringOrBinary(value);
+        if !valid { return Timestamp { .. }, false; }
+        return parse_any_timestamp_text(text);
+    }
+    if kind == AnyKindExtension {
+        let extension_type, type_valid = AnyExtensionType(value);
+        if !type_valid || extension_type != -1 { return Timestamp { .. }, false; }
+        let bytes, bytes_valid = AnyExtensionBytes(value);
+        if !bytes_valid { return Timestamp { .. }, false; }
+        return parse_any_timestamp_msgpack(bytes);
+    }
+    return Timestamp { .. }, false;
+}
+
+fn parse_any_timestamp_text(value: const u8[:]) -> Timestamp, bool {
+    let empty = Timestamp { .. };
+    if value.len != 10 && value.len != 19 && (value.len < 21 || value.len > 26) { return empty, false; }
+    let zero_text: const u8[:] = "0000-00-00 00:00:00.000000";
+    if value == zero_text[..value.len] { return empty, true; }
+    if value[4] != '-' || value[7] != '-' { return empty, false; }
+    let year, year_ok = parse_any_timestamp_digits(value[..4]);
+    let month, month_ok = parse_any_timestamp_digits(value[5..7]);
+    let day, day_ok = parse_any_timestamp_digits(value[8..10]);
+    if !year_ok || !month_ok || !day_ok { return empty, false; }
+    if value.len == 10 { return any_timestamp_from_fields(year, month, day, 0, 0, 0, 0), true; }
+    if value[10] != ' ' || value[13] != ':' || value[16] != ':' { return empty, false; }
+    let hour, hour_ok = parse_any_timestamp_digits(value[11..13]);
+    let minute, minute_ok = parse_any_timestamp_digits(value[14..16]);
+    let second, second_ok = parse_any_timestamp_digits(value[17..19]);
+    if !hour_ok || !minute_ok || !second_ok { return empty, false; }
+    var nanoseconds: i64 = 0;
+    if value.len > 19 {
+        if value[19] != '.' { return empty, false; }
+        var place: i64 = 100000000;
+        for digit in value[20..] {
+            if digit < '0' || digit > '9' { return empty, false; }
+            nanoseconds += (digit - '0') * place;
+            place /= 10;
+        }
+    }
+    return any_timestamp_from_fields(year, month, day, hour, minute, second, nanoseconds), true;
+}
+
+fn parse_any_timestamp_msgpack(value: const u8[:]) -> Timestamp, bool {
+    let empty = Timestamp { .. };
+    if value.len == 4 {
+        let seconds = any_timestamp_read_be(value, 0, 4) as! i64;
+        return Timestamp { UnixSeconds: seconds, Nanoseconds: 0 }, true;
+    }
+    if value.len == 8 {
+        let packed = any_timestamp_read_be(value, 0, 8);
+        let nanoseconds = (packed >> 34) as! i64;
+        let seconds = (packed & 0x3FFFFFFFF) as! i64;
+        if nanoseconds >= 1000000000 { return empty, false; }
+        return Timestamp { UnixSeconds: seconds, Nanoseconds: nanoseconds }, true;
+    }
+    if value.len == 12 {
+        let nanoseconds = any_timestamp_read_be(value, 0, 4) as! i64;
+        let seconds = any_timestamp_read_be(value, 4, 8) as! i64;
+        if nanoseconds >= 1000000000 { return empty, false; }
+        return Timestamp { UnixSeconds: seconds, Nanoseconds: nanoseconds }, true;
+    }
+    return empty, false;
+}
+
+fn any_timestamp_from_fields(
+    year_value: i64, month_value: i64, day_value: i64,
+    hour:       i64, minute: i64, second: i64, nanoseconds: i64,
+) -> Timestamp {
+    var year = year_value;
+    var month = month_value;
+    var day = day_value;
+    if year <= 0 { year = 1; }
+    if month <= 0 { month = 1; }
+    if day <= 0 { day = 1; }
+    let month_index = month - 1;
+    let year_delta = any_timestamp_floor_div(month_index, 12);
+    year += year_delta;
+    month = month_index - year_delta * 12 + 1;
+    let days = any_timestamp_days_from_civil(year, month, 1) + day - 1;
+    return Timestamp {
+        UnixSeconds: days * 86400 + hour * 3600 + minute * 60 + second,
+        Nanoseconds: nanoseconds,
+    };
+}
+
+fn parse_any_timestamp_digits(value: const u8[:]) -> i64, bool {
+    if value.len == 0 { return 0, false; }
+    var result: i64 = 0;
+    for digit in value {
+        if digit < '0' || digit > '9' { return 0, false; }
+        result = result * 10 + digit - '0';
+    }
+    return result, true;
+}
+
+fn any_timestamp_read_be(value: const u8[:], start: i64, count: i64) -> u64 {
+    var result: u64 = 0;
+    for index in count { result = (result << 8) | value[start + index]; }
+    return result;
+}
+
+fn any_timestamp_days_from_civil(year: i64, month: i64, day: i64) -> i64 {
+    var adjusted_year = year;
+    if month <= 2 { adjusted_year -= 1; }
+    let era = any_timestamp_floor_div(adjusted_year, 400);
+    let year_of_era = adjusted_year - era * 400;
+    let adjusted_month = if month > 2 { month - 3 } else { month + 9 };
+    let day_of_year = (153 * adjusted_month + 2) / 5 + day - 1;
+    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+    return era * 146097 + day_of_era - 719468;
+}
+
+fn any_timestamp_floor_div(value: i64, divisor: i64) -> i64 {
+    let quotient = value / divisor;
+    let remainder = value % divisor;
+    if value < 0 && remainder != 0 { return quotient - 1; }
+    return quotient;
 }
 
 // ToArr copies a valid MessagePack array value into out's compact AnyArray

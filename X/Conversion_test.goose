@@ -269,6 +269,42 @@ fn main() {
     let _, any_extension_json_ok = X::AnyToJson(any_extension);
     assert(!any_extension_json_ok);
 
+    let zero_timestamp, zero_timestamp_ok = X::ToTime(any_null);
+    assert(zero_timestamp_ok && zero_timestamp.UnixSeconds == -62135596800 && zero_timestamp.Nanoseconds == 0);
+    let time_text = X::AnyString("2024-02-29 23:59:58.123456");
+    let parsed_timestamp, parsed_timestamp_ok = X::ToTime(time_text);
+    assert(parsed_timestamp_ok && parsed_timestamp.UnixSeconds == 1709251198 && parsed_timestamp.Nanoseconds == 123456000);
+    let date_binary = X::AnyBinary("2024-02-29");
+    let parsed_date, parsed_date_ok = X::ToTime(date_binary);
+    assert(parsed_date_ok && parsed_date.UnixSeconds == 1709164800 && parsed_date.Nanoseconds == 0);
+    let zero_time_text = X::AnyString("0000-00-00 00:00:00.000000");
+    let parsed_zero_text, parsed_zero_text_ok = X::ToTime(zero_time_text);
+    assert(parsed_zero_text_ok && parsed_zero_text.UnixSeconds == -62135596800 && parsed_zero_text.Nanoseconds == 0);
+    let normalized_time = X::AnyString("2024-13-32 24:00:00.4");
+    let normalized_timestamp, normalized_timestamp_ok = X::ToTime(normalized_time);
+    assert(normalized_timestamp_ok && normalized_timestamp.UnixSeconds == 1738454400 && normalized_timestamp.Nanoseconds == 400000000);
+    let invalid_time = X::AnyString("2024-02-29T23:59:58Z");
+    let invalid_timestamp, invalid_timestamp_ok = X::ToTime(invalid_time);
+    assert(!invalid_timestamp_ok && invalid_timestamp.UnixSeconds == -62135596800 && invalid_timestamp.Nanoseconds == 0);
+    let unsupported_time = X::AnyInt(1709251198);
+    let _, unsupported_time_ok = X::ToTime(unsupported_time);
+    assert(!unsupported_time_ok);
+    let msgpack_timestamp64 = X::AnyExtension(-1, "\x1D\x6F\x34\x54\x65\xE1\x37\x58");
+    let timestamp64, timestamp64_ok = X::ToTime(msgpack_timestamp64);
+    assert(timestamp64_ok && timestamp64.UnixSeconds == 1709258584 && timestamp64.Nanoseconds == 123456789);
+    let msgpack_timestamp96 = X::AnyExtension(-1, "\x3A\xDE\x68\xB1\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF");
+    let timestamp96, timestamp96_ok = X::ToTime(msgpack_timestamp96);
+    assert(timestamp96_ok && timestamp96.UnixSeconds == -1 && timestamp96.Nanoseconds == 987654321);
+    let msgpack_timestamp32 = X::AnyExtension(-1, "\x65\xE1\x37\x58");
+    let timestamp32, timestamp32_ok = X::ToTime(msgpack_timestamp32);
+    assert(timestamp32_ok && timestamp32.UnixSeconds == 1709258584 && timestamp32.Nanoseconds == 0);
+    let invalid_msgpack_timestamp = X::AnyExtension(-1, "\xEE\x6B\x28\x00\x00\x00\x00\x00");
+    let _, invalid_msgpack_timestamp_ok = X::ToTime(invalid_msgpack_timestamp);
+    assert(!invalid_msgpack_timestamp_ok);
+    let wrong_type_timestamp = X::AnyExtension(-7, "\x65\xE1\x37\x58");
+    let _, wrong_type_timestamp_ok = X::ToTime(wrong_type_timestamp);
+    assert(!wrong_type_timestamp_ok);
+
     // Any shares one integer slot across bool, signed, and unsigned variants,
     // and preserves exact MessagePack bytes for compound values and fallback cases.
     let tagged_invalid = X::AnyInvalid();
