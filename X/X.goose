@@ -1024,26 +1024,77 @@ fn x_any_yaml_append_prefix(out: u8[>..]&, spaces: i64, dashes: i64) {
     for _ in dashes { out.append("- "); }
 }
 
-fn x_any_yaml_plain_string(value: const u8[:]) -> bool {
-    if value.len == 0 || value[0] == ' ' || value[value.len - 1] == ' ' { return false; }
-    if value == "null" || value == "Null" || value == "NULL" ||
-        value == "true" || value == "True" || value == "TRUE" ||
-        value == "false" || value == "False" || value == "FALSE" ||
-        value == "yes" || value == "no" || value == "on" || value == "off" { return false; }
-    let _, integer = parse_int(value, 10);
-    let _, number = parse_flt(value);
-    if integer || number { return false; }
-    for byte in value {
-        if byte == ':' || byte == '#' || byte == '[' || byte == ']' ||
-            byte == '{' || byte == '}' || byte == ',' || byte == '"' ||
-            byte == '\'' || byte == '\n' || byte == '\r' || byte == '\t' ||
-            byte == '&' || byte == '*' || byte == '!' || byte == '|' ||
-            byte == '>' || byte == '%' || byte == '@' || byte == '`' || byte == '\\' {
+fn x_any_yaml_looks_numeric(value: const u8[:]) -> bool {
+    if value.len == 0 || value == "-" || value == "." || value == "+" || value == "_" || value[0] == '_' {
+        return false;
+    }
+    let negative = value[0] == '-';
+    var dot_found = false;
+    var exponent = false;
+    for index in value.len {
+        let byte = value[index];
+        if byte == 'x' || byte == 'o' {
+            if (negative && index == 2) || (!negative && index == 1) { continue; }
             return false;
         }
+        if byte >= '0' && byte <= '9' { continue; }
+        if (byte >= 'a' && byte <= 'f') || (byte >= 'A' && byte <= 'F') {
+            let hexadecimal = (value.len > 2 && value[0] == '0' && value[1] == 'x') ||
+                (value.len > 3 && negative && value[1] == '0' && value[2] == 'x');
+            if hexadecimal { continue; }
+            if byte == 'b' && ((negative && index == 2) || (!negative && index == 1)) { continue; }
+            if (byte == 'e' || byte == 'E') && dot_found { exponent = true; continue; }
+            return false;
+        }
+        if byte == '.' {
+            if dot_found { return false; }
+            dot_found = true;
+            continue;
+        }
+        if byte == '-' || byte == '+' {
+            if index == 0 || exponent { continue; }
+            return false;
+        }
+        if byte == '_' { continue; }
+        return false;
     }
-    if value[0] == '-' || value[0] == '?' { return false; }
     return true;
+}
+
+fn x_any_yaml_looks_like_time(value: const u8[:]) -> bool {
+    for index in value.len {
+        let byte = value[index];
+        if byte == ':' || (byte >= '1' && byte <= '9') { continue; }
+        if byte == '0' && index != 0 { continue; }
+        return false;
+    }
+    return value.len > 0;
+}
+
+fn x_any_yaml_needs_quote(value: const u8[:]) -> bool {
+    if value.len == 0 { return true; }
+    if value == "null" || value == "Null" || value == "NULL" || value == "~" ||
+        value == "true" || value == "True" || value == "TRUE" ||
+        value == "false" || value == "False" || value == "FALSE" ||
+        value == ".inf" || value == ".Inf" || value == ".INF" ||
+        value == "-.inf" || value == "-.Inf" || value == "-.INF" ||
+        value == ".nan" || value == ".NaN" || value == ".NAN" { return true; }
+    if x_any_yaml_looks_numeric(value) { return true; }
+    let first = value[0];
+    if first == '*' || first == '&' || first == '[' || first == '{' || first == '}' ||
+        first == ']' || first == ',' || first == '!' || first == '|' || first == '>' ||
+        first == '%' || first == '\'' || first == '"' { return true; }
+    if value[value.len - 1] == ':' || x_any_yaml_looks_like_time(value) { return true; }
+    for index in value.len {
+        let byte = value[index];
+        if byte == '#' || byte == '\\' { return true; }
+        if byte == ':' && index + 1 < value.len && value[index + 1] == ' ' { return true; }
+    }
+    return false;
+}
+
+fn x_any_yaml_plain_string(value: const u8[:]) -> bool {
+    return !x_any_yaml_needs_quote(value);
 }
 
 fn x_any_yaml_append_text(out: u8[>..]&, value: const u8[:]) {
@@ -1059,6 +1110,46 @@ fn x_any_yaml_string_less(left: const u8[:], right: const u8[:]) -> bool {
     return left.len < right.len;
 }
 
+fn x_any_yaml_key_text(source: const u8[:], key: S::MsgpValue) -> u8[>..], bool {
+    var text: u8[>..] = [];
+    if key.kind == AnyKindBool {
+        text.append(if key.boolean { "true" } else { "false" });
+        return text, true;
+    }
+    if key.kind == AnyKindInt { text.append(I::ToS(key.signed)); return text, true; }
+    if key.kind == AnyKindUInt { text.append(I::UToS(key.unsigned)); return text, true; }
+    if key.kind == AnyKindFloat { text.append(str(key.floating)); return text, true; }
+    if key.kind == AnyKindString {
+        let start = key.bytes_start;
+        let end = start + key.bytes_len;
+        if start < 0 || end > source.len { return [], false; }
+        text.append(source[start..end]);
+        return text, true;
+    }
+    return [], false;
+}
+
+fn x_any_yaml_key_compare(source: const u8[:], left_offset: i64, right_offset: i64) -> i64, bool {
+    let left, left_valid = S::MsgpReadValue(source, left_offset);
+    let right, right_valid = S::MsgpReadValue(source, right_offset);
+    if !left_valid || !right_valid { return 0, false; }
+    let left_text, left_text_valid = x_any_yaml_key_text(source, left);
+    let right_text, right_text_valid = x_any_yaml_key_text(source, right);
+    if !left_text_valid || !right_text_valid { return 0, false; }
+    if x_any_yaml_string_less(left_text, right_text) { return -1, true; }
+    if x_any_yaml_string_less(right_text, left_text) { return 1, true; }
+    return 0, true;
+}
+
+fn x_any_yaml_append_key(source: const u8[:], key_offset: i64, out: u8[>..]&) -> bool {
+    let key, key_valid = S::MsgpReadValue(source, key_offset);
+    if !key_valid { return false; }
+    let text, text_valid = x_any_yaml_key_text(source, key);
+    if !text_valid { return false; }
+    x_any_yaml_append_text(out, text);
+    return true;
+}
+
 fn x_any_yaml_append_scalar(source: const u8[:], value: S::MsgpValue, out: u8[>..]&) -> bool {
     if value.kind == AnyKindNil { out.append("null"); return true; }
     if value.kind == AnyKindBool {
@@ -1071,7 +1162,11 @@ fn x_any_yaml_append_scalar(source: const u8[:], value: S::MsgpValue, out: u8[>.
         if value.floating != value.floating { out.append(".nan"); return true; }
         if value.floating > 0.0 && value.floating / 2.0 == value.floating { out.append(".inf"); return true; }
         if value.floating < 0.0 && value.floating / 2.0 == value.floating { out.append("-.inf"); return true; }
-        out.append(F::ToS(value.floating));
+        let rendered = str(value.floating);
+        out.append(rendered);
+        if find(rendered, ".") < 0 && find(rendered, "e") < 0 && find(rendered, "E") < 0 {
+            out.append(".0");
+        }
         return true;
     }
     if value.kind == AnyKindString {
@@ -1148,32 +1243,39 @@ recursive fn x_any_yaml_render(
             out.append("{}\n");
             return value.next, true;
         }
-        var previous_key_start: i64 = 0;
-        var previous_key_end:   i64 = 0;
+        var previous_key_offset:  i64 = 0;
+        var previous_entry_index: i64 = -1;
         var has_previous = false;
         for output_index in count {
-            var candidate_key_start:    i64 = 0;
-            var candidate_key_end:      i64 = 0;
+            var candidate_key_offset:   i64 = 0;
             var candidate_value_offset: i64 = 0;
+            var candidate_entry_index:  i64 = -1;
             var candidate_found = false;
             var scan = cursor;
-            for _ in count {
+            for input_index in count {
                 let key, key_valid = S::MsgpReadValue(source, scan);
-                if !key_valid || key.kind != AnyKindString { return offset, false; }
-                let key_start = key.bytes_start;
-                let key_end = key_start + key.bytes_len;
-                if key_start < 0 || key_end > source.len { return offset, false; }
+                if !key_valid { return offset, false; }
                 let value_offset = key.next;
                 let child, child_valid = S::MsgpReadValue(source, value_offset);
                 if !child_valid { return offset, false; }
-                if !has_previous || x_any_yaml_string_less(source[previous_key_start..previous_key_end], source[key_start..key_end]) {
-                    if !candidate_found || x_any_yaml_string_less(source[key_start..key_end], source[candidate_key_start..candidate_key_end]) {
-                        candidate_key_start = key_start;
-                        candidate_key_end = key_end;
+                var eligible = true;
+                if has_previous {
+                    let previous_order, previous_order_valid = x_any_yaml_key_compare(source, previous_key_offset, scan);
+                    if !previous_order_valid { return offset, false; }
+                    eligible = previous_order < 0 || (previous_order == 0 && input_index > previous_entry_index);
+                }
+                if eligible {
+                    var choose = !candidate_found;
+                    if candidate_found {
+                        let candidate_order, candidate_order_valid = x_any_yaml_key_compare(source, scan, candidate_key_offset);
+                        if !candidate_order_valid { return offset, false; }
+                        choose = candidate_order < 0 || (candidate_order == 0 && input_index < candidate_entry_index);
+                    }
+                    if choose {
+                        candidate_key_offset = scan;
                         candidate_value_offset = value_offset;
+                        candidate_entry_index = input_index;
                         candidate_found = true;
-                    } else if source[key_start..key_end] == source[candidate_key_start..candidate_key_end] {
-                        candidate_value_offset = value_offset;
                     }
                 }
                 scan = child.next;
@@ -1181,7 +1283,7 @@ recursive fn x_any_yaml_render(
             if !candidate_found { return offset, false; }
             if output_index == 0 { x_any_yaml_append_prefix(out, first_indent, first_dashes); }
             else { x_any_yaml_append_prefix(out, indentation, 0); }
-            x_any_yaml_append_text(out, source[candidate_key_start..candidate_key_end]);
+            if !x_any_yaml_append_key(source, candidate_key_offset, out) { return offset, false; }
             let value_offset = candidate_value_offset;
             let child, child_valid = S::MsgpReadValue(source, value_offset);
             if !child_valid { return offset, false; }
@@ -1219,8 +1321,8 @@ recursive fn x_any_yaml_render(
                 if !x_any_yaml_append_scalar(source, child, out) { return offset, false; }
                 out.push('\n');
             }
-            previous_key_start = candidate_key_start;
-            previous_key_end = candidate_key_end;
+            previous_key_offset = candidate_key_offset;
+            previous_entry_index = candidate_entry_index;
             has_previous = true;
         }
         return value.next, true;
@@ -1233,9 +1335,10 @@ recursive fn x_any_yaml_render(
 }
 
 // AnyToYaml serializes the explicitly represented dynamic value. It supports
-// scalar values, byte slices, arrays, and maps with string keys; extension
-// values, invalid values, and non-string map keys return false. Reflection- or
-// struct-based Go values have no Goose representation here.
+// scalar values, byte slices, arrays, and maps with boolean, numeric, or string
+// keys; extension values, invalid values, nil keys, and maps with binary or
+// compound keys return false. Reflection- or struct-based Go values have no
+// Goose representation here.
 fn AnyToYaml(value: Any&) -> u8[>..], bool {
     if !AnyIsValid(value) { return [], false; }
     let source = AnyToMsgp(value);

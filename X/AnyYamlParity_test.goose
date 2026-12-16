@@ -18,6 +18,16 @@ fn any_yaml_fixture_value(name: const u8[:]) -> X::Any {
     if name == "empty-string" { return X::AnyString(""); }
     if name == "keyword-string" { return X::AnyString("true"); }
     if name == "special-string" { return X::AnyString("hello: # quoted \"text\""); }
+    if name == "float-integral" { return X::AnyFloat(12.0); }
+    if name == "float-exponent" { return X::AnyFloat(1e20); }
+    if name == "float-small" { return X::AnyFloat(1e-8); }
+    if name == "yes-string" { return X::AnyString("yes"); }
+    if name == "colon-string" { return X::AnyString("a:b"); }
+    if name == "time-string" { return X::AnyString("12:34"); }
+    if name == "hyphen-string" { return X::AnyString("-hello"); }
+    if name == "exponent-string" { return X::AnyString("1e+20"); }
+    if name == "tilde-string" { return X::AnyString("~"); }
+    if name == "inf-string" { return X::AnyString(".inf"); }
     if name == "binary" { return X::AnyBinary("\x00\xFFA"); }
     if name == "empty-array" || name == "array" || name == "nested" ||
         name == "nested-array" || name == "nested-map" {
@@ -29,6 +39,30 @@ fn any_yaml_fixture_value(name: const u8[:]) -> X::Any {
         let value, valid = X::AnyFromJson(source);
         assert(valid);
         return value;
+    }
+    if name == "mixed-key-map" {
+        var builder = X::AnyMapBegin();
+        let negative_key = X::AnyInt(-2);
+        let negative_value = X::AnyString("negative");
+        let float_key = X::AnyFloat(1.5);
+        let float_value = X::AnyString("half");
+        let large_float_key = X::AnyFloat(1e20);
+        let large_float_value = X::AnyString("huge");
+        let unsigned_key = X::AnyUInt(7);
+        let unsigned_value = X::AnyString("seven");
+        let false_key = X::AnyBool(false);
+        let false_value = X::AnyString("disabled");
+        let string_value = X::AnyString("mixed");
+        let true_key = X::AnyBool(true);
+        let true_value = X::AnyString("enabled");
+        assert(X::AnyMapAppend(builder, negative_key, negative_value));
+        assert(X::AnyMapAppend(builder, float_key, float_value));
+        assert(X::AnyMapAppend(builder, large_float_key, large_float_value));
+        assert(X::AnyMapAppend(builder, unsigned_key, unsigned_value));
+        assert(X::AnyMapAppend(builder, false_key, false_value));
+        assert(X::AnyMapAppendString(builder, "name", string_value));
+        assert(X::AnyMapAppend(builder, true_key, true_value));
+        return X::AnyMapFinish(builder);
     }
     if name == "empty-map" {
         let value, valid = X::AnyFromJson("{}");
@@ -61,7 +95,7 @@ fn main() {
         }
         case_count++;
     }
-    assert(case_count == 16);
+    assert(case_count == 27);
 
     let invalid = X::AnyInvalid();
     let _, invalid_ok = X::AnyToYaml(invalid);
@@ -69,11 +103,24 @@ fn main() {
     let extension = X::AnyExtension(2, "opaque");
     let _, extension_ok = X::AnyToYaml(extension);
     assert(!extension_ok);
-    var non_string_key_builder = X::AnyMapBegin();
-    let integer_key = X::AnyInt(1);
+    var unsupported_key_builder = X::AnyMapBegin();
+    let binary_key = X::AnyBinary("key");
     let map_value = X::AnyString("value");
-    assert(X::AnyMapAppend(non_string_key_builder, integer_key, map_value));
-    let non_string_key_map = X::AnyMapFinish(non_string_key_builder);
-    let _, non_string_key_ok = X::AnyToYaml(non_string_key_map);
-    assert(!non_string_key_ok);
+    assert(X::AnyMapAppend(unsupported_key_builder, binary_key, map_value));
+    let unsupported_key_map = X::AnyMapFinish(unsupported_key_builder);
+    let _, unsupported_key_ok = X::AnyToYaml(unsupported_key_map);
+    assert(!unsupported_key_ok);
+    var null_key_builder = X::AnyMapBegin();
+    let null_key = X::AnyNull();
+    assert(X::AnyMapAppend(null_key_builder, null_key, map_value));
+    let null_key_map = X::AnyMapFinish(null_key_builder);
+    let _, null_key_ok = X::AnyToYaml(null_key_map);
+    assert(!null_key_ok);
+    let compound_key, compound_key_valid = X::AnyFromJson("[1,2]");
+    assert(compound_key_valid);
+    var compound_key_builder = X::AnyMapBegin();
+    assert(X::AnyMapAppend(compound_key_builder, compound_key, map_value));
+    let compound_key_map = X::AnyMapFinish(compound_key_builder);
+    let _, compound_key_ok = X::AnyToYaml(compound_key_map);
+    assert(!compound_key_ok);
 }

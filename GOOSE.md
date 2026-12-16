@@ -421,6 +421,10 @@ cutset by decoded UTF-8 code points rather than individual bytes.
 - Automatic Go reflection-driven `map[string]any`/`[]any` conversion and
   arbitrary struct serialization remain unsupported. `X::Any` supports
   explicitly constructed or parsed dynamic values without reflection.
+  `X::AnyToYaml` serializes those values and sorts boolean, numeric, and string
+  map keys by their formatted text, matching Go's YAML encoder. It rejects nil
+  keys because the pinned Go encoder panics on them, as well as binary and
+  compound keys that do not fit Go's comparable map-key behavior.
 
 ### Tagged dynamic values
 

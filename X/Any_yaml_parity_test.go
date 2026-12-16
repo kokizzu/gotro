@@ -28,6 +28,26 @@ func anyYAMLFixtureValue(name string) any {
 		return "true"
 	case "special-string":
 		return "hello: # quoted \"text\""
+	case "float-integral":
+		return float64(12)
+	case "float-exponent":
+		return float64(1e20)
+	case "float-small":
+		return float64(1e-8)
+	case "yes-string":
+		return "yes"
+	case "colon-string":
+		return "a:b"
+	case "time-string":
+		return "12:34"
+	case "hyphen-string":
+		return "-hello"
+	case "exponent-string":
+		return "1e+20"
+	case "tilde-string":
+		return "~"
+	case "inf-string":
+		return ".inf"
 	case "binary":
 		return []byte{0, 0xff, 'A'}
 	case "empty-array":
@@ -45,6 +65,16 @@ func anyYAMLFixtureValue(name string) any {
 		return []any{[]any{int64(1), int64(2)}, []any{int64(3), int64(4)}}
 	case "nested-map":
 		return map[string]any{"outer": map[string]any{"value": "nested"}}
+	case "mixed-key-map":
+		return map[any]any{
+			int64(-2):     "negative",
+			float64(1.5):  "half",
+			float64(1e20): "huge",
+			uint64(7):     "seven",
+			false:         "disabled",
+			"name":        "mixed",
+			true:          "enabled",
+		}
 	default:
 		panic("unknown YAML fixture case: " + name)
 	}
