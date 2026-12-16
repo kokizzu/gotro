@@ -4224,7 +4224,7 @@ async function runW2HttpClientIntegration() {
           response.setHeader('X-Seen-Cookie', request.headers.cookie);
           response.end('cookie-jar-ok');
         } else if (parsed.pathname === '/cookie-jar-owned-start') {
-          const want = 'session=two; branch="two words"';
+          const want = 'session=old; branch="two words"';
           if (request.headers.cookie !== want) {
             throw new Error(`owned jar start Cookie = ${request.headers.cookie}, want ${want}`);
           }
@@ -4234,13 +4234,13 @@ async function runW2HttpClientIntegration() {
           });
           response.end('cookie-jar-owned-start');
         } else if (parsed.pathname === '/cookie-jar-owned-middle') {
-          const want = 'session=two; branch="two words"';
+          const want = 'session=one; branch="two words"';
           if (request.headers.cookie !== want) {
             throw new Error(`owned jar middle Cookie = ${request.headers.cookie}, want ${want}`);
           }
           response.writeHead(302, {
             Location: '/cookie-jar-owned-final',
-            'Set-Cookie': 'notice=seen; Path=/',
+            'Set-Cookie': 'session=two; Path=/',
           });
           response.end('cookie-jar-owned-middle');
         } else if (parsed.pathname === '/cookie-jar-owned-final') {

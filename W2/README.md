@@ -619,9 +619,11 @@ one `DoWithCookieJar` call. The jar has no public-suffix list, matching Go's
 different policy. The 94-action shared Go/Goose fixture uses
 Go's `net/http/cookiejar` as the oracle for default paths, domain and IP
 handling, path boundaries and ordering, expiry/deletion, secure localhost
-cookies, quoted values, host canonicalization, and nil-PSL behavior. A Goose
-client integration sends cookies selected from a preloaded owned jar across
-redirects and checks the final Cookie header. Separate callback tests check
+cookies, quoted values, host canonicalization, and nil-PSL behavior. Goose
+client integrations send cookies selected from a preloaded owned jar across
+automatic redirects and verify the final Cookie header; a second integration
+stops at each redirect, stores its `Set-Cookie` response, and checks that the
+replacement cookie is sent on the next hop. Separate callback tests check
 response-update/deletion policy, event order, valid-cookie filtering, and Go's
 `Header.Get("Cookie")` merge behavior when jar cookies meet repeated explicit
 Cookie fields. A four-hop sequence switches between

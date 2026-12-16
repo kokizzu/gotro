@@ -112,9 +112,11 @@ multi-array jar from inside a generic `DoWithCookieJar` callback. Managing
 redirect requests outside one `DoWithCookieJar` call remains necessary to
 apply the owned jar's response updates between hops. The jar has no
 public-suffix list, so callers needing site isolation must supply a different
-policy. Shared redirect checks also cover explicit-cookie replacement/deletion,
-host-scoped callbacks across two hosts, and URL matching with a custom
-`Request.Host`.
+policy. One live client test uses a preloaded jar through automatic redirects;
+another stops at each redirect, applies its `Set-Cookie` response to the owned
+jar, then verifies the replacement cookie on the next hop. Shared redirect
+checks also cover explicit-cookie replacement/deletion, host-scoped callbacks
+across two hosts, and URL matching with a custom `Request.Host`.
 `DoWithHTTPProxy` supports HTTP target URLs through explicit
 `http://` and `https://` proxies with absolute-form request targets and
 caller-supplied `Proxy-Authorization`; three shared cases compare plain and

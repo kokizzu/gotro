@@ -690,48 +690,53 @@ fn verify_cookie_jar(session: http::Session&, base_url: const u8[:]) {
     assert(has_sent_cookies && sent_cookies == "explicit=one; session=two; branch=\"two words\"");
 }
 
+fn do_owned_cookie_jar_hop(
+    session: http::Session&, jar: const W2HttpCookieJar::CookieJar&, url: const u8[:],
+) -> http::ClientResponse, http::Error {
+    var stored_cookies: const u8[:][>..] = [];
+    W2HttpCookieJar::Cookies(jar, url, stored_cookies);
+    var cookie_header: u8[>..] = [];
+    for index in stored_cookies.len / 3 {
+        let offset = index * 3;
+        let next_cookie_header = W2Http::AddCookieHeaderValue(
+            cookie_header, stored_cookies[offset], stored_cookies[offset + 1], stored_cookies[offset + 2] == "true",
+        );
+        cookie_header = copy(next_cookie_header);
+    }
+    var headers: W2Http::HeaderField[>..] = [];
+    if cookie_header.len > 0 {
+        headers.push(W2Http::HeaderField { Name: "Cookie", Value: cookie_header, HasValue: true });
+    }
+    return W2HttpClient::DoWithRedirectPolicy(session, "GET", url, headers, "", "") { _ =>
+        W2HttpClient::UseLastRedirectResponse()
+    };
+}
+
 fn verify_owned_cookie_jar(session: http::Session&, base_url: const u8[:]) {
     var jar = W2HttpCookieJar::CookieJar { .. };
     var seeded_cookie_lines: const u8[:][>..] = [
-        "session=two; Path=/", "branch=\"two words\"; Path=/",
+        "session=old; Path=/", "branch=\"two words\"; Path=/",
     ];
     W2HttpCookieJar::SetCookies(jar, str(base_url, "/"), seeded_cookie_lines);
-    var response_events = 0;
-    var request_events = 0;
+    let start_url = str(base_url, "/cookie-jar-owned-start");
+    let start_response, start_error = do_owned_cookie_jar_hop(session, jar, start_url);
+    assert(start_error.code == 0 && start_response.status == 302);
+    let start_cookies = W2HttpClient::ResponseCookieLines(start_response);
+    assert(start_cookies.len == 1 && start_cookies[0] == "session=one; Path=/");
+    W2HttpCookieJar::SetCookies(jar, start_url, start_cookies);
 
-    let response, error = W2HttpClient::DoWithCookieJar(
-        session, "GET", str(base_url, "/cookie-jar-owned-start"), [], "", "",
-    ) { event, cookies =>
-        if event.IsResponse {
-            if response_events == 0 {
-                assert(event.URL == str(base_url, "/cookie-jar-owned-start"));
-                assert(event.SetCookieLines.len == 1 && event.SetCookieLines[0] == "session=one; Path=/");
-            } else if response_events == 1 {
-                assert(event.URL == str(base_url, "/cookie-jar-owned-middle"));
-                assert(event.SetCookieLines.len == 1 && event.SetCookieLines[0] == "notice=seen; Path=/");
-            } else { assert(false); }
-            response_events++;
-        } else {
-            if request_events == 0 { assert(event.URL == str(base_url, "/cookie-jar-owned-start")); }
-            else if request_events == 1 { assert(event.URL == str(base_url, "/cookie-jar-owned-middle")); }
-            else if request_events == 2 { assert(event.URL == str(base_url, "/cookie-jar-owned-final")); }
-            else { assert(false); }
-            request_events++;
-            var stored: const u8[:][>..] = [];
-            W2HttpCookieJar::Cookies(jar, event.URL, stored);
-            for index in stored.len / 3 {
-                let offset = index * 3;
-                W2HttpClient::CookieJarPush(
-                    cookies, stored[offset], stored[offset + 1], stored[offset + 2] == "true",
-                );
-            }
-        }
-    };
+    let middle_url = str(base_url, "/cookie-jar-owned-middle");
+    let middle_response, middle_error = do_owned_cookie_jar_hop(session, jar, middle_url);
+    assert(middle_error.code == 0 && middle_response.status == 302);
+    let middle_cookies = W2HttpClient::ResponseCookieLines(middle_response);
+    assert(middle_cookies.len == 1 && middle_cookies[0] == "session=two; Path=/");
+    W2HttpCookieJar::SetCookies(jar, middle_url, middle_cookies);
 
+    let final_url = str(base_url, "/cookie-jar-owned-final");
+    let response, error = do_owned_cookie_jar_hop(session, jar, final_url);
     assert(error.code == 0 && response.status == 200 && response.body == "cookie-jar-owned-ok");
-    assert(request_events == 3 && response_events == 2);
     var stored: const u8[:][>..] = [];
-    W2HttpCookieJar::Cookies(jar, str(base_url, "/cookie-jar-owned-final"), stored);
+    W2HttpCookieJar::Cookies(jar, final_url, stored);
     assert(stored.len == 6);
     assert(stored[0] == "session" && stored[1] == "two");
     assert(stored[3] == "branch" && stored[4] == "two words" && stored[5] == "true");
