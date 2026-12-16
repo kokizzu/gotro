@@ -1,0 +1,520 @@
+// A worker-local, event-loop-driven RESP2 pool for standalone Redis endpoints.
+// Use one pool per Goose HTTP worker; the existing RedisSession keeps its
+// blocking standalone and Cluster APIs.
+import std;
+import http from "github.com/kaitk/goose-http@v0.5.10";
+import http.socket;
+import S from "../../S";
+
+namespace Rd;
+
+// Pool tickets are stored inline in HTTP request state, so cap each request
+// and reply at 64 KiB rather than reserving RedisSession's 64 MiB maximum per
+// concurrent HTTP exchange.
+const RedisPoolMaxFrameBytes: i64 = 65536;
+const RedisPoolWireBytes:     i64 = 4096;
+const RedisPoolMaxArrayItems: i64 = 1000000;
+const RedisPoolMaxDepth:      i64 = 64;
+
+// RedisPoolReplyFrameEnd returns the byte after one complete RESP2 value,
+// zero when more input is needed, and -1 for malformed or over-limit input.
+fn RedisPoolReplyFrameEnd(data: const u8[:], offset: i64) -> i64 {
+    return redis_pool_reply_frame_end(data, offset, 0);
+}
+
+recursive fn redis_pool_reply_frame_end(data: const u8[:], offset: i64, depth: i64) -> i64 {
+    if offset < 0 || offset >= data.len { return if offset == data.len { 0 } else { -1 }; }
+    if depth > RedisPoolMaxDepth { return -1; }
+    let marker = data[offset];
+    if marker != '+' && marker != '-' && marker != ':' && marker != '$' && marker != '*' {
+        return -1;
+    }
+    let line_end = redis_pool_line_end(data, offset + 1);
+    if line_end == 0 { return 0; }
+    if line_end < 0 { return -1; }
+    let line = data[offset + 1..line_end];
+    if marker == '+' || marker == '-' { return line_end + 2; }
+    let count, valid = S::AsI(line);
+    if !valid { return -1; }
+    if marker == ':' { return line_end + 2; }
+    if marker == '$' {
+        if count == -1 { return line_end + 2; }
+        if count < 0 || count > RedisPoolMaxFrameBytes { return -1; }
+        let value_start = line_end + 2;
+        let frame_end = value_start + count + 2;
+        if frame_end > data.len { return 0; }
+        if data[value_start + count] != '\r' || data[value_start + count + 1] != '\n' {
+            return -1;
+        }
+        return frame_end;
+    }
+    if count == -1 { return line_end + 2; }
+    if count < 0 || count > RedisPoolMaxArrayItems { return -1; }
+    var child = line_end + 2;
+    for _ in count {
+        let next = redis_pool_reply_frame_end(data, child, depth + 1);
+        if next <= 0 { return next; }
+        child = next;
+    }
+    return child;
+}
+
+// Returns the CR position, zero for an incomplete line, and -1 for a bare LF
+// or a CR followed by a non-LF byte.
+fn redis_pool_line_end(data: const u8[:], start: i64) -> i64 {
+    if start > data.len { return 0; }
+    for index in start..data.len {
+        if data[index] == '\n' {
+            if index == start || data[index - 1] != '\r' { return -1; }
+            return index - 1;
+        }
+        if data[index] == '\r' && index + 1 < data.len && data[index + 1] != '\n' {
+            return -1;
+        }
+    }
+    return 0;
+}
+
+const RedisPoolMaxConnections: i64 = 128;
+const RedisPoolMaxWaiters:     i64 = 65536;
+
+let REDIS_POOL_CLOSED:     u8 = 0;
+let REDIS_POOL_CONNECTING: u8 = 1;
+let REDIS_POOL_READY:      u8 = 2;
+let REDIS_POOL_WRITING:    u8 = 3;
+let REDIS_POOL_READING:    u8 = 4;
+
+let REDIS_POOL_TICKET_NEW:      u8 = 0;
+let REDIS_POOL_TICKET_QUEUED:   u8 = 1;
+let REDIS_POOL_TICKET_OWNED:    u8 = 2;
+let REDIS_POOL_TICKET_FINISHED: u8 = 3;
+
+let REDIS_POOL_STAGE_NONE:    u8 = 0;
+let REDIS_POOL_STAGE_AUTH:    u8 = 1;
+let REDIS_POOL_STAGE_SELECT:  u8 = 2;
+let REDIS_POOL_STAGE_COMMAND: u8 = 3;
+
+let REDIS_POOL_MAIL_TAG: i32 = 0x7264;
+
+struct RedisPoolSlot {
+    socket: http::Socket      = http::Socket { .. },
+    phase:  u8                = REDIS_POOL_CLOSED,
+    owner:  http::MailAddress = http::MailAddress { .. },
+}
+
+// One pool belongs to one Goose HTTP worker. Each active command owns a
+// separate connection; requests beyond pool_size wait in a bounded FIFO.
+root struct RedisEventPool {
+    host:      u8[>..]                = [],
+    port:      i64                    = 0,
+    password:  u8[>..]                = [],
+    database:  i64                    = 0,
+    waiting:   i64                    = 0,
+    wait_head: i64                    = 0,
+    waiters:   http::MailAddress[>..] = [],
+    slots:     RedisPoolSlot[>..]     = [],
+}
+
+// Keep this ticket in the request's HTTP state until it finishes. Its RESP
+// request can stay queued, and its reply bytes remain valid for the caller.
+struct RedisPoolTicket {
+    state:        u8                         = REDIS_POOL_TICKET_NEW,
+    connection:   i64                        = -1,
+    address:      http::MailAddress          = http::MailAddress { .. },
+    wait_ms:      i64                        = 0,
+    stage:        u8                         = REDIS_POOL_STAGE_NONE,
+    sent:         i64                        = 0,
+    request_len:  i64                        = 0,
+    response_len: i64                        = 0,
+    error:        http::Error                = http::Error { .. },
+    send_len:     i64                        = 0,
+    reply_len:    i64                        = 0,
+    request:      u8[RedisPoolMaxFrameBytes] = [0; RedisPoolMaxFrameBytes],
+    reply:        u8[RedisPoolMaxFrameBytes] = [0; RedisPoolMaxFrameBytes],
+    wire:         u8[RedisPoolWireBytes]     = [0; RedisPoolWireBytes],
+}
+
+struct RedisPoolResponse {
+    complete: bool        = false,
+    waiting:  bool        = false,
+    reply:    const u8[:] = "",
+    error:    http::Error = http::Error { .. },
+}
+
+// RedisPoolOpen creates a worker-local, standalone RESP2 pool. A connection
+// is authenticated and SELECTed once when first opened, then reused. The
+// helper leaves RedisSession and its Cluster-specific routing unchanged.
+fn RedisPoolOpen(
+    pool:     RedisEventPool&, host: const u8[:], port: i64, password: const u8[:],
+    database: i64, pool_size: i64, max_waiters: i64,
+) -> bool {
+    if pool.port != 0 || pool.slots.len != 0 || port <= 0 || port >= 65536
+        || database < 0 || pool_size <= 0 || pool_size > RedisPoolMaxConnections
+        || max_waiters <= 0 || max_waiters > RedisPoolMaxWaiters {
+        return false;
+    }
+    pool.host.append(if host.len == 0 { RedisDefaultHost } else { host });
+    pool.port = port;
+    pool.password.append(password);
+    pool.database = database;
+    pool.waiting = 0;
+    pool.wait_head = 0;
+    for _ in pool_size { pool.slots.push(RedisPoolSlot { .. }); }
+    for _ in max_waiters { pool.waiters.push(http::MailAddress { .. }); }
+    return true;
+}
+
+// RedisPoolClose hangs up worker-owned sockets after its event loop exits.
+fn RedisPoolClose(pool: RedisEventPool&) {
+    for index in pool.slots.len { redis_pool_hangup(pool.slots[index]); }
+    pool.waiting = 0;
+    pool.wait_head = 0;
+    pool.waiters.clear();
+    pool.slots.clear();
+    pool.host.clear();
+    pool.password.clear();
+    pool.port = 0;
+    pool.database = 0;
+}
+
+// RedisPoolRequest starts on REQUEST and resumes on WAKE. It sends one RESP2
+// command and returns one complete raw RESP2 reply frame. It never retries a
+// command after sending began, so a caller can decide how to handle an
+// ambiguous disconnect without accidentally repeating a write.
+fn RedisPoolRequest(
+    pool: RedisEventPool&, ticket: RedisPoolTicket&, ev: http::Event,
+    out:  http::Reply, args: const u8[:][:], wait_ms: i64,
+) -> RedisPoolResponse {
+    if ev.kind == http::REQUEST {
+        if ticket.state != REDIS_POOL_TICKET_NEW && ticket.state != REDIS_POOL_TICKET_FINISHED {
+            return redis_pool_error(ticket, "Redis pool ticket is already active", 409);
+        }
+        redis_pool_ticket_reset(ticket);
+        if wait_ms <= 0 || wait_ms > 2147483647 {
+            return redis_pool_error(ticket, "Redis pool timeout argument", 400);
+        }
+        let request, valid = RedisCommandRequest(args);
+        if !valid || request.len > RedisPoolMaxFrameBytes {
+            return redis_pool_error(ticket, "Redis pool command arguments", 400);
+        }
+        for index in request.len { ticket.request[index] = request[index]; }
+        ticket.request_len = request.len;
+        ticket.wait_ms = wait_ms;
+    } else if ticket.state == REDIS_POOL_TICKET_NEW || ticket.state == REDIS_POOL_TICKET_FINISHED {
+        return redis_pool_response(ticket);
+    }
+
+    if ev.kind == http::TIMEOUT {
+        return redis_pool_down(pool, ticket, "Redis pool timeout", 504);
+    }
+    if ev.kind == http::CLOSED {
+        return redis_pool_down(pool, ticket, "Redis pool client closed", 499);
+    }
+
+    if ticket.state == REDIS_POOL_TICKET_QUEUED {
+        if ev.kind != http::WAKE { return redis_pool_response(ticket); }
+        if ev.tag != REDIS_POOL_MAIL_TAG {
+            http::later(out, ticket.wait_ms as i32);
+            return redis_pool_response(ticket);
+        }
+        let connection = redis_pool_handed(ev.data);
+        if connection < 0 || connection >= pool.slots.len
+            || pool.slots[connection].owner.key != ticket.address.key {
+            return redis_pool_response(ticket);
+        }
+        ticket.connection = connection;
+        ticket.state = REDIS_POOL_TICKET_OWNED;
+    }
+
+    if ticket.state == REDIS_POOL_TICKET_NEW {
+        if !redis_pool_acquire(pool, ticket, out) { return redis_pool_response(ticket); }
+    }
+    if ticket.state != REDIS_POOL_TICKET_OWNED || !redis_pool_owns(pool, ticket) {
+        return redis_pool_error(ticket, "Redis pool ticket lost its connection", 500);
+    }
+    return redis_pool_drive(pool, ticket, out);
+}
+
+fn redis_pool_ticket_reset(ticket: RedisPoolTicket&) {
+    ticket.state = REDIS_POOL_TICKET_NEW;
+    ticket.connection = -1;
+    ticket.address = http::MailAddress { .. };
+    ticket.wait_ms = 0;
+    ticket.stage = REDIS_POOL_STAGE_NONE;
+    ticket.sent = 0;
+    ticket.request_len = 0;
+    ticket.send_len = 0;
+    ticket.reply_len = 0;
+    ticket.response_len = 0;
+    ticket.error = http::Error { .. };
+}
+
+fn redis_pool_response(ticket: RedisPoolTicket&) -> RedisPoolResponse {
+    let reply = if ticket.state == REDIS_POOL_TICKET_FINISHED && ticket.response_len > 0 {
+        ticket.reply[..ticket.response_len]
+    } else { "" };
+    return RedisPoolResponse {
+        complete: ticket.state == REDIS_POOL_TICKET_FINISHED,
+        waiting:  ticket.state == REDIS_POOL_TICKET_QUEUED || ticket.state == REDIS_POOL_TICKET_OWNED,
+        reply:    reply,
+        error:    ticket.error,
+    };
+}
+
+fn redis_pool_error(ticket: RedisPoolTicket&, call: const u8[:], code: i32) -> RedisPoolResponse {
+    ticket.request_len = 0;
+    ticket.reply_len = 0;
+    ticket.send_len = 0;
+    ticket.response_len = 0;
+    ticket.error = http::Error { call: call, code: code };
+    ticket.state = REDIS_POOL_TICKET_FINISHED;
+    return redis_pool_response(ticket);
+}
+
+fn redis_pool_owns(pool: RedisEventPool&, ticket: RedisPoolTicket&) -> bool {
+    return ticket.connection >= 0 && ticket.connection < pool.slots.len
+        && pool.slots[ticket.connection].owner.key == ticket.address.key;
+}
+
+fn redis_pool_acquire(
+    pool: RedisEventPool&, ticket: RedisPoolTicket&, out: http::Reply,
+) -> bool {
+    ticket.address = http::later(out, ticket.wait_ms as i32);
+    loop {
+        var ready = -1;
+        var available = -1;
+        var abandoned = -1;
+        for index in pool.slots.len {
+            let slot .= pool.slots[index];
+            if slot.owner.key == 0 {
+                if slot.phase == REDIS_POOL_READY { ready = index; break; }
+                if available < 0 { available = index; }
+            } else if abandoned < 0 && !http::mail_live(slot.owner) {
+                abandoned = index;
+            }
+        }
+        if abandoned >= 0 {
+            redis_pool_hangup(pool.slots[abandoned]);
+            pool.slots[abandoned].owner = http::MailAddress { .. };
+            continue;
+        }
+        if ready >= 0 && pool.waiting > 0 {
+            redis_pool_release(pool, ready);
+            if pool.slots[ready].owner.key != 0 { continue; }
+        }
+        let connection = if ready >= 0 { ready } else { available };
+        if connection >= 0 {
+            pool.slots[connection].owner = ticket.address;
+            ticket.connection = connection;
+            ticket.state = REDIS_POOL_TICKET_OWNED;
+            return true;
+        }
+        break;
+    }
+    if pool.waiting == pool.waiters.len { redis_pool_forget_gone(pool); }
+    if pool.waiting >= pool.waiters.len {
+        redis_pool_error(ticket, "Redis pool waiter queue is full", 503);
+        return false;
+    }
+    pool.waiters[(pool.wait_head + pool.waiting) % pool.waiters.len] = ticket.address;
+    pool.waiting++;
+    ticket.state = REDIS_POOL_TICKET_QUEUED;
+    return false;
+}
+
+fn redis_pool_forget_gone(pool: RedisEventPool&) {
+    var kept = 0;
+    for offset in pool.waiting {
+        let waiter = pool.waiters[(pool.wait_head + offset) % pool.waiters.len];
+        if http::mail_live(waiter) {
+            pool.waiters[(pool.wait_head + kept) % pool.waiters.len] = waiter;
+            kept++;
+        }
+    }
+    pool.waiting = kept;
+}
+
+fn redis_pool_release(pool: RedisEventPool&, connection: i64) {
+    let slot .= pool.slots[connection];
+    slot.owner = http::MailAddress { .. };
+    var number: u8[8] = [0; 8];
+    for index in 8 { number[index] = (connection >> (index * 8)) as! u8; }
+    while pool.waiting > 0 {
+        let waiter = pool.waiters[pool.wait_head];
+        let sent = http::mail_send(waiter, REDIS_POOL_MAIL_TAG, number);
+        if sent == http::FULL { return; }
+        pool.wait_head = (pool.wait_head + 1) % pool.waiters.len;
+        pool.waiting--;
+        if sent == http::SENT {
+            slot.owner = waiter;
+            return;
+        }
+    }
+}
+
+fn redis_pool_handed(data: const u8[:]) -> i64 {
+    if data.len != 8 { return -1; }
+    var connection = 0;
+    for index in 8 { connection |= (data[index] as i64) << (index * 8); }
+    return connection;
+}
+
+fn redis_pool_hangup(slot: RedisPoolSlot&) {
+    if slot.phase != REDIS_POOL_CLOSED { http::hangup(slot.socket); }
+    slot.socket = http::Socket { .. };
+    slot.phase = REDIS_POOL_CLOSED;
+}
+
+fn redis_pool_wait(
+    pool: RedisEventPool&, ticket: RedisPoolTicket&, out: http::Reply, events: u32,
+) -> RedisPoolResponse {
+    let error = http::wait_socket(out, pool.slots[ticket.connection].socket, events, ticket.wait_ms);
+    if error.code != 0 { return redis_pool_down(pool, ticket, "Redis pool socket wait failed", 502); }
+    return redis_pool_response(ticket);
+}
+
+fn redis_pool_drive(
+    pool: RedisEventPool&, ticket: RedisPoolTicket&, out: http::Reply,
+) -> RedisPoolResponse {
+    loop {
+        let slot .= pool.slots[ticket.connection];
+        if slot.phase == REDIS_POOL_CLOSED {
+            let socket, error = http::connect_start(pool.host, pool.port);
+            if error.code != 0 { return redis_pool_down(pool, ticket, "Redis pool connect failed", 502); }
+            slot.socket = socket;
+            slot.phase = REDIS_POOL_CONNECTING;
+        }
+        if slot.phase == REDIS_POOL_CONNECTING {
+            let error = http::connected(slot.socket);
+            if error.code == http::EINPROGRESS {
+                return redis_pool_wait(pool, ticket, out, http::WRITABLE);
+            }
+            if error.code != 0 { return redis_pool_down(pool, ticket, "Redis pool connect failed", 502); }
+            if pool.password.len > 0 {
+                var args: const u8[:][>..] = ["AUTH", pool.password];
+                if !redis_pool_start_wire(slot, ticket, args, REDIS_POOL_STAGE_AUTH) {
+                    return redis_pool_down(pool, ticket, "Redis AUTH request is invalid", 502);
+                }
+            } else if pool.database != 0 {
+                var database: u8[>..] = [];
+                format_int(database, pool.database);
+                var args: const u8[:][>..] = ["SELECT", database];
+                if !redis_pool_start_wire(slot, ticket, args, REDIS_POOL_STAGE_SELECT) {
+                    return redis_pool_down(pool, ticket, "Redis SELECT request is invalid", 502);
+                }
+            } else if !redis_pool_start_request(slot, ticket) {
+                return redis_pool_down(pool, ticket, "Redis command request is invalid", 502);
+            }
+            continue;
+        }
+        if slot.phase == REDIS_POOL_READY {
+            if !redis_pool_start_request(slot, ticket) {
+                return redis_pool_down(pool, ticket, "Redis command request is invalid", 502);
+            }
+            continue;
+        }
+        if slot.phase == REDIS_POOL_WRITING {
+            while ticket.sent < ticket.send_len {
+                let pending = if ticket.stage == REDIS_POOL_STAGE_COMMAND {
+                    ticket.request[ticket.sent..ticket.send_len]
+                } else { ticket.wire[ticket.sent..ticket.send_len] };
+                let sent = http::send(slot.socket, pending);
+                if sent == -http::EAGAIN { return redis_pool_wait(pool, ticket, out, http::WRITABLE); }
+                if sent <= 0 { return redis_pool_down(pool, ticket, "Redis command write failed", 502); }
+                ticket.sent += sent;
+            }
+            ticket.sent = 0;
+            ticket.send_len = 0;
+            ticket.reply_len = 0;
+            slot.phase = REDIS_POOL_READING;
+        }
+        if slot.phase == REDIS_POOL_READING {
+            let frame_end = RedisPoolReplyFrameEnd(ticket.reply[..ticket.reply_len], 0);
+            if frame_end > 0 {
+                if frame_end != ticket.reply_len {
+                    return redis_pool_down(pool, ticket, "Redis reply has trailing bytes", 502);
+                }
+                if ticket.stage == REDIS_POOL_STAGE_AUTH {
+                    if ticket.reply[..frame_end] != "+OK\r\n" {
+                        return redis_pool_down(pool, ticket, "Redis AUTH response was not OK", 502);
+                    }
+                    ticket.reply_len = 0;
+                    if pool.database != 0 {
+                        var database: u8[>..] = [];
+                        format_int(database, pool.database);
+                        var args: const u8[:][>..] = ["SELECT", database];
+                        if !redis_pool_start_wire(slot, ticket, args, REDIS_POOL_STAGE_SELECT) {
+                            return redis_pool_down(pool, ticket, "Redis SELECT request is invalid", 502);
+                        }
+                    } else if !redis_pool_start_request(slot, ticket) {
+                        return redis_pool_down(pool, ticket, "Redis command request is invalid", 502);
+                    }
+                    continue;
+                }
+                if ticket.stage == REDIS_POOL_STAGE_SELECT {
+                    if ticket.reply[..frame_end] != "+OK\r\n" {
+                        return redis_pool_down(pool, ticket, "Redis SELECT response was not OK", 502);
+                    }
+                    ticket.reply_len = 0;
+                    if !redis_pool_start_request(slot, ticket) {
+                        return redis_pool_down(pool, ticket, "Redis command request is invalid", 502);
+                    }
+                    continue;
+                }
+                ticket.response_len = frame_end;
+                ticket.error = http::Error { .. };
+                ticket.state = REDIS_POOL_TICKET_FINISHED;
+                slot.phase = REDIS_POOL_READY;
+                redis_pool_release(pool, ticket.connection);
+                return redis_pool_response(ticket);
+            }
+            if frame_end < 0 { return redis_pool_down(pool, ticket, "Redis RESP2 reply is malformed", 502); }
+            var scratch: u8[16384] = [0; 16384];
+            let received = http::recv(slot.socket, scratch);
+            if received == -http::EAGAIN { return redis_pool_wait(pool, ticket, out, http::READABLE); }
+            if received <= 0 { return redis_pool_down(pool, ticket, "Redis reply read failed", 502); }
+            if ticket.reply_len > RedisPoolMaxFrameBytes - received {
+                return redis_pool_down(pool, ticket, "Redis reply exceeds the RESP2 frame limit", 502);
+            }
+            for index in received { ticket.reply[ticket.reply_len + index] = scratch[index]; }
+            ticket.reply_len += received;
+        }
+    }
+}
+
+fn redis_pool_start_request(slot: RedisPoolSlot&, ticket: RedisPoolTicket&) -> bool {
+    if ticket.request_len <= 0 || ticket.request_len > RedisPoolMaxFrameBytes { return false; }
+    ticket.send_len = ticket.request_len;
+    ticket.sent = 0;
+    ticket.stage = REDIS_POOL_STAGE_COMMAND;
+    slot.phase = REDIS_POOL_WRITING;
+    return true;
+}
+
+fn redis_pool_start_wire(
+    slot: RedisPoolSlot&, ticket: RedisPoolTicket&, args: const u8[:][:], stage: u8,
+) -> bool {
+    let wire, valid = RedisCommandRequest(args);
+    if !valid || wire.len == 0 || wire.len > RedisPoolMaxFrameBytes { return false; }
+    if wire.len > ticket.wire.len { return false; }
+    for index in wire.len { ticket.wire[index] = wire[index]; }
+    ticket.send_len = wire.len;
+    ticket.sent = 0;
+    ticket.stage = stage;
+    slot.phase = REDIS_POOL_WRITING;
+    return true;
+}
+
+fn redis_pool_down(
+    pool: RedisEventPool&, ticket: RedisPoolTicket&, call: const u8[:], code: i32,
+) -> RedisPoolResponse {
+    if redis_pool_owns(pool, ticket) {
+        redis_pool_hangup(pool.slots[ticket.connection]);
+        redis_pool_release(pool, ticket.connection);
+    }
+    return redis_pool_error(ticket, call, code);
+}
+
+import std;
+import http from "github.com/kaitk/goose-http@v0.5.10";
+import http.socket;

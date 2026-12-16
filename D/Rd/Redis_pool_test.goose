@@ -1,0 +1,43 @@
+import std;
+import A from "../../A";
+import B from "../../B";
+import base64;
+import binary;
+import dictionary;
+import F from "../../F";
+import hash from "github.com/kaitk/goose-hash@v0.0.4";
+import http from "github.com/kaitk/goose-http@v0.5.10";
+import http.socket;
+import I from "../../I";
+import json;
+import M from "../../M";
+import os;
+import S from "../../S";
+import X from "../../X";
+import .RedisPool;
+import Rd from "../Rd";
+
+fn main() {
+    assert(Rd::RedisPoolReplyFrameEnd("+OK\r\n", 0) == 5);
+    assert(Rd::RedisPoolReplyFrameEnd(":-4\r\n", 0) == 5);
+    assert(Rd::RedisPoolReplyFrameEnd("$5\r\nhello\r\n", 0) == 11);
+    assert(Rd::RedisPoolReplyFrameEnd("$-1\r\n", 0) == 5);
+    assert(Rd::RedisPoolReplyFrameEnd("*2\r\n$3\r\none\r\n$3\r\ntwo\r\n", 0) == 22);
+    assert(Rd::RedisPoolReplyFrameEnd("*2\r\n:1\r\n*1\r\n+OK\r\n", 0) == 17);
+    assert(Rd::RedisPoolReplyFrameEnd("+\r\n", 0) == 3);
+    assert(Rd::RedisPoolReplyFrameEnd("$0\r\n\r\n", 0) == 6);
+    assert(Rd::RedisPoolReplyFrameEnd("*-1\r\n", 0) == 5);
+    assert(Rd::RedisPoolReplyFrameEnd("*0\r\n", 0) == 4);
+    assert(Rd::RedisPoolReplyFrameEnd("$5\r\nhel", 0) == 0);
+    assert(Rd::RedisPoolReplyFrameEnd("*2\r\n+OK\r\n$3\r\none", 0) == 0);
+    assert(Rd::RedisPoolReplyFrameEnd("$2\r\nokXX", 0) == -1);
+    assert(Rd::RedisPoolReplyFrameEnd("*-2\r\n", 0) == -1);
+    assert(Rd::RedisPoolReplyFrameEnd("+bad\n", 0) == -1);
+    assert(Rd::RedisPoolReplyFrameEnd("+bad\rX\n", 0) == -1);
+    assert(Rd::RedisPoolReplyFrameEnd("?bad\r\n", 0) == -1);
+    var pool = Rd::RedisEventPool { .. };
+    assert(!Rd::RedisPoolOpen(pool, "127.0.0.1", 6379, "", 0, 0, 1));
+    assert(Rd::RedisPoolOpen(pool, "127.0.0.1", 6379, "", 0, 1, 1));
+    Rd::RedisPoolClose(pool);
+    print("Gotro Goose Redis pool RESP frame tests: ok");
+}

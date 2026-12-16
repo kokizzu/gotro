@@ -1002,6 +1002,256 @@ async function runRedisIntegration() {
   }
 }
 
+async function runRedisPoolIntegration() {
+  const sockets = new Set();
+  const bulk = (value) => {
+    const bytes = Buffer.from(value);
+    return Buffer.concat([Buffer.from(`$${bytes.length}\r\n`), bytes, Buffer.from('\r\n')]);
+  };
+  let connectionCount = 0;
+  let authCount = 0;
+  let selectCount = 0;
+  let commandCount = 0;
+  let activeCommands = 0;
+  let maximumActiveCommands = 0;
+  let serverError = null;
+  const peerEvents = [];
+  const expectedNested = Buffer.from('*2\r\n$3\r\none\r\n$3\r\ntwo\r\n');
+  const server = net.createServer((socket) => {
+    connectionCount++;
+    const state = { phase: 0, pending: Buffer.alloc(0) };
+    sockets.add(socket);
+    socket.once('close', () => sockets.delete(socket));
+    socket.on('error', (error) => {
+      if (!['ECONNRESET', 'EPIPE', 'ECONNABORTED'].includes(error.code)) serverError ??= error;
+    });
+    socket.on('data', (chunk) => {
+      state.pending = Buffer.concat([state.pending, chunk]);
+      try {
+        while (state.pending.length > 0) {
+          const parsed = parseRedisCommand(state.pending);
+          if (parsed === null) return;
+          const args = parsed.args.map((value) => value.toString('utf8'));
+          state.pending = state.pending.subarray(parsed.length);
+          if (state.phase === 0) {
+            peerEvents.push('AUTH');
+            if (args.length !== 2 || args[0] !== 'AUTH' || args[1] !== 'pool-pass') {
+              throw new Error('Redis pool did not authenticate a new connection first');
+            }
+            authCount++;
+            state.phase++;
+            socket.write('+OK\r\n');
+            continue;
+          }
+          if (state.phase === 1) {
+            peerEvents.push('SELECT');
+            if (args.length !== 2 || args[0] !== 'SELECT' || args[1] !== '3') {
+              throw new Error('Redis pool did not select database 3 after AUTH');
+            }
+            selectCount++;
+            state.phase++;
+            socket.write('+OK\r\n');
+            continue;
+          }
+          peerEvents.push(`COMMAND:${args[0]}`);
+          commandCount++;
+          if (args[0] === 'LRANGE' && args.length === 4) {
+            socket.write(expectedNested);
+            continue;
+          }
+          if (args[0] !== 'PING') throw new Error(`Redis pool sent unexpected command ${args[0]}`);
+          const value = args[1] ?? '';
+          if (value === 'timeout') continue;
+          if (value === 'malformed') {
+            socket.write('$2\r\nokXX');
+            continue;
+          }
+          if (['a', 'b', 'c', 'd'].includes(value)) {
+            activeCommands++;
+            maximumActiveCommands = Math.max(maximumActiveCommands, activeCommands);
+            const delay = value === 'c' ? 25 : 220;
+            setTimeout(() => {
+              activeCommands--;
+              if (!socket.destroyed) socket.write(bulk(value));
+            }, delay);
+            continue;
+          }
+          if (value.length > 0) socket.write(bulk(value));
+          else socket.write('+PONG\r\n');
+        }
+      } catch (error) {
+        serverError ??= error;
+        socket.destroy();
+      }
+    });
+  });
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+
+  let directory = null;
+  let built = null;
+  const apps = [];
+  const reservePort = () => new Promise((resolve, reject) => {
+    const reservation = net.createServer();
+    reservation.once('error', reject);
+    reservation.listen(0, '127.0.0.1', () => {
+      const port = reservation.address().port;
+      reservation.close((error) => error ? reject(error) : resolve(port));
+    });
+  });
+  const startGoose = async (poolSize, waiterLimit) => {
+    const port = await reservePort();
+    let closeChild;
+    const closed = new Promise((resolve) => { closeChild = resolve; });
+    const child = spawn(built.executable, [], {
+      cwd: root,
+      env: {
+        ...process.env,
+        GOTRO_REDIS_POOL_DB_PORT: String(server.address().port),
+        GOTRO_REDIS_POOL_HTTP_PORT: String(port),
+        GOTRO_REDIS_POOL_SIZE: String(poolSize),
+        GOTRO_REDIS_POOL_WAITERS: String(waiterLimit),
+      },
+      stdio: 'inherit',
+    });
+    child.once('error', (error) => { serverError ??= error; closeChild(1); });
+    child.once('close', (code) => closeChild(code ?? 1));
+    const app = {
+      child,
+      closed,
+      port,
+      stopped: false,
+      request: (pathname) => new Promise((resolve, reject) => {
+        const req = httpServer.request({ hostname: '127.0.0.1', port, path: pathname, method: 'GET' }, (res) => {
+          const chunks = [];
+          res.on('data', (chunk) => chunks.push(chunk));
+          res.on('end', () => resolve({ status: res.statusCode, body: Buffer.concat(chunks) }));
+        });
+        req.setTimeout(5000, () => req.destroy(new Error('Redis pool HTTP request timed out')));
+        req.once('error', reject);
+        req.end();
+      }),
+    };
+    apps.push(app);
+    const readyDeadline = Date.now() + 10000;
+    let ready = false;
+    while (!ready && Date.now() < readyDeadline) {
+      try {
+        const health = await app.request('/health');
+        ready = health.status === 200 && health.body.toString('utf8') === 'ready';
+      } catch {
+        await new Promise((resolve) => setTimeout(resolve, 40));
+      }
+      if (child.exitCode !== null) break;
+    }
+    if (!ready) throw new Error('Redis pool HTTP test server did not become ready');
+    return app;
+  };
+  const stopGoose = async (app) => {
+    if (!app || app.stopped) return;
+    if (app.child.exitCode === null && app.child.signalCode === null) app.child.kill('SIGTERM');
+    const status = await Promise.race([
+      app.closed,
+      new Promise((resolve) => setTimeout(() => resolve(1), 5000)),
+    ]);
+    app.stopped = true;
+    if (status !== 0) throw new Error(`Redis pool Goose server exited with status ${status}`);
+  };
+  const waitFor = async (description, predicate, app, timeoutMs = 5000) => {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      if (predicate()) return;
+      if (app.child.exitCode !== null) {
+        throw new Error(`Redis pool server exited while waiting for ${description} (${app.child.exitCode})`);
+      }
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    throw new Error(`Timed out waiting for ${description}`);
+  };
+  const assertStatus = (result, status, label) => {
+    if (result.status !== status) {
+      throw new Error(`${label} returned HTTP ${result.status}: ${result.body.toString('utf8')}; Redis peer connections=${connectionCount}, AUTH=${authCount}, SELECT=${selectCount}, commands=${commandCount}, events=${peerEvents.join(',')}${serverError ? `, peer error=${serverError.message}` : ''}`);
+    }
+  };
+  try {
+    const file = 'D/Rd/Redis_pool.integration.goose';
+    console.log(`Goose integration run: ${file}`);
+    built = buildGooseProgram(file, 'gotro-redis-pool-');
+    directory = built.directory;
+    let app = await startGoose(2, 1);
+
+    const simple = await app.request('/simple');
+    assertStatus(simple, 200, 'RESP2 simple reply');
+    if (!simple.body.equals(Buffer.from('+PONG\r\n'))) throw new Error('Redis pool changed the simple RESP2 reply bytes');
+    const nested = await app.request('/nested');
+    assertStatus(nested, 200, 'nested RESP2 reply');
+    if (!nested.body.equals(expectedNested)) throw new Error('Redis pool changed the nested RESP2 reply bytes');
+
+    const delayedA = app.request('/delay/a');
+    const delayedB = app.request('/delay/b');
+    await waitFor('two concurrent Redis commands', () => activeCommands === 2, app);
+    const delayedC = app.request('/delay/c');
+    const queueDeadline = Date.now() + 3000;
+    let queued = false;
+    while (!queued && Date.now() < queueDeadline) {
+      const stats = await app.request('/stats');
+      queued = stats.status === 200 && stats.body.toString('utf8') === '1';
+      if (!queued) await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    if (!queued) throw new Error('Redis pool did not place the third ticket in its bounded FIFO');
+    const overflow = await app.request('/delay/d');
+    assertStatus(overflow, 503, 'Redis pool waiter overflow');
+    const delayedResults = await Promise.all([delayedA, delayedB, delayedC]);
+    for (let index = 0; index < delayedResults.length; index++) {
+      assertStatus(delayedResults[index], 200, `queued command ${index + 1}`);
+      const name = ['a', 'b', 'c'][index];
+      if (!delayedResults[index].body.equals(bulk(name))) throw new Error(`Redis pool returned the wrong reply for ${name}`);
+    }
+
+    await stopGoose(app);
+    app = await startGoose(1, 1);
+    let connectionsBefore = connectionCount;
+    const timedOut = await app.request('/timeout');
+    assertStatus(timedOut, 504, 'Redis pool socket timeout');
+    if (connectionCount !== connectionsBefore + 1) {
+      throw new Error('Redis timeout case did not create exactly one command connection');
+    }
+    connectionsBefore = connectionCount;
+    const timeoutRecovery = await app.request('/recover');
+    assertStatus(timeoutRecovery, 200, 'Redis pool reconnect after timeout');
+    if (!timeoutRecovery.body.equals(bulk('recovered')) || connectionCount !== connectionsBefore + 1) {
+      throw new Error('Redis pool did not reconnect once after a timed-out command');
+    }
+
+    connectionsBefore = connectionCount;
+    const malformed = await app.request('/malformed');
+    assertStatus(malformed, 502, 'malformed RESP2 reply');
+    const malformedRecovery = await app.request('/recover');
+    assertStatus(malformedRecovery, 200, 'Redis pool reconnect after malformed reply');
+    if (!malformedRecovery.body.equals(bulk('recovered')) || connectionCount !== connectionsBefore + 1) {
+      throw new Error('Redis pool did not reconnect once after a malformed reply');
+    }
+    if (maximumActiveCommands < 2 || authCount !== connectionCount || selectCount !== connectionCount
+      || commandCount !== 9 || serverError !== null) {
+      throw new Error(`Redis pool verification mismatch: connections=${connectionCount}, AUTH=${authCount}, SELECT=${selectCount}, commands=${commandCount}, maxConcurrent=${maximumActiveCommands}${serverError ? ` (${serverError.message})` : ''}`);
+    }
+
+    await stopGoose(app);
+  } finally {
+    for (const app of apps) {
+      if (!app.stopped && app.child.exitCode === null && app.child.signalCode === null) {
+        app.child.kill('SIGTERM');
+        await Promise.race([app.closed, new Promise((resolve) => setTimeout(resolve, 2000))]);
+      }
+    }
+    for (const socket of sockets) socket.destroy();
+    await new Promise((resolve) => server.close(resolve));
+    if (directory) rmSync(directory, { recursive: true, force: true });
+  }
+}
+
 async function runRedisClusterIntegration() {
   const peers = new Map();
   const endpoint = (name) => `127.0.0.1:${peers.get(name).server.address().port}`;
@@ -6672,6 +6922,8 @@ if (operation === 'version') {
   if ((process.exitCode ?? 0) !== 0) process.exit(process.exitCode);
   await runRedisIntegration();
   if ((process.exitCode ?? 0) !== 0) process.exit(process.exitCode);
+  await runRedisPoolIntegration();
+  if ((process.exitCode ?? 0) !== 0) process.exit(process.exitCode);
   await runRedisClusterIntegration();
   if ((process.exitCode ?? 0) !== 0) process.exit(process.exitCode);
   await runRqliteIntegration();
@@ -6699,8 +6951,10 @@ if (operation === 'version') {
   await runPostgresPoolIntegration();
 } else if (operation === 'test-redis') {
   await runRedisIntegration();
+} else if (operation === 'test-redis-pool') {
+  await runRedisPoolIntegration();
 } else if (operation === 'test-redis-cluster') {
   await runRedisClusterIntegration();
 } else {
-  throw new Error('Usage: make goose-version | goose-fetch | goose-check | goose-test | goose-test-integration | goose-test-tarantool-pool | goose-test-w2-http | goose-test-w2-http-client | goose-test-w2-http-client-socks5 | goose-test-clickhouse-http-pool | goose-test-postgres-integration | goose-test-postgres-pool | goose-test-redis | goose-test-redis-cluster | test-crypto-interoperability | goose-format | goose-format-file | goose-format-check | benchmark-z-template | benchmark-goose-any');
+  throw new Error('Usage: make goose-version | goose-fetch | goose-check | goose-test | goose-test-integration | goose-test-tarantool-pool | goose-test-w2-http | goose-test-w2-http-client | goose-test-w2-http-client-socks5 | goose-test-clickhouse-http-pool | goose-test-postgres-integration | goose-test-postgres-pool | goose-test-redis | goose-test-redis-pool | goose-test-redis-cluster | test-crypto-interoperability | goose-format | goose-format-file | goose-format-check | benchmark-z-template | benchmark-goose-any');
 }
