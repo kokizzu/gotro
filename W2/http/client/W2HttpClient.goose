@@ -668,14 +668,17 @@ fn w2_http_response_status_code(raw: const u8[:]) -> i64 {
 
 // ResponseHeaderValue returns the view of Response.Header.Get that Go exposes:
 // Transfer-Encoding is stored separately, and Content-Length is ignored when
-// transfer framing is present.
+// transfer framing is present. Trailing spaces and percent characters are
+// mapped back from the parser-safe representation used for Go's
+// TestInvalidHeaderResponse case.
 fn ResponseHeaderValue(response: const http::ClientResponse&, name: const u8[:]) -> const u8[:], bool {
     if w2_http_client_header_name_equal(name, "Transfer-Encoding") { return "", false; }
     if w2_http_client_header_name_equal(name, "Content-Length") {
         let _, has_transfer_encoding = http::header(response, "Transfer-Encoding");
         if has_transfer_encoding { return "", false; }
     }
-    return http::header(response, name);
+    let normalized_name = w2_http_response_header_name_for_parser(name);
+    return http::header(response, normalized_name);
 }
 
 // RedirectBehavior matches net/http's 301/302/303 method conversion and
@@ -3349,7 +3352,6 @@ fn w2_http_response_needs_normalization(raw: const u8[:]) -> bool {
     if w2_http_response_version_needs_normalization(status_line) { return true; }
     if w2_http_response_status_needs_normalization(raw) >= 0 { return true; }
     if w2_http_response_has_chunked_trailer(raw) { return true; }
-    if !starts_with(status_line, "HTTP/1.0 ") { return false; }
 
     var line_start = status_end + 2;
     while line_start + 1 < raw.len {
@@ -3358,10 +3360,36 @@ fn w2_http_response_needs_normalization(raw: const u8[:]) -> bool {
         if line_length < 0 { return false; }
         let line = raw[line_start..line_start + line_length];
         let colon = find(line, ":");
-        if colon > 0 && w2_http_client_header_name_equal(line[..colon], "Transfer-Encoding") { return true; }
+        if colon > 0 {
+            let name = line[..colon];
+            if w2_http_response_header_name_needs_normalization(name) { return true; }
+            if starts_with(status_line, "HTTP/1.0 ") && w2_http_client_header_name_equal(name, "Transfer-Encoding") {
+                return true;
+            }
+        }
         line_start += line_length + 2;
     }
     return false;
+}
+
+fn w2_http_response_header_name_needs_normalization(name: const u8[:]) -> bool {
+    for byte in name { if byte == '%' { return true; } }
+    var prefix_end = name.len;
+    while prefix_end > 0 && name[prefix_end - 1] == ' ' { prefix_end--; }
+    if prefix_end == name.len || prefix_end == 0 { return false; }
+    for byte in name[..prefix_end] { if byte == ' ' { return false; } }
+    return true;
+}
+
+fn w2_http_response_header_name_for_parser(name: const u8[:]) -> u8[>..] {
+    if !w2_http_response_header_name_needs_normalization(name) { return str(name); }
+    var normalized: u8[>..] = [];
+    for byte in name {
+        if byte == ' ' { normalized.append("%20"); }
+        else if byte == '%' { normalized.append("%25"); }
+        else { normalized.push(byte); }
+    }
+    return normalized;
 }
 
 fn w2_http_normalize_response(raw: const u8[:]) -> u8[>..] {
@@ -3418,7 +3446,12 @@ fn w2_http_normalize_response(raw: const u8[:]) -> u8[>..] {
         let skip_trailer = remove_trailer_declaration && colon > 0
             && w2_http_client_header_name_equal(line[..colon], "Trailer");
         if !skip_transfer_encoding && !skip_trailer {
-            normalized.append(line);
+            if colon > 0 && w2_http_response_header_name_needs_normalization(line[..colon]) {
+                normalized.append(w2_http_response_header_name_for_parser(line[..colon]));
+                normalized.append(line[colon..]);
+            } else {
+                normalized.append(line);
+            }
             normalized.append("\r\n");
         }
         line_start += line_length + 2;

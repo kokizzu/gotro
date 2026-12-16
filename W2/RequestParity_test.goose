@@ -1536,6 +1536,44 @@ fn main() {
     }
     assert(read_response_error_cases == 40);
 
+    let invalid_response_header_fixture = L::ReadFile("W2/testdata/net_http_invalid_response_header.tsv");
+    assert(invalid_response_header_fixture.len > 0);
+    let invalid_response_header_lines = S::Split(invalid_response_header_fixture, "\n");
+    var invalid_response_header_cases = 0;
+    for line_index in invalid_response_header_lines.len {
+        let line = invalid_response_header_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 8);
+        let raw: u8[>..] = S::Replace(S::Replace(fields[1], "\\r", "\r"), "\\n", "\n");
+        for prefix_len in raw.len {
+            var partial_response = http::ClientResponse { .. };
+            let partial_result = W2HttpClient::ReadResponse(raw[..prefix_len], false, false, 64, partial_response);
+            assert(partial_result == http::INCOMPLETE || partial_result == http::READ_MALFORMED);
+        }
+        var response = http::ClientResponse { .. };
+        let result = W2HttpClient::ReadResponse(raw, false, false, 64, response);
+        if result != http::READ_COMPLETE || response.status != 200 {
+            print("Invalid response header fixture ", fields[0], ": result ", result, ", status ", response.status);
+            assert(false);
+        }
+        for lookup_index in 0..3 {
+            let field_index = 2 + lookup_index * 2;
+            if fields[field_index] == "-" { continue; }
+            let expected_index = field_index + 1;
+            let expected: const u8[:] = if fields[expected_index] == "@absent" { "" } else { fields[expected_index] };
+            let got, present = W2HttpClient::ResponseHeaderValue(response, fields[field_index]);
+            if fields[expected_index] == "@absent" {
+                assert(!present && got.len == 0);
+            } else if !present || got != expected {
+                print("ResponseHeaderValue(", fields[field_index], ") = ", got, " present=", present, ", want ", expected);
+                assert(false);
+            }
+        }
+        invalid_response_header_cases++;
+    }
+    assert(invalid_response_header_cases == 2);
+
     let response_location_fixture = L::ReadFile("W2/testdata/net_http_response_location.tsv");
     assert(response_location_fixture.len > 0);
     let response_location_lines = S::Split(response_location_fixture, "\n");

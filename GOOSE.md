@@ -63,7 +63,10 @@ adapt the applicable request, header, cookie, response, and transfer cases from 
 `net/http` tests; `W2/README.md` maintains current per-fixture counts and known
 behavior differences. They cover parsed request fields, `Header.Get`/`Values`,
 `Request.FormFile` metadata/content, response sniffing/body preservation, and
-malformed request framing. Go's
+malformed request framing. Response tests also port Go's
+`TestInvalidHeaderResponse`: a field named `Foo ` stays distinct from `Foo`,
+including when a literal `Foo%20` field is present; W2 preserves both through
+goose-http's stricter parser. Go's
 `http.ReadRequest` and
 Goose's `http::parse` agree on 34 of 44 parser cases. Go accepts the
 asterisk-form `M-SEARCH *` request without `Host` in `TestStarRequest`, while
