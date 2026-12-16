@@ -2,6 +2,7 @@ import std;
 import F from "../../../F";
 import S from "../../../S";
 import T from "../../../T";
+import X from "../../../X";
 import NativeCompression from "./Compression";
 import http from "github.com/kaitk/goose-http@v0.5.10";
 import http.socket;
@@ -153,6 +154,8 @@ const ClickHouseNativeParameterKindDate32Map:        u8                         
 const ClickHouseNativeParameterKindUUIDMap:          u8                                  = 39;
 const ClickHouseNativeParameterKindU64ArrayMap:      u8                                  = 40;
 const ClickHouseNativeParameterKindStringArrayMap:   u8                                  = 41;
+const ClickHouseNativeParameterKindAny:              u8                                  = 42;
+const ClickHouseNativeEmptyAnyMsgp:                  u8[0]                               = [];
 const ClickHouseNativeEmptyInt64Values:              i64[0]                              = [];
 const ClickHouseNativeEmptyInt64ArrayValues:         const i64[:][0]                     = [];
 const ClickHouseNativeEmptyUInt64ArrayValues:        const u64[:][0]                     = [];
@@ -326,14 +329,15 @@ struct ClickHouseNativeSetting {
 // retains the string behavior; scalar constructors format values the way
 // clickhouse-go does before the native protocol encodes them as field dumps.
 struct ClickHouseNativeParameter {
-    key:                  const u8[:],
-    value:                const u8[:]   = "",
-    kind:                 u8            = ClickHouseNativeParameterKindString,
-    signed_value:         i64           = 0,
-    unsigned_value:       u64           = 0,
-    bool_value:           bool          = false,
-    float_value:          f64           = 0.0,
-    float32_value:        f32           = 0.0,
+    key:            const u8[:],
+    value:          const u8[:] = "",
+    kind:           u8          = ClickHouseNativeParameterKindString,
+    signed_value:   i64         = 0,
+    unsigned_value: u64         = 0,
+    bool_value:     bool        = false,
+    float_value:    f64         = 0.0,
+    float32_value:  f32         = 0.0,
+    const any_value_msgp: const u8[:] = ClickHouseNativeEmptyAnyMsgp,
     datetime_seconds:     i64           = 0,
     datetime_nanoseconds: i64           = 0,
     datetime_scale:       u8            = 0,
@@ -430,6 +434,23 @@ fn ClickHouseNativeParameterFloat32(key: const u8[:], value: f32) -> ClickHouseN
         key:           key,
         kind:          ClickHouseNativeParameterKindFloat32,
         float32_value: value,
+    };
+}
+
+// ClickHouseNativeParameterAny formats an explicitly represented X::Any value
+// as a native named-parameter expression. Nested arrays and maps are supported;
+// MessagePack extensions and non-comparable map keys are rejected at encoding.
+fn ClickHouseNativeParameterAny(
+    key: const u8[:], value: X::Any&, backing: u8[>..]&,
+) -> ClickHouseNativeParameter {
+    backing.clear();
+    if !X::AnyIsValid(value) {
+        return ClickHouseNativeParameter { key: key, kind: ClickHouseNativeParameterKindAny, .. };
+    }
+    let encoded = X::AnyToMsgp(value);
+    backing.append(encoded);
+    return ClickHouseNativeParameter {
+        key: key, kind: ClickHouseNativeParameterKindAny, any_value_msgp: backing,
     };
 }
 
@@ -940,6 +961,102 @@ fn clickhouse_native_append_parameter_string(output: u8[>..]&, value: const u8[:
     output.push('\'');
 }
 
+fn clickhouse_native_any_parameter_key(source: const u8[:], offset: i64, output: u8[>..]&) -> i64, bool {
+    let key, valid = S::MsgpReadValue(source, offset);
+    if !valid { return offset, false; }
+    if key.kind == X::AnyKindString {
+        if key.bytes_start < 0 || key.bytes_len < 0
+            || key.bytes_start > source.len || key.bytes_len > source.len - key.bytes_start { return offset, false; }
+        clickhouse_native_append_parameter_string(
+            output, source[key.bytes_start..key.bytes_start + key.bytes_len],
+        );
+    } else if key.kind == X::AnyKindInt { format_int(output, key.signed); }
+    else if key.kind == X::AnyKindUInt { format_uint(output, key.unsigned); }
+    else if key.kind == X::AnyKindBool { output.append(if key.boolean { "true" } else { "false" }); }
+    else if key.kind == X::AnyKindFloat {
+        if source[offset] == 0xCA { output.append(clickhouse_native_float32_text(key.floating as! f32)); }
+        else { output.append(clickhouse_native_float_text(key.floating)); }
+    } else { return offset, false; }
+    return key.next, true;
+}
+
+recursive fn clickhouse_native_any_parameter_value(
+    source: const u8[:], offset: i64, output: u8[>..]&, depth: i64,
+) -> i64, bool {
+    if depth > ClickHouseNativeMaxTypeDepth { return offset, false; }
+    let value, valid = S::MsgpReadValue(source, offset);
+    if !valid { return offset, false; }
+    if value.kind == X::AnyKindNil { output.append("NULL"); return value.next, true; }
+    if value.kind == X::AnyKindBool {
+        output.append(if value.boolean { "1" } else { "0" });
+        return value.next, true;
+    }
+    if value.kind == X::AnyKindInt { format_int(output, value.signed); return value.next, true; }
+    if value.kind == X::AnyKindUInt { format_uint(output, value.unsigned); return value.next, true; }
+    if value.kind == X::AnyKindFloat {
+        if source[offset] == 0xCA { output.append(clickhouse_native_float32_text(value.floating as! f32)); }
+        else { output.append(clickhouse_native_float_text(value.floating)); }
+        return value.next, true;
+    }
+    if value.kind == X::AnyKindString {
+        if value.bytes_start < 0 || value.bytes_len < 0
+            || value.bytes_start > source.len || value.bytes_len > source.len - value.bytes_start { return offset, false; }
+        clickhouse_native_append_parameter_string(
+            output, source[value.bytes_start..value.bytes_start + value.bytes_len],
+        );
+        return value.next, true;
+    }
+    if value.kind == X::AnyKindBinary {
+        if value.bytes_start < 0 || value.bytes_len < 0
+            || value.bytes_start > source.len || value.bytes_len > source.len - value.bytes_start { return offset, false; }
+        output.push('[');
+        for index in value.bytes_len {
+            if index > 0 { output.append(", "); }
+            format_uint(output, source[value.bytes_start + index]);
+        }
+        output.push(']');
+        return value.next, true;
+    }
+    if value.kind == X::AnyKindArray {
+        var count, cursor, header_ok = S::MsgpArrayHeaderAt(source, offset);
+        if !header_ok || count > ClickHouseNativeMaxResultCells as! i64 { return offset, false; }
+        output.push('[');
+        for index in count {
+            let child, child_ok = S::MsgpReadValue(source, cursor);
+            if !child_ok { return offset, false; }
+            if index > 0 { output.append(", "); }
+            let child_end, rendered = clickhouse_native_any_parameter_value(
+                source, cursor, output, depth + 1,
+            );
+            if !rendered || child_end != child.next { return offset, false; }
+            cursor = child_end;
+        }
+        output.push(']');
+        return value.next, cursor == value.next;
+    }
+    if value.kind == X::AnyKindMap {
+        var count, cursor, header_ok = S::MsgpMapHeaderAt(source, offset);
+        if !header_ok || count > ClickHouseNativeMaxResultCells as! i64 { return offset, false; }
+        output.append("map(");
+        for index in count {
+            let key_end, key_ok = clickhouse_native_any_parameter_key(source, cursor, output);
+            if !key_ok { return offset, false; }
+            let child, child_ok = S::MsgpReadValue(source, key_end);
+            if !child_ok { return offset, false; }
+            output.append(", ");
+            let child_end, rendered = clickhouse_native_any_parameter_value(
+                source, key_end, output, depth + 1,
+            );
+            if !rendered || child_end != child.next { return offset, false; }
+            cursor = child_end;
+            if index + 1 < count { output.append(", "); }
+        }
+        output.push(')');
+        return value.next, cursor == value.next;
+    }
+    return offset, false;
+}
+
 fn clickhouse_native_datetime_text(unix_seconds: i64, nanos: i64, scale: u8) -> u8[>..], bool {
     if nanos < 0 || nanos >= 1000000000 || (scale != 0 && scale != 3 && scale != 6 && scale != 9) {
         return [], false;
@@ -1034,6 +1151,10 @@ fn clickhouse_native_uuid_parameter_text(value: const u8[:]) -> u8[>..], bool {
 fn clickhouse_native_parameter_text(parameter: ClickHouseNativeParameter) -> u8[>..], bool {
     var output: u8[>..] = [];
     if parameter.kind == ClickHouseNativeParameterKindString { output.append(parameter.value); }
+    else if parameter.kind == ClickHouseNativeParameterKindAny {
+        let end, valid = clickhouse_native_any_parameter_value(parameter.any_value_msgp, 0, output, 0);
+        if !valid || end != parameter.any_value_msgp.len { return [], false; }
+    }
     else if parameter.kind == ClickHouseNativeParameterKindInt64 { format_int(output, parameter.signed_value); }
     else if parameter.kind == ClickHouseNativeParameterKindUInt64 { format_uint(output, parameter.unsigned_value); }
     else if parameter.kind == ClickHouseNativeParameterKindBool { output.append(if parameter.bool_value { "1" } else { "0" }); }

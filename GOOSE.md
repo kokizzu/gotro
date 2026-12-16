@@ -643,6 +643,19 @@ placeholder type (`Int8`, `UInt32`, and so on) selects ClickHouse's destination
 width. Boundary values for all four array widths and signed/unsigned integer
 map widths are covered by the protocol encoder tests.
 
+### ClickHouse native `X::Any` parameters
+
+`ClickHouseNativeParameterAny` adds an explicit dynamic-value path for native
+named parameters. It recursively formats supported `X::Any` scalars, byte
+arrays, arrays, and maps using the same ClickHouse expression form as the
+typed builders. Pass a caller-owned MessagePack backing buffer and keep it
+alive and unchanged through the query call. String, signed/unsigned integer,
+boolean, and floating-point map keys are supported; null, binary, array, map,
+and extension keys are rejected. MessagePack extensions, containers above the
+10,000,000-cell limit, and values nested beyond 64 levels are rejected. This
+accepts values explicitly represented by `X::Any`; it does not provide Go's
+arbitrary reflection-based formatting.
+
 ### W2 nested model readers
 
 `RequestFieldJsonNode` exposes nested objects and arrays, and the

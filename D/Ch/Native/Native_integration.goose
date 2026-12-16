@@ -1,9 +1,12 @@
 import std;
 import A from "../../../A";
+import B from "../../../B";
 import F from "../../../F";
+import I from "../../../I";
 import L from "../../../L";
 import os;
 import S from "../../../S";
+import X from "../../../X";
 import hash from "github.com/kaitk/goose-hash@v0.0.4";
 import http from "github.com/kaitk/goose-http@v0.5.10";
 import tls from "github.com/kaitk/goose-tls@v0.0.6";
@@ -471,6 +474,20 @@ fn main() {
         },
         Native::ClickHouseNativeUUIDMapEntry { key: "missing", value: "", is_null: true },
     ];
+    var any_payload_array_builder = X::AnyArrayBegin();
+    let any_payload_three = X::AnyInt(3);
+    let any_payload_four = X::AnyInt(4);
+    assert(X::AnyArrayAppend(any_payload_array_builder, any_payload_three));
+    assert(X::AnyArrayAppend(any_payload_array_builder, any_payload_four));
+    let any_payload_array = X::AnyArrayFinish(any_payload_array_builder);
+    var any_payload_map_builder = X::AnyMapBegin();
+    let any_payload_key = X::AnyString("numbers");
+    assert(X::AnyMapAppend(any_payload_map_builder, any_payload_key, any_payload_array));
+    let any_payload_map = X::AnyMapFinish(any_payload_map_builder);
+    var any_payload_backing: u8[>..] = [];
+    let any_payload_parameter = Native::ClickHouseNativeParameterAny(
+        "any_payload", any_payload_map, any_payload_backing,
+    );
     var typed_parameters: Native::ClickHouseNativeParameter[>..] = [
         Native::ClickHouseNativeParameterInt64("signed", -42),
         Native::ClickHouseNativeParameterUInt64("unsigned", 18446744073709551615),
@@ -494,10 +511,11 @@ fn main() {
         Native::ClickHouseNativeParameterBoolMap("bool_mapping", bool_map_entries),
         Native::ClickHouseNativeParameterFloat64Map("float_mapping", float64_map_entries),
         Native::ClickHouseNativeParameterDateTimeUTCArray("timestamps", datetime_array_values),
+        any_payload_parameter,
     ];
     let typed_options_error = Native::ClickHouseNativeQueryWithOptions(
         client,
-        "SELECT {signed:Int64}, {unsigned:UInt64}, {enabled:Bool}, {ratio:Float64}, {ratio32:Float32}, {amount:Decimal(18, 4)}, {amounts:Array(Decimal(18, 4))}, {amounts_by_key:Map(String, Decimal(18, 4))}, {uuid_mapping:Map(String, UUID)}, {timestamp:DateTime64(3)}, {signed_array:Array(Int64)}, {unsigned_array:Array(UInt64)}, {bool_array:Array(Bool)}, {float_array:Array(Float64)}, {float32_array:Array(Float32)}, {labels:Array(String)}, {mapping:Map(String,String)}, {signed_mapping:Map(String,Int64)}, {unsigned_mapping:Map(String,UInt64)}, {bool_mapping:Map(String,Bool)}, {float_mapping:Map(String,Float64)}, {timestamps:Array(DateTime64(3))}",
+        "SELECT {signed:Int64}, {unsigned:UInt64}, {enabled:Bool}, {ratio:Float64}, {ratio32:Float32}, {amount:Decimal(18, 4)}, {amounts:Array(Decimal(18, 4))}, {amounts_by_key:Map(String, Decimal(18, 4))}, {uuid_mapping:Map(String, UUID)}, {timestamp:DateTime64(3)}, {signed_array:Array(Int64)}, {unsigned_array:Array(UInt64)}, {bool_array:Array(Bool)}, {float_array:Array(Float64)}, {float32_array:Array(Float32)}, {labels:Array(String)}, {mapping:Map(String,String)}, {signed_mapping:Map(String,Int64)}, {unsigned_mapping:Map(String,UInt64)}, {bool_mapping:Map(String,Bool)}, {float_mapping:Map(String,Float64)}, {timestamps:Array(DateTime64(3))}, {any_payload:Map(String, Array(Int64))}",
         settings,
         typed_parameters,
         result,

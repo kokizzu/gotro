@@ -144,8 +144,15 @@ nullable scalar entries use the SQL `NULL` literal. Date maps validate
 `Date32` ranges. Supported scalar map value types can be nullable: set the
 entry's `is_null` flag and use a `Map(String, Nullable(T))` placeholder. Map
 values use ClickHouse expressions matching clickhouse-go's native field-dump
-convention. Goose's parameter API uses explicit typed constructors; it does
-not yet accept Go's arbitrary reflection-backed nested parameter values.
+convention. `ClickHouseNativeParameterAny` also accepts explicit `X::Any` values
+for scalar, binary-byte-array, recursively nested array, and map values. Its
+MessagePack backing buffer is caller-owned and must remain alive and unchanged
+through the query call. It accepts string, integer, unsigned-integer, boolean,
+and floating-point map keys; null, binary, array, map, and extension keys are
+rejected. MessagePack extensions, containers above the native result-cell
+limit, and values nested beyond the 64-level bound are rejected. This covers
+the recursively representable subset without Go reflection; arbitrary Go
+values remain outside Goose's explicit `X::Any` representation.
 
 Native inserts accept columnar signed and unsigned integers from 8 through 64
 bits, `Float32`, `Float64`, `Date`, `Date32`, `DateTime`, `DateTime64`, `UUID`,

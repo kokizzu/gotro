@@ -1,9 +1,12 @@
 import std;
 import A from "../../../A";
+import B from "../../../B";
 import F from "../../../F";
+import I from "../../../I";
 import L from "../../../L";
 import os;
 import S from "../../../S";
+import X from "../../../X";
 import hash from "github.com/kaitk/goose-hash@v0.0.4";
 import http from "github.com/kaitk/goose-http@v0.5.10";
 import tls from "github.com/kaitk/goose-tls@v0.0.6";
@@ -17,7 +20,85 @@ fn assert_nullable_map(parameter: Native::ClickHouseNativeParameter) {
     assert(ok && text == "map('missing', NULL)");
 }
 
+fn test_any_native_parameter() {
+    var number_array_builder = X::AnyArrayBegin();
+    let one = X::AnyInt(1);
+    let two = X::AnyInt(2);
+    assert(X::AnyArrayAppend(number_array_builder, one));
+    assert(X::AnyArrayAppend(number_array_builder, two));
+    let number_array = X::AnyArrayFinish(number_array_builder);
+
+    var nested_map_builder = X::AnyMapBegin();
+    let seven_key = X::AnyInt(7);
+    let seven_value = X::AnyString("seven");
+    let quote_key = X::AnyString("quote");
+    let quote_value = X::AnyString("O'Neil");
+    assert(X::AnyMapAppend(nested_map_builder, seven_key, seven_value));
+    assert(X::AnyMapAppend(nested_map_builder, quote_key, quote_value));
+    let nested_map = X::AnyMapFinish(nested_map_builder);
+
+    var root_map_builder = X::AnyMapBegin();
+    let numbers_key = X::AnyString("numbers");
+    let nested_key = X::AnyString("nested");
+    assert(X::AnyMapAppend(root_map_builder, numbers_key, number_array));
+    assert(X::AnyMapAppend(root_map_builder, nested_key, nested_map));
+    let root_map = X::AnyMapFinish(root_map_builder);
+    var parameter_backing: u8[>..] = [];
+    let parameter = Native::ClickHouseNativeParameterAny("payload", root_map, parameter_backing);
+    let parameter_text, parameter_ok = Native::clickhouse_native_parameter_text(parameter);
+    assert(parameter_ok && parameter_text == "map('numbers', [1, 2], 'nested', map(7, 'seven', 'quote', 'O\\'Neil'))");
+
+    var parameters:  Native::ClickHouseNativeParameter[>..] = [parameter];
+    var no_settings: Native::ClickHouseNativeSetting[>..]   = [];
+    let request, request_ok = Native::ClickHouseNativeQueryRequestWithOptions(
+        "SELECT {payload:Map(String, Array(Int64))}", 54460, no_settings, parameters,
+    );
+    assert(request_ok && find(request, "numbers") >= 0 && find(request, "seven") >= 0 && find(request, "Neil") >= 0);
+
+    var float32_msgpack: u8[>..] = [];
+    S::MsgpAppendFloat32(float32_msgpack, 0.1);
+    let float32_value, float32_valid = X::AnyFromMsgp(float32_msgpack);
+    var float32_backing: u8[>..] = [];
+    let float32_parameter = Native::ClickHouseNativeParameterAny("float32", float32_value, float32_backing);
+    let float32_text, float32_ok = Native::clickhouse_native_parameter_text(float32_parameter);
+    assert(float32_valid && float32_ok && float32_text == "0.1");
+
+    let binary_value = X::AnyBinary("\x00\xFF");
+    var binary_backing: u8[>..] = [];
+    let binary_parameter = Native::ClickHouseNativeParameterAny("binary", binary_value, binary_backing);
+    let binary_text, binary_ok = Native::clickhouse_native_parameter_text(binary_parameter);
+    assert(binary_ok && binary_text == "[0, 255]");
+
+    var invalid_key_builder = X::AnyMapBegin();
+    let invalid_key = X::AnyNull();
+    let valid_value = X::AnyInt(1);
+    assert(X::AnyMapAppend(invalid_key_builder, invalid_key, valid_value));
+    let invalid_key_map = X::AnyMapFinish(invalid_key_builder);
+    var invalid_key_backing: u8[>..] = [];
+    let invalid_key_parameter = Native::ClickHouseNativeParameterAny("invalid", invalid_key_map, invalid_key_backing);
+    let _, invalid_key_ok = Native::clickhouse_native_parameter_text(invalid_key_parameter);
+    assert(!invalid_key_ok);
+
+    let extension_value = X::AnyExtension(5, "unsupported");
+    var extension_backing: u8[>..] = [];
+    let extension_parameter = Native::ClickHouseNativeParameterAny("invalid", extension_value, extension_backing);
+    let _, extension_ok = Native::clickhouse_native_parameter_text(extension_parameter);
+    assert(!extension_ok);
+
+    var deep_value = X::AnyInt(1);
+    for _ in 65 {
+        var deep_builder = X::AnyArrayBegin();
+        assert(X::AnyArrayAppend(deep_builder, deep_value));
+        deep_value = X::AnyArrayFinish(deep_builder);
+    }
+    var deep_backing: u8[>..] = [];
+    let deep_parameter = Native::ClickHouseNativeParameterAny("deep", deep_value, deep_backing);
+    let _, deep_ok = Native::clickhouse_native_parameter_text(deep_parameter);
+    assert(!deep_ok);
+}
+
 fn main() {
+    test_any_native_parameter();
     var lz4_frame: u8[>..] = [
         0xC5, 0xBC, 0xBC, 0x07, 0xC1, 0x1E, 0xC4, 0x71, 0xFD, 0x74, 0xAF, 0x8D, 0x5B, 0x0F, 0x00, 0xC5,
         0x82, 0x26, 0x00, 0x00, 0x00, 0xAF, 0x00, 0x00, 0x00, 0x7F, 0x48, 0x65, 0x6C, 0x6C, 0x6F, 0x21,
