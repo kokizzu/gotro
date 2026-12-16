@@ -963,7 +963,11 @@ server API. A shared HEAD case compares the Go server and Goose `Reply.head`
 for an explicit Content-Type, preserved body length, and an empty transmitted
 body. Five shared cases adapt the basic Go `TestWriteResponse` cases for fixed
 and empty bodies, HEAD body suppression with the declared length retained, and
-bodyless 204/304 responses. Six shared redirect cases cover absolute HTTP,
+bodyless 204/304 responses. W2's server reply follows `Reply.keep_alive` when
+writing `Connection`; Go's standalone `Response.Write` derives close behavior
+from `Response.Close` and request protocol state, so HTTP/1.0 cases with
+implicit connection policy are outside this byte-for-byte subset. Six shared
+redirect cases cover absolute HTTP,
 HTTPS, and custom-scheme URLs, plus scheme-relative, root-relative, and
 query-preserving Location values.
 `W2Http::WriteRedirectResponse` mirrors `net/http.Redirect`'s relative-path
