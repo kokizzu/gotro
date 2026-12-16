@@ -29,6 +29,8 @@ root struct AccountRecord {
     Tags:               A::StringList = A::NewStringList(),
     Scores:             i16[>..]      = [],
     Flags:              X::Any        = X::AnyNull(),
+    Aliases:            X::Any        = X::AnyNull(),
+    ScoreGroups:        X::Any        = X::AnyNull(),
     Labels:             X::Any        = X::AnyNull(),
     Nickname:           u8[>..]       = [],
 }
@@ -102,15 +104,21 @@ fn AccountRecordToAny(value: AccountRecord&) -> X::Any {
     let encoded_11 = copy(value.Flags);
     let field_8 = encoded_11;
     if !X::AnyMapAppendString(result, "flags", field_8) { return X::Any { .. }; }
-    let encoded_12 = copy(value.Labels);
+    let encoded_12 = copy(value.Aliases);
     let field_9 = encoded_12;
-    if !X::AnyMapAppendString(result, "labels", field_9) { return X::Any { .. }; }
-    var field_10 = X::AnyNull();
+    if !X::AnyMapAppendString(result, "aliases", field_9) { return X::Any { .. }; }
+    let encoded_13 = copy(value.ScoreGroups);
+    let field_10 = encoded_13;
+    if !X::AnyMapAppendString(result, "scoreGroups", field_10) { return X::Any { .. }; }
+    let encoded_14 = copy(value.Labels);
+    let field_11 = encoded_14;
+    if !X::AnyMapAppendString(result, "labels", field_11) { return X::Any { .. }; }
+    var field_12 = X::AnyNull();
     if value.hasNickname {
-        let encoded_13 = X::AnyString(value.Nickname);
-        field_10 = copy(encoded_13);
+        let encoded_15 = X::AnyString(value.Nickname);
+        field_12 = copy(encoded_15);
     }
-    if !X::AnyMapAppendString(result, "nickname", field_10) { return X::Any { .. }; }
+    if !X::AnyMapAppendString(result, "nickname", field_12) { return X::Any { .. }; }
     return X::AnyMapFinish(result);
 }
 
@@ -247,8 +255,8 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
             mapped_8 = copy(item_8);
         }
     }
-    var mapped_9 = copy(out.Labels);
-    let item_9, found_9 = X::AnyMapGetString(value, "labels");
+    var mapped_9 = copy(out.Aliases);
+    let item_9, found_9 = X::AnyMapGetString(value, "aliases");
     if found_9 {
         if X::AnyIsNull(item_9) { mapped_9 = X::AnyNull(); }
         else {
@@ -260,24 +268,86 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
                 if !entry_valid_14 { return false; }
                 let map_key_14, key_valid_14 = X::AnyAsString(key_any_14);
                 if !key_valid_14 { return false; }
-                var map_value_14: u8[>..] = [];
-                let decoded_15, valid_15 = X::AnyAsString(value_any_14);
-                if !valid_15 { return false; }
-                map_value_14 = str(decoded_15);
+                var map_value_14: A::StringList = A::NewStringList();
+                let count_15, count_valid_15 = X::AnyArrayLen(value_any_14);
+                if !count_valid_15 { return false; }
+                var decoded_strings_15 = A::NewStringList();
+                for position_15 in count_15 {
+                    let array_item_15, item_valid_15 = X::AnyArrayAt(value_any_14, position_15);
+                    if !item_valid_15 { return false; }
+                    var array_value_15: u8[>..] = [];
+                    let decoded_16, valid_16 = X::AnyAsString(array_item_15);
+                    if !valid_16 { return false; }
+                    array_value_15 = str(decoded_16);
+                    A::StringListPush(decoded_strings_15, array_value_15);
+                }
+                map_value_14 = copy(decoded_strings_15);
             }
             mapped_9 = copy(item_9);
         }
     }
-    var mapped_10 = copy(out.Nickname);
-    var present_10 = out.hasNickname;
-    let item_10, found_10 = X::AnyMapGetString(value, "nickname");
+    var mapped_10 = copy(out.ScoreGroups);
+    let item_10, found_10 = X::AnyMapGetString(value, "scoreGroups");
     if found_10 {
-        if X::AnyIsNull(item_10) { present_10 = false; }
+        if X::AnyIsNull(item_10) { mapped_10 = X::AnyNull(); }
         else {
-            let decoded_16, valid_16 = X::AnyAsString(item_10);
-            if !valid_16 { return false; }
-            mapped_10 = str(decoded_16);
-            present_10 = true;
+            if X::AnyKind(item_10) != X::AnyKindMap { return false; }
+            let count_17, count_valid_17 = X::AnyMapLen(item_10);
+            if !count_valid_17 { return false; }
+            for position_17 in count_17 {
+                let key_any_17, value_any_17, entry_valid_17 = X::AnyMapEntry(item_10, position_17);
+                if !entry_valid_17 { return false; }
+                let map_key_17, key_valid_17 = X::AnyAsString(key_any_17);
+                if !key_valid_17 { return false; }
+                var map_value_17: i16[>..] = [];
+                let count_18, count_valid_18 = X::AnyArrayLen(value_any_17);
+                if !count_valid_18 { return false; }
+                map_value_17.clear();
+                for position_18 in count_18 {
+                    let array_item_18, item_valid_18 = X::AnyArrayAt(value_any_17, position_18);
+                    if !item_valid_18 { return false; }
+                    var array_value_18: i16 = 0;
+                    let decoded_19, valid_19 = X::AnyAsInt(array_item_18);
+                    if !valid_19 { return false; }
+                    if decoded_19 < -32768 || decoded_19 > 32767 { return false; }
+                    array_value_18 = decoded_19 as! i16;
+                    map_value_17.push(array_value_18);
+                }
+            }
+            mapped_10 = copy(item_10);
+        }
+    }
+    var mapped_11 = copy(out.Labels);
+    let item_11, found_11 = X::AnyMapGetString(value, "labels");
+    if found_11 {
+        if X::AnyIsNull(item_11) { mapped_11 = X::AnyNull(); }
+        else {
+            if X::AnyKind(item_11) != X::AnyKindMap { return false; }
+            let count_20, count_valid_20 = X::AnyMapLen(item_11);
+            if !count_valid_20 { return false; }
+            for position_20 in count_20 {
+                let key_any_20, value_any_20, entry_valid_20 = X::AnyMapEntry(item_11, position_20);
+                if !entry_valid_20 { return false; }
+                let map_key_20, key_valid_20 = X::AnyAsString(key_any_20);
+                if !key_valid_20 { return false; }
+                var map_value_20: u8[>..] = [];
+                let decoded_21, valid_21 = X::AnyAsString(value_any_20);
+                if !valid_21 { return false; }
+                map_value_20 = str(decoded_21);
+            }
+            mapped_11 = copy(item_11);
+        }
+    }
+    var mapped_12 = copy(out.Nickname);
+    var present_12 = out.hasNickname;
+    let item_12, found_12 = X::AnyMapGetString(value, "nickname");
+    if found_12 {
+        if X::AnyIsNull(item_12) { present_12 = false; }
+        else {
+            let decoded_22, valid_22 = X::AnyAsString(item_12);
+            if !valid_22 { return false; }
+            mapped_12 = str(decoded_22);
+            present_12 = true;
         }
     }
     out.Profile = copy(mapped_0);
@@ -290,9 +360,11 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
     out.Tags = copy(mapped_6);
     out.Scores = copy(mapped_7);
     out.Flags = copy(mapped_8);
-    out.Labels = copy(mapped_9);
-    out.Nickname = copy(mapped_10);
-    out.hasNickname = present_10;
+    out.Aliases = copy(mapped_9);
+    out.ScoreGroups = copy(mapped_10);
+    out.Labels = copy(mapped_11);
+    out.Nickname = copy(mapped_12);
+    out.hasNickname = present_12;
     return true;
 }
 
@@ -333,6 +405,24 @@ fn main() {
     assert(X::AnyMapAppendString(flags_builder, "enabled", enabled_flag));
     assert(X::AnyMapAppendString(flags_builder, "beta", beta_flag));
     source.Flags = X::AnyMapFinish(flags_builder);
+    var aliases_builder = X::AnyMapBegin();
+    var aliases = X::AnyArrayBegin();
+    let alias_kyz = X::AnyString("kyz");
+    let alias_kokizzu = X::AnyString("kokizzu");
+    assert(X::AnyArrayAppend(aliases, alias_kyz));
+    assert(X::AnyArrayAppend(aliases, alias_kokizzu));
+    let artist_aliases = X::AnyArrayFinish(aliases);
+    assert(X::AnyMapAppendString(aliases_builder, "artist", artist_aliases));
+    source.Aliases = X::AnyMapFinish(aliases_builder);
+    var score_groups_builder = X::AnyMapBegin();
+    var scores_for_jazz = X::AnyArrayBegin();
+    let jazz_first_score = X::AnyInt(-12);
+    let jazz_last_score = X::AnyInt(32767);
+    assert(X::AnyArrayAppend(scores_for_jazz, jazz_first_score));
+    assert(X::AnyArrayAppend(scores_for_jazz, jazz_last_score));
+    let jazz_score_values = X::AnyArrayFinish(scores_for_jazz);
+    assert(X::AnyMapAppendString(score_groups_builder, "jazz", jazz_score_values));
+    source.ScoreGroups = X::AnyMapFinish(score_groups_builder);
     var labels_builder = X::AnyMapBegin();
     let primary_label = X::AnyString("music");
     assert(X::AnyMapAppendString(labels_builder, "primary", primary_label));
@@ -369,6 +459,24 @@ fn main() {
     let flags, flags_found = X::AnyMapGetString(value, "flags");
     assert(flags_found && X::AnyMapGetBoolValue(flags, "enabled"));
     assert(!X::AnyMapGetBoolValue(flags, "beta"));
+    let aliases, aliases_found = X::AnyMapGetString(value, "aliases");
+    let artist_aliases, artist_aliases_found = X::AnyMapGetString(aliases, "artist");
+    let alias_count, alias_count_valid = X::AnyArrayLen(artist_aliases);
+    let first_alias, first_alias_valid = X::AnyArrayAt(artist_aliases, 0);
+    let second_alias, second_alias_valid = X::AnyArrayAt(artist_aliases, 1);
+    assert(aliases_found && artist_aliases_found && alias_count_valid && alias_count == 2);
+    assert(first_alias_valid && second_alias_valid);
+    assert(X::ToS(first_alias) == "kyz" && X::ToS(second_alias) == "kokizzu");
+    let score_groups, score_groups_found = X::AnyMapGetString(value, "scoreGroups");
+    let jazz_scores, jazz_scores_found = X::AnyMapGetString(score_groups, "jazz");
+    let jazz_count, jazz_count_valid = X::AnyArrayLen(jazz_scores);
+    let jazz_first_any, jazz_first_valid = X::AnyArrayAt(jazz_scores, 0);
+    let jazz_last_any, jazz_last_valid = X::AnyArrayAt(jazz_scores, 1);
+    let jazz_first, jazz_first_ok = X::AnyAsInt(jazz_first_any);
+    let jazz_last, jazz_last_ok = X::AnyAsInt(jazz_last_any);
+    assert(score_groups_found && jazz_scores_found && jazz_count_valid && jazz_count == 2);
+    assert(jazz_first_valid && jazz_last_valid && jazz_first_ok && jazz_last_ok);
+    assert(jazz_first == -12 && jazz_last == 32767);
     let labels, labels_found = X::AnyMapGetString(value, "labels");
     assert(labels_found && X::AnyMapGetStringValue(labels, "primary") == "music");
     assert(X::AnyMapGetStringValue(value, "nickname") == "Kyz");
@@ -393,6 +501,22 @@ fn main() {
     assert(A::StringListAt(decoded.Tags, 0) == "music" && A::StringListAt(decoded.Tags, 1) == "code");
     assert(decoded.Scores.len == 2 && decoded.Scores[0] == -7 && decoded.Scores[1] == 12);
     assert(X::AnyMapGetBoolValue(decoded.Flags, "enabled") && !X::AnyMapGetBoolValue(decoded.Flags, "beta"));
+    let decoded_aliases, decoded_aliases_found = X::AnyMapGetString(decoded.Aliases, "artist");
+    let decoded_alias_count, decoded_alias_count_valid = X::AnyArrayLen(decoded_aliases);
+    let decoded_first_alias, decoded_first_alias_valid = X::AnyArrayAt(decoded_aliases, 0);
+    let decoded_second_alias, decoded_second_alias_valid = X::AnyArrayAt(decoded_aliases, 1);
+    assert(decoded_aliases_found && decoded_alias_count_valid && decoded_alias_count == 2);
+    assert(decoded_first_alias_valid && decoded_second_alias_valid);
+    assert(X::ToS(decoded_first_alias) == "kyz" && X::ToS(decoded_second_alias) == "kokizzu");
+    let decoded_jazz_scores, decoded_jazz_scores_found = X::AnyMapGetString(decoded.ScoreGroups, "jazz");
+    let decoded_jazz_count, decoded_jazz_count_valid = X::AnyArrayLen(decoded_jazz_scores);
+    let decoded_jazz_first_any, decoded_jazz_first_valid = X::AnyArrayAt(decoded_jazz_scores, 0);
+    let decoded_jazz_last_any, decoded_jazz_last_valid = X::AnyArrayAt(decoded_jazz_scores, 1);
+    let decoded_jazz_first, decoded_jazz_first_ok = X::AnyAsInt(decoded_jazz_first_any);
+    let decoded_jazz_last, decoded_jazz_last_ok = X::AnyAsInt(decoded_jazz_last_any);
+    assert(decoded_jazz_scores_found && decoded_jazz_count_valid && decoded_jazz_count == 2);
+    assert(decoded_jazz_first_valid && decoded_jazz_last_valid && decoded_jazz_first_ok && decoded_jazz_last_ok);
+    assert(decoded_jazz_first == -12 && decoded_jazz_last == 32767);
     assert(X::AnyMapGetStringValue(decoded.Labels, "primary") == "music");
     assert(decoded.hasNickname && decoded.Nickname == "Kyz");
 
@@ -412,6 +536,17 @@ fn main() {
     let bad_map, bad_map_valid = X::AnyMapFromJson("{\"flags\":{\"enabled\":\"bad\"}}");
     assert(bad_map_valid && !AccountRecordFromAny(bad_map, decoded));
     assert(X::AnyMapGetBoolValue(decoded.Flags, "enabled") && decoded.Profile.City == "Jakarta");
+    let bad_alias, bad_alias_valid = X::AnyMapFromJson("{\"aliases\":{\"artist\":[\"ok\",1]}}");
+    assert(bad_alias_valid && !AccountRecordFromAny(bad_alias, decoded));
+    let retained_aliases, retained_aliases_found = X::AnyMapGetString(decoded.Aliases, "artist");
+    let retained_alias, retained_alias_valid = X::AnyArrayAt(retained_aliases, 0);
+    assert(retained_aliases_found && retained_alias_valid && X::ToS(retained_alias) == "kyz");
+    let bad_score_group, bad_score_group_valid = X::AnyMapFromJson("{\"scoreGroups\":{\"jazz\":[0,32768]}}");
+    assert(bad_score_group_valid && !AccountRecordFromAny(bad_score_group, decoded));
+    let retained_scores, retained_scores_found = X::AnyMapGetString(decoded.ScoreGroups, "jazz");
+    let retained_score, retained_score_valid = X::AnyArrayAt(retained_scores, 1);
+    let retained_score_i64, retained_score_i64_valid = X::AnyAsInt(retained_score);
+    assert(retained_scores_found && retained_score_valid && retained_score_i64_valid && retained_score_i64 == 32767);
     let bad_contact, bad_contact_valid = X::AnyMapFromJson("{\"contacts\":[{\"city\":1}]}");
     assert(bad_contact_valid && !AccountRecordFromAny(bad_contact, decoded));
     let retained_contact_count, retained_contacts_valid = X::AnyArrayLen(decoded.Contacts);

@@ -314,8 +314,9 @@ func (mapper *gooseStructMapperContext) fieldType(expr ast.Expr, aliases map[str
 		if err != nil {
 			return gooseStructMapperField{}, err
 		}
-		if element.pointer || element.kind == "struct" || element.kind == "slice" || element.kind == "map" {
-			return gooseStructMapperField{}, fmt.Errorf("maps must have supported scalar values")
+		if element.pointer || element.kind == "struct" || element.kind == "map" ||
+			(element.kind == "slice" && (element.element == nil || !gooseMapperScalarKind(element.element.kind))) {
+			return gooseStructMapperField{}, fmt.Errorf("map values must be supported scalars or one-dimensional scalar slices")
 		}
 		return gooseStructMapperField{
 			gooseType: "X::Any",
@@ -675,6 +676,15 @@ func gooseMapperEmitDecode(output *strings.Builder, field gooseStructMapperField
 	return nil
 }
 
+func gooseMapperScalarKind(kind string) bool {
+	switch kind {
+	case "string", "bool", "int", "uint", "float":
+		return true
+	default:
+		return false
+	}
+}
+
 func gooseMapperDecodeScalar(output *strings.Builder, field gooseStructMapperField, source, target string, index int, indent string) {
 	decoded := fmt.Sprintf("decoded_%d", index)
 	valid := fmt.Sprintf("valid_%d", index)
@@ -713,8 +723,10 @@ func gooseMapperDecodeScalar(output *strings.Builder, field gooseStructMapperFie
 
 func gooseMapperZeroValue(field gooseStructMapperField) string {
 	switch field.kind {
-	case "string", "binary", "slice", "string_slice":
+	case "string", "binary", "slice":
 		return "[]"
+	case "string_slice":
+		return "A::NewStringList()"
 	case "struct_slice":
 		return "X::AnyEmptyArray()"
 	case "bool":

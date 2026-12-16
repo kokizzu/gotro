@@ -82,6 +82,8 @@ func gooseMapperCollectionsFixtureSource() []byte {
 		"Tags []string `json:\"tags\"`\n" +
 		"Scores []int16 `json:\"scores\"`\n" +
 		"Flags map[string]bool `json:\"flags\"`\n" +
+		"Aliases map[string][]string `json:\"aliases\"`\n" +
+		"ScoreGroups map[string][]int16 `json:\"scoreGroups\"`\n" +
 		"Labels map[LabelKey]string `json:\"labels\"`\n" +
 		"Nickname *string `json:\"nickname\"`\n" +
 		"}\n")
@@ -103,6 +105,8 @@ func TestGenerateGooseStructMapperSourceNestedCollections(t *testing.T) {
 		"A::StringList",
 		"i16[>..]",
 		"Flags:",
+		"Aliases:",
+		"ScoreGroups:",
 		"Labels:",
 		"hasNickname:",
 		"fn AccountRecord_AddressToAny(value: AccountRecord_Address&) -> X::Any {",
@@ -111,6 +115,7 @@ func TestGenerateGooseStructMapperSourceNestedCollections(t *testing.T) {
 		"X::AnyArrayLen(item_",
 		"AccountRecord_AddressFromAny(array_item_",
 		"X::AnyMapEntry(item_",
+		"X::AnyArrayLen(value_any_",
 		"X::AnyNull()",
 	} {
 		if !strings.Contains(generated, want) {
@@ -132,6 +137,15 @@ func TestGenerateGooseStructMapperSourceNestedCollections(t *testing.T) {
 		wantEnd := min(len(generated), mismatch+48)
 		gotEnd := min(len(got), mismatch+48)
 		t.Fatalf("compiled Goose collection mapper fixture is stale at byte %d; regenerate its generated section\ngenerated: %q\nfixture:   %q", mismatch, generated[start:wantEnd], string(got[start:gotEnd]))
+	}
+}
+
+func TestGenerateGooseStructMapperSourceRejectsNestedMapSlices(t *testing.T) {
+	source := []byte("package example\n" +
+		"type Account struct { Values map[string][][]int16 `json:\"values\"` }\n")
+	_, err := GenerateGooseStructMapperSource(source, GooseStructMapperOptions{TypeName: "Account"})
+	if err == nil || !strings.Contains(err.Error(), "nested collections") {
+		t.Fatalf("GenerateGooseStructMapperSource error = %v, want nested map slices rejected", err)
 	}
 }
 
@@ -202,6 +216,24 @@ const gooseMapperCollectionsFixtureMain = `fn main() {
     assert(X::AnyMapAppendString(flags_builder, "enabled", enabled_flag));
     assert(X::AnyMapAppendString(flags_builder, "beta", beta_flag));
     source.Flags = X::AnyMapFinish(flags_builder);
+    var aliases_builder = X::AnyMapBegin();
+    var aliases = X::AnyArrayBegin();
+    let alias_kyz = X::AnyString("kyz");
+    let alias_kokizzu = X::AnyString("kokizzu");
+    assert(X::AnyArrayAppend(aliases, alias_kyz));
+    assert(X::AnyArrayAppend(aliases, alias_kokizzu));
+    let artist_aliases = X::AnyArrayFinish(aliases);
+    assert(X::AnyMapAppendString(aliases_builder, "artist", artist_aliases));
+    source.Aliases = X::AnyMapFinish(aliases_builder);
+    var score_groups_builder = X::AnyMapBegin();
+    var scores_for_jazz = X::AnyArrayBegin();
+    let jazz_first_score = X::AnyInt(-12);
+    let jazz_last_score = X::AnyInt(32767);
+    assert(X::AnyArrayAppend(scores_for_jazz, jazz_first_score));
+    assert(X::AnyArrayAppend(scores_for_jazz, jazz_last_score));
+    let jazz_score_values = X::AnyArrayFinish(scores_for_jazz);
+    assert(X::AnyMapAppendString(score_groups_builder, "jazz", jazz_score_values));
+    source.ScoreGroups = X::AnyMapFinish(score_groups_builder);
     var labels_builder = X::AnyMapBegin();
     let primary_label = X::AnyString("music");
     assert(X::AnyMapAppendString(labels_builder, "primary", primary_label));
@@ -238,6 +270,24 @@ const gooseMapperCollectionsFixtureMain = `fn main() {
     let flags, flags_found = X::AnyMapGetString(value, "flags");
     assert(flags_found && X::AnyMapGetBoolValue(flags, "enabled"));
     assert(!X::AnyMapGetBoolValue(flags, "beta"));
+    let aliases, aliases_found = X::AnyMapGetString(value, "aliases");
+    let artist_aliases, artist_aliases_found = X::AnyMapGetString(aliases, "artist");
+    let alias_count, alias_count_valid = X::AnyArrayLen(artist_aliases);
+    let first_alias, first_alias_valid = X::AnyArrayAt(artist_aliases, 0);
+    let second_alias, second_alias_valid = X::AnyArrayAt(artist_aliases, 1);
+    assert(aliases_found && artist_aliases_found && alias_count_valid && alias_count == 2);
+    assert(first_alias_valid && second_alias_valid);
+    assert(X::ToS(first_alias) == "kyz" && X::ToS(second_alias) == "kokizzu");
+    let score_groups, score_groups_found = X::AnyMapGetString(value, "scoreGroups");
+    let jazz_scores, jazz_scores_found = X::AnyMapGetString(score_groups, "jazz");
+    let jazz_count, jazz_count_valid = X::AnyArrayLen(jazz_scores);
+    let jazz_first_any, jazz_first_valid = X::AnyArrayAt(jazz_scores, 0);
+    let jazz_last_any, jazz_last_valid = X::AnyArrayAt(jazz_scores, 1);
+    let jazz_first, jazz_first_ok = X::AnyAsInt(jazz_first_any);
+    let jazz_last, jazz_last_ok = X::AnyAsInt(jazz_last_any);
+    assert(score_groups_found && jazz_scores_found && jazz_count_valid && jazz_count == 2);
+    assert(jazz_first_valid && jazz_last_valid && jazz_first_ok && jazz_last_ok);
+    assert(jazz_first == -12 && jazz_last == 32767);
     let labels, labels_found = X::AnyMapGetString(value, "labels");
     assert(labels_found && X::AnyMapGetStringValue(labels, "primary") == "music");
     assert(X::AnyMapGetStringValue(value, "nickname") == "Kyz");
@@ -262,6 +312,22 @@ const gooseMapperCollectionsFixtureMain = `fn main() {
     assert(A::StringListAt(decoded.Tags, 0) == "music" && A::StringListAt(decoded.Tags, 1) == "code");
     assert(decoded.Scores.len == 2 && decoded.Scores[0] == -7 && decoded.Scores[1] == 12);
     assert(X::AnyMapGetBoolValue(decoded.Flags, "enabled") && !X::AnyMapGetBoolValue(decoded.Flags, "beta"));
+    let decoded_aliases, decoded_aliases_found = X::AnyMapGetString(decoded.Aliases, "artist");
+    let decoded_alias_count, decoded_alias_count_valid = X::AnyArrayLen(decoded_aliases);
+    let decoded_first_alias, decoded_first_alias_valid = X::AnyArrayAt(decoded_aliases, 0);
+    let decoded_second_alias, decoded_second_alias_valid = X::AnyArrayAt(decoded_aliases, 1);
+    assert(decoded_aliases_found && decoded_alias_count_valid && decoded_alias_count == 2);
+    assert(decoded_first_alias_valid && decoded_second_alias_valid);
+    assert(X::ToS(decoded_first_alias) == "kyz" && X::ToS(decoded_second_alias) == "kokizzu");
+    let decoded_jazz_scores, decoded_jazz_scores_found = X::AnyMapGetString(decoded.ScoreGroups, "jazz");
+    let decoded_jazz_count, decoded_jazz_count_valid = X::AnyArrayLen(decoded_jazz_scores);
+    let decoded_jazz_first_any, decoded_jazz_first_valid = X::AnyArrayAt(decoded_jazz_scores, 0);
+    let decoded_jazz_last_any, decoded_jazz_last_valid = X::AnyArrayAt(decoded_jazz_scores, 1);
+    let decoded_jazz_first, decoded_jazz_first_ok = X::AnyAsInt(decoded_jazz_first_any);
+    let decoded_jazz_last, decoded_jazz_last_ok = X::AnyAsInt(decoded_jazz_last_any);
+    assert(decoded_jazz_scores_found && decoded_jazz_count_valid && decoded_jazz_count == 2);
+    assert(decoded_jazz_first_valid && decoded_jazz_last_valid && decoded_jazz_first_ok && decoded_jazz_last_ok);
+    assert(decoded_jazz_first == -12 && decoded_jazz_last == 32767);
     assert(X::AnyMapGetStringValue(decoded.Labels, "primary") == "music");
     assert(decoded.hasNickname && decoded.Nickname == "Kyz");
 
@@ -281,6 +347,17 @@ const gooseMapperCollectionsFixtureMain = `fn main() {
     let bad_map, bad_map_valid = X::AnyMapFromJson("{\"flags\":{\"enabled\":\"bad\"}}");
     assert(bad_map_valid && !AccountRecordFromAny(bad_map, decoded));
     assert(X::AnyMapGetBoolValue(decoded.Flags, "enabled") && decoded.Profile.City == "Jakarta");
+    let bad_alias, bad_alias_valid = X::AnyMapFromJson("{\"aliases\":{\"artist\":[\"ok\",1]}}");
+    assert(bad_alias_valid && !AccountRecordFromAny(bad_alias, decoded));
+    let retained_aliases, retained_aliases_found = X::AnyMapGetString(decoded.Aliases, "artist");
+    let retained_alias, retained_alias_valid = X::AnyArrayAt(retained_aliases, 0);
+    assert(retained_aliases_found && retained_alias_valid && X::ToS(retained_alias) == "kyz");
+    let bad_score_group, bad_score_group_valid = X::AnyMapFromJson("{\"scoreGroups\":{\"jazz\":[0,32768]}}");
+    assert(bad_score_group_valid && !AccountRecordFromAny(bad_score_group, decoded));
+    let retained_scores, retained_scores_found = X::AnyMapGetString(decoded.ScoreGroups, "jazz");
+    let retained_score, retained_score_valid = X::AnyArrayAt(retained_scores, 1);
+    let retained_score_i64, retained_score_i64_valid = X::AnyAsInt(retained_score);
+    assert(retained_scores_found && retained_score_valid && retained_score_i64_valid && retained_score_i64 == 32767);
     let bad_contact, bad_contact_valid = X::AnyMapFromJson("{\"contacts\":[{\"city\":1}]}");
     assert(bad_contact_valid && !AccountRecordFromAny(bad_contact, decoded));
     let retained_contact_count, retained_contacts_valid = X::AnyArrayLen(decoded.Contacts);
