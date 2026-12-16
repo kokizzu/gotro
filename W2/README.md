@@ -747,10 +747,11 @@ W2-owned exchange honors caller-selected
 `W2/http/server` module parses and matches Go 1.22+ `ServeMux` patterns, selects
 the most-specific route from non-conflicting patterns, and returns decoded
 `PathValue` pairs. `PatternsValid` checks a set for syntax errors and
-registration conflicts. Fifty-one single-pattern cases, twelve route-selection
-cases, and thirty conflicting/non-conflicting registration sets compare against
-Go's public `net/http.ServeMux`. Eight more cases check method mismatch status
-and sorted `Allow` values, including GET's implicit HEAD support.
+registration conflicts. Sixty single-pattern cases, including encoded literal
+patterns and braces from Go's `TestEscapedPathsAndPatterns`, twelve
+route-selection cases, and thirty conflicting/non-conflicting registration sets
+compare against Go's public `net/http.ServeMux`. Eight more cases check method
+mismatch status and sorted `Allow` values, including GET's implicit HEAD support.
 `MatchingMethods` returns the `Allow` value for matching hosts and paths.
 `RequestOutcome` adds 31 Go-oracle cases for 307 path-cleaning and implicit
 trailing-slash redirects, preserved non-empty query strings, CONNECT's

@@ -50,3 +50,12 @@ CONNECT example.test/{$}|CONNECT|example.test:8080|/|true|false|-
 /a/}|GET|example.test|/a/}|true|true|-
 /a/%7Bid%7D|GET|example.test|/a/%7Bid%7D|true|true|-
 example}.test/files/{id}|GET|example.test|/files/abc|true|false|-
+/a|GET|example.test|/a|true|true|-
+/a|GET|example.test|/%61|true|true|-
+/%62|GET|example.test|/b|true|true|-
+/%62|GET|example.test|/%62|true|true|-
+/%7B/%7D|GET|example.test|/{/}|true|true|-
+/%7B/%7D|GET|example.test|/%7b/}|true|true|-
+/%7B/%7D|GET|example.test|/{/%7d|true|true|-
+/%7B/%7D|GET|example.test|/%7B/%7D|true|true|-
+/%x|GET|example.test|/%25x|true|true|-

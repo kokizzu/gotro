@@ -520,7 +520,7 @@ fn verify_net_http_servemux_patterns() {
         }
         cases++;
     }
-    assert(cases == 51);
+    assert(cases == 60);
 }
 
 fn verify_net_http_servemux_route_selection() {
