@@ -709,12 +709,19 @@ URL userinfo when no non-empty explicit Authorization is supplied. Nine
 shared cases cover escaped and empty credentials, explicit-header precedence,
 HTTP and HTTPS requests, and credential derivation across redirects. The
 W2-owned exchange honors caller-selected
-`Host` values while retaining the URL peer and TLS authority. Server tests for
-sockets, deadlines, hijacking, connection state and request-context
+`Host` values while retaining the URL peer and TLS authority. Go's `ServeMux`
+pattern/path-cleaning redirects and `FileServer`/`ServeContent` range and
+conditional-request tests have no matching W2 API: W2 intentionally follows
+Fiber route semantics and does not provide a filesystem handler. Server tests
+for sockets, deadlines, hijacking, connection state and request-context
 cancellation, plus `ResponseWriter` flush/hijack/write-state tests, also have
-no equivalent W2 helper contract. `WriteErrorResponse` and
+no equivalent Goose server hooks. `WriteErrorResponse` and
 `WriteRedirectResponse` cover portable wire behavior; they do not implement Go's
-server lifecycle.
+server lifecycle. This audit found no further directly comparable test family
+for W2's current buffered helper/client surface; `test-w2-parity` currently
+contains 90 shared Go-oracle test groups. The remaining standard-library tests
+require APIs or protocols outside that surface, including HTTP/2, streaming
+bodies, request contexts, custom transport hooks, and managed connection pools.
 
 The response status-line fixture covers all 62 non-empty Go
 `net/http.StatusText` values, the unknown-code fallback for 306 and 599, and
