@@ -5691,6 +5691,153 @@ func formatContentRange(t *testing.T, value string) string {
 	return fmt.Sprintf("%d:%d", start, end-start+1)
 }
 
+func TestW2SharedNetHTTPServeMuxPatternParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_servemux_patterns.tsv", 7, "|")
+	for line, fields := range rows {
+		t.Run(strconv.Itoa(line+1), func(t *testing.T) {
+			pattern := fields[0]
+			if pattern == "@empty" {
+				pattern = ""
+			}
+			valid, matched, gotValues := serveMuxPatternOutcome(pattern, fields[1], fields[2], fields[3])
+			if want := fields[4] == "true"; valid != want {
+				t.Fatalf("net/http.ServeMux pattern validity = %t, want %t", valid, want)
+			}
+			if want := fields[5] == "true"; matched != want {
+				t.Fatalf("net/http.ServeMux handler match = %t, want %t", matched, want)
+			}
+			wantValues := []string(nil)
+			if fields[6] != "-" {
+				for _, pair := range strings.Split(fields[6], ",") {
+					name, value, ok := strings.Cut(pair, "=")
+					if !ok {
+						t.Fatalf("invalid path-value fixture pair %q", pair)
+					}
+					if value == "@empty" {
+						value = ""
+					}
+					wantValues = append(wantValues, name, value)
+				}
+			}
+			if !slices.Equal(gotValues, wantValues) {
+				t.Fatalf("net/http.ServeMux PathValue pairs = %v, want %v", gotValues, wantValues)
+			}
+		})
+	}
+	if len(rows) != 49 {
+		t.Fatalf("ServeMux pattern fixture cases = %d, want 49", len(rows))
+	}
+}
+
+func serveMuxPatternOutcome(pattern, method, host, requestPath string) (valid, matched bool, pathValues []string) {
+	defer func() {
+		if recover() != nil {
+			valid = false
+			matched = false
+			pathValues = nil
+		}
+	}()
+
+	mux := http.NewServeMux()
+	names := serveMuxPatternWildcardNames(pattern)
+	mux.HandleFunc(pattern, func(w http.ResponseWriter, request *http.Request) {
+		matched = true
+		for _, name := range names {
+			pathValues = append(pathValues, name, request.PathValue(name))
+		}
+	})
+	valid = true
+	request := httptest.NewRequest(method, "http://"+host+requestPath, nil)
+	mux.ServeHTTP(httptest.NewRecorder(), request)
+	return valid, matched, pathValues
+}
+
+func serveMuxPatternWildcardNames(pattern string) []string {
+	fields := strings.Fields(pattern)
+	if len(fields) == 0 {
+		return nil
+	}
+	path := fields[len(fields)-1]
+	if !strings.HasPrefix(path, "/") {
+		if slash := strings.IndexByte(path, '/'); slash >= 0 {
+			path = path[slash:]
+		}
+	}
+	var names []string
+	for _, segment := range strings.Split(path, "/") {
+		if len(segment) < 3 || segment[0] != '{' || segment[len(segment)-1] != '}' || segment == "{$}" {
+			continue
+		}
+		name := segment[1 : len(segment)-1]
+		name = strings.TrimSuffix(name, "...")
+		names = append(names, name)
+	}
+	return names
+}
+
+func TestW2SharedNetHTTPServeMuxRouteSelectionParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_servemux_routes.tsv", 6, "|")
+	for line, fields := range rows {
+		t.Run(strconv.Itoa(line+1), func(t *testing.T) {
+			patterns := strings.Split(fields[0], "~")
+			valid, gotIndex, gotValues := serveMuxRoutesOutcome(patterns, fields[1], fields[2], fields[3])
+			if !valid {
+				t.Fatal("Go net/http.ServeMux rejected a valid, non-conflicting fixture pattern set")
+			}
+			wantIndex := -1
+			if fields[4] != "-" {
+				wantIndex = mustAtoi(t, fields[4])
+			}
+			if gotIndex != wantIndex {
+				t.Fatalf("net/http.ServeMux selected pattern %d, want %d", gotIndex, wantIndex)
+			}
+			wantValues := []string(nil)
+			if fields[5] != "-" {
+				for _, pair := range strings.Split(fields[5], ",") {
+					name, value, ok := strings.Cut(pair, "=")
+					if !ok {
+						t.Fatalf("invalid route-selection PathValue pair %q", pair)
+					}
+					wantValues = append(wantValues, name, value)
+				}
+			}
+			if !slices.Equal(gotValues, wantValues) {
+				t.Fatalf("net/http.ServeMux selected PathValues = %v, want %v", gotValues, wantValues)
+			}
+		})
+	}
+	if len(rows) != 12 {
+		t.Fatalf("ServeMux route-selection fixture cases = %d, want 12", len(rows))
+	}
+}
+
+func serveMuxRoutesOutcome(patterns []string, method, host, requestPath string) (valid bool, routeIndex int, pathValues []string) {
+	routeIndex = -1
+	defer func() {
+		if recover() != nil {
+			valid = false
+			routeIndex = -1
+			pathValues = nil
+		}
+	}()
+
+	mux := http.NewServeMux()
+	for index, pattern := range patterns {
+		handlerIndex := index
+		names := serveMuxPatternWildcardNames(pattern)
+		mux.HandleFunc(pattern, func(w http.ResponseWriter, request *http.Request) {
+			routeIndex = handlerIndex
+			for _, name := range names {
+				pathValues = append(pathValues, name, request.PathValue(name))
+			}
+		})
+	}
+	valid = true
+	request := httptest.NewRequest(method, "http://"+host+requestPath, nil)
+	mux.ServeHTTP(httptest.NewRecorder(), request)
+	return valid, routeIndex, pathValues
+}
+
 func TestW2SharedNetHTTPDetectContentTypeParity(t *testing.T) {
 	caseCount := 0
 	for line, fields := range readDelimitedParityRows(t, "net_http_detect_content_type.tsv", 2, "|") {

@@ -1,0 +1,308 @@
+import A from "../../../A";
+import http from "github.com/kaitk/goose-http@v0.5.10";
+
+namespace W2HttpServer;
+
+let MUX_PATTERN_SPACE = byte_set(" \t");
+let MUX_HOST_FORBIDDEN = byte_set("{ \t\r\n");
+
+// MatchPattern applies one Go 1.22+ net/http.ServeMux pattern to a request.
+// PathValues contains alternating wildcard names and decoded values. The
+// result reports pattern validity separately from whether this request matches.
+fn MatchPattern(
+    pattern: const u8[:], method: const u8[:], host: const u8[:], path: const u8[:],
+) -> A::StringList, bool, bool {
+    let route_method, route_host, route_path, valid = mux_pattern_parts(pattern);
+    if !valid { return A::NewStringList(), false, false; }
+    if !mux_pattern_path_valid(route_path, route_method) {
+        return A::NewStringList(), false, false;
+    }
+    if !mux_method_matches(route_method, method) || !mux_host_matches(route_host, host) {
+        return A::NewStringList(), true, false;
+    }
+    let values, matched = mux_path_matches(route_path, path, method == "CONNECT");
+    if !matched { return A::NewStringList(), true, false; }
+    return values, true, true;
+}
+
+// MatchPatterns selects the most specific match from a non-conflicting set of
+// Go ServeMux patterns. It returns the selected pattern's zero-based index.
+fn MatchPatterns(
+    patterns: const u8[:][>..]&, method: const u8[:], host: const u8[:], path: const u8[:],
+) -> i64, A::StringList, bool, bool {
+    var best_index = -1;
+    var best_score: i64 = -1;
+    for pattern_index in patterns.len {
+        let _, valid, matched = MatchPattern(patterns[pattern_index], method, host, path);
+        if !valid { return -1, A::NewStringList(), false, false; }
+        if matched {
+            let score = mux_pattern_specificity(patterns[pattern_index], method);
+            if best_index < 0 || score > best_score {
+                best_index = pattern_index;
+                best_score = score;
+            }
+        }
+    }
+    if best_index < 0 { return -1, A::NewStringList(), true, false; }
+    let values, valid, matched = MatchPattern(patterns[best_index], method, host, path);
+    if !valid || !matched { return -1, A::NewStringList(), false, false; }
+    return best_index, values, true, true;
+}
+
+fn mux_pattern_specificity(pattern: const u8[:], method: const u8[:]) -> i64 {
+    let route_method, route_host, route_path, _ = mux_pattern_parts(pattern);
+    var score: i64 = 0;
+    if route_host.len > 0 { score += 1000000000000000; }
+    if route_method == method { score += 1000000000000; }
+    else if route_method == "GET" && method == "HEAD" { score += 500000000000; }
+
+    if route_path == "/" { return score + 1; }
+    var rest = route_path[1..];
+    var has_segment = true;
+    while has_segment {
+        let segment, next, has_next = mux_next_segment(rest, has_segment);
+        let last = !has_next;
+        if segment.len == 0 && last && route_path[route_path.len - 1] == '/' {
+            score += 1;
+        } else {
+            let open = find(segment, "{");
+            let close = find(segment, "}");
+            if open == 0 && close == segment.len - 1 && segment.len >= 3 {
+                let wildcard = segment[1..segment.len - 1];
+                if wildcard == "$" { score += 1000000; }
+                else if ends_with(wildcard, "...") { score += 1; }
+                else { score += 1000; }
+            } else { score += 1000000; }
+        }
+        score += 10;
+        rest = next;
+        has_segment = has_next;
+    }
+    return score;
+}
+
+fn mux_pattern_parts(pattern: const u8[:]) -> u8[>..], u8[>..], const u8[:], bool {
+    if pattern.len == 0 { return [], [], "", false; }
+    var method: u8[>..] = [];
+    var rest = pattern;
+    if pattern[0] != '/' {
+        let space = find_any(pattern, MUX_PATTERN_SPACE);
+        if space >= 0 {
+            method.append(pattern[..space]);
+            if !mux_valid_method(method) { return [], [], "", false; }
+            rest = mux_trim_ows(pattern[space..]);
+            if rest.len == 0 { return [], [], "", false; }
+        }
+    }
+
+    var host: u8[>..] = [];
+    var path = rest;
+    if rest.len == 0 || rest[0] != '/' {
+        let slash = find(rest, "/");
+        if slash <= 0 { return [], [], "", false; }
+        host.append(rest[..slash]);
+        if find_any(host, MUX_HOST_FORBIDDEN) >= 0 { return [], [], "", false; }
+        path = rest[slash..];
+    }
+    if path.len == 0 || path[0] != '/' { return [], [], "", false; }
+    return method, host, path, true;
+}
+
+fn mux_trim_ows(value: const u8[:]) -> const u8[:] {
+    var start = 0;
+    var end = value.len;
+    while start < end && (value[start] == ' ' || value[start] == '\t') { start++; }
+    while end > start && (value[end - 1] == ' ' || value[end - 1] == '\t') { end--; }
+    return value[start..end];
+}
+
+fn mux_valid_method(method: const u8[:]) -> bool {
+    if method.len == 0 { return false; }
+    for byte in method {
+        let alpha = (byte >= 'A' && byte <= 'Z') || (byte >= 'a' && byte <= 'z');
+        let digit = byte >= '0' && byte <= '9';
+        let punctuation = byte == 33 || byte == 35 || byte == 36 || byte == 37 || byte == 38 || byte == 39 ||
+            byte == 42 || byte == 43 || byte == 45 || byte == 46 || byte == 94 || byte == 95 ||
+            byte == 96 || byte == 124 || byte == 126;
+        if !(alpha || digit || punctuation) { return false; }
+    }
+    return true;
+}
+
+fn mux_pattern_path_valid(path: const u8[:], method: const u8[:]) -> bool {
+    if path.len == 0 || path[0] != '/' { return false; }
+    if method.len > 0 && method != "CONNECT" && (find(path, "//") >= 0 || find(path, "/./") >= 0 ||
+        find(path, "/../") >= 0 || ends_with(path, "/.") || ends_with(path, "/..")) {
+        return false;
+    }
+    if path == "/" { return true; }
+
+    var names = A::NewStringList();
+    var rest = path[1..];
+    var has_segment = true;
+    while has_segment {
+        let segment, next, has_next = mux_next_segment(rest, has_segment);
+        let last = !has_next;
+        if segment.len == 0 && last && path[path.len - 1] == '/' { return true; }
+        let open = find(segment, "{");
+        let close = find(segment, "}");
+        if open >= 0 {
+            if open != 0 || close != segment.len - 1 || segment.len < 3 { return false; }
+            let wildcard = segment[1..segment.len - 1];
+            if wildcard == "$" {
+                if !last { return false; }
+            } else {
+                let multi = ends_with(wildcard, "...");
+                if multi && !last { return false; }
+                let name = if multi { wildcard[..wildcard.len - 3] } else { wildcard };
+                if !mux_valid_wildcard_name(name) { return false; }
+                for name_index in A::StringListLen(names) {
+                    if A::StringListAt(names, name_index) == name { return false; }
+                }
+                A::StringListPush(names, name);
+            }
+        } else {
+            var decoded: u8[>..] = [];
+            if !http::decode(segment, decoded, false) { decoded.clear(); decoded.append(segment); }
+        }
+        rest = next;
+        has_segment = has_next;
+    }
+    return true;
+}
+
+fn mux_valid_wildcard_name(name: const u8[:]) -> bool {
+    if name.len == 0 { return false; }
+    for index in name.len {
+        let byte = name[index];
+        let alpha = (byte >= 'A' && byte <= 'Z') || (byte >= 'a' && byte <= 'z');
+        let digit = byte >= '0' && byte <= '9';
+        if index == 0 {
+            if !(alpha || byte == '_') { return false; }
+        } else if !(alpha || digit || byte == '_') { return false; }
+    }
+    return true;
+}
+
+fn mux_next_segment(value: const u8[:], has_segment: bool) -> const u8[:], const u8[:], bool {
+    if !has_segment { return "", "", false; }
+    let slash = find(value, "/");
+    if slash < 0 { return value, "", false; }
+    return value[..slash], value[slash + 1..], true;
+}
+
+fn mux_method_matches(pattern: const u8[:], method: const u8[:]) -> bool {
+    return pattern.len == 0 || pattern == method || (pattern == "GET" && method == "HEAD");
+}
+
+fn mux_host_matches(pattern: const u8[:], request_host: const u8[:]) -> bool {
+    if pattern.len == 0 { return true; }
+    let host = mux_host_without_port(request_host);
+    if host.len != pattern.len { return false; }
+    for index in pattern.len {
+        if pattern[index] != host[index] { return false; }
+    }
+    return true;
+}
+
+fn mux_host_without_port(host: const u8[:]) -> const u8[:] {
+    if host.len > 0 && host[0] == '[' {
+        let bracket = find(host, "]");
+        if bracket >= 0 && bracket + 1 < host.len && host[bracket + 1] == ':' { return host[..bracket + 1]; }
+        return host;
+    }
+    let colon = find(host, ":");
+    if colon >= 0 && find(host[colon + 1..], ":") < 0 { return host[..colon]; }
+    return host;
+}
+
+fn mux_path_matches(pattern: const u8[:], request_path: const u8[:], allow_unclean: bool) -> A::StringList, bool {
+    var values = A::NewStringList();
+    if request_path.len == 0 || request_path[0] != '/' { return values, false; }
+    if !allow_unclean && !mux_request_path_is_clean(request_path) { return values, false; }
+    if pattern == "/" { return values, true; }
+
+    var pattern_rest = pattern[1..];
+    var request_rest = request_path[1..];
+    var pattern_has = true;
+    var request_has = true;
+    let implicit_multi = pattern_rest.len > 0 && pattern_rest[pattern_rest.len - 1] == '/';
+    if implicit_multi { pattern_rest = pattern_rest[..pattern_rest.len - 1]; }
+
+    while pattern_has {
+        let pattern_segment, pattern_next, pattern_after = mux_next_segment(pattern_rest, pattern_has);
+        let last = !pattern_after;
+        let open = find(pattern_segment, "{");
+        let close = find(pattern_segment, "}");
+        if open == 0 && close == pattern_segment.len - 1 && pattern_segment.len >= 3 {
+            let wildcard = pattern_segment[1..pattern_segment.len - 1];
+            if wildcard == "$" {
+                if !last || !request_has { return A::NewStringList(), false; }
+                let request_segment, _, request_after = mux_next_segment(request_rest, request_has);
+                var decoded: u8[>..] = [];
+                if request_path == "/" || request_rest.len == 0 {
+                    decoded.append("/");
+                } else if !http::decode(request_segment, decoded, false) {
+                    decoded.clear();
+                    decoded.append(request_segment);
+                }
+                if decoded != "/" || request_after { return A::NewStringList(), false; }
+                request_has = false;
+            } else if ends_with(wildcard, "...") {
+                if !last || !request_has { return A::NewStringList(), false; }
+                let name = wildcard[..wildcard.len - 3];
+                var decoded: u8[>..] = [];
+                if !http::decode(request_rest, decoded, false) { decoded.clear(); decoded.append(request_rest); }
+                A::StringListPush(values, name);
+                A::StringListPush(values, decoded);
+                request_has = false;
+            } else {
+                if !request_has { return A::NewStringList(), false; }
+                let request_segment, next_request, request_after = mux_next_segment(request_rest, request_has);
+                if request_segment.len == 0 { return A::NewStringList(), false; }
+                var decoded: u8[>..] = [];
+                if !http::decode(request_segment, decoded, false) { decoded.clear(); decoded.append(request_segment); }
+                if decoded == "/" { return A::NewStringList(), false; }
+                A::StringListPush(values, wildcard);
+                A::StringListPush(values, decoded);
+                request_rest = next_request;
+                request_has = request_after;
+            }
+        } else {
+            if !request_has { return A::NewStringList(), false; }
+            let request_segment, next_request, request_after = mux_next_segment(request_rest, request_has);
+            var decoded_pattern: u8[>..] = [];
+            var decoded_request: u8[>..] = [];
+            if !http::decode(pattern_segment, decoded_pattern, false) {
+                decoded_pattern.clear();
+                decoded_pattern.append(pattern_segment);
+            }
+            if !http::decode(request_segment, decoded_request, false) {
+                decoded_request.clear();
+                decoded_request.append(request_segment);
+            }
+            if decoded_pattern != decoded_request { return A::NewStringList(), false; }
+            request_rest = next_request;
+            request_has = request_after;
+        }
+        pattern_rest = pattern_next;
+        pattern_has = pattern_after;
+    }
+
+    if implicit_multi { return values, request_has; }
+    return values, !request_has;
+}
+
+fn mux_request_path_is_clean(path: const u8[:]) -> bool {
+    if path.len == 0 || path[0] != '/' || find(path, "//") >= 0 { return false; }
+    if path == "/" { return true; }
+    var rest = path[1..];
+    var has_segment = true;
+    while has_segment {
+        let segment, next, has_next = mux_next_segment(rest, has_segment);
+        if segment == "." || segment == ".." { return false; }
+        rest = next;
+        has_segment = has_next;
+    }
+    return true;
+}

@@ -720,17 +720,23 @@ URL userinfo when no non-empty explicit Authorization is supplied. Nine
 shared cases cover escaped and empty credentials, explicit-header precedence,
 HTTP and HTTPS requests, and credential derivation across redirects. The
 W2-owned exchange honors caller-selected
-`Host` values while retaining the URL peer and TLS authority. Go's `ServeMux`
-pattern/path-cleaning redirects and `FileServer`/`ServeContent` range and
-conditional-request tests have no matching W2 API: W2 intentionally follows
-Fiber route semantics and does not provide a filesystem handler. Server tests
-for sockets, deadlines, hijacking, connection state and request-context
-cancellation, plus `ResponseWriter` flush/hijack/write-state tests, also have
-no equivalent Goose server hooks. `WriteErrorResponse` and
+`Host` values while retaining the URL peer and TLS authority. The separate
+`W2/http/server` module parses and matches Go 1.22+ `ServeMux` patterns, selects
+the most-specific route from non-conflicting patterns, and returns decoded
+`PathValue` pairs. Forty-nine single-pattern cases and twelve route-selection
+cases compare against Go's public `net/http.ServeMux`. This helper does not
+register handlers, report conflicting pattern registrations, normalize and
+redirect unclean request paths, or replace W2's existing Fiber route semantics;
+wildcard identifiers currently use the ASCII subset of Go identifiers.
+W2 has a shared `ParseByteRanges` helper, but no `FileServer`/`ServeContent`
+implementation for file-backed range responses or conditional requests.
+Server tests for sockets, deadlines, hijacking, connection state and
+request-context cancellation, plus `ResponseWriter` flush/hijack/write-state
+tests, also have no equivalent Goose server hooks. `WriteErrorResponse` and
 `WriteRedirectResponse` cover portable wire behavior; they do not implement Go's
 server lifecycle. This audit found no further directly comparable test family
 for W2's current buffered helper/client surface; `test-w2-parity` currently
-contains 90 shared Go-oracle test groups. The remaining standard-library tests
+contains 92 shared Go-oracle test groups. The remaining standard-library tests
 require APIs or protocols outside that surface, including HTTP/2, streaming
 bodies, request contexts, custom transport hooks, and managed connection pools.
 

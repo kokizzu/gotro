@@ -18,6 +18,7 @@ import W2Http from "./http";
 import W2HttpCookieJar from "./http/cookiejar";
 import W2HttpClient from "./http/client";
 import W2HttpGzip from "./http/gzip";
+import W2HttpServer from "./http/server";
 
 fn decode_w2_cookie_fixture_escapes(value: const u8[:]) -> u8[>..] {
     var decoded: u8[>..] = [];
@@ -199,9 +200,90 @@ fn verify_net_http_byte_range_parity() {
     assert(valid && ignored.len == 0);
 }
 
+fn verify_net_http_servemux_patterns() {
+    let fixture = L::ReadFile("W2/testdata/net_http_servemux_patterns.tsv");
+    assert(fixture.len > 0);
+    let lines = S::Split(fixture, "\n");
+    var cases = 0;
+    for line_index in lines.len {
+        let line = lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 7);
+        let pattern: const u8[:] = if fields[0] == "@empty" { "" } else { fields[0] };
+        let actual_values, valid, matched = W2HttpServer::MatchPattern(pattern, fields[1], fields[2], fields[3]);
+        assert(valid == (fields[4] == "true"));
+        assert(matched == (fields[5] == "true"));
+        var expected_values = A::NewStringList();
+        if fields[6] != "-" {
+            let pairs = S::Split(fields[6], ",");
+            for pair in pairs {
+                let separator = find(pair, "=");
+                assert(separator > 0);
+                A::StringListPush(expected_values, pair[..separator]);
+                let value: const u8[:] = if pair[separator + 1..] == "@empty" { "" } else { pair[separator + 1..] };
+                A::StringListPush(expected_values, value);
+            }
+        }
+        if A::StringListLen(actual_values) != A::StringListLen(expected_values) {
+            print("ServeMux path-value count mismatch at fixture line ", line_index);
+            assert(false);
+        }
+        for value_index in A::StringListLen(actual_values) {
+            if A::StringListAt(actual_values, value_index) != A::StringListAt(expected_values, value_index) {
+                print("ServeMux path-value mismatch at fixture line ", line_index, " value ", value_index);
+                assert(false);
+            }
+        }
+        cases++;
+    }
+    assert(cases == 49);
+}
+
+fn verify_net_http_servemux_route_selection() {
+    let fixture = L::ReadFile("W2/testdata/net_http_servemux_routes.tsv");
+    assert(fixture.len > 0);
+    let lines = S::Split(fixture, "\n");
+    var cases = 0;
+    for line_index in lines.len {
+        let line = lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 6);
+        var patterns: const u8[:][>..] = [];
+        let pattern_list = S::Split(fields[0], "~");
+        for pattern in pattern_list { patterns.push(pattern); }
+        let index, values, valid, matched = W2HttpServer::MatchPatterns(patterns, fields[1], fields[2], fields[3]);
+        let expected_index = if fields[4] == "-" { -1 } else { S::AsI(fields[4]) };
+        assert(valid && index == expected_index);
+        assert(matched == (expected_index >= 0));
+        var expected_values = A::NewStringList();
+        if fields[5] != "-" {
+            let pairs = S::Split(fields[5], ",");
+            for pair in pairs {
+                let separator = find(pair, "=");
+                assert(separator > 0);
+                A::StringListPush(expected_values, pair[..separator]);
+                A::StringListPush(expected_values, pair[separator + 1..]);
+            }
+        }
+        assert(A::StringListLen(values) == A::StringListLen(expected_values));
+        for value_index in A::StringListLen(values) {
+            if A::StringListAt(values, value_index) != A::StringListAt(expected_values, value_index) {
+                print("ServeMux route PathValue mismatch at fixture line ", line_index, " value ", value_index);
+                assert(false);
+            }
+        }
+        cases++;
+    }
+    assert(cases == 12);
+}
+
 fn main() {
     verify_cookiejar_storage_parity();
     verify_net_http_byte_range_parity();
+    verify_net_http_servemux_patterns();
+    verify_net_http_servemux_route_selection();
     var invalid_socks_session = http::session(100);
     let invalid_socks_response, invalid_socks_error = W2HttpClient::DoWithSOCKS5Proxy(
         invalid_socks_session, "GET", "http://127.0.0.1/", "http://127.0.0.1:1", [], "", "",

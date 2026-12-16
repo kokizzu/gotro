@@ -1,0 +1,50 @@
+# Go 1.22+ ServeMux pattern|method|request host|escaped request path|valid|matched|PathValue pairs
+/|GET|example.test|/|true|true|-
+/|POST|example.test|/a/b|true|true|-
+/item|GET|example.test|/item|true|true|-
+/item|GET|example.test|/item/child|true|false|-
+/item/|GET|example.test|/item/|true|true|-
+/item/|GET|example.test|/item/child|true|true|-
+/item/|GET|example.test|/item|true|false|-
+/item/{$}|GET|example.test|/item/|true|true|-
+/item/{$}|GET|example.test|/item/%2F|true|true|-
+/item/{$}|GET|example.test|/item|true|false|-
+/item/{$}|GET|example.test|/item/child|true|false|-
+/item/{id}|GET|example.test|/item/42|true|true|id=42
+/item/{id}|HEAD|example.test|/item/42|true|true|id=42
+HEAD /item/{id}|GET|example.test|/item/42|true|false|-
+GET /item/{id}|HEAD|example.test|/item/42|true|true|id=42
+/item/{id}|PATCH|example.test|/item/42|true|true|id=42
+/item/{id}|GET|example.test|/item/|true|false|-
+/files/{rest...}|GET|example.test|/files/a/b|true|true|rest=a/b
+/files/{rest...}|GET|example.test|/files/|true|true|rest=@empty
+/files/{rest...}|GET|example.test|/files|true|false|-
+example.test/files/{id}|GET|example.test:8080|/files/abc|true|true|id=abc
+example.test/files/{id}|GET|other.test|/files/abc|true|false|-
+GET example.test/files/{id}|GET|EXAMPLE.TEST|/files/abc|true|false|-
+/files/%61|GET|example.test|/files/a|true|true|-
+/files/a|GET|example.test|/files/%61|true|true|-
+/{$}|GET|example.test|/%2F|true|true|-
+/{id}|GET|example.test|/%2F|true|false|-
+/files/{id}|GET|example.test|/other/id|true|false|-
+POST /files/{id}|GET|example.test|/files/id|true|false|-
+/café|GET|example.test|/café|true|true|-
+@empty|GET|example.test|/|false|false|-
+A=B /|GET|example.test|/|false|false|-
+GET //|GET|example.test|/|false|false|-
+/a/{|GET|example.test|/a/x|false|false|-
+/{x...}/tail|GET|example.test|/a/tail|false|false|-
+/{x}/{x}|GET|example.test|/a/a|false|false|-
+/{$}/tail|GET|example.test|/tail|false|false|-
+/%GG|GET|example.test|/%25GG|true|true|-
+example.test|GET|example.test|/|false|false|-
+/foo/|GET|example.test|/foo//bar|true|false|-
+/foo/|GET|example.test|/foo/./bar|true|false|-
+/foo/|GET|example.test|/foo/x/../bar|true|false|-
+/foo/{id}|GET|example.test|/foo/%2E%2E|true|true|id=..
+/foo/{id}|GET|example.test|/foo/%2E|true|true|id=.
+CONNECT //|CONNECT|example.test|//|true|true|-
+//|CONNECT|example.test|//foo|true|true|-
+/a/}|GET|example.test|/a/}|true|true|-
+/a/%7Bid%7D|GET|example.test|/a/%7Bid%7D|true|true|-
+example}.test/files/{id}|GET|example.test|/files/abc|true|false|-

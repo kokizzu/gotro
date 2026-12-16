@@ -1,0 +1,13 @@
+# non-conflicting patterns separated by ~|method|request host|escaped path|selected index (- if none)|PathValue pairs
+/~GET /item/{id}|GET|example.test|/item/7|1|id=7
+GET /headwins~HEAD /headwins|HEAD|example.test|/headwins|1|-
+/item/{id}~/item/new|GET|example.test|/item/new|1|-
+/files/{rest...}~/files/{name}|GET|example.test|/files/a|1|name=a
+/files/{rest...}~/files/{name}|GET|example.test|/files/a/b|0|rest=a/b
+/item/{id}~alt.example/item/{id}|POST|alt.example|/item/4|1|id=4
+/item/{id}~GET /item/{id}|get|example.test|/item/5|0|id=5
+/~GET /missing|GET|example.test|/other|0|-
+GET /only|POST|example.test|/only|-|-
+/foo/~/foo/{id}|GET|example.test|/foo/abc|1|id=abc
+/foo/{id}~/foo/{$}|GET|example.test|/foo/|1|-
+GET alt.example/files/{id}~alt.example/files/{id}|GET|alt.example:8080|/files/x|0|id=x
