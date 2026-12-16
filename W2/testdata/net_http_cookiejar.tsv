@@ -226,3 +226,37 @@ set|1000|http://1.2.3.4/foo|b=2; Domain=.3.4; Path=/
 set|1000|http://1.2.3.4/foo|c=3; Domain=1.2.3.4; Path=/
 get|1000|http://1.2.3.4/foo|c=3
 get|1000|http://1.2.3.5/foo|-
+# Go net/http/cookiejar jar_test.go ChromiumDomain: host-only cookies stay
+# on their exact host, while domain cookies reach proper subdomains.
+reset|1000|-|-
+set|1000|http://www.google.izzle/|A=B
+get|1000|http://www.google.izzle/|A=B
+set|1000|http://www.google.izzle/|C=D; domain=.google.izzle
+get|1000|http://www.google.izzle/|A=B; C=D
+get|1000|http://foo.www.google.izzle/|C=D
+set|1000|http://www.google.izzle/|E=F; domain=.www.google.izzle
+get|1000|http://www.google.izzle/|A=B; C=D; E=F
+set|1000|http://www.google.izzle/|G=H; domain=www.google.izzle
+get|1000|http://www.google.izzle/|A=B; C=D; E=F; G=H
+set|1000|http://www.google.izzle/|K=L; domain=.bar.www.google.izzle
+get|1000|http://bar.www.google.izzle/|C=D; E=F; G=H
+get|1000|http://www.google.izzle/|A=B; C=D; E=F; G=H
+# Go net/http/cookiejar jar_test.go ChromiumDeletion: delete session and
+# persistent cookies through both Max-Age and Expires.
+reset|1000|-|-
+set|1000|http://www.google.com/|a=1
+get|1000|http://www.google.com/|a=1
+set|1000|http://www.google.com/|a=1; max-age=-1
+get|1000|http://www.google.com/|-
+set|1000|http://www.google.com/|b=2
+get|1000|http://www.google.com/|b=2
+set|1000|http://www.google.com/|b=2; expires=Wed, 31 Dec 1969 23:59:50 GMT
+get|1000|http://www.google.com/|-
+set|1000|http://www.google.com/|c=3; max-age=3600
+get|1000|http://www.google.com/|c=3
+set|1000|http://www.google.com/|c=3; max-age=-1
+get|1000|http://www.google.com/|-
+set|1000|http://www.google.com/|d=4; max-age=3600
+get|1000|http://www.google.com/|d=4
+set|1000|http://www.google.com/|d=4; expires=Wed, 31 Dec 1969 23:59:50 GMT
+get|1000|http://www.google.com/|-

@@ -241,7 +241,7 @@ fn verify_cookiejar_storage_parity() {
         }
         cases++;
     }
-    assert(cases == 216);
+    assert(cases == 246);
 
     var expiry_jar = W2HttpCookieJar::CookieJar { .. };
     var expiry_line: const u8[:][>..] = ["temporary=one; Max-Age=1; Path=/"];
