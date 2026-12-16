@@ -2302,6 +2302,53 @@ func TestW2SharedNetHTTPClientCookieJarHostScopeParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedCookieJarStorageParity(t *testing.T) {
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		t.Fatalf("create cookie jar: %v", err)
+	}
+	for index, row := range readDelimitedParityRows(t, "net_http_cookiejar.tsv", 4, "|") {
+		action, rawURL, value := row[0], row[2], row[3]
+		switch action {
+		case "reset":
+			jar, err = cookiejar.New(nil)
+			if err != nil {
+				t.Fatalf("reset cookie jar at fixture row %d: %v", index+1, err)
+			}
+		case "set":
+			u, parseErr := url.Parse(rawURL)
+			if parseErr != nil {
+				t.Fatalf("parse cookie URL at fixture row %d: %v", index+1, parseErr)
+			}
+			cookie, parseErr := http.ParseSetCookie(value)
+			if parseErr != nil {
+				// net/http's response-cookie parser drops malformed Set-Cookie
+				// fields before calling CookieJar.SetCookies.
+				continue
+			}
+			jar.SetCookies(u, []*http.Cookie{cookie})
+		case "get":
+			u, parseErr := url.Parse(rawURL)
+			if parseErr != nil {
+				t.Fatalf("parse cookie lookup URL at fixture row %d: %v", index+1, parseErr)
+			}
+			request := &http.Request{Header: make(http.Header)}
+			for _, cookie := range jar.Cookies(u) {
+				request.AddCookie(cookie)
+			}
+			want := value
+			if want == "-" {
+				want = ""
+			}
+			if got := request.Header.Get("Cookie"); got != want {
+				t.Errorf("fixture row %d (%s %s): Cookie = %q, want %q", index+1, action, rawURL, got, want)
+			}
+		default:
+			t.Fatalf("unknown action %q at fixture row %d", action, index+1)
+		}
+	}
+}
+
 func TestW2SharedNetHTTPClientHostRedirectParity(t *testing.T) {
 	var serverURL string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

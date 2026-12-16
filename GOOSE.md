@@ -101,10 +101,14 @@ invalid/missing Location, the redirect limit, and nine
 opening a socket while accepting non-ASCII values and empty values. One
 hundred empty-body responses confirm HTTP/1 connection reuse.
 `W2HttpClient::DoWithCookieJar` mirrors Go's per-request and response-cookie
-callback order; callers supply cookie storage and URL/expiry policy. Shared
-redirect checks cover explicit-cookie replacement/deletion, host-scoped jar
-callbacks across two hosts, and CookieJar URL matching with a custom
-`Request.Host`. `DoWithHTTPProxy` supports HTTP target URLs through explicit
+callback order. `W2HttpCookieJar::CookieJar` is an optional in-memory store
+with host/domain/path matching, expiry, secure-cookie rules, and Go-compatible
+path/creation ordering; its 94-action shared fixture and redirect integration
+are checked against `net/http/cookiejar.New(nil)`. It has no public-suffix list,
+so callers needing site isolation must provide a different policy. Shared
+redirect checks also cover explicit-cookie replacement/deletion, host-scoped
+callbacks across two hosts, and URL matching with a custom `Request.Host`.
+`DoWithHTTPProxy` supports HTTP target URLs through explicit
 `http://` and `https://` proxies with absolute-form request targets and
 caller-supplied `Proxy-Authorization`; three shared cases compare plain and
 TLS proxy requests with Go `net/http`. The session verifies HTTPS proxy

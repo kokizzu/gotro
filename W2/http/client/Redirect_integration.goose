@@ -8,6 +8,7 @@ import tls from "github.com/kaitk/goose-tls@v0.0.6";
 import http.client;
 import W2Http from "..";
 import W2HttpClient from ".";
+import W2HttpCookieJar from "../cookiejar";
 import W2HttpGzip from "../gzip";
 
 fn verify_tls_case(
@@ -683,6 +684,34 @@ fn verify_cookie_jar(session: http::Session&, base_url: const u8[:]) {
 
     assert(error.code == 0 && response.status == 200 && response.body == "cookie-jar-ok");
     assert(request_events == 3 && response_events == 2);
+    let sent_cookies, has_sent_cookies = http::header(response, "X-Seen-Cookie");
+    assert(has_sent_cookies && sent_cookies == "explicit=one; session=two; branch=\"two words\"");
+}
+
+fn verify_owned_cookie_jar(session: http::Session&, base_url: const u8[:]) {
+    var headers: W2Http::HeaderField[>..] = [];
+    headers.push(W2Http::HeaderField { Name: "Cookie", Value: "explicit=one", HasValue: true });
+    headers.push(W2Http::HeaderField { Name: "cookie", Value: "explicit2=two", HasValue: true });
+    var jar = W2HttpCookieJar::CookieJar { .. };
+
+    let response, error = W2HttpClient::DoWithCookieJar(
+        session, "GET", str(base_url, "/cookie-jar-start"), headers, "", "",
+    ) { event, cookies =>
+        if event.IsResponse {
+            W2HttpCookieJar::SetCookies(jar, event.URL, event.SetCookieLines);
+        } else {
+            var stored: const u8[:][>..] = [];
+            W2HttpCookieJar::Cookies(jar, event.URL, stored);
+            for index in stored.len / 3 {
+                let offset = index * 3;
+                W2HttpClient::CookieJarPush(
+                    cookies, stored[offset], stored[offset + 1], stored[offset + 2] == "true",
+                );
+            }
+        }
+    };
+
+    assert(error.code == 0 && response.status == 200 && response.body == "cookie-jar-ok");
     let sent_cookies, has_sent_cookies = http::header(response, "X-Seen-Cookie");
     assert(has_sent_cookies && sent_cookies == "explicit=one; session=two; branch=\"two words\"");
 }
@@ -1588,6 +1617,7 @@ fn main() {
 
     verify_redirect_policy_callbacks(session, base_url);
     verify_cookie_jar(session, base_url);
+    verify_owned_cookie_jar(session, base_url);
     verify_cookie_jar_explicit_mutation(session, base_url);
     verify_cookie_jar_host_scope(session, port);
     verify_custom_host_redirect(session, base_url);

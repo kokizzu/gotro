@@ -15,6 +15,7 @@ import T from "../T";
 import X from "../X";
 import W2 from "../W2";
 import W2Http from "./http";
+import W2HttpCookieJar from "./http/cookiejar";
 import W2HttpClient from "./http/client";
 import W2HttpGzip from "./http/gzip";
 
@@ -95,7 +96,59 @@ fn append_net_http_cookie_pairs(out: u8[>..]&, count: i64, first_name: const u8[
     }
 }
 
+fn verify_cookiejar_storage_parity() {
+    let fixture = L::ReadFile("W2/testdata/net_http_cookiejar.tsv");
+    assert(fixture.len > 0);
+    let lines = S::Split(fixture, "\n");
+    var jar = W2HttpCookieJar::CookieJar { .. };
+    var cases = 0;
+    for line_index in lines.len {
+        let line = lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 4);
+        let now = S::AsI(fields[1]);
+        if fields[0] == "reset" {
+            W2HttpCookieJar::Reset(jar);
+        } else if fields[0] == "set" {
+            var set_cookie_lines: const u8[:][>..] = [fields[3]];
+            W2HttpCookieJar::SetCookiesAt(jar, fields[2], set_cookie_lines, now);
+        } else if fields[0] == "get" {
+            var cookies: const u8[:][>..] = [];
+            W2HttpCookieJar::CookiesAt(jar, fields[2], cookies, now);
+            var header: u8[>..] = [];
+            for cookie_index in cookies.len / 3 {
+                if cookie_index > 0 { header.append("; "); }
+                let offset = cookie_index * 3;
+                header.append(W2Http::AddCookieHeaderValue(
+                    "", cookies[offset], cookies[offset + 1], cookies[offset + 2] == "true",
+                ));
+            }
+            let expected = if fields[3] == "-" { "" } else { fields[3] };
+            if header != expected {
+                print("cookie jar fixture row ", cases, " URL ", fields[2], ": got '", header, "', want '", expected, "'");
+                assert(false);
+            }
+        } else {
+            assert(false);
+        }
+        cases++;
+    }
+    assert(cases == 94);
+
+    var expiry_jar = W2HttpCookieJar::CookieJar { .. };
+    var expiry_line: const u8[:][>..] = ["temporary=one; Max-Age=1; Path=/"];
+    W2HttpCookieJar::SetCookiesAt(expiry_jar, "http://example.test/", expiry_line, 100);
+    var before_expiry: const u8[:][>..] = [];
+    W2HttpCookieJar::CookiesAt(expiry_jar, "http://example.test/", before_expiry, 100);
+    assert(before_expiry.len == 3 && before_expiry[0] == "temporary");
+    var after_expiry: const u8[:][>..] = [];
+    W2HttpCookieJar::CookiesAt(expiry_jar, "http://example.test/", after_expiry, 101);
+    assert(after_expiry.len == 0);
+}
+
 fn main() {
+    verify_cookiejar_storage_parity();
     var invalid_socks_session = http::session(100);
     let invalid_socks_response, invalid_socks_error = W2HttpClient::DoWithSOCKS5Proxy(
         invalid_socks_session, "GET", "http://127.0.0.1/", "http://127.0.0.1:1", [], "", "",

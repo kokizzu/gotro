@@ -604,17 +604,26 @@ the peer can send an HTTP response.
 each request and after responses with valid `Set-Cookie` fields. On request
 events, the callback appends cookie name/value/quoted triples with
 `CookieJarPush`; on response events, it receives the valid raw cookie lines to
-store. The caller owns storage, URL matching, expiry, and public-suffix policy;
-this is an adapter point, not a built-in persistent RFC cookie jar. The Go and
-Goose integration cases check request/response callback order, valid-cookie
-filtering, quoted values, and Go's `Header.Get("Cookie")` merge behavior when
+store. `W2HttpCookieJar::CookieJar` supplies an optional worker-local store with
+RFC 6265 host/domain/path matching, expiry and deletion, secure-cookie rules,
+replacement, and longest-path/creation-order sorting. Call `SetCookies` from a
+response event and `Cookies` from a request event. The returned triples borrow
+the jar's storage and remain valid only until its next mutation. The jar uses
+no public-suffix list, matching Go's `cookiejar.New(nil)` behavior; it is not a
+site-isolation security boundary. The 94-action shared Go/Goose fixture uses
+Go's `net/http/cookiejar` as the oracle for default paths, domain and IP
+handling, path boundaries and ordering, expiry/deletion, secure localhost
+cookies, quoted values, host canonicalization, and nil-PSL behavior. A Goose
+client integration follows redirects through the owned jar and checks the
+final Cookie header. Separate callback tests continue to check event order,
+valid-cookie filtering, and Go's `Header.Get("Cookie")` merge behavior when
 jar cookies meet repeated explicit Cookie fields. A second redirect sequence
 checks that a response update or `Max-Age=0` deletion removes the stale matching
 explicit cookie before the next request. A four-hop sequence switches between
 two hosts and verifies that the callback receives each redirect URL and that
-the caller's host-scoped cookie state is not leaked across hosts. A custom
-`Host` case verifies that jar callbacks use the overridden authority on
-relative redirects and return to the URL authority after an absolute redirect.
+host-scoped cookie state is not leaked across hosts. A custom `Host` case
+verifies that jar callbacks use the overridden authority on relative redirects
+and return to the URL authority after an absolute redirect.
 Shared `TestClientRedirects` callback cases also verify the pending response,
 the `via` count, POST-to-GET conversion, last-response selection, rejection
 with the redirect response preserved, and a custom policy that follows 15 hops
@@ -624,7 +633,8 @@ This adapter takes an already-buffered body, so any nonempty body can be
 replayed for 307/308; it cannot represent Go's non-replayable reader without
 `GetBody`. The caller owns the `Session`, including its per-connect/send/read
 wait limit. All option wrappers can compose their behavior with an overall
-client timeout. CookieJar storage/policy and request-context cancellation,
+client timeout. Cookie-jar persistence, public-suffix enforcement, and
+request-context cancellation,
 HTTPS-proxy CONNECT (TLS inside TLS), body streaming/close behavior, transport
 retries and multi-connection pooling remain outside this client surface.
 The corresponding Go tests are outside the adapter contract: automatic HTTP/2

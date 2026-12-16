@@ -1,0 +1,95 @@
+# action|unix-seconds|URL|Set-Cookie field or expected request Cookie header
+reset|1000|-|-
+set|1000|http://www.example.test/dir/page|sid=one
+get|1000|http://www.example.test/dir/page|sid=one
+get|1000|http://www.example.test/dir/other|sid=one
+get|1000|http://www.example.test/elsewhere|-
+get|1000|http://sub.www.example.test/dir/page|-
+reset|1000|-|-
+set|1000|http://www.example.test/dir/start|wide=one; Domain=.example.test; Path=/
+get|1000|http://sub.example.test/a|wide=one
+get|1000|http://notexample.test/a|-
+reset|1000|-|-
+set|1000|http://www.example.test/app/start|root=one; Path=/
+set|1000|http://www.example.test/app/start|app=two; Path=/app
+set|1000|http://www.example.test/app/start|deep=three; Path=/app/x
+get|1000|http://www.example.test/app/x/child|deep=three; app=two; root=one
+get|1000|http://www.example.test/apple|root=one
+reset|1000|-|-
+set|1000|http://www.example.test/|id=root; Path=/
+set|1000|http://www.example.test/|id=deep; Path=/app
+get|1000|http://www.example.test/app/start|id=deep; id=root
+set|1000|http://www.example.test/|id=updated; Path=/app
+get|1000|http://www.example.test/app/start|id=updated; id=root
+set|1000|http://www.example.test/|id=; Max-Age=0; Path=/app
+get|1000|http://www.example.test/app/start|id=root
+reset|1000|-|-
+set|1000|http://www.example.test/|old=one; Expires=Thu, 01 Jan 1970 00:00:01 GMT; Path=/
+get|1000|http://www.example.test/|-
+reset|1000|-|-
+set|1000|http://www.example.test/|secure=one; Secure; Path=/
+get|1000|http://www.example.test/|-
+get|1000|https://www.example.test/|secure=one
+reset|1000|-|-
+set|1000|http://localhost/|local=one; Secure; Path=/
+get|1000|http://localhost/|local=one
+reset|1000|-|-
+set|1000|http://WWW.Example.Test:8080/|host=one
+get|1000|http://www.example.test:80/|host=one
+reset|1000|-|-
+set|1000|http://www.example.test/|bad=one; Domain=other.test; Path=/
+set|1000|http://www.example.test/|bad=two; Domain=.example.test.; Path=/
+get|1000|http://www.example.test/|-
+reset|1000|-|-
+set|1000|http://127.0.0.1/|ip=one; Domain=127.0.0.1; Path=/
+get|1000|http://127.0.0.1/|ip=one
+get|1000|http://127.0.0.2/|-
+set|1000|http://127.0.0.1/|ipbad=one; Domain=0.0.1; Path=/
+get|1000|http://127.0.0.1/|ip=one
+reset|1000|-|-
+set|1000|ftp://www.example.test/|ignored=one
+get|1000|http://www.example.test/|-
+reset|1000|-|-
+set|1000|http://www.bücher.de/|unicode=one; Domain=xn--bcher-kva.de; Path=/
+get|1000|http://www.xn--bcher-kva.de/|unicode=one
+reset|1000|-|-
+set|1000|http://a.co.uk/|psl=one; Domain=co.uk; Path=/
+get|1000|http://b.co.uk/|psl=one
+reset|1000|-|-
+set|1000|http://www.host.test/some/path/|implicit=one
+get|1000|http://www.host.test/some/path|implicit=one
+get|1000|http://www.host.test/some/paths|-
+get|1000|http://www.host.test/some/path/foo|implicit=one
+get|1000|http://www.host.test/some|-
+reset|1000|-|-
+set|1000|http://www.host.test/|A=a; Path=/foo/bar
+set|1000|http://www.host.test/|X=x; Path=/foo/bar
+set|1000|http://www.host.test/|Y=y; Path=/foo/bar/baz/qux
+set|1000|http://www.host.test/|B=b; Path=/foo/bar/baz/qux
+set|1000|http://www.host.test/|C=c; Path=/foo/bar/baz
+set|1000|http://www.host.test/|W=w; Path=/foo/bar/baz
+set|1000|http://www.host.test/|Z=z; Path=/foo
+set|1000|http://www.host.test/|D=d; Path=/foo
+get|1000|http://www.host.test/foo/bar/baz/qux|Y=y; B=b; C=c; W=w; A=a; X=x; Z=z; D=d
+reset|1000|-|-
+set|1000|http://www.host.test/|first=old; Path=/
+set|1000|http://www.host.test/|second=two; Path=/
+set|1000|http://www.host.test/|first=new; Path=/
+get|1000|http://www.host.test/|first=new; second=two
+reset|1000|-|-
+set|1000|http://www.host.test/|cookie-1="quoted"; Path=/
+set|1000|http://www.host.test/|cookie-2="quoted with spaces"; Path=/
+set|1000|http://www.host.test/|cookie-3="quoted,with,commas"; Path=/
+get|1000|http://www.host.test/|cookie-1="quoted"; cookie-2="quoted with spaces"; cookie-3="quoted,with,commas"
+reset|1000|-|-
+set|1000|http://[::1]:8910/|loopback=one; Secure
+get|1000|http://[::1]:8910/|loopback=one
+reset|1000|-|-
+set|1000|http://example.LOCALHOST:8910/|local=one; Secure
+get|1000|http://example.localhost:1234/|local=one
+reset|1000|-|-
+set|1000|http://www.example.test./|trailing=one
+get|1000|http://www.example.test/|trailing=one
+reset|1000|-|-
+set|1000|http://www.example.test/|bad name=one; Path=/
+get|1000|http://www.example.test/|-
