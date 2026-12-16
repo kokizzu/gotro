@@ -1,3 +1,5 @@
 # case|raw response (CR/LF escaped)|Header.Get name 1|expected 1|Header.Get name 2|expected 2|Header.Get name 3|expected 3
 trailing-space-name|HTTP/1.1 200 OK\r\nFoo : bar\r\nContent-Length: 0\r\n\r\n|Foo|@absent|Foo |bar|-|-
 trailing-space-name-collision|HTTP/1.1 200 OK\r\nFoo : spaced\r\nFoo%20: literal-percent-name\r\nContent-Length: 0\r\n\r\n|Foo|@absent|Foo |spaced|Foo%20|literal-percent-name
+embedded-space-name|HTTP/1.1 200 OK\r\nFo o: embedded\r\nContent-Length: 0\r\n\r\n|Fo o|embedded|Fo|@absent|-|-
+repeated-spaces-and-percent-collision|HTTP/1.1 200 OK\r\nFoo  : repeated\r\nFoo%20%20: literal-percent-name\r\nContent-Length: 0\r\n\r\n|Foo  |repeated|Foo%20%20|literal-percent-name|Foo |@absent

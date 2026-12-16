@@ -1572,7 +1572,7 @@ fn main() {
         }
         invalid_response_header_cases++;
     }
-    assert(invalid_response_header_cases == 2);
+    assert(invalid_response_header_cases == 4);
 
     let response_location_fixture = L::ReadFile("W2/testdata/net_http_response_location.tsv");
     assert(response_location_fixture.len > 0);

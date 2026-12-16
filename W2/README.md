@@ -949,11 +949,13 @@ invalid status/version syntax, duplicate and empty Content-Length values
 codes 000, 001, and 999 and versions HTTP/1.2 and HTTP/2.0, which the adapter
 normalizes internally because goose-http only parses its supported HTTP/1.x
 form and its response type has no protocol-version field.
-Two cases port Go's `TestInvalidHeaderResponse`: `Foo : bar` remains available
-as `Header.Get("Foo ")`, while `Header.Get("Foo")` is empty, including when a
-literal `Foo%20` field is also present. W2 encodes trailing spaces and percent
+Four cases port and extend Go's `TestInvalidHeaderResponse`: `Foo : bar` remains
+available as `Header.Get("Foo ")`, `Fo o` and repeated spaces in a name are
+preserved, and literal `%20`/`%20%20` fields stay distinct from the equivalent
+space-bearing names. W2 encodes spaces after the first name byte and percent
 signs before passing names to goose-http, then maps the original lookup through
-`ResponseHeaderValue`; leading-space names remain rejected, matching Go.
+`ResponseHeaderValue`; a leading-space first header line remains rejected,
+matching Go.
 Programs using the optional `W2HttpClient` module must import goose-http's
 `http.client` package and goose-tls v0.0.6 from their root Goose file.
 `W2Http::ResponseLocation` mirrors `net/http.Response.Location` for missing

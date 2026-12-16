@@ -668,9 +668,9 @@ fn w2_http_response_status_code(raw: const u8[:]) -> i64 {
 
 // ResponseHeaderValue returns the view of Response.Header.Get that Go exposes:
 // Transfer-Encoding is stored separately, and Content-Length is ignored when
-// transfer framing is present. Trailing spaces and percent characters are
-// mapped back from the parser-safe representation used for Go's
-// TestInvalidHeaderResponse case.
+// transfer framing is present. Spaces and percent characters are mapped back
+// from the parser-safe representation used for Go's TestInvalidHeaderResponse
+// cases.
 fn ResponseHeaderValue(response: const http::ClientResponse&, name: const u8[:]) -> const u8[:], bool {
     if w2_http_client_header_name_equal(name, "Transfer-Encoding") { return "", false; }
     if w2_http_client_header_name_equal(name, "Content-Length") {
@@ -3373,12 +3373,13 @@ fn w2_http_response_needs_normalization(raw: const u8[:]) -> bool {
 }
 
 fn w2_http_response_header_name_needs_normalization(name: const u8[:]) -> bool {
-    for byte in name { if byte == '%' { return true; } }
-    var prefix_end = name.len;
-    while prefix_end > 0 && name[prefix_end - 1] == ' ' { prefix_end--; }
-    if prefix_end == name.len || prefix_end == 0 { return false; }
-    for byte in name[..prefix_end] { if byte == ' ' { return false; } }
-    return true;
+    // A leading space belongs to obsolete continuation syntax, not a field
+    // name encoding, so leave that line for the parser to handle.
+    if name.len == 0 || name[0] == ' ' { return false; }
+    for byte in name {
+        if byte == '%' || byte == ' ' { return true; }
+    }
+    return false;
 }
 
 fn w2_http_response_header_name_for_parser(name: const u8[:]) -> u8[>..] {

@@ -64,9 +64,10 @@ adapt the applicable request, header, cookie, response, and transfer cases from 
 behavior differences. They cover parsed request fields, `Header.Get`/`Values`,
 `Request.FormFile` metadata/content, response sniffing/body preservation, and
 malformed request framing. Response tests also port Go's
-`TestInvalidHeaderResponse`: a field named `Foo ` stays distinct from `Foo`,
-including when a literal `Foo%20` field is present; W2 preserves both through
-goose-http's stricter parser. Go's
+`TestInvalidHeaderResponse`: embedded and repeated spaces in field names remain
+visible and distinct from their literal `%20` spellings; W2 preserves them
+through goose-http's stricter parser while leaving a leading-space first header
+line rejected, matching Go. Go's
 `http.ReadRequest` and
 Goose's `http::parse` agree on 34 of 44 parser cases. Go accepts the
 asterisk-form `M-SEARCH *` request without `Host` in `TestStarRequest`, while

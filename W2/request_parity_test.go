@@ -6174,8 +6174,8 @@ func TestW2SharedNetHTTPResponseReadErrorsParity(t *testing.T) {
 
 func TestW2SharedNetHTTPInvalidResponseHeaderParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_invalid_response_header.tsv", 8, "|")
-	if len(rows) != 2 {
-		t.Fatalf("shared invalid response-header cases = %d, want 2", len(rows))
+	if len(rows) != 4 {
+		t.Fatalf("shared invalid response-header cases = %d, want 4", len(rows))
 	}
 	for _, fields := range rows {
 		t.Run(fields[0], func(t *testing.T) {
