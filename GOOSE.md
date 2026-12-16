@@ -758,8 +758,10 @@ automatically.
 `TarantoolSelect` takes offset, limit, and iterator explicitly; pass the same
 values as the Go request builder to match its defaults or overrides. Responses
 remain raw MessagePack bytes, with the existing bounded `S::MsgpTree` accessors
-for typed reads; callers can pass one complete returned value to
-`X::AnyFromMsgp` for explicit dynamic access. Generic response helpers traverse `IPROTO_DATA` rows encoded
+for typed reads; convert a node from that tree to an owned dynamic value with
+`X::AnyFromMsgpTree(tree, node)`, including nested arrays/maps, Float32 values,
+and extensions. `X::AnyFromMsgp` remains available for a separate complete
+encoded value. Generic response helpers traverse `IPROTO_DATA` rows encoded
 as arrays or string-keyed maps; map fields and array columns are read through
 checked node accessors. `TarantoolPipeline` sends multiple independent requests
 in one write and dispatches replies by sync ID, including out-of-order replies.
