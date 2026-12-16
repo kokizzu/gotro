@@ -86,6 +86,7 @@ allowed_paths=(
   "L/Process_test.goose"
   "M/M.goose"
   "M/Map_test.goose"
+  "M/StructMapperCollections_test.goose"
   "M/Struct_codegen.go"
   "M/Struct_codegen_test.go"
   "M/StructMapper_test.goose"
