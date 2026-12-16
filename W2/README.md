@@ -951,7 +951,12 @@ empty-value keys, and sanitizes CR/LF in values. Eight shared cases adapt
 Go's `header_test.go`, including repeated values, exact-key exclusions,
 empty value lists, large-key sorting, and invalid names. Goose checks body
 suppression for 1xx, 204, and 304, and four-byte body framing for other status
-cases. A Go `httptest` server verifies the
+cases. The standard-library `Header` tests' `Get`/`Values`, token matching,
+`ParseTime`, and `WriteSubset` behavior have shared Go/Goose cases. W2 exposes
+field-oriented helpers rather than a mutable `http.Header` map, so map-only
+`Add`/`Set`/`Del`/`Clone` and internal clone-helper tests do not have direct
+Goose API equivalents; the standard-library allocation test is not claimed as
+ported. A Go `httptest` server verifies the
 `ResponseWriter` body and Content-Length behavior for all 61 final statuses in
 the shared status table; informational 1xx responses are interim in Go's
 server API. A shared HEAD case compares the Go server and Goose `Reply.head`
