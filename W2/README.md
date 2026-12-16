@@ -669,7 +669,10 @@ session when keep-alive permits. `CloseIdleConnections` closes that idle
 socket; the adapter does not manage Go Transport's multi-connection pool,
 concurrent request limits, or automatic idle timeout. Tests that inject a
 custom `RoundTripper`, such as `TestClientRedirectResponseWithoutRequest`, also
-have no W2 equivalent.
+have no W2 equivalent. `responsecontroller_test.go`'s Flush, Hijack, socket
+deadline, and full-duplex controls are outside W2's buffered request/reply API.
+The internal proxy cache-key tests in `proxy_test.go` likewise have no public
+Goose helper to exercise.
 `W2HttpClient` automatically requests gzip when the caller has no nonempty
 `Accept-Encoding`, the method is not HEAD, and Range is absent. It transparently
 decodes only a gzip response it requested itself, then removes
