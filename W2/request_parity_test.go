@@ -6764,6 +6764,53 @@ func TestW2SharedNetHTTPTransferEncodingResponseParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPIdentityResponseParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_identity_response.tsv", 4, "|")
+	if len(rows) != 2 {
+		t.Fatalf("shared identity response cases = %d, want 2", len(rows))
+	}
+	for line, fields := range rows {
+		t.Run(strconv.Itoa(line+1), func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Length", fields[1])
+				transferEncoding := fields[0]
+				if transferEncoding == "@empty" {
+					transferEncoding = ""
+				}
+				w.Header().Set("Transfer-Encoding", transferEncoding)
+				_, _ = io.WriteString(w, fields[2])
+			}))
+			defer server.Close()
+
+			response, err := server.Client().Get(server.URL)
+			if err != nil {
+				t.Fatalf("request live net/http identity response: %v", err)
+			}
+			defer response.Body.Close()
+			if len(response.TransferEncoding) != 0 {
+				t.Errorf("TransferEncoding = %v, want no transfer coding", response.TransferEncoding)
+			}
+			if response.ContentLength != 3 || response.Header.Get("Content-Length") != "3" {
+				t.Errorf("Content-Length = %d (%q), want 3", response.ContentLength, response.Header.Get("Content-Length"))
+			}
+			wantContentType := fields[3]
+			if wantContentType == "-" {
+				wantContentType = ""
+			}
+			if got := response.Header.Get("Content-Type"); got != wantContentType {
+				t.Errorf("Content-Type = %q, want %q", got, wantContentType)
+			}
+			body, err := io.ReadAll(response.Body)
+			if err != nil {
+				t.Fatalf("read identity response body: %v", err)
+			}
+			if string(body) != fields[2] {
+				t.Errorf("body = %q, want %q", body, fields[2])
+			}
+		})
+	}
+}
+
 func TestW2SharedNetHTTPContentLengthZeroParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_content_length_zero.tsv", 2, "|")
 	if len(rows) != 2 {

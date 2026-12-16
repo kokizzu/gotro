@@ -703,6 +703,40 @@ fn verify_net_http_transfer_encoding_response() {
     assert(cases == 6);
 }
 
+fn verify_net_http_identity_response() {
+    let fixture = L::ReadFile("W2/testdata/net_http_identity_response.tsv");
+    assert(fixture.len > 0);
+    let lines = S::Split(fixture, "\n");
+    var cases = 0;
+    for line_index in lines.len {
+        let line = lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 4);
+        var response_buf: u8[>..] = [];
+        var keep_alive = true;
+        var stream = http::Stream { .. };
+        var reply = http::Reply {
+            buf: response_buf, common: "", keep_alive: keep_alive, minor: 1, head: false, stream: stream, ..
+        };
+        http::start(reply, 200);
+        W2Http::WriteResponseHeader(reply, "Content-Length", fields[1]);
+        let transfer_encoding: const u8[:] = if fields[0] == "@empty" { "" } else { fields[0] };
+        W2Http::WriteResponseHeader(reply, "Transfer-Encoding", transfer_encoding);
+        W2Http::FinishResponse(reply, fields[2], false);
+        let header_end = find(response_buf, "\r\n\r\n");
+        assert(header_end >= 0);
+        let headers = response_buf[..header_end];
+        assert(net_http_fixture_header_value(headers, "Content-Length") == "3");
+        let expected_content_type: const u8[:] = if fields[3] == "-" { "" } else { fields[3] };
+        assert(net_http_fixture_header_value(headers, "Content-Type") == expected_content_type);
+        assert(find(headers, "\r\nTransfer-Encoding:") < 0);
+        assert(response_buf[header_end + 4..] == fields[2]);
+        cases++;
+    }
+    assert(cases == 2);
+}
+
 fn verify_net_http_content_length_zero() {
     let fixture = L::ReadFile("W2/testdata/net_http_content_length_zero.tsv");
     assert(fixture.len > 0);
@@ -748,6 +782,7 @@ fn main() {
     verify_net_http_servemux_conflicts();
     verify_net_http_servemux_redirects();
     verify_net_http_transfer_encoding_response();
+    verify_net_http_identity_response();
     verify_net_http_content_length_zero();
     var invalid_socks_session = http::session(100);
     let invalid_socks_response, invalid_socks_error = W2HttpClient::DoWithSOCKS5Proxy(

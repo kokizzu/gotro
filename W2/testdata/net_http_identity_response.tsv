@@ -1,0 +1,3 @@
+# Transfer-Encoding value (@empty means zero bytes)|Content-Length|body|expected Content-Type
+@empty|3|foo|text/plain; charset=utf-8
+identity|3|foo|-

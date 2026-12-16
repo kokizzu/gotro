@@ -639,12 +639,22 @@ fn StartResponse(out: http::Reply, status: i32) {
 }
 
 // WriteResponseHeader writes one validated W2 response field using
-// net/http.Header.Write value sanitization.
+// net/http.Header.Write value sanitization. Empty Transfer-Encoding is ignored;
+// an exact identity value is deferred to FinishResponse's buffered raw-body path.
 fn WriteResponseHeader(out: http::Reply, name: const u8[:], value: const u8[:]) {
-    if w2_http_header_name_equal(name, "Transfer-Encoding") &&
-        (out.head || out.stream.bodyless || w2_http_response_body_disallowed(out.buf)) {
-        out.stream.bodyless = true;
-        return;
+    if w2_http_header_name_equal(name, "Transfer-Encoding") {
+        if out.head || out.stream.bodyless || w2_http_response_body_disallowed(out.buf) {
+            out.stream.bodyless = true;
+            return;
+        }
+        if value.len == 0 { return; }
+        if value == "identity" {
+            // Keep a one-shot marker in the unused buffered-response framing
+            // state so FinishResponse can omit this field and still suppress
+            // automatic sniffing while writing the raw body.
+            out.stream.framing = http::Framing.Raw;
+            return;
+        }
     }
     var fields: HeaderField[1] = [HeaderField { Name: name, Value: value, HasValue: true }];
     var exclude = A::NewStringList();
@@ -659,16 +669,19 @@ fn WriteResponseHeader(out: http::Reply, name: const u8[:], value: const u8[:]) 
 // bodyless, HEAD, has an explicit Content-Length, or has Transfer-Encoding.
 // With a nonempty Transfer-Encoding, it suppresses the derived Content-Length,
 // appends Transfer-Encoding: chunked unless the caller already supplied exactly
-// that value, and frames the buffered body as one chunk. HEAD and statuses that
-// forbid bodies suppress Transfer-Encoding and the body. Pass content_type_set=true
-// for an explicitly present Content-Type, including an empty value. Write
+// that value, and frames the buffered body as one chunk. An exact identity value
+// is omitted and sent as a raw body; an explicit Content-Length is retained, and
+// the default Content-Type sniff is suppressed. HEAD and statuses that forbid
+// bodies suppress Transfer-Encoding and the body. Pass content_type_set=true for
+// an explicitly present Content-Type, including an empty value. Write
 // Content-Encoding and Transfer-Encoding before calling this function. Empty
 // bodies are not sniffed.
 fn FinishResponse(out: http::Reply, body: const u8[:], content_type_set: bool) {
     let transfer_encoding_set = w2_http_response_header_value_nonempty(out.buf, "Transfer-Encoding");
+    let identity_transfer_encoding = out.stream.framing == http::Framing.Raw;
     let body_disallowed = out.head || out.stream.bodyless || w2_http_response_body_disallowed(out.buf);
     if !content_type_set && !w2_http_response_header_value_nonempty(out.buf, "Content-Encoding")
-        && !transfer_encoding_set && !body_disallowed && body.len > 0 {
+        && !transfer_encoding_set && !identity_transfer_encoding && !body_disallowed && body.len > 0 {
         WriteResponseHeader(out, "Content-Type", DetectContentType(body));
     }
     if body.len == 0 && !body_disallowed && !transfer_encoding_set
@@ -691,6 +704,15 @@ fn FinishResponse(out: http::Reply, body: const u8[:], content_type_set: bool) {
             out.buf.append("\r\n");
         }
         out.buf.append("0\r\n\r\n");
+        return;
+    }
+    if identity_transfer_encoding && !body_disallowed {
+        if !w2_http_response_header_present(out.buf, "Content-Length") { out.keep_alive = false; }
+        out.stream.bodyless = true;
+        http::finish(out, http::NO_TYPE, "");
+        out.stream.bodyless = false;
+        out.stream.framing = http::Framing.Close;
+        out.buf.append(body);
         return;
     }
     http::finish(out, http::NO_TYPE, body);
