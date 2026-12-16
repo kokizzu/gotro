@@ -636,10 +636,12 @@ streaming body read/close lifecycles (`TestTransportBodyReadError`,
 `TestTransportCloseResponseBody`, `TestClientCallsCloseOnlyOnce`); custom dial
 hooks and transport tracing (`TestTransportDialContext*`,
 `TestTransportDialTLS*`, `TestTransportEventTrace*`); and pooled connection
-limits, concurrency, and idle eviction (`TestTransportConcurrency`,
+limits, concurrency, and automatic idle eviction (`TestTransportConcurrency`,
 `TestTransportMaxConnsPerHost*`, `TestTransportIdleConnTimeout`). W2 buffers
-request and response bytes and opens a fresh socket for each request, so these
-tests need runtime behaviors the adapter does not expose. Tests that inject a
+request and response bodies and reuses the single HTTP/1 socket held by a Goose
+session when keep-alive permits. `CloseIdleConnections` closes that idle
+socket; the adapter does not manage Go Transport's multi-connection pool,
+concurrent request limits, or automatic idle timeout. Tests that inject a
 custom `RoundTripper`, such as `TestClientRedirectResponseWithoutRequest`, also
 have no W2 equivalent.
 `W2HttpClient` automatically requests gzip when the caller has no nonempty
