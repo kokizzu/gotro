@@ -746,9 +746,13 @@ ETag/date preconditions, `If-Range`, error-header cleanup, content sniffing,
 and common MIME extensions; 84 shared Go-oracle cases cover default HTML/HTM
 lookup, HEAD and explicit Content-Type precedence, plus default and opt-in
 error-header behavior using Go's public `net/http.ServeContent` as the oracle.
-The Go/Goose suite also runs 58 full-body, single-range, and not-modified GET
-cases as HEAD to check matching headers and body suppression; multipart and
-error responses remain GET-only in this paired check.
+All 72 GET fixture rows also run as HEAD in Goose. The 58 ordinary and
+single-range cases compare their fixture headers and suppressed bodies against
+Go's `ServeContent`; the remaining 14 error and multipart-range cases use a
+live Go server to verify GET/HEAD status and header parity plus HEAD body
+suppression. Multipart boundaries and server-generated error lengths are
+normalized because their framing differs between the recorder and buffered
+Goose helper.
 `ServeContentBytesWithOptions(..., true)`
 opts into preserving `Cache-Control`, `Content-Encoding`, `ETag`, and
 `Last-Modified` on range errors, matching Go's

@@ -290,9 +290,7 @@ fn verify_net_http_serve_content_parity() {
         if line.len == 0 || line[0] == '#' { continue; }
         let fields = S::Split(line, "|");
         assert(fields.len == 13);
-        let duplicate_head = fields[0] == "GET" &&
-            (fields[6] == "200" || fields[6] == "206" || fields[6] == "304") &&
-            fields[7] != "@multipart";
+        let duplicate_head = fields[0] == "GET";
         let variant_count = if duplicate_head { 2 } else { 1 };
         var variant = 0;
         while variant < variant_count {
@@ -367,10 +365,14 @@ fn verify_net_http_serve_content_parity() {
                 normalized_type.append("@multipart");
                 normalized_length.clear();
                 normalized_length.append("@multipart");
-                let expected_parts = S::Split(fields[12], "~");
-                verify_net_http_multipart_body(actual_body, expected_parts);
-                normalized_body.clear();
-                normalized_body.append(fields[12]);
+                if request_method == "HEAD" {
+                    assert(actual_body.len == 0);
+                } else {
+                    let expected_parts = S::Split(fields[12], "~");
+                    verify_net_http_multipart_body(actual_body, expected_parts);
+                    normalized_body.clear();
+                    normalized_body.append(fields[12]);
+                }
             } else if normalized_body.len > 0 && normalized_body[normalized_body.len - 1] == '\n' {
                 normalized_body[normalized_body.len - 1] = '\\';
                 normalized_body.push('n');
@@ -418,7 +420,7 @@ fn verify_net_http_serve_content_parity() {
         cases++;
     }
     assert(cases == 83);
-    assert(head_cases == 58);
+    assert(head_cases == 72);
 }
 
 fn net_http_fixture_header_value(headers: const u8[:], name: const u8[:]) -> u8[>..] {

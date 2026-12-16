@@ -5731,6 +5731,140 @@ func TestW2SharedNetHTTPServeContentHeadParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPServeContentHeadServerParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_serve_content.tsv", 13, "|")
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		index, err := strconv.Atoi(r.URL.Query().Get("i"))
+		if err != nil || index < 0 || index >= len(rows) {
+			http.Error(w, "bad fixture index", http.StatusBadRequest)
+			return
+		}
+		fields := rows[index]
+		content := []byte(nil)
+		if fields[1] != "-" {
+			content = []byte(fields[1])
+		}
+		modtime := time.Time{}
+		if fields[3] != "-" {
+			modtime, err = time.Parse(time.RFC1123, fields[3])
+			if err != nil {
+				http.Error(w, "bad fixture modtime", http.StatusInternalServerError)
+				return
+			}
+		}
+		if fields[5] != "-" {
+			for _, encoded := range strings.Split(fields[5], "~") {
+				name, value, ok := strings.Cut(encoded, "=")
+				if ok {
+					w.Header().Set(name, value)
+				}
+			}
+		}
+		http.ServeContent(w, r, fields[2], modtime, bytes.NewReader(content))
+	}))
+	defer server.Close()
+
+	edgeCases := 0
+	for index, fields := range rows {
+		if fields[0] != "GET" || ((fields[6] != "412" && fields[6] != "416") && fields[7] != "@multipart") {
+			continue
+		}
+		t.Run(strconv.Itoa(index+1), func(t *testing.T) {
+			request := func(method string) (*http.Response, []byte) {
+				t.Helper()
+				req, err := http.NewRequest(method, fmt.Sprintf("%s/?i=%d", server.URL, index), nil)
+				if err != nil {
+					t.Fatalf("build %s request: %v", method, err)
+				}
+				setServeContentFixtureHeaders(t, req.Header, fields[4])
+				resp, err := server.Client().Do(req)
+				if err != nil {
+					t.Fatalf("send %s request: %v", method, err)
+				}
+				body, readErr := io.ReadAll(resp.Body)
+				closeErr := resp.Body.Close()
+				if readErr != nil || closeErr != nil {
+					t.Fatalf("read %s body: read=%v close=%v", method, readErr, closeErr)
+				}
+				return resp, body
+			}
+
+			getResponse, getBody := request(http.MethodGet)
+			headResponse, headBody := request(http.MethodHead)
+			if getResponse.StatusCode != mustAtoi(t, fields[6]) || headResponse.StatusCode != getResponse.StatusCode {
+				t.Fatalf("GET/HEAD statuses = %d/%d, want %s", getResponse.StatusCode, headResponse.StatusCode, fields[6])
+			}
+			for _, name := range []string{"Content-Type", "Content-Range", "Accept-Ranges", "Last-Modified", "ETag", "Cache-Control", "Content-Encoding"} {
+				if name == "Content-Type" && fields[7] == "@multipart" {
+					continue // Go generates a fresh multipart boundary for each request.
+				}
+				if !slices.Equal(getResponse.Header.Values(name), headResponse.Header.Values(name)) {
+					t.Errorf("GET/HEAD %s = %q/%q", name, getResponse.Header.Values(name), headResponse.Header.Values(name))
+				}
+			}
+			if fields[6] != "412" && fields[6] != "416" && fields[7] != "@multipart" && getResponse.ContentLength != headResponse.ContentLength {
+				t.Errorf("GET/HEAD Content-Length = %d/%d", getResponse.ContentLength, headResponse.ContentLength)
+			}
+			if got := serveContentFixtureValue(getResponse.Header.Get("Content-Range")); got != fields[8] {
+				t.Errorf("Content-Range = %q, want %q", got, fields[8])
+			}
+			if got := serveContentFixtureValue(getResponse.Header.Get("Accept-Ranges")); got != fields[9] {
+				t.Errorf("Accept-Ranges = %q, want %q", got, fields[9])
+			}
+			if got := serveContentFixtureValue(getResponse.Header.Get("Last-Modified")); got != fields[10] {
+				t.Errorf("Last-Modified = %q, want %q", got, fields[10])
+			}
+			if fields[7] == "@multipart" {
+				for _, response := range []*http.Response{getResponse, headResponse} {
+					if !strings.HasPrefix(response.Header.Get("Content-Type"), "multipart/byteranges; boundary=") {
+						t.Errorf("multipart Content-Type = %q", response.Header.Get("Content-Type"))
+					}
+				}
+				_, params, err := mime.ParseMediaType(getResponse.Header.Get("Content-Type"))
+				if err != nil {
+					t.Fatalf("parse multipart Content-Type: %v", err)
+				}
+				reader := multipart.NewReader(bytes.NewReader(getBody), params["boundary"])
+				var parts []string
+				for {
+					part, err := reader.NextPart()
+					if err == io.EOF {
+						break
+					}
+					if err != nil {
+						t.Fatalf("read multipart part: %v", err)
+					}
+					partBody, err := io.ReadAll(part)
+					if err != nil {
+						t.Fatalf("read multipart part body: %v", err)
+					}
+					parts = append(parts, part.Header.Get("Content-Range")+"="+string(partBody))
+				}
+				if got := strings.Join(parts, "~"); got != fields[12] {
+					t.Errorf("multipart GET parts = %q, want %q", got, fields[12])
+				}
+			} else {
+				wantBody := fields[12]
+				if wantBody == "-" {
+					wantBody = ""
+				} else {
+					wantBody = strings.ReplaceAll(wantBody, "\\n", "\n")
+				}
+				if string(getBody) != wantBody {
+					t.Errorf("GET body = %q, want %q", getBody, wantBody)
+				}
+			}
+			if len(headBody) != 0 {
+				t.Errorf("HEAD response body = %q, want empty", headBody)
+			}
+		})
+		edgeCases++
+	}
+	if edgeCases != 14 {
+		t.Fatalf("live ServeContent HEAD edge cases = %d, want 14", edgeCases)
+	}
+}
+
 func serveContentFixtureOutcome(t *testing.T, fields []string) []string {
 	t.Helper()
 	content := []byte(nil)
