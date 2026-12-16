@@ -479,16 +479,15 @@ fn w2_cookiejar_parse_url(raw: const u8[:]) -> u8[>..], u8[>..], u8[>..], bool {
     let remainder = raw[scheme_end + 3..];
     var authority_end = find_any(remainder, COOKIEJAR_URL_AUTHORITY_END);
     if authority_end < 0 { authority_end = remainder.len; }
-    if authority_end == 0 { return [], [], [], false; }
     var authority = remainder[..authority_end];
     var userinfo_end = -1;
     for index in authority.len { if authority[index] == '@' { userinfo_end = index; } }
     if userinfo_end >= 0 { authority = authority[userinfo_end + 1..]; }
-    if authority.len == 0 { return [], [], [], false; }
+    if authority.len == 0 && authority_end != 0 { return [], [], [], false; }
 
     var raw_host_start = 0;
     var raw_host_end = 0;
-    if authority[0] == '[' {
+    if authority.len > 0 && authority[0] == '[' {
         let bracket_end = find(authority, "]");
         if bracket_end <= 1 { return [], [], [], false; }
         raw_host_start = 1;
@@ -505,10 +504,18 @@ fn w2_cookiejar_parse_url(raw: const u8[:]) -> u8[>..], u8[>..], u8[>..], bool {
         }
     }
     let raw_host = authority[raw_host_start..raw_host_end];
-    if raw_host.len == 0 { return [], [], [], false; }
+    if raw_host.len == 0 && authority.len > 0 { return [], [], [], false; }
     var canonical_host = str(raw_host);
-    if canonical_host[canonical_host.len - 1] == '.' { canonical_host.resize(canonical_host.len - 1, 0); }
-    if find(canonical_host, ":") >= 0 || find(canonical_host, "%") >= 0 {
+    if canonical_host.len > 0 && canonical_host[canonical_host.len - 1] == '.' {
+        canonical_host.resize(canonical_host.len - 1, 0);
+    }
+    var all_dots = true;
+    for byte in canonical_host { if byte != '.' { all_dots = false; break; } }
+    if all_dots {
+        // Go's cookiejar canonicalHost trims one trailing dot and preserves
+        // the remaining empty/all-dot host values for its jar key.
+        for byte in canonical_host { host.push(w2_cookiejar_ascii_lower(byte)); }
+    } else if find(canonical_host, ":") >= 0 || find(canonical_host, "%") >= 0 {
         for byte in canonical_host { host.push(w2_cookiejar_ascii_lower(byte)); }
     } else {
         let ascii_host, host_ok = W2HttpClient::IDNAToASCII(canonical_host);

@@ -218,6 +218,24 @@ set|1000|http://www.google.com/|a=1
 set|1000|http://www.google.com/|b=2; Domain=.www.google.com.
 get|1000|http://www.google.com/|a=1
 get|1000|http://www.google.com./|a=1
+# Go net/http/cookiejar jar_test.go TestIssue19384: empty and all-dot hosts
+# keep cookies in their own canonical host bucket.
+reset|1000|-|-
+get|1000|http:///|-
+set|1000|http:///|name=value
+get|1000|http:///|name=value
+reset|1000|-|-
+get|1000|http://./|-
+set|1000|http://./|name=value
+get|1000|http://./|name=value
+reset|1000|-|-
+get|1000|http://../|-
+set|1000|http://../|name=value
+get|1000|http://../|name=value
+reset|1000|-|-
+get|1000|http://.../|-
+set|1000|http://.../|name=value
+get|1000|http://.../|name=value
 # Go net/http/cookiejar jar_test.go ChromiumBasics: IP hosts accept only their
 # exact Domain and reject dotted or partial IP domain attributes.
 reset|1000|-|-
