@@ -3359,6 +3359,7 @@ fn w2_http_response_needs_normalization(raw: const u8[:]) -> bool {
         let line_length = find(raw[line_start..], "\r\n");
         if line_length < 0 { return false; }
         let line = raw[line_start..line_start + line_length];
+        if line.len > 0 && (line[0] == ' ' || line[0] == '\t') { return true; }
         let colon = find(line, ":");
         if colon > 0 {
             let name = line[..colon];
@@ -3424,8 +3425,15 @@ fn w2_http_normalize_response(raw: const u8[:]) -> u8[>..] {
     normalized.append("\r\n");
 
     var line_start = status_end + 2;
+    var pending_header: u8[>..] = [];
+    var has_pending_header = false;
+    var skip_pending_header = false;
     loop {
         if line_start + 1 < raw.len && raw[line_start] == '\r' && raw[line_start + 1] == '\n' {
+            if has_pending_header && !skip_pending_header {
+                normalized.append(pending_header);
+                normalized.append("\r\n");
+            }
             normalized.append("\r\n");
             let remainder = raw[line_start + 2..];
             if remove_trailer_declaration {
@@ -3437,23 +3445,44 @@ fn w2_http_normalize_response(raw: const u8[:]) -> u8[>..] {
         }
         let line_length = find(raw[line_start..], "\r\n");
         if line_length < 0 {
+            if has_pending_header && !skip_pending_header {
+                normalized.append(pending_header);
+                normalized.append("\r\n");
+            }
             normalized.append(raw[line_start..]);
             break;
         }
         let line = raw[line_start..line_start + line_length];
-        let colon = find(line, ":");
-        let skip_transfer_encoding = ignore_transfer_encoding && colon > 0
-            && w2_http_client_header_name_equal(line[..colon], "Transfer-Encoding");
-        let skip_trailer = remove_trailer_declaration && colon > 0
-            && w2_http_client_header_name_equal(line[..colon], "Trailer");
-        if !skip_transfer_encoding && !skip_trailer {
-            if colon > 0 && w2_http_response_header_name_needs_normalization(line[..colon]) {
-                normalized.append(w2_http_response_header_name_for_parser(line[..colon]));
-                normalized.append(line[colon..]);
-            } else {
-                normalized.append(line);
+        if line.len > 0 && (line[0] == ' ' || line[0] == '\t') {
+            if has_pending_header && !skip_pending_header {
+                pending_header.push(' ');
+                pending_header.append(w2_http_client_trim_ows(line));
+            } else if !has_pending_header {
+                // Preserve an orphan continuation so goose-http rejects it.
+                pending_header.append(line);
+                has_pending_header = true;
             }
-            normalized.append("\r\n");
+        } else {
+            if has_pending_header && !skip_pending_header {
+                normalized.append(pending_header);
+                normalized.append("\r\n");
+            }
+            pending_header.clear();
+            has_pending_header = true;
+            let colon = find(line, ":");
+            let skip_transfer_encoding = ignore_transfer_encoding && colon > 0
+                && w2_http_client_header_name_equal(line[..colon], "Transfer-Encoding");
+            let skip_trailer = remove_trailer_declaration && colon > 0
+                && w2_http_client_header_name_equal(line[..colon], "Trailer");
+            skip_pending_header = skip_transfer_encoding || skip_trailer;
+            if !skip_pending_header {
+                if colon > 0 && w2_http_response_header_name_needs_normalization(line[..colon]) {
+                    pending_header.append(w2_http_response_header_name_for_parser(line[..colon]));
+                    pending_header.append(line[colon..]);
+                } else {
+                    pending_header.append(line);
+                }
+            }
         }
         line_start += line_length + 2;
     }

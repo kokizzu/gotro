@@ -1,0 +1,4 @@
+#case|raw response (CR/LF escaped)|Header.Get name|expected value
+fold-space|HTTP/1.1 200 OK\r\nX-Folded: first\r\n second\r\nContent-Length: 0\r\n\r\n|X-Folded|first second
+fold-tab|HTTP/1.1 200 OK\r\nX-Folded: first\r\n\tsecond\r\nContent-Length: 0\r\n\r\n|x-folded|first second
+fold-multiple-lines|HTTP/1.1 200 OK\r\nX-Folded: first\r\n second\r\n\tthird\r\nContent-Length: 0\r\n\r\n|X-Folded|first second third

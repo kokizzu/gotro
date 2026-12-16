@@ -956,6 +956,10 @@ space-bearing names. W2 encodes spaces after the first name byte and percent
 signs before passing names to goose-http, then maps the original lookup through
 `ResponseHeaderValue`; a leading-space first header line remains rejected,
 matching Go.
+Three additional shared cases cover Go's obsolete folded-header behavior:
+space and tab continuation lines are joined to the preceding value with one
+space, including multiple continuations. W2 unfolds those lines before passing
+the response to goose-http.
 Programs using the optional `W2HttpClient` module must import goose-http's
 `http.client` package and goose-tls v0.0.6 from their root Goose file.
 `W2Http::ResponseLocation` mirrors `net/http.Response.Location` for missing

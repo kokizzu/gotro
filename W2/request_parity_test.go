@@ -6204,6 +6204,26 @@ func TestW2SharedNetHTTPInvalidResponseHeaderParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPResponseHeaderFoldParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_response_header_fold.tsv", 4, "|")
+	if len(rows) != 3 {
+		t.Fatalf("shared folded response-header cases = %d, want 3", len(rows))
+	}
+	for _, fields := range rows {
+		t.Run(fields[0], func(t *testing.T) {
+			raw := strings.NewReplacer(`\r`, "\r", `\n`, "\n", `\t`, "\t").Replace(fields[1])
+			response, err := http.ReadResponse(bufio.NewReader(strings.NewReader(raw)), &http.Request{Method: http.MethodGet})
+			if err != nil {
+				t.Fatalf("Go ReadResponse: %v", err)
+			}
+			defer response.Body.Close()
+			if got := response.Header.Get(fields[2]); got != fields[3] {
+				t.Fatalf("Go Header.Get(%q) = %q, want %q", fields[2], got, fields[3])
+			}
+		})
+	}
+}
+
 func TestW2SharedNetHTTPResponseLocationParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_response_location.tsv", 5, "|")
 	if len(rows) != 12 {

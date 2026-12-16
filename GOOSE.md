@@ -67,7 +67,8 @@ malformed request framing. Response tests also port Go's
 `TestInvalidHeaderResponse`: embedded and repeated spaces in field names remain
 visible and distinct from their literal `%20` spellings; W2 preserves them
 through goose-http's stricter parser while leaving a leading-space first header
-line rejected, matching Go. Go's
+line rejected, matching Go. Three shared response cases also cover Go's folded
+header continuations. Go's
 `http.ReadRequest` and
 Goose's `http::parse` agree on 34 of 44 parser cases. Go accepts the
 asterisk-form `M-SEARCH *` request without `Host` in `TestStarRequest`, while

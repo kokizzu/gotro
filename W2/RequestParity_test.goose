@@ -1574,6 +1574,31 @@ fn main() {
     }
     assert(invalid_response_header_cases == 4);
 
+    let folded_response_header_fixture = L::ReadFile("W2/testdata/net_http_response_header_fold.tsv");
+    assert(folded_response_header_fixture.len > 0);
+    let folded_response_header_lines = S::Split(folded_response_header_fixture, "\n");
+    var folded_response_header_cases = 0;
+    for line_index in folded_response_header_lines.len {
+        let line = folded_response_header_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 4);
+        let raw = S::Replace(S::Replace(S::Replace(fields[1], "\\r", "\r"), "\\n", "\n"), "\\t", "\t");
+        var response = http::ClientResponse { .. };
+        let result = W2HttpClient::ReadResponse(raw, false, false, 64, response);
+        if result != http::READ_COMPLETE || response.status != 200 {
+            print("Folded response header fixture ", fields[0], ": result ", result, ", status ", response.status);
+            assert(false);
+        }
+        let got, present = W2HttpClient::ResponseHeaderValue(response, fields[2]);
+        if !present || got != fields[3] {
+            print("ResponseHeaderValue(", fields[2], ") = ", got, " present=", present, ", want ", fields[3]);
+            assert(false);
+        }
+        folded_response_header_cases++;
+    }
+    assert(folded_response_header_cases == 3);
+
     let response_location_fixture = L::ReadFile("W2/testdata/net_http_response_location.tsv");
     assert(response_location_fixture.len > 0);
     let response_location_lines = S::Split(response_location_fixture, "\n");
