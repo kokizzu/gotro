@@ -5511,6 +5511,9 @@ fn BuildWebRoutes(config: GeneratorConfig) -> u8[>..] {
         output.append("import W2 from ");
         append_js_string(output, goose_import_path);
         output.append(";\n");
+        output.append("import W2Http from ");
+        append_js_string(output, str(goose_import_path, "/http"));
+        output.append(";\n");
     }
     if regex_specs.len > 0 { output.append("import regex;\n"); }
     output.push('\n');

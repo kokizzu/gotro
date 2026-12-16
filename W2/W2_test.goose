@@ -1278,15 +1278,15 @@ fn main() {
     var any_traces = W2::ResponseCommon { .. };
     let trace_any, trace_any_ok = X::AnyFromJson("{\"profile\":{\"scores\":[1,18446744073709551615],\"label\":\"<>&\"}}");
     assert(trace_any_ok && W2::AddAnyTrace(any_traces, trace_any));
-    assert(W2::Traces(any_traces) == "[{\"profile\":{\"scores\":[1,18446744073709551615],\"label\":\"\\u003c\\u003e\\u0026\"}}]");
+    assert(W2::Traces(any_traces) == "[{\"profile\":{\"label\":\"\\u003c\\u003e\\u0026\",\"scores\":[1,18446744073709551615]}}]");
     let trace_null, trace_null_ok = X::AnyFromJson("null");
     assert(trace_null_ok && W2::AddAnyTrace(any_traces, trace_null));
-    assert(W2::Traces(any_traces) == "[{\"profile\":{\"scores\":[1,18446744073709551615],\"label\":\"\\u003c\\u003e\\u0026\"}},null]");
+    assert(W2::Traces(any_traces) == "[{\"profile\":{\"label\":\"\\u003c\\u003e\\u0026\",\"scores\":[1,18446744073709551615]}},null]");
     let old_any_trace, old_any_trace_ok = X::AnyFromJson("{\"state\":[true,18446744073709551615],\"label\":\"<old>\"}");
     let new_any_trace, new_any_trace_ok = X::AnyFromJson("[null,{\"max\":18446744073709551615}]");
     assert(old_any_trace_ok && new_any_trace_ok);
     assert(W2::AddDbChangeAnyValues(any_traces, "profile", old_any_trace, new_any_trace));
-    assert(W2::Traces(any_traces) == "[{\"profile\":{\"scores\":[1,18446744073709551615],\"label\":\"\\u003c\\u003e\\u0026\"}},null,[\"profile\",{\"state\":[true,18446744073709551615],\"label\":\"\\u003cold\\u003e\"},[null,{\"max\":18446744073709551615}]]]");
+    assert(W2::Traces(any_traces) == "[{\"profile\":{\"label\":\"\\u003c\\u003e\\u0026\",\"scores\":[1,18446744073709551615]}},null,[\"profile\",{\"label\":\"\\u003cold\\u003e\",\"state\":[true,18446744073709551615]},[null,{\"max\":18446744073709551615}]]]");
     let unsupported_trace_any = X::AnyExtension(-7, "\x01\x02");
     let before_unsupported_trace = W2::Traces(any_traces);
     assert(!W2::AddAnyTrace(any_traces, unsupported_trace_any));
@@ -1442,6 +1442,7 @@ fn main() {
     let web = W2::BuildWebRoutes(config);
     assert(find(web, "github.com/kaitk/goose-http@v0.5.10") >= 0);
     assert(find(web, "import W2 from \"example.org/gotro/W2\";") >= 0);
+    assert(find(web, "import W2Http from \"example.org/gotro/W2/http\";") >= 0);
     assert(find(web, "struct W2RouteMatcher") >= 0);
     assert(find(web, "fn w2_route_match(router: W2RouteMatcher&") >= 0);
     assert(find(web, "fn w2_route_on(router: http::Router&,") >= 0);
