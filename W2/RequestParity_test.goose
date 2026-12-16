@@ -850,7 +850,7 @@ fn verify_net_http_server_request_status() {
         }
         cases++;
     }
-    assert(cases == 39);
+    assert(cases == 46);
 }
 
 fn main() {

@@ -38,3 +38,10 @@ header-value-tab|GET / HTTP/1.1\r\nHost: foo\r\nFoo: foo\tbar\r\n\r\n|200|200
 header-value-nul|GET / HTTP/1.1\r\nHost: foo\r\nFoo: foo\x00bar\r\n\r\n|400|400
 header-value-del|GET / HTTP/1.1\r\nHost: foo\r\nFoo: foo\x7fbar\r\n\r\n|400|400
 header-value-high-byte|GET / HTTP/1.1\r\nHost: foo\r\nFoo: foo\xffbar\r\n\r\n|200|200
+host-invalid-high-byte-http10|GET / HTTP/1.0\r\nHost: \xff\r\n\r\n|400|400
+host-http09|GET / HTTP/0.9\r\n\r\n|505|505
+host-http2-upgrade-preface|PRI * HTTP/2.0\r\n\r\n|200|505
+host-connect-authority|CONNECT golang.org:443 HTTP/1.1\r\n\r\n|200|400
+host-unsupported-http2-target|GET / HTTP/2.0\r\n\r\n|505|505
+host-unsupported-http3-target|GET / HTTP/3.0\r\n\r\n|505|505
+host-unsupported-http2-pri-path|PRI / HTTP/2.0\r\n\r\n|505|505
