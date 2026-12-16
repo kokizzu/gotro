@@ -15,6 +15,7 @@ make goose-fetch
 make goose-check
 make goose-test
 make goose-test-integration
+make goose-test-tarantool-pool
 make goose-format-check
 make verify-goose-port
 ```
@@ -24,7 +25,8 @@ including pinned `goose-http` and `goose-tls` for HTTP and database TLS
 clients, plus pinned `goose-http` for W2. Both `goose-check` and `goose-test` run it as a
 prerequisite. `goose-test` checks and runs every `*_test.goose` program in the
 ported package directories. `goose-test-integration` exercises Tarantool
-connection loss and recovery, Redis RESP2 commands, ClickHouse native primitive,
+connection loss and recovery plus the concurrent pool's queue, CHAP-SHA1,
+sync validation, and timeout cleanup; Redis RESP2 commands; ClickHouse native primitive,
 fixed-string, date/time, nullable, Decimal coefficient, settings, and string/scalar-parameter checks,
 including a native TLS query and rejection of a trusted certificate with a
 mismatched IP SAN, plus PostgreSQL startup, parameterized row
@@ -765,12 +767,24 @@ encoded value. Generic response helpers traverse `IPROTO_DATA` rows encoded
 as arrays or string-keyed maps; map fields and array columns are read through
 checked node accessors. `TarantoolPipeline` sends multiple independent requests
 in one write and dispatches replies by sync ID, including out-of-order replies.
-The connection remains caller-owned: a single caller must own it during a
+`Tt/TtPool.goose` adds an opt-in bounded event-loop pool for concurrent handlers:
+one pool per worker, one owned socket per active ticket, a FIFO waiter queue,
+one-time-per-connection greeting and CHAP-SHA1 authentication, sync checks, and
+socket cleanup on timeout or protocol failure. It caps request bodies at
+65,522 bytes and MessagePack response frames at 65,536 bytes because each
+request ticket owns a fixed 65,664-byte buffer. Its host must be an IP literal
+or `localhost` because the event loop cannot resolve DNS names. The buffer is per live HTTP
+connection, so configure `http::Config.max_conns` to budget for that memory.
+Transport, timeout, or protocol failures close the affected socket, and the
+pool does not replay a request after an error. The pipeline connection
+remains caller-owned: one caller must own it during a
 pipeline, and Goose threads cannot share its socket or variable-length buffers.
-Use separate worker-owned connections for parallel backfills. This does not
-port Go's schema resolver, automatic conversion of arbitrary dynamic `any`
-values, or goroutine-backed connection pool. It retries
-the explicit `0x4001` closed-connection response for up to three request
+Use separate worker-owned connections for parallel
+backfills. The pool is explicit rather than the Go driver's transparent
+future-based API. Goose does not port Go's schema resolver or automatic
+conversion of arbitrary dynamic `any` values. The blocking
+`TarantoolRequestWithAttempts` API retries the explicit `0x4001`
+closed-connection response for up to three request
 attempts; transport errors after sending a request are not replayed because
 execution may be ambiguous. Unit tests compare request
 body encodings. The local protocol peer checks all six request types and
@@ -848,8 +862,8 @@ API. Both pool APIs and their queue/response limits are documented in
 `D/Ch/README.md`. Remaining gaps include PostgreSQL TLS protocol versions
 beyond the TLS 1.3 support in the blocking adapter and event-loop pool;
 Tarantool's automatic Go interface-value conversion for non-JSON custom values
-and concurrent request handling; migrations; reflection-based ORM and struct
-conversion; automatic Go reflection from `any` to JSON maps/slices;
+and its transparent future-based driver API; migrations; reflection-based ORM
+and struct conversion; automatic Go reflection from `any` to JSON maps/slices;
 caller/stack introspection; automatic AES unmarshaling into arbitrary Go
 struct destinations;
 architecture-specific XXH3 SIMD

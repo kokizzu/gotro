@@ -294,6 +294,187 @@ async function runTarantoolIntegration() {
   }
 }
 
+async function runTarantoolPoolIntegration() {
+  let connectionCount = 0;
+  let requestCount = 0;
+  let authCount = 0;
+  let serverError = null;
+  const sockets = new Set();
+  const greeting = Buffer.alloc(128, 0x20);
+  Buffer.from(Buffer.from('01234567890123456789012345678901').toString('base64')).copy(greeting, 64);
+  const responseFrame = (sync, body) => {
+    const syncBytes = Buffer.alloc(4);
+    syncBytes.writeUInt32BE(sync);
+    const payload = Buffer.concat([Buffer.from([0x82, 0x00, 0x00, 0x01, 0xCE]), syncBytes, body]);
+    const prefix = Buffer.alloc(5);
+    prefix[0] = 0xCE;
+    prefix.writeUInt32BE(payload.length, 1);
+    return Buffer.concat([prefix, payload]);
+  };
+  const server = net.createServer((socket) => {
+    connectionCount++;
+    sockets.add(socket);
+    socket.once('close', () => sockets.delete(socket));
+    socket.on('error', () => {});
+    socket.write(greeting);
+    let pending = Buffer.alloc(0);
+    let expectedSync = 1;
+    socket.on('data', (chunk) => {
+      pending = Buffer.concat([pending, chunk]);
+      while (pending.length >= 5) {
+        if (pending[0] !== 0xCE) {
+          serverError ??= new Error('Tarantool pool peer received an invalid frame marker');
+          socket.destroy();
+          return;
+        }
+        const length = pending.readUInt32BE(1);
+        if (length < 9 || length > 67108864) {
+          serverError ??= new Error('Tarantool pool peer received an invalid frame length');
+          socket.destroy();
+          return;
+        }
+        if (pending.length < length + 5) return;
+        const payload = pending.subarray(5, length + 5);
+        pending = pending.subarray(length + 5);
+        if (payload[0] !== 0x82 || payload[1] !== 0x00 || payload[3] !== 0x01 || payload[4] !== 0xCE) {
+          serverError ??= new Error('Tarantool pool peer received an unexpected request');
+          socket.destroy();
+          return;
+        }
+        const sync = payload.readUInt32BE(5);
+        if (payload[2] === 7) {
+          const authPrefix = Buffer.concat([
+            Buffer.from([0x82, 0x23, 0xA9]), Buffer.from('pool-user'),
+            Buffer.from([0x21, 0x92, 0xA9]), Buffer.from('chap-sha1'),
+            Buffer.from([0xC4, 0x14]),
+          ]);
+          const authBody = payload.subarray(9);
+          if (sync !== 1 || authBody.length !== authPrefix.length + 20
+            || !authBody.subarray(0, authPrefix.length).equals(authPrefix)) {
+            serverError ??= new Error('Tarantool pool peer received invalid CHAP-SHA1 auth');
+            socket.destroy();
+            return;
+          }
+          authCount++;
+          expectedSync = 2;
+          socket.write(responseFrame(sync, Buffer.from([0x80])));
+          continue;
+        }
+        if (payload[2] !== 0x40 || sync !== expectedSync++
+          || !payload.subarray(9).equals(Buffer.from([0x80]))) {
+          serverError ??= new Error('Tarantool pool peer received an invalid ping or sync ID');
+          socket.destroy();
+          return;
+        }
+        const index = requestCount++;
+        if (index === 6) {
+          socket.destroy();
+          continue;
+        }
+        const delay = index === 5 ? 350 : index < 4 ? 120 : 0;
+        setTimeout(() => {
+          if (!socket.destroyed) socket.write(responseFrame(sync + (index === 4 ? 1 : 0), Buffer.from([0x80])));
+        }, delay);
+      }
+    });
+  });
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  const databasePort = server.address().port;
+  let freeHttpPort;
+  const file = 'D/Tt/Tarantool_pool.integration.goose';
+  console.log(`Goose integration run: ${file}`);
+  let directory = null;
+  let executable = null;
+  let child = null;
+  let closeChild;
+  const childClosed = new Promise((resolve) => { closeChild = resolve; });
+  const response = (pathname) => new Promise((resolve, reject) => {
+    const req = httpServer.request({ hostname: '127.0.0.1', port: freeHttpPort, path: pathname, method: 'GET' }, (res) => {
+      const chunks = [];
+      res.on('data', (chunk) => chunks.push(chunk));
+      res.on('end', () => resolve({ status: res.statusCode, body: Buffer.concat(chunks).toString('utf8') }));
+    });
+    req.once('error', reject);
+    req.end();
+  });
+  try {
+    freeHttpPort = await new Promise((resolve, reject) => {
+      const reservation = net.createServer();
+      reservation.once('error', reject);
+      reservation.listen(0, '127.0.0.1', () => {
+        const port = reservation.address().port;
+        reservation.close((error) => error ? reject(error) : resolve(port));
+      });
+    });
+    ({ directory, executable } = buildGooseProgram(file, 'gotro-tarantool-pool-'));
+    child = spawn(executable, [], {
+      cwd: root,
+      env: {
+        ...process.env,
+        GOTRO_TARANTOOL_POOL_DB_PORT: String(databasePort),
+        GOTRO_TARANTOOL_POOL_HTTP_PORT: String(freeHttpPort),
+      },
+      stdio: 'inherit',
+    });
+    child.once('error', (error) => { serverError ??= error; closeChild(1); });
+    child.once('close', (code) => closeChild(code ?? 1));
+    const deadline = Date.now() + 10000;
+    let ready = false;
+    while (!ready && Date.now() < deadline) {
+      try {
+        const health = await response('/health');
+        ready = health.status === 200 && health.body === 'ready';
+      } catch {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+    }
+    if (!ready) throw new Error('Tarantool pool HTTP test server did not become ready');
+
+    const first = await Promise.all([
+      response('/ping'), response('/ping'), response('/ping'), response('/ping'), response('/ping'),
+    ]);
+    if (first.filter((result) => result.status === 200 && result.body === 'ok').length !== 4
+      || first.filter((result) => result.status === 503).length !== 1) {
+      throw new Error(`Tarantool pool concurrent requests failed: ${JSON.stringify(first)}`);
+    }
+    const badSync = await response('/bad-sync');
+    if (badSync.status !== 502) throw new Error(`Tarantool pool sync mismatch returned ${badSync.status}, expected 502`);
+    const timedOut = await response('/timeout');
+    if (timedOut.status !== 504) throw new Error(`Tarantool pool timeout returned ${timedOut.status}, expected 504`);
+    const disconnected = await response('/disconnect');
+    if (disconnected.status !== 502) throw new Error(`Tarantool pool transport drop returned ${disconnected.status}, expected 502`);
+    const recovered = await Promise.all([response('/ping'), response('/ping')]);
+    if (recovered.some((result) => result.status !== 200 || result.body !== 'ok')) {
+      throw new Error(`Tarantool pool did not recover and replace its timed-out connection: ${JSON.stringify(recovered)}`);
+    }
+    const value = await response('/value');
+    if (value.status !== 200 || value.body !== 'ok') {
+      throw new Error(`Tarantool pool did not retain its response body: ${JSON.stringify(value)}`);
+    }
+    if (requestCount !== 10 || authCount !== 5 || connectionCount !== 5 || serverError !== null) {
+      throw new Error(`Tarantool pool expected ten pings, five auth exchanges, and five connections; got ${requestCount} pings, ${authCount} auth exchanges, and ${connectionCount} connections${serverError ? ` (${serverError.message})` : ''}`);
+    }
+
+    child.kill('SIGTERM');
+    const exitStatus = await Promise.race([
+      childClosed,
+      new Promise((resolve) => setTimeout(() => resolve(1), 5000)),
+    ]);
+    if (exitStatus !== 0) throw new Error(`Tarantool pool server exited with status ${exitStatus}`);
+  } finally {
+    if (child && child.exitCode === null && child.signalCode === null) {
+      child.kill('SIGTERM');
+      await Promise.race([childClosed, new Promise((resolve) => setTimeout(resolve, 2000))]);
+    }
+    for (const socket of sockets) socket.destroy();
+    await new Promise((resolve) => server.close(resolve));
+    if (directory) rmSync(directory, { recursive: true, force: true });
+  }
+}
+
 async function runTarantoolMigrationIntegration() {
   const packUInt = (value) => Buffer.from([value]);
   const packUIntValue = (value) => {
@@ -6472,6 +6653,8 @@ if (operation === 'version') {
   await runClickHouseIntegration();
 } else if (operation === 'test-clickhouse-http-pool') {
   await runClickHouseHttpPoolIntegration();
+} else if (operation === 'test-tarantool-pool') {
+  await runTarantoolPoolIntegration();
 } else if (operation === 'test-w2-http') {
   await runW2HttpServerIntegration();
 } else if (operation === 'test-w2-http-client') {
@@ -6482,6 +6665,8 @@ if (operation === 'version') {
   runGooseCryptoInteroperability();
 } else if (operation === 'test-integration') {
   await runTarantoolIntegration();
+  if ((process.exitCode ?? 0) !== 0) process.exit(process.exitCode);
+  await runTarantoolPoolIntegration();
   if ((process.exitCode ?? 0) !== 0) process.exit(process.exitCode);
   await runTarantoolMigrationIntegration();
   if ((process.exitCode ?? 0) !== 0) process.exit(process.exitCode);
@@ -6517,5 +6702,5 @@ if (operation === 'version') {
 } else if (operation === 'test-redis-cluster') {
   await runRedisClusterIntegration();
 } else {
-  throw new Error('Usage: make goose-version | goose-fetch | goose-check | goose-test | goose-test-integration | goose-test-w2-http | goose-test-w2-http-client | goose-test-w2-http-client-socks5 | goose-test-clickhouse-http-pool | goose-test-postgres-integration | goose-test-postgres-pool | goose-test-redis | goose-test-redis-cluster | test-crypto-interoperability | goose-format | goose-format-file | goose-format-check | benchmark-z-template | benchmark-goose-any');
+  throw new Error('Usage: make goose-version | goose-fetch | goose-check | goose-test | goose-test-integration | goose-test-tarantool-pool | goose-test-w2-http | goose-test-w2-http-client | goose-test-w2-http-client-socks5 | goose-test-clickhouse-http-pool | goose-test-postgres-integration | goose-test-postgres-pool | goose-test-redis | goose-test-redis-cluster | test-crypto-interoperability | goose-format | goose-format-file | goose-format-check | benchmark-z-template | benchmark-goose-any');
 }

@@ -33,13 +33,25 @@ request frames are capped at 64 MiB, and each response payload keeps the same
 64 MiB limit as single requests. The pipeline drains all server replies before
 returning the first server error, but disconnects on transport or protocol
 errors and does not retry a possibly partially executed batch. This reduces
-round trips for independent requests, while Go's connection futures still
-provide true concurrent submission from multiple goroutines. Goose threads
-have isolated memory, and their typed queues accept only flat values, so a
-client socket and variable-length MessagePack request/response buffers cannot
-be shared across worker threads as Go does. Use this pipeline for concurrent
-requests from one caller; use independent worker-owned connections for
-parallel work such as migration backfills.
+round trips for independent requests. `Tt/TtPool.goose` separately provides
+`TarantoolPoolOpen`, `TarantoolPoolRequest`, and `TarantoolPoolClose` for
+concurrent event-driven handlers. Open one pool inside each Goose HTTP worker;
+store a `TarantoolPoolTicket` in each request's state and call
+`TarantoolPoolRequest` on `REQUEST` and every later event. A ticket owns one
+connection while it is active, and requests beyond the configured pool size
+wait in a bounded FIFO queue. Connections perform greeting and optional
+CHAP-SHA1 authentication once per socket, then reuse the socket and verify each
+response sync ID. Each ticket uses a fixed 65,664-byte work buffer. Request
+bodies are limited to 65,522 bytes and MessagePack response frames to 65,536
+bytes. The returned response body borrows the ticket buffer and remains valid
+until that ticket is reset on a later `REQUEST` event. Pool size is capped at
+128 and queued tickets at 65,536. The event-loop socket API accepts
+IP literals and `localhost`; it cannot resolve DNS names. Transport, timeout,
+and response-sync failures drop the affected socket, and requests are never
+replayed by the pool. Use `TarantoolPipeline` for one caller's batched requests
+and the pool for overlapping service requests; do not share a worker's pool
+between Goose threads. The ticket buffer is per live HTTP connection, so set
+`http::Config.max_conns` to the number of concurrent clients the service needs.
 
 `TarantoolKeyInt64` and `TarantoolKeyUInt64` encode one-part primary-key arrays
 for `TarantoolSelect` without narrowing values to a platform-sized integer.
