@@ -413,6 +413,11 @@ cases check the 512-byte cutoff, empty bodies, 204/304 body suppression, an
 explicit type on 204, and the explicit-empty-header rule from
 `TestServerIssue5953`. Five more shared cases check absent, empty, gzip, zlib,
 and nonstandard `Content-Encoding` values while verifying exact body bytes.
+Thirteen more cases cover body lengths 0, 1, 511, 512, and 513, signatures at
+and across the sniff limit, and empty-body server behavior. Go's live
+`ResponseWriter` oracle repeats each through whole writes, bytewise writes,
+`io.Copy` from a `bytes.Buffer`, a reader-only wrapper, and a one-byte reader;
+Goose's buffered response helper checks the same final body and content type.
 Raw `http::finish` does not sniff automatically, so use this W2 helper when
 matching Go's default is desired. Streaming writes and flush-time behavior
 remain outside this buffered adapter.

@@ -1089,6 +1089,59 @@ fn main() {
     }
     assert(encoding_cases == 5);
 
+    let content_boundary_fixture = L::ReadFile("W2/testdata/net_http_content_type_boundaries.tsv");
+    assert(content_boundary_fixture.len > 0);
+    let content_boundary_lines = S::Split(content_boundary_fixture, "\n");
+    var content_boundary_cases = 0;
+    for line_index in content_boundary_lines.len {
+        let line = content_boundary_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 8);
+        let prefix_byte: u8 = if fields[1] == "space" { ' ' } else { 'A' };
+        let prefix_count = S::AsI(fields[2]);
+        var data: u8[>..] = [];
+        var prefix_index = 0;
+        while prefix_index < prefix_count {
+            data.push(prefix_byte);
+            prefix_index++;
+        }
+        data.append(net_http_decode_sniff_bytes(fields[3]));
+        let suffix_byte: u8 = if fields[4] == "space" { ' ' } else { 'A' };
+        let suffix_count = S::AsI(fields[5]);
+        var suffix_index = 0;
+        while suffix_index < suffix_count {
+            data.push(suffix_byte);
+            suffix_index++;
+        }
+        assert(W2Http::DetectContentType(data) == fields[6]);
+
+        var response_buf: u8[>..] = [];
+        var keep_alive = true;
+        var stream = http::Stream { .. };
+        var reply = http::Reply {
+            buf:        response_buf,
+            common:     "",
+            keep_alive: keep_alive,
+            minor:      1,
+            head:       false,
+            stream:     stream,
+            ..
+        };
+        http::start(reply, 200);
+        W2Http::FinishResponse(reply, data, false);
+        let header_end = find(response_buf, "\r\n\r\n");
+        assert(header_end >= 0);
+        if fields[7] == "@none@" {
+            assert(find(response_buf[..header_end], "\r\nContent-Type:") < 0);
+        } else {
+            assert(find(response_buf[..header_end], str("\r\nContent-Type: ", fields[7], "\r\n")) >= 0);
+        }
+        assert(response_buf[header_end + 4..] == data);
+        content_boundary_cases++;
+    }
+    assert(content_boundary_cases == 13);
+
     let status_fixture = L::ReadFile("W2/testdata/net_http_response_status_parity.tsv");
     assert(status_fixture.len > 0);
     let status_lines = S::Split(status_fixture, "\n");

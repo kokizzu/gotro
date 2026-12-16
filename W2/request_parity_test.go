@@ -6133,6 +6133,122 @@ func TestW2SharedNetHTTPDetectContentTypeParity(t *testing.T) {
 	}
 }
 
+type w2SniffByteAtATimeReader struct {
+	data []byte
+}
+
+func (r *w2SniffByteAtATimeReader) Read(p []byte) (int, error) {
+	if len(p) == 0 {
+		return 0, nil
+	}
+	if len(r.data) == 0 {
+		return 0, io.EOF
+	}
+	p[0] = r.data[0]
+	r.data = r.data[1:]
+	return 1, nil
+}
+
+func TestW2SharedNetHTTPContentTypeSniffBoundaries(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_content_type_boundaries.tsv", 8, "|")
+	type testCase struct {
+		name, responseType string
+		body               []byte
+	}
+	cases := make([]testCase, 0, len(rows))
+	for line, fields := range rows {
+		prefixCount, err := strconv.Atoi(fields[2])
+		if err != nil || prefixCount < 0 {
+			t.Fatalf("fixture row %d has invalid prefix length %q", line+1, fields[2])
+		}
+		middle, err := strconv.Unquote(fields[3])
+		if err != nil {
+			t.Fatalf("fixture row %d has invalid middle: %v", line+1, err)
+		}
+		prefixByte := byte('A')
+		if fields[1] == "space" {
+			prefixByte = ' '
+		} else if fields[1] != "A" {
+			t.Fatalf("fixture row %d has unknown prefix byte %q", line+1, fields[1])
+		}
+		suffixCount, err := strconv.Atoi(fields[5])
+		if err != nil || suffixCount < 0 || (fields[4] != "A" && fields[4] != "space") {
+			t.Fatalf("fixture row %d has invalid suffix specification", line+1)
+		}
+		suffixByte := byte('A')
+		if fields[4] == "space" {
+			suffixByte = ' '
+		}
+		body := append(bytes.Repeat([]byte{prefixByte}, prefixCount), []byte(middle)...)
+		body = append(body, bytes.Repeat([]byte{suffixByte}, suffixCount)...)
+		if got := http.DetectContentType(body); got != fields[6] {
+			t.Errorf("fixture row %d DetectContentType(%q) = %q, want %q", line+1, fields[0], got, fields[6])
+		}
+		cases = append(cases, testCase{name: fields[0], responseType: fields[7], body: body})
+	}
+	if len(cases) != 13 {
+		t.Fatalf("content-type boundary fixture cases = %d, want 13", len(cases))
+	}
+
+	type readerOnly struct{ io.Reader }
+	modes := []string{"write", "bytewise", "copy-buffer", "copy-reader", "copy-one-byte-reader"}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		index, err := strconv.Atoi(r.URL.Query().Get("case"))
+		if err != nil || index < 0 || index >= len(cases) {
+			http.Error(w, "bad sniff case", http.StatusBadRequest)
+			return
+		}
+		body := cases[index].body
+		switch r.URL.Query().Get("mode") {
+		case "write":
+			_, _ = w.Write(body)
+		case "bytewise":
+			for _, b := range body {
+				_, _ = w.Write([]byte{b})
+			}
+		case "copy-buffer":
+			_, _ = io.Copy(w, bytes.NewBuffer(body))
+		case "copy-reader":
+			_, _ = io.Copy(w, readerOnly{bytes.NewBuffer(body)})
+		case "copy-one-byte-reader":
+			_, _ = io.Copy(w, &w2SniffByteAtATimeReader{data: bytes.Clone(body)})
+		default:
+			http.Error(w, "bad write mode", http.StatusBadRequest)
+		}
+	}))
+	defer server.Close()
+
+	client := server.Client()
+	for index, testCase := range cases {
+		for _, mode := range modes {
+			response, err := client.Get(fmt.Sprintf("%s/?case=%d&mode=%s", server.URL, index, mode))
+			if err != nil {
+				t.Fatalf("GET %s via %s: %v", testCase.name, mode, err)
+			}
+			body, readErr := io.ReadAll(response.Body)
+			closeErr := response.Body.Close()
+			if readErr != nil || closeErr != nil {
+				t.Fatalf("read %s via %s: read=%v close=%v", testCase.name, mode, readErr, closeErr)
+			}
+			want := testCase.responseType
+			if want == "@none@" {
+				want = ""
+			}
+			if got := response.Header.Get("Content-Type"); got != want {
+				t.Errorf("%s via %s Content-Type = %q, want %q", testCase.name, mode, got, want)
+			}
+			if want == "" {
+				if _, present := response.Header["Content-Type"]; present {
+					t.Errorf("%s via %s unexpectedly has Content-Type: %#v", testCase.name, mode, response.Header["Content-Type"])
+				}
+			}
+			if !bytes.Equal(body, testCase.body) {
+				t.Errorf("%s via %s response body = %q, want %q", testCase.name, mode, body, testCase.body)
+			}
+		}
+	}
+}
+
 func TestW2SharedNetHTTPResponseWriterContentTypeParity(t *testing.T) {
 	type sniffCase struct {
 		body []byte

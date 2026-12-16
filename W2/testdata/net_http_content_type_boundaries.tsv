@@ -1,0 +1,14 @@
+# name|prefix byte (A or space)|prefix length|middle Go-quoted|suffix byte (A or space)|suffix length|DetectContentType|ResponseWriter Content-Type (@none@ means absent)
+empty|A|0|""|A|0|text/plain; charset=utf-8|@none@
+one-byte|A|1|""|A|0|text/plain; charset=utf-8|text/plain; charset=utf-8
+text-511|A|511|""|A|0|text/plain; charset=utf-8|text/plain; charset=utf-8
+text-512|A|512|""|A|0|text/plain; charset=utf-8|text/plain; charset=utf-8
+text-513|A|513|""|A|0|text/plain; charset=utf-8|text/plain; charset=utf-8
+png-512|A|0|"\x89PNG\r\n\x1a\n"|A|504|image/png|image/png
+png-513|A|0|"\x89PNG\r\n\x1a\n"|A|505|image/png|image/png
+png-after-512|A|512|"\x89PNG\r\n\x1a\n"|A|0|text/plain; charset=utf-8|text/plain; charset=utf-8
+xml-at-end-of-512|space|507|"<?xml"|A|0|text/xml; charset=utf-8|text/xml; charset=utf-8
+xml-past-end-of-512|space|508|"<?xml"|A|0|text/plain; charset=utf-8|text/plain; charset=utf-8
+html-at-end-of-512|space|506|"<html>"|A|0|text/html; charset=utf-8|text/html; charset=utf-8
+html-past-end-of-512|space|507|"<html>"|A|0|text/plain; charset=utf-8|text/plain; charset=utf-8
+various-write-sources|A|0|"\n<html>\n\t<head>\n"|A|0|text/html; charset=utf-8|text/html; charset=utf-8
