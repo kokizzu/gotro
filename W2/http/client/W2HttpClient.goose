@@ -1389,6 +1389,24 @@ fn w2_http_client_do<Callback: fn(ClientCallbackEvent, const u8[:][>..]&) -> Red
             let callback_event = w2_http_client_cookie_callback_event(copy(jar_request));
             let ignored_decision = Callback(callback_event, jar_cookies);
         }
+        // The jar callback may return borrowed views into its store. The next
+        // response callback can mutate that store, so detach cookie values
+        // before the request and response callbacks cross that boundary.
+        var jar_cookie_storage: u8[>..]  = [];
+        var jar_cookie_offsets: i64[>..] = [];
+        var jar_cookie_lengths: i64[>..] = [];
+        for cookie in jar_cookies {
+            jar_cookie_offsets.push(jar_cookie_storage.len);
+            jar_cookie_lengths.push(cookie.len);
+            jar_cookie_storage.append(cookie);
+        }
+        var request_jar_cookies: const u8[:][>..] = [];
+        for cookie_index in jar_cookie_offsets.len {
+            let start = jar_cookie_offsets[cookie_index];
+            request_jar_cookies.push(
+                jar_cookie_storage[start..start + jar_cookie_lengths[cookie_index]],
+            );
+        }
         var active_proxy_url: u8[>..] = str(proxy_url);
         if use_environment_proxy {
             let selected_proxy_url, proxy_error = ProxyFromEnvironmentValues(
@@ -1408,7 +1426,7 @@ fn w2_http_client_do<Callback: fn(ClientCallbackEvent, const u8[:][>..]&) -> Red
             body,
             include_body,
             strip_sensitive_headers,
-            jar_cookies,
+            request_jar_cookies,
             explicit_cookie_override,
             has_explicit_cookie_override,
             host_override,

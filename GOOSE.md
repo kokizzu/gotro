@@ -103,11 +103,18 @@ hundred empty-body responses confirm HTTP/1 connection reuse.
 `W2HttpClient::DoWithCookieJar` mirrors Go's per-request and response-cookie
 callback order. `W2HttpCookieJar::CookieJar` is an optional in-memory store
 with host/domain/path matching, expiry, secure-cookie rules, and Go-compatible
-path/creation ordering; its 94-action shared fixture and redirect integration
-are checked against `net/http/cookiejar.New(nil)`. It has no public-suffix list,
-so callers needing site isolation must provide a different policy. Shared
-redirect checks also cover explicit-cookie replacement/deletion, host-scoped
-callbacks across two hosts, and URL matching with a custom `Request.Host`.
+path/creation ordering; its 94-action shared fixture is checked against
+`net/http/cookiejar.New(nil)`. The live redirect integration sends cookies
+selected from a preloaded jar and verifies the final request header. `Cookies`
+skips expired entries without mutating the jar; a subsequent `SetCookies` call
+prunes them. Goose's ownership checker currently rejects mutating the same
+multi-array jar from inside a generic `DoWithCookieJar` callback. Managing
+redirect requests outside one `DoWithCookieJar` call remains necessary to
+apply the owned jar's response updates between hops. The jar has no
+public-suffix list, so callers needing site isolation must supply a different
+policy. Shared redirect checks also cover explicit-cookie replacement/deletion,
+host-scoped callbacks across two hosts, and URL matching with a custom
+`Request.Host`.
 `DoWithHTTPProxy` supports HTTP target URLs through explicit
 `http://` and `https://` proxies with absolute-form request targets and
 caller-supplied `Proxy-Authorization`; three shared cases compare plain and

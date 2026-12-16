@@ -145,6 +145,10 @@ fn verify_cookiejar_storage_parity() {
     var after_expiry: const u8[:][>..] = [];
     W2HttpCookieJar::CookiesAt(expiry_jar, "http://example.test/", after_expiry, 101);
     assert(after_expiry.len == 0);
+    assert(expiry_jar.NameAt.len == 1);
+    var no_cookie_lines: const u8[:][>..] = [];
+    W2HttpCookieJar::SetCookiesAt(expiry_jar, "http://example.test/", no_cookie_lines, 101);
+    assert(expiry_jar.NameAt.len == 0);
 }
 
 fn main() {

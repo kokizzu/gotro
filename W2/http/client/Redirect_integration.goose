@@ -1,6 +1,8 @@
 import std;
 import A from "../../../A";
+import F from "../../../F";
 import L from "../../../L";
+import T from "../../../T";
 import hash from "github.com/kaitk/goose-hash@v0.0.4";
 import S from "../../../S";
 import http from "github.com/kaitk/goose-http@v0.5.10";
@@ -689,17 +691,32 @@ fn verify_cookie_jar(session: http::Session&, base_url: const u8[:]) {
 }
 
 fn verify_owned_cookie_jar(session: http::Session&, base_url: const u8[:]) {
-    var headers: W2Http::HeaderField[>..] = [];
-    headers.push(W2Http::HeaderField { Name: "Cookie", Value: "explicit=one", HasValue: true });
-    headers.push(W2Http::HeaderField { Name: "cookie", Value: "explicit2=two", HasValue: true });
     var jar = W2HttpCookieJar::CookieJar { .. };
+    var seeded_cookie_lines: const u8[:][>..] = [
+        "session=two; Path=/", "branch=\"two words\"; Path=/",
+    ];
+    W2HttpCookieJar::SetCookies(jar, str(base_url, "/"), seeded_cookie_lines);
+    var response_events = 0;
+    var request_events = 0;
 
     let response, error = W2HttpClient::DoWithCookieJar(
-        session, "GET", str(base_url, "/cookie-jar-start"), headers, "", "",
+        session, "GET", str(base_url, "/cookie-jar-owned-start"), [], "", "",
     ) { event, cookies =>
         if event.IsResponse {
-            W2HttpCookieJar::SetCookies(jar, event.URL, event.SetCookieLines);
+            if response_events == 0 {
+                assert(event.URL == str(base_url, "/cookie-jar-owned-start"));
+                assert(event.SetCookieLines.len == 1 && event.SetCookieLines[0] == "session=one; Path=/");
+            } else if response_events == 1 {
+                assert(event.URL == str(base_url, "/cookie-jar-owned-middle"));
+                assert(event.SetCookieLines.len == 1 && event.SetCookieLines[0] == "notice=seen; Path=/");
+            } else { assert(false); }
+            response_events++;
         } else {
+            if request_events == 0 { assert(event.URL == str(base_url, "/cookie-jar-owned-start")); }
+            else if request_events == 1 { assert(event.URL == str(base_url, "/cookie-jar-owned-middle")); }
+            else if request_events == 2 { assert(event.URL == str(base_url, "/cookie-jar-owned-final")); }
+            else { assert(false); }
+            request_events++;
             var stored: const u8[:][>..] = [];
             W2HttpCookieJar::Cookies(jar, event.URL, stored);
             for index in stored.len / 3 {
@@ -711,9 +728,15 @@ fn verify_owned_cookie_jar(session: http::Session&, base_url: const u8[:]) {
         }
     };
 
-    assert(error.code == 0 && response.status == 200 && response.body == "cookie-jar-ok");
+    assert(error.code == 0 && response.status == 200 && response.body == "cookie-jar-owned-ok");
+    assert(request_events == 3 && response_events == 2);
+    var stored: const u8[:][>..] = [];
+    W2HttpCookieJar::Cookies(jar, str(base_url, "/cookie-jar-owned-final"), stored);
+    assert(stored.len == 6);
+    assert(stored[0] == "session" && stored[1] == "two");
+    assert(stored[3] == "branch" && stored[4] == "two words" && stored[5] == "true");
     let sent_cookies, has_sent_cookies = http::header(response, "X-Seen-Cookie");
-    assert(has_sent_cookies && sent_cookies == "explicit=one; session=two; branch=\"two words\"");
+    assert(has_sent_cookies && sent_cookies == "session=two; branch=\"two words\"");
 }
 
 fn verify_cookie_jar_explicit_mutation(session: http::Session&, base_url: const u8[:]) {

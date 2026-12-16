@@ -607,19 +607,24 @@ events, the callback appends cookie name/value/quoted triples with
 store. `W2HttpCookieJar::CookieJar` supplies an optional worker-local store with
 RFC 6265 host/domain/path matching, expiry and deletion, secure-cookie rules,
 replacement, and longest-path/creation-order sorting. Call `SetCookies` from a
-response event and `Cookies` from a request event. The returned triples borrow
-the jar's storage and remain valid only until its next mutation. The jar uses
-no public-suffix list, matching Go's `cookiejar.New(nil)` behavior; it is not a
-site-isolation security boundary. The 94-action shared Go/Goose fixture uses
+response event and `Cookies` from a request event when those operations are
+outside the same generic callback. `Cookies` is read-only: expired entries are
+skipped and the next `SetCookies` call removes them. Its returned triples
+borrow the jar's storage and remain valid only until its next mutation. The
+current Goose ownership checker rejects calling `SetCookies` on a captured
+multi-array jar from inside a `DoWithCookieJar` callback. To apply response
+updates during a redirect chain, manage those requests and redirects outside
+one `DoWithCookieJar` call. The jar has no public-suffix list, matching Go's
+`cookiejar.New(nil)` behavior; callers needing site isolation must supply a
+different policy. The 94-action shared Go/Goose fixture uses
 Go's `net/http/cookiejar` as the oracle for default paths, domain and IP
 handling, path boundaries and ordering, expiry/deletion, secure localhost
 cookies, quoted values, host canonicalization, and nil-PSL behavior. A Goose
-client integration follows redirects through the owned jar and checks the
-final Cookie header. Separate callback tests continue to check event order,
-valid-cookie filtering, and Go's `Header.Get("Cookie")` merge behavior when
-jar cookies meet repeated explicit Cookie fields. A second redirect sequence
-checks that a response update or `Max-Age=0` deletion removes the stale matching
-explicit cookie before the next request. A four-hop sequence switches between
+client integration sends cookies selected from a preloaded owned jar across
+redirects and checks the final Cookie header. Separate callback tests check
+response-update/deletion policy, event order, valid-cookie filtering, and Go's
+`Header.Get("Cookie")` merge behavior when jar cookies meet repeated explicit
+Cookie fields. A four-hop sequence switches between
 two hosts and verifies that the callback receives each redirect URL and that
 host-scoped cookie state is not leaked across hosts. A custom `Host` case
 verifies that jar callbacks use the overridden authority on relative redirects

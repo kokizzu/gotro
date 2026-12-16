@@ -128,28 +128,18 @@ fn SetCookiesAt(
 // remain valid until the next mutation of jar. Pass them to
 // W2HttpClient::DoWithCookieJar from the request callback and do not retain
 // them across a later SetCookies or Reset call.
-fn Cookies(jar: CookieJar&, url: const u8[:], out: const u8[:][>..]&) {
+fn Cookies(jar: const CookieJar&, url: const u8[:], out: const u8[:][>..]&) {
     CookiesAt(jar, url, out, T::UnixNano() / 1000000000);
 }
 
 // CookiesAt is the deterministic-clock form used for reproducible expiry
-// checks. now is Unix time in whole seconds. Its name/value slices borrow from
+// checks. now is Unix time in whole seconds. Expired entries are skipped here
+// and removed on the next SetCookies call. Its name/value slices borrow from
 // jar.Data and remain valid until the next jar mutation.
-fn CookiesAt(jar: CookieJar&, url: const u8[:], out: const u8[:][>..]&, now: i64) {
+fn CookiesAt(jar: const CookieJar&, url: const u8[:], out: const u8[:][>..]&, now: i64) {
     out.resize(0, "");
     let scheme, host, request_path, url_ok = w2_cookiejar_parse_url(url);
     if !url_ok || !w2_cookiejar_http_scheme(scheme) { return; }
-
-    var index = 0;
-    while index < jar.NameAt.len {
-        if jar.Persistent[index] && jar.ExpiresAt[index] <= now {
-            // Remove metadata without compacting Data: returned name/value
-            // slices below borrow from that backing storage.
-            w2_cookiejar_remove_metadata(jar, index);
-            continue;
-        }
-        index++;
-    }
 
     var selected: i64[>..] = [];
     for index in jar.NameAt.len {
@@ -198,7 +188,7 @@ fn w2_cookiejar_prune(jar: CookieJar&, now: i64) {
 }
 
 fn w2_cookiejar_should_send(
-    jar: CookieJar&, index: i64, scheme: const u8[:], host: const u8[:], request_path: const u8[:], now: i64,
+    jar: const CookieJar&, index: i64, scheme: const u8[:], host: const u8[:], request_path: const u8[:], now: i64,
 ) -> bool {
     if jar.Persistent[index] && jar.ExpiresAt[index] <= now { return false; }
     let domain = jar.Data[jar.DomainAt[index]..jar.DomainAt[index] + jar.DomainLen[index]];
