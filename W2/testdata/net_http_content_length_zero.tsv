@@ -1,0 +1,3 @@
+# request protocol|Goose HTTP minor; adapted from net/http.TestContentLengthZero.
+HTTP/1.0|0
+HTTP/1.1|1

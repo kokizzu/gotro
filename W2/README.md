@@ -406,6 +406,9 @@ written `Content-Type` and the response does not have a nonempty
 HEAD/status suppression to goose-http for ordinary replies. Write
 `Content-Encoding` and `Transfer-Encoding` before calling the helper; an absent
 or empty value still permits sniffing, while any nonempty value suppresses it.
+An otherwise unframed empty response gets `Content-Length: 0` to match Go's
+`TestContentLengthZero` on HTTP/1.0 and HTTP/1.1; HEAD, bodyless statuses,
+explicit lengths, and nonempty Transfer-Encoding are excluded.
 Transfer-Encoding also suppresses the automatically derived Content-Length to
 match Go's `TestNoContentLengthIfTransferEncoding`; the supplied body is
 appended unchanged except for HEAD, so callers must provide any transfer coding

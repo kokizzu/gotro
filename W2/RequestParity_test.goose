@@ -683,6 +683,40 @@ fn verify_net_http_transfer_encoding_response() {
     assert(cases == 2);
 }
 
+fn verify_net_http_content_length_zero() {
+    let fixture = L::ReadFile("W2/testdata/net_http_content_length_zero.tsv");
+    assert(fixture.len > 0);
+    let lines = S::Split(fixture, "\n");
+    var cases = 0;
+    for line_index in lines.len {
+        let line = lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 2);
+        var response_buf: u8[>..] = [];
+        var keep_alive = true;
+        var stream = http::Stream { .. };
+        var reply = http::Reply {
+            buf:        response_buf,
+            common:     "",
+            keep_alive: keep_alive,
+            minor:      S::AsI(fields[1]) as! i32,
+            head:       false,
+            stream:     stream,
+            ..
+        };
+        W2Http::StartResponse(reply, 200);
+        W2Http::FinishResponse(reply, "", false);
+        let header_end = find(response_buf, "\r\n\r\n");
+        assert(header_end >= 0);
+        assert(find(response_buf[..header_end], "\r\nContent-Length: 0\r\n") >= 0);
+        assert(find(response_buf[..header_end], "\r\nTransfer-Encoding:") < 0);
+        assert(response_buf[header_end + 4..].len == 0);
+        cases++;
+    }
+    assert(cases == 2);
+}
+
 fn main() {
     verify_cookiejar_storage_parity();
     verify_net_http_byte_range_parity();
@@ -694,6 +728,7 @@ fn main() {
     verify_net_http_servemux_conflicts();
     verify_net_http_servemux_redirects();
     verify_net_http_transfer_encoding_response();
+    verify_net_http_content_length_zero();
     var invalid_socks_session = http::session(100);
     let invalid_socks_response, invalid_socks_error = W2HttpClient::DoWithSOCKS5Proxy(
         invalid_socks_session, "GET", "http://127.0.0.1/", "http://127.0.0.1:1", [], "", "",

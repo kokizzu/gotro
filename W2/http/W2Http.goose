@@ -650,18 +650,24 @@ fn WriteResponseHeader(out: http::Reply, name: const u8[:], value: const u8[:]) 
 // to a nonempty body when the caller has not already written that header and
 // Content-Encoding and Transfer-Encoding are empty. For ordinary replies it
 // delegates framing, bodyless-status handling, and HEAD suppression to
-// goose-http. With a nonempty Transfer-Encoding, it suppresses the derived
-// Content-Length and appends the body unchanged, except that HEAD stays empty;
-// callers must supply any transfer coding they declare. Pass
-// content_type_set=true for an explicitly present Content-Type, including an
-// empty value. Write Content-Encoding and Transfer-Encoding before calling
-// this function. Empty bodies are not sniffed.
+// goose-http. An empty body gets Content-Length: 0 unless the response is
+// bodyless, HEAD, has an explicit Content-Length, or has Transfer-Encoding.
+// With a nonempty Transfer-Encoding, it suppresses the derived Content-Length
+// and appends the body unchanged, except that HEAD stays empty; callers must
+// supply any transfer coding they declare. Pass content_type_set=true for an
+// explicitly present Content-Type, including an empty value. Write
+// Content-Encoding and Transfer-Encoding before calling this function. Empty
+// bodies are not sniffed.
 fn FinishResponse(out: http::Reply, body: const u8[:], content_type_set: bool) {
     let transfer_encoding_set = w2_http_response_header_value_nonempty(out.buf, "Transfer-Encoding");
     if !content_type_set && !w2_http_response_header_value_nonempty(out.buf, "Content-Encoding")
         && !transfer_encoding_set
         && !out.stream.bodyless && body.len > 0 {
         WriteResponseHeader(out, "Content-Type", DetectContentType(body));
+    }
+    if body.len == 0 && !out.stream.bodyless && !out.head && !transfer_encoding_set
+        && !w2_http_response_header_present(out.buf, "Content-Length") {
+        WriteResponseHeader(out, "Content-Length", "0");
     }
     if transfer_encoding_set && !out.stream.bodyless {
         // goose-http derives Content-Length from the buffered body without
@@ -693,6 +699,24 @@ fn w2_http_response_header_value_nonempty(response: const u8[:], header_name: co
             if value.len > 0 && value[0] == ' ' { value = value[1..]; }
             return value.len > 0;
         }
+        if line_end < 0 { break; }
+        line_start += line_end + 2;
+    }
+    return false;
+}
+
+fn w2_http_response_header_present(response: const u8[:], header_name: const u8[:]) -> bool {
+    let terminator = find(response, "\r\n\r\n");
+    let header_end = if terminator < 0 { response.len } else { terminator };
+    let status_end = find(response[..header_end], "\r\n");
+    if status_end < 0 { return false; }
+    var line_start = status_end + 2;
+    while line_start < header_end {
+        let remaining = response[line_start..header_end];
+        let line_end = find(remaining, "\r\n");
+        let line = if line_end < 0 { remaining } else { remaining[..line_end] };
+        let colon = find(line, ":");
+        if colon > 0 && w2_http_header_name_equal(line[..colon], header_name) { return true; }
         if line_end < 0 { break; }
         line_start += line_end + 2;
     }

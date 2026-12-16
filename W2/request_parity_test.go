@@ -6744,6 +6744,51 @@ func TestW2SharedNetHTTPTransferEncodingResponseParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPContentLengthZeroParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_content_length_zero.tsv", 2, "|")
+	if len(rows) != 2 {
+		t.Fatalf("shared empty-response framing cases = %d, want 2", len(rows))
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	defer server.Close()
+
+	for line, fields := range rows {
+		t.Run(strconv.Itoa(line+1), func(t *testing.T) {
+			conn, err := net.Dial("tcp", server.Listener.Addr().String())
+			if err != nil {
+				t.Fatalf("dial empty-response fixture: %v", err)
+			}
+			defer conn.Close()
+			if err := conn.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
+				t.Fatalf("set empty-response deadline: %v", err)
+			}
+			request := "GET / " + fields[0] + "\r\nConnection: keep-alive\r\nHost: foo\r\n\r\n"
+			if _, err := io.WriteString(conn, request); err != nil {
+				t.Fatalf("write empty-response request: %v", err)
+			}
+
+			reader := bufio.NewReader(conn)
+			var headers strings.Builder
+			for {
+				line, err := reader.ReadString('\n')
+				if err != nil {
+					t.Fatalf("read empty-response headers: %v", err)
+				}
+				if line == "\r\n" {
+					break
+				}
+				headers.WriteString(line)
+			}
+			if !strings.Contains(headers.String(), "Content-Length: 0\r\n") {
+				t.Errorf("%s empty response headers lack Content-Length: 0: %s", fields[0], headers.String())
+			}
+			if strings.Contains(strings.ToLower(headers.String()), "transfer-encoding:") {
+				t.Errorf("%s empty response unexpectedly has Transfer-Encoding: %s", fields[0], headers.String())
+			}
+		})
+	}
+}
+
 func optionalErrorHeader(value string) string {
 	if value == "@none@" {
 		return ""
