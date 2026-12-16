@@ -735,15 +735,20 @@ uncleaned paths, catch-all exactness, route status, and port handling. The
 helper does not register handlers or replace W2's existing Fiber route
 semantics; wildcard identifiers currently use the ASCII subset of Go
 identifiers.
-W2 has a shared `ParseByteRanges` helper, but no `FileServer`/`ServeContent`
-implementation for file-backed range responses or conditional requests.
+The `W2/http/server/servecontent` module adds `ServeContentBytes` for immutable
+in-memory bodies. It mirrors Go's byte ranges, multipart range responses,
+ETag/date preconditions, `If-Range`, error-header cleanup, content sniffing,
+and common MIME extensions; 64 shared cases use Go's public
+`net/http.ServeContent` as the oracle. This helper accepts a canonical HTTP
+date string and does not provide filesystem or `io.Seeker` support, nor the
+complete platform MIME database.
 Server tests for sockets, deadlines, hijacking, connection state and
 request-context cancellation, plus `ResponseWriter` flush/hijack/write-state
 tests, also have no equivalent Goose server hooks. `WriteErrorResponse` and
 `WriteRedirectResponse` cover portable wire behavior; they do not implement Go's
 server lifecycle. This audit found no further directly comparable test family
 for W2's current buffered helper/client surface; `test-w2-parity` currently
-contains 96 shared Go-oracle test groups. The remaining standard-library tests
+contains 97 shared Go-oracle test groups. The remaining standard-library tests
 require APIs or protocols outside that surface, including HTTP/2, streaming
 bodies, request contexts, custom transport hooks, and managed connection pools.
 

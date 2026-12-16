@@ -1,7 +1,22 @@
 import A from "../../../A";
 import http from "github.com/kaitk/goose-http@v0.5.10";
+import W2Http from "..";
+import W2HttpServeContent from "./servecontent";
 
 namespace W2HttpServer;
+
+// ServeContentBytes serves an immutable byte slice using net/http-compatible
+// range and cache-precondition behavior. See W2HttpServeContent for details.
+fn ServeContentBytes(
+    out:              http::Reply,
+    request:          const http::Request&,
+    name:             const u8[:],
+    modtime:          const u8[:],
+    content:          const u8[:],
+    response_headers: const W2Http::HeaderField[:],
+) -> i32 {
+    return W2HttpServeContent::ServeContentBytes(out, request, name, modtime, content, response_headers);
+}
 
 let MUX_PATTERN_SPACE = byte_set(" \t");
 let MUX_HOST_FORBIDDEN = byte_set("{ \t\r\n");

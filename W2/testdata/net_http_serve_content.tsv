@@ -1,0 +1,65 @@
+# method|content (- for empty)|name|Last-Modified (- for zero)|request headers (name=value~...)|response headers (name=value~...)|status|Content-Type|Content-Range|Accept-Ranges|Last-Modified|Content-Length|body (newlines as \\n)
+GET|abcdefgh|asset.unknown|Wed, 25 Jun 2014 17:12:18 GMT|-|-|200|text/plain; charset=utf-8|-|bytes|Wed, 25 Jun 2014 17:12:18 GMT|8|abcdefgh
+HEAD|abcdefgh|asset.unknown|Wed, 25 Jun 2014 17:12:18 GMT|-|-|200|text/plain; charset=utf-8|-|bytes|Wed, 25 Jun 2014 17:12:18 GMT|8|-
+GET|abcdefgh|asset.unknown|Wed, 25 Jun 2014 17:12:18 GMT|Range=bytes=0-2|-|206|text/plain; charset=utf-8|bytes 0-2/8|bytes|Wed, 25 Jun 2014 17:12:18 GMT|3|abc
+GET|abcdefgh|asset.unknown|Wed, 25 Jun 2014 17:12:18 GMT|Range=bytes=-3|-|206|text/plain; charset=utf-8|bytes 5-7/8|bytes|Wed, 25 Jun 2014 17:12:18 GMT|3|fgh
+GET|abcdefgh|asset.unknown|Wed, 25 Jun 2014 17:12:18 GMT|Range=bytes=5-|-|206|text/plain; charset=utf-8|bytes 5-7/8|bytes|Wed, 25 Jun 2014 17:12:18 GMT|3|fgh
+GET|abcdefgh|asset.unknown|Wed, 25 Jun 2014 17:12:18 GMT|Range=bytes=0-1,4-5|-|206|@multipart|-|bytes|Wed, 25 Jun 2014 17:12:18 GMT|@multipart|bytes 0-1/8=ab~bytes 4-5/8=ef
+GET|abcdefgh|asset.unknown|Wed, 25 Jun 2014 17:12:18 GMT|Range=items=0-2|-|416|text/plain; charset=utf-8|-|-|-|-|invalid range\n
+GET|abcdefgh|asset.unknown|Wed, 25 Jun 2014 17:12:18 GMT|Range=bytes=99-|-|416|text/plain; charset=utf-8|bytes */8|-|-|-|invalid range: failed to overlap\n
+GET|-|asset.unknown|Wed, 25 Jun 2014 17:12:18 GMT|Range=bytes=0-2|-|200|text/plain; charset=utf-8|-|bytes|Wed, 25 Jun 2014 17:12:18 GMT|0|-
+GET|abcdefgh|asset.unknown|Wed, 25 Jun 2014 17:12:18 GMT|If-None-Match="A"|ETag="A"~Content-Type=application/example~Content-Length=99~Content-Encoding=gzip~Cache-Control=private|304|-|-|-|-|-|-
+GET|abcdefgh|asset.unknown|Wed, 25 Jun 2014 17:12:18 GMT|If-None-Match=W/"A"|ETag="A"|304|-|-|-|-|-|-
+POST|abcdefgh|asset.unknown|Wed, 25 Jun 2014 17:12:18 GMT|If-None-Match="A"|ETag="A"|412|-|-|-|Wed, 25 Jun 2014 17:12:18 GMT|-|-
+GET|abcdefgh|asset.unknown|Wed, 25 Jun 2014 17:12:18 GMT|If-Match="A"|ETag="A"|200|text/plain; charset=utf-8|-|bytes|Wed, 25 Jun 2014 17:12:18 GMT|8|abcdefgh
+GET|abcdefgh|asset.unknown|Wed, 25 Jun 2014 17:12:18 GMT|If-Match="B"|ETag="A"|412|-|-|-|Wed, 25 Jun 2014 17:12:18 GMT|-|-
+GET|abcdefgh|asset.unknown|Wed, 25 Jun 2014 17:12:18 GMT|If-Match=W/"A"|ETag="A"|412|-|-|-|Wed, 25 Jun 2014 17:12:18 GMT|-|-
+GET|abcdefgh|asset.unknown|Wed, 25 Jun 2014 17:12:18 GMT|If-Modified-Since=Wed, 25 Jun 2014 17:12:18 GMT|-|304|-|-|-|Wed, 25 Jun 2014 17:12:18 GMT|-|-
+GET|abcdefgh|asset.unknown|Wed, 25 Jun 2014 17:12:18 GMT|If-Modified-Since=Wed, 25 Jun 2014 17:12:19 GMT|-|304|-|-|-|Wed, 25 Jun 2014 17:12:18 GMT|-|-
+GET|abcdefgh|asset.unknown|Wed, 25 Jun 2014 17:12:18 GMT|If-Modified-Since=Wed, 25 Jun 2014 17:12:17 GMT|-|200|text/plain; charset=utf-8|-|bytes|Wed, 25 Jun 2014 17:12:18 GMT|8|abcdefgh
+GET|abcdefgh|asset.unknown|Wed, 25 Jun 2014 17:12:18 GMT|If-Unmodified-Since=Wed, 25 Jun 2014 17:12:18 GMT|-|200|text/plain; charset=utf-8|-|bytes|Wed, 25 Jun 2014 17:12:18 GMT|8|abcdefgh
+GET|abcdefgh|asset.unknown|Wed, 25 Jun 2014 17:12:18 GMT|If-Unmodified-Since=Wed, 25 Jun 2014 17:12:17 GMT|-|412|-|-|-|Wed, 25 Jun 2014 17:12:18 GMT|-|-
+GET|abcdefgh|asset.unknown|Wed, 25 Jun 2014 17:12:18 GMT|Range=bytes=0-2~If-Range="A"|ETag="A"|206|text/plain; charset=utf-8|bytes 0-2/8|bytes|Wed, 25 Jun 2014 17:12:18 GMT|3|abc
+GET|abcdefgh|asset.unknown|Wed, 25 Jun 2014 17:12:18 GMT|Range=bytes=0-2~If-Range="B"|ETag="A"|200|text/plain; charset=utf-8|-|bytes|Wed, 25 Jun 2014 17:12:18 GMT|8|abcdefgh
+GET|abcdefgh|asset.unknown|Wed, 25 Jun 2014 17:12:18 GMT|Range=bytes=0-2~If-Range=W/"A"|ETag="A"|200|text/plain; charset=utf-8|-|bytes|Wed, 25 Jun 2014 17:12:18 GMT|8|abcdefgh
+GET|abcdefgh|asset.unknown|Wed, 25 Jun 2014 17:12:18 GMT|Range=bytes=0-2~If-Range=Wed, 25 Jun 2014 17:12:18 GMT|-|206|text/plain; charset=utf-8|bytes 0-2/8|bytes|Wed, 25 Jun 2014 17:12:18 GMT|3|abc
+GET|abcdefgh|asset.unknown|Wed, 25 Jun 2014 17:12:18 GMT|Range=bytes=0-2~If-Range=Wed, 25 Jun 2014 17:12:19 GMT|-|200|text/plain; charset=utf-8|-|bytes|Wed, 25 Jun 2014 17:12:18 GMT|8|abcdefgh
+GET|abcdefgh|asset.unknown|Wed, 25 Jun 2014 17:12:18 GMT|Range=bytes=0-1,99-|-|206|text/plain; charset=utf-8|bytes 0-1/8|bytes|Wed, 25 Jun 2014 17:12:18 GMT|2|ab
+GET|abcdefgh|asset.unknown|Wed, 25 Jun 2014 17:12:18 GMT|-|Content-Type=application/example|200|application/example|-|bytes|Wed, 25 Jun 2014 17:12:18 GMT|8|abcdefgh
+GET|abcdefgh|asset.unknown|Wed, 25 Jun 2014 17:12:18 GMT|-|Content-Type=|200|-|-|bytes|Wed, 25 Jun 2014 17:12:18 GMT|8|abcdefgh
+GET|abcdefgh|asset.unknown|Wed, 25 Jun 2014 17:12:18 GMT|If-Match="B"~If-None-Match="A"|ETag="A"|412|-|-|-|Wed, 25 Jun 2014 17:12:18 GMT|-|-
+HEAD|abcdefgh|asset.unknown|Wed, 25 Jun 2014 17:12:18 GMT|If-None-Match=*|ETag="A"|304|-|-|-|-|-|-
+POST|abcdefgh|asset.unknown|Wed, 25 Jun 2014 17:12:18 GMT|If-Modified-Since=Wed, 25 Jun 2014 17:12:19 GMT|-|200|text/plain; charset=utf-8|-|bytes|Wed, 25 Jun 2014 17:12:18 GMT|8|abcdefgh
+GET|abcdefgh|asset.unknown|-|If-Modified-Since=Wed, 25 Jun 2014 17:12:19 GMT|-|200|text/plain; charset=utf-8|-|bytes|-|8|abcdefgh
+GET|abcdefgh|asset.unknown|Wed, 25 Jun 2014 17:12:18 GMT|If-Modified-Since=invalid|-|200|text/plain; charset=utf-8|-|bytes|Wed, 25 Jun 2014 17:12:18 GMT|8|abcdefgh
+POST|abcdefgh|asset.unknown|Wed, 25 Jun 2014 17:12:18 GMT|Range=bytes=0-2|-|206|text/plain; charset=utf-8|bytes 0-2/8|bytes|Wed, 25 Jun 2014 17:12:18 GMT|3|abc
+GET|-|asset.unknown|-|-|-|200|text/plain; charset=utf-8|-|bytes|-|0|-
+GET|abcdefgh|style.css|-|-|-|200|text/css; charset=utf-8|-|bytes|-|8|abcdefgh
+GET|abcdefgh|asset.unknown|Wed, 25 Jun 2014 17:12:18 GMT|-|Content-Encoding=gzip|200|text/plain; charset=utf-8|-|bytes|Wed, 25 Jun 2014 17:12:18 GMT|-|abcdefgh
+GET|abcdefgh|asset.unknown|Wed, 25 Jun 2014 17:12:18 GMT|Range=bytes=0-1|Content-Encoding=gzip|206|text/plain; charset=utf-8|bytes 0-1/8|bytes|Wed, 25 Jun 2014 17:12:18 GMT|2|ab
+HEAD|abcdefgh|asset.unknown|Wed, 25 Jun 2014 17:12:18 GMT|Range=bytes=1-3|-|206|text/plain; charset=utf-8|bytes 1-3/8|bytes|Wed, 25 Jun 2014 17:12:18 GMT|3|-
+GET|abcdefgh|asset.unknown|Wed, 25 Jun 2014 17:12:18 GMT|If-None-Match="B"~If-Modified-Since=Wed, 25 Jun 2014 17:12:19 GMT|ETag="A"|200|text/plain; charset=utf-8|-|bytes|Wed, 25 Jun 2014 17:12:18 GMT|8|abcdefgh
+GET|abcdefgh|asset.unknown|Wed, 25 Jun 2014 17:12:18 GMT|If-None-Match=,|ETag="A"|200|text/plain; charset=utf-8|-|bytes|Wed, 25 Jun 2014 17:12:18 GMT|8|abcdefgh
+GET|abcdefgh|asset.unknown|Wed, 25 Jun 2014 17:12:18 GMT|If-None-Match="B", W/"A"|ETag=W/"A"|304|-|-|-|-|-|-
+GET|abcdefgh|asset.unknown|Wed, 25 Jun 2014 17:12:18 GMT|If-Match="Z", "A"|ETag="A"|200|text/plain; charset=utf-8|-|bytes|Wed, 25 Jun 2014 17:12:18 GMT|8|abcdefgh
+GET|abcdefgh|asset.unknown|-|If-Match=*|-|200|text/plain; charset=utf-8|-|bytes|-|8|abcdefgh
+GET|abcdefgh|asset.unknown|Wed, 25 Jun 2014 17:12:18 GMT|If-Match="A"~If-Unmodified-Since=Wed, 25 Jun 2014 17:12:17 GMT|ETag="A"|200|text/plain; charset=utf-8|-|bytes|Wed, 25 Jun 2014 17:12:18 GMT|8|abcdefgh
+GET|abcdefgh|asset.unknown|Wed, 25 Jun 2014 17:12:18 GMT|If-Unmodified-Since=invalid|-|200|text/plain; charset=utf-8|-|bytes|Wed, 25 Jun 2014 17:12:18 GMT|8|abcdefgh
+POST|abcdefgh|asset.unknown|Wed, 25 Jun 2014 17:12:18 GMT|Range=bytes=0-2~If-Range="B"|ETag="A"|206|text/plain; charset=utf-8|bytes 0-2/8|bytes|Wed, 25 Jun 2014 17:12:18 GMT|3|abc
+GET|abcdefgh|asset.unknown|Wed, 25 Jun 2014 17:12:18 GMT|Range=bytes=5-2|-|416|text/plain; charset=utf-8|-|-|-|-|invalid range\n
+GET|abcdefgh|asset.unknown|Wed, 25 Jun 2014 17:12:18 GMT|Range=bytes=|-|200|text/plain; charset=utf-8|-|bytes|Wed, 25 Jun 2014 17:12:18 GMT|8|abcdefgh
+GET|abcdefgh|asset.unknown|Wed, 25 Jun 2014 17:12:18 GMT|Range=bytes=0-999|-|206|text/plain; charset=utf-8|bytes 0-7/8|bytes|Wed, 25 Jun 2014 17:12:18 GMT|8|abcdefgh
+GET|abcdefgh|asset.unknown|Wed, 25 Jun 2014 17:12:18 GMT|Range=bytes=-0|-|206|text/plain; charset=utf-8|bytes 8-7/8|bytes|Wed, 25 Jun 2014 17:12:18 GMT|0|-
+GET|abcdefgh|asset.unknown|Wed, 25 Jun 2014 17:12:18 GMT|Range=bytes=99-100|-|416|text/plain; charset=utf-8|bytes */8|-|-|-|invalid range: failed to overlap\n
+GET|abcdefgh|asset.unknown|Wed, 25 Jun 2014 17:12:18 GMT|Range=bytes=invalid|ETag="A"~Cache-Control=private~Content-Encoding=gzip|416|text/plain; charset=utf-8|-|-|-|-|invalid range\n
+GET|abcdefgh|asset.unknown|Mon, 01 Jan 0001 00:00:00 GMT|If-Modified-Since=Wed, 25 Jun 2014 17:12:18 GMT|-|200|text/plain; charset=utf-8|-|bytes|-|8|abcdefgh
+GET|abcdefgh|STYLE.CSS|-|-|-|200|text/css; charset=utf-8|-|bytes|-|8|abcdefgh
+GET|abcdefgh|/folder.css/asset|-|-|-|200|text/plain; charset=utf-8|-|bytes|-|8|abcdefgh
+GET|abcdefgh|asset.html|-|-|Content-Type=|200|-|-|bytes|-|8|abcdefgh
+POST|abcdefgh|asset.unknown|Wed, 25 Jun 2014 17:12:18 GMT|If-None-Match=*|ETag="A"|412|-|-|-|Wed, 25 Jun 2014 17:12:18 GMT|-|-
+GET|abcdefgh|asset.unknown|Wed, 25 Jun 2014 17:12:18 GMT|If-Modified-Since=Wed, 25 Jun 2014 17:12:19 GMT|ETag="A"|304|-|-|-|-|-|-
+GET|abcdefgh|asset.unknown|Wed, 25 Jun 2014 17:12:18 GMT|Range=bytes=0-1~If-Range=invalid|-|200|text/plain; charset=utf-8|-|bytes|Wed, 25 Jun 2014 17:12:18 GMT|8|abcdefgh
+GET|abcdefgh|asset.unknown|Thu, 01 Jan 1970 00:00:00 GMT|Range=bytes=0-1~If-Range=Thu, 01 Jan 1970 00:00:00 GMT|-|206|text/plain; charset=utf-8|bytes 0-1/8|bytes|-|2|ab
+GET|abcdefgh|asset.unknown|Wed, 25 Jun 2014 17:12:18 GMT|If-Modified-Since=Wednesday, 25-Jun-14 17:12:18 GMT|-|304|-|-|-|Wed, 25 Jun 2014 17:12:18 GMT|-|-
+GET|abcdefgh|asset.unknown|Wed, 25 Jun 2014 17:12:18 GMT|If-Modified-Since=Wed Jun 25 17:12:18 2014|-|304|-|-|-|Wed, 25 Jun 2014 17:12:18 GMT|-|-
+GET|abcdefgh|asset.unknown|Thu, 01 Jan 1970 00:00:00 GMT|If-Modified-Since=Thu, 01 Jan 1970 00:00:00 GMT|-|200|text/plain; charset=utf-8|-|bytes|-|8|abcdefgh

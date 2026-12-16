@@ -5691,6 +5691,106 @@ func formatContentRange(t *testing.T, value string) string {
 	return fmt.Sprintf("%d:%d", start, end-start+1)
 }
 
+func TestW2SharedNetHTTPServeContentParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_serve_content.tsv", 13, "|")
+	for line, fields := range rows {
+		t.Run(strconv.Itoa(line+1), func(t *testing.T) {
+			got := serveContentFixtureOutcome(t, fields)
+			if want := fields[6:]; !slices.Equal(got, want) {
+				t.Errorf("net/http.ServeContent outcome = %q, want %q", got, want)
+			}
+		})
+	}
+	if len(rows) != 64 {
+		t.Fatalf("ServeContent fixture cases = %d, want 64", len(rows))
+	}
+}
+
+func serveContentFixtureOutcome(t *testing.T, fields []string) []string {
+	t.Helper()
+	content := []byte(nil)
+	if fields[1] != "-" {
+		content = []byte(fields[1])
+	}
+	modtime := time.Time{}
+	if fields[3] != "-" {
+		var err error
+		modtime, err = time.Parse(time.RFC1123, fields[3])
+		if err != nil {
+			t.Fatalf("parse ServeContent fixture modtime %q: %v", fields[3], err)
+		}
+	}
+	request := httptest.NewRequest(fields[0], "http://example.test/content", nil)
+	setServeContentFixtureHeaders(t, request.Header, fields[4])
+	recorder := httptest.NewRecorder()
+	setServeContentFixtureHeaders(t, recorder.Header(), fields[5])
+	http.ServeContent(recorder, request, fields[2], modtime, bytes.NewReader(content))
+	response := recorder.Result()
+	defer response.Body.Close()
+	body, err := io.ReadAll(response.Body)
+	if err != nil {
+		t.Fatalf("read ServeContent oracle body: %v", err)
+	}
+	contentType := response.Header.Get("Content-Type")
+	contentLength := response.Header.Get("Content-Length")
+	bodySummary := strings.ReplaceAll(string(body), "\n", "\\n")
+	if strings.HasPrefix(contentType, "multipart/byteranges; boundary=") {
+		_, params, err := mime.ParseMediaType(contentType)
+		if err != nil {
+			t.Fatalf("parse multipart ServeContent type %q: %v", contentType, err)
+		}
+		reader := multipart.NewReader(bytes.NewReader(body), params["boundary"])
+		var parts []string
+		for {
+			part, err := reader.NextPart()
+			if err == io.EOF {
+				break
+			}
+			if err != nil {
+				t.Fatalf("read multipart ServeContent part: %v", err)
+			}
+			partBody, err := io.ReadAll(part)
+			if err != nil {
+				t.Fatalf("read multipart ServeContent part body: %v", err)
+			}
+			parts = append(parts, part.Header.Get("Content-Range")+"="+string(partBody))
+		}
+		contentType = "@multipart"
+		contentLength = "@multipart"
+		bodySummary = strings.Join(parts, "~")
+	}
+	return []string{
+		strconv.Itoa(response.StatusCode),
+		serveContentFixtureValue(contentType),
+		serveContentFixtureValue(response.Header.Get("Content-Range")),
+		serveContentFixtureValue(response.Header.Get("Accept-Ranges")),
+		serveContentFixtureValue(response.Header.Get("Last-Modified")),
+		serveContentFixtureValue(contentLength),
+		serveContentFixtureValue(bodySummary),
+	}
+}
+
+func setServeContentFixtureHeaders(t *testing.T, header http.Header, encoded string) {
+	t.Helper()
+	if encoded == "-" {
+		return
+	}
+	for _, field := range strings.Split(encoded, "~") {
+		name, value, ok := strings.Cut(field, "=")
+		if !ok {
+			t.Fatalf("invalid ServeContent fixture header %q", field)
+		}
+		header.Set(name, value)
+	}
+}
+
+func serveContentFixtureValue(value string) string {
+	if value == "" {
+		return "-"
+	}
+	return value
+}
+
 func TestW2SharedNetHTTPServeMuxPatternParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_servemux_patterns.tsv", 7, "|")
 	for line, fields := range rows {

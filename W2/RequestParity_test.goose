@@ -19,6 +19,7 @@ import W2HttpCookieJar from "./http/cookiejar";
 import W2HttpClient from "./http/client";
 import W2HttpGzip from "./http/gzip";
 import W2HttpServer from "./http/server";
+import W2HttpServeContent from "./http/server/servecontent";
 
 fn decode_w2_cookie_fixture_escapes(value: const u8[:]) -> u8[>..] {
     var decoded: u8[>..] = [];
@@ -200,6 +201,178 @@ fn verify_net_http_byte_range_parity() {
     assert(valid && ignored.len == 0);
 }
 
+fn verify_net_http_serve_content_parity() {
+    let fixture = L::ReadFile("W2/testdata/net_http_serve_content.tsv");
+    assert(fixture.len > 0);
+    let lines = S::Split(fixture, "\n");
+    var cases = 0;
+    for line_index in lines.len {
+        let line = lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 13);
+
+        var request_headers: u8[>..] = [];
+        if fields[4] != "-" {
+            let entries = S::Split(fields[4], "~");
+            for entry in entries {
+                let separator = find(entry, "=");
+                assert(separator > 0);
+                request_headers.append(entry[..separator]);
+                request_headers.append(": ");
+                request_headers.append(entry[separator + 1..]);
+                request_headers.append("\r\n");
+            }
+        }
+        let request_text = str(fields[0], " /content HTTP/1.1\r\nHost: example.test\r\n", request_headers, "\r\n");
+        let request, parse_status = http::parse(request_text);
+        assert(parse_status == 200);
+
+        var response_headers: W2Http::HeaderField[>..] = [];
+        if fields[5] != "-" {
+            let entries = S::Split(fields[5], "~");
+            for entry in entries {
+                let separator = find(entry, "=");
+                assert(separator > 0);
+                response_headers.push(W2Http::HeaderField {
+                    Name: entry[..separator], Value: entry[separator + 1..], HasValue: true,
+                });
+            }
+        }
+
+        var response_buf: u8[>..] = [];
+        var keep_alive = true;
+        var stream = http::Stream { .. };
+        var reply = http::Reply {
+            buf:  response_buf, common: "", keep_alive: keep_alive, minor: 1,
+            head: fields[0] == "HEAD", stream: stream, ..
+        };
+        let body:    const u8[:] = if fields[1] == "-" { "" } else { fields[1] };
+        let modtime: const u8[:] = if fields[3] == "-" { "" } else { fields[3] };
+        let status = W2HttpServer::ServeContentBytes(reply, request, fields[2], modtime, body, response_headers);
+        if status != S::AsI(fields[6]) as! i32 {
+            print("ServeContent status mismatch at fixture line ", line_index, " got ", status);
+            assert(false);
+        }
+        let header_end = find(response_buf, "\r\n\r\n");
+        assert(header_end >= 0);
+        let header_block = response_buf[..header_end];
+        let actual_type = net_http_fixture_header_value(header_block, "Content-Type");
+        let actual_range = net_http_fixture_header_value(header_block, "Content-Range");
+        let actual_accept_ranges = net_http_fixture_header_value(header_block, "Accept-Ranges");
+        let actual_last_modified = net_http_fixture_header_value(header_block, "Last-Modified");
+        let actual_content_length = net_http_fixture_header_value(header_block, "Content-Length");
+        let actual_etag = net_http_fixture_header_value(header_block, "ETag");
+        let actual_cache_control = net_http_fixture_header_value(header_block, "Cache-Control");
+        let actual_content_encoding = net_http_fixture_header_value(header_block, "Content-Encoding");
+        var actual_body: u8[>..] = [];
+        actual_body.append(response_buf[header_end + 4..]);
+        var normalized_body: u8[>..] = [];
+        normalized_body.append(actual_body);
+
+        var normalized_type:   u8[>..] = [];
+        var normalized_length: u8[>..] = [];
+        normalized_type.append(actual_type);
+        normalized_length.append(actual_content_length);
+        if fields[7] == "@multipart" {
+            assert(starts_with(actual_type, "multipart/byteranges; boundary=gotro-serve-content"));
+            normalized_type.clear();
+            normalized_type.append("@multipart");
+            normalized_length.clear();
+            normalized_length.append("@multipart");
+            let expected_parts = S::Split(fields[12], "~");
+            verify_net_http_multipart_body(actual_body, expected_parts);
+            normalized_body.clear();
+            normalized_body.append(fields[12]);
+        } else if normalized_body.len > 0 && normalized_body[normalized_body.len - 1] == '\n' {
+            normalized_body[normalized_body.len - 1] = '\\';
+            normalized_body.push('n');
+        }
+        if fields[6] == "412" || fields[6] == "416" ||
+            (fields[11] == "-" && find(fields[5], "Content-Encoding=") >= 0) {
+            // net/http.ServeContent clears handler Content-Length before
+            // writing precondition/range errors and skips it for encoded full
+            // bodies. Goose's buffered writer adds wire framing lengths that
+            // the Go ResponseRecorder does not synthesize.
+            normalized_length.clear();
+            normalized_length.append("-");
+        }
+        if fields[6] == "304" && find(fields[5], "Content-Encoding=") >= 0 {
+            assert(actual_type.len == 0);
+            assert(actual_content_length.len == 0);
+            assert(actual_content_encoding.len == 0);
+            assert(actual_etag == "\"A\"");
+            assert(actual_cache_control == "private");
+        }
+        if fields[6] == "416" && find(fields[5], "ETag=") >= 0 {
+            assert(actual_etag.len == 0);
+            assert(actual_cache_control.len == 0);
+            assert(actual_content_encoding.len == 0);
+        }
+
+        if net_http_fixture_value(normalized_type) != fields[7] ||
+            net_http_fixture_value(actual_range) != fields[8] ||
+            net_http_fixture_value(actual_accept_ranges) != fields[9] ||
+            net_http_fixture_value(actual_last_modified) != fields[10] ||
+            net_http_fixture_value(normalized_length) != fields[11] ||
+            net_http_fixture_value(normalized_body) != fields[12] {
+            print("ServeContent mismatch at fixture line ", line_index,
+                  ": type ", net_http_fixture_value(normalized_type), " / ", fields[7],
+                  ", range ", net_http_fixture_value(actual_range), " / ", fields[8],
+                  ", accept ", net_http_fixture_value(actual_accept_ranges), " / ", fields[9],
+                  ", modified ", net_http_fixture_value(actual_last_modified), " / ", fields[10],
+                  ", length ", net_http_fixture_value(normalized_length), " / ", fields[11],
+                  ", body ", net_http_fixture_value(normalized_body), " / ", fields[12]);
+            assert(false);
+        }
+        cases++;
+    }
+    assert(cases == 64);
+}
+
+fn net_http_fixture_header_value(headers: const u8[:], name: const u8[:]) -> u8[>..] {
+    let lines = S::Split(headers, "\r\n");
+    for line in lines {
+        let separator = find(line, ":");
+        if separator <= 0 || !http::same_name(line[..separator], name) { continue; }
+        var value = line[separator + 1..];
+        if value.len > 0 && value[0] == ' ' { value = value[1..]; }
+        return str(value);
+    }
+    return [];
+}
+
+fn net_http_fixture_value(value: const u8[:]) -> const u8[:] {
+    return if value.len == 0 { "-" } else { value };
+}
+
+fn verify_net_http_multipart_body(body: const u8[:], expected_parts: const u8[:][>..]&) {
+    var cursor = 0;
+    var shared_content_type: u8[>..] = [];
+    for part in expected_parts {
+        let separator = find(part, "=");
+        assert(separator > 0);
+        let range = part[..separator];
+        let part_body = part[separator + 1..];
+        let prefix = str("--gotro-serve-content\r\nContent-Range: ", range, "\r\nContent-Type: ");
+        assert(cursor + prefix.len <= body.len);
+        assert(body[cursor..cursor + prefix.len] == prefix);
+        cursor += prefix.len;
+        let type_end = find(body[cursor..], "\r\n\r\n");
+        assert(type_end > 0);
+        let content_type = body[cursor..cursor + type_end];
+        if shared_content_type.len == 0 { shared_content_type.append(content_type); }
+        else { assert(content_type == shared_content_type); }
+        cursor += type_end + 4;
+        assert(cursor + part_body.len + 2 <= body.len);
+        assert(body[cursor..cursor + part_body.len] == part_body);
+        cursor += part_body.len;
+        assert(body[cursor..cursor + 2] == "\r\n");
+        cursor += 2;
+    }
+    assert(body[cursor..] == "--gotro-serve-content--\r\n");
+}
+
 fn verify_net_http_servemux_patterns() {
     let fixture = L::ReadFile("W2/testdata/net_http_servemux_patterns.tsv");
     assert(fixture.len > 0);
@@ -366,6 +539,7 @@ fn verify_net_http_servemux_redirects() {
 fn main() {
     verify_cookiejar_storage_parity();
     verify_net_http_byte_range_parity();
+    verify_net_http_serve_content_parity();
     verify_net_http_servemux_patterns();
     verify_net_http_servemux_route_selection();
     verify_net_http_servemux_methods();
