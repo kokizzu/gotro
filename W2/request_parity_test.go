@@ -405,6 +405,72 @@ func TestW2SharedNetHTTPReadRequestFieldsParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPCrossOriginProtectionParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_cross_origin_parity.tsv", 9, "|")
+	if len(rows) != 49 {
+		t.Fatalf("shared CrossOriginProtection cases = %d, want 49", len(rows))
+	}
+	for _, fields := range rows {
+		t.Run(fields[0], func(t *testing.T) {
+			protection := http.NewCrossOriginProtection()
+			if fields[6] != "-" {
+				for _, origin := range strings.Split(fields[6], "~") {
+					if err := protection.AddTrustedOrigin(origin); err != nil {
+						t.Fatalf("AddTrustedOrigin(%q): %v", origin, err)
+					}
+				}
+			}
+			if fields[7] != "-" {
+				for _, pattern := range strings.Split(fields[7], "~") {
+					protection.AddInsecureBypassPattern(pattern)
+				}
+			}
+
+			request := httptest.NewRequest(fields[1], "https://"+fields[2]+fields[3], nil)
+			request.URL.Scheme = ""
+			request.URL.Host = ""
+			if fields[4] != "-" {
+				request.Header.Set("Sec-Fetch-Site", fields[4])
+			}
+			if fields[5] != "-" {
+				request.Header.Set("Origin", fields[5])
+			}
+
+			recorder := httptest.NewRecorder()
+			handler := protection.Handler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(http.StatusOK)
+			}))
+			handler.ServeHTTP(recorder, request)
+			wantStatus, err := strconv.Atoi(fields[8])
+			if err != nil {
+				t.Fatalf("invalid status fixture value %q: %v", fields[8], err)
+			}
+			if recorder.Code != wantStatus {
+				t.Errorf("status = %d, want %d", recorder.Code, wantStatus)
+			}
+		})
+	}
+}
+
+func TestW2SharedNetHTTPCrossOriginTrustedOriginValidationParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_cross_origin_trusted_origin.tsv", 2, "|")
+	if len(rows) != 20 {
+		t.Fatalf("shared trusted-origin validation cases = %d, want 20", len(rows))
+	}
+	for _, fields := range rows {
+		t.Run(fields[0], func(t *testing.T) {
+			origin := fields[0]
+			if origin == "@empty" {
+				origin = ""
+			}
+			err := http.NewCrossOriginProtection().AddTrustedOrigin(origin)
+			if got, want := err == nil, fields[1] == "true"; got != want {
+				t.Errorf("AddTrustedOrigin accepted=%t, want %t (error=%v)", got, want, err)
+			}
+		})
+	}
+}
+
 func TestW2SharedNetHTTPHeaderParity(t *testing.T) {
 	for line, fields := range readDelimitedParityRows(t, "net_http_header_parity.tsv", 4, "|") {
 		t.Run(strconv.Itoa(line+1), func(t *testing.T) {

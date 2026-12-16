@@ -1,0 +1,21 @@
+#origin|Go AddTrustedOrigin accepted
+https://example.com|true
+https://example.com:8080|true
+http://example.com|true
+example.com|false
+https://|false
+https://example.com/|false
+https://example.com/path|false
+https://example.com?query=value|false
+https://example.com#fragment|false
+https://ex ample.com|false
+@empty|false
+null|false
+https://example.com?|true
+https://example.com#|true
+https://user@example.com|true
+https://[::1]:8443|true
+https://example.com:abc|false
+https://[::1|false
+https://example.com%zz|false
+https://[::1]tail|false

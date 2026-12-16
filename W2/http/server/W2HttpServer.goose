@@ -5,6 +5,8 @@ import W2HttpServeContent from "./servecontent";
 
 namespace W2HttpServer;
 
+let CROSS_ORIGIN_AUTHORITY_END = byte_set("/?#");
+
 // ParseRequest applies the net/http server's default 1 MiB request-header cap
 // before delegating HTTP parsing to goose-http. A positive max_header_bytes
 // overrides the default; zero or a negative value uses the default. Requests
@@ -18,6 +20,208 @@ fn ParseRequest(
     let limit = if max_header_bytes > 0 { max_header_bytes } else { 1048576 };
     if header_size > limit { return http::Request { .. }, 431; }
     return http::parse(request_text);
+}
+
+// CrossOriginProtection holds caller-owned trusted origins and ServeMux
+// bypass patterns. Build it before sharing it with request handlers; Goose
+// values do not provide Go's concurrent mutation guarantees.
+struct CrossOriginProtection {
+    Entries: A::StringList,
+}
+
+fn NewCrossOriginProtection() -> CrossOriginProtection {
+    return CrossOriginProtection {
+        Entries: A::NewStringList(),
+    };
+}
+
+// AddTrustedOrigin accepts an absolute scheme://host origin without a
+// nonempty path, query, or fragment, matching net/http's validation. It
+// returns false for invalid input and leaves the configuration unchanged.
+fn AddTrustedOrigin(protection: CrossOriginProtection&, origin: const u8[:]) -> bool {
+    if !cross_origin_valid_trusted_origin(origin) { return false; }
+    A::StringListPush(protection.Entries, str("O:", origin));
+    return true;
+}
+
+// AddInsecureBypassPattern registers a valid, non-conflicting Go ServeMux
+// pattern. Unlike net/http's panic on invalid or conflicting patterns, this
+// helper returns false and leaves the existing pattern set unchanged.
+fn AddInsecureBypassPattern(protection: CrossOriginProtection&, pattern: const u8[:]) -> bool {
+    var patterns: const u8[:][>..] = [];
+    for index in A::StringListLen(protection.Entries) {
+        let entry = A::StringListAt(protection.Entries, index);
+        if starts_with(entry, "P:") { patterns.push(entry[2..]); }
+    }
+    patterns.push(pattern);
+    if !PatternsValid(patterns) { return false; }
+    A::StringListPush(protection.Entries, str("P:", pattern));
+    return true;
+}
+
+// CheckCrossOriginProtection returns true when a request should be rejected
+// with 403. Safe methods, same-origin/none fetch metadata, absent browser
+// metadata, exact trusted origins, matching Origin hosts, and direct bypass
+// pattern matches are allowed. The caller owns the response and deny policy.
+fn CheckCrossOriginProtection(
+    protection: const CrossOriginProtection&,
+    request:    const http::Request&,
+) -> bool {
+    if request.method == "GET" || request.method == "HEAD" || request.method == "OPTIONS" {
+        return false;
+    }
+
+    let fetch_site, _ = http::field_of(request, "Sec-Fetch-Site");
+    if fetch_site == "same-origin" || fetch_site == "none" { return false; }
+
+    let origin, _ = http::field_of(request, "Origin");
+    if fetch_site.len > 0 {
+        return !cross_origin_is_exempt(protection, request, origin);
+    }
+    if origin.len == 0 { return false; }
+
+    let origin_host, origin_valid = cross_origin_url_host(origin);
+    if origin_valid && origin_host == http::authority(request) { return false; }
+    return !cross_origin_is_exempt(protection, request, origin);
+}
+
+fn cross_origin_is_exempt(
+    protection: const CrossOriginProtection&,
+    request:    const http::Request&,
+    origin:     const u8[:],
+) -> bool {
+    if origin.len > 0 && A::StringListContains(protection.Entries, str("O:", origin)) { return true; }
+    var has_bypass_pattern = false;
+    for index in A::StringListLen(protection.Entries) {
+        if starts_with(A::StringListAt(protection.Entries, index), "P:") { has_bypass_pattern = true; break; }
+    }
+    if !has_bypass_pattern { return false; }
+
+    let query_at = find(request.target, "?");
+    let escaped_path: const u8[:] = if query_at < 0 { request.target } else { request.target[..query_at] };
+    if escaped_path.len == 0 || escaped_path[0] != '/' { return false; }
+    var decoded_path: u8[>..] = [];
+    if !http::decode(escaped_path, decoded_path, false) || !mux_request_path_is_clean(decoded_path) {
+        return false;
+    }
+
+    for pattern_index in A::StringListLen(protection.Entries) {
+        let entry = A::StringListAt(protection.Entries, pattern_index);
+        if !starts_with(entry, "P:") { continue; }
+        let _, valid, matched = MatchPattern(entry[2..], request.method, http::authority(request), escaped_path);
+        if valid && matched { return true; }
+    }
+    return false;
+}
+
+fn cross_origin_valid_trusted_origin(origin: const u8[:]) -> bool {
+    let _, host, path, query, fragment, valid = cross_origin_absolute_url_parts(origin);
+    return valid && host.len > 0 && path.len == 0 && query.len == 0 && fragment.len == 0;
+}
+
+fn cross_origin_url_host(origin: const u8[:]) -> const u8[:], bool {
+    let _, host, _, _, _, valid = cross_origin_absolute_url_parts(origin);
+    return host, valid && host.len > 0;
+}
+
+fn cross_origin_absolute_url_parts(
+    value: const u8[:],
+) -> const u8[:], const u8[:], const u8[:], const u8[:], const u8[:], bool {
+    let scheme_end = find(value, "://");
+    if scheme_end <= 0 || !cross_origin_url_bytes_valid(value) || !cross_origin_url_scheme_valid(value[..scheme_end]) {
+        return "", "", "", "", "", false;
+    }
+
+    let rest = value[scheme_end + 3..];
+    var authority_end = find_any(rest, CROSS_ORIGIN_AUTHORITY_END);
+    if authority_end < 0 { authority_end = rest.len; }
+    if authority_end == 0 { return "", "", "", "", "", false; }
+    let authority = rest[..authority_end];
+
+    var userinfo_end = -1;
+    for index in authority.len { if authority[index] == '@' { userinfo_end = index; } }
+    let host = if userinfo_end < 0 { authority } else { authority[userinfo_end + 1..] };
+    if host.len == 0 || cross_origin_host_has_invalid_character(host) { return "", "", "", "", "", false; }
+
+    let suffix = rest[authority_end..];
+    let query_at = find(suffix, "?");
+    let fragment_at = find(suffix, "#");
+    var path_end = suffix.len;
+    if query_at >= 0 && query_at < path_end { path_end = query_at; }
+    if fragment_at >= 0 && fragment_at < path_end { path_end = fragment_at; }
+    let path = suffix[..path_end];
+
+    let query: const u8[:] = if query_at < 0 { "" } else {
+        let query_end = if fragment_at >= 0 && fragment_at > query_at { fragment_at } else { suffix.len };
+        suffix[query_at + 1..query_end]
+    };
+    let fragment: const u8[:] = if fragment_at < 0 { "" } else { suffix[fragment_at + 1..] };
+    return value[..scheme_end], host, path, query, fragment, true;
+}
+
+fn cross_origin_url_scheme_valid(scheme: const u8[:]) -> bool {
+    if scheme.len == 0 || !cross_origin_ascii_alpha(scheme[0]) { return false; }
+    for byte in scheme[1..] {
+        if !cross_origin_ascii_alpha(byte) && !(byte >= '0' && byte <= '9') &&
+            byte != '+' && byte != '-' && byte != '.' {
+            return false;
+        }
+    }
+    return true;
+}
+
+fn cross_origin_url_bytes_valid(value: const u8[:]) -> bool {
+    var index: i64 = 0;
+    while index < value.len {
+        let byte = value[index];
+        if byte <= 0x20 || byte == 0x7f { return false; }
+        if byte == '%' {
+            if index + 2 >= value.len || cross_origin_hex(value[index + 1]) < 0 || cross_origin_hex(value[index + 2]) < 0 {
+                return false;
+            }
+            index += 3;
+        } else { index++; }
+    }
+    return true;
+}
+
+fn cross_origin_host_has_invalid_character(host: const u8[:]) -> bool {
+    for byte in host {
+        if byte == '<' || byte == '>' || byte == '"' || byte == '\\' || byte == '^' || byte == '`' ||
+            byte == '{' || byte == '}' || byte == '|' {
+            return true;
+        }
+    }
+
+    if host[0] == '[' {
+        let close = find(host, "]");
+        if close <= 1 || find(host[close + 1..], "[") >= 0 || find(host[close + 1..], "]") >= 0 {
+            return true;
+        }
+        let port_suffix = host[close + 1..];
+        if port_suffix.len == 0 { return false; }
+        if port_suffix[0] != ':' { return true; }
+        for byte in port_suffix[1..] { if byte < '0' || byte > '9' { return true; } }
+        return false;
+    }
+
+    if find(host, "[") >= 0 { return true; }
+    let colon = find(host, ":");
+    if colon < 0 { return false; }
+    if find(host[colon + 1..], ":") >= 0 { return true; }
+    for byte in host[colon + 1..] { if byte < '0' || byte > '9' { return true; } }
+    return false;
+}
+
+fn cross_origin_ascii_alpha(byte: u8) -> bool {
+    return (byte >= 'A' && byte <= 'Z') || (byte >= 'a' && byte <= 'z');
+}
+
+fn cross_origin_hex(byte: u8) -> i64 {
+    if byte >= '0' && byte <= '9' { return byte - '0'; }
+    if byte >= 'a' && byte <= 'f' { return byte - 'a' + 10; }
+    if byte >= 'A' && byte <= 'F' { return byte - 'A' + 10; }
+    return -1;
 }
 
 // ServeContentBytes serves an immutable byte slice using net/http-compatible

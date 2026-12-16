@@ -674,6 +674,57 @@ fn verify_net_http_servemux_redirects() {
     assert(cases == 47);
 }
 
+fn verify_net_http_cross_origin_protection() {
+    let fixture = L::ReadFile("W2/testdata/net_http_cross_origin_parity.tsv");
+    assert(fixture.len > 0);
+    let lines = S::Split(fixture, "\n");
+    var cases = 0;
+    for line_index in lines.len {
+        let line = lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 9);
+        var protection = W2HttpServer::NewCrossOriginProtection();
+        if fields[6] != "-" {
+            let trusted_origins = S::Split(fields[6], "~");
+            for origin in trusted_origins { assert(W2HttpServer::AddTrustedOrigin(protection, origin)); }
+        }
+        if fields[7] != "-" {
+            let bypass_patterns = S::Split(fields[7], "~");
+            for pattern in bypass_patterns { assert(W2HttpServer::AddInsecureBypassPattern(protection, pattern)); }
+        }
+        var request_text = str(fields[1], " ", fields[3], " HTTP/1.1\r\nHost: ", fields[2], "\r\n");
+        if fields[4] != "-" { request_text.append(str("Sec-Fetch-Site: ", fields[4], "\r\n")); }
+        if fields[5] != "-" { request_text.append(str("Origin: ", fields[5], "\r\n")); }
+        request_text.append("\r\n");
+        let request, status = http::parse(request_text);
+        assert(status == 200);
+        assert(fields[8] == "200" || fields[8] == "403");
+        let denied = W2HttpServer::CheckCrossOriginProtection(protection, request);
+        assert(denied == (fields[8] == "403"));
+        cases++;
+    }
+    assert(cases == 49);
+}
+
+fn verify_net_http_cross_origin_trusted_origin_validation() {
+    let fixture = L::ReadFile("W2/testdata/net_http_cross_origin_trusted_origin.tsv");
+    assert(fixture.len > 0);
+    let lines = S::Split(fixture, "\n");
+    var cases = 0;
+    for line_index in lines.len {
+        let line = lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 2);
+        let origin = if fields[0] == "@empty" { "" } else { fields[0] };
+        var protection = W2HttpServer::NewCrossOriginProtection();
+        assert(W2HttpServer::AddTrustedOrigin(protection, origin) == (fields[1] == "true"));
+        cases++;
+    }
+    assert(cases == 20);
+}
+
 fn verify_net_http_transfer_encoding_response() {
     let fixture = L::ReadFile("W2/testdata/net_http_transfer_encoding_response.tsv");
     assert(fixture.len > 0);
@@ -874,6 +925,8 @@ fn main() {
     verify_net_http_servemux_methods();
     verify_net_http_servemux_conflicts();
     verify_net_http_servemux_redirects();
+    verify_net_http_cross_origin_protection();
+    verify_net_http_cross_origin_trusted_origin_validation();
     verify_net_http_transfer_encoding_response();
     verify_net_http_identity_response();
     verify_net_http_content_length_zero();

@@ -69,6 +69,11 @@ default 1 MiB request-header cap before delegating to goose-http and returns
 431 for oversized headers; a positive caller limit can override it. Forty-seven
 shared server-status cases cover Go method/host/header validation and protocol
 boundaries, including a 2 MiB header rejected by the Go server and W2 shim.
+`W2HttpServer::CrossOriginProtection` adds Go-oracle coverage for safe methods,
+fetch metadata, Origin host matching, trusted origins, and direct ServeMux
+bypass patterns: 49 policy cases and 20 origin-validation cases. Goose exposes
+a deny decision for caller-owned response handling; it has no generic
+`http.Handler` wrapper or Go-style concurrent configuration mutation.
 Response tests also port Go's `TestInvalidHeaderResponse`: embedded and
 repeated spaces in field names remain
 visible and distinct from their literal `%20` spellings; W2 preserves them

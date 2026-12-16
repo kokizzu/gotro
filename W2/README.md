@@ -784,6 +784,16 @@ Sixteen `TestFindHandler` cases exercise one competing-route set across GET
 and CONNECT, including the empty CONNECT path. This helper does not register
 handlers or replace W2's existing Fiber route semantics; wildcard identifiers
 currently use the ASCII subset of Go identifiers.
+`W2HttpServer::CrossOriginProtection` mirrors Go's `Check` decisions for safe
+methods, `Sec-Fetch-Site`, `Origin` host comparison, exact trusted origins,
+and direct ServeMux bypass matches. Forty-nine shared policy cases and twenty
+trusted-origin validation cases use Go 1.26.11 `net/http` as the oracle. Build
+the caller-owned policy before serving requests: Goose does not provide Go's
+concurrent mutation guarantees or generic `http.Handler` wrapper. The helper
+returns a deny boolean so the caller chooses its response; invalid or
+conflicting bypass patterns return false instead of panicking. The absolute
+Origin parser covers hierarchical `scheme://host` URLs and common URL escapes,
+not every corner of Go's `net/url` parser.
 The `W2/http/server/servecontent` module adds `ServeContentBytes` for immutable
 in-memory bodies. It mirrors Go's byte ranges, multipart range responses,
 ETag/date preconditions, `If-Range`, error-header cleanup, content sniffing,
@@ -826,7 +836,7 @@ server accepts the PRI preface and CONNECT request with status 200; Goose's
 parser reports 505 and 400 respectively. Go also returns 501 for four
 unsupported transfer-encoding values where Goose's stricter request parser
 returns 400; these differences are kept in the shared fixture.
-`test-w2-parity` currently contains 99 shared Go-oracle test groups. The
+`test-w2-parity` currently contains 101 shared Go-oracle test groups. The
 Go parity driver's `net_http_*` fixture references are all consumed by a Goose
 parity test or local-peer integration. Other standard-library tests
 require APIs or protocols outside that surface, including HTTP/2, streaming

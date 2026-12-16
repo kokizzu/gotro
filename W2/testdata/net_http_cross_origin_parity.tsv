@@ -1,0 +1,50 @@
+#case|method|request host|request target|Sec-Fetch-Site (- absent)|Origin (- absent)|trusted origins (~ separated; - none)|insecure bypass patterns (~ separated; - none)|Go status
+same-origin|POST|example.com|/|same-origin|-|-|-|200
+none|POST|example.com|/|none|-|-|-|200
+cross-site|POST|example.com|/|cross-site|-|-|-|403
+same-site|POST|example.com|/|same-site|-|-|-|403
+no-headers|POST|example.com|/|-|-|-|-|200
+origin-matches-host|POST|example.com|/|-|https://example.com|-|-|200
+origin-mismatches-host|POST|example.com|/|-|https://attacker.example|-|-|403
+null-origin|POST|example.com|/|-|null|-|-|403
+safe-get|GET|example.com|/|cross-site|-|-|-|200
+safe-head|HEAD|example.com|/|cross-site|-|-|-|200
+safe-options|OPTIONS|example.com|/|cross-site|-|-|-|200
+unsafe-put|PUT|example.com|/|cross-site|-|-|-|403
+trusted-without-fetch-site|POST|example.com|/|-|https://trusted.example|https://trusted.example|-|200
+trusted-with-cross-site|POST|example.com|/|cross-site|https://trusted.example|https://trusted.example|-|200
+untrusted-without-fetch-site|POST|example.com|/|-|https://attacker.example|https://trusted.example|-|403
+untrusted-with-cross-site|POST|example.com|/|cross-site|https://attacker.example|https://trusted.example|-|403
+bypass-no-fetch-site|POST|example.com|/bypass/|-|https://attacker.example|-|/bypass/~/only/{foo}~/no-trailing~/yes-trailing/~PUT /put-only/~GET /get-only/~POST /post-only/|200
+bypass-cross-site|POST|example.com|/bypass/|cross-site|https://attacker.example|-|/bypass/~/only/{foo}~/no-trailing~/yes-trailing/~PUT /put-only/~GET /get-only/~POST /post-only/|200
+non-bypass-no-fetch-site|POST|example.com|/api/|-|https://attacker.example|-|/bypass/~/only/{foo}~/no-trailing~/yes-trailing/~PUT /put-only/~GET /get-only/~POST /post-only/|403
+non-bypass-cross-site|POST|example.com|/api/|cross-site|https://attacker.example|-|/bypass/~/only/{foo}~/no-trailing~/yes-trailing/~PUT /put-only/~GET /get-only/~POST /post-only/|403
+redirect-to-bypass-with-dotdot|POST|example.com|/foo/../bypass/bar|-|https://attacker.example|-|/bypass/~/only/{foo}~/no-trailing~/yes-trailing/~PUT /put-only/~GET /get-only/~POST /post-only/|403
+bypass-missing-trailing-slash|POST|example.com|/bypass|-|https://attacker.example|-|/bypass/~/only/{foo}~/no-trailing~/yes-trailing/~PUT /put-only/~GET /get-only/~POST /post-only/|403
+redirect-to-non-bypass-with-dotdot|POST|example.com|/foo/../api/bar|-|https://attacker.example|-|/bypass/~/only/{foo}~/no-trailing~/yes-trailing/~PUT /put-only/~GET /get-only/~POST /post-only/|403
+redirect-to-non-bypass-with-trailing-slash|POST|example.com|/api|-|https://attacker.example|-|/bypass/~/only/{foo}~/no-trailing~/yes-trailing/~PUT /put-only/~GET /get-only/~POST /post-only/|403
+wildcard-bypass|POST|example.com|/only/123|-|https://attacker.example|-|/bypass/~/only/{foo}~/no-trailing~/yes-trailing/~PUT /put-only/~GET /get-only/~POST /post-only/|200
+wildcard-extra-path|POST|example.com|/only/123/foo|-|https://attacker.example|-|/bypass/~/only/{foo}~/no-trailing~/yes-trailing/~PUT /put-only/~GET /get-only/~POST /post-only/|403
+exact-no-trailing-slash|POST|example.com|/no-trailing|-|https://attacker.example|-|/bypass/~/only/{foo}~/no-trailing~/yes-trailing/~PUT /put-only/~GET /get-only/~POST /post-only/|200
+extra-slash-after-no-trailing-pattern|POST|example.com|/no-trailing/|-|https://attacker.example|-|/bypass/~/only/{foo}~/no-trailing~/yes-trailing/~PUT /put-only/~GET /get-only/~POST /post-only/|403
+exact-trailing-slash|POST|example.com|/yes-trailing/|-|https://attacker.example|-|/bypass/~/only/{foo}~/no-trailing~/yes-trailing/~PUT /put-only/~GET /get-only/~POST /post-only/|200
+missing-slash-after-trailing-pattern|POST|example.com|/yes-trailing|-|https://attacker.example|-|/bypass/~/only/{foo}~/no-trailing~/yes-trailing/~PUT /put-only/~GET /post-only/|403
+method-specific-hit|POST|example.com|/post-only/|-|https://attacker.example|-|/bypass/~/only/{foo}~/no-trailing~/yes-trailing/~PUT /put-only/~GET /get-only/~POST /post-only/|200
+method-specific-put-miss|POST|example.com|/put-only/|-|https://attacker.example|-|/bypass/~/only/{foo}~/no-trailing~/yes-trailing/~PUT /put-only/~GET /get-only/~POST /post-only/|403
+method-specific-get-miss|POST|example.com|/get-only/|-|https://attacker.example|-|/bypass/~/only/{foo}~/no-trailing~/yes-trailing/~PUT /put-only/~GET /get-only/~POST /post-only/|403
+server-cross-site|POST|example.test|/|cross-site|https://attacker.example|https://trusted.example|/bypass/|403
+server-same-origin|POST|example.test|/|same-origin|-|https://trusted.example|/bypass/|200
+server-origin-matches-host|POST|example.test|/|-|https://example.test|https://trusted.example|/bypass/|200
+server-trusted-origin|POST|example.test|/|-|https://trusted.example|https://trusted.example|/bypass/|200
+server-untrusted-origin|POST|example.test|/|-|https://attacker.example|https://trusted.example|/bypass/|403
+server-bypass-path|POST|example.test|/bypass/|-|https://attacker.example|https://trusted.example|/bypass/|200
+origin-matching-host-with-path|POST|example.com|/|-|https://example.com/attacker/path|-|-|200
+origin-matching-host-with-query|POST|example.com|/|-|https://example.com?attacker=value|-|-|200
+origin-userinfo-host-matches|POST|example.com|/|-|https://user@example.com|-|-|200
+origin-host-case-mismatch|POST|example.com|/|-|https://EXAMPLE.com|-|-|403
+origin-explicit-port-mismatch|POST|example.com|/|-|https://example.com:443|-|-|403
+origin-scheme-difference-fails-open|POST|example.com|/|-|http://example.com|-|-|200
+encoded-dotdot-does-not-bypass|POST|example.com|/foo/%2e%2e/bypass/bar|-|https://attacker.example|-|/bypass/|403
+encoded-slash-wildcard-bypasses|POST|example.com|/only/a%2Fb|-|https://attacker.example|-|/only/{foo}|200
+bypass-query-is-ignored|POST|example.com|/bypass/?q=1|-|https://attacker.example|-|/bypass/|200
+host-specific-bypass|POST|example.test|/bypass/|-|https://attacker.example|-|example.test/bypass/|200
