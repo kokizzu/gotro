@@ -658,7 +658,8 @@ fn verify_net_http_servemux_redirects() {
             let pattern_list = S::Split(fields[0], "~");
             for pattern in pattern_list { patterns.push(pattern); }
         }
-        let status, location, valid = W2HttpServer::RequestOutcome(patterns, fields[1], fields[2], fields[3]);
+        let request_target = if fields[3] == "@empty" { "" } else { fields[3] };
+        let status, location, valid = W2HttpServer::RequestOutcome(patterns, fields[1], fields[2], request_target);
         if !valid || status != S::AsI(fields[4]) {
             print("ServeMux redirect outcome mismatch at fixture line ", line_index, " status ", status);
             assert(false);
@@ -670,7 +671,7 @@ fn verify_net_http_servemux_redirects() {
         }
         cases++;
     }
-    assert(cases == 31);
+    assert(cases == 47);
 }
 
 fn verify_net_http_transfer_encoding_response() {

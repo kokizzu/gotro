@@ -762,12 +762,13 @@ conflicting/non-conflicting registration sets also compare against Go's public
 `net/http.ServeMux`. Eight more cases check method
 mismatch status and sorted `Allow` values, including GET's implicit HEAD support.
 `MatchingMethods` returns the `Allow` value for matching hosts and paths.
-`RequestOutcome` adds 31 Go-oracle cases for 307 path-cleaning and implicit
+`RequestOutcome` adds 47 Go-oracle cases for 307 path-cleaning and implicit
 trailing-slash redirects, preserved non-empty query strings, CONNECT's
 uncleaned paths, catch-all exactness, route status, and port handling. The
-helper does not register handlers or replace W2's existing Fiber route
-semantics; wildcard identifiers currently use the ASCII subset of Go
-identifiers.
+Sixteen `TestFindHandler` cases exercise one competing-route set across GET
+and CONNECT, including the empty CONNECT path. This helper does not register
+handlers or replace W2's existing Fiber route semantics; wildcard identifiers
+currently use the ASCII subset of Go identifiers.
 The `W2/http/server/servecontent` module adds `ServeContentBytes` for immutable
 in-memory bodies. It mirrors Go's byte ranges, multipart range responses,
 ETag/date preconditions, `If-Range`, error-header cleanup, content sniffing,

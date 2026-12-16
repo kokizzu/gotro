@@ -30,3 +30,21 @@ example.test/dir/|CONNECT|example.test:8080|/dir|404|-
 /dir/|GET|example.test|/dir?a=%2f+%2B|307|/dir/?a=%2f+%2B
 /foo/{id}|GET|example.test|/foo/%2e|204|-
 POST /dir/|GET|example.test|/dir|405|-
+# Go net/http/server_test.go TestFindHandler route set, including the
+# distinction between cleaned ordinary paths and uncleaned CONNECT paths.
+/~/foo/~/foo~/bar/~//foo|GET|example.com|/|204|-
+/~/foo/~/foo~/bar/~//foo|GET|example.com|//|307|/
+/~/foo/~/foo~/bar/~//foo|GET|example.com|/foo/../bar/./..//baz|307|/baz
+/~/foo/~/foo~/bar/~//foo|GET|example.com|/foo|204|-
+/~/foo/~/foo~/bar/~//foo|GET|example.com|/foo/x|204|-
+/~/foo/~/foo~/bar/~//foo|GET|example.com|/bar/x|204|-
+/~/foo/~/foo~/bar/~//foo|GET|example.com|/bar|307|/bar/
+/~/foo/~/foo~/bar/~//foo|CONNECT|example.com|@empty|404|-
+/~/foo/~/foo~/bar/~//foo|CONNECT|example.com|/|204|-
+/~/foo/~/foo~/bar/~//foo|CONNECT|example.com|//|204|-
+/~/foo/~/foo~/bar/~//foo|CONNECT|example.com|//foo|204|-
+/~/foo/~/foo~/bar/~//foo|CONNECT|example.com|/foo/../bar/./..//baz|204|-
+/~/foo/~/foo~/bar/~//foo|CONNECT|example.com|/foo|204|-
+/~/foo/~/foo~/bar/~//foo|CONNECT|example.com|/foo/x|204|-
+/~/foo/~/foo~/bar/~//foo|CONNECT|example.com|/bar/x|204|-
+/~/foo/~/foo~/bar/~//foo|CONNECT|example.com|/bar|307|/bar/

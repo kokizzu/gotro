@@ -6241,8 +6241,8 @@ func TestW2SharedNetHTTPServeMuxRedirectParity(t *testing.T) {
 			}
 		})
 	}
-	if len(rows) != 31 {
-		t.Fatalf("ServeMux redirect fixture cases = %d, want 31", len(rows))
+	if len(rows) != 47 {
+		t.Fatalf("ServeMux redirect fixture cases = %d, want 47", len(rows))
 	}
 }
 
@@ -6256,8 +6256,12 @@ func serveMuxRedirectOutcome(patterns []string, method, host, requestTarget stri
 	recorder := httptest.NewRecorder()
 	var request *http.Request
 	if method == "CONNECT" {
-		request = httptest.NewRequest(method, requestTarget, nil)
-		request.Host = host
+		if requestTarget == "@empty" {
+			request = &http.Request{Method: method, Host: host, URL: &url.URL{}}
+		} else {
+			request = httptest.NewRequest(method, requestTarget, nil)
+			request.Host = host
+		}
 	} else {
 		request = httptest.NewRequest(method, "http://"+host+requestTarget, nil)
 	}
