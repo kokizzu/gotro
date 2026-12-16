@@ -842,15 +842,25 @@ fn verify_net_http_server_request_status() {
         if line.len == 0 || line[0] == '#' { continue; }
         let fields = S::Split(line, "|");
         assert(fields.len == 4);
-        let request_text = net_http_decode_request_escapes(fields[1]);
-        let _, status = http::parse(request_text);
+        var request_text: u8[>..] = [];
+        if fields[1] == "@oversize" {
+            request_text.append("GET / HTTP/1.1\r\nHost: foo\r\nFoo: ");
+            for _ in 2097152 { request_text.push('x'); }
+            request_text.append("\r\n\r\n");
+        } else { request_text = net_http_decode_request_escapes(fields[1]); }
+        let _, status = W2HttpServer::ParseRequest(request_text);
         if status != S::AsI(fields[3]) {
             print("server request status mismatch at fixture line ", line_index, ": got ", status, ", want ", fields[3]);
             assert(false);
         }
         cases++;
     }
-    assert(cases == 46);
+    assert(cases == 47);
+    let ordinary_request = "GET / HTTP/1.1\r\nHost: foo\r\n\r\n";
+    let _, default_limit_status = W2HttpServer::ParseRequest(ordinary_request);
+    let _, strict_limit_status = W2HttpServer::ParseRequest(ordinary_request, 1);
+    let _, negative_limit_status = W2HttpServer::ParseRequest(ordinary_request, -1);
+    assert(default_limit_status == 200 && strict_limit_status == 431 && negative_limit_status == 200);
 }
 
 fn main() {

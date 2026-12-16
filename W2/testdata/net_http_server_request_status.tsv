@@ -1,4 +1,4 @@
-# case|raw request with escaped control bytes|Go net/http.Server status|Goose http::parse status; adapted from TestServerValidatesMethod, TestServerValidatesHostHeader, TestServerValidatesHeaders, and TestUnsupportedTransferEncodingsReturn501.
+# case|raw request with escaped control bytes or @oversize marker|Go net/http.Server status|W2HttpServer::ParseRequest status; adapted from TestServerValidatesMethod, TestServerValidatesHostHeader, TestServerValidatesHeaders, and TestUnsupportedTransferEncodingsReturn501.
 host-missing-http11|GET / HTTP/1.1\r\n\r\n|400|400
 host-empty-http11|GET / HTTP/1.1\r\nHost: \r\n\r\n|200|200
 host-ipv4|GET / HTTP/1.1\r\nHost: 1.2.3.4\r\n\r\n|200|200
@@ -45,3 +45,4 @@ host-connect-authority|CONNECT golang.org:443 HTTP/1.1\r\n\r\n|200|400
 host-unsupported-http2-target|GET / HTTP/2.0\r\n\r\n|505|505
 host-unsupported-http3-target|GET / HTTP/3.0\r\n\r\n|505|505
 host-unsupported-http2-pri-path|PRI / HTTP/2.0\r\n\r\n|505|505
+header-over-limit|@oversize|431|431

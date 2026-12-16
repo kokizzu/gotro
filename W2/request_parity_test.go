@@ -6945,8 +6945,8 @@ func TestW2SharedNetHTTPDisableContentLengthParity(t *testing.T) {
 
 func TestW2SharedNetHTTPServerRequestStatusParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_server_request_status.tsv", 4, "|")
-	if len(rows) != 46 {
-		t.Fatalf("shared server request status cases = %d, want 46", len(rows))
+	if len(rows) != 47 {
+		t.Fatalf("shared server request status cases = %d, want 47", len(rows))
 	}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -6955,6 +6955,9 @@ func TestW2SharedNetHTTPServerRequestStatusParity(t *testing.T) {
 	for _, fields := range rows {
 		t.Run(fields[0], func(t *testing.T) {
 			requestText := decodeResponseHeaderFixtureEscapes(fields[1])
+			if fields[1] == "@oversize" {
+				requestText = "GET / HTTP/1.1\r\nHost: foo\r\nFoo: " + strings.Repeat("x", 1<<21) + "\r\n\r\n"
+			}
 			conn, err := net.Dial("tcp", server.Listener.Addr().String())
 			if err != nil {
 				t.Fatalf("dial live net/http server: %v", err)
@@ -6963,7 +6966,7 @@ func TestW2SharedNetHTTPServerRequestStatusParity(t *testing.T) {
 			if err := conn.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
 				t.Fatalf("set server request status deadline: %v", err)
 			}
-			if _, err := io.WriteString(conn, requestText); err != nil {
+			if _, err := io.WriteString(conn, requestText); err != nil && fields[0] != "header-over-limit" {
 				t.Fatalf("write raw request: %v", err)
 			}
 			response, err := http.ReadResponse(bufio.NewReader(conn), nil)

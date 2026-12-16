@@ -63,8 +63,13 @@ adapt the applicable request, header, cookie, response, and transfer cases from 
 `net/http` tests; `W2/README.md` maintains current per-fixture counts and known
 behavior differences. They cover parsed request fields, `Header.Get`/`Values`,
 `Request.FormFile` metadata/content, response sniffing/body preservation, and
-malformed request framing. Response tests also port Go's
-`TestInvalidHeaderResponse`: embedded and repeated spaces in field names remain
+malformed request framing. `W2HttpServer::ParseRequest` applies the Go server's
+default 1 MiB request-header cap before delegating to goose-http and returns
+431 for oversized headers; a positive caller limit can override it. Forty-seven
+shared server-status cases cover Go method/host/header validation and protocol
+boundaries, including a 2 MiB header rejected by the Go server and W2 shim.
+Response tests also port Go's `TestInvalidHeaderResponse`: embedded and
+repeated spaces in field names remain
 visible and distinct from their literal `%20` spellings; W2 preserves them
 through goose-http's stricter parser while leaving a leading-space first header
 line rejected, matching Go. Three shared response cases also cover Go's folded

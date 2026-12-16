@@ -5,6 +5,21 @@ import W2HttpServeContent from "./servecontent";
 
 namespace W2HttpServer;
 
+// ParseRequest applies the net/http server's default 1 MiB request-header cap
+// before delegating HTTP parsing to goose-http. A positive max_header_bytes
+// overrides the default; zero or a negative value uses the default. Requests
+// over the cap return an empty request with status 431.
+fn ParseRequest(
+    request_text:     const u8[:],
+    max_header_bytes: i64 = 0,
+) -> http::Request, i64 {
+    let header_end = find(request_text, "\r\n\r\n");
+    let header_size = if header_end < 0 { request_text.len } else { header_end + 4 };
+    let limit = if max_header_bytes > 0 { max_header_bytes } else { 1048576 };
+    if header_size > limit { return http::Request { .. }, 431; }
+    return http::parse(request_text);
+}
+
 // ServeContentBytes serves an immutable byte slice using net/http-compatible
 // range and cache-precondition behavior. See W2HttpServeContent for details.
 fn ServeContentBytes(
