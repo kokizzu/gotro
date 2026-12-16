@@ -889,8 +889,11 @@ cases. A Go `httptest` server verifies the
 the shared status table; informational 1xx responses are interim in Go's
 server API. A shared HEAD case compares the Go server and Goose `Reply.head`
 for an explicit Content-Type, preserved body length, and an empty transmitted
-body. Six shared redirect cases cover absolute HTTP, HTTPS, and custom-scheme
-URLs, plus scheme-relative, root-relative, and query-preserving Location values.
+body. Five shared cases adapt the basic Go `TestWriteResponse` cases for fixed
+and empty bodies, HEAD body suppression with the declared length retained, and
+bodyless 204/304 responses. Six shared redirect cases cover absolute HTTP,
+HTTPS, and custom-scheme URLs, plus scheme-relative, root-relative, and
+query-preserving Location values.
 `W2Http::WriteRedirectResponse` mirrors `net/http.Redirect`'s relative-path
 cleanup, percent-escaped non-ASCII Location, default HTML content type, and
 GET-only escaped body. It suppresses that body when Content-Type already exists

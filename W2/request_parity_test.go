@@ -1485,6 +1485,44 @@ func TestW2SharedResponseStatusLineParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedResponseWriteParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_response_write.tsv", 7, "|")
+	if len(rows) != 5 {
+		t.Fatalf("shared Response.Write cases = %d, want 5", len(rows))
+	}
+	for line, fields := range rows {
+		t.Run(fields[0], func(t *testing.T) {
+			status := mustAtoi(t, fields[1])
+			minor := mustAtoi(t, fields[2])
+			contentLength := int64(-1)
+			if fields[4] != "-" {
+				contentLength = int64(mustAtoi(t, fields[4]))
+			}
+			body := fields[5]
+			if body == "@empty" {
+				body = ""
+			}
+			response := &http.Response{
+				StatusCode:    status,
+				ProtoMajor:    1,
+				ProtoMinor:    minor,
+				ContentLength: contentLength,
+				Body:          io.NopCloser(strings.NewReader(body)),
+				Header:        make(http.Header),
+				Request:       &http.Request{Method: fields[3]},
+			}
+			var got strings.Builder
+			if err := response.Write(&got); err != nil {
+				t.Fatalf("write Go HTTP response: %v", err)
+			}
+			want := decodeResponseHeaderFixtureEscapes(fields[6])
+			if got.String() != want {
+				t.Fatalf("Go Response.Write = %q, want %q (fixture row %d)", got.String(), want, line+1)
+			}
+		})
+	}
+}
+
 func TestW2SharedResponseCloseHeaderParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_response_close_header.tsv", 7, "|")
 	if len(rows) != 1 {

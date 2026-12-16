@@ -606,6 +606,42 @@ fn main() {
     }
     assert(response_status_cases == 65);
 
+    let response_write_fixture = L::ReadFile("W2/testdata/net_http_response_write.tsv");
+    assert(response_write_fixture.len > 0);
+    let response_write_lines = S::Split(response_write_fixture, "\n");
+    var response_write_cases = 0;
+    for line_index in response_write_lines.len {
+        let line = response_write_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 7);
+        let status = S::AsI(fields[1]) as! i32;
+        let minor = S::AsI(fields[2]) as! i32;
+        let method = fields[3];
+        let body: u8[>..] = if fields[5] == "@empty" { "" } else { fields[5] };
+        var response_buf: u8[>..] = [];
+        var keep_alive = true;
+        var stream = http::Stream { .. };
+        var reply = http::Reply {
+            buf:        response_buf,
+            common:     "",
+            keep_alive: keep_alive,
+            minor:      minor,
+            head:       method == "HEAD",
+            stream:     stream,
+            ..
+        };
+        W2Http::StartResponse(reply, status);
+        http::finish(reply, http::NO_TYPE, body);
+        let expected = S::Replace(fields[6], "\\r\\n", "\r\n");
+        if response_buf != expected {
+            print("net/http Response.Write mismatch for ", fields[0], ": got ", response_buf, ", want ", expected);
+        }
+        assert(response_buf == expected);
+        response_write_cases++;
+    }
+    assert(response_write_cases == 5);
+
     let close_header_fixture = L::ReadFile("W2/testdata/net_http_response_close_header.tsv");
     assert(close_header_fixture.len > 0);
     let close_header_lines = S::Split(close_header_fixture, "\n");

@@ -1,0 +1,6 @@
+# case|status|HTTP/1.x minor|request method|ContentLength (- means unknown)|body (@empty means zero bytes)|expected Response.Write wire bytes (CRLF escaped)
+known-length|200|1|GET|7|payload|HTTP/1.1 200 OK\r\nContent-Length: 7\r\n\r\npayload
+head-known-length|200|1|HEAD|7|payload|HTTP/1.1 200 OK\r\nContent-Length: 7\r\n\r\n
+no-content|204|1|GET|0|@empty|HTTP/1.1 204 No Content\r\n\r\n
+not-modified|304|1|GET|0|@empty|HTTP/1.1 304 Not Modified\r\n\r\n
+empty-known-length|200|1|GET|0|@empty|HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n
