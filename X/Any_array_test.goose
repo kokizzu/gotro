@@ -255,7 +255,12 @@ fn main() {
     assert(X::AnyArrayAppend(invalid_msx_array_builder, integer_key_map));
     let invalid_msx_array = X::AnyArrayFinish(invalid_msx_array_builder);
     assert(!X::MSXFromMsgp(parsed_map_array, X::AnyMessagePack(invalid_msx_array)));
-    assert(!X::MSXFromJson(parsed_map_array, "[{\"id\":1,\"id\":2}]") && X::MSXLen(parsed_map_array) == 2);
+    var parsed_duplicate_msx = A::MSX { .. };
+    assert(X::MSXFromJson(parsed_duplicate_msx, "[{\"id\":1,\"id\":2}]") && X::MSXLen(parsed_duplicate_msx) == 1);
+    let duplicate_msx_map, duplicate_msx_map_ok = X::MSXAt(parsed_duplicate_msx, 0);
+    let duplicate_msx_id, duplicate_msx_id_found = X::AnyMapGetString(duplicate_msx_map, "id");
+    let duplicate_msx_id_value, duplicate_msx_id_ok = X::AnyAsInt(duplicate_msx_id);
+    assert(duplicate_msx_map_ok && duplicate_msx_id_found && duplicate_msx_id_ok && duplicate_msx_id_value == 2);
 
     var empty_msx = A::MSX { .. };
     let empty_msx_json, empty_msx_json_ok = X::MSXToJson(empty_msx);

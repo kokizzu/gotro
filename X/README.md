@@ -115,7 +115,9 @@ ToJson convert to standard json text
 Goose provides `X::AnyToJson` for explicit `X::Any` values. It matches Go's
 compact JSON key ordering, escaping, binary-to-base64 conversion, and invalid
 UTF-8 replacement for supported values; unsupported keys, non-finite floats,
-and MessagePack extensions return `valid = false`.
+and MessagePack extensions return `valid = false`. `X::AnyFromJson` also keeps
+the final value for duplicate object keys and replaces invalid UTF-8 with
+U+FFFD, matching Go's JSON decoder.
 
 #### func  ToJson5
 

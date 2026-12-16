@@ -1014,12 +1014,163 @@ fn AnyToJson(value: Any&) -> u8[>..], bool {
     return output, true;
 }
 
+fn x_any_json_normalized_utf8_length(value: const u8[:]) -> i64 {
+    var length: i64 = 0;
+    var offset = 0;
+    while offset < value.len {
+        let sequence_length, valid = x_any_json_pretty_utf8_sequence_len(value, offset);
+        if valid {
+            length += sequence_length;
+            offset += sequence_length;
+        } else {
+            length += 3;
+            offset++;
+        }
+    }
+    return length;
+}
+
+fn x_any_json_append_normalized_utf8(output: u8[>..]&, value: const u8[:]) {
+    var offset = 0;
+    while offset < value.len {
+        let length, valid = x_any_json_pretty_utf8_sequence_len(value, offset);
+        if valid {
+            output.append(value[offset..offset + length]);
+            offset += length;
+        } else {
+            output.append("\xEF\xBF\xBD");
+            offset++;
+        }
+    }
+}
+
+fn x_any_json_append_msgp_string(output: u8[>..]&, value: const u8[:]) -> bool {
+    let length = x_any_json_normalized_utf8_length(value);
+    if length <= 31 { output.push(0xA0 | (length as! u8)); }
+    else if length <= 0xFF { output.push(0xD9); output.push(length as! u8); }
+    else if length <= 0xFFFF {
+        output.push(0xDA);
+        binary::write_u16be(output, length as! u16);
+    } else if length <= 0xFFFFFFFF {
+        output.push(0xDB);
+        binary::write_u32be(output, length as! u32);
+    } else { return false; }
+    x_any_json_append_normalized_utf8(output, value);
+    return true;
+}
+
+fn x_any_json_normalized_utf8_equal(left: const u8[:], right: const u8[:]) -> bool {
+    let replacement = "\xEF\xBF\xBD";
+    var left_offset = 0;
+    var right_offset = 0;
+    while left_offset < left.len && right_offset < right.len {
+        let left_length, left_valid = x_any_json_pretty_utf8_sequence_len(left, left_offset);
+        let right_length, right_valid = x_any_json_pretty_utf8_sequence_len(right, right_offset);
+        let normalized_left_length = if left_valid { left_length } else { 3 };
+        let normalized_right_length = if right_valid { right_length } else { 3 };
+        if normalized_left_length != normalized_right_length { return false; }
+        for byte_index in normalized_left_length {
+            let left_byte = if left_valid { left[left_offset + byte_index] } else { replacement[byte_index] };
+            let right_byte = if right_valid { right[right_offset + byte_index] } else { replacement[byte_index] };
+            if left_byte != right_byte { return false; }
+        }
+        left_offset += if left_valid { left_length } else { 1 };
+        right_offset += if right_valid { right_length } else { 1 };
+    }
+    return left_offset == left.len && right_offset == right.len;
+}
+
+fn x_any_json_map_last_key_index(source: const u8[:], map_offset: i64, wanted: const u8[:]) -> i64 {
+    let count, cursor_start, header_valid = S::MsgpMapHeaderAt(source, map_offset);
+    if !header_valid { return -1; }
+    var cursor = cursor_start;
+    var last_index: i64 = -1;
+    for index in count {
+        let key, key_valid = S::MsgpReadValue(source, cursor);
+        if !key_valid || key.kind != AnyKindString { return -1; }
+        let key_end = key.bytes_start + key.bytes_len;
+        if key.bytes_start < 0 || key_end > source.len { return -1; }
+        if x_any_json_normalized_utf8_equal(source[key.bytes_start..key_end], wanted) { last_index = index; }
+        let child, child_valid = S::MsgpReadValue(source, key.next);
+        if !child_valid { return -1; }
+        cursor = child.next;
+    }
+    return last_index;
+}
+
+recursive fn x_any_json_normalize_parsed_msgp(
+    source: const u8[:], offset: i64, output: u8[>..]&, depth: i64,
+) -> i64, bool {
+    if depth > 64 { return offset, false; }
+    let value, valid = S::MsgpReadValue(source, offset);
+    if !valid { return offset, false; }
+    if value.kind == AnyKindString {
+        let start = value.bytes_start;
+        let end = start + value.bytes_len;
+        if start < 0 || end > source.len { return offset, false; }
+        if !x_any_json_append_msgp_string(output, source[start..end]) { return offset, false; }
+        return value.next, true;
+    }
+    if value.kind == AnyKindArray {
+        var count, cursor, header_valid = S::MsgpArrayHeaderAt(source, offset);
+        if !header_valid { return offset, false; }
+        S::MsgpAppendArrayHeader(output, count);
+        for _ in count {
+            let child, child_valid = x_any_json_normalize_parsed_msgp(source, cursor, output, depth + 1);
+            if !child_valid || child <= cursor { return offset, false; }
+            cursor = child;
+        }
+        return value.next, cursor == value.next;
+    }
+    if value.kind == AnyKindMap {
+        var count, cursor_start, header_valid = S::MsgpMapHeaderAt(source, offset);
+        if !header_valid { return offset, false; }
+        var cursor = cursor_start;
+        var unique_count: i64 = 0;
+        for index in count {
+            let key, key_valid = S::MsgpReadValue(source, cursor);
+            if !key_valid || key.kind != AnyKindString { return offset, false; }
+            let key_end = key.bytes_start + key.bytes_len;
+            if key.bytes_start < 0 || key_end > source.len { return offset, false; }
+            if x_any_json_map_last_key_index(source, offset, source[key.bytes_start..key_end]) == index {
+                unique_count++;
+            }
+            let child, child_valid = S::MsgpReadValue(source, key.next);
+            if !child_valid { return offset, false; }
+            cursor = child.next;
+        }
+        if cursor != value.next { return offset, false; }
+        S::MsgpAppendMapHeader(output, unique_count);
+        cursor = cursor_start;
+        for index in count {
+            let key, key_valid = S::MsgpReadValue(source, cursor);
+            if !key_valid || key.kind != AnyKindString { return offset, false; }
+            let key_end = key.bytes_start + key.bytes_len;
+            if key.bytes_start < 0 || key_end > source.len { return offset, false; }
+            let child, child_valid = S::MsgpReadValue(source, key.next);
+            if !child_valid { return offset, false; }
+            if x_any_json_map_last_key_index(source, offset, source[key.bytes_start..key_end]) == index {
+                if !x_any_json_append_msgp_string(output, source[key.bytes_start..key_end]) { return offset, false; }
+                let child_end, normalized = x_any_json_normalize_parsed_msgp(source, key.next, output, depth + 1);
+                if !normalized || child_end != child.next { return offset, false; }
+            }
+            cursor = child.next;
+        }
+        return value.next, true;
+    }
+    output.append(source[offset..value.next]);
+    return value.next, true;
+}
+
 fn AnyFromJson(source: const u8[:]) -> Any, bool {
     var tree = S::JsonTree { .. };
     if !S::JsonParseTree(tree, source) { return Any { .. }, false; }
     let encoded, encoded_ok = S::JsonTreeToMsgp(tree);
     if !encoded_ok { return Any { .. }, false; }
-    return AnyFromMsgp(encoded);
+    var normalized: u8[>..] = [];
+    let end, normalized_ok = x_any_json_normalize_parsed_msgp(encoded, 0, normalized, 0);
+    if !normalized_ok || end != encoded.len { return Any { .. }, false; }
+    return AnyFromMsgp(normalized);
 }
 
 fn AnyMapFromJson(source: const u8[:]) -> Any, bool {

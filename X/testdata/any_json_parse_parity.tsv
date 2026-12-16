@@ -1,0 +1,6 @@
+# case<TAB>Go encoding/json unmarshal+marshal output encoded as a JSON string
+duplicate-key	"{\"count\":2}"
+nested-duplicate-key	"{\"nested\":{\"a\":2}}"
+invalid-utf8-value	"{\"x\":\"�\"}"
+invalid-utf8-key	"{\"�\":1}"
+normalized-key-collision	"{\"�\":2}"
