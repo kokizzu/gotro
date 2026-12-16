@@ -641,12 +641,14 @@ before following redirects and selects cookies for each next request. It owns
 copies of request fields so jar mutation cannot invalidate borrowed input. The
 jar has no public-suffix list, matching Go's
 `cookiejar.New(nil)` behavior; callers needing site isolation must supply a
-different policy. The 173-action shared Go/Goose fixture uses
-Go's `net/http/cookiejar` as the oracle for default paths, domain and IP
-handling, IDNA host/domain matching, malformed Unicode/IPv6 domain attributes,
+different policy. The 216-action shared Go/Goose fixture uses
+Go's `net/http/cookiejar` as the oracle for default paths, nested subdomain
+scope, invalid and case-insensitive domain attributes, exact IP-domain
+matching, IDNA host/domain matching, malformed Unicode/IPv6 domain attributes,
 nil-PSL host-bucket isolation, the standard library's default-path edge cases,
 path boundaries and ordering, expiry/deletion, secure localhost cookies,
-quoted values, and host canonicalization. Goose
+quoted values, and host canonicalization. It includes cases adapted from Go's
+`ChromiumBasics` cookie-jar tests. Goose
 client integrations send cookies selected from a preloaded owned jar across
 automatic redirects and verify the final Cookie header; a second test exercises
 `DoWithOwnedCookieJar` replacing cookies automatically between redirect hops,

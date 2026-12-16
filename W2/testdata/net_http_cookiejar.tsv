@@ -173,3 +173,56 @@ reset|1000|-|-
 set|1000|http://path.test/a/../b|dotdot=one
 get|1000|http://path.test/a/../child|dotdot=one
 get|1000|http://path.test/a/x|-
+# Go net/http/cookiejar jar_test.go ChromiumBasics: valid domain-cookie scope
+# across several nested subdomains.
+reset|1000|-|-
+set|1000|http://a.b.c.d.com/|a=1; Domain=.a.b.c.d.com; Path=/
+set|1000|http://a.b.c.d.com/|b=2; Domain=.b.c.d.com; Path=/
+set|1000|http://a.b.c.d.com/|c=3; Domain=.c.d.com; Path=/
+set|1000|http://a.b.c.d.com/|d=4; Domain=.d.com; Path=/
+get|1000|http://a.b.c.d.com/|a=1; b=2; c=3; d=4
+get|1000|http://b.c.d.com/|b=2; c=3; d=4
+get|1000|http://c.d.com/|c=3; d=4
+get|1000|http://d.com/|d=4
+# Go net/http/cookiejar jar_test.go ChromiumBasics: reject malformed and
+# non-matching Domain attributes without storing any of the cookies.
+reset|1000|-|-
+set|1000|http://foo.bar.com/|a=1; Domain=.yo.foo.bar.com
+set|1000|http://foo.bar.com/|b=2; Domain=.foo.com
+set|1000|http://foo.bar.com/|c=3; Domain=.bar.foo.com
+set|1000|http://foo.bar.com/|d=4; Domain=.foo.bar.com.net
+set|1000|http://foo.bar.com/|e=5; Domain=ar.com
+set|1000|http://foo.bar.com/|f=6; Domain=.
+set|1000|http://foo.bar.com/|g=7; Domain=/
+set|1000|http://foo.bar.com/|h=8; Domain=http://foo.bar.com
+set|1000|http://foo.bar.com/|i=9; Domain=..foo.bar.com
+set|1000|http://foo.bar.com/|j=10; Domain=..bar.com
+set|1000|http://foo.bar.com/|k=11; Domain=.foo.bar.com?blah
+set|1000|http://foo.bar.com/|l=12; Domain=.foo.bar.com/blah
+set|1000|http://foo.bar.com/|m=13; Domain=.foo.bar.com:80
+set|1000|http://foo.bar.com/|n=14; Domain=.foo.bar.com:
+set|1000|http://foo.bar.com/|o=15; Domain=.foo.bar.com#sup
+get|1000|http://foo.bar.com/|-
+# Go net/http/cookiejar jar_test.go ChromiumBasics: domain attributes are
+# case-insensitive and do not require a leading dot.
+reset|1000|-|-
+set|1000|http://www.google.com/|a=1; Domain=.GOOGLE.COM
+set|1000|http://www.google.com/|b=2; Domain=www.gOOgLE.coM
+get|1000|http://www.google.com/|a=1; b=2
+get|1000|http://sub.www.google.com/|a=1; b=2
+get|1000|http://something-else.com/|-
+# Go net/http/cookiejar jar_test.go ChromiumBasics: a trailing-dot host is
+# canonicalized, but a trailing-dot Domain attribute is rejected.
+reset|1000|-|-
+set|1000|http://www.google.com/|a=1
+set|1000|http://www.google.com/|b=2; Domain=.www.google.com.
+get|1000|http://www.google.com/|a=1
+get|1000|http://www.google.com./|a=1
+# Go net/http/cookiejar jar_test.go ChromiumBasics: IP hosts accept only their
+# exact Domain and reject dotted or partial IP domain attributes.
+reset|1000|-|-
+set|1000|http://1.2.3.4/foo|a=1; Domain=.1.2.3.4; Path=/
+set|1000|http://1.2.3.4/foo|b=2; Domain=.3.4; Path=/
+set|1000|http://1.2.3.4/foo|c=3; Domain=1.2.3.4; Path=/
+get|1000|http://1.2.3.4/foo|c=3
+get|1000|http://1.2.3.5/foo|-
