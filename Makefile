@@ -30,15 +30,17 @@ test-map-accessor-parity:
 test-l:
 	go test ./L
 
-# Focused Go-source generator tests for reflection-free Goose struct mappers.
+# Go generator and compiled Goose tests for reflection-free struct mapper tags.
 test-goose-struct-mapper:
 	go test ./M -run '^TestGenerateGooseStructMapperSource'
+	$(MAKE) -s goose-test-file TEST_FILE=M/StructMapperMsgpack_test.goose
 
 # Regenerate the checked-in Goose fixtures from the struct mapper.
 update-goose-struct-mapper-fixtures:
 	UPDATE_GOOSE_MAPPER_FIXTURES=1 go test ./M -run '^TestUpdateGooseStructMapperFixtures$$'
 	$(MAKE) -s goose-format-file GOOSE_FILE=M/StructMapper_test.goose
 	$(MAKE) -s goose-format-file GOOSE_FILE=M/StructMapperCollections_test.goose
+	$(MAKE) -s goose-format-file GOOSE_FILE=M/StructMapperMsgpack_test.goose
 
 # Runtime contract tests for the generated W2 JavaScript REST client.
 test-w2-js-client:

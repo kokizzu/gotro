@@ -65,6 +65,63 @@ func TestGenerateGooseStructMapperSource(t *testing.T) {
 	}
 }
 
+func gooseMapperMessagePackFixtureSource() []byte {
+	return []byte("package example\n" +
+		"type TtReply struct {\n" +
+		"ID uint64 `json:\"id\" msgpack:\"user_id\"`\n" +
+		"DisplayName string `json:\"displayName\" msgpack:\"display_name\"`\n" +
+		"Ignored string `json:\"ignored\" msgpack:\"-\"`\n" +
+		"}\n")
+}
+
+const gooseMapperMessagePackFixtureMain = `fn main() {
+    let original = TtReplyRecord { ID: 42, DisplayName: "Ada Lovelace", .. };
+    let encoded = TtReplyRecordToAny(original);
+    assert(X::AnyMapGetUIntValue(encoded, "user_id") == 42);
+    assert(X::AnyMapGetStringValue(encoded, "display_name") == "Ada Lovelace");
+    let _, has_json_id = X::AnyMapGetString(encoded, "id");
+    let _, has_ignored_field = X::AnyMapGetString(encoded, "ignored");
+    assert(!has_json_id && !has_ignored_field);
+
+    var decoded = TtReplyRecord { .. };
+    assert(TtReplyRecordFromAny(encoded, decoded));
+    assert(decoded.ID == 42 && decoded.DisplayName == "Ada Lovelace");
+    print("Gotro Goose MessagePack-tagged mapper tests: ok");
+}`
+
+func TestGenerateGooseStructMapperSourceMessagePackTags(t *testing.T) {
+	generated, err := GenerateGooseStructMapperSource(gooseMapperMessagePackFixtureSource(), GooseStructMapperOptions{
+		TypeName:      "TtReply",
+		GooseTypeName: "TtReplyRecord",
+		TagName:       "msgpack",
+	})
+	if err != nil {
+		t.Fatalf("GenerateGooseStructMapperSource with msgpack tags: %v", err)
+	}
+	for _, want := range []string{
+		`X::AnyMapAppendString(result, "user_id", field_0)`,
+		`X::AnyMapAppendString(result, "display_name", field_1)`,
+	} {
+		if !strings.Contains(generated, want) {
+			t.Errorf("generated mapper missing %q:\n%s", want, generated)
+		}
+	}
+	for _, excluded := range []string{`"id"`, `"displayName"`, `"ignored"`, "Ignored"} {
+		if strings.Contains(generated, excluded) {
+			t.Errorf("generated msgpack mapper unexpectedly contains %q:\n%s", excluded, generated)
+		}
+	}
+
+	fixture, err := os.ReadFile("StructMapperMsgpack_test.goose")
+	if err != nil {
+		t.Fatalf("read compiled Goose MessagePack mapper fixture: %v", err)
+	}
+	mainStart := bytes.Index(fixture, []byte("fn main() {"))
+	if mainStart < 0 || !bytes.Equal(fixture[:mainStart], []byte(generated)) {
+		t.Fatalf("compiled Goose MessagePack mapper fixture is stale; regenerate its generated section")
+	}
+}
+
 func gooseMapperCollectionsFixtureSource() []byte {
 	return []byte("package example\n" +
 		"import \"time\"\n" +
@@ -545,6 +602,17 @@ func TestUpdateGooseStructMapperFixtures(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := updateGooseMapperFixture("StructMapperCollections_test.goose", generated, gooseMapperCollectionsFixtureMain); err != nil {
+		t.Fatal(err)
+	}
+	generated, err = GenerateGooseStructMapperSource(gooseMapperMessagePackFixtureSource(), GooseStructMapperOptions{
+		TypeName:      "TtReply",
+		GooseTypeName: "TtReplyRecord",
+		TagName:       "msgpack",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := updateGooseMapperFixture("StructMapperMsgpack_test.goose", generated, gooseMapperMessagePackFixtureMain); err != nil {
 		t.Fatal(err)
 	}
 }

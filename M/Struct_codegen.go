@@ -19,6 +19,7 @@ type GooseStructMapperOptions struct {
 	TypeName      string
 	GooseTypeName string
 	XImportPath   string
+	TagName       string // Go struct tag for field names; defaults to "json".
 }
 
 type gooseStructMapperField struct {
@@ -48,6 +49,7 @@ type gooseStructMapperContext struct {
 	visiting     map[string]bool
 	order        []*gooseStructMapperStruct
 	rootGoose    string
+	tagName      string
 }
 
 // GenerateGooseStructMapperSource emits a Goose record and typed converters
@@ -59,7 +61,9 @@ type gooseStructMapperContext struct {
 // slices of supported values (including nested local structs), and string-keyed maps
 // of supported scalar values are supported. Go map fields use owned X::Any maps in the generated record,
 // preserving dynamic keys and values without borrowed dictionary keys. The
-// `json` field name is honored; unexported and json:"-" fields are skipped.
+// TagName selects the Go struct tag used for field names and exclusions. It
+// defaults to `json`; for example, set it to `msgpack` for MessagePack records.
+// Unexported fields and fields tagged `-` in the selected namespace are skipped.
 // Unsupported types return an error so fields never silently disappear.
 func GenerateGooseStructMapperSource(source []byte, options GooseStructMapperOptions) (string, error) {
 	if options.TypeName == "" || !token.IsIdentifier(options.TypeName) {
@@ -67,6 +71,9 @@ func GenerateGooseStructMapperSource(source []byte, options GooseStructMapperOpt
 	}
 	if options.GooseTypeName == "" {
 		options.GooseTypeName = options.TypeName
+	}
+	if options.TagName == "" {
+		options.TagName = "json"
 	}
 	if !token.IsIdentifier(options.GooseTypeName) {
 		return "", fmt.Errorf("Goose struct mapper Goose type name must be an identifier")
@@ -137,6 +144,7 @@ func GenerateGooseStructMapperSource(source []byte, options GooseStructMapperOpt
 		structs:      make(map[string]*gooseStructMapperStruct),
 		visiting:     make(map[string]bool),
 		rootGoose:    options.GooseTypeName,
+		tagName:      options.TagName,
 	}
 	root, err := mapper.collectStruct(options.TypeName, options.GooseTypeName)
 	if err != nil {
@@ -185,7 +193,7 @@ func gooseMapperRelatedImport(xImportPath, packageName string) string {
 	return base + packageName + ref
 }
 
-func gooseMapperFieldKey(tag *ast.BasicLit, name string) (string, bool, error) {
+func gooseMapperFieldKey(tag *ast.BasicLit, name, tagName string) (string, bool, error) {
 	if tag == nil {
 		return name, false, nil
 	}
@@ -193,7 +201,7 @@ func gooseMapperFieldKey(tag *ast.BasicLit, name string) (string, bool, error) {
 	if err != nil {
 		return "", false, fmt.Errorf("invalid struct tag: %w", err)
 	}
-	value, found := reflect.StructTag(text).Lookup("json")
+	value, found := reflect.StructTag(text).Lookup(tagName)
 	if !found {
 		return name, false, nil
 	}
@@ -234,7 +242,7 @@ func (mapper *gooseStructMapperContext) collectStruct(goName, gooseName string) 
 			if !ast.IsExported(name.Name) {
 				continue
 			}
-			key, skip, err := gooseMapperFieldKey(field.Tag, name.Name)
+			key, skip, err := gooseMapperFieldKey(field.Tag, name.Name, mapper.tagName)
 			if err != nil {
 				return nil, fmt.Errorf("Goose struct mapper %s field %s: %w", goName, name.Name, err)
 			}

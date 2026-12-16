@@ -435,8 +435,10 @@ cutset by decoded UTF-8 code points rather than individual bytes.
   `M.GenerateGooseStructMapperSource` parses a Go struct at generation time and
   emits a Goose record plus conversion functions; the generated runtime code
   uses no reflection. It supports exported scalar fields, pointers to supported
-  fields, nested local structs, fixed-size boolean and numeric scalar arrays
-  with literal lengths, and fixed-size string arrays stored as `A::StringList`
+  fields, nested local structs, and selectable struct-tag namespaces (default
+  `json`; use `msgpack` for Tarantool records). It also supports fixed-size
+  boolean and numeric scalar arrays with literal lengths, and fixed-size string
+  arrays stored as `A::StringList`
   with exact-length validation; slices of supported scalar values and slices
   of nested local structs represented as validated `X::Any` arrays
   (Goose does not permit growable records as native array elements); `[]byte`
@@ -448,9 +450,10 @@ cutset by decoded UTF-8 code points rather than individual bytes.
   Fixed string arrays use `A::StringList` with exact-length validation. Fixed
   arrays of nested structs or collections, or zero length, are rejected. Go map
   fields use owning `X::Any` maps in the Goose record because Goose dictionaries borrow
-  string keys. The generator honors `json` field names and skips unexported and
-  `json:"-"` fields. Unsupported field types fail generation instead of being
-  silently dropped. The decoder ignores unknown keys, preserves existing values
+  string keys. The generator honors the selected tag's field names and skips
+  unexported fields and fields tagged `-` in that namespace. Unsupported field
+  types fail generation instead of being silently dropped. The decoder ignores
+  unknown keys, preserves existing values
   for missing fields, treats null map values as dynamic null, marks pointer
   fields absent on null, and leaves the record unchanged if a value is invalid.
 - The old QLDB adapter is omitted because AWS has shut the service down. Several
