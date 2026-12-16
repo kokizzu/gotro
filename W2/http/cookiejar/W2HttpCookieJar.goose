@@ -9,7 +9,8 @@ namespace W2HttpCookieJar;
 let COOKIEJAR_URL_AUTHORITY_END = byte_set("/?#");
 let COOKIEJAR_URL_SUFFIX = byte_set("?#");
 
-// CookieJar is a worker-local in-memory jar. It has no public-suffix list, so
+// CookieJar is a worker-local in-memory jar. Like Go's nil-PSL jar, it buckets
+// entries by IP or the final two host labels; it has no public-suffix list, so
 // callers should not use it as a security boundary between registrable sites.
 root struct CookieJar {
     Data:          u8[>..]   = [],
@@ -19,6 +20,8 @@ root struct CookieJar {
     ValueLen:      i64[>..]  = [],
     DomainAt:      i64[>..]  = [],
     DomainLen:     i64[>..]  = [],
+    BucketAt:      i64[>..]  = [],
+    BucketLen:     i64[>..]  = [],
     PathAt:        i64[>..]  = [],
     PathLen:       i64[>..]  = [],
     ExpiresAt:     i64[>..]  = [],
@@ -40,6 +43,8 @@ fn Reset(jar: CookieJar&) {
     jar.ValueLen.resize(0, 0);
     jar.DomainAt.resize(0, 0);
     jar.DomainLen.resize(0, 0);
+    jar.BucketAt.resize(0, 0);
+    jar.BucketLen.resize(0, 0);
     jar.PathAt.resize(0, 0);
     jar.PathLen.resize(0, 0);
     jar.ExpiresAt.resize(0, 0);
@@ -65,6 +70,7 @@ fn SetCookiesAt(
     let scheme, host, request_path, url_ok = w2_cookiejar_parse_url(url);
     if !url_ok || !w2_cookiejar_http_scheme(scheme) { return; }
     w2_cookiejar_prune(jar, now);
+    let bucket = w2_cookiejar_key(host);
     let default_path = w2_cookiejar_default_path(request_path);
     for line in set_cookie_lines {
         let cookie, parse_error = W2Http::ParseSetCookie(line);
@@ -83,7 +89,7 @@ fn SetCookiesAt(
 
         let max_age = cookie.MaxAge;
         if max_age < 0 {
-            let old = w2_cookiejar_find(jar, name, domain, cookie_path);
+            let old = w2_cookiejar_find(jar, name, domain, cookie_path, bucket);
             if old >= 0 { w2_cookiejar_remove(jar, old); }
             continue;
         }
@@ -99,7 +105,7 @@ fn SetCookiesAt(
                 let parsed_expires_at, expires_ok = w2_cookiejar_parse_expiry(expires_text);
                 if expires_ok {
                     if parsed_expires_at <= now {
-                        let old = w2_cookiejar_find(jar, name, domain, cookie_path);
+                        let old = w2_cookiejar_find(jar, name, domain, cookie_path, bucket);
                         if old >= 0 { w2_cookiejar_remove(jar, old); }
                         continue;
                     }
@@ -109,7 +115,7 @@ fn SetCookiesAt(
             }
         }
 
-        let old = w2_cookiejar_find(jar, name, domain, cookie_path);
+        let old = w2_cookiejar_find(jar, name, domain, cookie_path, bucket);
         var creation_order = jar.NextSequence;
         if old >= 0 {
             creation_order = jar.CreationOrder[old];
@@ -118,7 +124,7 @@ fn SetCookiesAt(
             jar.NextSequence++;
         }
         w2_cookiejar_append(
-            jar, name, value, domain, cookie_path, expires_at, creation_order,
+            jar, name, value, domain, bucket, cookie_path, expires_at, creation_order,
             persistent, host_only, cookie.Secure, cookie.Quoted,
         );
     }
@@ -140,11 +146,12 @@ fn CookiesAt(jar: const CookieJar&, url: const u8[:], out: const u8[:][>..]&, no
     out.resize(0, "");
     let scheme, host, request_path, url_ok = w2_cookiejar_parse_url(url);
     if !url_ok || !w2_cookiejar_http_scheme(scheme) { return; }
+    let bucket = w2_cookiejar_key(host);
 
     var selected: i64[>..] = [];
     for index in jar.NameAt.len {
         if w2_cookiejar_should_send(
-            jar, index, scheme, host, request_path, now,
+            jar, index, scheme, host, bucket, request_path, now,
         ) { selected.push(index); }
     }
 
@@ -188,11 +195,14 @@ fn w2_cookiejar_prune(jar: CookieJar&, now: i64) {
 }
 
 fn w2_cookiejar_should_send(
-    jar: const CookieJar&, index: i64, scheme: const u8[:], host: const u8[:], request_path: const u8[:], now: i64,
+    jar:          const CookieJar&, index: i64, scheme: const u8[:], host: const u8[:], bucket: const u8[:],
+    request_path: const u8[:], now: i64,
 ) -> bool {
     if jar.Persistent[index] && jar.ExpiresAt[index] <= now { return false; }
     let domain = jar.Data[jar.DomainAt[index]..jar.DomainAt[index] + jar.DomainLen[index]];
+    let entry_bucket = jar.Data[jar.BucketAt[index]..jar.BucketAt[index] + jar.BucketLen[index]];
     let path = jar.Data[jar.PathAt[index]..jar.PathAt[index] + jar.PathLen[index]];
+    if entry_bucket != bucket { return false; }
     if jar.HostOnly[index] {
         if domain != host { return false; }
     } else if domain != host && !w2_cookiejar_has_dot_suffix(host, domain) {
@@ -203,18 +213,22 @@ fn w2_cookiejar_should_send(
     return true;
 }
 
-fn w2_cookiejar_find(jar: CookieJar&, name: const u8[:], domain: const u8[:], path: const u8[:]) -> i64 {
+fn w2_cookiejar_find(
+    jar: CookieJar&, name: const u8[:], domain: const u8[:], path: const u8[:], bucket: const u8[:],
+) -> i64 {
     for index in jar.NameAt.len {
         let entry_name = jar.Data[jar.NameAt[index]..jar.NameAt[index] + jar.NameLen[index]];
         let entry_domain = jar.Data[jar.DomainAt[index]..jar.DomainAt[index] + jar.DomainLen[index]];
+        let entry_bucket = jar.Data[jar.BucketAt[index]..jar.BucketAt[index] + jar.BucketLen[index]];
         let entry_path = jar.Data[jar.PathAt[index]..jar.PathAt[index] + jar.PathLen[index]];
-        if entry_name == name && entry_domain == domain && entry_path == path { return index; }
+        if entry_name == name && entry_domain == domain && entry_path == path && entry_bucket == bucket { return index; }
     }
     return -1;
 }
 
 fn w2_cookiejar_append(
-    jar:        CookieJar&, name: const u8[:], value: const u8[:], domain: const u8[:], path: const u8[:],
+    jar:        CookieJar&, name: const u8[:], value: const u8[:], domain: const u8[:], bucket: const u8[:],
+    path:       const u8[:],
     expires_at: i64, creation_order: i64, persistent: bool, host_only: bool, secure: bool, quoted: bool,
 ) {
     jar.NameAt.push(jar.Data.len);
@@ -226,6 +240,9 @@ fn w2_cookiejar_append(
     jar.DomainAt.push(jar.Data.len);
     jar.DomainLen.push(domain.len);
     jar.Data.append(domain);
+    jar.BucketAt.push(jar.Data.len);
+    jar.BucketLen.push(bucket.len);
+    jar.Data.append(bucket);
     jar.PathAt.push(jar.Data.len);
     jar.PathLen.push(path.len);
     jar.Data.append(path);
@@ -243,7 +260,8 @@ fn w2_cookiejar_remove(jar: CookieJar&, index: i64) {
 }
 
 fn w2_cookiejar_remove_metadata(jar: CookieJar&, index: i64) {
-    jar.GarbageBytes += jar.NameLen[index] + jar.ValueLen[index] + jar.DomainLen[index] + jar.PathLen[index];
+    jar.GarbageBytes += jar.NameLen[index] + jar.ValueLen[index] + jar.DomainLen[index] +
+        jar.BucketLen[index] + jar.PathLen[index];
     var current = index;
     while current + 1 < jar.NameAt.len {
         jar.NameAt[current] = jar.NameAt[current + 1];
@@ -252,6 +270,8 @@ fn w2_cookiejar_remove_metadata(jar: CookieJar&, index: i64) {
         jar.ValueLen[current] = jar.ValueLen[current + 1];
         jar.DomainAt[current] = jar.DomainAt[current + 1];
         jar.DomainLen[current] = jar.DomainLen[current + 1];
+        jar.BucketAt[current] = jar.BucketAt[current + 1];
+        jar.BucketLen[current] = jar.BucketLen[current + 1];
         jar.PathAt[current] = jar.PathAt[current + 1];
         jar.PathLen[current] = jar.PathLen[current + 1];
         jar.ExpiresAt[current] = jar.ExpiresAt[current + 1];
@@ -269,6 +289,8 @@ fn w2_cookiejar_remove_metadata(jar: CookieJar&, index: i64) {
     jar.ValueLen.resize(length, 0);
     jar.DomainAt.resize(length, 0);
     jar.DomainLen.resize(length, 0);
+    jar.BucketAt.resize(length, 0);
+    jar.BucketLen.resize(length, 0);
     jar.PathAt.resize(length, 0);
     jar.PathLen.resize(length, 0);
     jar.ExpiresAt.resize(length, 0);
@@ -285,6 +307,7 @@ fn w2_cookiejar_compact(jar: CookieJar&) {
         let name = jar.Data[jar.NameAt[index]..jar.NameAt[index] + jar.NameLen[index]];
         let value = jar.Data[jar.ValueAt[index]..jar.ValueAt[index] + jar.ValueLen[index]];
         let domain = jar.Data[jar.DomainAt[index]..jar.DomainAt[index] + jar.DomainLen[index]];
+        let bucket = jar.Data[jar.BucketAt[index]..jar.BucketAt[index] + jar.BucketLen[index]];
         let path = jar.Data[jar.PathAt[index]..jar.PathAt[index] + jar.PathLen[index]];
         jar.NameAt[index] = data.len;
         data.append(name);
@@ -292,6 +315,8 @@ fn w2_cookiejar_compact(jar: CookieJar&) {
         data.append(value);
         jar.DomainAt[index] = data.len;
         data.append(domain);
+        jar.BucketAt[index] = data.len;
+        data.append(bucket);
         jar.PathAt[index] = data.len;
         data.append(path);
     }
@@ -363,6 +388,9 @@ fn w2_cookiejar_path_match(request_path: const u8[:], cookie_path: const u8[:]) 
 fn w2_cookiejar_domain(host: const u8[:], attribute: const u8[:]) -> u8[>..], bool, bool {
     if attribute.len == 0 { return str(host), true, true; }
     if w2_cookiejar_is_ip(host) {
+        // net/http's Cookie parser rejects IPv6 literals in Domain attributes.
+        // A host-only cookie still works because it arrives with no attribute.
+        if find(host, ":") >= 0 { return [], false, false; }
         if host != attribute { return [], false, false; }
         return str(host), true, true;
     }
@@ -394,6 +422,16 @@ fn w2_cookiejar_is_ip(host: const u8[:]) -> bool {
         if !ok || octet < 0 || octet > 255 { return false; }
     }
     return true;
+}
+
+fn w2_cookiejar_key(host: const u8[:]) -> u8[>..] {
+    if w2_cookiejar_is_ip(host) { return str(host); }
+    var last_dot = -1;
+    for index in host.len { if host[index] == '.' { last_dot = index; } }
+    if last_dot <= 0 { return str(host); }
+    var previous_dot = -1;
+    for index in last_dot { if host[index] == '.' { previous_dot = index; } }
+    return str(host[previous_dot + 1..]);
 }
 
 fn w2_cookiejar_secure_local(domain: const u8[:]) -> bool {

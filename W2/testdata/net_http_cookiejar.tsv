@@ -93,3 +93,42 @@ get|1000|http://www.example.test/|trailing=one
 reset|1000|-|-
 set|1000|http://www.example.test/|bad name=one; Path=/
 get|1000|http://www.example.test/|-
+reset|1000|-|-
+set|1000|http://www.bücher.test/|idna-host=one; Path=/
+get|1000|http://www.bücher.test/|idna-host=one
+get|1000|http://www.xn--bcher-kva.test/|idna-host=one
+get|1000|http://bücher.test/|-
+get|1000|http://xn--bcher-kva.test/|-
+get|1000|http://bar.bücher.test/|-
+get|1000|http://foo.www.xn--bcher-kva.test/|-
+get|1000|http://other.test/|-
+reset|1000|-|-
+set|1000|http://www.bücher.test/|idna-domain=one; Domain=xn--bcher-kva.test; Path=/
+get|1000|http://www.bücher.test/|idna-domain=one
+get|1000|http://www.xn--bcher-kva.test/|idna-domain=one
+get|1000|http://bücher.test/|idna-domain=one
+get|1000|http://xn--bcher-kva.test/|idna-domain=one
+get|1000|http://bar.bücher.test/|idna-domain=one
+get|1000|http://bar.xn--bcher-kva.test/|idna-domain=one
+get|1000|http://foo.www.bücher.test/|idna-domain=one
+get|1000|http://foo.www.xn--bcher-kva.test/|idna-domain=one
+get|1000|http://other.test/|-
+reset|1000|-|-
+set|1000|http://www.bücher.test/|idna-invalid=one; Domain=bücher.test; Path=/
+get|1000|http://www.bücher.test/|idna-invalid=one
+get|1000|http://www.xn--bcher-kva.test/|idna-invalid=one
+reset|1000|-|-
+set|1000|http://127.0.0.1/|ip-dot=one; Domain=.127.0.0.1; Path=/
+get|1000|http://127.0.0.1/|-
+reset|1000|-|-
+set|1000|http://[::1]/|ip6-domain=one; Domain=::1; Path=/
+get|1000|http://[::1]/|-
+reset|1000|-|-
+set|1000|http://com/|nil-psl=one; Domain=com; Path=/
+get|1000|http://com/|nil-psl=one
+get|1000|http://example.com/|-
+get|1000|http://notexample.com/|-
+reset|1000|-|-
+set|1000|http://www.foo.com/|nil-psl-subdomain=one; Domain=com; Path=/
+get|1000|http://bar.foo.com/|nil-psl-subdomain=one
+get|1000|http://other.com/|-
