@@ -261,13 +261,37 @@ func rollbackPostgreSQLTx(tx *sqlx.Tx, operation string, err error) error {
 	return fmt.Errorf(`%s: %w`, operation, err)
 }
 
-// reset sequence, to be called after TRUNCATE TABLE tablename
+// FixSerialSequence resets the table's ID sequence to MAX(id)+1 after a
+// truncate. It preserves its legacy panic-based behavior; use
+// FixSerialSequenceChecked to handle database errors.
 func (db *RDBMS) FixSerialSequence(table string) {
-	db.DoTransaction(func(tx *Tx) string {
-		next := tx.QInt(`SELECT COALESCE(MAX(id)+1,1) FROM ` + table)
-		tx.DoExec(`ALTER SEQUENCE ` + table + `_id_seq RESTART WITH ` + I.ToS(next))
-		return ``
-	})
+	L.PanicIf(db.FixSerialSequenceChecked(table), `RDBMS.FixSerialSequence failed`)
+}
+
+// FixSerialSequenceChecked resets the table's ID sequence to MAX(id)+1 in one
+// transaction and returns query, DDL, or commit errors. The table name is a
+// trusted SQL identifier, matching the Goose PostgreSQL adapter.
+func (db *RDBMS) FixSerialSequenceChecked(table string) error {
+	if db == nil || db.Adapter == nil {
+		return errors.New(`PostgreSQL connection is nil`)
+	}
+	tx, err := db.Adapter.Beginx()
+	if err != nil {
+		return fmt.Errorf(`begin PostgreSQL sequence reset: %w`, err)
+	}
+	var next int64
+	query := `SELECT COALESCE(MAX(id)+1,1) FROM ` + table
+	if err = tx.Get(&next, query); err != nil {
+		return rollbackPostgreSQLTx(tx, `read next sequence value`, err)
+	}
+	query = `ALTER SEQUENCE ` + table + `_id_seq RESTART WITH ` + I.ToS(next)
+	if _, err = tx.Exec(query); err != nil {
+		return rollbackPostgreSQLTx(tx, `restart sequence for `+table, err)
+	}
+	if err = tx.Commit(); err != nil {
+		return fmt.Errorf(`commit PostgreSQL sequence reset: %w`, err)
+	}
+	return nil
 }
 
 // query any number of columns, returns array of slice (to be exported directly to json, not for processing)

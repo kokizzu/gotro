@@ -20,6 +20,10 @@ type queryCapture struct {
 	args                     []driver.NamedValue
 	countResult              driver.Value
 	countResultSet           bool
+	sequenceNextID           driver.Value
+	sequenceNextIDSet        bool
+	sequenceQueryError       error
+	sequenceExecError        error
 	sessionIncResult         driver.Value
 	sessionIncResultSet      bool
 	sessionIncError          error
@@ -81,6 +85,15 @@ func (c *queryConn) QueryContext(_ context.Context, query string, args []driver.
 	c.capture.queryCalls++
 	if c.capture.sessionInitError != nil && strings.Contains(query, c.capture.sessionInitErrorContains) {
 		return nil, c.capture.sessionInitError
+	}
+	if strings.Contains(query, "SELECT COALESCE(MAX(id)+1,1) FROM") {
+		if c.capture.sequenceQueryError != nil {
+			return nil, c.capture.sequenceQueryError
+		}
+		if !c.capture.sequenceNextIDSet {
+			return &queryRows{columns: []string{"next_id"}, done: true}, nil
+		}
+		return &queryRows{columns: []string{"next_id"}, values: []driver.Value{c.capture.sequenceNextID}}, nil
 	}
 	if strings.Contains(query, "SELECT COALESCE((data->'value')::text,'') FROM") {
 		if c.capture.sessionAnyError != nil {
@@ -148,6 +161,9 @@ func (c *queryConn) ExecContext(_ context.Context, query string, args []driver.N
 	c.capture.execCalls++
 	if c.capture.sessionInitError != nil && strings.Contains(query, c.capture.sessionInitErrorContains) {
 		return nil, c.capture.sessionInitError
+	}
+	if strings.Contains(query, "ALTER SEQUENCE") && c.capture.sequenceExecError != nil {
+		return nil, c.capture.sequenceExecError
 	}
 	if strings.Contains(query, `UPDATE "session_records" SET deleted_by`) {
 		if c.capture.sessionDeleteError != nil {

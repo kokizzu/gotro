@@ -542,6 +542,11 @@ base-table initializer now uses Goose's named `__unique__pattern` and
 `_data_idx` indexes and parameterizes index/trigger catalog lookups; this also
 fixes the old misspelled unique-index check and unnamed GIN-index DDL. Goose
 returns its adapter error list, while Go exposes the first wrapped `error`.
+For sequence resets, Go also exposes `RDBMS.FixSerialSequenceChecked`; it
+returns query and `ALTER SEQUENCE` failures after rolling back the active
+transaction, and returns begin/commit errors directly. The existing
+`FixSerialSequence` signature remains and panics on those errors, matching
+Go's legacy transaction style.
 
 Goose keeps zero-time formatting separate from epoch formatting: `T::To*`
 helpers treat `EMPTY` as Go's zero `time.Time` and return empty text, while
