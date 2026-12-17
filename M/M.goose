@@ -646,6 +646,10 @@ fn StringBoolMapToJson(values: dictionary<const u8[:], bool>&) -> u8[>..] {
     return result;
 }
 
+fn m_json_float_is_finite(value: f64) -> bool {
+    return value == value && value < INF && value > -INF;
+}
+
 fn StringFloatMapToJson(values: dictionary<const u8[:], f64>&) -> u8[>..] {
     var result: u8[>..] = [];
     result.push('{');
@@ -655,7 +659,7 @@ fn StringFloatMapToJson(values: dictionary<const u8[:], f64>&) -> u8[>..] {
         let key = keys[index];
         let value = values.get(key);
         guard value else { abort("sorted map key was not found"); }
-        assert(value == value && value < 1.0e308 && value > -1.0e308);
+        if !m_json_float_is_finite(value) { return []; }
         json_quote(result, key);
         result.push(':');
         json::format_number(result, value);
@@ -815,7 +819,7 @@ fn IntFloatMapToJson(values: dictionary<i64, f64>&) -> u8[>..] {
         let key = keys[index];
         let value = values.get(key);
         guard value else { abort("sorted integer map key was not found"); }
-        assert(value == value && value < 1.0e308 && value > -1.0e308);
+        if !m_json_float_is_finite(value) { return []; }
         var key_text: u8[>..] = [];
         format_int(key_text, key);
         json_quote(result, key_text);

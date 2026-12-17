@@ -1085,7 +1085,9 @@ with those fixed key/value types to the corresponding typed encoders. Their
 the Go `map[string]any` helpers for explicit dynamic values. The matching
 `M::IntoJson`, `M::IntoMsgp`, and `M::IntoJsonPretty` overloads report failures
 through a success flag; JSON rejects unsupported nested values, while
-MessagePack preserves valid extensions. `M::Pretty(X::Any, separator)` mirrors
+MessagePack preserves valid extensions. Float-map JSON accepts every finite
+`f64` and returns empty output for NaN or either infinity, matching Go's JSON
+marshal failure result. `M::Pretty(X::Any, separator)` mirrors
 `M.SX.Pretty` for explicit dynamic maps: it sorts string keys, formats scalar
 values, byte slices, arrays, and nested maps like Go's `%+v`, then appends the
 separator after each entry. Nested maps support homogeneous bool, signed

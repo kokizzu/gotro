@@ -3,6 +3,7 @@ package X
 import (
 	"bytes"
 	"encoding/json"
+	"math"
 	"reflect"
 	"strings"
 	"testing"
@@ -46,6 +47,40 @@ func TestNumericConverters(t *testing.T) {
 	}
 	if ToF(` .5 `) != 0 {
 		t.Fatalf("ToF should reject surrounding whitespace like strconv.ParseFloat")
+	}
+}
+
+func TestNonFiniteJSONMapConverters(t *testing.T) {
+	cases := []struct {
+		name  string
+		value any
+	}{
+		{name: "string key NaN", value: map[string]float64{"value": math.NaN()}},
+		{name: "string key infinity", value: map[string]any{"value": math.Inf(1)}},
+		{name: "integer key NaN", value: map[int64]float64{1: math.NaN()}},
+		{name: "integer key infinity", value: map[int64]float64{1: math.Inf(1)}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := ToJson(tc.value); got != "" {
+				t.Fatalf("ToJson(non-finite map) should return empty output, got %q", got)
+			}
+			if got := ToJsonPretty(tc.value); got != "" {
+				t.Fatalf("ToJsonPretty(non-finite map) should return empty output, got %q", got)
+			}
+		})
+	}
+	if got := ToJson(map[string]float64{"value": 1.5e308}); got == "" {
+		t.Fatal("ToJson should accept finite float64 values above 1e308")
+	}
+	if got := ToJsonPretty(map[string]float64{"value": 1.5e308}); got == "" {
+		t.Fatal("ToJsonPretty should accept finite float64 values above 1e308")
+	}
+	if got := ToJson(map[int64]float64{1: 1.5e308}); got == "" {
+		t.Fatal("ToJson should accept finite integer-keyed float64 values above 1e308")
+	}
+	if got := ToJsonPretty(map[int64]float64{1: 1.5e308}); got == "" {
+		t.Fatal("ToJsonPretty should accept finite integer-keyed float64 values above 1e308")
 	}
 }
 

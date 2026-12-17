@@ -316,6 +316,34 @@ fn main() {
     let float_value, float_ok = json::as_f64(json::member(float_root, "pi"));
     assert(float_error.len == 0 && float_ok && float_value == 3.5);
 
+    var large_floats = dictionary<const u8[:], f64> {};
+    M::Put(large_floats, "large", 1.5e308);
+    let large_float_json = M::ToJson(large_floats);
+    var large_float_document: json::Node[>..] = [];
+    var large_float_decoded:  u8[>..]         = [];
+    let large_float_root, large_float_error = json::parse(large_float_json, large_float_document, large_float_decoded);
+    let large_float_value, large_float_ok = json::as_f64(json::member(large_float_root, "large"));
+    assert(large_float_error.len == 0 && large_float_ok && large_float_value == 1.5e308);
+    assert(M::ToJsonPretty(large_floats).len > 0);
+    var large_int_floats = dictionary<i64, f64> {};
+    M::Put(large_int_floats, 1, 1.5e308);
+    let large_int_float_json = M::ToJson(large_int_floats);
+    var large_int_float_document: json::Node[>..] = [];
+    var large_int_float_decoded:  u8[>..]         = [];
+    let large_int_float_root, large_int_float_error = json::parse(large_int_float_json, large_int_float_document, large_int_float_decoded);
+    let large_int_float_value, large_int_float_ok = json::as_f64(json::member(large_int_float_root, "1"));
+    assert(large_int_float_error.len == 0 && large_int_float_ok && large_int_float_value == 1.5e308);
+    assert(M::ToJsonPretty(large_int_floats).len > 0);
+
+    var non_finite_string_floats = dictionary<const u8[:], f64> {};
+    M::Put(non_finite_string_floats, "nan", INF - INF);
+    assert(M::ToJson(non_finite_string_floats).len == 0);
+    assert(M::ToJsonPretty(non_finite_string_floats).len == 0);
+    var infinite_int_floats = dictionary<i64, f64> {};
+    M::Put(infinite_int_floats, 1, INF);
+    assert(M::ToJson(infinite_int_floats).len == 0);
+    assert(M::ToJsonPretty(infinite_int_floats).len == 0);
+
     var int_key_values = dictionary<i64, const u8[:]> {};
     M::Put(int_key_values, -2, "minus two");
     assert(M::IntStringMapToJson(int_key_values) == "{\"-2\":\"minus two\"}");
