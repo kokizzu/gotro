@@ -282,3 +282,28 @@ func TestMigrationBig(t *testing.T) {
 		})
 	})
 }
+
+func TestMigrationHookOrder(t *testing.T) {
+	if dbConn == nil {
+		t.Skip(`docker unavailable`)
+	}
+	const tableName TableName = `test_migration_hook_order`
+	a := &Adapter{dbConn, reconnect}
+	defer a.DropTable(string(tableName))
+
+	var got []string
+	props := &TableProp{
+		Fields:                   []Field{{Name: `name`, Type: String}},
+		Engine:                   Memtx,
+		PreReformatMigrationHook: func(*Adapter) { got = append(got, `reformat`) },
+		PreUnique1MigrationHook:  func(*Adapter) { got = append(got, `unique1`) },
+		PreUnique2MigrationHook:  func(*Adapter) { got = append(got, `unique2`) },
+		PreUnique3MigrationHook:  func(*Adapter) { got = append(got, `unique3`) },
+		PreUniquesMigrationHook:  func(*Adapter) { got = append(got, `uniques`) },
+		PreSpatialMigrationHook:  func(*Adapter) { got = append(got, `spatial`) },
+	}
+	if !a.UpsertTable(tableName, props) {
+		t.Fatal(`UpsertTable failed`)
+	}
+	assert.Equal(t, []string{`reformat`, `unique1`, `unique2`, `unique3`, `uniques`, `spatial`}, got)
+}

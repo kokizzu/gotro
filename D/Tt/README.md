@@ -93,14 +93,19 @@ backfill must be built with a C compiler; `goose run` uses an in-process JIT
 that does not support worker threads. `TarantoolUpsertTable` creates indexes
 with `if_not_exists`; use the explicit reconciliation API below when the
 previous index definitions are available. `TarantoolCheckTable(s)` verifies
-field names and types, not indexes. `TarantoolMigrateTablesWithHooks` offers a phase callback
-with the phase, space name, and live client before reformatting and before
-unique1/2/3, compound-unique, and spatial index stages. As in Go, these phases
+field names and types, not indexes. `TarantoolMigrateTablesWithHooks` offers a
+phase callback with the phase, space name, and live client before reformatting,
+and before unique1/2/3, compound-unique, and spatial index stages. As in Go, these phases
 run even when the corresponding index is not configured; the existing
-migration functions use no-op callbacks. The compiled protocol-peer
-integration verifies worker connections, ranged backfill SQL, hook order,
-sequence and index calls, and schema checks; it does not replace a live
-Tarantool server check.
+migration functions use no-op callbacks. The Go adapter's
+`PreReformatMigrationHook`, `PreUnique1MigrationHook`,
+`PreUnique2MigrationHook`, `PreUnique3MigrationHook`,
+`PreUniquesMigrationHook`, and `PreSpatialMigrationHook` fields run in that
+same order. `make test-tarantool-migration-hooks` and
+`make goose-test-tarantool-migration` exercise the Go and Goose paths. The
+compiled protocol-peer integration verifies worker connections, ranged
+backfill SQL, hook order, sequence and index calls, and schema checks; it does
+not replace a live Tarantool server check.
 
 `TarantoolReconcileIndexes(client, space, previous, desired)` applies an
 explicit index-only migration using the previous and desired table

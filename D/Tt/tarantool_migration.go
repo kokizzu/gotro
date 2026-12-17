@@ -228,9 +228,9 @@ func (a *Adapter) UpsertTable(tableName TableName, prop *TableProp) bool {
 			},
 		})
 	}
-	if prop.PreUnique3MigrationHook != nil {
-		Descr(`PreUnique3MigrationHook`)
-		prop.PreUnique3MigrationHook(a)
+	if prop.PreUnique1MigrationHook != nil {
+		Descr(`PreUnique1MigrationHook`)
+		prop.PreUnique1MigrationHook(a)
 	}
 	// only create unique if not "id"
 	if prop.Unique1 != `` && !(prop.AutoIncrementId && prop.Unique1 == IdCol) {

@@ -7592,6 +7592,8 @@ if (operation === 'version') {
   await runClickHouseHttpPoolIntegration();
 } else if (operation === 'test-tarantool-pool') {
   await runTarantoolPoolIntegration();
+} else if (operation === 'test-tarantool-migration') {
+  await runTarantoolMigrationIntegration();
 } else if (operation === 'test-w2-http') {
   await runW2HttpServerIntegration();
 } else if (operation === 'test-w2-http-client') {
@@ -7649,5 +7651,5 @@ if (operation === 'version') {
 } else if (operation === 'test-redis-cluster-pool') {
   await runRedisClusterPoolIntegration();
 } else {
-  throw new Error('Usage: make goose-version | goose-fetch | goose-check | goose-test | goose-test-integration | goose-test-tarantool-pool | goose-test-w2-http | goose-test-w2-http-client | goose-test-w2-http-client-socks5 | goose-test-clickhouse-http-pool | goose-test-postgres-integration | goose-test-postgres-pool | goose-test-redis | goose-test-redis-pool | goose-test-redis-cluster | goose-test-redis-cluster-pool | test-crypto-interoperability | goose-format | goose-format-file | goose-format-check | benchmark-z-template | benchmark-goose-any');
+  throw new Error('Usage: make goose-version | goose-fetch | goose-check | goose-test | goose-test-integration | goose-test-tarantool-pool | goose-test-tarantool-migration | goose-test-w2-http | goose-test-w2-http-client | goose-test-w2-http-client-socks5 | goose-test-clickhouse-http-pool | goose-test-postgres-integration | goose-test-postgres-pool | goose-test-redis | goose-test-redis-pool | goose-test-redis-cluster | goose-test-redis-cluster-pool | test-crypto-interoperability | goose-format | goose-format-file | goose-format-check | benchmark-z-template | benchmark-goose-any');
 }

@@ -6,6 +6,11 @@
 verify-tarantool-stack:
 	bash ./scripts/verify-tarantool-stack.sh
 
+.PHONY: test-tarantool-migration-hooks
+# Focused Go migration-hook order test against the disposable Tarantool container.
+test-tarantool-migration-hooks:
+	go test -count=1 ./D/Tt -run '^TestMigrationHookOrder$$'
+
 verify-core:
 	bash ./scripts/verify-core.sh
 
@@ -216,6 +221,11 @@ goose-test-integration: goose-fetch
 
 goose-test-tarantool-pool: goose-fetch
 	node scripts/goose.mjs test-tarantool-pool
+
+.PHONY: goose-test-tarantool-migration
+# Focused Goose Tarantool schema-migration protocol-peer integration test.
+goose-test-tarantool-migration: goose-fetch
+	node scripts/goose.mjs test-tarantool-migration
 
 goose-test-w2-http: goose-fetch
 	node scripts/goose.mjs test-w2-http
