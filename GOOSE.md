@@ -513,6 +513,12 @@ these operations and keep their signatures. The upsert preserves unrelated
 session fields (and keeps existing expiry on `SetVal`); `FadeVal` replaces the
 expiry. Session values must be JSON-marshalable in Go, while Goose accepts its
 explicit `X::Any` JSON-compatible subset.
+Go also provides typed `SetFloat`, `SetBool`, `FadeFloat`, and `FadeBool`
+wrappers matching the Goose session API, along with checked `SetStrChecked`,
+`SetIntChecked`, `SetFloatChecked`, `SetBoolChecked`, `FadeStrChecked`,
+`FadeIntChecked`, `FadeFloatChecked`, and `FadeBoolChecked` variants that return
+the row ID, found flag, and error. The older void typed setters keep their
+signatures and panic on encoding/database errors.
 For stored JSON numbers, Goose parses JSONB's numeric text into `float64` and
 uses Go-compatible fixed-format output; this also matches Go's precision loss
 for integer values above 2^53.

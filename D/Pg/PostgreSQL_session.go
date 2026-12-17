@@ -118,11 +118,23 @@ func (sess PostgreSession) FadeValChecked(key string, val any, sec int64) (id in
 }
 
 func (sess PostgreSession) FadeStr(key, val string, sec int64) {
-	sess.FadeVal(key, val, sec)
+	_, _, err := sess.FadeStrChecked(key, val, sec)
+	L.PanicIf(err, `PostgreSession.FadeStr failed`)
 }
 
 func (sess PostgreSession) FadeInt(key string, val int64, sec int64) {
-	sess.FadeVal(key, val, sec)
+	_, _, err := sess.FadeIntChecked(key, val, sec)
+	L.PanicIf(err, `PostgreSession.FadeInt failed`)
+}
+
+func (sess PostgreSession) FadeFloat(key string, val float64, sec int64) {
+	_, _, err := sess.FadeFloatChecked(key, val, sec)
+	L.PanicIf(err, `PostgreSession.FadeFloat failed`)
+}
+
+func (sess PostgreSession) FadeBool(key string, val bool, sec int64) {
+	_, _, err := sess.FadeBoolChecked(key, val, sec)
+	L.PanicIf(err, `PostgreSession.FadeBool failed`)
 }
 
 func (sess PostgreSession) FadeMSX(key string, val M.SX, sec int64) {
@@ -371,13 +383,73 @@ func (sess PostgreSession) setValueJSONChecked(key string, encoded []byte, expir
 }
 
 func (sess PostgreSession) SetStr(key, val string) {
-	sess.SetVal(key, val)
+	_, _, err := sess.SetStrChecked(key, val)
+	L.PanicIf(err, `PostgreSession.SetStr failed`)
 }
 
 func (sess PostgreSession) SetInt(key string, val int64) {
-	sess.SetVal(key, val)
+	_, _, err := sess.SetIntChecked(key, val)
+	L.PanicIf(err, `PostgreSession.SetInt failed`)
+}
+
+func (sess PostgreSession) SetFloat(key string, val float64) {
+	_, _, err := sess.SetFloatChecked(key, val)
+	L.PanicIf(err, `PostgreSession.SetFloat failed`)
+}
+
+func (sess PostgreSession) SetBool(key string, val bool) {
+	_, _, err := sess.SetBoolChecked(key, val)
+	L.PanicIf(err, `PostgreSession.SetBool failed`)
 }
 
 func (sess PostgreSession) SetMSX(key string, val M.SX) {
 	sess.SetVal(key, val)
+}
+
+// SetStrChecked stores a string session value and returns the row ID, whether
+// PostgreSQL returned a row, and any database error.
+func (sess PostgreSession) SetStrChecked(key, val string) (id int64, found bool, err error) {
+	return sess.SetValChecked(key, val)
+}
+
+// SetIntChecked stores an integer session value and returns the row ID, whether
+// PostgreSQL returned a row, and any database error.
+func (sess PostgreSession) SetIntChecked(key string, val int64) (id int64, found bool, err error) {
+	return sess.SetValChecked(key, val)
+}
+
+// SetFloatChecked stores a float session value and returns the row ID, whether
+// PostgreSQL returned a row, and any encoding or database error.
+func (sess PostgreSession) SetFloatChecked(key string, val float64) (id int64, found bool, err error) {
+	return sess.SetValChecked(key, val)
+}
+
+// SetBoolChecked stores a boolean session value and returns the row ID, whether
+// PostgreSQL returned a row, and any database error.
+func (sess PostgreSession) SetBoolChecked(key string, val bool) (id int64, found bool, err error) {
+	return sess.SetValChecked(key, val)
+}
+
+// FadeStrChecked stores a string session value with an expiration in seconds
+// and returns the row ID, row-found status, and database error.
+func (sess PostgreSession) FadeStrChecked(key, val string, sec int64) (id int64, found bool, err error) {
+	return sess.FadeValChecked(key, val, sec)
+}
+
+// FadeIntChecked stores an integer session value with an expiration in seconds
+// and returns the row ID, row-found status, and database error.
+func (sess PostgreSession) FadeIntChecked(key string, val, sec int64) (id int64, found bool, err error) {
+	return sess.FadeValChecked(key, val, sec)
+}
+
+// FadeFloatChecked stores a float session value with an expiration in seconds
+// and returns the row ID, row-found status, and encoding or database error.
+func (sess PostgreSession) FadeFloatChecked(key string, val float64, sec int64) (id int64, found bool, err error) {
+	return sess.FadeValChecked(key, val, sec)
+}
+
+// FadeBoolChecked stores a boolean session value with an expiration in seconds
+// and returns the row ID, row-found status, and database error.
+func (sess PostgreSession) FadeBoolChecked(key string, val bool, sec int64) (id int64, found bool, err error) {
+	return sess.FadeValChecked(key, val, sec)
 }
