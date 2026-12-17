@@ -32,6 +32,33 @@ func TestFixedTimeFormatters(t *testing.T) {
 	}
 }
 
+func TestIsoNanoFormatAtLocationParity(t *testing.T) {
+	location, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Fatalf("load timezone: %v", err)
+	}
+	cases := []struct {
+		name    string
+		seconds int64
+		nanos   int64
+		want    string
+	}{
+		{name: "before daylight transition", seconds: 1710053999, nanos: 123456789, want: `2024-03-10T01:59:59.123456`},
+		{name: "after daylight transition", seconds: 1710054000, nanos: 987654321, want: `2024-03-10T03:00:00.987654`},
+		{name: "negative fractional timestamp", seconds: -1, nanos: 500000000, want: `1969-12-31T18:59:59.5`},
+		{name: "submicrosecond fraction", seconds: -1, nanos: 123, want: `1969-12-31T18:59:59`},
+		{name: "far future outside UnixNano range", seconds: 253402300799, nanos: 987654321, want: `9999-12-31T18:59:59.987654`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := ToIsoStr(time.Unix(tc.seconds, tc.nanos).In(location))
+			if got != tc.want {
+				t.Fatalf("ToIsoStr mismatch: got %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestEpochAndUnixConverters(t *testing.T) {
 	if got := ToEpoch(`1970-01-02`); got != 86400 {
 		t.Fatalf("ToEpoch mismatch: %d", got)

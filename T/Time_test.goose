@@ -115,6 +115,18 @@ fn main() {
     var new_york = T::Location {};
     let new_york_ok = T::LoadLocation("America/New_York", new_york);
     assert(new_york_ok);
+    let ny_precision, ny_precision_ok = T::ToIsoNanoStrAtLocation(1710053999, 123456789, new_york);
+    assert(ny_precision_ok && ny_precision == "2024-03-10T01:59:59.123456");
+    let ny_after_dst_precision, ny_after_dst_precision_ok = T::ToIsoNanoStrAtLocation(1710054000, 987654321, new_york);
+    assert(ny_after_dst_precision_ok && ny_after_dst_precision == "2024-03-10T03:00:00.987654");
+    let ny_negative_precision, ny_negative_precision_ok = T::ToIsoNanoStrAtLocation(-1, 500000000, new_york);
+    assert(ny_negative_precision_ok && ny_negative_precision == "1969-12-31T18:59:59.5");
+    let ny_submicro_precision, ny_submicro_precision_ok = T::ToIsoNanoStrAtLocation(-1, 123, new_york);
+    assert(ny_submicro_precision_ok && ny_submicro_precision == "1969-12-31T18:59:59");
+    let ny_far_future_precision, ny_far_future_precision_ok = T::ToIsoNanoStrAtLocation(253402300799, 987654321, new_york);
+    assert(ny_far_future_precision_ok && ny_far_future_precision == "9999-12-31T18:59:59.987654");
+    let invalid_subseconds, invalid_subseconds_ok = T::ToIsoNanoStrAtLocation(0, 1000000000, new_york);
+    assert(!invalid_subseconds_ok && invalid_subseconds.len == 0);
     let new_york_winter, winter_ok = T::LocationOffsetAt(1705320000, new_york);
     let new_york_summer, summer_ok = T::LocationOffsetAt(1721044800, new_york);
     assert(winter_ok && new_york_winter == -18000);

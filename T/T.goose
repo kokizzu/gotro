@@ -795,12 +795,29 @@ fn ToIsoNanoStr(unix_nanoseconds: i64) -> u8[>..] {
     return iso_nano_str(unix_nanoseconds, false);
 }
 
+// ToIsoNanoStrAtLocation formats Unix seconds and nanoseconds in an IANA
+// location, preserving Go's full time.Time range and six-digit ISO precision.
+// Fractional seconds are truncated to six digits with trailing zeros omitted.
+fn ToIsoNanoStrAtLocation(unix_seconds: i64, nanoseconds: i64, location: Location&) -> u8[>..], bool {
+    if nanoseconds < 0 || nanoseconds >= 1000000000 { return [], false; }
+    let local_seconds, ok = UnixAtLocation(unix_seconds, location);
+    if !ok { return [], false; }
+    var result = ToIsoStr(local_seconds);
+    append_iso_fraction(result, nanoseconds);
+    return result, true;
+}
+
 fn iso_nano_str(unix_nanoseconds: i64, use_local_zone: bool) -> u8[>..] {
     var seconds = floor_div(unix_nanoseconds, 1000000000);
     let nanoseconds = unix_nanoseconds - seconds * 1000000000;
     if use_local_zone { seconds = local_unix_seconds(seconds); }
     var result: u8[>..] = [];
     result.append(ToIsoStr(seconds));
+    append_iso_fraction(result, nanoseconds);
+    return result;
+}
+
+fn append_iso_fraction(result: u8[>..]&, nanoseconds: i64) {
     let micros = nanoseconds / 1000;
     if micros > 0 {
         var fraction: u8[>..] = [];
@@ -809,7 +826,6 @@ fn iso_nano_str(unix_nanoseconds: i64, use_local_zone: bool) -> u8[>..] {
         result.push('.');
         result.append(fraction);
     }
-    return result;
 }
 
 fn DateStr() -> u8[>..] {
