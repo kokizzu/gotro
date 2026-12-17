@@ -1,0 +1,9 @@
+# case|JSON value|Go M.SX.GetStr result (@empty@ means empty string)
+string|"hello"|hello
+boolean-true|true|true
+boolean-false|false|false
+integer|42|42
+float|1.25|1.25
+null|null|@empty@
+array|[1,2]|@empty@
+object|{"a":1}|@empty@

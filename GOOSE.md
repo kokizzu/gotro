@@ -492,8 +492,9 @@ binary values follow Go JSON's base64-string encoding. Non-finite float writes
 are rejected before sending SQL. The adapter uses Go's default session actor
 ID (`1`), and callers supply trusted table identifiers as they do to the
 existing PostgreSQL table helpers. `Expiry` applies Go's integer conversion,
-including `true` as `1` and `false` as `0`. PostgreSQL JSONB may normalize
-numeric text.
+including `true` as `1` and `false` as `0`. `GetStr` returns an empty string
+for stored JSON null, array, and object values, matching Go's `M.SX.GetStr`.
+PostgreSQL JSONB may normalize numeric text.
 Both PostgreSQL session increment implementations merge through the shared
 `jsonb_merge` function and read the value from `RETURNING`. Go's
 `PostgreSession.IncChecked` returns database errors; the legacy `Inc` method

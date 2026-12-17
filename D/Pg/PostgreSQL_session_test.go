@@ -81,3 +81,37 @@ func TestPostgreSessionExpiryConversionFixture(t *testing.T) {
 		t.Fatalf("session expiry fixture has %d cases, want 6", cases)
 	}
 }
+
+func TestPostgreSessionGetStrConversionFixture(t *testing.T) {
+	contents, err := os.ReadFile("session_getstr_parity.tsv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := 0
+	for lineNumber, line := range strings.Split(string(contents), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		fields := strings.Split(line, "|")
+		if len(fields) != 3 {
+			t.Fatalf("fixture line %d has %d fields, want 3", lineNumber+1, len(fields))
+		}
+		var value any
+		if err := json.Unmarshal([]byte(fields[1]), &value); err != nil {
+			t.Fatalf("fixture line %d value JSON: %v", lineNumber+1, err)
+		}
+		want := fields[2]
+		if want == "@empty@" {
+			want = ""
+		}
+		got := (M.SX{SESSION_VALUE_KEY: value}).GetStr(SESSION_VALUE_KEY)
+		if got != want {
+			t.Errorf("fixture %q conversion = %q, want %q", fields[0], got, want)
+		}
+		cases++
+	}
+	if cases != 8 {
+		t.Fatalf("session GetStr fixture has %d cases, want 8", cases)
+	}
+}

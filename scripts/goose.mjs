@@ -5748,9 +5748,13 @@ async function runPostgresIntegration() {
       name: 'value', oid: 25, size: -1, values: null, bind: ['\\x00017f80ff', '\\x'],
       valuesByBind: new Map([['\\x00017f80ff', ['00017f80ff']], ['\\x', ['']]]),
     }],
-    ["SELECT COALESCE(data->>'value','') FROM session_records WHERE unique_id = $1 AND NOT is_deleted", {
-      name: 'value', oid: 25, size: -1, values: null, bind: ['session-key', 'session-int-key'],
-      valuesByBind: new Map([['session-key', ['session-value']], ['session-int-key', ['123']]]),
+    ["SELECT CASE WHEN jsonb_typeof(data->'value') IN ('array','object','null') THEN '' ELSE COALESCE(data->>'value','') END FROM session_records WHERE unique_id = $1 AND NOT is_deleted", {
+      name: 'value', oid: 25, size: -1, values: null,
+      bind: ['session-key', 'session-int-key', 'session-array-key', 'session-object-key', 'session-null-key'],
+      valuesByBind: new Map([
+        ['session-key', ['session-value']], ['session-int-key', ['123']],
+        ['session-array-key', ['']], ['session-object-key', ['']], ['session-null-key', ['']],
+      ]),
     }],
     ["SELECT CASE WHEN jsonb_typeof(data->'value') = 'boolean' THEN CASE WHEN data->'value' = 'true'::jsonb THEN '1' ELSE '0' END ELSE COALESCE(data->>'value','') END FROM session_records WHERE unique_id = $1 AND NOT is_deleted", {
       name: 'value', oid: 25, size: -1, values: null, bind: ['session-int-key', 'session-bool-key'],
@@ -6582,10 +6586,10 @@ async function runPostgresIntegration() {
       || counts.sslRequest !== 2
       || counts.sslRefusal !== 2
       || counts.parse !== 192
-      || counts.bind !== 281
-      || counts.describe !== 281
-      || counts.execute !== 281
-      || counts.sync !== 281
+      || counts.bind !== 284
+      || counts.describe !== 284
+      || counts.execute !== 284
+      || counts.sync !== 284
       || tlsCounts.sslRequest !== 2
       || tlsCounts.handshake < 2
       || tlsCounts.startup !== 2

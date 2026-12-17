@@ -76,6 +76,25 @@ fn test_postgres_session_expiry_conversion_fixture() {
     assert(cases == 6);
 }
 
+fn test_postgres_session_getstr_conversion_fixture() {
+    let fixture = L::ReadFile("D/Pg/session_getstr_parity.tsv");
+    var cases = 0;
+    for line in split(fixture, '\n') {
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = split(line, '|');
+        assert(fields.len == 3);
+        let value, valid = X::AnyFromJson(fields[1]);
+        var actual = X::ToS(value);
+        let kind = X::AnyKind(value);
+        if kind == X::AnyKindNil || kind == X::AnyKindArray || kind == X::AnyKindMap { actual = []; }
+        var expected: u8[>..] = fields[2];
+        if expected == "@empty@" { expected = []; }
+        assert(valid && actual == expected);
+        cases++;
+    }
+    assert(cases == 8);
+}
+
 fn test_postgres_json_row(adapter: Pg::Adapter&) {
     let fixture = L::ReadFile("D/Pg/json_row_parity.tsv");
     var cases = 0;
@@ -441,6 +460,7 @@ fn test_postgres_row_lifecycle(adapter: Pg::Adapter&) {
 
 fn main() {
     test_postgres_session_expiry_conversion_fixture();
+    test_postgres_session_getstr_conversion_fixture();
     var port_text: u8[>..] = [];
     assert(env("GOTRO_PG_TEST_PORT", port_text));
     var port: i64 = 0;
@@ -464,6 +484,12 @@ fn main() {
 
     let session_string, session_string_found, session_string_errors = PgSession::GetStr(adapter, "session_records", "session-key");
     assert(session_string_errors.len == 0 && session_string_found && session_string == "session-value");
+    let session_array_string, session_array_string_found, session_array_string_errors = PgSession::GetStr(adapter, "session_records", "session-array-key");
+    assert(session_array_string_errors.len == 0 && session_array_string_found && session_array_string == "");
+    let session_object_string, session_object_string_found, session_object_string_errors = PgSession::GetStr(adapter, "session_records", "session-object-key");
+    assert(session_object_string_errors.len == 0 && session_object_string_found && session_object_string == "");
+    let session_null_string, session_null_string_found, session_null_string_errors = PgSession::GetStr(adapter, "session_records", "session-null-key");
+    assert(session_null_string_errors.len == 0 && session_null_string_found && session_null_string == "");
     let session_integer, session_integer_found, session_integer_errors = PgSession::GetInt(adapter, "session_records", "session-int-key");
     assert(session_integer_errors.len == 0 && session_integer_found && session_integer == 123);
     let session_boolean_integer, session_boolean_integer_found, session_boolean_integer_errors = PgSession::GetInt(adapter, "session_records", "session-bool-key");

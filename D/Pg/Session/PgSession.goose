@@ -22,16 +22,19 @@ fn Init(adapter: Pg::Adapter&, table: const u8[:], users_table: const u8[:]) -> 
     return Pg::CreateBaseTable(adapter, table, users_table);
 }
 
-// GetStr returns the PostgreSQL JSONB text form of the value field. It matches
-// Go for strings, booleans, and ordinary integers; JSONB may normalize large
-// or fractional numbers differently from Go's float64-backed M.SX. Missing,
-// deleted, and null values return an empty string.
+// GetStr matches Go's scalar M.SX.GetStr conversions. Null, array, and object
+// values return an empty string; JSONB may normalize numeric text differently
+// from Go's float64-backed map values.
 fn GetStr(adapter: Pg::Adapter&, table: const u8[:], key: const u8[:]) -> u8[>..], bool, pg::Error[] {
     var params = pg::Params { .. };
     pg::param(params, key);
     return Pg::QStr(
         adapter,
-        str("SELECT COALESCE(data->>'value','') FROM ", table, " WHERE unique_id = $1 AND NOT is_deleted"),
+        str(
+            "SELECT CASE WHEN jsonb_typeof(data->'value') IN ('array','object','null') THEN '' ",
+            "ELSE COALESCE(data->>'value','') END FROM ", table,
+            " WHERE unique_id = $1 AND NOT is_deleted",
+        ),
         params,
     );
 }
