@@ -30,6 +30,13 @@ type queryCapture struct {
 	sessionDataResult   driver.Value
 	sessionDataSet      bool
 	sessionDataError    error
+	sessionWriteKey     string
+	sessionWriteResult  driver.Value
+	sessionWriteSet     bool
+	sessionWriteError   error
+	sessionDeleteRows   int64
+	sessionDeleteSet    bool
+	sessionDeleteError  error
 	queryCalls          int
 	execCalls           int
 	commitCalls         int
@@ -91,6 +98,18 @@ func (c *queryConn) QueryContext(_ context.Context, query string, args []driver.
 		}
 		return &queryRows{columns: []string{"data"}, values: []driver.Value{c.capture.sessionDataResult}}, nil
 	}
+	if strings.Contains(query, `INSERT INTO "session_records" (unique_id, data, created_by)`) && strings.Contains(query, "ON CONFLICT (unique_id)") {
+		if c.capture.sessionWriteError != nil {
+			return nil, c.capture.sessionWriteError
+		}
+		if len(args) < 2 || args[0].Value != c.capture.sessionWriteKey {
+			return nil, errors.New("unexpected PostgreSQL session write key")
+		}
+		if !c.capture.sessionWriteSet {
+			return &queryRows{columns: []string{"id"}, done: true}, nil
+		}
+		return &queryRows{columns: []string{"id"}, values: []driver.Value{c.capture.sessionWriteResult}}, nil
+	}
 	if strings.Contains(query, "INSERT INTO") && strings.Contains(query, "session_records") && strings.Contains(query, "jsonb_merge") {
 		if c.capture.sessionIncError != nil {
 			return nil, c.capture.sessionIncError
@@ -117,6 +136,14 @@ func (c *queryConn) ExecContext(_ context.Context, query string, args []driver.N
 	c.capture.queries = append(c.capture.queries, query)
 	c.capture.args = append([]driver.NamedValue(nil), args...)
 	c.capture.execCalls++
+	if strings.Contains(query, `UPDATE "session_records" SET deleted_by`) {
+		if c.capture.sessionDeleteError != nil {
+			return nil, c.capture.sessionDeleteError
+		}
+		if c.capture.sessionDeleteSet {
+			return driver.RowsAffected(c.capture.sessionDeleteRows), nil
+		}
+	}
 	return driver.RowsAffected(1), nil
 }
 

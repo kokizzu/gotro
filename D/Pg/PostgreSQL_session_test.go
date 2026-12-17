@@ -318,3 +318,159 @@ func TestPostgreSessionCheckedReadMissingAndErrors(t *testing.T) {
 		}
 	})
 }
+
+func TestPostgreSessionCheckedWrites(t *testing.T) {
+	t.Run("SetVal preserves arbitrary keys and merges the value", func(t *testing.T) {
+		key := `session'key`
+		capture := &queryCapture{sessionWriteKey: key, sessionWriteResult: int64(17), sessionWriteSet: true}
+		db := sqlx.NewDb(sql.OpenDB(queryConnector{capture: capture}), "postgres-session-set-checked")
+		t.Cleanup(func() { _ = db.Close() })
+		session := PostgreSession{Pool: &RDBMS{Adapter: db}, Table: "session_records"}
+
+		id, found, err := session.SetValChecked(key, M.SX{"name": "Ada"})
+		if err != nil || !found || id != 17 {
+			t.Fatalf("SetValChecked() = (%d, %t, %v), want (17, true, nil)", id, found, err)
+		}
+		if len(capture.args) != 4 || capture.args[0].Value != key || capture.args[1].Value != SESSION_VALUE_KEY || capture.args[2].Value != `{"name":"Ada"}` || capture.args[3].Value != SESSION_DBACTOR_ID {
+			t.Fatalf("SetValChecked() parameters = %#v, want key, field, JSON value, and actor ID", capture.args)
+		}
+		if strings.Contains(capture.query, key) || !strings.Contains(capture.query, "ON CONFLICT (unique_id)") || !strings.Contains(capture.query, "COALESCE(data, '{}'::jsonb) ||") {
+			t.Fatalf("SetValChecked() query is not parameterized/upserted: %q", capture.query)
+		}
+	})
+
+	t.Run("FadeVal includes expiry", func(t *testing.T) {
+		capture := &queryCapture{sessionWriteKey: "fade-key", sessionWriteResult: int64(18), sessionWriteSet: true}
+		db := sqlx.NewDb(sql.OpenDB(queryConnector{capture: capture}), "postgres-session-fade-checked")
+		t.Cleanup(func() { _ = db.Close() })
+		session := PostgreSession{Pool: &RDBMS{Adapter: db}, Table: "session_records"}
+
+		before := T.Epoch()
+		id, found, err := session.FadeValChecked("fade-key", "temporary", 60)
+		after := T.Epoch()
+		if err != nil || !found || id != 18 {
+			t.Fatalf("FadeValChecked() = (%d, %t, %v), want (18, true, nil)", id, found, err)
+		}
+		if len(capture.args) != 6 || capture.args[0].Value != "fade-key" || capture.args[1].Value != SESSION_VALUE_KEY || capture.args[2].Value != `"temporary"` || capture.args[3].Value != SESSION_DBACTOR_ID || capture.args[4].Value != SESSION_EXPIRY_KEY {
+			t.Fatalf("FadeValChecked() parameters = %#v, want key, value field, JSON value, actor ID, expiry field, expiry", capture.args)
+		}
+		expiry, ok := capture.args[5].Value.(int64)
+		if !ok || expiry < before+60 || expiry > after+60 {
+			t.Fatalf("FadeValChecked() expiry parameter = %#v, want current epoch + 60 seconds", capture.args[5].Value)
+		}
+		if !strings.Contains(capture.query, "$5::text, $6::bigint") {
+			t.Fatalf("FadeValChecked() query omits expiry: %q", capture.query)
+		}
+	})
+
+	t.Run("Del returns affected state", func(t *testing.T) {
+		capture := &queryCapture{sessionDeleteRows: 1, sessionDeleteSet: true}
+		db := sqlx.NewDb(sql.OpenDB(queryConnector{capture: capture}), "postgres-session-del-checked")
+		t.Cleanup(func() { _ = db.Close() })
+		session := PostgreSession{Pool: &RDBMS{Adapter: db}, Table: "session_records"}
+
+		deleted, err := session.DelChecked("delete-key")
+		if err != nil || !deleted {
+			t.Fatalf("DelChecked() = (%t, %v), want (true, nil)", deleted, err)
+		}
+		if len(capture.args) != 2 || capture.args[0].Value != int64(1) || capture.args[1].Value != "delete-key" {
+			t.Fatalf("DelChecked() parameters = %#v, want actor ID and key", capture.args)
+		}
+	})
+
+	t.Run("legacy SetVal wrapper persists through checked upsert", func(t *testing.T) {
+		capture := &queryCapture{sessionWriteKey: "legacy-set-key", sessionWriteResult: int64(19), sessionWriteSet: true}
+		db := sqlx.NewDb(sql.OpenDB(queryConnector{capture: capture}), "postgres-session-legacy-set")
+		t.Cleanup(func() { _ = db.Close() })
+		session := PostgreSession{Pool: &RDBMS{Adapter: db}, Table: "session_records"}
+
+		session.SetVal("legacy-set-key", "legacy-value")
+		if capture.queryCalls != 1 || !strings.Contains(capture.query, "ON CONFLICT (unique_id)") {
+			t.Fatalf("SetVal() made %d query calls with query %q, want one checked upsert", capture.queryCalls, capture.query)
+		}
+	})
+
+	t.Run("legacy FadeVal wrapper persists expiry through checked upsert", func(t *testing.T) {
+		capture := &queryCapture{sessionWriteKey: "legacy-fade-key", sessionWriteResult: int64(20), sessionWriteSet: true}
+		db := sqlx.NewDb(sql.OpenDB(queryConnector{capture: capture}), "postgres-session-legacy-fade")
+		t.Cleanup(func() { _ = db.Close() })
+		session := PostgreSession{Pool: &RDBMS{Adapter: db}, Table: "session_records"}
+
+		session.FadeVal("legacy-fade-key", "legacy-value", 60)
+		if capture.queryCalls != 1 || len(capture.args) != 6 || !strings.Contains(capture.query, "$5::text, $6::bigint") || capture.args[4].Value != SESSION_EXPIRY_KEY {
+			t.Fatalf("FadeVal() made %d query calls with query %q and args %#v, want one expiring upsert", capture.queryCalls, capture.query, capture.args)
+		}
+	})
+
+	t.Run("legacy Del wrapper soft-deletes through checked update", func(t *testing.T) {
+		capture := &queryCapture{sessionDeleteRows: 1, sessionDeleteSet: true}
+		db := sqlx.NewDb(sql.OpenDB(queryConnector{capture: capture}), "postgres-session-legacy-del")
+		t.Cleanup(func() { _ = db.Close() })
+		session := PostgreSession{Pool: &RDBMS{Adapter: db}, Table: "session_records"}
+
+		session.Del("legacy-delete-key")
+		if capture.execCalls != 1 || !strings.Contains(capture.query, "AND NOT is_deleted") {
+			t.Fatalf("Del() made %d exec calls with query %q, want one active-row soft delete", capture.execCalls, capture.query)
+		}
+	})
+}
+
+func TestPostgreSessionCheckedWritesMissingAndErrors(t *testing.T) {
+	t.Run("SetVal no returned row", func(t *testing.T) {
+		capture := &queryCapture{sessionWriteKey: "missing-write-key"}
+		db := sqlx.NewDb(sql.OpenDB(queryConnector{capture: capture}), "postgres-session-set-missing")
+		t.Cleanup(func() { _ = db.Close() })
+		session := PostgreSession{Pool: &RDBMS{Adapter: db}, Table: "session_records"}
+
+		id, found, err := session.SetValChecked("missing-write-key", "value")
+		if err != nil || found || id != 0 {
+			t.Fatalf("SetValChecked() = (%d, %t, %v), want (0, false, nil)", id, found, err)
+		}
+	})
+
+	t.Run("SetVal database error", func(t *testing.T) {
+		wantErr := errors.New("session write failed")
+		capture := &queryCapture{sessionWriteKey: "error-write-key", sessionWriteError: wantErr}
+		db := sqlx.NewDb(sql.OpenDB(queryConnector{capture: capture}), "postgres-session-set-error")
+		t.Cleanup(func() { _ = db.Close() })
+		session := PostgreSession{Pool: &RDBMS{Adapter: db}, Table: "session_records"}
+
+		id, found, err := session.SetValChecked("error-write-key", "value")
+		if !errors.Is(err, wantErr) || found || id != 0 {
+			t.Fatalf("SetValChecked() = (%d, %t, %v), want (0, false, %v)", id, found, err, wantErr)
+		}
+	})
+
+	t.Run("SetVal invalid JSON value", func(t *testing.T) {
+		session := PostgreSession{}
+		id, found, err := session.SetValChecked("invalid-value", json.RawMessage(`{broken`))
+		if err == nil || found || id != 0 {
+			t.Fatalf("SetValChecked() = (%d, %t, %v), want (0, false, JSON error)", id, found, err)
+		}
+	})
+
+	t.Run("Del with no affected row", func(t *testing.T) {
+		capture := &queryCapture{sessionDeleteRows: 0, sessionDeleteSet: true}
+		db := sqlx.NewDb(sql.OpenDB(queryConnector{capture: capture}), "postgres-session-del-missing")
+		t.Cleanup(func() { _ = db.Close() })
+		session := PostgreSession{Pool: &RDBMS{Adapter: db}, Table: "session_records"}
+
+		deleted, err := session.DelChecked("missing-delete-key")
+		if err != nil || deleted {
+			t.Fatalf("DelChecked() = (%t, %v), want (false, nil)", deleted, err)
+		}
+	})
+
+	t.Run("Del database error", func(t *testing.T) {
+		wantErr := errors.New("session delete failed")
+		capture := &queryCapture{sessionDeleteError: wantErr}
+		db := sqlx.NewDb(sql.OpenDB(queryConnector{capture: capture}), "postgres-session-del-error")
+		t.Cleanup(func() { _ = db.Close() })
+		session := PostgreSession{Pool: &RDBMS{Adapter: db}, Table: "session_records"}
+
+		deleted, err := session.DelChecked("error-delete-key")
+		if !errors.Is(err, wantErr) || deleted {
+			t.Fatalf("DelChecked() = (%t, %v), want (false, %v)", deleted, err, wantErr)
+		}
+	})
+}

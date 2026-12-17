@@ -506,6 +506,13 @@ exists for the scalar and expiry methods, even when the field is absent;
 `GetMSXChecked` reports found only for an object value, matching Goose
 `GetJson`. These methods return database errors, and checked map decoding also
 returns malformed stored JSON errors.
+For writes, Go adds `SetValChecked` and `FadeValChecked` with the row ID, found
+status, and encoding/database error, plus `DelChecked` with the affected-row
+status and database error. The existing void setters and `Del` delegate to
+these operations and keep their signatures. The upsert preserves unrelated
+session fields (and keeps existing expiry on `SetVal`); `FadeVal` replaces the
+expiry. Session values must be JSON-marshalable in Go, while Goose accepts its
+explicit `X::Any` JSON-compatible subset.
 For stored JSON numbers, Goose parses JSONB's numeric text into `float64` and
 uses Go-compatible fixed-format output; this also matches Go's precision loss
 for integer values above 2^53.

@@ -39,14 +39,23 @@ func (sess PostgreSession) Product() string {
 	return D.POSTGRE
 }
 func (sess PostgreSession) Del(key string) {
-	sess.Pool.DoTransaction(func(tx *Tx) string {
-		dm := tx.QBaseUniq(sess.Table, key)
-		if dm.Id < 1 || dm.IsDeleted {
-			return ``
-		}
-		dm.Delete(SESSION_DBACTOR_ID)
-		return ``
-	})
+	_, err := sess.DelChecked(key)
+	L.PanicIf(err, `PostgreSession.Del failed`)
+}
+
+// DelChecked soft-deletes an active session row and reports whether a row was
+// changed. Database errors are returned for callers that need to handle them.
+func (sess PostgreSession) DelChecked(key string) (deleted bool, err error) {
+	query := `UPDATE ` + ZZ(sess.Table) + ` SET deleted_by = $1, is_deleted = TRUE WHERE unique_id = $2 AND NOT is_deleted`
+	result, err := sess.Pool.Adapter.Exec(query, SESSION_DBACTOR_ID, key)
+	if err != nil {
+		return false, err
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	return affected > 0, nil
 }
 
 func (sess PostgreSession) Expiry(key string) int64 {
@@ -77,13 +86,20 @@ func (sess PostgreSession) ExpiryChecked(key string) (expiry int64, found bool, 
 }
 
 func (sess PostgreSession) FadeVal(key string, val any, sec int64) {
-	sess.Pool.DoTransaction(func(tx *Tx) string {
-		dm := tx.QBaseUniq(sess.Table, key)
-		dm.SetVal(SESSION_VALUE_KEY, val)
-		dm.SetVal(SESSION_EXPIRY_KEY, T.EpochAfter(time.Second*time.Duration(sec)))
-		dm.Save(SESSION_DBACTOR_ID)
-		return ``
-	})
+	_, _, err := sess.FadeValChecked(key, val, sec)
+	L.PanicIf(err, `PostgreSession.FadeVal failed`)
+}
+
+// FadeValChecked stores a value and expiration while preserving other session
+// fields. It returns the row ID, whether PostgreSQL returned a row, and any
+// encoding or database error.
+func (sess PostgreSession) FadeValChecked(key string, val any, sec int64) (id int64, found bool, err error) {
+	encoded, err := json.Marshal(val)
+	if err != nil {
+		return 0, false, err
+	}
+	expiresAt := T.EpochAfter(time.Second * time.Duration(sec))
+	return sess.setValueJSONChecked(key, encoded, &expiresAt)
 }
 
 func (sess PostgreSession) FadeStr(key, val string, sec int64) {
@@ -298,12 +314,40 @@ func (sess PostgreSession) IncChecked(key string) (ival int64, err error) {
 }
 
 func (sess PostgreSession) SetVal(key string, val any) {
-	sess.Pool.DoTransaction(func(tx *Tx) string {
-		dm := tx.QBaseUniq(sess.Table, key)
-		dm.SetVal(SESSION_VALUE_KEY, val)
-		dm.Save(SESSION_DBACTOR_ID)
-		return ``
-	})
+	_, _, err := sess.SetValChecked(key, val)
+	L.PanicIf(err, `PostgreSession.SetVal failed`)
+}
+
+// SetValChecked stores a JSON-compatible value while preserving other session
+// fields such as expiry. It returns the row ID, whether PostgreSQL returned a
+// row, and any encoding or database error.
+func (sess PostgreSession) SetValChecked(key string, val any) (id int64, found bool, err error) {
+	encoded, err := json.Marshal(val)
+	if err != nil {
+		return 0, false, err
+	}
+	return sess.setValueJSONChecked(key, encoded, nil)
+}
+
+func (sess PostgreSession) setValueJSONChecked(key string, encoded []byte, expiresAt *int64) (id int64, found bool, err error) {
+	table := ZZ(sess.Table)
+	valueObject := `jsonb_build_object($2::text, $3::jsonb`
+	args := []any{key, SESSION_VALUE_KEY, string(encoded), SESSION_DBACTOR_ID}
+	if expiresAt != nil {
+		valueObject += `, $5::text, $6::bigint`
+		args = append(args, SESSION_EXPIRY_KEY)
+		args = append(args, *expiresAt)
+	}
+	valueObject += `)`
+	query := `INSERT INTO ` + table + ` (unique_id, data, created_by) VALUES ($1, ` + valueObject + `, $4) ` +
+		`ON CONFLICT (unique_id) DO UPDATE SET data = COALESCE(data, '{}'::jsonb) || ` + valueObject + `, updated_by = $4 RETURNING id`
+	if err = sess.Pool.Adapter.Get(&id, query, args...); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return 0, false, nil
+		}
+		return 0, false, err
+	}
+	return id, true, nil
 }
 
 func (sess PostgreSession) SetStr(key, val string) {
