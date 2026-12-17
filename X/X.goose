@@ -784,6 +784,7 @@ fn msx_append_encoded(values: A::MSX&, encoded: const u8[:]) -> bool {
     let end = (values.payloads.len + encoded.len) as! u32;
     values.payloads.append(encoded);
     values.items.push(A::XItem.MessagePack { start: start, end: end });
+    values.is_null = false;
     return true;
 }
 
@@ -795,12 +796,22 @@ fn msx_append_stored_map(target: A::MSX&, source: A::MSX&, index: i64) -> bool {
 }
 
 fn msx_array_is_valid(values: A::MSX&) -> bool {
+    if values.is_null && (values.items.len != 0 || values.payloads.len != 0) { return false; }
     for index in values.items.len {
         let _, valid = msx_payload_at(values, index);
         if !valid { return false; }
     }
     return true;
 }
+
+// MSXSetNull sets the nil-slice state used by Go's A.MSX.
+fn MSXSetNull(values: A::MSX&) {
+    values.items = [];
+    values.payloads = [];
+    values.is_null = true;
+}
+
+fn MSXIsNull(values: A::MSX&) -> bool { return values.is_null; }
 
 // MSXPush appends a map with unique string keys to the packed A.MSX array.
 fn MSXPush(values: A::MSX&, map: Any&) -> bool {
@@ -831,6 +842,7 @@ fn MSXSet(values: A::MSX&, index: i64, map: Any&) -> bool {
     }
     values.items = copy(updated.items);
     values.payloads = copy(updated.payloads);
+    values.is_null = updated.is_null;
     return true;
 }
 
@@ -846,6 +858,7 @@ fn MSXInsert(values: A::MSX&, index: i64, map: Any&) -> bool {
     if index == values.items.len && !msx_append_encoded(updated, encoded_map) { return false; }
     values.items = copy(updated.items);
     values.payloads = copy(updated.payloads);
+    values.is_null = updated.is_null;
     return true;
 }
 
@@ -863,6 +876,7 @@ fn MSXRemove(values: A::MSX&, index: i64) -> Any, bool {
     }
     values.items = copy(updated.items);
     values.payloads = copy(updated.payloads);
+    values.is_null = updated.is_null;
     return removed, true;
 }
 
@@ -875,6 +889,7 @@ fn MSXClear(values: A::MSX&) { A::MSXClear(values); }
 
 fn MSXToMsgpChecked(values: A::MSX&) -> u8[>..], bool {
     if !msx_array_is_valid(values) { return [], false; }
+    if values.is_null { return "\xC0", true; }
     var encoded: u8[>..] = [];
     S::MsgpAppendArrayHeader(encoded, values.items.len);
     for index in values.items.len {
@@ -894,7 +909,8 @@ fn MSXToJson(values: A::MSX&) -> u8[>..], bool {
     let encoded, encoded_valid = MSXToMsgpChecked(values);
     if !encoded_valid { return [], false; }
     let map_array, valid = AnyFromMsgp(encoded);
-    if !valid || AnyKind(map_array) != AnyKindArray { return [], false; }
+    let expected_kind = if values.is_null { AnyKindNil } else { AnyKindArray };
+    if !valid || AnyKind(map_array) != expected_kind { return [], false; }
     return AnyToJson(map_array);
 }
 
@@ -902,7 +918,8 @@ fn MSXToJsonPretty(values: A::MSX&) -> u8[>..], bool {
     let encoded, encoded_valid = MSXToMsgpChecked(values);
     if !encoded_valid { return [], false; }
     let map_array, valid = AnyFromMsgp(encoded);
-    if !valid || AnyKind(map_array) != AnyKindArray { return [], false; }
+    let expected_kind = if values.is_null { AnyKindNil } else { AnyKindArray };
+    if !valid || AnyKind(map_array) != expected_kind { return [], false; }
     return AnyToJsonPretty(map_array);
 }
 
@@ -910,7 +927,12 @@ fn MSXFromMsgp(values: A::MSX&, source: const u8[:]) -> bool {
     let source_end, source_valid = S::MsgpValueEnd(source, 0);
     if !source_valid || source_end != source.len { return false; }
     let source_value, source_value_valid = S::MsgpReadValue(source, 0);
-    if !source_value_valid || source_value.kind != AnyKindArray { return false; }
+    if !source_value_valid { return false; }
+    if source_value.kind == AnyKindNil {
+        MSXSetNull(values);
+        return true;
+    }
+    if source_value.kind != AnyKindArray { return false; }
     let count, cursor_start, header_valid = S::MsgpArrayHeaderAt(source, 0);
     if !header_valid { return false; }
     var updated = A::MSX { .. };
@@ -925,12 +947,15 @@ fn MSXFromMsgp(values: A::MSX&, source: const u8[:]) -> bool {
     if cursor != source.len { return false; }
     values.items = copy(updated.items);
     values.payloads = copy(updated.payloads);
+    values.is_null = false;
     return true;
 }
 
 fn MSXFromJson(values: A::MSX&, source: const u8[:]) -> bool {
     let decoded, valid = AnyFromJson(source);
-    if !valid || AnyKind(decoded) != AnyKindArray { return false; }
+    if !valid { return false; }
+    let kind = AnyKind(decoded);
+    if kind != AnyKindArray && kind != AnyKindNil { return false; }
     return MSXFromMsgp(values, AnyToMsgp(decoded));
 }
 

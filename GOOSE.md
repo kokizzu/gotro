@@ -271,9 +271,13 @@ their convenience entry points for dynamic arrays. The packed map-array type
 `A::MSX` has the corresponding checked `MSXToJson`/`MSXToJsonPretty` helpers and
 `ToJson`/`ToJsonPretty` overloads. JSON parsing uses `X::AnyArrayFromJson` and
 `X::MSXFromJson`. MessagePack and JSON imports build a temporary array and
-replace the destination only after the complete input has been accepted. A
-Goose `A::MSX` is always a concrete array and cannot preserve a nil Go slice;
-use `X::AnyNull` when JSON `null` is required.
+replace the destination only after the complete input has been accepted.
+`X::MSXSetNull` and `X::MSXIsNull` preserve Go's nil-versus-empty `A.MSX` state:
+nil serializes as JSON `null` and MessagePack `nil` (`0xC0`), while a default
+empty Goose `A::MSX` serializes as `[]` and MessagePack's empty-array marker
+(`0x90`). Parsing either null representation restores the null state. Pushing a
+map into a null value materializes a non-null array; clearing explicitly resets
+it to an empty, non-null array.
 
 `A::MSX` is the distinct packed counterpart of Go's `[]map[string]any`. Use
 the `X::MSX*` helpers to append, read, edit, clear, and convert it. They accept

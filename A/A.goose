@@ -28,6 +28,7 @@ root struct X {
 root struct MSX {
     items:    XItem[>..] = [],
     payloads: u8[>..]    = [],
+    is_null:  bool       = false,
 }
 
 fn XClear(values: X&) {
@@ -38,6 +39,7 @@ fn XClear(values: X&) {
 fn MSXClear(values: MSX&) {
     values.items = [];
     values.payloads = [];
+    values.is_null = false;
 }
 
 fn XLen(values: X&) -> i64 {

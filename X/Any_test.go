@@ -184,6 +184,22 @@ func TestTimeMsgpackAndMapConverters(t *testing.T) {
 	if ToJson(nilMapArray) != `null` || ToJsonPretty(nilMapArray) != `null` {
 		t.Fatalf("Go ToJson nil dynamic map array should encode null")
 	}
+	nilMapArrayMsgp := ToMsgp(nilMapArray)
+	if !bytes.Equal(nilMapArrayMsgp, []byte{0xc0}) {
+		t.Fatalf("MessagePack nil dynamic map array mismatch: %x", nilMapArrayMsgp)
+	}
+	var decodedNilMapArray A.MSX
+	if !FromMsgp(nilMapArrayMsgp, &decodedNilMapArray) || decodedNilMapArray != nil {
+		t.Fatalf("MessagePack nil dynamic map array round trip mismatch: %#v", decodedNilMapArray)
+	}
+	emptyMapArrayMsgp := ToMsgp(emptyMapArray)
+	if !bytes.Equal(emptyMapArrayMsgp, []byte{0x90}) {
+		t.Fatalf("MessagePack empty dynamic map array mismatch: %x", emptyMapArrayMsgp)
+	}
+	var decodedEmptyMapArray A.MSX
+	if !FromMsgp(emptyMapArrayMsgp, &decodedEmptyMapArray) || decodedEmptyMapArray == nil || len(decodedEmptyMapArray) != 0 {
+		t.Fatalf("MessagePack empty dynamic map array round trip mismatch: %#v", decodedEmptyMapArray)
+	}
 	if got := ToYaml(map[string]any{`a`: 1}); !strings.Contains(got, "a: 1") {
 		t.Fatalf("ToYaml mismatch: %q", got)
 	}
