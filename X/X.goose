@@ -1590,9 +1590,21 @@ fn AnyToJsonPretty(value: Any&) -> u8[>..], bool {
     return output, true;
 }
 
+fn AnyArrayToJsonPretty(values: AnyArray&) -> u8[>..], bool {
+    let encoded, encoded_valid = AnyArrayToMsgpChecked(values);
+    if !encoded_valid { return [], false; }
+    let value, valid = AnyFromMsgp(encoded);
+    if !valid || AnyKind(value) != AnyKindArray { return [], false; }
+    return AnyToJsonPretty(value);
+}
+
 // ToJsonPretty is the Go-named entry point for explicitly represented values.
 fn ToJsonPretty(value: Any&) -> u8[>..], bool {
     return AnyToJsonPretty(value);
+}
+
+fn ToJsonPretty(values: AnyArray&) -> u8[>..], bool {
+    return AnyArrayToJsonPretty(values);
 }
 
 fn x_any_json5_map_key_mode(source: const u8[:], offset: i64) -> i64, bool {
@@ -2555,6 +2567,12 @@ fn ToMsgp(value: Any&) -> u8[>..] { return AnyToMsgp(value); }
 
 fn ToJson(value: Any&) -> u8[>..] {
     let encoded, valid = AnyToJson(value);
+    if !valid { return []; }
+    return encoded;
+}
+
+fn ToJson(values: AnyArray&) -> u8[>..] {
+    let encoded, valid = AnyArrayToJson(values);
     if !valid { return []; }
     return encoded;
 }

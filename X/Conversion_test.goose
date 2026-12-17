@@ -34,6 +34,14 @@ fn main() {
     assert(parsed_any_array_ok);
     var converted_array = X::AnyArray { .. };
     assert(X::ToArr(parsed_any_array, converted_array));
+    let converted_array_json, converted_array_json_ok = X::AnyArrayToJson(converted_array);
+    assert(converted_array_json_ok && converted_array_json == "[-7,\"2\",true,null]");
+    assert(X::ToJson(converted_array) == converted_array_json);
+    let converted_array_pretty, converted_array_pretty_ok = X::AnyArrayToJsonPretty(converted_array);
+    let converted_array_pretty_alias, converted_array_pretty_alias_ok = X::ToJsonPretty(converted_array);
+    assert(converted_array_pretty_ok && converted_array_pretty_alias_ok);
+    assert(converted_array_pretty == "[\n  -7,\n  \"2\",\n  true,\n  null\n]");
+    assert(converted_array_pretty_alias == converted_array_pretty);
     var named_converted_array = X::AnyArray { .. };
     assert(X::ToAX(parsed_any_array, named_converted_array));
     assert(X::AnyArrayToMsgp(named_converted_array) == X::AnyArrayToMsgp(converted_array));

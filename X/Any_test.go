@@ -106,6 +106,12 @@ func TestStringBoolAndArrayConverters(t *testing.T) {
 	}
 
 	shared := []any{int64(-7), `2`, true, nil}
+	if got, want := ToJson(shared), `[-7,"2",true,null]`; got != want {
+		t.Fatalf("ToJson dynamic array mismatch: want=%q got=%q", want, got)
+	}
+	if got, want := ToJsonPretty(shared), "[\n  -7,\n  \"2\",\n  true,\n  null\n]"; got != want {
+		t.Fatalf("ToJsonPretty dynamic array mismatch: want=%q got=%q", want, got)
+	}
 	if got := ToArr(shared); !reflect.DeepEqual(got, shared) {
 		t.Fatalf("ToArr shared fixture mismatch: %#v", got)
 	}

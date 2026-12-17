@@ -265,7 +265,9 @@ payload. `A::XPushMessagePack` accepts only one complete valid MessagePack
 value, using the shared `A::MsgpValueEnd` scanner. The checked serializers
 distinguish failure from valid empty-array encoding; the existing
 `A::ToMsgp` and `X::AnyArrayToMsgp` remain convenience wrappers.
-`X::AnyArrayToJson` already returns a success flag, and JSON parsing uses
+`X::AnyArrayToJson` and `X::AnyArrayToJsonPretty` return success flags; the
+Go-named `X::ToJson(AnyArray&)` and `X::ToJsonPretty(AnyArray&)` overloads are
+their convenience entry points for dynamic arrays. JSON parsing uses
 `X::AnyArrayFromJson`. MessagePack and JSON imports build a temporary array and
 replace the destination only after the complete input has been accepted.
 
