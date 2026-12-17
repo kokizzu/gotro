@@ -24,7 +24,10 @@ nullable IDs and `unique_id` use the same explicit validity pattern. `XData`
 stores the JSON object as `X::Any`; use `BaseDataToMap`, `BaseMapToData`,
 `BaseGet*`, and `BaseSetVal` for JSON payload access, then `BaseSave`,
 `BaseDelete`, or `BaseRestore` for persistence. Table names are trusted SQL
-identifiers, as with the other `Pg` table helpers.
+identifiers, as with the other `Pg` table helpers. `Pg::DoDelete2` and
+`Pg::DoRestore2` provide the Go callback-policy variants: an empty callback
+message allows the write, while a nonempty message is added to the supplied
+Ajax map and blocks it.
 
 `Pg::Row` in `PostgreSQL_row.goose` provides the higher-level record lifecycle
 with explicit inputs: caller-owned `X::Any` maps hold data, non-data columns,

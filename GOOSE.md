@@ -396,6 +396,10 @@ dictionary values and returns the inserted ID; callers control the transaction.
 empty `pg::Error[]`, and rolls back when it returns errors. It returns begin,
 callback, or commit errors explicitly; unlike Go's helper, it does not recover
 panics or use a string return value to request rollback.
+`Pg::DoDelete2` and `Pg::DoRestore2` load a `Pg::Base` and invoke a trailing
+policy callback; an empty returned string allows the soft delete or restore,
+while a nonempty message is appended to the caller-owned Ajax map and prevents
+the write. Database failures remain explicit in `pg::Error[]`.
 
 `Pg::CQInt`, `CQFloat`, `CQBool`, and `CQStr` cache first-row scalar results
 in a caller-owned `RamCache::Cache`, retaining both the row-found flag and

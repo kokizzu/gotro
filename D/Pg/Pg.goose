@@ -1171,6 +1171,39 @@ fn DoWipeUnwipe(
     return false, [];
 }
 
+// DoDelete2 loads the row, invokes caller policy, then soft-deletes it. A
+// nonempty policy message is added to the caller-owned Ajax map and prevents
+// the write; database errors are returned explicitly.
+fn DoDelete2<Validate: fn(Base&) -> u8[>..]>(
+    adapter: Adapter&, table: const u8[:], id: i64, actor: i64, ajax: X::Any&,
+) -> bool, pg::Error[] {
+    var base = Base { .. };
+    let _, valid, load_errors = QBaseById(adapter, base, table, id);
+    if load_errors.len > 0 || !valid { return false, load_errors; }
+    let message = Validate(base);
+    if message.len > 0 {
+        W2::AjaxError(ajax, message);
+        return false, [];
+    }
+    return BaseDelete(adapter, base, actor);
+}
+
+// DoRestore2 loads the row, invokes caller policy, then clears its deleted
+// flag. A nonempty policy message prevents the write and is added to Ajax.
+fn DoRestore2<Validate: fn(Base&) -> u8[>..]>(
+    adapter: Adapter&, table: const u8[:], id: i64, actor: i64, ajax: X::Any&,
+) -> bool, pg::Error[] {
+    var base = Base { .. };
+    let _, valid, load_errors = QBaseById(adapter, base, table, id);
+    if load_errors.len > 0 || !valid { return false, load_errors; }
+    let message = Validate(base);
+    if message.len > 0 {
+        W2::AjaxError(ajax, message);
+        return false, [];
+    }
+    return BaseRestore(adapter, base, actor);
+}
+
 // QCount wraps a row-returning query in SELECT COUNT(*), matching Go's
 // convenience helper. The query is a trusted SQL fragment and takes no args.
 fn QCount(adapter: Adapter&, query: const u8[:]) -> i64, bool, pg::Error[] {

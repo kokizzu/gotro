@@ -36,6 +36,42 @@ fn pg_transaction_fail(adapter: Pg::Adapter&) -> pg::Error[] {
     };
 }
 
+fn pg_row_policy_allow(base: Pg::Base&) -> u8[>..] {
+    if Pg::BaseGetStr(base, "name") != "Ada" { return "unexpected base row"; }
+    return [];
+}
+
+fn pg_row_policy_reject(base: Pg::Base&) -> u8[>..] {
+    if Pg::BaseGetStr(base, "name") == "Ada" { return "blocked by test policy"; }
+    return [];
+}
+
+fn test_postgres_row_policy(adapter: Pg::Adapter&) {
+    var delete_ajax = W2::NewAjax();
+    let deleted, delete_errors = Pg::DoDelete2(adapter, "sample_records", 42, 7, delete_ajax) { base =>
+        pg_row_policy_allow(base)
+    };
+    assert(deleted && delete_errors.len == 0 && !W2::AjaxHasError(delete_ajax));
+
+    var rejected_delete_ajax = W2::NewAjax();
+    let rejected_delete, rejected_delete_errors = Pg::DoDelete2(
+        adapter, "sample_records", 42, 7, rejected_delete_ajax,
+    ) { base => pg_row_policy_reject(base) };
+    assert(!rejected_delete && rejected_delete_errors.len == 0 && W2::AjaxHasError(rejected_delete_ajax));
+
+    var restore_ajax = W2::NewAjax();
+    let restored, restore_errors = Pg::DoRestore2(adapter, "sample_records", 42, 7, restore_ajax) { base =>
+        pg_row_policy_allow(base)
+    };
+    assert(restored && restore_errors.len == 0 && !W2::AjaxHasError(restore_ajax));
+
+    var rejected_restore_ajax = W2::NewAjax();
+    let rejected_restore, rejected_restore_errors = Pg::DoRestore2(
+        adapter, "sample_records", 42, 7, rejected_restore_ajax,
+    ) { base => pg_row_policy_reject(base) };
+    assert(!rejected_restore && rejected_restore_errors.len == 0 && W2::AjaxHasError(rejected_restore_ajax));
+}
+
 fn test_postgres_array_parameter_bindings(adapter: Pg::Adapter&) {
     let int64_values:   i64[3]  = [0, -7, 9223372036854775807];
     let int32_values:   i32[3]  = [0, -7, 2147483647];
@@ -338,6 +374,7 @@ fn main() {
     let connect_errors = Pg::Connect(adapter, url, 2000);
     assert(connect_errors.len == 0);
     test_postgres_array_parameter_bindings(adapter);
+    test_postgres_row_policy(adapter);
     test_postgres_base_record(adapter);
     test_postgres_query_params_search(adapter);
     test_postgres_row_email_uniqueness(adapter);
