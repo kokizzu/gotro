@@ -87,11 +87,13 @@ fn main() {
         assert(data_valid && nondata_valid);
         var row = Pg::Row { .. };
         assert(Pg::RowInit(row, "records", S::ToI(values[1]), 0, "", data, nondata, posts, ajax));
+        var operation_result: u8[>..] = [];
         if values[2] == "str" { Pg::RowSetStr(row, values[3]); }
         else if values[2] == "int" { Pg::RowSetInt(row, values[3]); }
         else if values[2] == "float" { Pg::RowSetFloat(row, values[3]); }
         else if values[2] == "bool" { Pg::RowSetBool(row, values[3]); }
         else if values[2] == "phone" { Pg::RowSetStrPhone(row, values[3]); }
+        else if values[2] == "intl-phone" { operation_result = Pg::RowSetIntlPhone(row, values[3]); }
         else if values[2] == "clock" { Pg::RowSetUnsetClock(row, values[3]); }
         else if values[2] == "json-int" { Pg::RowSetJsonIntArray(row, values[3]); }
         else if values[2] == "json-str" { Pg::RowSetJsonStringArray(row, values[3]); }
@@ -105,9 +107,12 @@ fn main() {
         assert(data_json_valid && data_json == values[6]);
         assert(row.Log == S::Replace(values[7], "@BR@", S::WebBR));
         assert(W2::AjaxHasError(row.Ajax) == (values[8] == "true"));
+        if values[2] == "intl-phone" {
+            assert(operation_result == Pg::RowGetStr(row, values[3]));
+        }
         posts_cases++;
     }
-    assert(posts_cases == 15);
+    assert(posts_cases == 23);
 
     let email_fixture = L::ReadFile("D/Pg/row_emails_parity.tsv");
     assert(email_fixture.len > 0);

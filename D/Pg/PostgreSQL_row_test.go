@@ -125,6 +125,7 @@ func TestRowPostFieldsSharedParityFixture(t *testing.T) {
 		}
 		posts := &W.Posts{SS: M.SS{fields[3]: postValue}}
 		row := &Row{Row: data, NonData: M.SX{}, Posts: posts, Ajax: W.NewAjax(), Id: id}
+		var gotReturn string
 		switch fields[2] {
 		case "str":
 			row.SetStr(fields[3])
@@ -136,6 +137,8 @@ func TestRowPostFieldsSharedParityFixture(t *testing.T) {
 			row.SetBool(fields[3])
 		case "phone":
 			row.SetStrPhone(fields[3])
+		case "intl-phone":
+			gotReturn = row.SetIntlPhone(fields[3])
 		case "clock":
 			row.SetUnsetClock(fields[3])
 		case "json-int":
@@ -158,6 +161,15 @@ func TestRowPostFieldsSharedParityFixture(t *testing.T) {
 			t.Fatalf("fixture line %d has invalid expected data: %v", lineNumber+1, err)
 		}
 		wantDataJSON, _ := json.Marshal(wantData)
+		if fields[2] == "intl-phone" {
+			wantReturn := ""
+			if values, ok := wantData.(map[string]any); ok {
+				wantReturn, _ = values[fields[3]].(string)
+			}
+			if gotReturn != wantReturn {
+				t.Errorf("fixture %s return = %q, want %q", fields[0], gotReturn, wantReturn)
+			}
+		}
 		wantLog := strings.ReplaceAll(fields[7], "@BR@", "\n<br/>")
 		wantError, parseErr := strconv.ParseBool(fields[8])
 		if parseErr != nil {

@@ -14,3 +14,11 @@ json-integers|0|json-int|numbers|[1,2,3]|{}|{"numbers":[1,2,3]}|"numbers" = "[1,
 json-strings|0|json-str|names|["Ada","Lin"]|{}|{"names":["Ada","Lin"]}|"names" = "[&quot;Ada&quot;,&quot;Lin&quot;]"@BR@|false
 json-objects|0|json-obj|people|[{"name":"Ada"},null]|{}|{"people":[{"name":"Ada"},null]}|"people" = "[{&quot;name&quot;:&quot;Ada&quot;},null]"@BR@|false
 json-map|0|json-map|settings|{"active":true,"count":2}|{}|{"settings":{"active":true,"count":2}}|"settings" = "{&quot;active&quot;:true,&quot;count&quot;:2}"@BR@|false
+intl-phone-valid|0|intl-phone|phone|+1 5551234|{}|{"phone":"+1 5551234"}|"phone" = "+1 5551234"@BR@|false
+intl-phone-trimmed|0|intl-phone|phone| +44 20-123 |{}|{"phone":"+44 20-123"}|"phone" = "+44 20-123"@BR@|false
+intl-phone-unicode-digits|0|intl-phone|phone|+٦٥ ١٢٣|{}|{"phone":"+٦٥ ١٢٣"}|"phone" = "+٦٥ ١٢٣"@BR@|false
+intl-phone-missing-plus|7|intl-phone|phone|44 5551234|{"phone":"old"}|{"phone":"old"}||true
+intl-phone-extra-space|7|intl-phone|phone|+1  5551234|{"phone":"old"}|{"phone":"old"}||true
+intl-phone-invalid-char|0|intl-phone|phone|+1 55x1234|{}|{}||true
+intl-phone-empty|7|intl-phone|phone|@empty@|{"phone":"old"}|{"phone":"old"}||false
+intl-phone-whitespace|7|intl-phone|phone|@spaces@|{"phone":"old"}|{"phone":"old"}||false

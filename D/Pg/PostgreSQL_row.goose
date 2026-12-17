@@ -213,6 +213,20 @@ fn RowSetStrPhone(row: Row&, key: const u8[:]) -> u8[>..] {
     return RowGetStr(row, key);
 }
 
+fn RowSetIntlPhone(row: Row&, key: const u8[:]) -> u8[>..] {
+    let value = S::Trim(RowPostStr(row, key));
+    if value.len == 0 { return RowGetStr(row, key); }
+    let parts = S::Split(value, " ");
+    if value[0] != '+' || parts.len != 2 || S::ValidatePhone(value) != value {
+        W2::AjaxError(row.Ajax, str("Invalid international phone format (+xx xxxxxx): ", value));
+        return RowGetStr(row, key);
+    }
+    var item = X::AnyString(value);
+    RowLogIt(row, key, item);
+    X::AnyMapSetString(row.Data, key, item);
+    return RowGetStr(row, key);
+}
+
 fn RowSetInt(row: Row&, key: const u8[:]) -> i64 {
     let value = RowPostStr(row, key);
     if value.len > 0 {

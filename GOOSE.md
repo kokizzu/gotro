@@ -440,14 +440,16 @@ lifecycle over caller-owned `X::Any` maps for JSON data, non-data columns,
 request fields, and Ajax output. Initialize it explicitly with `RowInit` or
 `RowInitEmpty`; use `RowSet*`/`RowGet*` for field changes and
 `RowLoadById`/`RowLoadByUnique`, `RowInsert`, `RowUpdate`, `RowUpsert`,
-`RowIndate`, `RowDelete`, and `RowRestore` for persistence. Database methods
-return operation status and `pg::Error[]` instead of panicking. Email fields
-are categorized by `RowSetUserEmails` using caller-supplied office suffix and
-table name; field and value comparisons use bound parameters. Table names and
-non-data column names are trusted SQL identifiers. Goose keeps request parsing,
-Ajax structures, and transaction ownership explicit; Go's `W.RequestModel`,
-`W.Posts`/`W.Ajax` object model, callbacks, and global office-mail setting are
-not implicitly reproduced. Permanent erase is not exposed.
+`RowIndate`, `RowDelete`, `RowRestore`, and `RowPermanentErase` for persistence.
+Database methods return operation status and `pg::Error[]` instead of panicking.
+`RowSetIntlPhone` matches Go's `+xx xxxxxx` validation, trims outer whitespace,
+and leaves the stored value unchanged while adding an Ajax error for invalid
+nonempty input. Email fields are categorized by `RowSetUserEmails` using
+caller-supplied office suffix and table name; field and value comparisons use
+bound parameters. Table names and non-data column names are trusted SQL
+identifiers. Goose keeps request parsing, Ajax structures, and transaction
+ownership explicit; Go's `W.RequestModel`, `W.Posts`/`W.Ajax` object model,
+callbacks, and global office-mail setting are not implicitly reproduced.
 
 `D/Pg/Session` ports PostgreSQL session reads, writes, expiry, soft deletion, and
 atomic increment using the existing Goose PostgreSQL adapter and parameterized

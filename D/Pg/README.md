@@ -31,14 +31,17 @@ with explicit inputs: caller-owned `X::Any` maps hold data, non-data columns,
 posted fields, and Ajax results. Initialize through `RowInit` or `RowInitEmpty`,
 use its `RowSet*`/`RowGet*` field helpers, then call `RowLoadById` or
 `RowLoadByUnique`, `RowInsert`, `RowUpdate`, `RowUpsert`, `RowIndate`,
-`RowDelete`, or `RowRestore`. These methods return status and `pg::Error[]`;
-callers retain transaction and request ownership. `RowSetUserEmails` takes an
-explicit office-mail suffix and trusted table name, categorizes addresses, and
-uses bound values for uniqueness checks. Table and non-data column names are
-trusted SQL identifiers. Go's `W.RequestModel`, `W.Posts`, `W.Ajax`, callback
-logging and global office-mail configuration are not implicitly ported.
-`RowPermanentErase` is an explicit irreversible delete that returns the
-affected-row count and `pg::Error[]`; it does nothing for nonpositive row IDs.
+`RowDelete`, `RowRestore`, or `RowPermanentErase`. Database methods return
+status and `pg::Error[]`; callers retain transaction and request ownership.
+`RowSetIntlPhone` matches Go's trimmed `+xx xxxxxx` validation and reports
+invalid nonempty input through the Ajax map without changing the stored value.
+`RowSetUserEmails` takes an explicit office-mail suffix and trusted table name,
+categorizes addresses, and uses bound values for uniqueness checks. Table and
+non-data column names are trusted SQL identifiers. Go's `W.RequestModel`,
+`W.Posts`, `W.Ajax`, callback logging and global office-mail configuration are
+not implicitly ported. `RowPermanentErase` is an explicit irreversible delete
+that returns the affected-row count and `pg::Error[]`; it does nothing for
+nonpositive row IDs.
 
 `Pg::FieldModel` and `Pg::TableModel` provide the portable part of Go's
 PostgreSQL query metadata: typed SQL column expressions, SELECT and no-join
