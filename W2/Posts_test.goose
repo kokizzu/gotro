@@ -28,4 +28,44 @@ fn main() {
     }
     assert(cases == 9);
     print("Gotro Goose W.Posts.GetBool parity: ok");
+
+    let json_fixture = L::ReadFile("W/posts_json_parity.tsv");
+    assert(json_fixture.len > 0);
+    let json_lines = S::Split(json_fixture, "\n");
+    var json_cases = 0;
+    for line in json_lines {
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 4);
+        let source: u8[>..] = if fields[1] == "@empty@" { "" } else { fields[1] };
+        let want_valid = fields[2] == "true";
+        var encoded: u8[>..] = [];
+        var valid = false;
+        if fields[0] == "map" {
+            let value, ok = W2::PostsGetJsonMap(source);
+            valid = ok;
+            let json_value, json_ok = X::AnyToJson(value);
+            if json_ok { encoded.append(json_value); }
+            assert(json_ok);
+        } else if fields[0] == "strarr" {
+            let value, ok = W2::PostsGetJsonStrArr(source);
+            valid = ok;
+            encoded.append(A::ToJson(value));
+        } else if fields[0] == "intarr" {
+            let value, ok = W2::PostsGetJsonIntArr(source);
+            valid = ok;
+            encoded.append(A::ToJson(value));
+        } else if fields[0] == "objarr" {
+            let value, ok = W2::PostsGetJsonObjArr(source);
+            valid = ok;
+            let json_value, json_ok = X::AnyToJson(value);
+            if json_ok { encoded.append(json_value); }
+            assert(json_ok);
+        } else { assert(false); }
+        assert(valid == want_valid);
+        assert(encoded == fields[3]);
+        json_cases++;
+    }
+    assert(json_cases == 19);
+    print("Gotro Goose W.Posts JSON helper parity: ok");
 }

@@ -65,9 +65,9 @@ test-w2-ajax-parity:
 	go test -count=1 ./W -run '^TestAjaxSharedParityFixture$$'
 	$(MAKE) -s goose-test-file TEST_FILE=W2/Ajax_test.goose
 
-# Shared Go/Goose acceptance cases for W.Posts.GetBool's form-string semantics.
+# Shared Go/Goose acceptance cases for W.Posts form and JSON helper semantics.
 test-w2-posts-parity:
-	go test -count=1 ./W -run '^TestPostsBoolSharedParityFixture$$'
+	go test -count=1 ./W -run '^TestPosts(Bool|Json)SharedParityFixture$$'
 	$(MAKE) -s goose-test-file TEST_FILE=W2/Posts_test.goose
 
 # Goose SMTP/MIME parity with the synchronous W mail helpers, using a local STARTTLS peer.

@@ -5024,6 +5024,60 @@ fn PostsGetBool(value: const u8[:]) -> bool {
     return !(value.len == 0 || value == "0" || value == "f" || value == "false");
 }
 
+fn posts_empty_json_map() -> X::Any {
+    let builder = X::AnyMapBegin();
+    return X::AnyMapFinish(builder);
+}
+
+// PostsGetJsonMap reads the JSON object stored in one decoded form value.
+// Empty form strings match W's empty-map result; JSON null is preserved as
+// X::AnyNull. The boolean distinguishes malformed JSON or a non-object root.
+fn PostsGetJsonMap(value: u8[:]) -> X::Any, bool {
+    if value.len == 0 { return posts_empty_json_map(), true; }
+    let parsed, valid = X::AnyFromJson(value);
+    if !valid { return posts_empty_json_map(), false; }
+    let kind = X::AnyKind(parsed);
+    if kind == X::AnyKindNil { return X::AnyNull(), true; }
+    if kind != X::AnyKindMap { return posts_empty_json_map(), false; }
+    return parsed, true;
+}
+
+// PostsGetJsonStrArr reads one decoded form value as a string array. Goose
+// returns an owned StringList and reports malformed JSON or element types.
+fn PostsGetJsonStrArr(value: u8[:]) -> A::StringList, bool {
+    if value.len == 0 { return A::NewStringList(), true; }
+    return S::JsonAsStrArr(value);
+}
+
+// PostsGetJsonIntArr reads one decoded form value as a signed integer array.
+fn PostsGetJsonIntArr(value: u8[:]) -> i64[>..], bool {
+    if value.len == 0 { return [], true; }
+    return S::JsonAsIntArr(value);
+}
+
+// PostsGetJsonObjArr reads an array of JSON objects, allowing null elements
+// and a null array as encoding/json does for []map[string]any. Values remain
+// owned in X::Any, including any nested fields.
+fn PostsGetJsonObjArr(value: u8[:]) -> X::Any, bool {
+    if value.len == 0 { return X::AnyEmptyArray(), true; }
+    let parsed, valid = X::AnyFromJson(value);
+    if !valid { return X::AnyEmptyArray(), false; }
+    let kind = X::AnyKind(parsed);
+    if kind == X::AnyKindNil { return X::AnyNull(), true; }
+    if kind != X::AnyKindArray { return X::AnyEmptyArray(), false; }
+    let count, is_array = X::AnyArrayLen(parsed);
+    if !is_array { return X::AnyEmptyArray(), false; }
+    for index in count {
+        let item, found = X::AnyArrayAt(parsed, index);
+        if !found { return X::AnyEmptyArray(), false; }
+        let item_kind = X::AnyKind(item);
+        if item_kind != X::AnyKindNil && item_kind != X::AnyKindMap {
+            return X::AnyEmptyArray(), false;
+        }
+    }
+    return parsed, true;
+}
+
 fn HasError(response: const ResponseCommon&) -> bool {
     return response.StatusCode >= 400 || response.Error.len > 0;
 }

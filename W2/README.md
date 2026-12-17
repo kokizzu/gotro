@@ -296,7 +296,14 @@ return `false` for a non-map; error append operations leave malformed error
 arrays unchanged.
 `PostsGetBool` preserves `W.Posts.GetBool`'s exact, case-sensitive false
 markers when applied to a decoded form value; use `W2Http::RequestPostFormValue`
-to retrieve that value from URL-encoded or multipart form data.
+to retrieve that value from URL-encoded or multipart form data. Its `found`
+result also matches `W.Posts.IsSet`, including a present field with an empty
+value. `PostsGetJsonMap`, `PostsGetJsonStrArr`, `PostsGetJsonIntArr`, and
+`PostsGetJsonObjArr` parse a decoded form value and return a success flag.
+Dynamic maps and arrays use owned `X::Any`; the object-array helper accepts
+objects and null elements and preserves a null array. Empty form strings keep
+the legacy empty-container result. The Goose getters accept RFC 8259 JSON;
+the Go string/integer array helpers also accept JSON5 syntax through `json5b`.
 
 The basic net/http-style accessors live in the `W2/http` module
 (`W2/http/W2Http.goose`), in the `W2Http` namespace, separate from W2's route

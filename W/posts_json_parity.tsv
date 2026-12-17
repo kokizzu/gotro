@@ -1,0 +1,20 @@
+# helper|JSON input (@empty@ means empty string)|valid|expected JSON result
+map|@empty@|true|{}
+map|{}|true|{}
+map|null|true|null
+map|{"a":1,"z":{"ok":true}}|true|{"a":1,"z":{"ok":true}}
+map|[]|false|{}
+map|broken|false|{}
+strarr|@empty@|true|[]
+strarr|[]|true|[]
+strarr|["alpha","β",null]|true|["alpha","β",""]
+strarr|[1]|false|[""]
+intarr|@empty@|true|[]
+intarr|[]|true|[]
+intarr|[1,-2,3]|true|[1,-2,3]
+intarr|broken|false|[]
+objarr|@empty@|true|[]
+objarr|[]|true|[]
+objarr|null|true|null
+objarr|[{"a":1},{"b":"x"},null]|true|[{"a":1},{"b":"x"},null]
+objarr|{}|false|[]
