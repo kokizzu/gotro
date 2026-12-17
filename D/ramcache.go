@@ -2,6 +2,8 @@ package D
 
 import (
 	"fmt"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/allegro/bigcache"
@@ -58,6 +60,31 @@ func (r *RamCache) Delete(k string) {
 	suffix := r.secondSuffix()
 	r.store.Remove(k + suffix)
 	L.IsError(r.evictionLogic.Delete(k+suffix), `RamCache.Delete`)
+}
+
+// DeletePrefix removes active entries whose original key starts with prefix.
+// Concurrent writes after the map snapshot may remain in the cache.
+func (r *RamCache) DeletePrefix(prefix string) int64 {
+	var deleted int64
+	for storedKey := range r.store.Items() {
+		key := storedKey
+		if r.expireSec >= 2 {
+			if suffix := strings.LastIndexByte(storedKey, '|'); suffix >= 0 {
+				if _, err := strconv.ParseInt(storedKey[suffix+1:], 10, 64); err == nil {
+					key = storedKey[:suffix]
+				}
+			}
+		}
+		if !strings.HasPrefix(key, prefix) {
+			continue
+		}
+		r.store.Remove(storedKey)
+		if r.evictionLogic != nil {
+			L.IsError(r.evictionLogic.Delete(storedKey), `RamCache.DeletePrefix`)
+		}
+		deleted++
+	}
+	return deleted
 }
 
 // force evict every n seconds

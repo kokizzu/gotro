@@ -112,6 +112,8 @@ fn main() {
     assert(RamCache::GetValue(cache, "group:two").kind == Dummy::ValueKindMissing);
     assert(RamCache::GetInt(cache, "other:one") == 3);
     assert(cache.order_indices.len <= cache.live_entries * 2 + 4096);
+    assert(RamCache::DeletePrefix(cache, "") == 1);
+    assert(RamCache::GetValue(cache, "other:one").kind == Dummy::ValueKindMissing);
     RamCache::ClearAll(cache);
     assert(RamCache::GetValue(cache, "second").kind == Dummy::ValueKindMissing);
 
