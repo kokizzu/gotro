@@ -420,6 +420,16 @@ but these query helpers do not return Go's `M.SX` and `A.MSX` types directly.
 Custom-TTL tree variants honor their supplied TTL, including bypassing cache
 reads and writes when it is zero or negative.
 
+`Pg::FieldModel` and `Pg::TableModel` port PostgreSQL SQL-column expressions,
+SELECT/no-join generation, query composition, form/grid metadata, and field
+lookup. Their packed field list is a separate caller-owned `X::AnyArray`
+because Goose root arrays cannot be nested in another record. Use
+`TableModelAppendField`, `TableModelFieldAt`, and `TableModelFieldSet`; the
+model owns its SELECT cache, which those helpers invalidate. Form/grid outputs
+are written to caller-owned `X::AnyArray` values. `W.Posts` extraction,
+DB-backed `QueryParams` execution, and the `W.Ajax` response bridge remain in
+the Go request layer.
+
 `D/Pg/Session` ports PostgreSQL session reads, writes, expiry, soft deletion, and
 atomic increment using the existing Goose PostgreSQL adapter and parameterized
 queries. String, integer, float, and boolean values have typed setters and

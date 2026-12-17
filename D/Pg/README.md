@@ -26,6 +26,30 @@ stores the JSON object as `X::Any`; use `BaseDataToMap`, `BaseMapToData`,
 `BaseDelete`, or `BaseRestore` for persistence. Table names are trusted SQL
 identifiers, as with the other `Pg` table helpers.
 
+`Pg::FieldModel` and `Pg::TableModel` provide the portable part of Go's
+PostgreSQL query metadata: typed SQL column expressions, SELECT and no-join
+lists, table query composition, form/grid metadata, and field lookup. Goose
+keeps the packed field list in a separate caller-owned `X::AnyArray` because
+Goose does not allow one root array owner to be nested inside another record.
+Add fields with `TableModelAppendField`; SELECT cache entries belong to the
+`TableModel` instance and are invalidated by the append/set helpers. Form and
+grid results are also returned through caller-owned `X::AnyArray` output
+arguments. W.Posts parameter extraction, DB-backed `QueryParams` execution,
+and the W.Ajax response bridge remain in the Go request layer.
+
+```goose
+import X from "../../X";
+import Pg from ".";
+import .PostgreSQL_model;
+
+var model = Pg::TableModel { .. };
+var fields: X::AnyArray = X::AnyArray { .. };
+Pg::TableModelInit(model, "users", "", "");
+var name = Pg::FieldModel { Key: "name", Type: "text", .. };
+Pg::TableModelAppendField(model, fields, name);
+let select_sql = Pg::TableModelSelect(model, fields);
+```
+
 ```goose
 var params = pg::Params { .. };
 Pg::ParamInt64Array(params, ids);
