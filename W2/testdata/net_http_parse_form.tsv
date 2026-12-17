@@ -1,0 +1,16 @@
+# name|method|target|content-type|body|Form JSON|PostForm JSON|ParseForm valid
+semicolon-post|POST|/search?q=foo;q=bar&a=1|-|q|{"a":["1"]}|{}|false
+semicolon-patch|PATCH|/search?q=foo;q=bar&a=1|-|q|{"a":["1"]}|{}|false
+semicolon-put|PUT|/search?q=foo;q=bar&a=1|-|q|{"a":["1"]}|{}|false
+semicolon-get|GET|/search?q=foo;q=bar&a=1|-|q|{"a":["1"]}|{}|false
+body-before-query|POST|/search?q=foo&q=bar&both=x&prio=1&orphan=nope&empty=not|application/x-www-form-urlencoded; param=value|z=post&both=y&prio=2&=nokey&orphan&empty=&|{"":["nokey"],"both":["y","x"],"empty":["","not"],"orphan":["","nope"],"prio":["2","1"],"q":["foo","bar"],"z":["post"]}|{"":["nokey"],"both":["y"],"empty":[""],"orphan":[""],"prio":["2"],"z":["post"]}|true
+body-duplicate-values|POST|/items?tag=query+one&tag=query%2Btwo|application/x-www-form-urlencoded|tag=body+one&tag=body%2Btwo|{"tag":["body one","body+two","query one","query+two"]}|{"tag":["body one","body+two"]}|true
+post-body|POST|/items|application/x-www-form-urlencoded|foo=bar|{"foo":["bar"]}|{"foo":["bar"]}|true
+put-body|PUT|/items|application/x-www-form-urlencoded|foo=bar|{"foo":["bar"]}|{"foo":["bar"]}|true
+patch-body|PATCH|/items|application/x-www-form-urlencoded|foo=bar|{"foo":["bar"]}|{"foo":["bar"]}|true
+other-method-body|FOO|/items|application/x-www-form-urlencoded|foo=bar|{}|{}|true
+get-body|GET|/items?query=kept|application/x-www-form-urlencoded|foo=ignored|{"query":["kept"]}|{}|true
+unknown-content-type|POST|/items?query=kept|application/unknown|foo=ignored|{"query":["kept"]}|{}|true
+missing-content-type|POST|/items?query=kept|-|foo=ignored|{"query":["kept"]}|{}|true
+partial-malformed-body|POST|/items?good=query|application/x-www-form-urlencoded|bad=x;y&good=body&broken=%ZZ&after=kept|{"after":["kept"],"good":["body","query"]}|{"after":["kept"],"good":["body"]}|false
+partial-malformed-query|GET|/items?bad=%ZZ&good=query|-|-|{"good":["query"]}|{}|false

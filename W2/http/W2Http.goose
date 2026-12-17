@@ -1984,6 +1984,58 @@ fn RequestPostFields(req: const http::Request&, body: const u8[:]) -> X::Any, bo
     return w2_http_empty_string_any_map(), true;
 }
 
+// RequestParseForm matches the buffered net/http.Request.ParseForm contract
+// for query strings and application/x-www-form-urlencoded bodies. The first
+// result contains body values followed by query values; the second contains
+// body values only. Malformed pairs are skipped while valid pairs are kept,
+// and false reports that at least one pair could not be parsed. Multipart
+// parsing remains a separate RequestPostFields/RequestFormValue operation.
+// The caller owns body size and MIME syntax validation: this adapter accepts
+// an already-buffered body and http::has_type does not return MIME parse errors.
+fn RequestParseForm(req: const http::Request&, body: const u8[:]) -> X::Any, X::Any, bool {
+    var form = w2_http_empty_string_any_map();
+    var post_form = w2_http_empty_string_any_map();
+    var valid = true;
+
+    if http::has_type(req, "application/x-www-form-urlencoded") && request_method_parses_urlencoded_form(req) {
+        http::each_form(body) { raw_name, raw_value =>
+            let pair_valid = w2_http_parse_form_pair(post_form, raw_name, raw_value);
+            if !pair_valid { valid = false; }
+            else if !w2_http_parse_form_pair(form, raw_name, raw_value) { valid = false; }
+        };
+    }
+
+    http::each_query(req.target) { raw_name, raw_value =>
+        if !w2_http_parse_form_pair(form, raw_name, raw_value) { valid = false; }
+    };
+    return form, post_form, valid;
+}
+
+fn w2_http_parse_form_pair(fields: X::Any&, raw_name: const u8[:], raw_value: const u8[:]) -> bool {
+    if find(raw_name, ";") >= 0 || find(raw_value, ";") >= 0 {
+        return false;
+    }
+    var name:  u8[>..] = [];
+    var value: u8[>..] = [];
+    if !http::decode(raw_name, name, true) || !http::decode(raw_value, value, true) {
+        return false;
+    }
+    return w2_http_form_append_value(fields, name, value);
+}
+
+fn w2_http_form_append_value(fields: X::Any&, name: const u8[:], value: const u8[:]) -> bool {
+    var values: X::AnyArray = X::AnyArray { .. };
+    let existing, found = X::AnyMapGetString(fields, name);
+    if found && !X::ToArr(existing, values) { return false; }
+    let text = X::AnyString(value);
+    if !X::AnyArrayPush(values, text) { return false; }
+    let encoded, encoded_valid = X::AnyArrayToMsgpChecked(values);
+    if !encoded_valid { return false; }
+    let array, array_valid = X::AnyFromMsgp(encoded);
+    if !array_valid || X::AnyKind(array) != X::AnyKindArray { return false; }
+    return X::AnyMapSetString(fields, name, array);
+}
+
 fn w2_http_empty_string_any_map() -> X::Any {
     let builder = X::AnyMapBegin();
     return X::AnyMapFinish(builder);

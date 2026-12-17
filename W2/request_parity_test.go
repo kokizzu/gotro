@@ -47,6 +47,7 @@ func TestW2GooseNetHTTPFixtureCoverage(t *testing.T) {
 	goSourceText := string(goSource)
 	gooseTestPaths := []string{
 		"RequestParity_test.goose",
+		"RequestParseForm_test.goose",
 		"http/client/Redirect_integration.goose",
 		"http/client/Socks5_integration.goose",
 	}
@@ -361,6 +362,43 @@ func TestW2SharedNetHTTPRequestFieldsParity(t *testing.T) {
 				t.Errorf("Referer() = %q, want %q", request.Referer(), wantReferer)
 			}
 		})
+	}
+}
+
+func TestW2SharedNetHTTPParseFormParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_parse_form.tsv", 8, "|")
+	for _, fields := range rows {
+		t.Run(fields[0], func(t *testing.T) {
+			body := fields[4]
+			if body == "-" {
+				body = ""
+			}
+			req := httptest.NewRequest(fields[1], fields[2], strings.NewReader(body))
+			if fields[3] != "-" {
+				req.Header.Set("Content-Type", fields[3])
+			}
+			err := req.ParseForm()
+			if gotValid, wantValid := err == nil, fields[7] == "true"; gotValid != wantValid {
+				t.Fatalf("ParseForm valid=%t (error=%v), want valid=%t", gotValid, err, wantValid)
+			}
+			gotForm, err := json.Marshal(req.Form)
+			if err != nil {
+				t.Fatalf("marshal ParseForm Form: %v", err)
+			}
+			if got := string(gotForm); got != fields[5] {
+				t.Errorf("ParseForm Form = %s, want %s", got, fields[5])
+			}
+			gotPostForm, err := json.Marshal(req.PostForm)
+			if err != nil {
+				t.Fatalf("marshal ParseForm PostForm: %v", err)
+			}
+			if got := string(gotPostForm); got != fields[6] {
+				t.Errorf("ParseForm PostForm = %s, want %s", got, fields[6])
+			}
+		})
+	}
+	if len(rows) != 15 {
+		t.Fatalf("shared ParseForm fixture has %d cases, want 15", len(rows))
 	}
 }
 

@@ -356,6 +356,19 @@ multipart duplicates keep the first and files are skipped, matching
 `W.Posts.FromContext`. Malformed multipart bodies return an empty map and
 `false`. These helpers take the complete body already read by the server
 adapter; existing `RequestInput*` and `RequestField*` precedence is unchanged.
+`RequestParseForm` separately mirrors the buffered part of
+`net/http.Request.ParseForm`: it returns a `Form` map and a `PostForm` map whose
+values are arrays of strings. It reads URL-encoded bodies only for POST, PUT,
+and PATCH, and appends query values after body values. Malformed semicolon or
+percent-encoded pairs are skipped while valid values are retained; its boolean
+is false if any pair was malformed. The caller supplies the already-buffered
+body and is responsible for applying a body-size limit. This adapter does not
+read or cap streams, report body-reader errors, surface Go MIME Content-Type
+parse errors, or parse multipart bodies. Missing and unknown valid content
+types leave the body unparsed. The shared fixture covers 15 ParseForm cases
+from Go's request tests, including POST/PATCH/PUT/GET semicolon-query handling,
+body-over-query ordering, duplicates, malformed form pairs, and methods or
+content types that skip the body.
 `WriteRequestHead` serializes a prepared HTTP/1.1 request head with Go's
 default method and User-Agent behavior and sorted, sanitized headers. It
 replaces CR/LF in User-Agent, empties invalid direct-request Host values, and
@@ -889,8 +902,10 @@ before calling goose-http; callers can provide a positive custom cap. The Go
 server accepts the PRI preface and CONNECT request with status 200; Goose's
 parser reports 505 and 400 respectively. Go also returns 501 for four
 unsupported transfer-encoding values where Goose's stricter request parser
-returns 400; these differences are kept in the shared fixture.
-`test-w2-parity` currently contains 111 shared Go-oracle test groups. All 90
+returns 400; Goose also rejects malformed percent escapes in query targets
+that Go retains for ParseForm to report as a partial parse error. These
+differences are kept in the shared fixtures.
+`test-w2-parity` currently contains 112 shared Go-oracle test groups. All 91
 checked-in `net_http_*` fixture files are consumed by a Goose parity test or
 local-peer integration. Other standard-library tests
 require APIs or protocols outside that surface, including HTTP/2, streaming

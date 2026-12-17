@@ -78,6 +78,7 @@ test-w2-graphql:
 test-w2-parity:
 	go test -count=1 ./W2 -run '^TestW2(RequestMetadata|NetHTTPRequestCookieLimit|Shared.*|GooseNetHTTPFixtureCoverage)$$'
 	$(MAKE) -s goose-test-file TEST_FILE=W2/RequestParity_test.goose
+	$(MAKE) -s goose-test-file TEST_FILE=W2/RequestParseForm_test.goose
 
 # Shared Go/Goose acceptance cases for W.Ajax's web response accumulator.
 test-w2-ajax-parity:

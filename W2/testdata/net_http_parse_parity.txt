@@ -7,6 +7,7 @@ ok|ok|OPTIONS * HTTP/1.1\r\nHost: example.test\r\n\r\n
 ok|error|M-SEARCH * HTTP/1.1\r\n\r\n
 ok|error|CONNECT example.test:443 HTTP/1.1\r\nHost: example.test:443\r\n\r\n
 ok|ok|GET http://example.test/path?q=1 HTTP/1.1\r\nHost: example.test\r\n\r\n
+ok|error|GET /items?bad=%ZZ&good=query HTTP/1.1\r\nHost: example.test\r\n\r\n
 error|error|@empty
 error|error|GET / HTTP/1.1\r\nHost: example.test\r\n
 error|error|BAD METHOD / HTTP/1.1\r\nHost: example.test\r\n\r\n

@@ -2087,7 +2087,7 @@ fn main() {
         }
         parse_cases++;
     }
-    assert(parse_cases == 44);
+    assert(parse_cases == 45);
 
     let transfer_fixture = L::ReadFile("W2/testdata/net_http_request_transfer_parity.tsv");
     assert(transfer_fixture.len > 0);
