@@ -1012,6 +1012,18 @@ and `M::JsonTreeGetMSI`/`MSF`/`MSB`/`MIB` project supported nested maps into
 typed dictionaries. Keep the source `S::JsonTree` alive while using borrowed
 nodes; incompatible map members are skipped as in the Go getters.
 
+For explicit `X::Any` maps, `M::GetMSI`, `GetMSF`, and `GetMSB` project nested
+maps into typed dictionaries and return a success flag for the nested map
+shape. They skip incompatible members; string-keyed results use a caller-owned
+byte backing buffer that must stay alive while those dictionaries are used.
+`GetMSI` accepts signed integers, unsigned values that fit `i64`, and strings.
+`GetMSF` accepts numeric values and strings, and `GetMSB` accepts booleans.
+`GetMIB` projects boolean values with integer or decimal-string keys. `GetMSX`
+returns a checked nested string-keyed map, with null converted to an empty map.
+`GetAX` copies a nested array into a caller-owned packed `X::AnyArray`; null
+clears it successfully, while a missing or incompatible value clears it and
+returns false.
+
 `S::MsgpAsIntArr`, `S::MsgpAsFloatArr`, and `S::MsgpAsStrArr` decode MessagePack
 integer, numeric, and string arrays respectively and return a success flag.
 The float reader accepts integer and float encodings, converting unsigned 64-bit

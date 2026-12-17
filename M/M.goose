@@ -168,6 +168,130 @@ fn GetIntArr(value: X::Any&, key: const u8[:]) -> i64[>..] {
     return result;
 }
 
+fn m_any_nested_map(value: X::Any&, key: const u8[:]) -> X::Any, i64, bool {
+    let nested, found = X::AnyMapGetString(value, key);
+    if !found { return X::AnyInvalid(), 0, false; }
+    let count, valid = X::AnyMapLen(nested);
+    if !valid { return X::AnyInvalid(), 0, false; }
+    return nested, count, true;
+}
+
+// GetMSB copies boolean members from an X::Any map value. String keys are
+// copied into the caller-owned backing buffer and remain valid with it.
+fn GetMSB(
+    value: X::Any&, key: const u8[:], backing: u8[>..]&,
+) -> dictionary<const u8[:], bool>, bool {
+    var result = dictionary<const u8[:], bool> {};
+    let nested, count, valid = m_any_nested_map(value, key);
+    if !valid { return result, false; }
+    for index in count {
+        let field, item, entry_valid = X::AnyMapEntry(nested, index);
+        if !entry_valid { return dictionary<const u8[:], bool> {}, false; }
+        let field_name, field_ok = X::AnyAsString(field);
+        let boolean, boolean_ok = X::AnyAsBool(item);
+        if field_ok && boolean_ok {
+            result.insert(json_tree_owned_key(field_name, backing), boolean);
+        }
+    }
+    return result, true;
+}
+
+// GetMSF copies numeric values and numeric strings to f64. String keys
+// are copied into the caller-owned backing buffer.
+fn GetMSF(
+    value: X::Any&, key: const u8[:], backing: u8[>..]&,
+) -> dictionary<const u8[:], f64>, bool {
+    var result = dictionary<const u8[:], f64> {};
+    let nested, count, valid = m_any_nested_map(value, key);
+    if !valid { return result, false; }
+    for index in count {
+        let field, item, entry_valid = X::AnyMapEntry(nested, index);
+        if !entry_valid { return dictionary<const u8[:], f64> {}, false; }
+        let field_name, field_ok = X::AnyAsString(field);
+        let kind = X::AnyKind(item);
+        var number: f64 = 0.0;
+        var include = false;
+        if kind == X::AnyKindInt || kind == X::AnyKindUInt || kind == X::AnyKindFloat {
+            number = X::ToF(item);
+            include = true;
+        } else if kind == X::AnyKindString {
+            let text, text_ok = X::AnyAsString(item);
+            if text_ok { number = S::ToF(text); include = true; }
+        }
+        if field_ok && include {
+            result.insert(json_tree_owned_key(field_name, backing), number);
+        }
+    }
+    return result, true;
+}
+
+// GetMSI copies signed integer and string members to i64 values. String keys
+// are copied into the caller-owned backing buffer.
+fn GetMSI(
+    value: X::Any&, key: const u8[:], backing: u8[>..]&,
+) -> dictionary<const u8[:], i64>, bool {
+    var result = dictionary<const u8[:], i64> {};
+    let nested, count, valid = m_any_nested_map(value, key);
+    if !valid { return result, false; }
+    for index in count {
+        let field, item, entry_valid = X::AnyMapEntry(nested, index);
+        if !entry_valid { return dictionary<const u8[:], i64> {}, false; }
+        let field_name, field_ok = X::AnyAsString(field);
+        let kind = X::AnyKind(item);
+        var integer: i64 = 0;
+        var include = false;
+        if kind == X::AnyKindInt || kind == X::AnyKindUInt {
+            integer, include = X::AnyAsInt(item);
+        } else if kind == X::AnyKindString {
+            let text, text_ok = X::AnyAsString(item);
+            if text_ok { integer = S::ToI(text); include = true; }
+        }
+        if field_ok && include {
+            result.insert(json_tree_owned_key(field_name, backing), integer);
+        }
+    }
+    return result, true;
+}
+
+// GetMIB copies boolean members from a nested map with integer or decimal
+// string keys; invalid keys and non-boolean values are skipped.
+fn GetMIB(value: X::Any&, key: const u8[:]) -> dictionary<i64, bool>, bool {
+    var result = dictionary<i64, bool> {};
+    let nested, count, valid = m_any_nested_map(value, key);
+    if !valid { return result, false; }
+    for index in count {
+        let field, item, entry_valid = X::AnyMapEntry(nested, index);
+        if !entry_valid { return dictionary<i64, bool> {}, false; }
+        let kind = X::AnyKind(field);
+        var integer_key: i64 = 0;
+        var key_ok = false;
+        if kind == X::AnyKindInt || kind == X::AnyKindUInt {
+            integer_key, key_ok = X::AnyAsInt(field);
+        } else if kind == X::AnyKindString {
+            let text, text_ok = X::AnyAsString(field);
+            if text_ok { integer_key, key_ok = S::AsI(text); }
+        }
+        let boolean, boolean_ok = X::AnyAsBool(item);
+        if key_ok && boolean_ok { result.insert(integer_key, boolean); }
+    }
+    return result, true;
+}
+
+// GetMSX returns a nested string-keyed map without changing its Any payload.
+fn GetMSX(value: X::Any&, key: const u8[:]) -> X::Any, bool {
+    let nested, found = X::AnyMapGetString(value, key);
+    if !found { return X::AnyInvalid(), false; }
+    return X::ToMSX(nested);
+}
+
+// GetAX copies a nested array to the caller-owned packed A::X output; null is
+// an empty array, while a missing key or a value of another kind reports false.
+fn GetAX(value: X::Any&, key: const u8[:], result: X::AnyArray&) -> bool {
+    let nested, found = X::AnyMapGetString(value, key);
+    if !found { A::XClear(result); return false; }
+    return X::ToAX(nested, result);
+}
+
 // JsonTreeGetNode and JsonTreeGetArrayNode expose nested values from a parsed
 // JSON object without inventing a dynamic any type. Returned nodes borrow the
 // JsonTree; keep the tree alive while reading them with S::JsonTree helpers.

@@ -37,9 +37,10 @@ fn main() {
     assert(!map_missing_values_ok && map_missing_values.len == 0);
 
     var dynamic_map_tree = S::JsonTree { .. };
+    let nested_any_map_source = "{\"ints\":{\"one\":1,\"negative\":-2,\"parsed\":\"-9\",\"skip\":true},\"floats\":{\"pi\":3.5,\"text\":\"1.25\",\"integer\":2},\"bools\":{\"ready\":true,\"disabled\":false,\"skip\":\"not-bool\"},\"integer_bools\":{\"-3\":false,\"2\":true,\"bad-key\":true,\"4\":\"false\"},\"nested\":{\"child\":\"value\"},\"items\":[1,\"two\"],\"nullable\":null}";
     let dynamic_map_parsed = S::JsonParseTree(
         dynamic_map_tree,
-        "{\"ints\":{\"one\":1,\"negative\":-2,\"parsed\":\"-9\",\"skip\":true},\"floats\":{\"pi\":3.5,\"text\":\"1.25\",\"integer\":2},\"bools\":{\"ready\":true,\"skip\":\"not-bool\"},\"integer_bools\":{\"-3\":false,\"2\":true,\"bad-key\":true,\"4\":\"false\"},\"nested\":{\"child\":\"value\"},\"items\":[1,\"two\"]}",
+        nested_any_map_source,
     );
     assert(dynamic_map_parsed);
     var dynamic_map_backing: u8[>..] = [];
@@ -50,7 +51,8 @@ fn main() {
     assert(dynamic_floats_ok && M::GetOr(dynamic_floats, "pi", 0.0) == 3.5);
     assert(M::GetOr(dynamic_floats, "text", 0.0) == 1.25 && M::GetOr(dynamic_floats, "integer", 0.0) == 2.0);
     let dynamic_bools, dynamic_bools_ok = M::JsonTreeGetMSB(dynamic_map_tree, "bools", dynamic_map_backing);
-    assert(dynamic_bools_ok && M::GetOr(dynamic_bools, "ready", false) && M::Keys(dynamic_bools).len == 1);
+    assert(dynamic_bools_ok && M::GetOr(dynamic_bools, "ready", false) && M::Keys(dynamic_bools).len == 2);
+    assert(!M::GetOr(dynamic_bools, "disabled", true));
     let dynamic_integer_bools, dynamic_integer_bools_ok = M::JsonTreeGetMIB(dynamic_map_tree, "integer_bools");
     assert(dynamic_integer_bools_ok && M::GetOr(dynamic_integer_bools, -3, true) == false && M::GetOr(dynamic_integer_bools, 2, false));
     assert(M::Keys(dynamic_integer_bools).len == 2);
@@ -64,6 +66,71 @@ fn main() {
     assert(!missing_dynamic_node_ok && S::JsonTreeKind(missing_dynamic_node) == S::JSON_KIND_MISSING);
     assert(!wrong_dynamic_array_ok && S::JsonTreeKind(wrong_dynamic_array) == S::JSON_KIND_OBJECT);
     assert(!wrong_dynamic_map_ok && M::Keys(wrong_dynamic_map).len == 0);
+
+    let nested_any_map, nested_any_map_ok = X::AnyFromJson(nested_any_map_source);
+    assert(nested_any_map_ok);
+    var nested_any_backing: u8[>..] = [];
+    let nested_any_ints, nested_any_ints_ok = M::GetMSI(nested_any_map, "ints", nested_any_backing);
+    assert(nested_any_ints_ok);
+    assert(M::Keys(nested_any_ints).len == 3);
+    assert(M::GetOr(nested_any_ints, "one", 0) == 1);
+    assert(M::GetOr(nested_any_ints, "negative", 0) == -2 && M::GetOr(nested_any_ints, "parsed", 0) == -9);
+    assert(!M::Has(nested_any_ints, "skip") && M::Keys(nested_any_ints).len == 3);
+    let nested_any_floats, nested_any_floats_ok = M::GetMSF(nested_any_map, "floats", nested_any_backing);
+    assert(nested_any_floats_ok && M::GetOr(nested_any_floats, "pi", 0.0) == 3.5);
+    assert(M::GetOr(nested_any_floats, "text", 0.0) == 1.25 && M::GetOr(nested_any_floats, "integer", 0.0) == 2.0);
+    let nested_any_bools, nested_any_bools_ok = M::GetMSB(nested_any_map, "bools", nested_any_backing);
+    assert(nested_any_bools_ok && M::GetOr(nested_any_bools, "ready", false));
+    assert(!M::GetOr(nested_any_bools, "disabled", true));
+    assert(!M::Has(nested_any_bools, "skip") && M::Keys(nested_any_bools).len == 2);
+    let wrong_nested_any_ints, wrong_nested_any_ints_ok = M::GetMSI(nested_any_map, "items", nested_any_backing);
+    assert(!wrong_nested_any_ints_ok && M::Keys(wrong_nested_any_ints).len == 0);
+    let nested_any_integer_bools, nested_any_integer_bools_ok = M::GetMIB(nested_any_map, "integer_bools");
+    assert(nested_any_integer_bools_ok && M::GetOr(nested_any_integer_bools, -3, true) == false);
+    assert(M::GetOr(nested_any_integer_bools, 2, false) && M::Keys(nested_any_integer_bools).len == 2);
+    var explicit_integer_bools_builder = X::AnyMapBegin();
+    let explicit_false = X::AnyBool(false);
+    let explicit_true = X::AnyBool(true);
+    let explicit_text = X::AnyString("true");
+    assert(X::AnyMapAppendInt(explicit_integer_bools_builder, -9, explicit_false));
+    assert(X::AnyMapAppendInt(explicit_integer_bools_builder, 5, explicit_true));
+    assert(X::AnyMapAppendString(explicit_integer_bools_builder, "8", explicit_true));
+    assert(X::AnyMapAppendString(explicit_integer_bools_builder, "bad", explicit_true));
+    assert(X::AnyMapAppendString(explicit_integer_bools_builder, "ignored", explicit_text));
+    let explicit_integer_bools = X::AnyMapFinish(explicit_integer_bools_builder);
+    var explicit_integer_root_builder = X::AnyMapBegin();
+    assert(X::AnyMapAppendString(explicit_integer_root_builder, "mib", explicit_integer_bools));
+    let explicit_integer_root = X::AnyMapFinish(explicit_integer_root_builder);
+    let explicit_integer_projection, explicit_integer_projection_ok = M::GetMIB(explicit_integer_root, "mib");
+    assert(explicit_integer_projection_ok && M::GetOr(explicit_integer_projection, -9, true) == false);
+    assert(M::GetOr(explicit_integer_projection, 5, false) && M::GetOr(explicit_integer_projection, 8, false));
+    assert(M::Keys(explicit_integer_projection).len == 3);
+    let nested_any_child, nested_any_child_ok = M::GetMSX(nested_any_map, "nested");
+    let nested_any_child_value, nested_any_child_value_ok = X::AnyMapGetString(nested_any_child, "child");
+    let nested_any_child_text, nested_any_child_text_ok = X::AnyAsString(nested_any_child_value);
+    assert(nested_any_child_ok && nested_any_child_value_ok && nested_any_child_text_ok && nested_any_child_text == "value");
+    var nested_any_items: X::AnyArray = X::AnyArray { .. };
+    let nested_any_items_ok = M::GetAX(nested_any_map, "items", nested_any_items);
+    assert(nested_any_items_ok && X::AnyArrayLen(nested_any_items) == 2);
+    let nested_any_first, nested_any_first_ok = X::AnyArrayAt(nested_any_items, 0);
+    let nested_any_second, nested_any_second_ok = X::AnyArrayAt(nested_any_items, 1);
+    let nested_any_second_text, nested_any_second_text_ok = X::AnyAsString(nested_any_second);
+    assert(nested_any_first_ok && nested_any_second_ok && X::ToI(nested_any_first) == 1);
+    assert(nested_any_second_text_ok && nested_any_second_text == "two");
+    let null_any_items_ok = M::GetAX(nested_any_map, "nullable", nested_any_items);
+    assert(null_any_items_ok && X::AnyArrayLen(nested_any_items) == 0);
+    let wrong_any_items_ok = M::GetAX(nested_any_map, "nested", nested_any_items);
+    let missing_any_items_ok = M::GetAX(nested_any_map, "missing", nested_any_items);
+    let missing_any_nested, missing_any_nested_ok = M::GetMSX(nested_any_map, "missing");
+    let null_any_nested, null_any_nested_ok = M::GetMSX(nested_any_map, "nullable");
+    let wrong_any_nested, wrong_any_nested_ok = M::GetMSX(nested_any_map, "items");
+    assert(!wrong_any_items_ok && X::AnyArrayLen(nested_any_items) == 0);
+    assert(!missing_any_items_ok && X::AnyArrayLen(nested_any_items) == 0);
+    assert(!missing_any_nested_ok && X::AnyKind(missing_any_nested) == X::AnyKindInvalid);
+    let null_any_nested_count, null_any_nested_valid = X::AnyMapLen(null_any_nested);
+    assert(null_any_nested_ok && null_any_nested_valid && null_any_nested_count == 0);
+    assert(!wrong_any_nested_ok && X::AnyKind(wrong_any_nested) == X::AnyKindInvalid);
+    assert(M::GetOr(nested_any_ints, "one", 0) == 1);
 
     var bool_strings = dictionary<const u8[:], const u8[:]> {};
     bool_strings.insert("yes", " YES ");

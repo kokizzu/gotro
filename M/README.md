@@ -657,9 +657,9 @@ func (sm *StructMapper) StructToMap(s any) (m SX)
 
 Go's `M.SX` stores arbitrary runtime values in `map[string]any`. Goose's
 `dictionary<K, V>` has one fixed value type, while `X::Any` stores an explicit
-dynamic value. `M/M.goose` provides typed dictionary helpers, `X::Any` scalar
-getter/encoder overloads, and JSON tree projections; it cannot inspect
-arbitrary runtime Go types.
+dynamic value. `M/M.goose` provides typed dictionary helpers, `X::Any`
+scalar/nested getter and encoder overloads, and JSON tree projections; it cannot
+inspect arbitrary runtime Go types.
 
 For mixed JSON objects and nested values, parse once with `S::JsonParseTree`.
 `M::JsonTreeGetNode` and `M::JsonTreeGetArrayNode` return nodes borrowing that
@@ -689,3 +689,14 @@ scalar values from `X::Any` maps using X's conversions; missing or unsupported
 values return their zero value. `M::GetIntArr` projects a dynamic array from
 such a map with Go-compatible numeric and string coercions. Custom Go types,
 pointers, and `fmt.Stringer` methods are not introspected.
+
+`M::GetMSI`, `GetMSF`, and `GetMSB` project nested maps from `X::Any`; they
+return a success flag for the nested map shape and skip incompatible members.
+Pass a caller-owned byte backing buffer to the string-keyed projections and
+keep it alive while using the returned dictionaries. `GetMSI` accepts signed
+integers, unsigned values that fit `i64`, and strings. `GetMSF` accepts numeric
+values and strings, and `GetMSB` accepts booleans. `GetMIB` projects boolean
+values with integer or decimal-string keys. `GetMSX` returns a checked nested
+map (null becomes an empty map), and `GetAX` copies a nested array to a
+caller-owned packed `X::AnyArray`; null becomes empty and a missing or
+incompatible value clears the output and returns false.
