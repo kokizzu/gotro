@@ -4731,6 +4731,110 @@ fn RequestFirstPath(req: const http::Request&) -> u8[>..] {
     return str(path[1..next_slash + 1]);
 }
 
+// NewAjax creates the explicit X::Any map used by the Goose replacement for
+// W.Ajax. Its values remain compatible with the JSON response shape.
+fn NewAjax() -> X::Any {
+    var builder = X::AnyMapBegin();
+    return X::AnyMapFinish(builder);
+}
+
+// AjaxHasError reports whether the response has at least one stored error.
+fn AjaxHasError(ajax: X::Any&) -> bool {
+    let errors, found = X::AnyMapGetString(ajax, "errors");
+    if !found { return false; }
+    let count, is_array = X::AnyArrayLen(errors);
+    return is_array && count > 0;
+}
+
+// AjaxInfo appends an informational message, separated by W's HTML break.
+fn AjaxInfo(ajax: X::Any&, message: const u8[:]) -> bool {
+    if X::AnyKind(ajax) != X::AnyKindMap { return false; }
+    let previous, found = X::AnyMapGetString(ajax, "info");
+    let previous_text, is_string = X::AnyAsString(previous);
+    var updated: u8[>..] = [];
+    if found && is_string { updated.append(previous_text); }
+    if updated.len > 0 { updated.append(L::WebBR); }
+    updated.append(message);
+    var value = X::AnyString(updated);
+    return X::AnyMapSetString(ajax, "info", value);
+}
+
+// AjaxOverwriteInfo replaces the current informational message.
+fn AjaxOverwriteInfo(ajax: X::Any&, message: const u8[:]) -> bool {
+    if X::AnyKind(ajax) != X::AnyKindMap { return false; }
+    var value = X::AnyString(message);
+    return X::AnyMapSetString(ajax, "info", value);
+}
+
+// ajax_append_error keeps errors as an X::Any array and preserves unrelated
+// response fields. A malformed non-null errors value is rejected.
+fn ajax_append_error(ajax: X::Any&, message: const u8[:]) -> bool {
+    if X::AnyKind(ajax) != X::AnyKindMap { return false; }
+    var builder = X::AnyArrayBegin();
+    let previous, found = X::AnyMapGetString(ajax, "errors");
+    if found && !X::AnyIsNull(previous) {
+        let count, is_array = X::AnyArrayLen(previous);
+        if !is_array { return false; }
+        for index in count {
+            let item, item_found = X::AnyArrayAt(previous, index);
+            if !item_found { return false; }
+            let _message, is_string = X::AnyAsString(item);
+            if !is_string || !X::AnyArrayAppend(builder, item) { return false; }
+        }
+    }
+    var item = X::AnyString(message);
+    if !X::AnyArrayAppend(builder, item) { return false; }
+    var errors = X::AnyArrayFinish(builder);
+    if !X::AnyMapSetString(ajax, "errors", errors) { return false; }
+    var success = X::AnyBool(false);
+    if !X::AnyMapSetString(ajax, "is_success", success) { return false; }
+    return true;
+}
+
+// AjaxError appends a nonempty error and marks the response unsuccessful.
+fn AjaxError(ajax: X::Any&, message: const u8[:]) -> const u8[:] {
+    if message.len == 0 { return message; }
+    if ajax_append_error(ajax, message) {
+        L::ParentDescribe(str("Ajax error: ", message));
+    }
+    return message;
+}
+
+// AjaxErrorIf adapts Go's error argument to an explicit is_error flag. As in
+// Go, a true flag with an empty message reports an error without appending it.
+fn AjaxErrorIf(ajax: X::Any&, is_error: bool, message: const u8[:]) -> bool {
+    if !L::IsError(is_error, message) { return false; }
+    if message.len > 0 { ajax_append_error(ajax, message); }
+    return true;
+}
+
+// AjaxLastError returns the last string in the errors array, or an empty string.
+fn AjaxLastError(ajax: X::Any&) -> u8[>..] {
+    let errors, found = X::AnyMapGetString(ajax, "errors");
+    if !found { return []; }
+    let count, is_array = X::AnyArrayLen(errors);
+    if !is_array || count == 0 { return []; }
+    let item, item_found = X::AnyArrayAt(errors, count - 1);
+    if !item_found { return []; }
+    let message, is_string = X::AnyAsString(item);
+    if !is_string { return []; }
+    return str(message);
+}
+
+// AjaxClearErrors resets the errors array without changing is_success, matching
+// W.Ajax.ClearErrors.
+fn AjaxClearErrors(ajax: X::Any&) -> bool {
+    if X::AnyKind(ajax) != X::AnyKindMap { return false; }
+    var errors = X::AnyEmptyArray();
+    return X::AnyMapSetString(ajax, "errors", errors);
+}
+
+// AjaxTestError reports the supplied error and returns the resulting error state.
+fn AjaxTestError(ajax: X::Any&, is_error: bool, message: const u8[:]) -> bool {
+    if L::IsError(is_error, message) { AjaxError(ajax, message); }
+    return AjaxHasError(ajax);
+}
+
 fn HasError(response: const ResponseCommon&) -> bool {
     return response.StatusCode >= 400 || response.Error.len > 0;
 }

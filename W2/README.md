@@ -285,6 +285,16 @@ and `RequestHeaders`. `RequestHeaders` snapshots all headers with lowercase
 names like `W.Context.Headers`; if a request contains repeated names, the last
 value visited wins. Pass caller-owned key storage and keep it alive while using
 the map; header values borrow from the request.
+
+`NewAjax` and the `AjaxInfo`, `AjaxError`, `AjaxErrorIf`, `AjaxTestError`,
+`AjaxLastError`, `AjaxHasError`, `AjaxClearErrors`, and `AjaxOverwriteInfo`
+helpers reproduce the JSON info/error accumulator from `W.Ajax`. The value is
+an explicit `X::Any` map, so unrelated application fields survive updates.
+`AjaxErrorIf` and `AjaxTestError` take an `is_error` boolean in place of Go's
+`error` interface. `AjaxInfo`, `AjaxOverwriteInfo`, and `AjaxClearErrors`
+return `false` for a non-map; error append operations leave malformed error
+arrays unchanged.
+
 The basic net/http-style accessors live in the `W2/http` module
 (`W2/http/W2Http.goose`), in the `W2Http` namespace, separate from W2's route
 and generator helpers. Import the module as

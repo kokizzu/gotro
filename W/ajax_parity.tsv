@@ -1,0 +1,13 @@
+# op|arg|flag|return|info|errors|last_error|has_error|is_success
+new|||-|@missing@|@missing@||false|@missing@
+info|a||-|a|@missing@||false|@missing@
+info|b||-|a@BR@b|@missing@||false|@missing@
+error||||a@BR@b|@missing@||false|@missing@
+error|e1||e1|a@BR@b|e1|e1|true|false
+error_if|noop|false|false|a@BR@b|e1|e1|true|false
+error_if||true|true|a@BR@b|e1|e1|true|false
+error_if|e2|true|true|a@BR@b|e1;e2|e2|true|false
+overwrite_info|reset||-|reset|e1;e2|e2|true|false
+clear_errors|||-|reset|@empty@||false|false
+test_error|ignored|false|false|reset|@empty@||false|false
+test_error|boom|true|true|reset|boom|boom|true|false
