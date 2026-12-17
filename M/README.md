@@ -686,10 +686,15 @@ also return failure for unsupported nested values, while MessagePack preserves
 valid extensions. Nested values retain their complete `X::Any` representation.
 `M::Pretty(value, separator)` mirrors `SX.Pretty` for explicit dynamic maps:
 it sorts string keys, formats scalar values, byte slices, arrays, and nested
-string-keyed maps like Go's `%+v`, then appends the separator after each entry.
-A null root produces an empty string. It returns `(text, ok)` and rejects
-non-map roots, nested maps with non-string or duplicate keys, and MessagePack
-extensions rather than silently printing a different representation.
+maps like Go's `%+v`, then appends the separator after each entry. Nested maps
+can use homogeneous bool, signed integer, unsigned integer, float, or string
+keys, sorted within their MessagePack key type. Mixed key kinds (including
+float32 with float64), duplicate encoded keys, and non-scalar key types are
+rejected because `X::Any` does not retain enough Go reflection type identity
+to reproduce `fmt` ordering for heterogeneous interface-key maps. A null root
+produces an empty string. It returns `(text, ok)` and rejects non-map roots and
+MessagePack extensions rather than silently printing a different
+representation.
 `M::GetInt`, `GetUint`, `GetFloat`, `GetStr`, and `GetBool` also read supported
 scalar values from `X::Any` maps using X's conversions; missing or unsupported
 values return their zero value. `M::GetIntArr` projects a dynamic array from

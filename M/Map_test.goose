@@ -16,6 +16,14 @@ fn pretty_identity(key: u8[:], value: u8[:]) -> u8[:] {
     return value;
 }
 
+fn assert_pretty_nested_entry(key: const u8[:], value: X::Any&, expected: const u8[:]) {
+    var builder = X::AnyMapBegin();
+    assert(X::AnyMapAppendString(builder, key, value));
+    let root = X::AnyMapFinish(builder);
+    let actual, valid = M::Pretty(root, "|");
+    assert(valid && actual == expected);
+}
+
 fn main() {
     let map_accessor_fixture = L::ReadFile("M/testdata/map_get_int_arr.json");
     assert(map_accessor_fixture.len > 0);
@@ -451,8 +459,69 @@ fn main() {
     var pretty_nested_integer_key_builder = X::AnyMapBegin();
     assert(X::AnyMapAppendString(pretty_nested_integer_key_builder, "nested", pretty_integer_key_map));
     let pretty_nested_integer_key_map = X::AnyMapFinish(pretty_nested_integer_key_builder);
-    let _, pretty_nested_integer_key_ok = M::Pretty(pretty_nested_integer_key_map, "|");
-    assert(!pretty_nested_integer_key_ok);
+    let pretty_nested_integer_key_text, pretty_nested_integer_key_ok = M::Pretty(pretty_nested_integer_key_map, "|");
+    assert(pretty_nested_integer_key_ok && pretty_nested_integer_key_text == "nested map[2:two]|");
+
+    var pretty_signed_keys_builder = X::AnyMapBegin();
+    let pretty_signed_ten = X::AnyString("ten");
+    let pretty_signed_negative = X::AnyString("negative");
+    let pretty_signed_two = X::AnyString("two");
+    assert(X::AnyMapAppendInt(pretty_signed_keys_builder, 10, pretty_signed_ten));
+    assert(X::AnyMapAppendInt(pretty_signed_keys_builder, -2, pretty_signed_negative));
+    assert(X::AnyMapAppendInt(pretty_signed_keys_builder, 2, pretty_signed_two));
+    let pretty_signed_keys = X::AnyMapFinish(pretty_signed_keys_builder);
+    assert_pretty_nested_entry("signed", pretty_signed_keys, "signed map[-2:negative 2:two 10:ten]|");
+
+    var pretty_unsigned_keys_builder = X::AnyMapBegin();
+    let pretty_unsigned_ten = X::AnyString("ten");
+    let pretty_unsigned_two = X::AnyString("two");
+    assert(X::AnyMapAppendUInt(pretty_unsigned_keys_builder, 10, pretty_unsigned_ten));
+    assert(X::AnyMapAppendUInt(pretty_unsigned_keys_builder, 2, pretty_unsigned_two));
+    let pretty_unsigned_keys = X::AnyMapFinish(pretty_unsigned_keys_builder);
+    assert_pretty_nested_entry("unsigned", pretty_unsigned_keys, "unsigned map[2:two 10:ten]|");
+
+    var pretty_boolean_keys_builder = X::AnyMapBegin();
+    let pretty_boolean_false = X::AnyString("false");
+    let pretty_boolean_true = X::AnyString("true");
+    let pretty_boolean_false_key = X::AnyBool(false);
+    let pretty_boolean_true_key = X::AnyBool(true);
+    assert(X::AnyMapAppend(pretty_boolean_keys_builder, pretty_boolean_true_key, pretty_boolean_true));
+    assert(X::AnyMapAppend(pretty_boolean_keys_builder, pretty_boolean_false_key, pretty_boolean_false));
+    let pretty_boolean_keys = X::AnyMapFinish(pretty_boolean_keys_builder);
+    assert_pretty_nested_entry("boolean", pretty_boolean_keys, "boolean map[false:false true:true]|");
+
+    var pretty_float_keys_builder = X::AnyMapBegin();
+    let pretty_float_high = X::AnyString("high");
+    let pretty_float_low = X::AnyString("low");
+    let pretty_float_high_key = X::AnyFloat(2.5);
+    let pretty_float_low_key = X::AnyFloat(-1.25);
+    assert(X::AnyMapAppend(pretty_float_keys_builder, pretty_float_high_key, pretty_float_high));
+    assert(X::AnyMapAppend(pretty_float_keys_builder, pretty_float_low_key, pretty_float_low));
+    let pretty_float_keys = X::AnyMapFinish(pretty_float_keys_builder);
+    assert_pretty_nested_entry("float", pretty_float_keys, "float map[-1.25:low 2.5:high]|");
+
+    var pretty_string_keys_builder = X::AnyMapBegin();
+    let pretty_string_last = X::AnyString("last");
+    let pretty_string_first = X::AnyString("first");
+    let pretty_string_last_key = X::AnyString("z");
+    let pretty_string_first_key = X::AnyString("a");
+    assert(X::AnyMapAppend(pretty_string_keys_builder, pretty_string_last_key, pretty_string_last));
+    assert(X::AnyMapAppend(pretty_string_keys_builder, pretty_string_first_key, pretty_string_first));
+    let pretty_string_keys = X::AnyMapFinish(pretty_string_keys_builder);
+    assert_pretty_nested_entry("string", pretty_string_keys, "string map[a:first z:last]|");
+
+    var pretty_mixed_keys_builder = X::AnyMapBegin();
+    let pretty_mixed_int_value = X::AnyString("integer");
+    let pretty_mixed_string_value = X::AnyString("string");
+    let pretty_mixed_string_key = X::AnyString("key");
+    assert(X::AnyMapAppendInt(pretty_mixed_keys_builder, 1, pretty_mixed_int_value));
+    assert(X::AnyMapAppend(pretty_mixed_keys_builder, pretty_mixed_string_key, pretty_mixed_string_value));
+    let pretty_mixed_keys = X::AnyMapFinish(pretty_mixed_keys_builder);
+    var pretty_mixed_root_builder = X::AnyMapBegin();
+    assert(X::AnyMapAppendString(pretty_mixed_root_builder, "mixed", pretty_mixed_keys));
+    let pretty_mixed_root = X::AnyMapFinish(pretty_mixed_root_builder);
+    let _, pretty_mixed_keys_ok = M::Pretty(pretty_mixed_root, "|");
+    assert(!pretty_mixed_keys_ok);
 
     let pretty_extension_value = X::AnyExtension(5, "raw");
     var pretty_extension_builder = X::AnyMapBegin();

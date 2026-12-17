@@ -971,6 +971,75 @@ fn m_pretty_float32(value: f32) -> u8[>..] {
     return m_pretty_float_fixed(str(value), value, scientific);
 }
 
+fn m_pretty_msgp_key_supported(value: S::MsgpValue) -> bool {
+    return value.kind == S::MSGP_BOOL || value.kind == S::MSGP_INT || value.kind == S::MSGP_UINT
+        || value.kind == S::MSGP_FLOAT || value.kind == S::MSGP_STRING;
+}
+
+// Compare scalar MessagePack map keys of the same dynamic kind. Mixed key
+// types are rejected because Go's fmt ordering for interface keys depends on
+// runtime reflect.Type identity, which X::Any does not retain.
+fn m_compare_pretty_msgp_keys(source: const u8[:], left_offset: i64, right_offset: i64) -> i64, bool {
+    let left, left_valid = S::MsgpReadValue(source, left_offset);
+    let right, right_valid = S::MsgpReadValue(source, right_offset);
+    if !left_valid || !right_valid || left.kind != right.kind { return 0, false; }
+    if left.kind == S::MSGP_BOOL {
+        if left.boolean == right.boolean { return 0, true; }
+        return if left.boolean { 1 } else { -1 }, true;
+    }
+    if left.kind == S::MSGP_INT {
+        if left.signed < right.signed { return -1, true; }
+        if left.signed > right.signed { return 1, true; }
+        return 0, true;
+    }
+    if left.kind == S::MSGP_UINT {
+        if left.unsigned < right.unsigned { return -1, true; }
+        if left.unsigned > right.unsigned { return 1, true; }
+        return 0, true;
+    }
+    if left.kind == S::MSGP_FLOAT {
+        if source[left_offset] != source[right_offset] { return 0, false; }
+        let left_nan = left.floating != left.floating;
+        let right_nan = right.floating != right.floating;
+        if left_nan {
+            return if right_nan { 0 } else { -1 }, true;
+        }
+        if right_nan { return 1, true; }
+        if left.floating < right.floating { return -1, true; }
+        if left.floating > right.floating { return 1, true; }
+        return 0, true;
+    }
+    if left.kind == S::MSGP_STRING {
+        let left_text = source[left.bytes_start..left.bytes_start + left.bytes_len];
+        let right_text = source[right.bytes_start..right.bytes_start + right.bytes_len];
+        if StringLess(left_text, right_text) { return -1, true; }
+        if StringLess(right_text, left_text) { return 1, true; }
+        return 0, true;
+    }
+    return 0, false;
+}
+
+fn m_append_pretty_msgp_key(source: const u8[:], offset: i64, output: u8[>..]&) -> bool {
+    let key, valid = S::MsgpReadValue(source, offset);
+    if !valid { return false; }
+    if key.kind == S::MSGP_BOOL {
+        output.append(if key.boolean { "true" } else { "false" });
+        return true;
+    }
+    if key.kind == S::MSGP_INT { format_int(output, key.signed); return true; }
+    if key.kind == S::MSGP_UINT { format_uint(output, key.unsigned); return true; }
+    if key.kind == S::MSGP_STRING {
+        output.append(source[key.bytes_start..key.bytes_start + key.bytes_len]);
+        return true;
+    }
+    if key.kind == S::MSGP_FLOAT {
+        if source[offset] == 0xCA { output.append(m_pretty_float32(key.floating as! f32)); }
+        else { output.append(m_pretty_float(key.floating)); }
+        return true;
+    }
+    return false;
+}
+
 recursive fn m_append_pretty_msgp(
     source: const u8[:], offset: i64, output: u8[>..]&, root: bool, separator: const u8[:],
 ) -> i64, bool {
@@ -1027,25 +1096,24 @@ recursive fn m_append_pretty_msgp(
             var best_value_offset: i64 = -1;
             for _ in count {
                 let key, key_valid = S::MsgpReadValue(source, scan);
-                if !key_valid || key.kind != S::MSGP_STRING { return offset, false; }
-                let key_text = source[key.bytes_start..key.bytes_start + key.bytes_len];
+                if !key_valid || !m_pretty_msgp_key_supported(key) || (root && key.kind != S::MSGP_STRING) {
+                    return offset, false;
+                }
                 let item_offset = key.next;
                 let item, item_valid = S::MsgpReadValue(source, item_offset);
                 if !item_valid { return offset, false; }
 
                 var after_last = true;
                 if last_key_offset >= 0 {
-                    let previous_key, previous_valid = S::MsgpReadValue(source, last_key_offset);
-                    if !previous_valid || previous_key.kind != S::MSGP_STRING { return offset, false; }
-                    let previous_text = source[previous_key.bytes_start..previous_key.bytes_start + previous_key.bytes_len];
-                    after_last = StringLess(previous_text, key_text);
+                    let order, comparable = m_compare_pretty_msgp_keys(source, last_key_offset, scan);
+                    if !comparable { return offset, false; }
+                    after_last = order < 0;
                 }
                 var before_best = true;
                 if best_key_offset >= 0 {
-                    let best_key, best_valid = S::MsgpReadValue(source, best_key_offset);
-                    if !best_valid || best_key.kind != S::MSGP_STRING { return offset, false; }
-                    let best_text = source[best_key.bytes_start..best_key.bytes_start + best_key.bytes_len];
-                    before_best = StringLess(key_text, best_text);
+                    let order, comparable = m_compare_pretty_msgp_keys(source, scan, best_key_offset);
+                    if !comparable { return offset, false; }
+                    before_best = order < 0;
                 }
                 if after_last && (best_key_offset < 0 || before_best) {
                     best_key_offset = scan;
@@ -1055,14 +1123,15 @@ recursive fn m_append_pretty_msgp(
             }
             if best_key_offset < 0 { return offset, false; }
             let key, key_valid = S::MsgpReadValue(source, best_key_offset);
-            if !key_valid || key.kind != S::MSGP_STRING { return offset, false; }
-            let key_text = source[key.bytes_start..key.bytes_start + key.bytes_len];
+            if !key_valid || !m_pretty_msgp_key_supported(key) || (root && key.kind != S::MSGP_STRING) {
+                return offset, false;
+            }
             if root {
-                output.append(key_text);
+                output.append(source[key.bytes_start..key.bytes_start + key.bytes_len]);
                 output.push(' ');
             } else {
                 if output_index > 0 { output.push(' '); }
-                output.append(key_text);
+                if !m_append_pretty_msgp_key(source, best_key_offset, output) { return offset, false; }
                 output.push(':');
             }
             let child_next, child_valid = m_append_pretty_msgp(source, best_value_offset, output, false, separator);
@@ -1077,8 +1146,8 @@ recursive fn m_append_pretty_msgp(
 }
 
 // Pretty formats an explicit dynamic string-keyed map like Go's M.SX.Pretty.
-// `ok` is false when the root is not a string-keyed map or a nested value uses
-// an unsupported extension or non-string map key.
+// `ok` is false when the root is not string-keyed or a nested map has mixed,
+// duplicate, or non-scalar keys, or a value uses an unsupported extension.
 fn Pretty(value: X::Any&, separator: u8[:]) -> u8[>..], bool {
     if !X::AnyIsValid(value) { return [], false; }
     let kind = X::AnyKind(value);

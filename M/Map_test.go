@@ -637,29 +637,24 @@ func TestSXPrettyFixture(t *testing.T) {
 	}
 	for _, test := range []struct {
 		name  string
+		key   string
 		value any
 		want  string
 	}{
-		{name: "binary bytes", value: []byte{0, 255}, want: "bytes [0 255]|"},
-		{name: "float32", value: float32(0.1), want: "float32 0.1|"},
-		{name: "float32 exponent", value: float32(1e6), want: "float32 1e+06|"},
-		{name: "float32 small exponent", value: float32(1e-5), want: "float32 1e-05|"},
-		{name: "float32 exponent boundary", value: float32(1e-4), want: "float32 0.0001|"},
-		{name: "float32 negative zero", value: math.Float32frombits(0x80000000), want: "float32 -0|"},
-		{name: "integer-key nested map", value: map[any]any{int64(2): "two"}, want: "nested map[2:two]|"},
+		{name: "binary bytes", key: "bytes", value: []byte{0, 255}, want: "bytes [0 255]|"},
+		{name: "float32", key: "float32", value: float32(0.1), want: "float32 0.1|"},
+		{name: "float32 exponent", key: "float32", value: float32(1e6), want: "float32 1e+06|"},
+		{name: "float32 small exponent", key: "float32", value: float32(1e-5), want: "float32 1e-05|"},
+		{name: "float32 exponent boundary", key: "float32", value: float32(1e-4), want: "float32 0.0001|"},
+		{name: "float32 negative zero", key: "float32", value: math.Float32frombits(0x80000000), want: "float32 -0|"},
+		{name: "signed integer nested map", key: "signed", value: map[int]any{10: "ten", -2: "negative", 2: "two"}, want: "signed map[-2:negative 2:two 10:ten]|"},
+		{name: "unsigned integer nested map", key: "unsigned", value: map[uint64]any{10: "ten", 2: "two"}, want: "unsigned map[2:two 10:ten]|"},
+		{name: "boolean nested map", key: "boolean", value: map[bool]any{true: "true", false: "false"}, want: "boolean map[false:false true:true]|"},
+		{name: "float nested map", key: "float", value: map[float64]any{2.5: "high", -1.25: "low"}, want: "float map[-1.25:low 2.5:high]|"},
+		{name: "string nested map", key: "string", value: map[string]any{"z": "last", "a": "first"}, want: "string map[a:first z:last]|"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			if test.name == "binary bytes" {
-				if got := (SX{"bytes": test.value}).Pretty("|"); got != test.want {
-					t.Fatalf("SX.Pretty mismatch: got %q, want %q", got, test.want)
-				}
-				return
-			}
-			key := "float32"
-			if test.name == "integer-key nested map" {
-				key = "nested"
-			}
-			if got := (SX{key: test.value}).Pretty("|"); got != test.want {
+			if got := (SX{test.key: test.value}).Pretty("|"); got != test.want {
 				t.Fatalf("SX.Pretty mismatch: got %q, want %q", got, test.want)
 			}
 		})
