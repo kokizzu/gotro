@@ -432,6 +432,44 @@ fn main() {
     let dynamic_map_json, dynamic_map_json_ok = M::ToJson(dynamic_map);
     assert(dynamic_map_ok && dynamic_map_json_ok);
     assert(dynamic_map_json == "{\"angka\":\"dia\",\"buah\":123,\"nested\":{\"ok\":true}}");
+
+    var from_json_existing, from_json_existing_ok = X::AnyMapFromJson(
+        "{\"keep\":1,\"replace\":\"old\",\"remove\":true}",
+    );
+    assert(from_json_existing_ok);
+    assert(M::FromJson(from_json_existing, "{\"replace\":2,\"nested\":{\"ok\":true}}"));
+    let from_json_keep, from_json_keep_ok = X::AnyMapGetString(from_json_existing, "keep");
+    let from_json_keep_int, from_json_keep_int_ok = X::AnyAsInt(from_json_keep);
+    let from_json_replaced, from_json_replaced_ok = X::AnyMapGetString(from_json_existing, "replace");
+    let from_json_replaced_int, from_json_replaced_int_ok = X::AnyAsInt(from_json_replaced);
+    let from_json_removed, from_json_removed_ok = X::AnyMapGetString(from_json_existing, "remove");
+    let from_json_removed_bool, from_json_removed_bool_ok = X::AnyAsBool(from_json_removed);
+    let from_json_nested, from_json_nested_ok = X::AnyMapGetString(from_json_existing, "nested");
+    let from_json_nested_json, from_json_nested_json_ok = X::AnyToJson(from_json_nested);
+    assert(from_json_keep_ok && from_json_keep_int_ok && from_json_keep_int == 1);
+    assert(from_json_replaced_ok && from_json_replaced_int_ok && from_json_replaced_int == 2);
+    assert(from_json_removed_ok && from_json_removed_bool_ok && from_json_removed_bool);
+    assert(from_json_nested_ok && from_json_nested_json_ok && from_json_nested_json == "{\"ok\":true}");
+    let from_json_before_invalid, from_json_before_invalid_ok = X::AnyToJson(from_json_existing);
+    assert(from_json_before_invalid_ok);
+    assert(!M::FromJson(from_json_existing, "{bad json}"));
+    assert(!M::FromJson(from_json_existing, "[1,2]"));
+    assert(!M::FromJson(from_json_existing, "{}"));
+    let from_json_after_invalid, from_json_after_invalid_ok = X::AnyToJson(from_json_existing);
+    assert(from_json_after_invalid_ok && from_json_after_invalid == from_json_before_invalid);
+    var from_json_empty = X::AnyInvalid();
+    assert(M::FromJson(from_json_empty, "{\"ready\":true}"));
+    assert(X::AnyKind(from_json_empty) == X::AnyKindMap);
+    assert(M::FromJson(from_json_empty, "null"));
+    assert(X::AnyKind(from_json_empty) == X::AnyKindNil);
+    var from_json_non_string_builder = X::AnyMapBegin();
+    let from_json_non_string_value = X::AnyInt(1);
+    assert(X::AnyMapAppendInt(from_json_non_string_builder, 1, from_json_non_string_value));
+    var from_json_non_string = X::AnyMapFinish(from_json_non_string_builder);
+    let from_json_non_string_before = X::AnyToMsgp(from_json_non_string);
+    assert(!M::FromJson(from_json_non_string, "{\"ready\":true}"));
+    assert(X::AnyToMsgp(from_json_non_string) == from_json_non_string_before);
+
     let dynamic_map_pretty, dynamic_map_pretty_ok = M::ToJsonPretty(dynamic_map);
     let expected_dynamic_map_pretty, expected_dynamic_map_pretty_ok = X::AnyToJsonPretty(dynamic_map);
     let dynamic_map_into_json, dynamic_map_into_json_ok = M::IntoJson(dynamic_map);

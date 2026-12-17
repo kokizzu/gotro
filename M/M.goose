@@ -140,6 +140,50 @@ fn GetBool(value: X::Any&, key: const u8[:]) -> bool {
     return X::AnyMapGetBoolValue(value, key);
 }
 
+// FromJson follows Gotro's M.SX.FromJson contract for an explicit dynamic
+// string-keyed map: object fields merge into an existing map, null replaces
+// it, and invalid JSON or a non-object root leaves the destination unchanged.
+fn FromJson(value: X::Any&, source: const u8[:]) -> bool {
+    if source.len < 3 { return false; }
+    let parsed, parsed_ok = X::AnyFromJson(source);
+    if !parsed_ok { return false; }
+    let parsed_kind = X::AnyKind(parsed);
+    if parsed_kind == X::AnyKindNil {
+        value = copy(parsed);
+        return true;
+    }
+    if parsed_kind != X::AnyKindMap { return false; }
+
+    let current_kind = X::AnyKind(value);
+    if current_kind == X::AnyKindInvalid || current_kind == X::AnyKindNil {
+        value = copy(parsed);
+        return true;
+    }
+    let current_count, current_is_map = X::AnyMapLen(value);
+    if !current_is_map { return false; }
+
+    // M.SX has only string keys, so reject explicit X maps whose existing
+    // root contains another key type before changing anything.
+    for index in current_count {
+        let key, _, entry_ok = X::AnyMapEntry(value, index);
+        if !entry_ok { return false; }
+        let _, string_key = X::AnyAsString(key);
+        if !string_key { return false; }
+    }
+
+    let incoming_count, incoming_is_map = X::AnyMapLen(parsed);
+    if !incoming_is_map { return false; }
+    var merged = copy(value);
+    for index in incoming_count {
+        let key, item, entry_ok = X::AnyMapEntry(parsed, index);
+        if !entry_ok { return false; }
+        let key_text, string_key = X::AnyAsString(key);
+        if !string_key || !X::AnyMapSetString(merged, key_text, item) { return false; }
+    }
+    value = copy(merged);
+    return true;
+}
+
 // GetIntArr projects an explicit dynamic array to i64 values like SX.GetIntArr.
 // Numeric values truncate to i64; numeric strings are parsed as both integer
 // and float, so an integer string is appended twice. Other values are skipped.
