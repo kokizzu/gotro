@@ -30,6 +30,7 @@ fn main() {
     let suffix = str(time_ns());
     let path = str("/tmp/gotro-goose-file-", suffix, ".txt");
     assert(!L::FileExists(path));
+    assert(!L::FileExists(str(path, "\x00")));
     assert(L::FileEmpty(path));
     assert(L::CreateFile(path, "line1\nline2\nlast"));
     assert(L::FileExists(path));

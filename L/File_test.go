@@ -11,6 +11,9 @@ import (
 func TestFileHelpers(t *testing.T) {
 	tmp := t.TempDir()
 	path := filepath.Join(tmp, `nested`, `file.txt`)
+	if FileExists(path + "\x00") {
+		t.Fatal("FileExists reported an embedded-NUL path as existing")
+	}
 
 	if FileExists(path) {
 		t.Fatalf("file should not exist yet")

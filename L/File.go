@@ -9,7 +9,7 @@ import (
 // FileExists check file exists
 func FileExists(name string) bool {
 	_, err := os.Stat(name)
-	return !os.IsNotExist(err)
+	return err == nil
 }
 
 // FileEmpty check file missing or has zero size
