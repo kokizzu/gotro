@@ -50,6 +50,22 @@ fn test_query_params_model(model: Pg::TableModel&, fields: X::AnyArray&) {
     assert(Pg::TableModelAppendField(model, fields, separator));
 }
 
+fn test_query_params_output_model(model: Pg::TableModel&, fields: X::AnyArray&) {
+    Pg::TableModelInit(model, "query-params-msx", "", "");
+    var id = Pg::FieldModel { Key: "id", .. };
+    var name = Pg::FieldModel {
+        Key:         "name", Label: "Name", HtmlLabel: "HTML Name", FormLabel: "Form Name", GridLabel: "Grid Name",
+        FormTooltip: "Name hint", Type: "text", FormType: "email", GridType: "cell", HtmlSubType: "select:roles", Required: true, ..
+    };
+    var created_at = Pg::FieldModel { Key: "created_at", .. };
+    var hidden = Pg::FieldModel { Key: "hidden", Hide: true, .. };
+    assert(Pg::TableModelAppendField(model, fields, id));
+    assert(Pg::TableModelAppendField(model, fields, name));
+    assert(Pg::TableModelAppendField(model, fields, created_at));
+    assert(Pg::TableModelAppendField(model, fields, hidden));
+    assert(Pg::TableModelSelect(model, fields).len > 0);
+}
+
 fn test_query_params_filter_any(key: const u8[:], filter_value: X::Any&, expected: const u8[:]) {
     var model = Pg::TableModel { .. };
     var fields: X::AnyArray = X::AnyArray { .. };
@@ -73,7 +89,72 @@ fn test_query_params_filter(key: const u8[:], value: const u8[:], expected: cons
     test_query_params_filter_any(key, filter_value, expected);
 }
 
+fn test_query_params_post_field(builder: X::AnyMapBuilder&, key: const u8[:], value: const u8[:]) -> bool {
+    if value == "@missing@" { return true; }
+    let text = if value == "@empty@" { "" } else { value };
+    let item = X::AnyString(text);
+    return X::AnyMapAppendString(builder, key, item);
+}
+
 fn main() {
+    let posts_fixture = L::ReadFile("D/Pg/query_params_posts_parity.tsv");
+    assert(posts_fixture.len > 0);
+    let posts_lines = S::Split(posts_fixture, "\n");
+    var posts_cases = 0;
+    for line in posts_lines {
+        if line.len == 0 || line[0] == '#' { continue; }
+        let values = S::Split(line, "|");
+        assert(values.len == 11);
+        var posts_builder = X::AnyMapBegin();
+        assert(test_query_params_post_field(posts_builder, "term", values[1]));
+        assert(test_query_params_post_field(posts_builder, "offset", values[2]));
+        assert(test_query_params_post_field(posts_builder, "limit", values[3]));
+        assert(test_query_params_post_field(posts_builder, "filter", values[4]));
+        assert(test_query_params_post_field(posts_builder, "order", values[5]));
+        var posts = X::AnyMapFinish(posts_builder);
+        var parsed_params = Pg::QueryParams { .. };
+        var parsed_filters = X::AnyInvalid();
+        var parsed_orders: X::AnyArray = X::AnyArray { .. };
+        assert(Pg::QueryParamsFromPostFields(parsed_params, posts, parsed_filters, parsed_orders));
+        assert(parsed_params.Term == values[6]);
+        assert(parsed_params.Offset == S::ToI(values[7]));
+        assert(parsed_params.Limit == S::ToI(values[8]));
+        assert(!parsed_params.IsDefault);
+        let filter_json, filter_json_ok = X::AnyToJson(parsed_filters);
+        let order_json, order_json_ok = X::AnyArrayToJson(parsed_orders);
+        assert(filter_json_ok && filter_json == values[9]);
+        assert(order_json_ok && order_json == values[10]);
+        posts_cases++;
+    }
+    assert(posts_cases >= 6);
+
+    let response_fixture = L::ReadFile("D/Pg/query_params_response_parity.tsv");
+    assert(response_fixture.len > 0);
+    let response_lines = S::Split(response_fixture, "\n");
+    var response_cases = 0;
+    for line in response_lines {
+        if line.len == 0 || line[0] == '#' { continue; }
+        let values = S::Split(line, "|");
+        assert(values.len == 8);
+        var response_model = Pg::TableModel { .. };
+        var response_fields: X::AnyArray = X::AnyArray { .. };
+        test_query_params_output_model(response_model, response_fields);
+        var response_rows: X::AnyArray = X::AnyArray { .. };
+        assert(X::AnyArrayFromJson(response_rows, values[5]));
+        var response_map, response_map_valid = X::AnyFromJson(values[6]);
+        assert(response_map_valid && X::AnyKind(response_map) == X::AnyKindMap);
+        var response_params = Pg::QueryParams { .. };
+        response_params.IsDefault = values[1] == "true";
+        response_params.Count = S::ToI(values[2]);
+        response_params.Offset = S::ToI(values[3]);
+        response_params.Limit = S::ToI(values[4]);
+        assert(Pg::QueryParamsToAnyMap(response_params, response_fields, response_rows, response_map));
+        let response_json, response_json_valid = X::AnyToJson(response_map);
+        assert(response_json_valid && response_json == values[7]);
+        response_cases++;
+    }
+    assert(response_cases >= 2);
+
     var model = Pg::TableModel { .. };
     var fields: X::AnyArray = X::AnyArray { .. };
     test_query_params_model(model, fields);

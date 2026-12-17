@@ -54,7 +54,7 @@ test-postgres-model:
 
 # Go oracle and Goose tests for PostgreSQL query parameter SQL builders.
 test-postgres-query-params:
-	go test -count=1 ./D/Pg -run '^TestQueryParamsSQLOracle$$'
+	go test -count=1 ./D/Pg -run '^TestQueryParams'
 	$(MAKE) -s goose-test-file TEST_FILE=D/Pg/PostgreSQL_query_params_test.goose
 
 # Regenerate the checked-in Goose fixtures from the struct mapper.

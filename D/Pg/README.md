@@ -41,8 +41,12 @@ arguments. `Pg::QueryParams` ports the portable search path through
 model plus its field array separately, and rows as a caller-owned
 `S::JsonTree`. `QueryParamsSearch` prepares filters and ordering, executes the
 count and page queries, corrects the offset, and returns the page as a JSON
-array of row objects. `W.Posts` parsing and the `W.Ajax` response bridge remain
-in the Go request layer.
+array of row objects. `QueryParamsFromPostFields` adapts the owned map returned
+by `W2Http::RequestPostFields` into term/offset/limit plus separate filter and
+order values. `QueryParamsToAnyMap` writes rows, count, offset, and limit to an
+existing `X::Any` map, preserving unrelated entries and refreshing form/grid
+metadata only for default queries. This keeps request parsing and response
+mapping explicit without depending on Go's `W.Posts` or `W.Ajax` runtime.
 
 ```goose
 import X from "../../X";

@@ -1,4 +1,5 @@
 import std;
+import A from "../../A";
 import C from "../../C";
 import F from "../../F";
 import I from "../../I";
@@ -44,6 +45,109 @@ fn QueryParamsInitDefault(params: QueryParams&) {
     params.From.clear();
     params.Join.clear();
     params.OrderBy.clear();
+}
+
+fn query_params_empty_filter_map() -> X::Any {
+    let builder = X::AnyMapBegin();
+    return X::AnyMapFinish(builder);
+}
+
+// QueryParamsFromPostFields mirrors NewQueryParams for a non-nil Go W.Posts
+// value. The caller passes the owned string map produced by W2's
+// RequestPostFields, and receives filters and orders separately because Goose
+// root arrays cannot be nested in QueryParams. Malformed or wrong-root filter
+// and order JSON become empty containers, matching Go's silent zero values.
+// A non-map input is rejected without changing any output.
+fn QueryParamsFromPostFields(
+    params:      QueryParams&,
+    post_fields: X::Any&,
+    filters:     X::Any&,
+    orders:      X::AnyArray&,
+) -> bool {
+    let _, fields_valid = X::AnyMapLen(post_fields);
+    if !fields_valid { return false; }
+
+    let term = X::AnyMapGetStringValue(post_fields, "term");
+    let offset_text = X::AnyMapGetStringValue(post_fields, "offset");
+    let limit_text = X::AnyMapGetStringValue(post_fields, "limit");
+    let filter_text = X::AnyMapGetStringValue(post_fields, "filter");
+    let order_text = X::AnyMapGetStringValue(post_fields, "order");
+
+    var next_filters = query_params_empty_filter_map();
+    if filter_text.len > 0 {
+        let parsed_filter, parsed_filter_valid = X::AnyFromJson(filter_text);
+        if parsed_filter_valid && X::AnyKind(parsed_filter) == X::AnyKindMap {
+            next_filters = copy(parsed_filter);
+        }
+    }
+
+    var next_orders: X::AnyArray = X::AnyArray { .. };
+    if order_text.len > 0 {
+        let parsed_order, _order_valid = S::Json5AsStrArr(order_text);
+        for index in A::StringListLen(parsed_order) {
+            let order_item = X::AnyString(A::StringListAt(parsed_order, index));
+            if !X::AnyArrayPush(next_orders, order_item) { return false; }
+        }
+    }
+
+    QueryParamsInitDefault(params);
+    params.IsDefault = false;
+    params.Term = str(term);
+    params.Offset = S::ToI(offset_text);
+    params.Limit = S::ToI(limit_text);
+    filters = copy(next_filters);
+    A::XClear(orders);
+    for index in X::AnyArrayLen(next_orders) {
+        let order_item, order_valid = X::AnyArrayAt(next_orders, index);
+        if !order_valid || !X::AnyArrayPush(orders, order_item) { return false; }
+    }
+    return true;
+}
+
+fn query_params_array_to_any(values: X::AnyArray&) -> X::Any, bool {
+    let encoded, encoded_valid = X::AnyArrayToMsgpChecked(values);
+    if !encoded_valid { return X::AnyInvalid(), false; }
+    return X::AnyFromMsgp(encoded);
+}
+
+// QueryParamsToAnyMap mirrors QueryParams.ToMSX using explicit dynamic values.
+// rows contains the result maps and fields contains the model's field metadata.
+// Existing destination keys are preserved; form_fields and grid_fields are
+// refreshed only for default queries, matching Go's ToMSX behavior.
+fn QueryParamsToAnyMap(
+    params:      QueryParams&,
+    fields:      X::AnyArray&,
+    rows:        X::AnyArray&,
+    destination: X::Any&,
+) -> bool {
+    let _, destination_valid = X::AnyMapLen(destination);
+    if !destination_valid { return false; }
+
+    let rows_value, rows_valid = query_params_array_to_any(rows);
+    if !rows_valid { return false; }
+    var updated = copy(destination);
+    if !X::AnyMapSetString(updated, "rows", rows_value) { return false; }
+    var count_value = X::AnyInt(params.Count);
+    if !X::AnyMapSetString(updated, "count", count_value) { return false; }
+    var offset_value = X::AnyInt(params.Offset);
+    if !X::AnyMapSetString(updated, "offset", offset_value) { return false; }
+    var limit_value = X::AnyInt(params.Limit);
+    if !X::AnyMapSetString(updated, "limit", limit_value) { return false; }
+
+    if params.IsDefault {
+        var form_fields: X::AnyArray = X::AnyArray { .. };
+        if !TableModelFormFields(fields, form_fields) { return false; }
+        let form_value, form_valid = query_params_array_to_any(form_fields);
+        if !form_valid || !X::AnyMapSetString(updated, "form_fields", form_value) { return false; }
+
+        var grid_fields: X::AnyArray = X::AnyArray { .. };
+        if !TableModelGridFields(fields, grid_fields) { return false; }
+        let grid_value, grid_valid = query_params_array_to_any(grid_fields);
+        if !grid_valid || !X::AnyMapSetString(updated, "grid_fields", grid_value) { return false; }
+    }
+
+    destination = copy(updated);
+    return true;
 }
 
 fn query_params_numeral_suffix(typ: const u8[:], value: const u8[:]) -> u8[>..] {
