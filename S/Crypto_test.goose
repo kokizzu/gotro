@@ -80,6 +80,17 @@ fn main() {
     var message: u8[>..] = [];
     S::MsgpAppendString(message, "Goose AES MessagePack round trip 世界");
 
+    let any_message = X::AnyString("Goose AES Any round trip 世界");
+    let any_encrypted, any_encrypt_ok = SCrypto::EncryptAESAny(any_message, "gotro-test-key");
+    assert(any_encrypt_ok && any_encrypted.len > 0);
+    let any_decrypted, any_decrypt_ok = SCrypto::DecryptAESAny(any_encrypted, "gotro-test-key");
+    let any_decrypted_text, any_text_ok = X::AnyAsString(any_decrypted);
+    assert(any_decrypt_ok && any_text_ok && any_decrypted_text == "Goose AES Any round trip 世界");
+
+    let invalid_aes_any = X::AnyInvalid();
+    let invalid_aes_ciphertext, invalid_aes_encrypt_ok = SCrypto::EncryptAESAny(invalid_aes_any, "gotro-test-key");
+    assert(!invalid_aes_encrypt_ok && invalid_aes_ciphertext.len == 0);
+
     let go_ciphertext = "AmBhpK0eOgxN9znnXcblgsgq3z2P36GBxXOQnPOjb55dqEhgdHD8gIlHcoBGWQhEQ4ADKggBEIAAA";
     let go_plaintext, go_ok = SCrypto::DecryptAESMsgpack(go_ciphertext, "gotro-test-key");
     assert(go_ok && go_plaintext == message);
@@ -110,6 +121,10 @@ fn main() {
     assert(nested_any_ok && nested_map_ok && nested_len == 3);
     let nested_gcm_value, nested_gcm_value_ok = X::AnyFromMsgp(nested);
     assert(nested_gcm_value_ok);
+    let nested_aes_encrypted, nested_aes_encrypt_ok = SCrypto::EncryptAESAny(nested_gcm_value, "gotro-test-key");
+    let nested_aes_decrypted, nested_aes_decrypt_ok = SCrypto::DecryptAESAny(nested_aes_encrypted, "gotro-test-key");
+    assert(nested_aes_encrypt_ok && nested_aes_decrypt_ok);
+    assert(X::AnyMessagePack(nested_aes_decrypted) == X::AnyMessagePack(nested_gcm_value));
     let nested_gcm_encrypted, nested_gcm_encrypt_ok = SCrypto::EncryptAESGCMAny(nested_gcm_value, gcm_key);
     let nested_gcm_decrypted, nested_gcm_decrypt_ok = SCrypto::DecryptAESGCMAny(nested_gcm_encrypted, gcm_key);
     assert(nested_gcm_encrypt_ok && nested_gcm_decrypt_ok);

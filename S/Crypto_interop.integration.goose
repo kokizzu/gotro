@@ -39,9 +39,9 @@ fn main() {
     assert(gcm_nested_encrypt_ok);
     print("GOTRO_AES_GCM_NESTED_CIPHERTEXT=", gcm_nested_encrypted);
 
-    var message: u8[>..] = [];
-    S::MsgpAppendString(message, "Goose AES MessagePack round trip 世界");
-    let encrypted = SCrypto::EncryptAESMsgpack(message, "gotro-test-key");
+    let value = X::AnyString("Goose AES MessagePack round trip 世界");
+    let encrypted, encrypted_ok = SCrypto::EncryptAESAny(value, "gotro-test-key");
+    assert(encrypted_ok);
     print("GOTRO_AES_CIPHERTEXT=", encrypted);
 
     let password_hash = SCrypto::EncryptPassword("myS3cret!");

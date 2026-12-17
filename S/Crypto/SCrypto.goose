@@ -113,6 +113,15 @@ fn EncryptAESMsgpack(message: const u8[:], key: const u8[:]) -> u8[>..] {
     return aes_base62_encode(ciphertext);
 }
 
+// EncryptAESAny serializes an owned X::Any value and emits the legacy Go-compatible
+// AES-CTR envelope. This unauthenticated format is retained for compatibility only.
+fn EncryptAESAny(value: X::Any&, key: const u8[:]) -> u8[>..], bool {
+    if !X::AnyIsValid(value) { return [], false; }
+    let message = X::AnyMessagePack(value);
+    if message.len == 0 { return [], false; }
+    return EncryptAESMsgpack(message, key), true;
+}
+
 // DecryptAESMsgpack reverses EncryptAESMsgpack and rejects malformed base62,
 // short envelopes, and plaintext that is not exactly one MessagePack value.
 fn DecryptAESMsgpack(encoded: const u8[:], key: const u8[:]) -> u8[>..], bool {
