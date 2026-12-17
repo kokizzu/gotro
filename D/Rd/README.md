@@ -1,8 +1,9 @@
 # Redis adapters
 
 `D/Rd/Rd.goose` keeps the blocking `RedisSession` API for standalone and
-Cluster use. A separate worker-local pool provides concurrent raw RESP2
-commands without changing the blocking API.
+Cluster use. `Rd::Product()` returns the same backend identifier (`Rd`) as Go's
+`RedisSession.Product()`. A separate worker-local pool provides concurrent raw
+RESP2 commands without changing the blocking API.
 
 ## Event-loop pool
 

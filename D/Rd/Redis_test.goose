@@ -17,6 +17,7 @@ import X from "../../X";
 import Rd from "../Rd";
 
 fn main() {
+    assert(Rd::Product() == "Rd");
     assert(Rd::RedisHashSlot("123456789") == 12739);
     assert(Rd::RedisHashSlot("account:{user1000}:following") == Rd::RedisHashSlot("account:{user1000}:followers"));
     assert(Rd::RedisHashSlot("{}foo") != Rd::RedisHashSlot("foo"));

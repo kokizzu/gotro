@@ -69,6 +69,9 @@ struct RedisReply {
     text:    u8[>..] = [],
 }
 
+// Product is the Redis backend identifier returned by Go's RedisSession.Product.
+fn Product() -> const u8[:] { return "Rd"; }
+
 fn no_error() -> http::Error { return http::Error { call: "", code: 0 }; }
 
 fn protocol_error(call: const u8[:]) -> http::Error {
