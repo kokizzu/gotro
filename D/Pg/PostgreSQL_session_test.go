@@ -12,6 +12,7 @@ import (
 
 	"github.com/jmoiron/sqlx"
 	"github.com/kokizzu/gotro/M"
+	"github.com/kokizzu/gotro/T"
 )
 
 func TestPostgreSessionIncReadsReturningValue(t *testing.T) {
@@ -201,6 +202,119 @@ func TestPostgreSessionGetAnyCheckedMissingAndErrors(t *testing.T) {
 		got, found, err := session.GetAnyChecked("wide-integer")
 		if err != nil || found || got != nil {
 			t.Fatalf("GetAnyChecked() = (%#v, %t, %v), want (nil, false, nil)", got, found, err)
+		}
+	})
+}
+
+func TestPostgreSessionCheckedReadConversions(t *testing.T) {
+	t.Run("GetStr", func(t *testing.T) {
+		capture := &queryCapture{sessionDataKey: "string-key", sessionDataResult: `{"value":0.1}`, sessionDataSet: true}
+		db := sqlx.NewDb(sql.OpenDB(queryConnector{capture: capture}), "postgres-session-string-checked")
+		t.Cleanup(func() { _ = db.Close() })
+		session := PostgreSession{Pool: &RDBMS{Adapter: db}, Table: "session_records"}
+
+		got, found, err := session.GetStrChecked("string-key")
+		if err != nil || !found || got != "0.1" {
+			t.Fatalf("GetStrChecked() = (%q, %t, %v), want (0.1, true, nil)", got, found, err)
+		}
+	})
+
+	t.Run("GetInt", func(t *testing.T) {
+		capture := &queryCapture{sessionDataKey: "integer-key", sessionDataResult: `{"value":1900000000.5}`, sessionDataSet: true}
+		db := sqlx.NewDb(sql.OpenDB(queryConnector{capture: capture}), "postgres-session-integer-checked")
+		t.Cleanup(func() { _ = db.Close() })
+		session := PostgreSession{Pool: &RDBMS{Adapter: db}, Table: "session_records"}
+
+		got, found, err := session.GetIntChecked("integer-key")
+		if err != nil || !found || got != 1900000000 {
+			t.Fatalf("GetIntChecked() = (%d, %t, %v), want (1900000000, true, nil)", got, found, err)
+		}
+	})
+
+	t.Run("GetMSX", func(t *testing.T) {
+		capture := &queryCapture{sessionDataKey: "map-key", sessionDataResult: `{"value":{"role":"admin"}}`, sessionDataSet: true}
+		db := sqlx.NewDb(sql.OpenDB(queryConnector{capture: capture}), "postgres-session-msx-checked")
+		t.Cleanup(func() { _ = db.Close() })
+		session := PostgreSession{Pool: &RDBMS{Adapter: db}, Table: "session_records"}
+
+		got, found, err := session.GetMSXChecked("map-key")
+		if err != nil || !found || !reflect.DeepEqual(got, M.SX{"role": "admin"}) {
+			t.Fatalf("GetMSXChecked() = (%#v, %t, %v), want (M.SX{role:admin}, true, nil)", got, found, err)
+		}
+	})
+
+	t.Run("GetMSX rejects non-object values", func(t *testing.T) {
+		capture := &queryCapture{sessionDataKey: "array-key", sessionDataResult: `{"value":[1,2]}`, sessionDataSet: true}
+		db := sqlx.NewDb(sql.OpenDB(queryConnector{capture: capture}), "postgres-session-msx-checked-array")
+		t.Cleanup(func() { _ = db.Close() })
+		session := PostgreSession{Pool: &RDBMS{Adapter: db}, Table: "session_records"}
+
+		got, found, err := session.GetMSXChecked("array-key")
+		if err != nil || found || len(got) != 0 {
+			t.Fatalf("GetMSXChecked() = (%#v, %t, %v), want (empty, false, nil)", got, found, err)
+		}
+	})
+
+	t.Run("Expiry", func(t *testing.T) {
+		capture := &queryCapture{sessionDataKey: "expiry-key", sessionDataResult: `{"expired_at":1900000000}`, sessionDataSet: true}
+		db := sqlx.NewDb(sql.OpenDB(queryConnector{capture: capture}), "postgres-session-expiry-checked")
+		t.Cleanup(func() { _ = db.Close() })
+		session := PostgreSession{Pool: &RDBMS{Adapter: db}, Table: "session_records"}
+
+		got, found, err := session.ExpiryChecked("expiry-key")
+		if err != nil || !found || got != 1900000000-T.Epoch() {
+			t.Fatalf("ExpiryChecked() = (%d, %t, %v), want (%d, true, nil)", got, found, err, 1900000000-T.Epoch())
+		}
+	})
+}
+
+func TestPostgreSessionCheckedReadMissingAndErrors(t *testing.T) {
+	t.Run("missing row", func(t *testing.T) {
+		capture := &queryCapture{sessionDataKey: "missing-key"}
+		db := sqlx.NewDb(sql.OpenDB(queryConnector{capture: capture}), "postgres-session-checked-missing")
+		t.Cleanup(func() { _ = db.Close() })
+		session := PostgreSession{Pool: &RDBMS{Adapter: db}, Table: "session_records"}
+
+		got, found, err := session.GetIntChecked("missing-key")
+		if err != nil || found || got != 0 {
+			t.Fatalf("GetIntChecked() = (%d, %t, %v), want (0, false, nil)", got, found, err)
+		}
+	})
+
+	t.Run("missing field in existing row", func(t *testing.T) {
+		capture := &queryCapture{sessionDataKey: "empty-map-key", sessionDataResult: `{}`, sessionDataSet: true}
+		db := sqlx.NewDb(sql.OpenDB(queryConnector{capture: capture}), "postgres-session-checked-empty-map")
+		t.Cleanup(func() { _ = db.Close() })
+		session := PostgreSession{Pool: &RDBMS{Adapter: db}, Table: "session_records"}
+
+		got, found, err := session.GetStrChecked("empty-map-key")
+		if err != nil || !found || got != "" {
+			t.Fatalf("GetStrChecked() = (%q, %t, %v), want (empty, true, nil)", got, found, err)
+		}
+	})
+
+	t.Run("database error", func(t *testing.T) {
+		wantErr := errors.New("session checked read failed")
+		capture := &queryCapture{sessionDataKey: "error-key", sessionDataError: wantErr}
+		db := sqlx.NewDb(sql.OpenDB(queryConnector{capture: capture}), "postgres-session-checked-error")
+		t.Cleanup(func() { _ = db.Close() })
+		session := PostgreSession{Pool: &RDBMS{Adapter: db}, Table: "session_records"}
+
+		got, found, err := session.GetMSXChecked("error-key")
+		if !errors.Is(err, wantErr) || found || len(got) != 0 {
+			t.Fatalf("GetMSXChecked() = (%#v, %t, %v), want (empty, false, %v)", got, found, err, wantErr)
+		}
+	})
+
+	t.Run("invalid stored JSON", func(t *testing.T) {
+		capture := &queryCapture{sessionDataKey: "invalid-json-key", sessionDataResult: `{invalid`, sessionDataSet: true}
+		db := sqlx.NewDb(sql.OpenDB(queryConnector{capture: capture}), "postgres-session-checked-invalid-json")
+		t.Cleanup(func() { _ = db.Close() })
+		session := PostgreSession{Pool: &RDBMS{Adapter: db}, Table: "session_records"}
+
+		got, found, err := session.GetIntChecked("invalid-json-key")
+		if err == nil || !found || got != 0 {
+			t.Fatalf("GetIntChecked() = (%d, %t, %v), want (0, true, JSON error)", got, found, err)
 		}
 	})
 }

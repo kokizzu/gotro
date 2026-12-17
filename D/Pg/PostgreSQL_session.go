@@ -61,6 +61,21 @@ func (sess PostgreSession) Expiry(key string) int64 {
 	return expired_at - T.Epoch()
 }
 
+// ExpiryChecked reads the remaining whole seconds before expiration. It returns
+// found=false for a missing or deleted session and propagates database or JSON
+// decoding errors.
+func (sess PostgreSession) ExpiryChecked(key string) (expiry int64, found bool, err error) {
+	data, found, err := sess.sessionDataChecked(key)
+	if err != nil || !found {
+		return 0, found, err
+	}
+	expiredAt := data.GetInt(SESSION_EXPIRY_KEY)
+	if expiredAt < 1 {
+		return 0, true, nil
+	}
+	return expiredAt - T.Epoch(), true, nil
+}
+
 func (sess PostgreSession) FadeVal(key string, val any, sec int64) {
 	sess.Pool.DoTransaction(func(tx *Tx) string {
 		dm := tx.QBaseUniq(sess.Table, key)
@@ -91,6 +106,17 @@ func (sess PostgreSession) GetStr(key string) string {
 	return dm.GetStr(SESSION_VALUE_KEY)
 }
 
+// GetStrChecked returns the session value using M.SX.GetStr conversions. The
+// found flag reports whether an active session row exists; a missing value
+// within an existing row returns an empty string with found=true.
+func (sess PostgreSession) GetStrChecked(key string) (value string, found bool, err error) {
+	data, found, err := sess.sessionDataChecked(key)
+	if err != nil || !found {
+		return ``, found, err
+	}
+	return data.GetStr(SESSION_VALUE_KEY), true, nil
+}
+
 func (sess PostgreSession) GetInt(key string) int64 {
 	dm := sess.Pool.QBaseUniq(sess.Table, key)
 	if dm.Id < 1 || dm.IsDeleted || dm.XData == nil {
@@ -99,12 +125,64 @@ func (sess PostgreSession) GetInt(key string) int64 {
 	return dm.GetInt(SESSION_VALUE_KEY)
 }
 
+// GetIntChecked returns the session value using M.SX.GetInt conversions. The
+// found flag reports whether an active session row exists; a missing value
+// within an existing row returns zero with found=true.
+func (sess PostgreSession) GetIntChecked(key string) (value int64, found bool, err error) {
+	data, found, err := sess.sessionDataChecked(key)
+	if err != nil || !found {
+		return 0, found, err
+	}
+	return data.GetInt(SESSION_VALUE_KEY), true, nil
+}
+
 func (sess PostgreSession) GetMSX(key string) M.SX {
 	dm := sess.Pool.QBaseUniq(sess.Table, key)
 	if dm.Id < 1 || dm.IsDeleted || dm.XData == nil {
 		return M.SX{}
 	}
 	return dm.GetMSX(SESSION_VALUE_KEY)
+}
+
+// GetMSXChecked returns the session value only when it is a JSON object. Its
+// found flag is false for missing, null, scalar, or array values, matching
+// Goose PgSession.GetJson; PostgreSQL errors and invalid stored JSON are
+// returned to the caller.
+func (sess PostgreSession) GetMSXChecked(key string) (value M.SX, found bool, err error) {
+	data, rowFound, err := sess.sessionDataChecked(key)
+	if err != nil || !rowFound {
+		return M.SX{}, false, err
+	}
+	value, found = data[SESSION_VALUE_KEY].(map[string]any)
+	if !found {
+		return M.SX{}, false, nil
+	}
+	return value, true, nil
+}
+
+// sessionDataChecked reads the active session's JSONB data using Go's JSON
+// decoding semantics (including float64 numbers), while safely treating valid
+// non-object JSON roots as empty session maps like PostgreSQL's JSON accessors.
+func (sess PostgreSession) sessionDataChecked(key string) (data M.SX, found bool, err error) {
+	query := `SELECT COALESCE(data::text,'') FROM ` + ZZ(sess.Table) + ` WHERE unique_id = $1 AND NOT is_deleted`
+	var encoded string
+	if err = sess.Pool.Adapter.Get(&encoded, query, key); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return M.SX{}, false, nil
+		}
+		return M.SX{}, false, err
+	}
+	if encoded == `` {
+		return M.SX{}, true, nil
+	}
+	var decoded any
+	if err = json.Unmarshal([]byte(encoded), &decoded); err != nil {
+		return M.SX{}, true, err
+	}
+	if object, ok := decoded.(map[string]any); ok {
+		return M.SX(object), true, nil
+	}
+	return M.SX{}, true, nil
 }
 
 // GetAnyChecked reads any JSON-compatible session value, including scalars,

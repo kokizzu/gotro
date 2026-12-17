@@ -499,6 +499,13 @@ matching Go's `M.SX.GetStr`.
 Go's `PostgreSession.GetAnyChecked` returns the corresponding native Go JSON
 values and preserves signed/unsigned 64-bit integers like Goose `GetAny`; it
 reports missing values separately and returns database errors.
+Go also exposes additive `GetStrChecked`, `GetIntChecked`, `GetMSXChecked`, and
+`ExpiryChecked` methods so callers can observe lookup and database failures
+without changing the legacy zero-value getters. `found` means an active row
+exists for the scalar and expiry methods, even when the field is absent;
+`GetMSXChecked` reports found only for an object value, matching Goose
+`GetJson`. These methods return database errors, and checked map decoding also
+returns malformed stored JSON errors.
 For stored JSON numbers, Goose parses JSONB's numeric text into `float64` and
 uses Go-compatible fixed-format output; this also matches Go's precision loss
 for integer values above 2^53.

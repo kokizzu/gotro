@@ -26,6 +26,10 @@ type queryCapture struct {
 	sessionAnyResult    driver.Value
 	sessionAnyResultSet bool
 	sessionAnyError     error
+	sessionDataKey      string
+	sessionDataResult   driver.Value
+	sessionDataSet      bool
+	sessionDataError    error
 	queryCalls          int
 	execCalls           int
 	commitCalls         int
@@ -74,6 +78,18 @@ func (c *queryConn) QueryContext(_ context.Context, query string, args []driver.
 			return &queryRows{columns: []string{"value"}, done: true}, nil
 		}
 		return &queryRows{columns: []string{"value"}, values: []driver.Value{c.capture.sessionAnyResult}}, nil
+	}
+	if strings.Contains(query, "SELECT COALESCE(data::text,'') FROM") {
+		if c.capture.sessionDataError != nil {
+			return nil, c.capture.sessionDataError
+		}
+		if len(args) != 1 || args[0].Value != c.capture.sessionDataKey {
+			return nil, errors.New("unexpected PostgreSQL session data key")
+		}
+		if !c.capture.sessionDataSet {
+			return &queryRows{columns: []string{"data"}, done: true}, nil
+		}
+		return &queryRows{columns: []string{"data"}, values: []driver.Value{c.capture.sessionDataResult}}, nil
 	}
 	if strings.Contains(query, "INSERT INTO") && strings.Contains(query, "session_records") && strings.Contains(query, "jsonb_merge") {
 		if c.capture.sessionIncError != nil {
