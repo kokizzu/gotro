@@ -4835,6 +4835,12 @@ fn AjaxTestError(ajax: X::Any&, is_error: bool, message: const u8[:]) -> bool {
     return AjaxHasError(ajax);
 }
 
+// PostsGetBool matches W.Posts.GetBool on a decoded form value. Its false
+// markers are intentionally case-sensitive for compatibility with existing handlers.
+fn PostsGetBool(value: const u8[:]) -> bool {
+    return !(value.len == 0 || value == "0" || value == "f" || value == "false");
+}
+
 fn HasError(response: const ResponseCommon&) -> bool {
     return response.StatusCode >= 400 || response.Error.len > 0;
 }

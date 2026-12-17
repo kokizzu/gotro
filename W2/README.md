@@ -294,6 +294,9 @@ an explicit `X::Any` map, so unrelated application fields survive updates.
 `error` interface. `AjaxInfo`, `AjaxOverwriteInfo`, and `AjaxClearErrors`
 return `false` for a non-map; error append operations leave malformed error
 arrays unchanged.
+`PostsGetBool` preserves `W.Posts.GetBool`'s exact, case-sensitive false
+markers when applied to a decoded form value; use `W2Http::RequestPostFormValue`
+to retrieve that value from URL-encoded or multipart form data.
 
 The basic net/http-style accessors live in the `W2/http` module
 (`W2/http/W2Http.goose`), in the `W2Http` namespace, separate from W2's route

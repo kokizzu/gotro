@@ -1,0 +1,10 @@
+# value|expected
+@empty@|false
+0|false
+f|false
+false|false
+False|true
+F|true
+no|true
+ false |true
+1|true
