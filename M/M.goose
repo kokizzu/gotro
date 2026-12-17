@@ -1277,6 +1277,96 @@ fn PrettyFunc<F>(values: dictionary<const u8[:], const u8[:]>&, separator: u8[:]
     return result;
 }
 
+// PrettyFunc formats each sorted root-map value with a caller-supplied adapter
+// and appends the separator after each entry. Null roots format as empty maps.
+// The callback can use generated or hand-written X::Any-to-type mappings when
+// formatting records, pointer values, or application-specific string forms.
+fn PrettyFunc<F: fn(const u8[:], X::Any&) -> u8[>..]>(
+    value: X::Any&, separator: const u8[:],
+) -> u8[>..], bool {
+    if !X::AnyIsValid(value) { return [], false; }
+    let kind = X::AnyKind(value);
+    if kind == X::AnyKindNil { return [], true; }
+    if kind != X::AnyKindMap { return [], false; }
+
+    let encoded = X::AnyToMsgp(value);
+    let count, cursor_start, map_valid = S::MsgpMapHeaderAt(encoded, 0);
+    if !map_valid { return [], false; }
+
+    var left_scan = cursor_start;
+    var left_index = 0;
+    for _ in count {
+        let left_key, left_key_valid = S::MsgpReadValue(encoded, left_scan);
+        if !left_key_valid || left_key.kind != S::MSGP_STRING { return [], false; }
+        let left_value, left_value_valid = S::MsgpReadValue(encoded, left_key.next);
+        if !left_value_valid { return [], false; }
+
+        var right_scan = cursor_start;
+        var right_index = 0;
+        for _ in count {
+            let right_key, right_key_valid = S::MsgpReadValue(encoded, right_scan);
+            if !right_key_valid || right_key.kind != S::MSGP_STRING { return [], false; }
+            let right_value, right_value_valid = S::MsgpReadValue(encoded, right_key.next);
+            if !right_value_valid { return [], false; }
+            if right_index > left_index {
+                let order, comparable = m_compare_pretty_msgp_keys(encoded, left_scan, right_scan);
+                if !comparable || order == 0 { return [], false; }
+            }
+            right_scan = right_value.next;
+            right_index++;
+        }
+        left_scan = left_value.next;
+        left_index++;
+    }
+
+    var result:          u8[>..] = [];
+    var last_key_offset: i64     = -1;
+    for _ in count {
+        var scan = cursor_start;
+        var best_key_offset:   i64 = -1;
+        var best_value_offset: i64 = -1;
+        for _ in count {
+            let key, key_valid = S::MsgpReadValue(encoded, scan);
+            if !key_valid || key.kind != S::MSGP_STRING { return [], false; }
+            let item_offset = key.next;
+            let item, item_valid = S::MsgpReadValue(encoded, item_offset);
+            if !item_valid { return [], false; }
+
+            var after_last = true;
+            if last_key_offset >= 0 {
+                let order, comparable = m_compare_pretty_msgp_keys(encoded, last_key_offset, scan);
+                if !comparable { return [], false; }
+                after_last = order < 0;
+            }
+            var before_best = true;
+            if best_key_offset >= 0 {
+                let order, comparable = m_compare_pretty_msgp_keys(encoded, scan, best_key_offset);
+                if !comparable { return [], false; }
+                before_best = order < 0;
+            }
+            if after_last && (best_key_offset < 0 || before_best) {
+                best_key_offset = scan;
+                best_value_offset = item_offset;
+            }
+            scan = item.next;
+        }
+        if scan != encoded.len || best_key_offset < 0 { return [], false; }
+
+        let key, key_valid = S::MsgpReadValue(encoded, best_key_offset);
+        let item, item_valid = S::MsgpReadValue(encoded, best_value_offset);
+        if !key_valid || !item_valid { return [], false; }
+        let key_text = encoded[key.bytes_start..key.bytes_start + key.bytes_len];
+        let item_value, item_value_valid = X::AnyFromMsgp(encoded[best_value_offset..item.next]);
+        if !item_value_valid { return [], false; }
+        result.append(key_text);
+        result.push(' ');
+        result.append(F(key_text, item_value));
+        result.append(separator);
+        last_key_offset = best_key_offset;
+    }
+    return result, true;
+}
+
 fn scylla_append_quoted(out: u8[>..]&, value: u8[:]) {
     for index in value.len {
         let byte = value[index];

@@ -571,6 +571,14 @@ func (hash SX) Pretty(sep string) string
 ```
 Pretty get pretty printed values
 
+#### func (SX) PrettyFunc
+
+```go
+func (hash SX) PrettyFunc(sep string, fun func(string, any) string) string
+```
+PrettyFunc prints sorted keys using a caller-supplied value formatter.
+The separator is appended after each entry.
+
 #### func (SX) Set
 
 ```go
@@ -700,8 +708,11 @@ their meaningful precision.
 `M::GetInt`, `GetUint`, `GetFloat`, `GetStr`, and `GetBool` also read supported
 scalar values from `X::Any` maps using X's conversions; missing or unsupported
 values return their zero value. `M::GetIntArr` projects a dynamic array from
-such a map with Go-compatible numeric and string coercions. Custom Go types,
-pointers, and `fmt.Stringer` methods are not introspected.
+such a map with Go-compatible numeric and string coercions. `M::PrettyFunc`
+also accepts an explicit `X::Any` map and invokes a caller formatter for each
+sorted root key/value pair. Use a generated struct mapper or a hand-written
+adapter to format records and nullable pointers, and implement Stringer-style
+text in that callback; Goose does not introspect Go runtime types.
 
 `M::GetMSI`, `GetMSF`, and `GetMSB` project nested maps from `X::Any`; they
 return a success flag for the nested map shape and skip incompatible members.

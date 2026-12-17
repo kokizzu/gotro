@@ -1,6 +1,7 @@
 package M
 
 import (
+	"fmt"
 	"math"
 	"os"
 	"reflect"
@@ -13,6 +14,17 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/vmihailenco/msgpack/v5"
 )
+
+type prettySXRecord struct {
+	Name  string
+	Score int64
+}
+
+type prettySXStatus string
+
+func (status prettySXStatus) String() string {
+	return "status:" + string(status)
+}
 
 func TestSX_FromJson(t *testing.T) {
 	t.Run(`nil map`, func(t *testing.T) {
@@ -687,5 +699,63 @@ func TestSXPrettyTimestampFixture(t *testing.T) {
 				t.Fatalf("SX.Pretty timestamp mismatch: got %q, want %q", got, test.Want)
 			}
 		})
+	}
+}
+
+func TestSXPrettyFunc(t *testing.T) {
+	record := prettySXRecord{Name: "Ada", Score: 7}
+	pointer := &prettySXRecord{Name: "Lin", Score: 9}
+	var nilPointer *prettySXRecord
+	values := SX{
+		"record":     record,
+		"pointer":    pointer,
+		"nilPointer": nilPointer,
+		"stringer":   prettySXStatus("ready"),
+	}
+	callbackCalls := 0
+	got := values.PrettyFunc("|", func(_ string, value any) string {
+		callbackCalls++
+		switch value := value.(type) {
+		case prettySXRecord:
+			return fmt.Sprintf("%s/%d", value.Name, value.Score)
+		case *prettySXRecord:
+			if value == nil {
+				return "<nil>"
+			}
+			return fmt.Sprintf("%s/%d", value.Name, value.Score)
+		case fmt.Stringer:
+			return value.String()
+		default:
+			t.Fatalf("unexpected PrettyFunc value type %T", value)
+			return ""
+		}
+	})
+	want := "nilPointer <nil>|pointer Lin/9|record Ada/7|stringer status:ready|"
+	if got != want {
+		t.Fatalf("SX.PrettyFunc mismatch: got %q, want %q", got, want)
+	}
+	if callbackCalls != len(values) {
+		t.Fatalf("PrettyFunc called formatter %d times, want %d", callbackCalls, len(values))
+	}
+	callbackCalls = 0
+	var nilValues SX
+	if got := nilValues.PrettyFunc("|", func(_ string, value any) string {
+		callbackCalls++
+		return fmt.Sprint(value)
+	}); got != "" {
+		t.Fatalf("nil SX.PrettyFunc mismatch: got %q, want empty string", got)
+	}
+	if callbackCalls != 0 {
+		t.Fatalf("nil map called formatter %d times, want zero", callbackCalls)
+	}
+	var emptyValues SX = SX{}
+	if got := emptyValues.PrettyFunc("|", func(_ string, value any) string {
+		callbackCalls++
+		return fmt.Sprint(value)
+	}); got != "" {
+		t.Fatalf("empty SX.PrettyFunc mismatch: got %q, want empty string", got)
+	}
+	if callbackCalls != 0 {
+		t.Fatalf("empty map called formatter %d times, want zero", callbackCalls)
 	}
 }

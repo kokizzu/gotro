@@ -1074,7 +1074,17 @@ for heterogeneous interface-key maps. A null root produces an empty string.
 It returns `(text, ok)` and rejects non-map roots and unknown or malformed
 MessagePack extensions instead of emitting misleading text. Standard
 MessagePack timestamp extensions are formatted like UTC Go `time.Time` values,
-with fractional seconds trimmed to their meaningful precision. `M::GetInt`,
+with fractional seconds trimmed to their meaningful precision. The dynamic
+`M::PrettyFunc(X::Any, separator)` overload visits sorted string root keys and
+calls an explicit formatter once for each `X::Any` value, appending the
+separator after each entry; its behavior matches the
+new Go `SX.PrettyFunc` callback API. Use it as
+`M::PrettyFunc(values, "|") { key, value => render_value(key, value) }`.
+Generated struct converters or hand-written
+adapters can format record and nullable-pointer values, and callbacks can
+implement Stringer-style text. Null roots and empty maps produce empty output;
+non-map roots, non-string or duplicate root keys return `ok = false`. Goose
+does not infer or reflect custom Go types. `M::GetInt`,
 `GetUint`, `GetFloat`,
 `GetStr`, and `GetBool` also expose X's scalar conversion rules for dynamic
 maps; missing or unsupported values return zero values. `M::GetIntArr` projects

@@ -956,6 +956,20 @@ func (hash SX) Pretty(sep string) string {
 	return buff.String()
 }
 
+// PrettyFunc formats sorted string-keyed values and appends sep after each
+// entry. The formatter is called once with each key and its value.
+func (hash SX) PrettyFunc(sep string, fun func(string, any) string) string {
+	keys := hash.SortedKeys()
+	buff := bytes.Buffer{}
+	for _, key := range keys {
+		buff.WriteString(key)
+		buff.WriteRune(' ')
+		buff.WriteString(fun(key, hash[key]))
+		buff.WriteString(sep)
+	}
+	return buff.String()
+}
+
 // SSKeysStartedWith retrieve all keys started with
 func SSKeysStartedWith(m SS, prefix string) []string {
 	res := []string{}

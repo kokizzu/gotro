@@ -27,9 +27,9 @@ test-map-accessor-parity:
 	go test -count=1 ./M -run '^TestSX(NestedAndArrayGetters|NestedAndArrayGettersMoreBranches|GetIntArrJSONFixture)$$'
 	$(MAKE) -s goose-test-file TEST_FILE=M/Map_test.goose
 
-# Go oracle and Goose tests for M.SX.Pretty over explicit X::Any values.
+# Go oracle and Goose tests for M.SX.Pretty and custom dynamic formatting.
 test-map-pretty-parity:
-	go test -count=1 ./M -run '^TestSXPrettyFixture$$'
+	go test -count=1 ./M -run '^TestSXPretty(Fixture|TimestampFixture|Func)$$'
 	$(MAKE) -s goose-test-file TEST_FILE=M/Map_test.goose
 
 # Go logging and caller inspection helpers.

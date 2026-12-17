@@ -16,6 +16,45 @@ fn pretty_identity(key: u8[:], value: u8[:]) -> u8[:] {
     return value;
 }
 
+root struct PrettyFormatterRecord {
+    Name:  u8[>..],
+    Score: i64,
+}
+
+fn pretty_formatter_record_to_any(value: PrettyFormatterRecord&) -> X::Any {
+    var builder = X::AnyMapBegin();
+    let name = X::AnyString(value.Name);
+    let score = X::AnyInt(value.Score);
+    if !X::AnyMapAppendString(builder, "name", name) { return X::Any { .. }; }
+    if !X::AnyMapAppendString(builder, "score", score) { return X::Any { .. }; }
+    return X::AnyMapFinish(builder);
+}
+
+fn pretty_any_formatter(key: const u8[:], value: X::Any&) -> u8[>..] {
+    if key == "nilPointer" { return "<nil>"; }
+    if key == "record" || key == "pointer" {
+        let name_value, name_found = X::AnyMapGetString(value, "name");
+        let name, name_ok = X::AnyAsString(name_value);
+        let score_value, score_found = X::AnyMapGetString(value, "score");
+        let score, score_ok = X::AnyAsInt(score_value);
+        if !name_found || !name_ok || !score_found || !score_ok { return "<invalid record>"; }
+        var result: u8[>..] = [];
+        result.append(name);
+        result.push('/');
+        format_int(result, score);
+        return result;
+    }
+    if key == "stringer" {
+        let text, valid = X::AnyAsString(value);
+        if !valid { return "<invalid stringer>"; }
+        var result: u8[>..] = [];
+        result.append("status:");
+        result.append(text);
+        return result;
+    }
+    return "<unsupported>";
+}
+
 fn assert_pretty_nested_entry(key: const u8[:], value: X::Any&, expected: const u8[:]) {
     var builder = X::AnyMapBegin();
     assert(X::AnyMapAppendString(builder, key, value));
@@ -371,6 +410,64 @@ fn main() {
     M::Put(display_strings, "a", "1");
     assert(M::Pretty(display_strings, ",") == "a 1b 2,");
     assert(M::PrettyFunc(display_strings, ",", pretty_identity) == "a 1,b 2,");
+
+    var pretty_func_record = PrettyFormatterRecord { Name: "Ada", Score: 7 };
+    var pretty_func_pointer = PrettyFormatterRecord { Name: "Lin", Score: 9 };
+    let pretty_func_record_any = pretty_formatter_record_to_any(pretty_func_record);
+    let pretty_func_pointer_any = pretty_formatter_record_to_any(pretty_func_pointer);
+    let pretty_func_nil_pointer = X::AnyNull();
+    let pretty_func_stringer = X::AnyString("ready");
+    var pretty_func_builder = X::AnyMapBegin();
+    assert(X::AnyMapAppendString(pretty_func_builder, "stringer", pretty_func_stringer));
+    assert(X::AnyMapAppendString(pretty_func_builder, "record", pretty_func_record_any));
+    assert(X::AnyMapAppendString(pretty_func_builder, "pointer", pretty_func_pointer_any));
+    assert(X::AnyMapAppendString(pretty_func_builder, "nilPointer", pretty_func_nil_pointer));
+    let pretty_func_map = X::AnyMapFinish(pretty_func_builder);
+    let pretty_func_text, pretty_func_ok = M::PrettyFunc(pretty_func_map, "|") {
+        key, value => pretty_any_formatter(key, value)
+    };
+    assert(
+        pretty_func_ok &&
+            pretty_func_text == "nilPointer <nil>|pointer Lin/9|record Ada/7|stringer status:ready|",
+    );
+
+    var pretty_func_empty_builder = X::AnyMapBegin();
+    let pretty_func_empty = X::AnyMapFinish(pretty_func_empty_builder);
+    let pretty_func_empty_text, pretty_func_empty_ok = M::PrettyFunc(pretty_func_empty, "|") {
+        key, value => pretty_any_formatter(key, value)
+    };
+    assert(pretty_func_empty_ok && pretty_func_empty_text == "");
+
+    let pretty_func_non_map = X::AnyInt(1);
+    let _, pretty_func_non_map_ok = M::PrettyFunc(pretty_func_non_map, "|") {
+        key, value => pretty_any_formatter(key, value)
+    };
+    assert(!pretty_func_non_map_ok);
+
+    let pretty_func_nil_root = X::AnyNull();
+    let pretty_func_nil_text, pretty_func_nil_ok = M::PrettyFunc(pretty_func_nil_root, "|") {
+        key, value => pretty_any_formatter(key, value)
+    };
+    assert(pretty_func_nil_ok && pretty_func_nil_text == "");
+
+    var pretty_func_duplicate_builder = X::AnyMapBegin();
+    let pretty_func_duplicate_value = X::AnyString("same");
+    assert(X::AnyMapAppendString(pretty_func_duplicate_builder, "duplicate", pretty_func_duplicate_value));
+    assert(X::AnyMapAppendString(pretty_func_duplicate_builder, "duplicate", pretty_func_duplicate_value));
+    let pretty_func_duplicate = X::AnyMapFinish(pretty_func_duplicate_builder);
+    let _, pretty_func_duplicate_ok = M::PrettyFunc(pretty_func_duplicate, "|") {
+        key, value => pretty_any_formatter(key, value)
+    };
+    assert(!pretty_func_duplicate_ok);
+
+    var pretty_func_non_string_builder = X::AnyMapBegin();
+    let pretty_func_non_string_value = X::AnyString("value");
+    assert(X::AnyMapAppendInt(pretty_func_non_string_builder, 1, pretty_func_non_string_value));
+    let pretty_func_non_string = X::AnyMapFinish(pretty_func_non_string_builder);
+    let _, pretty_func_non_string_ok = M::PrettyFunc(pretty_func_non_string, "|") {
+        key, value => pretty_any_formatter(key, value)
+    };
+    assert(!pretty_func_non_string_ok);
 
     let pretty_fixture_source = L::ReadFile("M/testdata/map_pretty_any.json");
     assert(pretty_fixture_source.len > 0);
