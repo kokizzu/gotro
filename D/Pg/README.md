@@ -1,4 +1,4 @@
-# PostgreSQL pools in Goose
+# PostgreSQL support in Goose
 
 `Pg::Adapter` is the blocking, single-connection interface. For asynchronous
 Goose HTTP handlers, `D/Pg/PgPool.goose` is Gotro's local event-loop pool. It
