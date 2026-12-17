@@ -672,5 +672,8 @@ non-JSON Go slice element types are outside this projection.
 
 For fully heterogeneous values, `X::AnyFromJson` and `X::AnyArrayFromJson`
 provide MessagePack-backed dynamic values and arrays, with map and array access
-through `X::AnyMapGetString` and `X::AnyArrayAt`. These are separate from
-`M`'s typed dictionary API.
+through `X::AnyMapGetString` and `X::AnyArrayAt`. `M::ToJson` and `M::ToMsgp`
+also accept `X::Any` when it is null or a map whose top-level keys are strings;
+both return an explicit success flag and reject other root shapes or key types.
+Nested values retain their complete `X::Any` representation. These overloads do
+not provide runtime reflection for arbitrary Goose or Go values.

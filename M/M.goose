@@ -4,11 +4,13 @@ import dictionary;
 import json;
 import A from "../A";
 import S from "../S";
+import X from "../X";
 
 namespace M;
 
 // These generic helpers operate on Goose dictionaries with fixed-size key
-// and value types. They are the typed counterpart to Gotro's dynamic maps.
+// and value types. The X::Any ToJson/ToMsgp overloads below cover explicit
+// dynamic maps with string root keys; neither path uses runtime reflection.
 fn Has<K, V>(values: dictionary<K, V>&, key: K) -> bool {
     return values.contains(key);
 }
@@ -652,6 +654,25 @@ fn IntFloatMapToMsgp(values: dictionary<i64, f64>&) -> u8[>..] {
     return result;
 }
 
+fn m_any_string_map_is_valid(value: X::Any&) -> bool {
+    if !X::AnyIsValid(value) { return false; }
+    let kind = X::AnyKind(value);
+    if kind == X::AnyKindNil { return true; }
+    if kind != X::AnyKindMap { return false; }
+    let count, valid = X::AnyMapLen(value);
+    if !valid { return false; }
+    for index in count {
+        let key, _, entry_valid = X::AnyMapEntry(value, index);
+        if !entry_valid || X::AnyKind(key) != X::AnyKindString { return false; }
+    }
+    return true;
+}
+
+fn ToJson(value: X::Any&) -> u8[>..], bool {
+    if !m_any_string_map_is_valid(value) { return [], false; }
+    return X::AnyToJson(value);
+}
+
 fn ToJson(values: dictionary<const u8[:], const u8[:]>&) -> u8[>..] { return StringMapToJson(values); }
 fn ToJson(values: dictionary<const u8[:], i64>&) -> u8[>..] { return StringIntMapToJson(values); }
 fn ToJson(values: dictionary<const u8[:], u64>&) -> u8[>..] { return StringUIntMapToJson(values); }
@@ -731,6 +752,12 @@ fn ToScylla(values: dictionary<const u8[:], const u8[:]>&) -> u8[>..] {
     }
     result.append("'':''}");
     return result;
+}
+
+fn ToMsgp(value: X::Any&) -> u8[>..], bool {
+    if !m_any_string_map_is_valid(value) { return [], false; }
+    if X::AnyKind(value) == X::AnyKindNil { return X::AnyMessagePack(value), true; }
+    return X::AnyMapToMsgp(value), true;
 }
 
 fn ToMsgp(values: dictionary<const u8[:], const u8[:]>&) -> u8[>..] { return StringMapToMsgp(values); }

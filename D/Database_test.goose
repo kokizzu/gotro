@@ -1,8 +1,12 @@
 import std;
 import dictionary;
 import A from "../A";
+import B from "../B";
 import D from "../D";
+import F from "../F";
+import I from "../I";
 import M from "../M";
+import X from "../X";
 import S from "../S";
 import hash from "github.com/kaitk/goose-hash@v0.0.4";
 import json;

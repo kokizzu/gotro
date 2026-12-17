@@ -5,6 +5,10 @@ import json;
 import A from "../A";
 import L from "../L";
 import M from "../M";
+import B from "../B";
+import F from "../F";
+import I from "../I";
+import X from "../X";
 import hash from "github.com/kaitk/goose-hash@v0.0.4";
 import S from "../S";
 
@@ -356,6 +360,46 @@ fn main() {
     M::Put(floats_for_msgp, "a", 1.5);
     let encoded_float_map = M::StringFloatMapToMsgp(floats_for_msgp);
     assert(encoded_float_map.len == 12 && encoded_float_map[3] == 0xCB && encoded_float_map[4] == 0x3F);
+
+    let dynamic_map, dynamic_map_ok = X::AnyFromJson("{\"angka\":\"dia\",\"buah\":123,\"nested\":{\"ok\":true}}");
+    let dynamic_map_json, dynamic_map_json_ok = M::ToJson(dynamic_map);
+    assert(dynamic_map_ok && dynamic_map_json_ok);
+    assert(dynamic_map_json == "{\"angka\":\"dia\",\"buah\":123,\"nested\":{\"ok\":true}}");
+    let dynamic_map_msgp, dynamic_map_msgp_ok = M::ToMsgp(dynamic_map);
+    let dynamic_map_roundtrip, dynamic_map_roundtrip_ok = X::AnyFromMsgp(dynamic_map_msgp);
+    let dynamic_map_roundtrip_json, dynamic_map_roundtrip_json_ok = X::AnyToJson(dynamic_map_roundtrip);
+    assert(dynamic_map_msgp_ok && dynamic_map_roundtrip_ok && dynamic_map_roundtrip_json_ok);
+    assert(dynamic_map_roundtrip_json == dynamic_map_json);
+
+    let nil_dynamic_map = X::AnyNull();
+    let nil_dynamic_json, nil_dynamic_json_ok = M::ToJson(nil_dynamic_map);
+    let nil_dynamic_msgp, nil_dynamic_msgp_ok = M::ToMsgp(nil_dynamic_map);
+    assert(nil_dynamic_json_ok && nil_dynamic_json == "null");
+    assert(nil_dynamic_msgp_ok && nil_dynamic_msgp == "\xC0");
+    let empty_dynamic_map, empty_dynamic_map_ok = X::AnyFromJson("{}");
+    let empty_dynamic_json, empty_dynamic_json_ok = M::ToJson(empty_dynamic_map);
+    let empty_dynamic_msgp, empty_dynamic_msgp_ok = M::ToMsgp(empty_dynamic_map);
+    assert(empty_dynamic_map_ok && empty_dynamic_json_ok && empty_dynamic_json == "{}");
+    assert(empty_dynamic_msgp_ok && empty_dynamic_msgp == X::AnyMessagePack(empty_dynamic_map));
+
+    let scalar_dynamic_value = X::AnyInt(7);
+    let invalid_dynamic_json, invalid_dynamic_json_ok = M::ToJson(scalar_dynamic_value);
+    let invalid_dynamic_msgp, invalid_dynamic_msgp_ok = M::ToMsgp(scalar_dynamic_value);
+    assert(!invalid_dynamic_json_ok && invalid_dynamic_json.len == 0);
+    assert(!invalid_dynamic_msgp_ok && invalid_dynamic_msgp.len == 0);
+    let invalid_dynamic_value, invalid_dynamic_value_ok = X::AnyFromMsgp("\xC1");
+    let malformed_dynamic_json, malformed_dynamic_json_ok = M::ToJson(invalid_dynamic_value);
+    let malformed_dynamic_msgp, malformed_dynamic_msgp_ok = M::ToMsgp(invalid_dynamic_value);
+    assert(!invalid_dynamic_value_ok && !malformed_dynamic_json_ok && malformed_dynamic_json.len == 0);
+    assert(!malformed_dynamic_msgp_ok && malformed_dynamic_msgp.len == 0);
+    var non_string_map_builder = X::AnyMapBegin();
+    let non_string_map_value = X::AnyString("value");
+    assert(X::AnyMapAppendInt(non_string_map_builder, 1, non_string_map_value));
+    let non_string_key_map = X::AnyMapFinish(non_string_map_builder);
+    let rejected_non_string_json, rejected_non_string_json_ok = M::ToJson(non_string_key_map);
+    let rejected_non_string_msgp, rejected_non_string_msgp_ok = M::ToMsgp(non_string_key_map);
+    assert(!rejected_non_string_json_ok && rejected_non_string_json.len == 0);
+    assert(!rejected_non_string_msgp_ok && rejected_non_string_msgp.len == 0);
 
     var prefixed = dictionary<const u8[:], i64> {};
     M::Put(prefixed, "user:1", 1);
