@@ -3,6 +3,7 @@
 .PHONY: test-x-any-time-parity
 .PHONY: test-time-iso-parity
 .PHONY: test-dummy-session-parity
+.PHONY: test-postgres-session-parity
 .PHONY: test-ramcache-prefix-parity
 .PHONY: test-ramcache-ttl-parity
 .PHONY: test-ramcache-parity
@@ -100,6 +101,11 @@ test-postgres-array-params:
 test-postgres-base:
 	go test -count=1 ./D/Pg
 	$(MAKE) -s goose-test-file TEST_FILE=D/Pg/PostgreSQL_test.goose
+
+# Go/Goose PostgreSQL session increment and error-contract parity.
+test-postgres-session-parity:
+	go test -count=1 ./D/Pg -run '^TestPostgreSessionInc'
+	$(MAKE) -s goose-test-postgres-integration
 
 # Go oracle and Goose tests for PostgreSQL field/table query metadata.
 test-postgres-model:

@@ -209,8 +209,8 @@ fn Inc(adapter: Pg::Adapter&, table: const u8[:], key: const u8[:]) -> i64, bool
     pg::param(params, key);
     let query = str(
         "INSERT INTO ", table, " (unique_id, data) VALUES ($1, jsonb_build_object('value', 1)) ",
-        "ON CONFLICT (unique_id) DO UPDATE SET data = COALESCE(data, '{}'::jsonb) || ",
-        "jsonb_build_object('value', COALESCE((data->>'value')::BIGINT + 1, 1)), updated_by = 1 ",
+        "ON CONFLICT (unique_id) DO UPDATE SET data = jsonb_merge(data, ",
+        "jsonb_build_object('value', COALESCE((data->>'value')::BIGINT + 1, 1))), updated_by = 1 ",
         "RETURNING (data->>'value')::BIGINT",
     );
     var value = 0;

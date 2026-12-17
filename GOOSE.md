@@ -492,6 +492,11 @@ binary values follow Go JSON's base64-string encoding. Non-finite float writes
 are rejected before sending SQL. The adapter uses Go's default session actor
 ID (`1`), and callers supply trusted table identifiers as they do to the
 existing PostgreSQL table helpers. PostgreSQL JSONB may normalize numeric text.
+Both PostgreSQL session increment implementations merge through the shared
+`jsonb_merge` function and read the value from `RETURNING`. Go's
+`PostgreSession.IncChecked` returns database errors; the legacy `Inc` method
+logs those errors and returns zero to preserve its existing signature. Goose's
+`PgSession::Inc` returns the value, success flag, and PostgreSQL error list.
 
 Goose keeps zero-time formatting separate from epoch formatting: `T::To*`
 helpers treat `EMPTY` as Go's zero `time.Time` and return empty text, while

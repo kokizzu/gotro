@@ -14,11 +14,18 @@ import (
 )
 
 type queryCapture struct {
-	query          string
-	queries        []string
-	args           []driver.NamedValue
-	countResult    driver.Value
-	countResultSet bool
+	query               string
+	queries             []string
+	args                []driver.NamedValue
+	countResult         driver.Value
+	countResultSet      bool
+	sessionIncResult    driver.Value
+	sessionIncResultSet bool
+	sessionIncError     error
+	queryCalls          int
+	execCalls           int
+	commitCalls         int
+	rollbackCalls       int
 }
 
 type queryConnector struct {
@@ -44,13 +51,22 @@ type queryConn struct {
 func (*queryConn) Prepare(string) (driver.Stmt, error) {
 	return nil, errors.New("prepared statements are not supported")
 }
-func (*queryConn) Close() error              { return nil }
-func (*queryConn) Begin() (driver.Tx, error) { return queryTx{}, nil }
+func (*queryConn) Close() error                { return nil }
+func (c *queryConn) Begin() (driver.Tx, error) { return queryTx{capture: c.capture}, nil }
 
 func (c *queryConn) QueryContext(_ context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
 	c.capture.query = query
 	c.capture.queries = append(c.capture.queries, query)
 	c.capture.args = append([]driver.NamedValue(nil), args...)
+	c.capture.queryCalls++
+	if strings.Contains(query, "INSERT INTO") && strings.Contains(query, "session_records") && strings.Contains(query, "jsonb_merge") {
+		if c.capture.sessionIncError != nil {
+			return nil, c.capture.sessionIncError
+		}
+		if c.capture.sessionIncResultSet {
+			return &queryRows{columns: []string{"value"}, values: []driver.Value{c.capture.sessionIncResult}}, nil
+		}
+	}
 	if strings.Contains(query, "SELECT COUNT(*)") || strings.Contains(query, "SELECT COALESCE((SELECT id FROM") {
 		count := driver.Value(int64(7))
 		if c.capture.countResultSet {
@@ -68,13 +84,24 @@ func (c *queryConn) ExecContext(_ context.Context, query string, args []driver.N
 	c.capture.query = query
 	c.capture.queries = append(c.capture.queries, query)
 	c.capture.args = append([]driver.NamedValue(nil), args...)
+	c.capture.execCalls++
 	return driver.RowsAffected(1), nil
 }
 
-type queryTx struct{}
+type queryTx struct{ capture *queryCapture }
 
-func (queryTx) Commit() error   { return nil }
-func (queryTx) Rollback() error { return nil }
+func (tx queryTx) Commit() error {
+	if tx.capture != nil {
+		tx.capture.commitCalls++
+	}
+	return nil
+}
+func (tx queryTx) Rollback() error {
+	if tx.capture != nil {
+		tx.capture.rollbackCalls++
+	}
+	return nil
+}
 
 type queryRows struct {
 	done    bool

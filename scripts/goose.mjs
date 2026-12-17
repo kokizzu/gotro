@@ -5800,7 +5800,7 @@ async function runPostgresIntegration() {
         ['session-fade-float', ['109']], ['session-fade-bool', ['110']],
       ]),
     }],
-    ["INSERT INTO session_records (unique_id, data) VALUES ($1, jsonb_build_object('value', 1)) ON CONFLICT (unique_id) DO UPDATE SET data = COALESCE(data, '{}'::jsonb) || jsonb_build_object('value', COALESCE((data->>'value')::BIGINT + 1, 1)), updated_by = 1 RETURNING (data->>'value')::BIGINT", {
+    ["INSERT INTO session_records (unique_id, data) VALUES ($1, jsonb_build_object('value', 1)) ON CONFLICT (unique_id) DO UPDATE SET data = jsonb_merge(data, jsonb_build_object('value', COALESCE((data->>'value')::BIGINT + 1, 1))), updated_by = 1 RETURNING (data->>'value')::BIGINT", {
       name: 'value', oid: 20, size: 8, values: null, bind: ['session-counter'],
       valuesByBind: new Map([['session-counter', ['8']]]),
     }],

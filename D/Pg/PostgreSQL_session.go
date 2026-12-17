@@ -102,27 +102,40 @@ func (sess PostgreSession) GetMSX(key string) M.SX {
 }
 
 func (sess PostgreSession) Inc(key string) (ival int64) {
+	ival, err := sess.IncChecked(key)
+	if L.IsError(err, `Inc failed RETURNING`) {
+		return 0
+	}
+	return ival
+}
+
+// IncChecked atomically increments a session value and returns PostgreSQL
+// query or transaction errors to callers that need to handle them.
+func (sess PostgreSession) IncChecked(key string) (ival int64, err error) {
 	k2 := ZZ(SESSION_VALUE_KEY)
 	k1 := Z(SESSION_VALUE_KEY)
 	table := ZZ(sess.Table)
 	uniq := Z(key)
-	sess.Pool.DoTransaction(func(tx *Tx) string {
-		res := tx.DoExec(`
+	query := `
 			INSERT INTO ` + table + `(unique_id,data) VALUES(` + uniq + `,'{` + k2 + `:1}')
 			ON CONFLICT(unique_id) DO
 			UPDATE SET data=jsonb_merge(` + table + `.data,('{` + k2 + `:' || COALESCE((` + table + `.data->>` + k1 + `)::BIGINT+1,1) || '}')::JSONB)
 				, ` + table + `.updated_by=` + I.ToS(SESSION_DBACTOR_ID) + ` 
 			WHERE ` + table + `.unique_id = ` + uniq + `
 			RETURNING (` + table + `.data->>` + k1 + `)::BIGINT
-		`)
-		var err error
-		ival, err = res.LastInsertId()
-		if L.IsError(err, `Inc failed RETURNING`) {
-			return err.Error()
-		}
-		return ``
-	})
-	return ival
+	`
+	tx, err := sess.Pool.Adapter.Beginx()
+	if err != nil {
+		return 0, err
+	}
+	if err = tx.QueryRow(query).Scan(&ival); err != nil {
+		_ = tx.Rollback()
+		return 0, err
+	}
+	if err = tx.Commit(); err != nil {
+		return 0, err
+	}
+	return ival, nil
 }
 
 func (sess PostgreSession) SetVal(key string, val any) {
