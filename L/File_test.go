@@ -2,6 +2,7 @@ package L
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -90,6 +91,21 @@ func TestReadFileLinesReportsReadErrors(t *testing.T) {
 func TestFileEmptyInvalidPath(t *testing.T) {
 	if !FileEmpty(t.TempDir() + "\x00") {
 		t.Fatal("FileEmpty should treat a failed stat as empty")
+	}
+}
+
+func TestFileEmptyUnreadableFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "unreadable")
+	if err := os.WriteFile(path, []byte("content"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(path, 0600) })
+
+	if !FileEmpty(path) {
+		t.Fatal("FileEmpty should report true when it cannot read the first byte")
 	}
 }
 

@@ -12,10 +12,27 @@ func FileExists(name string) bool {
 	return err == nil
 }
 
-// FileEmpty reports true when the path is missing, cannot be inspected, or has zero size.
+// FileEmpty reports true for missing, unreadable, or empty files. Directories are not empty.
 func FileEmpty(name string) bool {
 	stat, err := os.Stat(name)
-	return err != nil || stat.Size() <= 0
+	if err != nil {
+		return true
+	}
+	if stat.IsDir() {
+		return false
+	}
+	if stat.Size() <= 0 {
+		return true
+	}
+	file, err := os.Open(name)
+	if err != nil {
+		return true
+	}
+	defer file.Close()
+
+	var firstByte [1]byte
+	count, _ := file.Read(firstByte[:])
+	return count == 0
 }
 
 // CreateFile create file with specific content

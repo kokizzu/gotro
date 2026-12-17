@@ -98,7 +98,8 @@ Describe pretty print any variable
 ```go
 func FileEmpty(name string) bool
 ```
-FileEmpty reports true for missing or uninspectable paths and zero-size files.
+FileEmpty reports true for missing or unreadable paths and zero-size files;
+directories return false.
 
 #### func  FileExists
 

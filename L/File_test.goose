@@ -1,6 +1,8 @@
 import std;
 import A from "../A";
 import L from "../L";
+import process from "github.com/rekanalar/goose-process@v1.0.0";
+import LProcess from "./Process";
 import os;
 
 fn main() {
@@ -36,6 +38,13 @@ fn main() {
     assert(L::CreateFile(path, "line1\nline2\nlast"));
     assert(L::FileExists(path));
     assert(!L::FileEmpty(path));
+    var unreadable_args: const u8[:][>..] = ["000", path];
+    let unreadable_mode = LProcess::RunCmd("/usr/bin/chmod", unreadable_args);
+    assert(unreadable_mode.status == process::ENDED && unreadable_mode.code == 0);
+    let unreadable_is_empty = L::FileEmpty(path);
+    var readable_args: const u8[:][>..] = ["644", path];
+    let readable_mode = LProcess::RunCmd("/usr/bin/chmod", readable_args);
+    assert(readable_mode.status == process::ENDED && readable_mode.code == 0 && unreadable_is_empty);
     assert(L::ReadFile(path) == "line1\nline2\nlast");
 
     let lines = L::ReadFileLines(path);
