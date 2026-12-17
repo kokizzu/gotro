@@ -41,6 +41,7 @@ type queryCapture struct {
 	execCalls           int
 	commitCalls         int
 	rollbackCalls       int
+	commitError         error
 }
 
 type queryConnector struct {
@@ -117,6 +118,7 @@ func (c *queryConn) QueryContext(_ context.Context, query string, args []driver.
 		if c.capture.sessionIncResultSet {
 			return &queryRows{columns: []string{"value"}, values: []driver.Value{c.capture.sessionIncResult}}, nil
 		}
+		return &queryRows{columns: []string{"value"}, done: true}, nil
 	}
 	if strings.Contains(query, "SELECT COUNT(*)") || strings.Contains(query, "SELECT COALESCE((SELECT id FROM") {
 		count := driver.Value(int64(7))
@@ -152,6 +154,7 @@ type queryTx struct{ capture *queryCapture }
 func (tx queryTx) Commit() error {
 	if tx.capture != nil {
 		tx.capture.commitCalls++
+		return tx.capture.commitError
 	}
 	return nil
 }

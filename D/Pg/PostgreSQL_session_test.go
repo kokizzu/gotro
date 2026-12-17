@@ -16,12 +16,13 @@ import (
 )
 
 func TestPostgreSessionIncReadsReturningValue(t *testing.T) {
+	key := `session'counter`
 	capture := &queryCapture{sessionIncResult: int64(8), sessionIncResultSet: true}
 	db := sqlx.NewDb(sql.OpenDB(queryConnector{capture: capture}), "postgres-session-inc")
 	t.Cleanup(func() { _ = db.Close() })
 
 	session := PostgreSession{Pool: &RDBMS{Adapter: db}, Table: "session_records"}
-	if got := session.Inc("session-counter"); got != 8 {
+	if got := session.Inc(key); got != 8 {
 		t.Fatalf("Inc() = %d, want returned increment value 8", got)
 	}
 	if capture.queryCalls != 1 || capture.execCalls != 0 {
@@ -33,6 +34,73 @@ func TestPostgreSessionIncReadsReturningValue(t *testing.T) {
 	if !strings.Contains(capture.query, "RETURNING") || !strings.Contains(capture.query, "::BIGINT") || !strings.Contains(capture.query, "jsonb_merge") {
 		t.Fatalf("Inc() did not query its RETURNING value: %q", capture.query)
 	}
+	if len(capture.args) != 3 || capture.args[0].Value != key || capture.args[1].Value != SESSION_VALUE_KEY || capture.args[2].Value != SESSION_DBACTOR_ID {
+		t.Fatalf("Inc() parameters = %#v, want key, value field, and actor ID", capture.args)
+	}
+	if strings.Contains(capture.query, key) || !strings.Contains(capture.query, "$1") {
+		t.Fatalf("Inc() did not bind the session key: %q", capture.query)
+	}
+}
+
+func TestPostgreSessionIncCheckedWithStatus(t *testing.T) {
+	t.Run("returned value", func(t *testing.T) {
+		capture := &queryCapture{sessionIncResult: int64(8), sessionIncResultSet: true}
+		db := sqlx.NewDb(sql.OpenDB(queryConnector{capture: capture}), "postgres-session-inc-status")
+		t.Cleanup(func() { _ = db.Close() })
+		session := PostgreSession{Pool: &RDBMS{Adapter: db}, Table: "session_records"}
+
+		value, found, err := session.IncCheckedWithStatus("session-counter")
+		if err != nil || !found || value != 8 {
+			t.Fatalf("IncCheckedWithStatus() = (%d, %t, %v), want (8, true, nil)", value, found, err)
+		}
+	})
+
+	t.Run("no returned row", func(t *testing.T) {
+		capture := &queryCapture{}
+		db := sqlx.NewDb(sql.OpenDB(queryConnector{capture: capture}), "postgres-session-inc-no-row")
+		t.Cleanup(func() { _ = db.Close() })
+		session := PostgreSession{Pool: &RDBMS{Adapter: db}, Table: "session_records"}
+
+		value, found, err := session.IncCheckedWithStatus("session-counter")
+		if err != nil || found || value != 0 {
+			t.Fatalf("IncCheckedWithStatus() = (%d, %t, %v), want (0, false, nil)", value, found, err)
+		}
+		if capture.commitCalls != 0 || capture.rollbackCalls != 1 {
+			t.Fatalf("empty IncCheckedWithStatus() committed %d times and rolled back %d times, want no commit and 1 rollback", capture.commitCalls, capture.rollbackCalls)
+		}
+	})
+
+	t.Run("query error", func(t *testing.T) {
+		wantErr := errors.New("counter query failed")
+		capture := &queryCapture{sessionIncError: wantErr}
+		db := sqlx.NewDb(sql.OpenDB(queryConnector{capture: capture}), "postgres-session-inc-status-error")
+		t.Cleanup(func() { _ = db.Close() })
+		session := PostgreSession{Pool: &RDBMS{Adapter: db}, Table: "session_records"}
+
+		value, found, err := session.IncCheckedWithStatus("session-counter")
+		if !errors.Is(err, wantErr) || found || value != 0 {
+			t.Fatalf("IncCheckedWithStatus() = (%d, %t, %v), want (0, false, %v)", value, found, err, wantErr)
+		}
+		if capture.commitCalls != 0 || capture.rollbackCalls != 1 {
+			t.Fatalf("failed IncCheckedWithStatus() committed %d times and rolled back %d times, want no commit and 1 rollback", capture.commitCalls, capture.rollbackCalls)
+		}
+	})
+
+	t.Run("commit error preserves returned value", func(t *testing.T) {
+		wantErr := errors.New("counter commit failed")
+		capture := &queryCapture{sessionIncResult: int64(8), sessionIncResultSet: true, commitError: wantErr}
+		db := sqlx.NewDb(sql.OpenDB(queryConnector{capture: capture}), "postgres-session-inc-commit-error")
+		t.Cleanup(func() { _ = db.Close() })
+		session := PostgreSession{Pool: &RDBMS{Adapter: db}, Table: "session_records"}
+
+		value, found, err := session.IncCheckedWithStatus("session-counter")
+		if !errors.Is(err, wantErr) || found || value != 8 {
+			t.Fatalf("IncCheckedWithStatus() = (%d, %t, %v), want (8, false, %v)", value, found, err, wantErr)
+		}
+		if capture.commitCalls != 1 || capture.rollbackCalls != 0 {
+			t.Fatalf("commit failure committed %d times and rolled back %d times, want 1 commit attempt and no rollback", capture.commitCalls, capture.rollbackCalls)
+		}
+	})
 }
 
 func TestPostgreSessionIncCheckedReturnsQueryError(t *testing.T) {

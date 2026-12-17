@@ -517,10 +517,13 @@ For stored JSON numbers, Goose parses JSONB's numeric text into `float64` and
 uses Go-compatible fixed-format output; this also matches Go's precision loss
 for integer values above 2^53.
 Both PostgreSQL session increment implementations merge through the shared
-`jsonb_merge` function and read the value from `RETURNING`. Go's
-`PostgreSession.IncChecked` returns database errors; the legacy `Inc` method
-logs those errors and returns zero to preserve its existing signature. Goose's
-`PgSession::Inc` returns the value, success flag, and PostgreSQL error list.
+`jsonb_merge` function, bind the user-supplied session key, and read the value
+from `RETURNING`. Go retains `PostgreSession.IncChecked` with its existing
+`(value, error)` signature and adds
+`IncCheckedWithStatus` as `(value, found, error)` to match Goose's result
+contract. The legacy Go `Inc` method logs database errors and returns zero to
+preserve its signature; Goose's `PgSession::Inc` returns the value, success
+flag, and PostgreSQL error list.
 
 Goose keeps zero-time formatting separate from epoch formatting: `T::To*`
 helpers treat `EMPTY` as Go's zero `time.Time` and return empty text, while

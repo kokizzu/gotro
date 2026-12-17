@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/kokizzu/gotro/D"
-	"github.com/kokizzu/gotro/I"
 	"github.com/kokizzu/gotro/L"
 	"github.com/kokizzu/gotro/M"
 	"github.com/kokizzu/gotro/T"
@@ -287,30 +286,35 @@ func (sess PostgreSession) Inc(key string) (ival int64) {
 // IncChecked atomically increments a session value and returns PostgreSQL
 // query or transaction errors to callers that need to handle them.
 func (sess PostgreSession) IncChecked(key string) (ival int64, err error) {
-	k2 := ZZ(SESSION_VALUE_KEY)
-	k1 := Z(SESSION_VALUE_KEY)
+	ival, _, err = sess.IncCheckedWithStatus(key)
+	return
+}
+
+// IncCheckedWithStatus atomically increments a session value and reports
+// successful completion separately from database errors, matching Goose
+// PgSession.Inc.
+func (sess PostgreSession) IncCheckedWithStatus(key string) (ival int64, found bool, err error) {
 	table := ZZ(sess.Table)
-	uniq := Z(key)
-	query := `
-			INSERT INTO ` + table + `(unique_id,data) VALUES(` + uniq + `,'{` + k2 + `:1}')
-			ON CONFLICT(unique_id) DO
-			UPDATE SET data=jsonb_merge(` + table + `.data,('{` + k2 + `:' || COALESCE((` + table + `.data->>` + k1 + `)::BIGINT+1,1) || '}')::JSONB)
-				, ` + table + `.updated_by=` + I.ToS(SESSION_DBACTOR_ID) + ` 
-			WHERE ` + table + `.unique_id = ` + uniq + `
-			RETURNING (` + table + `.data->>` + k1 + `)::BIGINT
-	`
+	query := `INSERT INTO ` + table + ` (unique_id, data) VALUES ($1, jsonb_build_object($2::text, 1)) ` +
+		`ON CONFLICT (unique_id) DO UPDATE SET data = jsonb_merge(` + table + `.data, ` +
+		`jsonb_build_object($2::text, COALESCE((` + table + `.data->>$2)::BIGINT + 1, 1))), ` +
+		`updated_by = $3 WHERE ` + table + `.unique_id = $1 ` +
+		`RETURNING (` + table + `.data->>$2)::BIGINT`
 	tx, err := sess.Pool.Adapter.Beginx()
 	if err != nil {
-		return 0, err
+		return 0, false, err
 	}
-	if err = tx.QueryRow(query).Scan(&ival); err != nil {
+	if err = tx.QueryRow(query, key, SESSION_VALUE_KEY, SESSION_DBACTOR_ID).Scan(&ival); err != nil {
 		_ = tx.Rollback()
-		return 0, err
+		if errors.Is(err, sql.ErrNoRows) {
+			return 0, false, nil
+		}
+		return 0, false, err
 	}
 	if err = tx.Commit(); err != nil {
-		return 0, err
+		return ival, false, err
 	}
-	return ival, nil
+	return ival, true, nil
 }
 
 func (sess PostgreSession) SetVal(key string, val any) {
