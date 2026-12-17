@@ -8,6 +8,22 @@ worker owns its pool. Keep one `pg::Ticket` in each request's state and call
 `pg::query` for every event; it returns `pg::WAITS` while that exchange waits
 and resumes it on `WAKE`.
 
+`Pg::ParamInt64Array`, `ParamInt32Array`, `ParamFloat64Array`,
+`ParamFloat32Array`, `ParamBoolArray`, `ParamStringArray`, and `ParamBytesArray`
+bind one-dimensional PostgreSQL arrays using text encodings compatible with
+Go's `lib/pq` array parameters. Cast placeholders to the desired PostgreSQL
+array type in SQL. Empty slices encode as `{}`; bind `pg::NULL` explicitly for
+SQL NULL. Text values are quoted and escaped, and byte arrays use PostgreSQL's
+hex bytea form.
+
+```goose
+var params = pg::Params { .. };
+Pg::ParamInt64Array(params, ids);
+let row_count, errors = Pg::Query(adapter, "SELECT unnest($1::bigint[])", params) { row =>
+    // Read each returned bigint from row.
+};
+```
+
 ```goose
 import http from "github.com/kaitk/goose-http@v0.5.16";
 import pg from "github.com/kaitk/goose-postgres@v0.0.10";

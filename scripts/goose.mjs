@@ -5917,6 +5917,35 @@ async function runPostgresIntegration() {
       ],
       values: ['1', 'one', '2'],
     }],
+    ['SELECT $1::bigint[] AS int64_values, $2::integer[] AS int32_values, $3::float8[] AS float64_values, $4::real[] AS float32_values, $5::boolean[] AS bool_values, $6::text[] AS string_values, $7::bytea[] AS byte_values', {
+      columns: [
+        { name: 'int64_values', oid: 1016, size: -1 },
+        { name: 'int32_values', oid: 1007, size: -1 },
+        { name: 'float64_values', oid: 1022, size: -1 },
+        { name: 'float32_values', oid: 1021, size: -1 },
+        { name: 'bool_values', oid: 1000, size: -1 },
+        { name: 'string_values', oid: 1009, size: -1 },
+        { name: 'byte_values', oid: 1001, size: -1 },
+      ],
+      values: [
+        '{0,-7,9223372036854775807}',
+        '{0,-7,2147483647}',
+        '{0,1.5,-2.25}',
+        '{0,1.5,-2.25}',
+        '{t,f}',
+        '{"","NULL","a,b","a\\"b","a\\\\b"," leading "}',
+        '{"\\\\x","\\\\x0001ff"}',
+      ],
+      bind: [
+        '{0,-7,9223372036854775807}',
+        '{0,-7,2147483647}',
+        '{0,1.5,-2.25}',
+        '{0,1.5,-2.25}',
+        '{t,f}',
+        '{"","NULL","a,b","a\\"b","a\\\\b"," leading "}',
+        '{"\\\\x","\\\\x0001ff"}',
+      ],
+    }],
   ]);
   const multiRowQueries = new Map([
     ['SELECT value FROM int_samples ORDER BY value', {
@@ -6404,11 +6433,11 @@ async function runPostgresIntegration() {
       || counts.startup !== 3
       || counts.sslRequest !== 2
       || counts.sslRefusal !== 2
-      || counts.parse !== 165
-      || counts.bind !== 233
-      || counts.describe !== 233
-      || counts.execute !== 233
-      || counts.sync !== 233
+      || counts.parse !== 166
+      || counts.bind !== 234
+      || counts.describe !== 234
+      || counts.execute !== 234
+      || counts.sync !== 234
       || tlsCounts.sslRequest !== 2
       || tlsCounts.handshake < 2
       || tlsCounts.startup !== 2

@@ -2530,6 +2530,114 @@ fn ParamAny(params: pg::Params&, value: X::Any&) -> bool {
     return false;
 }
 
+// Int64ArrayParameterText serializes a PostgreSQL one-dimensional int8 array
+// using lib/pq's text-array syntax. Empty slices become {}, while callers bind
+// SQL NULL explicitly with pg::NULL.
+fn Int64ArrayParameterText(values: const i64[:]) -> u8[>..] {
+    var result: u8[>..] = "{";
+    for index in values.len {
+        if index > 0 { result.push(','); }
+        format_int(result, values[index]);
+    }
+    result.push('}');
+    return result;
+}
+
+// Int32ArrayParameterText serializes a PostgreSQL one-dimensional int4 array.
+fn Int32ArrayParameterText(values: const i32[:]) -> u8[>..] {
+    var result: u8[>..] = "{";
+    for index in values.len {
+        if index > 0 { result.push(','); }
+        format_int(result, values[index]);
+    }
+    result.push('}');
+    return result;
+}
+
+// Float64ArrayParameterText serializes a PostgreSQL one-dimensional float8
+// array using the text representation accepted by PostgreSQL.
+fn Float64ArrayParameterText(values: const f64[:]) -> u8[>..] {
+    var result: u8[>..] = "{";
+    for index in values.len {
+        if index > 0 { result.push(','); }
+        result.append(F::ToS(values[index]));
+    }
+    result.push('}');
+    return result;
+}
+
+// Float32ArrayParameterText serializes a PostgreSQL one-dimensional float4
+// array. Casting each item to f64 preserves its exact float32 value for text
+// input, even when the spelling is longer than lib/pq's shortest form.
+fn Float32ArrayParameterText(values: const f32[:]) -> u8[>..] {
+    var result: u8[>..] = "{";
+    for index in values.len {
+        if index > 0 { result.push(','); }
+        result.append(F::ToS(values[index]));
+    }
+    result.push('}');
+    return result;
+}
+
+// BoolArrayParameterText uses lib/pq's t/f array elements.
+fn BoolArrayParameterText(values: const bool[:]) -> u8[>..] {
+    var result: u8[>..] = "{";
+    for index in values.len {
+        if index > 0 { result.push(','); }
+        result.append(if values[index] { "t" } else { "f" });
+    }
+    result.push('}');
+    return result;
+}
+
+// StringArrayParameterText quotes every element and escapes backslashes and
+// quotes, matching lib/pq.StringArray, including empty strings and "NULL".
+fn StringArrayParameterText(values: const A::StringList&) -> u8[>..] {
+    var result: u8[>..] = "{";
+    for index in A::StringListLen(values) {
+        if index > 0 { result.push(','); }
+        result.push('"');
+        for byte in A::StringListAt(values, index) {
+            if byte == '"' || byte == '\\' { result.push('\\'); }
+            result.push(byte);
+        }
+        result.push('"');
+    }
+    result.push('}');
+    return result;
+}
+
+// ByteaArrayParameterText hex-encodes bytea values and escapes them inside the
+// surrounding PostgreSQL array text, matching lib/pq.ByteaArray.
+fn ByteaArrayParameterText(values: const A::StringList&) -> u8[>..] {
+    let hex = "0123456789abcdef";
+    var result: u8[>..] = "{";
+    for index in A::StringListLen(values) {
+        if index > 0 { result.push(','); }
+        result.push('"');
+        result.push('\\');
+        result.push('\\');
+        result.push('x');
+        for byte in A::StringListAt(values, index) {
+            result.push(hex[(byte >> 4) as! i64]);
+            result.push(hex[(byte & 0x0F) as! i64]);
+        }
+        result.push('"');
+    }
+    result.push('}');
+    return result;
+}
+
+// Param*Array binders add text-form PostgreSQL arrays. Cast placeholders in
+// SQL to the intended element type, for example $1::bigint[] or $1::text[].
+fn ParamInt64Array(params: pg::Params&, values: const i64[:]) { pg::param(params, Int64ArrayParameterText(values)); }
+fn ParamInt32Array(params: pg::Params&, values: const i32[:]) { pg::param(params, Int32ArrayParameterText(values)); }
+fn ParamFloat64Array(params: pg::Params&, values: const f64[:]) { pg::param(params, Float64ArrayParameterText(values)); }
+fn ParamFloat32Array(params: pg::Params&, values: const f32[:]) { pg::param(params, Float32ArrayParameterText(values)); }
+fn ParamBoolArray(params: pg::Params&, values: const bool[:]) { pg::param(params, BoolArrayParameterText(values)); }
+fn ParamStringArray(params: pg::Params&, values: const A::StringList&) { pg::param(params, StringArrayParameterText(values)); }
+fn ParamBytesArray(params: pg::Params&, values: const A::StringList&) { pg::param(params, ByteaArrayParameterText(values)); }
+
 // Float64 reads a text-format float result. It returns zero for NULL or invalid text.
 fn Float64(row: pg::Row, index: i64) -> f64 {
     let text = pg::text(row, index);

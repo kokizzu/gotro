@@ -77,6 +77,23 @@ fn main() {
     assert(bytea_empty_text == "\\x");
     assert(bytea_sample_text == "\\x00017f80ff");
 
+    let int64_values:   i64[3]  = [0, -7, 9223372036854775807];
+    let int32_values:   i32[3]  = [0, -7, 2147483647];
+    let float64_values: f64[3]  = [0.0, 1.5, -2.25];
+    let float32_values: f32[3]  = [0.0, 1.5, -2.25];
+    let bool_values:    bool[2] = [true, false];
+    let string_values = A::StringListFrom(["", "NULL", "a,b", "a\"b", "a\\b", " leading "]);
+    let byte_values = A::StringListFrom(["", "\x00\x01\xFF"]);
+    assert(Pg::Int64ArrayParameterText(int64_values) == "{0,-7,9223372036854775807}");
+    assert(Pg::Int32ArrayParameterText(int32_values) == "{0,-7,2147483647}");
+    assert(Pg::Float64ArrayParameterText(float64_values) == "{0,1.5,-2.25}");
+    assert(Pg::Float32ArrayParameterText(float32_values) == "{0,1.5,-2.25}");
+    assert(Pg::BoolArrayParameterText(bool_values) == "{t,f}");
+    assert(Pg::StringArrayParameterText(string_values) == "{\"\",\"NULL\",\"a,b\",\"a\\\"b\",\"a\\\\b\",\" leading \"}");
+    assert(Pg::ByteaArrayParameterText(byte_values) == "{\"\\\\x\",\"\\\\x0001ff\"}");
+    var empty_int64_values: i64[>..] = [];
+    assert(Pg::Int64ArrayParameterText(empty_int64_values) == "{}");
+
     let parsed_json_ints, parsed_json_ints_ok = Pg::JsonIntArrayText("[1,-2,3.9,\"4\",true,false,null]");
     assert(parsed_json_ints_ok && parsed_json_ints.len == 7);
     assert(parsed_json_ints[0] == 1 && parsed_json_ints[1] == -2 && parsed_json_ints[2] == 3);

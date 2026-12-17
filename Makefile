@@ -3,6 +3,7 @@
 .PHONY: test-x-any-time-parity
 .PHONY: test-w2-mail
 .PHONY: test-w2-session
+.PHONY: test-postgres-array-params
 
 verify-tarantool-stack:
 	bash ./scripts/verify-tarantool-stack.sh
@@ -37,6 +38,11 @@ test-goose-struct-mapper:
 	go test ./M -run '^TestGenerateGooseStructMapperSource'
 	$(MAKE) -s goose-test-file TEST_FILE=M/StructMapperMsgpack_test.goose
 	$(MAKE) -s goose-test-file TEST_FILE=M/StructMapperTime_test.goose
+
+# Goose PostgreSQL array parameter text matches lib/pq's pq.Array encodings.
+test-postgres-array-params:
+	go test -count=1 ./D/Pg -run '^TestPQArrayParameterTextOracle$$'
+	$(MAKE) -s goose-test-file TEST_FILE=D/Pg/PostgreSQL_test.goose
 
 # Regenerate the checked-in Goose fixtures from the struct mapper.
 update-goose-struct-mapper-fixtures:

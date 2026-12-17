@@ -30,6 +30,61 @@ fn pg_transaction_fail(adapter: Pg::Adapter&) -> pg::Error[] {
     };
 }
 
+fn test_postgres_array_parameter_bindings(adapter: Pg::Adapter&) {
+    let int64_values:   i64[3]  = [0, -7, 9223372036854775807];
+    let int32_values:   i32[3]  = [0, -7, 2147483647];
+    let float64_values: f64[3]  = [0.0, 1.5, -2.25];
+    let float32_values: f32[3]  = [0.0, 1.5, -2.25];
+    let bool_values:    bool[2] = [true, false];
+    let string_values = A::StringListFrom(["", "NULL", "a,b", "a\"b", "a\\b", " leading "]);
+    let byte_values = A::StringListFrom(["", "\x00\x01\xFF"]);
+    var params = pg::Params { .. };
+    Pg::ParamInt64Array(params, int64_values);
+    Pg::ParamInt32Array(params, int32_values);
+    Pg::ParamFloat64Array(params, float64_values);
+    Pg::ParamFloat32Array(params, float32_values);
+    Pg::ParamBoolArray(params, bool_values);
+    Pg::ParamStringArray(params, string_values);
+    Pg::ParamBytesArray(params, byte_values);
+
+    var rows_seen = 0;
+    let row_count, errors = Pg::Query(
+        adapter,
+        "SELECT $1::bigint[] AS int64_values, $2::integer[] AS int32_values, $3::float8[] AS float64_values, $4::real[] AS float32_values, $5::boolean[] AS bool_values, $6::text[] AS string_values, $7::bytea[] AS byte_values",
+        params,
+    ) { row =>
+        assert(Pg::FieldCount(row) == 7);
+        let int64_result, int64_ok = Pg::Int64Array(row, 0);
+        assert(int64_ok && int64_result.len == 3);
+        assert(int64_result[0] == 0 && int64_result[1] == -7 && int64_result[2] == 9223372036854775807);
+        let int32_result, int32_ok = Pg::Int64Array(row, 1);
+        assert(int32_ok && int32_result.len == 3);
+        assert(int32_result[0] == 0 && int32_result[1] == -7 && int32_result[2] == 2147483647);
+        let float64_result, float64_ok = Pg::Float64Array(row, 2);
+        assert(float64_ok && float64_result.len == 3);
+        assert(float64_result[0] == 0.0 && float64_result[1] == 1.5 && float64_result[2] == -2.25);
+        let float32_result, float32_ok = Pg::Float64Array(row, 3);
+        assert(float32_ok && float32_result.len == 3);
+        assert(float32_result[0] == 0.0 && float32_result[1] == 1.5 && float32_result[2] == -2.25);
+        let bool_result, bool_ok = Pg::BoolArray(row, 4);
+        assert(bool_ok && bool_result.len == 2 && bool_result[0] && !bool_result[1]);
+        let string_result, string_ok = Pg::TextArray(row, 5);
+        assert(string_ok && Pg::TextArrayLen(string_result) == 6);
+        assert(Pg::TextArrayValue(string_result, 0) == "");
+        assert(Pg::TextArrayValue(string_result, 1) == "NULL");
+        assert(Pg::TextArrayValue(string_result, 2) == "a,b");
+        assert(Pg::TextArrayValue(string_result, 3) == "a\"b");
+        assert(Pg::TextArrayValue(string_result, 4) == "a\\b");
+        assert(Pg::TextArrayValue(string_result, 5) == " leading ");
+        let byte_result, byte_ok = Pg::TextArray(row, 6);
+        assert(byte_ok && Pg::TextArrayLen(byte_result) == 2);
+        assert(Pg::TextArrayValue(byte_result, 0) == "\\x");
+        assert(Pg::TextArrayValue(byte_result, 1) == "\\x0001ff");
+        rows_seen++;
+    };
+    assert(errors.len == 0 && row_count == 1 && rows_seen == 1);
+}
+
 fn main() {
     var port_text: u8[>..] = [];
     assert(env("GOTRO_PG_TEST_PORT", port_text));
@@ -44,6 +99,7 @@ fn main() {
     let url = str("postgres://gotro@127.0.0.1:", port, "/gotro?sslmode=disable");
     let connect_errors = Pg::Connect(adapter, url, 2000);
     assert(connect_errors.len == 0);
+    test_postgres_array_parameter_bindings(adapter);
 
     let session_string, session_string_found, session_string_errors = PgSession::GetStr(adapter, "session_records", "session-key");
     assert(session_string_errors.len == 0 && session_string_found && session_string == "session-value");
