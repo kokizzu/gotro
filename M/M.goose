@@ -47,9 +47,9 @@ fn Merge<K, V>(target: dictionary<K, V>&, source: dictionary<K, V>&) {
     source.each() { key, value => target.insert(key, value); };
 }
 
-// These SS getters mirror Gotro's typed string-map conversions. Goose cannot
-// represent in-memory SX values with a runtime any; parsed JSON objects have
-// typed projections below and remain owned by the caller's JsonTree.
+// These SS getters mirror Gotro's typed string-map conversions. Explicit
+// X::Any overloads below cover supported dynamic map scalars; JSON tree
+// projections remain available for callers keeping the parsed tree alive.
 fn GetStr(values: dictionary<const u8[:], const u8[:]>&, key: u8[:]) -> const u8[:] {
     return GetOr(values, key, "");
 }
@@ -118,6 +118,26 @@ fn GetBool(values: dictionary<const u8[:], f32>&, key: u8[:]) -> bool {
 
 fn GetBool(values: dictionary<const u8[:], f64>&, key: u8[:]) -> bool {
     return GetOr(values, key, 0.0) != 0.0;
+}
+
+fn GetInt(value: X::Any&, key: const u8[:]) -> i64 {
+    return X::AnyMapGetIntValue(value, key);
+}
+
+fn GetUint(value: X::Any&, key: const u8[:]) -> u64 {
+    return X::AnyMapGetUIntValue(value, key);
+}
+
+fn GetFloat(value: X::Any&, key: const u8[:]) -> f64 {
+    return X::AnyMapGetFloatValue(value, key);
+}
+
+fn GetStr(value: X::Any&, key: const u8[:]) -> u8[>..] {
+    return X::AnyMapGetStringValue(value, key);
+}
+
+fn GetBool(value: X::Any&, key: const u8[:]) -> bool {
+    return X::AnyMapGetBoolValue(value, key);
 }
 
 // JsonTreeGetNode and JsonTreeGetArrayNode expose nested values from a parsed

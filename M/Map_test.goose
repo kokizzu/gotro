@@ -381,6 +381,21 @@ fn main() {
     assert(dynamic_map_msgp_ok && dynamic_map_roundtrip_ok && dynamic_map_roundtrip_json_ok);
     assert(dynamic_map_roundtrip_json == dynamic_map_json);
 
+    let dynamic_getters, dynamic_getters_ok = X::AnyFromJson("{\"i\":7,\"u\":\"8\",\"f\":\"9.5\",\"s1\":10,\"s2\":false,\"b1\":\" false \",\"b2\":\"yes\",\"b3\":0,\"b4\":1,\"none\":null}");
+    assert(dynamic_getters_ok);
+    assert(M::GetInt(dynamic_getters, "i") == 7);
+    assert(M::GetUint(dynamic_getters, "u") == 8);
+    assert(M::GetFloat(dynamic_getters, "f") == 9.5);
+    assert(M::GetInt(dynamic_getters, "f") == 9 && M::GetUint(dynamic_getters, "f") == 9);
+    assert(M::GetStr(dynamic_getters, "s1") == "10");
+    assert(M::GetStr(dynamic_getters, "s2") == "false");
+    assert(M::GetStr(dynamic_getters, "b4") == "1");
+    assert(M::GetInt(dynamic_getters, "b4") == 1 && M::GetFloat(dynamic_getters, "b4") == 1.0);
+    assert(M::GetInt(dynamic_getters, "none") == 0 && M::GetInt(dynamic_getters, "missing") == 0);
+    assert(!M::GetBool(dynamic_getters, "b1") && M::GetBool(dynamic_getters, "b2"));
+    assert(!M::GetBool(dynamic_getters, "b3") && M::GetBool(dynamic_getters, "b4"));
+    assert(!M::GetBool(dynamic_getters, "none") && !M::GetBool(dynamic_getters, "missing"));
+
     let nil_dynamic_map = X::AnyNull();
     let nil_dynamic_json, nil_dynamic_json_ok = M::ToJson(nil_dynamic_map);
     let nil_dynamic_msgp, nil_dynamic_msgp_ok = M::ToMsgp(nil_dynamic_map);

@@ -656,8 +656,10 @@ func (sm *StructMapper) StructToMap(s any) (m SX)
 ## Goose map support
 
 Go's `M.SX` stores arbitrary runtime values in `map[string]any`. Goose's
-`dictionary<K, V>` has one fixed value type, so `M/M.goose` provides typed map
-helpers and JSON tree projections rather than an in-memory `SX` equivalent.
+`dictionary<K, V>` has one fixed value type, while `X::Any` stores an explicit
+dynamic value. `M/M.goose` provides typed dictionary helpers, `X::Any` scalar
+getter/encoder overloads, and JSON tree projections; it cannot inspect
+arbitrary runtime Go types.
 
 For mixed JSON objects and nested values, parse once with `S::JsonParseTree`.
 `M::JsonTreeGetNode` and `M::JsonTreeGetArrayNode` return nodes borrowing that
@@ -679,5 +681,7 @@ also accept `X::Any` when it is null or a map whose top-level keys are strings.
 explicit success flag and reject other root shapes or key types. JSON methods
 also return failure for unsupported nested values, while MessagePack preserves
 valid extensions. Nested values retain their complete `X::Any` representation.
-These overloads do not provide runtime reflection for arbitrary Goose or Go
-values.
+`M::GetInt`, `GetUint`, `GetFloat`, `GetStr`, and `GetBool` also read supported
+scalar values from `X::Any` maps using X's conversions; missing or unsupported
+values return their zero value. Custom Go types, pointers, and `fmt.Stringer`
+methods are not introspected.
