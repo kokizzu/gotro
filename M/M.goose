@@ -184,6 +184,27 @@ fn FromJson(value: X::Any&, source: const u8[:]) -> bool {
     return true;
 }
 
+// ToSX converts an explicit integer-keyed X::Any map to a string-keyed map,
+// matching M.IX.ToSX. Values are copied as owned X::Any elements; non-integer
+// keys and unsigned keys outside i64 are rejected.
+fn ToSX(value: X::Any&) -> X::Any, bool {
+    let count, is_map = X::AnyMapLen(value);
+    if !is_map { return X::AnyInvalid(), false; }
+    var builder = X::AnyMapBegin();
+    for index in count {
+        let key, item, entry_ok = X::AnyMapEntry(value, index);
+        if !entry_ok { return X::AnyInvalid(), false; }
+        let kind = X::AnyKind(key);
+        if kind != X::AnyKindInt && kind != X::AnyKindUInt { return X::AnyInvalid(), false; }
+        let integer_key, key_ok = X::AnyAsInt(key);
+        if !key_ok { return X::AnyInvalid(), false; }
+        var key_text: u8[>..] = [];
+        format_int(key_text, integer_key);
+        if !X::AnyMapAppendString(builder, key_text, item) { return X::AnyInvalid(), false; }
+    }
+    return X::AnyMapFinish(builder), true;
+}
+
 // GetIntArr projects an explicit dynamic array to i64 values like SX.GetIntArr.
 // Numeric values truncate to i64; numeric strings are parsed as both integer
 // and float, so an integer string is appended twice. Other values are skipped.
