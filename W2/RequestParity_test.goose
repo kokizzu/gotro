@@ -955,7 +955,32 @@ fn verify_net_http_set_cookie_write() {
     assert(cases == 30);
 }
 
+fn verify_route_param_json_map() {
+    let req, status = http::parse("GET /settings/{\"count\":7,\"enabled\":true} HTTP/1.1\r\nHost: example.test\r\n\r\n");
+    assert(status == 200);
+    let value, valid = W2::RouteParamJsonMap(req, "GET", "/settings/:value", "value");
+    assert(valid && X::AnyKind(value) == X::AnyKindMap);
+    let enabled, enabled_found = X::AnyMapGetString(value, "enabled");
+    let enabled_value, enabled_type = X::AnyAsBool(enabled);
+    assert(enabled_found && enabled_type && enabled_value);
+    let count, count_found = X::AnyMapGetString(value, "count");
+    let count_value, count_type = X::AnyAsInt(count);
+    assert(count_found && count_type && count_value == 7);
+
+    let null_req, null_status = http::parse("GET /settings/null HTTP/1.1\r\nHost: example.test\r\n\r\n");
+    assert(null_status == 200);
+    let null_value, null_valid = W2::RouteParamJsonMap(null_req, "GET", "/settings/:value", "value");
+    assert(null_valid && X::AnyKind(null_value) == X::AnyKindNil);
+
+    let invalid_req, invalid_status = http::parse("GET /settings/not-json HTTP/1.1\r\nHost: example.test\r\n\r\n");
+    assert(invalid_status == 200);
+    let invalid_value, invalid_valid = W2::RouteParamJsonMap(invalid_req, "GET", "/settings/:value", "value");
+    let invalid_json, invalid_json_valid = X::AnyToJson(invalid_value);
+    assert(!invalid_valid && invalid_json_valid && invalid_json == "{}");
+}
+
 fn main() {
+    verify_route_param_json_map();
     verify_cookiejar_storage_parity();
     verify_net_http_set_cookie_write();
     verify_net_http_byte_range_parity();

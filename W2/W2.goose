@@ -2893,13 +2893,19 @@ fn RouteParamBool(req: const http::Request&, method: const u8[:], path: const u8
 }
 
 // RouteParamJsonObject parses the text returned by RouteParam into caller-owned
-// typed JSON storage. Keep the source text alive and unchanged while using tree
-// because JsonTree retains a view of its source. Go's
-// map[string]any equivalent becomes an S::JsonTree because Goose has no
-// heterogeneous dynamic map.
+// typed JSON storage. Keep the source text alive and unchanged while using the
+// tree because JsonTree retains a view of its source.
 fn RouteParamJsonObject(source: const u8[:], tree: S::JsonTree&) -> bool {
     if !S::JsonParseTree(tree, source) { return false; }
     return S::JsonTreeKind(S::JsonTreeRoot(tree)) == S::JSON_KIND_OBJECT;
+}
+
+// RouteParamJsonMap mirrors W.Context.ParamJsonMap using an owned X::Any map.
+// The boolean reports malformed JSON or a non-map, non-null root.
+fn RouteParamJsonMap(
+    req: const http::Request&, method: const u8[:], path: const u8[:], name: const u8[:],
+) -> X::Any, bool {
+    return PostsGetJsonMap(RouteParam(req, method, path, name));
 }
 
 // RouteParamJsonStrArr ports W.Context.ParamJsonStrArr and owns its decoded
