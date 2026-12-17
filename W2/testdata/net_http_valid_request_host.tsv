@@ -1,0 +1,19 @@
+#case|host|valid according to net/http Request.WriteProxy
+dns|example.test|true
+host-port|example.test:8443|true
+ipv6|[2001:db8::1]:443|true
+allowed-punctuation|a!$%&'()*+,-.:;=[]_~|true
+underscore|service_name.internal|true
+escaped-percent|example.test%2Ftenant|true
+space|example.test bad|false
+tab|example.test	bad|false
+slash|example.test/path|false
+query|example.test?bad|false
+fragment|example.test#bad|false
+userinfo|example.test@evil|false
+caret|example.test^bad|false
+braces|example.test{bad}|false
+backslash|example.test\bad|false
+quote|example.test"bad|false
+unicode|münich.example|true
+newline-injection|example.test\r\nX-Injected: yes|false

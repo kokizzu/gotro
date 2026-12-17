@@ -48,6 +48,7 @@ func TestW2GooseNetHTTPFixtureCoverage(t *testing.T) {
 	gooseTestPaths := []string{
 		"RequestParity_test.goose",
 		"RequestParseForm_test.goose",
+		"RequestHost_test.goose",
 		"http/client/Redirect_integration.goose",
 		"http/client/Socks5_integration.goose",
 	}
@@ -1693,6 +1694,39 @@ func TestW2SharedNetHTTPRequestWriteProxyParity(t *testing.T) {
 			}
 			if !bytes.Equal(body, wantBody) {
 				t.Fatalf("Request.WriteProxy body = %q, want %q", body, wantBody)
+			}
+		})
+	}
+}
+
+func TestW2SharedNetHTTPValidRequestHostParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_valid_request_host.tsv", 3, "|")
+	if len(rows) != 18 {
+		t.Fatalf("shared valid request host cases = %d, want 18", len(rows))
+	}
+	for _, fields := range rows {
+		t.Run(fields[0], func(t *testing.T) {
+			want, err := strconv.ParseBool(fields[2])
+			if err != nil {
+				t.Fatalf("invalid expected validity %q: %v", fields[2], err)
+			}
+			host := decodeResponseHeaderFixtureEscapes(fields[1])
+			request, err := http.NewRequest("GET", "http://example.test/path", nil)
+			if err != nil {
+				t.Fatalf("NewRequest: %v", err)
+			}
+			request.Host = host
+			var wire bytes.Buffer
+			err = request.WriteProxy(&wire)
+			got := err == nil
+			if got != want {
+				t.Fatalf("Request.WriteProxy host %q accepted=%t, error=%v, want accepted=%t", host, got, err, want)
+			}
+			if want && wire.Len() == 0 {
+				t.Fatal("Request.WriteProxy accepted host without writing a request")
+			}
+			if !want && (wire.Len() != 0 || !strings.Contains(err.Error(), "invalid Host header")) {
+				t.Fatalf("Request.WriteProxy invalid-host result = %q, %v; want error before writing", wire.String(), err)
 			}
 		})
 	}

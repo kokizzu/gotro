@@ -79,11 +79,12 @@ test-w2-js-client:
 test-w2-graphql:
 	go test -mod=mod ./W2 -run '^Test(NewGraphqlHTTPHandler|GraphqlHTTPHandler|WriteUrlAndGraphqlHelpers)'
 
-# Shared Go/Goose request, binding, outbound request-head/body/trailer/auth/cookie/HTTP/HTTPS/proxy and net/http parity checks, including a guard that every net/http fixture is referenced by both suites, server method/host/header validation and oversized-header 431 behavior, byte ranges, 84 buffered ServeContent cases and opt-in error-header preservation, Cookie.String serialization, ServeMux patterns, route conflicts, path-cleaning redirects and 405/Allow handling, the owned CookieJar store, redirects, Expect-Continue, informational responses, TLS/IDNA, timeouts, sniffing, framing, trace, and shared standard-library fixtures.
+# Shared Go/Goose request, binding, outbound request-head/body/trailer/auth/cookie/HTTP/HTTPS/proxy and net/http parity checks, including a guard that every net/http fixture is referenced by both suites, request-host byte allowlist and rejection coverage, server method/host/header validation and oversized-header 431 behavior, byte ranges, 84 buffered ServeContent cases and opt-in error-header preservation, Cookie.String serialization, ServeMux patterns, route conflicts, path-cleaning redirects and 405/Allow handling, the owned CookieJar store, redirects, Expect-Continue, informational responses, TLS/IDNA, timeouts, sniffing, framing, trace, and shared standard-library fixtures.
 test-w2-parity:
 	go test -count=1 ./W2 -run '^TestW2(RequestMetadata|NetHTTPRequestCookieLimit|Shared.*|GooseNetHTTPFixtureCoverage)$$'
 	$(MAKE) -s goose-test-file TEST_FILE=W2/RequestParity_test.goose
 	$(MAKE) -s goose-test-file TEST_FILE=W2/RequestParseForm_test.goose
+	$(MAKE) -s goose-test-file TEST_FILE=W2/RequestHost_test.goose
 
 # Shared Go/Goose acceptance cases for W.Ajax's web response accumulator.
 test-w2-ajax-parity:

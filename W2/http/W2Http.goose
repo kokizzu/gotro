@@ -1197,10 +1197,12 @@ fn w2_write_request_head(
     out.append("\r\n");
 }
 
-// ValidHostHeader matches net/http's conservative byte allow-list. Invalid
-// direct-request hosts become an empty Host field; proxy callers return false.
+// ValidRequestHost matches net/http's Host-field byte check, including
+// non-ASCII obs-text bytes. Invalid direct-request hosts become an empty Host
+// field; proxy callers return false.
 fn ValidRequestHost(host: const u8[:]) -> bool {
     for byte in host {
+        if byte >= 128 { continue; }
         if (byte >= '0' && byte <= '9') || (byte >= 'a' && byte <= 'z') || (byte >= 'A' && byte <= 'Z') {
             continue;
         }

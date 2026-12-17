@@ -384,8 +384,10 @@ scheme/host/request-target parts, including CONNECT when a scheme is present;
 a scheme-less CONNECT uses authority form only for an empty URL path. It returns
 false without writing when Host contains invalid bytes, matching Go's
 error-before-write behavior. Ten shared cases compare this with Go's
-`Request.WriteProxy`. It does not parse URLs, perform IDNA conversion, or open
-a proxy connection.
+`Request.WriteProxy`; 18 more cases compare `ValidRequestHost` against the
+same Go writer, including accepted non-ASCII bytes and rejected whitespace,
+URL separators, and CRLF injection. It does not parse URLs, perform IDNA
+conversion, or open a proxy connection.
 `WriteRequestWithClose` and `WriteProxyRequestWithClose` add Go's
 `Request.Close` wire field while preserving the existing writer APIs. Five
 shared cases adapted from `requestwrite_test.go` compare complete request and
@@ -408,7 +410,8 @@ chunked body bytes, and a parsed trailer, 9 raw-header cases covering
 count-limit cases, 15 inbound Basic
 authorization cases, 4 `SetBasicAuth` cases, eight rows covering Go's four
 `AddCookie` cases, 12 `Cookie.Valid` cases, 16 `Request.Write` head cases,
-12 request-body framing cases, 10 proxy-form request cases, and five exact-wire
+12 request-body framing cases, 10 proxy-form request cases, 18 request-host
+validation cases, and five exact-wire
 `Request.Write`/`Request.WriteProxy` cases,
 10 `ParseCookie` cases, 36 `ParseSetCookie` cases, 30 cookie serialization
 cases adapted from Go's `TestWriteSetCookies`, 17 `ParseHTTPVersion` cases,
@@ -905,7 +908,7 @@ unsupported transfer-encoding values where Goose's stricter request parser
 returns 400; Goose also rejects malformed percent escapes in query targets
 that Go retains for ParseForm to report as a partial parse error. These
 differences are kept in the shared fixtures.
-`test-w2-parity` currently contains 112 shared Go-oracle test groups. All 91
+`test-w2-parity` currently contains 113 shared Go-oracle test groups. All 92
 checked-in `net_http_*` fixture files are consumed by a Goose parity test or
 local-peer integration. Other standard-library tests
 require APIs or protocols outside that surface, including HTTP/2, streaming
