@@ -704,6 +704,8 @@ async function runTarantoolMigrationIntegration() {
     [0x0a, callBody('box.space.songs.index.name__age:drop', emptyArgs), emptyData],
     [0x0a, callBody('box.space.songs:format', emptyArgs), migratedFormat],
     [0x0a, callBody('box.space.songs:format', emptyArgs), migratedFormat],
+    [0x0a, callBody('box.space.fresh:truncate', emptyArgs), emptyData],
+    [0x0a, callBody('box.space.fresh:drop', emptyArgs), emptyData],
   ];
   const songsRangeStart = expected.findIndex(([, body]) =>
     body.equals(sqlBody('SELECT MIN("id"), MAX("id") FROM "songs"'))) + 1;

@@ -404,6 +404,50 @@ func TestIsNoSuchTarantoolIndex(t *testing.T) {
 	}
 }
 
+func TestTarantoolTableOperations(t *testing.T) {
+	if dbConn == nil {
+		t.Skip(`docker unavailable`)
+	}
+	const tableName TableName = `test_tarantool_table_operations`
+	a := &Adapter{dbConn, reconnect}
+	tableExists := false
+	defer func() {
+		if tableExists {
+			a.DropTable(string(tableName))
+		}
+	}()
+
+	props := &TableProp{
+		Fields:          []Field{{Name: IdCol, Type: Unsigned}, {Name: `value`, Type: String}},
+		Engine:          Memtx,
+		AutoIncrementId: true,
+	}
+	if !a.UpsertTable(tableName, props) {
+		t.Fatal(`failed to create the test table`)
+	}
+	tableExists = true
+	if _, err := a.Connection.Do(tarantool.NewInsertRequest(string(tableName)).Tuple([]any{nil, `row`})).Get(); err != nil {
+		t.Fatalf(`insert test row: %v`, err)
+	}
+	if !a.TruncateTable(string(tableName)) {
+		t.Fatal(`truncate table failed`)
+	}
+	count := int64(-1)
+	a.QuerySql(`SELECT COUNT(*) FROM "`+string(tableName)+`"`, func(row []any) {
+		count = X.ToI(row[0])
+	})
+	if count != 0 {
+		t.Fatalf(`TruncateTable left %d rows`, count)
+	}
+	if !a.DropTable(string(tableName)) {
+		t.Fatal(`drop table failed`)
+	}
+	tableExists = false
+	if _, err := a.Connection.Do(tarantool.NewCallRequest(BoxSpacePrefix + string(tableName) + `:format`).Args([]any{})).Get(); err == nil {
+		t.Fatal(`DropTable left the space available`)
+	}
+}
+
 func TestTarantoolReconcileIndexes(t *testing.T) {
 	if dbConn == nil {
 		t.Skip(`docker unavailable`)

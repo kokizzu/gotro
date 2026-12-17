@@ -16,6 +16,11 @@ test-tarantool-migration-hooks:
 test-tarantool-index-reconcile:
 	go test -count=1 ./D/Tt -run '^Test(IsNoSuchTarantoolIndex|TarantoolIndexReconcileValidation|TarantoolReconcileIndexes)$$'
 
+.PHONY: test-tarantool-table-operations
+# Go DropTable/TruncateTable integration coverage against disposable Tarantool.
+test-tarantool-table-operations:
+	go test -count=1 ./D/Tt -run '^TestTarantoolTableOperations$$'
+
 verify-core:
 	bash ./scripts/verify-core.sh
 

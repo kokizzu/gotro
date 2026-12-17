@@ -125,6 +125,12 @@ the desired properties as the next migration baseline after success.
 `TarantoolUpsertTable` keeps its existing create-if-missing behavior and does
 not infer previous index state.
 
+Go's `Adapter.DropTable` and `Adapter.TruncateTable` have explicit Goose
+counterparts `Tt::TarantoolDropTable(client, space)` and
+`Tt::TarantoolTruncateTable(client, space)`. They issue the same Tarantool
+space methods, return protocol errors, and reject space names that are not Lua
+identifiers before constructing a call.
+
 Go additionally provides `GenerateOrm`, which writes Go model structs, query
 and mutation helpers, generated Go tests, and optional GraphQL files from Go
 table definitions. This is a Go project source generator rather than a

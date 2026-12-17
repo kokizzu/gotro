@@ -1601,6 +1601,29 @@ fn TarantoolSchemaCreateSpace(client: Client&, space_name: const u8[:], engine: 
     return call_error;
 }
 
+fn tarantool_schema_call_space_method(
+    client: Client&, space_name: const u8[:], method: const u8[:],
+) -> http::Error {
+    if !tarantool_schema_identifier(space_name) {
+        return tarantool_schema_error("Tarantool space name must be a Lua identifier", 22);
+    }
+    var function_name: u8[>..] = [];
+    function_name.append("box.space.");
+    function_name.append(space_name);
+    function_name.push(':');
+    function_name.append(method);
+    let _, _, call_error = TarantoolCall(client, function_name, "\x90");
+    return call_error;
+}
+
+fn TarantoolDropTable(client: Client&, space_name: const u8[:]) -> http::Error {
+    return tarantool_schema_call_space_method(client, space_name, "drop");
+}
+
+fn TarantoolTruncateTable(client: Client&, space_name: const u8[:]) -> http::Error {
+    return tarantool_schema_call_space_method(client, space_name, "truncate");
+}
+
 fn TarantoolSchemaDefault(type_name: const u8[:]) -> const u8[:], bool {
     if type_name == "unsigned" || type_name == "integer" || type_name == "double" { return "0", true; }
     if type_name == "string" { return "''", true; }

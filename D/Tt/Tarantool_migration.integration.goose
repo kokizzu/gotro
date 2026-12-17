@@ -110,6 +110,12 @@ fn main() {
     let missing_props = Tt::TarantoolTableProp { fields: missing_fields, engine: "vinyl" };
     let missing_error = Tt::TarantoolCheckTable(client, "songs", missing_props);
     assert(missing_error.code == 22 && missing_error.call == "Tarantool schema field missing");
+    let truncate_error = Tt::TarantoolTruncateTable(client, "fresh");
+    assert(truncate_error.code == 0);
+    let drop_error = Tt::TarantoolDropTable(client, "fresh");
+    assert(drop_error.code == 0);
+    let invalid_space_error = Tt::TarantoolDropTable(client, "fresh:drop");
+    assert(invalid_space_error.code == 22);
     Tt::TarantoolClose(client);
     print("Gotro Goose Tarantool migration integration test: ok");
 }
