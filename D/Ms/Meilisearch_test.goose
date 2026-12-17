@@ -48,8 +48,12 @@ fn main() {
     let _, bad_task_uid_ok = Ms::MeiliTaskUID("{\"taskUid\":-1}");
     assert(add_task_ok && add_task_uid == 42 && task_uid_ok && task_uid == 43 && !bad_task_uid_ok);
     let task_status, task_status_ok = Ms::MeiliTaskStatus("{\"status\":\"processing\"}");
+    let failed_status, failed_status_ok = Ms::MeiliTaskStatus("{\"status\":\"failed\"}");
+    let canceled_status, canceled_status_ok = Ms::MeiliTaskStatus("{\"status\":\"canceled\"}");
     let _, missing_status_ok = Ms::MeiliTaskStatus("{\"taskUid\":42}");
-    assert(task_status_ok && task_status == "processing" && !missing_status_ok);
+    assert(task_status_ok && task_status == "processing");
+    assert(failed_status_ok && failed_status == "failed");
+    assert(canceled_status_ok && canceled_status == "canceled" && !missing_status_ok);
 
     let ok_response = http::ClientResponse { status: 202, .. };
     let bad_response = http::ClientResponse { status: 400, .. };

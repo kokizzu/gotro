@@ -1032,6 +1032,11 @@ automatic reflection of arbitrary Go values in W2 response traces. Explicit
 `AddDbChangeAnyValues`; callers can pass `X::AnyToJson` output to
 `SetDebugJson`.
 
+Meilisearch `WaitForTask` stops polling on any status other than `enqueued` or
+`processing`, including `failed` and `canceled`; Go's SDK and Goose both return
+that task without an adapter error. Callers must inspect the returned task
+status and its error details to determine whether the operation succeeded.
+
 Tarantool replays only explicit `0x4001` closed-connection replies; ambiguous
 transport operations are not replayed.
 Goose templates accept homogeneous maps of strings, `i64`, `u64`, `f64`, or
