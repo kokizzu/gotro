@@ -102,9 +102,9 @@ test-postgres-base:
 	go test -count=1 ./D/Pg
 	$(MAKE) -s goose-test-file TEST_FILE=D/Pg/PostgreSQL_test.goose
 
-# Go/Goose PostgreSQL session increment and error-contract parity.
+# Go/Goose PostgreSQL session conversion, increment, and error-contract parity.
 test-postgres-session-parity:
-	go test -count=1 ./D/Pg -run '^TestPostgreSessionInc'
+	go test -count=1 ./D/Pg -run '^TestPostgreSession'
 	$(MAKE) -s goose-test-postgres-integration
 
 # Go oracle and Goose tests for PostgreSQL field/table query metadata.

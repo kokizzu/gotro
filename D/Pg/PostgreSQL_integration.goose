@@ -61,6 +61,21 @@ fn pg_json_row_fixture_callback(
     return str(callback_error);
 }
 
+fn test_postgres_session_expiry_conversion_fixture() {
+    let fixture = L::ReadFile("D/Pg/session_expiry_parity.tsv");
+    var cases = 0;
+    for line in split(fixture, '\n') {
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = split(line, '|');
+        assert(fields.len == 3);
+        let value, valid = X::AnyFromJson(fields[1]);
+        let expected, expected_valid = parse_int(fields[2]);
+        assert(valid && expected_valid && X::ToI(value) == expected);
+        cases++;
+    }
+    assert(cases == 6);
+}
+
 fn test_postgres_json_row(adapter: Pg::Adapter&) {
     let fixture = L::ReadFile("D/Pg/json_row_parity.tsv");
     var cases = 0;
@@ -425,6 +440,7 @@ fn test_postgres_row_lifecycle(adapter: Pg::Adapter&) {
 }
 
 fn main() {
+    test_postgres_session_expiry_conversion_fixture();
     var port_text: u8[>..] = [];
     assert(env("GOTRO_PG_TEST_PORT", port_text));
     var port: i64 = 0;
@@ -466,6 +482,8 @@ fn main() {
     assert(missing_any_errors.len == 0 && !missing_any_found);
     let session_expiry, session_expiry_found, session_expiry_errors = PgSession::Expiry(adapter, "session_records", "session-expiry-key");
     assert(session_expiry_errors.len == 0 && session_expiry_found && session_expiry == 1900000000 - T::Epoch());
+    let session_expiry_bool, session_expiry_bool_found, session_expiry_bool_errors = PgSession::Expiry(adapter, "session_records", "session-expiry-bool-key");
+    assert(session_expiry_bool_errors.len == 0 && session_expiry_bool_found && session_expiry_bool == 1 - T::Epoch());
     let session_set_str_id, session_set_str_ok, session_set_str_errors = PgSession::SetStr(adapter, "session_records", "session-set-str", "hello");
     assert(session_set_str_errors.len == 0 && session_set_str_ok && session_set_str_id == 101);
     let session_set_int_id, session_set_int_ok, session_set_int_errors = PgSession::SetInt(adapter, "session_records", "session-set-int", 123);

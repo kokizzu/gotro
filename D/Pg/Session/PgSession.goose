@@ -93,7 +93,12 @@ fn Expiry(adapter: Pg::Adapter&, table: const u8[:], key: const u8[:]) -> i64, b
     pg::param(params, key);
     let expiry_text, found, errors = Pg::QStr(
         adapter,
-        str("SELECT COALESCE(data->>'expired_at','') FROM ", table, " WHERE unique_id = $1 AND NOT is_deleted"),
+        str(
+            "SELECT CASE WHEN jsonb_typeof(data->'expired_at') = 'boolean' ",
+            "THEN CASE WHEN data->'expired_at' = 'true'::jsonb THEN '1' ELSE '0' END ",
+            "ELSE COALESCE(data->>'expired_at','') END FROM ", table,
+            " WHERE unique_id = $1 AND NOT is_deleted",
+        ),
         params,
     );
     if errors.len > 0 || !found { return 0, found, errors; }

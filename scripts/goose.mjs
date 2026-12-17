@@ -5764,9 +5764,9 @@ async function runPostgresIntegration() {
         ['session-any-array-key', ['["alpha", 18446744073709551615]']],
       ]),
     }],
-    ["SELECT COALESCE(data->>'expired_at','') FROM session_records WHERE unique_id = $1 AND NOT is_deleted", {
-      name: 'value', oid: 25, size: -1, values: null, bind: ['session-expiry-key'],
-      valuesByBind: new Map([['session-expiry-key', ['1900000000']]]),
+    ["SELECT CASE WHEN jsonb_typeof(data->'expired_at') = 'boolean' THEN CASE WHEN data->'expired_at' = 'true'::jsonb THEN '1' ELSE '0' END ELSE COALESCE(data->>'expired_at','') END FROM session_records WHERE unique_id = $1 AND NOT is_deleted", {
+      name: 'value', oid: 25, size: -1, values: null, bind: ['session-expiry-key', 'session-expiry-bool-key'],
+      valuesByBind: new Map([['session-expiry-key', ['1900000000']], ['session-expiry-bool-key', ['1']]]),
     }],
     ["INSERT INTO session_records (unique_id, data, created_by) VALUES ($1, jsonb_build_object('value', $2::jsonb), 1) ON CONFLICT (unique_id) DO UPDATE SET data = COALESCE(data, '{}'::jsonb) || jsonb_build_object('value', $2::jsonb), updated_by = 1 RETURNING id", {
       name: 'id', oid: 20, size: 8, values: null,
@@ -6582,10 +6582,10 @@ async function runPostgresIntegration() {
       || counts.sslRequest !== 2
       || counts.sslRefusal !== 2
       || counts.parse !== 192
-      || counts.bind !== 280
-      || counts.describe !== 280
-      || counts.execute !== 280
-      || counts.sync !== 280
+      || counts.bind !== 281
+      || counts.describe !== 281
+      || counts.execute !== 281
+      || counts.sync !== 281
       || tlsCounts.sslRequest !== 2
       || tlsCounts.handshake < 2
       || tlsCounts.startup !== 2

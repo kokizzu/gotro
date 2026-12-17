@@ -1,0 +1,7 @@
+# case|JSON value|Go M.SX.GetInt result
+boolean-true|true|1
+boolean-false|false|0
+integer|1900000000|1900000000
+decimal|1900000000.5|1900000000
+numeric-string|"1900000000"|1900000000
+null|null|0
