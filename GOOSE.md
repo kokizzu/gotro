@@ -525,6 +525,18 @@ contract. The legacy Go `Inc` method logs database errors and returns zero to
 preserve its signature; Goose's `PgSession::Inc` returns the value, success
 flag, and PostgreSQL error list.
 
+Session initialization also has checked Go entry points:
+`InitTriggerChecked`, `InitFunctionsChecked`, `RDBMS.CreateBaseTableChecked`,
+and `NewSessionChecked` return the first PostgreSQL error with stage context;
+failed statements roll back their current transaction, and commit errors are
+returned directly. The original Go methods keep their signatures and panic on
+initialization errors. Go and Goose both install the timestamp function,
+helper functions, and base/audit tables in three separate transactions. The Go
+base-table initializer now uses Goose's named `__unique__pattern` and
+`_data_idx` indexes and parameterizes index/trigger catalog lookups; this also
+fixes the old misspelled unique-index check and unnamed GIN-index DDL. Goose
+returns its adapter error list, while Go exposes the first wrapped `error`.
+
 Goose keeps zero-time formatting separate from epoch formatting: `T::To*`
 helpers treat `EMPTY` as Go's zero `time.Time` and return empty text, while
 `T::UnixTo*` treats that integer as an ordinary UTC Unix timestamp

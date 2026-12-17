@@ -118,6 +118,137 @@ func TestPostgreSessionIncCheckedReturnsQueryError(t *testing.T) {
 	}
 }
 
+func TestPostgreSessionNewSessionChecked(t *testing.T) {
+	t.Run("initializes session and audit indexes", func(t *testing.T) {
+		capture := &queryCapture{countResult: int64(0), countResultSet: true}
+		db := sqlx.NewDb(sql.OpenDB(queryConnector{capture: capture}), "postgres-session-init")
+		t.Cleanup(func() { _ = db.Close() })
+
+		session, err := NewSessionChecked(&RDBMS{Adapter: db}, "session_records", "")
+		if err != nil || session == nil || session.Table != "session_records" {
+			t.Fatalf("NewSessionChecked() = (%#v, %v), want initialized session_records", session, err)
+		}
+		if capture.commitCalls != 3 || capture.rollbackCalls != 0 {
+			t.Fatalf("NewSessionChecked() committed %d times and rolled back %d times, want 3 commits and no rollback", capture.commitCalls, capture.rollbackCalls)
+		}
+		joined := strings.Join(capture.queries, "\n")
+		for _, expected := range []string{
+			"CREATE OR REPLACE FUNCTION timestamp_changer()",
+			"CREATE OR REPLACE FUNCTION jsonb_merge(JSONB, JSONB)",
+			"CREATE TABLE IF NOT EXISTS session_records",
+			"session_records__unique__pattern ON session_records",
+			"session_records_data_idx ON session_records USING GIN(data)",
+			"CREATE TABLE IF NOT EXISTS _log_session_records",
+			"_log_session_records__record_id__idx",
+		} {
+			if !strings.Contains(joined, expected) {
+				t.Errorf("NewSessionChecked() statements omit %q", expected)
+			}
+		}
+		if strings.Contains(joined, "__unique__patern__index") || strings.Contains(joined, "CREATE INDEX IF NOT EXISTS ON session_records USING GIN(data)") {
+			t.Fatal("NewSessionChecked() emitted an outdated or invalid PostgreSQL index definition")
+		}
+		var gotIndexNames []string
+		for i, query := range capture.queries {
+			if strings.Contains(query, "SELECT COUNT(*) FROM pg_indexes WHERE indexname = $1") {
+				if len(capture.queryArgs[i]) != 1 {
+					t.Errorf("index lookup %q did not bind its index name: %#v", query, capture.queryArgs[i])
+					continue
+				}
+				indexName, ok := capture.queryArgs[i][0].Value.(string)
+				if !ok {
+					t.Errorf("index lookup %q bound a non-string index name: %#v", query, capture.queryArgs[i])
+					continue
+				}
+				gotIndexNames = append(gotIndexNames, indexName)
+			}
+		}
+		wantIndexNames := []string{
+			"session_records__is_deleted__index",
+			"session_records__modified_at__index",
+			"session_records__unique__pattern",
+			"session_records_data_idx",
+			"_log_session_records__record_id__idx",
+			"_log_session_records__date__idx",
+			"_log_session_records__user_id__idx",
+		}
+		if !reflect.DeepEqual(gotIndexNames, wantIndexNames) {
+			t.Errorf("bound PostgreSQL index lookups = %#v, want %#v", gotIndexNames, wantIndexNames)
+		}
+		triggerBound := false
+		for i, query := range capture.queries {
+			if strings.Contains(query, "SELECT COUNT(*) FROM pg_trigger WHERE tgname = $1") {
+				triggerBound = len(capture.queryArgs[i]) == 1 && capture.queryArgs[i][0].Value == "session_records__timestamp_changer"
+			}
+		}
+		if !triggerBound {
+			t.Error("timestamp trigger catalog lookup did not bind its name")
+		}
+	})
+
+	for _, tc := range []struct {
+		name           string
+		query          string
+		wantCommits    int
+		wantRollbacks  int
+		zeroIndexCount bool
+	}{
+		{name: "trigger function error", query: "CREATE OR REPLACE FUNCTION timestamp_changer()", wantRollbacks: 1},
+		{name: "SQL helper function error", query: "CREATE OR REPLACE FUNCTION jsonb_merge", wantCommits: 1, wantRollbacks: 1},
+		{name: "session table error", query: "CREATE TABLE IF NOT EXISTS session_records", wantCommits: 2, wantRollbacks: 1},
+		{name: "index lookup error", query: "SELECT COUNT(*) FROM pg_indexes", wantCommits: 2, wantRollbacks: 1},
+		{name: "index creation error", query: "CREATE INDEX IF NOT EXISTS session_records__is_deleted__index", wantCommits: 2, wantRollbacks: 1, zeroIndexCount: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			wantErr := errors.New("session initialization failed")
+			capture := &queryCapture{sessionInitErrorContains: tc.query, sessionInitError: wantErr}
+			if tc.zeroIndexCount {
+				capture.countResult = int64(0)
+				capture.countResultSet = true
+			}
+			db := sqlx.NewDb(sql.OpenDB(queryConnector{capture: capture}), "postgres-session-init-error")
+			t.Cleanup(func() { _ = db.Close() })
+
+			session, err := NewSessionChecked(&RDBMS{Adapter: db}, "session_records", "")
+			if !errors.Is(err, wantErr) || session != nil {
+				t.Fatalf("NewSessionChecked() = (%#v, %v), want nil session and %v", session, err, wantErr)
+			}
+			if capture.commitCalls != tc.wantCommits || capture.rollbackCalls != tc.wantRollbacks {
+				t.Fatalf("NewSessionChecked() committed %d times and rolled back %d times, want %d commits and %d rollbacks", capture.commitCalls, capture.rollbackCalls, tc.wantCommits, tc.wantRollbacks)
+			}
+		})
+	}
+
+	t.Run("commit error", func(t *testing.T) {
+		wantErr := errors.New("session initialization commit failed")
+		capture := &queryCapture{commitError: wantErr}
+		db := sqlx.NewDb(sql.OpenDB(queryConnector{capture: capture}), "postgres-session-init-commit-error")
+		t.Cleanup(func() { _ = db.Close() })
+
+		session, err := NewSessionChecked(&RDBMS{Adapter: db}, "session_records", "")
+		if !errors.Is(err, wantErr) || session != nil {
+			t.Fatalf("NewSessionChecked() = (%#v, %v), want nil session and %v", session, err, wantErr)
+		}
+		if capture.commitCalls != 1 || capture.rollbackCalls != 0 {
+			t.Fatalf("commit failure used %d commits and %d rollbacks, want 1 commit attempt and no rollback", capture.commitCalls, capture.rollbackCalls)
+		}
+	})
+
+	t.Run("nil connection", func(t *testing.T) {
+		session, err := NewSessionChecked(nil, "session_records", "")
+		if err == nil || session != nil {
+			t.Fatalf("NewSessionChecked(nil) = (%#v, %v), want nil session and error", session, err)
+		}
+	})
+
+	t.Run("nil adapter", func(t *testing.T) {
+		session, err := NewSessionChecked(&RDBMS{}, "session_records", "")
+		if err == nil || session != nil {
+			t.Fatalf("NewSessionChecked() with nil adapter = (%#v, %v), want nil session and error", session, err)
+		}
+	})
+}
+
 func TestPostgreSessionExpiryConversionFixture(t *testing.T) {
 	contents, err := os.ReadFile("session_expiry_parity.tsv")
 	if err != nil {

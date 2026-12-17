@@ -3,6 +3,7 @@ package Pg
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/jmoiron/sqlx"
@@ -66,7 +67,15 @@ func (db *RDBMS) RenameBaseTable(oldname, newname string) {
 
 // init trigger
 func (db *RDBMS) InitTrigger() {
-	// auto update timestamp trigger
+	L.PanicIf(db.InitTriggerChecked(), `RDBMS.InitTrigger failed`)
+}
+
+// InitTriggerChecked installs the shared timestamp trigger function and returns
+// database errors instead of panicking.
+func (db *RDBMS) InitTriggerChecked() error {
+	if db == nil || db.Adapter == nil {
+		return errors.New(`PostgreSQL connection is nil`)
+	}
 	query := `
 CREATE OR REPLACE FUNCTION timestamp_changer() RETURNS trigger AS $$
 DECLARE
@@ -112,17 +121,59 @@ BEGIN
 	IF changed THEN NEW.modified_at := mod_time; END IF;
 	RETURN NEW;
 END; $$ LANGUAGE plpgsql;`
-	db.DoTransaction(func(tx *Tx) string {
-		tx.DoExec(query)
-		return ``
-	})
+	tx, err := db.Adapter.Beginx()
+	if err != nil {
+		return fmt.Errorf(`begin timestamp trigger initialization: %w`, err)
+	}
+	if _, err = tx.Exec(query); err != nil {
+		return rollbackPostgreSQLTx(tx, `create timestamp trigger function`, err)
+	}
+	if err = tx.Commit(); err != nil {
+		return fmt.Errorf(`commit timestamp trigger function: %w`, err)
+	}
+	return nil
 }
 
 // create a base table
 func (db *RDBMS) CreateBaseTable(name, users_table string) {
+	L.PanicIf(db.CreateBaseTableChecked(name, users_table), `RDBMS.CreateBaseTable failed`)
+}
+
+// CreateBaseTableChecked creates the standard JSONB record table, audit table,
+// indexes, and update trigger in one transaction. Table names are trusted SQL
+// identifiers, matching Goose's PostgreSQL adapter.
+func (db *RDBMS) CreateBaseTableChecked(name, users_table string) error {
+	if db == nil || db.Adapter == nil {
+		return errors.New(`PostgreSQL connection is nil`)
+	}
 	users_table = S.IfEmpty(users_table, `users`)
-	db.DoTransaction(func(tx *Tx) string {
-		query := `
+	tx, err := db.Adapter.Beginx()
+	if err != nil {
+		return fmt.Errorf(`begin base table initialization: %w`, err)
+	}
+	rollbackOnError := func(operation string, err error) error {
+		return rollbackPostgreSQLTx(tx, operation, err)
+	}
+	exec := func(operation, query string) error {
+		if _, err := tx.Exec(query); err != nil {
+			return rollbackOnError(operation, err)
+		}
+		return nil
+	}
+	indexIfMissing := func(indexName, createSQL string) error {
+		var count int64
+		if err := tx.Get(&count, `SELECT COUNT(*) FROM pg_indexes WHERE indexname = $1`, indexName); err != nil {
+			return rollbackOnError(`check PostgreSQL index `+indexName, err)
+		}
+		if count > 0 {
+			return nil
+		}
+		if _, err := tx.Exec(createSQL); err != nil {
+			return rollbackOnError(`create PostgreSQL index `+indexName, err)
+		}
+		return nil
+	}
+	query := `
 CREATE TABLE IF NOT EXISTS ` + name + ` (
 	id BIGSERIAL PRIMARY KEY,
 	unique_id VARCHAR(4096) UNIQUE,
@@ -138,43 +189,39 @@ CREATE TABLE IF NOT EXISTS ` + name + ` (
 	is_deleted BOOLEAN DEFAULT FALSE,
 	data JSONB
 );`
-		is_deleted__index := name + `__is_deleted__index`
-		modified_at__index := name + `__modified_at__index`
-		unique_patern__index := name + `__unique__patern__index`
-		query_count_index := `SELECT COUNT(*) FROM pg_indexes WHERE indexname = `
-		_, err := tx.DoExec(query).RowsAffected()
-		if err == nil {
-			query = query_count_index + Z(is_deleted__index)
-			if tx.QInt(query) == 0 {
-				query = `CREATE INDEX IF NOT EXISTS ` + name + `__is_deleted__index ON ` + name + `(is_deleted);`
-				tx.DoExec(query)
-			}
-			query = query_count_index + Z(modified_at__index)
-			if tx.QInt(query) == 0 {
-				query = `CREATE INDEX IF NOT EXISTS ` + name + `__modified_at__index ON ` + name + `(modified_at);`
-				tx.DoExec(query)
-			}
-			query = query_count_index + Z(unique_patern__index)
-			if tx.QInt(query) == 0 {
-				query = `CREATE INDEX IF NOT EXISTS ` + name + `__unique__pattern ON ` + name + ` (unique_id varchar_pattern_ops);`
-				tx.DoExec(query)
-			}
-			query = query_count_index + Z(name)
-			if tx.QInt(query) == 0 {
-				query = `CREATE INDEX IF NOT EXISTS ON ` + name + ` USING GIN(data)`
-				tx.DoExec(query)
-			}
+	if err := exec(`create base table `+name, query); err != nil {
+		return err
+	}
+	indexName := name + `__is_deleted__index`
+	if err := indexIfMissing(indexName, `CREATE INDEX IF NOT EXISTS `+indexName+` ON `+name+`(is_deleted);`); err != nil {
+		return err
+	}
+	indexName = name + `__modified_at__index`
+	if err := indexIfMissing(indexName, `CREATE INDEX IF NOT EXISTS `+indexName+` ON `+name+`(modified_at);`); err != nil {
+		return err
+	}
+	indexName = name + `__unique__pattern`
+	if err := indexIfMissing(indexName, `CREATE INDEX IF NOT EXISTS `+indexName+` ON `+name+` (unique_id varchar_pattern_ops);`); err != nil {
+		return err
+	}
+	indexName = name + `_data_idx`
+	if err := indexIfMissing(indexName, `CREATE INDEX IF NOT EXISTS `+indexName+` ON `+name+` USING GIN(data)`); err != nil {
+		return err
+	}
+	triggerName := name + `__timestamp_changer`
+	var triggerCount int64
+	if err := tx.Get(&triggerCount, `SELECT COUNT(*) FROM pg_trigger WHERE tgname = $1`, triggerName); err != nil {
+		return rollbackOnError(`check PostgreSQL trigger `+triggerName, err)
+	}
+	if triggerCount == 0 {
+		if err := exec(`drop timestamp trigger `+triggerName, `DROP TRIGGER IF EXISTS `+triggerName+` ON `+name); err != nil {
+			return err
 		}
-		trig_name := name + `__timestamp_changer`
-		query = `SELECT COUNT(*) FROM pg_trigger WHERE tgname = ` + Z(trig_name)
-		if tx.QInt(query) == 0 {
-			query = `DROP TRIGGER IF EXISTS ` + trig_name + ` ON ` + name
-			tx.DoExec(query)
-			query = `CREATE TRIGGER ` + trig_name + ` BEFORE UPDATE ON ` + name + ` FOR EACH ROW EXECUTE PROCEDURE timestamp_changer();`
-			tx.DoExec(query)
+		if err := exec(`create timestamp trigger `+triggerName, `CREATE TRIGGER `+triggerName+` BEFORE UPDATE ON `+name+` FOR EACH ROW EXECUTE PROCEDURE timestamp_changer();`); err != nil {
+			return err
 		}
-		// logs
-		query = `
+	}
+	query = `
 CREATE TABLE IF NOT EXISTS _log_` + name + ` (
 	id BIGSERIAL PRIMARY KEY,
 	record_id BIGINT REFERENCES ` + name + `(id) ON UPDATE CASCADE,
@@ -184,29 +231,34 @@ CREATE TABLE IF NOT EXISTS _log_` + name + ` (
 	data_before JSONB NULL,
 	data_after JSONB NULL
 );`
-		tx.DoExec(query)
-		idx_name := `_log_` + name + `__record_id__idx`
-		query = query_count_index + Z(idx_name)
-		if tx.QInt(query) == 0 {
-			query = `CREATE INDEX	IF NOT EXISTS ` + idx_name + ` ON 	_log_` + name + `	(record_id);`
-			tx.DoExec(query)
-		}
+	if err := exec(`create audit table for `+name, query); err != nil {
+		return err
+	}
+	logTable := `_log_` + name
+	indexName = logTable + `__record_id__idx`
+	if err := indexIfMissing(indexName, `CREATE INDEX IF NOT EXISTS `+indexName+` ON `+logTable+` (record_id);`); err != nil {
+		return err
+	}
+	indexName = logTable + `__date__idx`
+	if err := indexIfMissing(indexName, `CREATE INDEX IF NOT EXISTS `+indexName+` ON `+logTable+` (date);`); err != nil {
+		return err
+	}
+	indexName = logTable + `__user_id__idx`
+	if err := indexIfMissing(indexName, `CREATE INDEX IF NOT EXISTS `+indexName+` ON `+logTable+` (user_id);`); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf(`commit base table initialization: %w`, err)
+	}
+	return nil
+}
 
-		idx_name = `_log_` + name + `__date__idx`
-		query = query_count_index + Z(idx_name)
-		if tx.QInt(query) == 0 {
-			query = `CREATE INDEX	IF NOT EXISTS ` + idx_name + ` ON 	_log_` + name + `	(date);`
-			tx.DoExec(query)
-		}
-		idx_name = `_log_` + name + `__user_id__idx`
-		query = query_count_index + Z(idx_name)
-		if tx.QInt(query) == 0 {
-			query = `CREATE INDEX	IF NOT EXISTS ` + idx_name + ` ON 	_log_` + name + `	(user_id);`
-			tx.DoExec(query)
-		}
-		return ``
-	})
-
+func rollbackPostgreSQLTx(tx *sqlx.Tx, operation string, err error) error {
+	rollbackErr := tx.Rollback()
+	if rollbackErr != nil {
+		return errors.Join(fmt.Errorf(`%s: %w`, operation, err), fmt.Errorf(`rollback: %w`, rollbackErr))
+	}
+	return fmt.Errorf(`%s: %w`, operation, err)
 }
 
 // reset sequence, to be called after TRUNCATE TABLE tablename

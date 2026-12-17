@@ -1,6 +1,10 @@
 package Pg
 
 import (
+	"errors"
+	"fmt"
+
+	"github.com/kokizzu/gotro/L"
 	"github.com/kokizzu/gotro/S"
 	// TODO: replace with faster one `github.com/jackc/pgx/stdlib`, see https://github.com/jackc/pgx/issues/81
 	// https://jmoiron.github.io/sqlx/
@@ -152,9 +156,27 @@ STRICT
 LANGUAGE plpgsql IMMUTABLE;`
 
 func InitFunctions(conn *RDBMS) {
-	conn.InitTrigger()
-	conn.DoTransaction(func(tx *Tx) string {
-		tx.DoExec(SQL_FUNCTIONS)
-		return ``
-	})
+	L.PanicIf(InitFunctionsChecked(conn), `PostgreSQL.InitFunctions failed`)
+}
+
+// InitFunctionsChecked installs PostgreSQL's shared trigger and helper
+// functions, returning database errors instead of panicking.
+func InitFunctionsChecked(conn *RDBMS) error {
+	if conn == nil || conn.Adapter == nil {
+		return errors.New(`PostgreSQL connection is nil`)
+	}
+	if err := conn.InitTriggerChecked(); err != nil {
+		return err
+	}
+	tx, err := conn.Adapter.Beginx()
+	if err != nil {
+		return fmt.Errorf(`begin PostgreSQL helper function initialization: %w`, err)
+	}
+	if _, err = tx.Exec(SQL_FUNCTIONS); err != nil {
+		return rollbackPostgreSQLTx(tx, `create PostgreSQL helper functions`, err)
+	}
+	if err = tx.Commit(); err != nil {
+		return fmt.Errorf(`commit PostgreSQL helper functions: %w`, err)
+	}
+	return nil
 }

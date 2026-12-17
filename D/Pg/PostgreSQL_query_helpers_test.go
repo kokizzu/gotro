@@ -14,34 +14,37 @@ import (
 )
 
 type queryCapture struct {
-	query               string
-	queries             []string
-	args                []driver.NamedValue
-	countResult         driver.Value
-	countResultSet      bool
-	sessionIncResult    driver.Value
-	sessionIncResultSet bool
-	sessionIncError     error
-	sessionAnyKey       string
-	sessionAnyResult    driver.Value
-	sessionAnyResultSet bool
-	sessionAnyError     error
-	sessionDataKey      string
-	sessionDataResult   driver.Value
-	sessionDataSet      bool
-	sessionDataError    error
-	sessionWriteKey     string
-	sessionWriteResult  driver.Value
-	sessionWriteSet     bool
-	sessionWriteError   error
-	sessionDeleteRows   int64
-	sessionDeleteSet    bool
-	sessionDeleteError  error
-	queryCalls          int
-	execCalls           int
-	commitCalls         int
-	rollbackCalls       int
-	commitError         error
+	query                    string
+	queries                  []string
+	queryArgs                [][]driver.NamedValue
+	args                     []driver.NamedValue
+	countResult              driver.Value
+	countResultSet           bool
+	sessionIncResult         driver.Value
+	sessionIncResultSet      bool
+	sessionIncError          error
+	sessionAnyKey            string
+	sessionAnyResult         driver.Value
+	sessionAnyResultSet      bool
+	sessionAnyError          error
+	sessionDataKey           string
+	sessionDataResult        driver.Value
+	sessionDataSet           bool
+	sessionDataError         error
+	sessionWriteKey          string
+	sessionWriteResult       driver.Value
+	sessionWriteSet          bool
+	sessionWriteError        error
+	sessionDeleteRows        int64
+	sessionDeleteSet         bool
+	sessionDeleteError       error
+	sessionInitErrorContains string
+	sessionInitError         error
+	queryCalls               int
+	execCalls                int
+	commitCalls              int
+	rollbackCalls            int
+	commitError              error
 }
 
 type queryConnector struct {
@@ -74,7 +77,11 @@ func (c *queryConn) QueryContext(_ context.Context, query string, args []driver.
 	c.capture.query = query
 	c.capture.queries = append(c.capture.queries, query)
 	c.capture.args = append([]driver.NamedValue(nil), args...)
+	c.capture.queryArgs = append(c.capture.queryArgs, append([]driver.NamedValue(nil), args...))
 	c.capture.queryCalls++
+	if c.capture.sessionInitError != nil && strings.Contains(query, c.capture.sessionInitErrorContains) {
+		return nil, c.capture.sessionInitError
+	}
 	if strings.Contains(query, "SELECT COALESCE((data->'value')::text,'') FROM") {
 		if c.capture.sessionAnyError != nil {
 			return nil, c.capture.sessionAnyError
@@ -137,7 +144,11 @@ func (c *queryConn) ExecContext(_ context.Context, query string, args []driver.N
 	c.capture.query = query
 	c.capture.queries = append(c.capture.queries, query)
 	c.capture.args = append([]driver.NamedValue(nil), args...)
+	c.capture.queryArgs = append(c.capture.queryArgs, append([]driver.NamedValue(nil), args...))
 	c.capture.execCalls++
+	if c.capture.sessionInitError != nil && strings.Contains(query, c.capture.sessionInitErrorContains) {
+		return nil, c.capture.sessionInitError
+	}
 	if strings.Contains(query, `UPDATE "session_records" SET deleted_by`) {
 		if c.capture.sessionDeleteError != nil {
 			return nil, c.capture.sessionDeleteError

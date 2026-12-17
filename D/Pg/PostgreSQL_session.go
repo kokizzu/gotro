@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"strconv"
 	"strings"
@@ -25,13 +26,28 @@ type PostgreSession struct {
 }
 
 func NewSession(conn *RDBMS, table, users_table string) *PostgreSession {
+	sess, err := NewSessionChecked(conn, table, users_table)
+	L.PanicIf(err, `PostgreSession.NewSession failed`)
+	return sess
+}
+
+// NewSessionChecked initializes the shared PostgreSQL helper functions and
+// session/audit tables, returning database errors instead of panicking.
+func NewSessionChecked(conn *RDBMS, table, users_table string) (*PostgreSession, error) {
+	if conn == nil || conn.Adapter == nil {
+		return nil, errors.New(`PostgreSQL connection is nil`)
+	}
 	sess := &PostgreSession{
 		Pool:  conn,
 		Table: table,
 	}
-	InitFunctions(sess.Pool)
-	sess.Pool.CreateBaseTable(table, users_table)
-	return sess
+	if err := InitFunctionsChecked(sess.Pool); err != nil {
+		return nil, fmt.Errorf(`initialize PostgreSQL session helper functions: %w`, err)
+	}
+	if err := sess.Pool.CreateBaseTableChecked(table, users_table); err != nil {
+		return nil, fmt.Errorf(`initialize PostgreSQL session tables: %w`, err)
+	}
+	return sess, nil
 }
 
 func (sess PostgreSession) Product() string {
