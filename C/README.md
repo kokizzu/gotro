@@ -5,20 +5,23 @@
 
 ## Usage
 
+Each classifier accepts either a byte or a rune in Go; the Goose versions
+accept `u8` bytes or `i32` code points.
+
 #### func  IsAlpha
 
 ```go
-func IsAlpha(ch byte) bool
+func IsAlpha[T charOrRune](ch T) bool
 ```
 IsAlpha check whether the character is a letter or not
 
-    C.IsDigit('a') // true
-    C.IsDigit('Z') // true
+    C.IsAlpha('a') // true
+    C.IsAlpha('Z') // true
 
 #### func  IsDigit
 
 ```go
-func IsDigit(ch byte) bool
+func IsDigit[T charOrRune](ch T) bool
 ```
 IsDigit check whether the character is a digit or not
 
@@ -27,17 +30,17 @@ IsDigit check whether the character is a digit or not
 #### func  IsIdent
 
 ```go
-func IsIdent(ch byte) bool
+func IsIdent[T charOrRune](ch T) bool
 ```
 IsIdent check whether the character is a valid identifier suffix alphanumeric
 (letter/underscore/numeral)
 
-    C.IsIdent('9'))
+    C.IsIdent('9')
 
 #### func  IsIdentStart
 
 ```go
-func IsIdentStart(ch byte) bool
+func IsIdentStart[T charOrRune](ch T) bool
 ```
 IsIdentStart check whether the character is a valid identifier prefix
 (letter/underscore)
@@ -48,7 +51,7 @@ IsIdentStart check whether the character is a valid identifier prefix
 #### func  IsValidFilename
 
 ```go
-func IsValidFilename(ch byte) bool
+func IsValidFilename[T charOrRune](ch T) bool
 ```
 IsValidFilename check whether the character is a safe file-name characters
 (alphanumeric/comma/full-stop/dash)
