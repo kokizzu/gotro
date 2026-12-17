@@ -928,6 +928,24 @@ struct RequestContextConfig {
     ForceDebug:            bool,
 }
 
+// SessionOptions carries the application-selected session lifetimes. W2 does
+// not own a process-global store or choose a persistence backend.
+struct SessionOptions {
+    ExpireSeconds: i64,
+    RenewSeconds:  i64,
+}
+
+// SessionState is one caller-owned request session. The application loads and
+// persists Values, applies returned deletion keys, and checks new token uniqueness.
+root struct SessionState {
+    UserAgent:         u8[>..] = [],
+    IpAddress:         u8[>..] = [],
+    Key:               u8[>..] = [],
+    Values:            X::Any,
+    Changed:           bool,
+    PersistTTLSeconds: i64,
+}
+
 // RequestIdGenerator mirrors lexid's second/counter/identity format. Keep one
 // generator per process identity and serialize access to it when requests can
 // run concurrently; Goose does not provide an atomic counter here.
@@ -4508,6 +4526,171 @@ fn SessionTokenCandidate(user_agent: const u8[:]) -> u8[>..] {
 
 fn SessionTokenMatchesUserAgent(session_token: const u8[:], user_agent: const u8[:]) -> bool {
     return S::StartsWith(session_token, SessionUserAgentPrefix(user_agent));
+}
+
+fn session_options_valid(options: SessionOptions) -> bool {
+    return options.ExpireSeconds > 0 && options.RenewSeconds >= 0;
+}
+
+fn session_candidate_valid(candidate: const u8[:], user_agent: const u8[:]) -> bool {
+    let prefix = SessionUserAgentPrefix(user_agent);
+    return candidate.len > prefix.len && S::StartsWith(candidate, prefix);
+}
+
+fn session_empty_values() -> X::Any {
+    var builder = X::AnyMapBegin();
+    return X::AnyMapFinish(builder);
+}
+
+fn session_values_valid(values: X::Any&) -> bool {
+    let count, map_valid = X::AnyMapLen(values);
+    if !map_valid { return false; }
+    for index in count {
+        let key, _, entry_valid = X::AnyMapEntry(values, index);
+        if !entry_valid || X::AnyKind(key) != X::AnyKindString { return false; }
+        let text, text_valid = X::AnyAsString(key);
+        if !text_valid { return false; }
+        for previous in index {
+            let previous_key, _, previous_valid = X::AnyMapEntry(values, previous);
+            if !previous_valid { return false; }
+            let previous_text, previous_text_valid = X::AnyAsString(previous_key);
+            if !previous_text_valid || previous_text == text { return false; }
+        }
+    }
+    return true;
+}
+
+fn session_values_with_timestamp(field: const u8[:], now: i64) -> X::Any, bool {
+    var values = session_empty_values();
+    let timestamp = X::AnyInt(now);
+    if !X::AnyMapSetString(values, field, timestamp) { return X::AnyInvalid(), false; }
+    return values, true;
+}
+
+// SessionLoad validates a cookie against its user-agent prefix and installs
+// caller-supplied stored values. When no live map is found, candidate must be
+// a collision-checked SessionTokenCandidate from the caller's store. The
+// returned key is the old stored key the caller should delete, when nonempty.
+// New or reset anonymous state is marked Changed and carries its persistence
+// TTL in PersistTTLSeconds.
+fn SessionLoad(
+    state:         SessionState&,
+    user_agent:    const u8[:],
+    ip_address:    const u8[:],
+    cookie:        const u8[:],
+    stored_values: X::Any&,
+    candidate:     const u8[:],
+    now:           i64,
+    options:       SessionOptions,
+) -> u8[>..], bool {
+    if !session_options_valid(options) { return [], false; }
+
+    var next = SessionState {
+        UserAgent: str(user_agent),
+        IpAddress: str(ip_address),
+        Values:    session_empty_values(),
+        ..
+    };
+    var delete_key: u8[>..] = [];
+    if cookie.len > 0 && SessionTokenMatchesUserAgent(cookie, user_agent) {
+        let value_count, map_valid = X::AnyMapLen(stored_values);
+        if map_valid && value_count > 0 && session_values_valid(stored_values) {
+            next.Key = str(cookie);
+            next.Values = copy(stored_values);
+            state.UserAgent = copy(next.UserAgent);
+            state.IpAddress = copy(next.IpAddress);
+            state.Key = copy(next.Key);
+            state.Values = copy(next.Values);
+            state.Changed = next.Changed;
+            state.PersistTTLSeconds = next.PersistTTLSeconds;
+            return [], true;
+        }
+        delete_key = str(cookie);
+    }
+
+    if !session_candidate_valid(candidate, user_agent) || candidate == cookie { return [], false; }
+    let values, values_valid = session_values_with_timestamp("key_at", now);
+    if !values_valid { return [], false; }
+    next.Key = str(candidate);
+    next.Values = copy(values);
+    next.Changed = true;
+    next.PersistTTLSeconds = options.ExpireSeconds;
+    state.UserAgent = copy(next.UserAgent);
+    state.IpAddress = copy(next.IpAddress);
+    state.Key = copy(next.Key);
+    state.Values = copy(next.Values);
+    state.Changed = next.Changed;
+    state.PersistTTLSeconds = next.PersistTTLSeconds;
+    return delete_key, true;
+}
+
+// SessionLogin replaces the value map and adds Go W's login_at timestamp.
+// Pass a collision-checked candidate only when state.Key is empty.
+fn SessionLogin(
+    state:     SessionState&,
+    values:    X::Any&,
+    candidate: const u8[:],
+    now:       i64,
+    options:   SessionOptions,
+) -> bool {
+    if !session_options_valid(options) { return false; }
+    if !session_values_valid(values) { return false; }
+    if state.Key.len == 0 && !session_candidate_valid(candidate, state.UserAgent) { return false; }
+
+    var next_values = copy(values);
+    let login_at = X::AnyInt(now);
+    if !X::AnyMapSetString(next_values, "login_at", login_at) { return false; }
+    if state.Key.len == 0 { state.Key = str(candidate); }
+    state.Values = copy(next_values);
+    state.Changed = true;
+    state.PersistTTLSeconds = options.ExpireSeconds;
+    return true;
+}
+
+// SessionLogout returns the old key for caller-owned deletion and starts a new
+// anonymous session, matching W's key_at marker and persistence lifetime.
+fn SessionLogout(
+    state:     SessionState&,
+    candidate: const u8[:],
+    now:       i64,
+    options:   SessionOptions,
+) -> u8[>..], bool {
+    if !session_options_valid(options) || !session_candidate_valid(candidate, state.UserAgent) || candidate == state.Key {
+        return [], false;
+    }
+    let values, values_valid = session_values_with_timestamp("key_at", now);
+    if !values_valid { return [], false; }
+    let delete_key = str(state.Key);
+    state.Key = str(candidate);
+    state.Values = copy(values);
+    state.Changed = true;
+    state.PersistTTLSeconds = options.ExpireSeconds;
+    return delete_key, true;
+}
+
+// SessionTouch renews the caller's stored value when its remaining TTL is
+// strictly below RenewSeconds, matching W.Session.Touch.
+fn SessionTouch(state: SessionState&, now: i64, remaining_seconds: i64, options: SessionOptions) -> bool {
+    if !session_options_valid(options) || state.Key.len == 0 || remaining_seconds >= options.RenewSeconds {
+        return false;
+    }
+    var values = copy(state.Values);
+    if !session_values_valid(values) { return false; }
+    let renew_at = X::AnyInt(now);
+    if !X::AnyMapSetString(values, "renew_at", renew_at) { return false; }
+    state.Values = copy(values);
+    state.Changed = true;
+    state.PersistTTLSeconds = options.ExpireSeconds;
+    return true;
+}
+
+// SessionSave mirrors W.Session.Save after the application has persisted the
+// state and read its remaining TTL from its chosen store.
+fn SessionSave(state: SessionState&, remaining_seconds: i64, response: ResponseCommon&) -> bool {
+    if !state.Changed || state.Key.len == 0 { return false; }
+    response.SessionToken = state.Key;
+    SetSessionMaxAge(response, remaining_seconds);
+    return true;
 }
 
 fn RequestOutputFormat(req: const http::Request&, body: const u8[:]) -> u8[>..] {

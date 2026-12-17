@@ -2,6 +2,7 @@
 .NOTPARALLEL: benchmark-z-template
 .PHONY: test-x-any-time-parity
 .PHONY: test-w2-mail
+.PHONY: test-w2-session
 
 verify-tarantool-stack:
 	bash ./scripts/verify-tarantool-stack.sh
@@ -74,6 +75,11 @@ test-w2-mail:
 	go test -count=1 ./W -run '^TestMailerSendSyncBCCLocalFixture$$'
 	$(MAKE) -s goose-test-file TEST_FILE=W2/mail/Mail_test.goose
 	node scripts/goose.mjs test-w2-mail
+
+# Caller-owned Goose session lifecycle checked against W's session contract.
+test-w2-session:
+	go test -count=1 ./W -run '^TestSessionCoverage$$'
+	$(MAKE) -s goose-test-file TEST_FILE=W2/Session_test.goose
 
 # Full supported Go/Goose net/http parity plus local client and server integrations.
 test-w2-net-http:

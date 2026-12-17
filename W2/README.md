@@ -924,9 +924,16 @@ root structs are filled via an output parameter rather than returned by value.
 `SessionUserAgentPrefix`, `SessionTokenCandidate`, and
 `SessionTokenMatchesUserAgent` preserve the W session's user-agent-bound token
 format. The candidate includes eight random CB63 chunks; the caller must still
-check it against its session store before saving it. Storage and renewal remain
-application-owned; `SetSessionMaxAge` lets a handler pass the store's remaining
-TTL to `BeginResponse` for the session cookie.
+check it against its session store before saving it. `SessionState`,
+`SessionLoad`, `SessionLogin`, `SessionLogout`, `SessionTouch`, and
+`SessionSave` reproduce
+the W lifecycle over caller-owned state and explicit `X::Any` string-keyed
+maps. Load and logout return a previous key for the application to delete;
+mutations expose `PersistTTLSeconds`, and the application persists `Values`
+with its own backend. `SessionSave` applies the remaining TTL read
+from that backend through `SetSessionMaxAge` before `BeginResponse` writes the
+cookie. Goose does not create a process-global store or perform storage I/O for
+session state.
 `RequestRawBody` takes the configured required-header-route flag and otherwise
 keeps at most 1024 bytes for debug output, matching Fiber. `RequestInputString`,
 `RequestInputInt`, `RequestInputUint`, `RequestInputFloat`, and
