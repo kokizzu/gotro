@@ -5659,6 +5659,10 @@ async function runPostgresIntegration() {
       bindValues: [['{"name":"Grace"}'], ['row-key'], ['7', '99'], ['42', '404']],
       commandComplete: 'UPDATE 1', commandCompleteByBind: new Map([['404', 'UPDATE 0']]),
     }],
+    ['DELETE FROM row_records WHERE id = $1', {
+      bindValues: [['42', '404']], commandComplete: 'DELETE 1',
+      commandCompleteByBind: new Map([['404', 'DELETE 0']]),
+    }],
     ['UPDATE session_records SET deleted_by = $1, is_deleted = TRUE WHERE unique_id = $2 AND NOT is_deleted', {
       bindValues: [['1'], ['session-delete-key']], commandComplete: 'UPDATE 1',
     }],
@@ -6557,11 +6561,11 @@ async function runPostgresIntegration() {
       || counts.startup !== 3
       || counts.sslRequest !== 2
       || counts.sslRefusal !== 2
-      || counts.parse !== 187
-      || counts.bind !== 262
-      || counts.describe !== 262
-      || counts.execute !== 262
-      || counts.sync !== 262
+      || counts.parse !== 189
+      || counts.bind !== 264
+      || counts.describe !== 264
+      || counts.execute !== 264
+      || counts.sync !== 264
       || tlsCounts.sslRequest !== 2
       || tlsCounts.handshake < 2
       || tlsCounts.startup !== 2

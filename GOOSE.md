@@ -1301,6 +1301,8 @@ general schema migration engine to port. Goose has explicit ports for
 path, using caller-owned `X::AnyArray`, `X::Any`, and `S::JsonTree` adapters.
 The Go `Pg.Row` lifecycle now has an explicit Goose counterpart using owned
 `X::Any` data/request/result maps and `Pg::Adapter`; Go request-model pointers,
-callbacks, global configuration, and permanent erase remain caller-owned or
-unsupported. The PostgreSQL integration suite uses local protocol peers; it
-does not replace validation against a live PostgreSQL server.
+callbacks, and global configuration remain caller-owned. `RowPermanentErase`
+provides the explicit irreversible-delete operation, binding the row ID and
+returning the affected count and adapter errors. The PostgreSQL integration
+suite uses local protocol peers; it does not replace validation against a live
+PostgreSQL server.

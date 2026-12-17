@@ -768,6 +768,19 @@ fn RowRestore(adapter: Adapter&, row: Row&) -> bool, pg::Error[] {
     return restored, errors;
 }
 
+// RowPermanentErase permanently deletes a row; callers must explicitly opt in.
+// The table name is a trusted SQL identifier, while the row ID is always bound.
+fn RowPermanentErase(adapter: Adapter&, row: Row&) -> i64, pg::Error[] {
+    if row.Id <= 0 { return 0, []; }
+    var params = pg::Params { .. };
+    pg::param(params, I::ToS(row.Id));
+    let affected, errors = Exec(adapter, str("DELETE FROM ", row.Table, " WHERE id = $1"), params);
+    if errors.len == 0 && affected > 0 {
+        row.Log.append(str("record ", I::ToS(affected), " permanently erased", S::WebBR));
+    }
+    return affected, errors;
+}
+
 fn RowWipeUnwipe(adapter: Adapter&, row: Row&, action: const u8[:]) -> bool, pg::Error[] {
     return DoWipeUnwipe(adapter, action, row.Table, row.Id, row.Actor);
 }

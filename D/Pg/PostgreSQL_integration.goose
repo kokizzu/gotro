@@ -290,6 +290,26 @@ fn test_postgres_row_lifecycle(adapter: Pg::Adapter&) {
     assert(deleted && delete_errors.len == 0 && loaded.IsDeleted);
     let restored, restore_errors = Pg::RowRestore(adapter, loaded);
     assert(restored && restore_errors.len == 0 && !loaded.IsDeleted);
+    let erased_count, erase_errors = Pg::RowPermanentErase(adapter, loaded);
+    assert(erase_errors.len == 0 && erased_count == 1);
+    assert(Pg::RowGetId(loaded) == 42 && !loaded.IsDeleted);
+    assert(ends_with(loaded.Log, str("record 1 permanently erased", S::WebBR)));
+
+    var absent_posts, absent_posts_valid = X::AnyMapFromJson("{}");
+    assert(absent_posts_valid);
+    var absent = Pg::Row { .. };
+    assert(Pg::RowInitEmpty(absent, "row_records", 404, 7, absent_posts));
+    let absent_log = str(absent.Log);
+    let absent_count, absent_errors = Pg::RowPermanentErase(adapter, absent);
+    assert(absent_errors.len == 0 && absent_count == 0);
+    assert(Pg::RowGetId(absent) == 404 && !absent.IsDeleted && absent.Log == absent_log);
+
+    var unsaved_posts, unsaved_posts_valid = X::AnyMapFromJson("{}");
+    assert(unsaved_posts_valid);
+    var unsaved = Pg::Row { .. };
+    assert(Pg::RowInitEmpty(unsaved, "row_records", 0, 7, unsaved_posts));
+    let unsaved_count, unsaved_errors = Pg::RowPermanentErase(adapter, unsaved);
+    assert(unsaved_errors.len == 0 && unsaved_count == 0 && unsaved.Log.len == 0);
 
     var failed_data, failed_data_valid = X::AnyMapFromJson("{}");
     var failed_nondata, failed_nondata_valid = X::AnyMapFromJson("{}");
