@@ -66,6 +66,14 @@ func (sess DummySession) FadeInt(key string, val int64, sec int64) {
 	sess.FadeVal(key, val, sec)
 }
 
+func (sess DummySession) FadeFloat(key string, val float64, sec int64) {
+	sess.FadeVal(key, val, sec)
+}
+
+func (sess DummySession) FadeBool(key string, val bool, sec int64) {
+	sess.FadeVal(key, val, sec)
+}
+
 func (sess DummySession) FadeMSX(key string, val M.SX, sec int64) {
 	sess.FadeVal(key, val, sec)
 }
@@ -92,6 +100,14 @@ func (sess DummySession) GetInt(key string) int64 {
 	return X.ToI(sess.GetVal(key))
 }
 
+func (sess DummySession) GetFloat(key string) float64 {
+	return X.ToF(sess.GetVal(key))
+}
+
+func (sess DummySession) GetBool(key string) bool {
+	return X.ToBool(sess.GetVal(key))
+}
+
 func (sess DummySession) GetMSX(key string) M.SX {
 	val := sess.GetVal(key)
 	if val == nil {
@@ -116,13 +132,25 @@ func (sess DummySession) Inc(key string) int64 {
 }
 
 func (sess DummySession) SetStr(key, val string) {
+	sess.SetVal(key, val)
+}
+
+func (sess DummySession) SetVal(key string, val any) {
 	sess.Pool.Set(key, DummyRecord{Value: val})
 }
 
 func (sess DummySession) SetInt(key string, val int64) {
-	sess.Pool.Set(key, DummyRecord{Value: val})
+	sess.SetVal(key, val)
+}
+
+func (sess DummySession) SetFloat(key string, val float64) {
+	sess.SetVal(key, val)
+}
+
+func (sess DummySession) SetBool(key string, val bool) {
+	sess.SetVal(key, val)
 }
 
 func (sess DummySession) SetMSX(key string, val M.SX) {
-	sess.Pool.Set(key, DummyRecord{Value: val})
+	sess.SetVal(key, val)
 }

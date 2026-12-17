@@ -22,6 +22,21 @@ fn main() {
     assert(Dummy::Inc(session, "counter") == 10);
     assert(Dummy::GetInt(session, "counter") == 10);
 
+    Dummy::SetVal(session, "permanent-value", Dummy::String("hello"));
+    assert(Dummy::GetString(session, "permanent-value") == "hello");
+    Dummy::SetFloat(session, "ratio", 1.25);
+    assert(Dummy::GetFloat(session, "ratio") == 1.25);
+    Dummy::SetBool(session, "active", true);
+    assert(Dummy::GetBool(session, "active"));
+    Dummy::SetVal(session, "integer", Dummy::Int(7));
+    assert(Dummy::GetFloat(session, "integer") == 7.0);
+    Dummy::SetVal(session, "false-text", Dummy::String("false"));
+    assert(!Dummy::GetBool(session, "false-text"));
+    Dummy::FadeFloat(session, "temporary-ratio", 2.5, 60);
+    assert(Dummy::GetFloat(session, "temporary-ratio") == 2.5 && Dummy::Expiry(session, "temporary-ratio") > 0);
+    Dummy::FadeBool(session, "temporary-flag", false, 60);
+    assert(!Dummy::GetBool(session, "temporary-flag") && Dummy::Expiry(session, "temporary-flag") > 0);
+
     Dummy::FadeStr(session, "temporary", "alive", 60);
     assert(Dummy::GetString(session, "temporary") == "alive");
     let expiry = Dummy::Expiry(session, "temporary");

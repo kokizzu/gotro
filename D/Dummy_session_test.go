@@ -19,6 +19,41 @@ func TestDummySessionSetIntPersists(t *testing.T) {
 	}
 }
 
+func TestDummySessionTypedHelpers(t *testing.T) {
+	sess := NewDummy()
+
+	sess.SetFloat("ratio", 1.25)
+	if got := sess.GetFloat("ratio"); got != 1.25 {
+		t.Fatalf("GetFloat after SetFloat = %v, want 1.25", got)
+	}
+	sess.SetBool("active", true)
+	if got := sess.GetBool("active"); !got {
+		t.Fatal("GetBool after SetBool = false, want true")
+	}
+	sess.SetVal("integer", int64(7))
+	if got := sess.GetFloat("integer"); got != 7 {
+		t.Fatalf("GetFloat from integer = %v, want 7", got)
+	}
+	sess.SetVal("false-text", "false")
+	if got := sess.GetBool("false-text"); got {
+		t.Fatal("GetBool from false text = true, want false")
+	}
+	sess.FadeFloat("temporary-ratio", 2.5, 60)
+	if got := sess.GetFloat("temporary-ratio"); got != 2.5 || sess.Expiry("temporary-ratio") <= 0 {
+		t.Fatalf("faded float = %v with expiry %d, want 2.5 and positive TTL", got, sess.Expiry("temporary-ratio"))
+	}
+	sess.FadeBool("temporary-flag", false, 60)
+	if got := sess.GetBool("temporary-flag"); got || sess.Expiry("temporary-flag") <= 0 {
+		t.Fatalf("faded bool = %v with expiry %d, want false and positive TTL", got, sess.Expiry("temporary-flag"))
+	}
+
+	payload := &struct{ Value string }{Value: "persistent"}
+	sess.SetVal("arbitrary", payload)
+	if got := sess.GetVal("arbitrary"); got != payload {
+		t.Fatalf("GetVal after SetVal = %#v, want original payload %#v", got, payload)
+	}
+}
+
 func TestDummySessionExpiry(t *testing.T) {
 	sess := NewDummy()
 	sess.FadeInt("temporary", 9, 10)

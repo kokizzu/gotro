@@ -2,10 +2,16 @@
 .NOTPARALLEL: benchmark-z-template
 .PHONY: test-x-any-time-parity
 .PHONY: test-time-iso-parity
+.PHONY: test-dummy-session-parity
 # Go oracle and Goose tests for ISO fractional formatting with IANA locations.
 test-time-iso-parity:
 	go test -count=1 ./T
 	$(MAKE) -s goose-test-file TEST_FILE=T/Time_test.goose
+
+# Go/Goose parity for the in-memory Dummy session's typed value helpers.
+test-dummy-session-parity:
+	go test -count=1 ./D -run '^TestDummySession'
+	$(MAKE) -s goose-test-file TEST_FILE=D/Dummy/Dummy_test.goose
 
 .PHONY: test-w2-mail
 .PHONY: test-w2-session
