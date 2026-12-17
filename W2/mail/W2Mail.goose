@@ -1,0 +1,767 @@
+import A from "../../A";
+import base64;
+import T from "../../T";
+import http from "github.com/kaitk/goose-http@v0.5.10";
+import tls from "github.com/kaitk/goose-tls@v0.0.6";
+
+namespace W2Mail;
+
+const DefaultPort:       i64 = 587;
+const DefaultTimeoutMs:  i64 = 10000;
+const MaxSMTPLineBytes:  i64 = 8192;
+const MaxSMTPReplyLines: i64 = 100;
+
+// Attachment borrows its fields from the caller; keep them alive through
+// BuildMessage or SendMessage.
+struct Attachment {
+    Filename:    const u8[:],
+    ContentType: const u8[:],
+    Content:     const u8[:],
+}
+
+// Message keeps the envelope recipients separate from visible mail headers.
+// Bcc recipients are sent in RCPT TO but never written into the MIME message.
+root struct Message {
+    From:              u8[>..]         = [],
+    Sender:            u8[>..]         = [],
+    Subject:           u8[>..]         = [],
+    Text:              u8[>..]         = [],
+    HTML:              u8[>..]         = [],
+    To:                A::StringList   = A::StringList { count: 0, data: [] },
+    Cc:                A::StringList   = A::StringList { count: 0, data: [] },
+    Bcc:               A::StringList   = A::StringList { count: 0, data: [] },
+    ReplyTo:           A::StringList   = A::StringList { count: 0, data: [] },
+    Attachments:       Attachment[>..] = [],
+    AttachmentStorage: u8[>..]         = [],
+}
+
+// SMTPConfig contains caller-owned connection settings. RequireStartTLS is
+// enabled by NewMailer; callers that intentionally use a local plaintext test
+// peer can explicitly disable it. Authenticated non-loopback connections are
+// always refused unless TLS is active.
+struct SMTPConfig {
+    Name:            const u8[:] = "",
+    Username:        const u8[:] = "",
+    Password:        const u8[:] = "",
+    Hostname:        const u8[:] = "",
+    Port:            i64         = DefaultPort,
+    TimeoutMs:       i64         = DefaultTimeoutMs,
+    RequireStartTLS: bool        = true,
+    TrustedCAPEM:    const u8[:] = "",
+}
+
+root struct SMTPTransport {
+    Socket:     http::Socket,
+    TLSContext: tls::Context,
+    TLSConn:    tls::Conn,
+    TimeoutMs:  i64,
+    TLSActive:  bool,
+    Pending:    u8[>..] = [],
+}
+
+fn NewMailer(user: const u8[:], pass: const u8[:], host: const u8[:], port: i64) -> SMTPConfig {
+    return SMTPConfig {
+        Name:     "",
+        Username: user,
+        Password: pass,
+        Hostname: host,
+        Port:     port,
+        ..
+    };
+}
+
+fn Address(config: const SMTPConfig&) -> u8[>..] {
+    var address: u8[>..] = [];
+    address.append(config.Hostname);
+    address.push(':');
+    format_int(address, config.Port);
+    return address;
+}
+
+fn From(config: const SMTPConfig&) -> u8[>..] {
+    if config.Name.len == 0 { return str(config.Username); }
+    return str(config.Name, " <", config.Username, ">");
+}
+
+fn AddAttachment(message: Message&, filename: const u8[:], content_type: const u8[:], content: const u8[:]) -> bool {
+    if filename.len == 0 || !mail_header_safe(filename) || !mail_header_safe(content_type) { return false; }
+    message.Attachments.push(Attachment {
+        Filename:    filename,
+        ContentType: if content_type.len == 0 { "application/octet-stream" } else { content_type },
+        Content:     content,
+    });
+    return true;
+}
+
+// BuildMessage creates a MIME message with base64 transfer encoding. It
+// supports text, HTML, multipart/alternative, and ordinary attachments.
+// Envelope-only Bcc values are deliberately omitted from the headers.
+fn BuildMessage(message: const Message&) -> u8[>..], bool {
+    if message.From.len == 0 || !mail_header_safe(message.From) || !mail_message_has_recipients(message) { return [], false; }
+    let _, from_ok = mail_envelope_address(message.From);
+    if !from_ok || !mail_header_safe(message.Subject) { return [], false; }
+    if message.Sender.len > 0 {
+        let _, sender_ok = mail_envelope_address(message.Sender);
+        if !sender_ok { return [], false; }
+    }
+    if !mail_validate_recipients(message.To) || !mail_validate_recipients(message.Cc)
+        || !mail_validate_recipients(message.Bcc) || !mail_validate_recipients(message.ReplyTo) { return [], false; }
+    for attachment in message.Attachments {
+        if attachment.Filename.len == 0 || !mail_header_safe(attachment.Filename)
+            || !mail_header_safe(attachment.ContentType) { return [], false; }
+    }
+
+    var output: u8[>..] = [];
+    output.append("From: ");
+    output.append(message.From);
+    output.append("\r\n");
+    if A::StringListLen(message.To) > 0 {
+        output.append("To: ");
+        mail_append_list(output, message.To);
+        output.append("\r\n");
+    }
+    if A::StringListLen(message.Cc) > 0 {
+        output.append("Cc: ");
+        mail_append_list(output, message.Cc);
+        output.append("\r\n");
+    }
+    if A::StringListLen(message.ReplyTo) > 0 {
+        output.append("Reply-To: ");
+        mail_append_list(output, message.ReplyTo);
+        output.append("\r\n");
+    }
+    if message.Subject.len > 0 {
+        output.append("Subject: ");
+        mail_append_header_text(output, message.Subject);
+        output.append("\r\n");
+    }
+    output.append("MIME-Version: 1.0\r\n");
+    mail_append_date(output);
+    var message_id: u8[>..] = [];
+    format_uint(message_id, random_seed());
+    output.append("Message-ID: <");
+    output.append(message_id);
+    output.append("@gotro.local>\r\n");
+    output.append("X-Mailer: Gotro Goose W2Mail\r\n");
+
+    let has_text = message.Text.len > 0;
+    let has_html = message.HTML.len > 0;
+    let has_attachments = message.Attachments.len > 0;
+    if has_attachments {
+        let mixed = mail_boundary("mixed");
+        output.append("Content-Type: multipart/mixed; boundary=\"");
+        output.append(mixed);
+        output.append("\"\r\n\r\n");
+        if has_text && has_html {
+            let alternative = mail_boundary("alternative");
+            output.append("--");
+            output.append(mixed);
+            output.append("\r\nContent-Type: multipart/alternative; boundary=\"");
+            output.append(alternative);
+            output.append("\"\r\n\r\n");
+            mail_append_alternative(output, alternative, message.Text, message.HTML);
+        } else if has_text {
+            mail_append_part(output, mixed, "text/plain; charset=UTF-8", message.Text);
+        } else if has_html {
+            mail_append_part(output, mixed, "text/html; charset=UTF-8", message.HTML);
+        }
+        for attachment in message.Attachments {
+            mail_append_attachment(output, mixed, attachment);
+        }
+        output.append("--");
+        output.append(mixed);
+        output.append("--\r\n");
+    } else if has_text && has_html {
+        let alternative = mail_boundary("alternative");
+        output.append("Content-Type: multipart/alternative; boundary=\"");
+        output.append(alternative);
+        output.append("\"\r\n\r\n");
+        mail_append_alternative(output, alternative, message.Text, message.HTML);
+    } else if has_html {
+        output.append("Content-Type: text/html; charset=UTF-8\r\n");
+        output.append("Content-Transfer-Encoding: base64\r\n\r\n");
+        mail_append_base64(output, message.HTML);
+    } else {
+        output.append("Content-Type: text/plain; charset=UTF-8\r\n");
+        output.append("Content-Transfer-Encoding: base64\r\n\r\n");
+        mail_append_base64(output, message.Text);
+    }
+    return output, true;
+}
+
+fn mail_message_has_recipients(message: const Message&) -> bool {
+    return A::StringListLen(message.To) + A::StringListLen(message.Cc) + A::StringListLen(message.Bcc) > 0;
+}
+
+fn mail_validate_recipients(values: const A::StringList&) -> bool {
+    for index in A::StringListLen(values) {
+        let _, ok = mail_envelope_address(A::StringListAt(values, index));
+        if !ok { return false; }
+    }
+    return true;
+}
+
+fn mail_envelope_address(value: const u8[:]) -> u8[>..], bool {
+    if !mail_header_safe(value) || find(value, ",") >= 0 { return [], false; }
+    var address = value;
+    let open = find(value, "<");
+    if open >= 0 {
+        let close_relative = find(value[open + 1..], ">");
+        if close_relative < 0 { return [], false; }
+        let close = open + 1 + close_relative;
+        if find(value[close + 1..], "<") >= 0 || find(value[close + 1..], ">") >= 0 { return [], false; }
+        address = value[open + 1..close];
+    } else if find(value, "<") >= 0 || find(value, ">") >= 0 {
+        return [], false;
+    }
+    let at = find(address, "@");
+    if at <= 0 || at >= address.len - 1 { return [], false; }
+    for byte in address {
+        if byte <= 32 || byte == 127 || byte == '<' || byte == '>' || byte == ',' || byte == ';' { return [], false; }
+    }
+    return str(address), true;
+}
+
+fn mail_header_safe(value: const u8[:]) -> bool {
+    for byte in value {
+        if (byte < 32 && byte != '\t') || byte == 127 { return false; }
+    }
+    return true;
+}
+
+fn mail_append_list(output: u8[>..]&, values: const A::StringList&) {
+    for index in A::StringListLen(values) {
+        if index > 0 { output.append(", "); }
+        mail_append_header_address(output, A::StringListAt(values, index));
+    }
+}
+
+fn mail_append_header_address(output: u8[>..]&, value: const u8[:]) {
+    let open = find(value, "<");
+    if open < 0 {
+        output.append(value);
+        return;
+    }
+    var name_end = open;
+    while name_end > 0 && value[name_end - 1] == ' ' { name_end--; }
+    if name_end > 0 {
+        mail_append_header_text(output, value[..name_end]);
+        output.push(' ');
+    }
+    output.append(value[open..]);
+}
+
+fn mail_append_date(output: u8[>..]&) {
+    let timestamp = T::ToDateTimeStr(T::Epoch());
+    let month, ok = parse_int(timestamp[5..7]);
+    if !ok || month < 1 || month > 12 { return; }
+    output.append("Date: ");
+    output.append(timestamp[8..10]);
+    output.push(' ');
+    if month == 1 { output.append("Jan"); }
+    else if month == 2 { output.append("Feb"); }
+    else if month == 3 { output.append("Mar"); }
+    else if month == 4 { output.append("Apr"); }
+    else if month == 5 { output.append("May"); }
+    else if month == 6 { output.append("Jun"); }
+    else if month == 7 { output.append("Jul"); }
+    else if month == 8 { output.append("Aug"); }
+    else if month == 9 { output.append("Sep"); }
+    else if month == 10 { output.append("Oct"); }
+    else if month == 11 { output.append("Nov"); }
+    else { output.append("Dec"); }
+    output.push(' ');
+    output.append(timestamp[..4]);
+    output.push(' ');
+    output.append(timestamp[11..]);
+    output.append(" +0000\r\n");
+}
+
+fn mail_append_header_text(output: u8[>..]&, value: const u8[:]) {
+    var needs_encoding = false;
+    for byte in value { if byte >= 128 { needs_encoding = true; break; } }
+    if !needs_encoding {
+        output.append(value);
+        return;
+    }
+    var encoded: u8[>..] = [];
+    base64::encode(encoded, value);
+    output.append("=?UTF-8?B?");
+    output.append(encoded);
+    output.append("?=");
+}
+
+fn mail_boundary(label: const u8[:]) -> u8[>..] {
+    var boundary: u8[>..] = "gotro-goose-";
+    boundary.append(label);
+    boundary.push('-');
+    format_uint(boundary, random_seed());
+    return boundary;
+}
+
+fn mail_append_alternative(output: u8[>..]&, boundary: const u8[:], text_body: const u8[:], html_body: const u8[:]) {
+    mail_append_part(output, boundary, "text/plain; charset=UTF-8", text_body);
+    mail_append_part(output, boundary, "text/html; charset=UTF-8", html_body);
+    output.append("--");
+    output.append(boundary);
+    output.append("--\r\n");
+}
+
+fn mail_append_part(output: u8[>..]&, boundary: const u8[:], content_type: const u8[:], content: const u8[:]) {
+    output.append("--");
+    output.append(boundary);
+    output.append("\r\nContent-Type: ");
+    output.append(content_type);
+    output.append("\r\nContent-Transfer-Encoding: base64\r\n\r\n");
+    mail_append_base64(output, content);
+}
+
+fn mail_append_attachment(output: u8[>..]&, boundary: const u8[:], attachment: const Attachment&) {
+    output.append("--");
+    output.append(boundary);
+    output.append("\r\nContent-Type: ");
+    output.append(attachment.ContentType);
+    output.append("\r\nContent-Transfer-Encoding: base64\r\nContent-Disposition: attachment; filename=\"");
+    for byte in attachment.Filename {
+        if byte == '"' || byte == '\\' || byte < 32 || byte == 127 { output.push('_'); }
+        else { output.push(byte); }
+    }
+    output.append("\"\r\n\r\n");
+    mail_append_base64(output, attachment.Content);
+}
+
+fn mail_append_base64(output: u8[>..]&, content: const u8[:]) {
+    var encoded: u8[>..] = [];
+    base64::encode(encoded, content);
+    var offset = 0;
+    while offset < encoded.len {
+        var end = offset + 76;
+        if end > encoded.len { end = encoded.len; }
+        output.append(encoded[offset..end]);
+        output.append("\r\n");
+        offset = end;
+    }
+    if encoded.len == 0 { output.append("\r\n"); }
+}
+
+// SendMessage sends one RFC 5322/MIME message. It negotiates and verifies
+// STARTTLS when advertised, then uses AUTH PLAIN if credentials were supplied.
+// There is no background scheduler in Goose; this call is synchronous.
+fn SendMessage(config: const SMTPConfig&, message: const Message&) -> u8[>..] {
+    if config.Hostname.len == 0 || config.Port <= 0 || config.Port >= 65536 {
+        return "invalid SMTP host or port";
+    }
+    let wire, message_ok = BuildMessage(message);
+    if !message_ok { return "invalid email message"; }
+
+    var transport = SMTPTransport {
+        Socket:     http::Socket { .. },
+        TLSContext: tls::Context { .. },
+        TLSConn:    tls::Conn { .. },
+        TimeoutMs:  if config.TimeoutMs > 0 { config.TimeoutMs } else { DefaultTimeoutMs },
+        TLSActive:  false,
+        Pending:    [],
+    };
+    if config.TrustedCAPEM.len > 0 {
+        let context, ok = tls::client_trusting(config.TrustedCAPEM, []);
+        if !ok { return str("invalid SMTP TLS trust bundle: ", tls::error_text()); }
+        transport.TLSContext = context;
+    } else {
+        let context, ok = tls::client([]);
+        if !ok { return str("SMTP TLS initialization failed: ", tls::error_text()); }
+        transport.TLSContext = context;
+    }
+
+    let socket, connect_error = http::connect(config.Hostname, config.Port, transport.TimeoutMs);
+    if connect_error.code != 0 {
+        smtp_close(transport);
+        return str("SMTP connect failed: ", connect_error.call, " (", connect_error.code, ")");
+    }
+    transport.Socket = socket;
+    let greeting_code, _, greeting_ok = smtp_read_reply(transport);
+    if !greeting_ok || greeting_code != 220 {
+        smtp_close(transport);
+        return "SMTP server did not send a 220 greeting";
+    }
+
+    var ehlo_code, capabilities, ehlo_ok = smtp_ehlo(transport);
+    if !ehlo_ok {
+        smtp_close(transport);
+        return "SMTP EHLO failed";
+    }
+    if ehlo_code != 250 {
+        let helo = smtp_command(transport, "HELO localhost");
+        if helo != 250 {
+            smtp_close(transport);
+            return "SMTP EHLO and HELO failed";
+        }
+        capabilities = "";
+    }
+
+    let has_starttls = smtp_has_extension(capabilities, "STARTTLS");
+    if has_starttls {
+        if smtp_command(transport, "STARTTLS") != 220 {
+            smtp_close(transport);
+            return "SMTP STARTTLS was refused";
+        }
+        if !smtp_start_tls(transport, config.Hostname) {
+            var error = str("SMTP TLS handshake failed: ", tls::error_text());
+            smtp_close(transport);
+            return error;
+        }
+        ehlo_code, capabilities, ehlo_ok = smtp_ehlo(transport);
+        if !ehlo_ok || ehlo_code != 250 {
+            smtp_close(transport);
+            return "SMTP EHLO after STARTTLS failed";
+        }
+    } else if config.RequireStartTLS {
+        smtp_close(transport);
+        return "SMTP server did not offer required STARTTLS";
+    }
+
+    if config.Username.len > 0 || config.Password.len > 0 {
+        if config.Username.len == 0 {
+            smtp_close(transport);
+            return "SMTP password requires a username";
+        }
+        if !transport.TLSActive && !smtp_loopback_host(config.Hostname) {
+            smtp_close(transport);
+            return "refusing SMTP AUTH PLAIN without TLS on a non-loopback host";
+        }
+        if !smtp_has_auth_plain(capabilities) {
+            smtp_close(transport);
+            return "SMTP server does not advertise AUTH PLAIN";
+        }
+        let auth_error = smtp_auth_plain(transport, config.Username, config.Password);
+        if auth_error.len > 0 {
+            smtp_close(transport);
+            return auth_error;
+        }
+    }
+
+    var sender_text: const u8[:] = message.From;
+    if message.Sender.len > 0 { sender_text = message.Sender; }
+    let sender, sender_ok = mail_envelope_address(sender_text);
+    if !sender_ok {
+        smtp_close(transport);
+        return "invalid SMTP envelope sender";
+    }
+    var mail_command: u8[>..] = "MAIL FROM:<";
+    mail_command.append(sender);
+    mail_command.push('>');
+    if smtp_command(transport, mail_command) != 250 {
+        smtp_close(transport);
+        return "SMTP MAIL FROM failed";
+    }
+
+    if !smtp_send_recipients(transport, message.To) || !smtp_send_recipients(transport, message.Cc)
+        || !smtp_send_recipients(transport, message.Bcc) {
+        smtp_close(transport);
+        return "SMTP RCPT TO failed";
+    }
+    if smtp_command(transport, "DATA") != 354 {
+        smtp_close(transport);
+        return "SMTP DATA was refused";
+    }
+    if !smtp_send_data(transport, wire) {
+        smtp_close(transport);
+        return "SMTP message body could not be sent";
+    }
+    let data_code, _, data_ok = smtp_read_reply(transport);
+    if !data_ok || data_code != 250 {
+        smtp_close(transport);
+        return "SMTP server did not accept the message";
+    }
+    if smtp_command(transport, "QUIT") != 221 {
+        smtp_close(transport);
+        return "SMTP QUIT failed after message delivery";
+    }
+    smtp_close(transport);
+    return "";
+}
+
+// SendSyncBCC is Goose's synchronous equivalent of W.SmtpConfig.SendSyncBCC.
+// The configured sender is also placed in the visible To field, matching W.
+fn SendSyncBCC(config: const SMTPConfig&, bcc: const A::StringList&, subject: const u8[:], html: const u8[:]) -> u8[>..] {
+    var no_files = A::NewStringList();
+    return SendSyncAttachBCC(config, bcc, subject, html, no_files);
+}
+
+// SendSyncAttachBCC builds W's HTML signature and attaches each named file.
+// File paths are read synchronously and attachment bytes are copied into the
+// MIME message before the call returns.
+fn SendSyncAttachBCC(
+    config: const SMTPConfig&, bcc: const A::StringList&, subject: const u8[:], html: const u8[:], files: const A::StringList&,
+) -> u8[>..] {
+    var message = Message { .. };
+    message.From = From(config);
+    message.Subject = str(subject);
+    message.HTML = str(
+        html,
+        "<br/>\n<br/>\n--<br/>\nSincerely,<br/>\nAutomated Software<br/>\n",
+        message.From,
+    );
+    A::StringListPush(message.To, message.From);
+    for index in A::StringListLen(bcc) { A::StringListPush(message.Bcc, A::StringListAt(bcc, index)); }
+    for index in A::StringListLen(files) {
+        let path = A::StringListAt(files, index);
+        var content: u8[>..] = [];
+        if !read_file(path, content) { return str("could not read SMTP attachment: ", path); }
+        let filename = mail_basename(path);
+        let content_type = mail_file_content_type(filename);
+        let content_start = message.AttachmentStorage.len;
+        message.AttachmentStorage.append(content);
+        let owned_content = message.AttachmentStorage[content_start..];
+        message.Attachments.push(Attachment { Filename: filename, ContentType: content_type, Content: owned_content });
+    }
+    return SendMessage(config, message);
+}
+
+// SendRaw sends a caller-built message without imposing W's signature or To
+// field. This replaces the third-party Email value with an explicit Goose type.
+fn SendRaw(config: const SMTPConfig&, message: const Message&) -> u8[>..] {
+    return SendMessage(config, message);
+}
+
+fn smtp_ehlo(transport: SMTPTransport&) -> i64, u8[>..], bool {
+    if !smtp_send_line(transport, "EHLO localhost") { return 0, [], false; }
+    let code, reply, ok = smtp_read_reply(transport);
+    return code, reply, ok;
+}
+
+fn smtp_command(transport: SMTPTransport&, command: const u8[:]) -> i64 {
+    if !smtp_send_line(transport, command) { return 0; }
+    let code, _, ok = smtp_read_reply(transport);
+    return if ok { code } else { 0 };
+}
+
+fn smtp_send_line(transport: SMTPTransport&, line: const u8[:]) -> bool {
+    if !mail_header_safe(line) { return false; }
+    var wire: u8[>..] = str(line, "\r\n");
+    return smtp_write(transport, wire);
+}
+
+fn smtp_read_reply(transport: SMTPTransport&) -> i64, u8[>..], bool {
+    var expected_code = -1;
+    var reply: u8[>..] = [];
+    for _ in MaxSMTPReplyLines {
+        var line: u8[>..] = [];
+        if !smtp_read_line(transport, line) || line.len < 4 { return 0, [], false; }
+        let code, code_ok = parse_int(line[..3]);
+        if !code_ok || code < 100 || code > 599 { return 0, [], false; }
+        if expected_code < 0 { expected_code = code; }
+        if code != expected_code || (line[3] != ' ' && line[3] != '-') { return 0, [], false; }
+        if reply.len > 0 { reply.push('\n'); }
+        reply.append(line[4..]);
+        if line[3] == ' ' { return code, reply, true; }
+    }
+    return 0, [], false;
+}
+
+fn smtp_read_line(transport: SMTPTransport&, output: u8[>..]&) -> bool {
+    while true {
+        let end = find(transport.Pending, "\r\n");
+        if end >= 0 {
+            if end > MaxSMTPLineBytes { return false; }
+            output.append(transport.Pending[..end]);
+            var remaining: u8[>..] = [];
+            remaining.append(transport.Pending[end + 2..]);
+            transport.Pending = copy(remaining);
+            return true;
+        }
+        if transport.Pending.len > MaxSMTPLineBytes { return false; }
+        var bytes: u8[4096] = [0; 4096];
+        let count = smtp_read(transport, bytes);
+        if count <= 0 { return false; }
+        transport.Pending.append(bytes[..count]);
+    }
+    return false;
+}
+
+fn smtp_read(transport: SMTPTransport&, output: u8[:]) -> i64 {
+    if !transport.TLSActive { return http::recv(transport.Socket, output, transport.TimeoutMs); }
+    var clear: u8[4096] = [0; 4096];
+    loop {
+        let count = tls::read(transport.TLSConn, clear);
+        if count > 0 {
+            let copied = if count < output.len { count } else { output.len };
+            for index in copied { output[index] = clear[index]; }
+            if copied < count { transport.Pending.append(clear[copied..count]); }
+            return copied;
+        }
+        if count != tls::WANT_INPUT { return count; }
+        var encrypted: u8[16384] = [0; 16384];
+        let received = http::recv(transport.Socket, encrypted, transport.TimeoutMs);
+        if received <= 0 || tls::feed(transport.TLSConn, encrypted[..received]) != received { return -1; }
+    }
+}
+
+fn smtp_write(transport: SMTPTransport&, data: const u8[:]) -> bool {
+    if !transport.TLSActive { return http::send_all(transport.Socket, data, transport.TimeoutMs).code == 0; }
+    var offset = 0;
+    while offset < data.len {
+        let count = tls::write(transport.TLSConn, data[offset..]);
+        if count <= 0 { return false; }
+        offset += count;
+        if !smtp_tls_flush(transport) { return false; }
+    }
+    return true;
+}
+
+fn smtp_tls_flush(transport: SMTPTransport&) -> bool {
+    var encrypted: u8[16384] = [0; 16384];
+    loop {
+        let count = tls::drain(transport.TLSConn, encrypted);
+        if count <= 0 { return count == 0; }
+        if http::send_all(transport.Socket, encrypted[..count], transport.TimeoutMs).code != 0 { return false; }
+    }
+}
+
+fn smtp_start_tls(transport: SMTPTransport&, hostname: const u8[:]) -> bool {
+    if !tls::ok(transport.TLSContext) { return false; }
+    transport.TLSConn = tls::connect(transport.TLSContext, hostname);
+    if !tls::ok(transport.TLSConn) { return false; }
+    var encrypted: u8[16384] = [0; 16384];
+    loop {
+        let status = tls::handshake(transport.TLSConn);
+        if !smtp_tls_flush(transport) { return false; }
+        if status == 0 {
+            transport.TLSActive = true;
+            return true;
+        }
+        if status != tls::WANT_INPUT { return false; }
+        let received = http::recv(transport.Socket, encrypted, transport.TimeoutMs);
+        if received <= 0 || tls::feed(transport.TLSConn, encrypted[..received]) != received { return false; }
+    }
+}
+
+fn smtp_auth_plain(transport: SMTPTransport&, username: const u8[:], password: const u8[:]) -> u8[>..] {
+    var credentials: u8[>..] = [];
+    credentials.push(0);
+    credentials.append(username);
+    credentials.push(0);
+    credentials.append(password);
+    var encoded: u8[>..] = [];
+    base64::encode(encoded, credentials);
+    var command: u8[>..] = "AUTH PLAIN ";
+    command.append(encoded);
+    let code = smtp_command(transport, command);
+    if code == 235 { return ""; }
+    if code == 334 {
+        if smtp_command(transport, encoded) == 235 { return ""; }
+    }
+    return "SMTP AUTH PLAIN failed";
+}
+
+fn smtp_has_extension(capabilities: const u8[:], wanted: const u8[:]) -> bool {
+    var start = 0;
+    while start < capabilities.len {
+        let relative_end = find(capabilities[start..], "\n");
+        let end = if relative_end < 0 { capabilities.len } else { start + relative_end };
+        let line = capabilities[start..end];
+        var token_end = find(line, " ");
+        if token_end < 0 { token_end = line.len; }
+        if smtp_equal_ascii(line[..token_end], wanted) { return true; }
+        if end == capabilities.len { break; }
+        start = end + 1;
+    }
+    return false;
+}
+
+fn smtp_has_auth_plain(capabilities: const u8[:]) -> bool {
+    var start = 0;
+    while start < capabilities.len {
+        let relative_end = find(capabilities[start..], "\n");
+        let end = if relative_end < 0 { capabilities.len } else { start + relative_end };
+        let line = capabilities[start..end];
+        var token_end = find(line, " ");
+        if token_end < 0 { token_end = line.len; }
+        if smtp_equal_ascii(line[..token_end], "AUTH") {
+            let methods = line[token_end..];
+            var method_start = 0;
+            while method_start < methods.len {
+                while method_start < methods.len && (methods[method_start] == ' ' || methods[method_start] == '\t') { method_start++; }
+                var method_end = method_start;
+                while method_end < methods.len && methods[method_end] != ' ' && methods[method_end] != '\t' { method_end++; }
+                if method_end > method_start && smtp_equal_ascii(methods[method_start..method_end], "PLAIN") { return true; }
+                method_start = method_end + 1;
+            }
+        }
+        if end == capabilities.len { break; }
+        start = end + 1;
+    }
+    return false;
+}
+
+fn smtp_equal_ascii(left: const u8[:], right: const u8[:]) -> bool {
+    if left.len != right.len { return false; }
+    for index in left.len {
+        var a = left[index];
+        var b = right[index];
+        if a >= 'a' && a <= 'z' { a -= 32; }
+        if b >= 'a' && b <= 'z' { b -= 32; }
+        if a != b { return false; }
+    }
+    return true;
+}
+
+fn smtp_loopback_host(host: const u8[:]) -> bool {
+    return smtp_equal_ascii(host, "localhost") || host == "127.0.0.1" || host == "::1" || starts_with(host, "127.");
+}
+
+fn smtp_send_recipients(transport: SMTPTransport&, recipients: const A::StringList&) -> bool {
+    for index in A::StringListLen(recipients) {
+        let recipient, ok = mail_envelope_address(A::StringListAt(recipients, index));
+        if !ok { return false; }
+        var command: u8[>..] = "RCPT TO:<";
+        command.append(recipient);
+        command.push('>');
+        let code = smtp_command(transport, command);
+        if code != 250 && code != 251 { return false; }
+    }
+    return true;
+}
+
+fn smtp_send_data(transport: SMTPTransport&, message: const u8[:]) -> bool {
+    var data: u8[>..] = [];
+    var line_start = true;
+    for byte in message {
+        if line_start && byte == '.' { data.push('.'); }
+        data.push(byte);
+        line_start = byte == '\n';
+    }
+    if data.len < 2 || data[data.len - 2] != '\r' || data[data.len - 1] != '\n' { data.append("\r\n"); }
+    data.append(".\r\n");
+    return smtp_write(transport, data);
+}
+
+fn smtp_close(transport: SMTPTransport&) {
+    if tls::ok(transport.TLSConn) {
+        tls::free(transport.TLSConn);
+        transport.TLSConn = tls::Conn { .. };
+    }
+    if tls::ok(transport.TLSContext) {
+        tls::free(transport.TLSContext);
+        transport.TLSContext = tls::Context { .. };
+    }
+    http::hangup(transport.Socket);
+}
+
+fn mail_basename(path: const u8[:]) -> const u8[:] {
+    var start = 0;
+    for index in path.len { if path[index] == '/' || path[index] == '\\' { start = index + 1; } }
+    return path[start..];
+}
+
+fn mail_file_content_type(filename: const u8[:]) -> const u8[:] {
+    var dot = -1;
+    for index in filename.len { if filename[index] == '.' { dot = index; } }
+    if dot < 0 { return "application/octet-stream"; }
+    let extension = filename[dot..];
+    if smtp_equal_ascii(extension, ".txt") || smtp_equal_ascii(extension, ".log") { return "text/plain"; }
+    if smtp_equal_ascii(extension, ".html") || smtp_equal_ascii(extension, ".htm") { return "text/html"; }
+    if smtp_equal_ascii(extension, ".jpg") || smtp_equal_ascii(extension, ".jpeg") { return "image/jpeg"; }
+    if smtp_equal_ascii(extension, ".png") { return "image/png"; }
+    if smtp_equal_ascii(extension, ".pdf") { return "application/pdf"; }
+    return "application/octet-stream";
+}

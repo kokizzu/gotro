@@ -7166,6 +7166,193 @@ function runGooseCryptoInteroperability() {
   if (bcryptResult.status !== 0) process.exitCode = bcryptResult.status ?? 1;
 }
 
+async function runW2MailIntegration() {
+  const trustedCertificate = testCertificate('w2-mail', '127.0.0.1', ['localhost']);
+  const mismatchedCertificate = testCertificate('w2-mail-mismatch', '127.0.0.1', ['wrong.local']);
+  const fixtureDirectory = mkdtempSync(path.join(os.tmpdir(), 'gotro-w2-mail-fixture-'));
+  const attachmentPath = path.join(fixtureDirectory, 'note.txt');
+  writeFileSync(attachmentPath, 'attachment-data');
+  const peers = [];
+
+  function createPeer(certificate) {
+    const commands = [];
+    const recipients = [];
+    const messages = [];
+    const errors = [];
+    const sockets = new Set();
+    const tlsContext = nodeTls.createSecureContext({
+      key: readFileSync(certificate.keyPath),
+      cert: readFileSync(certificate.certificatePath),
+      minVersion: 'TLSv1.3',
+      maxVersion: 'TLSv1.3',
+    });
+    const server = net.createServer((socket) => {
+      sockets.add(socket);
+      socket.once('close', () => sockets.delete(socket));
+      socket.on('error', (error) => {
+        if (error.code !== 'ECONNRESET' && error.code !== 'EPIPE') errors.push(error.message);
+      });
+      let active = socket;
+      let pending = Buffer.alloc(0);
+      let state = 'command';
+      let message = [];
+      const write = (text) => active.write(text);
+      const onData = (chunk) => {
+        pending = Buffer.concat([pending, chunk]);
+        while (true) {
+          const end = pending.indexOf('\r\n');
+          if (end < 0) return;
+          const line = pending.subarray(0, end).toString('utf8');
+          pending = pending.subarray(end + 2);
+          if (state === 'data') {
+            if (line === '.') {
+              messages.push(message.join('\r\n') + '\r\n');
+              message = [];
+              state = 'command';
+              write('250 2.0.0 queued\r\n');
+            } else {
+              message.push(line.startsWith('..') ? line.slice(1) : line);
+            }
+            continue;
+          }
+          commands.push(line);
+          if (line.startsWith('EHLO ')) {
+            write(active === socket
+              ? '250-localhost\r\n250-STARTTLS\r\n250 AUTH PLAIN\r\n'
+              : '250-localhost\r\n250 AUTH PLAIN\r\n');
+          } else if (line === 'STARTTLS') {
+            if (active !== socket) {
+              errors.push('client requested STARTTLS more than once');
+              active.destroy();
+              return;
+            }
+            write('220 2.0.0 begin TLS\r\n');
+            socket.pause();
+            socket.off('data', onData);
+            const secured = new nodeTls.TLSSocket(socket, { isServer: true, secureContext: tlsContext });
+            sockets.add(secured);
+            secured.once('close', () => sockets.delete(secured));
+            secured.on('error', (error) => {
+              if (error.code !== 'ECONNRESET' && error.code !== 'EPIPE') errors.push(error.message);
+            });
+            active = secured;
+            pending = Buffer.alloc(0);
+            secured.on('data', onData);
+            secured.resume();
+            return;
+          } else if (line.startsWith('AUTH PLAIN ')) {
+            const decoded = Buffer.from(line.slice('AUTH PLAIN '.length), 'base64').toString('utf8');
+            if (decoded !== '\0sender@example.test\0fixture-password') {
+              errors.push('client sent unexpected AUTH PLAIN credentials');
+              write('535 5.7.8 invalid credentials\r\n');
+            } else {
+              write('235 2.7.0 authenticated\r\n');
+            }
+          } else if (line.startsWith('MAIL FROM:<')) {
+            if (line !== 'MAIL FROM:<sender@example.test>') errors.push(`unexpected envelope sender ${line}`);
+            write('250 2.1.0 sender accepted\r\n');
+          } else if (line.startsWith('RCPT TO:<')) {
+            recipients.push(line.slice('RCPT TO:<'.length, -1));
+            write('250 2.1.5 recipient accepted\r\n');
+          } else if (line === 'DATA') {
+            state = 'data';
+            write('354 end with dot\r\n');
+          } else if (line === 'QUIT') {
+            write('221 2.0.0 bye\r\n');
+            active.end();
+          } else {
+            errors.push(`unexpected SMTP command ${line}`);
+            write('500 5.5.1 unexpected command\r\n');
+          }
+        }
+      };
+      socket.write('220 localhost ESMTP fixture\r\n');
+      socket.on('data', onData);
+    });
+    peers.push({ server, sockets, commands, recipients, messages, errors });
+    return peers[peers.length - 1];
+  }
+
+  const trustedPeer = createPeer(trustedCertificate);
+  const mismatchPeer = createPeer(mismatchedCertificate);
+  let child = null;
+  let childOutput = '';
+  try {
+    await Promise.all(peers.map((peer) => new Promise((resolve, reject) => {
+      peer.server.once('error', reject);
+      peer.server.listen(0, '127.0.0.1', resolve);
+    })));
+
+    child = spawn(goose, ['run', 'W2/mail/Mail_integration.goose'], {
+      cwd: root,
+      env: {
+        ...process.env,
+        GOTRO_W2_MAIL_PORT: String(trustedPeer.server.address().port),
+        GOTRO_W2_MAIL_MISMATCH_PORT: String(mismatchPeer.server.address().port),
+        GOTRO_W2_MAIL_CA_PATH: trustedCertificate.certificatePath,
+        GOTRO_W2_MAIL_MISMATCH_CA_PATH: mismatchedCertificate.certificatePath,
+        GOTRO_W2_MAIL_ATTACHMENT_PATH: attachmentPath,
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    child.stdout.setEncoding('utf8');
+    child.stderr.setEncoding('utf8');
+    child.stdout.on('data', (chunk) => { childOutput = (childOutput + chunk).slice(-4096); });
+    child.stderr.on('data', (chunk) => { childOutput = (childOutput + chunk).slice(-4096); });
+    const result = await new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => child.kill('SIGKILL'), 30000);
+      child.once('error', reject);
+      child.once('close', (code, signal) => {
+        clearTimeout(timeout);
+        resolve({ code, signal });
+      });
+    });
+    if (result.code !== 0 || result.signal !== null) {
+      throw new Error(`Goose SMTP integration failed (${result.code ?? result.signal}): ${childOutput}`);
+    }
+    if (trustedPeer.errors.length > 0) throw new Error(`SMTP fixture errors: ${trustedPeer.errors.join('; ')}`);
+    if (trustedPeer.recipients.join(',') !== 'sender@example.test,hidden@example.test') {
+      throw new Error(`SMTP envelope recipients = ${trustedPeer.recipients.join(',')}`);
+    }
+    if (trustedPeer.messages.length !== 1) throw new Error(`SMTP fixture received ${trustedPeer.messages.length} messages`);
+    const message = trustedPeer.messages[0];
+    const foldedMessage = message.replace(/\r\n/g, '');
+    for (const expected of [
+      'From: sender@example.test',
+      'To: sender@example.test',
+      'Subject: SMTP integration\r\n',
+      'multipart/mixed',
+      'filename="note.txt"',
+      Buffer.from('<p>hello mail peer</p><br/>\n<br/>\n--<br/>\nSincerely,<br/>\nAutomated Software<br/>\nsender@example.test').toString('base64'),
+      Buffer.from('attachment-data').toString('base64'),
+    ]) {
+      if (!foldedMessage.includes(expected.replace(/\r\n/g, ''))) {
+        throw new Error(`SMTP MIME message did not contain expected ${expected.slice(0, 60)}`);
+      }
+    }
+    if (/^Bcc:/im.test(message)) throw new Error('SMTP MIME message exposed a Bcc header');
+    if (!trustedPeer.commands.some((command) => command.startsWith('AUTH PLAIN '))) {
+      throw new Error('SMTP peer did not receive AUTH PLAIN over STARTTLS');
+    }
+    if (!mismatchPeer.errors.some((error) => error.includes('bad certificate'))) {
+      throw new Error(`mismatched-certificate peer did not observe certificate rejection: ${mismatchPeer.errors.join('; ')}`);
+    }
+    if (!mismatchPeer.commands.includes('STARTTLS') || mismatchPeer.commands.some((command) => command.startsWith('AUTH PLAIN '))) {
+      throw new Error('Goose did not reject the mismatched TLS certificate before authentication');
+    }
+    console.log('Goose SMTP/MIME local-peer integration: STARTTLS, auth, Bcc, attachment, and certificate verification passed');
+  } finally {
+    if (child && child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+    for (const peer of peers) {
+      for (const socket of peer.sockets) socket.destroy();
+      await new Promise((resolve) => peer.server.close(resolve));
+    }
+    rmSync(trustedCertificate.directory, { recursive: true, force: true });
+    rmSync(mismatchedCertificate.directory, { recursive: true, force: true });
+    rmSync(fixtureDirectory, { recursive: true, force: true });
+  }
+}
+
 if (operation === 'version') {
   invoke(['version']);
 } else if (operation === 'fetch') {
@@ -7251,6 +7438,8 @@ if (operation === 'version') {
   await runW2HttpClientIntegration();
 } else if (operation === 'test-w2-http-client-socks5') {
   await runW2Socks5Integration();
+} else if (operation === 'test-w2-mail') {
+  await runW2MailIntegration();
 } else if (operation === 'test-crypto-interoperability') {
   runGooseCryptoInteroperability();
 } else if (operation === 'test-integration') {

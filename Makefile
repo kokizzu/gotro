@@ -1,6 +1,7 @@
 .PHONY: verify-tarantool-stack verify-core test-clickhouse-pool test-clickhouse-native-json-parity test-redis-any-map-parity test-map-accessor-parity test-l test-goose-struct-mapper update-goose-struct-mapper-fixtures test-w2-graphql test-w2-parity test-w2-net-http test-w2-ajax-parity test-w2-posts-parity test-w2-http-client-redirect test-w2-http-client-socks5 test-x-any-array-conversion-parity test-x-any-yaml-parity test-x-any-json-pretty-parity test-x-any-json-parity test-x-any-json-parse-parity test-x-any-json5-parity test-json-number-parity test-crypto-aes-gcm test-w2-js-client test-w2-example-api-client verify-goose-port verify-dependency-security status-changed-files commit-push pullpush goose-version goose-fetch goose-check goose-test goose-test-file goose-test-integration goose-test-tarantool-pool goose-test-w2-http goose-test-clickhouse-native-integration goose-test-clickhouse-http-pool goose-test-postgres-integration goose-test-postgres-pool goose-test-redis goose-test-redis-cluster goose-test-redis-cluster-pool goose-test-redis-pool goose-format goose-format-file goose-format-check goose-repo-state goose-fetch-primary goose-publish-check goose-stage goose-review goose-commit goose-push generate-goose-unicode-case benchmark-z-go benchmark-z-goose benchmark-z-template benchmark-goose-any
 .NOTPARALLEL: benchmark-z-template
 .PHONY: test-x-any-time-parity
+.PHONY: test-w2-mail
 
 verify-tarantool-stack:
 	bash ./scripts/verify-tarantool-stack.sh
@@ -67,6 +68,12 @@ test-w2-ajax-parity:
 test-w2-posts-parity:
 	go test -count=1 ./W -run '^TestPostsBoolSharedParityFixture$$'
 	$(MAKE) -s goose-test-file TEST_FILE=W2/Posts_test.goose
+
+# Goose SMTP/MIME parity with the synchronous W mail helpers, using a local STARTTLS peer.
+test-w2-mail:
+	go test -count=1 ./W -run '^TestMailerSendSyncBCCLocalFixture$$'
+	$(MAKE) -s goose-test-file TEST_FILE=W2/mail/Mail_test.goose
+	node scripts/goose.mjs test-w2-mail
 
 # Full supported Go/Goose net/http parity plus local client and server integrations.
 test-w2-net-http:
