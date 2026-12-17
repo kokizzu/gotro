@@ -491,9 +491,11 @@ float64 representation; MessagePack extension values are rejected, while
 binary values follow Go JSON's base64-string encoding. Non-finite float writes
 are rejected before sending SQL. The adapter uses Go's default session actor
 ID (`1`), and callers supply trusted table identifiers as they do to the
-existing PostgreSQL table helpers. `Expiry` applies Go's integer conversion,
-including `true` as `1` and `false` as `0`. `GetStr` returns an empty string
-for stored JSON null, array, and object values, matching Go's `M.SX.GetStr`.
+existing PostgreSQL table helpers. `GetInt` and `Expiry` apply Go's JSON-map
+number conversion through `float64` and preserve boolean conversion (`true`
+to `1`, `false` to `0`); numeric strings use Go's integer-then-float parsing.
+`GetStr` returns an empty string for stored JSON null, array, and object values,
+matching Go's `M.SX.GetStr`.
 For stored JSON numbers, Goose parses JSONB's numeric text into `float64` and
 uses Go-compatible fixed-format output; this also matches Go's precision loss
 for integer values above 2^53.

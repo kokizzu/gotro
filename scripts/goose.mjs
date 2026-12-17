@@ -5679,7 +5679,11 @@ async function runPostgresIntegration() {
       bindValues: [['1'], ['session-delete-key']], commandComplete: 'UPDATE 1',
     }],
     ['INSERT INTO session_records (unique_id, data, created_by) VALUES ($1, $2::jsonb, 1)', {
-      bindValues: [['session-float-rounding'], ['{"value":0.100000000000000005}']], commandComplete: 'INSERT 0 1',
+      validateBinds: (values) => values.length === 2 && (
+        (values[0] === 'session-float-rounding' && values[1] === '{"value":0.100000000000000005}')
+        || (values[0] === 'session-number-rounding' && values[1] === '{"value":9007199254740993,"expired_at":1900000000}')
+      ),
+      commandComplete: 'INSERT 0 1',
     }],
   ]);
   const renameFailureQuery = 'ALTER TABLE "broken_items" RENAME TO "items"';
@@ -5753,16 +5757,16 @@ async function runPostgresIntegration() {
     }],
     ["SELECT CASE WHEN jsonb_typeof(data->'value') = 'number' THEN 'n:' || (data->>'value') ELSE 's:' || CASE WHEN jsonb_typeof(data->'value') IN ('array','object','null') THEN '' ELSE COALESCE(data->>'value','') END END FROM session_records WHERE unique_id = $1 AND NOT is_deleted", {
       name: 'value', oid: 25, size: -1, values: null,
-      bind: ['session-key', 'session-int-key', 'session-array-key', 'session-object-key', 'session-null-key', 'session-float-rounding', 'session-integer-rounding'],
+      bind: ['session-key', 'session-int-key', 'session-array-key', 'session-object-key', 'session-null-key', 'session-float-rounding', 'session-number-rounding'],
       valuesByBind: new Map([
         ['session-key', ['s:session-value']], ['session-int-key', ['n:123']],
         ['session-array-key', ['s:']], ['session-object-key', ['s:']], ['session-null-key', ['s:']],
-        ['session-float-rounding', ['n:0.100000000000000005']], ['session-integer-rounding', ['n:9007199254740993']],
+        ['session-float-rounding', ['n:0.100000000000000005']], ['session-number-rounding', ['n:9007199254740993']],
       ]),
     }],
-    ["SELECT CASE WHEN jsonb_typeof(data->'value') = 'boolean' THEN CASE WHEN data->'value' = 'true'::jsonb THEN '1' ELSE '0' END ELSE COALESCE(data->>'value','') END FROM session_records WHERE unique_id = $1 AND NOT is_deleted", {
-      name: 'value', oid: 25, size: -1, values: null, bind: ['session-int-key', 'session-bool-key'],
-      valuesByBind: new Map([['session-int-key', ['123']], ['session-bool-key', ['1']]]),
+    ["SELECT CASE WHEN jsonb_typeof(data->'value') = 'number' THEN 'n:' || COALESCE(data->>'value','') WHEN jsonb_typeof(data->'value') = 'boolean' THEN 'b:' || CASE WHEN data->'value' = 'true'::jsonb THEN '1' ELSE '0' END ELSE 's:' || COALESCE(data->>'value','') END FROM session_records WHERE unique_id = $1 AND NOT is_deleted", {
+      name: 'value', oid: 25, size: -1, values: null, bind: ['session-int-key', 'session-bool-key', 'session-number-rounding'],
+      valuesByBind: new Map([['session-int-key', ['n:123']], ['session-bool-key', ['b:1']], ['session-number-rounding', ['n:9007199254740993']]]),
     }],
     ["SELECT COALESCE((data->'value')::text,'') FROM session_records WHERE unique_id = $1 AND NOT is_deleted", {
       name: 'value', oid: 25, size: -1, values: null, bind: ['session-json-key', 'session-any-key', 'session-any-array-key', 'missing-any-key'],
@@ -5772,9 +5776,9 @@ async function runPostgresIntegration() {
         ['session-any-array-key', ['["alpha", 18446744073709551615]']],
       ]),
     }],
-    ["SELECT CASE WHEN jsonb_typeof(data->'expired_at') = 'boolean' THEN CASE WHEN data->'expired_at' = 'true'::jsonb THEN '1' ELSE '0' END ELSE COALESCE(data->>'expired_at','') END FROM session_records WHERE unique_id = $1 AND NOT is_deleted", {
-      name: 'value', oid: 25, size: -1, values: null, bind: ['session-expiry-key', 'session-expiry-bool-key'],
-      valuesByBind: new Map([['session-expiry-key', ['1900000000']], ['session-expiry-bool-key', ['1']]]),
+    ["SELECT CASE WHEN jsonb_typeof(data->'expired_at') = 'number' THEN 'n:' || COALESCE(data->>'expired_at','') WHEN jsonb_typeof(data->'expired_at') = 'boolean' THEN 'b:' || CASE WHEN data->'expired_at' = 'true'::jsonb THEN '1' ELSE '0' END ELSE 's:' || COALESCE(data->>'expired_at','') END FROM session_records WHERE unique_id = $1 AND NOT is_deleted", {
+      name: 'value', oid: 25, size: -1, values: null, bind: ['session-expiry-key', 'session-expiry-bool-key', 'session-number-rounding'],
+      valuesByBind: new Map([['session-expiry-key', ['n:1900000000']], ['session-expiry-bool-key', ['b:1']], ['session-number-rounding', ['n:1900000000']]]),
     }],
     ["INSERT INTO session_records (unique_id, data, created_by) VALUES ($1, jsonb_build_object('value', $2::jsonb), 1) ON CONFLICT (unique_id) DO UPDATE SET data = COALESCE(data, '{}'::jsonb) || jsonb_build_object('value', $2::jsonb), updated_by = 1 RETURNING id", {
       name: 'id', oid: 20, size: 8, values: null,
@@ -6296,8 +6300,10 @@ async function runPostgresIntegration() {
             return;
           }
           const mutation = mutationQueries.get(currentQuery);
-          if (mutation && (currentBindValues.length !== mutation.bindValues.length
-              || !mutation.bindValues.every((candidates, index) => candidates.includes(currentBindValues[index])))) {
+          if (mutation && (mutation.validateBinds
+              ? !mutation.validateBinds(currentBindValues)
+              : currentBindValues.length !== mutation.bindValues.length
+                || !mutation.bindValues.every((candidates, index) => candidates.includes(currentBindValues[index])))) {
             serverError = new Error('PostgreSQL peer received an unexpected record mutation bind value');
             socket.destroy();
             return;
@@ -6591,10 +6597,10 @@ async function runPostgresIntegration() {
       || counts.sslRequest !== 2
       || counts.sslRefusal !== 2
       || counts.parse !== 193
-      || counts.bind !== 288
-      || counts.describe !== 288
-      || counts.execute !== 288
-      || counts.sync !== 288
+      || counts.bind !== 290
+      || counts.describe !== 290
+      || counts.execute !== 290
+      || counts.sync !== 290
       || tlsCounts.sslRequest !== 2
       || tlsCounts.handshake < 2
       || tlsCounts.startup !== 2

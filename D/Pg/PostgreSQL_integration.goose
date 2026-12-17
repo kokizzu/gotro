@@ -69,11 +69,19 @@ fn test_postgres_session_expiry_conversion_fixture() {
         let fields = split(line, '|');
         assert(fields.len == 3);
         let value, valid = X::AnyFromJson(fields[1]);
+        let kind = X::AnyKind(value);
+        var actual: i64 = 0;
+        if kind == X::AnyKindInt || kind == X::AnyKindUInt || kind == X::AnyKindFloat {
+            let parsed, parsed_ok = S::AsF(fields[1]);
+            if parsed_ok { actual = parsed as! i64; }
+        } else {
+            actual = X::ToI(value);
+        }
         let expected, expected_valid = parse_int(fields[2]);
-        assert(valid && expected_valid && X::ToI(value) == expected);
+        assert(valid && expected_valid && actual == expected);
         cases++;
     }
-    assert(cases == 6);
+    assert(cases == 7);
 }
 
 fn test_postgres_session_getstr_conversion_fixture() {
@@ -543,12 +551,21 @@ fn main() {
     assert(session_float_rounding_set_errors.len == 0 && session_float_rounding_count == 1);
     let session_float_rounding_text, session_float_rounding_found, session_float_rounding_errors = PgSession::GetStr(adapter, "session_records", "session-float-rounding");
     assert(session_float_rounding_errors.len == 0 && session_float_rounding_found && session_float_rounding_text == "0.1");
-    let session_integer_rounding, session_integer_rounding_valid = X::AnyFromJson("9007199254740993");
-    assert(session_integer_rounding_valid);
-    let session_integer_rounding_id, session_integer_rounding_set, session_integer_rounding_set_errors = PgSession::SetAny(adapter, "session_records", "session-integer-rounding", session_integer_rounding);
-    assert(session_integer_rounding_set_errors.len == 0 && session_integer_rounding_set && session_integer_rounding_id > 0);
-    let session_integer_rounding_text, session_integer_rounding_found, session_integer_rounding_errors = PgSession::GetStr(adapter, "session_records", "session-integer-rounding");
-    assert(session_integer_rounding_errors.len == 0 && session_integer_rounding_found && session_integer_rounding_text == "9007199254740992");
+    var session_number_rounding_params = pg::Params { .. };
+    pg::param(session_number_rounding_params, "session-number-rounding");
+    pg::param(session_number_rounding_params, "{\"value\":9007199254740993,\"expired_at\":1900000000}");
+    let session_number_rounding_count, session_number_rounding_set_errors = Pg::Exec(
+        adapter,
+        "INSERT INTO session_records (unique_id, data, created_by) VALUES ($1, $2::jsonb, 1)",
+        session_number_rounding_params,
+    );
+    assert(session_number_rounding_set_errors.len == 0 && session_number_rounding_count == 1);
+    let session_number_rounding_text, session_number_rounding_text_found, session_number_rounding_text_errors = PgSession::GetStr(adapter, "session_records", "session-number-rounding");
+    assert(session_number_rounding_text_errors.len == 0 && session_number_rounding_text_found && session_number_rounding_text == "9007199254740992");
+    let session_number_rounding_int, session_number_rounding_int_found, session_number_rounding_int_errors = PgSession::GetInt(adapter, "session_records", "session-number-rounding");
+    assert(session_number_rounding_int_errors.len == 0 && session_number_rounding_int_found && session_number_rounding_int == 9007199254740992);
+    let session_number_rounding_expiry, session_number_rounding_expiry_found, session_number_rounding_expiry_errors = PgSession::Expiry(adapter, "session_records", "session-number-rounding");
+    assert(session_number_rounding_expiry_errors.len == 0 && session_number_rounding_expiry_found && session_number_rounding_expiry == 1900000000 - T::Epoch());
     let unsupported_any = X::AnyExtension(-7, "\x01\x02");
     let unsupported_any_id, unsupported_any_ok, unsupported_any_errors = PgSession::SetAny(adapter, "session_records", "unsupported-any", unsupported_any);
     assert(unsupported_any_errors.len == 0 && !unsupported_any_ok && unsupported_any_id == 0);

@@ -77,8 +77,8 @@ func TestPostgreSessionExpiryConversionFixture(t *testing.T) {
 		}
 		cases++
 	}
-	if cases != 6 {
-		t.Fatalf("session expiry fixture has %d cases, want 6", cases)
+	if cases != 7 {
+		t.Fatalf("session expiry fixture has %d cases, want 7", cases)
 	}
 }
 

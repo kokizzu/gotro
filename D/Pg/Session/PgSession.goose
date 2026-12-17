@@ -53,19 +53,7 @@ fn GetStr(adapter: Pg::Adapter&, table: const u8[:], key: const u8[:]) -> u8[>..
 
 // GetInt applies Go's M.SX.GetInt conversion, including booleans as 0 or 1.
 fn GetInt(adapter: Pg::Adapter&, table: const u8[:], key: const u8[:]) -> i64, bool, pg::Error[] {
-    var params = pg::Params { .. };
-    pg::param(params, key);
-    let value, found, errors = Pg::QStr(
-        adapter,
-        str(
-            "SELECT CASE WHEN jsonb_typeof(data->'value') = 'boolean' ",
-            "THEN CASE WHEN data->'value' = 'true'::jsonb THEN '1' ELSE '0' END ",
-            "ELSE COALESCE(data->>'value','') END FROM ", table,
-            " WHERE unique_id = $1 AND NOT is_deleted",
-        ),
-        params,
-    );
-    return X::ToI(value), found, errors;
+    return get_session_int_field(adapter, table, key, "value");
 }
 
 // GetJson returns an object-valued session entry as owned JSON text. Goose uses
@@ -104,22 +92,38 @@ fn GetAny(adapter: Pg::Adapter&, table: const u8[:], key: const u8[:]) -> X::Any
 // A found record without an expiry returns zero; an already-expired record may
 // return a negative value.
 fn Expiry(adapter: Pg::Adapter&, table: const u8[:], key: const u8[:]) -> i64, bool, pg::Error[] {
+    let expiry, found, errors = get_session_int_field(adapter, table, key, "expired_at");
+    if errors.len > 0 || !found { return 0, found, errors; }
+    if expiry < 1 { return 0, true, []; }
+    return expiry - T::Epoch(), true, [];
+}
+
+// Match Go's JSON map accessors: numbers have already become float64, while
+// string values still use X::ToI's integer-then-float conversion.
+fn get_session_int_field(adapter: Pg::Adapter&, table: const u8[:], key: const u8[:], field: const u8[:]) -> i64, bool, pg::Error[] {
     var params = pg::Params { .. };
     pg::param(params, key);
-    let expiry_text, found, errors = Pg::QStr(
+    let tagged, found, errors = Pg::QStr(
         adapter,
         str(
-            "SELECT CASE WHEN jsonb_typeof(data->'expired_at') = 'boolean' ",
-            "THEN CASE WHEN data->'expired_at' = 'true'::jsonb THEN '1' ELSE '0' END ",
-            "ELSE COALESCE(data->>'expired_at','') END FROM ", table,
+            "SELECT CASE WHEN jsonb_typeof(data->'", field, "') = 'number' ",
+            "THEN 'n:' || COALESCE(data->>'", field, "','') ",
+            "WHEN jsonb_typeof(data->'", field, "') = 'boolean' ",
+            "THEN 'b:' || CASE WHEN data->'", field, "' = 'true'::jsonb THEN '1' ELSE '0' END ",
+            "ELSE 's:' || COALESCE(data->>'", field, "','') END FROM ", table,
             " WHERE unique_id = $1 AND NOT is_deleted",
         ),
         params,
     );
     if errors.len > 0 || !found { return 0, found, errors; }
-    let expiry = X::ToI(expiry_text);
-    if expiry < 1 { return 0, true, []; }
-    return expiry - T::Epoch(), true, [];
+    if tagged.len < 2 || tagged[1] != ':' { return 0, false, []; }
+    let value = tagged[2..];
+    if tagged[0] == 'n' {
+        let numeric, valid = S::AsF(value);
+        if !valid { return 0, true, []; }
+        return numeric as! i64, true, [];
+    }
+    return X::ToI(value), true, [];
 }
 
 // Typed setters preserve other data keys and any existing expiry.
