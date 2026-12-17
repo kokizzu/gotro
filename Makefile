@@ -4,6 +4,8 @@
 .PHONY: test-time-iso-parity
 .PHONY: test-dummy-session-parity
 .PHONY: test-ramcache-prefix-parity
+.PHONY: test-ramcache-ttl-parity
+.PHONY: test-ramcache-parity
 # Go oracle and Goose tests for ISO fractional formatting with IANA locations.
 test-time-iso-parity:
 	go test -count=1 ./T
@@ -14,10 +16,13 @@ test-dummy-session-parity:
 	go test -count=1 ./D -run '^TestDummySession'
 	$(MAKE) -s goose-test-file TEST_FILE=D/Dummy/Dummy_test.goose
 
-# Go/Goose parity for RamCache prefix invalidation and TTL-bucket keys.
-test-ramcache-prefix-parity:
-	go test -count=1 ./D -run '^TestRamCacheDeletePrefix$$'
+# Full focused Go/Goose parity check for RamCache behavior.
+test-ramcache-parity:
+	go test -count=1 ./D -run '^TestRamCache(DeletePrefix|PerEntryTTL)$$'
 	$(MAKE) -s goose-test-file TEST_FILE=D/RamCache/RamCache_test.goose
+
+# Backward-compatible focused target names run the complete parity check.
+test-ramcache-prefix-parity test-ramcache-ttl-parity: test-ramcache-parity
 
 .PHONY: test-w2-mail
 .PHONY: test-w2-session

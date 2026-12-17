@@ -22,6 +22,10 @@ fn main() {
     let custom_boundary_hit = RamCache::get_value_at(cache, "custom-boundary", 61);
     assert(custom_boundary_hit.kind == Dummy::ValueKindInt && custom_boundary_hit.integer == 88);
     assert(RamCache::get_value_at(cache, "custom-boundary", 179).kind == Dummy::ValueKindMissing);
+    assert(RamCache::store_with_ttl(cache, "short-boundary", Dummy::Int(24), 30, 59));
+    let short_boundary_hit = RamCache::get_value_at(cache, "short-boundary", 88);
+    assert(short_boundary_hit.kind == Dummy::ValueKindInt && short_boundary_hit.integer == 24);
+    assert(RamCache::get_value_at(cache, "short-boundary", 89).kind == Dummy::ValueKindMissing);
     assert(RamCache::SetValueTTL(cache, "custom-ttl", Dummy::Int(31), 120));
     let custom_ttl = RamCache::GetValue(cache, "custom-ttl");
     assert(custom_ttl.kind == Dummy::ValueKindInt && custom_ttl.integer == 31);
