@@ -281,8 +281,9 @@ it to an empty, non-null array.
 
 `A::MSX` is the distinct packed counterpart of Go's `[]map[string]any`. Use
 the `X::MSX*` helpers to append, read, edit, clear, and convert it. They accept
-only maps with unique string keys; checked serialization and parsing reject
-entries that violate that shape. It uses the same compact tagged-entry and
+maps with unique string keys and explicit `X::AnyNull` values for nil map
+elements; checked serialization and parsing reject other entry types or maps
+with duplicate or non-string keys. It uses the same compact tagged-entry and
 shared-payload layout as `A::X`, but generic AnyArray functions cannot accept
 it. Direct mutation of its public storage fields can still bypass validation.
 

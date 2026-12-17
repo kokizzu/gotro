@@ -230,6 +230,34 @@ fn main() {
     let expected_map_array = X::AnyArrayFinish(expected_map_array_builder);
     assert(map_array_msgp == X::AnyMessagePack(expected_map_array));
 
+    let nil_map = X::AnyNull();
+    var nullable_map_array = A::MSX { .. };
+    assert(X::MSXPush(nullable_map_array, nil_map));
+    assert(X::MSXPush(nullable_map_array, first_map));
+    assert(X::MSXLen(nullable_map_array) == 2);
+    let nullable_map_json, nullable_map_json_ok = X::MSXToJson(nullable_map_array);
+    assert(nullable_map_json_ok && nullable_map_json == "[null,{\"id\":7}]");
+    let nullable_map_msgp, nullable_map_msgp_ok = X::MSXToMsgpChecked(nullable_map_array);
+    assert(nullable_map_msgp_ok);
+    var nullable_reference_builder = X::AnyArrayBegin();
+    assert(X::AnyArrayAppend(nullable_reference_builder, nil_map));
+    assert(X::AnyArrayAppend(nullable_reference_builder, first_map));
+    let nullable_reference = X::AnyArrayFinish(nullable_reference_builder);
+    assert(nullable_map_msgp == X::AnyMessagePack(nullable_reference));
+    var nullable_from_json = A::MSX { .. };
+    assert(X::MSXFromJson(nullable_from_json, nullable_map_json));
+    assert(X::MSXToMsgp(nullable_from_json) == nullable_map_msgp);
+    var nullable_from_msgp = A::MSX { .. };
+    assert(X::MSXFromMsgp(nullable_from_msgp, nullable_map_msgp));
+    assert(X::MSXToJson(nullable_from_msgp) == nullable_map_json);
+    let decoded_nil_map, decoded_nil_map_ok = X::MSXAt(nullable_from_msgp, 0);
+    assert(decoded_nil_map_ok && X::AnyIsNull(decoded_nil_map));
+    assert(X::MSXSet(nullable_map_array, 1, nil_map));
+    assert(X::MSXInsert(nullable_map_array, 1, first_map));
+    let removed_nil_map, removed_nil_map_ok = X::MSXRemove(nullable_map_array, 2);
+    assert(removed_nil_map_ok && X::AnyIsNull(removed_nil_map));
+    assert(X::MSXToJson(nullable_map_array) == nullable_map_json);
+
     var parsed_map_array = A::MSX { .. };
     assert(X::MSXFromJson(parsed_map_array, map_array_json));
     assert(X::MSXLen(parsed_map_array) == 2);

@@ -173,6 +173,18 @@ func TestTimeMsgpackAndMapConverters(t *testing.T) {
 	if got, want := ToJson(mapArray), `[{"id":7},{"label":"second"}]`; got != want {
 		t.Fatalf("ToJson dynamic map array mismatch: want=%q got=%q", want, got)
 	}
+	mapArrayWithNil := A.MSX{nil, {`id`: int64(7)}}
+	if got, want := ToJson(mapArrayWithNil), `[null,{"id":7}]`; got != want {
+		t.Fatalf("ToJson dynamic map array with nil map mismatch: want=%q got=%q", want, got)
+	}
+	mapArrayWithNilMsgp := ToMsgp(mapArrayWithNil)
+	if !bytes.Equal(mapArrayWithNilMsgp, []byte{0x92, 0xc0, 0x81, 0xa2, 'i', 'd', 0xd3, 0, 0, 0, 0, 0, 0, 0, 7}) {
+		t.Fatalf("MessagePack dynamic map array with nil map mismatch: %x", mapArrayWithNilMsgp)
+	}
+	var decodedMapArrayWithNil A.MSX
+	if !FromMsgp(mapArrayWithNilMsgp, &decodedMapArrayWithNil) || len(decodedMapArrayWithNil) != 2 || decodedMapArrayWithNil[0] != nil {
+		t.Fatalf("MessagePack dynamic map array nil-map round trip mismatch: %#v", decodedMapArrayWithNil)
+	}
 	if got, want := ToJsonPretty(mapArray), "[\n  {\n    \"id\": 7\n  },\n  {\n    \"label\": \"second\"\n  }\n]"; got != want {
 		t.Fatalf("ToJsonPretty dynamic map array mismatch: want=%q got=%q", want, got)
 	}

@@ -735,11 +735,13 @@ fn AnyMapEntry(value: Any&, index: i64) -> Any, Any, bool {
     return Any { .. }, Any { .. }, false;
 }
 
-fn msgp_string_map_is_valid(encoded: const u8[:]) -> bool {
+fn msgp_string_map_is_valid(encoded: const u8[:], allow_null: bool) -> bool {
     let end, end_valid = S::MsgpValueEnd(encoded, 0);
     if !end_valid || end != encoded.len { return false; }
     let map, map_valid = S::MsgpReadValue(encoded, 0);
-    if !map_valid || map.kind != AnyKindMap { return false; }
+    if !map_valid { return false; }
+    if map.kind == AnyKindNil { return allow_null; }
+    if map.kind != AnyKindMap { return false; }
     let count, cursor_start, header_valid = S::MsgpMapHeaderAt(encoded, 0);
     if !header_valid { return false; }
 
@@ -760,8 +762,13 @@ fn msgp_string_map_is_valid(encoded: const u8[:]) -> bool {
 }
 
 fn any_string_map_payload(value: Any&) -> const u8[:], bool {
-    if value.kind != AnyTag.MessagePack || !msgp_string_map_is_valid(value.data) { return "", false; }
+    if value.kind != AnyTag.MessagePack || !msgp_string_map_is_valid(value.data, false) { return "", false; }
     return value.data, true;
+}
+
+fn any_msx_element_payload(value: Any&) -> const u8[:], bool {
+    if AnyKind(value) == AnyKindNil { return "\xC0", true; }
+    return any_string_map_payload(value);
 }
 
 fn msx_stored_payload_at(values: A::MSX&, index: i64) -> const u8[:], bool {
@@ -774,7 +781,7 @@ fn msx_stored_payload_at(values: A::MSX&, index: i64) -> const u8[:], bool {
 
 fn msx_payload_at(values: A::MSX&, index: i64) -> const u8[:], bool {
     let encoded, stored = msx_stored_payload_at(values, index);
-    if !stored || !msgp_string_map_is_valid(encoded) { return "", false; }
+    if !stored || !msgp_string_map_is_valid(encoded, true) { return "", false; }
     return encoded, true;
 }
 
@@ -813,9 +820,9 @@ fn MSXSetNull(values: A::MSX&) {
 
 fn MSXIsNull(values: A::MSX&) -> bool { return values.is_null; }
 
-// MSXPush appends a map with unique string keys to the packed A.MSX array.
+// MSXPush appends a map with unique string keys, or a nil map, to A.MSX.
 fn MSXPush(values: A::MSX&, map: Any&) -> bool {
-    let encoded, valid = any_string_map_payload(map);
+    let encoded, valid = any_msx_element_payload(map);
     if !valid { return false; }
     return msx_append_encoded(values, encoded);
 }
@@ -830,7 +837,7 @@ fn MSXAt(values: A::MSX&, index: i64) -> Any, bool {
 
 fn MSXSet(values: A::MSX&, index: i64, map: Any&) -> bool {
     if index < 0 || index >= values.items.len || !msx_array_is_valid(values) { return false; }
-    let encoded_map, map_valid = any_string_map_payload(map);
+    let encoded_map, map_valid = any_msx_element_payload(map);
     if !map_valid { return false; }
     var updated = A::MSX { .. };
     for current in values.items.len {
@@ -848,7 +855,7 @@ fn MSXSet(values: A::MSX&, index: i64, map: Any&) -> bool {
 
 fn MSXInsert(values: A::MSX&, index: i64, map: Any&) -> bool {
     if index < 0 || index > values.items.len || !msx_array_is_valid(values) { return false; }
-    let encoded_map, map_valid = any_string_map_payload(map);
+    let encoded_map, map_valid = any_msx_element_payload(map);
     if !map_valid { return false; }
     var updated = A::MSX { .. };
     for current in values.items.len {
@@ -941,7 +948,7 @@ fn MSXFromMsgp(values: A::MSX&, source: const u8[:]) -> bool {
         let item_end, item_valid = S::MsgpValueEnd(source, cursor);
         if !item_valid { return false; }
         let map_payload = source[cursor..item_end];
-        if !msgp_string_map_is_valid(map_payload) || !msx_append_encoded(updated, map_payload) { return false; }
+        if !msgp_string_map_is_valid(map_payload, true) || !msx_append_encoded(updated, map_payload) { return false; }
         cursor = item_end;
     }
     if cursor != source.len { return false; }
