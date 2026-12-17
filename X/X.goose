@@ -898,6 +898,14 @@ fn MSXToJson(values: A::MSX&) -> u8[>..], bool {
     return AnyToJson(map_array);
 }
 
+fn MSXToJsonPretty(values: A::MSX&) -> u8[>..], bool {
+    let encoded, encoded_valid = MSXToMsgpChecked(values);
+    if !encoded_valid { return [], false; }
+    let map_array, valid = AnyFromMsgp(encoded);
+    if !valid || AnyKind(map_array) != AnyKindArray { return [], false; }
+    return AnyToJsonPretty(map_array);
+}
+
 fn MSXFromMsgp(values: A::MSX&, source: const u8[:]) -> bool {
     let source_end, source_valid = S::MsgpValueEnd(source, 0);
     if !source_valid || source_end != source.len { return false; }
@@ -1605,6 +1613,10 @@ fn ToJsonPretty(value: Any&) -> u8[>..], bool {
 
 fn ToJsonPretty(values: AnyArray&) -> u8[>..], bool {
     return AnyArrayToJsonPretty(values);
+}
+
+fn ToJsonPretty(values: A::MSX&) -> u8[>..], bool {
+    return MSXToJsonPretty(values);
 }
 
 fn x_any_json5_map_key_mode(source: const u8[:], offset: i64) -> i64, bool {
@@ -2573,6 +2585,12 @@ fn ToJson(value: Any&) -> u8[>..] {
 
 fn ToJson(values: AnyArray&) -> u8[>..] {
     let encoded, valid = AnyArrayToJson(values);
+    if !valid { return []; }
+    return encoded;
+}
+
+fn ToJson(values: A::MSX&) -> u8[>..] {
+    let encoded, valid = MSXToJson(values);
     if !valid { return []; }
     return encoded;
 }

@@ -176,9 +176,9 @@ test-crypto-aes-gcm: goose-fetch
 	$(MAKE) -s goose-test-file TEST_FILE=S/Crypto_test.goose
 	node scripts/goose.mjs test-crypto-interoperability
 
-# Go/Goose parity for X scalar and array conversions.
+# Go/Goose parity for X scalar, dynamic-array, and map-array conversions.
 test-x-any-array-conversion-parity:
-	go test -count=1 ./X -run '^(TestNumericConverters|TestStringBoolAndArrayConverters)$$'
+	go test -count=1 ./X -run '^(TestNumericConverters|TestStringBoolAndArrayConverters|TestTimeMsgpackAndMapConverters)$$'
 	$(MAKE) -s goose-test-file TEST_FILE=X/Conversion_test.goose
 
 # Go/Goose parity for X::Any date-time text and MessagePack timestamps.

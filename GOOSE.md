@@ -267,9 +267,13 @@ distinguish failure from valid empty-array encoding; the existing
 `A::ToMsgp` and `X::AnyArrayToMsgp` remain convenience wrappers.
 `X::AnyArrayToJson` and `X::AnyArrayToJsonPretty` return success flags; the
 Go-named `X::ToJson(AnyArray&)` and `X::ToJsonPretty(AnyArray&)` overloads are
-their convenience entry points for dynamic arrays. JSON parsing uses
-`X::AnyArrayFromJson`. MessagePack and JSON imports build a temporary array and
-replace the destination only after the complete input has been accepted.
+their convenience entry points for dynamic arrays. The packed map-array type
+`A::MSX` has the corresponding checked `MSXToJson`/`MSXToJsonPretty` helpers and
+`ToJson`/`ToJsonPretty` overloads. JSON parsing uses `X::AnyArrayFromJson` and
+`X::MSXFromJson`. MessagePack and JSON imports build a temporary array and
+replace the destination only after the complete input has been accepted. A
+Goose `A::MSX` is always a concrete array and cannot preserve a nil Go slice;
+use `X::AnyNull` when JSON `null` is required.
 
 `A::MSX` is the distinct packed counterpart of Go's `[]map[string]any`. Use
 the `X::MSX*` helpers to append, read, edit, clear, and convert it. They accept

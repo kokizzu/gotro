@@ -169,6 +169,21 @@ func TestTimeMsgpackAndMapConverters(t *testing.T) {
 	if got := ToJsonPretty(map[string]any{`a`: 1}); !strings.Contains(got, "\n") {
 		t.Fatalf("ToJsonPretty should be multiline: %q", got)
 	}
+	mapArray := A.MSX{{`id`: int64(7)}, {`label`: `second`}}
+	if got, want := ToJson(mapArray), `[{"id":7},{"label":"second"}]`; got != want {
+		t.Fatalf("ToJson dynamic map array mismatch: want=%q got=%q", want, got)
+	}
+	if got, want := ToJsonPretty(mapArray), "[\n  {\n    \"id\": 7\n  },\n  {\n    \"label\": \"second\"\n  }\n]"; got != want {
+		t.Fatalf("ToJsonPretty dynamic map array mismatch: want=%q got=%q", want, got)
+	}
+	emptyMapArray := A.MSX{}
+	if ToJson(emptyMapArray) != `[]` || ToJsonPretty(emptyMapArray) != `[]` {
+		t.Fatalf("ToJson empty dynamic map array mismatch")
+	}
+	var nilMapArray A.MSX
+	if ToJson(nilMapArray) != `null` || ToJsonPretty(nilMapArray) != `null` {
+		t.Fatalf("Go ToJson nil dynamic map array should encode null")
+	}
 	if got := ToYaml(map[string]any{`a`: 1}); !strings.Contains(got, "a: 1") {
 		t.Fatalf("ToYaml mismatch: %q", got)
 	}
