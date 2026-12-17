@@ -1,0 +1,10 @@
+# case|id|data-json|unique-id|action|key|value-json|condition|want-data-json|want-nondata-json|want-unique-id|want-log
+new-set|0|{}||set|name|"Ada"|true|{"name":"Ada"}|{}||"name" = "Ada"@BR@
+changed-set|7|{"name":"Old"}||set|name|"New"|true|{"name":"New"}|{}||"name" from "Old" to "New"@BR@
+same-set|7|{"name":"Ada"}||set|name|"Ada"|true|{"name":"Ada"}|{}||
+once-existing|7|{"name":"Old"}||once|name|"New"|true|{"name":"Old"}|{}||NOT overwriting "name" from "Old" to "New"@BR@
+unset-existing|7|{"name":"Old"}||unset|name|null|true|{}|{}||"name" removed, previously "Old"@BR@
+new-unique|0|{}||unique|unique_id|"new-key"|true|{}|{}|new-key|"unique_id" = "new-key"@BR@
+raw-html|0|{}||raw|html|"<b>x</b>"|true|{"html":"\u003cb\u003ex\u003c/b\u003e"}|{}||"html" = "<b>x</b>"@BR@
+conditional-skip|0|{}||conditional|name|"ignored"|false|{}|{}||
+nondata-value|0|{}||nondata|rank|42|true|{}|{"rank":42}||"rank" = "42"@BR@

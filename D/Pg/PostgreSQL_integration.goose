@@ -17,9 +17,12 @@ import Pg from ".";
 import PgSession from "./Session";
 import .PostgreSQL_model;
 import .PostgreSQL_query_params;
+import .PostgreSQL_row;
 import M from "../../M";
 import RamCache from "../RamCache";
 import os;
+import W2 from "../../W2";
+import W2Http from "../../W2/http";
 
 fn pg_transaction_noop(adapter: Pg::Adapter&) -> pg::Error[] {
     assert(Pg::InTransaction(adapter));
@@ -159,6 +162,147 @@ fn test_postgres_query_params_search(adapter: Pg::Adapter&) {
     assert(second_id_ok && second_id == "43" && second_name_ok && second_name == "Grace");
 }
 
+fn test_postgres_row_email_uniqueness(adapter: Pg::Adapter&) {
+    var data, data_valid = X::AnyFromJson("{\"gmail\":\"old@gmail.com\"}");
+    var nondata, nondata_valid = X::AnyMapFromJson("{}");
+    var posts, posts_valid = X::AnyMapFromJson("{}");
+    var ajax = W2::NewAjax();
+    assert(data_valid && nondata_valid && posts_valid);
+    var row = Pg::Row { .. };
+    assert(Pg::RowInit(row, "users", 9, 0, "", data, nondata, posts, ajax));
+
+    let empty_ok, empty_errors = Pg::RowSetUserEmails(adapter, row, "", "users", "@corp.example");
+    assert(empty_ok && empty_errors.len == 0);
+    assert(Pg::RowGetStr(row, "gmail") == "old@gmail.com");
+
+    let available_ok, available_errors = Pg::RowSetUserEmails(
+        adapter, row, "Ada@corp.example", "users", "@corp.example",
+    );
+    assert(available_ok && available_errors.len == 0);
+    assert(Pg::RowGetStr(row, "office_mail") == "ada@corp.example");
+    assert(Pg::RowGetStr(row, "gmail") == "");
+    assert(!W2::AjaxHasError(row.Ajax));
+
+    let duplicate_ok, duplicate_errors = Pg::RowSetUserEmails(
+        adapter, row, "Ada@corp.example, taken@gmail.com", "users", "@corp.example",
+    );
+    assert(!duplicate_ok && duplicate_errors.len == 0);
+    assert(W2::AjaxHasError(row.Ajax));
+}
+
+fn test_postgres_row_lifecycle(adapter: Pg::Adapter&) {
+    var insert_data, insert_data_valid = X::AnyMapFromJson("{}");
+    var insert_nondata, insert_nondata_valid = X::AnyMapFromJson("{\"rank\":12}");
+    var insert_posts, insert_posts_valid = X::AnyMapFromJson("{}");
+    var insert_ajax = W2::NewAjax();
+    assert(insert_data_valid && insert_nondata_valid && insert_posts_valid);
+    var inserted = Pg::Row { .. };
+    assert(Pg::RowInit(inserted, "row_records", 0, 7, "", insert_data, insert_nondata, insert_posts, insert_ajax));
+    var insert_name = X::AnyString("Inserted");
+    Pg::RowSetVal(inserted, "name", insert_name);
+    Pg::RowSetUniqueId(inserted, "row-insert");
+    let inserted_id, insert_ok, insert_errors = Pg::RowInsert(adapter, inserted);
+    assert(insert_ok && insert_errors.len == 0 && inserted_id == 70 && Pg::RowGetId(inserted) == 70);
+    assert(X::AnyMapGetStringValue(inserted.Ajax, "id") == "70");
+
+    var duplicate_data, duplicate_data_valid = X::AnyMapFromJson("{}");
+    var duplicate_nondata, duplicate_nondata_valid = X::AnyMapFromJson("{}");
+    var duplicate_posts, duplicate_posts_valid = X::AnyMapFromJson("{}");
+    var duplicate_ajax = W2::NewAjax();
+    assert(duplicate_data_valid && duplicate_nondata_valid && duplicate_posts_valid);
+    var duplicate = Pg::Row { .. };
+    assert(Pg::RowInit(duplicate, "row_records", 0, 7, "", duplicate_data, duplicate_nondata, duplicate_posts, duplicate_ajax));
+    var duplicate_name = X::AnyString("Duplicate");
+    Pg::RowSetVal(duplicate, "name", duplicate_name);
+    Pg::RowSetUniqueId(duplicate, "row-key");
+    let duplicate_id, duplicate_ok, duplicate_errors = Pg::RowInsert(adapter, duplicate);
+    assert(!duplicate_ok && duplicate_errors.len == 0 && duplicate_id == 0);
+    assert(W2::AjaxHasError(duplicate.Ajax));
+
+    var loaded_data, loaded_data_valid = X::AnyMapFromJson("{}");
+    var loaded_nondata, loaded_nondata_valid = X::AnyMapFromJson("{}");
+    var loaded_posts, loaded_posts_valid = X::AnyMapFromJson("{}");
+    var loaded_ajax = W2::NewAjax();
+    assert(loaded_data_valid && loaded_nondata_valid && loaded_posts_valid);
+    var loaded = Pg::Row { .. };
+    assert(Pg::RowInit(loaded, "row_records", 0, 7, "", loaded_data, loaded_nondata, loaded_posts, loaded_ajax));
+    let loaded_by_id, valid_by_id, load_id_errors = Pg::RowLoadById(adapter, loaded, 42);
+    assert(loaded_by_id && valid_by_id && load_id_errors.len == 0);
+    assert(Pg::RowGetId(loaded) == 42 && Pg::RowGetUniqueId(loaded) == "row-key");
+    assert(Pg::RowGetStr(loaded, "name") == "Ada" && loaded.IsDeleted && loaded.Log.len == 0);
+    let no_change_count, no_change_ok, no_change_errors = Pg::RowUpdate(adapter, loaded);
+    assert(no_change_ok && no_change_errors.len == 0 && no_change_count == 42);
+
+    let loaded_by_unique, valid_by_unique, load_unique_errors = Pg::RowLoadByUnique(adapter, loaded, "row-key");
+    assert(loaded_by_unique && valid_by_unique && load_unique_errors.len == 0);
+    assert(Pg::RowGetId(loaded) == 42 && Pg::RowGetStr(loaded, "name") == "Ada" && loaded.Log.len == 0);
+
+    var missing_data, missing_data_valid = X::AnyMapFromJson("{}");
+    var missing_nondata, missing_nondata_valid = X::AnyMapFromJson("{}");
+    var missing_posts, missing_posts_valid = X::AnyMapFromJson("{}");
+    var missing_ajax = W2::NewAjax();
+    assert(missing_data_valid && missing_nondata_valid && missing_posts_valid);
+    var missing = Pg::Row { .. };
+    assert(Pg::RowInit(missing, "missing_records", 0, 7, "", missing_data, missing_nondata, missing_posts, missing_ajax));
+    let missing_found, missing_valid, missing_errors = Pg::RowLoadByUnique(adapter, missing, "missing-key");
+    assert(!missing_found && missing_valid && missing_errors.len == 0);
+    assert(Pg::RowGetId(missing) == 0 && Pg::RowGetUniqueId(missing) == "missing-key");
+    assert(missing.Log == str("\"unique_id\" = \"missing-key\"", S::WebBR));
+
+    var grace = X::AnyString("Grace");
+    Pg::RowSetVal(loaded, "name", grace);
+    let updated_count, update_ok, update_errors = Pg::RowUpdate(adapter, loaded);
+    assert(update_ok && update_errors.len == 0 && updated_count == 1);
+    assert(X::AnyMapGetStringValue(loaded.Ajax, "_updated") == "1");
+
+    let upserted_id, upsert_ok, upsert_errors = Pg::RowUpsert(adapter, loaded);
+    assert(upsert_ok && upsert_errors.len == 0 && upserted_id == 42 && Pg::RowGetId(loaded) == 42);
+
+    var upsert_data, upsert_data_valid = X::AnyMapFromJson("{}");
+    var upsert_nondata, upsert_nondata_valid = X::AnyMapFromJson("{}");
+    var upsert_posts, upsert_posts_valid = X::AnyMapFromJson("{}");
+    var upsert_ajax = W2::NewAjax();
+    assert(upsert_data_valid && upsert_nondata_valid && upsert_posts_valid);
+    var upsert_by_unique = Pg::Row { .. };
+    assert(Pg::RowInit(upsert_by_unique, "row_records", 0, 7, "", upsert_data, upsert_nondata, upsert_posts, upsert_ajax));
+    Pg::RowSetVal(upsert_by_unique, "name", grace);
+    Pg::RowSetUniqueId(upsert_by_unique, "row-key");
+    let unique_upsert_id, unique_upsert_ok, unique_upsert_errors = Pg::RowUpsert(adapter, upsert_by_unique);
+    assert(unique_upsert_ok && unique_upsert_errors.len == 0 && unique_upsert_id == 42);
+
+    var indate_data, indate_data_valid = X::AnyMapFromJson("{}");
+    var indate_nondata, indate_nondata_valid = X::AnyMapFromJson("{}");
+    var indate_posts, indate_posts_valid = X::AnyMapFromJson("{}");
+    var indate_ajax = W2::NewAjax();
+    assert(indate_data_valid && indate_nondata_valid && indate_posts_valid);
+    var indate = Pg::Row { .. };
+    assert(Pg::RowInit(indate, "row_records", 0, 7, "", indate_data, indate_nondata, indate_posts, indate_ajax));
+    var indate_name = X::AnyString("Indate");
+    Pg::RowSetVal(indate, "name", indate_name);
+    Pg::RowSetUniqueId(indate, "row-indate");
+    let indate_id, indate_ok, indate_errors = Pg::RowIndate(adapter, indate);
+    assert(indate_ok && indate_errors.len == 0 && indate_id == 71);
+
+    let indate_update_id, indate_update_ok, indate_update_errors = Pg::RowIndate(adapter, loaded);
+    assert(indate_update_ok && indate_update_errors.len == 0 && indate_update_id == 42);
+
+    let deleted, delete_errors = Pg::RowDelete(adapter, loaded);
+    assert(deleted && delete_errors.len == 0 && loaded.IsDeleted);
+    let restored, restore_errors = Pg::RowRestore(adapter, loaded);
+    assert(restored && restore_errors.len == 0 && !loaded.IsDeleted);
+
+    var failed_data, failed_data_valid = X::AnyMapFromJson("{}");
+    var failed_nondata, failed_nondata_valid = X::AnyMapFromJson("{}");
+    var failed_posts, failed_posts_valid = X::AnyMapFromJson("{}");
+    var failed_ajax = W2::NewAjax();
+    assert(failed_data_valid && failed_nondata_valid && failed_posts_valid);
+    var failed = Pg::Row { .. };
+    assert(Pg::RowInit(failed, "row_records", 404, 99, "row-key", failed_data, failed_nondata, failed_posts, failed_ajax));
+    Pg::RowSetVal(failed, "name", grace);
+    let failed_count, failed_ok, failed_errors = Pg::RowUpdate(adapter, failed);
+    assert(!failed_ok && failed_errors.len == 0 && failed_count == 0 && W2::AjaxHasError(failed.Ajax));
+}
+
 fn main() {
     var port_text: u8[>..] = [];
     assert(env("GOTRO_PG_TEST_PORT", port_text));
@@ -176,6 +320,8 @@ fn main() {
     test_postgres_array_parameter_bindings(adapter);
     test_postgres_base_record(adapter);
     test_postgres_query_params_search(adapter);
+    test_postgres_row_email_uniqueness(adapter);
+    test_postgres_row_lifecycle(adapter);
 
     let session_string, session_string_found, session_string_errors = PgSession::GetStr(adapter, "session_records", "session-key");
     assert(session_string_errors.len == 0 && session_string_found && session_string == "session-value");

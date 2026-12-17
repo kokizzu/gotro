@@ -435,6 +435,20 @@ strings, and page rows are returned in a caller-owned `S::JsonTree`.
 correction, and returns explicit adapter errors. `W.Posts` extraction and the
 `W.Ajax` response bridge remain in the Go request layer.
 
+`Pg::Row` in `D/Pg/PostgreSQL_row.goose` ports the portable record state and
+lifecycle over caller-owned `X::Any` maps for JSON data, non-data columns,
+request fields, and Ajax output. Initialize it explicitly with `RowInit` or
+`RowInitEmpty`; use `RowSet*`/`RowGet*` for field changes and
+`RowLoadById`/`RowLoadByUnique`, `RowInsert`, `RowUpdate`, `RowUpsert`,
+`RowIndate`, `RowDelete`, and `RowRestore` for persistence. Database methods
+return operation status and `pg::Error[]` instead of panicking. Email fields
+are categorized by `RowSetUserEmails` using caller-supplied office suffix and
+table name; field and value comparisons use bound parameters. Table names and
+non-data column names are trusted SQL identifiers. Goose keeps request parsing,
+Ajax structures, and transaction ownership explicit; Go's `W.RequestModel`,
+`W.Posts`/`W.Ajax` object model, callbacks, and global office-mail setting are
+not implicitly reproduced. Permanent erase is not exposed.
+
 `D/Pg/Session` ports PostgreSQL session reads, writes, expiry, soft deletion, and
 atomic increment using the existing Goose PostgreSQL adapter and parameterized
 queries. String, integer, float, and boolean values have typed setters and
@@ -1285,8 +1299,8 @@ Goose ports those operations. It has no PostgreSQL ORM source generator or
 general schema migration engine to port. Goose has explicit ports for
 `FieldModel`/`TableModel` metadata and the portable `QueryParams` SQL/search
 path, using caller-owned `X::AnyArray`, `X::Any`, and `S::JsonTree` adapters.
-The higher-level Go `Pg.Row` lifecycle still depends on `W.RequestModel`,
-`W.Posts`, `W.Ajax`, and Go transaction/logging callbacks; it has not been
-ported and needs explicit record/request/result inputs instead of Go runtime
-objects. The PostgreSQL integration suite uses local protocol peers; it does
-not replace validation against a live PostgreSQL server.
+The Go `Pg.Row` lifecycle now has an explicit Goose counterpart using owned
+`X::Any` data/request/result maps and `Pg::Adapter`; Go request-model pointers,
+callbacks, global configuration, and permanent erase remain caller-owned or
+unsupported. The PostgreSQL integration suite uses local protocol peers; it
+does not replace validation against a live PostgreSQL server.

@@ -1,0 +1,6 @@
+# case|id|initial-json|emails|office-suffix|duplicate-id|want-ok|want-fields-ok|want-json|want-log|want-error|want-query-count
+empty-input|5|{"gmail":"keep@gmail.com"}|@empty@|@corp.example|0|true|true|{"gmail":"keep@gmail.com"}||false|0
+categorize-providers|7|{}|Ada@corp.example, A@Gmail.com, B@yahoo.com, C@hotmail.com, D@other.net|@corp.example|0|true|true|{"email":"d@other.net","gmail":"a@gmail.com","office_mail":"ada@corp.example","outlook":"c@hotmail.com","yahoo":"b@yahoo.com"}|"office_mail" from "" to "ada@corp.example"@BR@"gmail" from "" to "a@gmail.com"@BR@"yahoo" from "" to "b@yahoo.com"@BR@"outlook" from "" to "c@hotmail.com"@BR@"email" from "" to "d@other.net"@BR@|false|5
+last-per-category-wins|3|{}|first@gmail.com, last@gmail.com|@corp.example|0|true|true|{"email":"","gmail":"last@gmail.com","office_mail":"","outlook":"","yahoo":""}|"gmail" from "" to "last@gmail.com"@BR@|false|1
+invalid-input-is-atomic|4|{"gmail":"old@gmail.com"}|new@gmail.com, bad@@example|@corp.example|0|false|false|{"gmail":"old@gmail.com"}||false|0
+duplicate-email|9|{}|taken@gmail.com|@corp.example|42|false|true|{"email":"","gmail":"taken@gmail.com","office_mail":"","outlook":"","yahoo":""}|"gmail" from "" to "taken@gmail.com"@BR@|true|1

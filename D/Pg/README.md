@@ -26,6 +26,19 @@ stores the JSON object as `X::Any`; use `BaseDataToMap`, `BaseMapToData`,
 `BaseDelete`, or `BaseRestore` for persistence. Table names are trusted SQL
 identifiers, as with the other `Pg` table helpers.
 
+`Pg::Row` in `PostgreSQL_row.goose` provides the higher-level record lifecycle
+with explicit inputs: caller-owned `X::Any` maps hold data, non-data columns,
+posted fields, and Ajax results. Initialize through `RowInit` or `RowInitEmpty`,
+use its `RowSet*`/`RowGet*` field helpers, then call `RowLoadById` or
+`RowLoadByUnique`, `RowInsert`, `RowUpdate`, `RowUpsert`, `RowIndate`,
+`RowDelete`, or `RowRestore`. These methods return status and `pg::Error[]`;
+callers retain transaction and request ownership. `RowSetUserEmails` takes an
+explicit office-mail suffix and trusted table name, categorizes addresses, and
+uses bound values for uniqueness checks. Table and non-data column names are
+trusted SQL identifiers. Go's `W.RequestModel`, `W.Posts`, `W.Ajax`, callback
+logging, global office-mail configuration, and permanent erase are not
+implicitly ported.
+
 `Pg::FieldModel` and `Pg::TableModel` provide the portable part of Go's
 PostgreSQL query metadata: typed SQL column expressions, SELECT and no-join
 lists, table query composition, form/grid metadata, and field lookup. Goose

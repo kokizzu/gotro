@@ -1,0 +1,16 @@
+# case|id|action|key|post-value|initial-json|want-json|want-log|want-error
+new-string|0|str|name|Ada|{}|{"name":"Ada"}|"name" = "Ada"@BR@|false
+xss-string|0|str|name|<b>Ada</b>|{}|{"name":"\u0026lt;b\u0026gt;Ada\u0026lt;/b\u0026gt;"}|"name" = "&lt;b&gt;Ada&lt;/b&gt;"@BR@|false
+empty-string|7|str|name|@empty@|{"name":"Old"}|{"name":"Old"}||false
+integer|0|int|count|42|{}|{"count":42}|"count" = "42"@BR@|false
+invalid-integer|0|int|count|abc|{}|{"count":0}|"count" = "0"@BR@|false
+float|0|float|ratio|1.25|{}|{"ratio":1.25}|"ratio" = "1.25"@BR@|false
+blank-float|7|float|ratio|@spaces@|{"ratio":2.5}|{}|"ratio" removed, previously "2.5"@BR@|false
+false-bool|0|bool|active|false|{}|{"active":false}|"active" = "false"@BR@|false
+phone|0|phone|phone|+1 (555) 23x|{}|{"phone":"+1 555 23"}|"phone" = "+1 555 23"@BR@|false
+clock|0|clock|start|8.9|{}|{"start":"08:09"}|"start" = "08:09"@BR@|false
+invalid-clock|7|clock|start|24:01|{"start":"12:30"}|{"start":"12:30"}||true
+json-integers|0|json-int|numbers|[1,2,3]|{}|{"numbers":[1,2,3]}|"numbers" = "[1,2,3]"@BR@|false
+json-strings|0|json-str|names|["Ada","Lin"]|{}|{"names":["Ada","Lin"]}|"names" = "[&quot;Ada&quot;,&quot;Lin&quot;]"@BR@|false
+json-objects|0|json-obj|people|[{"name":"Ada"},null]|{}|{"people":[{"name":"Ada"},null]}|"people" = "[{&quot;name&quot;:&quot;Ada&quot;},null]"@BR@|false
+json-map|0|json-map|settings|{"active":true,"count":2}|{}|{"settings":{"active":true,"count":2}}|"settings" = "{&quot;active&quot;:true,&quot;count&quot;:2}"@BR@|false

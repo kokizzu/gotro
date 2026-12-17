@@ -14,9 +14,11 @@ import (
 )
 
 type queryCapture struct {
-	query   string
-	queries []string
-	args    []driver.NamedValue
+	query          string
+	queries        []string
+	args           []driver.NamedValue
+	countResult    driver.Value
+	countResultSet bool
 }
 
 type queryConnector struct {
@@ -49,8 +51,12 @@ func (c *queryConn) QueryContext(_ context.Context, query string, args []driver.
 	c.capture.query = query
 	c.capture.queries = append(c.capture.queries, query)
 	c.capture.args = append([]driver.NamedValue(nil), args...)
-	if strings.Contains(query, "SELECT COUNT(*)") {
-		return &queryRows{columns: []string{"count"}, values: []driver.Value{int64(7)}}, nil
+	if strings.Contains(query, "SELECT COUNT(*)") || strings.Contains(query, "SELECT COALESCE((SELECT id FROM") {
+		count := driver.Value(int64(7))
+		if c.capture.countResultSet {
+			count = c.capture.countResult
+		}
+		return &queryRows{columns: []string{"count"}, values: []driver.Value{count}}, nil
 	}
 	return &queryRows{}, nil
 }

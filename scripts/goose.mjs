@@ -5649,6 +5649,16 @@ async function runPostgresIntegration() {
     ['UPDATE sample_records SET score = $1, updated_by = $2 WHERE id = $3', {
       bindValues: [['99'], ['7'], ['43']], commandComplete: 'UPDATE 1',
     }],
+    ['UPDATE row_records SET deleted_by = $1, is_deleted = $2 WHERE id = $3', {
+      bindValues: [['7'], ['t', 'true'], ['42']], commandComplete: 'UPDATE 1',
+    }],
+    ['UPDATE row_records SET is_deleted = $1, restored_by = $2 WHERE id = $3', {
+      bindValues: [['f', 'false'], ['7'], ['42']], commandComplete: 'UPDATE 1',
+    }],
+    ['UPDATE row_records SET data = $1, unique_id = $2, updated_by = $3 WHERE id = $4', {
+      bindValues: [['{"name":"Grace"}'], ['row-key'], ['7', '99'], ['42', '404']],
+      commandComplete: 'UPDATE 1', commandCompleteByBind: new Map([['404', 'UPDATE 0']]),
+    }],
     ['UPDATE session_records SET deleted_by = $1, is_deleted = TRUE WHERE unique_id = $2 AND NOT is_deleted', {
       bindValues: [['1'], ['session-delete-key']], commandComplete: 'UPDATE 1',
     }],
@@ -5688,6 +5698,27 @@ async function runPostgresIntegration() {
     }],
     ['INSERT INTO sample_records( data, unique_id, created_by ) VALUES ( $1, $2, $3 ) RETURNING id', {
       name: 'id', oid: 20, size: 8, values: ['46'], bind: ['{"name":"Ada"}', 'base-new-key', '7'],
+    }],
+    ['SELECT id FROM row_records WHERE unique_id = $1', {
+      name: 'id', oid: 20, size: 8, values: null,
+      validateBinds: (values) => values.length === 1 && ['row-insert', 'row-key'].includes(values[0]),
+      valuesByBind: new Map([['row-insert', null], ['row-key', ['42']]]),
+    }],
+    ['SELECT COUNT(*) FROM row_records WHERE id = $1', {
+      name: 'count', oid: 20, size: 8, values: null, bind: ['42'],
+      valuesByBind: new Map([['42', ['1']]]),
+    }],
+    ['INSERT INTO row_records( data, rank, unique_id, created_by ) VALUES ( $1, $2, $3, $4 ) RETURNING id', {
+      name: 'id', oid: 20, size: 8, values: null,
+      validateBinds: (values) => values.length === 4 && values[0] === '{"name":"Inserted"}'
+        && values[1] === '12' && values[2] === 'row-insert' && values[3] === '7',
+      valuesByBind: new Map([["{\"name\":\"Inserted\"}", ['70']]]),
+    }],
+    ['INSERT INTO row_records( data, unique_id, created_by ) VALUES ( $1, $2, $3 ) RETURNING id', {
+      name: 'id', oid: 20, size: 8, values: null,
+      validateBinds: (values) => values.length === 3 && values[0] === '{"name":"Indate"}'
+        && values[1] === 'row-indate' && values[2] === '7',
+      valuesByBind: new Map([["{\"name\":\"Indate\"}", ['71']]]),
     }],
     ['SELECT $1::float8', { name: 'value', oid: 701, size: 8, values: ['1.25'], bind: ['1.25'] }],
     ['SELECT $1::boolean', { name: 'value', oid: 16, size: 1, values: ['t'], bind: ['true', 't'] }],
@@ -5785,6 +5816,14 @@ async function runPostgresIntegration() {
     }],
     ['SELECT COUNT(*) FROM users WHERE id = $1', { name: 'count', oid: 20, size: 8, values: ['1'], bind: ['7'] }],
     ['SELECT unique_id FROM users WHERE id = $1', { name: 'unique_id', oid: 25, size: -1, values: ['user-key'], bind: ['7'] }],
+    ['SELECT COALESCE((SELECT id FROM users WHERE data->>$1 = $2 AND id <> $3 AND is_deleted = false LIMIT 1),0)', {
+      name: 'value', oid: 20, size: 8, values: null, bind: ['office_mail', 'gmail'],
+      validateBinds: (values) => values.length === 3 && values[2] === '9' && (
+        (values[0] === 'office_mail' && values[1] === 'ada@corp.example')
+        || (values[0] === 'gmail' && values[1] === 'taken@gmail.com')
+      ),
+      valuesByBind: new Map([['office_mail', ['0']], ['gmail', ['42']]]),
+    }],
     ['SELECT COALESCE((SELECT COUNT(*) FROM information_schema.tables WHERE table_name = $1),0)', {
       name: 'count', oid: 20, size: 8, values: null,
       bind: ['known_table', 'missing_table', "missing' OR TRUE --"],
@@ -5852,6 +5891,21 @@ async function runPostgresIntegration() {
     }],
     [sequenceSelect, { name: 'value', oid: 20, size: 8, values: ['43'] }],
   ]);
+  const rowBaseColumns = [
+    { name: 'id', oid: 20, size: 8 },
+    { name: 'unique_id', oid: 25, size: -1 },
+    { name: 'created_at', oid: 1184, size: 8 },
+    { name: 'updated_at', oid: 1184, size: 8 },
+    { name: 'deleted_at', oid: 1184, size: 8 },
+    { name: 'restored_at', oid: 1184, size: 8 },
+    { name: 'modified_at', oid: 1184, size: 8 },
+    { name: 'created_by', oid: 20, size: 8 },
+    { name: 'updated_by', oid: 20, size: 8 },
+    { name: 'deleted_by', oid: 20, size: 8 },
+    { name: 'restored_by', oid: 20, size: 8 },
+    { name: 'is_deleted', oid: 16, size: 1 },
+    { name: 'data_json', oid: 25, size: -1 },
+  ];
   const tupleQueries = new Map([
     ["SELECT 17::bigint AS integer_value, 'seventeen'::text AS text_value", {
       columns: [{ name: 'integer_value', oid: 20, size: 8 }, { name: 'text_value', oid: 25, size: -1 }],
@@ -5918,6 +5972,19 @@ async function runPostgresIntegration() {
       ],
       values: ['42', 'record-key', '2024-01-02 03:04:05.123456+00', null, '2024-01-03 00:00:00+00', null, '2024-01-04 00:00:00+00', '11', null, '7', null, 't', '{"name":"Ada"}'],
       bind: ['record-key'],
+    }],
+    ['SELECT id, unique_id, created_at, updated_at, deleted_at, restored_at, modified_at, created_by, updated_by, deleted_by, restored_by, is_deleted, COALESCE(data::text,\'\') FROM row_records WHERE id = $1', {
+      columns: rowBaseColumns,
+      values: ['42', 'row-key', '2024-01-02 03:04:05.123456+00', null, '2024-01-03 00:00:00+00', null, '2024-01-04 00:00:00+00', '11', null, '7', null, 't', '{"name":"Ada"}'],
+      bind: ['42'],
+    }],
+    ['SELECT id, unique_id, created_at, updated_at, deleted_at, restored_at, modified_at, created_by, updated_by, deleted_by, restored_by, is_deleted, COALESCE(data::text,\'\') FROM row_records WHERE unique_id = $1', {
+      columns: rowBaseColumns,
+      values: ['42', 'row-key', '2024-01-02 03:04:05.123456+00', null, '2024-01-03 00:00:00+00', null, '2024-01-04 00:00:00+00', '11', null, '7', null, 't', '{"name":"Ada"}'],
+      bind: ['row-key'],
+    }],
+    ['SELECT id, unique_id, created_at, updated_at, deleted_at, restored_at, modified_at, created_by, updated_by, deleted_by, restored_by, is_deleted, COALESCE(data::text,\'\') FROM missing_records WHERE unique_id = $1', {
+      columns: rowBaseColumns, values: null, bind: ['missing-key'],
     }],
     ['SELECT $1::text AS first_value, $2::text AS second_value', {
       columns: [{ name: 'first_value', oid: 25, size: -1 }, { name: 'second_value', oid: 25, size: -1 }],
@@ -6240,7 +6307,10 @@ async function runPostgresIntegration() {
           } else if (isInitFunction(currentQuery)) {
             socket.write(message('C', Buffer.from('CREATE FUNCTION\0')));
           } else if (mutationQueries.has(currentQuery)) {
-            socket.write(message('C', Buffer.from(`${mutationQueries.get(currentQuery).commandComplete}\0`)));
+            const mutation = mutationQueries.get(currentQuery);
+            const completion = mutation.commandCompleteByBind?.get(currentBindValues[currentBindValues.length - 1])
+              ?? mutation.commandComplete;
+            socket.write(message('C', Buffer.from(`${completion}\0`)));
           } else if (renameQueries.has(currentQuery)) {
             socket.write(message('C', Buffer.from(`${renameQueries.get(currentQuery)}\0`)));
           } else if (baseTableDdlTag(currentQuery) !== null) {
@@ -6487,11 +6557,11 @@ async function runPostgresIntegration() {
       || counts.startup !== 3
       || counts.sslRequest !== 2
       || counts.sslRefusal !== 2
-      || counts.parse !== 171
-      || counts.bind !== 242
-      || counts.describe !== 242
-      || counts.execute !== 242
-      || counts.sync !== 242
+      || counts.parse !== 187
+      || counts.bind !== 262
+      || counts.describe !== 262
+      || counts.execute !== 262
+      || counts.sync !== 262
       || tlsCounts.sslRequest !== 2
       || tlsCounts.handshake < 2
       || tlsCounts.startup !== 2
