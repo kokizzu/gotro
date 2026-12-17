@@ -1001,9 +1001,12 @@ the Go `map[string]any` helpers for explicit dynamic values. The matching
 through a success flag; JSON rejects unsupported nested values, while
 MessagePack preserves valid extensions. `M::GetInt`, `GetUint`, `GetFloat`,
 `GetStr`, and `GetBool` also expose X's scalar conversion rules for dynamic
-maps; missing or unsupported values return zero values. Custom Go types,
-pointers, and `fmt.Stringer` behavior cannot be reflected from Goose. For parsed
-JSON documents,
+maps; missing or unsupported values return zero values. `M::GetIntArr` projects
+numeric and numeric-string array members to `i64`; integer strings are appended
+once by each successful integer and float parse, matching Go. Other values are
+skipped, and missing or non-array values produce an empty array. Custom Go
+types, pointers, and `fmt.Stringer` behavior cannot be reflected from Goose. For
+parsed JSON documents,
 `M::JsonTreeGetNode` and `M::JsonTreeGetArrayNode` expose borrowed nested nodes,
 and `M::JsonTreeGetMSI`/`MSF`/`MSB`/`MIB` project supported nested maps into
 typed dictionaries. Keep the source `S::JsonTree` alive while using borrowed

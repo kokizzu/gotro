@@ -668,9 +668,12 @@ tree; use the `S::JsonTree*` readers while keeping the tree alive. The
 helpers project objects into typed dictionaries and skip members with
 incompatible value types. `JsonTreeGetIntArr` projects JSON arrays to `i64`,
 truncating fractional numbers toward zero and parsing numeric strings through
-the same integer-then-float paths as `SX.GetIntArr`. This preserves its existing
-behavior where an integer string is appended twice. Other elements are skipped;
-non-JSON Go slice element types are outside this projection.
+the same integer-then-float paths as `SX.GetIntArr`. `M::GetIntArr` provides the
+same projection for arrays inside an explicit `X::Any` map, including signed,
+unsigned, and floating-point values. Both preserve the existing behavior where
+an integer string is appended twice. Other elements are skipped, and a missing
+or non-array value produces an empty array. Neither path reflects over arbitrary
+Go runtime slice types.
 
 For fully heterogeneous values, `X::AnyFromJson` and `X::AnyArrayFromJson`
 provide MessagePack-backed dynamic values and arrays, with map and array access
@@ -683,5 +686,6 @@ also return failure for unsupported nested values, while MessagePack preserves
 valid extensions. Nested values retain their complete `X::Any` representation.
 `M::GetInt`, `GetUint`, `GetFloat`, `GetStr`, and `GetBool` also read supported
 scalar values from `X::Any` maps using X's conversions; missing or unsupported
-values return their zero value. Custom Go types, pointers, and `fmt.Stringer`
-methods are not introspected.
+values return their zero value. `M::GetIntArr` projects a dynamic array from
+such a map with Go-compatible numeric and string coercions. Custom Go types,
+pointers, and `fmt.Stringer` methods are not introspected.

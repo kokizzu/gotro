@@ -140,6 +140,34 @@ fn GetBool(value: X::Any&, key: const u8[:]) -> bool {
     return X::AnyMapGetBoolValue(value, key);
 }
 
+// GetIntArr projects an explicit dynamic array to i64 values like SX.GetIntArr.
+// Numeric values truncate to i64; numeric strings are parsed as both integer
+// and float, so an integer string is appended twice. Other values are skipped.
+fn GetIntArr(value: X::Any&, key: const u8[:]) -> i64[>..] {
+    var result: i64[>..] = [];
+    let array, found = X::AnyMapGetString(value, key);
+    if !found { return result; }
+    let count, is_array = X::AnyArrayLen(array);
+    if !is_array { return result; }
+    for index in count {
+        let child, valid = X::AnyArrayAt(array, index);
+        if !valid { continue; }
+        let kind = X::AnyKind(child);
+        if kind == X::AnyKindInt || kind == X::AnyKindUInt || kind == X::AnyKindFloat {
+            result.push(X::ToI(child));
+        } else if kind == X::AnyKindString {
+            let text, string_ok = X::AnyAsString(child);
+            if string_ok {
+                let integer, integer_ok = S::AsI(text);
+                if integer_ok { result.push(integer); }
+                let number, float_ok = S::AsF(text);
+                if float_ok { result.push(number as! i64); }
+            }
+        }
+    }
+    return result;
+}
+
 // JsonTreeGetNode and JsonTreeGetArrayNode expose nested values from a parsed
 // JSON object without inventing a dynamic any type. Returned nodes borrow the
 // JsonTree; keep the tree alive while reading them with S::JsonTree helpers.

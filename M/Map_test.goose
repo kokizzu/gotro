@@ -395,6 +395,17 @@ fn main() {
     assert(!M::GetBool(dynamic_getters, "b1") && M::GetBool(dynamic_getters, "b2"));
     assert(!M::GetBool(dynamic_getters, "b3") && M::GetBool(dynamic_getters, "b4"));
     assert(!M::GetBool(dynamic_getters, "none") && !M::GetBool(dynamic_getters, "missing"));
+    let dynamic_arrays, dynamic_arrays_ok = X::AnyFromJson(map_accessor_fixture);
+    assert(dynamic_arrays_ok);
+    assert(M::GetIntArr(dynamic_arrays, "int_values") == [0, 1, -2, 3, -4]);
+    assert(M::GetIntArr(dynamic_arrays, "string_values") == [6, 6, 7, 1]);
+    assert(M::GetIntArr(dynamic_arrays, "empty_values").len == 0);
+    assert(M::GetIntArr(dynamic_arrays, "not_array").len == 0);
+    assert(M::GetIntArr(dynamic_arrays, "nullable").len == 0);
+    assert(M::GetIntArr(dynamic_arrays, "missing").len == 0);
+    let dynamic_uint_array, dynamic_uint_array_ok = X::AnyFromJson("{\"values\":[18446744073709551615]}");
+    assert(dynamic_uint_array_ok);
+    assert(M::GetIntArr(dynamic_uint_array, "values") == [-1]);
 
     let nil_dynamic_map = X::AnyNull();
     let nil_dynamic_json, nil_dynamic_json_ok = M::ToJson(nil_dynamic_map);
