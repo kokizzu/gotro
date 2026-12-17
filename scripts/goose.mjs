@@ -5769,11 +5769,12 @@ async function runPostgresIntegration() {
       valuesByBind: new Map([['session-int-key', ['n:123']], ['session-bool-key', ['b:1']], ['session-number-rounding', ['n:9007199254740993']]]),
     }],
     ["SELECT COALESCE((data->'value')::text,'') FROM session_records WHERE unique_id = $1 AND NOT is_deleted", {
-      name: 'value', oid: 25, size: -1, values: null, bind: ['session-json-key', 'session-any-key', 'session-any-array-key', 'missing-any-key'],
+      name: 'value', oid: 25, size: -1, values: null, bind: ['session-json-key', 'session-any-key', 'session-any-array-key', 'session-int-key', 'session-null-key', 'missing-any-key'],
       valuesByBind: new Map([
         ['session-json-key', ['{"role": "member"}']],
         ['session-any-key', ['{"count": 18446744073709551615, "role": "member"}']],
         ['session-any-array-key', ['["alpha", 18446744073709551615]']],
+        ['session-int-key', ['123']], ['session-null-key', ['null']],
       ]),
     }],
     ["SELECT CASE WHEN jsonb_typeof(data->'expired_at') = 'number' THEN 'n:' || COALESCE(data->>'expired_at','') WHEN jsonb_typeof(data->'expired_at') = 'boolean' THEN 'b:' || CASE WHEN data->'expired_at' = 'true'::jsonb THEN '1' ELSE '0' END ELSE 's:' || COALESCE(data->>'expired_at','') END FROM session_records WHERE unique_id = $1 AND NOT is_deleted", {
@@ -6597,10 +6598,10 @@ async function runPostgresIntegration() {
       || counts.sslRequest !== 2
       || counts.sslRefusal !== 2
       || counts.parse !== 193
-      || counts.bind !== 290
-      || counts.describe !== 290
-      || counts.execute !== 290
-      || counts.sync !== 290
+      || counts.bind !== 292
+      || counts.describe !== 292
+      || counts.execute !== 292
+      || counts.sync !== 292
       || tlsCounts.sslRequest !== 2
       || tlsCounts.handshake < 2
       || tlsCounts.startup !== 2

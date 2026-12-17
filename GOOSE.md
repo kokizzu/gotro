@@ -496,6 +496,9 @@ number conversion through `float64` and preserve boolean conversion (`true`
 to `1`, `false` to `0`); numeric strings use Go's integer-then-float parsing.
 `GetStr` returns an empty string for stored JSON null, array, and object values,
 matching Go's `M.SX.GetStr`.
+Go's `PostgreSession.GetAnyChecked` returns the corresponding native Go JSON
+values and preserves signed/unsigned 64-bit integers like Goose `GetAny`; it
+reports missing values separately and returns database errors.
 For stored JSON numbers, Goose parses JSONB's numeric text into `float64` and
 uses Go-compatible fixed-format output; this also matches Go's precision loss
 for integer values above 2^53.

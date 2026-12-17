@@ -1,6 +1,12 @@
 package Pg
 
 import (
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"io"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/kokizzu/gotro/D"
@@ -99,6 +105,81 @@ func (sess PostgreSession) GetMSX(key string) M.SX {
 		return M.SX{}
 	}
 	return dm.GetMSX(SESSION_VALUE_KEY)
+}
+
+// GetAnyChecked reads any JSON-compatible session value, including scalars,
+// arrays, objects, and null. JSON integers retain signed or unsigned 64-bit
+// types, matching Goose PgSession.GetAny; decimal and exponent numbers are
+// float64. Missing values return found=false without an error.
+func (sess PostgreSession) GetAnyChecked(key string) (value any, found bool, err error) {
+	query := `SELECT COALESCE((data->'value')::text,'') FROM ` + ZZ(sess.Table) + ` WHERE unique_id = $1 AND NOT is_deleted`
+	var encoded string
+	if err = sess.Pool.Adapter.Get(&encoded, query, key); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, false, nil
+		}
+		return nil, false, err
+	}
+	if encoded == `` {
+		return nil, false, nil
+	}
+	value, found = sessionAnyFromJSON(encoded)
+	return value, found, nil
+}
+
+func sessionAnyFromJSON(encoded string) (any, bool) {
+	decoder := json.NewDecoder(strings.NewReader(encoded))
+	decoder.UseNumber()
+	var value any
+	if err := decoder.Decode(&value); err != nil {
+		return nil, false
+	}
+	var trailing any
+	if err := decoder.Decode(&trailing); err != io.EOF {
+		return nil, false
+	}
+	return normalizeSessionAnyNumbers(value)
+}
+
+func normalizeSessionAnyNumbers(value any) (any, bool) {
+	switch value := value.(type) {
+	case json.Number:
+		raw := value.String()
+		if !strings.ContainsAny(raw, `.eE`) {
+			if signed, err := strconv.ParseInt(raw, 10, 64); err == nil {
+				return signed, true
+			}
+			if unsigned, err := strconv.ParseUint(raw, 10, 64); err == nil {
+				return unsigned, true
+			}
+			return nil, false
+		}
+		floating, err := strconv.ParseFloat(raw, 64)
+		if err != nil {
+			return nil, false
+		}
+		return floating, true
+	case []any:
+		for index, child := range value {
+			normalized, valid := normalizeSessionAnyNumbers(child)
+			if !valid {
+				return nil, false
+			}
+			value[index] = normalized
+		}
+		return value, true
+	case map[string]any:
+		for key, child := range value {
+			normalized, valid := normalizeSessionAnyNumbers(child)
+			if !valid {
+				return nil, false
+			}
+			value[key] = normalized
+		}
+		return value, true
+	default:
+		return value, true
+	}
 }
 
 func (sess PostgreSession) Inc(key string) (ival int64) {

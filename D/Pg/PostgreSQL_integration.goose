@@ -518,6 +518,12 @@ fn main() {
     let session_any_array_json, session_any_array_json_ok = X::AnyToJson(session_any_array);
     assert(session_any_array_errors.len == 0 && session_any_array_found && session_any_array_json_ok);
     assert(session_any_array_json == "[\"alpha\",18446744073709551615]");
+    let session_any_scalar, session_any_scalar_found, session_any_scalar_errors = PgSession::GetAny(adapter, "session_records", "session-int-key");
+    let session_any_scalar_json, session_any_scalar_json_ok = X::AnyToJson(session_any_scalar);
+    assert(session_any_scalar_errors.len == 0 && session_any_scalar_found && session_any_scalar_json_ok && session_any_scalar_json == "123");
+    let session_any_null, session_any_null_found, session_any_null_errors = PgSession::GetAny(adapter, "session_records", "session-null-key");
+    let session_any_null_json, session_any_null_json_ok = X::AnyToJson(session_any_null);
+    assert(session_any_null_errors.len == 0 && session_any_null_found && session_any_null_json_ok && session_any_null_json == "null");
     let _, missing_any_found, missing_any_errors = PgSession::GetAny(adapter, "session_records", "missing-any-key");
     assert(missing_any_errors.len == 0 && !missing_any_found);
     let session_expiry, session_expiry_found, session_expiry_errors = PgSession::Expiry(adapter, "session_records", "session-expiry-key");

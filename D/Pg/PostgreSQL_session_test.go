@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -114,4 +115,92 @@ func TestPostgreSessionGetStrConversionFixture(t *testing.T) {
 	if cases != 12 {
 		t.Fatalf("session GetStr fixture has %d cases, want 12", cases)
 	}
+}
+
+func TestPostgreSessionGetAnyCheckedJSONValues(t *testing.T) {
+	cases := []struct {
+		name string
+		raw  string
+		want any
+	}{
+		{name: "string", raw: `"session"`, want: "session"},
+		{name: "integer", raw: `42`, want: int64(42)},
+		{name: "unsigned integer", raw: `18446744073709551615`, want: uint64(18446744073709551615)},
+		{name: "float", raw: `1.5`, want: float64(1.5)},
+		{name: "boolean", raw: `true`, want: true},
+		{name: "null", raw: `null`, want: nil},
+		{name: "array", raw: `[false,1.5]`, want: []any{false, float64(1.5)}},
+		{name: "object", raw: `{"nested":{"ok":true}}`, want: map[string]any{"nested": map[string]any{"ok": true}}},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			capture := &queryCapture{sessionAnyKey: "session-key", sessionAnyResult: tc.raw, sessionAnyResultSet: true}
+			db := sqlx.NewDb(sql.OpenDB(queryConnector{capture: capture}), "postgres-session-any-"+tc.name)
+			t.Cleanup(func() { _ = db.Close() })
+			session := PostgreSession{Pool: &RDBMS{Adapter: db}, Table: "session_records"}
+
+			got, found, err := session.GetAnyChecked("session-key")
+			if err != nil || !found {
+				t.Fatalf("GetAnyChecked() = (%#v, %t, %v), want a found JSON value", got, found, err)
+			}
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf("GetAnyChecked() = %#v, want %#v", got, tc.want)
+			}
+			if !strings.Contains(capture.query, `FROM "session_records" WHERE unique_id = $1 AND NOT is_deleted`) {
+				t.Fatalf("GetAnyChecked() query does not filter by quoted table and active row: %q", capture.query)
+			}
+		})
+	}
+}
+
+func TestPostgreSessionGetAnyCheckedMissingAndErrors(t *testing.T) {
+	t.Run("missing row", func(t *testing.T) {
+		capture := &queryCapture{sessionAnyKey: "missing-key"}
+		db := sqlx.NewDb(sql.OpenDB(queryConnector{capture: capture}), "postgres-session-any-missing")
+		t.Cleanup(func() { _ = db.Close() })
+		session := PostgreSession{Pool: &RDBMS{Adapter: db}, Table: "session_records"}
+
+		got, found, err := session.GetAnyChecked("missing-key")
+		if err != nil || found || got != nil {
+			t.Fatalf("GetAnyChecked() = (%#v, %t, %v), want (nil, false, nil)", got, found, err)
+		}
+	})
+
+	t.Run("database error", func(t *testing.T) {
+		wantErr := errors.New("session read failed")
+		capture := &queryCapture{sessionAnyKey: "error-key", sessionAnyError: wantErr}
+		db := sqlx.NewDb(sql.OpenDB(queryConnector{capture: capture}), "postgres-session-any-error")
+		t.Cleanup(func() { _ = db.Close() })
+		session := PostgreSession{Pool: &RDBMS{Adapter: db}, Table: "session_records"}
+
+		got, found, err := session.GetAnyChecked("error-key")
+		if !errors.Is(err, wantErr) || found || got != nil {
+			t.Fatalf("GetAnyChecked() = (%#v, %t, %v), want (nil, false, %v)", got, found, err, wantErr)
+		}
+	})
+
+	t.Run("missing value", func(t *testing.T) {
+		capture := &queryCapture{sessionAnyKey: "empty-value", sessionAnyResult: "", sessionAnyResultSet: true}
+		db := sqlx.NewDb(sql.OpenDB(queryConnector{capture: capture}), "postgres-session-any-empty-value")
+		t.Cleanup(func() { _ = db.Close() })
+		session := PostgreSession{Pool: &RDBMS{Adapter: db}, Table: "session_records"}
+
+		got, found, err := session.GetAnyChecked("empty-value")
+		if err != nil || found || got != nil {
+			t.Fatalf("GetAnyChecked() = (%#v, %t, %v), want (nil, false, nil)", got, found, err)
+		}
+	})
+
+	t.Run("out of range integer", func(t *testing.T) {
+		capture := &queryCapture{sessionAnyKey: "wide-integer", sessionAnyResult: `18446744073709551616`, sessionAnyResultSet: true}
+		db := sqlx.NewDb(sql.OpenDB(queryConnector{capture: capture}), "postgres-session-any-wide-integer")
+		t.Cleanup(func() { _ = db.Close() })
+		session := PostgreSession{Pool: &RDBMS{Adapter: db}, Table: "session_records"}
+
+		got, found, err := session.GetAnyChecked("wide-integer")
+		if err != nil || found || got != nil {
+			t.Fatalf("GetAnyChecked() = (%#v, %t, %v), want (nil, false, nil)", got, found, err)
+		}
+	})
 }
