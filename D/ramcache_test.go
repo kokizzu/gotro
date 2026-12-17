@@ -26,6 +26,15 @@ func TestRamCachePerEntryTTL(t *testing.T) {
 	if got := cache.Get("long-ttl"); !reflect.DeepEqual(got, map[string]int{"n": 1}) {
 		t.Fatalf("long-TTL value = %#v, want dynamic map", got)
 	}
+	if got, ok := cache.GetAny("long-ttl"); !ok || !reflect.DeepEqual(got, map[string]int{"n": 1}) {
+		t.Fatalf("GetAny(long-ttl) = %#v, %v; want dynamic map, true", got, ok)
+	}
+	if got := cache.GetJson("long-ttl"); got != `{"n":1}` {
+		t.Fatalf("GetJson(long-ttl) = %q, want dynamic JSON", got)
+	}
+	if _, ok := cache.GetAny("default-ttl"); ok {
+		t.Fatal("GetAny accepted a value stored through Set")
+	}
 	cache.ClearAll()
 
 	const now = 100
@@ -67,6 +76,118 @@ func TestRamCachePerEntryTTL(t *testing.T) {
 	}
 	if got := cache.Get("invalid-ttl"); got != nil {
 		t.Errorf("zero-TTL value = %#v, want nil", got)
+	}
+}
+
+func TestRamCacheTypedHelpers(t *testing.T) {
+	cache := NewRamCache(time.Minute, 1)
+	defer cache.evictionLogic.Close()
+
+	if !cache.SetValue("generic", int64(42)) {
+		t.Fatal("SetValue failed")
+	}
+	if got := cache.GetValue("generic"); got != int64(42) {
+		t.Fatalf("GetValue(generic) = %#v, want 42", got)
+	}
+	if !cache.SetStr("string", "Ada") || !cache.SetInt("integer", 42) || !cache.SetFloat("float", 3.5) || !cache.SetBool("boolean", true) {
+		t.Fatal("typed setter failed")
+	}
+	if got := cache.GetStr("string"); got != "Ada" {
+		t.Errorf("GetStr(string) = %q, want Ada", got)
+	}
+	if got := cache.GetInt("integer"); got != 42 {
+		t.Errorf("GetInt(integer) = %d, want 42", got)
+	}
+	if got := cache.GetFloat("float"); got != 3.5 {
+		t.Errorf("GetFloat(float) = %v, want 3.5", got)
+	}
+	if !cache.GetBool("boolean") {
+		t.Error("GetBool(boolean) = false, want true")
+	}
+
+	cache.SetStr("numeric-text", " 12.75 ")
+	if got := cache.GetInt("numeric-text"); got != 12 {
+		t.Errorf("GetInt(numeric-text) = %d, want 12", got)
+	}
+	if got := cache.GetFloat("numeric-text"); got != 12.75 {
+		t.Errorf("GetFloat(numeric-text) = %v, want 12.75", got)
+	}
+	cache.SetStr("false-text", " N ")
+	if cache.GetBool("false-text") {
+		t.Error("GetBool(false-text) = true, want false")
+	}
+	cache.SetStr("truthy-text", "off")
+	if !cache.GetBool("truthy-text") {
+		t.Error("GetBool(truthy-text) = false, want true")
+	}
+	cache.SetStr("invalid-number", "not-a-number")
+	if got := cache.GetInt("invalid-number"); got != 0 {
+		t.Errorf("GetInt(invalid-number) = %d, want 0", got)
+	}
+	if got := cache.GetFloat("invalid-number"); got != 0 {
+		t.Errorf("GetFloat(invalid-number) = %v, want 0", got)
+	}
+
+	const objectJSON = `{"ok":true,"score":7}`
+	if !cache.SetJsonChecked("json", objectJSON) {
+		t.Fatal("SetJsonChecked rejected valid JSON")
+	}
+	if got := cache.GetStr("json"); got != objectJSON {
+		t.Errorf("GetStr(json) = %q, want raw JSON", got)
+	}
+	if got := cache.GetJson("json"); got != objectJSON {
+		t.Errorf("GetJson(json) = %q, want raw JSON", got)
+	}
+	if !cache.GetBool("json") {
+		t.Error("GetBool(json) = false, want true for non-false JSON text")
+	}
+	if cache.SetJsonChecked("json", `{"broken":}`) {
+		t.Error("SetJsonChecked accepted malformed JSON")
+	}
+	if got := cache.GetJson("json"); got != objectJSON {
+		t.Errorf("invalid JSON write changed the prior value: %q", got)
+	}
+	cache.SetJson("json-array", `[1,2]`)
+	if got := cache.GetJson("json-array"); got != `[1,2]` {
+		t.Errorf("GetJson(json-array) = %q, want raw array", got)
+	}
+	if got := cache.GetJson("integer"); got != "" {
+		t.Errorf("GetJson(typed integer) = %q, want empty", got)
+	}
+
+	dynamic := map[string]any{"name": "Ada", "score": int64(7)}
+	if !cache.SetAny("dynamic", dynamic) {
+		t.Fatal("SetAny failed")
+	}
+	if got, ok := cache.GetAny("dynamic"); !ok || !reflect.DeepEqual(got, dynamic) {
+		t.Errorf("GetAny(dynamic) = %#v, %v; want original map, true", got, ok)
+	}
+	if got := cache.GetJson("dynamic"); got != `{"name":"Ada","score":7}` {
+		t.Errorf("GetJson(dynamic) = %q, want deterministic JSON", got)
+	}
+	if got := cache.GetStr("dynamic"); got != `{"name":"Ada","score":7}` {
+		t.Errorf("GetStr(dynamic) = %q, want compact dynamic JSON", got)
+	}
+	if !cache.SetAny("dynamic-string", "hello") {
+		t.Fatal("SetAny(dynamic-string) failed")
+	}
+	if got := cache.GetStr("dynamic-string"); got != "hello" {
+		t.Errorf("GetStr(dynamic-string) = %q, want hello", got)
+	}
+	if got := cache.GetJson("dynamic-string"); got != `"hello"` {
+		t.Errorf("GetJson(dynamic-string) = %q, want quoted JSON string", got)
+	}
+	if !cache.SetAny("dynamic-binary", []byte("hello")) {
+		t.Fatal("SetAny(dynamic-binary) failed")
+	}
+	if got := cache.GetStr("dynamic-binary"); got != "hello" {
+		t.Errorf("GetStr(dynamic-binary) = %q, want raw binary text", got)
+	}
+	if got := cache.GetJson("dynamic-binary"); got != `"aGVsbG8="` {
+		t.Errorf("GetJson(dynamic-binary) = %q, want base64 JSON string", got)
+	}
+	if _, ok := cache.GetAny("string"); ok {
+		t.Error("GetAny accepted a typed value")
 	}
 }
 

@@ -18,7 +18,7 @@ test-dummy-session-parity:
 
 # Full focused Go/Goose parity check for RamCache behavior.
 test-ramcache-parity:
-	go test -count=1 ./D -run '^TestRamCache(DeletePrefix|PerEntryTTL)$$'
+	go test -count=1 ./D -run '^TestRamCache(DeletePrefix|PerEntryTTL|TypedHelpers)$$'
 	$(MAKE) -s goose-test-file TEST_FILE=D/RamCache/RamCache_test.goose
 
 # Backward-compatible focused target names run the complete parity check.

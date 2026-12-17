@@ -36,11 +36,20 @@ fn main() {
     assert(cached_dynamic_ok && cached_dynamic_json_ok);
     assert(cached_dynamic_json == "{\"name\":\"Ada\",\"score\":7}");
     assert(RamCache::GetJson(cache, "dynamic") == "{\"name\":\"Ada\",\"score\":7}");
+    assert(RamCache::GetStr(cache, "dynamic") == "{\"name\":\"Ada\",\"score\":7}");
     let dynamic_number = X::AnyInt(42);
     assert(RamCache::SetAny(cache, "dynamic-number", dynamic_number));
     assert(RamCache::GetInt(cache, "dynamic-number") == 42);
     assert(RamCache::GetStr(cache, "dynamic-number") == "42");
     assert(RamCache::GetJson(cache, "dynamic-number") == "42");
+    let dynamic_string = X::AnyString("hello");
+    assert(RamCache::SetAny(cache, "dynamic-string", dynamic_string));
+    assert(RamCache::GetStr(cache, "dynamic-string") == "hello");
+    assert(RamCache::GetJson(cache, "dynamic-string") == "\"hello\"");
+    let dynamic_binary = X::AnyBinary("hello");
+    assert(RamCache::SetAny(cache, "dynamic-binary", dynamic_binary));
+    assert(RamCache::GetStr(cache, "dynamic-binary") == "hello");
+    assert(RamCache::GetJson(cache, "dynamic-binary") == "\"aGVsbG8=\"");
     assert(RamCache::SetAnyTTL(cache, "dynamic-expired", dynamic, 1));
     let dynamic_expiry = RamCache::get_value_at(cache, "dynamic-expired", RamCache::now_seconds() + 1);
     assert(dynamic_expiry.kind == Dummy::ValueKindMissing);
@@ -57,14 +66,28 @@ fn main() {
     RamCache::SetInt(cache, "counter", 40);
     assert(RamCache::GetInt(cache, "counter") == 40);
 
+    RamCache::SetStr(cache, "numeric-text", " 12.75 ");
+    assert(RamCache::GetInt(cache, "numeric-text") == 12);
+    assert(RamCache::GetFloat(cache, "numeric-text") == 12.75);
+    RamCache::SetStr(cache, "false-text", " N ");
+    assert(!RamCache::GetBool(cache, "false-text"));
+    RamCache::SetStr(cache, "truthy-text", "off");
+    assert(RamCache::GetBool(cache, "truthy-text"));
+
     RamCache::Set(cache, "flag", Dummy::Bool(true));
     let flag = RamCache::Get(cache, "flag");
     assert(flag.kind == Dummy::ValueKindBool && flag.boolean);
 
     assert(RamCache::SetJsonChecked(cache, "doc", "{\"ok\":true}"));
+    assert(RamCache::GetStr(cache, "doc") == "{\"ok\":true}");
     assert(RamCache::GetJson(cache, "doc") == "{\"ok\":true}");
+    assert(RamCache::GetBool(cache, "doc"));
     assert(!RamCache::SetJsonChecked(cache, "bad", "{\"ok\":}"));
     assert(RamCache::GetValue(cache, "bad").kind == Dummy::ValueKindMissing);
+    RamCache::SetJson(cache, "doc-array", "[1,2]");
+    assert(RamCache::GetJson(cache, "doc-array") == "[1,2]");
+    let typed_any, typed_any_ok = RamCache::GetAny(cache, "name");
+    assert(!typed_any_ok && typed_any.kind == X::AnyTag.Null);
 
     assert(RamCache::InitBytes(cache, 60, 0));
     for index in 0..128 {
