@@ -32,6 +32,7 @@ fn main() {
     assert(!L::FileExists(path));
     assert(!L::FileExists(str(path, "\x00")));
     assert(L::FileEmpty(path));
+    assert(L::FileEmpty(str(path, "\x00")));
     assert(L::CreateFile(path, "line1\nline2\nlast"));
     assert(L::FileExists(path));
     assert(!L::FileEmpty(path));

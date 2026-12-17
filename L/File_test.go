@@ -87,6 +87,12 @@ func TestReadFileLinesReportsReadErrors(t *testing.T) {
 	}
 }
 
+func TestFileEmptyInvalidPath(t *testing.T) {
+	if !FileEmpty(t.TempDir() + "\x00") {
+		t.Fatal("FileEmpty should treat a failed stat as empty")
+	}
+}
+
 func TestCallerAndCmdHelpers(t *testing.T) {
 	ci := CallerInfo()
 	if ci == nil || ci.FileName == `` || ci.Line <= 0 || ci.FuncName == `` || ci.PackageName == `` {

@@ -12,10 +12,10 @@ func FileExists(name string) bool {
 	return err == nil
 }
 
-// FileEmpty check file missing or has zero size
+// FileEmpty reports true when the path is missing, cannot be inspected, or has zero size.
 func FileEmpty(name string) bool {
 	stat, err := os.Stat(name)
-	return os.IsNotExist(err) || stat.Size() <= 0
+	return err != nil || stat.Size() <= 0
 }
 
 // CreateFile create file with specific content
