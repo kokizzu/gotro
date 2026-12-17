@@ -54,6 +54,15 @@ migration CLI.
 | `X` | Statically typed conversions plus explicit `X::Any` values and adapters over packed `A::X`, with JSON/MessagePack conversion, nested array/map access, and map updates | `X::Any` owns one dynamic value; `X::AnyArray` aliases the indexed `A::X` root type. Neither inspects custom structs at runtime; the Go-side `M.GenerateGooseStructMapperSource` emits explicit typed converters for supported fields. |
 | `Z` | `TemplateChain` construction from strings or files, cached marker offsets for `#{key}`, `/*!key*/`, `[/*key*/]`, and `{/*key*/}`, explicit reload, and auto-refresh based on file modification time; rendering from homogeneous scalar dictionaries, mixed `TemplateValue` dictionaries, or string-keyed `X::Any` maps, including stateless file rendering | The cache is stored in one growable byte buffer and updated in place. Auto-refresh stats on each render but reads and reparses only when the mtime changes. `TemplateValue` supports null, string, signed/unsigned integer, float, and boolean values and renders supported scalars through `X::ToS`. `ValueString` borrows its input bytes, which must remain alive through rendering. Custom Go values still need an explicit adapter. |
 
+W2 covers the portable form, JSON, and route-value helpers of the deprecated
+`W` package, including `RequestPostFields` and `RouteParamJsonMap`, with owned
+`X::Any` results. W session/request debug strings remain application-owned;
+the legacy session header string includes the raw session key, so W2 leaves log
+formatting and redaction policy to callers. The process-global engine,
+middleware order, error-page/layout orchestration, and server lifecycle are
+application composition; `W.Engine.MinifyAssets` remains a Go build-time step
+using `tdewolff/minify`.
+
 The `W2/http` module provides Goose HTTP accessors for multi-value
 header/cookie/query fields, Basic authorization, `net/http`-style form-value
 precedence, multipart file extraction, and buffered response Content-Type

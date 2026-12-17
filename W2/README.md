@@ -310,6 +310,19 @@ objects and null elements and preserves a null array. Empty form strings keep
 the legacy empty-container result. The Goose getters accept RFC 8259 JSON;
 the Go string/integer array helpers also accept JSON5 syntax through `json5b`.
 
+W2 ports the request and data helpers from the deprecated `W` package, not its
+application-wide engine. `RequestPostFields`, `PostsGetJson*`, and
+`RouteParamJsonMap` cover the corresponding form, JSON, and route-value cases.
+`W.Session.String`/`NewlineString`/`HeaderString`, `W.Posts.String`/
+`NewlineString`, and `W.Context.RequestLogStr`/`RequestDebugStr`/`RequestHtmlStr`
+remain app-owned formatting: they combine session and request data, and the Go
+session header formatter includes the raw session key. W2 leaves log selection
+and redaction to the application. The process-global `W.Engine`, middleware
+ordering and `Next`, error-page/layout orchestration, and server lifecycle also
+remain application-owned; W2 provides composable request, response, route,
+session, and template primitives. `W.Engine.MinifyAssets` is a Go build-time
+step using `tdewolff/minify`; W2 does not provide a Goose asset minifier.
+
 The basic net/http-style accessors live in the `W2/http` module
 (`W2/http/W2Http.goose`), in the `W2Http` namespace, separate from W2's route
 and generator helpers. Import the module as
