@@ -999,7 +999,7 @@ API. Both pool APIs and their queue/response limits are documented in
 `D/Ch/README.md`. Remaining gaps include PostgreSQL TLS protocol versions
 beyond the TLS 1.3 support in the blocking adapter and event-loop pool;
 Tarantool's automatic Go interface-value conversion for non-JSON custom values
-and its transparent future-based driver API; migrations; reflection-based ORM
+and its transparent future-based driver API; reflection-based ORM
 and struct conversion; automatic Go reflection from `any` to JSON maps/slices;
 caller/stack introspection; automatic AES unmarshaling into arbitrary Go
 struct destinations;
