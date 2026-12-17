@@ -23,17 +23,29 @@ func TestNumericConverters(t *testing.T) {
 	if ToU(uint64(12)) != 12 || ToU(&i) != 42 || ToU(&wrapped) != 7 || ToU(nil) != 0 {
 		t.Fatalf("ToU mismatch")
 	}
+	if ToU(` 123 `) != 123 {
+		t.Fatalf("ToU should trim surrounding whitespace from numeric text")
+	}
 
 	b := uint8(255)
 	if ToByte(`255`) != 255 || ToByte(&b) != 255 || ToByte(nil) != 0 {
 		t.Fatalf("ToByte mismatch")
 	}
+	if ToByte(` 258 `) != 0 {
+		t.Fatalf("ToByte should reject surrounding whitespace like strconv.ParseInt")
+	}
 
 	if ToI(`12.9`) != 12 || ToI(true) != 1 || ToI(nil) != 0 {
 		t.Fatalf("ToI mismatch")
 	}
+	if ToI(` -12.9 `) != 0 {
+		t.Fatalf("ToI should reject surrounding whitespace like strconv")
+	}
 	if ToF(`12.5`) != 12.5 || ToF(false) != 0 || ToF(nil) != 0 {
 		t.Fatalf("ToF mismatch")
+	}
+	if ToF(` .5 `) != 0 {
+		t.Fatalf("ToF should reject surrounding whitespace like strconv.ParseFloat")
 	}
 }
 

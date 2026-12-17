@@ -18,9 +18,12 @@ fn main() {
     assert(X::ToU(u) == 123 && X::ToU(i) == (i as! u64));
     assert(X::ToU(12.75) == 12 && X::ToU(" 123 ") == 123 && X::ToU("1.25e2") == 125);
     assert(X::ToByte(258) == 2 && X::ToByte("258") == 2 && X::ToByte(true) == 1);
+    assert(X::ToByte(" 258 ") == 0);
     assert(X::ToI(i) == -123 && X::ToI(u) == 123 && X::ToI(12.75) == 12);
     assert(X::ToI("-12.75") == -12 && X::ToI("bad") == 0);
+    assert(X::ToI(" -12.75 ") == 0);
     assert(X::ToF(f) == 12.75 && X::ToF(i) == -123.0 && X::ToF(".5") == 0.5);
+    assert(X::ToF(" .5 ") == 0.0);
     assert(X::ToS("word") == "word" && X::ToS(i) == "-123");
     assert(X::ToS(u) == "123" && X::ToS(f) == "12.75" && X::ToS(true) == "true");
     assert(X::ToBool(true) && !X::ToBool(0) && X::ToBool(1.5));

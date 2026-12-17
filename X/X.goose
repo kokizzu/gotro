@@ -39,10 +39,9 @@ fn ToByte(value: u64) -> u8 { return value as! u8; }
 fn ToByte(value: f64) -> u8 { return value as! u8; }
 fn ToByte(value: bool) -> u8 { if value { return 1; } return 0; }
 fn ToByte(value: u8[:]) -> u8 {
-    let text = trim(value);
-    let integer, integer_ok = parse_int(text, 10);
+    let integer, integer_ok = parse_int(value, 10);
     if integer_ok { return integer as! u8; }
-    let decimal, decimal_ok = parse_flt(text);
+    let decimal, decimal_ok = parse_flt(value);
     if decimal_ok { return decimal as! u8; }
     return 0;
 }
@@ -52,10 +51,9 @@ fn ToI(value: u64) -> i64 { return value as! i64; }
 fn ToI(value: f64) -> i64 { return value as! i64; }
 fn ToI(value: bool) -> i64 { if value { return 1; } return 0; }
 fn ToI(value: u8[:]) -> i64 {
-    let text = trim(value);
-    let integer, integer_ok = parse_int(text, 10);
+    let integer, integer_ok = parse_int(value, 10);
     if integer_ok { return integer; }
-    let decimal, decimal_ok = parse_flt(text);
+    let decimal, decimal_ok = parse_flt(value);
     if decimal_ok { return decimal as! i64; }
     return 0;
 }
@@ -65,7 +63,7 @@ fn ToF(value: i64) -> f64 { return value; }
 fn ToF(value: u64) -> f64 { return value; }
 fn ToF(value: bool) -> f64 { if value { return 1.0; } return 0.0; }
 fn ToF(value: u8[:]) -> f64 {
-    let parsed, ok = parse_flt(trim(value));
+    let parsed, ok = parse_flt(value);
     if ok { return parsed; }
     return 0.0;
 }
