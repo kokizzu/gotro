@@ -847,6 +847,9 @@ checked-in `net_http_*` fixture files are consumed by a Goose parity test or
 local-peer integration. Other standard-library tests
 require APIs or protocols outside that surface, including HTTP/2, streaming
 bodies, request contexts, custom transport hooks, and managed connection pools.
+The Go suite also checks that every `net_http_*` fixture remains referenced by
+both a Go parity test and a Goose parity or integration test, so a case cannot
+silently become Go-only when fixtures are added or reorganized.
 Run `make test-w2-net-http` for the complete supported suite: shared Go/Goose
 fixtures plus the local-peer Goose HTTP client, SOCKS5, and W2 server
 integrations.

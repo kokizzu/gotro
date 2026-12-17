@@ -35,6 +35,65 @@ import (
 	"github.com/valyala/fasthttp"
 )
 
+func TestW2GooseNetHTTPFixtureCoverage(t *testing.T) {
+	entries, err := os.ReadDir("testdata")
+	if err != nil {
+		t.Fatalf("read net/http fixture directory: %v", err)
+	}
+	goSource, err := os.ReadFile("request_parity_test.go")
+	if err != nil {
+		t.Fatalf("read Go parity tests: %v", err)
+	}
+	goSourceText := string(goSource)
+	gooseTestPaths := []string{
+		"RequestParity_test.goose",
+		"http/client/Redirect_integration.goose",
+		"http/client/Socks5_integration.goose",
+	}
+	var gooseSources strings.Builder
+	for _, path := range gooseTestPaths {
+		source, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatalf("read Goose parity tests %s: %v", path, err)
+		}
+		gooseSources.Write(source)
+	}
+	gooseSourceText := gooseSources.String()
+
+	fixtureCount := 0
+	missingReferences := 0
+	for _, entry := range entries {
+		name := entry.Name()
+		if entry.IsDir() || !strings.HasPrefix(name, "net_http_") {
+			continue
+		}
+		fixtureCount++
+		goReferences := []string{strconv.Quote(name), strconv.Quote("testdata/" + name)}
+		goReferenceFound := false
+		for _, reference := range goReferences {
+			if strings.Contains(goSourceText, reference) {
+				goReferenceFound = true
+				break
+			}
+		}
+		if !goReferenceFound {
+			missingReferences++
+			t.Errorf("net/http fixture %s has no Go parity test reference", name)
+		}
+		gooseReference := strconv.Quote("W2/testdata/" + name)
+		if !strings.Contains(gooseSourceText, gooseReference) {
+			missingReferences++
+			t.Errorf("net/http fixture %s has no Goose parity or integration reference", name)
+		}
+	}
+	if fixtureCount == 0 {
+		t.Fatal("no net/http parity fixtures found")
+	}
+	if missingReferences == 0 {
+		t.Logf("verified Go and Goose references for all %d net/http fixtures", fixtureCount)
+	}
+}
+
 func TestW2RequestMetadataParity(t *testing.T) {
 	fixture, err := os.Open("testdata/request_metadata_parity.txt")
 	if err != nil {
