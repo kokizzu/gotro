@@ -10,6 +10,16 @@ fn main() {
     assert(F::ToS(1e-7) == "0.0000001");
     assert(F::ToS(1.7e308) != "+Inf");
     assert(F::ToS(-1.7e308) != "-Inf");
+    let large_positive = F::ToStr(1.7e308);
+    let parsed_positive, positive_ok = parse_flt(large_positive);
+    assert(positive_ok && parsed_positive == 1.7e308);
+    let large_negative = F::ToStr(-1.7e308);
+    let parsed_negative, negative_ok = parse_flt(large_negative);
+    assert(negative_ok && parsed_negative == -1.7e308);
+    let positive_infinity = 1.7e308 + 1.7e308;
+    let negative_infinity = -1.7e308 - 1.7e308;
+    assert(F::ToStr(positive_infinity) == "+Inf");
+    assert(F::ToStr(negative_infinity) == "-Inf");
     assert(F::ToStr(123.456) == "123.46");
     assert(F::ToStr(3.125) == "3.12");
     assert(F::ToStr(3.375) == "3.38");

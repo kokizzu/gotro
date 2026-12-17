@@ -2,6 +2,7 @@ package F
 
 import (
 	"math"
+	"strconv"
 	"testing"
 )
 
@@ -58,5 +59,12 @@ func TestFloatStringRounding(t *testing.T) {
 	}
 	if got := ToS(1e-7); got != `0.0000001` {
 		t.Errorf("ToS(1e-7) mismatch: %q", got)
+	}
+
+	for _, value := range []float64{1.7e308, -1.7e308} {
+		want := strconv.FormatFloat(value, 'f', 2, 64)
+		if got := ToStr(value); got != want {
+			t.Errorf("ToStr(%g) mismatch: want finite standard formatting, got %q", value, got)
+		}
 	}
 }

@@ -69,8 +69,8 @@ fn ToS(value: f64) -> u8[>..] {
 fn ToStr(value: f64) -> u8[>..] {
     var result: u8[>..] = [];
     if value != value { return "NaN"; }
-    if value > 1.0e308 { return "+Inf"; }
-    if value < -1.0e308 { return "-Inf"; }
+    if value > 0.0 && value / 2.0 == value { return "+Inf"; }
+    if value < 0.0 && value / 2.0 == value { return "-Inf"; }
     if value == 0.0 || value > 9.0e13 || value < -9.0e13 {
         format_flt(result, value, 2);
         return result;
