@@ -20,6 +20,8 @@ type queryCapture struct {
 	args                     []driver.NamedValue
 	countResult              driver.Value
 	countResultSet           bool
+	countNoRow               bool
+	existenceQueryError      error
 	sequenceNextID           driver.Value
 	sequenceNextIDSet        bool
 	sequenceQueryError       error
@@ -95,6 +97,9 @@ func (c *queryConn) QueryContext(_ context.Context, query string, args []driver.
 		}
 		return &queryRows{columns: []string{"next_id"}, values: []driver.Value{c.capture.sequenceNextID}}, nil
 	}
+	if strings.Contains(query, "information_schema.") && c.capture.existenceQueryError != nil {
+		return nil, c.capture.existenceQueryError
+	}
 	if strings.Contains(query, "SELECT COALESCE((data->'value')::text,'') FROM") {
 		if c.capture.sessionAnyError != nil {
 			return nil, c.capture.sessionAnyError
@@ -141,6 +146,9 @@ func (c *queryConn) QueryContext(_ context.Context, query string, args []driver.
 		return &queryRows{columns: []string{"value"}, done: true}, nil
 	}
 	if strings.Contains(query, "SELECT COUNT(*)") || strings.Contains(query, "SELECT COALESCE((SELECT id FROM") {
+		if c.capture.countNoRow {
+			return &queryRows{columns: []string{"count"}, done: true}, nil
+		}
 		count := driver.Value(int64(7))
 		if c.capture.countResultSet {
 			count = c.capture.countResult

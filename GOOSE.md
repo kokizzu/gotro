@@ -547,6 +547,9 @@ returns query and `ALTER SEQUENCE` failures after rolling back the active
 transaction, and returns begin/commit errors directly. The existing
 `FixSerialSequence` signature remains and panics on those errors, matching
 Go's legacy transaction style.
+Go's `ViewExistsChecked` and `TableExistsChecked` also bind relation names and
+return `(exists, found, error)` like Goose; their original bool-only methods
+remain as panic-on-database-error wrappers.
 
 Goose keeps zero-time formatting separate from epoch formatting: `T::To*`
 helpers treat `EMPTY` as Go's zero `time.Time` and return empty text, while

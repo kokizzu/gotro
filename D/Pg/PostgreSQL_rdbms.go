@@ -2,6 +2,7 @@ package Pg
 
 import (
 	"bytes"
+	"database/sql"
 	"errors"
 	"fmt"
 	"time"
@@ -802,13 +803,44 @@ func (db *RDBMS) DoTransaction(lambda func(tx *Tx) string) {
 }
 
 func (db *RDBMS) ViewExists(viewname string) bool {
-	query := `SELECT COALESCE((SELECT COUNT(*) FROM information_schema.views WHERE table_name = ` + Z(viewname) + `),0)`
-	return db.QInt(query) > 0
+	exists, _, err := db.ViewExistsChecked(viewname)
+	L.PanicIf(err, `RDBMS.ViewExists failed`)
+	return exists
+}
+
+// ViewExistsChecked reports whether information_schema.views contains the
+// bound name, plus whether the query returned a row and any database error.
+func (db *RDBMS) ViewExistsChecked(viewname string) (exists, found bool, err error) {
+	query := `SELECT COALESCE((SELECT COUNT(*) FROM information_schema.views WHERE table_name = $1),0)`
+	return db.relationExistsChecked(query, viewname, `check PostgreSQL view`)
 }
 
 func (db *RDBMS) TableExists(tableName string) bool {
-	query := `SELECT COALESCE((SELECT COUNT(*) FROM information_schema.tables WHERE table_name = ` + Z(tableName) + `),0)`
-	return db.QInt(query) > 0
+	exists, _, err := db.TableExistsChecked(tableName)
+	L.PanicIf(err, `RDBMS.TableExists failed`)
+	return exists
+}
+
+// TableExistsChecked reports whether information_schema.tables contains the
+// bound name, plus whether the query returned a row and any database error.
+// PostgreSQL information_schema.tables also includes views.
+func (db *RDBMS) TableExistsChecked(tableName string) (exists, found bool, err error) {
+	query := `SELECT COALESCE((SELECT COUNT(*) FROM information_schema.tables WHERE table_name = $1),0)`
+	return db.relationExistsChecked(query, tableName, `check PostgreSQL table`)
+}
+
+func (db *RDBMS) relationExistsChecked(query, name, operation string) (exists, found bool, err error) {
+	if db == nil || db.Adapter == nil {
+		return false, false, errors.New(`PostgreSQL connection is nil`)
+	}
+	var count int64
+	if err := db.Adapter.Get(&count, query, name); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return false, false, nil
+		}
+		return false, false, fmt.Errorf(`%s %q: %w`, operation, name, err)
+	}
+	return count > 0, true, nil
 }
 
 // 2015-12-04 Kiz: replacement for JsonLine
