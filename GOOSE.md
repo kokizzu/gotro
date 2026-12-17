@@ -1071,8 +1071,11 @@ MessagePack key type. Mixed key kinds (including float32 with float64),
 duplicate encoded keys, and non-scalar key types are rejected because `X::Any`
 does not retain enough Go reflection type identity to reproduce `fmt` ordering
 for heterogeneous interface-key maps. A null root produces an empty string.
-It returns `(text, ok)` and rejects non-map roots and MessagePack extensions
-instead of emitting misleading text. `M::GetInt`, `GetUint`, `GetFloat`,
+It returns `(text, ok)` and rejects non-map roots and unknown or malformed
+MessagePack extensions instead of emitting misleading text. Standard
+MessagePack timestamp extensions are formatted like UTC Go `time.Time` values,
+with fractional seconds trimmed to their meaningful precision. `M::GetInt`,
+`GetUint`, `GetFloat`,
 `GetStr`, and `GetBool` also expose X's scalar conversion rules for dynamic
 maps; missing or unsupported values return zero values. `M::GetIntArr` projects
 numeric and numeric-string array members to `i64`; integer strings are appended

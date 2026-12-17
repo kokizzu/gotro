@@ -971,6 +971,40 @@ fn m_pretty_float32(value: f32) -> u8[>..] {
     return m_pretty_float_fixed(str(value), value, scientific);
 }
 
+fn m_pretty_timestamp(value: X::Timestamp) -> u8[>..] {
+    var result: u8[>..] = [];
+    if value.UnixSeconds == -62135596800 {
+        result.append("0001-01-01 00:00:00");
+    } else {
+        let days = m_pretty_floor_div(value.UnixSeconds, 86400);
+        let second_of_day = value.UnixSeconds - days * 86400;
+        result.append(F::ToDateStr(value.UnixSeconds));
+        result.push(' ');
+        format_int(result, second_of_day / 3600, 10, 2, '0');
+        result.push(':');
+        format_int(result, (second_of_day / 60) % 60, 10, 2, '0');
+        result.push(':');
+        format_int(result, second_of_day % 60, 10, 2, '0');
+    }
+    if value.Nanoseconds > 0 {
+        var fraction: u8[>..] = [];
+        format_int(fraction, value.Nanoseconds, 10, 9, '0');
+        var fraction_length = 9;
+        while fraction_length > 0 && fraction[fraction_length - 1] == '0' { fraction_length--; }
+        result.push('.');
+        result.append(fraction[..fraction_length]);
+    }
+    result.append(" +0000 UTC");
+    return result;
+}
+
+fn m_pretty_floor_div(value: i64, divisor: i64) -> i64 {
+    let quotient = value / divisor;
+    let remainder = value % divisor;
+    if value < 0 && remainder != 0 { return quotient - 1; }
+    return quotient;
+}
+
 fn m_pretty_msgp_key_supported(value: S::MsgpValue) -> bool {
     return value.kind == S::MSGP_BOOL || value.kind == S::MSGP_INT || value.kind == S::MSGP_UINT
         || value.kind == S::MSGP_FLOAT || value.kind == S::MSGP_STRING;
@@ -1055,6 +1089,15 @@ recursive fn m_append_pretty_msgp(
     if value.kind == S::MSGP_FLOAT {
         if source[offset] == 0xCA { output.append(m_pretty_float32(value.floating as! f32)); }
         else { output.append(m_pretty_float(value.floating)); }
+        return value.next, true;
+    }
+    if value.kind == S::MSGP_EXTENSION {
+        if value.extension_type != -1 { return offset, false; }
+        let extension_bytes = source[value.bytes_start..value.bytes_start + value.bytes_len];
+        let timestamp_any = X::AnyExtension(value.extension_type, extension_bytes);
+        let timestamp, timestamp_ok = X::ToTime(timestamp_any);
+        if !timestamp_ok { return offset, false; }
+        output.append(m_pretty_timestamp(timestamp));
         return value.next, true;
     }
     if value.kind == S::MSGP_STRING {
@@ -1147,7 +1190,7 @@ recursive fn m_append_pretty_msgp(
 
 // Pretty formats an explicit dynamic string-keyed map like Go's M.SX.Pretty.
 // `ok` is false when the root is not string-keyed or a nested map has mixed,
-// duplicate, or non-scalar keys, or a value uses an unsupported extension.
+// duplicate, or non-scalar keys, or a value uses an unknown/malformed extension.
 fn Pretty(value: X::Any&, separator: u8[:]) -> u8[>..], bool {
     if !X::AnyIsValid(value) { return [], false; }
     let kind = X::AnyKind(value);

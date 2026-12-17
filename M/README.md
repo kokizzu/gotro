@@ -693,8 +693,10 @@ float32 with float64), duplicate encoded keys, and non-scalar key types are
 rejected because `X::Any` does not retain enough Go reflection type identity
 to reproduce `fmt` ordering for heterogeneous interface-key maps. A null root
 produces an empty string. It returns `(text, ok)` and rejects non-map roots and
-MessagePack extensions rather than silently printing a different
-representation.
+unknown or malformed MessagePack extensions rather than silently printing a
+different representation. Standard MessagePack timestamp extensions are
+formatted like UTC Go `time.Time` values, with fractional seconds trimmed to
+their meaningful precision.
 `M::GetInt`, `GetUint`, `GetFloat`, `GetStr`, and `GetBool` also read supported
 scalar values from `X::Any` maps using X's conversions; missing or unsupported
 values return their zero value. `M::GetIntArr` projects a dynamic array from

@@ -660,3 +660,32 @@ func TestSXPrettyFixture(t *testing.T) {
 		})
 	}
 }
+
+func TestSXPrettyTimestampFixture(t *testing.T) {
+	data, err := os.ReadFile("testdata/map_pretty_timestamp.json")
+	if err != nil {
+		t.Fatalf("read shared SX.Pretty timestamp fixture: %v", err)
+	}
+	var fixture struct {
+		Cases []struct {
+			Name        string `json:"name"`
+			Key         string `json:"key"`
+			UnixSeconds int64  `json:"unix_seconds"`
+			Nanoseconds int64  `json:"nanoseconds"`
+			Separator   string `json:"separator"`
+			Want        string `json:"want"`
+		} `json:"cases"`
+	}
+	if err := json.Unmarshal(data, &fixture); err != nil {
+		t.Fatalf("decode shared SX.Pretty timestamp fixture: %v", err)
+	}
+	for _, test := range fixture.Cases {
+		t.Run(test.Name, func(t *testing.T) {
+			value := time.Unix(test.UnixSeconds, test.Nanoseconds).UTC()
+			got := SX{test.Key: value}.Pretty(test.Separator)
+			if got != test.Want {
+				t.Fatalf("SX.Pretty timestamp mismatch: got %q, want %q", got, test.Want)
+			}
+		})
+	}
+}

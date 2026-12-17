@@ -1,0 +1,44 @@
+{
+  "cases": [
+    {
+      "name": "whole second",
+      "key": "when",
+      "unix_seconds": 1257894000,
+      "nanoseconds": 0,
+      "separator": "|",
+      "want": "when 2009-11-10 23:00:00 +0000 UTC|"
+    },
+    {
+      "name": "nanosecond fraction",
+      "key": "when",
+      "unix_seconds": 1257894000,
+      "nanoseconds": 123456789,
+      "separator": "|",
+      "want": "when 2009-11-10 23:00:00.123456789 +0000 UTC|"
+    },
+    {
+      "name": "trim trailing fractional zeros",
+      "key": "when",
+      "unix_seconds": 1257894000,
+      "nanoseconds": 120000000,
+      "separator": "|",
+      "want": "when 2009-11-10 23:00:00.12 +0000 UTC|"
+    },
+    {
+      "name": "pre-epoch timestamp",
+      "key": "when",
+      "unix_seconds": -1,
+      "nanoseconds": 987654321,
+      "separator": "|",
+      "want": "when 1969-12-31 23:59:59.987654321 +0000 UTC|"
+    },
+    {
+      "name": "zero time",
+      "key": "when",
+      "unix_seconds": -62135596800,
+      "nanoseconds": 0,
+      "separator": "|",
+      "want": "when 0001-01-01 00:00:00 +0000 UTC|"
+    }
+  ]
+}

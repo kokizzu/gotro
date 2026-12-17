@@ -395,6 +395,39 @@ fn main() {
         }
         assert(pretty_got_ok && pretty_got == pretty_want);
     }
+
+    let pretty_timestamp_fixture = L::ReadFile("M/testdata/map_pretty_timestamp.json");
+    assert(pretty_timestamp_fixture.len > 0);
+    var pretty_timestamp_tree = S::JsonTree { .. };
+    assert(S::JsonParseTree(pretty_timestamp_tree, pretty_timestamp_fixture));
+    let pretty_timestamp_cases = S::JsonTreeMember(S::JsonTreeRoot(pretty_timestamp_tree), "cases");
+    assert(S::JsonTreeKind(pretty_timestamp_cases) == S::JSON_KIND_ARRAY);
+    for index in S::JsonTreeCount(pretty_timestamp_cases) {
+        let pretty_timestamp_case = S::JsonTreeElement(pretty_timestamp_cases, index);
+        let pretty_timestamp_key, pretty_timestamp_key_ok = S::JsonTreeAsString(
+            S::JsonTreeMember(pretty_timestamp_case, "key"),
+        );
+        let pretty_timestamp_seconds, pretty_timestamp_seconds_ok = S::JsonTreeAsInt(
+            S::JsonTreeMember(pretty_timestamp_case, "unix_seconds"),
+        );
+        let pretty_timestamp_nanos, pretty_timestamp_nanos_ok = S::JsonTreeAsInt(
+            S::JsonTreeMember(pretty_timestamp_case, "nanoseconds"),
+        );
+        let pretty_timestamp_want, pretty_timestamp_want_ok = S::JsonTreeAsString(
+            S::JsonTreeMember(pretty_timestamp_case, "want"),
+        );
+        assert(
+            pretty_timestamp_key_ok && pretty_timestamp_seconds_ok && pretty_timestamp_nanos_ok &&
+                pretty_timestamp_want_ok,
+        );
+        let pretty_timestamp_value = X::AnyTimestamp(X::Timestamp {
+            UnixSeconds: pretty_timestamp_seconds,
+            Nanoseconds: pretty_timestamp_nanos,
+        });
+        assert(X::AnyIsValid(pretty_timestamp_value));
+        assert_pretty_nested_entry(pretty_timestamp_key, pretty_timestamp_value, pretty_timestamp_want);
+    }
+
     var pretty_binary_builder = X::AnyMapBegin();
     let pretty_binary_value = X::AnyBinary("\x00\xFF");
     assert(X::AnyMapAppendString(pretty_binary_builder, "bytes", pretty_binary_value));
@@ -529,6 +562,14 @@ fn main() {
     let pretty_extension_map = X::AnyMapFinish(pretty_extension_builder);
     let _, pretty_extension_ok = M::Pretty(pretty_extension_map, "|");
     assert(!pretty_extension_ok);
+
+    let pretty_malformed_timestamp = X::AnyExtension(-1, "raw");
+    var pretty_malformed_timestamp_builder = X::AnyMapBegin();
+    assert(X::AnyMapAppendString(pretty_malformed_timestamp_builder, "timestamp", pretty_malformed_timestamp));
+    let pretty_malformed_timestamp_map = X::AnyMapFinish(pretty_malformed_timestamp_builder);
+    let _, pretty_malformed_timestamp_ok = M::Pretty(pretty_malformed_timestamp_map, "|");
+    assert(!pretty_malformed_timestamp_ok);
+
     let pretty_scalar_value = X::AnyInt(1);
     let _, pretty_scalar_ok = M::Pretty(pretty_scalar_value, "|");
     assert(!pretty_scalar_ok);
