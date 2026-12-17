@@ -26,6 +26,10 @@ type queryCapture struct {
 	sequenceNextIDSet        bool
 	sequenceQueryError       error
 	sequenceExecError        error
+	scalarQuery              string
+	scalarResult             driver.Value
+	scalarResultSet          bool
+	scalarQueryError         error
 	sessionIncResult         driver.Value
 	sessionIncResultSet      bool
 	sessionIncError          error
@@ -99,6 +103,15 @@ func (c *queryConn) QueryContext(_ context.Context, query string, args []driver.
 	}
 	if strings.Contains(query, "information_schema.") && c.capture.existenceQueryError != nil {
 		return nil, c.capture.existenceQueryError
+	}
+	if query == c.capture.scalarQuery && c.capture.scalarQuery != "" {
+		if c.capture.scalarQueryError != nil {
+			return nil, c.capture.scalarQueryError
+		}
+		if !c.capture.scalarResultSet {
+			return &queryRows{columns: []string{"value"}, done: true}, nil
+		}
+		return &queryRows{columns: []string{"value"}, values: []driver.Value{c.capture.scalarResult}}, nil
 	}
 	if strings.Contains(query, "SELECT COALESCE((data->'value')::text,'') FROM") {
 		if c.capture.sessionAnyError != nil {

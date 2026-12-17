@@ -1,0 +1,121 @@
+package Pg
+
+import (
+	"database/sql"
+	"database/sql/driver"
+	"errors"
+	"math"
+	"testing"
+
+	"github.com/jmoiron/sqlx"
+)
+
+func newPostgreScalarFixture(t *testing.T, capture *queryCapture) *RDBMS {
+	t.Helper()
+	db := sqlx.NewDb(sql.OpenDB(queryConnector{capture: capture}), "postgres-scalar-checked")
+	t.Cleanup(func() { _ = db.Close() })
+	return &RDBMS{Adapter: db}
+}
+
+func TestPostgreSQLScalarChecked(t *testing.T) {
+	t.Run("QIntChecked parses signed int64 and binds parameters", func(t *testing.T) {
+		query := "SELECT int_value WHERE key = $1"
+		capture := &queryCapture{scalarQuery: query, scalarResult: []byte("9223372036854775807"), scalarResultSet: true}
+		db := newPostgreScalarFixture(t, capture)
+		value, found, err := db.QIntChecked(query, "key-value")
+		if err != nil || !found || value != math.MaxInt64 {
+			t.Fatalf("QIntChecked() = (%d, %t, %v), want (MaxInt64, true, nil)", value, found, err)
+		}
+		if len(capture.args) != 1 || capture.args[0].Value != "key-value" {
+			t.Fatalf("QIntChecked() args = %#v, want bound key", capture.args)
+		}
+	})
+
+	t.Run("QIntChecked invalid text is not found", func(t *testing.T) {
+		query := "SELECT int_value"
+		capture := &queryCapture{scalarQuery: query, scalarResult: []byte("1.5"), scalarResultSet: true}
+		db := newPostgreScalarFixture(t, capture)
+		value, found, err := db.QIntChecked(query)
+		if err != nil || found || value != 0 {
+			t.Fatalf("QIntChecked() = (%d, %t, %v), want (0, false, nil) for non-integer text", value, found, err)
+		}
+	})
+
+	t.Run("QFloatChecked handles infinity and invalid text", func(t *testing.T) {
+		query := "SELECT float_value"
+		capture := &queryCapture{scalarQuery: query, scalarResult: []byte("Infinity"), scalarResultSet: true}
+		db := newPostgreScalarFixture(t, capture)
+		value, found, err := db.QFloatChecked(query)
+		if err != nil || !found || !math.IsInf(value, 1) {
+			t.Fatalf("QFloatChecked(Infinity) = (%v, %t, %v), want (+Inf, true, nil)", value, found, err)
+		}
+
+		capture.scalarResult = []byte("not-a-number")
+		value, found, err = db.QFloatChecked(query)
+		if err != nil || !found || value != 0 {
+			t.Fatalf("QFloatChecked(invalid) = (%v, %t, %v), want (0, true, nil) like Goose Float64", value, found, err)
+		}
+	})
+
+	t.Run("QBoolChecked handles PostgreSQL text booleans", func(t *testing.T) {
+		query := "SELECT bool_value"
+		capture := &queryCapture{scalarQuery: query, scalarResult: []byte("t"), scalarResultSet: true}
+		db := newPostgreScalarFixture(t, capture)
+		value, found, err := db.QBoolChecked(query)
+		if err != nil || !found || !value {
+			t.Fatalf("QBoolChecked(t) = (%t, %t, %v), want (true, true, nil)", value, found, err)
+		}
+		capture.scalarResult = []byte("f")
+		value, found, err = db.QBoolChecked(query)
+		if err != nil || !found || value {
+			t.Fatalf("QBoolChecked(f) = (%t, %t, %v), want (false, true, nil)", value, found, err)
+		}
+	})
+
+	t.Run("QStrChecked copies non-NULL text and reports NULL missing", func(t *testing.T) {
+		query := "SELECT text_value"
+		capture := &queryCapture{scalarQuery: query, scalarResult: []byte("kept text"), scalarResultSet: true}
+		db := newPostgreScalarFixture(t, capture)
+		value, found, err := db.QStrChecked(query)
+		if err != nil || !found || value != "kept text" {
+			t.Fatalf("QStrChecked() = (%q, %t, %v), want (kept text, true, nil)", value, found, err)
+		}
+		capture.scalarResult = nil
+		value, found, err = db.QStrChecked(query)
+		if err != nil || found || value != "" {
+			t.Fatalf("QStrChecked(NULL) = (%q, %t, %v), want empty, false, nil", value, found, err)
+		}
+	})
+
+	t.Run("no row and query errors", func(t *testing.T) {
+		query := "SELECT value"
+		capture := &queryCapture{scalarQuery: query}
+		db := newPostgreScalarFixture(t, capture)
+		if value, found, err := db.QStrChecked(query); err != nil || found || value != "" {
+			t.Fatalf("QStrChecked(no row) = (%q, %t, %v), want empty, false, nil", value, found, err)
+		}
+
+		wantErr := errors.New("scalar query failed")
+		capture.scalarQueryError = wantErr
+		if value, found, err := db.QIntChecked(query); !errors.Is(err, wantErr) || found || value != 0 {
+			t.Fatalf("QIntChecked(query error) = (%d, %t, %v), want zero, false, %v", value, found, err, wantErr)
+		}
+	})
+
+	t.Run("NULL integer is not found", func(t *testing.T) {
+		query := "SELECT nullable_int"
+		capture := &queryCapture{scalarQuery: query, scalarResult: driver.Value(nil), scalarResultSet: true}
+		db := newPostgreScalarFixture(t, capture)
+		value, found, err := db.QIntChecked(query)
+		if err != nil || found || value != 0 {
+			t.Fatalf("QIntChecked(NULL) = (%d, %t, %v), want (0, false, nil)", value, found, err)
+		}
+	})
+
+	t.Run("nil adapter", func(t *testing.T) {
+		var db *RDBMS
+		if _, _, err := db.QIntChecked("SELECT 1"); err == nil {
+			t.Fatal("QIntChecked(nil) returned nil error")
+		}
+	})
+}

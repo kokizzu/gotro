@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"math"
+	"strconv"
 	"time"
 
 	"github.com/jmoiron/sqlx"
@@ -580,6 +582,96 @@ func (db *RDBMS) QStr(query string, params ...any) (dest string) {
 	err := db.Adapter.Get(&dest, query, params...)
 	L.PanicIf(err, `failed to QStr: %s %# v`, query, params)
 	return
+}
+
+// QStrChecked reads the first column of the first row as text. found is false
+// for a missing row or SQL NULL; query and scan errors are returned.
+func (db *RDBMS) QStrChecked(query string, params ...any) (value string, found bool, err error) {
+	return db.qFirstTextChecked(query, params...)
+}
+
+// QIntChecked reads the first column as a signed 64-bit integer. Invalid text,
+// SQL NULL, and a missing row return found=false without a query error, matching
+// Goose Pg::QInt.
+func (db *RDBMS) QIntChecked(query string, params ...any) (value int64, found bool, err error) {
+	text, found, err := db.qFirstTextChecked(query, params...)
+	if err != nil || !found {
+		return 0, found, err
+	}
+	value, parseErr := strconv.ParseInt(text, 10, 64)
+	if parseErr != nil {
+		return 0, false, nil
+	}
+	return value, true, nil
+}
+
+// QFloatChecked reads the first column as float64. SQL NULL and a missing row
+// return found=false; invalid non-NULL text converts to zero with found=true,
+// matching Goose Pg::Float64.
+func (db *RDBMS) QFloatChecked(query string, params ...any) (value float64, found bool, err error) {
+	text, found, err := db.qFirstTextChecked(query, params...)
+	if err != nil || !found {
+		return 0, found, err
+	}
+	switch text {
+	case `NaN`:
+		return math.NaN(), true, nil
+	case `Infinity`, `+Infinity`:
+		return math.Inf(1), true, nil
+	case `-Infinity`:
+		return math.Inf(-1), true, nil
+	}
+	value, parseErr := strconv.ParseFloat(text, 64)
+	if parseErr != nil {
+		return 0, true, nil
+	}
+	return value, true, nil
+}
+
+// QBoolChecked reads the first column as a PostgreSQL text-format boolean.
+// SQL NULL and a missing row return found=false.
+func (db *RDBMS) QBoolChecked(query string, params ...any) (value bool, found bool, err error) {
+	text, found, err := db.qFirstTextChecked(query, params...)
+	if err != nil || !found {
+		return false, found, err
+	}
+	return text == `t`, true, nil
+}
+
+func (db *RDBMS) qFirstTextChecked(query string, params ...any) (value string, found bool, err error) {
+	if db == nil || db.Adapter == nil {
+		return ``, false, errors.New(`PostgreSQL connection is nil`)
+	}
+	rows, err := db.Adapter.Queryx(query, params...)
+	if err != nil {
+		return ``, false, fmt.Errorf(`query PostgreSQL scalar: %w`, err)
+	}
+	if !rows.Next() {
+		rowsErr := rows.Err()
+		closeErr := rows.Close()
+		if rowsErr != nil || closeErr != nil {
+			return ``, false, fmt.Errorf(`read PostgreSQL scalar: %w`, errors.Join(rowsErr, closeErr))
+		}
+		return ``, false, nil
+	}
+	var scanned sql.NullString
+	if err := rows.Scan(&scanned); err != nil {
+		closeErr := rows.Close()
+		return ``, false, fmt.Errorf(`scan PostgreSQL scalar: %w`, errors.Join(err, closeErr))
+	}
+	for rows.Next() {
+		// Goose's Query callback consumes all rows even though scalar helpers
+		// only interpret the first one.
+	}
+	rowsErr := rows.Err()
+	closeErr := rows.Close()
+	if rowsErr != nil || closeErr != nil {
+		return ``, false, fmt.Errorf(`read PostgreSQL scalar: %w`, errors.Join(rowsErr, closeErr))
+	}
+	if !scanned.Valid {
+		return ``, false, nil
+	}
+	return scanned.String, true, nil
 }
 
 // check if unique exists
