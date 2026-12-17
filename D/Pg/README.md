@@ -34,15 +34,15 @@ Goose does not allow one root array owner to be nested inside another record.
 Add fields with `TableModelAppendField`; SELECT cache entries belong to the
 `TableModel` instance and are invalidated by the append/set helpers. Form and
 grid results are also returned through caller-owned `X::AnyArray` output
-arguments. `Pg::QueryParams` ports the portable SQL-building portion of Go's
-search path: `QueryParamsInitDefault`, `QueryParamsPrepareSearch`,
-`QueryParamsCountSQL`, and `QueryParamsDataSQL`. Pass filters as a string-keyed
-`X::Any` map, order entries as a caller-owned `X::AnyArray` of strings, and the
-model plus its field array separately. The prepare step applies filter/order
-rules and limit clamping; run its count SQL, then pass the returned count to
-the data-SQL builder for offset correction. These functions build SQL but do
-not execute it or populate result rows. `W.Posts` parsing, DB execution, and
-the `W.Ajax` response bridge remain in the Go request layer.
+arguments. `Pg::QueryParams` ports the portable search path through
+`QueryParamsInitDefault`, `QueryParamsPrepareSearch`, `QueryParamsCountSQL`,
+`QueryParamsDataSQL`, and `QueryParamsSearch`. Pass filters as a string-keyed
+`X::Any` map, order entries as a caller-owned `X::AnyArray` of strings, the
+model plus its field array separately, and rows as a caller-owned
+`S::JsonTree`. `QueryParamsSearch` prepares filters and ordering, executes the
+count and page queries, corrects the offset, and returns the page as a JSON
+array of row objects. `W.Posts` parsing and the `W.Ajax` response bridge remain
+in the Go request layer.
 
 ```goose
 import X from "../../X";

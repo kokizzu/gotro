@@ -1,6 +1,7 @@
 import std;
 import A from "../../A";
 import B from "../../B";
+import C from "../../C";
 import F from "../../F";
 import I from "../../I";
 import L from "../../L";
@@ -14,6 +15,8 @@ import pg from "github.com/kaitk/goose-postgres@v0.0.10";
 import tls from "github.com/kaitk/goose-tls@v0.0.6";
 import Pg from ".";
 import PgSession from "./Session";
+import .PostgreSQL_model;
+import .PostgreSQL_query_params;
 import M from "../../M";
 import RamCache from "../RamCache";
 import os;
@@ -116,6 +119,46 @@ fn test_postgres_base_record(adapter: Pg::Adapter&) {
     assert(restore_ok && restore_errors.len == 0 && !base.IsDeleted);
 }
 
+fn test_postgres_query_params_search(adapter: Pg::Adapter&) {
+    var model = Pg::TableModel { .. };
+    Pg::TableModelInit(model, "queryparams-integration", "", "");
+    var fields: X::AnyArray = X::AnyArray { .. };
+    var id = Pg::FieldModel { Key: "id", .. };
+    var name = Pg::FieldModel { Key: "name", Type: "text", .. };
+    assert(Pg::TableModelAppendField(model, fields, id));
+    assert(Pg::TableModelAppendField(model, fields, name));
+
+    var params = Pg::QueryParams { .. };
+    Pg::QueryParamsInitDefault(params);
+    params.Offset = 10;
+    params.Limit = 2;
+    params.Select = Pg::TableModelSelect(model, fields);
+    params.RamKey = "queryparams-integration";
+    params.From = "FROM records x1";
+
+    var filter_builder = X::AnyMapBegin();
+    let name_filter = X::AnyString("Ada");
+    assert(X::AnyMapAppendString(filter_builder, "name", name_filter));
+    var filters = X::AnyMapFinish(filter_builder);
+    var orders: X::AnyArray = X::AnyArray { .. };
+    let name_order = X::AnyString("+name");
+    assert(X::AnyArrayPush(orders, name_order));
+    var rows = S::JsonTree { .. };
+    let search_ok, errors = Pg::QueryParamsSearch(adapter, params, model, fields, filters, orders, rows);
+    assert(search_ok && errors.len == 0);
+    assert(params.Count == 7 && params.Limit == 2 && params.Offset == 6);
+    let root = S::JsonTreeRoot(rows);
+    assert(S::JsonTreeKind(root) == S::JSON_KIND_ARRAY && S::JsonTreeCount(root) == 2);
+    let first = S::JsonTreeElement(root, 0);
+    let first_id, first_id_ok = S::JsonTreeAsString(S::JsonTreeMember(first, "id"));
+    let first_name, first_name_ok = S::JsonTreeAsString(S::JsonTreeMember(first, "name"));
+    assert(first_id_ok && first_id == "42" && first_name_ok && first_name == "Ada");
+    let second = S::JsonTreeElement(root, 1);
+    let second_id, second_id_ok = S::JsonTreeAsString(S::JsonTreeMember(second, "id"));
+    let second_name, second_name_ok = S::JsonTreeAsString(S::JsonTreeMember(second, "name"));
+    assert(second_id_ok && second_id == "43" && second_name_ok && second_name == "Grace");
+}
+
 fn main() {
     var port_text: u8[>..] = [];
     assert(env("GOTRO_PG_TEST_PORT", port_text));
@@ -132,6 +175,7 @@ fn main() {
     assert(connect_errors.len == 0);
     test_postgres_array_parameter_bindings(adapter);
     test_postgres_base_record(adapter);
+    test_postgres_query_params_search(adapter);
 
     let session_string, session_string_found, session_string_errors = PgSession::GetStr(adapter, "session_records", "session-key");
     assert(session_string_errors.len == 0 && session_string_found && session_string == "session-value");

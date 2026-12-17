@@ -11,8 +11,9 @@ namespace Pg;
 const ROWS_MAX_LIMIT: i64 = 2000;
 
 // QueryParams stores the portable SQL-building state from Go's QueryParams.
-// W.Posts parsing, model field storage, adapter execution, and W.Ajax output
-// remain explicit caller responsibilities.
+// W.Posts parsing, model field storage, and W.Ajax output remain explicit
+// caller responsibilities. QueryParamsSearch executes count and page queries,
+// returning rows through a caller-owned JSON tree.
 root struct QueryParams {
     Term:      u8[>..] = [],
     Offset:    i64     = 0,
@@ -272,4 +273,26 @@ fn QueryParamsDataSQL(params: QueryParams&, model: TableModel&, count: i64) -> u
         query.append(I::ToS(params.Offset));
     }
     return query;
+}
+
+// QueryParamsSearch prepares and executes the count and page queries. On
+// success params.Count, params.Offset, and params.Limit contain the effective
+// pagination values and rows owns a JSON array of row objects. A false result
+// with no errors means the count result was absent/invalid or row JSON could
+// not be parsed; database errors are returned unchanged.
+fn QueryParamsSearch(
+    adapter: Adapter&,
+    params:  QueryParams&,
+    model:   TableModel&,
+    fields:  X::AnyArray&,
+    filters: X::Any&,
+    orders:  X::AnyArray&,
+    rows:    S::JsonTree&,
+) -> bool, pg::Error[] {
+    if !QueryParamsPrepareSearch(params, model, fields, filters, orders) { return false, []; }
+    let count, count_valid, count_errors = QInt(adapter, QueryParamsCountSQL(params, model));
+    if count_errors.len > 0 { return false, count_errors; }
+    if !count_valid { return false, []; }
+    let data_sql = QueryParamsDataSQL(params, model, count);
+    return QMapArrayTree(adapter, data_sql, rows);
 }

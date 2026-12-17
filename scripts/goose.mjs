@@ -6053,6 +6053,16 @@ async function runPostgresIntegration() {
     }
     return message('D', body);
   };
+  const queryParamsIntegrationResult = (query) => {
+    if (!query.includes('-- queryparams-integration:10:2')) return null;
+    if (query.includes('-- queryparams-integration:10:2_Count')) {
+      return { name: 'value', oid: 20, size: 8, values: ['7'] };
+    }
+    return {
+      name: 'value', oid: 25, size: -1,
+      values: ['[{"id":"42","name":"Ada"},{"id":"43","name":"Grace"}]'],
+    };
+  };
   const readBindValues = (body) => {
     const portalEnd = body.indexOf(0);
     const statementEnd = body.indexOf(0, portalEnd + 1);
@@ -6132,6 +6142,7 @@ async function runPostgresIntegration() {
               && !scalarQueries.has(currentQuery)
               && !tupleQueries.has(currentQuery)
               && !multiRowQueries.has(currentQuery)
+              && !queryParamsIntegrationResult(currentQuery)
               && !isInitTrigger(currentQuery)
               && !isInitFunction(currentQuery)
               && !mutationQueries.has(currentQuery)
@@ -6198,6 +6209,7 @@ async function runPostgresIntegration() {
           const scalar = scalarQueries.get(currentQuery);
           const tuple = tupleQueries.get(currentQuery);
           const multiRows = multiRowQueries.get(currentQuery);
+          const queryParamsResult = queryParamsIntegrationResult(currentQuery);
           socket.write(['BEGIN', 'COMMIT', 'ROLLBACK', sequenceAlter].includes(currentQuery)
             || isInitTrigger(currentQuery)
             || isInitFunction(currentQuery)
@@ -6207,6 +6219,7 @@ async function runPostgresIntegration() {
             ? message('n')
             : scalar ? scalarRowDescription(scalar)
             : tuple ? scalarRowDescription(tuple)
+            : queryParamsResult ? scalarRowDescription(queryParamsResult)
             : multiRows ? scalarRowDescription(multiRows) : rowDescription);
         } else if (kind === 'E') {
           counts.execute++;
@@ -6238,6 +6251,7 @@ async function runPostgresIntegration() {
             const scalar = scalarQueries.get(currentQuery);
             const tuple = tupleQueries.get(currentQuery);
             const multiRows = multiRowQueries.get(currentQuery);
+            const queryParamsResult = queryParamsIntegrationResult(currentQuery);
             if (multiRows) {
               const rows = multiRows.rows.map((values) => scalarDataRow(values));
               rows.push(message('C', Buffer.from(`SELECT ${multiRows.rows.length}\0`)));
@@ -6258,6 +6272,8 @@ async function runPostgresIntegration() {
               socket.write(tuple.values === null
                 ? noRowsCommandComplete
                 : Buffer.concat([scalarDataRow(tuple.values), commandComplete]));
+            } else if (queryParamsResult) {
+              socket.write(Buffer.concat([scalarDataRow(queryParamsResult.values), commandComplete]));
             } else {
               socket.write(Buffer.concat([dataRow, commandComplete]));
             }
@@ -6471,11 +6487,11 @@ async function runPostgresIntegration() {
       || counts.startup !== 3
       || counts.sslRequest !== 2
       || counts.sslRefusal !== 2
-      || counts.parse !== 166
-      || counts.bind !== 240
-      || counts.describe !== 240
-      || counts.execute !== 240
-      || counts.sync !== 240
+      || counts.parse !== 171
+      || counts.bind !== 242
+      || counts.describe !== 242
+      || counts.execute !== 242
+      || counts.sync !== 242
       || tlsCounts.sslRequest !== 2
       || tlsCounts.handshake < 2
       || tlsCounts.startup !== 2
