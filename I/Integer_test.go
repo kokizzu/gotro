@@ -77,11 +77,13 @@ func TestFormattingAndOrdinalHelpers(t *testing.T) {
 
 func TestRoman(t *testing.T) {
 	cases := map[int64]string{
-		0:   ``,
-		4:   `IV`,
-		9:   `IX`,
-		16:  `XVI`,
-		944: `CMXLIV`,
+		0:      ``,
+		4:      `IV`,
+		9:      `IX`,
+		16:     `XVI`,
+		944:    `CMXLIV`,
+		400000: "\u2188\x00",
+		400001: "\u2188\x00I",
 	}
 	for in, want := range cases {
 		if got := Roman(in); got != want {

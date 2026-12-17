@@ -128,7 +128,10 @@ fn Roman(value: i64) -> u8[>..] {
         if digit == 1 { result.append(ones[index]); }
         else if digit == 2 { result.append(ones[index]); result.append(ones[index]); }
         else if digit == 3 { result.append(ones[index]); result.append(ones[index]); result.append(ones[index]); }
-        else if digit == 4 { result.append(ones[index]); result.append(fives[index]); }
+        else if digit == 4 {
+            result.append(ones[index]);
+            if index == 0 { result.push(0); } else { result.append(fives[index]); }
+        }
         else if digit == 5 {
             if index == 0 { result.push(0); }
             else { result.append(fives[index]); }

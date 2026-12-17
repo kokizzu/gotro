@@ -102,6 +102,9 @@ Roman convert int64 to roman number
 
     I.ToRoman(16)) // output "XVI"
 
+This preserves Go's current symbol table exactly. Its 100,000-place fifth
+symbol is missing, so values with digit 4 in that place include a NUL rune.
+
 #### func  ToEnglishNum
 
 ```go

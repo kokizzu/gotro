@@ -25,5 +25,9 @@ fn main() {
     assert(I::Roman(0) == "");
     assert(I::Roman(4) == "IV" && I::Roman(9) == "IX");
     assert(I::Roman(16) == "XVI" && I::Roman(944) == "CMXLIV");
+    let roman_400000 = I::Roman(400000);
+    assert(roman_400000.len == 4 && roman_400000[0..3] == "ↈ" && roman_400000[3] == 0);
+    let roman_400001 = I::Roman(400001);
+    assert(roman_400001.len == 5 && roman_400001[0..3] == "ↈ" && roman_400001[3] == 0 && roman_400001[4] == 'I');
     print("Gotro Goose I tests: ok");
 }
