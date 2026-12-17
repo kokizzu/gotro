@@ -211,9 +211,77 @@ fn EncryptPassword(password: const u8[:]) -> u8[>..] {
     return hash;
 }
 
-// CheckPassword verifies a Go-compatible bcrypt hash. It returns false for
-// both a password mismatch and an invalid hash; the Go API distinguishes them
-// with errors.
+// PasswordCheckStatus distinguishes successful, mismatched, and invalid
+// bcrypt password checks.
+enum PasswordCheckStatus {
+    Valid,
+    Mismatch,
+    InvalidHash,
+}
+
+fn password_hash_for_verification(hash: const u8[:]) -> u8[>..], bool {
+    var normalized: u8[>..] = [];
+    if hash.len < 59 || hash[0] != '$' || hash[1] > '2' { return normalized, false; }
+
+    // Match the prefix and cost checks made by Go's bcrypt parser. Hashes
+    // without a minor version use "$2$"; the common format uses "$2a$".
+    let cost_start = if hash[2] == '$' { 3 } else { 4 };
+    let tens = hash[cost_start];
+    let ones = hash[cost_start + 1];
+    var cost = 0;
+    if tens == '+' {
+        let one_digit_cost = (ones as! i64) - 48;
+        if one_digit_cost < 4 || one_digit_cost > 9 { return normalized, false; }
+        cost = one_digit_cost;
+    } else {
+        if tens < '0' || tens > '9' || ones < '0' || ones > '9' { return normalized, false; }
+        cost = ((tens as! i64) - 48) * 10 + ((ones as! i64) - 48);
+    }
+    if cost < 4 || cost > 31 { return normalized, false; }
+
+    // Go decodes the 22-byte bcrypt salt before it checks the digest. The
+    // digest itself is compared as text and is not base64-decoded.
+    let salt_start = cost_start + 3;
+    for index in 22 {
+        let value = hash[salt_start + index];
+        let valid = value == '.' || value == '/' ||
+            (value >= 'A' && value <= 'Z') ||
+            (value >= 'a' && value <= 'z') ||
+            (value >= '0' && value <= '9');
+        if !valid { return normalized, false; }
+    }
+
+    // Go's parser accepts a few non-canonical spellings (such as a signed
+    // one-digit cost) and ignores bytes after the 31-character digest. Build
+    // the equivalent canonical hash before calling the stricter Goose bcrypt
+    // verifier so those Go-compatible hashes still verify.
+    normalized.push('$');
+    normalized.push('2');
+    normalized.push('a');
+    normalized.push('$');
+    if cost < 10 {
+        normalized.push('0');
+        normalized.push((48 + cost) as! u8);
+    } else {
+        normalized.push((48 + cost / 10) as! u8);
+        normalized.push((48 + cost % 10) as! u8);
+    }
+    normalized.push('$');
+    let available = hash.len - salt_start;
+    let copied = if available > 53 { 53 } else { available };
+    for index in copied { normalized.push(hash[salt_start + index]); }
+    return normalized, true;
+}
+
+// CheckPasswordStatus classifies the result as Valid, Mismatch, or InvalidHash.
+fn CheckPasswordStatus(hash: const u8[:], rawPassword: const u8[:]) -> PasswordCheckStatus {
+    let compatible_hash, parseable = password_hash_for_verification(hash);
+    if !parseable { return PasswordCheckStatus.InvalidHash; }
+    if bignum::bcrypt_verify(compatible_hash, rawPassword) { return PasswordCheckStatus.Valid; }
+    return PasswordCheckStatus.Mismatch;
+}
+
+// CheckPassword keeps the boolean helper: false means mismatch or invalid hash.
 fn CheckPassword(hash: const u8[:], rawPassword: const u8[:]) -> bool {
-    return bignum::bcrypt_verify(hash, rawPassword);
+    return CheckPasswordStatus(hash, rawPassword) == PasswordCheckStatus.Valid;
 }

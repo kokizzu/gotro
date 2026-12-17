@@ -733,6 +733,13 @@ cover Go's signed generic specialization without making existing unsigned
 `EncodeCB63` calls ambiguous; signed decoding preserves Go's two's-complement
 overflow behavior, and negative signed values encode as zero.
 
+### Bcrypt password result parity
+
+`SCrypto::CheckPassword` keeps its boolean success/failure contract. Use
+`SCrypto::CheckPasswordStatus` to distinguish `Valid`, `Mismatch`, and
+`InvalidHash`; Go exposes the matching `S.CheckPasswordStatus` categories while
+`S.CheckPassword` continues to return the underlying bcrypt error.
+
 ### AES MessagePack compatibility
 
 `S/Crypto` exposes `SCrypto::EncryptAESMsgpack` and

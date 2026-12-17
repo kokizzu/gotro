@@ -103,10 +103,11 @@ encode/decode the owned dynamic value type.
 
 `HashPassword` matches Go's SHA-256 plus standard base64 output.
 `EncryptPassword` uses the same bcrypt default cost as Go. `CheckPassword`
-returns `bool`; Go returns a bcrypt error, so Goose does not distinguish a
-password mismatch from a malformed hash. `RandomPassword` keeps Go's alphabet
-and uniform character distribution but uses OS entropy instead of Go's
-`math/rand/v2`; generated passwords are not sequence-compatible.
+returns `bool` in Goose; Go returns the underlying bcrypt error. Both expose
+`CheckPasswordStatus` to distinguish `Valid`, `Mismatch`, and `InvalidHash`.
+`RandomPassword` keeps Go's alphabet and uniform character distribution but
+uses OS entropy instead of Go's `math/rand/v2`; generated passwords are not
+sequence-compatible.
 
 ```go
 const MaxStrLenCB63 = 11
@@ -183,6 +184,16 @@ CharAt get character at specific index, utf-8 safe
 func CheckPassword(hash string, rawPassword string) error
 ```
 CheckPassword check encrypted password
+
+#### func  CheckPasswordStatus
+
+```go
+func CheckPasswordStatus(hash string, rawPassword string) PasswordCheckStatus
+```
+
+Returns `PasswordCheckValid`, `PasswordCheckMismatch`, or
+`PasswordCheckInvalidHash`. Use `CheckPassword` when the underlying bcrypt
+error is needed.
 
 #### func  Coalesce
 

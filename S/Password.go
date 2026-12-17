@@ -3,6 +3,7 @@ package S
 import (
 	"crypto/sha256"
 	"encoding/base64"
+	"errors"
 
 	"golang.org/x/crypto/bcrypt"
 
@@ -31,4 +32,30 @@ func CheckPassword(hash string, rawPassword string) error {
 	incoming := []byte(rawPassword)
 	existing := []byte(hash)
 	return bcrypt.CompareHashAndPassword(existing, incoming)
+}
+
+// PasswordCheckStatus summarizes the result of checking a bcrypt password.
+type PasswordCheckStatus uint8
+
+const (
+	// PasswordCheckValid means the password matches the hash.
+	PasswordCheckValid PasswordCheckStatus = iota
+	// PasswordCheckMismatch means the hash is valid but the password does not match.
+	PasswordCheckMismatch
+	// PasswordCheckInvalidHash means the hash could not be parsed or verified.
+	PasswordCheckInvalidHash
+)
+
+// CheckPasswordStatus distinguishes an incorrect password from an invalid
+// bcrypt hash. Use CheckPassword when the underlying bcrypt error is needed.
+func CheckPasswordStatus(hash string, rawPassword string) PasswordCheckStatus {
+	err := CheckPassword(hash, rawPassword)
+	switch {
+	case err == nil:
+		return PasswordCheckValid
+	case errors.Is(err, bcrypt.ErrMismatchedHashAndPassword):
+		return PasswordCheckMismatch
+	default:
+		return PasswordCheckInvalidHash
+	}
 }

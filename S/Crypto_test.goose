@@ -153,6 +153,18 @@ fn main() {
     assert(SCrypto::CheckPassword(go_hash, "U*U"));
     assert(!SCrypto::CheckPassword(go_hash, "wrong"));
     assert(!SCrypto::CheckPassword("invalid bcrypt hash", "U*U"));
+    assert(SCrypto::CheckPasswordStatus(go_hash, "U*U") == SCrypto::PasswordCheckStatus.Valid);
+    assert(SCrypto::CheckPasswordStatus(go_hash, "wrong") == SCrypto::PasswordCheckStatus.Mismatch);
+    assert(SCrypto::CheckPasswordStatus("invalid bcrypt hash", "U*U") == SCrypto::PasswordCheckStatus.InvalidHash);
+    assert(SCrypto::CheckPasswordStatus("$2a$05$!!!!!!!!!!!!!!!!!!!!!!AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "U*U") == SCrypto::PasswordCheckStatus.InvalidHash);
+    assert(SCrypto::CheckPasswordStatus("%2a$10$ssssssssssssssssssssssAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "U*U") == SCrypto::PasswordCheckStatus.InvalidHash);
+    assert(SCrypto::CheckPasswordStatus("$3a$10$ssssssssssssssssssssssAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "U*U") == SCrypto::PasswordCheckStatus.InvalidHash);
+    assert(SCrypto::CheckPasswordStatus("$2a$32$ssssssssssssssssssssssAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "U*U") == SCrypto::PasswordCheckStatus.InvalidHash);
+    assert(SCrypto::CheckPasswordStatus("$2x$05$CCCCCCCCCCCCCCCCCCCCC.E5YPO9kmyuRGyh0XouQYb4YMJKvyOeW", "U*U") == SCrypto::PasswordCheckStatus.Valid);
+    assert(SCrypto::CheckPasswordStatus("$2$05$CCCCCCCCCCCCCCCCCCCCC.E5YPO9kmyuRGyh0XouQYb4YMJKvyOeW", "U*U") == SCrypto::PasswordCheckStatus.Valid);
+    assert(SCrypto::CheckPasswordStatus("$2a$+5$CCCCCCCCCCCCCCCCCCCCC.E5YPO9kmyuRGyh0XouQYb4YMJKvyOeW", "U*U") == SCrypto::PasswordCheckStatus.Valid);
+    assert(SCrypto::CheckPasswordStatus("$2a$05!CCCCCCCCCCCCCCCCCCCCC.E5YPO9kmyuRGyh0XouQYb4YMJKvyOeW", "U*U") == SCrypto::PasswordCheckStatus.Valid);
+    assert(SCrypto::CheckPasswordStatus("$2a$05$CCCCCCCCCCCCCCCCCCCCC.E5YPO9kmyuRGyh0XouQYb4YMJKvyOeWextra", "U*U") == SCrypto::PasswordCheckStatus.Valid);
 
     let generated_hash = SCrypto::EncryptPassword("myS3cret!");
     assert(generated_hash.len == 60 && generated_hash[0..4] == "$2a$");
@@ -164,6 +176,7 @@ fn main() {
     var long_password: u8[>..] = [];
     for _ in 73 { long_password.push('x'); }
     assert(!SCrypto::CheckPassword(go_hash, long_password));
+    assert(SCrypto::CheckPasswordStatus(go_hash, long_password) == SCrypto::PasswordCheckStatus.Mismatch);
 
     print("Gotro Goose S crypto tests: ok");
 }
