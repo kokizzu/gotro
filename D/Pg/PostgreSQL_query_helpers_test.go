@@ -58,7 +58,17 @@ func (c *queryConn) QueryContext(_ context.Context, query string, args []driver.
 		}
 		return &queryRows{columns: []string{"count"}, values: []driver.Value{count}}, nil
 	}
+	if strings.HasPrefix(query, "INSERT INTO row_records(") {
+		return &queryRows{columns: []string{"id"}, values: []driver.Value{int64(7)}}, nil
+	}
 	return &queryRows{}, nil
+}
+
+func (c *queryConn) ExecContext(_ context.Context, query string, args []driver.NamedValue) (driver.Result, error) {
+	c.capture.query = query
+	c.capture.queries = append(c.capture.queries, query)
+	c.capture.args = append([]driver.NamedValue(nil), args...)
+	return driver.RowsAffected(1), nil
 }
 
 type queryTx struct{}

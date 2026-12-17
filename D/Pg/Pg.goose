@@ -931,11 +931,8 @@ fn DoInsertStrings(
     adapter: Adapter&, table: const u8[:], actor: i64,
     values:  dictionary<const u8[:], const u8[:]>&,
 ) -> i64, bool, pg::Error[] {
-    let unique_id, has_unique_id = M::TryGet(values, "unique_id");
-    let existing_id, exists, lookup_errors = QId(adapter, table, unique_id);
-    if lookup_errors.len > 0 { return 0, false, lookup_errors; }
-    if has_unique_id && exists && existing_id > 0 { return 0, false, []; }
-    return do_forced_insert(adapter, table, actor, values);
+    var null_values = dictionary<const u8[:], bool> {};
+    return do_insert_nullable_strings(adapter, table, actor, values, null_values);
 }
 
 fn do_update_id<V>(
@@ -990,50 +987,8 @@ fn DoUpdateStrings(
     adapter: Adapter&, table: const u8[:], id: i64, actor: i64,
     values:  dictionary<const u8[:], const u8[:]>&,
 ) -> bool, pg::Error[] {
-    var resolved_id = id;
-    if resolved_id <= 0 {
-        let unique_id, found = M::TryGet(values, "unique_id");
-        if !found { return false, []; }
-        let queried_id, queried, errors = QId(adapter, table, unique_id);
-        if errors.len > 0 { return false, errors; }
-        if !queried || queried_id <= 0 { return false, []; }
-        resolved_id = queried_id;
-    }
-    return do_update_id_strings(adapter, table, resolved_id, actor, values);
-}
-
-fn do_update_id_strings(
-    adapter: Adapter&, table: const u8[:], id: i64, actor: i64,
-    values:  dictionary<const u8[:], const u8[:]>&,
-) -> bool, pg::Error[] {
-    let keys = M::SortedKeys(values);
-    var query: u8[>..] = [];
-    var params = pg::Params { .. };
-    var set_count: i64 = 0;
-    query.append("UPDATE ");
-    query.append(table);
-    query.append(" SET ");
-    for key in keys {
-        if key == "updated_by" { continue; }
-        let value, found = M::TryGet(values, key);
-        assert(found);
-        if key == "unique_id" && value.len == 0 { continue; }
-        if set_count > 0 { query.append(", "); }
-        query.append(key);
-        query.append(" = $");
-        format_int(query, set_count + 1);
-        pg::param(params, value);
-        set_count++;
-    }
-    if set_count > 0 { query.append(", "); }
-    query.append("updated_by = $");
-    format_int(query, set_count + 1);
-    pg::param(params, actor);
-    query.append(" WHERE id = $");
-    format_int(query, set_count + 2);
-    pg::param(params, id);
-    let affected, errors = Exec(adapter, query, params);
-    return affected > 0, errors;
+    var null_values = dictionary<const u8[:], bool> {};
+    return do_update_nullable_strings(adapter, table, id, actor, values, null_values);
 }
 
 fn do_upsert_insert<V>(
@@ -1104,26 +1059,193 @@ fn DoUpsertStrings(
     adapter: Adapter&, table: const u8[:], id: i64, actor: i64,
     values:  dictionary<const u8[:], const u8[:]>&,
 ) -> i64, bool, pg::Error[] {
+    var null_values = dictionary<const u8[:], bool> {};
+    return do_upsert_nullable_strings(adapter, table, id, actor, values, null_values);
+}
+
+fn param_nullable_string(
+    params:      pg::Params&, key: const u8[:], value: const u8[:],
+    null_values: dictionary<const u8[:], bool>&,
+) {
+    let is_null, found = M::TryGet(null_values, key);
+    if found && is_null { pg::param(params, pg::NULL); }
+    else { pg::param(params, value); }
+}
+
+fn do_forced_insert_nullable_strings(
+    adapter:     Adapter&, table: const u8[:], actor: i64,
+    values:      dictionary<const u8[:], const u8[:]>&,
+    null_values: dictionary<const u8[:], bool>&,
+) -> i64, bool, pg::Error[] {
+    let keys = M::SortedKeys(values);
+    var columns:      u8[>..] = [];
+    var placeholders: u8[>..] = [];
+    var params = pg::Params { .. };
+    var value_count: i64 = 0;
+    for key in keys {
+        if key == "created_by" { continue; }
+        if value_count > 0 {
+            columns.append(", ");
+            placeholders.append(", ");
+        }
+        columns.append(key);
+        placeholders.push('$');
+        format_int(placeholders, value_count + 1);
+        let value, found = M::TryGet(values, key);
+        assert(found);
+        param_nullable_string(params, key, value, null_values);
+        value_count++;
+    }
+    if value_count > 0 {
+        columns.append(", ");
+        placeholders.append(", ");
+    }
+    columns.append("created_by");
+    placeholders.push('$');
+    format_int(placeholders, value_count + 1);
+    pg::param(params, actor);
+    let query = str("INSERT INTO ", table, "( ", columns, " ) VALUES ( ", placeholders, " ) RETURNING id");
+    return QInt(adapter, query, params);
+}
+
+fn do_insert_nullable_strings(
+    adapter:     Adapter&, table: const u8[:], actor: i64,
+    values:      dictionary<const u8[:], const u8[:]>&,
+    null_values: dictionary<const u8[:], bool>&,
+) -> i64, bool, pg::Error[] {
+    let unique_id, has_unique_id = M::TryGet(values, "unique_id");
+    let unique_id_null, has_null_flag = M::TryGet(null_values, "unique_id");
+    let existing_id, exists, lookup_errors = QId(adapter, table, unique_id);
+    if lookup_errors.len > 0 { return 0, false, lookup_errors; }
+    if has_unique_id && !(has_null_flag && unique_id_null) && exists && existing_id > 0 {
+        return 0, false, [];
+    }
+    return do_forced_insert_nullable_strings(adapter, table, actor, values, null_values);
+}
+
+fn do_update_id_nullable_strings(
+    adapter:     Adapter&, table: const u8[:], id: i64, actor: i64,
+    values:      dictionary<const u8[:], const u8[:]>&,
+    null_values: dictionary<const u8[:], bool>&,
+) -> bool, pg::Error[] {
+    let keys = M::SortedKeys(values);
+    var query: u8[>..] = [];
+    var params = pg::Params { .. };
+    var set_count: i64 = 0;
+    query.append("UPDATE ");
+    query.append(table);
+    query.append(" SET ");
+    for key in keys {
+        if key == "updated_by" { continue; }
+        let value, found = M::TryGet(values, key);
+        assert(found);
+        let is_null, has_null_flag = M::TryGet(null_values, key);
+        if key == "unique_id" && value.len == 0 && !(has_null_flag && is_null) { continue; }
+        if set_count > 0 { query.append(", "); }
+        query.append(key);
+        query.append(" = $");
+        format_int(query, set_count + 1);
+        param_nullable_string(params, key, value, null_values);
+        set_count++;
+    }
+    if set_count > 0 { query.append(", "); }
+    query.append("updated_by = $");
+    format_int(query, set_count + 1);
+    pg::param(params, actor);
+    query.append(" WHERE id = $");
+    format_int(query, set_count + 2);
+    pg::param(params, id);
+    let affected, errors = Exec(adapter, query, params);
+    return affected > 0, errors;
+}
+
+fn do_update_nullable_strings(
+    adapter:     Adapter&, table: const u8[:], id: i64, actor: i64,
+    values:      dictionary<const u8[:], const u8[:]>&,
+    null_values: dictionary<const u8[:], bool>&,
+) -> bool, pg::Error[] {
+    var resolved_id = id;
+    if resolved_id <= 0 {
+        let unique_id, found = M::TryGet(values, "unique_id");
+        if !found { return false, []; }
+        let is_null, has_null_flag = M::TryGet(null_values, "unique_id");
+        if has_null_flag && is_null { return false, []; }
+        let queried_id, queried, errors = QId(adapter, table, unique_id);
+        if errors.len > 0 { return false, errors; }
+        if !queried || queried_id <= 0 { return false, []; }
+        resolved_id = queried_id;
+    }
+    return do_update_id_nullable_strings(adapter, table, resolved_id, actor, values, null_values);
+}
+
+fn do_upsert_insert_nullable_strings(
+    adapter:     Adapter&, table: const u8[:], id: i64, actor: i64,
+    values:      dictionary<const u8[:], const u8[:]>&,
+    null_values: dictionary<const u8[:], bool>&,
+) -> i64, bool, pg::Error[] {
+    let keys = M::SortedKeys(values);
+    var columns:      u8[>..] = [];
+    var placeholders: u8[>..] = [];
+    var params = pg::Params { .. };
+    var value_count: i64 = 0;
+    if id > 0 {
+        columns.append("id");
+        placeholders.append("$1");
+        pg::param(params, id);
+        value_count++;
+    }
+    for key in keys {
+        if key == "id" || key == "created_by" { continue; }
+        if value_count > 0 {
+            columns.append(", ");
+            placeholders.append(", ");
+        }
+        columns.append(key);
+        placeholders.push('$');
+        format_int(placeholders, value_count + 1);
+        let value, found = M::TryGet(values, key);
+        assert(found);
+        param_nullable_string(params, key, value, null_values);
+        value_count++;
+    }
+    if value_count > 0 {
+        columns.append(", ");
+        placeholders.append(", ");
+    }
+    columns.append("created_by");
+    placeholders.push('$');
+    format_int(placeholders, value_count + 1);
+    pg::param(params, actor);
+    let query = str("INSERT INTO ", table, "( ", columns, " ) VALUES ( ", placeholders, " ) RETURNING id");
+    return QInt(adapter, query, params);
+}
+
+fn do_upsert_nullable_strings(
+    adapter:     Adapter&, table: const u8[:], id: i64, actor: i64,
+    values:      dictionary<const u8[:], const u8[:]>&,
+    null_values: dictionary<const u8[:], bool>&,
+) -> i64, bool, pg::Error[] {
     if id > 0 {
         let exists, _, lookup_errors = QExists(adapter, table, id);
         if lookup_errors.len > 0 { return 0, false, lookup_errors; }
         if exists {
-            let _, errors = do_update_id_strings(adapter, table, id, actor, values);
+            let _, errors = do_update_id_nullable_strings(adapter, table, id, actor, values, null_values);
             return id, errors.len == 0, errors;
         }
-        return do_upsert_insert(adapter, table, id, actor, values);
+        return do_upsert_insert_nullable_strings(adapter, table, id, actor, values, null_values);
     }
 
     let unique_id, has_unique_id = M::TryGet(values, "unique_id");
-    if has_unique_id {
+    let unique_id_null, has_null_flag = M::TryGet(null_values, "unique_id");
+    if has_unique_id && !(has_null_flag && unique_id_null) {
         let existing_id, exists, lookup_errors = QId(adapter, table, unique_id);
         if lookup_errors.len > 0 { return 0, false, lookup_errors; }
         if exists && existing_id > 0 {
-            let _, errors = do_update_id_strings(adapter, table, existing_id, actor, values);
+            let _, errors = do_update_id_nullable_strings(adapter, table, existing_id, actor, values, null_values);
             return existing_id, errors.len == 0, errors;
         }
     }
-    return do_upsert_insert(adapter, table, 0, actor, values);
+    return do_upsert_insert_nullable_strings(adapter, table, 0, actor, values, null_values);
 }
 
 // DoDelete marks a record deleted and records the acting user. The table name

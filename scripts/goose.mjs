@@ -5663,6 +5663,14 @@ async function runPostgresIntegration() {
       bindValues: [['{"name":"Grace"}'], ['row-key'], ['7', '99'], ['42', '404']],
       commandComplete: 'UPDATE 1', commandCompleteByBind: new Map([['404', 'UPDATE 0']]),
     }],
+    ['UPDATE row_records SET data = $1, nullable_value = $2, unique_id = $3, updated_by = $4 WHERE id = $5', {
+      bindValues: [['{"name":"Updated with null"}', '{"name":"Upsert with null"}', '{"name":"Indate with null"}'], [null], ['row-null'], ['7'], ['72']],
+      validateBinds: (values) => values.length === 5 && [
+        '{"name":"Updated with null"}', '{"name":"Upsert with null"}', '{"name":"Indate with null"}',
+      ].includes(values[0])
+        && values[1] === null && values[2] === 'row-null' && values[3] === '7' && values[4] === '72',
+      commandComplete: 'UPDATE 1',
+    }],
     ['DELETE FROM row_records WHERE id = $1', {
       bindValues: [['42', '404']], commandComplete: 'DELETE 1',
       commandCompleteByBind: new Map([['404', 'DELETE 0']]),
@@ -5709,18 +5717,23 @@ async function runPostgresIntegration() {
     }],
     ['SELECT id FROM row_records WHERE unique_id = $1', {
       name: 'id', oid: 20, size: 8, values: null,
-      validateBinds: (values) => values.length === 1 && ['row-insert', 'row-key'].includes(values[0]),
-      valuesByBind: new Map([['row-insert', null], ['row-key', ['42']]]),
+      validateBinds: (values) => values.length === 1 && ['row-insert', 'row-key', 'row-null'].includes(values[0]),
+      valuesByBind: new Map([['row-insert', null], ['row-key', ['42']], ['row-null', null]]),
     }],
     ['SELECT COUNT(*) FROM row_records WHERE id = $1', {
-      name: 'count', oid: 20, size: 8, values: null, bind: ['42'],
-      valuesByBind: new Map([['42', ['1']]]),
+      name: 'count', oid: 20, size: 8, values: null, bind: ['42', '72'],
+      valuesByBind: new Map([['42', ['1']], ['72', ['1']]]),
     }],
     ['INSERT INTO row_records( data, rank, unique_id, created_by ) VALUES ( $1, $2, $3, $4 ) RETURNING id', {
       name: 'id', oid: 20, size: 8, values: null,
       validateBinds: (values) => values.length === 4 && values[0] === '{"name":"Inserted"}'
         && values[1] === '12' && values[2] === 'row-insert' && values[3] === '7',
       valuesByBind: new Map([["{\"name\":\"Inserted\"}", ['70']]]),
+    }],
+    ['INSERT INTO row_records( nullable_value, unique_id, created_by ) VALUES ( $1, $2, $3 ) RETURNING id', {
+      name: 'id', oid: 20, size: 8, values: ['72'],
+      validateBinds: (values) => values.length === 3 && values[0] === null
+        && values[1] === 'row-null' && values[2] === '7',
     }],
     ['INSERT INTO row_records( data, unique_id, created_by ) VALUES ( $1, $2, $3 ) RETURNING id', {
       name: 'id', oid: 20, size: 8, values: null,
@@ -6568,11 +6581,11 @@ async function runPostgresIntegration() {
       || counts.startup !== 3
       || counts.sslRequest !== 2
       || counts.sslRefusal !== 2
-      || counts.parse !== 190
-      || counts.bind !== 273
-      || counts.describe !== 273
-      || counts.execute !== 273
-      || counts.sync !== 273
+      || counts.parse !== 192
+      || counts.bind !== 280
+      || counts.describe !== 280
+      || counts.execute !== 280
+      || counts.sync !== 280
       || tlsCounts.sslRequest !== 2
       || tlsCounts.handshake < 2
       || tlsCounts.startup !== 2

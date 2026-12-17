@@ -464,6 +464,8 @@ request fields, and Ajax output. Initialize it explicitly with `RowInit` or
 `RowLoadById`/`RowLoadByUnique`, `RowInsert`, `RowUpdate`, `RowUpsert`,
 `RowIndate`, `RowDelete`, `RowRestore`, and `RowPermanentErase` for persistence.
 Database methods return operation status and `pg::Error[]` instead of panicking.
+SQL nulls in the initialized non-data map stay bound as SQL `NULL` for row
+writes; `RowSetNonDataVal` continues to ignore null values like Go's setter.
 `RowSetIntlPhone` matches Go's `+xx xxxxxx` validation, trims outer whitespace,
 and leaves the stored value unchanged while adding an Ajax error for invalid
 nonempty input. Email fields are categorized by `RowSetUserEmails` using

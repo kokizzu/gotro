@@ -283,6 +283,29 @@ fn test_postgres_row_lifecycle(adapter: Pg::Adapter&) {
     assert(insert_ok && insert_errors.len == 0 && inserted_id == 70 && Pg::RowGetId(inserted) == 70);
     assert(X::AnyMapGetStringValue(inserted.Ajax, "id") == "70");
 
+    var null_data, null_data_valid = X::AnyMapFromJson("{}");
+    var null_nondata, null_nondata_valid = X::AnyMapFromJson("{\"nullable_value\":null}");
+    var null_posts, null_posts_valid = X::AnyMapFromJson("{}");
+    var null_ajax = W2::NewAjax();
+    assert(null_data_valid && null_nondata_valid && null_posts_valid);
+    var null_row = Pg::Row { .. };
+    assert(Pg::RowInit(null_row, "row_records", 0, 7, "", null_data, null_nondata, null_posts, null_ajax));
+    Pg::RowSetUniqueId(null_row, "row-null");
+    let null_insert_id, null_insert_ok, null_insert_errors = Pg::RowInsert(adapter, null_row);
+    assert(null_insert_ok && null_insert_errors.len == 0 && null_insert_id == 72);
+    var null_update_name = X::AnyString("Updated with null");
+    Pg::RowSetVal(null_row, "name", null_update_name);
+    let null_update_count, null_update_ok, null_update_errors = Pg::RowUpdate(adapter, null_row);
+    assert(null_update_ok && null_update_errors.len == 0 && null_update_count == 1);
+    var null_upsert_name = X::AnyString("Upsert with null");
+    Pg::RowSetVal(null_row, "name", null_upsert_name);
+    let null_upsert_id, null_upsert_ok, null_upsert_errors = Pg::RowUpsert(adapter, null_row);
+    assert(null_upsert_ok && null_upsert_errors.len == 0 && null_upsert_id == 72);
+    var null_indate_name = X::AnyString("Indate with null");
+    Pg::RowSetVal(null_row, "name", null_indate_name);
+    let null_indate_id, null_indate_ok, null_indate_errors = Pg::RowIndate(adapter, null_row);
+    assert(null_indate_ok && null_indate_errors.len == 0 && null_indate_id == 72);
+
     var duplicate_data, duplicate_data_valid = X::AnyMapFromJson("{}");
     var duplicate_nondata, duplicate_nondata_valid = X::AnyMapFromJson("{}");
     var duplicate_posts, duplicate_posts_valid = X::AnyMapFromJson("{}");

@@ -45,6 +45,9 @@ use its `RowSet*`/`RowGet*` field helpers, then call `RowLoadById` or
 `RowLoadByUnique`, `RowInsert`, `RowUpdate`, `RowUpsert`, `RowIndate`,
 `RowDelete`, `RowRestore`, or `RowPermanentErase`. Database methods return
 status and `pg::Error[]`; callers retain transaction and request ownership.
+SQL nulls supplied in the initialized non-data map remain bound as SQL `NULL`
+for row writes; `RowSetNonDataVal` continues to ignore null values like Go's
+setter.
 `RowSetIntlPhone` matches Go's trimmed `+xx xxxxxx` validation and reports
 invalid nonempty input through the Ajax map without changing the stored value.
 `RowSetUserEmails` takes an explicit office-mail suffix and trusted table name,

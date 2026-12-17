@@ -95,6 +95,47 @@ func TestRowStateSharedParityFixture(t *testing.T) {
 	}
 }
 
+func TestRowNonDataSQLNullBindings(t *testing.T) {
+	capture := &queryCapture{countResult: int64(0), countResultSet: true}
+	db := sqlx.NewDb(sql.OpenDB(queryConnector{capture: capture}), "row-null-parity")
+	t.Cleanup(func() { _ = db.Close() })
+	tx, err := db.Beginx()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = tx.Rollback() })
+
+	row := &Row{
+		NonData:  M.SX{"nullable_value": nil},
+		Ajax:     W.NewAjax(),
+		Table:    "row_records",
+		Tx:       &Tx{Trans: tx},
+		DbActor:  7,
+		UniqueId: "row-null-go",
+	}
+	if id := row.InsertRow(); id != 7 {
+		t.Fatalf("insert id = %d, want 7", id)
+	}
+	assertNullBind := func(operation string) {
+		t.Helper()
+		if !strings.Contains(capture.query, "nullable_value") {
+			t.Fatalf("%s query does not include nullable_value: %s", operation, capture.query)
+		}
+		for _, arg := range capture.args {
+			if arg.Value == nil {
+				return
+			}
+		}
+		t.Fatalf("%s query did not bind SQL NULL: query=%s args=%#v", operation, capture.query, capture.args)
+	}
+	assertNullBind("insert")
+
+	row.Id = 7
+	row.Log = "update nullable value"
+	row.UpdateRow()
+	assertNullBind("update")
+}
+
 func TestRowPostFieldsSharedParityFixture(t *testing.T) {
 	contents, err := os.ReadFile("row_posts_parity.tsv")
 	if err != nil {

@@ -599,24 +599,31 @@ fn RowLoadByUnique(adapter: Adapter&, row: Row&, unique_id: const u8[:]) -> bool
     return found, valid, errors;
 }
 
+fn row_db_add(
+    storage: A::StringList&, key_indexes: i64[>..]&, value_indexes: i64[>..]&, null_indexes: bool[>..]&,
+    key:     const u8[:], value: const u8[:], is_null: bool,
+) {
+    key_indexes.push(A::StringListLen(storage));
+    A::StringListPush(storage, key);
+    value_indexes.push(A::StringListLen(storage));
+    A::StringListPush(storage, value);
+    null_indexes.push(is_null);
+}
+
+// row_db_values keeps explicit null entries from RowInit's NonData map so
+// PostgreSQL receives SQL NULL; other non-data values retain their text form.
 fn row_db_values(
-    row: Row&, storage: A::StringList&, key_indexes: i64[>..]&, value_indexes: i64[>..]&,
+    row: Row&, storage: A::StringList&, key_indexes: i64[>..]&, value_indexes: i64[>..]&, null_indexes: bool[>..]&,
 ) -> bool {
     let data_count, data_valid = X::AnyMapLen(row.Data);
     if !data_valid { return false; }
     if data_count > 0 {
         let data_json, json_valid = X::AnyMapToJson(row.Data);
         if !json_valid { return false; }
-        key_indexes.push(A::StringListLen(storage));
-        A::StringListPush(storage, "data");
-        value_indexes.push(A::StringListLen(storage));
-        A::StringListPush(storage, data_json);
+        row_db_add(storage, key_indexes, value_indexes, null_indexes, "data", data_json, false);
     }
     if row.UniqueId.len > 0 {
-        key_indexes.push(A::StringListLen(storage));
-        A::StringListPush(storage, "unique_id");
-        value_indexes.push(A::StringListLen(storage));
-        A::StringListPush(storage, row.UniqueId);
+        row_db_add(storage, key_indexes, value_indexes, null_indexes, "unique_id", row.UniqueId, false);
     }
     let extra_count, extra_valid = X::AnyMapLen(row.NonData);
     if !extra_valid { return false; }
@@ -625,25 +632,25 @@ fn row_db_values(
         if !entry_valid { return false; }
         let key_text, key_valid = X::AnyAsString(key);
         if !key_valid { return false; }
-        if X::AnyIsNull(value) || !X::AnyIsValid(value) { continue; }
-        key_indexes.push(A::StringListLen(storage));
-        A::StringListPush(storage, key_text);
-        value_indexes.push(A::StringListLen(storage));
-        A::StringListPush(storage, X::ToS(value));
+        if !X::AnyIsValid(value) { continue; }
+        if X::AnyIsNull(value) {
+            row_db_add(storage, key_indexes, value_indexes, null_indexes, key_text, "", true);
+        } else {
+            row_db_add(storage, key_indexes, value_indexes, null_indexes, key_text, X::ToS(value), false);
+        }
     }
     return true;
 }
 
 fn row_db_values_map(
-    values:  dictionary<const u8[:], const u8[:]>&,
-    storage: A::StringList&, key_indexes: const i64[:], value_indexes: const i64[:],
+    values:  dictionary<const u8[:], const u8[:]>&, null_values: dictionary<const u8[:], bool>&,
+    storage: A::StringList&, key_indexes: const i64[:], value_indexes: const i64[:], null_indexes: const bool[:],
 ) {
-    assert(key_indexes.len == value_indexes.len);
+    assert(key_indexes.len == value_indexes.len && key_indexes.len == null_indexes.len);
     for index in key_indexes.len {
-        values.insert(
-            A::StringListAt(storage, key_indexes[index]),
-            A::StringListAt(storage, value_indexes[index]),
-        );
+        let key = A::StringListAt(storage, key_indexes[index]);
+        values.insert(key, A::StringListAt(storage, value_indexes[index]));
+        null_values.insert(key, null_indexes[index]);
     }
 }
 
@@ -658,13 +665,15 @@ fn RowInsert(adapter: Adapter&, row: Row&) -> i64, bool, pg::Error[] {
         row_set_ajax_id(row, "id", row.Id, false);
         return row.Id, true, [];
     }
-    var values = dictionary<const u8[:], const u8[:]> {};
     var storage = A::NewStringList();
-    var key_indexes:   i64[>..] = [];
-    var value_indexes: i64[>..] = [];
-    if !row_db_values(row, storage, key_indexes, value_indexes) { return 0, false, []; }
-    row_db_values_map(values, storage, key_indexes, value_indexes);
-    let new_id, saved, errors = DoInsertStrings(adapter, row.Table, row.Actor, values);
+    var key_indexes:   i64[>..]  = [];
+    var value_indexes: i64[>..]  = [];
+    var null_indexes:  bool[>..] = [];
+    if !row_db_values(row, storage, key_indexes, value_indexes, null_indexes) { return 0, false, []; }
+    var values = dictionary<const u8[:], const u8[:]> {};
+    var null_values = dictionary<const u8[:], bool> {};
+    row_db_values_map(values, null_values, storage, key_indexes, value_indexes, null_indexes);
+    let new_id, saved, errors = do_insert_nullable_strings(adapter, row.Table, row.Actor, values, null_values);
     if errors.len > 0 { return 0, false, errors; }
     let label = str(row.Table, "'s row ID:", I::ToS(new_id));
     if !saved || new_id < 1 {
@@ -690,13 +699,15 @@ fn RowUpdate(adapter: Adapter&, row: Row&) -> i64, bool, pg::Error[] {
         row_set_ajax_id(row, "id", row.Id, false);
         return row.Id, true, [];
     }
-    var values = dictionary<const u8[:], const u8[:]> {};
     var storage = A::NewStringList();
-    var key_indexes:   i64[>..] = [];
-    var value_indexes: i64[>..] = [];
-    if !row_db_values(row, storage, key_indexes, value_indexes) { return 0, false, []; }
-    row_db_values_map(values, storage, key_indexes, value_indexes);
-    let updated, errors = DoUpdateStrings(adapter, row.Table, row.Id, row.Actor, values);
+    var key_indexes:   i64[>..]  = [];
+    var value_indexes: i64[>..]  = [];
+    var null_indexes:  bool[>..] = [];
+    if !row_db_values(row, storage, key_indexes, value_indexes, null_indexes) { return 0, false, []; }
+    var values = dictionary<const u8[:], const u8[:]> {};
+    var null_values = dictionary<const u8[:], bool> {};
+    row_db_values_map(values, null_values, storage, key_indexes, value_indexes, null_indexes);
+    let updated, errors = do_update_nullable_strings(adapter, row.Table, row.Id, row.Actor, values, null_values);
     if errors.len > 0 { return 0, false, errors; }
     if !updated {
         W2::AjaxError(row.Ajax, str("Failed saving ", label));
@@ -723,13 +734,15 @@ fn RowUpsert(adapter: Adapter&, row: Row&) -> i64, bool, pg::Error[] {
         row_set_ajax_id(row, "id", row.Id, false);
         return row.Id, true, [];
     }
-    var values = dictionary<const u8[:], const u8[:]> {};
     var storage = A::NewStringList();
-    var key_indexes:   i64[>..] = [];
-    var value_indexes: i64[>..] = [];
-    if !row_db_values(row, storage, key_indexes, value_indexes) { return 0, false, []; }
-    row_db_values_map(values, storage, key_indexes, value_indexes);
-    let new_id, saved, errors = DoUpsertStrings(adapter, row.Table, row.Id, row.Actor, values);
+    var key_indexes:   i64[>..]  = [];
+    var value_indexes: i64[>..]  = [];
+    var null_indexes:  bool[>..] = [];
+    if !row_db_values(row, storage, key_indexes, value_indexes, null_indexes) { return 0, false, []; }
+    var values = dictionary<const u8[:], const u8[:]> {};
+    var null_values = dictionary<const u8[:], bool> {};
+    row_db_values_map(values, null_values, storage, key_indexes, value_indexes, null_indexes);
+    let new_id, saved, errors = do_upsert_nullable_strings(adapter, row.Table, row.Id, row.Actor, values, null_values);
     if errors.len > 0 { return 0, false, errors; }
     if new_record { label.append(I::ToS(new_id)); }
     if !saved || new_id < 1 {
@@ -750,10 +763,11 @@ fn RowUpsert(adapter: Adapter&, row: Row&) -> i64, bool, pg::Error[] {
 }
 
 fn row_indate_write(
-    adapter: Adapter&, row: Row&, values: dictionary<const u8[:], const u8[:]>&,
+    adapter:     Adapter&, row: Row&, values: dictionary<const u8[:], const u8[:]>&,
+    null_values: dictionary<const u8[:], bool>&,
 ) -> i64, bool, pg::Error[] {
-    if row.Id == 0 { return DoForcedInsert(adapter, row.Table, row.Actor, values); }
-    return DoUpsertStrings(adapter, row.Table, row.Id, row.Actor, values);
+    if row.Id == 0 { return do_forced_insert_nullable_strings(adapter, row.Table, row.Actor, values, null_values); }
+    return do_upsert_nullable_strings(adapter, row.Table, row.Id, row.Actor, values, null_values);
 }
 
 fn RowIndate(adapter: Adapter&, row: Row&) -> i64, bool, pg::Error[] {
@@ -770,13 +784,15 @@ fn RowIndate(adapter: Adapter&, row: Row&) -> i64, bool, pg::Error[] {
         row_set_ajax_id(row, "id", row.Id, false);
         return row.Id, true, [];
     }
-    var values = dictionary<const u8[:], const u8[:]> {};
     var storage = A::NewStringList();
-    var key_indexes:   i64[>..] = [];
-    var value_indexes: i64[>..] = [];
-    if !row_db_values(row, storage, key_indexes, value_indexes) { return 0, false, []; }
-    row_db_values_map(values, storage, key_indexes, value_indexes);
-    let new_id, saved, errors = row_indate_write(adapter, row, values);
+    var key_indexes:   i64[>..]  = [];
+    var value_indexes: i64[>..]  = [];
+    var null_indexes:  bool[>..] = [];
+    if !row_db_values(row, storage, key_indexes, value_indexes, null_indexes) { return 0, false, []; }
+    var values = dictionary<const u8[:], const u8[:]> {};
+    var null_values = dictionary<const u8[:], bool> {};
+    row_db_values_map(values, null_values, storage, key_indexes, value_indexes, null_indexes);
+    let new_id, saved, errors = row_indate_write(adapter, row, values, null_values);
     if errors.len > 0 { return 0, false, errors; }
     if new_record { label.append(I::ToS(new_id)); }
     if !saved || new_id < 1 {
