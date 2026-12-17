@@ -1,6 +1,7 @@
 package M
 
 import (
+	"math"
 	"os"
 	"reflect"
 	"sort"
@@ -607,5 +608,60 @@ func TestSXRedisAnyMapJSONFixture(t *testing.T) {
 	want := `{"active":true,"name":"Ada","nested":{"items":["x",9,null],"score":1.25}}`
 	if got != want {
 		t.Fatalf("mixed Redis map JSON mismatch:\n got: %s\nwant: %s", got, want)
+	}
+}
+
+func TestSXPrettyFixture(t *testing.T) {
+	data, err := os.ReadFile("testdata/map_pretty_any.json")
+	if err != nil {
+		t.Fatalf("read shared SX.Pretty fixture: %v", err)
+	}
+	var fixture struct {
+		Cases []struct {
+			Name      string         `json:"name"`
+			Input     map[string]any `json:"input"`
+			Separator string         `json:"separator"`
+			Want      string         `json:"want"`
+		} `json:"cases"`
+	}
+	if err := json.Unmarshal(data, &fixture); err != nil {
+		t.Fatalf("decode shared SX.Pretty fixture: %v", err)
+	}
+	for _, test := range fixture.Cases {
+		t.Run(test.Name, func(t *testing.T) {
+			got := SX(test.Input).Pretty(test.Separator)
+			if got != test.Want {
+				t.Fatalf("SX.Pretty mismatch: got %q, want %q", got, test.Want)
+			}
+		})
+	}
+	for _, test := range []struct {
+		name  string
+		value any
+		want  string
+	}{
+		{name: "binary bytes", value: []byte{0, 255}, want: "bytes [0 255]|"},
+		{name: "float32", value: float32(0.1), want: "float32 0.1|"},
+		{name: "float32 exponent", value: float32(1e6), want: "float32 1e+06|"},
+		{name: "float32 small exponent", value: float32(1e-5), want: "float32 1e-05|"},
+		{name: "float32 exponent boundary", value: float32(1e-4), want: "float32 0.0001|"},
+		{name: "float32 negative zero", value: math.Float32frombits(0x80000000), want: "float32 -0|"},
+		{name: "integer-key nested map", value: map[any]any{int64(2): "two"}, want: "nested map[2:two]|"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if test.name == "binary bytes" {
+				if got := (SX{"bytes": test.value}).Pretty("|"); got != test.want {
+					t.Fatalf("SX.Pretty mismatch: got %q, want %q", got, test.want)
+				}
+				return
+			}
+			key := "float32"
+			if test.name == "integer-key nested map" {
+				key = "nested"
+			}
+			if got := (SX{key: test.value}).Pretty("|"); got != test.want {
+				t.Fatalf("SX.Pretty mismatch: got %q, want %q", got, test.want)
+			}
+		})
 	}
 }

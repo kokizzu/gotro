@@ -3,6 +3,7 @@ import binary;
 import dictionary;
 import json;
 import A from "../A";
+import F from "../F";
 import S from "../S";
 import X from "../X";
 
@@ -903,6 +904,191 @@ fn m_any_string_map_is_valid(value: X::Any&) -> bool {
         if !entry_valid || X::AnyKind(key) != X::AnyKindString { return false; }
     }
     return true;
+}
+
+// m_append_pretty_msgp mirrors Go's fmt %+v formatting for the dynamic
+// MessagePack values supported here. Repeated scans keep recursive frames
+// fixed-size while sorting string map keys like Go's formatter.
+fn m_pretty_float_fixed(fixed: const u8[:], value: f64, scientific: bool) -> u8[>..] {
+    if value == 0.0 {
+        if fixed.len > 0 && fixed[0] == '-' { return "-0"; }
+        return "0";
+    }
+    if fixed == "NaN" || fixed == "+Inf" || fixed == "-Inf" {
+        return str(fixed);
+    }
+    for character in fixed {
+        if character == 'e' || character == 'E' { return str(fixed); }
+    }
+    if scientific {
+        var digits: u8[>..] = [];
+        var decimal_position = 0;
+        var saw_decimal = false;
+        var negative = false;
+        for character in fixed {
+            if character == '-' && digits.len == 0 { negative = true; }
+            else if character == '.' {
+                if !saw_decimal { decimal_position = digits.len; }
+                saw_decimal = true;
+            } else { digits.push(character); }
+        }
+        if !saw_decimal { decimal_position = digits.len; }
+        var first = 0;
+        while first < digits.len && digits[first] == '0' { first++; }
+        if first >= digits.len { return "0"; }
+        var last = digits.len;
+        while last > first + 1 && digits[last - 1] == '0' { last--; }
+        let exponent = decimal_position - first - 1;
+        var scientific: u8[>..] = [];
+        if negative { scientific.push('-'); }
+        scientific.push(digits[first]);
+        if last > first + 1 {
+            scientific.push('.');
+            scientific.append(digits[first + 1..last]);
+        }
+        scientific.push('e');
+        var exponent_magnitude = exponent;
+        if exponent < 0 { scientific.push('-'); exponent_magnitude = -exponent; }
+        else { scientific.push('+'); }
+        if exponent_magnitude < 10 { scientific.push('0'); }
+        format_int(scientific, exponent_magnitude);
+        return scientific;
+    }
+    var end = fixed.len;
+    if end >= 2 && fixed[end - 2] == '.' && fixed[end - 1] == '0' { end -= 2; }
+    return str(fixed[0..end]);
+}
+
+fn m_pretty_float(value: f64) -> u8[>..] {
+    let scientific = (value > -0.0001 && value < 0.0001 && value != 0.0)
+        || value >= 1000000.0 || value <= -1000000.0;
+    return m_pretty_float_fixed(F::ToS(value), value, scientific);
+}
+
+fn m_pretty_float32(value: f32) -> u8[>..] {
+    let scientific = (value > -0.0001 && value < 0.0001 && value != 0.0)
+        || value >= 1000000.0 || value <= -1000000.0;
+    return m_pretty_float_fixed(str(value), value, scientific);
+}
+
+recursive fn m_append_pretty_msgp(
+    source: const u8[:], offset: i64, output: u8[>..]&, root: bool, separator: const u8[:],
+) -> i64, bool {
+    let value, valid = S::MsgpReadValue(source, offset);
+    if !valid { return offset, false; }
+    if value.kind == S::MSGP_NIL { output.append("<nil>"); return value.next, true; }
+    if value.kind == S::MSGP_BOOL {
+        output.append(if value.boolean { "true" } else { "false" });
+        return value.next, true;
+    }
+    if value.kind == S::MSGP_INT { format_int(output, value.signed); return value.next, true; }
+    if value.kind == S::MSGP_UINT { format_uint(output, value.unsigned); return value.next, true; }
+    if value.kind == S::MSGP_FLOAT {
+        if source[offset] == 0xCA { output.append(m_pretty_float32(value.floating as! f32)); }
+        else { output.append(m_pretty_float(value.floating)); }
+        return value.next, true;
+    }
+    if value.kind == S::MSGP_STRING {
+        output.append(source[value.bytes_start..value.bytes_start + value.bytes_len]);
+        return value.next, true;
+    }
+    if value.kind == S::MSGP_BINARY {
+        output.push('[');
+        for index in value.bytes_len {
+            if index > 0 { output.push(' '); }
+            format_int(output, source[value.bytes_start + index]);
+        }
+        output.push(']');
+        return value.next, true;
+    }
+    if value.kind == S::MSGP_ARRAY {
+        let count, cursor_start, array_valid = S::MsgpArrayHeaderAt(source, offset);
+        if !array_valid { return offset, false; }
+        output.push('[');
+        var cursor = cursor_start;
+        for index in count {
+            if index > 0 { output.push(' '); }
+            let child_next, child_valid = m_append_pretty_msgp(source, cursor, output, false, separator);
+            if !child_valid { return offset, false; }
+            cursor = child_next;
+        }
+        if cursor != value.next { return offset, false; }
+        output.push(']');
+        return value.next, true;
+    }
+    if value.kind == S::MSGP_MAP {
+        let count, cursor_start, map_valid = S::MsgpMapHeaderAt(source, offset);
+        if !map_valid { return offset, false; }
+        if !root { output.append("map["); }
+        var last_key_offset: i64 = -1;
+        for output_index in count {
+            var scan = cursor_start;
+            var best_key_offset:   i64 = -1;
+            var best_value_offset: i64 = -1;
+            for _ in count {
+                let key, key_valid = S::MsgpReadValue(source, scan);
+                if !key_valid || key.kind != S::MSGP_STRING { return offset, false; }
+                let key_text = source[key.bytes_start..key.bytes_start + key.bytes_len];
+                let item_offset = key.next;
+                let item, item_valid = S::MsgpReadValue(source, item_offset);
+                if !item_valid { return offset, false; }
+
+                var after_last = true;
+                if last_key_offset >= 0 {
+                    let previous_key, previous_valid = S::MsgpReadValue(source, last_key_offset);
+                    if !previous_valid || previous_key.kind != S::MSGP_STRING { return offset, false; }
+                    let previous_text = source[previous_key.bytes_start..previous_key.bytes_start + previous_key.bytes_len];
+                    after_last = StringLess(previous_text, key_text);
+                }
+                var before_best = true;
+                if best_key_offset >= 0 {
+                    let best_key, best_valid = S::MsgpReadValue(source, best_key_offset);
+                    if !best_valid || best_key.kind != S::MSGP_STRING { return offset, false; }
+                    let best_text = source[best_key.bytes_start..best_key.bytes_start + best_key.bytes_len];
+                    before_best = StringLess(key_text, best_text);
+                }
+                if after_last && (best_key_offset < 0 || before_best) {
+                    best_key_offset = scan;
+                    best_value_offset = item_offset;
+                }
+                scan = item.next;
+            }
+            if best_key_offset < 0 { return offset, false; }
+            let key, key_valid = S::MsgpReadValue(source, best_key_offset);
+            if !key_valid || key.kind != S::MSGP_STRING { return offset, false; }
+            let key_text = source[key.bytes_start..key.bytes_start + key.bytes_len];
+            if root {
+                output.append(key_text);
+                output.push(' ');
+            } else {
+                if output_index > 0 { output.push(' '); }
+                output.append(key_text);
+                output.push(':');
+            }
+            let child_next, child_valid = m_append_pretty_msgp(source, best_value_offset, output, false, separator);
+            if !child_valid { return offset, false; }
+            if root { output.append(separator); }
+            last_key_offset = best_key_offset;
+        }
+        if !root { output.push(']'); }
+        return value.next, true;
+    }
+    return offset, false;
+}
+
+// Pretty formats an explicit dynamic string-keyed map like Go's M.SX.Pretty.
+// `ok` is false when the root is not a string-keyed map or a nested value uses
+// an unsupported extension or non-string map key.
+fn Pretty(value: X::Any&, separator: u8[:]) -> u8[>..], bool {
+    if !X::AnyIsValid(value) { return [], false; }
+    let kind = X::AnyKind(value);
+    if kind == X::AnyKindNil { return [], true; }
+    if kind != X::AnyKindMap { return [], false; }
+    let encoded = X::AnyToMsgp(value);
+    var result: u8[>..] = [];
+    let end, pretty_valid = m_append_pretty_msgp(encoded, 0, result, true, separator);
+    if !pretty_valid || end != encoded.len { return [], false; }
+    return result, true;
 }
 
 fn ToJson(value: X::Any&) -> u8[>..], bool {

@@ -363,6 +363,120 @@ fn main() {
     M::Put(display_strings, "a", "1");
     assert(M::Pretty(display_strings, ",") == "a 1b 2,");
     assert(M::PrettyFunc(display_strings, ",", pretty_identity) == "a 1,b 2,");
+
+    let pretty_fixture_source = L::ReadFile("M/testdata/map_pretty_any.json");
+    assert(pretty_fixture_source.len > 0);
+    let pretty_fixture, pretty_fixture_ok = X::AnyFromJson(pretty_fixture_source);
+    assert(pretty_fixture_ok);
+    let pretty_cases, pretty_cases_found = X::AnyMapGetString(pretty_fixture, "cases");
+    assert(pretty_cases_found);
+    let pretty_case_count, pretty_case_count_ok = X::AnyArrayLen(pretty_cases);
+    assert(pretty_case_count_ok);
+    for index in pretty_case_count {
+        let pretty_case, pretty_case_found = X::AnyArrayAt(pretty_cases, index);
+        assert(pretty_case_found);
+        let pretty_input, pretty_input_found = X::AnyMapGetString(pretty_case, "input");
+        let pretty_separator_value, pretty_separator_found = X::AnyMapGetString(pretty_case, "separator");
+        let pretty_separator, pretty_separator_ok = X::AnyAsString(pretty_separator_value);
+        let pretty_want_value, pretty_want_found = X::AnyMapGetString(pretty_case, "want");
+        let pretty_want, pretty_want_ok = X::AnyAsString(pretty_want_value);
+        assert(pretty_input_found && pretty_separator_found && pretty_separator_ok && pretty_want_found && pretty_want_ok);
+        let pretty_got, pretty_got_ok = M::Pretty(pretty_input, pretty_separator);
+        if !pretty_got_ok || pretty_got != pretty_want {
+            print("SX.Pretty fixture ", index, " mismatch: ", pretty_got, " want ", pretty_want, " ok ", pretty_got_ok);
+        }
+        assert(pretty_got_ok && pretty_got == pretty_want);
+    }
+    var pretty_binary_builder = X::AnyMapBegin();
+    let pretty_binary_value = X::AnyBinary("\x00\xFF");
+    assert(X::AnyMapAppendString(pretty_binary_builder, "bytes", pretty_binary_value));
+    let pretty_binary_map = X::AnyMapFinish(pretty_binary_builder);
+    let pretty_binary_text, pretty_binary_ok = M::Pretty(pretty_binary_map, "|");
+    assert(pretty_binary_ok && pretty_binary_text == "bytes [0 255]|");
+
+    var pretty_float32_msgp: u8[>..] = [];
+    S::MsgpAppendFloat32(pretty_float32_msgp, 0.1);
+    let pretty_float32_value, pretty_float32_value_ok = X::AnyFromMsgp(pretty_float32_msgp);
+    assert(pretty_float32_value_ok);
+    var pretty_float32_builder = X::AnyMapBegin();
+    assert(X::AnyMapAppendString(pretty_float32_builder, "float32", pretty_float32_value));
+    let pretty_float32_map = X::AnyMapFinish(pretty_float32_builder);
+    let pretty_float32_text, pretty_float32_ok = M::Pretty(pretty_float32_map, "|");
+    assert(pretty_float32_ok && pretty_float32_text == "float32 0.1|");
+
+    var pretty_float32_large_msgp: u8[>..] = [];
+    S::MsgpAppendFloat32(pretty_float32_large_msgp, 1000000.0);
+    let pretty_float32_large_value, pretty_float32_large_value_ok = X::AnyFromMsgp(pretty_float32_large_msgp);
+    assert(pretty_float32_large_value_ok);
+    var pretty_float32_large_builder = X::AnyMapBegin();
+    assert(X::AnyMapAppendString(pretty_float32_large_builder, "float32", pretty_float32_large_value));
+    let pretty_float32_large_map = X::AnyMapFinish(pretty_float32_large_builder);
+    let pretty_float32_large_text, pretty_float32_large_ok = M::Pretty(pretty_float32_large_map, "|");
+    assert(pretty_float32_large_ok && pretty_float32_large_text == "float32 1e+06|");
+
+    var pretty_float32_small_msgp: u8[>..] = [];
+    S::MsgpAppendFloat32(pretty_float32_small_msgp, 0.00001);
+    let pretty_float32_small_value, pretty_float32_small_value_ok = X::AnyFromMsgp(pretty_float32_small_msgp);
+    assert(pretty_float32_small_value_ok);
+    var pretty_float32_small_builder = X::AnyMapBegin();
+    assert(X::AnyMapAppendString(pretty_float32_small_builder, "float32", pretty_float32_small_value));
+    let pretty_float32_small_map = X::AnyMapFinish(pretty_float32_small_builder);
+    let pretty_float32_small_text, pretty_float32_small_ok = M::Pretty(pretty_float32_small_map, "|");
+    assert(pretty_float32_small_ok && pretty_float32_small_text == "float32 1e-05|");
+
+    var pretty_float32_boundary_msgp: u8[>..] = [];
+    S::MsgpAppendFloat32(pretty_float32_boundary_msgp, 0.0001);
+    let pretty_float32_boundary_value, pretty_float32_boundary_value_ok = X::AnyFromMsgp(pretty_float32_boundary_msgp);
+    assert(pretty_float32_boundary_value_ok);
+    var pretty_float32_boundary_builder = X::AnyMapBegin();
+    assert(X::AnyMapAppendString(pretty_float32_boundary_builder, "float32", pretty_float32_boundary_value));
+    let pretty_float32_boundary_map = X::AnyMapFinish(pretty_float32_boundary_builder);
+    let pretty_float32_boundary_text, pretty_float32_boundary_ok = M::Pretty(pretty_float32_boundary_map, "|");
+    assert(pretty_float32_boundary_ok && pretty_float32_boundary_text == "float32 0.0001|");
+
+    var pretty_float32_negative_zero_msgp: u8[>..] = [];
+    S::MsgpAppendFloat32(pretty_float32_negative_zero_msgp, -0.0);
+    let pretty_float32_negative_zero_value, pretty_float32_negative_zero_value_ok = X::AnyFromMsgp(pretty_float32_negative_zero_msgp);
+    assert(pretty_float32_negative_zero_value_ok);
+    var pretty_float32_negative_zero_builder = X::AnyMapBegin();
+    assert(X::AnyMapAppendString(pretty_float32_negative_zero_builder, "float32", pretty_float32_negative_zero_value));
+    let pretty_float32_negative_zero_map = X::AnyMapFinish(pretty_float32_negative_zero_builder);
+    let pretty_float32_negative_zero_text, pretty_float32_negative_zero_ok = M::Pretty(pretty_float32_negative_zero_map, "|");
+    assert(pretty_float32_negative_zero_ok && pretty_float32_negative_zero_text == "float32 -0|");
+
+    var pretty_integer_key_builder = X::AnyMapBegin();
+    let pretty_integer_key_value = X::AnyString("two");
+    assert(X::AnyMapAppendInt(pretty_integer_key_builder, 2, pretty_integer_key_value));
+    let pretty_integer_key_map = X::AnyMapFinish(pretty_integer_key_builder);
+    var pretty_nested_integer_key_builder = X::AnyMapBegin();
+    assert(X::AnyMapAppendString(pretty_nested_integer_key_builder, "nested", pretty_integer_key_map));
+    let pretty_nested_integer_key_map = X::AnyMapFinish(pretty_nested_integer_key_builder);
+    let _, pretty_nested_integer_key_ok = M::Pretty(pretty_nested_integer_key_map, "|");
+    assert(!pretty_nested_integer_key_ok);
+
+    let pretty_extension_value = X::AnyExtension(5, "raw");
+    var pretty_extension_builder = X::AnyMapBegin();
+    assert(X::AnyMapAppendString(pretty_extension_builder, "extension", pretty_extension_value));
+    let pretty_extension_map = X::AnyMapFinish(pretty_extension_builder);
+    let _, pretty_extension_ok = M::Pretty(pretty_extension_map, "|");
+    assert(!pretty_extension_ok);
+    let pretty_scalar_value = X::AnyInt(1);
+    let _, pretty_scalar_ok = M::Pretty(pretty_scalar_value, "|");
+    assert(!pretty_scalar_ok);
+
+    var pretty_non_string_root_builder = X::AnyMapBegin();
+    let pretty_non_string_root_value = X::AnyString("value");
+    assert(X::AnyMapAppendInt(pretty_non_string_root_builder, 1, pretty_non_string_root_value));
+    let pretty_non_string_root = X::AnyMapFinish(pretty_non_string_root_builder);
+    let _, pretty_non_string_root_ok = M::Pretty(pretty_non_string_root, "|");
+    assert(!pretty_non_string_root_ok);
+
+    var pretty_duplicate_root_builder = X::AnyMapBegin();
+    assert(X::AnyMapAppendString(pretty_duplicate_root_builder, "same", pretty_non_string_root_value));
+    assert(X::AnyMapAppendString(pretty_duplicate_root_builder, "same", pretty_non_string_root_value));
+    let pretty_duplicate_root = X::AnyMapFinish(pretty_duplicate_root_builder);
+    let _, pretty_duplicate_root_ok = M::Pretty(pretty_duplicate_root, "|");
+    assert(!pretty_duplicate_root_ok);
     var scylla_strings = dictionary<const u8[:], const u8[:]> {};
     M::Put(scylla_strings, "z'", "O'K");
     M::Put(scylla_strings, "a", "v");

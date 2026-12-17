@@ -1062,7 +1062,13 @@ with those fixed key/value types to the corresponding typed encoders. Their
 the Go `map[string]any` helpers for explicit dynamic values. The matching
 `M::IntoJson`, `M::IntoMsgp`, and `M::IntoJsonPretty` overloads report failures
 through a success flag; JSON rejects unsupported nested values, while
-MessagePack preserves valid extensions. `M::GetInt`, `GetUint`, `GetFloat`,
+MessagePack preserves valid extensions. `M::Pretty(X::Any, separator)` mirrors
+`M.SX.Pretty` for explicit dynamic maps: it sorts string keys, formats scalar
+values, byte slices, arrays, and nested string-keyed maps like Go's `%+v`, then
+appends the separator after each entry. A null root produces an empty string.
+It returns `(text, ok)` and rejects non-map roots, nested maps with non-string
+or duplicate keys, and MessagePack extensions instead of emitting misleading
+text. `M::GetInt`, `GetUint`, `GetFloat`,
 `GetStr`, and `GetBool` also expose X's scalar conversion rules for dynamic
 maps; missing or unsupported values return zero values. `M::GetIntArr` projects
 numeric and numeric-string array members to `i64`; integer strings are appended

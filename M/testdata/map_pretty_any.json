@@ -1,0 +1,40 @@
+{
+  "cases": [
+    {
+      "name": "sorted scalar map with trailing separator",
+      "input": {"z": "tail", "a": 7, "b": true, "nil": null, "float": 2.5},
+      "separator": "|",
+      "want": "a 7|b true|float 2.5|nil <nil>|z tail|"
+    },
+    {
+      "name": "nested map and array formatting",
+      "input": {"items": [1, "two", null], "meta": {"z": 3, "a": "first"}},
+      "separator": ";",
+      "want": "items [1 two <nil>];meta map[a:first z:3];"
+    },
+    {
+      "name": "float exponent formatting",
+      "input": {"small": 1e-5, "large": 1e6, "wide": 1.2345678901234567e20, "edgeHigh": 100000, "edgeLow": 0.0001},
+      "separator": "|",
+      "want": "edgeHigh 100000|edgeLow 0.0001|large 1e+06|small 1e-05|wide 1.2345678901234567e+20|"
+    },
+    {
+      "name": "empty container formatting",
+      "input": {"array": [], "map": {}},
+      "separator": ",",
+      "want": "array [],map map[],"
+    },
+    {
+      "name": "empty root map",
+      "input": {},
+      "separator": "|",
+      "want": ""
+    },
+    {
+      "name": "nil root map",
+      "input": null,
+      "separator": "|",
+      "want": ""
+    }
+  ]
+}
