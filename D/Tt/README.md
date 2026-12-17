@@ -103,24 +103,27 @@ migration functions use no-op callbacks. The Go adapter's
 `PreUniquesMigrationHook`, and `PreSpatialMigrationHook` fields run in that
 same order. `make test-tarantool-migration-hooks` and
 `make goose-test-tarantool-migration` exercise the Go and Goose paths. The
-compiled protocol-peer integration verifies worker connections, ranged
-backfill SQL, hook order, sequence and index calls, and schema checks; it does
-not replace a live Tarantool server check.
+`make test-tarantool-index-reconcile` covers Go validation and apply behavior
+against a disposable Tarantool database. The compiled protocol-peer
+integration verifies worker connections, ranged backfill SQL, hook order,
+sequence and index calls, and schema checks; it does not replace a live
+Tarantool server check.
 
-`TarantoolReconcileIndexes(client, space, previous, desired)` applies an
-explicit index-only migration using the previous and desired table
-properties. It alters changed definitions, creates newly declared indexes,
+Both Go and Goose expose `TarantoolReconcileIndexes` as an explicit index-only
+migration. Go calls `TarantoolReconcileIndexes(adapter, tableName, previous,
+desired)`; Goose calls `Tt::TarantoolReconcileIndexes(client, space, previous,
+desired)`. Each alters changed definitions, creates newly declared indexes,
 and removes only secondary indexes listed by `previous` but absent from
-`desired`. It requires identical field order/types and storage engine, and
-rejects duplicate or non-Lua index names before sending requests. It never
-drops or changes the primary index: Tarantool documents that dropping a
-primary index deletes every tuple, so primary-index changes require a manual
-migration. A missing previously declared secondary index is already removed
-and is treated as success. Index operations run one at a time and are not a
-transaction; if a later operation fails, earlier successful index changes
-remain applied. Store the desired properties as the next migration baseline
-after success. `TarantoolUpsertTable` keeps its existing create-if-missing
-behavior and does not infer previous index state.
+`desired`. They require identical field order/types and storage engine, and
+reject duplicate or non-Lua index names before sending requests. Neither drops
+or changes the primary index: Tarantool documents that dropping a primary index
+deletes every tuple, so primary-index changes require a manual migration. A
+missing previously declared secondary index is already removed and is treated
+as success. Index operations run one at a time and are not a transaction; if a
+later operation fails, earlier successful index changes remain applied. Store
+the desired properties as the next migration baseline after success.
+`TarantoolUpsertTable` keeps its existing create-if-missing behavior and does
+not infer previous index state.
 
 Go additionally provides `GenerateOrm`, which writes Go model structs, query
 and mutation helpers, generated Go tests, and optional GraphQL files from Go

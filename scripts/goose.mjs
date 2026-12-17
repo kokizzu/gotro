@@ -700,6 +700,8 @@ async function runTarantoolMigrationIntegration() {
     [0x0a, callBody('box.space.idrenamed:format', emptyArgs), idRenamedFormat],
     [0x0a, callBody('box.space.songs.index.age:alter', alterIndexArgs(['age'], true)), emptyData],
     [0x0a, callBody('box.space.songs.index.name__age:drop', emptyArgs), emptyData],
+    [0x0a, callBody('box.space.songs.index.age:alter', alterIndexArgs(['age'], true)), emptyData],
+    [0x0a, callBody('box.space.songs.index.name__age:drop', emptyArgs), emptyData],
     [0x0a, callBody('box.space.songs:format', emptyArgs), migratedFormat],
     [0x0a, callBody('box.space.songs:format', emptyArgs), migratedFormat],
   ];

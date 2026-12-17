@@ -15,6 +15,7 @@ import (
 	"github.com/kokizzu/gotro/X"
 	"github.com/ory/dockertest/v3"
 	"github.com/stretchr/testify/assert"
+	"github.com/tarantool/go-iproto"
 	"github.com/tarantool/go-tarantool/v2"
 )
 
@@ -306,4 +307,150 @@ func TestMigrationHookOrder(t *testing.T) {
 		t.Fatal(`UpsertTable failed`)
 	}
 	assert.Equal(t, []string{`reformat`, `unique1`, `unique2`, `unique3`, `uniques`, `spatial`}, got)
+}
+
+func TestTarantoolIndexReconcileValidation(t *testing.T) {
+	fields := []Field{
+		{Name: `id`, Type: Unsigned},
+		{Name: `name`, Type: String},
+		{Name: `age`, Type: Integer},
+		{Name: `tag`, Type: String},
+		{Name: `obsolete`, Type: String},
+	}
+	previous := &TableProp{
+		Fields: append([]Field(nil), fields...), Engine: Memtx,
+		AutoIncrementId: true, Unique1: `name`, Indexes: []string{`age`, `obsolete`},
+	}
+	desired := &TableProp{
+		Fields: append([]Field(nil), fields...), Engine: Memtx,
+		AutoIncrementId: true, Unique1: `name`, Unique3: `age`, Indexes: []string{`tag`},
+	}
+
+	if err := TarantoolValidateIndexReconcile(previous, desired); err != nil {
+		t.Fatalf(`valid secondary-index change rejected: %v`, err)
+	}
+
+	clone := func(props *TableProp) *TableProp {
+		copy := *props
+		copy.Fields = append([]Field(nil), props.Fields...)
+		copy.Uniques = append([]string(nil), props.Uniques...)
+		copy.Indexes = append([]string(nil), props.Indexes...)
+		return &copy
+	}
+	assertErrorContains := func(name string, oldProps, newProps *TableProp, want string) {
+		t.Helper()
+		err := TarantoolValidateIndexReconcile(oldProps, newProps)
+		if assert.Error(t, err, name) {
+			assert.Contains(t, err.Error(), want, name)
+		}
+	}
+
+	changedFields := clone(desired)
+	changedFields.Fields[2].Type = String
+	assertErrorContains(`changed fields`, previous, changedFields, `unchanged fields`)
+
+	changedEngine := clone(desired)
+	changedEngine.Engine = Vinyl
+	assertErrorContains(`changed engine`, previous, changedEngine, `unchanged engine`)
+
+	changedPrimary := clone(desired)
+	changedPrimary.AutoIncrementId = false
+	assertErrorContains(`changed primary`, previous, changedPrimary, `primary index changes`)
+
+	compoundPrimary := clone(desired)
+	compoundPrimary.AutoIncrementId = false
+	compoundPrimary.Unique1 = ""
+	compoundPrimary.Unique3 = ""
+	compoundPrimary.Indexes = nil
+	compoundPrimary.Uniques = []string{`name`, `age`}
+	compoundPrimary.Fields = append(compoundPrimary.Fields, Field{Name: `name__age`, Type: String})
+	aliasedPrimary := clone(compoundPrimary)
+	aliasedPrimary.Uniques = nil
+	aliasedPrimary.Unique1 = `name__age`
+	assertErrorContains(`changed primary definition`, compoundPrimary, aliasedPrimary, `primary index changes`)
+
+	duplicateName := clone(desired)
+	duplicateName.Indexes = append(duplicateName.Indexes, `name`)
+	assertErrorContains(`duplicate index name`, previous, duplicateName, `index names must be unique`)
+
+	unsafeName := clone(desired)
+	unsafePrevious := clone(previous)
+	unsafeName.Fields = append(unsafeName.Fields, Field{Name: `bad-name`, Type: String})
+	unsafePrevious.Fields = append(unsafePrevious.Fields, Field{Name: `bad-name`, Type: String})
+	unsafeName.Indexes = append(unsafeName.Indexes, `bad-name`)
+	assertErrorContains(`unsafe index name`, unsafePrevious, unsafeName, `Lua identifiers`)
+
+	unknownField := clone(desired)
+	unknownField.Indexes = append(unknownField.Indexes, `missing`)
+	assertErrorContains(`unknown index field`, previous, unknownField, `unknown field`)
+
+	if err := TarantoolValidateIndexReconcile(nil, desired); err == nil {
+		t.Fatal(`nil previous properties were accepted`)
+	}
+}
+
+func TestIsNoSuchTarantoolIndex(t *testing.T) {
+	for _, code := range []iproto.Error{
+		iproto.ER_NO_SUCH_INDEX_ID,
+		iproto.ER_NO_SUCH_INDEX_NAME,
+		iproto.ER_NO_SUCH_PROC,
+	} {
+		if !isNoSuchTarantoolIndex(tarantool.Error{Code: code}) {
+			t.Errorf("Tarantool error %v was not recognized as a missing index", code)
+		}
+	}
+	if isNoSuchTarantoolIndex(nil) {
+		t.Fatal("nil error was recognized as a missing index")
+	}
+}
+
+func TestTarantoolReconcileIndexes(t *testing.T) {
+	if dbConn == nil {
+		t.Skip(`docker unavailable`)
+	}
+	const tableName TableName = `test_tarantool_index_reconcile`
+	a := &Adapter{dbConn, reconnect}
+	defer a.DropTable(string(tableName))
+
+	fields := []Field{
+		{Name: `id`, Type: Unsigned},
+		{Name: `name`, Type: String},
+		{Name: `age`, Type: Integer},
+		{Name: `tag`, Type: String},
+		{Name: `obsolete`, Type: String},
+	}
+	previous := &TableProp{
+		Fields: append([]Field(nil), fields...), Engine: Memtx,
+		AutoIncrementId: true, Unique1: `name`, Indexes: []string{`age`, `obsolete`},
+	}
+	desired := &TableProp{
+		Fields: append([]Field(nil), fields...), Engine: Memtx,
+		AutoIncrementId: true, Unique1: `name`, Unique3: `age`, Indexes: []string{`tag`},
+	}
+
+	if !a.UpsertTable(tableName, previous) {
+		t.Fatal(`failed to create the old index layout`)
+	}
+	if err := TarantoolReconcileIndexes(a, tableName, previous, desired); err != nil {
+		t.Fatalf(`reconcile indexes: %v`, err)
+	}
+	if err := TarantoolReconcileIndexes(a, tableName, previous, desired); err != nil {
+		t.Fatalf(`repeat reconciliation after the stale index was removed: %v`, err)
+	}
+
+	_, err := a.Connection.Do(tarantool.NewInsertRequest(string(tableName)).Tuple([]any{nil, `first`, int64(7), `a`, `old`})).Get()
+	if err != nil {
+		t.Fatalf(`insert first row: %v`, err)
+	}
+	_, err = a.Connection.Do(tarantool.NewInsertRequest(string(tableName)).Tuple([]any{nil, `second`, int64(7), `b`, `old`})).Get()
+	if err == nil {
+		t.Fatal(`altered age index did not enforce uniqueness`)
+	}
+
+	_, err = a.RetryDo(tarantool.NewCallRequest(BoxSpacePrefix + string(tableName) + `:create_index`).Args([]any{
+		`obsolete`, Index{Parts: []string{`obsolete`}},
+	}))
+	if err != nil {
+		t.Fatalf(`obsolete index was not dropped: %v`, err)
+	}
 }

@@ -89,6 +89,10 @@ fn main() {
         client, "songs", previous_index_props, desired_index_props,
     );
     assert(index_reconcile_error.code == 0);
+    let repeat_index_reconcile_error = Tt::TarantoolReconcileIndexes(
+        client, "songs", previous_index_props, desired_index_props,
+    );
+    assert(repeat_index_reconcile_error.code == 0);
     const wrong_type_fields: const Tt::TarantoolSchemaField[3] = [
         Tt::TarantoolSchemaField { name: "id", type_name: "unsigned" },
         Tt::TarantoolSchemaField { name: "name", type_name: "string" },

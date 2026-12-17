@@ -36,6 +36,7 @@ require (
 	github.com/ory/dockertest/v3 v3.12.0
 	github.com/redis/rueidis v1.0.76
 	github.com/stretchr/testify v1.11.1
+	github.com/tarantool/go-iproto v1.1.0
 	github.com/tarantool/go-tarantool/v2 v2.4.2
 	github.com/tdewolff/minify v2.3.6+incompatible
 	github.com/valyala/fasthttp v1.72.0
@@ -107,7 +108,6 @@ require (
 	github.com/shopspring/decimal v1.4.0 // indirect
 	github.com/shurcooL/go-goon v0.0.0-20210110234559-7585751d9a17 // indirect
 	github.com/sirupsen/logrus v1.9.4 // indirect
-	github.com/tarantool/go-iproto v1.1.0 // indirect
 	github.com/tdewolff/parse v2.3.4+incompatible // indirect
 	github.com/tdewolff/test v1.0.7 // indirect
 	github.com/valyala/bytebufferpool v1.0.0 // indirect

@@ -148,18 +148,19 @@ let IPROTO_INDEX_NAME:    u8  = 0x5F;
 let IPROTO_DATA:          i64 = 0x30;
 let IPROTO_METADATA:      i64 = 0x32;
 let IPROTO_SQL_INFO:      i64 = 0x42;
-const TarantoolConnectAttempts:      i64            = 3;
-const TarantoolEmptyStrings:         const u8[:][0] = [];
-const TarantoolMigrationBatchSize:   u64            = 20000;
-const TarantoolMigrationWorkerCount: i64            = 8;
-const TarantoolMigrationQueueSize:   i64            = 1000;
-const TarantoolNoSuchIndexStatus:    i64            = 32768 + 35;
-const TarantoolHookBeforeReformat:   u8             = 1;
-const TarantoolHookBeforeUnique1:    u8             = 2;
-const TarantoolHookBeforeUnique2:    u8             = 3;
-const TarantoolHookBeforeUnique3:    u8             = 4;
-const TarantoolHookBeforeUniques:    u8             = 5;
-const TarantoolHookBeforeSpatial:    u8             = 6;
+const TarantoolConnectAttempts:       i64            = 3;
+const TarantoolEmptyStrings:          const u8[:][0] = [];
+const TarantoolMigrationBatchSize:    u64            = 20000;
+const TarantoolMigrationWorkerCount:  i64            = 8;
+const TarantoolMigrationQueueSize:    i64            = 1000;
+const TarantoolNoSuchIndexStatus:     i64            = 32768 + 35;
+const TarantoolNoSuchProcedureStatus: i64            = 32768 + 33;
+const TarantoolHookBeforeReformat:    u8             = 1;
+const TarantoolHookBeforeUnique1:     u8             = 2;
+const TarantoolHookBeforeUnique2:     u8             = 3;
+const TarantoolHookBeforeUnique3:     u8             = 4;
+const TarantoolHookBeforeUniques:     u8             = 5;
+const TarantoolHookBeforeSpatial:     u8             = 6;
 
 // Goose workers have isolated memory, so each backfill worker receives a flat
 // connection/query config and opens its own Tarantool socket. Long settings
@@ -707,7 +708,9 @@ fn tarantool_schema_index_object_function(
 fn tarantool_schema_drop_index(client: Client&, space_name: const u8[:], index_name: const u8[:]) -> http::Error {
     let function_name = tarantool_schema_index_object_function(space_name, index_name, "drop");
     let _, _, call_error = TarantoolCall(client, function_name, "\x90");
-    if call_error.code == TarantoolNoSuchIndexStatus { return tarantool_schema_ok(); }
+    if call_error.code == TarantoolNoSuchIndexStatus || call_error.code == TarantoolNoSuchProcedureStatus {
+        return tarantool_schema_ok();
+    }
     return call_error;
 }
 
@@ -2248,7 +2251,7 @@ fn TarantoolReconcileIndexes(
             let _, _, alter_error = TarantoolCall(
                 client, alter_function, tarantool_index_plan_alter_args(desired_plans, desired_plan),
             );
-            if alter_error.code == TarantoolNoSuchIndexStatus {
+            if alter_error.code == TarantoolNoSuchIndexStatus || alter_error.code == TarantoolNoSuchProcedureStatus {
                 let _, _, create_error = TarantoolCall(
                     client, TarantoolSchemaIndexFunction(space_name),
                     tarantool_index_plan_create_args(desired_plans, desired_plan),

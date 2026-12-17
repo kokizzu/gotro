@@ -968,9 +968,10 @@ scalar-array values and Tuples whose fields use those supported shapes. Scalar n
 data and apply daylight-saving rules, using the server Hello timezone when the
 type is unqualified. The UTC-specific accessors remain strict, and raw epoch
 values remain available through the integer accessors.
-Go's Tarantool migration helpers do not automatically reconcile changed or
-removed index definitions; Goose provides opt-in `TarantoolReconcileIndexes`
-with schema-safety checks. Existing Go schema-helper APIs for PostgreSQL base
+Go and Goose Tarantool migrations keep their existing create-if-missing
+behavior by default and both expose opt-in `TarantoolReconcileIndexes` helpers
+with schema-safety checks for changed, added, and removed secondary indexes.
+Existing Go schema-helper APIs for PostgreSQL base
 tables, trigger/function setup, table renames and sequence repair, ClickHouse
 tables/materialized views, Meilisearch indexes, and Tarantool tables/indexes
 already have Goose counterparts. The other adapters expose generic SQL or REST

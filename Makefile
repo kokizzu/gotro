@@ -11,6 +11,11 @@ verify-tarantool-stack:
 test-tarantool-migration-hooks:
 	go test -count=1 ./D/Tt -run '^TestMigrationHookOrder$$'
 
+.PHONY: test-tarantool-index-reconcile
+# Focused Go index reconciliation validation and disposable-database integration tests.
+test-tarantool-index-reconcile:
+	go test -count=1 ./D/Tt -run '^Test(IsNoSuchTarantoolIndex|TarantoolIndexReconcileValidation|TarantoolReconcileIndexes)$$'
+
 verify-core:
 	bash ./scripts/verify-core.sh
 
