@@ -1,0 +1,275 @@
+import std;
+import C from "../../C";
+import F from "../../F";
+import I from "../../I";
+import S from "../../S";
+import X from "../../X";
+import .PostgreSQL_model;
+
+namespace Pg;
+
+const ROWS_MAX_LIMIT: i64 = 2000;
+
+// QueryParams stores the portable SQL-building state from Go's QueryParams.
+// W.Posts parsing, model field storage, adapter execution, and W.Ajax output
+// remain explicit caller responsibilities.
+root struct QueryParams {
+    Term:      u8[>..] = [],
+    Offset:    i64     = 0,
+    Limit:     i64     = 0,
+    Count:     i64     = 0,
+    IsDefault: bool    = false,
+
+    WithAs:  u8[>..] = [],
+    Where:   u8[>..] = [],
+    Select:  u8[>..] = [],
+    RamKey:  u8[>..] = [],
+    From:    u8[>..] = [],
+    Join:    u8[>..] = [],
+    OrderBy: u8[>..] = [],
+}
+
+// QueryParamsInitDefault matches Go's NewQueryParams(nil, model) defaults.
+fn QueryParamsInitDefault(params: QueryParams&) {
+    params.Term.clear();
+    params.Offset = 0;
+    params.Limit = 10;
+    params.Count = 0;
+    params.IsDefault = true;
+    params.WithAs.clear();
+    params.Where.clear();
+    params.Select.clear();
+    params.RamKey.clear();
+    params.From.clear();
+    params.Join.clear();
+    params.OrderBy.clear();
+}
+
+fn query_params_numeral_suffix(typ: const u8[:], value: const u8[:]) -> u8[>..] {
+    if value.len == 0 { return []; }
+    var operator: u8[>..] = [];
+    var start_parse = 0;
+    if C::IsDigit(value[0]) {
+        operator = "=";
+    } else if value.len > 1 && (value[0] == '<' || value[0] == '>') {
+        start_parse = if value[1] == '=' { 2 } else { 1 };
+        operator = str(value[0..start_parse]);
+    } else {
+        return [];
+    }
+    if typ == "integer" || typ == "int" {
+        return str("::BIGINT", operator, I::ToS(S::ToI(value[start_parse..])));
+    }
+    return str("::FLOAT", operator, F::ToS(S::ToF(value[start_parse..])));
+}
+
+fn query_params_filter_criteria(field: FieldModel&, key: const u8[:]) -> u8[>..] {
+    if field.CustomQuery.len > 0 { return str("(", field.CustomQuery, ")"); }
+    if field.NotDataCol { return str("(x1.", key, ")"); }
+    return str("(x1.data->>", S::Z(key), ")");
+}
+
+fn query_params_append_or(target: u8[>..]&, part: const u8[:], count: i64&) {
+    if count > 0 { target.append(") OR ("); }
+    target.append(part);
+    count++;
+}
+
+fn query_params_append_and(target: u8[>..]&, part: const u8[:], count: i64&) {
+    if count > 0 { target.append(") AND ("); }
+    target.append(part);
+    count++;
+}
+
+// QueryParamsPrepareSearch builds WHERE and ORDER BY state and clamps LIMIT.
+// filters must be a string-keyed X::Any map and orders a string X::AnyArray.
+// It preserves Go's literal SQL formatting for compatibility with existing
+// callers; filter keys are accepted only when present in the trusted model.
+fn QueryParamsPrepareSearch(
+    params:  QueryParams&,
+    model:   TableModel&,
+    fields:  X::AnyArray&,
+    filters: X::Any&,
+    orders:  X::AnyArray&,
+) -> bool {
+    params.RamKey = str(params.RamKey, ":", I::ToS(params.Offset), ":", I::ToS(params.Limit));
+    if params.Limit < 1 { params.Limit = 1; }
+    else if params.Limit > ROWS_MAX_LIMIT { params.Limit = ROWS_MAX_LIMIT; }
+
+    let filter_count, filters_valid = X::AnyMapLen(filters);
+    if !filters_valid { return false; }
+    for filter_index in filter_count {
+        let filter_key, filter_value, entry_valid = X::AnyMapEntry(filters, filter_index);
+        if !entry_valid { return false; }
+        if X::AnyKind(filter_key) != X::AnyKindString { continue; }
+        let key = X::ToS(filter_key);
+        let value_text = X::ToS(filter_value);
+        let value_parts = S::Split(value_text, "|");
+        var where_add: u8[>..] = [];
+        var where_add_count = 0;
+        var field = FieldModel { .. };
+        let field_found = TableModelFieldByKey(fields, key, field);
+        var criteria = query_params_filter_criteria(field, key);
+
+        if key == "is_deleted" && !field.NotDataCol {
+            if value_text == "true" || value_text == "false" {
+                params.Where = str(params.Where, " AND x1.is_deleted = ", value_text);
+            }
+            continue;
+        }
+        if !field_found || field.Key.len == 0 { continue; }
+
+        if field.GridType == "filled" {
+            if value_text == "true" || value_text == "false" {
+                params.Where = str(
+                    params.Where,
+                    " AND COALESCE(",
+                    criteria,
+                    ",'') ",
+                    S::IfElse(value_text == "true", "<>", "="),
+                    " ''",
+                );
+            }
+            continue;
+        }
+        if field.Key == "id" {
+            field.Type = "int";
+            criteria = "x1.id";
+        }
+
+        if field.Type == "bool" {
+            if value_parts.len != 1 { continue; }
+            if value_parts[0] == "true" {
+                query_params_append_or(where_add, str(criteria, " = 'true'"), where_add_count);
+            } else if value_parts[0] == "false" {
+                query_params_append_or(where_add, str(criteria, " <> 'true'"), where_add_count);
+            }
+        } else if field.Type == "int" || field.Type == "integer" || field.Type == "float" ||
+            field.Type == "float2" || field.Type == "date" || field.Type == "datetime" {
+            for value_part in value_parts {
+                let trimmed_part = S::Trim(value_part);
+                if trimmed_part.len == 0 { continue; }
+                let comparisons = S::Split(trimmed_part, " ");
+                var and_terms: u8[>..] = [];
+                var and_count = 0;
+                for comparison in comparisons {
+                    if comparison.len == 0 { continue; }
+                    let suffix = query_params_numeral_suffix(field.Type, comparison);
+                    if suffix.len > 0 {
+                        query_params_append_and(and_terms, str(criteria, suffix), and_count);
+                    }
+                }
+                if and_count > 0 {
+                    var grouped: u8[>..] = [];
+                    grouped.push('(');
+                    grouped.append(and_terms);
+                    grouped.push(')');
+                    query_params_append_or(where_add, grouped, where_add_count);
+                }
+            }
+        } else if field.Type == "json" {
+            for value_part in value_parts {
+                let trimmed_part = S::Trim(value_part);
+                if trimmed_part.len > 0 {
+                    query_params_append_or(where_add, str(criteria, " ILIKE ", S::ZJLIKE(trimmed_part)), where_add_count);
+                }
+            }
+        } else if field.Type != "separator" {
+            for value_part in value_parts {
+                let trimmed_part = S::Trim(value_part);
+                if trimmed_part.len > 0 {
+                    query_params_append_or(where_add, str(criteria, " ILIKE ", S::ZLIKE(trimmed_part)), where_add_count);
+                }
+            }
+        }
+        if where_add_count > 0 {
+            params.Where = str(params.Where, " AND ((", where_add, ")) ");
+        }
+    }
+
+    let order_count = X::AnyArrayLen(orders);
+    if order_count > 0 { params.OrderBy.clear(); }
+    for order_index in order_count {
+        let order_value, order_valid = X::AnyArrayAt(orders, order_index);
+        if !order_valid { return false; }
+        if X::AnyKind(order_value) != X::AnyKindString { continue; }
+        let order_text = X::ToS(order_value);
+        if S::Trim(order_text).len == 0 { continue; }
+        let direction = order_text[0];
+        let key = order_text[1..];
+        var field = FieldModel { .. };
+        if !TableModelFieldByKey(fields, key, field) || field.Key.len == 0 { continue; }
+        if params.OrderBy.len > 0 { params.OrderBy.append(", "); }
+        if field.SqlColPos > 0 { params.OrderBy.append(I::ToS(field.SqlColPos)); }
+        else { params.OrderBy.append(FieldModelSqlColumn(field)); }
+        if direction == '-' { params.OrderBy.append(" DESC"); }
+    }
+    return true;
+}
+
+// QueryParamsCountSQL returns the count statement after PrepareSearch.
+fn QueryParamsCountSQL(params: QueryParams&, model: TableModel&) -> u8[>..] {
+    let with_as = query_params_with_as(params, model);
+    var query: u8[>..] = [];
+    query.append(" -- ");
+    query.append(params.RamKey);
+    query.append("_Count\n");
+    query.append(with_as);
+    query.append("\nSELECT COUNT(*)\n");
+    query.append(params.From);
+    query.append(" \n\t-- qp.Join\n\t");
+    query.append(params.Join);
+    query.append(" \n\t-- qp.Model.Joins\n");
+    query.append(TableModelJoinStr(model));
+    query.append("\nWHERE 1=1\n");
+    query.append(params.Where);
+    return query;
+}
+
+fn query_params_with_as(params: QueryParams&, model: TableModel&) -> u8[>..] {
+    var with_as = str(params.WithAs);
+    if model.WithAs.len > 0 {
+        if with_as.len > 0 {
+            let appended = str(with_as, ", ", model.WithAs);
+            with_as = copy(appended);
+        } else {
+            with_as = str("WITH ", model.WithAs);
+        }
+    }
+    return with_as;
+}
+
+// QueryParamsDataSQL applies Go's count-based offset correction and returns
+// the page query. count is the result from running QueryParamsCountSQL.
+fn QueryParamsDataSQL(params: QueryParams&, model: TableModel&, count: i64) -> u8[>..] {
+    params.Count = count;
+    if params.Limit < 1 { params.Limit = 1; }
+    else if params.Limit > ROWS_MAX_LIMIT { params.Limit = ROWS_MAX_LIMIT; }
+    if params.Offset < 0 { params.Offset = 0; }
+    else if params.Offset >= params.Count { params.Offset = params.Count / params.Limit * params.Limit; }
+    let order_by = S::IfEmpty(params.OrderBy, "x1.id");
+    var query: u8[>..] = [];
+    query.append(" -- ");
+    query.append(params.RamKey);
+    query.push('\n');
+    query.append(query_params_with_as(params, model));
+    query.append("\nSELECT ");
+    query.append(params.Select);
+    query.push('\n');
+    query.append(params.From);
+    query.append(" \n\t-- qp.Join\n\t");
+    query.append(params.Join);
+    query.append(" \n\t-- qp.Model.Joins\n");
+    query.append(TableModelJoinStr(model));
+    query.append("\nWHERE 1=1\n");
+    query.append(params.Where);
+    query.append("\nORDER BY ");
+    query.append(order_by);
+    query.append(", x1.id\nLIMIT ");
+    query.append(I::ToS(params.Limit));
+    if params.Offset > 0 {
+        query.append(" OFFSET ");
+        query.append(I::ToS(params.Offset));
+    }
+    return query;
+}

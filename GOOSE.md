@@ -426,9 +426,14 @@ lookup. Their packed field list is a separate caller-owned `X::AnyArray`
 because Goose root arrays cannot be nested in another record. Use
 `TableModelAppendField`, `TableModelFieldAt`, and `TableModelFieldSet`; the
 model owns its SELECT cache, which those helpers invalidate. Form/grid outputs
-are written to caller-owned `X::AnyArray` values. `W.Posts` extraction,
-DB-backed `QueryParams` execution, and the `W.Ajax` response bridge remain in
-the Go request layer.
+are written to caller-owned `X::AnyArray` values. `Pg::QueryParams` also ports
+the portable SQL builder through `QueryParamsPrepareSearch`,
+`QueryParamsCountSQL`, and `QueryParamsDataSQL`: filters are a string-keyed
+`X::Any` map, and ordering is a caller-owned `X::AnyArray` of strings. Prepare
+the search state, run the count SQL, then give its count to the data builder
+for offset correction. These functions build SQL but do not execute it or
+populate rows. `W.Posts` extraction, DB execution, and the `W.Ajax` response
+bridge remain in the Go request layer.
 
 `D/Pg/Session` ports PostgreSQL session reads, writes, expiry, soft deletion, and
 atomic increment using the existing Goose PostgreSQL adapter and parameterized

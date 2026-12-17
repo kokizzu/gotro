@@ -34,8 +34,15 @@ Goose does not allow one root array owner to be nested inside another record.
 Add fields with `TableModelAppendField`; SELECT cache entries belong to the
 `TableModel` instance and are invalidated by the append/set helpers. Form and
 grid results are also returned through caller-owned `X::AnyArray` output
-arguments. W.Posts parameter extraction, DB-backed `QueryParams` execution,
-and the W.Ajax response bridge remain in the Go request layer.
+arguments. `Pg::QueryParams` ports the portable SQL-building portion of Go's
+search path: `QueryParamsInitDefault`, `QueryParamsPrepareSearch`,
+`QueryParamsCountSQL`, and `QueryParamsDataSQL`. Pass filters as a string-keyed
+`X::Any` map, order entries as a caller-owned `X::AnyArray` of strings, and the
+model plus its field array separately. The prepare step applies filter/order
+rules and limit clamping; run its count SQL, then pass the returned count to
+the data-SQL builder for offset correction. These functions build SQL but do
+not execute it or populate result rows. `W.Posts` parsing, DB execution, and
+the `W.Ajax` response bridge remain in the Go request layer.
 
 ```goose
 import X from "../../X";

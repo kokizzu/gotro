@@ -7,14 +7,16 @@ import (
 	"errors"
 	"io"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/jmoiron/sqlx"
 )
 
 type queryCapture struct {
-	query string
-	args  []driver.NamedValue
+	query   string
+	queries []string
+	args    []driver.NamedValue
 }
 
 type queryConnector struct {
@@ -45,7 +47,11 @@ func (*queryConn) Begin() (driver.Tx, error) { return queryTx{}, nil }
 
 func (c *queryConn) QueryContext(_ context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
 	c.capture.query = query
+	c.capture.queries = append(c.capture.queries, query)
 	c.capture.args = append([]driver.NamedValue(nil), args...)
+	if strings.Contains(query, "SELECT COUNT(*)") {
+		return &queryRows{columns: []string{"count"}, values: []driver.Value{int64(7)}}, nil
+	}
 	return &queryRows{}, nil
 }
 
@@ -55,17 +61,28 @@ func (queryTx) Commit() error   { return nil }
 func (queryTx) Rollback() error { return nil }
 
 type queryRows struct {
-	done bool
+	done    bool
+	columns []string
+	values  []driver.Value
 }
 
-func (*queryRows) Columns() []string { return []string{"id", "value"} }
-func (*queryRows) Close() error      { return nil }
+func (r *queryRows) Columns() []string {
+	if r.columns != nil {
+		return r.columns
+	}
+	return []string{"id", "value"}
+}
+func (*queryRows) Close() error { return nil }
 
 func (r *queryRows) Next(values []driver.Value) error {
 	if r.done {
 		return io.EOF
 	}
 	r.done = true
+	if r.values != nil {
+		copy(values, r.values)
+		return nil
+	}
 	values[0] = int64(7)
 	values[1] = "answer"
 	return nil
