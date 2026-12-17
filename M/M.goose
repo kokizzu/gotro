@@ -673,6 +673,11 @@ fn ToJson(value: X::Any&) -> u8[>..], bool {
     return X::AnyToJson(value);
 }
 
+fn ToJsonPretty(value: X::Any&) -> u8[>..], bool {
+    if !m_any_string_map_is_valid(value) { return [], false; }
+    return X::AnyToJsonPretty(value);
+}
+
 fn ToJson(values: dictionary<const u8[:], const u8[:]>&) -> u8[>..] { return StringMapToJson(values); }
 fn ToJson(values: dictionary<const u8[:], i64>&) -> u8[>..] { return StringIntMapToJson(values); }
 fn ToJson(values: dictionary<const u8[:], u64>&) -> u8[>..] { return StringUIntMapToJson(values); }
@@ -692,8 +697,16 @@ fn IntoJson(values: dictionary<const u8[:], bool>&) -> u8[>..], bool {
     return ToJson(values), true;
 }
 
+fn IntoJson(value: X::Any&) -> u8[>..], bool {
+    return ToJson(value);
+}
+
 fn IntoMsgp(values: dictionary<const u8[:], bool>&) -> u8[>..], bool {
     return ToMsgp(values), true;
+}
+
+fn IntoJsonPretty(value: X::Any&) -> u8[>..], bool {
+    return ToJsonPretty(value);
 }
 
 fn IntoJsonPretty(values: dictionary<const u8[:], bool>&) -> u8[>..], bool {
@@ -758,6 +771,10 @@ fn ToMsgp(value: X::Any&) -> u8[>..], bool {
     if !m_any_string_map_is_valid(value) { return [], false; }
     if X::AnyKind(value) == X::AnyKindNil { return X::AnyMessagePack(value), true; }
     return X::AnyMapToMsgp(value), true;
+}
+
+fn IntoMsgp(value: X::Any&) -> u8[>..], bool {
+    return ToMsgp(value);
 }
 
 fn ToMsgp(values: dictionary<const u8[:], const u8[:]>&) -> u8[>..] { return StringMapToMsgp(values); }
