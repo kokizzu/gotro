@@ -1282,8 +1282,11 @@ event state; call `pg::query` at each event and return from the handler on
 resolve DNS names. The Go PostgreSQL package provides
 base-table creation, trigger/function setup, rename, and sequence-repair helpers;
 Goose ports those operations. It has no PostgreSQL ORM source generator or
-general schema migration engine to port. Go `TableModel`, `QueryParams`, and
-`Row` helpers build application forms, grids, and admin actions around the
-`W` request layer, so they are not standalone database-driver APIs. The
-PostgreSQL integration suite uses local protocol peers; it does not replace
-validation against a live PostgreSQL server.
+general schema migration engine to port. Goose has explicit ports for
+`FieldModel`/`TableModel` metadata and the portable `QueryParams` SQL/search
+path, using caller-owned `X::AnyArray`, `X::Any`, and `S::JsonTree` adapters.
+The higher-level Go `Pg.Row` lifecycle still depends on `W.RequestModel`,
+`W.Posts`, `W.Ajax`, and Go transaction/logging callbacks; it has not been
+ported and needs explicit record/request/result inputs instead of Go runtime
+objects. The PostgreSQL integration suite uses local protocol peers; it does
+not replace validation against a live PostgreSQL server.
