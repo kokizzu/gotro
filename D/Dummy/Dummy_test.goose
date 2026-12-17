@@ -94,7 +94,10 @@ fn main() {
     assert(Dummy::GetValue(session, "rewritten").kind == Dummy::ValueKindMissing);
 
     Dummy::ClearAll(session);
+    assert(session.kinds.len == 0 && session.key_bytes.len == 0 && session.value_bytes.len == 0);
     assert(Dummy::GetValue(session, "permanent").kind == Dummy::ValueKindMissing);
     assert(Dummy::GetValue(session, "temporary").kind == Dummy::ValueKindMissing);
+    assert(Dummy::GetValue(session, "expired").kind == Dummy::ValueKindMissing);
+    assert(Dummy::GetValue(session, "dynamic").kind == Dummy::ValueKindMissing);
     print("Gotro Goose D dummy session tests: ok");
 }

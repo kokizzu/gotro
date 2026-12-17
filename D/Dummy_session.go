@@ -34,6 +34,18 @@ func (sess DummySession) Del(key string) {
 	sess.Pool.Delete(key)
 }
 
+func (sess DummySession) Delete(key string) {
+	sess.Del(key)
+}
+
+// ClearAll deletes the keys present in the concurrent map's key snapshot.
+// Concurrent writes after the snapshot may remain in the session.
+func (sess DummySession) ClearAll() {
+	for _, key := range sess.Pool.Keys() {
+		sess.Pool.Delete(key)
+	}
+}
+
 func (sess DummySession) Expiry(key string) int64 {
 	val := sess.Pool.Get(key)
 	if val == nil {

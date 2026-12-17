@@ -76,6 +76,36 @@ func TestDummySessionExpiry(t *testing.T) {
 	}
 }
 
+func TestDummySessionDeleteAndClearAll(t *testing.T) {
+	sess := NewDummy()
+	sess.SetStr("delete-alias", "first")
+	sess.Delete("delete-alias")
+	if got := sess.GetVal("delete-alias"); got != nil {
+		t.Fatalf("GetVal after Delete = %#v, want nil", got)
+	}
+
+	sess.SetStr("del", "second")
+	sess.Del("del")
+	if got := sess.GetVal("del"); got != nil {
+		t.Fatalf("GetVal after Del = %#v, want nil", got)
+	}
+
+	sess.SetStr("live", "value")
+	sess.FadeInt("expired", 7, -10)
+	if got := sess.Expiry("expired"); got >= 0 {
+		t.Fatalf("Expiry for expired record = %d, want negative before ClearAll", got)
+	}
+	sess.ClearAll()
+	if got := sess.Pool.Len(); got != 0 {
+		t.Fatalf("Pool.Len after ClearAll = %d, want 0", got)
+	}
+	for _, key := range []string{"live", "expired"} {
+		if got := sess.GetVal(key); got != nil {
+			t.Errorf("GetVal(%q) after ClearAll = %#v, want nil", key, got)
+		}
+	}
+}
+
 func TestDummySessionIncConcurrent(t *testing.T) {
 	const goroutines = 32
 	const incrementsPerGoroutine = 1000
