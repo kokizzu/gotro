@@ -60,10 +60,15 @@ func ReadFileLines(path string, eachLineFunc func(line string) (exitEarly bool))
 	reader := bufio.NewReader(f)
 	for {
 		line, err := reader.ReadString('\n')
-		if err == io.EOF {
-			return true
+		if err != nil && err != io.EOF {
+			return false
 		}
-		if eachLineFunc(line) {
+		if len(line) > 0 {
+			if eachLineFunc(line) {
+				return true
+			}
+		}
+		if err == io.EOF {
 			return true
 		}
 	}

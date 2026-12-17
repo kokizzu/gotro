@@ -53,6 +53,37 @@ func TestFileHelpers(t *testing.T) {
 	}
 }
 
+func TestReadFileLinesIncludesFinalPartialLine(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "lines.txt")
+	if !CreateFile(path, "line1\nline2\nlast") {
+		t.Fatal("CreateFile failed")
+	}
+
+	var lines []string
+	if !ReadFileLines(path, func(line string) bool {
+		lines = append(lines, line)
+		return false
+	}) {
+		t.Fatal("ReadFileLines reported failure")
+	}
+	if len(lines) != 3 || lines[0] != "line1\n" || lines[1] != "line2\n" || lines[2] != "last" {
+		t.Fatalf("ReadFileLines lines = %#v, want [\"line1\\n\", \"line2\\n\", \"last\"]", lines)
+	}
+}
+
+func TestReadFileLinesReportsReadErrors(t *testing.T) {
+	var calls int
+	if ReadFileLines(t.TempDir(), func(string) bool {
+		calls++
+		return true
+	}) {
+		t.Fatal("ReadFileLines reported success for a directory read error")
+	}
+	if calls != 0 {
+		t.Fatalf("ReadFileLines called callback %d times on a read error", calls)
+	}
+}
+
 func TestCallerAndCmdHelpers(t *testing.T) {
 	ci := CallerInfo()
 	if ci == nil || ci.FileName == `` || ci.Line <= 0 || ci.FuncName == `` || ci.PackageName == `` {

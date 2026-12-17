@@ -187,6 +187,9 @@ ReadFile read file content as string
 func ReadFileLines(path string, eachLineFunc func(line string) (exitEarly bool)) (ok bool)
 ```
 ReadFileLines read file content line by line
+Each callback receives its trailing newline when present; a final unterminated
+line is delivered too. Returns true at EOF or when the callback stops early,
+and false if opening or reading the file fails.
 
 #### func  RunCmd
 
