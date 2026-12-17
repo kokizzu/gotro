@@ -7,3 +7,7 @@ float|1.25|1.25
 null|null|@empty@
 array|[1,2]|@empty@
 object|{"a":1}|@empty@
+integer-rounded-by-float64|9007199254740993|9007199254740992
+float-rounded-by-float64|0.100000000000000005|0.1
+float-rounded-significant-digits|1.234567890123456789|1.2345678901234567
+float-expanded-exponent|1e-20|0.00000000000000000001

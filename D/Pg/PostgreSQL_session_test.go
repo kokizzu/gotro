@@ -111,7 +111,7 @@ func TestPostgreSessionGetStrConversionFixture(t *testing.T) {
 		}
 		cases++
 	}
-	if cases != 8 {
-		t.Fatalf("session GetStr fixture has %d cases, want 8", cases)
+	if cases != 12 {
+		t.Fatalf("session GetStr fixture has %d cases, want 12", cases)
 	}
 }

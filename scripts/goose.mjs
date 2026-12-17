@@ -5678,6 +5678,9 @@ async function runPostgresIntegration() {
     ['UPDATE session_records SET deleted_by = $1, is_deleted = TRUE WHERE unique_id = $2 AND NOT is_deleted', {
       bindValues: [['1'], ['session-delete-key']], commandComplete: 'UPDATE 1',
     }],
+    ['INSERT INTO session_records (unique_id, data, created_by) VALUES ($1, $2::jsonb, 1)', {
+      bindValues: [['session-float-rounding'], ['{"value":0.100000000000000005}']], commandComplete: 'INSERT 0 1',
+    }],
   ]);
   const renameFailureQuery = 'ALTER TABLE "broken_items" RENAME TO "items"';
   const renameQueries = new Map([
@@ -5748,12 +5751,13 @@ async function runPostgresIntegration() {
       name: 'value', oid: 25, size: -1, values: null, bind: ['\\x00017f80ff', '\\x'],
       valuesByBind: new Map([['\\x00017f80ff', ['00017f80ff']], ['\\x', ['']]]),
     }],
-    ["SELECT CASE WHEN jsonb_typeof(data->'value') IN ('array','object','null') THEN '' ELSE COALESCE(data->>'value','') END FROM session_records WHERE unique_id = $1 AND NOT is_deleted", {
+    ["SELECT CASE WHEN jsonb_typeof(data->'value') = 'number' THEN 'n:' || (data->>'value') ELSE 's:' || CASE WHEN jsonb_typeof(data->'value') IN ('array','object','null') THEN '' ELSE COALESCE(data->>'value','') END END FROM session_records WHERE unique_id = $1 AND NOT is_deleted", {
       name: 'value', oid: 25, size: -1, values: null,
-      bind: ['session-key', 'session-int-key', 'session-array-key', 'session-object-key', 'session-null-key'],
+      bind: ['session-key', 'session-int-key', 'session-array-key', 'session-object-key', 'session-null-key', 'session-float-rounding', 'session-integer-rounding'],
       valuesByBind: new Map([
-        ['session-key', ['session-value']], ['session-int-key', ['123']],
-        ['session-array-key', ['']], ['session-object-key', ['']], ['session-null-key', ['']],
+        ['session-key', ['s:session-value']], ['session-int-key', ['n:123']],
+        ['session-array-key', ['s:']], ['session-object-key', ['s:']], ['session-null-key', ['s:']],
+        ['session-float-rounding', ['n:0.100000000000000005']], ['session-integer-rounding', ['n:9007199254740993']],
       ]),
     }],
     ["SELECT CASE WHEN jsonb_typeof(data->'value') = 'boolean' THEN CASE WHEN data->'value' = 'true'::jsonb THEN '1' ELSE '0' END ELSE COALESCE(data->>'value','') END FROM session_records WHERE unique_id = $1 AND NOT is_deleted", {
@@ -5780,12 +5784,13 @@ async function runPostgresIntegration() {
         || (values[0] === 'session-set-json' && values[1] === '{"role":"member"}')
         || (values[0] === 'session-set-any' && values[1] === '{"name":"Ada","nested":[true,18446744073709551615]}')
         || (values[0] === 'session-set-any-array' && values[1] === '[false,{"id":9223372036854775807}]')
+        || (values[0] === 'session-integer-rounding' && values[1] === '9007199254740993')
         || (values[0] === 'session-set-float' && values[1] === '1.25')
         || (values[0] === 'session-set-bool' && values[1] === 'true')
       ),
       valuesByBind: new Map([
         ['session-set-str', ['101']], ['session-set-int', ['102']], ['session-set-json', ['103']], ['session-set-any', ['111']],
-        ['session-set-any-array', ['113']],
+        ['session-set-any-array', ['113']], ['session-integer-rounding', ['114']],
         ['session-set-float', ['107']], ['session-set-bool', ['108']],
       ]),
     }],
@@ -6585,11 +6590,11 @@ async function runPostgresIntegration() {
       || counts.startup !== 3
       || counts.sslRequest !== 2
       || counts.sslRefusal !== 2
-      || counts.parse !== 192
-      || counts.bind !== 284
-      || counts.describe !== 284
-      || counts.execute !== 284
-      || counts.sync !== 284
+      || counts.parse !== 193
+      || counts.bind !== 288
+      || counts.describe !== 288
+      || counts.execute !== 288
+      || counts.sync !== 288
       || tlsCounts.sslRequest !== 2
       || tlsCounts.handshake < 2
       || tlsCounts.startup !== 2

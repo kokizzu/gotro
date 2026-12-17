@@ -84,15 +84,21 @@ fn test_postgres_session_getstr_conversion_fixture() {
         let fields = split(line, '|');
         assert(fields.len == 3);
         let value, valid = X::AnyFromJson(fields[1]);
-        var actual = X::ToS(value);
         let kind = X::AnyKind(value);
-        if kind == X::AnyKindNil || kind == X::AnyKindArray || kind == X::AnyKindMap { actual = []; }
+        var actual: u8[>..] = [];
+        if kind == X::AnyKindInt || kind == X::AnyKindUInt || kind == X::AnyKindFloat {
+            let parsed, parsed_ok = S::AsF(fields[1]);
+            if parsed_ok { actual = F::ToS(parsed); }
+        } else {
+            actual = X::ToS(value);
+            if kind == X::AnyKindNil || kind == X::AnyKindArray || kind == X::AnyKindMap { actual = []; }
+        }
         var expected: u8[>..] = fields[2];
         if expected == "@empty@" { expected = []; }
         assert(valid && actual == expected);
         cases++;
     }
-    assert(cases == 8);
+    assert(cases == 12);
 }
 
 fn test_postgres_json_row(adapter: Pg::Adapter&) {
@@ -526,6 +532,23 @@ fn main() {
     assert(session_array_any_valid);
     let session_set_any_array_id, session_set_any_array_ok, session_set_any_array_errors = PgSession::SetAny(adapter, "session_records", "session-set-any-array", session_array_any);
     assert(session_set_any_array_errors.len == 0 && session_set_any_array_ok && session_set_any_array_id == 113);
+    var session_float_rounding_params = pg::Params { .. };
+    pg::param(session_float_rounding_params, "session-float-rounding");
+    pg::param(session_float_rounding_params, "{\"value\":0.100000000000000005}");
+    let session_float_rounding_count, session_float_rounding_set_errors = Pg::Exec(
+        adapter,
+        "INSERT INTO session_records (unique_id, data, created_by) VALUES ($1, $2::jsonb, 1)",
+        session_float_rounding_params,
+    );
+    assert(session_float_rounding_set_errors.len == 0 && session_float_rounding_count == 1);
+    let session_float_rounding_text, session_float_rounding_found, session_float_rounding_errors = PgSession::GetStr(adapter, "session_records", "session-float-rounding");
+    assert(session_float_rounding_errors.len == 0 && session_float_rounding_found && session_float_rounding_text == "0.1");
+    let session_integer_rounding, session_integer_rounding_valid = X::AnyFromJson("9007199254740993");
+    assert(session_integer_rounding_valid);
+    let session_integer_rounding_id, session_integer_rounding_set, session_integer_rounding_set_errors = PgSession::SetAny(adapter, "session_records", "session-integer-rounding", session_integer_rounding);
+    assert(session_integer_rounding_set_errors.len == 0 && session_integer_rounding_set && session_integer_rounding_id > 0);
+    let session_integer_rounding_text, session_integer_rounding_found, session_integer_rounding_errors = PgSession::GetStr(adapter, "session_records", "session-integer-rounding");
+    assert(session_integer_rounding_errors.len == 0 && session_integer_rounding_found && session_integer_rounding_text == "9007199254740992");
     let unsupported_any = X::AnyExtension(-7, "\x01\x02");
     let unsupported_any_id, unsupported_any_ok, unsupported_any_errors = PgSession::SetAny(adapter, "session_records", "unsupported-any", unsupported_any);
     assert(unsupported_any_errors.len == 0 && !unsupported_any_ok && unsupported_any_id == 0);

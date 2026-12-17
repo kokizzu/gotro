@@ -494,7 +494,9 @@ ID (`1`), and callers supply trusted table identifiers as they do to the
 existing PostgreSQL table helpers. `Expiry` applies Go's integer conversion,
 including `true` as `1` and `false` as `0`. `GetStr` returns an empty string
 for stored JSON null, array, and object values, matching Go's `M.SX.GetStr`.
-PostgreSQL JSONB may normalize numeric text.
+For stored JSON numbers, Goose parses JSONB's numeric text into `float64` and
+uses Go-compatible fixed-format output; this also matches Go's precision loss
+for integer values above 2^53.
 Both PostgreSQL session increment implementations merge through the shared
 `jsonb_merge` function and read the value from `RETURNING`. Go's
 `PostgreSession.IncChecked` returns database errors; the legacy `Inc` method

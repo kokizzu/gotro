@@ -2,6 +2,7 @@ import std;
 import dictionary;
 import pg from "github.com/kaitk/goose-postgres@v0.0.10";
 import Pg from "..";
+import F from "../../../F";
 import S from "../../../S";
 import T from "../../../T";
 import X from "../../../X";
@@ -22,21 +23,32 @@ fn Init(adapter: Pg::Adapter&, table: const u8[:], users_table: const u8[:]) -> 
     return Pg::CreateBaseTable(adapter, table, users_table);
 }
 
-// GetStr matches Go's scalar M.SX.GetStr conversions. Null, array, and object
-// values return an empty string; JSONB may normalize numeric text differently
-// from Go's float64-backed map values.
+// GetStr matches Go's scalar M.SX.GetStr conversions after its JSON decode.
+// Go decodes JSON numbers into float64, so parse PostgreSQL's exact JSONB text
+// as float64 before formatting it with Go-compatible fixed decimal notation.
 fn GetStr(adapter: Pg::Adapter&, table: const u8[:], key: const u8[:]) -> u8[>..], bool, pg::Error[] {
     var params = pg::Params { .. };
     pg::param(params, key);
-    return Pg::QStr(
+    let tagged, found, errors = Pg::QStr(
         adapter,
         str(
-            "SELECT CASE WHEN jsonb_typeof(data->'value') IN ('array','object','null') THEN '' ",
-            "ELSE COALESCE(data->>'value','') END FROM ", table,
+            "SELECT CASE WHEN jsonb_typeof(data->'value') = 'number' ",
+            "THEN 'n:' || (data->>'value') ELSE 's:' || ",
+            "CASE WHEN jsonb_typeof(data->'value') IN ('array','object','null') THEN '' ",
+            "ELSE COALESCE(data->>'value','') END END FROM ", table,
             " WHERE unique_id = $1 AND NOT is_deleted",
         ),
         params,
     );
+    if errors.len > 0 || !found { return [], found, errors; }
+    if tagged.len < 2 || tagged[1] != ':' { return [], false, []; }
+    let value = tagged[2..];
+    if tagged[0] == 'n' {
+        let numeric, valid = S::AsF(value);
+        if !valid { return [], true, []; }
+        return F::ToS(numeric), true, [];
+    }
+    return value, true, [];
 }
 
 // GetInt applies Go's M.SX.GetInt conversion, including booleans as 0 or 1.
