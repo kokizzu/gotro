@@ -28,6 +28,30 @@ fn seed_query_cache_json_ttl(
 }
 
 fn main() {
+    var base = Pg::Base { .. };
+    Pg::BaseInit(base, "sample_records");
+    base.Id = 42;
+    base.UniqueId = "record-key";
+    base.UniqueIdValid = true;
+    base.DataJson = "{\"name\":\"Ada\",\"active\":true,\"count\":7,\"ratio\":1.25,\"items\":[1,\"two\",true],\"meta\":{\"role\":\"admin\"}}";
+    assert(Pg::BaseDataToMap(base));
+    assert(Pg::BaseGetStr(base, "name") == "Ada");
+    assert(Pg::BaseGetBool(base, "active"));
+    assert(Pg::BaseGetInt(base, "count") == 7);
+    assert(Pg::BaseGetFloat(base, "ratio") == 1.25);
+    let items = Pg::BaseGetArray(base, "items");
+    let items_count, items_ok = X::AnyArrayLen(items);
+    assert(items_ok && items_count == 3);
+    let nested = Pg::BaseGetMap(base, "meta");
+    assert(X::AnyMapGetStringValue(nested, "role") == "admin");
+    assert(Pg::BaseGetId(base) == 42 && Pg::BaseGetUniqueId(base) == "record-key");
+    let extra = X::AnyString("ok");
+    assert(Pg::BaseSetVal(base, "extra", extra));
+    assert(Pg::BaseMapToData(base));
+    let encoded_map, encoded_map_ok = X::AnyMapFromJson(base.DataJson);
+    assert(encoded_map_ok && X::AnyMapGetStringValue(encoded_map, "extra") == "ok");
+    assert(X::AnyMapGetStringValue(encoded_map, "name") == "Ada");
+
     let base_table_sql = Pg::CreateBaseTableStatements("sample_records", "");
     assert(A::StringListLen(base_table_sql) == 2);
     assert(S::StartsWith(A::StringListAt(base_table_sql, 0), "CREATE TABLE IF NOT EXISTS sample_records ("));

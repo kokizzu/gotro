@@ -85,6 +85,37 @@ fn test_postgres_array_parameter_bindings(adapter: Pg::Adapter&) {
     assert(errors.len == 0 && row_count == 1 && rows_seen == 1);
 }
 
+fn test_postgres_base_record(adapter: Pg::Adapter&) {
+    var base = Pg::Base { .. };
+    let found, valid, errors = Pg::QBaseById(adapter, base, "sample_records", 42);
+    assert(errors.len == 0 && found && valid);
+    assert(base.Id == 42 && base.Table == "sample_records");
+    assert(base.UniqueIdValid && Pg::BaseGetUniqueId(base) == "record-key");
+    assert(base.CreatedAtValid && base.DeletedAtValid && base.ModifiedAtValid);
+    assert(!base.UpdatedAtValid && !base.RestoredAtValid);
+    assert(base.CreatedByValid && base.CreatedBy == 11 && base.DeletedByValid && base.DeletedBy == 7);
+    assert(!base.UpdatedByValid && !base.RestoredByValid && base.IsDeleted);
+    let expected_created_at, expected_created_at_ok = Pg::TimestampTextUnixMicros("2024-01-02 03:04:05.123456+00");
+    let expected_deleted_at, expected_deleted_at_ok = Pg::TimestampTextUnixMicros("2024-01-03 00:00:00+00");
+    assert(expected_created_at_ok && expected_deleted_at_ok);
+    assert(base.CreatedAtUnixMicros == expected_created_at && base.DeletedAtUnixMicros == expected_deleted_at);
+    assert(Pg::BaseGetStr(base, "name") == "Ada");
+
+    var unique_base = Pg::Base { .. };
+    let unique_found, unique_valid, unique_errors = Pg::QBaseByUnique(adapter, unique_base, "sample_records", "record-key");
+    assert(unique_errors.len == 0 && unique_found && unique_valid);
+    assert(unique_base.Id == base.Id && Pg::BaseGetStr(unique_base, "name") == "Ada");
+
+    let grace = X::AnyString("Grace");
+    assert(Pg::BaseSetVal(base, "name", grace));
+    let save_ok, save_errors = Pg::BaseSave(adapter, base, 7);
+    assert(save_ok && save_errors.len == 0 && base.Id == 42);
+    let delete_ok, delete_errors = Pg::BaseDelete(adapter, base, 7);
+    assert(delete_ok && delete_errors.len == 0 && base.IsDeleted);
+    let restore_ok, restore_errors = Pg::BaseRestore(adapter, base, 7);
+    assert(restore_ok && restore_errors.len == 0 && !base.IsDeleted);
+}
+
 fn main() {
     var port_text: u8[>..] = [];
     assert(env("GOTRO_PG_TEST_PORT", port_text));
@@ -100,6 +131,7 @@ fn main() {
     let connect_errors = Pg::Connect(adapter, url, 2000);
     assert(connect_errors.len == 0);
     test_postgres_array_parameter_bindings(adapter);
+    test_postgres_base_record(adapter);
 
     let session_string, session_string_found, session_string_errors = PgSession::GetStr(adapter, "session_records", "session-key");
     assert(session_string_errors.len == 0 && session_string_found && session_string == "session-value");

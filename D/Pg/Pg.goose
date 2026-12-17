@@ -127,6 +127,36 @@ root struct Adapter {
     connected: bool              = false,
 }
 
+// Base mirrors Go's PostgreSQL Base record with explicit Goose ownership and
+// validity fields. Nullable timestamps are stored as Unix microseconds.
+root struct Base {
+    Id:                   i64     = 0,
+    Table:                u8[>..] = [],
+    UniqueId:             u8[>..] = [],
+    UniqueIdValid:        bool    = false,
+    CreatedAtUnixMicros:  i64     = 0,
+    CreatedAtValid:       bool    = false,
+    UpdatedAtUnixMicros:  i64     = 0,
+    UpdatedAtValid:       bool    = false,
+    DeletedAtUnixMicros:  i64     = 0,
+    DeletedAtValid:       bool    = false,
+    RestoredAtUnixMicros: i64     = 0,
+    RestoredAtValid:      bool    = false,
+    ModifiedAtUnixMicros: i64     = 0,
+    ModifiedAtValid:      bool    = false,
+    CreatedBy:            i64     = 0,
+    CreatedByValid:       bool    = false,
+    UpdatedBy:            i64     = 0,
+    UpdatedByValid:       bool    = false,
+    DeletedBy:            i64     = 0,
+    DeletedByValid:       bool    = false,
+    RestoredBy:           i64     = 0,
+    RestoredByValid:      bool    = false,
+    IsDeleted:            bool    = false,
+    DataJson:             u8[>..] = [],
+    XData:                X::Any,
+}
+
 struct Transport {
     socket:     http::Socket,
     timeout_ms: i64          = -1,
@@ -1243,6 +1273,223 @@ fn DoBaseJSONSave(
     values.insert("data", data_json);
     if has_unique_id { values.insert("unique_id", unique_id); }
     return DoUpsertStrings(adapter, table, id, actor, values);
+}
+
+// BaseInit initializes a caller-owned Base record. The invalid XData value
+// represents Go's nil M.SX until a JSON object is loaded or set.
+fn BaseInit(base: Base&, table: const u8[:]) {
+    base.Id = 0;
+    base.Table.clear();
+    base.Table.append(table);
+    base.UniqueId.clear();
+    base.UniqueIdValid = false;
+    base.CreatedAtUnixMicros = 0;
+    base.CreatedAtValid = false;
+    base.UpdatedAtUnixMicros = 0;
+    base.UpdatedAtValid = false;
+    base.DeletedAtUnixMicros = 0;
+    base.DeletedAtValid = false;
+    base.RestoredAtUnixMicros = 0;
+    base.RestoredAtValid = false;
+    base.ModifiedAtUnixMicros = 0;
+    base.ModifiedAtValid = false;
+    base.CreatedBy = 0;
+    base.CreatedByValid = false;
+    base.UpdatedBy = 0;
+    base.UpdatedByValid = false;
+    base.DeletedBy = 0;
+    base.DeletedByValid = false;
+    base.RestoredBy = 0;
+    base.RestoredByValid = false;
+    base.IsDeleted = false;
+    base.DataJson.clear();
+    base.XData = X::AnyInvalid();
+}
+
+// BaseDataToMap loads DataJson into an owned X::Any map. Empty text leaves the
+// current map intact; JSON null matches Go's nil map. Invalid/non-object JSON
+// returns false and resets XData to an empty map, like Go's JsonToMap fallback.
+fn BaseDataToMap(base: Base&) -> bool {
+    if base.DataJson.len == 0 { return true; }
+    if base.DataJson == "null" {
+        base.XData = X::AnyInvalid();
+        return true;
+    }
+    let data, valid = X::AnyMapFromJson(base.DataJson);
+    if !valid {
+        let empty, empty_valid = X::AnyMapFromJson("{}");
+        if empty_valid { base.XData = copy(empty); }
+        return false;
+    }
+    base.XData = copy(data);
+    return true;
+}
+
+// BaseMapToData serializes XData as JSON. An invalid XData value is Go's nil
+// map and serializes as null.
+fn BaseMapToData(base: Base&) -> bool {
+    if !X::AnyIsValid(base.XData) {
+        base.DataJson = "null";
+        return true;
+    }
+    if X::AnyKind(base.XData) != X::AnyKindMap { return false; }
+    let encoded, valid = X::AnyMapToJson(base.XData);
+    if !valid { return false; }
+    base.DataJson = copy(encoded);
+    return true;
+}
+
+fn BaseGetStr(base: Base&, key: const u8[:]) -> u8[>..] {
+    let value, found = X::AnyMapGetString(base.XData, key);
+    if !found { return []; }
+    return X::ToS(value);
+}
+
+fn BaseGetBool(base: Base&, key: const u8[:]) -> bool {
+    return X::AnyMapGetBoolValue(base.XData, key);
+}
+
+fn BaseGetInt(base: Base&, key: const u8[:]) -> i64 {
+    return X::AnyMapGetIntValue(base.XData, key);
+}
+
+fn BaseGetFloat(base: Base&, key: const u8[:]) -> f64 {
+    return X::AnyMapGetFloatValue(base.XData, key);
+}
+
+// BaseGetMap and BaseGetArray return owned explicit dynamic values. Missing
+// or wrong-kind fields produce empty containers, matching Go's nil results.
+fn BaseGetMap(base: Base&, key: const u8[:]) -> X::Any {
+    let value, found = X::AnyMapGetString(base.XData, key);
+    if found {
+        let map, valid = X::ToMSX(value);
+        if valid { return map; }
+    }
+    let empty, _valid = X::AnyMapFromJson("{}");
+    return empty;
+}
+
+fn BaseGetArray(base: Base&, key: const u8[:]) -> X::Any {
+    let value, found = X::AnyMapGetString(base.XData, key);
+    if found && X::AnyKind(value) == X::AnyKindArray { return value; }
+    return X::AnyEmptyArray();
+}
+
+fn BaseGetId(base: Base&) -> i64 { return base.Id; }
+
+fn BaseGetUniqueId(base: Base&) -> u8[>..] {
+    var result: u8[>..] = [];
+    result.append(base.UniqueId);
+    return result;
+}
+
+// BaseSetVal replaces a JSON map field. Callers construct values with X::Any
+// constructors so heterogeneous values stay explicit in Goose.
+fn BaseSetVal(base: Base&, key: const u8[:], value: X::Any&) -> bool {
+    if !X::AnyIsValid(base.XData) {
+        let empty, valid = X::AnyMapFromJson("{}");
+        if !valid { return false; }
+        base.XData = copy(empty);
+    }
+    return X::AnyMapSetString(base.XData, key, value);
+}
+
+fn base_read_nullable_timestamp(base: Base&, row: pg::Row, index: i64) -> bool {
+    if IsNull(row, index) { return true; }
+    let value, valid = TimestampUnixMicros(row, index);
+    if !valid { return false; }
+    if index == 2 { base.CreatedAtUnixMicros = value; base.CreatedAtValid = true; }
+    else if index == 3 { base.UpdatedAtUnixMicros = value; base.UpdatedAtValid = true; }
+    else if index == 4 { base.DeletedAtUnixMicros = value; base.DeletedAtValid = true; }
+    else if index == 5 { base.RestoredAtUnixMicros = value; base.RestoredAtValid = true; }
+    else if index == 6 { base.ModifiedAtUnixMicros = value; base.ModifiedAtValid = true; }
+    else { return false; }
+    return true;
+}
+
+fn base_read_nullable_integer(base: Base&, row: pg::Row, index: i64) -> bool {
+    if IsNull(row, index) { return true; }
+    let value, valid = Int64(row, index);
+    if !valid { return false; }
+    if index == 7 { base.CreatedBy = value; base.CreatedByValid = true; }
+    else if index == 8 { base.UpdatedBy = value; base.UpdatedByValid = true; }
+    else if index == 9 { base.DeletedBy = value; base.DeletedByValid = true; }
+    else if index == 10 { base.RestoredBy = value; base.RestoredByValid = true; }
+    else { return false; }
+    return true;
+}
+
+fn base_read_row(base: Base&, row: pg::Row) -> bool {
+    if FieldCount(row) != 13 { return false; }
+    let id, id_valid = Int64(row, 0);
+    if !id_valid { return false; }
+    base.Id = id;
+    base.UniqueIdValid = !IsNull(row, 1);
+    base.UniqueId.clear();
+    if base.UniqueIdValid { base.UniqueId.append(Text(row, 1)); }
+    for index in [2, 3, 4, 5, 6] {
+        if !base_read_nullable_timestamp(base, row, index) { return false; }
+    }
+    for index in [7, 8, 9, 10] {
+        if !base_read_nullable_integer(base, row, index) { return false; }
+    }
+    base.IsDeleted = !IsNull(row, 11) && Bool(row, 11);
+    base.DataJson.clear();
+    base.DataJson.append(Text(row, 12));
+    return true;
+}
+
+const base_select_columns: u8[:] = "id, unique_id, created_at, updated_at, deleted_at, restored_at, modified_at, created_by, updated_by, deleted_by, restored_by, is_deleted, COALESCE(data::text,'')";
+
+// QBaseById and QBaseByUnique load one Base record. found is separate from
+// valid so malformed JSON or timestamp text is distinguishable from no row.
+fn QBaseById(adapter: Adapter&, base: Base&, table: const u8[:], id: i64) -> bool, bool, pg::Error[] {
+    BaseInit(base, table);
+    if id <= 0 { return false, true, []; }
+    var params = pg::Params { .. };
+    pg::param(params, id);
+    var found = false;
+    var row_valid = true;
+    let _, errors = Query(adapter, str("SELECT ", base_select_columns, " FROM ", table, " WHERE id = $1"), params) { row =>
+        if !found { found = true; row_valid = base_read_row(base, row); }
+    };
+    let data_valid = !found || BaseDataToMap(base);
+    return found, row_valid && data_valid && errors.len == 0, errors;
+}
+
+fn QBaseByUnique(adapter: Adapter&, base: Base&, table: const u8[:], unique_id: const u8[:]) -> bool, bool, pg::Error[] {
+    BaseInit(base, table);
+    if unique_id.len == 0 { return false, true, []; }
+    var params = pg::Params { .. };
+    pg::param(params, unique_id);
+    var found = false;
+    var row_valid = true;
+    let _, errors = Query(adapter, str("SELECT ", base_select_columns, " FROM ", table, " WHERE unique_id = $1"), params) { row =>
+        if !found { found = true; row_valid = base_read_row(base, row); }
+    };
+    let data_valid = !found || BaseDataToMap(base);
+    return found, row_valid && data_valid && errors.len == 0, errors;
+}
+
+fn BaseSave(adapter: Adapter&, base: Base&, actor: i64) -> bool, pg::Error[] {
+    if !BaseMapToData(base) { return false, []; }
+    let saved_id, saved, errors = DoBaseJSONSave(
+        adapter, base.Table, base.Id, base.UniqueId, base.UniqueIdValid, base.DataJson, actor,
+    );
+    if saved && errors.len == 0 { base.Id = saved_id; }
+    return saved && errors.len == 0, errors;
+}
+
+fn BaseDelete(adapter: Adapter&, base: Base&, actor: i64) -> bool, pg::Error[] {
+    let deleted, errors = DoDelete(adapter, base.Table, base.Id, actor);
+    if deleted && errors.len == 0 { base.IsDeleted = true; }
+    return deleted, errors;
+}
+
+fn BaseRestore(adapter: Adapter&, base: Base&, actor: i64) -> bool, pg::Error[] {
+    let restored, errors = DoRestore(adapter, base.Table, base.Id, actor);
+    if restored && errors.len == 0 { base.IsDeleted = false; }
+    return restored, errors;
 }
 
 // ViewExists checks information_schema.views using a bound table name.

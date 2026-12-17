@@ -16,6 +16,16 @@ array type in SQL. Empty slices encode as `{}`; bind `pg::NULL` explicitly for
 SQL NULL. Text values are quoted and escaped, and byte arrays use PostgreSQL's
 hex bytea form.
 
+Goose's `Pg::Base` record replaces Go's reflection-mapped `Pg.Base` with
+explicit `Pg::BaseInit`, `Pg::QBaseById`, and `Pg::QBaseByUnique` calls. These
+loaders return separate `found` and `valid` flags plus database errors.
+Nullable timestamps use Unix microseconds with a neighboring `...Valid` flag;
+nullable IDs and `unique_id` use the same explicit validity pattern. `XData`
+stores the JSON object as `X::Any`; use `BaseDataToMap`, `BaseMapToData`,
+`BaseGet*`, and `BaseSetVal` for JSON payload access, then `BaseSave`,
+`BaseDelete`, or `BaseRestore` for persistence. Table names are trusted SQL
+identifiers, as with the other `Pg` table helpers.
+
 ```goose
 var params = pg::Params { .. };
 Pg::ParamInt64Array(params, ids);

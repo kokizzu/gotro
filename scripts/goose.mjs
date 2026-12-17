@@ -5881,6 +5881,44 @@ async function runPostgresIntegration() {
       columns: [{ name: 'data_json', oid: 25, size: -1 }, { name: 'id', oid: 20, size: 8 }, { name: 'is_deleted', oid: 16, size: 1 }],
       values: ['{"name":"Ada"}', '42', 't'], bind: ['record-key'],
     }],
+    ['SELECT id, unique_id, created_at, updated_at, deleted_at, restored_at, modified_at, created_by, updated_by, deleted_by, restored_by, is_deleted, COALESCE(data::text,\'\') FROM sample_records WHERE id = $1', {
+      columns: [
+        { name: 'id', oid: 20, size: 8 },
+        { name: 'unique_id', oid: 25, size: -1 },
+        { name: 'created_at', oid: 1184, size: 8 },
+        { name: 'updated_at', oid: 1184, size: 8 },
+        { name: 'deleted_at', oid: 1184, size: 8 },
+        { name: 'restored_at', oid: 1184, size: 8 },
+        { name: 'modified_at', oid: 1184, size: 8 },
+        { name: 'created_by', oid: 20, size: 8 },
+        { name: 'updated_by', oid: 20, size: 8 },
+        { name: 'deleted_by', oid: 20, size: 8 },
+        { name: 'restored_by', oid: 20, size: 8 },
+        { name: 'is_deleted', oid: 16, size: 1 },
+        { name: 'data_json', oid: 25, size: -1 },
+      ],
+      values: ['42', 'record-key', '2024-01-02 03:04:05.123456+00', null, '2024-01-03 00:00:00+00', null, '2024-01-04 00:00:00+00', '11', null, '7', null, 't', '{"name":"Ada"}'],
+      bind: ['42'],
+    }],
+    ['SELECT id, unique_id, created_at, updated_at, deleted_at, restored_at, modified_at, created_by, updated_by, deleted_by, restored_by, is_deleted, COALESCE(data::text,\'\') FROM sample_records WHERE unique_id = $1', {
+      columns: [
+        { name: 'id', oid: 20, size: 8 },
+        { name: 'unique_id', oid: 25, size: -1 },
+        { name: 'created_at', oid: 1184, size: 8 },
+        { name: 'updated_at', oid: 1184, size: 8 },
+        { name: 'deleted_at', oid: 1184, size: 8 },
+        { name: 'restored_at', oid: 1184, size: 8 },
+        { name: 'modified_at', oid: 1184, size: 8 },
+        { name: 'created_by', oid: 20, size: 8 },
+        { name: 'updated_by', oid: 20, size: 8 },
+        { name: 'deleted_by', oid: 20, size: 8 },
+        { name: 'restored_by', oid: 20, size: 8 },
+        { name: 'is_deleted', oid: 16, size: 1 },
+        { name: 'data_json', oid: 25, size: -1 },
+      ],
+      values: ['42', 'record-key', '2024-01-02 03:04:05.123456+00', null, '2024-01-03 00:00:00+00', null, '2024-01-04 00:00:00+00', '11', null, '7', null, 't', '{"name":"Ada"}'],
+      bind: ['record-key'],
+    }],
     ['SELECT $1::text AS first_value, $2::text AS second_value', {
       columns: [{ name: 'first_value', oid: 25, size: -1 }, { name: 'second_value', oid: 25, size: -1 }],
       values: ['alpha', 'beta'], bind: ['alpha', 'beta'],
@@ -6434,10 +6472,10 @@ async function runPostgresIntegration() {
       || counts.sslRequest !== 2
       || counts.sslRefusal !== 2
       || counts.parse !== 166
-      || counts.bind !== 234
-      || counts.describe !== 234
-      || counts.execute !== 234
-      || counts.sync !== 234
+      || counts.bind !== 240
+      || counts.describe !== 240
+      || counts.execute !== 240
+      || counts.sync !== 240
       || tlsCounts.sslRequest !== 2
       || tlsCounts.handshake < 2
       || tlsCounts.startup !== 2
