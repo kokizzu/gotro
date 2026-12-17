@@ -307,8 +307,14 @@ skipped. A malformed multipart body returns an empty map and `false`.
 `PostsGetJsonObjArr` parse a decoded form value and return a success flag.
 Dynamic maps and arrays use owned `X::Any`; the object-array helper accepts
 objects and null elements and preserves a null array. Empty form strings keep
-the legacy empty-container result. The Goose getters accept RFC 8259 JSON;
-the Go string/integer array helpers also accept JSON5 syntax through `json5b`.
+the legacy empty-container result. Map and object-array helpers parse RFC
+8259 JSON. String and integer array helpers accept JSON5 array syntax also
+accepted by Go's `json5b` helpers:
+comments, single-quoted strings, trailing commas, signed integers, and
+hexadecimal integers. JSON5 object roots are not accepted by these typed array
+helpers. Valid arrays with a wrong element type preserve the decoded zero-value
+entry and report `false`; malformed JSON5 syntax returns an empty array. When
+skipping a wrong-type nested value, Goose limits nesting to 64 containers.
 
 W2 ports the request and data helpers from the deprecated `W` package, not its
 application-wide engine. `RequestPostFields`, `PostsGetJson*`, and

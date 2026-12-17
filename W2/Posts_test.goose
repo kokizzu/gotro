@@ -63,10 +63,13 @@ fn main() {
             assert(json_ok);
         } else { assert(false); }
         assert(valid == want_valid);
+        if encoded != fields[3] {
+            print("W.Posts JSON fixture mismatch: helper=", fields[0], " input=", source, " actual=", encoded, " expected=", fields[3]);
+        }
         assert(encoded == fields[3]);
         json_cases++;
     }
-    assert(json_cases == 19);
+    assert(json_cases == 32);
     print("Gotro Goose W.Posts JSON helper parity: ok");
 
     let fields_fixture = L::ReadFile("W/posts_fields_parity.tsv");

@@ -3994,6 +3994,377 @@ fn JsonAsStrArr(text: u8[:]) -> A::StringList, bool {
     return result, json::finish(reader);
 }
 
+fn json5_skip_space(text: const u8[:], cursor: i64&) -> bool {
+    while cursor < text.len {
+        let byte = text[cursor];
+        if byte == ' ' || byte == '\t' || byte == '\r' || byte == '\n' {
+            cursor++;
+        } else if byte == '/' && cursor + 1 < text.len && text[cursor + 1] == '/' {
+            cursor += 2;
+            while cursor < text.len && text[cursor] != '\r' && text[cursor] != '\n' { cursor++; }
+        } else if byte == '/' && cursor + 1 < text.len && text[cursor + 1] == '*' {
+            cursor += 2;
+            var closed = false;
+            while cursor + 1 < text.len {
+                if text[cursor] == '*' && text[cursor + 1] == '/' {
+                    cursor += 2;
+                    closed = true;
+                    break;
+                }
+                cursor++;
+            }
+            if !closed { return false; }
+        } else {
+            break;
+        }
+    }
+    return true;
+}
+
+fn json5_hex_digit(byte: u8) -> i64, bool {
+    if byte >= '0' && byte <= '9' { return byte - '0', true; }
+    if byte >= 'a' && byte <= 'f' { return byte - 'a' + 10, true; }
+    if byte >= 'A' && byte <= 'F' { return byte - 'A' + 10, true; }
+    return 0, false;
+}
+
+fn json5_valid_number(token: const u8[:]) -> bool {
+    if token.len == 0 { return false; }
+    var offset = 0;
+    if token[0] == '-' || token[0] == '+' { offset = 1; }
+    if offset == token.len { return false; }
+    if token[offset..] == "Infinity" || token[offset..] == "NaN" { return true; }
+
+    if offset + 1 < token.len && token[offset] == '0' &&
+        (token[offset + 1] == 'x' || token[offset + 1] == 'X') {
+        offset += 2;
+        if offset == token.len { return false; }
+        while offset < token.len {
+            let _, valid_digit = json5_hex_digit(token[offset]);
+            if !valid_digit { return false; }
+            offset++;
+        }
+        return true;
+    }
+
+    let integer_start = offset;
+    while offset < token.len && token[offset] >= '0' && token[offset] <= '9' { offset++; }
+    let integer_digits = offset - integer_start;
+    if integer_digits > 1 && token[integer_start] == '0' { return false; }
+
+    var fraction_digits = 0;
+    if offset < token.len && token[offset] == '.' {
+        offset++;
+        let fraction_start = offset;
+        while offset < token.len && token[offset] >= '0' && token[offset] <= '9' { offset++; }
+        fraction_digits = offset - fraction_start;
+    }
+    if integer_digits == 0 && fraction_digits == 0 { return false; }
+
+    if offset < token.len && (token[offset] == 'e' || token[offset] == 'E') {
+        offset++;
+        if offset < token.len && (token[offset] == '-' || token[offset] == '+') { offset++; }
+        let exponent_start = offset;
+        while offset < token.len && token[offset] >= '0' && token[offset] <= '9' { offset++; }
+        if exponent_start == offset { return false; }
+    }
+    return offset == token.len;
+}
+
+fn json5_parse_int64(token: const u8[:]) -> i64, bool {
+    if token == "null" { return 0, true; }
+    if !json5_valid_number(token) { return 0, false; }
+    var offset = 0;
+    var negative = false;
+    if token[0] == '-' { negative = true; offset = 1; }
+    else if token[0] == '+' { offset = 1; }
+    if offset == token.len { return 0, false; }
+
+    if offset + 1 < token.len && token[offset] == '0' &&
+        (token[offset + 1] == 'x' || token[offset + 1] == 'X') {
+        offset += 2;
+        if offset == token.len { return 0, false; }
+        let limit: u64 = if negative { 9223372036854775808 } else { 9223372036854775807 };
+        var magnitude: u64 = 0;
+        while offset < token.len {
+            let digit_i, valid_digit = json5_hex_digit(token[offset]);
+            if !valid_digit { return 0, false; }
+            let digit = digit_i as! u64;
+            if magnitude > limit / 16 || (magnitude == limit / 16 && digit > limit % 16) { return 0, false; }
+            magnitude = magnitude * 16 + digit;
+            offset++;
+        }
+        if negative {
+            if magnitude == 9223372036854775808 { return -9223372036854775808, true; }
+            return -(magnitude as! i64), true;
+        }
+        return magnitude as! i64, true;
+    }
+
+    var number_offset = offset;
+    while number_offset < token.len {
+        if token[number_offset] == '.' || token[number_offset] == 'e' || token[number_offset] == 'E' { return 0, false; }
+        number_offset++;
+    }
+    return parse_strconv_int64(token);
+}
+
+fn json5_read_int(text: const u8[:], cursor: i64&) -> i64, bool {
+    let start = cursor;
+    while cursor < text.len {
+        let byte = text[cursor];
+        if byte == ',' || byte == ']' || byte == '}' || byte == ':' || byte == '/' ||
+            byte == ' ' || byte == '\t' || byte == '\r' || byte == '\n' { break; }
+        cursor++;
+    }
+    if start == cursor { return 0, false; }
+    return json5_parse_int64(text[start..cursor]);
+}
+
+fn json5_read_string(text: const u8[:], cursor: i64&) -> u8[>..], bool {
+    if cursor >= text.len { return [], false; }
+    let quote = text[cursor];
+    if quote != '\'' && quote != '"' { return [], false; }
+    cursor++;
+    var normalized: u8[>..] = [];
+    normalized.push('"');
+    var closed = false;
+    while cursor < text.len {
+        let byte = text[cursor];
+        if byte == quote {
+            cursor++;
+            closed = true;
+            break;
+        }
+        if byte == '"' && quote == '\'' {
+            normalized.push('\\');
+            normalized.push('"');
+            cursor++;
+            continue;
+        }
+        if byte == '\\' {
+            if cursor + 1 >= text.len { return [], false; }
+            let escaped = text[cursor + 1];
+            if escaped == '\n' {
+                cursor += 2;
+                continue;
+            }
+            if escaped == '\r' {
+                cursor += 2;
+                if cursor < text.len && text[cursor] == '\n' { cursor++; }
+                continue;
+            }
+            if escaped == '\'' {
+                normalized.push('\'');
+                cursor += 2;
+                continue;
+            }
+            if escaped == '"' {
+                normalized.push('\\');
+                normalized.push('"');
+                cursor += 2;
+                continue;
+            }
+            normalized.push('\\');
+            normalized.push(escaped);
+            cursor += 2;
+            continue;
+        }
+        if byte < 0x20 { return [], false; }
+        normalized.push(byte);
+        cursor++;
+    }
+    if !closed { return [], false; }
+    normalized.push('"');
+    var reader = json::reader(normalized);
+    var scratch: u8[>..] = [];
+    var value:   u8[>..] = [];
+    value.append(json::read_string(reader, scratch));
+    if !json::finish(reader) { return [], false; }
+    return value, true;
+}
+
+fn json5_identifier_start(byte: u8) -> bool {
+    return (byte >= 'a' && byte <= 'z') || (byte >= 'A' && byte <= 'Z') ||
+        byte == '_' || byte == '$' || byte >= 0x80;
+}
+
+fn json5_identifier_part(byte: u8) -> bool {
+    return json5_identifier_start(byte) || (byte >= '0' && byte <= '9');
+}
+
+fn json5_skip_identifier(text: const u8[:], cursor: i64&) -> bool {
+    if cursor >= text.len || !json5_identifier_start(text[cursor]) { return false; }
+    cursor++;
+    while cursor < text.len && json5_identifier_part(text[cursor]) { cursor++; }
+    return true;
+}
+
+recursive fn json5_skip_array(text: const u8[:], cursor: i64&, depth: i64) -> bool {
+    if depth > 64 { return false; }
+    if cursor >= text.len || text[cursor] != '[' { return false; }
+    cursor++;
+    if !json5_skip_space(text, cursor) { return false; }
+    if cursor < text.len && text[cursor] == ']' { cursor++; return true; }
+    while true {
+        if !json5_skip_value(text, cursor, depth) || !json5_skip_space(text, cursor) || cursor >= text.len { return false; }
+        if text[cursor] == ']' { cursor++; return true; }
+        if text[cursor] != ',' { return false; }
+        cursor++;
+        if !json5_skip_space(text, cursor) || cursor >= text.len { return false; }
+        if text[cursor] == ']' { cursor++; return true; }
+    }
+    return false;
+}
+
+recursive fn json5_skip_object(text: const u8[:], cursor: i64&, depth: i64) -> bool {
+    if depth > 64 { return false; }
+    if cursor >= text.len || text[cursor] != '{' { return false; }
+    cursor++;
+    if !json5_skip_space(text, cursor) { return false; }
+    if cursor < text.len && text[cursor] == '}' { cursor++; return true; }
+    while true {
+        if cursor >= text.len { return false; }
+        if text[cursor] == '\'' || text[cursor] == '"' {
+            let _, valid_key = json5_read_string(text, cursor);
+            if !valid_key { return false; }
+        } else if !json5_skip_identifier(text, cursor) {
+            return false;
+        }
+        if !json5_skip_space(text, cursor) || cursor >= text.len || text[cursor] != ':' { return false; }
+        cursor++;
+        if !json5_skip_value(text, cursor, depth) || !json5_skip_space(text, cursor) || cursor >= text.len { return false; }
+        if text[cursor] == '}' { cursor++; return true; }
+        if text[cursor] != ',' { return false; }
+        cursor++;
+        if !json5_skip_space(text, cursor) || cursor >= text.len { return false; }
+        if text[cursor] == '}' { cursor++; return true; }
+    }
+    return false;
+}
+
+recursive fn json5_skip_value(text: const u8[:], cursor: i64&, depth: i64) -> bool {
+    if depth > 64 { return false; }
+    if !json5_skip_space(text, cursor) || cursor >= text.len { return false; }
+    let byte = text[cursor];
+    if byte == '[' { return json5_skip_array(text, cursor, depth + 1); }
+    if byte == '{' { return json5_skip_object(text, cursor, depth + 1); }
+    if byte == '\'' || byte == '"' {
+        let _, valid = json5_read_string(text, cursor);
+        return valid;
+    }
+
+    let start = cursor;
+    while cursor < text.len {
+        let current = text[cursor];
+        if current == ',' || current == ']' || current == '}' || current == ':' || current == '/' ||
+            current == ' ' || current == '\t' || current == '\r' || current == '\n' { break; }
+        cursor++;
+    }
+    if start == cursor { return false; }
+    let token = text[start..cursor];
+    return token == "null" || token == "true" || token == "false" || json5_valid_number(token);
+}
+
+fn Json5AsIntArr(text: u8[:]) -> i64[>..], bool {
+    var result: i64[>..] = [];
+    var values_valid = true;
+    var cursor = 0;
+    if !json5_skip_space(text, cursor) { return [], false; }
+    if cursor + 4 <= text.len && text[cursor..cursor + 4] == "null" {
+        cursor += 4;
+        if !json5_skip_space(text, cursor) || cursor != text.len { return [], false; }
+        return result, true;
+    }
+    if cursor >= text.len || text[cursor] != '[' { return [], false; }
+    cursor++;
+    if !json5_skip_space(text, cursor) { return [], false; }
+    if cursor < text.len && text[cursor] == ']' {
+        cursor++;
+        if !json5_skip_space(text, cursor) || cursor != text.len { return [], false; }
+        return result, true;
+    }
+    while true {
+        if !json5_skip_space(text, cursor) { return [], false; }
+        let value_start = cursor;
+        let value, valid = json5_read_int(text, cursor);
+        if valid {
+            result.push(value);
+        } else {
+            cursor = value_start;
+            if !json5_skip_value(text, cursor, 0) { return [], false; }
+            result.push(0);
+            values_valid = false;
+        }
+        if !json5_skip_space(text, cursor) || cursor >= text.len { return [], false; }
+        if text[cursor] == ']' {
+            cursor++;
+            break;
+        }
+        if text[cursor] != ',' { return [], false; }
+        cursor++;
+        if !json5_skip_space(text, cursor) || cursor >= text.len { return [], false; }
+        if text[cursor] == ']' {
+            cursor++;
+            break;
+        }
+    }
+    if !json5_skip_space(text, cursor) || cursor != text.len { return [], false; }
+    return result, values_valid;
+}
+
+fn Json5AsStrArr(text: u8[:]) -> A::StringList, bool {
+    var result = A::NewStringList();
+    var values_valid = true;
+    var cursor = 0;
+    if !json5_skip_space(text, cursor) { return A::NewStringList(), false; }
+    if cursor + 4 <= text.len && text[cursor..cursor + 4] == "null" {
+        cursor += 4;
+        if !json5_skip_space(text, cursor) || cursor != text.len { return A::NewStringList(), false; }
+        return result, true;
+    }
+    if cursor >= text.len || text[cursor] != '[' { return A::NewStringList(), false; }
+    cursor++;
+    if !json5_skip_space(text, cursor) { return A::NewStringList(), false; }
+    if cursor < text.len && text[cursor] == ']' {
+        cursor++;
+        if !json5_skip_space(text, cursor) || cursor != text.len { return A::NewStringList(), false; }
+        return result, true;
+    }
+    while true {
+        if !json5_skip_space(text, cursor) { return A::NewStringList(), false; }
+        if cursor >= text.len { return A::NewStringList(), false; }
+        var value: u8[>..] = [];
+        if cursor + 4 <= text.len && text[cursor..cursor + 4] == "null" {
+            cursor += 4;
+        } else {
+            if text[cursor] == '\'' || text[cursor] == '"' {
+                let decoded, valid = json5_read_string(text, cursor);
+                if !valid { return A::NewStringList(), false; }
+                value.append(decoded);
+            } else {
+                if !json5_skip_value(text, cursor, 0) { return A::NewStringList(), false; }
+                values_valid = false;
+            }
+        }
+        A::StringListPush(result, value);
+        if !json5_skip_space(text, cursor) || cursor >= text.len { return A::NewStringList(), false; }
+        if text[cursor] == ']' {
+            cursor++;
+            break;
+        }
+        if text[cursor] != ',' { return A::NewStringList(), false; }
+        cursor++;
+        if !json5_skip_space(text, cursor) || cursor >= text.len { return A::NewStringList(), false; }
+        if text[cursor] == ']' {
+            cursor++;
+            break;
+        }
+    }
+    if !json5_skip_space(text, cursor) || cursor != text.len { return A::NewStringList(), false; }
+    return result, values_valid;
+}
+
 fn JsonAsStrStrMap(text: u8[:], backing: u8[>..]&) -> dictionary<const u8[:], const u8[:]>, bool {
     var result = dictionary<const u8[:], const u8[:]> {};
     if json_is_null_text(text) { return result, true; }
@@ -4189,14 +4560,12 @@ fn JsonAsStrBoolMap(text: const u8[:], backing: u8[>..]&) -> dictionary<const u8
 }
 
 fn JsonToIntArr(text: u8[:]) -> i64[>..] {
-    let result, ok = JsonAsIntArr(text);
-    if !ok { return []; }
+    let result, _ = Json5AsIntArr(text);
     return result;
 }
 
 fn JsonToStrArr(text: u8[:]) -> A::StringList {
-    let result, ok = JsonAsStrArr(text);
-    if !ok { return A::NewStringList(); }
+    let result, _ = Json5AsStrArr(text);
     return result;
 }
 

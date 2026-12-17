@@ -5048,17 +5048,19 @@ fn PostsGetJsonMap(value: u8[:]) -> X::Any, bool {
     return parsed, true;
 }
 
-// PostsGetJsonStrArr reads one decoded form value as a string array. Goose
-// returns an owned StringList and reports malformed JSON or element types.
+// PostsGetJsonStrArr reads one decoded form value as a JSON5 string array.
+// Goose returns the zero-valued entries decoded before a type error, matching
+// Go's json5b decoder, and reports syntax or element-type failures.
 fn PostsGetJsonStrArr(value: u8[:]) -> A::StringList, bool {
     if value.len == 0 { return A::NewStringList(), true; }
-    return S::JsonAsStrArr(value);
+    return S::Json5AsStrArr(value);
 }
 
-// PostsGetJsonIntArr reads one decoded form value as a signed integer array.
+// PostsGetJsonIntArr reads one decoded form value as a JSON5 signed integer
+// array, preserving zero-valued entries when a valid element has the wrong type.
 fn PostsGetJsonIntArr(value: u8[:]) -> i64[>..], bool {
     if value.len == 0 { return [], true; }
-    return S::JsonAsIntArr(value);
+    return S::Json5AsIntArr(value);
 }
 
 // PostsGetJsonObjArr reads an array of JSON objects, allowing null elements

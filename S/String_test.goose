@@ -324,6 +324,49 @@ fn main() {
     assert(!json_words_bad);
     let json_null_words, json_null_words_ok = S::JsonAsStrArr("null");
     assert(json_null_words_ok && A::StringListLen(json_null_words) == 0);
+    let json5_words, json5_words_ok = S::Json5AsStrArr("['alpha','β',]");
+    assert(json5_words_ok && A::StringListLen(json5_words) == 2);
+    assert(A::StringListAt(json5_words, 0) == "alpha" && A::StringListAt(json5_words, 1) == "β");
+    let json5_comment_words, json5_comment_words_ok = S::Json5AsStrArr("[/* leading */'red', // between\n 'blue', /* trailing */]");
+    assert(json5_comment_words_ok && A::StringListLen(json5_comment_words) == 2);
+    assert(A::StringListAt(json5_comment_words, 0) == "red" && A::StringListAt(json5_comment_words, 1) == "blue");
+    let json5_escaped_words, json5_escaped_words_ok = S::Json5AsStrArr("['it\\'s','say \\\"hi\\\"',]");
+    assert(json5_escaped_words_ok && A::StringListLen(json5_escaped_words) == 2);
+    assert(A::StringListAt(json5_escaped_words, 0) == "it's" && A::StringListAt(json5_escaped_words, 1) == "say \"hi\"");
+    let json5_wrong_string_type, json5_wrong_string_type_ok = S::Json5AsStrArr("[true]");
+    assert(!json5_wrong_string_type_ok && A::StringListLen(json5_wrong_string_type) == 1);
+    assert(A::StringListAt(json5_wrong_string_type, 0) == "");
+    var deep_json5_value: u8[>..] = "[";
+    var deep_json5_depth = 0;
+    while deep_json5_depth < 65 {
+        deep_json5_value.push('[');
+        deep_json5_depth++;
+    }
+    deep_json5_value.push('0');
+    while deep_json5_depth > 0 {
+        deep_json5_value.push(']');
+        deep_json5_depth--;
+    }
+    deep_json5_value.push(']');
+    let deep_json5_array, deep_json5_array_ok = S::Json5AsStrArr(deep_json5_value);
+    assert(!deep_json5_array_ok && A::StringListLen(deep_json5_array) == 0);
+    let json5_ints, json5_ints_ok = S::Json5AsIntArr("[+1,-2,0x10,-0x2,]");
+    assert(json5_ints_ok && json5_ints.len == 4);
+    assert(json5_ints[0] == 1 && json5_ints[1] == -2 && json5_ints[2] == 16 && json5_ints[3] == -2);
+    let json5_wrong_int_type, json5_wrong_int_type_ok = S::Json5AsIntArr("['bad']");
+    assert(!json5_wrong_int_type_ok && json5_wrong_int_type.len == 1 && json5_wrong_int_type[0] == 0);
+    let json5_overflow_int, json5_overflow_int_ok = S::Json5AsIntArr("[0x8000000000000000]");
+    assert(!json5_overflow_int_ok && json5_overflow_int.len == 1 && json5_overflow_int[0] == 0);
+    let json5_leading_zero, json5_leading_zero_ok = S::Json5AsIntArr("[1,01]");
+    assert(!json5_leading_zero_ok && json5_leading_zero.len == 0);
+    let json5_alias_ints = S::JsonToIntArr("[+7,0x10,]");
+    assert(json5_alias_ints.len == 2 && json5_alias_ints[0] == 7 && json5_alias_ints[1] == 16);
+    let json5_alias_words = S::JsonToStrArr("['red','blue',]");
+    assert(A::StringListLen(json5_alias_words) == 2 && A::StringListAt(json5_alias_words, 1) == "blue");
+    let json5_alias_bad_ints = S::JsonToIntArr("[1,01]");
+    assert(json5_alias_bad_ints.len == 0);
+    let json5_alias_bad_words = S::JsonToStrArr("[1]");
+    assert(A::StringListLen(json5_alias_bad_words) == 1 && A::StringListAt(json5_alias_bad_words, 0) == "");
     let plain_json_ints = S::JsonToIntArr("[7,-4]");
     assert(plain_json_ints.len == 2 && plain_json_ints[0] == 7 && plain_json_ints[1] == -4);
     assert(S::JsonToIntArr("[").len == 0);
