@@ -46,6 +46,48 @@ fn pg_row_policy_reject(base: Pg::Base&) -> u8[>..] {
     return [];
 }
 
+fn pg_json_row_fixture_callback(
+    base: Pg::Base&, callback_error: const u8[:], mutate_data: bool, expected_id: i64,
+) -> u8[>..] {
+    if expected_id == 42 {
+        if base.Id != 42 || Pg::BaseGetStr(base, "name") != "Ada" { return "unexpected loaded JSON row"; }
+    } else if expected_id == 404 {
+        if base.Id != 0 || Pg::BaseGetStr(base, "name") != "" { return "unexpected missing JSON row"; }
+    }
+    if mutate_data {
+        var added = X::AnyBool(true);
+        if !Pg::BaseSetVal(base, "callback_added", added) { return "could not mutate callback row"; }
+    }
+    return str(callback_error);
+}
+
+fn test_postgres_json_row(adapter: Pg::Adapter&) {
+    let fixture = L::ReadFile("D/Pg/json_row_parity.tsv");
+    var cases = 0;
+    for line in split(fixture, '\n') {
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = split(line, '|');
+        assert(fields.len == 8);
+        let id, id_valid = parse_int(fields[2]);
+        assert(id_valid);
+        let mutate_data = fields[4] == "true";
+        let expected_found = fields[5] == "true";
+        let expected_valid = fields[6] == "true";
+        let response, found, valid, errors = Pg::JsonRow(adapter, fields[1], id) { base =>
+            pg_json_row_fixture_callback(base, fields[3], mutate_data, id)
+        };
+        let response_json, response_json_ok = X::AnyToJson(response);
+        assert(response_json_ok && response_json == fields[7]);
+        assert(found == expected_found && valid == expected_valid && errors.len == 0);
+        if fields[0] == "rejected" || fields[0] == "missing" {
+            assert(W2::AjaxHasError(response));
+            assert(W2::AjaxLastError(response) == fields[3]);
+        }
+        cases++;
+    }
+    assert(cases == 3);
+}
+
 fn test_postgres_row_policy(adapter: Pg::Adapter&) {
     var delete_ajax = W2::NewAjax();
     let deleted, delete_errors = Pg::DoDelete2(adapter, "sample_records", 42, 7, delete_ajax) { base =>
@@ -376,6 +418,7 @@ fn main() {
     test_postgres_array_parameter_bindings(adapter);
     test_postgres_row_policy(adapter);
     test_postgres_base_record(adapter);
+    test_postgres_json_row(adapter);
     test_postgres_query_params_search(adapter);
     test_postgres_row_email_uniqueness(adapter);
     test_postgres_row_lifecycle(adapter);

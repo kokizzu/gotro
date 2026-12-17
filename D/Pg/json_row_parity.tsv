@@ -1,0 +1,4 @@
+#case|table|id|callback error|mutate data|found|valid|expected JSON response
+success|sample_records|42||true|true|true|{"callback_added":true,"is_deleted":true,"name":"Ada","unique_id":"record-key"}
+rejected|sample_records|42|blocked by test policy|false|true|false|{"errors":["blocked by test policy"],"is_success":false}
+missing|missing_records|404|record not found|false|false|false|{"errors":["record not found"],"is_success":false}

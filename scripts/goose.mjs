@@ -5982,6 +5982,9 @@ async function runPostgresIntegration() {
       values: ['42', 'row-key', '2024-01-02 03:04:05.123456+00', null, '2024-01-03 00:00:00+00', null, '2024-01-04 00:00:00+00', '11', null, '7', null, 't', '{"name":"Ada"}'],
       bind: ['42'],
     }],
+    ['SELECT id, unique_id, created_at, updated_at, deleted_at, restored_at, modified_at, created_by, updated_by, deleted_by, restored_by, is_deleted, COALESCE(data::text,\'\') FROM missing_records WHERE id = $1', {
+      columns: rowBaseColumns, values: null, bind: ['404'],
+    }],
     ['SELECT id, unique_id, created_at, updated_at, deleted_at, restored_at, modified_at, created_by, updated_by, deleted_by, restored_by, is_deleted, COALESCE(data::text,\'\') FROM row_records WHERE unique_id = $1', {
       columns: rowBaseColumns,
       values: ['42', 'row-key', '2024-01-02 03:04:05.123456+00', null, '2024-01-03 00:00:00+00', null, '2024-01-04 00:00:00+00', '11', null, '7', null, 't', '{"name":"Ada"}'],
@@ -6561,11 +6564,11 @@ async function runPostgresIntegration() {
       || counts.startup !== 3
       || counts.sslRequest !== 2
       || counts.sslRefusal !== 2
-      || counts.parse !== 189
-      || counts.bind !== 270
-      || counts.describe !== 270
-      || counts.execute !== 270
-      || counts.sync !== 270
+      || counts.parse !== 190
+      || counts.bind !== 273
+      || counts.describe !== 273
+      || counts.execute !== 273
+      || counts.sync !== 273
       || tlsCounts.sslRequest !== 2
       || tlsCounts.handshake < 2
       || tlsCounts.startup !== 2

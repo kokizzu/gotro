@@ -451,9 +451,14 @@ and leaves the stored value unchanged while adding an Ajax error for invalid
 nonempty input. Email fields are categorized by `RowSetUserEmails` using
 caller-supplied office suffix and table name; field and value comparisons use
 bound parameters. Table names and non-data column names are trusted SQL
-identifiers. Goose keeps request parsing, Ajax structures, and transaction
-ownership explicit; Go's `W.RequestModel`, `W.Posts`/`W.Ajax` object model,
-callbacks, and global office-mail setting are not implicitly reproduced.
+identifiers. `Pg::JsonRow` is an explicit callback adapter for Go's
+`RDBMS.JsonRow`: a successful callback returns the row data (including callback
+changes) plus `unique_id` and `is_deleted`; a nonempty callback message returns
+a W2 Ajax error map. Goose also returns lookup/valid flags and PostgreSQL
+adapter errors separately, and invokes the callback for a missing row as Go
+does. Request parsing, Ajax structures, and transaction ownership remain
+explicit; Go's `W.RequestModel`, `W.Posts`/`W.Ajax` object model, and global
+office-mail setting are not implicitly reproduced.
 
 `D/Pg/Session` ports PostgreSQL session reads, writes, expiry, soft deletion, and
 atomic increment using the existing Goose PostgreSQL adapter and parameterized

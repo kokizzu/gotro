@@ -29,6 +29,15 @@ identifiers, as with the other `Pg` table helpers. `Pg::DoDelete2` and
 message allows the write, while a nonempty message is added to the supplied
 Ajax map and blocks it.
 
+`Pg::JsonRow(adapter, table, id) { base => ... }` ports Go's
+`RDBMS.JsonRow`. Its callback receives the loaded `Pg::Base` (also when the
+lookup finds no row) and returns an empty string on success or an error message.
+On success the response is the row's `XData` map, including callback changes,
+with `unique_id` and `is_deleted` added. A callback error returns a W2 Ajax
+error map. The function also returns `found`, `valid`, and `pg::Error[]`
+separately so callers can distinguish a missing row, invalid row data, and an
+adapter failure without turning database errors into response messages.
+
 `Pg::Row` in `PostgreSQL_row.goose` provides the higher-level record lifecycle
 with explicit inputs: caller-owned `X::Any` maps hold data, non-data columns,
 posted fields, and Ajax results. Initialize through `RowInit` or `RowInitEmpty`,

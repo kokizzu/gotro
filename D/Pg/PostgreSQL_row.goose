@@ -26,6 +26,40 @@ root struct Row {
     IsDeleted:  bool    = false,
 }
 
+// JsonRow ports Go RDBMS.JsonRow with caller-owned Base data and W2 Ajax maps.
+// found describes the database lookup, valid describes callback/row conversion
+// success, and database errors remain explicit in the final return value.
+fn JsonRow<Validate: fn(Base&) -> u8[>..]>(
+    adapter: Adapter&, table: const u8[:], id: i64,
+) -> X::Any, bool, bool, pg::Error[] {
+    var base = Base { .. };
+    let found, row_valid, errors = QBaseById(adapter, base, table, id);
+    if errors.len > 0 || !row_valid { return W2::NewAjax(), found, false, errors; }
+
+    let callback_error = Validate(base);
+    if callback_error.len > 0 {
+        var ajax = W2::NewAjax();
+        W2::AjaxError(ajax, callback_error);
+        return ajax, found, false, [];
+    }
+
+    var response = X::AnyInvalid();
+    if X::AnyKind(base.XData) == X::AnyKindMap {
+        response = copy(base.XData);
+    } else {
+        let empty, empty_valid = X::AnyMapFromJson("{}");
+        if !empty_valid { return W2::NewAjax(), found, false, []; }
+        response = copy(empty);
+    }
+    var unique_id = X::AnyString(BaseGetUniqueId(base));
+    var is_deleted = X::AnyBool(base.IsDeleted);
+    if !X::AnyMapSetString(response, "unique_id", unique_id) ||
+       !X::AnyMapSetString(response, "is_deleted", is_deleted) {
+        return W2::NewAjax(), found, false, [];
+    }
+    return response, found, true, errors;
+}
+
 fn row_empty_map() -> X::Any {
     let value, valid = X::AnyMapFromJson("{}");
     assert(valid);
