@@ -1,6 +1,7 @@
 import std;
 import A from "../A";
 import B from "../B";
+import dictionary;
 import F from "../F";
 import I from "../I";
 import S from "../S";
@@ -1591,6 +1592,11 @@ fn AnyToJsonPretty(value: Any&) -> u8[>..], bool {
     return output, true;
 }
 
+// ToJsonPretty is the Go-named entry point for explicitly represented values.
+fn ToJsonPretty(value: Any&) -> u8[>..], bool {
+    return AnyToJsonPretty(value);
+}
+
 fn x_any_json5_map_key_mode(source: const u8[:], offset: i64) -> i64, bool {
     var count, cursor, valid = S::MsgpMapHeaderAt(source, offset);
     if !valid { return 0, false; }
@@ -1714,6 +1720,11 @@ fn AnyToJson5(value: Any&) -> u8[>..], bool {
     let rendered_end, rendered = x_any_json5_render(source, 0, output, 0);
     if !rendered || rendered_end != source.len { return [], false; }
     return output, true;
+}
+
+// ToJson5 is the Go-named entry point for explicitly represented values.
+fn ToJson5(value: Any&) -> u8[>..], bool {
+    return AnyToJson5(value);
 }
 
 fn x_any_yaml_append_prefix(out: u8[>..]&, spaces: i64, dashes: i64) {
@@ -2054,6 +2065,11 @@ fn AnyToYaml(value: Any&) -> u8[>..], bool {
     let rendered_end, rendered = x_any_yaml_render(source, 0, output, 0, 0, 0, 0);
     if !rendered || rendered_end != source.len { return [], false; }
     return output, true;
+}
+
+// ToYaml is the Go-named entry point for explicitly represented values.
+fn ToYaml(value: Any&) -> u8[>..], bool {
+    return AnyToYaml(value);
 }
 
 fn AnyMapToMsgp(value: Any&) -> u8[>..] {
@@ -2441,6 +2457,66 @@ fn ToArr(value: Any&, out: AnyArray&) -> bool {
     A::XClear(out);
     if value.kind != AnyTag.MessagePack { return false; }
     return AnyArrayFromMsgp(out, value.data);
+}
+
+// ToAX converts an explicit Any array into the packed A::X representation.
+// The output is cleared on failure; null follows Go's empty-slice result.
+fn ToAX(value: Any&, out: AnyArray&) -> bool {
+    if AnyIsNull(value) {
+        A::XClear(out);
+        return true;
+    }
+    return ToArr(value, out);
+}
+
+// ToMSX projects an explicit string-keyed Any map into its canonical map form.
+// Null matches Go's nil-map conversion and returns an empty map. Invalid values
+// or non-string keys return false without exposing a partial result.
+fn ToMSX(value: Any&) -> Any, bool {
+    if !AnyIsValid(value) { return AnyInvalid(), false; }
+    if AnyIsNull(value) {
+        var empty_builder = AnyMapBegin();
+        return AnyMapFinish(empty_builder), true;
+    }
+    let count, map_valid = AnyMapLen(value);
+    if !map_valid { return AnyInvalid(), false; }
+
+    var result_builder = AnyMapBegin();
+    var result = AnyMapFinish(result_builder);
+    for index in count {
+        let key, item, entry_valid = AnyMapEntry(value, index);
+        if !entry_valid { return AnyInvalid(), false; }
+        let key_text, key_valid = AnyAsString(key);
+        if !key_valid || !AnyMapSetString(result, key_text, item) { return AnyInvalid(), false; }
+    }
+    return result, true;
+}
+
+// ToMSS projects an explicit string-to-string Any map into a typed Goose
+// dictionary. Goose callers use the dictionary directly in place of Go's
+// runtime M.SS cast; backing owns the copied key and value bytes.
+fn ToMSS(
+    value:   Any&,
+    backing: u8[>..]&,
+) -> dictionary<const u8[:], const u8[:]>, bool {
+    let empty = dictionary<const u8[:], const u8[:]> {};
+    if !AnyIsValid(value) { return empty, false; }
+    if AnyIsNull(value) { return empty, true; }
+    if value.kind != AnyTag.MessagePack { return empty, false; }
+    let root, root_valid = S::MsgpReadValue(value.data, 0);
+    if !root_valid || root.kind != AnyKindMap { return empty, false; }
+    let count, map_valid = AnyMapLen(value);
+    if !map_valid { return empty, false; }
+    for index in count {
+        let key, item, entry_valid = AnyMapEntry(value, index);
+        if !entry_valid { return empty, false; }
+        let _, key_valid = AnyAsString(key);
+        let _, item_valid = AnyAsString(item);
+        if !key_valid || !item_valid { return empty, false; }
+    }
+    let result, result_valid = S::MsgpAsStrStrMap(value.data, backing);
+    if !result_valid { return empty, false; }
+    return result, true;
 }
 
 // ArrToStrArr converts each AnyArray element with X.ToS, retaining the

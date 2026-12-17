@@ -205,6 +205,15 @@ while non-finite floats, unsupported map keys, and MessagePack extensions return
 escaping, binary-to-base64 conversion, and invalid UTF-8 replacement, but emits
 compact JSON.
 
+Go-named converter entry points `X::ToJsonPretty`, `X::ToJson5`, and `X::ToYaml`
+delegate to their `AnyTo...` forms for the same explicit `X::Any` values. The
+Goose `X::ToAX` adapter copies an encoded array into `X::AnyArray`, treating null
+as an empty result. `X::ToMSX` copies a string-keyed dynamic map into canonical
+map form. `X::ToMSS` projects only string-to-string maps into Goose's statically
+typed `dictionary<const u8[:], const u8[:]>`; callers provide and retain a
+backing byte array for the returned string slices. These adapters report
+unsupported input through a boolean result instead of Go's runtime type checks.
+
 `X::AnyToJson5` ports the corresponding `X.ToJson5` behavior for explicitly
 represented values: nil becomes `''`, scalars and binary values use Go's
 `X.ToJson5` formatting, arrays and string-keyed maps use compact JSON, signed

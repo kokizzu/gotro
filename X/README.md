@@ -50,6 +50,11 @@ func ToAX(x any) A.X
 ```
 ToAX convert to []any
 
+Goose exposes `X::ToAX(value: X::Any&, out: X::AnyArray&) -> bool` for the
+explicit dynamic representation. It copies a valid MessagePack array into
+`out`; null produces an empty array, and invalid or non-array values clear
+`out` and return `false`.
+
 #### func  ToArr
 
 ```go
@@ -128,7 +133,8 @@ func ToJson5(x any) string
 ```
 ToJson5 convert to json5
 
-Goose provides `X::AnyToJson5` for explicit `X::Any` values. It formats nil,
+Goose provides both `X::ToJson5` and `X::AnyToJson5` for explicit `X::Any`
+values. It formats nil,
 scalars, binary values, arrays, string-keyed maps, and integer-keyed maps; arrays
 and string-keyed maps use compact JSON, signed integer map keys remain bare, and
 unsigned map keys are quoted as JSON. `AnyMapAppend` and `AnyMapAppendInt`
@@ -154,6 +160,13 @@ ToJsonPretty convert to beautiful json text
     //   "wabcd"
     // ]
 
+Goose also provides `X::ToJsonPretty` as an alias of `X::AnyToJsonPretty` for
+explicitly represented `X::Any` values. It sorts object keys by their JSON text
+and matches Go's default HTML-safe JSON escaping. Reflection-based struct
+conversion is unavailable; invalid UTF-8 bytes are replaced as in Go, while
+non-finite floats, unsupported map keys, and MessagePack extensions return
+`valid = false`.
+
 #### func  ToMSS
 
 ```go
@@ -161,12 +174,23 @@ func ToMSS(x any) M.SS
 ```
 ToMSS convert to map[string]string
 
+Goose exposes `X::ToMSS(value: X::Any&, backing: u8[>..]&) ->
+dictionary<const u8[:], const u8[:]>, bool`. Null becomes an empty dictionary;
+other inputs must be a map whose keys and values are all strings. The caller
+keeps `backing` alive while using the returned dictionary because its key and
+value slices refer to that storage. Since Goose's dictionary type is statically
+string-to-string, there is no runtime cast to `M.SS`.
+
 #### func  ToMSX
 
 ```go
 func ToMSX(x any) M.SX
 ```
 ToMSX convert to map[string]any
+
+Goose exposes `X::ToMSX(value: X::Any&) -> X::Any, bool`. It accepts null as an
+empty map or a valid map with string keys, preserving each explicitly
+represented value. Invalid values and non-string keys return `false`.
 
 #### func  ToMsgp
 
@@ -233,9 +257,6 @@ encoder. Goose has no reflection-based struct conversion here; invalid values,
 MessagePack extensions, nil keys, and maps with binary or compound keys return
 `valid = false`. The pinned Go YAML encoder panics on a nil interface map key.
 
-Goose also provides `X::AnyToJsonPretty`, which emits two-space-indented JSON
-for explicitly represented `X::Any` values and sorts object keys by their JSON
-text. Its string escaping matches Go's default HTML-safe JSON encoder. It has no
-reflection-based struct conversion; invalid UTF-8 bytes are replaced as in Go,
-while non-finite floats, unsupported map keys, and MessagePack extensions return
-`valid = false`.
+`X::ToYaml` is the Go-named alias for `X::AnyToYaml`; both accept the same
+explicit `X::Any` values and share the reflection and supported-kind limits
+described above.
