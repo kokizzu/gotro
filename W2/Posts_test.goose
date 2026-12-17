@@ -68,4 +68,29 @@ fn main() {
     }
     assert(json_cases == 19);
     print("Gotro Goose W.Posts JSON helper parity: ok");
+
+    let fields_fixture = L::ReadFile("W/posts_fields_parity.tsv");
+    assert(fields_fixture.len > 0);
+    let fields_lines = S::Split(fields_fixture, "\n");
+    var fields_cases = 0;
+    for line in fields_lines {
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 5);
+        let content_type = fields[1];
+        let content_header: u8[>..] = if content_type.len == 0 { "" } else { str("Content-Type: ", content_type, "\r\n") };
+        let req_text = str(
+            fields[0], " /posts HTTP/1.1\r\nHost: example.test\r\n", content_header, "\r\n",
+        );
+        let req, status = http::parse(req_text);
+        assert(status == 200);
+        let body = S::Replace(fields[2], "\\r\\n", "\r\n");
+        let value, valid = W2Http::RequestPostFields(req, body);
+        assert(valid == (fields[3] == "true"));
+        let encoded, encoded_valid = X::AnyToJson(value);
+        assert(encoded_valid && encoded == fields[4]);
+        fields_cases++;
+    }
+    assert(fields_cases == 6);
+    print("Gotro Goose W.Posts.FromContext parity: ok");
 }

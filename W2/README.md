@@ -299,7 +299,11 @@ arrays unchanged.
 markers when applied to a decoded form value; use `W2Http::RequestPostFormValue`
 to retrieve that value from URL-encoded or multipart form data. Its `found`
 result also matches `W.Posts.IsSet`, including a present field with an empty
-value. `PostsGetJsonMap`, `PostsGetJsonStrArr`, `PostsGetJsonIntArr`, and
+value. `W2Http::RequestPostFields` snapshots all text fields into an owned
+`X::Any` string map, matching `W.Posts.FromContext`: URL-encoded duplicates
+use the last value, multipart duplicates use the first, and file parts are
+skipped. A malformed multipart body returns an empty map and `false`.
+`PostsGetJsonMap`, `PostsGetJsonStrArr`, `PostsGetJsonIntArr`, and
 `PostsGetJsonObjArr` parse a decoded form value and return a success flag.
 Dynamic maps and arrays use owned `X::Any`; the object-array helper accepts
 objects and null elements and preserves a null array. Empty form strings keep
@@ -326,9 +330,13 @@ PATCH bodies are checked first; `RequestFormValue` then checks the query
 before multipart text fields, while `RequestPostFormValue` never falls back to
 the query. Multipart file parts are skipped. The boolean result from
 `RequestCookieValue`, `RequestFormValue`, and `RequestPostFormValue` distinguishes
-a missing item from a present empty value. These helpers take the complete body
-already read by the server adapter; existing `RequestInput*` and
-`RequestField*` precedence is unchanged.
+a missing item from a present empty value. `RequestPostFields` snapshots every
+URL-encoded field regardless of method and multipart text fields; other content
+types produce an empty map. URL-encoded duplicates keep the last value, while
+multipart duplicates keep the first and files are skipped, matching
+`W.Posts.FromContext`. Malformed multipart bodies return an empty map and
+`false`. These helpers take the complete body already read by the server
+adapter; existing `RequestInput*` and `RequestField*` precedence is unchanged.
 `WriteRequestHead` serializes a prepared HTTP/1.1 request head with Go's
 default method and User-Agent behavior and sorted, sanitized headers. It
 replaces CR/LF in User-Agent, empties invalid direct-request Host values, and

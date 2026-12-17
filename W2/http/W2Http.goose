@@ -1,5 +1,6 @@
 import A from "../../A";
 import S from "../../S";
+import X from "../../X";
 import http from "github.com/kaitk/goose-http@v0.5.10";
 
 namespace W2Http;
@@ -1954,6 +1955,114 @@ fn RequestPostFormValue(
     }
     if http::has_type(req, "multipart/form-data") { return request_multipart_text_value(req, body, name); }
     return [], false;
+}
+
+// RequestPostFields snapshots URL-encoded or multipart text fields into an
+// owned X::Any map, matching W.Posts.FromContext. URL-encoded duplicates use
+// their last value; multipart duplicates use their first text value. File
+// parts are skipped. A malformed multipart body returns an empty map and
+// false; other content types produce an empty map and true.
+fn RequestPostFields(req: const http::Request&, body: const u8[:]) -> X::Any, bool {
+    if http::has_type(req, "application/x-www-form-urlencoded") {
+        var fields = w2_http_empty_string_any_map();
+        var updated = true;
+        http::each_form(body) { raw_name, raw_value =>
+            let name = w2_http_form_arg_decode(raw_name);
+            let text = w2_http_form_arg_decode(raw_value);
+            let item = X::AnyString(text);
+            if !X::AnyMapSetString(fields, name, item) { updated = false; }
+        };
+        if !updated {
+            fields = w2_http_empty_string_any_map();
+            return fields, false;
+        }
+        return fields, true;
+    }
+    if http::has_type(req, "multipart/form-data") {
+        return w2_http_multipart_text_fields(req, body);
+    }
+    return w2_http_empty_string_any_map(), true;
+}
+
+fn w2_http_empty_string_any_map() -> X::Any {
+    let builder = X::AnyMapBegin();
+    return X::AnyMapFinish(builder);
+}
+
+fn w2_http_form_arg_decode(raw: const u8[:]) -> u8[>..] {
+    var decoded: u8[>..] = [];
+    var index = 0;
+    while index < raw.len {
+        let byte = raw[index];
+        if byte == '+' {
+            decoded.push(' ');
+            index++;
+        } else if byte == '%' && index + 2 < raw.len {
+            let high = w2_http_form_hex_value(raw[index + 1]);
+            let low = w2_http_form_hex_value(raw[index + 2]);
+            if high >= 0 && low >= 0 {
+                decoded.push(((high << 4) | low) as! u8);
+                index += 3;
+            } else {
+                decoded.push(byte);
+                index++;
+            }
+        } else {
+            decoded.push(byte);
+            index++;
+        }
+    }
+    return decoded;
+}
+
+fn w2_http_form_hex_value(byte: u8) -> i64 {
+    if byte >= '0' && byte <= '9' { return byte - '0'; }
+    if byte >= 'a' && byte <= 'f' { return byte - 'a' + 10; }
+    if byte >= 'A' && byte <= 'F' { return byte - 'A' + 10; }
+    return -1;
+}
+
+fn w2_http_multipart_text_fields(req: const http::Request&, body: const u8[:]) -> X::Any, bool {
+    var fields = w2_http_empty_string_any_map();
+    var parts = http::Multipart { .. };
+    if !http::start_multipart(req, parts) { return fields, false; }
+
+    var field_name:  u8[>..] = [];
+    var field_value: u8[>..] = [];
+    var reading_text = false;
+    var fields_valid = true;
+    let body_valid = http::each_part(parts, body) { part =>
+        match part {
+            Head head => {
+                field_name.clear();
+                field_value.clear();
+                reading_text = false;
+                let name, filename, disposition_valid = http::disposition(head.fields);
+                if !disposition_valid {
+                    http::fail_multipart(parts);
+                } else if filename.len == 0 {
+                    field_name.append(name);
+                    reading_text = true;
+                }
+            },
+            Data data => { if reading_text { field_value.append(data.bytes); } },
+            End => {
+                if reading_text {
+                    let _, already_found = X::AnyMapGetString(fields, field_name);
+                    if !already_found {
+                        let item = X::AnyString(field_value);
+                        if !X::AnyMapSetString(fields, field_name, item) { fields_valid = false; }
+                    }
+                }
+                reading_text = false;
+            },
+        }
+    };
+    if !body_valid || !http::multipart_done(parts) || !fields_valid {
+        fields = w2_http_empty_string_any_map();
+        return fields, false;
+    }
+    return fields, true;
 }
 
 // RequestFormValue follows net/http.Request.FormValue precedence: a

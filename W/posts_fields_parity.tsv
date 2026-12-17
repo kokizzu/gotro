@@ -1,0 +1,7 @@
+# method|content-type|body (CRLF escaped)|valid|expected string-map JSON
+POST|application/x-www-form-urlencoded|a=first&a=second&sp%20ace=hello+world&flag&empty=|true|{"a":"second","empty":"","flag":"","sp ace":"hello world"}
+GET|application/x-www-form-urlencoded|field=body-value|true|{"field":"body-value"}
+POST|application/x-www-form-urlencoded|bad=%ZZ&semi=left;right|true|{"bad":"%ZZ","semi":"left;right"}
+POST|multipart/form-data; boundary=gotro-posts|--gotro-posts\r\nContent-Disposition: form-data; name="item"\r\n\r\nfirst\r\n--gotro-posts\r\nContent-Disposition: form-data; name="item"\r\n\r\nsecond\r\n--gotro-posts\r\nContent-Disposition: form-data; name="upload"; filename="x.txt"\r\nContent-Type: text/plain\r\n\r\nfile bytes\r\n--gotro-posts\r\nContent-Disposition: form-data; name="emptyName"; filename=""\r\n\r\ntext value\r\n--gotro-posts--\r\n|true|{"emptyName":"text value","item":"first"}
+POST|application/json|{"body":1}|true|{}
+POST|multipart/form-data; boundary=gotro-broken|--gotro-broken\r\nContent-Disposition: form-data; name="item"\r\n\r\npartial|false|{}

@@ -75,3 +75,31 @@ func TestPostsJsonSharedParityFixture(t *testing.T) {
 		}
 	}
 }
+
+func TestPostsFieldsSharedParityFixture(t *testing.T) {
+	contents, err := os.ReadFile("posts_fields_parity.tsv")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for lineNumber, line := range strings.Split(string(contents), "\n") {
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		fields := strings.Split(line, "|")
+		if len(fields) != 5 {
+			t.Fatalf("fixture line %d has %d fields: %q", lineNumber+1, len(fields), line)
+		}
+		body := strings.ReplaceAll(fields[2], "\\r\\n", "\r\n")
+		ctx := &Context{RequestCtx: newTestRequestCtx(fields[0], "/posts", body, fields[1])}
+		posts := &Posts{}
+		posts.FromContext(ctx)
+		encoded, err := json.Marshal(posts.SS)
+		if err != nil {
+			t.Fatalf("fixture line %d marshal: %v", lineNumber+1, err)
+		}
+		if string(encoded) != fields[4] {
+			t.Errorf("fixture line %d Posts.FromContext = %s, want %s", lineNumber+1, encoded, fields[4])
+		}
+	}
+}
