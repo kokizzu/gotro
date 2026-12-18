@@ -2,6 +2,7 @@ package Z_test
 
 import (
 	"bytes"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -222,6 +223,30 @@ func TestMarkerLengthAndEmptyKeyBoundaries(t *testing.T) {
 	emptyKeyValues := M.SX{``: `empty-key`}
 	assert.Equal(t, `#{}`, Z.FromString(`#{}`).Str(emptyKeyValues))
 	assert.Equal(t, `aempty-keyb`, Z.FromString(`a#{}b`).Str(emptyKeyValues))
+}
+
+func TestTemplateValueConversionEdges(t *testing.T) {
+	cases := []struct {
+		name  string
+		value any
+		want  string
+	}{
+		{name: `nil`, value: nil, want: ``},
+		{name: `wide unsigned`, value: ^uint64(0), want: `18446744073709551615`},
+		{name: `float32`, value: float32(0.1), want: `0.10000000149011612`},
+		{name: `NaN`, value: math.NaN(), want: `NaN`},
+		{name: `positive infinity`, value: math.Inf(1), want: `+Inf`},
+		{name: `negative infinity`, value: math.Inf(-1), want: `-Inf`},
+		{name: `array`, value: []any{int64(-2), `text`, nil}, want: `[-2,"text",null]`},
+		{name: `string map`, value: map[string]any{`x`: uint64(7)}, want: `{"x":7}`},
+		{name: `integer map`, value: map[int64]any{1: `value`}, want: `{1:"value"}`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := Z.FromString(`#{value}`).Str(M.SX{`value`: tc.value})
+			assert.Equal(t, tc.want, got)
+		})
+	}
 }
 
 func Test_ReloadBranches(t *testing.T) {
