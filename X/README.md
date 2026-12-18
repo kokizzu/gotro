@@ -69,6 +69,16 @@ bounds.
 `S::JsonAsObjArrTree` and `S::MsgpAsObjArrTree` remain available when callers
 want borrowed tree values instead.
 
+#### Goose Go-compatible dynamic-array decoding
+
+`X::AnyDynamicArrayFromJson` and `X::AnyDynamicArrayFromMsgp` return an owned
+`X::Any` array plus a validity flag; null roots are returned as `AnyNull`.
+JSON numbers become `Float64`, matching Go's `[]any` JSON decoder. The
+MessagePack decoder accepts nil roots and ignores bytes after the first value.
+It uses the MessagePack tree's 64-level and one-million-node bounds. The packed
+`X::AnyArrayFromJson/Msgp` APIs remain unchanged and retain their exact integer
+and strict full-input behavior.
+
 #### Goose checked map decoding
 
 `X::AnyStringMapFromJson` and `X::AnyStringMapFromMsgp` return an owned map

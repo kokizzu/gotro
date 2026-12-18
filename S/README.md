@@ -47,10 +47,10 @@ MessagePack, and keeps the tree APIs for callers that prefer borrowed values:
 | Go helper family | Goose equivalent | Difference |
 | --- | --- | --- |
 | `JsonAsMap` / `JsonToMap` | `X::AnyStringMapFromJson` or `JsonAsMapTree` | Owned `X::Any` maps JSON numbers to `Float64` like Go and represents a `null` root as `AnyNull`; the tree borrows parsed JSON. Generic `X::AnyMapFromJson` retains exact integer values. |
-| `JsonAsArr` / `JsonToArr` | `JsonAsArrTree` | Strict parse result (`bool`); array elements stay in `JsonTree`. |
+| `JsonAsArr` / `JsonToArr` | `X::AnyDynamicArrayFromJson` or `JsonAsArrTree` | Owned `X::Any` matches Go's `float64` JSON numbers and preserves a null root as `AnyNull`; the tree borrows parsed JSON. Packed `X::AnyArrayFromJson` retains its integer-preserving behavior. |
 | `JsonAsObjArr` / `JsonToObjArr` | `X::AnyObjectArrayFromJson` or `JsonAsObjArrTree` | Both validate object or null elements. `X::Any` owns nested values, returns a null root as `AnyNull`, and converts JSON numbers to `Float64` like Go; generic `X::AnyFromJson` retains its integer-preserving behavior. The tree borrows parsed JSON. |
 | `MsgpAsMap` / `MsgpToMap` | `X::AnyStringMapFromMsgp` or `MsgpAsMapTree` | The owned form reads the first value, accepts nil roots, and preserves Go's string/binary/nil key conversion and last-duplicate-wins lookup; the tree borrows the source bytes. Generic `X::AnyMapFromMsgp` retains heterogeneous keys and strict input validation. |
-| `MsgpAsArr` / `MsgpToArr` | `MsgpAsArrTree` | Returns success as a `bool` and keeps the source bytes alive for borrowed values. |
+| `MsgpAsArr` / `MsgpToArr` | `X::AnyDynamicArrayFromMsgp` or `MsgpAsArrTree` | Owned `X::Any` accepts nil roots and reads the first value; the tree borrows the source bytes. Packed `X::AnyArrayFromMsgp` retains strict full-input validation. |
 | `MsgpAsObjArr` / `MsgpToObjArr` | `X::AnyObjectArrayFromMsgp` or `MsgpAsObjArrTree` | Both accept string, binary, and nil map keys. `AnyMapGetString` / `MsgpTreeMapValue` return the last matching key after Go-compatible key conversion. `X::Any` owns the first MessagePack value and ignores trailing bytes like Go, with the tree validator's 64-level/one-million-node bounds; the tree borrows its source. |
 
 The Go `As*` functions return `ok` for malformed input; `To*` helpers ignore

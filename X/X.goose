@@ -663,6 +663,28 @@ fn AnyArrayFromMsgp(values: AnyArray&, source: const u8[:]) -> bool {
     return true;
 }
 
+// AnyDynamicArrayFromJson follows Go's []any JSON decoder contract. JSON null
+// remains AnyNull and JSON numbers become Float64; packed AnyArrayFromJson
+// keeps its existing integer-preserving behavior.
+fn AnyDynamicArrayFromJson(source: const u8[:]) -> Any, bool {
+    let float_json = x_any_json_numbers_as_float(source);
+    let value, valid = AnyFromJson(float_json);
+    if !valid { return Any { .. }, false; }
+    let kind = AnyKind(value);
+    if kind == AnyKindNil || kind == AnyKindArray { return value, true; }
+    return Any { .. }, false;
+}
+
+// AnyDynamicArrayFromMsgp matches Go's []any MessagePack reader: nil roots
+// are valid and bytes after the first encoded value are ignored.
+fn AnyDynamicArrayFromMsgp(source: const u8[:]) -> Any, bool {
+    let tree, valid = S::MsgpAsArrTree(source);
+    if !valid { return Any { .. }, false; }
+    let root, root_valid = S::MsgpTreeRoot(tree);
+    if !root_valid { return Any { .. }, false; }
+    return AnyFromMsgpTree(tree, root);
+}
+
 fn AnyMapBegin() -> AnyMapBuilder {
     return AnyMapBuilder { .. };
 }

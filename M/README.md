@@ -683,10 +683,14 @@ an integer string is appended twice. Other elements are skipped, and a missing
 or non-array value produces an empty array. Neither path reflects over arbitrary
 Go runtime slice types.
 
-For fully heterogeneous values, `X::AnyFromJson` and `X::AnyArrayFromJson`
-provide MessagePack-backed dynamic values and arrays, with map and array access
-through `X::AnyMapGetString` and `X::AnyArrayAt`. `M::ToJson` and `M::ToMsgp`
-also accept `X::Any` when it is null or a map whose top-level keys are strings.
+For fully heterogeneous values, `X::AnyFromJson` and the packed
+`X::AnyArrayFromJson` provide MessagePack-backed dynamic values and arrays,
+with map and array access through `X::AnyMapGetString` and `X::AnyArrayAt`.
+These packed helpers preserve integer tags. `X::AnyDynamicArrayFromJson` and
+`X::AnyDynamicArrayFromMsgp` instead match Go's dynamic array readers: JSON
+numbers are `Float64`, nil roots are preserved as `AnyNull`, and MessagePack
+reads the first value. `M::ToJson` and `M::ToMsgp` also accept `X::Any` when it
+is null or a map whose top-level keys are strings.
 `M::ToJsonPretty` provides the indented JSON form, while `M::IntoJson`,
 `M::IntoMsgp`, and `M::IntoJsonPretty` provide checked variants; all return an
 explicit success flag and reject other root shapes or key types. JSON methods
