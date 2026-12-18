@@ -58,10 +58,10 @@ func TestSX_FromJson(t *testing.T) {
 	})
 
 	t.Run(`invalid json`, func(t *testing.T) {
-		m := SX{}
+		m := SX{"keep": 234}
 		assert.False(t, m.FromJson(`{"a":123,"b":"abc"`))
-		if len(m) != 2 { // goccy/go-json will still parse the valid json part
-			t.Error(`invalid value`)
+		if len(m) != 1 || m.GetInt(`keep`) != 234 {
+			t.Errorf("invalid JSON partially mutated map: %#v", m)
 		}
 	})
 

@@ -397,7 +397,7 @@ func (hash *SX) FromJson(str string) (ok bool)
 ```
 FromJson converts JSON into the map, merging object fields without replacing
 keys that are absent. A JSON `null` root succeeds and leaves the receiver map
-unchanged. Invalid JSON returns false.
+unchanged. Invalid JSON returns false without partially mutating the map.
 
 #### func (SX) GetAX
 

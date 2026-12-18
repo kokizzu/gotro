@@ -270,6 +270,7 @@ func (hash IB) KeysConcat(with string) string {
 // FromJson convert string to map, silently print error if failed
 // doesn't overwrite existing value if json doesn't have the same key
 // A JSON null root succeeds without replacing the receiver map.
+// Invalid JSON returns false without partially changing the receiver.
 // returns true if ok
 func (hash *SX) FromJson(str string) (ok bool) {
 	if hash == nil {
@@ -278,8 +279,22 @@ func (hash *SX) FromJson(str string) (ok bool) {
 	if len(str) < 3 {
 		return false
 	}
-	err := json.Unmarshal([]byte(str), &hash)
-	return !L.IsError(err, `M.SX.FromJson failed`, str)
+	var parsed SX
+	err := json.Unmarshal([]byte(str), &parsed)
+	if L.IsError(err, `M.SX.FromJson failed`, str) {
+		return false
+	}
+	if parsed == nil { // JSON null leaves the receiver map unchanged.
+		return true
+	}
+	if *hash == nil {
+		*hash = parsed
+		return true
+	}
+	for key, value := range parsed {
+		(*hash)[key] = value
+	}
+	return true
 }
 
 // ToJson convert to json string, silently print error if failed

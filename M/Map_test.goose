@@ -972,6 +972,7 @@ fn main() {
     assert(from_json_numeric_keep_ok && from_json_numeric_keep_bool_ok && from_json_numeric_keep_bool);
     let from_json_before_invalid, from_json_before_invalid_ok = X::AnyToJson(from_json_existing);
     assert(from_json_before_invalid_ok);
+    assert(!M::FromJson(from_json_existing, "{\"a\":123,\"b\":\"abc\""));
     assert(!M::FromJson(from_json_existing, "{bad json}"));
     assert(!M::FromJson(from_json_existing, "[1,2]"));
     assert(!M::FromJson(from_json_existing, "{}"));
