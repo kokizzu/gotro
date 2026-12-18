@@ -73,6 +73,8 @@ Goose's `Pg::QCount`, `Pg::QId`, `Pg::QExists`, and `Pg::QUniq`:
 parameters; table names remain trusted SQL identifiers. Existing panic-based
 methods keep their signatures and delegate to the checked implementations.
 `QCountChecked` is available on `Tx` as well as `RDBMS`.
+The transaction API now also has the legacy `QBool(query, params...)` and
+`QCount(query)` helpers, matching the existing `RDBMS` and Goose query APIs.
 
 Goose's `Pg::Base` record replaces Go's reflection-mapped `Pg.Base` with
 explicit `Pg::BaseInit`, `Pg::QBaseById`, and `Pg::QBaseByUnique` calls. These

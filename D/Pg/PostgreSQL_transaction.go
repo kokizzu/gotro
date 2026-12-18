@@ -195,6 +195,14 @@ func (tx *Tx) QStr(query string, params ...any) (dest string) {
 	return string(text)
 }
 
+// execute a select single value query, convert to bool
+func (tx *Tx) QBool(query string, params ...any) (dest bool) {
+	var err error
+	dest, _, err = tx.QBoolChecked(query, params...)
+	L.PanicIf(err, `failed to QBool: %s %# v`, query, params)
+	return
+}
+
 // check non-zero if unique exists
 func (tx *Tx) QId(table, uniq string) (id int64) {
 	var err error
@@ -270,6 +278,14 @@ func (tx *Tx) QStrStr(query string, params ...any) (s string, ss string) {
 func (tx *Tx) QInt(query string, params ...any) (dest int64) {
 	err := tx.Trans.Get(&dest, query, params...)
 	L.PanicIf(err, `failed to QInt: %s %# v`, query, params)
+	return
+}
+
+// query count from a row-returning query
+func (tx *Tx) QCount(query string) (dest int64) {
+	var err error
+	dest, _, err = tx.QCountChecked(query)
+	L.PanicIf(err, `failed to QCount: %s`, query)
 	return
 }
 

@@ -139,6 +139,60 @@ func TestPostgreSQLTxMetadataQueriesChecked(t *testing.T) {
 	}
 }
 
+func TestPostgreSQLTxLegacyScalarHelpers(t *testing.T) {
+	tests := []struct {
+		name  string
+		value driver.Value
+		call  func(*Tx) any
+		want  any
+		query string
+		args  []driver.Value
+	}{
+		{
+			name:  "QBool forwards parameters",
+			value: []byte("t"),
+			call: func(tx *Tx) any {
+				return tx.QBool("SELECT active FROM users WHERE id = $1", int64(7))
+			},
+			want:  true,
+			query: "SELECT active FROM users WHERE id = $1",
+			args:  []driver.Value{int64(7)},
+		},
+		{
+			name:  "QCount wraps a row query",
+			value: int64(12),
+			call: func(tx *Tx) any {
+				return tx.QCount("SELECT id FROM users")
+			},
+			want:  int64(12),
+			query: "\nSELECT COUNT(*)\nFROM (\n\tSELECT id FROM users\n) count_sq0",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			state := &checkedArrayState{columns: []string{"value"}, rows: [][]driver.Value{{test.value}}}
+			db := newCheckedArrayDB(t, state)
+			transaction, err := db.Adapter.Beginx()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = transaction.Rollback() }()
+			got := test.call(&Tx{Trans: transaction})
+			if got != test.want {
+				t.Fatalf("legacy Tx helper = %#v, want %#v", got, test.want)
+			}
+			if state.query != test.query || len(state.args) != len(test.args) {
+				t.Fatalf("query/args = %q / %#v, want %q / %#v", state.query, state.args, test.query, test.args)
+			}
+			for i, want := range test.args {
+				if state.args[i].Value != want {
+					t.Fatalf("argument %d = %#v, want %#v", i, state.args[i].Value, want)
+				}
+			}
+		})
+	}
+}
+
 func TestPostgreSQLMetadataLegacyWrappersUseBoundQueries(t *testing.T) {
 	t.Run("RDBMS wrappers", func(t *testing.T) {
 		tests := []struct {

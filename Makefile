@@ -104,7 +104,7 @@ test-postgres-base:
 
 # Focused Go regression tests for PostgreSQL metadata lookups and wrappers.
 test-postgres-metadata-queries:
-	go test -count=1 ./D/Pg -run '^(TestPostgreSQL(MetadataQueriesChecked|TxMetadataQueriesChecked|MetadataLegacyWrappersUseBoundQueries)|TestRowNonDataSQLNullBindings)$$'
+	go test -count=1 ./D/Pg -run '^(TestPostgreSQL(MetadataQueriesChecked|TxMetadataQueriesChecked|TxLegacyScalarHelpers|MetadataLegacyWrappersUseBoundQueries)|TestRowNonDataSQLNullBindings)$$'
 
 # Go/Goose PostgreSQL session conversion, increment, and error-contract parity.
 test-postgres-session-parity:
