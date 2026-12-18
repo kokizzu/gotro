@@ -5034,6 +5034,10 @@ fn RequestHost(req: const http::Request&) -> u8[>..] {
         let comma = find(forwarded_host, ",");
         return str(if comma < 0 { forwarded_host } else { forwarded_host[..comma] });
     }
+    if req.method == "CONNECT" && find(req.target, "/") < 0 &&
+        find(req.target, "?") < 0 && find(req.target, "#") < 0 {
+        return str(req.target);
+    }
     return str(http::authority(req));
 }
 

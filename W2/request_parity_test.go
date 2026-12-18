@@ -7315,7 +7315,11 @@ func TestW2SharedNetHTTPServerRequestStatusParity(t *testing.T) {
 	if len(rows) != 48 {
 		t.Fatalf("shared server request status cases = %d, want 48", len(rows))
 	}
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	connectRequests := make(chan [4]string, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
+		if request.Method == http.MethodConnect {
+			connectRequests <- [4]string{request.Method, request.RequestURI, request.Host, request.Header.Get("X-Request-Test")}
+		}
 		w.WriteHeader(http.StatusOK)
 	}))
 	defer server.Close()
@@ -7343,6 +7347,18 @@ func TestW2SharedNetHTTPServerRequestStatusParity(t *testing.T) {
 			defer response.Body.Close()
 			if got, want := response.StatusCode, mustAtoi(t, fields[2]); got != want {
 				t.Errorf("net/http server status = %d, want %d", got, want)
+			}
+			if fields[0] == "host-connect-authority" {
+				select {
+				case got := <-connectRequests:
+					want := [4]string{"CONNECT", "golang.org:443", "golang.org:443", "retained"}
+					if got != want {
+						t.Errorf("net/http CONNECT method/request URI/Host/X-Request-Test = %q/%q/%q/%q, want %q/%q/%q/%q",
+							got[0], got[1], got[2], got[3], want[0], want[1], want[2], want[3])
+					}
+				case <-time.After(time.Second):
+					t.Fatal("net/http server handler did not receive CONNECT request")
+				}
 			}
 		})
 	}

@@ -906,14 +906,17 @@ fields, tab handling in header names and values, HTTP/0.9 and HTTP/2/3 requests,
 the HTTP/2 PRI preface, CONNECT authority form, and a 2 MiB header rejected with
 431. `W2HttpServer::ParseRequest` applies Go's default 1 MiB request-header cap
 before calling goose-http; callers can provide a positive custom cap. The Go
-server accepts the PRI preface and CONNECT request with status 200; Goose's
-parser reports 505 and 400 respectively. Goose matches Go's 501 response for
-four unsupported transfer-encoding values, including when a later malformed
-header is also present; unrelated malformed method, Host, and header cases
-remain 400. Goose still rejects malformed
-percent escapes in query targets that Go retains for ParseForm to report as a
-partial parse error. These remaining differences are kept in the shared
-fixtures.
+server accepts the PRI preface and CONNECT request with status 200. Goose's
+server adapter now accepts CONNECT authority form without a Host header,
+preserves the method, target, and header slices from the original request, and
+makes `W2::RequestHost` return the authority as Go does; the underlying
+goose-http parser still rejects that form. The adapter still reports 505 for
+the PRI preface. Goose matches Go's 501 response for four unsupported
+transfer-encoding values, including when a later malformed header is also
+present; unrelated malformed method, Host, and header cases remain 400. Goose
+still rejects malformed percent escapes in query targets that Go retains for
+ParseForm to report as a partial parse error. These remaining differences are
+kept in the shared fixtures.
 `test-w2-parity` currently contains 113 shared Go-oracle test groups. All 92
 checked-in `net_http_*` fixture files are consumed by a Goose parity test or
 local-peer integration. Other standard-library tests

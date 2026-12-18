@@ -900,10 +900,20 @@ fn verify_net_http_server_request_status() {
             for _ in 2097152 { request_text.push('x'); }
             request_text.append("\r\n\r\n");
         } else { request_text = net_http_decode_request_escapes(fields[1]); }
-        let _, status = W2HttpServer::ParseRequest(request_text);
+        let request, status = W2HttpServer::ParseRequest(request_text);
         if status != S::AsI(fields[3]) {
             print("server request status mismatch at fixture line ", line_index, ": got ", status, ", want ", fields[3]);
             assert(false);
+        }
+        if fields[0] == "host-connect-authority" {
+            assert(request.method == "CONNECT");
+            assert(request.target == "golang.org:443");
+            assert(request.len == request_text.len);
+            let _, has_host = http::field_of(request, "Host");
+            assert(!has_host);
+            let request_header, has_request_header = http::field_of(request, "X-Request-Test");
+            assert(has_request_header && request_header == "retained");
+            assert(W2::RequestHost(request) == "golang.org:443");
         }
         cases++;
     }
@@ -925,18 +935,18 @@ fn verify_net_http_set_cookie_write() {
         if line.len == 0 || line[0] == '#' { continue; }
         let fields = S::Split(line, "|");
         assert(fields.len == 11);
-        let name: const u8[:] = if fields[0] == "@empty" { "" } else { fields[0] };
+        let name:  const u8[:] = if fields[0] == "@empty" { "" } else { fields[0] };
         let value: const u8[:] = if fields[1] == "@empty" { "" } else { fields[1] };
         let max_age = S::AsI(fields[2]);
-        let path: const u8[:] = if fields[3] == "-" { "" } else { fields[3] };
-        let domain: const u8[:] = if fields[4] == "-" { "" } else { fields[4] };
-        let expires: const u8[:] = if fields[5] == "-" { "" } else { fields[5] };
+        let path:      const u8[:] = if fields[3] == "-" { "" } else { fields[3] };
+        let domain:    const u8[:] = if fields[4] == "-" { "" } else { fields[4] };
+        let expires:   const u8[:] = if fields[5] == "-" { "" } else { fields[5] };
         let same_site: const u8[:] = if fields[8] == "Default" { "" } else { fields[8] };
         var response_buffer: u8[>..] = [];
         var keep_alive = true;
         var stream = http::Stream { .. };
         var reply = http::Reply {
-            buf: response_buffer, common: "", keep_alive: keep_alive, minor: 1,
+            buf:  response_buffer, common: "", keep_alive: keep_alive, minor: 1,
             head: false, stream: stream, ..
         };
         let wrote = W2Http::SetResponseCookie(

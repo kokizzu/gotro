@@ -107,7 +107,9 @@ field/body/trailer comparison, `Header.Get`/`Values`, `Request.FormFile`
 metadata/content, response sniffing/body preservation, and malformed request
 framing. `W2HttpServer::ParseRequest` applies the Go server's
 default 1 MiB request-header cap before delegating to goose-http and returns
-431 for oversized headers; a positive caller limit can override it. Forty-seven
+431 for oversized headers; a positive caller limit can override it. The W2
+server adapter also accepts CONNECT authority form without a Host header and
+preserves the method, target, headers, and effective host like Go. Forty-eight
 shared server-status cases cover Go method/host/header validation and protocol
 boundaries, including a 2 MiB header rejected by the Go server and W2 shim.
 `W2HttpServer::CrossOriginProtection` adds Go-oracle coverage for safe methods,

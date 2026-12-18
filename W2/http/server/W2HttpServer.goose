@@ -22,9 +22,71 @@ fn ParseRequest(
     let request, status = http::parse(request_text);
     if status != 400 { return request, status; }
 
+    let connect_input, method_end, target_start, target_end, request_line_end, header_end, connect_ok =
+        server_connect_authority_input(request_text);
+    if connect_ok {
+        let parsed_connect, connect_status = http::parse(connect_input);
+        if connect_status == 200 {
+            return http::Request {
+                method:     request_text[..method_end],
+                target:     request_text[target_start..target_end],
+                minor:      parsed_connect.minor,
+                keep_alive: parsed_connect.keep_alive,
+                body:       parsed_connect.body,
+                chunked:    parsed_connect.chunked,
+                expect:     parsed_connect.expect,
+                len:        header_end + 4,
+                fields:     request_text[request_line_end + 2..header_end + 2],
+            }, 200;
+        }
+    }
+
     let unsupported, scan_ok = server_has_unsupported_transfer_encoding(request_text);
     if scan_ok && unsupported { return http::Request { .. }, 501; }
     return request, status;
+}
+
+fn server_connect_authority_input(
+    request_text: const u8[:],
+) -> u8[>..], i64, i64, i64, i64, i64, bool {
+    let request_line_end = find(request_text, "\r\n");
+    let header_end = find(request_text, "\r\n\r\n");
+    if request_line_end < 0 || header_end < request_line_end { return [], 0, 0, 0, 0, 0, false; }
+
+    let request_line = request_text[..request_line_end];
+    let method_end = find(request_line, " ");
+    if method_end <= 0 || request_line[..method_end] != "CONNECT" {
+        return [], 0, 0, 0, 0, 0, false;
+    }
+    let target_start = method_end + 1;
+    let version_start_offset = find(request_line[target_start..], " ");
+    if version_start_offset <= 0 { return [], 0, 0, 0, 0, 0, false; }
+    let target_end = target_start + version_start_offset;
+    let target = request_line[target_start..target_end];
+    let version = request_line[target_end + 1..];
+    let forbidden_target_bytes = byte_set("/?#");
+    if version != "HTTP/1.1" || find(target, ":") <= 0 || find_any(target, forbidden_target_bytes) >= 0 {
+        return [], 0, 0, 0, 0, 0, false;
+    }
+
+    var position = request_line_end + 2;
+    while position < header_end {
+        let line_break = find(request_text[position..header_end + 2], "\r\n");
+        if line_break < 0 { return [], 0, 0, 0, 0, 0, false; }
+        let line_end = position + line_break;
+        let line = request_text[position..line_end];
+        let colon = find(line, ":");
+        if colon <= 0 { return [], 0, 0, 0, 0, 0, false; }
+        if server_header_name_equal(line[..colon], "Host") { return [], 0, 0, 0, 0, 0, false; }
+        position = line_end + 2;
+    }
+
+    var normalized: u8[>..] = [];
+    normalized.append("GET / HTTP/1.1\r\nHost: ");
+    normalized.append(target);
+    normalized.append("\r\n");
+    normalized.append(request_text[request_line_end + 2..]);
+    return normalized, method_end, target_start, target_end, request_line_end, header_end, true;
 }
 
 fn server_has_unsupported_transfer_encoding(
