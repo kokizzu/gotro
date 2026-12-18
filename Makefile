@@ -107,6 +107,11 @@ test-postgres-base:
 test-postgres-tx-dynamic-projections:
 	go test -count=1 ./D/Pg -run '^TestPostgreSQLTxDynamicProjectionAllShapes$$'
 
+.PHONY: test-postgres-tsv
+# Focused PostgreSQL TSV output and error-contract tests.
+test-postgres-tsv:
+	go test -count=1 ./D/Pg -run '^TestPostgreSQLTSVHelpers$$'
+
 # Focused Go regression tests for PostgreSQL metadata lookups and wrappers.
 test-postgres-metadata-queries:
 	go test -count=1 ./D/Pg -run '^(TestPostgreSQL(MetadataQueriesChecked|TxMetadataQueriesChecked|TxLegacyScalarHelpers|MetadataLegacyWrappersUseBoundQueries)|TestRowNonDataSQLNullBindings)$$'

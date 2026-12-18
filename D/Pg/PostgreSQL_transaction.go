@@ -1,6 +1,7 @@
 package Pg
 
 import (
+	"bytes"
 	"database/sql"
 	"time"
 
@@ -514,6 +515,13 @@ func (tx *Tx) QFirstMap(query string, params ...any) M.SX {
 	res, err := postgresDynamicJSONObject(tx.Trans, postgresJSONFirstMapQuery(query), params...)
 	L.PanicIf(err, `Tx.QFirstMap failed: %s %#v`, query, params)
 	return M.SX(res)
+}
+
+// QTsv writes a header and tab-delimited PostgreSQL text rows.
+func (tx *Tx) QTsv(header, query string, params ...any) bytes.Buffer {
+	result, err := tx.QTsvChecked(header, query, params...)
+	L.PanicIf(err, `Tx.QTsv failed: %s %#v`, query, params)
+	return result
 }
 
 // QArray returns all rows in SELECT-column order, preserving nested JSON values.

@@ -327,18 +327,8 @@ func (db *RDBMS) QMapArray(query string, params ...any) A.MSX {
 
 // query to tsv file
 func (db *RDBMS) QTsv(header, query string, params ...any) bytes.Buffer {
-	res := bytes.Buffer{}
-	res.WriteString(header)
-	rows := db.QAll(query, params...)
-	defer rows.Close()
-	for rows.Next() {
-		row := rows.ScanSlice()
-		for k := range row {
-			res.WriteString(X.ToS(row[k]))
-			res.WriteRune('\t')
-		}
-		res.WriteRune('\n')
-	}
+	res, err := db.QTsvChecked(header, query, params...)
+	L.PanicIf(err, `RDBMS.QTsv failed: %s %#v`, query, params)
 	return res
 }
 

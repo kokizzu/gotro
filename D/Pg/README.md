@@ -53,6 +53,10 @@ typed instead of being flattened to driver text. Go decodes JSON numbers as
 last row in query order, matching Goose. This intentionally changes the
 dynamic helper values that callers previously received as PostgreSQL text;
 the public method signatures remain unchanged. `QTsv` remains a text export.
+Go `RDBMS.QTsv` and `Tx.QTsv` emit PostgreSQL boolean text (`t`/`f`), empty
+fields for SQL NULL, and a trailing tab after every field. Their checked
+counterparts return partial header/row output with query, scan, iteration, or
+close errors.
 
 The same projection builders power the dynamic query helpers on both `RDBMS`
 and `Tx`. Cached dynamic query helpers delegate to these projections, so their
