@@ -164,7 +164,14 @@ fn main() {
     assert(A::ToJsonUIntArray([0, 4294967296]) == "[0,4294967296]");
     assert(A::ToJsonFloatArray([1.5, -2.25]) == "[1.5,-2.25]");
     let infinity: f64 = INF;
+    let negative_infinity: f64 = -INF;
+    let nan: f64 = NAN;
+    assert(A::JsonFloat(infinity).len == 0);
+    assert(A::JsonFloat(negative_infinity).len == 0);
+    assert(A::JsonFloat(nan).len == 0);
     assert(A::ToJsonFloatArray([infinity]) == "");
+    assert(A::ToJsonFloatArray([negative_infinity]) == "");
+    assert(A::ToJsonFloatArray([nan]) == "");
     assert(A::ToJsonBoolArray([true, false]) == "[true,false]");
     assert(A::ToJsonStringArray(["a", "b\"c"]) == "[\"a\",\"b\\\"c\"]");
     assert(A::ToJsonStringList(msgpack_strings) == "[\"a\",\"world\"]");

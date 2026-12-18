@@ -1,6 +1,7 @@
 package A
 
 import (
+	"math"
 	"reflect"
 	"testing"
 )
@@ -31,6 +32,23 @@ func TestToJsonAcceptsFiniteFloatAbove1e308(t *testing.T) {
 	}
 	if got, want := ToJson([]any{1.5e308}), `[1.5e+308]`; got != want {
 		t.Fatalf("ToJson large finite float mismatch: want=%q got=%q", want, got)
+	}
+}
+
+func TestJsonFloatRejectsNonFiniteValues(t *testing.T) {
+	for name, value := range map[string]float64{
+		"positive infinity": math.Inf(1),
+		"negative infinity": math.Inf(-1),
+		"NaN":               math.NaN(),
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := JsonFloat(value); got != "" {
+				t.Fatalf("JsonFloat(%v) = %q, want empty result", value, got)
+			}
+			if got := ToJson([]any{value}); got != "" {
+				t.Fatalf("ToJson non-finite result = %q, want empty result", got)
+			}
+		})
 	}
 }
 

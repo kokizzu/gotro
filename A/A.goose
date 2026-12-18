@@ -1,6 +1,7 @@
 import std;
 import binary;
 import json;
+import math;
 
 namespace A;
 
@@ -345,7 +346,7 @@ fn json_append_go_string(output: u8[>..]&, value: const u8[:]) {
 }
 
 fn JsonFloat(value: f64) -> u8[>..] {
-    if value != value || value >= INF || value <= -INF { return []; }
+    if !is_finite(value) { return []; }
     var result: u8[>..] = [];
     json_append_go_float(result, value);
     return result;
@@ -618,7 +619,7 @@ fn ToJsonUIntArray(values: u64[:]) -> u8[>..] {
 
 fn ToJsonFloatArray(values: f64[:]) -> u8[>..] {
     for value in values {
-        if value != value || value >= INF || value <= -INF { return []; }
+        if !is_finite(value) { return []; }
     }
     var result: u8[>..] = [];
     result.push('[');
