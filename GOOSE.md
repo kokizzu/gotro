@@ -1275,7 +1275,8 @@ maps; missing or unsupported values return zero values. `GetStr` preserves the
 full unsigned decimal range. Numeric string getters use Go-compatible
 `strconv` parsing; unsigned string values use the full `uint64` range before
 falling back to float parsing. Integer getters also fall back to float parsing
-when integer parsing fails. `M::GetIntArr` projects
+when integer parsing fails. Binary values return zero from numeric getters,
+matching Go's unsupported `[]byte` inputs. `M::GetIntArr` projects
 numeric and numeric-string array members to `i64`; integer strings are appended
 once by each successful integer and float parse, matching Go. Other values are
 skipped, and missing or non-array values produce an empty array. Custom Go

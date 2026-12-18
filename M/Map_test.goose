@@ -1031,6 +1031,15 @@ fn main() {
     let u64_max_string = X::AnyString("18446744073709551615");
     assert(M::Set(dynamic_getters, "u64str", u64_max_string));
     assert(M::GetUint(dynamic_getters, "u64str") == 18446744073709551615);
+    let int_binary = X::AnyBinary("123");
+    let uint_binary = X::AnyBinary("123");
+    let float_binary = X::AnyBinary("3.5");
+    assert(M::Set(dynamic_getters, "i_bytes", int_binary));
+    assert(M::Set(dynamic_getters, "u_bytes", uint_binary));
+    assert(M::Set(dynamic_getters, "f_bytes", float_binary));
+    assert(M::GetInt(dynamic_getters, "i_bytes") == 0);
+    assert(M::GetUint(dynamic_getters, "u_bytes") == 0);
+    assert(M::GetFloat(dynamic_getters, "f_bytes") == 0.0);
     assert(M::GetInt(dynamic_getters, "i") == 7);
     assert(M::GetUint(dynamic_getters, "u") == 8);
     assert(M::GetFloat(dynamic_getters, "f") == 9.5);

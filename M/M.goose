@@ -126,7 +126,8 @@ fn GetBool(values: dictionary<const u8[:], f64>&, key: u8[:]) -> bool {
 fn GetInt(value: X::Any&, key: const u8[:]) -> i64 {
     let item, found = X::AnyMapGetString(value, key);
     if !found { return 0; }
-    if X::AnyKind(item) == X::AnyKindString {
+    let kind = X::AnyKind(item);
+    if kind == X::AnyKindString {
         let text, text_ok = X::AnyAsString(item);
         if !text_ok { return 0; }
         let integer, integer_ok = S::AsI(text);
@@ -135,13 +136,15 @@ fn GetInt(value: X::Any&, key: const u8[:]) -> i64 {
         if number_ok { return number as! i64; }
         return 0;
     }
+    if kind == X::AnyKindBinary { return 0; }
     return X::ToI(item);
 }
 
 fn GetUint(value: X::Any&, key: const u8[:]) -> u64 {
     let item, found = X::AnyMapGetString(value, key);
     if !found { return 0; }
-    if X::AnyKind(item) == X::AnyKindString {
+    let kind = X::AnyKind(item);
+    if kind == X::AnyKindString {
         let text, text_ok = X::AnyAsString(item);
         if !text_ok { return 0; }
         let integer, integer_ok = S::AsUint64(text);
@@ -150,19 +153,22 @@ fn GetUint(value: X::Any&, key: const u8[:]) -> u64 {
         if number_ok { return number as! u64; }
         return 0;
     }
+    if kind == X::AnyKindBinary { return 0; }
     return X::ToU(item);
 }
 
 fn GetFloat(value: X::Any&, key: const u8[:]) -> f64 {
     let item, found = X::AnyMapGetString(value, key);
     if !found { return 0.0; }
-    if X::AnyKind(item) == X::AnyKindString {
+    let kind = X::AnyKind(item);
+    if kind == X::AnyKindString {
         let text, text_ok = X::AnyAsString(item);
         if !text_ok { return 0.0; }
         let number, number_ok = S::AsF(text);
         if number_ok { return number; }
         return 0.0;
     }
+    if kind == X::AnyKindBinary { return 0.0; }
     return X::ToF(item);
 }
 
