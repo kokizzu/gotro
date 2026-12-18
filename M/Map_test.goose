@@ -243,6 +243,21 @@ fn main() {
     assert(M::Has(typed_ints, "bad") && M::GetOr(typed_ints, "bad", 1) == 0);
     assert(!M::Has(typed_ints, "unsigned") && !M::Has(typed_ints, "float"));
 
+    let float_width_f32, float_width_f32_ok = X::AnyFromMsgp("\xCA\x3F\xC0\x00\x00");
+    assert(float_width_f32_ok);
+    let float_width_f64 = X::AnyFloat(2.5);
+    assert(X::AnyIsFloat32(float_width_f32) && !X::AnyIsFloat32(float_width_f64));
+    var float_width_values_builder = X::AnyMapBegin();
+    assert(X::AnyMapAppendString(float_width_values_builder, "float32", float_width_f32));
+    assert(X::AnyMapAppendString(float_width_values_builder, "float64", float_width_f64));
+    let float_width_values = X::AnyMapFinish(float_width_values_builder);
+    var float_width_root_builder = X::AnyMapBegin();
+    assert(X::AnyMapAppendString(float_width_root_builder, "floats", float_width_values));
+    let float_width_root = X::AnyMapFinish(float_width_root_builder);
+    let float_width_projection, float_width_projection_ok = M::GetMSF(float_width_root, "floats", typed_projection_backing);
+    assert(float_width_projection_ok && M::GetOr(float_width_projection, "float64", 0.0) == 2.5);
+    assert(!M::Has(float_width_projection, "float32"));
+
     let nested_any_floats, nested_any_floats_ok = M::GetMSF(nested_any_map, "floats", nested_any_backing);
     assert(nested_any_floats_ok && M::GetOr(nested_any_floats, "pi", 0.0) == 3.5);
     assert(M::GetOr(nested_any_floats, "text", 0.0) == 1.25);

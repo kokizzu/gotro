@@ -252,6 +252,14 @@ fn AnyIsValid(value: Any&) -> bool {
     return valid && end == value.data.len;
 }
 
+// AnyIsFloat32 reports whether an Any retains MessagePack Float32 width.
+// AnyKind intentionally reports both Float32 and Float64 as AnyKindFloat.
+fn AnyIsFloat32(value: Any&) -> bool {
+    if value.kind != AnyTag.MessagePack || value.data.len == 0 || value.data[0] != 0xCA { return false; }
+    let decoded, valid = S::MsgpReadValue(value.data, 0);
+    return valid && decoded.kind == AnyKindFloat && decoded.next == value.data.len;
+}
+
 fn AnyKind(value: Any&) -> i64 {
     if value.kind == AnyTag.Invalid { return AnyKindInvalid; }
     if value.kind == AnyTag.Null { return AnyKindNil; }

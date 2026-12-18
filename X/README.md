@@ -89,6 +89,10 @@ string, binary, and nil keys use Go-compatible conversion with last-duplicate
 lookup. The generic `X::AnyMapFromJson/Msgp` functions retain their prior exact
 number, heterogeneous-key, and strict-input behavior.
 
+`X::AnyKind` reports MessagePack Float32 and Float64 values as the same float
+kind. `X::AnyIsFloat32` checks whether a value retains the Float32 wire width,
+for projections that need to preserve Go's concrete numeric type behavior.
+
 #### func  ToArr
 
 ```go

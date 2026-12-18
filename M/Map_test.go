@@ -653,6 +653,10 @@ func TestSXNestedAndArrayGettersMoreBranches(t *testing.T) {
 		"msb_invalid": 123,
 		"msf_alias":   SF{"a": 1.2},
 		"msf_invalid": 1,
+		"msf_width": map[string]any{
+			"float32": float32(1.5),
+			"float64": float64(2.5),
+		},
 		"msi_alias":   SI{"a": 2},
 		"msi_invalid": 1,
 		"mib_alias":   IB{3: true},
@@ -681,6 +685,9 @@ func TestSXNestedAndArrayGettersMoreBranches(t *testing.T) {
 	}
 	if got := sx.GetMSF("msf_invalid"); len(got) != 0 {
 		t.Fatalf("GetMSF invalid should be empty: %#v", got)
+	}
+	if got := sx.GetMSF("msf_width"); !reflect.DeepEqual(got, SF{"float64": 2.5}) {
+		t.Fatalf("GetMSF float width mismatch: %#v", got)
 	}
 	if got := sx.GetMSI("msi_alias"); !reflect.DeepEqual(got, SI{"a": 2}) {
 		t.Fatalf("GetMSI alias mismatch: %#v", got)

@@ -754,8 +754,9 @@ encode scalar children canonically, and mutations retain untouched entry bytes
 while writing a canonical container header. The current Goose C backend cannot
 bind resizable ADT payloads, so `Any` keeps a C-like enum tag, a shared `u64`
 slot for bool/signed/unsigned values, a separate `f64` slot, and one resizable
-payload buffer. `AnyKind` keeps its existing `i64` return type for API
-compatibility.
+payload buffer. `AnyKind` groups Float32 and Float64 as floats; `AnyIsFloat32`
+checks whether a value retains the Float32 wire width. `AnyKind` keeps its
+existing `i64` return type for API compatibility.
 
 The benchmark is `make benchmark-goose-any`; it measures the current API's
 scalar create/read, scalar create/encode, and map build/read/encode workloads
@@ -1298,9 +1299,10 @@ maps into typed dictionaries and return a success flag for the nested map
 shape. They skip incompatible members; string-keyed results use a caller-owned
 byte backing buffer that must stay alive while those dictionaries are used.
 `GetMSI` accepts signed-integer members and converts string members with
-`S::ToI`; `GetMSF` accepts float members and converts string members with
-`S::ToF`. Invalid strings remain present with value zero, matching the Go
-`SX` getters. `GetMSB` accepts booleans.
+`S::ToI`; `GetMSF` accepts Float64 members, skips preserved Float32 members to
+match Go's `map[string]any` projection, and converts string members with
+`S::ToF`. Invalid strings remain present with value zero, matching the Go `SX`
+getters. `GetMSB` accepts booleans.
 `GetMIB` projects boolean values with integer or decimal-string keys; Go
 `SX.GetMIB` accepts the same decimal-keyed boolean maps. `GetMSX`
 returns a checked nested string-keyed map, with null converted to an empty map.

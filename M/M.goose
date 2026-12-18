@@ -299,8 +299,9 @@ fn GetMSB(
     return result, true;
 }
 
-// GetMSF copies float members and converts string members with S.ToF, matching
-// SX.GetMSF. String keys are copied into the caller-owned backing buffer.
+// GetMSF copies Float64 members and converts string members with S.ToF,
+// matching SX.GetMSF. Float32 values are skipped like Go's map[string]any
+// projection. String keys are copied into the caller-owned backing buffer.
 fn GetMSF(
     value: X::Any&, key: const u8[:], backing: u8[>..]&,
 ) -> dictionary<const u8[:], f64>, bool {
@@ -315,8 +316,12 @@ fn GetMSF(
         var number: f64 = 0.0;
         var include = false;
         if kind == X::AnyKindFloat {
-            number = X::ToF(item);
-            include = true;
+            // AnyKind normalizes Float32 and Float64 to Float; Go's map reader
+            // accepts only Float64 values.
+            if !X::AnyIsFloat32(item) {
+                number = X::ToF(item);
+                include = true;
+            }
         } else if kind == X::AnyKindString {
             let text, text_ok = X::AnyAsString(item);
             if text_ok { number = S::ToF(text); include = true; }

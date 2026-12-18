@@ -750,7 +750,8 @@ return a success flag for the nested map shape and skip incompatible members.
 Pass a caller-owned byte backing buffer to the string-keyed projections and
 keep it alive while using the returned dictionaries. `GetMSI` accepts signed
 integer members and converts string members with `S.ToI`; `GetMSF` accepts
-float members and converts string members with `S.ToF`. Invalid strings are
+Float64 members, skips preserved Float32 members like Go's `map[string]any`
+projection, and converts string members with `S.ToF`. Invalid strings are
 retained with value zero, matching Go `SX`. `GetMSB` accepts booleans.
 `GetMIB` projects boolean values with integer or decimal-string keys. `GetMSX`
 returns a checked nested map (null becomes an empty map), and `GetAX` copies a
