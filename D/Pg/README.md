@@ -16,6 +16,12 @@ array type in SQL. Empty slices encode as `{}`; bind `pg::NULL` explicitly for
 SQL NULL. Text values are quoted and escaped, and byte arrays use PostgreSQL's
 hex bytea form.
 
+Go `RDBMS` and `Tx` both expose checked scalar readers `QStrChecked`,
+`QIntChecked`, `QFloatChecked`, and `QBoolChecked`. They return
+`(value, found, error)` with the same conversion rules as Goose's PostgreSQL
+scalar helpers, and retain a valid first-row value when a later row read
+returns an error; the legacy panic-based methods remain available.
+
 Go `RDBMS` and `Tx` expose checked counterparts for Goose's `QIntArr`,
 `QStrArr`, and `QJsonIntArr`: `QIntArrChecked`, `QStrArrChecked`, and
 `QJsonIntArrChecked`. They return `(values, valid, error)`, preserve partial

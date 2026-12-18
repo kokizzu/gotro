@@ -5,8 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"math"
-	"strconv"
 	"time"
 
 	"github.com/jmoiron/sqlx"
@@ -596,14 +594,7 @@ func (db *RDBMS) QStrChecked(query string, params ...any) (value string, found b
 // Goose Pg::QInt.
 func (db *RDBMS) QIntChecked(query string, params ...any) (value int64, found bool, err error) {
 	text, found, err := db.qFirstTextChecked(query, params...)
-	if err != nil || !found {
-		return 0, found, err
-	}
-	value, parseErr := strconv.ParseInt(text, 10, 64)
-	if parseErr != nil {
-		return 0, false, nil
-	}
-	return value, true, nil
+	return postgresCheckedInt(text, found, err)
 }
 
 // QFloatChecked reads the first column as float64. SQL NULL and a missing row
@@ -611,74 +602,14 @@ func (db *RDBMS) QIntChecked(query string, params ...any) (value int64, found bo
 // matching Goose Pg::Float64.
 func (db *RDBMS) QFloatChecked(query string, params ...any) (value float64, found bool, err error) {
 	text, found, err := db.qFirstTextChecked(query, params...)
-	if err != nil || !found {
-		return 0, found, err
-	}
-	switch text {
-	case `NaN`:
-		return math.NaN(), true, nil
-	case `Infinity`, `+Infinity`:
-		return math.Inf(1), true, nil
-	case `-Infinity`:
-		return math.Inf(-1), true, nil
-	}
-	value, parseErr := strconv.ParseFloat(text, 64)
-	if parseErr != nil {
-		return 0, true, nil
-	}
-	return value, true, nil
+	return postgresCheckedFloat(text, found, err)
 }
 
 // QBoolChecked reads the first column as a PostgreSQL text-format boolean.
 // SQL NULL and a missing row return found=false.
 func (db *RDBMS) QBoolChecked(query string, params ...any) (value bool, found bool, err error) {
 	text, found, err := db.qFirstTextChecked(query, params...)
-	if err != nil || !found {
-		return false, found, err
-	}
-	return text == `t`, true, nil
-}
-
-func (db *RDBMS) qFirstTextChecked(query string, params ...any) (value string, found bool, err error) {
-	if db == nil || db.Adapter == nil {
-		return ``, false, errors.New(`PostgreSQL connection is nil`)
-	}
-	rows, err := db.Adapter.Queryx(query, params...)
-	if err != nil {
-		return ``, false, fmt.Errorf(`query PostgreSQL scalar: %w`, err)
-	}
-	if !rows.Next() {
-		rowsErr := rows.Err()
-		closeErr := rows.Close()
-		if rowsErr != nil || closeErr != nil {
-			return ``, false, fmt.Errorf(`read PostgreSQL scalar: %w`, errors.Join(rowsErr, closeErr))
-		}
-		return ``, false, nil
-	}
-	columns, columnsErr := rows.Columns()
-	if columnsErr != nil {
-		closeErr := rows.Close()
-		return ``, false, fmt.Errorf(`scan PostgreSQL scalar: %w`, errors.Join(columnsErr, closeErr))
-	}
-	cells, scanErr := postgresCells(rows, len(columns), 1, false)
-	if scanErr != nil {
-		closeErr := rows.Close()
-		return ``, false, fmt.Errorf(`scan PostgreSQL scalar: %w`, errors.Join(scanErr, closeErr))
-	}
-	value, found = postgresText(cells[0])
-	for rows.Next() {
-		// Goose's Query callback consumes all rows even though scalar helpers
-		// only interpret the first one.
-	}
-	rowsErr := rows.Err()
-	closeErr := rows.Close()
-	if rowsErr != nil || closeErr != nil {
-		return ``, false, fmt.Errorf(`read PostgreSQL scalar: %w`, errors.Join(rowsErr, closeErr))
-	}
-	if !found {
-		return ``, false, nil
-	}
-	return value, true, nil
+	return postgresCheckedBool(text, found, err)
 }
 
 // check if unique exists

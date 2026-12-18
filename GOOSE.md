@@ -550,8 +550,10 @@ Go's legacy transaction style.
 Go's `ViewExistsChecked` and `TableExistsChecked` also bind relation names and
 return `(exists, found, error)` like Goose; their original bool-only methods
 remain as panic-on-database-error wrappers.
-Go now also exposes `QIntChecked`, `QFloatChecked`, `QBoolChecked`, and
-`QStrChecked` with Goose's `(value, found, error)` shape and parameter support.
+Go `RDBMS` and `Tx` both expose `QIntChecked`, `QFloatChecked`, `QBoolChecked`,
+and `QStrChecked` with Goose's `(value, found, error)` shape and parameter
+support. If a later row read fails, the first row's value and `found` flag are
+preserved alongside the returned error, matching Goose's callback readers.
 They distinguish no row/NULL from database errors; integer text that is
 malformed or out of range returns `found=false`, while malformed non-NULL float
 text returns zero with `found=true`, matching Goose's scalar reader behavior.

@@ -135,3 +135,92 @@ func TestPostgreSQLScalarChecked(t *testing.T) {
 		}
 	})
 }
+
+func TestPostgreSQLTxScalarChecked(t *testing.T) {
+	query := "SELECT value WHERE key = $1"
+	state := &checkedArrayState{
+		columns: []string{"value", "ignored"},
+		rows:    [][]driver.Value{{[]byte("42"), "first"}, {[]byte("43"), "second"}},
+	}
+	db := newCheckedArrayDB(t, state)
+	rawTx, err := db.Adapter.Beginx()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rawTx.Rollback() }()
+	tx := &Tx{Trans: rawTx}
+
+	value, found, err := tx.QIntChecked(query, int64(9))
+	if err != nil || !found || value != 42 {
+		t.Fatalf("Tx.QIntChecked() = (%d, %t, %v), want (42, true, nil)", value, found, err)
+	}
+	if state.query != query || len(state.args) != 1 || state.args[0].Value != int64(9) {
+		t.Fatalf("Tx.QIntChecked() query/args = %q / %#v, want bound parameter", state.query, state.args)
+	}
+
+	state.columns = []string{"value"}
+	state.rows = [][]driver.Value{{true}}
+	if value, found, err := tx.QStrChecked("SELECT value"); err != nil || !found || value != "t" {
+		t.Fatalf("Tx.QStrChecked(bool) = (%q, %t, %v), want (t, true, nil)", value, found, err)
+	}
+
+	state.rows = [][]driver.Value{{[]byte("+Infinity")}}
+	if value, found, err := tx.QFloatChecked("SELECT value"); err != nil || !found || !math.IsInf(value, 1) {
+		t.Fatalf("Tx.QFloatChecked(+Infinity) = (%v, %t, %v), want (+Inf, true, nil)", value, found, err)
+	}
+
+	state.rows = [][]driver.Value{{false}}
+	if value, found, err := tx.QBoolChecked("SELECT value"); err != nil || !found || value {
+		t.Fatalf("Tx.QBoolChecked(false) = (%t, %t, %v), want (false, true, nil)", value, found, err)
+	}
+
+	state.rows = [][]driver.Value{{nil}}
+	if value, found, err := tx.QStrChecked("SELECT value"); err != nil || found || value != "" {
+		t.Fatalf("Tx.QStrChecked(NULL) = (%q, %t, %v), want empty, false, nil", value, found, err)
+	}
+
+	transportErr := errors.New("transaction scalar row read failed")
+	state.rows = [][]driver.Value{{[]byte("44")}}
+	state.nextErr = transportErr
+	if value, found, err := tx.QIntChecked("SELECT value"); !errors.Is(err, transportErr) || !found || value != 44 {
+		t.Fatalf("Tx.QIntChecked(later row error) = (%d, %t, %v), want (44, true, row error)", value, found, err)
+	}
+	state.rows = [][]driver.Value{{[]byte("1.25")}}
+	if value, found, err := tx.QFloatChecked("SELECT value"); !errors.Is(err, transportErr) || !found || value != 1.25 {
+		t.Fatalf("Tx.QFloatChecked(later row error) = (%v, %t, %v), want (1.25, true, row error)", value, found, err)
+	}
+	state.rows = [][]driver.Value{{true}}
+	if value, found, err := tx.QBoolChecked("SELECT value"); !errors.Is(err, transportErr) || !found || !value {
+		t.Fatalf("Tx.QBoolChecked(later row error) = (%t, %t, %v), want (true, true, row error)", value, found, err)
+	}
+	state.rows = [][]driver.Value{{[]byte("kept")}}
+	if value, found, err := tx.QStrChecked("SELECT value"); !errors.Is(err, transportErr) || !found || value != "kept" {
+		t.Fatalf("Tx.QStrChecked(later row error) = (%q, %t, %v), want (kept, true, row error)", value, found, err)
+	}
+	state.nextErr = nil
+
+	wantErr := errors.New("transaction scalar query failed")
+	state.queryErr = wantErr
+	if value, found, err := tx.QIntChecked("SELECT value"); !errors.Is(err, wantErr) || found || value != 0 {
+		t.Fatalf("Tx.QIntChecked(query error) = (%d, %t, %v), want zero, false, query error", value, found, err)
+	}
+
+	var nilTx *Tx
+	if value, found, err := nilTx.QStrChecked("SELECT value"); err == nil || found || value != "" {
+		t.Fatalf("nil Tx.QStrChecked() = (%q, %t, %v), want empty, false, error", value, found, err)
+	}
+}
+
+func TestPostgreSQLScalarCheckedPreservesFirstRowOnReadError(t *testing.T) {
+	wantErr := errors.New("scalar row read failed")
+	state := &checkedArrayState{
+		columns: []string{"value"},
+		rows:    [][]driver.Value{{[]byte("42")}},
+		nextErr: wantErr,
+	}
+	db := newCheckedArrayDB(t, state)
+	value, found, err := db.QIntChecked("SELECT value")
+	if !errors.Is(err, wantErr) || !found || value != 42 {
+		t.Fatalf("QIntChecked(later row error) = (%d, %t, %v), want (42, true, row error)", value, found, err)
+	}
+}
