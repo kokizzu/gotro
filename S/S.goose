@@ -5,6 +5,7 @@ import os;
 import base64;
 import A from "../A";
 import json;
+import math;
 import hash from "github.com/kaitk/goose-hash@v0.0.4";
 
 namespace S;
@@ -4040,7 +4041,8 @@ fn JsonTreeAsInt(value: json::Node?) -> i64, bool {
 }
 
 fn JsonTreeAsFloat(value: json::Node?) -> f64, bool {
-    return json::as_f64(value);
+    let decoded, ok = json::as_f64(value);
+    return decoded, ok && is_finite(decoded);
 }
 
 fn JsonTreeAsBool(value: json::Node?) -> bool, bool {
@@ -4081,16 +4083,19 @@ fn JsonAsIntArr(text: u8[:]) -> i64[>..], bool {
 fn JsonAsFloatArr(text: u8[:]) -> f64[>..], bool {
     var result: f64[>..] = [];
     if json_is_null_text(text) { return result, true; }
+    var values_valid = true;
     var reader = json::reader(text);
     json::each_element(reader) {
         if json::peek(reader) == 'n' {
             json::skip(reader);
             result.push(0.0);
         } else {
-            result.push(json::read_number(reader));
+            let value = json::read_number(reader);
+            if !is_finite(value) { values_valid = false; }
+            result.push(value);
         }
     };
-    return result, json::finish(reader);
+    return result, json::finish(reader) && values_valid;
 }
 
 fn JsonAsStrArr(text: u8[:]) -> A::StringList, bool {

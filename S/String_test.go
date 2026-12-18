@@ -3,6 +3,7 @@ package S
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"reflect"
 	"strings"
 	"testing"
@@ -206,6 +207,39 @@ func TestJSONUnicodeStringDecodingCompatibility(t *testing.T) {
 	invalidUTF8JSON5 := string([]byte{'[', '\'', 0xff, '\'', ']'})
 	if got := JsonToStrArr(invalidUTF8JSON5); !reflect.DeepEqual(got, []string{"\uFFFD"}) {
 		t.Fatalf("invalid UTF-8 JSON5 string decoding mismatch: %#v", got)
+	}
+}
+
+func TestJSONNumericArrayBoundaries(t *testing.T) {
+	gotInts, ok := JsonAsIntArr(`[-9223372036854775808,9223372036854775807]`)
+	if !ok || !reflect.DeepEqual(gotInts, []int64{math.MinInt64, math.MaxInt64}) {
+		t.Fatalf("JSON int64 boundary mismatch: %#v, %v", gotInts, ok)
+	}
+	for _, input := range []string{
+		`[9223372036854775808]`,
+		`[-9223372036854775809]`,
+		`[1.0]`,
+		`[1e0]`,
+		`[01]`,
+	} {
+		if got, ok := JsonAsIntArr(input); ok {
+			t.Errorf("JsonAsIntArr(%q) unexpectedly succeeded with %#v", input, got)
+		}
+	}
+
+	gotFloats, ok := JsonAsFloatArr(`[-0,1e+03,1e-324,1.7976931348623157e308]`)
+	if !ok || len(gotFloats) != 4 || !math.Signbit(gotFloats[0]) || gotFloats[1] != 1000 ||
+		gotFloats[2] != 0 || gotFloats[3] != math.MaxFloat64 {
+		t.Fatalf("JSON float boundary mismatch: %#v, %v", gotFloats, ok)
+	}
+	for _, input := range []string{`[1e309]`, `[-1e309]`} {
+		if got, ok := JsonAsFloatArr(input); ok {
+			t.Errorf("JsonAsFloatArr(%q) unexpectedly succeeded with %#v", input, got)
+		}
+	}
+	var floatMap map[string]float64
+	if err := json.Unmarshal([]byte(`{"tooBig":1e309}`), &floatMap); err == nil {
+		t.Fatal("encoding/json accepted a float64 map value that overflows")
 	}
 }
 

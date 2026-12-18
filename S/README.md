@@ -65,6 +65,11 @@ accept `nil`, as valid empty results. Typed JSON and MessagePack map readers
 accept `null` and `nil` roots as empty dictionaries. Goose returns empty slices,
 lists, and dictionaries because its API does not distinguish a nil collection
 from an empty one.
+The strict JSON integer-array reader rejects fractions, exponents, and values
+outside `i64`; float-array and typed float-map readers reject values that
+overflow `f64` while preserving finite subnormal values and negative zero.
+`JsonTreeAsFloat` also returns false when a number is outside the finite `f64`
+range.
 Typed JSON string, integer, and float array readers map `null` elements to their
 zero values. Typed JSON map readers do the same for string, integer, unsigned
 integer, float, and boolean values, matching Go's `encoding/json` behavior.

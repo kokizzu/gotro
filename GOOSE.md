@@ -1373,6 +1373,11 @@ so callers can access large integers and decimal spellings exactly. W2's typed
 unsigned map binders enforce the destination width but cannot
 recover unsigned integer tokens above `i64` from the request parser, so encode
 larger identifiers as strings when binding through W2.
+The strict integer-array reader rejects fractions, exponents, and values
+outside `i64`; float arrays and typed float maps reject values that overflow
+`f64`, while preserving finite subnormal values and negative zero like Go.
+`JsonTreeAsFloat` returns false if a token cannot be represented as a finite
+`f64`.
 
 `S::MsgpAsStrIntMap`, `MsgpAsStrUIntMap`, `MsgpAsStrFloatMap`, and
 `MsgpAsStrBoolMap` decode strict string-keyed maps with those primitive values.

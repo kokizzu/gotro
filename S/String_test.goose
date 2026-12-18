@@ -319,6 +319,16 @@ fn main() {
 
     let json_ints, json_ints_ok = S::JsonAsIntArr("[1,-2,3]");
     assert(json_ints_ok && json_ints.len == 3 && json_ints[1] == -2);
+    let json_int_bounds, json_int_bounds_ok = S::JsonAsIntArr("[-9223372036854775808,9223372036854775807]");
+    assert(json_int_bounds_ok && json_int_bounds.len == 2);
+    assert(json_int_bounds[0] == -9223372036854775808 && json_int_bounds[1] == 9223372036854775807);
+    let _, json_int_positive_overflow_ok = S::JsonAsIntArr("[9223372036854775808]");
+    let _, json_int_negative_overflow_ok = S::JsonAsIntArr("[-9223372036854775809]");
+    let _, json_int_fraction_ok = S::JsonAsIntArr("[1.0]");
+    let _, json_int_exponent_ok = S::JsonAsIntArr("[1e0]");
+    let _, json_int_leading_zero_ok = S::JsonAsIntArr("[01]");
+    assert(!json_int_positive_overflow_ok && !json_int_negative_overflow_ok);
+    assert(!json_int_fraction_ok && !json_int_exponent_ok && !json_int_leading_zero_ok);
     let json_null_int_value, json_null_int_value_ok = S::JsonAsIntArr("[null,7]");
     assert(json_null_int_value_ok && json_null_int_value.len == 2);
     assert(json_null_int_value[0] == 0 && json_null_int_value[1] == 7);
@@ -328,6 +338,13 @@ fn main() {
     assert(json_null_ints_ok && json_null_ints.len == 0);
     let json_floats, json_floats_ok = S::JsonAsFloatArr("[1,2.5,-3]");
     assert(json_floats_ok && json_floats.len == 3 && json_floats[1] == 2.5);
+    let json_float_bounds, json_float_bounds_ok = S::JsonAsFloatArr("[-0,1e+03,5e-324,1.7976931348623157e308]");
+    assert(json_float_bounds_ok && json_float_bounds.len == 4);
+    assert(A::JsonFloat(json_float_bounds[0]) == "-0" && json_float_bounds[1] == 1000.0);
+    assert(json_float_bounds[2] > 0.0 && json_float_bounds[2] < 1e-300 && json_float_bounds[3] > 1e308);
+    let _, json_float_positive_overflow_ok = S::JsonAsFloatArr("[1e309]");
+    let _, json_float_negative_overflow_ok = S::JsonAsFloatArr("[-1e309]");
+    assert(!json_float_positive_overflow_ok && !json_float_negative_overflow_ok);
     let json_null_float_value, json_null_float_value_ok = S::JsonAsFloatArr("[null,1.5]");
     assert(json_null_float_value_ok && json_null_float_value.len == 2);
     assert(json_null_float_value[0] == 0.0 && json_null_float_value[1] == 1.5);
@@ -711,6 +728,8 @@ fn main() {
     assert(json_nil_float_root_ok && !M::Has(json_nil_float_root, "any"));
     let _, json_float_map_bad_value = S::JsonAsStrFloatMap("{\"bad\":true}", typed_json_storage);
     assert(!json_float_map_bad_value);
+    let _, json_float_map_overflow_ok = S::JsonAsStrFloatMap("{\"tooBig\":1e309}", typed_json_storage);
+    assert(!json_float_map_overflow_ok);
 
     let json_bool_map, json_bool_map_ok = S::JsonAsStrBoolMap("{\"yes\":true,\"no\":false}", typed_json_storage);
     let json_yes, json_yes_ok = M::TryGet(json_bool_map, "yes");
