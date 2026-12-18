@@ -465,6 +465,7 @@ fn main() {
     let timestamp_value = X::Timestamp { UnixSeconds: 1709258584, Nanoseconds: 123456789 };
     let encoded_timestamp = X::AnyTimestamp(timestamp_value);
     assert(X::AnyMessagePack(encoded_timestamp) == "\xD7\xFF\x1D\x6F\x34\x54\x65\xE1\x37\x58");
+    assert(X::ToBool(encoded_timestamp));
     let timestamp_roundtrip, timestamp_roundtrip_ok = X::ToTime(encoded_timestamp);
     assert(timestamp_roundtrip_ok && timestamp_roundtrip.UnixSeconds == timestamp_value.UnixSeconds);
     assert(timestamp_roundtrip.Nanoseconds == timestamp_value.Nanoseconds);
@@ -489,6 +490,7 @@ fn main() {
     assert(timestamp_json5_ok && timestamp_json5 == timestamp_json);
     assert(timestamp_yaml_ok && timestamp_yaml == "\"2024-03-01T02:03:04.123456789Z\"\n");
     let zero_timestamp_any = X::AnyTimestamp(X::Timestamp { .. });
+    assert(X::ToBool(zero_timestamp_any));
     let zero_timestamp_json, zero_timestamp_json_ok = X::AnyToJson(zero_timestamp_any);
     assert(zero_timestamp_json_ok && zero_timestamp_json == "\"0001-01-01T00:00:00Z\"");
     assert(X::ToS(zero_timestamp_any) == "0001-01-01 00:00:00 +0000 UTC");

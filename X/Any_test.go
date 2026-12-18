@@ -55,6 +55,9 @@ func TestNumericConverters(t *testing.T) {
 	if got, want := ToS(time.Time{}), `0001-01-01 00:00:00 +0000 UTC`; got != want {
 		t.Fatalf("ToS zero time.Time mismatch: want=%q got=%q", want, got)
 	}
+	if !ToBool(toStringTime) || !ToBool(time.Time{}) {
+		t.Fatal("ToBool(time.Time) should treat its nonempty String() form as true")
+	}
 	if ToF(` .5 `) != 0 {
 		t.Fatalf("ToF should reject surrounding whitespace like strconv.ParseFloat")
 	}

@@ -2322,6 +2322,10 @@ fn ToBool(value: Any&) -> bool {
         if decoded.kind == AnyKindString {
             return ToBool(value.data[decoded.bytes_start..decoded.bytes_start + decoded.bytes_len]);
         }
+        if decoded.kind == AnyKindExtension && decoded.extension_type == -1 {
+            let _, timestamp_ok = ToTime(value);
+            return timestamp_ok;
+        }
     }
     return false;
 }

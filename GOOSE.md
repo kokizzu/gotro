@@ -257,7 +257,9 @@ the patch remain unchanged. Direct `X::AnyFromJson` continues to preserve
 integer tags.
 Primitive `X::ToBool`, `ToByte`, `ToF`, `ToI`, `ToS`, and `ToU` overloads also
 accept `i8/i16/i32`, `u8/u16/u32`, and `f32`. `X::ToS(f32)` widens exactly to
-`f64` before formatting, matching Go's `float32` conversion path.
+`f64` before formatting, matching Go's `float32` conversion path. `X::ToBool`
+returns true for a valid MessagePack timestamp, matching Go's nonempty
+`time.Time.String()` truthiness; malformed timestamp extensions return false.
 
 `X::AnyToJsonPretty` emits two-space-indented JSON for the supported explicit
 dynamic values and sorts object keys by their JSON text, matching Go's default
