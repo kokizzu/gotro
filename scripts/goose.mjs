@@ -3876,7 +3876,7 @@ async function runW2HttpClientIntegration() {
         if (parsed.pathname.startsWith('/idna/')) {
           const index = Number(parsed.pathname.slice('/idna/'.length));
           const fields = idnaRows[index];
-          if (!fields || fields.length !== 2) throw new Error(`missing IDNA fixture row ${index}`);
+          if (!fields || fields.length !== 3) throw new Error(`missing IDNA fixture row ${index}`);
           const wantHost = `${fields[1]}:${port}`;
           if (request.method !== 'GET' || request.headers.host !== wantHost || body !== '') {
             throw new Error(`IDNA request ${index} = ${request.method} ${request.headers.host} ${JSON.stringify(body)}, want GET ${wantHost} with empty body`);
@@ -5018,8 +5018,8 @@ async function runW2HttpClientIntegration() {
         final: explicitRefererDowngradeFinal.map((request) => request.headers.referer),
       })}, want explicit Referer preserved at both hops`);
     }
-    if (idnaRows.length !== 2 || idnaRequests.length !== idnaRows.length) {
-      throw new Error(`IDNA integration rows/requests = ${idnaRows.length}/${idnaRequests.length}, want 2/2`);
+    if (idnaRows.length !== 3 || idnaRequests.length !== idnaRows.length) {
+      throw new Error(`IDNA integration rows/requests = ${idnaRows.length}/${idnaRequests.length}, want 3/3`);
     }
     if (hostSanitizationRows.length !== 2 || hostSanitizationRequests.length !== hostSanitizationRows.length) {
       throw new Error(`Host sanitization integration rows/requests = ${hostSanitizationRows.length}/${hostSanitizationRequests.length}, want 2/2`);

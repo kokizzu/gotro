@@ -1460,7 +1460,7 @@ fn verify_idna_cases(port: i64) {
         let line = lines[line_index];
         if line.len == 0 || line[0] == '#' { continue; }
         let fields = S::Split(line, "|");
-        assert(fields.len == 2);
+        assert(fields.len == 3);
         var session = http::session(2000);
         session.via = "127.0.0.1";
         let url = str("http://", fields[0], ":", port, "/idna/", cases);
@@ -1472,7 +1472,12 @@ fn verify_idna_cases(port: i64) {
         http::free(session);
         cases++;
     }
-    assert(cases == 2);
+    assert(cases == 3);
+
+    let request_host, request_host_ok = W2HttpClient::IDNAPunycodeToASCII("BÜCHER.example");
+    let dial_host, dial_host_ok = W2HttpClient::IDNALookupToASCII("BÜCHER.example");
+    assert(request_host_ok && request_host == "xn--BCHER-2pa.example");
+    assert(dial_host_ok && dial_host == "xn--bcher-kva.example");
 
     let _, invalid_leading_hyphen = W2HttpClient::IDNAToASCII("-invalid.example");
     let _, invalid_empty_label = W2HttpClient::IDNAToASCII("example..test");

@@ -3521,9 +3521,9 @@ func expandW2HTTPResponseSequence(raw string) string {
 }
 
 func TestW2SharedNetHTTPClientIDNAParity(t *testing.T) {
-	rows := readDelimitedParityRows(t, "net_http_idna.tsv", 2, "|")
-	if len(rows) != 2 {
-		t.Fatalf("shared IDNA cases = %d, want 2", len(rows))
+	rows := readDelimitedParityRows(t, "net_http_idna.tsv", 3, "|")
+	if len(rows) != 3 {
+		t.Fatalf("shared IDNA cases = %d, want 3", len(rows))
 	}
 	var port string
 	wantHosts := make(map[string]string, len(rows))
@@ -3551,7 +3551,7 @@ func TestW2SharedNetHTTPClientIDNAParity(t *testing.T) {
 		t.Run(fields[0], func(t *testing.T) {
 			var dialCount atomic.Int32
 			transport := &http.Transport{DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
-				wantAddress := net.JoinHostPort(fields[1], port)
+				wantAddress := net.JoinHostPort(fields[2], port)
 				if network != "tcp" || address != wantAddress {
 					return nil, fmt.Errorf("DialContext = %s %q, want tcp %q", network, address, wantAddress)
 				}
@@ -3575,7 +3575,7 @@ func TestW2SharedNetHTTPClientIDNAParity(t *testing.T) {
 			}
 			body, readErr := io.ReadAll(response.Body)
 			_ = response.Body.Close()
-			wantConn := net.JoinHostPort(fields[1], port)
+			wantConn := net.JoinHostPort(fields[2], port)
 			if readErr != nil || response.StatusCode != http.StatusOK || string(body) != "idna-ok" {
 				t.Fatalf("response = %d %q, %v", response.StatusCode, body, readErr)
 			}

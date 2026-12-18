@@ -820,18 +820,20 @@ than being mutated while a reader streams. `W2HttpClient::DoWithMaxResponseHeade
 provides the Go transport's aggregate response-header cap, counting interim
 1xx blocks; a nonpositive value uses Go's 10 MiB default.
 `TestTransportDoesNotLimitDelivered1xxResponses` is covered through
-`DoWithGot1xxResponse`. W2 converts the Unicode hosts from Go's
-`TestTransportIDNA` to Punycode before dialing, writing the Host field, or
-setting TLS server names. The paired Go test verifies `GetConn` and a custom
-`DialContext` see the A-label; the Goose integration uses the available static
-`Session.via` route and checks the emitted Host. A second host case covers
-`bücher.example`, and the shared redirect policy fixture checks
-Unicode/Punycode same-host and subdomain handling. Goose does not expose Go's
-per-host resolver callback or `DNSStart`/`DNSDone` trace events. A separate
-TLS 1.3 integration verifies Punycode SNI and certificate name against a local
-trusted certificate; Goose's HTTP/2 branch of Go's test is not covered. This
-conversion does not implement full UTS #46 mapping, Unicode normalization, or
-complete IDNA validation. `Do` derives Basic authorization from destination
+`DoWithGot1xxResponse`. W2 keeps Go's two Unicode host forms separate: the
+request `Host` uses the case-preserving Punycode form, while transport lookup
+and the default TLS server name use a lowercased A-label. Shared cases cover
+Go's distinct `BÜCHER.example` outputs (`xn--BCHER-2pa.example` in `Host`,
+`xn--bcher-kva.example` for dialing), as well as Cyrillic and `bücher.example`.
+The Goose integration checks the emitted `Host`; Go's paired test checks
+`GetConn`, custom `DialContext`, and the request `Host`. The shared redirect
+policy fixture checks Unicode/Punycode same-host and subdomain handling. Goose
+does not expose Go's per-host resolver callback or `DNSStart`/`DNSDone` trace
+events. A separate TLS 1.3 integration verifies Punycode SNI and certificate
+name against a local trusted certificate; Goose's HTTP/2 branch of Go's test
+is not covered. This conversion does not implement full UTS #46 mapping,
+Unicode normalization, or complete IDNA validation. `Do` derives Basic
+authorization from destination
 URL userinfo when no non-empty explicit Authorization is supplied. Nine
 shared cases cover escaped and empty credentials, explicit-header precedence,
 HTTP and HTTPS requests, and credential derivation across redirects. The

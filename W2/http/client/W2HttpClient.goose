@@ -710,17 +710,17 @@ fn ShouldCopySensitiveHeaders(initial_url: const u8[:], destination_url: const u
     let initial_host = initial.host;
     let destination_host = destination.host;
     if w2_http_client_host_has_non_ascii(initial_host) {
-        let ascii_initial_host, initial_valid = IDNAToASCII(initial_host);
+        let ascii_initial_host, initial_valid = IDNALookupToASCII(initial_host);
         if !initial_valid { return false; }
         if w2_http_client_host_has_non_ascii(destination_host) {
-            let ascii_destination_host, destination_valid = IDNAToASCII(destination_host);
+            let ascii_destination_host, destination_valid = IDNALookupToASCII(destination_host);
             if !destination_valid { return false; }
             return w2_http_client_host_same_or_subdomain(ascii_initial_host, ascii_destination_host);
         }
         return w2_http_client_host_same_or_subdomain(ascii_initial_host, destination_host);
     }
     if w2_http_client_host_has_non_ascii(destination_host) {
-        let ascii_destination_host, valid = IDNAToASCII(destination_host);
+        let ascii_destination_host, valid = IDNALookupToASCII(destination_host);
         if !valid { return false; }
         return w2_http_client_host_same_or_subdomain(initial_host, ascii_destination_host);
     }
@@ -1673,7 +1673,7 @@ fn w2_http_client_proxy_environment_bypass(host: const u8[:], port: i64, no_prox
 
     var canonical_host: u8[>..] = str(host);
     if w2_http_client_host_has_non_ascii(host) {
-        let ascii_host, valid = IDNAToASCII(host);
+        let ascii_host, valid = IDNALookupToASCII(host);
         if !valid { return false; }
         canonical_host = str(ascii_host);
     }
@@ -1736,7 +1736,7 @@ fn w2_http_client_proxy_environment_bypass(host: const u8[:], port: i64, no_prox
             let raw_suffix = pattern[1..];
             var canonical_suffix: u8[>..] = str(".", raw_suffix);
             if w2_http_client_host_has_non_ascii(raw_suffix) {
-                let ascii_suffix, valid = IDNAToASCII(raw_suffix);
+                let ascii_suffix, valid = IDNALookupToASCII(raw_suffix);
                 if !valid { continue; }
                 canonical_suffix = str(".", ascii_suffix);
             }
@@ -1748,7 +1748,7 @@ fn w2_http_client_proxy_environment_bypass(host: const u8[:], port: i64, no_prox
         }
         var canonical_pattern: u8[>..] = str(pattern);
         if w2_http_client_host_has_non_ascii(pattern) {
-            let ascii_pattern, valid = IDNAToASCII(pattern);
+            let ascii_pattern, valid = IDNALookupToASCII(pattern);
             if !valid { continue; }
             canonical_pattern = str(ascii_pattern);
         }
@@ -2227,8 +2227,9 @@ fn w2_http_client_append_chunk_size(out: u8[>..]&, size: i64) {
     out.append("\r\n");
 }
 
-// Convert Unicode URL hosts before goose-http uses them for resolution, the
-// Host field, or the TLS server name. The actual exchange stays on its public
+// Convert Unicode URL hosts to the two forms Go's transport uses: a
+// case-preserving Punycode Host field and a lowercase A-label for resolution
+// and the default TLS server name. The exchange stays on goose-http's public
 // HTTP/1 socket API.
 fn w2_http_client_exchange_with_host<InfoCallback: fn(ClientCallbackEvent, const u8[:][>..]&) -> RedirectDecision>(
     session:                    http::Session&,
@@ -2269,15 +2270,24 @@ fn w2_http_client_exchange_with_host<InfoCallback: fn(ClientCallbackEvent, const
         return ascii_response, ascii_error;
     }
 
-    let ascii_host, idna_ok = IDNAToASCII(parsed_url.host);
+    let request_host, request_host_ok = IDNAPunycodeToASCII(parsed_url.host);
+    if !request_host_ok { return response, w2_http_client_policy_error("idna host"); }
+    let ascii_host, idna_ok = IDNALookupToASCII(parsed_url.host);
     if !idna_ok { return response, w2_http_client_policy_error("idna host"); }
     var normalized_url: u8[>..] = [];
     normalized_url.append(if parsed_url.secure { "https://" } else { "http://" });
     normalized_url.append(ascii_host);
     normalized_url.append(parsed_url.authority[parsed_url.host.len..]);
     normalized_url.append(parsed_url.target);
+    var request_host_override: u8[>..] = [];
+    if use_host_override {
+        request_host_override = str(host);
+    } else {
+        request_host_override.append(request_host);
+        request_host_override.append(parsed_url.authority[parsed_url.host.len..]);
+    }
     let ascii_response, ascii_error = w2_http_client_exchange_with_host_ascii(
-        session, method, normalized_url, host, use_host_override, request, headers,
+        session, method, normalized_url, request_host_override, true, request, headers,
         max_response_header_bytes, expect_continue_timeout, response_header_timeout_ms, deliver_1xx, trailers,
         request_trailers, proxy_url,
         proxy_connect_headers,
@@ -2629,7 +2639,7 @@ fn w2_http_client_tls_server_name(target: http::Url, override: const u8[:]) -> u
     if !target.secure || override.len == 0 { return target.host, true; }
     let _, is_literal = http::address(override);
     if is_literal { return override, true; }
-    let ascii_name, ok = IDNAToASCII(override);
+    let ascii_name, ok = IDNALookupToASCII(override);
     if !ok { return [], false; }
     return ascii_name, true;
 }
@@ -3826,17 +3836,35 @@ fn w2_http_client_ascii_lower(byte: u8) -> u8 {
 }
 
 // IDNAToASCII encodes Unicode domain labels with the RFC 3492 Punycode
-// algorithm. ASCII labels are lowercased. Input is expected to be valid UTF-8
-// and already normalized; Unicode case mapping, UTS #46 processing, and NFC
-// normalization are not implemented here.
+// algorithm and lowercases ASCII output for canonical comparison. Input is
+// expected to be valid UTF-8 and already normalized; this does not perform
+// full UTS #46 mapping or NFC normalization.
 fn IDNAToASCII(host: const u8[:]) -> u8[>..], bool {
+    return w2_idna_host_to_ascii(host, true);
+}
+
+// IDNAPunycodeToASCII matches Go's PunycodeHostPort form used in a request's
+// Host field: it encodes Unicode labels but preserves ASCII case.
+fn IDNAPunycodeToASCII(host: const u8[:]) -> u8[>..], bool {
+    return w2_idna_host_to_ascii(host, false);
+}
+
+// IDNALookupToASCII lowercases the Unicode hostname before encoding, matching
+// the A-label Go passes to its transport resolver. Full UTS #46 mapping and
+// NFC normalization remain unsupported.
+fn IDNALookupToASCII(host: const u8[:]) -> u8[>..], bool {
+    let lower_host = S::ToLower(host);
+    return IDNAToASCII(lower_host);
+}
+
+fn w2_idna_host_to_ascii(host: const u8[:], lowercase_ascii: bool) -> u8[>..], bool {
     if host.len == 0 || host.len > 255 { return [], false; }
     var output: u8[>..] = [];
     var label_start = 0;
     while label_start < host.len {
         let relative_dot = find(host[label_start..], ".");
         let label_end = if relative_dot < 0 { host.len } else { label_start + relative_dot };
-        let label, ok = w2_idna_label_to_ascii(host[label_start..label_end]);
+        let label, ok = w2_idna_label_to_ascii(host[label_start..label_end], lowercase_ascii);
         if !ok { return [], false; }
         output.append(label);
         if relative_dot < 0 { break; }
@@ -3847,7 +3875,7 @@ fn IDNAToASCII(host: const u8[:]) -> u8[>..], bool {
     return output, output.len <= 253;
 }
 
-fn w2_idna_label_to_ascii(label: const u8[:]) -> u8[>..], bool {
+fn w2_idna_label_to_ascii(label: const u8[:], lowercase_ascii: bool) -> u8[>..], bool {
     if label.len == 0 { return [], false; }
     var codepoints: i64[>..] = [];
     var position = 0;
@@ -3865,7 +3893,7 @@ fn w2_idna_label_to_ascii(label: const u8[:]) -> u8[>..], bool {
         for codepoint in codepoints {
             let byte = codepoint as! u8;
             if !w2_idna_ascii_label_byte(byte) { return [], false; }
-            ascii_label.push(w2_idna_ascii_lower(byte));
+            ascii_label.push(if lowercase_ascii { w2_idna_ascii_lower(byte) } else { byte });
         }
         if ascii_label.len > 63 || ascii_label[0] == '-' || ascii_label[ascii_label.len - 1] == '-' {
             return [], false;
@@ -3879,7 +3907,7 @@ fn w2_idna_label_to_ascii(label: const u8[:]) -> u8[>..], bool {
         if codepoint < 128 {
             let byte = codepoint as! u8;
             if !w2_idna_ascii_label_byte(byte) { return [], false; }
-            encoded.push(w2_idna_ascii_lower(byte));
+            encoded.push(if lowercase_ascii { w2_idna_ascii_lower(byte) } else { byte });
             basic++;
         }
     }
@@ -4007,7 +4035,7 @@ fn w2_http_client_sanitize_request_host(host: const u8[:]) -> u8[>..] {
             }
         }
         let domain: const u8[:] = if colon >= 0 { host[..colon] } else { host };
-        let ascii_domain, ok = IDNAToASCII(domain);
+        let ascii_domain, ok = IDNAPunycodeToASCII(domain);
         if !ok { return []; }
         sanitized.append(ascii_domain);
         if colon >= 0 { sanitized.append(host[colon..]); }

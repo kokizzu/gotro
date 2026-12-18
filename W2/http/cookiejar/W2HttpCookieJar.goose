@@ -518,7 +518,7 @@ fn w2_cookiejar_parse_url(raw: const u8[:]) -> u8[>..], u8[>..], u8[>..], bool {
     } else if find(canonical_host, ":") >= 0 || find(canonical_host, "%") >= 0 {
         for byte in canonical_host { host.push(w2_cookiejar_ascii_lower(byte)); }
     } else {
-        let ascii_host, host_ok = W2HttpClient::IDNAToASCII(canonical_host);
+        let ascii_host, host_ok = W2HttpClient::IDNALookupToASCII(canonical_host);
         if !host_ok { return [], [], [], false; }
         host.append(ascii_host);
     }
