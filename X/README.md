@@ -77,6 +77,10 @@ ToBool convert any data type to bool
     m = `123`
     L.ParentDescribe(X.ToBool(m)) // bool(true)
 
+Goose scalar converters also accept the narrow signed and unsigned integer
+types and `float32`, matching Go's `ToBool`, `ToByte`, `ToF`, `ToI`, `ToS`, and
+`ToU` conversions.
+
 #### func  ToByte
 
 ```go

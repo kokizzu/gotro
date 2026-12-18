@@ -227,6 +227,9 @@ replaced with U+FFFD like Go's JSON decoder. `AnyMessagePack` and `AnyToJson`
 serialize it, and `AnyArray*`/`AnyMap*` helpers provide checked lookup,
 iteration, and string-keyed map updates. `X::ToI`, `ToU`, `ToF`, `ToS`, and
 `ToBool` have `X::Any` overloads.
+Primitive `X::ToBool`, `ToByte`, `ToF`, `ToI`, `ToS`, and `ToU` overloads also
+accept `i8/i16/i32`, `u8/u16/u32`, and `f32`. `X::ToS(f32)` widens exactly to
+`f64` before formatting, matching Go's `float32` conversion path.
 
 `X::AnyToJsonPretty` emits two-space-indented JSON for the supported explicit
 dynamic values and sorts object keys by their JSON text, matching Go's default

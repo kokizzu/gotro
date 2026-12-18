@@ -21,7 +21,14 @@ struct Timestamp {
 
 fn ToU(value: u64) -> u64 { return value; }
 fn ToU(value: i64) -> u64 { return value as! u64; }
+fn ToU(value: i8) -> u64 { return value as! u64; }
+fn ToU(value: i16) -> u64 { return value as! u64; }
+fn ToU(value: i32) -> u64 { return value as! u64; }
+fn ToU(value: u8) -> u64 { return value; }
+fn ToU(value: u16) -> u64 { return value; }
+fn ToU(value: u32) -> u64 { return value; }
 fn ToU(value: f64) -> u64 { return value as! u64; }
+fn ToU(value: f32) -> u64 { return value as! u64; }
 fn ToU(value: bool) -> u64 { if value { return 1; } return 0; }
 fn ToU(value: u8[:]) -> u64 {
     let text = trim(value);
@@ -34,9 +41,15 @@ fn ToU(value: u8[:]) -> u64 {
 }
 
 fn ToByte(value: u8) -> u8 { return value; }
+fn ToByte(value: i8) -> u8 { return value as! u8; }
+fn ToByte(value: i16) -> u8 { return value as! u8; }
+fn ToByte(value: i32) -> u8 { return value as! u8; }
+fn ToByte(value: u16) -> u8 { return value as! u8; }
+fn ToByte(value: u32) -> u8 { return value as! u8; }
 fn ToByte(value: i64) -> u8 { return value as! u8; }
 fn ToByte(value: u64) -> u8 { return value as! u8; }
 fn ToByte(value: f64) -> u8 { return value as! u8; }
+fn ToByte(value: f32) -> u8 { return value as! u8; }
 fn ToByte(value: bool) -> u8 { if value { return 1; } return 0; }
 fn ToByte(value: u8[:]) -> u8 {
     let integer, integer_ok = parse_int(value, 10);
@@ -47,8 +60,15 @@ fn ToByte(value: u8[:]) -> u8 {
 }
 
 fn ToI(value: i64) -> i64 { return value; }
+fn ToI(value: i8) -> i64 { return value; }
+fn ToI(value: i16) -> i64 { return value; }
+fn ToI(value: i32) -> i64 { return value; }
+fn ToI(value: u8) -> i64 { return value; }
+fn ToI(value: u16) -> i64 { return value; }
+fn ToI(value: u32) -> i64 { return value; }
 fn ToI(value: u64) -> i64 { return value as! i64; }
 fn ToI(value: f64) -> i64 { return value as! i64; }
+fn ToI(value: f32) -> i64 { return value as! i64; }
 fn ToI(value: bool) -> i64 { if value { return 1; } return 0; }
 fn ToI(value: u8[:]) -> i64 {
     let integer, integer_ok = parse_int(value, 10);
@@ -59,8 +79,15 @@ fn ToI(value: u8[:]) -> i64 {
 }
 
 fn ToF(value: f64) -> f64 { return value; }
+fn ToF(value: i8) -> f64 { return value; }
+fn ToF(value: i16) -> f64 { return value; }
+fn ToF(value: i32) -> f64 { return value; }
+fn ToF(value: u8) -> f64 { return value; }
+fn ToF(value: u16) -> f64 { return value; }
+fn ToF(value: u32) -> f64 { return value; }
 fn ToF(value: i64) -> f64 { return value; }
 fn ToF(value: u64) -> f64 { return value; }
+fn ToF(value: f32) -> f64 { return value; }
 fn ToF(value: bool) -> f64 { if value { return 1.0; } return 0.0; }
 fn ToF(value: u8[:]) -> f64 {
     let parsed, ok = parse_flt(value);
@@ -69,15 +96,29 @@ fn ToF(value: u8[:]) -> f64 {
 }
 
 fn ToS(value: u8[:]) -> u8[>..] { return str(value); }
+fn ToS(value: i8) -> u8[>..] { return I::ToS(value); }
+fn ToS(value: i16) -> u8[>..] { return I::ToS(value); }
+fn ToS(value: i32) -> u8[>..] { return I::ToS(value); }
+fn ToS(value: u8) -> u8[>..] { return I::UToS(value); }
+fn ToS(value: u16) -> u8[>..] { return I::UToS(value); }
+fn ToS(value: u32) -> u8[>..] { return I::UToS(value); }
 fn ToS(value: i64) -> u8[>..] { return I::ToS(value); }
 fn ToS(value: u64) -> u8[>..] { return I::UToS(value); }
+fn ToS(value: f32) -> u8[>..] { return F::ToS(value); }
 fn ToS(value: f64) -> u8[>..] { return F::ToS(value); }
 fn ToS(value: bool) -> u8[>..] { return B::ToS(value); }
 
 fn ToBool(value: bool) -> bool { return value; }
+fn ToBool(value: i8) -> bool { return value != 0; }
+fn ToBool(value: i16) -> bool { return value != 0; }
+fn ToBool(value: i32) -> bool { return value != 0; }
+fn ToBool(value: u8) -> bool { return value != 0; }
+fn ToBool(value: u16) -> bool { return value != 0; }
+fn ToBool(value: u32) -> bool { return value != 0; }
 fn ToBool(value: i64) -> bool { return value != 0; }
 fn ToBool(value: u64) -> bool { return value != 0; }
 fn ToBool(value: f64) -> bool { return value != 0.0; }
+fn ToBool(value: f32) -> bool { return value != 0.0; }
 fn ToBool(value: u8[:]) -> bool {
     let text = ToLowerAscii(trim(value));
     return !(text.len == 0 || text == "0" || text == "f" || text == "false" || text == "no" || text == "n");

@@ -30,6 +30,34 @@ fn main() {
     assert(!X::ToBool(" FALSE ") && !X::ToBool("n") && !X::ToBool("0"));
     assert(X::ToBool("off") && X::ToBool("yes"));
 
+    let i8_value:  i8  = -7;
+    let i16_value: i16 = 256;
+    let i32_value: i32 = -257;
+    let u8_value:  u8  = 255;
+    let u16_value: u16 = 256;
+    let u32_value: u32 = 65536;
+    let f32_value: f32 = 0.1;
+    assert(X::ToU(i8_value) == (i8_value as! u64));
+    assert(X::ToU(i16_value) == (i16_value as! u64) && X::ToU(i32_value) == (i32_value as! u64));
+    assert(X::ToU(u8_value) == 255 && X::ToU(u16_value) == 256 && X::ToU(u32_value) == 65536);
+    assert(X::ToU(f32_value) == 0);
+    assert(X::ToByte(i8_value) == 249 && X::ToByte(i16_value) == 0 && X::ToByte(i32_value) == 255);
+    assert(X::ToByte(u8_value) == 255 && X::ToByte(u16_value) == 0 && X::ToByte(u32_value) == 0);
+    assert(X::ToByte(f32_value) == 0);
+    assert(X::ToI(i8_value) == -7 && X::ToI(i16_value) == 256 && X::ToI(i32_value) == -257);
+    assert(X::ToI(u8_value) == 255 && X::ToI(u16_value) == 256 && X::ToI(u32_value) == 65536);
+    assert(X::ToI(f32_value) == 0);
+    assert(X::ToF(i8_value) == -7.0 && X::ToF(i16_value) == 256.0 && X::ToF(i32_value) == -257.0);
+    assert(X::ToF(u8_value) == 255.0 && X::ToF(u16_value) == 256.0 && X::ToF(u32_value) == 65536.0);
+    assert(X::ToF(f32_value) == f32_value);
+    assert(X::ToS(i8_value) == "-7" && X::ToS(i16_value) == "256" && X::ToS(i32_value) == "-257");
+    assert(X::ToS(u8_value) == "255" && X::ToS(u16_value) == "256" && X::ToS(u32_value) == "65536");
+    assert(X::ToS(f32_value) == "0.10000000149011612");
+    assert(X::ToBool(i8_value) && X::ToBool(i16_value) && X::ToBool(i32_value));
+    assert(X::ToBool(u8_value) && X::ToBool(u16_value) && X::ToBool(u32_value));
+    assert(!X::ToBool(u32_value - u32_value) && !X::ToBool(f32_value - f32_value));
+    assert(X::ToBool(f32_value));
+
     let parsed_any_array, parsed_any_array_ok = X::AnyFromJson("[-7, \"2\", true, null]");
     assert(parsed_any_array_ok);
     var converted_array = X::AnyArray { .. };

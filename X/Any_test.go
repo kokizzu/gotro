@@ -72,6 +72,43 @@ func TestToJsonStringEscaping(t *testing.T) {
 	}
 }
 
+func TestNarrowNumericConversions(t *testing.T) {
+	i8Value := int8(-7)
+	i16Value := int16(256)
+	i32Value := int32(-257)
+	u8Value := uint8(255)
+	u16Value := uint16(256)
+	u32Value := uint32(65536)
+	f32Value := float32(0.1)
+
+	if ToU(i8Value) != uint64(int64(i8Value)) || ToU(i16Value) != uint64(int64(i16Value)) ||
+		ToU(i32Value) != uint64(int64(i32Value)) || ToU(u8Value) != 255 || ToU(u16Value) != 256 ||
+		ToU(u32Value) != 65536 {
+		t.Fatal("ToU narrow integer conversion mismatch")
+	}
+	if ToByte(i8Value) != 249 || ToByte(i16Value) != 0 || ToByte(i32Value) != 255 ||
+		ToByte(u8Value) != 255 || ToByte(u16Value) != 0 || ToByte(u32Value) != 0 ||
+		ToByte(f32Value) != 0 {
+		t.Fatal("ToByte narrow numeric conversion mismatch")
+	}
+	if ToI(i8Value) != -7 || ToI(i16Value) != 256 || ToI(i32Value) != -257 ||
+		ToI(u8Value) != 255 || ToI(u16Value) != 256 || ToI(u32Value) != 65536 ||
+		ToI(f32Value) != 0 {
+		t.Fatal("ToI narrow numeric conversion mismatch")
+	}
+	if ToF(i8Value) != -7 || ToF(i16Value) != 256 || ToF(i32Value) != -257 ||
+		ToF(u8Value) != 255 || ToF(u16Value) != 256 || ToF(u32Value) != 65536 ||
+		ToF(f32Value) != float64(f32Value) {
+		t.Fatal("ToF narrow numeric conversion mismatch")
+	}
+	if ToS(f32Value) != "0.10000000149011612" {
+		t.Fatalf("ToS(float32) mismatch: %q", ToS(f32Value))
+	}
+	if !ToBool(i8Value) || ToBool(uint32(0)) || ToBool(float32(0)) || !ToBool(f32Value) {
+		t.Fatal("ToBool narrow numeric conversion mismatch")
+	}
+}
+
 func TestNonFiniteJSONMapConverters(t *testing.T) {
 	cases := []struct {
 		name  string
