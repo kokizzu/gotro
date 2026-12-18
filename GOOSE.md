@@ -112,6 +112,9 @@ server adapter also accepts CONNECT authority form without a Host header and
 preserves the method, target, headers, and effective host like Go. Forty-eight
 shared server-status cases cover Go method/host/header validation and protocol
 boundaries, including a 2 MiB header rejected by the Go server and W2 shim.
+The adapter also accepts Go's observed `PRI * HTTP/2.0` request and preserves
+its method, target, minor version, and close behavior; goose-http's request
+model has no `ProtoMajor` field.
 `W2HttpServer::CrossOriginProtection` adds Go-oracle coverage for safe methods,
 fetch metadata, Origin host matching, trusted origins, and direct ServeMux
 bypass patterns: 49 policy cases and 20 origin-validation cases. Goose exposes

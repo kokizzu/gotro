@@ -7316,9 +7316,13 @@ func TestW2SharedNetHTTPServerRequestStatusParity(t *testing.T) {
 		t.Fatalf("shared server request status cases = %d, want 48", len(rows))
 	}
 	connectRequests := make(chan [4]string, 1)
+	priRequests := make(chan [5]string, 1)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
 		if request.Method == http.MethodConnect {
 			connectRequests <- [4]string{request.Method, request.RequestURI, request.Host, request.Header.Get("X-Request-Test")}
+		}
+		if request.Method == "PRI" {
+			priRequests <- [5]string{request.Method, request.RequestURI, request.Proto, request.Host, strconv.FormatBool(request.Close)}
 		}
 		w.WriteHeader(http.StatusOK)
 	}))
@@ -7358,6 +7362,18 @@ func TestW2SharedNetHTTPServerRequestStatusParity(t *testing.T) {
 					}
 				case <-time.After(time.Second):
 					t.Fatal("net/http server handler did not receive CONNECT request")
+				}
+			}
+			if fields[0] == "host-http2-upgrade-preface" {
+				select {
+				case got := <-priRequests:
+					want := [5]string{"PRI", "*", "HTTP/2.0", "", "true"}
+					if got != want {
+						t.Errorf("net/http PRI method/request URI/protocol/Host/Close = %q/%q/%q/%q/%q, want %q/%q/%q/%q/%q",
+							got[0], got[1], got[2], got[3], got[4], want[0], want[1], want[2], want[3], want[4])
+					}
+				case <-time.After(time.Second):
+					t.Fatal("net/http server handler did not receive PRI request")
 				}
 			}
 		})

@@ -915,6 +915,16 @@ fn verify_net_http_server_request_status() {
             assert(has_request_header && request_header == "retained");
             assert(W2::RequestHost(request) == "golang.org:443");
         }
+        if fields[0] == "host-http2-upgrade-preface" {
+            assert(request.method == "PRI");
+            assert(request.target == "*");
+            assert(request.minor == 0);
+            assert(!request.keep_alive);
+            assert(request.len == request_text.len);
+            assert(request.fields.len == 0);
+            let _, has_host = http::field_of(request, "Host");
+            assert(!has_host && W2::RequestHost(request).len == 0);
+        }
         cases++;
     }
     assert(cases == 48);

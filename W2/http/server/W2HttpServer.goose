@@ -20,6 +20,21 @@ fn ParseRequest(
     let limit = if max_header_bytes > 0 { max_header_bytes } else { 1048576 };
     if header_size > limit { return http::Request { .. }, 431; }
     let request, status = http::parse(request_text);
+    if status == 505 && request_text == "PRI * HTTP/2.0\r\n\r\n" {
+        // Go accepts this request as HTTP/2.0 and marks it close. goose-http's
+        // Request has only a minor version, so preserve the visible fields.
+        return http::Request {
+            method:     "PRI",
+            target:     "*",
+            minor:      0,
+            keep_alive: false,
+            body:       0,
+            chunked:    false,
+            expect:     false,
+            len:        request_text.len,
+            fields:     request_text[request_text.len..],
+        }, 200;
+    }
     if status != 400 { return request, status; }
 
     let connect_input, method_end, target_start, target_end, request_line_end, header_end, connect_ok =
