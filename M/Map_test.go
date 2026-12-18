@@ -478,6 +478,8 @@ func TestSXPrimitiveGettersMoreBranches(t *testing.T) {
 		"i_s_int":   "123",
 		"i_s_float": "4.5",
 		"i_s_hex":   "0x1p1",
+		"i_s_under": "1_2",
+		"i_s_space": " 12 ",
 		"i_s_bad":   "x",
 		"i_bad":     struct{}{},
 
@@ -499,27 +501,32 @@ func TestSXPrimitiveGettersMoreBranches(t *testing.T) {
 		"u_s_int":   "13",
 		"u_s_float": "14.6",
 		"u_s_hex":   "0x1p2",
+		"u_s_under": "1_2",
+		"u_s_space": " 12 ",
 		"u_s_bad":   "x",
 		"u_bad":     struct{}{},
 
-		"f_int":   int(25),
-		"f_i8":    int8(26),
-		"f_i16":   int16(27),
-		"f_i32":   int32(28),
-		"f_int64": int64(15),
-		"f_uint":  uint(16),
-		"f_u8":    uint8(17),
-		"f_u16":   uint16(18),
-		"f_u32":   uint32(19),
-		"f_u64":   uint64(20),
-		"f_f32":   float32(21.5),
-		"f_dur":   time.Duration(22),
-		"f_true":  true,
-		"f_false": false,
-		"f_s":     "23.25",
-		"f_s_hex": "0x1p2",
-		"f_s_bad": "xx",
-		"f_bad":   struct{}{},
+		"f_int":        int(25),
+		"f_i8":         int8(26),
+		"f_i16":        int16(27),
+		"f_i32":        int32(28),
+		"f_int64":      int64(15),
+		"f_uint":       uint(16),
+		"f_u8":         uint8(17),
+		"f_u16":        uint16(18),
+		"f_u32":        uint32(19),
+		"f_u64":        uint64(20),
+		"f_f32":        float32(21.5),
+		"f_dur":        time.Duration(22),
+		"f_true":       true,
+		"f_false":      false,
+		"f_s":          "23.25",
+		"f_s_hex":      "0x1p2",
+		"f_s_under":    "1_2",
+		"f_s_space":    " 12.5 ",
+		"f_s_overflow": "1e1000",
+		"f_s_bad":      "xx",
+		"f_bad":        struct{}{},
 
 		"s_i8":       int8(24),
 		"s_i16":      int16(25),
@@ -566,6 +573,7 @@ func TestSXPrimitiveGettersMoreBranches(t *testing.T) {
 		sx.GetInt("i_u32") != 7 || sx.GetInt("i_u64") != 8 || sx.GetInt("i_f32") != 9 ||
 		sx.GetInt("i_f64") != 10 || sx.GetInt("i_dur") != 11 || sx.GetInt("i_true") != 1 ||
 		sx.GetInt("i_false") != 0 || sx.GetInt("i_s_int") != 123 || sx.GetInt("i_s_float") != 4 || sx.GetInt("i_s_hex") != 2 ||
+		sx.GetInt("i_s_under") != 12 || sx.GetInt("i_s_space") != 0 ||
 		sx.GetInt("i_s_bad") != 0 || sx.GetInt("i_bad") != 0 {
 		t.Fatalf("GetInt branch mismatch")
 	}
@@ -575,7 +583,8 @@ func TestSXPrimitiveGettersMoreBranches(t *testing.T) {
 		sx.GetUint("u_u8") != 18 || sx.GetUint("u_u16") != 19 || sx.GetUint("u_u32") != 20 ||
 		sx.GetUint("u_u64") != 21 || sx.GetUint("u_f32") != 22 || sx.GetUint("u_f64") != 23 ||
 		sx.GetUint("u_dur") != 24 || sx.GetUint("u_true") != 1 || sx.GetUint("u_false") != 0 ||
-		sx.GetUint("u_s_int") != 13 || sx.GetUint("u_s_float") != 14 || sx.GetUint("u_s_hex") != 4 || sx.GetUint("u_s_bad") != 0 ||
+		sx.GetUint("u_s_int") != 13 || sx.GetUint("u_s_float") != 14 || sx.GetUint("u_s_hex") != 4 ||
+		sx.GetUint("u_s_under") != 12 || sx.GetUint("u_s_space") != 0 || sx.GetUint("u_s_bad") != 0 ||
 		sx.GetUint("u_bad") != 0 {
 		t.Fatalf("GetUint branch mismatch")
 	}
@@ -585,6 +594,7 @@ func TestSXPrimitiveGettersMoreBranches(t *testing.T) {
 		sx.GetFloat("f_u8") != 17 || sx.GetFloat("f_u16") != 18 || sx.GetFloat("f_u32") != 19 ||
 		sx.GetFloat("f_u64") != 20 || sx.GetFloat("f_f32") != 21.5 || sx.GetFloat("f_dur") != 22 ||
 		sx.GetFloat("f_true") != 1 || sx.GetFloat("f_false") != 0 || sx.GetFloat("f_s") != 23.25 || sx.GetFloat("f_s_hex") != 4 ||
+		sx.GetFloat("f_s_under") != 12 || sx.GetFloat("f_s_space") != 0 || sx.GetFloat("f_s_overflow") != 0 ||
 		sx.GetFloat("f_s_bad") != 0 || sx.GetFloat("f_bad") != 0 {
 		t.Fatalf("GetFloat branch mismatch")
 	}
