@@ -2301,7 +2301,8 @@ fn ToBool(value: Any&) -> bool {
     if value.kind == AnyTag.Int { return value.scalar_value != 0; }
     if value.kind == AnyTag.UInt { return value.scalar_value != 0; }
     if value.kind == AnyTag.Float { return value.float_value != 0.0; }
-    if value.kind == AnyTag.String || value.kind == AnyTag.Binary { return ToBool(value.data); }
+    if value.kind == AnyTag.String { return ToBool(value.data); }
+    if value.kind == AnyTag.Binary { return false; }
     if value.kind == AnyTag.MessagePack {
         let decoded, valid = S::MsgpReadValue(value.data, 0);
         if !valid || decoded.kind == AnyKindNil { return false; }
@@ -2309,7 +2310,7 @@ fn ToBool(value: Any&) -> bool {
         if decoded.kind == AnyKindInt { return decoded.signed != 0; }
         if decoded.kind == AnyKindUInt { return decoded.unsigned != 0; }
         if decoded.kind == AnyKindFloat { return decoded.floating != 0.0; }
-        if decoded.kind == AnyKindString || decoded.kind == AnyKindBinary {
+        if decoded.kind == AnyKindString {
             return ToBool(value.data[decoded.bytes_start..decoded.bytes_start + decoded.bytes_len]);
         }
     }

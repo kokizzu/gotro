@@ -184,6 +184,9 @@ func TestStringBoolAndArrayConverters(t *testing.T) {
 	if ToBool(`false`) || !ToBool(` yes `) || ToBool(0) || !ToBool(2) {
 		t.Fatalf("ToBool mismatch")
 	}
+	if ToBool([]byte("yes")) {
+		t.Fatalf("ToBool should not coerce binary bytes to a boolean string")
+	}
 
 	src := []any{1, `2`}
 	if got := ToArr(src); len(got) != 2 {

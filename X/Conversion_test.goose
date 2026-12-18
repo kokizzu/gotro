@@ -229,6 +229,11 @@ fn main() {
     let any_binary = X::AnyBinary("\x00\xFFpayload");
     let any_binary_value, any_binary_ok = X::AnyAsBinary(any_binary);
     assert(any_binary_ok && any_binary_value == "\x00\xFFpayload");
+    let truthy_binary = X::AnyBinary("yes");
+    assert(!X::ToBool(truthy_binary));
+    let truthy_binary_wire = X::AnyToMsgp(truthy_binary);
+    let msgpack_binary, msgpack_binary_ok = X::AnyFromMsgp(truthy_binary_wire);
+    assert(msgpack_binary_ok && !X::ToBool(msgpack_binary));
     let any_wire = X::AnyMessagePack(any_string);
     let any_wire_copy, any_wire_ok = X::AnyFromMsgp(any_wire);
     assert(any_wire_ok && X::AnyMessagePack(any_wire_copy) == any_wire);

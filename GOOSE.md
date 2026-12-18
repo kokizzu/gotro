@@ -226,7 +226,9 @@ exactly. JSON object duplicates keep the last value, and invalid UTF-8 is
 replaced with U+FFFD like Go's JSON decoder. `AnyMessagePack` and `AnyToJson`
 serialize it, and `AnyArray*`/`AnyMap*` helpers provide checked lookup,
 iteration, and string-keyed map updates. `X::ToI`, `ToU`, `ToF`, `ToS`, and
-`ToBool` have `X::Any` overloads.
+`ToBool` have `X::Any` overloads. `ToBool` accepts strings using the same
+truthiness rules as Go; binary values return false like Go's unsupported
+`[]byte` input, including when the binary value is wrapped in MessagePack.
 `AnyObjectArrayFromJson` and `AnyObjectArrayFromMsgp` validate arrays of
 objects or null elements and return owned values; null roots remain `AnyNull`.
 The object-array JSON decoder represents numbers as `Float64` like Go's
