@@ -37,18 +37,18 @@ func (jsonRowConn) Prepare(string) (driver.Stmt, error) {
 func (jsonRowConn) Close() error              { return nil }
 func (jsonRowConn) Begin() (driver.Tx, error) { return jsonRowTx{}, nil }
 
-func (jsonRowConn) QueryContext(_ context.Context, query string, _ []driver.NamedValue) (driver.Rows, error) {
+func (jsonRowConn) QueryContext(_ context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
 	columns := []string{
 		"id", "unique_id", "created_at", "updated_at", "deleted_at", "restored_at",
 		"modified_at", "created_by", "updated_by", "deleted_by", "restored_by", "is_deleted", "data",
 	}
-	if strings.Contains(query, "WHERE id = 42") {
+	if strings.Contains(query, "WHERE id = $1") && len(args) == 1 && args[0].Value == int64(42) {
 		return &jsonRowRows{columns: columns, values: []driver.Value{
 			int64(42), "record-key", nil, nil, nil, nil, nil, int64(11), nil, int64(7), nil, true,
 			[]byte(`{"name":"Ada"}`),
 		}}, nil
 	}
-	if strings.Contains(query, "WHERE id = 404") {
+	if strings.Contains(query, "WHERE id = $1") && len(args) == 1 && args[0].Value == int64(404) {
 		return &jsonRowRows{columns: columns}, nil
 	}
 	return nil, driver.ErrSkip

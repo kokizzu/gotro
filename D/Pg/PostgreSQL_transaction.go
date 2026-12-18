@@ -299,26 +299,17 @@ func (tx *Tx) QFloat(query string, params ...any) (dest float64) {
 
 // fetch a row to as Base struct
 func (tx *Tx) QBase(table string, id int64) (base Base) {
-	query := `SELECT * FROM ` + S.ZZ(table) + ` WHERE id = ` + I.ToS(id)
-	rows := tx.QAll(query)
-	defer rows.Close()
-	if rows.Next() {
-		rows.ScanStruct(&base)
-		base.DataToMap()
-	}
-	base.Table = table
+	var err error
+	base, _, _, err = tx.QBaseChecked(table, id)
+	L.PanicIf(err, `failed to QBase: table %q, id %d`, table, id)
 	return
 }
 
 // fetch a row to Base struct by unique_id
 func (tx *Tx) QBaseUniq(table, uid string) (base Base) {
-	query := `SELECT * FROM ` + ZZ(table) + ` WHERE unique_id = ` + Z(uid)
-	rows := tx.QAll(query)
-	defer rows.Close()
-	if rows.Next() {
-		rows.ScanStruct(&base)
-		base.DataToMap()
-	}
+	var err error
+	base, _, _, err = tx.QBaseUniqChecked(table, uid)
+	L.PanicIf(err, `failed to QBaseUniq: table %q`, table)
 	return
 }
 

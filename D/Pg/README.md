@@ -94,6 +94,15 @@ identifiers, as with the other `Pg` table helpers. `Pg::DoDelete2` and
 message allows the write, while a nonempty message is added to the supplied
 Ajax map and blocks it.
 
+Go `RDBMS` and `Tx` now also expose `QBaseChecked` and `QBaseUniqChecked`.
+They return `(Base, found, valid, error)`, select the same 13 Base columns,
+bind ID/unique-ID values, and distinguish a missing row from invalid row data.
+Invalid or non-object JSON produces an empty `XData` map and `valid=false`;
+query and scan failures are returned as errors. Nonpositive IDs and empty
+unique IDs are valid missing lookups without a query. The legacy `QBase` and
+`QBaseUniq` methods retain their signatures and panic on database/scan errors,
+delegating through the checked transaction readers.
+
 `Pg::JsonRow(adapter, table, id) { base => ... }` ports Go's
 `RDBMS.JsonRow`. Its callback receives the loaded `Pg::Base` (also when the
 lookup finds no row) and returns an empty string on success or an error message.

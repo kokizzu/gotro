@@ -411,6 +411,11 @@ dictionary values and returns the inserted ID; callers control the transaction.
 empty `pg::Error[]`, and rolls back when it returns errors. It returns begin,
 callback, or commit errors explicitly; unlike Go's helper, it does not recover
 panics or use a string return value to request rollback.
+`Pg::QBaseById` and `Pg::QBaseByUnique` expose separate found/valid flags and
+adapter errors for 13-column Base reads. Go now has matching
+`RDBMS`/`Tx.QBaseChecked` and `QBaseUniqChecked` methods with bound lookup
+values and the same invalid-JSON handling; legacy Go Base readers preserve
+their signatures and panic on database or scan errors.
 `Pg::DoDelete2` and `Pg::DoRestore2` load a `Pg::Base` and invoke a trailing
 policy callback; an empty returned string allows the soft delete or restore,
 while a nonempty message is appended to the caller-owned Ajax map and prevents
