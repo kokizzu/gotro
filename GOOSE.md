@@ -1418,10 +1418,15 @@ booleans, raw top-level binary, binary values nested in JSON arrays/maps, UTC
 timestamps, wide integers, float32 and non-finite floats, and the tested array
 and map shapes (including equivalent typed Go slices/maps). Go's runtime also
 preserves type metadata for typed nil collections, pointers, custom structs,
-and `fmt.Stringer` values; Goose `Any` has no corresponding reflection/type
-metadata, so those values need an explicit representation before their Go
-rendering can be matched. MessagePack timestamps carry only an instant and
-nanoseconds, not Go's location name or monotonic reading.
+and `fmt.Stringer` values. For example, Go renders typed nil `[]any` and
+`map[string]any` as `null`, typed nil `map[int64]any` as `{}`, and a nil
+interface as an empty string. Goose `Any` has one `Null` tag, so `AnyNull`
+matches the nil-interface result but cannot preserve those typed-nil
+distinctions inside MessagePack-backed maps. Supporting them requires carrying
+collection type metadata in the dynamic representation. Pointers, custom
+structs, and `fmt.Stringer` values likewise need explicit adapters because
+Goose has no Go-style runtime reflection. MessagePack timestamps carry only an
+instant and nanoseconds, not Go's location name or monotonic reading.
 In-memory chains reload as themselves. File-backed chains with auto-refresh
 enabled compare the file mtime on every render and read/reparse only when it
 changes. Go does this through `os.Stat`; Goose uses a small `Z/zmtime.c` sidecar

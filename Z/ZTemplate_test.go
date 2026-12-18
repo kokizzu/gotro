@@ -226,12 +226,18 @@ func TestMarkerLengthAndEmptyKeyBoundaries(t *testing.T) {
 }
 
 func TestTemplateValueConversionEdges(t *testing.T) {
+	var nilAnySlice []any
+	var nilStringMap map[string]any
+	var nilIntMap map[int64]any
 	cases := []struct {
 		name  string
 		value any
 		want  string
 	}{
 		{name: `nil`, value: nil, want: ``},
+		{name: `typed nil any slice`, value: nilAnySlice, want: `null`},
+		{name: `typed nil string map`, value: nilStringMap, want: `null`},
+		{name: `typed nil signed integer map`, value: nilIntMap, want: `{}`},
 		{name: `boolean`, value: false, want: `false`},
 		{name: `raw bytes`, value: []byte("raw \x00\xff"), want: "raw \x00\xff"},
 		{name: `wide unsigned`, value: ^uint64(0), want: `18446744073709551615`},
