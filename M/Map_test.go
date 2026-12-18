@@ -88,6 +88,35 @@ func TestSX_FromJson(t *testing.T) {
 	})
 }
 
+func TestSXFromJsonDynamicNumberKinds(t *testing.T) {
+	values := SX{"keep": true, "replace": "old"}
+	if !values.FromJson(`{"replace":1,"large":9007199254740993,"nested":{"n":2},"array":[3]}`) {
+		t.Fatal("FromJson rejected valid object")
+	}
+	assertJSONFloat := func(path string, value any, want float64) {
+		t.Helper()
+		got, ok := value.(float64)
+		if !ok || got != want {
+			t.Errorf("%s = %#v (%T), want float64(%v)", path, value, value, want)
+		}
+	}
+	assertJSONFloat("replace", values["replace"], 1)
+	assertJSONFloat("large", values["large"], 9007199254740992)
+	nested, ok := values["nested"].(map[string]any)
+	if !ok {
+		t.Fatalf("nested = %#v (%T), want map[string]any", values["nested"], values["nested"])
+	}
+	assertJSONFloat("nested.n", nested["n"], 2)
+	array, ok := values["array"].([]any)
+	if !ok || len(array) != 1 {
+		t.Fatalf("array = %#v (%T), want one-element []any", values["array"], values["array"])
+	}
+	assertJSONFloat("array[0]", array[0], 3)
+	if values["keep"] != true {
+		t.Errorf("merge lost existing field: %#v", values["keep"])
+	}
+}
+
 type mapStringer struct{}
 
 func (mapStringer) String() string { return "stringer-value" }

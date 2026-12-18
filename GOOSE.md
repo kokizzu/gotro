@@ -248,7 +248,11 @@ nil roots, reads only the first encoded value, and retains Go-compatible
 string, binary, and nil key conversion of `S.MsgpAsMap`. The generic
 `AnyMapFromJson`/`AnyMapFromMsgp` preserve their prior exact-number,
 heterogeneous-key, and strict-input behavior; generic `AnyFromJson` and
-`AnyFromMsgp` are unchanged.
+`AnyFromMsgp` are unchanged. `M::FromJson` uses the same float-number decoding
+when merging an object into an explicit dynamic string-keyed map: imported
+numbers, including nested values, become `Float64`, while fields missing from
+the patch remain unchanged. Direct `X::AnyFromJson` continues to preserve
+integer tags.
 Primitive `X::ToBool`, `ToByte`, `ToF`, `ToI`, `ToS`, and `ToU` overloads also
 accept `i8/i16/i32`, `u8/u16/u32`, and `f32`. `X::ToS(f32)` widens exactly to
 `f64` before formatting, matching Go's `float32` conversion path.

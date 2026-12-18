@@ -691,6 +691,9 @@ These packed helpers preserve integer tags. `X::AnyDynamicArrayFromJson` and
 numbers are `Float64`, nil roots are preserved as `AnyNull`, and MessagePack
 reads the first value. `M::ToJson` and `M::ToMsgp` also accept `X::Any` when it
 is null or a map whose top-level keys are strings.
+`M::FromJson` merges object fields into an explicit dynamic map and decodes
+JSON numbers, including nested numbers, as `Float64` like Go's `SX.FromJson`;
+standalone `X::AnyFromJson` continues to preserve integer tags.
 `M::ToJsonPretty` provides the indented JSON form, while `M::IntoJson`,
 `M::IntoMsgp`, and `M::IntoJsonPretty` provide checked variants; all return an
 explicit success flag and reject other root shapes or key types. JSON methods

@@ -146,7 +146,7 @@ fn GetBool(value: X::Any&, key: const u8[:]) -> bool {
 // it, and invalid JSON or a non-object root leaves the destination unchanged.
 fn FromJson(value: X::Any&, source: const u8[:]) -> bool {
     if source.len < 3 { return false; }
-    let parsed, parsed_ok = X::AnyFromJson(source);
+    let parsed, parsed_ok = X::AnyStringMapFromJson(source);
     if !parsed_ok { return false; }
     let parsed_kind = X::AnyKind(parsed);
     if parsed_kind == X::AnyKindNil {
