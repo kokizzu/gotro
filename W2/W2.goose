@@ -1810,36 +1810,86 @@ fn fiber_alpha_valid(value: const u8[:]) -> bool {
     return fiber_alpha_unicode_letters(decoded);
 }
 
-// Fiber's datetime constraint uses time.Parse. Support the common fixed-width
-// numeric date layout, including escaped path delimiters such as 2006\-01\-02.
+fn fiber_datetime_number(value: const u8[:], start: i64, width: i64) -> i64, bool {
+    if start < 0 || width <= 0 || start + width > value.len { return 0, false; }
+    for index in start..start + width {
+        if value[index] < '0' || value[index] > '9' { return 0, false; }
+    }
+    return parse_int(value[start..start + width]);
+}
+
+// Fiber's datetime constraint uses time.Parse. Support numeric year/month/day
+// layouts in any field order, with compact forms and escaped literal separators.
 fn fiber_datetime_numeric_date_matches(layout_input: const u8[:], value: const u8[:]) -> bool {
-    var layout: u8[10] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    var layout: u8[>..] = [];
+    var source_index = 0;
+    while source_index < layout_input.len {
+        if layout_input[source_index] == 92 {
+            source_index++;
+            if source_index >= layout_input.len { return false; }
+        }
+        layout.push(layout_input[source_index]);
+        source_index++;
+    }
+
+    var year:  i64 = 0;
+    var month: i64 = 0;
+    var day:   i64 = 0;
+    var has_year = false;
+    var has_month = false;
+    var has_day = false;
     var layout_index = 0;
-    var layout_length = 0;
-    while layout_index < layout_input.len {
-        if layout_input[layout_index] == 92 { layout_index++; continue; }
-        if layout_length == 10 { return false; }
-        layout[layout_length] = layout_input[layout_index];
-        layout_length++;
+    var value_index = 0;
+    while layout_index < layout.len {
+        if layout_index + 4 <= layout.len && layout[layout_index..layout_index + 4] == "2006" {
+            if has_year { return false; }
+            let parsed, valid = fiber_datetime_number(value, value_index, 4);
+            if !valid { return false; }
+            year = parsed;
+            has_year = true;
+            layout_index += 4;
+            value_index += 4;
+            continue;
+        }
+        if layout_index + 2 <= layout.len && layout[layout_index..layout_index + 2] == "01" {
+            if has_month { return false; }
+            let parsed, valid = fiber_datetime_number(value, value_index, 2);
+            if !valid { return false; }
+            month = parsed;
+            has_month = true;
+            layout_index += 2;
+            value_index += 2;
+            continue;
+        }
+        if layout_index + 2 <= layout.len && layout[layout_index..layout_index + 2] == "02" {
+            if has_day { return false; }
+            let parsed, valid = fiber_datetime_number(value, value_index, 2);
+            if !valid { return false; }
+            day = parsed;
+            has_day = true;
+            layout_index += 2;
+            value_index += 2;
+            continue;
+        }
+        let byte = layout[layout_index];
+        if (byte >= '0' && byte <= '9') || (byte >= 'a' && byte <= 'z') || (byte >= 'A' && byte <= 'Z') { return false; }
+        if value_index >= value.len || value[value_index] != byte { return false; }
         layout_index++;
+        value_index++;
     }
-    if layout_length != 10 || value.len != 10 { return false; }
-    if layout[..4] != "2006" || layout[5..7] != "01" || layout[8..] != "02" { return false; }
-    if (layout[4] >= '0' && layout[4] <= '9') || (layout[7] >= '0' && layout[7] <= '9') { return false; }
-    if value[4] != layout[4] || value[7] != layout[7] { return false; }
-    for index in value.len {
-        if index == 4 || index == 7 { continue; }
-        if value[index] < '0' || value[index] > '9' { return false; }
-    }
-    let year, year_ok = parse_int(value[..4]);
-    let month, month_ok = parse_int(value[5..7]);
-    let day, day_ok = parse_int(value[8..]);
-    if !year_ok || !month_ok || !day_ok || month < 1 || month > 12 || day < 1 { return false; }
+    if value_index != value.len || !has_year || !has_month || !has_day { return false; }
+    if month < 1 || month > 12 || day < 1 { return false; }
     let leap_year = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
     let days_in_month = if month == 2 { if leap_year { 29 } else { 28 } }
         else if month == 4 || month == 6 || month == 9 || month == 11 { 30 }
         else { 31 };
     return day <= days_in_month;
+}
+
+// RouteDateTimeConstraintMatches shares Fiber's supported datetime semantics
+// with generated web routers.
+fn RouteDateTimeConstraintMatches(layout: const u8[:], value: const u8[:]) -> bool {
+    return fiber_datetime_numeric_date_matches(layout, value);
 }
 
 fn fiber_constraint_piece_matches(value: const u8[:], piece: const u8[:], regexes: FiberRouteRegex[:]) -> bool {
@@ -2091,7 +2141,7 @@ fn fiber_constraint_named_matches(value: const u8[:], name: const u8[:], data: c
         if !bound_ok || !numeric_ok { return false; }
         return if name == "min" { numeric >= bound } else { numeric <= bound };
     }
-    if name == "datetime" { return fiber_datetime_numeric_date_matches(data, value); }
+    if name == "datetime" { return RouteDateTimeConstraintMatches(data, value); }
     if name == "regex" { return fiber_regex_matches(regexes, data, value); }
     // Fiber treats unrecognized constraint names as noConstraint.
     return true;
@@ -5860,7 +5910,7 @@ fn append_web_multiple_wildcard_matcher(output: u8[>..]&) {
     output.append("    var route_check = http::Router { method: router.method, path: normalized_path, params: [], allow: router.allow, bad: router.bad };\n    if !http::on(route_check, method, normalized_path) { router.allow = route_check.allow; router.params.clear(); return 0; }\n");
     output.append("    router.allow = route_check.allow;\n    return 1;\n}\n\n");
 }
-fn append_web_router_matcher(output: u8[>..]&, regex_specs: const WebRegexSpec[:]) {
+fn append_web_router_matcher(output: u8[>..]&, regex_specs: const WebRegexSpec[:], use_w2_validators: bool, use_multiple_wildcard_matcher: bool) {
     output.append("struct W2RouteMatcher { method: const u8[:], path: const u8[:], allow: u8[..96], bad: bool, params: http::Param[..30] }\n\n");
     output.append("fn w2_route_path(path: const u8[:]) -> u8[>..] {\n");
     output.append("    var end = path.len;\n");
@@ -5887,11 +5937,13 @@ fn append_web_router_matcher(output: u8[>..]&, regex_specs: const WebRegexSpec[:
     output.append("    if name == \"bool\" {\n        return value == \"1\" || value == \"t\" || value == \"T\" || value == \"true\" || value == \"TRUE\" || value == \"True\" || value == \"0\" || value == \"f\" || value == \"F\" || value == \"false\" || value == \"FALSE\" || value == \"False\";\n    }\n");
     output.append("    if name == \"guid\" { return w2_guid_compatible(value); }\n");
     output.append("    if name == \"alpha\" { var decoded: u8[>..] = []; if !http::decode(value, decoded, false) { return false; } return w2_alpha_valid(decoded); }\n");
-    output.append("    if name == \"float\" { return W2::RouteFloat32ConstraintMatches(value); }\n");
+    if use_w2_validators { output.append("    if name == \"float\" { return W2::RouteFloat32ConstraintMatches(value); }\n"); }
+    else { output.append("    if name == \"float\" { return false; }\n"); }
     output.append("    if name == \"minLen\" || name == \"minlen\" || name == \"maxLen\" || name == \"maxlen\" || name == \"len\" {\n        let bound, bound_ok = parse_int(data);\n        if !bound_ok { return false; }\n        if name == \"minLen\" || name == \"minlen\" { return value.len >= bound; }\n        if name == \"maxLen\" || name == \"maxlen\" { return value.len <= bound; }\n        return value.len == bound;\n    }\n");
     output.append("    if name == \"betweenLen\" || name == \"betweenlen\" || name == \"range\" {\n        let separator = find(data, \",\");\n        if separator < 0 { return false; }\n        let lower, lower_ok = parse_int(data[..separator]);\n        let upper, upper_ok = parse_int(trim(data[separator + 1..]));\n        if !lower_ok || !upper_ok { return false; }\n        if name == \"betweenLen\" || name == \"betweenlen\" { return value.len >= lower && value.len <= upper; }\n        let numeric, numeric_ok = parse_int(value);\n        return numeric_ok && numeric >= lower && numeric <= upper;\n    }\n");
     output.append("    if name == \"min\" || name == \"max\" {\n        let bound, bound_ok = parse_int(data);\n        let numeric, numeric_ok = parse_int(value);\n        if !bound_ok || !numeric_ok { return false; }\n        return if name == \"min\" { numeric >= bound } else { numeric <= bound };\n    }\n");
-    output.append("    if name == \"datetime\" { return w2_datetime_numeric_date_matches(data, value); }\n");
+    if use_w2_validators { output.append("    if name == \"datetime\" { return W2::RouteDateTimeConstraintMatches(data, value); }\n"); }
+    else { output.append("    if name == \"datetime\" { return false; }\n"); }
     output.append("    if name == \"regex\" { return w2_regex_matches(value, data); }\n");
     output.append("    return true;\n}\n\n");
     output.append("fn w2_constraints_match(value: const u8[:], constraints: const u8[:]) -> bool {\n    var start = 0;\n    while start <= constraints.len {\n");
@@ -5977,7 +6029,9 @@ fn append_web_router_matcher(output: u8[>..]&, regex_specs: const WebRegexSpec[:
     output.append("    let normalized_pattern = w2_route_path(pattern);\n");
     output.append("    let http_pattern = w2_http_route_pattern(normalized_pattern);\n");
     output.append("    let optional_count = w2_optional_count(normalized_pattern);\n    if w2_route_parameter_count(normalized_pattern) > 30 { router.params.clear(); return false; }\n");
-    output.append("    let multiple_wildcard_match = w2_multiple_wildcard_match(router, original_path, pattern, normalized_pattern, actual_method);\n    if multiple_wildcard_match >= 0 { if multiple_wildcard_match == 0 { router.params.clear(); } return multiple_wildcard_match == 1; }\n");
+    if use_multiple_wildcard_matcher {
+        output.append("    let multiple_wildcard_match = w2_multiple_wildcard_match(router, original_path, pattern, normalized_pattern, actual_method);\n    if multiple_wildcard_match >= 0 { if multiple_wildcard_match == 0 { router.params.clear(); } return multiple_wildcard_match == 1; }\n");
+    }
     output.append("    let inline_wildcard_match = w2_inline_wildcard_match(router, original_path, normalized_pattern, actual_method);\n    if inline_wildcard_match >= 0 { if inline_wildcard_match == 0 { router.params.clear(); } return inline_wildcard_match == 1; }\n");
     output.append("    let wildcard_suffix_match = w2_wildcard_suffix_match(router, original_path, pattern, normalized_pattern, actual_method);\n    if wildcard_suffix_match >= 0 { if wildcard_suffix_match == 0 { router.params.clear(); } return wildcard_suffix_match == 1; }\n");
     output.append("    if optional_count == 0 {\n        let normalized_path = w2_route_path(original_path);\n        let matched = w2_try_route(router, original_path, normalized_path, pattern, actual_method, http_pattern, 0, 0);\n        if !matched { router.params.clear(); }\n        return matched;\n    }\n");
@@ -6011,27 +6065,19 @@ fn append_web_alpha_helpers(output: u8[>..]&) {
     output.append("fn w2_alpha_valid(value: const u8[:]) -> bool {\n    var offset = 0;\n    while offset < value.len {\n        let codepoint, rune_length, valid = w2_utf8_rune(value, offset);\n        if !valid || !w2_unicode_is_letter(codepoint) { return false; }\n        offset += rune_length;\n    }\n    return true;\n}\n\n");
 }
 
-fn append_web_datetime_helpers(output: u8[>..]&) {
-    output.append("fn w2_datetime_numeric_date_matches(layout_input: const u8[:], value: const u8[:]) -> bool {\n");
-    output.append("    var layout: u8[10] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];\n    var layout_index = 0;\n    var layout_length = 0;\n    while layout_index < layout_input.len {\n        if layout_input[layout_index] == 92 { layout_index++; continue; }\n        if layout_length == 10 { return false; }\n        layout[layout_length] = layout_input[layout_index];\n        layout_length++;\n        layout_index++;\n    }\n");
-    output.append("    if layout_length != 10 || value.len != 10 { return false; }\n");
-    output.append("    if layout[..4] != \"2006\" || layout[5..7] != \"01\" || layout[8..] != \"02\" { return false; }\n");
-    output.append("    if (layout[4] >= '0' && layout[4] <= '9') || (layout[7] >= '0' && layout[7] <= '9') { return false; }\n");
-    output.append("    if value[4] != layout[4] || value[7] != layout[7] { return false; }\n    for index in value.len {\n        if index == 4 || index == 7 { continue; }\n        if value[index] < '0' || value[index] > '9' { return false; }\n    }\n");
-    output.append("    let year, year_ok = parse_int(value[..4]);\n    let month, month_ok = parse_int(value[5..7]);\n    let day, day_ok = parse_int(value[8..]);\n    if !year_ok || !month_ok || !day_ok || month < 1 || month > 12 || day < 1 { return false; }\n");
-    output.append("    let leap_year = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);\n");
-    output.append("    let days_in_month = if month == 2 { if leap_year { 29 } else { 28 } } else if month == 4 || month == 6 || month == 9 || month == 11 { 30 } else { 31 };\n");
-    output.append("    return day <= days_in_month;\n}\n\n");
-}
-
 fn BuildWebRoutes(config: GeneratorConfig) -> u8[>..] {
     var output: u8[>..] = [];
     let regex_specs = web_route_regex_specs(config);
-    var has_upload_route = false;
-    for route in config.Routes { if route.UploadField.len > 0 { has_upload_route = true; break; } }
+    var has_multiple_wildcard_route = false;
+    for route in config.Routes {
+        if fiber_multiple_wildcard_count(route.Path) > 1 { has_multiple_wildcard_route = true; break; }
+    }
     output.append("import http from \"github.com/kaitk/goose-http@v0.5.10\";\n");
-    if has_upload_route {
-        let goose_import_path = if config.GooseImportPath.len > 0 { config.GooseImportPath } else { "github.com/kokizzu/gotro/W2" };
+    let goose_import_path = if config.GooseImportPath.len > 0 { config.GooseImportPath } else { "github.com/kokizzu/gotro/W2" };
+    if config.Routes.len > 0 {
+        output.append("import W2 from ");
+        append_js_string(output, goose_import_path);
+        output.append(";\n");
         var goose_base_import_path: u8[>..] = [];
         if S::EndsWith(goose_import_path, "/W2") {
             goose_base_import_path.append(goose_import_path[..goose_import_path.len - 3]);
@@ -6047,9 +6093,6 @@ fn BuildWebRoutes(config: GeneratorConfig) -> u8[>..] {
             output.append(";\n");
         }
         output.append("import hash from \"github.com/kaitk/goose-hash@v0.0.4\";\n");
-        output.append("import W2 from ");
-        append_js_string(output, goose_import_path);
-        output.append(";\n");
         output.append("import W2Http from ");
         append_js_string(output, str(goose_import_path, "/http"));
         output.append(";\n");
@@ -6064,8 +6107,7 @@ fn BuildWebRoutes(config: GeneratorConfig) -> u8[>..] {
     output.append("fn w2_guid_compatible(input: const u8[:]) -> bool {\n    if input.len == 38 { return w2_guid_valid(input[1..input.len - 1]); }\n    return w2_guid_valid(input);\n}\n\n");
     append_web_unicode_letter_ranges(output);
     append_web_alpha_helpers(output);
-    append_web_datetime_helpers(output);
-    append_web_router_matcher(output, regex_specs);
+    append_web_router_matcher(output, regex_specs, config.Routes.len > 0, has_multiple_wildcard_route);
     output.append("inline fn w2_route(req: const http::Request&, body: const u8[:], out: http::Reply) {\n");
     output.append("    var r = http::router(req);\n");
     if config.Routes.len == 0 {

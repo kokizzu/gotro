@@ -152,6 +152,30 @@ fn main() {
     assert(constrained_datetime_nonleap_century_status == 200 && !W2::RouteMatches(constrained_datetime_nonleap_century_req, "GET", "/dates/:date<datetime(2006\\-01\\-02)>"));
     let constrained_datetime_invalid_format_req, constrained_datetime_invalid_format_status = http::parse("GET /dates/2005-1-01 HTTP/1.1\r\nHost: example.test\r\n\r\n");
     assert(constrained_datetime_invalid_format_status == 200 && !W2::RouteMatches(constrained_datetime_invalid_format_req, "GET", "/dates/:date<datetime(2006\\-01\\-02)>"));
+    let datetime_fixture = L::ReadFile("W2/testdata/fiber_datetime_constraint_parity.tsv");
+    assert(datetime_fixture.len > 0);
+    let datetime_lines = S::Split(datetime_fixture, "\n");
+    var datetime_cases = 0;
+    for line in datetime_lines {
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 4);
+        var escaped_layout: u8[>..] = [];
+        for byte in fields[1] {
+            if byte == '-' || byte == '.' { escaped_layout.push(92); }
+            escaped_layout.push(byte);
+        }
+        let date_route = str("/dates/:date<datetime(", escaped_layout, ")>");
+        let request_text = str("GET /dates/", fields[2], " HTTP/1.1\r\nHost: example.test\r\n\r\n");
+        let date_req, date_status = http::parse(request_text);
+        assert(date_status == 200);
+        let want = fields[3] == "true";
+        let got = W2::RouteMatches(date_req, "GET", date_route);
+        if got != want { print("DateTime route constraint mismatch: ", fields[0], " layout=", fields[1], " value=", fields[2], " got=", got, " want=", want); }
+        assert(got == want);
+        datetime_cases++;
+    }
+    assert(datetime_cases == 14);
     let constrained_regex_req, constrained_regex_status = http::parse("GET /codes/AB123 HTTP/1.1\r\nHost: example.test\r\n\r\n");
     assert(constrained_regex_status == 200);
     var compiled_regex_route = W2::CompileFiberRoute("/codes/:code<regex(^[A-Z]{2}[0-9]+$);minLen(5)>");
@@ -1468,6 +1492,7 @@ fn main() {
     let web = W2::BuildWebRoutes(config);
     assert(find(web, "github.com/kaitk/goose-http@v0.5.10") >= 0);
     assert(find(web, "import W2 from \"example.org/gotro/W2\";") >= 0);
+    assert(CountOccurrences(web, "import W2 from \"example.org/gotro/W2\";") == 1);
     assert(find(web, "import W2Http from \"example.org/gotro/W2/http\";") >= 0);
     assert(find(web, "struct W2RouteMatcher") >= 0);
     assert(find(web, "fn w2_route_match(router: W2RouteMatcher&") >= 0);
@@ -1478,12 +1503,11 @@ fn main() {
     assert(find(web, "w2_inline_wildcard_match(router, original_path, normalized_pattern, actual_method)") >= 0);
     assert(find(web, "recursive fn w2_multiple_wildcard_match_at(") >= 0);
     assert(find(web, "fn w2_multiple_wildcard_dynamic_suffix_match(") >= 0);
-    assert(find(web, "w2_multiple_wildcard_match(router, original_path, pattern, normalized_pattern, actual_method)") >= 0);
+    assert(find(web, "w2_multiple_wildcard_match(router, original_path, pattern, normalized_pattern, actual_method)") == -1);
     assert(find(web, "fn w2_route_params_match_constraints(pattern: const u8[:],") >= 0);
     assert(find(web, "w2_route_params_match_constraints(pattern, router.params)") >= 0);
     assert(find(web, "W2::RouteFloat32ConstraintMatches(value)") >= 0);
-    assert(find(web, "fn w2_datetime_numeric_date_matches(") >= 0);
-    assert(find(web, "w2_datetime_numeric_date_matches(data, value)") >= 0);
+    assert(find(web, "W2::RouteDateTimeConstraintMatches(data, value)") >= 0);
     assert(find(web, "import regex;") >= 0);
     assert(find(web, "let w2_route_regex_0 = regex::compile(\"[A-Z]{2}[0-9]+\")") >= 0);
     assert(find(web, "regex::compile(\"AB\")") >= 0 && find(web, "regex::compile(\"CD\")") >= 0);
@@ -1502,6 +1526,18 @@ fn main() {
     let cli = W2::BuildCliArgs(config);
     assert(find(cli, "args[0] == \"Login\"") >= 0);
     assert(find(cli, "handleLoginCli(args[1..]);") >= 0);
+
+    var no_upload_routes: W2::RouteSpec[>..] = [];
+    no_upload_routes.push(W2::RouteSpec { Name: "PlainDate", Method: "GET", Path: "/dates/:date<datetime(20060102)>", Handler: "handle_plain_date", .. });
+    let no_upload_web = W2::BuildWebRoutes(W2::GeneratorConfig { GooseImportPath: config.GooseImportPath, Routes: no_upload_routes, .. });
+    assert(find(no_upload_web, "import W2 from \"example.org/gotro/W2\";") >= 0);
+    assert(CountOccurrences(no_upload_web, "import W2 from \"example.org/gotro/W2\";") == 1);
+    for dependency in ["A", "B", "F", "I", "L", "M", "S", "X"] {
+        assert(find(no_upload_web, str("import ", dependency, " from \"example.org/gotro/", dependency, "\";")) >= 0);
+    }
+    assert(find(no_upload_web, "import hash from \"github.com/kaitk/goose-hash@v0.0.4\";") >= 0);
+    assert(find(no_upload_web, "import W2Http from \"example.org/gotro/W2/http\";") >= 0);
+    assert(find(no_upload_web, "W2::RouteDateTimeConstraintMatches(data, value)") >= 0);
 
     let graphql = W2::BuildGraphqlSDL(config);
     assert(find(graphql, "type Mutation {") >= 0);
@@ -1522,6 +1558,9 @@ fn main() {
     let empty_web = W2::BuildWebRoutes(empty_config);
     assert(find(empty_web, "http::otherwise(r, out);") >= 0);
     assert(find(empty_web, "import W2 from") == -1);
+    assert(find(empty_web, "W2::RouteFloat32ConstraintMatches") == -1);
+    assert(find(empty_web, "W2::RouteDateTimeConstraintMatches") == -1);
+    assert(find(empty_web, "let multiple_wildcard_match = w2_multiple_wildcard_match") == -1);
     assert(find(empty_web, "else { http::otherwise") == -1);
     let empty_graphql = W2::BuildGraphqlSDL(empty_config);
     assert(find(empty_graphql, "_empty: Boolean") >= 0);

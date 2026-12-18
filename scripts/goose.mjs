@@ -3038,7 +3038,9 @@ async function runW2HttpServerIntegration() {
   const directory = mkdtempSync(path.join(root, 'W2', '.tmp-w2-http-'));
   const webPath = path.join(directory, 'server.goose');
   const cliPath = path.join(directory, 'cli.goose');
+  const plainWebPath = path.join(directory, 'plain-date.goose');
   const executable = path.join(directory, 'server');
+  const plainExecutable = path.join(directory, 'plain-date');
   const manyCapturePattern = `/api/many/${Array.from({ length: 30 }, (_, index) => `:p${index + 1}`).join('/')}`;
   const probe = net.createServer();
   let child = null;
@@ -3060,6 +3062,7 @@ async function runW2HttpServerIntegration() {
         ...process.env,
         GOTRO_W2_WEB_PATH: webPath,
         GOTRO_W2_CLI_PATH: cliPath,
+        GOTRO_W2_PLAIN_WEB_PATH: plainWebPath,
         GOTRO_W2_HTTP_PORT: String(port),
       },
       encoding: 'utf8',
@@ -3103,6 +3106,20 @@ async function runW2HttpServerIntegration() {
         return;
       }
       throw new Error(`generated W2 server build failed (${built.status}): ${buildOutput}`);
+    }
+
+    const plainSource = readFileSync(plainWebPath, 'utf8');
+    if (!plainSource.includes('import W2 from "..";') || !plainSource.includes('W2::RouteDateTimeConstraintMatches(data, value)')) {
+      throw new Error('generated no-upload W2 route omitted the shared date validator import');
+    }
+    writeFileSync(plainWebPath, `${plainSource}\nfn plain_date_handler(req: const http::Request&, body: const u8[:], out: http::Reply, router: http::Router&) {\n    http::start(out, 200);\n    http::field(out, "Content-Type", "text/plain");\n    http::finish(out, http::NO_TYPE, "plain");\n}\n`);
+    const plainBuilt = spawnSync(goose, ['build', '-o', plainExecutable, plainWebPath], {
+      cwd: root,
+      encoding: 'utf8',
+    });
+    if (plainBuilt.error) throw plainBuilt.error;
+    if (plainBuilt.status !== 0) {
+      throw new Error(`generated W2 no-upload server build failed (${plainBuilt.status}): ${plainBuilt.stderr || plainBuilt.stdout}`);
     }
 
     const file = 'W2/generated server (temporary)';
@@ -3350,6 +3367,22 @@ async function runW2HttpServerIntegration() {
     if (invalidDatetimeResponse.status === 200) {
       throw new Error(`generated W2 datetime route accepted an invalid date: ${JSON.stringify(invalidDatetimeResponse)}`);
     }
+    const compactDatetimeResponse = await requestPath('/API/DATES/COMPACT/20240229');
+    if (compactDatetimeResponse.status !== 200 || compactDatetimeResponse.body !== '20240229') {
+      throw new Error(`generated W2 compact datetime route failed: ${JSON.stringify(compactDatetimeResponse)}`);
+    }
+    const invalidCompactDatetimeResponse = await requestPath('/API/DATES/COMPACT/20230229');
+    if (invalidCompactDatetimeResponse.status === 200) {
+      throw new Error(`generated W2 compact datetime route accepted an invalid date: ${JSON.stringify(invalidCompactDatetimeResponse)}`);
+    }
+    const dayFirstDatetimeResponse = await requestPath('/API/DATES/DAY-FIRST/29-02-2024');
+    if (dayFirstDatetimeResponse.status !== 200 || dayFirstDatetimeResponse.body !== '29-02-2024') {
+      throw new Error(`generated W2 day-first datetime route failed: ${JSON.stringify(dayFirstDatetimeResponse)}`);
+    }
+    const invalidDayFirstDatetimeResponse = await requestPath('/API/DATES/DAY-FIRST/29-02-2023');
+    if (invalidDayFirstDatetimeResponse.status === 200) {
+      throw new Error(`generated W2 day-first datetime route accepted an invalid date: ${JSON.stringify(invalidDayFirstDatetimeResponse)}`);
+    }
     const floatResponse = await requestPath('/API/WEIGHTS/-1.25e3');
     if (floatResponse.status !== 200 || floatResponse.body !== '-1.25e3') {
       throw new Error(`generated W2 float-constrained route returned an unexpected response: ${JSON.stringify(floatResponse)}`);
@@ -3363,8 +3396,8 @@ async function runW2HttpServerIntegration() {
       throw new Error(`generated W2 float-constrained route accepted an overflow: ${JSON.stringify(floatOverflowResponse)}`);
     }
     const floatUnderflowResponse = await requestPath('/API/WEIGHTS/1e-999');
-    if (floatUnderflowResponse.status === 200) {
-      throw new Error(`generated W2 float-constrained route accepted an underflow: ${JSON.stringify(floatUnderflowResponse)}`);
+    if (floatUnderflowResponse.status !== 200 || floatUnderflowResponse.body !== '1e-999') {
+      throw new Error(`generated W2 float-constrained route rejected a valid underflow: ${JSON.stringify(floatUnderflowResponse)}`);
     }
     const optionalIntMissingResponse = await requestPath('/API/OPTIONAL-INT');
     if (optionalIntMissingResponse.status !== 200 || optionalIntMissingResponse.body !== 'missing') {

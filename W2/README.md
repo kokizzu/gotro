@@ -243,10 +243,10 @@ underscores, overflow rejection, and underflow to zero. `alpha` uses Go's
 Unicode Letter categories from Unicode 15.0.
 It percent-decodes the value for validation and rejects combining marks and
 invalid UTF-8, while route parameter access retains the original path bytes.
-`datetime` supports fixed-width numeric dates using a four-digit year, two-digit
-month, and two-digit day, with one-byte nonnumeric separators (for example, Fiber's
-`datetime(2006\-01\-02)`); it validates month lengths and leap years. Other Go
-time layout tokens remain unsupported. W2 fixes path settings to Fiber's
+`datetime` supports fixed-width numeric year/month/day fields in any order,
+including compact `20060102` layouts and escaped literal separators (for example,
+Fiber's `datetime(2006\-01\-02)`); it validates month lengths and leap years.
+Other Go time layout tokens remain unsupported. W2 fixes path settings to Fiber's
 defaults (`CaseSensitive: false`, `StrictRouting: false`, and
 `UnescapePath: false`); it has no switches for Fiber's alternate settings.
 Percent escapes remain in captured values, matching Fiber's default

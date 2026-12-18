@@ -14,11 +14,13 @@ import W2 from ".";
 import W2Http from "./http";
 
 fn main() {
-    var web_path:  u8[>..] = [];
-    var cli_path:  u8[>..] = [];
-    var port_text: u8[>..] = [];
+    var web_path:       u8[>..] = [];
+    var cli_path:       u8[>..] = [];
+    var plain_web_path: u8[>..] = [];
+    var port_text:      u8[>..] = [];
     assert(env("GOTRO_W2_WEB_PATH", web_path));
     assert(env("GOTRO_W2_CLI_PATH", cli_path));
+    assert(env("GOTRO_W2_PLAIN_WEB_PATH", plain_web_path));
     assert(env("GOTRO_W2_HTTP_PORT", port_text));
     var port: i64 = 0;
     for byte in port_text {
@@ -123,6 +125,12 @@ fn main() {
         Name: "Date", Method: "GET", Path: "/dates/:date<datetime(2006\\-01\\-02)>", Handler: "constrained_handler", ..
     });
     routes.push(W2::RouteSpec {
+        Name: "CompactDate", Method: "GET", Path: "/dates/compact/:date<datetime(20060102)>", Handler: "constrained_handler", ..
+    });
+    routes.push(W2::RouteSpec {
+        Name: "DayFirstDate", Method: "GET", Path: "/dates/day-first/:date<datetime(02\\-01\\-2006)>", Handler: "constrained_handler", ..
+    });
+    routes.push(W2::RouteSpec {
         Name: "Weight", Method: "GET", Path: "/weights/:value<float>", Handler: "weight_handler", ..
     });
     routes.push(W2::RouteSpec {
@@ -152,4 +160,18 @@ fn main() {
         ..
     };
     assert(W2::GenerateGooseHttpAndCli(config, web_path, cli_path));
+
+    var plain_routes: W2::RouteSpec[>..] = [];
+    plain_routes.push(W2::RouteSpec {
+        Name: "Plain", Method: "GET", Path: "/plain-date", Handler: "plain_date_handler", ..
+    });
+    let plain_config = W2::GeneratorConfig {
+        ProjectName:     "w2-http-plain-smoke",
+        ApiPrefix:       "/api",
+        GooseImportPath: "..",
+        Port:            port,
+        Routes:          plain_routes,
+        ..
+    };
+    assert(L::CreateFile(plain_web_path, W2::BuildWebRoutes(plain_config)));
 }

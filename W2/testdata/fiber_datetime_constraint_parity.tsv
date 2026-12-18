@@ -1,0 +1,15 @@
+#case|layout|value|valid
+ymd_dash_leap|2006-01-02|2024-02-29|true
+ymd_dash_nonleap|2006-01-02|1900-02-29|false
+ymd_compact_separators_rejected|20060102|2024-02-29|false
+ymd_compact_leap|20060102|20240229|true
+ymd_compact_nonleap|20060102|20230229|false
+dmy_dash_leap|02-01-2006|29-02-2024|true
+dmy_dash_nonleap|02-01-2006|29-02-1900|false
+mdy_dash_leap|01-02-2006|02-29-2024|true
+mdy_dash_nonleap|01-02-2006|02-29-2023|false
+ymd_dot_leap|2006.01.02|2024.02.29|true
+ymd_dot_nonleap|2006.01.02|2023.02.29|false
+ymd_underscore_leap|2006_01_02|2024_02_29|true
+ymd_underscore_nonleap|2006_01_02|2023_02_29|false
+year_zero|20060102|00000101|true

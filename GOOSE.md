@@ -337,9 +337,10 @@ float literals, valid digit underscores, overflow rejection, and underflow to
 zero.
 Alpha validates percent-decoded UTF-8 against the same Unicode 15.0 Letter
 category table used by Go's Unicode data.
-`datetime` supports fixed-width numeric dates with a four-digit year, two-digit
-month and day, and one-byte separators (for example, Fiber's `datetime(2006\-01\-02)`),
-including month-length and leap-year validation. Regex uses Goose's regex
+`datetime` supports fixed-width numeric year/month/day fields in any order,
+including compact `20060102` layouts and escaped literal separators such as
+Fiber's `datetime(2006\-01\-02)`. It validates month lengths and leap years;
+other Go time layout tokens remain unsupported. Regex uses Goose's regex
 standard library with unanchored `MatchString` behavior. Top-level alternatives
 are compiled branch by branch, preserving edge anchors such as `^left|right$`;
 simple whole-pattern `^`, `$`, `\A`, and `\z` anchors are also supported. Other
