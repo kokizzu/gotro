@@ -64,6 +64,39 @@ fn assert_pretty_nested_entry(key: const u8[:], value: X::Any&, expected: const 
 }
 
 fn main() {
+    var dynamic_set_map, dynamic_set_map_ok = X::AnyFromJson("{\"keep\":true,\"replace\":1}");
+    assert(dynamic_set_map_ok);
+    let dynamic_set_replacement = X::AnyFloat(2.5);
+    assert(M::Set(dynamic_set_map, "replace", dynamic_set_replacement));
+    let dynamic_set_added = X::AnyString("value");
+    assert(M::Set(dynamic_set_map, "added", dynamic_set_added));
+    let dynamic_set_replaced, dynamic_set_replaced_ok = X::AnyMapGetString(dynamic_set_map, "replace");
+    let dynamic_set_replaced_float, dynamic_set_replaced_float_ok = X::AnyAsFloat(dynamic_set_replaced);
+    let dynamic_set_keep, dynamic_set_keep_ok = X::AnyMapGetString(dynamic_set_map, "keep");
+    let dynamic_set_keep_bool, dynamic_set_keep_bool_ok = X::AnyAsBool(dynamic_set_keep);
+    let dynamic_set_added_value, dynamic_set_added_ok = X::AnyMapGetString(dynamic_set_map, "added");
+    let dynamic_set_added_text, dynamic_set_added_text_ok = X::AnyAsString(dynamic_set_added_value);
+    assert(dynamic_set_replaced_ok && dynamic_set_replaced_float_ok && dynamic_set_replaced_float == 2.5);
+    assert(dynamic_set_keep_ok && dynamic_set_keep_bool_ok && dynamic_set_keep_bool);
+    assert(dynamic_set_added_ok && dynamic_set_added_text_ok && dynamic_set_added_text == "value");
+
+    let dynamic_set_null = X::AnyNull();
+    assert(!M::Set(dynamic_set_null, "key", dynamic_set_replacement));
+    let dynamic_set_scalar = X::AnyInt(1);
+    assert(!M::Set(dynamic_set_scalar, "key", dynamic_set_replacement));
+    let dynamic_set_invalid_item = X::AnyInvalid();
+    let dynamic_set_before_invalid_item = X::AnyToMsgp(dynamic_set_map);
+    assert(!M::Set(dynamic_set_map, "invalid", dynamic_set_invalid_item));
+    assert(X::AnyToMsgp(dynamic_set_map) == dynamic_set_before_invalid_item);
+
+    var dynamic_set_non_string_builder = X::AnyMapBegin();
+    let dynamic_set_non_string_item = X::AnyBool(true);
+    assert(X::AnyMapAppendInt(dynamic_set_non_string_builder, 1, dynamic_set_non_string_item));
+    var dynamic_set_non_string_map = X::AnyMapFinish(dynamic_set_non_string_builder);
+    let dynamic_set_before_non_string = X::AnyToMsgp(dynamic_set_non_string_map);
+    assert(!M::Set(dynamic_set_non_string_map, "key", dynamic_set_replacement));
+    assert(X::AnyToMsgp(dynamic_set_non_string_map) == dynamic_set_before_non_string);
+
     let dynamic_key_map, dynamic_key_map_ok = X::AnyFromJson("{\"z\":1,\"a\":2,\"m\":3}");
     assert(dynamic_key_map_ok);
     let dynamic_keys, dynamic_keys_ok = M::Keys(dynamic_key_map);

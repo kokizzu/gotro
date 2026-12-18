@@ -1261,6 +1261,9 @@ The `M::Keys(X::Any)` and `M::SortedKeys(X::Any)` overloads return owned
 require a map with string keys, collapse duplicate MessagePack keys, and return
 bytewise-sorted unique keys; `Keys` is deterministic where Go's `SX.Keys`
 order is unspecified.
+`M::Set(X::Any&, key, item)` inserts or replaces a value in an explicit
+string-keyed map and returns success. It rejects null/non-map roots, mixed or
+non-string keys, and invalid `X::Any` values without changing the map.
 Generated struct converters or hand-written
 adapters can format record and nullable-pointer values, and callbacks can
 implement Stringer-style text. Null roots and empty maps produce empty output;

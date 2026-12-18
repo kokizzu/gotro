@@ -724,6 +724,9 @@ text in that callback; Goose does not introspect Go runtime types.
 owned `A::StringList` values plus a success flag. They accept null as empty,
 require string keys, collapse duplicate encoded keys, and return bytewise-sorted
 unique keys; `Keys` is deterministic where Go's map order is unspecified.
+`M::Set` inserts or replaces a value in an explicit string-keyed `X::Any` map
+and returns success; invalid roots, mixed/non-string keys, and invalid values
+are rejected without mutation.
 
 `M::GetMSI`, `GetMSF`, and `GetMSB` project nested maps from `X::Any`; they
 return a success flag for the nested map shape and skip incompatible members.

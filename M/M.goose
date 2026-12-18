@@ -521,6 +521,25 @@ fn any_string_keys(value: X::Any&) -> A::StringList, bool {
     return result, true;
 }
 
+fn any_string_map_valid(value: X::Any&) -> bool {
+    let count, map_valid = X::AnyMapLen(value);
+    if !map_valid { return false; }
+    for index in count {
+        let key, _, entry_valid = X::AnyMapEntry(value, index);
+        if !entry_valid { return false; }
+        let _, key_valid = X::AnyAsString(key);
+        if !key_valid { return false; }
+    }
+    return true;
+}
+
+// Set replaces or inserts one value in an explicit dynamic string-keyed map.
+// Invalid roots, non-string keys, and invalid Any values are rejected.
+fn Set(value: X::Any&, key: const u8[:], item: X::Any&) -> bool {
+    if !any_string_map_valid(value) { return false; }
+    return X::AnyMapSetString(value, key, item);
+}
+
 // Keys returns unique, owned string keys from an explicit dynamic map. Null
 // maps match Go's empty-map result.
 fn Keys(value: X::Any&) -> A::StringList, bool {

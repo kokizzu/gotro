@@ -137,6 +137,18 @@ func TestSXKeyCollections(t *testing.T) {
 	}
 }
 
+func TestSXSet(t *testing.T) {
+	values := SX{"keep": true, "replace": int64(1)}
+	values.Set("replace", float64(2.5))
+	values.Set("added", "value")
+	if got, ok := values["replace"].(float64); !ok || got != 2.5 {
+		t.Errorf("replaced value = %#v (%T), want float64(2.5)", values["replace"], values["replace"])
+	}
+	if values["added"] != "value" || values["keep"] != true {
+		t.Errorf("Set lost or failed to add fields: %#v", values)
+	}
+}
+
 type mapStringer struct{}
 
 func (mapStringer) String() string { return "stringer-value" }
