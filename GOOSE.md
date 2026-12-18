@@ -1525,23 +1525,34 @@ effects.
 `Pg::DoForcedInsert` inserts a homogeneous typed dictionary and overwrites
 `created_by` with the actor. `Pg::DoInsertStrings` checks `unique_id` first and
 returns without inserting when the row already exists; a missing key still
-attempts the insert. Both return an ID, a found flag, and driver errors rather
-than panicking on database failures.
-`Pg::DoUpdate` ports the typed update-by-ID path and always overwrites
-`updated_by` with the actor; `Pg::DoUpdateStrings` also resolves a missing ID
-through `unique_id`, then updates that field along with the other supplied
-values. Goose's typed dictionaries cannot carry mixed Go `any` values, so each
-update dictionary uses one PostgreSQL-supported parameter type. Both return
-whether any row changed plus driver errors, and leave transaction ownership to
-the caller. `Pg::DoUpsertById` updates an existing positive ID, inserts a
-missing positive ID explicitly, or lets PostgreSQL allocate an ID for a
-non-positive value. `Pg::DoUpsertStrings` selects by positive ID first, then
-by the string map's `unique_id`, and inserts when neither identifies a row.
-Both override `created_by` or `updated_by` with the actor and return the chosen
-ID, a success flag, and driver errors; callers own transaction boundaries.
-These typed entry points keep ID and unique-ID metadata explicit because
-Goose dictionaries cannot mix the integer and string values held together in
-Go's `M.SX`. `Pg::DoDelete`, `Pg::DoRestore`, and `Pg::DoWipeUnwipe` port the
+attempts the insert. `Pg::DoUpdate` ports the typed update-by-ID path and
+always overwrites `updated_by` with the actor; `Pg::DoUpdateStrings` also
+resolves a missing ID through `unique_id`, then updates that field along with
+the other supplied values. `Pg::DoUpsertById` updates an existing positive ID,
+inserts a missing positive ID explicitly, or lets PostgreSQL allocate an ID
+for a non-positive value. `Pg::DoUpsertStrings` selects by positive ID first,
+then by the string map's `unique_id`, and inserts when neither identifies a
+row. These methods return an ID/success result and PostgreSQL errors instead
+of panicking; callers retain transaction ownership.
+
+`Pg::DoForcedInsertAny`, `Pg::DoInsertAny`, `Pg::DoUpdateAny`, and
+`Pg::DoUpsertAny` accept a string-keyed `X::Any` map, closing the mixed-value
+`M.SX` CRUD gap. They bind supported null, boolean, signed/unsigned integer,
+float, string, binary, array, and map values through `ParamAny`; nested arrays
+and maps are JSON text and need JSON/JSONB column context. Insert operations
+replace `created_by`, and updates replace `updated_by`, with the supplied
+actor. Insert checks a string `unique_id`; update resolves a missing ID by
+string `unique_id` and omits an empty `unique_id` assignment; upsert selects a
+positive signed-range integer ID first and then `unique_id`. Missing positive
+IDs are inserted explicitly, while an absent/non-positive ID uses the table
+sequence. A null map is treated as empty. Non-string or duplicate keys,
+invalid values, and unsupported MessagePack extensions fail before database
+access; query and write errors are returned in `pg::Error[]`. The encoded
+MessagePack map cannot retain whether a positive integer originated as Go's
+`int64` or `uint64`, so upsert accepts values convertible to signed `i64` for
+that key. All four methods return explicit success/error results and leave
+transaction ownership to the caller. `Pg::DoDelete`, `Pg::DoRestore`, and
+`Pg::DoWipeUnwipe` port the
 transaction soft-delete helpers with bound values and explicit affected-row/
 error results; the caller owns transaction boundaries, and
 non-delete/restore actions issue no SQL.

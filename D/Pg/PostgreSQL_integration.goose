@@ -1525,6 +1525,119 @@ fn main() {
     duplicate_strings.insert("unique_id", "user-key");
     let duplicate_record_id, duplicate_record, duplicate_errors = Pg::DoInsertStrings(adapter, "users", 7, duplicate_strings);
     assert(duplicate_errors.len == 0 && !duplicate_record && duplicate_record_id == 0);
+    var any_insert_builder = X::AnyMapBegin();
+    let any_insert_name = X::AnyString("Mixed insert");
+    let any_insert_unique = X::AnyString("mixed-insert-key");
+    let any_insert_score = X::AnyInt(31);
+    let any_insert_active = X::AnyBool(true);
+    let any_insert_null = X::AnyNull();
+    let any_insert_created_by = X::AnyInt(999);
+    assert(X::AnyMapAppendString(any_insert_builder, "name", any_insert_name));
+    assert(X::AnyMapAppendString(any_insert_builder, "unique_id", any_insert_unique));
+    assert(X::AnyMapAppendString(any_insert_builder, "score", any_insert_score));
+    assert(X::AnyMapAppendString(any_insert_builder, "active", any_insert_active));
+    assert(X::AnyMapAppendString(any_insert_builder, "nullable_value", any_insert_null));
+    assert(X::AnyMapAppendString(any_insert_builder, "created_by", any_insert_created_by));
+    var any_insert_data_builder = X::AnyMapBegin();
+    let any_insert_role = X::AnyString("editor");
+    let any_insert_weight = X::AnyFloat(1.25);
+    assert(X::AnyMapAppendString(any_insert_data_builder, "role", any_insert_role));
+    assert(X::AnyMapAppendString(any_insert_data_builder, "weight", any_insert_weight));
+    var any_insert_data = X::AnyMapFinish(any_insert_data_builder);
+    assert(X::AnyMapAppendString(any_insert_builder, "data", any_insert_data));
+    var any_insert_values = X::AnyMapFinish(any_insert_builder);
+    let any_insert_id, any_inserted, any_insert_errors = Pg::DoInsertAny(
+        adapter, "sample_records", 7, any_insert_values,
+    );
+    assert(any_insert_errors.len == 0 && any_inserted && any_insert_id == 91);
+    let forced_any_values, forced_any_valid = X::AnyFromJson("{\"created_by\":999,\"name\":\"Forced any\"}");
+    assert(forced_any_valid);
+    let forced_any_id, forced_any_inserted, forced_any_errors = Pg::DoForcedInsertAny(
+        adapter, "sample_records", 7, forced_any_values,
+    );
+    assert(forced_any_errors.len == 0 && forced_any_inserted && forced_any_id == 94);
+    let duplicate_any_values, duplicate_any_valid = X::AnyFromJson("{\"name\":\"Duplicate any\",\"unique_id\":\"record-key\"}");
+    assert(duplicate_any_valid);
+    let duplicate_any_id, duplicate_any_inserted, duplicate_any_errors = Pg::DoInsertAny(
+        adapter, "sample_records", 7, duplicate_any_values,
+    );
+    assert(duplicate_any_errors.len == 0 && !duplicate_any_inserted && duplicate_any_id == 0);
+    let update_any_values, update_any_valid = X::AnyFromJson(
+        "{\"active\":false,\"data\":{\"role\":\"admin\",\"weight\":2.5},\"name\":\"Mixed update\",\"nullable_value\":null,\"score\":42,\"unique_id\":\"\",\"updated_by\":999}",
+    );
+    assert(update_any_valid);
+    let update_any_ok, update_any_errors = Pg::DoUpdateAny(adapter, "sample_records", 43, 7, update_any_values);
+    assert(update_any_ok && update_any_errors.len == 0);
+    let update_any_unique_values, update_any_unique_valid = X::AnyFromJson(
+        "{\"name\":\"Mixed unique update\",\"unique_id\":\"record-key\",\"updated_by\":999}",
+    );
+    assert(update_any_unique_valid);
+    let update_any_unique_ok, update_any_unique_errors = Pg::DoUpdateAny(
+        adapter, "sample_records", 0, 7, update_any_unique_values,
+    );
+    assert(update_any_unique_ok && update_any_unique_errors.len == 0);
+    let rejected_update_values, rejected_update_valid = X::AnyFromJson("{\"name\":\"Rejected update\"}");
+    assert(rejected_update_valid);
+    let rejected_update_ok, rejected_update_errors = Pg::DoUpdateAny(
+        adapter, "rejected_records", 404, 7, rejected_update_values,
+    );
+    assert(!rejected_update_ok && rejected_update_errors.len > 0);
+    var upsert_any_id_builder = X::AnyMapBegin();
+    let upsert_any_active = X::AnyBool(true);
+    let upsert_any_signed_id = X::AnyInt(42);
+    let upsert_any_name = X::AnyString("Mixed id upsert");
+    let upsert_any_updated_by = X::AnyInt(999);
+    assert(X::AnyMapAppendString(upsert_any_id_builder, "active", upsert_any_active));
+    assert(X::AnyMapAppendString(upsert_any_id_builder, "id", upsert_any_signed_id));
+    assert(X::AnyMapAppendString(upsert_any_id_builder, "name", upsert_any_name));
+    assert(X::AnyMapAppendString(upsert_any_id_builder, "updated_by", upsert_any_updated_by));
+    var upsert_any_id_values = X::AnyMapFinish(upsert_any_id_builder);
+    let upsert_any_existing_id, upsert_any_existing, upsert_any_existing_errors = Pg::DoUpsertAny(
+        adapter, "sample_records", 7, upsert_any_id_values,
+    );
+    assert(upsert_any_existing_errors.len == 0 && upsert_any_existing && upsert_any_existing_id == 42);
+    var upsert_any_new_id_builder = X::AnyMapBegin();
+    let upsert_any_new_created_by = X::AnyInt(999);
+    let upsert_any_new_signed_id = X::AnyInt(47);
+    let upsert_any_new_name = X::AnyString("Mixed positive upsert");
+    let upsert_any_new_unique = X::AnyString("positive-upsert-key");
+    assert(X::AnyMapAppendString(upsert_any_new_id_builder, "created_by", upsert_any_new_created_by));
+    assert(X::AnyMapAppendString(upsert_any_new_id_builder, "id", upsert_any_new_signed_id));
+    assert(X::AnyMapAppendString(upsert_any_new_id_builder, "name", upsert_any_new_name));
+    assert(X::AnyMapAppendString(upsert_any_new_id_builder, "unique_id", upsert_any_new_unique));
+    var upsert_any_new_id_values = X::AnyMapFinish(upsert_any_new_id_builder);
+    let upsert_any_new_id, upsert_any_new_id_ok, upsert_any_new_id_errors = Pg::DoUpsertAny(
+        adapter, "sample_records", 7, upsert_any_new_id_values,
+    );
+    assert(upsert_any_new_id_errors.len == 0 && upsert_any_new_id_ok && upsert_any_new_id == 47);
+    let upsert_any_unique_values, upsert_any_unique_valid = X::AnyFromJson(
+        "{\"name\":\"Mixed unique upsert\",\"unique_id\":\"record-key\"}",
+    );
+    assert(upsert_any_unique_valid);
+    let upsert_any_unique_id, upsert_any_unique, upsert_any_unique_errors = Pg::DoUpsertAny(
+        adapter, "sample_records", 7, upsert_any_unique_values,
+    );
+    assert(upsert_any_unique_errors.len == 0 && upsert_any_unique && upsert_any_unique_id == 42);
+    let upsert_any_new_values, upsert_any_new_valid = X::AnyFromJson(
+        "{\"name\":\"Inserted by Any\",\"score\":55,\"unique_id\":\"any-new-key\"}",
+    );
+    assert(upsert_any_new_valid);
+    let upsert_any_new_id, upsert_any_new, upsert_any_new_errors = Pg::DoUpsertAny(
+        adapter, "sample_records", 7, upsert_any_new_values,
+    );
+    assert(upsert_any_new_errors.len == 0 && upsert_any_new && upsert_any_new_id == 93);
+    var upsert_any_zero_builder = X::AnyMapBegin();
+    let upsert_any_zero_signed_id = X::AnyInt(0);
+    let upsert_any_zero_name = X::AnyString("Inserted with zero id");
+    let upsert_any_zero_unique = X::AnyString("zero-id-upsert-key");
+    assert(X::AnyMapAppendString(upsert_any_zero_builder, "id", upsert_any_zero_signed_id));
+    assert(X::AnyMapAppendString(upsert_any_zero_builder, "name", upsert_any_zero_name));
+    assert(X::AnyMapAppendString(upsert_any_zero_builder, "unique_id", upsert_any_zero_unique));
+    var upsert_any_zero_values = X::AnyMapFinish(upsert_any_zero_builder);
+    let upsert_any_zero_id, upsert_any_zero, upsert_any_zero_errors = Pg::DoUpsertAny(
+        adapter, "sample_records", 7, upsert_any_zero_values,
+    );
+    assert(upsert_any_zero_errors.len == 0 && upsert_any_zero && upsert_any_zero_id == 95);
     var upsert_existing_values = dictionary<const u8[:], i64> {};
     upsert_existing_values.insert("score", 99);
     let upsert_existing_id, upsert_existing, upsert_existing_errors = Pg::DoUpsertById(adapter, "sample_records", 43, 7, upsert_existing_values);

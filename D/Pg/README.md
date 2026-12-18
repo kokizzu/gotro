@@ -93,6 +93,24 @@ methods keep their signatures and delegate to the checked implementations.
 The transaction API now also has the legacy `QBool(query, params...)` and
 `QCount(query)` helpers, matching the existing `RDBMS` and Goose query APIs.
 
+`Pg::DoForcedInsertAny`, `Pg::DoInsertAny`, `Pg::DoUpdateAny`, and
+`Pg::DoUpsertAny` accept a string-keyed `X::Any` map, closing the mixed-value
+`M.SX` CRUD gap. They bind supported null, boolean, signed/unsigned integer,
+float, string, binary, array, and map values through `ParamAny`; nested arrays
+and maps are JSON text and need JSON/JSONB column context. Insert operations
+replace `created_by`, and updates replace `updated_by`, with the supplied
+actor. Insert checks a string `unique_id`; update resolves a missing ID by
+string `unique_id` and omits an empty `unique_id` assignment; upsert selects a
+positive signed-range integer ID first and then `unique_id`. Missing positive
+IDs are inserted explicitly, while an absent/non-positive ID uses the table
+sequence. A null map is treated as empty. Non-string or duplicate keys,
+invalid values, and unsupported MessagePack extensions fail before database
+access; query and write errors are returned in `pg::Error[]`. The encoded
+MessagePack map cannot retain whether a positive integer originated as Go's
+`int64` or `uint64`, so upsert accepts values convertible to signed `i64` for
+that key. All four methods return explicit success/error results and leave
+transaction ownership to the caller.
+
 Goose's `Pg::Base` record replaces Go's reflection-mapped `Pg.Base` with
 explicit `Pg::BaseInit`, `Pg::QBaseById`, and `Pg::QBaseByUnique` calls. These
 loaders return separate `found` and `valid` flags plus database errors.

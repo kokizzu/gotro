@@ -867,6 +867,40 @@ fn QInt(adapter: Adapter&, sql: const u8[:], params: const pg::Params&) -> i64, 
     return value, seen && valid, errors;
 }
 
+// dynamic_crud_keys validates a Go-compatible M.SX-like X::Any map before any
+// database query is issued. Null maps act like empty Go maps. Duplicate keys,
+// non-string keys, and values unsupported by ParamAny are rejected.
+fn dynamic_crud_keys(values: X::Any&) -> A::StringList, bool {
+    var empty = A::NewStringList();
+    if X::AnyIsNull(values) { return empty, true; }
+    let keys, keys_valid = M::SortedKeys(values);
+    if !keys_valid { return empty, false; }
+    let count, map_valid = X::AnyMapLen(values);
+    if !map_valid || count != A::StringListLen(keys) { return empty, false; }
+
+    var validation_params = pg::Params { .. };
+    for index in A::StringListLen(keys) {
+        let key = A::StringListAt(keys, index);
+        let item, found = X::AnyMapGetString(values, key);
+        if !found || !ParamAny(validation_params, item) { return empty, false; }
+    }
+    return keys, true;
+}
+
+fn dynamic_crud_string(values: X::Any&, key: const u8[:]) -> u8[>..], bool {
+    let item, found = X::AnyMapGetString(values, key);
+    if !found || X::AnyKind(item) != X::AnyKindString { return [], false; }
+    return X::AnyAsString(item);
+}
+
+fn dynamic_crud_int(values: X::Any&, key: const u8[:]) -> i64, bool {
+    let item, found = X::AnyMapGetString(values, key);
+    if !found { return 0, false; }
+    let kind = X::AnyKind(item);
+    if kind != X::AnyKindInt && kind != X::AnyKindUInt { return 0, false; }
+    return X::AnyAsInt(item);
+}
+
 // InsertReturningId executes the parameterized INSERT built by GenInsert and
 // reads its returned id. Table and dictionary keys are trusted SQL identifiers;
 // values are bound through PostgreSQL's parameter API. The caller controls
@@ -1061,6 +1095,152 @@ fn DoUpsertStrings(
 ) -> i64, bool, pg::Error[] {
     var null_values = dictionary<const u8[:], bool> {};
     return do_upsert_nullable_strings(adapter, table, id, actor, values, null_values);
+}
+
+fn do_forced_insert_any(
+    adapter: Adapter&, table: const u8[:], actor: i64,
+    values:  X::Any&, keys: A::StringList&, omit_id: bool,
+) -> i64, bool, pg::Error[] {
+    var columns:      u8[>..] = [];
+    var placeholders: u8[>..] = [];
+    var params = pg::Params { .. };
+    var value_count: i64 = 0;
+    for index in A::StringListLen(keys) {
+        let key = A::StringListAt(keys, index);
+        if key == "created_by" || (omit_id && key == "id") { continue; }
+        if value_count > 0 {
+            columns.append(", ");
+            placeholders.append(", ");
+        }
+        columns.append(key);
+        placeholders.push('$');
+        format_int(placeholders, value_count + 1);
+        let item, found = X::AnyMapGetString(values, key);
+        if !found || !ParamAny(params, item) { return 0, false, []; }
+        value_count++;
+    }
+    if value_count > 0 {
+        columns.append(", ");
+        placeholders.append(", ");
+    }
+    columns.append("created_by");
+    placeholders.push('$');
+    format_int(placeholders, value_count + 1);
+    pg::param(params, actor);
+    let query = str("INSERT INTO ", table, "( ", columns, " ) VALUES ( ", placeholders, " ) RETURNING id");
+    return QInt(adapter, query, params);
+}
+
+// DoForcedInsertAny inserts a mixed-value string-keyed X::Any map and replaces
+// created_by with actor. Nested arrays/maps bind as JSON text, binary values
+// use bytea encoding, and unsupported values fail before database access.
+fn DoForcedInsertAny(
+    adapter: Adapter&, table: const u8[:], actor: i64, values: X::Any&,
+) -> i64, bool, pg::Error[] {
+    let keys, valid = dynamic_crud_keys(values);
+    if !valid { return 0, false, []; }
+    return do_forced_insert_any(adapter, table, actor, values, keys, false);
+}
+
+// DoInsertAny checks a string unique_id before inserting, matching Go's
+// M.SX-based DoInsert behavior. Missing or non-string unique_id values still
+// attempt an insert. Invalid maps are rejected without issuing a query.
+fn DoInsertAny(
+    adapter: Adapter&, table: const u8[:], actor: i64, values: X::Any&,
+) -> i64, bool, pg::Error[] {
+    let keys, valid = dynamic_crud_keys(values);
+    if !valid { return 0, false, []; }
+    let unique_id, has_unique_id = dynamic_crud_string(values, "unique_id");
+    let existing_id, exists, lookup_errors = QId(adapter, table, unique_id);
+    if lookup_errors.len > 0 { return 0, false, lookup_errors; }
+    if has_unique_id && exists && existing_id > 0 { return 0, false, []; }
+    return do_forced_insert_any(adapter, table, actor, values, keys, false);
+}
+
+fn do_update_id_any(
+    adapter: Adapter&, table: const u8[:], id: i64, actor: i64,
+    values:  X::Any&, keys: A::StringList&,
+) -> bool, pg::Error[] {
+    var query: u8[>..] = [];
+    var params = pg::Params { .. };
+    var set_count: i64 = 0;
+    query.append("UPDATE ");
+    query.append(table);
+    query.append(" SET ");
+    for index in A::StringListLen(keys) {
+        let key = A::StringListAt(keys, index);
+        if key == "updated_by" { continue; }
+        if key == "unique_id" {
+            let unique_id, is_string = dynamic_crud_string(values, key);
+            if is_string && unique_id.len == 0 { continue; }
+        }
+        if set_count > 0 { query.append(", "); }
+        query.append(key);
+        query.append(" = $");
+        format_int(query, set_count + 1);
+        let item, found = X::AnyMapGetString(values, key);
+        if !found || !ParamAny(params, item) { return false, []; }
+        set_count++;
+    }
+    if set_count > 0 { query.append(", "); }
+    query.append("updated_by = $");
+    format_int(query, set_count + 1);
+    pg::param(params, actor);
+    query.append(" WHERE id = $");
+    format_int(query, set_count + 2);
+    pg::param(params, id);
+    let affected, errors = Exec(adapter, query, params);
+    return affected > 0, errors;
+}
+
+// DoUpdateAny updates by positive ID, or resolves a non-positive ID through a
+// string unique_id. It overwrites updated_by with actor and omits an empty
+// unique_id from the SET list, matching Go's M.SX transaction helper.
+fn DoUpdateAny(
+    adapter: Adapter&, table: const u8[:], id: i64, actor: i64, values: X::Any&,
+) -> bool, pg::Error[] {
+    let keys, valid = dynamic_crud_keys(values);
+    if !valid { return false, []; }
+    var resolved_id = id;
+    if resolved_id <= 0 {
+        let unique_id, found = dynamic_crud_string(values, "unique_id");
+        if !found { return false, []; }
+        let queried_id, queried, lookup_errors = QId(adapter, table, unique_id);
+        if lookup_errors.len > 0 { return false, lookup_errors; }
+        if !queried || queried_id <= 0 { return false, []; }
+        resolved_id = queried_id;
+    }
+    return do_update_id_any(adapter, table, resolved_id, actor, values, keys);
+}
+
+// DoUpsertAny mirrors Go's M.SX choice: positive integer id first, then a
+// string unique_id lookup, then insert. Missing IDs use the sequence; an
+// explicitly missing positive ID is inserted as supplied. Audit columns are
+// replaced by actor. Invalid maps fail before any query is issued.
+fn DoUpsertAny(
+    adapter: Adapter&, table: const u8[:], actor: i64, values: X::Any&,
+) -> i64, bool, pg::Error[] {
+    let keys, valid = dynamic_crud_keys(values);
+    if !valid { return 0, false, []; }
+    let requested_id, has_integer_id = dynamic_crud_int(values, "id");
+    if has_integer_id && requested_id > 0 {
+        let exists, _, lookup_errors = QExists(adapter, table, requested_id);
+        if lookup_errors.len > 0 { return 0, false, lookup_errors; }
+        if exists {
+            let _, errors = do_update_id_any(adapter, table, requested_id, actor, values, keys);
+            return requested_id, errors.len == 0, errors;
+        }
+        return do_forced_insert_any(adapter, table, actor, values, keys, false);
+    }
+
+    let unique_id, has_unique_id = dynamic_crud_string(values, "unique_id");
+    let existing_id, exists, lookup_errors = QId(adapter, table, unique_id);
+    if lookup_errors.len > 0 { return 0, false, lookup_errors; }
+    if has_unique_id && exists && existing_id > 0 {
+        let _, errors = do_update_id_any(adapter, table, existing_id, actor, values, keys);
+        return existing_id, errors.len == 0, errors;
+    }
+    return do_forced_insert_any(adapter, table, actor, values, keys, existing_id == 0);
 }
 
 fn param_nullable_string(

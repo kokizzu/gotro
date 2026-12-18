@@ -5667,6 +5667,7 @@ async function runPostgresIntegration() {
     return null;
   };
   const baseTableIndexFailureQuery = 'CREATE INDEX IF NOT EXISTS rollback_records__is_deleted__index ON rollback_records(is_deleted);';
+  const dynamicCrudWriteFailureQuery = 'UPDATE rejected_records SET name = $1, updated_by = $2 WHERE id = $3';
   const mutationQueries = new Map([
     ['UPDATE sample_records SET deleted_by = $1, is_deleted = $2 WHERE id = $3', {
       bindValues: [['7'], ['t', 'true'], ['42']], commandComplete: 'UPDATE 1',
@@ -5675,7 +5676,8 @@ async function runPostgresIntegration() {
       bindValues: [['f', 'false'], ['7'], ['42']], commandComplete: 'UPDATE 1',
     }],
     ['UPDATE sample_records SET name = $1, unique_id = $2, updated_by = $3 WHERE id = $4', {
-      bindValues: [['updated name'], ['record-key'], ['7'], ['42']], commandComplete: 'UPDATE 1',
+      bindValues: [['updated name', 'Mixed unique update', 'Mixed unique upsert'], ['record-key'], ['7'], ['42']],
+      commandComplete: 'UPDATE 1',
     }],
     ['UPDATE sample_records SET data = $1, unique_id = $2, updated_by = $3 WHERE id = $4', {
       bindValues: [['{"name":"Grace"}'], ['record-key'], ['7'], ['42']], commandComplete: 'UPDATE 1',
@@ -5685,6 +5687,17 @@ async function runPostgresIntegration() {
     }],
     ['UPDATE sample_records SET score = $1, updated_by = $2 WHERE id = $3', {
       bindValues: [['99'], ['7'], ['43']], commandComplete: 'UPDATE 1',
+    }],
+    ['UPDATE sample_records SET active = $1, data = $2, name = $3, nullable_value = $4, score = $5, updated_by = $6 WHERE id = $7', {
+      bindValues: [['f', 'false'], ['{"role":"admin","weight":2.5}'], ['Mixed update'], [null], ['42'], ['7'], ['43']],
+      commandComplete: 'UPDATE 1',
+    }],
+    ['UPDATE sample_records SET active = $1, id = $2, name = $3, updated_by = $4 WHERE id = $5', {
+      bindValues: [['t', 'true'], ['42'], ['Mixed id upsert'], ['7'], ['42']],
+      commandComplete: 'UPDATE 1',
+    }],
+    [dynamicCrudWriteFailureQuery, {
+      bindValues: [['Rejected update'], ['7'], ['404']], commandComplete: 'UPDATE 0',
     }],
     ['UPDATE row_records SET deleted_by = $1, is_deleted = $2 WHERE id = $3', {
       bindValues: [['7'], ['t', 'true'], ['42']], commandComplete: 'UPDATE 1',
@@ -5747,13 +5760,26 @@ async function runPostgresIntegration() {
       name: 'id', oid: 20, size: 8, values: ['90'], bind: ['Grace', 'new-key', '7'],
     }],
     ['INSERT INTO sample_records( id, name, unique_id, created_by ) VALUES ( $1, $2, $3, $4 ) RETURNING id', {
-      name: 'id', oid: 20, size: 8, values: ['44'], bind: ['44', 'Inserted by ID', 'id-upsert-key', '7'],
+      name: 'id', oid: 20, size: 8, valuesByBind: new Map([['44', ['44']], ['47', ['47']]]),
+      bindValues: [['44', '47'], ['Inserted by ID', 'Mixed positive upsert'], ['id-upsert-key', 'positive-upsert-key'], ['7']],
     }],
     ['INSERT INTO sample_records( name, unique_id, created_by ) VALUES ( $1, $2, $3 ) RETURNING id', {
-      name: 'id', oid: 20, size: 8, values: ['45'], bind: ['Inserted by unique ID', 'new-upsert-key', '7'],
+      name: 'id', oid: 20, size: 8, values: null,
+      bindValues: [['Inserted by unique ID', 'Inserted with zero id'], ['new-upsert-key', 'zero-id-upsert-key'], ['7']],
+      valuesByBind: new Map([['Inserted by unique ID', ['45']], ['Inserted with zero id', ['95']]]),
     }],
     ['INSERT INTO sample_records( data, unique_id, created_by ) VALUES ( $1, $2, $3 ) RETURNING id', {
       name: 'id', oid: 20, size: 8, values: ['46'], bind: ['{"name":"Ada"}', 'base-new-key', '7'],
+    }],
+    ['INSERT INTO sample_records( active, data, name, nullable_value, score, unique_id, created_by ) VALUES ( $1, $2, $3, $4, $5, $6, $7 ) RETURNING id', {
+      name: 'id', oid: 20, size: 8, values: ['91'],
+      bindValues: [['t', 'true'], ['{"role":"editor","weight":1.25}'], ['Mixed insert'], [null], ['31'], ['mixed-insert-key'], ['7']],
+    }],
+    ['INSERT INTO sample_records( name, created_by ) VALUES ( $1, $2 ) RETURNING id', {
+      name: 'id', oid: 20, size: 8, values: ['94'], bind: ['Forced any', '7'],
+    }],
+    ['INSERT INTO sample_records( name, score, unique_id, created_by ) VALUES ( $1, $2, $3, $4 ) RETURNING id', {
+      name: 'id', oid: 20, size: 8, values: ['93'], bind: ['Inserted by Any', '55', 'any-new-key', '7'],
     }],
     ['SELECT id FROM row_records WHERE unique_id = $1', {
       name: 'id', oid: 20, size: 8, values: null,
@@ -5875,12 +5901,16 @@ async function runPostgresIntegration() {
       valuesByBind: new Map([['user-key', ['7']], ['new-key', null]]),
     }],
     ['SELECT id FROM sample_records WHERE unique_id = $1', {
-      name: 'id', oid: 20, size: 8, values: null, bind: ['record-key', 'new-upsert-key', 'base-new-key'],
-      valuesByBind: new Map([['record-key', ['42']], ['new-upsert-key', null], ['base-new-key', null]]),
+      name: 'id', oid: 20, size: 8, values: null,
+      bind: ['record-key', 'new-upsert-key', 'base-new-key', 'mixed-insert-key', 'any-new-key', 'positive-upsert-key', 'zero-id-upsert-key'],
+      valuesByBind: new Map([
+        ['record-key', ['42']], ['new-upsert-key', null], ['base-new-key', null],
+        ['mixed-insert-key', null], ['any-new-key', null], ['positive-upsert-key', null], ['zero-id-upsert-key', null],
+      ]),
     }],
     ['SELECT COUNT(*) FROM sample_records WHERE id = $1', {
-      name: 'count', oid: 20, size: 8, values: null, bind: ['42', '43', '44'],
-      valuesByBind: new Map([['42', ['1']], ['43', ['1']], ['44', ['0']]]),
+      name: 'count', oid: 20, size: 8, values: null, bindValues: [['42', '43', '44', '47']],
+      valuesByBind: new Map([['42', ['1']], ['43', ['1']], ['44', ['0']], ['47', ['0']]]),
     }],
     ['SELECT COUNT(*) FROM users WHERE id = $1', { name: 'count', oid: 20, size: 8, values: ['1'], bind: ['7'] }],
     ['SELECT unique_id FROM users WHERE id = $1', { name: 'unique_id', oid: 25, size: -1, values: ['user-key'], bind: ['7'] }],
@@ -6286,6 +6316,7 @@ async function runPostgresIntegration() {
               && !mutationQueries.has(currentQuery)
               && baseTableDdlTag(currentQuery) === null
               && !renameQueries.has(currentQuery)
+              && currentQuery !== dynamicCrudWriteFailureQuery
               && currentQuery !== sequenceAlter
               && !['BEGIN', 'COMMIT', 'ROLLBACK'].includes(currentQuery)) {
             serverError = new Error('PostgreSQL peer received an unexpected prepared statement');
@@ -6324,7 +6355,7 @@ async function runPostgresIntegration() {
             return;
           }
           if (scalar?.bind && !scalar.bind.some((value) => body.includes(Buffer.from(value)))) {
-            serverError = new Error('PostgreSQL peer received an unexpected scalar bind value');
+            serverError = new Error(`PostgreSQL peer received an unexpected scalar bind value for ${currentQuery}`);
             socket.destroy();
             return;
           }
@@ -6367,6 +6398,8 @@ async function runPostgresIntegration() {
           else if (currentQuery === 'COMMIT' || currentQuery === 'ROLLBACK') transactionStatus = 'I';
           if (['BEGIN', 'COMMIT', 'ROLLBACK'].includes(currentQuery)) {
             socket.write(message('C', Buffer.from(`${currentQuery}\0`)));
+          } else if (currentQuery === dynamicCrudWriteFailureQuery) {
+            socket.write(message('E', Buffer.from('SERROR\0C23505\0Mdynamic CRUD rejected by test peer\0\0')));
           } else if (currentQuery === renameFailureQuery) {
             transactionStatus = 'E';
             socket.write(message('E', Buffer.from('SERROR\0C42501\0Mrename denied by test peer\0\0')));
@@ -6630,11 +6663,11 @@ async function runPostgresIntegration() {
       || counts.startup !== 3
       || counts.sslRequest !== 2
       || counts.sslRefusal !== 2
-      || counts.parse !== 193
-      || counts.bind !== 292
-      || counts.describe !== 292
-      || counts.execute !== 292
-      || counts.sync !== 292
+      || counts.parse !== 209
+      || counts.bind !== 310
+      || counts.describe !== 310
+      || counts.execute !== 310
+      || counts.sync !== 310
       || tlsCounts.sslRequest !== 2
       || tlsCounts.handshake < 2
       || tlsCounts.startup !== 2
