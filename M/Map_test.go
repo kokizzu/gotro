@@ -203,6 +203,13 @@ func TestSSAndSBUtilities(t *testing.T) {
 	if !strings.Contains(scy, "'a&apos;b':'c&apos;d'") {
 		t.Fatalf("SS.ToScylla mismatch: %q", scy)
 	}
+	scyllaValues := SS{"h": "8", "a": "1", "g": "7", "b": "2", "f": "6", "c": "3", "e": "5", "d": "4"}
+	wantScylla := "{'a':'1','b':'2','c':'3','d':'4','e':'5','f':'6','g':'7','h':'8','':''}"
+	for attempt := 0; attempt < 16; attempt++ {
+		if got := scyllaValues.ToScylla(); got != wantScylla {
+			t.Fatalf("SS.ToScylla ordering mismatch: got %q want %q", got, wantScylla)
+		}
+	}
 
 	jsonSS := ss.ToJson()
 	ss2 := SS{}

@@ -874,6 +874,16 @@ fn main() {
     M::Put(scylla_strings, "z'", "O'K");
     M::Put(scylla_strings, "a", "v");
     assert(M::ToScylla(scylla_strings) == "{'a':'v','z&apos;':'O&apos;K','':''}");
+    var scylla_ordered = dictionary<const u8[:], const u8[:]> {};
+    M::Put(scylla_ordered, "h", "8");
+    M::Put(scylla_ordered, "a", "1");
+    M::Put(scylla_ordered, "g", "7");
+    M::Put(scylla_ordered, "b", "2");
+    M::Put(scylla_ordered, "f", "6");
+    M::Put(scylla_ordered, "c", "3");
+    M::Put(scylla_ordered, "e", "5");
+    M::Put(scylla_ordered, "d", "4");
+    assert(M::ToScylla(scylla_ordered) == "{'a':'1','b':'2','c':'3','d':'4','e':'5','f':'6','g':'7','h':'8','':''}");
     let empty_strings = dictionary<const u8[:], const u8[:]> {};
     assert(M::Pretty(empty_strings, ",") == "");
     assert(M::PrettyFunc(empty_strings, ",", pretty_identity) == "");

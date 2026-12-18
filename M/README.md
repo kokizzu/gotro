@@ -373,7 +373,7 @@ ToMsgp convert to msgpack string, silently print error if failed
 ```go
 func (hash SS) ToScylla() string
 ```
-ToScylla convert to scylla based map<text,text>
+ToScylla converts to a Scylla map<text,text> literal with keys sorted lexicographically.
 
 #### type SX
 

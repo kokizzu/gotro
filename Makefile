@@ -115,6 +115,12 @@ test-map-json-escaping-parity:
 	go test -count=1 ./M -run '^TestSSJSONStringEscaping$$'
 	$(MAKE) -s goose-test-file TEST_FILE=M/Map_test.goose
 
+.PHONY: test-map-scylla-parity
+# Go/Goose deterministic Scylla string-map serialization order.
+test-map-scylla-parity:
+	go test -count=1 ./M -run '^TestSSAndSBUtilities$$'
+	$(MAKE) -s goose-test-file TEST_FILE=M/Map_test.goose
+
 # Go logging and caller inspection helpers.
 test-l:
 	go test ./L

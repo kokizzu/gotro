@@ -87,11 +87,12 @@ func (hash SS) KeysConcat(with string) string {
 	return res.String()
 }
 
-// ToScylla convert to scylla based map<text,text>
+// ToScylla converts to a Scylla map<text,text> literal with sorted keys.
 func (hash SS) ToScylla() string {
 	res := bytes.Buffer{}
 	res.WriteString(`{`)
-	for k, v := range hash {
+	for _, k := range hash.SortedKeys() {
+		v := hash[k]
 		res.WriteString(`'`)
 		res.WriteString(S.Replace(k, `'`, `&apos;`))
 		res.WriteString(`':'`)
