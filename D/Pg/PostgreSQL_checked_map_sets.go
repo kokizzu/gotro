@@ -116,14 +116,12 @@ func qIntCountMapChecked(queryer postgresQueryx, query string, params ...any) (M
 
 func qStrCountMapChecked(queryer postgresQueryx, query string, params ...any) (M.SI, bool, error) {
 	keys, valid, err := collectFirstColumnChecked(queryer, query, `string count map`, params, func(rows *sqlx.Rows, columns int) (string, bool, error) {
-		if columns != 1 {
+		cells, err := postgresCells(rows, columns, 1, true)
+		if err != nil {
 			return ``, false, nil
 		}
-		var value sql.NullString
-		if scanFirstColumn(rows, columns, &value) != nil || !value.Valid {
-			return ``, false, nil
-		}
-		return value.String, true, nil
+		value, valid := postgresText(cells[0])
+		return value, valid, nil
 	})
 	result := M.SI{}
 	for _, key := range keys {
@@ -155,14 +153,15 @@ func qIntBoolMapChecked(queryer postgresQueryx, query string, params ...any) (M.
 func qStrBoolMapChecked(queryer postgresQueryx, query string, params ...any) (M.SB, bool, error) {
 	key := ``
 	keys, valid, err := collectFirstColumnChecked(queryer, query, `string set`, params, func(rows *sqlx.Rows, columns int) (string, bool, error) {
-		if columns != 1 {
+		cells, err := postgresCells(rows, columns, 1, true)
+		if err != nil {
 			return key, false, nil
 		}
-		var value sql.NullString
-		if scanFirstColumn(rows, columns, &value) != nil || !value.Valid {
+		value, valueValid := postgresText(cells[0])
+		if !valueValid {
 			return key, false, nil
 		}
-		key = value.String
+		key = value
 		return key, true, nil
 	})
 	result := M.SB{}

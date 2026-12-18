@@ -1,7 +1,6 @@
 package Pg
 
 import (
-	"database/sql"
 	"errors"
 	"fmt"
 
@@ -80,34 +79,46 @@ func (tx *Tx) QStrStrChecked(query string, params ...any) (string, string, bool,
 
 func qIntStrChecked(queryer postgresQueryx, query string, params ...any) (int64, string, bool, error) {
 	return collectFirstPairChecked(queryer, query, `integer/string pair`, params, func(rows *sqlx.Rows, columns int) (int64, string, bool) {
-		var integer sql.NullInt64
-		var text sql.NullString
-		if scanFirstTwoColumns(rows, columns, &integer, &text) != nil || !integer.Valid || !text.Valid {
+		cells, err := postgresCells(rows, columns, 2, true)
+		if err != nil {
 			return 0, ``, false
 		}
-		return integer.Int64, text.String, true
+		integer, integerValid := postgresInt64(cells[0])
+		text, textValid := postgresText(cells[1])
+		if !integerValid || !textValid {
+			return 0, ``, false
+		}
+		return integer, text, true
 	})
 }
 
 func qStrIntChecked(queryer postgresQueryx, query string, params ...any) (string, int64, bool, error) {
 	return collectFirstPairChecked(queryer, query, `string/integer pair`, params, func(rows *sqlx.Rows, columns int) (string, int64, bool) {
-		var text sql.NullString
-		var integer sql.NullInt64
-		if scanFirstTwoColumns(rows, columns, &text, &integer) != nil || !text.Valid || !integer.Valid {
+		cells, err := postgresCells(rows, columns, 2, true)
+		if err != nil {
 			return ``, 0, false
 		}
-		return text.String, integer.Int64, true
+		text, textValid := postgresText(cells[0])
+		integer, integerValid := postgresInt64(cells[1])
+		if !textValid || !integerValid {
+			return ``, 0, false
+		}
+		return text, integer, true
 	})
 }
 
 func qStrStrChecked(queryer postgresQueryx, query string, params ...any) (string, string, bool, error) {
 	return collectFirstPairChecked(queryer, query, `string/string pair`, params, func(rows *sqlx.Rows, columns int) (string, string, bool) {
-		var first sql.NullString
-		var second sql.NullString
-		if scanFirstTwoColumns(rows, columns, &first, &second) != nil || !first.Valid || !second.Valid {
+		cells, err := postgresCells(rows, columns, 2, true)
+		if err != nil {
 			return ``, ``, false
 		}
-		return first.String, second.String, true
+		first, firstValid := postgresText(cells[0])
+		second, secondValid := postgresText(cells[1])
+		if !firstValid || !secondValid {
+			return ``, ``, false
+		}
+		return first, second, true
 	})
 }
 
@@ -145,11 +156,4 @@ func collectFirstPairChecked[T1, T2 any](
 		return first, second, false, fmt.Errorf(`read PostgreSQL %s: %w`, label, joined)
 	}
 	return first, second, seen && valid, nil
-}
-
-func scanFirstTwoColumns(rows *sqlx.Rows, columns int, first, second any) error {
-	if columns != 2 {
-		return errors.New(`PostgreSQL result does not have two columns`)
-	}
-	return rows.Scan(first, second)
 }

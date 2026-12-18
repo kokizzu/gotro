@@ -29,6 +29,12 @@ also match Goose's first-row validity and error results on both `RDBMS` and
 Checked count/set readers `QIntCountMapChecked`, `QStrCountMapChecked`,
 `QIntBoolMapChecked`, and `QStrBoolMapChecked` return partial maps, validity,
 and query errors on both `RDBMS` and `Tx`.
+Checked two-column map readers `QIntIntMapChecked`, `QIntStrMapChecked`,
+`QStrIntMapChecked`, and `QStrStrMapChecked` also cover both `RDBMS` and `Tx`.
+They return partial maps with validity and query errors, keep the last value
+for duplicate keys, and preserve Goose's zero-value entries for invalid rows.
+Checked string readers use PostgreSQL's text representation for booleans (`t`
+and `f`), matching Goose instead of Go's generic `true` and `false` strings.
 
 Goose's `Pg::Base` record replaces Go's reflection-mapped `Pg.Base` with
 explicit `Pg::BaseInit`, `Pg::QBaseById`, and `Pg::QBaseByUnique` calls. These

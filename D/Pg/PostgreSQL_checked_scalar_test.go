@@ -70,6 +70,17 @@ func TestPostgreSQLScalarChecked(t *testing.T) {
 		if err != nil || !found || value {
 			t.Fatalf("QBoolChecked(f) = (%t, %t, %v), want (false, true, nil)", value, found, err)
 		}
+
+		capture.scalarResult = true
+		value, found, err = db.QBoolChecked(query)
+		if err != nil || !found || !value {
+			t.Fatalf("QBoolChecked(driver bool true) = (%t, %t, %v), want (true, true, nil)", value, found, err)
+		}
+		capture.scalarResult = false
+		value, found, err = db.QBoolChecked(query)
+		if err != nil || !found || value {
+			t.Fatalf("QBoolChecked(driver bool false) = (%t, %t, %v), want (false, true, nil)", value, found, err)
+		}
 	})
 
 	t.Run("QStrChecked copies non-NULL text and reports NULL missing", func(t *testing.T) {
@@ -79,6 +90,11 @@ func TestPostgreSQLScalarChecked(t *testing.T) {
 		value, found, err := db.QStrChecked(query)
 		if err != nil || !found || value != "kept text" {
 			t.Fatalf("QStrChecked() = (%q, %t, %v), want (kept text, true, nil)", value, found, err)
+		}
+		capture.scalarResult = true
+		value, found, err = db.QStrChecked(query)
+		if err != nil || !found || value != "t" {
+			t.Fatalf("QStrChecked(driver bool) = (%q, %t, %v), want (t, true, nil)", value, found, err)
 		}
 		capture.scalarResult = nil
 		value, found, err = db.QStrChecked(query)

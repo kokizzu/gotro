@@ -95,11 +95,12 @@ func qIntArrChecked(queryer postgresQueryx, query string, params ...any) ([]int6
 
 func qStrArrChecked(queryer postgresQueryx, query string, params ...any) ([]string, bool, error) {
 	values, valid, err := collectFirstColumnChecked(queryer, query, `string array`, params, func(rows *sqlx.Rows, columns int) (string, bool, error) {
-		var value sql.NullString
-		if err := scanFirstColumn(rows, columns, &value); err != nil {
+		cells, err := postgresCells(rows, columns, 1, false)
+		if err != nil {
 			return ``, false, nil // Cell conversion failures are validity failures, like Goose Text.
 		}
-		return value.String, value.Valid, nil
+		value, valid := postgresText(cells[0])
+		return value, valid, nil
 	})
 	return values, valid, err
 }
@@ -120,9 +121,11 @@ func qJsonIntArrChecked(queryer postgresQueryx, query string, params ...any) ([]
 		if columnsErr != nil {
 			metadataErr = columnsErr
 		} else if len(columns) > 0 {
-			var text sql.NullString
-			if scanFirstColumn(rows, len(columns), &text) == nil && text.Valid {
-				values, valid = gooseJSONIntArray(text.String)
+			cells, scanErr := postgresCells(rows, len(columns), 1, false)
+			if scanErr == nil {
+				if text, textValid := postgresText(cells[0]); textValid {
+					values, valid = gooseJSONIntArray(text)
+				}
 			}
 		}
 	}

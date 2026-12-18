@@ -137,6 +137,14 @@ func TestPostgreSQLCheckedArrayReaders(t *testing.T) {
 		}
 	})
 
+	t.Run("string array preserves PostgreSQL boolean text", func(t *testing.T) {
+		state := &checkedArrayState{columns: []string{"value"}, rows: [][]driver.Value{{true}, {false}}}
+		got, valid, err := newCheckedArrayDB(t, state).QStrArrChecked("SELECT value")
+		if err != nil || !valid || !reflect.DeepEqual(got, []string{"t", "f"}) {
+			t.Fatalf("QStrArrChecked(booleans) = (%q, %t, %v), want ([t f], true, nil)", got, valid, err)
+		}
+	})
+
 	t.Run("JSON integer array reads only first row and matches scalar conversion", func(t *testing.T) {
 		state := &checkedArrayState{
 			columns: []string{"value", "ignored"},

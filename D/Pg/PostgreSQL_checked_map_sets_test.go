@@ -57,6 +57,17 @@ func TestPostgreSQLCheckedCountAndSetMaps(t *testing.T) {
 		}
 	})
 
+	t.Run("string count and set maps preserve PostgreSQL boolean text", func(t *testing.T) {
+		state := &checkedArrayState{columns: []string{"value"}, rows: [][]driver.Value{{true}, {false}}}
+		db := newCheckedArrayDB(t, state)
+		counts, countsValid, countsErr := db.QStrCountMapChecked("SELECT value")
+		set, setValid, setErr := db.QStrBoolMapChecked("SELECT value")
+		if countsErr != nil || !countsValid || counts["t"] != 1 || counts["f"] != 1 || len(counts) != 2 ||
+			setErr != nil || !setValid || !set["t"] || !set["f"] || len(set) != 2 {
+			t.Fatalf("boolean string maps = (%v, %t, %v), (%v, %t, %v), want keys t/f", counts, countsValid, countsErr, set, setValid, setErr)
+		}
+	})
+
 	t.Run("wrong column count uses zero-value keys and invalidates maps", func(t *testing.T) {
 		state := &checkedArrayState{
 			columns: []string{"value", "ignored"},

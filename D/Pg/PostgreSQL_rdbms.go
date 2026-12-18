@@ -654,11 +654,17 @@ func (db *RDBMS) qFirstTextChecked(query string, params ...any) (value string, f
 		}
 		return ``, false, nil
 	}
-	var scanned sql.NullString
-	if err := rows.Scan(&scanned); err != nil {
+	columns, columnsErr := rows.Columns()
+	if columnsErr != nil {
 		closeErr := rows.Close()
-		return ``, false, fmt.Errorf(`scan PostgreSQL scalar: %w`, errors.Join(err, closeErr))
+		return ``, false, fmt.Errorf(`scan PostgreSQL scalar: %w`, errors.Join(columnsErr, closeErr))
 	}
+	cells, scanErr := postgresCells(rows, len(columns), 1, false)
+	if scanErr != nil {
+		closeErr := rows.Close()
+		return ``, false, fmt.Errorf(`scan PostgreSQL scalar: %w`, errors.Join(scanErr, closeErr))
+	}
+	value, found = postgresText(cells[0])
 	for rows.Next() {
 		// Goose's Query callback consumes all rows even though scalar helpers
 		// only interpret the first one.
@@ -668,10 +674,10 @@ func (db *RDBMS) qFirstTextChecked(query string, params ...any) (value string, f
 	if rowsErr != nil || closeErr != nil {
 		return ``, false, fmt.Errorf(`read PostgreSQL scalar: %w`, errors.Join(rowsErr, closeErr))
 	}
-	if !scanned.Valid {
+	if !found {
 		return ``, false, nil
 	}
-	return scanned.String, true, nil
+	return value, true, nil
 }
 
 // check if unique exists

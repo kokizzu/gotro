@@ -555,7 +555,9 @@ Go now also exposes `QIntChecked`, `QFloatChecked`, `QBoolChecked`, and
 They distinguish no row/NULL from database errors; integer text that is
 malformed or out of range returns `found=false`, while malformed non-NULL float
 text returns zero with `found=true`, matching Goose's scalar reader behavior.
-The original scalar helpers keep their signatures and behavior.
+Text results use PostgreSQL's text representation, including `t`/`f` for
+boolean columns. The original unchecked scalar helpers keep their signatures
+and behavior.
 Go `RDBMS` and `Tx` also expose `QIntArrChecked`, `QStrArrChecked`, and
 `QJsonIntArrChecked` with the array readers' `(values, valid, error)` contract.
 Invalid or NULL cells preserve their positions as zero/empty values while
@@ -574,6 +576,14 @@ Go `RDBMS` and `Tx` also expose checked count/set readers
 `QStrBoolMapChecked`. They return partial maps with a validity flag and query
 error; count readers use the zero-value key for invalid rows, while set readers
 retain the previous key on scan failure, matching the existing Go loops.
+The checked two-column map readers `QIntIntMapChecked`, `QIntStrMapChecked`,
+`QStrIntMapChecked`, and `QStrStrMapChecked` also return `(map, valid, error)`
+for both `RDBMS` and `Tx`. They preserve Goose's last-row-wins duplicate-key
+behavior and zero-value entries for invalid rows, return partial maps on query
+read errors, bind query parameters, and render PostgreSQL booleans as `t`/`f`
+in string columns.
+Checked string arrays, pairs, and count/set maps use the same PostgreSQL text
+conversion, so boolean columns are `t` or `f` instead of Go's `true` or `false`.
 
 Goose keeps zero-time formatting separate from epoch formatting: `T::To*`
 helpers treat `EMPTY` as Go's zero `time.Time` and return empty text, while

@@ -38,6 +38,29 @@ func TestPostgreSQLCheckedPairReaders(t *testing.T) {
 		}
 	})
 
+	t.Run("string readers preserve PostgreSQL boolean text", func(t *testing.T) {
+		state := &checkedArrayState{
+			columns: []string{"first", "second"},
+			rows:    [][]driver.Value{{true, false}},
+		}
+		a, b, valid, err := newCheckedArrayDB(t, state).QStrStrChecked("SELECT first, second")
+		if err != nil || !valid || a != "t" || b != "f" {
+			t.Fatalf("QStrStrChecked(booleans) = (%q, %q, %t, %v), want (t, f, true, nil)", a, b, valid, err)
+		}
+
+		intStringState := &checkedArrayState{columns: []string{"integer", "text"}, rows: [][]driver.Value{{int64(7), true}}}
+		integer, text, valid, err := newCheckedArrayDB(t, intStringState).QIntStrChecked("SELECT integer, text")
+		if err != nil || !valid || integer != 7 || text != "t" {
+			t.Fatalf("QIntStrChecked(boolean) = (%d, %q, %t, %v), want (7, t, true, nil)", integer, text, valid, err)
+		}
+
+		stringIntState := &checkedArrayState{columns: []string{"text", "integer"}, rows: [][]driver.Value{{true, int64(8)}}}
+		text, integer, valid, err = newCheckedArrayDB(t, stringIntState).QStrIntChecked("SELECT text, integer")
+		if err != nil || !valid || text != "t" || integer != 8 {
+			t.Fatalf("QStrIntChecked(boolean) = (%q, %d, %t, %v), want (t, 8, true, nil)", text, integer, valid, err)
+		}
+	})
+
 	t.Run("NULL or invalid fields clear values and invalidate row", func(t *testing.T) {
 		cases := []struct {
 			name    string
