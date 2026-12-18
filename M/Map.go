@@ -695,10 +695,10 @@ func (json SX) GetMSI(key string) SI {
 	return SI{}
 }
 
-// GetMIB get map string int64 value from map
+// GetMIB projects boolean values from integer-keyed or decimal-string-keyed maps.
 //
-//	m := M.SX{`tes`:M.SB{`satu`:true,`2`:false}}
-//	m.GetMSB(`tes`) // M.SB{"satu":true, "2":false}
+//	m := M.SX{`tes`:map[string]any{`-1`:true, `bad`:false}}
+//	m.GetMIB(`tes`) // M.IB{-1:true}
 func (json SX) GetMIB(key string) IB {
 	v := json[key]
 	if v == nil {
@@ -716,9 +716,37 @@ func (json SX) GetMIB(key string) IB {
 			}
 		}
 		return res
+	} else if val, ok := v.(map[string]bool); ok {
+		res := IB{}
+		for k, vb := range val {
+			if integerKey, err := strconv.ParseInt(k, 10, 64); err == nil {
+				res[integerKey] = vb
+			}
+		}
+		return res
+	} else if val, ok := v.(SB); ok {
+		res := IB{}
+		for k, vb := range val {
+			if integerKey, err := strconv.ParseInt(k, 10, 64); err == nil {
+				res[integerKey] = vb
+			}
+		}
+		return res
+	} else if val, ok := v.(map[string]any); ok {
+		res := IB{}
+		for k, vx := range val {
+			integerKey, err := strconv.ParseInt(k, 10, 64)
+			if err != nil {
+				continue
+			}
+			if vb, ok := vx.(bool); ok {
+				res[integerKey] = vb
+			}
+		}
+		return res
 	}
 
-	L.Describe(`Property [` + key + `] is not a M.SB: ` + fmt.Sprintf("%T", v))
+	L.Describe(`Property [` + key + `] is not a M.IB: ` + fmt.Sprintf("%T", v))
 	return IB{}
 }
 

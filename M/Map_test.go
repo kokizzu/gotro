@@ -631,10 +631,15 @@ func TestSXNestedAndArrayGettersMoreBranches(t *testing.T) {
 		"msi_invalid": 1,
 		"mib_alias":   IB{3: true},
 		"mib_direct":  map[int64]bool{4: false},
-		"mib_invalid": 1,
-		"msx_invalid": 1,
-		"ax_invalid":  1,
-		"int_invalid": "nope",
+		"mib_string": map[string]any{
+			"-9": false, "5": true, "8": true, "9223372036854775808": true, "bad": true, "ignored": "true",
+		},
+		"mib_string_bool":   SB{"-4": false, "+9": true, "9223372036854775808": true, "bad": true},
+		"mib_string_direct": map[string]bool{"2": true},
+		"mib_invalid":       1,
+		"msx_invalid":       1,
+		"ax_invalid":        1,
+		"int_invalid":       "nope",
 		"int_many": []any{
 			int(1), int8(2), int16(3), int32(4),
 			uint(5), uint8(6), uint16(7), uint32(8), uint64(9),
@@ -662,6 +667,15 @@ func TestSXNestedAndArrayGettersMoreBranches(t *testing.T) {
 	}
 	if got := sx.GetMIB("mib_direct"); !reflect.DeepEqual(got, IB{4: false}) {
 		t.Fatalf("GetMIB direct mismatch: %#v", got)
+	}
+	if got := sx.GetMIB("mib_string"); !reflect.DeepEqual(got, IB{-9: false, 5: true, 8: true}) {
+		t.Fatalf("GetMIB decimal-string keys mismatch: %#v", got)
+	}
+	if got := sx.GetMIB("mib_string_bool"); !reflect.DeepEqual(got, IB{-4: false, 9: true}) {
+		t.Fatalf("GetMIB SB decimal-string keys mismatch: %#v", got)
+	}
+	if got := sx.GetMIB("mib_string_direct"); !reflect.DeepEqual(got, IB{2: true}) {
+		t.Fatalf("GetMIB map[string]bool decimal-string keys mismatch: %#v", got)
 	}
 	if got := sx.GetMIB("mib_invalid"); len(got) != 0 {
 		t.Fatalf("GetMIB invalid should be empty: %#v", got)

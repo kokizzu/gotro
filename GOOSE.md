@@ -1294,7 +1294,8 @@ byte backing buffer that must stay alive while those dictionaries are used.
 `S::ToI`; `GetMSF` accepts float members and converts string members with
 `S::ToF`. Invalid strings remain present with value zero, matching the Go
 `SX` getters. `GetMSB` accepts booleans.
-`GetMIB` projects boolean values with integer or decimal-string keys. `GetMSX`
+`GetMIB` projects boolean values with integer or decimal-string keys; Go
+`SX.GetMIB` accepts the same decimal-keyed boolean maps. `GetMSX`
 returns a checked nested string-keyed map, with null converted to an empty map.
 `GetAX` copies a nested array into a caller-owned packed `X::AnyArray`; null
 clears it successfully, while a missing or incompatible value clears it and

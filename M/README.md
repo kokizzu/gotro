@@ -463,10 +463,10 @@ GetIntArr get array int64 value from map
 ```go
 func (json SX) GetMIB(key string) IB
 ```
-GetMIB get map string int64 value from map
+GetMIB projects boolean values from integer-keyed or decimal-string-keyed maps.
 
-    m := M.SX{`tes`:M.SB{`satu`:true,`2`:false}}
-    m.GetMSB(`tes`) // M.SB{"satu":true, "2":false}
+    m := M.SX{`tes`:map[string]any{`-1`:true, `bad`:false}}
+    m.GetMIB(`tes`) // M.IB{-1:true}
 
 #### func (SX) GetMSB
 

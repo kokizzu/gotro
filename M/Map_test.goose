@@ -273,6 +273,12 @@ fn main() {
     assert(explicit_integer_projection_ok && M::GetOr(explicit_integer_projection, -9, true) == false);
     assert(M::GetOr(explicit_integer_projection, 5, false) && M::GetOr(explicit_integer_projection, 8, false));
     assert(M::Keys(explicit_integer_projection).len == 3);
+    let decimal_keyed_bools, decimal_keyed_bools_ok = X::AnyFromJson("{\"mib\":{\"-9\":false,\"5\":true,\"8\":true,\"9223372036854775808\":true,\"bad\":true,\"ignored\":\"true\"}}");
+    assert(decimal_keyed_bools_ok);
+    let decimal_keyed_projection, decimal_keyed_projection_ok = M::GetMIB(decimal_keyed_bools, "mib");
+    assert(decimal_keyed_projection_ok && M::GetOr(decimal_keyed_projection, -9, true) == false);
+    assert(M::GetOr(decimal_keyed_projection, 5, false) && M::GetOr(decimal_keyed_projection, 8, false));
+    assert(M::Keys(decimal_keyed_projection).len == 3);
     let nested_any_child, nested_any_child_ok = M::GetMSX(nested_any_map, "nested");
     let nested_any_child_value, nested_any_child_value_ok = X::AnyMapGetString(nested_any_child, "child");
     let nested_any_child_text, nested_any_child_text_ok = X::AnyAsString(nested_any_child_value);
