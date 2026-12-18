@@ -39,9 +39,9 @@ func (tx *Tx) QIntStrMap(query string, params ...any) M.IS {
 	defer rows.Close()
 	for rows.Next() {
 		key := int64(0)
-		val := ``
+		var val postgresTextScanner
 		rows.Scan(&key, &val)
-		res[key] = val
+		res[key] = string(val)
 	}
 	return res
 }
@@ -52,10 +52,10 @@ func (tx *Tx) QStrBoolMap(query string, params ...any) M.SB {
 	res := M.SB{}
 	rows := tx.QAll(query, params...)
 	defer rows.Close()
-	key := ``
+	var key postgresTextScanner
 	for rows.Next() {
 		rows.Scan(&key)
-		res[key] = true
+		res[string(key)] = true
 	}
 	return res
 }
@@ -79,10 +79,10 @@ func (tx *Tx) QStrStrMap(query string, params ...any) M.SS {
 	rows := tx.QAll(query, params...)
 	defer rows.Close()
 	for rows.Next() {
-		key := ``
-		val := ``
+		var key postgresTextScanner
+		var val postgresTextScanner
 		rows.Scan(&key, &val)
-		res[key] = val
+		res[string(key)] = string(val)
 	}
 	return res
 }
@@ -105,10 +105,10 @@ func (tx *Tx) QStrIntMap(query string, params ...any) M.SI {
 	rows := tx.QAll(query, params...)
 	defer rows.Close()
 	for rows.Next() {
-		key := ``
+		var key postgresTextScanner
 		val := int64(0)
 		rows.Scan(&key, &val)
-		res[key] = val
+		res[string(key)] = val
 	}
 	return res
 }
@@ -132,9 +132,9 @@ func (tx *Tx) QStrCountMap(query string, params ...any) M.SI {
 	rows := tx.QAll(query, params...)
 	defer rows.Close()
 	for rows.Next() {
-		val := ``
+		var val postgresTextScanner
 		rows.Scan(&val)
-		res[val] += 1
+		res[string(val)] += 1
 	}
 	return res
 }
@@ -169,9 +169,9 @@ func (tx *Tx) QStrArr(query string, params ...any) []string {
 	rows := tx.QAll(query, params...)
 	defer rows.Close()
 	for rows.Next() {
-		val := ``
+		var val postgresTextScanner
 		rows.Scan(&val)
-		res = append(res, val)
+		res = append(res, string(val))
 	}
 	return res
 }
@@ -194,9 +194,10 @@ func (tx *Tx) QAll(query string, params ...any) (rows Records) {
 
 // execute a select single value query, convert to string
 func (tx *Tx) QStr(query string, params ...any) (dest string) {
-	err := tx.Trans.Get(&dest, query, params...)
+	var text postgresTextScanner
+	err := tx.Trans.Get(&text, query, params...)
 	L.PanicIf(err, `failed to QStr: %s %# v`, query, params)
-	return
+	return string(text)
 }
 
 // check non-zero if unique exists
@@ -238,7 +239,12 @@ func (tx *Tx) QIntStr(query string, params ...any) (i int64, s string) {
 	rows := tx.QAll(query, params...)
 	defer rows.Close()
 	for rows.Next() {
-		rows.Scan(&i, &s)
+		var integer int64
+		var text postgresTextScanner
+		if rows.Scan(&integer, &text) {
+			i = integer
+			s = string(text)
+		}
 		return
 	}
 	return
@@ -249,7 +255,12 @@ func (tx *Tx) QStrInt(query string, params ...any) (s string, i int64) {
 	rows := tx.QAll(query, params...)
 	defer rows.Close()
 	for rows.Next() {
-		rows.Scan(&s, &i)
+		var integer int64
+		var text postgresTextScanner
+		if rows.Scan(&text, &integer) {
+			s = string(text)
+			i = integer
+		}
 		return
 	}
 	return
@@ -260,7 +271,12 @@ func (tx *Tx) QStrStr(query string, params ...any) (s string, ss string) {
 	rows := tx.QAll(query, params...)
 	defer rows.Close()
 	for rows.Next() {
-		rows.Scan(&s, &ss)
+		var first postgresTextScanner
+		var second postgresTextScanner
+		if rows.Scan(&first, &second) {
+			s = string(first)
+			ss = string(second)
+		}
 		return
 	}
 	return

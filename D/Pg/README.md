@@ -33,8 +33,10 @@ Checked two-column map readers `QIntIntMapChecked`, `QIntStrMapChecked`,
 `QStrIntMapChecked`, and `QStrStrMapChecked` also cover both `RDBMS` and `Tx`.
 They return partial maps with validity and query errors, keep the last value
 for duplicate keys, and preserve Goose's zero-value entries for invalid rows.
-Checked string readers use PostgreSQL's text representation for booleans (`t`
-and `f`), matching Goose instead of Go's generic `true` and `false` strings.
+Checked and legacy direct string readers use PostgreSQL's text representation
+for booleans (`t` and `f`), matching Goose instead of Go's generic `true` and
+`false` strings. Legacy pair methods retain their signatures and now return
+zeroed pairs for NULL or invalid rows like Goose.
 
 Goose's `Pg::Base` record replaces Go's reflection-mapped `Pg.Base` with
 explicit `Pg::BaseInit`, `Pg::QBaseById`, and `Pg::QBaseByUnique` calls. These

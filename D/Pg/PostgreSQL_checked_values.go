@@ -32,6 +32,28 @@ func postgresText(value any) (string, bool) {
 	return result.String, true
 }
 
+type postgresTextScanner string
+
+func (value *postgresTextScanner) Scan(source any) error {
+	if boolean, ok := source.(bool); ok {
+		if boolean {
+			*value = `t`
+		} else {
+			*value = `f`
+		}
+		return nil
+	}
+	var text sql.NullString
+	if err := text.Scan(source); err != nil {
+		return err
+	}
+	if !text.Valid {
+		return errors.New(`converting NULL to string is unsupported`)
+	}
+	*value = postgresTextScanner(text.String)
+	return nil
+}
+
 func postgresCells(rows *sqlx.Rows, columns, expected int, exact bool) ([]any, error) {
 	if columns < expected || (exact && columns != expected) {
 		return nil, errors.New(`PostgreSQL result has an unexpected column count`)

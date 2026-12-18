@@ -421,9 +421,9 @@ func (db *RDBMS) QIntStrMap(query string, params ...any) M.IS {
 	defer rows.Close()
 	for rows.Next() {
 		key := int64(0)
-		val := ``
+		var val postgresTextScanner
 		rows.Scan(&key, &val)
-		res[key] = val
+		res[key] = string(val)
 	}
 	return res
 }
@@ -434,10 +434,10 @@ func (db *RDBMS) QStrBoolMap(query string, params ...any) M.SB {
 	res := M.SB{}
 	rows := db.QAll(query, params...)
 	defer rows.Close()
-	key := ``
+	var key postgresTextScanner
 	for rows.Next() {
 		rows.Scan(&key)
-		res[key] = true
+		res[string(key)] = true
 	}
 	return res
 }
@@ -461,10 +461,10 @@ func (db *RDBMS) QStrStrMap(query string, params ...any) M.SS {
 	rows := db.QAll(query, params...)
 	defer rows.Close()
 	for rows.Next() {
-		key := ``
-		val := ``
+		var key postgresTextScanner
+		var val postgresTextScanner
 		rows.Scan(&key, &val)
-		res[key] = val
+		res[string(key)] = string(val)
 	}
 	return res
 }
@@ -487,10 +487,10 @@ func (db *RDBMS) QStrIntMap(query string, params ...any) M.SI {
 	rows := db.QAll(query, params...)
 	defer rows.Close()
 	for rows.Next() {
-		key := ``
+		var key postgresTextScanner
 		val := int64(0)
 		rows.Scan(&key, &val)
-		res[key] = val
+		res[string(key)] = val
 	}
 	return res
 }
@@ -516,9 +516,9 @@ func (db *RDBMS) QStrCountMap(query string, params ...any) M.SI {
 	rows := db.QAll(query, params...)
 	defer rows.Close()
 	for rows.Next() {
-		val := ``
+		var val postgresTextScanner
 		rows.Scan(&val)
-		res[val] += 1
+		res[string(val)] += 1
 	}
 	return res
 }
@@ -553,9 +553,9 @@ func (db *RDBMS) QStrArr(query string, params ...any) []string {
 	rows := db.QAll(query, params...)
 	defer rows.Close()
 	for rows.Next() {
-		val := ``
+		var val postgresTextScanner
 		rows.Scan(&val)
-		res = append(res, val)
+		res = append(res, string(val))
 	}
 	return res
 }
@@ -579,9 +579,10 @@ func (db *RDBMS) QAll(query string, params ...any) (rows Records) {
 
 // execute a select single value query, convert to string
 func (db *RDBMS) QStr(query string, params ...any) (dest string) {
-	err := db.Adapter.Get(&dest, query, params...)
+	var text postgresTextScanner
+	err := db.Adapter.Get(&text, query, params...)
 	L.PanicIf(err, `failed to QStr: %s %# v`, query, params)
-	return
+	return string(text)
 }
 
 // QStrChecked reads the first column of the first row as text. found is false
