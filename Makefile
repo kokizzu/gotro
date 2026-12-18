@@ -114,9 +114,9 @@ test-m-from-json-number-parity:
 	go test -count=1 ./M -run '^TestSX(_FromJson|FromJsonDynamicNumberKinds)$$'
 	$(MAKE) -s goose-test-file TEST_FILE=M/Map_test.goose
 
-# Go/Goose parity for key listing on explicit dynamic string-keyed maps.
+# Go/Goose parity for dynamic-map key listing and integer-to-string key conversion.
 test-m-any-key-parity:
-	go test -count=1 ./M -run '^TestSXKeyCollections$$'
+	go test -count=1 ./M -run '^(TestSXKeyCollections|TestIXToSXKeyBoundaries)$$'
 	$(MAKE) -s goose-test-file TEST_FILE=M/Map_test.goose
 
 # Go/Goose parity for setting values in explicit dynamic maps.

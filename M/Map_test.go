@@ -473,6 +473,20 @@ func TestOtherMapHelpers(t *testing.T) {
 	}
 }
 
+func TestIXToSXKeyBoundaries(t *testing.T) {
+	values := IX{
+		int64(-1 << 63):  "minimum",
+		int64(1<<63 - 1): "maximum",
+	}
+	want := SX{
+		"-9223372036854775808": "minimum",
+		"9223372036854775807":  "maximum",
+	}
+	if got := values.ToSX(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("IX.ToSX boundary conversion mismatch: got=%#v want=%#v", got, want)
+	}
+}
+
 func TestSXGetIntArrJSONFixture(t *testing.T) {
 	encoded, err := os.ReadFile("testdata/map_get_int_arr.json")
 	if err != nil {

@@ -1057,6 +1057,16 @@ fn main() {
     let overflow_integer_key_map = X::AnyMapFinish(overflow_integer_key_builder);
     let rejected_overflow_key, rejected_overflow_key_ok = M::ToSX(overflow_integer_key_map);
     assert(!rejected_overflow_key_ok && X::AnyKind(rejected_overflow_key) == X::AnyKindInvalid);
+    var minimum_integer_key_builder = X::AnyMapBegin();
+    let minimum_integer_key_value = X::AnyString("minimum");
+    assert(X::AnyMapAppendInt(minimum_integer_key_builder, -9223372036854775808, minimum_integer_key_value));
+    let minimum_integer_key_map = X::AnyMapFinish(minimum_integer_key_builder);
+    let minimum_integer_string_map, minimum_integer_string_map_ok = M::ToSX(minimum_integer_key_map);
+    let minimum_integer_string_value, minimum_integer_string_value_ok =
+        X::AnyMapGetString(minimum_integer_string_map, "-9223372036854775808");
+    let minimum_integer_text, minimum_integer_text_ok = X::AnyAsString(minimum_integer_string_value);
+    assert(minimum_integer_string_map_ok && minimum_integer_string_value_ok && minimum_integer_text_ok);
+    assert(minimum_integer_text == "minimum");
 
     let dynamic_map_pretty, dynamic_map_pretty_ok = M::ToJsonPretty(dynamic_map);
     let expected_dynamic_map_pretty, expected_dynamic_map_pretty_ok = X::AnyToJsonPretty(dynamic_map);

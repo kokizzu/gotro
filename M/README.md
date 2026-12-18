@@ -675,9 +675,13 @@ func (sm *StructMapper) StructToMap(s any) (m SX)
 
 Go's `M.SX` stores arbitrary runtime values in `map[string]any`. Goose's
 `dictionary<K, V>` has one fixed value type, while `X::Any` stores an explicit
-dynamic value. `M/M.goose` provides typed dictionary helpers, `X::Any`
-scalar/nested getter and encoder overloads, and JSON tree projections; it cannot
-inspect arbitrary runtime Go types.
+dynamic value. Because `X::Any` uses resizable storage, the current Goose
+compiler does not allow it as a dictionary value type. For the behavior of
+`IX.ToSX`, represent the integer-keyed dynamic map as `X::Any` and call
+`M::ToSX`; it converts signed and in-range unsigned integer keys to decimal
+strings and preserves each dynamic value. `M/M.goose` provides typed
+dictionary helpers, `X::Any` scalar/nested getter and encoder overloads, and
+JSON tree projections; it cannot inspect arbitrary runtime Go types.
 
 For mixed JSON objects and nested values, parse once with `S::JsonParseTree`.
 `M::JsonTreeGetNode` and `M::JsonTreeGetArrayNode` return nodes borrowing that
