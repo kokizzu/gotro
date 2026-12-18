@@ -75,6 +75,33 @@ func TestFormattingAndOrdinalHelpers(t *testing.T) {
 	}
 }
 
+func TestIntegerBoundaryValues(t *testing.T) {
+	const minInt64 = -1 << 63
+	const maxInt64 = 1<<63 - 1
+	const maxUint64 = ^uint64(0)
+
+	if ToS(minInt64) != `-9223372036854775808` || ToS(maxInt64) != `9223372036854775807` {
+		t.Fatalf("signed boundary formatting mismatch")
+	}
+	if UToS(maxUint64) != `18446744073709551615` {
+		t.Fatalf("unsigned boundary formatting mismatch")
+	}
+	if Min(minInt64, 0) != minInt64 || Max(maxInt64, 0) != maxInt64 {
+		t.Fatalf("signed boundary min/max mismatch")
+	}
+	if UMin(0, maxUint64) != 0 || UMax(0, maxUint64) != maxUint64 {
+		t.Fatalf("unsigned boundary min/max mismatch")
+	}
+	if PadZero(-12, 5) != `00-12` {
+		t.Fatalf("PadZero negative value mismatch: %q", PadZero(-12, 5))
+	}
+	for value, want := range map[int64]string{0: `0th`, 111: `111th`, 113: `113th`, 121: `121st`} {
+		if got := ToEnglishNum(value); got != want {
+			t.Fatalf("ToEnglishNum(%d) = %q, want %q", value, got, want)
+		}
+	}
+}
+
 func TestRoman(t *testing.T) {
 	cases := map[int64]string{
 		0:      ``,
