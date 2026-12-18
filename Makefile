@@ -170,9 +170,9 @@ test-postgres-base:
 	go test -count=1 ./D/Pg
 	$(MAKE) -s goose-test-file TEST_FILE=D/Pg/PostgreSQL_test.goose
 
-# Go oracle and Goose PostgreSQL CRUD parity for heterogeneous X::Any maps.
+# Go/Goose PostgreSQL parameter and CRUD parity for heterogeneous X::Any values.
 test-postgres-any-crud-parity:
-	go test -count=1 ./D/Pg -run '^TestPostgreSQLDynamicCRUDValues$$'
+	go test -count=1 ./D/Pg -run '^(TestPostgreSQLDynamicCRUDValues|TestPQTimestampParameterTextOracle)$$'
 	$(MAKE) -s goose-test-file TEST_FILE=D/Pg/PostgreSQL_any_crud_test.goose
 	$(MAKE) -s goose-test-postgres-integration
 

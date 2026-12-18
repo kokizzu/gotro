@@ -792,6 +792,8 @@ fn main() {
     var q_int_params = pg::Params { .. };
     let unsupported_parameter = X::AnyExtension(-7, "\x01\x02");
     assert(!Pg::ParamAny(q_int_params, unsupported_parameter));
+    let malformed_timestamp_parameter = X::AnyExtension(-1, "\x01");
+    assert(!Pg::ParamAny(q_int_params, malformed_timestamp_parameter));
     var coerced_key_builder = X::AnyMapBegin();
     let non_json_key = X::AnyInt(1);
     let non_json_value = X::AnyString("value");
@@ -909,6 +911,19 @@ fn main() {
     assert(Pg::ParamAny(q_str_params, q_str_any));
     let bound_str, bound_str_ok, bound_str_errors = Pg::QStr(adapter, "SELECT $1::text", q_str_params);
     assert(bound_str_errors.len == 0 && bound_str_ok && bound_str == "owned result");
+
+    var q_timestamp_params = pg::Params { .. };
+    let q_timestamp_any = X::AnyTimestamp(X::Timestamp { UnixSeconds: 1709210096, Nanoseconds: 123456789 });
+    let q_timestamp_bc_any = X::AnyTimestamp(X::Timestamp { UnixSeconds: -62167121755, Nanoseconds: 1000000 });
+    assert(Pg::ParamAny(q_timestamp_params, q_timestamp_any));
+    assert(Pg::ParamAny(q_timestamp_params, q_timestamp_bc_any));
+    let bound_timestamps, bound_timestamps_ok, bound_timestamps_errors = Pg::QBool(
+        adapter,
+        "SELECT $1::timestamptz IS NOT NULL AND $2::timestamptz IS NOT NULL",
+        q_timestamp_params,
+    );
+    assert(bound_timestamps_errors.len == 0 && bound_timestamps_ok && bound_timestamps);
+
     var q_bytes_params = pg::Params { .. };
     let q_bytes_any = X::AnyBinary("\x00\x01\x7F\x80\xFF");
     assert(Pg::ParamAny(q_bytes_params, q_bytes_any));

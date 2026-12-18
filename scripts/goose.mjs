@@ -5810,6 +5810,13 @@ async function runPostgresIntegration() {
     ['SELECT $1::float8', { name: 'value', oid: 701, size: 8, values: ['1.25'], bind: ['1.25'] }],
     ['SELECT $1::boolean', { name: 'value', oid: 16, size: 1, values: ['t'], bind: ['true', 't'] }],
     ['SELECT $1::text', { name: 'value', oid: 25, size: -1, values: ['owned result'], bind: ['owned result'] }],
+    ['SELECT $1::timestamptz IS NOT NULL AND $2::timestamptz IS NOT NULL', {
+      name: 'value', oid: 16, size: 1, values: ['t'],
+      bindValues: [
+        ['2024-02-29 12:34:56.123456789Z'],
+        ['0001-01-02 03:04:05.001Z BC'],
+      ],
+    }],
     ["SELECT encode($1::bytea, 'hex')", {
       name: 'value', oid: 25, size: -1, values: null, bind: ['\\x00017f80ff', '\\x'],
       valuesByBind: new Map([['\\x00017f80ff', ['00017f80ff']], ['\\x', ['']]]),
@@ -6663,11 +6670,11 @@ async function runPostgresIntegration() {
       || counts.startup !== 3
       || counts.sslRequest !== 2
       || counts.sslRefusal !== 2
-      || counts.parse !== 209
-      || counts.bind !== 310
-      || counts.describe !== 310
-      || counts.execute !== 310
-      || counts.sync !== 310
+      || counts.parse !== 210
+      || counts.bind !== 311
+      || counts.describe !== 311
+      || counts.execute !== 311
+      || counts.sync !== 311
       || tlsCounts.sslRequest !== 2
       || tlsCounts.handshake < 2
       || tlsCounts.startup !== 2

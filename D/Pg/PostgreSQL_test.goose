@@ -173,6 +173,12 @@ fn main() {
     assert(integer_insert_query == "INSERT INTO scores( score ) VALUES ( $1 ) RETURNING id");
     assert(integer_insert_values.len == 1 && integer_insert_values[0] == 42);
 
+    var timestamp_params = pg::Params { .. };
+    let timestamp_any = X::AnyTimestamp(X::Timestamp { UnixSeconds: 1709210096, Nanoseconds: 123456789 });
+    let timestamp_bc_any = X::AnyTimestamp(X::Timestamp { UnixSeconds: -62167121755, Nanoseconds: 1000000 });
+    assert(Pg::ParamAny(timestamp_params, timestamp_any));
+    assert(Pg::ParamAny(timestamp_params, timestamp_bc_any));
+
     var update_strings = dictionary<const u8[:], const u8[:]> {};
     update_strings.insert("unique_id", "");
     update_strings.insert("name", "Ada");

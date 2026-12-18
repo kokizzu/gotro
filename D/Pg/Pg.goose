@@ -3056,10 +3056,65 @@ fn ParamUint64(params: pg::Params&, value: u64) {
     pg::param(params, str(value));
 }
 
+fn pg_timestamp_floor_div(value: i64, divisor: i64) -> i64 {
+    let quotient = value / divisor;
+    let remainder = value % divisor;
+    if value < 0 && remainder != 0 { return quotient - 1; }
+    return quotient;
+}
+
+// pg_timestamp_parameter_text matches lib/pq's default UTC timestamp text for
+// a MessagePack timestamp instant, including nanoseconds and PostgreSQL BC
+// year notation. The original Go location has already been discarded by the
+// canonical MessagePack timestamp representation.
+fn pg_timestamp_parameter_text(value: X::Timestamp) -> u8[>..], bool {
+    if value.Nanoseconds < 0 || value.Nanoseconds >= 1000000000 { return [], false; }
+    let days = pg_timestamp_floor_div(value.UnixSeconds, 86400);
+    let day_start = days * 86400;
+    let second_of_day = value.UnixSeconds - day_start;
+    let civil_days = days + 719468;
+    let era = pg_timestamp_floor_div(civil_days, 146097);
+    let day_of_era = civil_days - era * 146097;
+    let year_of_era = (day_of_era - day_of_era / 1460 + day_of_era / 36524 - day_of_era / 146096) / 365;
+    var year = year_of_era + era * 400;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let month_prime = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * month_prime + 2) / 5 + 1;
+    let month = if month_prime < 10 { month_prime + 3 } else { month_prime - 9 };
+    if month <= 2 { year++; }
+
+    var result: u8[>..] = [];
+    if year <= 0 { format_int(result, 1 - year, 10, 4, '0'); }
+    else { format_int(result, year, 10, 4, '0'); }
+    result.push('-');
+    format_int(result, month, 10, 2, '0');
+    result.push('-');
+    format_int(result, day, 10, 2, '0');
+    result.push(' ');
+    format_int(result, second_of_day / 3600, 10, 2, '0');
+    result.push(':');
+    format_int(result, (second_of_day / 60) % 60, 10, 2, '0');
+    result.push(':');
+    format_int(result, second_of_day % 60, 10, 2, '0');
+    if value.Nanoseconds > 0 {
+        var fraction: u8[>..] = [];
+        format_int(fraction, value.Nanoseconds, 10, 9, '0');
+        var fraction_length = 9;
+        var trailing = value.Nanoseconds;
+        while trailing % 10 == 0 { trailing /= 10; fraction_length--; }
+        result.push('.');
+        result.append(fraction[..fraction_length]);
+    }
+    result.push('Z');
+    if year <= 0 { result.append(" BC"); }
+    return result, true;
+}
+
 // ParamAny appends one X::Any value using the PostgreSQL client's supported
 // text binds. Arrays and maps become JSON text and need a JSON/JSONB placeholder
-// context. Map keys follow X::AnyToJson's JSON conversion rules. MessagePack
-// extensions and invalid values fail without changing params.
+// context. Map keys follow X::AnyToJson's JSON conversion rules. Standard
+// MessagePack timestamps bind as UTC timestamp text; other extensions and
+// invalid values fail without changing params.
 fn ParamAny(params: pg::Params&, value: X::Any&) -> bool {
     if !X::AnyIsValid(value) { return false; }
     let kind = X::AnyKind(value);
@@ -3106,6 +3161,14 @@ fn ParamAny(params: pg::Params&, value: X::Any&) -> bool {
     if kind == X::AnyKindArray || kind == X::AnyKindMap {
         let item, valid = X::AnyToJson(value);
         if !valid { return false; }
+        pg::param(params, item);
+        return true;
+    }
+    if kind == X::AnyKindExtension {
+        let timestamp, timestamp_valid = X::ToTime(value);
+        if !timestamp_valid { return false; }
+        let item, text_valid = pg_timestamp_parameter_text(timestamp);
+        if !text_valid { return false; }
         pg::param(params, item);
         return true;
     }

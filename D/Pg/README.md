@@ -96,10 +96,14 @@ The transaction API now also has the legacy `QBool(query, params...)` and
 `Pg::DoForcedInsertAny`, `Pg::DoInsertAny`, `Pg::DoUpdateAny`, and
 `Pg::DoUpsertAny` accept a string-keyed `X::Any` map, closing the mixed-value
 `M.SX` CRUD gap. They bind supported null, boolean, signed/unsigned integer,
-float, string, binary, array, and map values through `ParamAny`; nested arrays
-and maps are JSON text and need JSON/JSONB column context. Insert operations
-replace `created_by`, and updates replace `updated_by`, with the supplied
-actor. Insert checks a string `unique_id`; update resolves a missing ID by
+float, string, binary, array, map, and standard MessagePack timestamp values
+through `ParamAny`. Timestamps bind as UTC text preserving nanoseconds;
+PostgreSQL stores timestamp columns to microsecond precision. Nested arrays and
+maps are JSON text and need JSON/JSONB column context. A MessagePack timestamp
+stores an instant rather than Go's original location, so binding to
+`timestamp without time zone` uses that instant's UTC wall time. Insert
+operations replace `created_by`, and updates replace `updated_by`, with the
+supplied actor. Insert checks a string `unique_id`; update resolves a missing ID by
 string `unique_id` and omits an empty `unique_id` assignment; upsert selects a
 positive signed-range integer ID first and then `unique_id`. Missing positive
 IDs are inserted explicitly, while an absent/non-positive ID uses the table

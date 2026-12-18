@@ -1585,8 +1585,12 @@ format, and `Pg::ParamAny` for appending supported `X::Any` values to a
 `pg::Params` list. It maps null, booleans, signed and unsigned integers, floats,
 strings, and binary values to the driver's text binds; arrays and maps are
 serialized as JSON text and need a compatible JSON/JSONB placeholder context;
-map keys follow `X::AnyToJson`'s conversion rules. Invalid values and
-MessagePack extensions are rejected without changing the parameter list.
+standard MessagePack timestamp extensions bind as UTC timestamp text preserving
+nanoseconds; PostgreSQL timestamp columns store microsecond precision. Their
+canonical instant representation does not retain a Go location, so binding to
+`timestamp without time zone` uses UTC wall time.
+Other extensions and invalid values are rejected without changing the
+parameter list. Map keys follow `X::AnyToJson`'s conversion rules.
 `Pg::DateUnix` reads ISO date text. `Pg::TextArray` decodes
 one-dimensional text arrays into an owned packed value with nullable string
 element accessors; `Pg::Int64Array` and `Pg::Uint64Array` validate and convert
