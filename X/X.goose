@@ -2289,6 +2289,8 @@ fn ToS(value: Any&) -> u8[>..] {
             return str(value.data[decoded.bytes_start..decoded.bytes_start + decoded.bytes_len]);
         }
         if decoded.kind == AnyKindArray || decoded.kind == AnyKindMap {
+            let json5_text, json5_ok = AnyToJson5(value);
+            if json5_ok { return json5_text; }
             let json_text, json_ok = AnyToJson(value);
             if json_ok { return json_text; }
         }

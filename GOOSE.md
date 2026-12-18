@@ -288,6 +288,9 @@ intent with MessagePack's signed integer markers. For externally supplied
 MessagePack, the marker is the only available signedness information; the
 original static Go map type and arbitrary struct fields cannot be recovered.
 Mixed or unsupported map keys and MessagePack extensions return `valid = false`.
+For `X::ToS`, compound arrays and maps use this JSON5 representation when it is
+supported, matching Go's `X.ToS` fallback through `X.ToJson5`; mixed or
+unsupported maps fall back to compact JSON when possible.
 
 For a persistent indexed heterogeneous array, use the root `X::AnyArray` with
 `AnyArrayPush`, `AnyArrayLen`, and `AnyArrayAt`. Its fixed-size tagged-union

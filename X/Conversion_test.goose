@@ -26,6 +26,11 @@ fn main() {
     assert(X::ToF(" .5 ") == 0.0);
     assert(X::ToS("word") == "word" && X::ToS(i) == "-123");
     assert(X::ToS(u) == "123" && X::ToS(f) == "12.75" && X::ToS(true) == "true");
+    var signed_text_map_builder = X::AnyMapBegin();
+    let signed_text_map_value = X::AnyString("value");
+    assert(X::AnyMapAppendInt(signed_text_map_builder, 1, signed_text_map_value));
+    let signed_text_map = X::AnyMapFinish(signed_text_map_builder);
+    assert(X::ToS(signed_text_map) == "{1:\"value\"}");
     assert(X::ToBool(true) && !X::ToBool(0) && X::ToBool(1.5));
     assert(!X::ToBool(" FALSE ") && !X::ToBool("n") && !X::ToBool("0"));
     assert(X::ToBool("off") && X::ToBool("yes"));

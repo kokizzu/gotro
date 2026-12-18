@@ -45,6 +45,9 @@ func TestNumericConverters(t *testing.T) {
 	if ToF(`12.5`) != 12.5 || ToF(false) != 0 || ToF(nil) != 0 {
 		t.Fatalf("ToF mismatch")
 	}
+	if got, want := ToS(map[int64]any{1: "value"}), `{1:"value"}`; got != want {
+		t.Fatalf("ToS signed integer-key map mismatch: want=%q got=%q", want, got)
+	}
 	if ToF(` .5 `) != 0 {
 		t.Fatalf("ToF should reject surrounding whitespace like strconv.ParseFloat")
 	}
