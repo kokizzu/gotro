@@ -121,16 +121,49 @@ fn GetBool(values: dictionary<const u8[:], f64>&, key: u8[:]) -> bool {
     return GetOr(values, key, 0.0) != 0.0;
 }
 
+// Explicit X::Any scalar getters use Go-compatible strconv parsing for string
+// values; integer getters fall back to parsing a float when integer parsing fails.
 fn GetInt(value: X::Any&, key: const u8[:]) -> i64 {
-    return X::AnyMapGetIntValue(value, key);
+    let item, found = X::AnyMapGetString(value, key);
+    if !found { return 0; }
+    if X::AnyKind(item) == X::AnyKindString {
+        let text, text_ok = X::AnyAsString(item);
+        if !text_ok { return 0; }
+        let integer, integer_ok = S::AsI(text);
+        if integer_ok { return integer; }
+        let number, number_ok = S::AsF(text);
+        if number_ok { return number as! i64; }
+        return 0;
+    }
+    return X::ToI(item);
 }
 
 fn GetUint(value: X::Any&, key: const u8[:]) -> u64 {
-    return X::AnyMapGetUIntValue(value, key);
+    let item, found = X::AnyMapGetString(value, key);
+    if !found { return 0; }
+    if X::AnyKind(item) == X::AnyKindString {
+        let text, text_ok = X::AnyAsString(item);
+        if !text_ok { return 0; }
+        let integer, integer_ok = S::AsU(text);
+        if integer_ok { return integer; }
+        let number, number_ok = S::AsF(text);
+        if number_ok { return number as! u64; }
+        return 0;
+    }
+    return X::ToU(item);
 }
 
 fn GetFloat(value: X::Any&, key: const u8[:]) -> f64 {
-    return X::AnyMapGetFloatValue(value, key);
+    let item, found = X::AnyMapGetString(value, key);
+    if !found { return 0.0; }
+    if X::AnyKind(item) == X::AnyKindString {
+        let text, text_ok = X::AnyAsString(item);
+        if !text_ok { return 0.0; }
+        let number, number_ok = S::AsF(text);
+        if number_ok { return number; }
+        return 0.0;
+    }
+    return X::ToF(item);
 }
 
 fn GetStr(value: X::Any&, key: const u8[:]) -> u8[>..] {
