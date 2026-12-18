@@ -165,6 +165,12 @@ fn main() {
 
     assert(X::ToJson("a\"b") == "\"a\\\"b\"");
     assert(X::ToJson(i) == "-123" && X::ToJson(f) == "12.75");
+    let large_finite_float: f64 = 1.5e308;
+    let large_finite_json = X::ToJson(large_finite_float);
+    let large_finite_any, large_finite_any_ok = X::AnyFromJson(large_finite_json);
+    let large_finite_roundtrip, large_finite_roundtrip_ok = X::AnyAsFloat(large_finite_any);
+    assert(large_finite_json == "1.5e+308");
+    assert(large_finite_any_ok && large_finite_roundtrip_ok && large_finite_roundtrip == large_finite_float);
     assert(X::ToJson(true) == "true");
     let infinity: f64 = INF;
     assert(X::ToJson(infinity) == "");

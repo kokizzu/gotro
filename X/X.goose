@@ -96,10 +96,7 @@ fn ToJson(value: i64) -> u8[>..] {
 }
 
 fn ToJson(value: f64) -> u8[>..] {
-    if value != value || value > 1.0e308 || value < -1.0e308 { return []; }
-    var result: u8[>..] = [];
-    json::format_number(result, value);
-    return result;
+    return A::JsonFloat(value);
 }
 
 fn ToJson(value: bool) -> u8[>..] {
@@ -1350,90 +1347,9 @@ fn x_any_json_pretty_append_string(output: u8[>..]&, value: const u8[:]) {
     }
 }
 
-// Match Go JSON's integral-float spelling and fixed/scientific notation range.
+// The dynamic JSON encoder shares A's Go-compatible float notation.
 fn x_any_json_pretty_append_number(output: u8[>..]&, value: f64) {
-    var formatted: u8[>..] = [];
-    json::format_number(formatted, value);
-    var exponent_at: i64 = -1;
-    for index in formatted.len {
-        if formatted[index] == 'e' || formatted[index] == 'E' {
-            exponent_at = index;
-            break;
-        }
-    }
-    if exponent_at < 0 {
-        let mantissa_end = if formatted.len >= 2 && formatted[formatted.len - 2] == '.'
-            && formatted[formatted.len - 1] == '0' { formatted.len - 2 } else { formatted.len };
-        output.append(formatted[..mantissa_end]);
-        return;
-    }
-    if x_any_json_append_fixed_exponent_number(output, formatted, exponent_at) { return; }
-    let mantissa_end = if exponent_at >= 2 && formatted[exponent_at - 2] == '.'
-        && formatted[exponent_at - 1] == '0' { exponent_at - 2 } else { exponent_at };
-    output.append(formatted[0..mantissa_end]);
-    output.push('e');
-    var exponent_start = exponent_at + 1;
-    if exponent_start < formatted.len && (formatted[exponent_start] == '+' || formatted[exponent_start] == '-') {
-        output.push(formatted[exponent_start]);
-        exponent_start++;
-    } else { output.push('+'); }
-    if formatted.len - exponent_start < 2 { output.push('0'); }
-    output.append(formatted[exponent_start..]);
-}
-
-fn x_any_json_append_fixed_exponent_number(
-    output: u8[>..]&, formatted: const u8[:], exponent_at: i64,
-) -> bool {
-    var exponent_start = exponent_at + 1;
-    var exponent_sign: i64 = 1;
-    if exponent_start < formatted.len && formatted[exponent_start] == '+' { exponent_start++; }
-    else if exponent_start < formatted.len && formatted[exponent_start] == '-' {
-        exponent_sign = -1;
-        exponent_start++;
-    }
-    if exponent_start >= formatted.len { return false; }
-    var exponent: i64 = 0;
-    for index in formatted.len - exponent_start {
-        let byte = formatted[exponent_start + index];
-        if byte < '0' || byte > '9' { return false; }
-        exponent = exponent * 10 + (byte - '0');
-    }
-    exponent *= exponent_sign;
-    if exponent < -6 || exponent >= 21 { return false; }
-
-    let negative = formatted.len > 0 && formatted[0] == '-';
-    let mantissa_start = if negative { 1 } else { 0 };
-    var digits:                u8[>..] = [];
-    var digits_before_decimal: i64     = 0;
-    var after_decimal = false;
-    for index in exponent_at - mantissa_start {
-        let byte = formatted[mantissa_start + index];
-        if byte == '.' { after_decimal = true; }
-        else {
-            if byte < '0' || byte > '9' { return false; }
-            digits.push(byte);
-            if !after_decimal { digits_before_decimal++; }
-        }
-    }
-    if digits.len == 0 { return false; }
-    var significant_length = digits.len;
-    while significant_length > 1 && digits[significant_length - 1] == '0' { significant_length--; }
-    let decimal_position = digits_before_decimal + exponent;
-
-    if negative { output.push('-'); }
-    if decimal_position <= 0 {
-        output.append("0.");
-        for _ in -decimal_position { output.push('0'); }
-        output.append(digits[..significant_length]);
-    } else if decimal_position >= significant_length {
-        output.append(digits[..significant_length]);
-        for _ in decimal_position - significant_length { output.push('0'); }
-    } else {
-        output.append(digits[..decimal_position]);
-        output.push('.');
-        output.append(digits[decimal_position..significant_length]);
-    }
-    return true;
+    output.append(A::JsonFloat(value));
 }
 
 fn x_any_json_pretty_key_text(source: const u8[:], key: S::MsgpValue) -> u8[>..], bool {

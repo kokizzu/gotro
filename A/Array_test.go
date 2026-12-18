@@ -12,6 +12,28 @@ func TestToMsgp(t *testing.T) {
 	}
 }
 
+func TestToJsonAcceptsFiniteFloatAbove1e308(t *testing.T) {
+	cases := []struct {
+		value float64
+		want  string
+	}{
+		{1.5e308, `1.5e+308`},
+		{1e21, `1e+21`},
+		{1e6, `1000000`},
+		{1e-6, `0.000001`},
+		{1e-7, `1e-07`},
+		{1.0, `1`},
+	}
+	for _, tc := range cases {
+		if got := JsonFloat(tc.value); got != tc.want {
+			t.Errorf("JsonFloat(%g) = %q, want %q", tc.value, got, tc.want)
+		}
+	}
+	if got, want := ToJson([]any{1.5e308}), `[1.5e+308]`; got != want {
+		t.Fatalf("ToJson large finite float mismatch: want=%q got=%q", want, got)
+	}
+}
+
 func TestJoinAndContainsHelpers(t *testing.T) {
 	if got := StrJoin([]string{`a`, `b`, `c`}, `-`); got != `a-b-c` {
 		t.Fatalf("StrJoin mismatch: %q", got)

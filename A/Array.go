@@ -39,6 +39,14 @@ func ToJson(arr []any) string {
 	return string(str)
 }
 
+// JsonFloat formats one float as a JSON number, returning an empty string for
+// values that JSON cannot represent.
+func JsonFloat(value float64) string {
+	str, err := json.Marshal(value)
+	L.IsError(err, `JsonFloat failed`, value)
+	return string(str)
+}
+
 // ToMsgp convert map array of string to MsgPack string type
 //
 //	m := []any{123,`abc`}

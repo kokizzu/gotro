@@ -171,6 +171,13 @@ fn main() {
     assert(A::ToJson(signed) == "[1,-2,3]");
     assert(A::ToJson(unsigned) == "[4,5]");
     assert(A::ToJson(floats) == "[1.2,3.4]");
+    assert(A::JsonFloat(1.5e308) == "1.5e+308");
+    assert(A::JsonFloat(1e21) == "1e+21");
+    assert(A::JsonFloat(1e6) == "1000000");
+    assert(A::JsonFloat(1e-6) == "0.000001");
+    assert(A::JsonFloat(1e-7) == "1e-07");
+    assert(A::JsonFloat(1.0) == "1");
+    assert(A::ToJson([1.5e308]) == "[1.5e+308]");
     assert(A::ToJson([true, false]) == "[true,false]");
     assert(A::ToJson(words) == "[\"satu\",\"dua\",\"tiga\"]");
     assert(A::ToJson(msgpack_strings) == "[\"a\",\"world\"]");

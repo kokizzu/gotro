@@ -48,6 +48,9 @@ func TestNumericConverters(t *testing.T) {
 	if ToF(` .5 `) != 0 {
 		t.Fatalf("ToF should reject surrounding whitespace like strconv.ParseFloat")
 	}
+	if got, want := ToJson(1.5e308), "1.5e+308"; got != want {
+		t.Fatalf("ToJson large finite float mismatch: want=%q got=%q", want, got)
+	}
 }
 
 func TestNonFiniteJSONMapConverters(t *testing.T) {
