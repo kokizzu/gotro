@@ -372,8 +372,15 @@ fn render_any_chain(chain: TemplateChain&, values: X::Any&) -> u8[>..] {
 }
 
 fn template_value_to_text(value: const u8[:]) -> u8[>..] { return str(value); }
+fn template_value_to_text(value: i8) -> u8[>..] { return X::ToS(value); }
+fn template_value_to_text(value: i16) -> u8[>..] { return X::ToS(value); }
+fn template_value_to_text(value: i32) -> u8[>..] { return X::ToS(value); }
 fn template_value_to_text(value: i64) -> u8[>..] { return X::ToS(value); }
+fn template_value_to_text(value: u8) -> u8[>..] { return X::ToS(value); }
+fn template_value_to_text(value: u16) -> u8[>..] { return X::ToS(value); }
+fn template_value_to_text(value: u32) -> u8[>..] { return X::ToS(value); }
 fn template_value_to_text(value: u64) -> u8[>..] { return X::ToS(value); }
+fn template_value_to_text(value: f32) -> u8[>..] { return X::ToS(value); }
 fn template_value_to_text(value: f64) -> u8[>..] { return X::ToS(value); }
 fn template_value_to_text(value: bool) -> u8[>..] { return X::ToS(value); }
 fn template_value_to_text(value: TemplateValue) -> u8[>..] {

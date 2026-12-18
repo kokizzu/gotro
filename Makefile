@@ -76,6 +76,7 @@ test-clickhouse-native-json-parity:
 
 # Redis tests and parity targets are grouped in make/redis.mk.
 include make/redis.mk
+include make/z.mk
 
 # Shared Go/Goose coverage for scalar, nested map, and array getters.
 test-map-accessor-parity:

@@ -113,6 +113,28 @@ func Test_TemplateString(t *testing.T) {
 	assert.Equal(t, `i like Rem`, str)
 }
 
+func TestTemplateScalarWidths(t *testing.T) {
+	cases := []struct {
+		name  string
+		value any
+		want  string
+	}{
+		{name: `int8`, value: int8(-8), want: `-8`},
+		{name: `int16`, value: int16(-16), want: `-16`},
+		{name: `int32`, value: int32(-32), want: `-32`},
+		{name: `uint8`, value: uint8(8), want: `8`},
+		{name: `uint16`, value: uint16(16), want: `16`},
+		{name: `uint32`, value: uint32(32), want: `32`},
+		{name: `float32`, value: float32(1.25), want: `1.25`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := Z.FromString(`#{value}`).Str(M.SX{`value`: tc.value})
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}
+
 func BenchmarkParseRenderZTemplate(b *testing.B) {
 	for i := 0; i < b.N; i++ {
 		res := Z.FromString(exampleZ, false).Str(exampleMap)
