@@ -1348,8 +1348,11 @@ header or rows already collected.
 `Pg::QFirstStrArr` is the typed text projection of Go's `QFirstArray`; it
 returns the first row in an owned `A::StringList`, with separate found, row
 validity, and query-error results. NULL fields become empty strings and mark
-the row invalid. Goose does not materialize Go runtime interface values from
-query results, so dynamic result shapes use owned JSON trees. The matching Go
+the row invalid. Go now also exposes `QFirstStrArrChecked` on `RDBMS` and `Tx`
+with the same `(values, found, valid, error)` contract; this reports row
+presence separately from the empty array returned by `QFirstArrayChecked`.
+Goose does not materialize Go runtime interface values from query results, so
+dynamic result shapes use owned JSON trees. The matching Go
 dynamic helpers now use the same PostgreSQL JSON projection and decode into Go
 maps and slices; Go represents JSON numbers as `json.Number` to preserve large
 integer precision. Go's checked projection variants return `(value, valid,
