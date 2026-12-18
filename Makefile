@@ -74,10 +74,8 @@ test-clickhouse-pool:
 test-clickhouse-native-json-parity:
 	go test -count=1 ./D/Ch -run '^TestClickHouseNestedTupleMapJSONParity$$'
 
-# Shared mixed-value JSON fixture for Go M.SX and Goose Redis X::Any maps.
-test-redis-any-map-parity:
-	go test -count=1 ./M -run '^TestSXRedisAnyMapJSONFixture$$'
-	$(MAKE) -s goose-test-redis
+# Redis tests and parity targets are grouped in make/redis.mk.
+include make/redis.mk
 
 # Shared Go/Goose coverage for scalar, nested map, and array getters.
 test-map-accessor-parity:
@@ -377,20 +375,6 @@ goose-test-postgres-integration: goose-fetch
 
 goose-test-postgres-pool: goose-fetch
 	node scripts/goose.mjs test-postgres-pool
-
-goose-test-redis: goose-fetch
-	node scripts/goose.mjs test-redis
-
-goose-test-redis-cluster: goose-fetch
-	node scripts/goose.mjs test-redis-cluster
-
-goose-test-redis-cluster-pool: goose-fetch
-	node scripts/goose.mjs test-redis-cluster-pool
-
-# RESP2 parser cases and isolated standalone event-loop pool integration.
-goose-test-redis-pool: goose-fetch
-	node scripts/goose.mjs test-file D/Rd/Redis_pool_test.goose
-	node scripts/goose.mjs test-redis-pool
 
 goose-format:
 	node scripts/goose.mjs format

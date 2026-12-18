@@ -20,6 +20,14 @@ type RedisSession struct {
 	Prefix string
 }
 
+// Close releases the Rueidis client owned by this session. Rueidis permits
+// repeated calls and rejects later operations with its closed-client error.
+func (sess RedisSession) Close() {
+	if sess.Pool != nil {
+		sess.Pool.Close()
+	}
+}
+
 func (sess RedisSession) Product() string {
 	return D.REDIS
 }

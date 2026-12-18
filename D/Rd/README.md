@@ -5,6 +5,11 @@ Cluster use. `Rd::Product()` returns the same backend identifier (`Rd`) as Go's
 `RedisSession.Product()`. A separate worker-local pool provides concurrent raw
 RESP2 commands without changing the blocking API.
 
+Both session APIs expose cleanup: Go `RedisSession.Close()` closes the Rueidis
+client, and Goose `RedisClose` closes its sockets and marks the session closed.
+Rueidis rejects later calls with its closed-client error; Goose returns an
+explicit session error.
+
 ## Event-loop pool
 
 `D/Rd/RedisPool.goose` adds an independent, worker-local pool for standalone
