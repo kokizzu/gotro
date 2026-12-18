@@ -8,6 +8,7 @@
 .PHONY: test-ramcache-ttl-parity
 .PHONY: test-ramcache-parity
 .PHONY: test-meili-task-terminal-parity
+.PHONY: test-a-array-parity
 # Go oracle and Goose tests for ISO fractional formatting with IANA locations.
 test-time-iso-parity:
 	go test -count=1 ./T
@@ -30,6 +31,11 @@ test-ramcache-prefix-parity test-ramcache-ttl-parity: test-ramcache-parity
 test-meili-task-terminal-parity:
 	go test -count=1 ./D/Ms -run '^TestWaitForTaskReturnsFailedTerminalTask$$'
 	$(MAKE) -s goose-test-file TEST_FILE=D/Ms/Meilisearch_test.goose
+
+# Shared Go/Goose regression tests for array helper edge cases.
+test-a-array-parity:
+	go test -count=1 ./A
+	$(MAKE) -s goose-test-file TEST_FILE=A/Array_test.goose
 
 .PHONY: test-w2-mail
 .PHONY: test-w2-session

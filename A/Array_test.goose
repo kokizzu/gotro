@@ -96,6 +96,25 @@ fn main() {
     assert(more_numbers.len == 5);
     assert(more_numbers[3] == 4 && more_numbers[4] == 5);
 
+    let parsed_integer_boundaries = A::StrToInt([
+        "9223372036854775808",
+        "-9223372036854775809",
+        "9223372036854775807",
+        "-9223372036854775808",
+        "x",
+        "",
+        "+17",
+        "-17",
+    ]);
+    assert(parsed_integer_boundaries.len == 7);
+    assert(parsed_integer_boundaries[0] == 0x7FFFFFFFFFFFFFFF);
+    assert(parsed_integer_boundaries[1] == -0x7FFFFFFFFFFFFFFF - 1);
+    assert(parsed_integer_boundaries[2] == 0x7FFFFFFFFFFFFFFF);
+    assert(parsed_integer_boundaries[3] == -0x7FFFFFFFFFFFFFFF - 1);
+    assert(parsed_integer_boundaries[4] == 0);
+    assert(parsed_integer_boundaries[5] == 17);
+    assert(parsed_integer_boundaries[6] == -17);
+
     var aliases = A::ParseEmail(" a@x.com, b@y.com , , c@z.com ", "Foo,Bar.<Q>(W)");
     assert(A::StringListLen(aliases) == 3);
     assert(A::StringListAt(aliases, 0) == "Foo_Bar__Q__W_<a@x.com>");

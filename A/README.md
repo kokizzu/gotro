@@ -87,6 +87,8 @@ StrToInt Convert array of string to array of int64
     }
 
 convert string list to integer list
+Empty entries are skipped; invalid nonempty entries become zero; signed overflow
+saturates at the `int64` limit, matching Go's ignored `strconv.ParseInt` error.
 
 #### func  StrsAppendIfNotExists
 

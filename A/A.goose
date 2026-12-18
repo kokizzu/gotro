@@ -248,13 +248,40 @@ fn UIntJoin(values: u64[:], separator: u8[:]) -> u8[>..] {
     return result;
 }
 
+fn parse_i64_saturating(value: const u8[:]) -> i64 {
+    var index = 0;
+    var negative = false;
+    if value.len == 0 { return 0; }
+    if value[0] == '-' { negative = true; index = 1; }
+    else if value[0] == '+' { index = 1; }
+    if index == value.len { return 0; }
+
+    var limit: u64 = 0x7FFFFFFFFFFFFFFF;
+    if negative { limit = 0x8000000000000000; }
+    var magnitude: u64 = 0;
+    while index < value.len {
+        let character = value[index];
+        if character < '0' || character > '9' { return 0; }
+        let digit = (character - '0') as! u64;
+        if magnitude > (limit - digit) / 10 {
+            if negative { return -0x7FFFFFFFFFFFFFFF - 1; }
+            return 0x7FFFFFFFFFFFFFFF;
+        }
+        magnitude = magnitude * 10 + digit;
+        index++;
+    }
+    if negative {
+        if magnitude == 0x8000000000000000 { return -0x7FFFFFFFFFFFFFFF - 1; }
+        return 0 - (magnitude as! i64);
+    }
+    return magnitude as! i64;
+}
+
 fn StrToInt(values: const u8[:][:]) -> i64[>..] {
     var result: i64[>..] = [];
     for value in values {
         if value.len == 0 { continue; }
-        let parsed, valid = parse_int(value);
-        if valid { result.push(parsed); }
-        else { result.push(0); }
+        result.push(parse_i64_saturating(value));
     }
     return result;
 }

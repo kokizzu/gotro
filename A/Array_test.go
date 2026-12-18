@@ -55,6 +55,23 @@ func TestAppendAndConvertHelpers(t *testing.T) {
 	}
 }
 
+func TestStrToIntOverflowUsesParseIntSaturation(t *testing.T) {
+	got := StrToInt([]string{
+		"9223372036854775808",
+		"-9223372036854775809",
+		"9223372036854775807",
+		"-9223372036854775808",
+		"x",
+		"",
+		"+17",
+		"-17",
+	})
+	want := []int64{1<<63 - 1, -1 << 63, 1<<63 - 1, -1 << 63, 0, 17, -17}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("StrToInt overflow mismatch: want=%v got=%v", want, got)
+	}
+}
+
 func TestParseEmailAndFloatExist(t *testing.T) {
 	emails := ParseEmail(` a@x.com, b@y.com , , c@z.com `, `Foo,Bar.<Q>(W)`)
 	want := []string{
