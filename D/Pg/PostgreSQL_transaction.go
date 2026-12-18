@@ -89,14 +89,9 @@ func (tx *Tx) QStrStrMap(query string, params ...any) M.SS {
 
 // query 1+N colums of string-[]any as map
 func (tx *Tx) QStrArrMap(query string, params ...any) M.SAX {
-	res := M.SAX{}
-	rows := tx.QAll(query, params...)
-	defer rows.Close()
-	for rows.Next() {
-		row := rows.ScanSlice()
-		res[X.ToS(row[0])] = row[1:]
-	}
-	return res
+	res, err := postgresDynamicArrayMap(tx.Trans, postgresJSONIndexedArrayMapQuery(0, 2, query), params...)
+	L.PanicIf(err, `Tx.QStrArrMap failed: %s %#v`, query, params)
+	return M.SAX(res)
 }
 
 // query 2 colums of string-integer as map
@@ -510,10 +505,7 @@ func (tx *Tx) DataJsonMapIdAndIsDeleted_ByUniq(table, unique_id string) (res M.S
 
 // query any number of columns, returns first line of line
 func (tx *Tx) QFirstMap(query string, params ...any) M.SX {
-	rows := tx.QAll(query, params...)
-	defer rows.Close()
-	for rows.Next() {
-		return rows.ScanMap()
-	}
-	return M.SX{}
+	res, err := postgresDynamicJSONObject(tx.Trans, postgresJSONFirstMapQuery(query), params...)
+	L.PanicIf(err, `Tx.QFirstMap failed: %s %#v`, query, params)
+	return M.SX(res)
 }

@@ -44,6 +44,20 @@ for booleans (`t` and `f`), matching Goose instead of Go's generic `true` and
 `false` strings. Legacy pair methods retain their signatures and now return
 zeroed pairs for NULL or invalid rows like Goose.
 
+The dynamic PostgreSQL projections `QArray`, `QFirstArray`, `QFirstMap`,
+`QMapArray`, `QStrIdxArrMap`, `QStrShiftArrMap`, `QStrArrMap`, and
+`QStrMapMap` now use the same `row_to_json`/`to_jsonb` projection as Goose's
+JSON-tree helpers. Nested JSON and arrays, booleans, numbers, and SQL NULL stay
+typed instead of being flattened to driver text. Go decodes JSON numbers as
+`json.Number` to preserve large integer precision. Duplicate map keys keep the
+last row in query order, matching Goose. This intentionally changes the
+dynamic helper values that callers previously received as PostgreSQL text;
+the public method signatures remain unchanged. `QTsv` remains a text export.
+
+The same projection is used by `Tx.QFirstMap` and `Tx.QStrArrMap`. Cached
+dynamic query helpers delegate to these projections, so their fresh-query
+results use the same nested JSON semantics.
+
 Goose's `Pg::Base` record replaces Go's reflection-mapped `Pg.Base` with
 explicit `Pg::BaseInit`, `Pg::QBaseById`, and `Pg::QBaseByUnique` calls. These
 loaders return separate `found` and `valid` flags plus database errors.

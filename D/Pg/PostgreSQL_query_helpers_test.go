@@ -101,6 +101,14 @@ func (c *queryConn) QueryContext(_ context.Context, query string, args []driver.
 		}
 		return &queryRows{columns: []string{"next_id"}, values: []driver.Value{c.capture.sequenceNextID}}, nil
 	}
+	if strings.Contains(query, "gotro_") {
+		projection := []byte(`[]`)
+		if strings.HasPrefix(query, "SELECT COALESCE(jsonb_object_agg") ||
+			strings.HasPrefix(query, "SELECT COALESCE((SELECT to_jsonb(gotro_row) FROM (") {
+			projection = []byte(`{}`)
+		}
+		return &queryRows{columns: []string{"value"}, values: []driver.Value{projection}}, nil
+	}
 	if strings.Contains(query, "information_schema.") && c.capture.existenceQueryError != nil {
 		return nil, c.capture.existenceQueryError
 	}
@@ -248,9 +256,12 @@ func TestQueryHelpersForwardParameters(t *testing.T) {
 
 	query := "SELECT id, value WHERE value = $1 AND id = $2"
 	params := []any{"needle' OR 1=1 --", int64(9)}
-	assertForwarded := func(t *testing.T) {
+	assertForwarded := func(t *testing.T, wrapped bool) {
 		t.Helper()
-		if capture.query != query {
+		if wrapped && !strings.Contains(capture.query, query) {
+			t.Fatalf("wrapped query %q does not contain original query %q", capture.query, query)
+		}
+		if !wrapped && capture.query != query {
 			t.Fatalf("query = %q, want %q", capture.query, query)
 		}
 		got := make([]any, len(capture.args))
@@ -263,24 +274,34 @@ func TestQueryHelpersForwardParameters(t *testing.T) {
 	}
 
 	tests := []struct {
-		name string
-		call func()
+		name    string
+		wrapped bool
+		call    func()
 	}{
-		{name: "QArray", call: func() { (&RDBMS{Adapter: db}).QArray(query, params...) }},
-		{name: "QFirstMap", call: func() { (&RDBMS{Adapter: db}).QFirstMap(query, params...) }},
-		{name: "QFirstArray", call: func() { (&RDBMS{Adapter: db}).QFirstArray(query, params...) }},
-		{name: "QMapArray", call: func() { (&RDBMS{Adapter: db}).QMapArray(query, params...) }},
+		{name: "QArray", wrapped: true, call: func() { (&RDBMS{Adapter: db}).QArray(query, params...) }},
+		{name: "QFirstMap", wrapped: true, call: func() { (&RDBMS{Adapter: db}).QFirstMap(query, params...) }},
+		{name: "QFirstArray", wrapped: true, call: func() { (&RDBMS{Adapter: db}).QFirstArray(query, params...) }},
+		{name: "QMapArray", wrapped: true, call: func() { (&RDBMS{Adapter: db}).QMapArray(query, params...) }},
 		{name: "QTsv", call: func() { (&RDBMS{Adapter: db}).QTsv("id\tvalue\n", query, params...) }},
-		{name: "QStrIdxArrMap", call: func() { (&RDBMS{Adapter: db}).QStrIdxArrMap(0, query, params...) }},
-		{name: "QStrShiftArrMap", call: func() { (&RDBMS{Adapter: db}).QStrShiftArrMap(query, params...) }},
-		{name: "QStrMapMap", call: func() { (&RDBMS{Adapter: db}).QStrMapMap("id", query, params...) }},
-		{name: "Tx.QFirstMap", call: func() {
+		{name: "QStrIdxArrMap", wrapped: true, call: func() { (&RDBMS{Adapter: db}).QStrIdxArrMap(0, query, params...) }},
+		{name: "QStrShiftArrMap", wrapped: true, call: func() { (&RDBMS{Adapter: db}).QStrShiftArrMap(query, params...) }},
+		{name: "QStrMapMap", wrapped: true, call: func() { (&RDBMS{Adapter: db}).QStrMapMap("id", query, params...) }},
+		{name: "QStrArrMap alias", wrapped: true, call: func() { (&RDBMS{Adapter: db}).QStrArrMap(query, params...) }},
+		{name: "Tx.QFirstMap", wrapped: true, call: func() {
 			tx, err := db.Beginx()
 			if err != nil {
 				t.Fatalf("begin transaction: %v", err)
 			}
 			defer func() { _ = tx.Rollback() }()
 			(&Tx{Trans: tx}).QFirstMap(query, params...)
+		}},
+		{name: "Tx.QStrArrMap", wrapped: true, call: func() {
+			tx, err := db.Beginx()
+			if err != nil {
+				t.Fatalf("begin transaction: %v", err)
+			}
+			defer func() { _ = tx.Rollback() }()
+			(&Tx{Trans: tx}).QStrArrMap(query, params...)
 		}},
 	}
 
@@ -289,7 +310,7 @@ func TestQueryHelpersForwardParameters(t *testing.T) {
 			capture.query = ""
 			capture.args = nil
 			test.call()
-			assertForwarded(t)
+			assertForwarded(t, test.wrapped)
 		})
 	}
 }

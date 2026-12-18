@@ -295,46 +295,34 @@ func (db *RDBMS) FixSerialSequenceChecked(table string) error {
 	return nil
 }
 
-// query any number of columns, returns array of slice (to be exported directly to json, not for processing)
+// QArray returns all rows in SELECT-column order, preserving JSON-compatible
+// PostgreSQL values and nested JSON as Go slices and values.
 func (db *RDBMS) QArray(query string, params ...any) A.X {
-	rows := db.QAll(query, params...)
-	res := A.X{}
-	defer rows.Close()
-	for rows.Next() {
-		res = append(res, rows.ScanSlice())
-	}
-	return res
+	res, err := postgresDynamicJSONArray(db.Adapter, postgresJSONArrayRowsQuery(query), params...)
+	L.PanicIf(err, `RDBMS.QArray failed: %s %#v`, query, params)
+	return A.X(res)
 }
 
-// query any number of columns, returns first line of line
+// QFirstMap returns the first row as a map, preserving JSON-compatible values.
 func (db *RDBMS) QFirstMap(query string, params ...any) M.SX {
-	rows := db.QAll(query, params...)
-	defer rows.Close()
-	for rows.Next() {
-		return rows.ScanMap()
-	}
-	return M.SX{}
+	res, err := postgresDynamicJSONObject(db.Adapter, postgresJSONFirstMapQuery(query), params...)
+	L.PanicIf(err, `RDBMS.QFirstMap failed: %s %#v`, query, params)
+	return M.SX(res)
 }
 
-// query any number of columns, returns first line of line
+// QFirstArray returns the first row in SELECT-column order.
 func (db *RDBMS) QFirstArray(query string, params ...any) A.X {
-	rows := db.QAll(query, params...)
-	defer rows.Close()
-	for rows.Next() {
-		return rows.ScanSlice()
-	}
-	return A.X{}
+	res, err := postgresDynamicJSONArray(db.Adapter, postgresJSONFirstArrayQuery(query), params...)
+	L.PanicIf(err, `RDBMS.QFirstArray failed: %s %#v`, query, params)
+	return A.X(res)
 }
 
-// query any number of columns, returns array of slice (to be exported directly to json, not for processing)
+// QMapArray returns all rows as maps, preserving JSON-compatible PostgreSQL
+// values and nested JSON as Go values.
 func (db *RDBMS) QMapArray(query string, params ...any) A.MSX {
-	rows := db.QAll(query, params...)
-	res := A.MSX{}
-	defer rows.Close()
-	for rows.Next() {
-		res = append(res, rows.ScanMap())
-	}
-	return res
+	res, err := postgresDynamicMapArray(db.Adapter, postgresJSONRowsQuery(query), params...)
+	L.PanicIf(err, `RDBMS.QMapArray failed: %s %#v`, query, params)
+	return A.MSX(res)
 }
 
 // query to tsv file
@@ -354,46 +342,28 @@ func (db *RDBMS) QTsv(header, query string, params ...any) bytes.Buffer {
 	return res
 }
 
-// query any number of columns, returns map of string, array (to be exported directly to json, not for processing)
-// the key_idx will be converted to string and taken as key
+// QStrIdxArrMap keys each full row array by the string form of one selected
+// column. Duplicate keys keep the last row in query order.
 func (db *RDBMS) QStrIdxArrMap(key_idx int64, query string, params ...any) M.SAX {
-	rows := db.QAll(query, params...)
-	res := M.SAX{}
-	defer rows.Close()
-	for rows.Next() {
-		row := rows.ScanSlice()
-		key_str := X.ToS(row[key_idx])
-		res[key_str] = row
-	}
-	return res
+	res, err := postgresDynamicArrayMap(db.Adapter, postgresJSONIndexedArrayMapQuery(key_idx, 1, query), params...)
+	L.PanicIf(err, `RDBMS.QStrIdxArrMap failed: key index %d, %s %#v`, key_idx, query, params)
+	return M.SAX(res)
 }
 
-// query any number of columns, returns map of string, array (to be exported directly to json, not for processing)
-// the first index will be converted to string and taken as key
+// QStrShiftArrMap keys each row by its first column and returns the remaining
+// columns as an ordered array. Duplicate keys keep the last row.
 func (db *RDBMS) QStrShiftArrMap(query string, params ...any) M.SAX {
-	rows := db.QAll(query, params...)
-	res := M.SAX{}
-	defer rows.Close()
-	for rows.Next() {
-		row := rows.ScanSlice()
-		key_str := X.ToS(row[0])
-		res[key_str] = row[1:]
-	}
-	return res
+	res, err := postgresDynamicArrayMap(db.Adapter, postgresJSONIndexedArrayMapQuery(0, 2, query), params...)
+	L.PanicIf(err, `RDBMS.QStrShiftArrMap failed: %s %#v`, query, params)
+	return M.SAX(res)
 }
 
-// query any number of columns, returns map of string, map (to be exported directly to json, not for processing)
-// the key_idx will be converted to string and taken as key
+// QStrMapMap keys each full row map by the selected column. Duplicate keys
+// keep the last row in query order.
 func (db *RDBMS) QStrMapMap(key_idx string, query string, params ...any) M.SX {
-	rows := db.QAll(query, params...)
-	res := M.SX{}
-	defer rows.Close()
-	for rows.Next() {
-		row := rows.ScanMap()
-		key_str := X.ToS(row[key_idx])
-		res[key_str] = row
-	}
-	return res
+	res, err := postgresDynamicMapMap(db.Adapter, postgresJSONMapMapQuery(key_idx, query), params...)
+	L.PanicIf(err, `RDBMS.QStrMapMap failed: key column %q, %s %#v`, key_idx, query, params)
+	return M.SX(res)
 }
 
 // query 2 colums of integer-integer as map
@@ -469,14 +439,7 @@ func (db *RDBMS) QStrStrMap(query string, params ...any) M.SS {
 
 // query 1+N columns of string-[]any as map
 func (db *RDBMS) QStrArrMap(query string, params ...any) M.SAX {
-	res := M.SAX{}
-	rows := db.QAll(query, params...)
-	defer rows.Close()
-	for rows.Next() {
-		row := rows.ScanSlice()
-		res[X.ToS(row[0])] = row[1:]
-	}
-	return res
+	return db.QStrShiftArrMap(query, params...)
 }
 
 // query 2 colums of string-integer as map
