@@ -232,13 +232,20 @@ func TestTemplateValueConversionEdges(t *testing.T) {
 		want  string
 	}{
 		{name: `nil`, value: nil, want: ``},
+		{name: `boolean`, value: false, want: `false`},
+		{name: `raw bytes`, value: []byte("raw \x00\xff"), want: "raw \x00\xff"},
 		{name: `wide unsigned`, value: ^uint64(0), want: `18446744073709551615`},
 		{name: `float32`, value: float32(0.1), want: `0.10000000149011612`},
 		{name: `NaN`, value: math.NaN(), want: `NaN`},
 		{name: `positive infinity`, value: math.Inf(1), want: `+Inf`},
 		{name: `negative infinity`, value: math.Inf(-1), want: `-Inf`},
+		{name: `UTC time`, value: time.Date(2024, time.March, 1, 2, 3, 4, 123456789, time.UTC), want: `2024-03-01 02:03:04.123456789 +0000 UTC`},
 		{name: `array`, value: []any{int64(-2), `text`, nil}, want: `[-2,"text",null]`},
+		{name: `typed integer slice`, value: []int{2, 3}, want: `[2,3]`},
 		{name: `string map`, value: map[string]any{`x`: uint64(7)}, want: `{"x":7}`},
+		{name: `typed string map`, value: map[string]int{`x`: 7}, want: `{"x":7}`},
+		{name: `bytes in JSON map`, value: map[string]any{`bytes`: []byte("\x00\xff")}, want: `{"bytes":"AP8="}`},
+		{name: `bytes in JSON slice`, value: []any{[]byte("\x00\xff")}, want: `["AP8="]`},
 		{name: `integer map`, value: map[int64]any{1: `value`}, want: `{1:"value"}`},
 	}
 	for _, tc := range cases {

@@ -1413,9 +1413,15 @@ buffer in place while preserving the value-returning API and Goose's frozen
 variable-size field rules. Marker keys trim with Go's Unicode whitespace set.
 The marker scanner searches 32 bytes from the start of the key, so at most 31
 key bytes are recognized; a terminal empty `#{}` marker stays literal, matching
-Go's scan boundary. `X::Any` rendering matches Go for null, wide integers,
-float32 and non-finite floats, arrays, and the tested string- and signed-integer-
-key map shapes; pointers and `fmt.Stringer` still require Go runtime support.
+Go's scan boundary. Through normal template rendering, `X::Any` matches Go for
+booleans, raw top-level binary, binary values nested in JSON arrays/maps, UTC
+timestamps, wide integers, float32 and non-finite floats, and the tested array
+and map shapes (including equivalent typed Go slices/maps). Go's runtime also
+preserves type metadata for typed nil collections, pointers, custom structs,
+and `fmt.Stringer` values; Goose `Any` has no corresponding reflection/type
+metadata, so those values need an explicit representation before their Go
+rendering can be matched. MessagePack timestamps carry only an instant and
+nanoseconds, not Go's location name or monotonic reading.
 In-memory chains reload as themselves. File-backed chains with auto-refresh
 enabled compare the file mtime on every render and read/reparse only when it
 changes. Go does this through `os.Stat`; Goose uses a small `Z/zmtime.c` sidecar
