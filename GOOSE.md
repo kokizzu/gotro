@@ -56,7 +56,8 @@ migration CLI.
 
 Goose `A::StrJoin`, `StrToInt`, `StrContains`, and `StrAppendIfNotExists` also
 accept the packed `A::StringList` type produced by Goose helpers, as well as
-their slice forms. This lets those results flow through the same helper names
+their slice forms. `StrsAppendIfNotExists` accepts all slice and `StringList`
+input combinations. This lets those results flow through the same helper names
 without conversion. `A::StrToInt` matches Go's `strconv.ParseInt` behavior: it
 skips empty entries, maps invalid text to zero, and saturates signed overflow
 at the `i64` boundary, matching the value Go retains when `A.StrToInt` ignores

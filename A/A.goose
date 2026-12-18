@@ -549,6 +549,32 @@ fn StrsAppendIfNotExists(values: StringList&, additions: StringList&) -> StringL
     return result;
 }
 
+fn StrsAppendIfNotExists(values: const u8[:][:], additions: const u8[:][:]) -> StringList {
+    var result = StringListFrom(values);
+    for value in additions {
+        if !StringListContains(result, value) { StringListPush(result, value); }
+    }
+    return result;
+}
+
+fn StrsAppendIfNotExists(values: StringList&, additions: const u8[:][:]) -> StringList {
+    var result = NewStringList();
+    for index in StringListLen(values) { StringListPush(result, StringListAt(values, index)); }
+    for value in additions {
+        if !StringListContains(result, value) { StringListPush(result, value); }
+    }
+    return result;
+}
+
+fn StrsAppendIfNotExists(values: const u8[:][:], additions: StringList&) -> StringList {
+    var result = StringListFrom(values);
+    for index in StringListLen(additions) {
+        let value = StringListAt(additions, index);
+        if !StringListContains(result, value) { StringListPush(result, value); }
+    }
+    return result;
+}
+
 fn IntsAppendIfNotExists(values: i64[:], additions: i64[:]) -> i64[>..] {
     var result: i64[>..] = [];
     for current in values { result.push(current); }
