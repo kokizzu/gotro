@@ -290,7 +290,9 @@ original static Go map type and arbitrary struct fields cannot be recovered.
 Mixed or unsupported map keys and MessagePack extensions return `valid = false`.
 For `X::ToS`, compound arrays and maps use this JSON5 representation when it is
 supported, matching Go's `X.ToS` fallback through `X.ToJson5`; mixed or
-unsupported maps fall back to compact JSON when possible.
+unsupported maps fall back to compact JSON when possible. Timestamp extensions
+use Go's UTC `time.Time.String()` layout; Goose retains the instant but not a
+Go location name or monotonic clock reading.
 
 For a persistent indexed heterogeneous array, use the root `X::AnyArray` with
 `AnyArrayPush`, `AnyArrayLen`, and `AnyArrayAt`. Its fixed-size tagged-union

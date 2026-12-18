@@ -2288,6 +2288,13 @@ fn ToS(value: Any&) -> u8[>..] {
         if decoded.kind == AnyKindString || decoded.kind == AnyKindBinary {
             return str(value.data[decoded.bytes_start..decoded.bytes_start + decoded.bytes_len]);
         }
+        if decoded.kind == AnyKindExtension && decoded.extension_type == -1 {
+            let timestamp, timestamp_ok = ToTime(value);
+            if timestamp_ok {
+                let text, text_ok = x_any_timestamp_go_string(timestamp);
+                if text_ok { return text; }
+            }
+        }
         if decoded.kind == AnyKindArray || decoded.kind == AnyKindMap {
             let json5_text, json5_ok = AnyToJson5(value);
             if json5_ok { return json5_text; }

@@ -48,6 +48,13 @@ func TestNumericConverters(t *testing.T) {
 	if got, want := ToS(map[int64]any{1: "value"}), `{1:"value"}`; got != want {
 		t.Fatalf("ToS signed integer-key map mismatch: want=%q got=%q", want, got)
 	}
+	toStringTime := time.Date(2024, time.March, 1, 2, 3, 4, 123456789, time.UTC)
+	if got, want := ToS(toStringTime), `2024-03-01 02:03:04.123456789 +0000 UTC`; got != want {
+		t.Fatalf("ToS time.Time mismatch: want=%q got=%q", want, got)
+	}
+	if got, want := ToS(time.Time{}), `0001-01-01 00:00:00 +0000 UTC`; got != want {
+		t.Fatalf("ToS zero time.Time mismatch: want=%q got=%q", want, got)
+	}
 	if ToF(` .5 `) != 0 {
 		t.Fatalf("ToF should reject surrounding whitespace like strconv.ParseFloat")
 	}

@@ -484,12 +484,14 @@ fn main() {
     let timestamp_json5, timestamp_json5_ok = X::AnyToJson5(encoded_timestamp);
     let timestamp_yaml, timestamp_yaml_ok = X::AnyToYaml(encoded_timestamp);
     assert(timestamp_json_ok && timestamp_json == "\"2024-03-01T02:03:04.123456789Z\"");
+    assert(X::ToS(encoded_timestamp) == "2024-03-01 02:03:04.123456789 +0000 UTC");
     assert(timestamp_pretty_ok && timestamp_pretty == timestamp_json);
     assert(timestamp_json5_ok && timestamp_json5 == timestamp_json);
     assert(timestamp_yaml_ok && timestamp_yaml == "\"2024-03-01T02:03:04.123456789Z\"\n");
     let zero_timestamp_any = X::AnyTimestamp(X::Timestamp { .. });
     let zero_timestamp_json, zero_timestamp_json_ok = X::AnyToJson(zero_timestamp_any);
     assert(zero_timestamp_json_ok && zero_timestamp_json == "\"0001-01-01T00:00:00Z\"");
+    assert(X::ToS(zero_timestamp_any) == "0001-01-01 00:00:00 +0000 UTC");
     let rfc3339_time = X::AnyString("2024-03-01T02:33:04.123456789+00:30");
     let parsed_rfc3339, parsed_rfc3339_ok = X::ToTime(rfc3339_time);
     assert(parsed_rfc3339_ok && parsed_rfc3339.UnixSeconds == 1709258584);
