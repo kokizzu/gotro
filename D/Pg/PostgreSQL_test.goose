@@ -122,6 +122,9 @@ fn main() {
     assert(parsed_json_ints_ok && parsed_json_ints.len == 7);
     assert(parsed_json_ints[0] == 1 && parsed_json_ints[1] == -2 && parsed_json_ints[2] == 3);
     assert(parsed_json_ints[3] == 4 && parsed_json_ints[4] == 1 && parsed_json_ints[5] == 0 && parsed_json_ints[6] == 0);
+    let large_json_ints, large_json_ints_ok = Pg::JsonIntArrayText("[9007199254740993,9223372036854775807]");
+    assert(large_json_ints_ok && large_json_ints.len == 2);
+    assert(large_json_ints[0] == 9007199254740993 && large_json_ints[1] == 9223372036854775807);
     let empty_json_ints, empty_json_ints_ok = Pg::JsonIntArrayText("[]");
     assert(empty_json_ints_ok && empty_json_ints.len == 0);
     let _, non_array_json_ints_ok = Pg::JsonIntArrayText("{\"value\":1}");

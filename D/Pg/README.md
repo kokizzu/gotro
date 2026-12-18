@@ -16,6 +16,14 @@ array type in SQL. Empty slices encode as `{}`; bind `pg::NULL` explicitly for
 SQL NULL. Text values are quoted and escaped, and byte arrays use PostgreSQL's
 hex bytea form.
 
+Go `RDBMS` and `Tx` expose checked counterparts for Goose's `QIntArr`,
+`QStrArr`, and `QJsonIntArr`: `QIntArrChecked`, `QStrArrChecked`, and
+`QJsonIntArrChecked`. They return `(values, valid, error)`, preserve partial
+results when a later row read fails, and leave the legacy Go methods intact.
+The JSON reader returns exact signed 64-bit JSON integers and reports a valid
+empty array separately from a missing row, SQL NULL, malformed JSON, or a
+non-array value.
+
 Goose's `Pg::Base` record replaces Go's reflection-mapped `Pg.Base` with
 explicit `Pg::BaseInit`, `Pg::QBaseById`, and `Pg::QBaseByUnique` calls. These
 loaders return separate `found` and `valid` flags plus database errors.

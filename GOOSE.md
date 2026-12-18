@@ -556,6 +556,14 @@ They distinguish no row/NULL from database errors; integer text that is
 malformed or out of range returns `found=false`, while malformed non-NULL float
 text returns zero with `found=true`, matching Goose's scalar reader behavior.
 The original scalar helpers keep their signatures and behavior.
+Go `RDBMS` and `Tx` also expose `QIntArrChecked`, `QStrArrChecked`, and
+`QJsonIntArrChecked` with the array readers' `(values, valid, error)` contract.
+Invalid or NULL cells preserve their positions as zero/empty values while
+marking the result invalid; empty row results are valid. JSON integer-array
+reads use the first row, preserve signed 64-bit JSON integers, and distinguish
+missing/NULL/malformed/non-array input from a valid empty array. Driver errors
+are returned and any values collected before a later row error are retained;
+the existing unchecked Go helpers remain unchanged.
 
 Goose keeps zero-time formatting separate from epoch formatting: `T::To*`
 helpers treat `EMPTY` as Go's zero `time.Time` and return empty text, while
