@@ -3,12 +3,18 @@ package S
 import "testing"
 
 func TestCheckedObjectArrayDecoders(t *testing.T) {
-	jsonValues, jsonOK := JsonAsObjArr(`[{"name":"Ada","name":"Grace","nested":{"ok":true},"count":7},null]`)
+	jsonValues, jsonOK := JsonAsObjArr(`[{"name":"Ada","name":"Grace","nested":{"ok":true},"count":7,"fraction":1.25,"number_text":"123","wide":9007199254740993,"beyond_u64":18446744073709551616},null]`)
 	if !jsonOK || len(jsonValues) != 2 {
 		t.Fatalf("JSON object array mismatch: %#v, %v", jsonValues, jsonOK)
 	}
 	if jsonValues[0]["name"] != "Grace" || jsonValues[0]["count"] != float64(7) {
 		t.Fatalf("JSON duplicate/numeric value mismatch: %#v", jsonValues[0])
+	}
+	if jsonValues[0]["wide"] != float64(9007199254740993) || jsonValues[0]["beyond_u64"] != float64(18446744073709551616) {
+		t.Fatalf("JSON dynamic number precision mismatch: %#v", jsonValues[0])
+	}
+	if jsonValues[0]["fraction"] != float64(1.25) || jsonValues[0]["number_text"] != "123" {
+		t.Fatalf("JSON fractional or numeric-text value mismatch: %#v", jsonValues[0])
 	}
 	nested, nestedOK := jsonValues[0]["nested"].(map[string]any)
 	if !nestedOK || nested["ok"] != true || jsonValues[1] != nil {
@@ -20,7 +26,7 @@ func TestCheckedObjectArrayDecoders(t *testing.T) {
 	if values, ok := JsonAsObjArr("[]"); !ok || values == nil || len(values) != 0 {
 		t.Fatalf("JSON empty array mismatch: %#v, %v", values, ok)
 	}
-	for _, source := range []string{"", "{}", "[{},1]", "[{]"} {
+	for _, source := range []string{"", "{}", "[{},1]", "[{]", `[{"value":1e400}]`} {
 		if _, ok := JsonAsObjArr(source); ok {
 			t.Errorf("JsonAsObjArr(%q) should fail", source)
 		}

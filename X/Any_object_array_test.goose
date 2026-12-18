@@ -8,7 +8,7 @@ import S from "../S";
 import X from ".";
 
 fn main() {
-    let json_objects, json_valid = X::AnyObjectArrayFromJson("[{\"name\":\"Ada\",\"nested\":{\"ok\":true}},null]");
+    let json_objects, json_valid = X::AnyObjectArrayFromJson("[{\"name\":\"Ada\",\"name\":\"Grace\",\"nested\":{\"ok\":true},\"count\":7,\"fraction\":1.25,\"number_text\":\"123\",\"wide\":9007199254740993,\"beyond_u64\":18446744073709551616},null]");
     assert(json_valid && X::AnyKind(json_objects) == X::AnyKindArray);
     let json_count, json_count_valid = X::AnyArrayLen(json_objects);
     assert(json_count_valid && json_count == 2);
@@ -16,11 +16,26 @@ fn main() {
     assert(json_first_found && X::AnyKind(json_first) == X::AnyKindMap);
     let json_name, json_name_found = X::AnyMapGetString(json_first, "name");
     let json_name_text, json_name_valid = X::AnyAsString(json_name);
-    assert(json_name_found && json_name_valid && json_name_text == "Ada");
+    assert(json_name_found && json_name_valid && json_name_text == "Grace");
     let json_nested, json_nested_found = X::AnyMapGetString(json_first, "nested");
     let json_ok, json_ok_found = X::AnyMapGetString(json_nested, "ok");
     let json_ok_value, json_ok_valid = X::AnyAsBool(json_ok);
     assert(json_nested_found && json_ok_found && json_ok_valid && json_ok_value);
+    let json_count_value, json_count_found = X::AnyMapGetString(json_first, "count");
+    let json_count_float, json_count_float_valid = X::AnyAsFloat(json_count_value);
+    assert(json_count_found && json_count_float_valid && X::AnyKind(json_count_value) == X::AnyKindFloat && json_count_float == 7.0);
+    let json_fraction_value, json_fraction_found = X::AnyMapGetString(json_first, "fraction");
+    let json_fraction_float, json_fraction_valid = X::AnyAsFloat(json_fraction_value);
+    assert(json_fraction_found && json_fraction_valid && X::AnyKind(json_fraction_value) == X::AnyKindFloat && json_fraction_float == 1.25);
+    let json_number_text, json_number_text_found = X::AnyMapGetString(json_first, "number_text");
+    let json_number_text_value, json_number_text_valid = X::AnyAsString(json_number_text);
+    assert(json_number_text_found && json_number_text_valid && json_number_text_value == "123");
+    let json_wide_value, json_wide_found = X::AnyMapGetString(json_first, "wide");
+    let json_wide_float, json_wide_float_valid = X::AnyAsFloat(json_wide_value);
+    assert(json_wide_found && json_wide_float_valid && X::AnyKind(json_wide_value) == X::AnyKindFloat && json_wide_float == 9007199254740992.0);
+    let json_beyond_value, json_beyond_found = X::AnyMapGetString(json_first, "beyond_u64");
+    let json_beyond_float, json_beyond_float_valid = X::AnyAsFloat(json_beyond_value);
+    assert(json_beyond_found && json_beyond_float_valid && X::AnyKind(json_beyond_value) == X::AnyKindFloat && json_beyond_float == 18446744073709551616.0);
     let json_second, json_second_found = X::AnyArrayAt(json_objects, 1);
     assert(json_second_found && X::AnyIsNull(json_second));
 
@@ -29,10 +44,13 @@ fn main() {
     let _, json_wrong_root = X::AnyObjectArrayFromJson("{}");
     let _, json_wrong_element = X::AnyObjectArrayFromJson("[{},1]");
     let _, json_malformed = X::AnyObjectArrayFromJson("[{]");
-    assert(!json_wrong_root && !json_wrong_element && !json_malformed);
+    let _, json_float_overflow = X::AnyObjectArrayFromJson("[{\"value\":1e400}]");
+    assert(!json_wrong_root && !json_wrong_element && !json_malformed && !json_float_overflow);
     let json_empty, json_empty_valid = X::AnyObjectArrayFromJson("[]");
     let json_empty_count, json_empty_array_valid = X::AnyArrayLen(json_empty);
     assert(json_empty_valid && json_empty_array_valid && json_empty_count == 0);
+    let generic_json_integer, generic_json_integer_valid = X::AnyFromJson("-7");
+    assert(generic_json_integer_valid && X::AnyKind(generic_json_integer) == X::AnyKindInt);
 
     var msgp_source: u8[>..] = "\x92\x86\xA1a\xA3one\xC4\x01b\xA3two\xA0\xA3old\xC0\xA3nil\xA1d\xA3old\xC4\x01d\xA3new\xC0\x01";
     let msgp_objects, msgp_valid = X::AnyObjectArrayFromMsgp(msgp_source);

@@ -1338,9 +1338,52 @@ fn AnyMapFromMsgp(source: const u8[:]) -> Any, bool {
 
 // AnyObjectArrayFromJson validates the []map[string]any JSON shape and returns
 // one owned dynamic array. A null root is returned as AnyNull; nested values
-// remain owned by the result.
+// remain owned by the result. Like encoding/json decoding into any, JSON
+// numbers are represented as Float64, including integers outside u64 range
+// when their Float64 value is finite.
+fn x_any_json_numbers_as_float(source: const u8[:]) -> u8[>..] {
+    var output: u8[>..] = [];
+    var offset: i64     = 0;
+    while offset < source.len {
+        let byte = source[offset];
+        if byte == '"' {
+            let start = offset;
+            offset++;
+            while offset < source.len {
+                if source[offset] == '\\' {
+                    offset += 2;
+                } else if source[offset] == '"' {
+                    offset++;
+                    break;
+                } else {
+                    offset++;
+                }
+            }
+            output.append(source[start..min(offset, source.len)]);
+        } else if byte == '-' || (byte >= '0' && byte <= '9') {
+            let start = offset;
+            while offset < source.len {
+                let token_byte = source[offset];
+                if token_byte == ',' || token_byte == ']' || token_byte == '}'
+                    || token_byte == ' ' || token_byte == '\t' || token_byte == '\r' || token_byte == '\n' { break; }
+                offset++;
+            }
+            let token = source[start..offset];
+            output.append(token);
+            if find(token, ".") < 0 && find(token, "e") < 0 && find(token, "E") < 0 {
+                output.append(".0");
+            }
+        } else {
+            output.push(byte);
+            offset++;
+        }
+    }
+    return output;
+}
+
 fn AnyObjectArrayFromJson(source: const u8[:]) -> Any, bool {
-    let value, valid = AnyFromJson(source);
+    let float_json = x_any_json_numbers_as_float(source);
+    let value, valid = AnyFromJson(float_json);
     if !valid { return Any { .. }, false; }
     let kind = AnyKind(value);
     if kind == AnyKindNil { return value, true; }

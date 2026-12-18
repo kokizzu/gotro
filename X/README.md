@@ -59,11 +59,13 @@ explicit dynamic representation. It copies a valid MessagePack array into
 
 `X::AnyObjectArrayFromJson` and `X::AnyObjectArrayFromMsgp` return an owned
 `X::Any` plus a validity flag for `[]map[string]any`-shaped inputs. They accept
-a null root and null elements, and reject non-object elements. The JSON decoder
-keeps the existing `X::AnyFromJson` integer-preserving behavior; MessagePack
-`AnyMapGetString` lookups accept string, binary, and nil keys and return the
-last matching duplicate. The MessagePack decoder reads the first value, owns
-its bytes, and uses the tree validator's 64-level/one-million-node bounds.
+a null root and null elements, and reject non-object elements. The object-array
+JSON decoder converts numbers to `Float64`, matching Go's JSON-to-`any`
+behavior; generic `X::AnyFromJson` keeps its integer-preserving contract.
+MessagePack `AnyMapGetString` lookups accept string, binary, and nil keys and
+return the last matching duplicate. The MessagePack decoder reads the first
+value, owns its bytes, and uses the tree validator's 64-level/one-million-node
+bounds.
 `S::JsonAsObjArrTree` and `S::MsgpAsObjArrTree` remain available when callers
 want borrowed tree values instead.
 

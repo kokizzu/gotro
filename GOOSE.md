@@ -229,6 +229,8 @@ iteration, and string-keyed map updates. `X::ToI`, `ToU`, `ToF`, `ToS`, and
 `ToBool` have `X::Any` overloads.
 `AnyObjectArrayFromJson` and `AnyObjectArrayFromMsgp` validate arrays of
 objects or null elements and return owned values; null roots remain `AnyNull`.
+The object-array JSON decoder represents numbers as `Float64` like Go's
+`encoding/json` decoder, while generic `AnyFromJson` retains integer tokens.
 The MessagePack form accepts string, binary, and nil object keys; lookups
 through `AnyMapGetString` return the last matching key after Go-compatible key
 conversion. It reads only the first encoded value. `S::JsonAsObjArrTree` and
