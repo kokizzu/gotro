@@ -10,7 +10,7 @@ let CROSS_ORIGIN_AUTHORITY_END = byte_set("/?#");
 // ParseRequest applies the net/http server's default 1 MiB request-header cap
 // before delegating HTTP parsing to goose-http. A positive max_header_bytes
 // overrides the default; zero or a negative value uses the default. Requests
-// over the cap return an empty request with status 431.
+// over the cap return 431; unsupported transfer codings return status 501.
 fn ParseRequest(
     request_text:     const u8[:],
     max_header_bytes: i64 = 0,
@@ -19,7 +19,66 @@ fn ParseRequest(
     let header_size = if header_end < 0 { request_text.len } else { header_end + 4 };
     let limit = if max_header_bytes > 0 { max_header_bytes } else { 1048576 };
     if header_size > limit { return http::Request { .. }, 431; }
-    return http::parse(request_text);
+    let request, status = http::parse(request_text);
+    if status != 400 { return request, status; }
+
+    let unsupported, scan_ok = server_has_unsupported_transfer_encoding(request_text);
+    if scan_ok && unsupported { return http::Request { .. }, 501; }
+    return request, status;
+}
+
+fn server_has_unsupported_transfer_encoding(
+    request_text: const u8[:],
+) -> bool, bool {
+    let request_line_end = find(request_text, "\r\n");
+    let header_end = find(request_text, "\r\n\r\n");
+    if request_line_end < 0 || header_end < request_line_end { return false, false; }
+
+    var position = request_line_end + 2;
+    var unsupported = false;
+    while position < header_end {
+        let line_break = find(request_text[position..header_end + 2], "\r\n");
+        if line_break < 0 { return false, false; }
+        let line_end = position + line_break;
+        let line = request_text[position..line_end];
+        let colon = find(line, ":");
+        if colon <= 0 { return false, false; }
+
+        if server_header_name_equal(line[..colon], "Transfer-Encoding") {
+            var value_start = colon + 1;
+            var value_end = line.len;
+            while value_start < value_end && (line[value_start] == ' ' || line[value_start] == '\t') {
+                value_start++;
+            }
+            while value_end > value_start && (line[value_end - 1] == ' ' || line[value_end - 1] == '\t') {
+                value_end--;
+            }
+            let value = line[value_start..value_end];
+            for byte in value {
+                if (byte < 0x20 && byte != '\t') || byte == 0x7f { return false, false; }
+            }
+            if value.len > 0 && !server_ascii_case_equal(value, "chunked") { unsupported = true; }
+        }
+        position = line_end + 2;
+    }
+
+    return unsupported, true;
+}
+
+fn server_header_name_equal(name: const u8[:], expected: const u8[:]) -> bool {
+    return server_ascii_case_equal(name, expected);
+}
+
+fn server_ascii_case_equal(left: const u8[:], right: const u8[:]) -> bool {
+    if left.len != right.len { return false; }
+    for index in left.len {
+        var left_byte = left[index];
+        var right_byte = right[index];
+        if left_byte >= 'A' && left_byte <= 'Z' { left_byte += 32; }
+        if right_byte >= 'A' && right_byte <= 'Z' { right_byte += 32; }
+        if left_byte != right_byte { return false; }
+    }
+    return true;
 }
 
 // CrossOriginProtection holds caller-owned trusted origins and ServeMux

@@ -23,10 +23,11 @@ header-empty-name|GET / HTTP/1.1\r\nHost: foo\r\n: empty key\r\n\r\n|400|400
 header-bad-content-length|GET / HTTP/1.1\r\nHost: foo\r\nContent-Length: notdigits\r\n\r\n|400|400
 header-bad-length-with-chunked|GET / HTTP/1.1\r\nHost: foo\r\nContent-Length: notdigits\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n|400|400
 header-value-space|GET / HTTP/1.1\r\nHost: foo\r\nfoo: foo foo\r\n\r\n|200|200
-transfer-coding-fugazi|POST / HTTP/1.1\r\nHost: foo\r\nTransfer-Encoding: fugazi\r\n\r\n|501|400
-transfer-coding-foo-bar|POST / HTTP/1.1\r\nHost: foo\r\nTransfer-Encoding: foo-bar\r\n\r\n|501|400
-transfer-coding-unknown|POST / HTTP/1.1\r\nHost: foo\r\nTransfer-Encoding: unknown\r\n\r\n|501|400
-transfer-coding-quoted-chunked|POST / HTTP/1.1\r\nHost: foo\r\nTransfer-Encoding: " chunked"\r\n\r\n|501|400
+transfer-coding-fugazi|POST / HTTP/1.1\r\nHost: foo\r\nTransfer-Encoding: fugazi\r\n\r\n|501|501
+transfer-coding-foo-bar|POST / HTTP/1.1\r\nHost: foo\r\nTransfer-Encoding: foo-bar\r\n\r\n|501|501
+transfer-coding-unknown|POST / HTTP/1.1\r\nHost: foo\r\nTransfer-Encoding: unknown\r\n\r\n|501|501
+transfer-coding-quoted-chunked|POST / HTTP/1.1\r\nHost: foo\r\nTransfer-Encoding: " chunked"\r\n\r\n|501|501
+transfer-coding-invalid-header|POST / HTTP/1.1\r\nHost: foo\r\nTransfer-Encoding: fugazi\r\nBad Name: x\r\n\r\n|501|501
 method-extension-token|M-SEARCH / HTTP/1.1\r\nHost: foo\r\n\r\n|200|200
 method-invalid-token|GE(T / HTTP/1.1\r\nHost: foo\r\n\r\n|400|400
 host-control-byte|GET / HTTP/1.1\r\nHost: foo\x06bar\r\n\r\n|400|400

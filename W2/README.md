@@ -898,7 +898,7 @@ tests, also have no equivalent Goose server hooks. `WriteErrorResponse` and
 server lifecycle. `FinishResponseWithoutContentLength`
 mirrors a nil `Content-Length` header: it uses chunked framing for HTTP/1.1 and
 close-delimited framing for HTTP/1.0 while retaining content sniffing. A shared
-fixture covers GET, HEAD, empty-body, 204, and HTTP/1.0 variants. Another 47
+fixture covers GET, HEAD, empty-body, 204, and HTTP/1.0 variants. Another 48
 shared cases exercise live server statuses for method, Host, protocol-version,
 and header validation plus unsupported request transfer encodings. They include
 extension and malformed method tokens, control and high-byte Host/header
@@ -907,11 +907,13 @@ the HTTP/2 PRI preface, CONNECT authority form, and a 2 MiB header rejected with
 431. `W2HttpServer::ParseRequest` applies Go's default 1 MiB request-header cap
 before calling goose-http; callers can provide a positive custom cap. The Go
 server accepts the PRI preface and CONNECT request with status 200; Goose's
-parser reports 505 and 400 respectively. Go also returns 501 for four
-unsupported transfer-encoding values where Goose's stricter request parser
-returns 400; Goose also rejects malformed percent escapes in query targets
-that Go retains for ParseForm to report as a partial parse error. These
-differences are kept in the shared fixtures.
+parser reports 505 and 400 respectively. Goose matches Go's 501 response for
+four unsupported transfer-encoding values, including when a later malformed
+header is also present; unrelated malformed method, Host, and header cases
+remain 400. Goose still rejects malformed
+percent escapes in query targets that Go retains for ParseForm to report as a
+partial parse error. These remaining differences are kept in the shared
+fixtures.
 `test-w2-parity` currently contains 113 shared Go-oracle test groups. All 92
 checked-in `net_http_*` fixture files are consumed by a Goose parity test or
 local-peer integration. Other standard-library tests
