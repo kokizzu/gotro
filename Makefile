@@ -109,6 +109,12 @@ test-map-float-json-parity:
 	go test -count=1 ./X -run '^TestNonFiniteJSONMapConverters$$'
 	$(MAKE) -s goose-test-file TEST_FILE=M/Map_test.goose
 
+.PHONY: test-map-json-escaping-parity
+# Go/Goose string escaping parity for typed map JSON serializers.
+test-map-json-escaping-parity:
+	go test -count=1 ./M -run '^TestSSJSONStringEscaping$$'
+	$(MAKE) -s goose-test-file TEST_FILE=M/Map_test.goose
+
 # Go logging and caller inspection helpers.
 test-l:
 	go test ./L

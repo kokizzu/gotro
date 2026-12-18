@@ -402,6 +402,22 @@ fn main() {
     let values = M::Values(numbers);
     assert(values.len == 2 && contains(values, 10) && contains(values, 2));
 
+    var html_strings = dictionary<const u8[:], const u8[:]> {};
+    M::Put(html_strings, "<x>&", "<y>");
+    let escaped_html_json = M::StringMapToJson(html_strings);
+    let html_escape_ok = escaped_html_json == "{\"\\u003cx\\u003e\\u0026\":\"\\u003cy\\u003e\"}";
+    var invalid_utf8: u8[>..] = [];
+    invalid_utf8.push(0xFF);
+    var invalid_strings = dictionary<const u8[:], const u8[:]> {};
+    M::Put(invalid_strings, invalid_utf8, invalid_utf8);
+    let invalid_utf8_json = M::StringMapToJson(invalid_strings);
+    let invalid_utf8_ok = invalid_utf8_json == "{\"\\ufffd\":\"\\ufffd\"}";
+    var separator_strings = dictionary<const u8[:], const u8[:]> {};
+    M::Put(separator_strings, "separator", "\xE2\x80\xA8\xE2\x80\xA9");
+    let separator_json = M::StringMapToJson(separator_strings);
+    let separator_escape_ok = separator_json == "{\"separator\":\"\\u2028\\u2029\"}";
+    assert(html_escape_ok && invalid_utf8_ok && separator_escape_ok);
+
     var string_map = dictionary<const u8[:], const u8[:]> {};
     M::Put(string_map, "quote\"", "line\nslash\\");
     var control: u8[>..] = [];

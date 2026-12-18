@@ -1233,6 +1233,8 @@ root-struct ownership rules. `X::ArrToStrArr`, `X::ArrToIntArr`, and `X::ToAF`
 convert elements in order with `X::ToS`, `X::ToI`, and `X::ToF`, respectively.
 The `M::ToJson`, `M::ToJsonPretty`, and `M::ToMsgp` overloads route dictionaries
 with those fixed key/value types to the corresponding typed encoders. Their
+string keys and values use `A::AppendJsonString`, matching Go's HTML-sensitive,
+Unicode-separator, and invalid UTF-8 replacement rules. Their
 `X::Any` overloads accept null or maps whose root keys are all strings, matching
 the Go `map[string]any` helpers for explicit dynamic values. The matching
 `M::IntoJson`, `M::IntoMsgp`, and `M::IntoJsonPretty` overloads report failures

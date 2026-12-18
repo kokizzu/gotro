@@ -1520,7 +1520,7 @@ fn ToMsgp(values: dictionary<i64, bool>&) -> u8[>..] { return IntBoolMapToMsgp(v
 fn ToMsgp(values: dictionary<i64, f64>&) -> u8[>..] { return IntFloatMapToMsgp(values); }
 
 fn json_quote(out: u8[>..]&, value: u8[:]) {
-    json::format_string(out, value);
+    A::AppendJsonString(out, value);
 }
 
 fn pretty_json_object(compact: u8[:]) -> u8[>..] {

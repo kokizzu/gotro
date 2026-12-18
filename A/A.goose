@@ -254,6 +254,11 @@ fn JsonString(value: const u8[:]) -> u8[>..] {
     return result;
 }
 
+// AppendJsonString writes one Go-compatible JSON string literal into output.
+fn AppendJsonString(output: u8[>..]&, value: const u8[:]) {
+    json_append_go_string(output, value);
+}
+
 fn json_append_go_utf8_sequence_len(value: const u8[:], offset: i64) -> i64, bool {
     if offset < 0 || offset >= value.len { return 0, false; }
     let first = value[offset];

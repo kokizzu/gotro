@@ -242,6 +242,27 @@ func TestSSAndSBUtilities(t *testing.T) {
 	}
 }
 
+func TestSSJSONStringEscaping(t *testing.T) {
+	got := (SS{"<x>&": "<y>"}).ToJson()
+	want := `{"\u003cx\u003e\u0026":"\u003cy\u003e"}`
+	if got != want {
+		t.Fatalf("SS.ToJson HTML escaping mismatch: got %q want %q", got, want)
+	}
+
+	invalid := string([]byte{0xff})
+	got = (SS{invalid: invalid}).ToJson()
+	want = `{"\ufffd":"\ufffd"}`
+	if got != want {
+		t.Fatalf("SS.ToJson invalid UTF-8 replacement mismatch: got %q want %q", got, want)
+	}
+
+	got = (SS{"separator": "\u2028\u2029"}).ToJson()
+	want = `{"separator":"\u2028\u2029"}`
+	if got != want {
+		t.Fatalf("SS.ToJson Unicode separator escaping mismatch: got %q want %q", got, want)
+	}
+}
+
 func TestSXSerializationAndGeneralHelpers(t *testing.T) {
 	sx := SX{"b": 2, "a": "1"}
 	if !reflect.DeepEqual(sx.SortedKeys(), []string{"a", "b"}) {
