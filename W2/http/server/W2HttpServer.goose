@@ -56,6 +56,25 @@ fn ParseRequest(
         }
     }
 
+    let query_input, method_end, target_start, target_end, request_line_end, header_end, query_ok =
+        server_malformed_query_escape_input(request_text);
+    if query_ok {
+        let parsed_query, query_status = http::parse(query_input);
+        if query_status == 200 {
+            return http::Request {
+                method:     request_text[..method_end],
+                target:     request_text[target_start..target_end],
+                minor:      parsed_query.minor,
+                keep_alive: parsed_query.keep_alive,
+                body:       parsed_query.body,
+                chunked:    parsed_query.chunked,
+                expect:     parsed_query.expect,
+                len:        header_end + 4,
+                fields:     request_text[request_line_end + 2..header_end + 2],
+            }, 200;
+        }
+    }
+
     let unsupported, scan_ok = server_has_unsupported_transfer_encoding(request_text);
     if scan_ok && unsupported { return http::Request { .. }, 501; }
     return request, status;
@@ -102,6 +121,61 @@ fn server_connect_authority_input(
     normalized.append("\r\n");
     normalized.append(request_text[request_line_end + 2..]);
     return normalized, method_end, target_start, target_end, request_line_end, header_end, true;
+}
+
+fn server_malformed_query_escape_input(
+    request_text: const u8[:],
+) -> u8[>..], i64, i64, i64, i64, i64, bool {
+    let request_line_end = find(request_text, "\r\n");
+    let header_end = find(request_text, "\r\n\r\n");
+    if request_line_end < 0 || header_end < request_line_end { return [], 0, 0, 0, 0, 0, false; }
+
+    let request_line = request_text[..request_line_end];
+    let method_end = find(request_line, " ");
+    if method_end <= 0 { return [], 0, 0, 0, 0, 0, false; }
+    let target_start = method_end + 1;
+    let version_start_offset = find(request_line[target_start..], " ");
+    if version_start_offset <= 0 { return [], 0, 0, 0, 0, 0, false; }
+    let target_end = target_start + version_start_offset;
+    let target = request_text[target_start..target_end];
+    let query_offset = find(target, "?");
+    if query_offset < 0 { return [], 0, 0, 0, 0, 0, false; }
+    let fragment_offset = find(target, "#");
+    if fragment_offset >= 0 && fragment_offset < query_offset { return [], 0, 0, 0, 0, 0, false; }
+    let query_end_offset = find(target[query_offset + 1..], "#");
+    let query_end = if query_end_offset < 0 { target.len } else { query_offset + 1 + query_end_offset };
+
+    var normalized_target: u8[>..] = [];
+    normalized_target.append(target[..query_offset + 1]);
+    var changed = false;
+    var index = query_offset + 1;
+    while index < query_end {
+        if target[index] == '%' &&
+            (index + 2 >= query_end || server_percent_hex(target[index + 1]) < 0 ||
+                server_percent_hex(target[index + 2]) < 0) {
+                normalized_target.append("%25");
+                changed = true;
+                index++;
+            } else {
+                normalized_target.push(target[index]);
+                index++;
+            }
+    }
+    normalized_target.append(target[query_end..]);
+    if !changed { return [], 0, 0, 0, 0, 0, false; }
+
+    var normalized: u8[>..] = [];
+    normalized.append(request_text[..target_start]);
+    normalized.append(normalized_target);
+    normalized.append(request_text[target_end..]);
+    return normalized, method_end, target_start, target_end, request_line_end, header_end, true;
+}
+
+fn server_percent_hex(byte: u8) -> i64 {
+    if byte >= '0' && byte <= '9' { return byte - '0'; }
+    if byte >= 'a' && byte <= 'f' { return byte - 'a' + 10; }
+    if byte >= 'A' && byte <= 'F' { return byte - 'A' + 10; }
+    return -1;
 }
 
 fn server_has_unsupported_transfer_encoding(

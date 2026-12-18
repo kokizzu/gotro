@@ -452,8 +452,11 @@ forms, `NOTIFY`, the HTTP/2 `PRI` preface, and one valid chunked request that
 also carries a numeric `Content-Length`; Go accepts that request and ignores
 the field. A completed matching multipart
 text field is retained if a later part is malformed; an unterminated matching
-field is discarded, as in Go's `net/http` behavior. Both parsers reject raw
-invalid percent escapes in a request target before the accessors run.
+field is discarded, as in Go's `net/http` behavior. The underlying Goose
+`http::parse` rejects raw invalid percent escapes. `W2HttpServer::ParseRequest`
+validates malformed query escapes through an encoded copy and returns the
+original target, so `RequestParseForm` can retain valid query pairs and report
+the same partial error as Go; malformed path escapes remain rejected.
 For every complete request each parser accepts, the suite also checks every
 header prefix before `\r\n\r\n`: each prefix stays incomplete, and the complete
 header parses. Twenty cases based on Go's `transfer_test.go` compare parsed
@@ -898,7 +901,7 @@ tests, also have no equivalent Goose server hooks. `WriteErrorResponse` and
 server lifecycle. `FinishResponseWithoutContentLength`
 mirrors a nil `Content-Length` header: it uses chunked framing for HTTP/1.1 and
 close-delimited framing for HTTP/1.0 while retaining content sniffing. A shared
-fixture covers GET, HEAD, empty-body, 204, and HTTP/1.0 variants. Another 48
+fixture covers GET, HEAD, empty-body, 204, and HTTP/1.0 variants. Another 50
 shared cases exercise live server statuses for method, Host, protocol-version,
 and header validation plus unsupported request transfer encodings. They include
 extension and malformed method tokens, control and high-byte Host/header
@@ -917,10 +920,10 @@ method, `*` target, and empty Host. The returned goose-http request type has
 `ProtoMajor` field, so callers cannot read Go's `ProtoMajor=2` from that value.
 Goose matches Go's 501 response for four unsupported transfer-encoding
 values, including when a later malformed header is also present; unrelated
-malformed method, Host, and header cases remain 400. Goose still rejects
-malformed percent escapes in query targets that Go retains for ParseForm to
-report as a partial parse error. These remaining differences are kept in the
-shared fixtures.
+malformed method, Host, and header cases remain 400. The W2 adapter now accepts
+malformed query escapes for Go-compatible partial `RequestParseForm` results
+while retaining the raw request target; malformed path escapes still return
+400. These cases are kept in the shared fixtures.
 `test-w2-parity` currently contains 113 shared Go-oracle test groups. All 92
 checked-in `net_http_*` fixture files are consumed by a Goose parity test or
 local-peer integration. Other standard-library tests

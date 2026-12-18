@@ -9,6 +9,8 @@ import L from "../L";
 import S from "../S";
 import X from "../X";
 import W2Http from "./http";
+import W2HttpServer from "./http/server";
+import W2HttpServeContent from "./http/server/servecontent";
 
 fn main() {
     let fixture = L::ReadFile("W2/testdata/net_http_parse_form.tsv");
@@ -20,19 +22,23 @@ fn main() {
         let fields = S::Split(line, "|");
         assert(fields.len == 8);
         let content_type: u8[>..] = if fields[3] == "-" { "" } else { str("Content-Type: ", fields[3], "\r\n") };
-        let parse_target: u8[>..] = if fields[0] == "partial-malformed-query" {
-            "/items?bad=valid&good=query"
-        } else { fields[2] };
         let request_text = str(
-            fields[1], " ", parse_target, " HTTP/1.1\r\nHost: example.test\r\n",
+            fields[1], " ", fields[2], " HTTP/1.1\r\nHost: example.test\r\n",
             content_type, "\r\n",
         );
-        var req, status = http::parse(request_text);
+        var req = http::Request { .. };
+        var status: i64 = 0;
+        if fields[0] == "partial-malformed-query" {
+            req, status = W2HttpServer::ParseRequest(request_text);
+        } else {
+            let parsed, parse_status = http::parse(request_text);
+            req = parsed;
+            status = parse_status;
+        }
         if status != 200 {
             print("ParseForm request failed to parse: ", fields[0], " status=", status);
             assert(false);
         }
-        if fields[0] == "partial-malformed-query" { req.target = fields[2]; }
         let body: u8[>..] = if fields[4] == "-" { "" } else { fields[4] };
         let form, post_form, valid = W2Http::RequestParseForm(req, body);
         let form_json, form_json_valid = X::AnyToJson(form);

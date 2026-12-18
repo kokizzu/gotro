@@ -7312,17 +7312,22 @@ func TestW2SharedNetHTTPDisableContentLengthParity(t *testing.T) {
 
 func TestW2SharedNetHTTPServerRequestStatusParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_server_request_status.tsv", 4, "|")
-	if len(rows) != 48 {
-		t.Fatalf("shared server request status cases = %d, want 48", len(rows))
+	if len(rows) != 50 {
+		t.Fatalf("shared server request status cases = %d, want 50", len(rows))
 	}
 	connectRequests := make(chan [4]string, 1)
 	priRequests := make(chan [5]string, 1)
+	queryRequests := make(chan [4]string, 1)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
 		if request.Method == http.MethodConnect {
 			connectRequests <- [4]string{request.Method, request.RequestURI, request.Host, request.Header.Get("X-Request-Test")}
 		}
 		if request.Method == "PRI" {
 			priRequests <- [5]string{request.Method, request.RequestURI, request.Proto, request.Host, strconv.FormatBool(request.Close)}
+		}
+		if request.RequestURI == "/items?bad=%ZZ&good=query" {
+			err := request.ParseForm()
+			queryRequests <- [4]string{request.Method, request.RequestURI, request.Form.Get("good"), strconv.FormatBool(err == nil)}
 		}
 		w.WriteHeader(http.StatusOK)
 	}))
@@ -7374,6 +7379,18 @@ func TestW2SharedNetHTTPServerRequestStatusParity(t *testing.T) {
 					}
 				case <-time.After(time.Second):
 					t.Fatal("net/http server handler did not receive PRI request")
+				}
+			}
+			if fields[0] == "host-malformed-query-percent-escape" {
+				select {
+				case got := <-queryRequests:
+					want := [4]string{"GET", "/items?bad=%ZZ&good=query", "query", "false"}
+					if got != want {
+						t.Errorf("net/http malformed-query method/URI/good/valid = %q/%q/%q/%q, want %q/%q/%q/%q",
+							got[0], got[1], got[2], got[3], want[0], want[1], want[2], want[3])
+					}
+				case <-time.After(time.Second):
+					t.Fatal("net/http server handler did not receive malformed-query request")
 				}
 			}
 		})

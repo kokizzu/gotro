@@ -925,9 +925,18 @@ fn verify_net_http_server_request_status() {
             let _, has_host = http::field_of(request, "Host");
             assert(!has_host && W2::RequestHost(request).len == 0);
         }
+        if fields[0] == "host-malformed-query-percent-escape" {
+            assert(request.method == "GET");
+            assert(request.target == "/items?bad=%ZZ&good=query");
+            let form, post_form, valid = W2Http::RequestParseForm(request, "");
+            let form_json, form_ok = X::AnyToJson(form);
+            let post_form_json, post_form_ok = X::AnyToJson(post_form);
+            assert(!valid && form_ok && post_form_ok);
+            assert(form_json == "{\"good\":[\"query\"]}" && post_form_json == "{}");
+        }
         cases++;
     }
-    assert(cases == 48);
+    assert(cases == 50);
     let ordinary_request = "GET / HTTP/1.1\r\nHost: foo\r\n\r\n";
     let _, default_limit_status = W2HttpServer::ParseRequest(ordinary_request);
     let _, strict_limit_status = W2HttpServer::ParseRequest(ordinary_request, 1);
