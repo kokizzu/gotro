@@ -1,4 +1,5 @@
 import std;
+import T from "../../T";
 import X from "../../X";
 
 namespace LLog;
@@ -17,10 +18,20 @@ enum Level {
 struct Logger {
     minimum_level:     Level = Level.Debug,
     include_call_site: bool  = true,
+    include_timestamp: bool  = true,
 }
 
-fn NewLogger(minimum_level: Level = Level.Debug, include_call_site: bool = true) -> Logger {
-    return Logger { minimum_level: minimum_level, include_call_site: include_call_site, .. };
+fn NewLogger(
+    minimum_level:     Level = Level.Debug,
+    include_call_site: bool  = true,
+    include_timestamp: bool  = true,
+) -> Logger {
+    return Logger {
+        minimum_level:     minimum_level,
+        include_call_site: include_call_site,
+        include_timestamp: include_timestamp,
+        ..
+    };
 }
 
 fn level_rank(level: Level) -> i64 {
@@ -45,16 +56,31 @@ fn ShouldLog(logger: Logger&, level: Level) -> bool {
     return level_rank(level) >= level_rank(logger.minimum_level);
 }
 
-// FormatRecord renders one message and a MessagePack-backed Any array. Each
-// argument is written as JSON on its own indented line. Explicit file/line
-// arguments support forwarding helpers; by default Goose captures the caller.
-fn FormatRecord(
-    logger:    Logger&,
-    level:     Level,
-    message:   const u8[:],
-    arguments: X::Any&,
-    file_name: const u8[:] = src_file(),
-    line:      i64         = src_line(),
+fn timestamp_floor_seconds(unix_nanoseconds: i64) -> i64 {
+    var seconds = unix_nanoseconds / 1000000000;
+    if unix_nanoseconds < 0 && seconds * 1000000000 != unix_nanoseconds { seconds--; }
+    return seconds;
+}
+
+fn format_timestamp(unix_nanoseconds: i64) -> u8[>..] {
+    let seconds = timestamp_floor_seconds(unix_nanoseconds);
+    let nanoseconds = unix_nanoseconds - seconds * 1000000000;
+    var result = T::UnixToDateTimeStr(seconds);
+    result.push('.');
+    format_int(result, nanoseconds / 1000000, 10, 3, '0');
+    return result;
+}
+
+// format_record_at renders a record for a supplied instant for deterministic
+// timestamp checks.
+fn format_record_at(
+    logger:           Logger&,
+    level:            Level,
+    message:          const u8[:],
+    arguments:        X::Any&,
+    file_name:        const u8[:],
+    line:             i64,
+    unix_nanoseconds: i64,
 ) -> u8[>..], bool {
     if !ShouldLog(logger, level) { return [], true; }
 
@@ -62,6 +88,10 @@ fn FormatRecord(
     if !is_array { return [], false; }
 
     var result: u8[>..] = [];
+    if logger.include_timestamp {
+        result.append(format_timestamp(unix_nanoseconds));
+        result.push(' ');
+    }
     result.append(LevelName(level));
     if logger.include_call_site {
         result.push(' ');
@@ -83,6 +113,22 @@ fn FormatRecord(
         result.push('\n');
     }
     return result, true;
+}
+
+// FormatRecord renders one message and a MessagePack-backed Any array. Each
+// argument is written as JSON on its own indented line. Explicit file/line
+// arguments support forwarding helpers; by default Goose captures the caller.
+// Its local millisecond timestamp matches Go's L logger and can be disabled
+// with NewLogger(minimum_level, include_call_site, false).
+fn FormatRecord(
+    logger:    Logger&,
+    level:     Level,
+    message:   const u8[:],
+    arguments: X::Any&,
+    file_name: const u8[:] = src_file(),
+    line:      i64         = src_line(),
+) -> u8[>..], bool {
+    return format_record_at(logger, level, message, arguments, file_name, line, T::UnixNano());
 }
 
 // Log writes a record to stderr when the configured level permits it. It

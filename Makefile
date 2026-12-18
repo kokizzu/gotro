@@ -152,6 +152,7 @@ test-l:
 	go test ./L
 	$(MAKE) -s goose-test-file TEST_FILE=L/File_test.goose
 	$(MAKE) -s goose-test-file TEST_FILE=L/CallSite_test.goose
+	$(MAKE) -s goose-test-file TEST_FILE=L/log_test.goose
 
 # Go generator and compiled Goose tests for reflection-free struct mapper tags.
 test-goose-struct-mapper:

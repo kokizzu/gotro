@@ -285,9 +285,11 @@ The `L/log` Goose module provides caller-owned logging configuration. Create a
 `FormatRecord` and `Log` accept a MessagePack-backed `X::Any` array so callers
 can log scalar or nested JSON-compatible values explicitly; each value is
 rendered as JSON on its own line. Records include the direct Goose call-site by
-default, and `NewLogger(level, false)` omits it. `Log` writes to stderr and
-returns false for filtered records or invalid argument arrays.
+default, and `NewLogger(level, false)` omits it. Records also include a local
+timestamp with millisecond precision by default; pass `false` as the third
+`NewLogger` argument to disable it. `Log` writes to stderr and returns false for
+filtered records or invalid argument arrays.
 
 This is a portable caller-owned logger, not a clone of Go's package-global
 `go-logging` setup: it does not provide configurable backends, colored output,
-timestamps, runtime function names, or variadic arbitrary-Go-value formatting.
+runtime function names, or variadic arbitrary-Go-value formatting.

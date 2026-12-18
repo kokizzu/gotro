@@ -3,13 +3,15 @@ import A from "../A";
 import B from "../B";
 import F from "../F";
 import I from "../I";
+import L from "../L";
 import S from "../S";
 import LLog from "./log";
+import T from "../T";
 import X from "../X";
 import hash from "github.com/kaitk/goose-hash@v0.0.4";
 
 fn main() {
-    var logger = LLog::NewLogger(LLog::Level.Notice);
+    var logger = LLog::NewLogger(LLog::Level.Notice, true, false);
     assert(!LLog::ShouldLog(logger, LLog::Level.Debug));
     assert(LLog::ShouldLog(logger, LLog::Level.Notice));
     assert(LLog::ShouldLog(logger, LLog::Level.Critical));
@@ -49,7 +51,7 @@ fn main() {
     );
     assert(filtered_ok && filtered.len == 0);
 
-    var no_location = LLog::NewLogger(LLog::Level.Debug, false);
+    var no_location = LLog::NewLogger(LLog::Level.Debug, false, false);
     let plain, plain_ok = LLog::FormatRecord(
         no_location,
         LLog::Level.Info,
@@ -59,6 +61,56 @@ fn main() {
         44,
     );
     assert(plain_ok && plain == "INFO started\n");
+
+    var timestamped = LLog::NewLogger(LLog::Level.Info, false);
+    let timestamped_record, timestamped_ok = LLog::format_record_at(
+        timestamped,
+        LLog::Level.Info,
+        "started",
+        empty_args,
+        "api.goose",
+        44,
+        1709258584123456789,
+    );
+    let timestamp_prefix = str(T::UnixToDateTimeStr(1709258584), ".123 INFO started\n");
+    assert(timestamped_ok && timestamped_record == timestamp_prefix);
+    let current_record, current_record_ok = LLog::FormatRecord(
+        timestamped,
+        LLog::Level.Info,
+        "started",
+        empty_args,
+        "api.goose",
+        44,
+    );
+    assert(current_record_ok && current_record.len > 23 && current_record[23..] == " INFO started\n");
+    assert(LLog::Log(timestamped, LLog::Level.Info, "logged", empty_args, "api.goose", 44));
+
+    let negative_timestamp, negative_timestamp_ok = LLog::format_record_at(
+        timestamped,
+        LLog::Level.Info,
+        "before epoch",
+        empty_args,
+        "api.goose",
+        45,
+        -1,
+    );
+    let negative_prefix = str(T::UnixToDateTimeStr(-1), ".999 INFO before epoch\n");
+    if !negative_timestamp_ok || negative_timestamp != negative_prefix {
+        print("negative timestamp actual=", negative_timestamp, " expected=", negative_prefix);
+    }
+    assert(negative_timestamp_ok && negative_timestamp == negative_prefix);
+
+    var timestamp_disabled = LLog::NewLogger(LLog::Level.Info, false, false);
+    let no_timestamp, no_timestamp_ok = LLog::format_record_at(
+        timestamp_disabled,
+        LLog::Level.Info,
+        "started",
+        empty_args,
+        "api.goose",
+        44,
+        1709258584123456789,
+    );
+    assert(no_timestamp_ok && no_timestamp == "INFO started\n");
 
     let invalid_args = X::AnyNull();
     let invalid, invalid_ok = LLog::FormatRecord(
