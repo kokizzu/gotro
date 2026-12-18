@@ -84,9 +84,7 @@ fn ToBool(value: u8[:]) -> bool {
 }
 
 fn ToJson(value: u8[:]) -> u8[>..] {
-    var result: u8[>..] = [];
-    json::format_string(result, value);
-    return result;
+    return A::JsonString(value);
 }
 
 fn ToJson(value: i64) -> u8[>..] {
@@ -1082,11 +1080,55 @@ fn AnyToJson(value: Any&) -> u8[>..], bool {
     return output, true;
 }
 
+fn x_any_json_utf8_sequence_len(value: const u8[:], offset: i64) -> i64, bool {
+    if offset < 0 || offset >= value.len { return 0, false; }
+    let first = value[offset];
+    if first <= 0x7F { return 1, true; }
+    if first >= 0xC2 && first <= 0xDF {
+        if offset + 1 < value.len && value[offset + 1] >= 0x80 && value[offset + 1] <= 0xBF { return 2, true; }
+        return 1, false;
+    }
+    if first == 0xE0 {
+        if offset + 2 < value.len && value[offset + 1] >= 0xA0 && value[offset + 1] <= 0xBF
+            && value[offset + 2] >= 0x80 && value[offset + 2] <= 0xBF { return 3, true; }
+        return 1, false;
+    }
+    if (first >= 0xE1 && first <= 0xEC) || (first >= 0xEE && first <= 0xEF) {
+        if offset + 2 < value.len && value[offset + 1] >= 0x80 && value[offset + 1] <= 0xBF
+            && value[offset + 2] >= 0x80 && value[offset + 2] <= 0xBF { return 3, true; }
+        return 1, false;
+    }
+    if first == 0xED {
+        if offset + 2 < value.len && value[offset + 1] >= 0x80 && value[offset + 1] <= 0x9F
+            && value[offset + 2] >= 0x80 && value[offset + 2] <= 0xBF { return 3, true; }
+        return 1, false;
+    }
+    if first == 0xF0 {
+        if offset + 3 < value.len && value[offset + 1] >= 0x90 && value[offset + 1] <= 0xBF
+            && value[offset + 2] >= 0x80 && value[offset + 2] <= 0xBF
+            && value[offset + 3] >= 0x80 && value[offset + 3] <= 0xBF { return 4, true; }
+        return 1, false;
+    }
+    if first >= 0xF1 && first <= 0xF3 {
+        if offset + 3 < value.len && value[offset + 1] >= 0x80 && value[offset + 1] <= 0xBF
+            && value[offset + 2] >= 0x80 && value[offset + 2] <= 0xBF
+            && value[offset + 3] >= 0x80 && value[offset + 3] <= 0xBF { return 4, true; }
+        return 1, false;
+    }
+    if first == 0xF4 {
+        if offset + 3 < value.len && value[offset + 1] >= 0x80 && value[offset + 1] <= 0x8F
+            && value[offset + 2] >= 0x80 && value[offset + 2] <= 0xBF
+            && value[offset + 3] >= 0x80 && value[offset + 3] <= 0xBF { return 4, true; }
+        return 1, false;
+    }
+    return 1, false;
+}
+
 fn x_any_json_normalized_utf8_length(value: const u8[:]) -> i64 {
     var length: i64 = 0;
     var offset = 0;
     while offset < value.len {
-        let sequence_length, valid = x_any_json_pretty_utf8_sequence_len(value, offset);
+        let sequence_length, valid = x_any_json_utf8_sequence_len(value, offset);
         if valid {
             length += sequence_length;
             offset += sequence_length;
@@ -1101,7 +1143,7 @@ fn x_any_json_normalized_utf8_length(value: const u8[:]) -> i64 {
 fn x_any_json_append_normalized_utf8(output: u8[>..]&, value: const u8[:]) {
     var offset = 0;
     while offset < value.len {
-        let length, valid = x_any_json_pretty_utf8_sequence_len(value, offset);
+        let length, valid = x_any_json_utf8_sequence_len(value, offset);
         if valid {
             output.append(value[offset..offset + length]);
             offset += length;
@@ -1132,8 +1174,8 @@ fn x_any_json_normalized_utf8_equal(left: const u8[:], right: const u8[:]) -> bo
     var left_offset = 0;
     var right_offset = 0;
     while left_offset < left.len && right_offset < right.len {
-        let left_length, left_valid = x_any_json_pretty_utf8_sequence_len(left, left_offset);
-        let right_length, right_valid = x_any_json_pretty_utf8_sequence_len(right, right_offset);
+        let left_length, left_valid = x_any_json_utf8_sequence_len(left, left_offset);
+        let right_length, right_valid = x_any_json_utf8_sequence_len(right, right_offset);
         let normalized_left_length = if left_valid { left_length } else { 3 };
         let normalized_right_length = if right_valid { right_length } else { 3 };
         if normalized_left_length != normalized_right_length { return false; }
@@ -1262,89 +1304,8 @@ fn x_any_json_pretty_indent(output: u8[>..]&, depth: i64) {
     for _ in depth { output.append("  "); }
 }
 
-fn x_any_json_pretty_utf8_sequence_len(value: const u8[:], offset: i64) -> i64, bool {
-    if offset < 0 || offset >= value.len { return 0, false; }
-    let first = value[offset];
-    if first <= 0x7F { return 1, true; }
-    if first >= 0xC2 && first <= 0xDF {
-        if offset + 1 < value.len && value[offset + 1] >= 0x80 && value[offset + 1] <= 0xBF { return 2, true; }
-        return 1, false;
-    }
-    if first == 0xE0 {
-        if offset + 2 < value.len && value[offset + 1] >= 0xA0 && value[offset + 1] <= 0xBF
-            && value[offset + 2] >= 0x80 && value[offset + 2] <= 0xBF { return 3, true; }
-        return 1, false;
-    }
-    if (first >= 0xE1 && first <= 0xEC) || (first >= 0xEE && first <= 0xEF) {
-        if offset + 2 < value.len && value[offset + 1] >= 0x80 && value[offset + 1] <= 0xBF
-            && value[offset + 2] >= 0x80 && value[offset + 2] <= 0xBF { return 3, true; }
-        return 1, false;
-    }
-    if first == 0xED {
-        if offset + 2 < value.len && value[offset + 1] >= 0x80 && value[offset + 1] <= 0x9F
-            && value[offset + 2] >= 0x80 && value[offset + 2] <= 0xBF { return 3, true; }
-        return 1, false;
-    }
-    if first == 0xF0 {
-        if offset + 3 < value.len && value[offset + 1] >= 0x90 && value[offset + 1] <= 0xBF
-            && value[offset + 2] >= 0x80 && value[offset + 2] <= 0xBF
-            && value[offset + 3] >= 0x80 && value[offset + 3] <= 0xBF { return 4, true; }
-        return 1, false;
-    }
-    if first >= 0xF1 && first <= 0xF3 {
-        if offset + 3 < value.len && value[offset + 1] >= 0x80 && value[offset + 1] <= 0xBF
-            && value[offset + 2] >= 0x80 && value[offset + 2] <= 0xBF
-            && value[offset + 3] >= 0x80 && value[offset + 3] <= 0xBF { return 4, true; }
-        return 1, false;
-    }
-    if first == 0xF4 {
-        if offset + 3 < value.len && value[offset + 1] >= 0x80 && value[offset + 1] <= 0x8F
-            && value[offset + 2] >= 0x80 && value[offset + 2] <= 0xBF
-            && value[offset + 3] >= 0x80 && value[offset + 3] <= 0xBF { return 4, true; }
-        return 1, false;
-    }
-    return 1, false;
-}
-
-fn x_any_json_pretty_append_valid_string_segment(output: u8[>..]&, value: const u8[:]) {
-    if value.len == 0 { return; }
-    var encoded: u8[>..] = [];
-    json::format_string(encoded, value);
-    if encoded.len >= 2 { output.append(encoded[1..encoded.len - 1]); }
-}
-
 fn x_any_json_pretty_append_string(output: u8[>..]&, value: const u8[:]) {
-    var encoded: u8[>..] = [];
-    encoded.push('"');
-    var offset = 0;
-    var segment_start = 0;
-    while offset < value.len {
-        let length, valid = x_any_json_pretty_utf8_sequence_len(value, offset);
-        if valid { offset += length; continue; }
-        x_any_json_pretty_append_valid_string_segment(encoded, value[segment_start..offset]);
-        encoded.append("\\ufffd");
-        offset++;
-        segment_start = offset;
-    }
-    x_any_json_pretty_append_valid_string_segment(encoded, value[segment_start..]);
-    encoded.push('"');
-    var skip = 0;
-    for index in encoded.len {
-        if skip > 0 { skip--; continue; }
-        let byte = encoded[index];
-        if byte == '<' { output.append("\\u003c"); }
-        else if byte == '>' { output.append("\\u003e"); }
-        else if byte == '&' { output.append("\\u0026"); }
-        else if byte == 0xE2 && index + 2 < encoded.len && encoded[index + 1] == 0x80
-            && encoded[index + 2] == 0xA8 {
-            output.append("\\u2028");
-            skip = 2;
-        } else if byte == 0xE2 && index + 2 < encoded.len && encoded[index + 1] == 0x80
-            && encoded[index + 2] == 0xA9 {
-            output.append("\\u2029");
-            skip = 2;
-        } else { output.push(byte); }
-    }
+    output.append(A::JsonString(value));
 }
 
 // The dynamic JSON encoder shares A's Go-compatible float notation.

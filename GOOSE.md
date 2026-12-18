@@ -58,11 +58,12 @@ Goose `A::StrToInt` matches Go's `strconv.ParseInt` behavior: it skips empty
 entries, maps invalid text to zero, and saturates signed overflow at the `i64`
 boundary, matching the value Go retains when `A.StrToInt` ignores the overflow
 error.
-Goose `A::ToJson` for float arrays and `X::ToJson(f64)` accept the full finite
-`f64` range, including values above `1e308`, and reject only NaN and infinities
-like Go's JSON encoder. `A::JsonFloat` centralizes Go's JSON float notation,
-including the positive exponent sign and fixed/scientific thresholds; Goose's
-dynamic `X::Any` JSON serializer uses the same normalization.
+Goose `A::JsonString` matches Go's JSON string quoting, including HTML-sensitive
+and U+2028/U+2029 escapes plus invalid UTF-8 replacement. `A::ToJson` string
+arrays/lists and `X::ToJson(u8[:])` share this formatter; dynamic `X::Any` JSON
+uses it as well. Goose float arrays and `X::ToJson(f64)` accept the full finite
+`f64` range and reject only NaN and infinities. `A::JsonFloat` centralizes Go's
+float notation, including positive exponent signs and fixed/scientific thresholds.
 
 Goose Tarantool also provides `TarantoolDropTable` and
 `TarantoolTruncateTable`, matching Go `Adapter.DropTable` and

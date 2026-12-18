@@ -168,6 +168,15 @@ fn main() {
     assert(A::ToJsonBoolArray([true, false]) == "[true,false]");
     assert(A::ToJsonStringArray(["a", "b\"c"]) == "[\"a\",\"b\\\"c\"]");
     assert(A::ToJsonStringList(msgpack_strings) == "[\"a\",\"world\"]");
+    assert(A::ToJsonStringArray(["<tag>&\xE2\x80\xA8\xE2\x80\xA9"]) == "[\"\\u003ctag\\u003e\\u0026\\u2028\\u2029\"]");
+    assert(A::ToJsonStringArray(["quote\" slash\\ tab\t nul\x00"]) == "[\"quote\\\" slash\\\\ tab\\t nul\\u0000\"]");
+    assert(A::JsonString("<tag>&\xE2\x80\xA8\xE2\x80\xA9") == "\"\\u003ctag\\u003e\\u0026\\u2028\\u2029\"");
+    assert(A::JsonString("quote\" slash\\ tab\t nul\x00") == "\"quote\\\" slash\\\\ tab\\t nul\\u0000\"");
+    let invalid_json_text: u8[2] = [0xFF, 'x'];
+    var invalid_json_texts = A::NewStringList();
+    A::StringListPush(invalid_json_texts, invalid_json_text);
+    assert(A::ToJsonStringList(invalid_json_texts) == "[\"\\ufffdx\"]");
+    assert(A::JsonString(invalid_json_text) == "\"\\ufffdx\"");
     assert(A::ToJson(signed) == "[1,-2,3]");
     assert(A::ToJson(unsigned) == "[4,5]");
     assert(A::ToJson(floats) == "[1.2,3.4]");

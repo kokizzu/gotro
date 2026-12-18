@@ -248,6 +248,97 @@ fn UIntJoin(values: u64[:], separator: u8[:]) -> u8[>..] {
     return result;
 }
 
+fn JsonString(value: const u8[:]) -> u8[>..] {
+    var result: u8[>..] = [];
+    json_append_go_string(result, value);
+    return result;
+}
+
+fn json_append_go_utf8_sequence_len(value: const u8[:], offset: i64) -> i64, bool {
+    if offset < 0 || offset >= value.len { return 0, false; }
+    let first = value[offset];
+    if first <= 0x7F { return 1, true; }
+    if first >= 0xC2 && first <= 0xDF {
+        if offset + 1 < value.len && value[offset + 1] >= 0x80 && value[offset + 1] <= 0xBF { return 2, true; }
+        return 1, false;
+    }
+    if first == 0xE0 {
+        if offset + 2 < value.len && value[offset + 1] >= 0xA0 && value[offset + 1] <= 0xBF
+            && value[offset + 2] >= 0x80 && value[offset + 2] <= 0xBF { return 3, true; }
+        return 1, false;
+    }
+    if (first >= 0xE1 && first <= 0xEC) || (first >= 0xEE && first <= 0xEF) {
+        if offset + 2 < value.len && value[offset + 1] >= 0x80 && value[offset + 1] <= 0xBF
+            && value[offset + 2] >= 0x80 && value[offset + 2] <= 0xBF { return 3, true; }
+        return 1, false;
+    }
+    if first == 0xED {
+        if offset + 2 < value.len && value[offset + 1] >= 0x80 && value[offset + 1] <= 0x9F
+            && value[offset + 2] >= 0x80 && value[offset + 2] <= 0xBF { return 3, true; }
+        return 1, false;
+    }
+    if first == 0xF0 {
+        if offset + 3 < value.len && value[offset + 1] >= 0x90 && value[offset + 1] <= 0xBF
+            && value[offset + 2] >= 0x80 && value[offset + 2] <= 0xBF
+            && value[offset + 3] >= 0x80 && value[offset + 3] <= 0xBF { return 4, true; }
+        return 1, false;
+    }
+    if first >= 0xF1 && first <= 0xF3 {
+        if offset + 3 < value.len && value[offset + 1] >= 0x80 && value[offset + 1] <= 0xBF
+            && value[offset + 2] >= 0x80 && value[offset + 2] <= 0xBF
+            && value[offset + 3] >= 0x80 && value[offset + 3] <= 0xBF { return 4, true; }
+        return 1, false;
+    }
+    if first == 0xF4 {
+        if offset + 3 < value.len && value[offset + 1] >= 0x80 && value[offset + 1] <= 0x8F
+            && value[offset + 2] >= 0x80 && value[offset + 2] <= 0xBF
+            && value[offset + 3] >= 0x80 && value[offset + 3] <= 0xBF { return 4, true; }
+        return 1, false;
+    }
+    return 1, false;
+}
+
+fn json_append_go_valid_string_segment(output: u8[>..]&, value: const u8[:]) {
+    if value.len == 0 { return; }
+    var encoded: u8[>..] = [];
+    json::format_string(encoded, value);
+    if encoded.len >= 2 { output.append(encoded[1..encoded.len - 1]); }
+}
+
+fn json_append_go_string(output: u8[>..]&, value: const u8[:]) {
+    var encoded: u8[>..] = [];
+    encoded.push('"');
+    var offset = 0;
+    var segment_start = 0;
+    while offset < value.len {
+        let length, valid = json_append_go_utf8_sequence_len(value, offset);
+        if valid { offset += length; continue; }
+        json_append_go_valid_string_segment(encoded, value[segment_start..offset]);
+        encoded.append("\\ufffd");
+        offset++;
+        segment_start = offset;
+    }
+    json_append_go_valid_string_segment(encoded, value[segment_start..]);
+    encoded.push('"');
+    var skip = 0;
+    for index in encoded.len {
+        if skip > 0 { skip--; continue; }
+        let byte = encoded[index];
+        if byte == '<' { output.append("\\u003c"); }
+        else if byte == '>' { output.append("\\u003e"); }
+        else if byte == '&' { output.append("\\u0026"); }
+        else if byte == 0xE2 && index + 2 < encoded.len && encoded[index + 1] == 0x80
+            && encoded[index + 2] == 0xA8 {
+            output.append("\\u2028");
+            skip = 2;
+        } else if byte == 0xE2 && index + 2 < encoded.len && encoded[index + 1] == 0x80
+            && encoded[index + 2] == 0xA9 {
+            output.append("\\u2029");
+            skip = 2;
+        } else { output.push(byte); }
+    }
+}
+
 fn JsonFloat(value: f64) -> u8[>..] {
     if value != value || value >= INF || value <= -INF { return []; }
     var result: u8[>..] = [];
@@ -550,7 +641,7 @@ fn ToJsonStringArray(values: const u8[:][:]) -> u8[>..] {
     result.push('[');
     for index in values.len {
         if index > 0 { result.push(','); }
-        json::format_string(result, values[index]);
+        json_append_go_string(result, values[index]);
     }
     result.push(']');
     return result;
@@ -561,7 +652,7 @@ fn ToJsonStringList(values: StringList&) -> u8[>..] {
     result.push('[');
     for index in values.count {
         if index > 0 { result.push(','); }
-        json::format_string(result, StringListAt(values, index));
+        json_append_go_string(result, StringListAt(values, index));
     }
     result.push(']');
     return result;

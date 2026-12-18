@@ -164,6 +164,12 @@ fn main() {
     assert(alias_yaml_ok && direct_yaml_ok && alias_yaml == direct_yaml);
 
     assert(X::ToJson("a\"b") == "\"a\\\"b\"");
+    assert(X::ToJson("<tag>&\xE2\x80\xA8\xE2\x80\xA9") == "\"\\u003ctag\\u003e\\u0026\\u2028\\u2029\"");
+    assert(X::ToJson("quote\" slash\\ tab\t nul\x00") == "\"quote\\\" slash\\\\ tab\\t nul\\u0000\"");
+    var invalid_json_text: u8[>..] = [];
+    invalid_json_text.push(0xFF);
+    invalid_json_text.push('x');
+    assert(X::ToJson(invalid_json_text) == "\"\\ufffdx\"");
     assert(X::ToJson(i) == "-123" && X::ToJson(f) == "12.75");
     let large_finite_float: f64 = 1.5e308;
     let large_finite_json = X::ToJson(large_finite_float);

@@ -39,6 +39,13 @@ func ToJson(arr []any) string {
 	return string(str)
 }
 
+// JsonString formats one string as a Go-compatible JSON string literal.
+func JsonString(value string) string {
+	str, err := json.Marshal(value)
+	L.IsError(err, `JsonString failed`, value)
+	return string(str)
+}
+
 // JsonFloat formats one float as a JSON number, returning an empty string for
 // values that JSON cannot represent.
 func JsonFloat(value float64) string {

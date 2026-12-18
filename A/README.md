@@ -107,6 +107,14 @@ ToJson convert map array of string to JSON string type
     m := []any{123,`abc`}
     L.Print(A.ToJson(m)) // [123,"abc"]
 
+#### func  JsonString
+
+```go
+func JsonString(value string) string
+```
+JsonString formats one string as a Go-compatible JSON string literal, including
+HTML-sensitive escaping, Unicode separator escaping, and invalid UTF-8 replacement.
+
 #### func  JsonFloat
 
 ```go

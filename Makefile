@@ -221,7 +221,7 @@ test-crypto-aes-gcm: goose-fetch
 
 # Go/Goose parity for X scalar, dynamic-array, and map-array conversions.
 test-x-any-array-conversion-parity:
-	go test -count=1 ./X -run '^(TestNumericConverters|TestStringBoolAndArrayConverters|TestTimeMsgpackAndMapConverters)$$'
+	go test -count=1 ./X -run '^(TestNumericConverters|TestStringBoolAndArrayConverters|TestTimeMsgpackAndMapConverters|TestToJsonStringEscaping)$$'
 	$(MAKE) -s goose-test-file TEST_FILE=X/Conversion_test.goose
 
 # Go/Goose parity for X::Any date-time text and MessagePack timestamps.

@@ -34,6 +34,28 @@ func TestToJsonAcceptsFiniteFloatAbove1e308(t *testing.T) {
 	}
 }
 
+func TestJsonStringAndArrayEscaping(t *testing.T) {
+	cases := []struct {
+		name  string
+		value string
+		want  string
+	}{
+		{name: "html-and-unicode-separators", value: "<tag>&\u2028\u2029", want: `["\u003ctag\u003e\u0026\u2028\u2029"]`},
+		{name: "control-characters", value: "quote\" slash\\ tab\t nul\x00", want: `["quote\" slash\\ tab\t nul\u0000"]`},
+		{name: "invalid-utf8", value: string([]byte{0xff, 'x'}), want: `["\ufffdx"]`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := ToJson([]any{tc.value}); got != tc.want {
+				t.Fatalf("ToJson string array mismatch: want=%q got=%q", tc.want, got)
+			}
+			if got, want := JsonString(tc.value), tc.want[1:len(tc.want)-1]; got != want {
+				t.Fatalf("JsonString mismatch: want=%q got=%q", want, got)
+			}
+		})
+	}
+}
+
 func TestJoinAndContainsHelpers(t *testing.T) {
 	if got := StrJoin([]string{`a`, `b`, `c`}, `-`); got != `a-b-c` {
 		t.Fatalf("StrJoin mismatch: %q", got)

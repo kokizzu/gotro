@@ -122,8 +122,10 @@ compact JSON key ordering, escaping, binary-to-base64 conversion, and invalid
 UTF-8 replacement for supported values; unsupported keys, non-finite floats,
 and MessagePack extensions return `valid = false`. `X::AnyFromJson` also keeps
 the final value for duplicate object keys and replaces invalid UTF-8 with
-U+FFFD, matching Go's JSON decoder. It preserves integer tokens in the signed
-and unsigned 64-bit ranges, including values above 2^53 that Go's default
+U+FFFD, matching Go's JSON decoder. The scalar `X::ToJson(u8[:])` overload uses
+the same Go-compatible string escaping, including HTML characters, Unicode
+separators, and invalid UTF-8 replacement. It preserves integer tokens in the
+signed and unsigned 64-bit ranges, including values above 2^53 that Go's default
 interface decoding to `float64` may round; larger integer tokens are rejected.
 
 #### func  ToJson5
