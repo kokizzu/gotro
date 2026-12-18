@@ -584,6 +584,66 @@ fn IntsAppendIfNotExists(values: i64[:], additions: i64[:]) -> i64[>..] {
     return result;
 }
 
+// email_trim_space mirrors Go's strings.TrimSpace without importing S, which depends on A.
+fn email_trim_space(value: u8[:]) -> u8[>..] {
+    var offset = 0;
+    var start = value.len;
+    var end = 0;
+    while offset < value.len {
+        let codepoint, length = email_decode_rune(value, offset);
+        if !email_is_space(codepoint) {
+            if start == value.len { start = offset; }
+            end = offset + length;
+        }
+        offset += length;
+    }
+    if start == value.len { return []; }
+    return str(value[start..end]);
+}
+
+fn email_decode_rune(value: u8[:], offset: i64) -> i64, i64 {
+    let first = value[offset];
+    if first < 0x80 { return first, 1; }
+    if first < 0xC2 || first > 0xF4 { return 0xFFFD, 1; }
+    if first <= 0xDF {
+        if offset + 1 >= value.len || (value[offset + 1] & 0xC0) != 0x80 { return 0xFFFD, 1; }
+        var codepoint: i64 = first & 0x1F;
+        codepoint = (codepoint << 6) | (value[offset + 1] & 0x3F);
+        return codepoint, 2;
+    }
+    if first <= 0xEF {
+        if offset + 2 >= value.len || (value[offset + 1] & 0xC0) != 0x80 || (value[offset + 2] & 0xC0) != 0x80 {
+            return 0xFFFD, 1;
+        }
+        let second = value[offset + 1];
+        if (first == 0xE0 && second < 0xA0) || (first == 0xED && second >= 0xA0) { return 0xFFFD, 1; }
+        var codepoint: i64 = first & 0x0F;
+        codepoint = (codepoint << 6) | (second & 0x3F);
+        codepoint = (codepoint << 6) | (value[offset + 2] & 0x3F);
+        return codepoint, 3;
+    }
+    if offset + 3 >= value.len || (value[offset + 1] & 0xC0) != 0x80 ||
+        (value[offset + 2] & 0xC0) != 0x80 || (value[offset + 3] & 0xC0) != 0x80 {
+        return 0xFFFD, 1;
+    }
+    let second = value[offset + 1];
+    if (first == 0xF0 && second < 0x90) || (first == 0xF4 && second > 0x8F) { return 0xFFFD, 1; }
+    var codepoint: i64 = first & 0x07;
+    codepoint = (codepoint << 6) | (second & 0x3F);
+    codepoint = (codepoint << 6) | (value[offset + 2] & 0x3F);
+    codepoint = (codepoint << 6) | (value[offset + 3] & 0x3F);
+    return codepoint, 4;
+}
+
+// email_is_space matches Go's Unicode whitespace set.
+fn email_is_space(codepoint: i64) -> bool {
+    if codepoint >= 0x09 && codepoint <= 0x0D { return true; }
+    if codepoint == 0x20 || codepoint == 0x85 || codepoint == 0xA0 || codepoint == 0x1680 { return true; }
+    if codepoint >= 0x2000 && codepoint <= 0x200A { return true; }
+    return codepoint == 0x2028 || codepoint == 0x2029 || codepoint == 0x202F ||
+        codepoint == 0x205F || codepoint == 0x3000;
+}
+
 fn ParseEmail(addresses: u8[:], name: u8[:]) -> StringList {
     var safe_name: u8[>..] = [];
     for character in name {
@@ -597,7 +657,7 @@ fn ParseEmail(addresses: u8[:], name: u8[:]) -> StringList {
     var result = NewStringList();
     let parts = split(addresses, ',');
     for address in parts {
-        let trimmed = trim(address);
+        let trimmed = email_trim_space(address);
         if trimmed.len == 0 { continue; }
         StringListPush(result, str(safe_name, "<", trimmed, ">"));
     }

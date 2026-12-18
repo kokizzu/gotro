@@ -145,6 +145,18 @@ func TestParseEmailAndFloatExist(t *testing.T) {
 		t.Fatalf("ParseEmail mismatch:\nwant=%#v\ngot=%#v", want, emails)
 	}
 
+	unicodeEmails := ParseEmail("\u00a0a@x.com\u3000,\u2003b@y.com\u00a0", "Móni,É.(Q)")
+	wantUnicodeEmails := []string{
+		"Móni_É__Q_<a@x.com>",
+		"Móni_É__Q_<b@y.com>",
+	}
+	if !reflect.DeepEqual(unicodeEmails, wantUnicodeEmails) {
+		t.Fatalf("ParseEmail Unicode whitespace/name mismatch:\nwant=%#v\ngot=%#v", wantUnicodeEmails, unicodeEmails)
+	}
+	if got := ParseEmail("\u00a0,\u3000", "Name"); len(got) != 0 {
+		t.Fatalf("ParseEmail should skip addresses containing only Unicode whitespace: %#v", got)
+	}
+
 	if !FloatExist([]float64{1.2, 3.4}, 3.4) {
 		t.Fatalf("FloatExist should find value")
 	}

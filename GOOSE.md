@@ -61,7 +61,9 @@ input combinations. This lets those results flow through the same helper names
 without conversion. `A::StrToInt` matches Go's `strconv.ParseInt` behavior: it
 skips empty entries, maps invalid text to zero, and saturates signed overflow
 at the `i64` boundary, matching the value Go retains when `A.StrToInt` ignores
-the overflow error.
+the overflow error. `A::ParseEmail` trims address whitespace with Go's Unicode
+whitespace set and preserves non-ASCII names while replacing its configured
+punctuation characters.
 Goose `A::JsonString` matches Go's JSON string quoting, including HTML-sensitive
 and U+2028/U+2029 escapes plus invalid UTF-8 replacement. `A::ToJson` string
 arrays/lists and `X::ToJson(u8[:])` share this formatter; dynamic `X::Any` JSON

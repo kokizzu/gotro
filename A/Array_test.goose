@@ -160,6 +160,12 @@ fn main() {
     assert(A::StringListAt(aliases, 0) == "Foo_Bar__Q__W_<a@x.com>");
     assert(A::StringListAt(aliases, 1) == "Foo_Bar__Q__W_<b@y.com>");
     assert(A::StringListAt(aliases, 2) == "Foo_Bar__Q__W_<c@z.com>");
+    var unicode_aliases = A::ParseEmail("\xC2\xA0a@x.com\xE3\x80\x80,\xE2\x80\x83b@y.com\xC2\xA0", "Móni,É.(Q)");
+    assert(A::StringListLen(unicode_aliases) == 2);
+    assert(A::StringListAt(unicode_aliases, 0) == "Móni_É__Q_<a@x.com>");
+    assert(A::StringListAt(unicode_aliases, 1) == "Móni_É__Q_<b@y.com>");
+    var whitespace_aliases = A::ParseEmail("\xC2\xA0,\xE3\x80\x80", "Name");
+    assert(A::StringListLen(whitespace_aliases) == 0);
 
     let floats: f64[2] = [1.2, 3.4];
     assert(A::FloatExist(floats, 3.4));
