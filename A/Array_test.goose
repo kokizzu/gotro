@@ -62,6 +62,24 @@ fn main() {
     let words = split("satu,dua,tiga", ',');
     assert(A::StrJoin(words, "-") == "satu-dua-tiga");
     assert(A::StrJoin(split("", ','), "-") == "");
+    var packed_words = A::StringListFrom(words);
+    assert(A::StrJoin(packed_words, "-") == "satu-dua-tiga");
+    var empty_words = A::NewStringList();
+    assert(A::StrJoin(empty_words, "-") == "");
+    assert(A::StrContains(packed_words, "dua"));
+    assert(!A::StrContains(packed_words, "four"));
+    var numeric_words = A::StringListFrom(split("1,,invalid,2", ','));
+    let parsed_packed_words = A::StrToInt(numeric_words);
+    assert(parsed_packed_words.len == 3);
+    assert(parsed_packed_words[0] == 1 && parsed_packed_words[1] == 0 && parsed_packed_words[2] == 2);
+    let packed_words_with_existing = A::StrAppendIfNotExists(packed_words, "dua");
+    assert(A::StringListLen(packed_words_with_existing) == 3);
+    let packed_words_with_new = A::StrAppendIfNotExists(packed_words, "four");
+    assert(A::StringListLen(packed_words_with_new) == 4);
+    assert(A::StringListAt(packed_words_with_new, 3) == "four");
+    var duplicate_words = A::StringListFrom(split("x,x", ','));
+    let duplicate_words_unchanged = A::StrAppendIfNotExists(duplicate_words, "x");
+    assert(A::StringListLen(duplicate_words_unchanged) == 2);
 
     let signed:   i64[3] = [1, -2, 3];
     let unsigned: u64[2] = [4, 5];

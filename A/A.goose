@@ -231,6 +231,15 @@ fn StrJoin(values: const u8[:][:], separator: u8[:]) -> u8[>..] {
     return result;
 }
 
+fn StrJoin(values: StringList&, separator: u8[:]) -> u8[>..] {
+    var result: u8[>..] = [];
+    for index in StringListLen(values) {
+        if index > 0 { result.append(separator); }
+        result.append(StringListAt(values, index));
+    }
+    return result;
+}
+
 fn IntJoin(values: i64[:], separator: u8[:]) -> u8[>..] {
     var result: u8[>..] = [];
     for index in values.len {
@@ -475,6 +484,16 @@ fn StrToInt(values: const u8[:][:]) -> i64[>..] {
     return result;
 }
 
+fn StrToInt(values: StringList&) -> i64[>..] {
+    var result: i64[>..] = [];
+    for index in StringListLen(values) {
+        let value = StringListAt(values, index);
+        if value.len == 0 { continue; }
+        result.push(parse_i64_saturating(value));
+    }
+    return result;
+}
+
 fn StrContains(values: const u8[:][:], value: u8[:]) -> bool {
     for current in values {
         if current == value { return true; }
@@ -496,9 +515,20 @@ fn StringListContains(values: StringList&, value: u8[:]) -> bool {
     return false;
 }
 
+fn StrContains(values: StringList&, value: u8[:]) -> bool {
+    return StringListContains(values, value);
+}
+
 fn StrAppendIfNotExists(values: const u8[:][:], value: u8[:]) -> StringList {
     var result = StringListFrom(values);
     if !StrContains(values, value) { StringListPush(result, value); }
+    return result;
+}
+
+fn StrAppendIfNotExists(values: StringList&, value: u8[:]) -> StringList {
+    var result = NewStringList();
+    for index in StringListLen(values) { StringListPush(result, StringListAt(values, index)); }
+    if !StringListContains(values, value) { StringListPush(result, value); }
     return result;
 }
 
