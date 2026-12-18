@@ -113,13 +113,31 @@ fn main() {
     let constrained_float_overflow_req, constrained_float_overflow_status = http::parse("GET /weights/1e100 HTTP/1.1\r\nHost: example.test\r\n\r\n");
     assert(constrained_float_overflow_status == 200 && !W2::RouteMatches(constrained_float_overflow_req, "GET", "/weights/:value<float>"));
     let constrained_float_underflow_req, constrained_float_underflow_status = http::parse("GET /weights/1e-100 HTTP/1.1\r\nHost: example.test\r\n\r\n");
-    assert(constrained_float_underflow_status == 200 && !W2::RouteMatches(constrained_float_underflow_req, "GET", "/weights/:value<float>"));
+    assert(constrained_float_underflow_status == 200 && W2::RouteMatches(constrained_float_underflow_req, "GET", "/weights/:value<float>"));
     let constrained_float_special_req, constrained_float_special_status = http::parse("GET /weights/NaN HTTP/1.1\r\nHost: example.test\r\n\r\n");
     assert(constrained_float_special_status == 200 && W2::RouteMatches(constrained_float_special_req, "GET", "/weights/:value<float>"));
     let constrained_float_infinity_req, constrained_float_infinity_status = http::parse("GET /weights/-iNfInItY HTTP/1.1\r\nHost: example.test\r\n\r\n");
     assert(constrained_float_infinity_status == 200 && W2::RouteMatches(constrained_float_infinity_req, "GET", "/weights/:value<float>"));
     let constrained_float_signed_nan_req, constrained_float_signed_nan_status = http::parse("GET /weights/+NaN HTTP/1.1\r\nHost: example.test\r\n\r\n");
     assert(constrained_float_signed_nan_status == 200 && !W2::RouteMatches(constrained_float_signed_nan_req, "GET", "/weights/:value<float>"));
+    let float32_fixture = L::ReadFile("W2/testdata/fiber_float32_constraint_parity.tsv");
+    assert(float32_fixture.len > 0);
+    let float32_lines = S::Split(float32_fixture, "\n");
+    var float32_cases = 0;
+    for line in float32_lines {
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 3);
+        let request_text = str("GET /weights/", fields[1], " HTTP/1.1\r\nHost: example.test\r\n\r\n");
+        let float32_req, float32_status = http::parse(request_text);
+        assert(float32_status == 200);
+        let want = fields[2] == "true";
+        let got = W2::RouteMatches(float32_req, "GET", "/weights/:value<float>");
+        if got != want { print("Float32 route constraint mismatch: ", fields[0], " value=", fields[1], " got=", got, " want=", want); }
+        assert(got == want);
+        float32_cases++;
+    }
+    assert(float32_cases == 40);
     let constrained_range_req, constrained_range_status = http::parse("GET /ages/42 HTTP/1.1\r\nHost: example.test\r\n\r\n");
     assert(constrained_range_status == 200 && W2::RouteMatches(constrained_range_req, "GET", "/ages/:age<min(18);max(120)>"));
     let constrained_range_invalid_req, constrained_range_invalid_status = http::parse("GET /ages/17 HTTP/1.1\r\nHost: example.test\r\n\r\n");
@@ -1463,6 +1481,7 @@ fn main() {
     assert(find(web, "w2_multiple_wildcard_match(router, original_path, pattern, normalized_pattern, actual_method)") >= 0);
     assert(find(web, "fn w2_route_params_match_constraints(pattern: const u8[:],") >= 0);
     assert(find(web, "w2_route_params_match_constraints(pattern, router.params)") >= 0);
+    assert(find(web, "W2::RouteFloat32ConstraintMatches(value)") >= 0);
     assert(find(web, "fn w2_datetime_numeric_date_matches(") >= 0);
     assert(find(web, "w2_datetime_numeric_date_matches(data, value)") >= 0);
     assert(find(web, "import regex;") >= 0);

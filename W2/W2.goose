@@ -1849,6 +1849,211 @@ fn fiber_constraint_piece_matches(value: const u8[:], piece: const u8[:], regexe
     return fiber_constraint_named_matches(value, piece[..data_start], piece[data_start + 1..piece.len - 1], regexes);
 }
 
+fn fiber_float_hex_digit_value(value: u8) -> i64 {
+    if value >= '0' && value <= '9' { return value - '0'; }
+    if value >= 'a' && value <= 'f' { return value - 'a' + 10; }
+    if value >= 'A' && value <= 'F' { return value - 'A' + 10; }
+    return -1;
+}
+
+fn fiber_float_decimal_normalize(input: const u8[:], normalized: u8[>..]&) -> bool {
+    if input.len == 0 { return false; }
+    var index = 0;
+    if input[index] == '+' || input[index] == '-' { normalized.push(input[index]); index++; }
+    var mantissa_digits = 0;
+    var exponent_digits = 0;
+    var exponent_seen = false;
+    var decimal_seen = false;
+    var previous_digit = false;
+    while index < input.len {
+        let byte = input[index];
+        if byte >= '0' && byte <= '9' {
+            normalized.push(byte);
+            if exponent_seen { exponent_digits++; } else { mantissa_digits++; }
+            previous_digit = true;
+            index++;
+        } else if byte == '_' {
+            if !previous_digit || index + 1 >= input.len || input[index + 1] < '0' || input[index + 1] > '9' { return false; }
+            previous_digit = false;
+            index++;
+        } else if byte == '.' && !decimal_seen && !exponent_seen {
+            normalized.push(byte);
+            decimal_seen = true;
+            previous_digit = false;
+            index++;
+        } else if (byte == 'e' || byte == 'E') && !exponent_seen && mantissa_digits > 0 {
+            normalized.push('e');
+            exponent_seen = true;
+            previous_digit = false;
+            index++;
+            if index < input.len && (input[index] == '+' || input[index] == '-') { normalized.push(input[index]); index++; }
+        } else { return false; }
+    }
+    return mantissa_digits > 0 && (!exponent_seen || exponent_digits > 0);
+}
+
+fn fiber_float_significant_compare(value: const u8[:], threshold: const u8[:]) -> i64 {
+    var index = 0;
+    if index < value.len && (value[index] == '+' || value[index] == '-') { index++; }
+    var digits: u8[>..] = [];
+    while index < value.len && value[index] != 'e' && value[index] != 'E' {
+        if value[index] >= '0' && value[index] <= '9' { digits.push(value[index]); }
+        index++;
+    }
+    var first_nonzero = 0;
+    while first_nonzero < digits.len && digits[first_nonzero] == '0' { first_nonzero++; }
+    if first_nonzero == digits.len { return -1; }
+    for offset in threshold.len {
+        let digit = if first_nonzero + offset < digits.len { digits[first_nonzero + offset] } else { '0' };
+        if digit < threshold[offset] { return -1; }
+        if digit > threshold[offset] { return 1; }
+    }
+    for offset in first_nonzero + threshold.len..digits.len { if digits[offset] != '0' { return 1; } }
+    return 0;
+}
+
+fn fiber_float32_decimal_valid(value: const u8[:]) -> bool {
+    var index = 0;
+    if value[index] == '+' || value[index] == '-' { index++; }
+    var exponent_at = -1;
+    for offset in index..value.len { if value[offset] == 'e' { exponent_at = offset; break; } }
+    let mantissa_end = if exponent_at >= 0 { exponent_at } else { value.len };
+    var digits: u8[>..] = [];
+    var digits_before_decimal = 0;
+    var decimal_seen = false;
+    for offset in index..mantissa_end {
+        if value[offset] == '.' { decimal_seen = true; }
+        else { digits.push(value[offset]); if !decimal_seen { digits_before_decimal++; } }
+    }
+    if digits.len == 0 { return false; }
+    var explicit_exponent: i64 = 0;
+    if exponent_at >= 0 {
+        var exponent_start = exponent_at + 1;
+        var negative_exponent = false;
+        if exponent_start < value.len && (value[exponent_start] == '+' || value[exponent_start] == '-') { negative_exponent = value[exponent_start] == '-'; exponent_start++; }
+        let parsed_exponent, exponent_ok = parse_int(value[exponent_start..]);
+        if !exponent_ok { return false; }
+        explicit_exponent = if negative_exponent { -parsed_exponent } else { parsed_exponent };
+    }
+    var first_nonzero = 0;
+    while first_nonzero < digits.len && digits[first_nonzero] == '0' { first_nonzero++; }
+    if first_nonzero == digits.len { return true; }
+    let decimal_exponent = explicit_exponent + digits_before_decimal - first_nonzero - 1;
+    if decimal_exponent > 38 { return false; }
+    if decimal_exponent < 38 { return true; }
+    return fiber_float_significant_compare(value, "340282356779733661637539395458142568448") < 0;
+}
+
+fn fiber_float32_hex_below_overflow(value: const u8[:], prefix_at: i64, mantissa_end: i64, first_nonzero: i64, leading_power: i64) -> bool {
+    var digit_position = 0;
+    var started = false;
+    var fraction_bit = 1;
+    for index in prefix_at + 2..mantissa_end {
+        let digit = fiber_float_hex_digit_value(value[index]);
+        if digit < 0 { continue; }
+        if !started && digit_position == first_nonzero {
+            started = true;
+            var bit = leading_power;
+            while bit > 0 {
+                bit--;
+                let actual = (digit >> bit) & 1;
+                let expected = if fraction_bit <= 24 { 1 } else { 0 };
+                if actual < expected { return true; }
+                if actual > expected { return false; }
+                fraction_bit++;
+            }
+        } else if started {
+            var bit = 4;
+            while bit > 0 {
+                bit--;
+                let actual = (digit >> bit) & 1;
+                let expected = if fraction_bit <= 24 { 1 } else { 0 };
+                if actual < expected { return true; }
+                if actual > expected { return false; }
+                fraction_bit++;
+            }
+        }
+        digit_position++;
+    }
+    return fraction_bit <= 24;
+}
+
+fn fiber_float32_hex_valid(value: const u8[:], prefix_at: i64) -> bool {
+    if prefix_at + 2 >= value.len || value[prefix_at] != '0' || (value[prefix_at + 1] != 'x' && value[prefix_at + 1] != 'X') { return false; }
+    var index = prefix_at + 2;
+    if index < value.len && value[index] == '_' { index++; if index >= value.len || fiber_float_hex_digit_value(value[index]) < 0 { return false; } }
+    var digits_before_decimal = 0;
+    var digit_count = 0;
+    var first_nonzero = -1;
+    var leading_digit = 0;
+    var decimal_seen = false;
+    var previous_digit = false;
+    while index < value.len {
+        let digit = fiber_float_hex_digit_value(value[index]);
+        if digit >= 0 {
+            if !decimal_seen { digits_before_decimal++; }
+            if digit != 0 && first_nonzero < 0 { first_nonzero = digit_count; leading_digit = digit; }
+            digit_count++;
+            previous_digit = true;
+            index++;
+        } else if value[index] == '_' {
+            if !previous_digit || index + 1 >= value.len || fiber_float_hex_digit_value(value[index + 1]) < 0 { return false; }
+            previous_digit = false;
+            index++;
+        } else if value[index] == '.' && !decimal_seen {
+            decimal_seen = true;
+            previous_digit = false;
+            index++;
+        } else if value[index] == 'p' || value[index] == 'P' { break; }
+        else { return false; }
+    }
+    if digit_count == 0 || index >= value.len || (value[index] != 'p' && value[index] != 'P') { return false; }
+    let mantissa_end = index;
+    index++;
+    var negative_exponent = false;
+    if index < value.len && (value[index] == '+' || value[index] == '-') { negative_exponent = value[index] == '-'; index++; }
+    var exponent_digits: u8[>..] = [];
+    var previous_exponent_digit = false;
+    while index < value.len {
+        let byte = value[index];
+        if byte >= '0' && byte <= '9' { exponent_digits.push(byte); previous_exponent_digit = true; index++; }
+        else if byte == '_' {
+            if !previous_exponent_digit || index + 1 >= value.len || value[index + 1] < '0' || value[index + 1] > '9' { return false; }
+            previous_exponent_digit = false;
+            index++;
+        } else { return false; }
+    }
+    if exponent_digits.len == 0 { return false; }
+    let parsed_exponent, exponent_ok = parse_int(exponent_digits);
+    if !exponent_ok { return false; }
+    if first_nonzero < 0 { return true; }
+    let leading_power = if leading_digit >= 8 { 3 } else if leading_digit >= 4 { 2 } else if leading_digit >= 2 { 1 } else { 0 };
+    let binary_exponent = (if negative_exponent { -parsed_exponent } else { parsed_exponent }) + 4 * (digits_before_decimal - first_nonzero - 1) + leading_power;
+    if binary_exponent > 127 { return false; }
+    if binary_exponent < 127 { return true; }
+    return fiber_float32_hex_below_overflow(value, prefix_at, mantissa_end, first_nonzero, leading_power);
+}
+
+fn fiber_float32_valid(value: const u8[:]) -> bool {
+    var unsigned_value = value;
+    var has_sign = false;
+    if value.len > 0 && (value[0] == '+' || value[0] == '-') { unsigned_value = value[1..]; has_sign = true; }
+    let special = S::ToLower(unsigned_value);
+    if special == "nan" { return !has_sign; }
+    if special == "inf" || special == "infinity" { return true; }
+    var prefix_at = 0;
+    if value.len > 0 && (value[0] == '+' || value[0] == '-') { prefix_at = 1; }
+    if prefix_at + 1 < value.len && value[prefix_at] == '0' && (value[prefix_at + 1] == 'x' || value[prefix_at + 1] == 'X') { return fiber_float32_hex_valid(value, prefix_at); }
+    var normalized: u8[>..] = [];
+    if !fiber_float_decimal_normalize(value, normalized) { return false; }
+    return fiber_float32_decimal_valid(normalized);
+}
+
+// RouteFloat32ConstraintMatches follows strconv.ParseFloat(value, 32), as used by Fiber's float route constraint.
+fn RouteFloat32ConstraintMatches(value: const u8[:]) -> bool {
+    return fiber_float32_valid(value);
+}
+
 fn fiber_constraint_named_matches(value: const u8[:], name: const u8[:], data: const u8[:], regexes: FiberRouteRegex[:]) -> bool {
     if name == "int" {
         let _, valid = parse_int(value);
@@ -1860,32 +2065,7 @@ fn fiber_constraint_named_matches(value: const u8[:], name: const u8[:], data: c
     }
     if name == "guid" { return fiber_guid_valid(value); }
     if name == "alpha" { return fiber_alpha_valid(value); }
-    if name == "float" {
-        var unsigned_value = value;
-        var has_sign = false;
-        if value.len > 0 && (value[0] == '+' || value[0] == '-') { unsigned_value = value[1..]; has_sign = true; }
-        let special = S::ToLower(unsigned_value);
-        if special == "nan" { return !has_sign; }
-        if special == "inf" || special == "infinity" { return true; }
-        for byte in value {
-            if !(byte >= '0' && byte <= '9') && byte != '.' && byte != '+' && byte != '-' && byte != 'e' && byte != 'E' { return false; }
-        }
-        let parsed, valid = S::AsF(value);
-        let max_f32_roundable = 3.4028235677973366e38;
-        let min_f32_roundable = 7.006492321624085e-46;
-        let absolute = if parsed < 0.0 { -parsed } else { parsed };
-        if !valid || absolute > max_f32_roundable { return false; }
-        if absolute > 0.0 { return absolute >= min_f32_roundable; }
-        var mantissa_end = find(value, "e");
-        if mantissa_end < 0 { mantissa_end = find(value, "E"); }
-        if mantissa_end < 0 { mantissa_end = find(value, "p"); }
-        if mantissa_end < 0 { mantissa_end = find(value, "P"); }
-        let mantissa = if mantissa_end < 0 { value } else { value[..mantissa_end] };
-        for byte in mantissa {
-            if (byte >= '1' && byte <= '9') || (byte >= 'a' && byte <= 'f') || (byte >= 'A' && byte <= 'F') { return false; }
-        }
-        return true;
-    }
+    if name == "float" { return fiber_float32_valid(value); }
     if name == "minLen" || name == "minlen" || name == "maxLen" || name == "maxlen" || name == "len" {
         let bound, bound_ok = parse_int(data);
         if !bound_ok { return false; }
@@ -5680,7 +5860,6 @@ fn append_web_multiple_wildcard_matcher(output: u8[>..]&) {
     output.append("    var route_check = http::Router { method: router.method, path: normalized_path, params: [], allow: router.allow, bad: router.bad };\n    if !http::on(route_check, method, normalized_path) { router.allow = route_check.allow; router.params.clear(); return 0; }\n");
     output.append("    router.allow = route_check.allow;\n    return 1;\n}\n\n");
 }
-
 fn append_web_router_matcher(output: u8[>..]&, regex_specs: const WebRegexSpec[:]) {
     output.append("struct W2RouteMatcher { method: const u8[:], path: const u8[:], allow: u8[..96], bad: bool, params: http::Param[..30] }\n\n");
     output.append("fn w2_route_path(path: const u8[:]) -> u8[>..] {\n");
@@ -5701,8 +5880,6 @@ fn append_web_router_matcher(output: u8[>..]&, regex_specs: const WebRegexSpec[:
     output.append("fn w2_embedded_params_match(segment: const u8[:], value: const u8[:], router: W2RouteMatcher&) -> bool {\n    var pattern_at = 0;\n    var value_at = 0;\n    while pattern_at < segment.len {\n        let param_at = w2_route_param_start(segment, pattern_at);\n        let literal_end = if param_at < 0 { segment.len } else { param_at };\n        if literal_end > pattern_at { let after_literal = w2_route_literal_match_at(segment, pattern_at, literal_end, value, value_at); if after_literal < 0 { return false; } value_at = after_literal; pattern_at = literal_end; }\n        if param_at < 0 { break; }\n        let name_end = w2_route_param_name_end(segment, param_at);\n        if name_end <= param_at + 1 { return false; }\n        var token_end = name_end;\n        if token_end < segment.len && segment[token_end] == '<' { let constraint_end = w2_find_next_non_escaped_delimiter(segment, token_end + 1, '>'); if constraint_end < 0 { return false; } token_end = constraint_end + 1; }\n        let optional = token_end < segment.len && segment[token_end] == '?';\n        if optional { token_end++; }\n        let next_param = w2_route_param_start(segment, token_end);\n        let delimiter_end = if next_param < 0 { segment.len } else { next_param };\n        var value_end = value.len;\n        if delimiter_end > token_end { value_end = w2_route_find_literal(segment, token_end, delimiter_end, value, value_at); if value_end < 0 { return false; } }\n        else if next_param >= 0 { if value_at < value.len { value_end = value_at + 1; } else if optional { value_end = value_at; } else { return false; } }\n        if value_end == value_at && !optional { return false; }\n        router.params.push(http::Param { name: segment[param_at + 1..name_end], value: value[value_at..value_end] });\n        value_at = value_end;\n        pattern_at = token_end;\n    }\n    return value_at == value.len;\n}\n\n");
     output.append("fn w2_find_next_non_escaped_delimiter(text: const u8[:], start: i64, delimiter: u8) -> i64 {\n    var index = start;\n    while index < text.len {\n        if text[index] == delimiter { if index > start && text[index - 1] == '\\\\' { index++; continue; } return index; }\n        index++;\n    }\n    return -1;\n}\n\n");
     output.append("fn w2_route_segment_without_constraint(segment: const u8[:]) -> u8[>..] {\n    var output: u8[>..] = [];\n    var index = 0;\n    var param_at = w2_route_param_start(segment, 0);\n    while index < segment.len {\n        if param_at >= 0 && index == param_at {\n            let name_end = w2_route_param_name_end(segment, param_at);\n            output.append(segment[index..name_end]);\n            index = name_end;\n            if index < segment.len && segment[index] == '<' { let constraint_end = w2_find_next_non_escaped_delimiter(segment, index + 1, '>'); if constraint_end < 0 { output.append(segment[index..]); break; } index = constraint_end + 1; }\n            param_at = w2_route_param_start(segment, index);\n        } else if segment[index] == '\\\\' && index + 1 < segment.len { output.append(segment[index..index + 2]); index += 2; }\n        else { output.push(segment[index]); index++; }\n    }\n    return output;\n}\n\n");
-    output.append("fn w2_float32_significant_compare(value: const u8[:], threshold: const u8[:]) -> i64 {\n    var index = 0;\n    if index < value.len && (value[index] == '+' || value[index] == '-') { index++; }\n    var digits: u8[>..] = [];\n    while index < value.len && value[index] != 'e' && value[index] != 'E' {\n        if value[index] >= '0' && value[index] <= '9' { digits.push(value[index]); }\n        index++;\n    }\n    var first_nonzero = 0;\n    while first_nonzero < digits.len && digits[first_nonzero] == '0' { first_nonzero++; }\n    if first_nonzero == digits.len { return -1; }\n    for offset in threshold.len {\n        let digit = if first_nonzero + offset < digits.len { digits[first_nonzero + offset] } else { '0' };\n        if digit < threshold[offset] { return -1; }\n        if digit > threshold[offset] { return 1; }\n    }\n    for offset in first_nonzero + threshold.len..digits.len { if digits[offset] != '0' { return 1; } }\n    return 0;\n}\n\n");
-    output.append("fn w2_float32_valid(value: const u8[:]) -> bool {\n    if value == \"NaN\" || value == \"+Inf\" || value == \"-Inf\" { return true; }\n    if value.len == 0 { return false; }\n    var index = 0;\n    if value[index] == '+' || value[index] == '-' { index++; }\n    var digits_before_decimal = 0;\n    var digit_count = 0;\n    var decimal_seen = false;\n    while index < value.len && value[index] != 'e' && value[index] != 'E' {\n        let byte = value[index];\n        if byte == '.' {\n            if decimal_seen { return false; }\n            decimal_seen = true;\n        } else if byte >= '0' && byte <= '9' {\n            digit_count++;\n            if !decimal_seen { digits_before_decimal++; }\n        } else { return false; }\n        index++;\n    }\n    if digit_count == 0 { return false; }\n    var explicit_exponent: i64 = 0;\n    if index < value.len {\n        index++;\n        var negative_exponent = false;\n        if index < value.len && (value[index] == '+' || value[index] == '-') { negative_exponent = value[index] == '-'; index++; }\n        if index == value.len { return false; }\n        let parsed_exponent, exponent_ok = parse_int(value[index..]);\n        if !exponent_ok { return false; }\n        explicit_exponent = if negative_exponent { -parsed_exponent } else { parsed_exponent };\n        index = value.len;\n    }\n    if index != value.len { return false; }\n    var digits: u8[>..] = [];\n    var digit_at = 0;\n    if value[0] == '+' || value[0] == '-' { digit_at++; }\n    while digit_at < value.len && value[digit_at] != 'e' && value[digit_at] != 'E' {\n        if value[digit_at] != '.' { digits.push(value[digit_at]); }\n        digit_at++;\n    }\n    var first_nonzero = 0;\n    while first_nonzero < digits.len && digits[first_nonzero] == '0' { first_nonzero++; }\n    if first_nonzero == digits.len { return true; }\n    let decimal_exponent = explicit_exponent + digits_before_decimal - first_nonzero - 1;\n    if decimal_exponent > 38 || decimal_exponent < -46 { return false; }\n    if decimal_exponent == 38 { return w2_float32_significant_compare(value, \"340282356779733661637539395458142568448\") <= 0; }\n    if decimal_exponent == -46 { return w2_float32_significant_compare(value, \"700649232162408535461864791644958065640130970938258\") >= 0; }\n    return true;\n}\n\n");
     append_web_regex_matcher(output, regex_specs);
     output.append("fn w2_constraint_piece_matches(value: const u8[:], piece: const u8[:]) -> bool {\n    let data_start = find(piece, \"(\");\n    if data_start < 0 { return w2_constraint_named_matches(value, piece, \"\"); }\n    if piece.len == 0 || piece[piece.len - 1] != ')' { return false; }\n    return w2_constraint_named_matches(value, piece[..data_start], piece[data_start + 1..piece.len - 1]);\n}\n\n");
     output.append("fn w2_constraint_named_matches(value: const u8[:], name: const u8[:], data: const u8[:]) -> bool {\n");
@@ -5710,7 +5887,7 @@ fn append_web_router_matcher(output: u8[>..]&, regex_specs: const WebRegexSpec[:
     output.append("    if name == \"bool\" {\n        return value == \"1\" || value == \"t\" || value == \"T\" || value == \"true\" || value == \"TRUE\" || value == \"True\" || value == \"0\" || value == \"f\" || value == \"F\" || value == \"false\" || value == \"FALSE\" || value == \"False\";\n    }\n");
     output.append("    if name == \"guid\" { return w2_guid_compatible(value); }\n");
     output.append("    if name == \"alpha\" { var decoded: u8[>..] = []; if !http::decode(value, decoded, false) { return false; } return w2_alpha_valid(decoded); }\n");
-    output.append("    if name == \"float\" { return w2_float32_valid(value) || w2_float_special(value); }\n");
+    output.append("    if name == \"float\" { return W2::RouteFloat32ConstraintMatches(value); }\n");
     output.append("    if name == \"minLen\" || name == \"minlen\" || name == \"maxLen\" || name == \"maxlen\" || name == \"len\" {\n        let bound, bound_ok = parse_int(data);\n        if !bound_ok { return false; }\n        if name == \"minLen\" || name == \"minlen\" { return value.len >= bound; }\n        if name == \"maxLen\" || name == \"maxlen\" { return value.len <= bound; }\n        return value.len == bound;\n    }\n");
     output.append("    if name == \"betweenLen\" || name == \"betweenlen\" || name == \"range\" {\n        let separator = find(data, \",\");\n        if separator < 0 { return false; }\n        let lower, lower_ok = parse_int(data[..separator]);\n        let upper, upper_ok = parse_int(trim(data[separator + 1..]));\n        if !lower_ok || !upper_ok { return false; }\n        if name == \"betweenLen\" || name == \"betweenlen\" { return value.len >= lower && value.len <= upper; }\n        let numeric, numeric_ok = parse_int(value);\n        return numeric_ok && numeric >= lower && numeric <= upper;\n    }\n");
     output.append("    if name == \"min\" || name == \"max\" {\n        let bound, bound_ok = parse_int(data);\n        let numeric, numeric_ok = parse_int(value);\n        if !bound_ok || !numeric_ok { return false; }\n        return if name == \"min\" { numeric >= bound } else { numeric <= bound };\n    }\n");

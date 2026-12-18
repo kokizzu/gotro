@@ -237,9 +237,10 @@ constraints supported by the Goose adapter are `int`, `bool`, `float`, `min`,
 multiple semicolon-separated constraints and Fiber's lowercase aliases
 `minlen`, `maxlen`, and `betweenlen`. GUID accepts canonical, raw hex, a
 38-byte wrapper (the outer bytes are ignored), and `urn:uuid:` forms like
-`google/uuid.Parse`. `float` accepts decimal
-notation and `NaN`/`Inf`; Go's hexadecimal float and underscore syntax are not
-implemented. `alpha` uses Go's Unicode Letter categories from Unicode 15.0.
+`google/uuid.Parse`. `float` follows Go's `strconv.ParseFloat(value, 32)` syntax
+and range behavior, including hexadecimal float literals, valid digit
+underscores, overflow rejection, and underflow to zero. `alpha` uses Go's
+Unicode Letter categories from Unicode 15.0.
 It percent-decodes the value for validation and rejects combining marks and
 invalid UTF-8, while route parameter access retains the original path bytes.
 `datetime` supports fixed-width numeric dates using a four-digit year, two-digit

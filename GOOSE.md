@@ -331,8 +331,10 @@ W2's compiled direct route matching and generated Goose HTTP servers support Fib
 `int`, `bool`, `float`, `min`, `max`, `range`, `minLen`, `maxLen`, `len`,
 `betweenLen`, `guid`, Unicode-aware `alpha`, and `regex` constraints. Lowercase length aliases are supported,
 and GUID parsing accepts the same canonical, raw-hex, 38-byte wrapper, and
-`urn:uuid:` forms as `google/uuid.Parse`. Decimal Float32 range checks match common Fiber
-inputs; Go's hexadecimal-float and underscore syntax are not implemented.
+`urn:uuid:` forms as `google/uuid.Parse`. The `float` constraint follows Go's
+`strconv.ParseFloat(value, 32)` syntax and range behavior, including hexadecimal
+float literals, valid digit underscores, overflow rejection, and underflow to
+zero.
 Alpha validates percent-decoded UTF-8 against the same Unicode 15.0 Letter
 category table used by Go's Unicode data.
 `datetime` supports fixed-width numeric dates with a four-digit year, two-digit
