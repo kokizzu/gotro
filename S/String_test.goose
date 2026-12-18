@@ -103,6 +103,13 @@ fn main() {
     assert(separated_hex_float_ok && separated_hex_float == 63.0);
     let precise_hex_float, precise_hex_float_ok = S::AsF("0x1.0000000000001p0");
     assert(precise_hex_float_ok && precise_hex_float == 1.0000000000000002);
+    let decimal_exponent_separator, decimal_exponent_separator_ok = S::AsF("10.5e+1_0");
+    assert(decimal_exponent_separator_ok && decimal_exponent_separator == 105000000000.0);
+    let hex_exponent_separator, hex_exponent_separator_ok = S::AsF("0x1.8p+1_0");
+    assert(hex_exponent_separator_ok && hex_exponent_separator == 1536.0);
+    let negative_zero_float, negative_zero_float_ok = S::AsF("-0");
+    assert(negative_zero_float_ok && A::JsonFloat(negative_zero_float) == "-0");
+    assert(A::JsonFloat(S::ToF("-0")) == "-0");
     let subnormal_hex_float, subnormal_hex_float_ok = S::AsF("0x1p-1074");
     assert(subnormal_hex_float_ok && subnormal_hex_float > 0.0);
     let underflow_hex_float, underflow_hex_float_ok = S::AsF("0x1p-1075");
@@ -121,6 +128,13 @@ fn main() {
     assert(positive_infinity_ok && positive_infinity > 1e308);
     let not_a_number, not_a_number_ok = S::AsF("NaN");
     assert(not_a_number_ok && not_a_number != not_a_number);
+    let lowercase_nan, lowercase_nan_ok = S::AsF("nan");
+    let uppercase_nan, uppercase_nan_ok = S::AsF("NAN");
+    let mixedcase_nan, mixedcase_nan_ok = S::AsF("nAn");
+    let _, negative_nan_ok = S::AsF("-NaN");
+    assert(lowercase_nan_ok && lowercase_nan != lowercase_nan);
+    assert(uppercase_nan_ok && uppercase_nan != uppercase_nan);
+    assert(mixedcase_nan_ok && mixedcase_nan != mixedcase_nan && !negative_nan_ok);
     let negative_infinity, negative_infinity_ok = S::AsF("-iNfInItY");
     assert(negative_infinity_ok && negative_infinity < -1e308);
     let float_underflow, float_underflow_ok = S::AsF("1e-1000");

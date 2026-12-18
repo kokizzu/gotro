@@ -594,6 +594,18 @@ func TestNumericAndJsonHelpers(t *testing.T) {
 	if got, ok := AsF("0x1.0000000000001p0"); !ok || got != 1.0000000000000002 {
 		t.Fatalf("AsF hexadecimal precision mismatch: %g %v", got, ok)
 	}
+	if got, ok := AsF("10.5e+1_0"); !ok || got != 105000000000 {
+		t.Fatalf("AsF decimal exponent separator mismatch: %g %v", got, ok)
+	}
+	if got, ok := AsF("0x1.8p+1_0"); !ok || got != 1536 {
+		t.Fatalf("AsF hexadecimal exponent separator mismatch: %g %v", got, ok)
+	}
+	if got, ok := AsF("-0"); !ok || !math.Signbit(got) {
+		t.Fatalf("AsF negative zero mismatch: %g %v", got, ok)
+	}
+	if got := ToF("-0"); !math.Signbit(got) {
+		t.Fatalf("ToF negative zero mismatch: %g", got)
+	}
 	if got, ok := AsF("0x1p-1074"); !ok || got <= 0 {
 		t.Fatalf("AsF hexadecimal subnormal mismatch: %g %v", got, ok)
 	}
@@ -640,6 +652,14 @@ func TestNumericAndJsonHelpers(t *testing.T) {
 	}
 	if got, ok := AsF("NaN"); !ok || got == got {
 		t.Fatalf("AsF NaN mismatch: %g %v", got, ok)
+	}
+	for _, input := range []string{"nan", "NAN", "nAn"} {
+		if got, ok := AsF(input); !ok || got == got {
+			t.Errorf("AsF(%q) should accept case-insensitive NaN, got %g %v", input, got, ok)
+		}
+	}
+	if got, ok := AsF("-NaN"); ok || got != 0 {
+		t.Errorf("AsF(-NaN) should reject signed NaN, got %g %v", got, ok)
 	}
 	if got, ok := AsF("-iNfInItY"); !ok || !(got < -1e308) {
 		t.Fatalf("AsF case-insensitive negative infinity mismatch: %g %v", got, ok)
