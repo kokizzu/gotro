@@ -71,10 +71,49 @@ func (tx *Tx) QFirstMapChecked(query string, params ...any) (M.SX, bool, error) 
 	return M.SX(values), valid, err
 }
 
-// QStrArrMapChecked is the checked shifted-array-map reader for a PostgreSQL Tx.
-func (tx *Tx) QStrArrMapChecked(query string, params ...any) (M.SAX, bool, error) {
+// QArrayChecked is the checked all-rows array reader for a PostgreSQL Tx.
+func (tx *Tx) QArrayChecked(query string, params ...any) (A.X, bool, error) {
+	values, valid, err := postgresDynamicJSONArrayChecked(tx.Trans, postgresJSONArrayRowsQuery(query), params...)
+	return A.X(values), valid, err
+}
+
+// QFirstArrayChecked is the checked first-row array reader for a PostgreSQL Tx.
+func (tx *Tx) QFirstArrayChecked(query string, params ...any) (A.X, bool, error) {
+	values, valid, err := postgresDynamicJSONArrayChecked(tx.Trans, postgresJSONFirstArrayQuery(query), params...)
+	return A.X(values), valid, err
+}
+
+// QMapArrayChecked is the checked all-rows map reader for a PostgreSQL Tx.
+func (tx *Tx) QMapArrayChecked(query string, params ...any) (A.MSX, bool, error) {
+	values, valid, err := postgresDynamicMapArrayChecked(tx.Trans, postgresJSONRowsQuery(query), params...)
+	return A.MSX(values), valid, err
+}
+
+// QStrIdxArrMapChecked keys arrays by a selected zero-based index on a Tx.
+func (tx *Tx) QStrIdxArrMapChecked(keyIndex int64, query string, params ...any) (M.SAX, bool, error) {
+	values, valid, err := postgresDynamicArrayMapChecked(
+		tx.Trans, postgresJSONIndexedArrayMapQuery(keyIndex, 1, query), params...,
+	)
+	return M.SAX(values), valid, err
+}
+
+// QStrShiftArrMapChecked keys by the first column and returns remaining columns on a Tx.
+func (tx *Tx) QStrShiftArrMapChecked(query string, params ...any) (M.SAX, bool, error) {
 	values, valid, err := postgresDynamicArrayMapChecked(
 		tx.Trans, postgresJSONIndexedArrayMapQuery(0, 2, query), params...,
 	)
 	return M.SAX(values), valid, err
+}
+
+// QStrArrMapChecked is the checked shifted-array-map reader for a PostgreSQL Tx.
+func (tx *Tx) QStrArrMapChecked(query string, params ...any) (M.SAX, bool, error) {
+	return tx.QStrShiftArrMapChecked(query, params...)
+}
+
+// QStrMapMapChecked keys maps by a selected column on a PostgreSQL Tx.
+func (tx *Tx) QStrMapMapChecked(keyColumn, query string, params ...any) (M.SX, bool, error) {
+	values, valid, err := postgresDynamicMapMapChecked(
+		tx.Trans, postgresJSONMapMapQuery(keyColumn, query), params...,
+	)
+	return M.SX(values), valid, err
 }

@@ -54,17 +54,18 @@ last row in query order, matching Goose. This intentionally changes the
 dynamic helper values that callers previously received as PostgreSQL text;
 the public method signatures remain unchanged. `QTsv` remains a text export.
 
-The same projection is used by `Tx.QFirstMap` and `Tx.QStrArrMap`. Cached
-dynamic query helpers delegate to these projections, so their fresh-query
-results use the same nested JSON semantics.
+The same projection builders power the dynamic query helpers on both `RDBMS`
+and `Tx`. Cached dynamic query helpers delegate to these projections, so their
+fresh-query results use the same nested JSON semantics.
 
 Checked variants `QArrayChecked`, `QFirstArrayChecked`, `QFirstMapChecked`,
 `QMapArrayChecked`, `QStrIdxArrMapChecked`, `QStrShiftArrMapChecked`,
 `QStrArrMapChecked`, and `QStrMapMapChecked` return `(value, valid, error)`.
 They report database failures as errors and malformed or unexpected JSON
 shapes as `valid=false` with no error, matching Goose's JSON-tree readers.
-`Tx` has checked counterparts for its existing `QFirstMap` and `QStrArrMap`
-helpers. The original panic-based methods remain available.
+`Tx` exposes the same checked projection shapes as `RDBMS`, including first-row
+map/array, all-row array/map, and keyed map/array results. The original
+panic-based methods remain available.
 
 Go `RDBMS` and `Tx` also provide checked metadata queries corresponding to
 Goose's `Pg::QCount`, `Pg::QId`, `Pg::QExists`, and `Pg::QUniq`:

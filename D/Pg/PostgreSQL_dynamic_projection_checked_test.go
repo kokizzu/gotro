@@ -128,3 +128,85 @@ func TestPostgreSQLTxDynamicProjectionChecked(t *testing.T) {
 		}
 	})
 }
+
+func TestPostgreSQLTxDynamicProjectionAllShapes(t *testing.T) {
+	query := "SELECT $1::text AS sample"
+	params := []any{"bound-value"}
+	tests := []struct {
+		name    string
+		json    string
+		want    string
+		checked func(*Tx, string, ...any) (any, bool, error)
+		legacy  func(*Tx, string, ...any) any
+	}{
+		{
+			name: "QArray",
+			json: `[[1,null],["x",true]]`, want: `[[1,null],["x",true]]`,
+			checked: func(tx *Tx, query string, params ...any) (any, bool, error) {
+				return tx.QArrayChecked(query, params...)
+			},
+			legacy: func(tx *Tx, query string, params ...any) any { return tx.QArray(query, params...) },
+		},
+		{
+			name: "QFirstArray",
+			json: `["first",5,null]`, want: `["first",5,null]`,
+			checked: func(tx *Tx, query string, params ...any) (any, bool, error) {
+				return tx.QFirstArrayChecked(query, params...)
+			},
+			legacy: func(tx *Tx, query string, params ...any) any { return tx.QFirstArray(query, params...) },
+		},
+		{
+			name: "QMapArray",
+			json: `[{"id":1,"meta":{"n":9007199254740993}}]`, want: `[{"id":1,"meta":{"n":9007199254740993}}]`,
+			checked: func(tx *Tx, query string, params ...any) (any, bool, error) {
+				return tx.QMapArrayChecked(query, params...)
+			},
+			legacy: func(tx *Tx, query string, params ...any) any { return tx.QMapArray(query, params...) },
+		},
+		{
+			name: "QStrIdxArrMap",
+			json: `{"key":[1,{"a":true}]}`, want: `{"key":[1,{"a":true}]}`,
+			checked: func(tx *Tx, query string, params ...any) (any, bool, error) {
+				return tx.QStrIdxArrMapChecked(1, query, params...)
+			},
+			legacy: func(tx *Tx, query string, params ...any) any { return tx.QStrIdxArrMap(1, query, params...) },
+		},
+		{
+			name: "QStrShiftArrMap",
+			json: `{"key":[{"a":true}]}`, want: `{"key":[{"a":true}]}`,
+			checked: func(tx *Tx, query string, params ...any) (any, bool, error) {
+				return tx.QStrShiftArrMapChecked(query, params...)
+			},
+			legacy: func(tx *Tx, query string, params ...any) any { return tx.QStrShiftArrMap(query, params...) },
+		},
+		{
+			name: "QStrMapMap",
+			json: `{"key":{"id":"key","meta":{"a":[1,null]}}}`, want: `{"key":{"id":"key","meta":{"a":[1,null]}}}`,
+			checked: func(tx *Tx, query string, params ...any) (any, bool, error) {
+				return tx.QStrMapMapChecked("id", query, params...)
+			},
+			legacy: func(tx *Tx, query string, params ...any) any { return tx.QStrMapMap("id", query, params...) },
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			db, state := newDynamicProjectionDB(t, test.json)
+			transaction, err := db.Adapter.Beginx()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = transaction.Rollback() }()
+			tx := &Tx{Trans: transaction}
+			got, valid, err := test.checked(tx, query, params...)
+			if err != nil || !valid {
+				t.Fatalf("checked projection = (%#v, %t, %v), want a valid result", got, valid, err)
+			}
+			assertDynamicProjectionJSON(t, got, test.want)
+			got = test.legacy(tx, query, params...)
+			assertDynamicProjectionJSON(t, got, test.want)
+			if !strings.Contains(state.query, query) || len(state.args) != 1 || state.args[0].Value != "bound-value" {
+				t.Fatalf("query/args = %q / %#v, want wrapped parameterized query", state.query, state.args)
+			}
+		})
+	}
+}

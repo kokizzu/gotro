@@ -7,6 +7,7 @@ import (
 	"github.com/jmoiron/sqlx"
 	"github.com/kokizzu/gotro/W"
 
+	"github.com/kokizzu/gotro/A"
 	"github.com/kokizzu/gotro/I"
 	"github.com/kokizzu/gotro/L"
 	"github.com/kokizzu/gotro/M"
@@ -512,5 +513,47 @@ func (tx *Tx) DataJsonMapIdAndIsDeleted_ByUniq(table, unique_id string) (res M.S
 func (tx *Tx) QFirstMap(query string, params ...any) M.SX {
 	res, err := postgresDynamicJSONObject(tx.Trans, postgresJSONFirstMapQuery(query), params...)
 	L.PanicIf(err, `Tx.QFirstMap failed: %s %#v`, query, params)
+	return M.SX(res)
+}
+
+// QArray returns all rows in SELECT-column order, preserving nested JSON values.
+func (tx *Tx) QArray(query string, params ...any) A.X {
+	res, err := postgresDynamicJSONArray(tx.Trans, postgresJSONArrayRowsQuery(query), params...)
+	L.PanicIf(err, `Tx.QArray failed: %s %#v`, query, params)
+	return A.X(res)
+}
+
+// QFirstArray returns the first row in SELECT-column order.
+func (tx *Tx) QFirstArray(query string, params ...any) A.X {
+	res, err := postgresDynamicJSONArray(tx.Trans, postgresJSONFirstArrayQuery(query), params...)
+	L.PanicIf(err, `Tx.QFirstArray failed: %s %#v`, query, params)
+	return A.X(res)
+}
+
+// QMapArray returns all rows as maps, preserving nested JSON values.
+func (tx *Tx) QMapArray(query string, params ...any) A.MSX {
+	res, err := postgresDynamicMapArray(tx.Trans, postgresJSONRowsQuery(query), params...)
+	L.PanicIf(err, `Tx.QMapArray failed: %s %#v`, query, params)
+	return A.MSX(res)
+}
+
+// QStrIdxArrMap keys each full row array by a selected zero-based column index.
+func (tx *Tx) QStrIdxArrMap(keyIndex int64, query string, params ...any) M.SAX {
+	res, err := postgresDynamicArrayMap(tx.Trans, postgresJSONIndexedArrayMapQuery(keyIndex, 1, query), params...)
+	L.PanicIf(err, `Tx.QStrIdxArrMap failed: key index %d, %s %#v`, keyIndex, query, params)
+	return M.SAX(res)
+}
+
+// QStrShiftArrMap keys each row by its first column and returns remaining columns.
+func (tx *Tx) QStrShiftArrMap(query string, params ...any) M.SAX {
+	res, err := postgresDynamicArrayMap(tx.Trans, postgresJSONIndexedArrayMapQuery(0, 2, query), params...)
+	L.PanicIf(err, `Tx.QStrShiftArrMap failed: %s %#v`, query, params)
+	return M.SAX(res)
+}
+
+// QStrMapMap keys full row maps by the selected column.
+func (tx *Tx) QStrMapMap(keyColumn, query string, params ...any) M.SX {
+	res, err := postgresDynamicMapMap(tx.Trans, postgresJSONMapMapQuery(keyColumn, query), params...)
+	L.PanicIf(err, `Tx.QStrMapMap failed: key column %q, %s %#v`, keyColumn, query, params)
 	return M.SX(res)
 }

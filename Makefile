@@ -102,6 +102,11 @@ test-postgres-base:
 	go test -count=1 ./D/Pg
 	$(MAKE) -s goose-test-file TEST_FILE=D/Pg/PostgreSQL_test.goose
 
+.PHONY: test-postgres-tx-dynamic-projections
+# Focused transaction tests for PostgreSQL dynamic projection parity.
+test-postgres-tx-dynamic-projections:
+	go test -count=1 ./D/Pg -run '^TestPostgreSQLTxDynamicProjectionAllShapes$$'
+
 # Focused Go regression tests for PostgreSQL metadata lookups and wrappers.
 test-postgres-metadata-queries:
 	go test -count=1 ./D/Pg -run '^(TestPostgreSQL(MetadataQueriesChecked|TxMetadataQueriesChecked|TxLegacyScalarHelpers|MetadataLegacyWrappersUseBoundQueries)|TestRowNonDataSQLNullBindings)$$'
