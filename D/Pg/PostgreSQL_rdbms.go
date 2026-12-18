@@ -577,28 +577,25 @@ func (db *RDBMS) QBoolChecked(query string, params ...any) (value bool, found bo
 
 // check if unique exists
 func (db *RDBMS) QId(table, key string) (id int64) {
-	db.DoTransaction(func(tx *Tx) string {
-		id = tx.QId(table, key)
-		return ``
-	})
+	var err error
+	id, _, err = db.QIdChecked(table, key)
+	db.legacyMetadataQueryError(`RDBMS.QId`, table, err)
 	return
 }
 
 // check if id exists
 func (db *RDBMS) QExists(table string, id int64) (ex bool) {
-	db.DoTransaction(func(tx *Tx) string {
-		ex = tx.QExists(table, id)
-		return ``
-	})
+	var err error
+	ex, _, err = db.QExistsChecked(table, id)
+	db.legacyMetadataQueryError(`RDBMS.QExists`, table, err)
 	return
 }
 
 // get unique_id from id
 func (db *RDBMS) QUniq(table string, key int64) (uniq string) {
-	db.DoTransaction(func(tx *Tx) string {
-		uniq = tx.QUniq(table, key)
-		return ``
-	})
+	var err error
+	uniq, _, err = db.QUniqChecked(table, key)
+	db.legacyMetadataQueryError(`RDBMS.QUniq`, table, err)
 	return
 }
 
@@ -647,12 +644,8 @@ func (db *RDBMS) QInt(query string, params ...any) (dest int64) {
 
 // query count from a table
 func (db *RDBMS) QCount(query string) (dest int64) {
-	query = `
-SELECT COUNT(*)
-FROM (
-	` + query + `
-) count_sq0`
-	err := db.Adapter.Get(&dest, query)
+	var err error
+	dest, _, err = db.QCountChecked(query)
 	L.PanicIf(err, `failed to QCount: %s`, query)
 	return
 }

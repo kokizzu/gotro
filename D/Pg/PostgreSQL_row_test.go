@@ -96,7 +96,12 @@ func TestRowStateSharedParityFixture(t *testing.T) {
 }
 
 func TestRowNonDataSQLNullBindings(t *testing.T) {
-	capture := &queryCapture{countResult: int64(0), countResultSet: true}
+	capture := &queryCapture{
+		countResult:     int64(0),
+		countResultSet:  true,
+		scalarQuery:     "SELECT id FROM row_records WHERE unique_id = $1",
+		scalarResultSet: false,
+	}
 	db := sqlx.NewDb(sql.OpenDB(queryConnector{capture: capture}), "row-null-parity")
 	t.Cleanup(func() { _ = db.Close() })
 	tx, err := db.Beginx()

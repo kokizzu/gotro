@@ -66,6 +66,14 @@ shapes as `valid=false` with no error, matching Goose's JSON-tree readers.
 `Tx` has checked counterparts for its existing `QFirstMap` and `QStrArrMap`
 helpers. The original panic-based methods remain available.
 
+Go `RDBMS` and `Tx` also provide checked metadata queries corresponding to
+Goose's `Pg::QCount`, `Pg::QId`, `Pg::QExists`, and `Pg::QUniq`:
+`QCountChecked`, `QIdChecked`, `QExistsChecked`, and `QUniqChecked` return
+`(value, found, error)`. The checked ID lookups bind IDs and unique IDs as
+parameters; table names remain trusted SQL identifiers. Existing panic-based
+methods keep their signatures and delegate to the checked implementations.
+`QCountChecked` is available on `Tx` as well as `RDBMS`.
+
 Goose's `Pg::Base` record replaces Go's reflection-mapped `Pg.Base` with
 explicit `Pg::BaseInit`, `Pg::QBaseById`, and `Pg::QBaseByUnique` calls. These
 loaders return separate `found` and `valid` flags plus database errors.

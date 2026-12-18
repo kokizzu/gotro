@@ -197,35 +197,24 @@ func (tx *Tx) QStr(query string, params ...any) (dest string) {
 
 // check non-zero if unique exists
 func (tx *Tx) QId(table, uniq string) (id int64) {
-	uniq = Z(uniq)
-	query := `SELECT COUNT(*) FROM ` + table + ` WHERE unique_id = ` + uniq
-	id = tx.QInt(query)
-	if id == 0 {
-		return
-	}
-	query = `SELECT id FROM ` + table + ` WHERE unique_id = ` + uniq
-	id = tx.QInt(query)
+	var err error
+	id, _, err = tx.QIdChecked(table, uniq)
+	tx.legacyMetadataQueryError(`Tx.QId`, table, err)
 	return
 }
 
 // check if id exists
 func (tx *Tx) QExists(table string, id int64) bool {
-	id_str := I.ToS(id)
-	query := `SELECT COUNT(*) FROM ` + table + ` WHERE id = ` + id_str
-	count := tx.QInt(query)
-	return count != 0
+	exists, _, err := tx.QExistsChecked(table, id)
+	tx.legacyMetadataQueryError(`Tx.QExists`, table, err)
+	return exists
 }
 
 // return non-empty string if id exists
 func (tx *Tx) QUniq(table string, id int64) (uniq string) {
-	id_str := I.ToS(id)
-	query := `SELECT COUNT(*) FROM ` + table + ` WHERE id = ` + id_str
-	count := tx.QInt(query)
-	if count == 0 {
-		return
-	}
-	query = `SELECT unique_id FROM ` + table + ` WHERE id = ` + id_str
-	uniq = tx.QStr(query)
+	var err error
+	uniq, _, err = tx.QUniqChecked(table, id)
+	tx.legacyMetadataQueryError(`Tx.QUniq`, table, err)
 	return
 }
 
