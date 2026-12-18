@@ -514,6 +514,8 @@ GetMSX get map string anything value from map
 func (json SX) GetStr(key string) string
 ```
 GetStr get string type from map
+Unsigned integers are formatted as unsigned decimal text across the full
+`uint64` range.
 
     m := M.SX{`test`:234.345,`coba`:`buah`,`angka`:int64(123)}
     m.GetStr(`test`)  // `234.345`
@@ -714,7 +716,8 @@ formatted like UTC Go `time.Time` values, with fractional seconds trimmed to
 their meaningful precision.
 `M::GetInt`, `GetUint`, `GetFloat`, `GetStr`, and `GetBool` also read supported
 scalar values from `X::Any` maps using X's conversions; missing or unsupported
-values return their zero value. `M::GetIntArr` projects a dynamic array from
+values return their zero value. `GetStr` preserves the full unsigned decimal
+range. `M::GetIntArr` projects a dynamic array from
 such a map with Go-compatible numeric and string coercions. `M::PrettyFunc`
 also accepts an explicit `X::Any` map and invokes a caller formatter for each
 sorted root key/value pair. Use a generated struct mapper or a hand-written

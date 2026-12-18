@@ -73,9 +73,9 @@ test-redis-any-map-parity:
 	go test -count=1 ./M -run '^TestSXRedisAnyMapJSONFixture$$'
 	$(MAKE) -s goose-test-redis
 
-# Shared Go/Goose coverage for nested map and array getters.
+# Shared Go/Goose coverage for scalar, nested map, and array getters.
 test-map-accessor-parity:
-	go test -count=1 ./M -run '^TestSX(NestedAndArrayGetters|NestedAndArrayGettersMoreBranches|GetIntArrJSONFixture)$$'
+	go test -count=1 ./M -run '^TestSX(PrimitiveGettersMoreBranches|NestedAndArrayGetters|NestedAndArrayGettersMoreBranches|GetIntArrJSONFixture)$$'
 	$(MAKE) -s goose-test-file TEST_FILE=M/Map_test.goose
 
 # Go/Goose parity for dynamic SX.FromJson number types and merge behavior.

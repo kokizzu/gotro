@@ -529,6 +529,7 @@ func TestSXPrimitiveGettersMoreBranches(t *testing.T) {
 		"s_u64":      uint64(32),
 		"s_f32":      float32(33.5),
 		"s_f64":      float64(34.5),
+		"s_u64_max":  uint64(18446744073709551615),
 		"s_true":     true,
 		"s_false":    false,
 		"s_stringer": mapStringer{},
@@ -588,7 +589,7 @@ func TestSXPrimitiveGettersMoreBranches(t *testing.T) {
 	if sx.GetStr("s_i8") != "24" || sx.GetStr("s_i16") != "25" || sx.GetStr("s_i32") != "26" ||
 		sx.GetStr("s_i64") != "27" || sx.GetStr("s_u") != "28" || sx.GetStr("s_u8") != "29" ||
 		sx.GetStr("s_u16") != "30" || sx.GetStr("s_u32") != "31" || sx.GetStr("s_u64") != "32" ||
-		sx.GetStr("s_f32") != "33.5" || sx.GetStr("s_f64") != "34.5" || sx.GetStr("s_true") != "true" ||
+		sx.GetStr("s_f32") != "33.5" || sx.GetStr("s_f64") != "34.5" || sx.GetStr("s_u64_max") != "18446744073709551615" || sx.GetStr("s_true") != "true" ||
 		sx.GetStr("s_false") != "false" || sx.GetStr("s_stringer") != "stringer-value" ||
 		sx.GetStr("s_nilptr") != "" || sx.GetStr("s_bad") != "" {
 		t.Fatalf("GetStr branch mismatch")

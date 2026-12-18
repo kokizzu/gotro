@@ -1020,7 +1020,7 @@ fn main() {
     assert(dynamic_map_msgp_ok && dynamic_map_roundtrip_ok && dynamic_map_roundtrip_json_ok);
     assert(dynamic_map_roundtrip_json == dynamic_map_json);
 
-    let dynamic_getters, dynamic_getters_ok = X::AnyFromJson("{\"i\":7,\"u\":\"8\",\"f\":\"9.5\",\"s1\":10,\"s2\":false,\"b1\":\" false \",\"b2\":\"yes\",\"b3\":0,\"b4\":1,\"none\":null}");
+    let dynamic_getters, dynamic_getters_ok = X::AnyFromJson("{\"i\":7,\"u\":\"8\",\"f\":\"9.5\",\"s1\":10,\"s2\":false,\"u64max\":18446744073709551615,\"b1\":\" false \",\"b2\":\"yes\",\"b3\":0,\"b4\":1,\"none\":null}");
     assert(dynamic_getters_ok);
     assert(M::GetInt(dynamic_getters, "i") == 7);
     assert(M::GetUint(dynamic_getters, "u") == 8);
@@ -1028,6 +1028,7 @@ fn main() {
     assert(M::GetInt(dynamic_getters, "f") == 9 && M::GetUint(dynamic_getters, "f") == 9);
     assert(M::GetStr(dynamic_getters, "s1") == "10");
     assert(M::GetStr(dynamic_getters, "s2") == "false");
+    assert(M::GetStr(dynamic_getters, "u64max") == "18446744073709551615");
     assert(M::GetStr(dynamic_getters, "b4") == "1");
     assert(M::GetInt(dynamic_getters, "b4") == 1 && M::GetFloat(dynamic_getters, "b4") == 1.0);
     assert(M::GetInt(dynamic_getters, "none") == 0 && M::GetInt(dynamic_getters, "missing") == 0);

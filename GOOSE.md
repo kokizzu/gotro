@@ -1271,7 +1271,8 @@ non-map roots, non-string or duplicate root keys return `ok = false`. Goose
 does not infer or reflect custom Go types. `M::GetInt`,
 `GetUint`, `GetFloat`,
 `GetStr`, and `GetBool` also expose X's scalar conversion rules for dynamic
-maps; missing or unsupported values return zero values. `M::GetIntArr` projects
+maps; missing or unsupported values return zero values. `GetStr` preserves the
+full unsigned decimal range. `M::GetIntArr` projects
 numeric and numeric-string array members to `i64`; integer strings are appended
 once by each successful integer and float parse, matching Go. Other values are
 skipped, and missing or non-array values produce an empty array. Custom Go

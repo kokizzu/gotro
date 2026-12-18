@@ -502,6 +502,9 @@ func (json SX) GetFloat(key string) float64 {
 //	m.GetStr(`test`)  // `234.345`
 //	m.GetStr(`coba`)  // `buah`
 //	m.GetStr(`angka`) // `123`
+//
+// Unsigned integer values use unsigned decimal formatting across the full
+// uint64 range.
 func (json SX) GetStr(key string) string {
 	any := json[key]
 	if any == nil {
@@ -522,15 +525,15 @@ func (json SX) GetStr(key string) string {
 	case int64:
 		return strconv.FormatInt(int64(v), 10)
 	case uint:
-		return strconv.FormatInt(int64(v), 10)
+		return strconv.FormatUint(uint64(v), 10)
 	case uint8:
-		return strconv.FormatInt(int64(v), 10)
+		return strconv.FormatUint(uint64(v), 10)
 	case uint16:
-		return strconv.FormatInt(int64(v), 10)
+		return strconv.FormatUint(uint64(v), 10)
 	case uint32:
-		return strconv.FormatInt(int64(v), 10)
+		return strconv.FormatUint(uint64(v), 10)
 	case uint64:
-		return strconv.FormatInt(int64(v), 10)
+		return strconv.FormatUint(v, 10)
 	case float32:
 		return strconv.FormatFloat(float64(v), 'f', -1, 64)
 	case float64:
