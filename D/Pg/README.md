@@ -58,6 +58,14 @@ The same projection is used by `Tx.QFirstMap` and `Tx.QStrArrMap`. Cached
 dynamic query helpers delegate to these projections, so their fresh-query
 results use the same nested JSON semantics.
 
+Checked variants `QArrayChecked`, `QFirstArrayChecked`, `QFirstMapChecked`,
+`QMapArrayChecked`, `QStrIdxArrMapChecked`, `QStrShiftArrMapChecked`,
+`QStrArrMapChecked`, and `QStrMapMapChecked` return `(value, valid, error)`.
+They report database failures as errors and malformed or unexpected JSON
+shapes as `valid=false` with no error, matching Goose's JSON-tree readers.
+`Tx` has checked counterparts for its existing `QFirstMap` and `QStrArrMap`
+helpers. The original panic-based methods remain available.
+
 Goose's `Pg::Base` record replaces Go's reflection-mapped `Pg.Base` with
 explicit `Pg::BaseInit`, `Pg::QBaseById`, and `Pg::QBaseByUnique` calls. These
 loaders return separate `found` and `valid` flags plus database errors.

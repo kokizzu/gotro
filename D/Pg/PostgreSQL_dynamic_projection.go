@@ -4,6 +4,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"strconv"
 	"strings"
 )
@@ -71,91 +72,150 @@ func postgresJSONIndexedArrayMapQuery(keyIndex, valueStart int64, query string) 
 		") AS gotro_data"
 }
 
-func postgresDynamicJSON(queryer postgresQueryer, query string, params ...any) (any, error) {
+func postgresDynamicJSONChecked(queryer postgresQueryer, query string, params ...any) (any, bool, error) {
 	text, found, err := postgresFirstTextChecked(queryer, query, params...)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if !found {
-		return nil, fmt.Errorf("PostgreSQL dynamic projection returned no JSON value")
+		return nil, false, nil
 	}
 	decoder := json.NewDecoder(strings.NewReader(text))
 	decoder.UseNumber()
 	var result any
 	if err := decoder.Decode(&result); err != nil {
-		return nil, fmt.Errorf("decode PostgreSQL dynamic projection JSON: %w", err)
+		return nil, false, nil
 	}
-	return result, nil
+	var trailing any
+	if err := decoder.Decode(&trailing); err != io.EOF {
+		return nil, false, nil
+	}
+	return result, true, nil
 }
 
 func postgresDynamicJSONArray(queryer postgresQueryer, query string, params ...any) ([]any, error) {
-	result, err := postgresDynamicJSON(queryer, query, params...)
+	values, valid, err := postgresDynamicJSONArrayChecked(queryer, query, params...)
 	if err != nil {
 		return nil, err
+	}
+	if !valid {
+		return nil, fmt.Errorf("PostgreSQL dynamic projection is not a valid JSON array")
+	}
+	return values, nil
+}
+
+func postgresDynamicJSONArrayChecked(queryer postgresQueryer, query string, params ...any) ([]any, bool, error) {
+	result, valid, err := postgresDynamicJSONChecked(queryer, query, params...)
+	if err != nil || !valid {
+		return nil, valid, err
 	}
 	values, ok := result.([]any)
 	if !ok {
-		return nil, fmt.Errorf("PostgreSQL dynamic projection JSON is %T, want array", result)
+		return nil, false, nil
 	}
-	return values, nil
+	return values, true, nil
 }
 
 func postgresDynamicJSONObject(queryer postgresQueryer, query string, params ...any) (map[string]any, error) {
-	result, err := postgresDynamicJSON(queryer, query, params...)
+	values, valid, err := postgresDynamicJSONObjectChecked(queryer, query, params...)
 	if err != nil {
 		return nil, err
 	}
-	values, ok := result.(map[string]any)
-	if !ok {
-		return nil, fmt.Errorf("PostgreSQL dynamic projection JSON is %T, want object", result)
+	if !valid {
+		return nil, fmt.Errorf("PostgreSQL dynamic projection is not a valid JSON object")
 	}
 	return values, nil
 }
 
+func postgresDynamicJSONObjectChecked(queryer postgresQueryer, query string, params ...any) (map[string]any, bool, error) {
+	result, valid, err := postgresDynamicJSONChecked(queryer, query, params...)
+	if err != nil || !valid {
+		return nil, valid, err
+	}
+	values, ok := result.(map[string]any)
+	if !ok {
+		return nil, false, nil
+	}
+	return values, true, nil
+}
+
 func postgresDynamicMapArray(queryer postgresQueryer, query string, params ...any) ([]map[string]any, error) {
-	rows, err := postgresDynamicJSONArray(queryer, query, params...)
+	values, valid, err := postgresDynamicMapArrayChecked(queryer, query, params...)
 	if err != nil {
 		return nil, err
 	}
+	if !valid {
+		return nil, fmt.Errorf("PostgreSQL dynamic projection is not a valid array of objects")
+	}
+	return values, nil
+}
+
+func postgresDynamicMapArrayChecked(queryer postgresQueryer, query string, params ...any) ([]map[string]any, bool, error) {
+	rows, valid, err := postgresDynamicJSONArrayChecked(queryer, query, params...)
+	if err != nil || !valid {
+		return nil, valid, err
+	}
 	result := make([]map[string]any, 0, len(rows))
-	for index, row := range rows {
+	for _, row := range rows {
 		values, ok := row.(map[string]any)
 		if !ok {
-			return nil, fmt.Errorf("PostgreSQL dynamic row %d is %T, want object", index, row)
+			return nil, false, nil
 		}
 		result = append(result, values)
+	}
+	return result, true, nil
+}
+
+func postgresDynamicArrayMap(queryer postgresQueryer, query string, params ...any) (map[string][]any, error) {
+	result, valid, err := postgresDynamicArrayMapChecked(queryer, query, params...)
+	if err != nil {
+		return nil, err
+	}
+	if !valid {
+		return nil, fmt.Errorf("PostgreSQL dynamic projection is not a valid array map")
 	}
 	return result, nil
 }
 
-func postgresDynamicArrayMap(queryer postgresQueryer, query string, params ...any) (map[string][]any, error) {
-	values, err := postgresDynamicJSONObject(queryer, query, params...)
-	if err != nil {
-		return nil, err
+func postgresDynamicArrayMapChecked(queryer postgresQueryer, query string, params ...any) (map[string][]any, bool, error) {
+	values, valid, err := postgresDynamicJSONObjectChecked(queryer, query, params...)
+	if err != nil || !valid {
+		return nil, valid, err
 	}
 	result := make(map[string][]any, len(values))
 	for key, value := range values {
 		array, ok := value.([]any)
 		if !ok {
-			return nil, fmt.Errorf("PostgreSQL dynamic row value %q is %T, want array", key, value)
+			return nil, false, nil
 		}
 		result[key] = array
+	}
+	return result, true, nil
+}
+
+func postgresDynamicMapMap(queryer postgresQueryer, query string, params ...any) (map[string]any, error) {
+	result, valid, err := postgresDynamicMapMapChecked(queryer, query, params...)
+	if err != nil {
+		return nil, err
+	}
+	if !valid {
+		return nil, fmt.Errorf("PostgreSQL dynamic projection is not a valid map of objects")
 	}
 	return result, nil
 }
 
-func postgresDynamicMapMap(queryer postgresQueryer, query string, params ...any) (map[string]any, error) {
-	values, err := postgresDynamicJSONObject(queryer, query, params...)
-	if err != nil {
-		return nil, err
+func postgresDynamicMapMapChecked(queryer postgresQueryer, query string, params ...any) (map[string]any, bool, error) {
+	values, valid, err := postgresDynamicJSONObjectChecked(queryer, query, params...)
+	if err != nil || !valid {
+		return nil, valid, err
 	}
 	result := make(map[string]any, len(values))
 	for key, value := range values {
 		row, ok := value.(map[string]any)
 		if !ok {
-			return nil, fmt.Errorf("PostgreSQL dynamic row value %q is %T, want object", key, value)
+			return nil, false, nil
 		}
 		result[key] = row
 	}
-	return result, nil
+	return result, true, nil
 }

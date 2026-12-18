@@ -1347,8 +1347,10 @@ the row invalid. Goose does not materialize Go runtime interface values from
 query results, so dynamic result shapes use owned JSON trees. The matching Go
 dynamic helpers now use the same PostgreSQL JSON projection and decode into Go
 maps and slices; Go represents JSON numbers as `json.Number` to preserve large
-integer precision. Callers can parse available JSON text explicitly with
-`X::AnyFromJson`. `Pg::QArrayTree` and
+integer precision. Go's checked projection variants return `(value, valid,
+error)` to match Goose's parse-validity and query-error results; the existing
+panic-based Go methods remain. Callers can parse available JSON text explicitly
+with `X::AnyFromJson`. `Pg::QArrayTree` and
 `Pg::QFirstArrayTree` return all rows or the first row as arrays in SELECT
 column order. `Pg::QStrIdxArrMapTree` indexes full row arrays by a zero-based
 result-column position. `Pg::QStrShiftArrMapTree` and its Go-name alias
