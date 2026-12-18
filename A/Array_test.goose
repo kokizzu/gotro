@@ -238,7 +238,12 @@ fn main() {
     assert(A::JsonFloat(1e6) == "1000000");
     assert(A::JsonFloat(1e-6) == "0.000001");
     assert(A::JsonFloat(1e-7) == "1e-07");
+    assert(A::JsonFloat(1e20) == "100000000000000000000");
     assert(A::JsonFloat(1.0) == "1");
+    assert(A::JsonFloat(1.7976931348623157e308) == "1.7976931348623157e+308");
+    assert(A::JsonFloat(2.2250738585072014e-308) == "2.2250738585072014e-308");
+    assert(A::JsonFloat(5e-324) == "5e-324");
+    assert(A::JsonFloat(1.0000000000000002) == "1.0000000000000002");
     assert(A::ToJson([1.5e308]) == "[1.5e+308]");
     assert(A::ToJson([true, false]) == "[true,false]");
     assert(A::ToJson(words) == "[\"satu\",\"dua\",\"tiga\"]");

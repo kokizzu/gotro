@@ -18,11 +18,16 @@ func TestToJsonAcceptsFiniteFloatAbove1e308(t *testing.T) {
 		value float64
 		want  string
 	}{
+		{math.MaxFloat64, `1.7976931348623157e+308`},
+		{math.Float64frombits(0x0010000000000000), `2.2250738585072014e-308`},
+		{math.SmallestNonzeroFloat64, `5e-324`},
 		{1.5e308, `1.5e+308`},
+		{1e20, `100000000000000000000`},
 		{1e21, `1e+21`},
 		{1e6, `1000000`},
 		{1e-6, `0.000001`},
 		{1e-7, `1e-07`},
+		{math.Nextafter(1, 2), `1.0000000000000002`},
 		{1.0, `1`},
 	}
 	for _, tc := range cases {
