@@ -23,6 +23,9 @@ results when a later row read fails, and leave the legacy Go methods intact.
 The JSON reader returns exact signed 64-bit JSON integers and reports a valid
 empty array separately from a missing row, SQL NULL, malformed JSON, or a
 non-array value.
+Checked pair readers `QIntStrChecked`, `QStrIntChecked`, and `QStrStrChecked`
+also match Goose's first-row validity and error results on both `RDBMS` and
+`Tx`; the existing panic-based Go methods remain available.
 
 Goose's `Pg::Base` record replaces Go's reflection-mapped `Pg.Base` with
 explicit `Pg::BaseInit`, `Pg::QBaseById`, and `Pg::QBaseByUnique` calls. These

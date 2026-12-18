@@ -564,6 +564,11 @@ reads use the first row, preserve signed 64-bit JSON integers, and distinguish
 missing/NULL/malformed/non-array input from a valid empty array. Driver errors
 are returned and any values collected before a later row error are retained;
 the existing unchecked Go helpers remain unchanged.
+Go `RDBMS` and `Tx` also expose checked pair readers `QIntStrChecked`,
+`QStrIntChecked`, and `QStrStrChecked`. They match Goose's first-row
+`(values, valid, error)` contract: wrong column counts, missing rows, NULLs, and
+invalid integer text return zero values with `valid=false`; later row errors
+are still returned after preserving the first row's values.
 
 Goose keeps zero-time formatting separate from epoch formatting: `T::To*`
 helpers treat `EMPTY` as Go's zero `time.Time` and return empty text, while
