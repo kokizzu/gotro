@@ -56,6 +56,10 @@ MessagePack, and keeps the tree APIs for callers that prefer borrowed values:
 The Go `As*` functions return `ok` for malformed input; `To*` helpers ignore
 decode errors and return the zero value. Goose tree functions consistently
 return a success flag, so callers should check it before reading the tree.
+Goose's strict JSON tree, typed string-array and string-map readers, plus the
+JSON5 string-array reader, replace invalid UTF-8 bytes and unpaired `\uXXXX`
+surrogate escapes with U+FFFD, matching Go's JSON string decoding; valid
+surrogate pairs decode to their corresponding Unicode character.
 Typed JSON array readers also accept `null`, and typed MessagePack array readers
 accept `nil`, as valid empty results. Typed JSON and MessagePack map readers
 accept `null` and `nil` roots as empty dictionaries. Goose returns empty slices,

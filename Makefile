@@ -279,6 +279,12 @@ test-json-number-parity:
 	go test -count=1 ./S
 	$(MAKE) -s goose-test-file TEST_FILE=S/JsonNumberParity_test.goose
 
+.PHONY: test-s-json-string-parity
+# Go/Goose decoding parity for invalid UTF-8 and unpaired JSON surrogates.
+test-s-json-string-parity:
+	go test -count=1 ./S -run '^TestJSONUnicodeStringDecodingCompatibility$$'
+	$(MAKE) -s goose-test-file TEST_FILE=S/String_test.goose
+
 .PHONY: test-cb63-parity
 # Go and Goose signed CB63 helper behavior.
 test-cb63-parity: goose-fetch

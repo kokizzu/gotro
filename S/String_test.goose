@@ -345,6 +345,30 @@ fn main() {
     assert(!json_words_bad);
     let json_null_words, json_null_words_ok = S::JsonAsStrArr("null");
     assert(json_null_words_ok && A::StringListLen(json_null_words) == 0);
+    let unpaired_surrogate_words, unpaired_surrogate_words_ok = S::JsonAsStrArr("[\"\\uD800\",\"\\uDC00\",\"\\uD83D\\uDE00\"]");
+    assert(unpaired_surrogate_words_ok && A::StringListLen(unpaired_surrogate_words) == 3);
+    assert(A::StringListAt(unpaired_surrogate_words, 0) == "�" && A::StringListAt(unpaired_surrogate_words, 1) == "�");
+    assert(A::StringListAt(unpaired_surrogate_words, 2) == "😀");
+    var unicode_json_tree = S::JsonTree { .. };
+    assert(S::JsonAsMapTree(unicode_json_tree, "{\"\\uD800\":\"\\uDC00\",\"emoji\":\"\\uD83D\\uDE00\"}"));
+    let unicode_json_root = S::JsonTreeRoot(unicode_json_tree);
+    let replacement_value, replacement_value_ok = S::JsonTreeAsString(S::JsonTreeMember(unicode_json_root, "�"));
+    let emoji_value, emoji_value_ok = S::JsonTreeAsString(S::JsonTreeMember(unicode_json_root, "emoji"));
+    assert(replacement_value_ok && replacement_value == "�" && emoji_value_ok && emoji_value == "😀");
+    var unicode_string_map_storage: u8[>..] = [];
+    let unicode_string_map, unicode_string_map_ok = S::JsonAsStrStrMap("{\"\\uD800\":\"\\uDC00\",\"emoji\":\"\\uD83D\\uDE00\"}", unicode_string_map_storage);
+    let unicode_string_map_value = unicode_string_map.get("�");
+    let unicode_emoji_map_value = unicode_string_map.get("emoji");
+    assert(unicode_string_map_ok && unicode_string_map_value && unicode_emoji_map_value);
+    if unicode_string_map_value { assert(unicode_string_map_value == "�"); }
+    if unicode_emoji_map_value { assert(unicode_emoji_map_value == "😀"); }
+    let invalid_utf8_string_map, invalid_utf8_string_map_ok = S::JsonAsStrStrMap("{\"\xFF\":\"\xFE\"}", unicode_string_map_storage);
+    let invalid_utf8_string_map_value = invalid_utf8_string_map.get("�");
+    assert(invalid_utf8_string_map_ok && invalid_utf8_string_map_value);
+    if invalid_utf8_string_map_value { assert(invalid_utf8_string_map_value == "�"); }
+    let invalid_utf8_json_words, invalid_utf8_json_words_ok = S::JsonAsStrArr("[\"\xFF\"]");
+    assert(invalid_utf8_json_words_ok && A::StringListLen(invalid_utf8_json_words) == 1);
+    assert(A::StringListAt(invalid_utf8_json_words, 0) == "�");
     let json5_words, json5_words_ok = S::Json5AsStrArr("['alpha','β',]");
     assert(json5_words_ok && A::StringListLen(json5_words) == 2);
     assert(A::StringListAt(json5_words, 0) == "alpha" && A::StringListAt(json5_words, 1) == "β");
@@ -354,6 +378,13 @@ fn main() {
     let json5_escaped_words, json5_escaped_words_ok = S::Json5AsStrArr("['it\\'s','say \\\"hi\\\"',]");
     assert(json5_escaped_words_ok && A::StringListLen(json5_escaped_words) == 2);
     assert(A::StringListAt(json5_escaped_words, 0) == "it's" && A::StringListAt(json5_escaped_words, 1) == "say \"hi\"");
+    let json5_surrogate_words, json5_surrogate_words_ok = S::Json5AsStrArr("['\\uD800','\\uDC00','\\uD83D\\uDE00']");
+    assert(json5_surrogate_words_ok && A::StringListLen(json5_surrogate_words) == 3);
+    assert(A::StringListAt(json5_surrogate_words, 0) == "�" && A::StringListAt(json5_surrogate_words, 1) == "�");
+    assert(A::StringListAt(json5_surrogate_words, 2) == "😀");
+    let invalid_utf8_json5_words, invalid_utf8_json5_words_ok = S::Json5AsStrArr("['\xFF']");
+    assert(invalid_utf8_json5_words_ok && A::StringListLen(invalid_utf8_json5_words) == 1);
+    assert(A::StringListAt(invalid_utf8_json5_words, 0) == "�");
     let json5_wrong_string_type, json5_wrong_string_type_ok = S::Json5AsStrArr("[true]");
     assert(!json5_wrong_string_type_ok && A::StringListLen(json5_wrong_string_type) == 1);
     assert(A::StringListAt(json5_wrong_string_type, 0) == "");

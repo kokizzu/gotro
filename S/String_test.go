@@ -173,6 +173,42 @@ func TestJSONStringDecodersAcceptNullValues(t *testing.T) {
 	}
 }
 
+func TestJSONUnicodeStringDecodingCompatibility(t *testing.T) {
+	got, ok := JsonAsStrArr(`["\ud800","\udc00","\ud83d\ude00"]`)
+	if !ok || !reflect.DeepEqual(got, []string{"\uFFFD", "\uFFFD", "😀"}) {
+		t.Fatalf("unpaired JSON surrogate decoding mismatch: %#v, %v", got, ok)
+	}
+	gotMap, ok := JsonAsMap(`{"\ud800":"\udc00","emoji":"\ud83d\ude00"}`)
+	wantMap := map[string]any{"\uFFFD": "\uFFFD", "emoji": "😀"}
+	if !ok || !reflect.DeepEqual(gotMap, wantMap) {
+		t.Fatalf("JSON object Unicode decoding mismatch: %#v, %v", gotMap, ok)
+	}
+	if got := JsonToStrStrMap(`{"\ud800":"\udc00","emoji":"\ud83d\ude00"}`); !reflect.DeepEqual(got, map[string]string{"\uFFFD": "\uFFFD", "emoji": "😀"}) {
+		t.Fatalf("typed JSON object Unicode decoding mismatch: %#v", got)
+	}
+	if got := JsonToStrArr(`["\ud800","\udc00","\ud83d\ude00"]`); !reflect.DeepEqual(got, []string{"\uFFFD", "\uFFFD", "😀"}) {
+		t.Fatalf("JSON5 Unicode decoding mismatch: %#v", got)
+	}
+
+	invalidUTF8 := string([]byte{'[', '"', 0xff, '"', ']'})
+	got, ok = JsonAsStrArr(invalidUTF8)
+	if !ok || !reflect.DeepEqual(got, []string{"\uFFFD"}) {
+		t.Fatalf("invalid UTF-8 JSON string decoding mismatch: %#v, %v", got, ok)
+	}
+	invalidUTF8Object := string([]byte{'{', '"', 0xff, '"', ':', '"', 0xfe, '"', '}'})
+	gotMap, ok = JsonAsMap(invalidUTF8Object)
+	if !ok || !reflect.DeepEqual(gotMap, map[string]any{"\uFFFD": "\uFFFD"}) {
+		t.Fatalf("invalid UTF-8 JSON object decoding mismatch: %#v, %v", gotMap, ok)
+	}
+	if got := JsonToStrStrMap(invalidUTF8Object); !reflect.DeepEqual(got, map[string]string{"\uFFFD": "\uFFFD"}) {
+		t.Fatalf("typed invalid UTF-8 JSON object decoding mismatch: %#v", got)
+	}
+	invalidUTF8JSON5 := string([]byte{'[', '\'', 0xff, '\'', ']'})
+	if got := JsonToStrArr(invalidUTF8JSON5); !reflect.DeepEqual(got, []string{"\uFFFD"}) {
+		t.Fatalf("invalid UTF-8 JSON5 string decoding mismatch: %#v", got)
+	}
+}
+
 func TestEncodingJSONNullTypedMapValuesUseZeroValues(t *testing.T) {
 	var ints map[string]int64
 	if err := json.Unmarshal([]byte(`{"nil":null,"count":7}`), &ints); err != nil || ints["nil"] != 0 || ints["count"] != 7 {

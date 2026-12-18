@@ -3783,6 +3783,116 @@ fn AsUint64(value: u8[:]) -> u64, bool {
     return parse_strconv_uint64(value);
 }
 
+fn json_unicode_escape_at(text: const u8[:], start: i64) -> i64, bool {
+    if start < 0 || start + 4 > text.len { return 0, false; }
+    var value: i64 = 0;
+    for index in 4 {
+        let byte = text[start + index];
+        var digit: i64 = 0;
+        if byte >= '0' && byte <= '9' { digit = byte - '0'; }
+        else if byte >= 'a' && byte <= 'f' { digit = byte - 'a' + 10; }
+        else if byte >= 'A' && byte <= 'F' { digit = byte - 'A' + 10; }
+        else { return 0, false; }
+        value = value * 16 + digit;
+    }
+    return value, true;
+}
+
+fn json_utf8_width_at(text: const u8[:], offset: i64) -> i64 {
+    let first = text[offset];
+    if first < 0x80 { return 1; }
+    if first >= 0xC2 && first <= 0xDF {
+        if offset + 1 < text.len && unicode_case_continuation(text[offset + 1]) { return 2; }
+        return 0;
+    }
+    if first >= 0xE0 && first <= 0xEF {
+        if offset + 2 >= text.len || !unicode_case_continuation(text[offset + 1]) ||
+            !unicode_case_continuation(text[offset + 2]) { return 0; }
+        let second = text[offset + 1];
+        if (first == 0xE0 && second < 0xA0) || (first == 0xED && second >= 0xA0) { return 0; }
+        return 3;
+    }
+    if first >= 0xF0 && first <= 0xF4 {
+        if offset + 3 >= text.len || !unicode_case_continuation(text[offset + 1]) ||
+            !unicode_case_continuation(text[offset + 2]) || !unicode_case_continuation(text[offset + 3]) { return 0; }
+        let second = text[offset + 1];
+        if (first == 0xF0 && second < 0x90) || (first == 0xF4 && second > 0x8F) { return 0; }
+        return 4;
+    }
+    return 0;
+}
+
+// Go's JSON decoder replaces invalid UTF-8 bytes and unpaired UTF-16 escapes
+// with U+FFFD. Normalize string contents before the Goose JSON parser sees them.
+fn json_normalize_input(
+    text: const u8[:], allow_single_quotes: bool, normalized: u8[>..]&,
+) -> const u8[:] {
+    var in_string = false;
+    var quote: u8 = 0;
+    var cursor = 0;
+    var copied_until = 0;
+    while cursor < text.len {
+        let byte = text[cursor];
+        if !in_string {
+            if byte == '"' || (allow_single_quotes && byte == '\'') {
+                in_string = true;
+                quote = byte;
+            }
+            cursor++;
+            continue;
+        }
+        if byte == quote {
+            in_string = false;
+            quote = 0;
+            cursor++;
+            continue;
+        }
+        if byte == '\\' {
+            if cursor + 1 < text.len && text[cursor + 1] == 'u' && cursor + 6 <= text.len {
+                let codepoint, hex_ok = json_unicode_escape_at(text, cursor + 2);
+                if hex_ok && codepoint >= 0xD800 && codepoint <= 0xDBFF {
+                    var paired = false;
+                    if cursor + 12 <= text.len && text[cursor + 6] == '\\' && text[cursor + 7] == 'u' {
+                        let low, low_ok = json_unicode_escape_at(text, cursor + 8);
+                        paired = low_ok && low >= 0xDC00 && low <= 0xDFFF;
+                    }
+                    if paired {
+                        cursor += 12;
+                        continue;
+                    }
+                    if normalized.len == 0 { normalized.append(text[..cursor]); }
+                    else { normalized.append(text[copied_until..cursor]); }
+                    normalized.append("\\uFFFD");
+                    cursor += 6;
+                    copied_until = cursor;
+                    continue;
+                }
+                if hex_ok && codepoint >= 0xDC00 && codepoint <= 0xDFFF {
+                    if normalized.len == 0 { normalized.append(text[..cursor]); }
+                    else { normalized.append(text[copied_until..cursor]); }
+                    normalized.append("\\uFFFD");
+                    cursor += 6;
+                    copied_until = cursor;
+                    continue;
+                }
+            }
+            cursor += min(2, text.len - cursor);
+            continue;
+        }
+        if byte < 0x80 { cursor++; continue; }
+        let width = json_utf8_width_at(text, cursor);
+        if width > 0 { cursor += width; continue; }
+        if normalized.len == 0 { normalized.append(text[..cursor]); }
+        else { normalized.append(text[copied_until..cursor]); }
+        normalized.append("\xEF\xBF\xBD");
+        cursor++;
+        copied_until = cursor;
+    }
+    if normalized.len == 0 { return text; }
+    normalized.append(text[copied_until..]);
+    return normalized;
+}
+
 // JsonParseTree parses RFC 8259 JSON into Goose's dynamic document tree. Parse
 // once per JsonTree; the caller keeps the owner alive while using node spans.
 fn JsonParseTree(tree: JsonTree&, text: const u8[:]) -> bool {
@@ -3790,7 +3900,9 @@ fn JsonParseTree(tree: JsonTree&, text: const u8[:]) -> bool {
         tree.error.append("JsonTree can only be parsed once");
         return false;
     }
-    tree.source.append(text);
+    var normalized: u8[>..] = [];
+    let parse_text = json_normalize_input(text, false, normalized);
+    tree.source.append(parse_text);
     let root, parse_error = json::parse(tree.source, tree.nodes, tree.decoded);
     if !root || parse_error.len > 0 {
         tree.error.append(parse_error);
@@ -3984,7 +4096,9 @@ fn JsonAsFloatArr(text: u8[:]) -> f64[>..], bool {
 fn JsonAsStrArr(text: u8[:]) -> A::StringList, bool {
     var result = A::NewStringList();
     if json_is_null_text(text) { return result, true; }
-    var reader = json::reader(text);
+    var normalized: u8[>..] = [];
+    let parse_text = json_normalize_input(text, false, normalized);
+    var reader = json::reader(parse_text);
     var scratch: u8[>..] = [];
     json::each_element(reader) {
         var value: u8[>..] = [];
@@ -4180,7 +4294,9 @@ fn json5_read_string(text: const u8[:], cursor: i64&) -> u8[>..], bool {
     }
     if !closed { return [], false; }
     normalized.push('"');
-    var reader = json::reader(normalized);
+    var repaired: u8[>..] = [];
+    let parse_text = json_normalize_input(normalized, false, repaired);
+    var reader = json::reader(parse_text);
     var scratch: u8[>..] = [];
     var value:   u8[>..] = [];
     value.append(json::read_string(reader, scratch));
@@ -4372,7 +4488,9 @@ fn Json5AsStrArr(text: u8[:]) -> A::StringList, bool {
 fn JsonAsStrStrMap(text: u8[:], backing: u8[>..]&) -> dictionary<const u8[:], const u8[:]>, bool {
     var result = dictionary<const u8[:], const u8[:]> {};
     if json_is_null_text(text) { return result, true; }
-    var reader = json::reader(text);
+    var normalized: u8[>..] = [];
+    let parse_text = json_normalize_input(text, false, normalized);
+    var reader = json::reader(parse_text);
     var scratch: u8[>..] = [];
     json::each_member(reader) { key =>
         var value: u8[>..] = [];
@@ -4443,8 +4561,10 @@ fn JsonAsStrIntMap(text: const u8[:], backing: u8[>..]&) -> dictionary<const u8[
 fn JsonAsStrUIntMap(text: const u8[:], backing: u8[>..]&) -> dictionary<const u8[:], u64>, bool {
     var result = dictionary<const u8[:], u64> {};
     if json_is_null_text(text) { return result, true; }
+    var normalized: u8[>..] = [];
+    let parse_text = json_normalize_input(text, false, normalized);
     var valid = true;
-    var reader = json::reader(text);
+    var reader = json::reader(parse_text);
     json::each_member(reader) { _ =>
         let _, value_ok = json_read_uint64_exact(reader);
         if !value_ok { valid = false; }
@@ -4452,7 +4572,7 @@ fn JsonAsStrUIntMap(text: const u8[:], backing: u8[>..]&) -> dictionary<const u8
     if !json::finish(reader) { valid = false; }
     if !valid { return result, false; }
 
-    var decoded_reader = json::reader(text);
+    var decoded_reader = json::reader(parse_text);
     var key_scratch: u8[>..] = [];
     json::each_member(decoded_reader) { raw_key =>
         let value, value_ok = json_read_uint64_exact(decoded_reader);
