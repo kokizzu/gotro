@@ -354,6 +354,12 @@ fn main() {
     assert(json_float_bounds_ok && json_float_bounds.len == 4);
     assert(A::JsonFloat(json_float_bounds[0]) == "-0" && json_float_bounds[1] == 1000.0);
     assert(json_float_bounds[2] > 0.0 && json_float_bounds[2] < 1e-300 && json_float_bounds[3] > 1e308);
+    let json_float_rounding, json_float_rounding_ok = S::JsonAsFloatArr("[-1e-324,-4.9406564584124654e-324,2.2250738585072014e-308,9007199254740993,9007199254740995,1.00000000000000011102230246251565404236316680908203125]");
+    assert(json_float_rounding_ok && json_float_rounding.len == 6);
+    assert(A::JsonFloat(json_float_rounding[0]) == "-0" && json_float_rounding[1] == -5e-324);
+    assert(json_float_rounding[2] == 2.2250738585072014e-308);
+    assert(json_float_rounding[3] == 9007199254740992.0 && json_float_rounding[4] == 9007199254740996.0);
+    assert(json_float_rounding[5] == 1.0);
     let _, json_float_positive_overflow_ok = S::JsonAsFloatArr("[1e309]");
     let _, json_float_negative_overflow_ok = S::JsonAsFloatArr("[-1e309]");
     assert(!json_float_positive_overflow_ok && !json_float_negative_overflow_ok);

@@ -233,6 +233,12 @@ func TestJSONNumericArrayBoundaries(t *testing.T) {
 		gotFloats[2] != 0 || gotFloats[3] != math.MaxFloat64 {
 		t.Fatalf("JSON float boundary mismatch: %#v, %v", gotFloats, ok)
 	}
+	gotFloats, ok = JsonAsFloatArr(`[-1e-324,-4.9406564584124654e-324,2.2250738585072014e-308,9007199254740993,9007199254740995,1.00000000000000011102230246251565404236316680908203125]`)
+	if !ok || len(gotFloats) != 6 || !math.Signbit(gotFloats[0]) || gotFloats[0] != 0 ||
+		gotFloats[1] != -math.SmallestNonzeroFloat64 || gotFloats[2] != 2.2250738585072014e-308 ||
+		gotFloats[3] != 9007199254740992 || gotFloats[4] != 9007199254740996 || gotFloats[5] != 1 {
+		t.Fatalf("JSON float rounding/underflow mismatch: %#v, %v", gotFloats, ok)
+	}
 	for _, input := range []string{`[1e309]`, `[-1e309]`} {
 		if got, ok := JsonAsFloatArr(input); ok {
 			t.Errorf("JsonAsFloatArr(%q) unexpectedly succeeded with %#v", input, got)
