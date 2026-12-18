@@ -209,6 +209,11 @@ func Test_RenderMissingAndUnusedParam(t *testing.T) {
 	assert.Equal(t, `x K y missing`, buf.String())
 }
 
+func TestUnicodeWhitespaceAroundKey(t *testing.T) {
+	tc := Z.FromString("unicode=#{\u00a0name\u3000}")
+	assert.Equal(t, "unicode=A", tc.Str(M.SX{`name`: `A`}))
+}
+
 func Test_ReloadBranches(t *testing.T) {
 	t.Run(`in memory`, func(t *testing.T) {
 		tc := Z.FromString(`x #{a}`)

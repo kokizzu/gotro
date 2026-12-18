@@ -1410,7 +1410,7 @@ returns a rebuilt chain with replacement source, and `Z::Reload` returns the
 latest chain and a success flag. The chain stores its filename, source, and
 compiled spans in one resizable cache buffer, so auto-refresh can replace that
 buffer in place while preserving the value-returning API and Goose's frozen
-variable-size field rules.
+variable-size field rules. Marker keys trim with Go's Unicode whitespace set.
 In-memory chains reload as themselves. File-backed chains with auto-refresh
 enabled compare the file mtime on every render and read/reparse only when it
 changes. Go does this through `os.Stat`; Goose uses a small `Z/zmtime.c` sidecar

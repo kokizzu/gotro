@@ -2,6 +2,7 @@ import std;
 import dictionary;
 import L from "../L";
 import M from "../M";
+import S from "../S";
 import X from "../X";
 
 namespace Z;
@@ -241,10 +242,10 @@ fn parse_template(template: u8[:]) -> TemplateSegment[>..] {
             offset += 1;
             continue;
         }
-        var trimmed_start = key_start;
-        var trimmed_end = key_end;
-        while trimmed_start < trimmed_end && is_space(template[trimmed_start]) { trimmed_start += 1; }
-        while trimmed_end > trimmed_start && is_space(template[trimmed_end - 1]) { trimmed_end -= 1; }
+        let raw_key = template[key_start..key_end];
+        let trimmed_key = S::Trim(raw_key);
+        let trimmed_start = key_start + S::IndexOf(raw_key, trimmed_key);
+        let trimmed_end = trimmed_start + trimmed_key.len;
         segments.push(TemplateSegment {
             part_start: part_start,
             part_end:   offset,

@@ -21,6 +21,7 @@ fn main() {
     values.insert("age", "21");
     assert(Z::Render("hi #{name}, age #{age}", values) == "hi Tzuyu, age 21");
     assert(Z::Str("x #{ name } y", values) == "x Tzuyu y");
+    assert(Z::Render("unicode=#{\xC2\xA0name\xE3\x80\x80}", values) == "unicode=Tzuyu");
     assert(Z::Render("missing #{ absent }", values) == "missing absent");
     assert(Z::Render("no markers", values) == "no markers");
     assert(Z::Render("#{name", values) == "#{name");
