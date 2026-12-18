@@ -124,6 +124,8 @@ test-map-scylla-parity:
 # Go logging and caller inspection helpers.
 test-l:
 	go test ./L
+	$(MAKE) -s goose-test-file TEST_FILE=L/File_test.goose
+	$(MAKE) -s goose-test-file TEST_FILE=L/CallSite_test.goose
 
 # Go generator and compiled Goose tests for reflection-free struct mapper tags.
 test-goose-struct-mapper:

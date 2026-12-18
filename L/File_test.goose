@@ -97,6 +97,8 @@ fn main() {
 
     assert(!L::IsError(false, "ignored"));
     assert(!L::CheckIf(false, "ignored"));
+    assert(!L::DefaultIsError(false, "ignored"));
+    assert(L::DefaultIsError(true, "expected test error", "L/File_test.goose", 99));
     L::PanicIf(false, "ignored");
     assert(L::FormatTrace("trace.goose", 17) == " [TRACE] trace.goose:17 ");
     L::Trace(false, "trace.goose", 17);

@@ -163,6 +163,15 @@ fn IsError(
     return is_error;
 }
 
+fn DefaultIsError(
+    is_error:  bool,
+    message:   u8[:],
+    file_name: const u8[:] = src_file(),
+    line:      i64         = src_line(),
+) -> bool {
+    return IsError(is_error, message, file_name, line);
+}
+
 fn CheckIf(
     is_error:  bool,
     message:   u8[:],

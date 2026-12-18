@@ -731,8 +731,11 @@ cutset by decoded UTF-8 code points rather than individual bytes.
   authorization callback and bounded JSON input. Applications still own
   server lifecycle, Go/Fiber domain invocation, and the authorization policy;
   pure Goose SDL generation does not include a GraphQL runtime.
-- `L` ports direct call-site locations for text logging and provides explicit
-  `Trace(enabled)`, per-call timing thresholds, and caller-owned CPU/RAM meters
+- `L` ports direct call-site locations for text logging and provides
+  `DefaultIsError(bool, message, file_name, line)` as a boolean-based counterpart
+  to Go's error helper; it delegates to `IsError` and cannot print a Go error
+  value or runtime stack trace. L also provides explicit `Trace(enabled)`,
+  per-call timing thresholds, and caller-owned CPU/RAM meters
   that preserve one-second sampling caches without package globals. `L/log`
   adds a caller-owned logger with severity filtering, call-site locations, and
   MessagePack-backed `X::Any` argument arrays rendered as JSON values to stderr.
