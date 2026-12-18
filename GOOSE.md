@@ -1461,10 +1461,12 @@ also rejects negatives. `DateUnix` returns UTC midnight and supports four-digit
 AD dates; use `Pg::Text` for other date representations. Bound values need a
 compatible SQL type context. The local protocol-peer test covers signed and
 unsigned limits, overflow, `NULL`, a maximum-`u64` round trip, leap-day parsing,
-and malformed dates. The Goose-only `Pg::Numeric` reader preserves finite
-`NUMERIC` values as exact coefficient/scale text and tags `NaN` and infinities;
-Go's PostgreSQL helpers expose scalar numerics through `QFloat` as `float64`,
-with no client-side arbitrary-precision arithmetic helper to port. Pooling has
+and malformed dates. Go now matches Goose's `PgNumeric` representation for
+finite values using arbitrary-width coefficient text and decimal scale, with
+explicit tags for `NaN` and signed infinities. Go's `NumericText` parser
+matches Goose `Pg::NumericText`; `RDBMS.QNumericChecked` and
+`Tx.QNumericChecked` read first-column values without converting them to
+`float64` and return separate found and error results. Pooling has
 two Gotro Goose paths: `Pg::Adapter` owns one blocking connection, and
 `D/Pg/PgPool.goose` extends the `pg` namespace with a per-worker event-loop pool
 for HTTP routes (see `D/Pg/README.md`). The pool's request `Ticket` lives in

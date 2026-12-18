@@ -22,6 +22,13 @@ Go `RDBMS` and `Tx` both expose checked scalar readers `QStrChecked`,
 scalar helpers, and retain a valid first-row value when a later row read
 returns an error; the legacy panic-based methods remain available.
 
+`PgNumeric` and `NumericText` preserve PostgreSQL `NUMERIC` values without
+converting them to floating point: finite values retain an arbitrary-width
+decimal coefficient and scale, while `NaN` and signed infinities have explicit
+kind tags. `RDBMS.QNumericChecked` and `Tx.QNumericChecked` read the first
+column of the first row and return `(value, found, error)`; missing rows, SQL
+NULL, and malformed numeric text return `found=false`.
+
 Go `RDBMS` and `Tx` expose checked counterparts for Goose's `QIntArr`,
 `QStrArr`, and `QJsonIntArr`: `QIntArrChecked`, `QStrArrChecked`, and
 `QJsonIntArrChecked`. They return `(values, valid, error)`, preserve partial
