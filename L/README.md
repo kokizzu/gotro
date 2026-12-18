@@ -290,6 +290,11 @@ timestamp with millisecond precision by default; pass `false` as the third
 `NewLogger` argument to disable it. `Log` writes to stderr and returns false for
 filtered records or invalid argument arrays.
 
+Pass `true` as the fourth `NewLogger` argument to enable Go-compatible ANSI
+level colors. `DEBUG`, `NOTICE`, `WARNING`, `ERROR`, and `CRITICAL` use cyan,
+green, yellow, red, and magenta; `INFO` has no level color. Colors are disabled
+by default.
+
 This is a portable caller-owned logger, not a clone of Go's package-global
-`go-logging` setup: it does not provide configurable backends, colored output,
-runtime function names, or variadic arbitrary-Go-value formatting.
+`go-logging` setup: it does not provide configurable backends, runtime function
+names, or variadic arbitrary-Go-value formatting.

@@ -10,6 +10,16 @@ import T from "../T";
 import X from "../X";
 import hash from "github.com/kaitk/goose-hash@v0.0.4";
 
+fn assert_level_color(logger: LLog::Logger&, level: LLog::Level, color: const u8[:]) {
+    var args_builder = X::AnyArrayBegin();
+    let value = X::AnyInt(7);
+    assert(X::AnyArrayAppend(args_builder, value));
+    let args = X::AnyArrayFinish(args_builder);
+    let record, valid = LLog::FormatRecord(logger, level, "entry", args, "log.goose", 1);
+    let expected = str(color, LLog::LevelName(level), " entry\n\t7\x1b[0m\n");
+    assert(valid && record == expected);
+}
+
 fn main() {
     var logger = LLog::NewLogger(LLog::Level.Notice, true, false);
     assert(!LLog::ShouldLog(logger, LLog::Level.Debug));
@@ -111,6 +121,14 @@ fn main() {
         1709258584123456789,
     );
     assert(no_timestamp_ok && no_timestamp == "INFO started\n");
+
+    var colored_logger = LLog::NewLogger(LLog::Level.Debug, false, false, true);
+    assert_level_color(colored_logger, LLog::Level.Debug, "\x1b[36m");
+    assert_level_color(colored_logger, LLog::Level.Info, "");
+    assert_level_color(colored_logger, LLog::Level.Notice, "\x1b[32m");
+    assert_level_color(colored_logger, LLog::Level.Warning, "\x1b[33m");
+    assert_level_color(colored_logger, LLog::Level.Error, "\x1b[31m");
+    assert_level_color(colored_logger, LLog::Level.Critical, "\x1b[35m");
 
     let invalid_args = X::AnyNull();
     let invalid, invalid_ok = LLog::FormatRecord(

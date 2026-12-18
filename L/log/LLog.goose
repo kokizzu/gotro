@@ -19,17 +19,20 @@ struct Logger {
     minimum_level:     Level = Level.Debug,
     include_call_site: bool  = true,
     include_timestamp: bool  = true,
+    include_color:     bool  = false,
 }
 
 fn NewLogger(
     minimum_level:     Level = Level.Debug,
     include_call_site: bool  = true,
     include_timestamp: bool  = true,
+    include_color:     bool  = false,
 ) -> Logger {
     return Logger {
         minimum_level:     minimum_level,
         include_call_site: include_call_site,
         include_timestamp: include_timestamp,
+        include_color:     include_color,
         ..
     };
 }
@@ -50,6 +53,15 @@ fn LevelName(level: Level) -> const u8[:] {
     if level == Level.Warning { return "WARNING"; }
     if level == Level.Error { return "ERROR"; }
     return "CRITICAL";
+}
+
+fn level_color(level: Level) -> const u8[:] {
+    if level == Level.Debug { return "\x1b[36m"; }
+    if level == Level.Notice { return "\x1b[32m"; }
+    if level == Level.Warning { return "\x1b[33m"; }
+    if level == Level.Error { return "\x1b[31m"; }
+    if level == Level.Critical { return "\x1b[35m"; }
+    return "";
 }
 
 fn ShouldLog(logger: Logger&, level: Level) -> bool {
@@ -88,6 +100,7 @@ fn format_record_at(
     if !is_array { return [], false; }
 
     var result: u8[>..] = [];
+    if logger.include_color { result.append(level_color(level)); }
     if logger.include_timestamp {
         result.append(format_timestamp(unix_nanoseconds));
         result.push(' ');
@@ -112,6 +125,14 @@ fn format_record_at(
         result.append(json);
         result.push('\n');
     }
+    if logger.include_color {
+        if result.len > 0 && result[result.len - 1] == '\n' {
+            result.resize(result.len - 1, 0);
+            result.append("\x1b[0m\n");
+        } else {
+            result.append("\x1b[0m");
+        }
+    }
     return result, true;
 }
 
@@ -119,7 +140,8 @@ fn format_record_at(
 // argument is written as JSON on its own indented line. Explicit file/line
 // arguments support forwarding helpers; by default Goose captures the caller.
 // Its local millisecond timestamp matches Go's L logger and can be disabled
-// with NewLogger(minimum_level, include_call_site, false).
+// with NewLogger(minimum_level, include_call_site, false). Go-compatible ANSI
+// level colors can be enabled with NewLogger(..., true).
 fn FormatRecord(
     logger:    Logger&,
     level:     Level,
