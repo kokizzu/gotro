@@ -11,6 +11,7 @@
 .PHONY: test-string-numeric-parity
 .PHONY: test-a-array-parity
 .PHONY: test-i-integer-parity
+.PHONY: test-basic-formatting-parity
 # Go oracle and Goose tests for ISO fractional formatting with IANA locations.
 test-time-iso-parity:
 	go test -count=1 ./T
@@ -43,6 +44,13 @@ test-a-array-parity:
 test-i-integer-parity:
 	go test -count=1 ./I
 	$(MAKE) -s goose-test-file TEST_FILE=I/Integer_test.goose
+
+# Go/Goose parity for boolean, character, and floating-point format helpers.
+test-basic-formatting-parity:
+	go test -count=1 ./B ./C ./F
+	$(MAKE) -s goose-test-file TEST_FILE=B/Bool_test.goose
+	$(MAKE) -s goose-test-file TEST_FILE=C/Char_test.goose
+	$(MAKE) -s goose-test-file TEST_FILE=F/Float_test.goose
 
 # Go oracle and Goose coverage for numeric string parser boundaries.
 test-string-numeric-parity:

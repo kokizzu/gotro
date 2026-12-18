@@ -29,8 +29,16 @@ fn main() {
     assert(F::ToStr(-0.0) == "-0.00");
     assert(F::ToIsoDateStr(0.0) == "1970-01-01T00:00:00Z");
     assert(F::ToIsoDateStr(-1.0) == "1969-12-31T23:59:59Z");
+    assert(F::ToIsoDateStr(-0.9) == "1970-01-01T00:00:00Z");
     assert(F::ToIsoDateStr(951782400.0) == "2000-02-29T00:00:00Z");
     assert(F::ToDateStr(86400.0) == "1970-01-02");
     assert(F::ToDateStr(-1.0) == "1969-12-31");
+    assert(F::ToDateStr(-86399.9) == "1969-12-31");
+    let negative_zero = F::ToS(-0.0);
+    assert(negative_zero == "-0");
+    let smallest_subnormal = F::ToS(5e-324);
+    assert(smallest_subnormal.len == 326 && smallest_subnormal[0..2] == "0." && smallest_subnormal[325] == '5');
+    let maximum_finite = F::ToS(1.7976931348623157e308);
+    assert(maximum_finite.len == 309 && maximum_finite[0..17] == "17976931348623157" && maximum_finite[308] == '0');
     print("Gotro Goose F tests: ok");
 }

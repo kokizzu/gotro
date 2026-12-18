@@ -28,6 +28,12 @@ func TestStringAndDateConverters(t *testing.T) {
 	if got := ToDateStr(86400); got != `1970-01-02` {
 		t.Fatalf("ToDateStr mismatch: %q", got)
 	}
+	if got := ToIsoDateStr(-0.9); got != `1970-01-01T00:00:00Z` {
+		t.Fatalf("ToIsoDateStr should truncate fractional seconds toward zero: %q", got)
+	}
+	if got := ToDateStr(-86399.9); got != `1969-12-31` {
+		t.Fatalf("ToDateStr should truncate fractional seconds toward zero: %q", got)
+	}
 }
 
 func TestFloatStringRounding(t *testing.T) {
@@ -59,6 +65,15 @@ func TestFloatStringRounding(t *testing.T) {
 	}
 	if got := ToS(1e-7); got != `0.0000001` {
 		t.Errorf("ToS(1e-7) mismatch: %q", got)
+	}
+	if got := ToS(math.Copysign(0, -1)); got != `-0` {
+		t.Errorf("ToS(-0) mismatch: %q", got)
+	}
+	if got := ToS(math.SmallestNonzeroFloat64); len(got) != 326 || got[:2] != `0.` || got[len(got)-1:] != `5` {
+		t.Errorf("ToS(smallest subnormal) malformed fixed output: len=%d value=%q", len(got), got)
+	}
+	if got := ToS(math.MaxFloat64); len(got) != 309 || got[:17] != `17976931348623157` || got[len(got)-1:] != `0` {
+		t.Errorf("ToS(max finite) malformed fixed output: len=%d prefix=%q", len(got), got[:min(len(got), 17)])
 	}
 
 	for _, value := range []float64{1.7e308, -1.7e308} {
