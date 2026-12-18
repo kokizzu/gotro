@@ -602,7 +602,8 @@ func ToS(x any) string {
 	return ``
 }
 
-// ToTime convert any to time
+// ToTime converts supported date/time text and wrappers to time.Time. RFC3339
+// timestamps are normalized to UTC.
 func ToTime(x any) time.Time {
 	if x == nil {
 		return time.Time{}
@@ -615,22 +616,22 @@ func ToTime(x any) time.Time {
 			return *v
 		}
 	case []byte: // "YYYY-MM-DD HH:MM:SS.MMMMMM"
-		res, err := parseDateTime(v, time.UTC)
+		res, err := parseTimeText(v)
 		L.IsError(err, `Can't convert to time.Time from []byte`, x)
 		return res
 	case string: // "YYYY-MM-DD HH:MM:SS.MMMMMM"
-		res, err := parseDateTime([]byte(v), time.UTC)
+		res, err := parseTimeText([]byte(v))
 		L.IsError(err, `Can't convert to time.Time from string`, x)
 		return res
 	case *[]byte: // "YYYY-MM-DD HH:MM:SS.MMMMMM"
 		if v != nil {
-			res, err := parseDateTime(*v, time.UTC)
+			res, err := parseTimeText(*v)
 			L.IsError(err, `Can't convert to time.Time from []byte`, x)
 			return res
 		}
 	case *string: // "YYYY-MM-DD HH:MM:SS.MMMMMM"
 		if v != nil {
-			res, err := parseDateTime([]byte(*v), time.UTC)
+			res, err := parseTimeText([]byte(*v))
 			L.IsError(err, `Can't convert to time.Time from []byte`, x)
 			return res
 		}

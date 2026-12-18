@@ -223,6 +223,46 @@ func TestStringBoolAndArrayConverters(t *testing.T) {
 	}
 }
 
+func TestToTimeRFC3339(t *testing.T) {
+	cases := []struct {
+		name  string
+		value any
+		want  time.Time
+	}{
+		{
+			name:  "utc string",
+			value: "2024-02-29T23:59:58Z",
+			want:  time.Date(2024, time.February, 29, 23, 59, 58, 0, time.UTC),
+		},
+		{
+			name:  "offset bytes with nanoseconds",
+			value: []byte("2024-03-01T02:33:04.123456789+00:30"),
+			want:  time.Date(2024, time.March, 1, 2, 3, 4, 123456789, time.UTC),
+		},
+		{
+			name:  "year zero",
+			value: "0000-01-01T00:00:00Z",
+			want:  time.Date(0, time.January, 1, 0, 0, 0, 0, time.UTC),
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := ToTime(tc.value); !got.Equal(tc.want) {
+				t.Fatalf("ToTime(%T) mismatch: want=%v got=%v", tc.value, tc.want, got)
+			}
+		})
+	}
+	for _, value := range []string{
+		"2024-02-30T00:00:00Z",
+		"2024-03-01T00:00:00+24:00",
+		"2024-03-01T00:00:00.1234567890Z",
+	} {
+		if got := ToTime(value); !got.IsZero() {
+			t.Errorf("ToTime(%q) = %v, want zero time", value, got)
+		}
+	}
+}
+
 func TestTimeMsgpackAndMapConverters(t *testing.T) {
 	expected := time.Date(2024, time.February, 29, 23, 59, 58, 123456000, time.UTC)
 	if got := ToTime(`2024-02-29 23:59:58.123456`); !got.Equal(expected) {

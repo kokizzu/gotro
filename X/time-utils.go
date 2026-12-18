@@ -105,6 +105,62 @@ func parseDateTime(b []byte, loc *time.Location) (time.Time, error) {
 	}
 }
 
+func parseTimeText(value []byte) (time.Time, error) {
+	if len(value) >= 20 && value[10] == 'T' {
+		if !validRFC3339Text(value) {
+			return time.Time{}, fmt.Errorf("invalid RFC3339 timestamp: %s", value)
+		}
+		parsed, err := time.Parse(time.RFC3339Nano, string(value))
+		if err != nil {
+			return time.Time{}, err
+		}
+		return parsed.UTC(), nil
+	}
+	return parseDateTime(value, time.UTC)
+}
+
+func validRFC3339Text(value []byte) bool {
+	if len(value) < 20 || value[4] != '-' || value[7] != '-' || value[10] != 'T' ||
+		value[13] != ':' || value[16] != ':' {
+		return false
+	}
+
+	zoneStart := len(value) - 1
+	if value[len(value)-1] != 'Z' {
+		if len(value) < 25 {
+			return false
+		}
+		zoneStart = len(value) - 6
+		if (value[zoneStart] != '+' && value[zoneStart] != '-') || value[zoneStart+3] != ':' {
+			return false
+		}
+		offsetHour, err := parseByte2Digits(value[zoneStart+1], value[zoneStart+2])
+		if err != nil || offsetHour > 23 {
+			return false
+		}
+		offsetMinute, err := parseByte2Digits(value[zoneStart+4], value[zoneStart+5])
+		if err != nil || offsetMinute > 59 {
+			return false
+		}
+	}
+
+	if zoneStart > 19 {
+		fractionLength := zoneStart - 20
+		if value[19] != '.' || fractionLength < 1 || fractionLength > 9 {
+			return false
+		}
+		for _, digit := range value[20:zoneStart] {
+			if digit < '0' || digit > '9' {
+				return false
+			}
+		}
+	} else if zoneStart != 19 {
+		return false
+	}
+
+	return true
+}
+
 func parseByteYear(b []byte) (int, error) {
 	year, n := 0, 1000
 	for i := 0; i < 4; i++ {

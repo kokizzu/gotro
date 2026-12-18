@@ -268,7 +268,9 @@ func ToTime(x any) time.Time
 ```
 ToTime convert any to time
 
-The Goose port exposes `X::ToTime(X::Any&) -> X::Timestamp, bool`. Its
+Go `ToTime` accepts RFC3339 timestamps in addition to the legacy date/time
+layouts and normalizes RFC3339 offsets to UTC. The Goose port exposes
+`X::ToTime(X::Any&) -> X::Timestamp, bool`. Its
 nanosecond UTC instant covers null, `YYYY-MM-DD`, `YYYY-MM-DD HH:MM:SS`,
 fractional seconds with one through six digits, RFC3339 timestamps with up to
 nine fractional digits and numeric UTC offsets, binary forms of the legacy
