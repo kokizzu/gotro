@@ -256,6 +256,21 @@ func TestToTimeRFC3339(t *testing.T) {
 			want:  time.Date(2024, time.March, 1, 2, 3, 4, 123456789, time.UTC),
 		},
 		{
+			name:  "single fractional digit",
+			value: "1969-12-31T23:59:59.1Z",
+			want:  time.Unix(-1, 100000000).UTC(),
+		},
+		{
+			name:  "offset crosses into year zero",
+			value: "0001-01-01T00:15:00+00:30",
+			want:  time.Date(0, time.December, 31, 23, 45, 0, 0, time.UTC),
+		},
+		{
+			name:  "offset crosses out of year 9999",
+			value: "9999-12-31T23:59:59.999999999-00:30",
+			want:  time.Date(10000, time.January, 1, 0, 29, 59, 999999999, time.UTC),
+		},
+		{
 			name:  "year zero",
 			value: "0000-01-01T00:00:00Z",
 			want:  time.Date(0, time.January, 1, 0, 0, 0, 0, time.UTC),
