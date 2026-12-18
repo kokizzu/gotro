@@ -1336,6 +1336,37 @@ fn AnyMapFromMsgp(source: const u8[:]) -> Any, bool {
     return value, true;
 }
 
+// AnyObjectArrayFromJson validates the []map[string]any JSON shape and returns
+// one owned dynamic array. A null root is returned as AnyNull; nested values
+// remain owned by the result.
+fn AnyObjectArrayFromJson(source: const u8[:]) -> Any, bool {
+    let value, valid = AnyFromJson(source);
+    if !valid { return Any { .. }, false; }
+    let kind = AnyKind(value);
+    if kind == AnyKindNil { return value, true; }
+    if kind != AnyKindArray { return Any { .. }, false; }
+    let count, array_valid = AnyArrayLen(value);
+    if !array_valid { return Any { .. }, false; }
+    for index in count {
+        let item, item_valid = AnyArrayAt(value, index);
+        if !item_valid { return Any { .. }, false; }
+        let item_kind = AnyKind(item);
+        if item_kind != AnyKindNil && item_kind != AnyKindMap { return Any { .. }, false; }
+    }
+    return value, true;
+}
+
+// AnyObjectArrayFromMsgp returns one owned dynamic array whose elements are
+// maps or nil. AnyMapGetString applies Go's string/binary/nil key conversion
+// and last-duplicate-wins lookup; only the first MessagePack value is read.
+fn AnyObjectArrayFromMsgp(source: const u8[:]) -> Any, bool {
+    let tree, valid = S::MsgpAsObjArrTree(source);
+    if !valid { return Any { .. }, false; }
+    let root, root_valid = S::MsgpTreeRoot(tree);
+    if !root_valid { return Any { .. }, false; }
+    return AnyFromMsgpTree(tree, root);
+}
+
 fn AnyMapToJson(value: Any&) -> u8[>..], bool {
     if AnyKind(value) != AnyKindMap { return [], false; }
     return AnyToJson(value);

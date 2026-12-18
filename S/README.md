@@ -41,16 +41,17 @@ exact values alongside nodes.
 
 Go's `JsonAsMap`, `JsonAsArr`, `JsonAsObjArr`, `JsonToMap`, `JsonToArr`,
 `JsonToObjArr` and matching `Msgp*` helpers return Go values containing
-`any`. Goose does not have that runtime value type. Use the tree APIs instead:
+`any`. Goose uses explicit owned `X::Any` values for decoded JSON and
+MessagePack, and keeps the tree APIs for callers that prefer borrowed values:
 
 | Go helper family | Goose equivalent | Difference |
 | --- | --- | --- |
 | `JsonAsMap` / `JsonToMap` | `JsonAsMapTree` | Strict parse result (`bool`); dynamic nested values stay in `JsonTree`. |
 | `JsonAsArr` / `JsonToArr` | `JsonAsArrTree` | Strict parse result (`bool`); array elements stay in `JsonTree`. |
-| `JsonAsObjArr` / `JsonToObjArr` | `JsonAsObjArrTree` | Validates object or null elements; nested values stay in `JsonTree`. |
+| `JsonAsObjArr` / `JsonToObjArr` | `X::AnyObjectArrayFromJson` or `JsonAsObjArrTree` | Both validate object or null elements. `X::Any` owns nested values and returns a null root as `AnyNull`; the tree borrows parsed JSON. Go decodes JSON numbers in `any` as `float64`, while `X::AnyFromJson` preserves signed/unsigned integer tokens when they fit. |
 | `MsgpAsMap` / `MsgpToMap` | `MsgpAsMapTree` | Returns success as a `bool`; string and binary keys decode as Go strings, nil keys decode as empty strings, and later duplicate keys replace earlier values. Keeps the source bytes alive for borrowed values. |
 | `MsgpAsArr` / `MsgpToArr` | `MsgpAsArrTree` | Returns success as a `bool` and keeps the source bytes alive for borrowed values. |
-| `MsgpAsObjArr` / `MsgpToObjArr` | `MsgpAsObjArrTree` | Accepts string, binary, and nil map keys like Go and keeps the source bytes alive. |
+| `MsgpAsObjArr` / `MsgpToObjArr` | `X::AnyObjectArrayFromMsgp` or `MsgpAsObjArrTree` | Both accept string, binary, and nil map keys. `AnyMapGetString` / `MsgpTreeMapValue` return the last matching key after Go-compatible key conversion. `X::Any` owns the first MessagePack value and ignores trailing bytes like Go, with the tree validator's 64-level/one-million-node bounds; the tree borrows its source. |
 
 The Go `As*` functions return `ok` for malformed input; `To*` helpers ignore
 decode errors and return the zero value. Goose tree functions consistently

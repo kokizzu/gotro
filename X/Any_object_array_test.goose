@@ -1,0 +1,70 @@
+import std;
+import A from "../A";
+import B from "../B";
+import F from "../F";
+import I from "../I";
+import hash from "github.com/kaitk/goose-hash@v0.0.4";
+import S from "../S";
+import X from ".";
+
+fn main() {
+    let json_objects, json_valid = X::AnyObjectArrayFromJson("[{\"name\":\"Ada\",\"nested\":{\"ok\":true}},null]");
+    assert(json_valid && X::AnyKind(json_objects) == X::AnyKindArray);
+    let json_count, json_count_valid = X::AnyArrayLen(json_objects);
+    assert(json_count_valid && json_count == 2);
+    let json_first, json_first_found = X::AnyArrayAt(json_objects, 0);
+    assert(json_first_found && X::AnyKind(json_first) == X::AnyKindMap);
+    let json_name, json_name_found = X::AnyMapGetString(json_first, "name");
+    let json_name_text, json_name_valid = X::AnyAsString(json_name);
+    assert(json_name_found && json_name_valid && json_name_text == "Ada");
+    let json_nested, json_nested_found = X::AnyMapGetString(json_first, "nested");
+    let json_ok, json_ok_found = X::AnyMapGetString(json_nested, "ok");
+    let json_ok_value, json_ok_valid = X::AnyAsBool(json_ok);
+    assert(json_nested_found && json_ok_found && json_ok_valid && json_ok_value);
+    let json_second, json_second_found = X::AnyArrayAt(json_objects, 1);
+    assert(json_second_found && X::AnyIsNull(json_second));
+
+    let json_null, json_null_valid = X::AnyObjectArrayFromJson("null");
+    assert(json_null_valid && X::AnyIsNull(json_null));
+    let _, json_wrong_root = X::AnyObjectArrayFromJson("{}");
+    let _, json_wrong_element = X::AnyObjectArrayFromJson("[{},1]");
+    let _, json_malformed = X::AnyObjectArrayFromJson("[{]");
+    assert(!json_wrong_root && !json_wrong_element && !json_malformed);
+    let json_empty, json_empty_valid = X::AnyObjectArrayFromJson("[]");
+    let json_empty_count, json_empty_array_valid = X::AnyArrayLen(json_empty);
+    assert(json_empty_valid && json_empty_array_valid && json_empty_count == 0);
+
+    var msgp_source: u8[>..] = "\x92\x86\xA1a\xA3one\xC4\x01b\xA3two\xA0\xA3old\xC0\xA3nil\xA1d\xA3old\xC4\x01d\xA3new\xC0\x01";
+    let msgp_objects, msgp_valid = X::AnyObjectArrayFromMsgp(msgp_source);
+    msgp_source[5] = 'X';
+    assert(msgp_valid && X::AnyKind(msgp_objects) == X::AnyKindArray);
+    let msgp_count, msgp_count_valid = X::AnyArrayLen(msgp_objects);
+    assert(msgp_count_valid && msgp_count == 2);
+    let msgp_map, msgp_map_found = X::AnyArrayAt(msgp_objects, 0);
+    assert(msgp_map_found && X::AnyKind(msgp_map) == X::AnyKindMap);
+    let msgp_a, msgp_a_found = X::AnyMapGetString(msgp_map, "a");
+    let msgp_a_text, msgp_a_valid = X::AnyAsString(msgp_a);
+    assert(msgp_a_found && msgp_a_valid && msgp_a_text == "one");
+    let msgp_binary_key, msgp_binary_key_found = X::AnyMapGetString(msgp_map, "b");
+    let msgp_binary_text, msgp_binary_valid = X::AnyAsString(msgp_binary_key);
+    assert(msgp_binary_key_found && msgp_binary_valid && msgp_binary_text == "two");
+    let msgp_nil_key, msgp_nil_key_found = X::AnyMapGetString(msgp_map, "");
+    let msgp_nil_text, msgp_nil_valid = X::AnyAsString(msgp_nil_key);
+    assert(msgp_nil_key_found && msgp_nil_valid && msgp_nil_text == "nil");
+    let msgp_duplicate, msgp_duplicate_found = X::AnyMapGetString(msgp_map, "d");
+    let msgp_duplicate_text, msgp_duplicate_valid = X::AnyAsString(msgp_duplicate);
+    assert(msgp_duplicate_found && msgp_duplicate_valid && msgp_duplicate_text == "new");
+    let msgp_null, msgp_null_found = X::AnyArrayAt(msgp_objects, 1);
+    assert(msgp_null_found && X::AnyIsNull(msgp_null));
+
+    let msgp_nil_root, msgp_nil_valid = X::AnyObjectArrayFromMsgp("\xC0");
+    assert(msgp_nil_valid && X::AnyIsNull(msgp_nil_root));
+    let _, msgp_wrong_root = X::AnyObjectArrayFromMsgp("\x80");
+    let _, msgp_wrong_element = X::AnyObjectArrayFromMsgp("\x91\x01");
+    let _, msgp_wrong_key = X::AnyObjectArrayFromMsgp("\x91\x81\x01\xA3one");
+    let _, msgp_malformed = X::AnyObjectArrayFromMsgp("\x92\x81");
+    assert(!msgp_wrong_root && !msgp_wrong_element && !msgp_wrong_key && !msgp_malformed);
+    let msgp_empty, msgp_empty_array_valid = X::AnyObjectArrayFromMsgp("\x90");
+    let msgp_empty_count, msgp_empty_valid = X::AnyArrayLen(msgp_empty);
+    assert(msgp_empty_array_valid && msgp_empty_valid && msgp_empty_count == 0);
+}

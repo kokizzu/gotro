@@ -479,6 +479,24 @@ func MsgpAsArr(str []byte) (res []any, ok bool) {
 	return
 }
 
+// JsonAsObjArr converts a JSON array to []map[string]any with validation.
+// JSON null is accepted and returns a nil slice, matching encoding/json.
+func JsonAsObjArr(str string) (res []map[string]any, ok bool) {
+	res = []map[string]any{}
+	err := json.Unmarshal([]byte(str), &res)
+	ok = err == nil
+	return
+}
+
+// MsgpAsObjArr converts a MessagePack array to []map[string]any with
+// validation. MessagePack nil is accepted and returns a nil slice.
+func MsgpAsObjArr(str []byte) (res []map[string]any, ok bool) {
+	res = []map[string]any{}
+	err := msgpack.Unmarshal(str, &res)
+	ok = err == nil
+	return
+}
+
 // JsonAsStrArr convert JSON object to []string with check
 //
 //	jsonStr := `["a","b","c"]`
