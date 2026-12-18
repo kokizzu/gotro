@@ -52,6 +52,27 @@ fn main() {
     assert(A::StringListAt(lines, 0) == "line1\n");
     assert(A::StringListAt(lines, 1) == "line2\n");
     assert(A::StringListAt(lines, 2) == "last");
+
+    let chunk_path = str("/tmp/gotro-goose-long-lines-", suffix, ".txt");
+    var chunk_content: u8[>..] = [];
+    for _ in 4095 { chunk_content.push('a'); }
+    chunk_content.push('\n');
+    for _ in 4096 { chunk_content.push('b'); }
+    chunk_content.push('\n');
+    chunk_content.append("last");
+    assert(L::CreateFile(chunk_path, chunk_content));
+    var chunk_line = 0;
+    assert(L::ReadFileLinesEach(chunk_path) { line =>
+        if chunk_line == 0 { assert(line.len == 4096 && line[4095] == '\n'); }
+        else if chunk_line == 1 { assert(line.len == 4097 && line[4096] == '\n'); }
+        else if chunk_line == 2 { assert(line == "last"); }
+        else { assert(false); }
+        chunk_line += 1;
+        false
+    });
+    assert(chunk_line == 3);
+    assert(delete_file(chunk_path));
+
     var streamed_lines = A::NewStringList();
     assert(L::ReadFileLines(path) { line =>
         A::StringListPush(streamed_lines, line);

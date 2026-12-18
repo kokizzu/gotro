@@ -75,6 +75,31 @@ func TestReadFileLinesIncludesFinalPartialLine(t *testing.T) {
 	}
 }
 
+func TestReadFileLinesLongChunks(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "long-lines.txt")
+	content := strings.Repeat("a", 4095) + "\n" + strings.Repeat("b", 4096) + "\nlast"
+	if !CreateFile(path, content) {
+		t.Fatal("CreateFile failed")
+	}
+
+	want := []string{strings.Repeat("a", 4095) + "\n", strings.Repeat("b", 4096) + "\n", "last"}
+	var got []string
+	if !ReadFileLines(path, func(line string) bool {
+		got = append(got, line)
+		return false
+	}) {
+		t.Fatal("ReadFileLines reported failure")
+	}
+	if len(got) != len(want) {
+		t.Fatalf("ReadFileLines returned %d lines, want %d", len(got), len(want))
+	}
+	for index := range want {
+		if got[index] != want[index] {
+			t.Fatalf("line %d mismatch: got length %d, want length %d", index, len(got[index]), len(want[index]))
+		}
+	}
+}
+
 func TestReadFileLinesReportsReadErrors(t *testing.T) {
 	var calls int
 	if ReadFileLines(t.TempDir(), func(string) bool {
