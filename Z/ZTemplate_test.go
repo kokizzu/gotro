@@ -214,6 +214,16 @@ func TestUnicodeWhitespaceAroundKey(t *testing.T) {
 	assert.Equal(t, "unicode=A", tc.Str(M.SX{`name`: `A`}))
 }
 
+func TestMarkerLengthAndEmptyKeyBoundaries(t *testing.T) {
+	key31 := strings.Repeat(`x`, 31)
+	key32 := strings.Repeat(`x`, 32)
+	assert.Equal(t, `value`, Z.FromString(`#{`+key31+`}`).Str(M.SX{key31: `value`}))
+	assert.Equal(t, `#{`+key32+`}`, Z.FromString(`#{`+key32+`}`).Str(M.SX{key32: `value`}))
+	emptyKeyValues := M.SX{``: `empty-key`}
+	assert.Equal(t, `#{}`, Z.FromString(`#{}`).Str(emptyKeyValues))
+	assert.Equal(t, `aempty-keyb`, Z.FromString(`a#{}b`).Str(emptyKeyValues))
+}
+
 func Test_ReloadBranches(t *testing.T) {
 	t.Run(`in memory`, func(t *testing.T) {
 		tc := Z.FromString(`x #{a}`)

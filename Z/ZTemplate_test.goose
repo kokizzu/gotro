@@ -22,6 +22,19 @@ fn main() {
     assert(Z::Render("hi #{name}, age #{age}", values) == "hi Tzuyu, age 21");
     assert(Z::Str("x #{ name } y", values) == "x Tzuyu y");
     assert(Z::Render("unicode=#{\xC2\xA0name\xE3\x80\x80}", values) == "unicode=Tzuyu");
+    var key31: u8[>..] = [];
+    for _ in 31 { key31.push('x'); }
+    var key32: u8[>..] = [];
+    for _ in 32 { key32.push('x'); }
+    var boundary_values = dictionary<const u8[:], const u8[:]> {};
+    boundary_values.insert(key31, "value");
+    boundary_values.insert(key32, "long-value");
+    assert(Z::Render(str("#{", key31, "}"), boundary_values) == "value");
+    assert(Z::Render(str("#{", key32, "}"), boundary_values) == str("#{", key32, "}"));
+    var empty_key_values = dictionary<const u8[:], const u8[:]> {};
+    empty_key_values.insert("", "empty-key");
+    assert(Z::Render("#{}", empty_key_values) == "#{}");
+    assert(Z::Render("a#{}b", empty_key_values) == "aempty-keyb");
     assert(Z::Render("missing #{ absent }", values) == "missing absent");
     assert(Z::Render("no markers", values) == "no markers");
     assert(Z::Render("#{name", values) == "#{name");

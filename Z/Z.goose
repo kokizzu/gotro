@@ -236,7 +236,8 @@ fn parse_template(template: u8[:]) -> TemplateSegment[>..] {
     var segments: TemplateSegment[>..] = [];
     var part_start = 0;
     var offset = 0;
-    while offset < template.len {
+    // Match Go's scan bound: the parser examines positions with at least four bytes left.
+    while offset < template.len - 3 {
         let key_start, key_end, token_end, found = marker_at(template, offset);
         if !found {
             offset += 1;
