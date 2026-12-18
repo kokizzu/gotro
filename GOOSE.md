@@ -86,10 +86,11 @@ using `tdewolff/minify`.
 
 For the typed JSON arrays, `S::JsonToStrArr` and `S::JsonToIntArr` use
 Goose-local JSON5 array readers for line/block comments, single-quoted strings,
-trailing commas, signed decimal and hexadecimal integers, and valid JSON5
-values that produce zero-valued entries when their element types mismatch. A
-syntax error rejects the full array before returning any elements, matching
-`json5b`'s validation-before-decoding behavior. Skipping a wrong-type nested
+trailing commas, signed decimal and hexadecimal integers, quoted decimal/hex
+integer coercion (including decimal strings with leading zeroes), and valid
+JSON5 values that produce zero-valued entries when their element types
+mismatch. Syntax errors reject the full array before returning any elements,
+matching `json5b`'s validation-before-decoding behavior. Skipping a wrong-type nested
 value is limited to 64 container levels. `S::JsonTree`, `X::AnyFromJson`, and
 W2 JSON map/object helpers remain strict RFC 8259 JSON; Goose does not expose a
 general JSON5 object-tree parser.

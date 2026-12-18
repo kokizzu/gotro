@@ -4258,6 +4258,18 @@ fn json5_parse_int64(token: const u8[:]) -> i64, bool {
     return parse_strconv_int64(token);
 }
 
+fn json5_parse_int_string(token: const u8[:]) -> i64, bool {
+    var offset = 0;
+    if token.len > 0 && (token[0] == '-' || token[0] == '+') { offset = 1; }
+    if offset + 2 < token.len && token[offset] == '0' &&
+        (token[offset + 1] == 'x' || token[offset + 1] == 'X') {
+        return json5_parse_int64(token);
+    }
+    // json5b parses quoted decimal integers with strconv.ParseInt, which
+    // accepts leading zeroes even though the same unquoted JSON5 token does not.
+    return parse_strconv_int64(token);
+}
+
 fn json5_read_int(text: const u8[:], cursor: i64&) -> i64, bool {
     let start = cursor;
     while cursor < text.len {
@@ -4438,7 +4450,15 @@ fn Json5AsIntArr(text: u8[:]) -> i64[>..], bool {
     while true {
         if !json5_skip_space(text, cursor) { return [], false; }
         let value_start = cursor;
-        let value, valid = json5_read_int(text, cursor);
+        var value = 0;
+        var valid = false;
+        if cursor < text.len && (text[cursor] == '\'' || text[cursor] == '"') {
+            let decoded, string_ok = json5_read_string(text, cursor);
+            if !string_ok { return [], false; }
+            value, valid = json5_parse_int_string(decoded);
+        } else {
+            value, valid = json5_read_int(text, cursor);
+        }
         if valid {
             result.push(value);
         } else {

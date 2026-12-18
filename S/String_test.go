@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kokizzu/json5b/encoding/json5b"
 	"github.com/vmihailenco/msgpack/v5"
 	"github.com/zeebo/assert"
 
@@ -240,6 +241,49 @@ func TestJSONNumericArrayBoundaries(t *testing.T) {
 	var floatMap map[string]float64
 	if err := json.Unmarshal([]byte(`{"tooBig":1e309}`), &floatMap); err == nil {
 		t.Fatal("encoding/json accepted a float64 map value that overflows")
+	}
+}
+
+func TestJSON5TypedArrayCompatibility(t *testing.T) {
+	gotStrings := JsonToStrArr(`[/* before */"double \"quote\"",'single \'quote',"slash \/ unicode \u263A",]`)
+	wantStrings := []string{`double "quote"`, `single 'quote`, `slash / unicode ☺`}
+	if !reflect.DeepEqual(gotStrings, wantStrings) {
+		t.Fatalf("JSON5 string-array escapes/comments/trailing-comma mismatch: %#v", gotStrings)
+	}
+
+	gotInts := JsonToIntArr(`["01","+2","-3","0x10","-0X2","\u0037"]`)
+	wantInts := []int64{1, 2, -3, 16, -2, 7}
+	if !reflect.DeepEqual(gotInts, wantInts) {
+		t.Fatalf("JSON5 quoted integer coercion mismatch: %#v", gotInts)
+	}
+
+	gotInts = JsonToIntArr(`[/* leading */ +1, // between values
+		0x10, -0x2,]`)
+	if want := []int64{1, 16, -2}; !reflect.DeepEqual(gotInts, want) {
+		t.Fatalf("JSON5 comments/trailing-comma integer decoding mismatch: %#v", gotInts)
+	}
+	gotInts = JsonToIntArr(`[-9223372036854775808,9223372036854775807,-0x8000000000000000,0x7fffffffffffffff]`)
+	if want := []int64{math.MinInt64, math.MaxInt64, math.MinInt64, math.MaxInt64}; !reflect.DeepEqual(gotInts, want) {
+		t.Fatalf("JSON5 signed/hex int64 boundary mismatch: %#v", gotInts)
+	}
+	gotInts = JsonToIntArr(`["-9223372036854775808","9223372036854775807","-0x8000000000000000","0x7fffffffffffffff"]`)
+	if want := []int64{math.MinInt64, math.MaxInt64, math.MinInt64, math.MaxInt64}; !reflect.DeepEqual(gotInts, want) {
+		t.Fatalf("JSON5 quoted signed/hex int64 boundary mismatch: %#v", gotInts)
+	}
+	var overflowingInts []int64
+	if err := json5b.Unmarshal([]byte(`["9223372036854775808",7]`), &overflowingInts); err == nil || !reflect.DeepEqual(overflowingInts, []int64{0, 7}) {
+		t.Fatalf("json5b.Unmarshal quoted integer overflow result = %#v, %v", overflowingInts, err)
+	}
+
+	for _, input := range []string{`[1,01]`, `[1,,2]`, `[1, /* unterminated]`, `['bad\x']`} {
+		var malformed []int64
+		if err := json5b.Unmarshal([]byte(input), &malformed); err == nil || len(malformed) != 0 {
+			t.Errorf("json5b.Unmarshal(%q) malformed-input result = %#v, %v", input, malformed, err)
+		}
+	}
+	var malformedStrings []string
+	if err := json5b.Unmarshal([]byte(`['bad\x']`), &malformedStrings); err == nil || len(malformedStrings) != 0 {
+		t.Errorf("json5b.Unmarshal malformed string result = %#v, %v", malformedStrings, err)
 	}
 }
 

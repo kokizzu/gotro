@@ -70,6 +70,9 @@ outside `i64`; float-array and typed float-map readers reject values that
 overflow `f64` while preserving finite subnormal values and negative zero.
 `JsonTreeAsFloat` also returns false when a number is outside the finite `f64`
 range.
+The JSON5 `JsonToIntArr` reader also follows `json5b`'s quoted integer
+coercion: decimal strings (including leading zeroes) and signed hexadecimal
+strings decode to `i64`; invalid or out-of-range strings yield zero entries.
 On valid JSON with element-value type or numeric-range errors, checked typed
 array decoders return their zero-valued entries and a false status, matching Go;
 malformed JSON returns an empty array. The checked string-map decoder preserves

@@ -297,6 +297,12 @@ test-s-json-error-parity:
 	go test -count=1 ./S -run '^TestJSONDecodePartialResults$$'
 	$(MAKE) -s goose-test-file TEST_FILE=S/String_test.goose
 
+.PHONY: test-s-json5-parity
+# Go json5b oracle and Goose JSON5 typed-array parsing, including quoted integers.
+test-s-json5-parity:
+	go test -count=1 ./S -run '^TestJSON5TypedArrayCompatibility$$'
+	$(MAKE) -s goose-test-file TEST_FILE=S/String_test.goose
+
 .PHONY: test-cb63-parity
 # Go and Goose signed CB63 helper behavior.
 test-cb63-parity: goose-fetch
