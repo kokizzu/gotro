@@ -244,6 +244,14 @@ DecodeCB63 convert custom base-63 encoding to int64
     S.DecodeCB63(`--0`) // 1, true
     S.DecodeCB64(`(*&#$`) // 0, false
 
+#### func  DecodeCB63Int64
+
+```go
+func DecodeCB63Int64(str string) (int64, bool)
+```
+DecodeCB63Int64 is the signed-int64 convenience form of DecodeCB63.
+Values above MaxInt64 preserve Go's two's-complement conversion behavior.
+
 #### func  EncodeCB63
 
 ```go
@@ -259,6 +267,14 @@ correct, positive integer only
     38..63  a..z
     S.EncodeCB63(11,1) // `A`
     S.EncodeCB63(1,3) // `--0`
+
+#### func  EncodeCB63Int64
+
+```go
+func EncodeCB63Int64(id int64, min_len int64) string
+```
+EncodeCB63Int64 is the signed-int64 convenience form of EncodeCB63.
+Negative values encode as zero.
 
 #### func  EncryptPassword
 

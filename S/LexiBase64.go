@@ -66,6 +66,12 @@ func EncodeCB63[T int64orUint64, L constraints.Integer](id T, minLen L) string {
 	return string(str)
 }
 
+// EncodeCB63Int64 is the signed-int64 convenience form of EncodeCB63.
+// Negative values encode as zero, matching EncodeCB63's existing behavior.
+func EncodeCB63Int64(id int64, minLen int64) string {
+	return EncodeCB63(id, minLen)
+}
+
 // DecodeCB63 convert custom base-63 encoding to int64
 //
 //	S.DecodeCB63(`--0`) // 1, true
@@ -81,6 +87,12 @@ func DecodeCB63[T int64orUint64](str string) (T, bool) {
 		res += T(val)
 	}
 	return res, true
+}
+
+// DecodeCB63Int64 is the signed-int64 convenience form of DecodeCB63. Values
+// above MaxInt64 preserve Go's two's-complement conversion behavior.
+func DecodeCB63Int64(str string) (int64, bool) {
+	return DecodeCB63[int64](str)
 }
 
 // RandomCB63 random CB63 n-times, the result is n*MaxStrLenCB63 bytes

@@ -16,6 +16,36 @@ func TestInit(t *testing.T) {
 	}
 }
 
+func TestCB63SignedHelpers(t *testing.T) {
+	if got := EncodeCB63Int64(-1, 3); got != "---" {
+		t.Fatalf("EncodeCB63Int64(-1, 3) = %q, want padded zero", got)
+	}
+	if got := EncodeCB63Int64(math.MaxInt64, MaxStrLenCB63); got != "6zzzzzzzzzz" {
+		t.Fatalf("EncodeCB63Int64(MaxInt64) = %q, want 6zzzzzzzzzz", got)
+	}
+
+	tests := []struct {
+		name string
+		text string
+		want int64
+		ok   bool
+	}{
+		{name: "max int64", text: "6zzzzzzzzzz", want: math.MaxInt64, ok: true},
+		{name: "unsigned max wraps to negative one", text: "Ezzzzzzzzzz", want: -1, ok: true},
+		{name: "overflow wraps to negative one", text: "zzzzzzzzzzz", want: -1, ok: true},
+		{name: "empty is zero", text: "", ok: true},
+		{name: "invalid character", text: "*"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got, ok := DecodeCB63Int64(test.text)
+			if got != test.want || ok != test.ok {
+				t.Fatalf("DecodeCB63Int64(%q) = (%d, %t), want (%d, %t)", test.text, got, ok, test.want, test.ok)
+			}
+		})
+	}
+}
+
 func testOk[T int64 | uint64](t *testing.T, ok bool, oldv T, newv T, cb63 string, print bool) bool {
 	if !ok {
 		t.Errorf(`Error decoding [%s] back to integer, source: %d`, cb63, oldv)
