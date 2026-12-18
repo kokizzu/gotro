@@ -67,6 +67,22 @@ fn main() {
     assert(S::Coalesce(["", ""]) == "");
 
     assert(S::ToI("-123") == -123 && S::ToI("bad") == 0);
+    assert(S::ToI("+000123") == 123 && S::ToU("000123") == 123 && S::ToU("+000123") == 0);
+    let positive_signed, positive_signed_ok = S::AsI("+000123");
+    let positive_unsigned, positive_unsigned_ok = S::AsU("+000123");
+    let positive_uint64, positive_uint64_ok = S::AsUint64("000123");
+    let signed_uint64, signed_uint64_ok = S::AsUint64("+000123");
+    assert(positive_signed_ok && positive_signed == 123 && positive_unsigned_ok && positive_unsigned == 123);
+    assert(positive_uint64_ok && positive_uint64 == 123);
+    assert(!signed_uint64_ok && signed_uint64 == 0);
+    let negative_unsigned_zero, negative_unsigned_zero_ok = S::AsU("-0");
+    let _, negative_uint64_zero_ok = S::AsUint64("-0");
+    assert(negative_unsigned_zero_ok && negative_unsigned_zero == 0 && !negative_uint64_zero_ok);
+    for invalid_integer in ["", "+", "-", " 1", "1 ", "1_0", "0x10", "١"] {
+        let _, signed_integer_ok = S::AsI(invalid_integer);
+        let _, unsigned_integer_ok = S::AsUint64(invalid_integer);
+        assert(!signed_integer_ok && !unsigned_integer_ok);
+    }
     assert(S::ToI("9223372036854775808") == 9223372036854775807);
     let signed, signed_ok = S::AsI("922");
     assert(signed_ok && signed == 922);

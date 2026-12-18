@@ -3374,10 +3374,8 @@ fn Coalesce(values: const u8[:][:]) -> u8[>..] {
 // strconv parsers preserve boundary values on range errors; Goose's numeric
 // parser reports failure but returns zero, so collect decimal digits here.
 fn parse_strconv_uint64(value: u8[:]) -> u64, bool {
-    if value.len == 0 { return 0, false; }
     var offset = 0;
-    if value[0] == '+' { offset = 1; }
-    if offset == value.len { return 0, false; }
+    if value.len == 0 || value[0] < '0' || value[0] > '9' { return 0, false; }
     var parsed: u64 = 0;
     var overflow = false;
     while offset < value.len {

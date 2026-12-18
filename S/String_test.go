@@ -549,6 +549,38 @@ func TestNumericAndJsonHelpers(t *testing.T) {
 	if ToU("123") != 123 || ToI("123") != 123 || ToInt("123") != 123 {
 		t.Fatalf("ToU/ToI/ToInt mismatch")
 	}
+	if ToI("+000123") != 123 {
+		t.Fatalf("ToI plus/leading-zero parsing mismatch: %d", ToI("+000123"))
+	}
+	if ToU("000123") != 123 || ToU("+000123") != 0 {
+		t.Fatalf("ToU leading-zero or plus-sign parsing mismatch: %d %d", ToU("000123"), ToU("+000123"))
+	}
+	if got, ok := AsI("+000123"); !ok || got != 123 {
+		t.Fatalf("AsI plus/leading-zero parsing mismatch: %d %v", got, ok)
+	}
+	if got, ok := AsU("+000123"); !ok || got != 123 {
+		t.Fatalf("AsU plus/leading-zero parsing mismatch: %d %v", got, ok)
+	}
+	if got, ok := AsUint64("000123"); !ok || got != 123 {
+		t.Fatalf("AsUint64 leading-zero parsing mismatch: %d %v", got, ok)
+	}
+	if got, ok := AsUint64("+000123"); ok || got != 0 {
+		t.Fatalf("AsUint64 should reject a leading plus sign: %d %v", got, ok)
+	}
+	if got, ok := AsU("-0"); !ok || got != 0 {
+		t.Fatalf("AsU negative-zero parsing mismatch: %d %v", got, ok)
+	}
+	if _, ok := AsUint64("-0"); ok {
+		t.Fatalf("AsUint64 should reject a negative sign even for zero")
+	}
+	for _, input := range []string{"", "+", "-", " 1", "1 ", "1_0", "0x10", "١"} {
+		if _, ok := AsI(input); ok {
+			t.Errorf("AsI(%q) should reject malformed base-10 input", input)
+		}
+		if _, ok := AsUint64(input); ok {
+			t.Errorf("AsUint64(%q) should reject malformed base-10 input", input)
+		}
+	}
 	if v, ok := AsU("123"); !ok || v != 123 {
 		t.Fatalf("AsU valid mismatch: %v %v", v, ok)
 	}
