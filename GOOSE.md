@@ -231,11 +231,18 @@ iteration, and string-keyed map updates. `X::ToI`, `ToU`, `ToF`, `ToS`, and
 objects or null elements and return owned values; null roots remain `AnyNull`.
 The object-array JSON decoder represents numbers as `Float64` like Go's
 `encoding/json` decoder, while generic `AnyFromJson` retains integer tokens.
-The MessagePack form accepts string, binary, and nil object keys; lookups
+`AnyObjectArrayFromMsgp` accepts string, binary, and nil object keys; lookups
 through `AnyMapGetString` return the last matching key after Go-compatible key
-conversion. It reads only the first encoded value. `S::JsonAsObjArrTree` and
-`S::MsgpAsObjArrTree` remain the borrowed-tree alternatives; the MessagePack
-decoder uses the validator's 64-level/one-million-node bounds.
+conversion. It reads the first encoded value, owns its bytes, and uses the tree
+validator's 64-level/one-million-node bounds. `S::JsonAsObjArrTree` and
+`S::MsgpAsObjArrTree` remain borrowed-tree alternatives.
+`AnyStringMapFromJson` maps JSON numbers to `Float64` and represents a null
+root as `AnyNull`, matching Go's `S.JsonAsMap`. `AnyStringMapFromMsgp` accepts
+nil roots, reads only the first encoded value, and retains Go-compatible
+string, binary, and nil key conversion of `S.MsgpAsMap`. The generic
+`AnyMapFromJson`/`AnyMapFromMsgp` preserve their prior exact-number,
+heterogeneous-key, and strict-input behavior; generic `AnyFromJson` and
+`AnyFromMsgp` are unchanged.
 Primitive `X::ToBool`, `ToByte`, `ToF`, `ToI`, `ToS`, and `ToU` overloads also
 accept `i8/i16/i32`, `u8/u16/u32`, and `f32`. `X::ToS(f32)` widens exactly to
 `f64` before formatting, matching Go's `float32` conversion path.

@@ -46,10 +46,10 @@ MessagePack, and keeps the tree APIs for callers that prefer borrowed values:
 
 | Go helper family | Goose equivalent | Difference |
 | --- | --- | --- |
-| `JsonAsMap` / `JsonToMap` | `JsonAsMapTree` | Strict parse result (`bool`); dynamic nested values stay in `JsonTree`. |
+| `JsonAsMap` / `JsonToMap` | `X::AnyStringMapFromJson` or `JsonAsMapTree` | Owned `X::Any` maps JSON numbers to `Float64` like Go and represents a `null` root as `AnyNull`; the tree borrows parsed JSON. Generic `X::AnyMapFromJson` retains exact integer values. |
 | `JsonAsArr` / `JsonToArr` | `JsonAsArrTree` | Strict parse result (`bool`); array elements stay in `JsonTree`. |
 | `JsonAsObjArr` / `JsonToObjArr` | `X::AnyObjectArrayFromJson` or `JsonAsObjArrTree` | Both validate object or null elements. `X::Any` owns nested values, returns a null root as `AnyNull`, and converts JSON numbers to `Float64` like Go; generic `X::AnyFromJson` retains its integer-preserving behavior. The tree borrows parsed JSON. |
-| `MsgpAsMap` / `MsgpToMap` | `MsgpAsMapTree` | Returns success as a `bool`; string and binary keys decode as Go strings, nil keys decode as empty strings, and later duplicate keys replace earlier values. Keeps the source bytes alive for borrowed values. |
+| `MsgpAsMap` / `MsgpToMap` | `X::AnyStringMapFromMsgp` or `MsgpAsMapTree` | The owned form reads the first value, accepts nil roots, and preserves Go's string/binary/nil key conversion and last-duplicate-wins lookup; the tree borrows the source bytes. Generic `X::AnyMapFromMsgp` retains heterogeneous keys and strict input validation. |
 | `MsgpAsArr` / `MsgpToArr` | `MsgpAsArrTree` | Returns success as a `bool` and keeps the source bytes alive for borrowed values. |
 | `MsgpAsObjArr` / `MsgpToObjArr` | `X::AnyObjectArrayFromMsgp` or `MsgpAsObjArrTree` | Both accept string, binary, and nil map keys. `AnyMapGetString` / `MsgpTreeMapValue` return the last matching key after Go-compatible key conversion. `X::Any` owns the first MessagePack value and ignores trailing bytes like Go, with the tree validator's 64-level/one-million-node bounds; the tree borrows its source. |
 

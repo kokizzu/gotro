@@ -1336,6 +1336,28 @@ fn AnyMapFromMsgp(source: const u8[:]) -> Any, bool {
     return value, true;
 }
 
+// AnyStringMapFromJson follows Go's map[string]any JSON decoder contract.
+// JSON null is retained as AnyNull and JSON numbers become Float64.
+fn AnyStringMapFromJson(source: const u8[:]) -> Any, bool {
+    let float_json = x_any_json_numbers_as_float(source);
+    let value, valid = AnyFromJson(float_json);
+    if !valid { return Any { .. }, false; }
+    let kind = AnyKind(value);
+    if kind == AnyKindNil { return value, true; }
+    if kind != AnyKindMap { return Any { .. }, false; }
+    return value, true;
+}
+
+// AnyStringMapFromMsgp matches Go's map[string]any MessagePack reader: it
+// accepts nil roots, string/binary/nil keys, and bytes after the first value.
+fn AnyStringMapFromMsgp(source: const u8[:]) -> Any, bool {
+    let tree, valid = S::MsgpAsMapTree(source);
+    if !valid { return Any { .. }, false; }
+    let root, root_valid = S::MsgpTreeRoot(tree);
+    if !root_valid { return Any { .. }, false; }
+    return AnyFromMsgpTree(tree, root);
+}
+
 // AnyObjectArrayFromJson validates the []map[string]any JSON shape and returns
 // one owned dynamic array. A null root is returned as AnyNull; nested values
 // remain owned by the result. Like encoding/json decoding into any, JSON

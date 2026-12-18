@@ -69,6 +69,16 @@ bounds.
 `S::JsonAsObjArrTree` and `S::MsgpAsObjArrTree` remain available when callers
 want borrowed tree values instead.
 
+#### Goose checked map decoding
+
+`X::AnyStringMapFromJson` and `X::AnyStringMapFromMsgp` return an owned map
+plus a validity flag, matching Go's `S.JsonAsMap` and `S.MsgpAsMap` input
+contracts. JSON numbers use `Float64` and JSON `null` returns `AnyNull`.
+MessagePack nil roots are accepted, only the first encoded value is read, and
+string, binary, and nil keys use Go-compatible conversion with last-duplicate
+lookup. The generic `X::AnyMapFromJson/Msgp` functions retain their prior exact
+number, heterogeneous-key, and strict-input behavior.
+
 #### func  ToArr
 
 ```go
