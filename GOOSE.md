@@ -569,6 +569,11 @@ Go `RDBMS` and `Tx` also expose checked pair readers `QIntStrChecked`,
 `(values, valid, error)` contract: wrong column counts, missing rows, NULLs, and
 invalid integer text return zero values with `valid=false`; later row errors
 are still returned after preserving the first row's values.
+Go `RDBMS` and `Tx` also expose checked count/set readers
+`QIntCountMapChecked`, `QStrCountMapChecked`, `QIntBoolMapChecked`, and
+`QStrBoolMapChecked`. They return partial maps with a validity flag and query
+error; count readers use the zero-value key for invalid rows, while set readers
+retain the previous key on scan failure, matching the existing Go loops.
 
 Goose keeps zero-time formatting separate from epoch formatting: `T::To*`
 helpers treat `EMPTY` as Go's zero `time.Time` and return empty text, while

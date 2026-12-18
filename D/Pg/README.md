@@ -26,6 +26,9 @@ non-array value.
 Checked pair readers `QIntStrChecked`, `QStrIntChecked`, and `QStrStrChecked`
 also match Goose's first-row validity and error results on both `RDBMS` and
 `Tx`; the existing panic-based Go methods remain available.
+Checked count/set readers `QIntCountMapChecked`, `QStrCountMapChecked`,
+`QIntBoolMapChecked`, and `QStrBoolMapChecked` return partial maps, validity,
+and query errors on both `RDBMS` and `Tx`.
 
 Goose's `Pg::Base` record replaces Go's reflection-mapped `Pg.Base` with
 explicit `Pg::BaseInit`, `Pg::QBaseById`, and `Pg::QBaseByUnique` calls. These
