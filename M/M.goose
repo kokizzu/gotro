@@ -262,8 +262,8 @@ fn GetMSB(
     return result, true;
 }
 
-// GetMSF copies numeric values and numeric strings to f64. String keys
-// are copied into the caller-owned backing buffer.
+// GetMSF copies float members and converts string members with S.ToF, matching
+// SX.GetMSF. String keys are copied into the caller-owned backing buffer.
 fn GetMSF(
     value: X::Any&, key: const u8[:], backing: u8[>..]&,
 ) -> dictionary<const u8[:], f64>, bool {
@@ -277,7 +277,7 @@ fn GetMSF(
         let kind = X::AnyKind(item);
         var number: f64 = 0.0;
         var include = false;
-        if kind == X::AnyKindInt || kind == X::AnyKindUInt || kind == X::AnyKindFloat {
+        if kind == X::AnyKindFloat {
             number = X::ToF(item);
             include = true;
         } else if kind == X::AnyKindString {
@@ -291,8 +291,9 @@ fn GetMSF(
     return result, true;
 }
 
-// GetMSI copies signed integer and string members to i64 values. String keys
-// are copied into the caller-owned backing buffer.
+// GetMSI copies signed-integer members and converts string members with S.ToI,
+// matching SX.GetMSI. String keys are copied into the caller-owned backing
+// buffer.
 fn GetMSI(
     value: X::Any&, key: const u8[:], backing: u8[>..]&,
 ) -> dictionary<const u8[:], i64>, bool {
@@ -306,7 +307,7 @@ fn GetMSI(
         let kind = X::AnyKind(item);
         var integer: i64 = 0;
         var include = false;
-        if kind == X::AnyKindInt || kind == X::AnyKindUInt {
+        if kind == X::AnyKindInt {
             integer, include = X::AnyAsInt(item);
         } else if kind == X::AnyKindString {
             let text, text_ok = X::AnyAsString(item);

@@ -332,8 +332,8 @@ func TestSXNestedAndArrayGetters(t *testing.T) {
 		"msb1": map[string]bool{"a": true},
 		"msb2": SB{"b": false},
 		"msb3": map[string]any{"x": true, "y": "no"},
-		"msf":  map[string]any{"a": "1.5", "b": float64(2.3)},
-		"msi":  map[string]any{"a": "2", "b": int64(3)},
+		"msf":  map[string]any{"a": "1.5", "b": float64(2.3), "integer": int64(4), "unsigned": uint64(5), "bad": "not-a-number"},
+		"msi":  map[string]any{"a": "2", "b": int64(3), "unsigned": uint64(4), "float": float64(5.5), "bad": "not-an-int"},
 		"mib":  map[int64]any{1: true, 2: "ignored"},
 		"msx1": map[string]any{"k": "v"},
 		"msx2": SX{"k2": 2},
@@ -351,10 +351,10 @@ func TestSXNestedAndArrayGetters(t *testing.T) {
 	if got := sx.GetMSB("msb3"); !reflect.DeepEqual(got, SB{"x": true}) {
 		t.Fatalf("SX.GetMSB map[string]any mismatch: %#v", got)
 	}
-	if got := sx.GetMSF("msf"); !reflect.DeepEqual(got, SF{"a": 1.5, "b": 2.3}) {
+	if got := sx.GetMSF("msf"); !reflect.DeepEqual(got, SF{"a": 1.5, "b": 2.3, "bad": 0}) {
 		t.Fatalf("SX.GetMSF mismatch: %#v", got)
 	}
-	if got := sx.GetMSI("msi"); !reflect.DeepEqual(got, SI{"a": 2, "b": 3}) {
+	if got := sx.GetMSI("msi"); !reflect.DeepEqual(got, SI{"a": 2, "b": 3, "bad": 0}) {
 		t.Fatalf("SX.GetMSI mismatch: %#v", got)
 	}
 	if got := sx.GetMIB("mib"); !reflect.DeepEqual(got, IB{1: true}) {
