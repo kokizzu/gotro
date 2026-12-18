@@ -1256,6 +1256,11 @@ calls an explicit formatter once for each `X::Any` value, appending the
 separator after each entry; its behavior matches the
 new Go `SX.PrettyFunc` callback API. Use it as
 `M::PrettyFunc(values, "|") { key, value => render_value(key, value) }`.
+The `M::Keys(X::Any)` and `M::SortedKeys(X::Any)` overloads return owned
+`A::StringList` values with a success flag. They accept null as an empty map,
+require a map with string keys, collapse duplicate MessagePack keys, and return
+bytewise-sorted unique keys; `Keys` is deterministic where Go's `SX.Keys`
+order is unspecified.
 Generated struct converters or hand-written
 adapters can format record and nullable-pointer values, and callbacks can
 implement Stringer-style text. Null roots and empty maps produce empty output;

@@ -720,6 +720,10 @@ also accepts an explicit `X::Any` map and invokes a caller formatter for each
 sorted root key/value pair. Use a generated struct mapper or a hand-written
 adapter to format records and nullable pointers, and implement Stringer-style
 text in that callback; Goose does not introspect Go runtime types.
+`M::Keys` and `M::SortedKeys` also accept explicit `X::Any` maps, returning
+owned `A::StringList` values plus a success flag. They accept null as empty,
+require string keys, collapse duplicate encoded keys, and return bytewise-sorted
+unique keys; `Keys` is deterministic where Go's map order is unspecified.
 
 `M::GetMSI`, `GetMSF`, and `GetMSB` project nested maps from `X::Any`; they
 return a success flag for the nested map shape and skip incompatible members.

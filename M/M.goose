@@ -493,6 +493,46 @@ fn Keys<K, V>(values: dictionary<K, V>&) -> K[>..] {
     return result;
 }
 
+fn any_string_keys(value: X::Any&) -> A::StringList, bool {
+    var result = A::NewStringList();
+    if X::AnyIsNull(value) { return result, true; }
+    let count, map_valid = X::AnyMapLen(value);
+    if !map_valid { return result, false; }
+
+    var all_keys = A::NewStringList();
+    for index in count {
+        let key, _, entry_valid = X::AnyMapEntry(value, index);
+        if !entry_valid { return result, false; }
+        let key_text, key_valid = X::AnyAsString(key);
+        if !key_valid { return result, false; }
+        A::StringListPush(all_keys, key_text);
+    }
+
+    var views: const u8[:][>..] = [];
+    for index in A::StringListLen(all_keys) {
+        views.push(A::StringListAt(all_keys, index));
+    }
+    sort(views) { left, right => StringLess(left, right) };
+
+    for index in views.len {
+        let key = views[index];
+        if index == 0 || views[index - 1] != key { A::StringListPush(result, key); }
+    }
+    return result, true;
+}
+
+// Keys returns unique, owned string keys from an explicit dynamic map. Null
+// maps match Go's empty-map result.
+fn Keys(value: X::Any&) -> A::StringList, bool {
+    return any_string_keys(value);
+}
+
+// SortedKeys returns unique string keys in bytewise order, matching SX's
+// SortedKeys.
+fn SortedKeys(value: X::Any&) -> A::StringList, bool {
+    return any_string_keys(value);
+}
+
 fn SortedKeys<V>(values: dictionary<const u8[:], V>&) -> const u8[:][>..] {
     return SortedStringKeys(values);
 }

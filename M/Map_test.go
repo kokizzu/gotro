@@ -117,6 +117,26 @@ func TestSXFromJsonDynamicNumberKinds(t *testing.T) {
 	}
 }
 
+func TestSXKeyCollections(t *testing.T) {
+	values := SX{"z": 1, "a": 2, "m": 3}
+	if got, want := values.SortedKeys(), []string{"a", "m", "z"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("SortedKeys = %#v, want %#v", got, want)
+	}
+	keys := values.Keys()
+	sort.Strings(keys)
+	if want := []string{"a", "m", "z"}; !reflect.DeepEqual(keys, want) {
+		t.Fatalf("Keys = %#v, want %#v", keys, want)
+	}
+	for _, empty := range []SX{{}, nil} {
+		if got := empty.Keys(); len(got) != 0 {
+			t.Errorf("Keys on empty map = %#v, want empty", got)
+		}
+		if got := empty.SortedKeys(); len(got) != 0 {
+			t.Errorf("SortedKeys on empty map = %#v, want empty", got)
+		}
+	}
+}
+
 type mapStringer struct{}
 
 func (mapStringer) String() string { return "stringer-value" }

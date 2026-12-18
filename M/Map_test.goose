@@ -64,6 +64,52 @@ fn assert_pretty_nested_entry(key: const u8[:], value: X::Any&, expected: const 
 }
 
 fn main() {
+    let dynamic_key_map, dynamic_key_map_ok = X::AnyFromJson("{\"z\":1,\"a\":2,\"m\":3}");
+    assert(dynamic_key_map_ok);
+    let dynamic_keys, dynamic_keys_ok = M::Keys(dynamic_key_map);
+    assert(dynamic_keys_ok && A::StringListLen(dynamic_keys) == 3);
+    assert(A::StringListContains(dynamic_keys, "a") && A::StringListContains(dynamic_keys, "m") && A::StringListContains(dynamic_keys, "z"));
+    let sorted_dynamic_keys, sorted_dynamic_keys_ok = M::SortedKeys(dynamic_key_map);
+    assert(sorted_dynamic_keys_ok && A::StringListLen(sorted_dynamic_keys) == 3);
+    assert(A::StringListAt(sorted_dynamic_keys, 0) == "a" && A::StringListAt(sorted_dynamic_keys, 1) == "m" && A::StringListAt(sorted_dynamic_keys, 2) == "z");
+
+    var empty_dynamic_key_builder = X::AnyMapBegin();
+    let empty_dynamic_key_map = X::AnyMapFinish(empty_dynamic_key_builder);
+    let empty_dynamic_keys, empty_dynamic_keys_ok = M::Keys(empty_dynamic_key_map);
+    let empty_sorted_dynamic_keys, empty_sorted_dynamic_keys_ok = M::SortedKeys(empty_dynamic_key_map);
+    assert(empty_dynamic_keys_ok && A::StringListLen(empty_dynamic_keys) == 0);
+    assert(empty_sorted_dynamic_keys_ok && A::StringListLen(empty_sorted_dynamic_keys) == 0);
+    let null_dynamic_key_map = X::AnyNull();
+    let null_dynamic_keys, null_dynamic_keys_ok = M::Keys(null_dynamic_key_map);
+    let null_sorted_dynamic_keys, null_sorted_dynamic_keys_ok = M::SortedKeys(null_dynamic_key_map);
+    assert(null_dynamic_keys_ok && A::StringListLen(null_dynamic_keys) == 0);
+    assert(null_sorted_dynamic_keys_ok && A::StringListLen(null_sorted_dynamic_keys) == 0);
+    let scalar_dynamic_key = X::AnyInt(7);
+    let scalar_dynamic_keys, scalar_dynamic_keys_ok = M::Keys(scalar_dynamic_key);
+    assert(!scalar_dynamic_keys_ok && A::StringListLen(scalar_dynamic_keys) == 0);
+
+    var duplicate_dynamic_key_builder = X::AnyMapBegin();
+    let duplicate_dynamic_key_first = X::AnyInt(1);
+    let duplicate_dynamic_key_second = X::AnyInt(2);
+    assert(X::AnyMapAppendString(duplicate_dynamic_key_builder, "same", duplicate_dynamic_key_first));
+    assert(X::AnyMapAppendString(duplicate_dynamic_key_builder, "same", duplicate_dynamic_key_second));
+    assert(X::AnyMapAppendString(duplicate_dynamic_key_builder, "other", duplicate_dynamic_key_second));
+    let duplicate_dynamic_key_map = X::AnyMapFinish(duplicate_dynamic_key_builder);
+    let duplicate_dynamic_keys, duplicate_dynamic_keys_ok = M::Keys(duplicate_dynamic_key_map);
+    let duplicate_sorted_dynamic_keys, duplicate_sorted_dynamic_keys_ok = M::SortedKeys(duplicate_dynamic_key_map);
+    assert(duplicate_dynamic_keys_ok && A::StringListLen(duplicate_dynamic_keys) == 2);
+    assert(duplicate_sorted_dynamic_keys_ok && A::StringListLen(duplicate_sorted_dynamic_keys) == 2);
+    assert(A::StringListAt(duplicate_sorted_dynamic_keys, 0) == "other" && A::StringListAt(duplicate_sorted_dynamic_keys, 1) == "same");
+
+    var non_string_dynamic_key_builder = X::AnyMapBegin();
+    let non_string_dynamic_value = X::AnyBool(true);
+    assert(X::AnyMapAppendInt(non_string_dynamic_key_builder, 1, non_string_dynamic_value));
+    let non_string_dynamic_key_map = X::AnyMapFinish(non_string_dynamic_key_builder);
+    let invalid_dynamic_keys, invalid_dynamic_keys_ok = M::Keys(non_string_dynamic_key_map);
+    let invalid_sorted_dynamic_keys, invalid_sorted_dynamic_keys_ok = M::SortedKeys(non_string_dynamic_key_map);
+    assert(!invalid_dynamic_keys_ok && A::StringListLen(invalid_dynamic_keys) == 0);
+    assert(!invalid_sorted_dynamic_keys_ok && A::StringListLen(invalid_sorted_dynamic_keys) == 0);
+
     let map_accessor_fixture = L::ReadFile("M/testdata/map_get_int_arr.json");
     assert(map_accessor_fixture.len > 0);
     var map_accessor_tree = S::JsonTree { .. };
