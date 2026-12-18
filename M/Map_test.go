@@ -532,23 +532,26 @@ func TestSXPrimitiveGettersMoreBranches(t *testing.T) {
 		"f_bytes":      []byte("3.5"),
 		"f_bad":        struct{}{},
 
-		"s_i8":       int8(24),
-		"s_i16":      int16(25),
-		"s_i32":      int32(26),
-		"s_i64":      int64(27),
-		"s_u":        uint(28),
-		"s_u8":       uint8(29),
-		"s_u16":      uint16(30),
-		"s_u32":      uint32(31),
-		"s_u64":      uint64(32),
-		"s_f32":      float32(33.5),
-		"s_f64":      float64(34.5),
-		"s_u64_max":  uint64(18446744073709551615),
-		"s_true":     true,
-		"s_false":    false,
-		"s_stringer": mapStringer{},
-		"s_nilptr":   nilStr,
-		"s_bad":      struct{}{},
+		"s_i8":                  int8(24),
+		"s_i16":                 int16(25),
+		"s_i32":                 int32(26),
+		"s_i64":                 int64(27),
+		"s_u":                   uint(28),
+		"s_u8":                  uint8(29),
+		"s_u16":                 uint16(30),
+		"s_u32":                 uint32(31),
+		"s_u64":                 uint64(32),
+		"s_f32":                 float32(33.5),
+		"s_f64":                 float64(34.5),
+		"s_u64_max":             uint64(18446744073709551615),
+		"s_timestamp":           time.Unix(0, 123456000).UTC(),
+		"s_timestamp_pre_epoch": time.Unix(-1, 987654321).UTC(),
+		"s_timestamp_zero":      time.Time{},
+		"s_true":                true,
+		"s_false":               false,
+		"s_stringer":            mapStringer{},
+		"s_nilptr":              nilStr,
+		"s_bad":                 struct{}{},
 
 		"b_int":      int(1),
 		"b_int_zero": int(0),
@@ -611,7 +614,11 @@ func TestSXPrimitiveGettersMoreBranches(t *testing.T) {
 		sx.GetStr("s_nilptr") != "" || sx.GetStr("s_bad") != "" {
 		t.Fatalf("GetStr branch mismatch")
 	}
-
+	for _, key := range []string{"s_timestamp", "s_timestamp_pre_epoch", "s_timestamp_zero"} {
+		if got, want := sx.GetStr(key), sx[key].(time.Time).String(); got != want {
+			t.Fatalf("GetStr %s mismatch: got %q want %q", key, got, want)
+		}
+	}
 	if !sx.GetBool("b_int") || sx.GetBool("b_int_zero") || !sx.GetBool("b_i8") || !sx.GetBool("b_i16") ||
 		!sx.GetBool("b_i32") || !sx.GetBool("b_i64") || !sx.GetBool("b_u") || !sx.GetBool("b_u8") ||
 		!sx.GetBool("b_u16") || !sx.GetBool("b_u32") || !sx.GetBool("b_u64") || !sx.GetBool("b_f32") ||

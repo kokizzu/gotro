@@ -516,6 +516,10 @@ func (json SX) GetStr(key string) string
 GetStr get string type from map
 Unsigned integers are formatted as unsigned decimal text across the full
 `uint64` range.
+For a Goose dynamic map, MessagePack timestamp extensions are formatted in UTC
+using Go's `time.Time.String()` layout; Go location names and monotonic readings
+are not part of the timestamp value. Other extension types still return an
+empty string.
 
     m := M.SX{`test`:234.345,`coba`:`buah`,`angka`:int64(123)}
     m.GetStr(`test`)  // `234.345`

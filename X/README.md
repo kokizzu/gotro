@@ -248,6 +248,11 @@ func ToS(x any) string
 ```
 ToS convert any data type to string
 
+The Goose `M::GetStr(X::Any&, key)` path formats standard MessagePack timestamp
+extensions with the UTC `time.Time.String()` layout used by Go's `SX.GetStr`.
+The timestamp value does not retain a Go location name or monotonic reading;
+other extension types remain unsupported by the map string getter.
+
     var m any
     m = `123`
     L.ParentDescribe(X.ToS(m)) // `123`

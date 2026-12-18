@@ -1046,7 +1046,14 @@ fn AnyMapGetStringValue(value: Any&, key: const u8[:]) -> u8[>..] {
     let item, found = AnyMapGetString(value, key);
     if !found { return []; }
     let kind = AnyKind(item);
-    if kind == AnyKindBinary || kind == AnyKindArray || kind == AnyKindMap || kind == AnyKindExtension {
+    if kind == AnyKindExtension {
+        let timestamp, timestamp_ok = ToTime(item);
+        if !timestamp_ok { return []; }
+        let rendered, rendered_ok = x_any_timestamp_go_string(timestamp);
+        if rendered_ok { return rendered; }
+        return [];
+    }
+    if kind == AnyKindBinary || kind == AnyKindArray || kind == AnyKindMap {
         return [];
     }
     return ToS(item);
@@ -2482,6 +2489,55 @@ fn x_any_timestamp_rfc3339(value: Timestamp) -> u8[>..], bool {
         result.append(fraction[..fraction_length]);
     }
     result.push('Z');
+    return result, true;
+}
+
+// x_any_timestamp_go_string matches time.Time.String for the UTC instant
+// represented by a MessagePack timestamp extension. Timestamp values do not
+// retain Go location names or monotonic clock readings.
+fn x_any_timestamp_go_string(value: Timestamp) -> u8[>..], bool {
+    if value.Nanoseconds < 0 || value.Nanoseconds >= 1000000000 { return [], false; }
+    let days = any_timestamp_floor_div(value.UnixSeconds, 86400);
+    let day_start = days * 86400;
+    let second_of_day = value.UnixSeconds - day_start;
+    let civil_days = days + 719468;
+    let era = any_timestamp_floor_div(civil_days, 146097);
+    let day_of_era = civil_days - era * 146097;
+    let year_of_era = (day_of_era - day_of_era / 1460 + day_of_era / 36524 - day_of_era / 146096) / 365;
+    var year = year_of_era + era * 400;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let month_prime = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * month_prime + 2) / 5 + 1;
+    let month = if month_prime < 10 { month_prime + 3 } else { month_prime - 9 };
+    if month <= 2 { year++; }
+
+    var result: u8[>..] = [];
+    if year < 0 {
+        result.push('-');
+        format_int(result, 0 - year, 10, 4, '0');
+    } else {
+        format_int(result, year, 10, 4, '0');
+    }
+    result.push('-');
+    format_int(result, month, 10, 2, '0');
+    result.push('-');
+    format_int(result, day, 10, 2, '0');
+    result.push(' ');
+    format_int(result, second_of_day / 3600, 10, 2, '0');
+    result.push(':');
+    format_int(result, (second_of_day / 60) % 60, 10, 2, '0');
+    result.push(':');
+    format_int(result, second_of_day % 60, 10, 2, '0');
+    if value.Nanoseconds > 0 {
+        var fraction: u8[>..] = [];
+        format_int(fraction, value.Nanoseconds, 10, 9, '0');
+        var fraction_length = 9;
+        var trailing = value.Nanoseconds;
+        while trailing % 10 == 0 { trailing /= 10; fraction_length--; }
+        result.push('.');
+        result.append(fraction[..fraction_length]);
+    }
+    result.append(" +0000 UTC");
     return result, true;
 }
 

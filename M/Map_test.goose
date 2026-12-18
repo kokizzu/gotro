@@ -1028,6 +1028,17 @@ fn main() {
 
     let dynamic_getters, dynamic_getters_ok = X::AnyFromJson("{\"i\":7,\"u\":\"8\",\"f\":\"9.5\",\"hex\":\"0x1p2\",\"under\":\"1_2\",\"space\":\" 12 \",\"overflow\":\"1e1000\",\"s1\":10,\"s2\":false,\"u64max\":18446744073709551615,\"b1\":\" false \",\"b2\":\"yes\",\"b3\":0,\"b4\":1,\"none\":null}");
     assert(dynamic_getters_ok);
+    var timestamp_string_builder = X::AnyMapBegin();
+    let timestamp_string_value = X::AnyTimestamp(X::Timestamp { UnixSeconds: 0, Nanoseconds: 123456000 });
+    assert(X::AnyMapAppendString(timestamp_string_builder, "timestamp", timestamp_string_value));
+    let timestamp_pre_epoch = X::AnyTimestamp(X::Timestamp { UnixSeconds: -1, Nanoseconds: 987654321 });
+    assert(X::AnyMapAppendString(timestamp_string_builder, "pre_epoch", timestamp_pre_epoch));
+    let timestamp_zero = X::AnyTimestamp(X::Timestamp { UnixSeconds: -62135596800, Nanoseconds: 0 });
+    assert(X::AnyMapAppendString(timestamp_string_builder, "zero", timestamp_zero));
+    let timestamp_string_map = X::AnyMapFinish(timestamp_string_builder);
+    assert(M::GetStr(timestamp_string_map, "timestamp") == "1970-01-01 00:00:00.123456 +0000 UTC");
+    assert(M::GetStr(timestamp_string_map, "pre_epoch") == "1969-12-31 23:59:59.987654321 +0000 UTC");
+    assert(M::GetStr(timestamp_string_map, "zero") == "0001-01-01 00:00:00 +0000 UTC");
     let u64_max_string = X::AnyString("18446744073709551615");
     assert(M::Set(dynamic_getters, "u64str", u64_max_string));
     assert(M::GetUint(dynamic_getters, "u64str") == 18446744073709551615);
