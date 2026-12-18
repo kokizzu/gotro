@@ -1273,7 +1273,8 @@ does not infer or reflect custom Go types. `M::GetInt`,
 `GetStr`, and `GetBool` also expose X's scalar conversion rules for dynamic
 maps; missing or unsupported values return zero values. `GetStr` preserves the
 full unsigned decimal range. Numeric string getters use Go-compatible
-`strconv` parsing; integer and unsigned getters fall back to float parsing
+`strconv` parsing; unsigned string values use the full `uint64` range before
+falling back to float parsing. Integer getters also fall back to float parsing
 when integer parsing fails. `M::GetIntArr` projects
 numeric and numeric-string array members to `i64`; integer strings are appended
 once by each successful integer and float parse, matching Go. Other values are

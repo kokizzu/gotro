@@ -718,7 +718,8 @@ their meaningful precision.
 scalar values from `X::Any` maps using X's conversions; missing or unsupported
 values return their zero value. `GetStr` preserves the full unsigned decimal
 range. Numeric string getters use Go-compatible `strconv` parsing; integer and
-unsigned getters fall back to float parsing when integer parsing fails.
+unsigned getters fall back to float parsing when integer parsing fails. `GetUint`
+parses decimal strings across the full `uint64` range before that fallback.
 `M::GetIntArr` projects a dynamic array from
 such a map with Go-compatible numeric and string coercions. `M::PrettyFunc`
 also accepts an explicit `X::Any` map and invokes a caller formatter for each

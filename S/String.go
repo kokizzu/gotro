@@ -241,6 +241,12 @@ func AsU(str string) (uint, bool) {
 	return uint(res), err == nil
 }
 
+// AsUint64 parses a base-10 unsigned integer with the full uint64 range.
+func AsUint64(str string) (uint64, bool) {
+	res, err := strconv.ParseUint(str, 10, 64)
+	return res, err == nil
+}
+
 // AsI convert to int64 with check
 //
 //	S.AsI(`1234`) // 1234, true

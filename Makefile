@@ -8,6 +8,7 @@
 .PHONY: test-ramcache-ttl-parity
 .PHONY: test-ramcache-parity
 .PHONY: test-meili-task-terminal-parity
+.PHONY: test-string-numeric-parity
 .PHONY: test-a-array-parity
 # Go oracle and Goose tests for ISO fractional formatting with IANA locations.
 test-time-iso-parity:
@@ -36,6 +37,11 @@ test-meili-task-terminal-parity:
 test-a-array-parity:
 	go test -count=1 ./A
 	$(MAKE) -s goose-test-file TEST_FILE=A/Array_test.goose
+
+# Go oracle and Goose coverage for numeric string parser boundaries.
+test-string-numeric-parity:
+	go test -count=1 ./S -run '^TestNumericAndJsonHelpers$$'
+	$(MAKE) -s goose-test-file TEST_FILE=S/String_test.goose
 
 .PHONY: test-w2-mail
 .PHONY: test-w2-session

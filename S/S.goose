@@ -3779,6 +3779,10 @@ fn AsU(value: u8[:]) -> u64, bool {
     return parsed as! u64, ok;
 }
 
+fn AsUint64(value: u8[:]) -> u64, bool {
+    return parse_strconv_uint64(value);
+}
+
 // JsonParseTree parses RFC 8259 JSON into Goose's dynamic document tree. Parse
 // once per JsonTree; the caller keeps the owner alive while using node spans.
 fn JsonParseTree(tree: JsonTree&, text: const u8[:]) -> bool {

@@ -144,7 +144,7 @@ fn GetUint(value: X::Any&, key: const u8[:]) -> u64 {
     if X::AnyKind(item) == X::AnyKindString {
         let text, text_ok = X::AnyAsString(item);
         if !text_ok { return 0; }
-        let integer, integer_ok = S::AsU(text);
+        let integer, integer_ok = S::AsUint64(text);
         if integer_ok { return integer; }
         let number, number_ok = S::AsF(text);
         if number_ok { return number as! u64; }

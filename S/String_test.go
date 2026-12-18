@@ -398,6 +398,15 @@ func TestNumericAndJsonHelpers(t *testing.T) {
 	if _, ok := AsU("x"); ok {
 		t.Fatalf("AsU invalid should fail")
 	}
+	if got, ok := AsUint64("18446744073709551615"); !ok || got != ^uint64(0) {
+		t.Fatalf("AsUint64 full range mismatch: %d %v", got, ok)
+	}
+	if got, ok := AsUint64("18446744073709551616"); ok || got != ^uint64(0) {
+		t.Fatalf("AsUint64 overflow mismatch: %d %v", got, ok)
+	}
+	if got, ok := AsUint64("-1"); ok || got != 0 {
+		t.Fatalf("AsUint64 negative mismatch: %d %v", got, ok)
+	}
 	if v, ok := AsI("123"); !ok || v != 123 {
 		t.Fatalf("AsI valid mismatch: %v %v", v, ok)
 	}

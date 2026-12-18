@@ -427,8 +427,8 @@ func (json SX) GetUint(key string) uint64 {
 		}
 		return 0
 	case string:
-		if val, err := strconv.ParseUint(v, 10, 64); err == nil {
-			return uint64(val)
+		if val, ok := S.AsUint64(v); ok {
+			return val
 		}
 		if val, err := strconv.ParseFloat(v, 64); err == nil {
 			return uint64(val)

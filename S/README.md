@@ -152,6 +152,16 @@ AsU convert to uint with check
     S.AsU(`1234`) // 1234, true
     S.AsU(`1abc`) // 0, false
 
+#### func  AsUint64
+
+```go
+func AsUint64(str string) (uint64, bool)
+```
+AsUint64 parses a base-10 unsigned integer across the full uint64 range.
+
+    S.AsUint64(`18446744073709551615`) // 18446744073709551615, true
+    S.AsUint64(`18446744073709551616`) // 18446744073709551615, false
+
 #### func  BT
 
 ```go

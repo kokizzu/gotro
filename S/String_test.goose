@@ -79,6 +79,12 @@ fn main() {
     assert(!signed_bad);
     assert(S::ToU("123") == 123 && S::ToU("-1") == 0);
     assert(S::ToU("18446744073709551616") == 18446744073709551615);
+    let uint64_max, uint64_max_ok = S::AsUint64("18446744073709551615");
+    assert(uint64_max_ok && uint64_max == 18446744073709551615);
+    let uint64_overflow, uint64_overflow_ok = S::AsUint64("18446744073709551616");
+    assert(!uint64_overflow_ok && uint64_overflow == 18446744073709551615);
+    let negative_uint64, negative_uint64_ok = S::AsUint64("-1");
+    assert(!negative_uint64_ok && negative_uint64 == 0);
     let positive_as_unsigned_overflow, positive_as_unsigned_overflow_ok = S::AsU("9223372036854775808");
     assert(!positive_as_unsigned_overflow_ok && positive_as_unsigned_overflow == 9223372036854775807);
     let negative_as_unsigned_overflow, negative_as_unsigned_overflow_ok = S::AsU("-9223372036854775809");

@@ -503,6 +503,7 @@ func TestSXPrimitiveGettersMoreBranches(t *testing.T) {
 		"u_s_hex":   "0x1p2",
 		"u_s_under": "1_2",
 		"u_s_space": " 12 ",
+		"u_s_max":   "18446744073709551615",
 		"u_s_bad":   "x",
 		"u_bad":     struct{}{},
 
@@ -584,7 +585,7 @@ func TestSXPrimitiveGettersMoreBranches(t *testing.T) {
 		sx.GetUint("u_u64") != 21 || sx.GetUint("u_f32") != 22 || sx.GetUint("u_f64") != 23 ||
 		sx.GetUint("u_dur") != 24 || sx.GetUint("u_true") != 1 || sx.GetUint("u_false") != 0 ||
 		sx.GetUint("u_s_int") != 13 || sx.GetUint("u_s_float") != 14 || sx.GetUint("u_s_hex") != 4 ||
-		sx.GetUint("u_s_under") != 12 || sx.GetUint("u_s_space") != 0 || sx.GetUint("u_s_bad") != 0 ||
+		sx.GetUint("u_s_under") != 12 || sx.GetUint("u_s_space") != 0 || sx.GetUint("u_s_max") != 18446744073709551615 || sx.GetUint("u_s_bad") != 0 ||
 		sx.GetUint("u_bad") != 0 {
 		t.Fatalf("GetUint branch mismatch")
 	}

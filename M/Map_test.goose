@@ -1022,6 +1022,9 @@ fn main() {
 
     let dynamic_getters, dynamic_getters_ok = X::AnyFromJson("{\"i\":7,\"u\":\"8\",\"f\":\"9.5\",\"hex\":\"0x1p2\",\"under\":\"1_2\",\"space\":\" 12 \",\"overflow\":\"1e1000\",\"s1\":10,\"s2\":false,\"u64max\":18446744073709551615,\"b1\":\" false \",\"b2\":\"yes\",\"b3\":0,\"b4\":1,\"none\":null}");
     assert(dynamic_getters_ok);
+    let u64_max_string = X::AnyString("18446744073709551615");
+    assert(M::Set(dynamic_getters, "u64str", u64_max_string));
+    assert(M::GetUint(dynamic_getters, "u64str") == 18446744073709551615);
     assert(M::GetInt(dynamic_getters, "i") == 7);
     assert(M::GetUint(dynamic_getters, "u") == 8);
     assert(M::GetFloat(dynamic_getters, "f") == 9.5);
