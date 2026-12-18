@@ -120,7 +120,7 @@ fn ToBool(value: u64) -> bool { return value != 0; }
 fn ToBool(value: f64) -> bool { return value != 0.0; }
 fn ToBool(value: f32) -> bool { return value != 0.0; }
 fn ToBool(value: u8[:]) -> bool {
-    let text = ToLowerAscii(trim(value));
+    let text = S::ToLower(S::Trim(value));
     return !(text.len == 0 || text == "0" || text == "f" || text == "false" || text == "no" || text == "n");
 }
 

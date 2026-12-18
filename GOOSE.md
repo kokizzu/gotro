@@ -258,6 +258,7 @@ integer tags.
 Primitive `X::ToBool`, `ToByte`, `ToF`, `ToI`, `ToS`, and `ToU` overloads also
 accept `i8/i16/i32`, `u8/u16/u32`, and `f32`. `X::ToS(f32)` widens exactly to
 `f64` before formatting, matching Go's `float32` conversion path. `X::ToBool`
+uses Go-compatible Unicode trimming and lowercasing for string inputs. It
 returns true for a valid MessagePack timestamp, matching Go's nonempty
 `time.Time.String()` truthiness; malformed timestamp extensions return false.
 

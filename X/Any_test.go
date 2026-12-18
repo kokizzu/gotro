@@ -58,6 +58,9 @@ func TestNumericConverters(t *testing.T) {
 	if !ToBool(toStringTime) || !ToBool(time.Time{}) {
 		t.Fatal("ToBool(time.Time) should treat its nonempty String() form as true")
 	}
+	if ToBool("\u00a0false\u00a0") {
+		t.Fatal("ToBool should trim Unicode whitespace around false strings")
+	}
 	if ToF(` .5 `) != 0 {
 		t.Fatalf("ToF should reject surrounding whitespace like strconv.ParseFloat")
 	}

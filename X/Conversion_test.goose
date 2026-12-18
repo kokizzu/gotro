@@ -33,6 +33,7 @@ fn main() {
     assert(X::ToS(signed_text_map) == "{1:\"value\"}");
     assert(X::ToBool(true) && !X::ToBool(0) && X::ToBool(1.5));
     assert(!X::ToBool(" FALSE ") && !X::ToBool("n") && !X::ToBool("0"));
+    assert(!X::ToBool("\xC2\xA0false\xC2\xA0"));
     assert(X::ToBool("off") && X::ToBool("yes"));
 
     let i8_value:  i8  = -7;
