@@ -40,6 +40,9 @@ fn any_json5_fixture_value(name: const u8[:]) -> X::Any {
     }
     if name == "string" { return X::AnyString("quote\" slash\\ line\n"); }
     if name == "binary" { return X::AnyBinary("bytes"); }
+    if name == "timestamp" {
+        return X::AnyTimestamp(X::Timestamp { UnixSeconds: 1709258584, Nanoseconds: 123456789 });
+    }
     if name == "empty-array" || name == "empty-map" || name == "array" || name == "string-map" || name == "nested-string-map" || name == "html-map" {
         let source: const u8[:] = if name == "empty-array" { "[]" }
             else if name == "empty-map" { "{}" }
@@ -132,7 +135,7 @@ fn main() {
         }
         case_count++;
     }
-    assert(case_count == 28);
+    assert(case_count == 29);
 
     var signed_map_builder = X::AnyMapBegin();
     let signed_value = X::AnyString("seven");

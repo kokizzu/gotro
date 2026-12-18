@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
 func anyJSON5ParityFixtureValue(name string) any {
@@ -41,6 +42,8 @@ func anyJSON5ParityFixtureValue(name string) any {
 		return `quote" slash\ line` + "\n"
 	case "binary":
 		return []byte("bytes")
+	case "timestamp":
+		return time.Date(2024, time.March, 1, 2, 3, 4, 123456789, time.UTC)
 	case "empty-array":
 		return []any{}
 	case "empty-map":
@@ -102,7 +105,7 @@ func TestAnyJson5ParityFixture(t *testing.T) {
 	if err := scanner.Err(); err != nil {
 		t.Fatalf("read shared Go/Goose JSON5 fixture: %v", err)
 	}
-	if caseCount != 28 {
-		t.Fatalf("shared Go/Goose JSON5 fixture has %d cases, want 28", caseCount)
+	if caseCount != 29 {
+		t.Fatalf("shared Go/Goose JSON5 fixture has %d cases, want 29", caseCount)
 	}
 }
