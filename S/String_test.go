@@ -243,6 +243,43 @@ func TestJSONNumericArrayBoundaries(t *testing.T) {
 	}
 }
 
+func TestJSONDecodePartialResults(t *testing.T) {
+	gotStrings, ok := JsonAsStrArr(`["first",1,"last"]`)
+	if ok || !reflect.DeepEqual(gotStrings, []string{"first", "", "last"}) {
+		t.Fatalf("JSON string-array partial result mismatch: %#v, %v", gotStrings, ok)
+	}
+	gotStrings, ok = JsonAsStrArr(`["first","last"`)
+	if ok || !reflect.DeepEqual(gotStrings, []string{}) {
+		t.Fatalf("malformed JSON string-array partial result mismatch: %#v, %v", gotStrings, ok)
+	}
+	gotMap := JsonToStrStrMap(`{"good":"yes","bad":1,"last":"done"}`)
+	wantMap := map[string]string{"good": "yes", "bad": "", "last": "done"}
+	if !reflect.DeepEqual(gotMap, wantMap) {
+		t.Fatalf("JSON string-map partial result mismatch: %#v", gotMap)
+	}
+	gotMap = JsonToStrStrMap(`{"good":"yes","last":"done",`)
+	if !reflect.DeepEqual(gotMap, map[string]string{}) {
+		t.Fatalf("malformed JSON string-map partial result mismatch: %#v", gotMap)
+	}
+	gotInts, ok := JsonAsIntArr(`[1,"bad",3]`)
+	if ok || !reflect.DeepEqual(gotInts, []int64{1, 0, 3}) {
+		t.Fatalf("JSON integer-array partial result mismatch: %#v, %v", gotInts, ok)
+	}
+	for _, input := range []string{`[1,9223372036854775808,3]`, `[1,1.5,3]`, `[1,1e0,3]`} {
+		if got, ok := JsonAsIntArr(input); ok || !reflect.DeepEqual(got, []int64{1, 0, 3}) {
+			t.Errorf("JsonAsIntArr(%q) partial mismatch: %#v, %v", input, got, ok)
+		}
+	}
+	gotFloats, ok := JsonAsFloatArr(`[1,true,3]`)
+	if ok || !reflect.DeepEqual(gotFloats, []float64{1, 0, 3}) {
+		t.Fatalf("JSON float-array partial result mismatch: %#v, %v", gotFloats, ok)
+	}
+	gotFloats, ok = JsonAsFloatArr(`[1,1e309,3]`)
+	if ok || !reflect.DeepEqual(gotFloats, []float64{1, 0, 3}) {
+		t.Fatalf("JSON float-array overflow partial mismatch: %#v, %v", gotFloats, ok)
+	}
+}
+
 func TestEncodingJSONNullTypedMapValuesUseZeroValues(t *testing.T) {
 	var ints map[string]int64
 	if err := json.Unmarshal([]byte(`{"nil":null,"count":7}`), &ints); err != nil || ints["nil"] != 0 || ints["count"] != 7 {

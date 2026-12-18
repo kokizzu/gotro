@@ -4068,16 +4068,28 @@ fn json_is_null_text(text: const u8[:]) -> bool {
 fn JsonAsIntArr(text: u8[:]) -> i64[>..], bool {
     var result: i64[>..] = [];
     if json_is_null_text(text) { return result, true; }
+    var values_valid = true;
     var reader = json::reader(text);
     json::each_element(reader) {
-        if json::peek(reader) == 'n' {
+        let first = json::peek(reader);
+        if first == 'n' {
             json::skip(reader);
             result.push(0);
+        } else if first == '-' || (first >= '0' && first <= '9') {
+            let start = reader.pos;
+            json::skip(reader);
+            let value, ok = AsI(reader.text[start..reader.pos]);
+            if ok { result.push(value); }
+            else { result.push(0); values_valid = false; }
         } else {
-            result.push(json::read_int(reader));
+            json::skip(reader);
+            result.push(0);
+            values_valid = false;
         }
     };
-    return result, json::finish(reader);
+    let syntax_valid = json::finish(reader);
+    if !syntax_valid { result.clear(); }
+    return result, syntax_valid && values_valid;
 }
 
 fn JsonAsFloatArr(text: u8[:]) -> f64[>..], bool {
@@ -4086,16 +4098,23 @@ fn JsonAsFloatArr(text: u8[:]) -> f64[>..], bool {
     var values_valid = true;
     var reader = json::reader(text);
     json::each_element(reader) {
-        if json::peek(reader) == 'n' {
+        let first = json::peek(reader);
+        if first == 'n' {
             json::skip(reader);
             result.push(0.0);
-        } else {
+        } else if first == '-' || (first >= '0' && first <= '9') {
             let value = json::read_number(reader);
-            if !is_finite(value) { values_valid = false; }
-            result.push(value);
+            if is_finite(value) { result.push(value); }
+            else { result.push(0.0); values_valid = false; }
+        } else {
+            json::skip(reader);
+            result.push(0.0);
+            values_valid = false;
         }
     };
-    return result, json::finish(reader) && values_valid;
+    let syntax_valid = json::finish(reader);
+    if !syntax_valid { result.clear(); }
+    return result, syntax_valid && values_valid;
 }
 
 fn JsonAsStrArr(text: u8[:]) -> A::StringList, bool {
@@ -4104,17 +4123,24 @@ fn JsonAsStrArr(text: u8[:]) -> A::StringList, bool {
     var normalized: u8[>..] = [];
     let parse_text = json_normalize_input(text, false, normalized);
     var reader = json::reader(parse_text);
+    var values_valid = true;
     var scratch: u8[>..] = [];
     json::each_element(reader) {
         var value: u8[>..] = [];
-        if json::peek(reader) == 'n' {
+        let first = json::peek(reader);
+        if first == 'n' {
             json::skip(reader);
-        } else {
+        } else if first == '"' {
             value.append(json::read_string(reader, scratch));
+        } else {
+            json::skip(reader);
+            values_valid = false;
         }
         A::StringListPush(result, value);
     };
-    return result, json::finish(reader);
+    let syntax_valid = json::finish(reader);
+    if !syntax_valid { A::StringListClear(result); }
+    return result, syntax_valid && values_valid;
 }
 
 fn json5_skip_space(text: const u8[:], cursor: i64&) -> bool {
@@ -4493,16 +4519,22 @@ fn Json5AsStrArr(text: u8[:]) -> A::StringList, bool {
 fn JsonAsStrStrMap(text: u8[:], backing: u8[>..]&) -> dictionary<const u8[:], const u8[:]>, bool {
     var result = dictionary<const u8[:], const u8[:]> {};
     if json_is_null_text(text) { return result, true; }
+    let original_backing_len = backing.len;
     var normalized: u8[>..] = [];
     let parse_text = json_normalize_input(text, false, normalized);
     var reader = json::reader(parse_text);
     var scratch: u8[>..] = [];
+    var values_valid = true;
     json::each_member(reader) { key =>
         var value: u8[>..] = [];
-        if json::peek(reader) == 'n' {
+        let first = json::peek(reader);
+        if first == 'n' {
             json::skip(reader);
-        } else {
+        } else if first == '"' {
             value.append(json::read_string(reader, scratch));
+        } else {
+            json::skip(reader);
+            values_valid = false;
         }
         var key_text: u8[>..] = [];
         key_text.push('"');
@@ -4521,9 +4553,10 @@ fn JsonAsStrStrMap(text: u8[:], backing: u8[>..]&) -> dictionary<const u8[:], co
     };
     if !json::finish(reader) {
         result = dictionary<const u8[:], const u8[:]> {};
+        while backing.len > original_backing_len { backing.pop(); }
         return result, false;
     }
-    return result, true;
+    return result, values_valid;
 }
 
 fn primitive_map_copy_key(key: const u8[:], backing: u8[>..]&) -> const u8[:] {
@@ -4699,8 +4732,7 @@ fn JsonToStrArr(text: u8[:]) -> A::StringList {
 }
 
 fn JsonToStrStrMap(text: u8[:], backing: u8[>..]&) -> dictionary<const u8[:], const u8[:]> {
-    let result, ok = JsonAsStrStrMap(text, backing);
-    if !ok { return dictionary<const u8[:], const u8[:]> {}; }
+    let result, _ = JsonAsStrStrMap(text, backing);
     return result;
 }
 

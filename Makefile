@@ -291,6 +291,12 @@ test-s-json-numeric-parity:
 	go test -count=1 ./S -run '^TestJSONNumericArrayBoundaries$$'
 	$(MAKE) -s goose-test-file TEST_FILE=S/String_test.goose
 
+.PHONY: test-s-json-error-parity
+# Go/Goose checked JSON decode results after type errors.
+test-s-json-error-parity:
+	go test -count=1 ./S -run '^TestJSONDecodePartialResults$$'
+	$(MAKE) -s goose-test-file TEST_FILE=S/String_test.goose
+
 .PHONY: test-cb63-parity
 # Go and Goose signed CB63 helper behavior.
 test-cb63-parity: goose-fetch

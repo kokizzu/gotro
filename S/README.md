@@ -70,6 +70,11 @@ outside `i64`; float-array and typed float-map readers reject values that
 overflow `f64` while preserving finite subnormal values and negative zero.
 `JsonTreeAsFloat` also returns false when a number is outside the finite `f64`
 range.
+On valid JSON with element-value type or numeric-range errors, checked typed
+array decoders return their zero-valued entries and a false status, matching Go;
+malformed JSON returns an empty array. The checked string-map decoder preserves
+Go's partial fields for valid objects with wrong-typed values, while malformed
+syntax returns an empty map and rolls back bytes it appended to caller storage.
 Typed JSON string, integer, and float array readers map `null` elements to their
 zero values. Typed JSON map readers do the same for string, integer, unsigned
 integer, float, and boolean values, matching Go's `encoding/json` behavior.

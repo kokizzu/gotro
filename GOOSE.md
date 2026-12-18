@@ -1377,7 +1377,11 @@ The strict integer-array reader rejects fractions, exponents, and values
 outside `i64`; float arrays and typed float maps reject values that overflow
 `f64`, while preserving finite subnormal values and negative zero like Go.
 `JsonTreeAsFloat` returns false if a token cannot be represented as a finite
-`f64`.
+`f64`. For valid JSON with value-type or numeric-range errors, checked typed
+arrays return zero-valued entries and false like Go; malformed syntax returns
+an empty array. `JsonAsStrStrMap` keeps Go's partial fields on value-type errors,
+but clears malformed-input results and rolls back bytes appended to caller-owned
+storage.
 
 `S::MsgpAsStrIntMap`, `MsgpAsStrUIntMap`, `MsgpAsStrFloatMap`, and
 `MsgpAsStrBoolMap` decode strict string-keyed maps with those primitive values.

@@ -334,6 +334,18 @@ fn main() {
     assert(json_null_int_value[0] == 0 && json_null_int_value[1] == 7);
     let _, json_ints_bad = S::JsonAsIntArr("[1,\"two\"]");
     assert(!json_ints_bad);
+    let partial_json_ints, partial_json_ints_ok = S::JsonAsIntArr("[1,\"bad\",3]");
+    assert(!partial_json_ints_ok && partial_json_ints.len == 3);
+    assert(partial_json_ints[0] == 1 && partial_json_ints[1] == 0 && partial_json_ints[2] == 3);
+    let partial_json_int_overflow, partial_json_int_overflow_ok = S::JsonAsIntArr("[1,9223372036854775808,3]");
+    assert(!partial_json_int_overflow_ok && partial_json_int_overflow.len == 3);
+    assert(partial_json_int_overflow[0] == 1 && partial_json_int_overflow[1] == 0 && partial_json_int_overflow[2] == 3);
+    let partial_json_int_fraction, partial_json_int_fraction_ok = S::JsonAsIntArr("[1,1.5,3]");
+    assert(!partial_json_int_fraction_ok && partial_json_int_fraction.len == 3);
+    assert(partial_json_int_fraction[0] == 1 && partial_json_int_fraction[1] == 0 && partial_json_int_fraction[2] == 3);
+    let partial_json_int_exponent, partial_json_int_exponent_ok = S::JsonAsIntArr("[1,1e0,3]");
+    assert(!partial_json_int_exponent_ok && partial_json_int_exponent.len == 3);
+    assert(partial_json_int_exponent[0] == 1 && partial_json_int_exponent[1] == 0 && partial_json_int_exponent[2] == 3);
     let json_null_ints, json_null_ints_ok = S::JsonAsIntArr(" null \n");
     assert(json_null_ints_ok && json_null_ints.len == 0);
     let json_floats, json_floats_ok = S::JsonAsFloatArr("[1,2.5,-3]");
@@ -345,6 +357,12 @@ fn main() {
     let _, json_float_positive_overflow_ok = S::JsonAsFloatArr("[1e309]");
     let _, json_float_negative_overflow_ok = S::JsonAsFloatArr("[-1e309]");
     assert(!json_float_positive_overflow_ok && !json_float_negative_overflow_ok);
+    let partial_json_floats, partial_json_floats_ok = S::JsonAsFloatArr("[1,true,3]");
+    assert(!partial_json_floats_ok && partial_json_floats.len == 3);
+    assert(partial_json_floats[0] == 1.0 && partial_json_floats[1] == 0.0 && partial_json_floats[2] == 3.0);
+    let partial_json_float_overflow, partial_json_float_overflow_ok = S::JsonAsFloatArr("[1,1e309,3]");
+    assert(!partial_json_float_overflow_ok && partial_json_float_overflow.len == 3);
+    assert(partial_json_float_overflow[0] == 1.0 && partial_json_float_overflow[1] == 0.0 && partial_json_float_overflow[2] == 3.0);
     let json_null_float_value, json_null_float_value_ok = S::JsonAsFloatArr("[null,1.5]");
     assert(json_null_float_value_ok && json_null_float_value.len == 2);
     assert(json_null_float_value[0] == 0.0 && json_null_float_value[1] == 1.5);
@@ -360,6 +378,12 @@ fn main() {
     assert(A::StringListAt(json_null_value_words, 1) == "value");
     let _, json_words_bad = S::JsonAsStrArr("[\"ok\",false]");
     assert(!json_words_bad);
+    let partial_json_words, partial_json_words_ok = S::JsonAsStrArr("[\"first\",1,\"last\"]");
+    assert(!partial_json_words_ok && A::StringListLen(partial_json_words) == 3);
+    assert(A::StringListAt(partial_json_words, 0) == "first" && A::StringListAt(partial_json_words, 1) == "");
+    assert(A::StringListAt(partial_json_words, 2) == "last");
+    let malformed_json_words, malformed_json_words_ok = S::JsonAsStrArr("[\"first\",\"last\"");
+    assert(!malformed_json_words_ok && A::StringListLen(malformed_json_words) == 0);
     let json_null_words, json_null_words_ok = S::JsonAsStrArr("null");
     assert(json_null_words_ok && A::StringListLen(json_null_words) == 0);
     let unpaired_surrogate_words, unpaired_surrogate_words_ok = S::JsonAsStrArr("[\"\\uD800\",\"\\uDC00\",\"\\uD83D\\uDE00\"]");
@@ -658,10 +682,34 @@ fn main() {
     assert(json_null_map_value_ok && json_null_map_nil_value_ok && json_null_map_nil_value.len == 0);
     let _, wrong_json_map_value_ok = S::JsonAsStrStrMap("{\"good\":\"yes\",\"bad\":1}", string_map_storage);
     assert(!wrong_json_map_value_ok);
+    let partial_json_map, partial_json_map_ok = S::JsonAsStrStrMap(
+        "{\"good\":\"yes\",\"bad\":1,\"last\":\"done\"}", string_map_storage,
+    );
+    let partial_json_map_good = partial_json_map.get("good");
+    let partial_json_map_bad = partial_json_map.get("bad");
+    let partial_json_map_last = partial_json_map.get("last");
+    assert(!partial_json_map_ok && partial_json_map_good && partial_json_map_bad && partial_json_map_last);
+    if partial_json_map_good && partial_json_map_bad && partial_json_map_last {
+        assert(partial_json_map_good == "yes" && partial_json_map_bad == "" && partial_json_map_last == "done");
+    }
+    let partial_json_map_wrapper = S::JsonToStrStrMap(
+        "{\"good\":\"yes\",\"bad\":1,\"last\":\"done\"}", string_map_storage,
+    );
+    let partial_wrapper_good = partial_json_map_wrapper.get("good");
+    let partial_wrapper_bad = partial_json_map_wrapper.get("bad");
+    let partial_wrapper_last = partial_json_map_wrapper.get("last");
+    assert(partial_wrapper_good && partial_wrapper_bad && partial_wrapper_last);
+    if partial_wrapper_good && partial_wrapper_bad && partial_wrapper_last {
+        assert(partial_wrapper_good == "yes" && partial_wrapper_bad == "" && partial_wrapper_last == "done");
+    }
     let _, wrong_json_map_root_ok = S::JsonAsStrStrMap("[\"not an object\"]", string_map_storage);
     assert(!wrong_json_map_root_ok);
     let _, trailing_json_map_ok = S::JsonAsStrStrMap("{\"a\":\"b\"}x", string_map_storage);
     assert(!trailing_json_map_ok);
+    var malformed_json_storage: u8[>..] = [];
+    malformed_json_storage.push('x');
+    let _, malformed_json_map_ok = S::JsonAsStrStrMap("{\"good\":\"yes\",\"last\":\"done\",", malformed_json_storage);
+    assert(!malformed_json_map_ok && malformed_json_storage.len == 1 && malformed_json_storage[0] == 'x');
     let invalid_json_map = S::JsonToStrStrMap("{", string_map_storage);
     let invalid_json_key = invalid_json_map.get("any");
     assert(!invalid_json_key);
