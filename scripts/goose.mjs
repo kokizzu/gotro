@@ -5018,8 +5018,8 @@ async function runW2HttpClientIntegration() {
         final: explicitRefererDowngradeFinal.map((request) => request.headers.referer),
       })}, want explicit Referer preserved at both hops`);
     }
-    if (idnaRows.length !== 3 || idnaRequests.length !== idnaRows.length) {
-      throw new Error(`IDNA integration rows/requests = ${idnaRows.length}/${idnaRequests.length}, want 3/3`);
+    if (idnaRows.length !== 5 || idnaRequests.length !== idnaRows.length) {
+      throw new Error(`IDNA integration rows/requests = ${idnaRows.length}/${idnaRequests.length}, want 5/5`);
     }
     if (hostSanitizationRows.length !== 2 || hostSanitizationRequests.length !== hostSanitizationRows.length) {
       throw new Error(`Host sanitization integration rows/requests = ${hostSanitizationRows.length}/${hostSanitizationRequests.length}, want 2/2`);

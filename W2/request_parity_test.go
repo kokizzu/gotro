@@ -3522,8 +3522,8 @@ func expandW2HTTPResponseSequence(raw string) string {
 
 func TestW2SharedNetHTTPClientIDNAParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_idna.tsv", 3, "|")
-	if len(rows) != 3 {
-		t.Fatalf("shared IDNA cases = %d, want 3", len(rows))
+	if len(rows) != 5 {
+		t.Fatalf("shared IDNA cases = %d, want 5", len(rows))
 	}
 	var port string
 	wantHosts := make(map[string]string, len(rows))

@@ -824,15 +824,16 @@ provides the Go transport's aggregate response-header cap, counting interim
 request `Host` uses the case-preserving Punycode form, while transport lookup
 and the default TLS server name use a lowercased A-label. Shared cases cover
 Go's distinct `BÜCHER.example` outputs (`xn--BCHER-2pa.example` in `Host`,
-`xn--bcher-kva.example` for dialing), as well as Cyrillic and `bücher.example`.
-The Goose integration checks the emitted `Host`; Go's paired test checks
-`GetConn`, custom `DialContext`, and the request `Host`. The shared redirect
-policy fixture checks Unicode/Punycode same-host and subdomain handling. Goose
-does not expose Go's per-host resolver callback or `DNSStart`/`DNSDone` trace
-events. A separate TLS 1.3 integration verifies Punycode SNI and certificate
-name against a local trusted certificate; Goose's HTTP/2 branch of Go's test
-is not covered. This conversion does not implement full UTS #46 mapping,
-Unicode normalization, or complete IDNA validation. `Do` derives Basic
+`xn--bcher-kva.example` for dialing), Cyrillic, `bücher.example`, fullwidth
+ASCII letters, and the U+3002 dot separator. The Goose integration checks the
+emitted `Host`; Go's paired test checks `GetConn`, custom `DialContext`, and the
+request `Host`. The shared redirect policy fixture checks Unicode/Punycode
+same-host and subdomain handling. Goose does not expose Go's per-host resolver
+callback or `DNSStart`/`DNSDone` trace events. A separate TLS 1.3 integration
+verifies Punycode SNI and certificate name against a local trusted certificate;
+Goose's HTTP/2 branch of Go's test is not covered. Lookup mapping covers case,
+fullwidth ASCII, and Unicode dot separators, but not all UTS #46 mappings, NFC
+normalization, or complete IDNA validation. `Do` derives Basic
 authorization from destination
 URL userinfo when no non-empty explicit Authorization is supplied. Nine
 shared cases cover escaped and empty credentials, explicit-header precedence,

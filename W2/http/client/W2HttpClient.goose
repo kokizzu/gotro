@@ -3849,12 +3849,33 @@ fn IDNAPunycodeToASCII(host: const u8[:]) -> u8[>..], bool {
     return w2_idna_host_to_ascii(host, false);
 }
 
-// IDNALookupToASCII lowercases the Unicode hostname before encoding, matching
-// the A-label Go passes to its transport resolver. Full UTS #46 mapping and
-// NFC normalization remain unsupported.
+// IDNALookupToASCII applies Go's lowercase, width, and separator mappings before
+// encoding. Other UTS #46 mappings, NFC normalization, and complete IDNA
+// validation remain unsupported.
 fn IDNALookupToASCII(host: const u8[:]) -> u8[>..], bool {
-    let lower_host = S::ToLower(host);
+    let mapped_host, mapping_ok = w2_idna_lookup_map(host);
+    if !mapping_ok { return [], false; }
+    let lower_host = S::ToLower(mapped_host);
     return IDNAToASCII(lower_host);
+}
+
+fn w2_idna_lookup_map(host: const u8[:]) -> u8[>..], bool {
+    if host.len == 0 || host.len > 255 { return [], false; }
+    var mapped: u8[>..] = [];
+    var position = 0;
+    while position < host.len {
+        let codepoint, next_position, valid = w2_idna_decode_utf8(host, position);
+        if !valid { return [], false; }
+        if codepoint == 0x3002 || codepoint == 0xFF61 {
+            mapped.push('.');
+        } else if codepoint >= 0xFF01 && codepoint <= 0xFF5E {
+            mapped.push((codepoint - 0xFEE0) as! u8);
+        } else {
+            mapped.append(host[position..next_position]);
+        }
+        position = next_position;
+    }
+    return mapped, true;
 }
 
 fn w2_idna_host_to_ascii(host: const u8[:], lowercase_ascii: bool) -> u8[>..], bool {

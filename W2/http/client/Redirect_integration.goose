@@ -1472,12 +1472,17 @@ fn verify_idna_cases(port: i64) {
         http::free(session);
         cases++;
     }
-    assert(cases == 3);
+    assert(cases == 5);
 
     let request_host, request_host_ok = W2HttpClient::IDNAPunycodeToASCII("BÜCHER.example");
     let dial_host, dial_host_ok = W2HttpClient::IDNALookupToASCII("BÜCHER.example");
     assert(request_host_ok && request_host == "xn--BCHER-2pa.example");
     assert(dial_host_ok && dial_host == "xn--bcher-kva.example");
+
+    let width_host, width_host_ok = W2HttpClient::IDNALookupToASCII("ＥＸＡＭＰＬＥ.com");
+    let separator_host, separator_host_ok = W2HttpClient::IDNALookupToASCII("example。com");
+    assert(width_host_ok && width_host == "example.com");
+    assert(separator_host_ok && separator_host == "example.com");
 
     let _, invalid_leading_hyphen = W2HttpClient::IDNAToASCII("-invalid.example");
     let _, invalid_empty_label = W2HttpClient::IDNAToASCII("example..test");
