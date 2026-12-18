@@ -130,6 +130,7 @@ test-l:
 test-goose-struct-mapper:
 	go test ./M -run '^TestGenerateGooseStructMapperSource'
 	$(MAKE) -s goose-test-file TEST_FILE=M/StructMapperMsgpack_test.goose
+	$(MAKE) -s goose-test-file TEST_FILE=M/StructMapperCrypto_test.goose
 	$(MAKE) -s goose-test-file TEST_FILE=M/StructMapperTime_test.goose
 
 # Goose PostgreSQL array parameter text matches lib/pq's pq.Array encodings.
@@ -182,6 +183,7 @@ update-goose-struct-mapper-fixtures:
 	$(MAKE) -s goose-format-file GOOSE_FILE=M/StructMapper_test.goose
 	$(MAKE) -s goose-format-file GOOSE_FILE=M/StructMapperCollections_test.goose
 	$(MAKE) -s goose-format-file GOOSE_FILE=M/StructMapperMsgpack_test.goose
+	$(MAKE) -s goose-format-file GOOSE_FILE=M/StructMapperCrypto_test.goose
 	$(MAKE) -s goose-format-file GOOSE_FILE=M/StructMapperTime_test.goose
 
 # Runtime contract tests for the generated W2 JavaScript REST client.

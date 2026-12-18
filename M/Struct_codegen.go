@@ -16,10 +16,11 @@ import (
 // by GenerateGooseStructMapperSource. GooseTypeName defaults to TypeName and
 // XImportPath defaults to ../X for a generated Goose file stored beside M.
 type GooseStructMapperOptions struct {
-	TypeName      string
-	GooseTypeName string
-	XImportPath   string
-	TagName       string // Go struct tag for field names; defaults to "json".
+	TypeName               string
+	GooseTypeName          string
+	XImportPath            string
+	TagName                string // Go struct tag for field names; defaults to "json".
+	GenerateCryptoAdapters bool   // Emit typed AES and AES-GCM decrypt helpers for the root record.
 }
 
 type gooseStructMapperField struct {
@@ -54,7 +55,9 @@ type gooseStructMapperContext struct {
 
 // GenerateGooseStructMapperSource emits a Goose record and typed converters
 // between that record and X::Any string-keyed maps. It parses Go source at
-// generation time; generated Goose code has no reflection dependency.
+// generation time; generated Goose code has no reflection dependency. When
+// GenerateCryptoAdapters is enabled, it also emits typed AES and AES-GCM
+// decrypt helpers for the root record, using its configured tag namespace.
 //
 // Exported scalar fields (including imported time.Time), pointers to supported
 // fields, nested local structs, fixed-size arrays with literal lengths and
@@ -167,7 +170,17 @@ func GenerateGooseStructMapperSource(source []byte, options GooseStructMapperOpt
 		importPath := gooseMapperRelatedImport(options.XImportPath, name)
 		fmt.Fprintf(&output, "import %s from %s;\n", name, gooseMapperQuote(importPath))
 	}
-	fmt.Fprintf(&output, "import X from %s;\n\n", gooseMapperQuote(options.XImportPath))
+	fmt.Fprintf(&output, "import X from %s;\n", gooseMapperQuote(options.XImportPath))
+	if options.GenerateCryptoAdapters {
+		output.WriteString("import bignum from \"SorinS/bigmongoose@v0.9.5\";\n")
+		output.WriteString("import bignum.aes;\n")
+		output.WriteString("import bignum.gcm;\n")
+		output.WriteString("import bignum.bcrypt;\n")
+		output.WriteString("import entropy from \"SorinS/entropygoose@v0.9.5\";\n")
+		cryptoImportPath := gooseMapperRelatedImport(options.XImportPath, "S/Crypto")
+		fmt.Fprintf(&output, "import SCrypto from %s;\n", gooseMapperQuote(cryptoImportPath))
+	}
+	output.WriteString("\n")
 	fixedStringDefaults := options.GooseTypeName + "FixedStringDefaults"
 	if gooseMapperHasFixedStringArrays(mapper.order) {
 		fmt.Fprintf(&output, "fn %s(count: i64) -> A::StringList {\n", fixedStringDefaults)
@@ -185,7 +198,23 @@ func GenerateGooseStructMapperSource(source []byte, options GooseStructMapperOpt
 			return "", err
 		}
 	}
+	if options.GenerateCryptoAdapters {
+		gooseMapperWriteCryptoAdapters(&output, root)
+	}
 	return output.String(), nil
+}
+
+func gooseMapperWriteCryptoAdapters(output *strings.Builder, mapped *gooseStructMapperStruct) {
+	fmt.Fprintf(output, "fn %sDecryptAES(encrypted: const u8[:], key: const u8[:], out: %s&) -> bool {\n", mapped.gooseName, mapped.gooseName)
+	output.WriteString("    let value, decrypted = SCrypto::DecryptAESAny(encrypted, key);\n")
+	output.WriteString("    if !decrypted { return false; }\n")
+	fmt.Fprintf(output, "    return %sFromAny(value, out);\n", mapped.gooseName)
+	output.WriteString("}\n\n")
+	fmt.Fprintf(output, "fn %sDecryptAESGCM(encrypted: const u8[:], key: const u8[:], out: %s&) -> bool {\n", mapped.gooseName, mapped.gooseName)
+	output.WriteString("    let value, decrypted = SCrypto::DecryptAESGCMAny(encrypted, key);\n")
+	output.WriteString("    if !decrypted { return false; }\n")
+	fmt.Fprintf(output, "    return %sFromAny(value, out);\n", mapped.gooseName)
+	output.WriteString("}\n\n")
 }
 
 func gooseMapperRelatedImport(xImportPath, packageName string) string {

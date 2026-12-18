@@ -30,6 +30,9 @@ func TestGenerateGooseStructMapperSource(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GenerateGooseStructMapperSource: %v", err)
 	}
+	if strings.Contains(generated, "SCrypto::") || strings.Contains(generated, "import SCrypto") {
+		t.Fatal("crypto adapters and their dependency imports must stay opt-in")
+	}
 	for _, want := range []string{
 		"import std;\nimport binary;\nimport dictionary;\nimport os;\nimport base64;\nimport hash from \"github.com/kaitk/goose-hash@v0.0.4\";\nimport json;\nimport A from \"../A\";\nimport B from \"../B\";\nimport F from \"../F\";\nimport I from \"../I\";\nimport S from \"../S\";\nimport X from \"../X\";",
 		"root struct AccountRecord {\n    ID:     u64,\n    Small:  i8,\n    Active: bool,\n    Score:  f32,\n    Name:   u8[>..] = [],\n    Data:   u8[>..] = [],",
@@ -121,6 +124,84 @@ func TestGenerateGooseStructMapperSourceMessagePackTags(t *testing.T) {
 		t.Fatalf("compiled Goose MessagePack mapper fixture is stale; regenerate its generated section")
 	}
 }
+
+func TestGenerateGooseStructMapperSourceCryptoAdapters(t *testing.T) {
+	generated, err := GenerateGooseStructMapperSource(gooseMapperMessagePackFixtureSource(), GooseStructMapperOptions{
+		TypeName:               "TtReply",
+		GooseTypeName:          "TtReplyRecord",
+		TagName:                "msgpack",
+		GenerateCryptoAdapters: true,
+	})
+	if err != nil {
+		t.Fatalf("GenerateGooseStructMapperSource with crypto adapters: %v", err)
+	}
+	for _, want := range []string{
+		`import SCrypto from "../S/Crypto";`,
+		`import bignum from "SorinS/bigmongoose@v0.9.5";`,
+		`import entropy from "SorinS/entropygoose@v0.9.5";`,
+		"fn TtReplyRecordDecryptAES(encrypted: const u8[:], key: const u8[:], out: TtReplyRecord&) -> bool {",
+		"let value, decrypted = SCrypto::DecryptAESAny(encrypted, key);",
+		"return TtReplyRecordFromAny(value, out);",
+		"fn TtReplyRecordDecryptAESGCM(encrypted: const u8[:], key: const u8[:], out: TtReplyRecord&) -> bool {",
+		"let value, decrypted = SCrypto::DecryptAESGCMAny(encrypted, key);",
+	} {
+		if !strings.Contains(generated, want) {
+			t.Errorf("generated mapper missing crypto adapter fragment %q:\n%s", want, generated)
+		}
+	}
+
+	fixture, err := os.ReadFile("StructMapperCrypto_test.goose")
+	if err != nil {
+		t.Fatalf("read compiled Goose crypto mapper fixture: %v", err)
+	}
+	mainStart := bytes.Index(fixture, []byte("fn main() {"))
+	if mainStart < 0 || !bytes.Equal(fixture[:mainStart], []byte(generated)) {
+		t.Fatalf("compiled Goose crypto mapper fixture is stale; regenerate its generated section")
+	}
+}
+
+const gooseMapperCryptoFixtureMain = `fn main() {
+    let original = TtReplyRecord { ID: 42, DisplayName: "Ada Lovelace", .. };
+    let value = TtReplyRecordToAny(original);
+
+    let aes_encrypted, aes_encrypt_ok = SCrypto::EncryptAESAny(value, "gotro-test-key");
+    assert(aes_encrypt_ok);
+    var aes_decoded = TtReplyRecord { .. };
+    assert(TtReplyRecordDecryptAES(aes_encrypted, "gotro-test-key", aes_decoded));
+    assert(aes_decoded.ID == original.ID && aes_decoded.DisplayName == original.DisplayName);
+
+    let gcm_key = "0123456789abcdef0123456789abcdef";
+    let gcm_encrypted, gcm_encrypt_ok = SCrypto::EncryptAESGCMAny(value, gcm_key);
+    assert(gcm_encrypt_ok);
+    var gcm_decoded = TtReplyRecord { .. };
+    assert(TtReplyRecordDecryptAESGCM(gcm_encrypted, gcm_key, gcm_decoded));
+    assert(gcm_decoded.ID == original.ID && gcm_decoded.DisplayName == original.DisplayName);
+
+    var unchanged = TtReplyRecord { ID: 99, DisplayName: "preserved", .. };
+    assert(!TtReplyRecordDecryptAES("invalid!", "gotro-test-key", unchanged));
+    assert(unchanged.ID == 99 && unchanged.DisplayName == "preserved");
+
+    var bad_record_builder = X::AnyMapBegin();
+    let bad_id = X::AnyString("not an unsigned integer");
+    assert(X::AnyMapAppendString(bad_record_builder, "user_id", bad_id));
+    let bad_record = X::AnyMapFinish(bad_record_builder);
+    let bad_record_encrypted, bad_record_encrypt_ok = SCrypto::EncryptAESAny(bad_record, "gotro-test-key");
+    assert(bad_record_encrypt_ok);
+    assert(!TtReplyRecordDecryptAES(bad_record_encrypted, "gotro-test-key", unchanged));
+    assert(unchanged.ID == 99 && unchanged.DisplayName == "preserved");
+
+    var wrong_key: u8[>..] = [];
+    wrong_key.append(gcm_key);
+    wrong_key[0] ^= 1;
+    assert(!TtReplyRecordDecryptAESGCM(gcm_encrypted, wrong_key, unchanged));
+    assert(unchanged.ID == 99 && unchanged.DisplayName == "preserved");
+    let bad_record_gcm_encrypted, bad_record_gcm_encrypt_ok = SCrypto::EncryptAESGCMAny(bad_record, gcm_key);
+    assert(bad_record_gcm_encrypt_ok);
+    assert(!TtReplyRecordDecryptAESGCM(bad_record_gcm_encrypted, gcm_key, unchanged));
+    assert(unchanged.ID == 99 && unchanged.DisplayName == "preserved");
+
+    print("Gotro Goose generated typed AES mapper tests: ok");
+}`
 
 func gooseMapperCollectionsFixtureSource() []byte {
 	return []byte("package example\n" +
@@ -736,6 +817,18 @@ func TestUpdateGooseStructMapperFixtures(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := updateGooseMapperFixture("StructMapperMsgpack_test.goose", generated, gooseMapperMessagePackFixtureMain); err != nil {
+		t.Fatal(err)
+	}
+	generated, err = GenerateGooseStructMapperSource(gooseMapperMessagePackFixtureSource(), GooseStructMapperOptions{
+		TypeName:               "TtReply",
+		GooseTypeName:          "TtReplyRecord",
+		TagName:                "msgpack",
+		GenerateCryptoAdapters: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := updateGooseMapperFixture("StructMapperCrypto_test.goose", generated, gooseMapperCryptoFixtureMain); err != nil {
 		t.Fatal(err)
 	}
 }

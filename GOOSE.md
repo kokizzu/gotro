@@ -702,6 +702,10 @@ cutset by decoded UTF-8 code points rather than individual bytes.
   unknown keys, preserves existing values
   for missing fields, treats null map values as dynamic null, marks pointer
   fields absent on null, and leaves the record unchanged if a value is invalid.
+  Set `GenerateCryptoAdapters: true` in `GooseStructMapperOptions` to emit
+  typed AES and AES-GCM decrypt functions for the root record. They decrypt through
+  `SCrypto::DecryptAESAny`/`DecryptAESGCMAny`, then apply the generated checked
+  mapper using the selected tag namespace.
 - The old QLDB adapter is omitted because AWS has shut the service down. Several
   other `D/*` folders only provide Docker test helpers, not Gotro client
   adapters, so they are not missing Goose drivers.
@@ -920,8 +924,15 @@ with Go's `S.EncryptAES` for values serialized to the same MessagePack bytes;
 `SCrypto::DecryptAESAny` decodes envelopes into tagged `X::Any` values,
 including nested maps and arrays. The byte-oriented helper still accepts one
 already-encoded MessagePack value. Decoding into a custom Goose
-record still requires a caller-specific mapper. The legacy AES-CTR format has
-no authentication tag.
+record requires a caller-specific mapper. For generated Go struct mappers, set
+`GenerateCryptoAdapters: true` in `GooseStructMapperOptions` to generate
+`<Record>DecryptAES` and `<Record>DecryptAESGCM` functions. These provide the
+typed decrypt-into-record workflow without runtime reflection. AES-GCM
+authenticates before mapping, and either helper returns false without changing
+the output record when decryption or field validation fails. The generated
+adapter supports the same field types and tag rules documented above; arbitrary
+Go records still cannot be introspected by Goose at runtime. The legacy AES-CTR
+format has no authentication tag.
 
 `SCrypto::EncryptAESGCMMsgpack`, `SCrypto::EncryptAESGCMAny`,
 `SCrypto::DecryptAESGCMMsgpack`, and `SCrypto::DecryptAESGCMAny` use the same
