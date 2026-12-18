@@ -9,6 +9,7 @@
 .PHONY: test-ramcache-parity
 .PHONY: test-meili-task-terminal-parity
 .PHONY: test-string-numeric-parity
+.PHONY: test-s-quotes-parity
 .PHONY: test-a-array-parity
 .PHONY: test-i-integer-parity
 .PHONY: test-basic-formatting-parity
@@ -61,6 +62,11 @@ test-l-file-parity:
 # Go oracle and Goose coverage for numeric string parser boundaries.
 test-string-numeric-parity:
 	go test -count=1 ./S -run '^TestNumericAndJsonHelpers$$'
+	$(MAKE) -s goose-test-file TEST_FILE=S/String_test.goose
+
+# Go/Goose parity for SQL/JSON quoting across invalid UTF-8 and Unicode separators.
+test-s-quotes-parity:
+	go test -count=1 ./S -run '^(TestJsonQuotes|TestQuoteEscapingPreservesInvalidUTF8AndSeparators|TestSanitizeHelpers)$$'
 	$(MAKE) -s goose-test-file TEST_FILE=S/String_test.goose
 
 .PHONY: test-w2-mail

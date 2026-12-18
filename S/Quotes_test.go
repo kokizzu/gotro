@@ -1,6 +1,7 @@
 package S
 
 import (
+	"bytes"
 	"strings"
 	"testing"
 )
@@ -39,6 +40,18 @@ func TestJsonQuotes(t *testing.T) {
 	}
 }
 
+func TestQuoteEscapingPreservesInvalidUTF8AndSeparators(t *testing.T) {
+	source := []byte{0xff, 0, 0xe2, 0x80, 0xa8, '\'', '"', '\\', '\n'}
+	wantDouble := []byte{'"', 0xff, 0, 0xe2, 0x80, 0xa8, '\'', '\\', '"', '\\', '\\', '\\', 'n', '"'}
+	wantSingle := []byte{'\'', 0xff, 0, 0xe2, 0x80, 0xa8, '\\', '\'', '"', '\\', '\\', '\\', 'n', '\''}
+	if got := []byte(ZJJ(string(source))); !bytes.Equal(got, wantDouble) {
+		t.Fatalf("ZJJ invalid UTF-8/Unicode separator mismatch: got % x, want % x", got, wantDouble)
+	}
+	if got := []byte(ZJ(string(source))); !bytes.Equal(got, wantSingle) {
+		t.Fatalf("ZJ invalid UTF-8/Unicode separator mismatch: got % x, want % x", got, wantSingle)
+	}
+}
+
 func TestSanitizeHelpers(t *testing.T) {
 	src := " <a>'\"\\% "
 	if got := Z(src); got != `'&lt;a&gt;&apos;&quot;\\%'` {
@@ -55,6 +68,10 @@ func TestSanitizeHelpers(t *testing.T) {
 	}
 	if got := XSS(src); got != `&lt;a&gt;&apos;&quot;\%` {
 		t.Fatalf("XSS mismatch: %q", got)
+	}
+	unicodeSpaced := "\u3000<x>\u2028&'\"\u3000"
+	if got, want := XSS(unicodeSpaced), "&lt;x&gt;\u2028&&apos;&quot;"; got != want {
+		t.Fatalf("XSS Unicode whitespace/separator mismatch: got %q, want %q", got, want)
 	}
 }
 
