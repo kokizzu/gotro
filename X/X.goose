@@ -1067,6 +1067,10 @@ fn AnyMapGetBoolValue(value: Any&, key: const u8[:]) -> bool {
     if item.kind == AnyTag.Int { return item.scalar_value != 0; }
     if item.kind == AnyTag.UInt { return item.scalar_value != 0; }
     if item.kind == AnyTag.Float { return item.float_value != 0.0; }
+    if AnyKind(item) == AnyKindExtension {
+        let _, timestamp_ok = ToTime(item);
+        return timestamp_ok;
+    }
     let text, text_ok = AnyAsString(item);
     if text_ok {
         let normalized = ToLowerAscii(trim(text));

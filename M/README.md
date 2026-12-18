@@ -422,6 +422,9 @@ M.SX{`test`:234.345,`coba`:`buah`,`angka`:float64(123),`salah`:123}
     m.GetBool(`angka`) // bool(true)
     m.GetBool(`salah`) // bool(false)
 
+For a Goose dynamic map, a valid MessagePack timestamp extension is truthy, as
+Go's `time.Time.String()` value is nonempty.
+
 #### func (SX) GetFloat
 
 ```go

@@ -1039,6 +1039,8 @@ fn main() {
     assert(M::GetStr(timestamp_string_map, "timestamp") == "1970-01-01 00:00:00.123456 +0000 UTC");
     assert(M::GetStr(timestamp_string_map, "pre_epoch") == "1969-12-31 23:59:59.987654321 +0000 UTC");
     assert(M::GetStr(timestamp_string_map, "zero") == "0001-01-01 00:00:00 +0000 UTC");
+    assert(M::GetBool(timestamp_string_map, "timestamp"));
+    assert(M::GetBool(timestamp_string_map, "zero"));
     let u64_max_string = X::AnyString("18446744073709551615");
     assert(M::Set(dynamic_getters, "u64str", u64_max_string));
     assert(M::GetUint(dynamic_getters, "u64str") == 18446744073709551615);

@@ -553,26 +553,28 @@ func TestSXPrimitiveGettersMoreBranches(t *testing.T) {
 		"s_nilptr":              nilStr,
 		"s_bad":                 struct{}{},
 
-		"b_int":      int(1),
-		"b_int_zero": int(0),
-		"b_i8":       int8(1),
-		"b_i16":      int16(1),
-		"b_i32":      int32(1),
-		"b_i64":      int64(1),
-		"b_u":        uint(1),
-		"b_u8":       uint8(1),
-		"b_u16":      uint16(1),
-		"b_u32":      uint32(1),
-		"b_u64":      uint64(1),
-		"b_f32":      float32(1),
-		"b_f64":      float64(1),
-		"b_s_false":  " false ",
-		"b_s_f":      "f",
-		"b_s_zero":   "0",
-		"b_s_empty":  "",
-		"b_s_true":   "yes",
-		"b_str_obj":  codegenStringer{},
-		"b_bad":      struct{}{},
+		"b_int":            int(1),
+		"b_int_zero":       int(0),
+		"b_i8":             int8(1),
+		"b_i16":            int16(1),
+		"b_i32":            int32(1),
+		"b_i64":            int64(1),
+		"b_u":              uint(1),
+		"b_u8":             uint8(1),
+		"b_u16":            uint16(1),
+		"b_u32":            uint32(1),
+		"b_u64":            uint64(1),
+		"b_f32":            float32(1),
+		"b_f64":            float64(1),
+		"b_s_false":        " false ",
+		"b_s_f":            "f",
+		"b_s_zero":         "0",
+		"b_s_empty":        "",
+		"b_s_true":         "yes",
+		"b_str_obj":        codegenStringer{},
+		"b_timestamp":      time.Unix(0, 123456000).UTC(),
+		"b_timestamp_zero": time.Time{},
+		"b_bad":            struct{}{},
 	}
 
 	if sx.GetInt("i_int") != 1 || sx.GetInt("i_i16") != 2 || sx.GetInt("i_i32") != 3 ||
@@ -623,7 +625,7 @@ func TestSXPrimitiveGettersMoreBranches(t *testing.T) {
 		!sx.GetBool("b_i32") || !sx.GetBool("b_i64") || !sx.GetBool("b_u") || !sx.GetBool("b_u8") ||
 		!sx.GetBool("b_u16") || !sx.GetBool("b_u32") || !sx.GetBool("b_u64") || !sx.GetBool("b_f32") ||
 		!sx.GetBool("b_f64") || sx.GetBool("b_s_false") || sx.GetBool("b_s_f") || sx.GetBool("b_s_zero") ||
-		sx.GetBool("b_s_empty") || !sx.GetBool("b_s_true") || !sx.GetBool("b_str_obj") || sx.GetBool("b_bad") {
+		sx.GetBool("b_s_empty") || !sx.GetBool("b_s_true") || !sx.GetBool("b_str_obj") || !sx.GetBool("b_timestamp") || !sx.GetBool("b_timestamp_zero") || sx.GetBool("b_bad") {
 		t.Fatalf("GetBool branch mismatch")
 	}
 }
