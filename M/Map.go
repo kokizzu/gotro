@@ -269,6 +269,7 @@ func (hash IB) KeysConcat(with string) string {
 
 // FromJson convert string to map, silently print error if failed
 // doesn't overwrite existing value if json doesn't have the same key
+// A JSON null root succeeds without replacing the receiver map.
 // returns true if ok
 func (hash *SX) FromJson(str string) (ok bool) {
 	if hash == nil {

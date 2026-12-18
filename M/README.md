@@ -395,8 +395,9 @@ FromStruct convert any struct to map
 ```go
 func (hash *SX) FromJson(str string) (ok bool)
 ```
-FromJson convert string to map, silently print error if failed doesn't overwrite
-existing value if json doesn't have the same key returns true if ok
+FromJson converts JSON into the map, merging object fields without replacing
+keys that are absent. A JSON `null` root succeeds and leaves the receiver map
+unchanged. Invalid JSON returns false.
 
 #### func (SX) GetAX
 
@@ -700,9 +701,10 @@ These packed helpers preserve integer tags. `X::AnyDynamicArrayFromJson` and
 numbers are `Float64`, nil roots are preserved as `AnyNull`, and MessagePack
 reads the first value. `M::ToJson` and `M::ToMsgp` also accept `X::Any` when it
 is null or a map whose top-level keys are strings.
-`M::FromJson` merges object fields into an explicit dynamic map and decodes
-JSON numbers, including nested numbers, as `Float64` like Go's `SX.FromJson`;
-standalone `X::AnyFromJson` continues to preserve integer tags.
+`M::FromJson` merges object fields into an explicit dynamic map, leaves the
+receiver unchanged for a JSON `null` root, and decodes JSON numbers, including
+nested numbers, as `Float64` like Go's `SX.FromJson`; standalone
+`X::AnyFromJson` continues to preserve integer tags.
 `M::ToJsonPretty` provides the indented JSON form, while `M::IntoJson`,
 `M::IntoMsgp`, and `M::IntoJsonPretty` provide checked variants; all return an
 explicit success flag and reject other root shapes or key types. JSON methods

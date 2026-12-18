@@ -965,8 +965,14 @@ fn main() {
     var from_json_empty = X::AnyInvalid();
     assert(M::FromJson(from_json_empty, "{\"ready\":true}"));
     assert(X::AnyKind(from_json_empty) == X::AnyKindMap);
+    let from_json_empty_before_null, from_json_empty_before_null_ok = X::AnyToJson(from_json_empty);
+    assert(from_json_empty_before_null_ok);
     assert(M::FromJson(from_json_empty, "null"));
-    assert(X::AnyKind(from_json_empty) == X::AnyKindNil);
+    let from_json_empty_after_null, from_json_empty_after_null_ok = X::AnyToJson(from_json_empty);
+    assert(from_json_empty_after_null_ok && from_json_empty_after_null == from_json_empty_before_null);
+    var null_on_invalid = X::AnyInvalid();
+    assert(M::FromJson(null_on_invalid, "null"));
+    assert(X::AnyKind(null_on_invalid) == X::AnyKindInvalid);
     var from_json_non_string_builder = X::AnyMapBegin();
     let from_json_non_string_value = X::AnyInt(1);
     assert(X::AnyMapAppendInt(from_json_non_string_builder, 1, from_json_non_string_value));

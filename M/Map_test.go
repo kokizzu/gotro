@@ -43,6 +43,20 @@ func TestSX_FromJson(t *testing.T) {
 		}
 	})
 
+	t.Run(`null keeps receiver`, func(t *testing.T) {
+		m := SX{"keep": true}
+		assert.True(t, m.FromJson(`null`))
+		if len(m) != 1 || m.GetBool(`keep`) != true {
+			t.Errorf("FromJson(null) changed receiver: %#v", m)
+		}
+
+		var nilMap SX
+		assert.True(t, nilMap.FromJson(`null`))
+		if nilMap != nil {
+			t.Errorf("FromJson(null) initialized nil receiver: %#v", nilMap)
+		}
+	})
+
 	t.Run(`invalid json`, func(t *testing.T) {
 		m := SX{}
 		assert.False(t, m.FromJson(`{"a":123,"b":"abc"`))

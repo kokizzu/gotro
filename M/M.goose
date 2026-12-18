@@ -181,17 +181,15 @@ fn GetBool(value: X::Any&, key: const u8[:]) -> bool {
 }
 
 // FromJson follows Gotro's M.SX.FromJson contract for an explicit dynamic
-// string-keyed map: object fields merge into an existing map, null replaces
-// it, and invalid JSON or a non-object root leaves the destination unchanged.
+// string-keyed map: object fields merge into an existing map, a JSON null root
+// is a successful no-op, and invalid JSON or a non-object root leaves the
+// destination unchanged.
 fn FromJson(value: X::Any&, source: const u8[:]) -> bool {
     if source.len < 3 { return false; }
     let parsed, parsed_ok = X::AnyStringMapFromJson(source);
     if !parsed_ok { return false; }
     let parsed_kind = X::AnyKind(parsed);
-    if parsed_kind == X::AnyKindNil {
-        value = copy(parsed);
-        return true;
-    }
+    if parsed_kind == X::AnyKindNil { return true; }
     if parsed_kind != X::AnyKindMap { return false; }
 
     let current_kind = X::AnyKind(value);
