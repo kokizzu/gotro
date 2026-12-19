@@ -1991,8 +1991,14 @@ fn clickhouse_native_array_map_json_type(column_type: const u8[:]) -> const u8[:
     let nullable_map = clickhouse_native_type_parameters(raw_map_type, "Nullable");
     let map_type = if nullable_map.len > 0 { nullable_map } else { raw_map_type };
     let key_start, key_end, value_start, value_end = clickhouse_native_map_json_layout(map_type);
-    if key_start < 0 || !clickhouse_native_map_json_key_supported(map_type[key_start..key_end])
-        || !clickhouse_native_array_json_scalar_type(map_type[value_start..value_end]) {
+    if key_start < 0 || !clickhouse_native_map_json_key_supported(map_type[key_start..key_end]) {
+        return "", false;
+    }
+    let raw_value_type = map_type[value_start..value_end];
+    let nullable_value = clickhouse_native_type_parameters(raw_value_type, "Nullable");
+    let value_type = if nullable_value.len > 0 { nullable_value } else { raw_value_type };
+    let _, _, array_supported = clickhouse_native_array_json_type(value_type);
+    if !clickhouse_native_array_json_scalar_type(value_type) && !array_supported {
         return "", false;
     }
     return map_type, true;

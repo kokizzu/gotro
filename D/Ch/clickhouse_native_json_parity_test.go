@@ -10,7 +10,7 @@ import (
 	"github.com/ClickHouse/clickhouse-go/v2/lib/column"
 )
 
-const nestedTupleMapType = "Tuple(samples Array(Tuple(Int32, Array(Int32))), groups Map(String, Array(Int32)), records Map(String, Nullable(Tuple(label String, count Nullable(Int32), samples Array(Int32), metadata Map(String, Nullable(Int32)), samples_by_key Map(String, Array(Int32)), nested_by_key Map(String, Map(String, Map(String, Map(Int32, Nullable(String)))))))), array_tuple_map Array(Tuple(id Int32, labels Map(String, Map(String, Nullable(String))))), array_nested_tuple Array(Tuple(id Int32, metadata Tuple(label String, tags Map(String, Nullable(String))))), array_map Array(Map(String, Nullable(String))))"
+const nestedTupleMapType = "Tuple(samples Array(Tuple(Int32, Array(Int32))), groups Map(String, Array(Int32)), records Map(String, Nullable(Tuple(label String, count Nullable(Int32), samples Array(Int32), metadata Map(String, Nullable(Int32)), samples_by_key Map(String, Array(Int32)), nested_by_key Map(String, Map(String, Map(String, Map(Int32, Nullable(String)))))))), array_tuple_map Array(Tuple(id Int32, labels Map(String, Map(String, Nullable(String))))), array_nested_tuple Array(Tuple(id Int32, metadata Tuple(label String, tags Map(String, Nullable(String))))), array_map Array(Map(String, Nullable(String))), array_map_arrays Array(Map(String, Array(Int32))))"
 
 type nestedTupleMapGoRow struct {
 	Samples          [][]any                    `json:"samples"`
@@ -19,6 +19,7 @@ type nestedTupleMapGoRow struct {
 	ArrayTupleMap    [][]any                    `json:"array_tuple_map"`
 	ArrayNestedTuple [][]any                    `json:"array_nested_tuple"`
 	ArrayMap         []map[string]*string       `json:"array_map"`
+	ArrayMapArrays   []map[string][]int32       `json:"array_map_arrays"`
 }
 
 type clickHouseJSONMapEntry struct {
@@ -93,6 +94,10 @@ func TestClickHouseNestedTupleMapJSONParity(t *testing.T) {
 				{"first": &firstArrayMapValue, "missing": nil},
 				{},
 			},
+			"array_map_arrays": []map[string][]int32{
+				{"scores": {2, 3}, "empty": {}},
+				{},
+			},
 			"records": &clickHouseJSONMap{entries: []clickHouseJSONMapEntry{
 				{key: "primary", value: map[string]any{"label": "one", "count": int32(7), "samples": []int32{8, 9}, "metadata": map[string]*int32{"source": &sourceValue, "revision": nil}, "samples_by_key": map[string][]int32{"main": {3, 4}, "quiet": {}}, "nested_by_key": map[string]map[string]map[string]map[int32]*string{"inner": {"branch": {"leaf": {1: &nestedValue, -2: nil}}}, "empty": {}}}},
 				{key: "secondary", value: map[string]any{"label": "two", "count": nil, "samples": []int32{}, "metadata": map[string]*int32{}, "samples_by_key": map[string][]int32{}, "nested_by_key": map[string]map[string]map[string]map[int32]*string{}}},
@@ -104,6 +109,7 @@ func TestClickHouseNestedTupleMapJSONParity(t *testing.T) {
 			"array_tuple_map":    [][]any{},
 			"array_nested_tuple": [][]any{},
 			"array_map":          []map[string]*string{},
+			"array_map_arrays":   []map[string][]int32{},
 			"records":            &clickHouseJSONMap{},
 		},
 	}
@@ -137,6 +143,7 @@ func TestClickHouseNestedTupleMapJSONParity(t *testing.T) {
 			"array_tuple_map":    arrayTupleMap,
 			"array_nested_tuple": arrayNestedTuple,
 			"array_map":          rowValue.ArrayMap,
+			"array_map_arrays":   rowValue.ArrayMapArrays,
 		})
 		if err != nil {
 			t.Fatalf("marshal row %d: %v", i, err)

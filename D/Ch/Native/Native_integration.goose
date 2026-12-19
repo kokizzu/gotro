@@ -43,7 +43,7 @@ fn main() {
     }
     assert(query_error.code == 0);
     assert(result.rows == 2);
-    assert(Native::ClickHouseNativeResultColumnCount(result) == 63);
+    assert(Native::ClickHouseNativeResultColumnCount(result) == 64);
     assert(Native::ClickHouseNativeResultColumnName(result, 0) == "id");
     assert(Native::ClickHouseNativeResultColumnType(result, 0) == "UInt64");
     assert(Native::ClickHouseNativeResultColumnName(result, 1) == "name");
@@ -165,11 +165,13 @@ fn main() {
     assert(Native::ClickHouseNativeResultColumnName(result, 59) == "ipv6_by_key");
     assert(Native::ClickHouseNativeResultColumnType(result, 59) == "Map(String, IPv6)");
     assert(Native::ClickHouseNativeResultColumnName(result, 60) == "nested_array_tuple_field");
-    assert(Native::ClickHouseNativeResultColumnType(result, 60) == "Tuple(samples Array(Tuple(Int32, Array(Int32))), groups Map(String, Array(Int32)), records Map(String, Nullable(Tuple(label String, count Nullable(Int32), samples Array(Int32), metadata Map(String, Nullable(Int32)), samples_by_key Map(String, Array(Int32)), nested_by_key Map(String, Map(String, Map(String, Map(Int32, Nullable(String)))))))), array_tuple_map Array(Tuple(id Int32, labels Map(String, Map(String, Nullable(String))))), array_nested_tuple Array(Tuple(id Int32, metadata Tuple(label String, tags Map(String, Nullable(String))))), array_map Array(Map(String, Nullable(String))))");
+    assert(Native::ClickHouseNativeResultColumnType(result, 60) == "Tuple(samples Array(Tuple(Int32, Array(Int32))), groups Map(String, Array(Int32)), records Map(String, Nullable(Tuple(label String, count Nullable(Int32), samples Array(Int32), metadata Map(String, Nullable(Int32)), samples_by_key Map(String, Array(Int32)), nested_by_key Map(String, Map(String, Map(String, Map(Int32, Nullable(String)))))))), array_tuple_map Array(Tuple(id Int32, labels Map(String, Map(String, Nullable(String))))), array_nested_tuple Array(Tuple(id Int32, metadata Tuple(label String, tags Map(String, Nullable(String))))), array_map Array(Map(String, Nullable(String))), array_map_arrays Array(Map(String, Array(Int32))))");
     assert(Native::ClickHouseNativeResultColumnName(result, 61) == "deep_array_128");
     assert(Native::ClickHouseNativeResultColumnType(result, 61) == deep_array_128_type);
     assert(Native::ClickHouseNativeResultColumnName(result, 62) == "array_map");
     assert(Native::ClickHouseNativeResultColumnType(result, 62) == "Array(Map(String, Nullable(String)))");
+    assert(Native::ClickHouseNativeResultColumnName(result, 63) == "array_map_arrays");
+    assert(Native::ClickHouseNativeResultColumnType(result, 63) == "Array(Map(String, Array(Int32)))");
 
     let first_id, first_id_ok = Native::ClickHouseNativeResultUInt64(result, 0, 0);
     let second_id, second_id_ok = Native::ClickHouseNativeResultUInt64(result, 0, 1);
@@ -257,6 +259,8 @@ fn main() {
     let second_deep_array_128, second_deep_array_128_ok = Native::ClickHouseNativeResultJson(result, 61, 1);
     let first_array_map, first_array_map_ok = Native::ClickHouseNativeResultJson(result, 62, 0);
     let second_array_map, second_array_map_ok = Native::ClickHouseNativeResultJson(result, 62, 1);
+    let first_array_map_arrays, first_array_map_arrays_ok = Native::ClickHouseNativeResultJson(result, 63, 0);
+    let second_array_map_arrays, second_array_map_arrays_ok = Native::ClickHouseNativeResultJson(result, 63, 1);
     let _, wrong_numbers_type_ok = Native::ClickHouseNativeResultJson(result, 0, 0);
     assert(first_numbers_ok && first_numbers == "[-7,null,8]");
     assert(second_numbers_ok && second_numbers == "[]");
@@ -342,6 +346,8 @@ fn main() {
     assert(second_deep_array_128_ok && second_deep_array_128 == "[]");
     assert(first_array_map_ok && first_array_map == "[{\"first\":\"alpha\",\"missing\":null},{}]");
     assert(second_array_map_ok && second_array_map == "[]");
+    assert(first_array_map_arrays_ok && first_array_map_arrays == "[{\"empty\":[],\"scores\":[2,3]},{}]");
+    assert(second_array_map_arrays_ok && second_array_map_arrays == "[]");
     let first_delta, first_delta_ok = Native::ClickHouseNativeResultInt64(result, 2, 0);
     let second_delta, second_delta_ok = Native::ClickHouseNativeResultInt64(result, 2, 1);
     assert(first_delta_ok && first_delta == -5 && second_delta_ok && second_delta == 123);
