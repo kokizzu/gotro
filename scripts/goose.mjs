@@ -3259,7 +3259,7 @@ async function runW2HttpServerIntegration() {
     writeFileSync(webPath, `${readFileSync(webPath, 'utf8')}fn multiple_wildcard_handler(req: const http::Request&, body: const u8[:], out: http::Reply, router: http::Router&) {\n    http::start(out, 200);\n    http::field(out, "Content-Type", "text/plain");\n    if router.params.len == 2 && router.params[0].name == "*1" && router.params[1].name == "*2" { http::finish(out, http::NO_TYPE, str(router.params[0].value, "|", router.params[1].value)); }\n    else { http::finish(out, http::NO_TYPE, "bad-params"); }\n}\n`);
     writeFileSync(webPath, `${readFileSync(webPath, 'utf8')}fn multiple_wildcard_dynamic_handler(req: const http::Request&, body: const u8[:], out: http::Reply, router: http::Router&) {\n    http::start(out, 200);\n    http::field(out, "Content-Type", "text/plain");\n    if router.params.len == 3 && router.params[0].name == "*1" && router.params[1].name == "*2" && router.params[2].name == "id" { http::finish(out, http::NO_TYPE, str(router.params[0].value, "|", router.params[1].value, "|", router.params[2].value)); }\n    else { http::finish(out, http::NO_TYPE, "bad-params"); }\n}\n`);
     writeFileSync(webPath, `${readFileSync(webPath, 'utf8')}fn multiple_wildcard_interleaved_handler(req: const http::Request&, body: const u8[:], out: http::Reply, router: http::Router&) {\n    http::start(out, 200);\n    http::field(out, "Content-Type", "text/plain");\n    if router.params.len == 5 && router.params[0].name == "owner" && router.params[0].value == "alice" && router.params[1].name == "*1" && router.params[1].value == "customer/" && router.params[2].name == "middle" && router.params[2].value == "7" && router.params[3].name == "*2" && router.params[3].value == "/cart" && router.params[4].name == "id" && router.params[4].value == "42" { http::finish(out, http::NO_TYPE, "alice|customer/|7|/cart|42"); }\n    else { http::finish(out, http::NO_TYPE, "bad-params"); }\n}\n`);
-    writeFileSync(webPath, `${readFileSync(webPath, 'utf8')}fn multiple_wildcard_regex_interleaved_handler(req: const http::Request&, body: const u8[:], out: http::Reply, router: http::Router&) {\n    http::start(out, 200);\n    http::field(out, "Content-Type", "text/plain");\n    if router.params.len == 5 && router.params[0].name == "owner" && router.params[0].value == "alice" && router.params[1].name == "*1" && router.params[1].value == "customer/" && router.params[2].name == "middle" && router.params[2].value == "AB" && router.params[3].name == "*2" && router.params[3].value == "/cart" && router.params[4].name == "id" && router.params[4].value == "42" { http::finish(out, http::NO_TYPE, "alice|customer/|AB|/cart|42"); }\n    else { http::finish(out, http::NO_TYPE, "bad-params"); }\n}\n`);
+    writeFileSync(webPath, `${readFileSync(webPath, 'utf8')}fn multiple_wildcard_regex_interleaved_handler(req: const http::Request&, body: const u8[:], out: http::Reply, router: http::Router&) {\n    http::start(out, 200);\n    http::field(out, "Content-Type", "text/plain");\n    if router.params.len == 5 && router.params[0].name == "owner" && router.params[0].value == "alice" && router.params[1].name == "*1" && router.params[1].value == "customer/" && router.params[2].name == "middle" && router.params[2].value == "ab" && router.params[3].name == "*2" && router.params[3].value == "/cart" && router.params[4].name == "id" && router.params[4].value == "42" { http::finish(out, http::NO_TYPE, "alice|customer/|ab|/cart|42"); }\n    else { http::finish(out, http::NO_TYPE, "bad-params"); }\n}\n`);
     writeFileSync(webPath, `${readFileSync(webPath, 'utf8')}fn multiple_wildcard_regex_handler(req: const http::Request&, body: const u8[:], out: http::Reply, router: http::Router&) {\n    http::start(out, 200);\n    http::field(out, "Content-Type", "text/plain");\n    if router.params.len == 3 && router.params[2].name == "code" { http::finish(out, http::NO_TYPE, str(router.params[0].value, "|", router.params[1].value, "|", router.params[2].value)); }\n    else { http::finish(out, http::NO_TYPE, "bad-params"); }\n}\n`);
     writeFileSync(webPath, `${readFileSync(webPath, 'utf8')}fn multiple_wildcard_optional_handler(req: const http::Request&, body: const u8[:], out: http::Reply, router: http::Router&) {\n    http::start(out, 200);\n    http::field(out, "Content-Type", "text/plain");\n    if router.params.len == 2 { http::finish(out, http::NO_TYPE, str(router.params[0].value, "|", router.params[1].value, "|missing")); }\n    else if router.params.len == 3 { http::finish(out, http::NO_TYPE, str(router.params[0].value, "|", router.params[1].value, "|", router.params[2].value)); }\n    else { http::finish(out, http::NO_TYPE, "bad-params"); }\n}\n`);
 
@@ -3447,13 +3447,13 @@ async function runW2HttpServerIntegration() {
     if (invalidMultipleWildcardInterleavedResponse.status === 200 && invalidMultipleWildcardInterleavedResponse.body === 'bad-params') {
       throw new Error('generated W2 multiple wildcard route accepted an invalid constrained parameter between captures');
     }
-    const multipleWildcardRegexInterleavedResponse = await requestPath('/API/alice/customer/v1/AB/fixed/cart/proxy/42');
-    if (multipleWildcardRegexInterleavedResponse.status !== 200 || multipleWildcardRegexInterleavedResponse.body !== 'alice|customer/|AB|/cart|42') {
+    const multipleWildcardRegexInterleavedResponse = await requestPath('/API/alice/customer/v1/ab/fixed/cart/proxy/42');
+    if (multipleWildcardRegexInterleavedResponse.status !== 200 || multipleWildcardRegexInterleavedResponse.body !== 'alice|customer/|ab|/cart|42') {
       throw new Error(`generated W2 multiple wildcards did not ignore regex quantifiers while matching an interleaved constrained parameter: ${JSON.stringify(multipleWildcardRegexInterleavedResponse)}`);
     }
-    const multipleWildcardRegexResponse = await requestPath('/API/customer/v1/cart/proxy/AB');
-    if (multipleWildcardRegexResponse.status !== 200 || multipleWildcardRegexResponse.body !== 'customer/|/cart|AB') {
-      throw new Error(`generated W2 multiple wildcard route did not preserve a case-sensitive regex suffix: ${JSON.stringify(multipleWildcardRegexResponse)}`);
+    const multipleWildcardRegexResponse = await requestPath('/API/customer/v1/cart/proxy/ab');
+    if (multipleWildcardRegexResponse.status !== 200 || multipleWildcardRegexResponse.body !== 'customer/|/cart|ab') {
+      throw new Error(`generated W2 multiple wildcard route did not match with Fiber's lowercased regex pattern: ${JSON.stringify(multipleWildcardRegexResponse)}`);
     }
     const multipleEmptyWildcardResponse = await requestPath('/API/v1/proxy');
     if (multipleEmptyWildcardResponse.status !== 200 || multipleEmptyWildcardResponse.body !== '|') {
@@ -3485,11 +3485,11 @@ async function runW2HttpServerIntegration() {
         throw new Error(`generated W2 embedded constrained route accepted an invalid value: ${JSON.stringify(invalidEmbeddedConstrainedResponse)}`);
       }
     }
-    const embeddedRegexResponse = await requestPath('/API/FLIGHT-CODES/LAX-SFO');
-    if (embeddedRegexResponse.status !== 200 || embeddedRegexResponse.body !== 'LAX-SFO') {
+    const embeddedRegexResponse = await requestPath('/API/FLIGHT-CODES/lax-sfo');
+    if (embeddedRegexResponse.status !== 200 || embeddedRegexResponse.body !== 'lax-sfo') {
       throw new Error(`generated W2 embedded regex parameters were not split: ${JSON.stringify(embeddedRegexResponse)}`);
     }
-    const invalidEmbeddedRegexResponse = await requestPath('/API/FLIGHT-CODES/LAX-123');
+    const invalidEmbeddedRegexResponse = await requestPath('/API/FLIGHT-CODES/lax-123');
     if (invalidEmbeddedRegexResponse.status === 200) {
       throw new Error(`generated W2 embedded regex route accepted an invalid value: ${JSON.stringify(invalidEmbeddedRegexResponse)}`);
     }
@@ -3517,30 +3517,44 @@ async function runW2HttpServerIntegration() {
     if (spacedConstraintNameResponse.status !== 200 || spacedConstraintNameResponse.body !== '2') {
       throw new Error(`generated W2 route constraint name was whitespace-normalized unlike Fiber: ${JSON.stringify(spacedConstraintNameResponse)}`);
     }
-    const regexResponse = await requestPath('/API/CODES/AB123');
-    if (regexResponse.status !== 200 || regexResponse.body !== 'AB123') {
+    const regexResponse = await requestPath('/API/CODES/ab123');
+    if (regexResponse.status !== 200 || regexResponse.body !== 'ab123') {
       throw new Error(`generated W2 regex route returned an unexpected response: ${JSON.stringify(regexResponse)}`);
     }
-    for (const invalidRegexPath of ['/API/CODES/xAB123', '/API/CODES/AB123x']) {
+    const upperCaseSensitiveRegexResponse = await requestPath('/API/CODES/AB123');
+    if (upperCaseSensitiveRegexResponse.status === 200) {
+      throw new Error('generated W2 regex route did not mirror Fiber lowercasing the registered regex pattern');
+    }
+    for (const invalidRegexPath of ['/API/CODES/xab123', '/API/CODES/ab123x']) {
       const invalidRegexResponse = await requestPath(invalidRegexPath);
       if (invalidRegexResponse.status === 200) {
         throw new Error(`generated W2 regex route accepted an invalid value: ${JSON.stringify(invalidRegexResponse)}`);
       }
     }
-    for (const [valuePath, expected] of [['AB123', 'AB123'], ['123CD', '123CD']]) {
+    const caseInsensitiveRegexResponse = await requestPath('/API/REGEX-INSENSITIVE/AbC');
+    if (caseInsensitiveRegexResponse.status !== 200 || caseInsensitiveRegexResponse.body !== 'AbC') {
+      throw new Error(`generated W2 case-insensitive regex route returned an unexpected response: ${JSON.stringify(caseInsensitiveRegexResponse)}`);
+    }
+    for (const value of ['Ab', 'CD']) {
+      const inlineFlagAlternativeResponse = await requestPath(`/API/REGEX-INLINE-ALTERNATIVES/${value}`);
+      if (inlineFlagAlternativeResponse.status !== 200 || inlineFlagAlternativeResponse.body !== value) {
+        throw new Error(`generated W2 inline-flag regex alternative ${value} returned an unexpected response: ${JSON.stringify(inlineFlagAlternativeResponse)}`);
+      }
+    }
+    for (const [valuePath, expected] of [['ab123', 'ab123'], ['123cd', '123cd']]) {
       const anchoredAlternativeResponse = await requestPath(`/API/REGEX-ALTERNATIVES/${valuePath}`);
       if (anchoredAlternativeResponse.status !== 200 || anchoredAlternativeResponse.body !== expected) {
         throw new Error(`generated W2 anchored-alternative regex route failed: ${JSON.stringify(anchoredAlternativeResponse)}`);
       }
     }
-    for (const invalidRegexPath of ['/API/REGEX-ALTERNATIVES/xAB123x', '/API/REGEX-ALTERNATIVES/123CDx']) {
+    for (const invalidRegexPath of ['/API/REGEX-ALTERNATIVES/xab123x', '/API/REGEX-ALTERNATIVES/123cdx']) {
       const invalidRegexResponse = await requestPath(invalidRegexPath);
       if (invalidRegexResponse.status === 200) {
         throw new Error(`generated W2 anchored-alternative regex accepted an invalid value: ${JSON.stringify(invalidRegexResponse)}`);
       }
     }
-    const escapedRegexDelimitersResponse = await requestPath('/API/SYMBOLS/A>;B');
-    if (escapedRegexDelimitersResponse.status !== 200 || escapedRegexDelimitersResponse.body !== 'A>;B') {
+    const escapedRegexDelimitersResponse = await requestPath('/API/SYMBOLS/a>;b');
+    if (escapedRegexDelimitersResponse.status !== 200 || escapedRegexDelimitersResponse.body !== 'a>;b') {
       throw new Error('generated W2 regex route mishandled escaped constraint delimiters: ' + JSON.stringify(escapedRegexDelimitersResponse));
     }
     const datetimeResponse = await requestPath('/API/DATES/2005-11-01');
@@ -3612,8 +3626,8 @@ async function runW2HttpServerIntegration() {
       throw new Error('generated W2 alpha constraint rejected ASCII letters: ' + JSON.stringify(alphaResponse));
     }
     const unicodeAlphaResponse = await requestPath('/API/LETTERS/%F0%90%90%80%E6%9D%B1%E4%BA%AC');
-    if (unicodeAlphaResponse.status !== 200 || unicodeAlphaResponse.body !== '%F0%90%90%80%E6%9D%B1%E4%BA%AC') {
-      throw new Error('generated W2 alpha constraint rejected Unicode letters: ' + JSON.stringify(unicodeAlphaResponse));
+    if (unicodeAlphaResponse.status === 200) {
+      throw new Error('generated W2 alpha constraint accepted percent-escaped letters unlike Fiber: ' + JSON.stringify(unicodeAlphaResponse));
     }
     const nonletterAlphaResponse = await requestPath('/API/LETTERS/Abc123');
     if (nonletterAlphaResponse.status === 200) {
@@ -3627,9 +3641,29 @@ async function runW2HttpServerIntegration() {
     if (invalidUtf8AlphaResponse.status === 200) {
       throw new Error('generated W2 alpha constraint accepted invalid UTF-8');
     }
+    for (const value of ['1', 't', 'T', 'TRUE', 'True', '0', 'f', 'F', 'FALSE', 'False']) {
+      const boolResponse = await requestPath(`/API/BOOLEANS/${value}`);
+      if (boolResponse.status !== 200 || boolResponse.body !== value) {
+        throw new Error(`generated W2 bool constraint rejected strconv.ParseBool value ${value}: ${JSON.stringify(boolResponse)}`);
+      }
+    }
+    for (const value of ['yes', '2']) {
+      const invalidBoolResponse = await requestPath(`/API/BOOLEANS/${value}`);
+      if (invalidBoolResponse.status === 200) {
+        throw new Error(`generated W2 bool constraint accepted invalid value ${value}`);
+      }
+    }
     const guidResponse = await requestPath('/API/guids/550e8400-e29b-41d4-a716-446655440000');
     if (guidResponse.status !== 200 || guidResponse.body !== '550e8400-e29b-41d4-a716-446655440000') {
       throw new Error(`generated W2 GUID constraint returned an unexpected response: ${JSON.stringify(guidResponse)}`);
+    }
+    const uppercaseGuidResponse = await requestPath('/API/guids/550E8400-E29B-41D4-A716-446655440000');
+    if (uppercaseGuidResponse.status !== 200 || uppercaseGuidResponse.body !== '550E8400-E29B-41D4-A716-446655440000') {
+      throw new Error(`generated W2 uppercase GUID constraint returned an unexpected response: ${JSON.stringify(uppercaseGuidResponse)}`);
+    }
+    const rawGuidResponse = await requestPath('/API/guids/550e8400e29b41d4a716446655440000');
+    if (rawGuidResponse.status !== 200 || rawGuidResponse.body !== '550e8400e29b41d4a716446655440000') {
+      throw new Error(`generated W2 raw GUID constraint returned an unexpected response: ${JSON.stringify(rawGuidResponse)}`);
     }
     const urnGuidResponse = await requestPath('/API/guids/urn:uuid:550e8400-e29b-41d4-a716-446655440000');
     if (urnGuidResponse.status !== 200 || urnGuidResponse.body !== 'urn:uuid:550e8400-e29b-41d4-a716-446655440000') {

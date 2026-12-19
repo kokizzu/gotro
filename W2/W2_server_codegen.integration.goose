@@ -158,7 +158,16 @@ fn main() {
         Name: "Guid", Method: "GET", Path: "/guids/:value<guid>", Handler: "weight_handler", ..
     });
     routes.push(W2::RouteSpec {
+        Name: "Bool", Method: "GET", Path: "/booleans/:value<bool>", Handler: "weight_handler", ..
+    });
+    routes.push(W2::RouteSpec {
         Name: "Regex", Method: "GET", Path: "/codes/:value<regex(^[A-Z]{2}[0-9]+$)>", Handler: "regex_handler", ..
+    });
+    routes.push(W2::RouteSpec {
+        Name: "RegexCaseInsensitive", Method: "GET", Path: "/regex-insensitive/:value<regex((?i)^abc$)>", Handler: "regex_handler", ..
+    });
+    routes.push(W2::RouteSpec {
+        Name: "RegexInlineFlagAlternatives", Method: "GET", Path: "/regex-inline-alternatives/:value<regex((?i)^ab$|cd)>", Handler: "regex_handler", ..
     });
     routes.push(W2::RouteSpec {
         Name: "RegexAlternatives", Method: "GET", Path: "/regex-alternatives/:value<regex(^AB|CD$)>", Handler: "regex_handler", ..

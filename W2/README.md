@@ -235,14 +235,14 @@ constraints supported by the Goose adapter are `int`, `bool`, `float`, `min`,
 `max`, `range`, `minLen`, `maxLen`, `len`, `betweenLen`, `guid`, `alpha`, and
 `regex`, including
 multiple semicolon-separated constraints and Fiber's lowercase aliases
-`minlen`, `maxlen`, and `betweenlen`. GUID accepts canonical, raw hex, a
+`minlen`, `maxlen`, and `betweenlen`. `bool` follows Go's
+`strconv.ParseBool` accepted forms. GUID accepts canonical, raw hex, a
 38-byte wrapper (the outer bytes are ignored), and `urn:uuid:` forms like
 `google/uuid.Parse`. `float` follows Go's `strconv.ParseFloat(value, 32)` syntax
 and range behavior, including hexadecimal float literals, valid digit
 underscores, overflow rejection, and underflow to zero. `alpha` uses Go's
-Unicode Letter categories from Unicode 15.0.
-It percent-decodes the value for validation and rejects combining marks and
-invalid UTF-8, while route parameter access retains the original path bytes.
+Unicode Letter categories from Unicode 15.0 and validates the captured bytes
+as-is, rejecting percent-escaped letters, combining marks, and invalid UTF-8.
 Constraint names are matched as Fiber parses them, without trimming spaces.
 Numeric bounds use Fiber's comma splitting and unchecked `strconv.Atoi`
 behavior: length and min/max checks use the first bound, while range checks use
@@ -259,9 +259,14 @@ resolving a location, since this constraint only returns a match result. W2
 fixes path settings to Fiber's defaults (`CaseSensitive: false`, `StrictRouting: false`, and
 `UnescapePath: false`); it has no switches for Fiber's alternate settings.
 Percent escapes remain in captured values, matching Fiber's default
-`UnescapePath: false`; only `alpha` validation decodes them. Goose HTTP also
-rejects dot segments and escaped control bytes. Regex patterns use Goose's regex
-standard library and match unanchored text like Fiber's `regexp.MatchString`.
+`UnescapePath: false`; `alpha` validates the captured bytes as-is, so percent-
+escaped letters do not satisfy it. Goose HTTP also rejects dot segments and
+escaped control bytes. Regex patterns use Goose's regex standard library and
+match unanchored text like Fiber's `regexp.MatchString`. With Fiber's default
+`CaseSensitive: false`, Fiber lowercases the registered route pattern before
+compiling regexes, while matching against original captured bytes; Goose
+preserves this behavior. Inline regex flags before edge anchors, such as
+`(?i)^word$`, are supported and retained across top-level alternatives.
 Top-level alternatives are compiled branch by branch, preserving edge anchors
 such as `^left|right$`; simple whole-pattern `^`, `$`, `\A`, and `\z` anchors
 are supported too. Other anchor placements, word-boundary escapes, and syntax

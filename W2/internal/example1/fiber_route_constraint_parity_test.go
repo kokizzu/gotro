@@ -12,6 +12,9 @@ import (
 )
 
 func TestFiberRouteConstraintParityFixture(t *testing.T) {
+	// Use a real Fiber app with its default route settings as the oracle. In
+	// particular, route registration lowercases regex patterns but keeps the
+	// captured value's original bytes; RoutePatternMatch has different behavior.
 	file, err := os.Open(filepath.Join("..", "..", "testdata", "fiber_route_constraint_parity.tsv"))
 	if err != nil {
 		t.Fatal(err)
@@ -44,11 +47,33 @@ func TestFiberRouteConstraintParityFixture(t *testing.T) {
 			defer response.Body.Close()
 			got := response.StatusCode == fiber.StatusNoContent
 			if got != want {
-				t.Fatalf("Fiber route constraint %q with value %q = %t, want %t (HTTP %d)", constraint, value, got, want, response.StatusCode)
+				direct := fiber.RoutePatternMatch("/constraint/"+value, "/constraint/:value<"+constraint+">")
+				t.Fatalf("Fiber route constraint %q with value %q = %t, want %t (HTTP %d, RoutePatternMatch %t)", constraint, value, got, want, response.StatusCode, direct)
 			}
 		})
 	}
 	if err := scanner.Err(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestFiberRouteConstraintInlineFlagAlternatives(t *testing.T) {
+	app := fiber.New()
+	app.Get("/constraint/:value<regex((?i)^ab$|cd)>", func(c *fiber.Ctx) error {
+		return c.SendStatus(fiber.StatusNoContent)
+	})
+
+	for _, value := range []string{"Ab", "CD"} {
+		t.Run(value, func(t *testing.T) {
+			request := httptest.NewRequest("GET", "/constraint/"+value, nil)
+			response, err := app.Test(request, -1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer response.Body.Close()
+			if response.StatusCode != fiber.StatusNoContent {
+				t.Fatalf("Fiber inline-flag regex alternative rejected %q (HTTP %d)", value, response.StatusCode)
+			}
+		})
 	}
 }

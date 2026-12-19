@@ -455,13 +455,14 @@ packages. Those APIs can add explicit `X::Any` adapters where needed.
 W2's compiled direct route matching and generated Goose HTTP servers support Fiber's
 `int`, `bool`, `float`, `min`, `max`, `range`, `minLen`, `maxLen`, `len`,
 `betweenLen`, `guid`, Unicode-aware `alpha`, and `regex` constraints. Lowercase length aliases are supported,
-and GUID parsing accepts the same canonical, raw-hex, 38-byte wrapper, and
+`bool` follows Go's `strconv.ParseBool` forms, and GUID parsing accepts the same canonical, raw-hex, 38-byte wrapper, and
 `urn:uuid:` forms as `google/uuid.Parse`. The `float` constraint follows Go's
 `strconv.ParseFloat(value, 32)` syntax and range behavior, including hexadecimal
 float literals, valid digit underscores, overflow rejection, and underflow to
 zero.
-Alpha validates percent-decoded UTF-8 against the same Unicode 15.0 Letter
-category table used by Go's Unicode data.
+Alpha validates captured bytes as-is against the same Unicode 15.0 Letter
+category table used by Go's Unicode data; percent-escaped letters therefore
+do not satisfy the constraint with Fiber's default `UnescapePath: false`.
 Constraint names are matched as Fiber parses them, without trimming spaces.
 Numeric bounds use Fiber's comma splitting and unchecked `strconv.Atoi`
 behavior: length and min/max checks use the first bound, while range checks use
@@ -476,6 +477,11 @@ Omitted fields use Go's zero-value defaults; weekday labels are validated but
 not compared with the date. Zone abbreviations are syntax-checked without
 resolving a location, since this constraint only returns a match result.
 Regex uses Goose's regex standard library with unanchored `MatchString` behavior.
+With Fiber's default `CaseSensitive: false`, Fiber lowercases registered route
+patterns, including regex source, before matching against original capture
+bytes; Goose preserves that behavior. Inline flags before edge anchors such as
+`(?i)^word$` are supported, and a global flag prefix applies to each top-level
+alternative.
 Top-level alternatives are compiled branch by branch, preserving edge anchors
 such as `^left|right$`;
 simple whole-pattern `^`, `$`, `\A`, and `\z` anchors are also supported. Other

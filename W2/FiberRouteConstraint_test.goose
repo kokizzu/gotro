@@ -27,10 +27,21 @@ fn main() {
         assert(status == 200);
         let route = str("/constraint/:value<", fields[1], ">");
         let want = fields[3] == "true";
-        let got = W2::RouteMatches(request, "GET", route);
+        var compiled_route = W2::CompileFiberRoute(route);
+        assert(compiled_route.Valid);
+        let got = W2::RouteMatchesCompiled(request, "GET", compiled_route);
         if got != want { print("Fiber route constraint mismatch: ", fields[0], " constraint=", fields[1], " value=", fields[2], " got=", got, " want=", want); }
         assert(got == want);
         cases++;
     }
-    assert(cases == 50);
+    assert(cases == 97);
+
+    let inline_flag_route = W2::CompileFiberRoute("/constraint/:value<regex((?i)^ab$|cd)>");
+    assert(inline_flag_route.Valid);
+    for value in ["Ab", "CD"] {
+        let request_text = str("GET /constraint/", value, " HTTP/1.1\r\nHost: example.test\r\n\r\n");
+        let request, status = http::parse(request_text);
+        assert(status == 200);
+        assert(W2::RouteMatchesCompiled(request, "GET", inline_flag_route));
+    }
 }
