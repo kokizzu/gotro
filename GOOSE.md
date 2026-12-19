@@ -1278,7 +1278,8 @@ nullable values and nested Maps. Map members may also hold nullable Tuples whose
 fields use supported scalars, scalar arrays, or Maps with supported
 scalar/scalar-array values, including nested Maps. Other Map fields and Tuples
 also support those leaves. Top-level and Tuple-field `Array(Map(...))` columns support
-Map values that are supported scalars, arrays of supported scalars, Tuples
+Map values that are supported scalars, arrays of supported scalars, arrays of
+Tuples with supported scalar fields, or Tuples
 whose fields use supported scalar, scalar-array, and Map shapes, or nested
 Maps whose terminal values are supported scalars or scalar arrays. Nullable
 values and nested Maps inside Tuple fields are supported. Scalar native

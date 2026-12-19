@@ -2024,6 +2024,10 @@ async function runClickHouseIntegration() {
     [['empty', []], ['inner', [[-2, null], [1, 'one']]]],
     [],
   ] : []);
+  const arrayMapTupleArraysValues = (ids) => ids.map((id) => Number(id) === 42 ? [
+    [['scores', [[1, 'alpha'], [2, null]]], ['empty', []]],
+    [],
+  ] : []);
   const nestedArrayTupleFieldMapValues = (ids) => ids.map((id) => Number(id) === 42 ? [
     [11, [['first', [['caption', 'alpha'], ['missing', null]]], ['empty', []]]],
     [12, [['only', [['caption', 'beta']]]]],
@@ -2050,7 +2054,7 @@ async function runClickHouseIntegration() {
     1, // Data packet
     0, // empty table name
     1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, // block info
-    68, ids.length,
+    70, ids.length,
     ...chString('id'), ...chString('UInt64'), 0,
     ...ids.flatMap(uint64LE),
     ...chString('name'), ...chString('String'), 0,
@@ -2383,6 +2387,22 @@ async function runClickHouseIntegration() {
     ...arrayMapNestedValues(ids).flatMap((maps) => maps.flatMap((entries) => entries.flatMap(([, values]) => values.flatMap(([key]) => int32LE(key))))),
     ...arrayMapNestedValues(ids).flatMap((maps) => maps.flatMap((entries) => entries.flatMap(([, values]) => values.map(([, value]) => value === null ? 1 : 0)))),
     ...arrayMapNestedValues(ids).flatMap((maps) => maps.flatMap((entries) => entries.flatMap(([, values]) => values.flatMap(([, value]) => chString(value ?? ''))))),
+    ...chString('array_map_tuple_arrays'), ...chString('Array(Map(String, Array(Tuple(id Int32, label Nullable(String)))))'), 0,
+    ...arrayOffsets(arrayMapTupleArraysValues(ids)),
+    ...arrayOffsets(arrayMapTupleArraysValues(ids).flat()),
+    ...arrayMapTupleArraysValues(ids).flat().flatMap((entries) => entries.flatMap(([key]) => chString(key))),
+    ...arrayOffsets(arrayMapTupleArraysValues(ids).flat().flatMap((entries) => entries.map(([, tuples]) => tuples))),
+    ...arrayMapTupleArraysValues(ids).flat().flatMap((entries) => entries.flatMap(([, tuples]) => tuples.flatMap(([id]) => int32LE(id)))),
+    ...arrayMapTupleArraysValues(ids).flat().flatMap((entries) => entries.flatMap(([, tuples]) => tuples.map(([, label]) => label === null ? 1 : 0))),
+    ...arrayMapTupleArraysValues(ids).flat().flatMap((entries) => entries.flatMap(([, tuples]) => tuples.flatMap(([, label]) => chString(label ?? '')))),
+    ...chString('tuple_array_map_tuple_arrays'), ...chString('Tuple(values Array(Map(String, Array(Tuple(id Int32, label Nullable(String))))))'), 0,
+    ...arrayOffsets(arrayMapTupleArraysValues(ids)),
+    ...arrayOffsets(arrayMapTupleArraysValues(ids).flat()),
+    ...arrayMapTupleArraysValues(ids).flat().flatMap((entries) => entries.flatMap(([key]) => chString(key))),
+    ...arrayOffsets(arrayMapTupleArraysValues(ids).flat().flatMap((entries) => entries.map(([, tuples]) => tuples))),
+    ...arrayMapTupleArraysValues(ids).flat().flatMap((entries) => entries.flatMap(([, tuples]) => tuples.flatMap(([id]) => int32LE(id)))),
+    ...arrayMapTupleArraysValues(ids).flat().flatMap((entries) => entries.flatMap(([, tuples]) => tuples.map(([, label]) => label === null ? 1 : 0))),
+    ...arrayMapTupleArraysValues(ids).flat().flatMap((entries) => entries.flatMap(([, tuples]) => tuples.flatMap(([, label]) => chString(label ?? '')))),
   ];
   const block = [
     ...dataBlock([42], ['a'], [-5], ['-5000000000'], [1], [1.5], [[0x41, 0, 0, 0]], [20000], [-5], [1700000000], [1700000000123], [1], [0], [-1234], [-12345678901234], [1], [0], ['123456789012345678901234567890123456'], ['123456789012345678901234567890123456789012345678901234567890'], [1], ['0'], [1], [0], [[-7, null, 8]], [['line\none', 'quote"']], [[0n, 18446744073709551615n]], [[true, false]], [['ABCD', 'WXYZ']], [[['a', 1], ['quote"', 2]]], [[['x', 'yes'], ['nil', null]]], [[0.1, -2.25, 1000000]], [[1.5, null, -0.5]], [[['half', -0.125], ['million', 1000000]]], [[['yes', 1.25], ['nil', null]]], [[-12345, 7]], [[['max', 1234567890123456789012345678901234567890123456789012345678901234567890n], ['nil', null]]], [[[-2, 'negative'], [1, 'one']]], [[[18446744073709551615n, 'max'], [0n, 'zero']]], [[[1, null], [], [-3, 4]]], [[20000, 20001]], [[-1, null, 1]], [[1700000000, 1700000001]], [[1700000000123, null, -500]], [[[[1, null], [], [-3, 4]], [[5]]]]),

@@ -121,7 +121,8 @@ decimal JSON numbers with their declared scale. Nested arrays through 128
 dimensions are supported when the innermost elements use a supported scalar
 type or supported tuple, including arrays used as map values. Inside
 `Array(Map(...))` columns, Map values may use supported scalar types, arrays
-of supported scalar types, or Tuples whose fields use supported scalar,
+of supported scalar types, arrays of Tuples with supported scalar fields, or
+Tuples whose fields use supported scalar,
 scalar-array, or Map types, including nullable values and nested Maps inside
 those Tuple fields. Nested Map values whose terminal values are supported
 scalars or scalar arrays are also supported through the 64-level type-depth
