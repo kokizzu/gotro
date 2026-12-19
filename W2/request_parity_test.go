@@ -7386,12 +7386,12 @@ func TestW2SharedNetHTTPDisableContentLengthParity(t *testing.T) {
 
 func TestW2SharedNetHTTPServerRequestStatusParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_server_request_status.tsv", 4, "|")
-	if len(rows) != 95 {
-		t.Fatalf("shared server request status cases = %d, want 95", len(rows))
+	if len(rows) != 96 {
+		t.Fatalf("shared server request status cases = %d, want 96", len(rows))
 	}
 	connectRequests := make(chan [4]string, 1)
 	absoluteRequests := make(chan [3]string, 1)
-	uriFallbackRequests := make(chan [6]string, 3)
+	uriFallbackRequests := make(chan [6]string, 4)
 	oddHostRequests := make(chan [2]string, 1)
 	notifyRequests := make(chan [3]string, 1)
 	priRequests := make(chan [5]string, 1)
@@ -7409,7 +7409,8 @@ func TestW2SharedNetHTTPServerRequestStatusParity(t *testing.T) {
 		}
 		if request.RequestURI == "http:opaque?x=1" ||
 			request.RequestURI == "http:/path?x=1" ||
-			request.RequestURI == "http:///path?x=1" {
+			request.RequestURI == "http:///path?x=1" ||
+			request.RequestURI == "http://user@/path?x=1" {
 			uriFallbackRequests <- [6]string{
 				request.RequestURI,
 				request.Host,
@@ -7576,7 +7577,8 @@ func TestW2SharedNetHTTPServerRequestStatusParity(t *testing.T) {
 			}
 			if fields[0] == "request-opaque-uri-host-fallback" ||
 				fields[0] == "request-empty-authority-uri-path" ||
-				fields[0] == "request-empty-authority-uri-slashes" {
+				fields[0] == "request-empty-authority-uri-slashes" ||
+				fields[0] == "request-uri-userinfo-with-empty-host" {
 				select {
 				case got := <-uriFallbackRequests:
 					var want [6]string
@@ -7587,6 +7589,8 @@ func TestW2SharedNetHTTPServerRequestStatusParity(t *testing.T) {
 						want = [6]string{"http:/path?x=1", "empty-authority.example", "empty-authority-agent", "", "/path", "true"}
 					case "request-empty-authority-uri-slashes":
 						want = [6]string{"http:///path?x=1", "empty-slashes.example", "empty-slashes-agent", "", "/path", "false"}
+					case "request-uri-userinfo-with-empty-host":
+						want = [6]string{"http://user@/path?x=1", "userinfo-host.example", "userinfo-agent", "", "/path", "false"}
 					default:
 						t.Fatalf("unexpected URI fallback case %q", fields[0])
 					}

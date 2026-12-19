@@ -1000,6 +1000,11 @@ fn verify_net_http_server_request_status() {
             assert(W2::RequestHost(request) == "empty-slashes.example");
             assert(W2::RequestUserAgent(request) == "empty-slashes-agent");
         }
+        if fields[0] == "request-uri-userinfo-with-empty-host" {
+            assert(request.target == "http://user@/path?x=1");
+            assert(W2::RequestHost(request) == "userinfo-host.example");
+            assert(W2::RequestUserAgent(request) == "userinfo-agent");
+        }
         if fields[0] == "request-absolute-uri-with-host" {
             assert(request.target == "http://url.example/path?q=1");
             assert(W2::RequestHost(request) == "url.example");
@@ -1133,7 +1138,7 @@ fn verify_net_http_server_request_status() {
         }
         cases++;
     }
-    assert(cases == 95);
+    assert(cases == 96);
     let ordinary_request = "GET / HTTP/1.1\r\nHost: foo\r\n\r\n";
     let _, default_limit_status = W2HttpServer::ParseRequest(ordinary_request);
     let _, strict_limit_status = W2HttpServer::ParseRequest(ordinary_request, 1);

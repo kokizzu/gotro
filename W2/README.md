@@ -930,14 +930,14 @@ tests, also have no equivalent Goose server hooks. `WriteErrorResponse` and
 server lifecycle. `FinishResponseWithoutContentLength`
 mirrors a nil `Content-Length` header: it uses chunked framing for HTTP/1.1 and
 close-delimited framing for HTTP/1.0 while retaining content sniffing. A shared
-fixture covers GET, HEAD, empty-body, 204, and HTTP/1.0 variants. Another 95
+fixture covers GET, HEAD, empty-body, 204, and HTTP/1.0 variants. Another 96
 shared cases exercise live server statuses for method, Host, protocol-version,
 and header validation plus unsupported request transfer encodings. They include
 extension and malformed method tokens, leading blank-line and request-line
 whitespace rejection, control and high-byte Host/header fields, tab handling
 in header names and values, HTTP/0.9 and HTTP/2/3 requests,
-the HTTP/2 PRI preface, CONNECT authority form, opaque and empty-authority URI
-targets, 9 KiB headers and request lines,
+the HTTP/2 PRI preface, CONNECT authority form, opaque, empty-authority, and
+userinfo-only URI targets, 9 KiB headers and request lines,
 101 header fields, a 17-byte method, a body over 1 MiB, a 2 MiB header
 rejected with 431, and Go's accepted LF-only request/header lines and body plus
 a CORS bypass check using an LF-only request.

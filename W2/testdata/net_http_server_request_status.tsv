@@ -85,6 +85,7 @@ request-opaque-uri-host-fallback|GET http:opaque?x=1 HTTP/1.1\r\nHost: opaque-ho
 request-opaque-uri-missing-host|GET http:opaque?x=1 HTTP/1.1\r\n\r\n|400|400
 request-empty-authority-uri-path|GET http:/path?x=1 HTTP/1.1\r\nHost: empty-authority.example\r\nUser-Agent: empty-authority-agent\r\n\r\n|200|200
 request-empty-authority-uri-slashes|GET http:///path?x=1 HTTP/1.1\r\nHost: empty-slashes.example\r\nUser-Agent: empty-slashes-agent\r\n\r\n|200|200
+request-uri-userinfo-with-empty-host|GET http://user@/path?x=1 HTTP/1.1\r\nHost: userinfo-host.example\r\nUser-Agent: userinfo-agent\r\n\r\n|200|200
 request-non-uri-scheme-target|GET 1:http HTTP/1.1\r\nHost: example.test\r\n\r\n|400|400
 request-asterisk-get|GET * HTTP/1.1\r\nHost: example.test\r\n\r\n|200|200
 request-relative-target|GET relative HTTP/1.1\r\nHost: example.test\r\n\r\n|400|400
