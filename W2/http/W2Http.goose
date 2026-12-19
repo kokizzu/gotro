@@ -2486,16 +2486,27 @@ fn ArgsDel(args: Args&, key: const u8[:]) {
     args.data = copy(retained.data);
 }
 
-fn ArgsString(args: Args&) -> u8[>..] {
-    var result: u8[>..] = [];
+// ArgsAppendBytes appends the fasthttp-compatible query representation to an
+// existing caller-owned output buffer without inserting an extra separator.
+fn ArgsAppendBytes(args: Args&, output: u8[>..]&) {
     for index in ArgsLen(args) {
-        if index > 0 { result.push('&'); }
-        w2_http_args_append_quoted(result, ArgsKeyAt(args, index));
+        if index > 0 { output.push('&'); }
+        w2_http_args_append_quoted(output, ArgsKeyAt(args, index));
         if ArgsHasValueAt(args, index) {
-            result.push('=');
-            w2_http_args_append_quoted(result, ArgsValueAt(args, index));
+            output.push('=');
+            w2_http_args_append_quoted(output, ArgsValueAt(args, index));
         }
     }
+}
+
+// ArgsQueryString returns the fasthttp-compatible serialized arguments.
+fn ArgsQueryString(args: Args&) -> u8[>..] {
+    return ArgsString(args);
+}
+
+fn ArgsString(args: Args&) -> u8[>..] {
+    var result: u8[>..] = [];
+    ArgsAppendBytes(args, result);
     return result;
 }
 

@@ -48,6 +48,12 @@ func TestArgsMutationSharedParity(t *testing.T) {
 		if got := args.String(); got != fields[5] {
 			t.Errorf("fixture line %d String() = %q, want %q", lineNumber+1, got, fields[5])
 		}
+		if got := string(args.QueryString()); got != fields[5] {
+			t.Errorf("fixture line %d QueryString() = %q, want %q", lineNumber+1, got, fields[5])
+		}
+		if got := string(args.AppendBytes([]byte("prefix:"))); got != "prefix:"+fields[5] {
+			t.Errorf("fixture line %d AppendBytes(prefix) = %q, want %q", lineNumber+1, got, "prefix:"+fields[5])
+		}
 		wantFlag := false
 		for _, key := range wantKeys {
 			if fixtureArgValue(key) == "flag" {

@@ -37,6 +37,11 @@ fn main() {
             assert(W2Http::ArgsHasValueAt(args, index) == (fields[4][index] == '1'));
         }
         assert(W2Http::ArgsString(args) == fields[5]);
+        assert(W2Http::ArgsQueryString(args) == fields[5]);
+        var appended: u8[>..] = [];
+        appended.append("prefix:");
+        W2Http::ArgsAppendBytes(args, appended);
+        assert(appended == str("prefix:", fields[5]));
         cases++;
     }
     assert(cases == 4);
