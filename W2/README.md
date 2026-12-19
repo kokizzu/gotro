@@ -243,11 +243,14 @@ underscores, overflow rejection, and underflow to zero. `alpha` uses Go's
 Unicode Letter categories from Unicode 15.0.
 It percent-decodes the value for validation and rejects combining marks and
 invalid UTF-8, while route parameter access retains the original path bytes.
-`datetime` matches Go's date-only `time.Parse` layouts for numeric and textual
-months, two- and four-digit years, padded and day-of-year fields, and weekday
-labels. Omitted date fields use Go's defaults (year 0, January 1); weekday
-labels must be valid names but are not checked against the date, as in Go.
-Time-of-day, timezone, and other Go time-layout tokens remain unsupported. W2
+`datetime` supports Go `time.Parse` date and clock layouts: numeric and textual
+months, two- and four-digit years, padded and day-of-year fields, weekday
+labels, 12- and 24-hour clocks, fixed/variable fractional seconds, optional
+fraction suffixes when the layout omits one, uppercase zone abbreviations, and
+numeric UTC offsets with or without colons and seconds.
+Omitted fields use Go's zero-value defaults; weekday labels are validated but
+not compared with the date. Zone abbreviations are syntax-checked without
+resolving a location, since this constraint only returns a match result. W2
 fixes path settings to Fiber's defaults (`CaseSensitive: false`, `StrictRouting: false`, and
 `UnescapePath: false`); it has no switches for Fiber's alternate settings.
 Percent escapes remain in captured values, matching Fiber's default

@@ -1915,9 +1915,65 @@ fn fiber_datetime_weekday_name(value: const u8[:], start: i64, full_name: bool) 
     return 0, false;
 }
 
-// Fiber's datetime constraint uses time.Parse. Match Go's date-only layout
-// tokens, including omitted fields (which default to year 0, January 1).
-fn fiber_datetime_date_layout_matches(layout_input: const u8[:], value: const u8[:]) -> bool {
+fn fiber_datetime_zone_name(value: const u8[:], start: i64) -> i64, bool {
+    if start < 0 || start >= value.len { return 0, false; }
+    var end = start;
+    while end < value.len && value[end] >= 'A' && value[end] <= 'Z' { end++; }
+    return end - start, end > start;
+}
+
+fn fiber_datetime_zone_offset(value: const u8[:], start: i64, colon: bool, minutes: bool, seconds: bool, allow_z: bool) -> i64, bool {
+    if start < 0 || start >= value.len { return 0, false; }
+    if allow_z && value[start] == 'Z' { return 1, true; }
+    if value[start] != '+' && value[start] != '-' { return 0, false; }
+    let hour, hour_ok = fiber_datetime_number(value, start + 1, 2);
+    if !hour_ok || hour > 24 { return 0, false; }
+    var index = start + 3;
+    if minutes {
+        if colon {
+            if index >= value.len || value[index] != ':' { return 0, false; }
+            index++;
+        }
+        let minute, minute_ok = fiber_datetime_number(value, index, 2);
+        if !minute_ok || minute > 60 { return 0, false; }
+        index += 2;
+    }
+    if seconds {
+        if colon {
+            if index >= value.len || value[index] != ':' { return 0, false; }
+            index++;
+        }
+        let second, second_ok = fiber_datetime_number(value, index, 2);
+        if !second_ok || second > 60 { return 0, false; }
+        index += 2;
+    }
+    return index - start, true;
+}
+
+fn fiber_datetime_fraction(value: const u8[:], start: i64, expected_separator: u8, fixed_digits: i64) -> i64, bool {
+    if start < 0 || start >= value.len { return 0, false; }
+    let separator = value[start];
+    if (expected_separator != 0 && separator != expected_separator) || (separator != '.' && separator != ',') { return 0, false; }
+    var end = start + 1;
+    while end < value.len && value[end] >= '0' && value[end] <= '9' { end++; }
+    let digit_count = end - start - 1;
+    if digit_count == 0 || (fixed_digits > 0 && digit_count != fixed_digits) { return 0, false; }
+    return end - start, true;
+}
+
+fn fiber_datetime_fraction_layout(layout: const u8[:], start: i64) -> i64, i64, bool {
+    if start < 0 || start + 1 >= layout.len || (layout[start] != '.' && layout[start] != ',') { return 0, 0, false; }
+    let placeholder = layout[start + 1];
+    if placeholder != '0' && placeholder != '9' { return 0, 0, false; }
+    var end = start + 1;
+    while end < layout.len && layout[end] == placeholder { end++; }
+    let digits = end - start - 1;
+    return end, if placeholder == '0' { digits } else { 0 }, digits > 0;
+}
+
+// Fiber's datetime constraint uses time.Parse. Match Go's supported date,
+// clock, fractional-second, and timezone fields.
+fn fiber_datetime_layout_matches(layout_input: const u8[:], value: const u8[:]) -> bool {
     var layout: u8[>..] = [];
     var source_index = 0;
     while source_index < layout_input.len {
@@ -1929,14 +1985,23 @@ fn fiber_datetime_date_layout_matches(layout_input: const u8[:], value: const u8
         source_index++;
     }
 
-    var year:     i64 = 0;
-    var month:    i64 = 1;
-    var day:      i64 = 1;
-    var year_day: i64 = 0;
+    var year:      i64 = 0;
+    var month:     i64 = 1;
+    var day:       i64 = 1;
+    var year_day:  i64 = 0;
+    var hour:      i64 = 0;
+    var minute:    i64 = 0;
+    var second:    i64 = 0;
+    var hour_mode: i64 = 0;
     var has_year = false;
     var has_month = false;
     var has_day = false;
     var has_year_day = false;
+    var has_hour = false;
+    var has_minute = false;
+    var has_second = false;
+    var has_ampm = false;
+    var has_zone = false;
     var layout_index = 0;
     var value_index = 0;
     while layout_index < layout.len {
@@ -1948,6 +2013,159 @@ fn fiber_datetime_date_layout_matches(layout_input: const u8[:], value: const u8
             has_year = true;
             layout_index += 4;
             value_index += 4;
+            continue;
+        }
+        if layout_index + 9 <= layout.len && layout[layout_index..layout_index + 9] == "Z07:00:00" {
+            if has_zone { return false; }
+            let width, valid = fiber_datetime_zone_offset(value, value_index, true, true, true, true);
+            if !valid { return false; }
+            has_zone = true;
+            layout_index += 9;
+            value_index += width;
+            continue;
+        }
+        if layout_index + 9 <= layout.len && layout[layout_index..layout_index + 9] == "-07:00:00" {
+            if has_zone { return false; }
+            let width, valid = fiber_datetime_zone_offset(value, value_index, true, true, true, false);
+            if !valid { return false; }
+            has_zone = true;
+            layout_index += 9;
+            value_index += width;
+            continue;
+        }
+        if layout_index + 7 <= layout.len && layout[layout_index..layout_index + 7] == "Z070000" {
+            if has_zone { return false; }
+            let width, valid = fiber_datetime_zone_offset(value, value_index, false, true, true, true);
+            if !valid { return false; }
+            has_zone = true;
+            layout_index += 7;
+            value_index += width;
+            continue;
+        }
+        if layout_index + 7 <= layout.len && layout[layout_index..layout_index + 7] == "-070000" {
+            if has_zone { return false; }
+            let width, valid = fiber_datetime_zone_offset(value, value_index, false, true, true, false);
+            if !valid { return false; }
+            has_zone = true;
+            layout_index += 7;
+            value_index += width;
+            continue;
+        }
+        if layout_index + 6 <= layout.len && layout[layout_index..layout_index + 6] == "Z07:00" {
+            if has_zone { return false; }
+            let width, valid = fiber_datetime_zone_offset(value, value_index, true, true, false, true);
+            if !valid { return false; }
+            has_zone = true;
+            layout_index += 6;
+            value_index += width;
+            continue;
+        }
+        if layout_index + 6 <= layout.len && layout[layout_index..layout_index + 6] == "-07:00" {
+            if has_zone { return false; }
+            let width, valid = fiber_datetime_zone_offset(value, value_index, true, true, false, false);
+            if !valid { return false; }
+            has_zone = true;
+            layout_index += 6;
+            value_index += width;
+            continue;
+        }
+        if layout_index + 5 <= layout.len && layout[layout_index..layout_index + 5] == "Z0700" {
+            if has_zone { return false; }
+            let width, valid = fiber_datetime_zone_offset(value, value_index, false, true, false, true);
+            if !valid { return false; }
+            has_zone = true;
+            layout_index += 5;
+            value_index += width;
+            continue;
+        }
+        if layout_index + 5 <= layout.len && layout[layout_index..layout_index + 5] == "-0700" {
+            if has_zone { return false; }
+            let width, valid = fiber_datetime_zone_offset(value, value_index, false, true, false, false);
+            if !valid { return false; }
+            has_zone = true;
+            layout_index += 5;
+            value_index += width;
+            continue;
+        }
+        if layout_index + 3 <= layout.len && layout[layout_index..layout_index + 3] == "Z07" {
+            if has_zone { return false; }
+            let width, valid = fiber_datetime_zone_offset(value, value_index, false, false, false, true);
+            if !valid { return false; }
+            has_zone = true;
+            layout_index += 3;
+            value_index += width;
+            continue;
+        }
+        if layout_index + 3 <= layout.len && layout[layout_index..layout_index + 3] == "-07" {
+            if has_zone { return false; }
+            let width, valid = fiber_datetime_zone_offset(value, value_index, false, false, false, false);
+            if !valid { return false; }
+            has_zone = true;
+            layout_index += 3;
+            value_index += width;
+            continue;
+        }
+        if layout_index + 2 <= layout.len && layout[layout_index..layout_index + 2] == "15" {
+            if has_hour { return false; }
+            let parsed, valid = fiber_datetime_number(value, value_index, 2);
+            if !valid { return false; }
+            hour = parsed;
+            hour_mode = 1;
+            has_hour = true;
+            layout_index += 2;
+            value_index += 2;
+            continue;
+        }
+        if layout_index + 2 <= layout.len && layout[layout_index..layout_index + 2] == "03" {
+            if has_hour { return false; }
+            let parsed, valid = fiber_datetime_number(value, value_index, 2);
+            if !valid { return false; }
+            hour = parsed;
+            hour_mode = 2;
+            has_hour = true;
+            layout_index += 2;
+            value_index += 2;
+            continue;
+        }
+        if layout_index + 2 <= layout.len && layout[layout_index..layout_index + 2] == "04" {
+            if has_minute { return false; }
+            let parsed, valid = fiber_datetime_number(value, value_index, 2);
+            if !valid { return false; }
+            minute = parsed;
+            has_minute = true;
+            layout_index += 2;
+            value_index += 2;
+            continue;
+        }
+        if layout_index + 2 <= layout.len && layout[layout_index..layout_index + 2] == "05" {
+            if has_second { return false; }
+            let parsed, valid = fiber_datetime_number(value, value_index, 2);
+            if !valid { return false; }
+            second = parsed;
+            has_second = true;
+            layout_index += 2;
+            value_index += 2;
+            let _, _, has_fraction_layout = fiber_datetime_fraction_layout(layout, layout_index);
+            if !has_fraction_layout && value_index < value.len && (value[value_index] == '.' || value[value_index] == ',') {
+                let width, valid_fraction = fiber_datetime_fraction(value, value_index, 0, 0);
+                if valid_fraction { value_index += width; }
+            }
+            continue;
+        }
+        if layout_index + 2 <= layout.len && layout[layout_index..layout_index + 2] == "PM" {
+            if has_ampm { return false; }
+            if value_index + 2 > value.len || (value[value_index..value_index + 2] != "AM" && value[value_index..value_index + 2] != "PM") { return false; }
+            has_ampm = true;
+            layout_index += 2;
+            value_index += 2;
+            continue;
+        }
+        if layout_index + 2 <= layout.len && layout[layout_index..layout_index + 2] == "pm" {
+            if has_ampm { return false; }
+            if value_index + 2 > value.len || (value[value_index..value_index + 2] != "am" && value[value_index..value_index + 2] != "pm") { return false; }
+            has_ampm = true;
+            layout_index += 2;
+            value_index += 2;
             continue;
         }
         if layout_index + 7 <= layout.len && layout[layout_index..layout_index + 7] == "January" {
@@ -1964,6 +2182,15 @@ fn fiber_datetime_date_layout_matches(layout_input: const u8[:], value: const u8
             let width, valid = fiber_datetime_weekday_name(value, value_index, true);
             if !valid { return false; }
             layout_index += 6;
+            value_index += width;
+            continue;
+        }
+        if layout_index + 3 <= layout.len && layout[layout_index..layout_index + 3] == "MST" {
+            if has_zone { return false; }
+            let width, valid = fiber_datetime_zone_name(value, value_index);
+            if !valid { return false; }
+            has_zone = true;
+            layout_index += 3;
             value_index += width;
             continue;
         }
@@ -2036,6 +2263,42 @@ fn fiber_datetime_date_layout_matches(layout_input: const u8[:], value: const u8
             value_index += 2;
             continue;
         }
+        if layout_index + 1 <= layout.len && layout[layout_index] == '3' {
+            if has_hour { return false; }
+            let parsed, width, valid = fiber_datetime_variable_number(value, value_index, 2);
+            if !valid { return false; }
+            hour = parsed;
+            hour_mode = 2;
+            has_hour = true;
+            layout_index++;
+            value_index += width;
+            continue;
+        }
+        if layout_index + 1 <= layout.len && layout[layout_index] == '4' {
+            if has_minute { return false; }
+            let parsed, width, valid = fiber_datetime_variable_number(value, value_index, 2);
+            if !valid { return false; }
+            minute = parsed;
+            has_minute = true;
+            layout_index++;
+            value_index += width;
+            continue;
+        }
+        if layout_index + 1 <= layout.len && layout[layout_index] == '5' {
+            if has_second { return false; }
+            let parsed, width, valid = fiber_datetime_variable_number(value, value_index, 2);
+            if !valid { return false; }
+            second = parsed;
+            has_second = true;
+            layout_index++;
+            value_index += width;
+            let _, _, has_fraction_layout = fiber_datetime_fraction_layout(layout, layout_index);
+            if !has_fraction_layout && value_index < value.len && (value[value_index] == '.' || value[value_index] == ',') {
+                let width, valid_fraction = fiber_datetime_fraction(value, value_index, 0, 0);
+                if valid_fraction { value_index += width; }
+            }
+            continue;
+        }
         if layout_index + 2 <= layout.len && layout[layout_index..layout_index + 2] == "_2" {
             if has_day { return false; }
             var number_start = value_index;
@@ -2068,8 +2331,21 @@ fn fiber_datetime_date_layout_matches(layout_input: const u8[:], value: const u8
             value_index += width;
             continue;
         }
+        if has_second {
+            let fraction_layout_end, fixed_digits, has_fraction_layout = fiber_datetime_fraction_layout(layout, layout_index);
+            if has_fraction_layout {
+                if fixed_digits == 0 && (value_index >= value.len || value[value_index] != layout[layout_index]) {
+                    layout_index = fraction_layout_end;
+                    continue;
+                }
+                let width, valid = fiber_datetime_fraction(value, value_index, layout[layout_index], fixed_digits);
+                if !valid { return false; }
+                layout_index = fraction_layout_end;
+                value_index += width;
+                continue;
+            }
+        }
         let byte = layout[layout_index];
-        if (byte >= '0' && byte <= '9') || (byte >= 'a' && byte <= 'z') || (byte >= 'A' && byte <= 'Z') { return false; }
         if value_index >= value.len || value[value_index] != byte { return false; }
         layout_index++;
         value_index++;
@@ -2079,19 +2355,22 @@ fn fiber_datetime_date_layout_matches(layout_input: const u8[:], value: const u8
     if has_year_day {
         let last_day = if leap_year { 366 } else { 365 };
         if year_day < 1 || year_day > last_day || has_month || has_day { return false; }
-        return true;
+    } else {
+        if month < 1 || month > 12 || day < 1 { return false; }
+        let days_in_month = if month == 2 { if leap_year { 29 } else { 28 } }
+            else if month == 4 || month == 6 || month == 9 || month == 11 { 30 }
+            else { 31 };
+        if day > days_in_month { return false; }
     }
-    if month < 1 || month > 12 || day < 1 { return false; }
-    let days_in_month = if month == 2 { if leap_year { 29 } else { 28 } }
-        else if month == 4 || month == 6 || month == 9 || month == 11 { 30 }
-        else { 31 };
-    return day <= days_in_month;
+    if has_hour && ((hour_mode == 1 && hour > 23) || (hour_mode == 2 && hour > 12)) { return false; }
+    if minute > 59 || second > 59 { return false; }
+    return true;
 }
 
 // RouteDateTimeConstraintMatches shares Fiber's supported datetime semantics
 // with generated web routers.
 fn RouteDateTimeConstraintMatches(layout: const u8[:], value: const u8[:]) -> bool {
-    return fiber_datetime_date_layout_matches(layout, value);
+    return fiber_datetime_layout_matches(layout, value);
 }
 
 fn fiber_constraint_piece_matches(value: const u8[:], piece: const u8[:], regexes: FiberRouteRegex[:]) -> bool {

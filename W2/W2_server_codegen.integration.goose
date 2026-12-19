@@ -134,6 +134,9 @@ fn main() {
         Name: "MonthNameDate", Method: "GET", Path: "/dates/month/:date<datetime(Jan2,2006)>", Handler: "constrained_handler", ..
     });
     routes.push(W2::RouteSpec {
+        Name: "RFC3339Timestamp", Method: "GET", Path: "/timestamps/:value<datetime(2006-01-02T15:04:05Z07:00)>", Handler: "constrained_handler", ..
+    });
+    routes.push(W2::RouteSpec {
         Name: "Weight", Method: "GET", Path: "/weights/:value<float>", Handler: "weight_handler", ..
     });
     routes.push(W2::RouteSpec {

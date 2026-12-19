@@ -3563,6 +3563,14 @@ async function runW2HttpServerIntegration() {
     if (invalidMonthNameDatetimeResponse.status === 200) {
       throw new Error(`generated W2 month-name datetime route accepted an invalid date: ${JSON.stringify(invalidMonthNameDatetimeResponse)}`);
     }
+    const timestampResponse = await requestPath('/API/TIMESTAMPS/2024-02-29T12:30:05+05:30');
+    if (timestampResponse.status !== 200 || timestampResponse.body !== '2024-02-29T12:30:05+05:30') {
+      throw new Error(`generated W2 RFC3339 datetime route failed: ${JSON.stringify(timestampResponse)}`);
+    }
+    const invalidTimestampResponse = await requestPath('/API/TIMESTAMPS/2024-02-29T25:30:05+05:30');
+    if (invalidTimestampResponse.status === 200) {
+      throw new Error(`generated W2 RFC3339 datetime route accepted an invalid hour: ${JSON.stringify(invalidTimestampResponse)}`);
+    }
     const floatResponse = await requestPath('/API/WEIGHTS/-1.25e3');
     if (floatResponse.status !== 200 || floatResponse.body !== '-1.25e3') {
       throw new Error(`generated W2 float-constrained route returned an unexpected response: ${JSON.stringify(floatResponse)}`);

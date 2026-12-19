@@ -39,3 +39,49 @@ day_of_year_space_padded|__2| 60|true
 month_abbreviated_with_spaces|Jan 2, 2006|Feb 29, 2024|true
 month_full_name_with_spaces|January 2, 2006|February 29, 2024|true
 weekday_label_with_spaces|Monday, January 2, 2006|Friday, February 29, 2024|true
+clock_full|2006-01-02 15:04:05|2024-02-29 23:59:59|true
+clock_hour_24|15:04:05|24:00:00|false
+clock_minute_60|15:04:05|12:60:00|false
+clock_second_60|15:04:05|12:30:60|false
+clock_without_seconds|15:04|23:59|true
+clock_twelve_hour_am|03:04 PM|11:04 AM|true
+clock_twelve_hour_lowercase_am|3:04 pm|3:04 am|true
+clock_twelve_hour_midnight|03:04 PM|12:01 AM|true
+clock_twelve_hour_zero_hour|03:04 PM|00:01 AM|true
+clock_twelve_hour_overflow|03:04 PM|13:00 PM|false
+clock_unpadded_fields|3:4:5 PM|3:4:5 PM|true
+clock_unpadded_hour_overflow|3:4:5 PM|13:4:5 PM|false
+fraction_exact_millis|15:04:05.000|12:30:05.123|true
+fraction_exact_millis_short|15:04:05.000|12:30:05.12|false
+fraction_exact_millis_long|15:04:05.000|12:30:05.1234|false
+fraction_optional_precision|15:04:05.999|12:30:05.123456|true
+fraction_optional_seconds_layout|15:04:05|12:30:05.123|true
+fraction_variable_missing|15:04:05.999|12:30:05|true
+fraction_variable_empty|15:04:05.999|12:30:05.|false
+fraction_comma|15:04:05,000|12:30:05,123|true
+zone_rfc3339_z|2006-01-02T15:04:05Z07:00|2024-02-29T12:30:05Z|true
+zone_rfc3339_positive|2006-01-02T15:04:05Z07:00|2024-02-29T12:30:05+05:30|true
+zone_rfc3339_negative|2006-01-02T15:04:05Z07:00|2024-02-29T12:30:05-07:00|true
+zone_offset_minutes_over_59|2006-01-02T15:04:05Z07:00|2024-02-29T12:30:05+05:60|true
+zone_bad_offset_hours|2006-01-02T15:04:05Z07:00|2024-02-29T12:30:05+99:00|false
+zone_numeric_rejects_z|2006-01-02 15:04:05-07:00|2024-02-29 12:30:05Z|false
+zone_compact_z|20060102T150405Z0700|20240229T123005+0530|true
+zone_compact_numeric|20060102T150405-0700|20240229T123005-0700|true
+zone_short_z|15:04Z07|12:30Z|true
+zone_short_offset|15:04Z07|12:30+05|true
+zone_seconds_compact|15:04:05Z070000|12:30:05+053045|true
+zone_seconds_colon|15:04:05-07:00:00|12:30:05+05:30:45|true
+zone_abbreviation_utc|2006-01-02 15:04:05 MST|2024-02-29 12:30:05 UTC|true
+zone_abbreviation_unknown|2006-01-02 15:04:05 MST|2024-02-29 12:30:05 XYZ|true
+zone_offset_24_hours|15:04Z07:00|12:30+24:00|true
+zone_offset_25_hours|15:04Z07:00|12:30+25:00|false
+zone_offset_large_minutes|15:04Z07:00|12:30+05:99|false
+zone_offset_60_seconds|15:04:05Z070000|12:30:05+053060|true
+zone_abbreviation_lowercase|15:04:05 MST|12:30:05 xyz|false
+zone_abbreviation_numeric|15:04:05 MST|12:30:05 +0500|false
+fraction_optional_precision_ten|15:04:05.999|12:30:05.1234567890|true
+fraction_optional_precision_eleven|15:04:05.999|12:30:05.12345678901|true
+fraction_fixed_six|15:04:05.000000|12:30:05.123456|true
+fraction_fixed_six_short|15:04:05.000000|12:30:05.12345|false
+fraction_variable_one|15:04:05.9|12:30:05.1|true
+fraction_variable_long|15:04:05.999999999|12:30:05.12345678901|true
