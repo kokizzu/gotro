@@ -19,6 +19,9 @@ fn main() {
     let nested_tuple_map_fixture = L::ReadFile("D/Ch/Native/testdata/nested_tuple_map.jsonl");
     let nested_tuple_map_expected = S::Split(nested_tuple_map_fixture, "\n");
     assert(nested_tuple_map_expected.len >= 2);
+    let array_map_tuple_fixture = L::ReadFile("D/Ch/Native/testdata/array_map_tuple.jsonl");
+    let array_map_tuple_expected = S::Split(array_map_tuple_fixture, "\n");
+    assert(array_map_tuple_expected.len >= 2);
     var deep_array_128_type: u8[>..] = [];
     for _ in 128 { deep_array_128_type.append("Array("); }
     deep_array_128_type.append("Int32");
@@ -43,7 +46,7 @@ fn main() {
     }
     assert(query_error.code == 0);
     assert(result.rows == 2);
-    assert(Native::ClickHouseNativeResultColumnCount(result) == 64);
+    assert(Native::ClickHouseNativeResultColumnCount(result) == 66);
     assert(Native::ClickHouseNativeResultColumnName(result, 0) == "id");
     assert(Native::ClickHouseNativeResultColumnType(result, 0) == "UInt64");
     assert(Native::ClickHouseNativeResultColumnName(result, 1) == "name");
@@ -172,6 +175,10 @@ fn main() {
     assert(Native::ClickHouseNativeResultColumnType(result, 62) == "Array(Map(String, Nullable(String)))");
     assert(Native::ClickHouseNativeResultColumnName(result, 63) == "array_map_arrays");
     assert(Native::ClickHouseNativeResultColumnType(result, 63) == "Array(Map(String, Array(Int32)))");
+    assert(Native::ClickHouseNativeResultColumnName(result, 64) == "array_map_tuples");
+    assert(Native::ClickHouseNativeResultColumnType(result, 64) == "Array(Map(String, Tuple(caption String, score Int32)))");
+    assert(Native::ClickHouseNativeResultColumnName(result, 65) == "tuple_array_map_tuples");
+    assert(Native::ClickHouseNativeResultColumnType(result, 65) == "Tuple(values Array(Map(String, Tuple(caption String, score Int32))))");
 
     let first_id, first_id_ok = Native::ClickHouseNativeResultUInt64(result, 0, 0);
     let second_id, second_id_ok = Native::ClickHouseNativeResultUInt64(result, 0, 1);
@@ -261,6 +268,10 @@ fn main() {
     let second_array_map, second_array_map_ok = Native::ClickHouseNativeResultJson(result, 62, 1);
     let first_array_map_arrays, first_array_map_arrays_ok = Native::ClickHouseNativeResultJson(result, 63, 0);
     let second_array_map_arrays, second_array_map_arrays_ok = Native::ClickHouseNativeResultJson(result, 63, 1);
+    let first_array_map_tuples, first_array_map_tuples_ok = Native::ClickHouseNativeResultJson(result, 64, 0);
+    let second_array_map_tuples, second_array_map_tuples_ok = Native::ClickHouseNativeResultJson(result, 64, 1);
+    let first_tuple_array_map_tuples, first_tuple_array_map_tuples_ok = Native::ClickHouseNativeResultJson(result, 65, 0);
+    let second_tuple_array_map_tuples, second_tuple_array_map_tuples_ok = Native::ClickHouseNativeResultJson(result, 65, 1);
     let _, wrong_numbers_type_ok = Native::ClickHouseNativeResultJson(result, 0, 0);
     assert(first_numbers_ok && first_numbers == "[-7,null,8]");
     assert(second_numbers_ok && second_numbers == "[]");
@@ -348,6 +359,10 @@ fn main() {
     assert(second_array_map_ok && second_array_map == "[]");
     assert(first_array_map_arrays_ok && first_array_map_arrays == "[{\"empty\":[],\"scores\":[2,3]},{}]");
     assert(second_array_map_arrays_ok && second_array_map_arrays == "[]");
+    assert(first_array_map_tuples_ok && first_array_map_tuples == "[{\"first\":{\"caption\":\"one\",\"score\":10},\"second\":{\"caption\":\"two\",\"score\":20}},{}]");
+    assert(second_array_map_tuples_ok && second_array_map_tuples == "[]");
+    assert(first_tuple_array_map_tuples_ok && first_tuple_array_map_tuples == array_map_tuple_expected[0]);
+    assert(second_tuple_array_map_tuples_ok && second_tuple_array_map_tuples == array_map_tuple_expected[1]);
     let first_delta, first_delta_ok = Native::ClickHouseNativeResultInt64(result, 2, 0);
     let second_delta, second_delta_ok = Native::ClickHouseNativeResultInt64(result, 2, 1);
     assert(first_delta_ok && first_delta == -5 && second_delta_ok && second_delta == 123);

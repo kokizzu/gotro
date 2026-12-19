@@ -913,8 +913,8 @@ fn main() {
     let array_map_type_kind, array_map_type_width = Native::clickhouse_native_cell_layout(
         "Array(Map(String, Nullable(String)))",
     );
-    let unsupported_array_map_type_kind, unsupported_array_map_type_width = Native::clickhouse_native_cell_layout(
-        "Array(Map(String, Tuple(Int32, String)))",
+    let array_map_tuple_type_kind, array_map_tuple_type_width = Native::clickhouse_native_cell_layout(
+        "Array(Map(String, Tuple(caption String, score Int32)))",
     );
     let array_map_array_type_kind, array_map_array_type_width = Native::clickhouse_native_cell_layout(
         "Array(Map(String, Array(Int32)))",
@@ -924,6 +924,12 @@ fn main() {
     );
     let array_map_array_tuple_fields, _, array_map_array_tuple_supported = Native::clickhouse_native_tuple_json_fields(
         "Tuple(values Array(Map(String, Array(Int32))))",
+    );
+    let array_map_tuple_tuple_fields, _, array_map_tuple_tuple_supported = Native::clickhouse_native_tuple_json_fields(
+        "Tuple(values Array(Map(String, Tuple(caption String, score Int32))))",
+    );
+    let unsupported_array_map_tuple_fields, _, unsupported_array_map_tuple_supported = Native::clickhouse_native_tuple_json_fields(
+        "Tuple(values Array(Map(String, Tuple(caption Unsupported))))",
     );
     let integer_map_kind, integer_map_width = Native::clickhouse_native_cell_layout("Map(String, Int32)");
     let uuid_kind, uuid_width = Native::clickhouse_native_cell_layout("UUID");
@@ -1014,10 +1020,12 @@ fn main() {
     assert(nested_array_tuple_array_field_kind == Native::ClickHouseNativeCellJson && nested_array_tuple_array_field_width == 0);
     assert(nested_array_tuple_map_supported && nested_array_tuple_map_fields.len == 1);
     assert(array_map_type_kind == Native::ClickHouseNativeCellJson && array_map_type_width == 0);
-    assert(unsupported_array_map_type_kind == 0 && unsupported_array_map_type_width == 0);
+    assert(array_map_tuple_type_kind == Native::ClickHouseNativeCellJson && array_map_tuple_type_width == 0);
     assert(array_map_array_type_kind == Native::ClickHouseNativeCellJson && array_map_array_type_width == 0);
     assert(array_map_tuple_supported && array_map_tuple_fields.len == 1);
     assert(array_map_array_tuple_supported && array_map_array_tuple_fields.len == 1);
+    assert(array_map_tuple_tuple_supported && array_map_tuple_tuple_fields.len == 1);
+    assert(!unsupported_array_map_tuple_supported && unsupported_array_map_tuple_fields.len == 0);
     assert(array_tuple_map_tuple_supported && array_tuple_map_tuple_fields.len == 1);
     assert(!unsupported_array_tuple_map_tuple_supported && unsupported_array_tuple_map_tuple_fields.len == 0);
     assert(simple_array_tuple_nested_tuple_supported && simple_array_tuple_nested_tuple_fields.len == 1);

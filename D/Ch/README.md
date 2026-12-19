@@ -120,9 +120,10 @@ infinity values. Decimal array elements and map values are emitted as exact
 decimal JSON numbers with their declared scale. Nested arrays through 128
 dimensions are supported when the innermost elements use a supported scalar
 type or supported tuple, including arrays used as map values. Inside
-`Array(Map(...))` columns, Map values may use supported scalar types or arrays
-of supported scalar types, including nullable values and array elements. Map
-values that are Tuples or nested Maps remain unsupported in those array
+`Array(Map(...))` columns, Map values may use supported scalar types, arrays
+of supported scalar types, or Tuples whose fields use supported scalar,
+scalar-array, or Map types, including nullable values and nested Maps inside
+those Tuple fields. Nested Map values remain unsupported in those array
 columns. Inside
 `Array(Tuple(...))`, Map members support scalar and scalar-array values,
 including nullable values and nested Maps. Map members can also hold nullable

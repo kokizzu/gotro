@@ -2016,6 +2016,10 @@ async function runClickHouseIntegration() {
     [['empty', []], ['scores', [2, 3]]],
     [],
   ] : []);
+  const arrayMapTupleValues = (ids) => ids.map((id) => Number(id) === 42 ? [
+    [['first', ['one', 10]], ['second', ['two', 20]]],
+    [],
+  ] : []);
   const nestedArrayTupleFieldMapValues = (ids) => ids.map((id) => Number(id) === 42 ? [
     [11, [['first', [['caption', 'alpha'], ['missing', null]]], ['empty', []]]],
     [12, [['only', [['caption', 'beta']]]]],
@@ -2042,7 +2046,7 @@ async function runClickHouseIntegration() {
     1, // Data packet
     0, // empty table name
     1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, // block info
-    64, ids.length,
+    66, ids.length,
     ...chString('id'), ...chString('UInt64'), 0,
     ...ids.flatMap(uint64LE),
     ...chString('name'), ...chString('String'), 0,
@@ -2347,6 +2351,18 @@ async function runClickHouseIntegration() {
     ...arrayMapArrayValues(ids).flatMap((maps) => maps.flatMap((entries) => entries.flatMap(([key]) => chString(key)))),
     ...arrayOffsets(arrayMapArrayValues(ids).flatMap((maps) => maps.flatMap((entries) => entries.map(([, values]) => values)))),
     ...arrayMapArrayValues(ids).flatMap((maps) => maps.flatMap((entries) => entries.flatMap(([, values]) => values.flatMap(int32LE)))),
+    ...chString('array_map_tuples'), ...chString('Array(Map(String, Tuple(caption String, score Int32)))'), 0,
+    ...arrayOffsets(arrayMapTupleValues(ids)),
+    ...arrayOffsets(arrayMapTupleValues(ids).flat()),
+    ...arrayMapTupleValues(ids).flatMap((maps) => maps.flatMap((entries) => entries.flatMap(([key]) => chString(key)))),
+    ...arrayMapTupleValues(ids).flatMap((maps) => maps.flatMap((entries) => entries.flatMap(([, value]) => chString(value[0])))),
+    ...arrayMapTupleValues(ids).flatMap((maps) => maps.flatMap((entries) => entries.flatMap(([, value]) => int32LE(value[1])))),
+    ...chString('tuple_array_map_tuples'), ...chString('Tuple(values Array(Map(String, Tuple(caption String, score Int32))))'), 0,
+    ...arrayOffsets(arrayMapTupleValues(ids)),
+    ...arrayOffsets(arrayMapTupleValues(ids).flat()),
+    ...arrayMapTupleValues(ids).flatMap((maps) => maps.flatMap((entries) => entries.flatMap(([key]) => chString(key)))),
+    ...arrayMapTupleValues(ids).flatMap((maps) => maps.flatMap((entries) => entries.flatMap(([, value]) => chString(value[0])))),
+    ...arrayMapTupleValues(ids).flatMap((maps) => maps.flatMap((entries) => entries.flatMap(([, value]) => int32LE(value[1])))),
   ];
   const block = [
     ...dataBlock([42], ['a'], [-5], ['-5000000000'], [1], [1.5], [[0x41, 0, 0, 0]], [20000], [-5], [1700000000], [1700000000123], [1], [0], [-1234], [-12345678901234], [1], [0], ['123456789012345678901234567890123456'], ['123456789012345678901234567890123456789012345678901234567890'], [1], ['0'], [1], [0], [[-7, null, 8]], [['line\none', 'quote"']], [[0n, 18446744073709551615n]], [[true, false]], [['ABCD', 'WXYZ']], [[['a', 1], ['quote"', 2]]], [[['x', 'yes'], ['nil', null]]], [[0.1, -2.25, 1000000]], [[1.5, null, -0.5]], [[['half', -0.125], ['million', 1000000]]], [[['yes', 1.25], ['nil', null]]], [[-12345, 7]], [[['max', 1234567890123456789012345678901234567890123456789012345678901234567890n], ['nil', null]]], [[[-2, 'negative'], [1, 'one']]], [[[18446744073709551615n, 'max'], [0n, 'zero']]], [[[1, null], [], [-3, 4]]], [[20000, 20001]], [[-1, null, 1]], [[1700000000, 1700000001]], [[1700000000123, null, -500]], [[[[1, null], [], [-3, 4]], [[5]]]]),

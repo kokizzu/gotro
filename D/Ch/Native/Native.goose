@@ -1998,10 +1998,13 @@ fn clickhouse_native_array_map_json_type(column_type: const u8[:]) -> const u8[:
     let nullable_value = clickhouse_native_type_parameters(raw_value_type, "Nullable");
     let value_type = if nullable_value.len > 0 { nullable_value } else { raw_value_type };
     let _, _, array_supported = clickhouse_native_array_json_type(value_type);
-    if !clickhouse_native_array_json_scalar_type(value_type) && !array_supported {
-        return "", false;
+    if clickhouse_native_array_json_scalar_type(value_type) || array_supported {
+        return map_type, true;
     }
-    return map_type, true;
+    if clickhouse_native_tuple_map_fields_supported(value_type) {
+        return map_type, true;
+    }
+    return "", false;
 }
 
 fn clickhouse_native_array_tuple_fields_supported(column_type: const u8[:]) -> bool {
@@ -7044,7 +7047,7 @@ fn clickhouse_native_read_array_map_json_column(
     var map_values = ClickHouseNativeResult { server_timezone_utc: result.server_timezone_utc, .. };
     map_values.server_timezone.append(result.server_timezone);
     for _ in map_count { map_values.cells.push(ClickHouseNativeCell { .. }); }
-    if !clickhouse_native_read_tuple_map_simple_json_column(
+    if !clickhouse_native_read_tuple_map_scalar_json_column(
         client, map_values, map_count, map_type, map_null_map,
     ) { return false; }
 
