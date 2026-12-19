@@ -53,6 +53,17 @@ fn main() {
     assert(RamCache::SetAnyTTL(cache, "dynamic-expired", dynamic, 1));
     let dynamic_expiry = RamCache::get_value_at(cache, "dynamic-expired", RamCache::now_seconds() + 1);
     assert(dynamic_expiry.kind == Dummy::ValueKindMissing);
+
+    assert(RamCache::InitBytes(cache, 60, 0));
+    assert(RamCache::store_with_ttl(cache, "expired", Dummy::Int(1), 1, 100));
+    assert(RamCache::store_with_ttl(cache, "unrelated", Dummy::Int(2), 60, 102));
+    assert(cache.live_entries == 2);
+    let expired_after_insert = RamCache::get_value_at(cache, "expired", 102);
+    assert(expired_after_insert.kind == Dummy::ValueKindMissing);
+    assert(cache.live_entries == 1);
+    let unrelated_after_read = RamCache::get_value_at(cache, "unrelated", 102);
+    assert(unrelated_after_read.kind == Dummy::ValueKindInt && unrelated_after_read.integer == 2);
+
     let invalid_dynamic = X::Any { .. };
     assert(!RamCache::SetAny(cache, "invalid-dynamic", invalid_dynamic));
     assert(RamCache::GetValue(cache, "invalid-dynamic").kind == Dummy::ValueKindMissing);

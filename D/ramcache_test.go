@@ -83,6 +83,31 @@ func TestRamCachePerEntryTTL(t *testing.T) {
 	}
 }
 
+func TestRamCacheExpiredEntryRemainsUntilRead(t *testing.T) {
+	cache := NewRamCache(time.Minute, 1)
+	defer cache.evictionLogic.Close()
+
+	const insertedAt = 100
+	if !cache.setValueTTLAt("expired", "old", 1, insertedAt) {
+		t.Fatal("set expired value at fixed time failed")
+	}
+	if !cache.setValueTTLAt("unrelated", "new", 60, insertedAt+2) {
+		t.Fatal("insert unrelated value after expiry failed")
+	}
+	if _, ok := cache.store.Get("expired"); !ok {
+		t.Fatal("unrelated insert eagerly removed the expired value")
+	}
+	if got := cache.getAt("expired", insertedAt+2); got != nil {
+		t.Fatalf("expired value read = %#v, want nil", got)
+	}
+	if _, ok := cache.store.Get("expired"); ok {
+		t.Fatal("direct read did not remove the expired value")
+	}
+	if got := cache.getAt("unrelated", insertedAt+2); got != "new" {
+		t.Fatalf("unrelated value after expired read = %#v, want new", got)
+	}
+}
+
 func TestRamCacheKeyLengthBoundary(t *testing.T) {
 	cache := &RamCache{store: cmap.New()}
 	cfg := bigcache.DefaultConfig(time.Minute)

@@ -287,11 +287,6 @@ fn oldest_entry(cache: Cache&) -> i64 {
     return -1;
 }
 
-fn expire_oldest_if_needed(cache: Cache&, now: i64) {
-    let oldest = oldest_entry(cache);
-    if oldest >= 0 && cache.expires_at[oldest] < now { clear_slot(cache, oldest); }
-}
-
 fn make_room(cache: Cache&, cost: i64) -> bool {
     if cache.max_bytes == 0 { return true; }
     if cost > cache.max_bytes { return false; }
@@ -318,7 +313,6 @@ fn store_with_ttl(
         if !valid { return false; }
     }
     if now > 9223372036854775807 - ttl_seconds || key.len > CacheMaxKeyLength { return false; }
-    expire_oldest_if_needed(cache, now);
     let hash = key_hash(key);
     var index = find(cache, key);
     let is_new = index < 0;
