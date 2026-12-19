@@ -2024,23 +2024,21 @@ fn clickhouse_native_tuple_segment_scalar_or_array(
 }
 
 fn clickhouse_native_tuple_map_nested_supported(column_type: const u8[:], depth: i64) -> bool {
-    let key_start, key_end, value_start, value_end = clickhouse_native_map_json_layout(column_type);
-    if key_start < 0 || depth + 2 > ClickHouseNativeMaxTypeDepth
-        || !clickhouse_native_map_json_key_supported(column_type[key_start..key_end]) { return false; }
-    let raw_value_type = column_type[value_start..value_end];
-    let nullable_value = clickhouse_native_type_parameters(raw_value_type, "Nullable");
-    let value_type = if nullable_value.len > 0 { nullable_value } else { raw_value_type };
-    let _, _, array_supported = clickhouse_native_array_json_type(value_type);
-    if clickhouse_native_array_json_scalar_type(value_type) || array_supported { return true; }
-    let nested_key_start, nested_key_end, nested_value_start, nested_value_end =
-        clickhouse_native_map_json_layout(value_type);
-    if nested_key_start < 0
-        || !clickhouse_native_map_json_key_supported(value_type[nested_key_start..nested_key_end]) { return false; }
-    let raw_nested_value_type = value_type[nested_value_start..nested_value_end];
-    let nullable_nested_value = clickhouse_native_type_parameters(raw_nested_value_type, "Nullable");
-    let nested_value_type = if nullable_nested_value.len > 0 { nullable_nested_value } else { raw_nested_value_type };
-    let _, _, nested_array_supported = clickhouse_native_array_json_type(nested_value_type);
-    return clickhouse_native_array_json_scalar_type(nested_value_type) || nested_array_supported;
+    var current_type: const u8[:] = column_type;
+    for map_depth in 3 {
+        let key_start, key_end, value_start, value_end = clickhouse_native_map_json_layout(current_type);
+        if key_start < 0 || depth + map_depth + 2 > ClickHouseNativeMaxTypeDepth
+            || !clickhouse_native_map_json_key_supported(current_type[key_start..key_end]) { return false; }
+        let raw_value_type = current_type[value_start..value_end];
+        let nullable_value = clickhouse_native_type_parameters(raw_value_type, "Nullable");
+        let value_type = if nullable_value.len > 0 { nullable_value } else { raw_value_type };
+        let _, _, array_supported = clickhouse_native_array_json_type(value_type);
+        if clickhouse_native_array_json_scalar_type(value_type) || array_supported { return true; }
+        let nested_key_start, _, _, _ = clickhouse_native_map_json_layout(value_type);
+        if nested_key_start < 0 { return false; }
+        current_type = value_type;
+    }
+    return false;
 }
 
 fn clickhouse_native_tuple_map_segment_supported(
@@ -4773,6 +4771,116 @@ fn clickhouse_native_read_tuple_map_nested_json_column(
     return first_entry == entry_count;
 }
 
+// Decode a Tuple-field Map with three Map levels using the two-level reader
+// for its child, keeping the native result decoder free of recursive buffers.
+fn clickhouse_native_read_tuple_map_triple_nested_json_column(
+    client:      ClickHouseNativeClient&, result: ClickHouseNativeResult&, rows: u64,
+    column_type: const u8[:], outer_null_map: const u8[:],
+) -> bool {
+    let key_start, key_end, value_start, value_end = clickhouse_native_map_json_layout(column_type);
+    if key_start < 0 { return false; }
+    let key_type = column_type[key_start..key_end];
+    let value_type = column_type[value_start..value_end];
+    let nullable_value_type = clickhouse_native_type_parameters(value_type, "Nullable");
+    let inner_map_type = if nullable_value_type.len > 0 { nullable_value_type } else { value_type };
+    let inner_key_start, inner_key_end, inner_value_start, inner_value_end =
+        clickhouse_native_map_json_layout(inner_map_type);
+    if inner_key_start < 0 { return false; }
+    let raw_leaf_map_type = inner_map_type[inner_value_start..inner_value_end];
+    let nullable_leaf_map_type = clickhouse_native_type_parameters(raw_leaf_map_type, "Nullable");
+    let leaf_map_type = if nullable_leaf_map_type.len > 0 { nullable_leaf_map_type } else { raw_leaf_map_type };
+    let leaf_key_start, leaf_key_end, _, _ = clickhouse_native_map_json_layout(leaf_map_type);
+    if leaf_key_start < 0 || !clickhouse_native_map_json_key_supported(key_type)
+        || !clickhouse_native_map_json_key_supported(inner_map_type[inner_key_start..inner_key_end])
+        || !clickhouse_native_map_json_key_supported(leaf_map_type[leaf_key_start..leaf_key_end])
+        || !clickhouse_native_tuple_map_nested_supported(column_type, 0)
+        || (outer_null_map.len > 0 && outer_null_map.len != rows as! i64) { return false; }
+    for is_null in outer_null_map { if is_null > 1 { return false; } }
+
+    var offsets:     u64[>..] = [];
+    var entry_count: u64      = 0;
+    for _ in rows {
+        let bytes, read_code = clickhouse_native_read_exact(client, 8);
+        if read_code != 0 { return false; }
+        let offset, offset_ok = clickhouse_native_little_endian(bytes, 0, 8);
+        if !offset_ok || offset < entry_count || offset > ClickHouseNativeMaxResultCells { return false; }
+        offsets.push(offset);
+        entry_count = offset;
+    }
+    if entry_count > ClickHouseNativeMaxResultCells { return false; }
+
+    var key_offsets: i64[>..] = [];
+    var key_lengths: i64[>..] = [];
+    var key_text:    u8[>..]  = [];
+    for _ in entry_count {
+        var encoded_key: u8[>..] = [];
+        if !clickhouse_native_read_map_json_key(client, key_type, encoded_key) { return false; }
+        if key_text.len as! u64 + encoded_key.len as! u64 > ClickHouseNativeMaxResultText { return false; }
+        key_offsets.push(key_text.len);
+        key_lengths.push(encoded_key.len);
+        key_text.append(encoded_key);
+    }
+
+    var value_null_map: u8[>..] = [];
+    if nullable_value_type.len > 0 && entry_count > 0 {
+        let values, read_code = clickhouse_native_read_exact(client, entry_count as! i64);
+        if read_code != 0 { return false; }
+        value_null_map.append(values);
+        for is_null in value_null_map { if is_null > 1 { return false; } }
+    }
+
+    var inner_maps = ClickHouseNativeResult { server_timezone_utc: result.server_timezone_utc, .. };
+    inner_maps.server_timezone.append(result.server_timezone);
+    for _ in entry_count { inner_maps.cells.push(ClickHouseNativeCell { .. }); }
+    if !clickhouse_native_read_tuple_map_nested_json_column(
+        client, inner_maps, entry_count, inner_map_type, value_null_map,
+    ) { return false; }
+
+    var first_entry: u64 = 0;
+    for row in rows {
+        let last_entry = offsets[row as! i64];
+        var json_row: u8[>..] = "{";
+        var entry = first_entry;
+        while entry < last_entry {
+            if entry > first_entry { json_row.push(','); }
+            let key_offset = key_offsets[entry as! i64];
+            let key_length = key_lengths[entry as! i64];
+            json_row.append(key_text[key_offset..key_offset + key_length]);
+            json_row.push(':');
+            let inner_value = inner_maps.cells[entry as! i64];
+            if nullable_value_type.len > 0 && value_null_map[entry as! i64] == 1
+                || inner_value.kind == ClickHouseNativeCellNull {
+                json_row.append("null");
+            } else if inner_value.kind == ClickHouseNativeCellJson
+                && inner_value.text_offset >= 0 && inner_value.text_length >= 0
+                && inner_value.text_offset as! u64 <= inner_maps.text.len as! u64
+                && inner_value.text_length as! u64 <= inner_maps.text.len as! u64 - inner_value.text_offset as! u64 {
+                json_row.append(inner_maps.text[
+                    inner_value.text_offset..inner_value.text_offset + inner_value.text_length
+                ]);
+            } else {
+                return false;
+            }
+            if json_row.len as! u64 > ClickHouseNativeMaxResultText { return false; }
+            entry++;
+        }
+        json_row.push('}');
+        var validation_tree = S::JsonTree { .. };
+        if !S::JsonParseTree(validation_tree, json_row) { return false; }
+        if outer_null_map.len > 0 && outer_null_map[row as! i64] == 1 {
+            result.cells[row as! i64] = ClickHouseNativeCell { kind: ClickHouseNativeCellNull };
+        } else {
+            let text_offset, text_length, text_stored = clickhouse_native_append_text(result, json_row);
+            if !text_stored { return false; }
+            result.cells[row as! i64] = ClickHouseNativeCell {
+                kind: ClickHouseNativeCellJson, text_offset: text_offset, text_length: text_length,
+            };
+        }
+        first_entry = last_entry;
+    }
+    return first_entry == entry_count;
+}
+
 fn clickhouse_native_read_tuple_map_scalar_json_column(
     client:      ClickHouseNativeClient&, result: ClickHouseNativeResult&, rows: u64,
     column_type: const u8[:], outer_null_map: const u8[:],
@@ -4805,8 +4913,18 @@ fn clickhouse_native_read_tuple_map_field_json_column(
     let value_type = column_type[value_start..value_end];
     let nullable_value = clickhouse_native_type_parameters(value_type, "Nullable");
     let value_element_type = if nullable_value.len > 0 { nullable_value } else { value_type };
-    let nested_key_start, _, _, _ = clickhouse_native_map_json_layout(value_element_type);
+    let nested_key_start, _, nested_value_start, nested_value_end =
+        clickhouse_native_map_json_layout(value_element_type);
     if nested_key_start >= 0 {
+        let raw_nested_value = value_element_type[nested_value_start..nested_value_end];
+        let nullable_nested_value = clickhouse_native_type_parameters(raw_nested_value, "Nullable");
+        let nested_value = if nullable_nested_value.len > 0 { nullable_nested_value } else { raw_nested_value };
+        let leaf_map_key_start, _, _, _ = clickhouse_native_map_json_layout(nested_value);
+        if leaf_map_key_start >= 0 {
+            return clickhouse_native_read_tuple_map_triple_nested_json_column(
+                client, result, rows, column_type, outer_null_map,
+            );
+        }
         return clickhouse_native_read_tuple_map_nested_json_column(
             client, result, rows, column_type, outer_null_map,
         );
