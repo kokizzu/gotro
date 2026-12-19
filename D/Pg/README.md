@@ -16,6 +16,18 @@ array type in SQL. Empty slices encode as `{}`; bind `pg::NULL` explicitly for
 SQL NULL. Text values are quoted and escaped, and byte arrays use PostgreSQL's
 hex bytea form.
 
+Go `RDBMS.CQ*` and `CTQ*` query caches use the same bucket-and-key namespace as
+Goose, with type-specific keys for collections and custom-TTL results. SQL text
+is not part of the cache key, so a key must keep referring to the same query
+within its bucket. The Go `CQIntChecked`, `CQFloatChecked`, `CQBoolChecked`, and
+`CQStrChecked` methods return `(value, found, error)`; `CTQ*Checked` adds an
+explicit TTL. Those checked methods cache successful no-row results with
+`found=false`, avoid caching query errors, and bypass cache reads and writes
+when the custom TTL is nonpositive. `DeleteCachedQuery(bucket, key)` removes that
+bucket's entries, while the older `RamDel_ByQuery(key, query)` removes matching
+entries across buckets. Go uses a process-wide cache with a three-second
+default; Goose uses the caller-owned `RamCache::Cache` and its configured TTL.
+
 Go `RDBMS` and `Tx` both expose checked scalar readers `QStrChecked`,
 `QIntChecked`, `QFloatChecked`, and `QBoolChecked`. They return
 `(value, found, error)` with the same conversion rules as Goose's PostgreSQL

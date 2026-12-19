@@ -3,7 +3,7 @@
 .PHONY: test-x-any-time-parity
 .PHONY: test-time-iso-parity
 .PHONY: test-dummy-session-parity
-.PHONY: test-postgres-session-parity
+.PHONY: test-postgres-session-parity test-postgres-query-cache-parity
 .PHONY: test-postgres-any-crud-parity
 .PHONY: test-ramcache-prefix-parity
 .PHONY: test-ramcache-ttl-parity
@@ -195,6 +195,10 @@ test-postgres-metadata-queries:
 test-postgres-session-parity:
 	go test -count=1 ./D/Pg -run '^TestPostgreSession'
 	$(MAKE) -s goose-test-postgres-integration
+
+test-postgres-query-cache-parity:
+	go test -count=1 ./D/Pg -run '^TestPostgreSQL(CachedScalar|CustomTTLScalar)CheckedParity$$|^TestPostgreSQLCachedCollectionCacheKeysParity$$'
+	$(MAKE) -s goose-test-file TEST_FILE=D/Pg/PostgreSQL_test.goose
 
 # Go oracle and Goose tests for PostgreSQL field/table query metadata.
 test-postgres-model:

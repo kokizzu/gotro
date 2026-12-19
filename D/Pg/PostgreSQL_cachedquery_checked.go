@@ -1,0 +1,283 @@
+package Pg
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+)
+
+type cachedQueryScalarKind uint8
+
+const (
+	cachedQueryInt cachedQueryScalarKind = iota + 1
+	cachedQueryFloat
+	cachedQueryBool
+	cachedQueryString
+)
+
+type cachedQueryScalar struct {
+	kind     cachedQueryScalarKind
+	found    bool
+	integer  int64
+	floating float64
+	boolean  bool
+	text     string
+}
+
+// queryCacheKey matches the bucket/key namespace used by Goose's Pg helpers.
+func queryCacheKey(bucket, ramKey string) string {
+	return fmt.Sprintf("gotro:pg-cache:%d:%s:v:%d:%s", len(bucket), bucket, len(ramKey), ramKey)
+}
+
+func queryCacheTTLKey(bucket, ramKey, resultKind string) string {
+	return queryCacheKey(bucket, ramKey) + ":ttl:" + resultKind
+}
+
+func queryCacheScalarKey(bucket, ramKey string, kind cachedQueryScalarKind, customTTL bool) string {
+	if !customTTL {
+		return queryCacheKey(bucket, ramKey)
+	}
+	return queryCacheTTLKey(bucket, ramKey, cachedQueryScalarKindName(kind))
+}
+
+func cachedQueryScalarKindName(kind cachedQueryScalarKind) string {
+	switch kind {
+	case cachedQueryInt:
+		return "int"
+	case cachedQueryFloat:
+		return "float"
+	case cachedQueryBool:
+		return "bool"
+	case cachedQueryString:
+		return "string"
+	default:
+		return "invalid"
+	}
+}
+
+func getCachedQueryScalar(bucket, key string, kind cachedQueryScalarKind, ttl int64, customTTL bool) (cachedQueryScalar, bool) {
+	if ttl <= 0 {
+		return cachedQueryScalar{}, false
+	}
+	cacheKey := queryCacheScalarKey(bucket, key, kind, customTTL)
+	RamExpired_ByBucket_ByKey(bucket, cacheKey)
+	found, foundOK := CACHE.Get(cacheKey + ":found").(bool)
+	if !foundOK {
+		return cachedQueryScalar{}, false
+	}
+	switch kind {
+	case cachedQueryInt:
+		integer, ok := CACHE.Get(cacheKey).(int64)
+		return cachedQueryScalar{kind: kind, found: found, integer: integer}, ok
+	case cachedQueryFloat:
+		floating, ok := CACHE.Get(cacheKey).(float64)
+		return cachedQueryScalar{kind: kind, found: found, floating: floating}, ok
+	case cachedQueryBool:
+		boolean, ok := CACHE.Get(cacheKey).(bool)
+		return cachedQueryScalar{kind: kind, found: found, boolean: boolean}, ok
+	case cachedQueryString:
+		text, ok := CACHE.Get(cacheKey).(string)
+		return cachedQueryScalar{kind: kind, found: found, text: text}, ok
+	default:
+		return cachedQueryScalar{}, false
+	}
+}
+
+func setCachedQueryScalar(bucket, key, query string, value cachedQueryScalar, ttl int64, customTTL bool) {
+	if ttl <= 0 {
+		return
+	}
+	cacheKey := queryCacheScalarKey(bucket, key, value.kind, customTTL)
+	switch value.kind {
+	case cachedQueryInt:
+		RamSetInt(bucket, cacheKey, query, value.integer, ttl)
+	case cachedQueryFloat:
+		RamSetFloat(bucket, cacheKey, query, value.floating, ttl)
+	case cachedQueryBool:
+		RamSetBool(bucket, cacheKey, query, value.boolean, ttl)
+	case cachedQueryString:
+		RamSetStr(bucket, cacheKey, query, value.text, ttl)
+	default:
+		return
+	}
+	RamSetBool(bucket, cacheKey+":found", query, value.found, ttl)
+}
+
+// DeleteCachedQuery removes one bucket/key's cached query results, including
+// custom-TTL variants. The legacy RamDel_ByQuery remains an all-bucket delete.
+func DeleteCachedQuery(bucket, ramKey string) {
+	base := queryCacheKey(bucket, ramKey)
+	for _, rawKey := range CACHE.Keys() {
+		key, ok := rawKey.(string)
+		if ok && (key == base || strings.HasPrefix(key, base+":")) {
+			deleteQueryCacheEntry(key)
+		}
+	}
+}
+
+func deleteQueryCacheEntry(key string) {
+	CACHE.Delete(key)
+	CACHE_BORN.Delete(key)
+	CACHE_TTL.Delete(key)
+}
+
+func deleteCachedQueriesByRamKey(ramKey string) {
+	deleteQueryCacheEntry(ramKey) // Preserve deletion of legacy unscoped entries.
+	for _, rawKey := range CACHE.Keys() {
+		key, ok := rawKey.(string)
+		if !ok {
+			continue
+		}
+		if queryCacheKeyMatchesRamKey(key, ramKey) {
+			deleteQueryCacheEntry(key)
+		}
+	}
+}
+
+func queryCacheKeyMatchesRamKey(key, ramKey string) bool {
+	const prefix = "gotro:pg-cache:"
+	if !strings.HasPrefix(key, prefix) {
+		return false
+	}
+	rest := key[len(prefix):]
+	bucketLengthEnd := strings.IndexByte(rest, ':')
+	if bucketLengthEnd < 0 {
+		return false
+	}
+	bucketLength, err := strconv.Atoi(rest[:bucketLengthEnd])
+	if err != nil || bucketLength < 0 {
+		return false
+	}
+	bucketStart := bucketLengthEnd + 1
+	if bucketStart > len(rest) || bucketLength > len(rest)-bucketStart {
+		return false
+	}
+	bucketEnd := bucketStart + bucketLength
+	if !strings.HasPrefix(rest[bucketEnd:], ":v:") {
+		return false
+	}
+	rest = rest[bucketEnd+len(":v:"):]
+	ramKeyLengthEnd := strings.IndexByte(rest, ':')
+	if ramKeyLengthEnd < 0 {
+		return false
+	}
+	ramKeyLength, err := strconv.Atoi(rest[:ramKeyLengthEnd])
+	if err != nil || ramKeyLength != len(ramKey) {
+		return false
+	}
+	ramKeyStart := ramKeyLengthEnd + 1
+	if ramKeyStart > len(rest) || ramKeyLength > len(rest)-ramKeyStart {
+		return false
+	}
+	ramKeyEnd := ramKeyStart + ramKeyLength
+	if rest[ramKeyStart:ramKeyEnd] != ramKey {
+		return false
+	}
+	return ramKeyEnd == len(rest) || rest[ramKeyEnd] == ':'
+}
+
+func (db *RDBMS) queryCachedScalarChecked(
+	bucket, ramKey, query string,
+	kind cachedQueryScalarKind,
+	ttl int64,
+	customTTL bool,
+	load func() (cachedQueryScalar, error),
+) (cachedQueryScalar, error) {
+	if cached, ok := getCachedQueryScalar(bucket, ramKey, kind, ttl, customTTL); ok {
+		return cached, nil
+	}
+	value, err := load()
+	if err == nil {
+		setCachedQueryScalar(bucket, ramKey, query, value, ttl, customTTL)
+	}
+	return value, err
+}
+
+func (db *RDBMS) queryCachedScalarLegacy(
+	bucket, ramKey, query string,
+	kind cachedQueryScalarKind,
+	ttl int64,
+	customTTL bool,
+	load func() cachedQueryScalar,
+) cachedQueryScalar {
+	if cached, ok := getCachedQueryScalar(bucket, ramKey, kind, ttl, customTTL); ok && cached.found {
+		return cached
+	}
+	value := load()
+	setCachedQueryScalar(bucket, ramKey, query, value, ttl, customTTL)
+	return value
+}
+
+// CQIntChecked returns the first-row value, row-found status, and query error.
+// Its cache entry is scoped by bucket and key like Goose's Pg::CQInt.
+func (db *RDBMS) CQIntChecked(bucket, ramKey, query string) (int64, bool, error) {
+	value, err := db.queryCachedScalarChecked(bucket, ramKey, query, cachedQueryInt, TTL, false, func() (cachedQueryScalar, error) {
+		integer, found, err := db.QIntChecked(query)
+		return cachedQueryScalar{kind: cachedQueryInt, found: found, integer: integer}, err
+	})
+	return value.integer, value.found, err
+}
+
+// CQFloatChecked returns the first-row value, row-found status, and query error.
+func (db *RDBMS) CQFloatChecked(bucket, ramKey, query string) (float64, bool, error) {
+	value, err := db.queryCachedScalarChecked(bucket, ramKey, query, cachedQueryFloat, TTL, false, func() (cachedQueryScalar, error) {
+		floating, found, err := db.QFloatChecked(query)
+		return cachedQueryScalar{kind: cachedQueryFloat, found: found, floating: floating}, err
+	})
+	return value.floating, value.found, err
+}
+
+// CQBoolChecked returns the first-row value, row-found status, and query error.
+func (db *RDBMS) CQBoolChecked(bucket, ramKey, query string) (bool, bool, error) {
+	value, err := db.queryCachedScalarChecked(bucket, ramKey, query, cachedQueryBool, TTL, false, func() (cachedQueryScalar, error) {
+		boolean, found, err := db.QBoolChecked(query)
+		return cachedQueryScalar{kind: cachedQueryBool, found: found, boolean: boolean}, err
+	})
+	return value.boolean, value.found, err
+}
+
+// CQStrChecked returns the first-row value, row-found status, and query error.
+func (db *RDBMS) CQStrChecked(bucket, ramKey, query string) (string, bool, error) {
+	value, err := db.queryCachedScalarChecked(bucket, ramKey, query, cachedQueryString, TTL, false, func() (cachedQueryScalar, error) {
+		text, found, err := db.QStrChecked(query)
+		return cachedQueryScalar{kind: cachedQueryString, found: found, text: text}, err
+	})
+	return value.text, value.found, err
+}
+
+// CTQIntChecked is CQIntChecked with an explicit TTL. Nonpositive TTL bypasses
+// both reads and writes, matching Goose's CTQInt behavior.
+func (db *RDBMS) CTQIntChecked(ttl int64, bucket, ramKey, query string) (int64, bool, error) {
+	value, err := db.queryCachedScalarChecked(bucket, ramKey, query, cachedQueryInt, ttl, true, func() (cachedQueryScalar, error) {
+		integer, found, err := db.QIntChecked(query)
+		return cachedQueryScalar{kind: cachedQueryInt, found: found, integer: integer}, err
+	})
+	return value.integer, value.found, err
+}
+
+// CTQFloatChecked is CQFloatChecked with an explicit TTL.
+func (db *RDBMS) CTQFloatChecked(ttl int64, bucket, ramKey, query string) (float64, bool, error) {
+	value, err := db.queryCachedScalarChecked(bucket, ramKey, query, cachedQueryFloat, ttl, true, func() (cachedQueryScalar, error) {
+		floating, found, err := db.QFloatChecked(query)
+		return cachedQueryScalar{kind: cachedQueryFloat, found: found, floating: floating}, err
+	})
+	return value.floating, value.found, err
+}
+
+// CTQBoolChecked is CQBoolChecked with an explicit TTL.
+func (db *RDBMS) CTQBoolChecked(ttl int64, bucket, ramKey, query string) (bool, bool, error) {
+	value, err := db.queryCachedScalarChecked(bucket, ramKey, query, cachedQueryBool, ttl, true, func() (cachedQueryScalar, error) {
+		boolean, found, err := db.QBoolChecked(query)
+		return cachedQueryScalar{kind: cachedQueryBool, found: found, boolean: boolean}, err
+	})
+	return value.boolean, value.found, err
+}
+
+// CTQStrChecked is CQStrChecked with an explicit TTL.
+func (db *RDBMS) CTQStrChecked(ttl int64, bucket, ramKey, query string) (string, bool, error) {
+	value, err := db.queryCachedScalarChecked(bucket, ramKey, query, cachedQueryString, ttl, true, func() (cachedQueryScalar, error) {
+		text, found, err := db.QStrChecked(query)
+		return cachedQueryScalar{kind: cachedQueryString, found: found, text: text}, err
+	})
+	return value.text, value.found, err
+}

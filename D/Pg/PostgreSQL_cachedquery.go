@@ -13,9 +13,8 @@ import (
 	"github.com/kokizzu/gotro/T"
 )
 
-// cached query module, all queries will be cached for TTL seconds per ram_key, expired per ram bucket
-// bucket = the bucket of keys, all keys will be removed when it's expired
-// ram_key = the key of the query
+// Query caches are scoped by bucket and ram_key; SQL text is not part of the key.
+// A bucket groups cached results for invalidation, and ram_key identifies one query within it.
 
 var CACHE_INV *cmap.CMap  // table invalidate date
 var CACHE_TTL *cmap.CMap  // cache invalidate time
@@ -32,7 +31,7 @@ func init() {
 }
 
 func RamDel_ByQuery(ram_key, query string) {
-	CACHE.Delete(ram_key)
+	deleteCachedQueriesByRamKey(ram_key)
 }
 
 func RamGlobalEvict_ByAjax_ByBucket(ajax W.Ajax, bucket string) {
@@ -267,200 +266,255 @@ func RamGetStr(ram_key, query string) (string, bool) {
 
 // query and cache AMSX for TTL seconds
 func (db *RDBMS) CQMapArray(bucket, ram_key, query string) A.MSX {
-	if val, ok := RamGetAMSX(ram_key, query); ok {
+	cacheKey := queryCacheKey(bucket, ram_key) + ":dynamic-row-array"
+	RamExpired_ByBucket_ByKey(bucket, cacheKey)
+	if val, ok := RamGetAMSX(cacheKey, query); ok {
 		return val
 	}
 	val := db.QMapArray(query)
-	return RamSetAMSX(bucket, ram_key, query, val, TTL)
+	return RamSetAMSX(bucket, cacheKey, query, val, TTL)
 }
 
 // query and cache M.SX for TTL seconds
 func (db *RDBMS) CQFirstMap(bucket, ram_key, query string) M.SX {
-	if val, ok := RamGetMSX(ram_key, query); ok {
+	cacheKey := queryCacheKey(bucket, ram_key) + ":dynamic-first-map"
+	RamExpired_ByBucket_ByKey(bucket, cacheKey)
+	if val, ok := RamGetMSX(cacheKey, query); ok {
 		return val
 	}
 	val := db.QFirstMap(query)
-	return RamSetMSX(bucket, ram_key, query, val, TTL)
+	return RamSetMSX(bucket, cacheKey, query, val, TTL)
 }
 
 // query and cache []string for TTL seconds
 func (db *RDBMS) CQStrArr(bucket, ram_key, query string) []string {
-	if val, ok := RamGetAS(ram_key, query); ok {
+	cacheKey := queryCacheKey(bucket, ram_key) + ":string-array"
+	RamExpired_ByBucket_ByKey(bucket, cacheKey)
+	if val, ok := RamGetAS(cacheKey, query); ok {
 		return val
 	}
 	val := db.QStrArr(query)
-	return RamSetAS(bucket, ram_key, query, val, TTL)
+	return RamSetAS(bucket, cacheKey, query, val, TTL)
 }
 
 // query and cache bool for TTL seconds
 func (db *RDBMS) CQBool(bucket, ram_key, query string) bool {
-	if val, ok := RamGetBool(ram_key, query); ok {
-		return val
-	}
-	val := db.QBool(query)
-	return RamSetBool(bucket, ram_key, query, val, TTL)
+	value := db.queryCachedScalarLegacy(bucket, ram_key, query, cachedQueryBool, TTL, false, func() cachedQueryScalar {
+		return cachedQueryScalar{kind: cachedQueryBool, found: true, boolean: db.QBool(query)}
+	})
+	return value.boolean
 }
 
 // query and cache int64 for TTL seconds
 func (db *RDBMS) CQInt(bucket, ram_key, query string) int64 {
-	if val, ok := RamGetInt(ram_key, query); ok {
-		return val
-	}
-	val := db.QInt(query)
-	return RamSetInt(bucket, ram_key, query, val, TTL)
+	value := db.queryCachedScalarLegacy(bucket, ram_key, query, cachedQueryInt, TTL, false, func() cachedQueryScalar {
+		return cachedQueryScalar{kind: cachedQueryInt, found: true, integer: db.QInt(query)}
+	})
+	return value.integer
 }
 
 // Query and cache float64 for TTL seconds
 func (db *RDBMS) CQFloat(bucket, ram_key, query string) float64 {
-	if val, ok := RamGetFloat(ram_key, query); ok {
-		return val
-	}
-	val := db.QFloat(query)
-	return RamSetFloat(bucket, ram_key, query, val, TTL)
+	value := db.queryCachedScalarLegacy(bucket, ram_key, query, cachedQueryFloat, TTL, false, func() cachedQueryScalar {
+		return cachedQueryScalar{kind: cachedQueryFloat, found: true, floating: db.QFloat(query)}
+	})
+	return value.floating
 }
 
 // query and cache string for TTL seconds
 func (db *RDBMS) CQStr(bucket, ram_key, query string) string {
-	if val, ok := RamGetStr(ram_key, query); ok {
-		return val
-	}
-	val := db.QStr(query)
-	return RamSetStr(bucket, ram_key, query, val, TTL)
+	value := db.queryCachedScalarLegacy(bucket, ram_key, query, cachedQueryString, TTL, false, func() cachedQueryScalar {
+		return cachedQueryScalar{kind: cachedQueryString, found: true, text: db.QStr(query)}
+	})
+	return value.text
 }
 
 // query and cache M.SX for TTL seconds
 func (db *RDBMS) CQStrMapMap(bucket, ram_key, index, query string) M.SX {
-	if val, ok := RamGetMSX(ram_key, query); ok {
+	cacheKey := queryCacheKey(bucket, ram_key) + ":dynamic-string-map-map"
+	RamExpired_ByBucket_ByKey(bucket, cacheKey)
+	if val, ok := RamGetMSX(cacheKey, query); ok {
 		return val
 	}
 	val := db.QStrMapMap(index, query)
-	return RamSetMSX(bucket, ram_key, query, val, TTL)
+	return RamSetMSX(bucket, cacheKey, query, val, TTL)
 }
 
 // query and cache []int64 for TTL seconds
 func (db *RDBMS) CQIntArr(bucket, ram_key, query string) []int64 {
-	if val, ok := RamGetAI(ram_key, query); ok {
+	cacheKey := queryCacheKey(bucket, ram_key) + ":int-array"
+	RamExpired_ByBucket_ByKey(bucket, cacheKey)
+	if val, ok := RamGetAI(cacheKey, query); ok {
 		return val
 	}
 	val := db.QIntArr(query)
-	return RamSetAI(bucket, ram_key, query, val, TTL)
+	return RamSetAI(bucket, cacheKey, query, val, TTL)
 }
 
 // query and cache map[int64]string for TTL seconds
 func (db *RDBMS) CQIntStrMap(bucket, ram_key, query string) map[int64]string {
-	if val, ok := RamGetMIS(ram_key, query); ok {
+	cacheKey := queryCacheKey(bucket, ram_key) + ":int-string-map"
+	RamExpired_ByBucket_ByKey(bucket, cacheKey)
+	if val, ok := RamGetMIS(cacheKey, query); ok {
 		return val
 	}
 	val := db.QIntStrMap(query)
-	return RamSetMIS(bucket, ram_key, query, val, TTL)
+	return RamSetMIS(bucket, cacheKey, query, val, TTL)
 }
 
 // query and cache map[string]string for TTL seconds
 func (db *RDBMS) CQStrStrMap(bucket, ram_key, query string) map[string]string {
-	if val, ok := RamGetMSS(ram_key, query); ok {
+	cacheKey := queryCacheKey(bucket, ram_key) + ":string-string-map"
+	RamExpired_ByBucket_ByKey(bucket, cacheKey)
+	if val, ok := RamGetMSS(cacheKey, query); ok {
 		return val
 	}
 	val := db.QStrStrMap(query)
-	return RamSetMSS(bucket, ram_key, query, val, TTL)
+	return RamSetMSS(bucket, cacheKey, query, val, TTL)
 }
 
 // with ttl
 
 // query and cache AMSX for TTL seconds
 func (db *RDBMS) CTQMapArray(ttl int64, bucket, ram_key, query string) A.MSX {
-	if val, ok := RamGetAMSX(ram_key, query); ok {
-		return val
+	cacheKey := queryCacheTTLKey(bucket, ram_key, "custom-dynamic-row-array")
+	if ttl > 0 {
+		RamExpired_ByBucket_ByKey(bucket, cacheKey)
+		if val, ok := RamGetAMSX(cacheKey, query); ok {
+			return val
+		}
 	}
 	val := db.QMapArray(query)
-	return RamSetAMSX(bucket, ram_key, query, val, ttl)
+	if ttl <= 0 {
+		return val
+	}
+	return RamSetAMSX(bucket, cacheKey, query, val, ttl)
 }
 
 // query and cache M.SX for TTL seconds
 func (db *RDBMS) CTQFirstMap(ttl int64, bucket, ram_key, query string) M.SX {
-	if val, ok := RamGetMSX(ram_key, query); ok {
-		return val
+	cacheKey := queryCacheTTLKey(bucket, ram_key, "custom-dynamic-first-map")
+	if ttl > 0 {
+		RamExpired_ByBucket_ByKey(bucket, cacheKey)
+		if val, ok := RamGetMSX(cacheKey, query); ok {
+			return val
+		}
 	}
 	val := db.QFirstMap(query)
-	return RamSetMSX(bucket, ram_key, query, val, ttl)
+	if ttl <= 0 {
+		return val
+	}
+	return RamSetMSX(bucket, cacheKey, query, val, ttl)
 }
 
 // query and cache []string for TTL seconds
 func (db *RDBMS) CTQStrArr(ttl int64, bucket, ram_key, query string) []string {
-	if val, ok := RamGetAS(ram_key, query); ok {
-		return val
+	cacheKey := queryCacheTTLKey(bucket, ram_key, "string-array")
+	if ttl > 0 {
+		RamExpired_ByBucket_ByKey(bucket, cacheKey)
+		if val, ok := RamGetAS(cacheKey, query); ok {
+			return val
+		}
 	}
 	val := db.QStrArr(query)
-	return RamSetAS(bucket, ram_key, query, val, ttl)
+	if ttl <= 0 {
+		return val
+	}
+	return RamSetAS(bucket, cacheKey, query, val, ttl)
 }
 
 // query and cache bool for TTL seconds
 func (db *RDBMS) CTQBool(ttl int64, bucket, ram_key, query string) bool {
-	if val, ok := RamGetBool(ram_key, query); ok {
-		return val
-	}
-	val := db.QBool(query)
-	return RamSetBool(bucket, ram_key, query, val, ttl)
+	value := db.queryCachedScalarLegacy(bucket, ram_key, query, cachedQueryBool, ttl, true, func() cachedQueryScalar {
+		return cachedQueryScalar{kind: cachedQueryBool, found: true, boolean: db.QBool(query)}
+	})
+	return value.boolean
 }
 
 // query and cache int64 for TTL seconds
 func (db *RDBMS) CTQInt(ttl int64, bucket, ram_key, query string) int64 {
-	if val, ok := RamGetInt(ram_key, query); ok {
-		return val
-	}
-	val := db.QInt(query)
-	return RamSetInt(bucket, ram_key, query, val, ttl)
+	value := db.queryCachedScalarLegacy(bucket, ram_key, query, cachedQueryInt, ttl, true, func() cachedQueryScalar {
+		return cachedQueryScalar{kind: cachedQueryInt, found: true, integer: db.QInt(query)}
+	})
+	return value.integer
 }
 
 // Query and cache float64 for TTL seconds
 func (db *RDBMS) CTQFloat(ttl int64, bucket, ram_key, query string) float64 {
-	if val, ok := RamGetFloat(ram_key, query); ok {
-		return val
-	}
-	val := db.QFloat(query)
-	return RamSetFloat(bucket, ram_key, query, val, ttl)
+	value := db.queryCachedScalarLegacy(bucket, ram_key, query, cachedQueryFloat, ttl, true, func() cachedQueryScalar {
+		return cachedQueryScalar{kind: cachedQueryFloat, found: true, floating: db.QFloat(query)}
+	})
+	return value.floating
 }
 
 // query and cache string for TTL seconds
 func (db *RDBMS) CTQStr(ttl int64, bucket, ram_key, query string) string {
-	if val, ok := RamGetStr(ram_key, query); ok {
-		return val
-	}
-	val := db.QStr(query)
-	return RamSetStr(bucket, ram_key, query, val, ttl)
+	value := db.queryCachedScalarLegacy(bucket, ram_key, query, cachedQueryString, ttl, true, func() cachedQueryScalar {
+		return cachedQueryScalar{kind: cachedQueryString, found: true, text: db.QStr(query)}
+	})
+	return value.text
 }
 
 // query and cache M.SX for TTL seconds
 func (db *RDBMS) CTQStrMapMap(ttl int64, bucket, ram_key, index, query string) M.SX {
-	if val, ok := RamGetMSX(ram_key, query); ok {
-		return val
+	cacheKey := queryCacheTTLKey(bucket, ram_key, "custom-dynamic-string-map-map")
+	if ttl > 0 {
+		RamExpired_ByBucket_ByKey(bucket, cacheKey)
+		if val, ok := RamGetMSX(cacheKey, query); ok {
+			return val
+		}
 	}
 	val := db.QStrMapMap(index, query)
-	return RamSetMSX(bucket, ram_key, query, val, ttl)
+	if ttl <= 0 {
+		return val
+	}
+	return RamSetMSX(bucket, cacheKey, query, val, ttl)
 }
 
 // query and cache []int64 for TTL seconds
 func (db *RDBMS) CTQIntArr(ttl int64, bucket, ram_key, query string) []int64 {
-	if val, ok := RamGetAI(ram_key, query); ok {
-		return val
+	cacheKey := queryCacheTTLKey(bucket, ram_key, "int-array")
+	if ttl > 0 {
+		RamExpired_ByBucket_ByKey(bucket, cacheKey)
+		if val, ok := RamGetAI(cacheKey, query); ok {
+			return val
+		}
 	}
 	val := db.QIntArr(query)
-	return RamSetAI(bucket, ram_key, query, val, ttl)
+	if ttl <= 0 {
+		return val
+	}
+	return RamSetAI(bucket, cacheKey, query, val, ttl)
 }
 
 // query and cache map[int64]string for TTL seconds
 func (db *RDBMS) CTQIntStrMap(ttl int64, bucket, ram_key, query string) map[int64]string {
-	if val, ok := RamGetMIS(ram_key, query); ok {
-		return val
+	cacheKey := queryCacheTTLKey(bucket, ram_key, "int-string-map")
+	if ttl > 0 {
+		RamExpired_ByBucket_ByKey(bucket, cacheKey)
+		if val, ok := RamGetMIS(cacheKey, query); ok {
+			return val
+		}
 	}
 	val := db.QIntStrMap(query)
-	return RamSetMIS(bucket, ram_key, query, val, ttl)
+	if ttl <= 0 {
+		return val
+	}
+	return RamSetMIS(bucket, cacheKey, query, val, ttl)
 }
 
 // query and cache map[string]string for TTL seconds
 func (db *RDBMS) CTQStrStrMap(ttl int64, bucket, ram_key, query string) map[string]string {
-	if val, ok := RamGetMSS(ram_key, query); ok {
-		return val
+	cacheKey := queryCacheTTLKey(bucket, ram_key, "string-string-map")
+	if ttl > 0 {
+		RamExpired_ByBucket_ByKey(bucket, cacheKey)
+		if val, ok := RamGetMSS(cacheKey, query); ok {
+			return val
+		}
 	}
 	val := db.QStrStrMap(query)
-	return RamSetMSS(bucket, ram_key, query, val, ttl)
+	if ttl <= 0 {
+		return val
+	}
+	return RamSetMSS(bucket, cacheKey, query, val, ttl)
 }

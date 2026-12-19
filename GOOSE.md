@@ -539,11 +539,19 @@ the write. Database failures remain explicit in `pg::Error[]`.
 `Pg::CQInt`, `CQFloat`, `CQBool`, and `CQStr` cache first-row scalar results
 in a caller-owned `RamCache::Cache`, retaining both the row-found flag and
 database errors. The caller selects the cache TTL in `RamCache::Init` (three
-seconds matches Go's default). Cache identity follows Go's bucket and `ram_key`
-contract; SQL text is deliberately not part of the key, so a `ram_key` must
-continue to mean the same query. Per-query deletion and explicit bucket
-invalidation scan the bounded cache so deletion also removes older TTL-bucket
-copies; ordinary lookups remain indexed.
+seconds matches Go's default). Go's `RDBMS.CQ*` and `CTQ*` helpers now use the
+same length-delimited bucket/key namespace and type-specific suffixes for
+collection and custom-TTL entries. SQL text is deliberately not part of the
+key, so a `ram_key` must continue to mean the same query within its bucket.
+Go adds `CQIntChecked`, `CQFloatChecked`, `CQBoolChecked`, and `CQStrChecked`,
+plus custom-TTL `CTQ*Checked` variants with matching `(value, found, error)`
+results. The checked scalar helpers cache successful no-row results with
+`found=false` and avoid caching query errors; nonpositive custom TTL bypasses
+reads and writes. Go's `DeleteCachedQuery(bucket, ram_key)` removes one
+bucket/key, while its legacy `RamDel_ByQuery` deletes matching keys across
+buckets. Goose keeps a
+caller-owned cache; Go keeps the existing process-wide store with its fixed
+three-second default.
 
 `Pg::CQIntArr` and `Pg::CQStrArr` cache `QIntArr` and `QStrArr` results as
 validated JSON under type-specific keys. Cache hits rebuild owned Goose arrays
