@@ -109,10 +109,16 @@ framing. `W2HttpServer::ParseRequest` applies the Go server's
 default 1 MiB request-header cap before delegating to goose-http and returns
 431 for oversized headers; a positive caller limit can override it. The W2
 server adapter also accepts CONNECT authority form without a Host header and
-preserves the method, target, headers, and effective host like Go. Sixty-six
+preserves the method, target, headers, and effective host like Go. Seventy
 shared server-status cases cover Go method/host/header validation, protocol
 boundaries, and request framing, including a 2 MiB header rejected by the Go
-server and W2 shim. Go ignores Transfer-Encoding on HTTP/1.0, including empty,
+server and W2 shim, plus LF-only request/header line endings, an LF-only request
+body, and a CORS bypass check using an LF-only request. For these cases, the
+adapter normalizes just its temporary parser head, keeps the raw body and request
+slices unchanged, and its W2 header, host, cookie, and CORS helpers support both
+line endings. Goose-http's direct `http::field_of`/`http::each_field` helpers
+still expect CRLF. Go ignores
+Transfer-Encoding on HTTP/1.0, including empty,
 unsupported, and `chunked` values; it still rejects a control byte in that
 header, and an empty HTTP/1.1 value returns 501. The adapter matches these
 cases and keeps Content-Length framing on HTTP/1.0. It accepts valid

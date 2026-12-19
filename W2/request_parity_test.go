@@ -7312,14 +7312,16 @@ func TestW2SharedNetHTTPDisableContentLengthParity(t *testing.T) {
 
 func TestW2SharedNetHTTPServerRequestStatusParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_server_request_status.tsv", 4, "|")
-	if len(rows) != 67 {
-		t.Fatalf("shared server request status cases = %d, want 67", len(rows))
+	if len(rows) != 70 {
+		t.Fatalf("shared server request status cases = %d, want 70", len(rows))
 	}
 	connectRequests := make(chan [4]string, 1)
 	priRequests := make(chan [5]string, 1)
 	queryRequests := make(chan [4]string, 1)
 	http10TransferRequests := make(chan [5]string, 1)
 	chunkedContentLengthRequests := make(chan [5]string, 1)
+	lfLineEndingRequests := make(chan [8]string, 1)
+	lfBodyRequests := make(chan [3]string, 1)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
 		if request.Method == http.MethodConnect {
 			connectRequests <- [4]string{request.Method, request.RequestURI, request.Host, request.Header.Get("X-Request-Test")}
@@ -7351,6 +7353,30 @@ func TestW2SharedNetHTTPServerRequestStatusParity(t *testing.T) {
 				strconv.FormatBool(hasTransferEncoding),
 				request.Header.Get("Content-Length"),
 			}
+		}
+		if request.URL.Path == "/lf-only" {
+			_, hasHost := request.Header["Host"]
+			cookieValue := ""
+			if cookie, err := request.Cookie("sid"); err == nil {
+				cookieValue = cookie.Value
+			}
+			lfLineEndingRequests <- [8]string{
+				request.Method,
+				request.RequestURI,
+				request.Proto,
+				request.Host,
+				request.UserAgent(),
+				request.Header.Get("X-Request-Test"),
+				cookieValue,
+				strconv.FormatBool(hasHost),
+			}
+		}
+		if request.URL.Path == "/lf-body" {
+			body, err := io.ReadAll(request.Body)
+			if err != nil {
+				t.Errorf("read LF-only request body: %v", err)
+			}
+			lfBodyRequests <- [3]string{string(body), strconv.FormatInt(request.ContentLength, 10), request.Proto}
 		}
 		w.WriteHeader(http.StatusOK)
 	}))
@@ -7484,6 +7510,28 @@ func TestW2SharedNetHTTPServerRequestStatusParity(t *testing.T) {
 					}
 				case <-time.After(time.Second):
 					t.Fatal("net/http server handler did not receive chunked Content-Length request")
+				}
+			}
+			if fields[0] == "request-lf-only-line-endings" {
+				select {
+				case got := <-lfLineEndingRequests:
+					want := [8]string{"GET", "/lf-only", "HTTP/1.1", "foo", "w2-parity", "retained", "abc", "false"}
+					if got != want {
+						t.Errorf("net/http LF-only request metadata = %q, want %q", got, want)
+					}
+				case <-time.After(time.Second):
+					t.Fatal("net/http server handler did not receive LF-only request")
+				}
+			}
+			if fields[0] == "request-lf-only-body-preserved" {
+				select {
+				case got := <-lfBodyRequests:
+					want := [3]string{"A\nB", "3", "HTTP/1.1"}
+					if got != want {
+						t.Errorf("net/http LF-only body/content length/protocol = %q, want %q", got, want)
+					}
+				case <-time.After(time.Second):
+					t.Fatal("net/http server handler did not receive LF-only body request")
 				}
 			}
 		})

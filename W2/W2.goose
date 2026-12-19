@@ -3200,27 +3200,20 @@ fn append_cookie_value(field: const u8[:], name: const u8[:], output: u8[>..]&) 
 fn RequestCookie(req: const http::Request&, name: const u8[:]) -> u8[>..], bool {
     var output: u8[>..] = [];
     var found = false;
-    http::each_field(req) { field_name, field_value =>
-        if !found && http::same_name(field_name, "Cookie") {
-            found = append_cookie_value(field_value, name, output);
-        }
-    };
+    let cookie_fields = W2Http::RequestHeaderValues(req, "Cookie");
+    for field_index in A::StringListLen(cookie_fields) {
+        if !found { found = append_cookie_value(A::StringListAt(cookie_fields, field_index), name, output); }
+    }
     return output, found;
 }
 
 fn RequestUserAgent(req: const http::Request&) -> u8[>..] {
-    let value, _ = http::field_of(req, "User-Agent");
+    let value, _ = W2Http::RequestHeaderFirst(req, "User-Agent");
     return str(value);
 }
 
 fn RequestHeader(req: const http::Request&, name: const u8[:]) -> const u8[:], bool {
-    if request_header_removed_by_framing(req, name) { return name[..0], false; }
-    return http::field_of(req, name);
-}
-
-fn request_header_removed_by_framing(req: const http::Request&, name: const u8[:]) -> bool {
-    if http::same_name(name, "Transfer-Encoding") && (req.minor == 0 || req.chunked) { return true; }
-    return req.chunked && http::same_name(name, "Content-Length");
+    return W2Http::RequestHeaderFirst(req, name);
 }
 
 // RequestHeaders snapshots every request header using lowercase names, as
@@ -3230,16 +3223,7 @@ fn RequestHeaders(
     req:         const http::Request&,
     key_storage: u8[>..]&,
 ) -> dictionary<const u8[:], const u8[:]> {
-    var headers = dictionary<const u8[:], const u8[:]> {};
-    http::each_field(req) { field_name, field_value =>
-        if !request_header_removed_by_framing(req, field_name) {
-            let normalized = S::ToLower(field_name);
-            let key_start = key_storage.len;
-            for byte in normalized { key_storage.push(byte); }
-            headers.insert(key_storage[key_start..key_storage.len], field_value);
-        }
-    };
-    return headers;
+    return W2Http::RequestHeaders(req, key_storage);
 }
 
 // RequestId preserves Fiber's X-Request-ID when present. Otherwise it creates
@@ -5046,7 +5030,7 @@ fn RequestHost(req: const http::Request&) -> u8[>..] {
         find(req.target, "?") < 0 && find(req.target, "#") < 0 {
         return str(req.target);
     }
-    return str(http::authority(req));
+    return str(W2Http::RequestAuthority(req));
 }
 
 // RequestURL returns the request-target exactly as received, retaining its

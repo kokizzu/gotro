@@ -9,6 +9,86 @@ let W2_URL_AUTHORITY_END = byte_set("/?#");
 let W2_URL_REFERENCE_SUFFIX = byte_set("?#");
 let W2_HTTP_MAX_REQUEST_COOKIES = 3000;
 
+// Gotro request headers can retain LF-only lines accepted by net/http, so
+// these accessors handle LF and CRLF without changing the stored wire bytes.
+fn w2_http_request_field_at(
+    fields: const u8[:],
+    pos:    i64,
+) -> const u8[:], const u8[:], i64 {
+    let line_offset = find(fields[pos..], "\n");
+    if line_offset < 0 { return fields[..0], fields[..0], fields.len; }
+    let line_lf = pos + line_offset;
+    let line_end = if line_lf > pos && fields[line_lf - 1] == '\r' { line_lf - 1 } else { line_lf };
+    let line = fields[pos..line_end];
+    let colon = find(line, ":");
+    if colon < 0 { return fields[..0], fields[..0], line_lf + 1; }
+    var value_start = colon + 1;
+    var value_end = line.len;
+    while value_start < value_end && (line[value_start] == ' ' || line[value_start] == '\t') {
+        value_start++;
+    }
+    while value_end > value_start && (line[value_end - 1] == ' ' || line[value_end - 1] == '\t') {
+        value_end--;
+    }
+    return line[..colon], line[value_start..value_end], line_lf + 1;
+}
+
+fn RequestHeaderFirst(req: const http::Request&, name: const u8[:]) -> const u8[:], bool {
+    if w2_http_request_header_removed_by_framing(req, name) { return req.fields[..0], false; }
+    var pos = 0;
+    while pos < req.fields.len {
+        let field_name, field_value, next = w2_http_request_field_at(req.fields, pos);
+        if http::same_name(field_name, name) { return field_value, true; }
+        if next <= pos { break; }
+        pos = next;
+    }
+    return req.fields[..0], false;
+}
+
+// RequestAuthority returns an absolute-form target's host when present,
+// otherwise CONNECT authority form or the Host field.
+fn RequestAuthority(req: const http::Request&) -> const u8[:] {
+    if req.method == "CONNECT" && find(req.target, "/") < 0 &&
+        find(req.target, "?") < 0 && find(req.target, "#") < 0 {
+        return req.target;
+    }
+    let target = req.target;
+    if target.len > 0 && target[0] != '/' && target != "*" {
+        let scheme_end = find(target, ":");
+        if scheme_end >= 0 && target.len - scheme_end >= 3 {
+            let absolute_authority = target[scheme_end + 3..];
+            var authority_end = 0;
+            while authority_end < absolute_authority.len && absolute_authority[authority_end] != '/' &&
+                absolute_authority[authority_end] != '?' { authority_end++; }
+            return absolute_authority[..authority_end];
+        }
+    }
+    let host, has_host = RequestHeaderFirst(req, "Host");
+    return if has_host { host } else { req.target[..0] };
+}
+
+// RequestHeaders snapshots request fields under lowercase names, using the
+// last value for repeated names as W.Context.Headers does.
+fn RequestHeaders(
+    req:         const http::Request&,
+    key_storage: u8[>..]&,
+) -> dictionary<const u8[:], const u8[:]> {
+    var headers = dictionary<const u8[:], const u8[:]> {};
+    var pos = 0;
+    while pos < req.fields.len {
+        let name, value, next = w2_http_request_field_at(req.fields, pos);
+        if name.len > 0 && !w2_http_request_header_removed_by_framing(req, name) {
+            let normalized = S::ToLower(name);
+            let key_start = key_storage.len;
+            for byte in normalized { key_storage.push(byte); }
+            headers.insert(key_storage[key_start..key_storage.len], value);
+        }
+        if next <= pos { break; }
+        pos = next;
+    }
+    return headers;
+}
+
 // HeaderField holds borrowed field-name and value bytes. Keep the referenced
 // bytes alive while the fields are in use. Use HasValue=false for keys whose
 // value slice is nil or empty.
@@ -24,11 +104,15 @@ struct HeaderField {
 // The raw wire bytes remain available in the request's fields slice.
 fn RequestHeaderValues(req: const http::Request&, name: const u8[:]) -> A::StringList {
     var values = A::NewStringList();
-    http::each_field(req) { field_name, field_value =>
+    var pos = 0;
+    while pos < req.fields.len {
+        let field_name, field_value, next = w2_http_request_field_at(req.fields, pos);
         if http::same_name(field_name, name) && !w2_http_request_header_removed_by_framing(req, field_name) {
             A::StringListPush(values, field_value);
         }
-    };
+        if next <= pos { break; }
+        pos = next;
+    }
     return values;
 }
 
@@ -81,9 +165,38 @@ fn w2_http_ascii_lower(byte: u8) -> u8 {
 fn RequestCookieValues(req: const http::Request&, name: const u8[:]) -> A::StringList {
     var values = A::NewStringList();
     if w2_request_cookie_count(req) > W2_HTTP_MAX_REQUEST_COOKIES { return values; }
-    http::each_cookie(req) { cookie_name, cookie_value =>
-        if cookie_name == name { A::StringListPush(values, cookie_value); }
-    };
+    let cookie_fields = RequestHeaderValues(req, "Cookie");
+    for field_index in A::StringListLen(cookie_fields) {
+        let field = A::StringListAt(cookie_fields, field_index);
+        var start = 0;
+        while start < field.len {
+            var end = start;
+            while end < field.len && field[end] != ';' { end++; }
+            var pair_start = start;
+            var pair_end = end;
+            while pair_start < pair_end && (field[pair_start] == ' ' || field[pair_start] == '\t') { pair_start++; }
+            while pair_end > pair_start && (field[pair_end - 1] == ' ' || field[pair_end - 1] == '\t') { pair_end--; }
+            let pair = field[pair_start..pair_end];
+            let equals = find(pair, "=");
+            if equals > 0 {
+                var name_end = equals;
+                while name_end > 0 && (pair[name_end - 1] == ' ' || pair[name_end - 1] == '\t') { name_end--; }
+                if pair[..name_end] == name {
+                    var value_start = equals + 1;
+                    var value_end = pair.len;
+                    while value_start < value_end && (pair[value_start] == ' ' || pair[value_start] == '\t') { value_start++; }
+                    while value_end > value_start && (pair[value_end - 1] == ' ' || pair[value_end - 1] == '\t') { value_end--; }
+                    if value_end - value_start >= 2 && pair[value_start] == '"' && pair[value_end - 1] == '"' {
+                        value_start++;
+                        value_end--;
+                    }
+                    A::StringListPush(values, pair[value_start..value_end]);
+                }
+            }
+            if end == field.len { break; }
+            start = end + 1;
+        }
+    }
     return values;
 }
 
@@ -91,12 +204,12 @@ fn RequestCookieValues(req: const http::Request&, name: const u8[:]) -> A::Strin
 // semicolon count plus one across Cookie fields exceeds its default limit.
 fn w2_request_cookie_count(req: const http::Request&) -> i64 {
     var count = 0;
-    http::each_field(req) { name, value =>
-        if http::same_name(name, "Cookie") {
-            count++;
-            for byte in value { if byte == ';' { count++; } }
-        }
-    };
+    let cookie_fields = RequestHeaderValues(req, "Cookie");
+    for field_index in A::StringListLen(cookie_fields) {
+        let value = A::StringListAt(cookie_fields, field_index);
+        count++;
+        for byte in value { if byte == ';' { count++; } }
+    }
     return count;
 }
 

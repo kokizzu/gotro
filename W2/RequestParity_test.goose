@@ -975,6 +975,34 @@ fn verify_net_http_server_request_status() {
             assert(!valid && form_ok && post_form_ok);
             assert(form_json == "{\"good\":[\"query\"]}" && post_form_json == "{}");
         }
+        if fields[0] == "request-lf-only-line-endings" {
+            assert(request.method == "GET" && request.target == "/lf-only" && request.minor == 1);
+            assert(W2::RequestHost(request) == "foo");
+            assert(W2::RequestUserAgent(request) == "w2-parity");
+            let request_header, has_request_header = W2::RequestHeader(request, "X-Request-Test");
+            assert(has_request_header && request_header == "retained");
+            let request_header_values = W2Http::RequestHeaderValues(request, "X-Request-Test");
+            assert(A::StringListLen(request_header_values) == 1 && A::StringListAt(request_header_values, 0) == "retained");
+            var header_keys: u8[>..] = [];
+            let request_headers = W2::RequestHeaders(request, header_keys);
+            assert(M::GetStr(request_headers, "x-request-test") == "retained");
+            let request_cookie, has_request_cookie = W2::RequestCookie(request, "sid");
+            assert(has_request_cookie && request_cookie == "abc");
+            let cookie_values = W2Http::RequestCookieValues(request, "sid");
+            assert(A::StringListLen(cookie_values) == 1 && A::StringListAt(cookie_values, 0) == "abc");
+            assert(request.fields == "Host: foo\nUser-Agent: w2-parity\nX-Request-Test: retained\nCookie: sid=abc\n");
+        }
+        if fields[0] == "request-lf-only-body-preserved" {
+            assert(request.method == "POST" && request.target == "/lf-body" && request.minor == 1);
+            assert(request.body == 3);
+            assert(request.fields == "Host: foo\nContent-Length: 3\n");
+        }
+        if fields[0] == "request-lf-only-cross-origin-bypass" {
+            var protection = W2HttpServer::NewCrossOriginProtection();
+            assert(W2HttpServer::AddInsecureBypassPattern(protection, "/bypass/"));
+            assert(W2Http::RequestAuthority(request) == "foo");
+            assert(!W2HttpServer::CheckCrossOriginProtection(protection, request));
+        }
         if fields[0] == "host-header-over-8k-under-go-limit" {
             let large_header, found = http::field_of(request, "X-Large");
             assert(found && large_header.len == 9000);
@@ -1042,12 +1070,16 @@ fn verify_net_http_server_request_status() {
         }
         cases++;
     }
-    assert(cases == 67);
+    assert(cases == 70);
     let ordinary_request = "GET / HTTP/1.1\r\nHost: foo\r\n\r\n";
     let _, default_limit_status = W2HttpServer::ParseRequest(ordinary_request);
     let _, strict_limit_status = W2HttpServer::ParseRequest(ordinary_request, 1);
     let _, negative_limit_status = W2HttpServer::ParseRequest(ordinary_request, -1);
     assert(default_limit_status == 200 && strict_limit_status == 431 && negative_limit_status == 200);
+    let lf_request = "GET /lf-only HTTP/1.1\nHost: foo\nUser-Agent: w2-parity\nX-Request-Test: retained\nCookie: sid=abc\n\n";
+    let _, lf_exact_limit_status = W2HttpServer::ParseRequest(lf_request, lf_request.len);
+    let _, lf_short_limit_status = W2HttpServer::ParseRequest(lf_request, lf_request.len - 1);
+    assert(lf_exact_limit_status == 200 && lf_short_limit_status == 431);
     var large_header_request: u8[>..] = "GET / HTTP/1.1\r\nHost: foo\r\nX-Large: ";
     for _ in 9000 { large_header_request.push('x'); }
     large_header_request.append("\r\n\r\n");

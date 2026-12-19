@@ -907,14 +907,16 @@ tests, also have no equivalent Goose server hooks. `WriteErrorResponse` and
 server lifecycle. `FinishResponseWithoutContentLength`
 mirrors a nil `Content-Length` header: it uses chunked framing for HTTP/1.1 and
 close-delimited framing for HTTP/1.0 while retaining content sniffing. A shared
-fixture covers GET, HEAD, empty-body, 204, and HTTP/1.0 variants. Another 66
+fixture covers GET, HEAD, empty-body, 204, and HTTP/1.0 variants. Another 70
 shared cases exercise live server statuses for method, Host, protocol-version,
 and header validation plus unsupported request transfer encodings. They include
 extension and malformed method tokens, control and high-byte Host/header
 fields, tab handling in header names and values, HTTP/0.9 and HTTP/2/3 requests,
 the HTTP/2 PRI preface, CONNECT authority form, 9 KiB headers and request lines,
-101 header fields, a 17-byte method, a body over 1 MiB, and a 2 MiB header
-rejected with 431. Four framing cases additionally cover `MaxInt64`, long
+101 header fields, a 17-byte method, a body over 1 MiB, a 2 MiB header
+rejected with 431, and Go's accepted LF-only request/header lines and body plus
+a CORS bypass check using an LF-only request.
+Four framing cases additionally cover `MaxInt64`, long
 leading-zero lengths, repeated lengths whose trimmed text differs despite an
 equal numeric value, and valid chunked framing alongside `Content-Length`.
 Six transfer cases verify that Go ignores empty, unsupported, and chunked
@@ -937,6 +939,12 @@ observed `PRI * HTTP/2.0` request with status 200 and preserves its `PRI`
 method, `*` target, and empty Host. The returned goose-http request type has
 `minor=0` and `keep_alive=false` like this Go request, but it has no
 `ProtoMajor` field, so callers cannot read Go's `ProtoMajor=2` from that value.
+For LF-only requests, it normalizes only the parser's temporary request head,
+counts the original wire bytes against the header cap, leaves the body and
+returned raw header slice unchanged, and makes Gotro's W2 header, host, and
+cookie accessors and CORS checks handle either line ending. Goose-http's direct
+low-level `http::field_of` and `http::each_field` helpers still require CRLF;
+use the W2 accessors when a request was accepted with LF-only lines.
 Goose matches Go's 501 response for four unsupported transfer-encoding
 values, including when a later malformed header is also present; unrelated
 malformed method, Host, and header cases remain 400. The W2 adapter now accepts
