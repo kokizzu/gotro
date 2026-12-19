@@ -930,13 +930,14 @@ tests, also have no equivalent Goose server hooks. `WriteErrorResponse` and
 server lifecycle. `FinishResponseWithoutContentLength`
 mirrors a nil `Content-Length` header: it uses chunked framing for HTTP/1.1 and
 close-delimited framing for HTTP/1.0 while retaining content sniffing. A shared
-fixture covers GET, HEAD, empty-body, 204, and HTTP/1.0 variants. Another 90
+fixture covers GET, HEAD, empty-body, 204, and HTTP/1.0 variants. Another 95
 shared cases exercise live server statuses for method, Host, protocol-version,
 and header validation plus unsupported request transfer encodings. They include
 extension and malformed method tokens, leading blank-line and request-line
 whitespace rejection, control and high-byte Host/header fields, tab handling
 in header names and values, HTTP/0.9 and HTTP/2/3 requests,
-the HTTP/2 PRI preface, CONNECT authority form, 9 KiB headers and request lines,
+the HTTP/2 PRI preface, CONNECT authority form, opaque and empty-authority URI
+targets, 9 KiB headers and request lines,
 101 header fields, a 17-byte method, a body over 1 MiB, a 2 MiB header
 rejected with 431, and Go's accepted LF-only request/header lines and body plus
 a CORS bypass check using an LF-only request.
@@ -1020,9 +1021,12 @@ accepts the connection's TLS state explicitly because the parsed `goose-http`
 request does not retain it; it also supports Fiber's `X-Forwarded-Proto`,
 `X-Forwarded-Protocol`, `X-Forwarded-Ssl`, and `X-Url-Scheme` headers.
 `RequestHost` uses the first `X-Forwarded-Host` value when present, and
-otherwise uses the authority from CONNECT or the Host field. Absolute-form URI
-targets use their parsed host without userinfo and ignore the Host field, like
-Go `net/http`. `RequestHostURL` combines that host with the selected scheme.
+otherwise uses the authority from CONNECT or the Host field. URI targets with a
+nonempty authority use that parsed host without userinfo and ignore the Host
+field, like Go `net/http`; opaque and empty-authority URIs fall back to the Host
+field. `W2HttpServer::ParseRequest` validates those no-authority URI forms using
+a path-only copy and preserves the original request target. `RequestHostURL`
+combines that host with the selected scheme.
 `RequestFirstPath` strips the query before returning the first path segment,
 matching the legacy Go `W.Context.FirstPath` behavior even when the query
 contains slashes.

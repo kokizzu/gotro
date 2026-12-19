@@ -103,8 +103,8 @@ fn w2_http_request_header_first_raw(req: const http::Request&, name: const u8[:]
     return req.fields[..0], false;
 }
 
-// RequestAuthority returns an absolute-form target's host without userinfo,
-// otherwise CONNECT authority form or the Host field.
+// RequestAuthority returns an absolute-form target's nonempty host without
+// userinfo, otherwise CONNECT authority form or the Host field.
 fn RequestAuthority(req: const http::Request&) -> const u8[:] {
     if req.method == "CONNECT" && find(req.target, "/") < 0 &&
         find(req.target, "?") < 0 && find(req.target, "#") < 0 {
@@ -113,7 +113,8 @@ fn RequestAuthority(req: const http::Request&) -> const u8[:] {
     let target = req.target;
     if target.len > 0 && target[0] != '/' && target != "*" {
         let scheme_end = find(target, ":");
-        if scheme_end >= 0 && target.len - scheme_end >= 3 {
+        if scheme_end >= 0 && target.len - scheme_end >= 3 &&
+            target[scheme_end + 1..scheme_end + 3] == "//" {
             let absolute_authority = target[scheme_end + 3..];
             var authority_end = 0;
             while authority_end < absolute_authority.len && absolute_authority[authority_end] != '/' &&
@@ -122,7 +123,9 @@ fn RequestAuthority(req: const http::Request&) -> const u8[:] {
             for index in authority_end {
                 if absolute_authority[index] == '@' { authority_start = index + 1; }
             }
-            return absolute_authority[authority_start..authority_end];
+            if authority_start < authority_end {
+                return absolute_authority[authority_start..authority_end];
+            }
         }
     }
     let host, has_host = w2_http_request_header_first_raw(req, "Host");

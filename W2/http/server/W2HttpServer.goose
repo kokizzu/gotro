@@ -132,6 +132,42 @@ fn ParseRequest(
         }
     }
 
+    // net/http accepts absolute URIs without an authority (opaque URIs and
+    // empty-authority hierarchical URIs). goose-http requires a path-form
+    // target, so validate a path-only copy and restore the original target.
+    let no_authority_uri_input, no_authority_uri_ok =
+        server_no_authority_uri_input(parser_input);
+    if no_authority_uri_ok {
+        let parsed_no_authority_uri, no_authority_uri_status = http::parse(
+            no_authority_uri_input, parser_limit, NET_HTTP_UNLIMITED_BODY, parser_limit, parser_limit,
+        );
+        if no_authority_uri_status == 200 {
+            return server_restore_original_request(
+                request_text, parsed_no_authority_uri, override_content_length, request_content_length,
+            ), 200;
+        }
+        if no_authority_uri_status == 400 {
+            let no_authority_query_input, _, _, _, _, _, no_authority_query_ok =
+                server_malformed_query_escape_input(no_authority_uri_input);
+            if no_authority_query_ok {
+                let parsed_no_authority_query, no_authority_query_status = http::parse(
+                    no_authority_query_input, NET_HTTP_UNLIMITED_BODY, NET_HTTP_UNLIMITED_BODY,
+                    NET_HTTP_UNLIMITED_BODY, parser_limit,
+                );
+                if no_authority_query_status == 200 {
+                    return server_restore_original_request(
+                        request_text, parsed_no_authority_query, override_content_length, request_content_length,
+                    ), 200;
+                }
+                if no_authority_query_status != 400 {
+                    return http::Request { .. }, no_authority_query_status;
+                }
+            }
+        } else {
+            return http::Request { .. }, no_authority_uri_status;
+        }
+    }
+
     let lenient_host_input, lenient_host_ok = server_lenient_host_input(parser_input);
     if lenient_host_ok {
         let parsed_lenient_host, lenient_host_status = http::parse(
@@ -523,6 +559,68 @@ fn server_asterisk_method_input(request_text: const u8[:]) -> u8[>..], bool {
     normalized.append("OPTIONS");
     normalized.append(request_text[method_end..]);
     return normalized, true;
+}
+
+// Build a Goose-compatible path target for Go-valid URI request targets whose
+// URL has no authority. A real authority remains on the normal parser path.
+fn server_no_authority_uri_input(request_text: const u8[:]) -> u8[>..], bool {
+    let _, _, target_start, target_end, _, _, _, spans_ok =
+        server_request_spans(request_text);
+    if !spans_ok { return [], false; }
+    let target = request_text[target_start..target_end];
+    let scheme_end = find(target, ":");
+    if scheme_end <= 0 || !server_valid_uri_scheme(target[..scheme_end]) {
+        return [], false;
+    }
+
+    let after_scheme = target[scheme_end + 1..];
+    var normalized_target: u8[>..] = [];
+    if after_scheme.len >= 2 && after_scheme[0] == '/' && after_scheme[1] == '/' {
+        let authority_and_path = after_scheme[2..];
+        var authority_end = 0;
+        while authority_end < authority_and_path.len &&
+            authority_and_path[authority_end] != '/' &&
+            authority_and_path[authority_end] != '?' &&
+            authority_and_path[authority_end] != '#' {
+            authority_end++;
+        }
+        if authority_end > 0 { return [], false; }
+        let suffix = authority_and_path[authority_end..];
+        if suffix.len > 0 && suffix[0] == '/' {
+            normalized_target.append(suffix);
+        } else {
+            normalized_target.push('/');
+            normalized_target.append(suffix);
+        }
+    } else if after_scheme.len > 0 && after_scheme[0] == '/' {
+        normalized_target.append(after_scheme);
+    } else {
+        let query_start = find(after_scheme, "?");
+        normalized_target.push('/');
+        if query_start >= 0 { normalized_target.append(after_scheme[query_start..]); }
+    }
+
+    var normalized: u8[>..] = [];
+    normalized.append(request_text[..target_start]);
+    normalized.append(normalized_target);
+    normalized.append(request_text[target_end..]);
+    return normalized, true;
+}
+
+fn server_valid_uri_scheme(scheme: const u8[:]) -> bool {
+    if scheme.len == 0 { return false; }
+    let first = scheme[0];
+    if !((first >= 'A' && first <= 'Z') || (first >= 'a' && first <= 'z')) {
+        return false;
+    }
+    for byte in scheme[1..] {
+        if (byte >= 'A' && byte <= 'Z') || (byte >= 'a' && byte <= 'z') ||
+            (byte >= '0' && byte <= '9') || byte == '+' || byte == '-' || byte == '.' {
+            continue;
+        }
+        return false;
+    }
+    return true;
 }
 
 fn server_restore_original_request(

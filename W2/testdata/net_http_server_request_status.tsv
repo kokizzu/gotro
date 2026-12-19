@@ -81,6 +81,11 @@ request-leading-crlf-valid|\r\nGET /leading-crlf HTTP/1.1\r\nHost: example.test\
 request-leading-lf-valid|\nGET /leading-lf HTTP/1.1\nHost: example.test\n\n|400|400
 request-absolute-uri-with-host|GET http://url.example/path?q=1 HTTP/1.1\r\nHost: header.example\r\n\r\n|200|200
 request-absolute-uri-without-host|GET http://url.example/path HTTP/1.1\r\n\r\n|400|400
+request-opaque-uri-host-fallback|GET http:opaque?x=1 HTTP/1.1\r\nHost: opaque-host.example\r\nUser-Agent: opaque-agent\r\n\r\n|200|200
+request-opaque-uri-missing-host|GET http:opaque?x=1 HTTP/1.1\r\n\r\n|400|400
+request-empty-authority-uri-path|GET http:/path?x=1 HTTP/1.1\r\nHost: empty-authority.example\r\nUser-Agent: empty-authority-agent\r\n\r\n|200|200
+request-empty-authority-uri-slashes|GET http:///path?x=1 HTTP/1.1\r\nHost: empty-slashes.example\r\nUser-Agent: empty-slashes-agent\r\n\r\n|200|200
+request-non-uri-scheme-target|GET 1:http HTTP/1.1\r\nHost: example.test\r\n\r\n|400|400
 request-asterisk-get|GET * HTTP/1.1\r\nHost: example.test\r\n\r\n|200|200
 request-relative-target|GET relative HTTP/1.1\r\nHost: example.test\r\n\r\n|400|400
 request-line-leading-space| GET / HTTP/1.1\r\nHost: example.test\r\n\r\n|400|400

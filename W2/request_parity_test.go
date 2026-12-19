@@ -7386,11 +7386,12 @@ func TestW2SharedNetHTTPDisableContentLengthParity(t *testing.T) {
 
 func TestW2SharedNetHTTPServerRequestStatusParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_server_request_status.tsv", 4, "|")
-	if len(rows) != 90 {
-		t.Fatalf("shared server request status cases = %d, want 90", len(rows))
+	if len(rows) != 95 {
+		t.Fatalf("shared server request status cases = %d, want 95", len(rows))
 	}
 	connectRequests := make(chan [4]string, 1)
 	absoluteRequests := make(chan [3]string, 1)
+	uriFallbackRequests := make(chan [6]string, 3)
 	oddHostRequests := make(chan [2]string, 1)
 	notifyRequests := make(chan [3]string, 1)
 	priRequests := make(chan [5]string, 1)
@@ -7405,6 +7406,18 @@ func TestW2SharedNetHTTPServerRequestStatusParity(t *testing.T) {
 		}
 		if request.RequestURI == "http://url.example/path?q=1" {
 			absoluteRequests <- [3]string{request.Method, request.RequestURI, request.Host}
+		}
+		if request.RequestURI == "http:opaque?x=1" ||
+			request.RequestURI == "http:/path?x=1" ||
+			request.RequestURI == "http:///path?x=1" {
+			uriFallbackRequests <- [6]string{
+				request.RequestURI,
+				request.Host,
+				request.UserAgent(),
+				request.URL.Opaque,
+				request.URL.Path,
+				strconv.FormatBool(request.URL.OmitHost),
+			}
 		}
 		if request.RequestURI == "/host-unusual" || request.RequestURI == "/host-single" {
 			oddHostRequests <- [2]string{request.Method, request.Host}
@@ -7559,6 +7572,29 @@ func TestW2SharedNetHTTPServerRequestStatusParity(t *testing.T) {
 					}
 				case <-time.After(time.Second):
 					t.Fatal("net/http server handler did not receive absolute-form request")
+				}
+			}
+			if fields[0] == "request-opaque-uri-host-fallback" ||
+				fields[0] == "request-empty-authority-uri-path" ||
+				fields[0] == "request-empty-authority-uri-slashes" {
+				select {
+				case got := <-uriFallbackRequests:
+					var want [6]string
+					switch fields[0] {
+					case "request-opaque-uri-host-fallback":
+						want = [6]string{"http:opaque?x=1", "opaque-host.example", "opaque-agent", "opaque", "", "false"}
+					case "request-empty-authority-uri-path":
+						want = [6]string{"http:/path?x=1", "empty-authority.example", "empty-authority-agent", "", "/path", "true"}
+					case "request-empty-authority-uri-slashes":
+						want = [6]string{"http:///path?x=1", "empty-slashes.example", "empty-slashes-agent", "", "/path", "false"}
+					default:
+						t.Fatalf("unexpected URI fallback case %q", fields[0])
+					}
+					if got != want {
+						t.Errorf("net/http no-authority URI/Host/UserAgent/Opaque/Path/OmitHost = %q, want %q", got, want)
+					}
+				case <-time.After(time.Second):
+					t.Fatal("net/http server handler did not receive no-authority URI request")
 				}
 			}
 			if fields[0] == "host-lenient-valid-host-bytes" || fields[0] == "host-lenient-single-character" {
