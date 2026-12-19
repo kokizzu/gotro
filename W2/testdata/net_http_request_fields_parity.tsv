@@ -4,6 +4,7 @@ GET /search?q=hello+world HTTP/1.1\r\nHost: example.test\r\nUser-Agent: parity-c
 get /lowercase HTTP/1.1\r\nhost: lowercase.example\r\nuser-agent: lower-agent\r\nreferer: https://lower.example/\r\n\r\n|get|/lowercase|lowercase.example|lower-agent|https://lower.example/
 GET /duplicate-agent HTTP/1.1\r\nHost: example.test\r\nUser-Agent: first-agent\r\nuser-agent: second-agent\r\nReferer: https://first.example/\r\nReferer: https://second.example/\r\n\r\n|GET|/duplicate-agent|example.test|first-agent|https://first.example/
 GET http://example.test/absolute?q=1 HTTP/1.1\r\nHost: example.test\r\nUser-Agent: absolute-agent\r\n\r\n|GET|http://example.test/absolute?q=1|example.test|absolute-agent|-
+GET http://user:pass@example.test/absolute-userinfo?q=1 HTTP/1.1\r\nHost: ignored.example\r\nUser-Agent: absolute-userinfo-agent\r\n\r\n|GET|http://user:pass@example.test/absolute-userinfo?q=1|example.test|absolute-userinfo-agent|-
 GET //user@host/is/a/path/ HTTP/1.1\r\nHost: example.test\r\nReferer: https://ref.example/double-slash\r\n\r\n|GET|//user@host/is/a/path/|example.test|-|https://ref.example/double-slash
 OPTIONS * HTTP/1.1\r\nHost: example.test\r\nUser-Agent: options-agent\r\n\r\n|OPTIONS|*|example.test|options-agent|-
 GET /legacy HTTP/1.0\r\nUser-Agent: legacy-agent\r\nReferer: https://legacy.example/\r\n\r\n|GET|/legacy||legacy-agent|https://legacy.example/

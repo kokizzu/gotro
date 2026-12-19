@@ -2200,7 +2200,7 @@ fn main() {
         assert((has_referer && referer == expected_referer) || (!has_referer && expected_referer.len == 0));
         request_fields_cases++;
     }
-    assert(request_fields_cases == 10);
+    assert(request_fields_cases == 11);
 
     let readrequest_fields_fixture = L::ReadFile("W2/testdata/net_http_readrequest_fields_parity.tsv");
     assert(readrequest_fields_fixture.len > 0);

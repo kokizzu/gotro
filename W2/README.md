@@ -1020,9 +1020,12 @@ accepts the connection's TLS state explicitly because the parsed `goose-http`
 request does not retain it; it also supports Fiber's `X-Forwarded-Proto`,
 `X-Forwarded-Protocol`, `X-Forwarded-Ssl`, and `X-Url-Scheme` headers.
 `RequestHost` uses the first `X-Forwarded-Host` value when present, and
-`RequestHostURL` combines that host with the selected scheme. `RequestFirstPath`
-strips the query before returning the first path segment, matching the legacy
-Go `W.Context.FirstPath` behavior even when the query contains slashes.
+otherwise uses the authority from CONNECT or the Host field. Absolute-form URI
+targets use their parsed host without userinfo and ignore the Host field, like
+Go `net/http`. `RequestHostURL` combines that host with the selected scheme.
+`RequestFirstPath` strips the query before returning the first path segment,
+matching the legacy Go `W.Context.FirstPath` behavior even when the query
+contains slashes.
 `RequestQuery` returns a decoded string; `RequestQueryInt` and
 `RequestQueryFloat` provide the legacy query-only numeric conversions.
 `RequestId` preserves an inbound `X-Request-ID` or generates an `r-`-prefixed
