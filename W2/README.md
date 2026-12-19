@@ -472,8 +472,8 @@ against request smuggling. `W2HttpServer::ParseRequest` compensates with a
 checked `i64` pre-scan: it normalizes longer valid lengths in a parser copy,
 applies Go's textual duplicate-value rule, and removes `Content-Length` from
 that copy when valid chunked framing overrides it. It then returns request
-slices into the original input. The server adapter lifts the standalone parser's body
-limit, matching Go's acceptance of large declared lengths. A transfer-coding
+slices into the original input. The server adapter lifts the standalone
+parser's body limit, matching Go's acceptance of large declared lengths. A transfer-coding
 chain ending in `chunked` returns 501 from Goose and a parse error from Go.
 The 10 `ReadRequest` field/body cases check Go's `Close`, `ContentLength`, and
 `TransferEncoding` against Goose's `keep_alive`, declared `body` length, and
@@ -907,7 +907,7 @@ tests, also have no equivalent Goose server hooks. `WriteErrorResponse` and
 server lifecycle. `FinishResponseWithoutContentLength`
 mirrors a nil `Content-Length` header: it uses chunked framing for HTTP/1.1 and
 close-delimited framing for HTTP/1.0 while retaining content sniffing. A shared
-fixture covers GET, HEAD, empty-body, 204, and HTTP/1.0 variants. Another 60
+fixture covers GET, HEAD, empty-body, 204, and HTTP/1.0 variants. Another 66
 shared cases exercise live server statuses for method, Host, protocol-version,
 and header validation plus unsupported request transfer encodings. They include
 extension and malformed method tokens, control and high-byte Host/header
@@ -917,6 +917,12 @@ the HTTP/2 PRI preface, CONNECT authority form, 9 KiB headers and request lines,
 rejected with 431. Four framing cases additionally cover `MaxInt64`, long
 leading-zero lengths, repeated lengths whose trimmed text differs despite an
 equal numeric value, and valid chunked framing alongside `Content-Length`.
+Six transfer cases verify that Go ignores empty, unsupported, and chunked
+Transfer-Encoding values on HTTP/1.0, still uses an HTTP/1.0 Content-Length,
+rejects a control byte in the header, and returns 501 for an empty HTTP/1.1
+value. W2's request-header accessors hide Transfer-Encoding on HTTP/1.0 and
+chunked requests, and hide Content-Length when chunked framing overrides it;
+the raw `request.fields` slice continues to expose the original wire headers.
 The adapter normalizes long valid lengths only in its validation copy and
 returns original method, target, and header slices. `W2HttpServer::ParseRequest`
 applies Go's default 1 MiB request-header cap and widens goose-http's standalone

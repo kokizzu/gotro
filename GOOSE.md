@@ -109,10 +109,14 @@ framing. `W2HttpServer::ParseRequest` applies the Go server's
 default 1 MiB request-header cap before delegating to goose-http and returns
 431 for oversized headers; a positive caller limit can override it. The W2
 server adapter also accepts CONNECT authority form without a Host header and
-preserves the method, target, headers, and effective host like Go. Sixty
+preserves the method, target, headers, and effective host like Go. Sixty-six
 shared server-status cases cover Go method/host/header validation, protocol
 boundaries, and request framing, including a 2 MiB header rejected by the Go
-server and W2 shim. The adapter accepts valid `Content-Length` values through
+server and W2 shim. Go ignores Transfer-Encoding on HTTP/1.0, including empty,
+unsupported, and `chunked` values; it still rejects a control byte in that
+header, and an empty HTTP/1.1 value returns 501. The adapter matches these
+cases and keeps Content-Length framing on HTTP/1.0. It accepts valid
+`Content-Length` values through
 `MaxInt64` and long leading-zero values, rejects repeated lengths whose trimmed
 text differs even if their numeric values match, and accepts valid chunked
 requests that also carry a valid `Content-Length`. It performs these parser
@@ -129,7 +133,10 @@ bodies; callers can override the header cap. It scans `Content-Length` with
 Go's signed 64-bit range and textual duplicate rule, normalizes values over
 the standalone parser's 18-digit limit in a temporary validation copy, and
 removes `Content-Length` from that copy for valid chunked requests before
-restoring the original request slices.
+restoring the original request slices. `W2::RequestHeader`,
+`W2::RequestHeaders`, and `W2Http::RequestHeaderValues` hide the
+`Transfer-Encoding` and `Content-Length` fields Go removes after transfer
+framing, while the raw request `fields` slice retains the original bytes.
 `W2HttpServer::CrossOriginProtection` adds Go-oracle coverage for safe methods,
 fetch metadata, Origin host matching, trusted origins, and direct ServeMux
 bypass patterns: 49 policy cases and 20 origin-validation cases. Goose exposes

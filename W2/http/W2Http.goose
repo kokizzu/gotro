@@ -18,14 +18,23 @@ struct HeaderField {
     HasValue: bool,
 }
 
-// RequestHeaderValues returns every matching request-header value in wire
-// order, case-insensitively. The returned strings are owned by the list.
+// RequestHeaderValues returns every visible parsed request-header value in
+// wire order, case-insensitively. It omits Transfer-Encoding on HTTP/1.0 and
+// chunked requests, and Content-Length on chunked requests, as net/http does.
+// The raw wire bytes remain available in the request's fields slice.
 fn RequestHeaderValues(req: const http::Request&, name: const u8[:]) -> A::StringList {
     var values = A::NewStringList();
     http::each_field(req) { field_name, field_value =>
-        if http::same_name(field_name, name) { A::StringListPush(values, field_value); }
+        if http::same_name(field_name, name) && !w2_http_request_header_removed_by_framing(req, field_name) {
+            A::StringListPush(values, field_value);
+        }
     };
     return values;
+}
+
+fn w2_http_request_header_removed_by_framing(req: const http::Request&, name: const u8[:]) -> bool {
+    if http::same_name(name, "Transfer-Encoding") && (req.minor == 0 || req.chunked) { return true; }
+    return req.chunked && http::same_name(name, "Content-Length");
 }
 
 // RequestHeaderHasToken checks the first value returned by net/http.Header.Get

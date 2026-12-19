@@ -928,10 +928,22 @@ fn verify_net_http_server_request_status() {
             request_text = "POST / HTTP/1.1\r\nHost: foo\r\nContent-Length: 03\r\nContent-Length: 3\r\n\r\n";
         } else if fields[1] == "@chunked-content-length" {
             request_text = "POST / HTTP/1.1\r\nHost: foo\r\nTransfer-Encoding: chunked\r\nContent-Length: 3\r\n\r\n3\r\nabc\r\n0\r\n\r\n";
+        } else if fields[1] == "@transfer-empty-http11" {
+            request_text = "POST /transfer-empty-http11 HTTP/1.1\r\nHost: foo\r\nTransfer-Encoding: \r\n\r\n";
+        } else if fields[1] == "@transfer-empty-http10" {
+            request_text = "POST /transfer-empty-http10 HTTP/1.0\r\nHost: foo\r\nTransfer-Encoding: \r\n\r\n";
+        } else if fields[1] == "@transfer-unsupported-http10" {
+            request_text = "POST /transfer-unsupported-http10 HTTP/1.0\r\nHost: foo\r\nTransfer-Encoding: gzip\r\n\r\n";
+        } else if fields[1] == "@transfer-invalid-value-http10" {
+            request_text = "POST /transfer-invalid-value-http10 HTTP/1.0\r\nHost: foo\r\nTransfer-Encoding: \x00chunked\r\n\r\n";
+        } else if fields[1] == "@transfer-chunked-http10" {
+            request_text = "POST /transfer-chunked-http10 HTTP/1.0\r\nHost: foo\r\nTransfer-Encoding: chunked\r\n\r\n";
+        } else if fields[1] == "@transfer-chunked-length-http10" {
+            request_text = "POST /transfer-chunked-length-http10 HTTP/1.0\r\nHost: foo\r\nTransfer-Encoding: chunked\r\nContent-Length: 3\r\n\r\nabc";
         } else { request_text = net_http_decode_request_escapes(fields[1]); }
         let request, status = W2HttpServer::ParseRequest(request_text);
         if status != S::AsI(fields[3]) {
-            print("server request status mismatch at fixture line ", line_index, ": got ", status, ", want ", fields[3]);
+            print("server request status mismatch at fixture line ", line_index, " (", fields[0], "): got ", status, ", want ", fields[3]);
             assert(false);
         }
         if fields[0] == "host-connect-authority" {
@@ -1001,10 +1013,36 @@ fn verify_net_http_server_request_status() {
             assert(request.chunked && request.body == 0);
             assert(find(request.fields, "Transfer-Encoding: chunked") >= 0);
             assert(find(request.fields, "Content-Length: 3") >= 0);
+            let _, has_content_length = W2::RequestHeader(request, "Content-Length");
+            let _, has_transfer_encoding = W2::RequestHeader(request, "Transfer-Encoding");
+            assert(!has_content_length && !has_transfer_encoding);
+            let content_length_values = W2Http::RequestHeaderValues(request, "Content-Length");
+            let transfer_encoding_values = W2Http::RequestHeaderValues(request, "Transfer-Encoding");
+            assert(A::StringListLen(content_length_values) == 0 && A::StringListLen(transfer_encoding_values) == 0);
+            assert(!W2Http::RequestHeaderHasToken(request, "Transfer-Encoding", "chunked"));
+            var header_keys: u8[>..] = [];
+            let headers = W2::RequestHeaders(request, header_keys);
+            assert(M::GetStr(headers, "content-length").len == 0);
+            assert(M::GetStr(headers, "transfer-encoding").len == 0);
+        }
+        if fields[0] == "transfer-coding-empty-http10" || fields[0] == "transfer-coding-unsupported-http10" ||
+            fields[0] == "transfer-coding-chunked-http10" || fields[0] == "transfer-coding-chunked-content-length-http10" {
+            let want_body = if fields[0] == "transfer-coding-chunked-content-length-http10" { 3 } else { 0 };
+            assert(request.minor == 0 && !request.chunked && request.body == want_body);
+            assert(find(request.fields, "Transfer-Encoding:") >= 0);
+            let _, has_transfer_encoding = W2::RequestHeader(request, "Transfer-Encoding");
+            assert(!has_transfer_encoding);
+            let transfer_encoding_values = W2Http::RequestHeaderValues(request, "Transfer-Encoding");
+            assert(A::StringListLen(transfer_encoding_values) == 0);
+            assert(!W2Http::RequestHeaderHasToken(request, "Transfer-Encoding", "chunked"));
+            if fields[0] == "transfer-coding-chunked-content-length-http10" {
+                let content_length, has_content_length = W2::RequestHeader(request, "Content-Length");
+                assert(has_content_length && content_length == "3");
+            }
         }
         cases++;
     }
-    assert(cases == 60);
+    assert(cases == 66);
     let ordinary_request = "GET / HTTP/1.1\r\nHost: foo\r\n\r\n";
     let _, default_limit_status = W2HttpServer::ParseRequest(ordinary_request);
     let _, strict_limit_status = W2HttpServer::ParseRequest(ordinary_request, 1);

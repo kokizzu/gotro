@@ -7312,12 +7312,14 @@ func TestW2SharedNetHTTPDisableContentLengthParity(t *testing.T) {
 
 func TestW2SharedNetHTTPServerRequestStatusParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_server_request_status.tsv", 4, "|")
-	if len(rows) != 60 {
-		t.Fatalf("shared server request status cases = %d, want 60", len(rows))
+	if len(rows) != 66 {
+		t.Fatalf("shared server request status cases = %d, want 66", len(rows))
 	}
 	connectRequests := make(chan [4]string, 1)
 	priRequests := make(chan [5]string, 1)
 	queryRequests := make(chan [4]string, 1)
+	http10TransferRequests := make(chan [5]string, 1)
+	chunkedContentLengthRequests := make(chan [5]string, 1)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
 		if request.Method == http.MethodConnect {
 			connectRequests <- [4]string{request.Method, request.RequestURI, request.Host, request.Header.Get("X-Request-Test")}
@@ -7328,6 +7330,27 @@ func TestW2SharedNetHTTPServerRequestStatusParity(t *testing.T) {
 		if strings.Contains(request.RequestURI, "bad=%ZZ&good=query") {
 			err := request.ParseForm()
 			queryRequests <- [4]string{request.Method, request.RequestURI, request.Form.Get("good"), strconv.FormatBool(err == nil)}
+		}
+		if strings.Contains(request.URL.Path, "http10") {
+			_, hasTransferEncoding := request.Header["Transfer-Encoding"]
+			http10TransferRequests <- [5]string{
+				request.Proto,
+				strconv.FormatInt(request.ContentLength, 10),
+				strings.Join(request.TransferEncoding, ","),
+				strconv.FormatBool(hasTransferEncoding),
+				request.Header.Get("Transfer-Encoding"),
+			}
+		}
+		if request.URL.Path == "/transfer-chunked-content-length-http11" {
+			_, hasContentLength := request.Header["Content-Length"]
+			_, hasTransferEncoding := request.Header["Transfer-Encoding"]
+			chunkedContentLengthRequests <- [5]string{
+				strconv.FormatInt(request.ContentLength, 10),
+				strings.Join(request.TransferEncoding, ","),
+				strconv.FormatBool(hasContentLength),
+				strconv.FormatBool(hasTransferEncoding),
+				request.Header.Get("Content-Length"),
+			}
 		}
 		w.WriteHeader(http.StatusOK)
 	}))
@@ -7364,7 +7387,19 @@ func TestW2SharedNetHTTPServerRequestStatusParity(t *testing.T) {
 			case "@content-length-different-text":
 				requestText = "POST / HTTP/1.1\r\nHost: foo\r\nContent-Length: 03\r\nContent-Length: 3\r\n\r\n"
 			case "@chunked-content-length":
-				requestText = "POST / HTTP/1.1\r\nHost: foo\r\nTransfer-Encoding: chunked\r\nContent-Length: 3\r\n\r\n3\r\nabc\r\n0\r\n\r\n"
+				requestText = "POST /transfer-chunked-content-length-http11 HTTP/1.1\r\nHost: foo\r\nTransfer-Encoding: chunked\r\nContent-Length: 3\r\n\r\n3\r\nabc\r\n0\r\n\r\n"
+			case "@transfer-empty-http11":
+				requestText = "POST /transfer-empty-http11 HTTP/1.1\r\nHost: foo\r\nTransfer-Encoding: \r\n\r\n"
+			case "@transfer-empty-http10":
+				requestText = "POST /transfer-empty-http10 HTTP/1.0\r\nHost: foo\r\nTransfer-Encoding: \r\n\r\n"
+			case "@transfer-unsupported-http10":
+				requestText = "POST /transfer-unsupported-http10 HTTP/1.0\r\nHost: foo\r\nTransfer-Encoding: gzip\r\n\r\n"
+			case "@transfer-invalid-value-http10":
+				requestText = "POST /transfer-invalid-value-http10 HTTP/1.0\r\nHost: foo\r\nTransfer-Encoding: \x00chunked\r\n\r\n"
+			case "@transfer-chunked-http10":
+				requestText = "POST /transfer-chunked-http10 HTTP/1.0\r\nHost: foo\r\nTransfer-Encoding: chunked\r\n\r\n"
+			case "@transfer-chunked-length-http10":
+				requestText = "POST /transfer-chunked-length-http10 HTTP/1.0\r\nHost: foo\r\nTransfer-Encoding: chunked\r\nContent-Length: 3\r\n\r\nabc"
 			}
 			conn, err := net.Dial("tcp", server.Listener.Addr().String())
 			if err != nil {
@@ -7423,6 +7458,32 @@ func TestW2SharedNetHTTPServerRequestStatusParity(t *testing.T) {
 					}
 				case <-time.After(time.Second):
 					t.Fatal("net/http server handler did not receive malformed-query request")
+				}
+			}
+			if strings.HasPrefix(fields[0], "transfer-coding-") && strings.HasSuffix(fields[0], "-http10") && fields[2] == "200" {
+				wantLength := "0"
+				if fields[0] == "transfer-coding-chunked-content-length-http10" {
+					wantLength = "3"
+				}
+				select {
+				case got := <-http10TransferRequests:
+					want := [5]string{"HTTP/1.0", wantLength, "", "false", ""}
+					if got != want {
+						t.Errorf("net/http HTTP/1.0 transfer metadata = %q, want %q", got, want)
+					}
+				case <-time.After(time.Second):
+					t.Fatal("net/http server handler did not receive HTTP/1.0 transfer request")
+				}
+			}
+			if fields[0] == "request-chunked-with-content-length" {
+				select {
+				case got := <-chunkedContentLengthRequests:
+					want := [5]string{"-1", "chunked", "false", "false", ""}
+					if got != want {
+						t.Errorf("net/http chunked Content-Length metadata = %q, want %q", got, want)
+					}
+				case <-time.After(time.Second):
+					t.Fatal("net/http server handler did not receive chunked Content-Length request")
 				}
 			}
 		})

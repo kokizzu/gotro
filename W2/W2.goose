@@ -3214,7 +3214,13 @@ fn RequestUserAgent(req: const http::Request&) -> u8[>..] {
 }
 
 fn RequestHeader(req: const http::Request&, name: const u8[:]) -> const u8[:], bool {
+    if request_header_removed_by_framing(req, name) { return name[..0], false; }
     return http::field_of(req, name);
+}
+
+fn request_header_removed_by_framing(req: const http::Request&, name: const u8[:]) -> bool {
+    if http::same_name(name, "Transfer-Encoding") && (req.minor == 0 || req.chunked) { return true; }
+    return req.chunked && http::same_name(name, "Content-Length");
 }
 
 // RequestHeaders snapshots every request header using lowercase names, as
@@ -3226,10 +3232,12 @@ fn RequestHeaders(
 ) -> dictionary<const u8[:], const u8[:]> {
     var headers = dictionary<const u8[:], const u8[:]> {};
     http::each_field(req) { field_name, field_value =>
-        let normalized = S::ToLower(field_name);
-        let key_start = key_storage.len;
-        for byte in normalized { key_storage.push(byte); }
-        headers.insert(key_storage[key_start..key_storage.len], field_value);
+        if !request_header_removed_by_framing(req, field_name) {
+            let normalized = S::ToLower(field_name);
+            let key_start = key_storage.len;
+            for byte in normalized { key_storage.push(byte); }
+            headers.insert(key_storage[key_start..key_storage.len], field_value);
+        }
     };
     return headers;
 }

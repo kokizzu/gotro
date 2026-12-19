@@ -55,6 +55,12 @@ request-content-length-max-int64|@content-length-max|200|200
 request-content-length-long-leading-zero|@content-length-long-leading-zero|200|200
 request-content-length-equal-number-different-text|@content-length-different-text|400|400
 request-chunked-with-content-length|@chunked-content-length|200|200
+transfer-coding-empty-http11|@transfer-empty-http11|501|501
+transfer-coding-empty-http10|@transfer-empty-http10|200|200
+transfer-coding-unsupported-http10|@transfer-unsupported-http10|200|200
+transfer-coding-invalid-value-http10|@transfer-invalid-value-http10|400|400
+transfer-coding-chunked-http10|@transfer-chunked-http10|200|200
+transfer-coding-chunked-content-length-http10|@transfer-chunked-length-http10|200|200
 host-unsupported-http2-target|GET / HTTP/2.0\r\n\r\n|505|505
 host-unsupported-http3-target|GET / HTTP/3.0\r\n\r\n|505|505
 host-unsupported-http2-pri-path|PRI / HTTP/2.0\r\n\r\n|505|505

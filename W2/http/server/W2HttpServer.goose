@@ -128,6 +128,7 @@ fn server_content_length_input(
     let request_line_offset = find(request_text[request_line_start..], "\r\n");
     let header_end = find(request_text, "\r\n\r\n");
     if request_line_offset < 0 || header_end < 0 { return [], 0, false, false, 200; }
+    let http10_request = server_request_is_http10(request_text);
     let request_line_end = request_line_start + request_line_offset;
     if request_line_end > header_end { return [], 0, false, false, 200; }
 
@@ -139,6 +140,7 @@ fn server_content_length_input(
     var content_length_equal_text = true;
     var transfer_encoding_count = 0;
     var transfer_encoding_chunked = false;
+    var transfer_encoding_header_valid = true;
     while position < header_end {
         let line_break = find(request_text[position..header_end + 2], "\r\n");
         if line_break < 0 { return [], 0, false, false, 200; }
@@ -170,20 +172,26 @@ fn server_content_length_input(
             transfer_encoding_count++;
             transfer_encoding_chunked = transfer_encoding_chunked ||
                 server_ascii_case_equal(value, "chunked");
+            for byte in value {
+                if (byte < 0x20 && byte != '\t') || byte == 0x7f {
+                    transfer_encoding_header_valid = false;
+                }
+            }
         }
         position = line_end + 2;
     }
 
-    let valid_chunked = transfer_encoding_count == 1 && transfer_encoding_chunked;
-    let unsupported_transfer_encoding = transfer_encoding_count > 0 && !valid_chunked;
-    if unsupported_transfer_encoding || content_length_count == 0 {
-        return [], 0, false, false, 200;
+    let valid_chunked = !http10_request && transfer_encoding_count == 1 && transfer_encoding_chunked;
+    let remove_transfer_encoding = http10_request && transfer_encoding_count > 0 && transfer_encoding_header_valid;
+    let unsupported_transfer_encoding = !http10_request && transfer_encoding_count > 0 && !valid_chunked;
+    if unsupported_transfer_encoding { return [], 0, false, false, 200; }
+    if content_length_count > 0 && (!content_length_valid || !content_length_equal_text) {
+        return [], 0, false, false, 400;
     }
-    if !content_length_valid || !content_length_equal_text { return [], 0, false, false, 400; }
 
-    let remove_content_length = valid_chunked;
-    let normalize_content_length = !valid_chunked && content_length_text.len > 18;
-    if !remove_content_length && !normalize_content_length {
+    let remove_content_length = valid_chunked && content_length_count > 0;
+    let normalize_content_length = content_length_count > 0 && !valid_chunked && content_length_text.len > 18;
+    if !remove_content_length && !normalize_content_length && !remove_transfer_encoding {
         return [], content_length, false, false, 200;
     }
 
@@ -196,10 +204,17 @@ fn server_content_length_input(
         let line = request_text[position..line_end];
         let colon = find(line, ":");
         if server_header_name_equal(line[..colon], "Content-Length") {
-            if normalize_content_length {
+            if remove_content_length {
+                // Go drops Content-Length when valid HTTP/1.1 chunking takes precedence.
+            } else if normalize_content_length {
                 normalized.append(line[..colon + 1]);
                 normalized.append(" 0\r\n");
+            } else {
+                normalized.append(line);
+                normalized.append("\r\n");
             }
+        } else if remove_transfer_encoding && server_header_name_equal(line[..colon], "Transfer-Encoding") {
+            // Go discards Transfer-Encoding on HTTP/1.0 requests.
         } else {
             normalized.append(line);
             normalized.append("\r\n");
@@ -221,6 +236,24 @@ fn server_parse_content_length(value: const u8[:]) -> i64, bool {
         result = result * 10 + digit;
     }
     return result, true;
+}
+
+fn server_request_is_http10(request_text: const u8[:]) -> bool {
+    var request_line_start = 0;
+    while request_line_start + 1 < request_text.len &&
+        request_text[request_line_start] == '\r' && request_text[request_line_start + 1] == '\n' {
+        request_line_start += 2;
+    }
+    let line_end = find(request_text[request_line_start..], "\r\n");
+    if line_end < 0 { return false; }
+    let request_line = request_text[request_line_start..request_line_start + line_end];
+    let method_end = find(request_line, " ");
+    if method_end <= 0 { return false; }
+    let target_start = method_end + 1;
+    let version_offset = find(request_line[target_start..], " ");
+    if version_offset < 0 { return false; }
+    let version_start = target_start + version_offset + 1;
+    return request_line[version_start..] == "HTTP/1.0";
 }
 
 fn server_long_method_input(
@@ -420,6 +453,7 @@ fn server_percent_hex(byte: u8) -> i64 {
 fn server_has_unsupported_transfer_encoding(
     request_text: const u8[:],
 ) -> bool, bool {
+    if server_request_is_http10(request_text) { return false, true; }
     let request_line_end = find(request_text, "\r\n");
     let header_end = find(request_text, "\r\n\r\n");
     if request_line_end < 0 || header_end < request_line_end { return false, false; }
@@ -447,7 +481,7 @@ fn server_has_unsupported_transfer_encoding(
             for byte in value {
                 if (byte < 0x20 && byte != '\t') || byte == 0x7f { return false, false; }
             }
-            if value.len > 0 && !server_ascii_case_equal(value, "chunked") { unsupported = true; }
+            if !server_ascii_case_equal(value, "chunked") { unsupported = true; }
         }
         position = line_end + 2;
     }
