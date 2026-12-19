@@ -102,4 +102,11 @@ func TestPostsFieldsSharedParityFixture(t *testing.T) {
 			t.Errorf("fixture line %d Posts.FromContext = %s, want %s", lineNumber+1, encoded, fields[4])
 		}
 	}
+	ctx := &Context{RequestCtx: newTestRequestCtx("POST", "/posts", "name=original", "application/x-www-form-urlencoded")}
+	posts := ctx.Posts()
+	posts.SS["name"] = "caller"
+	ctx.RequestCtx.Request.SetBodyString("name=request-changed")
+	if got := ctx.Posts().GetStr("name"); got != "caller" {
+		t.Fatalf("cached Posts value after caller and request mutation = %q, want caller", got)
+	}
 }

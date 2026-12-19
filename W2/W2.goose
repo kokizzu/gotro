@@ -987,6 +987,14 @@ root struct RequestHeadersCache {
     KeyStorage:  u8[>..] = [],
 }
 
+// RequestPostFieldsCache mirrors W.Context.Posts' lazy, mutable per-request
+// form-field snapshot. Its X::Any map owns its keys and values.
+root struct RequestPostFieldsCache {
+    Initialized: bool,
+    Valid:       bool,
+    Values:      X::Any,
+}
+
 // RequestModel mirrors the lightweight W request holder. Posts, Ajax, and
 // Level use explicit X::Any maps in place of Go maps and interface values.
 // Goose keeps the context's IsAjax result as a scalar snapshot because root
@@ -5423,6 +5431,20 @@ fn AjaxTestError(ajax: X::Any&, is_error: bool, message: const u8[:]) -> bool {
 // markers are intentionally case-sensitive for compatibility with existing handlers.
 fn PostsGetBool(value: const u8[:]) -> bool {
     return !(value.len == 0 || value == "0" || value == "f" || value == "false");
+}
+
+// RequestPostFieldsCacheInit parses form fields once and preserves subsequent
+// caller edits, matching W.Context.Posts. The return value is the cached parse
+// status, including on later calls.
+fn RequestPostFieldsCacheInit(
+    req: const http::Request&, body: const u8[:], cache: RequestPostFieldsCache&,
+) -> bool {
+    if cache.Initialized { return cache.Valid; }
+    let values, valid = W2Http::RequestPostFields(req, body);
+    cache.Values = copy(values);
+    cache.Valid = valid;
+    cache.Initialized = true;
+    return valid;
 }
 
 // PostsString and PostsNewlineString format a decoded string-valued form map

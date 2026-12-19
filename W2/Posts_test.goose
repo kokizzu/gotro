@@ -125,6 +125,17 @@ fn main() {
         fields_cases++;
     }
     assert(fields_cases == 6);
+    let cached_post_req, cached_post_status = http::parse(
+        "POST /posts HTTP/1.1\r\nHost: example.test\r\nContent-Type: application/x-www-form-urlencoded\r\n\r\n",
+    );
+    assert(cached_post_status == 200);
+    var post_cache = W2::RequestPostFieldsCache { .. };
+    assert(W2::RequestPostFieldsCacheInit(cached_post_req, "name=original", post_cache));
+    assert(X::AnyMapGetStringValue(post_cache.Values, "name") == "original");
+    let caller_post_value = X::AnyString("caller");
+    assert(X::AnyMapSetString(post_cache.Values, "name", caller_post_value));
+    assert(W2::RequestPostFieldsCacheInit(cached_post_req, "name=request-changed", post_cache));
+    assert(X::AnyMapGetStringValue(post_cache.Values, "name") == "caller");
     print("Gotro Goose W.Posts.FromContext parity: ok");
 
     let format_fixture = L::ReadFile("W/posts_format_parity.tsv");

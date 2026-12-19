@@ -326,7 +326,11 @@ result also matches `W.Posts.IsSet`, including a present field with an empty
 value. `W2Http::RequestPostFields` snapshots all text fields into an owned
 `X::Any` string map, matching `W.Posts.FromContext`: URL-encoded duplicates
 use the last value, multipart duplicates use the first, and file parts are
-skipped. A malformed multipart body returns an empty map and `false`.
+skipped. A malformed multipart body returns an empty map and `false`. For
+Go's lazy, mutable per-request cache behavior, keep one
+`W2::RequestPostFieldsCache` beside the request and call
+`W2::RequestPostFieldsCacheInit`; it caches both the result map and parse
+status, preserving caller edits on later access.
 `PostsGetJsonMap`, `PostsGetJsonStrArr`, `PostsGetJsonIntArr`, and
 `PostsGetJsonObjArr` parse a decoded form value and return a success flag.
 Dynamic maps and arrays use owned `X::Any`; the object-array helper accepts
