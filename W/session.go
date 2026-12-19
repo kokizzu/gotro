@@ -117,13 +117,19 @@ func (s *Session) Save(ctx *Context) {
 	//L.Print(`Session.Save?`, s.Changed)
 	if s.Changed {
 		rem := Sessions.Expiry(s.Key)
-		expiration := time.Now().Add(time.Second * time.Duration(rem))
-		//L.Print(`Session.Save`, rem, expiration, s.Key)
+		//L.Print(`Session.Save`, rem, s.Key)
 		cookie := &fasthttp.Cookie{}
 		cookie.SetKey(SESS_KEY)
 		cookie.SetValue(s.Key)
 		cookie.SetPath(`/`)
-		cookie.SetExpire(expiration)
+		maxAge := -1
+		if rem > 0 {
+			maxAge = int(rem)
+			if int64(maxAge) != rem {
+				maxAge = int(^uint(0) >> 1)
+			}
+		}
+		cookie.SetMaxAge(maxAge)
 		ctx.Response.Header.SetCookie(cookie)
 	}
 }

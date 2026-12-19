@@ -46,6 +46,34 @@ fn main() {
     assert(W2::SessionSave(missing, 117, missing_response));
     assert(missing_response.SessionToken == missing.Key);
     assert(missing_response.HasSessionMaxAge && missing_response.SessionMaxAgeSeconds == 117);
+    var missing_response_buffer: u8[>..] = [];
+    var missing_keep_alive = true;
+    var missing_stream = http::Stream { .. };
+    var missing_reply = http::Reply {
+        buf:   missing_response_buffer, common: "", keep_alive: missing_keep_alive,
+        minor: 1, head: false, stream: missing_stream, ..
+    };
+    W2::BeginResponse(missing_reply, missing_response, W2::CookieConfig {
+        Name: "sid", Logout: "LOGOUT", Path: "/", ..
+    });
+    http::finish(missing_reply, http::NO_TYPE, "");
+    assert(find(missing_response_buffer, "; Path=/; Max-Age=117\r\n") >= 0);
+    assert(find(missing_response_buffer, "; Expires=") < 0);
+    var expired_response = W2::ResponseCommon { .. };
+    assert(W2::SessionSave(missing, 0, expired_response));
+    var expired_response_buffer: u8[>..] = [];
+    var expired_keep_alive = true;
+    var expired_stream = http::Stream { .. };
+    var expired_reply = http::Reply {
+        buf:   expired_response_buffer, common: "", keep_alive: expired_keep_alive,
+        minor: 1, head: false, stream: expired_stream, ..
+    };
+    W2::BeginResponse(expired_reply, expired_response, W2::CookieConfig {
+        Name: "sid", Logout: "LOGOUT", Path: "/", ..
+    });
+    http::finish(expired_reply, http::NO_TYPE, "");
+    assert(find(expired_response_buffer, "; Path=/; Max-Age=0\r\n") >= 0);
+    assert(find(expired_response_buffer, "; Expires=") < 0);
 
     var prelogin = W2::SessionState { UserAgent: str(user_agent), .. };
     var prelogin_values = test_session_map();

@@ -404,6 +404,17 @@ func TestSessionCoverage(t *testing.T) {
 	if !ctx.Response.Header.Cookie(&ck) || len(ck.Value()) == 0 {
 		t.Fatalf("Save should set cookie")
 	}
+	cookieHeader := strings.ToLower(string(ctx.Response.Header.Peek("Set-Cookie")))
+	if !strings.Contains(cookieHeader, "; max-age=20") || strings.Contains(cookieHeader, "; expires=") {
+		t.Fatalf("Save should use the remaining TTL as Max-Age: %q", cookieHeader)
+	}
+	conn.expiry[s.Key] = 0
+	ctx.Response.Reset()
+	s.Save(ctx)
+	cookieHeader = strings.ToLower(string(ctx.Response.Header.Peek("Set-Cookie")))
+	if !strings.Contains(cookieHeader, "; max-age=0") || strings.Contains(cookieHeader, "; expires=") {
+		t.Fatalf("Save should immediately expire a nonpositive TTL: %q", cookieHeader)
+	}
 	if !strings.Contains(s.StateCSRF(), "|") {
 		t.Fatalf("StateCSRF format mismatch")
 	}

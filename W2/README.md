@@ -1105,8 +1105,9 @@ Go's map mutation, after validation succeeds.
 Mutations expose `PersistTTLSeconds`, and the application persists `Values`
 with its own backend. `SessionSave` applies the remaining TTL read
 from that backend through `SetSessionMaxAge` before `BeginResponse` writes the
-cookie. Goose does not create a process-global store or perform storage I/O for
-session state.
+cookie. Go `W.Session.Save` uses the same relative `Max-Age` representation,
+including immediate expiry for a nonpositive remaining TTL. Goose does not
+create a process-global store or perform storage I/O for session state.
 `RequestRawBody` takes the configured required-header-route flag and otherwise
 keeps at most 1024 bytes for debug output, matching Fiber. `RequestInputString`,
 `RequestInputInt`, `RequestInputUint`, `RequestInputFloat`, and
