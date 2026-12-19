@@ -20,9 +20,13 @@ fn ParseRequest(
     let header_size = if header_end < 0 { request_text.len } else { header_end + 4 };
     let limit = if max_header_bytes > 0 { max_header_bytes } else { 1048576 };
     if header_size > limit { return http::Request { .. }, 431; }
+    let framing_input, request_content_length, override_content_length, framing_changed, framing_status =
+        server_content_length_input(request_text);
+    if framing_status != 200 { return http::Request { .. }, framing_status; }
+    let parser_input: const u8[:] = if framing_changed { framing_input } else { request_text };
     // Apply Go's header cap here, and don't inherit goose-http's smaller
     // standalone limits for request lines, field counts, or body length.
-    let request, status = http::parse(request_text, limit, NET_HTTP_UNLIMITED_BODY, limit, limit);
+    let request, status = http::parse(parser_input, limit, NET_HTTP_UNLIMITED_BODY, limit, limit);
     if status == 505 && request_text == "PRI * HTTP/2.0\r\n\r\n" {
         // Go accepts this request as HTTP/2.0 and marks it close. goose-http's
         // Request has only a minor version, so preserve the visible fields.
@@ -38,19 +42,26 @@ fn ParseRequest(
             fields:     request_text[request_text.len..],
         }, 200;
     }
-    if status != 400 { return request, status; }
+    if status == 200 {
+        return server_restore_original_request(
+            request_text, request, override_content_length, request_content_length,
+        ), 200;
+    }
+    if status != 400 {
+        return server_restore_original_request(
+            request_text, request, override_content_length, request_content_length,
+        ), status;
+    }
 
-    let long_method_input, method_start, method_end, target_start, target_end,
-        request_line_end, method_header_end, long_method_ok =
-        server_long_method_input(request_text);
+    let long_method_input, _, _, _, _, _, _, long_method_ok =
+        server_long_method_input(parser_input);
     if long_method_ok {
         let parsed_long_method, long_method_status = http::parse(
             long_method_input, NET_HTTP_UNLIMITED_BODY, NET_HTTP_UNLIMITED_BODY, limit, limit,
         );
         if long_method_status == 200 {
             return server_restore_original_request(
-                request_text, parsed_long_method, method_start, method_end, target_start,
-                target_end, request_line_end, method_header_end,
+                request_text, parsed_long_method, override_content_length, request_content_length,
             ), 200;
         }
         if long_method_status == 400 {
@@ -63,8 +74,7 @@ fn ParseRequest(
                 );
                 if long_query_status == 200 {
                     return server_restore_original_request(
-                        request_text, parsed_long_query, method_start, method_end, target_start,
-                        target_end, request_line_end, method_header_end,
+                        request_text, parsed_long_query, override_content_length, request_content_length,
                     ), 200;
                 }
                 if long_query_status != 400 { return http::Request { .. }, long_query_status; }
@@ -73,52 +83,144 @@ fn ParseRequest(
         if long_method_status != 400 { return http::Request { .. }, long_method_status; }
     }
 
-    let connect_input, method_end, target_start, target_end, request_line_end, header_end, connect_ok =
-        server_connect_authority_input(request_text);
+    let connect_input, _, _, _, _, _, connect_ok =
+        server_connect_authority_input(parser_input);
     if connect_ok {
         let parsed_connect, connect_status = http::parse(
             connect_input, NET_HTTP_UNLIMITED_BODY, NET_HTTP_UNLIMITED_BODY, limit, limit,
         );
         if connect_status == 200 {
-            return http::Request {
-                method:     request_text[..method_end],
-                target:     request_text[target_start..target_end],
-                minor:      parsed_connect.minor,
-                keep_alive: parsed_connect.keep_alive,
-                body:       parsed_connect.body,
-                chunked:    parsed_connect.chunked,
-                expect:     parsed_connect.expect,
-                len:        header_end + 4,
-                fields:     request_text[request_line_end + 2..header_end + 2],
-            }, 200;
+            return server_restore_original_request(
+                request_text, parsed_connect, override_content_length, request_content_length,
+            ), 200;
         }
     }
 
-    let query_input, method_end, target_start, target_end, request_line_end, header_end, query_ok =
-        server_malformed_query_escape_input(request_text);
+    let query_input, _, _, _, _, _, query_ok =
+        server_malformed_query_escape_input(parser_input);
     if query_ok {
         let parsed_query, query_status = http::parse(
             query_input, NET_HTTP_UNLIMITED_BODY, NET_HTTP_UNLIMITED_BODY,
             NET_HTTP_UNLIMITED_BODY, limit,
         );
         if query_status == 200 {
-            return http::Request {
-                method:     request_text[..method_end],
-                target:     request_text[target_start..target_end],
-                minor:      parsed_query.minor,
-                keep_alive: parsed_query.keep_alive,
-                body:       parsed_query.body,
-                chunked:    parsed_query.chunked,
-                expect:     parsed_query.expect,
-                len:        header_end + 4,
-                fields:     request_text[request_line_end + 2..header_end + 2],
-            }, 200;
+            return server_restore_original_request(
+                request_text, parsed_query, override_content_length, request_content_length,
+            ), 200;
         }
     }
 
     let unsupported, scan_ok = server_has_unsupported_transfer_encoding(request_text);
     if scan_ok && unsupported { return http::Request { .. }, 501; }
-    return request, status;
+    return server_restore_original_request(
+        request_text, request, override_content_length, request_content_length,
+    ), status;
+}
+
+fn server_content_length_input(
+    request_text: const u8[:],
+) -> u8[>..], i64, bool, bool, i64 {
+    var request_line_start = 0;
+    while request_line_start + 1 < request_text.len &&
+        request_text[request_line_start] == '\r' && request_text[request_line_start + 1] == '\n' {
+        request_line_start += 2;
+    }
+    let request_line_offset = find(request_text[request_line_start..], "\r\n");
+    let header_end = find(request_text, "\r\n\r\n");
+    if request_line_offset < 0 || header_end < 0 { return [], 0, false, false, 200; }
+    let request_line_end = request_line_start + request_line_offset;
+    if request_line_end > header_end { return [], 0, false, false, 200; }
+
+    var position = request_line_end + 2;
+    var content_length_count = 0;
+    var content_length_text: const u8[:] = request_text[..0];
+    var content_length = 0;
+    var content_length_valid = true;
+    var content_length_equal_text = true;
+    var transfer_encoding_count = 0;
+    var transfer_encoding_chunked = false;
+    while position < header_end {
+        let line_break = find(request_text[position..header_end + 2], "\r\n");
+        if line_break < 0 { return [], 0, false, false, 200; }
+        let line_end = position + line_break;
+        let line = request_text[position..line_end];
+        let colon = find(line, ":");
+        if colon <= 0 { return [], 0, false, false, 200; }
+        var value_start = colon + 1;
+        var value_end = line.len;
+        while value_start < value_end && (line[value_start] == ' ' || line[value_start] == '\t') {
+            value_start++;
+        }
+        while value_end > value_start && (line[value_end - 1] == ' ' || line[value_end - 1] == '\t') {
+            value_end--;
+        }
+        let value = line[value_start..value_end];
+        if server_header_name_equal(line[..colon], "Content-Length") {
+            let parsed_length, length_ok = server_parse_content_length(value);
+            if content_length_count == 0 {
+                content_length_text = value;
+                content_length = parsed_length;
+                content_length_valid = length_ok;
+            } else {
+                content_length_equal_text = content_length_equal_text && value == content_length_text;
+                content_length_valid = content_length_valid && length_ok && parsed_length == content_length;
+            }
+            content_length_count++;
+        } else if server_header_name_equal(line[..colon], "Transfer-Encoding") {
+            transfer_encoding_count++;
+            transfer_encoding_chunked = transfer_encoding_chunked ||
+                server_ascii_case_equal(value, "chunked");
+        }
+        position = line_end + 2;
+    }
+
+    let valid_chunked = transfer_encoding_count == 1 && transfer_encoding_chunked;
+    let unsupported_transfer_encoding = transfer_encoding_count > 0 && !valid_chunked;
+    if unsupported_transfer_encoding || content_length_count == 0 {
+        return [], 0, false, false, 200;
+    }
+    if !content_length_valid || !content_length_equal_text { return [], 0, false, false, 400; }
+
+    let remove_content_length = valid_chunked;
+    let normalize_content_length = !valid_chunked && content_length_text.len > 18;
+    if !remove_content_length && !normalize_content_length {
+        return [], content_length, false, false, 200;
+    }
+
+    var normalized: u8[>..] = [];
+    normalized.append(request_text[..request_line_end + 2]);
+    position = request_line_end + 2;
+    while position < header_end {
+        let line_break = find(request_text[position..header_end + 2], "\r\n");
+        let line_end = position + line_break;
+        let line = request_text[position..line_end];
+        let colon = find(line, ":");
+        if server_header_name_equal(line[..colon], "Content-Length") {
+            if normalize_content_length {
+                normalized.append(line[..colon + 1]);
+                normalized.append(" 0\r\n");
+            }
+        } else {
+            normalized.append(line);
+            normalized.append("\r\n");
+        }
+        position = line_end + 2;
+    }
+    normalized.append("\r\n");
+    normalized.append(request_text[header_end + 4..]);
+    return normalized, content_length, normalize_content_length, true, 200;
+}
+
+fn server_parse_content_length(value: const u8[:]) -> i64, bool {
+    if value.len == 0 { return 0, false; }
+    var result = 0;
+    for byte in value {
+        if byte < '0' || byte > '9' { return 0, false; }
+        let digit = byte - '0';
+        if result > (NET_HTTP_UNLIMITED_BODY - digit) / 10 { return 0, false; }
+        result = result * 10 + digit;
+    }
+    return result, true;
 }
 
 fn server_long_method_input(
@@ -171,26 +273,50 @@ fn server_valid_method_token(method: const u8[:]) -> bool {
 }
 
 fn server_restore_original_request(
-    request_text:     const u8[:],
-    parsed:           http::Request,
-    method_start:     i64,
-    method_end:       i64,
-    target_start:     i64,
-    target_end:       i64,
-    request_line_end: i64,
-    header_end:       i64,
+    request_text:            const u8[:],
+    parsed:                  http::Request,
+    override_content_length: bool,
+    content_length:          i64,
 ) -> http::Request {
+    let method_start, method_end, target_start, target_end, request_line_end, header_end, spans_ok =
+        server_request_spans(request_text);
+    if !spans_ok { return http::Request { .. }; }
     return http::Request {
         method:     request_text[method_start..method_end],
         target:     request_text[target_start..target_end],
         minor:      parsed.minor,
         keep_alive: parsed.keep_alive,
-        body:       parsed.body,
+        body:       if override_content_length { content_length } else { parsed.body },
         chunked:    parsed.chunked,
         expect:     parsed.expect,
         len:        header_end + 4,
         fields:     request_text[request_line_end + 2..header_end + 2],
     };
+}
+
+fn server_request_spans(
+    request_text: const u8[:],
+) -> i64, i64, i64, i64, i64, i64, bool {
+    var request_line_start = 0;
+    while request_line_start + 1 < request_text.len &&
+        request_text[request_line_start] == '\r' && request_text[request_line_start + 1] == '\n' {
+        request_line_start += 2;
+    }
+    let request_line_offset = find(request_text[request_line_start..], "\r\n");
+    let header_end = find(request_text, "\r\n\r\n");
+    if request_line_offset < 0 || header_end < 0 { return 0, 0, 0, 0, 0, 0, false; }
+    let request_line_end = request_line_start + request_line_offset;
+    if request_line_end > header_end { return 0, 0, 0, 0, 0, 0, false; }
+    let request_line = request_text[request_line_start..request_line_end];
+    let method_end_offset = find(request_line, " ");
+    if method_end_offset <= 0 { return 0, 0, 0, 0, 0, 0, false; }
+    let method_start = request_line_start;
+    let method_end = request_line_start + method_end_offset;
+    let target_start = method_end + 1;
+    let version_start_offset = find(request_line[target_start - request_line_start..], " ");
+    if version_start_offset <= 0 { return 0, 0, 0, 0, 0, 0, false; }
+    let target_end = target_start + version_start_offset;
+    return method_start, method_end, target_start, target_end, request_line_end, header_end, true;
 }
 
 fn server_connect_authority_input(

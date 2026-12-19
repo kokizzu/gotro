@@ -7312,8 +7312,8 @@ func TestW2SharedNetHTTPDisableContentLengthParity(t *testing.T) {
 
 func TestW2SharedNetHTTPServerRequestStatusParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_server_request_status.tsv", 4, "|")
-	if len(rows) != 56 {
-		t.Fatalf("shared server request status cases = %d, want 56", len(rows))
+	if len(rows) != 60 {
+		t.Fatalf("shared server request status cases = %d, want 60", len(rows))
 	}
 	connectRequests := make(chan [4]string, 1)
 	priRequests := make(chan [5]string, 1)
@@ -7357,6 +7357,14 @@ func TestW2SharedNetHTTPServerRequestStatusParity(t *testing.T) {
 			case "@large-body":
 				body := strings.Repeat("x", (1<<20)+1)
 				requestText = fmt.Sprintf("POST / HTTP/1.1\r\nHost: foo\r\nContent-Length: %d\r\n\r\n%s", len(body), body)
+			case "@content-length-max":
+				requestText = "POST / HTTP/1.1\r\nHost: foo\r\nContent-Length: 9223372036854775807\r\n\r\n"
+			case "@content-length-long-leading-zero":
+				requestText = "POST / HTTP/1.1\r\nHost: foo\r\nContent-Length: 0000000000000000003\r\n\r\nabc"
+			case "@content-length-different-text":
+				requestText = "POST / HTTP/1.1\r\nHost: foo\r\nContent-Length: 03\r\nContent-Length: 3\r\n\r\n"
+			case "@chunked-content-length":
+				requestText = "POST / HTTP/1.1\r\nHost: foo\r\nTransfer-Encoding: chunked\r\nContent-Length: 3\r\n\r\n3\r\nabc\r\n0\r\n\r\n"
 			}
 			conn, err := net.Dial("tcp", server.Listener.Addr().String())
 			if err != nil {

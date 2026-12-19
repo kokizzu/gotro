@@ -450,10 +450,13 @@ it under its HTTP/1.1 Host requirement. The paired writer case checks its
 bodyless outgoing wire format. Goose also rejects all four tested `CONNECT`
 forms, `NOTIFY`, the HTTP/2 `PRI` preface, and one valid chunked request that
 also carries a numeric `Content-Length`; Go accepts that request and ignores
-the field. A completed matching multipart
-text field is retained if a later part is malformed; an unterminated matching
-field is discarded, as in Go's `net/http` behavior. The underlying Goose
-`http::parse` rejects raw invalid percent escapes. `W2HttpServer::ParseRequest`
+the field. The standalone Goose parser rejects that combination, while
+`W2HttpServer::ParseRequest` removes `Content-Length` from a validation copy,
+accepts the request, and preserves the original request slices. A completed
+matching multipart text field is retained if a later part is malformed; an
+unterminated matching field is discarded, as in Go's `net/http` behavior. The
+underlying Goose `http::parse` rejects raw invalid percent escapes.
+`W2HttpServer::ParseRequest`
 validates malformed query escapes through an encoded copy and returns the
 original target, so `RequestParseForm` can retain valid query pairs and report
 the same partial error as Go; malformed path escapes remain rejected.
@@ -462,13 +465,16 @@ header prefix before `\r\n\r\n`: each prefix stays incomplete, and the complete
 header parses. Twenty cases based on Go's `transfer_test.go` compare parsed
 Content-Length and chunked framing, including empty, signed, duplicate,
 overflow, and maximum-int64 lengths plus invalid, repeated, and combined
-Transfer-Encoding values. The pinned Goose parser rejects the Go-valid
+Transfer-Encoding values. The standalone Goose parser rejects the Go-valid
 maximum-int64 Content-Length because it limits the decimal field to 18 digits;
-it also rejects Transfer-Encoding together with Content-Length as a request
-smuggling safeguard. Goose's configured body limit can return 413 where
-`net/http.ReadRequest` accepts the header and exposes its declared length. A
-transfer-coding chain ending in `chunked` returns 501 from Goose and a parse
-error from Go.
+it also rejects Transfer-Encoding together with Content-Length as a safeguard
+against request smuggling. `W2HttpServer::ParseRequest` compensates with a
+checked `i64` pre-scan: it normalizes longer valid lengths in a parser copy,
+applies Go's textual duplicate-value rule, and removes `Content-Length` from
+that copy when valid chunked framing overrides it. It then returns request
+slices into the original input. The server adapter lifts the standalone parser's body
+limit, matching Go's acceptance of large declared lengths. A transfer-coding
+chain ending in `chunked` returns 501 from Goose and a parse error from Go.
 The 10 `ReadRequest` field/body cases check Go's `Close`, `ContentLength`, and
 `TransferEncoding` against Goose's `keep_alive`, declared `body` length, and
 `chunked` fields. Both sides also consume the same fixed-length and chunked
@@ -901,17 +907,21 @@ tests, also have no equivalent Goose server hooks. `WriteErrorResponse` and
 server lifecycle. `FinishResponseWithoutContentLength`
 mirrors a nil `Content-Length` header: it uses chunked framing for HTTP/1.1 and
 close-delimited framing for HTTP/1.0 while retaining content sniffing. A shared
-fixture covers GET, HEAD, empty-body, 204, and HTTP/1.0 variants. Another 56
+fixture covers GET, HEAD, empty-body, 204, and HTTP/1.0 variants. Another 60
 shared cases exercise live server statuses for method, Host, protocol-version,
 and header validation plus unsupported request transfer encodings. They include
 extension and malformed method tokens, control and high-byte Host/header
 fields, tab handling in header names and values, HTTP/0.9 and HTTP/2/3 requests,
 the HTTP/2 PRI preface, CONNECT authority form, 9 KiB headers and request lines,
 101 header fields, a 17-byte method, a body over 1 MiB, and a 2 MiB header
-rejected with 431. `W2HttpServer::ParseRequest` applies Go's default 1 MiB
-request-header cap and widens goose-http's standalone parser limits to match;
-callers can provide a positive custom header cap. It does not impose a request
-body limit, matching Go's server default. The Go
+rejected with 431. Four framing cases additionally cover `MaxInt64`, long
+leading-zero lengths, repeated lengths whose trimmed text differs despite an
+equal numeric value, and valid chunked framing alongside `Content-Length`.
+The adapter normalizes long valid lengths only in its validation copy and
+returns original method, target, and header slices. `W2HttpServer::ParseRequest`
+applies Go's default 1 MiB request-header cap and widens goose-http's standalone
+parser limits to match; callers can provide a positive custom header cap. It
+does not impose a request body limit, matching Go's server default. The Go
 server accepts the PRI preface and CONNECT request with status 200. Goose's
 server adapter now accepts CONNECT authority form without a Host header,
 preserves the method, target, and header slices from the original request, and

@@ -920,6 +920,14 @@ fn verify_net_http_server_request_status() {
         } else if fields[1] == "@large-body" {
             request_text.append("POST / HTTP/1.1\r\nHost: foo\r\nContent-Length: 1048577\r\n\r\n");
             for _ in 1048577 { request_text.push('x'); }
+        } else if fields[1] == "@content-length-max" {
+            request_text = "POST / HTTP/1.1\r\nHost: foo\r\nContent-Length: 9223372036854775807\r\n\r\n";
+        } else if fields[1] == "@content-length-long-leading-zero" {
+            request_text = "POST / HTTP/1.1\r\nHost: foo\r\nContent-Length: 0000000000000000003\r\n\r\nabc";
+        } else if fields[1] == "@content-length-different-text" {
+            request_text = "POST / HTTP/1.1\r\nHost: foo\r\nContent-Length: 03\r\nContent-Length: 3\r\n\r\n";
+        } else if fields[1] == "@chunked-content-length" {
+            request_text = "POST / HTTP/1.1\r\nHost: foo\r\nTransfer-Encoding: chunked\r\nContent-Length: 3\r\n\r\n3\r\nabc\r\n0\r\n\r\n";
         } else { request_text = net_http_decode_request_escapes(fields[1]); }
         let request, status = W2HttpServer::ParseRequest(request_text);
         if status != S::AsI(fields[3]) {
@@ -980,9 +988,23 @@ fn verify_net_http_server_request_status() {
         if fields[0] == "request-body-over-1m" {
             assert(request.body == 1048577);
         }
+        if fields[0] == "request-content-length-max-int64" {
+            assert(request.method == "POST" && request.target == "/");
+            assert(request.body == 9223372036854775807);
+            assert(find(request.fields, "Content-Length: 9223372036854775807") >= 0);
+        }
+        if fields[0] == "request-content-length-long-leading-zero" {
+            assert(request.body == 3);
+            assert(find(request.fields, "Content-Length: 0000000000000000003") >= 0);
+        }
+        if fields[0] == "request-chunked-with-content-length" {
+            assert(request.chunked && request.body == 0);
+            assert(find(request.fields, "Transfer-Encoding: chunked") >= 0);
+            assert(find(request.fields, "Content-Length: 3") >= 0);
+        }
         cases++;
     }
-    assert(cases == 56);
+    assert(cases == 60);
     let ordinary_request = "GET / HTTP/1.1\r\nHost: foo\r\n\r\n";
     let _, default_limit_status = W2HttpServer::ParseRequest(ordinary_request);
     let _, strict_limit_status = W2HttpServer::ParseRequest(ordinary_request, 1);

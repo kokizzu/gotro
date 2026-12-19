@@ -51,6 +51,10 @@ request-line-over-8k-under-go-limit|@long-line|200|200
 method-over-16-bytes-under-go-limit|@long-method|200|200
 long-method-with-malformed-query|@long-method-malformed-query|200|200
 request-body-over-1m|@large-body|200|200
+request-content-length-max-int64|@content-length-max|200|200
+request-content-length-long-leading-zero|@content-length-long-leading-zero|200|200
+request-content-length-equal-number-different-text|@content-length-different-text|400|400
+request-chunked-with-content-length|@chunked-content-length|200|200
 host-unsupported-http2-target|GET / HTTP/2.0\r\n\r\n|505|505
 host-unsupported-http3-target|GET / HTTP/3.0\r\n\r\n|505|505
 host-unsupported-http2-pri-path|PRI / HTTP/2.0\r\n\r\n|505|505
