@@ -89,6 +89,19 @@ fn ParseRequest(
         if long_method_status != 400 { return http::Request { .. }, long_method_status; }
     }
 
+    let asterisk_method_input, asterisk_method_ok = server_asterisk_method_input(parser_input);
+    if asterisk_method_ok {
+        let parsed_asterisk_method, asterisk_method_status = http::parse(
+            asterisk_method_input, NET_HTTP_UNLIMITED_BODY, NET_HTTP_UNLIMITED_BODY, parser_limit, parser_limit,
+        );
+        if asterisk_method_status == 200 {
+            return server_restore_original_request(
+                request_text, parsed_asterisk_method, override_content_length, request_content_length,
+            ), 200;
+        }
+        if asterisk_method_status != 400 { return http::Request { .. }, asterisk_method_status; }
+    }
+
     let connect_input, _, _, _, _, _, connect_ok =
         server_connect_authority_input(parser_input);
     if connect_ok {
@@ -419,6 +432,26 @@ fn server_valid_method_token(method: const u8[:]) -> bool {
         return false;
     }
     return true;
+}
+
+// goose-http restricts the asterisk-form target to OPTIONS. net/http accepts
+// other valid methods with `*`, so retry rejected cases as OPTIONS and restore
+// the original method and target for the W2 handler.
+fn server_asterisk_method_input(request_text: const u8[:]) -> u8[>..], bool {
+    let method_start, method_end, target_start, target_end, _, _, _, spans_ok =
+        server_request_spans(request_text);
+    if !spans_ok { return [], false; }
+    let method = request_text[method_start..method_end];
+    let target = request_text[target_start..target_end];
+    if target != "*" || method == "OPTIONS" || method == "CONNECT" || method == "PRI" ||
+        !server_valid_method_token(method) {
+        return [], false;
+    }
+    var normalized: u8[>..] = [];
+    normalized.append(request_text[..method_start]);
+    normalized.append("OPTIONS");
+    normalized.append(request_text[method_end..]);
+    return normalized, true;
 }
 
 fn server_restore_original_request(

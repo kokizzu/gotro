@@ -7386,10 +7386,11 @@ func TestW2SharedNetHTTPDisableContentLengthParity(t *testing.T) {
 
 func TestW2SharedNetHTTPServerRequestStatusParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_server_request_status.tsv", 4, "|")
-	if len(rows) != 71 {
-		t.Fatalf("shared server request status cases = %d, want 71", len(rows))
+	if len(rows) != 72 {
+		t.Fatalf("shared server request status cases = %d, want 72", len(rows))
 	}
 	connectRequests := make(chan [4]string, 1)
+	notifyRequests := make(chan [3]string, 1)
 	priRequests := make(chan [5]string, 1)
 	queryRequests := make(chan [4]string, 1)
 	http10TransferRequests := make(chan [5]string, 1)
@@ -7399,6 +7400,9 @@ func TestW2SharedNetHTTPServerRequestStatusParity(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
 		if request.Method == http.MethodConnect {
 			connectRequests <- [4]string{request.Method, request.RequestURI, request.Host, request.Header.Get("X-Request-Test")}
+		}
+		if request.Method == "NOTIFY" {
+			notifyRequests <- [3]string{request.Method, request.RequestURI, request.Host}
 		}
 		if request.Method == "PRI" {
 			priRequests <- [5]string{request.Method, request.RequestURI, request.Proto, request.Host, strconv.FormatBool(request.Close)}
@@ -7530,6 +7534,18 @@ func TestW2SharedNetHTTPServerRequestStatusParity(t *testing.T) {
 					}
 				case <-time.After(time.Second):
 					t.Fatal("net/http server handler did not receive CONNECT request")
+				}
+			}
+			if fields[0] == "host-unknown-method-notify-star" {
+				select {
+				case got := <-notifyRequests:
+					want := [3]string{"NOTIFY", "*", "example.test"}
+					if got != want {
+						t.Errorf("net/http unknown-method method/request URI/Host = %q/%q/%q, want %q/%q/%q",
+							got[0], got[1], got[2], want[0], want[1], want[2])
+					}
+				case <-time.After(time.Second):
+					t.Fatal("net/http server handler did not receive NOTIFY request")
 				}
 			}
 			if fields[0] == "host-http2-upgrade-preface" {

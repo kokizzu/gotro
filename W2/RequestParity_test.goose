@@ -956,6 +956,12 @@ fn verify_net_http_server_request_status() {
             assert(has_request_header && request_header == "retained");
             assert(W2::RequestHost(request) == "golang.org:443");
         }
+        if fields[0] == "host-unknown-method-notify-star" {
+            assert(request.method == "NOTIFY");
+            assert(request.target == "*");
+            assert(W2::RequestHost(request) == "example.test");
+            assert(request.fields == "Host: example.test\r\n");
+        }
         if fields[0] == "host-http2-upgrade-preface" {
             assert(request.method == "PRI");
             assert(request.target == "*");
@@ -1070,7 +1076,7 @@ fn verify_net_http_server_request_status() {
         }
         cases++;
     }
-    assert(cases == 71);
+    assert(cases == 72);
     let ordinary_request = "GET / HTTP/1.1\r\nHost: foo\r\n\r\n";
     let _, default_limit_status = W2HttpServer::ParseRequest(ordinary_request);
     let _, strict_limit_status = W2HttpServer::ParseRequest(ordinary_request, 1);

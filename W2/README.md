@@ -464,12 +464,16 @@ framing. Go's `http.ReadRequest` and Goose's `http::parse` agree on 34 of the
 44 parser cases. The added Go `TestStarRequest` input verifies that Go accepts
 an asterisk-form M-SEARCH request without Host; the pinned Goose parser rejects
 it under its HTTP/1.1 Host requirement. The paired writer case checks its
-bodyless outgoing wire format. Goose also rejects all four tested `CONNECT`
-forms, `NOTIFY`, the HTTP/2 `PRI` preface, and one valid chunked request that
-also carries a numeric `Content-Length`; Go accepts that request and ignores
-the field. The standalone Goose parser rejects that combination, while
-`W2HttpServer::ParseRequest` removes `Content-Length` from a validation copy,
-accepts the request, and preserves the original request slices. A completed
+bodyless outgoing wire format. The standalone Goose parser also rejects all
+four tested `CONNECT` forms, `NOTIFY *`, the HTTP/2 `PRI` preface, and one
+valid chunked request that also carries a numeric `Content-Length`; Go accepts
+that request and ignores the field. When Goose rejects a non-`OPTIONS`
+asterisk-form request, `W2HttpServer::ParseRequest` validates an equivalent
+`OPTIONS *` copy, then restores the original method and target; a live Go
+server case covers `NOTIFY *` among 72 shared server-status cases. For the
+chunked request, the adapter removes `Content-Length`
+from a validation copy, accepts it, and preserves the original request
+slices. A completed
 matching multipart text field is retained if a later part is malformed; an
 unterminated matching field is discarded, as in Go's `net/http` behavior. The
 underlying Goose `http::parse` rejects raw invalid percent escapes.
