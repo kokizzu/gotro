@@ -289,6 +289,8 @@ Both unfold obsolete continuation lines into one value separated by a space,
 while `req.fields` retains the original bytes. `RequestHeaders` snapshots
 headers with lowercase names like `W.Context.Headers`; repeated ordinary names
 keep the last value visited.
+Header values are trimmed at their boundaries as fasthttp does, before the
+snapshot applies special-field rules such as `Connection: close`.
 Special fields follow fasthttp's replacement rules, so a later empty Host,
 Content-Type, User-Agent, or Trailer field removes an earlier value; empty
 ordinary fields remain present. Trailer declarations are comma-split and

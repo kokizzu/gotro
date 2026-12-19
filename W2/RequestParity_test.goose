@@ -1161,7 +1161,7 @@ fn verify_gotro_request_headers_parity() {
         if line.len == 0 || line[0] == '#' { continue; }
         let fields = S::Split(line, "\t");
         assert(fields.len == 9);
-        let request_text = S::Replace(fields[1], "\\r\\n", "\r\n");
+        let request_text = S::Replace(S::Replace(fields[1], "\\r\\n", "\r\n"), "@SP", " ");
         var req = http::Request { .. };
         var status: i64 = 0;
         if fields[0] == "identity-transfer-encoding-snapshot" ||
@@ -1204,8 +1204,9 @@ fn verify_gotro_request_headers_parity() {
         }
         if fields[7] == "@absent" { assert(!M::Has(headers, "trailer")); }
         else { assert(M::Has(headers, "trailer") && M::GetStr(headers, "trailer") == fields[7]); }
-        if fields[8] == "@absent" { assert(!M::Has(headers, "connection")); }
-        else { assert(M::Has(headers, "connection") && M::GetStr(headers, "connection") == fields[8]); }
+        let expected_connection = S::Replace(fields[8], "@SP", " ");
+        if expected_connection == "@absent" { assert(!M::Has(headers, "connection")); }
+        else { assert(M::Has(headers, "connection") && M::GetStr(headers, "connection") == expected_connection); }
         if fields[0] == "folded-x-repeat-value" {
             let first_value, found = W2::RequestHeader(req, "X-Repeat");
             assert(found && first_value == "first second");
@@ -1215,7 +1216,7 @@ fn verify_gotro_request_headers_parity() {
         }
         cases++;
     }
-    assert(cases == 17);
+    assert(cases == 18);
 }
 
 fn main() {
