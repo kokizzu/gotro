@@ -982,6 +982,9 @@ returned raw header slice unchanged, and makes Gotro's W2 header, host, and
 cookie accessors and CORS checks handle either line ending. Goose-http's direct
 low-level `http::field_of` and `http::each_field` helpers still require CRLF;
 use the W2 accessors when a request was accepted with LF-only lines.
+Fasthttp's `Request.Read` rejects LF-only wire requests before a Gotro
+`W.Context.Headers()` snapshot exists. The Go-style W2 adapter accepts LF-only
+requests, but these cannot have a matching Gotro header snapshot.
 Goose matches Go's 501 response for four unsupported transfer-encoding
 values, including when a later malformed header is also present; unrelated
 malformed method, Host, and header cases remain 400. The W2 adapter now accepts
