@@ -335,14 +335,19 @@ hexadecimal integers. JSON5 object roots are not accepted by these typed array
 helpers. Valid arrays with a wrong element type preserve the decoded zero-value
 entry and report `false`; malformed JSON5 syntax returns an empty array. When
 skipping a wrong-type nested value, Goose limits nesting to 64 containers.
+`PostsString` and `PostsNewlineString` format a string-valued `X::Any` map like
+`W.Posts.String` and `W.Posts.NewlineString`: keys are sorted, each field keeps
+the original trailing separator, and ordinary values are truncated at 64 or
+4096 bytes. Exact `pass` and `password` keys are fully masked before truncation
+so long secrets are not partially exposed.
 
 W2 ports the request and data helpers from the deprecated `W` package, not its
 application-wide engine. `RequestPostFields`, `PostsGetJson*`, and
 `RouteParamJsonMap` cover the corresponding form, JSON, and route-value cases.
-`W.Session.String`/`NewlineString`/`HeaderString`, `W.Posts.String`/
-`NewlineString`, and `W.Context.RequestLogStr`/`RequestDebugStr`/`RequestHtmlStr`
-remain app-owned formatting: they combine session and request data, and the Go
-session header formatter includes the raw session key. W2 leaves log selection
+`W.Session.String`/`NewlineString`/`HeaderString` and
+`W.Context.RequestLogStr`/`RequestDebugStr`/`RequestHtmlStr` remain app-owned
+formatting: they combine session and request data, and the Go session header
+formatter includes the raw session key. W2 leaves log selection
 and redaction to the application. The process-global `W.Engine`, middleware
 ordering and `Next`, error-page/layout orchestration, and server lifecycle also
 remain application-owned; W2 provides composable request, response, route,

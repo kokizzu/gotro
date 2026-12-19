@@ -249,7 +249,7 @@ test-w2-ajax-parity:
 
 # Shared Go/Goose acceptance cases for W.Posts form-field and JSON helper semantics.
 test-w2-posts-parity:
-	go test -count=1 ./W -run '^TestPosts(Bool|Json|Fields)SharedParityFixture$$'
+	go test -count=1 ./W -run '^TestPosts(Bool|Json|Fields|Format)SharedParityFixture$$'
 	$(MAKE) -s goose-test-file TEST_FILE=W2/Posts_test.goose
 
 # Shared Go/Goose acceptance cases for W.QueryParams' fasthttp decoding behavior.

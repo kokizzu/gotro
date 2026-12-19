@@ -5333,6 +5333,80 @@ fn PostsGetBool(value: const u8[:]) -> bool {
     return !(value.len == 0 || value == "0" || value == "f" || value == "false");
 }
 
+// PostsString and PostsNewlineString format a decoded string-valued form map
+// like W.Posts. Password values are fully masked before non-password values
+// are truncated at the legacy byte limits.
+fn PostsString(values: X::Any&) -> u8[>..], bool {
+    return posts_format(values, " | ", 64);
+}
+
+fn PostsNewlineString(values: X::Any&) -> u8[>..], bool {
+    return posts_format(values, "\n\t", 4096);
+}
+
+fn posts_format(values: X::Any&, separator: const u8[:], max_bytes: i64) -> u8[>..], bool {
+    let count, map_valid = X::AnyMapLen(values);
+    if !map_valid { return [], false; }
+
+    var order: i64[>..] = [];
+    for index in count {
+        let key, item, entry_valid = X::AnyMapEntry(values, index);
+        if !entry_valid { return [], false; }
+        let _, key_valid = X::AnyAsString(key);
+        let _, value_valid = X::AnyAsString(item);
+        if !key_valid || !value_valid { return [], false; }
+        order.push(index);
+    }
+    sort(order) { left, right => posts_map_key_less(values, left, right) };
+
+    var result: u8[>..] = [];
+    for index in order.len {
+        let key, item, entry_valid = X::AnyMapEntry(values, order[index]);
+        if !entry_valid { return [], false; }
+        let key_text, key_valid = X::AnyAsString(key);
+        if !key_valid { return [], false; }
+        if index + 1 < order.len {
+            let next_key, _, next_valid = X::AnyMapEntry(values, order[index + 1]);
+            if !next_valid { return [], false; }
+            let next_text, next_text_valid = X::AnyAsString(next_key);
+            if !next_text_valid { return [], false; }
+            if next_text == key_text { continue; }
+        }
+        let value, value_valid = X::AnyAsString(item);
+        if !value_valid { return [], false; }
+
+        result.append(key_text);
+        result.push(' ');
+        if key_text == "pass" || key_text == "password" {
+            result.append(S::Repeat("*", value.len));
+        } else if value.len > max_bytes {
+            result.append(value[..max_bytes]);
+            result.append("...");
+        } else {
+            result.append(value);
+        }
+        result.append(separator);
+    }
+    return result, true;
+}
+
+fn posts_map_key_less(values: X::Any&, left_index: i64, right_index: i64) -> bool {
+    let left_key, _, left_valid = X::AnyMapEntry(values, left_index);
+    let right_key, _, right_valid = X::AnyMapEntry(values, right_index);
+    if !left_valid || !right_valid { return left_index < right_index; }
+    let left, left_valid = X::AnyAsString(left_key);
+    let right, right_valid = X::AnyAsString(right_key);
+    if !left_valid || !right_valid { return left_index < right_index; }
+    var index = 0;
+    while index < left.len && index < right.len {
+        if left[index] < right[index] { return true; }
+        if left[index] > right[index] { return false; }
+        index++;
+    }
+    if left.len != right.len { return left.len < right.len; }
+    return left_index < right_index;
+}
+
 fn posts_empty_json_map() -> X::Any {
     let builder = X::AnyMapBegin();
     return X::AnyMapFinish(builder);

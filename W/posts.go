@@ -58,20 +58,24 @@ func (p *Posts) FromContext(ctx *Context) {
 	}
 }
 
-// censor the password string, also when length is too long
+// String and NewlineString redact password values before applying display limits.
 func (p *Posts) String() string {
 	return p.SS.PrettyFunc(` | `, func(key, val string) string {
-		if len(val) > 64 {
-			return val[:64] + `...`
-		}
-		return S.IfElse(key == `pass` || key == `password`, S.Repeat(`*`, len(val)), val)
+		return formatPostValue(key, val, 64)
 	})
 }
 func (p *Posts) NewlineString() string {
 	return p.SS.PrettyFunc("\n\t", func(key, val string) string {
-		if len(val) > 4096 {
-			return val[:4096] + `...`
-		}
-		return S.IfElse(key == `pass` || key == `password`, S.Repeat(`*`, len(val)), val)
+		return formatPostValue(key, val, 4096)
 	})
+}
+
+func formatPostValue(key, val string, maxBytes int) string {
+	if key == `pass` || key == `password` {
+		return S.Repeat(`*`, len(val))
+	}
+	if len(val) > maxBytes {
+		return val[:maxBytes] + `...`
+	}
+	return val
 }

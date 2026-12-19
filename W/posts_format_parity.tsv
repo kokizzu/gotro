@@ -1,0 +1,11 @@
+#case	entries	inline output	newline output
+sorted	b=two;a=one	a one | b two | 	a one\n\tb two\n\t
+duplicate-last-value	same=old;z=end;same=new	same new | z end | 	same new\n\tz end\n\t
+redaction	password=hunter2;pass=secret;Password=case	Password case | pass ****** | password ******* | 	Password case\n\tpass ******\n\tpassword *******\n\t
+empty-value	key=	key  | 	key \n\t
+inline-64	large=@x64@	large @x64@ | 	large @x64@\n\t
+long-65	large=@x65@	large @x64...@ | 	large @x65@\n\t
+long-4097	large=@x4097@	large @x64...@ | 	large @x4096...@\n\t
+long-password	password=@x65@	password @stars65@ | 	password @stars65@\n\t
+long-newline-password	password=@x4097@	password @stars4097@ | 	password @stars4097@\n\t
+empty	@empty@	@empty@	@empty@

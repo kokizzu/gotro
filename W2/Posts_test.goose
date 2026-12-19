@@ -13,6 +13,36 @@ import X from "../X";
 import W2 from "../W2";
 import W2Http from "./http";
 
+fn posts_format_fixture_value(value: const u8[:]) -> u8[>..] {
+    if value == "@empty@" { return []; }
+    if value.len >= 3 && value[0] == '@' && value[1] == 'x' && value[value.len - 1] == '@' {
+        return S::Repeat("x", S::ToI(value[2..value.len - 1]));
+    }
+    return str(value);
+}
+
+fn posts_format_fixture_expected(value: const u8[:]) -> u8[>..] {
+    var result: u8[>..] = str(value);
+    let inline_truncated = S::Replace(result, "@x64...@", str(S::Repeat("x", 64), "..."));
+    result = copy(inline_truncated);
+    let inline_exact = S::Replace(result, "@x64@", S::Repeat("x", 64));
+    result = copy(inline_exact);
+    let newline_exact = S::Replace(result, "@x65@", S::Repeat("x", 65));
+    result = copy(newline_exact);
+    let newline_truncated = S::Replace(result, "@x4096...@", str(S::Repeat("x", 4096), "..."));
+    result = copy(newline_truncated);
+    let stars = S::Replace(result, "@stars65@", S::Repeat("*", 65));
+    result = copy(stars);
+    let long_stars = S::Replace(result, "@stars4097@", S::Repeat("*", 4097));
+    result = copy(long_stars);
+    let empty = S::Replace(result, "@empty@", "");
+    result = copy(empty);
+    let newline = S::Replace(result, "\\n", "\n");
+    result = copy(newline);
+    let tab = S::Replace(result, "\\t", "\t");
+    return copy(tab);
+}
+
 fn main() {
     let fixture = L::ReadFile("W/posts_bool_parity.tsv");
     assert(fixture.len > 0);
@@ -96,4 +126,43 @@ fn main() {
     }
     assert(fields_cases == 6);
     print("Gotro Goose W.Posts.FromContext parity: ok");
+
+    let format_fixture = L::ReadFile("W/posts_format_parity.tsv");
+    assert(format_fixture.len > 0);
+    let format_lines = S::Split(format_fixture, "\n");
+    var format_cases = 0;
+    for line in format_lines {
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "\t");
+        assert(fields.len == 4);
+        var builder = X::AnyMapBegin();
+        if fields[1] != "@empty@" {
+            let entries = S::Split(fields[1], ";");
+            for entry in entries {
+                let equals = find(entry, "=");
+                assert(equals >= 0);
+                let key = entry[..equals];
+                let value = posts_format_fixture_value(entry[equals + 1..]);
+                var any_value = X::AnyString(value);
+                assert(X::AnyMapAppendString(builder, key, any_value));
+            }
+        }
+        var values = X::AnyMapFinish(builder);
+        let inline, inline_valid = W2::PostsString(values);
+        let inline_want = posts_format_fixture_expected(fields[2]);
+        if !inline_valid || inline != inline_want {
+            print("W.Posts.String fixture mismatch: case=", fields[0], " actual=", inline, " expected=", inline_want);
+        }
+        assert(inline_valid && inline == inline_want);
+
+        let newline, newline_valid = W2::PostsNewlineString(values);
+        let newline_want = posts_format_fixture_expected(fields[3]);
+        if !newline_valid || newline != newline_want {
+            print("W.Posts.NewlineString fixture mismatch: case=", fields[0], " actual=", newline, " expected=", newline_want);
+        }
+        assert(newline_valid && newline == newline_want);
+        format_cases++;
+    }
+    assert(format_cases == 10);
+    print("Gotro Goose W.Posts formatting parity: ok");
 }
