@@ -1151,7 +1151,30 @@ fn verify_route_param_json_map() {
     assert(!invalid_valid && invalid_json_valid && invalid_json == "{}");
 }
 
+fn verify_gotro_request_headers_parity() {
+    let fixture = L::ReadFile("W2/testdata/net_http_gotro_request_headers.tsv");
+    assert(fixture.len > 0);
+    let lines = S::Split(fixture, "\n");
+    var cases = 0;
+    for line_index in lines.len {
+        let line = lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "\t");
+        assert(fields.len == 4);
+        let request_text = S::Replace(fields[1], "\\r\\n", "\r\n");
+        let req, status = http::parse(request_text);
+        assert(status == 200);
+        var key_storage: u8[>..] = [];
+        let headers = W2::RequestHeaders(req, key_storage);
+        assert(M::GetStr(headers, "cookie") == fields[2]);
+        assert(M::GetStr(headers, "x-repeat") == fields[3]);
+        cases++;
+    }
+    assert(cases == 1);
+}
+
 fn main() {
+    verify_gotro_request_headers_parity();
     verify_route_param_json_map();
     verify_cookiejar_storage_parity();
     verify_net_http_set_cookie_write();

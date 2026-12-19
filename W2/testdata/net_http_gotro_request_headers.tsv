@@ -1,0 +1,2 @@
+# case<TAB>raw request with escaped CRLF<TAB>Gotro W.Context.Headers cookie<TAB>Gotro W.Context.Headers repeated ordinary header
+cookie-fields-merged	GET / HTTP/1.1\r\nHost: example.test\r\nCookie: sid=one; theme=dark; quoted="two"\r\ncookie: sid=three; bad=slash\value; empty=; bare\r\nX-Repeat: first\r\nx-repeat: second\r\n\r\n	sid=one; theme=dark; quoted=two; sid=three; empty=; bare	second

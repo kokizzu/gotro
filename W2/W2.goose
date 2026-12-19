@@ -3216,9 +3216,11 @@ fn RequestHeader(req: const http::Request&, name: const u8[:]) -> const u8[:], b
     return W2Http::RequestHeaderFirst(req, name);
 }
 
-// RequestHeaders snapshots every request header using lowercase names, as
-// W.Context.Headers does. Header values borrow from req; key_storage owns the
-// normalized names and must outlive the returned dictionary.
+// RequestHeaders snapshots request headers under lowercase names, like
+// W.Context.Headers. Repeated ordinary names keep the last value; Cookie
+// fields are parsed and combined. Values borrow from req except for the
+// normalized Cookie value, stored in key_storage. Keep key_storage alive while
+// using the returned dictionary.
 fn RequestHeaders(
     req:         const http::Request&,
     key_storage: u8[>..]&,

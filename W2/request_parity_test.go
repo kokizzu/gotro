@@ -239,6 +239,28 @@ func TestW2SharedRequestBindingParity(t *testing.T) {
 
 }
 
+func TestW2GotroRequestHeadersParity(t *testing.T) {
+	for line, fields := range readParityRows(t, "net_http_gotro_request_headers.tsv", 4) {
+		t.Run(strconv.Itoa(line+1), func(t *testing.T) {
+			raw := strings.ReplaceAll(fields[1], `\r\n`, "\r\n")
+			req := fasthttp.AcquireRequest()
+			t.Cleanup(func() { fasthttp.ReleaseRequest(req) })
+			if err := req.Read(bufio.NewReader(strings.NewReader(raw))); err != nil {
+				t.Fatalf("parse fasthttp request: %v", err)
+			}
+			rctx := &fasthttp.RequestCtx{}
+			rctx.Init(req, nil, nil)
+			got := (&W.Context{RequestCtx: rctx}).Headers()
+			if value := got.GetStr("cookie"); value != fields[2] {
+				t.Errorf("W.Context.Headers()[cookie] = %q, want %q", value, fields[2])
+			}
+			if value := got.GetStr("x-repeat"); value != fields[3] {
+				t.Errorf("W.Context.Headers()[x-repeat] = %q, want %q", value, fields[3])
+			}
+		})
+	}
+}
+
 func TestW2SharedNetHTTPRequestParity(t *testing.T) {
 	file, err := os.Open("testdata/net_http_request_parity.txt")
 	if err != nil {

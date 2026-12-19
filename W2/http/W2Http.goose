@@ -67,26 +67,92 @@ fn RequestAuthority(req: const http::Request&) -> const u8[:] {
     return if has_host { host } else { req.target[..0] };
 }
 
-// RequestHeaders snapshots request fields under lowercase names, using the
-// last value for repeated names as W.Context.Headers does.
+// RequestHeaders lowercases request-header names and keeps the last value for
+// repeated ordinary names. Cookie fields are parsed and combined like
+// W.Context.Headers.
 fn RequestHeaders(
     req:         const http::Request&,
     key_storage: u8[>..]&,
 ) -> dictionary<const u8[:], const u8[:]> {
     var headers = dictionary<const u8[:], const u8[:]> {};
+    var cookie_header: u8[>..] = [];
+    var cookie_count = 0;
     var pos = 0;
     while pos < req.fields.len {
         let name, value, next = w2_http_request_field_at(req.fields, pos);
         if name.len > 0 && !w2_http_request_header_removed_by_framing(req, name) {
-            let normalized = S::ToLower(name);
-            let key_start = key_storage.len;
-            for byte in normalized { key_storage.push(byte); }
-            headers.insert(key_storage[key_start..key_storage.len], value);
+            if http::same_name(name, "Cookie") {
+                w2_http_append_cookie_field(value, cookie_header, cookie_count);
+            } else {
+                let normalized = S::ToLower(name);
+                let key_start = key_storage.len;
+                for byte in normalized { key_storage.push(byte); }
+                headers.insert(key_storage[key_start..key_storage.len], value);
+            }
         }
         if next <= pos { break; }
         pos = next;
     }
+    if cookie_count > 0 {
+        let value_start = key_storage.len;
+        for byte in cookie_header { key_storage.push(byte); }
+        headers.insert("cookie", key_storage[value_start..key_storage.len]);
+    }
     return headers;
+}
+
+fn w2_http_cookie_trim_spaces(value: const u8[:]) -> const u8[:] {
+    var start = 0;
+    var end = value.len;
+    while start < end && value[start] == ' ' { start++; }
+    while end > start && value[end - 1] == ' ' { end--; }
+    return value[start..end];
+}
+
+fn w2_http_cookie_value_valid(value: const u8[:]) -> bool {
+    for byte in value {
+        if byte == '"' || byte == ';' || byte == '\\' { return false; }
+    }
+    return true;
+}
+
+fn w2_http_append_cookie_pair(
+    key:          const u8[:],
+    raw_value:    const u8[:],
+    output:       u8[>..]&,
+    cookie_count: i64&,
+) {
+    let normalized_key = w2_http_cookie_trim_spaces(key);
+    var value = w2_http_cookie_trim_spaces(raw_value);
+    if value.len >= 2 && value[0] == '"' && value[value.len - 1] == '"' {
+        value = value[1..value.len - 1];
+    }
+    if (normalized_key.len == 0 && value.len == 0) || !w2_http_cookie_value_valid(value) { return; }
+    if cookie_count > 0 { output.append("; "); }
+    if normalized_key.len > 0 {
+        output.append(normalized_key);
+        output.push('=');
+    }
+    output.append(value);
+    cookie_count++;
+}
+
+fn w2_http_append_cookie_field(field: const u8[:], output: u8[>..]&, cookie_count: i64&) {
+    var start = 0;
+    while start < field.len {
+        let separator = find(field[start..], ";");
+        let end = if separator < 0 { field.len } else { start + separator };
+        let pair = field[start..end];
+        let equals = find(pair, "=");
+        if equals < 0 {
+            w2_http_append_cookie_pair("", pair, output, cookie_count);
+        } else {
+            w2_http_append_cookie_pair(pair[..equals], pair[equals + 1..], output, cookie_count);
+        }
+        if end == field.len { break; }
+        start = end + 1;
+        if start < field.len && field[start] == ' ' { start++; }
+    }
 }
 
 // HeaderField holds borrowed field-name and value bytes. Keep the referenced
