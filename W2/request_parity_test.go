@@ -240,7 +240,7 @@ func TestW2SharedRequestBindingParity(t *testing.T) {
 }
 
 func TestW2GotroRequestHeadersParity(t *testing.T) {
-	for line, fields := range readParityRows(t, "net_http_gotro_request_headers.tsv", 4) {
+	for line, fields := range readParityRows(t, "net_http_gotro_request_headers.tsv", 5) {
 		t.Run(strconv.Itoa(line+1), func(t *testing.T) {
 			raw := strings.ReplaceAll(fields[1], `\r\n`, "\r\n")
 			req := fasthttp.AcquireRequest()
@@ -251,11 +251,31 @@ func TestW2GotroRequestHeadersParity(t *testing.T) {
 			rctx := &fasthttp.RequestCtx{}
 			rctx.Init(req, nil, nil)
 			got := (&W.Context{RequestCtx: rctx}).Headers()
-			if value := got.GetStr("cookie"); value != fields[2] {
+			if fields[2] == "@absent" {
+				if _, found := got["cookie"]; found {
+					t.Errorf("W.Context.Headers() unexpectedly contains cookie=%q", got.GetStr("cookie"))
+				}
+			} else if value := got.GetStr("cookie"); value != fields[2] {
 				t.Errorf("W.Context.Headers()[cookie] = %q, want %q", value, fields[2])
 			}
-			if value := got.GetStr("x-repeat"); value != fields[3] {
+			if fields[3] == "@absent" {
+				if _, found := got["x-repeat"]; found {
+					t.Errorf("W.Context.Headers() unexpectedly contains x-repeat=%q", got.GetStr("x-repeat"))
+				}
+			} else if value := got.GetStr("x-repeat"); value != fields[3] {
 				t.Errorf("W.Context.Headers()[x-repeat] = %q, want %q", value, fields[3])
+			}
+			wantPresent := make(map[string]bool)
+			if fields[4] != "-" {
+				for _, key := range strings.Split(fields[4], ",") {
+					wantPresent[key] = true
+				}
+			}
+			for _, key := range []string{"host", "user-agent", "content-type", "trailer", "x-empty", "cookie", "x-repeat"} {
+				_, found := got[key]
+				if found != wantPresent[key] {
+					t.Errorf("W.Context.Headers() contains %q = %t, want %t", key, found, wantPresent[key])
+				}
 			}
 		})
 	}

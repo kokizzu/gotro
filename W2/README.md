@@ -284,12 +284,13 @@ more useful; keep the source text alive and unchanged while reading the tree.
 For Fiber's common request fields, W2 provides `RequestSessionToken` (decoded
 query, then JSON/form body, then cookie), `RequestUserAgent`, `RequestHeader`,
 and `RequestHeaders`. `RequestHeaders` snapshots headers with lowercase names
-like `W.Context.Headers`; repeated ordinary names keep the last value visited.
-Cookie fields are parsed across all lines and serialized together, matching
-fasthttp's cookie handling, including quote removal and invalid-pair filtering.
-Pass caller-owned key storage and keep it alive while using the map; values
-borrow from the request except for the normalized Cookie value, which is stored
-in that caller-owned buffer.
+like `W.Context.Headers`; repeated ordinary names keep the last value visited,
+while empty special fields are omitted and empty ordinary fields remain
+present. Cookie fields are parsed across all lines and serialized together,
+matching fasthttp's cookie handling, including quote removal and invalid-pair
+filtering. Pass caller-owned key storage and keep it alive while using the map;
+values borrow from the request except for the normalized Cookie value, which is
+stored in that caller-owned buffer.
 
 `NewAjax` and the `AjaxInfo`, `AjaxError`, `AjaxErrorIf`, `AjaxTestError`,
 `AjaxLastError`, `AjaxHasError`, `AjaxClearErrors`, and `AjaxOverwriteInfo`

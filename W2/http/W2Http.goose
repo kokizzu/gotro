@@ -68,8 +68,8 @@ fn RequestAuthority(req: const http::Request&) -> const u8[:] {
 }
 
 // RequestHeaders lowercases request-header names and keeps the last value for
-// repeated ordinary names. Cookie fields are parsed and combined like
-// W.Context.Headers.
+// repeated ordinary names. It omits empty special fields and parses and
+// combines Cookie fields like W.Context.Headers.
 fn RequestHeaders(
     req:         const http::Request&,
     key_storage: u8[>..]&,
@@ -80,7 +80,8 @@ fn RequestHeaders(
     var pos = 0;
     while pos < req.fields.len {
         let name, value, next = w2_http_request_field_at(req.fields, pos);
-        if name.len > 0 && !w2_http_request_header_removed_by_framing(req, name) {
+        if name.len > 0 && !w2_http_request_header_removed_by_framing(req, name) &&
+            !w2_http_request_header_empty_special_is_omitted(name, value) {
             if http::same_name(name, "Cookie") {
                 w2_http_append_cookie_field(value, cookie_header, cookie_count);
             } else {
@@ -99,6 +100,13 @@ fn RequestHeaders(
         headers.insert("cookie", key_storage[value_start..key_storage.len]);
     }
     return headers;
+}
+
+fn w2_http_request_header_empty_special_is_omitted(name: const u8[:], value: const u8[:]) -> bool {
+    if value.len != 0 { return false; }
+    return http::same_name(name, "Host") || http::same_name(name, "Content-Length") ||
+        http::same_name(name, "Content-Type") || http::same_name(name, "User-Agent") ||
+        http::same_name(name, "Trailer");
 }
 
 fn w2_http_cookie_trim_spaces(value: const u8[:]) -> const u8[:] {

@@ -1,2 +1,3 @@
-# case<TAB>raw request with escaped CRLF<TAB>Gotro W.Context.Headers cookie<TAB>Gotro W.Context.Headers repeated ordinary header
-cookie-fields-merged	GET / HTTP/1.1\r\nHost: example.test\r\nCookie: sid=one; theme=dark; quoted="two"\r\ncookie: sid=three; bad=slash\value; empty=; bare\r\nX-Repeat: first\r\nx-repeat: second\r\n\r\n	sid=one; theme=dark; quoted=two; sid=three; empty=; bare	second
+# case<TAB>raw request with escaped CRLF<TAB>cookie (@absent if missing)<TAB>x-repeat (@absent if missing)<TAB>headers present in Gotro W.Context.Headers
+cookie-fields-merged	GET / HTTP/1.1\r\nHost: example.test\r\nCookie: sid=one; theme=dark; quoted="two"\r\ncookie: sid=three; bad=slash\value; empty=; bare\r\nX-Repeat: first\r\nx-repeat: second\r\n\r\n	sid=one; theme=dark; quoted=two; sid=three; empty=; bare	second	host,cookie,x-repeat
+empty-special-fields	GET / HTTP/1.1\r\nHost: \r\nUser-Agent: \r\nContent-Type: \r\nTrailer: \r\nCookie: \r\nX-Empty:\r\n\r\n	@absent	@absent	x-empty

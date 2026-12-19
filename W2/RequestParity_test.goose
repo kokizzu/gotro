@@ -1160,17 +1160,24 @@ fn verify_gotro_request_headers_parity() {
         let line = lines[line_index];
         if line.len == 0 || line[0] == '#' { continue; }
         let fields = S::Split(line, "\t");
-        assert(fields.len == 4);
+        assert(fields.len == 5);
         let request_text = S::Replace(fields[1], "\\r\\n", "\r\n");
         let req, status = http::parse(request_text);
         assert(status == 200);
         var key_storage: u8[>..] = [];
-        let headers = W2::RequestHeaders(req, key_storage);
-        assert(M::GetStr(headers, "cookie") == fields[2]);
-        assert(M::GetStr(headers, "x-repeat") == fields[3]);
+        var headers = W2::RequestHeaders(req, key_storage);
+        if fields[2] == "@absent" { assert(!M::Has(headers, "cookie")); }
+        else { assert(M::Has(headers, "cookie") && M::GetStr(headers, "cookie") == fields[2]); }
+        if fields[3] == "@absent" { assert(!M::Has(headers, "x-repeat")); }
+        else { assert(M::Has(headers, "x-repeat") && M::GetStr(headers, "x-repeat") == fields[3]); }
+        assert(M::Has(headers, "host") == (find(fields[4], "host") >= 0));
+        assert(M::Has(headers, "user-agent") == (find(fields[4], "user-agent") >= 0));
+        assert(M::Has(headers, "content-type") == (find(fields[4], "content-type") >= 0));
+        assert(M::Has(headers, "trailer") == (find(fields[4], "trailer") >= 0));
+        assert(M::Has(headers, "x-empty") == (find(fields[4], "x-empty") >= 0));
         cases++;
     }
-    assert(cases == 1);
+    assert(cases == 2);
 }
 
 fn main() {

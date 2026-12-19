@@ -3217,10 +3217,10 @@ fn RequestHeader(req: const http::Request&, name: const u8[:]) -> const u8[:], b
 }
 
 // RequestHeaders snapshots request headers under lowercase names, like
-// W.Context.Headers. Repeated ordinary names keep the last value; Cookie
-// fields are parsed and combined. Values borrow from req except for the
-// normalized Cookie value, stored in key_storage. Keep key_storage alive while
-// using the returned dictionary.
+// W.Context.Headers. Repeated ordinary names keep the last value; empty
+// special fields are omitted and Cookie fields are parsed and combined.
+// Values borrow from req except for the normalized Cookie value, stored in
+// key_storage. Keep key_storage alive while using the returned dictionary.
 fn RequestHeaders(
     req:         const http::Request&,
     key_storage: u8[>..]&,
