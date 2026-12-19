@@ -1177,7 +1177,7 @@ fn verify_gotro_request_headers_parity() {
         assert(M::Has(headers, "x-empty") == (find(fields[4], "x-empty") >= 0));
         cases++;
     }
-    assert(cases == 2);
+    assert(cases == 3);
 }
 
 fn main() {

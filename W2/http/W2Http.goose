@@ -67,9 +67,11 @@ fn RequestAuthority(req: const http::Request&) -> const u8[:] {
     return if has_host { host } else { req.target[..0] };
 }
 
-// RequestHeaders lowercases request-header names and keeps the last value for
-// repeated ordinary names. It omits empty special fields and parses and
-// combines Cookie fields like W.Context.Headers.
+// RequestHeaders lowercases names and keeps the last value for ordinary
+// duplicates. Special fields follow fasthttp's replacement rules, including
+// removing an earlier value when a later Host, Content-Type, User-Agent, or
+// Trailer field is empty. Cookie fields are parsed and combined like
+// W.Context.Headers.
 fn RequestHeaders(
     req:         const http::Request&,
     key_storage: u8[>..]&,
@@ -80,15 +82,18 @@ fn RequestHeaders(
     var pos = 0;
     while pos < req.fields.len {
         let name, value, next = w2_http_request_field_at(req.fields, pos);
-        if name.len > 0 && !w2_http_request_header_removed_by_framing(req, name) &&
-            !w2_http_request_header_empty_special_is_omitted(name, value) {
+        if name.len > 0 && !w2_http_request_header_removed_by_framing(req, name) {
             if http::same_name(name, "Cookie") {
                 w2_http_append_cookie_field(value, cookie_header, cookie_count);
             } else {
                 let normalized = S::ToLower(name);
-                let key_start = key_storage.len;
-                for byte in normalized { key_storage.push(byte); }
-                headers.insert(key_storage[key_start..key_storage.len], value);
+                if w2_http_request_header_empty_special_is_omitted(name, value) {
+                    if !http::same_name(name, "Content-Length") { headers.remove(normalized); }
+                } else {
+                    let key_start = key_storage.len;
+                    for byte in normalized { key_storage.push(byte); }
+                    headers.insert(key_storage[key_start..key_storage.len], value);
+                }
             }
         }
         if next <= pos { break; }
