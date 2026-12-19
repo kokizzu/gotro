@@ -169,6 +169,13 @@ func PipeRunCmd(cmd string, args ...string) error
 ```
 PipeRunCmd run cmd and pipe to stdout
 
+#### func  PipeRunCmdWithOptions
+
+```go
+func PipeRunCmdWithOptions(cmd string, args []string, options CommandOptions) CommandResult
+```
+PipeRunCmdWithOptions streams child stdout/stderr and returns process status.
+
 #### func  Print
 
 ```go
@@ -207,6 +214,13 @@ func RunCmd(cmd string, args ...string) (output []byte)
 ```
 RunCmd execute command and return output
 
+#### func  RunCmdWithOptions
+
+```go
+func RunCmdWithOptions(cmd string, args []string, options CommandOptions) CommandResult
+```
+RunCmdWithOptions captures combined output with optional timeout, directory, and environment.
+
 #### func  StackTrace
 
 ```go
@@ -238,6 +252,39 @@ per-call minimum.
 func Trace()
 ```
 Trace trace a function call
+
+#### type CommandOptions
+
+```go
+type CommandOptions struct {
+    Timeout time.Duration
+    Dir     string
+    Env     []string
+}
+```
+`Timeout` uses Go's `time.Duration`; positive values enable a deadline. `Dir`
+sets the working directory. `Env` entries override matching inherited variables.
+
+#### type CommandResult
+
+```go
+type CommandResult struct {
+    Status CommandStatus
+    Code   int
+    Output []byte
+    Err    error
+}
+```
+
+#### type CommandStatus
+
+```go
+type CommandStatus string
+```
+
+The `CommandEnded`, `CommandNotStarted`, and `CommandStopped` values distinguish
+normal exit, launch failure, and a stopped process. `Code` is the exit code, or
+`-1` when the process did not start or was terminated by a signal.
 
 #### type CallInfo
 

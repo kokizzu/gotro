@@ -14,6 +14,23 @@ fn main() {
     let timed_command = LProcess::RunCmd("/usr/bin/printf", run_args, opts);
     assert(timed_command.status == process::ENDED && timed_command.output == "gotro-child-output");
 
+    var pwd_args: const u8[:][>..] = [];
+    var cwd_options = process::options();
+    cwd_options.cwd = "/tmp";
+    let cwd_command = LProcess::RunCmd("/usr/bin/pwd", pwd_args, cwd_options);
+    assert(cwd_command.status == process::ENDED && cwd_command.code == 0 && cwd_command.output == "/tmp\n");
+
+    var env_args: const u8[:][>..] = [];
+    env_args.push("GOTRO_PROCESS_PARITY");
+    var env_options = process::options();
+    env_options.env.push("GOTRO_PROCESS_PARITY=goose");
+    let env_command = LProcess::RunCmd("/usr/bin/printenv", env_args, env_options);
+    assert(env_command.status == process::ENDED && env_command.code == 0 && env_command.output == "goose\n");
+
+    var fail_args: const u8[:][>..] = [];
+    let failed_command = LProcess::RunCmd("/usr/bin/false", fail_args);
+    assert(failed_command.status == process::ENDED && failed_command.code == 1);
+
     var sleep_args: const u8[:][>..] = [];
     sleep_args.push("5");
     var short_timeout = process::options();

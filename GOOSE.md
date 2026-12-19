@@ -823,7 +823,9 @@ cutset by decoded UTF-8 code points rather than individual bytes.
   Goose parent helpers can receive an explicit source location when the caller
   knows it. Runtime caller-chain and stack-trace introspection remain unavailable
   because Goose does not expose a runtime stack walk. Process execution lives
-  under `L::Process`; it returns structured process status instead of Go errors.
+  under `L::Process`; its timeout, working-directory, and environment options
+  now have additive Go counterparts in `L`. Goose returns its process status
+  and code, while the Go result also retains the underlying `error`.
 - Automatic Go reflection-driven `map[string]any`/`[]any` conversion and
   arbitrary struct serialization remain unsupported. `X::Any` supports
   explicitly constructed or parsed dynamic values without reflection.
