@@ -7386,10 +7386,11 @@ func TestW2SharedNetHTTPDisableContentLengthParity(t *testing.T) {
 
 func TestW2SharedNetHTTPServerRequestStatusParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_server_request_status.tsv", 4, "|")
-	if len(rows) != 85 {
-		t.Fatalf("shared server request status cases = %d, want 85", len(rows))
+	if len(rows) != 86 {
+		t.Fatalf("shared server request status cases = %d, want 86", len(rows))
 	}
 	connectRequests := make(chan [4]string, 1)
+	absoluteRequests := make(chan [3]string, 1)
 	notifyRequests := make(chan [3]string, 1)
 	priRequests := make(chan [5]string, 1)
 	queryRequests := make(chan [4]string, 1)
@@ -7400,6 +7401,9 @@ func TestW2SharedNetHTTPServerRequestStatusParity(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
 		if request.Method == http.MethodConnect {
 			connectRequests <- [4]string{request.Method, request.RequestURI, request.Host, request.Header.Get("X-Request-Test")}
+		}
+		if request.RequestURI == "http://url.example/path?q=1" {
+			absoluteRequests <- [3]string{request.Method, request.RequestURI, request.Host}
 		}
 		if request.Method == "NOTIFY" {
 			notifyRequests <- [3]string{request.Method, request.RequestURI, request.Host}
@@ -7525,6 +7529,7 @@ func TestW2SharedNetHTTPServerRequestStatusParity(t *testing.T) {
 				t.Errorf("net/http server status = %d, want %d", got, want)
 			}
 			if fields[0] == "host-connect-authority" || fields[0] == "host-connect-authority-with-host" ||
+				fields[0] == "host-connect-authority-mismatched-host" ||
 				fields[0] == "host-connect-path-with-host" {
 				select {
 				case got := <-connectRequests:
@@ -7538,6 +7543,18 @@ func TestW2SharedNetHTTPServerRequestStatusParity(t *testing.T) {
 					}
 				case <-time.After(time.Second):
 					t.Fatal("net/http server handler did not receive CONNECT request")
+				}
+			}
+			if fields[0] == "request-absolute-uri-with-host" {
+				select {
+				case got := <-absoluteRequests:
+					want := [3]string{"GET", "http://url.example/path?q=1", "url.example"}
+					if got != want {
+						t.Errorf("net/http absolute target method/RequestURI/Host = %q/%q/%q, want %q/%q/%q",
+							got[0], got[1], got[2], want[0], want[1], want[2])
+					}
+				case <-time.After(time.Second):
+					t.Fatal("net/http server handler did not receive absolute-form request")
 				}
 			}
 			if fields[0] == "host-unknown-method-notify-star" {
