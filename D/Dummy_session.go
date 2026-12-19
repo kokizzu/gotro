@@ -1,6 +1,7 @@
 package D
 
 import (
+	"encoding/json"
 	"time"
 
 	"github.com/OneOfOne/cmap"
@@ -22,6 +23,10 @@ type DummyRecord struct {
 
 type dummyAnyValue struct {
 	value any
+}
+
+type dummyJSONValue struct {
+	text string
 }
 
 func NewDummy() *DummySession {
@@ -78,6 +83,19 @@ func (sess DummySession) FadeAny(key string, val any, sec int64) bool {
 	return true
 }
 
+// FadeJson stores valid JSON text with a TTL and leaves the prior value intact
+// when the input is malformed.
+func (sess DummySession) FadeJson(key, val string, sec int64) bool {
+	if !json.Valid([]byte(val)) {
+		return false
+	}
+	sess.Pool.Set(key, DummyRecord{
+		Value:     dummyJSONValue{text: val},
+		ExpiredAt: T.EpochAfter(time.Second * time.Duration(sec)),
+	})
+	return true
+}
+
 func (sess DummySession) FadeStr(key, val string, sec int64) {
 	sess.Pool.Set(key, DummyRecord{
 		Value:     val,
@@ -110,8 +128,11 @@ func (sess DummySession) GetVal(key string) any {
 		if rec.ExpiredAt > 0 && rec.ExpiredAt <= T.Epoch() {
 			return nil
 		}
-		if dynamic, ok := rec.Value.(dummyAnyValue); ok {
-			return dynamic.value
+		switch stored := rec.Value.(type) {
+		case dummyAnyValue:
+			return stored.value
+		case dummyJSONValue:
+			return stored.text
 		}
 		return rec.Value
 	}
@@ -133,6 +154,30 @@ func (sess DummySession) GetAny(key string) (any, bool) {
 		return nil, false
 	}
 	return dynamic.value, true
+}
+
+// GetJson returns validated JSON text or serializes an explicitly dynamic value.
+func (sess DummySession) GetJson(key string) string {
+	val := sess.Pool.Get(key)
+	if val == nil {
+		return ""
+	}
+	rec, ok := val.(DummyRecord)
+	if !ok || (rec.ExpiredAt > 0 && rec.ExpiredAt <= T.Epoch()) {
+		return ""
+	}
+	switch stored := rec.Value.(type) {
+	case dummyJSONValue:
+		return stored.text
+	case dummyAnyValue:
+		encoded, err := json.Marshal(stored.value)
+		if err != nil {
+			return ""
+		}
+		return string(encoded)
+	default:
+		return ""
+	}
 }
 
 func (sess DummySession) GetStr(key string) string {
@@ -167,8 +212,11 @@ func (sess DummySession) Inc(key string) int64 {
 	sess.Pool.Update(key, func(old any) any {
 		if rec, ok := old.(DummyRecord); ok && (rec.ExpiredAt <= 0 || rec.ExpiredAt > T.Epoch()) {
 			value := rec.Value
-			if dynamic, ok := value.(dummyAnyValue); ok {
-				value = dynamic.value
+			switch stored := value.(type) {
+			case dummyAnyValue:
+				value = stored.value
+			case dummyJSONValue:
+				value = stored.text
 			}
 			next = X.ToI(value)
 		}
@@ -191,6 +239,21 @@ func (sess DummySession) SetVal(key string, val any) {
 func (sess DummySession) SetAny(key string, val any) bool {
 	sess.SetVal(key, dummyAnyValue{value: val})
 	return true
+}
+
+// SetJsonChecked stores valid JSON text and leaves the prior value intact when
+// the input is malformed.
+func (sess DummySession) SetJsonChecked(key, val string) bool {
+	if !json.Valid([]byte(val)) {
+		return false
+	}
+	sess.Pool.Set(key, DummyRecord{Value: dummyJSONValue{text: val}})
+	return true
+}
+
+// SetJson stores valid JSON text without an expiry.
+func (sess DummySession) SetJson(key, val string) {
+	sess.SetJsonChecked(key, val)
 }
 
 func (sess DummySession) SetInt(key string, val int64) {

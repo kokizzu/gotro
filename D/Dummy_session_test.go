@@ -107,6 +107,69 @@ func TestDummySessionAnyHelpers(t *testing.T) {
 	}
 }
 
+func TestDummySessionJSONHelpers(t *testing.T) {
+	sess := NewDummy()
+	const objectJSON = `{"name":"Ada","score":7}`
+	if !sess.SetJsonChecked("document", objectJSON) {
+		t.Fatal("SetJsonChecked rejected valid JSON")
+	}
+	if got := sess.GetJson("document"); got != objectJSON {
+		t.Fatalf("GetJson(document) = %q, want original JSON", got)
+	}
+	if got := sess.GetStr("document"); got != objectJSON {
+		t.Fatalf("GetStr(document) = %q, want original JSON", got)
+	}
+	if _, ok := sess.GetAny("document"); ok {
+		t.Fatal("GetAny accepted a typed JSON value")
+	}
+	if sess.SetJsonChecked("document", `{"broken":}`) {
+		t.Fatal("SetJsonChecked accepted malformed JSON")
+	}
+	if got := sess.GetJson("document"); got != objectJSON {
+		t.Fatalf("invalid JSON changed the existing value: %q", got)
+	}
+	if sess.SetJsonChecked("invalid", `{"broken":}`) || sess.GetJson("invalid") != "" {
+		t.Fatal("SetJsonChecked stored malformed JSON")
+	}
+	sess.SetJson("array", `[1,2]`)
+	if got := sess.GetJson("array"); got != `[1,2]` {
+		t.Fatalf("GetJson(array) = %q, want original array JSON", got)
+	}
+	if got := sess.GetJson("missing"); got != "" {
+		t.Fatalf("GetJson(missing) = %q, want empty", got)
+	}
+	sess.SetStr("typed-string", "hello")
+	if got := sess.GetJson("typed-string"); got != "" {
+		t.Fatalf("GetJson(typed string) = %q, want empty", got)
+	}
+
+	if !sess.SetAny("dynamic", map[string]any{"name": "Ada", "score": int64(7)}) {
+		t.Fatal("SetAny(dynamic) failed")
+	}
+	if got := sess.GetJson("dynamic"); got != objectJSON {
+		t.Fatalf("GetJson(dynamic) = %q, want compact JSON", got)
+	}
+	if !sess.SetAny("dynamic-string", "hello") || sess.GetJson("dynamic-string") != `"hello"` {
+		t.Fatalf("GetJson(dynamic-string) = %q, want quoted JSON string", sess.GetJson("dynamic-string"))
+	}
+
+	if !sess.FadeJson("temporary-json", objectJSON, 60) {
+		t.Fatal("FadeJson rejected valid JSON")
+	}
+	if got := sess.GetJson("temporary-json"); got != objectJSON || sess.Expiry("temporary-json") <= 0 {
+		t.Fatalf("GetJson(temporary-json) = %q with expiry %d", got, sess.Expiry("temporary-json"))
+	}
+	if sess.FadeJson("temporary-json", `{"broken":}`, 60) || sess.GetJson("temporary-json") != objectJSON {
+		t.Fatal("invalid FadeJson replaced the existing value")
+	}
+	if !sess.FadeJson("instant-json", `null`, 0) || sess.GetJson("instant-json") != "" {
+		t.Fatal("zero-TTL FadeJson did not expire immediately")
+	}
+	if !sess.SetJsonChecked("integer-json", `5`) || sess.Inc("integer-json") != 6 {
+		t.Fatal("Inc did not convert a JSON integer value")
+	}
+}
+
 func TestDummySessionExpiry(t *testing.T) {
 	sess := NewDummy()
 	sess.FadeInt("temporary", 9, 10)
