@@ -240,7 +240,7 @@ func TestW2SharedRequestBindingParity(t *testing.T) {
 }
 
 func TestW2GotroRequestHeadersParity(t *testing.T) {
-	for line, fields := range readParityRows(t, "net_http_gotro_request_headers.tsv", 8) {
+	for line, fields := range readParityRows(t, "net_http_gotro_request_headers.tsv", 9) {
 		t.Run(strconv.Itoa(line+1), func(t *testing.T) {
 			raw := strings.ReplaceAll(fields[1], `\r\n`, "\r\n")
 			req := fasthttp.AcquireRequest()
@@ -277,7 +277,7 @@ func TestW2GotroRequestHeadersParity(t *testing.T) {
 					wantPresent[key] = true
 				}
 			}
-			for _, key := range []string{"host", "user-agent", "content-type", "trailer", "x-empty", "cookie", "x-repeat", "content-length", "transfer-encoding"} {
+			for _, key := range []string{"host", "user-agent", "content-type", "trailer", "x-empty", "cookie", "x-repeat", "content-length", "transfer-encoding", "connection"} {
 				_, found := got[key]
 				if found != wantPresent[key] {
 					t.Errorf("W.Context.Headers() contains %q = %t, want %t", key, found, wantPresent[key])
@@ -299,6 +299,13 @@ func TestW2GotroRequestHeadersParity(t *testing.T) {
 				}
 			} else if value := got.GetStr("trailer"); value != fields[7] {
 				t.Errorf("W.Context.Headers()[trailer] = %q, want %q", value, fields[7])
+			}
+			if fields[8] == "@absent" {
+				if _, found := got["connection"]; found {
+					t.Errorf("W.Context.Headers() unexpectedly contains connection=%q", got.GetStr("connection"))
+				}
+			} else if value := got.GetStr("connection"); value != fields[8] {
+				t.Errorf("W.Context.Headers()[connection] = %q, want %q", value, fields[8])
 			}
 		})
 	}

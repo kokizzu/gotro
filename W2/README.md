@@ -291,7 +291,9 @@ ordinary fields remain present. Trailer declarations are comma-split and
 canonicalized, and the last Trailer field replaces earlier values. Cookie
 fields are parsed across all lines and serialized together to match
 fasthttp's cookie handling, including quote removal and invalid-pair
-filtering. Pass caller-owned key storage and keep it alive while using the
+filtering. Requests that fasthttp marks non-persistent expose its synthesized
+`connection: close` value, including HTTP/1.0 requests without a Connection
+field. Pass caller-owned key storage and keep it alive while using the
 map; values borrow from the request except for normalized Cookie and Trailer
 values, which are stored in that caller-owned buffer.
 
@@ -936,7 +938,8 @@ when chunked framing overrides it. The Gotro-style `W2::RequestHeaders`
 snapshot instead includes a normalized `transfer-encoding: chunked` entry and
 omits `Content-Length` for chunked requests, consumes raw identity coding, and
 synthesizes `Content-Length: 0` for empty requests other than GET and HEAD,
-matching `W.Context.Headers`; the raw `request.fields` slice continues to
+and `Connection: close` for non-persistent requests, matching
+`W.Context.Headers`; the raw `request.fields` slice continues to
 expose the original wire headers.
 The adapter normalizes long valid lengths only in its validation copy and
 returns original method, target, and header slices. `W2HttpServer::ParseRequest`

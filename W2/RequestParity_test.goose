@@ -1160,7 +1160,7 @@ fn verify_gotro_request_headers_parity() {
         let line = lines[line_index];
         if line.len == 0 || line[0] == '#' { continue; }
         let fields = S::Split(line, "\t");
-        assert(fields.len == 8);
+        assert(fields.len == 9);
         let request_text = S::Replace(fields[1], "\\r\\n", "\r\n");
         var req = http::Request { .. };
         var status: i64 = 0;
@@ -1195,6 +1195,7 @@ fn verify_gotro_request_headers_parity() {
         assert(M::Has(headers, "content-type") == (find(fields[4], "content-type") >= 0));
         assert(M::Has(headers, "trailer") == (find(fields[4], "trailer") >= 0));
         assert(M::Has(headers, "x-empty") == (find(fields[4], "x-empty") >= 0));
+        assert(M::Has(headers, "connection") == (find(fields[4], "connection") >= 0));
         for index in 2 {
             let key = if index == 0 { "content-length" } else { "transfer-encoding" };
             let expected = fields[5 + index];
@@ -1203,9 +1204,11 @@ fn verify_gotro_request_headers_parity() {
         }
         if fields[7] == "@absent" { assert(!M::Has(headers, "trailer")); }
         else { assert(M::Has(headers, "trailer") && M::GetStr(headers, "trailer") == fields[7]); }
+        if fields[8] == "@absent" { assert(!M::Has(headers, "connection")); }
+        else { assert(M::Has(headers, "connection") && M::GetStr(headers, "connection") == fields[8]); }
         cases++;
     }
-    assert(cases == 10);
+    assert(cases == 14);
 }
 
 fn main() {

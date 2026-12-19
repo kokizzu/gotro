@@ -75,7 +75,8 @@ fn RequestAuthority(req: const http::Request&) -> const u8[:] {
 // combined like W.Context.Headers. Raw Transfer-Encoding fields are omitted
 // because fasthttp consumes them; chunked requests expose a synthesized value
 // while Content-Length remains omitted. Empty requests other than GET and HEAD
-// expose fasthttp's synthesized Content-Length of zero.
+// expose fasthttp's synthesized Content-Length of zero. Non-persistent
+// requests expose the synthesized Connection: close value.
 fn RequestHeaders(
     req:         const http::Request&,
     key_storage: u8[>..]&,
@@ -132,6 +133,7 @@ fn RequestHeaders(
             headers.insert("content-length", "0");
         }
     }
+    if !req.keep_alive { headers.insert("connection", "close"); }
     return headers;
 }
 
