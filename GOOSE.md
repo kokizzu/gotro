@@ -462,12 +462,14 @@ float literals, valid digit underscores, overflow rejection, and underflow to
 zero.
 Alpha validates percent-decoded UTF-8 against the same Unicode 15.0 Letter
 category table used by Go's Unicode data.
-`datetime` supports fixed-width numeric year/month/day fields in any order,
-including compact `20060102` layouts and escaped literal separators such as
-Fiber's `datetime(2006\-01\-02)`. It validates month lengths and leap years;
-other Go time layout tokens remain unsupported. Regex uses Goose's regex
-standard library with unanchored `MatchString` behavior. Top-level alternatives
-are compiled branch by branch, preserving edge anchors such as `^left|right$`;
+`datetime` matches Go's date-only `time.Parse` layouts for numeric and textual
+months, two- and four-digit years, padded and day-of-year fields, and weekday
+labels. Omitted date fields use Go's defaults (year 0, January 1); weekday
+labels must be valid names but are not checked against the date, as in Go.
+Time-of-day, timezone, and other Go time-layout tokens remain unsupported.
+Regex uses Goose's regex standard library with unanchored `MatchString` behavior.
+Top-level alternatives are compiled branch by branch, preserving edge anchors
+such as `^left|right$`;
 simple whole-pattern `^`, `$`, `\A`, and `\z` anchors are also supported. Other
 anchor placements, word-boundary escapes, and syntax not supported by that
 library mark compiled regex routes invalid. `CompileFiberRoute` builds the

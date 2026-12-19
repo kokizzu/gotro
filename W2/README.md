@@ -243,11 +243,12 @@ underscores, overflow rejection, and underflow to zero. `alpha` uses Go's
 Unicode Letter categories from Unicode 15.0.
 It percent-decodes the value for validation and rejects combining marks and
 invalid UTF-8, while route parameter access retains the original path bytes.
-`datetime` supports fixed-width numeric year/month/day fields in any order,
-including compact `20060102` layouts and escaped literal separators (for example,
-Fiber's `datetime(2006\-01\-02)`); it validates month lengths and leap years.
-Other Go time layout tokens remain unsupported. W2 fixes path settings to Fiber's
-defaults (`CaseSensitive: false`, `StrictRouting: false`, and
+`datetime` matches Go's date-only `time.Parse` layouts for numeric and textual
+months, two- and four-digit years, padded and day-of-year fields, and weekday
+labels. Omitted date fields use Go's defaults (year 0, January 1); weekday
+labels must be valid names but are not checked against the date, as in Go.
+Time-of-day, timezone, and other Go time-layout tokens remain unsupported. W2
+fixes path settings to Fiber's defaults (`CaseSensitive: false`, `StrictRouting: false`, and
 `UnescapePath: false`); it has no switches for Fiber's alternate settings.
 Percent escapes remain in captured values, matching Fiber's default
 `UnescapePath: false`; only `alpha` validation decodes them. Goose HTTP also

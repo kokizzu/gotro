@@ -3555,6 +3555,14 @@ async function runW2HttpServerIntegration() {
     if (invalidDayFirstDatetimeResponse.status === 200) {
       throw new Error(`generated W2 day-first datetime route accepted an invalid date: ${JSON.stringify(invalidDayFirstDatetimeResponse)}`);
     }
+    const monthNameDatetimeResponse = await requestPath('/API/DATES/MONTH/Feb29,2024');
+    if (monthNameDatetimeResponse.status !== 200 || monthNameDatetimeResponse.body !== 'Feb29,2024') {
+      throw new Error(`generated W2 month-name datetime route failed: ${JSON.stringify(monthNameDatetimeResponse)}`);
+    }
+    const invalidMonthNameDatetimeResponse = await requestPath('/API/DATES/MONTH/Feb30,2024');
+    if (invalidMonthNameDatetimeResponse.status === 200) {
+      throw new Error(`generated W2 month-name datetime route accepted an invalid date: ${JSON.stringify(invalidMonthNameDatetimeResponse)}`);
+    }
     const floatResponse = await requestPath('/API/WEIGHTS/-1.25e3');
     if (floatResponse.status !== 200 || floatResponse.body !== '-1.25e3') {
       throw new Error(`generated W2 float-constrained route returned an unexpected response: ${JSON.stringify(floatResponse)}`);

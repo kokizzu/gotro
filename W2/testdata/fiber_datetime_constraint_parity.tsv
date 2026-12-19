@@ -13,3 +13,29 @@ ymd_dot_nonleap|2006.01.02|2023.02.29|false
 ymd_underscore_leap|2006_01_02|2024_02_29|true
 ymd_underscore_nonleap|2006_01_02|2023_02_29|false
 year_zero|20060102|00000101|true
+year_only_four_digits|2006|2024|true
+year_only_two_digits|06|24|true
+year_two_digit_pivot_68|06|68|true
+year_two_digit_pivot_69|06|69|true
+year_month_partial|2006-01|2024-02|true
+month_day_partial_leap_year_zero|01-02|02-29|true
+month_only|01|12|true
+day_only|2|29|true
+day_only_out_of_range|2|32|false
+month_abbreviated|Jan2,2006|Feb29,2024|true
+month_full_name|January2,2006|February29,2024|true
+month_abbreviated_invalid|Jan2,2006|Jax29,2024|false
+month_unpadded|1-2-2006|2-29-2024|true
+day_of_year_leap_year|2006002|2024060|true
+day_of_year_nonleap_overflow|2006002|2023366|false
+day_of_year_without_year_leap_year_zero|002|060|true
+day_of_year_padded_token|__2|60|true
+weekday_names_ignored|MondayJanuary22006|ThursdayFebruary292024|true
+weekday_mismatch_ignored|MondayJanuary22006|MondayFebruary292024|true
+weekday_name_invalid|MondayJanuary22006|MondeyFebruary292024|false
+month_day_nonleap_year_zero|01-02|02-30|false
+day_space_padded|_2| 2|true
+day_of_year_space_padded|__2| 60|true
+month_abbreviated_with_spaces|Jan 2, 2006|Feb 29, 2024|true
+month_full_name_with_spaces|January 2, 2006|February 29, 2024|true
+weekday_label_with_spaces|Monday, January 2, 2006|Friday, February 29, 2024|true

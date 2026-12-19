@@ -160,6 +160,14 @@ fn main() {
         if line.len == 0 || line[0] == '#' { continue; }
         let fields = S::Split(line, "|");
         assert(fields.len == 4);
+        let want = fields[3] == "true";
+        if find(fields[2], " ") >= 0 {
+            let got = W2::RouteDateTimeConstraintMatches(fields[1], fields[2]);
+            if got != want { print("DateTime direct constraint mismatch: ", fields[0], " layout=", fields[1], " value=", fields[2], " got=", got, " want=", want); }
+            assert(got == want);
+            datetime_cases++;
+            continue;
+        }
         var escaped_layout: u8[>..] = [];
         for byte in fields[1] {
             if byte == '-' || byte == '.' { escaped_layout.push(92); }
@@ -169,13 +177,12 @@ fn main() {
         let request_text = str("GET /dates/", fields[2], " HTTP/1.1\r\nHost: example.test\r\n\r\n");
         let date_req, date_status = http::parse(request_text);
         assert(date_status == 200);
-        let want = fields[3] == "true";
         let got = W2::RouteMatches(date_req, "GET", date_route);
         if got != want { print("DateTime route constraint mismatch: ", fields[0], " layout=", fields[1], " value=", fields[2], " got=", got, " want=", want); }
         assert(got == want);
         datetime_cases++;
     }
-    assert(datetime_cases == 14);
+    assert(datetime_cases == 40);
     let constrained_regex_req, constrained_regex_status = http::parse("GET /codes/AB123 HTTP/1.1\r\nHost: example.test\r\n\r\n");
     assert(constrained_regex_status == 200);
     var compiled_regex_route = W2::CompileFiberRoute("/codes/:code<regex(^[A-Z]{2}[0-9]+$);minLen(5)>");

@@ -273,7 +273,7 @@ test-w2-float32-constraint-parity:
 	go test -count=1 ./W2 -run '^TestFiberFloat32ConstraintSyntaxParityFixture$$'
 	$(MAKE) -s goose-test-file TEST_FILE=W2/W2_test.goose
 
-# Go/Goose parity for common numeric date layouts in Fiber datetime constraints.
+# Go/Goose parity for date-only Go time.Parse layouts in Fiber datetime constraints.
 test-w2-datetime-constraint-parity:
 	go test -count=1 ./W2 -run '^TestFiberDateTimeConstraintParityFixture$$'
 	$(MAKE) -s goose-test-file TEST_FILE=W2/W2_test.goose

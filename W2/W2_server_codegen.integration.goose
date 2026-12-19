@@ -131,6 +131,9 @@ fn main() {
         Name: "DayFirstDate", Method: "GET", Path: "/dates/day-first/:date<datetime(02\\-01\\-2006)>", Handler: "constrained_handler", ..
     });
     routes.push(W2::RouteSpec {
+        Name: "MonthNameDate", Method: "GET", Path: "/dates/month/:date<datetime(Jan2,2006)>", Handler: "constrained_handler", ..
+    });
+    routes.push(W2::RouteSpec {
         Name: "Weight", Method: "GET", Path: "/weights/:value<float>", Handler: "weight_handler", ..
     });
     routes.push(W2::RouteSpec {
