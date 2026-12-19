@@ -165,7 +165,7 @@ fn main() {
     assert(Native::ClickHouseNativeResultColumnName(result, 59) == "ipv6_by_key");
     assert(Native::ClickHouseNativeResultColumnType(result, 59) == "Map(String, IPv6)");
     assert(Native::ClickHouseNativeResultColumnName(result, 60) == "nested_array_tuple_field");
-    assert(Native::ClickHouseNativeResultColumnType(result, 60) == "Tuple(samples Array(Tuple(Int32, Array(Int32))), groups Map(String, Array(Int32)), records Map(String, Nullable(Tuple(label String, count Nullable(Int32), samples Array(Int32), metadata Map(String, Nullable(Int32)), samples_by_key Map(String, Array(Int32)), nested_by_key Map(String, Map(String, Map(String, Map(Int32, Nullable(String)))))))), array_tuple_map Array(Tuple(id Int32, labels Map(String, Map(String, Nullable(String))))))");
+    assert(Native::ClickHouseNativeResultColumnType(result, 60) == "Tuple(samples Array(Tuple(Int32, Array(Int32))), groups Map(String, Array(Int32)), records Map(String, Nullable(Tuple(label String, count Nullable(Int32), samples Array(Int32), metadata Map(String, Nullable(Int32)), samples_by_key Map(String, Array(Int32)), nested_by_key Map(String, Map(String, Map(String, Map(Int32, Nullable(String)))))))), array_tuple_map Array(Tuple(id Int32, labels Map(String, Map(String, Nullable(String))))), array_nested_tuple Array(Tuple(id Int32, metadata Tuple(label String, tags Map(String, Nullable(String))))))");
     assert(Native::ClickHouseNativeResultColumnName(result, 61) == "deep_array_128");
     assert(Native::ClickHouseNativeResultColumnType(result, 61) == deep_array_128_type);
 

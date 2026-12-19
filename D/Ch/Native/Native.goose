@@ -1993,14 +1993,68 @@ fn clickhouse_native_array_tuple_fields_supported(column_type: const u8[:]) -> b
             nesting--;
             if nesting < 0 { return false; }
         } else if tuple_parameters[cursor] == ',' && nesting == 0 {
-            if !clickhouse_native_tuple_map_segment_supported(tuple_parameters, start, cursor) { return false; }
+            if !clickhouse_native_array_tuple_member_supported(tuple_parameters, start, cursor) {
+                return false;
+            }
             start = cursor + 1;
         }
         cursor++;
     }
-    return nesting == 0 && clickhouse_native_tuple_map_segment_supported(
+    if nesting != 0 { return false; }
+    return clickhouse_native_array_tuple_member_supported(
         tuple_parameters, start, tuple_parameters.len,
     );
+}
+
+fn clickhouse_native_array_tuple_member_supported(
+    parameters: const u8[:], initial_start: i64, initial_end: i64,
+) -> bool {
+    if clickhouse_native_tuple_map_segment_supported(parameters, initial_start, initial_end) {
+        return true;
+    }
+    let field_type, type_ok = clickhouse_native_tuple_field_type_segment(
+        parameters, initial_start, initial_end,
+    );
+    if !type_ok { return false; }
+    let nullable_field = clickhouse_native_type_parameters(field_type, "Nullable");
+    let effective_field = if nullable_field.len > 0 { nullable_field } else { field_type };
+    return clickhouse_native_type_parameters(effective_field, "Tuple").len > 0
+        && clickhouse_native_tuple_map_fields_supported(effective_field);
+}
+
+fn clickhouse_native_tuple_field_type_segment(
+    parameters: const u8[:], initial_start: i64, initial_end: i64,
+) -> const u8[:], bool {
+    let start, end = clickhouse_native_trim_bounds(parameters, initial_start, initial_end);
+    if start >= end { return "", false; }
+    var nesting:   i64 = 0;
+    var delimiter: i64 = -1;
+    var cursor = start;
+    while cursor < end {
+        if parameters[cursor] == '(' { nesting++; }
+        else if parameters[cursor] == ')' {
+            nesting--;
+            if nesting < 0 { return "", false; }
+        } else if parameters[cursor] == ' ' && nesting == 0 {
+            delimiter = cursor;
+            break;
+        }
+        cursor++;
+    }
+    if nesting != 0 { return "", false; }
+    var type_start = start;
+    if delimiter >= 0 {
+        let _, name_end = clickhouse_native_trim_bounds(parameters, start, delimiter);
+        let name = parameters[start..name_end];
+        let quoted = name.len >= 2 && name[0] == '`' && name[name.len - 1] == '`';
+        if name_end <= start || (quoted && name.len <= 2) || (!quoted && !clickhouse_native_tuple_identifier(name)) {
+            return "", false;
+        }
+        type_start = delimiter + 1;
+        while type_start < end && parameters[type_start] == ' ' { type_start++; }
+    }
+    if type_start >= end { return "", false; }
+    return parameters[type_start..end], true;
 }
 
 fn clickhouse_native_tuple_segment_scalar_or_array(
@@ -5352,6 +5406,164 @@ fn clickhouse_native_tuple_append_null_map(
     return base, true;
 }
 
+// Decode one nested Tuple level using its scalar, scalar-array, and Map fields.
+// This avoids re-entering the recursive general Tuple reader from Array(Tuple).
+fn clickhouse_native_read_nested_array_tuple_member_json_column(
+    client:      ClickHouseNativeClient&, result: ClickHouseNativeResult&, rows: u64,
+    column_type: const u8[:], outer_null_map: const u8[:],
+) -> i64, bool {
+    let fields, named, supported = clickhouse_native_tuple_json_fields(column_type);
+    if !supported || fields.len == 0 || !clickhouse_native_tuple_map_fields_supported(column_type)
+        || (outer_null_map.len > 0 && outer_null_map.len != rows as! i64) { return -1, false; }
+    for is_null in outer_null_map { if is_null > 1 { return -1, false; } }
+    if rows > 0 && fields.len as! u64 > ClickHouseNativeMaxResultCells / rows { return -1, false; }
+
+    let parameters = clickhouse_native_type_parameters(column_type, "Tuple");
+    var field_bases:  i64[>..]                        = [];
+    var field_values: ClickHouseNativeTupleValue[>..] = [];
+    var field_text:   u8[>..]                         = [];
+    for field_index in fields.len {
+        let field = fields[field_index];
+        let field_type = parameters[field.type_offset..field.type_offset + field.type_length];
+        let nullable_field = clickhouse_native_type_parameters(field_type, "Nullable");
+        let scalar_type = if nullable_field.len > 0 { nullable_field } else { field_type };
+        let _, array_depth, array_supported = clickhouse_native_array_json_type(field_type);
+        let scalar_supported = clickhouse_native_array_json_scalar_type(field_type);
+        let map_supported = clickhouse_native_tuple_map_nested_supported(scalar_type, 0);
+        if !scalar_supported && !array_supported && !map_supported { return -1, false; }
+
+        var field_null_map: u8[>..] = [];
+        if nullable_field.len > 0 && rows > 0 {
+            let values, read_code = clickhouse_native_read_exact(client, rows as! i64);
+            if read_code != 0 { return -1, false; }
+            field_null_map.append(values);
+            for is_null in field_null_map { if is_null > 1 { return -1, false; } }
+        }
+
+        var array_values = ClickHouseNativeResult { server_timezone_utc: result.server_timezone_utc, .. };
+        array_values.server_timezone.append(result.server_timezone);
+        if array_supported {
+            for _ in rows { array_values.cells.push(ClickHouseNativeCell { .. }); }
+            let parsed = if array_depth > 4 {
+                clickhouse_native_read_deep_array_json_column(
+                    client, array_values, 0, 1, rows, 0, field_type, field_null_map,
+                )
+            } else if array_depth == 4 {
+                clickhouse_native_read_4d_array_json_column(
+                    client, array_values, 0, 1, rows, 0, field_type, field_null_map,
+                )
+            } else if array_depth == 3 {
+                clickhouse_native_read_3d_array_json_column(
+                    client, array_values, 0, 1, rows, 0, field_type, field_null_map,
+                )
+            } else if array_depth == 2 {
+                clickhouse_native_read_nested_array_json_column(
+                    client, array_values, 0, 1, rows, 0, field_type, field_null_map,
+                )
+            } else {
+                clickhouse_native_read_array_json_column(
+                    client, array_values, 0, 1, rows, 0, field_type, field_null_map,
+                )
+            };
+            if !parsed { return -1, false; }
+        }
+
+        var map_values = ClickHouseNativeResult { server_timezone_utc: result.server_timezone_utc, .. };
+        map_values.server_timezone.append(result.server_timezone);
+        if map_supported {
+            for _ in rows { map_values.cells.push(ClickHouseNativeCell { .. }); }
+            if !clickhouse_native_read_tuple_map_scalar_json_column(
+                client, map_values, rows, scalar_type, field_null_map,
+            ) { return -1, false; }
+        }
+
+        let use_location = scalar_supported
+            && clickhouse_native_datetime_json_needs_location(scalar_type, result.server_timezone_utc);
+        var location = T::Location { .. };
+        if use_location && !clickhouse_native_load_json_datetime_location(
+            scalar_type, result.server_timezone, location,
+        ) { return -1, false; }
+
+        field_bases.push(field_values.len);
+        for row in rows {
+            var encoded: u8[>..] = [];
+            if scalar_supported {
+                if !clickhouse_native_read_json_scalar_value(
+                    client, scalar_type, encoded, result.server_timezone_utc, location, use_location,
+                ) { return -1, false; }
+                if nullable_field.len > 0 && field_null_map[row as! i64] == 1 { encoded = "null"; }
+            } else if array_supported {
+                let array_value = array_values.cells[row as! i64];
+                if array_value.kind == ClickHouseNativeCellNull {
+                    encoded = "null";
+                } else if array_value.kind == ClickHouseNativeCellJson {
+                    encoded.append(array_values.text[
+                        array_value.text_offset..array_value.text_offset + array_value.text_length
+                    ]);
+                } else {
+                    return -1, false;
+                }
+            } else {
+                let map_value = map_values.cells[row as! i64];
+                if map_value.kind == ClickHouseNativeCellNull {
+                    encoded = "null";
+                } else if map_value.kind == ClickHouseNativeCellJson {
+                    encoded.append(map_values.text[
+                        map_value.text_offset..map_value.text_offset + map_value.text_length
+                    ]);
+                } else {
+                    return -1, false;
+                }
+            }
+            if encoded.len as! u64 > ClickHouseNativeMaxResultText
+                || field_text.len as! u64 > ClickHouseNativeMaxResultText - encoded.len as! u64 {
+                return -1, false;
+            }
+            field_values.push(ClickHouseNativeTupleValue {
+                text_offset: field_text.len, text_length: encoded.len,
+            });
+            field_text.append(encoded);
+        }
+    }
+
+    let output_base = result.tuple_json_values.len;
+    if rows > ClickHouseNativeMaxResultCells
+        || output_base as! u64 > ClickHouseNativeMaxResultCells - rows { return -1, false; }
+    for row in rows {
+        var encoded: u8[>..] = [];
+        if outer_null_map.len > 0 && outer_null_map[row as! i64] == 1 {
+            encoded = "null";
+        } else {
+            encoded.push(if named { '{' } else { '[' });
+            for field_index in fields.len {
+                if field_index > 0 { encoded.push(','); }
+                let field = fields[field_index];
+                if named {
+                    json::format_string(encoded, clickhouse_native_tuple_name(parameters, field));
+                    encoded.push(':');
+                }
+                let value = field_values[field_bases[field_index] + row as! i64];
+                encoded.append(field_text[value.text_offset..value.text_offset + value.text_length]);
+                if encoded.len as! u64 > ClickHouseNativeMaxResultText { return -1, false; }
+            }
+            encoded.push(if named { '}' } else { ']' });
+        }
+        var validation_tree = S::JsonTree { .. };
+        if !S::JsonParseTree(validation_tree, encoded) { return -1, false; }
+        if encoded.len as! u64 > ClickHouseNativeMaxResultText
+            || result.tuple_json_text.len as! u64 > ClickHouseNativeMaxResultText - encoded.len as! u64 {
+            return -1, false;
+        }
+        let text_offset = result.tuple_json_text.len;
+        let text_length = encoded.len;
+        result.tuple_json_text.append(encoded);
+        result.tuple_json_values.push(ClickHouseNativeTupleValue {
+            text_offset: text_offset, text_length: text_length,
+        });
+    }
+    return output_base, true;
+}
+
 // This bounded decoder handles Tuples with scalar, scalar-array, or Map fields
 // nested inside Array layers. It avoids the general Tuple reader so recursive dynamic
 // scratch buffers are not needed when the array itself is a Tuple field.
@@ -5412,9 +5624,14 @@ fn clickhouse_native_read_nested_array_tuple_field_json_column(
         let scalar_type = if nullable_field.len > 0 { nullable_field } else { field_type };
         let map_key_type, map_value_type = clickhouse_native_map_json_types(scalar_type);
         let map_supported = map_key_type.len > 0 && map_value_type.len > 0;
+        let _, _, nested_tuple_type_supported = clickhouse_native_tuple_json_fields(scalar_type);
+        let nested_tuple_supported = nested_tuple_type_supported
+            && clickhouse_native_tuple_map_fields_supported(scalar_type);
         let _, array_depth, array_supported = clickhouse_native_array_json_type(field_type);
         let scalar_supported = clickhouse_native_array_json_scalar_type(field_type);
-        if !scalar_supported && !array_supported && !map_supported { return -1, false; }
+        if !scalar_supported && !array_supported && !map_supported && !nested_tuple_supported {
+            return -1, false;
+        }
 
         var field_null_map: u8[>..] = [];
         if nullable_field.len > 0 && tuple_count > 0 {
@@ -5465,6 +5682,14 @@ fn clickhouse_native_read_nested_array_tuple_field_json_column(
                 client, map_values, tuple_count, scalar_type, field_null_map,
             ) { return -1, false; }
         }
+        var nested_tuple_output_base: i64 = -1;
+        if nested_tuple_supported {
+            let nested_base, parsed = clickhouse_native_read_nested_array_tuple_member_json_column(
+                client, result, tuple_count, scalar_type, field_null_map,
+            );
+            if !parsed { return -1, false; }
+            nested_tuple_output_base = nested_base;
+        }
 
         for tuple_index in tuple_count {
             var encoded: u8[>..] = [];
@@ -5491,6 +5716,16 @@ fn clickhouse_native_read_nested_array_tuple_field_json_column(
                 } else {
                     return -1, false;
                 }
+            } else if nested_tuple_supported {
+                let nested_value = result.tuple_json_values[nested_tuple_output_base + tuple_index as! i64];
+                if nested_value.text_offset < 0 || nested_value.text_length < 0
+                    || nested_value.text_offset as! u64 > result.tuple_json_text.len as! u64
+                    || nested_value.text_length as! u64 > result.tuple_json_text.len as! u64 - nested_value.text_offset as! u64 {
+                    return -1, false;
+                }
+                encoded.append(result.tuple_json_text[
+                    nested_value.text_offset..nested_value.text_offset + nested_value.text_length
+                ]);
             } else if !clickhouse_native_read_json_scalar_value(
                 client, scalar_type, encoded, result.server_timezone_utc, location, use_location,
             ) { return -1, false; }
@@ -5501,7 +5736,7 @@ fn clickhouse_native_read_nested_array_tuple_field_json_column(
             field_offsets.push(field_text.len);
             field_lengths.push(encoded.len);
             field_text.append(encoded);
-            field_nulls.push(if array_supported || map_supported {
+            field_nulls.push(if array_supported || map_supported || nested_tuple_supported {
                 0
             } else if field_null_map.len > 0 {
                 field_null_map[tuple_index as! i64]

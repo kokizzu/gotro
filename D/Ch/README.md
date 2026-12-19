@@ -121,8 +121,11 @@ decimal JSON numbers with their declared scale. Nested arrays through 128
 dimensions are supported when the innermost elements use a supported scalar
 type or supported tuple, including arrays used as map values. Inside
 `Array(Tuple(...))`, Map members support scalar and scalar-array values,
-including nullable values and nested Maps. Nested Tuple members and
-tuple-valued Map entries inside those arrays are not supported yet. Arrays deeper than
+including nullable values and nested Maps. A direct nested Tuple member is
+supported when its fields are supported scalars, scalar arrays, or Maps with
+supported scalar/scalar-array values, including nullable values and nested
+Maps. Deeper nested Tuples and tuple-valued Map entries inside those arrays
+remain unsupported. Arrays deeper than
 128 dimensions are not supported yet. Map values may be nested Maps or Tuples
 with supported fields, or arrays of supported tuples. Tuple-field Map chains
 are decoded iteratively through the 64-level overall type-depth bound when the
