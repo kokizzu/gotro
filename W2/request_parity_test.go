@@ -269,6 +269,7 @@ func TestW2GotroRequestHeadersParity(t *testing.T) {
 		t.Run(strconv.Itoa(line+1), func(t *testing.T) {
 			raw := strings.ReplaceAll(fields[1], `\r\n`, "\r\n")
 			raw = strings.ReplaceAll(raw, "@SP", " ")
+			raw = strings.ReplaceAll(raw, "@TAB", "\t")
 			req := fasthttp.AcquireRequest()
 			t.Cleanup(func() { fasthttp.ReleaseRequest(req) })
 			if fields[0] == "empty-special-fields" {

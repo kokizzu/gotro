@@ -1229,7 +1229,7 @@ fn verify_gotro_request_headers_parity() {
         if line.len == 0 || line[0] == '#' { continue; }
         let fields = S::Split(line, "\t");
         assert(fields.len == 9);
-        let request_text = S::Replace(S::Replace(fields[1], "\\r\\n", "\r\n"), "@SP", " ");
+        let request_text = S::Replace(S::Replace(S::Replace(fields[1], "\\r\\n", "\r\n"), "@SP", " "), "@TAB", "\t");
         var req = http::Request { .. };
         var status: i64 = 0;
         if fields[0] == "identity-transfer-encoding-snapshot" ||
@@ -1284,7 +1284,7 @@ fn verify_gotro_request_headers_parity() {
         }
         cases++;
     }
-    assert(cases == 20);
+    assert(cases == 22);
 }
 
 fn verify_request_context_host_proto_parity() {
