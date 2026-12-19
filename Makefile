@@ -72,6 +72,7 @@ test-s-quotes-parity:
 
 .PHONY: test-w2-mail
 .PHONY: test-w2-session
+.PHONY: test-w2-query-parity
 verify-tarantool-stack:
 	bash ./scripts/verify-tarantool-stack.sh
 
@@ -250,6 +251,11 @@ test-w2-ajax-parity:
 test-w2-posts-parity:
 	go test -count=1 ./W -run '^TestPosts(Bool|Json|Fields)SharedParityFixture$$'
 	$(MAKE) -s goose-test-file TEST_FILE=W2/Posts_test.goose
+
+# Shared Go/Goose acceptance cases for W.QueryParams' fasthttp decoding behavior.
+test-w2-query-parity:
+	go test -count=1 ./W -run '^TestQueryParamsSharedParityFixture$$'
+	$(MAKE) -s goose-test-file TEST_FILE=W2/QueryParams_test.goose
 
 # Go/Goose parity for Go-compatible float32 route constraint syntax and range.
 test-w2-float32-constraint-parity:

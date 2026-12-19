@@ -1,0 +1,12 @@
+# request-target|name|value decoded like fasthttp.Args.Peek; @empty@ means empty
+/items?value=first&value=second|value|first
+/items?value=hello+world|value|hello world
+/items?value=hello%20world|value|hello world
+/items?value=bad%ZZescape|value|bad%ZZescape
+/items?value=bad%1Gescape|value|bad%1Gescape
+/items?value=bad%|value|bad%
+/items?value=bad%A|value|bad%A
+/items?value=left;other=right|value|left;other=right
+/items?val%75e=encoded-key|value|encoded-key
+/items?val%G1=ignored&value=normal|value|normal
+/items?value=|value|@empty@

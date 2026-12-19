@@ -1045,8 +1045,10 @@ and URI forms that fall back to the Host field.
 `RequestFirstPath` strips the query before returning the first path segment,
 matching the legacy Go `W.Context.FirstPath` behavior even when the query
 contains slashes.
-`RequestQuery` returns a decoded string; `RequestQueryInt` and
-`RequestQueryFloat` provide the legacy query-only numeric conversions.
+`RequestQuery` mirrors `fasthttp.Args.Peek`: it returns the first duplicate,
+turns `+` into a space, decodes valid percent escapes, and preserves malformed
+percent escapes literally. `RequestQueryInt` and `RequestQueryFloat` provide the
+legacy query-only numeric conversions.
 `RequestId` preserves an inbound `X-Request-ID` or generates an `r-`-prefixed
 ID with 128 random bits, a concurrency-safe default. `SetRequestId` stores the
 ID on `ResponseCommon`, and `BeginResponse` echoes it in the response header.

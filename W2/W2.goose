@@ -3146,14 +3146,64 @@ fn RouteParamJsonStrArr(
     return S::JsonToStrArr(RouteParam(req, method, path, name));
 }
 
-// RequestQuery returns a percent-decoded query value. A '+' is a space, as in
-// Fiber's query parser.
+// RequestQuery matches fasthttp.Args.Peek: it returns the first matching value,
+// treats '+' as a space, decodes valid percent escapes, and preserves malformed
+// percent escapes literally.
 fn RequestQuery(req: const http::Request&, name: const u8[:]) -> u8[>..] {
-    let raw, found = http::query_of(req.target, name);
-    guard found else { return []; }
-    var value: u8[>..] = [];
-    guard http::decode(raw, value, true) else { return []; }
-    return value;
+    let query_start = find(req.target, "?");
+    if query_start < 0 { return []; }
+    let fragment_start = find(req.target, "#");
+    if fragment_start >= 0 && fragment_start < query_start { return []; }
+    let query_end = if fragment_start < 0 { req.target.len } else { fragment_start };
+    let query = req.target[query_start + 1..query_end];
+
+    var cursor = 0;
+    while cursor <= query.len {
+        let separator_offset = find(query[cursor..], "&");
+        let pair_end = if separator_offset < 0 { query.len } else { cursor + separator_offset };
+        let pair = query[cursor..pair_end];
+        let equals = find(pair, "=");
+        let raw_name = if equals < 0 { pair } else { pair[..equals] };
+        let raw_value = if equals < 0 { pair[..0] } else { pair[equals + 1..] };
+        if request_query_decode(raw_name) == name { return request_query_decode(raw_value); }
+        if separator_offset < 0 { break; }
+        cursor = pair_end + 1;
+    }
+    return [];
+}
+
+// fasthttp's query parser keeps malformed '%' sequences unchanged rather than
+// rejecting the whole value, while still decoding valid escapes and '+' spaces.
+fn request_query_decode(raw: const u8[:]) -> u8[>..] {
+    var decoded: u8[>..] = [];
+    var index = 0;
+    while index < raw.len {
+        if raw[index] == '+' {
+            decoded.push(' ');
+            index++;
+        } else if raw[index] == '%' && index + 2 < raw.len {
+            let high = request_query_hex(raw[index + 1]);
+            let low = request_query_hex(raw[index + 2]);
+            if high >= 0 && low >= 0 {
+                decoded.push(((high << 4) | low) as! u8);
+                index += 3;
+            } else {
+                decoded.push('%');
+                index++;
+            }
+        } else {
+            decoded.push(raw[index]);
+            index++;
+        }
+    }
+    return decoded;
+}
+
+fn request_query_hex(byte: u8) -> i64 {
+    if byte >= '0' && byte <= '9' { return byte - '0'; }
+    if byte >= 'a' && byte <= 'f' { return byte - 'a' + 10; }
+    if byte >= 'A' && byte <= 'F' { return byte - 'A' + 10; }
+    return -1;
 }
 
 fn RequestQueryInt(req: const http::Request&, name: const u8[:]) -> i64 {
