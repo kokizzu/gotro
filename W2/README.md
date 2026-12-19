@@ -338,6 +338,11 @@ without query fallback. They return the first value or all duplicate values
 in source order and preserve present-empty values. The caller supplies the
 already-read body. Use `RequestPostFields` when a last-value-wins map is the
 desired representation.
+`RequestPostArgBool`, `RequestPostArgUint`, and `RequestPostArgUfloat` apply
+the corresponding `fasthttp.Args` typed getter semantics to the first decoded
+value, sharing conversion logic with W2's query getters. The numeric helpers
+return `-1,false` for missing or invalid input; their `OrZero` variants return
+zero on failure.
 `PostsGetJsonMap`, `PostsGetJsonStrArr`, `PostsGetJsonIntArr`, and
 `PostsGetJsonObjArr` parse a decoded form value and return a success flag.
 Dynamic maps and arrays use owned `X::Any`; the object-array helper accepts

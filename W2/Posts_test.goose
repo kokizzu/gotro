@@ -184,6 +184,36 @@ fn main() {
     assert(text_args_status == 200);
     let text_arg, text_arg_found = W2Http::RequestPostArg(text_args_req, "name=body", "name");
     assert(!text_arg_found && text_arg.len == 0);
+    let typed_post_fixture = L::ReadFile("W/posts_typed_parity.tsv");
+    assert(typed_post_fixture.len > 0);
+    let typed_post_lines = S::Split(typed_post_fixture, "\n");
+    var typed_post_cases = 0;
+    for line in typed_post_lines {
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 7);
+        let typed_post_req, typed_post_status = http::parse(
+            "POST /posts HTTP/1.1\r\nHost: example.test\r\nContent-Type: application/x-www-form-urlencoded\r\n\r\n",
+        );
+        assert(typed_post_status == 200);
+        assert(W2Http::RequestPostArgBool(typed_post_req, fields[0], fields[1]) == (fields[2] == "true"));
+        let uint_value, uint_ok = W2Http::RequestPostArgUint(typed_post_req, fields[0], fields[1]);
+        let want_uint = S::ToI(fields[3]);
+        let want_uint_ok = fields[4] == "true";
+        assert(uint_value == want_uint && uint_ok == want_uint_ok);
+        let uint_zero = W2Http::RequestPostArgUintOrZero(typed_post_req, fields[0], fields[1]);
+        let want_uint_zero = if want_uint_ok { want_uint } else { 0 };
+        assert(uint_zero == want_uint_zero);
+        let ufloat_value, ufloat_ok = W2Http::RequestPostArgUfloat(typed_post_req, fields[0], fields[1]);
+        let want_ufloat = S::ToF(fields[5]);
+        let want_ufloat_ok = fields[6] == "true";
+        assert(ufloat_value == want_ufloat && ufloat_ok == want_ufloat_ok);
+        let ufloat_zero = W2Http::RequestPostArgUfloatOrZero(typed_post_req, fields[0], fields[1]);
+        let want_ufloat_zero = if want_ufloat_ok { want_ufloat } else { 0.0 };
+        assert(ufloat_zero == want_ufloat_zero);
+        typed_post_cases++;
+    }
+    assert(typed_post_cases == 28);
     print("Gotro Goose W.Posts.FromContext parity: ok");
 
     let format_fixture = L::ReadFile("W/posts_format_parity.tsv");

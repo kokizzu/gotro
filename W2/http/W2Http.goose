@@ -2533,6 +2533,69 @@ fn RequestPostArgValues(req: const http::Request&, body: const u8[:], name: cons
     return values;
 }
 
+// RequestPostArgBool matches fasthttp.Args.GetBool using the first decoded
+// URL-encoded body argument; missing and unrecognized values are false.
+fn RequestPostArgBool(req: const http::Request&, body: const u8[:], name: const u8[:]) -> bool {
+    let value, _ = RequestPostArg(req, body, name);
+    return ParseFasthttpBoolArg(value);
+}
+
+// RequestPostArgUint matches fasthttp.Args.GetUint for the first decoded body
+// argument and returns -1,false for an invalid value.
+fn RequestPostArgUint(req: const http::Request&, body: const u8[:], name: const u8[:]) -> i64, bool {
+    let value, _ = RequestPostArg(req, body, name);
+    return ParseFasthttpUintArg(value);
+}
+
+// RequestPostArgUintOrZero matches fasthttp.Args.GetUintOrZero.
+fn RequestPostArgUintOrZero(req: const http::Request&, body: const u8[:], name: const u8[:]) -> i64 {
+    let value, ok = RequestPostArgUint(req, body, name);
+    if !ok { return 0; }
+    return value;
+}
+
+// RequestPostArgUfloat matches fasthttp.Args.GetUfloat for the first decoded
+// body argument and returns -1,false for an invalid value.
+fn RequestPostArgUfloat(req: const http::Request&, body: const u8[:], name: const u8[:]) -> f64, bool {
+    let value, _ = RequestPostArg(req, body, name);
+    return ParseFasthttpUfloatArg(value);
+}
+
+// RequestPostArgUfloatOrZero matches fasthttp.Args.GetUfloatOrZero.
+fn RequestPostArgUfloatOrZero(req: const http::Request&, body: const u8[:], name: const u8[:]) -> f64 {
+    let value, ok = RequestPostArgUfloat(req, body, name);
+    if !ok { return 0.0; }
+    return value;
+}
+
+// ParseFasthttpBoolArg matches Args.GetBool's exact accepted true spellings.
+fn ParseFasthttpBoolArg(value: const u8[:]) -> bool {
+    return value == "1" || value == "t" || value == "T" || value == "true" || value == "TRUE" ||
+        value == "True" || value == "y" || value == "yes" || value == "Y" || value == "YES" || value == "Yes";
+}
+
+// ParseFasthttpUintArg matches fasthttp's nonnegative decimal parser.
+fn ParseFasthttpUintArg(value: const u8[:]) -> i64, bool {
+    if value.len == 0 { return -1, false; }
+    var parsed: i64 = 0;
+    for byte in value {
+        if byte < '0' || byte > '9' { return -1, false; }
+        let digit = (byte - '0') as i64;
+        if parsed > (9223372036854775807 - digit) / 10 { return -1, false; }
+        parsed = parsed * 10 + digit;
+    }
+    return parsed, true;
+}
+
+// ParseFasthttpUfloatArg matches fasthttp.ParseUfloat and its negative-value
+// rejection. Goose returns a status flag instead of a Go error.
+fn ParseFasthttpUfloatArg(value: const u8[:]) -> f64, bool {
+    if value.len == 0 { return -1.0, false; }
+    let parsed, ok = S::AsF(value);
+    if !ok || parsed < 0.0 { return -1.0, false; }
+    return parsed, true;
+}
+
 fn request_method_parses_urlencoded_form(req: const http::Request&) -> bool {
     return req.method == "POST" || req.method == "PUT" || req.method == "PATCH";
 }

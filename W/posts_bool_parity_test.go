@@ -3,6 +3,7 @@ package W
 import (
 	"encoding/json"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -174,5 +175,55 @@ func TestPostsFieldsSharedParityFixture(t *testing.T) {
 	textCtx := &Context{RequestCtx: newTestRequestCtx("POST", "/posts", "name=body", "text/plain")}
 	if got := textCtx.Posts().Args.Has("name"); got {
 		t.Error("PostArgs.Has(name) = true for a non-form content type")
+	}
+	typedContents, err := os.ReadFile("posts_typed_parity.tsv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for lineNumber, line := range strings.Split(string(typedContents), "\n") {
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		fields := strings.Split(line, "|")
+		if len(fields) != 7 {
+			t.Fatalf("typed Posts fixture line %d has %d fields: %q", lineNumber+1, len(fields), line)
+		}
+		ctx := &Context{RequestCtx: newTestRequestCtx("POST", "/posts", fields[0], "application/x-www-form-urlencoded")}
+		args := ctx.Posts().Args
+		if got, want := args.GetBool(fields[1]), fields[2] == "true"; got != want {
+			t.Errorf("typed Posts fixture line %d GetBool(%q) = %t, want %t", lineNumber+1, fields[1], got, want)
+		}
+		wantUint, err := strconv.Atoi(fields[3])
+		if err != nil {
+			t.Fatalf("typed Posts fixture line %d has invalid expected uint: %v", lineNumber+1, err)
+		}
+		wantUintOK := fields[4] == "true"
+		gotUint, uintErr := args.GetUint(fields[1])
+		if (uintErr == nil) != wantUintOK || gotUint != wantUint {
+			t.Errorf("typed Posts fixture line %d GetUint(%q) = %d, ok=%t; want %d, ok=%t", lineNumber+1, fields[1], gotUint, uintErr == nil, wantUint, wantUintOK)
+		}
+		wantUintZero := wantUint
+		if !wantUintOK {
+			wantUintZero = 0
+		}
+		if got := args.GetUintOrZero(fields[1]); got != wantUintZero {
+			t.Errorf("typed Posts fixture line %d GetUintOrZero(%q) = %d, want %d", lineNumber+1, fields[1], got, wantUintZero)
+		}
+		wantUfloat, err := strconv.ParseFloat(fields[5], 64)
+		if err != nil {
+			t.Fatalf("typed Posts fixture line %d has invalid expected ufloat: %v", lineNumber+1, err)
+		}
+		wantUfloatOK := fields[6] == "true"
+		gotUfloat, ufloatErr := args.GetUfloat(fields[1])
+		if (ufloatErr == nil) != wantUfloatOK || gotUfloat != wantUfloat {
+			t.Errorf("typed Posts fixture line %d GetUfloat(%q) = %g, ok=%t; want %g, ok=%t", lineNumber+1, fields[1], gotUfloat, ufloatErr == nil, wantUfloat, wantUfloatOK)
+		}
+		wantUfloatZero := wantUfloat
+		if !wantUfloatOK {
+			wantUfloatZero = 0
+		}
+		if got := args.GetUfloatOrZero(fields[1]); got != wantUfloatZero {
+			t.Errorf("typed Posts fixture line %d GetUfloatOrZero(%q) = %g, want %g", lineNumber+1, fields[1], got, wantUfloatZero)
+		}
 	}
 }
