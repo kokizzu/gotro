@@ -151,5 +151,22 @@ fn main() {
     assert(RamCache::GetValue(cache, "expires").kind == Dummy::ValueKindMissing);
 
     assert(RamCache::GetValue(cache, "counter").kind == Dummy::ValueKindMissing);
+
+    assert(RamCache::InitBytes(cache, 60, 200000));
+    var max_key: u8[>..] = [];
+    for _ in 65535 { max_key.push('k'); }
+    assert(RamCache::store_with_ttl(cache, max_key, Dummy::Int(1), 60, 100));
+    assert(cache.live_entries == 1);
+    RamCache::ClearAll(cache);
+
+    assert(RamCache::InitBytes(cache, 60, 200000));
+    assert(RamCache::store_with_ttl(cache, "expired-before-invalid-write", Dummy::Int(7), 1, 100));
+    var overlong_key: u8[>..] = [];
+    for _ in 65536 { overlong_key.push('x'); }
+    assert(!RamCache::store_with_ttl(cache, overlong_key, Dummy::Int(8), 60, 102));
+    assert(cache.live_entries == 1);
+    let preserved_before_expiry = RamCache::get_value_at(cache, "expired-before-invalid-write", 100);
+    assert(preserved_before_expiry.kind == Dummy::ValueKindInt && preserved_before_expiry.integer == 7);
+
     print("Gotro Goose D ram cache tests: ok");
 }

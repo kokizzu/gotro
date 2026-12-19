@@ -14,6 +14,7 @@ namespace RamCache;
 // BigCache stores a one-byte marker with an 18-byte header; its byte queue
 // adds a four-byte length header for each record.
 const CacheEntryOverhead: i64 = 23;
+const CacheMaxKeyLength:  i64 = 65535;
 const CacheHashOffset:    u64 = 14695981039346656037;
 const CacheHashPrime:     u64 = 1099511628211;
 
@@ -316,9 +317,8 @@ fn store_with_ttl(
         let _, valid = X::AnyFromMsgp(value.text);
         if !valid { return false; }
     }
-    if now > 9223372036854775807 - ttl_seconds { return false; }
+    if now > 9223372036854775807 - ttl_seconds || key.len > CacheMaxKeyLength { return false; }
     expire_oldest_if_needed(cache, now);
-    if key.len > 65535 { return false; }
     let hash = key_hash(key);
     var index = find(cache, key);
     let is_new = index < 0;

@@ -2,8 +2,12 @@ package D
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/allegro/bigcache"
+	cmap "github.com/orcaman/concurrent-map"
 )
 
 func TestRamCachePerEntryTTL(t *testing.T) {
@@ -76,6 +80,40 @@ func TestRamCachePerEntryTTL(t *testing.T) {
 	}
 	if got := cache.Get("invalid-ttl"); got != nil {
 		t.Errorf("zero-TTL value = %#v, want nil", got)
+	}
+}
+
+func TestRamCacheKeyLengthBoundary(t *testing.T) {
+	cache := &RamCache{store: cmap.New()}
+	cfg := bigcache.DefaultConfig(time.Minute)
+	cfg.Shards = 1
+	cfg.MaxEntriesInWindow = 1
+	cfg.HardMaxCacheSize = 1
+	cfg.OnRemove = func(key string, _ []byte) { cache.store.Remove(key) }
+	var err error
+	cache.evictionLogic, err = bigcache.NewBigCache(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cache.evictionLogic.Close()
+
+	maxKey := strings.Repeat("k", maxRamCacheKeyLength)
+	if !cache.SetValueTTL(maxKey, "within limit", 60) {
+		t.Fatal("SetValueTTL rejected a key that fits BigCache's uint16 key length")
+	}
+	if got := cache.evictionLogic.Len(); got != 1 {
+		t.Fatalf("BigCache.Len() after maximum-length key = %d, want 1", got)
+	}
+
+	tooLongKey := strings.Repeat("x", maxRamCacheKeyLength+1)
+	if cache.SetValueTTL(tooLongKey, "over limit", 60) {
+		t.Fatal("SetValueTTL accepted a key that overflows BigCache's uint16 key length")
+	}
+	if got := cache.evictionLogic.Len(); got != 1 {
+		t.Fatalf("BigCache.Len() after rejected key = %d, want 1", got)
+	}
+	if got := cache.GetValue(maxKey); got != "within limit" {
+		t.Fatalf("maximum-length key value = %#v, want preserved value", got)
 	}
 }
 

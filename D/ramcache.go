@@ -18,6 +18,7 @@ import (
 )
 
 const maxInt64 = int64(^uint64(0) >> 1)
+const maxRamCacheKeyLength = (1 << 16) - 1
 
 type ramCacheValue struct {
 	value     any
@@ -63,7 +64,8 @@ func (r *RamCache) SetValue(key string, value any) bool {
 }
 
 // SetValueTTL stores value for ttlSeconds. It returns false for nonpositive
-// TTLs, timestamp overflow, or when BigCache cannot store its eviction marker.
+// TTLs, timestamp overflow, keys longer than BigCache's uint16 key header, or
+// when BigCache cannot store its eviction marker.
 func (r *RamCache) SetValueTTL(key string, value any, ttlSeconds int64) bool {
 	return r.setValueTTLTagged(key, value, ttlSeconds, false, false)
 }
@@ -91,7 +93,7 @@ func (r *RamCache) setValueTTLAt(key string, value any, ttlSeconds, now int64) b
 }
 
 func (r *RamCache) setValueTTLLocked(key string, value any, ttlSeconds, now int64, isAny, isJSON bool) bool {
-	if ttlSeconds <= 0 || now > maxInt64-ttlSeconds {
+	if ttlSeconds <= 0 || now > maxInt64-ttlSeconds || len(key) > maxRamCacheKeyLength {
 		return false
 	}
 	if r.evictionLogic == nil || r.evictionLogic.Set(key, []byte{1}) != nil {
