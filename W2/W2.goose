@@ -5277,17 +5277,25 @@ fn RequestModelIdInt(model: const RequestModel&) -> i64 {
     return S::ToI(model.Id);
 }
 
-// RequestFirstPath matches W.Context.FirstPath: remove the query before
-// returning the first path segment, including when the query contains slashes.
+// RequestFirstPath matches W.Context.FirstPath for origin and absolute URIs,
+// removing authority and query before returning the first path segment.
 fn RequestFirstPath(req: const http::Request&) -> u8[>..] {
-    let target = req.target;
-    if target.len == 0 { return ""; }
-    let query = find(target, "?");
-    let path = if query < 0 { target } else { target[..query] };
-    if path.len <= 1 { return ""; }
-    let next_slash = find(path[1..], "/");
-    if next_slash < 0 { return str(path[1..]); }
-    return str(path[1..next_slash + 1]);
+    var uri = req.target;
+    if uri.len == 0 { return ""; }
+    let scheme_end = find(uri, "://");
+    if scheme_end >= 0 {
+        let authority_and_path = uri[scheme_end + 3..];
+        let slash = find(authority_and_path, "/");
+        let query = find(authority_and_path, "?");
+        if slash < 0 || (query >= 0 && query < slash) { return ""; }
+        uri = authority_and_path[slash..];
+    }
+    let query = find(uri, "?");
+    var path = if query < 0 { uri } else { uri[..query] };
+    if path.len > 0 && path[0] == '/' { path = path[1..]; }
+    let next_slash = find(path, "/");
+    if next_slash < 0 { return str(path); }
+    return str(path[..next_slash]);
 }
 
 // NewAjax creates the explicit X::Any map used by the Goose replacement for

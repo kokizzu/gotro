@@ -1047,9 +1047,10 @@ The twelve-case Go/Goose fixture compares these context helpers with a parsed
 fasthttp request, including conflicting forwarded-host values, duplicate and
 case-sensitive scheme headers, absolute URIs with userinfo, CONNECT authority,
 and URI forms that fall back to the Host field.
-`RequestFirstPath` strips the query before returning the first path segment,
-matching the legacy Go `W.Context.FirstPath` behavior even when the query
-contains slashes.
+`RequestFirstPath` handles origin-form and absolute-form request targets,
+strips the absolute URI authority, and removes the query before returning the
+first path segment. A query before any absolute-form path yields an empty
+segment, matching the legacy Go `W.Context.FirstPath` behavior.
 `RequestQuery` mirrors `fasthttp.Args.Peek`: it returns the first duplicate,
 turns `+` into a space, decodes valid percent escapes, and preserves malformed
 percent escapes literally. `RequestQueryInt` and `RequestQueryFloat` provide the

@@ -1415,7 +1415,7 @@ fn main() {
         assert(W2::RequestIsAjax(req) == (fields[3] == "true"));
         case_count++;
     }
-    assert(case_count == 8);
+    assert(case_count == 11);
 
     let binding_fixture = L::ReadFile("W2/testdata/request_binding_parity.tsv");
     assert(binding_fixture.len > 0);
