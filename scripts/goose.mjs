@@ -2454,7 +2454,7 @@ async function runClickHouseIntegration() {
   ]);
   const timezoneQuery = "SELECT toDateTime(1700000000, 'Asia/Jakarta') AS local_time, toDateTime64('2023-11-14 22:13:20.123', 3, 'Asia/Jakarta') AS local_time64, toDateTime64('2024-07-01 02:00:00.456', 3, 'Europe/Amsterdam') AS dst_time64, toDateTime64('2023-11-14 22:13:20.123', 3) AS server_time64, [toDateTime(1700000000, 'Asia/Jakarta')] AS array_time, map('one', toDateTime64('2023-11-14 22:13:20.123', 3, 'Asia/Jakarta')) AS map_time, tuple(toDateTime(1700000000, 'Asia/Jakarta'), toDateTime64('2024-07-01 02:00:00.456', 3, 'Europe/Amsterdam')) AS tuple_time, [[toDateTime64('2023-11-14 22:13:20.123', 3, 'Asia/Jakarta')]] AS nested_array_time, map('one', tuple(toDateTime(1700000000, 'Asia/Jakarta'), toDateTime64('2024-07-01 02:00:00.456', 3, 'Europe/Amsterdam'))) AS map_tuple_time, [toDateTime64('2023-11-14 22:13:20.123', 3)] AS server_array_time, [(1, 'alpha'), (2, 'beta')] AS tuple_array_time, [[(1, 'alpha'), (2, 'beta')], []] AS nested_tuple_array_time, map('group', [(toInt32(1), 'alpha')]) AS map_tuple_array_time, tuple(toInt32(7), CAST([(toInt32(1), 'alpha'), (toInt32(2), 'beta')], 'Array(Tuple(Int32, String))')) AS tuple_array_field, tuple('group', CAST([[(toInt32(3), 'gamma')], []], 'Array(Array(Tuple(Int32, String)))')) AS nested_tuple_array_field, CAST(tuple(CAST([(toInt32(31), ('chapter', (toInt32(41), 'deep-a'))), (toInt32(32), ('verse', CAST(NULL, 'Nullable(Tuple(score Int32, marker String))')))], 'Array(Tuple(id Int32, metadata Tuple(label String, details Nullable(Tuple(score Int32, marker String)))))')), 'Tuple(array_deep_tuple Array(Tuple(id Int32, metadata Tuple(label String, details Nullable(Tuple(score Int32, marker String))))))') AS deep_tuple_array_field";
   const timezoneQueryPacket = nativeQueryRequest(timezoneQuery);
-  const arrayMapTupleFieldArraysQuery = "SELECT CAST([map('records', [(toInt32(1), CAST([toInt16(2), toInt16(3)], 'Array(Int16)'), 'alpha'), (toInt32(2), CAST([], 'Array(Int16)'), CAST(NULL, 'Nullable(String)'))])], 'Array(Map(String, Array(Tuple(id Int32, scores Array(Int16), label Nullable(String)))))') AS array_map_tuple_field_arrays";
+  const arrayMapTupleFieldArraysQuery = "SELECT CAST([map('records', [(toInt32(1), CAST([toInt16(2), toInt16(3)], 'Array(Int16)'), tuple('alpha', toInt16(4)), map('a', toInt16(5))), (toInt32(2), CAST([], 'Array(Int16)'), tuple('beta', toInt16(6)), map('b', toInt16(7)))])], 'Array(Map(String, Array(Tuple(id Int32, scores Array(Int16), metadata Tuple(label String, score Int16), labels Map(String, Int16)))))') AS array_map_tuple_field_arrays";
   const arrayMapTupleFieldArraysQueryPacket = nativeQueryRequest(arrayMapTupleFieldArraysQuery);
   const timezoneResultBlock = Buffer.from([
     1, 0, 1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0,
@@ -2492,10 +2492,11 @@ async function runClickHouseIntegration() {
   const arrayMapTupleFieldArraysResultBlock = Buffer.from([
     1, 0, 1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0,
     1, 1,
-    ...chString('array_map_tuple_field_arrays'), ...chString('Array(Map(String, Array(Tuple(id Int32, scores Array(Int16), label Nullable(String)))))'), 0,
+    ...chString('array_map_tuple_field_arrays'), ...chString('Array(Map(String, Array(Tuple(id Int32, scores Array(Int16), metadata Tuple(label String, score Int16), labels Map(String, Int16)))))'), 0,
     ...uint64LE(1), ...uint64LE(1), ...chString('records'), ...uint64LE(2),
     ...int32LE(1), ...int32LE(2), ...uint64LE(2), ...uint64LE(2), 2, 0, 3, 0,
-    0, 1, ...chString('alpha'), ...chString(''),
+    ...chString('alpha'), ...chString('beta'), 4, 0, 6, 0,
+    ...uint64LE(1), ...uint64LE(2), ...chString('a'), ...chString('b'), 5, 0, 7, 0,
     5,
   ]);
   const emptyBlock = [1, 0, 1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0, 5];

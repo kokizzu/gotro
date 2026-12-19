@@ -926,13 +926,13 @@ fn main() {
         "Array(Map(String, Array(Tuple(id Int32, label Nullable(String)))))",
     );
     let array_map_tuple_field_arrays_type_kind, array_map_tuple_field_arrays_type_width = Native::clickhouse_native_cell_layout(
-        "Array(Map(String, Array(Tuple(id Int32, scores Array(Int16), label Nullable(String)))))",
+        "Array(Map(String, Array(Tuple(id Int32, scores Array(Int16), metadata Tuple(label String, score Int16), labels Map(String, Int16)))))",
     );
     let _, unsupported_array_map_tuple_arrays_supported = Native::clickhouse_native_array_map_json_type(
         "Array(Map(String, Array(Tuple(Unsupported))))",
     );
     let _, array_map_tuple_field_arrays_supported = Native::clickhouse_native_array_map_json_type(
-        "Array(Map(String, Array(Tuple(id Int32, scores Array(Int16), label Nullable(String)))))",
+        "Array(Map(String, Array(Tuple(id Int32, scores Array(Int16), metadata Tuple(label String, score Int16), labels Map(String, Int16)))))",
     );
     let array_map_tuple_fields, _, array_map_tuple_supported = Native::clickhouse_native_tuple_json_fields(
         "Tuple(values Array(Map(String, Nullable(String))))",

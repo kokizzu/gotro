@@ -778,7 +778,7 @@ fn main() {
     var array_map_tuple_field_arrays_result = Native::ClickHouseNativeResult { .. };
     let array_map_tuple_field_arrays_error = Native::ClickHouseNativeQuery(
         timezone_client,
-        "SELECT CAST([map('records', [(toInt32(1), CAST([toInt16(2), toInt16(3)], 'Array(Int16)'), 'alpha'), (toInt32(2), CAST([], 'Array(Int16)'), CAST(NULL, 'Nullable(String)'))])], 'Array(Map(String, Array(Tuple(id Int32, scores Array(Int16), label Nullable(String)))))') AS array_map_tuple_field_arrays",
+        "SELECT CAST([map('records', [(toInt32(1), CAST([toInt16(2), toInt16(3)], 'Array(Int16)'), tuple('alpha', toInt16(4)), map('a', toInt16(5))), (toInt32(2), CAST([], 'Array(Int16)'), tuple('beta', toInt16(6)), map('b', toInt16(7)))])], 'Array(Map(String, Array(Tuple(id Int32, scores Array(Int16), metadata Tuple(label String, score Int16), labels Map(String, Int16)))))') AS array_map_tuple_field_arrays",
         array_map_tuple_field_arrays_result,
     );
     if array_map_tuple_field_arrays_error.code != 0 {
@@ -789,7 +789,7 @@ fn main() {
     let array_map_tuple_field_arrays_json, array_map_tuple_field_arrays_json_ok = Native::ClickHouseNativeResultJson(
         array_map_tuple_field_arrays_result, 0, 0,
     );
-    assert(array_map_tuple_field_arrays_json_ok && array_map_tuple_field_arrays_json == "[{\"records\":[{\"id\":1,\"scores\":[2,3],\"label\":\"alpha\"},{\"id\":2,\"scores\":[],\"label\":null}]}]");
+    assert(array_map_tuple_field_arrays_json_ok && array_map_tuple_field_arrays_json == "[{\"records\":[{\"id\":1,\"scores\":[2,3],\"metadata\":{\"label\":\"alpha\",\"score\":4},\"labels\":{\"a\":5}},{\"id\":2,\"scores\":[],\"metadata\":{\"label\":\"beta\",\"score\":6},\"labels\":{\"b\":7}}]}]");
     Native::ClickHouseNativeClose(timezone_client);
     print("Gotro Goose ClickHouse native row integration test: ok");
 }
