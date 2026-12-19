@@ -1,0 +1,151 @@
+package W
+
+import (
+	"os"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/valyala/fasthttp"
+)
+
+func TestArgsMutationSharedParity(t *testing.T) {
+	contents, err := os.ReadFile("args_mutation_parity.tsv")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for lineNumber, line := range strings.Split(string(contents), "\n") {
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		fields := strings.Split(line, "|")
+		if len(fields) != 6 {
+			t.Fatalf("fixture line %d has %d fields: %q", lineNumber+1, len(fields), line)
+		}
+		var args fasthttp.Args
+		args.Parse(fields[0])
+		if got, want := args.Len(), mustAtoi(t, fields[1]); got != want {
+			t.Errorf("fixture line %d Len() = %d, want %d", lineNumber+1, got, want)
+		}
+		wantKeys := strings.Split(fields[2], ",")
+		wantValues := strings.Split(fields[3], ",")
+		if len(wantKeys) != len(wantValues) || len(wantKeys) != args.Len() {
+			t.Fatalf("fixture line %d has inconsistent expected entry counts", lineNumber+1)
+		}
+		index := 0
+		args.VisitAll(func(key, value []byte) {
+			wantKey := fixtureArgValue(wantKeys[index])
+			wantValue := fixtureArgValue(wantValues[index])
+			if got := string(key); got != wantKey {
+				t.Errorf("fixture line %d key[%d] = %q, want %q", lineNumber+1, index, got, wantKey)
+			}
+			if got := string(value); got != wantValue {
+				t.Errorf("fixture line %d value[%d] = %q, want %q", lineNumber+1, index, got, wantValue)
+			}
+			index++
+		})
+		if got := args.String(); got != fields[5] {
+			t.Errorf("fixture line %d String() = %q, want %q", lineNumber+1, got, fields[5])
+		}
+		wantFlag := false
+		for _, key := range wantKeys {
+			if fixtureArgValue(key) == "flag" {
+				wantFlag = true
+				break
+			}
+		}
+		if got := args.Has("flag"); got != wantFlag {
+			t.Errorf("fixture line %d Has(flag) = %t, want %t", lineNumber+1, got, wantFlag)
+		}
+	}
+
+	var args fasthttp.Args
+	args.Parse("a=first&flag&empty=&a=second&=x&&")
+	args.Add("a", "third")
+	args.Set("a", "updated")
+	if got := args.String(); got != "a=updated&flag&empty=&a=second&=x&a=third" {
+		t.Fatalf("Args.Set() result = %q, want first duplicate updated in place", got)
+	}
+	if got := args.PeekMulti("a"); len(got) != 3 || string(got[0]) != "updated" || string(got[1]) != "second" || string(got[2]) != "third" {
+		t.Fatalf("PeekMulti(a) = %q, want [updated second third]", got)
+	}
+	args.SetNoValue("empty")
+	args.AddNoValue("bare")
+	args.Set("flag", "on")
+	args.Del("a")
+	const want = "flag=on&empty&=x&bare"
+	if got := args.String(); got != want {
+		t.Fatalf("mutated Args.String() = %q, want %q", got, want)
+	}
+	if got := args.Peek("empty"); len(got) != 0 || !args.Has("empty") {
+		t.Fatalf("Peek(empty) = %q, Has(empty) = %t; want present empty no-value entry", got, args.Has("empty"))
+	}
+	if got := args.PeekMulti("flag"); len(got) != 1 || string(got[0]) != "on" {
+		t.Fatalf("PeekMulti(flag) = %q, want [on]", got)
+	}
+	var copied fasthttp.Args
+	args.CopyTo(&copied)
+	args.Add("source-only", "1")
+	copied.Set("flag", "copy")
+	if got := copied.String(); got != "flag=copy&empty&=x&bare" {
+		t.Fatalf("CopyTo result = %q, want independent copied entries", got)
+	}
+	if got := args.String(); got != "flag=on&empty&=x&bare&source-only=1" {
+		t.Fatalf("source after independent copy mutation = %q", got)
+	}
+	args.CopyTo(&args)
+	if got := args.String(); got != "flag=on&empty&=x&bare&source-only=1" {
+		t.Fatalf("CopyTo self-copy changed the source: %q", got)
+	}
+	args.Reset()
+	if args.Len() != 0 || args.String() != "" {
+		t.Fatalf("Reset() left entries behind: %q", args.String())
+	}
+	args.Parse("stale=value")
+	args.Parse("")
+	if args.Len() != 0 {
+		t.Fatalf("Parse(empty) did not reset previous values: %q", args.String())
+	}
+	args.Set("fresh", "value")
+	args.SetNoValue("bare")
+	args.Del("missing")
+	if got := args.String(); got != "fresh=value&bare" {
+		t.Fatalf("Set on absent keys or Del on missing key = %q", got)
+	}
+	args.Del("fresh")
+	if got := args.String(); got != "bare" {
+		t.Fatalf("Del(fresh) = %q, want bare", got)
+	}
+}
+
+func TestArgsRequestSharedParity(t *testing.T) {
+	ctx := newTestRequestCtx("GET", "/path?q=first&flag&empty=&q=second&=x", "", "")
+	if got := ctx.QueryArgs().String(); got != "q=first&flag&empty=&q=second&=x" {
+		t.Fatalf("QueryArgs() = %q", got)
+	}
+	ctx = newTestRequestCtx("GET", "/path?q=query", "q=body&flag&empty=", "application/x-www-form-urlencoded")
+	if got := ctx.PostArgs().String(); got != "q=body&flag&empty=" {
+		t.Fatalf("PostArgs() = %q, want body-only form args", got)
+	}
+	ctx = newTestRequestCtx("POST", "/path", "q=ignored", "text/plain")
+	if got := ctx.PostArgs().String(); got != "" {
+		t.Fatalf("PostArgs() for text/plain = %q, want empty", got)
+	}
+}
+
+func fixtureArgValue(value string) string {
+	if value == "@empty@" {
+		return ""
+	}
+	return value
+}
+
+func mustAtoi(t *testing.T, value string) int {
+	t.Helper()
+	result, err := strconv.Atoi(value)
+	if err != nil {
+		t.Fatalf("invalid integer fixture field %q: %v", value, err)
+	}
+	return result
+}

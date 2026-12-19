@@ -1,0 +1,5 @@
+# source|count|keys|values|has-value bits|serialized query
+a=first&flag&empty=&a=second&=x&&|5|a,flag,empty,a,@empty@|first,@empty@,@empty@,second,x|10111|a=first&flag&empty=&a=second&=x
+x=%Q&plus=a+b&multi=a=b=c&flag&=v&|5|x,plus,multi,flag,@empty@|%Q,a b,a=b=c,@empty@,v|11101|x=%25Q&plus=a+b&multi=a%3Db%3Dc&flag&=v
+=&&x=&x|2|x,x|@empty@,@empty@|10|x=&x
+name=%2f&name=%2F|2|name,name|/,/|11|name=%2F&name=%2F

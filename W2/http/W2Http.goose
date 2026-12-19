@@ -2305,6 +2305,248 @@ fn w2_base64_std_encode(input: const u8[:], out: u8[>..]&) {
     }
 }
 
+// Args is a Goose-owned mutable query-argument collection. Keys and values
+// retain insertion order; HasValue distinguishes `key` from `key=`.
+struct ArgsEntry {
+    key_start:    i64,
+    key_length:   i64,
+    value_start:  i64,
+    value_length: i64,
+    has_value:    bool,
+}
+
+root struct Args {
+    entries: ArgsEntry[>..] = [],
+    data:    u8[>..]        = [],
+}
+
+fn ArgsInit(args: Args&) {
+    args.entries = [];
+    args.data = [];
+}
+
+fn ArgsReset(args: Args&) {
+    args.entries = [];
+    args.data = [];
+}
+
+fn ArgsLen(args: Args&) -> i64 {
+    return args.entries.len;
+}
+
+fn ArgsKeyAt(args: Args&, index: i64) -> u8[:] {
+    assert(index >= 0 && index < ArgsLen(args));
+    let entry = args.entries[index];
+    return args.data[entry.key_start..entry.key_start + entry.key_length];
+}
+
+fn ArgsValueAt(args: Args&, index: i64) -> u8[:] {
+    assert(index >= 0 && index < ArgsLen(args));
+    let entry = args.entries[index];
+    return args.data[entry.value_start..entry.value_start + entry.value_length];
+}
+
+fn ArgsHasValueAt(args: Args&, index: i64) -> bool {
+    assert(index >= 0 && index < ArgsLen(args));
+    return args.entries[index].has_value;
+}
+
+fn ArgsParse(args: Args&, source: const u8[:]) {
+    ArgsReset(args);
+    var start = 0;
+    while start < source.len {
+        let remaining = source[start..];
+        let separator = find(remaining, "&");
+        let end = if separator < 0 { source.len } else { start + separator };
+        let pair = source[start..end];
+        if pair.len > 0 {
+            let equals = find(pair, "=");
+            let has_value = equals >= 0;
+            let raw_key = if has_value { pair[..equals] } else { pair };
+            let raw_value = if has_value { pair[equals + 1..] } else { pair[..0] };
+            let key = w2_http_form_arg_decode(raw_key);
+            let value = w2_http_form_arg_decode(raw_value);
+            if key.len > 0 || value.len > 0 {
+                w2_http_args_push(args, key, value, has_value);
+            }
+        }
+        if separator < 0 { break; }
+        start = end + 1;
+    }
+}
+
+fn ArgsCopyTo(source: Args&, destination: Args&) {
+    var copied = Args { .. };
+    ArgsInit(copied);
+    for index in ArgsLen(source) {
+        w2_http_args_push(
+            copied,
+            ArgsKeyAt(source, index),
+            ArgsValueAt(source, index),
+            ArgsHasValueAt(source, index),
+        );
+    }
+    destination.entries = copy(copied.entries);
+    destination.data = copy(copied.data);
+}
+
+fn ArgsPeekEntry(args: Args&, name: const u8[:]) -> u8[>..], bool, bool {
+    for index in ArgsLen(args) {
+        if ArgsKeyAt(args, index) == name {
+            return str(ArgsValueAt(args, index)), ArgsHasValueAt(args, index), true;
+        }
+    }
+    return [], false, false;
+}
+
+fn ArgsPeek(args: Args&, name: const u8[:]) -> u8[>..], bool {
+    let value, _, found = ArgsPeekEntry(args, name);
+    return value, found;
+}
+
+fn ArgsPeekMulti(args: Args&, name: const u8[:]) -> A::StringList {
+    var values = A::NewStringList();
+    for index in ArgsLen(args) {
+        if ArgsKeyAt(args, index) == name {
+            A::StringListPush(values, ArgsValueAt(args, index));
+        }
+    }
+    return values;
+}
+
+fn ArgsHas(args: Args&, name: const u8[:]) -> bool {
+    for index in ArgsLen(args) {
+        if ArgsKeyAt(args, index) == name { return true; }
+    }
+    return false;
+}
+
+fn ArgsAdd(args: Args&, key: const u8[:], value: const u8[:]) {
+    w2_http_args_push(args, key, value, true);
+}
+
+fn ArgsAddNoValue(args: Args&, key: const u8[:]) {
+    w2_http_args_push(args, key, [], false);
+}
+
+fn ArgsSet(args: Args&, key: const u8[:], value: const u8[:]) {
+    w2_http_args_set(args, key, value, true);
+}
+
+fn ArgsSetNoValue(args: Args&, key: const u8[:]) {
+    w2_http_args_set(args, key, [], false);
+}
+
+fn ArgsDel(args: Args&, key: const u8[:]) {
+    var retained = Args { .. };
+    ArgsInit(retained);
+    for index in ArgsLen(args) {
+        if ArgsKeyAt(args, index) != key {
+            w2_http_args_push(
+                retained,
+                ArgsKeyAt(args, index),
+                ArgsValueAt(args, index),
+                ArgsHasValueAt(args, index),
+            );
+        }
+    }
+    args.entries = copy(retained.entries);
+    args.data = copy(retained.data);
+}
+
+fn ArgsString(args: Args&) -> u8[>..] {
+    var result: u8[>..] = [];
+    for index in ArgsLen(args) {
+        if index > 0 { result.push('&'); }
+        w2_http_args_append_quoted(result, ArgsKeyAt(args, index));
+        if ArgsHasValueAt(args, index) {
+            result.push('=');
+            w2_http_args_append_quoted(result, ArgsValueAt(args, index));
+        }
+    }
+    return result;
+}
+
+fn w2_http_args_push(args: Args&, key: const u8[:], value: const u8[:], has_value: bool) {
+    let key_start = args.data.len;
+    args.data.append(key);
+    let value_start = args.data.len;
+    args.data.append(value);
+    args.entries.push(ArgsEntry {
+        key_start:    key_start,
+        key_length:   key.len,
+        value_start:  value_start,
+        value_length: value.len,
+        has_value:    has_value,
+    });
+}
+
+fn w2_http_args_set(args: Args&, key: const u8[:], value: const u8[:], has_value: bool) {
+    var target = -1;
+    for index in ArgsLen(args) {
+        if ArgsKeyAt(args, index) == key {
+            target = index;
+            break;
+        }
+    }
+    if target < 0 {
+        w2_http_args_push(args, key, value, has_value);
+        return;
+    }
+
+    var replaced = Args { .. };
+    ArgsInit(replaced);
+    for index in ArgsLen(args) {
+        if index == target {
+            w2_http_args_push(replaced, key, value, has_value);
+        } else {
+            w2_http_args_push(
+                replaced,
+                ArgsKeyAt(args, index),
+                ArgsValueAt(args, index),
+                ArgsHasValueAt(args, index),
+            );
+        }
+    }
+    args.entries = copy(replaced.entries);
+    args.data = copy(replaced.data);
+}
+
+fn w2_http_args_append_quoted(output: u8[>..]&, value: const u8[:]) {
+    let hex = "0123456789ABCDEF";
+    for byte in value {
+        if (byte >= 'a' && byte <= 'z') || (byte >= 'A' && byte <= 'Z') ||
+            (byte >= '0' && byte <= '9') || byte == '-' || byte == '_' || byte == '.' || byte == '~' {
+            output.push(byte);
+        } else if byte == ' ' {
+            output.push('+');
+        } else {
+            output.push('%');
+            output.push(hex[(byte >> 4) as! i64]);
+            output.push(hex[(byte & 15) as! i64]);
+        }
+    }
+}
+
+// RequestQueryArgs parses the request target's query using fasthttp Args
+// semantics, including permissive malformed escapes and no-value entries.
+fn RequestQueryArgs(req: const http::Request&, args: Args&) {
+    ArgsInit(args);
+    let query_at = find(req.target, "?");
+    if query_at < 0 { return; }
+    var query = req.target[query_at + 1..];
+    let fragment_at = find(query, "#");
+    if fragment_at >= 0 { query = query[..fragment_at]; }
+    ArgsParse(args, query);
+}
+
+// RequestPostArgs parses only URL-encoded body arguments, independent of
+// method, and never falls back to the query string.
+fn RequestPostArgs(req: const http::Request&, body: const u8[:], args: Args&) {
+    ArgsInit(args);
+    if http::has_type(req, "application/x-www-form-urlencoded") { ArgsParse(args, body); }
+}
+
 // RequestQueryValues returns all values for name in query order, percent-
 // decoded with '+' treated as a space, like net/url.Values.
 fn RequestQueryValues(req: const http::Request&, name: const u8[:]) -> A::StringList {

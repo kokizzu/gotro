@@ -54,6 +54,14 @@ migration CLI.
 | `X` | Statically typed conversions plus explicit `X::Any` values and adapters over packed `A::X`, with JSON/MessagePack conversion, checked dynamic-array, string-map, and object-array decoding, nested array/map access, and map updates | Go-compatible dynamic decoders preserve null roots and MessagePack first-value semantics; object-array decoders also accept null elements. `X::Any` owns one dynamic value; `X::AnyArray` aliases the indexed `A::X` root type. Neither inspects custom structs at runtime; the Go-side `M.GenerateGooseStructMapperSource` emits explicit typed converters for supported fields. |
 | `Z` | `TemplateChain` construction from strings or files, cached marker offsets for `#{key}`, `/*!key*/`, `[/*key*/]`, and `{/*key*/}`, explicit reload, and auto-refresh based on file modification time; rendering from homogeneous scalar dictionaries, mixed `TemplateValue` dictionaries, or string-keyed `X::Any` maps, including stateless file rendering | The cache is stored in one growable byte buffer and updated in place. Auto-refresh stats on each render but reads and reparses only when the mtime changes. `TemplateValue` supports null, string, signed/unsigned integer, float, and boolean values. Homogeneous dictionaries accept every Goose integer width, `f32`/`f64`, strings, and booleans, matching Go's scalar `X.ToS` formatting. `ValueString` borrows its input bytes, which must remain alive through rendering. Custom Go values still need an explicit adapter. |
 
+The mutable argument-collection disparity exposed by Go `W.QueryParams` and
+`W.Posts` is partly closed by `W2Http::Args`: Goose now supports parsing,
+indexed iteration, first/all-value reads, add/set/delete, no-value entries,
+copying, request adapters, and fasthttp-compatible query serialization. Goose
+uses indexed iteration and `u8[:]` inputs instead of Go's callback iterators
+and separate byte-slice overloads. Comparator-based sorting and writer APIs
+remain outside this portable Goose surface.
+
 Goose `A::StrJoin`, `StrToInt`, `StrContains`, and `StrAppendIfNotExists` also
 accept the packed `A::StringList` type produced by Goose helpers, as well as
 their slice forms. `StrsAppendIfNotExists` accepts all slice and `StringList`

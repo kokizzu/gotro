@@ -1083,13 +1083,18 @@ separate from the net/http-style `W2Http::RequestQueryValues` helper.
 `RequestQueryUint` and `RequestQueryUfloat` return `(value, parsed_ok)`; they
 return `-1,false` for the same invalid inputs as Go's error-returning getters.
 Their `OrZero` variants match the corresponding Go helpers.
-Go `W.QueryParams` and `W.Posts` also embed mutable `*fasthttp.Args`, exposing
-collection operations (`All`, `VisitAll`, `Len`, `CopyTo`), parsing and
-mutation (`Parse`, `Reset`, `Add`/`Set`/`Del` and their variants, `Sort`), and
-query serialization (`String`, `QueryString`, `AppendBytes`, `WriteTo`). Goose
-currently exposes read-only request accessors that return owned values; it
-does not yet provide a mutable Args object for these operations. This remains
-an object-level parity gap.
+Go `W.QueryParams` and `W.Posts` also embed mutable `*fasthttp.Args`. Goose's
+`W2Http::Args` now covers the portable mutable subset: parse/reset, length and
+indexed iteration, key/value/presence access, first/all-value reads, presence
+checks, copy, add/set/delete (including no-value variants), and fasthttp-style
+query serialization. `ArgsHasValueAt` and `ArgsPeekEntry` distinguish `key`
+from `key=`. `RequestQueryArgs` and `RequestPostArgs` initialize the collection
+from a request target or URL-encoded body. Since Goose root structs cannot be
+returned by value, initialize one with `var args = W2Http::Args { .. }` and
+`W2Http::ArgsInit(args)`, then pass it to these helpers. Goose iteration uses
+the indexed accessors; Go's callback iterators, comparator-based `Sort`, and
+writer/append-buffer APIs do not have one-to-one adapters. Goose's single
+`u8[:]` input APIs cover the byte-slice use cases without separate overloads.
 `RequestId` preserves an inbound `X-Request-ID` or generates an `r-`-prefixed
 ID with 128 random bits, a concurrency-safe default. `SetRequestId` stores the
 ID on `ResponseCommon`, and `BeginResponse` echoes it in the response header.
