@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"net"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -63,6 +64,61 @@ func TestQueryParamsSharedParityFixture(t *testing.T) {
 			if got := string(values[index]); got != wantValue {
 				t.Errorf("fixture line %d QueryParams.PeekMulti(%q)[%d] = %q, want %q", lineNumber+1, fields[1], index, got, wantValue)
 			}
+		}
+	}
+}
+
+func TestQueryTypedSharedParityFixture(t *testing.T) {
+	contents, err := os.ReadFile("query_typed_parity.tsv")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for lineNumber, line := range strings.Split(string(contents), "\n") {
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		fields := strings.Split(line, "|")
+		if len(fields) != 7 {
+			t.Fatalf("typed fixture line %d has %d fields: %q", lineNumber+1, len(fields), line)
+		}
+		ctx := &Context{RequestCtx: newTestRequestCtx("GET", fields[0], "", "")}
+		args := ctx.QueryParams().Args
+		wantBool := fields[2] == "true"
+		if got := args.GetBool(fields[1]); got != wantBool {
+			t.Errorf("typed fixture line %d GetBool(%q) = %t, want %t", lineNumber+1, fields[1], got, wantBool)
+		}
+		wantUint, err := strconv.Atoi(fields[3])
+		if err != nil {
+			t.Fatalf("typed fixture line %d has invalid expected uint: %v", lineNumber+1, err)
+		}
+		wantUintOK := fields[4] == "true"
+		gotUint, uintErr := args.GetUint(fields[1])
+		if (uintErr == nil) != wantUintOK || gotUint != wantUint {
+			t.Errorf("typed fixture line %d GetUint(%q) = %d, ok=%t; want %d, ok=%t", lineNumber+1, fields[1], gotUint, uintErr == nil, wantUint, wantUintOK)
+		}
+		wantUintZero := wantUint
+		if !wantUintOK {
+			wantUintZero = 0
+		}
+		if got := args.GetUintOrZero(fields[1]); got != wantUintZero {
+			t.Errorf("typed fixture line %d GetUintOrZero(%q) = %d, want %d", lineNumber+1, fields[1], got, wantUintZero)
+		}
+		wantUfloat, err := strconv.ParseFloat(fields[5], 64)
+		if err != nil {
+			t.Fatalf("typed fixture line %d has invalid expected ufloat: %v", lineNumber+1, err)
+		}
+		wantUfloatOK := fields[6] == "true"
+		gotUfloat, ufloatErr := args.GetUfloat(fields[1])
+		if (ufloatErr == nil) != wantUfloatOK || gotUfloat != wantUfloat {
+			t.Errorf("typed fixture line %d GetUfloat(%q) = %g, ok=%t; want %g, ok=%t", lineNumber+1, fields[1], gotUfloat, ufloatErr == nil, wantUfloat, wantUfloatOK)
+		}
+		wantUfloatZero := wantUfloat
+		if !wantUfloatOK {
+			wantUfloatZero = 0
+		}
+		if got := args.GetUfloatOrZero(fields[1]); got != wantUfloatZero {
+			t.Errorf("typed fixture line %d GetUfloatOrZero(%q) = %g, want %g", lineNumber+1, fields[1], got, wantUfloatZero)
 		}
 	}
 }

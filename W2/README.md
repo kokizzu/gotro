@@ -1074,6 +1074,10 @@ legacy query-only numeric conversions.
 and `Has`, including duplicate order and the distinction between missing and
 present-empty arguments. These use fasthttp-style permissive decoding and are
 separate from the net/http-style `W2Http::RequestQueryValues` helper.
+`RequestQueryBool` matches `Args.GetBool`'s exact true spellings.
+`RequestQueryUint` and `RequestQueryUfloat` return `(value, parsed_ok)`; they
+return `-1,false` for the same invalid inputs as Go's error-returning getters.
+Their `OrZero` variants match the corresponding Go helpers.
 `RequestId` preserves an inbound `X-Request-ID` or generates an `r-`-prefixed
 ID with 128 random bits, a concurrency-safe default. `SetRequestId` stores the
 ID on `ResponseCommon`, and `BeginResponse` echoes it in the response header.

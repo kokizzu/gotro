@@ -48,5 +48,34 @@ fn main() {
         cases++;
     }
     assert(cases == 20);
+    let typed_fixture = L::ReadFile("W/query_typed_parity.tsv");
+    assert(typed_fixture.len > 0);
+    let typed_lines = S::Split(typed_fixture, "\n");
+    var typed_cases = 0;
+    for line in typed_lines {
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 7);
+        let request_text = str("GET ", fields[0], " HTTP/1.1\r\nHost: example.test\r\n\r\n");
+        let req, status = W2HttpServer::ParseRequest(request_text);
+        assert(status == 200);
+        assert(W2::RequestQueryBool(req, fields[1]) == (fields[2] == "true"));
+        let uint_value, uint_ok = W2::RequestQueryUint(req, fields[1]);
+        let want_uint = S::ToI(fields[3]);
+        let want_uint_ok = fields[4] == "true";
+        assert(uint_value == want_uint && uint_ok == want_uint_ok);
+        let uint_zero = W2::RequestQueryUintOrZero(req, fields[1]);
+        let want_uint_zero = if want_uint_ok { want_uint } else { 0 };
+        assert(uint_zero == want_uint_zero);
+        let ufloat_value, ufloat_ok = W2::RequestQueryUfloat(req, fields[1]);
+        let want_ufloat = S::ToF(fields[5]);
+        let want_ufloat_ok = fields[6] == "true";
+        assert(ufloat_value == want_ufloat && ufloat_ok == want_ufloat_ok);
+        let ufloat_zero = W2::RequestQueryUfloatOrZero(req, fields[1]);
+        let want_ufloat_zero = if want_ufloat_ok { want_ufloat } else { 0.0 };
+        assert(ufloat_zero == want_ufloat_zero);
+        typed_cases++;
+    }
+    assert(typed_cases == 28);
     print("Gotro Goose W.QueryParams parity: ok");
 }

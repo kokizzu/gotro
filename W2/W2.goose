@@ -3305,6 +3305,54 @@ fn RequestQueryFloat(req: const http::Request&, name: const u8[:]) -> f64 {
     return X::ToF(RequestQuery(req, name));
 }
 
+// RequestQueryBool matches fasthttp.Args.GetBool's accepted true spellings;
+// every other first value, including a missing argument, is false.
+fn RequestQueryBool(req: const http::Request&, name: const u8[:]) -> bool {
+    let value = RequestQuery(req, name);
+    return value == "1" || value == "t" || value == "T" || value == "true" || value == "TRUE" ||
+        value == "True" || value == "y" || value == "yes" || value == "Y" || value == "YES" || value == "Yes";
+}
+
+// RequestQueryUint matches fasthttp.Args.GetUint for nonnegative decimal
+// integers. It returns -1,false for missing, empty, malformed, or overflowing
+// values instead of Go's error value.
+fn RequestQueryUint(req: const http::Request&, name: const u8[:]) -> i64, bool {
+    let value = RequestQuery(req, name);
+    if value.len == 0 { return -1, false; }
+    var parsed: i64 = 0;
+    for byte in value {
+        if byte < '0' || byte > '9' { return -1, false; }
+        let digit = (byte - '0') as i64;
+        if parsed > (9223372036854775807 - digit) / 10 { return -1, false; }
+        parsed = parsed * 10 + digit;
+    }
+    return parsed, true;
+}
+
+// RequestQueryUintOrZero matches fasthttp.Args.GetUintOrZero.
+fn RequestQueryUintOrZero(req: const http::Request&, name: const u8[:]) -> i64 {
+    let value, ok = RequestQueryUint(req, name);
+    if !ok { return 0; }
+    return value;
+}
+
+// RequestQueryUfloat matches fasthttp.Args.GetUfloat: it accepts Go float
+// syntax but rejects missing, malformed, overflowing, and negative values.
+fn RequestQueryUfloat(req: const http::Request&, name: const u8[:]) -> f64, bool {
+    let text = RequestQuery(req, name);
+    if text.len == 0 { return -1.0, false; }
+    let value, ok = S::AsF(text);
+    if !ok || value < 0.0 { return -1.0, false; }
+    return value, true;
+}
+
+// RequestQueryUfloatOrZero matches fasthttp.Args.GetUfloatOrZero.
+fn RequestQueryUfloatOrZero(req: const http::Request&, name: const u8[:]) -> f64 {
+    let value, ok = RequestQueryUfloat(req, name);
+    if !ok { return 0.0; }
+    return value;
+}
+
 fn append_cookie_value(field: const u8[:], name: const u8[:], output: u8[>..]&) -> bool {
     var start = 0;
     while start < field.len {
