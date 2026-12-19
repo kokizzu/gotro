@@ -14,3 +14,5 @@ http10-keep-alive	GET / HTTP/1.0\r\nHost: example.test\r\nConnection: keep-alive
 http10-other-connection-token	GET / HTTP/1.0\r\nHost: example.test\r\nConnection: Upgrade\r\n\r\n	@absent	@absent	host,connection	@absent	@absent	@absent	close
 http11-connection-close-synthesized	GET / HTTP/1.1\r\nHost: example.test\r\nConnection: close\r\n\r\n	@absent	@absent	host,connection	@absent	@absent	@absent	close
 folded-x-repeat-value	GET / HTTP/1.1\r\nHost: example.test\r\nX-Repeat: first\r\n  second\r\n\r\n	@absent	first second	host,x-repeat	@absent	@absent	@absent	@absent
+http11-connection-close-then-upgrade	GET / HTTP/1.1\r\nHost: example.test\r\nConnection: close\r\nConnection: Upgrade\r\n\r\n	@absent	@absent	host,connection	@absent	@absent	@absent	Upgrade
+http11-connection-upgrade-then-close	GET / HTTP/1.1\r\nHost: example.test\r\nConnection: Upgrade\r\nConnection: close\r\n\r\n	@absent	@absent	host,connection	@absent	@absent	@absent	close

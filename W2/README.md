@@ -297,7 +297,8 @@ fields are parsed across all lines and serialized together to match
 fasthttp's cookie handling, including quote removal and invalid-pair
 filtering. Requests that fasthttp marks non-persistent expose its synthesized
 `connection: close` value, including HTTP/1.0 requests without a Connection
-field. Pass caller-owned key storage and keep it alive while using the
+field. Repeated Connection fields follow fasthttp's wire-order close-state
+rules. Pass caller-owned key storage and keep it alive while using the
 map; values borrow from the request except for normalized Cookie and Trailer
 values and unfolded continuation values, which are stored in that caller-owned
 buffer.

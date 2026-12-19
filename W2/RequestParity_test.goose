@@ -1215,7 +1215,7 @@ fn verify_gotro_request_headers_parity() {
         }
         cases++;
     }
-    assert(cases == 15);
+    assert(cases == 17);
 }
 
 fn main() {

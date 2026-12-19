@@ -145,6 +145,9 @@ fn RequestHeaders(
     var has_content_length = false;
     var transfer_encoding_count = 0;
     var identity_transfer_encoding = false;
+    var connection_close = false;
+    var connection_value: u8[>..] = [];
+    var has_connection_value = false;
     var pos = 0;
     while pos < req.fields.len {
         let name, value, next, _ = w2_http_request_field_at_unfolded(req.fields, pos, key_storage);
@@ -157,6 +160,16 @@ fn RequestHeaders(
             !w2_http_request_header_removed_by_framing(req, name) {
             if http::same_name(name, "Cookie") {
                 w2_http_append_cookie_field(value, cookie_header, cookie_count);
+            } else if http::same_name(name, "Connection") {
+                if value == "close" {
+                    connection_close = true;
+                } else {
+                    connection_close = false;
+                    connection_value.resize(0, 0);
+                    connection_value.append(value);
+                    has_connection_value = true;
+                    headers.insert("connection", value);
+                }
             } else if http::same_name(name, "Trailer") {
                 let trailer_start = key_storage.len;
                 let trailer_count = w2_http_append_canonical_trailer_value(value, key_storage);
@@ -191,8 +204,28 @@ fn RequestHeaders(
             headers.insert("content-length", "0");
         }
     }
-    if !req.keep_alive { headers.insert("connection", "close"); }
+    if req.minor == 0 && !connection_close {
+        connection_close = !has_connection_value ||
+            !w2_http_fasthttp_has_header_value(connection_value, "keep-alive");
+    }
+    if connection_close { headers.insert("connection", "close"); }
     return headers;
+}
+
+fn w2_http_fasthttp_has_header_value(values: const u8[:], value: const u8[:]) -> bool {
+    var position = 0;
+    while position <= values.len {
+        let comma = find(values[position..], ",");
+        let end = if comma < 0 { values.len } else { position + comma };
+        var start = position;
+        var trimmed_end = end;
+        while start < trimmed_end && values[start] == ' ' { start++; }
+        while trimmed_end > start && values[trimmed_end - 1] == ' ' { trimmed_end--; }
+        if http::same_name(values[start..trimmed_end], value) { return true; }
+        if comma < 0 { break; }
+        position = end + 1;
+    }
+    return false;
 }
 
 fn w2_http_request_header_empty_special_is_omitted(name: const u8[:], value: const u8[:]) -> bool {
