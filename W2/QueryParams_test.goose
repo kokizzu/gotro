@@ -23,18 +23,30 @@ fn main() {
     for line in lines {
         if line.len == 0 || line[0] == '#' { continue; }
         let fields = S::Split(line, "|");
-        assert(fields.len == 3);
+        assert(fields.len == 5);
         let request_text = str("GET ", fields[0], " HTTP/1.1\r\nHost: example.test\r\n\r\n");
         let req, status = W2HttpServer::ParseRequest(request_text);
         assert(status == 200);
         let got = W2::RequestQuery(req, fields[1]);
-        let want: u8[>..] = if fields[2] == "@empty@" { "" } else { fields[2] };
+        let want: u8[>..] = if fields[2] == "@empty@" || fields[2] == "@absent@" { "" } else { fields[2] };
         if got != want {
             print("W.QueryParams fixture mismatch: target=", fields[0], " name=", fields[1], " actual=", got, " expected=", want);
         }
         assert(got == want);
+        assert(W2::RequestQueryHas(req, fields[1]) == (fields[4] == "true"));
+        let values = W2::RequestQueryValues(req, fields[1]);
+        if fields[3] == "-" {
+            assert(A::StringListLen(values) == 0);
+        } else {
+            let expected_values = S::Split(fields[3], ",");
+            assert(A::StringListLen(values) == expected_values.len);
+            for value_index in expected_values.len {
+                let expected = if expected_values[value_index] == "@empty@" { "" } else { expected_values[value_index] };
+                assert(A::StringListAt(values, value_index) == expected);
+            }
+        }
         cases++;
     }
-    assert(cases == 11);
+    assert(cases == 20);
     print("Gotro Goose W.QueryParams parity: ok");
 }

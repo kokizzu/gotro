@@ -1,12 +1,21 @@
-# request-target|name|value decoded like fasthttp.Args.Peek; @empty@ means empty
-/items?value=first&value=second|value|first
-/items?value=hello+world|value|hello world
-/items?value=hello%20world|value|hello world
-/items?value=bad%ZZescape|value|bad%ZZescape
-/items?value=bad%1Gescape|value|bad%1Gescape
-/items?value=bad%|value|bad%
-/items?value=bad%A|value|bad%A
-/items?value=left;other=right|value|left;other=right
-/items?val%75e=encoded-key|value|encoded-key
-/items?val%G1=ignored&value=normal|value|normal
-/items?value=|value|@empty@
+# request-target|name|first value|all values (comma-separated; - means missing)|present
+/items?value=first&value=second|value|first|first,second|true
+/items?value=hello+world|value|hello world|hello world|true
+/items?value=hello%20world|value|hello world|hello world|true
+/items?value=bad%ZZescape|value|bad%ZZescape|bad%ZZescape|true
+/items?value=bad%1Gescape|value|bad%1Gescape|bad%1Gescape|true
+/items?value=bad%|value|bad%|bad%|true
+/items?value=bad%A|value|bad%A|bad%A|true
+/items?value=left;other=right|value|left;other=right|left;other=right|true
+/items?val%75e=encoded-key|value|encoded-key|encoded-key|true
+/items?val%G1=ignored&value=normal|value|normal|normal|true
+/items?value=|value|@empty@|@empty@|true
+/items?value|value|@empty@|@empty@|true
+/items?other=none|value|@absent@|-|false
+/items?value=&value=next|value|@empty@|@empty@,next|true
+/items?value=first&other=middle&value=third|value|first|first,third|true
+/items?value=%Q&value=%2|value|%Q|%Q,%2|true
+/items?value=a+b&value=%2B|value|a b|a b,+|true
+/items?&value=normal||@absent@|-|false
+/items?=x||x|x|true
+/items?=||@absent@|-|false

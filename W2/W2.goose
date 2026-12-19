@@ -3201,11 +3201,66 @@ fn RequestQuery(req: const http::Request&, name: const u8[:]) -> u8[>..] {
         let equals = find(pair, "=");
         let raw_name = if equals < 0 { pair } else { pair[..equals] };
         let raw_value = if equals < 0 { pair[..0] } else { pair[equals + 1..] };
-        if request_query_decode(raw_name) == name { return request_query_decode(raw_value); }
+        if (raw_name.len > 0 || raw_value.len > 0) && request_query_decode(raw_name) == name {
+            return request_query_decode(raw_value);
+        }
         if separator_offset < 0 { break; }
         cursor = pair_end + 1;
     }
     return [];
+}
+
+// RequestQueryValues matches fasthttp.Args.PeekMulti: it returns every
+// matching value in query order with fasthttp's permissive percent decoding.
+fn RequestQueryValues(req: const http::Request&, name: const u8[:]) -> A::StringList {
+    var values = A::NewStringList();
+    let query_start = find(req.target, "?");
+    if query_start < 0 { return values; }
+    let fragment_start = find(req.target, "#");
+    if fragment_start >= 0 && fragment_start < query_start { return values; }
+    let query_end = if fragment_start < 0 { req.target.len } else { fragment_start };
+    let query = req.target[query_start + 1..query_end];
+
+    var cursor = 0;
+    while cursor <= query.len {
+        let separator_offset = find(query[cursor..], "&");
+        let pair_end = if separator_offset < 0 { query.len } else { cursor + separator_offset };
+        let pair = query[cursor..pair_end];
+        let equals = find(pair, "=");
+        let raw_name = if equals < 0 { pair } else { pair[..equals] };
+        let raw_value = if equals < 0 { pair[..0] } else { pair[equals + 1..] };
+        if (raw_name.len > 0 || raw_value.len > 0) && request_query_decode(raw_name) == name {
+            A::StringListPush(values, request_query_decode(raw_value));
+        }
+        if separator_offset < 0 { break; }
+        cursor = pair_end + 1;
+    }
+    return values;
+}
+
+// RequestQueryHas matches fasthttp.Args.Has and distinguishes an absent name
+// from an argument that is present with an empty value.
+fn RequestQueryHas(req: const http::Request&, name: const u8[:]) -> bool {
+    let query_start = find(req.target, "?");
+    if query_start < 0 { return false; }
+    let fragment_start = find(req.target, "#");
+    if fragment_start >= 0 && fragment_start < query_start { return false; }
+    let query_end = if fragment_start < 0 { req.target.len } else { fragment_start };
+    let query = req.target[query_start + 1..query_end];
+
+    var cursor = 0;
+    while cursor <= query.len {
+        let separator_offset = find(query[cursor..], "&");
+        let pair_end = if separator_offset < 0 { query.len } else { cursor + separator_offset };
+        let pair = query[cursor..pair_end];
+        let equals = find(pair, "=");
+        let raw_name = if equals < 0 { pair } else { pair[..equals] };
+        let raw_value = if equals < 0 { pair[..0] } else { pair[equals + 1..] };
+        if (raw_name.len > 0 || raw_value.len > 0) && request_query_decode(raw_name) == name { return true; }
+        if separator_offset < 0 { break; }
+        cursor = pair_end + 1;
+    }
+    return false;
 }
 
 // fasthttp's query parser keeps malformed '%' sequences unchanged rather than

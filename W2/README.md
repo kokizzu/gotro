@@ -1070,6 +1070,10 @@ segment, matching the legacy Go `W.Context.FirstPath` behavior.
 turns `+` into a space, decodes valid percent escapes, and preserves malformed
 percent escapes literally. `RequestQueryInt` and `RequestQueryFloat` provide the
 legacy query-only numeric conversions.
+`W2::RequestQueryValues` and `RequestQueryHas` mirror `fasthttp.Args.PeekMulti`
+and `Has`, including duplicate order and the distinction between missing and
+present-empty arguments. These use fasthttp-style permissive decoding and are
+separate from the net/http-style `W2Http::RequestQueryValues` helper.
 `RequestId` preserves an inbound `X-Request-ID` or generates an `r-`-prefixed
 ID with 128 random bits, a concurrency-safe default. `SetRequestId` stores the
 ID on `ResponseCommon`, and `BeginResponse` echoes it in the response header.
