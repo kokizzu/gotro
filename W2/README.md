@@ -470,7 +470,7 @@ valid chunked request that also carries a numeric `Content-Length`; Go accepts
 that request and ignores the field. When Goose rejects a non-`OPTIONS`
 asterisk-form request, `W2HttpServer::ParseRequest` validates an equivalent
 `OPTIONS *` copy, then restores the original method and target; a live Go
-server case covers `NOTIFY *` among 90 shared server-status cases, including
+server case covers `NOTIFY *` among 96 shared server-status cases, including
 CONNECT authority with matching and conflicting Host fields, CONNECT path
 form, absolute-form Host precedence, and Go's lenient Host-byte set. For the
 chunked request, the adapter removes `Content-Length`

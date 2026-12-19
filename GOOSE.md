@@ -109,8 +109,13 @@ framing. `W2HttpServer::ParseRequest` applies the Go server's
 default 1 MiB request-header cap before delegating to goose-http and returns
 431 for oversized headers; a positive caller limit can override it. The W2
 server adapter also accepts CONNECT authority form without a Host header and
-preserves the method, target, headers, and effective host like Go. Seventy
-shared server-status cases cover Go method/host/header validation, protocol
+preserves the method, target, headers, and effective host like Go. A nonempty
+authority in an absolute-form URI or CONNECT target takes precedence over the
+Host field, and URI userinfo is stripped from the reported host. Opaque,
+empty-authority, and userinfo-only URI forms fall back to Host; the adapter
+validates no-authority URI forms using a path-only copy and restores the
+original request target. Ninety-six shared server-status cases cover Go
+method/host/header validation, protocol
 boundaries, and request framing, including a 2 MiB header rejected by the Go
 server and W2 shim, plus LF-only request/header line endings, an LF-only request
 body, and a CORS bypass check using an LF-only request. For these cases, the
