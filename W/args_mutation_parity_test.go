@@ -2,6 +2,7 @@ package W
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"strconv"
 	"strings"
@@ -198,6 +199,67 @@ func TestArgsSortSharedParity(t *testing.T) {
 		if got, want := args.String(), fixtureArgValue(fields[2]); got != want {
 			t.Errorf("fixture line %d SortKeys() = %q, want %q", lineNumber+1, got, want)
 		}
+	}
+}
+
+type argsWriteToTestWriter func([]byte) (int, error)
+
+func (writer argsWriteToTestWriter) Write(data []byte) (int, error) {
+	return writer(data)
+}
+
+func TestArgsWriteToSharedParity(t *testing.T) {
+	contents, err := os.ReadFile("args_write_to_parity.tsv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := 0
+	for lineNumber, line := range strings.Split(string(contents), "\n") {
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		fields := strings.Split(line, "|")
+		if len(fields) != 4 {
+			t.Fatalf("fixture line %d has %d fields: %q", lineNumber+1, len(fields), line)
+		}
+		var args fasthttp.Args
+		args.Parse(fixtureArgValue(fields[0]))
+		wantQuery := fixtureArgValue(fields[1])
+		if got := args.String(); got != wantQuery {
+			t.Fatalf("fixture line %d query = %q, want %q", lineNumber+1, got, wantQuery)
+		}
+
+		wantCount := len(wantQuery)
+		if fields[2] != "full" {
+			wantCount = mustAtoi(t, fields[2])
+		}
+		wantError := fields[3] == "true"
+		calls := 0
+		var gotBytes []byte
+		gotCount, gotError := args.WriteTo(argsWriteToTestWriter(func(data []byte) (int, error) {
+			calls++
+			gotBytes = append(gotBytes[:0], data...)
+			if wantError {
+				return wantCount, errors.New("writer failure")
+			}
+			return wantCount, nil
+		}))
+		if calls != 1 {
+			t.Errorf("fixture line %d WriteTo calls = %d, want exactly one", lineNumber+1, calls)
+		}
+		if got := string(gotBytes); got != wantQuery {
+			t.Errorf("fixture line %d bytes = %q, want %q", lineNumber+1, got, wantQuery)
+		}
+		if gotCount != int64(wantCount) {
+			t.Errorf("fixture line %d count = %d, want %d", lineNumber+1, gotCount, wantCount)
+		}
+		if (gotError != nil) != wantError {
+			t.Errorf("fixture line %d error = %v, want error=%t", lineNumber+1, gotError, wantError)
+		}
+		cases++
+	}
+	if cases != 5 {
+		t.Fatalf("WriteTo fixture cases = %d, want 5", cases)
 	}
 }
 

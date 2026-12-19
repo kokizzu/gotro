@@ -1105,9 +1105,11 @@ collection during iteration. Goose's callback form covers Go's `All` and
 fasthttp (`-1` for less, `0` for equal, `1` for greater) and preserve input
 order for equal entries. Go's `WriteTo(io.Writer)` writes the serialized
 query once and returns the writer's byte count and error. Goose exposes
-caller-owned byte buffers through `ArgsAppendBytes`, but no matching writer
-contract; that arbitrary sink's short-write and error result cannot be carried
-through a direct Args call.
+the equivalent `ArgsWriteTo` callback, which receives the serialized query once
+and returns `ArgsWriterResult{written, has_error}`. It preserves short-write
+counts and whether the sink returned an error; the callback receives borrowed
+bytes and must copy them to retain them. Goose does not represent Go error
+objects or error text.
 Goose's single `u8[:]` input APIs cover the byte-slice use cases without
 separate overloads.
 `RequestId` preserves an inbound `X-Request-ID` or generates an `r-`-prefixed

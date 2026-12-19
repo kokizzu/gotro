@@ -2315,6 +2315,13 @@ struct ArgsEntry {
     has_value:    bool,
 }
 
+// ArgsWriterResult carries the byte count and error flag returned by one
+// synchronous writer callback.
+struct ArgsWriterResult {
+    written:   i64  = 0,
+    has_error: bool = false,
+}
+
 root struct Args {
     entries: ArgsEntry[>..] = [],
     data:    u8[>..]        = [],
@@ -2557,6 +2564,16 @@ fn ArgsAppendBytes(args: Args&, output: u8[>..]&) {
             w2_http_args_append_quoted(output, ArgsValueAt(args, index));
         }
     }
+}
+
+// ArgsWriteTo serializes the query once and invokes writer exactly once with
+// borrowed bytes. The callback returns the count and error flag from its sink;
+// copy the bytes if they need to outlive the callback.
+fn ArgsWriteTo<F: fn(const u8[:]) -> ArgsWriterResult>(args: Args&) -> i64, bool {
+    var query: u8[>..] = [];
+    ArgsAppendBytes(args, query);
+    let result = F(query);
+    return result.written, result.has_error;
 }
 
 // ArgsQueryString returns the fasthttp-compatible serialized arguments.

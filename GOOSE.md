@@ -68,9 +68,11 @@ entries. Do not retain those views or mutate the collection during iteration.
 (`-1` for less, `0` for equal, `1` for greater) and retain input order for
 equal entries. Go's native `range` syntax is language-specific, and
 `WriteTo(io.Writer)` writes the serialized query once and returns the sink's
-byte count and error. Goose provides caller-owned byte buffers through
-`ArgsAppendBytes`, but has no matching writer contract to preserve arbitrary
-sink short-write and error results.
+byte count and error. Goose `ArgsWriteTo` serializes once and calls a synchronous
+writer callback once; its `ArgsWriterResult` returns the sink's byte count and
+whether it reported an error, including short-write counts. The callback gets a
+borrowed view and must copy it to retain the bytes. Goose does not carry a Go
+`error` object or its error text.
 
 Goose `A::StrJoin`, `StrToInt`, `StrContains`, and `StrAppendIfNotExists` also
 accept the packed `A::StringList` type produced by Goose helpers, as well as

@@ -1,0 +1,6 @@
+# query|serialized query|writer count or full|writer error
+a=1&flag|a=1&flag|full|false
+a=1&flag|a=1&flag|3|true
+a=1&flag|a=1&flag|3|false
+@empty@|@empty@|full|false
+@empty@|@empty@|0|true

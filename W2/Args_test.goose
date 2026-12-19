@@ -97,6 +97,35 @@ fn main() {
     }
     assert(sort_cases == 3);
 
+    let write_fixture = L::ReadFile("W/args_write_to_parity.tsv");
+    assert(write_fixture.len > 0);
+    let write_lines = S::Split(write_fixture, "\n");
+    var write_cases = 0;
+    var write_args = W2Http::Args { .. };
+    W2Http::ArgsInit(write_args);
+    for line in write_lines {
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 4);
+        W2Http::ArgsParse(write_args, fixture_arg_value(fields[0]));
+        let want_query = fixture_arg_value(fields[1]);
+        let reported_count = if fields[2] == "full" { want_query.len } else { S::ToI(fields[2]) };
+        let want_failed = fields[3] == "true";
+        var calls = 0;
+        var observed: u8[>..] = [];
+        let written, failed = W2Http::ArgsWriteTo(write_args) { data =>
+            calls++;
+            observed = copy(data);
+            W2Http::ArgsWriterResult { written: reported_count, has_error: want_failed }
+        };
+        assert(calls == 1);
+        assert(observed == want_query);
+        assert(written == reported_count);
+        assert(failed == want_failed);
+        write_cases++;
+    }
+    assert(write_cases == 5);
+
     var args = W2Http::Args { .. };
     W2Http::ArgsInit(args);
     W2Http::ArgsParse(args, "a=first&flag&empty=&a=second&=x&&");
