@@ -549,6 +549,7 @@ fn server_connect_authority_input(
     }
 
     var position = request_line_end + 2;
+    var host_count = 0;
     while position < header_end {
         let line_break = find(request_text[position..header_end + 2], "\r\n");
         if line_break < 0 { return [], 0, 0, 0, 0, 0, false; }
@@ -556,7 +557,10 @@ fn server_connect_authority_input(
         let line = request_text[position..line_end];
         let colon = find(line, ":");
         if colon <= 0 { return [], 0, 0, 0, 0, 0, false; }
-        if server_header_name_equal(line[..colon], "Host") { return [], 0, 0, 0, 0, 0, false; }
+        if server_header_name_equal(line[..colon], "Host") {
+            host_count++;
+            if host_count > 1 { return [], 0, 0, 0, 0, 0, false; }
+        }
         position = line_end + 2;
     }
 
@@ -564,7 +568,22 @@ fn server_connect_authority_input(
     normalized.append("GET / HTTP/1.1\r\nHost: ");
     normalized.append(target);
     normalized.append("\r\n");
-    normalized.append(request_text[request_line_end + 2..]);
+    position = request_line_end + 2;
+    while position < header_end {
+        let line_break = find(request_text[position..header_end + 2], "\r\n");
+        if line_break < 0 { return [], 0, 0, 0, 0, 0, false; }
+        let line_end = position + line_break;
+        let line = request_text[position..line_end];
+        let colon = find(line, ":");
+        if colon <= 0 { return [], 0, 0, 0, 0, 0, false; }
+        if !server_header_name_equal(line[..colon], "Host") {
+            normalized.append(line);
+            normalized.append("\r\n");
+        }
+        position = line_end + 2;
+    }
+    normalized.append("\r\n");
+    normalized.append(request_text[header_end + 4..]);
     return normalized, method_end, target_start, target_end, request_line_end, header_end, true;
 }
 

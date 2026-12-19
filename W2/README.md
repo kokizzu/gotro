@@ -470,7 +470,7 @@ valid chunked request that also carries a numeric `Content-Length`; Go accepts
 that request and ignores the field. When Goose rejects a non-`OPTIONS`
 asterisk-form request, `W2HttpServer::ParseRequest` validates an equivalent
 `OPTIONS *` copy, then restores the original method and target; a live Go
-server case covers `NOTIFY *` among 72 shared server-status cases. For the
+server case covers `NOTIFY *` among 73 shared server-status cases. For the
 chunked request, the adapter removes `Content-Length`
 from a validation copy, accepts it, and preserves the original request
 slices. A completed
@@ -959,9 +959,10 @@ applies Go's default 1 MiB request-header cap and widens goose-http's standalone
 parser limits to match; callers can provide a positive custom header cap. It
 does not impose a request body limit, matching Go's server default. The Go
 server accepts the PRI preface and CONNECT request with status 200. Goose's
-server adapter now accepts CONNECT authority form without a Host header,
-preserves the method, target, and header slices from the original request, and
-makes `W2::RequestHost` return the authority as Go does; the underlying
+server adapter now accepts CONNECT authority form with or without a Host
+header. It validates a copy using the target authority as Host and preserves
+the original method, target, and header slices; `W2::RequestHost` returns the
+authority as Go does. The underlying
 goose-http parser still rejects that form. The adapter also accepts Go's
 observed `PRI * HTTP/2.0` request with status 200 and preserves its `PRI`
 method, `*` target, and empty Host. The returned goose-http request type has

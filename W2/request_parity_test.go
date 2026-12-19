@@ -7386,8 +7386,8 @@ func TestW2SharedNetHTTPDisableContentLengthParity(t *testing.T) {
 
 func TestW2SharedNetHTTPServerRequestStatusParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_server_request_status.tsv", 4, "|")
-	if len(rows) != 72 {
-		t.Fatalf("shared server request status cases = %d, want 72", len(rows))
+	if len(rows) != 73 {
+		t.Fatalf("shared server request status cases = %d, want 73", len(rows))
 	}
 	connectRequests := make(chan [4]string, 1)
 	notifyRequests := make(chan [3]string, 1)
@@ -7524,7 +7524,7 @@ func TestW2SharedNetHTTPServerRequestStatusParity(t *testing.T) {
 			if got, want := response.StatusCode, mustAtoi(t, fields[2]); got != want {
 				t.Errorf("net/http server status = %d, want %d", got, want)
 			}
-			if fields[0] == "host-connect-authority" {
+			if fields[0] == "host-connect-authority" || fields[0] == "host-connect-authority-with-host" {
 				select {
 				case got := <-connectRequests:
 					want := [4]string{"CONNECT", "golang.org:443", "golang.org:443", "retained"}
