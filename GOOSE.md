@@ -814,7 +814,8 @@ cutset by decoded UTF-8 code points rather than individual bytes.
   exposes `TimeTrackWithMinimum` and `LogTrackWithMinimum` counterparts to
   Goose's per-call timing thresholds while retaining its package-wide default.
   Go also exposes caller-owned `CpuMeter`/`RamMeter` APIs and deterministic
-  `/proc` snapshot parsers/cache helpers; its legacy no-argument samplers remain.
+  `/proc` snapshot parsers/cache helpers. Its legacy no-argument samplers retain
+  their global cache and signatures while using the same CPU/RAM calculations.
   `L/log` adds a caller-owned logger with severity filtering, call-site locations,
   and MessagePack-backed `X::Any` argument arrays rendered as JSON values to stderr.
   It avoids global logger state and Go's variadic `any` formatting; callers

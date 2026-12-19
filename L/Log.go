@@ -3,13 +3,11 @@ package L
 // Logging support package
 
 import (
-	"bufio"
 	"fmt"
 	"os"
 	"os/exec"
 	"path"
 	"runtime"
-	"strconv"
 	"strings"
 	"time"
 
@@ -63,64 +61,40 @@ func init() {
 //
 //	L.PercentCPU()
 func PercentCPU() float64 {
-	last_cpu_call := time.Now().Unix()
-	if last_cpu_call <= LAST_CPU_CALL {
+	lastCPUCall := time.Now().Unix()
+	if lastCPUCall <= LAST_CPU_CALL {
 		return CPU_PERCENT
 	}
-	LAST_CPU_CALL = last_cpu_call
-	fs, err := os.Open("/proc/stat") // usage
+	LAST_CPU_CALL = lastCPUCall
+	stat, err := os.ReadFile("/proc/stat")
 	if err != nil {
 		return -1
 	}
-	defer fs.Close()
-	scanner := bufio.NewScanner(fs)
-	if !scanner.Scan() {
-		return -1
-	}
-	cpu_stat := strings.Fields(scanner.Text())
-	if len(cpu_stat) < 7 {
-		return -1
-	}
-	l7, _ := strconv.ParseInt(cpu_stat[7], 10, 64)
-	if l7 > LAST_STAT7 {
-		s13, _ := strconv.ParseInt(cpu_stat[2-1], 10, 64)
-		s15, _ := strconv.ParseInt(cpu_stat[4-1], 10, 64)
-		s16, _ := strconv.ParseInt(cpu_stat[5-1], 10, 64)
-		percent := float64(s13-CPU_STAT2+s15-CPU_STAT4) * 100 / float64(s13-CPU_STAT2+s15-CPU_STAT4+s16-CPU_STAT5) / float64(l7-LAST_STAT7)
+	percent := percentCPUFromStatAndMirror(&legacyCPUMeter, string(stat))
+	if percent >= 0 {
 		CPU_PERCENT = percent
-		LAST_STAT7 = l7
-		CPU_STAT2 = s13
-		CPU_STAT4 = s15
-		CPU_STAT5 = s16
 	}
-	return CPU_PERCENT
+	return percent
 }
 
 // PercentRAM get RAM usage percentage
 //
 //	L.PercentRAM()
 func PercentRAM() float64 {
-	last_ram_call := time.Now().Unix()
-	if last_ram_call <= LAST_RAM_CALL {
+	lastRAMCall := time.Now().Unix()
+	if lastRAMCall <= LAST_RAM_CALL {
 		return RAM_PERCENT
 	}
-	LAST_RAM_CALL = last_ram_call
-	fs, err := os.Open(`/proc/meminfo`) // usage
+	LAST_RAM_CALL = lastRAMCall
+	meminfo, err := os.ReadFile("/proc/meminfo")
 	if err != nil {
 		return -1
 	}
-	defer fs.Close()
-	scanner := bufio.NewScanner(fs)
-	var ram [3]float64
-	for x := 0; x < 3; x++ {
-		if !scanner.Scan() {
-			return -1
-		}
-		cols := strings.Fields(scanner.Text())
-		ram[x], _ = strconv.ParseFloat(cols[1], 64)
+	percent := PercentRAMFromMemInfo(string(meminfo))
+	if percent >= 0 {
+		RAM_PERCENT = percent
 	}
-	RAM_PERCENT = (1 - ram[2]/ram[0]) * 100
-	return RAM_PERCENT
+	return percent
 }
 
 // StackTrace get a stacktrace as string

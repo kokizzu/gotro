@@ -18,6 +18,26 @@ func TestPercentCPUFromStatParity(t *testing.T) {
 	}
 }
 
+func TestLegacyPercentCPUFromStatParityAndState(t *testing.T) {
+	previousCPUStat2, previousCPUStat4, previousCPUStat5, previousLastStat7 := CPU_STAT2, CPU_STAT4, CPU_STAT5, LAST_STAT7
+	t.Cleanup(func() {
+		CPU_STAT2, CPU_STAT4, CPU_STAT5, LAST_STAT7 = previousCPUStat2, previousCPUStat4, previousCPUStat5, previousLastStat7
+	})
+
+	var meter CpuMeter
+	first := "cpu 100 0 30 800 20 0 0 5 90 0\n"
+	if got := percentCPUFromStatAndMirror(&meter, first); got != 0 {
+		t.Fatalf("first legacy CPU sample = %v, want baseline 0", got)
+	}
+	second := "cpu 115 0 35 870 20 0 15 0 190 0\n"
+	if got := percentCPUFromStatAndMirror(&meter, second); got != 30 {
+		t.Fatalf("second legacy CPU sample = %v, want 30", got)
+	}
+	if CPU_STAT2 != 115 || CPU_STAT4 != 35 || CPU_STAT5 != 870 || LAST_STAT7 != 15 {
+		t.Fatalf("legacy CPU snapshot fields = %d/%d/%d/%d, want 115/35/870/15", CPU_STAT2, CPU_STAT4, CPU_STAT5, LAST_STAT7)
+	}
+}
+
 func TestPercentRAMFromMemInfoAndCacheParity(t *testing.T) {
 	first := "MemFree: 10 kB\nMemAvailable: 25 kB\nMemTotal: 100 kB\n"
 	if got := PercentRAMFromMemInfo(first); got != 75 {

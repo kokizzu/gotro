@@ -18,6 +18,9 @@ type CpuMeter struct {
 	hasCached      bool
 }
 
+// legacyCPUMeter backs the no-argument compatibility sampler in Log.go.
+var legacyCPUMeter CpuMeter
+
 // RamMeter stores caller-owned memory sampling state. Its zero value is ready
 // to use; keep one meter per independently sampled stream.
 type RamMeter struct {
@@ -33,16 +36,24 @@ func PercentCPUFromStat(meter *CpuMeter, stat string) float64 {
 	if meter == nil {
 		return -1
 	}
+	counters, ok := parseCPUStatCounters(stat)
+	if !ok {
+		return -1
+	}
+	return percentCPUFromCounters(meter, counters)
+}
+
+func parseCPUStatCounters(stat string) ([8]int64, bool) {
+	var parsed [8]int64
 	line, _, hasNewline := strings.Cut(stat, "\n")
 	if !hasNewline {
 		line = stat
 	}
 	fields := strings.Fields(line)
 	if len(fields) < 5 || fields[0] != "cpu" {
-		return -1
+		return parsed, false
 	}
 
-	var total, idle int64
 	counters := len(fields) - 1
 	if counters > 8 {
 		counters = 8
@@ -50,14 +61,21 @@ func PercentCPUFromStat(meter *CpuMeter, stat string) float64 {
 	for index := 0; index < counters; index++ {
 		value, err := strconv.ParseInt(fields[index+1], 10, 64)
 		if err != nil || value < 0 {
-			return -1
+			return parsed, false
 		}
+		parsed[index] = value
+	}
+	return parsed, true
+}
+
+func percentCPUFromCounters(meter *CpuMeter, counters [8]int64) float64 {
+	var total, idle int64
+	for index, value := range counters {
 		total += value
 		if index == 3 || index == 4 {
 			idle += value
 		}
 	}
-
 	if !meter.hasBaseline {
 		meter.previousTotal = total
 		meter.previousIdle = idle
@@ -73,6 +91,23 @@ func PercentCPUFromStat(meter *CpuMeter, stat string) float64 {
 		return -1
 	}
 	return float64(totalDelta-idleDelta) * 100 / float64(totalDelta)
+}
+
+// percentCPUFromStatAndMirror updates the legacy exported counter snapshots
+// while using the same aggregate counter math as PercentCPUFromStat.
+func percentCPUFromStatAndMirror(meter *CpuMeter, stat string) float64 {
+	if meter == nil {
+		return -1
+	}
+	counters, ok := parseCPUStatCounters(stat)
+	if !ok {
+		return -1
+	}
+	CPU_STAT2 = counters[0]
+	CPU_STAT4 = counters[2]
+	CPU_STAT5 = counters[3]
+	LAST_STAT7 = counters[6]
+	return percentCPUFromCounters(meter, counters)
 }
 
 // PercentCPUWithMeter samples aggregate Linux CPU counters with caller-owned

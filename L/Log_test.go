@@ -21,7 +21,7 @@ func TestResourcePercentAndStackHelpers(t *testing.T) {
 	}
 	CPU_PERCENT = prevCPUPercent
 	LAST_CPU_CALL = prevLastCPUCall
-	if got := PercentCPU(); got < -1 || got > 1000 {
+	if got := PercentCPU(); got < -1 || got > 100 {
 		t.Fatalf("PercentCPU range mismatch: %v", got)
 	}
 
@@ -34,7 +34,7 @@ func TestResourcePercentAndStackHelpers(t *testing.T) {
 	}
 	RAM_PERCENT = prevRAMPercent
 	LAST_RAM_CALL = prevLastRAMCall
-	if got := PercentRAM(); got < -1 || got > 1000 {
+	if got := PercentRAM(); got < -1 || got > 100 {
 		t.Fatalf("PercentRAM range mismatch: %v", got)
 	}
 

@@ -391,7 +391,10 @@ modify Go's existing `TIMETRACK_MIN_DURATION` package setting. Goose uses
 caller-owned `CpuMeter` and `RamMeter` values; Go now provides
 `PercentCPUWithMeter`, `PercentRAMCached`, and matching snapshot parsers/cache
 helpers. Existing no-argument Go `PercentCPU()` and `PercentRAM()` functions
-remain available with their package-global state for compatibility.
+remain available and retain their package-global one-second result cache.
+Both now use the same aggregate CPU delta math and named `MemTotal` /
+`MemAvailable` parsing as Goose; the legacy exported CPU counter variables are
+still updated as snapshots.
 
 ## Goose logger module
 
