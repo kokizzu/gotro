@@ -19,6 +19,13 @@ let HMS:        const u8[:] = "150405";
 // Go's zero time.Time represented as UTC Unix seconds.
 let EMPTY: i64 = -62135596800;
 
+// Timestamp is an absolute Unix instant with a normalized nanosecond part.
+// It preserves the sub-second precision needed by Go's time.Duration ages.
+struct Timestamp {
+    UnixSeconds: i64 = 0,
+    Nanoseconds: i64 = 0,
+}
+
 extern fn gotro_t_local_offset(unix_seconds: i64, utc_offset_seconds: i64&) -> i32;
 
 const PosixRuleJulian:    i64 = 1;
@@ -740,9 +747,51 @@ fn AgeAt(birthdate: i64, point: i64) -> f64 {
     return elapsed_hours / 24.0 / 365.25;
 }
 
+// AgeAtTimestamp matches Go AgeAt using nanosecond-resolution UTC instants.
+// Nanoseconds must be in [0, 1_000_000_000), as in time.Time.
+fn AgeAtTimestamp(birthdate: Timestamp, point: Timestamp) -> f64 {
+    assert(birthdate.Nanoseconds >= 0 && birthdate.Nanoseconds < 1000000000);
+    assert(point.Nanoseconds >= 0 && point.Nanoseconds < 1000000000);
+    let elapsed_hours = elapsed_timestamp_hours_saturated(point, birthdate);
+    return elapsed_hours / 24.0 / 365.25;
+}
+
+// AgeTimestamp computes age at the current system time with nanosecond
+// precision, matching Go Age's time.Since behavior.
+fn AgeTimestamp(birthdate: Timestamp) -> f64 {
+    let now_nanoseconds = time_ns();
+    let now_seconds = floor_div(now_nanoseconds, 1000000000);
+    let now_fraction = now_nanoseconds - now_seconds * 1000000000;
+    return AgeAtTimestamp(
+        birthdate,
+        Timestamp { UnixSeconds: now_seconds, Nanoseconds: now_fraction },
+    );
+}
+
 fn Age(birthdate: i64) -> f64 {
     let elapsed_hours = elapsed_hours_saturated(Epoch(), birthdate);
     return elapsed_hours / 24.0 / 365.25;
+}
+
+fn elapsed_timestamp_hours_saturated(later: Timestamp, earlier: Timestamp) -> i64 {
+    let later_is_at_or_after = later.UnixSeconds > earlier.UnixSeconds ||
+        (later.UnixSeconds == earlier.UnixSeconds && later.Nanoseconds >= earlier.Nanoseconds);
+    if later_is_at_or_after {
+        return positive_timestamp_hours(later, earlier);
+    }
+    return -positive_timestamp_hours(earlier, later);
+}
+
+fn positive_timestamp_hours(later: Timestamp, earlier: Timestamp) -> i64 {
+    const max_hours: i64 = 2562047;
+    let max_i64 = 0x7FFFFFFFFFFFFFFF as! i64;
+    if earlier.UnixSeconds < 0 && later.UnixSeconds > max_i64 + earlier.UnixSeconds {
+        return max_hours;
+    }
+    var elapsed_seconds = later.UnixSeconds - earlier.UnixSeconds;
+    if later.Nanoseconds < earlier.Nanoseconds { elapsed_seconds--; }
+    if elapsed_seconds >= 9223372036 { return max_hours; }
+    return elapsed_seconds / 3600;
 }
 
 // Go's time.Sub saturates at time.Duration's range before Age/AgeAt divide

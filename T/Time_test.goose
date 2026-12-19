@@ -2,7 +2,9 @@ import std;
 import A from "../A";
 import F from "../F";
 import L from "../L";
+import hash from "github.com/kaitk/goose-hash@v0.0.4";
 import os;
+import S from "../S";
 import T from "../T";
 
 fn assert_local_offset_matches(unix_seconds: i64, local: T::Location&) {
@@ -242,6 +244,34 @@ fn main() {
     let age = T::Age(0);
     let age_at_now = T::AgeAt(0, T::Epoch());
     assert(age > age_at_now - 0.001 && age < age_at_now + 0.001);
+
+    let age_fixture = L::ReadFile("T/age_timestamp_parity.tsv");
+    assert(age_fixture.len > 0);
+    let age_lines = S::Split(age_fixture, "\n");
+    var age_cases = 0;
+    for line in age_lines {
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 5);
+        let birthdate = T::Timestamp {
+            UnixSeconds: S::ToI(fields[0]),
+            Nanoseconds: S::ToI(fields[1]),
+        };
+        let point = T::Timestamp {
+            UnixSeconds: S::ToI(fields[2]),
+            Nanoseconds: S::ToI(fields[3]),
+        };
+        let hours = S::ToI(fields[4]) as! f64;
+        let want_age = hours / 24.0 / 365.25;
+        assert(T::AgeAtTimestamp(birthdate, point) == want_age);
+        age_cases++;
+    }
+    assert(age_cases == 12);
+    let now_nanoseconds = time_ns();
+    let now_seconds = now_nanoseconds / 1000000000;
+    let now_fraction = now_nanoseconds % 1000000000;
+    let now_timestamp = T::Timestamp { UnixSeconds: now_seconds, Nanoseconds: now_fraction };
+    assert(T::AgeTimestamp(now_timestamp) == 0.0);
 
     assert(T::ToIsoNanoStr(0) == "1970-01-01T00:00:00");
     assert(T::ToIsoNanoStr(123456000) == "1970-01-01T00:00:00.123456");

@@ -1,7 +1,9 @@
 package T
 
 import (
+	"os"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 )
@@ -188,5 +190,43 @@ func TestRangeAndAgeHelpers(t *testing.T) {
 	Sleep(time.Nanosecond)
 	if elapsed := Track(func() {}); elapsed < 0 {
 		t.Fatalf("Track should be non-negative")
+	}
+}
+
+func TestAgeTimestampSharedParity(t *testing.T) {
+	contents, err := os.ReadFile("age_timestamp_parity.tsv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := 0
+	for lineNumber, line := range strings.Split(string(contents), "\n") {
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		fields := strings.Split(line, "|")
+		if len(fields) != 5 {
+			t.Fatalf("fixture line %d has %d fields: %q", lineNumber+1, len(fields), line)
+		}
+		parse := func(index int) int64 {
+			value, parseErr := strconv.ParseInt(fields[index], 10, 64)
+			if parseErr != nil {
+				t.Fatalf("fixture line %d field %d: %v", lineNumber+1, index+1, parseErr)
+			}
+			return value
+		}
+		birthdate := time.Unix(parse(0), parse(1))
+		point := time.Unix(parse(2), parse(3))
+		wantHours := parse(4)
+		if gotHours := int64(point.Sub(birthdate) / time.Hour); gotHours != wantHours {
+			t.Errorf("fixture line %d Go time.Sub hours = %d, want %d", lineNumber+1, gotHours, wantHours)
+		}
+		wantAge := float64(wantHours) / 24 / 365.25
+		if got := AgeAt(birthdate, point); got != wantAge {
+			t.Errorf("fixture line %d AgeAt = %.17g, want %.17g", lineNumber+1, got, wantAge)
+		}
+		cases++
+	}
+	if cases != 12 {
+		t.Fatalf("age timestamp fixture cases = %d, want 12", cases)
 	}
 }
