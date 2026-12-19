@@ -3557,6 +3557,12 @@ async function runW2HttpServerIntegration() {
     if (escapedRegexDelimitersResponse.status !== 200 || escapedRegexDelimitersResponse.body !== 'a>;b') {
       throw new Error('generated W2 regex route mishandled escaped constraint delimiters: ' + JSON.stringify(escapedRegexDelimitersResponse));
     }
+    for (const [path, accepted] of [['/API/WORDS/-foo-', true], ['/API/WORDS/xfoo', false], ['/API/WORDS/foo1', false], ['/API/WORDS/xfoo-foo', true]]) {
+      const boundaryResponse = await requestPath(path);
+      if ((boundaryResponse.status === 200) !== accepted) {
+        throw new Error(`generated W2 ASCII word-boundary regex returned an unexpected result for ${path}: ${JSON.stringify(boundaryResponse)}`);
+      }
+    }
     const datetimeResponse = await requestPath('/API/DATES/2005-11-01');
     if (datetimeResponse.status !== 200 || datetimeResponse.body !== '2005-11-01') {
       throw new Error(`generated W2 datetime route returned an unexpected response: ${JSON.stringify(datetimeResponse)}`);

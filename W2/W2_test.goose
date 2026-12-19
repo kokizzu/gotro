@@ -1469,6 +1469,7 @@ fn main() {
     routes.push(W2::RouteSpec { Name: "Code", Method: "GET", Path: "/codes/:code<regex(^[A-Z]{2}[0-9]+$)>", Handler: "handleCode", .. });
     routes.push(W2::RouteSpec { Name: "InvalidRegex", Method: "GET", Path: "/bad/:code<regex([)>", Handler: "handleBadCode", .. });
     routes.push(W2::RouteSpec { Name: "RegexAlternatives", Method: "GET", Path: "/regex-alternatives/:code<regex(^AB|CD$)>", Handler: "handleCode", .. });
+    routes.push(W2::RouteSpec { Name: "RegexWordBoundary", Method: "GET", Path: "/words/:value<regex(\\bfoo\\b)>", Handler: "handleCode", .. });
     routes.push(W2::RouteSpec { Name: "XXX", Method: "*", Path: "/internal", Handler: "ignoredHandler", .. });
     routes.push(W2::RouteSpec { Name: "Upload", Method: "POST", Path: "/upload", Handler: "handleUpload", UploadField: "rawFile", .. });
     var models: W2::ModelSpec[>..] = [];
@@ -1525,7 +1526,10 @@ fn main() {
     assert(find(web, "let w2_route_regex_0 = regex::compile(\"[a-z]{2}[0-9]+\")") >= 0);
     assert(find(web, "regex::compile(\"ab\")") >= 0 && find(web, "regex::compile(\"cd\")") >= 0);
     assert(find(web, "pattern == \"^[A-Z]{2}[0-9]+$\"") >= 0);
-    assert(find(web, "regex::find(w2_route_regex_0, value)") >= 0);
+    assert(find(web, "fn w2_regex_boundary_matches(") >= 0);
+    assert(find(web, "fn w2_regex_find_match(") >= 0);
+    assert(find(web, "regex::find(compiled, value[offset..])") >= 0);
+    assert(find(web, "regex::compile(\"foo\")") >= 0);
     assert(find(web, "W2 warning: invalid or unsupported regex constraint") >= 0);
     assert(find(web, "w2_route_on(r, req.method, \"/api/login/:userId\")") >= 0);
     assert(find(web, "handleLogin(req, body, out, r);") >= 0);

@@ -1542,6 +1542,8 @@ struct FiberRouteRegex {
     Compiled:      regex::Regex,
     StartAnchored: bool,
     EndAnchored:   bool,
+    StartBoundary: i64,
+    EndBoundary:   i64,
     Valid:         bool,
     BranchIndex:   i64,
 }
@@ -1572,7 +1574,7 @@ fn fiber_regex_has_unsupported_anchor(pattern: const u8[:]) -> bool {
         if byte == '\\' {
             if index + 1 < pattern.len {
                 let escaped = pattern[index + 1];
-                if escaped == 'A' || escaped == 'z' || escaped == 'b' || escaped == 'B' { return true; }
+                if escaped == 'A' || escaped == 'z' { return true; }
                 index += 2;
                 continue;
             }
@@ -1580,6 +1582,26 @@ fn fiber_regex_has_unsupported_anchor(pattern: const u8[:]) -> bool {
         if byte == '[' && !in_class { in_class = true; }
         else if byte == ']' && in_class { in_class = false; }
         else if !in_class && (byte == '^' || byte == '$') { return true; }
+        index++;
+    }
+    return false;
+}
+
+fn fiber_regex_has_unsupported_boundary(pattern: const u8[:]) -> bool {
+    var in_class = false;
+    var index = 0;
+    while index < pattern.len {
+        let byte = pattern[index];
+        if byte == '\\' {
+            if index + 1 < pattern.len {
+                let escaped = pattern[index + 1];
+                if !in_class && (escaped == 'b' || escaped == 'B') { return true; }
+                index += 2;
+                continue;
+            }
+        }
+        if byte == '[' && !in_class { in_class = true; }
+        else if byte == ']' && in_class { in_class = false; }
         index++;
     }
     return false;
@@ -1628,18 +1650,26 @@ fn fiber_regex_top_level_branches(pattern: const u8[:]) -> FiberRegexBranchSpan[
     return branches;
 }
 
-fn fiber_regex_compile_source(pattern: const u8[:]) -> u8[>..], bool, bool, bool, const u8[:] {
+fn fiber_regex_compile_source(pattern: const u8[:]) -> u8[>..], bool, bool, i64, i64, bool, const u8[:] {
     let prefix_len = fiber_regex_inline_flag_prefix_len(pattern);
     var start = prefix_len;
     var end = pattern.len;
     var start_anchored = false;
     var end_anchored = false;
+    var start_boundary = 0;
+    var end_boundary = 0;
     if end > start && pattern[start] == '^' {
         start++;
         start_anchored = true;
     } else if end - start >= 2 && pattern[start] == '\\' && pattern[start + 1] == 'A' {
         start += 2;
         start_anchored = true;
+    }
+    if end - start >= 2 && pattern[start] == '\\' && (pattern[start + 1] == 'b' || pattern[start + 1] == 'B') {
+        // Fiber lowercases regex sources when case sensitivity is disabled,
+        // so both Go boundary spellings arrive here as ASCII word boundaries.
+        start += 2;
+        start_boundary = 1;
     }
     if end > start && pattern[end - 1] == '$' && !fiber_regex_escape_at(pattern, end - 1) {
         end--;
@@ -1648,11 +1678,18 @@ fn fiber_regex_compile_source(pattern: const u8[:]) -> u8[>..], bool, bool, bool
         end -= 2;
         end_anchored = true;
     }
+    if end - start >= 2 && pattern[end - 2] == '\\' && (pattern[end - 1] == 'b' || pattern[end - 1] == 'B') {
+        end -= 2;
+        end_boundary = 1;
+    }
     var body: u8[>..] = [];
     if prefix_len > 0 { body.append(pattern[..prefix_len]); }
     body.append(pattern[start..end]);
     let unsupported_body_anchor = fiber_regex_has_unsupported_anchor(body);
-    return body, start_anchored, end_anchored, !unsupported_body_anchor, if unsupported_body_anchor { "anchor placement unsupported by Goose regex" } else { "" };
+    let unsupported_body_boundary = fiber_regex_has_unsupported_boundary(body);
+    let supported = !unsupported_body_anchor && !unsupported_body_boundary;
+    let error = if unsupported_body_anchor { "anchor placement unsupported by Goose regex" } else if unsupported_body_boundary { "word boundaries are supported only at regex branch edges" } else { "" };
+    return body, start_anchored, end_anchored, start_boundary, end_boundary, supported, error;
 }
 
 fn fiber_route_regex_pattern(piece: const u8[:]) -> const u8[:], bool {
@@ -1671,7 +1708,7 @@ fn fiber_route_add_regex(route: CompiledFiberRoute&, pattern: const u8[:]) {
         var branch_pattern: u8[>..] = [];
         if branch_index > 0 && global_flag_prefix_len > 0 { branch_pattern.append(normalized_pattern[..global_flag_prefix_len]); }
         branch_pattern.append(normalized_pattern[branch.start..branch.end]);
-        let compiled_pattern, start_anchored, end_anchored, anchors_supported, anchor_error = fiber_regex_compile_source(branch_pattern);
+        let compiled_pattern, start_anchored, end_anchored, start_boundary, end_boundary, anchors_supported, anchor_error = fiber_regex_compile_source(branch_pattern);
         var compile_error: u8[>..] = [];
         let compiled = regex::compile(compiled_pattern, compile_error);
         let valid = anchors_supported && compile_error.len == 0;
@@ -1680,6 +1717,8 @@ fn fiber_route_add_regex(route: CompiledFiberRoute&, pattern: const u8[:]) {
             Compiled:      copy(compiled),
             StartAnchored: start_anchored,
             EndAnchored:   end_anchored,
+            StartBoundary: start_boundary,
+            EndBoundary:   end_boundary,
             Valid:         valid,
             BranchIndex:   branch_index,
         });
@@ -1724,6 +1763,36 @@ fn CompileFiberRoute(path: const u8[:]) -> CompiledFiberRoute {
     return route;
 }
 
+fn fiber_regex_ascii_word(byte: u8) -> bool {
+    return (byte >= 'a' && byte <= 'z') || (byte >= 'A' && byte <= 'Z') || (byte >= '0' && byte <= '9') || byte == '_';
+}
+
+fn fiber_regex_boundary_matches(value: const u8[:], position: i64, boundary: i64) -> bool {
+    if boundary == 0 { return true; }
+    let left_word = position > 0 && position <= value.len && fiber_regex_ascii_word(value[position - 1]);
+    let right_word = position >= 0 && position < value.len && fiber_regex_ascii_word(value[position]);
+    return left_word != right_word;
+}
+
+fn fiber_regex_find_match(compiled: FiberRouteRegex&, value: const u8[:]) -> bool {
+    var offset = 0;
+    while offset <= value.len {
+        let relative_start, relative_end = regex::find(compiled.Compiled, value[offset..]);
+        if relative_start < 0 { return false; }
+        let start = offset + relative_start;
+        let end = offset + relative_end;
+        if (!compiled.StartAnchored || start == 0)
+            && (!compiled.EndAnchored || end == value.len)
+            && fiber_regex_boundary_matches(value, start, compiled.StartBoundary)
+            && fiber_regex_boundary_matches(value, end, compiled.EndBoundary) {
+            return true;
+        }
+        if start >= value.len { break; }
+        offset = start + 1;
+    }
+    return false;
+}
+
 fn fiber_regex_matches(regexes: FiberRouteRegex[:], pattern: const u8[:], value: const u8[:]) -> bool {
     var found = false;
     for compiled in regexes {
@@ -1734,7 +1803,9 @@ fn fiber_regex_matches(regexes: FiberRouteRegex[:], pattern: const u8[:], value:
     if !found { return false; }
     for compiled in regexes {
         if compiled.Pattern != pattern { continue; }
-        if compiled.StartAnchored || compiled.EndAnchored {
+        if compiled.StartBoundary > 0 || compiled.EndBoundary > 0 {
+            if fiber_regex_find_match(compiled, value) { return true; }
+        } else if compiled.StartAnchored || compiled.EndAnchored {
             let start, end = regex::find(compiled.Compiled, value);
             if start >= 0 && (!compiled.StartAnchored || start == 0) && (!compiled.EndAnchored || end == value.len) { return true; }
         } else if regex::matches(compiled.Compiled, value) {
@@ -6653,6 +6724,8 @@ struct WebRegexSpec {
     Pattern:       const u8[:],
     StartAnchored: bool,
     EndAnchored:   bool,
+    StartBoundary: i64,
+    EndBoundary:   i64,
     Valid:         bool,
     BranchIndex:   i64,
 }
@@ -6669,6 +6742,8 @@ fn web_route_regex_specs(config: GeneratorConfig) -> WebRegexSpec[>..] {
                 if spec.Pattern == compiled_regex.Pattern
                     && spec.StartAnchored == compiled_regex.StartAnchored
                     && spec.EndAnchored == compiled_regex.EndAnchored
+                    && spec.StartBoundary == compiled_regex.StartBoundary
+                    && spec.EndBoundary == compiled_regex.EndBoundary
                     && spec.BranchIndex == compiled_regex.BranchIndex {
                     found = true;
                     break;
@@ -6679,6 +6754,8 @@ fn web_route_regex_specs(config: GeneratorConfig) -> WebRegexSpec[>..] {
                     Pattern:       compiled_regex.Pattern,
                     StartAnchored: compiled_regex.StartAnchored,
                     EndAnchored:   compiled_regex.EndAnchored,
+                    StartBoundary: compiled_regex.StartBoundary,
+                    EndBoundary:   compiled_regex.EndBoundary,
                     Valid:         compiled_regex.Valid,
                     BranchIndex:   compiled_regex.BranchIndex,
                 });
@@ -6700,7 +6777,7 @@ fn append_web_route_regex_globals(output: u8[>..]&, specs: const WebRegexSpec[:]
             if global_flag_prefix_len > 0 { branch_pattern.append(normalized_pattern[..global_flag_prefix_len]); }
         }
         branch_pattern.append(normalized_pattern[branch.start..branch.end]);
-        let compiled_pattern, _, _, _, _ = fiber_regex_compile_source(branch_pattern);
+        let compiled_pattern, _, _, _, _, _, _ = fiber_regex_compile_source(branch_pattern);
         if !spec.Valid {
             output.append("// W2 warning: invalid or unsupported regex constraint ");
             append_js_string(output, spec.Pattern);
@@ -6717,6 +6794,11 @@ fn append_web_route_regex_globals(output: u8[>..]&, specs: const WebRegexSpec[:]
 }
 
 fn append_web_regex_matcher(output: u8[>..]&, specs: const WebRegexSpec[:]) {
+    if specs.len > 0 {
+        output.append("fn w2_regex_ascii_word(byte: u8) -> bool { return (byte >= 'a' && byte <= 'z') || (byte >= 'A' && byte <= 'Z') || (byte >= '0' && byte <= '9') || byte == '_'; }\n");
+        output.append("fn w2_regex_boundary_matches(value: const u8[:], position: i64, boundary: i64) -> bool { if boundary == 0 { return true; } let left_word = position > 0 && position <= value.len && w2_regex_ascii_word(value[position - 1]); let right_word = position >= 0 && position < value.len && w2_regex_ascii_word(value[position]); return left_word != right_word; }\n");
+        output.append("fn w2_regex_find_match(compiled: regex::Regex&, value: const u8[:], start_anchored: bool, end_anchored: bool, start_boundary: i64, end_boundary: i64) -> bool { var offset = 0; while offset <= value.len { let relative_start, relative_end = regex::find(compiled, value[offset..]); if relative_start < 0 { return false; } let start = offset + relative_start; let end = offset + relative_end; if (!start_anchored || start == 0) && (!end_anchored || end == value.len) && w2_regex_boundary_matches(value, start, start_boundary) && w2_regex_boundary_matches(value, end, end_boundary) { return true; } if start >= value.len { break; } offset = start + 1; } return false; }\n\n");
+    }
     output.append("fn w2_regex_matches(value: const u8[:], pattern: const u8[:]) -> bool {\n");
     for index in specs.len {
         let spec = specs[index];
@@ -6732,7 +6814,19 @@ fn append_web_regex_matcher(output: u8[>..]&, specs: const WebRegexSpec[:]) {
         output.append("    if pattern == ");
         append_js_string(output, spec.Pattern);
         output.append(" {\n");
-        if spec.StartAnchored || spec.EndAnchored {
+        if spec.StartBoundary > 0 || spec.EndBoundary > 0 {
+            output.append("        if w2_regex_find_match(w2_route_regex_");
+            format(output, index);
+            output.append(", value, ");
+            output.append(if spec.StartAnchored { "true" } else { "false" });
+            output.append(", ");
+            output.append(if spec.EndAnchored { "true" } else { "false" });
+            output.append(", ");
+            format(output, spec.StartBoundary);
+            output.append(", ");
+            format(output, spec.EndBoundary);
+            output.append(") { return true; }\n");
+        } else if spec.StartAnchored || spec.EndAnchored {
             output.append("        let start, end = regex::find(w2_route_regex_");
             format(output, index);
             output.append(", value);\n");

@@ -484,9 +484,13 @@ bytes; Goose preserves that behavior. Inline flags before edge anchors such as
 alternative.
 Top-level alternatives are compiled branch by branch, preserving edge anchors
 such as `^left|right$`;
-simple whole-pattern `^`, `$`, `\A`, and `\z` anchors are also supported. Other
-anchor placements, word-boundary escapes, and syntax not supported by that
-library mark compiled regex routes invalid. `CompileFiberRoute` builds the
+simple whole-pattern `^`, `$`, `\A`, and `\z` anchors are also supported. ASCII
+word boundaries (`\b`) are supported at the start and/or end of each branch;
+they use Go's ASCII letters, digits, and underscore definition. Fiber's default
+case-insensitive route registration lowercases regex source, so a registered
+`\B` is also interpreted as `\b`. Boundaries inside a branch, other anchor
+placements, and syntax not supported by Goose's regex library mark compiled
+regex routes invalid. `CompileFiberRoute` builds the
 regexes once; use
 `RouteMatchesCompiled` or `RouteParamCompiled` for direct matching. Stateless
 `RouteMatches` and `RouteParam` reject regex constraints instead of compiling on

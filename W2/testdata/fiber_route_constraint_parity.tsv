@@ -96,3 +96,17 @@ regex-digit-class-mismatch|regex(^[0-9]{4}-[0-9]{2}-[0-9]{2}$)|x2026-12-20|false
 regex-repetition-range|regex(^a{2,3}$)|aaa|true
 regex-repetition-range-mismatch|regex(^a{2,3}$)|aaaa|false
 regex-escaped-delimiters|regex(^A\>\;B$)|a>;b|true
+regex-ascii-word-boundary|regex(\bfoo\b)|foo|true
+regex-ascii-word-boundary-left-word|regex(\bfoo\b)|xfoo|false
+regex-ascii-word-boundary-right-word|regex(\bfoo\b)|foo1|false
+regex-ascii-word-boundary-underscores|regex(\bfoo\b)|_foo_|false
+regex-fiber-lowercases-backslash-B|regex(\Bfoo\B)|foo|true
+regex-fiber-lowercases-backslash-B-right-word|regex(\Bfoo\B)|foo1|false
+regex-fiber-lowercases-backslash-B-left-word|regex(\Bfoo\B)|xfoo|false
+regex-fiber-lowercases-backslash-B-both-words|regex(\Bfoo\B)|xfoo1|false
+regex-ascii-word-boundary-hyphen-both-sides|regex(\bfoo\b)|-foo-|true
+regex-ascii-word-boundary-leading-only|regex(\bfoo)|-foo|true
+regex-ascii-word-boundary-trailing-only|regex(foo\b)|foo-|true
+regex-ascii-word-boundary-retries-next-match|regex(\bfoo\b)|xfoo-foo|true
+regex-ascii-word-boundary-anchored-end|regex(\bfoo\b$)|xfoo-foo|true
+regex-ascii-word-boundary-underscore|regex(\bfoo\b)|foo_bar|false

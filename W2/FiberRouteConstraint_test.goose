@@ -34,7 +34,7 @@ fn main() {
         assert(got == want);
         cases++;
     }
-    assert(cases == 97);
+    assert(cases == 111);
 
     let inline_flag_route = W2::CompileFiberRoute("/constraint/:value<regex((?i)^ab$|cd)>");
     assert(inline_flag_route.Valid);

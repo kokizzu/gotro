@@ -269,9 +269,13 @@ preserves this behavior. Inline regex flags before edge anchors, such as
 `(?i)^word$`, are supported and retained across top-level alternatives.
 Top-level alternatives are compiled branch by branch, preserving edge anchors
 such as `^left|right$`; simple whole-pattern `^`, `$`, `\A`, and `\z` anchors
-are supported too. Other anchor placements, word-boundary escapes, and syntax
-not supported by Goose's regex library mark a compiled route invalid and reject
-the match. The stateless `RouteMatches` and `RouteParam` helpers do not compile
+are supported too. ASCII word boundaries (`\b`) work at the start and/or end
+of each branch using Go's ASCII letters, digits, and underscore definition.
+Fiber's default case-insensitive registration lowercases regex source, so
+registered `\B` is also interpreted as `\b`. Boundaries inside a branch, other
+anchor placements, and syntax not supported by Goose's regex library mark a
+compiled route invalid and reject the match. The stateless `RouteMatches` and
+`RouteParam` helpers do not compile
 regexes during each request; call `W2::CompileFiberRoute` once, then use
 `W2::RouteMatchesCompiled` or `W2::RouteParamCompiled`. The compiled descriptor
 borrows its path bytes, which must remain alive and unchanged while it is used.
