@@ -3,3 +3,4 @@ cookie-fields-merged	GET / HTTP/1.1\r\nHost: example.test\r\nCookie: sid=one; th
 empty-special-fields	GET / HTTP/1.1\r\nHost: \r\nUser-Agent: \r\nContent-Type: \r\nTrailer: \r\nCookie: \r\nX-Empty:\r\n\r\n	@absent	@absent	x-empty	@absent	@absent
 duplicate-special-empty-last	GET / HTTP/1.1\r\nHost: example.test\r\nUser-Agent: first-agent\r\nuser-agent:\r\nContent-Type: text/plain\r\ncontent-type:\r\nTrailer: X-First\r\ntrailer:\r\nX-Empty: first\r\nx-empty:\r\n\r\n	@absent	@absent	host,x-empty	@absent	@absent
 chunked-content-length-snapshot	POST /chunked HTTP/1.1\r\nHost: example.test\r\nContent-Length: 3\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n0\r\n\r\n	@absent	@absent	host,transfer-encoding	@absent	chunked
+identity-transfer-encoding-snapshot	GET /identity HTTP/1.1\r\nHost: example.test\r\nTransfer-Encoding: identity\r\n\r\n	@absent	@absent	host	@absent	@absent

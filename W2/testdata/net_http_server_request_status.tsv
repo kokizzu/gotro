@@ -24,6 +24,7 @@ header-bad-content-length|GET / HTTP/1.1\r\nHost: foo\r\nContent-Length: notdigi
 header-bad-length-with-chunked|GET / HTTP/1.1\r\nHost: foo\r\nContent-Length: notdigits\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n|400|400
 header-value-space|GET / HTTP/1.1\r\nHost: foo\r\nfoo: foo foo\r\n\r\n|200|200
 transfer-coding-fugazi|POST / HTTP/1.1\r\nHost: foo\r\nTransfer-Encoding: fugazi\r\n\r\n|501|501
+transfer-coding-identity-http11|POST /transfer-identity HTTP/1.1\r\nHost: foo\r\nTransfer-Encoding: identity\r\n\r\n|501|501
 transfer-coding-foo-bar|POST / HTTP/1.1\r\nHost: foo\r\nTransfer-Encoding: foo-bar\r\n\r\n|501|501
 transfer-coding-unknown|POST / HTTP/1.1\r\nHost: foo\r\nTransfer-Encoding: unknown\r\n\r\n|501|501
 transfer-coding-quoted-chunked|POST / HTTP/1.1\r\nHost: foo\r\nTransfer-Encoding: " chunked"\r\n\r\n|501|501

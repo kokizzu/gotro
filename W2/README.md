@@ -924,15 +924,15 @@ a CORS bypass check using an LF-only request.
 Four framing cases additionally cover `MaxInt64`, long
 leading-zero lengths, repeated lengths whose trimmed text differs despite an
 equal numeric value, and valid chunked framing alongside `Content-Length`.
-Six transfer cases verify that Go ignores empty, unsupported, and chunked
+Seven transfer cases verify that Go ignores empty, unsupported, and chunked
 Transfer-Encoding values on HTTP/1.0, still uses an HTTP/1.0 Content-Length,
 rejects a control byte in the header, and returns 501 for an empty HTTP/1.1
-value. The `RequestHeader` and `RequestHeaderValues` accessors hide
+value and HTTP/1.1 `identity` coding. The `RequestHeader` and `RequestHeaderValues` accessors hide
 Transfer-Encoding on HTTP/1.0 and chunked requests, and hide Content-Length
 when chunked framing overrides it. The Gotro-style `W2::RequestHeaders`
 snapshot instead includes a normalized `transfer-encoding: chunked` entry and
-omits Content-Length, matching `W.Context.Headers`; the raw `request.fields`
-slice continues to expose the original wire headers.
+omits `Content-Length` and raw identity coding, matching `W.Context.Headers`;
+the raw `request.fields` slice continues to expose the original wire headers.
 The adapter normalizes long valid lengths only in its validation copy and
 returns original method, target, and header slices. `W2HttpServer::ParseRequest`
 applies Go's default 1 MiB request-header cap and widens goose-http's standalone

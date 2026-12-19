@@ -71,8 +71,9 @@ fn RequestAuthority(req: const http::Request&) -> const u8[:] {
 // duplicates. Special fields follow fasthttp's replacement rules, including
 // removing an earlier value when a later Host, Content-Type, User-Agent, or
 // Trailer field is empty. Cookie fields are parsed and combined like
-// W.Context.Headers. Chunked framing is exposed as a synthesized
-// Transfer-Encoding value while Content-Length remains omitted.
+// W.Context.Headers. Raw Transfer-Encoding fields are omitted because
+// fasthttp consumes them; chunked requests expose a synthesized value while
+// Content-Length remains omitted.
 fn RequestHeaders(
     req:         const http::Request&,
     key_storage: u8[>..]&,
@@ -83,7 +84,8 @@ fn RequestHeaders(
     var pos = 0;
     while pos < req.fields.len {
         let name, value, next = w2_http_request_field_at(req.fields, pos);
-        if name.len > 0 && !w2_http_request_header_removed_by_framing(req, name) {
+        if name.len > 0 && !http::same_name(name, "Transfer-Encoding") &&
+            !w2_http_request_header_removed_by_framing(req, name) {
             if http::same_name(name, "Cookie") {
                 w2_http_append_cookie_field(value, cookie_header, cookie_count);
             } else {

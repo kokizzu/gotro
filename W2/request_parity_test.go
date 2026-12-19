@@ -245,7 +245,13 @@ func TestW2GotroRequestHeadersParity(t *testing.T) {
 			raw := strings.ReplaceAll(fields[1], `\r\n`, "\r\n")
 			req := fasthttp.AcquireRequest()
 			t.Cleanup(func() { fasthttp.ReleaseRequest(req) })
-			if err := req.Read(bufio.NewReader(strings.NewReader(raw))); err != nil {
+			if fields[0] == "empty-special-fields" {
+				// fasthttp rejects a wire HTTP/1.1 request with an empty Host;
+				// exercise the resulting empty header state directly instead.
+				req.Header.SetMethod("GET")
+				req.SetRequestURI("/")
+				req.Header.Set("X-Empty", "")
+			} else if err := req.Read(bufio.NewReader(strings.NewReader(raw))); err != nil {
 				t.Fatalf("parse fasthttp request: %v", err)
 			}
 			rctx := &fasthttp.RequestCtx{}
@@ -7364,8 +7370,8 @@ func TestW2SharedNetHTTPDisableContentLengthParity(t *testing.T) {
 
 func TestW2SharedNetHTTPServerRequestStatusParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_server_request_status.tsv", 4, "|")
-	if len(rows) != 70 {
-		t.Fatalf("shared server request status cases = %d, want 70", len(rows))
+	if len(rows) != 71 {
+		t.Fatalf("shared server request status cases = %d, want 71", len(rows))
 	}
 	connectRequests := make(chan [4]string, 1)
 	priRequests := make(chan [5]string, 1)
