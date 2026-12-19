@@ -33,7 +33,65 @@ fn w2_http_request_field_at(
     return line[..colon], line[value_start..value_end], line_lf + 1;
 }
 
-fn RequestHeaderFirst(req: const http::Request&, name: const u8[:]) -> const u8[:], bool {
+// Unfold continuations like fasthttp's MIME header scanner. Joined values are
+// appended to caller-owned storage; ordinary fields still borrow wire bytes.
+fn w2_http_request_field_at_unfolded(
+    fields:        const u8[:],
+    pos:           i64,
+    value_storage: u8[>..]&,
+) -> const u8[:], const u8[:], i64, bool {
+    let name, value, next = w2_http_request_field_at(fields, pos);
+    if name.len == 0 || next <= pos { return name, value, next, false; }
+    var continuation = next;
+    let value_start = value_storage.len;
+    var found_continuation = false;
+    while continuation < fields.len && (fields[continuation] == ' ' || fields[continuation] == '\t') {
+        let line_offset = find(fields[continuation..], "\n");
+        if line_offset < 0 { break; }
+        let line_lf = continuation + line_offset;
+        let line_end = if line_lf > continuation && fields[line_lf - 1] == '\r' { line_lf - 1 } else { line_lf };
+        let line = fields[continuation..line_end];
+        var trim_start = 0;
+        var trim_end = line.len;
+        while trim_start < trim_end && (line[trim_start] == ' ' || line[trim_start] == '\t') { trim_start++; }
+        while trim_end > trim_start && (line[trim_end - 1] == ' ' || line[trim_end - 1] == '\t') { trim_end--; }
+        if !found_continuation {
+            value_storage.append(value);
+            found_continuation = true;
+        }
+        value_storage.push(' ');
+        value_storage.append(line[trim_start..trim_end]);
+        continuation = line_lf + 1;
+    }
+    if !found_continuation { return name, value, next, false; }
+    var value_end = value_storage.len;
+    while value_end > value_start &&
+        (value_storage[value_end - 1] == ' ' || value_storage[value_end - 1] == '\t') {
+        value_end--;
+    }
+    return name, value_storage[value_start..value_end], continuation, true;
+}
+
+// RequestHeaderFirst returns an owned copy of the first matching value so
+// obsolete folded lines can be unfolded without changing req.fields.
+fn RequestHeaderFirst(req: const http::Request&, name: const u8[:]) -> u8[>..], bool {
+    if w2_http_request_header_removed_by_framing(req, name) { return [], false; }
+    var value_storage: u8[>..] = [];
+    var pos = 0;
+    while pos < req.fields.len {
+        let field_name, field_value, next, _ =
+            w2_http_request_field_at_unfolded(req.fields, pos, value_storage);
+        if http::same_name(field_name, name) {
+            let owned_value: u8[>..] = str(field_value);
+            return owned_value, true;
+        }
+        if next <= pos { break; }
+        pos = next;
+    }
+    return [], false;
+}
+
+fn w2_http_request_header_first_raw(req: const http::Request&, name: const u8[:]) -> const u8[:], bool {
     if w2_http_request_header_removed_by_framing(req, name) { return req.fields[..0], false; }
     var pos = 0;
     while pos < req.fields.len {
@@ -63,7 +121,7 @@ fn RequestAuthority(req: const http::Request&) -> const u8[:] {
             return absolute_authority[..authority_end];
         }
     }
-    let host, has_host = RequestHeaderFirst(req, "Host");
+    let host, has_host = w2_http_request_header_first_raw(req, "Host");
     return if has_host { host } else { req.target[..0] };
 }
 
@@ -89,7 +147,7 @@ fn RequestHeaders(
     var identity_transfer_encoding = false;
     var pos = 0;
     while pos < req.fields.len {
-        let name, value, next = w2_http_request_field_at(req.fields, pos);
+        let name, value, next, _ = w2_http_request_field_at_unfolded(req.fields, pos, key_storage);
         if http::same_name(name, "Content-Length") { has_content_length = true; }
         if http::same_name(name, "Transfer-Encoding") {
             transfer_encoding_count++;
@@ -246,14 +304,17 @@ struct HeaderField {
 }
 
 // RequestHeaderValues returns every visible parsed request-header value in
-// wire order, case-insensitively. It omits Transfer-Encoding on HTTP/1.0 and
+// wire order, case-insensitively, unfolding obsolete continuations with one
+// space. It omits Transfer-Encoding on HTTP/1.0 and
 // chunked requests, and Content-Length on chunked requests, as net/http does.
 // The raw wire bytes remain available in the request's fields slice.
 fn RequestHeaderValues(req: const http::Request&, name: const u8[:]) -> A::StringList {
     var values = A::NewStringList();
+    var value_storage: u8[>..] = [];
     var pos = 0;
     while pos < req.fields.len {
-        let field_name, field_value, next = w2_http_request_field_at(req.fields, pos);
+        let field_name, field_value, next, _ =
+            w2_http_request_field_at_unfolded(req.fields, pos, value_storage);
         if http::same_name(field_name, name) && !w2_http_request_header_removed_by_framing(req, field_name) {
             A::StringListPush(values, field_value);
         }

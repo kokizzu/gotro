@@ -1206,9 +1206,16 @@ fn verify_gotro_request_headers_parity() {
         else { assert(M::Has(headers, "trailer") && M::GetStr(headers, "trailer") == fields[7]); }
         if fields[8] == "@absent" { assert(!M::Has(headers, "connection")); }
         else { assert(M::Has(headers, "connection") && M::GetStr(headers, "connection") == fields[8]); }
+        if fields[0] == "folded-x-repeat-value" {
+            let first_value, found = W2::RequestHeader(req, "X-Repeat");
+            assert(found && first_value == "first second");
+            let all_values = W2Http::RequestHeaderValues(req, "X-Repeat");
+            assert(A::StringListLen(all_values) == 1 && A::StringListAt(all_values, 0) == "first second");
+            assert(req.fields == "Host: example.test\r\nX-Repeat: first\r\n  second\r\n");
+        }
         cases++;
     }
-    assert(cases == 14);
+    assert(cases == 15);
 }
 
 fn main() {

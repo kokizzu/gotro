@@ -133,6 +133,7 @@ fn server_normalize_request_head(
     var header_size = request_text.len;
     var line_ending_extra = 0;
     var changed = false;
+    var folded_header = false;
     var position = 0;
     while position < request_text.len {
         if request_text[position] == '\n' {
@@ -144,6 +145,10 @@ fn server_normalize_request_head(
             if content_end == line_start {
                 header_size = position + 1;
                 break;
+            }
+            if line_start > 0 && (request_text[line_start] == ' ' || request_text[line_start] == '\t') {
+                changed = true;
+                folded_header = true;
             }
             if position == 0 || request_text[position - 1] != '\r' {
                 changed = true;
@@ -163,7 +168,69 @@ fn server_normalize_request_head(
         normalized.push(request_text[index]);
     }
     normalized.append(request_text[header_size..]);
+    if folded_header {
+        let unfolded, unfolded_changed = server_unfold_request_headers(normalized);
+        if unfolded_changed { return unfolded, true, header_size, line_ending_extra; }
+    }
     return normalized, true, header_size, line_ending_extra;
+}
+
+// Fasthttp folds obsolete continuation lines into the preceding header using
+// one space. Normalize them only in the parser's validation copy; callers keep
+// the original wire fields after parsing.
+fn server_unfold_request_headers(request_text: const u8[:]) -> u8[>..], bool {
+    var request_line_start = 0;
+    while request_line_start + 1 < request_text.len &&
+        request_text[request_line_start] == '\r' && request_text[request_line_start + 1] == '\n' {
+        request_line_start += 2;
+    }
+    let request_line_offset = find(request_text[request_line_start..], "\r\n");
+    if request_line_offset < 0 { return [], false; }
+    let request_line_end = request_line_start + request_line_offset;
+    let header_end_offset = find(request_text[request_line_end..], "\r\n\r\n");
+    if header_end_offset < 0 { return [], false; }
+    let header_end = request_line_end + header_end_offset;
+    let header_start = request_line_end + 2;
+    if header_end < header_start { return [], false; }
+
+    var unfolded: u8[>..] = [];
+    unfolded.append(request_text[..header_start]);
+    var position = header_start;
+    var has_header = false;
+    var changed = false;
+    while position < header_end {
+        let line_break = find(request_text[position..header_end + 2], "\r\n");
+        if line_break < 0 { return [], false; }
+        let line_end = position + line_break;
+        let line = request_text[position..line_end];
+        if line.len > 0 && has_header && (line[0] == ' ' || line[0] == '\t') {
+            unfolded.resize(unfolded.len - 2, 0);
+            while unfolded.len > 0 &&
+                (unfolded[unfolded.len - 1] == ' ' || unfolded[unfolded.len - 1] == '\t') {
+                unfolded.resize(unfolded.len - 1, 0);
+            }
+            unfolded.push(' ');
+            var value_start = 0;
+            var value_end = line.len;
+            while value_start < value_end && (line[value_start] == ' ' || line[value_start] == '\t') {
+                value_start++;
+            }
+            while value_end > value_start && (line[value_end - 1] == ' ' || line[value_end - 1] == '\t') {
+                value_end--;
+            }
+            unfolded.append(line[value_start..value_end]);
+            unfolded.append("\r\n");
+            changed = true;
+        } else {
+            unfolded.append(line);
+            unfolded.append("\r\n");
+            if line.len > 0 { has_header = true; }
+        }
+        position = line_end + 2;
+    }
+    unfolded.append("\r\n");
+    unfolded.append(request_text[header_end + 4..]);
+    return unfolded, changed;
 }
 
 fn server_content_length_input(

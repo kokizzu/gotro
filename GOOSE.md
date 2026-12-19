@@ -145,9 +145,12 @@ framing. The `W2::RequestHeaders` snapshot follows Gotro's fasthttp-backed
 `W.Context.Headers`: chunked requests omit `Content-Length` and expose the
 normalized `transfer-encoding: chunked` value; empty requests other than GET
 and HEAD expose the synthesized `content-length: 0`. It consumes raw identity
-coding, canonicalizes Trailer names, and applies fasthttp's last-Trailer-field
-replacement, and synthesizes `connection: close` when the parsed request is
-non-persistent. The raw request `fields` slice retains the original bytes.
+coding and canonicalizes Trailer names; the last Trailer field replaces earlier
+declarations. It also synthesizes `connection: close` for non-persistent
+requests. The raw request `fields` slice retains the original bytes.
+Obsolete folded header continuations are unfolded into a single-space value
+for `RequestHeader`, `RequestHeaderValues`, and the snapshot; only the parser's
+validation copy is unfolded, so callers still see the raw header bytes.
 The server adapter follows net/http's 501 rejection for `Transfer-Encoding:
 identity`; the fasthttp-style snapshot behavior is separately tested against
 the request-header state after fasthttp consumes that field.

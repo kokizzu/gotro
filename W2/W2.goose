@@ -3209,18 +3209,20 @@ fn RequestCookie(req: const http::Request&, name: const u8[:]) -> u8[>..], bool 
 
 fn RequestUserAgent(req: const http::Request&) -> u8[>..] {
     let value, _ = W2Http::RequestHeaderFirst(req, "User-Agent");
-    return str(value);
+    return value;
 }
 
-fn RequestHeader(req: const http::Request&, name: const u8[:]) -> const u8[:], bool {
+// RequestHeader returns an owned copy of the first matching header value.
+fn RequestHeader(req: const http::Request&, name: const u8[:]) -> u8[>..], bool {
     return W2Http::RequestHeaderFirst(req, name);
 }
 
 // RequestHeaders snapshots request headers under lowercase names, like
 // W.Context.Headers. Repeated ordinary names keep the last value; empty
 // special fields follow fasthttp's replacement rules, and Cookie fields are
-// parsed and combined. Values borrow from req except for the normalized Cookie
-// value, stored in key_storage. Keep key_storage alive while using the map.
+// parsed and combined. Values borrow from req except for normalized Cookie,
+// Trailer, and unfolded continuation values stored in key_storage. Keep
+// key_storage alive while using the map.
 fn RequestHeaders(
     req:         const http::Request&,
     key_storage: u8[>..]&,
@@ -3233,7 +3235,7 @@ fn RequestHeaders(
 // is random rather than time-and-counter ordered.
 fn RequestId(req: const http::Request&) -> u8[>..] {
     let value, found = RequestHeader(req, "X-Request-ID");
-    if found && value.len > 0 { return str(value); }
+    if found && value.len > 0 { return value; }
     return str("r-", S::RandomCB63(2));
 }
 

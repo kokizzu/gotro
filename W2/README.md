@@ -283,8 +283,12 @@ more useful; keep the source text alive and unchanged while reading the tree.
 
 For Fiber's common request fields, W2 provides `RequestSessionToken` (decoded
 query, then JSON/form body, then cookie), `RequestUserAgent`, `RequestHeader`,
-and `RequestHeaders`. `RequestHeaders` snapshots headers with lowercase names
-like `W.Context.Headers`; repeated ordinary names keep the last value visited.
+and `RequestHeaders`. `RequestHeader` returns an owned copy of the first
+matching value; `RequestHeaderValues` preserves all values in wire order.
+Both unfold obsolete continuation lines into one value separated by a space,
+while `req.fields` retains the original bytes. `RequestHeaders` snapshots
+headers with lowercase names like `W.Context.Headers`; repeated ordinary names
+keep the last value visited.
 Special fields follow fasthttp's replacement rules, so a later empty Host,
 Content-Type, User-Agent, or Trailer field removes an earlier value; empty
 ordinary fields remain present. Trailer declarations are comma-split and
@@ -295,7 +299,8 @@ filtering. Requests that fasthttp marks non-persistent expose its synthesized
 `connection: close` value, including HTTP/1.0 requests without a Connection
 field. Pass caller-owned key storage and keep it alive while using the
 map; values borrow from the request except for normalized Cookie and Trailer
-values, which are stored in that caller-owned buffer.
+values and unfolded continuation values, which are stored in that caller-owned
+buffer.
 
 `NewAjax` and the `AjaxInfo`, `AjaxError`, `AjaxErrorIf`, `AjaxTestError`,
 `AjaxLastError`, `AjaxHasError`, `AjaxClearErrors`, and `AjaxOverwriteInfo`
