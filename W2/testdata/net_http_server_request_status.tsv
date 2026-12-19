@@ -71,4 +71,5 @@ host-unsupported-http3-target|GET / HTTP/3.0\r\n\r\n|505|505
 host-unsupported-http2-pri-path|PRI / HTTP/2.0\r\n\r\n|505|505
 host-unknown-method-notify-star|NOTIFY * HTTP/1.1\r\nHost: example.test\r\n\r\n|200|200
 host-connect-authority-with-host|CONNECT golang.org:443 HTTP/1.1\r\nHost: golang.org:443\r\nX-Request-Test: retained\r\n\r\n|200|200
+host-connect-path-with-host|CONNECT /_goRPC_ HTTP/1.1\r\nHost: example.test\r\nX-Request-Test: retained\r\n\r\n|200|200
 header-over-limit|@oversize|431|431

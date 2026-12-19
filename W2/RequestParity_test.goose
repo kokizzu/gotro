@@ -966,6 +966,15 @@ fn verify_net_http_server_request_status() {
             assert(has_request_header && request_header == "retained");
             assert(W2::RequestHost(request) == "golang.org:443");
         }
+        if fields[0] == "host-connect-path-with-host" {
+            assert(request.method == "CONNECT");
+            assert(request.target == "/_goRPC_");
+            let host, has_host = http::field_of(request, "Host");
+            assert(has_host && host == "example.test");
+            let request_header, has_request_header = http::field_of(request, "X-Request-Test");
+            assert(has_request_header && request_header == "retained");
+            assert(W2::RequestHost(request) == "example.test");
+        }
         if fields[0] == "host-unknown-method-notify-star" {
             assert(request.method == "NOTIFY");
             assert(request.target == "*");
@@ -1086,7 +1095,7 @@ fn verify_net_http_server_request_status() {
         }
         cases++;
     }
-    assert(cases == 73);
+    assert(cases == 74);
     let ordinary_request = "GET / HTTP/1.1\r\nHost: foo\r\n\r\n";
     let _, default_limit_status = W2HttpServer::ParseRequest(ordinary_request);
     let _, strict_limit_status = W2HttpServer::ParseRequest(ordinary_request, 1);
