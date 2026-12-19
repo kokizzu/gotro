@@ -1282,8 +1282,10 @@ Map values that are supported scalars, arrays of supported scalars, arrays of
 Tuples with supported scalar or scalar-array fields, or Tuples
 whose fields use supported scalar, scalar-array, and Map shapes, or nested
 Maps whose terminal values are supported scalars or scalar arrays. Nullable
-values and nested Maps inside Tuple fields are supported. Nested Tuple or Map
-fields inside Tuple arrays used as Map values are not supported yet. Scalar native
+values and nested Maps inside Tuple fields are supported. Tuple arrays used as
+Map values also support one level of nested Tuple fields with scalar or
+scalar-array members and Map fields with supported scalar values; deeper
+compound combinations inside those tuple arrays remain unsupported. Scalar native
 `DateTime`/`DateTime64` text accessors and nested JSON readers load IANA timezone
 data and apply daylight-saving rules, using the server Hello timezone when the
 type is unqualified. The UTC-specific accessors remain strict, and raw epoch
