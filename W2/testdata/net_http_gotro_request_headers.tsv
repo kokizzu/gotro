@@ -1,9 +1,11 @@
-# case<TAB>raw request with escaped CRLF<TAB>cookie (@absent if missing)<TAB>x-repeat (@absent if missing)<TAB>headers present<TAB>Content-Length value (@absent if missing)<TAB>Transfer-Encoding value (@absent if missing)
-cookie-fields-merged	GET / HTTP/1.1\r\nHost: example.test\r\nCookie: sid=one; theme=dark; quoted="two"\r\ncookie: sid=three; bad=slash\value; empty=; bare\r\nX-Repeat: first\r\nx-repeat: second\r\n\r\n	sid=one; theme=dark; quoted=two; sid=three; empty=; bare	second	host,cookie,x-repeat	@absent	@absent
-empty-special-fields	GET / HTTP/1.1\r\nHost: \r\nUser-Agent: \r\nContent-Type: \r\nTrailer: \r\nCookie: \r\nX-Empty:\r\n\r\n	@absent	@absent	x-empty	@absent	@absent
-duplicate-special-empty-last	GET / HTTP/1.1\r\nHost: example.test\r\nUser-Agent: first-agent\r\nuser-agent:\r\nContent-Type: text/plain\r\ncontent-type:\r\nTrailer: X-First\r\ntrailer:\r\nX-Empty: first\r\nx-empty:\r\n\r\n	@absent	@absent	host,x-empty	@absent	@absent
-chunked-content-length-snapshot	POST /chunked HTTP/1.1\r\nHost: example.test\r\nContent-Length: 3\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n0\r\n\r\n	@absent	@absent	host,transfer-encoding	@absent	chunked
-identity-transfer-encoding-snapshot	GET /identity HTTP/1.1\r\nHost: example.test\r\nTransfer-Encoding: identity\r\n\r\n	@absent	@absent	host	@absent	@absent
-identity-post-transfer-encoding-snapshot	POST /identity HTTP/1.1\r\nHost: example.test\r\nTransfer-Encoding: identity\r\n\r\n	@absent	@absent	host,content-length	0	@absent
-post-empty-body-snapshot	POST /empty-body HTTP/1.1\r\nHost: example.test\r\n\r\n	@absent	@absent	host,content-length	0	@absent
-head-empty-body-snapshot	HEAD /empty-body HTTP/1.1\r\nHost: example.test\r\n\r\n	@absent	@absent	host	@absent	@absent
+# case<TAB>raw request with escaped CRLF<TAB>cookie (@absent if missing)<TAB>x-repeat (@absent if missing)<TAB>headers present<TAB>Content-Length value (@absent if missing)<TAB>Transfer-Encoding value (@absent if missing)<TAB>Trailer value (@absent if missing)
+cookie-fields-merged	GET / HTTP/1.1\r\nHost: example.test\r\nCookie: sid=one; theme=dark; quoted="two"\r\ncookie: sid=three; bad=slash\value; empty=; bare\r\nX-Repeat: first\r\nx-repeat: second\r\n\r\n	sid=one; theme=dark; quoted=two; sid=three; empty=; bare	second	host,cookie,x-repeat	@absent	@absent	@absent
+empty-special-fields	GET / HTTP/1.1\r\nHost: \r\nUser-Agent: \r\nContent-Type: \r\nTrailer: \r\nCookie: \r\nX-Empty:\r\n\r\n	@absent	@absent	x-empty	@absent	@absent	@absent
+duplicate-special-empty-last	GET / HTTP/1.1\r\nHost: example.test\r\nUser-Agent: first-agent\r\nuser-agent:\r\nContent-Type: text/plain\r\ncontent-type:\r\nTrailer: X-First\r\ntrailer:\r\nX-Empty: first\r\nx-empty:\r\n\r\n	@absent	@absent	host,x-empty	@absent	@absent	@absent
+chunked-content-length-snapshot	POST /chunked HTTP/1.1\r\nHost: example.test\r\nContent-Length: 3\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n0\r\n\r\n	@absent	@absent	host,transfer-encoding	@absent	chunked	@absent
+identity-transfer-encoding-snapshot	GET /identity HTTP/1.1\r\nHost: example.test\r\nTransfer-Encoding: identity\r\n\r\n	@absent	@absent	host	@absent	@absent	@absent
+identity-post-transfer-encoding-snapshot	POST /identity HTTP/1.1\r\nHost: example.test\r\nTransfer-Encoding: identity\r\n\r\n	@absent	@absent	host,content-length	0	@absent	@absent
+post-empty-body-snapshot	POST /empty-body HTTP/1.1\r\nHost: example.test\r\n\r\n	@absent	@absent	host,content-length	0	@absent	@absent
+head-empty-body-snapshot	HEAD /empty-body HTTP/1.1\r\nHost: example.test\r\n\r\n	@absent	@absent	host	@absent	@absent	@absent
+trailer-values-canonicalized	GET /trailers HTTP/1.1\r\nHost: example.test\r\nTrailer: x-first, X-SECOND\r\n\r\n	@absent	@absent	host,trailer	@absent	@absent	X-First, X-Second
+duplicate-trailer-last-wins	GET /trailers HTTP/1.1\r\nHost: example.test\r\nTrailer: x-first\r\ntrailer: x-second\r\n\r\n	@absent	@absent	host,trailer	@absent	@absent	X-Second

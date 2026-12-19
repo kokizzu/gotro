@@ -1160,7 +1160,7 @@ fn verify_gotro_request_headers_parity() {
         let line = lines[line_index];
         if line.len == 0 || line[0] == '#' { continue; }
         let fields = S::Split(line, "\t");
-        assert(fields.len == 7);
+        assert(fields.len == 8);
         let request_text = S::Replace(fields[1], "\\r\\n", "\r\n");
         var req = http::Request { .. };
         var status: i64 = 0;
@@ -1201,9 +1201,11 @@ fn verify_gotro_request_headers_parity() {
             if expected == "@absent" { assert(!M::Has(headers, key)); }
             else { assert(M::Has(headers, key) && M::GetStr(headers, key) == expected); }
         }
+        if fields[7] == "@absent" { assert(!M::Has(headers, "trailer")); }
+        else { assert(M::Has(headers, "trailer") && M::GetStr(headers, "trailer") == fields[7]); }
         cases++;
     }
-    assert(cases == 8);
+    assert(cases == 10);
 }
 
 fn main() {

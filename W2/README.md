@@ -287,11 +287,13 @@ and `RequestHeaders`. `RequestHeaders` snapshots headers with lowercase names
 like `W.Context.Headers`; repeated ordinary names keep the last value visited.
 Special fields follow fasthttp's replacement rules, so a later empty Host,
 Content-Type, User-Agent, or Trailer field removes an earlier value; empty
-ordinary fields remain present. Cookie fields are parsed across all lines and
-serialized together to match fasthttp's cookie handling, including quote
-removal and invalid-pair filtering. Pass caller-owned key storage and keep it
-alive while using the map; values borrow from the request except for the
-normalized Cookie value, which is stored in that caller-owned buffer.
+ordinary fields remain present. Trailer declarations are comma-split and
+canonicalized, and the last Trailer field replaces earlier values. Cookie
+fields are parsed across all lines and serialized together to match
+fasthttp's cookie handling, including quote removal and invalid-pair
+filtering. Pass caller-owned key storage and keep it alive while using the
+map; values borrow from the request except for normalized Cookie and Trailer
+values, which are stored in that caller-owned buffer.
 
 `NewAjax` and the `AjaxInfo`, `AjaxError`, `AjaxErrorIf`, `AjaxTestError`,
 `AjaxLastError`, `AjaxHasError`, `AjaxClearErrors`, and `AjaxOverwriteInfo`

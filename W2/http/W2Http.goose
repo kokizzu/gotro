@@ -70,10 +70,11 @@ fn RequestAuthority(req: const http::Request&) -> const u8[:] {
 // RequestHeaders lowercases names and keeps the last value for ordinary
 // duplicates. Special fields follow fasthttp's replacement rules, including
 // removing an earlier value when a later Host, Content-Type, User-Agent, or
-// Trailer field is empty. Cookie fields are parsed and combined like
-// W.Context.Headers. Raw Transfer-Encoding fields are omitted because
-// fasthttp consumes them; chunked requests expose a synthesized value while
-// Content-Length remains omitted. Empty requests other than GET and HEAD
+// Trailer field is empty. Trailer names are canonicalized, with the last
+// Trailer field replacing earlier values. Cookie fields are parsed and
+// combined like W.Context.Headers. Raw Transfer-Encoding fields are omitted
+// because fasthttp consumes them; chunked requests expose a synthesized value
+// while Content-Length remains omitted. Empty requests other than GET and HEAD
 // expose fasthttp's synthesized Content-Length of zero.
 fn RequestHeaders(
     req:         const http::Request&,
@@ -97,6 +98,14 @@ fn RequestHeaders(
             !w2_http_request_header_removed_by_framing(req, name) {
             if http::same_name(name, "Cookie") {
                 w2_http_append_cookie_field(value, cookie_header, cookie_count);
+            } else if http::same_name(name, "Trailer") {
+                let trailer_start = key_storage.len;
+                let trailer_count = w2_http_append_canonical_trailer_value(value, key_storage);
+                if trailer_count > 0 {
+                    headers.insert("trailer", key_storage[trailer_start..key_storage.len]);
+                } else {
+                    headers.remove("trailer");
+                }
             } else {
                 let normalized = S::ToLower(name);
                 if w2_http_request_header_empty_special_is_omitted(name, value) {
@@ -131,6 +140,44 @@ fn w2_http_request_header_empty_special_is_omitted(name: const u8[:], value: con
     return http::same_name(name, "Host") || http::same_name(name, "Content-Length") ||
         http::same_name(name, "Content-Type") || http::same_name(name, "User-Agent") ||
         http::same_name(name, "Trailer");
+}
+
+fn w2_http_append_canonical_trailer_value(value: const u8[:], output: u8[>..]&) -> i64 {
+    var count = 0;
+    var position = 0;
+    while position <= value.len {
+        let comma = find(value[position..], ",");
+        let end = if comma < 0 { value.len } else { position + comma };
+        let raw_name = value[position..end];
+        var name_start = 0;
+        var name_end = raw_name.len;
+        while name_start < name_end && (raw_name[name_start] == ' ' || raw_name[name_start] == '\t') {
+            name_start++;
+        }
+        while name_end > name_start && (raw_name[name_end - 1] == ' ' || raw_name[name_end - 1] == '\t') {
+            name_end--;
+        }
+        let name = raw_name[name_start..name_end];
+        if name.len > 0 {
+            if count > 0 { output.append(", "); }
+            var capitalize = true;
+            for byte in name {
+                if byte == '-' {
+                    output.push(byte);
+                    capitalize = true;
+                    continue;
+                }
+                if capitalize && byte >= 'a' && byte <= 'z' { output.push(byte - 'a' + 'A'); }
+                else if !capitalize && byte >= 'A' && byte <= 'Z' { output.push(byte - 'A' + 'a'); }
+                else { output.push(byte); }
+                capitalize = false;
+            }
+            count++;
+        }
+        if comma < 0 { break; }
+        position = end + 1;
+    }
+    return count;
 }
 
 fn w2_http_cookie_trim_spaces(value: const u8[:]) -> const u8[:] {
