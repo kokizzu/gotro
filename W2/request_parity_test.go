@@ -7312,8 +7312,8 @@ func TestW2SharedNetHTTPDisableContentLengthParity(t *testing.T) {
 
 func TestW2SharedNetHTTPServerRequestStatusParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_server_request_status.tsv", 4, "|")
-	if len(rows) != 66 {
-		t.Fatalf("shared server request status cases = %d, want 66", len(rows))
+	if len(rows) != 67 {
+		t.Fatalf("shared server request status cases = %d, want 67", len(rows))
 	}
 	connectRequests := make(chan [4]string, 1)
 	priRequests := make(chan [5]string, 1)

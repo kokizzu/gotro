@@ -61,6 +61,7 @@ transfer-coding-unsupported-http10|@transfer-unsupported-http10|200|200
 transfer-coding-invalid-value-http10|@transfer-invalid-value-http10|400|400
 transfer-coding-chunked-http10|@transfer-chunked-http10|200|200
 transfer-coding-chunked-content-length-http10|@transfer-chunked-length-http10|200|200
+request-leading-crlf-before-transfer-coding|\r\nPOST /transfer-unsupported-leading-crlf HTTP/1.1\r\nHost: foo\r\nTransfer-Encoding: gzip\r\n\r\n|400|400
 host-unsupported-http2-target|GET / HTTP/2.0\r\n\r\n|505|505
 host-unsupported-http3-target|GET / HTTP/3.0\r\n\r\n|505|505
 host-unsupported-http2-pri-path|PRI / HTTP/2.0\r\n\r\n|505|505
