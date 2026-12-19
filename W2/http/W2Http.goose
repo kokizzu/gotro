@@ -2511,6 +2511,28 @@ fn RequestFormValue(
     return [], false;
 }
 
+// RequestPostArg matches fasthttp.Request.PostArgs().Peek: it reads only an
+// URL-encoded body, is method-independent, returns the first duplicate, and
+// preserves malformed percent escapes as literal text.
+fn RequestPostArg(req: const http::Request&, body: const u8[:], name: const u8[:]) -> u8[>..], bool {
+    let values = RequestPostArgValues(req, body, name);
+    if A::StringListLen(values) == 0 { return [], false; }
+    return str(A::StringListAt(values, 0)), true;
+}
+
+// RequestPostArgValues matches fasthttp.Args.PeekMulti for URL-encoded bodies,
+// preserving duplicate values and their source order without query fallback.
+fn RequestPostArgValues(req: const http::Request&, body: const u8[:], name: const u8[:]) -> A::StringList {
+    var values = A::NewStringList();
+    if !http::has_type(req, "application/x-www-form-urlencoded") { return values; }
+    http::each_form(body) { raw_name, raw_value =>
+        if w2_http_form_arg_decode(raw_name) == name {
+            A::StringListPush(values, w2_http_form_arg_decode(raw_value));
+        }
+    };
+    return values;
+}
+
 fn request_method_parses_urlencoded_form(req: const http::Request&) -> bool {
     return req.method == "POST" || req.method == "PUT" || req.method == "PATCH";
 }

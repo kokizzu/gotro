@@ -331,6 +331,13 @@ Go's lazy, mutable per-request cache behavior, keep one
 `W2::RequestPostFieldsCache` beside the request and call
 `W2::RequestPostFieldsCacheInit`; it caches both the result map and parse
 status, preserving caller edits on later access.
+Go `W.Posts` also embeds mutable `*fasthttp.Args`. The read-only
+`W2Http::RequestPostArg` and `RequestPostArgValues` helpers cover its common
+body-argument access: URL-encoded bodies only, regardless of HTTP method,
+without query fallback. They return the first value or all duplicate values
+in source order and preserve present-empty values. The caller supplies the
+already-read body. Use `RequestPostFields` when a last-value-wins map is the
+desired representation.
 `PostsGetJsonMap`, `PostsGetJsonStrArr`, `PostsGetJsonIntArr`, and
 `PostsGetJsonObjArr` parse a decoded form value and return a success flag.
 Dynamic maps and arrays use owned `X::Any`; the object-array helper accepts

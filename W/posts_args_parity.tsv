@@ -1,0 +1,8 @@
+# body|key|found|first value|all values in order
+name=one&name=two|name|true|one|one,two
+name&name=two|name|true|@empty@|@empty@,two
+name=|name|true|@empty@|@empty@
+name=a+b&name=%2B|name|true|a b|a b,+
+name=%Q&name=%2|name|true|%Q|%Q,%2
+name=one&other=x&name=three|name|true|one|one,three
+name=one|missing|false|@absent@|-

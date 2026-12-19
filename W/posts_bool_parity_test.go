@@ -109,4 +109,70 @@ func TestPostsFieldsSharedParityFixture(t *testing.T) {
 	if got := ctx.Posts().GetStr("name"); got != "caller" {
 		t.Fatalf("cached Posts value after caller and request mutation = %q, want caller", got)
 	}
+	argsContents, err := os.ReadFile("posts_args_parity.tsv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for lineNumber, line := range strings.Split(string(argsContents), "\n") {
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		fields := strings.Split(line, "|")
+		if len(fields) != 5 {
+			t.Fatalf("Args fixture line %d has %d fields: %q", lineNumber+1, len(fields), line)
+		}
+		ctx := &Context{RequestCtx: newTestRequestCtx("POST", "/posts", fields[0], "application/x-www-form-urlencoded")}
+		args := ctx.Posts().Args
+		wantFound := fields[2] == "true"
+		if got := args.Has(fields[1]); got != wantFound {
+			t.Errorf("Args.Has(%q) = %t, want %t on line %d", fields[1], got, wantFound, lineNumber+1)
+		}
+		wantFirst := fields[3]
+		if wantFirst == "@empty@" {
+			wantFirst = ""
+		}
+		if wantFirst == "@absent@" {
+			wantFirst = ""
+		}
+		if got := string(args.Peek(fields[1])); got != wantFirst {
+			t.Errorf("Args.Peek(%q) = %q, want %q on line %d", fields[1], got, wantFirst, lineNumber+1)
+		}
+		values := args.PeekMulti(fields[1])
+		if fields[4] == "-" {
+			if len(values) != 0 {
+				t.Errorf("Args.PeekMulti(%q) = %q, want no values on line %d", fields[1], values, lineNumber+1)
+			}
+			continue
+		}
+		wantValues := strings.Split(fields[4], ",")
+		if len(values) != len(wantValues) {
+			t.Errorf("Args.PeekMulti(%q) returned %d values, want %d on line %d", fields[1], len(values), len(wantValues), lineNumber+1)
+			continue
+		}
+		for index, want := range wantValues {
+			if want == "@empty@" {
+				want = ""
+			}
+			if got := string(values[index]); got != want {
+				t.Errorf("Args.PeekMulti(%q)[%d] = %q, want %q on line %d", fields[1], index, got, want, lineNumber+1)
+			}
+		}
+	}
+	getCtx := &Context{RequestCtx: newTestRequestCtx("GET", "/posts?name=query", "name=body&name=again", "application/x-www-form-urlencoded")}
+	getArgs := getCtx.Posts().Args
+	if got := string(getArgs.Peek("name")); got != "body" {
+		t.Errorf("GET PostArgs.Peek(name) = %q, want body", got)
+	}
+	getValues := getArgs.PeekMulti("name")
+	if len(getValues) != 2 || string(getValues[0]) != "body" || string(getValues[1]) != "again" {
+		t.Errorf("GET PostArgs.PeekMulti(name) = %q, want [body again]", getValues)
+	}
+	queryOnlyCtx := &Context{RequestCtx: newTestRequestCtx("GET", "/posts?name=query", "", "application/x-www-form-urlencoded")}
+	if got := queryOnlyCtx.Posts().Args.Has("name"); got {
+		t.Error("PostArgs.Has(name) = true for a query-only argument")
+	}
+	textCtx := &Context{RequestCtx: newTestRequestCtx("POST", "/posts", "name=body", "text/plain")}
+	if got := textCtx.Posts().Args.Has("name"); got {
+		t.Error("PostArgs.Has(name) = true for a non-form content type")
+	}
 }

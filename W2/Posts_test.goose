@@ -136,6 +136,54 @@ fn main() {
     assert(X::AnyMapSetString(post_cache.Values, "name", caller_post_value));
     assert(W2::RequestPostFieldsCacheInit(cached_post_req, "name=request-changed", post_cache));
     assert(X::AnyMapGetStringValue(post_cache.Values, "name") == "caller");
+    let args_fixture = L::ReadFile("W/posts_args_parity.tsv");
+    assert(args_fixture.len > 0);
+    let args_lines = S::Split(args_fixture, "\n");
+    var args_cases = 0;
+    for line in args_lines {
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 5);
+        let args_req, args_status = http::parse(
+            "POST /posts HTTP/1.1\r\nHost: example.test\r\nContent-Type: application/x-www-form-urlencoded\r\n\r\n",
+        );
+        assert(args_status == 200);
+        let first, found = W2Http::RequestPostArg(args_req, fields[0], fields[1]);
+        assert(found == (fields[2] == "true"));
+        let want_first = if fields[3] == "@empty@" || fields[3] == "@absent@" { "" } else { fields[3] };
+        assert(first == want_first);
+        let values = W2Http::RequestPostArgValues(args_req, fields[0], fields[1]);
+        if fields[4] == "-" {
+            assert(A::StringListLen(values) == 0);
+        } else {
+            let expected_values = S::Split(fields[4], ",");
+            assert(A::StringListLen(values) == expected_values.len);
+            for value_index in expected_values.len {
+                let expected = if expected_values[value_index] == "@empty@" { "" } else { expected_values[value_index] };
+                assert(A::StringListAt(values, value_index) == expected);
+            }
+        }
+        args_cases++;
+    }
+    assert(args_cases == 7);
+    let get_args_req, get_args_status = http::parse(
+        "GET /posts?name=query HTTP/1.1\r\nHost: example.test\r\nContent-Type: application/x-www-form-urlencoded\r\n\r\n",
+    );
+    assert(get_args_status == 200);
+    let get_arg, get_arg_found = W2Http::RequestPostArg(get_args_req, "name=body&name=again", "name");
+    assert(get_arg_found && get_arg == "body");
+    let get_arg_values = W2Http::RequestPostArgValues(get_args_req, "name=body&name=again", "name");
+    assert(A::StringListLen(get_arg_values) == 2);
+    assert(A::StringListAt(get_arg_values, 0) == "body");
+    assert(A::StringListAt(get_arg_values, 1) == "again");
+    let query_only_arg, query_only_found = W2Http::RequestPostArg(get_args_req, "", "name");
+    assert(!query_only_found && query_only_arg.len == 0);
+    let text_args_req, text_args_status = http::parse(
+        "POST /posts HTTP/1.1\r\nHost: example.test\r\nContent-Type: text/plain\r\n\r\n",
+    );
+    assert(text_args_status == 200);
+    let text_arg, text_arg_found = W2Http::RequestPostArg(text_args_req, "name=body", "name");
+    assert(!text_arg_found && text_arg.len == 0);
     print("Gotro Goose W.Posts.FromContext parity: ok");
 
     let format_fixture = L::ReadFile("W/posts_format_parity.tsv");
