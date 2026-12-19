@@ -15,8 +15,8 @@ func IsDigit[T charOrRune](ch T) bool {
 
 // IsAlpha check whether the character is a letter or not
 //
-//	C.IsDigit('a') // true
-//	C.IsDigit('Z') // true
+//	C.IsAlpha('a') // true
+//	C.IsAlpha('Z') // true
 func IsAlpha[T charOrRune](ch T) bool {
 	return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')
 }

@@ -44,7 +44,7 @@ func ToStr(num float64) string {
 
 // ToIsoDateStr convert to ISO-8601 string
 //
-//	F.ToIsoDateStr(0) // `1970-01-01T00:00:00`
+//	F.ToIsoDateStr(0) // `1970-01-01T00:00:00Z`
 func ToIsoDateStr(num float64) string {
 	n := int64(num)
 	t := time.Unix(n, 0)
