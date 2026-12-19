@@ -1285,8 +1285,9 @@ failed SQL is never replayed. The HTTP pool returns raw status/body and maps
 ClickHouse SQL errors; the native pool handles statements without result rows,
 while result-bearing calls retain the existing typed `ClickHouseNativeQuery`
 API. Both pool APIs and their queue/response limits are documented in
-`D/Ch/README.md`. Remaining gaps include PostgreSQL TLS protocol versions
-beyond the TLS 1.3 support in the blocking adapter and event-loop pool;
+`D/Ch/README.md`. Remaining gaps include PostgreSQL TLS versions other than
+TLS 1.3; the blocking adapter was verified to reject a TLS 1.2-only peer, and
+the event-loop pool uses the same TLS client setup;
 Tarantool's automatic Go interface-value conversion for non-JSON custom values
 and its transparent future-based driver API; reflection-based ORM
 and struct conversion; automatic Go reflection from `any` to JSON maps/slices;

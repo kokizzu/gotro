@@ -267,6 +267,8 @@ retries with a fresh TLS connection if PostgreSQL startup fails. TLS handshake
 or certificate failures never downgrade. The TLS modes use the `pg::Config`
 host as the verification name; Goose's event-loop socket does not resolve DNS
 hostnames, so use an IP literal with a matching IP subject alternative name.
+The current Goose TLS client negotiates TLS 1.3 only; a TLS 1.2-only peer fails
+the handshake.
 
 The pool opens connections as requests need them, queues requests when all
 slots are busy, and reconnects after idle peer closes. It supports one query
