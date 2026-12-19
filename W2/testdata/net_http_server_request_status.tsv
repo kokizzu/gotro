@@ -78,4 +78,9 @@ request-absolute-uri-with-host|GET http://url.example/path?q=1 HTTP/1.1\r\nHost:
 request-absolute-uri-without-host|GET http://url.example/path HTTP/1.1\r\n\r\n|400|400
 request-asterisk-get|GET * HTTP/1.1\r\nHost: example.test\r\n\r\n|200|200
 request-relative-target|GET relative HTTP/1.1\r\nHost: example.test\r\n\r\n|400|400
+request-line-leading-space| GET / HTTP/1.1\r\nHost: example.test\r\n\r\n|400|400
+request-line-tab-separator|GET\t/ HTTP/1.1\r\nHost: example.test\r\n\r\n|400|400
+request-line-double-space-target|GET  / HTTP/1.1\r\nHost: example.test\r\n\r\n|400|400
+request-line-trailing-space-version|GET / HTTP/1.1 \r\nHost: example.test\r\n\r\n|400|400
+request-line-double-space-version|GET /  HTTP/1.1\r\nHost: example.test\r\n\r\n|400|400
 header-over-limit|@oversize|431|431

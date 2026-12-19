@@ -1095,7 +1095,7 @@ fn verify_net_http_server_request_status() {
         }
         cases++;
     }
-    assert(cases == 80);
+    assert(cases == 85);
     let ordinary_request = "GET / HTTP/1.1\r\nHost: foo\r\n\r\n";
     let _, default_limit_status = W2HttpServer::ParseRequest(ordinary_request);
     let _, strict_limit_status = W2HttpServer::ParseRequest(ordinary_request, 1);
