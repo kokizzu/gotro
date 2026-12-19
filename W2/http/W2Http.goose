@@ -172,9 +172,13 @@ fn RequestHeaders(
                     connection_close = true;
                 } else {
                     connection_close = false;
-                    connection_value.resize(0, 0);
-                    connection_value.append(value);
-                    has_connection_value = true;
+                    // fasthttp's HTTP/1.0 keep-alive inference peeks the
+                    // first retained Connection field, while the snapshot
+                    // itself still uses the last field value.
+                    if !has_connection_value {
+                        connection_value.append(value);
+                        has_connection_value = true;
+                    }
                     headers.insert("connection", value);
                 }
             } else if http::same_name(name, "Trailer") {

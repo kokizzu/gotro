@@ -300,7 +300,9 @@ fasthttp's cookie handling, including quote removal and invalid-pair
 filtering. Requests that fasthttp marks non-persistent expose its synthesized
 `connection: close` value, including HTTP/1.0 requests without a Connection
 field. Repeated Connection fields follow fasthttp's wire-order close-state
-rules. Pass caller-owned key storage and keep it alive while using the
+rules; for HTTP/1.0's final keep-alive inference, fasthttp checks the first
+retained non-`close` value while the visible snapshot keeps the last value.
+Pass caller-owned key storage and keep it alive while using the
 map; values borrow from the request except for normalized Cookie and Trailer
 values and unfolded continuation values, which are stored in that caller-owned
 buffer.

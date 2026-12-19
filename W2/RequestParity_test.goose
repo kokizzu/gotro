@@ -1284,7 +1284,7 @@ fn verify_gotro_request_headers_parity() {
         }
         cases++;
     }
-    assert(cases == 18);
+    assert(cases == 20);
 }
 
 fn verify_request_context_host_proto_parity() {

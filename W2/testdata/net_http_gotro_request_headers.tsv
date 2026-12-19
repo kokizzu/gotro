@@ -12,6 +12,8 @@ duplicate-trailer-last-wins	GET /trailers HTTP/1.1\r\nHost: example.test\r\nTrai
 http10-default-connection-close	GET / HTTP/1.0\r\nHost: example.test\r\n\r\n	@absent	@absent	host,connection	@absent	@absent	@absent	close
 http10-keep-alive	GET / HTTP/1.0\r\nHost: example.test\r\nConnection: keep-alive\r\n\r\n	@absent	@absent	host,connection	@absent	@absent	@absent	keep-alive
 http10-other-connection-token	GET / HTTP/1.0\r\nHost: example.test\r\nConnection: Upgrade\r\n\r\n	@absent	@absent	host,connection	@absent	@absent	@absent	close
+http10-connection-first-upgrade-last-keep-alive	GET / HTTP/1.0\r\nHost: example.test\r\nConnection: Upgrade\r\nConnection: keep-alive\r\n\r\n	@absent	@absent	host,connection	@absent	@absent	@absent	close
+http10-connection-first-keep-alive-last-upgrade	GET / HTTP/1.0\r\nHost: example.test\r\nConnection: keep-alive\r\nConnection: Upgrade\r\n\r\n	@absent	@absent	host,connection	@absent	@absent	@absent	Upgrade
 http11-connection-close-synthesized	GET / HTTP/1.1\r\nHost: example.test\r\nConnection: close\r\n\r\n	@absent	@absent	host,connection	@absent	@absent	@absent	close
 folded-x-repeat-value	GET / HTTP/1.1\r\nHost: example.test\r\nX-Repeat: first\r\n  second\r\n\r\n	@absent	first second	host,x-repeat	@absent	@absent	@absent	@absent
 http11-connection-close-then-upgrade	GET / HTTP/1.1\r\nHost: example.test\r\nConnection: close\r\nConnection: Upgrade\r\n\r\n	@absent	@absent	host,connection	@absent	@absent	@absent	Upgrade
