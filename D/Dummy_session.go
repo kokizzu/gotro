@@ -20,6 +20,10 @@ type DummyRecord struct {
 	ExpiredAt int64
 }
 
+type dummyAnyValue struct {
+	value any
+}
+
 func NewDummy() *DummySession {
 	return &DummySession{
 		Pool: cmap.New(),
@@ -67,6 +71,13 @@ func (sess DummySession) FadeVal(key string, val any, sec int64) {
 	})
 }
 
+// FadeAny stores an explicitly dynamic Go value with a TTL. Go keeps the
+// original value in memory rather than encoding Goose's owned MessagePack copy.
+func (sess DummySession) FadeAny(key string, val any, sec int64) bool {
+	sess.FadeVal(key, dummyAnyValue{value: val}, sec)
+	return true
+}
+
 func (sess DummySession) FadeStr(key, val string, sec int64) {
 	sess.Pool.Set(key, DummyRecord{
 		Value:     val,
@@ -99,9 +110,29 @@ func (sess DummySession) GetVal(key string) any {
 		if rec.ExpiredAt > 0 && rec.ExpiredAt <= T.Epoch() {
 			return nil
 		}
+		if dynamic, ok := rec.Value.(dummyAnyValue); ok {
+			return dynamic.value
+		}
 		return rec.Value
 	}
 	return nil
+}
+
+// GetAny returns a value only when it was stored through SetAny or FadeAny.
+func (sess DummySession) GetAny(key string) (any, bool) {
+	val := sess.Pool.Get(key)
+	if val == nil {
+		return nil, false
+	}
+	rec, ok := val.(DummyRecord)
+	if !ok || (rec.ExpiredAt > 0 && rec.ExpiredAt <= T.Epoch()) {
+		return nil, false
+	}
+	dynamic, ok := rec.Value.(dummyAnyValue)
+	if !ok {
+		return nil, false
+	}
+	return dynamic.value, true
 }
 
 func (sess DummySession) GetStr(key string) string {
@@ -135,7 +166,11 @@ func (sess DummySession) Inc(key string) int64 {
 	var next int64
 	sess.Pool.Update(key, func(old any) any {
 		if rec, ok := old.(DummyRecord); ok && (rec.ExpiredAt <= 0 || rec.ExpiredAt > T.Epoch()) {
-			next = X.ToI(rec.Value)
+			value := rec.Value
+			if dynamic, ok := value.(dummyAnyValue); ok {
+				value = dynamic.value
+			}
+			next = X.ToI(value)
 		}
 		next++
 		return DummyRecord{Value: next}
@@ -149,6 +184,13 @@ func (sess DummySession) SetStr(key, val string) {
 
 func (sess DummySession) SetVal(key string, val any) {
 	sess.Pool.Set(key, DummyRecord{Value: val})
+}
+
+// SetAny stores an explicitly dynamic Go value without restricting the native
+// value to a serialized representation.
+func (sess DummySession) SetAny(key string, val any) bool {
+	sess.SetVal(key, dummyAnyValue{value: val})
+	return true
 }
 
 func (sess DummySession) SetInt(key string, val int64) {

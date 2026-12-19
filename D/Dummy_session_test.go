@@ -1,6 +1,7 @@
 package D
 
 import (
+	"reflect"
 	"sync"
 	"testing"
 
@@ -51,6 +52,58 @@ func TestDummySessionTypedHelpers(t *testing.T) {
 	sess.SetVal("arbitrary", payload)
 	if got := sess.GetVal("arbitrary"); got != payload {
 		t.Fatalf("GetVal after SetVal = %#v, want original payload %#v", got, payload)
+	}
+}
+
+func TestDummySessionAnyHelpers(t *testing.T) {
+	sess := NewDummy()
+	dynamic := map[string]any{"name": "Ada", "score": int64(7)}
+	if !sess.SetAny("dynamic", dynamic) {
+		t.Fatal("SetAny failed")
+	}
+	if got, ok := sess.GetAny("dynamic"); !ok || !reflect.DeepEqual(got, dynamic) {
+		t.Fatalf("GetAny(dynamic) = %#v, %v; want original map, true", got, ok)
+	}
+	if got := sess.GetVal("dynamic"); !reflect.DeepEqual(got, dynamic) {
+		t.Fatalf("GetVal(dynamic) = %#v, want original map", got)
+	}
+	if _, ok := sess.GetAny("missing"); ok {
+		t.Fatal("GetAny accepted a missing key")
+	}
+	sess.SetStr("typed", "value")
+	if _, ok := sess.GetAny("typed"); ok {
+		t.Fatal("GetAny accepted a typed string value")
+	}
+
+	if !sess.SetAny("nil", nil) {
+		t.Fatal("SetAny(nil) failed")
+	}
+	if got, ok := sess.GetAny("nil"); !ok || got != nil {
+		t.Fatalf("GetAny(nil) = %#v, %v; want nil, true", got, ok)
+	}
+
+	if !sess.FadeAny("temporary", int64(11), 60) {
+		t.Fatal("FadeAny failed")
+	}
+	if got, ok := sess.GetAny("temporary"); !ok || got != int64(11) || sess.Expiry("temporary") <= 0 {
+		t.Fatalf("GetAny(temporary) = %#v, %v with expiry %d", got, ok, sess.Expiry("temporary"))
+	}
+	if !sess.FadeAny("instant", "expired", 0) {
+		t.Fatal("FadeAny with a zero TTL failed")
+	}
+	if _, ok := sess.GetAny("instant"); ok {
+		t.Fatal("GetAny accepted a zero-TTL value")
+	}
+	sess.Pool.Set("expired-any", DummyRecord{Value: dummyAnyValue{value: "expired"}, ExpiredAt: T.Epoch() - 1})
+	if _, ok := sess.GetAny("expired-any"); ok {
+		t.Fatal("GetAny accepted an expired value")
+	}
+
+	if !sess.SetAny("increment", int64(5)) || sess.Inc("increment") != 6 {
+		t.Fatal("Inc did not convert an explicitly dynamic integer")
+	}
+	if _, ok := sess.GetAny("increment"); ok {
+		t.Fatal("Inc left the result marked as an explicit dynamic value")
 	}
 }
 
