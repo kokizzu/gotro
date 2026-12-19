@@ -2414,6 +2414,33 @@ fn ArgsPeekMulti(args: Args&, name: const u8[:]) -> A::StringList {
     return values;
 }
 
+fn ArgsGetBool(args: Args&, name: const u8[:]) -> bool {
+    let value, _ = ArgsPeek(args, name);
+    return ParseFasthttpBoolArg(value);
+}
+
+fn ArgsGetUint(args: Args&, name: const u8[:]) -> i64, bool {
+    let value, _ = ArgsPeek(args, name);
+    return ParseFasthttpUintArg(value);
+}
+
+fn ArgsGetUintOrZero(args: Args&, name: const u8[:]) -> i64 {
+    let value, ok = ArgsGetUint(args, name);
+    if !ok { return 0; }
+    return value;
+}
+
+fn ArgsGetUfloat(args: Args&, name: const u8[:]) -> f64, bool {
+    let value, _ = ArgsPeek(args, name);
+    return ParseFasthttpUfloatArg(value);
+}
+
+fn ArgsGetUfloatOrZero(args: Args&, name: const u8[:]) -> f64 {
+    let value, ok = ArgsGetUfloat(args, name);
+    if !ok { return 0.0; }
+    return value;
+}
+
 fn ArgsHas(args: Args&, name: const u8[:]) -> bool {
     for index in ArgsLen(args) {
         if ArgsKeyAt(args, index) == name { return true; }
@@ -2435,6 +2462,11 @@ fn ArgsSet(args: Args&, key: const u8[:], value: const u8[:]) {
 
 fn ArgsSetNoValue(args: Args&, key: const u8[:]) {
     w2_http_args_set(args, key, [], false);
+}
+
+fn ArgsSetUint(args: Args&, key: const u8[:], value: i64) {
+    assert(value >= 0);
+    ArgsSet(args, key, I::ToS(value));
 }
 
 fn ArgsDel(args: Args&, key: const u8[:]) {

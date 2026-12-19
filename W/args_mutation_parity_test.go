@@ -117,6 +117,17 @@ func TestArgsMutationSharedParity(t *testing.T) {
 	if got := args.String(); got != "bare" {
 		t.Fatalf("Del(fresh) = %q, want bare", got)
 	}
+	args.Reset()
+	args.SetUint("count", 42)
+	if got := args.String(); got != "count=42" {
+		t.Fatalf("SetUint(count, 42) = %q", got)
+	}
+	if got, err := args.GetUint("count"); err != nil || got != 42 {
+		t.Fatalf("GetUint(count) = %d, %v", got, err)
+	}
+	if got := args.GetUintOrZero("missing"); got != 0 {
+		t.Fatalf("GetUintOrZero(missing) = %d, want 0", got)
+	}
 }
 
 func TestArgsRequestSharedParity(t *testing.T) {

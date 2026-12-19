@@ -85,6 +85,41 @@ fn main() {
     W2Http::ArgsDel(args, "fresh");
     assert(W2Http::ArgsString(args) == "bare");
 
+    let typed_fixture = L::ReadFile("W/query_typed_parity.tsv");
+    assert(typed_fixture.len > 0);
+    let typed_lines = S::Split(typed_fixture, "\n");
+    var typed_cases = 0;
+    for line in typed_lines {
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 7);
+        let query_at = find(fields[0], "?");
+        assert(query_at >= 0);
+        var typed_args = W2Http::Args { .. };
+        W2Http::ArgsInit(typed_args);
+        W2Http::ArgsParse(typed_args, fields[0][query_at + 1..]);
+        assert(W2Http::ArgsGetBool(typed_args, fields[1]) == (fields[2] == "true"));
+        let uint_value, uint_ok = W2Http::ArgsGetUint(typed_args, fields[1]);
+        let want_uint = S::ToI(fields[3]);
+        let want_uint_ok = fields[4] == "true";
+        assert(uint_value == want_uint && uint_ok == want_uint_ok);
+        assert(W2Http::ArgsGetUintOrZero(typed_args, fields[1]) == (if want_uint_ok { want_uint } else { 0 }));
+        let ufloat_value, ufloat_ok = W2Http::ArgsGetUfloat(typed_args, fields[1]);
+        let want_ufloat = S::ToF(fields[5]);
+        let want_ufloat_ok = fields[6] == "true";
+        assert(ufloat_value == want_ufloat && ufloat_ok == want_ufloat_ok);
+        let want_ufloat_zero = if want_ufloat_ok { want_ufloat } else { 0.0 };
+        assert(W2Http::ArgsGetUfloatOrZero(typed_args, fields[1]) == want_ufloat_zero);
+        typed_cases++;
+    }
+    assert(typed_cases == 28);
+
+    W2Http::ArgsReset(args);
+    W2Http::ArgsSetUint(args, "count", 42);
+    assert(W2Http::ArgsString(args) == "count=42");
+    let count, count_ok = W2Http::ArgsGetUint(args, "count");
+    assert(count_ok && count == 42);
+
     let query_req, query_status = http::parse(
         "GET /path?q=first&flag&empty=&q=second&=x HTTP/1.1\r\nHost: example.test\r\n\r\n",
     );

@@ -57,10 +57,11 @@ migration CLI.
 The mutable argument-collection disparity exposed by Go `W.QueryParams` and
 `W.Posts` is partly closed by `W2Http::Args`: Goose now supports parsing,
 indexed iteration, first/all-value reads, add/set/delete, no-value entries,
-copying, request adapters, and fasthttp-compatible query serialization. Goose
-uses indexed iteration and `u8[:]` inputs instead of Go's callback iterators
-and separate byte-slice overloads. Comparator-based sorting and writer APIs
-remain outside this portable Goose surface.
+copying, request adapters, typed bool/uint/ufloat getters, uint setting, and
+fasthttp-compatible query serialization. Goose uses indexed iteration and
+`u8[:]` inputs instead of Go's callback iterators and separate byte-slice
+overloads. Comparator-based sorting and writer APIs remain outside this
+portable Goose surface.
 
 Goose `A::StrJoin`, `StrToInt`, `StrContains`, and `StrAppendIfNotExists` also
 accept the packed `A::StringList` type produced by Goose helpers, as well as
