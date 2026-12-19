@@ -1,0 +1,13 @@
+# case<TAB>raw HTTP request with escaped CRLF<TAB>fasthttp RequestCtx.Host<TAB>W.Context.Host<TAB>W.Context.Proto
+origin-host-with-forwarded-host	GET / HTTP/1.1\r\nHost: api.example.test\r\nX-Forwarded-Host: edge.example.test\r\n\r\n	api.example.test	http://api.example.test	http://
+forwarded-scheme-exact-https	GET / HTTP/1.1\r\nHost: api.example.test\r\nX-Forwarded-Proto: https\r\n\r\n	api.example.test	https://api.example.test	https://
+forwarded-scheme-comma-is-not-exact	GET / HTTP/1.1\r\nHost: api.example.test\r\nX-Forwarded-Proto: https, http\r\n\r\n	api.example.test	http://api.example.test	http://
+forwarded-scheme-duplicate-last-wins	GET / HTTP/1.1\r\nHost: api.example.test\r\nX-Forwarded-Proto: https\r\nX-Forwarded-Proto: http\r\n\r\n	api.example.test	http://api.example.test	http://
+forwarded-scheme-case-sensitive	GET / HTTP/1.1\r\nHost: api.example.test\r\nX-Forwarded-Proto: HTTPS\r\n\r\n	api.example.test	http://api.example.test	http://
+fiber-alternate-scheme-headers	GET / HTTP/1.1\r\nHost: api.example.test\r\nX-Forwarded-Protocol: https\r\nX-Forwarded-Ssl: on\r\nX-Url-Scheme: wss\r\n\r\n	api.example.test	http://api.example.test	http://
+absolute-uri-authority-wins	GET http://url.example/path HTTP/1.1\r\nHost: header.example\r\nX-Forwarded-Host: edge.example.test\r\n\r\n	url.example	http://url.example	http://
+absolute-uri-userinfo-is-stripped	GET http://user:pass@url.example/path HTTP/1.1\r\nHost: header.example\r\n\r\n	url.example	http://url.example	http://
+connect-authority	CONNECT golang.org:443 HTTP/1.1\r\nHost: header.example\r\n\r\n	golang.org:443	http://golang.org:443	http://
+opaque-uri-host-fallback	GET http:opaque?x=1 HTTP/1.1\r\nHost: opaque-host.example\r\n\r\n	opaque-host.example	http://opaque-host.example	http://
+empty-authority-uri-host-fallback	GET http:/path?x=1 HTTP/1.1\r\nHost: empty-authority.example\r\n\r\n	empty-authority.example	http://empty-authority.example	http://
+userinfo-empty-host-fallback	GET http://user@/path?x=1 HTTP/1.1\r\nHost: userinfo-host.example\r\n\r\n	userinfo-host.example	http://userinfo-host.example	http://

@@ -991,7 +991,7 @@ malformed method, Host, and header cases remain 400. The W2 adapter now accepts
 malformed query escapes for Go-compatible partial `RequestParseForm` results
 while retaining the raw request target; malformed path escapes still return
 400. These cases are kept in the shared fixtures.
-`test-w2-parity` currently contains 113 shared Go-oracle test groups. All 92
+`test-w2-parity` currently contains 114 shared Go-oracle test groups. All 92
 checked-in `net_http_*` fixture files are consumed by a Goose parity test or
 local-peer integration. Other standard-library tests
 require APIs or protocols outside that surface, including HTTP/2, streaming
@@ -1030,6 +1030,16 @@ field, like Go `net/http`; opaque and empty-authority URIs fall back to the Host
 field. `W2HttpServer::ParseRequest` validates those no-authority URI forms using
 a path-only copy and preserves the original request target. `RequestHostURL`
 combines that host with the selected scheme.
+For exact Gotro Go `W.Context` parity, `RequestContextAuthority` mirrors
+`fasthttp.RequestCtx.Host`, `RequestContextProto` uses transport TLS or only an
+exact `X-Forwarded-Proto: https` value, and `RequestContextHost` combines the
+two. These helpers ignore `X-Forwarded-Host` and the extra Fiber proxy-scheme
+headers; `RequestHost`, `RequestProto`, and `RequestHostURL` retain their
+Fiber-style behavior.
+The twelve-case Go/Goose fixture compares these context helpers with a parsed
+fasthttp request, including conflicting forwarded-host values, duplicate and
+case-sensitive scheme headers, absolute URIs with userinfo, CONNECT authority,
+and URI forms that fall back to the Host field.
 `RequestFirstPath` strips the query before returning the first path segment,
 matching the legacy Go `W.Context.FirstPath` behavior even when the query
 contains slashes.

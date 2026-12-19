@@ -5022,6 +5022,29 @@ fn SaveUploadedFile(file: const UploadedFile&, path: const u8[:]) -> bool {
     return L::CreateFile(path, file.Content);
 }
 
+// RequestContextAuthority matches fasthttp.RequestCtx.Host for the parsed
+// request target and Host field, without applying proxy-header policy.
+fn RequestContextAuthority(req: const http::Request&) -> u8[>..] {
+    return str(W2Http::RequestAuthority(req));
+}
+
+// RequestContextProto matches W.Context.Proto: transport TLS or the exact
+// X-Forwarded-Proto value "https" selects HTTPS. The caller supplies TLS state
+// because goose-http requests do not retain the transport connection.
+fn RequestContextProto(req: const http::Request&, transport_tls: bool) -> u8[>..] {
+    if transport_tls { return "https://"; }
+    var key_storage: u8[>..] = [];
+    let headers = RequestHeaders(req, key_storage);
+    if M::GetStr(headers, "x-forwarded-proto") == "https" { return "https://"; }
+    return "http://";
+}
+
+// RequestContextHost matches W.Context.Host by combining its selected scheme
+// with the request authority.
+fn RequestContextHost(req: const http::Request&, transport_tls: bool) -> u8[>..] {
+    return str(RequestContextProto(req, transport_tls), RequestContextAuthority(req));
+}
+
 // RequestHost matches Fiber's Hostname: the first X-Forwarded-Host value when
 // present, otherwise the authority used by goose-http.
 fn RequestHost(req: const http::Request&) -> u8[>..] {

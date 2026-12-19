@@ -1287,8 +1287,38 @@ fn verify_gotro_request_headers_parity() {
     assert(cases == 18);
 }
 
+fn verify_request_context_host_proto_parity() {
+    let fixture = L::ReadFile("W2/testdata/request_context_host_proto.tsv");
+    assert(fixture.len > 0);
+    let lines = S::Split(fixture, "\n");
+    var cases = 0;
+    for line_index in lines.len {
+        let line = lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "\t");
+        assert(fields.len == 5);
+        let request_text = S::Replace(fields[1], "\\r\\n", "\r\n");
+        let request, status = W2HttpServer::ParseRequest(request_text);
+        assert(status == 200);
+        assert(W2::RequestContextAuthority(request) == fields[2]);
+        assert(W2::RequestContextHost(request, false) == fields[3]);
+        assert(W2::RequestContextProto(request, false) == fields[4]);
+        assert(W2::RequestContextProto(request, true) == "https://");
+        assert(W2::RequestContextHost(request, true) == str("https://", fields[2]));
+        if fields[0] == "origin-host-with-forwarded-host" {
+            assert(W2::RequestHost(request) == "edge.example.test");
+        }
+        if fields[0] == "fiber-alternate-scheme-headers" {
+            assert(W2::RequestProto(request, false) == "https://");
+        }
+        cases++;
+    }
+    assert(cases == 12);
+}
+
 fn main() {
     verify_gotro_request_headers_parity();
+    verify_request_context_host_proto_parity();
     verify_route_param_json_map();
     verify_cookiejar_storage_parity();
     verify_net_http_set_cookie_write();

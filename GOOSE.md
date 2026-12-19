@@ -132,6 +132,11 @@ cases and keeps Content-Length framing on HTTP/1.0. It accepts valid
 text differs even if their numeric values match, and accepts valid chunked
 requests that also carry a valid `Content-Length`. It performs these parser
 workarounds on a validation copy and returns the original request slices.
+`RequestContextAuthority`, `RequestContextProto`, and `RequestContextHost`
+mirror the corresponding authority, scheme, and combined host behavior of
+Gotro Go's fasthttp-backed `W.Context`; the explicit TLS argument supplies the
+connection state absent from goose-http. The separate `RequestHost` and
+`RequestProto` helpers retain Fiber's broader forwarded-header rules.
 The adapter also accepts Go's observed `PRI * HTTP/2.0` request and preserves
 its method, target, minor version, and close behavior; goose-http's request
 model has no `ProtoMajor` field.

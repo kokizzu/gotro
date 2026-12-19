@@ -150,6 +150,31 @@ func TestW2RequestMetadataParity(t *testing.T) {
 	}
 }
 
+func TestW2RequestMetadataHostProtoParity(t *testing.T) {
+	for line, fields := range readParityRows(t, "request_context_host_proto.tsv", 5) {
+		t.Run(strconv.Itoa(line+1), func(t *testing.T) {
+			raw := strings.ReplaceAll(fields[1], `\\r\\n`, "\r\n")
+			request := fasthttp.AcquireRequest()
+			t.Cleanup(func() { fasthttp.ReleaseRequest(request) })
+			if err := request.Read(bufio.NewReader(strings.NewReader(raw))); err != nil {
+				t.Fatalf("parse request: %v", err)
+			}
+			requestCtx := &fasthttp.RequestCtx{}
+			requestCtx.Init(request, &net.TCPAddr{IP: net.ParseIP("192.0.2.1"), Port: 80}, nil)
+			context := &W.Context{RequestCtx: requestCtx}
+			if got := string(context.RequestCtx.Host()); got != fields[2] {
+				t.Errorf("fasthttp RequestCtx.Host() = %q, want %q", got, fields[2])
+			}
+			if got := context.Host(); got != fields[3] {
+				t.Errorf("W.Context.Host() = %q, want %q", got, fields[3])
+			}
+			if got := context.Proto(); got != fields[4] {
+				t.Errorf("W.Context.Proto() = %q, want %q", got, fields[4])
+			}
+		})
+	}
+}
+
 type w2ParityProfile struct {
 	Display string  `json:"display"`
 	Scores  []int64 `json:"scores"`
