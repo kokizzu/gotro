@@ -2,6 +2,7 @@ import std;
 import A from "../A";
 import base64;
 import binary;
+import dictionary;
 import json;
 import hash from "github.com/kaitk/goose-hash@v0.0.4";
 import http from "github.com/kaitk/goose-http@v0.5.10";
@@ -976,6 +977,14 @@ root struct RequestContext {
     Header:       u8[>..] = [],
     RawBody:      u8[>..] = [],
     Host:         u8[>..] = [],
+}
+
+// RequestHeadersCache mirrors W.Context.Headers' lazy, mutable per-request
+// snapshot. Keep it alongside the parsed request for the cache's lifetime.
+root struct RequestHeadersCache {
+    Initialized: bool,
+    Values:      dictionary<const u8[:], const u8[:]>,
+    KeyStorage:  u8[>..] = [],
 }
 
 // RequestModel mirrors the lightweight W request holder. Posts, Ajax, and
@@ -3297,6 +3306,14 @@ fn RequestHeaders(
     key_storage: u8[>..]&,
 ) -> dictionary<const u8[:], const u8[:]> {
     return W2Http::RequestHeaders(req, key_storage);
+}
+
+// RequestHeadersCacheInit builds the header snapshot on first access. Values
+// stays mutable and later calls preserve caller edits instead of rereading req.
+fn RequestHeadersCacheInit(req: const http::Request&, cache: RequestHeadersCache&) {
+    if cache.Initialized { return; }
+    cache.Values = RequestHeaders(req, cache.KeyStorage);
+    cache.Initialized = true;
 }
 
 // RequestId preserves Fiber's X-Request-ID when present. Otherwise it creates

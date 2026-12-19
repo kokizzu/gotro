@@ -337,6 +337,25 @@ func TestW2GotroRequestHeadersParity(t *testing.T) {
 			}
 		})
 	}
+	t.Run("cached-mutable-snapshot", func(t *testing.T) {
+		req := fasthttp.AcquireRequest()
+		t.Cleanup(func() { fasthttp.ReleaseRequest(req) })
+		req.Header.SetMethod("GET")
+		req.SetRequestURI("/")
+		req.Header.Set("X-Mode", "original")
+		rctx := &fasthttp.RequestCtx{}
+		rctx.Init(req, nil, nil)
+		ctx := &W.Context{RequestCtx: rctx}
+		headers := ctx.Headers()
+		if got := headers.GetStr("x-mode"); got != "original" {
+			t.Fatalf("initial W.Context.Headers()[x-mode] = %q, want original", got)
+		}
+		headers["x-mode"] = "caller"
+		req.Header.Set("X-Mode", "request-changed")
+		if got := ctx.Headers().GetStr("x-mode"); got != "caller" {
+			t.Fatalf("cached W.Context.Headers()[x-mode] = %q, want caller", got)
+		}
+	})
 }
 
 func TestW2SharedNetHTTPRequestParity(t *testing.T) {

@@ -306,6 +306,10 @@ Pass caller-owned key storage and keep it alive while using the
 map; values borrow from the request except for normalized Cookie and Trailer
 values and unfolded continuation values, which are stored in that caller-owned
 buffer.
+For Go's lazy, mutable per-request cache behavior, keep one
+`RequestHeadersCache` beside the request and call `RequestHeadersCacheInit` on
+first access. Its `Values` map and normalization storage stay together, and
+later calls preserve caller edits instead of rebuilding from the request.
 
 `NewAjax` and the `AjaxInfo`, `AjaxError`, `AjaxErrorIf`, `AjaxTestError`,
 `AjaxLastError`, `AjaxHasError`, `AjaxClearErrors`, and `AjaxOverwriteInfo`

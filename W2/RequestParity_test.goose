@@ -1285,6 +1285,17 @@ fn verify_gotro_request_headers_parity() {
         cases++;
     }
     assert(cases == 22);
+
+    let mutable_snapshot_request_text = "GET / HTTP/1.1\r\nHost: example.test\r\nX-Mode: original\r\n\r\n";
+    var mutable_snapshot_request, mutable_snapshot_status = W2HttpServer::ParseRequest(mutable_snapshot_request_text);
+    assert(mutable_snapshot_status == 200);
+    var header_cache = W2::RequestHeadersCache { .. };
+    W2::RequestHeadersCacheInit(mutable_snapshot_request, header_cache);
+    assert(header_cache.Initialized && M::GetStr(header_cache.Values, "x-mode") == "original");
+    M::Set(header_cache.Values, "x-mode", "caller");
+    mutable_snapshot_request.fields = "Host: example.test\r\nX-Mode: request-changed\r\n";
+    W2::RequestHeadersCacheInit(mutable_snapshot_request, header_cache);
+    assert(M::GetStr(header_cache.Values, "x-mode") == "caller");
 }
 
 fn verify_request_context_host_proto_parity() {
