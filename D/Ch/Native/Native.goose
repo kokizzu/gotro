@@ -2001,6 +2001,9 @@ fn clickhouse_native_array_map_json_type(column_type: const u8[:]) -> const u8[:
     if clickhouse_native_array_json_scalar_type(value_type) || array_supported {
         return map_type, true;
     }
+    if clickhouse_native_tuple_map_nested_supported(value_type, 0) {
+        return map_type, true;
+    }
     if clickhouse_native_tuple_map_fields_supported(value_type) {
         return map_type, true;
     }

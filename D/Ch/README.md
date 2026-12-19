@@ -123,8 +123,9 @@ type or supported tuple, including arrays used as map values. Inside
 `Array(Map(...))` columns, Map values may use supported scalar types, arrays
 of supported scalar types, or Tuples whose fields use supported scalar,
 scalar-array, or Map types, including nullable values and nested Maps inside
-those Tuple fields. Nested Map values remain unsupported in those array
-columns. Inside
+those Tuple fields. Nested Map values whose terminal values are supported
+scalars or scalar arrays are also supported through the 64-level type-depth
+bound. Inside
 `Array(Tuple(...))`, Map members support scalar and scalar-array values,
 including nullable values and nested Maps. Map members can also hold nullable
 Tuples whose fields use supported scalars, scalar arrays, or Maps with supported

@@ -22,6 +22,9 @@ fn main() {
     let array_map_tuple_fixture = L::ReadFile("D/Ch/Native/testdata/array_map_tuple.jsonl");
     let array_map_tuple_expected = S::Split(array_map_tuple_fixture, "\n");
     assert(array_map_tuple_expected.len >= 2);
+    let array_map_nested_fixture = L::ReadFile("D/Ch/Native/testdata/array_map_nested.jsonl");
+    let array_map_nested_expected = S::Split(array_map_nested_fixture, "\n");
+    assert(array_map_nested_expected.len >= 2);
     var deep_array_128_type: u8[>..] = [];
     for _ in 128 { deep_array_128_type.append("Array("); }
     deep_array_128_type.append("Int32");
@@ -46,7 +49,7 @@ fn main() {
     }
     assert(query_error.code == 0);
     assert(result.rows == 2);
-    assert(Native::ClickHouseNativeResultColumnCount(result) == 66);
+    assert(Native::ClickHouseNativeResultColumnCount(result) == 68);
     assert(Native::ClickHouseNativeResultColumnName(result, 0) == "id");
     assert(Native::ClickHouseNativeResultColumnType(result, 0) == "UInt64");
     assert(Native::ClickHouseNativeResultColumnName(result, 1) == "name");
@@ -179,6 +182,10 @@ fn main() {
     assert(Native::ClickHouseNativeResultColumnType(result, 64) == "Array(Map(String, Tuple(caption String, score Int32)))");
     assert(Native::ClickHouseNativeResultColumnName(result, 65) == "tuple_array_map_tuples");
     assert(Native::ClickHouseNativeResultColumnType(result, 65) == "Tuple(values Array(Map(String, Tuple(caption String, score Int32))))");
+    assert(Native::ClickHouseNativeResultColumnName(result, 66) == "array_map_nested");
+    assert(Native::ClickHouseNativeResultColumnType(result, 66) == "Array(Map(String, Map(Int32, Nullable(String))))");
+    assert(Native::ClickHouseNativeResultColumnName(result, 67) == "tuple_array_map_nested");
+    assert(Native::ClickHouseNativeResultColumnType(result, 67) == "Tuple(values Array(Map(String, Map(Int32, Nullable(String)))))");
 
     let first_id, first_id_ok = Native::ClickHouseNativeResultUInt64(result, 0, 0);
     let second_id, second_id_ok = Native::ClickHouseNativeResultUInt64(result, 0, 1);
@@ -272,6 +279,10 @@ fn main() {
     let second_array_map_tuples, second_array_map_tuples_ok = Native::ClickHouseNativeResultJson(result, 64, 1);
     let first_tuple_array_map_tuples, first_tuple_array_map_tuples_ok = Native::ClickHouseNativeResultJson(result, 65, 0);
     let second_tuple_array_map_tuples, second_tuple_array_map_tuples_ok = Native::ClickHouseNativeResultJson(result, 65, 1);
+    let first_array_map_nested, first_array_map_nested_ok = Native::ClickHouseNativeResultJson(result, 66, 0);
+    let second_array_map_nested, second_array_map_nested_ok = Native::ClickHouseNativeResultJson(result, 66, 1);
+    let first_tuple_array_map_nested, first_tuple_array_map_nested_ok = Native::ClickHouseNativeResultJson(result, 67, 0);
+    let second_tuple_array_map_nested, second_tuple_array_map_nested_ok = Native::ClickHouseNativeResultJson(result, 67, 1);
     let _, wrong_numbers_type_ok = Native::ClickHouseNativeResultJson(result, 0, 0);
     assert(first_numbers_ok && first_numbers == "[-7,null,8]");
     assert(second_numbers_ok && second_numbers == "[]");
@@ -363,6 +374,10 @@ fn main() {
     assert(second_array_map_tuples_ok && second_array_map_tuples == "[]");
     assert(first_tuple_array_map_tuples_ok && first_tuple_array_map_tuples == array_map_tuple_expected[0]);
     assert(second_tuple_array_map_tuples_ok && second_tuple_array_map_tuples == array_map_tuple_expected[1]);
+    assert(first_array_map_nested_ok && first_array_map_nested == "[{\"empty\":{},\"inner\":{\"-2\":null,\"1\":\"one\"}},{}]");
+    assert(second_array_map_nested_ok && second_array_map_nested == "[]");
+    assert(first_tuple_array_map_nested_ok && first_tuple_array_map_nested == array_map_nested_expected[0]);
+    assert(second_tuple_array_map_nested_ok && second_tuple_array_map_nested == array_map_nested_expected[1]);
     let first_delta, first_delta_ok = Native::ClickHouseNativeResultInt64(result, 2, 0);
     let second_delta, second_delta_ok = Native::ClickHouseNativeResultInt64(result, 2, 1);
     assert(first_delta_ok && first_delta == -5 && second_delta_ok && second_delta == 123);
