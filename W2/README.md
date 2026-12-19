@@ -1083,6 +1083,13 @@ separate from the net/http-style `W2Http::RequestQueryValues` helper.
 `RequestQueryUint` and `RequestQueryUfloat` return `(value, parsed_ok)`; they
 return `-1,false` for the same invalid inputs as Go's error-returning getters.
 Their `OrZero` variants match the corresponding Go helpers.
+Go `W.QueryParams` and `W.Posts` also embed mutable `*fasthttp.Args`, exposing
+collection operations (`All`, `VisitAll`, `Len`, `CopyTo`), parsing and
+mutation (`Parse`, `Reset`, `Add`/`Set`/`Del` and their variants, `Sort`), and
+query serialization (`String`, `QueryString`, `AppendBytes`, `WriteTo`). Goose
+currently exposes read-only request accessors that return owned values; it
+does not yet provide a mutable Args object for these operations. This remains
+an object-level parity gap.
 `RequestId` preserves an inbound `X-Request-ID` or generates an `r-`-prefixed
 ID with 128 random bits, a concurrency-safe default. `SetRequestId` stores the
 ID on `ResponseCommon`, and `BeginResponse` echoes it in the response header.
