@@ -11,6 +11,7 @@ fn main() {
     assert(L::PercentCPUFromStat(cpu_meter, "cpu 100 0 30 800 20 0 0 0 90 0\n") == 0.0);
     assert(L::PercentCPUFromStat(cpu_meter, "cpu 110 0 35 830 25 0 0 0 190 0\n") == 30.0);
     assert(L::PercentCPUFromStat(cpu_meter, "cpu 1 2\n") == -1.0);
+    assert(L::PercentCPUFromStat(cpu_meter, "cpu 1 2 bad 4 5\n") == -1.0);
     var system_cpu_meter = L::CpuMeter { .. };
     let current_cpu = L::PercentCPU(system_cpu_meter);
     assert(current_cpu == -1.0 || (current_cpu >= 0.0 && current_cpu <= 100.0));
@@ -18,6 +19,7 @@ fn main() {
     assert(L::PercentRAMFromMemInfo("MemFree: 10 kB\nMemAvailable: 25 kB\nMemTotal: 100 kB\n") == 75.0);
     assert(L::PercentRAMFromMemInfo("MemTotal: 100 kB\n") == -1.0);
     assert(L::PercentRAMFromMemInfo("MemTotal: invalid kB\nMemAvailable: 25 kB\n") == -1.0);
+    assert(L::PercentRAMFromMemInfo("MemAvailable: 101 kB\nMemTotal: 100 kB\n") == -1.0);
     let current_ram = L::PercentRAM();
     assert(current_ram == -1.0 || (current_ram >= 0.0 && current_ram <= 100.0));
     var ram_meter = L::RamMeter { .. };
@@ -26,6 +28,8 @@ fn main() {
     assert(L::PercentRAMFromMemInfoCached(ram_meter, 11, "MemTotal: 100 kB\nMemAvailable: 50 kB\n") == 50.0);
     assert(L::PercentRAMFromMemInfoCached(ram_meter, 12, "MemTotal: invalid kB\n") == -1.0);
     assert(ram_meter.cached_percent == 50.0 && ram_meter.last_call_second == 11);
+    assert(L::PercentRAMFromMemInfoCached(ram_meter, 12, "MemTotal: 200 kB\nMemAvailable: 100 kB\n") == 50.0);
+    assert(ram_meter.cached_percent == 50.0 && ram_meter.last_call_second == 12);
     let current_cached_ram = L::PercentRAMCached(ram_meter);
     assert(current_cached_ram == -1.0 || (current_cached_ram >= 0.0 && current_cached_ram <= 100.0));
 

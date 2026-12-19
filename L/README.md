@@ -153,6 +153,20 @@ PercentCPU get CPU usage percentage
 
     L.PercentCPU()
 
+#### func  PercentCPUFromStat
+
+```go
+func PercentCPUFromStat(meter *CpuMeter, stat string) float64
+```
+PercentCPUFromStat computes busy CPU percentage from an aggregate `/proc/stat` snapshot.
+
+#### func  PercentCPUWithMeter
+
+```go
+func PercentCPUWithMeter(meter *CpuMeter) float64
+```
+PercentCPUWithMeter samples `/proc/stat` with caller-owned one-second cache state.
+
 #### func  PercentRAM
 
 ```go
@@ -161,6 +175,27 @@ func PercentRAM() float64
 PercentRAM get RAM usage percentage
 
     L.PercentRAM()
+
+#### func  PercentRAMCached
+
+```go
+func PercentRAMCached(meter *RamMeter) float64
+```
+PercentRAMCached samples `/proc/meminfo` with caller-owned one-second cache state.
+
+#### func  PercentRAMFromMemInfo
+
+```go
+func PercentRAMFromMemInfo(meminfo string) float64
+```
+PercentRAMFromMemInfo parses `MemTotal` and `MemAvailable` from a snapshot.
+
+#### func  PercentRAMFromMemInfoCached
+
+```go
+func PercentRAMFromMemInfoCached(meter *RamMeter, nowSecond int64, meminfo string) float64
+```
+PercentRAMFromMemInfoCached applies deterministic cache state to a snapshot.
 
 #### func  PipeRunCmd
 
@@ -253,6 +288,20 @@ func Trace()
 ```
 Trace trace a function call
 
+#### type CpuMeter
+
+```go
+type CpuMeter struct{}
+```
+Caller-owned, zero-value-ready CPU baseline and one-second sample cache.
+
+#### type RamMeter
+
+```go
+type RamMeter struct{}
+```
+Caller-owned, zero-value-ready memory one-second sample cache.
+
 #### type CommandOptions
 
 ```go
@@ -338,10 +387,11 @@ Go's package-global `DEBUG` and prints the call-site file and line. Goose's
 `TimeTrack` and `LogTrack` retain the 100 ms default; use
 `TimeTrackWithMinimum` or `LogTrackWithMinimum` to select a per-call threshold
 in milliseconds. Go now exposes the same two per-call helpers; they do not
-modify Go's existing `TIMETRACK_MIN_DURATION` package setting. `PercentRAM()`
-samples immediately; use `PercentRAMCached` with
-a caller-owned `RamMeter` to reuse the last successful reading within the same
-wall-clock second, matching Go's cache without mutable module-global state.
+modify Go's existing `TIMETRACK_MIN_DURATION` package setting. Goose uses
+caller-owned `CpuMeter` and `RamMeter` values; Go now provides
+`PercentCPUWithMeter`, `PercentRAMCached`, and matching snapshot parsers/cache
+helpers. Existing no-argument Go `PercentCPU()` and `PercentRAM()` functions
+remain available with their package-global state for compatibility.
 
 ## Goose logger module
 

@@ -1,0 +1,60 @@
+package L
+
+import "testing"
+
+func TestPercentCPUFromStatParity(t *testing.T) {
+	var meter CpuMeter
+	if got := PercentCPUFromStat(&meter, "cpu 100 0 30 800 20 0 0 0 90 0\n"); got != 0 {
+		t.Fatalf("first CPU sample = %v, want baseline 0", got)
+	}
+	if got := PercentCPUFromStat(&meter, "cpu 110 0 35 830 25 0 0 0 190 0\n"); got != 30 {
+		t.Fatalf("second CPU sample = %v, want 30", got)
+	}
+	if got := PercentCPUFromStat(&meter, "cpu 1 2\n"); got != -1 {
+		t.Fatalf("malformed CPU sample = %v, want -1", got)
+	}
+	if got := PercentCPUFromStat(&meter, "cpu 1 2 bad 4 5\n"); got != -1 {
+		t.Fatalf("invalid CPU counter sample = %v, want -1", got)
+	}
+}
+
+func TestPercentRAMFromMemInfoAndCacheParity(t *testing.T) {
+	first := "MemFree: 10 kB\nMemAvailable: 25 kB\nMemTotal: 100 kB\n"
+	if got := PercentRAMFromMemInfo(first); got != 75 {
+		t.Fatalf("PercentRAMFromMemInfo() = %v, want 75", got)
+	}
+	if got := PercentRAMFromMemInfo("MemTotal: invalid kB\nMemAvailable: 25 kB\n"); got != -1 {
+		t.Fatalf("invalid MemTotal result = %v, want -1", got)
+	}
+	if got := PercentRAMFromMemInfo("MemAvailable: 101 kB\nMemTotal: 100 kB\n"); got != -1 {
+		t.Fatalf("over-total MemAvailable result = %v, want -1", got)
+	}
+
+	var meter RamMeter
+	if got := PercentRAMFromMemInfoCached(&meter, 10, first); got != 75 {
+		t.Fatalf("first cached RAM sample = %v, want 75", got)
+	}
+	if got := PercentRAMFromMemInfoCached(&meter, 10, "MemTotal: 200 kB\nMemAvailable: 50 kB\n"); got != 75 {
+		t.Fatalf("same-second cached RAM sample = %v, want 75", got)
+	}
+	if got := PercentRAMFromMemInfoCached(&meter, 11, "MemTotal: 100 kB\nMemAvailable: 50 kB\n"); got != 50 {
+		t.Fatalf("next-second cached RAM sample = %v, want 50", got)
+	}
+	if got := PercentRAMFromMemInfoCached(&meter, 12, "MemTotal: invalid kB\n"); got != -1 {
+		t.Fatalf("invalid cached RAM sample = %v, want -1", got)
+	}
+	if got := PercentRAMFromMemInfoCached(&meter, 12, "MemTotal: 200 kB\nMemAvailable: 100 kB\n"); got != 50 {
+		t.Fatalf("recovered cached RAM sample = %v, want 50", got)
+	}
+}
+
+func TestPercentResourceMetersReadSystem(t *testing.T) {
+	var cpuMeter CpuMeter
+	if got := PercentCPUWithMeter(&cpuMeter); got < -1 || got > 100 {
+		t.Fatalf("PercentCPUWithMeter() = %v, want -1..100", got)
+	}
+	var ramMeter RamMeter
+	if got := PercentRAMCached(&ramMeter); got < -1 || got > 100 {
+		t.Fatalf("PercentRAMCached() = %v, want -1..100", got)
+	}
+}
