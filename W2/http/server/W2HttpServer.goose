@@ -16,6 +16,9 @@ fn ParseRequest(
     request_text:     const u8[:],
     max_header_bytes: i64 = 0,
 ) -> http::Request, i64 {
+    if server_has_leading_blank_request_line(request_text) {
+        return http::Request { .. }, 400;
+    }
     let normalized_request, request_head_changed, header_size, line_ending_extra =
         server_normalize_request_head(request_text);
     let parse_request_text: const u8[:] = if request_head_changed { normalized_request } else { request_text };
@@ -134,6 +137,12 @@ fn ParseRequest(
     return server_restore_original_request(
         request_text, request, override_content_length, request_content_length,
     ), status;
+}
+
+// net/http rejects an empty first request line instead of skipping it.
+fn server_has_leading_blank_request_line(request_text: const u8[:]) -> bool {
+    return request_text.len > 0 && request_text[0] == '\n' ||
+        request_text.len > 1 && request_text[0] == '\r' && request_text[1] == '\n';
 }
 
 // net/http's text protocol reader accepts bare LF request/header lines. Count

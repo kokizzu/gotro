@@ -470,7 +470,7 @@ valid chunked request that also carries a numeric `Content-Length`; Go accepts
 that request and ignores the field. When Goose rejects a non-`OPTIONS`
 asterisk-form request, `W2HttpServer::ParseRequest` validates an equivalent
 `OPTIONS *` copy, then restores the original method and target; a live Go
-server case covers `NOTIFY *` among 74 shared server-status cases, including
+server case covers `NOTIFY *` among 80 shared server-status cases, including
 CONNECT authority and path forms. For the
 chunked request, the adapter removes `Content-Length`
 from a validation copy, accepts it, and preserves the original request
@@ -929,11 +929,12 @@ tests, also have no equivalent Goose server hooks. `WriteErrorResponse` and
 server lifecycle. `FinishResponseWithoutContentLength`
 mirrors a nil `Content-Length` header: it uses chunked framing for HTTP/1.1 and
 close-delimited framing for HTTP/1.0 while retaining content sniffing. A shared
-fixture covers GET, HEAD, empty-body, 204, and HTTP/1.0 variants. Another 70
+fixture covers GET, HEAD, empty-body, 204, and HTTP/1.0 variants. Another 80
 shared cases exercise live server statuses for method, Host, protocol-version,
 and header validation plus unsupported request transfer encodings. They include
-extension and malformed method tokens, control and high-byte Host/header
-fields, tab handling in header names and values, HTTP/0.9 and HTTP/2/3 requests,
+extension and malformed method tokens, leading blank-line rejection, control
+and high-byte Host/header fields, tab handling in header names and values,
+HTTP/0.9 and HTTP/2/3 requests,
 the HTTP/2 PRI preface, CONNECT authority form, 9 KiB headers and request lines,
 101 header fields, a 17-byte method, a body over 1 MiB, a 2 MiB header
 rejected with 431, and Go's accepted LF-only request/header lines and body plus
