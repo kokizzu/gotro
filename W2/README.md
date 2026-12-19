@@ -1099,7 +1099,9 @@ check it against its session store before saving it. `SessionState`,
 `SessionSave` reproduce
 the W lifecycle over caller-owned state and explicit `X::Any` string-keyed
 maps. Load and logout return a previous key for the application to delete;
-mutations expose `PersistTTLSeconds`, and the application persists `Values`
+`SessionLogin` also adds `login_at` to the caller-supplied values map, matching
+Go's map mutation, after validation succeeds.
+Mutations expose `PersistTTLSeconds`, and the application persists `Values`
 with its own backend. `SessionSave` applies the remaining TTL read
 from that backend through `SetSessionMaxAge` before `BeginResponse` writes the
 cookie. Goose does not create a process-global store or perform storage I/O for

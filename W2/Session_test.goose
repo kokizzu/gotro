@@ -53,6 +53,20 @@ fn main() {
     assert(W2::SessionLogin(prelogin, prelogin_values, prelogin_candidate, 1000, options));
     assert(prelogin.Key == prelogin_candidate && prelogin.Changed);
     assert(X::AnyMapGetIntValue(prelogin.Values, "login_at") == 1000);
+    assert(X::AnyMapGetIntValue(prelogin_values, "login_at") == 1000);
+
+    var invalid_login_builder = X::AnyMapBegin();
+    let invalid_login_key = X::AnyInt(1);
+    let invalid_login_item = X::AnyString("unsupported key type");
+    assert(X::AnyMapAppend(invalid_login_builder, invalid_login_key, invalid_login_item));
+    var invalid_login_values = X::AnyMapFinish(invalid_login_builder);
+    var invalid_login_state = W2::SessionState { UserAgent: str(user_agent), .. };
+    let invalid_login_candidate = W2::SessionTokenCandidate(user_agent);
+    assert(!W2::SessionLogin(invalid_login_state, invalid_login_values, invalid_login_candidate, 1001, options));
+    assert(invalid_login_state.Key.len == 0 && !invalid_login_state.Changed);
+    let invalid_login_count, invalid_login_map_ok = X::AnyMapLen(invalid_login_values);
+    let _, invalid_login_field_found = X::AnyMapGetString(invalid_login_values, "login_at");
+    assert(invalid_login_map_ok && invalid_login_count == 1 && !invalid_login_field_found);
 
     let existing_key = W2::SessionTokenCandidate(user_agent);
     let existing_values = test_session_map();

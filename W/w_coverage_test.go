@@ -408,7 +408,11 @@ func TestSessionCoverage(t *testing.T) {
 		t.Fatalf("StateCSRF format mismatch")
 	}
 
-	s.Login(M.SX{"id": "7", "email": "wm@example.com"})
+	loginValues := M.SX{"id": "7", "email": "wm@example.com"}
+	s.Login(loginValues)
+	if loginAt, ok := loginValues["login_at"].(int64); !ok || loginAt <= 0 {
+		t.Fatalf("Login should add login_at to the caller's map: %#v", loginValues)
+	}
 	if s.GetStr("id") != "7" || s.String() == "" || s.NewlineString() == "" || s.HeaderString() == "" {
 		t.Fatalf("login/string mismatch: %#v", s.SX)
 	}

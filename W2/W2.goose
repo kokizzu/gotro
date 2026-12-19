@@ -4941,6 +4941,7 @@ fn SessionLogin(
     var next_values = copy(values);
     let login_at = X::AnyInt(now);
     if !X::AnyMapSetString(next_values, "login_at", login_at) { return false; }
+    values = copy(next_values);
     if state.Key.len == 0 { state.Key = str(candidate); }
     state.Values = copy(next_values);
     state.Changed = true;
