@@ -9,6 +9,10 @@ host-ipv6-unbracketed|GET / HTTP/1.1\r\nHost: ::1\r\n\r\n|200|200
 host-ipv6-bracketed|GET / HTTP/1.1\r\nHost: [::1]\r\n\r\n|200|200
 host-ipv6-port|GET / HTTP/1.1\r\nHost: [::1]:80\r\n\r\n|200|200
 host-ipv6-zone|GET / HTTP/1.1\r\nHost: [::1%25en0]:80\r\n\r\n|200|200
+host-lenient-valid-host-bytes|GET /host-unusual HTTP/1.1\r\nHost: foo!$%&()*+,-.:;=[]'_~bar\r\n\r\n|200|200
+host-lenient-single-character|GET /host-single HTTP/1.1\r\nHost: !\r\n\r\n|200|200
+host-lenient-byte-with-invalid-header|GET / HTTP/1.1\r\nHost: foo!bar\r\nBad Name: x\r\n\r\n|400|400
+host-lenient-byte-with-unsupported-transfer|POST / HTTP/1.1\r\nHost: foo!bar\r\nTransfer-Encoding: gzip\r\n\r\n|501|501
 host-open-brace|GET / HTTP/1.1\r\nHost: {\r\n\r\n|400|400
 host-close-brace|GET / HTTP/1.1\r\nHost: }\r\n\r\n|400|400
 host-duplicate-http11|GET / HTTP/1.1\r\nHost: first\r\nHost: second\r\n\r\n|400|400

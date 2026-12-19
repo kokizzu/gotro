@@ -470,9 +470,9 @@ valid chunked request that also carries a numeric `Content-Length`; Go accepts
 that request and ignores the field. When Goose rejects a non-`OPTIONS`
 asterisk-form request, `W2HttpServer::ParseRequest` validates an equivalent
 `OPTIONS *` copy, then restores the original method and target; a live Go
-server case covers `NOTIFY *` among 86 shared server-status cases, including
+server case covers `NOTIFY *` among 90 shared server-status cases, including
 CONNECT authority with matching and conflicting Host fields, CONNECT path
-form, and absolute-form Host precedence. For the
+form, absolute-form Host precedence, and Go's lenient Host-byte set. For the
 chunked request, the adapter removes `Content-Length`
 from a validation copy, accepts it, and preserves the original request
 slices. A completed
@@ -930,7 +930,7 @@ tests, also have no equivalent Goose server hooks. `WriteErrorResponse` and
 server lifecycle. `FinishResponseWithoutContentLength`
 mirrors a nil `Content-Length` header: it uses chunked framing for HTTP/1.1 and
 close-delimited framing for HTTP/1.0 while retaining content sniffing. A shared
-fixture covers GET, HEAD, empty-body, 204, and HTTP/1.0 variants. Another 86
+fixture covers GET, HEAD, empty-body, 204, and HTTP/1.0 variants. Another 90
 shared cases exercise live server statuses for method, Host, protocol-version,
 and header validation plus unsupported request transfer encodings. They include
 extension and malformed method tokens, leading blank-line and request-line
@@ -960,7 +960,10 @@ The adapter normalizes long valid lengths only in its validation copy and
 returns original method, target, and header slices. `W2HttpServer::ParseRequest`
 applies Go's default 1 MiB request-header cap and widens goose-http's standalone
 parser limits to match; callers can provide a positive custom header cap. It
-does not impose a request body limit, matching Go's server default. The Go
+does not impose a request body limit, matching Go's server default. When
+goose-http rejects Host bytes accepted by Go, the Goose adapter retries with a
+safe Host value no longer than the original, then restores the original field
+slice; invalid Host bytes and duplicate Host fields remain rejected. The Go
 server accepts the PRI preface and CONNECT request with status 200. Goose's
 server adapter now accepts CONNECT authority form with or without a Host
 header. It validates a copy using the target authority as Host and preserves

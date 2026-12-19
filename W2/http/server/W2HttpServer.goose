@@ -132,6 +132,21 @@ fn ParseRequest(
         }
     }
 
+    let lenient_host_input, lenient_host_ok = server_lenient_host_input(parser_input);
+    if lenient_host_ok {
+        let parsed_lenient_host, lenient_host_status = http::parse(
+            lenient_host_input, parser_limit, NET_HTTP_UNLIMITED_BODY, parser_limit, parser_limit,
+        );
+        if lenient_host_status == 200 {
+            let unsupported, scan_ok = server_has_unsupported_transfer_encoding(parse_request_text);
+            if scan_ok && unsupported { return http::Request { .. }, 501; }
+            return server_restore_original_request(
+                request_text, parsed_lenient_host, override_content_length, request_content_length,
+            ), 200;
+        }
+        if lenient_host_status != 400 { return http::Request { .. }, lenient_host_status; }
+    }
+
     let unsupported, scan_ok = server_has_unsupported_transfer_encoding(parse_request_text);
     if scan_ok && unsupported { return http::Request { .. }, 501; }
     return server_restore_original_request(
@@ -143,6 +158,53 @@ fn ParseRequest(
 fn server_has_leading_blank_request_line(request_text: const u8[:]) -> bool {
     return request_text.len > 0 && request_text[0] == '\n' ||
         request_text.len > 1 && request_text[0] == '\r' && request_text[1] == '\n';
+}
+
+// Goose validates Host more strictly than net/http. Retry only a Host value
+// allowed by net/http, using a one-byte safe value in the parser copy.
+fn server_lenient_host_input(request_text: const u8[:]) -> u8[>..], bool {
+    let _, _, _, _, fields_start, fields_end, _, spans_ok = server_request_spans(request_text);
+    if !spans_ok { return [], false; }
+    var position = fields_start;
+    var host_count = 0;
+    var host_value_start = 0;
+    var host_value_end = 0;
+    while position < fields_end {
+        let line_break = find(request_text[position..fields_end + 2], "\r\n");
+        if line_break < 0 { return [], false; }
+        let line_end = position + line_break;
+        let line = request_text[position..line_end];
+        let colon = find(line, ":");
+        if colon <= 0 { return [], false; }
+        if server_header_name_equal(line[..colon], "Host") {
+            host_count++;
+            if host_count > 1 { return [], false; }
+            var value_start = position + colon + 1;
+            var value_end = line_end;
+            while value_start < value_end &&
+                (request_text[value_start] == ' ' || request_text[value_start] == '\t') { value_start++; }
+            while value_end > value_start &&
+                (request_text[value_end - 1] == ' ' || request_text[value_end - 1] == '\t') { value_end--; }
+            host_value_start = value_start;
+            host_value_end = value_end;
+        }
+        position = line_end + 2;
+    }
+    if host_count != 1 || host_value_end <= host_value_start { return [], false; }
+    let host = request_text[host_value_start..host_value_end];
+    if !server_valid_host_header(host) { return [], false; }
+    var normalized: u8[>..] = [];
+    normalized.append(request_text[..host_value_start]);
+    normalized.push('a');
+    normalized.append(request_text[host_value_end..]);
+    return normalized, true;
+}
+
+fn server_valid_host_header(host: const u8[:]) -> bool {
+    for byte in host {
+        if byte >= 128 { return false; }
+    }
+    return W2Http::ValidRequestHost(host);
 }
 
 // net/http's text protocol reader accepts bare LF request/header lines. Count
