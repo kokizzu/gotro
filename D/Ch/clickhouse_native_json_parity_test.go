@@ -10,7 +10,7 @@ import (
 	"github.com/ClickHouse/clickhouse-go/v2/lib/column"
 )
 
-const nestedTupleMapType = "Tuple(samples Array(Tuple(Int32, Array(Int32))), groups Map(String, Array(Int32)), records Map(String, Nullable(Tuple(label String, count Nullable(Int32), samples Array(Int32), metadata Map(String, Nullable(Int32)), samples_by_key Map(String, Array(Int32)), nested_by_key Map(String, Map(String, Map(Int32, Nullable(String))))))))"
+const nestedTupleMapType = "Tuple(samples Array(Tuple(Int32, Array(Int32))), groups Map(String, Array(Int32)), records Map(String, Nullable(Tuple(label String, count Nullable(Int32), samples Array(Int32), metadata Map(String, Nullable(Int32)), samples_by_key Map(String, Array(Int32)), nested_by_key Map(String, Map(String, Map(String, Map(Int32, Nullable(String)))))))))"
 
 type nestedTupleMapGoRow struct {
 	Samples [][]any                    `json:"samples"`
@@ -73,8 +73,8 @@ func TestClickHouseNestedTupleMapJSONParity(t *testing.T) {
 			"samples": [][]any{{int32(-2), []int32{3, 4}}, {int32(5), []int32{}}},
 			"groups":  map[string][]int32{"east": {6, 7}, "empty": {}},
 			"records": &clickHouseJSONMap{entries: []clickHouseJSONMapEntry{
-				{key: "primary", value: map[string]any{"label": "one", "count": int32(7), "samples": []int32{8, 9}, "metadata": map[string]*int32{"source": &sourceValue, "revision": nil}, "samples_by_key": map[string][]int32{"main": {3, 4}, "quiet": {}}, "nested_by_key": map[string]map[string]map[int32]*string{"inner": {"branch": {1: &nestedValue, -2: nil}}, "empty": {}}}},
-				{key: "secondary", value: map[string]any{"label": "two", "count": nil, "samples": []int32{}, "metadata": map[string]*int32{}, "samples_by_key": map[string][]int32{}, "nested_by_key": map[string]map[string]map[int32]*string{}}},
+				{key: "primary", value: map[string]any{"label": "one", "count": int32(7), "samples": []int32{8, 9}, "metadata": map[string]*int32{"source": &sourceValue, "revision": nil}, "samples_by_key": map[string][]int32{"main": {3, 4}, "quiet": {}}, "nested_by_key": map[string]map[string]map[string]map[int32]*string{"inner": {"branch": {"leaf": {1: &nestedValue, -2: nil}}}, "empty": {}}}},
+				{key: "secondary", value: map[string]any{"label": "two", "count": nil, "samples": []int32{}, "metadata": map[string]*int32{}, "samples_by_key": map[string][]int32{}, "nested_by_key": map[string]map[string]map[string]map[int32]*string{}}},
 			}},
 		},
 		{

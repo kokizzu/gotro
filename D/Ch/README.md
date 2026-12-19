@@ -120,12 +120,11 @@ decimal JSON numbers with their declared scale. Nested arrays through 128
 dimensions are supported when the innermost elements use a supported scalar
 type or supported tuple, including arrays used as map values. Arrays deeper than
 128 dimensions are not supported yet. Map values may be nested Maps or Tuples
-with supported fields, or arrays of supported tuples. Tuple-field Maps support
-up to three Map levels when the leaves are supported scalars or scalar arrays,
-subject to the 64-level overall type-depth bound. Deeper Map chains inside Tuple
-fields are rejected. Tuple-valued Map entries are rendered as JSON arrays or
-objects like top-level tuple values; their Map fields support the same three
-Map levels.
+with supported fields, or arrays of supported tuples. Tuple-field Map chains
+are decoded iteratively through the 64-level overall type-depth bound when the
+leaves are supported scalars or scalar arrays. Tuple-valued Map entries are
+rendered as JSON arrays or objects like top-level tuple values; their Map fields
+support the same depth bound.
 
 Native query options support strings, signed and unsigned integer parameters
 from 8 through 64 bits, `Bool`, `Float32`, `Float64`, UTC

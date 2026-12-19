@@ -854,7 +854,7 @@ fn main() {
         "Tuple(label String, nested_by_key Map(String, Map(Int32, Nullable(String))))",
     );
     let complete_tuple_map_fields_supported = Native::clickhouse_native_tuple_map_fields_supported(
-        "Tuple(label String, count Nullable(Int32), samples Array(Int32), metadata Map(String, Nullable(Int32)), samples_by_key Map(String, Array(Int32)), nested_by_key Map(String, Map(Int32, Nullable(String))))",
+        "Tuple(label String, count Nullable(Int32), samples Array(Int32), metadata Map(String, Nullable(Int32)), samples_by_key Map(String, Array(Int32)), nested_by_key Map(String, Map(String, Map(String, Map(Int32, Nullable(String))))))",
     );
     let record_tuple_fields, _, record_tuple_supported = Native::clickhouse_native_tuple_json_fields(
         "Tuple(label String, count Nullable(Int32), samples Array(Int32), metadata Map(String, Nullable(Int32)), samples_by_key Map(String, Array(Int32)), nested_by_key Map(String, Map(Int32, Nullable(String))))",
@@ -865,14 +865,26 @@ fn main() {
     let recursive_map_field_supported = Native::clickhouse_native_tuple_map_fields_supported(
         "Tuple(nested_by_key Map(String, Map(String, Map(Int32, Nullable(String)))))",
     );
-    let over_limit_map_fields, _, over_limit_map_supported = Native::clickhouse_native_tuple_json_fields(
+    let four_map_fields, _, four_map_supported = Native::clickhouse_native_tuple_json_fields(
         "Tuple(nested_by_key Map(String, Map(String, Map(String, Map(Int32, Nullable(String))))))",
     );
+    var maximum_depth_map_type: u8[>..] = "Tuple(nested_by_key ";
+    for _ in 63 { maximum_depth_map_type.append("Map(String, "); }
+    maximum_depth_map_type.append("Int32");
+    for _ in 63 { maximum_depth_map_type.push(')'); }
+    maximum_depth_map_type.push(')');
+    let _, _, maximum_depth_map_supported = Native::clickhouse_native_tuple_json_fields(maximum_depth_map_type);
+    var over_depth_map_type: u8[>..] = "Tuple(nested_by_key ";
+    for _ in 64 { over_depth_map_type.append("Map(String, "); }
+    over_depth_map_type.append("Int32");
+    for _ in 64 { over_depth_map_type.push(')'); }
+    over_depth_map_type.push(')');
+    let _, _, over_depth_map_supported = Native::clickhouse_native_tuple_json_fields(over_depth_map_type);
     let complete_nested_map_key_type, complete_nested_map_value_type = Native::clickhouse_native_map_json_types(
-        "Map(String, Nullable(Tuple(label String, count Nullable(Int32), samples Array(Int32), metadata Map(String, Nullable(Int32)), samples_by_key Map(String, Array(Int32)), nested_by_key Map(String, Map(String, Map(Int32, Nullable(String)))))))",
+        "Map(String, Nullable(Tuple(label String, count Nullable(Int32), samples Array(Int32), metadata Map(String, Nullable(Int32)), samples_by_key Map(String, Array(Int32)), nested_by_key Map(String, Map(String, Map(String, Map(Int32, Nullable(String))))))))",
     );
     let nested_tuple_map_type_kind, nested_tuple_map_type_width = Native::clickhouse_native_cell_layout(
-        "Tuple(samples Array(Tuple(Int32, Array(Int32))), groups Map(String, Array(Int32)), records Map(String, Nullable(Tuple(label String, count Nullable(Int32), samples Array(Int32), metadata Map(String, Nullable(Int32)), samples_by_key Map(String, Array(Int32)), nested_by_key Map(String, Map(String, Map(Int32, Nullable(String))))))))",
+        "Tuple(samples Array(Tuple(Int32, Array(Int32))), groups Map(String, Array(Int32)), records Map(String, Nullable(Tuple(label String, count Nullable(Int32), samples Array(Int32), metadata Map(String, Nullable(Int32)), samples_by_key Map(String, Array(Int32)), nested_by_key Map(String, Map(String, Map(String, Map(Int32, Nullable(String)))))))))",
     );
     let integer_map_kind, integer_map_width = Native::clickhouse_native_cell_layout("Map(String, Int32)");
     let uuid_kind, uuid_width = Native::clickhouse_native_cell_layout("UUID");
@@ -972,7 +984,8 @@ fn main() {
     assert(complete_tuple_map_fields_supported);
     assert(record_tuple_supported && record_tuple_fields.len == 6);
     assert(deep_map_tuple_supported && deep_map_fields.len == 1 && recursive_map_field_supported);
-    assert(!over_limit_map_supported && over_limit_map_fields.len == 0);
+    assert(four_map_supported && four_map_fields.len == 1);
+    assert(maximum_depth_map_supported && !over_depth_map_supported);
     assert(complete_nested_map_key_type == "String" && complete_nested_map_value_type.len > 0);
     assert(nested_tuple_map_type_kind == Native::ClickHouseNativeCellJson && nested_tuple_map_type_width == 0);
     assert(integer_map_kind == Native::ClickHouseNativeCellJson && integer_map_width == 0);
