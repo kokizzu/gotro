@@ -15,6 +15,18 @@ malformed integer text returns zero without a conversion error. Redis transport
 and protocol failures still return an error. Call `RedisGetStr` and `S::AsI`
 when the caller needs to distinguish invalid text from zero.
 
+Go's legacy `RedisSession` methods keep their existing signatures. Additive
+`DelChecked`, `ExpiryChecked`, `FadeStrChecked`/`FadeIntChecked`/
+`FadeMSXChecked`, `GetStrChecked`/`GetIntChecked`/`GetMSXChecked`,
+`IncChecked`/`DecChecked`, `SetStrChecked`/`SetIntChecked`/`SetMSXChecked`/
+`SetMSSChecked`, and `LpushChecked`/`RpushChecked`/`LrangeChecked` return Redis
+and transport errors directly, like Goose's `http::Error` results. Missing
+string keys still return an empty string; malformed integer text still
+converts to zero. `GetMSXChecked` returns an empty map for a missing key and
+rejects malformed JSON or non-object JSON roots. Use the checked list methods
+when `WRONGTYPE` or connection errors must not be silently converted to an
+empty result.
+
 ## Event-loop pool
 
 `D/Rd/RedisPool.goose` adds an independent, worker-local pool for standalone

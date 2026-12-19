@@ -7,6 +7,7 @@ import (
 	"os"
 	"testing"
 
+	"github.com/kokizzu/gotro/M"
 	"github.com/ory/dockertest/v3"
 	"github.com/redis/rueidis"
 	"github.com/stretchr/testify/assert"
@@ -125,4 +126,126 @@ func TestListOperationsRespectPrefix(t *testing.T) {
 	unprefixed, err := redisConn.Do(ctx, redisConn.B().Lrange().Key(key).Start(0).Stop(-1).Build()).ToArray()
 	assert.NoError(t, err)
 	assert.Empty(t, unprefixed)
+}
+
+func TestRedisCheckedOperationErrors(t *testing.T) {
+	rds := RedisSession{Pool: redisConn, Prefix: `checked:`}
+	keys := []string{
+		"scalar", "quoted", "invalid-ttl", "ttl", "integer", "invalid-integer",
+		"map", "invalid-json", "list", "counter",
+	}
+	t.Cleanup(func() {
+		for _, key := range keys {
+			_ = rds.DelChecked(key)
+		}
+	})
+
+	if err := rds.SetStrChecked("scalar", "value"); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := rds.GetStrChecked("scalar"); err != nil || got != "value" {
+		t.Fatalf("GetStrChecked = %q, %v; want value, nil", got, err)
+	}
+	if got, err := rds.GetStrChecked("missing"); err != nil || got != "" {
+		t.Fatalf("GetStrChecked missing = %q, %v; want empty, nil", got, err)
+	}
+	if got, err := rds.GetMSXChecked("missing"); err != nil || len(got) != 0 {
+		t.Fatalf("GetMSXChecked missing = %#v, %v; want empty map, nil", got, err)
+	}
+	if got, err := rds.ExpiryChecked("scalar"); err != nil || got != -1 {
+		t.Fatalf("ExpiryChecked persistent = %d, %v; want -1, nil", got, err)
+	}
+	if got, err := rds.ExpiryChecked("missing"); err != nil || got != -2 {
+		t.Fatalf("ExpiryChecked missing = %d, %v; want -2, nil", got, err)
+	}
+	if err := rds.SetStrChecked("quoted", `"inside"`); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := rds.GetStrChecked("quoted"); err != nil || got != "inside" {
+		t.Fatalf("GetStrChecked quoted = %q, %v; want inside, nil", got, err)
+	}
+	if err := rds.LpushChecked("scalar", "item"); err == nil {
+		t.Fatal("LpushChecked on a string key did not return WRONGTYPE")
+	}
+	if err := rds.RpushChecked("scalar", "item"); err == nil {
+		t.Fatal("RpushChecked on a string key did not return WRONGTYPE")
+	}
+	if _, err := rds.LrangeChecked("scalar", 0, -1); err == nil {
+		t.Fatal("LrangeChecked on a string key did not return WRONGTYPE")
+	}
+	if err := rds.FadeStrChecked("invalid-ttl", "value", 0); err == nil {
+		t.Fatal("FadeStrChecked with a zero TTL did not return Redis's error")
+	}
+
+	if err := rds.SetIntChecked("integer", 42); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := rds.GetIntChecked("integer"); err != nil || got != 42 {
+		t.Fatalf("GetIntChecked = %d, %v; want 42, nil", got, err)
+	}
+	if err := rds.SetStrChecked("invalid-integer", "bad"); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := rds.GetIntChecked("invalid-integer"); err != nil || got != 0 {
+		t.Fatalf("GetIntChecked invalid text = %d, %v; want 0, nil", got, err)
+	}
+
+	if err := rds.SetMSXChecked("map", M.SX{"count": int64(7)}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := rds.GetMSXChecked("map"); err != nil || got["count"] != float64(7) {
+		t.Fatalf("GetMSXChecked = %#v, %v; want count 7, nil", got, err)
+	}
+	if err := rds.SetStrChecked("invalid-json", "{"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rds.GetMSXChecked("invalid-json"); err == nil {
+		t.Fatal("GetMSXChecked accepted malformed JSON")
+	}
+	if err := rds.SetStrChecked("invalid-json", "[1]"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rds.GetMSXChecked("invalid-json"); err == nil {
+		t.Fatal("GetMSXChecked accepted a non-object JSON root")
+	}
+
+	if err := rds.FadeStrChecked("ttl", "value", 30); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := rds.ExpiryChecked("ttl"); err != nil || got <= 0 || got > 30 {
+		t.Fatalf("ExpiryChecked = %d, %v; want a positive TTL <= 30", got, err)
+	}
+	if err := rds.FadeIntChecked("ttl", 8, 30); err != nil {
+		t.Fatal(err)
+	}
+	if err := rds.FadeMSXChecked("ttl", M.SX{"ok": true}, 30); err != nil {
+		t.Fatal(err)
+	}
+	if err := rds.SetMSSChecked("map", M.SS{"name": "Ada"}); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := rds.LpushChecked("list", "left"); err != nil {
+		t.Fatal(err)
+	}
+	if err := rds.RpushChecked("list", "right"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := rds.LrangeChecked("list", 0, -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assert.Equal(t, []string{"left", "right"}, got)
+	if got, err := rds.IncChecked("counter"); err != nil || got != 1 {
+		t.Fatalf("IncChecked = %d, %v; want 1, nil", got, err)
+	}
+	if got, err := rds.DecChecked("counter"); err != nil || got != 0 {
+		t.Fatalf("DecChecked = %d, %v; want 0, nil", got, err)
+	}
+	if err := rds.DelChecked("scalar"); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := rds.GetStrChecked("scalar"); err != nil || got != "" {
+		t.Fatalf("GetStrChecked after deletion = %q, %v; want empty, nil", got, err)
+	}
 }

@@ -1202,6 +1202,12 @@ one socket per endpoint (up to 64) and reuse it for sequential commands.
 Both Go `RedisSession.Close` and Goose `RedisClose` release session resources.
 Rueidis rejects later calls through its closed-client error; Goose marks the
 session closed and returns an explicit error.
+Go's legacy blocking Redis methods retain their original signatures, with
+additive `*Checked` variants for deletion, TTL, string/map/integer reads and
+writes, counters, and list operations that return Redis and transport errors
+directly. They follow Goose's explicit error path while preserving missing-key
+and invalid-integer defaults; `GetMSXChecked` also rejects malformed or
+non-object JSON roots.
 `D/Rd/RedisPool.goose` adds bounded event-loop pooling for raw RESP2 commands,
 with 64 KiB request/reply frames and AUTH/SELECT on new sockets. Its standalone
 API routes one endpoint; its Cluster API discovers topology at worker startup,

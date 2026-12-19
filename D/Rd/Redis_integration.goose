@@ -49,6 +49,11 @@ fn main() {
     let list, list_error = Rd::RedisLrange(session, "items", 0, -1);
     assert(list_error.code == 0 && A::StringListLen(list) == 2);
     assert(A::StringListAt(list, 0) == "one" && A::StringListAt(list, 1) == "two");
+    assert(Rd::RedisSetStr(session, "wrong_type_list", "scalar").code == 0);
+    assert(Rd::RedisLpush(session, "wrong_type_list", "item").code != 0);
+    let _, wrong_type_range_error = Rd::RedisLrange(session, "wrong_type_list", 0, -1);
+    assert(wrong_type_range_error.code != 0);
+    assert(Rd::RedisFadeStr(session, "invalid_ttl", "value", 0).code != 0);
     let _, list_server_error = Rd::RedisLrange(session, "error", 0, -1);
     assert(list_server_error.call == "Redis server" && session.last_error == "ERR test list error");
 

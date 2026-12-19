@@ -1,4 +1,4 @@
-.PHONY: test-redis-any-map-parity test-redis-get-int-parity test-redis-session-close goose-test-redis goose-test-redis-cluster goose-test-redis-cluster-pool goose-test-redis-pool
+.PHONY: test-redis-any-map-parity test-redis-get-int-parity test-redis-session-close test-redis-session-error-parity goose-test-redis goose-test-redis-cluster goose-test-redis-cluster-pool goose-test-redis-pool
 
 # Shared mixed-value JSON fixture for Go M.SX and Goose Redis X::Any maps.
 test-redis-any-map-parity:
@@ -13,6 +13,11 @@ test-redis-get-int-parity:
 # Go RedisSession.Close plus Goose's close/reconnect integration coverage.
 test-redis-session-close:
 	go test -count=1 D/Rd/ReDiS_session.go D/Rd/ReDiS_session_close_test.go
+	$(MAKE) -s goose-test-redis
+
+# Paired Go and Goose checks for explicit Redis operation error reporting.
+test-redis-session-error-parity:
+	go test -count=1 ./D/Rd
 	$(MAKE) -s goose-test-redis
 
 goose-test-redis: goose-fetch
