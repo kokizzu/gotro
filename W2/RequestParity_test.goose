@@ -1051,7 +1051,7 @@ fn verify_net_http_server_request_status() {
             var header_keys: u8[>..] = [];
             let headers = W2::RequestHeaders(request, header_keys);
             assert(M::GetStr(headers, "content-length").len == 0);
-            assert(M::GetStr(headers, "transfer-encoding").len == 0);
+            assert(M::GetStr(headers, "transfer-encoding") == "chunked");
         }
         if fields[0] == "transfer-coding-empty-http10" || fields[0] == "transfer-coding-unsupported-http10" ||
             fields[0] == "transfer-coding-chunked-http10" || fields[0] == "transfer-coding-chunked-content-length-http10" {
@@ -1160,9 +1160,9 @@ fn verify_gotro_request_headers_parity() {
         let line = lines[line_index];
         if line.len == 0 || line[0] == '#' { continue; }
         let fields = S::Split(line, "\t");
-        assert(fields.len == 5);
+        assert(fields.len == 7);
         let request_text = S::Replace(fields[1], "\\r\\n", "\r\n");
-        let req, status = http::parse(request_text);
+        let req, status = W2HttpServer::ParseRequest(request_text);
         assert(status == 200);
         var key_storage: u8[>..] = [];
         var headers = W2::RequestHeaders(req, key_storage);
@@ -1175,9 +1175,15 @@ fn verify_gotro_request_headers_parity() {
         assert(M::Has(headers, "content-type") == (find(fields[4], "content-type") >= 0));
         assert(M::Has(headers, "trailer") == (find(fields[4], "trailer") >= 0));
         assert(M::Has(headers, "x-empty") == (find(fields[4], "x-empty") >= 0));
+        for index in 2 {
+            let key = if index == 0 { "content-length" } else { "transfer-encoding" };
+            let expected = fields[5 + index];
+            if expected == "@absent" { assert(!M::Has(headers, key)); }
+            else { assert(M::Has(headers, key) && M::GetStr(headers, key) == expected); }
+        }
         cases++;
     }
-    assert(cases == 3);
+    assert(cases == 4);
 }
 
 fn main() {

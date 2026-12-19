@@ -240,7 +240,7 @@ func TestW2SharedRequestBindingParity(t *testing.T) {
 }
 
 func TestW2GotroRequestHeadersParity(t *testing.T) {
-	for line, fields := range readParityRows(t, "net_http_gotro_request_headers.tsv", 5) {
+	for line, fields := range readParityRows(t, "net_http_gotro_request_headers.tsv", 7) {
 		t.Run(strconv.Itoa(line+1), func(t *testing.T) {
 			raw := strings.ReplaceAll(fields[1], `\r\n`, "\r\n")
 			req := fasthttp.AcquireRequest()
@@ -271,10 +271,20 @@ func TestW2GotroRequestHeadersParity(t *testing.T) {
 					wantPresent[key] = true
 				}
 			}
-			for _, key := range []string{"host", "user-agent", "content-type", "trailer", "x-empty", "cookie", "x-repeat"} {
+			for _, key := range []string{"host", "user-agent", "content-type", "trailer", "x-empty", "cookie", "x-repeat", "content-length", "transfer-encoding"} {
 				_, found := got[key]
 				if found != wantPresent[key] {
 					t.Errorf("W.Context.Headers() contains %q = %t, want %t", key, found, wantPresent[key])
+				}
+			}
+			for index, key := range []string{"content-length", "transfer-encoding"} {
+				want := fields[5+index]
+				if want == "@absent" {
+					if _, found := got[key]; found {
+						t.Errorf("W.Context.Headers() unexpectedly contains %s=%q", key, got.GetStr(key))
+					}
+				} else if value := got.GetStr(key); value != want {
+					t.Errorf("W.Context.Headers()[%s] = %q, want %q", key, value, want)
 				}
 			}
 		})

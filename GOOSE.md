@@ -139,10 +139,12 @@ bodies; callers can override the header cap. It scans `Content-Length` with
 Go's signed 64-bit range and textual duplicate rule, normalizes values over
 the standalone parser's 18-digit limit in a temporary validation copy, and
 removes `Content-Length` from that copy for valid chunked requests before
-restoring the original request slices. `W2::RequestHeader`,
-`W2::RequestHeaders`, and `W2Http::RequestHeaderValues` hide the
-`Transfer-Encoding` and `Content-Length` fields Go removes after transfer
-framing, while the raw request `fields` slice retains the original bytes.
+restoring the original request slices. `W2::RequestHeader` and
+`W2Http::RequestHeaderValues` hide framing fields after chunked transfer
+framing. The `W2::RequestHeaders` snapshot follows Gotro's fasthttp-backed
+`W.Context.Headers`: it omits `Content-Length` and exposes the normalized
+`transfer-encoding: chunked` value. The raw request `fields` slice retains the
+original bytes.
 `W2HttpServer::CrossOriginProtection` adds Go-oracle coverage for safe methods,
 fetch metadata, Origin host matching, trusted origins, and direct ServeMux
 bypass patterns: 49 policy cases and 20 origin-validation cases. Goose exposes
