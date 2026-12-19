@@ -2369,6 +2369,48 @@ fn ArgsVisitAll<F: fn(const u8[:], const u8[:])>(args: Args&) {
     }
 }
 
+// ArgsSort orders arguments by key and then value using compare. A compare
+// result of -1 means less and 0 means equal, matching fasthttp.Args.Sort.
+// Equal entries retain their original order.
+fn ArgsSort<F: fn(const u8[:], const u8[:]) -> i64>(args: Args&) {
+    if ArgsLen(args) < 2 { return; }
+    var order: i64[>..] = [];
+    for index in ArgsLen(args) { order.push(index); }
+    sort(order) { left, right =>
+        let key_order = F(ArgsKeyAt(args, left), ArgsKeyAt(args, right));
+        if key_order == -1 { true }
+        else if key_order != 0 { false }
+        else {
+            let value_order = F(ArgsValueAt(args, left), ArgsValueAt(args, right));
+            if value_order == -1 { true }
+            else if value_order == 0 { left < right }
+            else { false }
+        }
+    };
+    w2_http_args_reorder_entries(args, order);
+}
+
+// ArgsSortKeys orders arguments by key only using compare. Equal keys retain
+// their original order, matching fasthttp.Args.SortKeys.
+fn ArgsSortKeys<F: fn(const u8[:], const u8[:]) -> i64>(args: Args&) {
+    if ArgsLen(args) < 2 { return; }
+    var order: i64[>..] = [];
+    for index in ArgsLen(args) { order.push(index); }
+    sort(order) { left, right =>
+        let key_order = F(ArgsKeyAt(args, left), ArgsKeyAt(args, right));
+        if key_order == -1 { true }
+        else if key_order == 0 { left < right }
+        else { false }
+    };
+    w2_http_args_reorder_entries(args, order);
+}
+
+fn w2_http_args_reorder_entries(args: Args&, order: i64[:]) {
+    var sorted: ArgsEntry[>..] = [];
+    for index in order.len { sorted.push(args.entries[order[index]]); }
+    args.entries = copy(sorted);
+}
+
 fn ArgsParse(args: Args&, source: const u8[:]) {
     ArgsReset(args);
     var start = 0;

@@ -1,6 +1,7 @@
 package W
 
 import (
+	"bytes"
 	"os"
 	"strconv"
 	"strings"
@@ -169,6 +170,34 @@ func TestArgsRequestSharedParity(t *testing.T) {
 	ctx = newTestRequestCtx("POST", "/path", "q=ignored", "text/plain")
 	if got := ctx.PostArgs().String(); got != "" {
 		t.Fatalf("PostArgs() for text/plain = %q, want empty", got)
+	}
+}
+
+func TestArgsSortSharedParity(t *testing.T) {
+	contents, err := os.ReadFile("args_sort_parity.tsv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for lineNumber, line := range strings.Split(string(contents), "\n") {
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		fields := strings.Split(line, "|")
+		if len(fields) != 3 {
+			t.Fatalf("fixture line %d has %d fields: %q", lineNumber+1, len(fields), line)
+		}
+		input := fixtureArgValue(fields[0])
+		var args fasthttp.Args
+		args.Parse(input)
+		args.Sort(bytes.Compare)
+		if got, want := args.String(), fixtureArgValue(fields[1]); got != want {
+			t.Errorf("fixture line %d Sort() = %q, want %q", lineNumber+1, got, want)
+		}
+		args.Parse(input)
+		args.SortKeys(bytes.Compare)
+		if got, want := args.String(), fixtureArgValue(fields[2]); got != want {
+			t.Errorf("fixture line %d SortKeys() = %q, want %q", lineNumber+1, got, want)
+		}
 	}
 }
 

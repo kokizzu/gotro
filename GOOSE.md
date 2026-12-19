@@ -64,8 +64,10 @@ inputs instead of separate byte-slice overloads. Callback-based `ArgsAll` and
 `ArgsVisitAll` preserve insertion order over borrowed byte views; `ArgsAll`
 supports early termination and reports whether the callback consumed all
 entries. Do not retain those views or mutate the collection during iteration.
-Go's native `range` syntax is language-specific. Comparator-based sorting and
-`WriteTo(io.Writer)` remain outside this portable Goose surface.
+`ArgsSort` and `ArgsSortKeys` match fasthttp's three-way comparator behavior
+(`-1` for less, `0` for equal, `1` for greater) and retain input order for
+equal entries. Go's native `range` syntax is language-specific, and
+`WriteTo(io.Writer)` remains outside this portable Goose surface.
 
 Goose `A::StrJoin`, `StrToInt`, `StrContains`, and `StrAppendIfNotExists` also
 accept the packed `A::StringList` type produced by Goose helpers, as well as

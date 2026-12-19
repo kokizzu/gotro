@@ -1,0 +1,4 @@
+# source|sorted by key and value|sorted by key only
+b=2&a=2&a=1&flag&flag=&a=1&b=1|a=1&a=1&a=2&b=1&b=2&flag&flag=|a=2&a=1&a=1&b=2&b=1&flag&flag=
+@empty@|@empty@|@empty@
+only=one|only=one|only=one

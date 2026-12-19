@@ -15,6 +15,17 @@ fn fixture_arg_value(value: const u8[:]) -> const u8[:] {
     return value;
 }
 
+fn args_test_compare_bytes(left: const u8[:], right: const u8[:]) -> i64 {
+    let common = if left.len < right.len { left.len } else { right.len };
+    for index in common {
+        if left[index] < right[index] { return -1; }
+        if left[index] > right[index] { return 1; }
+    }
+    if left.len < right.len { return -1; }
+    if left.len > right.len { return 1; }
+    return 0;
+}
+
 fn main() {
     let fixture = L::ReadFile("W/args_mutation_parity.tsv");
     assert(fixture.len > 0);
@@ -64,6 +75,27 @@ fn main() {
         cases++;
     }
     assert(cases == 4);
+
+    let sort_fixture = L::ReadFile("W/args_sort_parity.tsv");
+    assert(sort_fixture.len > 0);
+    let sort_lines = S::Split(sort_fixture, "\n");
+    var sort_cases = 0;
+    var sort_args = W2Http::Args { .. };
+    W2Http::ArgsInit(sort_args);
+    for line in sort_lines {
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 3);
+        let input = fixture_arg_value(fields[0]);
+        W2Http::ArgsParse(sort_args, input);
+        W2Http::ArgsSort(sort_args) { left, right => args_test_compare_bytes(left, right) };
+        assert(W2Http::ArgsString(sort_args) == fixture_arg_value(fields[1]));
+        W2Http::ArgsParse(sort_args, input);
+        W2Http::ArgsSortKeys(sort_args) { left, right => args_test_compare_bytes(left, right) };
+        assert(W2Http::ArgsString(sort_args) == fixture_arg_value(fields[2]));
+        sort_cases++;
+    }
+    assert(sort_cases == 3);
 
     var args = W2Http::Args { .. };
     W2Http::ArgsInit(args);
