@@ -73,7 +73,8 @@ fn RequestAuthority(req: const http::Request&) -> const u8[:] {
 // Trailer field is empty. Cookie fields are parsed and combined like
 // W.Context.Headers. Raw Transfer-Encoding fields are omitted because
 // fasthttp consumes them; chunked requests expose a synthesized value while
-// Content-Length remains omitted.
+// Content-Length remains omitted. Empty requests other than GET and HEAD
+// expose fasthttp's synthesized Content-Length of zero.
 fn RequestHeaders(
     req:         const http::Request&,
     key_storage: u8[>..]&,
@@ -81,9 +82,17 @@ fn RequestHeaders(
     var headers = dictionary<const u8[:], const u8[:]> {};
     var cookie_header: u8[>..] = [];
     var cookie_count = 0;
+    var has_content_length = false;
+    var transfer_encoding_count = 0;
+    var identity_transfer_encoding = false;
     var pos = 0;
     while pos < req.fields.len {
         let name, value, next = w2_http_request_field_at(req.fields, pos);
+        if http::same_name(name, "Content-Length") { has_content_length = true; }
+        if http::same_name(name, "Transfer-Encoding") {
+            transfer_encoding_count++;
+            identity_transfer_encoding = transfer_encoding_count == 1 && http::same_name(value, "identity");
+        }
         if name.len > 0 && !http::same_name(name, "Transfer-Encoding") &&
             !w2_http_request_header_removed_by_framing(req, name) {
             if http::same_name(name, "Cookie") {
@@ -107,7 +116,13 @@ fn RequestHeaders(
         for byte in cookie_header { key_storage.push(byte); }
         headers.insert("cookie", key_storage[value_start..key_storage.len]);
     }
-    if req.chunked { headers.insert("transfer-encoding", "chunked"); }
+    if req.chunked {
+        headers.insert("transfer-encoding", "chunked");
+    } else if req.method.len > 0 && !has_content_length && req.body == 0 && req.method != "GET" && req.method != "HEAD" {
+        if transfer_encoding_count == 0 || (transfer_encoding_count == 1 && identity_transfer_encoding) {
+            headers.insert("content-length", "0");
+        }
+    }
     return headers;
 }
 

@@ -142,9 +142,10 @@ removes `Content-Length` from that copy for valid chunked requests before
 restoring the original request slices. `W2::RequestHeader` and
 `W2Http::RequestHeaderValues` hide framing fields after chunked transfer
 framing. The `W2::RequestHeaders` snapshot follows Gotro's fasthttp-backed
-`W.Context.Headers`: it omits `Content-Length` and exposes the normalized
-`transfer-encoding: chunked` value while consuming raw identity coding. The
-raw request `fields` slice retains the original bytes.
+`W.Context.Headers`: chunked requests omit `Content-Length` and expose the
+normalized `transfer-encoding: chunked` value; empty requests other than GET
+and HEAD expose the synthesized `content-length: 0`. It consumes raw identity
+coding, and the raw request `fields` slice retains the original bytes.
 The server adapter follows net/http's 501 rejection for `Transfer-Encoding:
 identity`; the fasthttp-style snapshot behavior is separately tested against
 the request-header state after fasthttp consumes that field.

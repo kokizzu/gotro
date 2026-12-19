@@ -1164,11 +1164,12 @@ fn verify_gotro_request_headers_parity() {
         let request_text = S::Replace(fields[1], "\\r\\n", "\r\n");
         var req = http::Request { .. };
         var status: i64 = 0;
-        if fields[0] == "identity-transfer-encoding-snapshot" {
+        if fields[0] == "identity-transfer-encoding-snapshot" ||
+            fields[0] == "identity-post-transfer-encoding-snapshot" {
             // The W2 server adapter follows net/http and rejects identity
             // framing; this isolates the header snapshot's fasthttp behavior.
             req = http::Request {
-                method:     "GET",
+                method:     if fields[0] == "identity-transfer-encoding-snapshot" { "GET" } else { "POST" },
                 target:     "/identity",
                 minor:      1,
                 keep_alive: true,
@@ -1202,7 +1203,7 @@ fn verify_gotro_request_headers_parity() {
         }
         cases++;
     }
-    assert(cases == 5);
+    assert(cases == 8);
 }
 
 fn main() {
