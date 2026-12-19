@@ -845,9 +845,9 @@ fn main() {
         Native::clickhouse_native_tuple_json_fields(
             "Tuple(records Array(Tuple(id Int32, metadata Tuple(label String, tags Map(String, Nullable(String))))))",
         );
-    let unsupported_deep_array_tuple_nested_tuple_fields, _, unsupported_deep_array_tuple_nested_tuple_supported =
+    let deep_array_tuple_nested_tuple_fields, _, deep_array_tuple_nested_tuple_supported =
         Native::clickhouse_native_tuple_json_fields(
-            "Tuple(records Array(Tuple(id Int32, detail Tuple(meta Tuple(value String)))))",
+            "Tuple(records Array(Tuple(id Int32, detail Tuple(meta Nullable(Tuple(value String))))))",
         );
     let tuple_map_array_field_kind, tuple_map_array_field_width = Native::clickhouse_native_cell_layout(
         "Tuple(groups Map(String, Array(Int32)))",
@@ -1017,7 +1017,7 @@ fn main() {
     assert(!array_tuple_map_tuple_supported && array_tuple_map_tuple_fields.len == 0);
     assert(simple_array_tuple_nested_tuple_supported && simple_array_tuple_nested_tuple_fields.len == 1);
     assert(nested_array_tuple_nested_tuple_supported && nested_array_tuple_nested_tuple_fields.len == 1);
-    assert(!unsupported_deep_array_tuple_nested_tuple_supported);
+    assert(deep_array_tuple_nested_tuple_supported && deep_array_tuple_nested_tuple_fields.len == 1);
     assert(tuple_map_array_field_kind == Native::ClickHouseNativeCellJson && tuple_map_array_field_width == 0);
     assert(top_level_complex_tuple_array_kind == Native::ClickHouseNativeCellJson && top_level_complex_tuple_array_width == 0);
     assert(nested_complex_tuple_kind == Native::ClickHouseNativeCellJson && nested_complex_tuple_width == 0);

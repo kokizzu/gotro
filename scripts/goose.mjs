@@ -1997,6 +1997,9 @@ async function runClickHouseIntegration() {
     return offsets;
   };
   const nestedArrayTupleFieldValues = (ids) => ids.map((id) => Number(id) === 42 ? [[-2, [3, 4]], [5, []]] : []);
+  const deepArrayTupleValues = (ids) => ids.map((id) => Number(id) === 42
+    ? [[31, ['chapter', [41, 'deep-a']]], [32, ['verse', [42, 'deep-b']]]]
+    : []);
   const nestedArrayTupleValues = (ids) => ids.map((id) => Number(id) === 42 ? [
     [21, ['intro', [['lang', 'en'], ['missing', null]]]],
     [22, ['verse', [['lang', 'id']]]],
@@ -2254,7 +2257,7 @@ async function runClickHouseIntegration() {
     ...arrayOffsets(ipv6Maps),
     ...ipv6Maps.flatMap((values) => values.flatMap(([key]) => chString(key))),
     ...ipv6Maps.flatMap((values) => values.flatMap(([, value]) => ipv6Wire(value))),
-    ...chString('nested_array_tuple_field'), ...chString('Tuple(samples Array(Tuple(Int32, Array(Int32))), groups Map(String, Array(Int32)), records Map(String, Nullable(Tuple(label String, count Nullable(Int32), samples Array(Int32), metadata Map(String, Nullable(Int32)), samples_by_key Map(String, Array(Int32)), nested_by_key Map(String, Map(String, Map(String, Map(Int32, Nullable(String)))))))), array_tuple_map Array(Tuple(id Int32, labels Map(String, Map(String, Nullable(String))))), array_nested_tuple Array(Tuple(id Int32, metadata Tuple(label String, tags Map(String, Nullable(String))))), array_map Array(Map(String, Nullable(String))), array_map_arrays Array(Map(String, Array(Int32))))'), 0,
+    ...chString('nested_array_tuple_field'), ...chString('Tuple(samples Array(Tuple(Int32, Array(Int32))), groups Map(String, Array(Int32)), records Map(String, Nullable(Tuple(label String, count Nullable(Int32), samples Array(Int32), metadata Map(String, Nullable(Int32)), samples_by_key Map(String, Array(Int32)), nested_by_key Map(String, Map(String, Map(String, Map(Int32, Nullable(String)))))))), array_tuple_map Array(Tuple(id Int32, labels Map(String, Map(String, Nullable(String))))), array_nested_tuple Array(Tuple(id Int32, metadata Tuple(label String, tags Map(String, Nullable(String))))), array_deep_tuple Array(Tuple(id Int32, metadata Tuple(label String, details Tuple(score Int32, marker String)))), array_map Array(Map(String, Nullable(String))), array_map_arrays Array(Map(String, Array(Int32))))'), 0,
     ...arrayOffsets(nestedArrayTupleFieldValues(ids)),
     ...nestedArrayTupleFieldValues(ids).flatMap((tuples) => tuples.flatMap(([value]) => int32LE(value))),
     ...arrayOffsets(nestedArrayTupleFieldValues(ids).flatMap((tuples) => tuples.map(([, values]) => values))),
@@ -2304,6 +2307,11 @@ async function runClickHouseIntegration() {
     ...nestedArrayTupleValues(ids).flatMap((tuples) => tuples.flatMap(([, metadata]) => metadata[1].flatMap(([key]) => chString(key)))),
     ...nestedArrayTupleValues(ids).flatMap((tuples) => tuples.flatMap(([, metadata]) => metadata[1].map(([, value]) => value === null ? 1 : 0))),
     ...nestedArrayTupleValues(ids).flatMap((tuples) => tuples.flatMap(([, metadata]) => metadata[1].flatMap(([, value]) => chString(value ?? '')))),
+    ...arrayOffsets(deepArrayTupleValues(ids)),
+    ...deepArrayTupleValues(ids).flatMap((tuples) => tuples.flatMap(([id]) => int32LE(id))),
+    ...deepArrayTupleValues(ids).flatMap((tuples) => tuples.flatMap(([, metadata]) => chString(metadata[0]))),
+    ...deepArrayTupleValues(ids).flatMap((tuples) => tuples.flatMap(([, metadata]) => int32LE(metadata[1][0]))),
+    ...deepArrayTupleValues(ids).flatMap((tuples) => tuples.flatMap(([, metadata]) => chString(metadata[1][1]))),
     ...arrayOffsets(arrayMapValues(ids)),
     ...arrayOffsets(arrayMapValues(ids).flat()),
     ...arrayMapValues(ids).flatMap((maps) => maps.flatMap((entries) => entries.flatMap(([key]) => chString(key)))),
@@ -2378,11 +2386,11 @@ async function runClickHouseIntegration() {
     ...chString('timestamps'), 2, ...chString("'[\\'1970-01-01 00:00:00.123\\', \\'1969-12-31 23:59:59.500\\']'"),
     ...chString('any_payload'), 2, ...chString("'map(\\'numbers\\', [3, 4])'"),
   ]);
-  const timezoneQuery = "SELECT toDateTime(1700000000, 'Asia/Jakarta') AS local_time, toDateTime64('2023-11-14 22:13:20.123', 3, 'Asia/Jakarta') AS local_time64, toDateTime64('2024-07-01 02:00:00.456', 3, 'Europe/Amsterdam') AS dst_time64, toDateTime64('2023-11-14 22:13:20.123', 3) AS server_time64, [toDateTime(1700000000, 'Asia/Jakarta')] AS array_time, map('one', toDateTime64('2023-11-14 22:13:20.123', 3, 'Asia/Jakarta')) AS map_time, tuple(toDateTime(1700000000, 'Asia/Jakarta'), toDateTime64('2024-07-01 02:00:00.456', 3, 'Europe/Amsterdam')) AS tuple_time, [[toDateTime64('2023-11-14 22:13:20.123', 3, 'Asia/Jakarta')]] AS nested_array_time, map('one', tuple(toDateTime(1700000000, 'Asia/Jakarta'), toDateTime64('2024-07-01 02:00:00.456', 3, 'Europe/Amsterdam'))) AS map_tuple_time, [toDateTime64('2023-11-14 22:13:20.123', 3)] AS server_array_time, [(1, 'alpha'), (2, 'beta')] AS tuple_array_time, [[(1, 'alpha'), (2, 'beta')], []] AS nested_tuple_array_time, map('group', [(toInt32(1), 'alpha')]) AS map_tuple_array_time, tuple(toInt32(7), CAST([(toInt32(1), 'alpha'), (toInt32(2), 'beta')], 'Array(Tuple(Int32, String))')) AS tuple_array_field, tuple('group', CAST([[(toInt32(3), 'gamma')], []], 'Array(Array(Tuple(Int32, String)))')) AS nested_tuple_array_field";
+  const timezoneQuery = "SELECT toDateTime(1700000000, 'Asia/Jakarta') AS local_time, toDateTime64('2023-11-14 22:13:20.123', 3, 'Asia/Jakarta') AS local_time64, toDateTime64('2024-07-01 02:00:00.456', 3, 'Europe/Amsterdam') AS dst_time64, toDateTime64('2023-11-14 22:13:20.123', 3) AS server_time64, [toDateTime(1700000000, 'Asia/Jakarta')] AS array_time, map('one', toDateTime64('2023-11-14 22:13:20.123', 3, 'Asia/Jakarta')) AS map_time, tuple(toDateTime(1700000000, 'Asia/Jakarta'), toDateTime64('2024-07-01 02:00:00.456', 3, 'Europe/Amsterdam')) AS tuple_time, [[toDateTime64('2023-11-14 22:13:20.123', 3, 'Asia/Jakarta')]] AS nested_array_time, map('one', tuple(toDateTime(1700000000, 'Asia/Jakarta'), toDateTime64('2024-07-01 02:00:00.456', 3, 'Europe/Amsterdam'))) AS map_tuple_time, [toDateTime64('2023-11-14 22:13:20.123', 3)] AS server_array_time, [(1, 'alpha'), (2, 'beta')] AS tuple_array_time, [[(1, 'alpha'), (2, 'beta')], []] AS nested_tuple_array_time, map('group', [(toInt32(1), 'alpha')]) AS map_tuple_array_time, tuple(toInt32(7), CAST([(toInt32(1), 'alpha'), (toInt32(2), 'beta')], 'Array(Tuple(Int32, String))')) AS tuple_array_field, tuple('group', CAST([[(toInt32(3), 'gamma')], []], 'Array(Array(Tuple(Int32, String)))')) AS nested_tuple_array_field, CAST(tuple(CAST([(toInt32(31), ('chapter', (toInt32(41), 'deep-a'))), (toInt32(32), ('verse', CAST(NULL, 'Nullable(Tuple(score Int32, marker String))')))], 'Array(Tuple(id Int32, metadata Tuple(label String, details Nullable(Tuple(score Int32, marker String)))))')), 'Tuple(array_deep_tuple Array(Tuple(id Int32, metadata Tuple(label String, details Nullable(Tuple(score Int32, marker String))))))') AS deep_tuple_array_field";
   const timezoneQueryPacket = nativeQueryRequest(timezoneQuery);
   const timezoneResultBlock = Buffer.from([
     1, 0, 1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0,
-    15, 1,
+    16, 1,
     ...chString('local_time'), ...chString("DateTime('Asia/Jakarta')"), 0, ...uint32LE(1700000000),
     ...chString('local_time64'), ...chString("DateTime64(3, 'Asia/Jakarta')"), 0, ...int64LE(1700000000123),
     ...chString('dst_time64'), ...chString("DateTime64(3, 'Europe/Amsterdam')"), 0, ...int64LE(1719792000456),
@@ -2408,6 +2416,9 @@ async function runClickHouseIntegration() {
     ...int32LE(7), ...uint64LE(2), ...int32LE(1), ...int32LE(2), ...chString('alpha'), ...chString('beta'),
     ...chString('nested_tuple_array_field'), ...chString('Tuple(String, Array(Array(Tuple(Int32, String))))'), 0,
     ...chString('group'), ...uint64LE(2), ...uint64LE(1), ...uint64LE(1), ...int32LE(3), ...chString('gamma'),
+    ...chString('deep_tuple_array_field'), ...chString('Tuple(array_deep_tuple Array(Tuple(id Int32, metadata Tuple(label String, details Nullable(Tuple(score Int32, marker String))))))'), 0,
+    ...uint64LE(2), ...int32LE(31), ...int32LE(32), ...chString('chapter'), ...chString('verse'),
+    0, 1, ...int32LE(41), ...int32LE(0), ...chString('deep-a'), ...chString(''),
     5,
   ]);
   const emptyBlock = [1, 0, 1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0, 5];
