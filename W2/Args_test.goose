@@ -36,6 +36,25 @@ fn main() {
             assert(W2Http::ArgsValueAt(args, index) == fixture_arg_value(values[index]));
             assert(W2Http::ArgsHasValueAt(args, index) == (fields[4][index] == '1'));
         }
+        var visited = 0;
+        W2Http::ArgsVisitAll(args) { key, value =>
+            assert(key == fixture_arg_value(keys[visited]));
+            assert(value == fixture_arg_value(values[visited]));
+            visited++;
+        };
+        assert(visited == keys.len);
+        var all_count = 0;
+        let fully_visited = W2Http::ArgsAll(args) { key, value =>
+            all_count++;
+            true
+        };
+        assert(fully_visited && all_count == keys.len);
+        var stopped_count = 0;
+        let completed_after_stop = W2Http::ArgsAll(args) { key, value =>
+            stopped_count++;
+            false
+        };
+        assert(!completed_after_stop && stopped_count == 1);
         assert(W2Http::ArgsString(args) == fields[5]);
         assert(W2Http::ArgsQueryString(args) == fields[5]);
         var appended: u8[>..] = [];

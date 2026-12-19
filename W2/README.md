@@ -1096,10 +1096,14 @@ returned by value, initialize one with `var args = W2Http::Args { .. }` and
 match fasthttp's first-value typed getters; `ArgsSetUint` serializes a
 nonnegative integer like `fasthttp.Args.SetUint`. `ArgsAppendBytes` appends to
 a caller-owned output buffer, while `ArgsQueryString` returns the serialized
-query bytes. Goose iteration uses the indexed accessors; Go's callback
-iterators, comparator-based `Sort`, and `WriteTo(io.Writer)` do not have
-one-to-one adapters. Goose's single `u8[:]` input APIs cover the byte-slice
-use cases without separate overloads.
+query bytes. `ArgsAll` and `ArgsVisitAll` visit borrowed key/value byte views
+in insertion order; `ArgsAll` stops when its callback returns false and
+reports whether iteration completed. Do not retain those views or mutate the
+collection during iteration. Goose's callback form covers Go's `All` and
+`VisitAll` behavior; Go's native `range` syntax has no Goose equivalent.
+Comparator-based `Sort` and `WriteTo(io.Writer)` remain unimplemented.
+Goose's single `u8[:]` input APIs cover the byte-slice use cases without
+separate overloads.
 `RequestId` preserves an inbound `X-Request-ID` or generates an `r-`-prefixed
 ID with 128 random bits, a concurrency-safe default. `SetRequestId` stores the
 ID on `ResponseCommon`, and `BeginResponse` echoes it in the response header.

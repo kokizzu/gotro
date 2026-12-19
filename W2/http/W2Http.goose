@@ -2351,6 +2351,24 @@ fn ArgsHasValueAt(args: Args&, index: i64) -> bool {
     return args.entries[index].has_value;
 }
 
+// ArgsAll yields each borrowed key/value pair in insertion order. It returns
+// false when the callback stops early. Do not retain the byte views or mutate
+// args while iterating, matching fasthttp Args.All's lifetime rules.
+fn ArgsAll<F: fn(const u8[:], const u8[:]) -> bool>(args: Args&) -> bool {
+    for index in ArgsLen(args) {
+        if !F(ArgsKeyAt(args, index), ArgsValueAt(args, index)) { return false; }
+    }
+    return true;
+}
+
+// ArgsVisitAll calls callback for every borrowed key/value pair in insertion
+// order. Do not retain the byte views or mutate args while iterating.
+fn ArgsVisitAll<F: fn(const u8[:], const u8[:])>(args: Args&) {
+    for index in ArgsLen(args) {
+        F(ArgsKeyAt(args, index), ArgsValueAt(args, index));
+    }
+}
+
 fn ArgsParse(args: Args&, source: const u8[:]) {
     ArgsReset(args);
     var start = 0;

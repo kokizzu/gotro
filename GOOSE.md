@@ -60,9 +60,12 @@ indexed iteration, first/all-value reads, add/set/delete, no-value entries,
 copying, request adapters, typed bool/uint/ufloat getters, uint setting, and
 fasthttp-compatible query serialization, including appending into a caller
 buffer and returning query bytes. Goose uses indexed iteration and `u8[:]`
-inputs instead of Go's callback iterators and separate byte-slice overloads.
-Go's callback iterators, comparator-based sorting, and `WriteTo(io.Writer)`
-remain outside this portable Goose surface.
+inputs instead of separate byte-slice overloads. Callback-based `ArgsAll` and
+`ArgsVisitAll` preserve insertion order over borrowed byte views; `ArgsAll`
+supports early termination and reports whether the callback consumed all
+entries. Do not retain those views or mutate the collection during iteration.
+Go's native `range` syntax is language-specific. Comparator-based sorting and
+`WriteTo(io.Writer)` remain outside this portable Goose surface.
 
 Goose `A::StrJoin`, `StrToInt`, `StrContains`, and `StrAppendIfNotExists` also
 accept the packed `A::StringList` type produced by Goose helpers, as well as

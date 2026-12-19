@@ -45,6 +45,27 @@ func TestArgsMutationSharedParity(t *testing.T) {
 			}
 			index++
 		})
+		allIndex := 0
+		for key, value := range args.All() {
+			if got, want := string(key), fixtureArgValue(wantKeys[allIndex]); got != want {
+				t.Errorf("fixture line %d All() key[%d] = %q, want %q", lineNumber+1, allIndex, got, want)
+			}
+			if got, want := string(value), fixtureArgValue(wantValues[allIndex]); got != want {
+				t.Errorf("fixture line %d All() value[%d] = %q, want %q", lineNumber+1, allIndex, got, want)
+			}
+			allIndex++
+		}
+		if allIndex != len(wantKeys) {
+			t.Errorf("fixture line %d All() visited %d entries, want %d", lineNumber+1, allIndex, len(wantKeys))
+		}
+		stoppedEarly := 0
+		for range args.All() {
+			stoppedEarly++
+			break
+		}
+		if got, want := stoppedEarly, 1; got != want {
+			t.Errorf("fixture line %d All() early stop count = %d, want %d", lineNumber+1, got, want)
+		}
 		if got := args.String(); got != fields[5] {
 			t.Errorf("fixture line %d String() = %q, want %q", lineNumber+1, got, fields[5])
 		}
