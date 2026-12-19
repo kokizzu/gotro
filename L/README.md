@@ -115,6 +115,14 @@ func LogTrack(start time.Time, name string) float64
 ```
 LogTrack return elapsed time in ms, show 3nd level, returns in ms
 
+#### func  LogTrackWithMinimum
+
+```go
+func LogTrackWithMinimum(start time.Time, name string, minimumMs float64) float64
+```
+LogTrackWithMinimum returns elapsed milliseconds and logs when they meet the
+per-call minimum.
+
 #### func  Panic
 
 ```go
@@ -216,6 +224,14 @@ func TimeTrack(start time.Time, name string) float64
 ```
 TimeTrack return elapsed time in ms, show 1st level, returns in ms
 
+#### func  TimeTrackWithMinimum
+
+```go
+func TimeTrackWithMinimum(start time.Time, name string, minimumMs float64) float64
+```
+TimeTrackWithMinimum returns elapsed milliseconds and logs when they meet the
+per-call minimum.
+
 #### func  Trace
 
 ```go
@@ -274,7 +290,9 @@ not available in this port. `L::Trace(enabled)` uses an explicit flag instead of
 Go's package-global `DEBUG` and prints the call-site file and line. Goose's
 `TimeTrack` and `LogTrack` retain the 100 ms default; use
 `TimeTrackWithMinimum` or `LogTrackWithMinimum` to select a per-call threshold
-in milliseconds. `PercentRAM()` samples immediately; use `PercentRAMCached` with
+in milliseconds. Go now exposes the same two per-call helpers; they do not
+modify Go's existing `TIMETRACK_MIN_DURATION` package setting. `PercentRAM()`
+samples immediately; use `PercentRAMCached` with
 a caller-owned `RamMeter` to reuse the last successful reading within the same
 wall-clock second, matching Go's cache without mutable module-global state.
 

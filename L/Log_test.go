@@ -93,3 +93,24 @@ func TestCallerInfoSkipAndTrace(t *testing.T) {
 	Trace()
 	DEBUG = false
 }
+
+func TestTrackWithMinimum(t *testing.T) {
+	previousMinimum := TIMETRACK_MIN_DURATION
+	TIMETRACK_MIN_DURATION = 1000000000
+	t.Cleanup(func() { TIMETRACK_MIN_DURATION = previousMinimum })
+
+	start := time.Now().Add(-time.Millisecond)
+	if elapsed := TimeTrackWithMinimum(start, "quiet", 1000000000); elapsed <= 0 {
+		t.Fatalf("TimeTrackWithMinimum should return positive milliseconds, got %f", elapsed)
+	}
+	if TIMETRACK_MIN_DURATION != 1000000000 {
+		t.Fatalf("TimeTrackWithMinimum changed package threshold to %f", TIMETRACK_MIN_DURATION)
+	}
+
+	if elapsed := LogTrackWithMinimum(start, "quiet", 1000000000); elapsed <= 0 {
+		t.Fatalf("LogTrackWithMinimum should return positive milliseconds, got %f", elapsed)
+	}
+	if TIMETRACK_MIN_DURATION != 1000000000 {
+		t.Fatalf("LogTrackWithMinimum changed package threshold to %f", TIMETRACK_MIN_DURATION)
+	}
+}

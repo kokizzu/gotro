@@ -280,12 +280,40 @@ func TimeTrack(start time.Time, name string) float64 {
 	return elapsed
 }
 
+// TimeTrackWithMinimum returns elapsed milliseconds and logs when they meet
+// the per-call minimum, without changing TIMETRACK_MIN_DURATION.
+func TimeTrackWithMinimum(start time.Time, name string, minimumMs float64) float64 {
+	_, file, line, _ := runtime.Caller(1)
+	prefix := color.YellowString(file[len(FILE_PATH):] + `:` + I.ToStr(line) + `: `)
+	elapsed := float64(time.Since(start).Nanoseconds()) / 1000000.0
+	if elapsed < minimumMs {
+		return elapsed
+	}
+	suffix := color.GreenString(`%.2f ms`, elapsed)
+	LOG.Noticef(prefix+"%s "+suffix, name)
+	return elapsed
+}
+
 // LogTrack return elapsed time in ms, show 3nd level, returns in ms
 func LogTrack(start time.Time, name string) float64 {
 	_, file, line, _ := runtime.Caller(3)
 	prefix := color.CyanString(file[len(FILE_PATH):] + `:` + I.ToStr(line) + `: `)
 	elapsed := float64(time.Since(start).Nanoseconds()) / 1000000.0
 	if elapsed < TIMETRACK_MIN_DURATION {
+		return elapsed
+	}
+	suffix := color.CyanString(`%.2f ms`, elapsed)
+	LOG.Noticef(prefix+"%s "+suffix, name)
+	return elapsed
+}
+
+// LogTrackWithMinimum returns elapsed milliseconds and logs when they meet
+// the per-call minimum, without changing TIMETRACK_MIN_DURATION.
+func LogTrackWithMinimum(start time.Time, name string, minimumMs float64) float64 {
+	_, file, line, _ := runtime.Caller(3)
+	prefix := color.CyanString(file[len(FILE_PATH):] + `:` + I.ToStr(line) + `: `)
+	elapsed := float64(time.Since(start).Nanoseconds()) / 1000000.0
+	if elapsed < minimumMs {
 		return elapsed
 	}
 	suffix := color.CyanString(`%.2f ms`, elapsed)

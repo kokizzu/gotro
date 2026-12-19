@@ -810,9 +810,11 @@ cutset by decoded UTF-8 code points rather than individual bytes.
   to Go's error helper; it delegates to `IsError` and cannot print a Go error
   value or runtime stack trace. L also provides explicit `Trace(enabled)`,
   per-call timing thresholds, and caller-owned CPU/RAM meters
-  that preserve one-second sampling caches without package globals. `L/log`
-  adds a caller-owned logger with severity filtering, call-site locations, and
-  MessagePack-backed `X::Any` argument arrays rendered as JSON values to stderr.
+  that preserve one-second sampling caches without package globals. Go now
+  exposes `TimeTrackWithMinimum` and `LogTrackWithMinimum` counterparts to
+  Goose's per-call timing thresholds while retaining its package-wide default.
+  `L/log` adds a caller-owned logger with severity filtering, call-site locations,
+  and MessagePack-backed `X::Any` argument arrays rendered as JSON values to stderr.
   It avoids global logger state and Go's variadic `any` formatting; callers
   explicitly build an `X::Any` array, and the logger currently writes only to
   stderr without configurable backends. It includes a local millisecond
