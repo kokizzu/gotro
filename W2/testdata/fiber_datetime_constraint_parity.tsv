@@ -40,6 +40,8 @@ month_abbreviated_with_spaces|Jan 2, 2006|Feb 29, 2024|true
 month_full_name_with_spaces|January 2, 2006|February 29, 2024|true
 weekday_label_with_spaces|Monday, January 2, 2006|Friday, February 29, 2024|true
 clock_full|2006-01-02 15:04:05|2024-02-29 23:59:59|true
+clock_15_single_digit_hour|15:04|3:04|true
+clock_15_single_digit_zero|15|0|true
 clock_hour_24|15:04:05|24:00:00|false
 clock_minute_60|15:04:05|12:60:00|false
 clock_second_60|15:04:05|12:30:60|false
@@ -83,5 +85,52 @@ fraction_optional_precision_ten|15:04:05.999|12:30:05.1234567890|true
 fraction_optional_precision_eleven|15:04:05.999|12:30:05.12345678901|true
 fraction_fixed_six|15:04:05.000000|12:30:05.123456|true
 fraction_fixed_six_short|15:04:05.000000|12:30:05.12345|false
+fraction_fixed_dot_accepts_comma|15:04:05.000|12:30:05,123|true
+fraction_fixed_comma_accepts_dot|15:04:05,000|12:30:05.123|true
+fraction_variable_dot_accepts_comma|15:04:05.999|12:30:05,123|true
+fraction_after_minute|15:04.000|12:30.123|true
+fraction_after_hour|15.000|12.123|true
+fraction_variable_literal_suffix|15:04:05.999.x|12:30:05.x|true
 fraction_variable_one|15:04:05.9|12:30:05.1|true
 fraction_variable_long|15:04:05.999999999|12:30:05.12345678901|true
+yday_padding_two_spaces|__2|  6|true
+yday_padding_three_spaces|__2|   6|false
+year_with_sign|2006|+2024|false
+year_with_extra_digit|2006|20240|false
+duplicate_year_last_value|2006/2006-01-02|2023/2024-02-29|true
+duplicate_month_last_value|2006-01/01-02|2024-02/03-29|true
+duplicate_month_out_of_range|2006-01/01-02|2024-02/13-29|false
+duplicate_day_last_value|2006-01-02/02|2024-02-29/28|true
+duplicate_hour_last_value|15/15|12/23|true
+yday_and_month_consistent|2006-01-002|2024-02-060|true
+yday_and_month_mismatch|2006-01-002|2024-03-060|false
+yday_and_day_consistent|2006/02/002|2024/29/060|true
+zone_mst_three_letters|MST|PST|true
+zone_mst_too_short|MST|UT|false
+zone_mst_six_letters|MST|XYZXYZ|false
+zone_mst_four_ending_t|MST|CEST|true
+zone_mst_wita|MST|WITA|true
+zone_mst_four_other|MST|ABCD|false
+zone_mst_five_ending_t|MST|ACDST|true
+zone_mst_five_other|MST|ABCDE|false
+zone_mst_chst|MST|ChST|true
+zone_mst_mest|MST|MeST|true
+zone_mst_signed_offset|MST|+05|true
+zone_mst_signed_one_digit|MST|+5|false
+zone_mst_signed_zero|MST|+00|true
+zone_mst_signed_overflow|MST|-24|false
+zone_mst_gmt|MST|GMT|true
+zone_mst_gmt_offset|MST|GMT+5|true
+zone_mst_gmt_zero|MST|GMT+0|true
+zone_mst_gmt_overflow|MST|GMT-24|false
+zone_mst_utc_trailing_text|MST|UTCXYZ|false
+month_value_multiple_spaces|January 2, 2006|February   29, 2024|true
+layout_multiple_spaces|January  2, 2006|February 29, 2024|true
+clock_multiple_spaces|2006-01-02 15:04:05|2024-02-29   23:59:59|true
+required_layout_space|Jan 2,2006|Jan2,2024|false
+underscore_long_year|_2006|_2024|true
+underscore_long_year_missing|_2006|2024|false
+literal_jan_name|Janitor|Janitor|true
+literal_jan_not_month|Janitor|Februarytor|false
+literal_mon_name|Monsoon|Monsoon|true
+literal_mon_not_weekday|Monsoon|Fridaysoon|false

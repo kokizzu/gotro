@@ -465,8 +465,9 @@ category table used by Go's Unicode data.
 `datetime` supports Go `time.Parse` date and clock layouts: numeric and textual
 months, two- and four-digit years, padded and day-of-year fields, weekday
 labels, 12- and 24-hour clocks, fixed/variable fractional seconds, optional
-fraction suffixes when the layout omits one, uppercase zone abbreviations, and
-numeric UTC offsets with or without colons and seconds.
+fraction suffixes when the layout omits one, Go's `MST`-layout zone forms
+(including `UTC`, `GMT` offsets, and `ChST`/`MeST`), and numeric UTC offsets
+with or without colons and seconds.
 Omitted fields use Go's zero-value defaults; weekday labels are validated but
 not compared with the date. Zone abbreviations are syntax-checked without
 resolving a location, since this constraint only returns a match result.
