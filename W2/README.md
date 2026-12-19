@@ -1103,8 +1103,11 @@ collection during iteration. Goose's callback form covers Go's `All` and
 `VisitAll` behavior; Go's native `range` syntax has no Goose equivalent.
 `ArgsSort` and `ArgsSortKeys` accept the same three-way comparator style as
 fasthttp (`-1` for less, `0` for equal, `1` for greater) and preserve input
-order for equal entries. Go's `WriteTo(io.Writer)` still has no matching
-writer abstraction.
+order for equal entries. Go's `WriteTo(io.Writer)` writes the serialized
+query once and returns the writer's byte count and error. Goose exposes
+caller-owned byte buffers through `ArgsAppendBytes`, but no matching writer
+contract; that arbitrary sink's short-write and error result cannot be carried
+through a direct Args call.
 Goose's single `u8[:]` input APIs cover the byte-slice use cases without
 separate overloads.
 `RequestId` preserves an inbound `X-Request-ID` or generates an `r-`-prefixed

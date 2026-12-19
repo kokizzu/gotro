@@ -67,7 +67,10 @@ entries. Do not retain those views or mutate the collection during iteration.
 `ArgsSort` and `ArgsSortKeys` match fasthttp's three-way comparator behavior
 (`-1` for less, `0` for equal, `1` for greater) and retain input order for
 equal entries. Go's native `range` syntax is language-specific, and
-`WriteTo(io.Writer)` remains outside this portable Goose surface.
+`WriteTo(io.Writer)` writes the serialized query once and returns the sink's
+byte count and error. Goose provides caller-owned byte buffers through
+`ArgsAppendBytes`, but has no matching writer contract to preserve arbitrary
+sink short-write and error results.
 
 Goose `A::StrJoin`, `StrToInt`, `StrContains`, and `StrAppendIfNotExists` also
 accept the packed `A::StringList` type produced by Goose helpers, as well as
