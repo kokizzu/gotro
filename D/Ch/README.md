@@ -99,10 +99,11 @@ close the connection so unread bytes cannot be mistaken for the next response.
 `ClickHouseNativeResultJson` returns supported `Array`, `Map`, and `Tuple`
 columns as compact JSON. Unnamed tuples become JSON arrays; named tuples become
 JSON objects. Tuple fields may use supported scalar types, including nullable
-fields, supported scalar arrays, arrays of tuples with supported scalar members
-(including nested array layers), recursively nested Tuples up to the 64-level
-type-depth bound, and Maps whose values are supported scalars, scalar arrays, or
-Tuples with supported scalar or scalar-array fields. Array elements and Map values may be signed or unsigned integers,
+fields, supported scalar arrays, arrays of tuples with supported scalar,
+scalar-array, or Map members (including nested array layers), recursively nested
+Tuples up to the 64-level type-depth bound, and Maps whose values are supported
+scalars, scalar arrays, or Tuples with supported scalar or scalar-array fields.
+Array elements and Map values may be signed or unsigned integers,
 booleans, `Float32`, `Float64`, `UUID`, `String`, `FixedString`, `IPv4`, or
 `IPv6`; IP values are emitted as quoted address strings. `Date` and `Date32`
 array elements and map values are also supported and emitted as ISO date strings. `DateTime`
@@ -118,7 +119,10 @@ text. Non-finite floats are rejected because JSON has no NaN or
 infinity values. Decimal array elements and map values are emitted as exact
 decimal JSON numbers with their declared scale. Nested arrays through 128
 dimensions are supported when the innermost elements use a supported scalar
-type or supported tuple, including arrays used as map values. Arrays deeper than
+type or supported tuple, including arrays used as map values. Inside
+`Array(Tuple(...))`, Map members support scalar and scalar-array values,
+including nullable values and nested Maps. Nested Tuple members and
+tuple-valued Map entries inside those arrays are not supported yet. Arrays deeper than
 128 dimensions are not supported yet. Map values may be nested Maps or Tuples
 with supported fields, or arrays of supported tuples. Tuple-field Map chains
 are decoded iteratively through the 64-level overall type-depth bound when the
