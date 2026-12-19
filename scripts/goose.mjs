@@ -2000,6 +2000,10 @@ async function runClickHouseIntegration() {
   const deepArrayTupleValues = (ids) => ids.map((id) => Number(id) === 42
     ? [[31, ['chapter', [41, 'deep-a']]], [32, ['verse', [42, 'deep-b']]]]
     : []);
+  const nestedArrayTupleMapTupleValues = (ids) => ids.map((id) => Number(id) === 42 ? [
+    [41, [['first', ['one', 10]], ['second', ['two', 20]]]],
+    [42, [['third', ['three', 30]]]],
+  ] : []);
   const nestedArrayTupleValues = (ids) => ids.map((id) => Number(id) === 42 ? [
     [21, ['intro', [['lang', 'en'], ['missing', null]]]],
     [22, ['verse', [['lang', 'id']]]],
@@ -2257,7 +2261,7 @@ async function runClickHouseIntegration() {
     ...arrayOffsets(ipv6Maps),
     ...ipv6Maps.flatMap((values) => values.flatMap(([key]) => chString(key))),
     ...ipv6Maps.flatMap((values) => values.flatMap(([, value]) => ipv6Wire(value))),
-    ...chString('nested_array_tuple_field'), ...chString('Tuple(samples Array(Tuple(Int32, Array(Int32))), groups Map(String, Array(Int32)), records Map(String, Nullable(Tuple(label String, count Nullable(Int32), samples Array(Int32), metadata Map(String, Nullable(Int32)), samples_by_key Map(String, Array(Int32)), nested_by_key Map(String, Map(String, Map(String, Map(Int32, Nullable(String)))))))), array_tuple_map Array(Tuple(id Int32, labels Map(String, Map(String, Nullable(String))))), array_nested_tuple Array(Tuple(id Int32, metadata Tuple(label String, tags Map(String, Nullable(String))))), array_deep_tuple Array(Tuple(id Int32, metadata Tuple(label String, details Tuple(score Int32, marker String)))), array_map Array(Map(String, Nullable(String))), array_map_arrays Array(Map(String, Array(Int32))))'), 0,
+    ...chString('nested_array_tuple_field'), ...chString('Tuple(samples Array(Tuple(Int32, Array(Int32))), groups Map(String, Array(Int32)), records Map(String, Nullable(Tuple(label String, count Nullable(Int32), samples Array(Int32), metadata Map(String, Nullable(Int32)), samples_by_key Map(String, Array(Int32)), nested_by_key Map(String, Map(String, Map(String, Map(Int32, Nullable(String)))))))), array_tuple_map Array(Tuple(id Int32, labels Map(String, Map(String, Nullable(String))))), array_nested_tuple Array(Tuple(id Int32, metadata Tuple(label String, tags Map(String, Nullable(String))))), array_deep_tuple Array(Tuple(id Int32, metadata Tuple(label String, details Tuple(score Int32, marker String)))), array_tuple_map_tuple Array(Tuple(id Int32, labels Map(String, Tuple(caption String, score Int32)))), array_map Array(Map(String, Nullable(String))), array_map_arrays Array(Map(String, Array(Int32))))'), 0,
     ...arrayOffsets(nestedArrayTupleFieldValues(ids)),
     ...nestedArrayTupleFieldValues(ids).flatMap((tuples) => tuples.flatMap(([value]) => int32LE(value))),
     ...arrayOffsets(nestedArrayTupleFieldValues(ids).flatMap((tuples) => tuples.map(([, values]) => values))),
@@ -2312,6 +2316,12 @@ async function runClickHouseIntegration() {
     ...deepArrayTupleValues(ids).flatMap((tuples) => tuples.flatMap(([, metadata]) => chString(metadata[0]))),
     ...deepArrayTupleValues(ids).flatMap((tuples) => tuples.flatMap(([, metadata]) => int32LE(metadata[1][0]))),
     ...deepArrayTupleValues(ids).flatMap((tuples) => tuples.flatMap(([, metadata]) => chString(metadata[1][1]))),
+    ...arrayOffsets(nestedArrayTupleMapTupleValues(ids)),
+    ...nestedArrayTupleMapTupleValues(ids).flatMap((tuples) => tuples.flatMap(([id]) => int32LE(id))),
+    ...arrayOffsets(nestedArrayTupleMapTupleValues(ids).flatMap((tuples) => tuples.map(([, values]) => values))),
+    ...nestedArrayTupleMapTupleValues(ids).flatMap((tuples) => tuples.flatMap(([, values]) => values.flatMap(([key]) => chString(key)))),
+    ...nestedArrayTupleMapTupleValues(ids).flatMap((tuples) => tuples.flatMap(([, values]) => values.flatMap(([, value]) => chString(value[0])))),
+    ...nestedArrayTupleMapTupleValues(ids).flatMap((tuples) => tuples.flatMap(([, values]) => values.flatMap(([, value]) => int32LE(value[1])))),
     ...arrayOffsets(arrayMapValues(ids)),
     ...arrayOffsets(arrayMapValues(ids).flat()),
     ...arrayMapValues(ids).flatMap((maps) => maps.flatMap((entries) => entries.flatMap(([key]) => chString(key)))),

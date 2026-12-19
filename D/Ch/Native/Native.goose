@@ -2065,7 +2065,7 @@ recursive fn clickhouse_native_array_tuple_nested_tuple_supported(
 fn clickhouse_native_array_tuple_nested_tuple_member_supported(
     parameters: const u8[:], initial_start: i64, initial_end: i64, depth: i64,
 ) -> bool {
-    if clickhouse_native_tuple_map_segment_supported(parameters, initial_start, initial_end) {
+    if clickhouse_native_array_tuple_map_segment_supported(parameters, initial_start, initial_end) {
         return true;
     }
     let field_type, type_ok = clickhouse_native_tuple_field_type_segment(
@@ -2081,7 +2081,7 @@ fn clickhouse_native_array_tuple_nested_tuple_member_supported(
 fn clickhouse_native_array_tuple_member_supported(
     parameters: const u8[:], initial_start: i64, initial_end: i64,
 ) -> bool {
-    if clickhouse_native_tuple_map_segment_supported(parameters, initial_start, initial_end) {
+    if clickhouse_native_array_tuple_map_segment_supported(parameters, initial_start, initial_end) {
         return true;
     }
     let field_type, type_ok = clickhouse_native_tuple_field_type_segment(
@@ -2178,6 +2178,18 @@ fn clickhouse_native_tuple_map_nested_supported(column_type: const u8[:], depth:
     return false;
 }
 
+fn clickhouse_native_array_tuple_map_supported(column_type: const u8[:]) -> bool {
+    if clickhouse_native_tuple_map_nested_supported(column_type, 0) { return true; }
+    let key_start, key_end, value_start, value_end = clickhouse_native_map_json_layout(column_type);
+    if key_start < 0 || !clickhouse_native_map_json_key_supported(column_type[key_start..key_end]) {
+        return false;
+    }
+    let raw_value_type = column_type[value_start..value_end];
+    let nullable_value = clickhouse_native_type_parameters(raw_value_type, "Nullable");
+    let tuple_type = if nullable_value.len > 0 { nullable_value } else { raw_value_type };
+    return clickhouse_native_tuple_map_fields_supported(tuple_type);
+}
+
 fn clickhouse_native_tuple_map_segment_supported(
     parameters: const u8[:], initial_start: i64, initial_end: i64,
 ) -> bool {
@@ -2211,6 +2223,21 @@ fn clickhouse_native_tuple_map_segment_supported(
     let nullable_field = clickhouse_native_type_parameters(raw_field_type, "Nullable");
     let field_type = if nullable_field.len > 0 { nullable_field } else { raw_field_type };
     return clickhouse_native_tuple_map_nested_supported(field_type, 0);
+}
+
+fn clickhouse_native_array_tuple_map_segment_supported(
+    parameters: const u8[:], initial_start: i64, initial_end: i64,
+) -> bool {
+    if clickhouse_native_tuple_map_segment_supported(parameters, initial_start, initial_end) {
+        return true;
+    }
+    let field_type, type_ok = clickhouse_native_tuple_field_type_segment(
+        parameters, initial_start, initial_end,
+    );
+    if !type_ok { return false; }
+    let nullable_field = clickhouse_native_type_parameters(field_type, "Nullable");
+    let effective_field = if nullable_field.len > 0 { nullable_field } else { field_type };
+    return clickhouse_native_array_tuple_map_supported(effective_field);
 }
 
 fn clickhouse_native_tuple_map_fields_supported(column_type: const u8[:]) -> bool {
@@ -5486,7 +5513,7 @@ fn clickhouse_native_read_array_tuple_leaf_json_column(
     let scalar_type = if nullable_field.len > 0 { nullable_field } else { field_type };
     let _, array_depth, array_supported = clickhouse_native_array_json_type(field_type);
     let scalar_supported = clickhouse_native_array_json_scalar_type(field_type);
-    let map_supported = clickhouse_native_tuple_map_nested_supported(scalar_type, 0);
+    let map_supported = clickhouse_native_array_tuple_map_supported(scalar_type);
     if !scalar_supported && !array_supported && !map_supported { return -1, false; }
 
     var field_null_map: u8[>..] = [];
