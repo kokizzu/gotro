@@ -99,6 +99,10 @@ func TestBasic_Operation(t *testing.T) {
 		rds.SetInt(key1, val2)
 		must.Equal(val2, rds.GetInt(key1))
 	})
+	t.Run(`getInt invalid text`, func(t *testing.T) {
+		rds.SetStr(key1, `not-an-int`)
+		must.Equal(int64(0), rds.GetInt(key1))
+	})
 }
 
 func TestListOperationsRespectPrefix(t *testing.T) {

@@ -10,6 +10,11 @@ client, and Goose `RedisClose` closes its sockets and marks the session closed.
 Rueidis rejects later calls with its closed-client error; Goose returns an
 explicit session error.
 
+Goose `RedisGetInt` matches Go `RedisSession.GetInt`: missing, empty, or
+malformed integer text returns zero without a conversion error. Redis transport
+and protocol failures still return an error. Call `RedisGetStr` and `S::AsI`
+when the caller needs to distinguish invalid text from zero.
+
 ## Event-loop pool
 
 `D/Rd/RedisPool.goose` adds an independent, worker-local pool for standalone

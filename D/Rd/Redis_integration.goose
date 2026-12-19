@@ -56,6 +56,13 @@ fn main() {
     assert(missing_error.code == 0 && missing.len == 0);
     assert(Rd::RedisFadeInt(session, "temporary", -7, 30).code == 0);
     assert(Rd::RedisSetInt(session, "integer", 123).code == 0);
+    let integer, integer_error = Rd::RedisGetInt(session, "integer");
+    assert(integer_error.code == 0 && integer == 123);
+    assert(Rd::RedisSetStr(session, "invalid_integer", "not-an-int").code == 0);
+    let invalid_integer, invalid_integer_error = Rd::RedisGetInt(session, "invalid_integer");
+    assert(invalid_integer_error.code == 0 && invalid_integer == 0);
+    let missing_integer, missing_integer_error = Rd::RedisGetInt(session, "missing_integer");
+    assert(missing_integer_error.code == 0 && missing_integer == 0);
 
     var map = dictionary<const u8[:], const u8[:]> {};
     map.insert("a", "one");

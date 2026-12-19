@@ -1103,9 +1103,8 @@ fn RedisGetStr(session: RedisSession&, key: const u8[:]) -> u8[>..], http::Error
 fn RedisGetInt(session: RedisSession&, key: const u8[:]) -> i64, http::Error {
     let text, error = RedisGetStr(session, key);
     if error.code != 0 { return 0, error; }
-    let value, valid = S::AsI(text);
-    if !valid && text.len > 0 { return 0, protocol_error("Redis integer value"); }
-    return value, no_error();
+    // Match Go's RedisSession.GetInt/S.ToI: malformed or empty text becomes 0.
+    return S::ToI(text), no_error();
 }
 
 fn RedisGetMSS(session: RedisSession&, key: const u8[:], backing: u8[>..]&) -> dictionary<const u8[:], const u8[:]>, http::Error {
