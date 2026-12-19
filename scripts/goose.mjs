@@ -2454,6 +2454,8 @@ async function runClickHouseIntegration() {
   ]);
   const timezoneQuery = "SELECT toDateTime(1700000000, 'Asia/Jakarta') AS local_time, toDateTime64('2023-11-14 22:13:20.123', 3, 'Asia/Jakarta') AS local_time64, toDateTime64('2024-07-01 02:00:00.456', 3, 'Europe/Amsterdam') AS dst_time64, toDateTime64('2023-11-14 22:13:20.123', 3) AS server_time64, [toDateTime(1700000000, 'Asia/Jakarta')] AS array_time, map('one', toDateTime64('2023-11-14 22:13:20.123', 3, 'Asia/Jakarta')) AS map_time, tuple(toDateTime(1700000000, 'Asia/Jakarta'), toDateTime64('2024-07-01 02:00:00.456', 3, 'Europe/Amsterdam')) AS tuple_time, [[toDateTime64('2023-11-14 22:13:20.123', 3, 'Asia/Jakarta')]] AS nested_array_time, map('one', tuple(toDateTime(1700000000, 'Asia/Jakarta'), toDateTime64('2024-07-01 02:00:00.456', 3, 'Europe/Amsterdam'))) AS map_tuple_time, [toDateTime64('2023-11-14 22:13:20.123', 3)] AS server_array_time, [(1, 'alpha'), (2, 'beta')] AS tuple_array_time, [[(1, 'alpha'), (2, 'beta')], []] AS nested_tuple_array_time, map('group', [(toInt32(1), 'alpha')]) AS map_tuple_array_time, tuple(toInt32(7), CAST([(toInt32(1), 'alpha'), (toInt32(2), 'beta')], 'Array(Tuple(Int32, String))')) AS tuple_array_field, tuple('group', CAST([[(toInt32(3), 'gamma')], []], 'Array(Array(Tuple(Int32, String)))')) AS nested_tuple_array_field, CAST(tuple(CAST([(toInt32(31), ('chapter', (toInt32(41), 'deep-a'))), (toInt32(32), ('verse', CAST(NULL, 'Nullable(Tuple(score Int32, marker String))')))], 'Array(Tuple(id Int32, metadata Tuple(label String, details Nullable(Tuple(score Int32, marker String)))))')), 'Tuple(array_deep_tuple Array(Tuple(id Int32, metadata Tuple(label String, details Nullable(Tuple(score Int32, marker String))))))') AS deep_tuple_array_field";
   const timezoneQueryPacket = nativeQueryRequest(timezoneQuery);
+  const arrayMapTupleFieldArraysQuery = "SELECT CAST([map('records', [(toInt32(1), CAST([toInt16(2), toInt16(3)], 'Array(Int16)'), 'alpha'), (toInt32(2), CAST([], 'Array(Int16)'), CAST(NULL, 'Nullable(String)'))])], 'Array(Map(String, Array(Tuple(id Int32, scores Array(Int16), label Nullable(String)))))') AS array_map_tuple_field_arrays";
+  const arrayMapTupleFieldArraysQueryPacket = nativeQueryRequest(arrayMapTupleFieldArraysQuery);
   const timezoneResultBlock = Buffer.from([
     1, 0, 1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0,
     16, 1,
@@ -2485,6 +2487,15 @@ async function runClickHouseIntegration() {
     ...chString('deep_tuple_array_field'), ...chString('Tuple(array_deep_tuple Array(Tuple(id Int32, metadata Tuple(label String, details Nullable(Tuple(score Int32, marker String))))))'), 0,
     ...uint64LE(2), ...int32LE(31), ...int32LE(32), ...chString('chapter'), ...chString('verse'),
     0, 1, ...int32LE(41), ...int32LE(0), ...chString('deep-a'), ...chString(''),
+    5,
+  ]);
+  const arrayMapTupleFieldArraysResultBlock = Buffer.from([
+    1, 0, 1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0,
+    1, 1,
+    ...chString('array_map_tuple_field_arrays'), ...chString('Array(Map(String, Array(Tuple(id Int32, scores Array(Int16), label Nullable(String)))))'), 0,
+    ...uint64LE(1), ...uint64LE(1), ...chString('records'), ...uint64LE(2),
+    ...int32LE(1), ...int32LE(2), ...uint64LE(2), ...uint64LE(2), 2, 0, 3, 0,
+    0, 1, ...chString('alpha'), ...chString(''),
     5,
   ]);
   const emptyBlock = [1, 0, 1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0, 5];
@@ -2622,15 +2633,23 @@ async function runClickHouseIntegration() {
       }
       if (pending[0] === 1) {
         if (useTimezoneServer) {
-          if (pending.length < timezoneQueryPacket.length) return;
-          if (!pending.subarray(0, timezoneQueryPacket.length).equals(timezoneQueryPacket)) {
-            serverError = new Error('ClickHouse timezone query differed from the reviewed fixture');
+          const expectedPacket = timezoneQueryCount === 0
+            ? timezoneQueryPacket
+            : arrayMapTupleFieldArraysQueryPacket;
+          const resultBlock = timezoneQueryCount === 0
+            ? timezoneResultBlock
+            : arrayMapTupleFieldArraysResultBlock;
+          if (pending.length < expectedPacket.length) return;
+          if (!pending.subarray(0, expectedPacket.length).equals(expectedPacket)) {
+            serverError = new Error(timezoneQueryCount === 0
+              ? 'ClickHouse timezone query differed from the reviewed fixture'
+              : 'ClickHouse array/tuple field query differed from the reviewed fixture');
             socket.destroy();
             return;
           }
           timezoneQueryCount++;
           pending = Buffer.alloc(0);
-          socket.write(timezoneResultBlock);
+          socket.write(resultBlock);
           return;
         }
         const compressedQueryText = Buffer.from('SELECT 42');
@@ -2790,13 +2809,13 @@ async function runClickHouseIntegration() {
   if (status !== 0 || queryCount !== 12 || nativePoolQueryCount !== 3 || nativePoolSockets.size !== 2
       || ![...nativePoolQueriesPerSocket.values()].some((count) => count >= 2)
       || nativePoolClosedSockets.size !== nativePoolSockets.size
-      || timezoneQueryCount !== 1 || serverError !== null
+      || timezoneQueryCount !== 2 || serverError !== null
       || hostnameMismatchConnections !== 1 || hostnameMismatchAccepted) {
     if (queryCount !== 12 || nativePoolQueryCount !== 3 || nativePoolSockets.size !== 2
         || nativePoolClosedSockets.size !== nativePoolSockets.size) {
       console.error(`Expected nine direct and three pooled ClickHouse queries across two closed lane sockets; got total=${queryCount}, pooled=${nativePoolQueryCount}, sockets=${nativePoolSockets.size}, closed=${nativePoolClosedSockets.size}`);
     }
-    if (timezoneQueryCount !== 1) console.error(`Expected one ClickHouse timezone query, got ${timezoneQueryCount}`);
+    if (timezoneQueryCount !== 2) console.error(`Expected two ClickHouse timezone queries, got ${timezoneQueryCount}`);
     if (serverError !== null) console.error(`Unexpected ClickHouse peer socket error: ${serverError.message}`);
     if (hostnameMismatchConnections !== 1 || hostnameMismatchAccepted) {
       console.error('ClickHouse native TLS peer did not reject the trusted certificate with the mismatched IP SAN');
