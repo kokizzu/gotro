@@ -972,9 +972,28 @@ root struct RequestContext {
     StartedAtNs:  i64,
     Now:          i64,
     Debug:        bool,
+    IsAjax:       bool,
     Header:       u8[>..] = [],
     RawBody:      u8[>..] = [],
     Host:         u8[>..] = [],
+}
+
+// RequestModel mirrors the lightweight W request holder. Posts, Ajax, and
+// Level use explicit X::Any maps in place of Go maps and interface values.
+// Goose keeps the context's IsAjax result as a scalar snapshot because root
+// request contexts cannot be nested inside another root struct.
+root struct RequestModel {
+    Id:        u8[>..] = [],
+    Uniq:      u8[>..] = [],
+    AppId:     u8[>..] = [],
+    Posts:     X::Any,
+    Ajax:      X::Any,
+    DbActor:   u8[>..] = [],
+    Actor:     u8[>..] = [],
+    Level:     X::Any,
+    CtxIsAjax: bool,
+    Ok:        bool,
+    Action:    u8[>..] = [],
 }
 
 // UploadedFile owns one multipart file field's metadata and content.
@@ -5169,6 +5188,7 @@ fn build_request_context(
     context.Now = config.Now;
     if context.Now == 0 { context.Now = time_ns() / 1000000000; }
     context.Debug = debug;
+    context.IsAjax = RequestIsAjax(req);
     context.Header = [];
     let header, has_header = RequestHeader(req, config.HeaderName);
     if has_header { context.Header = str(header); }
@@ -5208,6 +5228,52 @@ fn RequestLatency(context: const RequestContext&) -> f64 {
 // method is POST.
 fn RequestIsAjax(req: const http::Request&) -> bool {
     return req.method == "POST";
+}
+
+// NewRequestModel_ById_ByDbActor_ByAjax initializes the Go-style holder,
+// creating an empty Ajax map when the caller passes an invalid Any value.
+fn NewRequestModel_ById_ByDbActor_ByAjax(model: RequestModel&, id: const u8[:], db_actor: const u8[:], ajax: X::Any&) {
+    model.Id = str(id);
+    model.Uniq = [];
+    model.AppId = [];
+    model.Posts = X::AnyInvalid();
+    model.Ajax = if X::AnyIsValid(ajax) { copy(ajax) } else { NewAjax() };
+    model.DbActor = str(db_actor);
+    model.Actor = [];
+    model.Level = X::AnyInvalid();
+    model.CtxIsAjax = false;
+    model.Ok = false;
+    model.Action = [];
+}
+
+// NewRequestModel_ByUniq_ByDbActor_ByAjax initializes the unique-ID variant.
+fn NewRequestModel_ByUniq_ByDbActor_ByAjax(model: RequestModel&, uniq_id: const u8[:], db_actor: const u8[:], ajax: X::Any&) {
+    model.Id = [];
+    model.Uniq = str(uniq_id);
+    model.AppId = [];
+    model.Posts = X::AnyInvalid();
+    model.Ajax = if X::AnyIsValid(ajax) { copy(ajax) } else { NewAjax() };
+    model.DbActor = str(db_actor);
+    model.Actor = [];
+    model.Level = X::AnyInvalid();
+    model.CtxIsAjax = false;
+    model.Ok = false;
+    model.Action = [];
+}
+
+// RequestModelSetContext copies the context's IsAjax result into the model.
+fn RequestModelSetContext(model: RequestModel&, context: const RequestContext&) {
+    model.CtxIsAjax = context.IsAjax;
+}
+
+// RequestModelIsAjax reads the copied context POST flag.
+fn RequestModelIsAjax(model: const RequestModel&) -> bool {
+    return model.CtxIsAjax;
+}
+
+// RequestModelIdInt matches W.RequestModel.IdInt and S.ToI overflow behavior.
+fn RequestModelIdInt(model: const RequestModel&) -> i64 {
+    return S::ToI(model.Id);
 }
 
 // RequestFirstPath matches W.Context.FirstPath: remove the query before

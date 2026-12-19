@@ -1,0 +1,7 @@
+#case|constructor|id|uniq|db actor|ajax info|method|id int
+id-number|id|123||actor|-|POST|123
+id-negative|id|-42||actor|-|GET|-42
+id-invalid|id|12x||actor|-|POST|0
+id-overflow|id|9223372036854775808||actor|-|GET|9223372036854775807
+uniq|uniq||user-7|actor|-|POST|0
+provided-ajax|id|9||db|preserved|GET|9

@@ -1082,6 +1082,15 @@ to a caller-selected path; do not use the untrusted uploaded filename as a
 destination. Tracer context remains adapter-owned. It records a monotonic start time;
 `RequestLatency` reports elapsed seconds like `RequestCommon.Latency`. Goose
 root structs are filled via an output parameter rather than returned by value.
+`RequestContext.IsAjax` is set from the request method. The small Go
+`W.RequestModel` holder is represented by `RequestModel`, with both Go-style
+constructors, `RequestModelIdInt`, and `RequestModelIsAjax`. Goose constructors
+fill an output root struct; `Posts`, `Ajax`, and `Level` use `X::Any`. Invalid
+Ajax input creates an empty map, while valid Ajax data is preserved. `IdInt`
+matches `S.ToI`, including its saturated integer-overflow result. Goose root
+structs cannot contain another root struct, so `CtxIsAjax` stores the context's
+POST result; call `RequestModelSetContext` with the context after building it.
+This is a scalar snapshot rather than Go's live `*Context` pointer.
 `SessionUserAgentPrefix`, `SessionTokenCandidate`, and
 `SessionTokenMatchesUserAgent` preserve the W session's user-agent-bound token
 format. The candidate includes eight random CB63 chunks; the caller must still
