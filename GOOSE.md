@@ -462,6 +462,10 @@ float literals, valid digit underscores, overflow rejection, and underflow to
 zero.
 Alpha validates percent-decoded UTF-8 against the same Unicode 15.0 Letter
 category table used by Go's Unicode data.
+Constraint names are matched as Fiber parses them, without trimming spaces.
+Numeric bounds use Fiber's comma splitting and unchecked `strconv.Atoi`
+behavior: length and min/max checks use the first bound, while range checks use
+the first two; invalid bound conversions become zero.
 `datetime` supports Go `time.Parse` date and clock layouts: numeric and textual
 months, two- and four-digit years, padded and day-of-year fields, weekday
 labels, 12- and 24-hour clocks, fixed/variable fractional seconds, optional

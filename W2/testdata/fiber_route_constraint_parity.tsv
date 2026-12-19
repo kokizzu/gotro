@@ -1,0 +1,51 @@
+# case|constraint|value|match
+minlen-valid|minLen(3)|abc|true
+minlen-short|minLen(3)|ab|false
+minlen-extra-bound|minLen(2,99)|ab|true
+minlen-invalid-bound|minLen(invalid)|abc|true
+minlen-spaced-bound|minLen( 3)|abc|true
+maxlen-extra-bound|maxLen(3,99)|abc|true
+maxlen-too-long|maxLen(3,99)|abcd|false
+maxlen-invalid-bound|maxLen(invalid)|abc|false
+len-extra-bound|len(3,99)|abc|true
+len-invalid-bound|len(invalid)|abc|false
+betweenlen-valid|betweenLen(2,4)|abc|true
+betweenlen-upper-space|betweenLen(2, 4)|abc|false
+betweenlen-lower-space|betweenLen( 2,4)|abc|true
+betweenlen-extra-bound|betweenLen(2,4,9)|abc|true
+betweenlen-short|betweenLen(2,4)|a|false
+betweenlen-alias|betweenlen(2,4)|abc|true
+range-valid|range(1,4)|2|true
+range-upper-space|range(1, 4)|2|false
+range-lower-space|range( 1,4)|2|true
+range-extra-bound|range(1,4,9)|2|true
+range-invalid-lower|range(invalid,4)|2|true
+range-invalid-upper|range(1,invalid)|1|false
+range-invalid-value|range(1,4)|x|false
+min-extra-bound|min(5,9)|7|true
+min-invalid-bound|min(invalid)|7|true
+min-spaced-bound|min( 5)|4|true
+max-extra-bound|max(5,9)|4|true
+max-invalid-bound|max(invalid)|0|true
+max-too-small|max(5)|6|false
+combined-numeric|int;min(5);max(9)|7|true
+combined-numeric-outside|int;min(5);max(9)|10|false
+unknown-constraint|custom(value)|anything|true
+leading-constraint-space| int|anything|true
+trailing-constraint-space|int |anything|true
+leading-combined-constraint-space|int; minLen(2)|2|true
+minlen-without-arguments|minLen|abc|false
+minlen-empty-arguments|minLen()|abc|true
+range-one-bound|range(1)|1|false
+betweenlen-one-bound|betweenLen(2)|abc|false
+range-empty-lower|range(,4)|2|true
+range-empty-upper|range(1,)|1|false
+minlen-escaped-comma|minLen(1\,2)|abc|true
+int-plus-sign|int|+3|true
+int-leading-zero|int|003|true
+int-underscore|int|1_0|false
+int-overflow|int|9223372036854775808|false
+minlen-plus-bound|minLen(+3)|abc|true
+minlen-underscore-bound|minLen(1_0)|abc|true
+range-plus-bounds|range(+1,+4)|2|true
+range-underscore-bound|range(1_0,20)|5|true

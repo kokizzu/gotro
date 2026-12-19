@@ -119,6 +119,15 @@ fn main() {
         Name: "Constrained", Method: "GET", Path: "/constrained/:id<int>", Handler: "constrained_handler", ..
     });
     routes.push(W2::RouteSpec {
+        Name: "RangeArgument", Method: "GET", Path: "/range-arguments/:value<range(1, 4)>", Handler: "constrained_handler", ..
+    });
+    routes.push(W2::RouteSpec {
+        Name: "LengthArgument", Method: "GET", Path: "/length-arguments/:value<minLen(2,99)>", Handler: "constrained_handler", ..
+    });
+    routes.push(W2::RouteSpec {
+        Name: "ConstraintWhitespace", Method: "GET", Path: "/constraint-space/:value<int; minLen(2)>", Handler: "constrained_handler", ..
+    });
+    routes.push(W2::RouteSpec {
         Name: "RelativePath", Method: "GET", Path: "relative/:id<int>", Handler: "constrained_handler", ..
     });
     routes.push(W2::RouteSpec {

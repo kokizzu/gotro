@@ -1,0 +1,36 @@
+import std;
+import hash from "github.com/kaitk/goose-hash@v0.0.4";
+import json;
+import B from "../B";
+import F from "../F";
+import I from "../I";
+import L from "../L";
+import A from "../A";
+import M from "../M";
+import S from "../S";
+import X from "../X";
+import http from "github.com/kaitk/goose-http@v0.5.10";
+import W2Http from "./http";
+import W2 from "../W2";
+
+fn main() {
+    let fixture = L::ReadFile("W2/testdata/fiber_route_constraint_parity.tsv");
+    assert(fixture.len > 0);
+    let lines = S::Split(fixture, "\n");
+    var cases = 0;
+    for line in lines {
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 4);
+        let request_text = str("GET /constraint/", fields[2], " HTTP/1.1\r\nHost: example.test\r\n\r\n");
+        let request, status = http::parse(request_text);
+        assert(status == 200);
+        let route = str("/constraint/:value<", fields[1], ">");
+        let want = fields[3] == "true";
+        let got = W2::RouteMatches(request, "GET", route);
+        if got != want { print("Fiber route constraint mismatch: ", fields[0], " constraint=", fields[1], " value=", fields[2], " got=", got, " want=", want); }
+        assert(got == want);
+        cases++;
+    }
+    assert(cases == 50);
+}

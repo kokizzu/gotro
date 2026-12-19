@@ -1685,7 +1685,7 @@ fn CompileFiberRoute(path: const u8[:]) -> CompiledFiberRoute {
                 while constraint_start <= constraints.len {
                     let separator = fiber_find_next_non_escaped_delimiter(constraints, constraint_start, ';');
                     let constraint_end = if separator < 0 { constraints.len } else { separator };
-                    let piece = trim(constraints[constraint_start..constraint_end]);
+                    let piece = constraints[constraint_start..constraint_end];
                     let regex_pattern, is_regex = fiber_route_regex_pattern(piece);
                     if is_regex { fiber_route_add_regex(route, regex_pattern); }
                     if separator < 0 { break; }
@@ -2398,11 +2398,51 @@ fn RouteDateTimeConstraintMatches(layout: const u8[:], value: const u8[:]) -> bo
     return fiber_datetime_layout_matches(layout, value);
 }
 
+fn fiber_constraint_data_count(data: const u8[:]) -> i64 {
+    var count = 1;
+    var start = 0;
+    while start <= data.len {
+        let separator = fiber_find_next_non_escaped_delimiter(data, start, ',');
+        if separator < 0 { break; }
+        count++;
+        start = separator + 1;
+    }
+    return count;
+}
+
+fn fiber_constraint_argument(data: const u8[:], wanted: i64) -> u8[>..], bool {
+    let argument_count = fiber_constraint_data_count(data);
+    var start = 0;
+    var index = 0;
+    while start <= data.len {
+        let separator = fiber_find_next_non_escaped_delimiter(data, start, ',');
+        let end = if separator < 0 { data.len } else { separator };
+        if index == wanted {
+            var argument: u8[>..] = [];
+            for offset in start..end {
+                if argument_count > 2 || data[offset] != '\\' { argument.push(data[offset]); }
+            }
+            return argument, true;
+        }
+        if separator < 0 { break; }
+        start = separator + 1;
+        index++;
+    }
+    return [], false;
+}
+
+fn fiber_constraint_integer_argument(data: const u8[:], wanted: i64) -> i64, bool, bool {
+    let argument, exists = fiber_constraint_argument(data, wanted);
+    if !exists { return 0, false, false; }
+    let parsed, valid = parse_int(argument);
+    return if valid { parsed } else { 0 }, true, valid;
+}
+
 fn fiber_constraint_piece_matches(value: const u8[:], piece: const u8[:], regexes: FiberRouteRegex[:]) -> bool {
     let data_start = find(piece, "(");
-    if data_start < 0 { return fiber_constraint_named_matches(value, piece, "", regexes); }
+    if data_start < 0 { return fiber_constraint_named_matches(value, piece, "", false, regexes); }
     if piece.len == 0 || piece[piece.len - 1] != ')' { return false; }
-    return fiber_constraint_named_matches(value, piece[..data_start], piece[data_start + 1..piece.len - 1], regexes);
+    return fiber_constraint_named_matches(value, piece[..data_start], piece[data_start + 1..piece.len - 1], true, regexes);
 }
 
 fn fiber_float_hex_digit_value(value: u8) -> i64 {
@@ -2610,7 +2650,7 @@ fn RouteFloat32ConstraintMatches(value: const u8[:]) -> bool {
     return fiber_float32_valid(value);
 }
 
-fn fiber_constraint_named_matches(value: const u8[:], name: const u8[:], data: const u8[:], regexes: FiberRouteRegex[:]) -> bool {
+fn fiber_constraint_named_matches(value: const u8[:], name: const u8[:], data: const u8[:], has_data: bool, regexes: FiberRouteRegex[:]) -> bool {
     if name == "int" {
         let _, valid = parse_int(value);
         return valid;
@@ -2623,18 +2663,18 @@ fn fiber_constraint_named_matches(value: const u8[:], name: const u8[:], data: c
     if name == "alpha" { return fiber_alpha_valid(value); }
     if name == "float" { return fiber_float32_valid(value); }
     if name == "minLen" || name == "minlen" || name == "maxLen" || name == "maxlen" || name == "len" {
-        let bound, bound_ok = parse_int(data);
-        if !bound_ok { return false; }
+        if !has_data { return false; }
+        let bound, has_bound, _ = fiber_constraint_integer_argument(data, 0);
+        if !has_bound { return false; }
         if name == "minLen" || name == "minlen" { return value.len >= bound; }
         if name == "maxLen" || name == "maxlen" { return value.len <= bound; }
         return value.len == bound;
     }
     if name == "betweenLen" || name == "betweenlen" || name == "range" {
-        let separator = find(data, ",");
-        if separator < 0 { return false; }
-        let lower, lower_ok = parse_int(data[..separator]);
-        let upper, upper_ok = parse_int(trim(data[separator + 1..]));
-        if !lower_ok || !upper_ok { return false; }
+        if !has_data { return false; }
+        let lower, has_lower, _ = fiber_constraint_integer_argument(data, 0);
+        let upper, has_upper, _ = fiber_constraint_integer_argument(data, 1);
+        if !has_lower || !has_upper { return false; }
         if name == "betweenLen" || name == "betweenlen" {
             return value.len >= lower && value.len <= upper;
         }
@@ -2642,9 +2682,10 @@ fn fiber_constraint_named_matches(value: const u8[:], name: const u8[:], data: c
         return numeric_ok && numeric >= lower && numeric <= upper;
     }
     if name == "min" || name == "max" {
-        let bound, bound_ok = parse_int(data);
+        if !has_data { return false; }
+        let bound, has_bound, _ = fiber_constraint_integer_argument(data, 0);
         let numeric, numeric_ok = parse_int(value);
-        if !bound_ok || !numeric_ok { return false; }
+        if !has_bound || !numeric_ok { return false; }
         return if name == "min" { numeric >= bound } else { numeric <= bound };
     }
     if name == "datetime" { return RouteDateTimeConstraintMatches(data, value); }
@@ -2658,7 +2699,7 @@ fn fiber_constraints_match(value: const u8[:], constraints: const u8[:], regexes
     while start <= constraints.len {
         let separator = fiber_find_next_non_escaped_delimiter(constraints, start, ';');
         let end = if separator < 0 { constraints.len } else { separator };
-        if !fiber_constraint_piece_matches(value, trim(constraints[start..end]), regexes) { return false; }
+        if !fiber_constraint_piece_matches(value, constraints[start..end], regexes) { return false; }
         if separator < 0 { break; }
         start = end + 1;
     }
@@ -6750,23 +6791,26 @@ fn append_web_router_matcher(output: u8[>..]&, regex_specs: const WebRegexSpec[:
     output.append("fn w2_find_next_non_escaped_delimiter(text: const u8[:], start: i64, delimiter: u8) -> i64 {\n    var index = start;\n    while index < text.len {\n        if text[index] == delimiter { if index > start && text[index - 1] == '\\\\' { index++; continue; } return index; }\n        index++;\n    }\n    return -1;\n}\n\n");
     output.append("fn w2_route_segment_without_constraint(segment: const u8[:]) -> u8[>..] {\n    var output: u8[>..] = [];\n    var index = 0;\n    var param_at = w2_route_param_start(segment, 0);\n    while index < segment.len {\n        if param_at >= 0 && index == param_at {\n            let name_end = w2_route_param_name_end(segment, param_at);\n            output.append(segment[index..name_end]);\n            index = name_end;\n            if index < segment.len && segment[index] == '<' { let constraint_end = w2_find_next_non_escaped_delimiter(segment, index + 1, '>'); if constraint_end < 0 { output.append(segment[index..]); break; } index = constraint_end + 1; }\n            param_at = w2_route_param_start(segment, index);\n        } else if segment[index] == '\\\\' && index + 1 < segment.len { output.append(segment[index..index + 2]); index += 2; }\n        else { output.push(segment[index]); index++; }\n    }\n    return output;\n}\n\n");
     append_web_regex_matcher(output, regex_specs);
-    output.append("fn w2_constraint_piece_matches(value: const u8[:], piece: const u8[:]) -> bool {\n    let data_start = find(piece, \"(\");\n    if data_start < 0 { return w2_constraint_named_matches(value, piece, \"\"); }\n    if piece.len == 0 || piece[piece.len - 1] != ')' { return false; }\n    return w2_constraint_named_matches(value, piece[..data_start], piece[data_start + 1..piece.len - 1]);\n}\n\n");
-    output.append("fn w2_constraint_named_matches(value: const u8[:], name: const u8[:], data: const u8[:]) -> bool {\n");
+    output.append("fn w2_constraint_data_count(data: const u8[:]) -> i64 {\n    var count = 1;\n    var start = 0;\n    while start <= data.len {\n        let separator = w2_find_next_non_escaped_delimiter(data, start, ',');\n        if separator < 0 { break; }\n        count++;\n        start = separator + 1;\n    }\n    return count;\n}\n\n");
+    output.append("fn w2_constraint_argument(data: const u8[:], wanted: i64) -> u8[>..], bool {\n    let argument_count = w2_constraint_data_count(data);\n    var start = 0;\n    var index = 0;\n    while start <= data.len {\n        let separator = w2_find_next_non_escaped_delimiter(data, start, ',');\n        let end = if separator < 0 { data.len } else { separator };\n        if index == wanted {\n            var argument: u8[>..] = [];\n            for offset in start..end { if argument_count > 2 || data[offset] != 92 { argument.push(data[offset]); } }\n            return argument, true;\n        }\n        if separator < 0 { break; }\n        start = separator + 1;\n        index++;\n    }\n    return [], false;\n}\n\n");
+    output.append("fn w2_constraint_integer_argument(data: const u8[:], wanted: i64) -> i64, bool, bool {\n    let argument, exists = w2_constraint_argument(data, wanted);\n    if !exists { return 0, false, false; }\n    let parsed, valid = parse_int(argument);\n    return if valid { parsed } else { 0 }, true, valid;\n}\n\n");
+    output.append("fn w2_constraint_piece_matches(value: const u8[:], piece: const u8[:]) -> bool {\n    let data_start = find(piece, \"(\");\n    if data_start < 0 { return w2_constraint_named_matches(value, piece, \"\", false); }\n    if piece.len == 0 || piece[piece.len - 1] != ')' { return false; }\n    return w2_constraint_named_matches(value, piece[..data_start], piece[data_start + 1..piece.len - 1], true);\n}\n\n");
+    output.append("fn w2_constraint_named_matches(value: const u8[:], name: const u8[:], data: const u8[:], has_data: bool) -> bool {\n");
     output.append("    if name == \"int\" { let _, valid = parse_int(value); return valid; }\n");
     output.append("    if name == \"bool\" {\n        return value == \"1\" || value == \"t\" || value == \"T\" || value == \"true\" || value == \"TRUE\" || value == \"True\" || value == \"0\" || value == \"f\" || value == \"F\" || value == \"false\" || value == \"FALSE\" || value == \"False\";\n    }\n");
     output.append("    if name == \"guid\" { return w2_guid_compatible(value); }\n");
     output.append("    if name == \"alpha\" { var decoded: u8[>..] = []; if !http::decode(value, decoded, false) { return false; } return w2_alpha_valid(decoded); }\n");
     if use_w2_validators { output.append("    if name == \"float\" { return W2::RouteFloat32ConstraintMatches(value); }\n"); }
     else { output.append("    if name == \"float\" { return false; }\n"); }
-    output.append("    if name == \"minLen\" || name == \"minlen\" || name == \"maxLen\" || name == \"maxlen\" || name == \"len\" {\n        let bound, bound_ok = parse_int(data);\n        if !bound_ok { return false; }\n        if name == \"minLen\" || name == \"minlen\" { return value.len >= bound; }\n        if name == \"maxLen\" || name == \"maxlen\" { return value.len <= bound; }\n        return value.len == bound;\n    }\n");
-    output.append("    if name == \"betweenLen\" || name == \"betweenlen\" || name == \"range\" {\n        let separator = find(data, \",\");\n        if separator < 0 { return false; }\n        let lower, lower_ok = parse_int(data[..separator]);\n        let upper, upper_ok = parse_int(trim(data[separator + 1..]));\n        if !lower_ok || !upper_ok { return false; }\n        if name == \"betweenLen\" || name == \"betweenlen\" { return value.len >= lower && value.len <= upper; }\n        let numeric, numeric_ok = parse_int(value);\n        return numeric_ok && numeric >= lower && numeric <= upper;\n    }\n");
-    output.append("    if name == \"min\" || name == \"max\" {\n        let bound, bound_ok = parse_int(data);\n        let numeric, numeric_ok = parse_int(value);\n        if !bound_ok || !numeric_ok { return false; }\n        return if name == \"min\" { numeric >= bound } else { numeric <= bound };\n    }\n");
+    output.append("    if name == \"minLen\" || name == \"minlen\" || name == \"maxLen\" || name == \"maxlen\" || name == \"len\" {\n        if !has_data { return false; }\n        let bound, has_bound, _ = w2_constraint_integer_argument(data, 0);\n        if !has_bound { return false; }\n        if name == \"minLen\" || name == \"minlen\" { return value.len >= bound; }\n        if name == \"maxLen\" || name == \"maxlen\" { return value.len <= bound; }\n        return value.len == bound;\n    }\n");
+    output.append("    if name == \"betweenLen\" || name == \"betweenlen\" || name == \"range\" {\n        if !has_data { return false; }\n        let lower, has_lower, _ = w2_constraint_integer_argument(data, 0);\n        let upper, has_upper, _ = w2_constraint_integer_argument(data, 1);\n        if !has_lower || !has_upper { return false; }\n        if name == \"betweenLen\" || name == \"betweenlen\" { return value.len >= lower && value.len <= upper; }\n        let numeric, numeric_ok = parse_int(value);\n        return numeric_ok && numeric >= lower && numeric <= upper;\n    }\n");
+    output.append("    if name == \"min\" || name == \"max\" {\n        if !has_data { return false; }\n        let bound, has_bound, _ = w2_constraint_integer_argument(data, 0);\n        let numeric, numeric_ok = parse_int(value);\n        if !has_bound || !numeric_ok { return false; }\n        return if name == \"min\" { numeric >= bound } else { numeric <= bound };\n    }\n");
     if use_w2_validators { output.append("    if name == \"datetime\" { return W2::RouteDateTimeConstraintMatches(data, value); }\n"); }
     else { output.append("    if name == \"datetime\" { return false; }\n"); }
     output.append("    if name == \"regex\" { return w2_regex_matches(value, data); }\n");
     output.append("    return true;\n}\n\n");
     output.append("fn w2_constraints_match(value: const u8[:], constraints: const u8[:]) -> bool {\n    var start = 0;\n    while start <= constraints.len {\n");
-    output.append("        let separator = w2_find_next_non_escaped_delimiter(constraints, start, ';');\n        let end = if separator < 0 { constraints.len } else { separator };\n        if !w2_constraint_piece_matches(value, trim(constraints[start..end])) { return false; }\n        if separator < 0 { break; }\n        start = end + 1;\n    }\n    return true;\n}\n\n");
+    output.append("        let separator = w2_find_next_non_escaped_delimiter(constraints, start, ';');\n        let end = if separator < 0 { constraints.len } else { separator };\n        if !w2_constraint_piece_matches(value, constraints[start..end]) { return false; }\n        if separator < 0 { break; }\n        start = end + 1;\n    }\n    return true;\n}\n\n");
     output.append("fn w2_route_params_match_constraints(pattern: const u8[:], params: const http::Param[:]) -> bool {\n    var start = 0;\n    while start < pattern.len {\n        if pattern[start] != '/' { start++; continue; }\n        start++;\n        var end = start;\n        while end < pattern.len && pattern[end] != '/' { end++; }\n");
     output.append("        let segment = pattern[start..end];\n        var param_at = w2_route_param_start(segment, 0);\n        while param_at >= 0 {\n            let name_end = w2_route_param_name_end(segment, param_at);\n            let constraints = w2_route_param_constraint(segment, param_at);\n            if constraints.len > 0 {\n                let name = segment[param_at + 1..name_end];\n                let optional = w2_route_param_optional(segment, param_at);\n                var found = false;\n                for param in params { if param.name == name { found = true; if !(optional && param.value.len == 0) && !w2_constraints_match(param.value, constraints) { return false; } break; } }\n                if !found && !optional { return false; }\n            }\n            param_at = w2_route_param_start(segment, name_end);\n        }\n        start = end;\n    }\n    return true;\n}\n\n");
     output.append("fn w2_http_route_pattern(pattern: const u8[:]) -> u8[>..] {\n");

@@ -3505,6 +3505,18 @@ async function runW2HttpServerIntegration() {
     if (invalidConstrainedResponse.status === 200) {
       throw new Error(`generated W2 constrained route accepted an invalid int: ${JSON.stringify(invalidConstrainedResponse)}`);
     }
+    const spacedRangeConstraintResponse = await requestPath('/API/RANGE-ARGUMENTS/2');
+    if (spacedRangeConstraintResponse.status === 200) {
+      throw new Error(`generated W2 range constraint trimmed an argument space unlike Fiber: ${JSON.stringify(spacedRangeConstraintResponse)}`);
+    }
+    const extraLengthArgumentResponse = await requestPath('/API/LENGTH-ARGUMENTS/ab');
+    if (extraLengthArgumentResponse.status !== 200 || extraLengthArgumentResponse.body !== 'ab') {
+      throw new Error(`generated W2 length constraint did not use Fiber's first bound argument: ${JSON.stringify(extraLengthArgumentResponse)}`);
+    }
+    const spacedConstraintNameResponse = await requestPath('/API/CONSTRAINT-SPACE/2');
+    if (spacedConstraintNameResponse.status !== 200 || spacedConstraintNameResponse.body !== '2') {
+      throw new Error(`generated W2 route constraint name was whitespace-normalized unlike Fiber: ${JSON.stringify(spacedConstraintNameResponse)}`);
+    }
     const regexResponse = await requestPath('/API/CODES/AB123');
     if (regexResponse.status !== 200 || regexResponse.body !== 'AB123') {
       throw new Error(`generated W2 regex route returned an unexpected response: ${JSON.stringify(regexResponse)}`);

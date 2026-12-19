@@ -278,6 +278,11 @@ test-w2-datetime-constraint-parity:
 	go test -count=1 ./W2 -run '^TestFiberDateTimeConstraintParityFixture$$'
 	$(MAKE) -s goose-test-file TEST_FILE=W2/W2_test.goose
 
+# Fiber-backed Go oracle and Goose checks for route constraint argument semantics.
+test-w2-route-constraint-parity:
+	cd W2/internal/example1 && go test -count=1 -run '^TestFiberRouteConstraintParityFixture$$' .
+	$(MAKE) -s goose-test-file TEST_FILE=W2/FiberRouteConstraint_test.goose
+
 # Goose SMTP/MIME parity with the synchronous W mail helpers, using a local STARTTLS peer.
 test-w2-mail:
 	go test -count=1 ./W -run '^TestMailerSendSyncBCCLocalFixture$$'
