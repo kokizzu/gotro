@@ -109,7 +109,7 @@ framing. `W2HttpServer::ParseRequest` applies the Go server's
 default 1 MiB request-header cap before delegating to goose-http and returns
 431 for oversized headers; a positive caller limit can override it. The W2
 server adapter also accepts CONNECT authority form without a Host header and
-preserves the method, target, headers, and effective host like Go. Fifty
+preserves the method, target, headers, and effective host like Go. Fifty-six
 shared server-status cases cover Go method/host/header validation and protocol
 boundaries, including a 2 MiB header rejected by the Go server and W2 shim.
 The adapter also accepts Go's observed `PRI * HTTP/2.0` request and preserves
@@ -118,6 +118,9 @@ model has no `ProtoMajor` field.
 For malformed query escapes, the adapter validates an encoded copy but returns
 the original target; `W2Http::RequestParseForm` keeps valid pairs and reports a
 partial error like Go. Malformed path escapes remain rejected.
+The adapter widens goose-http's parser head, line, field-count, and body limits
+to match Go's 1 MiB default request-header cap and unbounded default request
+bodies; callers can override the header cap.
 `W2HttpServer::CrossOriginProtection` adds Go-oracle coverage for safe methods,
 fetch metadata, Origin host matching, trusted origins, and direct ServeMux
 bypass patterns: 49 policy cases and 20 origin-validation cases. Goose exposes

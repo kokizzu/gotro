@@ -901,14 +901,17 @@ tests, also have no equivalent Goose server hooks. `WriteErrorResponse` and
 server lifecycle. `FinishResponseWithoutContentLength`
 mirrors a nil `Content-Length` header: it uses chunked framing for HTTP/1.1 and
 close-delimited framing for HTTP/1.0 while retaining content sniffing. A shared
-fixture covers GET, HEAD, empty-body, 204, and HTTP/1.0 variants. Another 50
+fixture covers GET, HEAD, empty-body, 204, and HTTP/1.0 variants. Another 56
 shared cases exercise live server statuses for method, Host, protocol-version,
 and header validation plus unsupported request transfer encodings. They include
 extension and malformed method tokens, control and high-byte Host/header
 fields, tab handling in header names and values, HTTP/0.9 and HTTP/2/3 requests,
-the HTTP/2 PRI preface, CONNECT authority form, and a 2 MiB header rejected with
-431. `W2HttpServer::ParseRequest` applies Go's default 1 MiB request-header cap
-before calling goose-http; callers can provide a positive custom cap. The Go
+the HTTP/2 PRI preface, CONNECT authority form, 9 KiB headers and request lines,
+101 header fields, a 17-byte method, a body over 1 MiB, and a 2 MiB header
+rejected with 431. `W2HttpServer::ParseRequest` applies Go's default 1 MiB
+request-header cap and widens goose-http's standalone parser limits to match;
+callers can provide a positive custom header cap. It does not impose a request
+body limit, matching Go's server default. The Go
 server accepts the PRI preface and CONNECT request with status 200. Goose's
 server adapter now accepts CONNECT authority form without a Host header,
 preserves the method, target, and header slices from the original request, and

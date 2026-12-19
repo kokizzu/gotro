@@ -899,6 +899,27 @@ fn verify_net_http_server_request_status() {
             request_text.append("GET / HTTP/1.1\r\nHost: foo\r\nFoo: ");
             for _ in 2097152 { request_text.push('x'); }
             request_text.append("\r\n\r\n");
+        } else if fields[1] == "@large-header" {
+            request_text.append("GET / HTTP/1.1\r\nHost: foo\r\nX-Large: ");
+            for _ in 9000 { request_text.push('x'); }
+            request_text.append("\r\n\r\n");
+        } else if fields[1] == "@many-headers" {
+            request_text.append("GET / HTTP/1.1\r\nHost: foo\r\n");
+            for _ in 101 { request_text.append("X: y\r\n"); }
+            request_text.append("\r\n");
+        } else if fields[1] == "@long-line" {
+            request_text.append("GET /");
+            for _ in 9000 { request_text.push('x'); }
+            request_text.append(" HTTP/1.1\r\nHost: foo\r\n\r\n");
+        } else if fields[1] == "@long-method" {
+            for _ in 17 { request_text.push('M'); }
+            request_text.append(" / HTTP/1.1\r\nHost: foo\r\n\r\n");
+        } else if fields[1] == "@long-method-malformed-query" {
+            for _ in 17 { request_text.push('M'); }
+            request_text.append(" /items?bad=%ZZ&good=query HTTP/1.1\r\nHost: foo\r\n\r\n");
+        } else if fields[1] == "@large-body" {
+            request_text.append("POST / HTTP/1.1\r\nHost: foo\r\nContent-Length: 1048577\r\n\r\n");
+            for _ in 1048577 { request_text.push('x'); }
         } else { request_text = net_http_decode_request_escapes(fields[1]); }
         let request, status = W2HttpServer::ParseRequest(request_text);
         if status != S::AsI(fields[3]) {
@@ -934,14 +955,44 @@ fn verify_net_http_server_request_status() {
             assert(!valid && form_ok && post_form_ok);
             assert(form_json == "{\"good\":[\"query\"]}" && post_form_json == "{}");
         }
+        if fields[0] == "host-header-over-8k-under-go-limit" {
+            let large_header, found = http::field_of(request, "X-Large");
+            assert(found && large_header.len == 9000);
+        }
+        if fields[0] == "header-count-over-100-under-go-limit" {
+            assert(request.fields.len > 600);
+        }
+        if fields[0] == "request-line-over-8k-under-go-limit" {
+            assert(request.target.len == 9001);
+        }
+        if fields[0] == "method-over-16-bytes-under-go-limit" {
+            assert(request.method == "MMMMMMMMMMMMMMMMM" && request.target == "/");
+        }
+        if fields[0] == "long-method-with-malformed-query" {
+            assert(request.method == "MMMMMMMMMMMMMMMMM");
+            assert(request.target == "/items?bad=%ZZ&good=query");
+            let form, post_form, valid = W2Http::RequestParseForm(request, "");
+            let form_json, form_ok = X::AnyToJson(form);
+            let post_form_json, post_form_ok = X::AnyToJson(post_form);
+            assert(!valid && form_ok && post_form_ok);
+            assert(form_json == "{\"good\":[\"query\"]}" && post_form_json == "{}");
+        }
+        if fields[0] == "request-body-over-1m" {
+            assert(request.body == 1048577);
+        }
         cases++;
     }
-    assert(cases == 50);
+    assert(cases == 56);
     let ordinary_request = "GET / HTTP/1.1\r\nHost: foo\r\n\r\n";
     let _, default_limit_status = W2HttpServer::ParseRequest(ordinary_request);
     let _, strict_limit_status = W2HttpServer::ParseRequest(ordinary_request, 1);
     let _, negative_limit_status = W2HttpServer::ParseRequest(ordinary_request, -1);
     assert(default_limit_status == 200 && strict_limit_status == 431 && negative_limit_status == 200);
+    var large_header_request: u8[>..] = "GET / HTTP/1.1\r\nHost: foo\r\nX-Large: ";
+    for _ in 9000 { large_header_request.push('x'); }
+    large_header_request.append("\r\n\r\n");
+    let _, custom_limit_status = W2HttpServer::ParseRequest(large_header_request, 8192);
+    assert(custom_limit_status == 431);
 }
 
 fn verify_net_http_set_cookie_write() {

@@ -7312,8 +7312,8 @@ func TestW2SharedNetHTTPDisableContentLengthParity(t *testing.T) {
 
 func TestW2SharedNetHTTPServerRequestStatusParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_server_request_status.tsv", 4, "|")
-	if len(rows) != 50 {
-		t.Fatalf("shared server request status cases = %d, want 50", len(rows))
+	if len(rows) != 56 {
+		t.Fatalf("shared server request status cases = %d, want 56", len(rows))
 	}
 	connectRequests := make(chan [4]string, 1)
 	priRequests := make(chan [5]string, 1)
@@ -7325,7 +7325,7 @@ func TestW2SharedNetHTTPServerRequestStatusParity(t *testing.T) {
 		if request.Method == "PRI" {
 			priRequests <- [5]string{request.Method, request.RequestURI, request.Proto, request.Host, strconv.FormatBool(request.Close)}
 		}
-		if request.RequestURI == "/items?bad=%ZZ&good=query" {
+		if strings.Contains(request.RequestURI, "bad=%ZZ&good=query") {
 			err := request.ParseForm()
 			queryRequests <- [4]string{request.Method, request.RequestURI, request.Form.Get("good"), strconv.FormatBool(err == nil)}
 		}
@@ -7335,8 +7335,28 @@ func TestW2SharedNetHTTPServerRequestStatusParity(t *testing.T) {
 	for _, fields := range rows {
 		t.Run(fields[0], func(t *testing.T) {
 			requestText := decodeResponseHeaderFixtureEscapes(fields[1])
-			if fields[1] == "@oversize" {
+			switch fields[1] {
+			case "@oversize":
 				requestText = "GET / HTTP/1.1\r\nHost: foo\r\nFoo: " + strings.Repeat("x", 1<<21) + "\r\n\r\n"
+			case "@large-header":
+				requestText = "GET / HTTP/1.1\r\nHost: foo\r\nX-Large: " + strings.Repeat("x", 9000) + "\r\n\r\n"
+			case "@many-headers":
+				var request strings.Builder
+				request.WriteString("GET / HTTP/1.1\r\nHost: foo\r\n")
+				for range 101 {
+					request.WriteString("X: y\r\n")
+				}
+				request.WriteString("\r\n")
+				requestText = request.String()
+			case "@long-line":
+				requestText = "GET /" + strings.Repeat("x", 9000) + " HTTP/1.1\r\nHost: foo\r\n\r\n"
+			case "@long-method":
+				requestText = strings.Repeat("M", 17) + " / HTTP/1.1\r\nHost: foo\r\n\r\n"
+			case "@long-method-malformed-query":
+				requestText = strings.Repeat("M", 17) + " /items?bad=%ZZ&good=query HTTP/1.1\r\nHost: foo\r\n\r\n"
+			case "@large-body":
+				body := strings.Repeat("x", (1<<20)+1)
+				requestText = fmt.Sprintf("POST / HTTP/1.1\r\nHost: foo\r\nContent-Length: %d\r\n\r\n%s", len(body), body)
 			}
 			conn, err := net.Dial("tcp", server.Listener.Addr().String())
 			if err != nil {
@@ -7381,10 +7401,14 @@ func TestW2SharedNetHTTPServerRequestStatusParity(t *testing.T) {
 					t.Fatal("net/http server handler did not receive PRI request")
 				}
 			}
-			if fields[0] == "host-malformed-query-percent-escape" {
+			if fields[0] == "host-malformed-query-percent-escape" || fields[0] == "long-method-with-malformed-query" {
 				select {
 				case got := <-queryRequests:
-					want := [4]string{"GET", "/items?bad=%ZZ&good=query", "query", "false"}
+					wantMethod := "GET"
+					if fields[0] == "long-method-with-malformed-query" {
+						wantMethod = strings.Repeat("M", 17)
+					}
+					want := [4]string{wantMethod, "/items?bad=%ZZ&good=query", "query", "false"}
 					if got != want {
 						t.Errorf("net/http malformed-query method/URI/good/valid = %q/%q/%q/%q, want %q/%q/%q/%q",
 							got[0], got[1], got[2], got[3], want[0], want[1], want[2], want[3])
