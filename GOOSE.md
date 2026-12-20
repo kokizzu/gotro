@@ -40,10 +40,11 @@ migration CLI.
 ## Current coverage
 
 ClickHouse's supported nested JSON shapes and depth limits are documented in
-`D/Ch/README.md`. Tuple fields in `Array(Map(...))` values can contain a nested
-Tuple layer whose fields can contain one further Tuple layer; fields at that
-deepest level must be supported scalars. Deeper nesting and compound leaves in
-these further Tuple layers remain unsupported.
+`D/Ch/README.md`. Tuple fields in `Array(Map(...))` values can recurse through
+the 64-level type-depth bound when their leaves are supported scalars, scalar
+arrays, or Maps with supported scalar values. Compound array leaves and
+compound Map values inside those recursively nested Tuple fields remain
+unsupported.
 
 | Go package | Goose coverage | Notes |
 | --- | --- | --- |
@@ -1409,10 +1410,12 @@ Tuple-field Map chains are
 decoded iteratively through the 64-level overall type-depth bound when their
 leaves are supported scalars or scalar arrays. Tuple fields support
 `Array(Tuple(...))` when tuple members are supported scalars, scalar arrays, or
-Maps with supported scalar/scalar-array values (including nested Maps), and
-recursively nested Tuple members through the 64-level type-depth bound when
-their leaves use those supported scalar, scalar-array, or Map shapes, including
-nullable values and nested Maps. Map members may also hold nullable Tuples whose
+Maps with supported scalar/scalar-array values (including nested Maps). For
+recursively nested Tuple members, leaves may be supported scalars, scalar
+arrays, or Maps with supported scalar values through the 64-level type-depth
+bound; arrays of tuples and compound Map values inside those recursive Tuple
+shapes are not supported.
+Map members may also hold nullable Tuples whose
 fields use supported scalars, scalar arrays, or Maps with supported
 scalar/scalar-array values, including nested Maps. Other Map fields and Tuples
 also support those leaves. Top-level and Tuple-field `Array(Map(...))` columns support
@@ -1421,9 +1424,10 @@ Tuples with supported scalar or scalar-array fields, or Tuples
 whose fields use supported scalar, scalar-array, and Map shapes, or nested
 Maps whose terminal values are supported scalars or scalar arrays. Nullable
 values and nested Maps inside Tuple fields are supported. Tuple arrays used as
-Map values also support one level of nested Tuple fields with scalar or
-scalar-array members and Map fields with supported scalar values; deeper
-compound combinations inside those tuple arrays remain unsupported. Scalar native
+Map values also support recursively nested Tuple fields through the 64-level
+type-depth bound when the leaves are supported scalars, scalar arrays, or Maps
+with supported scalar values. Arrays of tuples and compound Map values inside
+those recursively nested Tuple fields remain unsupported. Scalar native
 `DateTime`/`DateTime64` text accessors and nested JSON readers load IANA timezone
 data and apply daylight-saving rules, using the server Hello timezone when the
 type is unqualified. The UTC-specific accessors remain strict, and raw epoch

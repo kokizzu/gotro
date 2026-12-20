@@ -127,17 +127,19 @@ scalar-array, or Map types, including nullable values and nested Maps inside
 those Tuple fields. Nested Map values whose terminal values are supported
 scalars or scalar arrays are also supported through the 64-level type-depth
 bound. Tuple arrays used as Map values accept scalar and scalar-array fields,
-and Map fields with supported scalar values. A nested Tuple field may contain
-one nested Tuple layer whose fields may contain one further Tuple layer; fields
-at the deepest level must be supported scalars. Scalar arrays and supported
-Map fields remain available beside those nested Tuple fields. Deeper nesting
-and compound leaves inside the further Tuple layers are not supported yet.
+and Map fields with supported scalar values. Nested Tuple fields recurse
+through the 64-level type-depth bound when their leaves are supported scalars
+or scalar arrays, or Maps with supported scalar values. Compound array leaves
+and compound Map values inside recursively nested Tuple fields are not
+supported yet.
 Inside
 `Array(Tuple(...))`, Map members support scalar and scalar-array values,
 including nullable values and nested Maps. Map members can also hold nullable
 Tuples whose fields use supported scalars, scalar arrays, or Maps with supported
-scalar/scalar-array values, including nested Maps. Nested Tuple members can
-recurse through the 64-level type-depth bound with those supported leaves.
+scalar/scalar-array values, including nested Maps. Recursively nested Tuple
+members can reach the 64-level type-depth bound when their leaves are supported
+scalars, scalar arrays, or Maps with supported scalar values; arrays of tuples
+and compound Map values inside those recursive Tuple shapes are not supported.
 Arrays deeper than
 128 dimensions are not supported yet. Map values may be nested Maps or Tuples
 with supported fields, or arrays of supported tuples. Tuple-field Map chains

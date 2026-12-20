@@ -1,2 +1,2 @@
-{"values":[{"records":[{"id":1,"scores":[2,3],"metadata":{"label":"alpha","details":{"score":4,"marker":{"depth":9,"note":"leaf-a"}}},"labels":{"a":5}},{"id":2,"scores":[],"metadata":{"label":"beta","details":null},"labels":{"b":7}}]},{}]}
+{"values":[{"records":[{"id":1,"scores":[2,3],"metadata":{"label":"alpha","details":{"score":4,"marker":{"depth":9,"leaf":{"value":12,"samples":[15,16],"labels":{"deep":11}}}}},"labels":{"a":5}},{"id":2,"scores":[],"metadata":{"label":"beta","details":null},"labels":{"b":7}}]},{}]}
 {"values":[]}
