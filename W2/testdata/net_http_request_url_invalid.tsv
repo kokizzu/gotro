@@ -13,3 +13,20 @@ host-backslash|http://example.test\path/
 escaped-ascii-host-byte|http://example.test%3A80/
 escaped-slash-in-zone|http://[fe80::1%25eth0%2F]/
 empty-ipv6-zone|http://[fe80::1%25]/
+leading-space-before-scheme| http://foo.com
+invalid-scheme-underscore|cache_object://foo
+scheme-starts-with-digit|1http://foo.com
+host-space|http://a b.com/
+escaped-ascii-port|http://[::1]:%38%30
+escaped-ipv6-address|http://[%10::1]
+unescaped-ipv6-zone-percent|http://[fe80::1%foo]
+text-after-ipv6-bracket|http://[::1]a
+escape-after-ipv6-bracket|http://[::1]%23
+ipv6-bracket-after-host|http://example.com[::1]
+non-address-in-ipv6-groups|http://[0:0::test.com]:80/
+too-many-ipv6-groups|http://[1:2:3:4:5:6:7:8:9]/
+unbracketed-ipv6-host|https://1:2:3:4:5:6:7:8
+second-host-port-colon|https://example.com:80:
+bad-ipv4-tail-in-ipv6|http://[::ffff:192.168.0.1000]/
+domain-name-in-ipv6-brackets|http://[test.com]/
+escaped-ascii-in-ipv4-host|http://192.168.0.%31/

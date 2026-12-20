@@ -864,12 +864,12 @@ func TestW2SharedNetHTTPRequestURLResolveReferenceParity(t *testing.T) {
 			}
 		})
 	}
-	if len(rows) != 30 {
-		t.Fatalf("URL ResolveReference fixture cases = %d, want 30", len(rows))
+	if len(rows) != 37 {
+		t.Fatalf("URL ResolveReference fixture cases = %d, want 37", len(rows))
 	}
 	invalidRows := readDelimitedParityRows(t, "net_http_request_url_invalid.tsv", 2, "|")
-	if len(invalidRows) != 14 {
-		t.Fatalf("invalid URL fixture cases = %d, want 14", len(invalidRows))
+	if len(invalidRows) != 31 {
+		t.Fatalf("invalid URL fixture cases = %d, want 31", len(invalidRows))
 	}
 	for _, fields := range invalidRows {
 		if _, err := url.Parse(fields[1]); err == nil {

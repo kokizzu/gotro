@@ -29,3 +29,10 @@ ipv6-zone-authority|http://[fe80::1%25eth0]/a|b|http://[fe80::1%25eth0]/b
 ipv6-literal-authority|http://[::1]/a|b|http://[::1]/b
 ipv4-mapped-ipv6-authority|http://[::ffff:192.0.2.1]/a|b|http://[::ffff:192.0.2.1]/b
 escaped-unicode-host|http://b%C3%BCcher.example/a|b|http://b%C3%BCcher.example/b
+empty-host-port|http://x:/a|b|http://x:/b
+encoded-user-at|http://j%40ne:password@google.com/a|b|http://j%40ne:password@google.com/b
+encoded-user-question|http://%3Fam:pa%3Fsword@google.com/a|b|http://%3Fam:pa%3Fsword@google.com/b
+file-path-with-colon|file:///C:/FooBar/Baz.txt|next|file:///C:/FooBar/next
+punctuation-host|scheme://!$&'()*+,;=hello!:1/path|next|scheme://!$&'()*+,;=hello!:1/next
+opaque-escaped-slashes|http:%2f%2fwww.google.com/?q=go+language|#frag|http:%2f%2fwww.google.com/?q=go+language#frag
+literal-brackets-in-path|http://example.com/oid/[order_id]|next|http://example.com/oid/next

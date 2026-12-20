@@ -2621,7 +2621,7 @@ fn main() {
         assert(W2::RequestURLString(resolved_url) == fields[3]);
         url_resolve_cases++;
     }
-    assert(url_resolve_cases == 30);
+    assert(url_resolve_cases == 37);
     let invalid_url_fixture = L::ReadFile("W2/testdata/net_http_request_url_invalid.tsv");
     assert(invalid_url_fixture.len > 0);
     let invalid_url_lines = S::Split(invalid_url_fixture, "\n");
@@ -2636,7 +2636,7 @@ fn main() {
         assert(invalid_url.Path.len == 0 && invalid_url.RawPath.len == 0);
         invalid_url_cases++;
     }
-    assert(invalid_url_cases == 14);
+    assert(invalid_url_cases == 31);
     var invalid_control_url = W2::RequestURLInfo { .. };
     assert(!W2::RequestURLParse("/bad\npath", invalid_control_url));
     var malformed_query_url = W2::RequestURLInfo { .. };

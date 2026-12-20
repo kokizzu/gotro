@@ -1164,7 +1164,7 @@ it preserves RawPath and RawFragment hints and leaves RawQuery undecoded, like
 escapes, invalid IPv6 literals, invalid host bytes or ports, or a colon in the
 first relative-path segment. `RequestURLResolveReference` fills caller-owned
 output with Go's scheme, authority, dot-segment, query, and fragment resolution
-behavior. Shared cases cover 30 relative, absolute, scheme-relative, escaped,
+behavior. Shared cases cover 37 relative, absolute, scheme-relative, escaped,
 opaque, and inherited-reference forms.
 Request targets do not split fragments, matching Go's `ParseRequestURI` input
 contract; a literal `#` remains part of the path. `RequestURLInfo` and its
