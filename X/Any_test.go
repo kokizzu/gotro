@@ -161,7 +161,7 @@ func TestNonFiniteJSONMapConverters(t *testing.T) {
 
 func TestGoMessagePackMatchesXAnyWireFixture(t *testing.T) {
 	goWire := []byte{0x93, 0xD3, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xF9, 0xC4, 0x02, 0x00, 0xFF, 0x92, 0xC3, 0xA2, 'o', 'k'}
-	gooseWire := []byte{0x93, 0xF9, 0xC4, 0x02, 0x00, 0xFF, 0x92, 0xC3, 0xA2, 'o', 'k'}
+	gooseWire := []byte{0x93, 0xD3, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xF9, 0xC4, 0x02, 0x00, 0xFF, 0x92, 0xC3, 0xA2, 'o', 'k'}
 	value := []any{int64(-7), []byte{0, 0xFF}, []any{true, "ok"}}
 	got, err := msgpack.Marshal(value)
 	if err != nil {
@@ -169,6 +169,9 @@ func TestGoMessagePackMatchesXAnyWireFixture(t *testing.T) {
 	}
 	if !bytes.Equal(got, goWire) {
 		t.Fatalf("Go MessagePack fixture changed: want=% X got=% X", goWire, got)
+	}
+	if !bytes.Equal(gooseWire, goWire) {
+		t.Fatalf("Goose dynamic Any fixture differs from Go: Go=% X Goose=% X", goWire, gooseWire)
 	}
 	wantJSON, err := json.Marshal(value)
 	if err != nil {
@@ -186,6 +189,38 @@ func TestGoMessagePackMatchesXAnyWireFixture(t *testing.T) {
 		if !bytes.Equal(gotJSON, wantJSON) {
 			t.Fatalf("Go MessagePack semantic round trip mismatch for % X: want=%s got=%s", wire, wantJSON, gotJSON)
 		}
+	}
+}
+
+func TestToMsgpDynamic64BitIntegerWire(t *testing.T) {
+	value := []any{int64(-7), uint64(1)}
+	want := []byte{
+		0x92,
+		0xD3, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xF9,
+		0xCF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01,
+	}
+	if got := ToMsgp(value); !bytes.Equal(got, want) {
+		t.Fatalf("Go dynamic int64/uint64 MessagePack mismatch: want=% X got=% X", want, got)
+	}
+
+	mapValue := map[int64]any{-2: int64(3)}
+	wantMap := []byte{
+		0x81,
+		0xD3, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFE,
+		0xD3, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03,
+	}
+	if got := ToMsgp(mapValue); !bytes.Equal(got, wantMap) {
+		t.Fatalf("Go dynamic int64 map MessagePack mismatch: want=% X got=% X", wantMap, got)
+	}
+
+	unsignedMapValue := map[uint64]any{1: int64(3)}
+	wantUnsignedMap := []byte{
+		0x81,
+		0xCF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01,
+		0xD3, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03,
+	}
+	if got := ToMsgp(unsignedMapValue); !bytes.Equal(got, wantUnsignedMap) {
+		t.Fatalf("Go dynamic uint64 map MessagePack mismatch: want=% X got=% X", wantUnsignedMap, got)
 	}
 }
 

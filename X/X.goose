@@ -371,16 +371,26 @@ fn AnyFromMsgpTree(tree: S::MsgpTree&, node_index: i64) -> Any, bool {
     return AnyFromMsgp(encoded);
 }
 
-// AnyToMsgp returns canonical MessagePack for a scalar or copies the
-// opaque MessagePack fallback.
+// AnyToMsgp returns Go-compatible MessagePack for scalar 64-bit integers and
+// copies the opaque MessagePack fallback.
+fn any_msgp_append_int64(out: u8[>..]&, value: i64) {
+    out.push(0xD3);
+    binary::write_i64be(out, value);
+}
+
+fn any_msgp_append_uint64(out: u8[>..]&, value: u64) {
+    out.push(0xCF);
+    binary::write_u64be(out, value);
+}
+
 fn AnyToMsgp(value: Any&) -> u8[>..] {
     var encoded: u8[>..] = [];
     if value.kind == AnyTag.Invalid { return encoded; }
     if value.kind == AnyTag.MessagePack && !AnyIsValid(value) { return encoded; }
     if value.kind == AnyTag.Null { S::MsgpAppendNil(encoded); }
     else if value.kind == AnyTag.Bool { S::MsgpAppendBool(encoded, value.scalar_value != 0); }
-    else if value.kind == AnyTag.Int { S::MsgpAppendInt(encoded, value.scalar_value as! i64); }
-    else if value.kind == AnyTag.UInt { S::MsgpAppendUInt(encoded, value.scalar_value); }
+    else if value.kind == AnyTag.Int { any_msgp_append_int64(encoded, value.scalar_value as! i64); }
+    else if value.kind == AnyTag.UInt { any_msgp_append_uint64(encoded, value.scalar_value); }
     else if value.kind == AnyTag.Float { S::MsgpAppendFloat64(encoded, value.float_value); }
     else if value.kind == AnyTag.String { S::MsgpAppendString(encoded, value.data); }
     else if value.kind == AnyTag.Binary { S::MsgpAppendBinary(encoded, value.data); }
@@ -539,8 +549,8 @@ fn any_append_msgp(out: u8[>..]&, value: Any&) -> bool {
     if !AnyIsValid(value) { return false; }
     if value.kind == AnyTag.Null { S::MsgpAppendNil(out); }
     else if value.kind == AnyTag.Bool { S::MsgpAppendBool(out, value.scalar_value != 0); }
-    else if value.kind == AnyTag.Int { S::MsgpAppendInt(out, value.scalar_value as! i64); }
-    else if value.kind == AnyTag.UInt { S::MsgpAppendUInt(out, value.scalar_value); }
+    else if value.kind == AnyTag.Int { any_msgp_append_int64(out, value.scalar_value as! i64); }
+    else if value.kind == AnyTag.UInt { any_msgp_append_uint64(out, value.scalar_value); }
     else if value.kind == AnyTag.Float { S::MsgpAppendFloat64(out, value.float_value); }
     else if value.kind == AnyTag.String { S::MsgpAppendString(out, value.data); }
     else if value.kind == AnyTag.Binary { S::MsgpAppendBinary(out, value.data); }
@@ -783,21 +793,9 @@ fn AnyMapBegin() -> AnyMapBuilder {
     return AnyMapBuilder { .. };
 }
 
-// Positive signed keys use MessagePack's signed integer markers so their
-// original signedness remains available to formatters such as AnyToJson5.
+// Signed dynamic map keys retain Go's fixed-width int64 MessagePack encoding.
 fn any_append_msgp_signed_map_key(out: u8[>..]&, value: i64) {
-    if value < 0 { S::MsgpAppendInt(out, value); }
-    else if value <= 0x7F { out.push(0xD0); out.push(value as! u8); }
-    else if value <= 0x7FFF {
-        out.push(0xD1);
-        binary::write_i16be(out, value as! i16);
-    } else if value <= 0x7FFFFFFF {
-        out.push(0xD2);
-        binary::write_i32be(out, value as! i32);
-    } else {
-        out.push(0xD3);
-        binary::write_i64be(out, value);
-    }
+    any_msgp_append_int64(out, value);
 }
 
 fn AnyMapAppend(builder: AnyMapBuilder&, key: Any&, value: Any&) -> bool {
@@ -827,7 +825,7 @@ fn AnyMapAppendInt(builder: AnyMapBuilder&, key: i64, value: Any&) -> bool {
 
 fn AnyMapAppendUInt(builder: AnyMapBuilder&, key: u64, value: Any&) -> bool {
     if !AnyIsValid(value) { return false; }
-    S::MsgpAppendUInt(builder.items, key);
+    any_msgp_append_uint64(builder.items, key);
     if !any_append_msgp(builder.items, value) { return false; }
     builder.count++;
     return true;

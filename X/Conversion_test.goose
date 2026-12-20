@@ -247,7 +247,7 @@ fn main() {
     let _, any_truncated_ok = X::AnyFromMsgp("\xD9\x03x");
     assert(!any_trailing_ok && !any_truncated_ok);
     let go_msgpack_fixture = "\x93\xD3\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xF9\xC4\x02\x00\xFF\x92\xC3\xA2ok";
-    let goose_msgpack_fixture = "\x93\xF9\xC4\x02\x00\xFF\x92\xC3\xA2ok";
+    let goose_msgpack_fixture = "\x93\xD3\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xF9\xC4\x02\x00\xFF\x92\xC3\xA2ok";
     let go_fixture_any, go_fixture_ok = X::AnyFromMsgp(go_msgpack_fixture);
     assert(go_fixture_ok && X::AnyMessagePack(go_fixture_any) == go_msgpack_fixture);
     let go_fixture_items, go_fixture_items_ok = X::AnyArrayAt(go_fixture_any, 2);
@@ -586,6 +586,8 @@ fn main() {
     assert(X::ToI(tagged_numeric_text) == -42);
     assert(X::ToBool(tagged_off_text) && !X::ToBool(tagged_false_text));
     assert(X::ToS(tagged_string) == "value 世界");
+    assert(X::AnyToMsgp(tagged_signed) == "\xD3\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x85");
+    assert(X::AnyToMsgp(tagged_unsigned) == "\xCF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF");
     assert(X::AnyToMsgp(tagged_signed) == X::AnyMessagePack(any_signed));
     let tagged_signed_min_wire = X::AnyToMsgp(tagged_signed_min);
     let tagged_signed_min_decoded, tagged_signed_min_decoded_ok = X::AnyFromMsgp(tagged_signed_min_wire);
@@ -601,9 +603,22 @@ fn main() {
     let tagged_noncanonical_map, tagged_noncanonical_map_ok = X::AnyMapFromMsgp(tagged_noncanonical_map_wire);
     let tagged_two = X::AnyInt(2);
     assert(tagged_noncanonical_map_ok && X::AnyMapSetString(tagged_noncanonical_map, "extra", tagged_two));
-    assert(X::AnyMapToMsgp(tagged_noncanonical_map) == "\x82\xA1n\xCC\x01\xA5extra\x02");
+    assert(X::AnyMapToMsgp(tagged_noncanonical_map) == "\x82\xA1n\xCC\x01\xA5extra\xD3\x00\x00\x00\x00\x00\x00\x00\x02");
     assert(X::AnyMapDeleteString(tagged_noncanonical_map, "extra"));
     assert(X::AnyMapToMsgp(tagged_noncanonical_map) == tagged_noncanonical_map_wire);
+    var tagged_negative_key_builder = X::AnyMapBegin();
+    let tagged_three = X::AnyInt(3);
+    assert(X::AnyMapAppendInt(tagged_negative_key_builder, -2, tagged_three));
+    let tagged_negative_key_map = X::AnyMapFinish(tagged_negative_key_builder);
+    assert(X::AnyMapToMsgp(tagged_negative_key_map) == "\x81\xD3\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFE\xD3\x00\x00\x00\x00\x00\x00\x00\x03");
+    var tagged_positive_key_builder = X::AnyMapBegin();
+    assert(X::AnyMapAppendInt(tagged_positive_key_builder, 2, tagged_three));
+    let tagged_positive_key_map = X::AnyMapFinish(tagged_positive_key_builder);
+    assert(X::AnyMapToMsgp(tagged_positive_key_map) == "\x81\xD3\x00\x00\x00\x00\x00\x00\x00\x02\xD3\x00\x00\x00\x00\x00\x00\x00\x03");
+    var tagged_unsigned_key_builder = X::AnyMapBegin();
+    assert(X::AnyMapAppendUInt(tagged_unsigned_key_builder, 1, tagged_three));
+    let tagged_unsigned_key_map = X::AnyMapFinish(tagged_unsigned_key_builder);
+    assert(X::AnyMapToMsgp(tagged_unsigned_key_map) == "\x81\xCF\x00\x00\x00\x00\x00\x00\x00\x01\xD3\x00\x00\x00\x00\x00\x00\x00\x03");
     let tagged_malformed = X::Any { kind: X::AnyTag.MessagePack, data: "\xC1", .. };
     assert(!X::AnyIsValid(tagged_malformed) && X::AnyToMsgp(tagged_malformed).len == 0);
 
