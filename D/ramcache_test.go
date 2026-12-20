@@ -1,6 +1,8 @@
 package D
 
 import (
+	"fmt"
+	"hash/fnv"
 	"reflect"
 	"strings"
 	"testing"
@@ -139,6 +141,40 @@ func TestRamCacheKeyLengthBoundary(t *testing.T) {
 	}
 	if got := cache.GetValue(maxKey); got != "within limit" {
 		t.Fatalf("maximum-length key value = %#v, want preserved value", got)
+	}
+}
+
+func TestRamCacheShardedCapacityEviction(t *testing.T) {
+	cache := NewRamCache(time.Minute, 1)
+	defer cache.evictionLogic.Close()
+	if got := cache.evictionLogic.Capacity(); got > 1<<20 {
+		t.Fatalf("initial cache capacity = %d bytes, exceeds 1 MiB limit", got)
+	}
+
+	keys := make([]string, 0, 35)
+	var targetShard uint64
+	for candidate := 10_000_000; len(keys) < 35; candidate++ {
+		key := fmt.Sprintf("capacity-shard-%08d", candidate)
+		hasher := fnv.New64a()
+		_, _ = hasher.Write([]byte(key))
+		shard := hasher.Sum64() & 1023
+		if len(keys) == 0 {
+			targetShard = shard
+		}
+		if shard != targetShard {
+			continue
+		}
+		if !cache.SetValueTTL(key, int64(len(keys)), 60) {
+			t.Fatalf("SetValueTTL(%q) failed", key)
+		}
+		keys = append(keys, key)
+	}
+
+	if got := cache.GetValue(keys[0]); got != nil {
+		t.Fatalf("oldest key in a full shard = %#v, want eviction", got)
+	}
+	if got := cache.GetValue(keys[len(keys)-1]); got != int64(len(keys)-1) {
+		t.Fatalf("newest key value = %#v, want %d", got, len(keys)-1)
 	}
 }
 

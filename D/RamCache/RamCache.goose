@@ -15,12 +15,14 @@ namespace RamCache;
 // adds a four-byte length header for each record.
 const CacheEntryOverhead: i64 = 23;
 const CacheMaxKeyLength:  i64 = 65535;
+const CacheShardCount:    i64 = 1024;
+const CacheShardMask:     u64 = 1023;
 const CacheHashOffset:    u64 = 14695981039346656037;
 const CacheHashPrime:     u64 = 1099511628211;
 
 // Cache is a caller-owned, single-threaded counterpart to D.RamCache. Its
-// compact key index is bounded by max_bytes; values use D/Dummy's tagged types,
-// including owned MessagePack values from X::Any.
+// key/marker budget uses per-shard FIFO eviction in Init and a global byte cap
+// in InitBytes; values use D/Dummy's tagged types, including owned X::Any data.
 root struct Cache {
     key_bytes:        u8[>..]   = [],
     key_offsets:      i64[>..]  = [],
@@ -47,6 +49,8 @@ root struct Cache {
     live_entries:     i64       = 0,
     ttl_seconds:      i64       = 0,
     max_bytes:        i64       = 0,
+    shard_max_bytes:  i64       = 0,
+    shard_used_bytes: i64[>..]  = [],
     used_bytes:       i64       = 0,
     next_write:       i64       = 1,
     live_key_bytes:   i64       = 0,
@@ -82,6 +86,8 @@ fn ClearAll(cache: Cache&) {
     cache.order_head = 0;
     cache.live_entries = 0;
     cache.used_bytes = 0;
+    cache.shard_max_bytes = 0;
+    cache.shard_used_bytes = [];
     cache.next_write = 1;
     cache.live_key_bytes = 0;
     cache.live_value_bytes = 0;
@@ -99,7 +105,13 @@ fn InitBytes(cache: Cache&, ttl_seconds: i64, max_bytes: i64) -> bool {
 
 fn Init(cache: Cache&, ttl_seconds: i64, size_mb: i64) -> bool {
     if size_mb < 0 || size_mb > 8796093022207 { return false; }
-    return InitBytes(cache, ttl_seconds, size_mb * 1048576);
+    let max_bytes = size_mb * 1048576;
+    if !InitBytes(cache, ttl_seconds, max_bytes) { return false; }
+    if size_mb > 0 {
+        cache.shard_max_bytes = max_bytes / CacheShardCount;
+        for _ in CacheShardCount { cache.shard_used_bytes.push(0); }
+    }
+    return true;
 }
 
 fn key_hash(key: const u8[:]) -> u64 {
@@ -237,6 +249,10 @@ fn clear_slot(cache: Cache&, index: i64) {
     if cache.kinds[index] == Dummy::ValueKindMissing { return; }
     index_remove(cache, index);
     cache.used_bytes -= cache.entry_costs[index];
+    if cache.shard_used_bytes.len > 0 {
+        let shard = (cache.key_hashes[index] & CacheShardMask) as! i64;
+        cache.shard_used_bytes[shard] -= cache.entry_costs[index];
+    }
     cache.live_key_bytes -= cache.key_lengths[index];
     cache.live_value_bytes -= cache.value_lengths[index];
     cache.key_lengths[index] = 0;
@@ -287,7 +303,28 @@ fn oldest_entry(cache: Cache&) -> i64 {
     return -1;
 }
 
-fn make_room(cache: Cache&, cost: i64) -> bool {
+fn oldest_entry_in_shard(cache: Cache&, shard: i64) -> i64 {
+    for position in cache.order_head..cache.order_indices.len {
+        let index = cache.order_indices[position];
+        let order = cache.order_values[position];
+        if cache.kinds[index] == Dummy::ValueKindMissing || cache.write_order[index] != order { continue; }
+        if ((cache.key_hashes[index] & CacheShardMask) as! i64) == shard { return index; }
+    }
+    maybe_compact_order_queue(cache);
+    return -1;
+}
+
+fn make_room(cache: Cache&, cost: i64, hash: u64) -> bool {
+    if cache.shard_max_bytes > 0 {
+        let shard = (hash & CacheShardMask) as! i64;
+        if cost > cache.shard_max_bytes { return false; }
+        while cache.shard_used_bytes[shard] > cache.shard_max_bytes - cost {
+            let oldest = oldest_entry_in_shard(cache, shard);
+            if oldest < 0 { return false; }
+            clear_slot(cache, oldest);
+        }
+        return true;
+    }
     if cache.max_bytes == 0 { return true; }
     if cost > cache.max_bytes { return false; }
     while cache.used_bytes > cache.max_bytes - cost {
@@ -318,7 +355,7 @@ fn store_with_ttl(
     let is_new = index < 0;
     if is_new {
         let cost = key.len + CacheEntryOverhead;
-        if !make_room(cache, cost) { return false; }
+        if !make_room(cache, cost, hash) { return false; }
         if cache.free_count > 0 {
             cache.free_count -= 1;
             index = cache.free_indices[cache.free_count];
@@ -346,6 +383,10 @@ fn store_with_ttl(
         cache.key_hashes[index] = hash;
         cache.entry_costs[index] = cost;
         cache.used_bytes += cost;
+        if cache.shard_used_bytes.len > 0 {
+            let shard = (hash & CacheShardMask) as! i64;
+            cache.shard_used_bytes[shard] += cost;
+        }
     } else {
         cache.live_value_bytes -= cache.value_lengths[index];
     }

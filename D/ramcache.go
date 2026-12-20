@@ -36,6 +36,11 @@ type RamCache struct {
 
 func NewRamCache(dur time.Duration, sizeMB int) *RamCache {
 	cfg := bigcache.DefaultConfig(dur)
+	// BigCache defaults to preallocating about 286 MiB across its 1024 shards,
+	// even for a 1 MiB hard limit. Keep the starting queues to 16 entries of
+	// 64 bytes per shard (1 MiB total); queues can still grow to their shard cap.
+	cfg.MaxEntriesInWindow = cfg.Shards * 16
+	cfg.MaxEntrySize = 64
 	cfg.HardMaxCacheSize = sizeMB
 	// Expiry is checked per value in Get. A long BigCache life window prevents
 	// its fixed cache-wide TTL from prematurely evicting entries with custom TTLs.

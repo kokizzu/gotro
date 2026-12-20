@@ -182,6 +182,26 @@ fn main() {
 
     assert(RamCache::GetValue(cache, "counter").kind == Dummy::ValueKindMissing);
 
+    assert(RamCache::Init(cache, 60, 1));
+    var first_same_shard_key: u8[>..] = [];
+    var last_same_shard_key:  u8[>..] = [];
+    var target_shard:         i64     = -1;
+    var matched_keys:         i64     = 0;
+    for candidate in 10000000..10100000 {
+        if matched_keys >= 35 { continue; }
+        let key = str("capacity-shard-", candidate);
+        let shard = (RamCache::key_hash(key) & 1023) as! i64;
+        if target_shard < 0 { target_shard = shard; }
+        if shard != target_shard { continue; }
+        if matched_keys == 0 { first_same_shard_key = copy(key); }
+        last_same_shard_key = copy(key);
+        assert(RamCache::SetInt(cache, key, matched_keys));
+        matched_keys += 1;
+    }
+    assert(matched_keys == 35);
+    assert(RamCache::GetValue(cache, first_same_shard_key).kind == Dummy::ValueKindMissing);
+    assert(RamCache::GetInt(cache, last_same_shard_key) == 34);
+
     assert(RamCache::InitBytes(cache, 60, 200000));
     var max_key: u8[>..] = [];
     for _ in 65535 { max_key.push('k'); }
