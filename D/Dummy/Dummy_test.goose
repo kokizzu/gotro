@@ -13,6 +13,13 @@ import hash from "github.com/kaitk/goose-hash@v0.0.4";
 fn main() {
     var session = Dummy::Session { .. };
     assert(Dummy::Product(session) == "Du");
+    Dummy::SetStr(session, "constructor-reset", "old");
+    Dummy::SetInt(session, "constructor-reset-int", 42);
+    Dummy::NewDummy(session);
+    assert(Dummy::GetValue(session, "constructor-reset").kind == Dummy::ValueKindMissing);
+    assert(Dummy::GetValue(session, "constructor-reset-int").kind == Dummy::ValueKindMissing);
+    assert(session.live_key_bytes == 0 && session.live_value_bytes == 0);
+    assert(Dummy::Product(session) == "Du");
 
     Dummy::SetVal(session, "set-val-string", "direct");
     Dummy::SetVal(session, "set-val-int", 23);

@@ -243,6 +243,11 @@ fn ClearAll(session: Session&) {
     session.live_value_bytes = 0;
 }
 
+// NewDummy resets caller-owned storage as the Goose equivalent of Go's factory.
+fn NewDummy(session: Session&) {
+    ClearAll(session);
+}
+
 fn Expiry(session: Session&, key: const u8[:]) -> i64 {
     let index = find(session, key);
     if index < 0 || session.kinds[index] == ValueKindMissing || !session.has_expiry[index] { return 0; }
