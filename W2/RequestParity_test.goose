@@ -2646,6 +2646,37 @@ fn main() {
     }
     assert(raw_utf8_target_cases == 3);
 
+    let url_request_uri_fixture = L::ReadFile("W2/testdata/net_http_request_url_request_uri.tsv");
+    assert(url_request_uri_fixture.len > 0);
+    let url_request_uri_lines = S::Split(url_request_uri_fixture, "\n");
+    var url_request_uri_cases = 0;
+    for line_index in url_request_uri_lines.len {
+        let line = url_request_uri_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 4);
+        let raw_request = str(fields[1], " ", fields[2], " HTTP/1.1\r\nHost: fallback.example\r\n\r\n");
+        let req, status = W2HttpServer::ParseRequest(raw_request);
+        if status != 200 {
+            print("URL RequestURI fixture parse failed for ", fields[0], " with status ", status);
+            assert(false);
+        }
+        var url_parts = W2::RequestURLInfo { .. };
+        W2::RequestURLComponents(req, url_parts);
+        assert(W2::RequestURLRequestURI(url_parts) == fields[3]);
+        url_request_uri_cases++;
+    }
+    assert(url_request_uri_cases == 13);
+
+    var empty_path_query_url = W2::RequestURLInfo { RawQuery: "q=1", .. };
+    assert(W2::RequestURLRequestURI(empty_path_query_url) == "/?q=1");
+    var forced_query_url = W2::RequestURLInfo { ForceQuery: true, .. };
+    assert(W2::RequestURLRequestURI(forced_query_url) == "/?");
+    var opaque_double_slash_url = W2::RequestURLInfo {
+        Scheme: "http", Opaque: "//example.test/path", RawQuery: "q=1", ..
+    };
+    assert(W2::RequestURLRequestURI(opaque_double_slash_url) == "http://example.test/path?q=1");
+
     let header_fixture = L::ReadFile("W2/testdata/net_http_header_parity.tsv");
     assert(header_fixture.len > 0);
     let header_lines = S::Split(header_fixture, "\n");

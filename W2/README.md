@@ -914,9 +914,13 @@ empty `URL.User` distinctions with `UserPresent` and `PasswordSet`. Twenty-one
 shared Go/Goose fixtures cover origin, absolute, CONNECT, and asterisk forms,
 including IPv6 zones, escaped hosts, opaque targets, and request-target `#`
 handling. `RequestURLPath` and `RequestURLRawQuery` return copies of the
-corresponding parsed fields. `RequestURLEscapedPath` matches `url.URL.EscapedPath`,
-preserving a valid raw-path hint or escaping the decoded path. The result
-exposes URL fields rather than Go's `url.URL` type; `RequestURLIsAbs`,
+corresponding parsed fields. `RequestURLEscapedPath` matches
+`url.URL.EscapedPath`, preserving a valid raw-path hint or escaping the decoded
+path. `RequestURLRequestURI` matches `url.URL.RequestURI`, including opaque
+targets, empty-path slash fallback, and forced queries. Thirteen shared request
+cases plus three direct URL values cover origin, absolute, CONNECT, asterisk,
+opaque, and forced-query behavior. The result exposes URL fields rather than
+Go's `url.URL` type; `RequestURLIsAbs`,
 `RequestURLHostname`, and `RequestURLPort` mirror those common methods. Other
 `url.URL` methods are not exposed. Sixteen additional shared cases verify
 `EscapedPath`, plus a direct non-ASCII `Path` case. Three more shared cases
@@ -1120,14 +1124,15 @@ through `W2::BeginResponse` and verifies that both Go and Goose emit exactly one
 
 `RequestOutputFormat`, `RequestDebug`, `RequestRawBody`, `RequestHost`,
 `RequestClone`, `RequestURL`, `RequestURLComponents`, `RequestURLPath`,
-`RequestURLEscapedPath`, `RequestURLRawQuery`, `RequestURLIsAbs`,
+`RequestURLEscapedPath`, `RequestURLRequestURI`, `RequestURLRawQuery`, `RequestURLIsAbs`,
 `RequestURLHostname`, `RequestURLPort`,
 `RequestIsAjax`, and `RequestFirstPath`. `RequestURL` keeps the raw
 request-target, including its query and percent-encoding. `RequestURLComponents`
 fills a caller-owned `RequestURLInfo` with parsed `url.URL` fields for
-origin-form, absolute-form, CONNECT, and asterisk targets. `RequestURLPath` and
-`RequestURLEscapedPath` returns a valid RawPath or the encoded Path, while
-`RequestURLRawQuery` returns the raw query from that result.
+origin-form, absolute-form, CONNECT, and asterisk targets. `RequestURLPath`
+returns the decoded path, `RequestURLEscapedPath` returns a valid RawPath or
+the encoded Path, and `RequestURLRequestURI` builds the HTTP request URI from
+those fields. `RequestURLRawQuery` returns the raw query.
 Request targets do not split fragments, matching Go's `ParseRequestURI` input
 contract; a literal `#` remains part of the path. `RequestURLInfo` and its
 helpers mirror selected `url.URL` fields and methods, but do not expose the

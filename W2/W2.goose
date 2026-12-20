@@ -6211,6 +6211,22 @@ fn RequestURLEscapedPath(url: const RequestURLInfo&) -> u8[>..] {
     return escaped;
 }
 
+// RequestURLRequestURI matches url.URL.RequestURI, including opaque URLs,
+// empty-path slash fallback, and forced empty queries.
+fn RequestURLRequestURI(url: const RequestURLInfo&) -> u8[>..] {
+    var request_uri: u8[>..] = if url.Opaque.len > 0 {
+        if starts_with(url.Opaque, "//") { str(url.Scheme, ":", url.Opaque) } else { copy(url.Opaque) }
+    } else {
+        RequestURLEscapedPath(url)
+    };
+    if url.Opaque.len == 0 && request_uri.len == 0 { request_uri = "/"; }
+    if url.ForceQuery || url.RawQuery.len > 0 {
+        request_uri.push('?');
+        request_uri.append(url.RawQuery);
+    }
+    return request_uri;
+}
+
 // RequestURLRawQuery returns the raw query component without decoding it.
 fn RequestURLRawQuery(req: const http::Request&) -> u8[>..] {
     var parts = RequestURLInfo { .. };

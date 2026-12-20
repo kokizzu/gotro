@@ -887,6 +887,41 @@ func TestW2SharedNetHTTPRequestRawUTF8TargetParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPRequestURLRequestURIParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_request_url_request_uri.tsv", 4, "|")
+	for _, fields := range rows {
+		t.Run(fields[0], func(t *testing.T) {
+			rawRequest := fields[1] + " " + fields[2] + " HTTP/1.1\r\nHost: fallback.example\r\n\r\n"
+			request, err := http.ReadRequest(bufio.NewReader(strings.NewReader(rawRequest)))
+			if err != nil {
+				t.Fatalf("net/http.ReadRequest: %v", err)
+			}
+			defer request.Body.Close()
+			if got := request.URL.RequestURI(); got != fields[3] {
+				t.Errorf("URL.RequestURI() = %q, want %q", got, fields[3])
+			}
+		})
+	}
+	if len(rows) != 13 {
+		t.Fatalf("request URL RequestURI cases = %d, want 13", len(rows))
+	}
+
+	for name, test := range map[string]struct {
+		url  url.URL
+		want string
+	}{
+		"empty-path-query":    {url.URL{RawQuery: "q=1"}, "/?q=1"},
+		"forced-empty-query":  {url.URL{ForceQuery: true}, "/?"},
+		"opaque-double-slash": {url.URL{Scheme: "http", Opaque: "//example.test/path", RawQuery: "q=1"}, "http://example.test/path?q=1"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := test.url.RequestURI(); got != test.want {
+				t.Errorf("URL.RequestURI() = %q, want %q", got, test.want)
+			}
+		})
+	}
+}
+
 func TestW2SharedNetHTTPCrossOriginProtectionParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_cross_origin_parity.tsv", 9, "|")
 	if len(rows) != 49 {

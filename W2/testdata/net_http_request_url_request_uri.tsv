@@ -1,0 +1,14 @@
+# name|method|target|url.URL.RequestURI
+origin-path|GET|/a/b|/a/b
+origin-query|GET|/a?x=1|/a?x=1
+origin-force-query|GET|/a?|/a?
+origin-escaped-path-query|GET|/a%2Fb?q=%2F|/a%2Fb?q=%2F
+origin-literal-fragment|GET|/a#frag|/a%23frag
+absolute-no-path|GET|http://example.test|/
+absolute-query-no-path|GET|http://example.test?x=1|/?x=1
+absolute-force-query|GET|http://example.test/a?|/a?
+opaque-uri|GET|mailto:someone@example.test?subject=hi|someone@example.test?subject=hi
+asterisk|OPTIONS|*|*
+connect-authority|CONNECT|example.test:443|/
+connect-path|CONNECT|/rpc|/rpc
+empty-authority|GET|http:/path?x=1|/path?x=1
