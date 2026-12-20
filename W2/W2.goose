@@ -6421,6 +6421,16 @@ fn RequestURLParse(
     return true;
 }
 
+// RequestURLParseRequestURI matches url.ParseRequestURI. It treats a literal
+// '#' as request-path content and preserves result when parsing fails.
+fn RequestURLParseRequestURI(raw_request_uri: const u8[:], result: RequestURLInfo&) -> bool {
+    if !request_url_parse_request_uri_input_valid(raw_request_uri) { return false; }
+    var parsed = RequestURLInfo { .. };
+    request_url_parse_components(raw_request_uri, false, parsed);
+    request_url_info_copy(parsed, result);
+    return true;
+}
+
 fn request_url_parse_input_valid(raw_reference: const u8[:]) -> bool {
     for byte in raw_reference { if byte < 0x20 || byte == 0x7F { return false; } }
     let fragment_at = find(raw_reference, "#");
@@ -6454,6 +6464,30 @@ fn request_url_parse_input_valid(raw_reference: const u8[:]) -> bool {
         let slash = find(escaped_components[authority_start..], "/");
         let authority_end = if slash < 0 { escaped_components.len } else { authority_start + slash };
         if !request_url_authority_is_valid(scheme, escaped_components[authority_start..authority_end]) {
+            return false;
+        }
+    }
+    return true;
+}
+
+fn request_url_parse_request_uri_input_valid(raw_request_uri: const u8[:]) -> bool {
+    for byte in raw_request_uri { if byte < 0x20 || byte == 0x7F { return false; } }
+    if raw_request_uri.len == 0 { return false; }
+    if raw_request_uri == "*" { return true; }
+
+    let query_at = find(raw_request_uri, "?");
+    let escaped_components = if query_at < 0 { raw_request_uri } else { raw_request_uri[..query_at] };
+    if !request_url_percent_escapes_valid(escaped_components) { return false; }
+
+    let scheme_end = request_url_scheme_end(escaped_components);
+    if scheme_end < 0 && raw_request_uri[0] != '/' { return false; }
+    if scheme_end > 0 && escaped_components.len >= scheme_end + 3 &&
+        escaped_components[scheme_end + 1] == '/' && escaped_components[scheme_end + 2] == '/' {
+        let authority_start = scheme_end + 3;
+        let slash = find(escaped_components[authority_start..], "/");
+        let authority_end = if slash < 0 { escaped_components.len } else { authority_start + slash };
+        if !request_url_authority_is_valid(escaped_components[..scheme_end],
+            escaped_components[authority_start..authority_end]) {
             return false;
         }
     }

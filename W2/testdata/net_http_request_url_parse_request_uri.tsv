@@ -1,0 +1,26 @@
+# name|request URI|valid|scheme|opaque|username|password|has user|has password|host|path|raw path|omit host|force query|raw query
+absolute-host-no-path|http://foo.com|true|http|-|-|-|false|false|foo.com|-|-|false|false|-
+absolute-escaped-path-query|http://foo.com/a%2Fb?q=%2F|true|http|-|-|-|false|false|foo.com|/a/b|/a%2Fb|false|false|q=%2F
+origin-root|/|true|-|-|-|-|false|false|-|/|-|false|false|-
+origin-escaped-path|/a%2Fb|true|-|-|-|-|false|false|-|/a/b|/a%2Fb|false|false|-
+scheme-relative-looking-path|//not.a.user@not.a.host/just/a/path|true|-|-|-|-|false|false|-|//not.a.user@not.a.host/just/a/path|-|false|false|-
+escaped-host-looking-path|//not.a.user@%66%6f%6f.com/just/a/path/also|true|-|-|-|-|false|false|-|//not.a.user@foo.com/just/a/path/also|//not.a.user@%66%6f%6f.com/just/a/path/also|false|false|-
+asterisk|*|true|-|-|-|-|false|false|-|*|-|false|false|-
+opaque-mailto|mailto:person@example.test?subject=hi|true|mailto|person@example.test|-|-|false|false|-|-|-|false|false|subject=hi
+empty-authority|http:/path?x=1|true|http|-|-|-|false|false|-|/path|-|true|false|x=1
+forced-empty-query|/a?|true|-|-|-|-|false|false|-|/a|-|false|true|-
+malformed-query-escape-preserved|/?q=%ZZ|true|-|-|-|-|false|false|-|/|-|false|false|q=%ZZ
+literal-hash-in-path|/a#fragment|true|-|-|-|-|false|false|-|/a#fragment|/a#fragment|false|false|-
+literal-hash-in-query|/a?x=1#fragment|true|-|-|-|-|false|false|-|/a|-|false|false|x=1#fragment
+escaped-user-password|http://user:p%40ss@example.test:8443/a|true|http|-|user|p@ss|true|true|example.test:8443|/a|-|false|false|-
+uppercase-scheme|HTTP://example.test|true|http|-|-|-|false|false|example.test|-|-|false|false|-
+double-slash-path|//|true|-|-|-|-|false|false|-|//|-|false|false|-
+triple-slash-path|///foo/bar|true|-|-|-|-|false|false|-|///foo/bar|-|false|false|-
+empty||false|-|-|-|-|false|false|-|-|-|false|false|-
+relative-path|alpha/beta|false|-|-|-|-|false|false|-|-|-|false|false|-
+relative-dotdot|../dir/|false|-|-|-|-|false|false|-|-|-|false|false|-
+space-prefixed| http://foo.com|false|-|-|-|-|false|false|-|-|-|false|false|-
+malformed-path-escape|/%ZZ|false|-|-|-|-|false|false|-|-|-|false|false|-
+invalid-escaped-host-byte|http://192.168.0.%31/|false|-|-|-|-|false|false|-|-|-|false|false|-
+missing-ipv6-bracket|http://[::1|false|-|-|-|-|false|false|-|-|-|false|false|-
+invalid-http-port|http://example.test:80x/|false|-|-|-|-|false|false|-|-|-|false|false|-

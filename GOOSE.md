@@ -205,6 +205,10 @@ invalid host bytes, invalid ports, and relative first-segment colons.
 The base-URL overload matches `url.URL.Parse` by resolving a parsed reference
 against caller-owned base fields; a rejected reference leaves its output
 unchanged.
+`RequestURLParseRequestURI` matches `url.ParseRequestURI`: it accepts only an
+absolute URI, an absolute path, or `*`, keeps literal `#` in path/query data,
+and leaves its output unchanged for invalid input. Twenty-five shared Go/Goose
+cases compare parsed fields and rejection behavior.
 `RequestURLResolveReference` fills caller-owned output using Go's scheme,
 authority, dot-segment, query-inheritance, and fragment-inheritance rules.
 `RequestURLJoinPath` has parsed-URL and string-base overloads matching Go's

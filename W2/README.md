@@ -1118,7 +1118,7 @@ malformed method, Host, and header cases remain 400. The W2 adapter now accepts
 malformed query escapes for Go-compatible partial `RequestParseForm` results
 while retaining the raw request target; malformed path escapes still return
 400. These cases are kept in the shared fixtures.
-`test-w2-parity` currently contains 121 shared Go-oracle test groups. All 99
+`test-w2-parity` currently contains 122 shared Go-oracle test groups. All 100
 checked-in `net_http_*` fixture files are consumed by a Goose parity test or
 local-peer integration. Other standard-library tests
 require APIs or protocols outside that surface, including HTTP/2, streaming
@@ -1188,10 +1188,13 @@ opaque, and inherited-reference forms; both resolution entry points are
 checked against Go's `url.URL.Parse` and `ResolveReference`. Thirteen direct
 parse cases also compare all represented URL fields against Go's `url.Parse`
 result.
-Request targets do not split fragments, matching Go's `ParseRequestURI` input
-contract; a literal `#` remains part of the path. `RequestURLInfo` and its
-helpers mirror selected `url.URL` fields and methods, but do not expose the
-complete Go `url.URL` API.
+`RequestURLParseRequestURI` matches Go's `url.ParseRequestURI` by accepting
+absolute URIs, absolute paths, and `*`; it keeps literal `#` inside the path or
+raw query and leaves output unchanged on invalid input. Twenty-five shared
+Go/Goose cases compare URL fields and rejections. Request targets parsed from
+`http::Request` also do not split fragments: a literal `#` remains part of the
+path. `RequestURLInfo` and its helpers mirror selected `url.URL` fields and
+methods, but do not expose the complete Go `url.URL` API.
 `RequestProto`
 accepts the connection's TLS state explicitly because the parsed `goose-http`
 request does not retain it; it also supports Fiber's `X-Forwarded-Proto`,

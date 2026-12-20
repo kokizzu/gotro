@@ -884,6 +884,55 @@ func TestW2SharedNetHTTPRequestURLResolveReferenceParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPRequestURLParseRequestURIParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_request_url_parse_request_uri.tsv", 15, "|")
+	for _, fields := range rows {
+		t.Run(fields[0], func(t *testing.T) {
+			parsed, err := url.ParseRequestURI(fields[1])
+			if fields[2] != "true" {
+				if err == nil {
+					t.Errorf("url.ParseRequestURI(%q) succeeded, want an error", fields[1])
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("url.ParseRequestURI(%q): %v", fields[1], err)
+			}
+			want := func(index int) string {
+				if fields[index] == "-" {
+					return ""
+				}
+				return fields[index]
+			}
+			wantBool := func(index int) bool {
+				value, parseErr := strconv.ParseBool(fields[index])
+				if parseErr != nil {
+					t.Fatalf("invalid bool fixture field %d: %q", index, fields[index])
+				}
+				return value
+			}
+			username, password := "", ""
+			hasUser, hasPassword := false, false
+			if parsed.User != nil {
+				username = parsed.User.Username()
+				password, hasPassword = parsed.User.Password()
+				hasUser = true
+			}
+			if parsed.Scheme != want(3) || parsed.Opaque != want(4) ||
+				username != want(5) || password != want(6) || hasUser != wantBool(7) ||
+				hasPassword != wantBool(8) || parsed.Host != want(9) || parsed.Path != want(10) ||
+				parsed.RawPath != want(11) || parsed.OmitHost != wantBool(12) ||
+				parsed.ForceQuery != wantBool(13) || parsed.RawQuery != want(14) ||
+				parsed.Fragment != "" || parsed.RawFragment != "" {
+				t.Errorf("parsed request URI = %#v, user=%q password=%q hasUser=%t hasPassword=%t", parsed, username, password, hasUser, hasPassword)
+			}
+		})
+	}
+	if len(rows) != 25 {
+		t.Fatalf("URL ParseRequestURI fixture cases = %d, want 25", len(rows))
+	}
+}
+
 func TestW2SharedNetHTTPRequestURLJoinPathParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_request_url_join_path.tsv", 7, "|")
 	for _, fields := range rows {

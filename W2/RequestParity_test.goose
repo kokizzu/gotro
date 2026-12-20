@@ -2663,6 +2663,43 @@ fn main() {
     assert(parse_method_unchanged.Scheme == "https" && parse_method_unchanged.Host == "kept.example");
     assert(parse_method_unchanged.Path == "/unchanged" && parse_method_unchanged.RawQuery == "q=1");
 
+    let url_parse_request_uri_fixture = L::ReadFile("W2/testdata/net_http_request_url_parse_request_uri.tsv");
+    assert(url_parse_request_uri_fixture.len > 0);
+    let url_parse_request_uri_lines = S::Split(url_parse_request_uri_fixture, "\n");
+    var url_parse_request_uri_cases = 0;
+    var url_parse_request_uri_parts = W2::RequestURLInfo { .. };
+    for line_index in url_parse_request_uri_lines.len {
+        let line = url_parse_request_uri_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 15);
+        let valid = W2::RequestURLParseRequestURI(fields[1], url_parse_request_uri_parts);
+        assert(valid == (fields[2] == "true"));
+        if valid {
+            assert(url_parse_request_uri_parts.Scheme == net_http_url_fixture_value(fields[3]));
+            assert(url_parse_request_uri_parts.Opaque == net_http_url_fixture_value(fields[4]));
+            assert(url_parse_request_uri_parts.User == net_http_url_fixture_value(fields[5]));
+            assert(url_parse_request_uri_parts.Password == net_http_url_fixture_value(fields[6]));
+            assert(url_parse_request_uri_parts.UserPresent == (fields[7] == "true"));
+            assert(url_parse_request_uri_parts.PasswordSet == (fields[8] == "true"));
+            assert(url_parse_request_uri_parts.Host == net_http_url_fixture_value(fields[9]));
+            assert(url_parse_request_uri_parts.Path == net_http_url_fixture_value(fields[10]));
+            assert(url_parse_request_uri_parts.RawPath == net_http_url_fixture_value(fields[11]));
+            assert(url_parse_request_uri_parts.OmitHost == (fields[12] == "true"));
+            assert(url_parse_request_uri_parts.ForceQuery == (fields[13] == "true"));
+            assert(url_parse_request_uri_parts.RawQuery == net_http_url_fixture_value(fields[14]));
+            assert(url_parse_request_uri_parts.Fragment.len == 0 && url_parse_request_uri_parts.RawFragment.len == 0);
+        }
+        url_parse_request_uri_cases++;
+    }
+    assert(url_parse_request_uri_cases == 25);
+    var parse_request_uri_unchanged = W2::RequestURLInfo {
+        Scheme: "https", Host: "kept.example", Path: "/unchanged", RawQuery: "q=1", ..
+    };
+    assert(!W2::RequestURLParseRequestURI("http://[::1", parse_request_uri_unchanged));
+    assert(parse_request_uri_unchanged.Scheme == "https" && parse_request_uri_unchanged.Host == "kept.example");
+    assert(parse_request_uri_unchanged.Path == "/unchanged" && parse_request_uri_unchanged.RawQuery == "q=1");
+
     let url_join_path_fixture = L::ReadFile("W2/testdata/net_http_request_url_join_path.tsv");
     assert(url_join_path_fixture.len > 0);
     let url_join_path_lines = S::Split(url_join_path_fixture, "\n");
