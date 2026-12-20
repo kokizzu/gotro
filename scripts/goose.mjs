@@ -3213,10 +3213,13 @@ async function runClickHouseHttpPoolIntegration() {
 async function runMeiliIntegration() {
   const expected = [
     { method: 'POST', url: '/indexes/songs/search', body: '{"q":"test"}', status: 200, response: '{"hits":[{"id":1}]}' },
+    { method: 'POST', url: '/indexes/songs/search', body: '{"hybrid":null,"limit":2,"q":"typed"}', status: 200, response: '{"hits":[{"id":2}]}' },
     { method: 'POST', url: '/indexes/missing/search', body: '{"q":"test"}', status: 404, response: '{"message":"index_not_found"}' },
     { method: 'POST', url: '/indexes/songs/documents', body: '[{"id":1,"name":"test"}]', status: 202, response: '{"taskUid":41,"status":"enqueued"}' },
     { method: 'GET', url: '/tasks/41', body: '', status: 200, response: '{"uid":41,"status":"processing"}' },
     { method: 'GET', url: '/tasks/41', body: '', status: 200, response: '{"uid":41,"status":"succeeded"}' },
+    { method: 'POST', url: '/indexes/songs/documents', body: '[{"id":2,"name":"typed"}]', status: 202, response: '{"taskUid":42,"status":"enqueued"}' },
+    { method: 'GET', url: '/tasks/42', body: '', status: 200, response: '{"uid":42,"status":"succeeded"}' },
     { method: 'POST', url: '/indexes', body: '{"uid":"fresh","primaryKey":"id"}', status: 202, response: '{"taskUid":51,"status":"enqueued"}' },
     { method: 'GET', url: '/tasks/51', body: '', status: 200, response: '{"uid":51,"status":"succeeded"}' },
     { method: 'PUT', url: '/indexes/fresh/settings/ranking-rules', body: '["words","typo"]', status: 202, response: '{"taskUid":52,"status":"enqueued"}' },
@@ -8231,6 +8234,8 @@ if (operation === 'version') {
   await runPostgresIntegration();
 } else if (operation === 'test-postgres-pool') {
   await runPostgresPoolIntegration();
+} else if (operation === 'test-meili-integration') {
+  await runMeiliIntegration();
 } else if (operation === 'test-redis') {
   await runRedisIntegration();
 } else if (operation === 'test-redis-pool') {
@@ -8240,5 +8245,5 @@ if (operation === 'version') {
 } else if (operation === 'test-redis-cluster-pool') {
   await runRedisClusterPoolIntegration();
 } else {
-  throw new Error('Usage: make goose-version | goose-fetch | goose-check | goose-test | goose-test-integration | goose-test-tarantool-pool | goose-test-tarantool-migration | goose-test-w2-http | goose-test-w2-http-client | goose-test-w2-http-client-socks5 | goose-test-clickhouse-http-pool | goose-test-postgres-integration | goose-test-postgres-pool | goose-test-redis | goose-test-redis-pool | goose-test-redis-cluster | goose-test-redis-cluster-pool | test-crypto-interoperability | goose-format | goose-format-file | goose-format-check | benchmark-z-template | benchmark-goose-any');
+  throw new Error('Usage: make goose-version | goose-fetch | goose-check | goose-test | goose-test-integration | goose-test-tarantool-pool | goose-test-tarantool-migration | goose-test-w2-http | goose-test-w2-http-client | goose-test-w2-http-client-socks5 | goose-test-clickhouse-http-pool | goose-test-postgres-integration | goose-test-postgres-pool | goose-test-meili-integration | goose-test-redis | goose-test-redis-pool | goose-test-redis-cluster | goose-test-redis-cluster-pool | test-crypto-interoperability | goose-format | goose-format-file | goose-format-check | benchmark-z-template | benchmark-goose-any');
 }

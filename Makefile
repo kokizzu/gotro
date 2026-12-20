@@ -38,6 +38,13 @@ test-meili-task-terminal-parity:
 	go test -count=1 ./D/Ms -run '^TestWaitForTaskReturnsFailedTerminalTask$$'
 	$(MAKE) -s goose-test-file TEST_FILE=D/Ms/Meilisearch_test.goose
 
+.PHONY: test-meili-typed-input-parity
+# Compare Go SDK wire behavior with Goose typed inputs and the local HTTP peer.
+test-meili-typed-input-parity:
+	go test -count=1 ./D/Ms -run '^TestMeiliTypedInputSDKBehavior$$'
+	$(MAKE) -s goose-test-file TEST_FILE=D/Ms/Meilisearch_test.goose
+	$(MAKE) -s goose-test-meili-integration
+
 # Shared Go/Goose regression tests for array helper edge cases.
 test-a-array-parity:
 	go test -count=1 ./A
@@ -475,6 +482,11 @@ goose-test-postgres-integration: goose-fetch
 
 goose-test-postgres-pool: goose-fetch
 	node scripts/goose.mjs test-postgres-pool
+
+.PHONY: goose-test-meili-integration
+# Focused Meilisearch local HTTP peer integration for the Goose adapter.
+goose-test-meili-integration: goose-fetch
+	node scripts/goose.mjs test-meili-integration
 
 goose-format:
 	node scripts/goose.mjs format

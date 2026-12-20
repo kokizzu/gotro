@@ -1492,6 +1492,18 @@ automatic reflection of arbitrary Go values in W2 response traces. Explicit
 `AddDbChangeAnyValues`; callers can pass `X::AnyToJson` output to
 `SetDebugJson`.
 
+`MeiliQueryAny` accepts an `X::Any` map for the dynamic search request and
+applies Go's request mutations: a non-empty query replaces `q`, while an empty
+query preserves a string `q` or supplies `"q":""`. It supplies
+`"hybrid":null` when absent and removes `indexUid` because the index comes
+from the URL. The input map is mutated like Go's `SearchRequest`. It rejects
+non-map or non-string-key requests, non-string `q` values, and `hybrid` values
+that are neither maps nor null. `MeiliUpsertOneAny` accepts a nil array or an
+array of string-keyed maps and nil entries, and rejects other roots or element
+types. Both typed methods serialize through the existing JSON implementations;
+the JSON entry points remain available. `make goose-test-meili-integration`
+verifies their request bodies and task polling against a local HTTP peer.
+
 Meilisearch `WaitForTask` stops polling on any status other than `enqueued` or
 `processing`, including `failed` and `canceled`; Go's SDK and Goose both return
 that task without an adapter error. Callers must inspect the returned task

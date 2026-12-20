@@ -1,18 +1,21 @@
 import std;
 import A from "../../A";
 import base64;
+import B from "../../B";
 import dictionary;
 import F from "../../F";
 import hash from "github.com/kaitk/goose-hash@v0.0.4";
 import http from "github.com/kaitk/goose-http@v0.5.10";
 import tls from "github.com/kaitk/goose-tls@v0.0.6";
 import http.client;
+import I from "../../I";
 import json;
 import L from "../../L";
 import Ms from ".";
 import os;
 import S from "../../S";
 import T from "../../T";
+import X from "../../X";
 
 fn main() {
     assert(Ms::MeiliIndexUIDValid("songs") && Ms::MeiliIndexUIDValid("Songs_2026-12"));
@@ -42,6 +45,61 @@ fn main() {
     let rules = Ms::MeiliRankingRulesJSON(["words", "typo", "title\"first"]);
     assert(rules == "[\"words\",\"typo\",\"title\\\"first\"]");
     assert(Ms::MeiliRankingRulesJSON([]) == "[]");
+
+    var search_request, search_request_ok = X::AnyMapFromJson("{\"q\":\"old\",\"limit\":2,\"indexUid\":\"wrong\"}");
+    assert(search_request_ok);
+    let search_json, search_json_ok = Ms::meili_query_any_json("new", search_request);
+    assert(search_json_ok && search_json == "{\"hybrid\":null,\"limit\":2,\"q\":\"new\"}");
+    let updated_query, updated_query_found = X::AnyMapGetString(search_request, "q");
+    let updated_query_text, updated_query_is_string = X::AnyAsString(updated_query);
+    let _, stale_index_uid_found = X::AnyMapGetString(search_request, "indexUid");
+    assert(updated_query_found && updated_query_is_string && updated_query_text == "new" && !stale_index_uid_found);
+
+    var default_query, default_query_ok = X::AnyMapFromJson("{\"limit\":2}");
+    assert(default_query_ok);
+    let default_query_json, default_query_json_ok = Ms::meili_query_any_json("", default_query);
+    assert(default_query_json_ok && default_query_json == "{\"hybrid\":null,\"limit\":2,\"q\":\"\"}");
+    var invalid_query_type, invalid_query_type_ok = X::AnyMapFromJson("{\"q\":2}");
+    let _, invalid_query_type_json_ok = Ms::meili_query_any_json("", invalid_query_type);
+    assert(invalid_query_type_ok && !invalid_query_type_json_ok);
+    var invalid_hybrid, invalid_hybrid_ok = X::AnyMapFromJson("{\"hybrid\":2}");
+    let _, invalid_hybrid_json_ok = Ms::meili_query_any_json("", invalid_hybrid);
+    assert(invalid_hybrid_ok && !invalid_hybrid_json_ok);
+    var non_string_key_builder = X::AnyMapBegin();
+    var non_string_key_value = X::AnyInt(1);
+    assert(X::AnyMapAppendInt(non_string_key_builder, 1, non_string_key_value));
+    var non_string_key_search = X::AnyMapFinish(non_string_key_builder);
+    let _, non_string_key_search_ok = Ms::meili_query_any_json("new", non_string_key_search);
+    assert(!non_string_key_search_ok);
+    var invalid_search, invalid_search_ok = X::AnyFromJson("[1,2]");
+    let _, invalid_search_json_ok = Ms::meili_query_any_json("new", invalid_search);
+    assert(invalid_search_ok && !invalid_search_json_ok);
+
+    var typed_documents, typed_documents_ok = X::AnyFromJson("[{\"id\":1,\"name\":\"test\"},null]");
+    assert(typed_documents_ok);
+    let documents_json, documents_json_ok = Ms::meili_documents_any_json(typed_documents);
+    assert(documents_json_ok && documents_json == "[{\"id\":1,\"name\":\"test\"},null]");
+    var empty_documents = X::AnyEmptyArray();
+    let empty_documents_json, empty_documents_ok = Ms::meili_documents_any_json(empty_documents);
+    assert(empty_documents_ok && empty_documents_json == "[]");
+    var null_documents = X::AnyNull();
+    let null_documents_json, null_documents_ok = Ms::meili_documents_any_json(null_documents);
+    assert(null_documents_ok && null_documents_json == "null");
+    var invalid_documents, invalid_documents_ok = X::AnyFromJson("[{\"id\":1},2]");
+    let _, invalid_documents_json_ok = Ms::meili_documents_any_json(invalid_documents);
+    assert(invalid_documents_ok && !invalid_documents_json_ok);
+    var map_documents, map_documents_ok = X::AnyMapFromJson("{\"id\":1}");
+    let _, map_documents_json_ok = Ms::meili_documents_any_json(map_documents);
+    assert(map_documents_ok && !map_documents_json_ok);
+    var invalid_document_map_builder = X::AnyMapBegin();
+    var invalid_document_map_value = X::AnyInt(1);
+    assert(X::AnyMapAppendInt(invalid_document_map_builder, 1, invalid_document_map_value));
+    var invalid_document_map = X::AnyMapFinish(invalid_document_map_builder);
+    var invalid_document_array_builder = X::AnyArrayBegin();
+    assert(X::AnyArrayAppend(invalid_document_array_builder, invalid_document_map));
+    var invalid_document_array = X::AnyArrayFinish(invalid_document_array_builder);
+    let _, invalid_document_array_json_ok = Ms::meili_documents_any_json(invalid_document_array);
+    assert(!invalid_document_array_json_ok);
 
     let add_task_uid, add_task_ok = Ms::MeiliTaskUID("{\"taskUid\":42,\"status\":\"enqueued\"}");
     let task_uid, task_uid_ok = Ms::MeiliTaskUID("{\"uid\":43,\"status\":\"succeeded\"}");

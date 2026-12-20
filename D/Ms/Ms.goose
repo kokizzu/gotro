@@ -4,6 +4,7 @@ import tls from "github.com/kaitk/goose-tls@v0.0.6";
 import http.client;
 import S from "../../S";
 import T from "../../T";
+import X from "../../X";
 
 namespace Ms;
 
@@ -68,6 +69,57 @@ fn MeiliQueryJSON(session: http::Session&, base_url: const u8[:], api_key: const
     if request_error.code != 0 { return response, request_error; }
     let status_error = MeiliStatusError(response, 200, "Meilisearch Search status");
     return response, status_error;
+}
+
+fn meili_any_map_keys_are_strings(value: X::Any&) -> bool {
+    if X::AnyKind(value) != X::AnyKindMap { return false; }
+    let count, count_valid = X::AnyMapLen(value);
+    if !count_valid { return false; }
+    for index in count {
+        let key, _, entry_valid = X::AnyMapEntry(value, index);
+        if !entry_valid { return false; }
+        let _, key_is_string = X::AnyAsString(key);
+        if !key_is_string { return false; }
+    }
+    return true;
+}
+
+// meili_query_any_json applies the Go SDK's Search(query, request) mutations:
+// a non-empty query replaces q, an absent q becomes empty, and indexUid is
+// cleared because the index is already supplied by the request path.
+fn meili_query_any_json(query: const u8[:], search_request: X::Any&) -> u8[>..], bool {
+    if !meili_any_map_keys_are_strings(search_request) { return [], false; }
+    if query.len > 0 {
+        var query_value = X::AnyString(query);
+        if !X::AnyMapSetString(search_request, "q", query_value) { return [], false; }
+    } else {
+        let existing_query, query_found = X::AnyMapGetString(search_request, "q");
+        if !query_found {
+            var empty_query = X::AnyString("");
+            if !X::AnyMapSetString(search_request, "q", empty_query) { return [], false; }
+        } else {
+            let _, query_is_string = X::AnyAsString(existing_query);
+            if !query_is_string { return [], false; }
+        }
+    }
+    let hybrid, hybrid_found = X::AnyMapGetString(search_request, "hybrid");
+    if !hybrid_found {
+        var empty_hybrid = X::AnyNull();
+        if !X::AnyMapSetString(search_request, "hybrid", empty_hybrid) { return [], false; }
+    } else {
+        let hybrid_kind = X::AnyKind(hybrid);
+        if hybrid_kind != X::AnyKindNil && hybrid_kind != X::AnyKindMap { return [], false; }
+    }
+    X::AnyMapDeleteString(search_request, "indexUid");
+    return X::AnyMapToJson(search_request);
+}
+
+// MeiliQueryAny mirrors Go Query(index, query, *SearchRequest) using a mutable
+// X::Any map for request fields, including the SDK's q and indexUid mutations.
+fn MeiliQueryAny(session: http::Session&, base_url: const u8[:], api_key: const u8[:], index: const u8[:], query: const u8[:], search_request: X::Any&) -> http::ClientResponse, http::Error {
+    let request_json, request_valid = meili_query_any_json(query, search_request);
+    if !request_valid { return http::ClientResponse { .. }, meili_error("Meilisearch search input"); }
+    return MeiliQueryJSON(session, base_url, api_key, index, request_json);
 }
 
 // MeiliAddDocumentsRaw submits a JSON array of documents and returns the
@@ -191,6 +243,35 @@ fn MeiliUpsertOneJSON(session: http::Session&, base_url: const u8[:], api_key: c
     let task_uid, valid = MeiliTaskUID(accepted.body);
     if !valid { return accepted, meili_error("Meilisearch AddDocuments task UID"); }
     return MeiliWaitForTask(session, base_url, api_key, task_uid);
+}
+
+// meili_documents_any_json validates Go's A.MSX shape: a nil or array root
+// containing only string-keyed maps or nil entries, then emits compact JSON.
+fn meili_documents_any_json(documents: X::Any&) -> u8[>..], bool {
+    let kind = X::AnyKind(documents);
+    if kind == X::AnyKindNil { return "null", true; }
+    if kind != X::AnyKindArray { return [], false; }
+    let count, count_valid = X::AnyArrayLen(documents);
+    if !count_valid { return [], false; }
+    for index in count {
+        let item, item_valid = X::AnyArrayAt(documents, index);
+        if !item_valid { return [], false; }
+        let item_kind = X::AnyKind(item);
+        if item_kind == X::AnyKindMap {
+            if !meili_any_map_keys_are_strings(item) { return [], false; }
+            let _, map_valid = X::AnyMapToJson(item);
+            if !map_valid { return [], false; }
+        } else if item_kind != X::AnyKindNil { return [], false; }
+    }
+    return X::AnyToJson(documents);
+}
+
+// MeiliUpsertOneAny mirrors Go UpsertOne(index, A.MSX) while validating the
+// dynamic array's map-or-nil element shape before handing it to the JSON path.
+fn MeiliUpsertOneAny(session: http::Session&, base_url: const u8[:], api_key: const u8[:], index: const u8[:], documents: X::Any&) -> http::ClientResponse, http::Error {
+    let documents_json, documents_valid = meili_documents_any_json(documents);
+    if !documents_valid { return http::ClientResponse { .. }, meili_error("Meilisearch documents input"); }
+    return MeiliUpsertOneJSON(session, base_url, api_key, index, documents_json);
 }
 
 // MeiliMigrateMeilisearch follows the Go helper's create/wait and ranking-rules
