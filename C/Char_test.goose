@@ -2,9 +2,9 @@ import std;
 import C from "../C";
 
 fn main() {
-    let byte_digit:  u8  = '9';
-    let rune_letter: i32 = 'Z';
-    let unicode_letter: i32 = 0xE9;
+    let byte_digit:           u8  = '9';
+    let rune_letter:          i32 = 'Z';
+    let unicode_letter:       i32 = 0xE9;
     let unicode_greek_letter: i32 = 0x3A9;
     assert(C::IsDigit(byte_digit));
     assert(!C::IsDigit('x'));

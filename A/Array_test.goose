@@ -209,9 +209,9 @@ fn main() {
     assert(A::ToJsonIntArray([1, -2, 3]) == "[1,-2,3]");
     assert(A::ToJsonUIntArray([0, 4294967296]) == "[0,4294967296]");
     assert(A::ToJsonFloatArray([1.5, -2.25]) == "[1.5,-2.25]");
-    let infinity: f64 = INF;
+    let infinity:          f64 = INF;
     let negative_infinity: f64 = -INF;
-    let nan: f64 = NAN;
+    let nan:               f64 = NAN;
     assert(A::JsonFloat(infinity).len == 0);
     assert(A::JsonFloat(negative_infinity).len == 0);
     assert(A::JsonFloat(nan).len == 0);
