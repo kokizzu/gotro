@@ -660,6 +660,12 @@ func TestW2SharedNetHTTPRequestProtoMajorParity(t *testing.T) {
 			if request.Method != fields[2] || request.ProtoMajor != wantMajor || request.ProtoMinor != wantMinor {
 				t.Fatalf("net/http request method/protocol = %q/HTTP/%d.%d, want %q/HTTP/%d.%d", request.Method, request.ProtoMajor, request.ProtoMinor, fields[2], wantMajor, wantMinor)
 			}
+			for _, threshold := range []struct{ major, minor int }{{1, 0}, {1, 1}, {1, 2}, {2, 0}, {2, 1}} {
+				want := wantMajor > threshold.major || wantMajor == threshold.major && wantMinor >= threshold.minor
+				if got := request.ProtoAtLeast(threshold.major, threshold.minor); got != want {
+					t.Errorf("ProtoAtLeast(%d, %d) = %t, want %t for HTTP/%d.%d", threshold.major, threshold.minor, got, want, wantMajor, wantMinor)
+				}
+			}
 		})
 	}
 	if len(rows) != 4 {

@@ -194,20 +194,42 @@ fn ParseRequest(
 // matching net/http.Request.ProtoMajor. Pass the same request text used by
 // ParseRequest; malformed or incomplete version text returns zero.
 fn RequestProtoMajor(request_text: const u8[:]) -> i64 {
+    let major, _, valid = server_request_proto_version(request_text);
+    if !valid { return 0; }
+    return major;
+}
+
+// RequestProtoMinor returns the HTTP minor version from the request line.
+// Malformed or incomplete version text returns zero.
+fn RequestProtoMinor(request_text: const u8[:]) -> i64 {
+    let _, minor, valid = server_request_proto_version(request_text);
+    if !valid { return 0; }
+    return minor;
+}
+
+// RequestProtoAtLeast matches http.Request.ProtoAtLeast for a parsed request.
+// It returns false when the request line has no supported HTTP version.
+fn RequestProtoAtLeast(request_text: const u8[:], major: i64, minor: i64) -> bool {
+    let request_major, request_minor, valid = server_request_proto_version(request_text);
+    if !valid { return false; }
+    return request_major > major || (request_major == major && request_minor >= minor);
+}
+
+fn server_request_proto_version(request_text: const u8[:]) -> i64, i64, bool {
     let _, _, _, target_end, _, _, _, spans_ok = server_request_spans(request_text);
-    if !spans_ok { return 0; }
+    if !spans_ok { return 0, 0, false; }
     let line_offset = find(request_text[target_end..], "\n");
-    if line_offset < 0 { return 0; }
+    if line_offset < 0 { return 0, 0, false; }
     let line_lf = target_end + line_offset;
     let version_end = if line_lf > 0 && request_text[line_lf - 1] == '\r' { line_lf - 1 } else { line_lf };
     let version_start = target_end + 1;
-    if version_end < version_start { return 0; }
+    if version_end < version_start { return 0, 0, false; }
     let version = request_text[version_start..version_end];
     if version.len != 8 || version[..5] != "HTTP/" || version[6] != '.' ||
         version[5] < '0' || version[5] > '9' || version[7] < '0' || version[7] > '9' {
-        return 0;
+        return 0, 0, false;
     }
-    return version[5] - '0';
+    return version[5] - '0', version[7] - '0', true;
 }
 
 // net/http rejects an empty first request line instead of skipping it.

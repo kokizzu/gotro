@@ -1069,8 +1069,9 @@ goose-http parser still rejects authority form. The adapter also accepts Go's
 observed `PRI * HTTP/2.0` request with status 200 and preserves its `PRI`
 method, `*` target, and empty Host. It also accepts `PRI * HTTP/1.1` like Go.
 The goose-http request type retains the minor version but has no `ProtoMajor`
-field; `W2HttpServer::RequestProtoMajor(request_text)` reads the major version
-from the original request line, including 2 for the HTTP/2 PRI preface.
+field. `W2HttpServer::RequestProtoMajor` and `RequestProtoMinor` read both
+versions from the original request line, while `RequestProtoAtLeast` mirrors
+Go's protocol-threshold comparison, including 2 for the HTTP/2 PRI preface.
 For LF-only requests, it normalizes only the parser's temporary request head,
 counts the original wire bytes against the header cap, leaves the body and
 returned raw header slice unchanged, and makes Gotro's W2 header, host, and

@@ -2410,7 +2410,20 @@ fn main() {
         }
         assert(req.method == fields[2]);
         assert(W2HttpServer::RequestProtoMajor(raw_request) == S::AsI(fields[3]));
+        assert(W2HttpServer::RequestProtoMinor(raw_request) == S::AsI(fields[4]));
         assert(req.minor == S::AsI(fields[4]));
+        let proto_major = S::AsI(fields[3]);
+        let proto_minor = S::AsI(fields[4]);
+        assert(W2HttpServer::RequestProtoAtLeast(raw_request, 1, 0) ==
+            (proto_major > 1 || (proto_major == 1 && proto_minor >= 0)));
+        assert(W2HttpServer::RequestProtoAtLeast(raw_request, 1, 1) ==
+            (proto_major > 1 || (proto_major == 1 && proto_minor >= 1)));
+        assert(W2HttpServer::RequestProtoAtLeast(raw_request, 1, 2) ==
+            (proto_major > 1 || (proto_major == 1 && proto_minor >= 2)));
+        assert(W2HttpServer::RequestProtoAtLeast(raw_request, 2, 0) ==
+            (proto_major > 2 || (proto_major == 2 && proto_minor >= 0)));
+        assert(W2HttpServer::RequestProtoAtLeast(raw_request, 2, 1) ==
+            (proto_major > 2 || (proto_major == 2 && proto_minor >= 1)));
         proto_major_cases++;
     }
     assert(proto_major_cases == 4);

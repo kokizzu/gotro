@@ -181,10 +181,10 @@ The adapter accepts Go's observed `PRI * HTTP/2.0` request and `PRI * HTTP/1.1`,
 preserving the parsed method, target, and minor version; the HTTP/2 case also
 preserves Go's close behavior.
 Goose's request model has no `ProtoMajor` field, so
-`W2HttpServer::RequestProtoMajor(request_text)` reads the major version from
-the same original request text. `PathValue` and `SetPathValue` expose Go's
-ServeMux wildcard and custom path-value behavior over the selected name/value
-pairs.
+`W2HttpServer::RequestProtoMajor` and `RequestProtoMinor` read both versions
+from the same original request text; `RequestProtoAtLeast` matches Go's
+threshold comparison. `PathValue` and `SetPathValue` expose Go's ServeMux
+wildcard and custom path-value behavior over the selected name/value pairs.
 
 `W2::RequestURLComponents` fills a caller-owned root `RequestURLInfo` with the
 parsed URL fields (scheme, opaque data, user/password presence, host, decoded
