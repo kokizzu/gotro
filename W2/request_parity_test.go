@@ -153,7 +153,7 @@ func TestW2RequestMetadataParity(t *testing.T) {
 func TestW2RequestMetadataHostProtoParity(t *testing.T) {
 	for line, fields := range readParityRows(t, "request_context_host_proto.tsv", 5) {
 		t.Run(strconv.Itoa(line+1), func(t *testing.T) {
-			raw := strings.ReplaceAll(fields[1], `\\r\\n`, "\r\n")
+			raw := strings.ReplaceAll(fields[1], `\r\n`, "\r\n")
 			request := fasthttp.AcquireRequest()
 			t.Cleanup(func() { fasthttp.ReleaseRequest(request) })
 			if err := request.Read(bufio.NewReader(strings.NewReader(raw))); err != nil {

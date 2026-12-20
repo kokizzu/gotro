@@ -1216,10 +1216,13 @@ exact `X-Forwarded-Proto: https` value, and `RequestContextHost` combines the
 two. These helpers ignore `X-Forwarded-Host` and the extra Fiber proxy-scheme
 headers; `RequestHost`, `RequestProto`, and `RequestHostURL` retain their
 Fiber-style behavior.
-The twelve-case Go/Goose fixture compares these context helpers with a parsed
-fasthttp request, including conflicting forwarded-host values, duplicate and
-case-sensitive scheme headers, absolute URIs with userinfo, CONNECT authority,
-and URI forms that fall back to the Host field.
+The ten-case Go/Goose fixture compares these context helpers with requests
+accepted by fasthttp, including conflicting forwarded-host values, duplicate
+and case-sensitive scheme headers, absolute URIs with userinfo, and CONNECT
+with a `Host` value that differs from its target. For this `W.Context` path,
+CONNECT uses the explicit `Host` field and an absolute URI with userinfo but no
+host produces an empty authority. Opaque and single-slash absolute targets are
+rejected by fasthttp and remain covered by the separate URL parser tests.
 `RequestFirstPath` handles origin-form and absolute-form request targets,
 strips the absolute URI authority, and removes the query before returning the
 first path segment. A query before any absolute-form path yields an empty

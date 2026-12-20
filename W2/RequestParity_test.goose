@@ -1373,7 +1373,7 @@ fn verify_request_context_host_proto_parity() {
         }
         cases++;
     }
-    assert(cases == 12);
+    assert(cases == 10);
 }
 
 fn main() {

@@ -6121,7 +6121,27 @@ fn SaveUploadedFile(file: const UploadedFile&, path: const u8[:]) -> bool {
 // RequestContextAuthority matches fasthttp.RequestCtx.Host for the parsed
 // request target and Host field, without applying proxy-header policy.
 fn RequestContextAuthority(req: const http::Request&) -> u8[>..] {
-    return str(W2Http::RequestAuthority(req));
+    let host, has_host = W2Http::RequestHeaderFirst(req, "Host");
+    if req.method == "CONNECT" {
+        return if has_host { str(host) } else { str(req.target) };
+    }
+    let target = req.target;
+    if target.len > 0 && target[0] != '/' && target != "*" {
+        let scheme_end = find(target, ":");
+        if scheme_end >= 0 && target.len - scheme_end >= 3 &&
+            target[scheme_end + 1..scheme_end + 3] == "//" {
+            let absolute_authority = target[scheme_end + 3..];
+            var authority_end = 0;
+            while authority_end < absolute_authority.len && absolute_authority[authority_end] != '/' &&
+                absolute_authority[authority_end] != '?' { authority_end++; }
+            var authority_start = 0;
+            for index in authority_end {
+                if absolute_authority[index] == '@' { authority_start = index + 1; }
+            }
+            return str(absolute_authority[authority_start..authority_end]);
+        }
+    }
+    return if has_host { str(host) } else { "" };
 }
 
 // RequestContextProto matches W.Context.Proto: transport TLS or the exact
