@@ -2867,9 +2867,30 @@ fn main() {
             print("URL String mismatch for ", fields[0], ": ", actual, " != ", expected);
         }
         assert(actual == expected);
+        assert(W2::RequestURLMarshalBinary(url_parts) == expected);
+        var appended_url_binary: u8[>..] = "prefix:";
+        W2::RequestURLAppendBinary(url_parts, appended_url_binary);
+        assert(appended_url_binary == str("prefix:", expected));
+        var unmarshaled_url = W2::RequestURLInfo { Scheme: "old", Host: "old.example", Path: "/old", .. };
+        assert(W2::RequestURLUnmarshalBinary(expected, unmarshaled_url));
+        var parsed_expected_url = W2::RequestURLInfo { .. };
+        assert(W2::RequestURLParse(expected, parsed_expected_url));
+        assert(unmarshaled_url.Scheme == parsed_expected_url.Scheme && unmarshaled_url.Opaque == parsed_expected_url.Opaque);
+        assert(unmarshaled_url.User == parsed_expected_url.User && unmarshaled_url.Password == parsed_expected_url.Password);
+        assert(unmarshaled_url.UserPresent == parsed_expected_url.UserPresent && unmarshaled_url.PasswordSet == parsed_expected_url.PasswordSet);
+        assert(unmarshaled_url.Host == parsed_expected_url.Host && unmarshaled_url.Path == parsed_expected_url.Path);
+        assert(unmarshaled_url.RawPath == parsed_expected_url.RawPath && unmarshaled_url.OmitHost == parsed_expected_url.OmitHost);
+        assert(unmarshaled_url.ForceQuery == parsed_expected_url.ForceQuery && unmarshaled_url.RawQuery == parsed_expected_url.RawQuery);
+        assert(unmarshaled_url.Fragment == parsed_expected_url.Fragment && unmarshaled_url.RawFragment == parsed_expected_url.RawFragment);
         url_string_cases++;
     }
     assert(url_string_cases == 16);
+    var invalid_unmarshaled_url = W2::RequestURLInfo {
+        Scheme: "https", Host: "kept.example", Path: "/before", RawQuery: "keep", ..
+    };
+    assert(!W2::RequestURLUnmarshalBinary("http://[::1", invalid_unmarshaled_url));
+    assert(invalid_unmarshaled_url.Scheme == "https" && invalid_unmarshaled_url.Host == "kept.example");
+    assert(invalid_unmarshaled_url.Path == "/before" && invalid_unmarshaled_url.RawQuery == "keep");
 
     let url_redacted_fixture = L::ReadFile("W2/testdata/net_http_request_url_redacted.tsv");
     assert(url_redacted_fixture.len > 0);

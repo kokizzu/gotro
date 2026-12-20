@@ -6250,6 +6250,26 @@ fn RequestURLString(url: const RequestURLInfo&) -> u8[>..] {
     return request_url_string(url, false);
 }
 
+// RequestURLMarshalBinary matches url.URL.MarshalBinary by returning URL.String.
+fn RequestURLMarshalBinary(url: const RequestURLInfo&) -> u8[>..] {
+    return RequestURLString(url);
+}
+
+// RequestURLAppendBinary matches url.URL.AppendBinary by appending URL.String
+// to caller-owned bytes and preserving the existing prefix.
+fn RequestURLAppendBinary(url: const RequestURLInfo&, destination: u8[>..]&) {
+    destination.append(RequestURLString(url));
+}
+
+// RequestURLUnmarshalBinary matches url.URL.UnmarshalBinary. The destination
+// remains unchanged when parsing fails.
+fn RequestURLUnmarshalBinary(text: const u8[:], destination: RequestURLInfo&) -> bool {
+    var parsed = RequestURLInfo { .. };
+    if !RequestURLParse(text, parsed) { return false; }
+    request_url_info_copy(parsed, destination);
+    return true;
+}
+
 // RequestURLRedacted matches url.URL.Redacted by hiding only a present
 // password before formatting the URL.
 fn RequestURLRedacted(url: const RequestURLInfo&) -> u8[>..] {

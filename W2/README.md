@@ -930,6 +930,11 @@ requested trailing slash. The parsed-URL form leaves its copied base unchanged
 for malformed element escapes; the string-base form returns false and clears
 its output for an invalid base or element. A shared 29-case fixture compares
 both Go forms, including empty and relative bases.
+`RequestURLMarshalBinary` and `RequestURLAppendBinary` emit URL string bytes;
+the append helper retains a caller-provided prefix. `RequestURLUnmarshalBinary`
+parses into temporary state and leaves its destination unchanged on failure.
+All three are checked against the 16 direct URL string cases, with an extra
+invalid-input preservation case.
 `RequestURLRedacted` matches `url.URL.Redacted`, replacing only a present
 password with `xxxxx` before formatting. Nine shared cases cover missing,
 empty, nonempty, and ignored password values, plus opaque URLs.
@@ -1143,6 +1148,7 @@ through `W2::BeginResponse` and verifies that both Go and Goose emit exactly one
 `RequestClone`, `RequestURL`, `RequestURLComponents`, `RequestURLPath`,
 `RequestURLQueryValues`, `RequestURLQueryValue`, `RequestURLEscapedPath`,
 `RequestURLEscapedFragment`, `RequestURLString`, `RequestURLJoinPath`,
+`RequestURLMarshalBinary`, `RequestURLAppendBinary`, `RequestURLUnmarshalBinary`,
 `RequestURLRedacted`, `RequestURLRequestURI`, `RequestURLRawQuery`,
 `RequestURLIsAbs`, `RequestURLHostname`, `RequestURLPort`,
 `RequestURLUsername`, `RequestURLPassword`,
@@ -1155,8 +1161,11 @@ returns the decoded path, `RequestURLEscapedPath` returns a valid RawPath or
 the encoded Path, `RequestURLEscapedFragment` returns a valid RawFragment or
 the encoded Fragment, `RequestURLString` assembles the URL from its represented
 fields, `RequestURLJoinPath` copies a base URL with cleaned escaped path
-elements appended, `RequestURLRedacted` masks a present password, and
-`RequestURLRequestURI` builds the HTTP request URI from those fields.
+elements appended, `RequestURLMarshalBinary` returns URL string bytes,
+`RequestURLAppendBinary` appends those bytes,
+`RequestURLUnmarshalBinary` parses URL bytes into caller-owned fields,
+`RequestURLRedacted` masks a present password, and `RequestURLRequestURI`
+builds the HTTP request URI from those fields.
 `RequestURLRawQuery` returns the raw query.
 `RequestURLQueryValues` and `RequestURLQueryValue` match `url.URL.Query` and
 `url.Values.Get`, including strict percent decoding, duplicate order, and

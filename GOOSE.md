@@ -212,6 +212,12 @@ caller-owned copy unchanged for a malformed element escape; the string-base
 overload returns false and clears its result for an invalid base or element.
 The shared 29-case fixture compares both Go forms, including empty and relative
 bases.
+`RequestURLMarshalBinary` and `RequestURLAppendBinary` emit the same URL
+string bytes as Go's binary marshaler methods; the append form preserves a
+caller-provided prefix. `RequestURLUnmarshalBinary` parses into a temporary
+URL and copies it into caller-owned state only on success, so invalid input
+leaves the destination unchanged. The shared URL-string fixture checks all
+three methods across its 16 direct URL values.
 `RequestURLEscapedPath` matches `url.URL.EscapedPath` for valid raw paths and
 otherwise escapes the decoded path. `RequestURLRequestURI` matches
 `url.URL.RequestURI`, including opaque URLs, empty-path fallback, and forced

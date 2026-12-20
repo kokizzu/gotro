@@ -1122,10 +1122,37 @@ func TestW2SharedNetHTTPRequestURLStringParity(t *testing.T) {
 			if got := parsedURL.String(); got != want {
 				t.Errorf("URL.String() = %q, want %q", got, want)
 			}
+			marshaled, err := parsedURL.MarshalBinary()
+			if err != nil || !bytes.Equal(marshaled, []byte(want)) {
+				t.Errorf("URL.MarshalBinary() = (%q, %v), want (%q, nil)", marshaled, err, want)
+			}
+			appended, err := parsedURL.AppendBinary([]byte("prefix:"))
+			if err != nil || !bytes.Equal(appended, []byte("prefix:"+want)) {
+				t.Errorf("URL.AppendBinary() = (%q, %v), want (%q, nil)", appended, err, "prefix:"+want)
+			}
+			unmarshaled := url.URL{Scheme: "old", Host: "old.example", Path: "/old"}
+			if err := unmarshaled.UnmarshalBinary([]byte(want)); err != nil {
+				t.Fatalf("URL.UnmarshalBinary(%q): %v", want, err)
+			}
+			wantURL, err := url.Parse(want)
+			if err != nil {
+				t.Fatalf("url.Parse(%q): %v", want, err)
+			}
+			if !reflect.DeepEqual(unmarshaled, *wantURL) {
+				t.Errorf("URL.UnmarshalBinary(%q) = %#v, want %#v", want, unmarshaled, *wantURL)
+			}
 		})
 	}
 	if len(rows) != 16 {
 		t.Fatalf("request URL String cases = %d, want 16", len(rows))
+	}
+	unchanged := url.URL{Scheme: "https", Host: "kept.example", Path: "/before"}
+	before := unchanged
+	if err := unchanged.UnmarshalBinary([]byte("http://[::1")); err == nil {
+		t.Fatal("URL.UnmarshalBinary accepted an invalid URL")
+	}
+	if !reflect.DeepEqual(unchanged, before) {
+		t.Errorf("URL.UnmarshalBinary changed the receiver on error: got %#v, want %#v", unchanged, before)
 	}
 }
 
