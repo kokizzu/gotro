@@ -884,6 +884,62 @@ func TestW2SharedNetHTTPRequestURLResolveReferenceParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPRequestURLJoinPathParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_request_url_join_path.tsv", 7, "|")
+	for _, fields := range rows {
+		t.Run(fields[0], func(t *testing.T) {
+			baseText := fields[1]
+			if baseText == "@empty" {
+				baseText = ""
+			}
+			var elements []string
+			for _, raw := range fields[2:6] {
+				if raw == "-" {
+					continue
+				}
+				if raw == "@empty" {
+					raw = ""
+				}
+				elements = append(elements, raw)
+			}
+
+			base, err := url.Parse(baseText)
+			if err != nil {
+				t.Fatalf("url.Parse(%q): %v", baseText, err)
+			}
+			joined, err := url.JoinPath(baseText, elements...)
+			if fields[6] == "@error" {
+				if err == nil {
+					t.Fatalf("url.JoinPath(%q, %q) succeeded, want invalid escaped-path error", baseText, elements)
+				}
+				if got := base.JoinPath(elements...).String(); got != base.String() {
+					t.Errorf("URL.JoinPath(%q) = %q after invalid element, want unchanged %q", elements, got, base.String())
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("url.JoinPath(%q, %q): %v", baseText, elements, err)
+			}
+			want := fields[6]
+			if want == "@empty" {
+				want = ""
+			}
+			if joined != want {
+				t.Errorf("url.JoinPath(%q, %q) = %q, want %q", baseText, elements, joined, want)
+			}
+			if got := base.JoinPath(elements...).String(); got != want {
+				t.Errorf("URL.JoinPath(%q) = %q, want %q", elements, got, want)
+			}
+		})
+	}
+	if len(rows) != 29 {
+		t.Fatalf("URL JoinPath fixture cases = %d, want 29", len(rows))
+	}
+	if _, err := url.JoinPath("https://example.test/%ZZ"); err == nil {
+		t.Error("url.JoinPath accepted a base URL with an invalid path escape")
+	}
+}
+
 func TestW2SharedNetHTTPRequestURLParseFieldsParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_request_url_parse_fields.tsv", 16, "|")
 	for _, fields := range rows {

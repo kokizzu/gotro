@@ -2651,6 +2651,63 @@ fn main() {
         url_resolve_cases++;
     }
     assert(url_resolve_cases == 37);
+
+    let url_join_path_fixture = L::ReadFile("W2/testdata/net_http_request_url_join_path.tsv");
+    assert(url_join_path_fixture.len > 0);
+    let url_join_path_lines = S::Split(url_join_path_fixture, "\n");
+    var url_join_path_cases = 0;
+    for line_index in url_join_path_lines.len {
+        let line = url_join_path_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 7);
+        let base_text = if fields[1] == "@empty" { "" } else { fields[1] };
+        var elements: const u8[:][>..] = [];
+        for element_index in 4 {
+            let raw_element = fields[element_index + 2];
+            if raw_element == "-" { continue; }
+            elements.push(if raw_element == "@empty" { "" } else { raw_element });
+        }
+        var base_url = W2::RequestURLInfo { .. };
+        var joined_url = W2::RequestURLInfo { .. };
+        assert(W2::RequestURLParse(base_text, base_url));
+        W2::RequestURLJoinPath(base_url, elements, joined_url);
+        let got = W2::RequestURLString(joined_url);
+        var expected: u8[>..] = [];
+        if fields[6] == "@error" { expected = W2::RequestURLString(base_url); }
+        else if fields[6] == "@empty" { expected = []; }
+        else { expected = str(fields[6]); }
+        assert(got == expected);
+        var joined_text: u8[>..] = [];
+        let joined_text_ok = W2::RequestURLJoinPath(base_text, elements, joined_text);
+        if fields[6] == "@error" { assert(!joined_text_ok && joined_text.len == 0); }
+        else { assert(joined_text_ok && joined_text == expected); }
+        var expected_url = W2::RequestURLInfo { .. };
+        assert(W2::RequestURLParse(expected, expected_url));
+        assert(joined_url.Scheme == expected_url.Scheme && joined_url.Opaque == expected_url.Opaque);
+        assert(joined_url.User == expected_url.User && joined_url.Password == expected_url.Password);
+        assert(joined_url.UserPresent == expected_url.UserPresent && joined_url.PasswordSet == expected_url.PasswordSet);
+        assert(joined_url.Host == expected_url.Host);
+        if expected_url.Opaque.len > 0 {
+            assert(joined_url.Path == "x" && joined_url.RawPath.len == 0);
+        } else if joined_url.Host.len > 0 && joined_url.Path.len > 0 && joined_url.Path[0] != '/' {
+            var expected_raw_path: u8[>..] = [];
+            if joined_url.RawPath.len > 0 { expected_raw_path = str("/", joined_url.RawPath); }
+            assert(expected_url.Path == str("/", joined_url.Path) && expected_url.RawPath == expected_raw_path);
+        } else {
+            assert(joined_url.Path == expected_url.Path && joined_url.RawPath == expected_url.RawPath);
+        }
+        assert(joined_url.OmitHost == expected_url.OmitHost && joined_url.ForceQuery == expected_url.ForceQuery);
+        assert(joined_url.RawQuery == expected_url.RawQuery && joined_url.Fragment == expected_url.Fragment);
+        assert(joined_url.RawFragment == expected_url.RawFragment);
+        url_join_path_cases++;
+    }
+    assert(url_join_path_cases == 29);
+    var no_join_elements:  const u8[:][>..] = [];
+    var invalid_join_text: u8[>..]          = "stale";
+    assert(!W2::RequestURLJoinPath("https://example.test/%ZZ", no_join_elements, invalid_join_text));
+    assert(invalid_join_text.len == 0);
+
     let invalid_url_fixture = L::ReadFile("W2/testdata/net_http_request_url_invalid.tsv");
     assert(invalid_url_fixture.len > 0);
     let invalid_url_lines = S::Split(invalid_url_fixture, "\n");

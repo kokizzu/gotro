@@ -6647,6 +6647,90 @@ fn RequestURLResolveReference(
     request_url_set_escaped_path(path, result);
 }
 
+// RequestURLJoinPath matches URL.JoinPath over already escaped path elements.
+// It fills caller-owned result with the base URL fields and the cleaned path.
+// A malformed percent escape leaves result as an unchanged copy of base,
+// matching Go's URL.JoinPath method, which does not return its internal error.
+fn RequestURLJoinPath(
+    base:     const RequestURLInfo&,
+    elements: const u8[:][>..]&,
+    result:   RequestURLInfo&,
+) {
+    request_url_info_copy(base, result);
+    let escaped_path = request_url_join_path_escaped(RequestURLEscapedPath(base), elements);
+    var decoded_path: u8[>..] = [];
+    if !http::decode(escaped_path, decoded_path, false) { return; }
+    request_url_set_escaped_path(escaped_path, result);
+}
+
+// RequestURLJoinPath matches the package-level url.JoinPath form. It returns
+// false for an invalid base URL or malformed element escape and clears result.
+fn RequestURLJoinPath(
+    base:     const u8[:],
+    elements: const u8[:][>..]&,
+    result:   u8[>..]&,
+) -> bool {
+    result = [];
+    var parsed_base = RequestURLInfo { .. };
+    if !RequestURLParse(base, parsed_base) { return false; }
+    let escaped_path = request_url_join_path_escaped(RequestURLEscapedPath(parsed_base), elements);
+    var decoded_path: u8[>..] = [];
+    if !http::decode(escaped_path, decoded_path, false) { return false; }
+    var joined_url = RequestURLInfo { .. };
+    RequestURLJoinPath(parsed_base, elements, joined_url);
+    result = RequestURLString(joined_url);
+    return true;
+}
+
+fn request_url_join_path_escaped(base_path: const u8[:], elements: const u8[:][>..]&) -> u8[>..] {
+    var source: u8[>..] = [];
+    let relative = base_path.len == 0 || base_path[0] != '/';
+    if relative { source.push('/'); }
+    source.append(base_path);
+    for element in elements {
+        source.push('/');
+        source.append(element);
+    }
+
+    let keep_trailing_slash = if elements.len > 0 {
+        ends_with(elements[elements.len - 1], "/")
+    } else { ends_with(base_path, "/") };
+    var segment_starts:  i64[>..] = [];
+    var segment_lengths: i64[>..] = [];
+    var segment_count:   i64      = 0;
+    var cursor:          i64      = 1;
+    while cursor <= source.len {
+        let remainder = source[cursor..];
+        let slash = find(remainder, "/");
+        let segment_end = if slash < 0 { source.len } else { cursor + slash };
+        let segment = source[cursor..segment_end];
+        if segment == ".." {
+            if segment_count > 0 { segment_count--; }
+        } else if segment.len > 0 && segment != "." {
+            if segment_count == segment_starts.len {
+                segment_starts.push(cursor);
+                segment_lengths.push(segment.len);
+            } else {
+                segment_starts[segment_count] = cursor;
+                segment_lengths[segment_count] = segment.len;
+            }
+            segment_count++;
+        }
+        if slash < 0 { break; }
+        cursor = segment_end + 1;
+    }
+
+    var cleaned: u8[>..] = if relative { [] } else { "/" };
+    for index in segment_count {
+        if (relative && cleaned.len > 0) || (!relative && cleaned.len > 1) { cleaned.push('/'); }
+        let start = segment_starts[index];
+        cleaned.append(source[start..start + segment_lengths[index]]);
+    }
+    if keep_trailing_slash && cleaned.len > 0 && !ends_with(cleaned, "/") { cleaned.push('/'); }
+    if relative && base_path.len == 0 && elements.len == 0 { cleaned = "/"; }
+    return cleaned;
+}
+
 fn request_url_info_copy(source: const RequestURLInfo&, destination: RequestURLInfo&) {
     destination.Scheme = str(source.Scheme);
     destination.Opaque = str(source.Opaque);

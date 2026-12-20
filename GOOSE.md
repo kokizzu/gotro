@@ -204,6 +204,14 @@ invalid control bytes, malformed component escapes, invalid IPv6 literals,
 invalid host bytes, invalid ports, and relative first-segment colons.
 `RequestURLResolveReference` fills caller-owned output using Go's scheme,
 authority, dot-segment, query-inheritance, and fragment-inheritance rules.
+`RequestURLJoinPath` has parsed-URL and string-base overloads matching Go's
+`URL.JoinPath` and `url.JoinPath`. Both join already-escaped path elements with
+Go's slash and dot-segment cleanup rules while preserving query, fragment,
+authority, and a requested trailing slash. The parsed-URL overload leaves its
+caller-owned copy unchanged for a malformed element escape; the string-base
+overload returns false and clears its result for an invalid base or element.
+The shared 29-case fixture compares both Go forms, including empty and relative
+bases.
 `RequestURLEscapedPath` matches `url.URL.EscapedPath` for valid raw paths and
 otherwise escapes the decoded path. `RequestURLRequestURI` matches
 `url.URL.RequestURI`, including opaque URLs, empty-path fallback, and forced

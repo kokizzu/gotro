@@ -923,6 +923,13 @@ Unicode, reserved, malformed, and mismatched raw-fragment cases.
 `RequestURLString` matches `url.URL.String` for the represented fields,
 including opaque URLs, host and userinfo escaping, `OmitHost`, relative paths,
 queries, and fragments. Sixteen shared direct URL values cover those URL forms.
+`RequestURLJoinPath` has parsed-URL and string-base overloads matching Go's
+`URL.JoinPath` and `url.JoinPath`. Both join already-escaped elements with Go's
+slash and dot-segment cleanup while preserving the other URL fields and a
+requested trailing slash. The parsed-URL form leaves its copied base unchanged
+for malformed element escapes; the string-base form returns false and clears
+its output for an invalid base or element. A shared 29-case fixture compares
+both Go forms, including empty and relative bases.
 `RequestURLRedacted` matches `url.URL.Redacted`, replacing only a present
 password with `xxxxx` before formatting. Nine shared cases cover missing,
 empty, nonempty, and ignored password values, plus opaque URLs.
@@ -1135,7 +1142,7 @@ through `W2::BeginResponse` and verifies that both Go and Goose emit exactly one
 `RequestOutputFormat`, `RequestDebug`, `RequestRawBody`, `RequestHost`,
 `RequestClone`, `RequestURL`, `RequestURLComponents`, `RequestURLPath`,
 `RequestURLQueryValues`, `RequestURLQueryValue`, `RequestURLEscapedPath`,
-`RequestURLEscapedFragment`, `RequestURLString`,
+`RequestURLEscapedFragment`, `RequestURLString`, `RequestURLJoinPath`,
 `RequestURLRedacted`, `RequestURLRequestURI`, `RequestURLRawQuery`,
 `RequestURLIsAbs`, `RequestURLHostname`, `RequestURLPort`,
 `RequestURLUsername`, `RequestURLPassword`,
@@ -1147,7 +1154,8 @@ origin-form, absolute-form, CONNECT, and asterisk targets. `RequestURLPath`
 returns the decoded path, `RequestURLEscapedPath` returns a valid RawPath or
 the encoded Path, `RequestURLEscapedFragment` returns a valid RawFragment or
 the encoded Fragment, `RequestURLString` assembles the URL from its represented
-fields, `RequestURLRedacted` masks a present password, and
+fields, `RequestURLJoinPath` copies a base URL with cleaned escaped path
+elements appended, `RequestURLRedacted` masks a present password, and
 `RequestURLRequestURI` builds the HTTP request URI from those fields.
 `RequestURLRawQuery` returns the raw query.
 `RequestURLQueryValues` and `RequestURLQueryValue` match `url.URL.Query` and
