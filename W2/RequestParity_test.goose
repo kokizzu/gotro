@@ -573,6 +573,9 @@ fn verify_net_http_servemux_route_selection() {
         let expected_index = if fields[4] == "-" { -1 } else { S::AsI(fields[4]) };
         assert(valid && index == expected_index);
         assert(matched == (expected_index >= 0));
+        let expected_pattern: const u8[:] = if expected_index < 0 { "" } else { patterns[expected_index] };
+        assert(W2HttpServer::SelectedPattern(patterns, index) == expected_pattern);
+        assert(W2HttpServer::SelectedPattern(patterns, patterns.len) == "");
         var expected_values = A::NewStringList();
         if fields[5] != "-" {
             let pairs = S::Split(fields[5], ",");

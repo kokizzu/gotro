@@ -1159,6 +1159,13 @@ fn PathValue(values: A::StringList&, name: const u8[:]) -> const u8[:] {
     return "";
 }
 
+// SelectedPattern returns the pattern at MatchPatterns' selected index. A
+// negative or out-of-range index returns an empty view, as on an unmatched request.
+fn SelectedPattern(patterns: const u8[:][>..]&, index: i64) -> const u8[:] {
+    if index < 0 || index >= patterns.len { return ""; }
+    return patterns[index];
+}
+
 // MatchingMethods returns a sorted comma-space Allow value for patterns whose
 // host and path match, or an empty string if no method-specific pattern matches.
 // The caller checks MatchPatterns first; an empty-method pattern already matches

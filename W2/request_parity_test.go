@@ -6593,7 +6593,7 @@ func TestW2SharedNetHTTPServeMuxRouteSelectionParity(t *testing.T) {
 	for line, fields := range rows {
 		t.Run(strconv.Itoa(line+1), func(t *testing.T) {
 			patterns := strings.Split(fields[0], "~")
-			valid, gotIndex, gotValues := serveMuxRoutesOutcome(patterns, fields[1], fields[2], fields[3])
+			valid, gotIndex, gotValues, gotPattern := serveMuxRoutesOutcome(patterns, fields[1], fields[2], fields[3])
 			if !valid {
 				t.Fatal("Go net/http.ServeMux rejected a valid, non-conflicting fixture pattern set")
 			}
@@ -6603,6 +6603,13 @@ func TestW2SharedNetHTTPServeMuxRouteSelectionParity(t *testing.T) {
 			}
 			if gotIndex != wantIndex {
 				t.Fatalf("net/http.ServeMux selected pattern %d, want %d", gotIndex, wantIndex)
+			}
+			wantPattern := ""
+			if wantIndex >= 0 {
+				wantPattern = patterns[wantIndex]
+			}
+			if gotPattern != wantPattern {
+				t.Fatalf("net/http.Request.Pattern = %q, want %q", gotPattern, wantPattern)
 			}
 			wantValues := []string(nil)
 			if fields[5] != "-" {
@@ -6624,13 +6631,14 @@ func TestW2SharedNetHTTPServeMuxRouteSelectionParity(t *testing.T) {
 	}
 }
 
-func serveMuxRoutesOutcome(patterns []string, method, host, requestPath string) (valid bool, routeIndex int, pathValues []string) {
+func serveMuxRoutesOutcome(patterns []string, method, host, requestPath string) (valid bool, routeIndex int, pathValues []string, selectedPattern string) {
 	routeIndex = -1
 	defer func() {
 		if recover() != nil {
 			valid = false
 			routeIndex = -1
 			pathValues = nil
+			selectedPattern = ""
 		}
 	}()
 
@@ -6640,6 +6648,7 @@ func serveMuxRoutesOutcome(patterns []string, method, host, requestPath string) 
 		names := serveMuxPatternWildcardNames(pattern)
 		mux.HandleFunc(pattern, func(w http.ResponseWriter, request *http.Request) {
 			routeIndex = handlerIndex
+			selectedPattern = request.Pattern
 			for _, name := range names {
 				pathValues = append(pathValues, name, request.PathValue(name))
 			}
@@ -6648,7 +6657,7 @@ func serveMuxRoutesOutcome(patterns []string, method, host, requestPath string) 
 	valid = true
 	request := httptest.NewRequest(method, "http://"+host+requestPath, nil)
 	mux.ServeHTTP(httptest.NewRecorder(), request)
-	return valid, routeIndex, pathValues
+	return valid, routeIndex, pathValues, selectedPattern
 }
 
 func TestW2SharedNetHTTPServeMuxMethodParity(t *testing.T) {

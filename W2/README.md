@@ -932,6 +932,9 @@ the most-specific route from non-conflicting patterns, and returns decoded
 `PathValue` pairs. `W2HttpServer::PathValue(values, name)` retrieves a named
 value from those pairs and returns an empty string when the name is absent,
 matching Go `Request.PathValue`; a returned value borrows from the pair list.
+`W2HttpServer::SelectedPattern(patterns, index)` retrieves the matched pattern
+from `MatchPatterns`' index and returns an empty string for an unmatched or
+invalid index, matching Go `Request.Pattern`.
 `PatternsValid` checks a set for syntax errors and registration conflicts. The
 95 single-pattern cases include public registration
 and matching behavior adapted from valid and invalid examples in Go 1.26.11's
