@@ -914,9 +914,14 @@ empty `URL.User` distinctions with `UserPresent` and `PasswordSet`. Twenty-one
 shared Go/Goose fixtures cover origin, absolute, CONNECT, and asterisk forms,
 including IPv6 zones, escaped hosts, opaque targets, and request-target `#`
 handling. `RequestURLPath` and `RequestURLRawQuery` return copies of the
-corresponding parsed fields. The result exposes URL fields rather than Go's
-`url.URL` type; `RequestURLIsAbs`, `RequestURLHostname`, and `RequestURLPort`
-mirror those common methods. Other `url.URL` methods are not exposed.
+corresponding parsed fields. `RequestURLEscapedPath` matches `url.URL.EscapedPath`,
+preserving a valid raw-path hint or escaping the decoded path. The result
+exposes URL fields rather than Go's `url.URL` type; `RequestURLIsAbs`,
+`RequestURLHostname`, and `RequestURLPort` mirror those common methods. Other
+`url.URL` methods are not exposed. Sixteen additional shared cases verify
+`EscapedPath`, plus a direct non-ASCII `Path` case. Goose's server parser still
+returns 400 for a raw UTF-8 request target such as `/café`, which Go accepts;
+that parser difference remains tracked separately.
 `RequestClone` does not provide Go's context propagation or streaming body
 lifecycle.
 ServeMux matching returns named
@@ -1115,15 +1120,18 @@ through `W2::BeginResponse` and verifies that both Go and Goose emit exactly one
 
 `RequestOutputFormat`, `RequestDebug`, `RequestRawBody`, `RequestHost`,
 `RequestClone`, `RequestURL`, `RequestURLComponents`, `RequestURLPath`,
-`RequestURLRawQuery`, `RequestURLIsAbs`, `RequestURLHostname`, `RequestURLPort`,
+`RequestURLEscapedPath`, `RequestURLRawQuery`, `RequestURLIsAbs`,
+`RequestURLHostname`, `RequestURLPort`,
 `RequestIsAjax`, and `RequestFirstPath`. `RequestURL` keeps the raw
 request-target, including its query and percent-encoding. `RequestURLComponents`
 fills a caller-owned `RequestURLInfo` with parsed `url.URL` fields for
 origin-form, absolute-form, CONNECT, and asterisk targets. `RequestURLPath` and
-`RequestURLRawQuery` return the decoded path and raw query from that result.
+`RequestURLEscapedPath` returns a valid RawPath or the encoded Path, while
+`RequestURLRawQuery` returns the raw query from that result.
 Request targets do not split fragments, matching Go's `ParseRequestURI` input
-contract; a literal `#` remains part of the path. This value does not provide
-Go's `url.URL` methods.
+contract; a literal `#` remains part of the path. `RequestURLInfo` and its
+helpers mirror selected `url.URL` fields and methods, but do not expose the
+complete Go `url.URL` API.
 `RequestProto`
 accepts the connection's TLS state explicitly because the parsed `goose-http`
 request does not retain it; it also supports Fiber's `X-Forwarded-Proto`,

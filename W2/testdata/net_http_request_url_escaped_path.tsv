@@ -1,0 +1,17 @@
+# name|method|target|url.URL.EscapedPath (- means empty)
+origin-root|GET|/|/
+origin-simple|GET|/a/b|/a/b
+origin-escaped-slash|GET|/a%2Fb|/a%2Fb
+origin-lowercase-hex|GET|/a%2fb|/a%2fb
+origin-escaped-unreserved|GET|/%41|/%41
+origin-escaped-reserved|GET|/a%20b/%25/%3F/%23|/a%20b/%25/%3F/%23
+origin-literal-pchar|GET|/a!$&'()*+,;=:@/b|/a!$&'()*+,;=:@/b
+origin-literal-brackets|GET|/a[bc]|/a[bc]
+origin-plus|GET|/a+b|/a+b
+origin-utf8-percent|GET|/caf%C3%A9|/caf%C3%A9
+origin-literal-hash|GET|/a#frag|/a%23frag
+absolute-escaped|GET|http://example.test/a%2Fb?q=1|/a%2Fb
+absolute-no-path|GET|http://example.test|-
+opaque|GET|mailto:person@example.test?subject=hi|-
+asterisk|OPTIONS|*|*
+connect-authority|CONNECT|example.test:443|-

@@ -829,6 +829,33 @@ func TestW2SharedNetHTTPRequestURLStructParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPRequestURLEscapedPathParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_request_url_escaped_path.tsv", 4, "|")
+	for _, fields := range rows {
+		t.Run(fields[0], func(t *testing.T) {
+			rawRequest := fields[1] + " " + fields[2] + " HTTP/1.1\r\nHost: fallback.example\r\n\r\n"
+			request, err := http.ReadRequest(bufio.NewReader(strings.NewReader(rawRequest)))
+			if err != nil {
+				t.Fatalf("net/http.ReadRequest: %v", err)
+			}
+			defer request.Body.Close()
+			want := fields[3]
+			if want == "-" {
+				want = ""
+			}
+			if got := request.URL.EscapedPath(); got != want {
+				t.Errorf("URL.EscapedPath() = %q, want %q", got, want)
+			}
+		})
+	}
+	if len(rows) != 16 {
+		t.Fatalf("request URL EscapedPath cases = %d, want 16", len(rows))
+	}
+	if got := (&url.URL{Path: "/café"}).EscapedPath(); got != "/caf%C3%A9" {
+		t.Errorf("EscapedPath for raw UTF-8 Path = %q, want %q", got, "/caf%C3%A9")
+	}
+}
+
 func TestW2SharedNetHTTPCrossOriginProtectionParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_cross_origin_parity.tsv", 9, "|")
 	if len(rows) != 49 {

@@ -190,11 +190,15 @@ wildcard and custom path-value behavior over the selected name/value pairs.
 parsed URL fields (scheme, opaque data, user/password presence, host, decoded
 and raw path, `OmitHost`, `ForceQuery`, and raw query) for origin-form,
 absolute-form, CONNECT, and asterisk targets. `RequestURLPath` and
-`RequestURLRawQuery` return copies of the matching path/query fields. Shared
-fixtures cover escaped paths and hosts, IPv6 zones, opaque targets, and Go
+`RequestURLRawQuery` return copies of the matching path/query fields, while
+`RequestURLEscapedPath` matches `url.URL.EscapedPath` for valid raw paths and
+otherwise escapes the decoded path. Shared fixtures cover escaped paths and
+hosts, IPv6 zones, opaque targets, and Go
 `ParseRequestURI`'s handling of request-target `#` as path content. This
 structure supplies fields plus `RequestURLIsAbs`, `RequestURLHostname`, and
 `RequestURLPort` helpers for Go's matching `url.URL` methods.
+Go accepts raw UTF-8 request targets such as `/café`, while Goose's server
+parser currently returns 400 for them; this remains a known request-parser gap.
 `W2::RequestClone` fills a caller-owned `RequestSnapshot` with owned method,
 target, and raw header bytes plus scalar framing fields. Six shared header
 cases and ten parsed-request cases compare its copied fields with Go

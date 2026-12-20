@@ -2589,6 +2589,31 @@ fn main() {
     }
     assert(url_struct_cases == 21);
 
+    let url_escaped_path_fixture = L::ReadFile("W2/testdata/net_http_request_url_escaped_path.tsv");
+    assert(url_escaped_path_fixture.len > 0);
+    let url_escaped_path_lines = S::Split(url_escaped_path_fixture, "\n");
+    var url_escaped_path_cases = 0;
+    for line_index in url_escaped_path_lines.len {
+        let line = url_escaped_path_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 4);
+        let raw_request = str(fields[1], " ", fields[2], " HTTP/1.1\r\nHost: fallback.example\r\n\r\n");
+        let req, status = W2HttpServer::ParseRequest(raw_request);
+        if status != 200 {
+            print("URL EscapedPath fixture parse failed for ", fields[0], " with status ", status);
+            assert(false);
+        }
+        var url_parts = W2::RequestURLInfo { .. };
+        W2::RequestURLComponents(req, url_parts);
+        let expected = if fields[3] == "-" { "" } else { fields[3] };
+        assert(W2::RequestURLEscapedPath(url_parts) == expected);
+        url_escaped_path_cases++;
+    }
+    assert(url_escaped_path_cases == 16);
+    var utf8_url_parts = W2::RequestURLInfo { Path: "/café", .. };
+    assert(W2::RequestURLEscapedPath(utf8_url_parts) == "/caf%C3%A9");
+
     let header_fixture = L::ReadFile("W2/testdata/net_http_header_parity.tsv");
     assert(header_fixture.len > 0);
     let header_lines = S::Split(header_fixture, "\n");

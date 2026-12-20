@@ -6191,6 +6191,26 @@ fn RequestURLPath(req: const http::Request&) -> u8[>..] {
     return copy(parts.Path);
 }
 
+// RequestURLEscapedPath matches url.URL.EscapedPath, preserving a valid
+// RawPath hint and otherwise escaping the decoded path.
+fn RequestURLEscapedPath(url: const RequestURLInfo&) -> u8[>..] {
+    if url.RawPath.len > 0 && request_url_raw_path_is_valid(url.RawPath, url.Path) {
+        return str(url.RawPath);
+    }
+    if url.Path == "*" { return "*"; }
+    let hex = "0123456789ABCDEF";
+    var escaped: u8[>..] = [];
+    for byte in url.Path {
+        if request_url_escaped_path_byte_is_safe(byte) { escaped.push(byte); }
+        else {
+            escaped.push('%');
+            escaped.push(hex[(byte >> 4) as! i64]);
+            escaped.push(hex[(byte & 0x0F) as! i64]);
+        }
+    }
+    return escaped;
+}
+
 // RequestURLRawQuery returns the raw query component without decoding it.
 fn RequestURLRawQuery(req: const http::Request&) -> u8[>..] {
     var parts = RequestURLInfo { .. };
@@ -6410,6 +6430,36 @@ fn request_url_hex_value(byte: u8) -> i64 {
     if byte >= 'a' && byte <= 'f' { return byte - 'a' + 10; }
     if byte >= 'A' && byte <= 'F' { return byte - 'A' + 10; }
     return -1;
+}
+
+fn request_url_escaped_path_byte_is_safe(byte: u8) -> bool {
+    return request_url_path_byte_is_unescaped(byte) || byte == '!' || byte == '\'' || byte == '(' ||
+        byte == ')' || byte == '*';
+}
+
+fn request_url_raw_path_byte_is_valid(byte: u8) -> bool {
+    return request_url_escaped_path_byte_is_safe(byte) || byte == '[' || byte == ']';
+}
+
+fn request_url_raw_path_is_valid(raw_path: const u8[:], path: const u8[:]) -> bool {
+    var raw_index = 0;
+    var path_index = 0;
+    while raw_index < raw_path.len {
+        if path_index >= path.len { return false; }
+        let byte = raw_path[raw_index];
+        if byte == '%' {
+            if raw_index + 2 >= raw_path.len { return false; }
+            let high = request_url_hex_value(raw_path[raw_index + 1]);
+            let low = request_url_hex_value(raw_path[raw_index + 2]);
+            if high < 0 || low < 0 || (((high << 4) | low) as! u8) != path[path_index] { return false; }
+            raw_index += 3;
+        } else {
+            if !request_url_raw_path_byte_is_valid(byte) || byte != path[path_index] { return false; }
+            raw_index++;
+        }
+        path_index++;
+    }
+    return path_index == path.len;
 }
 
 fn request_url_path_escape_is_canonical(raw_path: const u8[:], decoded_path: const u8[:]) -> bool {
