@@ -588,6 +588,17 @@ fn ToIsoStr(unix_seconds: i64) -> u8[>..] {
     return str(date_time[0..10], "T", date_time[11..]);
 }
 
+// ToIsoStr preserves Go's six-digit fractional precision for a UTC Timestamp.
+fn ToIsoStr(timestamp: Timestamp) -> u8[>..] {
+    if timestamp.UnixSeconds == EMPTY && timestamp.Nanoseconds == 0 { return []; }
+    if timestamp.Nanoseconds < 0 || timestamp.Nanoseconds >= 1000000000 { return []; }
+    let date_time = unix_datetime_str(timestamp.UnixSeconds);
+    if date_time.len < 19 { return []; }
+    var result = str(date_time[0..10], "T", date_time[11..]);
+    append_iso_fraction(result, timestamp.Nanoseconds);
+    return result;
+}
+
 fn ToDateTimeStr(unix_seconds: i64) -> u8[>..] {
     if unix_seconds == EMPTY { return []; }
     return unix_datetime_str(unix_seconds);

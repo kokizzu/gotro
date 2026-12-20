@@ -53,6 +53,12 @@ fn main() {
     assert(T::ToDateStr(0) == "1970-01-01");
     assert(T::ToDateTimeStr(0) == "1970-01-01 00:00:00");
     assert(T::ToIsoStr(0) == "1970-01-01T00:00:00");
+    let precise_utc = T::Timestamp { UnixSeconds: 0, Nanoseconds: 123456000 };
+    assert(T::ToIsoStr(precise_utc) == "1970-01-01T00:00:00.123456");
+    let submicro_utc = T::Timestamp { UnixSeconds: 0, Nanoseconds: 123 };
+    assert(T::ToIsoStr(submicro_utc) == "1970-01-01T00:00:00");
+    let zero_time = T::Timestamp { UnixSeconds: T::EMPTY, Nanoseconds: 0 };
+    assert(T::ToIsoStr(zero_time) == "");
     assert(T::ToDateHourStr(0) == "1970-01-01 00:00");
     assert(T::ToHhmmssStr(0) == "000000");
     let local_zero_text, local_zero_ok = T::ToDateTimeStrAtLocation(0, local);

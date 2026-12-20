@@ -13,6 +13,9 @@ func TestFixedTimeFormatters(t *testing.T) {
 	if got := ToIsoStr(fixed); got != `2024-02-29T23:59:58.123456` {
 		t.Fatalf("ToIsoStr mismatch: %q", got)
 	}
+	if got := ToIsoStr(time.Unix(0, 123).UTC()); got != `1970-01-01T00:00:00` {
+		t.Fatalf("ToIsoStr sub-microsecond mismatch: %q", got)
+	}
 	if got := ToDateStr(fixed); got != `2024-02-29` {
 		t.Fatalf("ToDateStr mismatch: %q", got)
 	}
