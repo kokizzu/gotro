@@ -15,6 +15,12 @@ fn main() {
     var system_cpu_meter = L::CpuMeter { .. };
     let current_cpu = L::PercentCPU(system_cpu_meter);
     assert(current_cpu == -1.0 || (current_cpu >= 0.0 && current_cpu <= 100.0));
+    var cached_cpu_meter = L::CpuMeter {
+        last_call_second: time_ns() / 1000000000 + 1,
+        cached_percent:   42.5,
+        ..
+    };
+    assert(L::PercentCPUWithMeter(cached_cpu_meter) == 42.5);
 
     assert(L::PercentRAMFromMemInfo("MemFree: 10 kB\nMemAvailable: 25 kB\nMemTotal: 100 kB\n") == 75.0);
     assert(L::PercentRAMFromMemInfo("MemTotal: 100 kB\n") == -1.0);

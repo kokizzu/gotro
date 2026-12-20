@@ -310,6 +310,11 @@ fn PercentCPU(meter: CpuMeter&) -> f64 {
     return percent;
 }
 
+// PercentCPUWithMeter mirrors Go's caller-owned sampler name.
+fn PercentCPUWithMeter(meter: CpuMeter&) -> f64 {
+    return PercentCPU(meter);
+}
+
 fn PercentRAM() -> f64 {
     var meminfo: u8[>..] = [];
     if !read_file("/proc/meminfo", meminfo) { return -1.0; }
