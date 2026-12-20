@@ -59,6 +59,9 @@ Go `time.Time` values. `T::ToDateStr`, `ToDateTimeStr`, `ToDateHourStr`,
 `ToHhmmssStr`, and `ToHumanStr` accept either a `Timestamp` or Unix seconds;
 the timestamp overloads format in UTC and ignore sub-second precision, while
 `ToIsoStr(Timestamp)` preserves Go's six-digit fractional precision.
+`T::IsValidTimeRange` accepts either Unix seconds or three `Timestamp` values;
+the timestamp overload compares nanosecond-accurate UTC instants with exclusive
+start and end boundaries, like Go's `time.Time` implementation.
 `T::AgeTimestamp` and `T::AgeAtTimestamp` preserve the sub-second precision
 used by `time.Since` and `time.Sub` before truncating to whole hours. Goose
 timestamps do not retain Go location or monotonic-clock metadata.

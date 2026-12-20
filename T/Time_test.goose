@@ -259,6 +259,16 @@ fn main() {
     assert(T::IsValidTimeRange(10, 20, 10) == false);
     assert(T::IsValidTimeRange(10, 20, 15));
     assert(T::IsValidTimeRange(10, 20, 20) == false);
+    let precise_start = T::Timestamp { UnixSeconds: 10, Nanoseconds: 100 };
+    let precise_end = T::Timestamp { UnixSeconds: 10, Nanoseconds: 300 };
+    let precise_mid = T::Timestamp { UnixSeconds: 10, Nanoseconds: 200 };
+    assert(T::IsValidTimeRange(precise_start, precise_end, precise_mid));
+    assert(!T::IsValidTimeRange(precise_start, precise_end, precise_start));
+    assert(!T::IsValidTimeRange(precise_start, precise_end, precise_end));
+    let before_second = T::Timestamp { UnixSeconds: 9, Nanoseconds: 999999999 };
+    let after_second = T::Timestamp { UnixSeconds: 10, Nanoseconds: 1 };
+    let at_second = T::Timestamp { UnixSeconds: 10, Nanoseconds: 0 };
+    assert(T::IsValidTimeRange(before_second, after_second, at_second));
     assert(T::AgeAt(0, 31557600) == 1.0);
     let max_duration_age = 2562047.0 / 24.0 / 365.25;
     assert(T::AgeAt(0, 10000000000) == max_duration_age);

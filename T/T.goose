@@ -772,6 +772,19 @@ fn IsValidTimeRange(start: i64, end: i64, check: i64) -> bool {
     return check > start && check < end;
 }
 
+fn timestamp_before(first: Timestamp, second: Timestamp) -> bool {
+    return first.UnixSeconds < second.UnixSeconds ||
+        (first.UnixSeconds == second.UnixSeconds && first.Nanoseconds < second.Nanoseconds);
+}
+
+// IsValidTimeRange compares UTC instants with exclusive boundaries.
+fn IsValidTimeRange(start: Timestamp, end: Timestamp, check: Timestamp) -> bool {
+    assert(timestamp_has_valid_nanoseconds(start));
+    assert(timestamp_has_valid_nanoseconds(end));
+    assert(timestamp_has_valid_nanoseconds(check));
+    return timestamp_before(start, check) && timestamp_before(check, end);
+}
+
 fn Weekday(unix_seconds: i64) -> i64 {
     let days = floor_div(unix_seconds, 86400);
     var weekday = (days + 4) % 7;

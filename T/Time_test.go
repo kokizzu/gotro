@@ -182,6 +182,18 @@ func TestRangeAndAgeHelpers(t *testing.T) {
 		t.Fatalf("range should be exclusive on end")
 	}
 
+	preciseStart := time.Unix(10, 100)
+	preciseEnd := time.Unix(10, 300)
+	if !IsValidTimeRange(preciseStart, preciseEnd, time.Unix(10, 200)) {
+		t.Fatalf("range should compare nanoseconds within the same second")
+	}
+	if IsValidTimeRange(preciseStart, preciseEnd, preciseStart) || IsValidTimeRange(preciseStart, preciseEnd, preciseEnd) {
+		t.Fatalf("precise range should be exclusive at both boundaries")
+	}
+	if !IsValidTimeRange(time.Unix(9, 999999999), time.Unix(10, 1), time.Unix(10, 0)) {
+		t.Fatalf("precise range should compare across a second boundary")
+	}
+
 	now := time.Now()
 	if AgeAt(now, now) != 0 {
 		t.Fatalf("AgeAt same time should be 0")
