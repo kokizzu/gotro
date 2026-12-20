@@ -835,6 +835,21 @@ fn main() {
         deep_array_tuple_field_result, 0, 0,
     );
     assert(deep_array_tuple_field_json_ok && deep_array_tuple_field_json == "[{\"id\":1,\"events\":[{\"kind\":\"riff\",\"attempts\":[{\"code\":11}]},{\"kind\":\"solo\",\"attempts\":[]}]}]");
+    var four_level_array_tuple_field_result = Native::ClickHouseNativeResult { .. };
+    let four_level_array_tuple_field_error = Native::ClickHouseNativeQuery(
+        timezone_client,
+        "SELECT CAST([(toInt32(1), CAST([tuple('riff', CAST([tuple(toInt16(11), CAST([tuple(toInt16(111)), tuple(toInt16(112))], 'Array(Tuple(value Int16))')), tuple(toInt16(12), CAST([], 'Array(Tuple(value Int16))'))], 'Array(Tuple(code Int16, details Array(Tuple(value Int16)))))')), tuple('solo', CAST([], 'Array(Tuple(code Int16, details Array(Tuple(value Int16)))))'))], 'Array(Tuple(kind String, attempts Array(Tuple(code Int16, details Array(Tuple(value Int16))))))')), (toInt32(2), CAST([], 'Array(Tuple(kind String, attempts Array(Tuple(code Int16, details Array(Tuple(value Int16))))))'))], 'Array(Tuple(id Int32, events Array(Tuple(kind String, attempts Array(Tuple(code Int16, details Array(Tuple(value Int16))))))))') AS four_level_array_tuple_field",
+        four_level_array_tuple_field_result,
+    );
+    if four_level_array_tuple_field_error.code != 0 {
+        L::Print(four_level_array_tuple_field_error.call);
+        if timezone_client.last_error.len > 0 { L::Print(timezone_client.last_error); }
+    }
+    assert(four_level_array_tuple_field_error.code == 0 && four_level_array_tuple_field_result.rows == 1);
+    let four_level_array_tuple_field_json, four_level_array_tuple_field_json_ok = Native::ClickHouseNativeResultJson(
+        four_level_array_tuple_field_result, 0, 0,
+    );
+    assert(four_level_array_tuple_field_json_ok && four_level_array_tuple_field_json == "[{\"id\":1,\"events\":[{\"kind\":\"riff\",\"attempts\":[{\"code\":11,\"details\":[{\"value\":111},{\"value\":112}]},{\"code\":12,\"details\":[]}]},{\"kind\":\"solo\",\"attempts\":[]}]},{\"id\":2,\"events\":[]}]");
     Native::ClickHouseNativeClose(timezone_client);
     print("Gotro Goose ClickHouse native row integration test: ok");
 }
