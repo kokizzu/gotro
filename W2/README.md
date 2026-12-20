@@ -895,9 +895,10 @@ not construct a full `url.URL`; `Request.Context` and `Request.Clone` also
 have no equivalent request-lifetime semantics. ServeMux matching returns named
 path/value pairs through its separate helper instead of storing Go's
 `Request.PathValue` map. Reader inference and `GetBody` remain unavailable for
-buffered request bodies. Go's `Header.Clone` map-of-slices has no direct
-equivalent because W2 represents ordered raw headers as `HeaderField` slices;
-the client copies those slices into owned storage when it retains them.
+buffered request bodies. `W2::RequestHeaderClone` returns an owned `X::Any`
+map of canonical names to ordered string arrays, matching the values and
+duplicate handling of Go's `Request.Header.Clone`; Goose does not expose the
+same static map-of-slices type.
 Go's five `TestTransportExpect100Continue*` outcomes are covered: send after
 100, send after early 200/500 when the connection remains open, skip the body
 for an early close response, and send after the configured wait expires.
@@ -1058,7 +1059,7 @@ malformed method, Host, and header cases remain 400. The W2 adapter now accepts
 malformed query escapes for Go-compatible partial `RequestParseForm` results
 while retaining the raw request target; malformed path escapes still return
 400. These cases are kept in the shared fixtures.
-`test-w2-parity` currently contains 117 shared Go-oracle test groups. All 96
+`test-w2-parity` currently contains 118 shared Go-oracle test groups. All 97
 checked-in `net_http_*` fixture files are consumed by a Goose parity test or
 local-peer integration. Other standard-library tests
 require APIs or protocols outside that surface, including HTTP/2, streaming

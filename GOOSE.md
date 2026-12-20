@@ -184,7 +184,8 @@ the same original request text. `PathValue` and `SetPathValue` expose Go's
 ServeMux wildcard and custom path-value behavior over the selected name/value
 pairs. `W2::RequestURLPath` and `RequestURLRawQuery` expose Go's decoded URL
 path and raw query for origin-form or absolute-form targets; Goose does not
-construct a full `url.URL` value.
+construct a full `url.URL` value. `W2::RequestHeaderClone` snapshots canonical
+header names and ordered values into an owned `X::Any` map.
 For malformed query escapes, the adapter validates an encoded copy but returns
 the original target; `W2Http::RequestParseForm` keeps valid pairs and reports a
 partial error like Go. Malformed path escapes remain rejected.

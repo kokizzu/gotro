@@ -674,6 +674,49 @@ func TestW2SharedNetHTTPRequestURLPartsParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPRequestHeaderCloneParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_request_header_clone.tsv", 4, "|")
+	for _, fields := range rows {
+		t.Run(fields[0], func(t *testing.T) {
+			headerBlock := strings.ReplaceAll(fields[1], `\r\n`, "\r\n")
+			headerBlock = strings.ReplaceAll(headerBlock, `\t`, "\t")
+			rawRequest := "GET / HTTP/1.1\r\n" + headerBlock + "\r\n\r\n"
+			request, err := http.ReadRequest(bufio.NewReader(strings.NewReader(rawRequest)))
+			if err != nil {
+				t.Fatalf("net/http.ReadRequest: %v", err)
+			}
+			defer request.Body.Close()
+			cloned := request.Header.Clone()
+			got, found := cloned[fields[2]]
+			if fields[3] == "@missing" {
+				if found {
+					t.Errorf("Header.Clone contains absent key %q with %q", fields[2], got)
+				}
+				return
+			}
+			var want []string
+			if fields[3] == "@empty" {
+				want = []string{""}
+			} else {
+				want = strings.Split(fields[3], ",")
+			}
+			if !found || !slices.Equal(got, want) {
+				t.Errorf("Header.Clone[%q] = %q, present=%t, want %q", fields[2], got, found, want)
+			}
+			if len(got) > 0 {
+				original := request.Header[fields[2]][0]
+				got[0] = "clone-mutated"
+				if request.Header[fields[2]][0] != original {
+					t.Errorf("mutating cloned %q also changed the original header", fields[2])
+				}
+			}
+		})
+	}
+	if len(rows) != 6 {
+		t.Fatalf("Request Header.Clone fixture cases = %d, want 6", len(rows))
+	}
+}
+
 func TestW2SharedNetHTTPCrossOriginProtectionParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_cross_origin_parity.tsv", 9, "|")
 	if len(rows) != 49 {

@@ -2433,6 +2433,40 @@ fn main() {
     }
     assert(url_parts_cases == 7);
 
+    let header_clone_fixture = L::ReadFile("W2/testdata/net_http_request_header_clone.tsv");
+    assert(header_clone_fixture.len > 0);
+    let header_clone_lines = S::Split(header_clone_fixture, "\n");
+    var header_clone_cases = 0;
+    for line_index in header_clone_lines.len {
+        let line = header_clone_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 4);
+        let header_block = net_http_decode_request_escapes(fields[1]);
+        let raw_request = str("GET / HTTP/1.1\r\n", header_block, "\r\n\r\n");
+        let req, status = W2HttpServer::ParseRequest(raw_request);
+        if status != 200 {
+            print("Request Header.Clone fixture parse failed for ", fields[0], " with status ", status);
+            assert(false);
+        }
+        let cloned = W2::RequestHeaderClone(req);
+        let values, found = X::AnyMapGetString(cloned, fields[2]);
+        assert(found == (fields[3] != "@missing"));
+        if found {
+            let value_count, value_valid = X::AnyArrayLen(values);
+            let expected_values = net_http_expected_values(fields[3]);
+            assert(value_valid && value_count == A::StringListLen(expected_values));
+            for value_index in value_count {
+                let value, item_valid = X::AnyArrayAt(values, value_index);
+                assert(item_valid);
+                let text, string_valid = X::AnyAsString(value);
+                assert(string_valid && text == A::StringListAt(expected_values, value_index));
+            }
+        }
+        header_clone_cases++;
+    }
+    assert(header_clone_cases == 6);
+
     let header_fixture = L::ReadFile("W2/testdata/net_http_header_parity.tsv");
     assert(header_fixture.len > 0);
     let header_lines = S::Split(header_fixture, "\n");

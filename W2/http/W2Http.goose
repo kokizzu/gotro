@@ -368,6 +368,60 @@ fn RequestHeaderValues(req: const http::Request&, name: const u8[:]) -> A::Strin
     return values;
 }
 
+// RequestHeaderClone returns an owned X::Any map whose canonical header names
+// map to ordered string arrays, matching net/http.Request.Header.Clone.
+fn RequestHeaderClone(req: const http::Request&) -> X::Any {
+    var names = A::NewStringList();
+    var key_storage: u8[>..] = [];
+    var pos = 0;
+    while pos < req.fields.len {
+        let name, _, next, _ = w2_http_request_field_at_unfolded(req.fields, pos, key_storage);
+        if name.len > 0 && !http::same_name(name, "Host") && !http::same_name(name, "Transfer-Encoding") &&
+            !(req.chunked && http::same_name(name, "Trailer")) {
+            let canonical = w2_http_canonical_header_key(name);
+            if !A::StringListContains(names, canonical) { A::StringListPush(names, canonical); }
+        }
+        if next <= pos { break; }
+        pos = next;
+    }
+
+    var map_builder = X::AnyMapBegin();
+    for name_index in A::StringListLen(names) {
+        let name = A::StringListAt(names, name_index);
+        var values_builder = X::AnyArrayBegin();
+        var value_storage: u8[>..] = [];
+        var field_pos = 0;
+        while field_pos < req.fields.len {
+            let field_name, field_value, next, _ =
+                w2_http_request_field_at_unfolded(req.fields, field_pos, value_storage);
+            if field_name.len > 0 && !http::same_name(field_name, "Host") &&
+                !http::same_name(field_name, "Transfer-Encoding") &&
+                !(req.chunked && http::same_name(field_name, "Trailer")) &&
+                w2_http_canonical_header_key(field_name) == name {
+                var item = X::AnyString(field_value);
+                if !X::AnyArrayAppend(values_builder, item) { return X::AnyInvalid(); }
+            }
+            if next <= field_pos { break; }
+            field_pos = next;
+        }
+        var values = X::AnyArrayFinish(values_builder);
+        if !X::AnyMapAppendString(map_builder, name, values) { return X::AnyInvalid(); }
+    }
+    return X::AnyMapFinish(map_builder);
+}
+
+fn w2_http_canonical_header_key(name: const u8[:]) -> u8[>..] {
+    var canonical: u8[>..] = [];
+    var upper_next = true;
+    for byte in name {
+        if upper_next && byte >= 'a' && byte <= 'z' { canonical.push(byte - 32); }
+        else if !upper_next && byte >= 'A' && byte <= 'Z' { canonical.push(byte + 32); }
+        else { canonical.push(byte); }
+        upper_next = byte == '-';
+    }
+    return canonical;
+}
+
 fn w2_http_request_header_removed_by_framing(req: const http::Request&, name: const u8[:]) -> bool {
     if http::same_name(name, "Transfer-Encoding") && (req.minor == 0 || req.chunked) { return true; }
     return req.chunked && http::same_name(name, "Content-Length");

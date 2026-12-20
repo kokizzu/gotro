@@ -1,0 +1,7 @@
+# name|header block (CRLF escaped)|canonical lookup key|expected values (comma separated; @empty / @missing special)
+duplicate-canonical|Host: example.test\r\nx-mIxEd: first\r\nX-MIXED: second|X-Mixed|first,second
+empty-value|Host: example.test\r\nX-Empty:|X-Empty|@empty
+host-header|Host: example.test\r\nX-Visible: yes|Host|@missing
+content-length|Host: example.test\r\nContent-Length: 0|Content-Length|0
+folded-value|Host: example.test\r\nX-Folded: first\r\n\tsecond|X-Folded|first second
+absent-key|Host: example.test|X-Absent|@missing

@@ -4270,6 +4270,12 @@ fn RequestHeaders(
     return W2Http::RequestHeaders(req, key_storage);
 }
 
+// RequestHeaderClone returns an owned canonical map of header names to
+// ordered string arrays, matching Go's Request.Header.Clone values.
+fn RequestHeaderClone(req: const http::Request&) -> X::Any {
+    return W2Http::RequestHeaderClone(req);
+}
+
 // RequestHeadersCacheInit builds the header snapshot on first access. Values
 // stays mutable and later calls preserve caller edits instead of rereading req.
 fn RequestHeadersCacheInit(req: const http::Request&, cache: RequestHeadersCache&) {
