@@ -2696,6 +2696,35 @@ fn main() {
     }
     assert(url_escaped_fragment_cases == 14);
 
+    let url_string_fixture = L::ReadFile("W2/testdata/net_http_request_url_string.tsv");
+    assert(url_string_fixture.len > 0);
+    let url_string_lines = S::Split(url_string_fixture, "\n");
+    var url_string_cases = 0;
+    for line_index in url_string_lines.len {
+        let line = url_string_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 16);
+        let url_parts = W2::RequestURLInfo {
+            Scheme:      net_http_url_fixture_value(fields[1]), Opaque: net_http_url_fixture_value(fields[2]),
+            User:        net_http_url_fixture_value(fields[3]), Password: net_http_url_fixture_value(fields[4]),
+            UserPresent: fields[5] == "1", PasswordSet: fields[6] == "1",
+            Host:        net_http_url_fixture_value(fields[7]), Path: net_http_url_fixture_value(fields[8]),
+            RawPath:     net_http_url_fixture_value(fields[9]), OmitHost: fields[10] == "1",
+            ForceQuery:  fields[11] == "1", RawQuery: net_http_url_fixture_value(fields[12]),
+            Fragment:    net_http_url_fixture_value(fields[13]),
+            RawFragment: net_http_url_fixture_value(fields[14]), ..
+        };
+        let actual = W2::RequestURLString(url_parts);
+        let expected = net_http_url_fixture_value(fields[15]);
+        if actual != expected {
+            print("URL String mismatch for ", fields[0], ": ", actual, " != ", expected);
+        }
+        assert(actual == expected);
+        url_string_cases++;
+    }
+    assert(url_string_cases == 16);
+
     let header_fixture = L::ReadFile("W2/testdata/net_http_header_parity.tsv");
     assert(header_fixture.len > 0);
     let header_lines = S::Split(header_fixture, "\n");

@@ -1,0 +1,17 @@
+# name|scheme|opaque|user|password|userPresent|passwordSet|host|path|rawPath|omitHost|forceQuery|rawQuery|fragment|rawFragment|url.URL.String
+empty|-|-|-|-|0|0|-|-|-|0|0|-|-|-|-
+relative-path|-|-|-|-|0|0|-|/a/b|-|0|0|-|-|-|/a/b
+relative-colon-path|-|-|-|-|0|0|-|a:b/c|-|0|0|-|-|-|./a:b/c
+relative-host|-|-|-|-|0|0|example.test|relative|-|0|0|-|-|-|//example.test/relative
+https-path-query|https|-|-|-|0|0|example.test|/a b|/a%20b|0|0|x=1|-|-|https://example.test/a%20b?x=1
+invalid-raw-path|https|-|-|-|0|0|example.test|/a b|/other|0|0|-|-|-|https://example.test/a%20b
+userinfo|https|-|alice|-|1|0|example.test|/|-|0|0|-|-|-|https://alice@example.test/
+escaped-userinfo|https|-|a:b|p@ss word|1|1|example.test|/|-|0|0|-|-|-|https://a%3Ab:p%40ss%20word@example.test/
+unicode-host|https|-|-|-|0|0|münich.example|/|-|0|0|-|-|-|https://m%C3%BCnich.example/
+ipv6-zone|https|-|-|-|0|0|[fe80::1%en0]:443|/|-|0|0|-|-|-|https://[fe80::1%25en0]:443/
+omit-host|mailto|-|-|-|0|0|-|person@example.test|-|1|0|-|-|-|mailto:person@example.test
+forced-query|-|-|-|-|0|0|-|/|-|0|1|-|-|-|/?
+raw-fragment|-|-|-|-|0|0|-|/p|-|0|0|-|file one&two|file%20one%26two|/p#file%20one%26two
+opaque|mailto|someone@example.test|-|-|0|0|-|-|-|0|0|subject=hi|intro|-|mailto:someone@example.test?subject=hi#intro
+empty-user-password|https|-|-|-|1|1|example.test|/|-|0|0|-|-|-|https://:@example.test/
+omit-host-root|https|-|-|-|0|0|-|/a|-|1|0|-|-|-|https:/a

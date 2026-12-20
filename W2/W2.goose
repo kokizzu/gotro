@@ -6230,6 +6230,51 @@ fn RequestURLEscapedFragment(url: const RequestURLInfo&) -> u8[>..] {
     return escaped;
 }
 
+// RequestURLString matches url.URL.String for the fields represented by
+// RequestURLInfo, including opaque URLs and user/password presence.
+fn RequestURLString(url: const RequestURLInfo&) -> u8[>..] {
+    var rendered: u8[>..] = [];
+    if url.Scheme.len > 0 {
+        rendered.append(url.Scheme);
+        rendered.push(':');
+    }
+    if url.Opaque.len > 0 {
+        rendered.append(url.Opaque);
+    } else {
+        if url.Scheme.len > 0 || url.Host.len > 0 || url.UserPresent {
+            if !(url.OmitHost && url.Host.len == 0 && !url.UserPresent) {
+                if url.Host.len > 0 || url.Path.len > 0 || url.UserPresent { rendered.append("//"); }
+                if url.UserPresent {
+                    rendered.append(request_url_escape_userinfo(url.User));
+                    if url.PasswordSet {
+                        rendered.push(':');
+                        rendered.append(request_url_escape_userinfo(url.Password));
+                    }
+                    rendered.push('@');
+                }
+                if url.Host.len > 0 { rendered.append(request_url_escape_host(url.Host)); }
+            }
+        }
+        let escaped_path = RequestURLEscapedPath(url);
+        if escaped_path.len > 0 && escaped_path[0] != '/' && url.Host.len > 0 { rendered.push('/'); }
+        if rendered.len == 0 {
+            let slash = find(escaped_path, "/");
+            let first_segment = if slash < 0 { escaped_path } else { escaped_path[..slash] };
+            if find(first_segment, ":") >= 0 { rendered.append("./"); }
+        }
+        rendered.append(escaped_path);
+    }
+    if url.ForceQuery || url.RawQuery.len > 0 {
+        rendered.push('?');
+        rendered.append(url.RawQuery);
+    }
+    if url.Fragment.len > 0 {
+        rendered.push('#');
+        rendered.append(RequestURLEscapedFragment(url));
+    }
+    return rendered;
+}
+
 // RequestURLRequestURI matches url.URL.RequestURI, including opaque URLs,
 // empty-path slash fallback, and forced empty queries.
 fn RequestURLRequestURI(url: const RequestURLInfo&) -> u8[>..] {
@@ -6504,6 +6549,38 @@ fn request_url_raw_fragment_is_valid(raw_fragment: const u8[:], fragment: const 
         fragment_index++;
     }
     return fragment_index == fragment.len;
+}
+
+fn request_url_escape_userinfo(value: const u8[:]) -> u8[>..] {
+    return request_url_escape_component(value, false);
+}
+
+fn request_url_escape_host(value: const u8[:]) -> u8[>..] {
+    return request_url_escape_component(value, true);
+}
+
+fn request_url_escape_component(value: const u8[:], host: bool) -> u8[>..] {
+    let hex = "0123456789ABCDEF";
+    var escaped: u8[>..] = [];
+    for byte in value {
+        var safe = (byte >= 'a' && byte <= 'z') || (byte >= 'A' && byte <= 'Z') ||
+            (byte >= '0' && byte <= '9') || byte == '-' || byte == '.' || byte == '_' || byte == '~';
+        if host {
+            safe = safe || byte == '!' || byte == '$' || byte == '&' || byte == '\'' || byte == '(' ||
+                byte == ')' || byte == '*' || byte == '+' || byte == ',' || byte == ';' || byte == '=' ||
+                byte == ':' || byte == '[' || byte == ']' || byte == '<' || byte == '>' || byte == '"';
+        } else {
+            safe = safe || byte == '$' || byte == '&' || byte == '+' || byte == ',' || byte == ';' ||
+                byte == '=';
+        }
+        if safe { escaped.push(byte); }
+        else {
+            escaped.push('%');
+            escaped.push(hex[(byte >> 4) as! i64]);
+            escaped.push(hex[(byte & 0x0F) as! i64]);
+        }
+    }
+    return escaped;
 }
 
 fn request_url_raw_path_byte_is_valid(byte: u8) -> bool {

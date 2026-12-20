@@ -937,6 +937,41 @@ func TestW2SharedNetHTTPRequestURLEscapedFragmentParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPRequestURLStringParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_request_url_string.tsv", 16, "|")
+	for _, fields := range rows {
+		t.Run(fields[0], func(t *testing.T) {
+			value := func(field string) string {
+				if field == "-" {
+					return ""
+				}
+				return field
+			}
+			var user *url.Userinfo
+			if fields[5] == "1" {
+				if fields[6] == "1" {
+					user = url.UserPassword(value(fields[3]), value(fields[4]))
+				} else {
+					user = url.User(value(fields[3]))
+				}
+			}
+			parsedURL := url.URL{
+				Scheme: value(fields[1]), Opaque: value(fields[2]), User: user, Host: value(fields[7]),
+				Path: value(fields[8]), RawPath: value(fields[9]), OmitHost: fields[10] == "1",
+				ForceQuery: fields[11] == "1", RawQuery: value(fields[12]),
+				Fragment: value(fields[13]), RawFragment: value(fields[14]),
+			}
+			want := value(fields[15])
+			if got := parsedURL.String(); got != want {
+				t.Errorf("URL.String() = %q, want %q", got, want)
+			}
+		})
+	}
+	if len(rows) != 16 {
+		t.Fatalf("request URL String cases = %d, want 16", len(rows))
+	}
+}
+
 func TestW2SharedNetHTTPCrossOriginProtectionParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_cross_origin_parity.tsv", 9, "|")
 	if len(rows) != 49 {
