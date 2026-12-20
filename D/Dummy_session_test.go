@@ -24,6 +24,23 @@ func TestDummySessionSetIntPersists(t *testing.T) {
 func TestDummySessionTypedHelpers(t *testing.T) {
 	sess := NewDummy()
 
+	sess.SetVal("set-val-string", "direct")
+	sess.SetVal("set-val-int", int64(23))
+	sess.SetVal("set-val-float", 1.5)
+	sess.SetVal("set-val-bool", true)
+	if sess.GetStr("set-val-string") != "direct" || sess.GetInt("set-val-int") != 23 ||
+		sess.GetFloat("set-val-float") != 1.5 || !sess.GetBool("set-val-bool") {
+		t.Fatal("SetVal scalar values did not round-trip through typed getters")
+	}
+	sess.FadeVal("fade-val-string", "temporary", 60)
+	sess.FadeVal("fade-val-int", int64(17), 60)
+	sess.FadeVal("fade-val-float", 2.5, 60)
+	sess.FadeVal("fade-val-bool", true, 60)
+	if sess.GetStr("fade-val-string") != "temporary" || sess.GetInt("fade-val-int") != 17 ||
+		sess.GetFloat("fade-val-float") != 2.5 || !sess.GetBool("fade-val-bool") {
+		t.Fatal("FadeVal scalar values did not round-trip through typed getters")
+	}
+
 	sess.SetFloat("ratio", 1.25)
 	if got := sess.GetFloat("ratio"); got != 1.25 {
 		t.Fatalf("GetFloat after SetFloat = %v, want 1.25", got)

@@ -263,6 +263,28 @@ fn FadeVal(session: Session&, key: const u8[:], value: Value, seconds: i64) {
     FadeValue(session, key, copy(value), seconds);
 }
 
+fn FadeVal(session: Session&, key: const u8[:], value: const u8[:], seconds: i64) {
+    FadeValue(session, key, String(value), seconds);
+}
+
+fn FadeVal(session: Session&, key: const u8[:], value: i64, seconds: i64) {
+    FadeValue(session, key, Int(value), seconds);
+}
+
+fn FadeVal(session: Session&, key: const u8[:], value: f64, seconds: i64) {
+    FadeValue(session, key, Float(value), seconds);
+}
+
+fn FadeVal(session: Session&, key: const u8[:], value: bool, seconds: i64) {
+    FadeValue(session, key, Bool(value), seconds);
+}
+
+fn FadeVal(session: Session&, key: const u8[:], value: X::Any&, seconds: i64) -> bool {
+    if !X::AnyIsValid(value) { return false; }
+    FadeValue(session, key, AnyValue(value), seconds);
+    return true;
+}
+
 fn FadeString(session: Session&, key: const u8[:], value: const u8[:], seconds: i64) {
     FadeValue(session, key, String(value), seconds);
 }
@@ -433,6 +455,28 @@ fn SetValue(session: Session&, key: const u8[:], value: Value) {
 
 fn SetVal(session: Session&, key: const u8[:], value: Value) {
     SetValue(session, key, copy(value));
+}
+
+fn SetVal(session: Session&, key: const u8[:], value: const u8[:]) {
+    SetValue(session, key, String(value));
+}
+
+fn SetVal(session: Session&, key: const u8[:], value: i64) {
+    SetValue(session, key, Int(value));
+}
+
+fn SetVal(session: Session&, key: const u8[:], value: f64) {
+    SetValue(session, key, Float(value));
+}
+
+fn SetVal(session: Session&, key: const u8[:], value: bool) {
+    SetValue(session, key, Bool(value));
+}
+
+fn SetVal(session: Session&, key: const u8[:], value: X::Any&) -> bool {
+    if !X::AnyIsValid(value) { return false; }
+    SetValue(session, key, AnyValue(value));
+    return true;
 }
 
 fn SetString(session: Session&, key: const u8[:], value: const u8[:]) {

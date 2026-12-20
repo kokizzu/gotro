@@ -14,6 +14,33 @@ fn main() {
     var session = Dummy::Session { .. };
     assert(Dummy::Product(session) == "Du");
 
+    Dummy::SetVal(session, "set-val-string", "direct");
+    Dummy::SetVal(session, "set-val-int", 23);
+    Dummy::SetVal(session, "set-val-float", 1.5);
+    Dummy::SetVal(session, "set-val-bool", true);
+    assert(Dummy::GetStr(session, "set-val-string") == "direct");
+    assert(Dummy::GetInt(session, "set-val-int") == 23);
+    assert(Dummy::GetFloat(session, "set-val-float") == 1.5);
+    assert(Dummy::GetBool(session, "set-val-bool"));
+    Dummy::FadeVal(session, "fade-val-string", "temporary", 60);
+    Dummy::FadeVal(session, "fade-val-int", 17, 60);
+    Dummy::FadeVal(session, "fade-val-float", 2.5, 60);
+    Dummy::FadeVal(session, "fade-val-bool", true, 60);
+    assert(Dummy::GetStr(session, "fade-val-string") == "temporary");
+    assert(Dummy::GetInt(session, "fade-val-int") == 17);
+    assert(Dummy::GetFloat(session, "fade-val-float") == 2.5);
+    assert(Dummy::GetBool(session, "fade-val-bool"));
+    let direct_any = X::AnyInt(41);
+    assert(Dummy::SetVal(session, "set-val-any", direct_any));
+    let faded_any = X::AnyString("temporary-any");
+    assert(Dummy::FadeVal(session, "fade-val-any", faded_any, 60));
+    let set_any_value, set_any_ok = Dummy::GetAny(session, "set-val-any");
+    let set_any_integer, set_any_integer_ok = X::AnyAsInt(set_any_value);
+    let fade_any_value, fade_any_ok = Dummy::GetAny(session, "fade-val-any");
+    let fade_any_text, fade_any_text_ok = X::AnyAsString(fade_any_value);
+    assert(set_any_ok && set_any_integer_ok && set_any_integer == 41);
+    assert(fade_any_ok && fade_any_text_ok && fade_any_text == "temporary-any");
+
     Dummy::SetStr(session, "permanent", "hello");
     assert(Dummy::GetStr(session, "permanent") == "hello");
     assert(Dummy::Expiry(session, "permanent") == 0);
