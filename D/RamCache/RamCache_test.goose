@@ -220,6 +220,35 @@ fn main() {
     assert(inserted_same_shard_keys == 15);
     assert(RamCache::GetStr(cache, overwritten_key) == "new");
 
+    assert(RamCache::Init(cache, 60, 1));
+    var anchor_key: u8[>..] = [];
+    for _ in 100 { anchor_key.push('a'); }
+    let delete_shard = (RamCache::key_hash(anchor_key) & 1023) as! i64;
+    var deleted_key: u8[>..] = [];
+    for candidate in 10000000..10100000 {
+        if deleted_key.len > 0 { continue; }
+        let key = str("capacity-doomed-", candidate);
+        var candidate_deleted_key = copy(key);
+        for _ in 76 { candidate_deleted_key.push('d'); }
+        let shard = (RamCache::key_hash(candidate_deleted_key) & 1023) as! i64;
+        if shard == delete_shard { deleted_key = copy(candidate_deleted_key); }
+    }
+    assert(deleted_key.len == 100);
+    assert(RamCache::SetStr(cache, anchor_key, "anchor"));
+    assert(RamCache::SetStr(cache, deleted_key, "deleted"));
+    RamCache::Delete(cache, deleted_key);
+    var inserted_after_delete: i64 = 0;
+    for candidate in 10000000..10100000 {
+        if inserted_after_delete >= 15 { continue; }
+        let key = str("capacity-shard-", candidate);
+        let shard = (RamCache::key_hash(key) & 1023) as! i64;
+        if shard != delete_shard { continue; }
+        assert(RamCache::SetInt(cache, key, inserted_after_delete));
+        inserted_after_delete += 1;
+    }
+    assert(inserted_after_delete == 15);
+    assert(RamCache::GetValue(cache, anchor_key).kind == Dummy::ValueKindMissing);
+
     assert(RamCache::InitBytes(cache, 60, 200000));
     var max_key: u8[>..] = [];
     for _ in 65535 { max_key.push('k'); }

@@ -210,6 +210,48 @@ func TestRamCacheOverwriteEvictionGeneration(t *testing.T) {
 	}
 }
 
+func TestRamCacheDeleteMarkerConsumesShardCapacity(t *testing.T) {
+	cache := NewRamCache(time.Minute, 1)
+	defer cache.evictionLogic.Close()
+
+	anchorKey := strings.Repeat("a", 100)
+	hasher := fnv.New64a()
+	_, _ = hasher.Write([]byte(anchorKey))
+	targetShard := hasher.Sum64() & 1023
+
+	deletedKey := ""
+	for candidate := 10_000_000; deletedKey == ""; candidate++ {
+		key := fmt.Sprintf("capacity-doomed-%08d", candidate) + strings.Repeat("d", 76)
+		hasher.Reset()
+		_, _ = hasher.Write([]byte(key))
+		if hasher.Sum64()&1023 == targetShard {
+			deletedKey = key
+		}
+	}
+	if !cache.SetValueTTL(anchorKey, "anchor", 60) || !cache.SetValueTTL(deletedKey, "deleted", 60) {
+		t.Fatal("same-shard setup write failed")
+	}
+	cache.Delete(deletedKey)
+
+	inserted := 0
+	for candidate := 10_000_000; inserted < 15; candidate++ {
+		key := fmt.Sprintf("capacity-shard-%08d", candidate)
+		hasher.Reset()
+		_, _ = hasher.Write([]byte(key))
+		if hasher.Sum64()&1023 != targetShard {
+			continue
+		}
+		if !cache.SetValueTTL(key, int64(inserted), 60) {
+			t.Fatalf("SetValueTTL(%q) failed", key)
+		}
+		inserted++
+	}
+
+	if got := cache.GetValue(anchorKey); got != nil {
+		t.Fatalf("oldest live key after deleted marker consumed shard space = %#v, want eviction", got)
+	}
+}
+
 func TestRamCacheTypedHelpers(t *testing.T) {
 	cache := NewRamCache(time.Minute, 1)
 	defer cache.evictionLogic.Close()
