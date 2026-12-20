@@ -1284,9 +1284,10 @@ string, TTL, counter, map, and list operations. It reconnects/authenticates
 after a transport failure on the next call without replaying the failed
 command. Standalone sessions own one blocking socket; cluster sessions cache
 one socket per endpoint (up to 64) and reuse it for sequential commands.
-Both Go `RedisSession.Close` and Goose `RedisClose` release session resources.
-Rueidis rejects later calls through its closed-client error; Goose marks the
-session closed and returns an explicit error.
+Both Go `RedisSession.Close` and Goose `Rd::Close` release session resources.
+Goose retains `Rd::RedisClose` as a compatibility alias. Rueidis rejects later
+calls through its closed-client error; Goose marks the session closed and
+returns an explicit error.
 Go's legacy blocking Redis methods retain their original signatures, with
 additive `*Checked` variants for deletion, TTL, string/map/integer reads and
 writes, counters, and list operations that return Redis and transport errors

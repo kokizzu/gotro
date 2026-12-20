@@ -6,9 +6,10 @@ Cluster use. `Rd::Product()` returns the same backend identifier (`Rd`) as Go's
 RESP2 commands without changing the blocking API.
 
 Both session APIs expose cleanup: Go `RedisSession.Close()` closes the Rueidis
-client, and Goose `RedisClose` closes its sockets and marks the session closed.
-Rueidis rejects later calls with its closed-client error; Goose returns an
-explicit session error.
+client, and Goose `Rd::Close` closes its sockets and marks the session closed.
+Goose also keeps `Rd::RedisClose` as a compatibility alias. Rueidis rejects
+later calls with its closed-client error; Goose returns an explicit session
+error.
 
 Goose `RedisGetInt` matches Go `RedisSession.GetInt`: missing, empty, or
 malformed integer text returns zero without a conversion error. Redis transport

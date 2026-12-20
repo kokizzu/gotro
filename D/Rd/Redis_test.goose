@@ -18,6 +18,17 @@ import Rd from "../Rd";
 
 fn main() {
     assert(Rd::Product() == "Rd");
+    var close_session = Rd::RedisSession { .. };
+    Rd::Close(close_session);
+    assert(close_session.closed);
+    Rd::Close(close_session);
+    assert(close_session.closed);
+    let closed_error = Rd::RedisEnsureConnected(close_session);
+    assert(closed_error.call == "Redis session is closed" && closed_error.code != 0);
+
+    var compatibility_close_session = Rd::RedisSession { .. };
+    Rd::RedisClose(compatibility_close_session);
+    assert(compatibility_close_session.closed);
     assert(Rd::RedisHashSlot("123456789") == 12739);
     assert(Rd::RedisHashSlot("account:{user1000}:following") == Rd::RedisHashSlot("account:{user1000}:followers"));
     assert(Rd::RedisHashSlot("{}foo") != Rd::RedisHashSlot("foo"));

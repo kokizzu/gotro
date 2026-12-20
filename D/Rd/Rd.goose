@@ -1287,3 +1287,8 @@ fn RedisClose(session: RedisSession&) {
     session.host.clear();
     session.password.clear();
 }
+
+// Close matches Go RedisSession.Close while preserving RedisClose as an alias.
+fn Close(session: RedisSession&) {
+    RedisClose(session);
+}
