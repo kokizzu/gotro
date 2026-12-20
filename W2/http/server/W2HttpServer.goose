@@ -21,13 +21,17 @@ fn ParseRequest(
     }
     let normalized_request, request_head_changed, header_size, line_ending_extra =
         server_normalize_request_head(request_text);
-    let parse_request_text: const u8[:] = if request_head_changed { normalized_request } else { request_text };
+    let request_head: const u8[:] = if request_head_changed { normalized_request } else { request_text };
+    let normalized_target_request, target_escape_extra, target_changed =
+        server_escape_non_ascii_request_target(request_head);
+    let parse_request_text: const u8[:] = if target_changed { normalized_target_request } else { request_head };
     let limit = if max_header_bytes > 0 { max_header_bytes } else { 1048576 };
     if header_size > limit { return http::Request { .. }, 431; }
-    let parser_limit = if line_ending_extra > 0 && limit > NET_HTTP_UNLIMITED_BODY - line_ending_extra {
+    let parser_extra = line_ending_extra + target_escape_extra;
+    let parser_limit = if parser_extra > 0 && limit > NET_HTTP_UNLIMITED_BODY - parser_extra {
         NET_HTTP_UNLIMITED_BODY
     } else {
-        limit + line_ending_extra
+        limit + parser_extra
     };
     let framing_input, request_content_length, override_content_length, framing_changed, framing_status =
         server_content_length_input(parse_request_text);
@@ -335,6 +339,34 @@ fn server_normalize_request_head(
         if unfolded_changed { return unfolded, true, header_size, line_ending_extra; }
     }
     return normalized, true, header_size, line_ending_extra;
+}
+
+// Goose's HTTP parser requires an ASCII request target, while net/http accepts
+// UTF-8 bytes there. Percent-encode only the parser copy; ParseRequest later
+// restores method, target, and header slices from the original request text.
+fn server_escape_non_ascii_request_target(request_text: const u8[:]) -> u8[>..], i64, bool {
+    let _, _, target_start, target_end, _, _, _, spans_ok = server_request_spans(request_text);
+    if !spans_ok { return [], 0, false; }
+    var extra = 0;
+    for byte in request_text[target_start..target_end] {
+        if byte >= 128 { extra += 2; }
+    }
+    if extra == 0 { return [], 0, false; }
+
+    let hex = "0123456789ABCDEF";
+    var normalized: u8[>..] = [];
+    normalized.append(request_text[..target_start]);
+    for byte in request_text[target_start..target_end] {
+        if byte >= 128 {
+            normalized.push('%');
+            normalized.push(hex[(byte >> 4) as! i64]);
+            normalized.push(hex[(byte & 0x0F) as! i64]);
+        } else {
+            normalized.push(byte);
+        }
+    }
+    normalized.append(request_text[target_end..]);
+    return normalized, extra, true;
 }
 
 // Fasthttp folds obsolete continuation lines into the preceding header using

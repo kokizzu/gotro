@@ -856,6 +856,37 @@ func TestW2SharedNetHTTPRequestURLEscapedPathParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPRequestRawUTF8TargetParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_request_raw_utf8_target.tsv", 5, "|")
+	for _, fields := range rows {
+		t.Run(fields[0], func(t *testing.T) {
+			rawRequest := "GET " + fields[1] + " HTTP/1.1\r\nHost: fallback.example\r\nX-Original: untouched\r\n\r\n"
+			request, err := http.ReadRequest(bufio.NewReader(strings.NewReader(rawRequest)))
+			if err != nil {
+				t.Fatalf("net/http.ReadRequest: %v", err)
+			}
+			defer request.Body.Close()
+			wantHost := request.URL.Host
+			if wantHost == "" {
+				wantHost = "fallback.example"
+			}
+			if request.RequestURI != fields[1] || request.Host != wantHost || request.Header.Get("X-Original") != "untouched" || request.URL.Path != fields[2] || request.URL.EscapedPath() != fields[3] {
+				t.Errorf("request URI/host/header/path/escaped path = %q/%q/%q/%q/%q, want %q/%q/%q/%q/%q", request.RequestURI, request.Host, request.Header.Get("X-Original"), request.URL.Path, request.URL.EscapedPath(), fields[1], wantHost, "untouched", fields[2], fields[3])
+			}
+			wantQuery := fields[4]
+			if wantQuery == "-" {
+				wantQuery = ""
+			}
+			if request.URL.RawQuery != wantQuery {
+				t.Errorf("URL.RawQuery = %q, want %q", request.URL.RawQuery, wantQuery)
+			}
+		})
+	}
+	if len(rows) != 3 {
+		t.Fatalf("raw UTF-8 request-target cases = %d, want 3", len(rows))
+	}
+}
+
 func TestW2SharedNetHTTPCrossOriginProtectionParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_cross_origin_parity.tsv", 9, "|")
 	if len(rows) != 49 {

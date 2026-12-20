@@ -1,0 +1,4 @@
+# name|request target|URL.Path|URL.EscapedPath|URL.RawQuery (- means empty)
+raw-path-and-query|/café?q=café|/café|/caf%C3%A9|q=café
+absolute-path|http://example.test/café|/café|/caf%C3%A9|-
+query-only|/?q=café|/|/|q=café

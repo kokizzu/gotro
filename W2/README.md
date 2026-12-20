@@ -919,9 +919,9 @@ preserving a valid raw-path hint or escaping the decoded path. The result
 exposes URL fields rather than Go's `url.URL` type; `RequestURLIsAbs`,
 `RequestURLHostname`, and `RequestURLPort` mirror those common methods. Other
 `url.URL` methods are not exposed. Sixteen additional shared cases verify
-`EscapedPath`, plus a direct non-ASCII `Path` case. Goose's server parser still
-returns 400 for a raw UTF-8 request target such as `/café`, which Go accepts;
-that parser difference remains tracked separately.
+`EscapedPath`, plus a direct non-ASCII `Path` case. Three more shared cases
+verify that raw UTF-8 request targets keep their original `RequestURI`, decoded
+path, and raw query while matching Go's parser behavior.
 `RequestClone` does not provide Go's context propagation or streaming body
 lifecycle.
 ServeMux matching returns named

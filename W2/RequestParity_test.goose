@@ -2614,6 +2614,38 @@ fn main() {
     var utf8_url_parts = W2::RequestURLInfo { Path: "/café", .. };
     assert(W2::RequestURLEscapedPath(utf8_url_parts) == "/caf%C3%A9");
 
+    let raw_utf8_target_fixture = L::ReadFile("W2/testdata/net_http_request_raw_utf8_target.tsv");
+    assert(raw_utf8_target_fixture.len > 0);
+    let raw_utf8_target_lines = S::Split(raw_utf8_target_fixture, "\n");
+    var raw_utf8_target_cases = 0;
+    for line_index in raw_utf8_target_lines.len {
+        let line = raw_utf8_target_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 5);
+        let raw_request = str("GET ", fields[1], " HTTP/1.1\r\nHost: fallback.example\r\nX-Original: untouched\r\n\r\n");
+        let req, status = W2HttpServer::ParseRequest(raw_request);
+        if status != 200 {
+            print("raw UTF-8 request-target fixture failed for ", fields[0], " with status ", status);
+            assert(false);
+        }
+        let exact_limit_req, exact_limit_status = W2HttpServer::ParseRequest(raw_request, raw_request.len);
+        assert(exact_limit_status == 200 && exact_limit_req.target == fields[1]);
+        let original_header, has_original_header = W2::RequestHeader(req, "X-Original");
+        assert(has_original_header && original_header == "untouched");
+        assert(W2::RequestURL(req) == fields[1]);
+        var url_parts = W2::RequestURLInfo { .. };
+        W2::RequestURLComponents(req, url_parts);
+        let expected_host = if url_parts.Host.len > 0 { url_parts.Host } else { "fallback.example" };
+        assert(W2::RequestHost(req) == expected_host);
+        assert(url_parts.Path == fields[2]);
+        assert(W2::RequestURLEscapedPath(url_parts) == fields[3]);
+        let expected_query = if fields[4] == "-" { "" } else { fields[4] };
+        assert(url_parts.RawQuery == expected_query);
+        raw_utf8_target_cases++;
+    }
+    assert(raw_utf8_target_cases == 3);
+
     let header_fixture = L::ReadFile("W2/testdata/net_http_header_parity.tsv");
     assert(header_fixture.len > 0);
     let header_lines = S::Split(header_fixture, "\n");
