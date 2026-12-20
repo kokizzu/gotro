@@ -68,6 +68,10 @@ explicit names. They preserve the sub-second precision used by `time.Since`
 and `time.Sub` before truncating to whole hours. Goose timestamps do not retain
 Go location or monotonic-clock metadata.
 
+Goose function types are compile-time only and cannot be stored or passed as
+runtime callback parameters. Callback APIs therefore use generic block syntax,
+such as `T::Track() { ... }`.
+
 The mutable argument-collection disparity exposed by Go `W.QueryParams` and
 `W.Posts` is partly closed by `W2Http::Args`: Goose now supports parsing,
 indexed iteration, first/all-value reads, add/set/delete, no-value entries,
