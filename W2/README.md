@@ -931,7 +931,10 @@ W2-owned exchange honors caller-selected
 the most-specific route from non-conflicting patterns, and returns decoded
 `PathValue` pairs. `W2HttpServer::PathValue(values, name)` retrieves a named
 value from those pairs and returns an empty string when the name is absent,
-matching Go `Request.PathValue`; a returned value borrows from the pair list.
+matching Go `Request.PathValue`. `SetPathValue` replaces a wildcard value or
+adds a custom name/value pair, matching Go `Request.SetPathValue`. Returned
+values borrow from the packed pair list and should be reacquired after a setter
+call, which may rebuild that list.
 `W2HttpServer::SelectedPattern(patterns, index)` retrieves the matched pattern
 from `MatchPatterns`' index and returns an empty string for an unmatched or
 invalid index, matching Go `Request.Pattern`.
@@ -1052,7 +1055,7 @@ malformed method, Host, and header cases remain 400. The W2 adapter now accepts
 malformed query escapes for Go-compatible partial `RequestParseForm` results
 while retaining the raw request target; malformed path escapes still return
 400. These cases are kept in the shared fixtures.
-`test-w2-parity` currently contains 114 shared Go-oracle test groups. All 92
+`test-w2-parity` currently contains 115 shared Go-oracle test groups. All 94
 checked-in `net_http_*` fixture files are consumed by a Goose parity test or
 local-peer integration. Other standard-library tests
 require APIs or protocols outside that surface, including HTTP/2, streaming

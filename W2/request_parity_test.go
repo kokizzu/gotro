@@ -6631,6 +6631,48 @@ func TestW2SharedNetHTTPServeMuxRouteSelectionParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPSetPathValueParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_set_path_value.tsv", 12, "|")
+	for line, fields := range rows {
+		t.Run(strconv.Itoa(line+1), func(t *testing.T) {
+			var matched bool
+			var afterFirst, afterSecond string
+			apply := func(request *http.Request) {
+				if fields[4] != "@none" {
+					request.SetPathValue(fields[4], fields[5])
+				}
+				afterFirst = request.PathValue(fields[8])
+				if fields[6] != "@none" {
+					request.SetPathValue(fields[6], fields[7])
+				}
+				afterSecond = request.PathValue(fields[8])
+			}
+
+			if fields[0] == "-" {
+				apply(&http.Request{})
+			} else {
+				mux := http.NewServeMux()
+				mux.HandleFunc(fields[0], func(_ http.ResponseWriter, request *http.Request) {
+					matched = true
+					apply(request)
+				})
+				request := httptest.NewRequest(fields[1], "http://"+fields[2]+fields[3], nil)
+				mux.ServeHTTP(httptest.NewRecorder(), request)
+			}
+
+			if want := fields[11] == "true"; matched != want {
+				t.Fatalf("net/http.ServeMux match = %t, want %t", matched, want)
+			}
+			if afterFirst != fields[9] || afterSecond != fields[10] {
+				t.Fatalf("net/http.Request.SetPathValue probes = %q, %q; want %q, %q", afterFirst, afterSecond, fields[9], fields[10])
+			}
+		})
+	}
+	if len(rows) != 7 {
+		t.Fatalf("SetPathValue fixture cases = %d, want 7", len(rows))
+	}
+}
+
 func serveMuxRoutesOutcome(patterns []string, method, host, requestPath string) (valid bool, routeIndex int, pathValues []string, selectedPattern string) {
 	routeIndex = -1
 	defer func() {

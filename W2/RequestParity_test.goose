@@ -598,6 +598,42 @@ fn verify_net_http_servemux_route_selection() {
     assert(cases == 12);
 }
 
+fn verify_net_http_set_path_value_parity() {
+    let fixture = L::ReadFile("W2/testdata/net_http_set_path_value.tsv");
+    assert(fixture.len > 0);
+    let lines = S::Split(fixture, "\n");
+    var cases = 0;
+    for line_index in lines.len {
+        let line = lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 12);
+        var values = A::NewStringList();
+        var matched = false;
+        if fields[0] != "-" {
+            let parsed_values, valid, route_matched = W2HttpServer::MatchPattern(
+                fields[0], fields[1], fields[2], fields[3],
+            );
+            assert(valid);
+            values = copy(parsed_values);
+            matched = route_matched;
+        }
+        if fields[4] != "@none" {
+            W2HttpServer::SetPathValue(values, fields[4], fields[5]);
+        }
+        let after_first = W2HttpServer::PathValue(values, fields[8]);
+        assert(after_first == fields[9]);
+        if fields[6] != "@none" {
+            W2HttpServer::SetPathValue(values, fields[6], fields[7]);
+        }
+        let after_second = W2HttpServer::PathValue(values, fields[8]);
+        assert(after_second == fields[10]);
+        assert(matched == (fields[11] == "true"));
+        cases++;
+    }
+    assert(cases == 7);
+}
+
 fn verify_net_http_servemux_methods() {
     let fixture = L::ReadFile("W2/testdata/net_http_servemux_methods.tsv");
     assert(fixture.len > 0);
@@ -1347,6 +1383,7 @@ fn main() {
     verify_net_http_serve_content_error_headers();
     verify_net_http_servemux_patterns();
     verify_net_http_servemux_route_selection();
+    verify_net_http_set_path_value_parity();
     verify_net_http_servemux_methods();
     verify_net_http_servemux_conflicts();
     verify_net_http_servemux_redirects();

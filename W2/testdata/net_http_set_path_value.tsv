@@ -1,0 +1,8 @@
+# pattern|method|host|path|first_name|first_value|second_name|second_value|probe_name|after_first|after_second|matched
+/users/{id}|GET|example.test|/users/7|id|42|@none|@none|id|42|42|true
+/users/{id}|GET|example.test|/users/7|id|42|id|43|id|42|43|true
+/users/{id}|GET|example.test|/users/7|custom|override|@none|@none|id|7|7|true
+/files/{path...}|GET|example.test|/files/a/b|path|x/y|@none|@none|path|x/y|x/y|true
+-|-|-|-|custom|value|@none|@none|custom|value|value|false
+-|-|-|-|empty||empty|set|empty||set|false
+-|-|-|-|@none|@none|@none|@none|missing|||false

@@ -1159,6 +1159,29 @@ fn PathValue(values: A::StringList&, name: const u8[:]) -> const u8[:] {
     return "";
 }
 
+// SetPathValue replaces a matched wildcard value or adds a custom path value.
+// The caller-owned alternating name/value pairs are updated to the new value.
+fn SetPathValue(values: A::StringList&, name: const u8[:], value: const u8[:]) {
+    var updated = A::NewStringList();
+    var found = false;
+    for pair_index in A::StringListLen(values) / 2 {
+        let name_index = pair_index * 2;
+        let current_name = A::StringListAt(values, name_index);
+        A::StringListPush(updated, current_name);
+        if current_name == name {
+            A::StringListPush(updated, value);
+            found = true;
+        } else {
+            A::StringListPush(updated, A::StringListAt(values, name_index + 1));
+        }
+    }
+    if !found {
+        A::StringListPush(updated, name);
+        A::StringListPush(updated, value);
+    }
+    values = copy(updated);
+}
+
 // SelectedPattern returns the pattern at MatchPatterns' selected index. A
 // negative or out-of-range index returns an empty view, as on an unmatched request.
 fn SelectedPattern(patterns: const u8[:][>..]&, index: i64) -> const u8[:] {
