@@ -1,6 +1,7 @@
 package D
 
 import (
+	"encoding/binary"
 	"encoding/json"
 	"reflect"
 	"strconv"
@@ -23,6 +24,7 @@ const maxRamCacheKeyLength = (1 << 16) - 1
 type ramCacheValue struct {
 	value     any
 	expiresAt int64
+	marker    uint64
 	isAny     bool
 	isJSON    bool
 }
@@ -31,6 +33,7 @@ type RamCache struct {
 	evictionLogic *bigcache.BigCache
 	store         cmap.ConcurrentMap
 	defaultTTL    int64
+	nextMarker    uint64
 	mu            sync.RWMutex
 }
 
@@ -50,7 +53,17 @@ func NewRamCache(dur time.Duration, sizeMB int) *RamCache {
 		defaultTTL: int64(dur.Seconds()),
 	}
 	cfg.OnRemove = func(key string, entry []byte) {
-		res.store.Remove(key)
+		if len(entry) != 8 {
+			return
+		}
+		stored, ok := res.store.Get(key)
+		if !ok {
+			return
+		}
+		current, ok := stored.(ramCacheValue)
+		if ok && current.marker == binary.LittleEndian.Uint64(entry) {
+			res.store.Remove(key)
+		}
 	}
 	expireLogic, err := bigcache.NewBigCache(cfg)
 	L.PanicIf(err, `bigcache.NewBigCache failed`)
@@ -101,10 +114,17 @@ func (r *RamCache) setValueTTLLocked(key string, value any, ttlSeconds, now int6
 	if ttlSeconds <= 0 || now > maxInt64-ttlSeconds || len(key) > maxRamCacheKeyLength {
 		return false
 	}
-	if r.evictionLogic == nil || r.evictionLogic.Set(key, []byte{1}) != nil {
+	marker := r.nextMarker + 1
+	if marker == 0 {
+		marker = 1
+	}
+	var markerBytes [8]byte
+	binary.LittleEndian.PutUint64(markerBytes[:], marker)
+	if r.evictionLogic == nil || r.evictionLogic.Set(key, markerBytes[:]) != nil {
 		return false
 	}
-	r.store.Set(key, ramCacheValue{value: value, expiresAt: now + ttlSeconds, isAny: isAny, isJSON: isJSON})
+	r.nextMarker = marker
+	r.store.Set(key, ramCacheValue{value: value, expiresAt: now + ttlSeconds, marker: marker, isAny: isAny, isJSON: isJSON})
 	return true
 }
 

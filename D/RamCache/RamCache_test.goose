@@ -202,6 +202,24 @@ fn main() {
     assert(RamCache::GetValue(cache, first_same_shard_key).kind == Dummy::ValueKindMissing);
     assert(RamCache::GetInt(cache, last_same_shard_key) == 34);
 
+    assert(RamCache::Init(cache, 60, 1));
+    var overwritten_key: u8[>..] = [];
+    for _ in 100 { overwritten_key.push('s'); }
+    assert(RamCache::SetStr(cache, overwritten_key, "old"));
+    assert(RamCache::SetStr(cache, overwritten_key, "new"));
+    let overwrite_shard = (RamCache::key_hash(overwritten_key) & 1023) as! i64;
+    var inserted_same_shard_keys: i64 = 0;
+    for candidate in 10000000..10100000 {
+        if inserted_same_shard_keys >= 15 { continue; }
+        let key = str("capacity-shard-", candidate);
+        let shard = (RamCache::key_hash(key) & 1023) as! i64;
+        if shard != overwrite_shard { continue; }
+        assert(RamCache::SetInt(cache, key, inserted_same_shard_keys));
+        inserted_same_shard_keys += 1;
+    }
+    assert(inserted_same_shard_keys == 15);
+    assert(RamCache::GetStr(cache, overwritten_key) == "new");
+
     assert(RamCache::InitBytes(cache, 60, 200000));
     var max_key: u8[>..] = [];
     for _ in 65535 { max_key.push('k'); }

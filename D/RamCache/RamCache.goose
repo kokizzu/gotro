@@ -11,9 +11,9 @@ import hash from "github.com/kaitk/goose-hash@v0.0.4";
 
 namespace RamCache;
 
-// BigCache stores a one-byte marker with an 18-byte header; its byte queue
+// BigCache stores an eight-byte generation marker with an 18-byte header; its byte queue
 // adds a four-byte length header for each record.
-const CacheEntryOverhead: i64 = 23;
+const CacheEntryOverhead: i64 = 30;
 const CacheMaxKeyLength:  i64 = 65535;
 const CacheShardCount:    i64 = 1024;
 const CacheShardMask:     u64 = 1023;

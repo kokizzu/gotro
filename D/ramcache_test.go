@@ -178,6 +178,38 @@ func TestRamCacheShardedCapacityEviction(t *testing.T) {
 	}
 }
 
+func TestRamCacheOverwriteEvictionGeneration(t *testing.T) {
+	cache := NewRamCache(time.Minute, 1)
+	defer cache.evictionLogic.Close()
+
+	key := strings.Repeat("s", 100)
+	if !cache.SetValueTTL(key, "old", 60) || !cache.SetValueTTL(key, "new", 60) {
+		t.Fatal("overwriting a same-shard key failed")
+	}
+	hasher := fnv.New64a()
+	_, _ = hasher.Write([]byte(key))
+	targetShard := hasher.Sum64() & 1023
+
+	// The 15th colliding insert evicts the old marker while the current one remains.
+	inserted := 0
+	for candidate := 10_000_000; inserted < 15; candidate++ {
+		otherKey := fmt.Sprintf("capacity-shard-%08d", candidate)
+		hasher.Reset()
+		_, _ = hasher.Write([]byte(otherKey))
+		if hasher.Sum64()&1023 != targetShard {
+			continue
+		}
+		if !cache.SetValueTTL(otherKey, int64(inserted), 60) {
+			t.Fatalf("SetValueTTL(%q) failed", otherKey)
+		}
+		inserted++
+	}
+
+	if got := cache.GetValue(key); got != "new" {
+		t.Fatalf("latest overwritten value after evicting its stale marker = %#v, want new", got)
+	}
+}
+
 func TestRamCacheTypedHelpers(t *testing.T) {
 	cache := NewRamCache(time.Minute, 1)
 	defer cache.evictionLogic.Close()
