@@ -545,6 +545,12 @@ fn verify_net_http_servemux_patterns() {
                 assert(false);
             }
         }
+        for pair_index in A::StringListLen(expected_values) / 2 {
+            let name = A::StringListAt(expected_values, pair_index * 2);
+            let expected_value = A::StringListAt(expected_values, pair_index * 2 + 1);
+            assert(W2HttpServer::PathValue(actual_values, name) == expected_value);
+        }
+        assert(W2HttpServer::PathValue(actual_values, "__missing_path_value__") == "");
         cases++;
     }
     assert(cases == 95);

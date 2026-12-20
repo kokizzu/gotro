@@ -1146,6 +1146,19 @@ fn MatchPatterns(
     return best_index, values, true, true;
 }
 
+// PathValue retrieves one named value from MatchPattern or MatchPatterns output.
+// Missing names return an empty view, matching Go Request.PathValue. A found
+// value borrows from values and is valid while that StringList remains alive.
+fn PathValue(values: A::StringList&, name: const u8[:]) -> const u8[:] {
+    for pair_index in A::StringListLen(values) / 2 {
+        let name_index = pair_index * 2;
+        if A::StringListAt(values, name_index) == name {
+            return A::StringListAt(values, name_index + 1);
+        }
+    }
+    return "";
+}
+
 // MatchingMethods returns a sorted comma-space Allow value for patterns whose
 // host and path match, or an empty string if no method-specific pattern matches.
 // The caller checks MatchPatterns first; an empty-method pattern already matches

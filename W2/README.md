@@ -929,8 +929,11 @@ W2-owned exchange honors caller-selected
 `Host` values while retaining the URL peer and TLS authority. The separate
 `W2/http/server` module parses and matches Go 1.22+ `ServeMux` patterns, selects
 the most-specific route from non-conflicting patterns, and returns decoded
-`PathValue` pairs. `PatternsValid` checks a set for syntax errors and
-registration conflicts. The 95 single-pattern cases include public registration
+`PathValue` pairs. `W2HttpServer::PathValue(values, name)` retrieves a named
+value from those pairs and returns an empty string when the name is absent,
+matching Go `Request.PathValue`; a returned value borrows from the pair list.
+`PatternsValid` checks a set for syntax errors and registration conflicts. The
+95 single-pattern cases include public registration
 and matching behavior adapted from valid and invalid examples in Go 1.26.11's
 `pattern_test.go`, plus encoded literal paths and braces from
 `TestEscapedPathsAndPatterns`. Twelve route-selection cases and thirty
