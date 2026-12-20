@@ -194,10 +194,13 @@ absolute-form, CONNECT, and asterisk targets. `RequestURLPath` and
 `RequestURLEscapedPath` matches `url.URL.EscapedPath` for valid raw paths and
 otherwise escapes the decoded path. `RequestURLRequestURI` matches
 `url.URL.RequestURI`, including opaque URLs, empty-path fallback, and forced
-queries; thirteen shared request cases and three direct URL values exercise
-these forms. Shared fixtures cover escaped paths and hosts, IPv6 zones, opaque
-targets, and Go `ParseRequestURI`'s handling of request-target `#` as path
-content. The structure supplies fields plus `RequestURLIsAbs`,
+queries. `RequestURLEscapedFragment` matches `url.URL.EscapedFragment`, keeping
+a valid raw fragment hint and otherwise using fragment escaping. Fourteen
+shared direct URL values cover empty, Unicode, reserved, malformed, and
+mismatched raw-fragment cases; thirteen request cases and three direct URL
+values cover `RequestURI`. Shared fixtures cover escaped paths and hosts, IPv6
+zones, opaque targets, and Go `ParseRequestURI`'s handling of request-target
+`#` as path content. The structure supplies fields plus `RequestURLIsAbs`,
 `RequestURLHostname`, and `RequestURLPort` helpers for Go's matching
 `url.URL` methods.
 The Goose request parser percent-encodes raw UTF-8 request-target bytes only in

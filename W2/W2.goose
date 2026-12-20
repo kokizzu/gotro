@@ -6211,6 +6211,25 @@ fn RequestURLEscapedPath(url: const RequestURLInfo&) -> u8[>..] {
     return escaped;
 }
 
+// RequestURLEscapedFragment matches url.URL.EscapedFragment, preserving a
+// valid RawFragment hint and otherwise escaping the decoded fragment.
+fn RequestURLEscapedFragment(url: const RequestURLInfo&) -> u8[>..] {
+    if url.RawFragment.len > 0 && request_url_raw_fragment_is_valid(url.RawFragment, url.Fragment) {
+        return str(url.RawFragment);
+    }
+    let hex = "0123456789ABCDEF";
+    var escaped: u8[>..] = [];
+    for byte in url.Fragment {
+        if request_url_escaped_fragment_byte_is_safe(byte) { escaped.push(byte); }
+        else {
+            escaped.push('%');
+            escaped.push(hex[(byte >> 4) as! i64]);
+            escaped.push(hex[(byte & 0x0F) as! i64]);
+        }
+    }
+    return escaped;
+}
+
 // RequestURLRequestURI matches url.URL.RequestURI, including opaque URLs,
 // empty-path slash fallback, and forced empty queries.
 fn RequestURLRequestURI(url: const RequestURLInfo&) -> u8[>..] {
@@ -6451,6 +6470,40 @@ fn request_url_hex_value(byte: u8) -> i64 {
 fn request_url_escaped_path_byte_is_safe(byte: u8) -> bool {
     return request_url_path_byte_is_unescaped(byte) || byte == '!' || byte == '\'' || byte == '(' ||
         byte == ')' || byte == '*';
+}
+
+fn request_url_escaped_fragment_byte_is_safe(byte: u8) -> bool {
+    if (byte >= 'a' && byte <= 'z') || (byte >= 'A' && byte <= 'Z') || (byte >= '0' && byte <= '9') {
+        return true;
+    }
+    return byte == '!' || byte == '$' || byte == '&' || byte == '(' || byte == ')' || byte == '*' ||
+        byte == '+' || byte == ',' || byte == '-' || byte == '.' || byte == '/' || byte == ':' ||
+        byte == ';' || byte == '=' || byte == '?' || byte == '@' || byte == '_' || byte == '~';
+}
+
+fn request_url_raw_fragment_is_valid(raw_fragment: const u8[:], fragment: const u8[:]) -> bool {
+    var raw_index = 0;
+    var fragment_index = 0;
+    while raw_index < raw_fragment.len {
+        if fragment_index >= fragment.len { return false; }
+        let byte = raw_fragment[raw_index];
+        if byte == '%' {
+            if raw_index + 2 >= raw_fragment.len { return false; }
+            let high = request_url_hex_value(raw_fragment[raw_index + 1]);
+            let low = request_url_hex_value(raw_fragment[raw_index + 2]);
+            if high < 0 || low < 0 || (((high << 4) | low) as! u8) != fragment[fragment_index] {
+                return false;
+            }
+            raw_index += 3;
+        } else {
+            if !request_url_escaped_fragment_byte_is_safe(byte) || byte != fragment[fragment_index] {
+                return false;
+            }
+            raw_index++;
+        }
+        fragment_index++;
+    }
+    return fragment_index == fragment.len;
 }
 
 fn request_url_raw_path_byte_is_valid(byte: u8) -> bool {

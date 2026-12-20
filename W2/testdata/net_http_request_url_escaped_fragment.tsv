@@ -1,0 +1,15 @@
+# name|fragment|rawFragment|url.URL.EscapedFragment
+empty|||
+plain|alpha-._~||alpha-._~
+safe-reserved|!$&()+,/:;=?@||!$&()+,/:;=?@
+escape-reserved|a b"#'[]||a%20b%22%23%27%5B%5D
+utf8|café||caf%C3%A9
+percent|100%done||100%25done
+raw-encoded-slash|/|%2F|%2F
+raw-lowercase-hex|/|%2f|%2f
+raw-encoded-plus|+|%2B|%2B
+raw-mismatch|different|%2F|different
+raw-malformed|x y|x%2|x%20y
+raw-unsafe-literal|a b|a b|a%20b
+raw-safe-question|?|?|?
+raw-unsafe-hash|#|#|%23

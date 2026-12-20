@@ -2677,6 +2677,25 @@ fn main() {
     };
     assert(W2::RequestURLRequestURI(opaque_double_slash_url) == "http://example.test/path?q=1");
 
+    let url_escaped_fragment_fixture = L::ReadFile("W2/testdata/net_http_request_url_escaped_fragment.tsv");
+    assert(url_escaped_fragment_fixture.len > 0);
+    let url_escaped_fragment_lines = S::Split(url_escaped_fragment_fixture, "\n");
+    var url_escaped_fragment_cases = 0;
+    for line_index in url_escaped_fragment_lines.len {
+        let line = url_escaped_fragment_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 4);
+        let url_parts = W2::RequestURLInfo { Fragment: fields[1], RawFragment: fields[2], .. };
+        let actual = W2::RequestURLEscapedFragment(url_parts);
+        if actual != fields[3] {
+            print("URL EscapedFragment mismatch for ", fields[0], ": ", actual, " != ", fields[3]);
+        }
+        assert(actual == fields[3]);
+        url_escaped_fragment_cases++;
+    }
+    assert(url_escaped_fragment_cases == 14);
+
     let header_fixture = L::ReadFile("W2/testdata/net_http_header_parity.tsv");
     assert(header_fixture.len > 0);
     let header_lines = S::Split(header_fixture, "\n");

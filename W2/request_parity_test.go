@@ -922,6 +922,21 @@ func TestW2SharedNetHTTPRequestURLRequestURIParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPRequestURLEscapedFragmentParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_request_url_escaped_fragment.tsv", 4, "|")
+	for _, fields := range rows {
+		t.Run(fields[0], func(t *testing.T) {
+			parsedURL := url.URL{Fragment: fields[1], RawFragment: fields[2]}
+			if got := parsedURL.EscapedFragment(); got != fields[3] {
+				t.Errorf("URL.EscapedFragment() = %q, want %q", got, fields[3])
+			}
+		})
+	}
+	if len(rows) != 14 {
+		t.Fatalf("request URL escaped-fragment cases = %d, want 14", len(rows))
+	}
+}
+
 func TestW2SharedNetHTTPCrossOriginProtectionParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_cross_origin_parity.tsv", 9, "|")
 	if len(rows) != 49 {
