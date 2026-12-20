@@ -62,9 +62,11 @@ the timestamp overloads format in UTC and ignore sub-second precision, while
 `T::IsValidTimeRange` accepts either Unix seconds or three `Timestamp` values;
 the timestamp overload compares nanosecond-accurate UTC instants with exclusive
 start and end boundaries, like Go's `time.Time` implementation.
-`T::AgeTimestamp` and `T::AgeAtTimestamp` preserve the sub-second precision
-used by `time.Since` and `time.Sub` before truncating to whole hours. Goose
-timestamps do not retain Go location or monotonic-clock metadata.
+`T::Age` and `T::AgeAt` accept `Timestamp` overloads while retaining their
+Unix-second overloads; `AgeTimestamp` and `AgeAtTimestamp` remain available as
+explicit names. They preserve the sub-second precision used by `time.Since`
+and `time.Sub` before truncating to whole hours. Goose timestamps do not retain
+Go location or monotonic-clock metadata.
 
 The mutable argument-collection disparity exposed by Go `W.QueryParams` and
 `W.Posts` is partly closed by `W2Http::Args`: Goose now supports parsing,

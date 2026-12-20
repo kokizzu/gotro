@@ -818,6 +818,11 @@ fn AgeAtTimestamp(birthdate: Timestamp, point: Timestamp) -> f64 {
     return elapsed_hours / 24.0 / 365.25;
 }
 
+// AgeAt matches Go's time.Time API using nanosecond-resolution UTC instants.
+fn AgeAt(birthdate: Timestamp, point: Timestamp) -> f64 {
+    return AgeAtTimestamp(birthdate, point);
+}
+
 // AgeTimestamp computes age at the current system time with nanosecond
 // precision, matching Go Age's time.Since behavior.
 fn AgeTimestamp(birthdate: Timestamp) -> f64 {
@@ -833,6 +838,11 @@ fn AgeTimestamp(birthdate: Timestamp) -> f64 {
 fn Age(birthdate: i64) -> f64 {
     let elapsed_hours = elapsed_hours_saturated(Epoch(), birthdate);
     return elapsed_hours / 24.0 / 365.25;
+}
+
+// Age matches Go's time.Time API using a nanosecond-resolution UTC instant.
+fn Age(birthdate: Timestamp) -> f64 {
+    return AgeTimestamp(birthdate);
 }
 
 fn elapsed_timestamp_hours_saturated(later: Timestamp, earlier: Timestamp) -> i64 {

@@ -297,6 +297,7 @@ fn main() {
         let hours = S::ToI(fields[4]) as! f64;
         let want_age = hours / 24.0 / 365.25;
         assert(T::AgeAtTimestamp(birthdate, point) == want_age);
+        assert(T::AgeAt(birthdate, point) == want_age);
         age_cases++;
     }
     assert(age_cases == 12);
@@ -305,6 +306,9 @@ fn main() {
     let now_fraction = now_nanoseconds % 1000000000;
     let now_timestamp = T::Timestamp { UnixSeconds: now_seconds, Nanoseconds: now_fraction };
     assert(T::AgeTimestamp(now_timestamp) == 0.0);
+    assert(T::Age(now_timestamp) == T::AgeTimestamp(now_timestamp));
+    let past_timestamp = T::Timestamp { UnixSeconds: -31536000, Nanoseconds: 0 };
+    assert(T::Age(past_timestamp) > 0.0);
 
     assert(T::ToIsoNanoStr(0) == "1970-01-01T00:00:00");
     assert(T::ToIsoNanoStr(123456000) == "1970-01-01T00:00:00.123456");
