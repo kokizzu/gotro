@@ -26,6 +26,14 @@ struct Timestamp {
     Nanoseconds: i64 = 0,
 }
 
+fn timestamp_is_zero(timestamp: Timestamp) -> bool {
+    return timestamp.UnixSeconds == EMPTY && timestamp.Nanoseconds == 0;
+}
+
+fn timestamp_has_valid_nanoseconds(timestamp: Timestamp) -> bool {
+    return timestamp.Nanoseconds >= 0 && timestamp.Nanoseconds < 1000000000;
+}
+
 extern fn gotro_t_local_offset(unix_seconds: i64, utc_offset_seconds: i64&) -> i32;
 
 const PosixRuleJulian:    i64 = 1;
@@ -582,6 +590,12 @@ fn ToDateStr(unix_seconds: i64) -> u8[>..] {
     return unix_date_str(unix_seconds);
 }
 
+// ToDateStr formats a UTC Timestamp, ignoring sub-second precision.
+fn ToDateStr(timestamp: Timestamp) -> u8[>..] {
+    if timestamp_is_zero(timestamp) || !timestamp_has_valid_nanoseconds(timestamp) { return []; }
+    return unix_date_str(timestamp.UnixSeconds);
+}
+
 fn ToIsoStr(unix_seconds: i64) -> u8[>..] {
     if unix_seconds == EMPTY { return []; }
     let date_time = ToDateTimeStr(unix_seconds);
@@ -590,8 +604,7 @@ fn ToIsoStr(unix_seconds: i64) -> u8[>..] {
 
 // ToIsoStr preserves Go's six-digit fractional precision for a UTC Timestamp.
 fn ToIsoStr(timestamp: Timestamp) -> u8[>..] {
-    if timestamp.UnixSeconds == EMPTY && timestamp.Nanoseconds == 0 { return []; }
-    if timestamp.Nanoseconds < 0 || timestamp.Nanoseconds >= 1000000000 { return []; }
+    if timestamp_is_zero(timestamp) || !timestamp_has_valid_nanoseconds(timestamp) { return []; }
     let date_time = unix_datetime_str(timestamp.UnixSeconds);
     if date_time.len < 19 { return []; }
     var result = str(date_time[0..10], "T", date_time[11..]);
@@ -602,6 +615,12 @@ fn ToIsoStr(timestamp: Timestamp) -> u8[>..] {
 fn ToDateTimeStr(unix_seconds: i64) -> u8[>..] {
     if unix_seconds == EMPTY { return []; }
     return unix_datetime_str(unix_seconds);
+}
+
+// ToDateTimeStr formats a UTC Timestamp, ignoring sub-second precision.
+fn ToDateTimeStr(timestamp: Timestamp) -> u8[>..] {
+    if timestamp_is_zero(timestamp) || !timestamp_has_valid_nanoseconds(timestamp) { return []; }
+    return unix_datetime_str(timestamp.UnixSeconds);
 }
 
 fn unix_date_str(unix_seconds: i64) -> u8[>..] {
@@ -629,6 +648,13 @@ fn ToDateHourStr(unix_seconds: i64) -> u8[>..] {
     return str(text[0..16]);
 }
 
+// ToDateHourStr formats a UTC Timestamp, ignoring sub-second precision.
+fn ToDateHourStr(timestamp: Timestamp) -> u8[>..] {
+    if timestamp_is_zero(timestamp) || !timestamp_has_valid_nanoseconds(timestamp) { return []; }
+    let text = unix_datetime_str(timestamp.UnixSeconds);
+    return str(text[0..16]);
+}
+
 fn ToHhmmssStr(unix_seconds: i64) -> u8[>..] {
     if unix_seconds == EMPTY { return []; }
     let day_start = floor_div(unix_seconds, 86400) * 86400;
@@ -638,6 +664,12 @@ fn ToHhmmssStr(unix_seconds: i64) -> u8[>..] {
     format_int(result, (second_of_day / 60) % 60, 10, 2, '0');
     format_int(result, second_of_day % 60, 10, 2, '0');
     return result;
+}
+
+// ToHhmmssStr formats a UTC Timestamp, ignoring sub-second precision.
+fn ToHhmmssStr(timestamp: Timestamp) -> u8[>..] {
+    if timestamp_is_zero(timestamp) || !timestamp_has_valid_nanoseconds(timestamp) { return []; }
+    return ToHhmmssStr(timestamp.UnixSeconds);
 }
 
 fn UnixToFile(unix_seconds: i64) -> u8[>..] {
@@ -716,6 +748,12 @@ fn unix_to_human_str(unix_seconds: i64) -> u8[>..] {
 fn ToHumanStr(unix_seconds: i64) -> u8[>..] {
     if unix_seconds == EMPTY { return []; }
     return unix_to_human_str(unix_seconds);
+}
+
+// ToHumanStr formats a UTC Timestamp, ignoring sub-second precision.
+fn ToHumanStr(timestamp: Timestamp) -> u8[>..] {
+    if timestamp_is_zero(timestamp) || !timestamp_has_valid_nanoseconds(timestamp) { return []; }
+    return unix_to_human_str(timestamp.UnixSeconds);
 }
 
 fn ToEpoch(date: u8[:]) -> i64 {
