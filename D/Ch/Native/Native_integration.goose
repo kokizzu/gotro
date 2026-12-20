@@ -820,6 +820,21 @@ fn main() {
         nested_array_tuple_field_result, 0, 0,
     );
     assert(nested_array_tuple_field_json_ok && nested_array_tuple_field_json == "[{\"id\":1,\"events\":[{\"kind\":\"riff\",\"score\":31},{\"kind\":\"solo\",\"score\":32}]},{\"id\":2,\"events\":[]}]");
+    var deep_array_tuple_field_result = Native::ClickHouseNativeResult { .. };
+    let deep_array_tuple_field_error = Native::ClickHouseNativeQuery(
+        timezone_client,
+        "SELECT CAST([(toInt32(1), CAST([tuple('riff', CAST([tuple(toInt16(11))], 'Array(Tuple(code Int16))')), tuple('solo', CAST([], 'Array(Tuple(code Int16))'))], 'Array(Tuple(kind String, attempts Array(Tuple(code Int16))))'))], 'Array(Tuple(id Int32, events Array(Tuple(kind String, attempts Array(Tuple(code Int16))))))') AS deep_array_tuple_field",
+        deep_array_tuple_field_result,
+    );
+    if deep_array_tuple_field_error.code != 0 {
+        L::Print(deep_array_tuple_field_error.call);
+        if timezone_client.last_error.len > 0 { L::Print(timezone_client.last_error); }
+    }
+    assert(deep_array_tuple_field_error.code == 0 && deep_array_tuple_field_result.rows == 1);
+    let deep_array_tuple_field_json, deep_array_tuple_field_json_ok = Native::ClickHouseNativeResultJson(
+        deep_array_tuple_field_result, 0, 0,
+    );
+    assert(deep_array_tuple_field_json_ok && deep_array_tuple_field_json == "[{\"id\":1,\"events\":[{\"kind\":\"riff\",\"attempts\":[{\"code\":11}]},{\"kind\":\"solo\",\"attempts\":[]}]}]");
     Native::ClickHouseNativeClose(timezone_client);
     print("Gotro Goose ClickHouse native row integration test: ok");
 }
