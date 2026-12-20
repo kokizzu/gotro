@@ -368,7 +368,9 @@ TLS proxy requests with Go `net/http`. The session verifies HTTPS proxy
 certificates. HTTPS targets use CONNECT over HTTP or HTTPS proxies; the
 session verifies both the proxy certificate and the tunneled target
 certificate. The nested TLS integration covers target hostname rejection,
-redirects, CONNECT-only headers, uploads, and the overall deadline.
+redirects, CONNECT-only headers, uploads, and the overall deadline. It also
+verifies an environment-selected `HTTPS_PROXY=https://…` tunnel to a
+non-loopback target, so `NO_PROXY` cannot mask proxy selection.
 `DoWithProxyFromEnvironment`
 selects HTTP/HTTPS proxies from the environment, including `NO_PROXY`; proxy
 URL credentials and no-auth SOCKS5 are also implemented.
