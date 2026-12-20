@@ -26,7 +26,7 @@ fn main() {
         },
         _ => { assert(false); },
     }
-    assert(A::ToMsgp(packed_any) == "\x92\xF9\xA1A");
+    assert(A::ToMsgp(packed_any) == "\x92\xD3\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xF9\xA1A");
     let packed_any_checked, packed_any_checked_ok = A::XToMsgpChecked(packed_any);
     assert(packed_any_checked_ok && packed_any_checked == A::ToMsgp(packed_any));
 
@@ -34,6 +34,7 @@ fn main() {
     assert(A::XPushNull(json_any));
     assert(A::XPushBool(json_any, true));
     assert(A::XPushInt(json_any, -7));
+    assert(A::XPushUInt(json_any, 1));
     assert(A::XPushUInt(json_any, 18446744073709551615));
     assert(A::XPushFloat(json_any, 1.5));
     assert(A::XPushMessagePack(json_any, "\xCA\x3D\xCC\xCC\xCD"));
@@ -45,8 +46,24 @@ fn main() {
     assert(A::XPushMessagePack(json_any, "\x82\x02\xA3two\xFF\xA5minus"));
     let json_any_result, json_any_ok = A::XToJsonChecked(json_any);
     assert(json_any_ok);
-    assert(json_any_result == "[null,true,-7,18446744073709551615,1.5,0.1,0.100000000000000005,\"A\\u003c\\u0026\\u2028\",\"AP8=\",[1,\"nested\"],{\"a\":null,\"z\":2},{\"-1\":\"minus\",\"2\":\"two\"}]");
+    assert(json_any_result == "[null,true,-7,1,18446744073709551615,1.5,0.1,0.100000000000000005,\"A\\u003c\\u0026\\u2028\",\"AP8=\",[1,\"nested\"],{\"a\":null,\"z\":2},{\"-1\":\"minus\",\"2\":\"two\"}]");
     assert(A::ToJson(json_any) == json_any_result);
+
+    var msgpack_any = A::X { .. };
+    assert(A::XPushNull(msgpack_any));
+    assert(A::XPushBool(msgpack_any, true));
+    assert(A::XPushInt(msgpack_any, -7));
+    assert(A::XPushUInt(msgpack_any, 1));
+    assert(A::XPushUInt(msgpack_any, 18446744073709551615));
+    assert(A::XPushFloat(msgpack_any, 1.5));
+    assert(A::XPushMessagePack(msgpack_any, "\xCA\x3D\xCC\xCC\xCD"));
+    assert(A::XPushString(msgpack_any, "A"));
+    assert(A::XPushBinary(msgpack_any, "\x00\xFF"));
+    assert(A::XPushMessagePack(msgpack_any, "\x92\xD3\x00\x00\x00\x00\x00\x00\x00\x01\xA6nested"));
+    let dynamic_array_msgpack = "\x9A\xC0\xC3\xD3\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xF9\xCF\x00\x00\x00\x00\x00\x00\x00\x01\xCF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xCB\x3F\xF8\x00\x00\x00\x00\x00\x00\xCA\x3D\xCC\xCC\xCD\xA1A\xC4\x02\x00\xFF\x92\xD3\x00\x00\x00\x00\x00\x00\x00\x01\xA6nested";
+    let msgpack_any_result, msgpack_any_ok = A::XToMsgpChecked(msgpack_any);
+    assert(msgpack_any_ok && msgpack_any_result == dynamic_array_msgpack);
+    assert(A::ToMsgp(msgpack_any) == dynamic_array_msgpack);
 
     var json_timestamp = A::X { .. };
     assert(A::XPushMessagePack(json_timestamp, "\xD6\xFF\x65\xE1\x37\x58"));

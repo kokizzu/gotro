@@ -138,8 +138,8 @@ fn XToMsgpChecked(values: X&) -> u8[>..], bool {
         match values.items[index] {
             Null => { encoded.push(0xC0); },
             Bool item => { encoded.push(if item.value { 0xC3 } else { 0xC2 }); },
-            Int item => { msgpack_int(encoded, item.value); },
-            UInt item => { msgpack_uint(encoded, item.value); },
+            Int item => { msgpack_dynamic_int(encoded, item.value); },
+            UInt item => { msgpack_dynamic_uint(encoded, item.value); },
             Float item => { encoded.push(0xCB); binary::write_f64be(encoded, item.value); },
             String item => {
                 let value, valid = XPayloadAt(values, item.start, item.end);
@@ -1401,6 +1401,20 @@ fn msgpack_int(out: u8[>..]&, value: i64) {
     else if value >= -32768 { out.push(0xD1); binary::write_i16be(out, value as! i16); }
     else if value >= -2147483648 { out.push(0xD2); binary::write_i32be(out, value as! i32); }
     else { out.push(0xD3); binary::write_i64be(out, value); }
+}
+
+// msgpack_dynamic_int matches vmihailenco/msgpack's fixed-width encoding for
+// Go int64 values stored inside []any.
+fn msgpack_dynamic_int(out: u8[>..]&, value: i64) {
+    out.push(0xD3);
+    binary::write_i64be(out, value);
+}
+
+// msgpack_dynamic_uint matches vmihailenco/msgpack's fixed-width encoding for
+// Go uint64 values stored inside []any.
+fn msgpack_dynamic_uint(out: u8[>..]&, value: u64) {
+    out.push(0xCF);
+    binary::write_u64be(out, value);
 }
 
 fn msgpack_uint(out: u8[>..]&, value: u64) {
