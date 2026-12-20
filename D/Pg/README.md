@@ -267,8 +267,11 @@ retries with a fresh TLS connection if PostgreSQL startup fails. TLS handshake
 or certificate failures never downgrade. The TLS modes use the `pg::Config`
 host as the verification name; Goose's event-loop socket does not resolve DNS
 hostnames, so use an IP literal with a matching IP subject alternative name.
-The current Goose TLS client negotiates TLS 1.3 only; a TLS 1.2-only peer fails
-the handshake.
+The blocking `Pg::Adapter` offers TLS 1.3 and TLS 1.2, allowing the server to
+select TLS 1.2 when it has no TLS 1.3 support. The event-loop pool still uses
+`goose-tls` and supports TLS 1.3 only. A TLS 1.2 `tlsgoose` port for the pool
+is blocked by Goose's borrow check: `tlsgoose::client_feed` may resize global
+system roots while the route holds borrowed HTTP reply buffers.
 
 The pool opens connections as requests need them, queues requests when all
 slots are busy, and reconnects after idle peer closes. It supports one query

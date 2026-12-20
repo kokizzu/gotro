@@ -5793,13 +5793,19 @@ async function runPostgresIntegration() {
     message('R', Buffer.alloc(4)),
     message('Z', Buffer.from('I')),
   ]);
-  const tlsCounts = { sslRequest: 0, handshake: 0, startup: 0 };
+  const tlsCounts = { sslRequest: 0, handshake: 0, startup: 0, tls12: 0, tls13: 0 };
   const certificate = testCertificate('postgres');
-  const tlsContext = nodeTls.createSecureContext({
+  const tls13Context = nodeTls.createSecureContext({
     key: readFileSync(certificate.keyPath),
     cert: readFileSync(certificate.certificatePath),
     minVersion: 'TLSv1.3',
     maxVersion: 'TLSv1.3',
+  });
+  const tls12Context = nodeTls.createSecureContext({
+    key: readFileSync(certificate.keyPath),
+    cert: readFileSync(certificate.certificatePath),
+    minVersion: 'TLSv1.2',
+    maxVersion: 'TLSv1.2',
   });
   const rowDescription = (() => {
     const columns = [
@@ -6752,9 +6758,14 @@ async function runPostgresIntegration() {
       socket.off('data', onPlainData);
       socket.write(Buffer.from('S'));
 
-      const secured = new nodeTls.TLSSocket(socket, { isServer: true, secureContext: tlsContext });
+      const secureContext = tlsCounts.sslRequest % 2 === 1 ? tls13Context : tls12Context;
+      const secured = new nodeTls.TLSSocket(socket, { isServer: true, secureContext });
       sockets.add(secured);
       secured.once('close', () => sockets.delete(secured));
+      secured.once('secure', () => {
+        if (secured.getProtocol() === 'TLSv1.2') tlsCounts.tls12++;
+        if (secured.getProtocol() === 'TLSv1.3') tlsCounts.tls13++;
+      });
       let startup = Buffer.alloc(0);
       let started = false;
       let handshakeCounted = false;
@@ -6846,7 +6857,7 @@ async function runPostgresIntegration() {
       socket.off('data', onPlainData);
       socket.write(Buffer.from('S'));
 
-      const secured = new nodeTls.TLSSocket(socket, { isServer: true, secureContext: tlsContext });
+      const secured = new nodeTls.TLSSocket(socket, { isServer: true, secureContext: tls12Context });
       sockets.add(secured);
       secured.once('close', () => sockets.delete(secured));
       let startup = Buffer.alloc(0);
@@ -6934,6 +6945,8 @@ async function runPostgresIntegration() {
       || tlsCounts.sslRequest !== 2
       || tlsCounts.handshake < 2
       || tlsCounts.startup !== 2
+      || tlsCounts.tls12 !== 1
+      || tlsCounts.tls13 !== 1
       || serverError !== null
       || allowCounts.connections !== 2
       || allowCounts.plaintextStartup !== 1
@@ -6943,7 +6956,8 @@ async function runPostgresIntegration() {
       || allowServerError !== null) {
     console.error(`PostgreSQL peer counts: ${JSON.stringify(counts)}`);
     if (serverError !== null) console.error(`PostgreSQL peer error: ${serverError.message}`);
-    if (tlsCounts.sslRequest !== 2 || tlsCounts.handshake < 2 || tlsCounts.startup !== 2) {
+    if (tlsCounts.sslRequest !== 2 || tlsCounts.handshake < 2 || tlsCounts.startup !== 2
+        || tlsCounts.tls12 !== 1 || tlsCounts.tls13 !== 1) {
       console.error(`PostgreSQL TLS peer counts: ${JSON.stringify(tlsCounts)}`);
     }
     if (allowCounts.connections !== 2 || allowCounts.plaintextStartup !== 1
