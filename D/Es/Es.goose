@@ -40,6 +40,34 @@ fn EsSearchURL(base_url: const u8[:], index: const u8[:]) -> u8[>..], bool {
     return url, true;
 }
 
+fn es_ping_url(base_url: const u8[:]) -> u8[>..], bool {
+    if base_url.len == 0 { return [], false; }
+    let end = if base_url[base_url.len - 1] == '/' { base_url.len - 1 } else { base_url.len };
+    var url: u8[>..] = [];
+    url.append(base_url[..end]);
+    url.push('/');
+    return url, true;
+}
+
+// EsPing mirrors the GET and JSON decoding of Go's Client.Ping(url).Do. It
+// returns the HTTP status in response and leaves status policy to the caller.
+fn EsPing(session: http::Session&, base_url: const u8[:]) -> http::ClientResponse, http::Error {
+    let url, url_valid = es_ping_url(base_url);
+    if !url_valid { return http::ClientResponse { .. }, es_error("Elasticsearch ping URL"); }
+    let response, request_error = http::get(session, url);
+    if request_error.code != 0 { return response, request_error; }
+    var nodes:   json::Node[>..] = [];
+    var decoded: u8[>..]         = [];
+    let root, parse_error = json::parse(response.body, nodes, decoded);
+    if !root || parse_error.len > 0 { return response, es_error("Elasticsearch ping JSON"); }
+    match root.val {
+        Obj => {},
+        Null => {},
+        _ => { return response, es_error("Elasticsearch ping response"); },
+    }
+    return response, es_no_error();
+}
+
 fn EsSearchRaw(session: http::Session&, base_url: const u8[:], index: const u8[:], query_json: const u8[:]) -> http::ClientResponse, http::Error {
     if query_json.len == 0 { return http::ClientResponse { .. }, es_error("Elasticsearch query JSON"); }
     let url, valid = EsSearchURL(base_url, index);

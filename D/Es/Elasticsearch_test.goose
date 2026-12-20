@@ -20,6 +20,9 @@ fn main() {
     assert(index_url_ok && index_url == "http://127.0.0.1:9200/catalog/_search");
     assert(wildcard_url_ok && wildcard_url == "http://127.0.0.1:9200/catalog*,archive/_search");
     assert(all_url_ok && all_url == "https://search.example/_search" && !invalid_url_ok);
+    let ping_url, ping_url_ok = Es::es_ping_url("http://127.0.0.1:9200/");
+    let _, invalid_ping_url_ok = Es::es_ping_url("");
+    assert(ping_url_ok && ping_url == "http://127.0.0.1:9200/" && !invalid_ping_url_ok);
 
     var fields:  u8[>..] = [];
     var payload: u8[>..] = [];
@@ -36,6 +39,8 @@ fn main() {
     var session = http::session(1000);
     let failed, error = Es::EsSearchRaw(session, "http://bad host:9200", "catalog", "{}");
     assert(error.call == "url" && failed.status == 0);
+    let failed_ping, ping_error = Es::EsPing(session, "http://bad host:9200");
+    assert(ping_error.call == "url" && failed_ping.status == 0);
     Es::EsClose(session);
     print("Gotro Goose Elasticsearch REST tests: ok");
 }

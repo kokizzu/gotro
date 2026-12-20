@@ -1492,6 +1492,13 @@ automatic reflection of arbitrary Go values in W2 response traces. Explicit
 `AddDbChangeAnyValues`; callers can pass `X::AnyToJson` output to
 `SetDebugJson`.
 
+`EsPing` performs the explicit Elasticsearch root `GET` and JSON decode used by
+Go's `Client.Ping(url).Do`; it normalizes one trailing slash and returns the
+HTTP status in the response for the caller to inspect. The Go `Connect1`
+constructor also starts the Elasticsearch client's `HEAD` health-check loop.
+Goose keeps the HTTP session caller-owned and does not start that background
+client lifecycle.
+
 `MeiliQueryAny` accepts an `X::Any` map for the dynamic search request and
 applies Go's request mutations: a non-empty query replaces `q`, while an empty
 query preserves a string `q` or supplies `"q":""`. It supplies

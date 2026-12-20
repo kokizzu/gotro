@@ -45,6 +45,13 @@ test-meili-typed-input-parity:
 	$(MAKE) -s goose-test-file TEST_FILE=D/Ms/Meilisearch_test.goose
 	$(MAKE) -s goose-test-meili-integration
 
+.PHONY: test-elasticsearch-ping-parity
+# Verify Go Connect1 and Goose EsPing against local Elasticsearch peers.
+test-elasticsearch-ping-parity:
+	go test -count=1 ./D/Es/parity
+	$(MAKE) -s goose-test-file TEST_FILE=D/Es/Elasticsearch_test.goose
+	$(MAKE) -s goose-test-elasticsearch-integration
+
 # Shared Go/Goose regression tests for array helper edge cases.
 test-a-array-parity:
 	go test -count=1 ./A
@@ -487,6 +494,11 @@ goose-test-postgres-pool: goose-fetch
 # Focused Meilisearch local HTTP peer integration for the Goose adapter.
 goose-test-meili-integration: goose-fetch
 	node scripts/goose.mjs test-meili-integration
+
+.PHONY: goose-test-elasticsearch-integration
+# Focused Elasticsearch root-ping and search local HTTP peer integration.
+goose-test-elasticsearch-integration: goose-fetch
+	node scripts/goose.mjs test-elasticsearch-integration
 
 goose-format:
 	node scripts/goose.mjs format

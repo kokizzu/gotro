@@ -19,6 +19,12 @@ fn main() {
     let base_url = str("http://127.0.0.1:", port);
 
     var session = http::session(2000);
+    let ping, ping_error = Es::EsPing(session, base_url);
+    assert(ping_error.code == 0 && ping.status == 200);
+    let invalid_ping, invalid_ping_error = Es::EsPing(session, str(base_url, "/invalid"));
+    assert(invalid_ping_error.call == "Elasticsearch ping JSON" && invalid_ping.status == 200);
+    let status_ping, status_ping_error = Es::EsPing(session, str(base_url, "/status"));
+    assert(status_ping_error.code == 0 && status_ping.status == 503);
     var ids = A::NewStringList();
     var sources = A::NewStringList();
     let response, error = Es::EsQueryRaw(session, base_url, "catalog", "{\"query\":{\"match\":{\"title\":\"goose\"}}}") { id, source =>

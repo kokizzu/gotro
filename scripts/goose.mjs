@@ -7780,10 +7780,7 @@ async function runPostgresPoolIntegration() {
 
 async function runElasticsearchIntegration() {
   const expectedQuery = '{"query":{"match":{"title":"goose"}}}';
-  const expected = [
-    { method: 'POST', url: '/catalog/_search', body: expectedQuery },
-    { method: 'POST', url: '/catalog/_search', body: expectedQuery },
-  ];
+  const pingResponse = '{"name":"node","cluster_name":"gotro","version":{"number":"8.0.0"},"tagline":"You Know, for Search"}';
   const searchResponse = JSON.stringify({
     took: 3,
     hits: {
@@ -7794,6 +7791,13 @@ async function runElasticsearchIntegration() {
       ],
     },
   });
+  const expected = [
+    { method: 'GET', url: '/', body: '', response: pingResponse },
+    { method: 'GET', url: '/invalid/', body: '', response: 'not-json' },
+    { method: 'GET', url: '/status/', body: '', status: 503, response: pingResponse },
+    { method: 'POST', url: '/catalog/_search', body: expectedQuery, response: searchResponse },
+    { method: 'POST', url: '/catalog/_search', body: expectedQuery, response: searchResponse },
+  ];
   let requestCount = 0;
   let serverError = null;
   const server = httpServer.createServer((request, response) => {
@@ -7807,7 +7811,7 @@ async function runElasticsearchIntegration() {
           || request.method !== expectedRequest.method
           || request.url !== expectedRequest.url
           || actualBody !== expectedRequest.body
-          || !contentType.startsWith('application/json')
+          || (actualBody.length > 0 && !contentType.startsWith('application/json'))
           || request.headers.authorization !== undefined) {
         serverError = new Error(`Unexpected Elasticsearch request ${requestCount + 1}: ${request.method} ${request.url}`);
         response.writeHead(500, { 'Content-Type': 'application/json' });
@@ -7815,8 +7819,8 @@ async function runElasticsearchIntegration() {
         return;
       }
       requestCount++;
-      response.writeHead(200, { 'Content-Type': 'application/json' });
-      response.end(searchResponse);
+      response.writeHead(expectedRequest.status ?? 200, { 'Content-Type': 'application/json' });
+      response.end(expectedRequest.response);
     });
   });
   await new Promise((resolve, reject) => {
@@ -8236,6 +8240,8 @@ if (operation === 'version') {
   await runPostgresPoolIntegration();
 } else if (operation === 'test-meili-integration') {
   await runMeiliIntegration();
+} else if (operation === 'test-elasticsearch-integration') {
+  await runElasticsearchIntegration();
 } else if (operation === 'test-redis') {
   await runRedisIntegration();
 } else if (operation === 'test-redis-pool') {
@@ -8245,5 +8251,5 @@ if (operation === 'version') {
 } else if (operation === 'test-redis-cluster-pool') {
   await runRedisClusterPoolIntegration();
 } else {
-  throw new Error('Usage: make goose-version | goose-fetch | goose-check | goose-test | goose-test-integration | goose-test-tarantool-pool | goose-test-tarantool-migration | goose-test-w2-http | goose-test-w2-http-client | goose-test-w2-http-client-socks5 | goose-test-clickhouse-http-pool | goose-test-postgres-integration | goose-test-postgres-pool | goose-test-meili-integration | goose-test-redis | goose-test-redis-pool | goose-test-redis-cluster | goose-test-redis-cluster-pool | test-crypto-interoperability | goose-format | goose-format-file | goose-format-check | benchmark-z-template | benchmark-goose-any');
+  throw new Error('Usage: make goose-version | goose-fetch | goose-check | goose-test | goose-test-integration | goose-test-tarantool-pool | goose-test-tarantool-migration | goose-test-w2-http | goose-test-w2-http-client | goose-test-w2-http-client-socks5 | goose-test-clickhouse-http-pool | goose-test-postgres-integration | goose-test-postgres-pool | goose-test-meili-integration | goose-test-elasticsearch-integration | goose-test-redis | goose-test-redis-pool | goose-test-redis-cluster | goose-test-redis-cluster-pool | test-crypto-interoperability | goose-format | goose-format-file | goose-format-check | benchmark-z-template | benchmark-goose-any');
 }
