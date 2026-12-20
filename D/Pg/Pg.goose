@@ -3946,6 +3946,26 @@ fn load_pg_json_tree(
     return S::JsonParseTree(tree, json_text), errors;
 }
 
+fn load_pg_json_any(value: X::Any&, adapter: Adapter&, sql: const u8[:]) -> bool, pg::Error[] {
+    let json_text, found, errors = QStr(adapter, sql);
+    if !found || errors.len > 0 { return false, errors; }
+    let decoded, valid = X::AnyFromJsonExact(json_text);
+    if !valid { return false, errors; }
+    value = copy(decoded);
+    return true, errors;
+}
+
+fn load_pg_json_any(
+    value: X::Any&, adapter: Adapter&, sql: const u8[:], params: const pg::Params&,
+) -> bool, pg::Error[] {
+    let json_text, found, errors = QStr(adapter, sql, params);
+    if !found || errors.len > 0 { return false, errors; }
+    let decoded, valid = X::AnyFromJsonExact(json_text);
+    if !valid { return false, errors; }
+    value = copy(decoded);
+    return true, errors;
+}
+
 // QMapArrayTree is the dynamic JSON-tree equivalent of Go's QMapArray. It
 // keeps PostgreSQL values typed in JSON (including nested arrays, objects,
 // booleans, and nulls) and returns an owned tree that the caller can inspect.
@@ -4050,6 +4070,94 @@ fn QStrArrMapTree(
     return QStrShiftArrMapTree(adapter, sql, params, tree);
 }
 
+// The Any projection helpers return owned X::Any values with the same nested
+// JSON shapes as the Go dynamic query helpers. AnyFromJsonExact preserves
+// signed and unsigned integer tokens and keeps decimal or out-of-range integer
+// tokens available as exact JSON numbers.
+fn QMapArrayAny(adapter: Adapter&, sql: const u8[:], value: X::Any&) -> bool, pg::Error[] {
+    return load_pg_json_any(value, adapter, pg_json_rows_sql(sql));
+}
+
+fn QMapArrayAny(
+    adapter: Adapter&, sql: const u8[:], params: const pg::Params&, value: X::Any&,
+) -> bool, pg::Error[] {
+    return load_pg_json_any(value, adapter, pg_json_rows_sql(sql), params);
+}
+
+fn QArrayAny(adapter: Adapter&, sql: const u8[:], value: X::Any&) -> bool, pg::Error[] {
+    return load_pg_json_any(value, adapter, pg_json_row_arrays_sql(sql));
+}
+
+fn QArrayAny(
+    adapter: Adapter&, sql: const u8[:], params: const pg::Params&, value: X::Any&,
+) -> bool, pg::Error[] {
+    return load_pg_json_any(value, adapter, pg_json_row_arrays_sql(sql), params);
+}
+
+fn QFirstArrayAny(adapter: Adapter&, sql: const u8[:], value: X::Any&) -> bool, pg::Error[] {
+    return load_pg_json_any(value, adapter, pg_json_first_array_sql(sql));
+}
+
+fn QFirstArrayAny(
+    adapter: Adapter&, sql: const u8[:], params: const pg::Params&, value: X::Any&,
+) -> bool, pg::Error[] {
+    return load_pg_json_any(value, adapter, pg_json_first_array_sql(sql), params);
+}
+
+fn QFirstMapAny(adapter: Adapter&, sql: const u8[:], value: X::Any&) -> bool, pg::Error[] {
+    return load_pg_json_any(value, adapter, pg_json_first_row_sql(sql));
+}
+
+fn QFirstMapAny(
+    adapter: Adapter&, sql: const u8[:], params: const pg::Params&, value: X::Any&,
+) -> bool, pg::Error[] {
+    return load_pg_json_any(value, adapter, pg_json_first_row_sql(sql), params);
+}
+
+fn QStrMapMapAny(
+    adapter: Adapter&, index: const u8[:], sql: const u8[:], value: X::Any&,
+) -> bool, pg::Error[] {
+    return load_pg_json_any(value, adapter, pg_json_indexed_rows_sql(index, sql));
+}
+
+fn QStrMapMapAny(
+    adapter: Adapter&, index: const u8[:], sql: const u8[:], params: const pg::Params&, value: X::Any&,
+) -> bool, pg::Error[] {
+    return load_pg_json_any(value, adapter, pg_json_indexed_rows_sql(index, sql), params);
+}
+
+fn QStrIdxArrMapAny(
+    adapter: Adapter&, key_index: i64, sql: const u8[:], value: X::Any&,
+) -> bool, pg::Error[] {
+    return load_pg_json_any(value, adapter, pg_json_indexed_arrays_sql(key_index, 1, sql));
+}
+
+fn QStrIdxArrMapAny(
+    adapter: Adapter&, key_index: i64, sql: const u8[:], params: const pg::Params&, value: X::Any&,
+) -> bool, pg::Error[] {
+    return load_pg_json_any(value, adapter, pg_json_indexed_arrays_sql(key_index, 1, sql), params);
+}
+
+fn QStrShiftArrMapAny(adapter: Adapter&, sql: const u8[:], value: X::Any&) -> bool, pg::Error[] {
+    return load_pg_json_any(value, adapter, pg_json_indexed_arrays_sql(0, 2, sql));
+}
+
+fn QStrShiftArrMapAny(
+    adapter: Adapter&, sql: const u8[:], params: const pg::Params&, value: X::Any&,
+) -> bool, pg::Error[] {
+    return load_pg_json_any(value, adapter, pg_json_indexed_arrays_sql(0, 2, sql), params);
+}
+
+fn QStrArrMapAny(adapter: Adapter&, sql: const u8[:], value: X::Any&) -> bool, pg::Error[] {
+    return QStrShiftArrMapAny(adapter, sql, value);
+}
+
+fn QStrArrMapAny(
+    adapter: Adapter&, sql: const u8[:], params: const pg::Params&, value: X::Any&,
+) -> bool, pg::Error[] {
+    return QStrShiftArrMapAny(adapter, sql, params, value);
+}
+
 fn query_dynamic_tree(
     cache:       RamCache::Cache&, adapter: Adapter&, bucket: const u8[:], ram_key: const u8[:],
     result_kind: const u8[:], sql: const u8[:], tree: S::JsonTree&,
@@ -4094,6 +4202,52 @@ fn query_dynamic_tree_custom_ttl(
         query_cache_set_json_ttl(cache, key, tree.source, valid, ttl_seconds);
     }
     return valid, errors;
+}
+
+fn query_dynamic_any(
+    cache:       RamCache::Cache&, adapter: Adapter&, bucket: const u8[:], ram_key: const u8[:],
+    result_kind: const u8[:], sql: const u8[:], value: X::Any&,
+) -> bool, pg::Error[] {
+    let key = query_cache_ttl_key(bucket, ram_key, result_kind);
+    let cached, found, hit = query_cache_get_key(cache, key, Dummy::ValueKindJson);
+    if hit {
+        let decoded, valid = X::AnyFromJsonExact(cached.text);
+        if valid { value = copy(decoded); var errors: pg::Error[] = []; return found, errors; }
+        RamCache::DeletePrefix(cache, key);
+    }
+
+    let json_text, row_found, errors = QStr(adapter, sql);
+    if !row_found || errors.len > 0 { return false, errors; }
+    let decoded, valid = X::AnyFromJsonExact(json_text);
+    if !valid { return false, errors; }
+    value = copy(decoded);
+    RamCache::SetJsonChecked(cache, key, json_text);
+    RamCache::SetBool(cache, query_cache_found_key(key), true);
+    return true, errors;
+}
+
+fn query_dynamic_any_custom_ttl(
+    cache:  RamCache::Cache&, adapter: Adapter&, ttl_seconds: i64,
+    bucket: const u8[:], ram_key: const u8[:], result_kind: const u8[:],
+    sql:    const u8[:], value: X::Any&,
+) -> bool, pg::Error[] {
+    let key = query_cache_ttl_key(bucket, ram_key, str("custom-", result_kind));
+    if ttl_seconds > 0 {
+        let cached, found, hit = query_cache_get_key(cache, key, Dummy::ValueKindJson);
+        if hit {
+            let decoded, valid = X::AnyFromJsonExact(cached.text);
+            if valid { value = copy(decoded); var errors: pg::Error[] = []; return found, errors; }
+            RamCache::DeletePrefix(cache, key);
+        }
+    }
+
+    let json_text, row_found, errors = QStr(adapter, sql);
+    if !row_found || errors.len > 0 { return false, errors; }
+    let decoded, valid = X::AnyFromJsonExact(json_text);
+    if !valid { return false, errors; }
+    value = copy(decoded);
+    if ttl_seconds > 0 { query_cache_set_json_ttl(cache, key, json_text, true, ttl_seconds); }
+    return true, errors;
 }
 
 // CQMapArrayTree is a read-only dynamic JSON-tree equivalent of Go's
@@ -4157,5 +4311,59 @@ fn CTQStrMapMapTree(
     return query_dynamic_tree_custom_ttl(
         cache, adapter, ttl_seconds, bucket, ram_key, "dynamic-string-map-map",
         pg_json_indexed_rows_sql(index, sql), tree,
+    );
+}
+
+// CQ*Any and CTQ*Any return Go-shaped dynamic query results as owned X::Any.
+// Their cache keys are type-specific, so an Any result cannot collide with the
+// existing JSON-tree cache entry for the same bucket and key.
+fn CQMapArrayAny(
+    cache: RamCache::Cache&, adapter: Adapter&, bucket: const u8[:], ram_key: const u8[:],
+    sql:   const u8[:], value: X::Any&,
+) -> bool, pg::Error[] {
+    return query_dynamic_any(cache, adapter, bucket, ram_key, "dynamic-any-row-map", pg_json_rows_sql(sql), value);
+}
+
+fn CQFirstMapAny(
+    cache: RamCache::Cache&, adapter: Adapter&, bucket: const u8[:], ram_key: const u8[:],
+    sql:   const u8[:], value: X::Any&,
+) -> bool, pg::Error[] {
+    return query_dynamic_any(cache, adapter, bucket, ram_key, "dynamic-any-first-map", pg_json_first_row_sql(sql), value);
+}
+
+fn CQStrMapMapAny(
+    cache: RamCache::Cache&, adapter: Adapter&, bucket: const u8[:], ram_key: const u8[:],
+    index: const u8[:], sql: const u8[:], value: X::Any&,
+) -> bool, pg::Error[] {
+    return query_dynamic_any(
+        cache, adapter, bucket, ram_key, "dynamic-any-string-map-map", pg_json_indexed_rows_sql(index, sql), value,
+    );
+}
+
+fn CTQMapArrayAny(
+    cache:  RamCache::Cache&, adapter: Adapter&, ttl_seconds: i64,
+    bucket: const u8[:], ram_key: const u8[:], sql: const u8[:], value: X::Any&,
+) -> bool, pg::Error[] {
+    return query_dynamic_any_custom_ttl(
+        cache, adapter, ttl_seconds, bucket, ram_key, "dynamic-any-row-map", pg_json_rows_sql(sql), value,
+    );
+}
+
+fn CTQFirstMapAny(
+    cache:  RamCache::Cache&, adapter: Adapter&, ttl_seconds: i64,
+    bucket: const u8[:], ram_key: const u8[:], sql: const u8[:], value: X::Any&,
+) -> bool, pg::Error[] {
+    return query_dynamic_any_custom_ttl(
+        cache, adapter, ttl_seconds, bucket, ram_key, "dynamic-any-first-map", pg_json_first_row_sql(sql), value,
+    );
+}
+
+fn CTQStrMapMapAny(
+    cache:  RamCache::Cache&, adapter: Adapter&, ttl_seconds: i64,
+    bucket: const u8[:], ram_key: const u8[:], index: const u8[:], sql: const u8[:], value: X::Any&,
+) -> bool, pg::Error[] {
+    return query_dynamic_any_custom_ttl(
+        cache, adapter, ttl_seconds, bucket, ram_key, "dynamic-any-string-map-map",
+        pg_json_indexed_rows_sql(index, sql), value,
     );
 }

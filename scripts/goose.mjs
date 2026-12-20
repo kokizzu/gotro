@@ -6436,9 +6436,9 @@ async function runPostgresIntegration() {
       name: 'json', oid: 25, size: -1,
       values: ['{"alpha": {"count": 8, "id": "alpha"}, "beta": {"count": 9, "id": "beta"}}'],
     }],
-    ["SELECT COALESCE(jsonb_agg(gotro_data.value ORDER BY gotro_data.ordinal), '[]'::jsonb)::text FROM (SELECT row_number() OVER () AS ordinal, to_jsonb(gotro_row) AS value FROM (SELECT 4::bigint AS id, jsonb_build_object('enabled', true) AS meta UNION ALL SELECT 5, jsonb_build_object('enabled', false) ORDER BY id) AS gotro_row) AS gotro_data", {
+    ["SELECT COALESCE(jsonb_agg(gotro_data.value ORDER BY gotro_data.ordinal), '[]'::jsonb)::text FROM (SELECT row_number() OVER () AS ordinal, to_jsonb(gotro_row) AS value FROM (SELECT 4::bigint AS id, jsonb_build_object('enabled', true, 'n', 9007199254740993::numeric, 'decimal', 0.100000000000000005::numeric) AS meta UNION ALL SELECT 5, jsonb_build_object('enabled', false, 'n', 9007199254740993::numeric, 'decimal', 0.100000000000000005::numeric) ORDER BY id) AS gotro_row) AS gotro_data", {
       name: 'json', oid: 25, size: -1,
-      values: ['[{"id": 4, "meta": {"enabled": true}}, {"id": 5, "meta": {"enabled": false}}]'],
+      values: ['[{"id": 4, "meta": {"enabled": true, "n": 9007199254740993, "decimal": 0.100000000000000005}}, {"id": 5, "meta": {"enabled": false, "n": 9007199254740993, "decimal": 0.100000000000000005}}]'],
     }],
     ["SELECT COALESCE(jsonb_agg(gotro_data.value ORDER BY gotro_data.ordinal), '[]'::jsonb)::text FROM (SELECT row_number() OVER () AS ordinal, to_jsonb(gotro_row) AS value FROM (SELECT $1::bigint AS id UNION ALL SELECT $1::bigint + 1 ORDER BY id) AS gotro_row) AS gotro_data", {
       name: 'json', oid: 25, size: -1, values: null, bind: ['7'],
@@ -6450,6 +6450,15 @@ async function runPostgresIntegration() {
     ["SELECT COALESCE((SELECT (SELECT COALESCE(json_agg(gotro_value.value ORDER BY gotro_value.ordinal), '[]'::json) FROM json_each(gotro_row.row_json) WITH ORDINALITY AS gotro_value(key, value, ordinal)) FROM (SELECT row_to_json(gotro_source)::json AS row_json FROM (SELECT $1::text AS name, $2::bigint AS count) AS gotro_source LIMIT 1) AS gotro_row), '[]'::json)::text", {
       name: 'json', oid: 25, size: -1, values: null, bind: ['first-row', '5'],
       valuesByBind: new Map([['first-row', ['["first-row", 5]']]]),
+    }],
+    ["SELECT COALESCE((SELECT (SELECT COALESCE(json_agg(gotro_value.value ORDER BY gotro_value.ordinal), '[]'::json) FROM json_each(gotro_row.row_json) WITH ORDINALITY AS gotro_value(key, value, ordinal)) FROM (SELECT row_to_json(gotro_source)::json AS row_json FROM (SELECT 'ignored'::text AS name WHERE FALSE) AS gotro_source LIMIT 1) AS gotro_row), '[]'::json)::text", {
+      name: 'json', oid: 25, size: -1, values: ['[]'],
+    }],
+    ["SELECT COALESCE(jsonb_agg(gotro_data.value ORDER BY gotro_data.ordinal), '[]'::jsonb)::text FROM (SELECT row_number() OVER () AS ordinal, (SELECT COALESCE(json_agg(gotro_value.value ORDER BY gotro_value.ordinal), '[]'::json) FROM json_each(gotro_row.row_json) WITH ORDINALITY AS gotro_value(key, value, ordinal)) AS value FROM (SELECT row_to_json(gotro_source)::json AS row_json FROM (SELECT 'ignored'::text AS name WHERE FALSE) AS gotro_source) AS gotro_row) AS gotro_data", {
+      name: 'json', oid: 25, size: -1, values: ['[]'],
+    }],
+    ["SELECT COALESCE(jsonb_agg(gotro_data.value ORDER BY gotro_data.ordinal), '[]'::jsonb)::text FROM (SELECT row_number() OVER () AS ordinal, to_jsonb(gotro_row) AS value FROM (SELECT 'ignored'::text AS name WHERE FALSE) AS gotro_row) AS gotro_data", {
+      name: 'json', oid: 25, size: -1, values: ['[]'],
     }],
     ["SELECT COALESCE((SELECT to_jsonb(gotro_row) FROM (SELECT $1::text AS name, $2::boolean AS active) AS gotro_row LIMIT 1), '{}'::jsonb)::text", {
       name: 'json', oid: 25, size: -1, values: null,
@@ -7153,11 +7162,11 @@ async function runPostgresIntegration() {
       || counts.startup !== 3
       || counts.sslRequest !== 2
       || counts.sslRefusal !== 2
-      || counts.parse !== 212
-      || counts.bind !== 321
-      || counts.describe !== 321
-      || counts.execute !== 321
-      || counts.sync !== 321
+      || counts.parse !== 235
+      || counts.bind !== 345
+      || counts.describe !== 345
+      || counts.execute !== 345
+      || counts.sync !== 345
       || tlsCounts.sslRequest !== 2
       || tlsCounts.handshake < 2
       || tlsCounts.startup !== 2

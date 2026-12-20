@@ -85,9 +85,18 @@ fields for SQL NULL, and a trailing tab after every field. Their checked
 counterparts return partial header/row output with query, scan, iteration, or
 close errors.
 
-The same projection builders power the dynamic query helpers on both `RDBMS`
-and `Tx`. Cached dynamic query helpers delegate to these projections, so their
-fresh-query results use the same nested JSON semantics.
+Goose also exposes owned `X::Any` variants: `QMapArrayAny`, `QArrayAny`,
+`QFirstArrayAny`, `QFirstMapAny`, `QStrMapMapAny`, `QStrIdxArrMapAny`,
+`QStrShiftArrMapAny`, and `QStrArrMapAny`, with parameterized overloads.
+`CQMapArrayAny`, `CQFirstMapAny`, and `CQStrMapMapAny` provide caller-owned
+cache variants; `CTQ*Any` adds a caller-selected TTL. Dynamic Any results retain
+nested values, SQL NULL, and large-integer precision. `AnyFromJsonExact` stores
+JSON integers in the signed or unsigned integer kinds when they fit, and keeps
+decimal/exponent numbers and integers outside 64-bit range as
+`AnyKindJsonNumber`; `AnyAsJsonNumber` reads those tokens without rounding.
+Ordinary numeric conversions remain available through `ToI`, `ToU`, and `ToF`.
+The same projection builders power the Go dynamic query helpers on both
+`RDBMS` and `Tx`; cached Go helpers delegate to these projections too.
 
 Checked variants `QArrayChecked`, `QFirstArrayChecked`, `QFirstMapChecked`,
 `QMapArrayChecked`, `QStrIdxArrMapChecked`, `QStrShiftArrMapChecked`,

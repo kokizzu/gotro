@@ -211,6 +211,14 @@ test-postgres-any-crud-parity:
 test-postgres-tx-dynamic-projections:
 	go test -count=1 ./D/Pg -run '^TestPostgreSQLTxDynamicProjectionAllShapes$$'
 
+.PHONY: test-postgres-dynamic-projection-parity
+# Go's json.Number oracle and Goose JSON-tree/X::Any PostgreSQL projection integration.
+test-postgres-dynamic-projection-parity:
+	go test -count=1 ./D/Pg -run '^TestPostgreSQLDynamicProjection'
+	$(MAKE) -s goose-test-file TEST_FILE=X/Conversion_test.goose
+	$(MAKE) -s goose-test-file TEST_FILE=D/Pg/PostgreSQL_test.goose
+	$(MAKE) -s goose-test-postgres-integration
+
 .PHONY: test-postgres-tsv
 # Focused PostgreSQL TSV output and error-contract tests.
 test-postgres-tsv:

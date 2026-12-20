@@ -1374,10 +1374,114 @@ fn main() {
     let custom_string_dynamic_hit_count, custom_string_dynamic_hit_count_ok = S::JsonTreeAsInt(S::JsonTreeMember(custom_string_dynamic_hit_alpha, "count"));
     assert(custom_string_dynamic_hit_count_ok && custom_string_dynamic_hit_count == 8);
 
+    var owned_cached_dynamic_rows = X::AnyInvalid();
+    let owned_cached_dynamic_rows_ok, owned_cached_dynamic_rows_errors = Pg::CQMapArrayAny(
+        query_cache, adapter, "integration-dynamic", "dynamic-rows",
+        "SELECT 7::bigint AS id, 'alpha'::text AS name, true AS active UNION ALL SELECT 8, 'beta', false ORDER BY id",
+        owned_cached_dynamic_rows,
+    );
+    let owned_cached_dynamic_rows_len, owned_cached_dynamic_rows_len_ok = X::AnyArrayLen(owned_cached_dynamic_rows);
+    assert(owned_cached_dynamic_rows_errors.len == 0 && owned_cached_dynamic_rows_ok);
+    assert(owned_cached_dynamic_rows_len_ok && owned_cached_dynamic_rows_len == 2);
+    var owned_cached_dynamic_rows_hit = X::AnyInvalid();
+    let owned_cached_dynamic_rows_hit_ok, owned_cached_dynamic_rows_hit_errors = Pg::CQMapArrayAny(
+        query_cache, adapter, "integration-dynamic", "dynamic-rows", "SELECT 99::bigint AS id", owned_cached_dynamic_rows_hit,
+    );
+    let owned_cached_dynamic_rows_hit_first, owned_cached_dynamic_rows_hit_first_ok = X::AnyArrayAt(owned_cached_dynamic_rows_hit, 0);
+    let owned_cached_dynamic_rows_hit_id, owned_cached_dynamic_rows_hit_id_ok = X::AnyMapGetString(owned_cached_dynamic_rows_hit_first, "id");
+    assert(owned_cached_dynamic_rows_hit_errors.len == 0 && owned_cached_dynamic_rows_hit_ok);
+    assert(owned_cached_dynamic_rows_hit_first_ok && owned_cached_dynamic_rows_hit_id_ok && X::ToI(owned_cached_dynamic_rows_hit_id) == 7);
+
+    var owned_cached_first_dynamic_map = X::AnyInvalid();
+    let owned_cached_first_dynamic_map_ok, owned_cached_first_dynamic_map_errors = Pg::CQFirstMapAny(
+        query_cache, adapter, "integration-dynamic", "dynamic-first",
+        "SELECT 3.5::double precision AS score, ARRAY['a','b']::text[] AS tags", owned_cached_first_dynamic_map,
+    );
+    let owned_cached_first_dynamic_score, owned_cached_first_dynamic_score_ok = X::AnyMapGetString(owned_cached_first_dynamic_map, "score");
+    assert(owned_cached_first_dynamic_map_errors.len == 0 && owned_cached_first_dynamic_map_ok);
+    assert(owned_cached_first_dynamic_score_ok && X::ToF(owned_cached_first_dynamic_score) == 3.5);
+    var owned_cached_first_dynamic_map_hit = X::AnyInvalid();
+    let owned_cached_first_dynamic_map_hit_ok, owned_cached_first_dynamic_map_hit_errors = Pg::CQFirstMapAny(
+        query_cache, adapter, "integration-dynamic", "dynamic-first", "SELECT 'ignored'::text AS name WHERE FALSE",
+        owned_cached_first_dynamic_map_hit,
+    );
+    let owned_cached_first_dynamic_hit_score, owned_cached_first_dynamic_hit_score_ok = X::AnyMapGetString(owned_cached_first_dynamic_map_hit, "score");
+    assert(owned_cached_first_dynamic_map_hit_errors.len == 0 && owned_cached_first_dynamic_map_hit_ok);
+    assert(owned_cached_first_dynamic_hit_score_ok && X::ToF(owned_cached_first_dynamic_hit_score) == 3.5);
+
+    var owned_cached_string_dynamic_map = X::AnyInvalid();
+    let owned_cached_string_dynamic_map_ok, owned_cached_string_dynamic_map_errors = Pg::CQStrMapMapAny(
+        query_cache, adapter, "integration-dynamic", "dynamic-index", "id",
+        "SELECT 'alpha'::text AS id, 7::bigint AS count UNION ALL SELECT 'alpha', 8 UNION ALL SELECT 'beta', 9 ORDER BY count",
+        owned_cached_string_dynamic_map,
+    );
+    let owned_cached_string_dynamic_alpha, owned_cached_string_dynamic_alpha_ok = X::AnyMapGetString(owned_cached_string_dynamic_map, "alpha");
+    let owned_cached_string_dynamic_count, owned_cached_string_dynamic_count_ok = X::AnyMapGetString(owned_cached_string_dynamic_alpha, "count");
+    assert(owned_cached_string_dynamic_map_errors.len == 0 && owned_cached_string_dynamic_map_ok);
+    assert(owned_cached_string_dynamic_alpha_ok && owned_cached_string_dynamic_count_ok && X::ToI(owned_cached_string_dynamic_count) == 8);
+    var owned_cached_string_dynamic_map_hit = X::AnyInvalid();
+    let owned_cached_string_dynamic_map_hit_ok, owned_cached_string_dynamic_map_hit_errors = Pg::CQStrMapMapAny(
+        query_cache, adapter, "integration-dynamic", "dynamic-index", "id", "SELECT 'ignored'::text AS id",
+        owned_cached_string_dynamic_map_hit,
+    );
+    let owned_cached_string_dynamic_hit_alpha, owned_cached_string_dynamic_hit_alpha_ok = X::AnyMapGetString(owned_cached_string_dynamic_map_hit, "alpha");
+    let owned_cached_string_dynamic_hit_count, owned_cached_string_dynamic_hit_count_ok = X::AnyMapGetString(owned_cached_string_dynamic_hit_alpha, "count");
+    assert(owned_cached_string_dynamic_map_hit_errors.len == 0 && owned_cached_string_dynamic_map_hit_ok);
+    assert(owned_cached_string_dynamic_hit_alpha_ok && owned_cached_string_dynamic_hit_count_ok && X::ToI(owned_cached_string_dynamic_hit_count) == 8);
+
+    var owned_custom_cached_dynamic_rows = X::AnyInvalid();
+    let owned_custom_cached_dynamic_rows_ok, owned_custom_cached_dynamic_rows_errors = Pg::CTQMapArrayAny(
+        query_cache, adapter, 120, "integration-custom-ttl", "dynamic-rows",
+        "SELECT 7::bigint AS id, 'alpha'::text AS name, true AS active UNION ALL SELECT 8, 'beta', false ORDER BY id",
+        owned_custom_cached_dynamic_rows,
+    );
+    var owned_custom_cached_dynamic_rows_hit = X::AnyInvalid();
+    let owned_custom_cached_dynamic_rows_hit_ok, owned_custom_cached_dynamic_rows_hit_errors = Pg::CTQMapArrayAny(
+        query_cache, adapter, 120, "integration-custom-ttl", "dynamic-rows", "SELECT 99::bigint AS id",
+        owned_custom_cached_dynamic_rows_hit,
+    );
+    let owned_custom_cached_rows_hit_first, owned_custom_cached_rows_hit_first_ok = X::AnyArrayAt(owned_custom_cached_dynamic_rows_hit, 0);
+    let owned_custom_cached_rows_hit_id, owned_custom_cached_rows_hit_id_ok = X::AnyMapGetString(owned_custom_cached_rows_hit_first, "id");
+    assert(owned_custom_cached_dynamic_rows_errors.len == 0 && owned_custom_cached_dynamic_rows_ok);
+    assert(owned_custom_cached_dynamic_rows_hit_errors.len == 0 && owned_custom_cached_dynamic_rows_hit_ok);
+    assert(owned_custom_cached_rows_hit_first_ok && owned_custom_cached_rows_hit_id_ok && X::ToI(owned_custom_cached_rows_hit_id) == 7);
+
+    var owned_custom_cached_first_dynamic_map = X::AnyInvalid();
+    let owned_custom_cached_first_dynamic_map_ok, owned_custom_cached_first_dynamic_map_errors = Pg::CTQFirstMapAny(
+        query_cache, adapter, 120, "integration-custom-ttl", "dynamic-first",
+        "SELECT 3.5::double precision AS score, ARRAY['a','b']::text[] AS tags", owned_custom_cached_first_dynamic_map,
+    );
+    var owned_custom_cached_first_dynamic_map_hit = X::AnyInvalid();
+    let owned_custom_cached_first_dynamic_map_hit_ok, owned_custom_cached_first_dynamic_map_hit_errors = Pg::CTQFirstMapAny(
+        query_cache, adapter, 120, "integration-custom-ttl", "dynamic-first", "SELECT 99::bigint AS id",
+        owned_custom_cached_first_dynamic_map_hit,
+    );
+    let owned_custom_cached_first_dynamic_hit_score, owned_custom_cached_first_dynamic_hit_score_ok = X::AnyMapGetString(owned_custom_cached_first_dynamic_map_hit, "score");
+    assert(owned_custom_cached_first_dynamic_map_errors.len == 0 && owned_custom_cached_first_dynamic_map_ok);
+    assert(owned_custom_cached_first_dynamic_map_hit_errors.len == 0 && owned_custom_cached_first_dynamic_map_hit_ok);
+    assert(owned_custom_cached_first_dynamic_hit_score_ok && X::ToF(owned_custom_cached_first_dynamic_hit_score) == 3.5);
+
+    var owned_custom_cached_string_dynamic_map = X::AnyInvalid();
+    let owned_custom_cached_string_dynamic_map_ok, owned_custom_cached_string_dynamic_map_errors = Pg::CTQStrMapMapAny(
+        query_cache, adapter, 120, "integration-custom-ttl", "dynamic-index", "id",
+        "SELECT 'alpha'::text AS id, 7::bigint AS count UNION ALL SELECT 'alpha', 8 UNION ALL SELECT 'beta', 9 ORDER BY count",
+        owned_custom_cached_string_dynamic_map,
+    );
+    var owned_custom_cached_string_dynamic_map_hit = X::AnyInvalid();
+    let owned_custom_cached_string_dynamic_map_hit_ok, owned_custom_cached_string_dynamic_map_hit_errors = Pg::CTQStrMapMapAny(
+        query_cache, adapter, 120, "integration-custom-ttl", "dynamic-index", "id", "SELECT 'ignored'::text AS id",
+        owned_custom_cached_string_dynamic_map_hit,
+    );
+    let owned_custom_cached_string_dynamic_alpha, owned_custom_cached_string_dynamic_alpha_ok = X::AnyMapGetString(owned_custom_cached_string_dynamic_map_hit, "alpha");
+    let owned_custom_cached_string_dynamic_count, owned_custom_cached_string_dynamic_count_ok = X::AnyMapGetString(owned_custom_cached_string_dynamic_alpha, "count");
+    assert(owned_custom_cached_string_dynamic_map_errors.len == 0 && owned_custom_cached_string_dynamic_map_ok);
+    assert(owned_custom_cached_string_dynamic_map_hit_errors.len == 0 && owned_custom_cached_string_dynamic_map_hit_ok);
+    assert(owned_custom_cached_string_dynamic_alpha_ok && owned_custom_cached_string_dynamic_count_ok && X::ToI(owned_custom_cached_string_dynamic_count) == 8);
+
     var plain_dynamic_rows = S::JsonTree { .. };
     let plain_dynamic_rows_ok, plain_dynamic_rows_errors = Pg::QMapArrayTree(
         adapter,
-        "SELECT 4::bigint AS id, jsonb_build_object('enabled', true) AS meta UNION ALL SELECT 5, jsonb_build_object('enabled', false) ORDER BY id",
+        "SELECT 4::bigint AS id, jsonb_build_object('enabled', true, 'n', 9007199254740993::numeric, 'decimal', 0.100000000000000005::numeric) AS meta UNION ALL SELECT 5, jsonb_build_object('enabled', false, 'n', 9007199254740993::numeric, 'decimal', 0.100000000000000005::numeric) ORDER BY id",
         plain_dynamic_rows,
     );
     let plain_dynamic_rows_root = S::JsonTreeRoot(plain_dynamic_rows);
@@ -1387,7 +1491,31 @@ fn main() {
     let plain_dynamic_id, plain_dynamic_id_ok = S::JsonTreeAsInt(S::JsonTreeMember(plain_dynamic_first_row, "id"));
     let plain_dynamic_meta = S::JsonTreeMember(plain_dynamic_first_row, "meta");
     let plain_dynamic_enabled, plain_dynamic_enabled_ok = S::JsonTreeAsBool(S::JsonTreeMember(plain_dynamic_meta, "enabled"));
+    let plain_dynamic_exact, plain_dynamic_exact_ok = S::JsonTreeAsInt(S::JsonTreeMember(plain_dynamic_meta, "n"));
     assert(plain_dynamic_id_ok && plain_dynamic_id == 4 && plain_dynamic_enabled_ok && plain_dynamic_enabled);
+    assert(plain_dynamic_exact_ok && plain_dynamic_exact == 9007199254740993);
+
+    var owned_dynamic_rows = X::AnyInvalid();
+    let owned_dynamic_rows_ok, owned_dynamic_rows_errors = Pg::QMapArrayAny(
+        adapter,
+        "SELECT 4::bigint AS id, jsonb_build_object('enabled', true, 'n', 9007199254740993::numeric, 'decimal', 0.100000000000000005::numeric) AS meta UNION ALL SELECT 5, jsonb_build_object('enabled', false, 'n', 9007199254740993::numeric, 'decimal', 0.100000000000000005::numeric) ORDER BY id",
+        owned_dynamic_rows,
+    );
+    assert(owned_dynamic_rows_errors.len == 0 && owned_dynamic_rows_ok);
+    let owned_dynamic_rows_len, owned_dynamic_rows_len_ok = X::AnyArrayLen(owned_dynamic_rows);
+    let owned_dynamic_first, owned_dynamic_first_ok = X::AnyArrayAt(owned_dynamic_rows, 0);
+    let owned_dynamic_meta, owned_dynamic_meta_ok = X::AnyMapGetString(owned_dynamic_first, "meta");
+    let owned_dynamic_exact, owned_dynamic_exact_ok = X::AnyMapGetString(owned_dynamic_meta, "n");
+    let owned_dynamic_decimal, owned_dynamic_decimal_ok = X::AnyMapGetString(owned_dynamic_meta, "decimal");
+    let owned_dynamic_enabled, owned_dynamic_enabled_ok = X::AnyMapGetString(owned_dynamic_meta, "enabled");
+    assert(owned_dynamic_rows_len_ok && owned_dynamic_rows_len == 2 && owned_dynamic_first_ok);
+    assert(owned_dynamic_meta_ok && owned_dynamic_exact_ok);
+    assert(X::AnyKind(owned_dynamic_exact) == X::AnyKindInt || X::AnyKind(owned_dynamic_exact) == X::AnyKindUInt);
+    assert(X::ToI(owned_dynamic_exact) == 9007199254740993);
+    let owned_dynamic_decimal_text, owned_dynamic_decimal_text_ok = X::AnyAsJsonNumber(owned_dynamic_decimal);
+    assert(owned_dynamic_decimal_ok && X::AnyKind(owned_dynamic_decimal) == X::AnyKindJsonNumber);
+    assert(owned_dynamic_decimal_text_ok && owned_dynamic_decimal_text == "0.100000000000000005");
+    assert(owned_dynamic_enabled_ok && X::AnyKind(owned_dynamic_enabled) == X::AnyKindBool && X::ToBool(owned_dynamic_enabled));
 
     var dynamic_row_params = pg::Params { .. };
     pg::param(dynamic_row_params, 7);
@@ -1404,6 +1532,20 @@ fn main() {
     assert(bound_dynamic_rows_errors.len == 0 && bound_dynamic_rows_ok && S::JsonTreeCount(bound_dynamic_rows_root) == 2);
     assert(bound_dynamic_id_ok && bound_dynamic_id == 7);
 
+    var owned_bound_dynamic_rows = X::AnyInvalid();
+    let owned_bound_dynamic_rows_ok, owned_bound_dynamic_rows_errors = Pg::QMapArrayAny(
+        adapter,
+        "SELECT $1::bigint AS id UNION ALL SELECT $1::bigint + 1 ORDER BY id",
+        dynamic_row_params,
+        owned_bound_dynamic_rows,
+    );
+    let owned_bound_dynamic_rows_len, owned_bound_dynamic_rows_len_ok = X::AnyArrayLen(owned_bound_dynamic_rows);
+    let owned_bound_dynamic_first, owned_bound_dynamic_first_ok = X::AnyArrayAt(owned_bound_dynamic_rows, 0);
+    let owned_bound_dynamic_id, owned_bound_dynamic_id_ok = X::AnyMapGetString(owned_bound_dynamic_first, "id");
+    assert(owned_bound_dynamic_rows_errors.len == 0 && owned_bound_dynamic_rows_ok);
+    assert(owned_bound_dynamic_rows_len_ok && owned_bound_dynamic_rows_len == 2 && owned_bound_dynamic_first_ok);
+    assert(owned_bound_dynamic_id_ok && X::ToI(owned_bound_dynamic_id) == 7);
+
     var dynamic_row_arrays = S::JsonTree { .. };
     let dynamic_row_arrays_ok, dynamic_row_arrays_errors = Pg::QArrayTree(
         adapter,
@@ -1418,6 +1560,21 @@ fn main() {
     assert(S::JsonTreeCount(dynamic_row_arrays_first) == 2);
     assert(dynamic_row_arrays_first_id_ok && dynamic_row_arrays_first_id == 2);
     assert(dynamic_row_arrays_first_label_ok && dynamic_row_arrays_first_label == "two");
+
+    var owned_dynamic_row_arrays = X::AnyInvalid();
+    let owned_dynamic_row_arrays_ok, owned_dynamic_row_arrays_errors = Pg::QArrayAny(
+        adapter,
+        "SELECT 2::bigint AS id, 'two'::text AS label UNION ALL SELECT 3, 'three' ORDER BY id",
+        owned_dynamic_row_arrays,
+    );
+    let owned_dynamic_row_arrays_len, owned_dynamic_row_arrays_len_ok = X::AnyArrayLen(owned_dynamic_row_arrays);
+    let owned_dynamic_row_arrays_first, owned_dynamic_row_arrays_first_ok = X::AnyArrayAt(owned_dynamic_row_arrays, 0);
+    let owned_dynamic_row_arrays_first_id, owned_dynamic_row_arrays_first_id_ok = X::AnyArrayAt(owned_dynamic_row_arrays_first, 0);
+    let owned_dynamic_row_arrays_first_label, owned_dynamic_row_arrays_first_label_ok = X::AnyArrayAt(owned_dynamic_row_arrays_first, 1);
+    assert(owned_dynamic_row_arrays_errors.len == 0 && owned_dynamic_row_arrays_ok);
+    assert(owned_dynamic_row_arrays_len_ok && owned_dynamic_row_arrays_len == 2 && owned_dynamic_row_arrays_first_ok);
+    assert(owned_dynamic_row_arrays_first_id_ok && X::ToI(owned_dynamic_row_arrays_first_id) == 2);
+    assert(owned_dynamic_row_arrays_first_label_ok && X::ToS(owned_dynamic_row_arrays_first_label) == "two");
 
     var first_array_params = pg::Params { .. };
     pg::param(first_array_params, "first-row");
@@ -1436,6 +1593,21 @@ fn main() {
     assert(first_dynamic_array_name_ok && first_dynamic_array_name == "first-row");
     assert(first_dynamic_array_count_ok && first_dynamic_array_count == 5);
 
+    var owned_first_dynamic_array = X::AnyInvalid();
+    let owned_first_dynamic_array_ok, owned_first_dynamic_array_errors = Pg::QFirstArrayAny(
+        adapter,
+        "SELECT $1::text AS name, $2::bigint AS count",
+        first_array_params,
+        owned_first_dynamic_array,
+    );
+    let owned_first_dynamic_array_len, owned_first_dynamic_array_len_ok = X::AnyArrayLen(owned_first_dynamic_array);
+    let owned_first_dynamic_array_name, owned_first_dynamic_array_name_ok = X::AnyArrayAt(owned_first_dynamic_array, 0);
+    let owned_first_dynamic_array_count, owned_first_dynamic_array_count_ok = X::AnyArrayAt(owned_first_dynamic_array, 1);
+    assert(owned_first_dynamic_array_errors.len == 0 && owned_first_dynamic_array_ok);
+    assert(owned_first_dynamic_array_len_ok && owned_first_dynamic_array_len == 2);
+    assert(owned_first_dynamic_array_name_ok && X::ToS(owned_first_dynamic_array_name) == "first-row");
+    assert(owned_first_dynamic_array_count_ok && X::ToI(owned_first_dynamic_array_count) == 5);
+
     var plain_first_dynamic_map = S::JsonTree { .. };
     let plain_first_dynamic_map_ok, plain_first_dynamic_map_errors = Pg::QFirstMapTree(
         adapter, "SELECT 3.5::double precision AS score, ARRAY['a','b']::text[] AS tags", plain_first_dynamic_map,
@@ -1445,6 +1617,18 @@ fn main() {
     assert(plain_first_dynamic_map_errors.len == 0 && plain_first_dynamic_map_ok);
     assert(plain_first_dynamic_score_ok && plain_first_dynamic_score == 3.5);
     assert(S::JsonTreeCount(S::JsonTreeMember(plain_first_dynamic_root, "tags")) == 2);
+
+    var owned_first_dynamic_map = X::AnyInvalid();
+    let owned_first_dynamic_map_ok, owned_first_dynamic_map_errors = Pg::QFirstMapAny(
+        adapter, "SELECT 3.5::double precision AS score, ARRAY['a','b']::text[] AS tags", owned_first_dynamic_map,
+    );
+    let owned_first_dynamic_score, owned_first_dynamic_score_ok = X::AnyMapGetString(owned_first_dynamic_map, "score");
+    let owned_first_dynamic_tags, owned_first_dynamic_tags_ok = X::AnyMapGetString(owned_first_dynamic_map, "tags");
+    let owned_first_dynamic_tags_len, owned_first_dynamic_tags_len_ok = X::AnyArrayLen(owned_first_dynamic_tags);
+    assert(owned_first_dynamic_map_errors.len == 0 && owned_first_dynamic_map_ok);
+    let owned_first_dynamic_score_text, owned_first_dynamic_score_text_ok = X::AnyAsJsonNumber(owned_first_dynamic_score);
+    assert(owned_first_dynamic_score_ok && owned_first_dynamic_score_text_ok && X::AnyKind(owned_first_dynamic_score) == X::AnyKindJsonNumber && owned_first_dynamic_score_text == "3.5");
+    assert(owned_first_dynamic_tags_ok && owned_first_dynamic_tags_len_ok && owned_first_dynamic_tags_len == 2);
 
     var first_dynamic_params = pg::Params { .. };
     pg::param(first_dynamic_params, "bound");
@@ -1459,6 +1643,16 @@ fn main() {
     assert(bound_first_dynamic_map_errors.len == 0 && bound_first_dynamic_map_ok);
     assert(bound_first_dynamic_name_ok && bound_first_dynamic_name == "bound" && bound_first_dynamic_active_ok && bound_first_dynamic_active);
 
+    var owned_bound_first_dynamic_map = X::AnyInvalid();
+    let owned_bound_first_dynamic_map_ok, owned_bound_first_dynamic_map_errors = Pg::QFirstMapAny(
+        adapter, "SELECT $1::text AS name, $2::boolean AS active", first_dynamic_params, owned_bound_first_dynamic_map,
+    );
+    let owned_bound_first_dynamic_name, owned_bound_first_dynamic_name_ok = X::AnyMapGetString(owned_bound_first_dynamic_map, "name");
+    let owned_bound_first_dynamic_active, owned_bound_first_dynamic_active_ok = X::AnyMapGetString(owned_bound_first_dynamic_map, "active");
+    assert(owned_bound_first_dynamic_map_errors.len == 0 && owned_bound_first_dynamic_map_ok);
+    assert(owned_bound_first_dynamic_name_ok && X::ToS(owned_bound_first_dynamic_name) == "bound");
+    assert(owned_bound_first_dynamic_active_ok && X::ToBool(owned_bound_first_dynamic_active));
+
     var plain_string_dynamic_map = S::JsonTree { .. };
     let plain_string_dynamic_map_ok, plain_string_dynamic_map_errors = Pg::QStrMapMapTree(
         adapter, "id", "SELECT 'alpha'::text AS id, 7::bigint AS count UNION ALL SELECT 'alpha', 8 UNION ALL SELECT 'beta', 9 ORDER BY count",
@@ -1469,6 +1663,16 @@ fn main() {
     let plain_string_dynamic_alpha_count, plain_string_dynamic_alpha_count_ok = S::JsonTreeAsInt(S::JsonTreeMember(plain_string_dynamic_alpha, "count"));
     assert(plain_string_dynamic_map_errors.len == 0 && plain_string_dynamic_map_ok);
     assert(plain_string_dynamic_alpha_count_ok && plain_string_dynamic_alpha_count == 8);
+
+    var owned_plain_string_dynamic_map = X::AnyInvalid();
+    let owned_plain_string_dynamic_map_ok, owned_plain_string_dynamic_map_errors = Pg::QStrMapMapAny(
+        adapter, "id", "SELECT 'alpha'::text AS id, 7::bigint AS count UNION ALL SELECT 'alpha', 8 UNION ALL SELECT 'beta', 9 ORDER BY count",
+        owned_plain_string_dynamic_map,
+    );
+    let owned_string_dynamic_alpha, owned_string_dynamic_alpha_ok = X::AnyMapGetString(owned_plain_string_dynamic_map, "alpha");
+    let owned_string_dynamic_alpha_count, owned_string_dynamic_alpha_count_ok = X::AnyMapGetString(owned_string_dynamic_alpha, "count");
+    assert(owned_plain_string_dynamic_map_errors.len == 0 && owned_plain_string_dynamic_map_ok);
+    assert(owned_string_dynamic_alpha_ok && owned_string_dynamic_alpha_count_ok && X::ToI(owned_string_dynamic_alpha_count) == 8);
 
     var indexed_dynamic_params = pg::Params { .. };
     pg::param(indexed_dynamic_params, "gamma");
@@ -1482,6 +1686,15 @@ fn main() {
     let bound_string_dynamic_count, bound_string_dynamic_count_ok = S::JsonTreeAsInt(S::JsonTreeMember(bound_string_dynamic_gamma, "count"));
     assert(bound_string_dynamic_map_errors.len == 0 && bound_string_dynamic_map_ok);
     assert(bound_string_dynamic_count_ok && bound_string_dynamic_count == 11);
+
+    var owned_bound_string_dynamic_map = X::AnyInvalid();
+    let owned_bound_string_dynamic_map_ok, owned_bound_string_dynamic_map_errors = Pg::QStrMapMapAny(
+        adapter, "id", "SELECT $1::text AS id, $2::bigint AS count", indexed_dynamic_params, owned_bound_string_dynamic_map,
+    );
+    let owned_bound_string_dynamic_gamma, owned_bound_string_dynamic_gamma_ok = X::AnyMapGetString(owned_bound_string_dynamic_map, "gamma");
+    let owned_bound_string_dynamic_count, owned_bound_string_dynamic_count_ok = X::AnyMapGetString(owned_bound_string_dynamic_gamma, "count");
+    assert(owned_bound_string_dynamic_map_errors.len == 0 && owned_bound_string_dynamic_map_ok);
+    assert(owned_bound_string_dynamic_gamma_ok && owned_bound_string_dynamic_count_ok && X::ToI(owned_bound_string_dynamic_count) == 11);
 
     var indexed_string_array_map = S::JsonTree { .. };
     let indexed_string_array_map_ok, indexed_string_array_map_errors = Pg::QStrIdxArrMapTree(
@@ -1498,6 +1711,20 @@ fn main() {
     assert(S::JsonTreeCount(indexed_string_array_row) == 3);
     assert(indexed_string_array_first_ok && indexed_string_array_first == "last");
     assert(indexed_string_array_count_ok && indexed_string_array_count == 8);
+
+    var owned_indexed_string_array_map = X::AnyInvalid();
+    let owned_indexed_string_array_map_ok, owned_indexed_string_array_map_errors = Pg::QStrIdxArrMapAny(
+        adapter, 1, "SELECT 'first'::text AS id, 'shared'::text AS label, 7::bigint AS count UNION ALL SELECT 'last', 'shared', 8 ORDER BY id",
+        owned_indexed_string_array_map,
+    );
+    let owned_indexed_string_array, owned_indexed_string_array_ok = X::AnyMapGetString(owned_indexed_string_array_map, "shared");
+    let owned_indexed_string_array_len, owned_indexed_string_array_len_ok = X::AnyArrayLen(owned_indexed_string_array);
+    let owned_indexed_string_array_first, owned_indexed_string_array_first_ok = X::AnyArrayAt(owned_indexed_string_array, 0);
+    let owned_indexed_string_array_count, owned_indexed_string_array_count_ok = X::AnyArrayAt(owned_indexed_string_array, 2);
+    assert(owned_indexed_string_array_map_errors.len == 0 && owned_indexed_string_array_map_ok);
+    assert(owned_indexed_string_array_ok && owned_indexed_string_array_len_ok && owned_indexed_string_array_len == 3);
+    assert(owned_indexed_string_array_first_ok && X::ToS(owned_indexed_string_array_first) == "last");
+    assert(owned_indexed_string_array_count_ok && X::ToI(owned_indexed_string_array_count) == 8);
 
     var shifted_array_params = pg::Params { .. };
     pg::param(shifted_array_params, "bound-key");
@@ -1518,6 +1745,30 @@ fn main() {
     assert(shifted_string_array_label_ok && shifted_string_array_label == "payload");
     assert(shifted_string_array_count_ok && shifted_string_array_count == 12);
 
+    var owned_shifted_string_array_map = X::AnyInvalid();
+    let owned_shifted_string_array_map_ok, owned_shifted_string_array_map_errors = Pg::QStrShiftArrMapAny(
+        adapter, "SELECT $1::text AS id, 'payload'::text AS label, $2::bigint AS count",
+        shifted_array_params, owned_shifted_string_array_map,
+    );
+    let owned_shifted_string_array, owned_shifted_string_array_ok = X::AnyMapGetString(owned_shifted_string_array_map, "bound-key");
+    let owned_shifted_string_array_len, owned_shifted_string_array_len_ok = X::AnyArrayLen(owned_shifted_string_array);
+    let owned_shifted_string_array_label, owned_shifted_string_array_label_ok = X::AnyArrayAt(owned_shifted_string_array, 0);
+    let owned_shifted_string_array_count, owned_shifted_string_array_count_ok = X::AnyArrayAt(owned_shifted_string_array, 1);
+    assert(owned_shifted_string_array_map_errors.len == 0 && owned_shifted_string_array_map_ok);
+    assert(owned_shifted_string_array_ok && owned_shifted_string_array_len_ok && owned_shifted_string_array_len == 2);
+    assert(owned_shifted_string_array_label_ok && X::ToS(owned_shifted_string_array_label) == "payload");
+    assert(owned_shifted_string_array_count_ok && X::ToI(owned_shifted_string_array_count) == 12);
+
+    var owned_alias_string_array_map = X::AnyInvalid();
+    let owned_alias_string_array_map_ok, owned_alias_string_array_map_errors = Pg::QStrArrMapAny(
+        adapter, "SELECT $1::text AS id, 'payload'::text AS label, $2::bigint AS count",
+        shifted_array_params, owned_alias_string_array_map,
+    );
+    let owned_alias_string_array, owned_alias_string_array_ok = X::AnyMapGetString(owned_alias_string_array_map, "bound-key");
+    let owned_alias_string_array_len, owned_alias_string_array_len_ok = X::AnyArrayLen(owned_alias_string_array);
+    assert(owned_alias_string_array_map_errors.len == 0 && owned_alias_string_array_map_ok);
+    assert(owned_alias_string_array_ok && owned_alias_string_array_len_ok && owned_alias_string_array_len == 2);
+
     var empty_first_dynamic_map = S::JsonTree { .. };
     let empty_first_dynamic_map_ok, empty_first_dynamic_map_errors = Pg::QFirstMapTree(
         adapter, "SELECT 'ignored'::text AS name WHERE FALSE", empty_first_dynamic_map,
@@ -1525,6 +1776,50 @@ fn main() {
     let empty_first_dynamic_root = S::JsonTreeRoot(empty_first_dynamic_map);
     assert(empty_first_dynamic_map_errors.len == 0 && empty_first_dynamic_map_ok);
     assert(S::JsonTreeKind(empty_first_dynamic_root) == S::JSON_KIND_OBJECT && S::JsonTreeCount(empty_first_dynamic_root) == 0);
+
+    var owned_empty_first_dynamic_map = X::AnyInvalid();
+    let owned_empty_first_dynamic_map_ok, owned_empty_first_dynamic_map_errors = Pg::QFirstMapAny(
+        adapter, "SELECT 'ignored'::text AS name WHERE FALSE", owned_empty_first_dynamic_map,
+    );
+    let owned_empty_first_dynamic_map_len, owned_empty_first_dynamic_map_len_ok = X::AnyMapLen(owned_empty_first_dynamic_map);
+    assert(owned_empty_first_dynamic_map_errors.len == 0 && owned_empty_first_dynamic_map_ok);
+    assert(owned_empty_first_dynamic_map_len_ok && owned_empty_first_dynamic_map_len == 0);
+
+    var owned_empty_dynamic_rows = X::AnyInvalid();
+    let owned_empty_dynamic_rows_ok, owned_empty_dynamic_rows_errors = Pg::QMapArrayAny(
+        adapter, "SELECT 'ignored'::text AS name WHERE FALSE", owned_empty_dynamic_rows,
+    );
+    let owned_empty_dynamic_rows_len, owned_empty_dynamic_rows_len_ok = X::AnyArrayLen(owned_empty_dynamic_rows);
+    assert(owned_empty_dynamic_rows_errors.len == 0 && owned_empty_dynamic_rows_ok);
+    assert(owned_empty_dynamic_rows_len_ok && owned_empty_dynamic_rows_len == 0);
+
+    var owned_empty_row_arrays = X::AnyInvalid();
+    let owned_empty_row_arrays_ok, owned_empty_row_arrays_errors = Pg::QArrayAny(
+        adapter, "SELECT 'ignored'::text AS name WHERE FALSE", owned_empty_row_arrays,
+    );
+    let owned_empty_row_arrays_len, owned_empty_row_arrays_len_ok = X::AnyArrayLen(owned_empty_row_arrays);
+    assert(owned_empty_row_arrays_errors.len == 0 && owned_empty_row_arrays_ok);
+    assert(owned_empty_row_arrays_len_ok && owned_empty_row_arrays_len == 0);
+
+    var owned_empty_first_row_array = X::AnyInvalid();
+    let owned_empty_first_row_array_ok, owned_empty_first_row_array_errors = Pg::QFirstArrayAny(
+        adapter, "SELECT 'ignored'::text AS name WHERE FALSE", owned_empty_first_row_array,
+    );
+    let owned_empty_first_row_array_len, owned_empty_first_row_array_len_ok = X::AnyArrayLen(owned_empty_first_row_array);
+    assert(owned_empty_first_row_array_errors.len == 0 && owned_empty_first_row_array_ok);
+    assert(owned_empty_first_row_array_len_ok && owned_empty_first_row_array_len == 0);
+
+    let owned_dynamic_tx_begin_errors = Pg::Begin(adapter);
+    assert(owned_dynamic_tx_begin_errors.len == 0 && Pg::InTransaction(adapter));
+    var owned_transaction_dynamic_map = X::AnyInvalid();
+    let owned_transaction_dynamic_map_ok, owned_transaction_dynamic_map_errors = Pg::QFirstMapAny(
+        adapter, "SELECT 3.5::double precision AS score, ARRAY['a','b']::text[] AS tags", owned_transaction_dynamic_map,
+    );
+    let owned_transaction_dynamic_score, owned_transaction_dynamic_score_ok = X::AnyMapGetString(owned_transaction_dynamic_map, "score");
+    assert(owned_transaction_dynamic_map_errors.len == 0 && owned_transaction_dynamic_map_ok);
+    assert(owned_transaction_dynamic_score_ok && X::ToF(owned_transaction_dynamic_score) == 3.5);
+    let owned_dynamic_tx_commit_errors = Pg::Commit(adapter);
+    assert(owned_dynamic_tx_commit_errors.len == 0 && !Pg::InTransaction(adapter));
 
     var bound_text_text_map_storage: u8[>..] = [];
     let bound_text_text_map, bound_text_text_map_ok, bound_text_text_map_errors = Pg::QStrStrMap(adapter, "SELECT $1::text AS first_value, $2::text AS second_value", tuple_str_str_params, bound_text_text_map_storage);

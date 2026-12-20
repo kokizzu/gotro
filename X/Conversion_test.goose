@@ -329,6 +329,22 @@ fn main() {
     let beyond_float_precision, beyond_float_precision_ok = X::AnyFromJson("9007199254740993");
     let beyond_float_precision_text, beyond_float_precision_text_ok = X::AnyToJson(beyond_float_precision);
     assert(beyond_float_precision_ok && beyond_float_precision_text_ok && beyond_float_precision_text == "9007199254740993");
+    let exact_json_numbers, exact_json_numbers_ok = X::AnyFromJsonExact(
+        "{\"decimal\":0.100000000000000005,\"exponent\":1e+3,\"integer\":9007199254740993,\"wide\":18446744073709551616}",
+    );
+    let exact_decimal, exact_decimal_found = X::AnyMapGetString(exact_json_numbers, "decimal");
+    let exact_exponent, exact_exponent_found = X::AnyMapGetString(exact_json_numbers, "exponent");
+    let exact_wide, exact_wide_found = X::AnyMapGetString(exact_json_numbers, "wide");
+    let exact_decimal_text, exact_decimal_text_ok = X::AnyAsJsonNumber(exact_decimal);
+    let exact_exponent_text, exact_exponent_text_ok = X::AnyAsJsonNumber(exact_exponent);
+    let exact_wide_text, exact_wide_text_ok = X::AnyAsJsonNumber(exact_wide);
+    let exact_json_numbers_roundtrip, exact_json_numbers_roundtrip_ok = X::AnyToJson(exact_json_numbers);
+    assert(exact_json_numbers_ok && exact_decimal_found && exact_exponent_found && exact_wide_found);
+    assert(X::AnyKind(exact_decimal) == X::AnyKindJsonNumber && exact_decimal_text_ok && exact_decimal_text == "0.100000000000000005");
+    assert(X::AnyKind(exact_exponent) == X::AnyKindJsonNumber && exact_exponent_text_ok && exact_exponent_text == "1e+3");
+    assert(X::AnyKind(exact_wide) == X::AnyKindJsonNumber && exact_wide_text_ok && exact_wide_text == "18446744073709551616");
+    assert(exact_json_numbers_roundtrip_ok);
+    assert(exact_json_numbers_roundtrip == "{\"decimal\":0.100000000000000005,\"exponent\":1e+3,\"integer\":9007199254740993,\"wide\":18446744073709551616}");
     let _, overflowing_unsigned_json_ok = X::AnyFromJson("{\"value\":18446744073709551616}");
     let _, underflowing_signed_json_ok = X::AnyFromJson("{\"value\":-9223372036854775809}");
     assert(!overflowing_unsigned_json_ok && !underflowing_signed_json_ok);

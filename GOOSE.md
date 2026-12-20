@@ -1024,7 +1024,10 @@ bind resizable ADT payloads, so `Any` keeps a C-like enum tag, a shared `u64`
 slot for bool/signed/unsigned values, a separate `f64` slot, and one resizable
 payload buffer. `AnyKind` groups Float32 and Float64 as floats; `AnyIsFloat32`
 checks whether a value retains the Float32 wire width. `AnyKind` keeps its
-existing `i64` return type for API compatibility.
+existing `i64` return type for API compatibility. `AnyFromJsonExact` also
+preserves decimal, exponent, and out-of-range integer tokens as
+`AnyKindJsonNumber`; callers can inspect the original spelling with
+`AnyAsJsonNumber` while using ordinary numeric conversions when needed.
 
 The benchmark is `make benchmark-goose-any`; it measures the current API's
 scalar create/read, scalar create/encode, and map build/read/encode workloads
@@ -1777,23 +1780,28 @@ validity, and query-error results. NULL fields become empty strings and mark
 the row invalid. Go now also exposes `QFirstStrArrChecked` on `RDBMS` and `Tx`
 with the same `(values, found, valid, error)` contract; this reports row
 presence separately from the empty array returned by `QFirstArrayChecked`.
-Goose does not materialize Go runtime interface values from query results, so
-dynamic result shapes use owned JSON trees. The matching Go
-dynamic helpers now use the same PostgreSQL JSON projection and decode into Go
-maps and slices; Go represents JSON numbers as `json.Number` to preserve large
-integer precision. Go's checked projection variants return `(value, valid,
-error)` to match Goose's parse-validity and query-error results; the existing
-panic-based Go methods remain. Callers can parse available JSON text explicitly
-with `X::AnyFromJson`. `Pg::QArrayTree` and
+Goose provides owned JSON trees for dynamic result shapes and also provides
+`X::Any` projection variants for callers that want the shared tagged dynamic
+value API. The matching Go dynamic helpers use the same PostgreSQL JSON
+projection and decode into Go maps and slices; Go represents JSON numbers as
+`json.Number` to preserve precision. Goose `AnyFromJsonExact` stores values in
+the integer kinds when the JSON token fits signed or unsigned 64-bit range and
+preserves decimal/exponent tokens and larger integers as `AnyKindJsonNumber`.
+`AnyAsJsonNumber` returns that spelling exactly; `ToF` and the other numeric
+conversions remain available. Go's checked projection variants return
+`(value, valid, error)` to match Goose's parse-validity and query-error results;
+the existing panic-based Go methods remain. `Pg::QArrayTree` and
 `Pg::QFirstArrayTree` return all rows or the first row as arrays in SELECT
 column order. `Pg::QStrIdxArrMapTree` indexes full row arrays by a zero-based
 result-column position. `Pg::QStrShiftArrMapTree` and its Go-name alias
 `Pg::QStrArrMapTree` index by the first result column and return the remaining
 values as arrays. The conversion preserves SELECT column order, nested JSON,
 and SQL NULL. `Pg::QMapArrayTree`, `Pg::QFirstMapTree`, and
-`Pg::QStrMapMapTree` cover the other Go dynamic query shapes. `Pg::Query` is
-the typed callback path for custom row processing; `Pg::QTsv` is available for
-text export.
+`Pg::QStrMapMapTree` cover the other Go dynamic query shapes. Their `Any`
+counterparts include all-row, first-row, keyed-map, and key-indexed array
+projections, parameterized forms, plus cached variants with default or explicit
+TTL. `Pg::Query` is the typed callback path for custom row processing;
+`Pg::QTsv` is available for text export.
 `Pg::QJsonIntArr` reads a JSON array from the first column of the first row and
 applies Go's `X.ToI` conversions to its scalar members. It returns copied
 integer values, a validity flag, and driver errors; missing rows, NULL, and

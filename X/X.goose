@@ -153,17 +153,52 @@ fn ToLowerAscii(value: u8[:]) -> u8[>..] {
     return result;
 }
 
-const AnyKindNil:       i64 = 0;
-const AnyKindBool:      i64 = 1;
-const AnyKindInt:       i64 = 2;
-const AnyKindUInt:      i64 = 3;
-const AnyKindFloat:     i64 = 4;
-const AnyKindString:    i64 = 5;
-const AnyKindBinary:    i64 = 6;
-const AnyKindArray:     i64 = 7;
-const AnyKindMap:       i64 = 8;
-const AnyKindExtension: i64 = 9;
-const AnyKindInvalid:   i64 = -1;
+const AnyKindNil:        i64 = 0;
+const AnyKindBool:       i64 = 1;
+const AnyKindInt:        i64 = 2;
+const AnyKindUInt:       i64 = 3;
+const AnyKindFloat:      i64 = 4;
+const AnyKindString:     i64 = 5;
+const AnyKindBinary:     i64 = 6;
+const AnyKindArray:      i64 = 7;
+const AnyKindMap:        i64 = 8;
+const AnyKindExtension:  i64 = 9;
+const AnyKindJsonNumber: i64 = 10;
+const AnyKindInvalid:    i64 = -1;
+
+// Exact JSON number lexemes use a private MessagePack extension marker so
+// decimal and arbitrary-width integer tokens can survive dynamic decoding.
+const AnyJsonNumberExtension: i8 = -2;
+
+fn x_any_json_number_text_valid(value: const u8[:]) -> bool {
+    if value.len == 0 { return false; }
+    var cursor: i64 = 0;
+    if value[cursor] == '-' {
+        cursor++;
+        if cursor >= value.len { return false; }
+    }
+    if value[cursor] == '0' {
+        cursor++;
+        if cursor < value.len && value[cursor] >= '0' && value[cursor] <= '9' { return false; }
+    } else {
+        if value[cursor] < '1' || value[cursor] > '9' { return false; }
+        while cursor < value.len && value[cursor] >= '0' && value[cursor] <= '9' { cursor++; }
+    }
+    if cursor < value.len && value[cursor] == '.' {
+        cursor++;
+        let fraction_start = cursor;
+        while cursor < value.len && value[cursor] >= '0' && value[cursor] <= '9' { cursor++; }
+        if cursor == fraction_start { return false; }
+    }
+    if cursor < value.len && (value[cursor] == 'e' || value[cursor] == 'E') {
+        cursor++;
+        if cursor < value.len && (value[cursor] == '+' || value[cursor] == '-') { cursor++; }
+        let exponent_start = cursor;
+        while cursor < value.len && value[cursor] >= '0' && value[cursor] <= '9' { cursor++; }
+        if cursor == exponent_start { return false; }
+    }
+    return cursor == value.len;
+}
 
 // Any stores common integer and boolean values in one scalar field. Arrays,
 // maps, extensions, Float32 values, and NaNs use an owned MessagePack fallback.
@@ -273,6 +308,11 @@ fn AnyKind(value: Any&) -> i64 {
         if !AnyIsValid(value) { return AnyKindInvalid; }
         let decoded, valid = S::MsgpReadValue(value.data, 0);
         if !valid { return AnyKindInvalid; }
+        if decoded.kind == AnyKindExtension && decoded.extension_type == AnyJsonNumberExtension {
+            let text = value.data[decoded.bytes_start..decoded.bytes_start + decoded.bytes_len];
+            if x_any_json_number_text_valid(text) { return AnyKindJsonNumber; }
+            return AnyKindInvalid;
+        }
         return decoded.kind;
     }
     return AnyKindInvalid;
@@ -312,6 +352,15 @@ fn AnyFromMsgp(source: const u8[:]) -> Any, bool {
     var encoded: u8[>..] = [];
     encoded.append(source);
     return Any { kind: AnyTag.MessagePack, data: encoded, .. }, true;
+}
+
+// AnyJsonNumber stores one valid JSON number without rounding or limiting its
+// width. Exact JSON object/array parsing uses the same tagged representation.
+fn AnyJsonNumber(text: const u8[:]) -> Any, bool {
+    if !x_any_json_number_text_valid(text) { return Any { .. }, false; }
+    var encoded: u8[>..] = [];
+    S::MsgpAppendExtension(encoded, AnyJsonNumberExtension, text);
+    return AnyFromMsgp(encoded);
 }
 
 // AnyFromMsgpTree converts one borrowed tree node to an owned dynamic value.
@@ -371,6 +420,12 @@ fn AnyAsInt(value: Any&) -> i64, bool {
         if decoded.kind == AnyKindUInt && decoded.unsigned <= 0x7FFFFFFFFFFFFFFF {
             return decoded.unsigned as! i64, true;
         }
+        if decoded.kind == AnyKindExtension && decoded.extension_type == AnyJsonNumberExtension {
+            let text, text_valid = x_any_msgp_json_number_text(value.data, decoded);
+            if !text_valid { return 0, false; }
+            let integer, integer_valid = parse_int(text, 10);
+            return integer, integer_valid;
+        }
     }
     return 0, false;
 }
@@ -383,6 +438,12 @@ fn AnyAsUInt(value: Any&) -> u64, bool {
         if !valid || decoded.next != value.data.len { return 0, false; }
         if decoded.kind == AnyKindUInt { return decoded.unsigned, true; }
         if decoded.kind == AnyKindInt && decoded.signed >= 0 { return decoded.signed as! u64, true; }
+        if decoded.kind == AnyKindExtension && decoded.extension_type == AnyJsonNumberExtension {
+            let text, text_valid = x_any_msgp_json_number_text(value.data, decoded);
+            if !text_valid { return 0, false; }
+            let integer, integer_valid = parse_uint(text, 10);
+            return integer, integer_valid;
+        }
     }
     return 0, false;
 }
@@ -397,6 +458,12 @@ fn AnyAsFloat(value: Any&) -> f64, bool {
         if decoded.kind == AnyKindFloat { return decoded.floating, true; }
         if decoded.kind == AnyKindInt { return decoded.signed, true; }
         if decoded.kind == AnyKindUInt { return decoded.unsigned, true; }
+        if decoded.kind == AnyKindExtension && decoded.extension_type == AnyJsonNumberExtension {
+            let text, text_valid = x_any_msgp_json_number_text(value.data, decoded);
+            if !text_valid { return 0.0, false; }
+            let number, number_valid = parse_flt(text);
+            return number, number_valid;
+        }
     }
     return 0.0, false;
 }
@@ -447,6 +514,25 @@ fn AnyExtensionBytes(value: Any&) -> const u8[:], bool {
     let decoded, valid = S::MsgpReadValue(value.data, 0);
     if !valid || decoded.kind != AnyKindExtension { return "", false; }
     return value.data[decoded.bytes_start..decoded.bytes_start + decoded.bytes_len], true;
+}
+
+// AnyAsJsonNumber returns the original JSON number spelling for a value from
+// AnyJsonNumber or AnyFromJsonExact.
+fn AnyAsJsonNumber(value: Any&) -> const u8[:], bool {
+    if AnyKind(value) != AnyKindJsonNumber { return "", false; }
+    let text, valid = AnyExtensionBytes(value);
+    if !valid || !x_any_json_number_text_valid(text) { return "", false; }
+    return text, true;
+}
+
+fn x_any_msgp_json_number_text(source: const u8[:], value: S::MsgpValue) -> const u8[:], bool {
+    if value.kind != AnyKindExtension || value.extension_type != AnyJsonNumberExtension { return "", false; }
+    let start = value.bytes_start;
+    let end = start + value.bytes_len;
+    if start < 0 || end > source.len { return "", false; }
+    let text = source[start..end];
+    if !x_any_json_number_text_valid(text) { return "", false; }
+    return text, true;
 }
 
 fn any_append_msgp(out: u8[>..]&, value: Any&) -> bool {
@@ -1075,6 +1161,7 @@ fn AnyMapGetBoolValue(value: Any&, key: const u8[:]) -> bool {
     if item.kind == AnyTag.Int { return item.scalar_value != 0; }
     if item.kind == AnyTag.UInt { return item.scalar_value != 0; }
     if item.kind == AnyTag.Float { return item.float_value != 0.0; }
+    if AnyKind(item) == AnyKindJsonNumber { return ToBool(item); }
     if AnyKind(item) == AnyKindExtension {
         let _, timestamp_ok = ToTime(item);
         return timestamp_ok;
@@ -1365,6 +1452,95 @@ fn AnyFromJson(source: const u8[:]) -> Any, bool {
     return AnyFromMsgp(normalized);
 }
 
+fn x_any_json_append_exact_number(output: u8[>..]&, token: const u8[:]) -> bool {
+    if !x_any_json_number_text_valid(token) { return false; }
+    let has_fraction_or_exponent = find(token, ".") >= 0 || find(token, "e") >= 0 || find(token, "E") >= 0;
+    if !has_fraction_or_exponent && token != "-0" {
+        if token[0] == '-' {
+            let signed, valid = parse_int(token, 10);
+            if valid { S::MsgpAppendInt(output, signed); return true; }
+        } else {
+            let signed, signed_valid = parse_int(token, 10);
+            if signed_valid { S::MsgpAppendInt(output, signed); return true; }
+            let unsigned, unsigned_valid = parse_uint(token, 10);
+            if unsigned_valid { S::MsgpAppendUInt(output, unsigned); return true; }
+        }
+    }
+    S::MsgpAppendExtension(output, AnyJsonNumberExtension, token);
+    return true;
+}
+
+fn x_any_json_append_next_exact_number(
+    output: u8[>..]&, number_tokens: A::StringList&, number_index: i64&,
+) -> bool {
+    if number_index < 0 || number_index >= A::StringListLen(number_tokens) { return false; }
+    let token = A::StringListAt(number_tokens, number_index);
+    number_index++;
+    return x_any_json_append_exact_number(output, token);
+}
+
+recursive fn x_any_json_tree_append_exact_msgp(
+    output: u8[>..]&, node: json::Node?, number_tokens: A::StringList&, number_index: i64&, depth: i64,
+) -> bool {
+    guard node else { return false; }
+    if depth > 64 { return false; }
+    match node.val {
+        Null => { S::MsgpAppendNil(output); },
+        Bool value => { S::MsgpAppendBool(output, value.v); },
+        Int _ => { return x_any_json_append_next_exact_number(output, number_tokens, number_index); },
+        Num _ => { return x_any_json_append_next_exact_number(output, number_tokens, number_index); },
+        Str value => { S::MsgpAppendString(output, value.s); },
+        Arr value => {
+            S::MsgpAppendArrayHeader(output, value.count);
+            var child = node.first;
+            var count: i64 = 0;
+            while child {
+                if count >= value.count
+                    || !x_any_json_tree_append_exact_msgp(output, child, number_tokens, number_index, depth + 1) {
+                    return false;
+                }
+                child .= child.next;
+                count++;
+            }
+            if count != value.count { return false; }
+        },
+        Obj value => {
+            S::MsgpAppendMapHeader(output, value.count);
+            var child = node.first;
+            var count: i64 = 0;
+            while child {
+                if count >= value.count { return false; }
+                S::MsgpAppendString(output, child.key);
+                if !x_any_json_tree_append_exact_msgp(output, child, number_tokens, number_index, depth + 1) {
+                    return false;
+                }
+                child .= child.next;
+                count++;
+            }
+            if count != value.count { return false; }
+        },
+    }
+    return true;
+}
+
+// AnyFromJsonExact preserves JSON numeric values without routing them through
+// Float64: signed/unsigned 64-bit integer tokens stay integers, while decimal,
+// exponent, and out-of-range integer tokens retain their spelling as AnyKindJsonNumber.
+fn AnyFromJsonExact(source: const u8[:]) -> Any, bool {
+    var tree = S::JsonTree { .. };
+    if !S::JsonParseTree(tree, source) { return Any { .. }, false; }
+    let number_tokens, tokens_valid = S::JsonTreeNumberTokens(tree);
+    if !tokens_valid { return Any { .. }, false; }
+    var encoded:      u8[>..] = [];
+    var number_index: i64     = 0;
+    if !x_any_json_tree_append_exact_msgp(encoded, S::JsonTreeRoot(tree), number_tokens, number_index, 0)
+        || number_index != A::StringListLen(number_tokens) { return Any { .. }, false; }
+    var normalized: u8[>..] = [];
+    let end, normalized_ok = x_any_json_normalize_parsed_msgp(encoded, 0, normalized, 0);
+    if !normalized_ok || end != encoded.len { return Any { .. }, false; }
+    return AnyFromMsgp(normalized);
+}
+
 fn AnyMapFromJson(source: const u8[:]) -> Any, bool {
     let value, valid = AnyFromJson(source);
     if !valid || AnyKind(value) != AnyKindMap { return Any { .. }, false; }
@@ -1546,6 +1722,15 @@ fn x_any_json_pretty_append_scalar(
             return true;
         }
         x_any_json_pretty_append_number(output, value.floating);
+        return true;
+    }
+    if value.kind == AnyKindExtension && value.extension_type == AnyJsonNumberExtension {
+        let start = value.bytes_start;
+        let end = start + value.bytes_len;
+        if start < 0 || end > source.len { return false; }
+        let number_text = source[start..end];
+        if !x_any_json_number_text_valid(number_text) { return false; }
+        output.append(number_text);
         return true;
     }
     if value.kind == AnyKindString {
@@ -1760,6 +1945,15 @@ recursive fn x_any_json5_render(source: const u8[:], offset: i64, output: u8[>..
     if value.kind == AnyKindInt { output.append(I::ToS(value.signed)); return value.next, true; }
     if value.kind == AnyKindUInt { output.append(I::UToS(value.unsigned)); return value.next, true; }
     if value.kind == AnyKindFloat { output.append(F::ToS(value.floating)); return value.next, true; }
+    if value.kind == AnyKindExtension && value.extension_type == AnyJsonNumberExtension {
+        let start = value.bytes_start;
+        let end = start + value.bytes_len;
+        if start < 0 || end > source.len { return offset, false; }
+        let number_text = source[start..end];
+        if !x_any_json_number_text_valid(number_text) { return offset, false; }
+        output.append(number_text);
+        return value.next, true;
+    }
     if value.kind == AnyKindString || value.kind == AnyKindBinary {
         let start = value.bytes_start;
         let end = start + value.bytes_len;
@@ -1986,6 +2180,15 @@ fn x_any_yaml_append_scalar(source: const u8[:], value: S::MsgpValue, out: u8[>.
         }
         return true;
     }
+    if value.kind == AnyKindExtension && value.extension_type == AnyJsonNumberExtension {
+        let start = value.bytes_start;
+        let end = start + value.bytes_len;
+        if start < 0 || end > source.len { return false; }
+        let number_text = source[start..end];
+        if !x_any_json_number_text_valid(number_text) { return false; }
+        out.append(number_text);
+        return true;
+    }
     if value.kind == AnyKindString {
         let start = value.bytes_start;
         let end = start + value.bytes_len;
@@ -2203,6 +2406,10 @@ fn ToU(value: Any&) -> u64 {
         if decoded.kind == AnyKindInt { return ToU(decoded.signed); }
         if decoded.kind == AnyKindUInt { return decoded.unsigned; }
         if decoded.kind == AnyKindFloat { return ToU(decoded.floating); }
+        if decoded.kind == AnyKindExtension && decoded.extension_type == AnyJsonNumberExtension {
+            let text, text_valid = x_any_msgp_json_number_text(value.data, decoded);
+            if text_valid { return ToU(text); }
+        }
         if decoded.kind == AnyKindString || decoded.kind == AnyKindBinary {
             return ToU(value.data[decoded.bytes_start..decoded.bytes_start + decoded.bytes_len]);
         }
@@ -2223,6 +2430,10 @@ fn ToByte(value: Any&) -> u8 {
         if decoded.kind == AnyKindInt { return ToByte(decoded.signed); }
         if decoded.kind == AnyKindUInt { return ToByte(decoded.unsigned); }
         if decoded.kind == AnyKindFloat { return ToByte(decoded.floating); }
+        if decoded.kind == AnyKindExtension && decoded.extension_type == AnyJsonNumberExtension {
+            let text, text_valid = x_any_msgp_json_number_text(value.data, decoded);
+            if text_valid { return ToByte(text); }
+        }
         if decoded.kind == AnyKindString || decoded.kind == AnyKindBinary {
             return ToByte(value.data[decoded.bytes_start..decoded.bytes_start + decoded.bytes_len]);
         }
@@ -2243,6 +2454,10 @@ fn ToI(value: Any&) -> i64 {
         if decoded.kind == AnyKindInt { return decoded.signed; }
         if decoded.kind == AnyKindUInt { return decoded.unsigned as! i64; }
         if decoded.kind == AnyKindFloat { return ToI(decoded.floating); }
+        if decoded.kind == AnyKindExtension && decoded.extension_type == AnyJsonNumberExtension {
+            let text, text_valid = x_any_msgp_json_number_text(value.data, decoded);
+            if text_valid { return ToI(text); }
+        }
         if decoded.kind == AnyKindString || decoded.kind == AnyKindBinary {
             return ToI(value.data[decoded.bytes_start..decoded.bytes_start + decoded.bytes_len]);
         }
@@ -2263,6 +2478,10 @@ fn ToF(value: Any&) -> f64 {
         if decoded.kind == AnyKindInt { return decoded.signed; }
         if decoded.kind == AnyKindUInt { return decoded.unsigned; }
         if decoded.kind == AnyKindFloat { return decoded.floating; }
+        if decoded.kind == AnyKindExtension && decoded.extension_type == AnyJsonNumberExtension {
+            let text, text_valid = x_any_msgp_json_number_text(value.data, decoded);
+            if text_valid { return ToF(text); }
+        }
         if decoded.kind == AnyKindString || decoded.kind == AnyKindBinary {
             return ToF(value.data[decoded.bytes_start..decoded.bytes_start + decoded.bytes_len]);
         }
@@ -2285,6 +2504,10 @@ fn ToS(value: Any&) -> u8[>..] {
         if decoded.kind == AnyKindInt { return ToS(decoded.signed); }
         if decoded.kind == AnyKindUInt { return ToS(decoded.unsigned); }
         if decoded.kind == AnyKindFloat { return ToS(decoded.floating); }
+        if decoded.kind == AnyKindExtension && decoded.extension_type == AnyJsonNumberExtension {
+            let text, text_valid = x_any_msgp_json_number_text(value.data, decoded);
+            if text_valid { return str(text); }
+        }
         if decoded.kind == AnyKindString || decoded.kind == AnyKindBinary {
             return str(value.data[decoded.bytes_start..decoded.bytes_start + decoded.bytes_len]);
         }
@@ -2319,6 +2542,10 @@ fn ToBool(value: Any&) -> bool {
         if decoded.kind == AnyKindInt { return decoded.signed != 0; }
         if decoded.kind == AnyKindUInt { return decoded.unsigned != 0; }
         if decoded.kind == AnyKindFloat { return decoded.floating != 0.0; }
+        if decoded.kind == AnyKindExtension && decoded.extension_type == AnyJsonNumberExtension {
+            let text, text_valid = x_any_msgp_json_number_text(value.data, decoded);
+            if text_valid { return ToF(text) != 0.0; }
+        }
         if decoded.kind == AnyKindString {
             return ToBool(value.data[decoded.bytes_start..decoded.bytes_start + decoded.bytes_len]);
         }

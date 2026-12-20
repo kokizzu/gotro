@@ -80,6 +80,20 @@ func TestPostgreSQLDynamicProjectionJSONParity(t *testing.T) {
 		assertDynamicProjectionQuery(t, state, "jsonb_agg(gotro_data.value ORDER BY gotro_data.ordinal)")
 	})
 
+	t.Run("QMapArray preserves exact decimal and out-of-range integer tokens", func(t *testing.T) {
+		db, _ := newDynamicProjectionDB(t, `[{"decimal":0.100000000000000005,"wide":18446744073709551616}]`)
+		got := db.QMapArray(query, params...)
+		assertDynamicProjectionJSON(t, got, `[{"decimal":0.100000000000000005,"wide":18446744073709551616}]`)
+		decimal, decimalOK := got[0]["decimal"].(json.Number)
+		wide, wideOK := got[0]["wide"].(json.Number)
+		if !decimalOK || decimal.String() != "0.100000000000000005" {
+			t.Fatalf("decimal = %#v, want exact json.Number", got[0]["decimal"])
+		}
+		if !wideOK || wide.String() != "18446744073709551616" {
+			t.Fatalf("wide integer = %#v, want exact json.Number", got[0]["wide"])
+		}
+	})
+
 	t.Run("QStrIdxArrMap preserves key-column order and nested values", func(t *testing.T) {
 		db, state := newDynamicProjectionDB(t, `{"1":[1,{"a":true}]}`)
 		got := db.QStrIdxArrMap(0, query, params...)
