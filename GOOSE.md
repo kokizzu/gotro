@@ -488,13 +488,17 @@ simple whole-pattern `^`, `$`, `\A`, and `\z` anchors are also supported. ASCII
 word boundaries (`\b`) are supported at branch edges and between top-level
 regex pieces; they use Go's ASCII letters, digits, and underscore definition.
 Fiber's default case-insensitive route registration lowercases regex source,
-so a registered `\B` is also interpreted as `\b`. Boundaries inside groups or
-character classes are unsupported. Boundaries in a branch containing a nested
-alternative are rejected because Goose's regex API does not expose all match
-ranges needed to preserve Go's backtracking behavior. Lazy quantifiers are
-normalized to greedy equivalents while matching, which preserves the accepted
-language because route constraints inspect only whether a match exists. Fiber
-lowercases regex source before Go compiles it, so its `(?U)` flag becomes the
+so a registered `\B` is also interpreted as `\b`. Boundaries inside
+simple, unquantified capture groups are supported by removing those groups
+before splitting the match around the boundary. Boundaries in special or
+quantified groups and in groups with nested alternatives remain unsupported.
+An interior boundary in a branch containing a nested alternative is rejected
+because Goose's regex API does not expose all match ranges needed to preserve
+Go's backtracking behavior. Boundaries in character classes are also
+unsupported. Lazy quantifiers are normalized to greedy equivalents while
+matching, which preserves the accepted language because route constraints
+inspect only whether a match exists. Fiber lowercases regex source before Go
+compiles it, so its `(?U)` flag becomes the
 invalid `(?u)` syntax and cannot be registered through Fiber. Other
 anchor placements and syntax not supported by Goose's regex library also mark
 compiled regex routes invalid. `CompileFiberRoute` builds the regexes once; use

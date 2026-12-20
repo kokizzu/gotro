@@ -34,7 +34,7 @@ fn main() {
         assert(got == want);
         cases++;
     }
-    assert(cases == 118);
+    assert(cases == 119);
 
     let nested_alternative = W2::CompileFiberRoute("/constraint/:value<regex(foo(a|ab)\\b-bar)>");
     assert(!nested_alternative.Valid);

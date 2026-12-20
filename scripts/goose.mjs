@@ -3569,6 +3569,12 @@ async function runW2HttpServerIntegration() {
         throw new Error(`generated W2 internal ASCII word-boundary regex returned an unexpected result for ${path}: ${JSON.stringify(boundaryResponse)}`);
       }
     }
+    for (const [path, accepted] of [['/API/WORDS-GROUP/foo-bar', true], ['/API/WORDS-GROUP/foobar', false]]) {
+      const boundaryResponse = await requestPath(path);
+      if ((boundaryResponse.status === 200) !== accepted) {
+        throw new Error(`generated W2 grouped ASCII word-boundary regex returned an unexpected result for ${path}: ${JSON.stringify(boundaryResponse)}`);
+      }
+    }
     const boundaryBacktrackResponse = await requestPath('/API/WORDS-INTERNAL-BACKTRACK/foo-bar');
     if (boundaryBacktrackResponse.status !== 200 || boundaryBacktrackResponse.body !== 'foo-bar') {
       throw new Error(`generated W2 internal ASCII word-boundary regex did not backtrack correctly: ${JSON.stringify(boundaryBacktrackResponse)}`);

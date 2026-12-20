@@ -117,3 +117,4 @@ regex-ascii-word-boundary-internal-two|regex(foo\b-\bbar)|foo-bar|true
 regex-ascii-word-boundary-backtracks-shorter-left|regex(foo(-bar)?\b-bar)|foo-bar|true
 regex-ascii-word-boundary-anchored-lazy|regex(^a+?\b)|aa-|true
 regex-ascii-word-boundary-internal-lazy|regex(a+?\b-b)|aa-b|true
+regex-ascii-word-boundary-group|regex(foo(\b)-bar)|foo-bar|true

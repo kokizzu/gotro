@@ -182,6 +182,9 @@ fn main() {
         Name: "RegexInternalWordBoundary", Method: "GET", Path: "/words-internal/:value<regex(foo\\b-bar)>", Handler: "regex_handler", ..
     });
     routes.push(W2::RouteSpec {
+        Name: "RegexGroupedWordBoundary", Method: "GET", Path: "/words-group/:value<regex(foo(\\b)-bar)>", Handler: "regex_handler", ..
+    });
+    routes.push(W2::RouteSpec {
         Name: "RegexInternalWordBoundaryBacktrack", Method: "GET", Path: "/words-internal-backtrack/:value<regex(foo(-bar)?\\b-bar)>", Handler: "regex_handler", ..
     });
     routes.push(W2::RouteSpec {

@@ -1595,6 +1595,113 @@ struct FiberRegexBranchSpan {
     end:   i64,
 }
 
+struct FiberRegexGroupFrame {
+    open:            i64,
+    has_alternative: bool,
+    special:         bool,
+}
+
+struct FiberRegexGroupSpan {
+    open:            i64,
+    close:           i64,
+    has_alternative: bool,
+    special:         bool,
+    quantified:      bool,
+}
+
+fn fiber_regex_flatten_boundary_groups(pattern: const u8[:]) -> u8[>..], bool, const u8[:] {
+    let prefix_len = fiber_regex_inline_flag_prefix_len(pattern);
+    var stack:  FiberRegexGroupFrame[>..] = [];
+    var groups: FiberRegexGroupSpan[>..]  = [];
+    var in_class = false;
+    var index = prefix_len;
+    while index < pattern.len {
+        let byte = pattern[index];
+        if byte == '\\' && index + 1 < pattern.len {
+            index += 2;
+            continue;
+        }
+        if byte == '[' && !in_class {
+            in_class = true;
+            index++;
+            continue;
+        }
+        if byte == ']' && in_class {
+            in_class = false;
+            index++;
+            continue;
+        }
+        if in_class { index++; continue; }
+        if byte == '(' {
+            stack.push(FiberRegexGroupFrame {
+                open:            index,
+                has_alternative: false,
+                special:         index + 1 < pattern.len && pattern[index + 1] == '?',
+            });
+        } else if byte == '|' && stack.len > 0 {
+            stack[stack.len - 1].has_alternative = true;
+        } else if byte == ')' && stack.len > 0 {
+            let frame = stack[stack.len - 1];
+            stack.pop();
+            var quantified = false;
+            if index + 1 < pattern.len {
+                let next = pattern[index + 1];
+                quantified = next == '*' || next == '+' || next == '?' || next == '{';
+            }
+            groups.push(FiberRegexGroupSpan {
+                open:            frame.open,
+                close:           index,
+                has_alternative: frame.has_alternative,
+                special:         frame.special,
+                quantified:      quantified,
+            });
+        }
+        index++;
+    }
+
+    var remove: bool[>..] = [];
+    remove.resize(pattern.len, false);
+    var found_group_boundary = false;
+    var in_class = false;
+    index = prefix_len;
+    while index < pattern.len {
+        let byte = pattern[index];
+        if byte == '\\' && index + 1 < pattern.len {
+            let escaped = pattern[index + 1];
+            if !in_class && (escaped == 'b' || escaped == 'B') {
+                for group in groups {
+                    if group.open < index && index < group.close {
+                        if group.has_alternative {
+                            return pattern, false, "word boundaries with nested alternatives are unsupported by the Goose regex adapter";
+                        }
+                        if group.special || group.quantified {
+                            return pattern, false, "word boundaries inside special or quantified groups are unsupported by Goose regex";
+                        }
+                        remove[group.open] = true;
+                        remove[group.close] = true;
+                        found_group_boundary = true;
+                    }
+                }
+            }
+            index += 2;
+            continue;
+        }
+        if byte == '[' && !in_class { in_class = true; }
+        else if byte == ']' && in_class { in_class = false; }
+        index++;
+    }
+    if !found_group_boundary {
+        var unchanged: u8[>..] = [];
+        unchanged.append(pattern);
+        return unchanged, true, "";
+    }
+    var flattened: u8[>..] = [];
+    for position in pattern.len {
+        if !remove[position] { flattened.push(pattern[position]); }
+    }
+    return flattened, true, "";
+}
+
 fn fiber_regex_inline_flag_prefix_len(pattern: const u8[:]) -> i64 {
     if pattern.len < 4 || pattern[0] != '(' || pattern[1] != '?' { return 0; }
     let close = find(pattern, ")");
@@ -1636,7 +1743,10 @@ fn fiber_regex_make_greedy(pattern: const u8[:]) -> u8[>..] {
 }
 
 fn fiber_regex_split_boundaries(pattern: const u8[:], boundary_at_edge: bool) -> u8[>..], FiberRegexBranchSpan[>..], bool, const u8[:] {
-    let prefix_len = fiber_regex_inline_flag_prefix_len(pattern);
+    let flattened, flattened_ok, flatten_error = fiber_regex_flatten_boundary_groups(pattern);
+    if !flattened_ok { return pattern, [], false, flatten_error; }
+    let source_pattern = flattened;
+    let prefix_len = fiber_regex_inline_flag_prefix_len(source_pattern);
     var cleaned: u8[>..]                   = [];
     var spans:   FiberRegexBranchSpan[>..] = [];
     var part_start = prefix_len;
@@ -1645,16 +1755,16 @@ fn fiber_regex_split_boundaries(pattern: const u8[:], boundary_at_edge: bool) ->
     var found = false;
     var has_nested_alternative = false;
     var index = prefix_len;
-    if prefix_len > 0 { cleaned.append(pattern[..prefix_len]); }
-    while index < pattern.len {
-        let byte = pattern[index];
-        if byte == '\\' && index + 1 < pattern.len {
-            let escaped = pattern[index + 1];
+    if prefix_len > 0 { cleaned.append(source_pattern[..prefix_len]); }
+    while index < source_pattern.len {
+        let byte = source_pattern[index];
+        if byte == '\\' && index + 1 < source_pattern.len {
+            let escaped = source_pattern[index + 1];
             if escaped == 'b' || escaped == 'B' {
                 if in_class || depth > 0 { return cleaned, [], false, "word boundaries inside groups or character classes are unsupported by Goose regex"; }
                 if index == part_start { return cleaned, [], false, "adjacent word boundaries are unsupported by Goose regex"; }
                 let span_start = cleaned.len;
-                cleaned.append(pattern[part_start..index]);
+                cleaned.append(source_pattern[part_start..index]);
                 spans.push(FiberRegexBranchSpan { start: span_start, end: cleaned.len });
                 found = true;
                 index += 2;
@@ -1672,13 +1782,13 @@ fn fiber_regex_split_boundaries(pattern: const u8[:], boundary_at_edge: bool) ->
         index++;
     }
     if !found {
-        if boundary_at_edge && has_nested_alternative { return pattern, [], false, "word boundaries with nested alternatives are unsupported by the Goose regex adapter"; }
-        return pattern, [], true, "";
+        if boundary_at_edge && has_nested_alternative { return copy(source_pattern), [], false, "word boundaries with nested alternatives are unsupported by the Goose regex adapter"; }
+        return copy(source_pattern), [], true, "";
     }
     if has_nested_alternative { return cleaned, [], false, "interior word boundaries with nested alternatives are unsupported by the Goose regex adapter"; }
-    if part_start >= pattern.len { return cleaned, [], false, "adjacent word boundaries are unsupported by Goose regex"; }
+    if part_start >= source_pattern.len { return cleaned, [], false, "adjacent word boundaries are unsupported by Goose regex"; }
     let span_start = cleaned.len;
-    cleaned.append(pattern[part_start..]);
+    cleaned.append(source_pattern[part_start..]);
     spans.push(FiberRegexBranchSpan { start: span_start, end: cleaned.len });
     return cleaned, spans, true, "";
 }
