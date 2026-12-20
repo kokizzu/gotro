@@ -365,10 +365,13 @@ across two hosts, and URL matching with a custom `Request.Host`.
 `http://` and `https://` proxies with absolute-form request targets and
 caller-supplied `Proxy-Authorization`; three shared cases compare plain and
 TLS proxy requests with Go `net/http`. The session verifies HTTPS proxy
-certificates. HTTPS targets use CONNECT over HTTP proxies; HTTPS-proxy CONNECT
-(TLS inside TLS) remains unsupported. `DoWithProxyFromEnvironment` selects
-HTTP/HTTPS proxies from the environment, including `NO_PROXY`; proxy URL
-credentials and no-auth SOCKS5 are also implemented.
+certificates. HTTPS targets use CONNECT over HTTP or HTTPS proxies; the
+session verifies both the proxy certificate and the tunneled target
+certificate. The nested TLS integration covers target hostname rejection,
+redirects, CONNECT-only headers, uploads, and the overall deadline.
+`DoWithProxyFromEnvironment`
+selects HTTP/HTTPS proxies from the environment, including `NO_PROXY`; proxy
+URL credentials and no-auth SOCKS5 are also implemented.
 `DoWithClientTimeout` and its HTTP proxy, SOCKS5, and environment-selected
 variants apply one overall budget through connection setup, redirects, and
 buffered response reads. Shared direct and HTTP CONNECT timeout cases compare

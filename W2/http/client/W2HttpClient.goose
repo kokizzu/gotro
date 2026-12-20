@@ -12,6 +12,13 @@ let MaxRedirects = 10;
 let DefaultMaxResponseHeaderBytes = 10 * 1024 * 1024;
 let DefaultExpectContinueTimeout = 1000;
 
+// The TLS connection to an HTTPS proxy stays beneath the tunneled origin TLS
+// connection. Session.c owns the inner connection; this keeps the outer one.
+struct ProxyTLSLayer {
+    outer:  tls::Conn,
+    active: bool = false,
+}
+
 // ProxyFromEnvironmentValues applies the HTTP_PROXY, HTTPS_PROXY, and NO_PROXY
 // selection rules to explicit environment values. Empty uppercase values fall
 // back to the lowercase value. A nonempty request_method triggers Go's CGI
@@ -81,8 +88,8 @@ fn ProxyFromEnvironment(request_url: const u8[:]) -> u8[>..], http::Error {
 
 // DoWithProxyFromEnvironment uses HTTP_PROXY/HTTPS_PROXY and NO_PROXY (or the
 // lowercase forms) and reselects the proxy after each redirect. It supports
-// explicit HTTP(S) and no-auth SOCKS5 proxy URLs; HTTPS-proxy CONNECT is not
-// supported by this client.
+// explicit HTTP(S) and no-auth SOCKS5 proxy URLs, including nested TLS for an
+// HTTPS target through an HTTPS proxy.
 fn DoWithProxyFromEnvironment(
     session:           http::Session&,
     method:            const u8[:],
@@ -961,11 +968,11 @@ fn DoWithSOCKS5ProxyClientTimeout(
 }
 
 // DoWithHTTPProxy sends HTTP targets through HTTP or HTTPS proxies using
-// absolute-form request targets, and HTTPS targets through an HTTP proxy with
-// CONNECT followed by target-verified TLS. HTTPS proxy certificates and
-// tunneled target certificates use the session's TLS context. Proxy-Authorization
-// can be supplied in headers for HTTP requests. HTTPS-proxy CONNECT tunneling
-// is not supported.
+// absolute-form request targets, and HTTPS targets through HTTP or HTTPS
+// proxies with CONNECT followed by target-verified TLS. For an HTTPS proxy,
+// the target TLS is nested inside the proxy TLS. Both certificates use the
+// session's TLS context. Proxy-Authorization can be supplied in headers for
+// HTTP requests.
 fn DoWithHTTPProxy(
     session:           http::Session&,
     method:            const u8[:],
@@ -1070,10 +1077,6 @@ fn DoWithHTTPProxyGetConnectHeaders<GetHeaders: fn(
     if !proxy_ok || proxy.target != "/" {
         return http::ClientResponse { .. }, w2_http_client_policy_error("HTTP proxy URL");
     }
-    if proxy.secure {
-        return http::ClientResponse { .. }, w2_http_client_policy_error("HTTPS proxy CONNECT unsupported");
-    }
-
     var dynamic_headers: W2Http::HeaderField[>..] = [];
     let authority = w2_http_client_proxy_connect_authority(target);
     if !GetHeaders(proxy_url, authority, dynamic_headers) {
@@ -2352,9 +2355,6 @@ fn w2_http_client_exchange_with_host_ascii<InfoCallback: fn(ClientCallbackEvent,
                 return response, w2_http_client_policy_error("HTTP proxy URL");
             }
             if parsed_url.secure {
-                if proxy.secure {
-                    return response, w2_http_client_policy_error("HTTPS proxy CONNECT unsupported");
-                }
                 proxy_connect = true;
                 proxy_connect_authority = w2_http_client_proxy_connect_authority(parsed_url);
             } else {
@@ -2418,6 +2418,7 @@ fn w2_http_client_exchange_with_host_ascii<InfoCallback: fn(ClientCallbackEvent,
     if w2_http_client_apply_client_deadline(session, client_deadline_ms) {
         return response, w2_http_client_client_timeout_error();
     }
+    var proxy_tls_layer = ProxyTLSLayer { .. };
     let open_client_deadline_wins = w2_http_client_client_deadline_wins(
         original_session_timeout, client_deadline_ms,
     );
@@ -2425,7 +2426,7 @@ fn w2_http_client_exchange_with_host_ascii<InfoCallback: fn(ClientCallbackEvent,
         w2_http_client_open_socks5_tunnel(session, parsed_proxy, parsed_url)
     } else if proxy_connect {
         w2_http_client_open_proxy_tunnel(
-            session, proxy_url, connection_url, parsed_url, proxy_connect_authority, proxy_connect_headers,
+            session, proxy_tls_layer, proxy_url, connection_url, parsed_url, proxy_connect_authority, proxy_connect_headers,
             response_header_limit, proxy_authorization,
         ) { event, cookies => InfoCallback(event, cookies) }
     } else if parsed_url.secure && tls_server_name.len > 0 {
@@ -2435,27 +2436,27 @@ fn w2_http_client_exchange_with_host_ascii<InfoCallback: fn(ClientCallbackEvent,
     };
     session.ms = original_session_timeout;
     if open_error.code != 0 {
+        w2_http_client_hangup(session, proxy_tls_layer);
         if open_error.code == http::ETIMEDOUT && open_client_deadline_wins {
-            http::hangup(session);
             return response, w2_http_client_client_timeout_error();
         }
         return response, open_error;
     }
     if w2_http_client_apply_client_deadline(session, client_deadline_ms) {
-        http::hangup(session);
+        w2_http_client_hangup(session, proxy_tls_layer);
         return response, w2_http_client_client_timeout_error();
     }
     let write_client_deadline_wins = w2_http_client_client_deadline_wins(
         original_session_timeout, client_deadline_ms,
     );
     var write_error = if gate_body {
-        http::put(session, wire[..request_body_start])
+        w2_http_client_put(session, proxy_tls_layer, wire[..request_body_start])
     } else {
-        http::put(session, wire)
+        w2_http_client_put(session, proxy_tls_layer, wire)
     };
     session.ms = original_session_timeout;
     if write_error.code != 0 {
-        http::hangup(session);
+        w2_http_client_hangup(session, proxy_tls_layer);
         if write_error.code == http::ETIMEDOUT && write_client_deadline_wins {
             return response, w2_http_client_client_timeout_error();
         }
@@ -2463,28 +2464,28 @@ fn w2_http_client_exchange_with_host_ascii<InfoCallback: fn(ClientCallbackEvent,
     }
     if gate_body {
         let send_body, next_scan, continue_error = w2_http_client_wait_for_continue(
-            session, raw, headers, response_header_limit, response_header_limit_state, expect_continue_timeout,
+            session, proxy_tls_layer, raw, headers, response_header_limit, response_header_limit_state, expect_continue_timeout,
             deliver_1xx, client_deadline_ms,
         ) { event, cookies => InfoCallback(event, cookies) };
         informational_scan = next_scan;
         if continue_error.code != 0 {
-            http::hangup(session);
+            w2_http_client_hangup(session, proxy_tls_layer);
             response.status = 0;
             return response, continue_error;
         }
         if send_body {
             if w2_http_client_apply_client_deadline(session, client_deadline_ms) {
-                http::hangup(session);
+                w2_http_client_hangup(session, proxy_tls_layer);
                 response.status = 0;
                 return response, w2_http_client_client_timeout_error();
             }
             let body_write_client_deadline_wins = w2_http_client_client_deadline_wins(
                 original_session_timeout, client_deadline_ms,
             );
-            write_error = http::put(session, wire[request_body_start..]);
+            write_error = w2_http_client_put(session, proxy_tls_layer, wire[request_body_start..]);
             session.ms = original_session_timeout;
             if write_error.code != 0 {
-                http::hangup(session);
+                w2_http_client_hangup(session, proxy_tls_layer);
                 if write_error.code == http::ETIMEDOUT && body_write_client_deadline_wins {
                     response.status = 0;
                     return response, w2_http_client_client_timeout_error();
@@ -2505,7 +2506,7 @@ fn w2_http_client_exchange_with_host_ascii<InfoCallback: fn(ClientCallbackEvent,
         if client_deadline_ms > 0 {
             let client_deadline_wait_ms = client_deadline_ms - http::net_clock_ms();
             if client_deadline_wait_ms <= 0 {
-                http::hangup(session);
+                w2_http_client_hangup(session, proxy_tls_layer);
                 response.status = 0;
                 return response, w2_http_client_client_timeout_error();
             }
@@ -2518,7 +2519,7 @@ fn w2_http_client_exchange_with_host_ascii<InfoCallback: fn(ClientCallbackEvent,
         if response_header_timeout_active {
             response_header_wait_ms = response_header_deadline - http::net_clock_ms();
             if response_header_wait_ms <= 0 {
-                http::hangup(session);
+                w2_http_client_hangup(session, proxy_tls_layer);
                 response.status = 0;
                 return response, w2_http_client_response_header_timeout_error();
             }
@@ -2528,10 +2529,10 @@ fn w2_http_client_exchange_with_host_ascii<InfoCallback: fn(ClientCallbackEvent,
                 client_deadline_limited = false;
             }
         }
-        let count, read_error = http::take(session, buffer);
+        let count, read_error = w2_http_client_take(session, proxy_tls_layer, buffer);
         session.ms = original_session_timeout;
         if read_error.code != 0 {
-            http::hangup(session);
+            w2_http_client_hangup(session, proxy_tls_layer);
             response.status = 0;
             if read_error.code == http::ETIMEDOUT && client_deadline_limited {
                 return response, w2_http_client_client_timeout_error();
@@ -2551,7 +2552,7 @@ fn w2_http_client_exchange_with_host_ascii<InfoCallback: fn(ClientCallbackEvent,
             ) { event, cookies => InfoCallback(event, cookies) };
             informational_scan = next_scan;
             if informational_error.code != 0 {
-                http::hangup(session);
+                w2_http_client_hangup(session, proxy_tls_layer);
                 response.status = 0;
                 return response, informational_error;
             }
@@ -2560,7 +2561,7 @@ fn w2_http_client_exchange_with_host_ascii<InfoCallback: fn(ClientCallbackEvent,
         } else if w2_http_client_response_header_limit_exceeded(
             raw, response_header_limit, response_header_limit_state,
         ) {
-            http::hangup(session);
+            w2_http_client_hangup(session, proxy_tls_layer);
             return response, w2_http_client_policy_error("response headers exceeded");
         } else {
             response_headers_ready = response_header_limit_state.Complete;
@@ -2570,7 +2571,7 @@ fn w2_http_client_exchange_with_host_ascii<InfoCallback: fn(ClientCallbackEvent,
         let read = ReadResponse(response_raw, count == 0, method == "HEAD", session.max_body, response);
         if read == http::READ_COMPLETE || read == http::READ_AT_CLOSE {
             if !w2_http_client_copy_response_trailers(raw, method == "HEAD", response.status, trailers) {
-                http::hangup(session);
+                w2_http_client_hangup(session, proxy_tls_layer);
                 response.status = 0;
                 return response, w2_http_client_policy_error("response trailers");
             }
@@ -2578,7 +2579,7 @@ fn w2_http_client_exchange_with_host_ascii<InfoCallback: fn(ClientCallbackEvent,
             if proxy_connect || read == http::READ_AT_CLOSE || response.status == 101 ||
                 has_connection && w2_http_client_connection_has_close(connection) ||
                 w2_http_client_request_connection_closes(headers) {
-                http::hangup(session);
+                w2_http_client_hangup(session, proxy_tls_layer);
             }
             if w2_http_client_should_add_gzip(method, headers) {
                 let content_encoding, has_content_encoding = http::header(response, "Content-Encoding");
@@ -2598,7 +2599,7 @@ fn w2_http_client_exchange_with_host_ascii<InfoCallback: fn(ClientCallbackEvent,
             return response, w2_http_client_no_error();
         }
         if read != http::INCOMPLETE || count == 0 {
-            http::hangup(session);
+            w2_http_client_hangup(session, proxy_tls_layer);
             response.status = 0;
             return response, w2_http_client_policy_error("response");
         }
@@ -2616,6 +2617,127 @@ fn w2_http_client_proxy_connect_authority(target: http::Url) -> u8[>..] {
     }
     format(authority, ":", target.port);
     return authority;
+}
+
+fn w2_http_client_hangup(session: http::Session&, layer: ProxyTLSLayer&) {
+    if tls::ok(layer.outer) {
+        tls::free(layer.outer);
+        layer.outer = tls::Conn { .. };
+    }
+    layer.active = false;
+    http::hangup(session);
+}
+
+fn w2_http_client_put(
+    session: http::Session&,
+    layer:   ProxyTLSLayer&,
+    bytes:   const u8[:],
+) -> http::Error {
+    if !layer.active { return http::put(session, bytes); }
+    guard tls::write(session.c, bytes) == bytes.len else { return w2_http_client_policy_error("tls"); }
+    var inner_wire: u8[16384] = [0; 16384];
+    loop {
+        let count = tls::drain(session.c, inner_wire);
+        if count == 0 { return w2_http_client_no_error(); }
+        if count < 0 { return w2_http_client_policy_error("tls"); }
+        guard tls::write(layer.outer, inner_wire[..count]) == count else {
+            return w2_http_client_policy_error("tls");
+        }
+        let flush_error = w2_http_client_flush_tls_socket(session, layer.outer);
+        if flush_error.code != 0 { return flush_error; }
+    }
+}
+
+fn w2_http_client_take(
+    session: http::Session&,
+    layer:   ProxyTLSLayer&,
+    buffer:  u8[:],
+) -> i64, http::Error {
+    if !layer.active { return http::take(session, buffer); }
+    var outer_plain: u8[16384] = [0; 16384];
+    loop {
+        let count = tls::read(session.c, buffer);
+        if count > 0 { return count, w2_http_client_no_error(); }
+        if count == tls::CLOSED { return 0, w2_http_client_no_error(); }
+        if count != tls::WANT_INPUT { return 0, w2_http_client_policy_error("tls"); }
+        let outer_count, outer_error = w2_http_client_take_outer(session, layer.outer, outer_plain);
+        if outer_error.code != 0 { return 0, outer_error; }
+        if outer_count == 0 {
+            return 0, http::Error { call: "recv", code: http::ECONNRESET };
+        }
+        if tls::feed(session.c, outer_plain[..outer_count]) != outer_count {
+            return 0, w2_http_client_policy_error("tls");
+        }
+    }
+}
+
+fn w2_http_client_flush_tls_socket(session: http::Session&, conn: tls::Conn) -> http::Error {
+    var wire: u8[16384] = [0; 16384];
+    loop {
+        let count = tls::drain(conn, wire);
+        if count == 0 { return w2_http_client_no_error(); }
+        if count < 0 { return w2_http_client_policy_error("tls"); }
+        let send_error = http::send_all(session.s, wire[..count], session.ms);
+        if send_error.code != 0 { return send_error; }
+    }
+}
+
+fn w2_http_client_take_outer(
+    session: http::Session&,
+    outer:   tls::Conn,
+    buffer:  u8[:],
+) -> i64, http::Error {
+    var wire: u8[16384] = [0; 16384];
+    loop {
+        let count = tls::read(outer, buffer);
+        let flush_error = w2_http_client_flush_tls_socket(session, outer);
+        if flush_error.code != 0 { return 0, flush_error; }
+        if count > 0 { return count, w2_http_client_no_error(); }
+        if count == tls::CLOSED { return 0, w2_http_client_no_error(); }
+        if count != tls::WANT_INPUT { return 0, w2_http_client_policy_error("tls"); }
+        let received = http::recv(session.s, wire, session.ms);
+        if received <= 0 {
+            return 0, http::Error {
+                call: "recv", code: if received == 0 { http::ECONNRESET } else { -received },
+            };
+        }
+        if tls::feed(outer, wire[..received]) != received {
+            return 0, w2_http_client_policy_error("tls");
+        }
+    }
+}
+
+fn w2_http_client_nested_tls_handshake(
+    session:  http::Session&,
+    layer:    ProxyTLSLayer&,
+    buffered: const u8[:],
+) -> http::Error {
+    if buffered.len > 0 && tls::feed(session.c, buffered) != buffered.len {
+        return w2_http_client_policy_error("tls");
+    }
+    var outer_plain: u8[16384] = [0; 16384];
+    loop {
+        let handshake = tls::handshake(session.c);
+        var inner_wire: u8[16384] = [0; 16384];
+        loop {
+            let count = tls::drain(session.c, inner_wire);
+            if count == 0 { break; }
+            if count < 0 { return w2_http_client_policy_error("tls"); }
+            if tls::write(layer.outer, inner_wire[..count]) != count {
+                return w2_http_client_policy_error("tls");
+            }
+            let flush_error = w2_http_client_flush_tls_socket(session, layer.outer);
+            if flush_error.code != 0 { return flush_error; }
+        }
+        if handshake == 0 { return w2_http_client_no_error(); }
+        if handshake != tls::WANT_INPUT { return w2_http_client_policy_error("tls"); }
+        let count, read_error = w2_http_client_take_outer(session, layer.outer, outer_plain);
+        if read_error.code != 0 { return read_error; }
+        if count == 0 { return http::Error { call: "recv", code: http::ECONNRESET }; }
+        if tls::feed(session.c, outer_plain[..count]) != count {
+            return w2_http_client_policy_error("tls");
+        }
+    }
 }
 
 fn w2_http_client_is_socks5_url(url: const u8[:]) -> bool {
@@ -2790,6 +2912,7 @@ fn w2_http_client_socks5_receive_exact(session: http::Session&, out: u8[:], size
 
 fn w2_http_client_open_proxy_tunnel<InfoCallback: fn(ClientCallbackEvent, const u8[:][>..]&) -> RedirectDecision>(
     session:               http::Session&,
+    layer:                 ProxyTLSLayer&,
     proxy_url:             const u8[:],
     proxy:                 http::Url,
     target:                http::Url,
@@ -2895,24 +3018,26 @@ fn w2_http_client_open_proxy_tunnel<InfoCallback: fn(ClientCallbackEvent, const 
             return w2_http_client_policy_error("proxy CONNECT rejected");
         }
 
-        if !tls::ok(session.ctx) {
-            http::hangup(session);
-            return w2_http_client_policy_error("tls");
-        }
-        session.c = tls::connect(session.ctx, target.host);
-        if !tls::ok(session.c) {
-            http::hangup(session);
-            return w2_http_client_policy_error("tls");
-        }
         let buffered_tls = raw[header_end + 4..];
-        if buffered_tls.len > 0 && tls::feed(session.c, buffered_tls) != buffered_tls.len {
-            http::hangup(session);
-            return w2_http_client_policy_error("tls");
-        }
-        let handshake_error = http::handshake(session);
-        if handshake_error.code != 0 {
-            http::hangup(session);
-            return handshake_error;
+        if proxy.secure {
+            if !tls::ok(session.ctx) { return w2_http_client_policy_error("tls"); }
+            layer.outer = session.c;
+            layer.active = true;
+            session.c = tls::Conn { .. };
+            let inner = tls::connect(session.ctx, target.host);
+            if !tls::ok(inner) { return w2_http_client_policy_error("tls"); }
+            session.c = inner;
+            let handshake_error = w2_http_client_nested_tls_handshake(session, layer, buffered_tls);
+            if handshake_error.code != 0 { return handshake_error; }
+        } else {
+            if !tls::ok(session.ctx) { return w2_http_client_policy_error("tls"); }
+            session.c = tls::connect(session.ctx, target.host);
+            if !tls::ok(session.c) { return w2_http_client_policy_error("tls"); }
+            if buffered_tls.len > 0 && tls::feed(session.c, buffered_tls) != buffered_tls.len {
+                return w2_http_client_policy_error("tls");
+            }
+            let handshake_error = http::handshake(session);
+            if handshake_error.code != 0 { return handshake_error; }
         }
         return w2_http_client_no_error();
     }
@@ -3081,6 +3206,7 @@ fn w2_http_client_scan_informational<InfoCallback: fn(ClientCallbackEvent, const
 
 fn w2_http_client_wait_for_continue<InfoCallback: fn(ClientCallbackEvent, const u8[:][>..]&) -> RedirectDecision>(
     session:                 http::Session&,
+    proxy_tls_layer:         ProxyTLSLayer&,
     raw:                     u8[>..]&,
     headers:                 const W2Http::HeaderField[:],
     response_header_limit:   i64,
@@ -3107,7 +3233,7 @@ fn w2_http_client_wait_for_continue<InfoCallback: fn(ClientCallbackEvent, const 
             }
         }
         session.ms = wait_ms;
-        let count, read_error = http::take(session, buffer);
+        let count, read_error = w2_http_client_take(session, proxy_tls_layer, buffer);
         session.ms = session_timeout;
         if read_error.code != 0 {
             if read_error.code == http::ETIMEDOUT {

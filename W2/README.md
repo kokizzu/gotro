@@ -689,7 +689,11 @@ for deterministic parity tests; shared rows are checked against Go's actual
 `net/http.ProxyFromEnvironment` in isolated processes. `DoWithProxyFromEnvironment`
 applies that selection to each redirect. A live integration confirms an
 environment-selected `socks5h` proxy carries a domain target through the SOCKS
-tunnel. HTTPS-proxy CONNECT (TLS inside TLS) remains unsupported. Six shared
+tunnel. HTTPS targets also work through HTTPS proxies: the client validates
+the proxy TLS peer, sends CONNECT inside that TLS connection, then validates
+the target TLS peer inside the tunnel. The redirect/TLS integration exercises
+redirects, CONNECT-only headers, an upload, certificate rejection, and the
+overall timeout through that nested connection. Six shared
 cases adapt Go's `TestRequestInvalidMethod`: GET and M-SEARCH are sent, while methods
 with spaces, slash, CRLF injection, or non-ASCII bytes are rejected before the
 peer receives a request. A shared 45-row fixture compares redirect
@@ -850,9 +854,8 @@ replayed for 307/308; it cannot represent Go's non-replayable reader without
 `GetBody`. The caller owns the `Session`, including its per-connect/send/read
 wait limit. All option wrappers can compose their behavior with an overall
 client timeout. Cookie-jar persistence, public-suffix enforcement, and
-request-context cancellation,
-HTTPS-proxy CONNECT (TLS inside TLS), body streaming/close behavior, transport
-retries and multi-connection pooling remain outside this client surface.
+request-context cancellation, body streaming/close behavior, transport retries
+and multi-connection pooling remain outside this client surface.
 The corresponding Go tests are outside the adapter contract: automatic HTTP/2
 (`TestTransportAutomaticHTTP2*`); bidirectional CONNECT and protocol upgrades
 (`TestTransportCONNECTBidi`, `TestTransportCONNECTRejected`,

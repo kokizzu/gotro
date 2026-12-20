@@ -635,9 +635,55 @@ fn verify_http_proxy(
     assert(untrusted_error.code != 0 && untrusted_response.status == 0);
 
     let https_response, https_error = W2HttpClient::DoWithHTTPProxy(
-        session, "GET", "https://origin.test:8443/proxy/tunnel", tls_proxy_url, [], "", "",
+        tls_session, "GET", str("https://127.0.0.1:", tls_port, "/proxy/nested"), tls_proxy_url, [], "", "",
     );
-    assert(https_error.code != 0 && https_error.call == "HTTPS proxy CONNECT unsupported" && https_response.status == 0);
+    assert(https_error.code == 0 && https_response.status == 200 && https_response.body == "nested-tls-ok");
+
+    let untrusted_proxy_response, untrusted_proxy_error = W2HttpClient::DoWithHTTPProxy(
+        session, "GET", str("https://127.0.0.1:", tls_port, "/proxy/nested"), tls_proxy_url, [], "", "",
+    );
+    assert(untrusted_proxy_error.code != 0 && untrusted_proxy_response.status == 0);
+
+    let untrusted_target_response, untrusted_target_error = W2HttpClient::DoWithHTTPProxy(
+        tls_session, "GET", str("https://wrong-name.invalid:", tls_port, "/proxy/nested"), tls_proxy_url, [], "", "",
+    );
+    assert(untrusted_target_error.code != 0 && untrusted_target_response.status == 0);
+
+    var nested_connect_headers: W2Http::HeaderField[>..] = [];
+    nested_connect_headers.push(W2Http::HeaderField {
+        Name: "X-Proxy-Mode", Value: "nested-connect", HasValue: true,
+    });
+    var nested_connect_callbacks = 0;
+    let redirect_response, redirect_error = W2HttpClient::DoWithHTTPProxyOnConnectResponse(
+        tls_session, "GET", str("https://127.0.0.1:", tls_port, "/proxy/nested-redirect"),
+        tls_proxy_url, nested_connect_headers, [], "", "",
+    ) { event =>
+        nested_connect_callbacks++;
+        if event.Status != 200 || event.ProxyURL != tls_proxy_url ||
+            event.TargetAuthority != str("127.0.0.1:", tls_port) {
+            http::Error { call: "nested proxy callback mismatch", code: 22 }
+        } else {
+            http::Error { .. }
+        }
+    };
+    assert(redirect_error.code == 0 && redirect_response.status == 200 &&
+        redirect_response.body == "nested-tls-redirect-ok" && nested_connect_callbacks == 2);
+
+    var nested_upload_headers: W2Http::HeaderField[>..] = [];
+    nested_upload_headers.push(W2Http::HeaderField {
+        Name: "Expect", Value: "100-continue", HasValue: true,
+    });
+    let upload_response, upload_error = W2HttpClient::DoWithHTTPProxy(
+        tls_session, "PUT", str("https://127.0.0.1:", tls_port, "/proxy/nested-upload"),
+        tls_proxy_url, nested_upload_headers, "text/plain", "nested-body",
+    );
+    assert(upload_error.code == 0 && upload_response.status == 200 && upload_response.body == "nested-upload-ok");
+
+    let timed_response, timed_error = W2HttpClient::DoWithHTTPProxyClientTimeout(
+        tls_session, "GET", str("https://127.0.0.1:", tls_port, "/proxy/nested-timeout"),
+        tls_proxy_url, [], "", "", 500,
+    );
+    assert(timed_error.code == http::ETIMEDOUT && timed_error.call == "Client.Timeout exceeded" && timed_response.status == 0);
 
     let direct_response, direct_error = W2HttpClient::DoWithHTTPProxy(
         session, "GET", "http://origin.test:8081/proxy/direct", "", [], "", "",
