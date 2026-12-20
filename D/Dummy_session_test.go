@@ -5,6 +5,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/kokizzu/gotro/M"
 	"github.com/kokizzu/gotro/T"
 )
 
@@ -179,6 +180,43 @@ func TestDummySessionJSONHelpers(t *testing.T) {
 	}
 	if !sess.SetJsonChecked("integer-json", `5`) || sess.Inc("integer-json") != 6 {
 		t.Fatal("Inc did not convert a JSON integer value")
+	}
+}
+
+func TestDummySessionMSXHelpers(t *testing.T) {
+	sess := NewDummy()
+	value := M.SX{
+		"name": "Ada",
+		"nested": map[string]any{
+			"active": true,
+		},
+	}
+	sess.SetMSX("profile", value)
+	if got := sess.GetMSX("profile"); !reflect.DeepEqual(got, value) {
+		t.Fatalf("GetMSX(profile) = %#v, want %#v", got, value)
+	}
+	sess.FadeMSX("temporary-profile", value, 60)
+	if got := sess.GetMSX("temporary-profile"); !reflect.DeepEqual(got, value) || sess.Expiry("temporary-profile") <= 0 {
+		t.Fatalf("GetMSX(temporary-profile) = %#v with expiry %d", got, sess.Expiry("temporary-profile"))
+	}
+	if !sess.SetAny("dynamic-msx", value) {
+		t.Fatal("SetAny(M.SX) failed")
+	}
+	if got := sess.GetMSX("dynamic-msx"); !reflect.DeepEqual(got, value) {
+		t.Fatalf("GetMSX(SetAny(M.SX)) = %#v, want %#v", got, value)
+	}
+
+	sess.SetStr("not-msx", "text")
+	if got := sess.GetMSX("not-msx"); len(got) != 0 {
+		t.Fatalf("GetMSX(non-map) = %#v, want empty", got)
+	}
+	if got := sess.GetMSX("missing"); len(got) != 0 {
+		t.Fatalf("GetMSX(missing) = %#v, want empty", got)
+	}
+
+	sess.SetMSX("nil-msx", nil)
+	if got := sess.GetMSX("nil-msx"); got != nil {
+		t.Fatalf("GetMSX(nil) = %#v, want nil", got)
 	}
 }
 

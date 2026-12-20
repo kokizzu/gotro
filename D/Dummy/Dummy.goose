@@ -12,6 +12,7 @@ const ValueKindFloat:   u8 = 3;
 const ValueKindBool:    u8 = 4;
 const ValueKindJson:    u8 = 5;
 const ValueKindAny:     u8 = 6;
+const ValueKindMSX:     u8 = 7;
 
 // Value stores typed session values and owned MessagePack bytes for X::Any.
 // JSON is validated and preserved as its original text. The text field is last
@@ -61,6 +62,30 @@ fn Bool(value: bool) -> Value {
 
 fn AnyValue(value: X::Any&) -> Value {
     return Value { kind: ValueKindAny, text: X::AnyMessagePack(value) };
+}
+
+fn dummy_msx_valid(value: X::Any&) -> bool {
+    if !X::AnyIsValid(value) { return false; }
+    if X::AnyKind(value) == X::AnyKindNil { return true; }
+    if X::AnyKind(value) != X::AnyKindMap { return false; }
+    let encoded = X::AnyToMsgp(value);
+    let count, start, valid = S::MsgpMapHeaderAt(encoded, 0);
+    if !valid { return false; }
+    var cursor = start;
+    for _ in count {
+        let key, key_valid = S::MsgpReadValue(encoded, cursor);
+        if !key_valid || key.kind != S::MSGP_STRING { return false; }
+        let next, value_valid = S::MsgpValueEnd(encoded, key.next);
+        if !value_valid { return false; }
+        cursor = next;
+    }
+    return cursor == encoded.len;
+}
+
+fn dummy_msx_payload_valid(payload: const u8[:]) -> bool {
+    if payload.len == 0 { return true; }
+    let value, valid = X::AnyFromMsgp(payload);
+    return valid && dummy_msx_valid(value);
 }
 
 fn Json(value: const u8[:]) -> Value, bool {
@@ -229,6 +254,7 @@ fn FadeValue(session: Session&, key: const u8[:], value: Value, seconds: i64) {
         let _, valid = X::AnyFromMsgp(value.text);
         if !valid { return; }
     }
+    if value.kind == ValueKindMSX && !dummy_msx_payload_valid(value.text) { return; }
     store(session, key, value, epoch() + seconds, true);
 }
 
@@ -263,6 +289,14 @@ fn FadeAny(session: Session&, key: const u8[:], value: X::Any&, seconds: i64) ->
     return true;
 }
 
+fn FadeMSX(session: Session&, key: const u8[:], value: X::Any&, seconds: i64) -> bool {
+    if !dummy_msx_valid(value) { return false; }
+    var stored = Value { kind: ValueKindMSX, .. };
+    if X::AnyKind(value) != X::AnyKindNil { stored.text = X::AnyToMsgp(value); }
+    FadeValue(session, key, copy(stored), seconds);
+    return true;
+}
+
 fn FadeJson(session: Session&, key: const u8[:], value: const u8[:], seconds: i64) -> bool {
     let typed_value, valid = Json(value);
     if !valid { return false; }
@@ -291,6 +325,15 @@ fn GetAny(session: Session&, key: const u8[:]) -> X::Any, bool {
     let value = GetValue(session, key);
     if value.kind != ValueKindAny { return X::AnyNull(), false; }
     return X::AnyFromMsgp(value.text);
+}
+
+fn GetMSX(session: Session&, key: const u8[:]) -> X::Any, bool {
+    let value = GetValue(session, key);
+    if value.kind == ValueKindMSX && value.text.len == 0 { return X::AnyNull(), true; }
+    if value.kind != ValueKindMSX && value.kind != ValueKindAny { return X::AnyNull(), false; }
+    let result, valid = X::AnyFromMsgp(value.text);
+    if !valid || !dummy_msx_valid(result) { return X::AnyNull(), false; }
+    return result, true;
 }
 
 fn GetString(session: Session&, key: const u8[:]) -> u8[>..] {
@@ -384,6 +427,7 @@ fn SetValue(session: Session&, key: const u8[:], value: Value) {
         let _, valid = X::AnyFromMsgp(value.text);
         if !valid { return; }
     }
+    if value.kind == ValueKindMSX && !dummy_msx_payload_valid(value.text) { return; }
     store(session, key, value, 0, false);
 }
 
@@ -414,6 +458,14 @@ fn SetBool(session: Session&, key: const u8[:], value: bool) {
 fn SetAny(session: Session&, key: const u8[:], value: X::Any&) -> bool {
     if !X::AnyIsValid(value) { return false; }
     SetValue(session, key, AnyValue(value));
+    return true;
+}
+
+fn SetMSX(session: Session&, key: const u8[:], value: X::Any&) -> bool {
+    if !dummy_msx_valid(value) { return false; }
+    var stored = Value { kind: ValueKindMSX, .. };
+    if X::AnyKind(value) != X::AnyKindNil { stored.text = X::AnyToMsgp(value); }
+    SetValue(session, key, copy(stored));
     return true;
 }
 
