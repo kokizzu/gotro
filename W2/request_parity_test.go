@@ -838,6 +838,48 @@ func TestW2SharedNetHTTPRequestURLStructParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPRequestURLResolveReferenceParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_request_url_resolve.tsv", 4, "|")
+	for _, fields := range rows {
+		t.Run(fields[0], func(t *testing.T) {
+			base, err := url.Parse(fields[1])
+			if err != nil {
+				t.Fatalf("parse base URL: %v", err)
+			}
+			reference, err := url.Parse(fields[2])
+			if err != nil {
+				t.Fatalf("parse reference URL: %v", err)
+			}
+			if got := base.String(); got != fields[1] {
+				t.Errorf("parsed base URL = %q, want %q", got, fields[1])
+			}
+			if got := reference.String(); got != fields[2] {
+				t.Errorf("parsed reference URL = %q, want %q", got, fields[2])
+			}
+			if got := base.ResolveReference(reference).String(); got != fields[3] {
+				t.Errorf("ResolveReference(%q) = %q, want %q", fields[2], got, fields[3])
+			}
+			if got, err := base.Parse(fields[2]); err != nil || got.String() != fields[3] {
+				t.Errorf("Parse(%q) = (%q, %v), want (%q, nil)", fields[2], got, err, fields[3])
+			}
+		})
+	}
+	if len(rows) != 26 {
+		t.Fatalf("URL ResolveReference fixture cases = %d, want 26", len(rows))
+	}
+	for _, raw := range []string{
+		"/bad%ZZ", "/#bad%ZZ", "http://user:%ZZ@example.test/", "1foo:bar",
+		"http://[::1", "http://host:bad", "/bad\npath",
+	} {
+		if _, err := url.Parse(raw); err == nil {
+			t.Errorf("url.Parse(%q) accepted malformed component escape", raw)
+		}
+	}
+	if parsed, err := url.Parse("/?tag=%ZZ"); err != nil || parsed.String() != "/?tag=%ZZ" {
+		t.Errorf("url.Parse of malformed query = (%v, %v), want raw query preserved", parsed, err)
+	}
+}
+
 func TestW2SharedNetHTTPRequestURLEscapedPathParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_request_url_escaped_path.tsv", 4, "|")
 	for _, fields := range rows {

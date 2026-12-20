@@ -2601,6 +2601,52 @@ fn main() {
     }
     assert(url_struct_cases == 21);
 
+    let url_resolve_fixture = L::ReadFile("W2/testdata/net_http_request_url_resolve.tsv");
+    assert(url_resolve_fixture.len > 0);
+    let url_resolve_lines = S::Split(url_resolve_fixture, "\n");
+    var url_resolve_cases = 0;
+    for line_index in url_resolve_lines.len {
+        let line = url_resolve_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 4);
+        var base_url = W2::RequestURLInfo { .. };
+        var reference_url = W2::RequestURLInfo { .. };
+        var resolved_url = W2::RequestURLInfo { .. };
+        assert(W2::RequestURLParse(fields[1], base_url));
+        assert(W2::RequestURLParse(fields[2], reference_url));
+        assert(W2::RequestURLString(base_url) == fields[1]);
+        assert(W2::RequestURLString(reference_url) == fields[2]);
+        W2::RequestURLResolveReference(base_url, reference_url, resolved_url);
+        assert(W2::RequestURLString(resolved_url) == fields[3]);
+        url_resolve_cases++;
+    }
+    assert(url_resolve_cases == 26);
+    var invalid_url_path = W2::RequestURLInfo { .. };
+    assert(!W2::RequestURLParse("/bad%ZZ", invalid_url_path));
+    assert(invalid_url_path.Path.len == 0 && invalid_url_path.RawPath.len == 0);
+    var invalid_url_fragment = W2::RequestURLInfo { .. };
+    assert(!W2::RequestURLParse("/#bad%ZZ", invalid_url_fragment));
+    var invalid_userinfo_escape = W2::RequestURLInfo { .. };
+    assert(!W2::RequestURLParse("http://user:%ZZ@example.test/", invalid_userinfo_escape));
+    var invalid_relative_colon = W2::RequestURLInfo { .. };
+    assert(!W2::RequestURLParse("1foo:bar", invalid_relative_colon));
+    var invalid_host_bracket = W2::RequestURLInfo { .. };
+    assert(!W2::RequestURLParse("http://[::1", invalid_host_bracket));
+    var invalid_host_port = W2::RequestURLInfo { .. };
+    assert(!W2::RequestURLParse("http://host:bad", invalid_host_port));
+    var invalid_control = W2::RequestURLInfo { .. };
+    assert(!W2::RequestURLParse("/bad\npath", invalid_control));
+    var malformed_query_url = W2::RequestURLInfo { .. };
+    assert(W2::RequestURLParse("/?tag=%ZZ", malformed_query_url));
+    assert(W2::RequestURLString(malformed_query_url) == "/?tag=%ZZ");
+    var aliased_base = W2::RequestURLInfo { .. };
+    var alias_reference = W2::RequestURLInfo { .. };
+    assert(W2::RequestURLParse("http://a/b/c/d;p?q", aliased_base));
+    assert(W2::RequestURLParse("../g", alias_reference));
+    W2::RequestURLResolveReference(aliased_base, alias_reference, alias_reference);
+    assert(W2::RequestURLString(alias_reference) == "http://a/b/g");
+
     let url_escaped_path_fixture = L::ReadFile("W2/testdata/net_http_request_url_escaped_path.tsv");
     assert(url_escaped_path_fixture.len > 0);
     let url_escaped_path_lines = S::Split(url_escaped_path_fixture, "\n");

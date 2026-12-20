@@ -6361,6 +6361,263 @@ fn RequestURLPassword(url: const RequestURLInfo&) -> u8[>..], bool {
     return str(url.Password), true;
 }
 
+// RequestURLParse fills caller-owned fields from a valid URL reference,
+// matching net/url.Parse for path, authority, query, opaque, and fragment
+// components. Query escapes remain raw, as they do in url.URL.
+fn RequestURLParse(raw_reference: const u8[:], result: RequestURLInfo&) -> bool {
+    request_url_parse_components([], false, result);
+    if !request_url_parse_input_valid(raw_reference) { return false; }
+    let fragment_at = find(raw_reference, "#");
+    let without_fragment = if fragment_at < 0 { raw_reference } else { raw_reference[..fragment_at] };
+    if without_fragment.len >= 2 && without_fragment[0] == '/' && without_fragment[1] == '/' &&
+        (without_fragment.len == 2 || without_fragment[2] != '/') {
+        request_url_parse_components(str("http:", without_fragment), false, result);
+        result.Scheme = "";
+    } else {
+        request_url_parse_components(without_fragment, false, result);
+    }
+
+    if fragment_at >= 0 {
+        let raw_fragment = raw_reference[fragment_at + 1..];
+        if !http::decode(raw_fragment, result.Fragment, false) {
+            request_url_parse_components([], false, result);
+            return false;
+        }
+        if RequestURLEscapedFragment(result) != raw_fragment { result.RawFragment = str(raw_fragment); }
+    }
+    return true;
+}
+
+fn request_url_parse_input_valid(raw_reference: const u8[:]) -> bool {
+    for byte in raw_reference { if byte < 0x20 || byte == 0x7F { return false; } }
+    let fragment_at = find(raw_reference, "#");
+    let without_fragment = if fragment_at < 0 { raw_reference } else { raw_reference[..fragment_at] };
+    let query_at = find(without_fragment, "?");
+    let escaped_components = if query_at < 0 { without_fragment } else { without_fragment[..query_at] };
+    if !request_url_percent_escapes_valid(escaped_components) { return false; }
+    if fragment_at >= 0 && !request_url_percent_escapes_valid(raw_reference[fragment_at + 1..]) {
+        return false;
+    }
+
+    let scheme_end = request_url_scheme_end(escaped_components);
+    if scheme_end < 0 && !starts_with(escaped_components, "/") {
+        let slash = find(escaped_components, "/");
+        let first_segment = if slash < 0 { escaped_components } else { escaped_components[..slash] };
+        if find(first_segment, ":") >= 0 { return false; }
+    }
+
+    var authority_start = -1;
+    var scheme: const u8[:] = escaped_components[..0];
+    if scheme_end > 0 {
+        scheme = escaped_components[..scheme_end];
+        if escaped_components.len >= scheme_end + 3 && escaped_components[scheme_end + 1] == '/' &&
+            escaped_components[scheme_end + 2] == '/' {
+            authority_start = scheme_end + 3;
+        }
+    } else if starts_with(escaped_components, "//") && !starts_with(escaped_components, "///") {
+        authority_start = 2;
+    }
+    if authority_start >= 0 {
+        let slash = find(escaped_components[authority_start..], "/");
+        let authority_end = if slash < 0 { escaped_components.len } else { authority_start + slash };
+        if !request_url_authority_is_valid(scheme, escaped_components[authority_start..authority_end]) {
+            return false;
+        }
+    }
+    return true;
+}
+
+fn request_url_authority_is_valid(scheme: const u8[:], authority: const u8[:]) -> bool {
+    var at = -1;
+    for index in authority.len { if authority[index] == '@' { at = index; } }
+    let host = if at < 0 { authority } else { authority[at + 1..] };
+    if at >= 0 {
+        for byte in authority[..at] {
+            let alpha = (byte >= 'a' && byte <= 'z') || (byte >= 'A' && byte <= 'Z');
+            let digit = byte >= '0' && byte <= '9';
+            if !alpha && !digit && byte != '-' && byte != '.' && byte != '_' && byte != ':' &&
+                byte != '~' && byte != '!' && byte != '$' && byte != '&' && byte != '\'' &&
+                byte != '(' && byte != ')' && byte != '*' && byte != '+' && byte != ',' &&
+                byte != ';' && byte != '=' && byte != '%' && byte != '@' {
+                return false;
+            }
+        }
+    }
+    if host.len == 0 { return true; }
+    if host[0] == '[' {
+        let close = find(host, "]");
+        if close <= 1 || find(host[close + 1..], "[") >= 0 { return false; }
+        let suffix = host[close + 1..];
+        if suffix.len == 0 { return true; }
+        if suffix[0] != ':' { return false; }
+        return request_url_port_is_valid(suffix[1..]);
+    }
+    if find(host, "[") >= 0 || find(host, "]") >= 0 { return false; }
+    var colon = -1;
+    var colon_count = 0;
+    for index in host.len {
+        if host[index] == ':' { colon = index; colon_count++; }
+    }
+    if colon_count > 1 && (scheme == "http" || scheme == "https") { return false; }
+    if colon >= 0 && !request_url_port_is_valid(host[colon + 1..]) { return false; }
+    return true;
+}
+
+fn request_url_port_is_valid(port: const u8[:]) -> bool {
+    for byte in port { if byte < '0' || byte > '9' { return false; } }
+    return true;
+}
+
+// RequestURLResolveReference fills caller-owned storage with the result of
+// url.URL.ResolveReference, including query and fragment inheritance.
+fn RequestURLResolveReference(
+    base:      const RequestURLInfo&,
+    reference: const RequestURLInfo&,
+    result:    RequestURLInfo&,
+) {
+    var base_value = RequestURLInfo { .. };
+    var reference_value = RequestURLInfo { .. };
+    request_url_info_copy(base, base_value);
+    request_url_info_copy(reference, reference_value);
+    request_url_info_copy(reference_value, result);
+    if reference_value.Scheme.len == 0 { result.Scheme = str(base_value.Scheme); }
+
+    if reference_value.Scheme.len > 0 || reference_value.Host.len > 0 || reference_value.UserPresent {
+        let path = request_url_resolve_path(RequestURLEscapedPath(reference_value), []);
+        request_url_set_escaped_path(path, result);
+        return;
+    }
+    if reference_value.Opaque.len > 0 {
+        result.User = [];
+        result.Password = [];
+        result.UserPresent = false;
+        result.PasswordSet = false;
+        result.Host = [];
+        result.Path = [];
+        result.RawPath = [];
+        return;
+    }
+    if reference_value.Path.len == 0 && !reference_value.ForceQuery && reference_value.RawQuery.len == 0 {
+        result.RawQuery = str(base_value.RawQuery);
+        if reference_value.Fragment.len == 0 {
+            result.Fragment = str(base_value.Fragment);
+            result.RawFragment = str(base_value.RawFragment);
+        }
+    }
+    if reference_value.Path.len == 0 && base_value.Opaque.len > 0 {
+        result.Opaque = str(base_value.Opaque);
+        result.User = [];
+        result.Password = [];
+        result.UserPresent = false;
+        result.PasswordSet = false;
+        result.Host = [];
+        result.Path = [];
+        result.RawPath = [];
+        return;
+    }
+
+    result.Host = str(base_value.Host);
+    result.User = str(base_value.User);
+    result.Password = str(base_value.Password);
+    result.UserPresent = base_value.UserPresent;
+    result.PasswordSet = base_value.PasswordSet;
+    let path = request_url_resolve_path(RequestURLEscapedPath(base_value), RequestURLEscapedPath(reference_value));
+    request_url_set_escaped_path(path, result);
+}
+
+fn request_url_info_copy(source: const RequestURLInfo&, destination: RequestURLInfo&) {
+    destination.Scheme = str(source.Scheme);
+    destination.Opaque = str(source.Opaque);
+    destination.User = str(source.User);
+    destination.Password = str(source.Password);
+    destination.UserPresent = source.UserPresent;
+    destination.PasswordSet = source.PasswordSet;
+    destination.Host = str(source.Host);
+    destination.Path = str(source.Path);
+    destination.RawPath = str(source.RawPath);
+    destination.OmitHost = source.OmitHost;
+    destination.ForceQuery = source.ForceQuery;
+    destination.RawQuery = str(source.RawQuery);
+    destination.Fragment = str(source.Fragment);
+    destination.RawFragment = str(source.RawFragment);
+}
+
+fn request_url_percent_escapes_valid(value: const u8[:]) -> bool {
+    var index = 0;
+    while index < value.len {
+        if value[index] == '%' {
+            if index + 2 >= value.len || request_url_hex_value(value[index + 1]) < 0 ||
+                request_url_hex_value(value[index + 2]) < 0 {
+                return false;
+            }
+            index += 3;
+        } else { index++; }
+    }
+    return true;
+}
+
+fn request_url_set_escaped_path(raw_path: const u8[:], result: RequestURLInfo&) {
+    var decoded_path: u8[>..] = [];
+    if !http::decode(raw_path, decoded_path, false) {
+        result.Path = [];
+        result.RawPath = [];
+        return;
+    }
+    result.Path = str(decoded_path);
+    result.RawPath = if request_url_path_escape_is_canonical(raw_path, decoded_path) { [] } else { str(raw_path) };
+}
+
+fn request_url_resolve_path(base: const u8[:], reference: const u8[:]) -> u8[>..] {
+    var full: u8[>..] = [];
+    if reference.len == 0 { full.append(base); }
+    else if reference[0] != '/' {
+        var last_slash = -1;
+        for index in base.len { if base[index] == '/' { last_slash = index; } }
+        if last_slash >= 0 { full.append(base[..last_slash + 1]); }
+        full.append(reference);
+    } else { full.append(reference); }
+    if full.len == 0 { return []; }
+
+    var resolved: u8[>..] = [];
+    resolved.push('/');
+    var cursor = 0;
+    var first = true;
+    var trailing_dot_segment = false;
+    var found = true;
+    while found {
+        let slash = find(full[cursor..], "/");
+        found = slash >= 0;
+        let segment_end = if found { cursor + slash } else { full.len };
+        let dot_segment = full[cursor..segment_end] == ".";
+        let dotdot_segment = full[cursor..segment_end] == "..";
+        trailing_dot_segment = !found && (dot_segment || dotdot_segment);
+        if dot_segment { first = false; }
+        else if dotdot_segment {
+            var last_slash = -1;
+            for index in resolved[1..].len {
+                if resolved[index + 1] == '/' { last_slash = index; }
+            }
+            var shortened: u8[>..] = [];
+            if last_slash >= 0 { shortened.append(resolved[..last_slash + 1]); }
+            else { shortened.push('/'); }
+            resolved = copy(shortened);
+            first = resolved.len == 1;
+        } else {
+            if !first { resolved.push('/'); }
+            resolved.append(full[cursor..segment_end]);
+            first = false;
+        }
+        if found { cursor += slash + 1; }
+    }
+    if trailing_dot_segment { resolved.push('/'); }
+    if resolved.len > 1 && resolved[1] == '/' {
+        var trimmed: u8[>..] = [];
+        trimmed.append(resolved[1..]);
+        return trimmed;
+    }
+    return resolved;
+}
+
 fn request_url_host_port_colon(host: const u8[:]) -> i64 {
     var colon_at = -1;
     for index in host.len { if host[index] == ':' { colon_at = index; } }

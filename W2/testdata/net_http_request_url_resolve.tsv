@@ -1,0 +1,27 @@
+# name|base URL|reference|resolved URL
+absolute-url|http://foo.com?a=b|https://bar.com/?c=d|https://bar.com/?c=d
+path-absolute|http://foo.com/bar?a=b#f|/baz|http://foo.com/baz
+scheme-relative|https://foo.com/bar?a=b|//bar.com/quux|https://bar.com/quux
+path-relative|http://foo.com/bar/baz|quux|http://foo.com/bar/quux
+dotdot|http://foo.com/bar/baz|../quux|http://foo.com/quux
+dot|http://foo.com/bar|.|http://foo.com/
+query-only|http://a/b/c/d;p?q|?y|http://a/b/c/d;p?y
+fragment-only|http://a/b/c/d;p?q|#s|http://a/b/c/d;p?q#s
+empty-reference|http://a/b/c/d;p?q#s||http://a/b/c/d;p?q#s
+opaque-reference|http://foo.com/bar?a=b|mailto:foo@example.com|mailto:foo@example.com
+forced-empty-query|https://a/b/c/d;p?q#s|?|https://a/b/c/d;p?
+escaped-base-path|http://foo.com/foo%2fbar/|../baz|http://foo.com/baz
+escaped-relative-path|http://foo.com/1/2/3|./a%2f../../b/..%2fc|http://foo.com/1/2/b/..%2fc
+opaque-base-query|http:opaque?x=y#zzz|?a=b#frag|http:opaque?a=b#frag
+network-path-query|https://a/b|//g?q|https://g?q
+multiple-slashes|http://foo.com/bar|http://foo.com//baz|http://foo.com//baz
+embedded-dot-segments|http://foo.com/bar/baz|quux/./dotdot/../tail|http://foo.com/bar/quux/tail
+triple-dot|http://foo.com/bar|...|http://foo.com/...
+query-path-text|http://a/b/c/d;p?q|g?y/../x|http://a/b/c/g?y/../x
+semicolon-path|http://a/b/c/d;p?q|;x|http://a/b/c/;x
+escaped-fragment|http://example.org/|#!$&%27()*+,;=|http://example.org/#!$&%27()*+,;=
+inherit-userinfo|http://user:secret@foo.com/dir/file|next|http://user:secret@foo.com/dir/next
+reference-userinfo|http://foo.com/bar|http://name:pass@bar.com/x|http://name:pass@bar.com/x
+base-empty-query|http://a/path?||http://a/path
+reference-empty-query|http://a/path?old=1|?|http://a/path?
+empty-reference-opaque-base|http:opaque?x=y#zzz||http:opaque?x=y#zzz

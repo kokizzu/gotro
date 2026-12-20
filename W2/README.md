@@ -1139,6 +1139,7 @@ through `W2::BeginResponse` and verifies that both Go and Goose emit exactly one
 `RequestURLRedacted`, `RequestURLRequestURI`, `RequestURLRawQuery`,
 `RequestURLIsAbs`, `RequestURLHostname`, `RequestURLPort`,
 `RequestURLUsername`, `RequestURLPassword`,
+`RequestURLParse`, `RequestURLResolveReference`,
 `RequestIsAjax`, and `RequestFirstPath`. `RequestURL` keeps the raw
 request-target, including its query and percent-encoding. `RequestURLComponents`
 fills a caller-owned `RequestURLInfo` with parsed `url.URL` fields for
@@ -1157,6 +1158,14 @@ first-value lookup. They are separate from the fasthttp-style
 `url.Userinfo`; the password result includes a presence flag so an explicit
 empty password stays distinct from no password. Check `RequestURLInfo.UserPresent`
 to distinguish absent user-info from an empty username.
+`RequestURLParse` parses a URL reference into caller-owned `RequestURLInfo`;
+it preserves RawPath and RawFragment hints and leaves RawQuery undecoded, like
+`url.Parse`. It returns false for invalid control bytes, malformed component
+escapes, invalid bracket/port authority syntax, or a colon in the first
+relative-path segment. `RequestURLResolveReference` fills caller-owned output
+with Go's scheme, authority, dot-segment, query, and fragment resolution
+behavior. Shared cases cover 26 relative, absolute, scheme-relative, escaped,
+opaque, and inherited-reference forms.
 Request targets do not split fragments, matching Go's `ParseRequestURI` input
 contract; a literal `#` remains part of the path. `RequestURLInfo` and its
 helpers mirror selected `url.URL` fields and methods, but do not expose the
