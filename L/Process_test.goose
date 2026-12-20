@@ -11,7 +11,7 @@ fn main() {
 
     var opts = process::options();
     opts.timeout_ms = 1000;
-    let timed_command = LProcess::RunCmd("/usr/bin/printf", run_args, opts);
+    let timed_command = LProcess::RunCmdWithOptions("/usr/bin/printf", run_args, opts);
     assert(timed_command.status == process::ENDED && timed_command.output == "gotro-child-output");
 
     var pwd_args: const u8[:][>..] = [];
@@ -51,7 +51,7 @@ fn main() {
     pipe_sleep_args.push("5");
     var pipe_timeout = process::options();
     pipe_timeout.timeout_ms = 50;
-    let timed_pipe = LProcess::PipeRunCmd("/usr/bin/sleep", pipe_sleep_args, pipe_timeout);
+    let timed_pipe = LProcess::PipeRunCmdWithOptions("/usr/bin/sleep", pipe_sleep_args, pipe_timeout);
     assert(timed_pipe.status == process::STOPPED);
 
     print("Gotro Goose L process tests: ok");

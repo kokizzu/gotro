@@ -25,6 +25,11 @@ fn RunCmd(cmd: const u8[:], args: const u8[:][>..]&, opts: process::Options&) ->
     return CommandResult { status: child_result.status, code: child_result.code, output: copy(child_result.output) };
 }
 
+// RunCmdWithOptions mirrors Go's option-based entry point name.
+fn RunCmdWithOptions(cmd: const u8[:], args: const u8[:][>..]&, opts: process::Options&) -> CommandResult {
+    return RunCmd(cmd, args, opts);
+}
+
 // PipeRunCmd forwards the child's stdout and stderr as they arrive, then
 // returns its status and code. Ordering between the two streams is not retained.
 // It never invokes a shell.
@@ -75,4 +80,11 @@ fn PipeRunCmd(cmd: const u8[:], args: const u8[:][>..]&, opts: process::Options&
     if error_output.len > 0 { write_stderr(error_output); }
     process::free(child);
     return outcome;
+}
+
+// PipeRunCmdWithOptions mirrors Go's option-based streaming entry point name.
+// The Goose result retains status and code; it has no Go runtime error value.
+fn PipeRunCmdWithOptions(cmd: const u8[:], args: const u8[:][>..]&, opts: process::Options&) -> CommandResult {
+    let outcome = PipeRunCmd(cmd, args, opts);
+    return CommandResult { status: outcome.status, code: outcome.code };
 }

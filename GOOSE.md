@@ -883,8 +883,9 @@ cutset by decoded UTF-8 code points rather than individual bytes.
   Goose parent helpers can receive an explicit source location when the caller
   knows it. Runtime caller-chain and stack-trace introspection remain unavailable
   because Goose does not expose a runtime stack walk. Process execution lives
-  under `L::Process`; its timeout, working-directory, and environment options
-  now have additive Go counterparts in `L`. Goose returns its process status
+  under `L::Process`; `RunCmdWithOptions` and `PipeRunCmdWithOptions` mirror
+  Go's entry-point names and accept Goose `process::Options` for timeout,
+  working-directory, and environment settings. Goose returns process status
   and code, while the Go result also retains the underlying `error`.
   Goose also exposes Go's exact `PercentCPUWithMeter` name and retains
   `PercentCPU(meter)` as an alias.
