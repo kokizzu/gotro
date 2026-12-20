@@ -888,9 +888,11 @@ generated Referer is suppressed on an HTTPS-to-HTTP downgrade, while an
 explicit Referer header is preserved when redirect headers are copied, matching
 `net/http.Client`. A live TLS-to-HTTP redirect check covers that distinction.
 Sensitive-header redirect forwarding also follows Go's exact ASCII host
-comparison behavior. `W2::RequestURL` retains Go's raw `RequestURI`, but Goose
-does not construct a `url.URL`; `Request.Context` and `Request.Clone` also have
-no equivalent request-lifetime semantics. ServeMux matching returns named
+comparison behavior. `W2::RequestURL` retains Go's raw `RequestURI`, while
+`RequestURLPath` and `RequestURLRawQuery` expose Go's decoded `URL.Path` and
+raw `URL.RawQuery` for origin-form and absolute-form targets. Goose still does
+not construct a full `url.URL`; `Request.Context` and `Request.Clone` also
+have no equivalent request-lifetime semantics. ServeMux matching returns named
 path/value pairs through its separate helper instead of storing Go's
 `Request.PathValue` map. Reader inference and `GetBody` remain unavailable for
 buffered request bodies. Go's `Header.Clone` map-of-slices has no direct
@@ -1056,7 +1058,7 @@ malformed method, Host, and header cases remain 400. The W2 adapter now accepts
 malformed query escapes for Go-compatible partial `RequestParseForm` results
 while retaining the raw request target; malformed path escapes still return
 400. These cases are kept in the shared fixtures.
-`test-w2-parity` currently contains 116 shared Go-oracle test groups. All 95
+`test-w2-parity` currently contains 117 shared Go-oracle test groups. All 96
 checked-in `net_http_*` fixture files are consumed by a Goose parity test or
 local-peer integration. Other standard-library tests
 require APIs or protocols outside that surface, including HTTP/2, streaming
@@ -1083,8 +1085,12 @@ through `W2::BeginResponse` and verifies that both Go and Goose emit exactly one
 `Connection: close` field for an HTTP/1.0 response.
 
 `RequestOutputFormat`, `RequestDebug`, `RequestRawBody`, `RequestHost`,
-`RequestURL`, `RequestIsAjax`, and `RequestFirstPath`. `RequestURL` keeps the
-raw request-target, including its query and percent-encoding. `RequestProto`
+`RequestURL`, `RequestURLPath`, `RequestURLRawQuery`, `RequestIsAjax`, and
+`RequestFirstPath`. `RequestURL` keeps the raw request-target, including its
+query and percent-encoding; `RequestURLPath` returns the decoded path from
+origin-form or absolute-form targets, and `RequestURLRawQuery` returns the
+query without decoding it. The accessors do not construct a full `url.URL`.
+`RequestProto`
 accepts the connection's TLS state explicitly because the parsed `goose-http`
 request does not retain it; it also supports Fiber's `X-Forwarded-Proto`,
 `X-Forwarded-Protocol`, `X-Forwarded-Ssl`, and `X-Url-Scheme` headers.

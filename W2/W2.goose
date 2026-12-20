@@ -6115,6 +6115,53 @@ fn RequestURL(req: const http::Request&) -> u8[>..] {
     return str(req.target);
 }
 
+// RequestURLPath returns the decoded URL path from origin-form or absolute-form
+// request targets. Asterisk-form stays "*"; CONNECT authority-form has no path.
+fn RequestURLPath(req: const http::Request&) -> u8[>..] {
+    var target = req.target;
+    if target == "*" { return "*"; }
+    if req.method == "CONNECT" && find(target, "/") < 0 &&
+        find(target, "?") < 0 && find(target, "#") < 0 {
+        return "";
+    }
+
+    let scheme_end = find(target, "://");
+    if scheme_end >= 0 {
+        let authority_and_path = target[scheme_end + 3..];
+        var path_start = -1;
+        for index in authority_and_path.len {
+            if authority_and_path[index] == '/' {
+                path_start = index;
+                break;
+            }
+            if authority_and_path[index] == '?' || authority_and_path[index] == '#' { break; }
+        }
+        if path_start < 0 { return ""; }
+        target = authority_and_path[path_start..];
+    } else if target.len == 0 || target[0] != '/' {
+        return "";
+    }
+
+    var path_end = target.len;
+    let query = find(target, "?");
+    if query >= 0 && query < path_end { path_end = query; }
+    let fragment = find(target, "#");
+    if fragment >= 0 && fragment < path_end { path_end = fragment; }
+
+    var decoded: u8[>..] = [];
+    if !http::decode(target[..path_end], decoded, false) { return ""; }
+    return decoded;
+}
+
+// RequestURLRawQuery returns the raw query component without decoding it.
+fn RequestURLRawQuery(req: const http::Request&) -> u8[>..] {
+    let query = find(req.target, "?");
+    if query < 0 { return ""; }
+    let fragment = find(req.target[query + 1..], "#");
+    if fragment < 0 { return str(req.target[query + 1..]); }
+    return str(req.target[query + 1..query + 1 + fragment]);
+}
+
 // RequestProto matches Fiber's default proxy-scheme headers. The caller
 // supplies transport TLS state because goose-http requests do not retain it.
 fn RequestProto(req: const http::Request&, transport_tls: bool) -> u8[>..] {

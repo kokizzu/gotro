@@ -650,6 +650,30 @@ func TestW2SharedNetHTTPRequestProtoMajorParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPRequestURLPartsParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_request_url_parts.tsv", 5, "|")
+	for _, fields := range rows {
+		t.Run(fields[0], func(t *testing.T) {
+			rawRequest := fields[1] + " " + fields[2] + " HTTP/1.1\r\nHost: example.com\r\n\r\n"
+			request, err := http.ReadRequest(bufio.NewReader(strings.NewReader(rawRequest)))
+			if err != nil {
+				t.Fatalf("net/http.ReadRequest: %v", err)
+			}
+			defer request.Body.Close()
+			wantQuery := fields[4]
+			if wantQuery == "-" {
+				wantQuery = ""
+			}
+			if request.URL.Path != fields[3] || request.URL.RawQuery != wantQuery {
+				t.Errorf("net/http URL path/query = %q/%q, want %q/%q", request.URL.Path, request.URL.RawQuery, fields[3], wantQuery)
+			}
+		})
+	}
+	if len(rows) != 7 {
+		t.Fatalf("Request URL parts fixture cases = %d, want 7", len(rows))
+	}
+}
+
 func TestW2SharedNetHTTPCrossOriginProtectionParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_cross_origin_parity.tsv", 9, "|")
 	if len(rows) != 49 {

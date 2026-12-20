@@ -1,0 +1,8 @@
+# name|method|target|decoded URL.Path|URL.RawQuery (- means empty)
+origin-root|GET|/|/|-
+origin-empty-query-values|GET|/?empty=&flag&plus=a+b|/|empty=&flag&plus=a+b
+origin-escaped-path|GET|/files/a%2Fb/caf%C3%A9%2B?q=%2F|/files/a/b/café+|q=%2F
+origin-query-without-equals|GET|/search?term|/search|term
+absolute-path|GET|http://example.com/a%2Fb?x=1&x=2|/a/b|x=1&x=2
+absolute-query-only|GET|http://example.com?x=1||x=1
+asterisk|OPTIONS|*|*|-

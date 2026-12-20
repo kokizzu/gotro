@@ -2410,6 +2410,29 @@ fn main() {
     }
     assert(proto_major_cases == 4);
 
+    let url_parts_fixture = L::ReadFile("W2/testdata/net_http_request_url_parts.tsv");
+    assert(url_parts_fixture.len > 0);
+    let url_parts_lines = S::Split(url_parts_fixture, "\n");
+    var url_parts_cases = 0;
+    for line_index in url_parts_lines.len {
+        let line = url_parts_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 5);
+        let raw_request = str(fields[1], " ", fields[2], " HTTP/1.1\r\nHost: example.com\r\n\r\n");
+        let req, status = W2HttpServer::ParseRequest(raw_request);
+        if status != 200 {
+            print("Request URL parts fixture parse failed for ", fields[0], " with status ", status);
+            assert(false);
+        }
+        assert(W2::RequestURL(req) == fields[2]);
+        assert(W2::RequestURLPath(req) == fields[3]);
+        let want_query = if fields[4] == "-" { "" } else { fields[4] };
+        assert(W2::RequestURLRawQuery(req) == want_query);
+        url_parts_cases++;
+    }
+    assert(url_parts_cases == 7);
+
     let header_fixture = L::ReadFile("W2/testdata/net_http_header_parity.tsv");
     assert(header_fixture.len > 0);
     let header_lines = S::Split(header_fixture, "\n");

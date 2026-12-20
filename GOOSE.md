@@ -182,7 +182,9 @@ Goose's request model has no `ProtoMajor` field, so
 `W2HttpServer::RequestProtoMajor(request_text)` reads the major version from
 the same original request text. `PathValue` and `SetPathValue` expose Go's
 ServeMux wildcard and custom path-value behavior over the selected name/value
-pairs.
+pairs. `W2::RequestURLPath` and `RequestURLRawQuery` expose Go's decoded URL
+path and raw query for origin-form or absolute-form targets; Goose does not
+construct a full `url.URL` value.
 For malformed query escapes, the adapter validates an encoded copy but returns
 the original target; `W2Http::RequestParseForm` keeps valid pairs and reports a
 partial error like Go. Malformed path escapes remain rejected.
