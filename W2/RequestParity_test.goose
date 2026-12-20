@@ -2308,6 +2308,7 @@ fn main() {
         assert(W2::RequestURL(req) == fields[2]);
         assert(W2::RequestHost(req) == expected_host);
         assert(W2::RequestUserAgent(req) == expected_user_agent);
+        assert(W2::RequestReferer(req) == expected_referer);
         let referer, has_referer = W2::RequestHeader(req, "Referer");
         assert((has_referer && referer == expected_referer) || (!has_referer && expected_referer.len == 0));
         request_fields_cases++;

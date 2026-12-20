@@ -310,9 +310,11 @@ more useful; keep the source text alive and unchanged while reading the tree.
 `W.Context.ParamJsonStrArr`.
 
 For Fiber's common request fields, W2 provides `RequestSessionToken` (decoded
-query, then JSON/form body, then cookie), `RequestUserAgent`, `RequestHeader`,
-and `RequestHeaders`. `RequestHeader` returns an owned copy of the first
-matching value; `RequestHeaderValues` preserves all values in wire order.
+query, then JSON/form body, then cookie), `RequestUserAgent`, `RequestReferer`,
+`RequestHeader`, and `RequestHeaders`. `RequestReferer` returns the first
+matching field like Go `Request.Referer()`. `RequestHeader` returns an owned copy
+of the first matching value; `RequestHeaderValues` preserves all values in wire
+order.
 Both unfold obsolete continuation lines into one value separated by a space,
 while `req.fields` retains the original bytes. `RequestHeaders` snapshots
 headers with lowercase names like `W.Context.Headers`; repeated ordinary names

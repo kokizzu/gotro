@@ -140,8 +140,9 @@ sniffing through `W2Http::FinishResponse`, including Go's rule that a nonempty
 `Content-Encoding` suppresses automatic sniffing. Shared Go/Goose fixtures
 adapt the applicable request, header, cookie, response, and transfer cases from Go's
 `net/http` tests; `W2/README.md` maintains current per-fixture counts and known
-behavior differences. They cover parsed request fields, a 10-case `ReadRequest`
-field/body/trailer comparison, `Header.Get`/`Values`, request-cookie name/value/
+behavior differences. They cover parsed request fields (`RequestURI`, `Host`,
+`UserAgent`, and `Referer`), a 10-case `ReadRequest` field/body/trailer
+comparison, `Header.Get`/`Values`, request-cookie name/value/
 quoted triples, `Request.FormFile`
 metadata/content, response sniffing/body preservation, and malformed request
 framing. `W2HttpServer::ParseRequest` applies the Go server's

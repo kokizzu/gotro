@@ -4287,6 +4287,12 @@ fn RequestUserAgent(req: const http::Request&) -> u8[>..] {
     return value;
 }
 
+// RequestReferer returns the first Referer field, like net/http.Request.Referer.
+fn RequestReferer(req: const http::Request&) -> u8[>..] {
+    let value, _ = W2Http::RequestHeaderFirst(req, "Referer");
+    return value;
+}
+
 // RequestHeader returns an owned copy of the first matching header value.
 fn RequestHeader(req: const http::Request&, name: const u8[:]) -> u8[>..], bool {
     return W2Http::RequestHeaderFirst(req, name);
