@@ -10,7 +10,7 @@ import (
 	"github.com/ClickHouse/clickhouse-go/v2/lib/column"
 )
 
-const arrayMapNestedTupleFieldsType = "Tuple(values Array(Map(String, Array(Tuple(id Int32, scores Array(Int16), metadata Tuple(label String, details Nullable(Tuple(score Int16, marker String))), labels Map(String, Int16))))))"
+const arrayMapNestedTupleFieldsType = "Tuple(values Array(Map(String, Array(Tuple(id Int32, scores Array(Int16), metadata Tuple(label String, details Nullable(Tuple(score Int16, marker Tuple(depth Int16, note String)))), labels Map(String, Int16))))))"
 
 type arrayMapNestedTupleFieldsRow struct {
 	Values []map[string][]map[string]any `json:"values"`
@@ -33,8 +33,8 @@ func TestClickHouseArrayMapNestedTupleFieldsJSONParity(t *testing.T) {
 	rows := []map[string]any{
 		{"values": []map[string][]map[string]any{
 			{"records": {
-				{"id": int32(1), "scores": []int16{2, 3}, "metadata": map[string]any{"label": "alpha", "details": map[string]any{"score": int16(4), "marker": "deep-a"}}, "labels": map[string]int16{"a": 5}},
-				{"id": int32(2), "scores": []int16{}, "metadata": map[string]any{"label": "beta", "details": map[string]any{"score": int16(6), "marker": "deep-b"}}, "labels": map[string]int16{"b": 7}},
+				{"id": int32(1), "scores": []int16{2, 3}, "metadata": map[string]any{"label": "alpha", "details": map[string]any{"score": int16(4), "marker": map[string]any{"depth": int16(9), "note": "leaf-a"}}}, "labels": map[string]int16{"a": 5}},
+				{"id": int32(2), "scores": []int16{}, "metadata": map[string]any{"label": "beta", "details": map[string]any{"score": int16(6), "marker": map[string]any{"depth": int16(10), "note": "leaf-b"}}}, "labels": map[string]int16{"b": 7}},
 			}},
 			{},
 		}},

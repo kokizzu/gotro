@@ -938,7 +938,10 @@ fn main() {
         "Array(Map(String, Array(Tuple(id Int32, scores Array(Int16), metadata Tuple(label String, details Nullable(Tuple(score Int16, marker String))), labels Map(String, Int16)))))",
     );
     let _, unsupported_array_map_deep_tuple_field_arrays_supported = Native::clickhouse_native_array_map_json_type(
-        "Array(Map(String, Array(Tuple(id Int32, metadata Tuple(label String, details Tuple(deep Tuple(score Int16)))))))",
+        "Array(Map(String, Array(Tuple(id Int32, metadata Tuple(label String, details Tuple(deep Tuple(last Tuple(score Int16))))))))",
+    );
+    let _, array_map_deeper_tuple_field_arrays_supported = Native::clickhouse_native_array_map_json_type(
+        "Array(Map(String, Array(Tuple(id Int32, metadata Tuple(label String, details Nullable(Tuple(score Int16, marker Tuple(depth Int16, note String))))))))",
     );
     let array_map_tuple_fields, _, array_map_tuple_supported = Native::clickhouse_native_tuple_json_fields(
         "Tuple(values Array(Map(String, Nullable(String))))",
@@ -1056,6 +1059,7 @@ fn main() {
     assert(!unsupported_array_map_tuple_arrays_supported);
     assert(array_map_tuple_field_arrays_supported);
     assert(array_map_nested_tuple_field_arrays_supported);
+    assert(array_map_deeper_tuple_field_arrays_supported);
     assert(!unsupported_array_map_deep_tuple_field_arrays_supported);
     assert(array_map_tuple_supported && array_map_tuple_fields.len == 1);
     assert(array_map_array_tuple_supported && array_map_array_tuple_fields.len == 1);

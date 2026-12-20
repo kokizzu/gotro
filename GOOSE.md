@@ -40,9 +40,10 @@ migration CLI.
 ## Current coverage
 
 ClickHouse's supported nested JSON shapes and depth limits are documented in
-`D/Ch/README.md`. Tuple arrays used as `Array(Map(...))` values now also accept
-one additional nested Tuple layer with scalar or scalar-array leaves; deeper
-compound nesting in that specific shape remains unsupported.
+`D/Ch/README.md`. Tuple fields in `Array(Map(...))` values can contain a nested
+Tuple layer whose fields can contain one further Tuple layer; fields at that
+deepest level must be supported scalars. Deeper nesting and compound leaves in
+these further Tuple layers remain unsupported.
 
 | Go package | Goose coverage | Notes |
 | --- | --- | --- |
