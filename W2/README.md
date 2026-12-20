@@ -565,9 +565,10 @@ The 10 `ReadRequest` field/body cases check Go's `Close`, `ContentLength`, and
 body fixtures; these verify that fixed-length reading leaves following bytes
 alone and that the chunked trailer value is available after the final chunk.
 Goose keeps the request target as sent and exposes its parsed URL fields via
-`RequestURLComponents`; it does not return Go's `url.URL` type or methods. Its
-incremental `read_body` state machine does not expose the general
-`io.ReadCloser` methods or read/close error semantics of `Request.Body`.
+`RequestURLComponents`, with `RequestURLIsAbs`, `RequestURLHostname`, and
+`RequestURLPort` matching those `url.URL` methods. It does not return Go's
+`url.URL` type. Its incremental `read_body` state machine does not expose the
+general `io.ReadCloser` methods or read/close error semantics of `Request.Body`.
 `W2Http::ParseHTTPVersion` matches Go's exact `HTTP/X.Y` shape and returns
 zero values for malformed, signed, multi-digit, or otherwise unsupported forms;
 17 shared cases use Go's `request_test.go` table.
@@ -912,8 +913,10 @@ shared Go/Goose fixtures cover origin, absolute, CONNECT, and asterisk forms,
 including IPv6 zones, escaped hosts, opaque targets, and request-target `#`
 handling. `RequestURLPath` and `RequestURLRawQuery` return copies of the
 corresponding parsed fields. The result exposes URL fields rather than Go's
-`url.URL` methods. `RequestClone` does not provide Go's context propagation or
-streaming body lifecycle.
+`url.URL` type; `RequestURLIsAbs`, `RequestURLHostname`, and `RequestURLPort`
+mirror those common methods. Other `url.URL` methods are not exposed.
+`RequestClone` does not provide Go's context propagation or streaming body
+lifecycle.
 ServeMux matching returns named
 path/value pairs through its separate helper instead of storing Go's
 `Request.PathValue` map. Reader inference and `GetBody` remain unavailable for
@@ -1108,7 +1111,8 @@ through `W2::BeginResponse` and verifies that both Go and Goose emit exactly one
 `Connection: close` field for an HTTP/1.0 response.
 
 `RequestOutputFormat`, `RequestDebug`, `RequestRawBody`, `RequestHost`,
-`RequestClone`, `RequestURL`, `RequestURLComponents`, `RequestURLPath`, `RequestURLRawQuery`,
+`RequestClone`, `RequestURL`, `RequestURLComponents`, `RequestURLPath`,
+`RequestURLRawQuery`, `RequestURLIsAbs`, `RequestURLHostname`, `RequestURLPort`,
 `RequestIsAjax`, and `RequestFirstPath`. `RequestURL` keeps the raw
 request-target, including its query and percent-encoding. `RequestURLComponents`
 fills a caller-owned `RequestURLInfo` with parsed `url.URL` fields for

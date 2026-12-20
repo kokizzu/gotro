@@ -2545,7 +2545,7 @@ fn main() {
         let line = url_struct_lines[line_index];
         if line.len == 0 || line[0] == '#' { continue; }
         let fields = S::Split(line, "|");
-        assert(fields.len == 17);
+        assert(fields.len == 20);
         let raw_request = str(fields[1], " ", fields[2], " HTTP/1.1\r\nHost: fallback.example\r\n\r\n");
         let req, status = W2HttpServer::ParseRequest(raw_request);
         if status != 200 {
@@ -2568,6 +2568,9 @@ fn main() {
         assert(url_struct_parts.RawQuery == net_http_url_fixture_value(fields[14]));
         assert(url_struct_parts.Fragment == net_http_url_fixture_value(fields[15]));
         assert(url_struct_parts.RawFragment == net_http_url_fixture_value(fields[16]));
+        assert(W2::RequestURLIsAbs(url_struct_parts) == (fields[17] == "true"));
+        assert(W2::RequestURLHostname(url_struct_parts) == net_http_url_fixture_value(fields[18]));
+        assert(W2::RequestURLPort(url_struct_parts) == net_http_url_fixture_value(fields[19]));
         url_struct_cases++;
     }
     assert(url_struct_cases == 21);

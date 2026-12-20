@@ -192,7 +192,8 @@ absolute-form, CONNECT, and asterisk targets. `RequestURLPath` and
 `RequestURLRawQuery` return copies of the matching path/query fields. Shared
 fixtures cover escaped paths and hosts, IPv6 zones, opaque targets, and Go
 `ParseRequestURI`'s handling of request-target `#` as path content. This
-structure supplies fields rather than `url.URL` methods.
+structure supplies fields plus `RequestURLIsAbs`, `RequestURLHostname`, and
+`RequestURLPort` helpers for Go's matching `url.URL` methods.
 `W2::RequestClone` fills a caller-owned `RequestSnapshot` with owned method,
 target, and raw header bytes plus scalar framing fields. Six shared header
 cases and ten parsed-request cases compare its copied fields with Go
@@ -248,9 +249,11 @@ preface, and one valid chunked request that also carries a numeric
 The `ReadRequest` cases compare shared request metadata and fixed/chunked body
 consumption, including preservation of bytes after a fixed-length body and a
 chunked trailer value. Goose keeps the request target raw and exposes parsed
-URL fields through `W2::RequestURLComponents`; it does not return Go's
-`url.URL` type or methods. Its incremental body state machine does not provide
-Go's general `io.ReadCloser` interface or read/close error semantics.
+URL fields through `W2::RequestURLComponents`, along with
+`RequestURLIsAbs`/`RequestURLHostname`/`RequestURLPort` for those common
+`url.URL` methods. It does not return Go's `url.URL` type. Its incremental body
+state machine does not provide Go's general `io.ReadCloser` interface or
+read/close error semantics.
 The optional `W2HttpClient::Do` adapter also tests Go's default redirect policy
 for buffered requests: 45 shared method/status/body-policy cases, 16 multi-hop
 POST/DELETE sequences adapted from Go's `TestPostRedirects` and

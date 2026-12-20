@@ -773,7 +773,7 @@ func TestW2SharedNetHTTPRequestCloneParity(t *testing.T) {
 }
 
 func TestW2SharedNetHTTPRequestURLStructParity(t *testing.T) {
-	rows := readDelimitedParityRows(t, "net_http_request_url_struct.tsv", 17, "|")
+	rows := readDelimitedParityRows(t, "net_http_request_url_struct.tsv", 20, "|")
 	for _, fields := range rows {
 		t.Run(fields[0], func(t *testing.T) {
 			rawRequest := fields[1] + " " + fields[2] + " HTTP/1.1\r\nHost: fallback.example\r\n\r\n"
@@ -811,6 +811,10 @@ func TestW2SharedNetHTTPRequestURLStructParity(t *testing.T) {
 				request.URL.RawFragment != want(16) {
 				t.Errorf("URL = %#v (user=%q password=%q passwordSet=%t), want scheme=%q opaque=%q user=%q password=%q hasUser=%t hasPassword=%t host=%q path=%q rawPath=%q omitHost=%t forceQuery=%t rawQuery=%q fragment=%q rawFragment=%q",
 					request.URL, username, password, hasPassword, want(3), want(4), want(5), want(6), wantBool(7), wantBool(8), want(9), want(10), want(11), wantBool(12), wantBool(13), want(14), want(15), want(16))
+			}
+			if request.URL.IsAbs() != wantBool(17) || request.URL.Hostname() != want(18) || request.URL.Port() != want(19) {
+				t.Errorf("URL helpers = (%t, %q, %q), want (%t, %q, %q)",
+					request.URL.IsAbs(), request.URL.Hostname(), request.URL.Port(), wantBool(17), want(18), want(19))
 			}
 		})
 	}

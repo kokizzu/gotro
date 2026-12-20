@@ -6192,6 +6192,39 @@ fn RequestURLRawQuery(req: const http::Request&) -> u8[>..] {
     return copy(parts.RawQuery);
 }
 
+// RequestURLIsAbs matches url.URL.IsAbs: a nonempty scheme is absolute.
+fn RequestURLIsAbs(url: const RequestURLInfo&) -> bool {
+    return url.Scheme.len > 0;
+}
+
+// RequestURLHostname matches url.URL.Hostname, removing a valid numeric port
+// and any surrounding IPv6 brackets from the parsed host.
+fn RequestURLHostname(url: const RequestURLInfo&) -> u8[>..] {
+    let port_at = request_url_host_port_colon(url.Host);
+    let host = if port_at >= 0 { url.Host[..port_at] } else { url.Host };
+    if host.len >= 2 && host[0] == '[' && host[host.len - 1] == ']' {
+        return str(host[1..host.len - 1]);
+    }
+    return str(host);
+}
+
+// RequestURLPort matches url.URL.Port and returns only a numeric port.
+fn RequestURLPort(url: const RequestURLInfo&) -> u8[>..] {
+    let port_at = request_url_host_port_colon(url.Host);
+    if port_at < 0 { return []; }
+    return str(url.Host[port_at + 1..]);
+}
+
+fn request_url_host_port_colon(host: const u8[:]) -> i64 {
+    var colon_at = -1;
+    for index in host.len { if host[index] == ':' { colon_at = index; } }
+    if colon_at < 0 { return -1; }
+    for byte in host[colon_at + 1..] {
+        if byte < '0' || byte > '9' { return -1; }
+    }
+    return colon_at;
+}
+
 // RequestURLComponents maps the request-target to the fields Go stores in
 // Request.URL, including CONNECT authority form and opaque absolute URIs.
 // The caller owns and provides the root result storage.
