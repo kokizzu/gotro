@@ -6447,12 +6447,21 @@ fn request_url_authority_is_valid(scheme: const u8[:], authority: const u8[:]) -
     if host[0] == '[' {
         let close = find(host, "]");
         if close <= 1 || find(host[close + 1..], "[") >= 0 { return false; }
+        let literal = host[1..close];
+        let zone_at = find(literal, "%25");
+        let address = if zone_at < 0 { literal } else { literal[..zone_at] };
+        if !request_url_ipv6_is_valid(address) { return false; }
+        if zone_at >= 0 {
+            let zone = literal[zone_at + 3..];
+            if zone.len == 0 || !request_url_ipv6_zone_is_valid(zone) { return false; }
+        } else if find(literal, "%") >= 0 { return false; }
         let suffix = host[close + 1..];
         if suffix.len == 0 { return true; }
         if suffix[0] != ':' { return false; }
         return request_url_port_is_valid(suffix[1..]);
     }
     if find(host, "[") >= 0 || find(host, "]") >= 0 { return false; }
+    if !request_url_host_is_valid(host) { return false; }
     var colon = -1;
     var colon_count = 0;
     for index in host.len {
@@ -6461,6 +6470,119 @@ fn request_url_authority_is_valid(scheme: const u8[:], authority: const u8[:]) -
     if colon_count > 1 && (scheme == "http" || scheme == "https") { return false; }
     if colon >= 0 && !request_url_port_is_valid(host[colon + 1..]) { return false; }
     return true;
+}
+
+fn request_url_host_is_valid(host: const u8[:]) -> bool {
+    var index = 0;
+    while index < host.len {
+        let byte = host[index];
+        if byte == '%' {
+            if index + 2 >= host.len { return false; }
+            let high = request_url_hex_value(host[index + 1]);
+            let low = request_url_hex_value(host[index + 2]);
+            if high < 0 || low < 0 { return false; }
+            let decoded = (high << 4) | low;
+            if decoded < 128 && decoded != '%' { return false; }
+            index += 3;
+            continue;
+        }
+        if byte < 128 && !request_url_host_byte_is_valid(byte) { return false; }
+        index++;
+    }
+    return true;
+}
+
+fn request_url_host_byte_is_valid(byte: u8) -> bool {
+    let alpha = (byte >= 'a' && byte <= 'z') || (byte >= 'A' && byte <= 'Z');
+    let digit = byte >= '0' && byte <= '9';
+    return alpha || digit || byte == '-' || byte == '.' || byte == '_' || byte == '~' ||
+        byte == '!' || byte == '$' || byte == '&' || byte == '\'' || byte == '(' ||
+        byte == ')' || byte == '*' || byte == '+' || byte == ',' || byte == ';' ||
+        byte == '=' || byte == ':';
+}
+
+fn request_url_ipv6_zone_is_valid(zone: const u8[:]) -> bool {
+    var index = 0;
+    while index < zone.len {
+        let byte = zone[index];
+        if byte == '%' {
+            if index + 2 >= zone.len { return false; }
+            let high = request_url_hex_value(zone[index + 1]);
+            let low = request_url_hex_value(zone[index + 2]);
+            if high < 0 || low < 0 { return false; }
+            let decoded = (high << 4) | low;
+            if decoded < 128 && decoded != '%' && decoded != ' ' &&
+                !request_url_host_byte_is_valid(decoded as! u8) {
+                return false;
+            }
+            index += 3;
+            continue;
+        }
+        if byte < 128 && !request_url_host_byte_is_valid(byte) { return false; }
+        index++;
+    }
+    return true;
+}
+
+fn request_url_ipv6_is_valid(address: const u8[:]) -> bool {
+    if address.len == 0 { return false; }
+    let compression = find(address, "::");
+    if compression < 0 {
+        let _, count, valid = request_url_ipv6_side(address);
+        return valid && count == 8;
+    }
+    if find(address[compression + 2..], "::") >= 0 { return false; }
+    let left, left_count, left_valid = request_url_ipv6_side(address[..compression]);
+    let right, right_count, right_valid = request_url_ipv6_side(address[compression + 2..]);
+    return left_valid && right_valid && left_count + right_count < 8;
+}
+
+fn request_url_ipv6_side(side: const u8[:]) -> i64[8], i64, bool {
+    var groups: i64[8] = [0; 8];
+    if side.len == 0 { return groups, 0, true; }
+    let components = S::Split(side, ":");
+    var count = 0;
+    for component_index in components.len {
+        let component = components[component_index];
+        if component.len == 0 { return groups, count, false; }
+        if find(component, ".") >= 0 {
+            if component_index != components.len - 1 || count > 6 { return groups, count, false; }
+            let address, valid = request_url_ipv4_value(component);
+            if !valid { return groups, count, false; }
+            groups[count] = (address >> 16) & 65535;
+            groups[count + 1] = address & 65535;
+            count += 2;
+            continue;
+        }
+        if component.len > 4 || count >= 8 { return groups, count, false; }
+        var value = 0;
+        for byte in component {
+            let digit = request_url_hex_value(byte);
+            if digit < 0 { return groups, count, false; }
+            value = value * 16 + digit;
+        }
+        groups[count] = value;
+        count++;
+    }
+    return groups, count, true;
+}
+
+fn request_url_ipv4_value(address: const u8[:]) -> i64, bool {
+    let octets = S::Split(address, ".");
+    if octets.len != 4 { return 0, false; }
+    var value: i64 = 0;
+    for index in octets.len {
+        let octet = octets[index];
+        if octet.len == 0 || (octet.len > 1 && octet[0] == '0') { return 0, false; }
+        var part = 0;
+        for byte in octet {
+            if byte < '0' || byte > '9' { return 0, false; }
+            part = part * 10 + (byte - '0');
+            if part > 255 { return 0, false; }
+        }
+        value = (value << 8) | part;
+    }
+    return value, true;
 }
 
 fn request_url_port_is_valid(port: const u8[:]) -> bool {

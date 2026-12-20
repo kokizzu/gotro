@@ -25,3 +25,7 @@ reference-userinfo|http://foo.com/bar|http://name:pass@bar.com/x|http://name:pas
 base-empty-query|http://a/path?||http://a/path
 reference-empty-query|http://a/path?old=1|?|http://a/path?
 empty-reference-opaque-base|http:opaque?x=y#zzz||http:opaque?x=y#zzz
+ipv6-zone-authority|http://[fe80::1%25eth0]/a|b|http://[fe80::1%25eth0]/b
+ipv6-literal-authority|http://[::1]/a|b|http://[::1]/b
+ipv4-mapped-ipv6-authority|http://[::ffff:192.0.2.1]/a|b|http://[::ffff:192.0.2.1]/b
+escaped-unicode-host|http://b%C3%BCcher.example/a|b|http://b%C3%BCcher.example/b

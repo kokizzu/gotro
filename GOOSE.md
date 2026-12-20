@@ -200,10 +200,10 @@ returns both the value and its presence flag, and `UserPresent` distinguishes
 missing user-info from a present empty username.
 `RequestURLParse` fills a caller-owned `RequestURLInfo` from a URL reference,
 preserving escaped path and fragment hints and raw query text; it rejects
-invalid control bytes, malformed component escapes, invalid bracket/port
-authority syntax, and relative first-segment colons. `RequestURLResolveReference`
-fills caller-owned output using Go's scheme, authority, dot-segment,
-query-inheritance, and fragment-inheritance rules.
+invalid control bytes, malformed component escapes, invalid IPv6 literals,
+invalid host bytes, invalid ports, and relative first-segment colons.
+`RequestURLResolveReference` fills caller-owned output using Go's scheme,
+authority, dot-segment, query-inheritance, and fragment-inheritance rules.
 `RequestURLEscapedPath` matches `url.URL.EscapedPath` for valid raw paths and
 otherwise escapes the decoded path. `RequestURLRequestURI` matches
 `url.URL.RequestURI`, including opaque URLs, empty-path fallback, and forced

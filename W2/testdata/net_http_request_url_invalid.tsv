@@ -1,0 +1,15 @@
+# name|URL rejected by net/url.Parse
+bad-path-escape|/bad%ZZ
+bad-fragment-escape|/#bad%ZZ
+bad-userinfo-escape|http://user:%ZZ@example.test/
+relative-first-segment-colon|1foo:bar
+missing-ipv6-close|http://[::1
+invalid-port|http://host:bad
+non-ipv6-literal|http://[not-ipv6]/
+bracketed-ipv4|http://[192.0.2.1]/
+invalid-ipv6-hex|http://[2001:gggg::1]/
+host-caret|http://example.test^/
+host-backslash|http://example.test\path/
+escaped-ascii-host-byte|http://example.test%3A80/
+escaped-slash-in-zone|http://[fe80::1%25eth0%2F]/
+empty-ipv6-zone|http://[fe80::1%25]/

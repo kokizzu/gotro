@@ -1161,10 +1161,10 @@ to distinguish absent user-info from an empty username.
 `RequestURLParse` parses a URL reference into caller-owned `RequestURLInfo`;
 it preserves RawPath and RawFragment hints and leaves RawQuery undecoded, like
 `url.Parse`. It returns false for invalid control bytes, malformed component
-escapes, invalid bracket/port authority syntax, or a colon in the first
-relative-path segment. `RequestURLResolveReference` fills caller-owned output
-with Go's scheme, authority, dot-segment, query, and fragment resolution
-behavior. Shared cases cover 26 relative, absolute, scheme-relative, escaped,
+escapes, invalid IPv6 literals, invalid host bytes or ports, or a colon in the
+first relative-path segment. `RequestURLResolveReference` fills caller-owned
+output with Go's scheme, authority, dot-segment, query, and fragment resolution
+behavior. Shared cases cover 30 relative, absolute, scheme-relative, escaped,
 opaque, and inherited-reference forms.
 Request targets do not split fragments, matching Go's `ParseRequestURI` input
 contract; a literal `#` remains part of the path. `RequestURLInfo` and its

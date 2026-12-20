@@ -2621,22 +2621,24 @@ fn main() {
         assert(W2::RequestURLString(resolved_url) == fields[3]);
         url_resolve_cases++;
     }
-    assert(url_resolve_cases == 26);
-    var invalid_url_path = W2::RequestURLInfo { .. };
-    assert(!W2::RequestURLParse("/bad%ZZ", invalid_url_path));
-    assert(invalid_url_path.Path.len == 0 && invalid_url_path.RawPath.len == 0);
-    var invalid_url_fragment = W2::RequestURLInfo { .. };
-    assert(!W2::RequestURLParse("/#bad%ZZ", invalid_url_fragment));
-    var invalid_userinfo_escape = W2::RequestURLInfo { .. };
-    assert(!W2::RequestURLParse("http://user:%ZZ@example.test/", invalid_userinfo_escape));
-    var invalid_relative_colon = W2::RequestURLInfo { .. };
-    assert(!W2::RequestURLParse("1foo:bar", invalid_relative_colon));
-    var invalid_host_bracket = W2::RequestURLInfo { .. };
-    assert(!W2::RequestURLParse("http://[::1", invalid_host_bracket));
-    var invalid_host_port = W2::RequestURLInfo { .. };
-    assert(!W2::RequestURLParse("http://host:bad", invalid_host_port));
-    var invalid_control = W2::RequestURLInfo { .. };
-    assert(!W2::RequestURLParse("/bad\npath", invalid_control));
+    assert(url_resolve_cases == 30);
+    let invalid_url_fixture = L::ReadFile("W2/testdata/net_http_request_url_invalid.tsv");
+    assert(invalid_url_fixture.len > 0);
+    let invalid_url_lines = S::Split(invalid_url_fixture, "\n");
+    var invalid_url_cases = 0;
+    for line_index in invalid_url_lines.len {
+        let line = invalid_url_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 2);
+        var invalid_url = W2::RequestURLInfo { .. };
+        assert(!W2::RequestURLParse(fields[1], invalid_url));
+        assert(invalid_url.Path.len == 0 && invalid_url.RawPath.len == 0);
+        invalid_url_cases++;
+    }
+    assert(invalid_url_cases == 14);
+    var invalid_control_url = W2::RequestURLInfo { .. };
+    assert(!W2::RequestURLParse("/bad\npath", invalid_control_url));
     var malformed_query_url = W2::RequestURLInfo { .. };
     assert(W2::RequestURLParse("/?tag=%ZZ", malformed_query_url));
     assert(W2::RequestURLString(malformed_query_url) == "/?tag=%ZZ");

@@ -864,16 +864,20 @@ func TestW2SharedNetHTTPRequestURLResolveReferenceParity(t *testing.T) {
 			}
 		})
 	}
-	if len(rows) != 26 {
-		t.Fatalf("URL ResolveReference fixture cases = %d, want 26", len(rows))
+	if len(rows) != 30 {
+		t.Fatalf("URL ResolveReference fixture cases = %d, want 30", len(rows))
 	}
-	for _, raw := range []string{
-		"/bad%ZZ", "/#bad%ZZ", "http://user:%ZZ@example.test/", "1foo:bar",
-		"http://[::1", "http://host:bad", "/bad\npath",
-	} {
-		if _, err := url.Parse(raw); err == nil {
-			t.Errorf("url.Parse(%q) accepted malformed component escape", raw)
+	invalidRows := readDelimitedParityRows(t, "net_http_request_url_invalid.tsv", 2, "|")
+	if len(invalidRows) != 14 {
+		t.Fatalf("invalid URL fixture cases = %d, want 14", len(invalidRows))
+	}
+	for _, fields := range invalidRows {
+		if _, err := url.Parse(fields[1]); err == nil {
+			t.Errorf("url.Parse(%q) accepted malformed URL (%s)", fields[1], fields[0])
 		}
+	}
+	if _, err := url.Parse("/bad\npath"); err == nil {
+		t.Error("url.Parse accepted a control byte in path")
 	}
 	if parsed, err := url.Parse("/?tag=%ZZ"); err != nil || parsed.String() != "/?tag=%ZZ" {
 		t.Errorf("url.Parse of malformed query = (%v, %v), want raw query preserved", parsed, err)
