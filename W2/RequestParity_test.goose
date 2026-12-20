@@ -47,6 +47,10 @@ fn net_http_expected_values(raw: const u8[:]) -> A::StringList {
     return values;
 }
 
+fn net_http_url_fixture_value(raw: const u8[:]) -> const u8[:] {
+    return if raw == "-" { "" } else { raw };
+}
+
 fn net_http_sniff_hex_value(byte: u8) -> i64 {
     if byte >= '0' && byte <= '9' { return byte - '0'; }
     if byte >= 'a' && byte <= 'f' { return byte - 'a' + 10; }
@@ -2466,6 +2470,42 @@ fn main() {
         header_clone_cases++;
     }
     assert(header_clone_cases == 6);
+
+    let url_struct_fixture = L::ReadFile("W2/testdata/net_http_request_url_struct.tsv");
+    assert(url_struct_fixture.len > 0);
+    let url_struct_lines = S::Split(url_struct_fixture, "\n");
+    var url_struct_parts = W2::RequestURLInfo { .. };
+    var url_struct_cases = 0;
+    for line_index in url_struct_lines.len {
+        let line = url_struct_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 17);
+        let raw_request = str(fields[1], " ", fields[2], " HTTP/1.1\r\nHost: fallback.example\r\n\r\n");
+        let req, status = W2HttpServer::ParseRequest(raw_request);
+        if status != 200 {
+            print("Request URL struct fixture parse failed for ", fields[0], " with status ", status);
+            assert(false);
+        }
+        assert(W2::RequestURL(req) == fields[2]);
+        W2::RequestURLComponents(req, url_struct_parts);
+        assert(url_struct_parts.Scheme == net_http_url_fixture_value(fields[3]));
+        assert(url_struct_parts.Opaque == net_http_url_fixture_value(fields[4]));
+        assert(url_struct_parts.User == net_http_url_fixture_value(fields[5]));
+        assert(url_struct_parts.Password == net_http_url_fixture_value(fields[6]));
+        assert(url_struct_parts.UserPresent == (fields[7] == "true"));
+        assert(url_struct_parts.PasswordSet == (fields[8] == "true"));
+        assert(url_struct_parts.Host == net_http_url_fixture_value(fields[9]));
+        assert(url_struct_parts.Path == net_http_url_fixture_value(fields[10]));
+        assert(url_struct_parts.RawPath == net_http_url_fixture_value(fields[11]));
+        assert(url_struct_parts.OmitHost == (fields[12] == "true"));
+        assert(url_struct_parts.ForceQuery == (fields[13] == "true"));
+        assert(url_struct_parts.RawQuery == net_http_url_fixture_value(fields[14]));
+        assert(url_struct_parts.Fragment == net_http_url_fixture_value(fields[15]));
+        assert(url_struct_parts.RawFragment == net_http_url_fixture_value(fields[16]));
+        url_struct_cases++;
+    }
+    assert(url_struct_cases == 21);
 
     let header_fixture = L::ReadFile("W2/testdata/net_http_header_parity.tsv");
     assert(header_fixture.len > 0);

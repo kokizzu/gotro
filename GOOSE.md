@@ -182,10 +182,18 @@ Goose's request model has no `ProtoMajor` field, so
 `W2HttpServer::RequestProtoMajor(request_text)` reads the major version from
 the same original request text. `PathValue` and `SetPathValue` expose Go's
 ServeMux wildcard and custom path-value behavior over the selected name/value
-pairs. `W2::RequestURLPath` and `RequestURLRawQuery` expose Go's decoded URL
-path and raw query for origin-form or absolute-form targets; Goose does not
-construct a full `url.URL` value. `W2::RequestHeaderClone` snapshots canonical
-header names and ordered values into an owned `X::Any` map.
+pairs.
+
+`W2::RequestURLComponents` fills a caller-owned root `RequestURLInfo` with the
+parsed URL fields (scheme, opaque data, user/password presence, host, decoded
+and raw path, `OmitHost`, `ForceQuery`, and raw query) for origin-form,
+absolute-form, CONNECT, and asterisk targets. `RequestURLPath` and
+`RequestURLRawQuery` return copies of the matching path/query fields. Shared
+fixtures cover escaped paths and hosts, IPv6 zones, opaque targets, and Go
+`ParseRequestURI`'s handling of request-target `#` as path content. This
+structure supplies fields rather than `url.URL` methods.
+`W2::RequestHeaderClone` snapshots canonical header names and ordered values
+into an owned `X::Any` map.
 For malformed query escapes, the adapter validates an encoded copy but returns
 the original target; `W2Http::RequestParseForm` keeps valid pairs and reports a
 partial error like Go. Malformed path escapes remain rejected.
@@ -231,9 +239,10 @@ preface, and one valid chunked request that also carries a numeric
 `Content-Length`; Go accepts the request and ignores that field.
 The `ReadRequest` cases compare shared request metadata and fixed/chunked body
 consumption, including preservation of bytes after a fixed-length body and a
-chunked trailer value. Goose keeps the request target raw rather than
-constructing Go's `url.URL`, and its incremental body state machine does not
-provide Go's general `io.ReadCloser` interface or read/close error semantics.
+chunked trailer value. Goose keeps the request target raw and exposes parsed
+URL fields through `W2::RequestURLComponents`; it does not return Go's
+`url.URL` type or methods. Its incremental body state machine does not provide
+Go's general `io.ReadCloser` interface or read/close error semantics.
 The optional `W2HttpClient::Do` adapter also tests Go's default redirect policy
 for buffered requests: 45 shared method/status/body-policy cases, 16 multi-hop
 POST/DELETE sequences adapted from Go's `TestPostRedirects` and

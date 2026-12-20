@@ -929,6 +929,28 @@ struct RequestContextConfig {
     ForceDebug:            bool,
 }
 
+// RequestURLInfo mirrors the parsed fields of Go's url.URL for request
+// targets. UserPresent and PasswordSet preserve URL.User's nil and optional
+// password distinctions. Fragment fields stay empty because Go's
+// ParseRequestURI does not split request-target fragments; a literal '#' is
+// part of the path.
+root struct RequestURLInfo {
+    Scheme:      u8[>..] = [],
+    Opaque:      u8[>..] = [],
+    User:        u8[>..] = [],
+    Password:    u8[>..] = [],
+    UserPresent: bool,
+    PasswordSet: bool,
+    Host:        u8[>..] = [],
+    Path:        u8[>..] = [],
+    RawPath:     u8[>..] = [],
+    OmitHost:    bool,
+    ForceQuery:  bool,
+    RawQuery:    u8[>..] = [],
+    Fragment:    u8[>..] = [],
+    RawFragment: u8[>..] = [],
+}
+
 // SessionOptions carries the application-selected session lifetimes. W2 does
 // not own a process-global store or choose a persistence backend.
 struct SessionOptions {
@@ -6121,51 +6143,230 @@ fn RequestURL(req: const http::Request&) -> u8[>..] {
     return str(req.target);
 }
 
-// RequestURLPath returns the decoded URL path from origin-form or absolute-form
-// request targets. Asterisk-form stays "*"; CONNECT authority-form has no path.
+// RequestURLPath returns the decoded URL path from a request target.
+// Asterisk-form stays "*"; CONNECT authority-form has no path.
 fn RequestURLPath(req: const http::Request&) -> u8[>..] {
-    var target = req.target;
-    if target == "*" { return "*"; }
-    if req.method == "CONNECT" && find(target, "/") < 0 &&
-        find(target, "?") < 0 && find(target, "#") < 0 {
-        return "";
-    }
-
-    let scheme_end = find(target, "://");
-    if scheme_end >= 0 {
-        let authority_and_path = target[scheme_end + 3..];
-        var path_start = -1;
-        for index in authority_and_path.len {
-            if authority_and_path[index] == '/' {
-                path_start = index;
-                break;
-            }
-            if authority_and_path[index] == '?' || authority_and_path[index] == '#' { break; }
-        }
-        if path_start < 0 { return ""; }
-        target = authority_and_path[path_start..];
-    } else if target.len == 0 || target[0] != '/' {
-        return "";
-    }
-
-    var path_end = target.len;
-    let query = find(target, "?");
-    if query >= 0 && query < path_end { path_end = query; }
-    let fragment = find(target, "#");
-    if fragment >= 0 && fragment < path_end { path_end = fragment; }
-
-    var decoded: u8[>..] = [];
-    if !http::decode(target[..path_end], decoded, false) { return ""; }
-    return decoded;
+    var parts = RequestURLInfo { .. };
+    RequestURLComponents(req, parts);
+    return copy(parts.Path);
 }
 
 // RequestURLRawQuery returns the raw query component without decoding it.
 fn RequestURLRawQuery(req: const http::Request&) -> u8[>..] {
-    let query = find(req.target, "?");
-    if query < 0 { return ""; }
-    let fragment = find(req.target[query + 1..], "#");
-    if fragment < 0 { return str(req.target[query + 1..]); }
-    return str(req.target[query + 1..query + 1 + fragment]);
+    var parts = RequestURLInfo { .. };
+    RequestURLComponents(req, parts);
+    return copy(parts.RawQuery);
+}
+
+// RequestURLComponents maps the request-target to the fields Go stores in
+// Request.URL, including CONNECT authority form and opaque absolute URIs.
+// The caller owns and provides the root result storage.
+fn RequestURLComponents(req: const http::Request&, result: RequestURLInfo&) {
+    if req.method == "CONNECT" && (req.target.len == 0 || req.target[0] != '/') {
+        request_url_parse_components(str("http://", req.target), true, result);
+        return;
+    }
+    request_url_parse_components(req.target, false, result);
+}
+
+fn request_url_parse_components(raw_target: const u8[:], clear_scheme: bool, result: RequestURLInfo&) {
+    result.Scheme = "";
+    result.Opaque = "";
+    result.User = "";
+    result.Password = "";
+    result.UserPresent = false;
+    result.PasswordSet = false;
+    result.Host = "";
+    result.Path = "";
+    result.RawPath = "";
+    result.OmitHost = false;
+    result.ForceQuery = false;
+    result.RawQuery = "";
+    result.Fragment = "";
+    result.RawFragment = "";
+    if raw_target == "*" { result.Path = "*"; return; }
+    if raw_target.len == 0 { return; }
+
+    let scheme_end = request_url_scheme_end(raw_target);
+    if scheme_end > 0 && !clear_scheme {
+        result.Scheme = S::ToLower(str(raw_target[..scheme_end]));
+    }
+    let rest_start = if scheme_end > 0 { scheme_end + 1 } else { 0 };
+    var rest = raw_target[rest_start..];
+    var path_start = rest_start;
+    var raw_query_start = -1;
+    var raw_query_end = -1;
+    var user_start = -1;
+    var user_end = -1;
+    var user_colon = -1;
+    var host_start = -1;
+    var host_end = -1;
+    var opaque_start = -1;
+    var opaque_end = -1;
+    var raw_path_start = -1;
+    var raw_path_end = -1;
+    if rest.len > 0 && rest[rest.len - 1] == '?' && find(rest[..rest.len - 1], "?") < 0 {
+        result.ForceQuery = true;
+        rest = rest[..rest.len - 1];
+    } else {
+        let query = find(rest, "?");
+        if query >= 0 {
+            raw_query_start = rest_start + query + 1;
+            raw_query_end = rest_start + rest.len;
+            rest = rest[..query];
+        }
+    }
+
+    if scheme_end > 0 && starts_with(rest, "//") {
+        let authority_and_path = rest[2..];
+        let slash = find(authority_and_path, "/");
+        let authority = if slash < 0 { authority_and_path } else { authority_and_path[..slash] };
+        rest = if slash < 0 { authority_and_path[..0] } else { authority_and_path[slash..] };
+        var user_at = -1;
+        for index in authority.len {
+            if authority[index] == '@' { user_at = index; }
+        }
+        let authority_start = rest_start + 2;
+        let authority_end = authority_start + authority.len;
+        path_start = authority_end;
+        if user_at >= 0 {
+            user_start = authority_start;
+            user_end = authority_start + user_at;
+            let colon = find(authority[..user_at], ":");
+            if colon >= 0 { user_colon = user_start + colon; }
+            host_start = authority_start + user_at + 1;
+        } else {
+            host_start = authority_start;
+        }
+        host_end = authority_end;
+    } else if scheme_end > 0 && starts_with(rest, "/") {
+        result.OmitHost = true;
+    } else if scheme_end > 0 && (rest.len == 0 || rest[0] != '/') {
+        opaque_start = rest_start;
+        opaque_end = rest_start + rest.len;
+        request_url_set_opaque(raw_target, opaque_start, opaque_end, result);
+        request_url_set_raw_query(raw_target, raw_query_start, raw_query_end, result);
+        return;
+    }
+
+    var decoded_path: u8[>..] = [];
+    if !http::decode(rest, decoded_path, false) { return; }
+    if !request_url_path_escape_is_canonical(rest, decoded_path) {
+        raw_path_start = path_start;
+        raw_path_end = path_start + rest.len;
+    }
+    result.Path = copy(decoded_path);
+    request_url_set_raw_path(raw_target, raw_path_start, raw_path_end, result);
+    request_url_set_authority_fields(raw_target, user_start, user_end, user_colon, host_start, host_end, result);
+    request_url_set_raw_query(raw_target, raw_query_start, raw_query_end, result);
+}
+
+fn request_url_set_authority_fields(
+    raw_target: const u8[:], user_start: i64, user_end: i64, user_colon: i64,
+    host_start: i64, host_end: i64, result: RequestURLInfo&,
+) {
+    if user_start >= 0 && user_end >= user_start {
+        result.UserPresent = true;
+        if user_colon >= 0 {
+            result.PasswordSet = true;
+            if !http::decode(raw_target[user_start..user_colon], result.User, false) ||
+                !http::decode(raw_target[user_colon + 1..user_end], result.Password, false) {
+                result.User = "";
+                result.Password = "";
+                result.UserPresent = false;
+                result.PasswordSet = false;
+            }
+        } else if !http::decode(raw_target[user_start..user_end], result.User, false) {
+            result.User = "";
+            result.UserPresent = false;
+        }
+    }
+    if host_start >= 0 && host_end >= host_start {
+        var host: u8[>..] = [];
+        if http::decode(raw_target[host_start..host_end], host, false) {
+            result.Host = copy(host);
+        }
+    }
+}
+
+fn request_url_set_opaque(raw_target: const u8[:], start: i64, end: i64, result: RequestURLInfo&) {
+    if start < 0 || end < start { return; }
+    var opaque: u8[>..] = [];
+    opaque.append(raw_target[start..end]);
+    result.Opaque = copy(opaque);
+}
+
+fn request_url_set_raw_path(raw_target: const u8[:], start: i64, end: i64, result: RequestURLInfo&) {
+    if start < 0 || end < start { return; }
+    var raw_path: u8[>..] = [];
+    raw_path.append(raw_target[start..end]);
+    result.RawPath = copy(raw_path);
+}
+
+fn request_url_set_raw_query(raw_target: const u8[:], start: i64, end: i64, result: RequestURLInfo&) {
+    if start < 0 || end < start { return; }
+    var raw_query: u8[>..] = [];
+    raw_query.append(raw_target[start..end]);
+    result.RawQuery = copy(raw_query);
+}
+
+fn request_url_scheme_end(target: const u8[:]) -> i64 {
+    for index in target.len {
+        let byte = target[index];
+        if (byte >= 'a' && byte <= 'z') || (byte >= 'A' && byte <= 'Z') { continue; }
+        if byte == ':' { return if index == 0 { -1 } else { index }; }
+        if ((byte >= '0' && byte <= '9') || byte == '+' || byte == '-' || byte == '.') && index > 0 {
+            continue;
+        }
+        return -1;
+    }
+    return -1;
+}
+
+fn request_url_path_byte_is_unescaped(byte: u8) -> bool {
+    if (byte >= 'a' && byte <= 'z') || (byte >= 'A' && byte <= 'Z') || (byte >= '0' && byte <= '9') {
+        return true;
+    }
+    return byte == '-' || byte == '.' || byte == '_' || byte == '~' || byte == '$' || byte == '&' ||
+        byte == '+' ||
+        byte == ',' || byte == ';' || byte == '=' || byte == ':' || byte == '@' || byte == '/';
+}
+
+fn request_url_hex_value(byte: u8) -> i64 {
+    if byte >= '0' && byte <= '9' { return byte - '0'; }
+    if byte >= 'a' && byte <= 'f' { return byte - 'a' + 10; }
+    if byte >= 'A' && byte <= 'F' { return byte - 'A' + 10; }
+    return -1;
+}
+
+fn request_url_path_escape_is_canonical(raw_path: const u8[:], decoded_path: const u8[:]) -> bool {
+    var raw_index = 0;
+    var decoded_index = 0;
+    while raw_index < raw_path.len {
+        if decoded_index >= decoded_path.len { return false; }
+        if raw_path[raw_index] == '%' {
+            if raw_index + 2 >= raw_path.len { return false; }
+            let high = request_url_hex_value(raw_path[raw_index + 1]);
+            let low = request_url_hex_value(raw_path[raw_index + 2]);
+            if high < 0 || low < 0 { return false; }
+            let byte = ((high << 4) | low) as! u8;
+            if request_url_path_byte_is_unescaped(byte) ||
+                (raw_path[raw_index + 1] >= 'a' && raw_path[raw_index + 1] <= 'f') ||
+                (raw_path[raw_index + 2] >= 'a' && raw_path[raw_index + 2] <= 'f') ||
+                decoded_path[decoded_index] != byte {
+                return false;
+            }
+            raw_index += 3;
+        } else {
+            if !request_url_path_byte_is_unescaped(raw_path[raw_index]) ||
+                decoded_path[decoded_index] != raw_path[raw_index] {
+                return false;
+            }
+            raw_index++;
+        }
+        decoded_index++;
+    }
+    return decoded_index == decoded_path.len;
 }
 
 // RequestProto matches Fiber's default proxy-scheme headers. The caller

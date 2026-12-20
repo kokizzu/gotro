@@ -1,0 +1,22 @@
+# name|method|target|scheme|opaque|username|password|has_user|has_password|host|path|raw_path|omit_host|force_query|raw_query|fragment|raw_fragment (- means empty)
+origin-path|GET|/a/b?q=1|-|-|-|-|false|false|-|/a/b|-|false|false|q=1|-|-
+force-query|GET|/a?|-|-|-|-|false|false|-|/a|-|false|true|-|-|-
+escaped-slash|GET|/a%2Fb?x=%2F|-|-|-|-|false|false|-|/a/b|/a%2Fb|false|false|x=%2F|-|-
+absolute-user-password|GET|http://user:p%40ss@example.test:8443/a%2fb?q=http|http|-|user|p@ss|true|true|example.test:8443|/a/b|/a%2fb|false|false|q=http|-|-
+absolute-user-only|GET|http://user@example.test/|http|-|user|-|true|false|example.test|/|-|false|false|-|-|-
+absolute-force-query|GET|https://example.test/a?|https|-|-|-|false|false|example.test|/a|-|false|true|-|-|-
+absolute-query-only|GET|http://example.test?x=1|http|-|-|-|false|false|example.test|-|-|false|false|x=1|-|-
+opaque-uri|GET|mailto:someone@example.test?subject=hi|mailto|someone@example.test|-|-|false|false|-|-|-|false|false|subject=hi|-|-
+empty-authority|GET|http:/path?x=1|http|-|-|-|false|false|-|/path|-|true|false|x=1|-|-
+asterisk|OPTIONS|*|-|-|-|-|false|false|-|*|-|false|false|-|-|-
+connect-authority|CONNECT|example.test:443|-|-|-|-|false|false|example.test:443|-|-|false|false|-|-|-
+connect-path|CONNECT|/rpc|-|-|-|-|false|false|-|/rpc|-|false|false|-|-|-
+origin-plus|GET|/a+b?x+y=z+q|-|-|-|-|false|false|-|/a+b|-|false|false|x+y=z+q|-|-
+absolute-empty-password|GET|https://user:@example.test/|https|-|user|-|true|true|example.test|/|-|false|false|-|-|-
+absolute-ipv6-zone|GET|http://[fe80::1%25eth0]:8080/a|http|-|-|-|false|false|[fe80::1%eth0]:8080|/a|-|false|false|-|-|-
+absolute-escaped-host|GET|http://b%C3%BCcher.example/|http|-|-|-|false|false|bücher.example|/|-|false|false|-|-|-
+absolute-mixed-scheme|GET|HTTP://example.test/a|http|-|-|-|false|false|example.test|/a|-|false|false|-|-|-
+literal-fragment|GET|/a#frag|-|-|-|-|false|false|-|/a#frag|/a#frag|false|false|-|-|-
+literal-subdelims|GET|/a!'()*b|-|-|-|-|false|false|-|/a!'()*b|/a!'()*b|false|false|-|-|-
+escaped-canonical-path|GET|/a%20b/%25/%3F/%23|-|-|-|-|false|false|-|/a b/%/?/#|-|false|false|-|-|-
+escaped-unreserved-path|GET|/%41|-|-|-|-|false|false|-|/A|/%41|false|false|-|-|-

@@ -717,6 +717,53 @@ func TestW2SharedNetHTTPRequestHeaderCloneParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPRequestURLStructParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_request_url_struct.tsv", 17, "|")
+	for _, fields := range rows {
+		t.Run(fields[0], func(t *testing.T) {
+			rawRequest := fields[1] + " " + fields[2] + " HTTP/1.1\r\nHost: fallback.example\r\n\r\n"
+			request, err := http.ReadRequest(bufio.NewReader(strings.NewReader(rawRequest)))
+			if err != nil {
+				t.Fatalf("net/http.ReadRequest: %v", err)
+			}
+			defer request.Body.Close()
+			want := func(index int) string {
+				if fields[index] == "-" {
+					return ""
+				}
+				return fields[index]
+			}
+			wantBool := func(index int) bool {
+				value, err := strconv.ParseBool(fields[index])
+				if err != nil {
+					t.Fatalf("invalid boolean fixture value at field %d: %q", index, fields[index])
+				}
+				return value
+			}
+			var username, password string
+			var hasUser, hasPassword bool
+			if request.URL.User != nil {
+				username = request.URL.User.Username()
+				password, hasPassword = request.URL.User.Password()
+				hasUser = true
+			}
+			if request.URL.Scheme != want(3) || request.URL.Opaque != want(4) ||
+				username != want(5) || password != want(6) || hasUser != wantBool(7) ||
+				hasPassword != wantBool(8) || request.URL.Host != want(9) ||
+				request.URL.Path != want(10) || request.URL.RawPath != want(11) ||
+				request.URL.OmitHost != wantBool(12) || request.URL.ForceQuery != wantBool(13) ||
+				request.URL.RawQuery != want(14) || request.URL.Fragment != want(15) ||
+				request.URL.RawFragment != want(16) {
+				t.Errorf("URL = %#v (user=%q password=%q passwordSet=%t), want scheme=%q opaque=%q user=%q password=%q hasUser=%t hasPassword=%t host=%q path=%q rawPath=%q omitHost=%t forceQuery=%t rawQuery=%q fragment=%q rawFragment=%q",
+					request.URL, username, password, hasPassword, want(3), want(4), want(5), want(6), wantBool(7), wantBool(8), want(9), want(10), want(11), wantBool(12), wantBool(13), want(14), want(15), want(16))
+			}
+		})
+	}
+	if len(rows) != 21 {
+		t.Fatalf("Request URL struct fixture cases = %d, want 21", len(rows))
+	}
+}
+
 func TestW2SharedNetHTTPCrossOriginProtectionParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_cross_origin_parity.tsv", 9, "|")
 	if len(rows) != 49 {

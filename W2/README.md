@@ -558,9 +558,10 @@ The 10 `ReadRequest` field/body cases check Go's `Close`, `ContentLength`, and
 `chunked` fields. Both sides also consume the same fixed-length and chunked
 body fixtures; these verify that fixed-length reading leaves following bytes
 alone and that the chunked trailer value is available after the final chunk.
-Goose keeps the request target as sent rather than constructing Go's parsed
-`url.URL`, and its incremental `read_body` state machine does not expose the
-general `io.ReadCloser` methods or read/close error semantics of `Request.Body`.
+Goose keeps the request target as sent and exposes its parsed URL fields via
+`RequestURLComponents`; it does not return Go's `url.URL` type or methods. Its
+incremental `read_body` state machine does not expose the general
+`io.ReadCloser` methods or read/close error semantics of `Request.Body`.
 `W2Http::ParseHTTPVersion` matches Go's exact `HTTP/X.Y` shape and returns
 zero values for malformed, signed, multi-digit, or otherwise unsupported forms;
 17 shared cases use Go's `request_test.go` table.
@@ -889,10 +890,16 @@ explicit Referer header is preserved when redirect headers are copied, matching
 `net/http.Client`. A live TLS-to-HTTP redirect check covers that distinction.
 Sensitive-header redirect forwarding also follows Go's exact ASCII host
 comparison behavior. `W2::RequestURL` retains Go's raw `RequestURI`, while
-`RequestURLPath` and `RequestURLRawQuery` expose Go's decoded `URL.Path` and
-raw `URL.RawQuery` for origin-form and absolute-form targets. Goose still does
-not construct a full `url.URL`; `Request.Context` and `Request.Clone` also
-have no equivalent request-lifetime semantics. ServeMux matching returns named
+`RequestURLComponents` fills a caller-owned `RequestURLInfo` root struct with
+the parsed scheme, opaque data, user and password presence, host, decoded and
+raw path, `OmitHost`, `ForceQuery`, and raw query. It preserves Go's nil versus
+empty `URL.User` distinctions with `UserPresent` and `PasswordSet`. Twenty-one
+shared Go/Goose fixtures cover origin, absolute, CONNECT, and asterisk forms,
+including IPv6 zones, escaped hosts, opaque targets, and request-target `#`
+handling. `RequestURLPath` and `RequestURLRawQuery` return copies of the
+corresponding parsed fields. The result exposes URL fields rather than Go's
+`url.URL` methods; `Request.Context` and `Request.Clone` also have no equivalent
+request-lifetime semantics. ServeMux matching returns named
 path/value pairs through its separate helper instead of storing Go's
 `Request.PathValue` map. Reader inference and `GetBody` remain unavailable for
 buffered request bodies. `W2::RequestHeaderClone` returns an owned `X::Any`
@@ -1059,7 +1066,7 @@ malformed method, Host, and header cases remain 400. The W2 adapter now accepts
 malformed query escapes for Go-compatible partial `RequestParseForm` results
 while retaining the raw request target; malformed path escapes still return
 400. These cases are kept in the shared fixtures.
-`test-w2-parity` currently contains 118 shared Go-oracle test groups. All 97
+`test-w2-parity` currently contains 119 shared Go-oracle test groups. All 98
 checked-in `net_http_*` fixture files are consumed by a Goose parity test or
 local-peer integration. Other standard-library tests
 require APIs or protocols outside that surface, including HTTP/2, streaming
@@ -1086,11 +1093,15 @@ through `W2::BeginResponse` and verifies that both Go and Goose emit exactly one
 `Connection: close` field for an HTTP/1.0 response.
 
 `RequestOutputFormat`, `RequestDebug`, `RequestRawBody`, `RequestHost`,
-`RequestURL`, `RequestURLPath`, `RequestURLRawQuery`, `RequestIsAjax`, and
-`RequestFirstPath`. `RequestURL` keeps the raw request-target, including its
-query and percent-encoding; `RequestURLPath` returns the decoded path from
-origin-form or absolute-form targets, and `RequestURLRawQuery` returns the
-query without decoding it. The accessors do not construct a full `url.URL`.
+`RequestURL`, `RequestURLComponents`, `RequestURLPath`, `RequestURLRawQuery`,
+`RequestIsAjax`, and `RequestFirstPath`. `RequestURL` keeps the raw
+request-target, including its query and percent-encoding. `RequestURLComponents`
+fills a caller-owned `RequestURLInfo` with parsed `url.URL` fields for
+origin-form, absolute-form, CONNECT, and asterisk targets. `RequestURLPath` and
+`RequestURLRawQuery` return the decoded path and raw query from that result.
+Request targets do not split fragments, matching Go's `ParseRequestURI` input
+contract; a literal `#` remains part of the path. This value does not provide
+Go's `url.URL` methods.
 `RequestProto`
 accepts the connection's TLS state explicitly because the parsed `goose-http`
 request does not retain it; it also supports Fiber's `X-Forwarded-Proto`,
