@@ -45,7 +45,8 @@ the 64-level type-depth bound when their leaves are supported scalars, scalar
 arrays, or Maps with supported scalar or scalar-array values. Recursively
 nested Tuple fields also accept Array-of-Tuple leaves when their Tuple members
 are supported scalars or scalar arrays. Nested Map chains inside those
-recursively nested Tuple fields remain unsupported.
+recursively nested Tuple fields use the iterative reader when their terminal
+leaves are supported scalars or scalar arrays, within the 64-level bound.
 
 | Go package | Goose coverage | Notes |
 | --- | --- | --- |
