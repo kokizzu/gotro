@@ -89,6 +89,25 @@ fn main() {
     let flag = RamCache::Get(cache, "flag");
     assert(flag.kind == Dummy::ValueKindBool && flag.boolean);
 
+    assert(RamCache::Set(cache, "set-string", "Grace"));
+    assert(RamCache::SetValue(cache, "set-int", 43));
+    assert(RamCache::SetValue(cache, "set-float", 4.5));
+    assert(RamCache::SetValue(cache, "set-bool", true));
+    assert(RamCache::SetValueTTL(cache, "set-ttl-string", "TTL", 120));
+    assert(RamCache::SetValueTTL(cache, "set-ttl-int", 44, 120));
+    assert(RamCache::SetValueTTL(cache, "set-ttl-float", 5.5, 120));
+    assert(RamCache::SetValueTTL(cache, "set-ttl-bool", false, 120));
+    assert(!RamCache::SetValueTTL(cache, "set-ttl-invalid", 45, 0));
+    assert(RamCache::GetStr(cache, "set-string") == "Grace");
+    assert(RamCache::GetInt(cache, "set-int") == 43);
+    assert(RamCache::GetFloat(cache, "set-float") == 4.5);
+    assert(RamCache::GetBool(cache, "set-bool"));
+    assert(RamCache::GetStr(cache, "set-ttl-string") == "TTL");
+    assert(RamCache::GetInt(cache, "set-ttl-int") == 44);
+    assert(RamCache::GetFloat(cache, "set-ttl-float") == 5.5);
+    assert(!RamCache::GetBool(cache, "set-ttl-bool"));
+    assert(RamCache::GetValue(cache, "set-ttl-invalid").kind == Dummy::ValueKindMissing);
+
     assert(RamCache::SetJsonChecked(cache, "doc", "{\"ok\":true}"));
     assert(RamCache::GetStr(cache, "doc") == "{\"ok\":true}");
     assert(RamCache::GetJson(cache, "doc") == "{\"ok\":true}");

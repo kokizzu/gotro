@@ -374,9 +374,41 @@ fn SetValue(cache: Cache&, key: const u8[:], value: Dummy::Value) -> bool {
     return store_with_ttl(cache, key, copy(value), cache.ttl_seconds, now_seconds());
 }
 
+fn SetValue(cache: Cache&, key: const u8[:], value: const u8[:]) -> bool {
+    return SetValue(cache, key, Dummy::String(value));
+}
+
+fn SetValue(cache: Cache&, key: const u8[:], value: i64) -> bool {
+    return SetValue(cache, key, Dummy::Int(value));
+}
+
+fn SetValue(cache: Cache&, key: const u8[:], value: f64) -> bool {
+    return SetValue(cache, key, Dummy::Float(value));
+}
+
+fn SetValue(cache: Cache&, key: const u8[:], value: bool) -> bool {
+    return SetValue(cache, key, Dummy::Bool(value));
+}
+
 // SetValueTTL stores a supported typed value until its entry-specific expiry.
 fn SetValueTTL(cache: Cache&, key: const u8[:], value: Dummy::Value, ttl_seconds: i64) -> bool {
     return store_with_ttl(cache, key, copy(value), ttl_seconds, now_seconds());
+}
+
+fn SetValueTTL(cache: Cache&, key: const u8[:], value: const u8[:], ttl_seconds: i64) -> bool {
+    return SetValueTTL(cache, key, Dummy::String(value), ttl_seconds);
+}
+
+fn SetValueTTL(cache: Cache&, key: const u8[:], value: i64, ttl_seconds: i64) -> bool {
+    return SetValueTTL(cache, key, Dummy::Int(value), ttl_seconds);
+}
+
+fn SetValueTTL(cache: Cache&, key: const u8[:], value: f64, ttl_seconds: i64) -> bool {
+    return SetValueTTL(cache, key, Dummy::Float(value), ttl_seconds);
+}
+
+fn SetValueTTL(cache: Cache&, key: const u8[:], value: bool, ttl_seconds: i64) -> bool {
+    return SetValueTTL(cache, key, Dummy::Bool(value), ttl_seconds);
 }
 
 fn SetAny(cache: Cache&, key: const u8[:], value: X::Any&) -> bool {
@@ -391,6 +423,22 @@ fn SetAnyTTL(cache: Cache&, key: const u8[:], value: X::Any&, ttl_seconds: i64) 
 
 fn Set(cache: Cache&, key: const u8[:], value: Dummy::Value) -> bool {
     return SetValue(cache, key, copy(value));
+}
+
+fn Set(cache: Cache&, key: const u8[:], value: const u8[:]) -> bool {
+    return SetValue(cache, key, value);
+}
+
+fn Set(cache: Cache&, key: const u8[:], value: i64) -> bool {
+    return SetValue(cache, key, value);
+}
+
+fn Set(cache: Cache&, key: const u8[:], value: f64) -> bool {
+    return SetValue(cache, key, value);
+}
+
+fn Set(cache: Cache&, key: const u8[:], value: bool) -> bool {
+    return SetValue(cache, key, value);
 }
 
 fn SetStr(cache: Cache&, key: const u8[:], value: const u8[:]) -> bool {

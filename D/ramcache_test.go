@@ -152,6 +152,43 @@ func TestRamCacheTypedHelpers(t *testing.T) {
 	if got := cache.GetValue("generic"); got != int64(42) {
 		t.Fatalf("GetValue(generic) = %#v, want 42", got)
 	}
+	cache.Set("set-string", "Grace")
+	if !cache.SetValue("set-int", int64(43)) || !cache.SetValue("set-float", 4.5) || !cache.SetValue("set-bool", true) {
+		t.Fatal("SetValue scalar failed")
+	}
+	if !cache.SetValueTTL("set-ttl-string", "TTL", 120) || !cache.SetValueTTL("set-ttl-int", int64(44), 120) || !cache.SetValueTTL("set-ttl-float", 5.5, 120) || !cache.SetValueTTL("set-ttl-bool", false, 120) {
+		t.Fatal("SetValueTTL scalar failed")
+	}
+	if cache.SetValueTTL("set-ttl-invalid", int64(45), 0) {
+		t.Fatal("SetValueTTL accepted nonpositive TTL")
+	}
+	if got := cache.GetStr("set-string"); got != "Grace" {
+		t.Errorf("GetStr(set-string) = %q, want Grace", got)
+	}
+	if got := cache.GetInt("set-int"); got != 43 {
+		t.Errorf("GetInt(set-int) = %d, want 43", got)
+	}
+	if got := cache.GetFloat("set-float"); got != 4.5 {
+		t.Errorf("GetFloat(set-float) = %v, want 4.5", got)
+	}
+	if !cache.GetBool("set-bool") {
+		t.Error("GetBool(set-bool) = false, want true")
+	}
+	if got := cache.GetStr("set-ttl-string"); got != "TTL" {
+		t.Errorf("GetStr(set-ttl-string) = %q, want TTL", got)
+	}
+	if got := cache.GetInt("set-ttl-int"); got != 44 {
+		t.Errorf("GetInt(set-ttl-int) = %d, want 44", got)
+	}
+	if got := cache.GetFloat("set-ttl-float"); got != 5.5 {
+		t.Errorf("GetFloat(set-ttl-float) = %v, want 5.5", got)
+	}
+	if got := cache.GetValue("set-ttl-bool"); got != false {
+		t.Errorf("GetValue(set-ttl-bool) = %#v, want false", got)
+	}
+	if got := cache.GetValue("set-ttl-invalid"); got != nil {
+		t.Errorf("GetValue(set-ttl-invalid) = %#v, want nil", got)
+	}
 	if !cache.SetStr("string", "Ada") || !cache.SetInt("integer", 42) || !cache.SetFloat("float", 3.5) || !cache.SetBool("boolean", true) {
 		t.Fatal("typed setter failed")
 	}
