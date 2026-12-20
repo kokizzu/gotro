@@ -1,12 +1,14 @@
 package Tt
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/tarantool/go-tarantool/v2"
+	"github.com/vmihailenco/msgpack/v5"
 )
 
 type fakeResponse struct{}
@@ -62,6 +64,12 @@ func TestQueryMetaFromVariants(t *testing.T) {
 		meta := QueryMetaFrom(&tarantool.ExecuteResponse{}, errors.New(`upstream`))
 		assert.Equal(t, `upstream`, meta.Err)
 	})
+}
+
+func TestTarantoolColumnMetadataRejectsEmptyMap(t *testing.T) {
+	var metadata tarantool.ColumnMetaData
+	err := msgpack.NewDecoder(bytes.NewReader([]byte{0x80})).Decode(&metadata)
+	assert.Error(t, err)
 }
 
 func TestFieldKeyRenderer(t *testing.T) {

@@ -92,6 +92,11 @@ test-tarantool-index-reconcile:
 test-tarantool-table-operations:
 	go test -count=1 ./D/Tt -run '^TestTarantoolTableOperations$$'
 
+.PHONY: test-tarantool-column-metadata-parity
+test-tarantool-column-metadata-parity:
+	go test -count=1 ./D/Tt -run '^TestTarantoolColumnMetadataRejectsEmptyMap$$'
+	$(MAKE) -s goose-test-file TEST_FILE=D/Tt/Tarantool_test.goose
+
 verify-core:
 	bash ./scripts/verify-core.sh
 

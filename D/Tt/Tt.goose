@@ -1073,7 +1073,7 @@ fn TarantoolResponseColumnMetadata(
     let metadata, found = TarantoolResponseMetadata(tree);
     if !found { return TarantoolColumnMetadata { .. }, false; }
     let column, column_ok = S::MsgpTreeChild(tree, metadata, column_index);
-    if !column_ok || tree.nodes[column].value.kind != S::MSGP_MAP {
+    if !column_ok || tree.nodes[column].value.kind != S::MSGP_MAP || tree.nodes[column].value.count == 0 {
         return TarantoolColumnMetadata { .. }, false;
     }
 

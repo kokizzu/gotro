@@ -60,7 +60,9 @@ They reuse caller-owned byte buffers.
 `TarantoolResponseColumnMetadata` decodes one SQL column descriptor into the
 same name, type, collation, nullability, autoincrement, and span fields exposed
 by Go's Tarantool driver. Its string fields borrow the response tree. For
-statements that return `IPROTO_SQL_INFO`, `TarantoolSQLAffectedCount` and
+an empty descriptor, unknown key, or value with the wrong type, it returns
+`false`, matching Go's metadata decoder. For statements that return
+`IPROTO_SQL_INFO`, `TarantoolSQLAffectedCount` and
 `TarantoolSQLAutoincrementIDs` expose the affected-row count and generated IDs;
 the returned ID list owns its values.
 

@@ -325,6 +325,16 @@ fn main() {
     assert(affected_count_ok && affected_count == 3);
     assert(autoincrement_ids_ok && autoincrement_ids.len == 2);
     assert(autoincrement_ids[0] == 81 && autoincrement_ids[1] == 82);
+    var empty_column_metadata: u8[>..] = [];
+    S::MsgpAppendMapHeader(empty_column_metadata, 0);
+    var empty_metadata_response: u8[>..] = [];
+    S::MsgpAppendMapHeader(empty_metadata_response, 1);
+    S::MsgpAppendInt(empty_metadata_response, 0x32);
+    S::MsgpAppendArrayHeader(empty_metadata_response, 1);
+    empty_metadata_response.append(empty_column_metadata);
+    let empty_metadata_tree, empty_metadata_tree_ok = Tt::TarantoolResponseTree(empty_metadata_response);
+    let _, empty_metadata_ok = Tt::TarantoolResponseColumnMetadata(empty_metadata_tree, 0);
+    assert(empty_metadata_tree_ok && !empty_metadata_ok);
     var unknown_column_metadata: u8[>..] = [];
     S::MsgpAppendMapHeader(unknown_column_metadata, 1);
     S::MsgpAppendInt(unknown_column_metadata, 99);
