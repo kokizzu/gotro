@@ -2456,7 +2456,7 @@ async function runClickHouseIntegration() {
   const timezoneQueryPacket = nativeQueryRequest(timezoneQuery);
   const arrayMapTupleFieldArraysQuery = "SELECT CAST([map('records', [(toInt32(1), CAST([toInt16(2), toInt16(3)], 'Array(Int16)'), tuple('alpha', toInt16(4)), map('a', toInt16(5))), (toInt32(2), CAST([], 'Array(Int16)'), tuple('beta', toInt16(6)), map('b', toInt16(7)))])], 'Array(Map(String, Array(Tuple(id Int32, scores Array(Int16), metadata Tuple(label String, score Int16), labels Map(String, Int16)))))') AS array_map_tuple_field_arrays";
   const arrayMapTupleFieldArraysQueryPacket = nativeQueryRequest(arrayMapTupleFieldArraysQuery);
-  const arrayMapNestedTupleFieldArraysQuery = "SELECT CAST([map('records', [(toInt32(1), CAST([toInt16(2), toInt16(3)], 'Array(Int16)'), tuple('alpha', tuple(toInt16(4), tuple(toInt16(9), tuple(toInt16(12), CAST([toInt16(15), toInt16(16)], 'Array(Int16)'), map('deep', toInt16(11)), map('group', CAST([toInt16(23), toInt16(24)], 'Array(Int16)')))))), map('a', toInt16(5))), (toInt32(2), CAST([], 'Array(Int16)'), tuple('beta', CAST(NULL, 'Nullable(Tuple(score Int16, marker Tuple(depth Int16, leaf Tuple(value Int16, samples Array(Int16), labels Map(String, Int16), buckets Map(String, Array(Int16))))))')), map('b', toInt16(7)))])], 'Array(Map(String, Array(Tuple(id Int32, scores Array(Int16), metadata Tuple(label String, details Nullable(Tuple(score Int16, marker Tuple(depth Int16, leaf Tuple(value Int16, samples Array(Int16), labels Map(String, Int16), buckets Map(String, Array(Int16))))))), labels Map(String, Int16)))))') AS array_map_nested_tuple_field_arrays";
+  const arrayMapNestedTupleFieldArraysQuery = "SELECT CAST([map('records', [(toInt32(1), CAST([toInt16(2), toInt16(3)], 'Array(Int16)'), tuple('alpha', tuple(toInt16(4), tuple(toInt16(9), tuple(toInt16(12), CAST([toInt16(15), toInt16(16)], 'Array(Int16)'), map('deep', toInt16(11)), map('group', CAST([toInt16(23), toInt16(24)], 'Array(Int16)'), CAST([tuple('riff', toInt16(31)), tuple('solo', toInt16(32))], 'Array(Tuple(kind String, score Int16))')))))), map('a', toInt16(5))), (toInt32(2), CAST([], 'Array(Int16)'), tuple('beta', CAST(NULL, 'Nullable(Tuple(score Int16, marker Tuple(depth Int16, leaf Tuple(value Int16, samples Array(Int16), labels Map(String, Int16), buckets Map(String, Array(Int16)), events Array(Tuple(kind String, score Int16))))))')), map('b', toInt16(7)))])], 'Array(Map(String, Array(Tuple(id Int32, scores Array(Int16), metadata Tuple(label String, details Nullable(Tuple(score Int16, marker Tuple(depth Int16, leaf Tuple(value Int16, samples Array(Int16), labels Map(String, Int16), buckets Map(String, Array(Int16)), events Array(Tuple(kind String, score Int16))))))), labels Map(String, Int16)))))') AS array_map_nested_tuple_field_arrays";
   const arrayMapNestedTupleFieldArraysQueryPacket = nativeQueryRequest(arrayMapNestedTupleFieldArraysQuery);
   const timezoneResultBlock = Buffer.from([
     1, 0, 1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0,
@@ -2504,7 +2504,7 @@ async function runClickHouseIntegration() {
   const arrayMapNestedTupleFieldArraysResultBlock = Buffer.from([
     1, 0, 1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0,
     1, 1,
-    ...chString('array_map_nested_tuple_field_arrays'), ...chString('Array(Map(String, Array(Tuple(id Int32, scores Array(Int16), metadata Tuple(label String, details Nullable(Tuple(score Int16, marker Tuple(depth Int16, leaf Tuple(value Int16, samples Array(Int16), labels Map(String, Int16), buckets Map(String, Array(Int16))))))), labels Map(String, Int16)))))'), 0,
+    ...chString('array_map_nested_tuple_field_arrays'), ...chString('Array(Map(String, Array(Tuple(id Int32, scores Array(Int16), metadata Tuple(label String, details Nullable(Tuple(score Int16, marker Tuple(depth Int16, leaf Tuple(value Int16, samples Array(Int16), labels Map(String, Int16), buckets Map(String, Array(Int16)), events Array(Tuple(kind String, score Int16))))))), labels Map(String, Int16)))))'), 0,
     ...uint64LE(1), ...uint64LE(1), ...chString('records'), ...uint64LE(2),
     ...int32LE(1), ...int32LE(2),
     ...uint64LE(2), ...uint64LE(2), 2, 0, 3, 0,
@@ -2514,6 +2514,7 @@ async function runClickHouseIntegration() {
     ...uint64LE(1), ...uint64LE(1), ...chString('deep'), 11, 0,
     ...uint64LE(1), ...uint64LE(1), ...chString('group'),
     ...uint64LE(2), 23, 0, 24, 0,
+    ...uint64LE(2), ...uint64LE(2), ...chString('riff'), ...chString('solo'), 31, 0, 32, 0,
     ...uint64LE(1), ...uint64LE(2), ...chString('a'), ...chString('b'), 5, 0, 7, 0,
     5,
   ]);

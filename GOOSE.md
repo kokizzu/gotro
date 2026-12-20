@@ -42,9 +42,10 @@ migration CLI.
 ClickHouse's supported nested JSON shapes and depth limits are documented in
 `D/Ch/README.md`. Tuple fields in `Array(Map(...))` values can recurse through
 the 64-level type-depth bound when their leaves are supported scalars, scalar
-arrays, or Maps with supported scalar or scalar-array values. Array-of-Tuple
-fields and nested Map chains inside those recursively nested Tuple fields
-remain unsupported.
+arrays, or Maps with supported scalar or scalar-array values. Recursively
+nested Tuple fields also accept Array-of-Tuple leaves when their Tuple members
+are supported scalars or scalar arrays. Nested Map chains inside those
+recursively nested Tuple fields remain unsupported.
 
 | Go package | Goose coverage | Notes |
 | --- | --- | --- |
@@ -1413,8 +1414,9 @@ leaves are supported scalars or scalar arrays. Tuple fields support
 Maps with supported scalar/scalar-array values (including nested Maps). For
 recursively nested Tuple members, leaves may be supported scalars, scalar
 arrays, or Maps with supported scalar or scalar-array values through the
-64-level type-depth bound; Array-of-Tuple fields and nested Map chains inside
-those recursive Tuple shapes are not supported.
+64-level type-depth bound; Array-of-Tuple leaves inside those recursive Tuple
+shapes support scalar and scalar-array members. Nested Map chains inside those
+recursive Tuple shapes remain unsupported.
 Map members may also hold nullable Tuples whose
 fields use supported scalars, scalar arrays, or Maps with supported
 scalar/scalar-array values, including nested Maps. Other Map fields and Tuples
