@@ -316,9 +316,9 @@ fn GetInt(session: Session&, key: const u8[:]) -> i64 {
     if value.kind == ValueKindFloat { return value.float as! i64; }
     if value.kind == ValueKindBool { if value.boolean { return 1; } return 0; }
     if value.kind == ValueKindString || value.kind == ValueKindJson {
-        let integer, integer_ok = parse_int(trim(value.text), 10);
+        let integer, integer_ok = parse_int(value.text, 10);
         if integer_ok { return integer; }
-        let decimal, decimal_ok = parse_flt(trim(value.text));
+        let decimal, decimal_ok = parse_flt(value.text);
         if decimal_ok { return decimal as! i64; }
     }
     if value.kind == ValueKindAny {
@@ -334,7 +334,7 @@ fn GetFloat(session: Session&, key: const u8[:]) -> f64 {
     if value.kind == ValueKindInt { return value.integer; }
     if value.kind == ValueKindBool { if value.boolean { return 1.0; } return 0.0; }
     if value.kind == ValueKindString || value.kind == ValueKindJson {
-        let decimal, valid = parse_flt(trim(value.text));
+        let decimal, valid = parse_flt(value.text);
         if valid { return decimal; }
     }
     if value.kind == ValueKindAny {

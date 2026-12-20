@@ -32,6 +32,12 @@ fn main() {
     assert(Dummy::GetFloat(session, "integer") == 7.0);
     Dummy::SetVal(session, "false-text", Dummy::String("false"));
     assert(!Dummy::GetBool(session, "false-text"));
+    Dummy::SetStr(session, "whitespace-int", " 12 ");
+    assert(Dummy::GetInt(session, "whitespace-int") == 0);
+    Dummy::SetStr(session, "whitespace-float", " 1.25 ");
+    assert(Dummy::GetFloat(session, "whitespace-float") == 0.0);
+    Dummy::SetStr(session, "numeric-float-text", "1.25");
+    assert(Dummy::GetInt(session, "numeric-float-text") == 1);
     Dummy::FadeFloat(session, "temporary-ratio", 2.5, 60);
     assert(Dummy::GetFloat(session, "temporary-ratio") == 2.5 && Dummy::Expiry(session, "temporary-ratio") > 0);
     Dummy::FadeBool(session, "temporary-flag", false, 60);

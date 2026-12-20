@@ -39,6 +39,18 @@ func TestDummySessionTypedHelpers(t *testing.T) {
 	if got := sess.GetBool("false-text"); got {
 		t.Fatal("GetBool from false text = true, want false")
 	}
+	sess.SetStr("whitespace-int", " 12 ")
+	if got := sess.GetInt("whitespace-int"); got != 0 {
+		t.Fatalf("GetInt from whitespace-padded text = %d, want 0 like X.ToI", got)
+	}
+	sess.SetStr("whitespace-float", " 1.25 ")
+	if got := sess.GetFloat("whitespace-float"); got != 0 {
+		t.Fatalf("GetFloat from whitespace-padded text = %v, want 0 like X.ToF", got)
+	}
+	sess.SetStr("numeric-float-text", "1.25")
+	if got := sess.GetInt("numeric-float-text"); got != 1 {
+		t.Fatalf("GetInt from float text = %d, want truncation to 1", got)
+	}
 	sess.FadeFloat("temporary-ratio", 2.5, 60)
 	if got := sess.GetFloat("temporary-ratio"); got != 2.5 || sess.Expiry("temporary-ratio") <= 0 {
 		t.Fatalf("faded float = %v with expiry %d, want 2.5 and positive TTL", got, sess.Expiry("temporary-ratio"))
