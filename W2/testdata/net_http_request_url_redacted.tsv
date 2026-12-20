@@ -1,0 +1,10 @@
+# name|scheme|opaque|user|password|userPresent|passwordSet|host|path|forceQuery|rawQuery|fragment|rawFragment|url.URL.Redacted
+no-user|https|-|-|-|0|0|example.test|/|0|q=1|frag|-|https://example.test/?q=1#frag
+username-only|https|-|alice|-|1|0|example.test|/|0|-|-|-|https://alice@example.test/
+password|https|-|alice|secret|1|1|example.test|/|0|-|-|-|https://alice:xxxxx@example.test/
+empty-password|https|-|alice|-|1|1|example.test|/|0|-|-|-|https://alice:xxxxx@example.test/
+empty-user-password|https|-|-|-|1|1|example.test|/|0|-|-|-|https://:xxxxx@example.test/
+password-not-set|https|-|alice|secret|1|0|example.test|/|0|-|-|-|https://alice@example.test/
+opaque|mailto|someone@example.test|alice|secret|1|1|example.test|/|0|subject=hi|intro|-|mailto:someone@example.test?subject=hi#intro
+escaped-path-fragment|https|-|alice|secret|1|1|example.test|/a b|1|q=secret|file one|file%20one|https://alice:xxxxx@example.test/a%20b?q=secret#file%20one
+password-with-no-user|https|-|-|secret|0|1|example.test|/|0|-|-|-|https://example.test/

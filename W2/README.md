@@ -923,6 +923,9 @@ Unicode, reserved, malformed, and mismatched raw-fragment cases.
 `RequestURLString` matches `url.URL.String` for the represented fields,
 including opaque URLs, host and userinfo escaping, `OmitHost`, relative paths,
 queries, and fragments. Sixteen shared direct URL values cover those URL forms.
+`RequestURLRedacted` matches `url.URL.Redacted`, replacing only a present
+password with `xxxxx` before formatting. Nine shared cases cover missing,
+empty, nonempty, and ignored password values, plus opaque URLs.
 `RequestURLRequestURI` matches `url.URL.RequestURI`, including opaque targets,
 empty-path slash fallback, and forced queries. Thirteen shared request cases
 plus three direct URL values cover origin, absolute, CONNECT, asterisk, opaque,
@@ -1132,8 +1135,8 @@ through `W2::BeginResponse` and verifies that both Go and Goose emit exactly one
 `RequestOutputFormat`, `RequestDebug`, `RequestRawBody`, `RequestHost`,
 `RequestClone`, `RequestURL`, `RequestURLComponents`, `RequestURLPath`,
 `RequestURLEscapedPath`, `RequestURLEscapedFragment`, `RequestURLString`,
-`RequestURLRequestURI`, `RequestURLRawQuery`, `RequestURLIsAbs`,
-`RequestURLHostname`, `RequestURLPort`,
+`RequestURLRedacted`, `RequestURLRequestURI`, `RequestURLRawQuery`,
+`RequestURLIsAbs`, `RequestURLHostname`, `RequestURLPort`,
 `RequestIsAjax`, and `RequestFirstPath`. `RequestURL` keeps the raw
 request-target, including its query and percent-encoding. `RequestURLComponents`
 fills a caller-owned `RequestURLInfo` with parsed `url.URL` fields for
@@ -1141,8 +1144,9 @@ origin-form, absolute-form, CONNECT, and asterisk targets. `RequestURLPath`
 returns the decoded path, `RequestURLEscapedPath` returns a valid RawPath or
 the encoded Path, `RequestURLEscapedFragment` returns a valid RawFragment or
 the encoded Fragment, `RequestURLString` assembles the URL from its represented
-fields, and `RequestURLRequestURI` builds the HTTP request URI from those
-fields. `RequestURLRawQuery` returns the raw query.
+fields, `RequestURLRedacted` masks a present password, and
+`RequestURLRequestURI` builds the HTTP request URI from those fields.
+`RequestURLRawQuery` returns the raw query.
 Request targets do not split fragments, matching Go's `ParseRequestURI` input
 contract; a literal `#` remains part of the path. `RequestURLInfo` and its
 helpers mirror selected `url.URL` fields and methods, but do not expose the

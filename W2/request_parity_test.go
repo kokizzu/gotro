@@ -972,6 +972,39 @@ func TestW2SharedNetHTTPRequestURLStringParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPRequestURLRedactedParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_request_url_redacted.tsv", 14, "|")
+	for _, fields := range rows {
+		t.Run(fields[0], func(t *testing.T) {
+			value := func(field string) string {
+				if field == "-" {
+					return ""
+				}
+				return field
+			}
+			var user *url.Userinfo
+			if fields[5] == "1" {
+				if fields[6] == "1" {
+					user = url.UserPassword(value(fields[3]), value(fields[4]))
+				} else {
+					user = url.User(value(fields[3]))
+				}
+			}
+			parsedURL := url.URL{
+				Scheme: value(fields[1]), Opaque: value(fields[2]), User: user,
+				Host: value(fields[7]), Path: value(fields[8]), ForceQuery: fields[9] == "1",
+				RawQuery: value(fields[10]), Fragment: value(fields[11]), RawFragment: value(fields[12]),
+			}
+			if got, want := parsedURL.Redacted(), value(fields[13]); got != want {
+				t.Errorf("URL.Redacted() = %q, want %q", got, want)
+			}
+		})
+	}
+	if len(rows) != 9 {
+		t.Fatalf("request URL Redacted cases = %d, want 9", len(rows))
+	}
+}
+
 func TestW2SharedNetHTTPCrossOriginProtectionParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_cross_origin_parity.tsv", 9, "|")
 	if len(rows) != 49 {

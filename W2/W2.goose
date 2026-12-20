@@ -6233,6 +6233,16 @@ fn RequestURLEscapedFragment(url: const RequestURLInfo&) -> u8[>..] {
 // RequestURLString matches url.URL.String for the fields represented by
 // RequestURLInfo, including opaque URLs and user/password presence.
 fn RequestURLString(url: const RequestURLInfo&) -> u8[>..] {
+    return request_url_string(url, false);
+}
+
+// RequestURLRedacted matches url.URL.Redacted by hiding only a present
+// password before formatting the URL.
+fn RequestURLRedacted(url: const RequestURLInfo&) -> u8[>..] {
+    return request_url_string(url, true);
+}
+
+fn request_url_string(url: const RequestURLInfo&, redact_password: bool) -> u8[>..] {
     var rendered: u8[>..] = [];
     if url.Scheme.len > 0 {
         rendered.append(url.Scheme);
@@ -6248,7 +6258,9 @@ fn RequestURLString(url: const RequestURLInfo&) -> u8[>..] {
                     rendered.append(request_url_escape_userinfo(url.User));
                     if url.PasswordSet {
                         rendered.push(':');
-                        rendered.append(request_url_escape_userinfo(url.Password));
+                        rendered.append(request_url_escape_userinfo(
+                            if redact_password { "xxxxx" } else { url.Password },
+                        ));
                     }
                     rendered.push('@');
                 }

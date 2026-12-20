@@ -200,9 +200,12 @@ shared direct URL values cover empty, Unicode, reserved, malformed, and
 mismatched raw-fragment cases. `RequestURLString` matches `url.URL.String` for
 the represented fields, including authority/userinfo formatting, host/path
 escaping, `OmitHost`, query flags, and fragments; sixteen shared direct URL
-values cover those forms. Thirteen request cases and three direct URL values
-cover `RequestURI`. Shared fixtures cover escaped paths and hosts, IPv6 zones,
-opaque targets, and Go `ParseRequestURI`'s handling of request-target
+values cover those forms. `RequestURLRedacted` matches `url.URL.Redacted`,
+replacing only a present password with `xxxxx` before formatting. Nine shared
+cases cover absent, empty, and nonempty passwords, plus opaque URLs. Thirteen
+request cases and three direct URL values cover `RequestURI`. Shared fixtures
+cover escaped paths and hosts, IPv6 zones, opaque targets, and Go
+`ParseRequestURI`'s handling of request-target
 `#` as path content. The structure supplies fields plus `RequestURLIsAbs`,
 `RequestURLHostname`, and `RequestURLPort` helpers for Go's matching
 `url.URL` methods.
