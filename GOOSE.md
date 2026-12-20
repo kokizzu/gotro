@@ -202,6 +202,9 @@ missing user-info from a present empty username.
 preserving escaped path and fragment hints and raw query text; it rejects
 invalid control bytes, malformed component escapes, invalid IPv6 literals,
 invalid host bytes, invalid ports, and relative first-segment colons.
+The base-URL overload matches `url.URL.Parse` by resolving a parsed reference
+against caller-owned base fields; a rejected reference leaves its output
+unchanged.
 `RequestURLResolveReference` fills caller-owned output using Go's scheme,
 authority, dot-segment, query-inheritance, and fragment-inheritance rules.
 `RequestURLJoinPath` has parsed-URL and string-base overloads matching Go's

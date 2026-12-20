@@ -6408,6 +6408,19 @@ fn RequestURLParse(raw_reference: const u8[:], result: RequestURLInfo&) -> bool 
     return true;
 }
 
+// RequestURLParse matches url.URL.Parse against a caller-owned base URL.
+// A bad reference returns false without changing result.
+fn RequestURLParse(
+    base:          const RequestURLInfo&,
+    raw_reference: const u8[:],
+    result:        RequestURLInfo&,
+) -> bool {
+    var reference = RequestURLInfo { .. };
+    if !RequestURLParse(raw_reference, reference) { return false; }
+    RequestURLResolveReference(base, reference, result);
+    return true;
+}
+
 fn request_url_parse_input_valid(raw_reference: const u8[:]) -> bool {
     for byte in raw_reference { if byte < 0x20 || byte == 0x7F { return false; } }
     let fragment_at = find(raw_reference, "#");

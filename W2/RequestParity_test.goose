@@ -2648,9 +2648,20 @@ fn main() {
         assert(W2::RequestURLString(reference_url) == fields[2]);
         W2::RequestURLResolveReference(base_url, reference_url, resolved_url);
         assert(W2::RequestURLString(resolved_url) == fields[3]);
+        var parsed_reference_url = W2::RequestURLInfo { .. };
+        assert(W2::RequestURLParse(base_url, fields[2], parsed_reference_url));
+        assert(W2::RequestURLString(parsed_reference_url) == fields[3]);
         url_resolve_cases++;
     }
     assert(url_resolve_cases == 37);
+    var parse_method_base = W2::RequestURLInfo { .. };
+    assert(W2::RequestURLParse("https://base.example/start?base=1", parse_method_base));
+    var parse_method_unchanged = W2::RequestURLInfo {
+        Scheme: "https", Host: "kept.example", Path: "/unchanged", RawQuery: "q=1", ..
+    };
+    assert(!W2::RequestURLParse(parse_method_base, "http://[::1", parse_method_unchanged));
+    assert(parse_method_unchanged.Scheme == "https" && parse_method_unchanged.Host == "kept.example");
+    assert(parse_method_unchanged.Path == "/unchanged" && parse_method_unchanged.RawQuery == "q=1");
 
     let url_join_path_fixture = L::ReadFile("W2/testdata/net_http_request_url_join_path.tsv");
     assert(url_join_path_fixture.len > 0);
