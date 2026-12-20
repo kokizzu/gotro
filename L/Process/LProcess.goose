@@ -4,6 +4,13 @@ import process from "github.com/rekanalar/goose-process@v1.0.0";
 
 namespace LProcess;
 
+// CommandOptions mirrors Go's command options using Goose's millisecond timeout.
+root struct CommandOptions {
+    timeout_ms: i32              = 0,
+    dir:        u8[>..]          = [],
+    env:        const u8[:][>..] = [],
+}
+
 // CommandResult contains joined stdout/stderr and the process status/code.
 // status matches process::ENDED, NOT_STARTED, STOPPED, or REFUSED.
 struct CommandResult {
@@ -28,6 +35,18 @@ fn RunCmd(cmd: const u8[:], args: const u8[:][>..]&, opts: process::Options&) ->
 // RunCmdWithOptions mirrors Go's option-based entry point name.
 fn RunCmdWithOptions(cmd: const u8[:], args: const u8[:][>..]&, opts: process::Options&) -> CommandResult {
     return RunCmd(cmd, args, opts);
+}
+
+fn RunCmdWithOptions(cmd: const u8[:], args: const u8[:][>..]&, options: CommandOptions&) -> CommandResult {
+    var opts = process::options();
+    apply_command_options(options, opts);
+    return RunCmd(cmd, args, opts);
+}
+
+fn apply_command_options(options: CommandOptions&, opts: process::Options&) {
+    opts.timeout_ms = options.timeout_ms;
+    opts.cwd = copy(options.dir);
+    for entry in options.env { opts.env.push(entry); }
 }
 
 // PipeRunCmd forwards the child's stdout and stderr as they arrive, then
@@ -85,6 +104,13 @@ fn PipeRunCmd(cmd: const u8[:], args: const u8[:][>..]&, opts: process::Options&
 // PipeRunCmdWithOptions mirrors Go's option-based streaming entry point name.
 // The Goose result retains status and code; it has no Go runtime error value.
 fn PipeRunCmdWithOptions(cmd: const u8[:], args: const u8[:][>..]&, opts: process::Options&) -> CommandResult {
+    let outcome = PipeRunCmd(cmd, args, opts);
+    return CommandResult { status: outcome.status, code: outcome.code };
+}
+
+fn PipeRunCmdWithOptions(cmd: const u8[:], args: const u8[:][>..]&, options: CommandOptions&) -> CommandResult {
+    var opts = process::options();
+    apply_command_options(options, opts);
     let outcome = PipeRunCmd(cmd, args, opts);
     return CommandResult { status: outcome.status, code: outcome.code };
 }

@@ -27,6 +27,13 @@ fn main() {
     let env_command = LProcess::RunCmd("/usr/bin/printenv", env_args, env_options);
     assert(env_command.status == process::ENDED && env_command.code == 0 && env_command.output == "goose\n");
 
+    var gotro_options = LProcess::CommandOptions { timeout_ms: 1000, dir: "/tmp", .. };
+    gotro_options.env.push("GOTRO_PROCESS_PARITY=goose-command-options");
+    let gotro_env_command = LProcess::RunCmdWithOptions("/usr/bin/printenv", env_args, gotro_options);
+    assert(gotro_env_command.status == process::ENDED && gotro_env_command.output == "goose-command-options\n");
+    let gotro_cwd_command = LProcess::RunCmdWithOptions("/usr/bin/pwd", pwd_args, gotro_options);
+    assert(gotro_cwd_command.status == process::ENDED && gotro_cwd_command.output == "/tmp\n");
+
     var fail_args: const u8[:][>..] = [];
     let failed_command = LProcess::RunCmd("/usr/bin/false", fail_args);
     assert(failed_command.status == process::ENDED && failed_command.code == 1);
@@ -53,6 +60,9 @@ fn main() {
     pipe_timeout.timeout_ms = 50;
     let timed_pipe = LProcess::PipeRunCmdWithOptions("/usr/bin/sleep", pipe_sleep_args, pipe_timeout);
     assert(timed_pipe.status == process::STOPPED);
+    var gotro_pipe_timeout = LProcess::CommandOptions { timeout_ms: 50, .. };
+    let gotro_timed_pipe = LProcess::PipeRunCmdWithOptions("/usr/bin/sleep", pipe_sleep_args, gotro_pipe_timeout);
+    assert(gotro_timed_pipe.status == process::STOPPED);
 
     print("Gotro Goose L process tests: ok");
 }
