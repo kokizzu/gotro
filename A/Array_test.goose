@@ -9,6 +9,8 @@ fn main() {
     assert(A::XPushInt(packed_any, -7));
     assert(A::XPushString(packed_any, "A"));
     assert(A::XLen(packed_any) == 2);
+    let packed_any_json = A::ToJson(packed_any);
+    assert(packed_any_json == "[-7,\"A\"]");
     let first_any, first_any_valid = A::XItemAt(packed_any, 0);
     assert(first_any_valid);
     match first_any {
@@ -27,6 +29,47 @@ fn main() {
     assert(A::ToMsgp(packed_any) == "\x92\xF9\xA1A");
     let packed_any_checked, packed_any_checked_ok = A::XToMsgpChecked(packed_any);
     assert(packed_any_checked_ok && packed_any_checked == A::ToMsgp(packed_any));
+
+    var json_any = A::X { .. };
+    assert(A::XPushNull(json_any));
+    assert(A::XPushBool(json_any, true));
+    assert(A::XPushInt(json_any, -7));
+    assert(A::XPushUInt(json_any, 18446744073709551615));
+    assert(A::XPushFloat(json_any, 1.5));
+    assert(A::XPushMessagePack(json_any, "\xCA\x3D\xCC\xCC\xCD"));
+    assert(A::XPushMessagePack(json_any, "\xC7\x14\xFE0.100000000000000005"));
+    assert(A::XPushString(json_any, "A<&\xE2\x80\xA8"));
+    assert(A::XPushBinary(json_any, "\x00\xFF"));
+    assert(A::XPushMessagePack(json_any, "\x92\x01\xA6nested"));
+    assert(A::XPushMessagePack(json_any, "\x82\xA1z\x02\xA1a\xC0"));
+    assert(A::XPushMessagePack(json_any, "\x82\x02\xA3two\xFF\xA5minus"));
+    let json_any_result, json_any_ok = A::XToJsonChecked(json_any);
+    assert(json_any_ok);
+    assert(json_any_result == "[null,true,-7,18446744073709551615,1.5,0.1,0.100000000000000005,\"A\\u003c\\u0026\\u2028\",\"AP8=\",[1,\"nested\"],{\"a\":null,\"z\":2},{\"-1\":\"minus\",\"2\":\"two\"}]");
+    assert(A::ToJson(json_any) == json_any_result);
+
+    var json_timestamp = A::X { .. };
+    assert(A::XPushMessagePack(json_timestamp, "\xD6\xFF\x65\xE1\x37\x58"));
+    assert(A::ToJson(json_timestamp) == "[\"2024-03-01T02:03:04Z\"]");
+    var json_timestamp96 = A::X { .. };
+    assert(A::XPushMessagePack(json_timestamp96, "\xC7\x0C\xFF\x3A\xDE\x68\xB1\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF"));
+    assert(A::ToJson(json_timestamp96) == "[\"1969-12-31T23:59:59.987654321Z\"]");
+    var json_custom_extension = A::X { .. };
+    assert(A::XPushMessagePack(json_custom_extension, "\xD4\x05\xAA"));
+    let _, custom_extension_json_ok = A::XToJsonChecked(json_custom_extension);
+    assert(!custom_extension_json_ok && A::ToJson(json_custom_extension).len == 0);
+    var invalid_json_number = A::X { .. };
+    assert(A::XPushMessagePack(invalid_json_number, "\xC7\x01\xFEx"));
+    let _, invalid_json_number_ok = A::XToJsonChecked(invalid_json_number);
+    assert(!invalid_json_number_ok);
+    var json_non_finite = A::X { .. };
+    assert(A::XPushFloat(json_non_finite, INF));
+    let _, non_finite_json_ok = A::XToJsonChecked(json_non_finite);
+    assert(!non_finite_json_ok && A::ToJson(json_non_finite).len == 0);
+    var malformed_json_any = A::X { .. };
+    malformed_json_any.items.push(A::XItem.String { start: 1, end: 0 });
+    let _, malformed_json_any_ok = A::XToJsonChecked(malformed_json_any);
+    assert(!malformed_json_any_ok);
 
     var typed_any = A::X { .. };
     assert(A::XPushNull(typed_any));

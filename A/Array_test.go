@@ -1,9 +1,11 @@
 package A
 
 import (
+	"encoding/json"
 	"math"
 	"reflect"
 	"testing"
+	"time"
 )
 
 func TestToMsgp(t *testing.T) {
@@ -76,6 +78,32 @@ func TestJsonStringAndArrayEscaping(t *testing.T) {
 				t.Fatalf("JsonString mismatch: want=%q got=%q", want, got)
 			}
 		})
+	}
+}
+
+func TestToJsonDynamicArrayNestedValues(t *testing.T) {
+	values := []any{
+		nil,
+		true,
+		int64(-7),
+		uint64(math.MaxUint64),
+		1.5,
+		float32(0.1),
+		json.Number("0.100000000000000005"),
+		"A<&\u2028",
+		[]byte{0, 255},
+		[]any{int64(1), "nested"},
+		map[string]any{"z": int64(2), "a": nil},
+		map[int]any{2: "two", -1: "minus"},
+	}
+	want := `[null,true,-7,18446744073709551615,1.5,0.1,0.100000000000000005,"A\u003c\u0026\u2028","AP8=",[1,"nested"],{"a":null,"z":2},{"-1":"minus","2":"two"}]`
+	if got := ToJson(values); got != want {
+		t.Fatalf("dynamic array JSON mismatch:\nwant %s\n got %s", want, got)
+	}
+
+	when := time.Date(2024, time.March, 1, 2, 3, 4, 123456789, time.UTC)
+	if got, want := ToJson([]any{when}), `["2024-03-01T02:03:04.123456789Z"]`; got != want {
+		t.Fatalf("dynamic array timestamp mismatch: want %s, got %s", want, got)
 	}
 }
 
