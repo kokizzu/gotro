@@ -1165,7 +1165,8 @@ escapes, invalid IPv6 literals, invalid host bytes or ports, or a colon in the
 first relative-path segment. `RequestURLResolveReference` fills caller-owned
 output with Go's scheme, authority, dot-segment, query, and fragment resolution
 behavior. Shared cases cover 37 relative, absolute, scheme-relative, escaped,
-opaque, and inherited-reference forms.
+opaque, and inherited-reference forms; 13 direct parse cases also compare all
+represented URL fields against Go's `url.Parse` result.
 Request targets do not split fragments, matching Go's `ParseRequestURI` input
 contract; a literal `#` remains part of the path. `RequestURLInfo` and its
 helpers mirror selected `url.URL` fields and methods, but do not expose the

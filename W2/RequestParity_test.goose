@@ -2601,6 +2601,35 @@ fn main() {
     }
     assert(url_struct_cases == 21);
 
+    let url_parse_fields_fixture = L::ReadFile("W2/testdata/net_http_request_url_parse_fields.tsv");
+    assert(url_parse_fields_fixture.len > 0);
+    let url_parse_fields_lines = S::Split(url_parse_fields_fixture, "\n");
+    var url_parse_fields_parts = W2::RequestURLInfo { .. };
+    var url_parse_fields_cases = 0;
+    for line_index in url_parse_fields_lines.len {
+        let line = url_parse_fields_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 16);
+        assert(W2::RequestURLParse(fields[1], url_parse_fields_parts));
+        assert(url_parse_fields_parts.Scheme == net_http_url_fixture_value(fields[2]));
+        assert(url_parse_fields_parts.Opaque == net_http_url_fixture_value(fields[3]));
+        assert(url_parse_fields_parts.User == net_http_url_fixture_value(fields[4]));
+        assert(url_parse_fields_parts.Password == net_http_url_fixture_value(fields[5]));
+        assert(url_parse_fields_parts.UserPresent == (fields[6] == "true"));
+        assert(url_parse_fields_parts.PasswordSet == (fields[7] == "true"));
+        assert(url_parse_fields_parts.Host == net_http_url_fixture_value(fields[8]));
+        assert(url_parse_fields_parts.Path == net_http_url_fixture_value(fields[9]));
+        assert(url_parse_fields_parts.RawPath == net_http_url_fixture_value(fields[10]));
+        assert(url_parse_fields_parts.OmitHost == (fields[11] == "true"));
+        assert(url_parse_fields_parts.ForceQuery == (fields[12] == "true"));
+        assert(url_parse_fields_parts.RawQuery == net_http_url_fixture_value(fields[13]));
+        assert(url_parse_fields_parts.Fragment == net_http_url_fixture_value(fields[14]));
+        assert(url_parse_fields_parts.RawFragment == net_http_url_fixture_value(fields[15]));
+        url_parse_fields_cases++;
+    }
+    assert(url_parse_fields_cases == 13);
+
     let url_resolve_fixture = L::ReadFile("W2/testdata/net_http_request_url_resolve.tsv");
     assert(url_resolve_fixture.len > 0);
     let url_resolve_lines = S::Split(url_resolve_fixture, "\n");

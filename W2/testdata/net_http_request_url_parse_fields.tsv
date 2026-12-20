@@ -1,0 +1,14 @@
+# name|URL reference|scheme|opaque|username|password|has user|has password|host|path|raw path|omit host|force query|raw query|fragment|raw fragment
+escaped-relative-path|/a%2Fb?x=%2F#f%20g|-|-|-|-|false|false|-|/a/b|/a%2Fb|false|false|x=%2F|f g|-
+absolute-user-password|http://user:p%40ss@example.test:8443/a%2fb?q=http#top|http|-|user|p@ss|true|true|example.test:8443|/a/b|/a%2fb|false|false|q=http|top|-
+network-reference|//user@host/path?a=b#frag|-|-|user|-|true|false|host|/path|-|false|false|a=b|frag|-
+empty-authority|http:/path?x=1|http|-|-|-|false|false|-|/path|-|true|false|x=1|-|-
+file-empty-authority|file:///C:/path|file|-|-|-|false|false|-|/C:/path|-|false|false|-|-|-
+opaque-uri|mailto:person@example.test?subject=hi#top|mailto|person@example.test|-|-|false|false|-|-|-|false|false|subject=hi|top|-
+forced-empty-query|http://example.test/a?|http|-|-|-|false|false|example.test|/a|-|false|true|-|-|-
+escaped-fragment|http://example.test/a#foo%26bar|http|-|-|-|false|false|example.test|/a|-|false|false|-|foo&bar|foo%26bar
+escaped-unicode-host|http://b%C3%BCcher.example/|http|-|-|-|false|false|bücher.example|/|-|false|false|-|-|-
+empty-password|http://user:@example.test/|http|-|user|-|true|true|example.test|/|-|false|false|-|-|-
+uppercase-scheme|HTTP://Example.test|http|-|-|-|false|false|Example.test|-|-|false|false|-|-|-
+escaped-unreserved-path|http://example.test/%41|http|-|-|-|false|false|example.test|/A|/%41|false|false|-|-|-
+colon-in-later-relative-segment|a/b:c|-|-|-|-|false|false|-|a/b:c|-|false|false|-|-|-

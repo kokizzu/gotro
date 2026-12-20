@@ -884,6 +884,52 @@ func TestW2SharedNetHTTPRequestURLResolveReferenceParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPRequestURLParseFieldsParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_request_url_parse_fields.tsv", 16, "|")
+	for _, fields := range rows {
+		t.Run(fields[0], func(t *testing.T) {
+			parsed, err := url.Parse(fields[1])
+			if err != nil {
+				t.Fatalf("url.Parse(%q): %v", fields[1], err)
+			}
+			want := func(index int) string {
+				if fields[index] == "-" {
+					return ""
+				}
+				return fields[index]
+			}
+			wantBool := func(index int) bool {
+				value, parseErr := strconv.ParseBool(fields[index])
+				if parseErr != nil {
+					t.Fatalf("invalid bool fixture field %d: %q", index, fields[index])
+				}
+				return value
+			}
+			username, password := "", ""
+			hasUser, hasPassword := false, false
+			if parsed.User != nil {
+				username = parsed.User.Username()
+				password, hasPassword = parsed.User.Password()
+				hasUser = true
+			}
+			if parsed.Scheme != want(2) || parsed.Opaque != want(3) ||
+				username != want(4) || password != want(5) || hasUser != wantBool(6) ||
+				hasPassword != wantBool(7) || parsed.Host != want(8) || parsed.Path != want(9) ||
+				parsed.RawPath != want(10) || parsed.OmitHost != wantBool(11) ||
+				parsed.ForceQuery != wantBool(12) || parsed.RawQuery != want(13) ||
+				parsed.Fragment != want(14) || parsed.RawFragment != want(15) {
+				t.Errorf("parsed URL = %#v, user=%q password=%q hasPassword=%t; want scheme=%q opaque=%q user=%q password=%q hasUser=%t hasPassword=%t host=%q path=%q rawPath=%q omitHost=%t forceQuery=%t rawQuery=%q fragment=%q rawFragment=%q",
+					parsed, username, password, hasPassword, want(2), want(3), want(4), want(5),
+					wantBool(6), wantBool(7), want(8), want(9), want(10), wantBool(11),
+					wantBool(12), want(13), want(14), want(15))
+			}
+		})
+	}
+	if len(rows) != 13 {
+		t.Fatalf("URL parse field fixture cases = %d, want 13", len(rows))
+	}
+}
+
 func TestW2SharedNetHTTPRequestURLEscapedPathParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_request_url_escaped_path.tsv", 4, "|")
 	for _, fields := range rows {
