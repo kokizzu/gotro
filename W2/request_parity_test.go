@@ -622,6 +622,34 @@ func TestW2SharedNetHTTPReadRequestFieldsParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPRequestProtoMajorParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_request_proto_major.tsv", 5, "|")
+	for _, fields := range rows {
+		t.Run(fields[0], func(t *testing.T) {
+			rawRequest := strings.ReplaceAll(fields[1], "\\r\\n", "\r\n")
+			request, err := http.ReadRequest(bufio.NewReader(strings.NewReader(rawRequest)))
+			if err != nil {
+				t.Fatalf("net/http.ReadRequest: %v", err)
+			}
+			defer request.Body.Close()
+			wantMajor, err := strconv.Atoi(fields[3])
+			if err != nil {
+				t.Fatalf("invalid ProtoMajor fixture value %q: %v", fields[3], err)
+			}
+			wantMinor, err := strconv.Atoi(fields[4])
+			if err != nil {
+				t.Fatalf("invalid ProtoMinor fixture value %q: %v", fields[4], err)
+			}
+			if request.Method != fields[2] || request.ProtoMajor != wantMajor || request.ProtoMinor != wantMinor {
+				t.Fatalf("net/http request method/protocol = %q/HTTP/%d.%d, want %q/HTTP/%d.%d", request.Method, request.ProtoMajor, request.ProtoMinor, fields[2], wantMajor, wantMinor)
+			}
+		})
+	}
+	if len(rows) != 4 {
+		t.Fatalf("Request ProtoMajor fixture cases = %d, want 4", len(rows))
+	}
+}
+
 func TestW2SharedNetHTTPCrossOriginProtectionParity(t *testing.T) {
 	rows := readDelimitedParityRows(t, "net_http_cross_origin_parity.tsv", 9, "|")
 	if len(rows) != 49 {

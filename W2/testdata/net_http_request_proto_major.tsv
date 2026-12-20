@@ -1,0 +1,5 @@
+#case|raw request head (CRLF escaped)|Go method|Go ProtoMajor|Go ProtoMinor
+http-10|GET / HTTP/1.0\r\nHost: example.test\r\n\r\n|GET|1|0
+http-11|GET / HTTP/1.1\r\nHost: example.test\r\n\r\n|GET|1|1
+http2-pri|PRI * HTTP/2.0\r\n\r\n|PRI|2|0
+pri-http11|PRI * HTTP/1.1\r\nHost: example.test\r\n\r\n|PRI|1|1

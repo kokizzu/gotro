@@ -1037,9 +1037,10 @@ authority as Go does. The parser also accepts CONNECT path-form requests with
 a Host header, such as the `net/rpc` `/_goRPC_` target. The underlying
 goose-http parser still rejects authority form. The adapter also accepts Go's
 observed `PRI * HTTP/2.0` request with status 200 and preserves its `PRI`
-method, `*` target, and empty Host. The returned goose-http request type has
-`minor=0` and `keep_alive=false` like this Go request, but it has no
-`ProtoMajor` field, so callers cannot read Go's `ProtoMajor=2` from that value.
+method, `*` target, and empty Host. It also accepts `PRI * HTTP/1.1` like Go.
+The goose-http request type retains the minor version but has no `ProtoMajor`
+field; `W2HttpServer::RequestProtoMajor(request_text)` reads the major version
+from the original request line, including 2 for the HTTP/2 PRI preface.
 For LF-only requests, it normalizes only the parser's temporary request head,
 counts the original wire bytes against the header cap, leaves the body and
 returned raw header slice unchanged, and makes Gotro's W2 header, host, and
@@ -1055,7 +1056,7 @@ malformed method, Host, and header cases remain 400. The W2 adapter now accepts
 malformed query escapes for Go-compatible partial `RequestParseForm` results
 while retaining the raw request target; malformed path escapes still return
 400. These cases are kept in the shared fixtures.
-`test-w2-parity` currently contains 115 shared Go-oracle test groups. All 94
+`test-w2-parity` currently contains 116 shared Go-oracle test groups. All 95
 checked-in `net_http_*` fixture files are consumed by a Goose parity test or
 local-peer integration. Other standard-library tests
 require APIs or protocols outside that surface, including HTTP/2, streaming

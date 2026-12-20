@@ -2388,6 +2388,28 @@ fn main() {
     }
     assert(readrequest_fields_cases == 10);
 
+    let proto_major_fixture = L::ReadFile("W2/testdata/net_http_request_proto_major.tsv");
+    assert(proto_major_fixture.len > 0);
+    let proto_major_lines = S::Split(proto_major_fixture, "\n");
+    var proto_major_cases = 0;
+    for line_index in proto_major_lines.len {
+        let line = proto_major_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 5);
+        let raw_request = S::Replace(fields[1], "\\r\\n", "\r\n");
+        let req, status = W2HttpServer::ParseRequest(raw_request);
+        if status != 200 {
+            print("Request ProtoMajor fixture parse failed for ", fields[0], " with status ", status);
+            assert(false);
+        }
+        assert(req.method == fields[2]);
+        assert(W2HttpServer::RequestProtoMajor(raw_request) == S::AsI(fields[3]));
+        assert(req.minor == S::AsI(fields[4]));
+        proto_major_cases++;
+    }
+    assert(proto_major_cases == 4);
+
     let header_fixture = L::ReadFile("W2/testdata/net_http_header_parity.tsv");
     assert(header_fixture.len > 0);
     let header_lines = S::Split(header_fixture, "\n");

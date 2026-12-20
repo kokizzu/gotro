@@ -190,6 +190,26 @@ fn ParseRequest(
     ), status;
 }
 
+// RequestProtoMajor returns the HTTP major version from the request line,
+// matching net/http.Request.ProtoMajor. Pass the same request text used by
+// ParseRequest; malformed or incomplete version text returns zero.
+fn RequestProtoMajor(request_text: const u8[:]) -> i64 {
+    let _, _, _, target_end, _, _, _, spans_ok = server_request_spans(request_text);
+    if !spans_ok { return 0; }
+    let line_offset = find(request_text[target_end..], "\n");
+    if line_offset < 0 { return 0; }
+    let line_lf = target_end + line_offset;
+    let version_end = if line_lf > 0 && request_text[line_lf - 1] == '\r' { line_lf - 1 } else { line_lf };
+    let version_start = target_end + 1;
+    if version_end < version_start { return 0; }
+    let version = request_text[version_start..version_end];
+    if version.len != 8 || version[..5] != "HTTP/" || version[6] != '.' ||
+        version[5] < '0' || version[5] > '9' || version[7] < '0' || version[7] > '9' {
+        return 0;
+    }
+    return version[5] - '0';
+}
+
 // net/http rejects an empty first request line instead of skipping it.
 fn server_has_leading_blank_request_line(request_text: const u8[:]) -> bool {
     return request_text.len > 0 && request_text[0] == '\n' ||
@@ -550,7 +570,7 @@ fn server_asterisk_method_input(request_text: const u8[:]) -> u8[>..], bool {
     if !spans_ok { return [], false; }
     let method = request_text[method_start..method_end];
     let target = request_text[target_start..target_end];
-    if target != "*" || method == "OPTIONS" || method == "CONNECT" || method == "PRI" ||
+    if target != "*" || method == "OPTIONS" || method == "CONNECT" ||
         !server_valid_method_token(method) {
         return [], false;
     }

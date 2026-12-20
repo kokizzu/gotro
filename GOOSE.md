@@ -175,9 +175,14 @@ mirror the corresponding authority, scheme, and combined host behavior of
 Gotro Go's fasthttp-backed `W.Context`; the explicit TLS argument supplies the
 connection state absent from goose-http. The separate `RequestHost` and
 `RequestProto` helpers retain Fiber's broader forwarded-header rules.
-The adapter also accepts Go's observed `PRI * HTTP/2.0` request and preserves
-its method, target, minor version, and close behavior; goose-http's request
-model has no `ProtoMajor` field.
+The adapter accepts Go's observed `PRI * HTTP/2.0` request and `PRI * HTTP/1.1`,
+preserving the parsed method, target, and minor version; the HTTP/2 case also
+preserves Go's close behavior.
+Goose's request model has no `ProtoMajor` field, so
+`W2HttpServer::RequestProtoMajor(request_text)` reads the major version from
+the same original request text. `PathValue` and `SetPathValue` expose Go's
+ServeMux wildcard and custom path-value behavior over the selected name/value
+pairs.
 For malformed query escapes, the adapter validates an encoded copy but returns
 the original target; `W2Http::RequestParseForm` keeps valid pairs and reports a
 partial error like Go. Malformed path escapes remain rejected.
