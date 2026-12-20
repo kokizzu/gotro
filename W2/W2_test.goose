@@ -1470,6 +1470,9 @@ fn main() {
     routes.push(W2::RouteSpec { Name: "InvalidRegex", Method: "GET", Path: "/bad/:code<regex([)>", Handler: "handleBadCode", .. });
     routes.push(W2::RouteSpec { Name: "RegexAlternatives", Method: "GET", Path: "/regex-alternatives/:code<regex(^AB|CD$)>", Handler: "handleCode", .. });
     routes.push(W2::RouteSpec { Name: "RegexWordBoundary", Method: "GET", Path: "/words/:value<regex(\\bfoo\\b)>", Handler: "handleCode", .. });
+    routes.push(W2::RouteSpec { Name: "RegexInternalWordBoundary", Method: "GET", Path: "/words-internal/:value<regex(foo\\b-bar)>", Handler: "handleCode", .. });
+    routes.push(W2::RouteSpec { Name: "RegexLazyWordBoundary", Method: "GET", Path: "/words-lazy/:value<regex(^a+?\\b)>", Handler: "handleCode", .. });
+    routes.push(W2::RouteSpec { Name: "RegexInternalLazyWordBoundary", Method: "GET", Path: "/words-internal-lazy/:value<regex(a+?\\b-b)>", Handler: "handleCode", .. });
     routes.push(W2::RouteSpec { Name: "XXX", Method: "*", Path: "/internal", Handler: "ignoredHandler", .. });
     routes.push(W2::RouteSpec { Name: "Upload", Method: "POST", Path: "/upload", Handler: "handleUpload", UploadField: "rawFile", .. });
     var models: W2::ModelSpec[>..] = [];
@@ -1528,8 +1531,12 @@ fn main() {
     assert(find(web, "pattern == \"^[A-Z]{2}[0-9]+$\"") >= 0);
     assert(find(web, "fn w2_regex_boundary_matches(") >= 0);
     assert(find(web, "fn w2_regex_find_match(") >= 0);
-    assert(find(web, "regex::find(compiled, value[offset..])") >= 0);
+    assert(find(web, "fn w2_regex_exact_match(") >= 0);
+    assert(find(web, "regex::find(compiled, value[start..])") >= 0);
     assert(find(web, "regex::compile(\"foo\")") >= 0);
+    assert(find(web, "let w2_route_regex_parts_") >= 0);
+    assert(find(web, "= [regex::compile(\"foo\"), regex::compile(\"-bar\")]") >= 0);
+    assert(find(web, "regex::compile(\"a+\")") >= 0);
     assert(find(web, "W2 warning: invalid or unsupported regex constraint") >= 0);
     assert(find(web, "w2_route_on(r, req.method, \"/api/login/:userId\")") >= 0);
     assert(find(web, "handleLogin(req, body, out, r);") >= 0);

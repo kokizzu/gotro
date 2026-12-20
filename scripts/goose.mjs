@@ -3563,6 +3563,22 @@ async function runW2HttpServerIntegration() {
         throw new Error(`generated W2 ASCII word-boundary regex returned an unexpected result for ${path}: ${JSON.stringify(boundaryResponse)}`);
       }
     }
+    for (const [path, accepted] of [['/API/WORDS-INTERNAL/foo-bar', true], ['/API/WORDS-INTERNAL/foobar', false], ['/API/WORDS-INTERNAL/xfoo-bar', true]]) {
+      const boundaryResponse = await requestPath(path);
+      if ((boundaryResponse.status === 200) !== accepted) {
+        throw new Error(`generated W2 internal ASCII word-boundary regex returned an unexpected result for ${path}: ${JSON.stringify(boundaryResponse)}`);
+      }
+    }
+    const boundaryBacktrackResponse = await requestPath('/API/WORDS-INTERNAL-BACKTRACK/foo-bar');
+    if (boundaryBacktrackResponse.status !== 200 || boundaryBacktrackResponse.body !== 'foo-bar') {
+      throw new Error(`generated W2 internal ASCII word-boundary regex did not backtrack correctly: ${JSON.stringify(boundaryBacktrackResponse)}`);
+    }
+    for (const [path, expected] of [['/API/WORDS-LAZY/aa-', 'aa-'], ['/API/WORDS-INTERNAL-LAZY/aa-b', 'aa-b']]) {
+      const lazyBoundaryResponse = await requestPath(path);
+      if (lazyBoundaryResponse.status !== 200 || lazyBoundaryResponse.body !== expected) {
+        throw new Error(`generated W2 lazy ASCII word-boundary regex returned an unexpected response for ${path}: ${JSON.stringify(lazyBoundaryResponse)}`);
+      }
+    }
     const datetimeResponse = await requestPath('/API/DATES/2005-11-01');
     if (datetimeResponse.status !== 200 || datetimeResponse.body !== '2005-11-01') {
       throw new Error(`generated W2 datetime route returned an unexpected response: ${JSON.stringify(datetimeResponse)}`);

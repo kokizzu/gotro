@@ -34,7 +34,14 @@ fn main() {
         assert(got == want);
         cases++;
     }
-    assert(cases == 111);
+    assert(cases == 118);
+
+    let nested_alternative = W2::CompileFiberRoute("/constraint/:value<regex(foo(a|ab)\\b-bar)>");
+    assert(!nested_alternative.Valid);
+    assert(find(nested_alternative.Error, "nested alternatives") >= 0);
+    let nested_alternative_at_edge = W2::CompileFiberRoute("/constraint/:value<regex((a|ab)\\b-c)>");
+    assert(!nested_alternative_at_edge.Valid);
+    assert(find(nested_alternative_at_edge.Error, "nested alternatives") >= 0);
 
     let inline_flag_route = W2::CompileFiberRoute("/constraint/:value<regex((?i)^ab$|cd)>");
     assert(inline_flag_route.Valid);

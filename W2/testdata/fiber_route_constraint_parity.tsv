@@ -110,3 +110,10 @@ regex-ascii-word-boundary-trailing-only|regex(foo\b)|foo-|true
 regex-ascii-word-boundary-retries-next-match|regex(\bfoo\b)|xfoo-foo|true
 regex-ascii-word-boundary-anchored-end|regex(\bfoo\b$)|xfoo-foo|true
 regex-ascii-word-boundary-underscore|regex(\bfoo\b)|foo_bar|false
+regex-ascii-word-boundary-internal-hyphen|regex(foo\b-bar)|foo-bar|true
+regex-ascii-word-boundary-internal-no-boundary|regex(foo\b-bar)|foobar|false
+regex-ascii-word-boundary-internal-later-match|regex(foo\b-bar)|xfoo-bar|true
+regex-ascii-word-boundary-internal-two|regex(foo\b-\bbar)|foo-bar|true
+regex-ascii-word-boundary-backtracks-shorter-left|regex(foo(-bar)?\b-bar)|foo-bar|true
+regex-ascii-word-boundary-anchored-lazy|regex(^a+?\b)|aa-|true
+regex-ascii-word-boundary-internal-lazy|regex(a+?\b-b)|aa-b|true

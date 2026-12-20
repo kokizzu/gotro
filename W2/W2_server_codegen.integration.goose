@@ -178,6 +178,18 @@ fn main() {
     routes.push(W2::RouteSpec {
         Name: "RegexWordBoundary", Method: "GET", Path: "/words/:value<regex(\\bfoo\\b)>", Handler: "regex_handler", ..
     });
+    routes.push(W2::RouteSpec {
+        Name: "RegexInternalWordBoundary", Method: "GET", Path: "/words-internal/:value<regex(foo\\b-bar)>", Handler: "regex_handler", ..
+    });
+    routes.push(W2::RouteSpec {
+        Name: "RegexInternalWordBoundaryBacktrack", Method: "GET", Path: "/words-internal-backtrack/:value<regex(foo(-bar)?\\b-bar)>", Handler: "regex_handler", ..
+    });
+    routes.push(W2::RouteSpec {
+        Name: "RegexLazyWordBoundary", Method: "GET", Path: "/words-lazy/:value<regex(^a+?\\b)>", Handler: "regex_handler", ..
+    });
+    routes.push(W2::RouteSpec {
+        Name: "RegexInternalLazyWordBoundary", Method: "GET", Path: "/words-internal-lazy/:value<regex(a+?\\b-b)>", Handler: "regex_handler", ..
+    });
     let config = W2::GeneratorConfig {
         ProjectName:     "w2-http-smoke",
         ApiPrefix:       "/api",

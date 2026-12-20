@@ -485,13 +485,19 @@ alternative.
 Top-level alternatives are compiled branch by branch, preserving edge anchors
 such as `^left|right$`;
 simple whole-pattern `^`, `$`, `\A`, and `\z` anchors are also supported. ASCII
-word boundaries (`\b`) are supported at the start and/or end of each branch;
-they use Go's ASCII letters, digits, and underscore definition. Fiber's default
-case-insensitive route registration lowercases regex source, so a registered
-`\B` is also interpreted as `\b`. Boundaries inside a branch, other anchor
-placements, and syntax not supported by Goose's regex library mark compiled
-regex routes invalid. `CompileFiberRoute` builds the
-regexes once; use
+word boundaries (`\b`) are supported at branch edges and between top-level
+regex pieces; they use Go's ASCII letters, digits, and underscore definition.
+Fiber's default case-insensitive route registration lowercases regex source,
+so a registered `\B` is also interpreted as `\b`. Boundaries inside groups or
+character classes are unsupported. Boundaries in a branch containing a nested
+alternative are rejected because Goose's regex API does not expose all match
+ranges needed to preserve Go's backtracking behavior. Lazy quantifiers are
+normalized to greedy equivalents while matching, which preserves the accepted
+language because route constraints inspect only whether a match exists. Fiber
+lowercases regex source before Go compiles it, so its `(?U)` flag becomes the
+invalid `(?u)` syntax and cannot be registered through Fiber. Other
+anchor placements and syntax not supported by Goose's regex library also mark
+compiled regex routes invalid. `CompileFiberRoute` builds the regexes once; use
 `RouteMatchesCompiled` or `RouteParamCompiled` for direct matching. Stateless
 `RouteMatches` and `RouteParam` reject regex constraints instead of compiling on
 every request. Generated servers also precompile regexes. Common embedded
