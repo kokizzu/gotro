@@ -790,6 +790,21 @@ fn main() {
         array_map_tuple_field_arrays_result, 0, 0,
     );
     assert(array_map_tuple_field_arrays_json_ok && array_map_tuple_field_arrays_json == "[{\"records\":[{\"id\":1,\"scores\":[2,3],\"metadata\":{\"label\":\"alpha\",\"score\":4},\"labels\":{\"a\":5}},{\"id\":2,\"scores\":[],\"metadata\":{\"label\":\"beta\",\"score\":6},\"labels\":{\"b\":7}}]}]");
+    var array_map_nested_tuple_field_arrays_result = Native::ClickHouseNativeResult { .. };
+    let array_map_nested_tuple_field_arrays_error = Native::ClickHouseNativeQuery(
+        timezone_client,
+        "SELECT CAST([map('records', [(toInt32(1), CAST([toInt16(2), toInt16(3)], 'Array(Int16)'), tuple('alpha', tuple(toInt16(4), 'deep-a')), map('a', toInt16(5))), (toInt32(2), CAST([], 'Array(Int16)'), tuple('beta', CAST(NULL, 'Nullable(Tuple(score Int16, marker String))')), map('b', toInt16(7)))])], 'Array(Map(String, Array(Tuple(id Int32, scores Array(Int16), metadata Tuple(label String, details Nullable(Tuple(score Int16, marker String))), labels Map(String, Int16)))))') AS array_map_nested_tuple_field_arrays",
+        array_map_nested_tuple_field_arrays_result,
+    );
+    if array_map_nested_tuple_field_arrays_error.code != 0 {
+        L::Print(array_map_nested_tuple_field_arrays_error.call);
+        if timezone_client.last_error.len > 0 { L::Print(timezone_client.last_error); }
+    }
+    assert(array_map_nested_tuple_field_arrays_error.code == 0 && array_map_nested_tuple_field_arrays_result.rows == 1);
+    let array_map_nested_tuple_field_arrays_json, array_map_nested_tuple_field_arrays_json_ok = Native::ClickHouseNativeResultJson(
+        array_map_nested_tuple_field_arrays_result, 0, 0,
+    );
+    assert(array_map_nested_tuple_field_arrays_json_ok && array_map_nested_tuple_field_arrays_json == "[{\"records\":[{\"id\":1,\"scores\":[2,3],\"metadata\":{\"label\":\"alpha\",\"details\":{\"score\":4,\"marker\":\"deep-a\"}},\"labels\":{\"a\":5}},{\"id\":2,\"scores\":[],\"metadata\":{\"label\":\"beta\",\"details\":null},\"labels\":{\"b\":7}}]}]");
     Native::ClickHouseNativeClose(timezone_client);
     print("Gotro Goose ClickHouse native row integration test: ok");
 }
