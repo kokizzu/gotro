@@ -252,6 +252,111 @@ func TestRamCacheDeleteMarkerConsumesShardCapacity(t *testing.T) {
 	}
 }
 
+func TestRamCacheShardRingWrapGap(t *testing.T) {
+	cache := NewRamCache(time.Minute, 1)
+	defer cache.evictionLogic.Close()
+
+	keys := make([]string, 0, 20)
+	var targetShard uint64
+	hasher := fnv.New64a()
+	for candidate := 10_000_000; len(keys) < 20; candidate++ {
+		key := fmt.Sprintf("capacity-shard-%08d", candidate)
+		hasher.Reset()
+		_, _ = hasher.Write([]byte(key))
+		shard := hasher.Sum64() & 1023
+		if len(keys) == 0 {
+			targetShard = shard
+		}
+		if shard != targetShard {
+			continue
+		}
+		if !cache.SetValueTTL(key, int64(len(keys)), 60) {
+			t.Fatalf("SetValueTTL(%q) failed", key)
+		}
+		keys = append(keys, key)
+	}
+
+	for index := 0; index < 2; index++ {
+		if got := cache.GetValue(keys[index]); got != nil {
+			t.Fatalf("key %d after ring wrap = %#v, want eviction", index, got)
+		}
+	}
+	for index := 2; index < len(keys); index++ {
+		if got := cache.GetValue(keys[index]); got != int64(index) {
+			t.Fatalf("key %d after ring wrap = %#v, want %d", index, got, index)
+		}
+	}
+}
+
+func TestRamCacheShardRingWrapAfterGrowth(t *testing.T) {
+	cache := NewRamCache(time.Minute, 2)
+	defer cache.evictionLogic.Close()
+
+	keys := make([]string, 0, 39)
+	var targetShard uint64
+	hasher := fnv.New64a()
+	for candidate := 10_000_000; len(keys) < 39; candidate++ {
+		key := fmt.Sprintf("capacity-shard-%08d", candidate)
+		hasher.Reset()
+		_, _ = hasher.Write([]byte(key))
+		shard := hasher.Sum64() & 1023
+		if len(keys) == 0 {
+			targetShard = shard
+		}
+		if shard != targetShard {
+			continue
+		}
+		if !cache.SetValueTTL(key, int64(len(keys)), 60) {
+			t.Fatalf("SetValueTTL(%q) failed", key)
+		}
+		keys = append(keys, key)
+	}
+
+	for index := 0; index < 2; index++ {
+		if got := cache.GetValue(keys[index]); got != nil {
+			t.Fatalf("key %d after grown ring wrap = %#v, want eviction", index, got)
+		}
+	}
+	for index := 2; index < len(keys); index++ {
+		if got := cache.GetValue(keys[index]); got != int64(index) {
+			t.Fatalf("key %d after grown ring wrap = %#v, want %d", index, got, index)
+		}
+	}
+}
+
+func TestRamCacheOversizedMarkerEvictsShard(t *testing.T) {
+	cache := NewRamCache(time.Minute, 1)
+	defer cache.evictionLogic.Close()
+
+	anchorKey := "capacity-shard-anchor"
+	if !cache.SetValueTTL(anchorKey, "anchor", 60) {
+		t.Fatal("anchor write failed")
+	}
+	hasher := fnv.New64a()
+	_, _ = hasher.Write([]byte(anchorKey))
+	targetShard := hasher.Sum64() & 1023
+
+	oversizedKey := ""
+	for candidate := 10_000_000; oversizedKey == ""; candidate++ {
+		prefix := fmt.Sprintf("capacity-oversize-%08d", candidate)
+		key := prefix + strings.Repeat("x", 994-len(prefix))
+		hasher.Reset()
+		_, _ = hasher.Write([]byte(key))
+		if hasher.Sum64()&1023 == targetShard {
+			oversizedKey = key
+		}
+	}
+	if len(oversizedKey) != 994 {
+		t.Fatalf("oversized key length = %d, want 994", len(oversizedKey))
+	}
+	if cache.SetValueTTL(oversizedKey, "too large", 60) {
+		t.Fatal("SetValueTTL accepted a marker larger than the shard queue")
+	}
+	if got := cache.GetValue(anchorKey); got != nil {
+		t.Fatalf("same-shard anchor after oversized marker rejection = %#v, want eviction", got)
+	}
+}
+
 func TestRamCacheTypedHelpers(t *testing.T) {
 	cache := NewRamCache(time.Minute, 1)
 	defer cache.evictionLogic.Close()

@@ -27,7 +27,7 @@ test-dummy-session-parity:
 
 # Full focused Go/Goose parity check for RamCache behavior.
 test-ramcache-parity:
-	go test -count=1 ./D -run '^TestRamCache(DeletePrefix|PerEntryTTL|ExpiredEntryRemainsUntilRead|TypedHelpers|KeyLengthBoundary|ShardedCapacityEviction|OverwriteEvictionGeneration|DeleteMarkerConsumesShardCapacity)$$'
+	go test -count=1 ./D -run '^TestRamCache(DeletePrefix|PerEntryTTL|ExpiredEntryRemainsUntilRead|TypedHelpers|KeyLengthBoundary|ShardedCapacityEviction|OverwriteEvictionGeneration|DeleteMarkerConsumesShardCapacity|ShardRingWrapGap|ShardRingWrapAfterGrowth|OversizedMarkerEvictsShard)$$'
 	$(MAKE) -s goose-test-file TEST_FILE=D/RamCache/RamCache_test.goose
 
 # Backward-compatible focused target names run the complete parity check.

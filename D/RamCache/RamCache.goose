@@ -13,12 +13,15 @@ namespace RamCache;
 
 // BigCache stores an eight-byte generation marker with an 18-byte header; its byte queue
 // adds a four-byte length header for each record.
-const CacheEntryOverhead: i64 = 30;
-const CacheMaxKeyLength:  i64 = 65535;
-const CacheShardCount:    i64 = 1024;
-const CacheShardMask:     u64 = 1023;
-const CacheHashOffset:    u64 = 14695981039346656037;
-const CacheHashPrime:     u64 = 1099511628211;
+const CacheEntryOverhead:         i64 = 30;
+const CacheMaxKeyLength:          i64 = 65535;
+const CacheShardCount:            i64 = 1024;
+const CacheShardMask:             u64 = 1023;
+const CacheQueueLeftMargin:       i64 = 1;
+const CacheQueueMinimumEmptyBlob: i64 = 36; // BigCache queue's 32-byte blob plus its four-byte length.
+const CacheQueueInitialShardSize: i64 = 1024; // 16 initial entries per shard, each configured as 64 bytes.
+const CacheHashOffset:            u64 = 14695981039346656037;
+const CacheHashPrime:             u64 = 1099511628211;
 
 // Cache is a caller-owned, single-threaded counterpart to D.RamCache. Its
 // key/marker budget uses per-shard FIFO eviction in Init and a global byte cap
@@ -46,6 +49,7 @@ root struct Cache {
     order_indices:    i64[>..]  = [],
     order_values:     i64[>..]  = [],
     order_costs:      i64[>..]  = [],
+    order_positions:  i64[>..]  = [],
     order_shards:     i64[>..]  = [],
     order_head:       i64       = 0,
     order_active:     i64       = 0,
@@ -54,10 +58,15 @@ root struct Cache {
     max_bytes:        i64       = 0,
     shard_max_bytes:  i64       = 0,
     shard_used_bytes: i64[>..]  = [],
-    used_bytes:       i64       = 0,
-    next_write:       i64       = 1,
-    live_key_bytes:   i64       = 0,
-    live_value_bytes: i64       = 0,
+    // BigCache queue cursors and capacities, one independent ring per hash shard.
+    shard_queue_heads:      i64[>..] = [],
+    shard_queue_tails:      i64[>..] = [],
+    shard_queue_rights:     i64[>..] = [],
+    shard_queue_capacities: i64[>..] = [],
+    used_bytes:             i64      = 0,
+    next_write:             i64      = 1,
+    live_key_bytes:         i64      = 0,
+    live_value_bytes:       i64      = 0,
 }
 
 fn now_seconds() -> i64 {
@@ -87,6 +96,7 @@ fn ClearAll(cache: Cache&) {
     cache.order_indices = [];
     cache.order_values = [];
     cache.order_costs = [];
+    cache.order_positions = [];
     cache.order_shards = [];
     cache.order_head = 0;
     cache.order_active = 0;
@@ -94,6 +104,10 @@ fn ClearAll(cache: Cache&) {
     cache.used_bytes = 0;
     cache.shard_max_bytes = 0;
     cache.shard_used_bytes = [];
+    cache.shard_queue_heads = [];
+    cache.shard_queue_tails = [];
+    cache.shard_queue_rights = [];
+    cache.shard_queue_capacities = [];
     cache.next_write = 1;
     cache.live_key_bytes = 0;
     cache.live_value_bytes = 0;
@@ -115,7 +129,13 @@ fn Init(cache: Cache&, ttl_seconds: i64, size_mb: i64) -> bool {
     if !InitBytes(cache, ttl_seconds, max_bytes) { return false; }
     if size_mb > 0 {
         cache.shard_max_bytes = max_bytes / CacheShardCount;
-        for _ in CacheShardCount { cache.shard_used_bytes.push(0); }
+        for _ in CacheShardCount {
+            cache.shard_used_bytes.push(0);
+            cache.shard_queue_heads.push(CacheQueueLeftMargin);
+            cache.shard_queue_tails.push(CacheQueueLeftMargin);
+            cache.shard_queue_rights.push(CacheQueueLeftMargin);
+            cache.shard_queue_capacities.push(CacheQueueInitialShardSize);
+        }
     }
     return true;
 }
@@ -274,10 +294,11 @@ fn clear_slot(cache: Cache&, index: i64) {
 }
 
 fn compact_order_queue(cache: Cache&) {
-    var indices: i64[>..] = [];
-    var orders:  i64[>..] = [];
-    var costs:   i64[>..] = [];
-    var shards:  i64[>..] = [];
+    var indices:   i64[>..] = [];
+    var orders:    i64[>..] = [];
+    var costs:     i64[>..] = [];
+    var positions: i64[>..] = [];
+    var shards:    i64[>..] = [];
     for position in cache.order_head..cache.order_indices.len {
         let index = cache.order_indices[position];
         let order = cache.order_values[position];
@@ -289,11 +310,13 @@ fn compact_order_queue(cache: Cache&) {
         indices.push(index);
         orders.push(order);
         costs.push(cache.order_costs[position]);
+        positions.push(cache.order_positions[position]);
         shards.push(cache.order_shards[position]);
     }
     cache.order_indices = copy(indices);
     cache.order_values = copy(orders);
     cache.order_costs = copy(costs);
+    cache.order_positions = copy(positions);
     cache.order_shards = copy(shards);
     cache.order_head = 0;
 }
@@ -317,34 +340,103 @@ fn oldest_entry(cache: Cache&) -> i64 {
 }
 
 fn oldest_order_in_shard(cache: Cache&, shard: i64) -> i64 {
+    let head = cache.shard_queue_heads[shard];
     for position in cache.order_head..cache.order_indices.len {
-        if cache.order_costs[position] > 0 && cache.order_shards[position] == shard { return position; }
+        if cache.order_costs[position] > 0
+            && cache.order_shards[position] == shard
+            && cache.order_positions[position] == head { return position; }
     }
     maybe_compact_order_queue(cache);
+    for position in 0..cache.order_indices.len {
+        if cache.order_costs[position] > 0
+            && cache.order_shards[position] == shard
+            && cache.order_positions[position] == head { return position; }
+    }
     return -1;
+}
+
+fn shard_queue_can_append(cache: Cache&, shard: i64, cost: i64) -> bool {
+    let head = cache.shard_queue_heads[shard];
+    let tail = cache.shard_queue_tails[shard];
+    let capacity = cache.shard_queue_capacities[shard];
+    if tail >= head { return capacity - tail >= cost; }
+    return head - tail - CacheQueueMinimumEmptyBlob >= cost;
+}
+
+fn grow_shard_queue(cache: Cache&, shard: i64, minimum: i64) {
+    var capacity = cache.shard_queue_capacities[shard];
+    if capacity < minimum { capacity += minimum; }
+    capacity *= 2;
+    if capacity > cache.shard_max_bytes { capacity = cache.shard_max_bytes; }
+    cache.shard_queue_capacities[shard] = capacity;
+
+    let head = cache.shard_queue_heads[shard];
+    let tail = cache.shard_queue_tails[shard];
+    if tail < head {
+        // BigCache inserts a zero-filled queue record across this gap when it grows a wrapped ring.
+        let right = cache.shard_queue_rights[shard];
+        let empty_blob_cost = head - tail;
+        cache.order_indices.push(-1);
+        cache.order_values.push(0);
+        cache.order_costs.push(empty_blob_cost);
+        cache.order_positions.push(tail);
+        cache.order_shards.push(shard);
+        cache.shard_used_bytes[shard] += empty_blob_cost;
+        cache.order_active += 1;
+        cache.shard_queue_heads[shard] = CacheQueueLeftMargin;
+        cache.shard_queue_tails[shard] = right;
+    }
+}
+
+fn evict_oldest_shard_order(cache: Cache&, shard: i64) -> bool {
+    let position = oldest_order_in_shard(cache, shard);
+    if position < 0 { return false; }
+    let index = cache.order_indices[position];
+    let order = cache.order_values[position];
+    let record_cost = cache.order_costs[position];
+
+    var head = cache.shard_queue_heads[shard] + record_cost;
+    var tail = cache.shard_queue_tails[shard];
+    let right = cache.shard_queue_rights[shard];
+    if head == right {
+        head = CacheQueueLeftMargin;
+        if tail == right { tail = CacheQueueLeftMargin; }
+        cache.shard_queue_rights[shard] = tail;
+    }
+    cache.shard_queue_heads[shard] = head;
+    cache.shard_queue_tails[shard] = tail;
+
+    cache.order_costs[position] = 0;
+    cache.order_active -= 1;
+    cache.shard_used_bytes[shard] -= record_cost;
+    while cache.order_head < cache.order_costs.len && cache.order_costs[cache.order_head] <= 0 {
+        cache.order_head += 1;
+    }
+    if index >= 0 && cache.kinds[index] != Dummy::ValueKindMissing && cache.write_order[index] == order {
+        clear_slot(cache, index);
+    }
+    return true;
 }
 
 fn make_room(cache: Cache&, cost: i64, hash: u64) -> bool {
     if cache.shard_max_bytes > 0 {
         let shard = (hash & CacheShardMask) as! i64;
-        if cost > cache.shard_max_bytes { return false; }
-        while cache.shard_used_bytes[shard] > cache.shard_max_bytes - cost {
-            let position = oldest_order_in_shard(cache, shard);
-            if position < 0 { return false; }
-            let index = cache.order_indices[position];
-            let order = cache.order_values[position];
-            let record_cost = cache.order_costs[position];
-            cache.order_costs[position] = 0;
-            cache.order_active -= 1;
-            cache.shard_used_bytes[shard] -= record_cost;
-            while cache.order_head < cache.order_costs.len && cache.order_costs[cache.order_head] <= 0 {
-                cache.order_head += 1;
+        while true {
+            if shard_queue_can_append(cache, shard, cost) { return true; }
+            let head = cache.shard_queue_heads[shard];
+            let tail = cache.shard_queue_tails[shard];
+            if tail >= head && head - CacheQueueLeftMargin - CacheQueueMinimumEmptyBlob >= cost {
+                cache.shard_queue_tails[shard] = CacheQueueLeftMargin;
+                return true;
             }
-            if cache.kinds[index] != Dummy::ValueKindMissing && cache.write_order[index] == order {
-                clear_slot(cache, index);
+
+            let capacity = cache.shard_queue_capacities[shard];
+            if capacity + cost < cache.shard_max_bytes {
+                grow_shard_queue(cache, shard, cost);
+                continue;
             }
+            if !evict_oldest_shard_order(cache, shard) { return false; }
         }
-        return true;
     }
     if cache.max_bytes == 0 { return true; }
     if cost > cache.max_bytes { return false; }
@@ -430,12 +522,19 @@ fn store_with_ttl(
     cache.order_values.push(cache.write_order[index]);
     if cache.shard_max_bytes > 0 {
         let shard = (hash & CacheShardMask) as! i64;
+        let position = cache.shard_queue_tails[shard];
         cache.order_costs.push(cost);
+        cache.order_positions.push(position);
         cache.order_shards.push(shard);
+        cache.shard_queue_tails[shard] += cost;
+        if cache.shard_queue_tails[shard] > cache.shard_queue_heads[shard] {
+            cache.shard_queue_rights[shard] = cache.shard_queue_tails[shard];
+        }
         cache.shard_used_bytes[shard] += cost;
         cache.order_active += 1;
     } else {
         cache.order_costs.push(0);
+        cache.order_positions.push(0);
         cache.order_shards.push(-1);
     }
     maybe_compact_order_queue(cache);

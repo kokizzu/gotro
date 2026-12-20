@@ -249,6 +249,68 @@ fn main() {
     assert(inserted_after_delete == 15);
     assert(RamCache::GetValue(cache, anchor_key).kind == Dummy::ValueKindMissing);
 
+    assert(RamCache::Init(cache, 60, 1));
+    var wrapped_keys:      u8[>..] = [];
+    var wrap_shard:        i64     = -1;
+    var wrapped_key_count: i64     = 0;
+    for candidate in 10000000..10200000 {
+        if wrapped_key_count >= 20 { continue; }
+        let key = str("capacity-shard-", candidate);
+        let shard = (RamCache::key_hash(key) & 1023) as! i64;
+        if wrap_shard < 0 { wrap_shard = shard; }
+        if shard != wrap_shard { continue; }
+        assert(RamCache::SetInt(cache, key, wrapped_key_count));
+        wrapped_keys.append(key);
+        wrapped_key_count += 1;
+    }
+    assert(wrapped_key_count == 20);
+    assert(RamCache::GetValue(cache, wrapped_keys[0..23]).kind == Dummy::ValueKindMissing);
+    assert(RamCache::GetValue(cache, wrapped_keys[23..46]).kind == Dummy::ValueKindMissing);
+    for index in 2..20 {
+        let value = RamCache::GetValue(cache, wrapped_keys[index * 23..(index + 1) * 23]);
+        assert(value.kind == Dummy::ValueKindInt && value.integer == index);
+    }
+
+    assert(RamCache::Init(cache, 60, 2));
+    var grown_keys:      u8[>..] = [];
+    var grown_shard:     i64     = -1;
+    var grown_key_count: i64     = 0;
+    for candidate in 10000000..10200000 {
+        if grown_key_count >= 39 { continue; }
+        let key = str("capacity-shard-", candidate);
+        let shard = (RamCache::key_hash(key) & 1023) as! i64;
+        if grown_shard < 0 { grown_shard = shard; }
+        if shard != grown_shard { continue; }
+        assert(RamCache::SetInt(cache, key, grown_key_count));
+        grown_keys.append(key);
+        grown_key_count += 1;
+    }
+    assert(grown_key_count == 39);
+    assert(RamCache::GetValue(cache, grown_keys[0..23]).kind == Dummy::ValueKindMissing);
+    assert(RamCache::GetValue(cache, grown_keys[23..46]).kind == Dummy::ValueKindMissing);
+    for index in 2..39 {
+        let value = RamCache::GetValue(cache, grown_keys[index * 23..(index + 1) * 23]);
+        assert(value.kind == Dummy::ValueKindInt && value.integer == index);
+    }
+
+    assert(RamCache::Init(cache, 60, 1));
+    let anchor_key = "capacity-shard-anchor";
+    assert(RamCache::SetStr(cache, anchor_key, "anchor"));
+    let target_shard = (RamCache::key_hash(anchor_key) & 1023) as! i64;
+    var oversized_key: u8[>..] = [];
+    for candidate in 10000000..11000000 {
+        if oversized_key.len > 0 { continue; }
+        let prefix = str("capacity-oversize-", candidate);
+        var candidate_key = copy(prefix);
+        for _ in (994 - candidate_key.len) { candidate_key.push('x'); }
+        if (RamCache::key_hash(candidate_key) & 1023) as! i64 == target_shard {
+            oversized_key = copy(candidate_key);
+        }
+    }
+    assert(oversized_key.len == 994);
+    assert(!RamCache::SetStr(cache, oversized_key, "too large"));
+    assert(RamCache::GetValue(cache, anchor_key).kind == Dummy::ValueKindMissing);
+
     assert(RamCache::InitBytes(cache, 60, 200000));
     var max_key: u8[>..] = [];
     for _ in 65535 { max_key.push('k'); }
