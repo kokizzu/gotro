@@ -952,6 +952,9 @@ fn main() {
     let _, array_map_recursive_array_tuple_field_supported = Native::clickhouse_native_array_map_json_type(
         "Array(Map(String, Array(Tuple(id Int32, metadata Tuple(label String, details Tuple(values Array(Tuple(score Int16))))))))",
     );
+    let _, array_map_recursive_map_chain_field_supported = Native::clickhouse_native_array_map_json_type(
+        "Array(Map(String, Array(Tuple(id Int32, metadata Tuple(label String, details Tuple(score Int16, marker Tuple(depth Int16, leaf Tuple(value Int16, samples Array(Int16), labels Map(String, Int16), buckets Map(String, Array(Int16)), events Array(Tuple(kind String, score Int16)), groups Map(String, Map(String, Array(Int16)))))))))))",
+    );
     let array_map_tuple_fields, _, array_map_tuple_supported = Native::clickhouse_native_tuple_json_fields(
         "Tuple(values Array(Map(String, Nullable(String))))",
     );
@@ -1074,6 +1077,7 @@ fn main() {
     assert(Native::clickhouse_native_array_tuple_map_field_supported("Map(String, Array(Int16))"));
     assert(array_map_recursive_map_array_tuple_supported);
     assert(array_map_recursive_array_tuple_field_supported);
+    assert(array_map_recursive_map_chain_field_supported);
     assert(array_map_tuple_supported && array_map_tuple_fields.len == 1);
     assert(array_map_array_tuple_supported && array_map_array_tuple_fields.len == 1);
     assert(array_map_tuple_tuple_supported && array_map_tuple_tuple_fields.len == 1);
