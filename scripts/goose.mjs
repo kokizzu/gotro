@@ -6013,6 +6013,19 @@ async function runPostgresIntegration() {
     ['SELECT 42::bigint', { name: 'value', oid: 20, size: 8, values: ['42'] }],
     ['SELECT NULL::bigint', { name: 'value', oid: 20, size: 8, values: [null] }],
     ['SELECT 42::bigint WHERE FALSE', { name: 'value', oid: 20, size: 8, values: null }],
+    ['SELECT 12345678901234567890123456789012345678901234567890.0012300::numeric', {
+      name: 'value', oid: 1700, size: -1, values: ['12345678901234567890123456789012345678901234567890.0012300'],
+    }],
+    ["SELECT 'NaN'::numeric", { name: 'value', oid: 1700, size: -1, values: ['NaN'] }],
+    ["SELECT '-Infinity'::numeric", { name: 'value', oid: 1700, size: -1, values: ['-Infinity'] }],
+    ['SELECT NULL::numeric', { name: 'value', oid: 1700, size: -1, values: [null] }],
+    ['SELECT 1::numeric WHERE FALSE', { name: 'value', oid: 1700, size: -1, values: null }],
+    ["SELECT '1.2.3'::text", { name: 'value', oid: 25, size: -1, values: ['1.2.3'] }],
+    ['SELECT $1::numeric', {
+      name: 'value', oid: 1700, size: -1,
+      values: ['-9876543210987654321098765432109876543210.012300'],
+      bind: ['-9876543210987654321098765432109876543210.012300'],
+    }],
     ['SELECT $1::bigint', { name: 'value', oid: 20, size: 8, values: ['73'], bind: ['73'] }],
     ['SELECT $1::text IS NULL AND $2::bigint = 73', {
       name: 'value', oid: 16, size: 1, values: ['t'],
@@ -6429,6 +6442,10 @@ async function runPostgresIntegration() {
     }],
   ]);
   const multiRowQueries = new Map([
+    ['SELECT value FROM numeric_samples ORDER BY position', {
+      name: 'value', oid: 1700, size: -1,
+      rows: [['2.750'], ['-999.00']],
+    }],
     ['SELECT value FROM int_samples ORDER BY value', {
       name: 'value', oid: 20, size: 8, rows: [['-3'], ['0'], ['17']],
     }],
@@ -6943,11 +6960,11 @@ async function runPostgresIntegration() {
       || counts.startup !== 3
       || counts.sslRequest !== 2
       || counts.sslRefusal !== 2
-      || counts.parse !== 210
-      || counts.bind !== 311
-      || counts.describe !== 311
-      || counts.execute !== 311
-      || counts.sync !== 311
+      || counts.parse !== 212
+      || counts.bind !== 321
+      || counts.describe !== 321
+      || counts.execute !== 321
+      || counts.sync !== 321
       || tlsCounts.sslRequest !== 2
       || tlsCounts.handshake < 2
       || tlsCounts.startup !== 2

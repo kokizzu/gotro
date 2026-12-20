@@ -2569,6 +2569,40 @@ fn Numeric(row: pg::Row, index: i64) -> PgNumeric, bool {
     return NumericText(pg::text(row, index));
 }
 
+// QNumericChecked reads the first column of the first row as an exact
+// PostgreSQL NUMERIC value. Missing rows, NULL, and malformed text return
+// found=false; query errors are returned separately. When a later row fails,
+// the first row's valid numeric value is retained along with the error.
+fn QNumericChecked(adapter: Adapter&, sql: const u8[:]) -> PgNumeric, bool, pg::Error[] {
+    var value = PgNumeric { .. };
+    var seen = false;
+    var valid = false;
+    let _, errors = Query(adapter, sql) { row =>
+        if !seen {
+            seen = true;
+            value, valid = Numeric(row, 0);
+        }
+    };
+    if !valid { value = PgNumeric { .. }; }
+    return value, valid, errors;
+}
+
+fn QNumericChecked(
+    adapter: Adapter&, sql: const u8[:], params: const pg::Params&,
+) -> PgNumeric, bool, pg::Error[] {
+    var value = PgNumeric { .. };
+    var seen = false;
+    var valid = false;
+    let _, errors = Query(adapter, sql, params) { row =>
+        if !seen {
+            seen = true;
+            value, valid = Numeric(row, 0);
+        }
+    };
+    if !valid { value = PgNumeric { .. }; }
+    return value, valid, errors;
+}
+
 // NumericText parses PostgreSQL NUMERIC text without imposing a finite
 // coefficient length limit. Finite values are coefficient / (10 ^ scale).
 // Special values are tagged in kind and have an empty coefficient.

@@ -290,6 +290,9 @@ fn main() {
     assert(!Pg::InTransaction(adapter));
     let connect_errors = Pg::Connect(adapter, "postgres://gotro:secret@127.0.0.1:1/gotro?sslmode=disable", 50);
     assert(connect_errors.len > 0);
+    let invalid_numeric, invalid_numeric_found, invalid_numeric_errors = Pg::QNumericChecked(adapter, "SELECT 1");
+    assert(!invalid_numeric_found && invalid_numeric_errors.len > 0);
+    assert(invalid_numeric.kind == Pg::PgNumericKindFinite && invalid_numeric.coefficient.len == 0);
 
     var query_cache = RamCache::Cache { .. };
     assert(RamCache::Init(query_cache, 60, 1));

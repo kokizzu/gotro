@@ -1861,9 +1861,11 @@ unsigned limits, overflow, `NULL`, a maximum-`u64` round trip, leap-day parsing,
 and malformed dates. Go now matches Goose's `PgNumeric` representation for
 finite values using arbitrary-width coefficient text and decimal scale, with
 explicit tags for `NaN` and signed infinities. Go's `NumericText` parser
-matches Goose `Pg::NumericText`; `RDBMS.QNumericChecked` and
-`Tx.QNumericChecked` read first-column values without converting them to
-`float64` and return separate found and error results. Pooling has
+matches Goose `Pg::NumericText`; Goose `Pg::QNumericChecked(adapter, sql[, params])`
+reads the first column of the first row through the adapter, accepts `pg::Params`,
+and can run inside a caller-owned transaction. Go `RDBMS.QNumericChecked` and
+`Tx.QNumericChecked` expose the same exact-value/found/error contract without
+converting the number to `float64`. Pooling has
 two Gotro Goose paths: `Pg::Adapter` owns one blocking connection, and
 `D/Pg/PgPool.goose` extends the `pg` namespace with a per-worker event-loop pool
 for HTTP routes (see `D/Pg/README.md`). The pool's request `Ticket` lives in

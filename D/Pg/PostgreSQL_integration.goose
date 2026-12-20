@@ -480,6 +480,55 @@ fn test_postgres_row_lifecycle(adapter: Pg::Adapter&) {
     assert(!failed_ok && failed_errors.len == 0 && failed_count == 0 && W2::AjaxHasError(failed.Ajax));
 }
 
+fn test_postgres_numeric_queries(adapter: Pg::Adapter&) {
+    let wide, wide_found, wide_errors = Pg::QNumericChecked(
+        adapter,
+        "SELECT 12345678901234567890123456789012345678901234567890.0012300::numeric",
+    );
+    assert(wide_errors.len == 0 && wide_found);
+    assert(wide.kind == Pg::PgNumericKindFinite);
+    assert(wide.coefficient == "123456789012345678901234567890123456789012345678900012300" && wide.scale == 7);
+
+    let negative_infinity, negative_infinity_found, negative_infinity_errors = Pg::QNumericChecked(
+        adapter, "SELECT '-Infinity'::numeric",
+    );
+    assert(negative_infinity_errors.len == 0 && negative_infinity_found);
+    assert(negative_infinity.kind == Pg::PgNumericKindNegativeInfinity);
+
+    let null_numeric, null_found, null_errors = Pg::QNumericChecked(adapter, "SELECT NULL::numeric");
+    let missing_numeric, missing_found, missing_errors = Pg::QNumericChecked(
+        adapter, "SELECT 1::numeric WHERE FALSE",
+    );
+    let malformed_numeric, malformed_found, malformed_errors = Pg::QNumericChecked(
+        adapter, "SELECT '1.2.3'::text",
+    );
+    assert(null_errors.len == 0 && !null_found && null_numeric.coefficient.len == 0);
+    assert(missing_errors.len == 0 && !missing_found && missing_numeric.coefficient.len == 0);
+    assert(malformed_errors.len == 0 && !malformed_found && malformed_numeric.coefficient.len == 0);
+
+    var params = pg::Params { .. };
+    pg::param(params, "-9876543210987654321098765432109876543210.012300");
+    let bound, bound_found, bound_errors = Pg::QNumericChecked(adapter, "SELECT $1::numeric", params);
+    assert(bound_errors.len == 0 && bound_found);
+    assert(bound.coefficient == "-9876543210987654321098765432109876543210012300" && bound.scale == 6);
+
+    let first, first_found, first_errors = Pg::QNumericChecked(
+        adapter, "SELECT value FROM numeric_samples ORDER BY position",
+    );
+    assert(first_errors.len == 0 && first_found);
+    assert(first.coefficient == "2750" && first.scale == 3);
+
+    let begin_errors = Pg::Begin(adapter);
+    assert(begin_errors.len == 0 && Pg::InTransaction(adapter));
+    let transactional, transactional_found, transactional_errors = Pg::QNumericChecked(
+        adapter, "SELECT 'NaN'::numeric",
+    );
+    assert(transactional_errors.len == 0 && transactional_found);
+    assert(transactional.kind == Pg::PgNumericKindNaN);
+    let rollback_errors = Pg::Rollback(adapter);
+    assert(rollback_errors.len == 0 && !Pg::InTransaction(adapter));
+}
+
 fn main() {
     test_postgres_session_expiry_conversion_fixture();
     test_postgres_session_getstr_conversion_fixture();
@@ -496,6 +545,7 @@ fn main() {
     let url = str("postgres://gotro@127.0.0.1:", port, "/gotro?sslmode=disable");
     let connect_errors = Pg::Connect(adapter, url, 2000);
     assert(connect_errors.len == 0);
+    test_postgres_numeric_queries(adapter);
     test_postgres_array_parameter_bindings(adapter);
     test_postgres_row_policy(adapter);
     test_postgres_base_record(adapter);

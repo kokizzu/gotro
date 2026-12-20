@@ -37,9 +37,12 @@ returns an error; the legacy panic-based methods remain available.
 `PgNumeric` and `NumericText` preserve PostgreSQL `NUMERIC` values without
 converting them to floating point: finite values retain an arbitrary-width
 decimal coefficient and scale, while `NaN` and signed infinities have explicit
-kind tags. `RDBMS.QNumericChecked` and `Tx.QNumericChecked` read the first
-column of the first row and return `(value, found, error)`; missing rows, SQL
-NULL, and malformed numeric text return `found=false`.
+kind tags. Go `RDBMS.QNumericChecked` and `Tx.QNumericChecked`, and Goose
+`Pg::QNumericChecked(adapter, sql[, params])`, read the first column of the
+first row without losing precision. The Goose helper accepts `pg::Params` and
+can run inside a caller-owned transaction. Both report missing rows, SQL NULL,
+and malformed numeric text as `found=false`, with query errors returned
+separately.
 
 Go `RDBMS` and `Tx` expose checked counterparts for Goose's `QIntArr`,
 `QStrArr`, and `QJsonIntArr`: `QIntArrChecked`, `QStrArrChecked`, and

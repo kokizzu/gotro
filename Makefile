@@ -169,6 +169,13 @@ test-postgres-array-params:
 	go test -count=1 ./D/Pg -run '^TestPQArrayParameterTextOracle$$'
 	$(MAKE) -s goose-test-file TEST_FILE=D/Pg/PostgreSQL_test.goose
 
+.PHONY: test-postgres-numeric-parity
+# Go and Goose exact PostgreSQL NUMERIC query helpers and wire integration.
+test-postgres-numeric-parity:
+	go test -count=1 ./D/Pg -run '^TestPostgreSQLNumeric(Text|Checked)$$'
+	$(MAKE) -s goose-test-file TEST_FILE=D/Pg/PostgreSQL_test.goose
+	$(MAKE) -s goose-test-postgres-integration
+
 # Go oracle and Goose tests for PostgreSQL Base JSON data accessors.
 test-postgres-base:
 	go test -count=1 ./D/Pg
