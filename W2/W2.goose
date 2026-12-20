@@ -951,6 +951,19 @@ root struct RequestURLInfo {
     RawFragment: u8[>..] = [],
 }
 
+// RequestSnapshot owns the parsed metadata slices copied by RequestClone.
+root struct RequestSnapshot {
+    Method:     u8[>..] = [],
+    Target:     u8[>..] = [],
+    Minor:      i64,
+    KeepAlive:  bool,
+    BodyLength: i64,
+    Chunked:    bool,
+    Expect:     bool,
+    WireLength: i64,
+    Fields:     u8[>..] = [],
+}
+
 // SessionOptions carries the application-selected session lifetimes. W2 does
 // not own a process-global store or choose a persistence backend.
 struct SessionOptions {
@@ -6141,6 +6154,27 @@ fn RequestHost(req: const http::Request&) -> u8[>..] {
 // query string and percent-encoding for logging.
 fn RequestURL(req: const http::Request&) -> u8[>..] {
     return str(req.target);
+}
+
+// RequestClone fills caller-owned storage with an independent copy of the
+// parsed request metadata. Body bytes are not stored in http::Request; only
+// their declared length is copied.
+fn RequestClone(req: const http::Request&, snapshot: RequestSnapshot&) {
+    var method: u8[>..] = [];
+    method.append(req.method);
+    var target: u8[>..] = [];
+    target.append(req.target);
+    var fields: u8[>..] = [];
+    fields.append(req.fields);
+    snapshot.Method = copy(method);
+    snapshot.Target = copy(target);
+    snapshot.Minor = req.minor;
+    snapshot.KeepAlive = req.keep_alive;
+    snapshot.BodyLength = req.body;
+    snapshot.Chunked = req.chunked;
+    snapshot.Expect = req.expect;
+    snapshot.WireLength = req.len;
+    snapshot.Fields = copy(fields);
 }
 
 // RequestURLPath returns the decoded URL path from a request target.

@@ -889,8 +889,16 @@ generated Referer is suppressed on an HTTPS-to-HTTP downgrade, while an
 explicit Referer header is preserved when redirect headers are copied, matching
 `net/http.Client`. A live TLS-to-HTTP redirect check covers that distinction.
 Sensitive-header redirect forwarding also follows Go's exact ASCII host
-comparison behavior. `W2::RequestURL` retains Go's raw `RequestURI`, while
-`RequestURLComponents` fills a caller-owned `RequestURLInfo` root struct with
+comparison behavior. `W2::RequestURL` retains Go's raw `RequestURI`.
+`RequestClone` fills a caller-owned `RequestSnapshot` with an owned method,
+target, and raw header block plus parsed scalar framing fields. Six shared
+header cases and ten parsed-request cases use Go `Request.Clone` as the
+deep-copy oracle, including fixed-length and chunked requests, connection
+close behavior, and `Expect: 100-continue`. Goose tests also mutate the source
+request buffer to check clone independence. Goose's compact request has no
+`context.Context`, parsed trailer map, or body reader, so those parts of Go's
+request-lifetime behavior remain separate. `RequestURLComponents` fills a
+caller-owned `RequestURLInfo` root struct with
 the parsed scheme, opaque data, user and password presence, host, decoded and
 raw path, `OmitHost`, `ForceQuery`, and raw query. It preserves Go's nil versus
 empty `URL.User` distinctions with `UserPresent` and `PasswordSet`. Twenty-one
@@ -898,8 +906,9 @@ shared Go/Goose fixtures cover origin, absolute, CONNECT, and asterisk forms,
 including IPv6 zones, escaped hosts, opaque targets, and request-target `#`
 handling. `RequestURLPath` and `RequestURLRawQuery` return copies of the
 corresponding parsed fields. The result exposes URL fields rather than Go's
-`url.URL` methods; `Request.Context` and `Request.Clone` also have no equivalent
-request-lifetime semantics. ServeMux matching returns named
+`url.URL` methods. `RequestClone` does not provide Go's context propagation or
+streaming body lifecycle.
+ServeMux matching returns named
 path/value pairs through its separate helper instead of storing Go's
 `Request.PathValue` map. Reader inference and `GetBody` remain unavailable for
 buffered request bodies. `W2::RequestHeaderClone` returns an owned `X::Any`
@@ -1066,7 +1075,7 @@ malformed method, Host, and header cases remain 400. The W2 adapter now accepts
 malformed query escapes for Go-compatible partial `RequestParseForm` results
 while retaining the raw request target; malformed path escapes still return
 400. These cases are kept in the shared fixtures.
-`test-w2-parity` currently contains 119 shared Go-oracle test groups. All 98
+`test-w2-parity` currently contains 120 shared Go-oracle test groups. All 98
 checked-in `net_http_*` fixture files are consumed by a Goose parity test or
 local-peer integration. Other standard-library tests
 require APIs or protocols outside that surface, including HTTP/2, streaming
@@ -1093,7 +1102,7 @@ through `W2::BeginResponse` and verifies that both Go and Goose emit exactly one
 `Connection: close` field for an HTTP/1.0 response.
 
 `RequestOutputFormat`, `RequestDebug`, `RequestRawBody`, `RequestHost`,
-`RequestURL`, `RequestURLComponents`, `RequestURLPath`, `RequestURLRawQuery`,
+`RequestClone`, `RequestURL`, `RequestURLComponents`, `RequestURLPath`, `RequestURLRawQuery`,
 `RequestIsAjax`, and `RequestFirstPath`. `RequestURL` keeps the raw
 request-target, including its query and percent-encoding. `RequestURLComponents`
 fills a caller-owned `RequestURLInfo` with parsed `url.URL` fields for

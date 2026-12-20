@@ -192,6 +192,13 @@ absolute-form, CONNECT, and asterisk targets. `RequestURLPath` and
 fixtures cover escaped paths and hosts, IPv6 zones, opaque targets, and Go
 `ParseRequestURI`'s handling of request-target `#` as path content. This
 structure supplies fields rather than `url.URL` methods.
+`W2::RequestClone` fills a caller-owned `RequestSnapshot` with owned method,
+target, and raw header bytes plus scalar framing fields. Six shared header
+cases and ten parsed-request cases compare its copied fields with Go
+`Request.Clone`, including fixed-length and chunked requests, connection-close
+behavior, and `Expect: 100-continue`. Goose tests also mutate the source buffer
+to verify snapshot independence. Context and streaming body semantics remain
+outside Goose's compact request model.
 `W2::RequestHeaderClone` snapshots canonical header names and ordered values
 into an owned `X::Any` map.
 For malformed query escapes, the adapter validates an encoded copy but returns

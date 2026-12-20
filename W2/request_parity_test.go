@@ -544,6 +544,23 @@ func TestW2SharedNetHTTPReadRequestFieldsParity(t *testing.T) {
 				t.Fatalf("net/http.ReadRequest: %v", err)
 			}
 			defer request.Body.Close()
+			cloned := request.Clone(context.Background())
+			if cloned == request || cloned.URL == request.URL || cloned.Method != request.Method ||
+				cloned.RequestURI != request.RequestURI || cloned.ProtoMajor != request.ProtoMajor ||
+				cloned.ProtoMinor != request.ProtoMinor || cloned.Close != request.Close ||
+				cloned.ContentLength != request.ContentLength ||
+				!slices.Equal(cloned.TransferEncoding, request.TransferEncoding) ||
+				!reflect.DeepEqual(cloned.Header, request.Header) || !reflect.DeepEqual(cloned.Trailer, request.Trailer) {
+				t.Fatalf("Request.Clone changed parsed request fields: clone=%#v original=%#v", cloned, request)
+			}
+			if cloned.Body != request.Body {
+				t.Fatal("Request.Clone did not preserve the shallow Body reference")
+			}
+			clonedPath := cloned.URL.Path
+			request.URL.Path = "/mutated"
+			if cloned.URL.Path != clonedPath {
+				t.Errorf("mutating original URL changed cloned path to %q", cloned.URL.Path)
+			}
 
 			if request.Method != fields[2] || request.RequestURI != fields[3] || request.Host != fields[4] {
 				t.Errorf("method/URI/host = %q/%q/%q, want %q/%q/%q", request.Method, request.RequestURI, request.Host, fields[2], fields[3], fields[4])
@@ -714,6 +731,44 @@ func TestW2SharedNetHTTPRequestHeaderCloneParity(t *testing.T) {
 	}
 	if len(rows) != 6 {
 		t.Fatalf("Request Header.Clone fixture cases = %d, want 6", len(rows))
+	}
+}
+
+func TestW2SharedNetHTTPRequestCloneParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_request_header_clone.tsv", 4, "|")
+	for _, fields := range rows {
+		t.Run(fields[0], func(t *testing.T) {
+			headerBlock := strings.ReplaceAll(fields[1], `\r\n`, "\r\n")
+			headerBlock = strings.ReplaceAll(headerBlock, `\t`, "\t")
+			rawRequest := "GET / HTTP/1.1\r\n" + headerBlock + "\r\n\r\n"
+			request, err := http.ReadRequest(bufio.NewReader(strings.NewReader(rawRequest)))
+			if err != nil {
+				t.Fatalf("net/http.ReadRequest: %v", err)
+			}
+			defer request.Body.Close()
+			cloned := request.Clone(context.Background())
+			if cloned == request || cloned.URL == request.URL || cloned.Method != request.Method ||
+				cloned.RequestURI != request.RequestURI || cloned.ProtoMinor != request.ProtoMinor ||
+				cloned.ContentLength != request.ContentLength || cloned.Close != request.Close ||
+				!reflect.DeepEqual(cloned.Header, request.Header) {
+				t.Fatalf("Request.Clone did not preserve request fields: clone=%#v original=%#v", cloned, request)
+			}
+			clonedPath := cloned.URL.Path
+			request.URL.Path = "/mutated"
+			if cloned.URL.Path != clonedPath {
+				t.Errorf("mutating original URL changed cloned path to %q", cloned.URL.Path)
+			}
+			if fields[2] != "Host" && fields[3] != "@missing" {
+				clonedValues := slices.Clone(cloned.Header[fields[2]])
+				request.Header.Set(fields[2], "mutated")
+				if !slices.Equal(cloned.Header[fields[2]], clonedValues) {
+					t.Errorf("mutating original header %q changed clone to %q", fields[2], cloned.Header[fields[2]])
+				}
+			}
+		})
+	}
+	if len(rows) != 6 {
+		t.Fatalf("Request.Clone fixture cases = %d, want 6", len(rows))
 	}
 }
 

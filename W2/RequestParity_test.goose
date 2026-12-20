@@ -2471,6 +2471,71 @@ fn main() {
     }
     assert(header_clone_cases == 6);
 
+    let request_clone_fixture = L::ReadFile("W2/testdata/net_http_request_header_clone.tsv");
+    assert(request_clone_fixture.len > 0);
+    let request_clone_lines = S::Split(request_clone_fixture, "\n");
+    var request_clone_snapshot = W2::RequestSnapshot { .. };
+    var request_clone_cases = 0;
+    for line_index in request_clone_lines.len {
+        let line = request_clone_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 4);
+        let header_block = net_http_decode_request_escapes(fields[1]);
+        var raw_request = str("GET / HTTP/1.1\r\n", header_block, "\r\n\r\n");
+        let req, status = W2HttpServer::ParseRequest(raw_request);
+        if status != 200 {
+            print("Request.Clone fixture parse failed for ", fields[0], " with status ", status);
+            assert(false);
+        }
+        W2::RequestClone(req, request_clone_snapshot);
+        assert(request_clone_snapshot.Method == req.method && request_clone_snapshot.Target == req.target);
+        assert(request_clone_snapshot.Minor == req.minor && request_clone_snapshot.KeepAlive == req.keep_alive);
+        assert(request_clone_snapshot.BodyLength == req.body && request_clone_snapshot.Chunked == req.chunked && request_clone_snapshot.Expect == req.expect);
+        assert(request_clone_snapshot.WireLength == req.len && request_clone_snapshot.Fields == req.fields);
+        let target_offset = find(raw_request, "GET / HTTP");
+        let host_offset = find(raw_request, "example.test");
+        assert(target_offset >= 0 && host_offset >= 0);
+        raw_request[target_offset + 4] = 'X';
+        raw_request[host_offset] = 'X';
+        assert(req.target == "X");
+        assert(request_clone_snapshot.Target == "/");
+        assert(find(req.fields, "Xxample.test") >= 0);
+        assert(find(request_clone_snapshot.Fields, "example.test") >= 0);
+        assert(find(request_clone_snapshot.Fields, "Xxample.test") < 0);
+        request_clone_cases++;
+    }
+    assert(request_clone_cases == 6);
+
+    let request_clone_fields_fixture = L::ReadFile("W2/testdata/net_http_readrequest_fields_parity.tsv");
+    assert(request_clone_fields_fixture.len > 0);
+    let request_clone_fields_lines = S::Split(request_clone_fields_fixture, "\n");
+    var request_clone_fields_cases = 0;
+    for line_index in request_clone_fields_lines.len {
+        let line = request_clone_fields_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 21);
+        let raw_request = net_http_decode_request_escapes(fields[1]);
+        let req, status = W2HttpServer::ParseRequest(raw_request);
+        if status != 200 {
+            print("Request.Clone parsed-fields fixture failed for ", fields[0], " with status ", status);
+            assert(false);
+        }
+        W2::RequestClone(req, request_clone_snapshot);
+        assert(request_clone_snapshot.Method == fields[2]);
+        assert(request_clone_snapshot.Target == fields[3]);
+        assert(request_clone_snapshot.Minor == S::AsI(fields[10]));
+        assert(request_clone_snapshot.BodyLength == S::AsI(fields[11]));
+        assert(request_clone_snapshot.Chunked == (fields[12] == "true"));
+        assert(request_clone_snapshot.KeepAlive == (fields[13] == "true"));
+        assert(request_clone_snapshot.Expect == (fields[14] == "true"));
+        assert(request_clone_snapshot.WireLength == raw_request.len);
+        assert(request_clone_snapshot.Fields == req.fields);
+        request_clone_fields_cases++;
+    }
+    assert(request_clone_fields_cases == 10);
+
     let url_struct_fixture = L::ReadFile("W2/testdata/net_http_request_url_struct.tsv");
     assert(url_struct_fixture.len > 0);
     let url_struct_lines = S::Split(url_struct_fixture, "\n");
