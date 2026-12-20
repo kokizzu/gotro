@@ -933,7 +933,7 @@ both Go forms, including empty and relative bases.
 `RequestURLMarshalBinary` and `RequestURLAppendBinary` emit URL string bytes;
 the append helper retains a caller-provided prefix. `RequestURLUnmarshalBinary`
 parses into temporary state and leaves its destination unchanged on failure.
-All three are checked against the 16 direct URL string cases, with an extra
+All three are checked against the 17 direct URL string cases, with an extra
 invalid-input preservation case.
 `RequestURLRedacted` matches `url.URL.Redacted`, replacing only a present
 password with `xxxxx` before formatting. Nine shared cases cover missing,

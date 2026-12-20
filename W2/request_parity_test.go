@@ -1192,8 +1192,8 @@ func TestW2SharedNetHTTPRequestURLStringParity(t *testing.T) {
 			}
 		})
 	}
-	if len(rows) != 16 {
-		t.Fatalf("request URL String cases = %d, want 16", len(rows))
+	if len(rows) != 17 {
+		t.Fatalf("request URL String cases = %d, want 17", len(rows))
 	}
 	unchanged := url.URL{Scheme: "https", Host: "kept.example", Path: "/before"}
 	before := unchanged

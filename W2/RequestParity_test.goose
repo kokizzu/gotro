@@ -2932,7 +2932,7 @@ fn main() {
         assert(unmarshaled_url.Fragment == parsed_expected_url.Fragment && unmarshaled_url.RawFragment == parsed_expected_url.RawFragment);
         url_string_cases++;
     }
-    assert(url_string_cases == 16);
+    assert(url_string_cases == 17);
     var invalid_unmarshaled_url = W2::RequestURLInfo {
         Scheme: "https", Host: "kept.example", Path: "/before", RawQuery: "keep", ..
     };
