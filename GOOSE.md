@@ -191,6 +191,10 @@ parsed URL fields (scheme, opaque data, user/password presence, host, decoded
 and raw path, `OmitHost`, `ForceQuery`, and raw query) for origin-form,
 absolute-form, CONNECT, and asterisk targets. `RequestURLPath` and
 `RequestURLRawQuery` return copies of the matching path/query fields, while
+`RequestURLQueryValues` and `RequestURLQueryValue` match Go's
+`url.URL.Query` and `url.Values.Get`, including strict percent decoding,
+duplicate order, and first-value lookup. They remain separate from
+fasthttp-style `RequestQueryValues`.
 `RequestURLEscapedPath` matches `url.URL.EscapedPath` for valid raw paths and
 otherwise escapes the decoded path. `RequestURLRequestURI` matches
 `url.URL.RequestURI`, including opaque URLs, empty-path fallback, and forced

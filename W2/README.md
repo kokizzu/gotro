@@ -1134,7 +1134,8 @@ through `W2::BeginResponse` and verifies that both Go and Goose emit exactly one
 
 `RequestOutputFormat`, `RequestDebug`, `RequestRawBody`, `RequestHost`,
 `RequestClone`, `RequestURL`, `RequestURLComponents`, `RequestURLPath`,
-`RequestURLEscapedPath`, `RequestURLEscapedFragment`, `RequestURLString`,
+`RequestURLQueryValues`, `RequestURLQueryValue`, `RequestURLEscapedPath`,
+`RequestURLEscapedFragment`, `RequestURLString`,
 `RequestURLRedacted`, `RequestURLRequestURI`, `RequestURLRawQuery`,
 `RequestURLIsAbs`, `RequestURLHostname`, `RequestURLPort`,
 `RequestIsAjax`, and `RequestFirstPath`. `RequestURL` keeps the raw
@@ -1147,6 +1148,10 @@ the encoded Fragment, `RequestURLString` assembles the URL from its represented
 fields, `RequestURLRedacted` masks a present password, and
 `RequestURLRequestURI` builds the HTTP request URI from those fields.
 `RequestURLRawQuery` returns the raw query.
+`RequestURLQueryValues` and `RequestURLQueryValue` match `url.URL.Query` and
+`url.Values.Get`, including strict percent decoding, duplicate order, and
+first-value lookup. They are separate from the fasthttp-style
+`RequestQueryValues` and `RequestQuery` helpers.
 Request targets do not split fragments, matching Go's `ParseRequestURI` input
 contract; a literal `#` remains part of the path. `RequestURLInfo` and its
 helpers mirror selected `url.URL` fields and methods, but do not expose the

@@ -2243,7 +2243,7 @@ fn main() {
             "X-Repeat: first\r\nx-repeat: second\r\n",
             "X-Comma: first, second\r\nx-comma: third\r\nX-Empty:\r\n", content_type, "\r\n",
         );
-        let req, status = http::parse(request_text);
+        let req, status = W2HttpServer::ParseRequest(request_text);
         if status != 200 {
             print("net/http fixture request parse failed at line ", line_index, " with status ", status);
             assert(false);
@@ -2255,6 +2255,14 @@ fn main() {
         for value_index in A::StringListLen(query_values) {
             assert(A::StringListAt(query_values, value_index) == A::StringListAt(expected_query_values, value_index));
         }
+
+        let url_query_values = W2::RequestURLQueryValues(req, fields[4]);
+        assert(A::StringListLen(url_query_values) == A::StringListLen(expected_query_values));
+        for value_index in A::StringListLen(url_query_values) {
+            assert(A::StringListAt(url_query_values, value_index) == A::StringListAt(expected_query_values, value_index));
+        }
+        let expected_url_query_value = if A::StringListLen(expected_query_values) == 0 { "" } else { A::StringListAt(expected_query_values, 0) };
+        assert(W2::RequestURLQueryValue(req, fields[4]) == expected_url_query_value);
 
         let header_values = W2Http::RequestHeaderValues(req, "x-repeat");
         let expected_header_values = net_http_expected_values(fields[8]);
@@ -2284,7 +2292,7 @@ fn main() {
         assert(post_form_found == expected_post_form_found && post_form_value == expected_post_form_value);
         net_http_cases++;
     }
-    assert(net_http_cases == 49);
+    assert(net_http_cases == 50);
 
     let request_fields_fixture = L::ReadFile("W2/testdata/net_http_request_fields_parity.tsv");
     assert(request_fields_fixture.len > 0);

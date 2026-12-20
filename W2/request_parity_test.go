@@ -411,8 +411,17 @@ func TestW2SharedNetHTTPRequestParity(t *testing.T) {
 		request.Header.Add("x-comma", "third")
 		request.Header.Add("X-Empty", "")
 
-		if got, want := request.URL.Query()[fields[4]], parseValues(fields[5]); !slices.Equal(got, want) {
+		queryValues := request.URL.Query()[fields[4]]
+		wantQueryValues := parseValues(fields[5])
+		if got, want := queryValues, wantQueryValues; !slices.Equal(got, want) {
 			t.Errorf("fixture line %d URL query values = %q, want %q", lineNumber, got, want)
+		}
+		wantQueryValue := ""
+		if len(wantQueryValues) > 0 {
+			wantQueryValue = wantQueryValues[0]
+		}
+		if got := request.URL.Query().Get(fields[4]); got != wantQueryValue {
+			t.Errorf("fixture line %d URL query value = %q, want %q", lineNumber, got, wantQueryValue)
 		}
 		if got, want := request.Header.Values("x-repeat"), parseValues(fields[8]); !slices.Equal(got, want) {
 			t.Errorf("fixture line %d repeated header values = %q, want %q", lineNumber, got, want)
@@ -445,8 +454,8 @@ func TestW2SharedNetHTTPRequestParity(t *testing.T) {
 	if caseCount == 0 {
 		t.Fatal("shared Go/Goose net/http fixture contained no cases")
 	}
-	if caseCount != 49 {
-		t.Fatalf("shared Go/Goose net/http fixture has %d cases, want 49", caseCount)
+	if caseCount != 50 {
+		t.Fatalf("shared Go/Goose net/http fixture has %d cases, want 50", caseCount)
 	}
 }
 

@@ -6191,6 +6191,20 @@ fn RequestURLPath(req: const http::Request&) -> u8[>..] {
     return copy(parts.Path);
 }
 
+// RequestURLQueryValues matches url.URL.Query for the request target, using
+// net/url's strict query decoding and preserving duplicate value order.
+fn RequestURLQueryValues(req: const http::Request&, name: const u8[:]) -> A::StringList {
+    return W2Http::RequestQueryValues(req, name);
+}
+
+// RequestURLQueryValue matches url.Values.Get: the first query value, or an
+// empty string when the name is absent or its first value is empty.
+fn RequestURLQueryValue(req: const http::Request&, name: const u8[:]) -> u8[>..] {
+    let values = RequestURLQueryValues(req, name);
+    if A::StringListLen(values) == 0 { return []; }
+    return str(A::StringListAt(values, 0));
+}
+
 // RequestURLEscapedPath matches url.URL.EscapedPath, preserving a valid
 // RawPath hint and otherwise escaping the decoded path.
 fn RequestURLEscapedPath(url: const RequestURLInfo&) -> u8[>..] {
