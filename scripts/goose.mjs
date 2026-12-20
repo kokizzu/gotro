@@ -2458,6 +2458,8 @@ async function runClickHouseIntegration() {
   const arrayMapTupleFieldArraysQueryPacket = nativeQueryRequest(arrayMapTupleFieldArraysQuery);
   const arrayMapNestedTupleFieldArraysQuery = "SELECT CAST([map('records', [(toInt32(1), CAST([toInt16(2), toInt16(3)], 'Array(Int16)'), tuple('alpha', tuple(toInt16(4), tuple(toInt16(9), tuple(toInt16(12), CAST([toInt16(15), toInt16(16)], 'Array(Int16)'), map('deep', toInt16(11)), map('group', CAST([toInt16(23), toInt16(24)], 'Array(Int16)'), CAST([tuple('riff', toInt16(31)), tuple('solo', toInt16(32))], 'Array(Tuple(kind String, score Int16))'), map('outer', map('inner', CAST([toInt16(41), toInt16(42)], 'Array(Int16)')))))))), map('a', toInt16(5))), (toInt32(2), CAST([], 'Array(Int16)'), tuple('beta', CAST(NULL, 'Nullable(Tuple(score Int16, marker Tuple(depth Int16, leaf Tuple(value Int16, samples Array(Int16), labels Map(String, Int16), buckets Map(String, Array(Int16)), events Array(Tuple(kind String, score Int16)), groups Map(String, Map(String, Array(Int16)))))))')), map('b', toInt16(7)))])], 'Array(Map(String, Array(Tuple(id Int32, scores Array(Int16), metadata Tuple(label String, details Nullable(Tuple(score Int16, marker Tuple(depth Int16, leaf Tuple(value Int16, samples Array(Int16), labels Map(String, Int16), buckets Map(String, Array(Int16)), events Array(Tuple(kind String, score Int16)), groups Map(String, Map(String, Array(Int16)))))))), labels Map(String, Int16)))))') AS array_map_nested_tuple_field_arrays";
   const arrayMapNestedTupleFieldArraysQueryPacket = nativeQueryRequest(arrayMapNestedTupleFieldArraysQuery);
+  const nestedArrayTupleFieldQuery = "SELECT CAST([(toInt32(1), CAST([tuple('riff', toInt16(31)), tuple('solo', toInt16(32))], 'Array(Tuple(kind String, score Int16))')), (toInt32(2), CAST([], 'Array(Tuple(kind String, score Int16))'))], 'Array(Tuple(id Int32, events Array(Tuple(kind String, score Int16))))') AS nested_array_tuple_field";
+  const nestedArrayTupleFieldQueryPacket = nativeQueryRequest(nestedArrayTupleFieldQuery);
   const timezoneResultBlock = Buffer.from([
     1, 0, 1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0,
     16, 1,
@@ -2516,6 +2518,17 @@ async function runClickHouseIntegration() {
     ...uint64LE(2), 23, 0, 24, 0,
     ...uint64LE(2), ...uint64LE(2), ...chString('riff'), ...chString('solo'), 31, 0, 32, 0, ...uint64LE(1), ...uint64LE(1), ...chString('outer'), ...uint64LE(1), ...chString('inner'), ...uint64LE(2), 41, 0, 42, 0,
     ...uint64LE(1), ...uint64LE(2), ...chString('a'), ...chString('b'), 5, 0, 7, 0,
+    5,
+  ]);
+  const nestedArrayTupleFieldResultBlock = Buffer.from([
+    1, 0, 1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0,
+    1, 1,
+    ...chString('nested_array_tuple_field'), ...chString('Array(Tuple(id Int32, events Array(Tuple(kind String, score Int16))))'), 0,
+    ...uint64LE(2),
+    ...int32LE(1), ...int32LE(2),
+    ...uint64LE(2), ...uint64LE(2),
+    ...chString('riff'), ...chString('solo'),
+    ...uint16LE(31), ...uint16LE(32),
     5,
   ]);
   const emptyBlock = [1, 0, 1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0, 5];
@@ -2657,19 +2670,25 @@ async function runClickHouseIntegration() {
             ? timezoneQueryPacket
             : timezoneQueryCount === 1
               ? arrayMapTupleFieldArraysQueryPacket
-              : arrayMapNestedTupleFieldArraysQueryPacket;
+              : timezoneQueryCount === 2
+                ? arrayMapNestedTupleFieldArraysQueryPacket
+                : nestedArrayTupleFieldQueryPacket;
           const resultBlock = timezoneQueryCount === 0
             ? timezoneResultBlock
             : timezoneQueryCount === 1
               ? arrayMapTupleFieldArraysResultBlock
-              : arrayMapNestedTupleFieldArraysResultBlock;
+              : timezoneQueryCount === 2
+                ? arrayMapNestedTupleFieldArraysResultBlock
+                : nestedArrayTupleFieldResultBlock;
           if (pending.length < expectedPacket.length) return;
           if (!pending.subarray(0, expectedPacket.length).equals(expectedPacket)) {
             serverError = new Error(timezoneQueryCount === 0
               ? 'ClickHouse timezone query differed from the reviewed fixture'
               : timezoneQueryCount === 1
                 ? 'ClickHouse array/tuple field query differed from the reviewed fixture'
-                : 'ClickHouse nested tuple field query differed from the reviewed fixture');
+                : timezoneQueryCount === 2
+                  ? 'ClickHouse nested tuple field query differed from the reviewed fixture'
+                  : 'ClickHouse nested Array(Tuple) field query differed from the reviewed fixture');
             socket.destroy();
             return;
           }
@@ -2835,13 +2854,13 @@ async function runClickHouseIntegration() {
   if (status !== 0 || queryCount !== 12 || nativePoolQueryCount !== 3 || nativePoolSockets.size !== 2
       || ![...nativePoolQueriesPerSocket.values()].some((count) => count >= 2)
       || nativePoolClosedSockets.size !== nativePoolSockets.size
-      || timezoneQueryCount !== 3 || serverError !== null
+      || timezoneQueryCount !== 4 || serverError !== null
       || hostnameMismatchConnections !== 1 || hostnameMismatchAccepted) {
     if (queryCount !== 12 || nativePoolQueryCount !== 3 || nativePoolSockets.size !== 2
         || nativePoolClosedSockets.size !== nativePoolSockets.size) {
       console.error(`Expected nine direct and three pooled ClickHouse queries across two closed lane sockets; got total=${queryCount}, pooled=${nativePoolQueryCount}, sockets=${nativePoolSockets.size}, closed=${nativePoolClosedSockets.size}`);
     }
-    if (timezoneQueryCount !== 3) console.error(`Expected three ClickHouse timezone queries, got ${timezoneQueryCount}`);
+    if (timezoneQueryCount !== 4) console.error(`Expected four ClickHouse timezone queries, got ${timezoneQueryCount}`);
     if (serverError !== null) console.error(`Unexpected ClickHouse peer socket error: ${serverError.message}`);
     if (hostnameMismatchConnections !== 1 || hostnameMismatchAccepted) {
       console.error('ClickHouse native TLS peer did not reject the trusted certificate with the mismatched IP SAN');

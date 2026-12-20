@@ -805,6 +805,21 @@ fn main() {
         array_map_nested_tuple_field_arrays_result, 0, 0,
     );
     assert(array_map_nested_tuple_field_arrays_json_ok && array_map_nested_tuple_field_arrays_json == "[{\"records\":[{\"id\":1,\"scores\":[2,3],\"metadata\":{\"label\":\"alpha\",\"details\":{\"score\":4,\"marker\":{\"depth\":9,\"leaf\":{\"value\":12,\"samples\":[15,16],\"labels\":{\"deep\":11},\"buckets\":{\"group\":[23,24]},\"events\":[{\"kind\":\"riff\",\"score\":31},{\"kind\":\"solo\",\"score\":32}],\"groups\":{\"outer\":{\"inner\":[41,42]}}}}}},\"labels\":{\"a\":5}},{\"id\":2,\"scores\":[],\"metadata\":{\"label\":\"beta\",\"details\":null},\"labels\":{\"b\":7}}]}]");
+    var nested_array_tuple_field_result = Native::ClickHouseNativeResult { .. };
+    let nested_array_tuple_field_error = Native::ClickHouseNativeQuery(
+        timezone_client,
+        "SELECT CAST([(toInt32(1), CAST([tuple('riff', toInt16(31)), tuple('solo', toInt16(32))], 'Array(Tuple(kind String, score Int16))')), (toInt32(2), CAST([], 'Array(Tuple(kind String, score Int16))'))], 'Array(Tuple(id Int32, events Array(Tuple(kind String, score Int16))))') AS nested_array_tuple_field",
+        nested_array_tuple_field_result,
+    );
+    if nested_array_tuple_field_error.code != 0 {
+        L::Print(nested_array_tuple_field_error.call);
+        if timezone_client.last_error.len > 0 { L::Print(timezone_client.last_error); }
+    }
+    assert(nested_array_tuple_field_error.code == 0 && nested_array_tuple_field_result.rows == 1);
+    let nested_array_tuple_field_json, nested_array_tuple_field_json_ok = Native::ClickHouseNativeResultJson(
+        nested_array_tuple_field_result, 0, 0,
+    );
+    assert(nested_array_tuple_field_json_ok && nested_array_tuple_field_json == "[{\"id\":1,\"events\":[{\"kind\":\"riff\",\"score\":31},{\"kind\":\"solo\",\"score\":32}]},{\"id\":2,\"events\":[]}]");
     Native::ClickHouseNativeClose(timezone_client);
     print("Gotro Goose ClickHouse native row integration test: ok");
 }

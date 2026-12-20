@@ -143,9 +143,10 @@ scalar/scalar-array values, including nested Maps. Recursively nested Tuple
 members can reach the 64-level type-depth bound when their leaves are supported
 scalars, scalar arrays, or Maps with supported scalar or scalar-array values.
 Nested Map chains in those recursive Tuple fields use the iterative Map reader
-when their terminal leaves are supported scalars or scalar arrays. The supported
-Array-of-Tuple leaf has scalar or scalar-array Tuple members; another
-`Array(Tuple(...))` nested inside those members remains unsupported.
+when their terminal leaves are supported scalars or scalar arrays. Array-of-Tuple
+members nested once more in a Tuple member are supported when the inner Tuple
+fields are scalars or scalar arrays. Deeper nested `Array(Tuple(...))` chains
+remain unsupported.
 Arrays deeper than
 128 dimensions are not supported yet. Map values may be nested Maps or Tuples
 with supported fields, or arrays of supported tuples. Tuple-field Map chains
