@@ -141,7 +141,8 @@ sniffing through `W2Http::FinishResponse`, including Go's rule that a nonempty
 adapt the applicable request, header, cookie, response, and transfer cases from Go's
 `net/http` tests; `W2/README.md` maintains current per-fixture counts and known
 behavior differences. They cover parsed request fields, a 10-case `ReadRequest`
-field/body/trailer comparison, `Header.Get`/`Values`, `Request.FormFile`
+field/body/trailer comparison, `Header.Get`/`Values`, request-cookie name/value/
+quoted triples, `Request.FormFile`
 metadata/content, response sniffing/body preservation, and malformed request
 framing. `W2HttpServer::ParseRequest` applies the Go server's
 default 1 MiB request-header cap before delegating to goose-http and returns

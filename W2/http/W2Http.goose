@@ -466,42 +466,50 @@ fn w2_http_ascii_lower(byte: u8) -> u8 {
     return byte;
 }
 
-// RequestCookieValues returns every matching request-cookie value in header
-// order. Cookie names are case-sensitive, and the returned strings are owned.
-fn RequestCookieValues(req: const http::Request&, name: const u8[:]) -> A::StringList {
-    var values = A::NewStringList();
-    if w2_request_cookie_count(req) > W2_HTTP_MAX_REQUEST_COOKIES { return values; }
+// RequestCookiesNamed returns name/value/quoted triples in header order, like
+// net/http.Request.CookiesNamed. A blank name matches no cookies.
+fn RequestCookiesNamed(req: const http::Request&, name: const u8[:]) -> A::StringList {
+    return w2_request_cookies(req, name, false);
+}
+
+// RequestCookies returns all valid request cookies as name/value/quoted
+// triples in header order, like net/http.Request.Cookies.
+fn RequestCookies(req: const http::Request&) -> A::StringList {
+    return w2_request_cookies(req, "", true);
+}
+
+fn w2_request_cookies(req: const http::Request&, name: const u8[:], include_all: bool) -> A::StringList {
+    var cookies = A::NewStringList();
+    if w2_request_cookie_count(req) > W2_HTTP_MAX_REQUEST_COOKIES { return cookies; }
     let cookie_fields = RequestHeaderValues(req, "Cookie");
     for field_index in A::StringListLen(cookie_fields) {
         let field = A::StringListAt(cookie_fields, field_index);
-        var start = 0;
-        while start < field.len {
-            var end = start;
-            while end < field.len && field[end] != ';' { end++; }
-            var pair_start = start;
-            var pair_end = end;
-            while pair_start < pair_end && (field[pair_start] == ' ' || field[pair_start] == '\t') { pair_start++; }
-            while pair_end > pair_start && (field[pair_end - 1] == ' ' || field[pair_end - 1] == '\t') { pair_end--; }
-            let pair = field[pair_start..pair_end];
+        let pairs = S::Split(field, ";");
+        for pair_value in pairs {
+            let pair = w2_cookie_trim_ows(pair_value);
             let equals = find(pair, "=");
-            if equals > 0 {
-                var name_end = equals;
-                while name_end > 0 && (pair[name_end - 1] == ' ' || pair[name_end - 1] == '\t') { name_end--; }
-                if pair[..name_end] == name {
-                    var value_start = equals + 1;
-                    var value_end = pair.len;
-                    while value_start < value_end && (pair[value_start] == ' ' || pair[value_start] == '\t') { value_start++; }
-                    while value_end > value_start && (pair[value_end - 1] == ' ' || pair[value_end - 1] == '\t') { value_end--; }
-                    if value_end - value_start >= 2 && pair[value_start] == '"' && pair[value_end - 1] == '"' {
-                        value_start++;
-                        value_end--;
-                    }
-                    A::StringListPush(values, pair[value_start..value_end]);
-                }
-            }
-            if end == field.len { break; }
-            start = end + 1;
+            if equals < 0 { continue; }
+            let cookie_name = w2_cookie_trim_ows(pair[..equals]);
+            if !w2_http_token_is_valid(cookie_name) || (!include_all && cookie_name != name) { continue; }
+            let cookie_value, quoted, value_valid = w2_parse_cookie_value(w2_cookie_trim_ows(pair[equals + 1..]), true);
+            if !value_valid { continue; }
+            A::StringListPush(cookies, cookie_name);
+            A::StringListPush(cookies, cookie_value);
+            A::StringListPush(cookies, if quoted { "true" } else { "false" });
         }
+    }
+    return cookies;
+}
+
+// RequestCookieValues returns the matching values in header order. Cookie
+// names are case-sensitive, and the returned strings are owned.
+fn RequestCookieValues(req: const http::Request&, name: const u8[:]) -> A::StringList {
+    var values = A::NewStringList();
+    if name.len == 0 { return values; }
+    let cookies = RequestCookiesNamed(req, name);
+    let cookie_count = A::StringListLen(cookies) / 3;
+    for cookie_index in cookie_count {
+        A::StringListPush(values, A::StringListAt(cookies, cookie_index * 3 + 1));
     }
     return values;
 }

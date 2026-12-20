@@ -2735,6 +2735,48 @@ fn main() {
     }
     assert(cookie_cases == 14);
 
+    let named_cookie_fixture = L::ReadFile("W2/testdata/net_http_request_cookies_named.tsv");
+    assert(named_cookie_fixture.len > 0);
+    let named_cookie_lines = S::Split(named_cookie_fixture, "\n");
+    var named_cookie_cases = 0;
+    for line_index in named_cookie_lines.len {
+        let line = named_cookie_lines[line_index];
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 12);
+        let cookie_headers: u8[>..] = if fields[1] == "-" { "" } else { net_http_decode_request_escapes(fields[1]) };
+        let request_text = str("GET / HTTP/1.1\r\nHost: example.test\r\n", cookie_headers, "\r\n");
+        let req, status = http::parse(request_text);
+        assert(status == 200);
+        let cookies = if fields[2].len == 0 {
+            W2Http::RequestCookies(req)
+        } else {
+            W2Http::RequestCookiesNamed(req, fields[2])
+        };
+        var expected_count = 0;
+        for cookie_index in 3 {
+            if fields[3 + cookie_index * 3] != "@none" { expected_count++; }
+        }
+        assert(A::StringListLen(cookies) == expected_count * 3);
+        if fields[2].len == 0 {
+            let empty_filter = W2Http::RequestCookiesNamed(req, "");
+            assert(A::StringListLen(empty_filter) == 0);
+        }
+        var actual_cookie_index = 0;
+        for cookie_index in 3 {
+            let field_index = 3 + cookie_index * 3;
+            if fields[field_index] == "@none" { continue; }
+            let want_value = if fields[field_index + 1] == "@empty" { "" } else { fields[field_index + 1] };
+            let at = actual_cookie_index * 3;
+            assert(A::StringListAt(cookies, at) == fields[field_index]);
+            assert(A::StringListAt(cookies, at + 1) == want_value);
+            assert(A::StringListAt(cookies, at + 2) == fields[field_index + 2]);
+            actual_cookie_index++;
+        }
+        named_cookie_cases++;
+    }
+    assert(named_cookie_cases == 7);
+
     let cookie_limit_fixture = L::ReadFile("W2/testdata/net_http_request_cookie_limit.tsv");
     assert(cookie_limit_fixture.len > 0);
     let cookie_limit_lines = S::Split(cookie_limit_fixture, "\n");
@@ -2763,6 +2805,10 @@ fn main() {
         let values = W2Http::RequestCookieValues(req, fields[5]);
         let expected_count = S::AsI(fields[6]);
         assert(A::StringListLen(values) == expected_count);
+        let named_cookies = W2Http::RequestCookiesNamed(req, fields[5]);
+        let all_cookies = W2Http::RequestCookies(req);
+        assert(A::StringListLen(named_cookies) == expected_count * 3);
+        assert(A::StringListLen(all_cookies) == expected_count * 3);
         let first, found = W2Http::RequestCookieValue(req, fields[5]);
         let should_find = fields[7] != "@none";
         assert(found == should_find);

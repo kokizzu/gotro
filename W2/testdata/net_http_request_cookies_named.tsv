@@ -1,0 +1,8 @@
+#case|Cookie headers (CRLF escaped)|name filter (empty means all)|cookie 1 name|value|quoted|cookie 2 name|value|quoted|cookie 3 name|value|quoted
+no-cookie|-|sid|@none|@none|false|@none|@none|false|@none|@none|false
+duplicates|Cookie: sid=first; other=skip\r\nCookie: sid=second\r\n|sid|sid|first|false|sid|second|false|@none|@none|false
+quoted-and-empty|Cookie: sid=""; sid=\r\n|sid|sid|@empty|true|sid|@empty|false|@none|@none|false
+skip-invalid|Cookie: broken; =empty; bad name=x; sid=bad"quote; sid=ok; sid="unfinished\r\n|sid|sid|ok|false|@none|@none|false|@none|@none|false
+all-cookie-names|Cookie: a=1; b="two"; c=3\r\n||a|1|false|b|two|true|c|3|false
+trim-ows|Cookie: \tsid=" padded "\t; sid=third \t\r\n|sid|sid| padded |true|sid|third|false|@none|@none|false
+case-sensitive|Cookie: SID=upper; sid=lower\r\n|sid|sid|lower|false|@none|@none|false|@none|@none|false

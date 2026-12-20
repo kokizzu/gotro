@@ -1276,6 +1276,66 @@ func TestW2SharedNetHTTPCookieParity(t *testing.T) {
 	}
 }
 
+func TestW2SharedNetHTTPRequestCookiesNamedParity(t *testing.T) {
+	rows := readDelimitedParityRows(t, "net_http_request_cookies_named.tsv", 12, "|")
+	for _, fields := range rows {
+		t.Run(fields[0], func(t *testing.T) {
+			headerBlock := fields[1]
+			if headerBlock == "-" {
+				headerBlock = ""
+			} else {
+				headerBlock = strings.ReplaceAll(headerBlock, `\r\n`, "\r\n")
+				headerBlock = strings.ReplaceAll(headerBlock, `\t`, "\t")
+			}
+			rawRequest := "GET / HTTP/1.1\r\nHost: example.test\r\n" + headerBlock + "\r\n"
+			request, err := http.ReadRequest(bufio.NewReader(strings.NewReader(rawRequest)))
+			if err != nil {
+				t.Fatalf("net/http.ReadRequest: %v", err)
+			}
+			defer request.Body.Close()
+
+			var cookies []*http.Cookie
+			if fields[2] == "" {
+				cookies = request.Cookies()
+				if named := request.CookiesNamed(""); len(named) != 0 {
+					t.Fatalf("CookiesNamed(\"\") returned %d cookies, want none", len(named))
+				}
+			} else {
+				cookies = request.CookiesNamed(fields[2])
+			}
+			wantCount := 0
+			for index := 3; index < len(fields); index += 3 {
+				if fields[index] != "@none" {
+					wantCount++
+				}
+			}
+			if len(cookies) != wantCount {
+				t.Fatalf("CookiesNamed(%q) returned %d cookies, want %d: %#v", fields[2], len(cookies), wantCount, cookies)
+			}
+			cookieIndex := 0
+			for index := 3; index < len(fields); index += 3 {
+				if fields[index] == "@none" {
+					continue
+				}
+				wantValue := fields[index+1]
+				if wantValue == "@empty" {
+					wantValue = ""
+				}
+				wantQuoted, err := strconv.ParseBool(fields[index+2])
+				if err != nil {
+					t.Fatalf("invalid quoted fixture value %q: %v", fields[index+2], err)
+				}
+				got := cookies[cookieIndex]
+				if got.Name != fields[index] || got.Value != wantValue || got.Quoted != wantQuoted {
+					t.Errorf("CookiesNamed(%q)[%d] = {%q, %q, quoted=%t}, want {%q, %q, quoted=%t}",
+						fields[2], cookieIndex, got.Name, got.Value, got.Quoted, fields[index], wantValue, wantQuoted)
+				}
+				cookieIndex++
+			}
+		})
+	}
+}
+
 func TestW2NetHTTPRequestCookieLimitParity(t *testing.T) {
 	t.Setenv("GODEBUG", "")
 	rows := readDelimitedParityRows(t, "net_http_request_cookie_limit.tsv", 8, "|")

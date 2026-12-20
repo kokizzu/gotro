@@ -409,8 +409,12 @@ and generator helpers. Import the module as
 matching header value in wire order, `RequestCookieValues` preserves all
 matching request-cookie values, and `RequestQueryValues` returns every matching
 query value in order after percent-decoding; each returns owned `A::StringList`
-values. `RequestHeaderHasToken` checks the first matching header value with
-net/http's case-insensitive comma/space/tab token boundaries.
+values. `RequestCookiesNamed` returns ordered name/value/quoted triples matching
+Go's `Request.CookiesNamed`; `RequestCookies` returns all valid request cookies
+in the same triple format. The quoted field is the string `true` or `false`.
+Invalid cookie pairs are skipped, and an empty name filter matches none.
+`RequestHeaderHasToken` checks the first matching header value with net/http's
+case-insensitive comma/space/tab token boundaries.
 `RequestCookieValue` returns the first matching cookie.
 `RequestBasicAuth` returns decoded username/password pairs for valid Basic
 authorization fields. `BasicAuthHeaderValue` creates the value used by
@@ -479,7 +483,8 @@ request/query/form cases, 10 parsed request-field cases (`Method`,
 field/body cases checking protocol and connection metadata, framing, fixed and
 chunked body bytes, and a parsed trailer, 9 raw-header cases covering
 `Header.Get` and `Header.Values`, 32 token cases adapted from
-`net/http/header_test.go`, 14 inbound cookie cases and four combined-cookie
+`net/http/header_test.go`, 14 inbound cookie-value cases, seven `Cookies` and
+`CookiesNamed` cases including `Cookie.Quoted`, and four combined-cookie
 count-limit cases, 15 inbound Basic
 authorization cases, 4 `SetBasicAuth` cases, eight rows covering Go's four
 `AddCookie` cases, 12 `Cookie.Valid` cases, 16 `Request.Write` head cases,
@@ -505,10 +510,11 @@ The `Request.Write` cases include Go's `TestRequestBadHostHeader` and
 reader-based `NewRequest` length/get-body inference and `MaxBytesReader`'s
 streaming limit behavior have no Goose equivalent: this adapter accepts
 buffered bodies and does not expose `io.Reader` semantics.
-`W2Http::RequestCookieValues` matches `net/http`'s default 3000-pair limit:
-it counts semicolons plus one across every Cookie field before filtering by
-name, and returns no matches when the combined count is higher. Goose uses
-that default and does not expose Go's `GODEBUG=httpcookiemaxnum` override.
+`W2Http::RequestCookieValues`, `RequestCookiesNamed`, and `RequestCookies`
+match `net/http`'s default 3000-pair limit: they count semicolons plus one
+across every Cookie field before filtering by name, and return no matches when
+the combined count is higher. Goose uses that default and does not expose Go's
+`GODEBUG=httpcookiemaxnum` override.
 The multipart fixtures compare Goose's
 `RequestMultipartFile` with Go's `Request.FormFile`, including repeated file
 fields, file order, empty and missing filenames, malformed multipart tails,
@@ -1075,7 +1081,7 @@ malformed method, Host, and header cases remain 400. The W2 adapter now accepts
 malformed query escapes for Go-compatible partial `RequestParseForm` results
 while retaining the raw request target; malformed path escapes still return
 400. These cases are kept in the shared fixtures.
-`test-w2-parity` currently contains 120 shared Go-oracle test groups. All 98
+`test-w2-parity` currently contains 121 shared Go-oracle test groups. All 99
 checked-in `net_http_*` fixture files are consumed by a Goose parity test or
 local-peer integration. Other standard-library tests
 require APIs or protocols outside that surface, including HTTP/2, streaming
