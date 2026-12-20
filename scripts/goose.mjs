@@ -4956,8 +4956,9 @@ async function runW2HttpClientIntegration() {
       const pathname = parsed.pathname;
       if (pathname === '/proxy/nested' || pathname === '/proxy/nested-timeout' ||
           pathname === '/proxy/nested-redirect' || pathname === '/proxy/nested-final' ||
-          pathname === '/proxy/nested-upload') {
-        const wantHost = `127.0.0.1:${tlsPort}`;
+          pathname === '/proxy/nested-upload' || pathname === '/proxy/nested-environment') {
+        const wantHost = pathname === '/proxy/nested-environment'
+          ? `example.com:${tlsPort}` : `127.0.0.1:${tlsPort}`;
         const wantMethod = pathname === '/proxy/nested-upload' ? 'PUT' : 'GET';
         const wantBody = pathname === '/proxy/nested-upload' ? 'nested-body' : '';
         if (request.method !== wantMethod || request.headers.host !== wantHost ||
@@ -4982,6 +4983,7 @@ async function runW2HttpClientIntegration() {
           const body = pathname === '/proxy/nested' ? 'nested-tls-ok'
             : pathname === '/proxy/nested-final' ? 'nested-tls-redirect-ok'
               : pathname === '/proxy/nested-upload' ? 'nested-upload-ok'
+                : pathname === '/proxy/nested-environment' ? 'nested-tls-environment-ok'
               : 'late-nested-tls-response';
           response.end(body);
         };
@@ -5124,7 +5126,9 @@ async function runW2HttpClientIntegration() {
   tlsServer.on('connect', (request, clientSocket, head) => {
     const expectedAuthority = `127.0.0.1:${tlsPort}`;
     const wrongNameAuthority = `wrong-name.invalid:${tlsPort}`;
-    if ((request.url !== expectedAuthority && request.url !== wrongNameAuthority) ||
+    const environmentAuthority = `example.com:${tlsPort}`;
+    if ((request.url !== expectedAuthority && request.url !== wrongNameAuthority &&
+         request.url !== environmentAuthority) ||
         request.headers.host !== request.url ||
         request.headers['proxy-authorization'] !== undefined) {
       serverErrors.push(`nested HTTPS proxy CONNECT = ${request.method} ${request.url} Host=${request.headers.host}`);
@@ -5336,6 +5340,13 @@ async function runW2HttpClientIntegration() {
         GOTRO_W2_HTTP_CLIENT_EXPECT_CONTINUE_PORT: String(expectContinuePort),
         GOTRO_W2_HTTP_CLIENT_TLS_PORT: String(tlsPort),
         GOTRO_W2_HTTP_CLIENT_CA_PATH: tlsCertificate.certificatePath,
+        HTTPS_PROXY: `https://127.0.0.1:${tlsPort}`,
+        https_proxy: `https://127.0.0.1:${tlsPort}`,
+        HTTP_PROXY: '',
+        http_proxy: '',
+        NO_PROXY: '',
+        no_proxy: '',
+        REQUEST_METHOD: '',
       },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
@@ -5432,7 +5443,7 @@ async function runW2HttpClientIntegration() {
         tlsProxyConnectRequests.some((request) => request.host !== `127.0.0.1:${tlsPort}`)) {
       throw new Error(`CONNECT integration rows/proxy/callback/limit/timeout/target = ${proxyConnectRows.length}/${proxyConnectRequests.length}/${proxyConnectResponseRequests.length}/${proxyConnectHeaderLimitRequests.length}/${proxyConnectTimeoutRequests.length}/${JSON.stringify(tlsProxyConnectRequests)}, want 7/7/2/1/3/five verified target requests`);
     }
-    if (nestedTLSProxyConnectRequests.length !== 6 ||
+    if (nestedTLSProxyConnectRequests.length !== 7 ||
         nestedTLSProxyConnectRequests[0].authority !== `127.0.0.1:${tlsPort}` ||
         nestedTLSProxyConnectRequests[0].host !== `127.0.0.1:${tlsPort}` ||
         nestedTLSProxyConnectRequests[1].authority !== `wrong-name.invalid:${tlsPort}` ||
@@ -5441,12 +5452,14 @@ async function runW2HttpClientIntegration() {
         nestedTLSProxyConnectRequests[3].authority !== `127.0.0.1:${tlsPort}` ||
         nestedTLSProxyConnectRequests[3].mode !== 'nested-connect' ||
         nestedTLSProxyConnectRequests[4].authority !== `127.0.0.1:${tlsPort}` ||
-        nestedTLSProxyConnectRequests[5].authority !== `127.0.0.1:${tlsPort}` ||
-        nestedTLSProxyTargetRequests.length !== 5 ||
+        nestedTLSProxyConnectRequests[5].authority !== `example.com:${tlsPort}` ||
+        nestedTLSProxyConnectRequests[6].authority !== `127.0.0.1:${tlsPort}` ||
+        nestedTLSProxyTargetRequests.length !== 6 ||
         nestedTLSProxyTargetRequests.map((request) => request.pathname).join(',') !==
-          '/proxy/nested,/proxy/nested-redirect,/proxy/nested-final,/proxy/nested-upload,/proxy/nested-timeout' ||
-        nestedTLSProxyTargetRequests.some((request) => request.host !== `127.0.0.1:${tlsPort}`)) {
-      throw new Error(`nested TLS proxy/origin requests = ${JSON.stringify({ proxy: nestedTLSProxyConnectRequests, target: nestedTLSProxyTargetRequests })}, want five target exchanges and one rejected target name`);
+          '/proxy/nested,/proxy/nested-redirect,/proxy/nested-final,/proxy/nested-upload,/proxy/nested-environment,/proxy/nested-timeout' ||
+        nestedTLSProxyTargetRequests.some((request) => request.host !==
+          (request.pathname === '/proxy/nested-environment' ? `example.com:${tlsPort}` : `127.0.0.1:${tlsPort}`))) {
+      throw new Error(`nested TLS proxy/origin requests = ${JSON.stringify({ proxy: nestedTLSProxyConnectRequests, target: nestedTLSProxyTargetRequests })}, want six target exchanges and one rejected target name`);
     }
     for (let index = 0; index < proxyConnectRows.length; index++) {
       const fields = proxyConnectRows[index];

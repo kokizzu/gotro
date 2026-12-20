@@ -692,8 +692,9 @@ environment-selected `socks5h` proxy carries a domain target through the SOCKS
 tunnel. HTTPS targets also work through HTTPS proxies: the client validates
 the proxy TLS peer, sends CONNECT inside that TLS connection, then validates
 the target TLS peer inside the tunnel. The redirect/TLS integration exercises
-redirects, CONNECT-only headers, an upload, certificate rejection, and the
-overall timeout through that nested connection. Six shared
+redirects, CONNECT-only headers, an upload, certificate rejection, the overall
+timeout, and an environment-selected `HTTPS_PROXY` tunnel to a non-loopback
+`example.com` target through that nested connection. Six shared
 cases adapt Go's `TestRequestInvalidMethod`: GET and M-SEARCH are sent, while methods
 with spaces, slash, CRLF injection, or non-ASCII bytes are rejected before the
 peer receives a request. A shared 45-row fixture compares redirect

@@ -679,6 +679,12 @@ fn verify_http_proxy(
     );
     assert(upload_error.code == 0 && upload_response.status == 200 && upload_response.body == "nested-upload-ok");
 
+    let environment_response, environment_error = W2HttpClient::DoWithProxyFromEnvironment(
+        tls_session, "GET", str("https://example.com:", tls_port, "/proxy/nested-environment"), [], "", "",
+    );
+    assert(environment_error.code == 0 && environment_response.status == 200 &&
+        environment_response.body == "nested-tls-environment-ok");
+
     let timed_response, timed_error = W2HttpClient::DoWithHTTPProxyClientTimeout(
         tls_session, "GET", str("https://127.0.0.1:", tls_port, "/proxy/nested-timeout"),
         tls_proxy_url, [], "", "", 500,
