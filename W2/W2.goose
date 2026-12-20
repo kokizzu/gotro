@@ -6347,6 +6347,20 @@ fn RequestURLPort(url: const RequestURLInfo&) -> u8[>..] {
     return str(url.Host[port_at + 1..]);
 }
 
+// RequestURLUsername matches url.Userinfo.Username. Check UserPresent to
+// distinguish absent user-info from a present empty username.
+fn RequestURLUsername(url: const RequestURLInfo&) -> u8[>..] {
+    if !url.UserPresent { return []; }
+    return str(url.User);
+}
+
+// RequestURLPassword matches url.Userinfo.Password and preserves whether an
+// explicitly empty password was present.
+fn RequestURLPassword(url: const RequestURLInfo&) -> u8[>..], bool {
+    if !url.UserPresent || !url.PasswordSet { return [], false; }
+    return str(url.Password), true;
+}
+
 fn request_url_host_port_colon(host: const u8[:]) -> i64 {
     var colon_at = -1;
     for index in host.len { if host[index] == ':' { colon_at = index; } }

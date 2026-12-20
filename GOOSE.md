@@ -194,7 +194,10 @@ absolute-form, CONNECT, and asterisk targets. `RequestURLPath` and
 `RequestURLQueryValues` and `RequestURLQueryValue` match Go's
 `url.URL.Query` and `url.Values.Get`, including strict percent decoding,
 duplicate order, and first-value lookup. They remain separate from
-fasthttp-style `RequestQueryValues`.
+fasthttp-style `RequestQueryValues`. `RequestURLUsername` and
+`RequestURLPassword` match Go's `url.Userinfo` methods; password lookup
+returns both the value and its presence flag, and `UserPresent` distinguishes
+missing user-info from a present empty username.
 `RequestURLEscapedPath` matches `url.URL.EscapedPath` for valid raw paths and
 otherwise escapes the decoded path. `RequestURLRequestURI` matches
 `url.URL.RequestURI`, including opaque URLs, empty-path fallback, and forced

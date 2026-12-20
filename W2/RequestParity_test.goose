@@ -2582,6 +2582,10 @@ fn main() {
         assert(url_struct_parts.Password == net_http_url_fixture_value(fields[6]));
         assert(url_struct_parts.UserPresent == (fields[7] == "true"));
         assert(url_struct_parts.PasswordSet == (fields[8] == "true"));
+        assert(W2::RequestURLUsername(url_struct_parts) == net_http_url_fixture_value(fields[5]));
+        let url_password, url_password_set = W2::RequestURLPassword(url_struct_parts);
+        assert(url_password == net_http_url_fixture_value(fields[6]));
+        assert(url_password_set == (fields[8] == "true"));
         assert(url_struct_parts.Host == net_http_url_fixture_value(fields[9]));
         assert(url_struct_parts.Path == net_http_url_fixture_value(fields[10]));
         assert(url_struct_parts.RawPath == net_http_url_fixture_value(fields[11]));
