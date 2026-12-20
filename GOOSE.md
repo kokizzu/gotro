@@ -1437,8 +1437,9 @@ Map values also support recursively nested Tuple fields through the 64-level
 type-depth bound when the leaves are supported scalars, scalar arrays, or Maps
 with supported scalar or scalar-array values. Nested Map chains inside those
 recursively nested Tuple fields use the iterative Map reader when their
-terminal leaves are supported scalars or scalar arrays. Further nested
-Array-of-Tuple layers inside those recursive Tuple fields remain unsupported.
+terminal leaves are supported scalars or scalar arrays. Array-of-Tuple leaves
+in those recursive Tuple fields use scalar or scalar-array Tuple members;
+another `Array(Tuple(...))` nested inside those members remains unsupported.
 Scalar native
 `DateTime`/`DateTime64` text accessors and nested JSON readers load IANA timezone
 data and apply daylight-saving rules, using the server Hello timezone when the
