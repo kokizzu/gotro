@@ -224,6 +224,12 @@ func gooseMapperCollectionsFixtureSource() []byte {
 		"FixedFlags [2]bool `json:\"fixedFlags\"`\n" +
 		"FixedRates [2]float64 `json:\"fixedRates\"`\n" +
 		"FixedNames [2]string `json:\"fixedNames\"`\n" +
+		"FixedContacts [2]Address `json:\"fixedContacts\"`\n" +
+		"FixedContactGrid [2][2]Address `json:\"fixedContactGrid\"`\n" +
+		"FixedScoreGroups [2][]int16 `json:\"fixedScoreGroups\"`\n" +
+		"FixedMatrix [2][3]int16 `json:\"fixedMatrix\"`\n" +
+		"FixedTagGroups [2][]string `json:\"fixedTagGroups\"`\n" +
+		"FixedScoreMaps [2]map[string][]int16 `json:\"fixedScoreMaps\"`\n" +
 		"OptionalCodes *[2]uint16 `json:\"optionalCodes\"`\n" +
 		"OptionalNames *[2]string `json:\"optionalNames\"`\n" +
 		"Flags map[string]bool `json:\"flags\"`\n" +
@@ -324,6 +330,33 @@ func TestGenerateGooseStructMapperSourceNestedMapSlices(t *testing.T) {
 		"if !count_valid_",
 		"Fixed:  X::Any = X::AnyNull()",
 		"count_8 != 2 { return false; }",
+	} {
+		if !strings.Contains(generated, want) {
+			t.Errorf("generated mapper missing %q:\n%s", want, generated)
+		}
+	}
+}
+
+func TestGenerateGooseStructMapperSourceFixedCompositeArrays(t *testing.T) {
+	source := []byte("package example\n" +
+		"type Child struct { Value int16 `json:\"value\"` }\n" +
+		"type Account struct { Children [2]Child `json:\"children\"`; Groups [2][]int16 `json:\"groups\"`; Matrix [2][3]int16 `json:\"matrix\"`; ChildGrid [2][2]Child `json:\"childGrid\"`; Tags [2][]string `json:\"tags\"`; Scores [2]map[string][]int16 `json:\"scores\"` }\n")
+	generated, err := GenerateGooseStructMapperSource(source, GooseStructMapperOptions{TypeName: "Account"})
+	if err != nil {
+		t.Fatalf("GenerateGooseStructMapperSource: %v", err)
+	}
+	for _, want := range []string{
+		"Children:  X::Any",
+		"Groups:    X::Any",
+		"Matrix:    X::Any",
+		"ChildGrid: X::Any",
+		"fixed_count_",
+		"fixed_count_valid_",
+		"if !count_valid_",
+		"!= 2 { return false; }",
+		"Account_ChildFromAny(array_item_",
+		"X::AnyArrayLen(array_item_",
+		"X::AnyAsInt(array_item_",
 	} {
 		if !strings.Contains(generated, want) {
 			t.Errorf("generated mapper missing %q:\n%s", want, generated)
@@ -488,6 +521,33 @@ const gooseMapperCollectionsFixtureMain = `fn main() {
     let zero_fixed_name_1_text, zero_fixed_name_1_text_valid = X::AnyAsString(zero_fixed_name_1);
     assert(zero_fixed_name_0_text_valid && zero_fixed_name_1_text_valid);
     assert(zero_fixed_name_0_text == "" && zero_fixed_name_1_text == "");
+    let zero_fixed_contacts, zero_fixed_contacts_found = X::AnyMapGetString(zero_value_any, "fixedContacts");
+    let zero_fixed_contact_count, zero_fixed_contacts_valid = X::AnyArrayLen(zero_fixed_contacts);
+    let zero_fixed_contact, zero_fixed_contact_valid = X::AnyArrayAt(zero_fixed_contacts, 0);
+    assert(zero_fixed_contacts_found && zero_fixed_contacts_valid && zero_fixed_contact_count == 2);
+    assert(zero_fixed_contact_valid && X::AnyMapGetStringValue(zero_fixed_contact, "city") == "");
+    let zero_fixed_score_groups, zero_fixed_score_groups_found = X::AnyMapGetString(zero_value_any, "fixedScoreGroups");
+    let zero_fixed_group_count, zero_fixed_score_groups_valid = X::AnyArrayLen(zero_fixed_score_groups);
+    let zero_fixed_group, zero_fixed_group_valid = X::AnyArrayAt(zero_fixed_score_groups, 0);
+    assert(zero_fixed_score_groups_found && zero_fixed_score_groups_valid && zero_fixed_group_count == 2);
+    assert(zero_fixed_group_valid && X::AnyIsNull(zero_fixed_group));
+    let zero_fixed_matrix, zero_fixed_matrix_found = X::AnyMapGetString(zero_value_any, "fixedMatrix");
+    let zero_fixed_row, zero_fixed_row_valid = X::AnyArrayAt(zero_fixed_matrix, 0);
+    let zero_fixed_cell, zero_fixed_cell_valid = X::AnyArrayAt(zero_fixed_row, 1);
+    let zero_fixed_cell_value, zero_fixed_cell_ok = X::AnyAsInt(zero_fixed_cell);
+    assert(zero_fixed_matrix_found && zero_fixed_row_valid && zero_fixed_cell_valid && zero_fixed_cell_ok);
+    assert(zero_fixed_cell_value == 0);
+    let zero_contact_grid, zero_contact_grid_found = X::AnyMapGetString(zero_value_any, "fixedContactGrid");
+    let zero_contact_grid_row, zero_contact_grid_row_valid = X::AnyArrayAt(zero_contact_grid, 0);
+    let zero_contact_grid_cell, zero_contact_grid_cell_valid = X::AnyArrayAt(zero_contact_grid_row, 1);
+    assert(zero_contact_grid_found && zero_contact_grid_row_valid && zero_contact_grid_cell_valid);
+    assert(X::AnyMapGetStringValue(zero_contact_grid_cell, "city") == "");
+    let zero_fixed_tag_groups, zero_fixed_tag_groups_found = X::AnyMapGetString(zero_value_any, "fixedTagGroups");
+    let zero_fixed_tags, zero_fixed_tags_valid = X::AnyArrayAt(zero_fixed_tag_groups, 0);
+    let zero_fixed_score_maps, zero_fixed_score_maps_found = X::AnyMapGetString(zero_value_any, "fixedScoreMaps");
+    let zero_fixed_score_map, zero_fixed_score_map_valid = X::AnyArrayAt(zero_fixed_score_maps, 0);
+    assert(zero_fixed_tag_groups_found && zero_fixed_tags_valid && X::AnyIsNull(zero_fixed_tags));
+    assert(zero_fixed_score_maps_found && zero_fixed_score_map_valid && X::AnyIsNull(zero_fixed_score_map));
 
     var source = AccountRecord { .. };
     source.Profile.City = "Jakarta";
@@ -514,6 +574,73 @@ const gooseMapperCollectionsFixtureMain = `fn main() {
     assert(X::AnyArrayAppend(contacts_builder, bandung));
     assert(X::AnyArrayAppend(contacts_builder, surabaya));
     source.Contacts = X::AnyArrayFinish(contacts_builder);
+    let fixed_composite_values, fixed_composite_values_valid = X::AnyMapFromJson(
+        "{\"fixedContacts\":[{\"city\":\"Oslo\"},{\"city\":\"Kyoto\"}],\"fixedContactGrid\":[[{\"city\":\"Paris\"},{\"city\":\"Seoul\"}],[{\"city\":\"Lima\"},{\"city\":\"Tokyo\"}]],\"fixedScoreGroups\":[[-32768,32767],[]],\"fixedMatrix\":[[1,2,3],[4,5,6]],\"fixedTagGroups\":[[\"jazz\",\"rock\"],[\"gospel\"]],\"fixedScoreMaps\":[{\"practice\":[7,8]},{\"show\":[9]}]}",
+    );
+    assert(fixed_composite_values_valid);
+    let fixed_contacts_value, fixed_contacts_value_found = X::AnyMapGetString(fixed_composite_values, "fixedContacts");
+    let fixed_score_groups_value, fixed_score_groups_value_found = X::AnyMapGetString(fixed_composite_values, "fixedScoreGroups");
+    let fixed_matrix_value, fixed_matrix_value_found = X::AnyMapGetString(fixed_composite_values, "fixedMatrix");
+    let fixed_contact_grid_value, fixed_contact_grid_value_found = X::AnyMapGetString(fixed_composite_values, "fixedContactGrid");
+    let fixed_tag_groups_value, fixed_tag_groups_value_found = X::AnyMapGetString(fixed_composite_values, "fixedTagGroups");
+    let fixed_score_maps_value, fixed_score_maps_value_found = X::AnyMapGetString(fixed_composite_values, "fixedScoreMaps");
+    assert(fixed_contacts_value_found && fixed_score_groups_value_found && fixed_matrix_value_found && fixed_contact_grid_value_found);
+    assert(fixed_tag_groups_value_found && fixed_score_maps_value_found);
+    source.FixedContacts = copy(fixed_contacts_value);
+    source.FixedScoreGroups = copy(fixed_score_groups_value);
+    source.FixedMatrix = copy(fixed_matrix_value);
+    source.FixedContactGrid = copy(fixed_contact_grid_value);
+    source.FixedTagGroups = copy(fixed_tag_groups_value);
+    source.FixedScoreMaps = copy(fixed_score_maps_value);
+    let source_fixed_contact_count, source_fixed_contacts_valid = X::AnyArrayLen(source.FixedContacts);
+    let source_fixed_group_count, source_fixed_groups_valid = X::AnyArrayLen(source.FixedScoreGroups);
+    let source_fixed_matrix_count, source_fixed_matrix_valid = X::AnyArrayLen(source.FixedMatrix);
+    let source_contact_grid_count, source_contact_grid_valid = X::AnyArrayLen(source.FixedContactGrid);
+    let source_fixed_contact, source_fixed_contact_valid = X::AnyArrayAt(source.FixedContacts, 0);
+    assert(source_fixed_contact_valid && X::AnyMapGetStringValue(source_fixed_contact, "city") == "Oslo");
+    assert(source_fixed_contacts_valid && source_fixed_contact_count == 2);
+    assert(source_fixed_groups_valid && source_fixed_group_count == 2);
+    assert(source_fixed_matrix_valid && source_fixed_matrix_count == 2);
+    assert(source_contact_grid_valid && source_contact_grid_count == 2);
+    var invalid_fixed_composite_source = AccountRecord { .. };
+    invalid_fixed_composite_source.FixedContacts = X::AnyEmptyArray();
+    let invalid_fixed_composite = AccountRecordToAny(invalid_fixed_composite_source);
+    assert(!X::AnyIsValid(invalid_fixed_composite));
+    var invalid_fixed_contact_source = AccountRecord { .. };
+    let invalid_fixed_contact_values, invalid_fixed_contact_values_valid = X::AnyMapFromJson("{\"fixedContacts\":[{\"city\":1},{\"city\":\"Kyoto\"}]}");
+    let invalid_fixed_contact_value, invalid_fixed_contact_found = X::AnyMapGetString(invalid_fixed_contact_values, "fixedContacts");
+    assert(invalid_fixed_contact_values_valid && invalid_fixed_contact_found);
+    invalid_fixed_contact_source.FixedContacts = copy(invalid_fixed_contact_value);
+    let invalid_fixed_contact = AccountRecordToAny(invalid_fixed_contact_source);
+    assert(!X::AnyIsValid(invalid_fixed_contact));
+    var invalid_fixed_group_source = AccountRecord { .. };
+    let invalid_fixed_group_values, invalid_fixed_group_values_valid = X::AnyMapFromJson("{\"fixedScoreGroups\":[[-32768,32768],[]]}");
+    let invalid_fixed_group_value, invalid_fixed_group_found = X::AnyMapGetString(invalid_fixed_group_values, "fixedScoreGroups");
+    assert(invalid_fixed_group_values_valid && invalid_fixed_group_found);
+    invalid_fixed_group_source.FixedScoreGroups = copy(invalid_fixed_group_value);
+    let invalid_fixed_group = AccountRecordToAny(invalid_fixed_group_source);
+    assert(!X::AnyIsValid(invalid_fixed_group));
+    var invalid_fixed_matrix_source = AccountRecord { .. };
+    let invalid_fixed_matrix_values, invalid_fixed_matrix_values_valid = X::AnyMapFromJson("{\"fixedMatrix\":[[1,2],[3,4,5]]}");
+    let invalid_fixed_matrix_value, invalid_fixed_matrix_found = X::AnyMapGetString(invalid_fixed_matrix_values, "fixedMatrix");
+    assert(invalid_fixed_matrix_values_valid && invalid_fixed_matrix_found);
+    invalid_fixed_matrix_source.FixedMatrix = copy(invalid_fixed_matrix_value);
+    let invalid_fixed_matrix = AccountRecordToAny(invalid_fixed_matrix_source);
+    assert(!X::AnyIsValid(invalid_fixed_matrix));
+    var invalid_fixed_score_map_source = AccountRecord { .. };
+    let invalid_fixed_score_map_values, invalid_fixed_score_map_values_valid = X::AnyMapFromJson("{\"fixedScoreMaps\":[{\"practice\":[32768]},{}]}");
+    let invalid_fixed_score_map_value, invalid_fixed_score_map_found = X::AnyMapGetString(invalid_fixed_score_map_values, "fixedScoreMaps");
+    assert(invalid_fixed_score_map_values_valid && invalid_fixed_score_map_found);
+    invalid_fixed_score_map_source.FixedScoreMaps = copy(invalid_fixed_score_map_value);
+    let invalid_fixed_score_map = AccountRecordToAny(invalid_fixed_score_map_source);
+    assert(!X::AnyIsValid(invalid_fixed_score_map));
+    var invalid_fixed_tag_source = AccountRecord { .. };
+    let invalid_fixed_tag_values, invalid_fixed_tag_values_valid = X::AnyMapFromJson("{\"fixedTagGroups\":[[\"ok\",1],[]]}");
+    let invalid_fixed_tag_value, invalid_fixed_tag_found = X::AnyMapGetString(invalid_fixed_tag_values, "fixedTagGroups");
+    assert(invalid_fixed_tag_values_valid && invalid_fixed_tag_found);
+    invalid_fixed_tag_source.FixedTagGroups = copy(invalid_fixed_tag_value);
+    let invalid_fixed_tag = AccountRecordToAny(invalid_fixed_tag_source);
+    assert(!X::AnyIsValid(invalid_fixed_tag));
     source.Tags = A::NewStringList();
     A::StringListPush(source.Tags, "music");
     A::StringListPush(source.Tags, "code");
@@ -610,6 +737,44 @@ const gooseMapperCollectionsFixtureMain = `fn main() {
     assert(fixed_names_found && fixed_names_valid && fixed_names_count == 2);
     assert(fixed_name_0_valid && fixed_name_1_valid && fixed_name_0_string && fixed_name_1_string);
     assert(fixed_name_0_value == "primary" && fixed_name_1_value == "alternate");
+    let fixed_contacts, fixed_contacts_found = X::AnyMapGetString(value, "fixedContacts");
+    let fixed_contact_count, fixed_contacts_valid = X::AnyArrayLen(fixed_contacts);
+    let fixed_contact, fixed_contact_valid = X::AnyArrayAt(fixed_contacts, 0);
+    let fixed_contact_city = X::AnyMapGetStringValue(fixed_contact, "city");
+    assert(fixed_contacts_found && fixed_contacts_valid && fixed_contact_count == 2);
+    assert(fixed_contact_valid && fixed_contact_city == "Oslo");
+    let fixed_score_groups, fixed_score_groups_found = X::AnyMapGetString(value, "fixedScoreGroups");
+    let fixed_group_count, fixed_score_groups_valid = X::AnyArrayLen(fixed_score_groups);
+    let fixed_group, fixed_group_valid = X::AnyArrayAt(fixed_score_groups, 0);
+    let fixed_group_size, fixed_group_size_valid = X::AnyArrayLen(fixed_group);
+    let fixed_group_high_any, fixed_group_high_valid = X::AnyArrayAt(fixed_group, 1);
+    let fixed_group_high, fixed_group_high_ok = X::AnyAsInt(fixed_group_high_any);
+    assert(fixed_score_groups_found && fixed_score_groups_valid && fixed_group_count == 2);
+    assert(fixed_group_valid && fixed_group_size_valid && fixed_group_size == 2);
+    assert(fixed_group_high_valid && fixed_group_high_ok && fixed_group_high == 32767);
+    let fixed_matrix, fixed_matrix_found = X::AnyMapGetString(value, "fixedMatrix");
+    let fixed_matrix_row, fixed_matrix_row_valid = X::AnyArrayAt(fixed_matrix, 1);
+    let fixed_matrix_cell, fixed_matrix_cell_valid = X::AnyArrayAt(fixed_matrix_row, 2);
+    let fixed_matrix_cell_value, fixed_matrix_cell_ok = X::AnyAsInt(fixed_matrix_cell);
+    assert(fixed_matrix_found && fixed_matrix_row_valid && fixed_matrix_cell_valid && fixed_matrix_cell_ok);
+    assert(fixed_matrix_cell_value == 6);
+    let fixed_contact_grid, fixed_contact_grid_found = X::AnyMapGetString(value, "fixedContactGrid");
+    let fixed_contact_grid_row, fixed_contact_grid_row_valid = X::AnyArrayAt(fixed_contact_grid, 1);
+    let fixed_contact_grid_cell, fixed_contact_grid_cell_valid = X::AnyArrayAt(fixed_contact_grid_row, 1);
+    assert(fixed_contact_grid_found && fixed_contact_grid_row_valid && fixed_contact_grid_cell_valid);
+    assert(X::AnyMapGetStringValue(fixed_contact_grid_cell, "city") == "Tokyo");
+    let fixed_tag_groups, fixed_tag_groups_found = X::AnyMapGetString(value, "fixedTagGroups");
+    let fixed_tags, fixed_tags_valid = X::AnyArrayAt(fixed_tag_groups, 0);
+    let fixed_tag, fixed_tag_valid = X::AnyArrayAt(fixed_tags, 1);
+    let fixed_tag_value, fixed_tag_ok = X::AnyAsString(fixed_tag);
+    assert(fixed_tag_groups_found && fixed_tags_valid && fixed_tag_valid && fixed_tag_ok && fixed_tag_value == "rock");
+    let fixed_score_maps, fixed_score_maps_found = X::AnyMapGetString(value, "fixedScoreMaps");
+    let fixed_score_map, fixed_score_map_valid = X::AnyArrayAt(fixed_score_maps, 1);
+    let show_scores, show_scores_found = X::AnyMapGetString(fixed_score_map, "show");
+    let show_score, show_score_valid = X::AnyArrayAt(show_scores, 0);
+    let show_score_value, show_score_ok = X::AnyAsInt(show_score);
+    assert(fixed_score_maps_found && fixed_score_map_valid && show_scores_found && show_score_valid && show_score_ok);
+    assert(show_score_value == 9);
     let optional_names, optional_names_found = X::AnyMapGetString(value, "optionalNames");
     let optional_names_count, optional_names_valid = X::AnyArrayLen(optional_names);
     assert(optional_names_found && optional_names_valid && optional_names_count == 2);
@@ -732,6 +897,53 @@ const gooseMapperCollectionsFixtureMain = `fn main() {
     assert(decoded.FixedBytes[0] == 0 && decoded.FixedBytes[1] == 1 && decoded.FixedBytes[2] == 128 && decoded.FixedBytes[3] == 255);
     assert(decoded.FixedFlags[0] && !decoded.FixedFlags[1]);
     assert(decoded.FixedRates[0] == -1.25 && decoded.FixedRates[1] == 2.5);
+    let decoded_fixed_contacts_count, decoded_fixed_contacts_valid = X::AnyArrayLen(decoded.FixedContacts);
+    let decoded_fixed_contact, decoded_fixed_contact_valid = X::AnyArrayAt(decoded.FixedContacts, 1);
+    assert(decoded_fixed_contacts_valid && decoded_fixed_contacts_count == 2 && decoded_fixed_contact_valid);
+    assert(X::AnyMapGetStringValue(decoded_fixed_contact, "city") == "Kyoto");
+    let decoded_fixed_groups_count, decoded_fixed_groups_valid = X::AnyArrayLen(decoded.FixedScoreGroups);
+    let decoded_fixed_group, decoded_fixed_group_valid = X::AnyArrayAt(decoded.FixedScoreGroups, 0);
+    let decoded_fixed_group_high_any, decoded_fixed_group_high_valid = X::AnyArrayAt(decoded_fixed_group, 1);
+    let decoded_fixed_group_high, decoded_fixed_group_high_ok = X::AnyAsInt(decoded_fixed_group_high_any);
+    assert(decoded_fixed_groups_valid && decoded_fixed_groups_count == 2 && decoded_fixed_group_valid);
+    assert(decoded_fixed_group_high_valid && decoded_fixed_group_high_ok && decoded_fixed_group_high == 32767);
+    let decoded_fixed_matrix_row, decoded_fixed_matrix_row_valid = X::AnyArrayAt(decoded.FixedMatrix, 1);
+    let decoded_fixed_matrix_cell, decoded_fixed_matrix_cell_valid = X::AnyArrayAt(decoded_fixed_matrix_row, 2);
+    let decoded_fixed_matrix_cell_value, decoded_fixed_matrix_cell_ok = X::AnyAsInt(decoded_fixed_matrix_cell);
+    assert(decoded_fixed_matrix_row_valid && decoded_fixed_matrix_cell_valid && decoded_fixed_matrix_cell_ok);
+    assert(decoded_fixed_matrix_cell_value == 6);
+    let decoded_contact_grid_row, decoded_contact_grid_row_valid = X::AnyArrayAt(decoded.FixedContactGrid, 1);
+    let decoded_contact_grid_cell, decoded_contact_grid_cell_valid = X::AnyArrayAt(decoded_contact_grid_row, 1);
+    assert(decoded_contact_grid_row_valid && decoded_contact_grid_cell_valid);
+    assert(X::AnyMapGetStringValue(decoded_contact_grid_cell, "city") == "Tokyo");
+    let decoded_fixed_tags, decoded_fixed_tags_valid = X::AnyArrayAt(decoded.FixedTagGroups, 0);
+    let decoded_fixed_tag, decoded_fixed_tag_valid = X::AnyArrayAt(decoded_fixed_tags, 1);
+    let decoded_fixed_tag_value, decoded_fixed_tag_ok = X::AnyAsString(decoded_fixed_tag);
+    assert(decoded_fixed_tags_valid && decoded_fixed_tag_valid && decoded_fixed_tag_ok && decoded_fixed_tag_value == "rock");
+    let decoded_fixed_score_map, decoded_fixed_score_map_valid = X::AnyArrayAt(decoded.FixedScoreMaps, 1);
+    let decoded_show_scores, decoded_show_scores_found = X::AnyMapGetString(decoded_fixed_score_map, "show");
+    let decoded_show_score, decoded_show_score_valid = X::AnyArrayAt(decoded_show_scores, 0);
+    let decoded_show_score_value, decoded_show_score_ok = X::AnyAsInt(decoded_show_score);
+    assert(decoded_fixed_score_map_valid && decoded_show_scores_found && decoded_show_score_valid && decoded_show_score_ok);
+    assert(decoded_show_score_value == 9);
+    let null_fixed_elements, null_fixed_elements_valid = X::AnyMapFromJson(
+        "{\"fixedContacts\":[null,{\"city\":\"Kyoto\"}],\"fixedContactGrid\":[null,[null,{\"city\":\"Tokyo\"}]],\"fixedScoreGroups\":[null,[1]],\"fixedTagGroups\":[null,[\"ok\"]],\"fixedScoreMaps\":[null,{\"show\":[3]}]}",
+    );
+    var null_element_record = AccountRecord { .. };
+    assert(null_fixed_elements_valid && AccountRecordFromAny(null_fixed_elements, null_element_record));
+    let normalized_zero_contact, normalized_zero_contact_valid = X::AnyArrayAt(null_element_record.FixedContacts, 0);
+    assert(normalized_zero_contact_valid && !X::AnyIsNull(normalized_zero_contact));
+    assert(X::AnyMapGetStringValue(normalized_zero_contact, "city") == "");
+    let normalized_zero_grid_row, normalized_zero_grid_row_valid = X::AnyArrayAt(null_element_record.FixedContactGrid, 0);
+    let normalized_zero_grid_cell, normalized_zero_grid_cell_valid = X::AnyArrayAt(normalized_zero_grid_row, 0);
+    assert(normalized_zero_grid_row_valid && normalized_zero_grid_cell_valid);
+    assert(X::AnyMapGetStringValue(normalized_zero_grid_cell, "city") == "");
+    let preserved_nil_tags, preserved_nil_tags_valid = X::AnyArrayAt(null_element_record.FixedTagGroups, 0);
+    let preserved_nil_score_map, preserved_nil_score_map_valid = X::AnyArrayAt(null_element_record.FixedScoreMaps, 0);
+    assert(preserved_nil_tags_valid && X::AnyIsNull(preserved_nil_tags));
+    assert(preserved_nil_score_map_valid && X::AnyIsNull(preserved_nil_score_map));
+    let preserved_nil_group, preserved_nil_group_valid = X::AnyArrayAt(null_element_record.FixedScoreGroups, 0);
+    assert(preserved_nil_group_valid && X::AnyIsNull(preserved_nil_group));
     assert(A::StringListLen(decoded.FixedNames) == 2);
     assert(A::StringListAt(decoded.FixedNames, 0) == "primary" && A::StringListAt(decoded.FixedNames, 1) == "alternate");
     let decoded_value = AccountRecordToAny(decoded);
@@ -867,6 +1079,36 @@ const gooseMapperCollectionsFixtureMain = `fn main() {
     let retained_contact, retained_contact_valid = X::AnyArrayAt(decoded.Contacts, 0);
     assert(retained_contacts_valid && retained_contact_count == 2 && retained_contact_valid);
     assert(X::AnyMapGetStringValue(retained_contact, "city") == "Bandung");
+    let bad_fixed_contacts_length, bad_fixed_contacts_length_valid = X::AnyMapFromJson("{\"fixedContacts\":[{\"city\":\"one\"}]}");
+    assert(bad_fixed_contacts_length_valid && !AccountRecordFromAny(bad_fixed_contacts_length, decoded));
+    let bad_fixed_contact_field, bad_fixed_contact_field_valid = X::AnyMapFromJson("{\"fixedContacts\":[{\"city\":1},{\"city\":\"ok\"}]}");
+    assert(bad_fixed_contact_field_valid && !AccountRecordFromAny(bad_fixed_contact_field, decoded));
+    let retained_fixed_contact, retained_fixed_contact_valid = X::AnyArrayAt(decoded.FixedContacts, 0);
+    assert(retained_fixed_contact_valid && X::AnyMapGetStringValue(retained_fixed_contact, "city") == "Oslo");
+    let bad_fixed_groups_length, bad_fixed_groups_length_valid = X::AnyMapFromJson("{\"fixedScoreGroups\":[[1]]}");
+    assert(bad_fixed_groups_length_valid && !AccountRecordFromAny(bad_fixed_groups_length, decoded));
+    let bad_fixed_group_score, bad_fixed_group_score_valid = X::AnyMapFromJson("{\"fixedScoreGroups\":[[-32768,32768],[]]}");
+    assert(bad_fixed_group_score_valid && !AccountRecordFromAny(bad_fixed_group_score, decoded));
+    let bad_fixed_matrix_length, bad_fixed_matrix_length_valid = X::AnyMapFromJson("{\"fixedMatrix\":[[1,2],[3,4,5]]}");
+    assert(bad_fixed_matrix_length_valid && !AccountRecordFromAny(bad_fixed_matrix_length, decoded));
+    let bad_fixed_grid_length, bad_fixed_grid_length_valid = X::AnyMapFromJson("{\"fixedContactGrid\":[[{\"city\":\"one\"}],[{\"city\":\"two\"},{\"city\":\"three\"}]]}");
+    assert(bad_fixed_grid_length_valid && !AccountRecordFromAny(bad_fixed_grid_length, decoded));
+    let bad_fixed_score_map, bad_fixed_score_map_valid = X::AnyMapFromJson("{\"fixedScoreMaps\":[{\"practice\":[32768]},{}]}");
+    assert(bad_fixed_score_map_valid && !AccountRecordFromAny(bad_fixed_score_map, decoded));
+    let bad_fixed_tag, bad_fixed_tag_valid = X::AnyMapFromJson("{\"fixedTagGroups\":[[\"ok\",1],[]]}");
+    assert(bad_fixed_tag_valid && !AccountRecordFromAny(bad_fixed_tag, decoded));
+    let retained_fixed_matrix_row, retained_fixed_matrix_row_valid = X::AnyArrayAt(decoded.FixedMatrix, 1);
+    let retained_fixed_matrix_cell, retained_fixed_matrix_cell_valid = X::AnyArrayAt(retained_fixed_matrix_row, 2);
+    let retained_fixed_matrix_cell_value, retained_fixed_matrix_cell_ok = X::AnyAsInt(retained_fixed_matrix_cell);
+    assert(retained_fixed_matrix_row_valid && retained_fixed_matrix_cell_valid && retained_fixed_matrix_cell_ok);
+    assert(retained_fixed_matrix_cell_value == 6);
+    let null_fixed_composites, null_fixed_composites_valid = X::AnyMapFromJson("{\"fixedContacts\":null,\"fixedScoreGroups\":null}");
+    assert(null_fixed_composites_valid && AccountRecordFromAny(null_fixed_composites, decoded));
+    let retained_fixed_group, retained_fixed_group_valid = X::AnyArrayAt(decoded.FixedScoreGroups, 0);
+    let retained_fixed_group_high_any, retained_fixed_group_high_valid = X::AnyArrayAt(retained_fixed_group, 1);
+    let retained_fixed_group_high, retained_fixed_group_high_ok = X::AnyAsInt(retained_fixed_group_high_any);
+    assert(retained_fixed_group_valid && retained_fixed_group_high_valid && retained_fixed_group_high_ok);
+    assert(retained_fixed_group_high == 32767);
     let null_contacts, null_contacts_valid = X::AnyMapFromJson("{\"contacts\":null}");
     assert(null_contacts_valid && AccountRecordFromAny(null_contacts, decoded));
     assert(X::AnyIsNull(decoded.Contacts));
@@ -965,10 +1207,10 @@ func TestGenerateGooseStructMapperSourceRejectsUnsupportedInput(t *testing.T) {
 		{name: "non-struct", source: "package p\ntype Wanted int", typeName: "Wanted", wantError: "not a struct"},
 		{name: "generic", source: "package p\ntype Wanted[T any] struct { A T }", typeName: "Wanted", wantError: "generic types"},
 		{name: "pointer to pointer", source: "package p\ntype Wanted struct { A **int }", typeName: "Wanted", wantError: "pointer-to-pointer"},
-		{name: "fixed array of local structs", source: "package p\ntype Child struct { Value int }\ntype Wanted struct { A [2]Child }", typeName: "Wanted", wantError: "fixed-size arrays require supported scalar elements"},
+		{name: "fixed array of pointer elements", source: "package p\ntype Wanted struct { A [2]*int }", typeName: "Wanted", wantError: "fixed-size arrays require supported scalar elements"},
 		{name: "fixed array with non-literal length", source: "package p\nconst count = 2\ntype Wanted struct { A [count]int }", typeName: "Wanted", wantError: "fixed-size arrays require a non-negative integer literal length"},
 		{name: "zero-length fixed array", source: "package p\ntype Wanted struct { A [0]int }", typeName: "Wanted", wantError: "Goose does not support zero-length fixed arrays"},
-		{name: "fixed array of slices", source: "package p\ntype Wanted struct { A [2][]int }", typeName: "Wanted", wantError: "fixed-size arrays require supported scalar elements"},
+		{name: "fixed array of unsupported elements", source: "package p\ntype Wanted struct { A [2]Unknown }", typeName: "Wanted", wantError: "unsupported Go field type Unknown"},
 		{name: "slice of pointer elements", source: "package p\ntype Wanted struct { A []*int }", typeName: "Wanted", wantError: "slices of pointers"},
 		{name: "map of pointer values", source: "package p\ntype Wanted struct { A map[string]*int }", typeName: "Wanted", wantError: "map values cannot be pointers"},
 		{name: "non-string map key", source: "package p\ntype Wanted struct { A map[int]string }", typeName: "Wanted", wantError: "only maps with string keys"},

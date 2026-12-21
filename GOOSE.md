@@ -1058,8 +1058,11 @@ cutset by decoded UTF-8 code points rather than individual bytes.
   pointers to supported fields, nested local structs, and selectable struct-tag
   namespaces (default `json`; use `msgpack` for Tarantool records). It also
   supports fixed-size boolean, numeric, and timestamp scalar arrays with literal
-  lengths, and fixed-size string arrays stored as `A::StringList` with exact-length
-  validation; slices of supported scalar values and slices
+  lengths, fixed-size string arrays stored as `A::StringList` with exact-length
+  validation, and fixed-size arrays containing nested structs, arrays, or
+  supported slice/map values stored as `X::Any` arrays with exact-length and
+  recursive element validation;
+  slices of supported scalar values and slices
   of nested local structs represented as validated `X::Any` arrays
   (Goose does not permit growable records as native array elements); `[]byte`
   and `[]uint8`, string-keyed maps with supported scalar values or nested
@@ -1068,8 +1071,10 @@ cutset by decoded UTF-8 code points rather than individual bytes.
   and `time.Time` mapped to timestamps for scalar, pointer, slice, and fixed-array
   fields. Nested collection values are owned `X::Any` values and are checked
   recursively against their Go field types, including fixed-size scalar arrays
-  with literal lengths inside collections; pointers and fixed-size arrays of
-  nested structs or collections inside collection elements remain unsupported.
+  and composite fixed arrays inside collection elements. Null struct elements
+  become zero-valued nested records;
+  nil slice/map elements remain null. Pointers inside collection elements
+  remain unsupported.
   Map fields remain dynamic
   `X::Any` values; timestamp entries use
   `X::AnyTimestamp`. Timestamp extensions serialize as RFC3339 UTC strings in
@@ -1077,7 +1082,8 @@ cutset by decoded UTF-8 code points rather than individual bytes.
   numeric fixed arrays preserve their exact length in `X::Any` arrays; fixed
   byte arrays are numeric arrays, while byte slices retain the binary mapping.
   Fixed string arrays use `A::StringList` with exact-length validation. Fixed
-  arrays of nested structs or collections, or zero length, are rejected. Go map
+  composite fixed arrays use dynamic arrays with exact-length validation and
+  recursively checked elements; zero-length arrays are rejected. Go map
   fields use owning `X::Any` maps in the Goose record because Goose dictionaries borrow
   string keys. The generator honors the selected tag's field names and skips
   unexported fields and fields tagged `-` in that namespace. Unsupported field
