@@ -3,6 +3,7 @@ import dictionary;
 import L from "../L";
 import M from "../M";
 import S from "../S";
+import T from "../T";
 import X from "../X";
 
 namespace Z;
@@ -96,7 +97,7 @@ fn FromString(
         chain.cache.append(template);
     }
     chain.cache.push(0);
-    set_template(chain, template, 0);
+    set_template(chain, template, T::UnixNano());
     return chain;
 }
 
@@ -151,6 +152,55 @@ fn Reload(chain: TemplateChain&) -> TemplateChain, bool {
 fn Print(chain: TemplateChain&) {
     for index in chain.segment_count { L::Print(template_debug_line(chain, index)); }
 }
+
+// Parts and Keys return snapshots of Go's exported TemplateChain fields. The
+// byte slices borrow the cached source and remain valid until the chain changes.
+fn Parts(chain: TemplateChain&) -> const u8[:][>..] {
+    let source = chain.cache[chain.filename_len + 1..chain.filename_len + 1 + chain.source_len];
+    var result: const u8[:][>..] = [];
+    var record = chain.filename_len + 1 + chain.source_len;
+    for _ in chain.segment_count {
+        let part_start = cache_i64(chain, record);
+        let part_end = cache_i64(chain, record + 8);
+        result.push(source[part_start..part_end]);
+        record += 32;
+    }
+    return result;
+}
+
+fn Keys(chain: TemplateChain&) -> const u8[:][>..] {
+    let source = chain.cache[chain.filename_len + 1..chain.filename_len + 1 + chain.source_len];
+    var result: const u8[:][>..] = [];
+    var record = chain.filename_len + 1 + chain.source_len;
+    for _ in chain.segment_count {
+        let key_start = cache_i64(chain, record + 16);
+        let key_end = cache_i64(chain, record + 24);
+        if key_start >= 0 { result.push(source[key_start..key_end]); }
+        record += 32;
+    }
+    return result;
+}
+
+fn Filename(chain: TemplateChain&) -> const u8[:] {
+    return chain.cache[..chain.filename_len];
+}
+
+fn ModTime(chain: TemplateChain&) -> T::Timestamp {
+    var unix_seconds = chain.modified_ns / 1000000000;
+    var nanoseconds = chain.modified_ns % 1000000000;
+    if nanoseconds < 0 {
+        unix_seconds--;
+        nanoseconds += 1000000000;
+    }
+    return T::Timestamp { UnixSeconds: unix_seconds, Nanoseconds: nanoseconds };
+}
+
+fn AutoRefresh(chain: TemplateChain&) -> bool { return chain.auto_refresh; }
+fn SetAutoRefresh(chain: TemplateChain&, enabled: bool) { chain.auto_refresh = enabled; }
+fn PrintDebug(chain: TemplateChain&) -> bool { return chain.print_debug; }
+fn SetPrintDebug(chain: TemplateChain&, enabled: bool) { chain.print_debug = enabled; }
+fn InMemory(chain: TemplateChain&) -> bool { return chain.in_memory; }
+fn SetInMemory(chain: TemplateChain&, enabled: bool) { chain.in_memory = enabled; }
 
 fn Render<V>(template: u8[:], values: dictionary<const u8[:], V>&) -> u8[>..] {
     var chain = FromString(template);

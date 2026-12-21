@@ -103,6 +103,16 @@ number of bytes accepted and whether any callback reported an error or short
 write. It continues sending later pieces after either condition, so the caller
 can finish its output policy and inspect the aggregate result.
 
+### Goose template-chain state
+
+Goose exposes `Parts(chain)` and `Keys(chain)` as read-only snapshots of the
+corresponding Go fields. Their byte slices borrow the cached template source
+and remain valid until the chain is reparsed or refreshed. `Filename(chain)`,
+`ModTime(chain)` (as `T::Timestamp`), `AutoRefresh(chain)`,
+`PrintDebug(chain)`, and `InMemory(chain)` expose the remaining chain state;
+the three boolean fields also have matching `Set*` functions. Use
+`ParseTemplate` to replace template content so the cached offsets stay valid.
+
 ## How Fast is it?
 
 Because of limited set of feature compared to Go's standard text/template.
