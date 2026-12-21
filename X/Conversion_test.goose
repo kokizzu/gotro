@@ -92,6 +92,12 @@ fn main() {
     let converted_array_json, converted_array_json_ok = X::AnyArrayToJson(converted_array);
     assert(converted_array_json_ok && converted_array_json == "[-7,\"2\",true,null]");
     assert(X::ToJson(converted_array) == converted_array_json);
+    assert(X::ToMsgp(converted_array) == X::AnyArrayToMsgp(converted_array));
+    let converted_array_json5, converted_array_json5_ok = X::ToJson5(converted_array);
+    assert(converted_array_json5_ok && converted_array_json5 == converted_array_json);
+    let converted_array_yaml, converted_array_yaml_ok = X::ToYaml(converted_array);
+    let converted_array_any_yaml, converted_array_any_yaml_ok = X::AnyToYaml(parsed_any_array);
+    assert(converted_array_yaml_ok && converted_array_any_yaml_ok && converted_array_yaml == converted_array_any_yaml);
     let converted_array_pretty, converted_array_pretty_ok = X::AnyArrayToJsonPretty(converted_array);
     let converted_array_pretty_alias, converted_array_pretty_alias_ok = X::ToJsonPretty(converted_array);
     assert(converted_array_pretty_ok && converted_array_pretty_alias_ok);
@@ -104,6 +110,14 @@ fn main() {
     var json_map_array = A::MSX { .. };
     assert(X::MSXFromJson(json_map_array, "[{\"id\":7},{\"label\":\"second\"}]"));
     assert(X::ToJson(json_map_array) == "[{\"id\":7},{\"label\":\"second\"}]");
+    assert(X::ToMsgp(json_map_array) == X::MSXToMsgp(json_map_array));
+    let json_map_array_json5, json_map_array_json5_ok = X::ToJson5(json_map_array);
+    assert(json_map_array_json5_ok && json_map_array_json5 == X::ToJson(json_map_array));
+    let json_map_array_any, json_map_array_any_ok = X::AnyFromJson("[{\"id\":7},{\"label\":\"second\"}]");
+    let json_map_array_yaml, json_map_array_yaml_ok = X::ToYaml(json_map_array);
+    let json_map_array_any_yaml, json_map_array_any_yaml_ok = X::AnyToYaml(json_map_array_any);
+    assert(json_map_array_any_ok && json_map_array_yaml_ok && json_map_array_any_yaml_ok);
+    assert(json_map_array_yaml == json_map_array_any_yaml);
     let json_map_array_pretty, json_map_array_pretty_ok = X::MSXToJsonPretty(json_map_array);
     let json_map_array_pretty_alias, json_map_array_pretty_alias_ok = X::ToJsonPretty(json_map_array);
     assert(json_map_array_pretty_ok && json_map_array_pretty_alias_ok);

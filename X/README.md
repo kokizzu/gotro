@@ -183,8 +183,8 @@ func ToJson5(x any) string
 ```
 ToJson5 convert to json5
 
-Goose provides both `X::ToJson5` and `X::AnyToJson5` for explicit `X::Any`
-values. It formats nil,
+Goose provides `X::ToJson5` and `X::AnyToJson5` for explicit `X::Any` values,
+plus checked `ToJson5` overloads for `X::AnyArray` and `A::MSX`. It formats nil,
 scalars, binary values, arrays, string-keyed maps, and integer-keyed maps; arrays
 and string-keyed maps use compact JSON, signed integer map keys remain bare, and
 unsigned map keys are quoted as JSON. `AnyMapAppend` and `AnyMapAppendInt`
@@ -255,10 +255,10 @@ ToMsgp convert anything to Msgpack bytes
     msgpStr := X.ToMsgp(struct{ A int }{A: 1})
 
 Goose `X::ToMsgp` accepts strings, booleans, each signed and unsigned integer
-width, Float32/64, and `X::Any` directly. Its integer overloads preserve the
-same MessagePack markers as Go's values of those static widths. Goose's `u8[:]`
-overload encodes a string; use `X::AnyBinary` with `X::AnyToMsgp` for Go
-`[]byte` binary encoding.
+width, Float32/64, `X::Any`, `X::AnyArray`, and `A::MSX` directly. Its integer
+overloads preserve the same MessagePack markers as Go's values of those static
+widths. Goose's `u8[:]` overload encodes a string; use `X::AnyBinary` with
+`X::AnyToMsgp` for Go `[]byte` binary encoding.
 
 #### func  ToS
 
@@ -328,7 +328,8 @@ MessagePack extensions, nil keys, and maps with binary or compound keys return
 `valid = false`. The pinned Go YAML encoder panics on a nil interface map key.
 
 `X::ToYaml` also accepts scalar strings, booleans, signed and unsigned integer
-widths, and Float32/64 directly, returning the same YAML text as Go. Its
-`u8[:]` overload represents a string; use `X::AnyBinary` with `X::AnyToYaml`
-when the value should match Go's `[]byte` YAML sequence behavior. Goose still
-has no reflection-based struct conversion.
+widths, and Float32/64 directly, plus checked overloads for `X::AnyArray` and
+`A::MSX`, returning the same YAML text as Go for supported values. Its `u8[:]`
+overload represents a string; use `X::AnyBinary` with `X::AnyToYaml` when the
+value should match Go's `[]byte` YAML sequence behavior. Goose still has no
+reflection-based struct conversion.

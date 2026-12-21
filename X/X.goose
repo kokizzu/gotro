@@ -2113,6 +2113,14 @@ fn ToJson5(value: f32) -> u8[>..] { return F::ToS(value); }
 fn ToJson5(value: f64) -> u8[>..] { return F::ToS(value); }
 fn ToJson5(value: bool) -> u8[>..] { return B::ToS(value); }
 
+fn ToJson5(values: AnyArray&) -> u8[>..], bool {
+    return AnyArrayToJson(values);
+}
+
+fn ToJson5(values: A::MSX&) -> u8[>..], bool {
+    return MSXToJson(values);
+}
+
 fn ToJson5(value: Any&) -> u8[>..], bool {
     return AnyToJson5(value);
 }
@@ -2476,6 +2484,12 @@ fn x_yaml_scalar(value: Any) -> u8[>..] {
     return output;
 }
 
+fn x_yaml_from_msgp(encoded: const u8[:]) -> u8[>..], bool {
+    let value, valid = AnyFromMsgp(encoded);
+    if !valid { return [], false; }
+    return AnyToYaml(value);
+}
+
 fn ToYaml(value: u8[:]) -> u8[>..] { return x_yaml_scalar(AnyString(value)); }
 fn ToYaml(value: bool) -> u8[>..] { return x_yaml_scalar(AnyBool(value)); }
 fn ToYaml(value: i8) -> u8[>..] { return x_yaml_scalar(AnyInt(value)); }
@@ -2488,6 +2502,16 @@ fn ToYaml(value: u32) -> u8[>..] { return x_yaml_scalar(AnyUInt(value)); }
 fn ToYaml(value: u64) -> u8[>..] { return x_yaml_scalar(AnyUInt(value)); }
 fn ToYaml(value: f32) -> u8[>..] { return x_yaml_scalar(AnyFloat32(value)); }
 fn ToYaml(value: f64) -> u8[>..] { return x_yaml_scalar(AnyFloat(value)); }
+fn ToYaml(values: AnyArray&) -> u8[>..], bool {
+    let encoded, valid = AnyArrayToMsgpChecked(values);
+    if !valid { return [], false; }
+    return x_yaml_from_msgp(encoded);
+}
+fn ToYaml(values: A::MSX&) -> u8[>..], bool {
+    let encoded, valid = MSXToMsgpChecked(values);
+    if !valid { return [], false; }
+    return x_yaml_from_msgp(encoded);
+}
 fn ToYaml(value: Any&) -> u8[>..], bool {
     return AnyToYaml(value);
 }
@@ -3129,6 +3153,9 @@ fn ToMsgp(value: f64) -> u8[>..] {
     S::MsgpAppendFloat64(encoded, value);
     return encoded;
 }
+
+fn ToMsgp(values: AnyArray&) -> u8[>..] { return AnyArrayToMsgp(values); }
+fn ToMsgp(values: A::MSX&) -> u8[>..] { return MSXToMsgp(values); }
 
 fn ToMsgp(value: Any&) -> u8[>..] { return AnyToMsgp(value); }
 

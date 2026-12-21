@@ -481,6 +481,8 @@ indentation, as with Go's `json.MarshalIndent`.
 Go-named converter entry points `X::ToJsonPretty`, `X::ToJson5`, and `X::ToYaml`
 delegate to their `AnyTo...` forms for explicit `X::Any` values and provide
 direct scalar overloads for strings, booleans, integer widths, and Float32/64.
+`X::ToJson5` and `X::ToYaml` also accept the existing `X::AnyArray` and
+`A::MSX` container types; these return a validity flag for unsupported contents.
 The Float32 YAML overload preserves Float32 formatting; the `u8[:]` YAML
 overload is a string, while `X::AnyBinary` preserves Go's byte-slice sequence
 behavior. Goose's `X::ToAX` adapter copies an encoded array into `X::AnyArray`,
@@ -1039,7 +1041,8 @@ markers matching Go `int64` and `uint64`; `AnyIntegerBits` reports widths
 preserved when decoding Go's `int8`/`int16`/`int32` and unsigned equivalents.
 Direct `X::ToMsgp` scalar overloads preserve Go's MessagePack marker for each
 integer width, Float32/64, booleans, and strings. Goose's `u8[:]` overload is a
-string; `X::AnyBinary` retains binary semantics.
+string; `X::AnyBinary` retains binary semantics. `X::ToMsgp` also accepts
+`X::AnyArray` and `A::MSX`, using their checked MessagePack encoders.
 Positive and negative fixints decode like Go's `DecodeInterface` as `int8` and
 re-encode with the `int8` marker. `AnyFromMsgp` consumes the first value and
 ignores trailing bytes like Go `FromMsgp`; malformed first values still fail.
