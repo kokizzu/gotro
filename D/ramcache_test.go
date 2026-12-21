@@ -557,3 +557,33 @@ func TestRamCacheDeletePrefix(t *testing.T) {
 		t.Errorf("Get(group:short) after deletion = %#v, want nil", got)
 	}
 }
+
+func TestRamCacheDeleteWhere(t *testing.T) {
+	cache := NewRamCache(time.Minute, 1)
+	defer cache.evictionLogic.Close()
+
+	cache.Set("group:one", int64(1))
+	cache.Set("group:two", int64(2))
+	cache.Set("other:one", int64(3))
+
+	if got := cache.DeleteWhere(nil); got != 0 {
+		t.Fatalf("DeleteWhere(nil) = %d, want 0", got)
+	}
+	deleted := cache.DeleteWhere(func(key string) bool {
+		return key == "group:one" || key == "other:one"
+	})
+	if deleted != 2 {
+		t.Fatalf("DeleteWhere(selected keys) = %d, want 2", deleted)
+	}
+	for _, key := range []string{"group:one", "other:one"} {
+		if got := cache.Get(key); got != nil {
+			t.Errorf("Get(%q) after predicate deletion = %#v, want nil", key, got)
+		}
+	}
+	if got := cache.Get("group:two"); got != int64(2) {
+		t.Errorf("Get(group:two) = %#v, want 2", got)
+	}
+	if got := cache.DeleteWhere(func(string) bool { return true }); got != 1 {
+		t.Errorf("DeleteWhere(remaining entries) = %d, want 1", got)
+	}
+}

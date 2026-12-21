@@ -421,6 +421,29 @@ func (r *RamCache) Delete(key string) {
 	}
 }
 
+// DeleteWhere removes every stored entry whose key matches predicate. The
+// predicate runs while the cache is locked and must not call back into cache
+// methods. It returns zero when predicate is nil.
+func (r *RamCache) DeleteWhere(predicate func(key string) bool) int64 {
+	if predicate == nil {
+		return 0
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var deleted int64
+	for key := range r.store.Items() {
+		if !predicate(key) {
+			continue
+		}
+		r.store.Remove(key)
+		if r.evictionLogic != nil {
+			L.IsError(r.evictionLogic.Delete(key), `RamCache.DeleteWhere`)
+		}
+		deleted++
+	}
+	return deleted
+}
+
 // DeletePrefix removes entries whose original key starts with prefix.
 func (r *RamCache) DeletePrefix(prefix string) int64 {
 	r.mu.Lock()

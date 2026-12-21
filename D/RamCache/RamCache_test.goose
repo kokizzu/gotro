@@ -171,6 +171,18 @@ fn main() {
     assert(cache.order_indices.len <= cache.live_entries * 2 + 4096);
     assert(RamCache::DeletePrefix(cache, "") == 1);
     assert(RamCache::GetValue(cache, "other:one").kind == Dummy::ValueKindMissing);
+
+    assert(RamCache::SetInt(cache, "group:one", 1));
+    assert(RamCache::SetInt(cache, "group:two", 2));
+    assert(RamCache::SetInt(cache, "other:one", 3));
+    let deleted_where = RamCache::DeleteWhere(cache) { key => key == "group:one" || key == "other:one" };
+    assert(deleted_where == 2);
+    assert(RamCache::GetValue(cache, "group:one").kind == Dummy::ValueKindMissing);
+    assert(RamCache::GetValue(cache, "other:one").kind == Dummy::ValueKindMissing);
+    assert(RamCache::GetInt(cache, "group:two") == 2);
+    let deleted_remaining = RamCache::DeleteWhere(cache) { _ => true };
+    assert(deleted_remaining == 1);
+    assert(RamCache::GetValue(cache, "group:two").kind == Dummy::ValueKindMissing);
     RamCache::ClearAll(cache);
     assert(RamCache::GetValue(cache, "second").kind == Dummy::ValueKindMissing);
 

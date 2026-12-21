@@ -743,6 +743,11 @@ Go and Goose `D.RamCache` both apply the configured TTL by default and allow per
 
 Go configures BigCache with 1,024 FNV-1a shards, no background cleanup, a hard byte cap, and 1 MiB total initial queue allocation; BigCache defaults would preallocate about 286 MiB. Goose `Init` mirrors the shard count, FNV-1a placement, 1 KiB initial per-shard queue, capacity growth, and physical FIFO positions. Both include the four-byte record-length header in each marker cost, reserve a 36-byte gap when wrapping, retain costs for overwritten and deleted markers until FIFO eviction, and compare marker generations so stale overwrites cannot delete newer values. If a marker cannot fit in one shard's queue, both may evict that shard's old records before rejecting the write. Paired tests cover 1 MiB and 2 MiB wrap/growth traces and a marker whose encoded cost equals the shard capacity. `InitBytes` retains Goose's global byte-cap option. Stored value bytes are outside both caps, as in the Go concurrent map. Both expose `DeletePrefix` over literal keys. Goose has no automatic Go reflection or arbitrary Go-value representation.
 
+Go's `RamCache.DeleteWhere` and Goose's `RamCache::DeleteWhere` remove keys
+selected by a predicate during infrequent grouped invalidation. Predicates must
+not mutate the same cache. Go treats a nil predicate as a no-op; Goose supplies
+the predicate as a required generic callback.
+
 Go's `NewRamCache` returns a `*RamCache`; Goose callers initialize a
 caller-owned `RamCache::Cache` with `RamCache::Init` or `InitBytes`. Goose root
 structs cannot be returned as values, so its cache uses caller-owned storage.
