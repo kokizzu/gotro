@@ -442,9 +442,11 @@ preserve JSON integer tags and require one complete MessagePack array.
 root as `AnyNull`, matching Go's `S.JsonAsMap`. `AnyStringMapFromMsgp` accepts
 nil roots, reads only the first encoded value, and retains Go-compatible
 string, binary, and nil key conversion of `S.MsgpAsMap`. The generic
-`AnyMapFromJson`/`AnyMapFromMsgp` preserve their prior exact-number,
-heterogeneous-key, and strict-input behavior; generic `AnyFromJson` and
-`AnyFromMsgp` are unchanged. `M::FromJson` uses the same float-number decoding
+`AnyMapFromJson` preserves its exact-number and heterogeneous-key behavior;
+`AnyMapFromMsgp` preserves heterogeneous keys and reads only the first encoded
+value, like `AnyFromMsgp` and Go `FromMsgp`. Generic `AnyFromJson` keeps its
+exact-number behavior, while `AnyFromMsgp` and `AnyMapFromMsgp` ignore trailing
+MessagePack bytes. `M::FromJson` uses the same float-number decoding
 when merging an object into an explicit dynamic string-keyed map: imported
 numbers, including nested values, become `Float64`, while fields missing from
 the patch remain unchanged. Direct `X::AnyFromJson` continues to preserve
