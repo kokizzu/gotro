@@ -647,13 +647,39 @@ fn main() {
     let _, int_array_ok, int_array_errors = Pg::QIntArr(adapter, "SELECT 1");
     let _, string_array_ok, string_array_errors = Pg::QStrArr(adapter, "SELECT 'one'");
     let _, json_int_array_ok, json_int_array_errors = Pg::QJsonIntArr(adapter, "SELECT '[1,2]'");
+    let _, checked_int_array_ok, checked_int_array_errors = Pg::QIntArrChecked(adapter, "SELECT 1");
+    let _, checked_string_array_ok, checked_string_array_errors = Pg::QStrArrChecked(adapter, "SELECT 'one'");
+    let _, checked_json_int_array_ok, checked_json_int_array_errors = Pg::QJsonIntArrChecked(
+        adapter, "SELECT '[1,2]'",
+    );
+    let _, checked_first_string_array_found, checked_first_string_array_valid, checked_first_string_array_errors =
+        Pg::QFirstStrArrChecked(adapter, "SELECT 'one'");
     var json_int_params = pg::Params { .. };
     pg::param(json_int_params, "[1,2]");
     let _, bound_json_int_array_ok, bound_json_int_array_errors = Pg::QJsonIntArr(adapter, "SELECT $1::text", json_int_params);
+    let _, checked_bound_int_array_ok, checked_bound_int_array_errors = Pg::QIntArrChecked(
+        adapter, "SELECT $1::bigint", json_int_params,
+    );
+    let _, checked_bound_string_array_ok, checked_bound_string_array_errors = Pg::QStrArrChecked(
+        adapter, "SELECT $1::text", json_int_params,
+    );
+    let _, checked_bound_json_int_array_ok, checked_bound_json_int_array_errors = Pg::QJsonIntArrChecked(
+        adapter, "SELECT $1::text", json_int_params,
+    );
+    let _, checked_first_string_params_found, checked_first_string_params_valid, checked_first_string_params_errors =
+        Pg::QFirstStrArrChecked(adapter, "SELECT $1::text", json_int_params);
     assert(!int_array_ok && int_array_errors.len > 0);
     assert(!string_array_ok && string_array_errors.len > 0);
     assert(!json_int_array_ok && json_int_array_errors.len > 0);
     assert(!bound_json_int_array_ok && bound_json_int_array_errors.len > 0);
+    assert(!checked_int_array_ok && checked_int_array_errors.len > 0);
+    assert(!checked_string_array_ok && checked_string_array_errors.len > 0);
+    assert(!checked_json_int_array_ok && checked_json_int_array_errors.len > 0);
+    assert(!checked_first_string_array_found && !checked_first_string_array_valid && checked_first_string_array_errors.len > 0);
+    assert(!checked_bound_int_array_ok && checked_bound_int_array_errors.len > 0);
+    assert(!checked_bound_string_array_ok && checked_bound_string_array_errors.len > 0);
+    assert(!checked_bound_json_int_array_ok && checked_bound_json_int_array_errors.len > 0);
+    assert(!checked_first_string_params_found && !checked_first_string_params_valid && checked_first_string_params_errors.len > 0);
     let _, _, int_str_ok, int_str_errors = Pg::QIntStr(adapter, "SELECT 1, 'one'");
     let _, _, str_int_ok, str_int_errors = Pg::QStrInt(adapter, "SELECT 'one', 1");
     let _, _, str_str_ok, str_str_errors = Pg::QStrStr(adapter, "SELECT 'one', 'two'");

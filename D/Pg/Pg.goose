@@ -847,6 +847,16 @@ fn QFirstStrArr(adapter: Adapter&, sql: const u8[:], params: const pg::Params&) 
     return values, found, row_valid && errors.len == 0, errors;
 }
 
+fn QFirstStrArrChecked(adapter: Adapter&, sql: const u8[:]) -> A::StringList, bool, bool, pg::Error[] {
+    return QFirstStrArr(adapter, sql);
+}
+
+fn QFirstStrArrChecked(
+    adapter: Adapter&, sql: const u8[:], params: const pg::Params&,
+) -> A::StringList, bool, bool, pg::Error[] {
+    return QFirstStrArr(adapter, sql, params);
+}
+
 // QInt reads the first column of the first row as a signed 64-bit integer.
 // It reports whether a non-NULL, valid value was present and returns driver
 // errors explicitly instead of panicking like the Go convenience wrapper.
@@ -2062,6 +2072,26 @@ fn QStrArr(adapter: Adapter&, sql: const u8[:], params: const pg::Params&) -> A:
     return values, valid && errors.len == 0, errors;
 }
 
+fn QIntArrChecked(adapter: Adapter&, sql: const u8[:]) -> i64[>..], bool, pg::Error[] {
+    return QIntArr(adapter, sql);
+}
+
+fn QIntArrChecked(
+    adapter: Adapter&, sql: const u8[:], params: const pg::Params&,
+) -> i64[>..], bool, pg::Error[] {
+    return QIntArr(adapter, sql, params);
+}
+
+fn QStrArrChecked(adapter: Adapter&, sql: const u8[:]) -> A::StringList, bool, pg::Error[] {
+    return QStrArr(adapter, sql);
+}
+
+fn QStrArrChecked(
+    adapter: Adapter&, sql: const u8[:], params: const pg::Params&,
+) -> A::StringList, bool, pg::Error[] {
+    return QStrArr(adapter, sql, params);
+}
+
 // QIntCountMap counts each integer returned in the first and only column.
 // Invalid, NULL, or multi-column rows retain Go's zero-value key behavior and
 // make the returned validity flag false.
@@ -2453,6 +2483,16 @@ fn QJsonIntArr(adapter: Adapter&, sql: const u8[:], params: const pg::Params&) -
         }
     };
     return values, seen && valid && errors.len == 0, errors;
+}
+
+fn QJsonIntArrChecked(adapter: Adapter&, sql: const u8[:]) -> i64[>..], bool, pg::Error[] {
+    return QJsonIntArr(adapter, sql);
+}
+
+fn QJsonIntArrChecked(
+    adapter: Adapter&, sql: const u8[:], params: const pg::Params&,
+) -> i64[>..], bool, pg::Error[] {
+    return QJsonIntArr(adapter, sql, params);
 }
 
 fn copy_text_to_owned(text: const u8[:]) -> u8[>..] {

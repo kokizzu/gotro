@@ -63,12 +63,15 @@ Go `RDBMS` and `Tx` expose checked counterparts for Goose's `QIntArr`,
 results when a later row read fails, and leave the legacy Go methods intact.
 The JSON reader returns exact signed 64-bit JSON integers and reports a valid
 empty array separately from a missing row, SQL NULL, malformed JSON, or a
-non-array value.
+non-array value. Goose exposes the same `Pg::QIntArrChecked`,
+`QStrArrChecked`, and `QJsonIntArrChecked` names as aliases, including
+parameterized overloads.
 `QFirstStrArrChecked` also matches Goose's typed `QFirstStrArr` projection on
 both `RDBMS` and `Tx`, returning `(values, found, valid, error)` for the first
 row in PostgreSQL text form. It keeps NULL positions as empty strings and
 distinguishes no row from an empty row result, which the dynamic
-`QFirstArrayChecked` does not report separately.
+`QFirstArrayChecked` does not report separately. Goose also exposes the exact
+`Pg::QFirstStrArrChecked` alias with and without `pg::Params`.
 Checked pair readers `QIntStrChecked`, `QStrIntChecked`, and `QStrStrChecked`
 also match Goose's first-row validity and error results on both `RDBMS` and
 `Tx`; the existing panic-based Go methods remain available.
