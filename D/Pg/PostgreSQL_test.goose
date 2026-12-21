@@ -732,8 +732,40 @@ fn main() {
     let _, bound_int_set_ok, bound_int_set_errors = Pg::QIntBoolMap(adapter, "SELECT $1::bigint", count_int_params);
     var bound_str_set_storage: u8[>..] = [];
     let _, bound_str_set_ok, bound_str_set_errors = Pg::QStrBoolMap(adapter, "SELECT $1::text", count_str_params, bound_str_set_storage);
+    let _, checked_int_count_ok, checked_int_count_errors = Pg::QIntCountMapChecked(adapter, "SELECT 1");
+    let _, checked_bound_int_count_ok, checked_bound_int_count_errors = Pg::QIntCountMapChecked(
+        adapter, "SELECT $1::bigint", count_int_params,
+    );
+    var checked_str_count_storage: u8[>..] = [];
+    let _, checked_str_count_ok, checked_str_count_errors = Pg::QStrCountMapChecked(
+        adapter, "SELECT 'one'", checked_str_count_storage,
+    );
+    var checked_bound_str_count_storage: u8[>..] = [];
+    let _, checked_bound_str_count_ok, checked_bound_str_count_errors = Pg::QStrCountMapChecked(
+        adapter, "SELECT $1::text", count_str_params, checked_bound_str_count_storage,
+    );
+    let _, checked_int_set_ok, checked_int_set_errors = Pg::QIntBoolMapChecked(adapter, "SELECT 1");
+    let _, checked_bound_int_set_ok, checked_bound_int_set_errors = Pg::QIntBoolMapChecked(
+        adapter, "SELECT $1::bigint", count_int_params,
+    );
+    var checked_str_set_storage: u8[>..] = [];
+    let _, checked_str_set_ok, checked_str_set_errors = Pg::QStrBoolMapChecked(
+        adapter, "SELECT 'one'", checked_str_set_storage,
+    );
+    var checked_bound_str_set_storage: u8[>..] = [];
+    let _, checked_bound_str_set_ok, checked_bound_str_set_errors = Pg::QStrBoolMapChecked(
+        adapter, "SELECT $1::text", count_str_params, checked_bound_str_set_storage,
+    );
     assert(!int_set_ok && int_set_errors.len > 0 && !str_set_ok && str_set_errors.len > 0);
     assert(!bound_int_set_ok && bound_int_set_errors.len > 0 && !bound_str_set_ok && bound_str_set_errors.len > 0);
+    assert(!checked_int_count_ok && checked_int_count_errors.len > 0);
+    assert(!checked_bound_int_count_ok && checked_bound_int_count_errors.len > 0);
+    assert(!checked_str_count_ok && checked_str_count_errors.len > 0);
+    assert(!checked_bound_str_count_ok && checked_bound_str_count_errors.len > 0);
+    assert(!checked_int_set_ok && checked_int_set_errors.len > 0);
+    assert(!checked_bound_int_set_ok && checked_bound_int_set_errors.len > 0);
+    assert(!checked_str_set_ok && checked_str_set_errors.len > 0);
+    assert(!checked_bound_str_set_ok && checked_bound_str_set_errors.len > 0);
     let _, int_int_map_ok, int_int_map_errors = Pg::QIntIntMap(adapter, "SELECT 1, 2");
     let _, bound_int_int_map_ok, bound_int_int_map_errors = Pg::QIntIntMap(adapter, "SELECT $1::bigint, $2::bigint", tuple_query_params);
     var int_text_map_storage: u8[>..] = [];

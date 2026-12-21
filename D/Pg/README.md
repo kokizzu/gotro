@@ -79,6 +79,8 @@ same exact `Pg::*Checked` names, with and without `pg::Params`.
 Checked count/set readers `QIntCountMapChecked`, `QStrCountMapChecked`,
 `QIntBoolMapChecked`, and `QStrBoolMapChecked` return partial maps, validity,
 and query errors on both `RDBMS` and `Tx`.
+Goose exposes the same exact `Pg::*Checked` names; its string-keyed variants
+take caller-owned key storage so returned map keys remain valid.
 Checked two-column map readers `QIntIntMapChecked`, `QIntStrMapChecked`,
 `QStrIntMapChecked`, and `QStrStrMapChecked` also cover both `RDBMS` and `Tx`.
 They return partial maps with validity and query errors, keep the last value

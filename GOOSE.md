@@ -969,6 +969,8 @@ Go `RDBMS` and `Tx` also expose checked count/set readers
 `QStrBoolMapChecked`. They return partial maps with a validity flag and query
 error; count readers use the zero-value key for invalid rows, while set readers
 retain the previous key on scan failure, matching the existing Go loops.
+Goose exposes these exact `Pg::*Checked` names; its string-keyed variants take
+caller-owned key storage to keep returned keys valid.
 The checked two-column map readers `QIntIntMapChecked`, `QIntStrMapChecked`,
 `QStrIntMapChecked`, and `QStrStrMapChecked` also return `(map, valid, error)`
 for both `RDBMS` and `Tx`. They preserve Goose's last-row-wins duplicate-key

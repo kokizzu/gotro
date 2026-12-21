@@ -2232,6 +2232,50 @@ fn QStrBoolMap(adapter: Adapter&, sql: const u8[:], params: const pg::Params&, k
     return values, valid && errors.len == 0, errors;
 }
 
+fn QIntCountMapChecked(adapter: Adapter&, sql: const u8[:]) -> dictionary<i64, i64>, bool, pg::Error[] {
+    return QIntCountMap(adapter, sql);
+}
+
+fn QIntCountMapChecked(
+    adapter: Adapter&, sql: const u8[:], params: const pg::Params&,
+) -> dictionary<i64, i64>, bool, pg::Error[] {
+    return QIntCountMap(adapter, sql, params);
+}
+
+fn QStrCountMapChecked(
+    adapter: Adapter&, sql: const u8[:], key_storage: u8[>..]&,
+) -> dictionary<const u8[:], i64>, bool, pg::Error[] {
+    return QStrCountMap(adapter, sql, key_storage);
+}
+
+fn QStrCountMapChecked(
+    adapter: Adapter&, sql: const u8[:], params: const pg::Params&, key_storage: u8[>..]&,
+) -> dictionary<const u8[:], i64>, bool, pg::Error[] {
+    return QStrCountMap(adapter, sql, params, key_storage);
+}
+
+fn QIntBoolMapChecked(adapter: Adapter&, sql: const u8[:]) -> dictionary<i64, bool>, bool, pg::Error[] {
+    return QIntBoolMap(adapter, sql);
+}
+
+fn QIntBoolMapChecked(
+    adapter: Adapter&, sql: const u8[:], params: const pg::Params&,
+) -> dictionary<i64, bool>, bool, pg::Error[] {
+    return QIntBoolMap(adapter, sql, params);
+}
+
+fn QStrBoolMapChecked(
+    adapter: Adapter&, sql: const u8[:], key_storage: u8[>..]&,
+) -> dictionary<const u8[:], bool>, bool, pg::Error[] {
+    return QStrBoolMap(adapter, sql, key_storage);
+}
+
+fn QStrBoolMapChecked(
+    adapter: Adapter&, sql: const u8[:], params: const pg::Params&, key_storage: u8[>..]&,
+) -> dictionary<const u8[:], bool>, bool, pg::Error[] {
+    return QStrBoolMap(adapter, sql, params, key_storage);
+}
+
 // QIntIntMap maps the first integer column to the second. Duplicate keys keep
 // the last row, matching the Go map helper; failed scans leave zero values.
 fn QIntIntMap(adapter: Adapter&, sql: const u8[:]) -> dictionary<i64, i64>, bool, pg::Error[] {
