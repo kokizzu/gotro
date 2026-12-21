@@ -1083,6 +1083,11 @@ fn RedisFadeAnyMap(session: RedisSession&, key: const u8[:], value: X::Any&, sec
     return RedisFadeStr(session, key, value_json, seconds);
 }
 
+// RedisFadeMSX is the expiring Go-named X::Any overload for map[string]any.
+fn RedisFadeMSX(session: RedisSession&, key: const u8[:], value: X::Any&, seconds: i64) -> http::Error {
+    return RedisFadeAnyMap(session, key, value, seconds);
+}
+
 fn RedisGetStr(session: RedisSession&, key: const u8[:]) -> u8[>..], http::Error {
     let full_key = RedisKey(session, key);
     var args: const u8[:][>..] = ["GET", full_key];
@@ -1173,6 +1178,11 @@ fn RedisGetAnyMap(session: RedisSession&, key: const u8[:]) -> X::Any, http::Err
     return value, no_error();
 }
 
+// RedisGetMSX matches Go's map-valued getter name over owned X::Any storage.
+fn RedisGetMSX(session: RedisSession&, key: const u8[:]) -> X::Any, http::Error {
+    return RedisGetAnyMap(session, key);
+}
+
 fn redis_any_map_string_keys(value: X::Any&) -> bool {
     let encoded = X::AnyToMsgp(value);
     let count, start, valid = S::MsgpMapHeaderAt(encoded, 0);
@@ -1245,6 +1255,11 @@ fn RedisSetAnyMap(session: RedisSession&, key: const u8[:], value: X::Any&) -> h
     let value_json, valid = X::AnyMapToJson(value);
     if !valid { return protocol_error("Redis JSON object"); }
     return RedisSetStr(session, key, value_json);
+}
+
+// RedisSetMSX is the Go-named X::Any overload for map[string]any values.
+fn RedisSetMSX(session: RedisSession&, key: const u8[:], value: X::Any&) -> http::Error {
+    return RedisSetAnyMap(session, key, value);
 }
 
 // RedisSetMap stores a JSON-encoded homogeneous primitive map. Supported

@@ -131,8 +131,8 @@ fn main() {
     let dynamic_json = "{\"active\":true,\"name\":\"Ada\",\"nested\":{\"items\":[\"x\",9,null],\"score\":1.25}}";
     let dynamic_any, dynamic_any_ok = X::AnyMapFromJson(dynamic_json);
     assert(dynamic_any_ok);
-    assert(Rd::RedisSetAnyMap(session, "dynamic_map", dynamic_any).code == 0);
-    let dynamic_any_read, dynamic_any_error = Rd::RedisGetAnyMap(session, "dynamic_map");
+    assert(Rd::RedisSetMSX(session, "dynamic_map", dynamic_any).code == 0);
+    let dynamic_any_read, dynamic_any_error = Rd::RedisGetMSX(session, "dynamic_map");
     let dynamic_any_json, dynamic_any_json_ok = X::AnyMapToJson(dynamic_any_read);
     assert(dynamic_any_error.code == 0 && dynamic_any_json_ok && dynamic_any_json.len > 0);
     let any_active, any_active_ok = X::AnyMapGetString(dynamic_any_read, "active");
@@ -152,19 +152,19 @@ fn main() {
     assert(Rd::RedisFadeMSX(session, "dynamic_map", "{\"name\":\"Ada\",\"active\":true,\"nested\":{\"items\":[\"x\",9,null]}}", 30).code == 0);
     let dynamic_expiry, dynamic_expiry_error = Rd::RedisExpiry(session, "dynamic_map");
     assert(dynamic_expiry_error.code == 0 && dynamic_expiry == 30);
-    assert(Rd::RedisFadeAnyMap(session, "dynamic_map", dynamic_any, 30).code == 0);
+    assert(Rd::RedisFadeMSX(session, "dynamic_map", dynamic_any, 30).code == 0);
     let dynamic_any_expiry, dynamic_any_expiry_error = Rd::RedisExpiry(session, "dynamic_map");
     assert(dynamic_any_expiry_error.code == 0 && dynamic_any_expiry == 30);
 
     var invalid_any_array_builder = X::AnyArrayBegin();
     let invalid_any_array = X::AnyArrayFinish(invalid_any_array_builder);
-    assert(Rd::RedisSetAnyMap(session, "dynamic_map", invalid_any_array).code != 0);
-    assert(Rd::RedisFadeAnyMap(session, "dynamic_map", invalid_any_array, 30).code != 0);
+    assert(Rd::RedisSetMSX(session, "dynamic_map", invalid_any_array).code != 0);
+    assert(Rd::RedisFadeMSX(session, "dynamic_map", invalid_any_array, 30).code != 0);
     var invalid_any_key_builder = X::AnyMapBegin();
     let invalid_any_key_value = X::AnyBool(true);
     assert(X::AnyMapAppendInt(invalid_any_key_builder, 1, invalid_any_key_value));
     let invalid_any_key_map = X::AnyMapFinish(invalid_any_key_builder);
-    assert(Rd::RedisSetAnyMap(session, "dynamic_map", invalid_any_key_map).code != 0);
+    assert(Rd::RedisSetMSX(session, "dynamic_map", invalid_any_key_map).code != 0);
 
     let invalid_dynamic_set_error = Rd::RedisSetMSX(session, "dynamic_not_object", "[1,2]");
     assert(invalid_dynamic_set_error.code != 0);
@@ -173,7 +173,7 @@ fn main() {
     var non_object_backing: u8[>..] = [];
     let _, non_object_error = Rd::RedisGetMSXTree(session, "dynamic_not_object", non_object_tree, non_object_backing);
     assert(non_object_error.code != 0);
-    let _, non_object_any_error = Rd::RedisGetAnyMap(session, "dynamic_not_object");
+    let _, non_object_any_error = Rd::RedisGetMSX(session, "dynamic_not_object");
     assert(non_object_any_error.code != 0);
 
     assert(Rd::RedisSetStr(session, "dynamic_invalid", "{\"broken\":").code == 0);

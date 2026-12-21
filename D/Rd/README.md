@@ -28,6 +28,11 @@ rejects malformed JSON or non-object JSON roots. Use the checked list methods
 when `WRONGTYPE` or connection errors must not be silently converted to an
 empty result.
 
+`RedisGetMSX`, `RedisSetMSX`, and `RedisFadeMSX` also have `X::Any` overloads
+matching Go's dynamic `map[string]any` helpers. These overloads accept only
+string-keyed map roots and return Goose's explicit Redis errors; `RedisGetMSX`
+returns an empty map when the Redis key is missing.
+
 ## Event-loop pool
 
 `D/Rd/RedisPool.goose` adds an independent, worker-local pool for standalone

@@ -1439,10 +1439,12 @@ increments/decrements, JSON maps of strings, integers, floats, and booleans, and
 list operations. Typed map readers use caller-owned backing for their string
 keys and reject JSON values of the wrong type. `RedisSetMSX` and `RedisFadeMSX`
 validate object JSON text before storing it, with `RedisFadeMSX` applying a TTL.
-`RedisSetAnyMap`, `RedisFadeAnyMap`, and `RedisGetAnyMap` provide the owned
-`X::Any` counterpart for mixed nested Go `map[string]any` values; root keys must
-be strings, values may include nested objects, arrays, numbers, booleans, strings,
-and null, and missing/empty reads return an empty map. `RedisGetMSXTree` remains
+`RedisGetMSX`, `RedisSetMSX`, and `RedisFadeMSX` also have `X::Any` overloads
+matching Go's dynamic `map[string]any` helpers. The descriptive
+`RedisSetAnyMap`, `RedisFadeAnyMap`, and `RedisGetAnyMap` entry points remain
+available; root keys must be strings, values may include nested objects, arrays,
+numbers, booleans, strings, and null, and missing/empty reads return an empty map.
+`RedisGetMSXTree` remains
 available for borrowed `S::JsonTree` reads whose node and string spans reference
 the caller-owned tree and backing buffer. Both APIs reject malformed JSON and
 non-object roots on reads. `RedisSession` applies the configured key prefix to
