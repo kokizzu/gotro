@@ -121,4 +121,30 @@ func TestAnyYamlParityFixture(t *testing.T) {
 	if caseCount == 0 {
 		t.Fatal("shared Go/Goose YAML fixture contained no cases")
 	}
+
+	scalarCases := []struct {
+		name  string
+		value any
+		want  string
+	}{
+		{name: "string", value: "hello", want: "hello\n"},
+		{name: "bool", value: true, want: "true\n"},
+		{name: "int8", value: int8(-7), want: "-7\n"},
+		{name: "int16", value: int16(-256), want: "-256\n"},
+		{name: "int32", value: int32(-257), want: "-257\n"},
+		{name: "int64", value: int64(-9223372036854775808), want: "-9223372036854775808\n"},
+		{name: "uint8", value: uint8(255), want: "255\n"},
+		{name: "uint16", value: uint16(256), want: "256\n"},
+		{name: "uint32", value: uint32(65536), want: "65536\n"},
+		{name: "uint64", value: ^uint64(0), want: "18446744073709551615\n"},
+		{name: "float32", value: float32(1.2), want: "1.2\n"},
+		{name: "float64", value: float64(12.5), want: "12.5\n"},
+	}
+	for _, tc := range scalarCases {
+		t.Run("scalar/"+tc.name, func(t *testing.T) {
+			if got := ToYaml(tc.value); got != tc.want {
+				t.Fatalf("ToYaml(%T) = %q, want %q", tc.value, got, tc.want)
+			}
+		})
+	}
 }

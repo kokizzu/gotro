@@ -2470,6 +2470,24 @@ fn AnyToYaml(value: Any&) -> u8[>..], bool {
 }
 
 // ToYaml is the Go-named entry point for explicitly represented values.
+fn x_yaml_scalar(value: Any) -> u8[>..] {
+    let output, valid = AnyToYaml(value);
+    assert(valid);
+    return output;
+}
+
+fn ToYaml(value: u8[:]) -> u8[>..] { return x_yaml_scalar(AnyString(value)); }
+fn ToYaml(value: bool) -> u8[>..] { return x_yaml_scalar(AnyBool(value)); }
+fn ToYaml(value: i8) -> u8[>..] { return x_yaml_scalar(AnyInt(value)); }
+fn ToYaml(value: i16) -> u8[>..] { return x_yaml_scalar(AnyInt(value)); }
+fn ToYaml(value: i32) -> u8[>..] { return x_yaml_scalar(AnyInt(value)); }
+fn ToYaml(value: i64) -> u8[>..] { return x_yaml_scalar(AnyInt(value)); }
+fn ToYaml(value: u8) -> u8[>..] { return x_yaml_scalar(AnyUInt(value)); }
+fn ToYaml(value: u16) -> u8[>..] { return x_yaml_scalar(AnyUInt(value)); }
+fn ToYaml(value: u32) -> u8[>..] { return x_yaml_scalar(AnyUInt(value)); }
+fn ToYaml(value: u64) -> u8[>..] { return x_yaml_scalar(AnyUInt(value)); }
+fn ToYaml(value: f32) -> u8[>..] { return x_yaml_scalar(AnyFloat32(value)); }
+fn ToYaml(value: f64) -> u8[>..] { return x_yaml_scalar(AnyFloat(value)); }
 fn ToYaml(value: Any&) -> u8[>..], bool {
     return AnyToYaml(value);
 }

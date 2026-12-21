@@ -321,6 +321,8 @@ encoder. Goose has no reflection-based struct conversion here; invalid values,
 MessagePack extensions, nil keys, and maps with binary or compound keys return
 `valid = false`. The pinned Go YAML encoder panics on a nil interface map key.
 
-`X::ToYaml` is the Go-named alias for `X::AnyToYaml`; both accept the same
-explicit `X::Any` values and share the reflection and supported-kind limits
-described above.
+`X::ToYaml` also accepts scalar strings, booleans, signed and unsigned integer
+widths, and Float32/64 directly, returning the same YAML text as Go. Its
+`u8[:]` overload represents a string; use `X::AnyBinary` with `X::AnyToYaml`
+when the value should match Go's `[]byte` YAML sequence behavior. Goose still
+has no reflection-based struct conversion.

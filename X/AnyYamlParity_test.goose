@@ -114,6 +114,39 @@ fn main() {
     }
     assert(case_count == 31);
 
+    let signed8:    i8  = -7;
+    let signed16:   i16 = -256;
+    let signed32:   i32 = -257;
+    let signed64:   i64 = -9223372036854775808;
+    let unsigned8:  u8  = 255;
+    let unsigned16: u16 = 256;
+    let unsigned32: u32 = 65536;
+    let max_uint64: u64 = 18446744073709551615;
+    let scalar_bool_yaml = X::ToYaml(true);
+    let scalar_i8_yaml = X::ToYaml(signed8);
+    let scalar_i16_yaml = X::ToYaml(signed16);
+    let scalar_i32_yaml = X::ToYaml(signed32);
+    let scalar_i64_yaml = X::ToYaml(signed64);
+    let scalar_u8_yaml = X::ToYaml(unsigned8);
+    let scalar_u16_yaml = X::ToYaml(unsigned16);
+    let scalar_u32_yaml = X::ToYaml(unsigned32);
+    let scalar_u64_yaml = X::ToYaml(max_uint64);
+    let scalar_float_yaml = X::ToYaml(12.5);
+    let scalar_float32_yaml = X::ToYaml(1.2 as! f32);
+    let scalar_string_yaml = X::ToYaml("hello");
+    assert(scalar_bool_yaml == "true\n");
+    assert(scalar_i8_yaml == "-7\n");
+    assert(scalar_i16_yaml == "-256\n");
+    assert(scalar_i32_yaml == "-257\n");
+    assert(scalar_i64_yaml == "-9223372036854775808\n");
+    assert(scalar_u8_yaml == "255\n");
+    assert(scalar_u16_yaml == "256\n");
+    assert(scalar_u32_yaml == "65536\n");
+    assert(scalar_u64_yaml == "18446744073709551615\n");
+    assert(scalar_float_yaml == "12.5\n");
+    assert(scalar_float32_yaml == "1.2\n");
+    assert(scalar_string_yaml == "hello\n");
+
     let invalid = X::AnyInvalid();
     let _, invalid_ok = X::AnyToYaml(invalid);
     assert(!invalid_ok);
