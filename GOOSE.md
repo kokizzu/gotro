@@ -1079,11 +1079,14 @@ cutset by decoded UTF-8 code points rather than individual bytes.
   string-keyed maps, slices, and local structs (validated recursively),
   `time.Duration` mapped to signed `i64` nanoseconds,
   and `time.Time` mapped to timestamps for scalar, pointer, slice, and fixed-array
-  fields. Nested collection values are owned `X::Any` values and are checked
-  recursively against their Go field types, including fixed-size scalar arrays,
-  composite fixed arrays, and nullable pointer elements inside slices, maps, and
-  fixed arrays. A nil pointer remains null while a non-nil pointer to a zero value
-  retains that value; null non-pointer struct elements still become zero-valued
+  fields. Imported `encoding/json.Number` fields keep their exact spelling as
+  JSON-number tokens through `X::AnyJsonNumber`/`X::AnyAsJsonNumber`; direct and
+  pointer fields, slice and fixed-array elements, and decoded map values are
+  validated as JSON numbers. Nested collection values are owned `X::Any` values
+  and are checked recursively against their Go field types, including fixed-size
+  scalar arrays, composite fixed arrays, and nullable pointer elements inside
+  slices, maps, and fixed arrays. Nil pointers remain null, while non-nil pointers
+  to zero values retain those values; null non-pointer struct elements still become zero-valued
   nested records, and nil slice/map elements remain null. Pointer-to-pointer
   fields and pointer-to-pointer collection elements remain unsupported.
   Map fields remain dynamic

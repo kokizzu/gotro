@@ -35,6 +35,7 @@ root struct AccountRecord {
     OptionalCodes:       u16[2],
     hasOptionalNames:    bool = false,
     hasNickname:         bool = false,
+    hasOptionalAmount:   bool = false,
     Profile:             AccountRecord_Address,
     Intervals:           i64[>..]      = [],
     Timeouts:            X::Any        = X::AnyNull(),
@@ -65,6 +66,11 @@ root struct AccountRecord {
     FixedNullableScores: X::Any        = X::AnyNull(),
     EmptyScores:         X::Any        = X::AnyNull(),
     EmptyNames:          X::Any        = X::AnyNull(),
+    Amount:              u8[>..]       = [],
+    Numbers:             A::StringList = A::NewStringList(),
+    FixedAmounts:        A::StringList = AccountRecordFixedStringDefaults(2),
+    NumberByName:        X::Any        = X::AnyNull(),
+    OptionalAmount:      u8[>..]       = [],
 }
 
 fn AccountRecord_AddressToAny(value: AccountRecord_Address&) -> X::Any {
@@ -780,6 +786,41 @@ fn AccountRecordToAny(value: AccountRecord&) -> X::Any {
     }
     let field_36 = encoded_92;
     if !X::AnyMapAppendString(result, "emptyNames", field_36) { return X::Any { .. }; }
+    let encoded_96, valid_96 = X::AnyJsonNumber(value.Amount);
+    if !valid_96 { return X::Any { .. }; }
+    let field_37 = encoded_96;
+    if !X::AnyMapAppendString(result, "amount", field_37) { return X::Any { .. }; }
+    var array_97 = X::AnyArrayBegin();
+    for position_97 in A::StringListLen(value.Numbers) {
+        let element_97 = A::StringListAt(value.Numbers, position_97);
+        let encoded_98, valid_98 = X::AnyJsonNumber(element_97);
+        if !valid_98 { return X::Any { .. }; }
+        if !X::AnyArrayAppend(array_97, encoded_98) { return X::Any { .. }; }
+    }
+    let encoded_97 = X::AnyArrayFinish(array_97);
+    let field_38 = encoded_97;
+    if !X::AnyMapAppendString(result, "numbers", field_38) { return X::Any { .. }; }
+    if A::StringListLen(value.FixedAmounts) != 2 { return X::Any { .. }; }
+    var array_99 = X::AnyArrayBegin();
+    for position_99 in 2 {
+        let element_99 = A::StringListAt(value.FixedAmounts, position_99);
+        let encoded_100, valid_100 = X::AnyJsonNumber(element_99);
+        if !valid_100 { return X::Any { .. }; }
+        if !X::AnyArrayAppend(array_99, encoded_100) { return X::Any { .. }; }
+    }
+    let encoded_99 = X::AnyArrayFinish(array_99);
+    let field_39 = encoded_99;
+    if !X::AnyMapAppendString(result, "fixedAmounts", field_39) { return X::Any { .. }; }
+    let encoded_101 = copy(value.NumberByName);
+    let field_40 = encoded_101;
+    if !X::AnyMapAppendString(result, "numberByName", field_40) { return X::Any { .. }; }
+    var field_41 = X::AnyNull();
+    if value.hasOptionalAmount {
+        let encoded_102, valid_102 = X::AnyJsonNumber(value.OptionalAmount);
+        if !valid_102 { return X::Any { .. }; }
+        field_41 = copy(encoded_102);
+    }
+    if !X::AnyMapAppendString(result, "optionalAmount", field_41) { return X::Any { .. }; }
     return X::AnyMapFinish(result);
 }
 
@@ -1757,6 +1798,85 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
             mapped_36 = X::AnyArrayFinish(normalized_array_96);
         }
     }
+    var mapped_37 = copy(out.Amount);
+    let item_37, found_37 = X::AnyMapGetString(value, "amount");
+    if found_37 && !X::AnyIsNull(item_37) {
+        let decoded_99, valid_99 = X::AnyAsJsonNumber(item_37);
+        if !valid_99 { return false; }
+        mapped_37 = str(decoded_99);
+    }
+    var mapped_38 = copy(out.Numbers);
+    let item_38, found_38 = X::AnyMapGetString(value, "numbers");
+    if found_38 {
+        if X::AnyIsNull(item_38) { mapped_38 = A::NewStringList(); }
+        else {
+            let count_100, count_valid_100 = X::AnyArrayLen(item_38);
+            if !count_valid_100 { return false; }
+            var decoded_strings_100 = A::NewStringList();
+            for position_100 in count_100 {
+                let array_item_100, item_valid_100 = X::AnyArrayAt(item_38, position_100);
+                if !item_valid_100 { return false; }
+                var array_value_100: u8[>..] = [];
+                let decoded_101, valid_101 = X::AnyAsJsonNumber(array_item_100);
+                if !valid_101 { return false; }
+                array_value_100 = str(decoded_101);
+                A::StringListPush(decoded_strings_100, array_value_100);
+            }
+            mapped_38 = copy(decoded_strings_100);
+        }
+    }
+    var mapped_39 = copy(out.FixedAmounts);
+    let item_39, found_39 = X::AnyMapGetString(value, "fixedAmounts");
+    if found_39 && !X::AnyIsNull(item_39) {
+        if !X::AnyIsNull(item_39) {
+            let count_102, count_valid_102 = X::AnyArrayLen(item_39);
+            if !count_valid_102 || count_102 != 2 { return false; }
+            var decoded_strings_102 = A::NewStringList();
+            for position_102 in count_102 {
+                let array_item_102, item_valid_102 = X::AnyArrayAt(item_39, position_102);
+                if !item_valid_102 { return false; }
+                var array_value_102: u8[>..] = [];
+                let decoded_103, valid_103 = X::AnyAsJsonNumber(array_item_102);
+                if !valid_103 { return false; }
+                array_value_102 = str(decoded_103);
+                A::StringListPush(decoded_strings_102, array_value_102);
+            }
+            mapped_39 = copy(decoded_strings_102);
+        }
+    }
+    var mapped_40 = copy(out.NumberByName);
+    let item_40, found_40 = X::AnyMapGetString(value, "numberByName");
+    if found_40 {
+        if X::AnyIsNull(item_40) { mapped_40 = X::AnyNull(); }
+        else {
+            if X::AnyKind(item_40) != X::AnyKindMap { return false; }
+            let count_104, count_valid_104 = X::AnyMapLen(item_40);
+            if !count_valid_104 { return false; }
+            for position_104 in count_104 {
+                let key_any_104, value_any_104, entry_valid_104 = X::AnyMapEntry(item_40, position_104);
+                if !entry_valid_104 { return false; }
+                let map_key_104, key_valid_104 = X::AnyAsString(key_any_104);
+                if !key_valid_104 { return false; }
+                var map_value_104: u8[>..] = [];
+                let decoded_105, valid_105 = X::AnyAsJsonNumber(value_any_104);
+                if !valid_105 { return false; }
+                map_value_104 = str(decoded_105);
+            }
+            mapped_40 = copy(item_40);
+        }
+    }
+    var mapped_41 = copy(out.OptionalAmount);
+    var present_41 = out.hasOptionalAmount;
+    let item_41, found_41 = X::AnyMapGetString(value, "optionalAmount");
+    if found_41 {
+        if X::AnyIsNull(item_41) { present_41 = false; }
+        else {
+            let decoded_106, valid_106 = X::AnyAsJsonNumber(item_41);
+            if !valid_106 { return false; }
+            mapped_41 = str(decoded_106);
+            present_41 = true;
+        }
+    }
     out.Profile = copy(mapped_0);
     out.Timeout = mapped_1;
     out.OptionalTimeout = mapped_2;
@@ -1798,11 +1918,21 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
     out.FixedNullableScores = copy(mapped_34);
     out.EmptyScores = copy(mapped_35);
     out.EmptyNames = copy(mapped_36);
+    out.Amount = copy(mapped_37);
+    out.Numbers = copy(mapped_38);
+    out.FixedAmounts = copy(mapped_39);
+    out.NumberByName = copy(mapped_40);
+    out.OptionalAmount = copy(mapped_41);
+    out.hasOptionalAmount = present_41;
     return true;
 }
 
 fn main() {
     var zero_value = AccountRecord { .. };
+    zero_value.Amount = "0";
+    zero_value.FixedAmounts = A::NewStringList();
+    A::StringListPush(zero_value.FixedAmounts, "0");
+    A::StringListPush(zero_value.FixedAmounts, "0");
     let zero_value_any = AccountRecordToAny(zero_value);
     assert(X::AnyIsValid(zero_value_any));
     let zero_empty_scores, zero_empty_scores_found = X::AnyMapGetString(zero_value_any, "emptyScores");
@@ -1811,6 +1941,9 @@ fn main() {
     let zero_empty_name_count, zero_empty_names_valid = X::AnyArrayLen(zero_empty_names);
     assert(zero_empty_scores_found && zero_empty_scores_valid && zero_empty_score_count == 0);
     assert(zero_empty_names_found && zero_empty_names_valid && zero_empty_name_count == 0);
+    let zero_amount, zero_amount_found = X::AnyMapGetString(zero_value_any, "amount");
+    let zero_amount_text, zero_amount_valid = X::AnyAsJsonNumber(zero_amount);
+    assert(zero_amount_found && zero_amount_valid && zero_amount_text == "0");
     var zero_roundtrip = AccountRecord { .. };
     assert(AccountRecordFromAny(zero_value_any, zero_roundtrip));
     let zero_roundtrip_any = AccountRecordToAny(zero_roundtrip);
@@ -1874,6 +2007,17 @@ fn main() {
     source.Timeout = 5000000000;
     source.hasOptionalTimeout = true;
     source.OptionalTimeout = 250000000;
+    source.Amount = "123456789012345678901234567890.123456789e+321";
+    A::StringListPush(source.Numbers, "0.0000000000000000001");
+    A::StringListPush(source.Numbers, "-98765432109876543210.0123456789e-123");
+    source.FixedAmounts = A::NewStringList();
+    A::StringListPush(source.FixedAmounts, "1.2300e-4");
+    A::StringListPush(source.FixedAmounts, "-0");
+    let source_number_map, source_number_map_valid = X::AnyFromJsonExact("{\"large\":123456789012345678901234567890,\"ratio\":1.2300e-4}");
+    assert(source_number_map_valid);
+    source.NumberByName = copy(source_number_map);
+    source.hasOptionalAmount = true;
+    source.OptionalAmount = "1.2300e-4";
     source.Intervals.push(100000000);
     source.Intervals.push(250000000);
     var timeout_map_builder = X::AnyMapBegin();
@@ -2193,12 +2337,58 @@ fn main() {
     let labels, labels_found = X::AnyMapGetString(value, "labels");
     assert(labels_found && X::AnyMapGetStringValue(labels, "primary") == "music");
     assert(X::AnyMapGetStringValue(value, "nickname") == "Kyz");
+    let encoded_amount, encoded_amount_found = X::AnyMapGetString(value, "amount");
+    let encoded_amount_text, encoded_amount_valid = X::AnyAsJsonNumber(encoded_amount);
+    let encoded_numbers, encoded_numbers_found = X::AnyMapGetString(value, "numbers");
+    let encoded_number_count, encoded_numbers_valid = X::AnyArrayLen(encoded_numbers);
+    let encoded_number_0, encoded_number_0_valid = X::AnyArrayAt(encoded_numbers, 0);
+    let encoded_number_1, encoded_number_1_valid = X::AnyArrayAt(encoded_numbers, 1);
+    let encoded_number_0_text, encoded_number_0_ok = X::AnyAsJsonNumber(encoded_number_0);
+    let encoded_number_1_text, encoded_number_1_ok = X::AnyAsJsonNumber(encoded_number_1);
+    let encoded_fixed_amounts, encoded_fixed_amounts_found = X::AnyMapGetString(value, "fixedAmounts");
+    let encoded_fixed_amount_0, encoded_fixed_amount_0_valid = X::AnyArrayAt(encoded_fixed_amounts, 0);
+    let encoded_fixed_amount_1, encoded_fixed_amount_1_valid = X::AnyArrayAt(encoded_fixed_amounts, 1);
+    let encoded_fixed_amount_0_text, encoded_fixed_amount_0_ok = X::AnyAsJsonNumber(encoded_fixed_amount_0);
+    let encoded_fixed_amount_1_text, encoded_fixed_amount_1_ok = X::AnyAsJsonNumber(encoded_fixed_amount_1);
+    let encoded_number_map, encoded_number_map_found = X::AnyMapGetString(value, "numberByName");
+    let encoded_map_large, encoded_map_large_found = X::AnyMapGetString(encoded_number_map, "large");
+    let encoded_map_large_text, encoded_map_large_valid = X::AnyAsJsonNumber(encoded_map_large);
+    let encoded_map_ratio, encoded_map_ratio_found = X::AnyMapGetString(encoded_number_map, "ratio");
+    let encoded_map_ratio_text, encoded_map_ratio_valid = X::AnyAsJsonNumber(encoded_map_ratio);
+    let encoded_optional_amount, encoded_optional_found = X::AnyMapGetString(value, "optionalAmount");
+    let encoded_optional_amount_text, encoded_optional_valid = X::AnyAsJsonNumber(encoded_optional_amount);
+    assert(encoded_amount_found && encoded_amount_valid && encoded_amount_text == "123456789012345678901234567890.123456789e+321");
+    assert(encoded_numbers_found && encoded_numbers_valid && encoded_number_count == 2);
+    assert(encoded_number_0_valid && encoded_number_1_valid && encoded_number_0_ok && encoded_number_1_ok);
+    assert(encoded_number_0_text == "0.0000000000000000001");
+    assert(encoded_number_1_text == "-98765432109876543210.0123456789e-123");
+    assert(encoded_fixed_amounts_found && encoded_fixed_amount_0_valid && encoded_fixed_amount_1_valid);
+    assert(encoded_fixed_amount_0_ok && encoded_fixed_amount_1_ok);
+    assert(encoded_fixed_amount_0_text == "1.2300e-4" && encoded_fixed_amount_1_text == "-0");
+    assert(encoded_number_map_found && encoded_map_large_found && encoded_map_large_valid);
+    assert(encoded_map_large_text == "123456789012345678901234567890");
+    assert(encoded_map_ratio_found && encoded_map_ratio_valid && encoded_map_ratio_text == "1.2300e-4");
+    assert(encoded_optional_found && encoded_optional_valid && encoded_optional_amount_text == "1.2300e-4");
 
     var decoded = AccountRecord { .. };
     assert(AccountRecordFromAny(value, decoded));
     assert(decoded.Profile.City == "Jakarta");
     assert(decoded.Timeout == 5000000000);
     assert(decoded.hasOptionalTimeout && decoded.OptionalTimeout == 250000000);
+    assert(decoded.Amount == "123456789012345678901234567890.123456789e+321");
+    assert(A::StringListLen(decoded.Numbers) == 2);
+    assert(A::StringListAt(decoded.Numbers, 0) == "0.0000000000000000001");
+    assert(A::StringListAt(decoded.Numbers, 1) == "-98765432109876543210.0123456789e-123");
+    assert(A::StringListLen(decoded.FixedAmounts) == 2);
+    assert(A::StringListAt(decoded.FixedAmounts, 0) == "1.2300e-4");
+    assert(A::StringListAt(decoded.FixedAmounts, 1) == "-0");
+    let decoded_map_large, decoded_map_large_found = X::AnyMapGetString(decoded.NumberByName, "large");
+    let decoded_map_large_text, decoded_map_large_valid = X::AnyAsJsonNumber(decoded_map_large);
+    let decoded_map_ratio, decoded_map_ratio_found = X::AnyMapGetString(decoded.NumberByName, "ratio");
+    let decoded_map_ratio_text, decoded_map_ratio_valid = X::AnyAsJsonNumber(decoded_map_ratio);
+    assert(decoded_map_large_found && decoded_map_large_valid && decoded_map_large_text == "123456789012345678901234567890");
+    assert(decoded_map_ratio_found && decoded_map_ratio_valid && decoded_map_ratio_text == "1.2300e-4");
+    assert(decoded.hasOptionalAmount && decoded.OptionalAmount == "1.2300e-4");
     assert(decoded.Intervals.len == 2 && decoded.Intervals[0] == 100000000 && decoded.Intervals[1] == 250000000);
     let short_timeout_any, short_timeout_found = X::AnyMapGetString(decoded.Timeouts, "short");
     let short_timeout_ns, short_timeout_valid = X::AnyAsInt(short_timeout_any);
@@ -2313,6 +2503,16 @@ fn main() {
     assert(decoded_fixed_names_found && decoded_fixed_name_valid && decoded_fixed_name_ok && decoded_fixed_name_text == "second");
     assert(X::AnyMapGetStringValue(decoded.Labels, "primary") == "music");
     assert(decoded.hasNickname && decoded.Nickname == "Kyz");
+
+    var invalid_json_number_source = AccountRecord { .. };
+    invalid_json_number_source.Amount = "01";
+    let invalid_json_number = AccountRecordToAny(invalid_json_number_source);
+    assert(!X::AnyIsValid(invalid_json_number));
+    let invalid_json_number_patch, invalid_json_number_patch_valid = X::AnyMapFromJson("{\"amount\":\"01\"}");
+    assert(invalid_json_number_patch_valid && !AccountRecordFromAny(invalid_json_number_patch, decoded));
+    assert(decoded.Amount == "123456789012345678901234567890.123456789e+321");
+    let invalid_json_number_map_patch, invalid_json_number_map_valid = X::AnyMapFromJson("{\"numberByName\":{\"bad\":\"01\"}}");
+    assert(invalid_json_number_map_valid && !AccountRecordFromAny(invalid_json_number_map_patch, decoded));
 
     let null_patch, null_valid = X::AnyMapFromJson("{\"nickname\":null}");
     assert(null_valid && AccountRecordFromAny(null_patch, decoded));

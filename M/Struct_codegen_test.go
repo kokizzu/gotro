@@ -205,7 +205,7 @@ const gooseMapperCryptoFixtureMain = `fn main() {
 
 func gooseMapperCollectionsFixtureSource() []byte {
 	return []byte("package example\n" +
-		"import \"time\"\n" +
+		"import (\n\"time\"\n\"encoding/json\"\n)\n" +
 		"type LabelKey string\n" +
 		"type Address struct {\n" +
 		"City string `json:\"city\"`\n" +
@@ -248,6 +248,11 @@ func gooseMapperCollectionsFixtureSource() []byte {
 		"FixedNullableScores [2]*int16 `json:\"fixedNullableScores\"`\n" +
 		"EmptyScores [0]int16 `json:\"emptyScores\"`\n" +
 		"EmptyNames [0]string `json:\"emptyNames\"`\n" +
+		"Amount json.Number `json:\"amount\"`\n" +
+		"Numbers []json.Number `json:\"numbers\"`\n" +
+		"FixedAmounts [2]json.Number `json:\"fixedAmounts\"`\n" +
+		"NumberByName map[string]json.Number `json:\"numberByName\"`\n" +
+		"OptionalAmount *json.Number `json:\"optionalAmount\"`\n" +
 		"}\n")
 }
 
@@ -384,6 +389,23 @@ func TestGenerateGooseStructMapperSourceZeroLengthFixedArrays(t *testing.T) {
 		"X::AnyArrayLen(value.Names)",
 		"!= 0 { return X::Any { .. }; }",
 		"!= 0 { return false; }",
+	} {
+		if !strings.Contains(generated, want) {
+			t.Errorf("generated mapper missing %q", want)
+		}
+	}
+}
+
+func TestGenerateGooseStructMapperSourceJSONNumber(t *testing.T) {
+	source := []byte("package p\nimport number \"encoding/json\"\ntype Wanted struct { Amount number.Number `json:\"amount\"` }")
+	generated, err := GenerateGooseStructMapperSource(source, GooseStructMapperOptions{TypeName: "Wanted"})
+	if err != nil {
+		t.Fatalf("GenerateGooseStructMapperSource: %v", err)
+	}
+	for _, want := range []string{
+		"Amount:",
+		"X::AnyJsonNumber(value.Amount)",
+		"X::AnyAsJsonNumber(item_0)",
 	} {
 		if !strings.Contains(generated, want) {
 			t.Errorf("generated mapper missing %q", want)
@@ -558,6 +580,10 @@ func TestGenerateGooseStructMapperSourceTimeDuration(t *testing.T) {
 
 const gooseMapperCollectionsFixtureMain = `fn main() {
     var zero_value = AccountRecord { .. };
+    zero_value.Amount = "0";
+    zero_value.FixedAmounts = A::NewStringList();
+    A::StringListPush(zero_value.FixedAmounts, "0");
+    A::StringListPush(zero_value.FixedAmounts, "0");
     let zero_value_any = AccountRecordToAny(zero_value);
     assert(X::AnyIsValid(zero_value_any));
     let zero_empty_scores, zero_empty_scores_found = X::AnyMapGetString(zero_value_any, "emptyScores");
@@ -566,6 +592,9 @@ const gooseMapperCollectionsFixtureMain = `fn main() {
     let zero_empty_name_count, zero_empty_names_valid = X::AnyArrayLen(zero_empty_names);
     assert(zero_empty_scores_found && zero_empty_scores_valid && zero_empty_score_count == 0);
     assert(zero_empty_names_found && zero_empty_names_valid && zero_empty_name_count == 0);
+    let zero_amount, zero_amount_found = X::AnyMapGetString(zero_value_any, "amount");
+    let zero_amount_text, zero_amount_valid = X::AnyAsJsonNumber(zero_amount);
+    assert(zero_amount_found && zero_amount_valid && zero_amount_text == "0");
     var zero_roundtrip = AccountRecord { .. };
     assert(AccountRecordFromAny(zero_value_any, zero_roundtrip));
     let zero_roundtrip_any = AccountRecordToAny(zero_roundtrip);
@@ -629,6 +658,17 @@ const gooseMapperCollectionsFixtureMain = `fn main() {
     source.Timeout = 5000000000;
     source.hasOptionalTimeout = true;
     source.OptionalTimeout = 250000000;
+    source.Amount = "123456789012345678901234567890.123456789e+321";
+    A::StringListPush(source.Numbers, "0.0000000000000000001");
+    A::StringListPush(source.Numbers, "-98765432109876543210.0123456789e-123");
+    source.FixedAmounts = A::NewStringList();
+    A::StringListPush(source.FixedAmounts, "1.2300e-4");
+    A::StringListPush(source.FixedAmounts, "-0");
+    let source_number_map, source_number_map_valid = X::AnyFromJsonExact("{\"large\":123456789012345678901234567890,\"ratio\":1.2300e-4}");
+    assert(source_number_map_valid);
+    source.NumberByName = copy(source_number_map);
+    source.hasOptionalAmount = true;
+    source.OptionalAmount = "1.2300e-4";
     source.Intervals.push(100000000);
     source.Intervals.push(250000000);
     var timeout_map_builder = X::AnyMapBegin();
@@ -948,12 +988,58 @@ const gooseMapperCollectionsFixtureMain = `fn main() {
     let labels, labels_found = X::AnyMapGetString(value, "labels");
     assert(labels_found && X::AnyMapGetStringValue(labels, "primary") == "music");
     assert(X::AnyMapGetStringValue(value, "nickname") == "Kyz");
+    let encoded_amount, encoded_amount_found = X::AnyMapGetString(value, "amount");
+    let encoded_amount_text, encoded_amount_valid = X::AnyAsJsonNumber(encoded_amount);
+    let encoded_numbers, encoded_numbers_found = X::AnyMapGetString(value, "numbers");
+    let encoded_number_count, encoded_numbers_valid = X::AnyArrayLen(encoded_numbers);
+    let encoded_number_0, encoded_number_0_valid = X::AnyArrayAt(encoded_numbers, 0);
+    let encoded_number_1, encoded_number_1_valid = X::AnyArrayAt(encoded_numbers, 1);
+    let encoded_number_0_text, encoded_number_0_ok = X::AnyAsJsonNumber(encoded_number_0);
+    let encoded_number_1_text, encoded_number_1_ok = X::AnyAsJsonNumber(encoded_number_1);
+    let encoded_fixed_amounts, encoded_fixed_amounts_found = X::AnyMapGetString(value, "fixedAmounts");
+    let encoded_fixed_amount_0, encoded_fixed_amount_0_valid = X::AnyArrayAt(encoded_fixed_amounts, 0);
+    let encoded_fixed_amount_1, encoded_fixed_amount_1_valid = X::AnyArrayAt(encoded_fixed_amounts, 1);
+    let encoded_fixed_amount_0_text, encoded_fixed_amount_0_ok = X::AnyAsJsonNumber(encoded_fixed_amount_0);
+    let encoded_fixed_amount_1_text, encoded_fixed_amount_1_ok = X::AnyAsJsonNumber(encoded_fixed_amount_1);
+    let encoded_number_map, encoded_number_map_found = X::AnyMapGetString(value, "numberByName");
+    let encoded_map_large, encoded_map_large_found = X::AnyMapGetString(encoded_number_map, "large");
+    let encoded_map_large_text, encoded_map_large_valid = X::AnyAsJsonNumber(encoded_map_large);
+    let encoded_map_ratio, encoded_map_ratio_found = X::AnyMapGetString(encoded_number_map, "ratio");
+    let encoded_map_ratio_text, encoded_map_ratio_valid = X::AnyAsJsonNumber(encoded_map_ratio);
+    let encoded_optional_amount, encoded_optional_found = X::AnyMapGetString(value, "optionalAmount");
+    let encoded_optional_amount_text, encoded_optional_valid = X::AnyAsJsonNumber(encoded_optional_amount);
+    assert(encoded_amount_found && encoded_amount_valid && encoded_amount_text == "123456789012345678901234567890.123456789e+321");
+    assert(encoded_numbers_found && encoded_numbers_valid && encoded_number_count == 2);
+    assert(encoded_number_0_valid && encoded_number_1_valid && encoded_number_0_ok && encoded_number_1_ok);
+    assert(encoded_number_0_text == "0.0000000000000000001");
+    assert(encoded_number_1_text == "-98765432109876543210.0123456789e-123");
+    assert(encoded_fixed_amounts_found && encoded_fixed_amount_0_valid && encoded_fixed_amount_1_valid);
+    assert(encoded_fixed_amount_0_ok && encoded_fixed_amount_1_ok);
+    assert(encoded_fixed_amount_0_text == "1.2300e-4" && encoded_fixed_amount_1_text == "-0");
+    assert(encoded_number_map_found && encoded_map_large_found && encoded_map_large_valid);
+    assert(encoded_map_large_text == "123456789012345678901234567890");
+    assert(encoded_map_ratio_found && encoded_map_ratio_valid && encoded_map_ratio_text == "1.2300e-4");
+    assert(encoded_optional_found && encoded_optional_valid && encoded_optional_amount_text == "1.2300e-4");
 
     var decoded = AccountRecord { .. };
     assert(AccountRecordFromAny(value, decoded));
     assert(decoded.Profile.City == "Jakarta");
     assert(decoded.Timeout == 5000000000);
     assert(decoded.hasOptionalTimeout && decoded.OptionalTimeout == 250000000);
+    assert(decoded.Amount == "123456789012345678901234567890.123456789e+321");
+    assert(A::StringListLen(decoded.Numbers) == 2);
+    assert(A::StringListAt(decoded.Numbers, 0) == "0.0000000000000000001");
+    assert(A::StringListAt(decoded.Numbers, 1) == "-98765432109876543210.0123456789e-123");
+    assert(A::StringListLen(decoded.FixedAmounts) == 2);
+    assert(A::StringListAt(decoded.FixedAmounts, 0) == "1.2300e-4");
+    assert(A::StringListAt(decoded.FixedAmounts, 1) == "-0");
+    let decoded_map_large, decoded_map_large_found = X::AnyMapGetString(decoded.NumberByName, "large");
+    let decoded_map_large_text, decoded_map_large_valid = X::AnyAsJsonNumber(decoded_map_large);
+    let decoded_map_ratio, decoded_map_ratio_found = X::AnyMapGetString(decoded.NumberByName, "ratio");
+    let decoded_map_ratio_text, decoded_map_ratio_valid = X::AnyAsJsonNumber(decoded_map_ratio);
+    assert(decoded_map_large_found && decoded_map_large_valid && decoded_map_large_text == "123456789012345678901234567890");
+    assert(decoded_map_ratio_found && decoded_map_ratio_valid && decoded_map_ratio_text == "1.2300e-4");
+    assert(decoded.hasOptionalAmount && decoded.OptionalAmount == "1.2300e-4");
     assert(decoded.Intervals.len == 2 && decoded.Intervals[0] == 100000000 && decoded.Intervals[1] == 250000000);
     let short_timeout_any, short_timeout_found = X::AnyMapGetString(decoded.Timeouts, "short");
     let short_timeout_ns, short_timeout_valid = X::AnyAsInt(short_timeout_any);
@@ -1068,6 +1154,16 @@ const gooseMapperCollectionsFixtureMain = `fn main() {
     assert(decoded_fixed_names_found && decoded_fixed_name_valid && decoded_fixed_name_ok && decoded_fixed_name_text == "second");
     assert(X::AnyMapGetStringValue(decoded.Labels, "primary") == "music");
     assert(decoded.hasNickname && decoded.Nickname == "Kyz");
+
+    var invalid_json_number_source = AccountRecord { .. };
+    invalid_json_number_source.Amount = "01";
+    let invalid_json_number = AccountRecordToAny(invalid_json_number_source);
+    assert(!X::AnyIsValid(invalid_json_number));
+    let invalid_json_number_patch, invalid_json_number_patch_valid = X::AnyMapFromJson("{\"amount\":\"01\"}");
+    assert(invalid_json_number_patch_valid && !AccountRecordFromAny(invalid_json_number_patch, decoded));
+    assert(decoded.Amount == "123456789012345678901234567890.123456789e+321");
+    let invalid_json_number_map_patch, invalid_json_number_map_valid = X::AnyMapFromJson("{\"numberByName\":{\"bad\":\"01\"}}");
+    assert(invalid_json_number_map_valid && !AccountRecordFromAny(invalid_json_number_map_patch, decoded));
 
     let null_patch, null_valid = X::AnyMapFromJson("{\"nickname\":null}");
     assert(null_valid && AccountRecordFromAny(null_patch, decoded));
@@ -1360,7 +1456,6 @@ func TestGenerateGooseStructMapperSourceRejectsUnsupportedInput(t *testing.T) {
 		{name: "slice of pointer-to-pointer elements", source: "package p\ntype Wanted struct { A []**int }", typeName: "Wanted", wantError: "pointer-to-pointer"},
 		{name: "map of pointer-to-pointer values", source: "package p\ntype Wanted struct { A map[string]**int }", typeName: "Wanted", wantError: "pointer-to-pointer"},
 		{name: "non-string map key", source: "package p\ntype Wanted struct { A map[int]string }", typeName: "Wanted", wantError: "only maps with string keys"},
-		{name: "JSON number", source: "package p\nimport \"encoding/json\"\ntype Wanted struct { A json.Number }", typeName: "Wanted", wantError: "unsupported Go field type json.Number"},
 		{name: "recursive struct", source: "package p\ntype Wanted struct { Child *Wanted }", typeName: "Wanted", wantError: "recursive struct"},
 		{name: "duplicate json key", source: "package p\ntype Wanted struct { A int `json:\"same\"`; B string `json:\"same\"` }", typeName: "Wanted", wantError: "duplicate map key"},
 		{name: "bad syntax", source: "package p\ntype Wanted struct {", typeName: "Wanted", wantError: "parse Go mapper source"},

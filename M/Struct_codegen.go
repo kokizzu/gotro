@@ -64,12 +64,15 @@ type gooseStructMapperContext struct {
 // boolean, numeric, string, or time.Time scalar elements, fixed-size arrays of
 // nested structs and supported collection values, slices of supported values
 // (including nested local structs), and string-keyed maps of supported
-// values are supported. Nested collections that cannot be represented as
-// native Goose fields use owned X::Any values and are checked recursively
-// while decoding. Go map fields use owned X::Any maps in the generated record,
-// preserving dynamic keys and values without borrowed dictionary keys;
-// time.Time entries must be represented as X::AnyTimestamp values. TagName selects the Go struct tag
-// used for field names and exclusions, defaulting to `json`; set it to
+// values are supported. Imported encoding/json.Number fields preserve exact
+// JSON-number tokens through X::AnyJsonNumber and X::AnyAsJsonNumber in direct,
+// pointer, array, and slice fields; map values are checked while decoding.
+// Nested collections that cannot be represented as native Goose fields use
+// owned X::Any values and are checked recursively while decoding. Go map
+// fields use owned X::Any maps in the generated record, preserving dynamic
+// keys and values without borrowed dictionary keys; time.Time entries must be
+// represented as X::AnyTimestamp values. TagName selects the Go struct tag used
+// for field names and exclusions, defaulting to `json`; set it to
 // `msgpack` for MessagePack records.
 // Unexported fields and fields tagged `-` in the selected namespace are skipped.
 // Unsupported types return an error so fields never silently disappear.
@@ -353,6 +356,15 @@ func (mapper *gooseStructMapperContext) fieldType(expr ast.Expr, aliases map[str
 				}
 				return gooseStructMapperField{gooseType: "X::Any", kind: "fixed_dynamic_array", resizable: true, element: &element}, nil
 			}
+			if !element.pointer && element.kind == "json_number" {
+				return gooseStructMapperField{
+					gooseType: "A::StringList",
+					kind:      "fixed_string_array",
+					resizable: true,
+					length:    int(length),
+					element:   &element,
+				}, nil
+			}
 			if !element.pointer && element.kind == "string" {
 				return gooseStructMapperField{
 					gooseType: "A::StringList",
@@ -387,6 +399,9 @@ func (mapper *gooseStructMapperContext) fieldType(expr ast.Expr, aliases map[str
 			// Keep the nested values as an owned MessagePack-backed X::Any array
 			// and validate each record through its generated converter on decode.
 			return gooseStructMapperField{gooseType: "X::Any", kind: "struct_slice", resizable: true, element: &element}, nil
+		}
+		if element.kind == "json_number" && !element.pointer {
+			return gooseStructMapperField{gooseType: "A::StringList", kind: "string_slice", resizable: true, element: &element}, nil
 		}
 		if element.kind == "string" && !element.pointer {
 			return gooseStructMapperField{gooseType: "A::StringList", kind: "string_slice", resizable: true, element: &element}, nil
@@ -442,6 +457,9 @@ func (mapper *gooseStructMapperContext) fieldType(expr ast.Expr, aliases map[str
 		return mapped, err
 	case *ast.SelectorExpr:
 		packageName, packageNameOK := value.X.(*ast.Ident)
+		if packageNameOK && mapper.imports[packageName.Name] == "encoding/json" && value.Sel.Name == "Number" {
+			return gooseStructMapperField{gooseType: "u8[>..]", kind: "json_number", resizable: true}, nil
+		}
 		if packageNameOK && mapper.imports[packageName.Name] == "time" {
 			switch value.Sel.Name {
 			case "Duration":
@@ -538,7 +556,7 @@ func gooseMapperWriteStruct(output *strings.Builder, mapped *gooseStructMapperSt
 	for _, field := range mapped.fields {
 		if field.resizable {
 			defaultValue := ""
-			if field.kind == "string" || field.kind == "binary" || field.kind == "slice" {
+			if field.kind == "string" || field.kind == "binary" || field.kind == "json_number" || field.kind == "slice" {
 				defaultValue = "[]"
 			} else if field.kind == "string_slice" {
 				defaultValue = "A::NewStringList()"
@@ -600,7 +618,7 @@ func gooseMapperWriteConverters(output *strings.Builder, mapped *gooseStructMapp
 	sequence = 0
 	for index, field := range mapped.fields {
 		init := "out." + field.name
-		if field.kind == "string" || field.kind == "binary" || field.kind == "slice" || field.kind == "string_slice" || field.kind == "fixed_string_array" || field.kind == "struct" || field.kind == "struct_slice" || field.kind == "map" || field.kind == "dynamic_array" || field.kind == "fixed_dynamic_array" {
+		if field.kind == "string" || field.kind == "binary" || field.kind == "json_number" || field.kind == "slice" || field.kind == "string_slice" || field.kind == "fixed_string_array" || field.kind == "struct" || field.kind == "struct_slice" || field.kind == "map" || field.kind == "dynamic_array" || field.kind == "fixed_dynamic_array" {
 			init = "copy(" + init + ")"
 		}
 		fmt.Fprintf(output, "    var mapped_%d = %s;\n", index, init)
@@ -654,6 +672,10 @@ func gooseMapperEmitEncode(output *strings.Builder, field gooseStructMapperField
 	switch field.kind {
 	case "string", "binary", "bool", "int", "uint", "float", "timestamp":
 		fmt.Fprintf(output, "%slet %s = %s;\n", indent, result, gooseMapperEncodeScalar(field, value))
+	case "json_number":
+		valid := fmt.Sprintf("valid_%d", index)
+		fmt.Fprintf(output, "%slet %s, %s = X::AnyJsonNumber(%s);\n", indent, result, valid, value)
+		fmt.Fprintf(output, "%sif !%s { %s }\n", indent, valid, failureReturn)
 	case "struct":
 		fmt.Fprintf(output, "%slet %s = %sToAny(%s);\n", indent, result, field.nested, value)
 	case "slice":
@@ -811,6 +833,12 @@ func gooseMapperEmitDecode(output *strings.Builder, field gooseStructMapperField
 	switch field.kind {
 	case "string", "binary", "bool", "int", "uint", "float":
 		gooseMapperDecodeScalar(output, field, source, target, index, indent, failure)
+	case "json_number":
+		decoded := fmt.Sprintf("decoded_%d", index)
+		valid := fmt.Sprintf("valid_%d", index)
+		fmt.Fprintf(output, "%slet %s, %s = X::AnyAsJsonNumber(%s);\n", indent, decoded, valid, source)
+		fmt.Fprintf(output, "%sif !%s { %s }\n", indent, valid, failureReturn)
+		fmt.Fprintf(output, "%s%s = str(%s);\n", indent, target, decoded)
 	case "timestamp":
 		decoded := fmt.Sprintf("decoded_%d", index)
 		valid := fmt.Sprintf("valid_%d", index)
@@ -1132,7 +1160,7 @@ func gooseMapperDecodeScalar(output *strings.Builder, field gooseStructMapperFie
 
 func gooseMapperZeroValue(field gooseStructMapperField) string {
 	switch field.kind {
-	case "string", "binary", "slice":
+	case "string", "binary", "json_number", "slice":
 		return "[]"
 	case "fixed_array":
 		values := make([]string, field.length)
