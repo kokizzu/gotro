@@ -6327,6 +6327,8 @@ async function runPostgresIntegration() {
         (values[0] === 'session-set-str' && values[1] === '"hello"')
         || (values[0] === 'session-set-int' && values[1] === '123')
         || (values[0] === 'session-set-json' && values[1] === '{"role":"member"}')
+        || (values[0] === 'session-set-msx' && values[1] === '{"count":2,"role":"admin"}')
+        || (values[0] === 'session-set-msx-nil' && values[1] === 'null')
         || (values[0] === 'session-set-any' && values[1] === '{"name":"Ada","nested":[true,18446744073709551615]}')
         || (values[0] === 'session-set-any-array' && values[1] === '[false,{"id":9223372036854775807}]')
         || (values[0] === 'session-integer-rounding' && values[1] === '9007199254740993')
@@ -6335,6 +6337,7 @@ async function runPostgresIntegration() {
       ),
       valuesByBind: new Map([
         ['session-set-str', ['101']], ['session-set-int', ['102']], ['session-set-json', ['103']], ['session-set-any', ['111']],
+        ['session-set-msx', ['115']], ['session-set-msx-nil', ['116']],
         ['session-set-any-array', ['113']], ['session-integer-rounding', ['114']],
         ['session-set-float', ['107']], ['session-set-bool', ['108']],
       ]),
@@ -6345,12 +6348,14 @@ async function runPostgresIntegration() {
         (values[0] === 'session-fade-str' && values[1] === '"short-lived"')
         || (values[0] === 'session-fade-int' && values[1] === '321')
         || (values[0] === 'session-fade-json' && values[1] === '{"role":"temporary"}')
+        || (values[0] === 'session-fade-msx' && values[1] === '{"role":"temporary"}')
         || (values[0] === 'session-fade-any' && values[1] === '{"name":"Ada","nested":[true,18446744073709551615]}')
         || (values[0] === 'session-fade-float' && values[1] === '2.5')
         || (values[0] === 'session-fade-bool' && values[1] === 'false')
       ),
       valuesByBind: new Map([
         ['session-fade-str', ['104']], ['session-fade-int', ['105']], ['session-fade-json', ['106']], ['session-fade-any', ['112']],
+        ['session-fade-msx', ['117']],
         ['session-fade-float', ['109']], ['session-fade-bool', ['110']],
       ]),
     }],
@@ -7163,10 +7168,10 @@ async function runPostgresIntegration() {
       || counts.sslRequest !== 2
       || counts.sslRefusal !== 2
       || counts.parse !== 235
-      || counts.bind !== 345
-      || counts.describe !== 345
-      || counts.execute !== 345
-      || counts.sync !== 345
+      || counts.bind !== 350
+      || counts.describe !== 350
+      || counts.execute !== 350
+      || counts.sync !== 350
       || tlsCounts.sslRequest !== 2
       || tlsCounts.handshake < 2
       || tlsCounts.startup !== 2

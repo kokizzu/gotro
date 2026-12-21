@@ -97,6 +97,16 @@ fn GetAny(adapter: Pg::Adapter&, table: const u8[:], key: const u8[:]) -> X::Any
     return dynamic, true, [];
 }
 
+// GetMSX matches Go's map-valued session accessor. The output is a dynamic
+// object because Goose exposes the JSON-compatible map through X::Any.
+fn GetMSX(adapter: Pg::Adapter&, table: const u8[:], key: const u8[:]) -> X::Any, bool, pg::Error[] {
+    let value, found, errors = GetAny(adapter, table, key);
+    if errors.len > 0 || !found { return X::AnyNull(), false, errors; }
+    let _, is_map = X::AnyMapLen(value);
+    if !is_map { return X::AnyNull(), false, []; }
+    return value, true, [];
+}
+
 // Expiry returns the remaining whole seconds, matching Go's PostgreSession.
 // A found record without an expiry returns zero; an already-expired record may
 // return a negative value.
@@ -165,6 +175,14 @@ fn SetAny(adapter: Pg::Adapter&, table: const u8[:], key: const u8[:], value: X:
     return set_value(adapter, table, key, value_json, 0, false);
 }
 
+// SetMSX preserves Go's map-shaped setter name and boundary. Null is accepted
+// for a nil Go map; other non-object JSON values are rejected.
+fn SetMSX(adapter: Pg::Adapter&, table: const u8[:], key: const u8[:], value: X::Any&) -> i64, bool, pg::Error[] {
+    let kind = X::AnyKind(value);
+    if kind != X::AnyKindMap && kind != X::AnyKindNil { return 0, false, []; }
+    return SetAny(adapter, table, key, value);
+}
+
 // Fade helpers set the same expiration field as Go's PostgreSession.FadeVal.
 // JSON input must be an object, as Go's M.SX is.
 fn FadeStr(adapter: Pg::Adapter&, table: const u8[:], key: const u8[:], value: const u8[:], seconds: i64) -> i64, bool, pg::Error[] {
@@ -192,6 +210,13 @@ fn FadeAny(adapter: Pg::Adapter&, table: const u8[:], key: const u8[:], value: X
     let value_json, valid = X::AnyToJson(value);
     if !valid { return 0, false, []; }
     return set_value(adapter, table, key, value_json, T::Epoch() + seconds, true);
+}
+
+// FadeMSX is the expiring counterpart to SetMSX and retains its map boundary.
+fn FadeMSX(adapter: Pg::Adapter&, table: const u8[:], key: const u8[:], value: X::Any&, seconds: i64) -> i64, bool, pg::Error[] {
+    let kind = X::AnyKind(value);
+    if kind != X::AnyKindMap && kind != X::AnyKindNil { return 0, false, []; }
+    return FadeAny(adapter, table, key, value, seconds);
 }
 
 fn set_value(

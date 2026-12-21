@@ -829,8 +829,11 @@ office-mail setting are not implicitly reproduced.
 `D/Pg/Session` ports PostgreSQL session reads, writes, expiry, soft deletion, and
 atomic increment using the existing Goose PostgreSQL adapter and parameterized
 queries. String, integer, float, and boolean values have typed setters and
-expiring setters. `GetJson`/`SetJson`/`FadeJson` retain the Go `M.SX` object
-boundary. `GetAny`/`SetAny`/`FadeAny` add an owned dynamic-value boundary that
+expiring setters. `GetMSX`/`SetMSX`/`FadeMSX` match Go's map-valued helper names
+over Goose's owned `X::Any` representation; the getter succeeds only for an
+object, and the setters accept an object or null for a nil Go map.
+`GetJson`/`SetJson`/`FadeJson` provide the corresponding JSON-text object
+boundary. `GetAny`/`SetAny`/`FadeAny` add a broader owned dynamic-value boundary that
 accepts any JSON shape, including arrays and scalars, and preserves signed and
 unsigned 64-bit integer values through JSONB. Decimal JSON numbers use `X::Any`'s
 float64 representation; MessagePack extension values are rejected, while
