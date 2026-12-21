@@ -170,12 +170,15 @@ Goose Tarantool also provides `TarantoolDropTable` and
 
 W2 covers the portable form, JSON, and route-value helpers of the deprecated
 `W` package, including `RequestPostFields` and `RouteParamJsonMap`, with owned
-`X::Any` results. W session/request debug strings remain application-owned;
-the legacy session header string includes the raw session key, so W2 leaves log
-formatting and redaction policy to callers. The process-global engine,
-middleware order, error-page/layout orchestration, and server lifecycle are
-application composition; `W.Engine.MinifyAssets` remains a Go build-time step
-using `tdewolff/minify`.
+`X::Any` results. It also exposes pure session/request diagnostic formatters
+(`SessionString`, `SessionNewlineString`, `SessionHeaderString`,
+`SessionIsWebMaster`, `RequestLogStr`, `RequestDebugStr`, and `RequestHtmlStr`);
+`RequestLogStr` returns text without selecting or invoking a process-global
+logger. `SessionHeaderString` matches Go's format, including its raw session
+key, so applications still own any redaction policy before logging. The
+process-global engine, middleware order, error-page/layout orchestration, and
+server lifecycle remain application composition; `W.Engine.MinifyAssets`
+remains a Go build-time step using `tdewolff/minify`.
 
 For the typed JSON arrays, `S::JsonToStrArr` and `S::JsonToIntArr` use
 Goose-local JSON5 array readers for line/block comments, single-quoted strings,
