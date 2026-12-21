@@ -285,3 +285,90 @@ fn json_object_valid(text: const u8[:]) -> bool {
     if !S::JsonParseTree(tree, text) { return false; }
     return S::JsonTreeKind(S::JsonTreeRoot(tree)) == S::JSON_KIND_OBJECT;
 }
+
+// Go-name checked aliases retain the explicit Goose adapter, table, and
+// dynamic-value arguments while matching PostgreSession's checked API names.
+fn DelChecked(adapter: Pg::Adapter&, table: const u8[:], key: const u8[:]) -> bool, pg::Error[] {
+    return Del(adapter, table, key);
+}
+
+fn ExpiryChecked(adapter: Pg::Adapter&, table: const u8[:], key: const u8[:]) -> i64, bool, pg::Error[] {
+    return Expiry(adapter, table, key);
+}
+
+fn GetStrChecked(adapter: Pg::Adapter&, table: const u8[:], key: const u8[:]) -> u8[>..], bool, pg::Error[] {
+    return GetStr(adapter, table, key);
+}
+
+fn GetIntChecked(adapter: Pg::Adapter&, table: const u8[:], key: const u8[:]) -> i64, bool, pg::Error[] {
+    return GetInt(adapter, table, key);
+}
+
+fn GetMSXChecked(adapter: Pg::Adapter&, table: const u8[:], key: const u8[:]) -> X::Any, bool, pg::Error[] {
+    return GetMSX(adapter, table, key);
+}
+
+fn GetAnyChecked(adapter: Pg::Adapter&, table: const u8[:], key: const u8[:]) -> X::Any, bool, pg::Error[] {
+    return GetAny(adapter, table, key);
+}
+
+fn IncChecked(adapter: Pg::Adapter&, table: const u8[:], key: const u8[:]) -> i64, pg::Error[] {
+    let value, _, errors = Inc(adapter, table, key);
+    return value, errors;
+}
+
+fn IncCheckedWithStatus(adapter: Pg::Adapter&, table: const u8[:], key: const u8[:]) -> i64, bool, pg::Error[] {
+    return Inc(adapter, table, key);
+}
+
+fn SetValChecked(
+    adapter: Pg::Adapter&, table: const u8[:], key: const u8[:], value: X::Any&,
+) -> i64, bool, pg::Error[] {
+    return SetAny(adapter, table, key, value);
+}
+
+fn FadeValChecked(
+    adapter: Pg::Adapter&, table: const u8[:], key: const u8[:], value: X::Any&, seconds: i64,
+) -> i64, bool, pg::Error[] {
+    return FadeAny(adapter, table, key, value, seconds);
+}
+
+fn SetStrChecked(adapter: Pg::Adapter&, table: const u8[:], key: const u8[:], value: const u8[:]) -> i64, bool, pg::Error[] {
+    return SetStr(adapter, table, key, value);
+}
+
+fn SetIntChecked(adapter: Pg::Adapter&, table: const u8[:], key: const u8[:], value: i64) -> i64, bool, pg::Error[] {
+    return SetInt(adapter, table, key, value);
+}
+
+fn SetFloatChecked(adapter: Pg::Adapter&, table: const u8[:], key: const u8[:], value: f64) -> i64, bool, pg::Error[] {
+    return SetFloat(adapter, table, key, value);
+}
+
+fn SetBoolChecked(adapter: Pg::Adapter&, table: const u8[:], key: const u8[:], value: bool) -> i64, bool, pg::Error[] {
+    return SetBool(adapter, table, key, value);
+}
+
+fn FadeStrChecked(
+    adapter: Pg::Adapter&, table: const u8[:], key: const u8[:], value: const u8[:], seconds: i64,
+) -> i64, bool, pg::Error[] {
+    return FadeStr(adapter, table, key, value, seconds);
+}
+
+fn FadeIntChecked(
+    adapter: Pg::Adapter&, table: const u8[:], key: const u8[:], value, seconds: i64,
+) -> i64, bool, pg::Error[] {
+    return FadeInt(adapter, table, key, value, seconds);
+}
+
+fn FadeFloatChecked(
+    adapter: Pg::Adapter&, table: const u8[:], key: const u8[:], value: f64, seconds: i64,
+) -> i64, bool, pg::Error[] {
+    return FadeFloat(adapter, table, key, value, seconds);
+}
+
+fn FadeBoolChecked(
+    adapter: Pg::Adapter&, table: const u8[:], key: const u8[:], value: bool, seconds: i64,
+) -> i64, bool, pg::Error[] {
+    return FadeBool(adapter, table, key, value, seconds);
+}

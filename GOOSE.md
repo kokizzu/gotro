@@ -910,6 +910,16 @@ wrappers matching the Goose session API, along with checked `SetStrChecked`,
 `FadeIntChecked`, `FadeFloatChecked`, and `FadeBoolChecked` variants that return
 the row ID, found flag, and error. The older void typed setters keep their
 signatures and panic on encoding/database errors.
+Goose's PostgreSQL session module also exports Go-named checked aliases:
+`DelChecked`, `ExpiryChecked`, `GetStrChecked`, `GetIntChecked`,
+`GetMSXChecked`, `GetAnyChecked`, `IncChecked`, `IncCheckedWithStatus`,
+`SetValChecked`, `FadeValChecked`, and the typed `Set*Checked`/`Fade*Checked`
+methods. `SetValChecked` and `FadeValChecked` take an explicit `X::Any` value,
+which is Goose's supported JSON-compatible dynamic boundary in place of Go's
+arbitrary `any`; the aliases retain Goose's caller-owned adapter/table
+arguments and PostgreSQL error-list result. `IncChecked` returns Go's
+`(value, error)` shape, while `IncCheckedWithStatus` retains Goose's
+`(value, found, errors)` result.
 For stored JSON numbers, Goose parses JSONB's numeric text into `float64` and
 uses Go-compatible fixed-format output; this also matches Go's precision loss
 for integer values above 2^53.
