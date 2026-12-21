@@ -1806,6 +1806,51 @@ func TestW2NetHTTPRequestCookieLimitParity(t *testing.T) {
 	}
 }
 
+func TestW2NetHTTPCookieGODEBUGLimitParity(t *testing.T) {
+	t.Setenv("GODEBUG", "httpcookiemaxnum=1")
+	if cookies, err := http.ParseCookie("a=1; b=2"); err == nil || len(cookies) != 0 {
+		t.Fatalf("ParseCookie with limit 1 = (%#v, %v), want limit error", cookies, err)
+	}
+	request := &http.Request{Header: http.Header{"Cookie": []string{"a=1; b=2"}}}
+	if cookies := request.Cookies(); len(cookies) != 0 {
+		t.Fatalf("Request.Cookies with limit 1 returned %d cookies, want none", len(cookies))
+	}
+	response := &http.Response{Header: http.Header{"Set-Cookie": []string{"a=1", "b=2"}}}
+	if cookies := response.Cookies(); len(cookies) != 0 {
+		t.Fatalf("Response.Cookies with limit 1 returned %d cookies, want none", len(cookies))
+	}
+
+	t.Setenv("GODEBUG", "httpcookiemaxnum=0")
+	if cookies, err := http.ParseCookie("a=1; b=2"); err != nil || len(cookies) != 2 {
+		t.Fatalf("ParseCookie with unlimited cookies = (%#v, %v), want two cookies", cookies, err)
+	}
+	if cookies := request.Cookies(); len(cookies) != 2 {
+		t.Fatalf("Request.Cookies with unlimited cookies returned %d, want two", len(cookies))
+	}
+	if cookies := response.Cookies(); len(cookies) != 2 {
+		t.Fatalf("Response.Cookies with unlimited cookies returned %d, want two", len(cookies))
+	}
+
+	t.Setenv("GODEBUG", "httpcookiemaxnum=1,httpcookiemaxnum=0")
+	if cookies, err := http.ParseCookie("a=1; b=2"); err != nil || len(cookies) != 2 {
+		t.Fatalf("ParseCookie with last duplicate limit = (%#v, %v), want two cookies", cookies, err)
+	}
+	t.Setenv("GODEBUG", "httpcookiemaxnum=-1")
+	if cookies, err := http.ParseCookie("a=1"); err == nil || len(cookies) != 0 {
+		t.Fatalf("ParseCookie with negative limit = (%#v, %v), want limit error", cookies, err)
+	}
+	if cookies := request.Cookies(); len(cookies) != 0 {
+		t.Fatalf("Request.Cookies with negative limit returned %d, want none", len(cookies))
+	}
+	if cookies := response.Cookies(); len(cookies) != 0 {
+		t.Fatalf("Response.Cookies with negative limit returned %d, want none", len(cookies))
+	}
+	t.Setenv("GODEBUG", "httpcookiemaxnum=invalid")
+	if cookies, err := http.ParseCookie("a=1; b=2"); err != nil || len(cookies) != 2 {
+		t.Fatalf("ParseCookie with invalid limit = (%#v, %v), want default limit", cookies, err)
+	}
+}
+
 func appendNetHTTPCookiePairs(out *strings.Builder, count int, firstName, restName string) {
 	for index := range count {
 		if index > 0 {

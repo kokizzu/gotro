@@ -3530,11 +3530,12 @@ fn w2_http_client_join_explicit_cookie_pairs(
 }
 
 // ResponseCookieLines adapts the response's raw field lines to the same
-// validation and 3000-cookie limit used by net/http.Response.Cookies.
+// validation and GODEBUG-aware cookie limit used by net/http.Response.Cookies.
 fn ResponseCookieLines(response: const http::ClientResponse&) -> const u8[:][>..] {
     var values: const u8[:][>..] = [];
     var position = 0;
     var cookie_count = 0;
+    let max_cookies = W2Http::CookieMaxNum();
     while position < response.fields.len {
         let line_end = find(response.fields[position..], "\r\n");
         if line_end < 0 { break; }
@@ -3542,7 +3543,7 @@ fn ResponseCookieLines(response: const http::ClientResponse&) -> const u8[:][>..
         let colon = find(line, ":");
         if colon > 0 && w2_http_client_header_name_equal(line[..colon], "Set-Cookie") {
             cookie_count++;
-            if cookie_count > 3000 { return []; }
+            if max_cookies != 0 && cookie_count > max_cookies { return []; }
             var start = colon + 1;
             while start < line.len && (line[start] == ' ' || line[start] == '\t') { start++; }
             var end = line.len;

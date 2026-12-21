@@ -7,7 +7,62 @@ namespace W2Http;
 
 let W2_URL_AUTHORITY_END = byte_set("/?#");
 let W2_URL_REFERENCE_SUFFIX = byte_set("?#");
-let W2_HTTP_MAX_REQUEST_COOKIES = 3000;
+const W2_HTTP_DEFAULT_MAX_COOKIES: i64 = 3000;
+
+// CookieNumWithinMax applies net/http's default cookie limit and its
+// GODEBUG=httpcookiemaxnum override. A value of zero means unlimited.
+fn CookieNumWithinMax(cookie_count: i64) -> bool {
+    let max_cookies = CookieMaxNum();
+    return max_cookies == 0 || cookie_count <= max_cookies;
+}
+
+// CookieMaxNum returns net/http's effective cookie limit for the current
+// GODEBUG environment value. Zero means unlimited.
+fn CookieMaxNum() -> i64 {
+    var godebug: u8[>..] = [];
+    env("GODEBUG", godebug);
+    return w2_http_cookie_max_from_godebug(godebug);
+}
+
+fn w2_http_cookie_max_from_godebug(godebug: const u8[:]) -> i64 {
+    let settings = S::Split(godebug, ",");
+    var value: u8[>..] = [];
+    var found = false;
+    for setting in settings {
+        let equals = find(setting, "=");
+        if equals < 0 || setting[..equals] != "httpcookiemaxnum" { continue; }
+        let raw_value = setting[equals + 1..];
+        let pattern = find(raw_value, "#");
+        value.clear();
+        value.append(if pattern >= 0 { raw_value[..pattern] } else { raw_value });
+        found = true;
+    }
+    if !found || value.len == 0 { return W2_HTTP_DEFAULT_MAX_COOKIES; }
+    let parsed, valid = w2_http_parse_cookie_max(value);
+    return if valid { parsed } else { W2_HTTP_DEFAULT_MAX_COOKIES };
+}
+
+fn w2_http_parse_cookie_max(value: const u8[:]) -> i64, bool {
+    if value.len == 0 { return 0, false; }
+    let negative = value[0] == '-';
+    let has_sign = negative || value[0] == '+';
+    let start = if has_sign { 1 } else { 0 };
+    if start == value.len { return 0, false; }
+    let limit: u64 = if negative { 9223372036854775808 } else { 9223372036854775807 };
+    var magnitude: u64 = 0;
+    for index in start..value.len {
+        let byte = value[index];
+        if byte < '0' || byte > '9' { return 0, false; }
+        let digit = (byte - '0') as u64;
+        if magnitude > (limit - digit) / 10 { return 0, false; }
+        magnitude = magnitude * 10 + digit;
+    }
+    if negative {
+        if magnitude == limit { return -9223372036854775807 - 1, true; }
+        return -(magnitude as! i64), true;
+    }
+    return magnitude as! i64, true;
+}
 
 // Gotro request headers can retain LF-only lines accepted by net/http, so
 // these accessors handle LF and CRLF without changing the stored wire bytes.
@@ -480,7 +535,7 @@ fn RequestCookies(req: const http::Request&) -> A::StringList {
 
 fn w2_request_cookies(req: const http::Request&, name: const u8[:], include_all: bool) -> A::StringList {
     var cookies = A::NewStringList();
-    if w2_request_cookie_count(req) > W2_HTTP_MAX_REQUEST_COOKIES { return cookies; }
+    if !CookieNumWithinMax(w2_request_cookie_count(req)) { return cookies; }
     let cookie_fields = RequestHeaderValues(req, "Cookie");
     for field_index in A::StringListLen(cookie_fields) {
         let field = A::StringListAt(cookie_fields, field_index);
@@ -2001,7 +2056,7 @@ fn ParseCookie(line: const u8[:]) -> A::StringList, i64 {
     var cookies = A::NewStringList();
     var pair_count = 1;
     for byte in line { if byte == ';' { pair_count++; } }
-    if pair_count > 3000 { return cookies, 5; }
+    if !CookieNumWithinMax(pair_count) { return cookies, 5; }
 
     let parts = S::Split(w2_cookie_trim_ows(line), ";");
     if parts.len == 1 && parts[0].len == 0 { return cookies, 1; }
@@ -2166,11 +2221,10 @@ fn ParsedSetCookieUnparsedAt(cookie: ParsedSetCookie&, index: i64) -> u8[:] {
 
 // ResponseCookieLines mirrors the filtering and order of net/http.Response.Cookies
 // while returning original field lines; call ParseSetCookie for parsed fields.
-// More than 3000 fields yield an empty result. Go's GODEBUG override for this
-// limit is intentionally omitted.
+// More than the configured cookie limit yields an empty result.
 fn ResponseCookieLines(headers: const u8[:][>..]) -> A::StringList {
     var cookies = A::NewStringList();
-    if headers.len > 3000 { return cookies; }
+    if !CookieNumWithinMax(headers.len) { return cookies; }
     for header in headers {
         let _, error_code = ParseSetCookie(header);
         if error_code == 0 { A::StringListPush(cookies, header); }

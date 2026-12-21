@@ -507,16 +507,21 @@ duplicate text fields, GET multipart parsing, file-only values, and empty
 filenames treated as text. The counts
 exclude auxiliary fixture rows that provide header fields for other cases, and
 the 3000/3001-pair `ParseCookie` and `Request.Cookies` limit boundary checks.
+The cookie-limit target also compares `GODEBUG=httpcookiemaxnum` values `1`,
+`2`, `0`, a negative value, an invalid value, and repeated settings.
 The `Request.Write` cases include Go's `TestRequestBadHostHeader` and
 `TestRequestBadUserAgent`, and the parser covers `TestStarRequest`. Go's
 reader-based `NewRequest` length/get-body inference and `MaxBytesReader`'s
 streaming limit behavior have no Goose equivalent: this adapter accepts
 buffered bodies and does not expose `io.Reader` semantics.
 `W2Http::RequestCookieValues`, `RequestCookiesNamed`, and `RequestCookies`
-match `net/http`'s default 3000-pair limit: they count semicolons plus one
-across every Cookie field before filtering by name, and return no matches when
-the combined count is higher. Goose uses that default and does not expose Go's
-`GODEBUG=httpcookiemaxnum` override.
+match `net/http`'s 3000-pair default: they count semicolons plus one across
+every Cookie field before filtering by name, and return no matches when the
+configured limit is exceeded. `ParseCookie`, `RequestCookiesNamed`,
+`RequestCookies`, `RequestCookieValues`, and both response-cookie adapters read
+`GODEBUG=httpcookiemaxnum` at call time.
+The last matching setting wins, invalid or empty values use the 3000 default,
+and zero means unlimited, matching Go's behavior.
 The multipart fixtures compare Goose's
 `RequestMultipartFile` with Go's `Request.FormFile`, including repeated file
 fields, file order, empty and missing filenames, malformed multipart tails,
@@ -1553,8 +1558,8 @@ preserves `Raw` and returns unknown or malformed attributes in `Unparsed`.
 `W2Http::ParseCookie` returns name/value/quoted triples and rejects a header if
 any pair is malformed, matching `net/http.ParseCookie`'s strict behavior.
 `ResponseCookieLines` skips malformed response fields in order like
-`Response.Cookies`, then callers can parse each returned line. The 3000-field
-default limit is covered; Go's `GODEBUG=httpcookiemaxnum` override is not.
+`Response.Cookies`, then callers can parse each returned line. The same
+GODEBUG-aware count limit applies before any cookie fields are parsed.
 The shared parser cases cover the two Go date layouts, with invalid dates kept
 in `RawExpires` and reported in `Unparsed`. The handler then writes its body with
 `goose-http`'s `finish`. To mirror Fiber's

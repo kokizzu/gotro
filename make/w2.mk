@@ -1,0 +1,97 @@
+.PHONY: test-w2-cookie-limit
+
+# Runtime contract tests for the generated W2 JavaScript REST client.
+test-w2-js-client:
+	node W2/internal/example1/svelte/api-client.test.mjs
+	cd W2/internal/example1/svelte && ./node_modules/.bin/tsc --noEmit --strict --target ES2022 --module ESNext --moduleResolution bundler --lib ES2022,DOM api-client.typecheck.ts
+
+# GraphQL-over-HTTP handler parsing, authorization, validation, and execution tests.
+test-w2-graphql:
+	go test -mod=mod ./W2 -run '^Test(NewGraphqlHTTPHandler|GraphqlHTTPHandler|WriteUrlAndGraphqlHelpers)'
+
+# Match Go's net/http cookie count GODEBUG override in ParseCookie, request cookies, and both response-cookie adapters.
+test-w2-cookie-limit:
+	go test -count=1 ./W2 -run '^TestW2NetHTTPCookieGODEBUGLimitParity$$'
+	GODEBUG=httpcookiemaxnum=1 $(MAKE) -s goose-test-file TEST_FILE=W2/CookieLimit_test.goose
+	GODEBUG=httpcookiemaxnum=2 $(MAKE) -s goose-test-file TEST_FILE=W2/CookieLimit_test.goose
+	GODEBUG=httpcookiemaxnum=0 $(MAKE) -s goose-test-file TEST_FILE=W2/CookieLimit_test.goose
+	GODEBUG=httpcookiemaxnum=-1 $(MAKE) -s goose-test-file TEST_FILE=W2/CookieLimit_test.goose
+	GODEBUG=httpcookiemaxnum=invalid $(MAKE) -s goose-test-file TEST_FILE=W2/CookieLimit_test.goose
+	GODEBUG=httpcookiemaxnum=1,httpcookiemaxnum=0 $(MAKE) -s goose-test-file TEST_FILE=W2/CookieLimit_test.goose
+
+# Shared Go/Goose request, binding, outbound request-head/body/trailer/auth/cookie/HTTP/HTTPS/proxy and net/http parity checks, including a guard that every net/http fixture is referenced by both suites, request-host byte allowlist and rejection coverage, server method/host/header validation and oversized-header 431 behavior, byte ranges, 84 buffered ServeContent cases and opt-in error-header preservation, Cookie.String serialization, ServeMux patterns, route conflicts, path-cleaning redirects and 405/Allow handling, the owned CookieJar store, redirects, Expect-Continue, informational responses, TLS/IDNA, timeouts, sniffing, framing, trace, and shared standard-library fixtures.
+test-w2-parity: test-w2-cookie-limit
+	go test -count=1 ./W2 -run '^TestW2(RequestMetadata|NetHTTPRequestCookieLimit|GotroRequestHeadersParity|Shared.*|GooseNetHTTPFixtureCoverage)$$'
+	$(MAKE) -s goose-test-file TEST_FILE=W2/RequestParity_test.goose
+	$(MAKE) -s goose-test-file TEST_FILE=W2/RequestParseForm_test.goose
+	$(MAKE) -s goose-test-file TEST_FILE=W2/RequestHost_test.goose
+
+# Shared Go/Goose acceptance cases for W.Ajax's web response accumulator.
+test-w2-ajax-parity:
+	go test -count=1 ./W -run '^TestAjaxSharedParityFixture$$'
+	$(MAKE) -s goose-test-file TEST_FILE=W2/Ajax_test.goose
+
+# Shared Go/Goose acceptance cases for W.Posts Args, form-field, JSON, and formatting semantics.
+test-w2-posts-parity:
+	go test -count=1 ./W -run '^TestPosts(Bool|Json|Fields|Format)SharedParityFixture$$'
+	$(MAKE) -s goose-test-file TEST_FILE=W2/Posts_test.goose
+
+# Shared Go/Goose behavior for mutable fasthttp.Args-style request collections.
+test-w2-args-parity:
+	go test -count=1 ./W -run '^(TestArgs(Mutation|Request|Sort|WriteTo)SharedParity|TestQueryTypedSharedParityFixture)$$'
+	$(MAKE) -s goose-test-file TEST_FILE=W2/Args_test.goose
+
+# Shared Go/Goose coverage for W.RequestModel's constructors and scalar behavior.
+test-w2-request-model-parity:
+	go test -count=1 ./W -run '^TestRequestModelSharedParityFixture$$'
+	$(MAKE) -s goose-test-file TEST_FILE=W2/RequestModel_test.goose
+
+# Shared Go/Goose acceptance cases for W.QueryParams' fasthttp decoding behavior.
+test-w2-query-parity:
+	go test -count=1 ./W -run '^TestQuery(Params|Typed)SharedParityFixture$$'
+	$(MAKE) -s goose-test-file TEST_FILE=W2/QueryParams_test.goose
+
+# Go/Goose parity for Go-compatible float32 route constraint syntax and range.
+test-w2-float32-constraint-parity:
+	go test -count=1 ./W2 -run '^TestFiberFloat32ConstraintSyntaxParityFixture$$'
+	$(MAKE) -s goose-test-file TEST_FILE=W2/W2_test.goose
+
+# Go/Goose parity for Go time.Parse layouts in Fiber datetime constraints.
+test-w2-datetime-constraint-parity:
+	go test -count=1 ./W2 -run '^TestFiberDateTimeConstraintParityFixture$$'
+	$(MAKE) -s goose-test-file TEST_FILE=W2/W2_test.goose
+
+# Fiber-backed Go oracle and Goose checks for route constraint argument semantics.
+test-w2-route-constraint-parity:
+	cd W2/internal/example1 && go test -count=1 -run '^TestFiberRouteConstraint' .
+	$(MAKE) -s goose-test-file TEST_FILE=W2/FiberRouteConstraint_test.goose
+
+# Goose SMTP/MIME parity with the synchronous W mail helpers, using a local STARTTLS peer.
+test-w2-mail:
+	go test -count=1 ./W -run '^TestMailerSendSyncBCCLocalFixture$$'
+	$(MAKE) -s goose-test-file TEST_FILE=W2/mail/Mail_test.goose
+	node scripts/goose.mjs test-w2-mail
+
+# Caller-owned Goose session lifecycle checked against W's session contract.
+test-w2-session:
+	go test -count=1 ./W -run '^TestSessionCoverage$$'
+	$(MAKE) -s goose-test-file TEST_FILE=W2/Session_test.goose
+
+# Full supported Go/Goose net/http parity plus local client and server integrations.
+test-w2-net-http:
+	$(MAKE) -s test-w2-parity
+	$(MAKE) -s test-w2-http-client-redirect
+	$(MAKE) -s test-w2-http-client-socks5
+	$(MAKE) -s goose-test-w2-http
+
+# Exercise Gotro's buffered Goose HTTP client against an isolated local peer.
+test-w2-http-client-redirect: goose-fetch
+	node scripts/goose.mjs test-w2-http-client
+
+# Live Goose W2 SOCKS5 HTTP and HTTPS proxy integration.
+test-w2-http-client-socks5: goose-fetch
+	node scripts/goose.mjs test-w2-http-client-socks5
+
+# Test command dispatch and exercise the generated Fiber routes over HTTP from Node.
+test-w2-example-api-client:
+	cd W2/internal/example1 && go test -count=1 -run '^(TestDispatchApplication|TestGeneratedApiClientAgainstExampleFiberServer)$$' .
