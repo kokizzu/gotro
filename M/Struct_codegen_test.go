@@ -140,10 +140,10 @@ func TestGenerateGooseStructMapperSourceCryptoAdapters(t *testing.T) {
 		`import bignum from "SorinS/bigmongoose@v0.9.5";`,
 		`import entropy from "SorinS/entropygoose@v0.9.5";`,
 		"fn TtReplyRecordDecryptAES(encrypted: const u8[:], key: const u8[:], out: TtReplyRecord&) -> bool {",
-		"let value, decrypted = SCrypto::DecryptAESAny(encrypted, key);",
+		"let value, decrypted = SCrypto::DecryptAES(encrypted, key);",
 		"return TtReplyRecordFromAny(value, out);",
 		"fn TtReplyRecordDecryptAESGCM(encrypted: const u8[:], key: const u8[:], out: TtReplyRecord&) -> bool {",
-		"let value, decrypted = SCrypto::DecryptAESGCMAny(encrypted, key);",
+		"let value, decrypted = SCrypto::DecryptAESGCM(encrypted, key);",
 	} {
 		if !strings.Contains(generated, want) {
 			t.Errorf("generated mapper missing crypto adapter fragment %q:\n%s", want, generated)

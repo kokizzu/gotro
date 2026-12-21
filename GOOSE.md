@@ -1094,7 +1094,7 @@ cutset by decoded UTF-8 code points rather than individual bytes.
   fields absent on null, and leaves the record unchanged if a value is invalid.
   Set `GenerateCryptoAdapters: true` in `GooseStructMapperOptions` to emit
   typed AES and AES-GCM decrypt functions for the root record. They decrypt through
-  `SCrypto::DecryptAESAny`/`DecryptAESGCMAny`, then apply the generated checked
+  `SCrypto::DecryptAES`/`DecryptAESGCM`, then apply the generated checked
   mapper using the selected tag namespace.
 - The old QLDB adapter is omitted because AWS has shut the service down. Several
   other `D/*` folders only provide Docker test helpers, not Gotro client
@@ -1350,8 +1350,9 @@ behavior, and negative signed values encode as zero.
 `S/Crypto` exposes `SCrypto::EncryptAESMsgpack` and
 `SCrypto::DecryptAESMsgpack` for MessagePack bytes. The envelope is compatible
 with Go's `S.EncryptAES` for values serialized to the same MessagePack bytes;
-`SCrypto::EncryptAESAny` accepts an explicitly represented `X::Any`, and
-`SCrypto::DecryptAESAny` decodes envelopes into tagged `X::Any` values,
+Goose also exposes the Go-named `SCrypto::EncryptAES` and `SCrypto::DecryptAES`
+adapters for explicit `X::Any` values. The `EncryptAESAny` and `DecryptAESAny`
+names remain aliases; the decrypt adapters return tagged `X::Any` values,
 including nested maps and arrays. The byte-oriented helper still accepts one
 already-encoded MessagePack value. Decoding into a custom Goose
 record requires a caller-specific mapper. For generated Go struct mappers, set
@@ -1364,14 +1365,17 @@ adapter supports the same field types and tag rules documented above; arbitrary
 Go records still cannot be introspected by Goose at runtime. The legacy AES-CTR
 format has no authentication tag.
 
-`SCrypto::EncryptAESGCMMsgpack`, `SCrypto::EncryptAESGCMAny`,
-`SCrypto::DecryptAESGCMMsgpack`, and `SCrypto::DecryptAESGCMAny` use the same
+`SCrypto::EncryptAESGCMMsgpack` and `SCrypto::DecryptAESGCMMsgpack` operate on
+MessagePack bytes. The Go-named `SCrypto::EncryptAESGCM` and
+`SCrypto::DecryptAESGCM` adapters operate on explicit `X::Any` values; the
+`EncryptAESGCMAny` and `DecryptAESGCMAny` names remain aliases. These use the same
 versioned authenticated AES-256-GCM envelope as Go's `EncryptAESGCM` and
 `DecryptAESGCM`. They require exactly 32 key bytes, use an OS-random 12-byte
 nonce, authenticate the `gcm1:` prefix, and reject malformed MessagePack or
 unauthenticated ciphertext. The `Any` helpers use Goose's explicitly owned
 `X::Any` values; the MessagePack helpers take and return encoded bytes rather
-than Go's implicit `any` values.
+than Go's implicit `any` values. Generated struct mapper decryptors use the
+Go-named adapters.
 
 The program root declares the AES modules alongside its existing Gotro imports:
 

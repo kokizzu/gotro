@@ -122,6 +122,12 @@ fn EncryptAESAny(value: X::Any&, key: const u8[:]) -> u8[>..], bool {
     return EncryptAESMsgpack(message, key), true;
 }
 
+// EncryptAES is the Go-named dynamic-value adapter for the legacy AES-CTR
+// envelope. Goose callers pass an explicit owned X::Any value.
+fn EncryptAES(value: X::Any&, key: const u8[:]) -> u8[>..], bool {
+    return EncryptAESAny(value, key);
+}
+
 // DecryptAESMsgpack reverses EncryptAESMsgpack and rejects malformed base62,
 // short envelopes, and plaintext that is not exactly one MessagePack value.
 fn DecryptAESMsgpack(encoded: const u8[:], key: const u8[:]) -> u8[>..], bool {
@@ -146,6 +152,11 @@ fn DecryptAESAny(encoded: const u8[:], key: const u8[:]) -> X::Any, bool {
     let message, decrypted = DecryptAESMsgpack(encoded, key);
     if !decrypted { return X::AnyInvalid(), false; }
     return X::AnyFromMsgp(message);
+}
+
+// DecryptAES is the Go-named adapter that returns a decrypted dynamic value.
+fn DecryptAES(encoded: const u8[:], key: const u8[:]) -> X::Any, bool {
+    return DecryptAESAny(encoded, key);
 }
 
 // EncryptAESGCMMsgpack emits Go's versioned AES-256-GCM MessagePack envelope.
@@ -173,6 +184,11 @@ fn EncryptAESGCMAny(value: X::Any&, key: const u8[:]) -> u8[>..], bool {
     return EncryptAESGCMMsgpack(X::AnyMessagePack(value), key);
 }
 
+// EncryptAESGCM is the Go-named authenticated adapter for an explicit X::Any.
+fn EncryptAESGCM(value: X::Any&, key: const u8[:]) -> u8[>..], bool {
+    return EncryptAESGCMAny(value, key);
+}
+
 // DecryptAESGCMMsgpack authenticates and decodes one Go-compatible gcm1
 // envelope. It rejects wrong keys, malformed base62, bad tags, and invalid
 // or trailing MessagePack bytes without exposing unauthenticated plaintext.
@@ -198,6 +214,11 @@ fn DecryptAESGCMAny(encoded: const u8[:], key: const u8[:]) -> X::Any, bool {
     let message, decrypted = DecryptAESGCMMsgpack(encoded, key);
     if !decrypted { return X::AnyInvalid(), false; }
     return X::AnyFromMsgp(message);
+}
+
+// DecryptAESGCM is the Go-named adapter that returns an authenticated X::Any.
+fn DecryptAESGCM(encoded: const u8[:], key: const u8[:]) -> X::Any, bool {
+    return DecryptAESGCMAny(encoded, key);
 }
 
 // EncryptPassword creates a Go x/crypto-compatible bcrypt hash at Go's

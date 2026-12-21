@@ -57,13 +57,13 @@ fn TtReplyRecordFromAny(value: X::Any&, out: TtReplyRecord&) -> bool {
 }
 
 fn TtReplyRecordDecryptAES(encrypted: const u8[:], key: const u8[:], out: TtReplyRecord&) -> bool {
-    let value, decrypted = SCrypto::DecryptAESAny(encrypted, key);
+    let value, decrypted = SCrypto::DecryptAES(encrypted, key);
     if !decrypted { return false; }
     return TtReplyRecordFromAny(value, out);
 }
 
 fn TtReplyRecordDecryptAESGCM(encrypted: const u8[:], key: const u8[:], out: TtReplyRecord&) -> bool {
-    let value, decrypted = SCrypto::DecryptAESGCMAny(encrypted, key);
+    let value, decrypted = SCrypto::DecryptAESGCM(encrypted, key);
     if !decrypted { return false; }
     return TtReplyRecordFromAny(value, out);
 }

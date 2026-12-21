@@ -19,7 +19,7 @@ fn main() {
     let gcm_key = "0123456789abcdef0123456789abcdef";
     let gcm_value, gcm_value_ok = X::AnyFromMsgp(gcm_message);
     assert(gcm_value_ok);
-    let gcm_encrypted, gcm_encrypt_ok = SCrypto::EncryptAESGCMAny(gcm_value, gcm_key);
+    let gcm_encrypted, gcm_encrypt_ok = SCrypto::EncryptAESGCM(gcm_value, gcm_key);
     assert(gcm_encrypt_ok);
     print("GOTRO_AES_GCM_CIPHERTEXT=", gcm_encrypted);
 
@@ -35,12 +35,12 @@ fn main() {
     S::MsgpAppendNil(gcm_nested_msg);
     let gcm_nested, gcm_nested_ok = X::AnyFromMsgp(gcm_nested_msg);
     assert(gcm_nested_ok);
-    let gcm_nested_encrypted, gcm_nested_encrypt_ok = SCrypto::EncryptAESGCMAny(gcm_nested, gcm_key);
+    let gcm_nested_encrypted, gcm_nested_encrypt_ok = SCrypto::EncryptAESGCM(gcm_nested, gcm_key);
     assert(gcm_nested_encrypt_ok);
     print("GOTRO_AES_GCM_NESTED_CIPHERTEXT=", gcm_nested_encrypted);
 
     let value = X::AnyString("Goose AES MessagePack round trip 世界");
-    let encrypted, encrypted_ok = SCrypto::EncryptAESAny(value, "gotro-test-key");
+    let encrypted, encrypted_ok = SCrypto::EncryptAES(value, "gotro-test-key");
     assert(encrypted_ok);
     print("GOTRO_AES_CIPHERTEXT=", encrypted);
 

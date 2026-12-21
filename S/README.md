@@ -99,10 +99,9 @@ data used by Go.
 legacy AES-CTR, MessagePack, and base62 envelope as Go's deprecated
 `EncryptAES` and `DecryptAES`. The Goose byte-oriented encryptor takes an
 already-encoded MessagePack value; build it with the `MsgpAppend*` functions.
-`SCrypto::EncryptAESAny` serializes an explicitly represented `X::Any` value
-before using that same envelope, matching Go's convenience path for supported
-dynamic values.
-`SCrypto::DecryptAESAny` decodes the envelope into tagged `X::Any` values,
+`SCrypto::EncryptAES` and `SCrypto::DecryptAES` are the Go-named adapters for
+explicit `X::Any` values. The existing `EncryptAESAny` and `DecryptAESAny`
+names remain available as aliases. The decrypt adapters return tagged `X::Any` values,
 including nested maps and arrays, which callers can inspect through the `X`
 API. Decoding into a custom Goose record still requires a caller-specific
 mapper. This legacy envelope is not authenticated and does not detect
@@ -113,9 +112,10 @@ with a random nonce and an authenticated `gcm1:` version prefix. Supply a
 securely generated 32-byte key; these functions intentionally reject short,
 long, or empty keys and do not treat passwords as encryption keys. The old
 AES-CTR helpers remain available to read existing data, but should not be used
-to encrypt new secrets. Goose exposes `EncryptAESGCMMsgpack`,
-`EncryptAESGCMAny`, `DecryptAESGCMMsgpack`, and `DecryptAESGCMAny` for the same
-authenticated envelope, using a 32-byte key and an OS-generated 12-byte nonce.
+to encrypt new secrets. Goose exposes `EncryptAESGCMMsgpack`, `DecryptAESGCMMsgpack`,
+and Go-named `EncryptAESGCM`/`DecryptAESGCM` adapters for explicit `X::Any`
+values. Existing `EncryptAESGCMAny` and `DecryptAESGCMAny` names remain aliases.
+All use a 32-byte key and an OS-generated 12-byte nonce.
 The MessagePack helper accepts one already-encoded value; the `Any` helpers
 encode/decode the owned dynamic value type.
 

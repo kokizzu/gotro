@@ -28,7 +28,7 @@ fn main() {
         S::MsgpAppendString(expected_message, fields[2]);
         let decrypted, decrypted_ok = SCrypto::DecryptAESGCMMsgpack(fields[1], fields[0]);
         assert(decrypted_ok && decrypted == expected_message);
-        let any_value, any_ok = SCrypto::DecryptAESGCMAny(fields[1], fields[0]);
+        let any_value, any_ok = SCrypto::DecryptAESGCM(fields[1], fields[0]);
         let any_text, any_text_ok = X::AnyAsString(any_value);
         assert(any_ok && any_text_ok && any_text == fields[2]);
         gcm_vectors++;
@@ -86,6 +86,14 @@ fn main() {
     let any_decrypted, any_decrypt_ok = SCrypto::DecryptAESAny(any_encrypted, "gotro-test-key");
     let any_decrypted_text, any_text_ok = X::AnyAsString(any_decrypted);
     assert(any_decrypt_ok && any_text_ok && any_decrypted_text == "Goose AES Any round trip 世界");
+    let go_named_aes, go_named_aes_ok = SCrypto::EncryptAES(any_message, "gotro-test-key");
+    let go_named_aes_value, go_named_aes_decrypt_ok = SCrypto::DecryptAES(go_named_aes, "gotro-test-key");
+    assert(go_named_aes_ok && go_named_aes_decrypt_ok);
+    assert(X::AnyMessagePack(go_named_aes_value) == X::AnyMessagePack(any_message));
+    let go_named_gcm, go_named_gcm_ok = SCrypto::EncryptAESGCM(any_message, "0123456789abcdef0123456789abcdef");
+    let go_named_gcm_value, go_named_gcm_decrypt_ok = SCrypto::DecryptAESGCM(go_named_gcm, "0123456789abcdef0123456789abcdef");
+    assert(go_named_gcm_ok && go_named_gcm_decrypt_ok);
+    assert(X::AnyMessagePack(go_named_gcm_value) == X::AnyMessagePack(any_message));
 
     let invalid_aes_any = X::AnyInvalid();
     let invalid_aes_ciphertext, invalid_aes_encrypt_ok = SCrypto::EncryptAESAny(invalid_aes_any, "gotro-test-key");
@@ -94,7 +102,7 @@ fn main() {
     let go_ciphertext = "AmBhpK0eOgxN9znnXcblgsgq3z2P36GBxXOQnPOjb55dqEhgdHD8gIlHcoBGWQhEQ4ADKggBEIAAA";
     let go_plaintext, go_ok = SCrypto::DecryptAESMsgpack(go_ciphertext, "gotro-test-key");
     assert(go_ok && go_plaintext == message);
-    let go_any, go_any_ok = SCrypto::DecryptAESAny(go_ciphertext, "gotro-test-key");
+    let go_any, go_any_ok = SCrypto::DecryptAES(go_ciphertext, "gotro-test-key");
     let go_any_text, go_any_text_ok = X::AnyAsString(go_any);
     assert(go_any_ok && go_any_text_ok && go_any_text == "Goose AES MessagePack round trip 世界");
 

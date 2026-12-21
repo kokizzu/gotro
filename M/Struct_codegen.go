@@ -208,12 +208,12 @@ func GenerateGooseStructMapperSource(source []byte, options GooseStructMapperOpt
 
 func gooseMapperWriteCryptoAdapters(output *strings.Builder, mapped *gooseStructMapperStruct) {
 	fmt.Fprintf(output, "fn %sDecryptAES(encrypted: const u8[:], key: const u8[:], out: %s&) -> bool {\n", mapped.gooseName, mapped.gooseName)
-	output.WriteString("    let value, decrypted = SCrypto::DecryptAESAny(encrypted, key);\n")
+	output.WriteString("    let value, decrypted = SCrypto::DecryptAES(encrypted, key);\n")
 	output.WriteString("    if !decrypted { return false; }\n")
 	fmt.Fprintf(output, "    return %sFromAny(value, out);\n", mapped.gooseName)
 	output.WriteString("}\n\n")
 	fmt.Fprintf(output, "fn %sDecryptAESGCM(encrypted: const u8[:], key: const u8[:], out: %s&) -> bool {\n", mapped.gooseName, mapped.gooseName)
-	output.WriteString("    let value, decrypted = SCrypto::DecryptAESGCMAny(encrypted, key);\n")
+	output.WriteString("    let value, decrypted = SCrypto::DecryptAESGCM(encrypted, key);\n")
 	output.WriteString("    if !decrypted { return false; }\n")
 	fmt.Fprintf(output, "    return %sFromAny(value, out);\n", mapped.gooseName)
 	output.WriteString("}\n\n")
