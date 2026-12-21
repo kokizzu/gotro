@@ -7718,6 +7718,81 @@ fn posts_format(values: X::Any&, separator: const u8[:], max_bytes: i64) -> u8[>
     return result, true;
 }
 
+// SessionString and SessionNewlineString format one caller-owned session's
+// dynamic map like W.Session.String and NewlineString. A nil value map formats
+// as empty; a non-map or unsupported value reports false.
+fn SessionString(state: SessionState&) -> u8[>..], bool {
+    if X::AnyKind(state.Values) == X::AnyKindNil { return [], true; }
+    return M::Pretty(state.Values, " | ");
+}
+
+fn SessionNewlineString(state: SessionState&) -> u8[>..], bool {
+    if X::AnyKind(state.Values) == X::AnyKindNil { return [], true; }
+    return M::Pretty(state.Values, "\n\t");
+}
+
+// SessionHeaderString matches W.Session.HeaderString over the fields Goose
+// keeps in SessionState.
+fn SessionHeaderString(state: SessionState&) -> u8[>..] {
+    return str(
+        M::GetStr(state.Values, "id"),
+        "\n\tUserAgent: ", state.UserAgent,
+        "\n\tSessionKey: ", state.Key,
+    );
+}
+
+// RequestLogStr matches W.Context.RequestLogStr without sending it to a
+// process-global logger. Request, session, and parsed post values remain owned
+// by the caller.
+fn RequestLogStr(req: const http::Request&, state: SessionState&, posts: X::Any&) -> u8[>..], bool {
+    let posts_text, posts_valid = PostsNewlineString(posts);
+    let session_text, session_valid = SessionNewlineString(state);
+    if !posts_valid || !session_valid { return [], false; }
+    var path = RequestURLPath(req);
+    if path.len == 0 { path = "/"; }
+    let method = if RequestIsAjax(req) { "POST" } else { "GET" };
+    return str(
+        state.IpAddress, " | ", SessionHeaderString(state), "\n",
+        "Referrer: ", RequestReferer(req), "\n",
+        method, " ", path, "\n\t", posts_text,
+        "\nSession:\n\t", session_text,
+    ), true;
+}
+
+// RequestDebugStr matches W.Context.RequestDebugStr with the caller supplying
+// the request's captured local timestamp because Goose has no live W.Context.
+fn RequestDebugStr(
+    req:       const http::Request&, state: SessionState&, posts: X::Any&, title: const u8[:],
+    date_time: const u8[:],
+) -> u8[>..], bool {
+    let posts_text, posts_valid = PostsString(posts);
+    let session_text, session_valid = SessionString(state);
+    if !posts_valid || !session_valid { return [], false; }
+    var path = RequestURLPath(req);
+    if path.len == 0 { path = "/"; }
+    let method = if RequestIsAjax(req) { "POST" } else { "GET" };
+    return str(
+        state.IpAddress, S::WebBR, state.UserAgent, S::WebBR, title, S::WebBR,
+        date_time, S::WebBR, method, " ", path, S::WebBR,
+        "Session: ", session_text, S::WebBR,
+        posts_text, S::WebBR, S::WebBR,
+    ), true;
+}
+
+// RequestHtmlStr matches W.Context.RequestHtmlStr with a caller-owned local
+// timestamp, keeping the formatting deterministic and the clock explicit.
+fn RequestHtmlStr(
+    req: const http::Request&, state: SessionState&, date_time: const u8[:],
+) -> u8[>..], bool {
+    let session_text, session_valid = SessionString(state);
+    if !session_valid { return [], false; }
+    return str(
+        "Request Path: ", RequestURL(req), S::WebBR,
+        "Server Time: ", date_time, S::WebBR,
+        "Session: ", session_text, S::WebBR,
+    ), true;
+}
+
 fn posts_map_key_less(values: X::Any&, left_index: i64, right_index: i64) -> bool {
     let left_key, _, left_valid = X::AnyMapEntry(values, left_index);
     let right_key, _, right_valid = X::AnyMapEntry(values, right_index);

@@ -406,15 +406,19 @@ so long secrets are not partially exposed.
 W2 ports the request and data helpers from the deprecated `W` package, not its
 application-wide engine. `RequestPostFields`, `PostsGetJson*`, and
 `RouteParamJsonMap` cover the corresponding form, JSON, and route-value cases.
-`W.Session.String`/`NewlineString`/`HeaderString` and
-`W.Context.RequestLogStr`/`RequestDebugStr`/`RequestHtmlStr` remain app-owned
-formatting: they combine session and request data, and the Go session header
-formatter includes the raw session key. W2 leaves log selection
-and redaction to the application. The process-global `W.Engine`, middleware
-ordering and `Next`, error-page/layout orchestration, and server lifecycle also
-remain application-owned; W2 provides composable request, response, route,
-session, and template primitives. `W.Engine.MinifyAssets` is a Go build-time
-step using `tdewolff/minify`; W2 does not provide a Goose asset minifier.
+`SessionString`, `SessionNewlineString`, and `SessionHeaderString` format the
+caller-owned `SessionState` like Go's session methods. `RequestLogStr`,
+`RequestDebugStr`, and `RequestHtmlStr` combine parsed request metadata, session
+state, and decoded form values like Go's `W.Context` formatters; debug and HTML
+formatters take the local date/time text explicitly, while the session and
+request formatting helpers that process dynamic maps return a validity flag.
+`RequestLogStr` returns text without
+selecting or invoking a process-global logger. The process-global `W.Engine`,
+middleware ordering and `Next`, error-page/layout orchestration, and server
+lifecycle remain application-owned; W2 provides composable request, response,
+route, session, template, and diagnostic primitives. `W.Engine.MinifyAssets`
+is a Go build-time step using `tdewolff/minify`; W2 does not provide a Goose
+asset minifier.
 
 The basic net/http-style accessors live in the `W2/http` module
 (`W2/http/W2Http.goose`), in the `W2Http` namespace, separate from W2's route

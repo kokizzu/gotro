@@ -1,4 +1,4 @@
-.PHONY: test-w2-cookie-limit
+.PHONY: test-w2-cookie-limit test-w2-diagnostics-parity
 
 # Runtime contract tests for the generated W2 JavaScript REST client.
 test-w2-js-client:
@@ -80,6 +80,11 @@ test-w2-mail:
 test-w2-session:
 	go test -count=1 ./W -run '^TestSessionCoverage$$'
 	$(MAKE) -s goose-test-file TEST_FILE=W2/Session_test.goose
+
+# Go/Goose parity for W session and request diagnostic string formatting.
+test-w2-diagnostics-parity:
+	go test -count=1 ./W -run '^TestRequestDiagnosticsParity$$'
+	$(MAKE) -s goose-test-file TEST_FILE=W2/RequestDiagnostics_test.goose
 
 # Full supported Go/Goose net/http parity plus local client and server integrations.
 test-w2-net-http:
