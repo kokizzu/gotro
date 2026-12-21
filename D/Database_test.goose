@@ -13,6 +13,12 @@ import json;
 import os;
 
 fn main() {
+    assert(D::REDIS == "Rd");
+    assert(D::SCYLLA == "Sc");
+    assert(D::POSTGRE == "Pg");
+    assert(D::DUMMY == "Du");
+    assert(D::ARANGO == "Ar");
+    assert(D::AEROSP == "As");
     assert(D::WhereIn(["a", "b"]) == " IN ('a','b')");
     assert(D::WhereIn(["O'Brien"]) == " IN ('O&apos;Brien')");
     assert(D::WhereInStrIds(["1", "2"]) == " IN ('1','2')");

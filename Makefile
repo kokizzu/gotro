@@ -3,6 +3,7 @@
 .PHONY: test-x-any-time-parity
 .PHONY: test-time-iso-parity
 .PHONY: test-dummy-session-parity
+.PHONY: test-d-adapter-names-parity
 .PHONY: test-postgres-session-parity test-postgres-query-cache-parity
 .PHONY: test-postgres-any-crud-parity
 .PHONY: test-ramcache-prefix-parity
@@ -24,6 +25,11 @@ test-time-iso-parity:
 test-dummy-session-parity:
 	go test -count=1 ./D -run '^TestDummySession'
 	$(MAKE) -s goose-test-file TEST_FILE=D/Dummy/Dummy_test.goose
+
+# Match Go's exported adapter-name constants in Goose D.
+test-d-adapter-names-parity:
+	go test -count=1 ./D -run '^TestAdapterNameConstants$$'
+	$(MAKE) -s goose-test-file TEST_FILE=D/Database_test.goose
 
 # Full focused Go/Goose parity check for RamCache behavior.
 test-ramcache-parity:

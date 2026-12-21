@@ -4,6 +4,13 @@ import S from "../S";
 
 namespace D;
 
+const REDIS:   u8[:] = "Rd";
+const SCYLLA:  u8[:] = "Sc";
+const POSTGRE: u8[:] = "Pg";
+const DUMMY:   u8[:] = "Du";
+const ARANGO:  u8[:] = "Ar";
+const AEROSP:  u8[:] = "As";
+
 // These builders preserve Gotro's legacy quoted-IN syntax. They do not bind
 // parameters and must not be treated as safe substitutes for prepared queries.
 fn WhereIn(values: const u8[:][:]) -> u8[>..] {
