@@ -407,7 +407,8 @@ W2 ports the request and data helpers from the deprecated `W` package, not its
 application-wide engine. `RequestPostFields`, `PostsGetJson*`, and
 `RouteParamJsonMap` cover the corresponding form, JSON, and route-value cases.
 `SessionString`, `SessionNewlineString`, and `SessionHeaderString` format the
-caller-owned `SessionState` like Go's session methods. `RequestLogStr`,
+caller-owned `SessionState` like Go's session methods. `SessionIsWebMaster`
+checks the session email against the caller-supplied webmaster map. `RequestLogStr`,
 `RequestDebugStr`, and `RequestHtmlStr` combine parsed request metadata, session
 state, and decoded form values like Go's `W.Context` formatters; debug and HTML
 formatters take the local date/time text explicitly, while the session and

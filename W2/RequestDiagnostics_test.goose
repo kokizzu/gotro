@@ -1,6 +1,7 @@
 import std;
 import A from "../A";
 import B from "../B";
+import dictionary;
 import F from "../F";
 import I from "../I";
 import http from "github.com/kaitk/goose-http@v0.5.10";
@@ -38,6 +39,15 @@ fn main() {
     assert(session_inline_valid && session_inline == "email ada@example.test | id 7 | role admin | ");
     assert(session_newline_valid && session_newline == "email ada@example.test\n\tid 7\n\trole admin\n\t");
     assert(W2::SessionHeaderString(session) == "7\n\tUserAgent: Agent/1\n\tSessionKey: token");
+    var webmasters = dictionary<const u8[:], const u8[:]> {};
+    webmasters.insert("ada@example.test", "site team");
+    assert(W2::SessionIsWebMaster(session, webmasters));
+    var other_webmasters = dictionary<const u8[:], const u8[:]> {};
+    other_webmasters.insert("other@example.test", "site team");
+    assert(!W2::SessionIsWebMaster(session, other_webmasters));
+    var empty_webmaster = dictionary<const u8[:], const u8[:]> {};
+    empty_webmaster.insert("ada@example.test", "");
+    assert(!W2::SessionIsWebMaster(session, empty_webmaster));
 
     let request_log, request_log_valid = W2::RequestLogStr(request, session, posts);
     let expected_log = str(

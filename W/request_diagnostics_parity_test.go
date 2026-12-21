@@ -36,6 +36,20 @@ func TestRequestDiagnosticsParity(t *testing.T) {
 	if got, want := session.HeaderString(), "7\n\tUserAgent: Agent/1\n\tSessionKey: token"; got != want {
 		t.Fatalf("Session.HeaderString() = %q, want %q", got, want)
 	}
+	previousWebmasters := Webmasters
+	defer func() { Webmasters = previousWebmasters }()
+	Webmasters = M.SS{"ada@example.test": "site team"}
+	if !ctx.IsWebMaster() {
+		t.Fatal("Context.IsWebMaster() = false for a configured session email")
+	}
+	Webmasters = M.SS{"other@example.test": "site team"}
+	if ctx.IsWebMaster() {
+		t.Fatal("Context.IsWebMaster() = true for an unconfigured session email")
+	}
+	Webmasters = M.SS{"ada@example.test": ""}
+	if ctx.IsWebMaster() {
+		t.Fatal("Context.IsWebMaster() = true for an empty configured webmaster value")
+	}
 
 	wantLog := "192.0.2.5 | 7\n\tUserAgent: Agent/1\n\tSessionKey: token\n" +
 		"Referrer: https://ref.example/\nPOST /items/42\n\ta one\n\tpass ******\n\tz last\n\t" +

@@ -7741,6 +7741,14 @@ fn SessionHeaderString(state: SessionState&) -> u8[>..] {
     );
 }
 
+// SessionIsWebMaster matches W.Context.IsWebMaster with the application-owned
+// Go W.Webmasters map passed explicitly instead of read from a global.
+fn SessionIsWebMaster(
+    state: SessionState&, webmasters: dictionary<const u8[:], const u8[:]>&,
+) -> bool {
+    return M::GetStr(webmasters, M::GetStr(state.Values, "email")).len > 0;
+}
+
 // RequestLogStr matches W.Context.RequestLogStr without sending it to a
 // process-global logger. Request, session, and parsed post values remain owned
 // by the caller.
