@@ -224,6 +224,67 @@ func TestToMsgpDynamic64BitIntegerWire(t *testing.T) {
 	}
 }
 
+func TestFromMsgpDynamicInterfaceIntegerWidths(t *testing.T) {
+	tests := []struct {
+		name      string
+		wire      []byte
+		want      any
+		reencoded []byte
+	}{
+		{"positive fixint", []byte{0x01}, int8(1), []byte{0xD0, 0x01}},
+		{"negative fixint", []byte{0xFF}, int8(-1), []byte{0xD0, 0xFF}},
+		{"uint8", []byte{0xCC, 0x01}, uint8(1), []byte{0xCC, 0x01}},
+		{"uint16", []byte{0xCD, 0x00, 0x01}, uint16(1), []byte{0xCD, 0x00, 0x01}},
+		{"uint32", []byte{0xCE, 0x00, 0x00, 0x00, 0x01}, uint32(1), []byte{0xCE, 0x00, 0x00, 0x00, 0x01}},
+		{"uint64", []byte{0xCF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01}, uint64(1), []byte{0xCF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01}},
+		{"int8", []byte{0xD0, 0xFF}, int8(-1), []byte{0xD0, 0xFF}},
+		{"int16", []byte{0xD1, 0xFF, 0xFF}, int16(-1), []byte{0xD1, 0xFF, 0xFF}},
+		{"int32", []byte{0xD2, 0xFF, 0xFF, 0xFF, 0xFF}, int32(-1), []byte{0xD2, 0xFF, 0xFF, 0xFF, 0xFF}},
+		{"int64", []byte{0xD3, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF}, int64(-1), []byte{0xD3, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			var got any
+			if !FromMsgp(test.wire, &got) {
+				t.Fatalf("FromMsgp rejected % X", test.wire)
+			}
+			if reflect.TypeOf(got) != reflect.TypeOf(test.want) || !reflect.DeepEqual(got, test.want) {
+				t.Fatalf("decoded type/value mismatch: want %T(%v), got %T(%v)", test.want, test.want, got, got)
+			}
+			if gotWire := ToMsgp(got); !bytes.Equal(gotWire, test.reencoded) {
+				t.Fatalf("re-encoded marker mismatch: want % X, got % X", test.reencoded, gotWire)
+			}
+		})
+	}
+
+	var trailing any
+	if !FromMsgp([]byte{0xCC, 0x01, 0x02}, &trailing) || !reflect.DeepEqual(trailing, uint8(1)) {
+		t.Fatalf("FromMsgp should decode one value and ignore trailing bytes: %#v", trailing)
+	}
+	if got, want := ToMsgp(trailing), []byte{0xCC, 0x01}; !bytes.Equal(got, want) {
+		t.Fatalf("trailing scalar decode mismatch: want % X, got % X", want, got)
+	}
+	var trailingMalformed any
+	if !FromMsgp([]byte{0x01, 0xD9}, &trailingMalformed) || !reflect.DeepEqual(trailingMalformed, int8(1)) {
+		t.Fatalf("FromMsgp should ignore malformed bytes after its first value: %#v", trailingMalformed)
+	}
+	var malformedNested any
+	if FromMsgp([]byte{0x91}, &malformedNested) {
+		t.Fatal("FromMsgp accepted an incomplete nested value")
+	}
+
+	var nested any
+	if !FromMsgp([]byte{0x91, 0x01, 0x02}, &nested) {
+		t.Fatal("FromMsgp should decode a nested value before trailing bytes")
+	}
+	if got, want := nested, []any{int8(1)}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("nested decoded type mismatch: want=%#v, got=%#v", want, got)
+	}
+	if got, want := ToMsgp(nested), []byte{0x91, 0xD0, 0x01}; !bytes.Equal(got, want) {
+		t.Fatalf("nested re-encoded marker mismatch: want % X, got % X", want, got)
+	}
+}
+
 func TestStringBoolAndArrayConverters(t *testing.T) {
 	if ToS(12) != `12` || ToS(true) != `true` || ToS([]byte("abc")) != `abc` || ToS(testStringer{}) != `stringer` {
 		t.Fatalf("ToS mismatch")

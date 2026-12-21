@@ -1017,17 +1017,21 @@ arrays, maps, extensions, Float32 values, and NaNs use an owned MessagePack
 fallback. The old MessagePack-buffer-only `Any` implementation has been
 removed. Existing `X::Any*` constructors, accessors, and container helpers
 remain available. Goose `i64` and `u64` MessagePack values use fixed-width
-markers matching Go `int64` and `uint64`; other scalar output is canonical.
+markers matching Go `int64` and `uint64`; `AnyIntegerBits` reports widths
+preserved when decoding Go's `int8`/`int16`/`int32` and unsigned equivalents.
+Positive and negative fixints decode like Go's `DecodeInterface` as `int8` and
+re-encode with the `int8` marker. `AnyFromMsgp` consumes the first value and
+ignores trailing bytes like Go `FromMsgp`; malformed first values still fail.
 Go native `int`/`uint` may use compact markers, which Goose's 64-bit fields do
 not distinguish from explicit 64-bit integers. Directly supplied compound and
-fallback values retain their input bytes; container builders encode new scalar
-children and signed/unsigned integer keys with the same Go-compatible 64-bit
-markers, and mutations retain untouched entry bytes while writing a canonical
-container header. The current Goose C backend cannot bind resizable ADT
-payloads, so `Any` keeps a C-like enum
-tag, a shared `u64` slot for bool/signed/unsigned values, a separate `f64` slot,
-and one resizable payload buffer. `AnyKind` groups Float32 and Float64 as floats; `AnyIsFloat32`
-checks whether a value retains the Float32 wire width. `AnyKind` keeps its
+fallback values retain the first value's input bytes; container builders encode
+new scalar children and signed/unsigned integer keys with the same Go-compatible
+64-bit markers, and mutations retain untouched entry bytes while writing a
+canonical container header. The current Goose C backend cannot bind resizable
+ADT payloads, so `Any` keeps a C-like enum tag, a shared `u64` slot for
+bool/signed/unsigned values, a separate `f64` slot, and one resizable payload
+buffer. `AnyKind` groups Float32 and Float64 as floats; `AnyIsFloat32` checks
+whether a value retains the Float32 wire width. `AnyKind` keeps its
 existing `i64` return type for API compatibility. `AnyFromJsonExact` also
 preserves decimal, exponent, and out-of-range integer tokens as
 `AnyKindJsonNumber`; callers can inspect the original spelling with

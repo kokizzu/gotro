@@ -58,8 +58,8 @@ fn main() {
     let _, wrong_msgp_key = X::AnyStringMapFromMsgp("\x81\x01\x00");
     let _, malformed_msgp = X::AnyStringMapFromMsgp("\x81");
     assert(!wrong_msgp_root && !wrong_msgp_key && !malformed_msgp);
-    let _, strict_generic_msgp = X::AnyFromMsgp(msgp_source);
-    assert(!strict_generic_msgp);
+    let generic_msgp, generic_msgp_ok = X::AnyFromMsgp(msgp_source);
+    assert(generic_msgp_ok && X::AnyKind(generic_msgp) == X::AnyKindMap);
     let generic_json_integer, generic_json_valid = X::AnyFromJson("-7");
     assert(generic_json_valid && X::AnyKind(generic_json_integer) == X::AnyKindInt);
     let generic_map_integer, generic_map_valid = X::AnyMapFromJson("{\"n\":7}");
@@ -69,6 +69,6 @@ fn main() {
     let integer_key_value, integer_key_found = X::AnyMapGetInt(integer_key_map, 1);
     let integer_key_number, integer_key_number_valid = X::AnyAsInt(integer_key_value);
     assert(integer_key_map_valid && integer_key_found && integer_key_number_valid && integer_key_number == 2);
-    let _, strict_generic_map_msgp = X::AnyMapFromMsgp("\x80\x00");
-    assert(!strict_generic_map_msgp);
+    let generic_map_with_trailing, generic_map_with_trailing_ok = X::AnyMapFromMsgp("\x80\x00");
+    assert(generic_map_with_trailing_ok && X::AnyKind(generic_map_with_trailing) == X::AnyKindMap && X::AnyToMsgp(generic_map_with_trailing) == "\x80");
 }

@@ -318,27 +318,58 @@ fn AnyKind(value: Any&) -> i64 {
     return AnyKindInvalid;
 }
 
+// AnyIntegerBits reports the decoded or stored integer width, or zero for
+// values that are not signed or unsigned integers.
+fn AnyIntegerBits(value: Any&) -> i64 {
+    let kind = AnyKind(value);
+    if kind != AnyKindInt && kind != AnyKindUInt { return 0; }
+    if value.kind == AnyTag.Int || value.kind == AnyTag.UInt { return 64; }
+    if value.kind != AnyTag.MessagePack || value.data.len == 0 { return 0; }
+    let code = value.data[0];
+    if code == 0xCC || code == 0xD0 { return 8; }
+    if code == 0xCD || code == 0xD1 { return 16; }
+    if code == 0xCE || code == 0xD2 { return 32; }
+    if code == 0xCF || code == 0xD3 { return 64; }
+    return 0;
+}
+
 fn AnyIsNull(value: Any&) -> bool {
     return AnyKind(value) == AnyKindNil;
 }
 
-// AnyFromMsgp decodes MessagePack scalars into typed fields. Arrays, maps,
-// extensions, Float32 values, and NaNs remain exact owned MessagePack values.
-// Re-encoding other scalars uses their canonical MessagePack marker.
+// AnyFromMsgp decodes the first MessagePack value and ignores trailing bytes,
+// like Go's msgpack.Unmarshal. Integer widths smaller than 64 bits and compound
+// values remain owned MessagePack data; Float32 and NaN wire values are kept.
 fn AnyFromMsgp(source: const u8[:]) -> Any, bool {
     let end, valid = S::MsgpValueEnd(source, 0);
-    if !valid || end != source.len { return Any { .. }, false; }
+    if !valid { return Any { .. }, false; }
+    if source[0] <= 0x7F || source[0] >= 0xE0 {
+        var encoded: u8[>..] = [];
+        encoded.push(0xD0);
+        encoded.push(source[0]);
+        return Any { kind: AnyTag.MessagePack, data: encoded, .. }, true;
+    }
     let decoded, decoded_ok = S::MsgpReadValue(source, 0);
     if !decoded_ok { return Any { .. }, false; }
     if decoded.kind == AnyKindNil { return AnyNull(), true; }
     if decoded.kind == AnyKindBool { return AnyBool(decoded.boolean), true; }
-    if decoded.kind == AnyKindInt { return AnyInt(decoded.signed), true; }
-    if decoded.kind == AnyKindUInt { return AnyUInt(decoded.unsigned), true; }
+    if decoded.kind == AnyKindInt {
+        if source[0] == 0xD3 { return AnyInt(decoded.signed), true; }
+        var encoded: u8[>..] = [];
+        encoded.append(source[0..end]);
+        return Any { kind: AnyTag.MessagePack, data: encoded, .. }, true;
+    }
+    if decoded.kind == AnyKindUInt {
+        if source[0] == 0xCF { return AnyUInt(decoded.unsigned), true; }
+        var encoded: u8[>..] = [];
+        encoded.append(source[0..end]);
+        return Any { kind: AnyTag.MessagePack, data: encoded, .. }, true;
+    }
     if decoded.kind == AnyKindFloat {
         // Preserve float32's wire width and NaN payloads in the fallback arm.
         if source[0] == 0xCA || decoded.floating != decoded.floating {
             var encoded: u8[>..] = [];
-            encoded.append(source);
+            encoded.append(source[0..end]);
             return Any { kind: AnyTag.MessagePack, data: encoded, .. }, true;
         }
         return AnyFloat(decoded.floating), true;
@@ -350,7 +381,7 @@ fn AnyFromMsgp(source: const u8[:]) -> Any, bool {
         return AnyBinary(source[decoded.bytes_start..decoded.bytes_start + decoded.bytes_len]), true;
     }
     var encoded: u8[>..] = [];
-    encoded.append(source);
+    encoded.append(source[0..end]);
     return Any { kind: AnyTag.MessagePack, data: encoded, .. }, true;
 }
 
@@ -1381,6 +1412,14 @@ recursive fn x_any_json_normalize_parsed_msgp(
     if depth > 64 { return offset, false; }
     let value, valid = S::MsgpReadValue(source, offset);
     if !valid { return offset, false; }
+    if value.kind == AnyKindInt {
+        any_msgp_append_int64(output, value.signed);
+        return value.next, true;
+    }
+    if value.kind == AnyKindUInt {
+        any_msgp_append_uint64(output, value.unsigned);
+        return value.next, true;
+    }
     if value.kind == AnyKindString {
         let start = value.bytes_start;
         let end = start + value.bytes_len;
@@ -1456,12 +1495,12 @@ fn x_any_json_append_exact_number(output: u8[>..]&, token: const u8[:]) -> bool 
     if !has_fraction_or_exponent && token != "-0" {
         if token[0] == '-' {
             let signed, valid = parse_int(token, 10);
-            if valid { S::MsgpAppendInt(output, signed); return true; }
+            if valid { any_msgp_append_int64(output, signed); return true; }
         } else {
             let signed, signed_valid = parse_int(token, 10);
-            if signed_valid { S::MsgpAppendInt(output, signed); return true; }
+            if signed_valid { any_msgp_append_int64(output, signed); return true; }
             let unsigned, unsigned_valid = parse_uint(token, 10);
-            if unsigned_valid { S::MsgpAppendUInt(output, unsigned); return true; }
+            if unsigned_valid { any_msgp_append_uint64(output, unsigned); return true; }
         }
     }
     S::MsgpAppendExtension(output, AnyJsonNumberExtension, token);

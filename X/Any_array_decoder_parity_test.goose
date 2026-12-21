@@ -61,8 +61,8 @@ fn main() {
     let _, wrong_msgp_root = X::AnyDynamicArrayFromMsgp("\x80");
     let _, malformed_msgp = X::AnyDynamicArrayFromMsgp("\x92\x01");
     assert(!wrong_msgp_root && !malformed_msgp);
-    let _, strict_generic_msgp = X::AnyFromMsgp("\x90\x00");
-    assert(!strict_generic_msgp);
+    let generic_msgp, generic_msgp_ok = X::AnyFromMsgp("\x90\x00");
+    assert(generic_msgp_ok && X::AnyKind(generic_msgp) == X::AnyKindArray && X::AnyToMsgp(generic_msgp) == "\x90");
     var packed_values = X::AnyArray { .. };
     assert(X::AnyArrayFromJson(packed_values, "[9]") && X::AnyArrayLen(packed_values) == 1);
     let packed_number, packed_number_found = X::AnyArrayAt(packed_values, 0);
