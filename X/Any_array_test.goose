@@ -37,6 +37,12 @@ fn assert_msx_matches_array(values: A::MSX&, expected: X::AnyArray&) {
     }
 }
 
+fn assert_msx_json_matches_array(values: A::MSX&, expected: X::AnyArray&) {
+    let actual_json, actual_valid = X::MSXToJson(values);
+    let expected_json, expected_valid = X::AnyArrayToJson(expected);
+    assert(actual_valid && expected_valid && actual_json == expected_json);
+}
+
 fn main() {
     var values = X::AnyArray { .. };
     let null_value = X::AnyNull();
@@ -171,7 +177,13 @@ fn main() {
     assert(json_valid && json_text == "[\"array\",8,false]");
     var from_json = X::AnyArray { .. };
     assert(X::AnyArrayFromJson(from_json, json_text));
-    assert(X::AnyArrayToMsgp(from_json) == X::AnyArrayToMsgp(json_values));
+    let from_json_text, from_json_valid = X::AnyArrayToJson(from_json);
+    assert(from_json_valid && from_json_text == json_text);
+    let from_json_number, from_json_number_valid = X::AnyArrayAt(from_json, 1);
+    let from_json_number_kind = X::AnyKind(from_json_number);
+    assert(from_json_number_valid
+        && (from_json_number_kind == X::AnyKindInt || from_json_number_kind == X::AnyKindUInt)
+        && X::ToI(from_json_number) == 8);
     assert(!X::AnyArrayFromJson(from_json, "{}") && X::AnyArrayLen(from_json) == 3);
 
     var large = X::AnyArray { .. };
@@ -246,7 +258,7 @@ fn main() {
     assert(nullable_map_msgp == X::AnyMessagePack(nullable_reference));
     var nullable_from_json = A::MSX { .. };
     assert(X::MSXFromJson(nullable_from_json, nullable_map_json));
-    assert(X::MSXToMsgp(nullable_from_json) == nullable_map_msgp);
+    assert(X::MSXToJson(nullable_from_json) == nullable_map_json);
     var nullable_from_msgp = A::MSX { .. };
     assert(X::MSXFromMsgp(nullable_from_msgp, nullable_map_msgp));
     assert(X::MSXToJson(nullable_from_msgp) == nullable_map_json);
@@ -261,7 +273,7 @@ fn main() {
     var parsed_map_array = A::MSX { .. };
     assert(X::MSXFromJson(parsed_map_array, map_array_json));
     assert(X::MSXLen(parsed_map_array) == 2);
-    assert(X::MSXToMsgp(parsed_map_array) == map_array_msgp);
+    assert(X::MSXToJson(parsed_map_array) == map_array_json);
     var parsed_map_array_msgp = A::MSX { .. };
     assert(X::MSXFromMsgp(parsed_map_array_msgp, map_array_msgp));
     assert(X::MSXToJson(parsed_map_array_msgp) == map_array_json);
@@ -364,7 +376,7 @@ fn main() {
             assert(edited_json_ok);
             var edited_json_roundtrip = A::MSX { .. };
             assert(X::MSXFromJson(edited_json_roundtrip, edited_json));
-            assert_msx_matches_array(edited_json_roundtrip, edited_reference);
+            assert_msx_json_matches_array(edited_json_roundtrip, edited_reference);
         }
     }
     print("Gotro Goose X AnyArray tests: ok");
