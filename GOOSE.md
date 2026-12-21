@@ -1037,6 +1037,9 @@ removed. Existing `X::Any*` constructors, accessors, and container helpers
 remain available. Goose `i64` and `u64` MessagePack values use fixed-width
 markers matching Go `int64` and `uint64`; `AnyIntegerBits` reports widths
 preserved when decoding Go's `int8`/`int16`/`int32` and unsigned equivalents.
+Direct `X::ToMsgp` scalar overloads preserve Go's MessagePack marker for each
+integer width, Float32/64, booleans, and strings. Goose's `u8[:]` overload is a
+string; `X::AnyBinary` retains binary semantics.
 Positive and negative fixints decode like Go's `DecodeInterface` as `int8` and
 re-encode with the `int8` marker. `AnyFromMsgp` consumes the first value and
 ignores trailing bytes like Go `FromMsgp`; malformed first values still fail.

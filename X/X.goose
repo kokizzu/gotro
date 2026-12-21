@@ -3060,6 +3060,76 @@ fn ToAF(any_arr: AnyArray&) -> f64[>..] {
     return result;
 }
 
+fn ToMsgp(value: u8[:]) -> u8[>..] {
+    var encoded: u8[>..] = [];
+    S::MsgpAppendString(encoded, value);
+    return encoded;
+}
+
+fn ToMsgp(value: bool) -> u8[>..] {
+    var encoded: u8[>..] = [];
+    S::MsgpAppendBool(encoded, value);
+    return encoded;
+}
+
+fn ToMsgp(value: i8) -> u8[>..] {
+    var encoded: u8[>..] = [0xD0];
+    encoded.push(value as! u8);
+    return encoded;
+}
+
+fn ToMsgp(value: i16) -> u8[>..] {
+    var encoded: u8[>..] = [0xD1];
+    binary::write_i16be(encoded, value);
+    return encoded;
+}
+
+fn ToMsgp(value: i32) -> u8[>..] {
+    var encoded: u8[>..] = [0xD2];
+    binary::write_i32be(encoded, value);
+    return encoded;
+}
+
+fn ToMsgp(value: i64) -> u8[>..] {
+    var encoded: u8[>..] = [];
+    any_msgp_append_int64(encoded, value);
+    return encoded;
+}
+
+fn ToMsgp(value: u8) -> u8[>..] {
+    return [0xCC, value];
+}
+
+fn ToMsgp(value: u16) -> u8[>..] {
+    var encoded: u8[>..] = [0xCD];
+    binary::write_u16be(encoded, value);
+    return encoded;
+}
+
+fn ToMsgp(value: u32) -> u8[>..] {
+    var encoded: u8[>..] = [0xCE];
+    binary::write_u32be(encoded, value);
+    return encoded;
+}
+
+fn ToMsgp(value: u64) -> u8[>..] {
+    var encoded: u8[>..] = [];
+    any_msgp_append_uint64(encoded, value);
+    return encoded;
+}
+
+fn ToMsgp(value: f32) -> u8[>..] {
+    var encoded: u8[>..] = [];
+    S::MsgpAppendFloat32(encoded, value);
+    return encoded;
+}
+
+fn ToMsgp(value: f64) -> u8[>..] {
+    var encoded: u8[>..] = [];
+    S::MsgpAppendFloat64(encoded, value);
+    return encoded;
+}
+
 fn ToMsgp(value: Any&) -> u8[>..] { return AnyToMsgp(value); }
 
 fn ToJson(value: Any&) -> u8[>..] {

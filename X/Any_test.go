@@ -282,6 +282,34 @@ func TestToMsgpDynamic64BitIntegerWire(t *testing.T) {
 	}
 }
 
+func TestToMsgpScalarWidths(t *testing.T) {
+	cases := []struct {
+		name  string
+		value any
+		want  []byte
+	}{
+		{name: "string", value: "hello", want: []byte{0xA5, 'h', 'e', 'l', 'l', 'o'}},
+		{name: "bool", value: true, want: []byte{0xC3}},
+		{name: "int8", value: int8(-7), want: []byte{0xD0, 0xF9}},
+		{name: "int16", value: int16(-256), want: []byte{0xD1, 0xFF, 0x00}},
+		{name: "int32", value: int32(-257), want: []byte{0xD2, 0xFF, 0xFF, 0xFE, 0xFF}},
+		{name: "int64", value: int64(-9223372036854775808), want: []byte{0xD3, 0x80, 0, 0, 0, 0, 0, 0, 0}},
+		{name: "uint8", value: uint8(255), want: []byte{0xCC, 0xFF}},
+		{name: "uint16", value: uint16(256), want: []byte{0xCD, 0x01, 0x00}},
+		{name: "uint32", value: uint32(65536), want: []byte{0xCE, 0x00, 0x01, 0x00, 0x00}},
+		{name: "uint64", value: ^uint64(0), want: []byte{0xCF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF}},
+		{name: "float32", value: float32(0.1), want: []byte{0xCA, 0x3D, 0xCC, 0xCC, 0xCD}},
+		{name: "float64", value: float64(12.5), want: []byte{0xCB, 0x40, 0x29, 0, 0, 0, 0, 0, 0}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := ToMsgp(tc.value); !bytes.Equal(got, tc.want) {
+				t.Fatalf("ToMsgp(%T) = % X, want % X", tc.value, got, tc.want)
+			}
+		})
+	}
+}
+
 func TestDynamicFloatMessagePackWidths(t *testing.T) {
 	tests := []struct {
 		name  string
