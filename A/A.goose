@@ -781,6 +781,8 @@ fn ToJsonStringList(values: StringList&) -> u8[>..] {
     return result;
 }
 
+// Keep the recursive native MessagePack walkers below the tested stack limit.
+const A_JSON_MSGP_MAX_DEPTH:   i64 = 8192;
 const A_JSON_MSGP_NIL:         i64 = 0;
 const A_JSON_MSGP_BOOL:        i64 = 1;
 const A_JSON_MSGP_INT:         i64 = 2;
@@ -1258,7 +1260,7 @@ recursive fn a_json_append_msgp_map(
 }
 
 recursive fn a_json_append_msgp(source: const u8[:], offset: i64, output: u8[>..]&, depth: i64) -> i64, bool {
-    if depth > 64 { return offset, false; }
+    if depth > A_JSON_MSGP_MAX_DEPTH { return offset, false; }
     let value, ok = a_json_msgp_value(source, offset);
     if !ok { return offset, false; }
     if value.kind == A_JSON_MSGP_NIL { output.append("null"); return value.next, true; }
@@ -1447,7 +1449,7 @@ fn MsgpValueEnd(text: const u8[:], offset: i64) -> i64, bool {
 }
 
 recursive fn msgp_value_end(text: const u8[:], offset: i64, depth: i64) -> i64, bool {
-    if depth > 64 || offset < 0 || offset >= text.len { return offset, false; }
+    if depth > A_JSON_MSGP_MAX_DEPTH || offset < 0 || offset >= text.len { return offset, false; }
     let marker = text[offset];
     if marker <= 0x7F || marker >= 0xE0 || marker == 0xC0 || marker == 0xC2 || marker == 0xC3 {
         return offset + 1, true;

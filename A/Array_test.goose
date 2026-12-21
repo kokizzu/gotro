@@ -119,6 +119,33 @@ fn main() {
     assert(A::XLen(raw_messagepack) == raw_items_before_invalid);
     assert(raw_messagepack.payloads.len == raw_payload_before_invalid);
 
+    var deeply_nested_msgpack: u8[>..] = [];
+    for _ in 65 { deeply_nested_msgpack.push(0x91); }
+    deeply_nested_msgpack.push(1);
+    var deeply_nested_json: u8[>..] = "[";
+    for _ in 65 { deeply_nested_json.push('['); }
+    deeply_nested_json.push('1');
+    for _ in 65 { deeply_nested_json.push(']'); }
+    deeply_nested_json.push(']');
+    var deeply_nested_any = A::X { .. };
+    assert(A::XPushMessagePack(deeply_nested_any, deeply_nested_msgpack));
+    assert(A::ToJson(deeply_nested_any) == deeply_nested_json);
+
+    var max_depth_msgpack: u8[>..] = [];
+    for _ in 8192 { max_depth_msgpack.push(0x91); }
+    max_depth_msgpack.push(1);
+    var max_depth_any = A::X { .. };
+    assert(A::XPushMessagePack(max_depth_any, max_depth_msgpack));
+    let max_depth_json = A::ToJson(max_depth_any);
+    assert(max_depth_json.len == 16387);
+    assert(max_depth_json[0] == '[' && max_depth_json[max_depth_json.len - 1] == ']');
+    var over_max_depth_msgpack: u8[>..] = [];
+    for _ in 8193 { over_max_depth_msgpack.push(0x91); }
+    over_max_depth_msgpack.push(1);
+    var over_max_depth_any = A::X { .. };
+    assert(!A::XPushMessagePack(over_max_depth_any, over_max_depth_msgpack));
+    assert(A::XLen(over_max_depth_any) == 0 && over_max_depth_any.payloads.len == 0);
+
     let words = split("satu,dua,tiga", ',');
     assert(A::StrJoin(words, "-") == "satu-dua-tiga");
     assert(A::StrJoin(split("", ','), "-") == "");

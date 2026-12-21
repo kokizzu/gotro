@@ -6,6 +6,8 @@ import (
 	"reflect"
 	"testing"
 	"time"
+
+	"github.com/vmihailenco/msgpack/v5"
 )
 
 func TestToMsgp(t *testing.T) {
@@ -136,6 +138,31 @@ func TestToMsgpDynamicArrayWireParity(t *testing.T) {
 	}
 	if got := ToMsgp(values); string(got) != string(want) {
 		t.Fatalf("dynamic array MessagePack mismatch:\nwant % X\n got % X", want, got)
+	}
+}
+
+func TestDynamicArraySerializationSupportsDeepNesting(t *testing.T) {
+	const depth = 8192
+	var nested any = int64(1)
+	for range depth {
+		nested = []any{nested}
+	}
+	values := []any{nested}
+
+	wantJSON, err := json.Marshal(values)
+	if err != nil {
+		t.Fatalf("marshal deeply nested JSON oracle: %v", err)
+	}
+	if got := ToJson(values); got != string(wantJSON) {
+		t.Fatalf("deeply nested JSON mismatch: want %q, got %q", wantJSON, got)
+	}
+
+	wantMsgpack, err := msgpack.Marshal(values)
+	if err != nil {
+		t.Fatalf("marshal deeply nested MessagePack oracle: %v", err)
+	}
+	if got := ToMsgp(values); string(got) != string(wantMsgpack) {
+		t.Fatalf("deeply nested MessagePack mismatch: want % X, got % X", wantMsgpack, got)
 	}
 }
 
