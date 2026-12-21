@@ -74,7 +74,7 @@ fn main() {
         assert(row.UniqueId == values[10] && row.Log == S::Replace(values[11], "@BR@", S::WebBR));
         cases++;
     }
-    assert(cases == 9);
+    assert(cases == 10);
 
     let posts_fixture = L::ReadFile("D/Pg/row_posts_parity.tsv");
     assert(posts_fixture.len > 0);
