@@ -850,6 +850,21 @@ fn main() {
         four_level_array_tuple_field_result, 0, 0,
     );
     assert(four_level_array_tuple_field_json_ok && four_level_array_tuple_field_json == "[{\"id\":1,\"events\":[{\"kind\":\"riff\",\"attempts\":[{\"code\":11,\"details\":[{\"value\":111},{\"value\":112}]},{\"code\":12,\"details\":[]}]},{\"kind\":\"solo\",\"attempts\":[]}]},{\"id\":2,\"events\":[]}]");
+    var five_level_array_tuple_field_result = Native::ClickHouseNativeResult { .. };
+    let five_level_array_tuple_field_error = Native::ClickHouseNativeQuery(
+        timezone_client,
+        "SELECT CAST([(toInt32(1), CAST([tuple('riff', CAST([tuple(toInt16(11), CAST([tuple(toInt16(111), CAST([tuple(toInt16(1111)), tuple(toInt16(1112))], 'Array(Tuple(flag Int16))')), tuple(toInt16(112), CAST([], 'Array(Tuple(flag Int16))'))], 'Array(Tuple(value Int16, markers Array(Tuple(flag Int16))))')), tuple(toInt16(12), CAST([], 'Array(Tuple(value Int16, markers Array(Tuple(flag Int16)))))'))], 'Array(Tuple(code Int16, details Array(Tuple(value Int16, markers Array(Tuple(flag Int16))))))')), tuple('solo', CAST([], 'Array(Tuple(code Int16, details Array(Tuple(value Int16, markers Array(Tuple(flag Int16))))))'))], 'Array(Tuple(kind String, attempts Array(Tuple(code Int16, details Array(Tuple(value Int16, markers Array(Tuple(flag Int16))))))))')), (toInt32(2), CAST([], 'Array(Tuple(kind String, attempts Array(Tuple(code Int16, details Array(Tuple(value Int16, markers Array(Tuple(flag Int16))))))))'))], 'Array(Tuple(id Int32, events Array(Tuple(kind String, attempts Array(Tuple(code Int16, details Array(Tuple(value Int16, markers Array(Tuple(flag Int16))))))))))') AS five_level_array_tuple_field",
+        five_level_array_tuple_field_result,
+    );
+    if five_level_array_tuple_field_error.code != 0 {
+        L::Print(five_level_array_tuple_field_error.call);
+        if timezone_client.last_error.len > 0 { L::Print(timezone_client.last_error); }
+    }
+    assert(five_level_array_tuple_field_error.code == 0 && five_level_array_tuple_field_result.rows == 1);
+    let five_level_array_tuple_field_json, five_level_array_tuple_field_json_ok = Native::ClickHouseNativeResultJson(
+        five_level_array_tuple_field_result, 0, 0,
+    );
+    assert(five_level_array_tuple_field_json_ok && five_level_array_tuple_field_json == "[{\"id\":1,\"events\":[{\"kind\":\"riff\",\"attempts\":[{\"code\":11,\"details\":[{\"value\":111,\"markers\":[{\"flag\":1111},{\"flag\":1112}]},{\"value\":112,\"markers\":[]}]},{\"code\":12,\"details\":[]}]},{\"kind\":\"solo\",\"attempts\":[]}]},{\"id\":2,\"events\":[]}]");
     Native::ClickHouseNativeClose(timezone_client);
     print("Gotro Goose ClickHouse native row integration test: ok");
 }

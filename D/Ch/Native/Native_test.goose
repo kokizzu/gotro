@@ -958,6 +958,9 @@ fn main() {
     let array_tuple_four_level_nested_array_tuple_supported = Native::clickhouse_native_array_tuple_fields_supported(
         "Array(Tuple(id Int32, events Array(Tuple(kind String, attempts Array(Tuple(code Int16, details Array(Tuple(value Int16))))))))",
     );
+    let array_tuple_five_level_nested_array_tuple_supported = Native::clickhouse_native_array_tuple_fields_supported(
+        "Array(Tuple(id Int32, events Array(Tuple(kind String, attempts Array(Tuple(code Int16, details Array(Tuple(value Int16, markers Array(Tuple(flag Int16))))))))))",
+    );
     let array_tuple_attempts_nested_leaf_supported = Native::clickhouse_native_array_tuple_nested_leaf_supported(
         "Array(Tuple(code Int16, details Array(Tuple(value Int16))))",
     );
@@ -1097,6 +1100,7 @@ fn main() {
     assert(array_tuple_events_nested_supported);
     assert(array_tuple_four_level_direct_supported);
     assert(array_tuple_four_level_nested_array_tuple_supported);
+    assert(array_tuple_five_level_nested_array_tuple_supported);
     assert(array_map_recursive_map_chain_field_supported);
     assert(array_map_tuple_supported && array_map_tuple_fields.len == 1);
     assert(array_map_array_tuple_supported && array_map_array_tuple_fields.len == 1);

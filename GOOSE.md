@@ -1600,11 +1600,12 @@ Map values also support recursively nested Tuple fields through the 64-level
 type-depth bound when the leaves are supported scalars, scalar arrays, or Maps
 with supported scalar or scalar-array values. Nested Map chains inside those
 recursively nested Tuple fields use the iterative Map reader when their
-terminal leaves are supported scalars or scalar arrays. Array-of-Tuple leaves
-in those recursive Tuple fields may contain one further `Array(Tuple(...))`
-member when the inner Tuple fields are scalars or scalar arrays, supporting the
-tested four-level composition. Arbitrary deeper `Array(Tuple(...))` chains
-remain unsupported.
+terminal leaves are supported scalars or scalar arrays. Array-of-Tuple fields
+now use a bounded recursive decoder and may contain nested `Array(Tuple(...))`
+members through the 64-level type-depth limit, with the existing per-result
+cell and text limits still applied. A five-level columnar fixture is verified
+against clickhouse-go. Nested Tuple and Map support within these fields remains
+subject to the supported leaf shapes described above.
 Scalar native
 `DateTime`/`DateTime64` text accessors and nested JSON readers load IANA timezone
 data and apply daylight-saving rules, using the server Hello timezone when the

@@ -2464,6 +2464,8 @@ async function runClickHouseIntegration() {
   const deepArrayTupleFieldQueryPacket = nativeQueryRequest(deepArrayTupleFieldQuery);
   const fourLevelArrayTupleFieldQuery = "SELECT CAST([(toInt32(1), CAST([tuple('riff', CAST([tuple(toInt16(11), CAST([tuple(toInt16(111)), tuple(toInt16(112))], 'Array(Tuple(value Int16))')), tuple(toInt16(12), CAST([], 'Array(Tuple(value Int16))'))], 'Array(Tuple(code Int16, details Array(Tuple(value Int16)))))')), tuple('solo', CAST([], 'Array(Tuple(code Int16, details Array(Tuple(value Int16)))))'))], 'Array(Tuple(kind String, attempts Array(Tuple(code Int16, details Array(Tuple(value Int16))))))')), (toInt32(2), CAST([], 'Array(Tuple(kind String, attempts Array(Tuple(code Int16, details Array(Tuple(value Int16))))))'))], 'Array(Tuple(id Int32, events Array(Tuple(kind String, attempts Array(Tuple(code Int16, details Array(Tuple(value Int16))))))))') AS four_level_array_tuple_field";
   const fourLevelArrayTupleFieldQueryPacket = nativeQueryRequest(fourLevelArrayTupleFieldQuery);
+  const fiveLevelArrayTupleFieldQuery = "SELECT CAST([(toInt32(1), CAST([tuple('riff', CAST([tuple(toInt16(11), CAST([tuple(toInt16(111), CAST([tuple(toInt16(1111)), tuple(toInt16(1112))], 'Array(Tuple(flag Int16))')), tuple(toInt16(112), CAST([], 'Array(Tuple(flag Int16))'))], 'Array(Tuple(value Int16, markers Array(Tuple(flag Int16))))')), tuple(toInt16(12), CAST([], 'Array(Tuple(value Int16, markers Array(Tuple(flag Int16)))))'))], 'Array(Tuple(code Int16, details Array(Tuple(value Int16, markers Array(Tuple(flag Int16))))))')), tuple('solo', CAST([], 'Array(Tuple(code Int16, details Array(Tuple(value Int16, markers Array(Tuple(flag Int16))))))'))], 'Array(Tuple(kind String, attempts Array(Tuple(code Int16, details Array(Tuple(value Int16, markers Array(Tuple(flag Int16))))))))')), (toInt32(2), CAST([], 'Array(Tuple(kind String, attempts Array(Tuple(code Int16, details Array(Tuple(value Int16, markers Array(Tuple(flag Int16))))))))'))], 'Array(Tuple(id Int32, events Array(Tuple(kind String, attempts Array(Tuple(code Int16, details Array(Tuple(value Int16, markers Array(Tuple(flag Int16))))))))))') AS five_level_array_tuple_field";
+  const fiveLevelArrayTupleFieldQueryPacket = nativeQueryRequest(fiveLevelArrayTupleFieldQuery);
   const timezoneResultBlock = Buffer.from([
     1, 0, 1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0,
     16, 1,
@@ -2559,6 +2561,22 @@ async function runClickHouseIntegration() {
     ...uint16LE(11), ...uint16LE(12),
     ...uint64LE(2), ...uint64LE(2),
     ...uint16LE(111), ...uint16LE(112),
+    5,
+  ]);
+  const fiveLevelArrayTupleFieldResultBlock = Buffer.from([
+    1, 0, 1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0,
+    1, 1,
+    ...chString('five_level_array_tuple_field'), ...chString('Array(Tuple(id Int32, events Array(Tuple(kind String, attempts Array(Tuple(code Int16, details Array(Tuple(value Int16, markers Array(Tuple(flag Int16))))))))))'), 0,
+    ...uint64LE(2),
+    ...int32LE(1), ...int32LE(2),
+    ...uint64LE(2), ...uint64LE(2),
+    ...chString('riff'), ...chString('solo'),
+    ...uint64LE(2), ...uint64LE(2),
+    ...uint16LE(11), ...uint16LE(12),
+    ...uint64LE(2), ...uint64LE(2),
+    ...uint16LE(111), ...uint16LE(112),
+    ...uint64LE(2), ...uint64LE(2),
+    ...uint16LE(1111), ...uint16LE(1112),
     5,
   ]);
   const emptyBlock = [1, 0, 1, 0, 2, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0, 5];
@@ -2706,7 +2724,9 @@ async function runClickHouseIntegration() {
                   ? nestedArrayTupleFieldQueryPacket
                 : timezoneQueryCount === 4
                   ? deepArrayTupleFieldQueryPacket
-                  : fourLevelArrayTupleFieldQueryPacket;
+                : timezoneQueryCount === 5
+                  ? fourLevelArrayTupleFieldQueryPacket
+                  : fiveLevelArrayTupleFieldQueryPacket;
           const resultBlock = timezoneQueryCount === 0
             ? timezoneResultBlock
             : timezoneQueryCount === 1
@@ -2717,7 +2737,9 @@ async function runClickHouseIntegration() {
                   ? nestedArrayTupleFieldResultBlock
                 : timezoneQueryCount === 4
                   ? deepArrayTupleFieldResultBlock
-                  : fourLevelArrayTupleFieldResultBlock;
+                : timezoneQueryCount === 5
+                  ? fourLevelArrayTupleFieldResultBlock
+                  : fiveLevelArrayTupleFieldResultBlock;
           if (pending.length < expectedPacket.length) return;
           if (!pending.subarray(0, expectedPacket.length).equals(expectedPacket)) {
             serverError = new Error(timezoneQueryCount === 0
@@ -2730,7 +2752,9 @@ async function runClickHouseIntegration() {
                     ? 'ClickHouse nested Array(Tuple) field query differed from the reviewed fixture'
                     : timezoneQueryCount === 4
                       ? 'ClickHouse deep Array(Tuple) field query differed from the reviewed fixture'
-                      : 'ClickHouse four-level Array(Tuple) field query differed from the reviewed fixture');
+                    : timezoneQueryCount === 5
+                      ? 'ClickHouse four-level Array(Tuple) field query differed from the reviewed fixture'
+                      : 'ClickHouse five-level Array(Tuple) field query differed from the reviewed fixture');
             socket.destroy();
             return;
           }
@@ -2896,13 +2920,13 @@ async function runClickHouseIntegration() {
   if (status !== 0 || queryCount !== 12 || nativePoolQueryCount !== 3 || nativePoolSockets.size !== 2
       || ![...nativePoolQueriesPerSocket.values()].some((count) => count >= 2)
       || nativePoolClosedSockets.size !== nativePoolSockets.size
-      || timezoneQueryCount !== 6 || serverError !== null
+      || timezoneQueryCount !== 7 || serverError !== null
       || hostnameMismatchConnections !== 1 || hostnameMismatchAccepted) {
     if (queryCount !== 12 || nativePoolQueryCount !== 3 || nativePoolSockets.size !== 2
         || nativePoolClosedSockets.size !== nativePoolSockets.size) {
       console.error(`Expected nine direct and three pooled ClickHouse queries across two closed lane sockets; got total=${queryCount}, pooled=${nativePoolQueryCount}, sockets=${nativePoolSockets.size}, closed=${nativePoolClosedSockets.size}`);
     }
-    if (timezoneQueryCount !== 6) console.error(`Expected six ClickHouse timezone queries, got ${timezoneQueryCount}`);
+    if (timezoneQueryCount !== 7) console.error(`Expected seven ClickHouse timezone queries, got ${timezoneQueryCount}`);
     if (serverError !== null) console.error(`Unexpected ClickHouse peer socket error: ${serverError.message}`);
     if (hostnameMismatchConnections !== 1 || hostnameMismatchAccepted) {
       console.error('ClickHouse native TLS peer did not reject the trusted certificate with the mismatched IP SAN');

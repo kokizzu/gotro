@@ -137,7 +137,7 @@ test-clickhouse-pool:
 
 # Go/Goose JSON parity for nested ClickHouse JSON result values.
 test-clickhouse-native-json-parity:
-	go test -count=1 ./D/Ch -run '^TestClickHouse(NestedTupleMap|ArrayMapTuple|ArrayMapNested|ArrayMapTupleArrays|ArrayMapTupleFieldArrays|ArrayMapNestedTupleFields|ArrayTupleNestedArrayTuple|DeepArrayTuple|FourLevelArrayTuple)JSONParity$$'
+	go test -count=1 ./D/Ch -run '^TestClickHouse(NestedTupleMap|ArrayMapTuple|ArrayMapNested|ArrayMapTupleArrays|ArrayMapTupleFieldArrays|ArrayMapNestedTupleFields|ArrayTupleNestedArrayTuple|DeepArrayTuple|FourLevelArrayTuple|FiveLevelArrayTuple)JSONParity$$'
 
 # Redis, W2, and template tests are grouped in make modules.
 include make/redis.mk
