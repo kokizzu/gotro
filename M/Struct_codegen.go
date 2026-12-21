@@ -60,8 +60,9 @@ type gooseStructMapperContext struct {
 // decrypt helpers for the root record, using its configured tag namespace.
 //
 // Exported scalar fields (including imported time.Time), pointers to supported
-// fields, nested local structs, fixed-size arrays with literal lengths and
-// boolean, numeric, string, or time.Time scalar elements, fixed-size arrays of
+// fields, nested local structs (including exported anonymous local structs),
+// fixed-size arrays with literal lengths and boolean, numeric, string, or
+// time.Time scalar elements, fixed-size arrays of
 // nested structs and supported collection values, slices of supported values
 // (including nested local structs), and string-keyed maps of supported
 // values are supported. Imported encoding/json.Number fields preserve exact
@@ -277,10 +278,18 @@ func (mapper *gooseStructMapperContext) collectStruct(goName, gooseName string) 
 	mapper.visiting[goName] = true
 	keys := make(map[string]struct{}, len(declaration.Fields.List))
 	for _, field := range declaration.Fields.List {
-		if len(field.Names) == 0 {
-			return nil, fmt.Errorf("Goose struct mapper %s: embedded fields are not supported", goName)
+		fieldNames := field.Names
+		if len(fieldNames) == 0 {
+			embeddedName, ok := gooseMapperEmbeddedFieldName(field.Type)
+			if !ok {
+				return nil, fmt.Errorf("Goose struct mapper %s: embedded field type %s is not a named type", goName, exprString(field.Type))
+			}
+			if !ast.IsExported(embeddedName) {
+				continue
+			}
+			fieldNames = []*ast.Ident{{Name: embeddedName}}
 		}
-		for _, name := range field.Names {
+		for _, name := range fieldNames {
 			if !ast.IsExported(name.Name) {
 				continue
 			}
@@ -322,6 +331,19 @@ func (mapper *gooseStructMapperContext) collectStruct(goName, gooseName string) 
 	mapper.visiting[goName] = false
 	mapper.order = append(mapper.order, mapped)
 	return mapped, nil
+}
+
+func gooseMapperEmbeddedFieldName(expr ast.Expr) (string, bool) {
+	switch value := expr.(type) {
+	case *ast.Ident:
+		return value.Name, value.Name != ""
+	case *ast.SelectorExpr:
+		return value.Sel.Name, value.Sel.Name != ""
+	case *ast.StarExpr:
+		return gooseMapperEmbeddedFieldName(value.X)
+	default:
+		return "", false
+	}
 }
 
 func (mapper *gooseStructMapperContext) fieldType(expr ast.Expr, aliases map[string]bool) (gooseStructMapperField, error) {

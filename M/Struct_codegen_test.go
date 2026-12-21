@@ -11,7 +11,15 @@ import (
 
 func gooseMapperFixtureSource() []byte {
 	return []byte("package example\n" +
+		"type Details struct {\n" +
+		"Code string `json:\"code\"`\n" +
+		"}\n" +
+		"type Preferences struct {\n" +
+		"Locale string `json:\"locale\"`\n" +
+		"}\n" +
 		"type Account struct {\n" +
+		"Details `json:\"details\"`\n" +
+		"*Preferences `json:\"preferences\"`\n" +
 		"ID uint64 `json:\"id\"`\n" +
 		"Small int8 `json:\"small\"`\n" +
 		"Active bool `json:\"active\"`\n" +
@@ -36,15 +44,26 @@ func TestGenerateGooseStructMapperSource(t *testing.T) {
 	}
 	for _, want := range []string{
 		"import std;\nimport binary;\nimport dictionary;\nimport os;\nimport base64;\nimport hash from \"github.com/kaitk/goose-hash@v0.0.4\";\nimport json;\nimport A from \"../A\";\nimport B from \"../B\";\nimport F from \"../F\";\nimport I from \"../I\";\nimport S from \"../S\";\nimport X from \"../X\";",
-		"root struct AccountRecord {\n    ID:     u64,\n    Small:  i8,\n    Active: bool,\n    Score:  f32,\n    Name:   u8[>..] = [],\n    Data:   u8[>..] = [],",
-		`X::AnyMapAppendString(result, "id", field_0)`,
+		"struct AccountRecord_Details {\n    Code: u8[>..] = [],\n}",
+		"root struct AccountRecord {",
+		"hasPreferences: bool = false,",
+		"ID:             u64,",
+		"Details:        AccountRecord_Details,",
+		"Preferences:    AccountRecord_Preferences,",
+		"Name:           u8[>..] = [],",
+		`X::AnyMapAppendString(result, "details", field_0)`,
+		"AccountRecord_DetailsToAny(value.Details)",
+		"AccountRecord_DetailsFromAny(item_0, nested_0)",
+		"AccountRecord_PreferencesToAny(value.Preferences)",
+		"AccountRecord_PreferencesFromAny(item_1, nested_1)",
+		`X::AnyMapAppendString(result, "id", field_2)`,
 		`X::AnyUInt(value.ID)`,
 		`X::AnyBinary(value.Data)`,
-		`if decoded_1 < -128 || decoded_1 > 127 { return false; }`,
-		`mapped_4 = str(decoded_4);`,
-		`var mapped_4 = copy(out.Name);`,
+		`if decoded_3 < -128 || decoded_3 > 127 { return false; }`,
+		`mapped_6 = str(decoded_6);`,
+		`var mapped_6 = copy(out.Name);`,
 		`if X::AnyKind(value) != X::AnyKindMap { return false; }`,
-		`out.ID = mapped_0;`,
+		`out.ID = mapped_2;`,
 	} {
 		if !strings.Contains(generated, want) {
 			t.Errorf("generated mapper missing %q:\n%s", want, generated)
@@ -66,6 +85,60 @@ func TestGenerateGooseStructMapperSource(t *testing.T) {
 	mainStart := bytes.Index(fixture, []byte("fn main() {"))
 	if mainStart < 0 || !bytes.Equal(fixture[:mainStart], []byte(generated)) {
 		t.Fatalf("compiled Goose mapper fixture is stale; regenerate its generated section\nwant:\n%s\ngot:\n%s", generated, fixture[:max(0, mainStart)])
+	}
+}
+
+func TestGenerateGooseStructMapperSourceEmbeddedLocalStruct(t *testing.T) {
+	source := []byte("package example\n" +
+		"type Details struct { Code string `json:\"code\"` }\n" +
+		"type Preferences struct { Locale string `json:\"locale\"` }\n" +
+		"type Account struct { Details `json:\"details\"`; *Preferences `json:\"preferences\"`; ID int64 `json:\"id\"` }\n")
+	generator, err := GenerateGooseStructMapperSource(source, GooseStructMapperOptions{
+		TypeName:      "Account",
+		GooseTypeName: "AccountRecord",
+	})
+	if err != nil {
+		t.Fatalf("GenerateGooseStructMapperSource with embedded local struct: %v", err)
+	}
+	for _, want := range []string{
+		"Details:",
+		"AccountRecord_Details,",
+		"hasPreferences: bool = false,",
+		"Preferences:",
+		"AccountRecord_Preferences,",
+		`X::AnyMapAppendString(result, "details", field_0)`,
+		`X::AnyMapAppendString(result, "preferences", field_1)`,
+		"AccountRecord_DetailsToAny(value.Details)",
+		"AccountRecord_PreferencesToAny(value.Preferences)",
+		"AccountRecord_DetailsFromAny(item_0, nested_0)",
+		"AccountRecord_PreferencesFromAny(item_1, nested_1)",
+	} {
+		if !strings.Contains(generator, want) {
+			t.Errorf("generated mapper missing %q:\n%s", want, generator)
+		}
+	}
+}
+
+func TestGoStructMapperEmbeddedFieldOracle(t *testing.T) {
+	type Details struct {
+		Code string `json:"code"`
+	}
+	type Preferences struct {
+		Locale string `json:"locale"`
+	}
+	type Account struct {
+		Details      `json:"details"`
+		*Preferences `json:"preferences"`
+		ID           int64 `json:"id"`
+	}
+	source := Account{Details: Details{Code: "embedded"}, Preferences: &Preferences{Locale: "id-ID"}, ID: 7}
+	values := ParseStruct(&source, FieldTag("json")).StructToMap(&source)
+	encoded, err := json.Marshal(values)
+	if err != nil {
+		t.Fatalf("marshal Go StructMapper output: %v", err)
+	}
+	if got, want := string(encoded), `{"details":{"code":"embedded"},"id":7,"preferences":{"locale":"id-ID"}}`; got != want {
+		t.Fatalf("Go StructMapper embedded field JSON = %s, want %s", got, want)
 	}
 }
 

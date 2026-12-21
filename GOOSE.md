@@ -1065,7 +1065,8 @@ cutset by decoded UTF-8 code points rather than individual bytes.
   emits a Goose record plus conversion functions; the generated runtime code
   uses no reflection. It supports exported scalar fields including imported
   `time.Time` (mapped to `X::Timestamp` and MessagePack timestamp extension -1),
-  pointers to supported fields, nested local structs, and selectable struct-tag
+  pointers to supported fields, nested local structs including exported
+  anonymous local struct fields, and selectable struct-tag
   namespaces (default `json`; use `msgpack` for Tarantool records). It also
   supports fixed-size boolean, numeric, and timestamp scalar arrays with literal
   lengths, fixed-size string arrays stored as `A::StringList` with exact-length

@@ -13,106 +13,203 @@ import I from "../I";
 import S from "../S";
 import X from "../X";
 
+struct AccountRecord_Details {
+    Code: u8[>..] = [],
+}
+
+struct AccountRecord_Preferences {
+    Locale: u8[>..] = [],
+}
+
 root struct AccountRecord {
-    ID:     u64,
-    Small:  i8,
-    Active: bool,
-    Score:  f32,
-    Name:   u8[>..] = [],
-    Data:   u8[>..] = [],
+    hasPreferences: bool = false,
+    ID:             u64,
+    Small:          i8,
+    Active:         bool,
+    Score:          f32,
+    Details:        AccountRecord_Details,
+    Preferences:    AccountRecord_Preferences,
+    Name:           u8[>..] = [],
+    Data:           u8[>..] = [],
+}
+
+fn AccountRecord_DetailsToAny(value: AccountRecord_Details&) -> X::Any {
+    var result = X::AnyMapBegin();
+    let encoded_0 = X::AnyString(value.Code);
+    let field_0 = encoded_0;
+    if !X::AnyMapAppendString(result, "code", field_0) { return X::Any { .. }; }
+    return X::AnyMapFinish(result);
+}
+
+fn AccountRecord_DetailsFromAny(value: X::Any&, out: AccountRecord_Details&) -> bool {
+    if X::AnyKind(value) != X::AnyKindMap { return false; }
+    var mapped_0 = copy(out.Code);
+    let item_0, found_0 = X::AnyMapGetString(value, "code");
+    if found_0 && !X::AnyIsNull(item_0) {
+        let decoded_0, valid_0 = X::AnyAsString(item_0);
+        if !valid_0 { return false; }
+        mapped_0 = str(decoded_0);
+    }
+    out.Code = copy(mapped_0);
+    return true;
+}
+
+fn AccountRecord_PreferencesToAny(value: AccountRecord_Preferences&) -> X::Any {
+    var result = X::AnyMapBegin();
+    let encoded_0 = X::AnyString(value.Locale);
+    let field_0 = encoded_0;
+    if !X::AnyMapAppendString(result, "locale", field_0) { return X::Any { .. }; }
+    return X::AnyMapFinish(result);
+}
+
+fn AccountRecord_PreferencesFromAny(value: X::Any&, out: AccountRecord_Preferences&) -> bool {
+    if X::AnyKind(value) != X::AnyKindMap { return false; }
+    var mapped_0 = copy(out.Locale);
+    let item_0, found_0 = X::AnyMapGetString(value, "locale");
+    if found_0 && !X::AnyIsNull(item_0) {
+        let decoded_0, valid_0 = X::AnyAsString(item_0);
+        if !valid_0 { return false; }
+        mapped_0 = str(decoded_0);
+    }
+    out.Locale = copy(mapped_0);
+    return true;
 }
 
 fn AccountRecordToAny(value: AccountRecord&) -> X::Any {
     var result = X::AnyMapBegin();
-    let encoded_0 = X::AnyUInt(value.ID);
+    let encoded_0 = AccountRecord_DetailsToAny(value.Details);
     let field_0 = encoded_0;
-    if !X::AnyMapAppendString(result, "id", field_0) { return X::Any { .. }; }
-    let encoded_1 = X::AnyInt(value.Small);
-    let field_1 = encoded_1;
-    if !X::AnyMapAppendString(result, "small", field_1) { return X::Any { .. }; }
-    let encoded_2 = X::AnyBool(value.Active);
+    if !X::AnyMapAppendString(result, "details", field_0) { return X::Any { .. }; }
+    var field_1 = X::AnyNull();
+    if value.hasPreferences {
+        let encoded_1 = AccountRecord_PreferencesToAny(value.Preferences);
+        field_1 = copy(encoded_1);
+    }
+    if !X::AnyMapAppendString(result, "preferences", field_1) { return X::Any { .. }; }
+    let encoded_2 = X::AnyUInt(value.ID);
     let field_2 = encoded_2;
-    if !X::AnyMapAppendString(result, "active", field_2) { return X::Any { .. }; }
-    let encoded_3 = X::AnyFloat(value.Score);
+    if !X::AnyMapAppendString(result, "id", field_2) { return X::Any { .. }; }
+    let encoded_3 = X::AnyInt(value.Small);
     let field_3 = encoded_3;
-    if !X::AnyMapAppendString(result, "score", field_3) { return X::Any { .. }; }
-    let encoded_4 = X::AnyString(value.Name);
+    if !X::AnyMapAppendString(result, "small", field_3) { return X::Any { .. }; }
+    let encoded_4 = X::AnyBool(value.Active);
     let field_4 = encoded_4;
-    if !X::AnyMapAppendString(result, "displayName", field_4) { return X::Any { .. }; }
-    let encoded_5 = X::AnyBinary(value.Data);
+    if !X::AnyMapAppendString(result, "active", field_4) { return X::Any { .. }; }
+    let encoded_5 = X::AnyFloat(value.Score);
     let field_5 = encoded_5;
-    if !X::AnyMapAppendString(result, "data", field_5) { return X::Any { .. }; }
+    if !X::AnyMapAppendString(result, "score", field_5) { return X::Any { .. }; }
+    let encoded_6 = X::AnyString(value.Name);
+    let field_6 = encoded_6;
+    if !X::AnyMapAppendString(result, "displayName", field_6) { return X::Any { .. }; }
+    let encoded_7 = X::AnyBinary(value.Data);
+    let field_7 = encoded_7;
+    if !X::AnyMapAppendString(result, "data", field_7) { return X::Any { .. }; }
     return X::AnyMapFinish(result);
 }
 
 fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
     if X::AnyKind(value) != X::AnyKindMap { return false; }
-    var mapped_0 = out.ID;
-    let item_0, found_0 = X::AnyMapGetString(value, "id");
+    var mapped_0 = copy(out.Details);
+    let item_0, found_0 = X::AnyMapGetString(value, "details");
     if found_0 && !X::AnyIsNull(item_0) {
-        let decoded_0, valid_0 = X::AnyAsUInt(item_0);
-        if !valid_0 { return false; }
-        mapped_0 = decoded_0;
+        if !X::AnyIsNull(item_0) {
+            var nested_0 = AccountRecord_Details { .. };
+            if !AccountRecord_DetailsFromAny(item_0, nested_0) { return false; }
+            mapped_0 = copy(nested_0);
+        }
     }
-    var mapped_1 = out.Small;
-    let item_1, found_1 = X::AnyMapGetString(value, "small");
-    if found_1 && !X::AnyIsNull(item_1) {
-        let decoded_1, valid_1 = X::AnyAsInt(item_1);
-        if !valid_1 { return false; }
-        if decoded_1 < -128 || decoded_1 > 127 { return false; }
-        mapped_1 = decoded_1 as! i8;
+    var mapped_1 = copy(out.Preferences);
+    var present_1 = out.hasPreferences;
+    let item_1, found_1 = X::AnyMapGetString(value, "preferences");
+    if found_1 {
+        if X::AnyIsNull(item_1) { present_1 = false; }
+        else {
+            if !X::AnyIsNull(item_1) {
+                var nested_1 = AccountRecord_Preferences { .. };
+                if !AccountRecord_PreferencesFromAny(item_1, nested_1) { return false; }
+                mapped_1 = copy(nested_1);
+            }
+            present_1 = true;
+        }
     }
-    var mapped_2 = out.Active;
-    let item_2, found_2 = X::AnyMapGetString(value, "active");
+    var mapped_2 = out.ID;
+    let item_2, found_2 = X::AnyMapGetString(value, "id");
     if found_2 && !X::AnyIsNull(item_2) {
-        let decoded_2, valid_2 = X::AnyAsBool(item_2);
+        let decoded_2, valid_2 = X::AnyAsUInt(item_2);
         if !valid_2 { return false; }
         mapped_2 = decoded_2;
     }
-    var mapped_3 = out.Score;
-    let item_3, found_3 = X::AnyMapGetString(value, "score");
+    var mapped_3 = out.Small;
+    let item_3, found_3 = X::AnyMapGetString(value, "small");
     if found_3 && !X::AnyIsNull(item_3) {
-        let decoded_3, valid_3 = X::AnyAsFloat(item_3);
+        let decoded_3, valid_3 = X::AnyAsInt(item_3);
         if !valid_3 { return false; }
-        mapped_3 = decoded_3 as! f32;
+        if decoded_3 < -128 || decoded_3 > 127 { return false; }
+        mapped_3 = decoded_3 as! i8;
     }
-    var mapped_4 = copy(out.Name);
-    let item_4, found_4 = X::AnyMapGetString(value, "displayName");
+    var mapped_4 = out.Active;
+    let item_4, found_4 = X::AnyMapGetString(value, "active");
     if found_4 && !X::AnyIsNull(item_4) {
-        let decoded_4, valid_4 = X::AnyAsString(item_4);
+        let decoded_4, valid_4 = X::AnyAsBool(item_4);
         if !valid_4 { return false; }
-        mapped_4 = str(decoded_4);
+        mapped_4 = decoded_4;
     }
-    var mapped_5 = copy(out.Data);
-    let item_5, found_5 = X::AnyMapGetString(value, "data");
+    var mapped_5 = out.Score;
+    let item_5, found_5 = X::AnyMapGetString(value, "score");
     if found_5 && !X::AnyIsNull(item_5) {
-        let decoded_5, valid_5 = X::AnyAsBinary(item_5);
+        let decoded_5, valid_5 = X::AnyAsFloat(item_5);
         if !valid_5 { return false; }
-        mapped_5 = str(decoded_5);
+        mapped_5 = decoded_5 as! f32;
     }
-    out.ID = mapped_0;
-    out.Small = mapped_1;
-    out.Active = mapped_2;
-    out.Score = mapped_3;
-    out.Name = copy(mapped_4);
-    out.Data = copy(mapped_5);
+    var mapped_6 = copy(out.Name);
+    let item_6, found_6 = X::AnyMapGetString(value, "displayName");
+    if found_6 && !X::AnyIsNull(item_6) {
+        let decoded_6, valid_6 = X::AnyAsString(item_6);
+        if !valid_6 { return false; }
+        mapped_6 = str(decoded_6);
+    }
+    var mapped_7 = copy(out.Data);
+    let item_7, found_7 = X::AnyMapGetString(value, "data");
+    if found_7 && !X::AnyIsNull(item_7) {
+        let decoded_7, valid_7 = X::AnyAsBinary(item_7);
+        if !valid_7 { return false; }
+        mapped_7 = str(decoded_7);
+    }
+    out.Details = copy(mapped_0);
+    out.Preferences = copy(mapped_1);
+    out.hasPreferences = present_1;
+    out.ID = mapped_2;
+    out.Small = mapped_3;
+    out.Active = mapped_4;
+    out.Score = mapped_5;
+    out.Name = copy(mapped_6);
+    out.Data = copy(mapped_7);
     return true;
 }
 
 fn main() {
     var source = AccountRecord {
-        ID:     18446744073709551615,
-        Small:  -9,
-        Active: true,
-        Score:  3.25,
-        Name:   "Ada Lovelace",
-        Data:   [],
+        ID:          18446744073709551615,
+        Small:       -9,
+        Active:      true,
+        Score:       3.25,
+        Details:     AccountRecord_Details { .. },
+        Preferences: AccountRecord_Preferences { .. },
+        Name:        "Ada Lovelace",
+        Data:        [],
     };
+    source.Details.Code = "embedded";
+    source.hasPreferences = true;
+    source.Preferences.Locale = "id-ID";
     source.Data.push(0);
     source.Data.push(255);
 
     let value = AccountRecordToAny(source);
     assert(X::AnyKind(value) == X::AnyKindMap);
+    let details, details_found = X::AnyMapGetString(value, "details");
+    assert(details_found && X::AnyMapGetStringValue(details, "code") == "embedded");
+    let preferences, preferences_found = X::AnyMapGetString(value, "preferences");
+    assert(preferences_found && X::AnyMapGetStringValue(preferences, "locale") == "id-ID");
     assert(X::AnyMapGetUIntValue(value, "id") == 18446744073709551615);
     assert(X::AnyMapGetIntValue(value, "small") == -9);
     assert(X::AnyMapGetBoolValue(value, "active"));
@@ -125,6 +222,8 @@ fn main() {
 
     var decoded = AccountRecord { .. };
     assert(AccountRecordFromAny(value, decoded));
+    assert(decoded.Details.Code == "embedded");
+    assert(decoded.hasPreferences && decoded.Preferences.Locale == "id-ID");
     assert(decoded.ID == source.ID && decoded.Small == source.Small);
     assert(decoded.Active && decoded.Score == source.Score && decoded.Name == source.Name);
     assert(decoded.Data.len == 2 && decoded.Data[0] == 0 && decoded.Data[1] == 255);
@@ -135,6 +234,18 @@ fn main() {
     assert(patch_valid && AccountRecordFromAny(patch, decoded));
     assert(decoded.ID == 18446744073709551615 && decoded.Small == -5 && !decoded.Active);
     assert(decoded.Name == "Ada Lovelace" && decoded.Data.len == 2 && decoded.Score == source.Score);
+
+    let invalid_preferences, invalid_preferences_valid = X::AnyMapFromJson("{\"preferences\":{\"locale\":false}}");
+    var preserved_preferences = AccountRecord { .. };
+    preserved_preferences.Preferences.Locale = "preserved";
+    assert(invalid_preferences_valid && !AccountRecordFromAny(invalid_preferences, preserved_preferences));
+    assert(preserved_preferences.Preferences.Locale == "preserved");
+
+    let invalid_details, invalid_details_valid = X::AnyMapFromJson("{\"details\":{\"code\":false}}");
+    var preserved_details = AccountRecord { .. };
+    preserved_details.Details.Code = "preserved";
+    assert(invalid_details_valid && !AccountRecordFromAny(invalid_details, preserved_details));
+    assert(preserved_details.Details.Code == "preserved");
 
     let invalid, invalid_valid = X::AnyMapFromJson("{\"id\":7,\"small\":128}");
     assert(invalid_valid && !AccountRecordFromAny(invalid, decoded));
