@@ -1904,7 +1904,8 @@ remain separately available in the returned error list.
 `Pg::QTsv` writes a caller-supplied header verbatim, then appends each row as
 PostgreSQL text values separated by tabs, including a trailing tab per row.
 NULL cells become empty fields, and driver errors are returned alongside any
-header or rows already collected.
+header or rows already collected. `Pg::QTsvChecked` is the Go-name alias with
+SQL-only and `pg::Params` forms; it preserves partial output and the error list.
 `Pg::QFirstStrArr` is the typed text projection of Go's `QFirstArray`; it
 returns the first row in an owned `A::StringList`, with separate found, row
 validity, and query-error results. NULL fields become empty strings and mark
@@ -1937,7 +1938,8 @@ and SQL NULL. `Pg::QMapArrayTree`, `Pg::QFirstMapTree`, and
 counterparts include all-row, first-row, keyed-map, and key-indexed array
 projections, parameterized forms, plus cached variants with default or explicit
 TTL. `Pg::Query` is the typed callback path for custom row processing;
-`Pg::QTsv` is available for text export.
+`Pg::QTsv` and its Go-name alias `Pg::QTsvChecked` are available for text
+export.
 `Pg::QJsonIntArr` reads a JSON array from the first column of the first row and
 applies Go's `X.ToI` conversions to its scalar members. It returns copied
 integer values, a validity flag, and driver errors; missing rows, NULL, and

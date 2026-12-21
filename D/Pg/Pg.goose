@@ -804,6 +804,16 @@ fn QTsv(adapter: Adapter&, header: const u8[:], sql: const u8[:], params: const 
     return output, errors;
 }
 
+fn QTsvChecked(adapter: Adapter&, header: const u8[:], sql: const u8[:]) -> u8[>..], pg::Error[] {
+    return QTsv(adapter, header, sql);
+}
+
+fn QTsvChecked(
+    adapter: Adapter&, header: const u8[:], sql: const u8[:], params: const pg::Params&,
+) -> u8[>..], pg::Error[] {
+    return QTsv(adapter, header, sql, params);
+}
+
 fn append_first_text_row(values: A::StringList&, row: pg::Row, valid: bool&) {
     let field_count = FieldCount(row);
     if field_count == 0 { valid = false; }

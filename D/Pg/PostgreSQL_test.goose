@@ -885,6 +885,12 @@ fn main() {
     assert(!checked_bound_array_map_ok && checked_bound_array_map_errors.len > 0);
     assert(!checked_map_map_ok && checked_map_map_errors.len > 0);
     assert(!checked_bound_map_map_ok && checked_bound_map_map_errors.len > 0);
+    let checked_tsv, checked_tsv_errors = Pg::QTsvChecked(adapter, "header\n", "SELECT 1");
+    let checked_bound_tsv, checked_bound_tsv_errors = Pg::QTsvChecked(
+        adapter, "header\n", "SELECT $1::text", count_str_params,
+    );
+    assert(checked_tsv == "header\n" && checked_tsv_errors.len > 0);
+    assert(checked_bound_tsv == "header\n" && checked_bound_tsv_errors.len > 0);
     let _, count_query_ok, count_query_errors = Pg::QCount(adapter, "SELECT 1");
     let _, id_query_ok, id_query_errors = Pg::QId(adapter, "users", "seven");
     let _, exists_query_ok, exists_query_errors = Pg::QExists(adapter, "users", 7);

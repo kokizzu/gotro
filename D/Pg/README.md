@@ -104,7 +104,8 @@ the public method signatures remain unchanged. `QTsv` remains a text export.
 Go `RDBMS.QTsv` and `Tx.QTsv` emit PostgreSQL boolean text (`t`/`f`), empty
 fields for SQL NULL, and a trailing tab after every field. Their checked
 counterparts return partial header/row output with query, scan, iteration, or
-close errors.
+close errors. Goose exposes the exact `Pg::QTsvChecked` name with and without
+`pg::Params`, returning its growable byte output and `pg::Error[]`.
 
 Goose also exposes owned `X::Any` variants: `QMapArrayAny`, `QArrayAny`,
 `QFirstArrayAny`, `QFirstMapAny`, `QStrMapMapAny`, `QStrIdxArrMapAny`,
