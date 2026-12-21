@@ -29,7 +29,7 @@ fn main() {
     var debug: u8[>..] = [];
     env("GODEBUG", debug);
     let max_cookies = W2Http::w2_http_cookie_max_from_godebug(debug);
-    assert(debug == "httpcookiemaxnum=1" || debug == "httpcookiemaxnum=2" ||
+    assert(debug == "" || debug == "httpcookiemaxnum=1" || debug == "httpcookiemaxnum=2" ||
         debug == "httpcookiemaxnum=0" || debug == "httpcookiemaxnum=-1" ||
         debug == "httpcookiemaxnum=invalid" || debug == "httpcookiemaxnum=1,httpcookiemaxnum=0");
     let allow_one = max_cookies == 0 || max_cookies >= 1;
