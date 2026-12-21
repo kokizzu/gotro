@@ -1581,6 +1581,11 @@ writes, counters, and list operations that return Redis and transport errors
 directly. They follow Goose's explicit error path while preserving missing-key
 and invalid-integer defaults; `GetMSXChecked` also rejects malformed or
 non-object JSON roots.
+Goose now also exposes those session operations under the Go method names
+(`Del`, `Expiry`, `FadeStr`, `GetStr`, `SetMSX`, `Lrange`, and their checked
+variants) while retaining the `Redis*` names. Goose's Go-named adapters return
+`http::Error` explicitly, including operations whose Go convenience methods
+log errors or return zero values.
 `D/Rd/RedisPool.goose` adds bounded event-loop pooling for raw RESP2 commands,
 with 64 KiB request/reply frames and AUTH/SELECT on new sockets. Its standalone
 API routes one endpoint; its Cluster API discovers topology at worker startup,

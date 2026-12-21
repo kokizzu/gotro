@@ -1307,3 +1307,159 @@ fn RedisClose(session: RedisSession&) {
 fn Close(session: RedisSession&) {
     RedisClose(session);
 }
+
+// The following adapters mirror the Go RedisSession method names. Goose keeps
+// Redis operations explicit about errors, so operations that Go also exposes
+// as unchecked convenience methods still return http::Error here. The
+// Redis-prefixed entry points remain available for existing callers.
+fn Del(session: RedisSession&, key: const u8[:]) -> http::Error {
+    return RedisDel(session, key);
+}
+
+fn DelChecked(session: RedisSession&, key: const u8[:]) -> http::Error {
+    return RedisDel(session, key);
+}
+
+fn Expiry(session: RedisSession&, key: const u8[:]) -> i64, http::Error {
+    return RedisExpiry(session, key);
+}
+
+fn ExpiryChecked(session: RedisSession&, key: const u8[:]) -> i64, http::Error {
+    return RedisExpiry(session, key);
+}
+
+fn FadeStr(session: RedisSession&, key: const u8[:], value: const u8[:], seconds: i64) -> http::Error {
+    return RedisFadeStr(session, key, value, seconds);
+}
+
+fn FadeStrChecked(session: RedisSession&, key: const u8[:], value: const u8[:], seconds: i64) -> http::Error {
+    return RedisFadeStr(session, key, value, seconds);
+}
+
+fn FadeInt(session: RedisSession&, key: const u8[:], value: i64, seconds: i64) -> http::Error {
+    return RedisFadeInt(session, key, value, seconds);
+}
+
+fn FadeIntChecked(session: RedisSession&, key: const u8[:], value: i64, seconds: i64) -> http::Error {
+    return RedisFadeInt(session, key, value, seconds);
+}
+
+fn FadeMSX(session: RedisSession&, key: const u8[:], value: const u8[:], seconds: i64) -> http::Error {
+    return RedisFadeMSX(session, key, value, seconds);
+}
+
+fn FadeMSX(session: RedisSession&, key: const u8[:], value: X::Any&, seconds: i64) -> http::Error {
+    return RedisFadeMSX(session, key, value, seconds);
+}
+
+fn FadeMSXChecked(session: RedisSession&, key: const u8[:], value: const u8[:], seconds: i64) -> http::Error {
+    return RedisFadeMSX(session, key, value, seconds);
+}
+
+fn FadeMSXChecked(session: RedisSession&, key: const u8[:], value: X::Any&, seconds: i64) -> http::Error {
+    return RedisFadeMSX(session, key, value, seconds);
+}
+
+fn GetStr(session: RedisSession&, key: const u8[:]) -> u8[>..], http::Error {
+    return RedisGetStr(session, key);
+}
+
+fn GetStrChecked(session: RedisSession&, key: const u8[:]) -> u8[>..], http::Error {
+    return RedisGetStr(session, key);
+}
+
+fn GetInt(session: RedisSession&, key: const u8[:]) -> i64, http::Error {
+    return RedisGetInt(session, key);
+}
+
+fn GetIntChecked(session: RedisSession&, key: const u8[:]) -> i64, http::Error {
+    return RedisGetInt(session, key);
+}
+
+fn GetMSX(session: RedisSession&, key: const u8[:]) -> X::Any, http::Error {
+    return RedisGetMSX(session, key);
+}
+
+fn GetMSXChecked(session: RedisSession&, key: const u8[:]) -> X::Any, http::Error {
+    return RedisGetMSX(session, key);
+}
+
+fn Inc(session: RedisSession&, key: const u8[:]) -> i64, http::Error {
+    return RedisInc(session, key);
+}
+
+fn IncChecked(session: RedisSession&, key: const u8[:]) -> i64, http::Error {
+    return RedisInc(session, key);
+}
+
+fn Dec(session: RedisSession&, key: const u8[:]) -> i64, http::Error {
+    return RedisDec(session, key);
+}
+
+fn DecChecked(session: RedisSession&, key: const u8[:]) -> i64, http::Error {
+    return RedisDec(session, key);
+}
+
+fn SetStr(session: RedisSession&, key: const u8[:], value: const u8[:]) -> http::Error {
+    return RedisSetStr(session, key, value);
+}
+
+fn SetStrChecked(session: RedisSession&, key: const u8[:], value: const u8[:]) -> http::Error {
+    return RedisSetStr(session, key, value);
+}
+
+fn SetInt(session: RedisSession&, key: const u8[:], value: i64) -> http::Error {
+    return RedisSetInt(session, key, value);
+}
+
+fn SetIntChecked(session: RedisSession&, key: const u8[:], value: i64) -> http::Error {
+    return RedisSetInt(session, key, value);
+}
+
+fn SetMSX(session: RedisSession&, key: const u8[:], value: const u8[:]) -> http::Error {
+    return RedisSetMSX(session, key, value);
+}
+
+fn SetMSX(session: RedisSession&, key: const u8[:], value: X::Any&) -> http::Error {
+    return RedisSetMSX(session, key, value);
+}
+
+fn SetMSXChecked(session: RedisSession&, key: const u8[:], value: const u8[:]) -> http::Error {
+    return RedisSetMSX(session, key, value);
+}
+
+fn SetMSXChecked(session: RedisSession&, key: const u8[:], value: X::Any&) -> http::Error {
+    return RedisSetMSX(session, key, value);
+}
+
+fn SetMSS(session: RedisSession&, key: const u8[:], value: dictionary<const u8[:], const u8[:]>&) -> http::Error {
+    return RedisSetMSS(session, key, value);
+}
+
+fn SetMSSChecked(session: RedisSession&, key: const u8[:], value: dictionary<const u8[:], const u8[:]>&) -> http::Error {
+    return RedisSetMSS(session, key, value);
+}
+
+fn Lpush(session: RedisSession&, key: const u8[:], value: const u8[:]) -> http::Error {
+    return RedisLpush(session, key, value);
+}
+
+fn LpushChecked(session: RedisSession&, key: const u8[:], value: const u8[:]) -> http::Error {
+    return RedisLpush(session, key, value);
+}
+
+fn Rpush(session: RedisSession&, key: const u8[:], value: const u8[:]) -> http::Error {
+    return RedisRpush(session, key, value);
+}
+
+fn RpushChecked(session: RedisSession&, key: const u8[:], value: const u8[:]) -> http::Error {
+    return RedisRpush(session, key, value);
+}
+
+fn Lrange(session: RedisSession&, key: const u8[:], start: i64, stop: i64) -> A::StringList, http::Error {
+    return RedisLrange(session, key, start, stop);
+}
+
+fn LrangeChecked(session: RedisSession&, key: const u8[:], start: i64, stop: i64) -> A::StringList, http::Error {
+    return RedisLrange(session, key, start, stop);
+}
