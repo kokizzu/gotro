@@ -43,7 +43,9 @@ Go `RDBMS` and `Tx` both expose checked scalar readers `QStrChecked`,
 `QIntChecked`, `QFloatChecked`, and `QBoolChecked`. They return
 `(value, found, error)` with the same conversion rules as Goose's PostgreSQL
 scalar helpers, and retain a valid first-row value when a later row read
-returns an error; the legacy panic-based methods remain available.
+returns an error; the legacy panic-based methods remain available. Goose also
+exposes these exact `Pg::Q*Checked` names as aliases over its existing scalar
+helpers, including the parameterized overloads.
 
 `PgNumeric` and `NumericText` preserve PostgreSQL `NUMERIC` values without
 converting them to floating point: finite values retain an arbitrary-width
@@ -125,6 +127,8 @@ Goose's `Pg::QCount`, `Pg::QId`, `Pg::QExists`, and `Pg::QUniq`:
 parameters; table names remain trusted SQL identifiers. Existing panic-based
 methods keep their signatures and delegate to the checked implementations.
 `QCountChecked` is available on `Tx` as well as `RDBMS`.
+Goose exposes `Pg::QCountChecked`, `QIdChecked`, `QExistsChecked`, and
+`QUniqChecked` as aliases over its matching found/error helpers.
 The transaction API now also has the legacy `QBool(query, params...)` and
 `QCount(query)` helpers, matching the existing `RDBMS` and Goose query APIs.
 

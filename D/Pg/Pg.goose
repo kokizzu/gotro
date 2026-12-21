@@ -876,6 +876,14 @@ fn QInt(adapter: Adapter&, sql: const u8[:], params: const pg::Params&) -> i64, 
     return value, seen && valid, errors;
 }
 
+fn QIntChecked(adapter: Adapter&, sql: const u8[:]) -> i64, bool, pg::Error[] {
+    return QInt(adapter, sql);
+}
+
+fn QIntChecked(adapter: Adapter&, sql: const u8[:], params: const pg::Params&) -> i64, bool, pg::Error[] {
+    return QInt(adapter, sql, params);
+}
+
 // dynamic_crud_keys validates a Go-compatible M.SX-like X::Any map before any
 // database query is issued. Null maps act like empty Go maps. Duplicate keys,
 // non-string keys, and values unsupported by ParamAny are rejected.
@@ -1548,6 +1556,22 @@ fn QUniq(adapter: Adapter&, table: const u8[:], id: i64) -> u8[>..], bool, pg::E
     return QStr(adapter, str("SELECT unique_id FROM ", table, " WHERE id = $1"), params);
 }
 
+fn QCountChecked(adapter: Adapter&, query: const u8[:]) -> i64, bool, pg::Error[] {
+    return QCount(adapter, query);
+}
+
+fn QIdChecked(adapter: Adapter&, table: const u8[:], unique_id: const u8[:]) -> i64, bool, pg::Error[] {
+    return QId(adapter, table, unique_id);
+}
+
+fn QExistsChecked(adapter: Adapter&, table: const u8[:], id: i64) -> bool, bool, pg::Error[] {
+    return QExists(adapter, table, id);
+}
+
+fn QUniqChecked(adapter: Adapter&, table: const u8[:], id: i64) -> u8[>..], bool, pg::Error[] {
+    return QUniq(adapter, table, id);
+}
+
 // QBaseJSONById loads the JSONB payload and base metadata used by Go's Base
 // helpers. The returned JSON text is owned and can be parsed with
 // S::JsonParseTree. Non-positive IDs are treated as missing without a query.
@@ -1901,6 +1925,14 @@ fn QFloat(adapter: Adapter&, sql: const u8[:], params: const pg::Params&) -> f64
     return value, seen && valid, errors;
 }
 
+fn QFloatChecked(adapter: Adapter&, sql: const u8[:]) -> f64, bool, pg::Error[] {
+    return QFloat(adapter, sql);
+}
+
+fn QFloatChecked(adapter: Adapter&, sql: const u8[:], params: const pg::Params&) -> f64, bool, pg::Error[] {
+    return QFloat(adapter, sql, params);
+}
+
 // QBool reads the first column of the first row as a boolean.
 fn QBool(adapter: Adapter&, sql: const u8[:]) -> bool, bool, pg::Error[] {
     var value = false;
@@ -1928,6 +1960,14 @@ fn QBool(adapter: Adapter&, sql: const u8[:], params: const pg::Params&) -> bool
         }
     };
     return value, seen && valid, errors;
+}
+
+fn QBoolChecked(adapter: Adapter&, sql: const u8[:]) -> bool, bool, pg::Error[] {
+    return QBool(adapter, sql);
+}
+
+fn QBoolChecked(adapter: Adapter&, sql: const u8[:], params: const pg::Params&) -> bool, bool, pg::Error[] {
+    return QBool(adapter, sql, params);
 }
 
 // QStr copies the first column of the first row into owned storage. It is
@@ -1962,6 +2002,14 @@ fn QStr(adapter: Adapter&, sql: const u8[:], params: const pg::Params&) -> u8[>.
         }
     };
     return value, seen && valid, errors;
+}
+
+fn QStrChecked(adapter: Adapter&, sql: const u8[:]) -> u8[>..], bool, pg::Error[] {
+    return QStr(adapter, sql);
+}
+
+fn QStrChecked(adapter: Adapter&, sql: const u8[:], params: const pg::Params&) -> u8[>..], bool, pg::Error[] {
+    return QStr(adapter, sql, params);
 }
 
 // QIntArr copies the first column of each row into a typed array. Invalid or

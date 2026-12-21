@@ -713,8 +713,36 @@ fn main() {
     let _, id_query_ok, id_query_errors = Pg::QId(adapter, "users", "seven");
     let _, exists_query_ok, exists_query_errors = Pg::QExists(adapter, "users", 7);
     let _, uniq_query_ok, uniq_query_errors = Pg::QUniq(adapter, "users", 7);
+    let _, checked_int_ok, checked_int_errors = Pg::QIntChecked(adapter, "SELECT 1");
+    let _, checked_int_params_ok, checked_int_params_errors = Pg::QIntChecked(
+        adapter, "SELECT $1::bigint", count_int_params,
+    );
+    let _, checked_float_ok, checked_float_errors = Pg::QFloatChecked(adapter, "SELECT 1.5");
+    let _, checked_float_params_ok, checked_float_params_errors = Pg::QFloatChecked(
+        adapter, "SELECT $1::float8", count_int_params,
+    );
+    let _, checked_bool_ok, checked_bool_errors = Pg::QBoolChecked(adapter, "SELECT true");
+    let _, checked_bool_params_ok, checked_bool_params_errors = Pg::QBoolChecked(
+        adapter, "SELECT $1::bool", count_int_params,
+    );
+    let _, checked_str_ok, checked_str_errors = Pg::QStrChecked(adapter, "SELECT 'one'");
+    let _, checked_str_params_ok, checked_str_params_errors = Pg::QStrChecked(
+        adapter, "SELECT $1::text", count_int_params,
+    );
+    let _, checked_count_ok, checked_count_errors = Pg::QCountChecked(adapter, "SELECT 1");
+    let _, checked_id_ok, checked_id_errors = Pg::QIdChecked(adapter, "users", "seven");
+    let _, checked_exists_ok, checked_exists_errors = Pg::QExistsChecked(adapter, "users", 7);
+    let _, checked_uniq_ok, checked_uniq_errors = Pg::QUniqChecked(adapter, "users", 7);
     assert(!count_query_ok && count_query_errors.len > 0 && !id_query_ok && id_query_errors.len > 0);
     assert(!exists_query_ok && exists_query_errors.len > 0 && !uniq_query_ok && uniq_query_errors.len > 0);
+    assert(!checked_int_ok && checked_int_errors.len > 0 && !checked_float_ok && checked_float_errors.len > 0);
+    assert(!checked_bool_ok && checked_bool_errors.len > 0 && !checked_str_ok && checked_str_errors.len > 0);
+    assert(!checked_int_params_ok && checked_int_params_errors.len > 0);
+    assert(!checked_float_params_ok && checked_float_params_errors.len > 0);
+    assert(!checked_bool_params_ok && checked_bool_params_errors.len > 0);
+    assert(!checked_str_params_ok && checked_str_params_errors.len > 0);
+    assert(!checked_count_ok && checked_count_errors.len > 0 && !checked_id_ok && checked_id_errors.len > 0);
+    assert(!checked_exists_ok && checked_exists_errors.len > 0 && !checked_uniq_ok && checked_uniq_errors.len > 0);
     let sequence_errors = Pg::FixSerialSequence(adapter, "items");
     assert(sequence_errors.len > 0);
 
