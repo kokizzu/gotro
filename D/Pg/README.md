@@ -253,10 +253,11 @@ model plus its field array separately, and rows as a caller-owned
 count and page queries, corrects the offset, and returns the page as a JSON
 array of row objects. `QueryParamsFromPostFields` adapts the owned map returned
 by `W2Http::RequestPostFields` into term/offset/limit plus separate filter and
-order values. `QueryParamsToAnyMap` writes rows, count, offset, and limit to an
+order values. `QueryParamsToMSX` and `QueryParamsToAjax` are Go-named aliases
+over `QueryParamsToAnyMap`; each writes rows, count, offset, and limit to an
 existing `X::Any` map, preserving unrelated entries and refreshing form/grid
-metadata only for default queries. This keeps request parsing and response
-mapping explicit without depending on Go's `W.Posts` or `W.Ajax` runtime.
+metadata only for default queries. Goose takes the row array and model field
+array separately because they cannot be nested in `QueryParams`.
 
 ```goose
 import X from "../../X";

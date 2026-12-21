@@ -864,10 +864,11 @@ are a string-keyed `X::Any` map, ordering is a caller-owned `X::AnyArray` of
 strings, and page rows are returned in a caller-owned `S::JsonTree`.
 `QueryParamsSearch` executes count and data queries, applies count-based offset
 correction, and returns explicit adapter errors. `QueryParamsFromPostFields`
-adapts the owned map from `W2Http::RequestPostFields`; `QueryParamsToAnyMap`
-writes the response into a caller-owned `X::Any` map. These Goose adapters keep
-request parsing and response mapping explicit without depending on Go's
-`W.Posts` or `W.Ajax` runtime.
+adapts the owned map from `W2Http::RequestPostFields`; `QueryParamsToAnyMap`,
+`QueryParamsToMSX`, and `QueryParamsToAjax` write the response into a
+caller-owned `X::Any` map. The latter two are Go-named aliases for
+`QueryParams.ToMSX` and `QueryParams.ToAjax`. Goose takes rows and model fields
+separately because root arrays cannot be nested in `QueryParams`.
 
 `Pg::Row` in `D/Pg/PostgreSQL_row.goose` ports the portable record state and
 lifecycle over caller-owned `X::Any` maps for JSON data, non-data columns,

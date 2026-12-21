@@ -150,6 +150,29 @@ fn QueryParamsToAnyMap(
     return true;
 }
 
+// QueryParamsToMSX is the Go-named response adapter for QueryParams.ToMSX.
+// Goose stores the heterogeneous destination as an explicit X::Any map and
+// takes rows and model fields separately because its root arrays cannot be
+// nested in QueryParams.
+fn QueryParamsToMSX(
+    params:      QueryParams&,
+    fields:      X::AnyArray&,
+    rows:        X::AnyArray&,
+    destination: X::Any&,
+) -> bool {
+    return QueryParamsToAnyMap(params, fields, rows, destination);
+}
+
+// QueryParamsToAjax mirrors QueryParams.ToAjax using Goose's X::Any Ajax map.
+fn QueryParamsToAjax(
+    params: QueryParams&,
+    fields: X::AnyArray&,
+    rows:   X::AnyArray&,
+    ajax:   X::Any&,
+) -> bool {
+    return QueryParamsToAnyMap(params, fields, rows, ajax);
+}
+
 fn query_params_numeral_suffix(typ: const u8[:], value: const u8[:]) -> u8[>..] {
     if value.len == 0 { return []; }
     var operator: u8[>..] = [];

@@ -159,6 +159,16 @@ fn main() {
         assert(Pg::QueryParamsToAnyMap(response_params, response_fields, response_rows, response_map));
         let response_json, response_json_valid = X::AnyToJson(response_map);
         assert(response_json_valid && response_json == values[7]);
+
+        var response_msx, response_msx_valid = X::AnyFromJson(values[6]);
+        assert(response_msx_valid && Pg::QueryParamsToMSX(response_params, response_fields, response_rows, response_msx));
+        let response_msx_json, response_msx_json_valid = X::AnyToJson(response_msx);
+        assert(response_msx_json_valid && response_msx_json == values[7]);
+
+        var response_ajax, response_ajax_valid = X::AnyFromJson(values[6]);
+        assert(response_ajax_valid && Pg::QueryParamsToAjax(response_params, response_fields, response_rows, response_ajax));
+        let response_ajax_json, response_ajax_json_valid = X::AnyToJson(response_ajax);
+        assert(response_ajax_json_valid && response_ajax_json == values[7]);
         response_cases++;
     }
     assert(response_cases >= 2);
