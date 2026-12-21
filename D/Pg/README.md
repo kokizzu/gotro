@@ -27,9 +27,11 @@ Goose, with type-specific keys for collections and custom-TTL results. SQL text
 is not part of the cache key, so a key must keep referring to the same query
 within its bucket. The Go `CQIntChecked`, `CQFloatChecked`, `CQBoolChecked`, and
 `CQStrChecked` methods return `(value, found, error)`; `CTQ*Checked` adds an
-explicit TTL. Those checked methods cache successful no-row results with
-`found=false`, avoid caching query errors, and bypass cache reads and writes
-when the custom TTL is nonpositive. `DeleteCachedQuery(bucket, key)` removes that
+explicit TTL. Goose exposes the matching `CQ*Checked` and `CTQ*Checked` names
+as aliases over its existing `CQ*`/`CTQ*` functions, returning
+`(value, found, pg::Error[])`. Those checked methods cache successful no-row
+results with `found=false`, avoid caching query errors, and bypass cache reads
+and writes when the custom TTL is nonpositive. `DeleteCachedQuery(bucket, key)` removes that
 bucket's entries, while the older `RamDel_ByQuery(key, query)` removes matching
 entries across buckets. Goose's `Pg::DeleteCachedQueriesByKey(cache, key)`
 matches that cross-bucket behavior, including the literal unscoped key, and

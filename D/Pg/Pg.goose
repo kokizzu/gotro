@@ -3631,6 +3631,30 @@ fn CQStr(
     return value, value_found, errors;
 }
 
+fn CQIntChecked(
+    cache: RamCache::Cache&, adapter: Adapter&, bucket: const u8[:], ram_key: const u8[:], sql: const u8[:],
+) -> i64, bool, pg::Error[] {
+    return CQInt(cache, adapter, bucket, ram_key, sql);
+}
+
+fn CQFloatChecked(
+    cache: RamCache::Cache&, adapter: Adapter&, bucket: const u8[:], ram_key: const u8[:], sql: const u8[:],
+) -> f64, bool, pg::Error[] {
+    return CQFloat(cache, adapter, bucket, ram_key, sql);
+}
+
+fn CQBoolChecked(
+    cache: RamCache::Cache&, adapter: Adapter&, bucket: const u8[:], ram_key: const u8[:], sql: const u8[:],
+) -> bool, bool, pg::Error[] {
+    return CQBool(cache, adapter, bucket, ram_key, sql);
+}
+
+fn CQStrChecked(
+    cache: RamCache::Cache&, adapter: Adapter&, bucket: const u8[:], ram_key: const u8[:], sql: const u8[:],
+) -> u8[>..], bool, pg::Error[] {
+    return CQStr(cache, adapter, bucket, ram_key, sql);
+}
+
 fn CTQInt(
     cache:  RamCache::Cache&, adapter: Adapter&, ttl_seconds: i64,
     bucket: const u8[:], ram_key: const u8[:], sql: const u8[:],
@@ -3697,6 +3721,34 @@ fn CTQStr(
         RamCache::SetValueTTL(cache, query_cache_found_key(key), Dummy::Bool(value_found), ttl_seconds);
     }
     return value, value_found, errors;
+}
+
+fn CTQIntChecked(
+    cache:  RamCache::Cache&, adapter: Adapter&, ttl_seconds: i64,
+    bucket: const u8[:], ram_key: const u8[:], sql: const u8[:],
+) -> i64, bool, pg::Error[] {
+    return CTQInt(cache, adapter, ttl_seconds, bucket, ram_key, sql);
+}
+
+fn CTQFloatChecked(
+    cache:  RamCache::Cache&, adapter: Adapter&, ttl_seconds: i64,
+    bucket: const u8[:], ram_key: const u8[:], sql: const u8[:],
+) -> f64, bool, pg::Error[] {
+    return CTQFloat(cache, adapter, ttl_seconds, bucket, ram_key, sql);
+}
+
+fn CTQBoolChecked(
+    cache:  RamCache::Cache&, adapter: Adapter&, ttl_seconds: i64,
+    bucket: const u8[:], ram_key: const u8[:], sql: const u8[:],
+) -> bool, bool, pg::Error[] {
+    return CTQBool(cache, adapter, ttl_seconds, bucket, ram_key, sql);
+}
+
+fn CTQStrChecked(
+    cache:  RamCache::Cache&, adapter: Adapter&, ttl_seconds: i64,
+    bucket: const u8[:], ram_key: const u8[:], sql: const u8[:],
+) -> u8[>..], bool, pg::Error[] {
+    return CTQStr(cache, adapter, ttl_seconds, bucket, ram_key, sql);
 }
 
 fn CQIntArr(

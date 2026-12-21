@@ -352,6 +352,22 @@ fn main() {
     assert(!cached_bool && cached_bool_found && cached_bool_errors.len == 0);
     let cached_str, cached_str_found, cached_str_errors = Pg::CQStr(query_cache, adapter, "scores", "str-answer", "SELECT 'cached'::text");
     assert(cached_str == "cached" && cached_str_found && cached_str_errors.len == 0);
+    let checked_cached_int, checked_cached_int_found, checked_cached_int_errors = Pg::CQIntChecked(
+        query_cache, adapter, "scores", "answer", "SELECT 42::bigint",
+    );
+    assert(checked_cached_int == 42 && checked_cached_int_found && checked_cached_int_errors.len == 0);
+    let checked_cached_float, checked_cached_float_found, checked_cached_float_errors = Pg::CQFloatChecked(
+        query_cache, adapter, "scores", "float-answer", "SELECT 1.25::float8",
+    );
+    assert(checked_cached_float == 1.25 && checked_cached_float_found && checked_cached_float_errors.len == 0);
+    let checked_cached_bool, checked_cached_bool_found, checked_cached_bool_errors = Pg::CQBoolChecked(
+        query_cache, adapter, "scores", "bool-answer", "SELECT false",
+    );
+    assert(!checked_cached_bool && checked_cached_bool_found && checked_cached_bool_errors.len == 0);
+    let checked_cached_str, checked_cached_str_found, checked_cached_str_errors = Pg::CQStrChecked(
+        query_cache, adapter, "scores", "str-answer", "SELECT 'cached'::text",
+    );
+    assert(checked_cached_str == "cached" && checked_cached_str_found && checked_cached_str_errors.len == 0);
     var custom_int_key = Pg::query_cache_key("custom-ttl", "shared-scalar");
     custom_int_key.append(":ttl:int");
     var custom_float_key = Pg::query_cache_key("custom-ttl", "shared-scalar");
@@ -384,10 +400,30 @@ fn main() {
         query_cache, adapter, 120, "custom-ttl", "shared-scalar", "SELECT 'ignored'::text",
     );
     assert(custom_cached_str == "custom" && custom_cached_str_found && custom_cached_str_errors.len == 0);
+    let checked_custom_int, checked_custom_int_found, checked_custom_int_errors = Pg::CTQIntChecked(
+        query_cache, adapter, 120, "custom-ttl", "shared-scalar", "SELECT 0::bigint",
+    );
+    assert(checked_custom_int == 71 && checked_custom_int_found && checked_custom_int_errors.len == 0);
+    let checked_custom_float, checked_custom_float_found, checked_custom_float_errors = Pg::CTQFloatChecked(
+        query_cache, adapter, 120, "custom-ttl", "shared-scalar", "SELECT 0::float8",
+    );
+    assert(checked_custom_float == 2.75 && checked_custom_float_found && checked_custom_float_errors.len == 0);
+    let checked_custom_bool, checked_custom_bool_found, checked_custom_bool_errors = Pg::CTQBoolChecked(
+        query_cache, adapter, 120, "custom-ttl", "shared-scalar", "SELECT true",
+    );
+    assert(!checked_custom_bool && checked_custom_bool_found && checked_custom_bool_errors.len == 0);
+    let checked_custom_str, checked_custom_str_found, checked_custom_str_errors = Pg::CTQStrChecked(
+        query_cache, adapter, 120, "custom-ttl", "shared-scalar", "SELECT 'ignored'::text",
+    );
+    assert(checked_custom_str == "custom" && checked_custom_str_found && checked_custom_str_errors.len == 0);
     let disabled_custom_ttl, disabled_custom_ttl_found, disabled_custom_ttl_errors = Pg::CTQInt(
         query_cache, adapter, 0, "custom-ttl", "shared-scalar", "SELECT 1::bigint",
     );
     assert(!disabled_custom_ttl_found && disabled_custom_ttl_errors.len > 0);
+    let disabled_checked_custom_ttl, disabled_checked_custom_ttl_found, disabled_checked_custom_ttl_errors = Pg::CTQIntChecked(
+        query_cache, adapter, 0, "custom-ttl", "missing-scalar", "SELECT 1::bigint",
+    );
+    assert(!disabled_checked_custom_ttl_found && disabled_checked_custom_ttl_errors.len > 0);
     let custom_int_array_key = Pg::query_cache_ttl_key("custom-ttl", "shared-collections", "int-array");
     seed_query_cache_json_ttl(query_cache, custom_int_array_key, "[1,-2,3]", true, 120);
     let custom_int_array, custom_int_array_valid, custom_int_array_errors = Pg::CTQIntArr(

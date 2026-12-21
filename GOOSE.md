@@ -800,7 +800,9 @@ collection and custom-TTL entries. SQL text is deliberately not part of the
 key, so a `ram_key` must continue to mean the same query within its bucket.
 Go adds `CQIntChecked`, `CQFloatChecked`, `CQBoolChecked`, and `CQStrChecked`,
 plus custom-TTL `CTQ*Checked` variants with matching `(value, found, error)`
-results. The checked scalar helpers cache successful no-row results with
+results. Goose exposes matching `Pg::CQ*Checked` and `Pg::CTQ*Checked` names
+over its existing cache functions, returning `(value, found, pg::Error[])`.
+The checked scalar helpers cache successful no-row results with
 `found=false` and avoid caching query errors; nonpositive custom TTL bypasses
 reads and writes. Go's `DeleteCachedQuery(bucket, ram_key)` removes one
 bucket/key, while its legacy `RamDel_ByQuery` deletes matching keys across
