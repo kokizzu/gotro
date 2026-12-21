@@ -338,10 +338,17 @@ type ResponseCommon struct {
 	StatusCode int ` + "`json:\"status\"`" + `
 }
 
+type LocalProfile struct {
+	Nickname string ` + "`json:\"nickname,omitempty\"`" + `
+}
+
 type Login_In struct {
 	RequestCommon
 	UserId uint64
 	Name string ` + "`json:\",string\"`" + `
+	OptionalName *string ` + "`json:\"optionalName,omitempty\"`" + `
+	OptionalAliases *[]string ` + "`json:\"optionalAliases\"`" + `
+	LocalProfile LocalProfile ` + "`json:\"localProfile\"`" + `
 	Password string ` + "`json:\"password\" graphql:\"-\"`" + `
 	Profile rqAuth.User
 	Metadata map[string]string ` + "`json:\"metadata\"`" + `
@@ -570,6 +577,11 @@ type LoginStat struct {
 		`userId: string;`,
 		`counts?: ApiIntegerInput[];`,
 		`profile?: ApiModel_rqAuth_UserInput;`,
+		`localProfile?: ApiDomain_LocalProfileInput;`,
+		`optionalName?: string | null;`,
+		`optionalAliases?: string[] | null;`,
+		`export interface ApiDomain_LocalProfileInput`,
+		`nickname?: string;`,
 		`export interface ApiEchoOutput`,
 		`status: ApiInteger;`,
 		`count: ApiInteger;`,
@@ -610,6 +622,8 @@ type LoginStat struct {
 		WebRoutesPath:        "main_routes.goose",
 		CliArgsPath:          "cli_args.goose",
 		ApiDocsPath:          "api.js",
+		ApiClientPath:        "api-client.js",
+		ApiClientTypesPath:   "api-client.d.ts",
 		GraphqlSDLPath:       "api.graphqls",
 		GraphqlResolversPath: graphqlResolversPath,
 		InputBindingsPath:    "main_input_bindings.GEN.goose",
@@ -654,6 +668,14 @@ type LoginStat struct {
 		`"Auth.Foo"`, `"Auth.Bar"`, `"Auth.LoginStat"`, `"external"`,
 		`W2::GenerateGooseHttpAndCli(config, "main_routes.goose", "cli_args.goose")`,
 		`W2::GenerateApiDocs(config, "api.js")`,
+		`W2::GenerateApiClient(config, "api-client.js", "api-client.d.ts")`,
+		`Name: "OptionalName", Type: "string"`,
+		`Name: "OptionalAliases", Type: "[]string"`,
+		`IsPointer: true`,
+		`ApiClientInputFields: route_0_api_client_input`,
+		`ApiClientOutputFields: route_0_api_client_output`,
+		`api_client_models.push(W2::ModelSpec { Name: "LocalProfile", Fields: api_client_model_`,
+		`ApiClientModels: api_client_models`,
 		`W2::GenerateGraphqlSDL(config, "api.graphqls")`,
 	} {
 		if !strings.Contains(gooseText, want) {

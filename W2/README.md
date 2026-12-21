@@ -79,11 +79,22 @@ the generated `api.Health()` client in use. Run `make gen-apiclient` from
 repository root to exercise request construction, lossless integer handling,
 and TypeScript declarations.
 
+`GenerateGooseConfigSource` also emits `W2::GenerateApiClient` into the Goose
+generator program. That generator builds the same route-aware JavaScript
+client and TypeScript declarations from the explicit route and model
+descriptors, including JSON field names, `omitempty`/`,string`, pointers,
+arrays, maps, nested models, and required or optional path parameters. Set
+`GooseSourceOptions.ApiClientPath` and `ApiClientTypesPath` to choose the
+outputs; their defaults are `svelte/api-client.js` and `svelte/api-client.d.ts`.
+The focused Go oracle and Goose descriptor checks run with
+`make test-w2-api-client-codegen`.
+
 ### Exporting Go route metadata for Goose
 
 `GenerateGooseConfigSource` reuses W2's Go AST scan to write a Goose generator
 program. Running that program emits Goose HTTP routes using `goose-http`, CLI
-metadata, API docs, and optional GraphQL SDL. It carries route paths, input and
+metadata, API docs, a JavaScript REST client with TypeScript declarations, and
+optional GraphQL SDL. It carries route paths, input and
 output fields, models, database reads/writes, statistics, third-party
 dependencies, and errors into typed Goose descriptors. Native Go map fields
 retain their key and value types in those descriptors; the current request map
@@ -1586,6 +1597,8 @@ W2.GenerateGooseConfigSource(&W2.GeneratorConfig{
     WebRoutesPath:  "main_routes.GEN.goose",
     CliArgsPath:    "cli_args.GEN.goose",
     ApiDocsPath:    "svelte/src/pages/api.js",
+    ApiClientPath:  "svelte/api-client.js",
+    ApiClientTypesPath: "svelte/api-client.d.ts",
     GraphqlSDLPath: "api.graphqls",
 }, "w2_codegen.goose")
 ```

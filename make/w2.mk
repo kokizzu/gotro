@@ -5,6 +5,10 @@ test-w2-js-client:
 	node W2/internal/example1/svelte/api-client.test.mjs
 	cd W2/internal/example1/svelte && ./node_modules/.bin/tsc --noEmit --strict --target ES2022 --module ESNext --moduleResolution bundler --lib ES2022,DOM api-client.typecheck.ts
 
+# Go oracle and Goose descriptor tests for the generated JavaScript client and TypeScript declarations.
+test-w2-api-client-codegen:
+	node scripts/w2_api_client_codegen_verify.mjs run
+
 # GraphQL-over-HTTP handler parsing, authorization, validation, and execution tests.
 test-w2-graphql:
 	go test -mod=mod ./W2 -run '^Test(NewGraphqlHTTPHandler|GraphqlHTTPHandler|WriteUrlAndGraphqlHelpers)'

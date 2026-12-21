@@ -24,6 +24,8 @@ type GooseSourceOptions struct {
 	WebRoutesPath        string
 	CliArgsPath          string
 	ApiDocsPath          string
+	ApiClientPath        string
+	ApiClientTypesPath   string
 	GraphqlSDLPath       string
 	GraphqlResolversPath string // optional generated Go HTTP resolvers for a GraphQL executor
 	InputBindingsPath    string
@@ -32,7 +34,8 @@ type GooseSourceOptions struct {
 
 // GenerateGooseConfigSource parses the same Go route/model metadata as the
 // existing W2 generators and writes a Goose program that feeds those typed
-// descriptors into Goose's HTTP, CLI, API-doc, and optional GraphQL SDL codegen.
+// descriptors into Goose's HTTP, CLI, API-doc, JavaScript REST client,
+// TypeScript declaration, and optional GraphQL SDL code generators.
 // It can also emit a Go HTTP resolver adapter for a caller-selected GraphQL
 // executor.
 // This bridge keeps Go AST discovery automatic while generated HTTP code uses
@@ -41,6 +44,9 @@ type GooseSourceOptions struct {
 func GenerateGooseConfigSource(c *GeneratorConfig, options GooseSourceOptions, path string) error {
 	if c == nil {
 		return fmt.Errorf("W2 generator config is nil")
+	}
+	if c.ModelPath == "" {
+		c.ModelPath = "../model"
 	}
 	if path == "" {
 		return fmt.Errorf("Goose config source path is empty")
@@ -62,6 +68,12 @@ func GenerateGooseConfigSource(c *GeneratorConfig, options GooseSourceOptions, p
 	}
 	if options.ApiDocsPath == "" {
 		options.ApiDocsPath = "svelte/src/pages/api.js"
+	}
+	if options.ApiClientPath == "" {
+		options.ApiClientPath = "svelte/api-client.js"
+	}
+	if options.ApiClientTypesPath == "" {
+		options.ApiClientTypesPath = strings.TrimSuffix(options.ApiClientPath, filepath.Ext(options.ApiClientPath)) + ".d.ts"
 	}
 	if options.GraphqlSDLPath == "" && c.GenGraphQl {
 		options.GraphqlSDLPath = "api.graphqls"
@@ -108,6 +120,7 @@ func GenerateGooseConfigSource(c *GeneratorConfig, options GooseSourceOptions, p
 	output.WriteString("fn main() {\n")
 	output.WriteString("    var routes: W2::RouteSpec[>..] = [];\n")
 	output.WriteString("    var models: W2::ModelSpec[>..] = [];\n")
+	output.WriteString("    var api_client_models: W2::ModelSpec[>..] = [];\n")
 
 	for routeIndex, method := range routes.methodsPkgMap.SortedKeys() {
 		pathValue, found := routes.methodsPathMap[method]
@@ -120,6 +133,8 @@ func GenerateGooseConfigSource(c *GeneratorConfig, options GooseSourceOptions, p
 		}
 		inputName := fmt.Sprintf("route_%d_input", routeIndex)
 		outputName := fmt.Sprintf("route_%d_output", routeIndex)
+		apiInputName := fmt.Sprintf("route_%d_api_client_input", routeIndex)
+		apiOutputName := fmt.Sprintf("route_%d_api_client_output", routeIndex)
 		errName := fmt.Sprintf("route_%d_errors", routeIndex)
 		readName := fmt.Sprintf("route_%d_reads", routeIndex)
 		writeName := fmt.Sprintf("route_%d_writes", routeIndex)
@@ -129,6 +144,8 @@ func GenerateGooseConfigSource(c *GeneratorConfig, options GooseSourceOptions, p
 
 		emitGooseFields(&output, inputName, routes.inputFieldsByMethod[method])
 		emitGooseFields(&output, outputName, routes.outputFieldsByMethod[method])
+		emitGooseFields(&output, apiInputName, apiClientMethodFields(routes, method, true))
+		emitGooseFields(&output, apiOutputName, apiClientMethodFields(routes, method, false))
 		emitGooseErrors(&output, errName, routes.funcSetErrorMap[method])
 		emitGooseStrings(&output, readName, gooseReadDependencies(routes.funcNewRqList[method]))
 		emitGooseStrings(&output, writeName, gooseWriteDependencies(routes.funcNewWcList[method]))
@@ -136,8 +153,8 @@ func GenerateGooseConfigSource(c *GeneratorConfig, options GooseSourceOptions, p
 		emitGooseStrings(&output, depsName, gooseThirdPartyDependencies(routes, method))
 
 		fmt.Fprintf(&output,
-			"    routes.push(W2::RouteSpec { Name: %s, Method: \"*\", Path: %s, Handler: %s, UploadField: %s, InputFields: %s, OutputFields: %s, Reads: %s, Writes: %s, Statistics: %s, Dependencies: %s, Errors: %s });\n",
-			gooseQuote(method), gooseQuote(pathValue), gooseQuote(handler), gooseQuote(uploadField), inputName, outputName,
+			"    routes.push(W2::RouteSpec { Name: %s, Method: \"*\", Path: %s, Handler: %s, UploadField: %s, InputFields: %s, OutputFields: %s, ApiClientInputFields: %s, ApiClientOutputFields: %s, Reads: %s, Writes: %s, Statistics: %s, Dependencies: %s, Errors: %s });\n",
+			gooseQuote(method), gooseQuote(pathValue), gooseQuote(handler), gooseQuote(uploadField), inputName, outputName, apiInputName, apiOutputName,
 			readName, writeName, statsName, depsName, errName,
 		)
 	}
@@ -155,6 +172,17 @@ func GenerateGooseConfigSource(c *GeneratorConfig, options GooseSourceOptions, p
 		}
 	}
 
+	domainNames := make([]string, 0, len(routes.clientStructFields))
+	for name := range routes.clientStructFields {
+		domainNames = append(domainNames, name)
+	}
+	sort.Strings(domainNames)
+	for modelIndex, modelName := range domainNames {
+		fieldName := fmt.Sprintf("api_client_model_%d_fields", modelIndex)
+		emitGooseFields(&output, fieldName, routes.apiClientEmbeddedFields(modelName, map[string]bool{}))
+		fmt.Fprintf(&output, "    api_client_models.push(W2::ModelSpec { Name: %s, Fields: %s, IsDomain: true });\n", gooseQuote(modelName), fieldName)
+	}
+
 	emitGooseStrings(&output, "third_parties", c.ThirdParties)
 	output.WriteString("    let config = W2::GeneratorConfig {\n")
 	fmt.Fprintf(&output, "        ProjectName: %s,\n", gooseQuote(c.ProjectName))
@@ -162,9 +190,10 @@ func GenerateGooseConfigSource(c *GeneratorConfig, options GooseSourceOptions, p
 	fmt.Fprintf(&output, "        GooseImportPath: %s,\n", gooseQuote(options.GooseImportPath))
 	fmt.Fprintf(&output, "        UpdatedAt: %d,\n", options.UpdatedAt)
 	fmt.Fprintf(&output, "        Port: %d,\n", options.Port)
-	output.WriteString("        Routes: routes,\n        Models: models,\n        ThirdParties: third_parties,\n    };\n")
+	output.WriteString("        Routes: routes,\n        Models: models,\n        ApiClientModels: api_client_models,\n        ThirdParties: third_parties,\n    };\n")
 	fmt.Fprintf(&output, "    assert(W2::GenerateGooseHttpAndCli(config, %s, %s));\n", gooseQuote(options.WebRoutesPath), gooseQuote(options.CliArgsPath))
 	fmt.Fprintf(&output, "    assert(W2::GenerateApiDocs(config, %s));\n", gooseQuote(options.ApiDocsPath))
+	fmt.Fprintf(&output, "    assert(W2::GenerateApiClient(config, %s, %s));\n", gooseQuote(options.ApiClientPath), gooseQuote(options.ApiClientTypesPath))
 	if options.GraphqlSDLPath != "" {
 		fmt.Fprintf(&output, "    assert(W2::GenerateGraphqlSDL(config, %s));\n", gooseQuote(options.GraphqlSDLPath))
 	}
@@ -807,9 +836,26 @@ func gooseInputBindingsSource(routes *RoutesArgs, methods []string, importPath, 
 func emitGooseFields(output *strings.Builder, variable string, fields []StructField) {
 	fmt.Fprintf(output, "    var %s: W2::StructField[>..] = [];\n", variable)
 	for _, field := range fields {
-		fmt.Fprintf(output, "    %s.push(W2::StructField { Name: %s, Type: %s, MapKeyType: %s, Tags: %s, Comment: %s, IsArray: %t, IsMap: %t });\n",
-			variable, gooseQuote(field.Name), gooseQuote(field.Type), gooseQuote(field.MapKeyType), gooseQuote(field.Tags), gooseQuote(field.Comment), field.IsArray, field.IsMap)
+		fmt.Fprintf(output, "    %s.push(W2::StructField { Name: %s, Type: %s, MapKeyType: %s, Tags: %s, Comment: %s, IsArray: %t, IsMap: %t, IsPointer: %t, ArrayElementIsPointer: %t });\n",
+			variable, gooseQuote(field.Name), gooseQuote(field.Type), gooseQuote(field.MapKeyType), gooseQuote(field.Tags), gooseQuote(field.Comment), field.IsArray, field.IsMap, field.IsPointer, field.ArrayElementIsPointer)
 	}
+}
+
+func apiClientMethodFields(routes *RoutesArgs, method string, input bool) []StructField {
+	fields := make([]StructField, 0)
+	embedded := routes.outputEmbeddedByMethod[method]
+	if input {
+		embedded = routes.inputEmbeddedByMethod[method]
+	}
+	for _, typeName := range embedded {
+		fields = append(fields, routes.apiClientEmbeddedFields(typeName, map[string]bool{})...)
+	}
+	if input {
+		fields = append(fields, routes.inputFieldsByMethod[method]...)
+	} else {
+		fields = append(fields, routes.outputFieldsByMethod[method]...)
+	}
+	return fields
 }
 
 func emitGooseErrors(output *strings.Builder, variable string, errMap *ErrMap) {

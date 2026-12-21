@@ -684,14 +684,18 @@ let FIBER_UNICODE_LETTER_RANGES: i64[1318] = [
 // generated route metadata. Goose requires these declarations explicitly;
 // unlike the Go implementation, this module does not inspect Go ASTs.
 struct StructField {
-    Name:       const u8[:],
-    Type:       const u8[:],
-    MapKeyType: const u8[:],
-    Tags:       const u8[:],
-    Comment:    const u8[:],
-    IsArray:    bool,
-    IsMap:      bool,
+    Name:                  const u8[:],
+    Type:                  const u8[:],
+    MapKeyType:            const u8[:],
+    Tags:                  const u8[:],
+    Comment:               const u8[:],
+    IsArray:               bool,
+    IsMap:                 bool,
+    IsPointer:             bool = false,
+    ArrayElementIsPointer: bool = false,
 }
+
+const EMPTY_STRUCT_FIELDS: StructField[0] = [];
 
 // StringArrayMap records owned key/value updates in one buffer. The event log
 // preserves merge and clear order for repeated nested JSON fields.
@@ -825,24 +829,29 @@ struct ErrorSpec {
 }
 
 struct RouteSpec {
-    Name:         const u8[:],
-    Method:       const u8[:],
-    Path:         const u8[:],
-    Handler:      const u8[:],
-    UploadField:  const u8[:] = "",
-    InputFields:  const StructField[:],
-    OutputFields: const StructField[:],
-    Reads:        const u8[:][:],
-    Writes:       const u8[:][:],
-    Statistics:   const u8[:][:],
-    Dependencies: const u8[:][:],
-    Errors:       const ErrorSpec[:],
+    Name:                  const u8[:],
+    Method:                const u8[:],
+    Path:                  const u8[:],
+    Handler:               const u8[:],
+    UploadField:           const u8[:] = "",
+    InputFields:           const StructField[:],
+    OutputFields:          const StructField[:],
+    ApiClientInputFields:  const StructField[:] = EMPTY_STRUCT_FIELDS,
+    ApiClientOutputFields: const StructField[:] = EMPTY_STRUCT_FIELDS,
+    Reads:                 const u8[:][:],
+    Writes:                const u8[:][:],
+    Statistics:            const u8[:][:],
+    Dependencies:          const u8[:][:],
+    Errors:                const ErrorSpec[:],
 }
 
 struct ModelSpec {
-    Name:   const u8[:],
-    Fields: const StructField[:],
+    Name:     const u8[:],
+    Fields:   const StructField[:],
+    IsDomain: bool = false,
 }
+
+const EMPTY_MODEL_SPECS: ModelSpec[0] = [];
 
 struct GeneratorConfig {
     ProjectName:     const u8[:],
@@ -852,6 +861,7 @@ struct GeneratorConfig {
     Port:            i64,
     Routes:          const RouteSpec[:],
     Models:          const ModelSpec[:],
+    ApiClientModels: const ModelSpec[:] = EMPTY_MODEL_SPECS,
     ThirdParties:    const u8[:][:],
 }
 
@@ -8093,6 +8103,375 @@ fn BuildApiDocs(config: GeneratorConfig) -> u8[>..] {
     }
     output.append("}\n");
     return output;
+}
+
+fn api_client_string_less(left: const u8[:], right: const u8[:]) -> bool {
+    var index = 0;
+    while index < left.len && index < right.len {
+        if left[index] != right[index] { return left[index] < right[index]; }
+        index++;
+    }
+    return left.len < right.len;
+}
+
+fn api_client_path_params(path: const u8[:]) -> A::StringList {
+    var params = A::NewStringList();
+    var from = 0;
+    while from < path.len {
+        let param_at = fiber_route_param_start(path, from);
+        if param_at < 0 { break; }
+        let name_end = fiber_route_param_name_end(path, param_at);
+        if name_end <= param_at + 1 { from = param_at + 1; continue; }
+        let name = path[param_at + 1..name_end];
+        let required = !fiber_route_param_optional(path, param_at);
+        var found = false;
+        for index in (A::StringListLen(params) / 2) {
+            if A::StringListAt(params, index * 2) == name { found = true; break; }
+        }
+        if !found {
+            A::StringListPush(params, name);
+            A::StringListPush(params, if required { "1" } else { "0" });
+        }
+        from = name_end;
+    }
+    return params;
+}
+
+fn api_client_json_option(value: const u8[:], wanted: const u8[:]) -> bool {
+    var start = 0;
+    while start <= value.len {
+        let next = find(value[start..], ",");
+        let end = if next < 0 { value.len } else { start + next };
+        if value[start..end] == wanted { return true; }
+        if next < 0 { break; }
+        start = end + 1;
+    }
+    return false;
+}
+
+fn api_client_json_field(field: StructField, input: bool) -> u8[>..], bool, bool, bool {
+    var name = if input { LowerFirstLetter(field.Name) } else { str(field.Name) };
+    let tag, has_tag = field_tag_value(field.Tags, "json");
+    if !has_tag { return name, false, false, false; }
+    let comma = find(tag, ",");
+    let tag_name = if comma < 0 { tag } else { tag[..comma] };
+    if tag_name == "-" { return [], false, false, true; }
+    if tag_name.len > 0 { name = str(tag_name); }
+    return name, api_client_json_option(tag, "string"), api_client_json_option(tag, "omitempty"), false;
+}
+
+fn api_client_model_index(models: const ModelSpec[:], type_name: const u8[:]) -> i64 {
+    var model_match = -1;
+    for index in models.len {
+        let name = models[index].Name;
+        if !models[index].IsDomain && name == type_name { return index; }
+    }
+    for index in models.len {
+        let name = models[index].Name;
+        if models[index].IsDomain || name.len <= type_name.len || !S::EndsWith(name, str(".", type_name)) { continue; }
+        if model_match >= 0 { return -1; }
+        model_match = index;
+    }
+    if model_match >= 0 { return model_match; }
+    for index in models.len {
+        if models[index].IsDomain && models[index].Name == type_name { return index; }
+    }
+    for index in models.len {
+        let name = models[index].Name;
+        if !models[index].IsDomain || name.len <= type_name.len || !S::EndsWith(name, str(".", type_name)) { continue; }
+        if model_match >= 0 { return -1; }
+        model_match = index;
+    }
+    return model_match;
+}
+
+recursive fn api_client_append_type(output: u8[>..]&, type_name: const u8[:], input: bool, models: const ModelSpec[:], needed: bool[>..]&, changed: bool&) {
+    if type_name.len == 0 { output.append("unknown"); return; }
+    if type_name[0] == '*' {
+        api_client_append_type(output, type_name[1..], input, models, needed, changed);
+        output.append(" | null");
+        return;
+    }
+    if S::StartsWith(type_name, "[]") {
+        if S::StartsWith(type_name[2..], "byte") || S::StartsWith(type_name[2..], "uint8") { output.append("string"); return; }
+        let pointer_element = type_name[2..].len > 0 && type_name[2..][0] == '*';
+        if pointer_element { output.push('('); }
+        api_client_append_type(output, type_name[2..], input, models, needed, changed);
+        if pointer_element { output.append(")[]"); } else { output.append("[]"); }
+        return;
+    }
+    if S::StartsWith(type_name, "map[") {
+        let close = find(type_name, "]");
+        if close < 0 { output.append("unknown"); return; }
+        output.append("Record<string, ");
+        api_client_append_type(output, type_name[close + 1..], input, models, needed, changed);
+        output.push('>');
+        return;
+    }
+    if type_name == "string" || type_name == "time.Time" || type_name == "net.IP" || type_name == "url.URL" || type_name == "uuid.UUID" { output.append("string"); return; }
+    if type_name == "bool" { output.append("boolean"); return; }
+    if type_name == "int8" || type_name == "int16" || type_name == "int32" || type_name == "uint8" || type_name == "uint16" || type_name == "uint32" || type_name == "float32" || type_name == "float64" { output.append("number"); return; }
+    if type_name == "int" || type_name == "uint" || type_name == "int64" || type_name == "uint64" { output.append(if input { "ApiIntegerInput" } else { "ApiInteger" }); return; }
+    if type_name == "any" || type_name == "interface{}" || type_name == "json.RawMessage" { output.append("unknown"); return; }
+    if type_name == "json.Number" { output.append("number | string"); return; }
+    if type_name == "rqAuth.MapSlice" { output.append("Record<string, unknown>"); return; }
+    let model_index = api_client_model_index(models, type_name);
+    if model_index < 0 { output.append("unknown"); return; }
+    if !needed[model_index] { needed[model_index] = true; changed = true; }
+    output.append(if models[model_index].IsDomain { "ApiDomain_" } else { "ApiModel_" });
+    for byte in models[model_index].Name {
+        if (byte >= 'a' && byte <= 'z') || (byte >= 'A' && byte <= 'Z') || (byte >= '0' && byte <= '9') || byte == '_' { output.push(byte); }
+        else { output.push('_'); }
+    }
+    if input { output.append("Input"); }
+}
+
+fn api_client_field_type(field: StructField, input: bool, models: const ModelSpec[:], needed: bool[>..]&, changed: bool&) -> u8[>..] {
+    if field.IsArray {
+        if field.Type == "byte" || field.Type == "uint8" {
+            return if field.IsPointer { "string | null" } else { "string" };
+        }
+        var element: u8[>..] = [];
+        if field.ArrayElementIsPointer { element.push('('); }
+        api_client_append_type(element, field.Type, input, models, needed, changed);
+        if field.ArrayElementIsPointer { element.append(" | null)[]"); } else { element.append("[]"); }
+        if field.IsPointer { element.append(" | null"); }
+        return element;
+    }
+    if field.IsMap {
+        var value: u8[>..] = "Record<string, ";
+        api_client_append_type(value, field.Type, input, models, needed, changed);
+        value.push('>');
+        if field.IsPointer { value.append(" | null"); }
+        return value;
+    }
+    var result: u8[>..] = [];
+    api_client_append_type(result, field.Type, input, models, needed, changed);
+    if field.IsPointer { result.append(" | null"); }
+    return result;
+}
+
+fn api_client_field_stringable(field: StructField) -> bool {
+    if field.IsArray || field.IsMap { return false; }
+    return field.Type == "int" || field.Type == "int8" || field.Type == "int16" || field.Type == "int32" || field.Type == "int64" ||
+        field.Type == "uint" || field.Type == "uint8" || field.Type == "uint16" || field.Type == "uint32" || field.Type == "uint64" ||
+        field.Type == "float32" || field.Type == "float64" || field.Type == "bool";
+}
+
+fn api_client_add_property(properties: A::StringList&, name: const u8[:], type_name: const u8[:], optional: bool) {
+    var updated = A::NewStringList();
+    var found = false;
+    for index in (A::StringListLen(properties) / 3) {
+        let old_name = A::StringListAt(properties, index * 3);
+        let old_type = A::StringListAt(properties, index * 3 + 1);
+        let old_optional = A::StringListAt(properties, index * 3 + 2);
+        if old_name == name {
+            A::StringListPush(updated, name);
+            A::StringListPush(updated, type_name);
+            A::StringListPush(updated, if optional { "1" } else { "0" });
+            found = true;
+        } else {
+            A::StringListPush(updated, old_name);
+            A::StringListPush(updated, old_type);
+            A::StringListPush(updated, old_optional);
+        }
+    }
+    if !found {
+        A::StringListPush(updated, name);
+        A::StringListPush(updated, type_name);
+        A::StringListPush(updated, if optional { "1" } else { "0" });
+    }
+    properties = copy(updated);
+}
+
+fn api_client_field_matches_path(field: StructField, property_name: const u8[:], param: const u8[:]) -> bool {
+    return property_name == param || LowerFirstLetter(field.Name) == param;
+}
+
+fn api_client_route_properties(route: RouteSpec, input: bool, models: const ModelSpec[:], needed: bool[>..]&, changed: bool&) -> A::StringList {
+    var properties = A::NewStringList();
+    let path_params = api_client_path_params(route.Path);
+    let api_client_fields = if input { route.ApiClientInputFields } else { route.ApiClientOutputFields };
+    let fields = if api_client_fields.len > 0 { api_client_fields } else if input { route.InputFields } else { route.OutputFields };
+    for field in fields {
+        let name, string_encoded, omitempty, skip = api_client_json_field(field, input);
+        if skip || name.len == 0 { continue; }
+        var type_name = api_client_field_type(field, input, models, needed, changed);
+        if string_encoded && api_client_field_stringable(field) { type_name = "string"; }
+        var optional = input || omitempty;
+        if input {
+            for param_index in (A::StringListLen(path_params) / 2) {
+                let param_name = A::StringListAt(path_params, param_index * 2);
+                let param_required = A::StringListAt(path_params, param_index * 2 + 1) == "1";
+                if param_required && api_client_field_matches_path(field, name, param_name) { optional = false; }
+            }
+        }
+        api_client_add_property(properties, name, type_name, optional);
+    }
+    if input {
+        for param_index in (A::StringListLen(path_params) / 2) {
+            let param_name = A::StringListAt(path_params, param_index * 2);
+            let param_required = A::StringListAt(path_params, param_index * 2 + 1) == "1";
+            var found = false;
+            for property_index in (A::StringListLen(properties) / 3) { if A::StringListAt(properties, property_index * 3) == param_name { found = true; } }
+            if !found { api_client_add_property(properties, param_name, "string | number | bigint", !param_required); }
+        }
+    }
+    return properties;
+}
+
+fn api_client_type_properties(model: ModelSpec, input: bool, models: const ModelSpec[:], needed: bool[>..]&, changed: bool&) -> A::StringList {
+    var properties = A::NewStringList();
+    for field in model.Fields {
+        let name, string_encoded, omitempty, skip = api_client_json_field(field, input);
+        if skip || name.len == 0 { continue; }
+        var type_name = api_client_field_type(field, input, models, needed, changed);
+        if string_encoded && api_client_field_stringable(field) { type_name = "string"; }
+        api_client_add_property(properties, name, type_name, input || omitempty);
+    }
+    return properties;
+}
+
+fn api_client_property_name(output: u8[>..]&, name: const u8[:]) {
+    var valid = name.len > 0;
+    for index in name.len {
+        let byte = name[index];
+        if index == 0 {
+            if !((byte >= 'a' && byte <= 'z') || (byte >= 'A' && byte <= 'Z') || byte == '_' || byte == '$') { valid = false; }
+        } else if !((byte >= 'a' && byte <= 'z') || (byte >= 'A' && byte <= 'Z') || (byte >= '0' && byte <= '9') || byte == '_' || byte == '$') { valid = false; }
+    }
+    if valid { output.append(name); } else { append_js_string(output, name); }
+}
+
+fn append_api_client_properties(output: u8[>..]&, properties: A::StringList&) {
+    for property_index in (A::StringListLen(properties) / 3) {
+        let name = A::StringListAt(properties, property_index * 3);
+        let type_name = A::StringListAt(properties, property_index * 3 + 1);
+        let optional = A::StringListAt(properties, property_index * 3 + 2) == "1";
+        output.append("\t");
+        api_client_property_name(output, name);
+        if optional { output.push('?'); }
+        output.append(": ");
+        output.append(type_name);
+        output.append(";\n");
+    }
+}
+
+fn BuildApiClientTypes(config: GeneratorConfig) -> u8[>..] {
+    var models: ModelSpec[>..] = [];
+    for model in config.Models { models.push(model); }
+    for model in config.ApiClientModels { models.push(model); }
+    var needed: bool[>..] = [];
+    for _ in models { needed.push(false); }
+    var changed = false;
+    var route_order: i64[>..] = [];
+    for index in config.Routes.len { if config.Routes[index].Name != "XXX" { route_order.push(index); } }
+    sort(route_order) { left, right => api_client_string_less(config.Routes[left].Name, config.Routes[right].Name) };
+    for route_index in route_order {
+        api_client_route_properties(config.Routes[route_index], true, models, needed, changed);
+        api_client_route_properties(config.Routes[route_index], false, models, needed, changed);
+    }
+    while changed {
+        changed = false;
+        for model_index in models.len {
+            if !needed[model_index] { continue; }
+            api_client_type_properties(models[model_index], true, models, needed, changed);
+            api_client_type_properties(models[model_index], false, models, needed, changed);
+        }
+    }
+    var output: u8[>..] = [];
+    output.append("// Generated by W2.GenerateApiClient. Do not edit.\n");
+    output.append("export type ApiInteger = number | string;\nexport type ApiIntegerInput = number | bigint;\n");
+    output.append("export type ApiRequestOptions = { headers?: HeadersInit; signal?: AbortSignal };\n");
+    output.append("export type ApiClientOptions<TRoutes extends Readonly<Record<string, string>> = typeof API_ROUTES> = { baseUrl?: string; fetchImpl?: typeof fetch; headers?: HeadersInit; routes?: TRoutes };\n");
+    output.append("export interface ApiError extends Error { status: number; data: unknown; response: Response }\n\nexport declare const API_ROUTES: Readonly<{\n");
+    for route_index in route_order {
+        let route = config.Routes[route_index];
+        output.append("\t");
+        api_client_property_name(output, route.Name);
+        output.append(": ");
+        append_js_string(output, route.Path);
+        output.append(";\n");
+    }
+    output.append("}>;\n\n");
+    var model_order: i64[>..] = [];
+    for index in models.len { if needed[index] { model_order.push(index); } }
+    sort(model_order) { left, right => api_client_string_less(models[left].Name, models[right].Name) };
+    for model_index in model_order {
+        let model = models[model_index];
+        var model_name: u8[>..] = if model.IsDomain { "ApiDomain_" } else { "ApiModel_" };
+        for byte in model.Name {
+            if (byte >= 'a' && byte <= 'z') || (byte >= 'A' && byte <= 'Z') || (byte >= '0' && byte <= '9') || byte == '_' { model_name.push(byte); }
+            else { model_name.push('_'); }
+        }
+        for input in [true, false] {
+            output.append("export interface ");
+            output.append(model_name);
+            if input { output.append("Input"); }
+            output.append(" {\n");
+            let properties = api_client_type_properties(model, input, models, needed, changed);
+            append_api_client_properties(output, properties);
+            output.append("}\n\n");
+        }
+    }
+    for route_index in route_order {
+        let route = config.Routes[route_index];
+        let inputs = api_client_route_properties(route, true, models, needed, changed);
+        let outputs = api_client_route_properties(route, false, models, needed, changed);
+        output.append("export interface Api"); output.append(route.Name); output.append("Input {\n");
+        append_api_client_properties(output, inputs);
+        output.append("}\n\nexport interface Api"); output.append(route.Name); output.append("Output {\n");
+        append_api_client_properties(output, outputs);
+        output.append("}\n\n");
+    }
+    output.append("export interface ApiClient {\n");
+    for route_index in route_order {
+        let route = config.Routes[route_index];
+        var required = false;
+        let path_params = api_client_path_params(route.Path);
+        for param_index in (A::StringListLen(path_params) / 2) { if A::StringListAt(path_params, param_index * 2 + 1) == "1" { required = true; } }
+        output.append("\t"); output.append(route.Name);
+        output.append(if required { "(input: Api" } else { "(input?: Api" });
+        output.append(route.Name); output.append("Input, requestOptions?: ApiRequestOptions): Promise<Api");
+        output.append(route.Name); output.append("Output>;\n");
+    }
+    output.append("}\n\nexport type ApiClientFor<TRoutes extends Readonly<Record<string, string>>> = { [K in keyof TRoutes]: K extends keyof ApiClient ? ApiClient[K] : (input?: Record<string, unknown>, requestOptions?: ApiRequestOptions) => Promise<unknown> };\n");
+    output.append("export declare function createApiClient<TRoutes extends Readonly<Record<string, string>> = typeof API_ROUTES>(options?: ApiClientOptions<TRoutes>): ApiClientFor<TRoutes>;\nexport declare const api: ApiClient;\n");
+    return output;
+}
+
+fn BuildApiClient(config: GeneratorConfig) -> u8[>..] {
+    var routes: i64[>..] = [];
+    for index in config.Routes.len { if config.Routes[index].Name != "XXX" { routes.push(index); } }
+    sort(routes) { left, right => api_client_string_less(config.Routes[left].Name, config.Routes[right].Name) };
+    var output: u8[>..] = [];
+    output.append("// Generated by W2.GenerateApiClient. Do not edit.\nexport const API_ROUTES = Object.freeze({\n");
+    for route_index in routes {
+        let route = config.Routes[route_index];
+        output.append("  "); append_js_string(output, route.Name); output.append(": "); append_js_string(output, route.Path); output.append(",\n");
+    }
+    output.append("});\n\n");
+    output.append("function resolveApiPath(template, input) {\n");
+    output.append("\tconst optional = template.replace(/(\\/?):([A-Za-z_$][\\w$]*)(?:<[^>]+>)?\\?/g, (match, slash, name) => !Object.prototype.hasOwnProperty.call(input, name) || input[name] == null ? \"\" : slash + encodeURIComponent(String(input[name])));\n");
+    output.append("\treturn optional.replace(/:([A-Za-z_$][\\w$]*)(?:<[^>]+>)?/g, (match, name) => { if (!Object.prototype.hasOwnProperty.call(input, name) || input[name] == null) throw new TypeError(`Missing required API path parameter: ${name}`); return encodeURIComponent(String(input[name])); });\n}\n\n");
+    output.append("function mergeHeaders(...sources) { const merged = new Headers(); for (const source of sources) { if (source != null) new Headers(source).forEach((value, name) => merged.set(name, value)); } return merged; }\n");
+    output.append("const maxSafeIntegerBigInt = BigInt(Number.MAX_SAFE_INTEGER);\nconst minSafeIntegerBigInt = BigInt(Number.MIN_SAFE_INTEGER);\n");
+    output.append("const jsonNumberOrStringPattern = /\"(?:\\\\.|[^\"\\\\])*\"|-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?/g;\nconst jsonIntegerPattern = /^-?(?:0|[1-9]\\d*)$/;\n");
+    output.append("function parseLosslessJSON(text) { return JSON.parse(String(text).replace(jsonNumberOrStringPattern, token => { if (token[0] === '\"' || !jsonIntegerPattern.test(token)) return token; const value = BigInt(token); return value > maxSafeIntegerBigInt || value < minSafeIntegerBigInt ? JSON.stringify(token) : token; })); }\n");
+    output.append("const bigIntTokenPrefix = \"__W2_BIGINT__:\";\nfunction stringifyApiInput(value) { const serialized = JSON.stringify(value, (_key, item) => { if (typeof item === \"bigint\") return bigIntTokenPrefix + item.toString(); if (typeof item === \"string\" && item.startsWith(bigIntTokenPrefix)) throw new TypeError(\"API input string uses a reserved BigInt serialization prefix\"); if (typeof item === \"number\" && Number.isInteger(item) && !Number.isSafeInteger(item)) throw new TypeError(\"API input contains an unsafe integer Number; use BigInt for exact integer values\"); return item; }); return serialized === undefined ? serialized : serialized.replace(/\"__W2_BIGINT__:(-?\\d+)\"/g, \"$1\"); }\n\n");
+    output.append("export function createApiClient({ baseUrl = \"/api\", fetchImpl = globalThis.fetch, headers = {}, routes = API_ROUTES } = {}) {\n");
+    output.append("\tif (typeof fetchImpl !== \"function\") throw new TypeError(\"fetchImpl must be a function\");\n\tif (routes == null || typeof routes !== \"object\" || Array.isArray(routes)) throw new TypeError(\"routes must be an object\");\n\tconst client = Object.create(null); const basePath = String(baseUrl ?? \"\").replace(/\\/+$/, \"\");\n");
+    output.append("\tfor (const [name, template] of Object.entries(routes)) { if (typeof template !== \"string\") throw new TypeError(`API route ${name} must be a string`); client[name] = async (input = {}, requestOptions = {}) => {\n");
+    output.append("\t\tif (input == null) input = {}; if (typeof input !== \"object\" || Array.isArray(input)) throw new TypeError(\"API input must be an object\"); if (requestOptions == null) requestOptions = {}; if (typeof requestOptions !== \"object\" || Array.isArray(requestOptions)) throw new TypeError(\"request options must be an object\");\n");
+    output.append("\t\tconst path = resolveApiPath(template, input); const url = basePath + (path.startsWith(\"/\") ? path : `/${path}`);\n");
+    output.append("\t\tconst response = await fetchImpl(url, { method: \"POST\", credentials: \"same-origin\", headers: mergeHeaders({ Accept: \"application/json\", \"Content-Type\": \"application/json\" }, headers, requestOptions.headers), signal: requestOptions.signal, body: stringifyApiInput(input) });\n");
+    output.append("\t\tconst contentType = response.headers?.get?.(\"content-type\") ?? \"\"; const text = await response.text(); const data = contentType.toLowerCase().includes(\"json\") ? parseLosslessJSON(text) : text;\n");
+    output.append("\t\tif (!response.ok) { const error = new Error(`API ${name} failed with HTTP ${response.status}`); error.status = response.status; error.data = data; error.response = response; throw error; } return data; }; }\n\treturn client;\n}\n\nexport const api = createApiClient();\n");
+    return output;
+}
+
+fn GenerateApiClient(config: GeneratorConfig, javascript_path: const u8[:], types_path: const u8[:]) -> bool {
+    return write_file(javascript_path, BuildApiClient(config)) && write_file(types_path, BuildApiClientTypes(config));
 }
 
 struct WebRegexSpec {
