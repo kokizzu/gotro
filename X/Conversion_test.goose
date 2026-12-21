@@ -17,6 +17,9 @@ fn main() {
     let f: f64 = 12.75;
     assert(X::ToU(u) == 123 && X::ToU(i) == (i as! u64));
     assert(X::ToU(12.75) == 12 && X::ToU(" 123 ") == 123 && X::ToU("1.25e2") == 125);
+    assert(X::ToU("-1") == 0);
+    let negative_any_text = X::AnyString("-1");
+    assert(X::ToU(negative_any_text) == 0);
     assert(X::ToByte(258) == 2 && X::ToByte("258") == 2 && X::ToByte(true) == 1);
     assert(X::ToByte(" 258 ") == 0);
     assert(X::ToI(i) == -123 && X::ToI(u) == 123 && X::ToI(12.75) == 12);

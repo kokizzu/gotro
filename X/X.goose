@@ -35,6 +35,14 @@ fn ToU(value: u8[:]) -> u64 {
     if text.len == 0 { return 0; }
     let integer, integer_ok = parse_uint(text, 10);
     if integer_ok { return integer; }
+    var has_decimal_or_exponent = false;
+    for byte in text {
+        if byte == '.' || byte == 'e' || byte == 'E' {
+            has_decimal_or_exponent = true;
+            break;
+        }
+    }
+    if !has_decimal_or_exponent { return 0; }
     let decimal, decimal_ok = parse_flt(text);
     if decimal_ok { return decimal as! u64; }
     return 0;
