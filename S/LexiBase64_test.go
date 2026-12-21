@@ -46,6 +46,49 @@ func TestCB63SignedHelpers(t *testing.T) {
 	}
 }
 
+func TestCB63GeneratorParity(t *testing.T) {
+	var generator CB63Generator
+	InitCB63Generator(&generator, 100)
+	first := RandomCB63WithGenerator(&generator, 3)
+	second := RandomCB63WithGenerator(&generator, 3)
+	if len(first) != 3*MaxStrLenCB63 || len(second) != len(first) {
+		t.Fatalf("generated lengths = %d and %d, want %d", len(first), len(second), 3*MaxStrLenCB63)
+	}
+	firstSuffix, firstOK := DecodeCB63Int64(first[2*MaxStrLenCB63:])
+	secondSuffix, secondOK := DecodeCB63Int64(second[2*MaxStrLenCB63:])
+	if !firstOK || !secondOK || firstSuffix != 101 || secondSuffix != 102 {
+		t.Fatalf("generated suffixes = %d (%v), %d (%v), want 101 and 102", firstSuffix, firstOK, secondSuffix, secondOK)
+	}
+
+	if one := RandomCB63WithGenerator(&generator, 1); len(one) != MaxStrLenCB63 {
+		t.Fatalf("one-chunk result length = %d, want %d", len(one), MaxStrLenCB63)
+	}
+	zeroCount := RandomCB63WithGenerator(&generator, 0)
+	zeroSuffix, zeroOK := DecodeCB63Int64(zeroCount)
+	if !zeroOK || zeroSuffix != 103 {
+		t.Fatalf("zero-count suffix = %d (%v), want 103", zeroSuffix, zeroOK)
+	}
+
+	var overflow CB63Generator
+	InitCB63Generator(&overflow, math.MaxInt64-1)
+	maxCounter := RandomCB63WithGenerator(&overflow, 2)
+	maxSuffix, maxOK := DecodeCB63Int64(maxCounter[MaxStrLenCB63:])
+	if !maxOK || maxSuffix != math.MaxInt64 {
+		t.Fatalf("max counter suffix = %d (%v), want MaxInt64", maxSuffix, maxOK)
+	}
+	wrappedCounter := RandomCB63WithGenerator(&overflow, 2)
+	if got := wrappedCounter[MaxStrLenCB63:]; got != "-----------" {
+		t.Fatalf("wrapped counter suffix = %q, want zero-padded encoding", got)
+	}
+
+	var negativeSeed CB63Generator
+	InitCB63Generator(&negativeSeed, -7)
+	firstNonNegative, seedOK := DecodeCB63Int64(RandomCB63WithGenerator(&negativeSeed, 0))
+	if !seedOK || firstNonNegative != 1 {
+		t.Fatalf("negative-seed first suffix = %d (%v), want 1", firstNonNegative, seedOK)
+	}
+}
+
 func testOk[T int64 | uint64](t *testing.T, ok bool, oldv T, newv T, cb63 string, print bool) bool {
 	if !ok {
 		t.Errorf(`Error decoding [%s] back to integer, source: %d`, cb63, oldv)

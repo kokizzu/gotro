@@ -617,7 +617,32 @@ QQ add double quote in the beginning and the end of string, without escaping.
 ```go
 func RandomCB63(len int64) string
 ```
-RandomCB63 random CB63 n-times, the result is n*MaxStrLenCB63 bytes
+RandomCB63 returns at least one CB63 chunk; positive `len` gives `len` chunks.
+Each chunk is `MaxStrLenCB63` bytes.
+
+#### type CB63Generator
+
+```go
+type CB63Generator struct{}
+```
+CB63Generator stores caller-owned monotonic suffix state. Serialize access to
+one generator when calling `RandomCB63WithGenerator`.
+
+#### func InitCB63Generator
+
+```go
+func InitCB63Generator(generator *CB63Generator, initialCounter ...int64)
+```
+InitCB63Generator seeds from the nanosecond clock, or uses one optional
+non-negative explicit counter for deterministic sequences.
+
+#### func RandomCB63WithGenerator
+
+```go
+func RandomCB63WithGenerator(generator *CB63Generator, count int64) string
+```
+RandomCB63WithGenerator matches `RandomCB63` chunk and suffix behavior using
+caller-owned state. A nil generator falls back to `RandomCB63`.
 
 #### func  RandomPassword
 

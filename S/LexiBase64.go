@@ -108,3 +108,52 @@ func RandomCB63[T constraints.Integer](len T) string {
 	res += EncodeCB63(now, MaxStrLenCB63)
 	return res
 }
+
+// CB63Generator stores the monotonic suffix state used by RandomCB63 when it
+// emits multiple chunks. Callers must serialize access to one generator.
+type CB63Generator struct {
+	counter int64
+}
+
+// InitCB63Generator seeds a generator from the nanosecond clock. An optional
+// initial counter gives deterministic behavior for tests or caller-managed
+// sequences; negative explicit seeds are clamped to zero.
+func InitCB63Generator(generator *CB63Generator, initialCounter ...int64) {
+	if generator == nil {
+		return
+	}
+	if len(initialCounter) > 1 {
+		panic("InitCB63Generator accepts at most one initial counter")
+	}
+	if len(initialCounter) == 1 {
+		generator.counter = initialCounter[0]
+		if generator.counter < 0 {
+			generator.counter = 0
+		}
+		return
+	}
+	generator.counter = time.Now().UnixNano()
+}
+
+// RandomCB63WithGenerator matches RandomCB63's chunk count and uniqueness
+// suffix behavior while keeping the suffix counter with the caller. A nil
+// generator falls back to the process-global RandomCB63 implementation.
+func RandomCB63WithGenerator(generator *CB63Generator, count int64) string {
+	if generator == nil {
+		return RandomCB63(count)
+	}
+	if count == 1 {
+		return RandomCB63(1)
+	}
+	chunks := count
+	if chunks < 1 {
+		chunks = 1
+	}
+	result := make([]byte, 0)
+	for index := int64(0); index < chunks-1; index++ {
+		result = append(result, EncodeCB63(rand.Uint64(), MaxStrLenCB63)...)
+	}
+	generator.counter++
+	result = append(result, EncodeCB63(generator.counter, MaxStrLenCB63)...)
+	return string(result)
+}

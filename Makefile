@@ -312,7 +312,7 @@ test-s-json5-parity:
 .PHONY: test-cb63-parity
 # Go and Goose signed CB63 helper behavior.
 test-cb63-parity: goose-fetch
-	go test -count=1 ./S -run '^TestCB63SignedHelpers$$'
+	go test -count=1 ./S -run '^(TestCB63SignedHelpers|TestCB63GeneratorParity)$$'
 	$(MAKE) -s goose-test-file TEST_FILE=S/CB63_test.goose
 
 # Go/Goose parity and cross-language interoperability for authenticated AES-GCM envelopes.
