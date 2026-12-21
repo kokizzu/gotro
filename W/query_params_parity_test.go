@@ -122,3 +122,47 @@ func TestQueryTypedSharedParityFixture(t *testing.T) {
 		}
 	}
 }
+
+func TestQueryParamsTypedAccessorsSharedParity(t *testing.T) {
+	contents, err := os.ReadFile("query_accessors_parity.tsv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := 0
+	for lineNumber, line := range strings.Split(string(contents), "\n") {
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		fields := strings.Split(line, "|")
+		if len(fields) != 5 {
+			t.Fatalf("fixture line %d has %d fields, want 5: %q", lineNumber+1, len(fields), line)
+		}
+		ctx := &Context{RequestCtx: newTestRequestCtx("GET", fields[0], "", "")}
+		params := ctx.QueryParams()
+		wantStr := fields[2]
+		if wantStr == "@empty@" {
+			wantStr = ""
+		}
+		if got := params.GetStr(fields[1]); got != wantStr {
+			t.Errorf("fixture line %d GetStr = %q, want %q", lineNumber+1, got, wantStr)
+		}
+		wantInt, err := strconv.ParseInt(fields[3], 10, 64)
+		if err != nil {
+			t.Fatalf("fixture line %d has invalid expected integer: %v", lineNumber+1, err)
+		}
+		if got := params.GetInt(fields[1]); got != wantInt {
+			t.Errorf("fixture line %d GetInt = %d, want %d", lineNumber+1, got, wantInt)
+		}
+		wantFloat, err := strconv.ParseFloat(fields[4], 64)
+		if err != nil {
+			t.Fatalf("fixture line %d has invalid expected float: %v", lineNumber+1, err)
+		}
+		if got := params.GetFloat(fields[1]); got != wantFloat {
+			t.Errorf("fixture line %d GetFloat = %g, want %g", lineNumber+1, got, wantFloat)
+		}
+		cases++
+	}
+	if cases == 0 {
+		t.Fatal("no QueryParams typed accessor parity cases")
+	}
+}

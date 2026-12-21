@@ -2597,6 +2597,24 @@ fn ArgsPeekMulti(args: Args&, name: const u8[:]) -> A::StringList {
     return values;
 }
 
+// ArgsGetInt mirrors Go's W.QueryParams.GetInt over the first value.
+fn ArgsGetInt(args: Args&, name: const u8[:]) -> i64 {
+    let value, _ = ArgsPeek(args, name);
+    return X::ToI(value);
+}
+
+// ArgsGetFloat mirrors Go's W.QueryParams.GetFloat over the first value.
+fn ArgsGetFloat(args: Args&, name: const u8[:]) -> f64 {
+    let value, _ = ArgsPeek(args, name);
+    return X::ToF(value);
+}
+
+// ArgsGetStr mirrors Go's W.QueryParams.GetStr over the first value.
+fn ArgsGetStr(args: Args&, name: const u8[:]) -> u8[>..] {
+    let value, _ = ArgsPeek(args, name);
+    return X::ToS(value);
+}
+
 fn ArgsGetBool(args: Args&, name: const u8[:]) -> bool {
     let value, _ = ArgsPeek(args, name);
     return ParseFasthttpBoolArg(value);

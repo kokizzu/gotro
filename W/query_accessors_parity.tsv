@@ -1,0 +1,11 @@
+# target|name|want-string|want-int|want-float
+/items?value=17|value|17|17|17
+/items?value=1.25|value|1.25|1|1.25
+/items?value=1e2|value|1e2|100|100
+/items?value=-2|value|-2|-2|-2
+/items?value=%2B2|value|+2|2|2
+/items?value=hello+world|value|hello world|0|0
+/items?value=|value|@empty@|0|0
+/items?other=none|value|@empty@|0|0
+/items?value=bad&value=17|value|bad|0|0
+/items?value=%201.25|value| 1.25|0|0

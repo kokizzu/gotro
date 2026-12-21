@@ -1252,9 +1252,12 @@ query serialization. `ArgsHasValueAt` and `ArgsPeekEntry` distinguish `key`
 from `key=`. `RequestQueryArgs` and `RequestPostArgs` initialize the collection
 from a request target or URL-encoded body. Since Goose root structs cannot be
 returned by value, initialize one with `var args = W2Http::Args { .. }` and
-`W2Http::ArgsInit(args)`, then pass it to these helpers. `ArgsGetBool`,
-`ArgsGetUint`/`ArgsGetUintOrZero`, and `ArgsGetUfloat`/`ArgsGetUfloatOrZero`
-match fasthttp's first-value typed getters; `ArgsSetUint` serializes a
+`W2Http::ArgsInit(args)`, then pass it to these helpers. `ArgsGetStr`,
+`ArgsGetInt`, and `ArgsGetFloat` match Go's `W.QueryParams` first-value
+accessors, including zero/empty results for missing or invalid values.
+`ArgsGetBool`, `ArgsGetUint`/`ArgsGetUintOrZero`, and
+`ArgsGetUfloat`/`ArgsGetUfloatOrZero` match fasthttp's first-value typed
+getters; `ArgsSetUint` serializes a
 nonnegative integer like `fasthttp.Args.SetUint`. `ArgsAppendBytes` appends to
 a caller-owned output buffer, while `ArgsQueryString` returns the serialized
 query bytes. `ArgsAll` and `ArgsVisitAll` visit borrowed key/value byte views

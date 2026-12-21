@@ -38,7 +38,7 @@ test-w2-posts-parity:
 
 # Shared Go/Goose behavior for mutable fasthttp.Args-style request collections.
 test-w2-args-parity:
-	go test -count=1 ./W -run '^(TestArgs(Mutation|Request|Sort|WriteTo)SharedParity|TestQueryTypedSharedParityFixture)$$'
+	go test -count=1 ./W -run '^(TestArgs(Mutation|Request|Sort|WriteTo)SharedParity|TestQueryTypedSharedParityFixture|TestQueryParamsTypedAccessorsSharedParity)$$'
 	$(MAKE) -s goose-test-file TEST_FILE=W2/Args_test.goose
 
 # Shared Go/Goose coverage for W.RequestModel's constructors and scalar behavior.

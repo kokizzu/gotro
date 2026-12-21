@@ -199,6 +199,27 @@ fn main() {
     }
     assert(typed_cases == 28);
 
+    let accessor_fixture = L::ReadFile("W/query_accessors_parity.tsv");
+    assert(accessor_fixture.len > 0);
+    let accessor_lines = S::Split(accessor_fixture, "\n");
+    var accessor_cases = 0;
+    for line in accessor_lines {
+        if line.len == 0 || line[0] == '#' { continue; }
+        let fields = S::Split(line, "|");
+        assert(fields.len == 5);
+        let query_at = find(fields[0], "?");
+        assert(query_at >= 0);
+        var accessor_args = W2Http::Args { .. };
+        W2Http::ArgsInit(accessor_args);
+        W2Http::ArgsParse(accessor_args, fields[0][query_at + 1..]);
+        let want_str = fixture_arg_value(fields[2]);
+        assert(W2Http::ArgsGetStr(accessor_args, fields[1]) == want_str);
+        assert(W2Http::ArgsGetInt(accessor_args, fields[1]) == S::ToI(fields[3]));
+        assert(W2Http::ArgsGetFloat(accessor_args, fields[1]) == S::ToF(fields[4]));
+        accessor_cases++;
+    }
+    assert(accessor_cases == 10);
+
     W2Http::ArgsReset(args);
     W2Http::ArgsSetUint(args, "count", 42);
     assert(W2Http::ArgsString(args) == "count=42");
