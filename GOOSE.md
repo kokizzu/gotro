@@ -1082,8 +1082,14 @@ cutset by decoded UTF-8 code points rather than individual bytes.
   fields. Imported `encoding/json.Number` fields keep their exact spelling as
   JSON-number tokens through `X::AnyJsonNumber`/`X::AnyAsJsonNumber`; direct and
   pointer fields, slice and fixed-array elements, and decoded map values are
-  validated as JSON numbers. Nested collection values are owned `X::Any` values
-  and are checked recursively against their Go field types, including fixed-size
+  validated as JSON numbers. Imported `encoding/json.RawMessage` fields use
+  byte slices in the generated record and convert through `X::Any`, preserving
+  exact JSON-number spellings while canonicalizing object key order and
+  whitespace. The zero value is JSON `null`, matching a nil Go `RawMessage`;
+  explicitly empty or malformed JSON is rejected. Direct, pointer, slice,
+  fixed-array, and string-keyed map fields are supported. Nested collection
+  values are owned `X::Any` values and are checked recursively against their Go
+  field types, including fixed-size
   scalar arrays, composite fixed arrays, and nullable pointer elements inside
   slices, maps, and fixed arrays. Nil pointers remain null, while non-nil pointers
   to zero values retain those values; null non-pointer struct elements still become zero-valued

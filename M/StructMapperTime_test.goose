@@ -14,12 +14,16 @@ import S from "../S";
 import X from "../X";
 
 root struct AuditRecord {
-    When:            X::Timestamp,
-    hasOptionalTime: bool = false,
-    OptionalTime:    X::Timestamp,
-    Fixed:           X::Timestamp[2],
-    History:         X::Timestamp[>..] = [],
-    ByName:          X::Any            = X::AnyNull(),
+    When:             X::Timestamp,
+    hasOptionalTime:  bool = false,
+    OptionalTime:     X::Timestamp,
+    Fixed:            X::Timestamp[2],
+    History:          X::Timestamp[>..] = [],
+    ByName:           X::Any            = X::AnyNull(),
+    RawPayload:       u8[>..]           = "null",
+    RawPayloads:      X::Any            = X::AnyEmptyArray(),
+    FixedRawPayloads: X::Any            = X::AnyNull(),
+    RawPayloadByName: X::Any            = X::AnyNull(),
 }
 
 fn AuditRecordToAny(value: AuditRecord&) -> X::Any {
@@ -53,6 +57,47 @@ fn AuditRecordToAny(value: AuditRecord&) -> X::Any {
     let encoded_5 = X::AnyArrayFinish(array_5);
     let field_4 = encoded_5;
     if !X::AnyMapAppendString(result, "fixed", field_4) { return X::Any { .. }; }
+    let encoded_7, valid_7 = X::AnyFromJsonExact(value.RawPayload);
+    if !valid_7 { return X::Any { .. }; }
+    let field_5 = encoded_7;
+    if !X::AnyMapAppendString(result, "rawPayload", field_5) { return X::Any { .. }; }
+    let encoded_8 = copy(value.RawPayloads);
+    let field_6 = encoded_8;
+    if !X::AnyMapAppendString(result, "rawPayloads", field_6) { return X::Any { .. }; }
+    var encoded_9 = X::AnyNull();
+    if X::AnyIsNull(value.FixedRawPayloads) {
+        var fixed_array_9 = X::AnyArrayBegin();
+        for fixed_position_9 in 2 {
+            let fixed_child_9 = X::AnyNull();
+            if !X::AnyArrayAppend(fixed_array_9, fixed_child_9) { return X::Any { .. }; }
+        }
+        encoded_9 = X::AnyArrayFinish(fixed_array_9);
+    } else {
+        let fixed_count_9, fixed_count_valid_9 = X::AnyArrayLen(value.FixedRawPayloads);
+        if !fixed_count_valid_9 || fixed_count_9 != 2 { return X::Any { .. }; }
+        var fixed_array_9 = X::AnyArrayBegin();
+        for fixed_position_9 in fixed_count_9 {
+            let fixed_element_9, fixed_item_valid_9 = X::AnyArrayAt(value.FixedRawPayloads, fixed_position_9);
+            if !fixed_item_valid_9 { return X::Any { .. }; }
+            if X::AnyIsNull(fixed_element_9) && true {
+                if !X::AnyArrayAppend(fixed_array_9, fixed_element_9) { return X::Any { .. }; }
+            } else {
+                var fixed_value_9: u8[>..] = "null";
+                let decoded_10, valid_10 = X::AnyToJson(fixed_element_9);
+                if !valid_10 { return X::Any { .. }; }
+                fixed_value_9 = copy(decoded_10);
+                let encoded_11, valid_11 = X::AnyFromJsonExact(fixed_value_9);
+                if !valid_11 { return X::Any { .. }; }
+                if !X::AnyArrayAppend(fixed_array_9, encoded_11) { return X::Any { .. }; }
+            }
+        }
+        encoded_9 = X::AnyArrayFinish(fixed_array_9);
+    }
+    let field_7 = encoded_9;
+    if !X::AnyMapAppendString(result, "fixedRawPayloads", field_7) { return X::Any { .. }; }
+    let encoded_12 = copy(value.RawPayloadByName);
+    let field_8 = encoded_12;
+    if !X::AnyMapAppendString(result, "rawPayloadByName", field_8) { return X::Any { .. }; }
     return X::AnyMapFinish(result);
 }
 
@@ -134,18 +179,104 @@ fn AuditRecordFromAny(value: X::Any&, out: AuditRecord&) -> bool {
             }
         }
     }
+    var mapped_5 = copy(out.RawPayload);
+    let item_5, found_5 = X::AnyMapGetString(value, "rawPayload");
+    if found_5 && !X::AnyIsNull(item_5) {
+        let decoded_8, valid_8 = X::AnyToJson(item_5);
+        if !valid_8 { return false; }
+        mapped_5 = copy(decoded_8);
+    }
+    var mapped_6 = copy(out.RawPayloads);
+    let item_6, found_6 = X::AnyMapGetString(value, "rawPayloads");
+    if found_6 {
+        if X::AnyIsNull(item_6) { mapped_6 = X::AnyNull(); }
+        else {
+            let count_9, count_valid_9 = X::AnyArrayLen(item_6);
+            if !count_valid_9 { return false; }
+            for position_9 in count_9 {
+                let array_item_9, item_valid_9 = X::AnyArrayAt(item_6, position_9);
+                if !item_valid_9 { return false; }
+                var array_value_9: u8[>..] = "null";
+                let decoded_10, valid_10 = X::AnyToJson(array_item_9);
+                if !valid_10 { return false; }
+                array_value_9 = copy(decoded_10);
+            }
+            mapped_6 = copy(item_6);
+        }
+    }
+    var mapped_7 = copy(out.FixedRawPayloads);
+    let item_7, found_7 = X::AnyMapGetString(value, "fixedRawPayloads");
+    if found_7 {
+        if !X::AnyIsNull(item_7) {
+            let count_11, count_valid_11 = X::AnyArrayLen(item_7);
+            if !count_valid_11 || count_11 != 2 { return false; }
+            var normalized_array_11 = X::AnyArrayBegin();
+            for position_11 in count_11 {
+                let array_item_11, item_valid_11 = X::AnyArrayAt(item_7, position_11);
+                if !item_valid_11 { return false; }
+                if X::AnyIsNull(array_item_11) && true {
+                    if !X::AnyArrayAppend(normalized_array_11, array_item_11) { return false; }
+                } else {
+                    var array_value_11: u8[>..] = "null";
+                    let decoded_12, valid_12 = X::AnyToJson(array_item_11);
+                    if !valid_12 { return false; }
+                    array_value_11 = copy(decoded_12);
+                    let encoded_13, valid_13 = X::AnyFromJsonExact(array_value_11);
+                    if !valid_13 { return false; }
+                    if !X::AnyArrayAppend(normalized_array_11, encoded_13) { return false; }
+                }
+            }
+            mapped_7 = X::AnyArrayFinish(normalized_array_11);
+        }
+    }
+    var mapped_8 = copy(out.RawPayloadByName);
+    let item_8, found_8 = X::AnyMapGetString(value, "rawPayloadByName");
+    if found_8 {
+        if X::AnyIsNull(item_8) { mapped_8 = X::AnyNull(); }
+        else {
+            if X::AnyKind(item_8) != X::AnyKindMap { return false; }
+            let count_14, count_valid_14 = X::AnyMapLen(item_8);
+            if !count_valid_14 { return false; }
+            for position_14 in count_14 {
+                let key_any_14, value_any_14, entry_valid_14 = X::AnyMapEntry(item_8, position_14);
+                if !entry_valid_14 { return false; }
+                let map_key_14, key_valid_14 = X::AnyAsString(key_any_14);
+                if !key_valid_14 { return false; }
+                var map_value_14: u8[>..] = "null";
+                let decoded_15, valid_15 = X::AnyToJson(value_any_14);
+                if !valid_15 { return false; }
+                map_value_14 = copy(decoded_15);
+            }
+            mapped_8 = copy(item_8);
+        }
+    }
     out.When = mapped_0;
     out.OptionalTime = mapped_1;
     out.hasOptionalTime = present_1;
     out.History = copy(mapped_2);
     out.ByName = copy(mapped_3);
     out.Fixed = mapped_4;
+    out.RawPayload = copy(mapped_5);
+    out.RawPayloads = copy(mapped_6);
+    out.FixedRawPayloads = copy(mapped_7);
+    out.RawPayloadByName = copy(mapped_8);
     return true;
 }
 
 fn main() {
     let created = X::Timestamp { UnixSeconds: 1709258584, Nanoseconds: 123456789 };
     let before_epoch = X::Timestamp { UnixSeconds: -1, Nanoseconds: 987654321 };
+    let raw_nested, raw_nested_valid = X::AnyFromJsonExact("{\"decimal\":1.2300e-4,\"integer\":9007199254740993}");
+    let raw_sequence, raw_sequence_valid = X::AnyFromJsonExact("[null,{\"signedZero\":-0}]");
+    assert(raw_nested_valid && raw_sequence_valid);
+    var raw_values_builder = X::AnyArrayBegin();
+    assert(X::AnyArrayAppend(raw_values_builder, raw_nested));
+    assert(X::AnyArrayAppend(raw_values_builder, raw_sequence));
+    let raw_values = X::AnyArrayFinish(raw_values_builder);
+    var raw_map_builder = X::AnyMapBegin();
+    assert(X::AnyMapAppendString(raw_map_builder, "nested", raw_nested));
+    assert(X::AnyMapAppendString(raw_map_builder, "sequence", raw_sequence));
+    let raw_by_name = X::AnyMapFinish(raw_map_builder);
     var history: X::Timestamp[>..] = [];
     history.push(created);
     history.push(before_epoch);
@@ -154,12 +285,16 @@ fn main() {
     assert(X::AnyMapAppendString(by_name_builder, "primary", by_name_timestamp));
     let by_name = X::AnyMapFinish(by_name_builder);
     var source = AuditRecord {
-        When:            created,
-        hasOptionalTime: true,
-        OptionalTime:    before_epoch,
-        Fixed:           [created, before_epoch],
-        History:         copy(history),
-        ByName:          copy(by_name),
+        When:             created,
+        hasOptionalTime:  true,
+        OptionalTime:     before_epoch,
+        Fixed:            [created, before_epoch],
+        History:          copy(history),
+        ByName:           copy(by_name),
+        RawPayload:       "{\"decimal\":1.2300e-4,\"integer\":9007199254740993}",
+        RawPayloads:      copy(raw_values),
+        FixedRawPayloads: copy(raw_values),
+        RawPayloadByName: copy(raw_by_name),
         ..
     };
 
@@ -178,6 +313,18 @@ fn main() {
     assert(fixed_found && fixed_valid && fixed_count == 2);
     let encoded_optional, optional_found = X::AnyMapGetString(value, "optionalTime");
     assert(optional_found && X::AnyKind(encoded_optional) == X::AnyKindExtension);
+    let encoded_raw, raw_found = X::AnyMapGetString(value, "rawPayload");
+    let encoded_raw_text, encoded_raw_valid = X::AnyToJson(encoded_raw);
+    assert(raw_found && encoded_raw_valid && encoded_raw_text == source.RawPayload);
+    let encoded_raw_values, raw_values_found = X::AnyMapGetString(value, "rawPayloads");
+    let encoded_raw_values_text, encoded_raw_values_valid = X::AnyToJson(encoded_raw_values);
+    assert(raw_values_found && encoded_raw_values_valid && encoded_raw_values_text == "[{\"decimal\":1.2300e-4,\"integer\":9007199254740993},[null,{\"signedZero\":-0}]]");
+    let encoded_fixed_raw, fixed_raw_found = X::AnyMapGetString(value, "fixedRawPayloads");
+    let encoded_fixed_raw_text, encoded_fixed_raw_valid = X::AnyToJson(encoded_fixed_raw);
+    assert(fixed_raw_found && encoded_fixed_raw_valid && encoded_fixed_raw_text == encoded_raw_values_text);
+    let encoded_raw_map, raw_map_found = X::AnyMapGetString(value, "rawPayloadByName");
+    let encoded_raw_map_text, encoded_raw_map_valid = X::AnyToJson(encoded_raw_map);
+    assert(raw_map_found && encoded_raw_map_valid && encoded_raw_map_text == "{\"nested\":{\"decimal\":1.2300e-4,\"integer\":9007199254740993},\"sequence\":[null,{\"signedZero\":-0}]}");
     let nested_json, nested_json_valid = X::AnyToJson(value);
     let nested_json5, nested_json5_valid = X::AnyToJson5(value);
     let nested_yaml, nested_yaml_valid = X::AnyToYaml(value);
@@ -195,6 +342,13 @@ fn main() {
     assert(decoded.History.len == 2 && decoded.History[1].UnixSeconds == -1 && decoded.History[1].Nanoseconds == 987654321);
     assert(decoded.Fixed[0].UnixSeconds == created.UnixSeconds && decoded.Fixed[0].Nanoseconds == 123456789);
     assert(decoded.Fixed[1].UnixSeconds == -1 && decoded.Fixed[1].Nanoseconds == 987654321);
+    assert(decoded.RawPayload == source.RawPayload);
+    let decoded_raw_values_text, decoded_raw_values_valid = X::AnyToJson(decoded.RawPayloads);
+    let decoded_fixed_raw_text, decoded_fixed_raw_valid = X::AnyToJson(decoded.FixedRawPayloads);
+    let decoded_raw_map_text, decoded_raw_map_valid = X::AnyToJson(decoded.RawPayloadByName);
+    assert(decoded_raw_values_valid && decoded_raw_values_text == encoded_raw_values_text);
+    assert(decoded_fixed_raw_valid && decoded_fixed_raw_text == encoded_fixed_raw_text);
+    assert(decoded_raw_map_valid && decoded_raw_map_text == encoded_raw_map_text);
     let decoded_by_name, decoded_by_name_found = X::AnyMapGetString(decoded.ByName, "primary");
     let decoded_by_name_time, decoded_by_name_valid = X::ToTime(decoded_by_name);
     assert(decoded_by_name_found && decoded_by_name_valid);
@@ -209,5 +363,17 @@ fn main() {
     let invalid_time_patch, invalid_time_valid = X::AnyMapFromJson("{\"when\":\"2024-02-30T00:00:00Z\"}");
     assert(invalid_time_valid && !AuditRecordFromAny(invalid_time_patch, decoded));
     assert(decoded.When.UnixSeconds == created.UnixSeconds && decoded.When.Nanoseconds == created.Nanoseconds);
+    var invalid_raw_source = AuditRecord { .. };
+    invalid_raw_source.RawPayload = "{\"bad\":]";
+    let invalid_raw_any = AuditRecordToAny(invalid_raw_source);
+    assert(!X::AnyIsValid(invalid_raw_any));
+    var empty_raw_source = AuditRecord { .. };
+    empty_raw_source.RawPayload = [];
+    let empty_raw_any = AuditRecordToAny(empty_raw_source);
+    assert(!X::AnyIsValid(empty_raw_any));
+    var zero_raw_source = AuditRecord { .. };
+    let zero_raw_any = AuditRecordToAny(zero_raw_source);
+    let zero_raw_value, zero_raw_found = X::AnyMapGetString(zero_raw_any, "rawPayload");
+    assert(zero_raw_found && X::AnyIsNull(zero_raw_value));
     print("Gotro Goose time mapper tests: ok");
 }

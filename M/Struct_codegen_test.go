@@ -2,6 +2,7 @@ package M
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"os"
 	"strings"
@@ -452,6 +453,9 @@ func TestGenerateGooseStructMapperSourceTimeTime(t *testing.T) {
 		"X::ToTime(item_",
 		"X::AnyTimestamp(element_",
 		"X::Timestamp[2]",
+		"RawPayload:",
+		"X::AnyFromJsonExact(value.RawPayload)",
+		"X::AnyToJson(item_",
 	} {
 		if !strings.Contains(generated, want) {
 			t.Errorf("generated mapper missing %q:\n%s", want, generated)
@@ -463,25 +467,62 @@ func TestGenerateGooseStructMapperSourceTimeTime(t *testing.T) {
 	}
 	mainStart := bytes.Index(fixture, []byte("fn main() {"))
 	if mainStart < 0 || !bytes.Equal(fixture[:mainStart], []byte(generated)) {
-		t.Fatalf("compiled Goose time mapper fixture is stale; regenerate its generated section")
+		got := fixture[:max(0, mainStart)]
+		mismatch := 0
+		for mismatch < len(generated) && mismatch < len(got) && generated[mismatch] == got[mismatch] {
+			mismatch++
+		}
+		start := max(0, mismatch-24)
+		wantEnd := min(len(generated), mismatch+48)
+		gotEnd := min(len(got), mismatch+48)
+		t.Fatalf("compiled Goose time mapper fixture is stale at byte %d; regenerate its generated section\ngenerated: %q\nfixture:   %q", mismatch, generated[start:wantEnd], string(got[start:gotEnd]))
+	}
+}
+
+func TestGooseStructMapperRawMessageGoOracle(t *testing.T) {
+	value := SX{
+		"payload": json.RawMessage(`{"decimal":1.2300e-4,"integer":9007199254740993}`),
+	}
+	got, ok := value.IntoJson()
+	if !ok {
+		t.Fatal("IntoJson rejected a valid json.RawMessage")
+	}
+	want := `{"payload":{"decimal":1.2300e-4,"integer":9007199254740993}}`
+	if got != want {
+		t.Fatalf("IntoJson() = %s, want %s", got, want)
 	}
 }
 
 func gooseMapperTimeFixtureSource() []byte {
 	return []byte("package example\n" +
-		"import clock \"time\"\n" +
+		"import (\nclock \"time\"\npayloadjson \"encoding/json\"\n)\n" +
 		"type Audit struct {\n" +
 		"When clock.Time `json:\"when\"`\n" +
 		"OptionalTime *clock.Time `json:\"optionalTime\"`\n" +
 		"History []clock.Time `json:\"history\"`\n" +
 		"ByName map[string]clock.Time `json:\"byName\"`\n" +
 		"Fixed [2]clock.Time `json:\"fixed\"`\n" +
+		"RawPayload payloadjson.RawMessage `json:\"rawPayload\"`\n" +
+		"RawPayloads []payloadjson.RawMessage `json:\"rawPayloads\"`\n" +
+		"FixedRawPayloads [2]payloadjson.RawMessage `json:\"fixedRawPayloads\"`\n" +
+		"RawPayloadByName map[string]payloadjson.RawMessage `json:\"rawPayloadByName\"`\n" +
 		"}\n")
 }
 
 const gooseMapperTimeFixtureMain = `fn main() {
     let created = X::Timestamp { UnixSeconds: 1709258584, Nanoseconds: 123456789 };
     let before_epoch = X::Timestamp { UnixSeconds: -1, Nanoseconds: 987654321 };
+    let raw_nested, raw_nested_valid = X::AnyFromJsonExact("{\"decimal\":1.2300e-4,\"integer\":9007199254740993}");
+    let raw_sequence, raw_sequence_valid = X::AnyFromJsonExact("[null,{\"signedZero\":-0}]");
+    assert(raw_nested_valid && raw_sequence_valid);
+    var raw_values_builder = X::AnyArrayBegin();
+    assert(X::AnyArrayAppend(raw_values_builder, raw_nested));
+    assert(X::AnyArrayAppend(raw_values_builder, raw_sequence));
+    let raw_values = X::AnyArrayFinish(raw_values_builder);
+    var raw_map_builder = X::AnyMapBegin();
+    assert(X::AnyMapAppendString(raw_map_builder, "nested", raw_nested));
+    assert(X::AnyMapAppendString(raw_map_builder, "sequence", raw_sequence));
+    let raw_by_name = X::AnyMapFinish(raw_map_builder);
     var history: X::Timestamp[>..] = [];
     history.push(created);
     history.push(before_epoch);
@@ -496,6 +537,10 @@ const gooseMapperTimeFixtureMain = `fn main() {
         Fixed: [created, before_epoch],
         History: copy(history),
         ByName: copy(by_name),
+        RawPayload: "{\"decimal\":1.2300e-4,\"integer\":9007199254740993}",
+        RawPayloads: copy(raw_values),
+        FixedRawPayloads: copy(raw_values),
+        RawPayloadByName: copy(raw_by_name),
         ..
     };
 
@@ -514,6 +559,18 @@ const gooseMapperTimeFixtureMain = `fn main() {
     assert(fixed_found && fixed_valid && fixed_count == 2);
     let encoded_optional, optional_found = X::AnyMapGetString(value, "optionalTime");
     assert(optional_found && X::AnyKind(encoded_optional) == X::AnyKindExtension);
+    let encoded_raw, raw_found = X::AnyMapGetString(value, "rawPayload");
+    let encoded_raw_text, encoded_raw_valid = X::AnyToJson(encoded_raw);
+    assert(raw_found && encoded_raw_valid && encoded_raw_text == source.RawPayload);
+    let encoded_raw_values, raw_values_found = X::AnyMapGetString(value, "rawPayloads");
+    let encoded_raw_values_text, encoded_raw_values_valid = X::AnyToJson(encoded_raw_values);
+    assert(raw_values_found && encoded_raw_values_valid && encoded_raw_values_text == "[{\"decimal\":1.2300e-4,\"integer\":9007199254740993},[null,{\"signedZero\":-0}]]");
+    let encoded_fixed_raw, fixed_raw_found = X::AnyMapGetString(value, "fixedRawPayloads");
+    let encoded_fixed_raw_text, encoded_fixed_raw_valid = X::AnyToJson(encoded_fixed_raw);
+    assert(fixed_raw_found && encoded_fixed_raw_valid && encoded_fixed_raw_text == encoded_raw_values_text);
+    let encoded_raw_map, raw_map_found = X::AnyMapGetString(value, "rawPayloadByName");
+    let encoded_raw_map_text, encoded_raw_map_valid = X::AnyToJson(encoded_raw_map);
+    assert(raw_map_found && encoded_raw_map_valid && encoded_raw_map_text == "{\"nested\":{\"decimal\":1.2300e-4,\"integer\":9007199254740993},\"sequence\":[null,{\"signedZero\":-0}]}");
     let nested_json, nested_json_valid = X::AnyToJson(value);
     let nested_json5, nested_json5_valid = X::AnyToJson5(value);
     let nested_yaml, nested_yaml_valid = X::AnyToYaml(value);
@@ -531,6 +588,13 @@ const gooseMapperTimeFixtureMain = `fn main() {
     assert(decoded.History.len == 2 && decoded.History[1].UnixSeconds == -1 && decoded.History[1].Nanoseconds == 987654321);
     assert(decoded.Fixed[0].UnixSeconds == created.UnixSeconds && decoded.Fixed[0].Nanoseconds == 123456789);
     assert(decoded.Fixed[1].UnixSeconds == -1 && decoded.Fixed[1].Nanoseconds == 987654321);
+    assert(decoded.RawPayload == source.RawPayload);
+    let decoded_raw_values_text, decoded_raw_values_valid = X::AnyToJson(decoded.RawPayloads);
+    let decoded_fixed_raw_text, decoded_fixed_raw_valid = X::AnyToJson(decoded.FixedRawPayloads);
+    let decoded_raw_map_text, decoded_raw_map_valid = X::AnyToJson(decoded.RawPayloadByName);
+    assert(decoded_raw_values_valid && decoded_raw_values_text == encoded_raw_values_text);
+    assert(decoded_fixed_raw_valid && decoded_fixed_raw_text == encoded_fixed_raw_text);
+    assert(decoded_raw_map_valid && decoded_raw_map_text == encoded_raw_map_text);
     let decoded_by_name, decoded_by_name_found = X::AnyMapGetString(decoded.ByName, "primary");
     let decoded_by_name_time, decoded_by_name_valid = X::ToTime(decoded_by_name);
     assert(decoded_by_name_found && decoded_by_name_valid);
@@ -545,6 +609,18 @@ const gooseMapperTimeFixtureMain = `fn main() {
     let invalid_time_patch, invalid_time_valid = X::AnyMapFromJson("{\"when\":\"2024-02-30T00:00:00Z\"}");
     assert(invalid_time_valid && !AuditRecordFromAny(invalid_time_patch, decoded));
     assert(decoded.When.UnixSeconds == created.UnixSeconds && decoded.When.Nanoseconds == created.Nanoseconds);
+    var invalid_raw_source = AuditRecord { .. };
+    invalid_raw_source.RawPayload = "{\"bad\":]";
+    let invalid_raw_any = AuditRecordToAny(invalid_raw_source);
+    assert(!X::AnyIsValid(invalid_raw_any));
+    var empty_raw_source = AuditRecord { .. };
+    empty_raw_source.RawPayload = [];
+    let empty_raw_any = AuditRecordToAny(empty_raw_source);
+    assert(!X::AnyIsValid(empty_raw_any));
+    var zero_raw_source = AuditRecord { .. };
+    let zero_raw_any = AuditRecordToAny(zero_raw_source);
+    let zero_raw_value, zero_raw_found = X::AnyMapGetString(zero_raw_any, "rawPayload");
+    assert(zero_raw_found && X::AnyIsNull(zero_raw_value));
     print("Gotro Goose time mapper tests: ok");
 }`
 
