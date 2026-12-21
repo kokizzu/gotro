@@ -43,6 +43,13 @@ struct TemplateValue {
     bool_value:     bool        = false,
 }
 
+// TemplateWriterResult reports one synchronous sink write. A short write or
+// error is returned by RenderTo but does not stop later template chunks.
+struct TemplateWriterResult {
+    written:   i64  = 0,
+    has_error: bool = false,
+}
+
 fn ValueNull() -> TemplateValue { return TemplateValue {}; }
 
 // ValueString borrows its input; keep the source bytes alive through rendering.
@@ -164,27 +171,144 @@ fn Str(template: u8[:], values: X::Any&) -> u8[>..] {
 }
 
 fn Render<V>(chain: TemplateChain&, values: dictionary<const u8[:], V>&) -> u8[>..] {
-    if chain.auto_refresh && !chain.in_memory {
-        let filename = chain.cache[..chain.filename_len];
-        let modified_ns, stat_ok = file_mtime_ns(chain.cache[..chain.filename_len + 1]);
-        if stat_ok && !template_mtime_unchanged(modified_ns, chain.modified_ns) {
-            var source: u8[>..] = [];
-            if read_file(filename, source) { set_template(chain, source, modified_ns); }
-        }
-    }
+    refresh_chain_if_changed(chain);
     return render_chain(chain, values);
 }
 
 fn Render(chain: TemplateChain&, values: X::Any&) -> u8[>..] {
-    if chain.auto_refresh && !chain.in_memory {
-        let filename = chain.cache[..chain.filename_len];
-        let modified_ns, stat_ok = file_mtime_ns(chain.cache[..chain.filename_len + 1]);
-        if stat_ok && !template_mtime_unchanged(modified_ns, chain.modified_ns) {
-            var source: u8[>..] = [];
-            if read_file(filename, source) { set_template(chain, source, modified_ns); }
+    refresh_chain_if_changed(chain);
+    return render_any_chain(chain, values);
+}
+
+fn refresh_chain_if_changed(chain: TemplateChain&) {
+    if !chain.auto_refresh || chain.in_memory { return; }
+    let filename = chain.cache[..chain.filename_len];
+    let modified_ns, stat_ok = file_mtime_ns(chain.cache[..chain.filename_len + 1]);
+    if !stat_ok || template_mtime_unchanged(modified_ns, chain.modified_ns) { return; }
+    var source: u8[>..] = [];
+    if read_file(filename, source) { set_template(chain, source, modified_ns); }
+}
+
+fn template_writer_record(result: TemplateWriterResult, piece: const u8[:], total_written: i64&, failed: bool&) {
+    var accepted = result.written;
+    if accepted < 0 { accepted = 0; failed = true; }
+    else if accepted > piece.len { accepted = piece.len; failed = true; }
+    total_written += accepted;
+    if result.has_error || accepted != piece.len { failed = true; }
+}
+
+// RenderTo writes each literal part and placeholder value in the same order
+// as Go TemplateChain.Render. It calls the sink for empty literal parts too;
+// short writes and errors are reported while later chunks are still sent.
+fn RenderTo<V, F: fn(const u8[:]) -> TemplateWriterResult>(
+    chain:  TemplateChain&,
+    values: dictionary<const u8[:], V>&,
+) -> i64, bool {
+    refresh_chain_if_changed(chain);
+    let source = chain.cache[chain.filename_len + 1..chain.filename_len + 1 + chain.source_len];
+    var record = chain.filename_len + 1 + chain.source_len;
+    var total_written = 0;
+    var failed = false;
+    var used = dictionary<const u8[:], bool> {};
+    var missing = dictionary<const u8[:], bool> {};
+    for _ in chain.segment_count {
+        let part_start = cache_i64(chain, record);
+        let part_end = cache_i64(chain, record + 8);
+        let key_start = cache_i64(chain, record + 16);
+        let key_end = cache_i64(chain, record + 24);
+        record += 32;
+        let literal = source[part_start..part_end];
+        template_writer_record(F(literal), literal, total_written, failed);
+        if key_start < 0 { continue; }
+        let key = source[key_start..key_end];
+        let value = values.get(key);
+        if value {
+            let text = template_value_to_text(value);
+            template_writer_record(F(text), text, total_written, failed);
+            if chain.print_debug { used.insert(key, true); }
+        } else {
+            template_writer_record(F(key), key, total_written, failed);
+            if chain.print_debug { missing.insert(key, true); }
         }
     }
-    return render_any_chain(chain, values);
+    if chain.print_debug {
+        let filename = chain.cache[..chain.filename_len];
+        let value_keys = M::SortedStringKeys(values);
+        var unused = dictionary<const u8[:], bool> {};
+        for key in value_keys {
+            let was_used = used.get(key);
+            if !was_used { unused.insert(key, true); }
+        }
+        let unused_keys = M::SortedStringKeys(unused);
+        if unused_keys.len > 0 {
+            L::Print(str("Unused template parameter on ", filename, " ", template_debug_key_list(unused_keys)));
+        }
+        let missing_keys = M::SortedStringKeys(missing);
+        if missing_keys.len > 0 {
+            L::Print(str("Template parameter not found on ", filename, " ", template_debug_key_list(missing_keys)));
+        }
+    }
+    return total_written, failed;
+}
+
+fn RenderTo<F: fn(const u8[:]) -> TemplateWriterResult>(
+    chain:  TemplateChain&,
+    values: X::Any&,
+) -> i64, bool {
+    refresh_chain_if_changed(chain);
+    let source = chain.cache[chain.filename_len + 1..chain.filename_len + 1 + chain.source_len];
+    var record = chain.filename_len + 1 + chain.source_len;
+    var total_written = 0;
+    var failed = false;
+    var used = dictionary<const u8[:], bool> {};
+    var missing = dictionary<const u8[:], bool> {};
+    for _ in chain.segment_count {
+        let part_start = cache_i64(chain, record);
+        let part_end = cache_i64(chain, record + 8);
+        let key_start = cache_i64(chain, record + 16);
+        let key_end = cache_i64(chain, record + 24);
+        record += 32;
+        let literal = source[part_start..part_end];
+        template_writer_record(F(literal), literal, total_written, failed);
+        if key_start < 0 { continue; }
+        let key = source[key_start..key_end];
+        let value, found = X::AnyMapGetString(values, key);
+        if found {
+            let text = X::ToS(value);
+            template_writer_record(F(text), text, total_written, failed);
+            if chain.print_debug { used.insert(key, true); }
+        } else {
+            template_writer_record(F(key), key, total_written, failed);
+            if chain.print_debug { missing.insert(key, true); }
+        }
+    }
+    if chain.print_debug {
+        let filename = chain.cache[..chain.filename_len];
+        let value_keys, is_map = M::SortedKeys(values);
+        var unused_text: u8[>..] = [];
+        var unused_count = 0;
+        if is_map {
+            for index in A::StringListLen(value_keys) {
+                let key = A::StringListAt(value_keys, index);
+                let was_used = used.get(key);
+                if !was_used {
+                    if unused_count == 0 { unused_text.push('['); }
+                    else { unused_text.push(' '); }
+                    unused_text.append(key);
+                    unused_count++;
+                }
+            }
+        }
+        if unused_count > 0 {
+            unused_text.push(']');
+            L::Print(str("Unused template parameter on ", filename, " ", unused_text));
+        }
+        let missing_keys = M::SortedStringKeys(missing);
+        if missing_keys.len > 0 {
+            L::Print(str("Template parameter not found on ", filename, " ", template_debug_key_list(missing_keys)));
+        }
+    }
+    return total_written, failed;
 }
 
 fn Str<V>(chain: TemplateChain&, values: dictionary<const u8[:], V>&) -> u8[>..] {

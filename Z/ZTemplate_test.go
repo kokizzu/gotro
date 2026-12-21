@@ -2,6 +2,7 @@ package Z_test
 
 import (
 	"bytes"
+	"io"
 	"math"
 	"os"
 	"path/filepath"
@@ -326,4 +327,28 @@ func TestParseTemplateUpdatesExistingChain(t *testing.T) {
 	tc := Z.FromString(`before`)
 	tc.ParseTemplate([]byte(`after #{name}`))
 	assert.Equal(t, `after A`, tc.Str(M.SX{`name`: `A`}))
+}
+
+type zRenderWriter struct {
+	bytes.Buffer
+	chunks  []string
+	shortAt int
+}
+
+func (w *zRenderWriter) Write(data []byte) (int, error) {
+	w.chunks = append(w.chunks, string(data))
+	if len(w.chunks) == w.shortAt && len(data) > 2 {
+		_, _ = w.Buffer.Write(data[:2])
+		return 2, io.ErrShortWrite
+	}
+	return w.Buffer.Write(data)
+}
+
+func TestRenderWritesOrderedChunksAndContinuesAfterShortWrite(t *testing.T) {
+	chain := Z.FromString(`#{name} / #{missing}`)
+	writer := &zRenderWriter{shortAt: 4}
+	chain.Render(writer, M.SX{`name`: `Tzuyu`})
+
+	assert.Equal(t, []string{"", "Tzuyu", " / ", "missing", ""}, writer.chunks)
+	assert.Equal(t, "Tzuyu / mi", writer.String())
 }

@@ -117,6 +117,47 @@ fn main() {
     bool_values.insert("enabled", true);
     let typed_chain = Z::FromString("enabled=#{enabled}");
     assert(Z::ByteBuffer(typed_chain, bool_values) == "enabled=true");
+
+    var render_values = dictionary<const u8[:], const u8[:]> {};
+    render_values.insert("name", "Tzuyu");
+    let render_chain = Z::FromString("#{name} / #{missing}");
+    var render_calls = 0;
+    var render_output: u8[>..] = [];
+    let render_written, render_failed = Z::RenderTo(render_chain, render_values) { piece =>
+        render_calls++;
+        if render_calls == 1 { assert(piece == ""); }
+        else if render_calls == 2 { assert(piece == "Tzuyu"); }
+        else if render_calls == 3 { assert(piece == " / "); }
+        else if render_calls == 4 { assert(piece == "missing"); }
+        else if render_calls == 5 { assert(piece == ""); }
+        render_output.append(piece);
+        Z::TemplateWriterResult { written: piece.len, has_error: false }
+    };
+    assert(render_calls == 5);
+    assert(render_output == "Tzuyu / missing");
+    assert(render_written == render_output.len && !render_failed);
+
+    var partial_calls = 0;
+    var partial_output: u8[>..] = [];
+    let partial_written, partial_failed = Z::RenderTo(render_chain, render_values) { piece =>
+        partial_calls++;
+        let accepted = if partial_calls == 4 && piece.len > 2 { 2 } else { piece.len };
+        partial_output.append(piece[..accepted]);
+        Z::TemplateWriterResult { written: accepted, has_error: partial_calls == 4 }
+    };
+    assert(partial_calls == 5);
+    assert(partial_output == "Tzuyu / mi");
+    assert(partial_written == partial_output.len && partial_failed);
+    var error_calls = 0;
+    var error_output: u8[>..] = [];
+    let error_written, error_failed = Z::RenderTo(render_chain, render_values) { piece =>
+        error_calls++;
+        error_output.append(piece);
+        Z::TemplateWriterResult { written: piece.len, has_error: error_calls == 2 }
+    };
+    assert(error_calls == 5);
+    assert(error_output == "Tzuyu / missing");
+    assert(error_written == error_output.len && error_failed);
     var int8_values = dictionary<const u8[:], i8> {};
     int8_values.insert("value", -8);
     assert(Z::Render("#{value}", int8_values) == "-8");
@@ -158,6 +199,14 @@ fn main() {
     let dynamic_template_values = X::AnyMapFinish(dynamic_template_builder);
     assert(Z::Render("#{name} #{age} #{enabled} [#{empty}]", dynamic_template_values) == "Tzuyu 21 true []");
     assert(Z::Render("missing=#{unknown}", dynamic_template_values) == "missing=unknown");
+    var dynamic_render_chain = Z::FromString("name=#{name}");
+    var dynamic_render_output: u8[>..] = [];
+    let dynamic_render_written, dynamic_render_failed = Z::RenderTo(dynamic_render_chain, dynamic_template_values) { piece =>
+        dynamic_render_output.append(piece);
+        Z::TemplateWriterResult { written: piece.len, has_error: false }
+    };
+    assert(dynamic_render_output == "name=Tzuyu");
+    assert(dynamic_render_written == dynamic_render_output.len && !dynamic_render_failed);
     let dynamic_template_chain = Z::FromString("#{name}:#{age}");
     assert(Z::Str(dynamic_template_chain, dynamic_template_values) == "Tzuyu:21");
     assert(Z::ByteBuffer(dynamic_template_chain, dynamic_template_values) == "Tzuyu:21");

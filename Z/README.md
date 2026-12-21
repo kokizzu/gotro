@@ -92,6 +92,17 @@ str := FromString(`i like #{char}`).Str(M.SX{
 str == `i like Rem`
 ```
 
+### Goose writer callback
+
+Goose also provides `RenderTo(chain, values) { piece => ... }`, the streaming
+counterpart to Go's `TemplateChain.Render(io.Writer)`. The callback receives
+each literal and placeholder value in order, including empty literal pieces,
+and returns `TemplateWriterResult { written, has_error }`. Consume each piece
+synchronously or copy it before retaining it. `RenderTo` returns the total
+number of bytes accepted and whether any callback reported an error or short
+write. It continues sending later pieces after either condition, so the caller
+can finish its output policy and inspect the aggregate result.
+
 ## How Fast is it?
 
 Because of limited set of feature compared to Go's standard text/template.
