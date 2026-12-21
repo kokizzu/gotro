@@ -545,7 +545,11 @@ fn main() {
     let url = str("postgres://gotro@127.0.0.1:", port, "/gotro?sslmode=disable");
     let connect_errors = Pg::Connect(adapter, url, 2000);
     assert(connect_errors.len == 0);
+    Pg::SetDebug(adapter, true);
+    assert(Pg::DebugEnabled(adapter));
     test_postgres_numeric_queries(adapter);
+    Pg::SetDebug(adapter, false);
+    assert(!Pg::DebugEnabled(adapter));
     test_postgres_array_parameter_bindings(adapter);
     test_postgres_row_policy(adapter);
     test_postgres_base_record(adapter);

@@ -3,6 +3,7 @@ import dictionary;
 import A from "../../A";
 import Dummy from "../Dummy";
 import F from "../../F";
+import L from "../../L";
 import M from "../../M";
 import RamCache from "../RamCache";
 import S from "../../S";
@@ -132,8 +133,20 @@ fn GenUpdateIdStrings(
 // Adapter is one blocking PostgreSQL connection. Keep it caller-owned so
 // callers can choose connection lifetime and error boundaries explicitly.
 root struct Adapter {
-    db:        pg::Db<Transport> = pg::Db { t: Transport { .. }, .. },
-    connected: bool              = false,
+    db:            pg::Db<Transport> = pg::Db { t: Transport { .. }, .. },
+    connected:     bool              = false,
+    debug_enabled: bool              = false,
+}
+
+// SetDebug enables query-duration logging for this caller-owned adapter.
+// It matches the default 100 ms threshold used by Go's Pg.DEBUG/QAll path
+// without introducing process-wide mutable state.
+fn SetDebug(adapter: Adapter&, enabled: bool) {
+    adapter.debug_enabled = enabled;
+}
+
+fn DebugEnabled(adapter: const Adapter&) -> bool {
+    return adapter.debug_enabled;
 }
 
 // Base mirrors Go's PostgreSQL Base record with explicit Goose ownership and
@@ -764,17 +777,29 @@ fn FixSerialSequence(adapter: Adapter&, table: const u8[:]) -> pg::Error[] {
 // is live. Use Pg::Exec for commands that do not need row callbacks.
 fn Query<F: fn(pg::Row)>(adapter: Adapter&, sql: const u8[:]) -> i64, pg::Error[] {
     var rows = 0;
+    let started_ns = if adapter.debug_enabled { time_ns() } else { 0 };
     let errors = pg::run() {
         rows = pg::query(adapter.db, sql) { row => F(row) };
     };
+    if adapter.debug_enabled && errors.len == 0 {
+        var query_name: u8[>..] = [];
+        query_name.append(sql);
+        let _ = L::LogTrack(started_ns, query_name);
+    }
     return rows, errors;
 }
 
 fn Query<F: fn(pg::Row)>(adapter: Adapter&, sql: const u8[:], params: const pg::Params&) -> i64, pg::Error[] {
     var rows = 0;
+    let started_ns = if adapter.debug_enabled { time_ns() } else { 0 };
     let errors = pg::run() {
         rows = pg::query(adapter.db, sql, params) { row => F(row) };
     };
+    if adapter.debug_enabled && errors.len == 0 {
+        var query_name: u8[>..] = [];
+        query_name.append(sql);
+        let _ = L::LogTrack(started_ns, query_name);
+    }
     return rows, errors;
 }
 

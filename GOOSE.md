@@ -1108,9 +1108,12 @@ cutset by decoded UTF-8 code points rather than individual bytes.
   other `D/*` folders only provide Docker test helpers, not Gotro client
   adapters, so they are not missing Goose drivers.
 - Go's `D.DEBUG` and `D.Pg.DEBUG` are mutable process-wide switches. Goose does
-  not support mutable module globals, so it has no matching global PostgreSQL
-  debug switch; `L/log` is caller-owned and does not automatically instrument
-  PostgreSQL operations. This remains a language-state/API difference.
+  not support mutable module globals. `Pg::SetDebug(adapter, enabled)` provides
+  caller-owned query timing for successful `Pg::Query` calls that take at least
+  100 ms, matching Go's default `Pg.DEBUG`/`RDBMS.QAll` threshold; each adapter
+  can be configured independently. Goose does not automatically instrument
+  cache hits or every higher-level model operation, so process-wide debug scope
+  remains a language-state/API difference.
 - ClickHouse and Tarantool Goose modules provide the runtime clients and typed
   schema/migration operations. The Go `GenerateOrm` functions are host-language
   source generators that emit Go models, database-specific helpers, and Go

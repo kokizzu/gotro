@@ -14,6 +14,12 @@ worker owns its pool. Keep one `pg::Ticket` in each request's state and call
 `pg::query` for every event; it returns `pg::WAITS` while that exchange waits
 and resumes it on `WAKE`.
 
+Goose adapters disable query timing logs by default. Call
+`Pg::SetDebug(adapter, true)` to log successful `Pg::Query` calls that take at
+least 100 ms, matching Go's default `Pg.DEBUG`/`RDBMS.QAll` threshold for that
+adapter. `Pg::DebugEnabled` reads the setting. Each caller-owned adapter keeps
+its own setting, so this works without mutable module-global state.
+
 `Pg::ParamInt64Array`, `ParamInt32Array`, `ParamFloat64Array`,
 `ParamFloat32Array`, `ParamBoolArray`, `ParamStringArray`, and `ParamBytesArray`
 bind one-dimensional PostgreSQL arrays using text encodings compatible with

@@ -300,6 +300,11 @@ fn main() {
     assert(!tls_unsupported);
 
     var adapter = Pg::Adapter { .. };
+    assert(!Pg::DebugEnabled(adapter));
+    Pg::SetDebug(adapter, true);
+    assert(Pg::DebugEnabled(adapter));
+    Pg::SetDebug(adapter, false);
+    assert(!Pg::DebugEnabled(adapter));
     assert(!Pg::InTransaction(adapter));
     let connect_errors = Pg::Connect(adapter, "postgres://gotro:secret@127.0.0.1:1/gotro?sslmode=disable", 50);
     assert(connect_errors.len > 0);
