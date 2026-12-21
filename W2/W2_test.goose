@@ -1607,6 +1607,28 @@ fn main() {
     assert(uploaded_file.FileName == "note.txt");
     assert(uploaded_file.Mime == "text/plain");
     assert(uploaded_file.Size == 12 && uploaded_file.Content == "hello upload");
+
+    let context_text_body = "--gotro-boundary\r\nContent-Disposition: form-data; name=\"rawFile\"; filename=\"Note.TXT\"\r\nContent-Type: image/png\r\n\r\nsmall text upload\r\n--gotro-boundary--\r\n";
+    var context_upload = W2::ContextUploadedFile { .. };
+    assert(W2::RequestContextUploadedFile(upload_req, context_text_body, "rawFile", context_upload));
+    assert(context_upload.FileName == "Note.TXT" && context_upload.Extension == ".txt");
+    assert(context_upload.ContentType == "text/plain; charset=utf-8");
+    assert(context_upload.Size == 17 && context_upload.Content == "small text upload");
+
+    let context_png_body = str(
+        "--gotro-boundary\r\nContent-Disposition: form-data; name=\"rawFile\"; filename=\"Image.PNG\"\r\n",
+        "Content-Type: text/plain\r\n\r\n\x89PNG\r\n\x1a\nmore bytes\r\n--gotro-boundary--\r\n",
+    );
+    assert(W2::RequestContextUploadedFile(upload_req, context_png_body, "rawFile", context_upload));
+    assert(context_upload.FileName == "Image.PNG" && context_upload.Extension == ".png");
+    assert(context_upload.ContentType == "image/png");
+
+    let context_empty_body = "--gotro-boundary\r\nContent-Disposition: form-data; name=\"rawFile\"; filename=\"Empty.DAT\"\r\nContent-Type: image/png\r\n\r\n\r\n--gotro-boundary--\r\n";
+    assert(W2::RequestContextUploadedFile(upload_req, context_empty_body, "rawFile", context_upload));
+    assert(context_upload.FileName == "Empty.DAT" && context_upload.Extension == ".dat");
+    assert(context_upload.ContentType == "text/plain; charset=utf-8");
+    assert(context_upload.Size == 0 && context_upload.Content.len == 0);
+
     let upload_path = str("/tmp/gotro-w2-upload-", time_ns(), ".txt");
     assert(W2::SaveUploadedFile(uploaded_file, upload_path));
     assert(L::ReadFile(upload_path) == "hello upload");

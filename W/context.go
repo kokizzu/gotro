@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"mime/multipart"
 	"net/http"
 	"path/filepath"
@@ -235,13 +236,13 @@ func (ctx *Context) UploadedFile(id string) (fileName, ext, contentType string, 
 	if L.IsError(err, `Opening multipart.FileHeader: `+id) {
 		return
 	}
-	_, err = reader.Read(buff)
-	if L.IsError(err, `Reading first 512-byte multipart.FileHeader.Reader: `+id) {
+	n, err := reader.Read(buff)
+	if err != io.EOF && L.IsError(err, `Reading first 512-byte multipart.FileHeader.Reader: `+id) {
 		ext = err.Error()
 		reader.Close()
 		return
 	}
-	contentType = http.DetectContentType(buff) // do not trust header.Get(`content-type`)[0]
+	contentType = http.DetectContentType(buff[:n]) // do not trust header.Get(`content-type`)[0]
 	_, err = reader.Seek(0, 0)
 	L.IsError(err, `UploadedFile.Seek`)
 	fileName = fh.Filename

@@ -1318,7 +1318,14 @@ the complete body before accepting it. This makes one in-memory copy of the
 selected file, so the server adapter should set an appropriate body limit and
 gather larger bodies before calling it. `SaveUploadedFile` writes the content
 to a caller-selected path; do not use the untrusted uploaded filename as a
-destination. Tracer context remains adapter-owned. It records a monotonic start time;
+destination. `RequestMultipartFile` preserves the part MIME header for
+`net/http.FormFile` parity. `RequestContextUploadedFile` adapts the upload to
+deprecated `W.Context.UploadedFile` semantics: it ignores the part's declared MIME type,
+sniffs the first 512 content bytes, and exposes the lowercased filename
+extension in a caller-owned `ContextUploadedFile`. The Go helper now sniffs only
+the bytes actually read, so short text files are not classified as binary due
+to zero-filled buffer padding. Tracer context remains adapter-owned. It records
+a monotonic start time;
 `RequestLatency` reports elapsed seconds like `RequestCommon.Latency`. Goose
 root structs are filled via an output parameter rather than returned by value.
 `RequestContext.IsAjax` is set from the request method. The small Go

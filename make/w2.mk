@@ -1,4 +1,4 @@
-.PHONY: test-w2-cookie-limit test-w2-diagnostics-parity
+.PHONY: test-w2-cookie-limit test-w2-diagnostics-parity test-w2-context-upload-parity
 
 # Runtime contract tests for the generated W2 JavaScript REST client.
 test-w2-js-client:
@@ -85,6 +85,11 @@ test-w2-session:
 test-w2-diagnostics-parity:
 	go test -count=1 ./W -run '^TestRequestDiagnosticsParity$$'
 	$(MAKE) -s goose-test-file TEST_FILE=W2/RequestDiagnostics_test.goose
+
+# Match Go W.Context.UploadedFile's filename, extension, and detected MIME result.
+test-w2-context-upload-parity:
+	go test -count=1 ./W -run '^TestContextUploadedFileSniffsContent$$'
+	$(MAKE) -s goose-test-file TEST_FILE=W2/W2_test.goose
 
 # Full supported Go/Goose net/http parity plus local client and server integrations.
 test-w2-net-http:

@@ -1462,6 +1462,13 @@ then `0.0.0.0`.
 caller-owned context. `RequestLatency` converts the elapsed interval to seconds,
 matching `RequestCommon.Latency` without depending on wall-clock adjustments.
 
+`RequestContextUploadedFile` matches deprecated Go `W.Context.UploadedFile`:
+the part's declared MIME header is ignored, the first 512 file bytes determine
+the content type, and the filename extension is returned in lowercase. It fills
+a caller-owned `ContextUploadedFile`; the upload body is copied into its content
+field. The Go helper passes only the bytes actually read to
+`http.DetectContentType`, avoiding zero-filled padding for short uploads.
+
 ### Tarantool DML parity
 
 Goose `D/Tt` now encodes and sends Tarantool IProto select, insert, replace,

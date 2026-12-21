@@ -1066,6 +1066,16 @@ root struct UploadedFile {
     Content:  u8[>..] = [],
 }
 
+// ContextUploadedFile owns the metadata and content returned by
+// W.Context.UploadedFile, with the file extension exposed separately.
+root struct ContextUploadedFile {
+    FileName:    u8[>..] = [],
+    Extension:   u8[>..] = [],
+    ContentType: u8[>..] = [],
+    Size:        i64,
+    Content:     u8[>..] = [],
+}
+
 // CookieConfig keeps response-cookie policy explicit at the W2 boundary.
 // Expires accepts a Go net/http.TimeFormat-compatible GMT date string.
 struct CookieConfig {
@@ -6256,6 +6266,45 @@ fn clear_uploaded_file(file: UploadedFile&) {
     file.Mime.clear();
     file.Size = 0;
     file.Content.clear();
+}
+
+fn clear_context_uploaded_file(file: ContextUploadedFile&) {
+    file.FileName.clear();
+    file.Extension.clear();
+    file.ContentType.clear();
+    file.Size = 0;
+    file.Content.clear();
+}
+
+fn request_context_file_extension(file_name: const u8[:]) -> u8[>..] {
+    var extension_start = -1;
+    for index in file_name.len {
+        if file_name[index] == '.' { extension_start = index; }
+    }
+    if extension_start < 0 { return []; }
+    return S::ToLower(file_name[extension_start..]);
+}
+
+// RequestContextUploadedFile matches W.Context.UploadedFile's filename,
+// lowercase extension, and content-sniffed MIME type. Unlike
+// RequestMultipartFile, it ignores the part's declared Content-Type.
+fn RequestContextUploadedFile(
+    req: const http::Request&, body: const u8[:], field_name: const u8[:], file: ContextUploadedFile&,
+) -> bool {
+    clear_context_uploaded_file(file);
+    var multipart_file = UploadedFile { .. };
+    if !RequestMultipartFile(req, body, field_name, multipart_file) { return false; }
+
+    if multipart_file.FileName.len == 0 {
+        file.FileName.append("tmp");
+    } else {
+        file.FileName.append(multipart_file.FileName);
+    }
+    file.Extension.append(request_context_file_extension(file.FileName));
+    file.ContentType.append(W2Http::DetectContentType(multipart_file.Content));
+    file.Size = multipart_file.Size;
+    file.Content.append(multipart_file.Content);
+    return true;
 }
 
 // SaveUploadedFile writes the file content to the caller-selected path. Pick
