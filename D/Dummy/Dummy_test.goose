@@ -12,6 +12,7 @@ import hash from "github.com/kaitk/goose-hash@v0.0.4";
 
 fn main() {
     var session = Dummy::Session { .. };
+    assert(Dummy::Product() == "Du");
     assert(Dummy::Product(session) == "Du");
     Dummy::SetStr(session, "constructor-reset", "old");
     Dummy::SetInt(session, "constructor-reset-int", 42);

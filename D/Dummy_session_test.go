@@ -9,6 +9,12 @@ import (
 	"github.com/kokizzu/gotro/T"
 )
 
+func TestDummySessionProduct(t *testing.T) {
+	if got := NewDummy().Product(); got != DUMMY {
+		t.Fatalf("Product() = %q, want %q", got, DUMMY)
+	}
+}
+
 func TestDummySessionSetIntPersists(t *testing.T) {
 	sess := NewDummy()
 	sess.SetInt("count", 42)

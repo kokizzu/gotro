@@ -100,6 +100,11 @@ fn Product(session: Session&) -> const u8[:] {
     return "Du";
 }
 
+// Product has no session dependency and matches Go DummySession.Product.
+fn Product() -> const u8[:] {
+    return "Du";
+}
+
 fn epoch() -> i64 {
     return time_ns() / 1000000000;
 }
