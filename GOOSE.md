@@ -92,7 +92,9 @@ PostgreSQL cached dynamic projections expose Go-named checked aliases
 `CQMapArrayChecked`, `CQFirstMapChecked`, `CQStrMapMapChecked`,
 `CTQMapArrayChecked`, `CTQFirstMapChecked`, and `CTQStrMapMapChecked`. They
 forward to the owned `X::Any` APIs and retain Goose's explicit validity and
-`pg::Error[]` results. Typed cached collections also expose `CQIntArrChecked`,
+`pg::Error[]` results; Go's `RDBMS` exposes the matching checked methods with
+Go dynamic-map results and `(value, valid, error)` returns. Typed cached
+collections also expose `CQIntArrChecked`,
 `CQStrArrChecked`, `CQStrStrMapChecked`, `CQIntStrMapChecked`, and their
 `CTQ*Checked` custom-TTL counterparts. They preserve the typed result and
 validity flag, return query failures in `pg::Error[]`, and take caller-owned

@@ -122,6 +122,10 @@ Goose also exposes owned `X::Any` variants: `QMapArrayAny`, `QArrayAny`,
 cache variants; `CTQ*Any` adds a caller-selected TTL. Their Go-named checked
 aliases are `CQMapArrayChecked`, `CQFirstMapChecked`, `CQStrMapMapChecked`,
 `CTQMapArrayChecked`, `CTQFirstMapChecked`, and `CTQStrMapMapChecked`.
+Go's `RDBMS` now exposes matching checked cached methods with Go dynamic-map
+results and `(value, valid, error)` returns. Both implementations cache valid
+results only; invalid projections and query errors are retried, and a
+nonpositive custom TTL bypasses cache access.
 Dynamic Any results retain
 nested values, SQL NULL, and large-integer precision. `AnyFromJsonExact` stores
 JSON integers in the signed or unsigned integer kinds when they fit, and keeps

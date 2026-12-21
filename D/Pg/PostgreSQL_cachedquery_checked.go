@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/kokizzu/gotro/A"
 	"github.com/kokizzu/gotro/M"
 )
 
@@ -151,6 +152,22 @@ func queryCachedCollectionChecked[T any](
 		setCachedQueryCollection(bucket, ramKey, query, resultKind, value, found, ttl, customTTL)
 	}
 	return value, found, err
+}
+
+func queryCachedDynamicProjectionChecked[T any](
+	bucket, ramKey, query, resultKind string,
+	ttl int64,
+	customTTL bool,
+	load func() (T, bool, error),
+) (T, bool, error) {
+	if value, valid, hit := getCachedQueryCollection[T](bucket, ramKey, resultKind, ttl, customTTL); hit {
+		return value, valid, nil
+	}
+	value, valid, err := load()
+	if err == nil && valid {
+		setCachedQueryCollection(bucket, ramKey, query, resultKind, value, true, ttl, customTTL)
+	}
+	return value, valid, err
 }
 
 // DeleteCachedQuery removes one bucket/key's cached query results, including
@@ -390,4 +407,46 @@ func (db *RDBMS) CTQIntStrMapChecked(ttl int64, bucket, ramKey, query string) (m
 		return db.QIntStrMapChecked(query)
 	})
 	return map[int64]string(value), found, err
+}
+
+// CQMapArrayChecked caches every row as a dynamic map, returning validity and query errors.
+func (db *RDBMS) CQMapArrayChecked(bucket, ramKey, query string) (A.MSX, bool, error) {
+	return queryCachedDynamicProjectionChecked(bucket, ramKey, query, "dynamic-row-array", TTL, false, func() (A.MSX, bool, error) {
+		return db.QMapArrayChecked(query)
+	})
+}
+
+// CQFirstMapChecked caches the first row as a dynamic map.
+func (db *RDBMS) CQFirstMapChecked(bucket, ramKey, query string) (M.SX, bool, error) {
+	return queryCachedDynamicProjectionChecked(bucket, ramKey, query, "dynamic-first-map", TTL, false, func() (M.SX, bool, error) {
+		return db.QFirstMapChecked(query)
+	})
+}
+
+// CQStrMapMapChecked caches dynamic row maps indexed by a selected column.
+func (db *RDBMS) CQStrMapMapChecked(bucket, ramKey, keyColumn, query string) (M.SX, bool, error) {
+	return queryCachedDynamicProjectionChecked(bucket, ramKey, query, "dynamic-string-map-map", TTL, false, func() (M.SX, bool, error) {
+		return db.QStrMapMapChecked(keyColumn, query)
+	})
+}
+
+// CTQMapArrayChecked is CQMapArrayChecked with an explicit TTL.
+func (db *RDBMS) CTQMapArrayChecked(ttl int64, bucket, ramKey, query string) (A.MSX, bool, error) {
+	return queryCachedDynamicProjectionChecked(bucket, ramKey, query, "custom-dynamic-row-array", ttl, true, func() (A.MSX, bool, error) {
+		return db.QMapArrayChecked(query)
+	})
+}
+
+// CTQFirstMapChecked is CQFirstMapChecked with an explicit TTL.
+func (db *RDBMS) CTQFirstMapChecked(ttl int64, bucket, ramKey, query string) (M.SX, bool, error) {
+	return queryCachedDynamicProjectionChecked(bucket, ramKey, query, "custom-dynamic-first-map", ttl, true, func() (M.SX, bool, error) {
+		return db.QFirstMapChecked(query)
+	})
+}
+
+// CTQStrMapMapChecked is CQStrMapMapChecked with an explicit TTL.
+func (db *RDBMS) CTQStrMapMapChecked(ttl int64, bucket, ramKey, keyColumn, query string) (M.SX, bool, error) {
+	return queryCachedDynamicProjectionChecked(bucket, ramKey, query, "custom-dynamic-string-map-map", ttl, true, func() (M.SX, bool, error) {
+		return db.QStrMapMapChecked(keyColumn, query)
+	})
 }
