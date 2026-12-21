@@ -1067,7 +1067,11 @@ cutset by decoded UTF-8 code points rather than individual bytes.
   GraphQL parsing, validation, and query/mutation execution with a required
   authorization callback and bounded JSON input. Applications still own
   server lifecycle, Go/Fiber domain invocation, and the authorization policy;
-  pure Goose SDL generation does not include a GraphQL runtime.
+  pure Goose SDL generation does not include a GraphQL runtime. Gotro's Goose
+  sources and the local Goose v2026.5 package cache have no parser, validator,
+  or executor dependency. Closing the runtime gap requires a reviewed, pinned
+  Goose-compatible engine or a new engine implementation; until then the Go
+  `NewGraphqlHTTPHandler` is the supported GraphQL execution path.
 - `L` ports direct call-site locations for text logging and provides
   `DefaultIsError(bool, message, file_name, line)` as a boolean-based counterpart
   to Go's error helper; it delegates to `IsError` and cannot print a Go error
