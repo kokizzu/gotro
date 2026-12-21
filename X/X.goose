@@ -142,6 +142,21 @@ fn ToJson(value: i64) -> u8[>..] {
     return result;
 }
 
+fn ToJson(value: u8) -> u8[>..] { return I::UToS(value); }
+fn ToJson(value: u16) -> u8[>..] { return I::UToS(value); }
+fn ToJson(value: u32) -> u8[>..] { return I::UToS(value); }
+
+fn ToJson(value: u64) -> u8[>..] {
+    return I::UToS(value);
+}
+
+fn ToJson(value: f32) -> u8[>..] {
+    var dynamic_value = AnyFloat32(value);
+    let result, valid = AnyToJson(dynamic_value);
+    if !valid { return []; }
+    return result;
+}
+
 fn ToJson(value: f64) -> u8[>..] {
     return A::JsonFloat(value);
 }

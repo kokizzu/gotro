@@ -57,6 +57,12 @@ fn main() {
     assert(X::ToI(i8_value) == -7 && X::ToI(i16_value) == 256 && X::ToI(i32_value) == -257);
     assert(X::ToI(u8_value) == 255 && X::ToI(u16_value) == 256 && X::ToI(u32_value) == 65536);
     assert(X::ToI(f32_value) == 0);
+    let max_json_uint: u64 = 18446744073709551615;
+    assert(X::ToJson(i8_value) == "-7" && X::ToJson(i16_value) == "256");
+    assert(X::ToJson(i32_value) == "-257" && X::ToJson(u8_value) == "255");
+    assert(X::ToJson(u16_value) == "256" && X::ToJson(u32_value) == "65536");
+    assert(X::ToJson(max_json_uint) == "18446744073709551615");
+    assert(X::ToJson(f32_value) == "0.1");
     assert(X::ToF(i8_value) == -7.0 && X::ToF(i16_value) == 256.0 && X::ToF(i32_value) == -257.0);
     assert(X::ToF(u8_value) == 255.0 && X::ToF(u16_value) == 256.0 && X::ToF(u32_value) == 65536.0);
     assert(X::ToF(f32_value) == f32_value);

@@ -91,6 +91,30 @@ func TestToJsonStringEscaping(t *testing.T) {
 	}
 }
 
+func TestToJsonScalarWidths(t *testing.T) {
+	cases := []struct {
+		name  string
+		value any
+		want  string
+	}{
+		{name: "int8", value: int8(-7), want: "-7"},
+		{name: "int16", value: int16(256), want: "256"},
+		{name: "int32", value: int32(-257), want: "-257"},
+		{name: "uint8", value: uint8(255), want: "255"},
+		{name: "uint16", value: uint16(256), want: "256"},
+		{name: "uint32", value: uint32(65536), want: "65536"},
+		{name: "uint64", value: ^uint64(0), want: "18446744073709551615"},
+		{name: "float32", value: float32(0.1), want: "0.1"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := ToJson(tc.value); got != tc.want {
+				t.Fatalf("ToJson(%T) mismatch: want=%q got=%q", tc.value, tc.want, got)
+			}
+		})
+	}
+}
+
 func TestNarrowNumericConversions(t *testing.T) {
 	i8Value := int8(-7)
 	i16Value := int16(256)

@@ -170,6 +170,9 @@ the same Go-compatible string escaping, including HTML characters, Unicode
 separators, and invalid UTF-8 replacement. It preserves integer tokens in the
 signed and unsigned 64-bit ranges, including values above 2^53 that Go's default
 interface decoding to `float64` may round; larger integer tokens are rejected.
+Scalar Goose overloads also cover signed and unsigned integers through 64 bits,
+Float32/Float64, booleans, and strings. They preserve the full `uint64` range
+and use Go's shortest Float32 JSON representation.
 
 #### func  ToJson5
 

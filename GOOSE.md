@@ -472,6 +472,9 @@ while non-finite floats, unsupported map keys, and MessagePack extensions return
 `X::AnyToJson` uses the same supported values and Go-compatible key ordering,
 escaping, binary-to-base64 conversion, and invalid UTF-8 replacement, but emits
 compact JSON.
+Scalar `X::ToJson` overloads accept signed and unsigned integers through 64
+bits, Float32/Float64, booleans, and strings. Unsigned 64-bit values retain
+their full range, and Float32 uses Go's shortest Float32 JSON representation.
 
 Go-named converter entry points `X::ToJsonPretty`, `X::ToJson5`, and `X::ToYaml`
 delegate to their `AnyTo...` forms for the same explicit `X::Any` values. The
