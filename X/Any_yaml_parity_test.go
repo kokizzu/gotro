@@ -26,6 +26,8 @@ func anyYAMLFixtureValue(name string) any {
 		return float32(12.0)
 	case "float32-array":
 		return []any{float32(1.2), float32(12.0)}
+	case "float32-key-map":
+		return map[any]any{float32(1.2): "float32"}
 	case "plain-string":
 		return "hello"
 	case "empty-string":

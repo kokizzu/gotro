@@ -2165,7 +2165,7 @@ fn x_any_yaml_string_less(left: const u8[:], right: const u8[:]) -> bool {
     return left.len < right.len;
 }
 
-fn x_any_yaml_key_text(source: const u8[:], key: S::MsgpValue) -> u8[>..], bool {
+fn x_any_yaml_key_text(source: const u8[:], offset: i64, key: S::MsgpValue) -> u8[>..], bool {
     var text: u8[>..] = [];
     if key.kind == AnyKindBool {
         text.append(if key.boolean { "true" } else { "false" });
@@ -2173,7 +2173,10 @@ fn x_any_yaml_key_text(source: const u8[:], key: S::MsgpValue) -> u8[>..], bool 
     }
     if key.kind == AnyKindInt { text.append(I::ToS(key.signed)); return text, true; }
     if key.kind == AnyKindUInt { text.append(I::UToS(key.unsigned)); return text, true; }
-    if key.kind == AnyKindFloat { text.append(str(key.floating)); return text, true; }
+    if key.kind == AnyKindFloat {
+        text.append(if source[offset] == 0xCA { str(key.floating as! f32) } else { str(key.floating) });
+        return text, true;
+    }
     if key.kind == AnyKindString {
         let start = key.bytes_start;
         let end = start + key.bytes_len;
@@ -2188,8 +2191,8 @@ fn x_any_yaml_key_compare(source: const u8[:], left_offset: i64, right_offset: i
     let left, left_valid = S::MsgpReadValue(source, left_offset);
     let right, right_valid = S::MsgpReadValue(source, right_offset);
     if !left_valid || !right_valid { return 0, false; }
-    let left_text, left_text_valid = x_any_yaml_key_text(source, left);
-    let right_text, right_text_valid = x_any_yaml_key_text(source, right);
+    let left_text, left_text_valid = x_any_yaml_key_text(source, left_offset, left);
+    let right_text, right_text_valid = x_any_yaml_key_text(source, right_offset, right);
     if !left_text_valid || !right_text_valid { return 0, false; }
     if x_any_yaml_string_less(left_text, right_text) { return -1, true; }
     if x_any_yaml_string_less(right_text, left_text) { return 1, true; }
@@ -2199,7 +2202,7 @@ fn x_any_yaml_key_compare(source: const u8[:], left_offset: i64, right_offset: i
 fn x_any_yaml_append_key(source: const u8[:], key_offset: i64, out: u8[>..]&) -> bool {
     let key, key_valid = S::MsgpReadValue(source, key_offset);
     if !key_valid { return false; }
-    let text, text_valid = x_any_yaml_key_text(source, key);
+    let text, text_valid = x_any_yaml_key_text(source, key_offset, key);
     if !text_valid { return false; }
     x_any_yaml_append_text(out, text);
     return true;

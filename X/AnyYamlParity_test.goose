@@ -24,6 +24,13 @@ fn any_yaml_fixture_value(name: const u8[:]) -> X::Any {
         assert(X::AnyArrayAppend(builder, second));
         return X::AnyArrayFinish(builder);
     }
+    if name == "float32-key-map" {
+        var builder = X::AnyMapBegin();
+        let key = X::AnyFloat32(1.2);
+        let value = X::AnyString("float32");
+        assert(X::AnyMapAppend(builder, key, value));
+        return X::AnyMapFinish(builder);
+    }
     if name == "plain-string" { return X::AnyString("hello"); }
     if name == "empty-string" { return X::AnyString(""); }
     if name == "keyword-string" { return X::AnyString("true"); }
@@ -105,7 +112,7 @@ fn main() {
         }
         case_count++;
     }
-    assert(case_count == 30);
+    assert(case_count == 31);
 
     let invalid = X::AnyInvalid();
     let _, invalid_ok = X::AnyToYaml(invalid);
