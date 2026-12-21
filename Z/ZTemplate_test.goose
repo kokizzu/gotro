@@ -167,6 +167,7 @@ fn main() {
     assert(Z::Str(memory_chain, values) == "hello Tzuyu");
     let updated_memory_chain = Z::ParseTemplate(memory_chain, "updated #{name}");
     assert(Z::Str(updated_memory_chain, values) == "updated Tzuyu");
+    assert(Z::Str(memory_chain, values) == "updated Tzuyu");
     let debug_chain = Z::FromString("hello #{name}", true);
     let debug_filename = debug_chain.cache[..debug_chain.filename_len];
     assert(find(debug_filename, "ZTemplate_test.goose") >= 0);

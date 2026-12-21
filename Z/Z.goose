@@ -94,9 +94,8 @@ fn FromString(
 }
 
 fn ParseTemplate(chain: TemplateChain&, source: u8[:]) -> TemplateChain {
-    var updated = copy(chain);
-    set_template(updated, source, chain.modified_ns);
-    return updated;
+    set_template(chain, source, chain.modified_ns);
+    return copy(chain);
 }
 
 fn ParseFile(auto_refresh: bool, print_debug: bool, filename: u8[:]) -> TemplateChain, bool {

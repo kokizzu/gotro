@@ -321,3 +321,9 @@ func TestFromStringDebugFilenameUsesCaller(t *testing.T) {
 	tc := Z.FromString(`hello #{name}`, true)
 	assert.True(t, strings.Contains(tc.Filename, `ZTemplate_test.go`))
 }
+
+func TestParseTemplateUpdatesExistingChain(t *testing.T) {
+	tc := Z.FromString(`before`)
+	tc.ParseTemplate([]byte(`after #{name}`))
+	assert.Equal(t, `after A`, tc.Str(M.SX{`name`: `A`}))
+}
