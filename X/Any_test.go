@@ -390,6 +390,153 @@ func TestFromMsgpDynamicInterfaceIntegerWidths(t *testing.T) {
 	}
 }
 
+func TestFromMsgpTypedScalarDestinations(t *testing.T) {
+	nilWire := []byte{0xC0}
+	var nilInt int64 = 9
+	if !FromMsgp(nilWire, &nilInt) || nilInt != 0 {
+		t.Fatalf("FromMsgp(nil into int64) = %d, want zero", nilInt)
+	}
+	var nilBool = true
+	if !FromMsgp(nilWire, &nilBool) || nilBool {
+		t.Fatalf("FromMsgp(nil into bool) = %t, want false", nilBool)
+	}
+	var nilFloat float64 = 9
+	if !FromMsgp(nilWire, &nilFloat) || nilFloat != 0 {
+		t.Fatalf("FromMsgp(nil into float64) = %g, want zero", nilFloat)
+	}
+	var nilString = "old"
+	if !FromMsgp(nilWire, &nilString) || nilString != "" {
+		t.Fatalf("FromMsgp(nil into string) = %q, want empty", nilString)
+	}
+	var nilBytes = []byte{1}
+	if !FromMsgp(nilWire, &nilBytes) || nilBytes != nil {
+		t.Fatalf("FromMsgp(nil into []byte) = %v, want nil", nilBytes)
+	}
+
+	var boolValue bool
+	if !FromMsgp(ToMsgp(true), &boolValue) || !boolValue {
+		t.Fatal("FromMsgp(bool) mismatch")
+	}
+	var stringValue string
+	if !FromMsgp(ToMsgp("hello"), &stringValue) || stringValue != "hello" {
+		t.Fatalf("FromMsgp(string) = %q, want hello", stringValue)
+	}
+	var bytesValue []byte
+	if !FromMsgp(ToMsgp([]byte{0, 0xFF}), &bytesValue) || !bytes.Equal(bytesValue, []byte{0, 0xFF}) {
+		t.Fatalf("FromMsgp([]byte) = % X, want 00 FF", bytesValue)
+	}
+	var stringBytes []byte
+	if !FromMsgp(ToMsgp("hello"), &stringBytes) || !bytes.Equal(stringBytes, []byte("hello")) {
+		t.Fatalf("FromMsgp(string into []byte) = %q, want hello", stringBytes)
+	}
+
+	var int8Value int8
+	if !FromMsgp(ToMsgp(int8(-7)), &int8Value) || int8Value != -7 {
+		t.Fatalf("FromMsgp(int8) = %d, want -7", int8Value)
+	}
+	var int16Value int16
+	if !FromMsgp(ToMsgp(int16(-256)), &int16Value) || int16Value != -256 {
+		t.Fatalf("FromMsgp(int16) = %d, want -256", int16Value)
+	}
+	var int32Value int32
+	if !FromMsgp(ToMsgp(int32(-257)), &int32Value) || int32Value != -257 {
+		t.Fatalf("FromMsgp(int32) = %d, want -257", int32Value)
+	}
+	var int64Value int64
+	if !FromMsgp(ToMsgp(int64(-9223372036854775808)), &int64Value) || int64Value != -9223372036854775808 {
+		t.Fatalf("FromMsgp(int64) = %d, want minimum int64", int64Value)
+	}
+	var uint8Value uint8
+	if !FromMsgp(ToMsgp(uint8(255)), &uint8Value) || uint8Value != 255 {
+		t.Fatalf("FromMsgp(uint8) = %d, want 255", uint8Value)
+	}
+	var uint16Value uint16
+	if !FromMsgp(ToMsgp(uint16(256)), &uint16Value) || uint16Value != 256 {
+		t.Fatalf("FromMsgp(uint16) = %d, want 256", uint16Value)
+	}
+	var uint32Value uint32
+	if !FromMsgp(ToMsgp(uint32(65536)), &uint32Value) || uint32Value != 65536 {
+		t.Fatalf("FromMsgp(uint32) = %d, want 65536", uint32Value)
+	}
+	var uint64Value uint64
+	if !FromMsgp(ToMsgp(^uint64(0)), &uint64Value) || uint64Value != ^uint64(0) {
+		t.Fatalf("FromMsgp(uint64) = %d, want max uint64", uint64Value)
+	}
+	if !FromMsgp(ToMsgp(^uint64(0)), &int64Value) || int64Value != -1 {
+		t.Fatalf("FromMsgp(uint64 into int64) = %d, want -1", int64Value)
+	}
+	if !FromMsgp(ToMsgp(int64(-1)), &uint64Value) || uint64Value != ^uint64(0) {
+		t.Fatalf("FromMsgp(int64 into uint64) = %d, want max uint64", uint64Value)
+	}
+	var float32Value float32
+	if !FromMsgp(ToMsgp(float32(0.1)), &float32Value) || float32Value != float32(0.1) {
+		t.Fatalf("FromMsgp(float32) = %.9g, want %.9g", float32Value, float32(0.1))
+	}
+	var float64Value float64
+	if !FromMsgp(ToMsgp(float64(12.5)), &float64Value) || float64Value != 12.5 {
+		t.Fatalf("FromMsgp(float64) = %g, want 12.5", float64Value)
+	}
+	if !FromMsgp(ToMsgp(int64(-256)), &float64Value) || float64Value != -256 {
+		t.Fatalf("FromMsgp(int64 into float64) = %g, want -256", float64Value)
+	}
+	if !FromMsgp(ToMsgp(float32(0.1)), &float64Value) || float64Value != float64(float32(0.1)) {
+		t.Fatalf("FromMsgp(float32 into float64) = %.17g, want %.17g", float64Value, float64(float32(0.1)))
+	}
+
+	var overflow int8 = 12
+	if !FromMsgp(ToMsgp(int16(128)), &overflow) || overflow != -128 {
+		t.Fatalf("FromMsgp narrowing into int8 = %d, want -128", overflow)
+	}
+	var negative uint8 = 12
+	if !FromMsgp(ToMsgp(int8(-1)), &negative) || negative != 255 {
+		t.Fatalf("FromMsgp narrowing into uint8 = %d, want 255", negative)
+	}
+	if FromMsgp(ToMsgp(true), &int64Value) || int64Value != 0 {
+		t.Fatalf("FromMsgp(bool into int64) = %d, want rejection and zero destination", int64Value)
+	}
+	var malformedInt int64 = 9
+	if FromMsgp([]byte{0xD9, 0x03, 'x'}, &malformedInt) || malformedInt != 0 {
+		t.Fatalf("FromMsgp(malformed string into int64) = %d, want rejection and zero destination", malformedInt)
+	}
+	var wrongBool = true
+	if FromMsgp(ToMsgp(int64(1)), &wrongBool) || wrongBool {
+		t.Fatalf("FromMsgp(int64 into bool) = %t, want rejection and false", wrongBool)
+	}
+	var wrongFloat float64 = 9
+	if FromMsgp(ToMsgp("text"), &wrongFloat) || wrongFloat != 0 {
+		t.Fatalf("FromMsgp(string into float64) = %g, want rejection and zero", wrongFloat)
+	}
+	var wrongBytes = []byte{1}
+	if FromMsgp(ToMsgp(int64(1)), &wrongBytes) || !bytes.Equal(wrongBytes, []byte{1}) {
+		t.Fatalf("FromMsgp(int64 into []byte) = %v, want rejection without changing destination", wrongBytes)
+	}
+	var wrongArray = []any{int64(1)}
+	if FromMsgp(ToMsgp(int64(1)), &wrongArray) || !reflect.DeepEqual(wrongArray, []any{int64(1)}) {
+		t.Fatalf("FromMsgp(int64 into []any) = %#v, want rejection without changing destination", wrongArray)
+	}
+}
+
+func TestFromMsgpTypedContainerDestinations(t *testing.T) {
+	var nilMapArray = []map[string]any{{"old": int64(1)}}
+	if !FromMsgp([]byte{0xC0}, &nilMapArray) || nilMapArray != nil {
+		t.Fatalf("FromMsgp(nil into []map[string]any) = %#v, want nil", nilMapArray)
+	}
+	var wrongMapArray = []map[string]any{{"old": int64(1)}}
+	if FromMsgp(ToMsgp(int64(1)), &wrongMapArray) || !reflect.DeepEqual(wrongMapArray, []map[string]any{{"old": int64(1)}}) {
+		t.Fatalf("FromMsgp(int64 into []map[string]any) = %#v, want rejection without changing destination", wrongMapArray)
+	}
+	arrayWire := ToMsgp([]any{int64(7), "two", true})
+	var arrayValue []any
+	if !FromMsgp(append(arrayWire, 0xC1), &arrayValue) || !reflect.DeepEqual(arrayValue, []any{int64(7), "two", true}) {
+		t.Fatalf("FromMsgp([]any) = %#v", arrayValue)
+	}
+	mapArrayWire := ToMsgp([]map[string]any{{"id": int64(7)}, nil, {"label": "second"}})
+	var mapArrayValue []map[string]any
+	if !FromMsgp(mapArrayWire, &mapArrayValue) || !reflect.DeepEqual(mapArrayValue, []map[string]any{{"id": int64(7)}, nil, {"label": "second"}}) {
+		t.Fatalf("FromMsgp([]map[string]any) = %#v", mapArrayValue)
+	}
+}
+
 func TestStringBoolAndArrayConverters(t *testing.T) {
 	if ToS(12) != `12` || ToS(true) != `true` || ToS([]byte("abc")) != `abc` || ToS(testStringer{}) != `stringer` {
 		t.Fatalf("ToS mismatch")

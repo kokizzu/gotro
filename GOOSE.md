@@ -423,6 +423,16 @@ iteration, and string-keyed map updates. `X::ToI`, `ToU`, `ToF`, `ToS`, and
 `ToBool` have `X::Any` overloads. `ToBool` accepts strings using the same
 truthiness rules as Go; binary values return false like Go's unsupported
 `[]byte` input, including when the binary value is wrapped in MessagePack.
+`X::FromMsgp` also accepts direct scalar destinations, resizable byte buffers,
+`X::AnyArray`, and `A::MSX`; integer narrowing follows Go's truncating MessagePack
+casts, and each overload consumes the first value while ignoring trailing bytes.
+Resizable byte buffers accept both MessagePack strings and binary values. Nil
+zeros scalar destinations and clears byte-buffer/array destinations; Goose's
+slice-like values do not distinguish nil from empty, while `A::MSX` and `X::Any`
+retain explicit null state. Scalar destinations reset to zero on decode failure;
+incompatible root types leave byte-buffer and array destinations unchanged,
+matching Go. `A::MSX` accepts nil elements and maps with unique string keys; its
+parser rejects duplicate or non-string map keys.
 `AnyObjectArrayFromJson` and `AnyObjectArrayFromMsgp` validate arrays of
 objects or null elements and return owned values; null roots remain `AnyNull`.
 The object-array JSON decoder represents numbers as `Float64` like Go's

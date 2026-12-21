@@ -461,6 +461,138 @@ fn AnyToMsgp(value: Any&) -> u8[>..] {
 
 fn AnyMessagePack(value: Any&) -> u8[>..] { return AnyToMsgp(value); }
 
+fn x_msgp_read_i64(source: const u8[:]) -> i64, bool {
+    let value, valid = S::MsgpReadValue(source, 0);
+    if !valid { return 0, false; }
+    if value.kind == S::MSGP_NIL { return 0, true; }
+    if value.kind == S::MSGP_INT { return value.signed, true; }
+    if value.kind == S::MSGP_UINT { return value.unsigned as! i64, true; }
+    return 0, false;
+}
+
+fn x_msgp_read_u64(source: const u8[:]) -> u64, bool {
+    let value, valid = S::MsgpReadValue(source, 0);
+    if !valid { return 0, false; }
+    if value.kind == S::MSGP_NIL { return 0, true; }
+    if value.kind == S::MSGP_UINT { return value.unsigned, true; }
+    if value.kind == S::MSGP_INT { return value.signed as! u64, true; }
+    return 0, false;
+}
+
+fn x_msgp_read_f64(source: const u8[:]) -> f64, bool {
+    let value, valid = S::MsgpReadValue(source, 0);
+    if !valid { return 0.0, false; }
+    if value.kind == S::MSGP_NIL { return 0.0, true; }
+    if value.kind == S::MSGP_FLOAT { return value.floating, true; }
+    if value.kind == S::MSGP_INT { return value.signed, true; }
+    if value.kind == S::MSGP_UINT { return value.unsigned, true; }
+    return 0.0, false;
+}
+
+fn FromMsgp(source: const u8[:], destination: bool&) -> bool {
+    let value, valid = S::MsgpReadValue(source, 0);
+    if !valid { destination = false; return false; }
+    if value.kind == S::MSGP_NIL { destination = false; return true; }
+    if value.kind != S::MSGP_BOOL { destination = false; return false; }
+    destination = value.boolean;
+    return true;
+}
+
+fn FromMsgp(source: const u8[:], destination: i8&) -> bool {
+    let value, valid = x_msgp_read_i64(source);
+    if !valid { destination = 0; return false; }
+    destination = value as! i8;
+    return true;
+}
+
+fn FromMsgp(source: const u8[:], destination: i16&) -> bool {
+    let value, valid = x_msgp_read_i64(source);
+    if !valid { destination = 0; return false; }
+    destination = value as! i16;
+    return true;
+}
+
+fn FromMsgp(source: const u8[:], destination: i32&) -> bool {
+    let value, valid = x_msgp_read_i64(source);
+    if !valid { destination = 0; return false; }
+    destination = value as! i32;
+    return true;
+}
+
+fn FromMsgp(source: const u8[:], destination: i64&) -> bool {
+    let value, valid = x_msgp_read_i64(source);
+    if !valid { destination = 0; return false; }
+    destination = value;
+    return true;
+}
+
+fn FromMsgp(source: const u8[:], destination: u8&) -> bool {
+    let value, valid = x_msgp_read_u64(source);
+    if !valid { destination = 0; return false; }
+    destination = value as! u8;
+    return true;
+}
+
+fn FromMsgp(source: const u8[:], destination: u16&) -> bool {
+    let value, valid = x_msgp_read_u64(source);
+    if !valid { destination = 0; return false; }
+    destination = value as! u16;
+    return true;
+}
+
+fn FromMsgp(source: const u8[:], destination: u32&) -> bool {
+    let value, valid = x_msgp_read_u64(source);
+    if !valid { destination = 0; return false; }
+    destination = value as! u32;
+    return true;
+}
+
+fn FromMsgp(source: const u8[:], destination: u64&) -> bool {
+    let value, valid = x_msgp_read_u64(source);
+    if !valid { destination = 0; return false; }
+    destination = value;
+    return true;
+}
+
+fn FromMsgp(source: const u8[:], destination: f32&) -> bool {
+    let value, valid = x_msgp_read_f64(source);
+    if !valid { destination = 0.0; return false; }
+    destination = value as! f32;
+    return true;
+}
+
+fn FromMsgp(source: const u8[:], destination: f64&) -> bool {
+    let value, valid = x_msgp_read_f64(source);
+    if !valid { destination = 0.0; return false; }
+    destination = value;
+    return true;
+}
+
+fn FromMsgp(source: const u8[:], destination: u8[>..]&) -> bool {
+    let value, valid = S::MsgpReadValue(source, 0);
+    if !valid { return false; }
+    if value.kind == S::MSGP_NIL { destination.clear(); return true; }
+    if value.kind != S::MSGP_STRING && value.kind != S::MSGP_BINARY { return false; }
+    destination.clear();
+    destination.append(source[value.bytes_start..value.bytes_start + value.bytes_len]);
+    return true;
+}
+
+fn FromMsgp(source: const u8[:], destination: AnyArray&) -> bool {
+    let value, valid = S::MsgpReadValue(source, 0);
+    if !valid { return false; }
+    if value.kind == S::MSGP_NIL { A::XClear(destination); return true; }
+    if value.kind != S::MSGP_ARRAY { return false; }
+    return AnyArrayFromMsgp(destination, source[0..value.next]);
+}
+
+fn FromMsgp(source: const u8[:], destination: A::MSX&) -> bool {
+    let value, valid = S::MsgpReadValue(source, 0);
+    if !valid { return false; }
+    if value.kind != S::MSGP_NIL && value.kind != S::MSGP_ARRAY { return false; }
+    return MSXFromMsgp(destination, source[0..value.next]);
+}
+
 fn FromMsgp(source: const u8[:], destination: Any&) -> bool {
     let parsed, valid = AnyFromMsgp(source);
     if !valid { return false; }
