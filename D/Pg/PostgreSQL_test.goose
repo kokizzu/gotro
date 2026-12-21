@@ -50,8 +50,13 @@ fn main() {
     let items = Pg::BaseGetArray(base, "items");
     let items_count, items_ok = X::AnyArrayLen(items);
     assert(items_ok && items_count == 3);
+    let items_alias = Pg::BaseGetArr(base, "items");
+    let items_alias_count, items_alias_ok = X::AnyArrayLen(items_alias);
+    assert(items_alias_ok && items_alias_count == items_count);
     let nested = Pg::BaseGetMap(base, "meta");
     assert(X::AnyMapGetStringValue(nested, "role") == "admin");
+    let nested_alias = Pg::BaseGetMSX(base, "meta");
+    assert(X::AnyMapGetStringValue(nested_alias, "role") == "admin");
     assert(Pg::BaseGetId(base) == 42 && Pg::BaseGetUniqueId(base) == "record-key");
     let extra = X::AnyString("ok");
     assert(Pg::BaseSetVal(base, "extra", extra));

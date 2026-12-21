@@ -1704,10 +1704,20 @@ fn BaseGetMap(base: Base&, key: const u8[:]) -> X::Any {
     return empty;
 }
 
+// BaseGetMSX and BaseGetArr preserve the Go Base accessor names while
+// returning Goose's explicit X::Any map and array representations.
+fn BaseGetMSX(base: Base&, key: const u8[:]) -> X::Any {
+    return BaseGetMap(base, key);
+}
+
 fn BaseGetArray(base: Base&, key: const u8[:]) -> X::Any {
     let value, found = X::AnyMapGetString(base.XData, key);
     if found && X::AnyKind(value) == X::AnyKindArray { return value; }
     return X::AnyEmptyArray();
+}
+
+fn BaseGetArr(base: Base&, key: const u8[:]) -> X::Any {
+    return BaseGetArray(base, key);
 }
 
 fn BaseGetId(base: Base&) -> i64 { return base.Id; }

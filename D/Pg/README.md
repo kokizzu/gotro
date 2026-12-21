@@ -148,9 +148,12 @@ loaders return separate `found` and `valid` flags plus database errors.
 Nullable timestamps use Unix microseconds with a neighboring `...Valid` flag;
 nullable IDs and `unique_id` use the same explicit validity pattern. `XData`
 stores the JSON object as `X::Any`; use `BaseDataToMap`, `BaseMapToData`,
-`BaseGet*`, and `BaseSetVal` for JSON payload access, then `BaseSave`,
-`BaseDelete`, or `BaseRestore` for persistence. Table names are trusted SQL
-identifiers, as with the other `Pg` table helpers. `Pg::DoDelete2` and
+`BaseGet*`, and `BaseSetVal` for JSON payload access. `BaseGetMSX` and
+`BaseGetArr` preserve Go's `Base.GetMSX` and `Base.GetArr` names; both return
+owned `X::Any` containers. `BaseGetMap` and `BaseGetArray` remain aliases.
+Then use `BaseSave`, `BaseDelete`, or `BaseRestore` for persistence. Table
+names are trusted SQL identifiers, as with the other `Pg` table helpers.
+`Pg::DoDelete2` and
 `Pg::DoRestore2` provide the Go callback-policy variants: an empty callback
 message allows the write, while a nonempty message is added to the supplied
 Ajax map and blocks it.
