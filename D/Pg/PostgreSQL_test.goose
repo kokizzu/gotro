@@ -36,6 +36,13 @@ fn seed_query_cache_json_ttl(
 }
 
 fn main() {
+    assert(Pg::Z(" <tag> ") == "'&lt;tag&gt;'");
+    assert(Pg::ZZ(" \"quoted\" ") == "\"&quot;quoted&quot;\"");
+    assert(Pg::ZJ("a\"b\n") == "\"a\\\"b\\n\"");
+    assert(Pg::ZI(-42) == "'-42'");
+    assert(Pg::ZLIKE(" a\"b% ") == "'%a&quot;b\\%%'");
+    assert(Pg::ZJLIKE(" a\"b% ") == "'%a\"b\\%%'");
+    assert(Pg::ZS(" <x> ") == "' &lt;x&gt; '");
     var base = Pg::Base { .. };
     Pg::BaseInit(base, "sample_records");
     base.Id = 42;

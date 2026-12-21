@@ -16,6 +16,15 @@ import S from "../../S";
 
 namespace Pg;
 
+// These mirror PostgreSQL.go's default SQL-literal aliases in Go.
+fn Z(value: u8[:]) -> u8[>..] { return S::Z(value); }
+fn ZZ(value: u8[:]) -> u8[>..] { return S::ZZ(value); }
+fn ZJ(value: u8[:]) -> u8[>..] { return S::ZJJ(value); }
+fn ZI(value: i64) -> u8[>..] { return S::ZI(value); }
+fn ZLIKE(value: u8[:]) -> u8[>..] { return S::ZLIKE(value); }
+fn ZJLIKE(value: u8[:]) -> u8[>..] { return S::ZJLIKE(value); }
+fn ZS(value: u8[:]) -> u8[>..] { return S::ZS(value); }
+
 // GenInsert builds a PostgreSQL INSERT statement and returns values in the
 // same order as its placeholders. Keys are sorted for deterministic output.
 fn GenInsert<V>(table: const u8[:], values: dictionary<const u8[:], V>&) -> u8[>..], V[>..] {

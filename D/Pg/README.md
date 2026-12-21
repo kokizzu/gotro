@@ -1,5 +1,11 @@
 # PostgreSQL support in Goose
 
+Go's exported PostgreSQL SQL-literal aliases `Z`, `ZZ`, `ZJ`, `ZI`, `ZLIKE`,
+`ZJLIKE`, and `ZS` are available as Goose functions in `Pg`. `ZJ` delegates to
+`S::ZJJ`, matching Go's double-quoted JSON helper, and `ZJLIKE` preserves double
+quotes the way `S::ZJLIKE` does. These are legacy literal-formatting helpers,
+not substitutes for parameterized queries.
+
 `Pg::Adapter` is the blocking, single-connection interface. For asynchronous
 Goose HTTP handlers, `D/Pg/PgPool.goose` is Gotro's local event-loop pool. It
 preserves the `pg.pool` ticket/query API from `goose-postgres` v0.0.10 while
