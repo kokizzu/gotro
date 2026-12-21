@@ -1945,6 +1945,16 @@ fn AnyArrayToJsonPretty(values: AnyArray&) -> u8[>..], bool {
     return AnyToJsonPretty(value);
 }
 
+fn ToJsonPretty(value: u8[:]) -> u8[>..] { return ToJson(value); }
+fn ToJsonPretty(value: i64) -> u8[>..] { return ToJson(value); }
+fn ToJsonPretty(value: u8) -> u8[>..] { return ToJson(value); }
+fn ToJsonPretty(value: u16) -> u8[>..] { return ToJson(value); }
+fn ToJsonPretty(value: u32) -> u8[>..] { return ToJson(value); }
+fn ToJsonPretty(value: u64) -> u8[>..] { return ToJson(value); }
+fn ToJsonPretty(value: f32) -> u8[>..] { return ToJson(value); }
+fn ToJsonPretty(value: f64) -> u8[>..] { return ToJson(value); }
+fn ToJsonPretty(value: bool) -> u8[>..] { return ToJson(value); }
+
 // ToJsonPretty is the Go-named entry point for explicitly represented values.
 fn ToJsonPretty(value: Any&) -> u8[>..], bool {
     return AnyToJsonPretty(value);

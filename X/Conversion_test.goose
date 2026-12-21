@@ -63,6 +63,13 @@ fn main() {
     assert(X::ToJson(u16_value) == "256" && X::ToJson(u32_value) == "65536");
     assert(X::ToJson(max_json_uint) == "18446744073709551615");
     assert(X::ToJson(f32_value) == "0.1");
+    assert(X::ToJsonPretty(i8_value) == "-7" && X::ToJsonPretty(i16_value) == "256");
+    assert(X::ToJsonPretty(i32_value) == "-257" && X::ToJsonPretty(u8_value) == "255");
+    assert(X::ToJsonPretty(u16_value) == "256" && X::ToJsonPretty(u32_value) == "65536");
+    assert(X::ToJsonPretty(max_json_uint) == "18446744073709551615");
+    assert(X::ToJsonPretty(f32_value) == "0.1" && X::ToJsonPretty(true) == "true");
+    assert(X::ToJsonPretty("quote\"") == "\"quote\\\"\"");
+    assert(X::ToJsonPretty(i) == "-123" && X::ToJsonPretty(f) == "12.75");
     assert(X::ToF(i8_value) == -7.0 && X::ToF(i16_value) == 256.0 && X::ToF(i32_value) == -257.0);
     assert(X::ToF(u8_value) == 255.0 && X::ToF(u16_value) == 256.0 && X::ToF(u32_value) == 65536.0);
     assert(X::ToF(f32_value) == f32_value);

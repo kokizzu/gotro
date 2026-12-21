@@ -100,16 +100,23 @@ func TestToJsonScalarWidths(t *testing.T) {
 		{name: "int8", value: int8(-7), want: "-7"},
 		{name: "int16", value: int16(256), want: "256"},
 		{name: "int32", value: int32(-257), want: "-257"},
+		{name: "int64", value: int64(-9223372036854775808), want: "-9223372036854775808"},
 		{name: "uint8", value: uint8(255), want: "255"},
 		{name: "uint16", value: uint16(256), want: "256"},
 		{name: "uint32", value: uint32(65536), want: "65536"},
 		{name: "uint64", value: ^uint64(0), want: "18446744073709551615"},
 		{name: "float32", value: float32(0.1), want: "0.1"},
+		{name: "float64", value: float64(12.75), want: "12.75"},
+		{name: "bool", value: true, want: "true"},
+		{name: "string", value: "quote\"", want: "\"quote\\\"\""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := ToJson(tc.value); got != tc.want {
 				t.Fatalf("ToJson(%T) mismatch: want=%q got=%q", tc.value, tc.want, got)
+			}
+			if got := ToJsonPretty(tc.value); got != tc.want {
+				t.Fatalf("ToJsonPretty(%T) mismatch: want=%q got=%q", tc.value, tc.want, got)
 			}
 		})
 	}
