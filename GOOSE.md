@@ -1118,11 +1118,14 @@ cutset by decoded UTF-8 code points rather than individual bytes.
   recursively checked elements. Zero-length Go fixed arrays use empty `X::Any`
   arrays and reject non-empty input. Go map
   fields use owning `X::Any` maps in the Goose record because Goose dictionaries borrow
-  string keys. The generator honors the selected tag's field names and skips
-  unexported fields and fields tagged `-` in that namespace. Unsupported field
-  types fail generation instead of being silently dropped. The decoder ignores
-  unknown keys, preserves existing values
-  for missing fields, treats null map values as dynamic null, marks pointer
+  string keys. The generator honors the selected tag's field names, skips
+  unexported fields and fields tagged `-`, and applies Go-compatible `omitempty`
+  checks to supported scalar, pointer, slice, map, and array fields. Multi-level
+  pointer and direct `json.RawMessage` fields with `omitempty` are rejected
+  because the Goose representation cannot preserve the required distinctions.
+  Unsupported field types fail generation instead of being silently dropped.
+  The decoder ignores unknown keys, preserves existing values for missing
+  fields, treats null map values as dynamic null, marks pointer
   fields absent on null, and leaves the record unchanged if a value is invalid.
   Set `GenerateCryptoAdapters: true` in `GooseStructMapperOptions` to emit
   typed AES and AES-GCM decrypt functions for the root record. They decrypt through

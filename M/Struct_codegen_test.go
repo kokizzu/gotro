@@ -19,14 +19,14 @@ func gooseMapperFixtureSource() []byte {
 		"}\n" +
 		"type Account struct {\n" +
 		"Details `json:\"details\"`\n" +
-		"*Preferences `json:\"preferences\"`\n" +
+		"*Preferences `json:\"preferences,omitempty\"`\n" +
 		"ID uint64 `json:\"id\"`\n" +
-		"Small int8 `json:\"small\"`\n" +
-		"Active bool `json:\"active\"`\n" +
-		"Score float32 `json:\"score\"`\n" +
+		"Small int8 `json:\"small,omitempty\"`\n" +
+		"Active bool `json:\"active,omitempty\"`\n" +
+		"Score float32 `json:\"score,omitempty\"`\n" +
 		"Name string `json:\"displayName,omitempty\"`\n" +
-		"Data []byte `json:\"data\"`\n" +
-		"Labels map[int16]string `json:\"labels\"`\n" +
+		"Data []byte `json:\"data,omitempty\"`\n" +
+		"Labels map[int16]string `json:\"labels,omitempty\"`\n" +
 		"Flags map[uint8]bool `json:\"flags\"`\n" +
 		"WideSigned map[int64]string `json:\"wideSigned\"`\n" +
 		"WideUnsigned map[uint64]string `json:\"wideUnsigned\"`\n" +
@@ -67,6 +67,12 @@ func TestGenerateGooseStructMapperSource(t *testing.T) {
 		"AccountRecord_PreferencesFromAny(item_1, nested_1)",
 		`X::AnyMapAppendString(result, "id", field_2)`,
 		`X::AnyMapAppendString(result, "optionalCount", field_14)`,
+		"if value.Small != 0 {",
+		"if value.Active {",
+		"if value.Score != 0 {",
+		"if value.Name.len > 0 {",
+		"if value.Data.len > 0 {",
+		"var include_8 = false;",
 		`X::AnyUInt(value.ID)`,
 		`X::AnyBinary(value.Data)`,
 		`if decoded_3 < -128 || decoded_3 > 127 { return false; }`,
@@ -114,6 +120,30 @@ func TestGenerateGooseStructMapperSourcePointerChains(t *testing.T) {
 		"Scalar:    i16,",
 		"Values:    X::Any = X::AnyEmptyArray()",
 		"ByName:    X::Any = X::AnyNull()",
+	} {
+		if !strings.Contains(generated, want) {
+			t.Errorf("generated mapper missing %q:\n%s", want, generated)
+		}
+	}
+}
+
+func TestGenerateGooseStructMapperSourceOmitEmpty(t *testing.T) {
+	source := []byte("package example\n" +
+		"type Wanted struct {\n" +
+		"Texts []string `json:\"texts,omitempty\"`;\n" +
+		"Values []int `json:\"values,omitempty\"`;\n" +
+		"Empty [0]int `json:\"empty,omitempty\"`;\n" +
+		"Fixed [2]int `json:\"fixed,omitempty\"`;\n" +
+		"}\n")
+	generated, err := GenerateGooseStructMapperSource(source, GooseStructMapperOptions{TypeName: "Wanted"})
+	if err != nil {
+		t.Fatalf("GenerateGooseStructMapperSource with omitempty: %v", err)
+	}
+	for _, want := range []string{
+		"if A::StringListLen(value.Texts) > 0 {",
+		"if value.Values.len > 0 {",
+		"if false {",
+		"if true {",
 	} {
 		if !strings.Contains(generated, want) {
 			t.Errorf("generated mapper missing %q:\n%s", want, generated)
@@ -1715,6 +1745,8 @@ func TestGenerateGooseStructMapperSourceRejectsUnsupportedInput(t *testing.T) {
 		{name: "missing type", source: "package p\ntype Other struct { A int }", typeName: "Wanted", wantError: "was not found"},
 		{name: "non-struct", source: "package p\ntype Wanted int", typeName: "Wanted", wantError: "not a struct"},
 		{name: "generic", source: "package p\ntype Wanted[T any] struct { A T }", typeName: "Wanted", wantError: "generic types"},
+		{name: "omitempty pointer chain", source: "package p\ntype Wanted struct { A **int `json:\"a,omitempty\"` }", typeName: "Wanted", wantError: "omitempty with pointer chains"},
+		{name: "omitempty direct raw message", source: "package p\nimport \"encoding/json\"\ntype Wanted struct { A json.RawMessage `json:\"a,omitempty\"` }", typeName: "Wanted", wantError: "omitempty for direct json.RawMessage"},
 		{name: "fixed array with non-literal length", source: "package p\nconst count = 2\ntype Wanted struct { A [count]int }", typeName: "Wanted", wantError: "fixed-size arrays require a non-negative integer literal length"},
 		{name: "fixed array of unsupported elements", source: "package p\ntype Wanted struct { A [2]Unknown }", typeName: "Wanted", wantError: "unsupported Go field type Unknown"},
 		{name: "unsupported map key", source: "package p\ntype Wanted struct { A map[float64]string }", typeName: "Wanted", wantError: "map keys must be string, signed integer, or unsigned integer"},

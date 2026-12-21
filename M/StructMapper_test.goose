@@ -88,73 +88,90 @@ fn AccountRecordToAny(value: AccountRecord&) -> X::Any {
     let encoded_0 = AccountRecord_DetailsToAny(value.Details);
     let field_0 = encoded_0;
     if !X::AnyMapAppendString(result, "details", field_0) { return X::Any { .. }; }
-    var field_1 = X::AnyNull();
     if value.hasPreferences {
         let encoded_1 = AccountRecord_PreferencesToAny(value.Preferences);
-        field_1 = copy(encoded_1);
+        let field_1 = copy(encoded_1);
+        if !X::AnyMapAppendString(result, "preferences", field_1) { return X::Any { .. }; }
     }
-    if !X::AnyMapAppendString(result, "preferences", field_1) { return X::Any { .. }; }
     let encoded_2 = X::AnyUInt(value.ID);
     let field_2 = encoded_2;
     if !X::AnyMapAppendString(result, "id", field_2) { return X::Any { .. }; }
-    let encoded_3 = X::AnyInt(value.Small);
-    let field_3 = encoded_3;
-    if !X::AnyMapAppendString(result, "small", field_3) { return X::Any { .. }; }
-    let encoded_4 = X::AnyBool(value.Active);
-    let field_4 = encoded_4;
-    if !X::AnyMapAppendString(result, "active", field_4) { return X::Any { .. }; }
-    let encoded_5 = X::AnyFloat(value.Score);
-    let field_5 = encoded_5;
-    if !X::AnyMapAppendString(result, "score", field_5) { return X::Any { .. }; }
-    let encoded_6 = X::AnyString(value.Name);
-    let field_6 = encoded_6;
-    if !X::AnyMapAppendString(result, "displayName", field_6) { return X::Any { .. }; }
-    let encoded_7 = X::AnyBinary(value.Data);
-    let field_7 = encoded_7;
-    if !X::AnyMapAppendString(result, "data", field_7) { return X::Any { .. }; }
-    var validated_8 = X::AnyNull();
-    if X::AnyIsNull(value.Labels) { validated_8 = X::AnyNull(); }
-    else {
-        if X::AnyKind(value.Labels) != X::AnyKindMap { return X::Any { .. }; }
-        let count_9, count_valid_9 = X::AnyMapLen(value.Labels);
-        if !count_valid_9 { return X::Any { .. }; }
-        var integer_map_builder_9 = X::AnyIntegerMapBegin();
-        var integer_map_positions_9 = dictionary<u64, i64> {};
-        var integer_map_latest_9 = dictionary<u64, i64> {};
-        for position_9 in count_9 {
-            let key_any_9, value_any_9, entry_valid_9 = X::AnyMapEntry(value.Labels, position_9);
-            if !entry_valid_9 { return X::Any { .. }; }
-            var decoded_map_key_9: i64 = 0;
-            var map_key_valid_9 = false;
-            if X::AnyKind(key_any_9) == X::AnyKindString {
-                let map_key_text_9, map_key_text_valid_9 = X::AnyAsString(key_any_9);
-                if !map_key_text_valid_9 { return X::Any { .. }; }
-                let parsed_text_key_9, parsed_text_key_valid_9 = parse_int(map_key_text_9, 10);
-                decoded_map_key_9 = parsed_text_key_9;
-                map_key_valid_9 = parsed_text_key_valid_9;
-            } else {
-                let parsed_any_key_9, parsed_any_key_valid_9 = X::AnyAsInt(key_any_9);
-                decoded_map_key_9 = parsed_any_key_9;
-                map_key_valid_9 = parsed_any_key_valid_9;
-            }
-            if !map_key_valid_9 { return X::Any { .. }; }
-            if decoded_map_key_9 < -32768 || decoded_map_key_9 > 32767 { return X::Any { .. }; }
-            var encoded_map_value_9 = X::AnyNull();
-            var map_value_9: u8[>..] = [];
-            if !X::AnyIsNull(value_any_9) {
-                let decoded_10, valid_10 = X::AnyAsString(value_any_9);
-                if !valid_10 { return X::Any { .. }; }
-                map_value_9 = str(decoded_10);
-            }
-            let encoded_11 = X::AnyString(map_value_9);
-            encoded_map_value_9 = copy(encoded_11);
-            if !X::AnyIntegerMapSetInt(integer_map_builder_9, integer_map_positions_9, integer_map_latest_9, decoded_map_key_9, encoded_map_value_9) { return X::Any { .. }; }
-        }
-        validated_8 = X::AnyIntegerMapFinish(integer_map_builder_9, integer_map_positions_9, integer_map_latest_9, false);
+    if value.Small != 0 {
+        let encoded_3 = X::AnyInt(value.Small);
+        let field_3 = encoded_3;
+        if !X::AnyMapAppendString(result, "small", field_3) { return X::Any { .. }; }
     }
-    let encoded_8 = copy(validated_8);
-    let field_8 = encoded_8;
-    if !X::AnyMapAppendString(result, "labels", field_8) { return X::Any { .. }; }
+    if value.Active {
+        let encoded_4 = X::AnyBool(value.Active);
+        let field_4 = encoded_4;
+        if !X::AnyMapAppendString(result, "active", field_4) { return X::Any { .. }; }
+    }
+    if value.Score != 0 {
+        let encoded_5 = X::AnyFloat(value.Score);
+        let field_5 = encoded_5;
+        if !X::AnyMapAppendString(result, "score", field_5) { return X::Any { .. }; }
+    }
+    if value.Name.len > 0 {
+        let encoded_6 = X::AnyString(value.Name);
+        let field_6 = encoded_6;
+        if !X::AnyMapAppendString(result, "displayName", field_6) { return X::Any { .. }; }
+    }
+    if value.Data.len > 0 {
+        let encoded_7 = X::AnyBinary(value.Data);
+        let field_7 = encoded_7;
+        if !X::AnyMapAppendString(result, "data", field_7) { return X::Any { .. }; }
+    }
+    var include_8 = false;
+    if !X::AnyIsNull(value.Labels) {
+        let omit_count_8, omit_valid_8 = X::AnyMapLen(value.Labels);
+        if !omit_valid_8 { return X::Any { .. }; }
+        include_8 = omit_count_8 > 0;
+    }
+    if include_8 {
+        var validated_8 = X::AnyNull();
+        if X::AnyIsNull(value.Labels) { validated_8 = X::AnyNull(); }
+        else {
+            if X::AnyKind(value.Labels) != X::AnyKindMap { return X::Any { .. }; }
+            let count_9, count_valid_9 = X::AnyMapLen(value.Labels);
+            if !count_valid_9 { return X::Any { .. }; }
+            var integer_map_builder_9 = X::AnyIntegerMapBegin();
+            var integer_map_positions_9 = dictionary<u64, i64> {};
+            var integer_map_latest_9 = dictionary<u64, i64> {};
+            for position_9 in count_9 {
+                let key_any_9, value_any_9, entry_valid_9 = X::AnyMapEntry(value.Labels, position_9);
+                if !entry_valid_9 { return X::Any { .. }; }
+                var decoded_map_key_9: i64 = 0;
+                var map_key_valid_9 = false;
+                if X::AnyKind(key_any_9) == X::AnyKindString {
+                    let map_key_text_9, map_key_text_valid_9 = X::AnyAsString(key_any_9);
+                    if !map_key_text_valid_9 { return X::Any { .. }; }
+                    let parsed_text_key_9, parsed_text_key_valid_9 = parse_int(map_key_text_9, 10);
+                    decoded_map_key_9 = parsed_text_key_9;
+                    map_key_valid_9 = parsed_text_key_valid_9;
+                } else {
+                    let parsed_any_key_9, parsed_any_key_valid_9 = X::AnyAsInt(key_any_9);
+                    decoded_map_key_9 = parsed_any_key_9;
+                    map_key_valid_9 = parsed_any_key_valid_9;
+                }
+                if !map_key_valid_9 { return X::Any { .. }; }
+                if decoded_map_key_9 < -32768 || decoded_map_key_9 > 32767 { return X::Any { .. }; }
+                var encoded_map_value_9 = X::AnyNull();
+                var map_value_9: u8[>..] = [];
+                if !X::AnyIsNull(value_any_9) {
+                    let decoded_10, valid_10 = X::AnyAsString(value_any_9);
+                    if !valid_10 { return X::Any { .. }; }
+                    map_value_9 = str(decoded_10);
+                }
+                let encoded_11 = X::AnyString(map_value_9);
+                encoded_map_value_9 = copy(encoded_11);
+                if !X::AnyIntegerMapSetInt(integer_map_builder_9, integer_map_positions_9, integer_map_latest_9, decoded_map_key_9, encoded_map_value_9) { return X::Any { .. }; }
+            }
+            validated_8 = X::AnyIntegerMapFinish(integer_map_builder_9, integer_map_positions_9, integer_map_latest_9, false);
+        }
+        let encoded_8 = copy(validated_8);
+        let field_8 = encoded_8;
+        if !X::AnyMapAppendString(result, "labels", field_8) { return X::Any { .. }; }
+    }
     var validated_12 = X::AnyNull();
     if X::AnyIsNull(value.Flags) { validated_12 = X::AnyNull(); }
     else {
@@ -1071,6 +1088,28 @@ fn main() {
 
     let value = AccountRecordToAny(source);
     assert(X::AnyKind(value) == X::AnyKindMap);
+    var empty_record = AccountRecord { .. };
+    let empty_value = AccountRecordToAny(empty_record);
+    let _, empty_preferences_found = X::AnyMapGetString(empty_value, "preferences");
+    let _, empty_small_found = X::AnyMapGetString(empty_value, "small");
+    let _, empty_active_found = X::AnyMapGetString(empty_value, "active");
+    let _, empty_score_found = X::AnyMapGetString(empty_value, "score");
+    let _, empty_name_found = X::AnyMapGetString(empty_value, "displayName");
+    let _, empty_data_found = X::AnyMapGetString(empty_value, "data");
+    let _, empty_labels_found = X::AnyMapGetString(empty_value, "labels");
+    assert(!empty_preferences_found && !empty_small_found && !empty_active_found);
+    assert(!empty_score_found && !empty_name_found && !empty_data_found && !empty_labels_found);
+    var empty_map_record = AccountRecord { .. };
+    var empty_labels_builder = X::AnyMapBegin();
+    empty_map_record.Labels = X::AnyMapFinish(empty_labels_builder);
+    let empty_map_value = AccountRecordToAny(empty_map_record);
+    let _, empty_map_labels_found = X::AnyMapGetString(empty_map_value, "labels");
+    assert(!empty_map_labels_found);
+    var zero_pointer_record = AccountRecord { .. };
+    zero_pointer_record.hasPreferences = true;
+    let zero_pointer_value = AccountRecordToAny(zero_pointer_record);
+    let zero_preferences, zero_preferences_found = X::AnyMapGetString(zero_pointer_value, "preferences");
+    assert(zero_preferences_found && X::AnyMapGetStringValue(zero_preferences, "locale") == "");
     let details, details_found = X::AnyMapGetString(value, "details");
     assert(details_found && X::AnyMapGetStringValue(details, "code") == "embedded");
     let preferences, preferences_found = X::AnyMapGetString(value, "preferences");

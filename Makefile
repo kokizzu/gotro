@@ -196,7 +196,7 @@ test-l:
 
 # Go generator and compiled Goose tests for reflection-free struct mapper tags.
 test-goose-struct-mapper:
-	go test ./M -run '^(TestGenerateGooseStructMapperSource|TestGenerateGooseStructMapperSourcePointerChains|TestGenerateGooseStructMapperIntegerMapKeys|TestGenerateGooseStructMapperIntegerMapKeyWidths|TestGoStructMapperEmbeddedFieldOracle|TestGoStructMapperIntegerMapKeyOracle)'
+	go test ./M -run '^(TestGenerateGooseStructMapperSource|TestGenerateGooseStructMapperSourcePointerChains|TestGenerateGooseStructMapperSourceOmitEmpty|TestGenerateGooseStructMapperSourceRejectsUnsupportedInput|TestGenerateGooseStructMapperIntegerMapKeys|TestGenerateGooseStructMapperIntegerMapKeyWidths|TestGoStructMapperEmbeddedFieldOracle|TestGoStructMapperIntegerMapKeyOracle)'
 	$(MAKE) -s goose-test-file TEST_FILE=M/StructMapper_test.goose
 	$(MAKE) -s goose-test-file TEST_FILE=X/Conversion_test.goose
 	$(MAKE) -s goose-test-file TEST_FILE=M/StructMapperCollections_test.goose

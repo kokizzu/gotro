@@ -24,18 +24,20 @@ type GooseStructMapperOptions struct {
 }
 
 type gooseStructMapperField struct {
-	name      string
-	key       string
-	gooseType string
-	kind      string
-	resizable bool
-	pointer   bool
-	min       string
-	max       string
-	length    int
-	element   *gooseStructMapperField
-	mapKey    *gooseStructMapperField
-	nested    string
+	name         string
+	key          string
+	gooseType    string
+	kind         string
+	resizable    bool
+	pointer      bool
+	pointerDepth int
+	omitEmpty    bool
+	min          string
+	max          string
+	length       int
+	element      *gooseStructMapperField
+	mapKey       *gooseStructMapperField
+	nested       string
 }
 
 type gooseStructMapperStruct struct {
@@ -81,7 +83,10 @@ type gooseStructMapperContext struct {
 // keys and values without borrowed dictionary keys; time.Time entries must be
 // represented as X::AnyTimestamp values. TagName selects the Go struct tag used
 // for field names and exclusions, defaulting to `json`; set it to
-// `msgpack` for MessagePack records.
+// `msgpack` for MessagePack records. The generator honors `omitempty` for
+// supported field kinds. Multi-level pointer fields with `omitempty` and
+// direct json.RawMessage fields with `omitempty` are rejected because the
+// generated representation cannot preserve the distinction those cases need.
 // Unexported fields and fields tagged `-` in the selected namespace are skipped.
 // Unsupported types return an error so fields never silently disappear.
 func GenerateGooseStructMapperSource(source []byte, options GooseStructMapperOptions) (string, error) {
@@ -238,26 +243,34 @@ func gooseMapperRelatedImport(xImportPath, packageName string) string {
 	return base + packageName + ref
 }
 
-func gooseMapperFieldKey(tag *ast.BasicLit, name, tagName string) (string, bool, error) {
+func gooseMapperFieldKey(tag *ast.BasicLit, name, tagName string) (string, bool, bool, error) {
 	if tag == nil {
-		return name, false, nil
+		return name, false, false, nil
 	}
 	text, err := strconv.Unquote(tag.Value)
 	if err != nil {
-		return "", false, fmt.Errorf("invalid struct tag: %w", err)
+		return "", false, false, fmt.Errorf("invalid struct tag: %w", err)
 	}
 	value, found := reflect.StructTag(text).Lookup(tagName)
 	if !found {
-		return name, false, nil
+		return name, false, false, nil
 	}
-	key := strings.SplitN(value, ",", 2)[0]
+	options := strings.Split(value, ",")
+	key := options[0]
+	omitEmpty := false
+	for _, option := range options[1:] {
+		if option == "omitempty" {
+			omitEmpty = true
+			break
+		}
+	}
 	if key == "-" {
-		return "", true, nil
+		return "", true, omitEmpty, nil
 	}
 	if key == "" {
 		key = name
 	}
-	return key, false, nil
+	return key, false, omitEmpty, nil
 }
 
 func (mapper *gooseStructMapperContext) collectStruct(goName, gooseName string) (*gooseStructMapperStruct, error) {
@@ -295,7 +308,7 @@ func (mapper *gooseStructMapperContext) collectStruct(goName, gooseName string) 
 			if !ast.IsExported(name.Name) {
 				continue
 			}
-			key, skip, err := gooseMapperFieldKey(field.Tag, name.Name, mapper.tagName)
+			key, skip, omitEmpty, err := gooseMapperFieldKey(field.Tag, name.Name, mapper.tagName)
 			if err != nil {
 				return nil, fmt.Errorf("Goose struct mapper %s field %s: %w", goName, name.Name, err)
 			}
@@ -310,8 +323,17 @@ func (mapper *gooseStructMapperContext) collectStruct(goName, gooseName string) 
 			if err != nil {
 				return nil, fmt.Errorf("Goose struct mapper %s field %s: %w", goName, name.Name, err)
 			}
+			if omitEmpty {
+				if mappedField.pointerDepth > 1 {
+					return nil, fmt.Errorf("Goose struct mapper %s field %s: omitempty with pointer chains is not supported", goName, name.Name)
+				}
+				if mappedField.kind == "json_raw_message" && !mappedField.pointer {
+					return nil, fmt.Errorf("Goose struct mapper %s field %s: omitempty for direct json.RawMessage is not supported because nil and empty bytes cannot be distinguished", goName, name.Name)
+				}
+			}
 			mappedField.name = name.Name
 			mappedField.key = key
+			mappedField.omitEmpty = omitEmpty
 			mapped.fields = append(mapped.fields, mappedField)
 		}
 	}
@@ -359,6 +381,7 @@ func (mapper *gooseStructMapperContext) fieldType(expr ast.Expr, aliases map[str
 		// generated record uses one presence bit, so further pointer layers
 		// share the same representation as a single pointer.
 		mapped.pointer = true
+		mapped.pointerDepth++
 		return mapped, nil
 	case *ast.ArrayType:
 		if value.Len != nil {
@@ -626,28 +649,87 @@ func gooseMapperHasFixedStringArrays(structs []*gooseStructMapperStruct) bool {
 	return false
 }
 
+func gooseMapperEmitOmitEmpty(output *strings.Builder, field gooseStructMapperField, value string, index int, indent string) (string, error) {
+	if field.pointer {
+		return "value." + gooseMapperPresentName(field.name), nil
+	}
+	switch field.kind {
+	case "bool":
+		return value, nil
+	case "int", "uint", "float":
+		return value + " != 0", nil
+	case "string", "binary", "json_number", "slice":
+		return value + ".len > 0", nil
+	case "string_slice":
+		return "A::StringListLen(" + value + ") > 0", nil
+	case "fixed_array", "struct", "timestamp":
+		return "true", nil
+	case "fixed_string_array", "fixed_dynamic_array":
+		return fmt.Sprintf("%t", field.length > 0), nil
+	case "struct_slice", "dynamic_array", "map":
+		if field.kind == "map" {
+			fmt.Fprintf(output, "%svar include_%d = false;\n", indent, index)
+			fmt.Fprintf(output, "%sif !X::AnyIsNull(%s) {\n", indent, value)
+			fmt.Fprintf(output, "%s    let omit_count_%d, omit_valid_%d = X::AnyMapLen(%s);\n", indent, index, index, value)
+			fmt.Fprintf(output, "%s    if !omit_valid_%d { return X::Any { .. }; }\n", indent, index)
+			fmt.Fprintf(output, "%s    include_%d = omit_count_%d > 0;\n", indent, index, index)
+			fmt.Fprintf(output, "%s}\n", indent)
+		} else {
+			fmt.Fprintf(output, "%svar include_%d = false;\n", indent, index)
+			fmt.Fprintf(output, "%sif !X::AnyIsNull(%s) {\n", indent, value)
+			fmt.Fprintf(output, "%s    let omit_count_%d, omit_valid_%d = X::AnyArrayLen(%s);\n", indent, index, index, value)
+			fmt.Fprintf(output, "%s    if !omit_valid_%d { return X::Any { .. }; }\n", indent, index)
+			fmt.Fprintf(output, "%s    include_%d = omit_count_%d > 0;\n", indent, index, index)
+			fmt.Fprintf(output, "%s}\n", indent)
+		}
+		return fmt.Sprintf("include_%d", index), nil
+	case "json_raw_message":
+		return "", fmt.Errorf("omitempty for direct json.RawMessage is not supported because nil and empty bytes cannot be distinguished")
+	default:
+		return "", fmt.Errorf("omitempty is not supported for field kind %s", field.kind)
+	}
+}
+
 func gooseMapperWriteConverters(output *strings.Builder, mapped *gooseStructMapperStruct) error {
 	fmt.Fprintf(output, "fn %sToAny(value: %s&) -> X::Any {\n", mapped.gooseName, mapped.gooseName)
 	output.WriteString("    var result = X::AnyMapBegin();\n")
 	sequence := 0
 	for index, field := range mapped.fields {
-		if field.pointer {
-			fmt.Fprintf(output, "    var field_%d = X::AnyNull();\n", index)
-			fmt.Fprintf(output, "    if value.%s {\n", gooseMapperPresentName(field.name))
-			encoded, err := gooseMapperEmitEncode(output, field, "value."+field.name, &sequence, "        ", "X::Any { .. }")
+		indent := "    "
+		if field.omitEmpty {
+			include, err := gooseMapperEmitOmitEmpty(output, field, "value."+field.name, index, indent)
 			if err != nil {
 				return err
 			}
-			fmt.Fprintf(output, "        field_%d = copy(%s);\n", index, encoded)
-			output.WriteString("    }\n")
-		} else {
-			encoded, err := gooseMapperEmitEncode(output, field, "value."+field.name, &sequence, "    ", "X::Any { .. }")
-			if err != nil {
-				return err
-			}
-			fmt.Fprintf(output, "    let field_%d = %s;\n", index, encoded)
+			fmt.Fprintf(output, "    if %s {\n", include)
+			indent = "        "
 		}
-		fmt.Fprintf(output, "    if !X::AnyMapAppendString(result, %s, field_%d) { return X::Any { .. }; }\n", gooseMapperQuote(field.key), index)
+		if field.pointer && field.omitEmpty {
+			encoded, err := gooseMapperEmitEncode(output, field, "value."+field.name, &sequence, indent, "X::Any { .. }")
+			if err != nil {
+				return err
+			}
+			fmt.Fprintf(output, "%slet field_%d = copy(%s);\n", indent, index, encoded)
+		} else if field.pointer {
+			fmt.Fprintf(output, "%svar field_%d = X::AnyNull();\n", indent, index)
+			fmt.Fprintf(output, "%sif value.%s {\n", indent, gooseMapperPresentName(field.name))
+			encoded, err := gooseMapperEmitEncode(output, field, "value."+field.name, &sequence, indent+"    ", "X::Any { .. }")
+			if err != nil {
+				return err
+			}
+			fmt.Fprintf(output, "%s    field_%d = copy(%s);\n", indent, index, encoded)
+			fmt.Fprintf(output, "%s}\n", indent)
+		} else {
+			encoded, err := gooseMapperEmitEncode(output, field, "value."+field.name, &sequence, indent, "X::Any { .. }")
+			if err != nil {
+				return err
+			}
+			fmt.Fprintf(output, "%slet field_%d = %s;\n", indent, index, encoded)
+		}
+		fmt.Fprintf(output, "%sif !X::AnyMapAppendString(result, %s, field_%d) { return X::Any { .. }; }\n", indent, gooseMapperQuote(field.key), index)
+		if field.omitEmpty {
+			output.WriteString("    }\n")
+		}
 	}
 	output.WriteString("    return X::AnyMapFinish(result);\n}\n\n")
 
