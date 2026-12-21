@@ -243,6 +243,13 @@ fn AnyInt(value: i64) -> Any { return Any { kind: AnyTag.Int, scalar_value: valu
 fn AnyUInt(value: u64) -> Any { return Any { kind: AnyTag.UInt, scalar_value: value, .. }; }
 fn AnyFloat(value: f64) -> Any { return Any { kind: AnyTag.Float, float_value: value, .. }; }
 
+// AnyFloat32 retains Go's float32 MessagePack width instead of promoting it.
+fn AnyFloat32(value: f32) -> Any {
+    var encoded: u8[>..] = [];
+    S::MsgpAppendFloat32(encoded, value);
+    return Any { kind: AnyTag.MessagePack, data: encoded, .. };
+}
+
 fn AnyString(value: const u8[:]) -> Any {
     var owned: u8[>..] = [];
     owned.append(value);

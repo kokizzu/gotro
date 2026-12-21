@@ -229,6 +229,16 @@ fn main() {
     let any_float = X::AnyFloat(12.5);
     let any_float_value, any_float_ok = X::AnyAsFloat(any_float);
     assert(any_float_ok && any_float_value == 12.5);
+    let any_float32 = X::AnyFloat32(1.25);
+    let any_float32_value, any_float32_ok = X::AnyAsFloat(any_float32);
+    assert(any_float32_ok && any_float32_value == 1.25 && X::AnyKind(any_float32) == X::AnyKindFloat);
+    assert(X::AnyIsFloat32(any_float32) && X::AnyToMsgp(any_float32) == "\xCA\x3F\xA0\x00\x00");
+    let any_float64_width = X::AnyFloat(1.25);
+    var float_width_array_builder = X::AnyArrayBegin();
+    assert(X::AnyArrayAppend(float_width_array_builder, any_float32));
+    assert(X::AnyArrayAppend(float_width_array_builder, any_float64_width));
+    let float_width_array = X::AnyArrayFinish(float_width_array_builder);
+    assert(X::AnyToMsgp(float_width_array) == "\x92\xCA\x3F\xA0\x00\x00\xCB\x3F\xF4\x00\x00\x00\x00\x00\x00");
     let any_string = X::AnyString("value 世界");
     let any_string_value, any_string_ok = X::AnyAsString(any_string);
     assert(any_string_ok && any_string_value == "value 世界");

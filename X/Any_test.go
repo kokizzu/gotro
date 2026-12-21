@@ -224,6 +224,25 @@ func TestToMsgpDynamic64BitIntegerWire(t *testing.T) {
 	}
 }
 
+func TestDynamicFloatMessagePackWidths(t *testing.T) {
+	tests := []struct {
+		name  string
+		value any
+		want  []byte
+	}{
+		{"float32", float32(1.25), []byte{0xCA, 0x3F, 0xA0, 0x00, 0x00}},
+		{"float64", float64(1.25), []byte{0xCB, 0x3F, 0xF4, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}},
+		{"array", []any{float32(1.25), float64(1.25)}, []byte{0x92, 0xCA, 0x3F, 0xA0, 0x00, 0x00, 0xCB, 0x3F, 0xF4, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := ToMsgp(test.value); !bytes.Equal(got, test.want) {
+				t.Fatalf("Go dynamic float MessagePack mismatch: want=% X got=% X", test.want, got)
+			}
+		})
+	}
+}
+
 func TestFromMsgpDynamicInterfaceIntegerWidths(t *testing.T) {
 	tests := []struct {
 		name      string

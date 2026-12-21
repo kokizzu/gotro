@@ -1024,6 +1024,8 @@ preserved when decoding Go's `int8`/`int16`/`int32` and unsigned equivalents.
 Positive and negative fixints decode like Go's `DecodeInterface` as `int8` and
 re-encode with the `int8` marker. `AnyFromMsgp` consumes the first value and
 ignores trailing bytes like Go `FromMsgp`; malformed first values still fail.
+`AnyFloat32(f32)` preserves Go's Float32 marker for constructed dynamic values;
+`AnyFloat(f64)` continues to emit Float64.
 Go native `int`/`uint` may use compact markers, which Goose's 64-bit fields do
 not distinguish from explicit 64-bit integers. Directly supplied compound and
 fallback values retain the first value's input bytes; container builders encode
