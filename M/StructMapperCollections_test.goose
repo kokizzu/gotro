@@ -47,6 +47,9 @@ root struct AccountRecord {
     Aliases:            X::Any        = X::AnyNull(),
     ScoreGroups:        X::Any        = X::AnyNull(),
     NestedScores:       X::Any        = X::AnyNull(),
+    FixedScorePairs:    X::Any        = X::AnyEmptyArray(),
+    FixedScoresByName:  X::Any        = X::AnyNull(),
+    FixedNamesByLabel:  X::Any        = X::AnyNull(),
     Labels:             X::Any        = X::AnyNull(),
     Nickname:           u8[>..]       = [],
 }
@@ -200,15 +203,24 @@ fn AccountRecordToAny(value: AccountRecord&) -> X::Any {
     let encoded_28 = copy(value.NestedScores);
     let field_18 = encoded_28;
     if !X::AnyMapAppendString(result, "nestedScores", field_18) { return X::Any { .. }; }
-    let encoded_29 = copy(value.Labels);
+    let encoded_29 = copy(value.FixedScorePairs);
     let field_19 = encoded_29;
-    if !X::AnyMapAppendString(result, "labels", field_19) { return X::Any { .. }; }
-    var field_20 = X::AnyNull();
+    if !X::AnyMapAppendString(result, "fixedScorePairs", field_19) { return X::Any { .. }; }
+    let encoded_30 = copy(value.FixedScoresByName);
+    let field_20 = encoded_30;
+    if !X::AnyMapAppendString(result, "fixedScoresByName", field_20) { return X::Any { .. }; }
+    let encoded_31 = copy(value.FixedNamesByLabel);
+    let field_21 = encoded_31;
+    if !X::AnyMapAppendString(result, "fixedNamesByLabel", field_21) { return X::Any { .. }; }
+    let encoded_32 = copy(value.Labels);
+    let field_22 = encoded_32;
+    if !X::AnyMapAppendString(result, "labels", field_22) { return X::Any { .. }; }
+    var field_23 = X::AnyNull();
     if value.hasNickname {
-        let encoded_30 = X::AnyString(value.Nickname);
-        field_20 = copy(encoded_30);
+        let encoded_33 = X::AnyString(value.Nickname);
+        field_23 = copy(encoded_33);
     }
-    if !X::AnyMapAppendString(result, "nickname", field_20) { return X::Any { .. }; }
+    if !X::AnyMapAppendString(result, "nickname", field_23) { return X::Any { .. }; }
     return X::AnyMapFinish(result);
 }
 
@@ -339,81 +351,91 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
     var mapped_8 = out.FixedScores;
     let item_8, found_8 = X::AnyMapGetString(value, "fixedScores");
     if found_8 && !X::AnyIsNull(item_8) {
-        let count_12, count_valid_12 = X::AnyArrayLen(item_8);
-        if !count_valid_12 || count_12 != 3 { return false; }
-        for position_12 in count_12 {
-            let array_item_12, item_valid_12 = X::AnyArrayAt(item_8, position_12);
-            if !item_valid_12 { return false; }
-            var array_value_12: i16 = 0;
-            let decoded_13, valid_13 = X::AnyAsInt(array_item_12);
-            if !valid_13 { return false; }
-            if decoded_13 < -32768 || decoded_13 > 32767 { return false; }
-            array_value_12 = decoded_13 as! i16;
-            mapped_8[position_12] = array_value_12;
+        if !X::AnyIsNull(item_8) {
+            let count_12, count_valid_12 = X::AnyArrayLen(item_8);
+            if !count_valid_12 || count_12 != 3 { return false; }
+            for position_12 in count_12 {
+                let array_item_12, item_valid_12 = X::AnyArrayAt(item_8, position_12);
+                if !item_valid_12 { return false; }
+                var array_value_12: i16 = 0;
+                let decoded_13, valid_13 = X::AnyAsInt(array_item_12);
+                if !valid_13 { return false; }
+                if decoded_13 < -32768 || decoded_13 > 32767 { return false; }
+                array_value_12 = decoded_13 as! i16;
+                mapped_8[position_12] = array_value_12;
+            }
         }
     }
     var mapped_9 = out.FixedBytes;
     let item_9, found_9 = X::AnyMapGetString(value, "fixedBytes");
     if found_9 && !X::AnyIsNull(item_9) {
-        let count_14, count_valid_14 = X::AnyArrayLen(item_9);
-        if !count_valid_14 || count_14 != 4 { return false; }
-        for position_14 in count_14 {
-            let array_item_14, item_valid_14 = X::AnyArrayAt(item_9, position_14);
-            if !item_valid_14 { return false; }
-            var array_value_14: u8 = 0;
-            let decoded_15, valid_15 = X::AnyAsUInt(array_item_14);
-            if !valid_15 { return false; }
-            if decoded_15 > 255 { return false; }
-            array_value_14 = decoded_15 as! u8;
-            mapped_9[position_14] = array_value_14;
+        if !X::AnyIsNull(item_9) {
+            let count_14, count_valid_14 = X::AnyArrayLen(item_9);
+            if !count_valid_14 || count_14 != 4 { return false; }
+            for position_14 in count_14 {
+                let array_item_14, item_valid_14 = X::AnyArrayAt(item_9, position_14);
+                if !item_valid_14 { return false; }
+                var array_value_14: u8 = 0;
+                let decoded_15, valid_15 = X::AnyAsUInt(array_item_14);
+                if !valid_15 { return false; }
+                if decoded_15 > 255 { return false; }
+                array_value_14 = decoded_15 as! u8;
+                mapped_9[position_14] = array_value_14;
+            }
         }
     }
     var mapped_10 = out.FixedFlags;
     let item_10, found_10 = X::AnyMapGetString(value, "fixedFlags");
     if found_10 && !X::AnyIsNull(item_10) {
-        let count_16, count_valid_16 = X::AnyArrayLen(item_10);
-        if !count_valid_16 || count_16 != 2 { return false; }
-        for position_16 in count_16 {
-            let array_item_16, item_valid_16 = X::AnyArrayAt(item_10, position_16);
-            if !item_valid_16 { return false; }
-            var array_value_16: bool = false;
-            let decoded_17, valid_17 = X::AnyAsBool(array_item_16);
-            if !valid_17 { return false; }
-            array_value_16 = decoded_17;
-            mapped_10[position_16] = array_value_16;
+        if !X::AnyIsNull(item_10) {
+            let count_16, count_valid_16 = X::AnyArrayLen(item_10);
+            if !count_valid_16 || count_16 != 2 { return false; }
+            for position_16 in count_16 {
+                let array_item_16, item_valid_16 = X::AnyArrayAt(item_10, position_16);
+                if !item_valid_16 { return false; }
+                var array_value_16: bool = false;
+                let decoded_17, valid_17 = X::AnyAsBool(array_item_16);
+                if !valid_17 { return false; }
+                array_value_16 = decoded_17;
+                mapped_10[position_16] = array_value_16;
+            }
         }
     }
     var mapped_11 = out.FixedRates;
     let item_11, found_11 = X::AnyMapGetString(value, "fixedRates");
     if found_11 && !X::AnyIsNull(item_11) {
-        let count_18, count_valid_18 = X::AnyArrayLen(item_11);
-        if !count_valid_18 || count_18 != 2 { return false; }
-        for position_18 in count_18 {
-            let array_item_18, item_valid_18 = X::AnyArrayAt(item_11, position_18);
-            if !item_valid_18 { return false; }
-            var array_value_18: f64 = 0.0;
-            let decoded_19, valid_19 = X::AnyAsFloat(array_item_18);
-            if !valid_19 { return false; }
-            array_value_18 = decoded_19;
-            mapped_11[position_18] = array_value_18;
+        if !X::AnyIsNull(item_11) {
+            let count_18, count_valid_18 = X::AnyArrayLen(item_11);
+            if !count_valid_18 || count_18 != 2 { return false; }
+            for position_18 in count_18 {
+                let array_item_18, item_valid_18 = X::AnyArrayAt(item_11, position_18);
+                if !item_valid_18 { return false; }
+                var array_value_18: f64 = 0.0;
+                let decoded_19, valid_19 = X::AnyAsFloat(array_item_18);
+                if !valid_19 { return false; }
+                array_value_18 = decoded_19;
+                mapped_11[position_18] = array_value_18;
+            }
         }
     }
     var mapped_12 = copy(out.FixedNames);
     let item_12, found_12 = X::AnyMapGetString(value, "fixedNames");
     if found_12 && !X::AnyIsNull(item_12) {
-        let count_20, count_valid_20 = X::AnyArrayLen(item_12);
-        if !count_valid_20 || count_20 != 2 { return false; }
-        var decoded_strings_20 = A::NewStringList();
-        for position_20 in count_20 {
-            let array_item_20, item_valid_20 = X::AnyArrayAt(item_12, position_20);
-            if !item_valid_20 { return false; }
-            var array_value_20: u8[>..] = [];
-            let decoded_21, valid_21 = X::AnyAsString(array_item_20);
-            if !valid_21 { return false; }
-            array_value_20 = str(decoded_21);
-            A::StringListPush(decoded_strings_20, array_value_20);
+        if !X::AnyIsNull(item_12) {
+            let count_20, count_valid_20 = X::AnyArrayLen(item_12);
+            if !count_valid_20 || count_20 != 2 { return false; }
+            var decoded_strings_20 = A::NewStringList();
+            for position_20 in count_20 {
+                let array_item_20, item_valid_20 = X::AnyArrayAt(item_12, position_20);
+                if !item_valid_20 { return false; }
+                var array_value_20: u8[>..] = [];
+                let decoded_21, valid_21 = X::AnyAsString(array_item_20);
+                if !valid_21 { return false; }
+                array_value_20 = str(decoded_21);
+                A::StringListPush(decoded_strings_20, array_value_20);
+            }
+            mapped_12 = copy(decoded_strings_20);
         }
-        mapped_12 = copy(decoded_strings_20);
     }
     var mapped_13 = out.OptionalCodes;
     var present_13 = out.hasOptionalCodes;
@@ -421,17 +443,19 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
     if found_13 {
         if X::AnyIsNull(item_13) { present_13 = false; }
         else {
-            let count_22, count_valid_22 = X::AnyArrayLen(item_13);
-            if !count_valid_22 || count_22 != 2 { return false; }
-            for position_22 in count_22 {
-                let array_item_22, item_valid_22 = X::AnyArrayAt(item_13, position_22);
-                if !item_valid_22 { return false; }
-                var array_value_22: u16 = 0;
-                let decoded_23, valid_23 = X::AnyAsUInt(array_item_22);
-                if !valid_23 { return false; }
-                if decoded_23 > 65535 { return false; }
-                array_value_22 = decoded_23 as! u16;
-                mapped_13[position_22] = array_value_22;
+            if !X::AnyIsNull(item_13) {
+                let count_22, count_valid_22 = X::AnyArrayLen(item_13);
+                if !count_valid_22 || count_22 != 2 { return false; }
+                for position_22 in count_22 {
+                    let array_item_22, item_valid_22 = X::AnyArrayAt(item_13, position_22);
+                    if !item_valid_22 { return false; }
+                    var array_value_22: u16 = 0;
+                    let decoded_23, valid_23 = X::AnyAsUInt(array_item_22);
+                    if !valid_23 { return false; }
+                    if decoded_23 > 65535 { return false; }
+                    array_value_22 = decoded_23 as! u16;
+                    mapped_13[position_22] = array_value_22;
+                }
             }
             present_13 = true;
         }
@@ -442,19 +466,21 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
     if found_14 {
         if X::AnyIsNull(item_14) { present_14 = false; }
         else {
-            let count_24, count_valid_24 = X::AnyArrayLen(item_14);
-            if !count_valid_24 || count_24 != 2 { return false; }
-            var decoded_strings_24 = A::NewStringList();
-            for position_24 in count_24 {
-                let array_item_24, item_valid_24 = X::AnyArrayAt(item_14, position_24);
-                if !item_valid_24 { return false; }
-                var array_value_24: u8[>..] = [];
-                let decoded_25, valid_25 = X::AnyAsString(array_item_24);
-                if !valid_25 { return false; }
-                array_value_24 = str(decoded_25);
-                A::StringListPush(decoded_strings_24, array_value_24);
+            if !X::AnyIsNull(item_14) {
+                let count_24, count_valid_24 = X::AnyArrayLen(item_14);
+                if !count_valid_24 || count_24 != 2 { return false; }
+                var decoded_strings_24 = A::NewStringList();
+                for position_24 in count_24 {
+                    let array_item_24, item_valid_24 = X::AnyArrayAt(item_14, position_24);
+                    if !item_valid_24 { return false; }
+                    var array_value_24: u8[>..] = [];
+                    let decoded_25, valid_25 = X::AnyAsString(array_item_24);
+                    if !valid_25 { return false; }
+                    array_value_24 = str(decoded_25);
+                    A::StringListPush(decoded_strings_24, array_value_24);
+                }
+                mapped_14 = copy(decoded_strings_24);
             }
-            mapped_14 = copy(decoded_strings_24);
             present_14 = true;
         }
     }
@@ -592,37 +618,131 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
             mapped_18 = copy(item_18);
         }
     }
-    var mapped_19 = copy(out.Labels);
-    let item_19, found_19 = X::AnyMapGetString(value, "labels");
+    var mapped_19 = copy(out.FixedScorePairs);
+    let item_19, found_19 = X::AnyMapGetString(value, "fixedScorePairs");
     if found_19 {
         if X::AnyIsNull(item_19) { mapped_19 = X::AnyNull(); }
         else {
-            if X::AnyKind(item_19) != X::AnyKindMap { return false; }
-            let count_38, count_valid_38 = X::AnyMapLen(item_19);
+            let count_38, count_valid_38 = X::AnyArrayLen(item_19);
             if !count_valid_38 { return false; }
             for position_38 in count_38 {
-                let key_any_38, value_any_38, entry_valid_38 = X::AnyMapEntry(item_19, position_38);
-                if !entry_valid_38 { return false; }
-                let map_key_38, key_valid_38 = X::AnyAsString(key_any_38);
-                if !key_valid_38 { return false; }
-                var map_value_38: u8[>..] = [];
-                let decoded_39, valid_39 = X::AnyAsString(value_any_38);
-                if !valid_39 { return false; }
-                map_value_38 = str(decoded_39);
+                let array_item_38, item_valid_38 = X::AnyArrayAt(item_19, position_38);
+                if !item_valid_38 { return false; }
+                var array_value_38: i16[2] = [0, 0];
+                if !X::AnyIsNull(array_item_38) {
+                    let count_39, count_valid_39 = X::AnyArrayLen(array_item_38);
+                    if !count_valid_39 || count_39 != 2 { return false; }
+                    for position_39 in count_39 {
+                        let array_item_39, item_valid_39 = X::AnyArrayAt(array_item_38, position_39);
+                        if !item_valid_39 { return false; }
+                        var array_value_39: i16 = 0;
+                        let decoded_40, valid_40 = X::AnyAsInt(array_item_39);
+                        if !valid_40 { return false; }
+                        if decoded_40 < -32768 || decoded_40 > 32767 { return false; }
+                        array_value_39 = decoded_40 as! i16;
+                        array_value_38[position_39] = array_value_39;
+                    }
+                }
             }
             mapped_19 = copy(item_19);
         }
     }
-    var mapped_20 = copy(out.Nickname);
-    var present_20 = out.hasNickname;
-    let item_20, found_20 = X::AnyMapGetString(value, "nickname");
+    var mapped_20 = copy(out.FixedScoresByName);
+    let item_20, found_20 = X::AnyMapGetString(value, "fixedScoresByName");
     if found_20 {
-        if X::AnyIsNull(item_20) { present_20 = false; }
+        if X::AnyIsNull(item_20) { mapped_20 = X::AnyNull(); }
         else {
-            let decoded_40, valid_40 = X::AnyAsString(item_20);
-            if !valid_40 { return false; }
-            mapped_20 = str(decoded_40);
-            present_20 = true;
+            if X::AnyKind(item_20) != X::AnyKindMap { return false; }
+            let count_41, count_valid_41 = X::AnyMapLen(item_20);
+            if !count_valid_41 { return false; }
+            for position_41 in count_41 {
+                let key_any_41, value_any_41, entry_valid_41 = X::AnyMapEntry(item_20, position_41);
+                if !entry_valid_41 { return false; }
+                let map_key_41, key_valid_41 = X::AnyAsString(key_any_41);
+                if !key_valid_41 { return false; }
+                var map_value_41: i16[2] = [0, 0];
+                if !X::AnyIsNull(value_any_41) {
+                    let count_42, count_valid_42 = X::AnyArrayLen(value_any_41);
+                    if !count_valid_42 || count_42 != 2 { return false; }
+                    for position_42 in count_42 {
+                        let array_item_42, item_valid_42 = X::AnyArrayAt(value_any_41, position_42);
+                        if !item_valid_42 { return false; }
+                        var array_value_42: i16 = 0;
+                        let decoded_43, valid_43 = X::AnyAsInt(array_item_42);
+                        if !valid_43 { return false; }
+                        if decoded_43 < -32768 || decoded_43 > 32767 { return false; }
+                        array_value_42 = decoded_43 as! i16;
+                        map_value_41[position_42] = array_value_42;
+                    }
+                }
+            }
+            mapped_20 = copy(item_20);
+        }
+    }
+    var mapped_21 = copy(out.FixedNamesByLabel);
+    let item_21, found_21 = X::AnyMapGetString(value, "fixedNamesByLabel");
+    if found_21 {
+        if X::AnyIsNull(item_21) { mapped_21 = X::AnyNull(); }
+        else {
+            if X::AnyKind(item_21) != X::AnyKindMap { return false; }
+            let count_44, count_valid_44 = X::AnyMapLen(item_21);
+            if !count_valid_44 { return false; }
+            for position_44 in count_44 {
+                let key_any_44, value_any_44, entry_valid_44 = X::AnyMapEntry(item_21, position_44);
+                if !entry_valid_44 { return false; }
+                let map_key_44, key_valid_44 = X::AnyAsString(key_any_44);
+                if !key_valid_44 { return false; }
+                var map_value_44: A::StringList = A::NewStringList();
+                if !X::AnyIsNull(value_any_44) {
+                    let count_45, count_valid_45 = X::AnyArrayLen(value_any_44);
+                    if !count_valid_45 || count_45 != 2 { return false; }
+                    var decoded_strings_45 = A::NewStringList();
+                    for position_45 in count_45 {
+                        let array_item_45, item_valid_45 = X::AnyArrayAt(value_any_44, position_45);
+                        if !item_valid_45 { return false; }
+                        var array_value_45: u8[>..] = [];
+                        let decoded_46, valid_46 = X::AnyAsString(array_item_45);
+                        if !valid_46 { return false; }
+                        array_value_45 = str(decoded_46);
+                        A::StringListPush(decoded_strings_45, array_value_45);
+                    }
+                    map_value_44 = copy(decoded_strings_45);
+                }
+            }
+            mapped_21 = copy(item_21);
+        }
+    }
+    var mapped_22 = copy(out.Labels);
+    let item_22, found_22 = X::AnyMapGetString(value, "labels");
+    if found_22 {
+        if X::AnyIsNull(item_22) { mapped_22 = X::AnyNull(); }
+        else {
+            if X::AnyKind(item_22) != X::AnyKindMap { return false; }
+            let count_47, count_valid_47 = X::AnyMapLen(item_22);
+            if !count_valid_47 { return false; }
+            for position_47 in count_47 {
+                let key_any_47, value_any_47, entry_valid_47 = X::AnyMapEntry(item_22, position_47);
+                if !entry_valid_47 { return false; }
+                let map_key_47, key_valid_47 = X::AnyAsString(key_any_47);
+                if !key_valid_47 { return false; }
+                var map_value_47: u8[>..] = [];
+                let decoded_48, valid_48 = X::AnyAsString(value_any_47);
+                if !valid_48 { return false; }
+                map_value_47 = str(decoded_48);
+            }
+            mapped_22 = copy(item_22);
+        }
+    }
+    var mapped_23 = copy(out.Nickname);
+    var present_23 = out.hasNickname;
+    let item_23, found_23 = X::AnyMapGetString(value, "nickname");
+    if found_23 {
+        if X::AnyIsNull(item_23) { present_23 = false; }
+        else {
+            let decoded_49, valid_49 = X::AnyAsString(item_23);
+            if !valid_49 { return false; }
+            mapped_23 = str(decoded_49);
+            present_23 = true;
         }
     }
     out.Profile = copy(mapped_0);
@@ -647,9 +767,12 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
     out.Aliases = copy(mapped_16);
     out.ScoreGroups = copy(mapped_17);
     out.NestedScores = copy(mapped_18);
-    out.Labels = copy(mapped_19);
-    out.Nickname = copy(mapped_20);
-    out.hasNickname = present_20;
+    out.FixedScorePairs = copy(mapped_19);
+    out.FixedScoresByName = copy(mapped_20);
+    out.FixedNamesByLabel = copy(mapped_21);
+    out.Labels = copy(mapped_22);
+    out.Nickname = copy(mapped_23);
+    out.hasNickname = present_23;
     return true;
 }
 
@@ -760,6 +883,17 @@ fn main() {
     let nested_runs_value = X::AnyArrayFinish(nested_runs);
     assert(X::AnyMapAppendString(nested_scores_builder, "practice", nested_runs_value));
     source.NestedScores = X::AnyMapFinish(nested_scores_builder);
+    let fixed_collection_values, fixed_collection_values_valid = X::AnyMapFromJson(
+        "{\"pairs\":[[-32768,32767]],\"scoresByName\":{\"practice\":[0,12]},\"namesByLabel\":{\"primary\":[\"first\",\"second\"]}}",
+    );
+    assert(fixed_collection_values_valid);
+    let fixed_score_pairs, fixed_score_pairs_found = X::AnyMapGetString(fixed_collection_values, "pairs");
+    let fixed_scores_by_name, fixed_scores_by_name_found = X::AnyMapGetString(fixed_collection_values, "scoresByName");
+    let fixed_names_by_label, fixed_names_by_label_found = X::AnyMapGetString(fixed_collection_values, "namesByLabel");
+    assert(fixed_score_pairs_found && fixed_scores_by_name_found && fixed_names_by_label_found);
+    source.FixedScorePairs = copy(fixed_score_pairs);
+    source.FixedScoresByName = copy(fixed_scores_by_name);
+    source.FixedNamesByLabel = copy(fixed_names_by_label);
     var labels_builder = X::AnyMapBegin();
     let primary_label = X::AnyString("music");
     assert(X::AnyMapAppendString(labels_builder, "primary", primary_label));
@@ -933,6 +1067,20 @@ fn main() {
     assert(decoded_nested_found && decoded_nested_valid && decoded_nested_count == 2);
     assert(decoded_first_run_valid && decoded_first_run_count_valid && decoded_first_run_count == 2);
     assert(decoded_nested_score_valid && decoded_nested_score_ok && decoded_nested_score_i16 == -32768);
+    let decoded_fixed_pair, decoded_fixed_pair_valid = X::AnyArrayAt(decoded.FixedScorePairs, 0);
+    let decoded_fixed_pair_count, decoded_fixed_pair_count_valid = X::AnyArrayLen(decoded_fixed_pair);
+    let decoded_fixed_pair_score, decoded_fixed_pair_score_valid = X::AnyArrayAt(decoded_fixed_pair, 0);
+    let decoded_fixed_pair_score_i16, decoded_fixed_pair_score_ok = X::AnyAsInt(decoded_fixed_pair_score);
+    assert(decoded_fixed_pair_valid && decoded_fixed_pair_count_valid && decoded_fixed_pair_count == 2);
+    assert(decoded_fixed_pair_score_valid && decoded_fixed_pair_score_ok && decoded_fixed_pair_score_i16 == -32768);
+    let decoded_fixed_scores, decoded_fixed_scores_found = X::AnyMapGetString(decoded.FixedScoresByName, "practice");
+    let decoded_named_score, decoded_named_score_valid = X::AnyArrayAt(decoded_fixed_scores, 1);
+    let decoded_named_score_i16, decoded_named_score_ok = X::AnyAsInt(decoded_named_score);
+    assert(decoded_fixed_scores_found && decoded_named_score_valid && decoded_named_score_ok && decoded_named_score_i16 == 12);
+    let decoded_fixed_names, decoded_fixed_names_found = X::AnyMapGetString(decoded.FixedNamesByLabel, "primary");
+    let decoded_fixed_name, decoded_fixed_name_valid = X::AnyArrayAt(decoded_fixed_names, 1);
+    let decoded_fixed_name_text, decoded_fixed_name_ok = X::AnyAsString(decoded_fixed_name);
+    assert(decoded_fixed_names_found && decoded_fixed_name_valid && decoded_fixed_name_ok && decoded_fixed_name_text == "second");
     assert(X::AnyMapGetStringValue(decoded.Labels, "primary") == "music");
     assert(decoded.hasNickname && decoded.Nickname == "Kyz");
 
@@ -982,6 +1130,14 @@ fn main() {
     assert(bad_score_group_valid && !AccountRecordFromAny(bad_score_group, decoded));
     let bad_nested_score, bad_nested_score_valid = X::AnyMapFromJson("{\"nestedScores\":{\"practice\":[[32768]]}}");
     assert(bad_nested_score_valid && !AccountRecordFromAny(bad_nested_score, decoded));
+    let bad_fixed_pair_length, bad_fixed_pair_length_valid = X::AnyMapFromJson("{\"fixedScorePairs\":[[1]]}");
+    assert(bad_fixed_pair_length_valid && !AccountRecordFromAny(bad_fixed_pair_length, decoded));
+    let bad_fixed_pair_score, bad_fixed_pair_score_valid = X::AnyMapFromJson("{\"fixedScorePairs\":[[0,32768]]}");
+    assert(bad_fixed_pair_score_valid && !AccountRecordFromAny(bad_fixed_pair_score, decoded));
+    let bad_fixed_map_score, bad_fixed_map_score_valid = X::AnyMapFromJson("{\"fixedScoresByName\":{\"practice\":[0,32768]}}");
+    assert(bad_fixed_map_score_valid && !AccountRecordFromAny(bad_fixed_map_score, decoded));
+    let bad_fixed_map_name_length, bad_fixed_map_name_length_valid = X::AnyMapFromJson("{\"fixedNamesByLabel\":{\"primary\":[\"one\"]}}");
+    assert(bad_fixed_map_name_length_valid && !AccountRecordFromAny(bad_fixed_map_name_length, decoded));
     let retained_nested_runs, retained_nested_found = X::AnyMapGetString(decoded.NestedScores, "practice");
     let retained_first_run, retained_first_run_valid = X::AnyArrayAt(retained_nested_runs, 0);
     let retained_first_score, retained_first_score_valid = X::AnyArrayAt(retained_first_run, 0);
@@ -993,6 +1149,16 @@ fn main() {
     let rests, rests_found = X::AnyMapGetString(decoded.NestedScores, "rests");
     let nil_run, nil_run_valid = X::AnyArrayAt(rests, 0);
     assert(rests_found && nil_run_valid && X::AnyIsNull(nil_run));
+    let null_fixed_collection_values, null_fixed_collection_values_valid = X::AnyMapFromJson(
+        "{\"fixedScorePairs\":[null],\"fixedScoresByName\":{\"rest\":null},\"fixedNamesByLabel\":{\"rest\":null}}",
+    );
+    assert(null_fixed_collection_values_valid && AccountRecordFromAny(null_fixed_collection_values, decoded));
+    let null_fixed_pair, null_fixed_pair_valid = X::AnyArrayAt(decoded.FixedScorePairs, 0);
+    assert(null_fixed_pair_valid && X::AnyIsNull(null_fixed_pair));
+    let null_fixed_score, null_fixed_score_found = X::AnyMapGetString(decoded.FixedScoresByName, "rest");
+    let null_fixed_name, null_fixed_name_found = X::AnyMapGetString(decoded.FixedNamesByLabel, "rest");
+    assert(null_fixed_score_found && null_fixed_name_found);
+    assert(X::AnyIsNull(null_fixed_score) && X::AnyIsNull(null_fixed_name));
     let retained_scores, retained_scores_found = X::AnyMapGetString(decoded.ScoreGroups, "jazz");
     let retained_score, retained_score_valid = X::AnyArrayAt(retained_scores, 1);
     let retained_score_i64, retained_score_i64_valid = X::AnyAsInt(retained_score);

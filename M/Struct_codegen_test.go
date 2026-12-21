@@ -230,6 +230,9 @@ func gooseMapperCollectionsFixtureSource() []byte {
 		"Aliases map[string][]string `json:\"aliases\"`\n" +
 		"ScoreGroups map[string][]int16 `json:\"scoreGroups\"`\n" +
 		"NestedScores map[string][][]int16 `json:\"nestedScores\"`\n" +
+		"FixedScorePairs [][2]int16 `json:\"fixedScorePairs\"`\n" +
+		"FixedScoresByName map[string][2]int16 `json:\"fixedScoresByName\"`\n" +
+		"FixedNamesByLabel map[string][2]string `json:\"fixedNamesByLabel\"`\n" +
 		"Labels map[LabelKey]string `json:\"labels\"`\n" +
 		"Nickname *string `json:\"nickname\"`\n" +
 		"}\n")
@@ -308,7 +311,7 @@ func TestGenerateGooseStructMapperSourceNestedCollections(t *testing.T) {
 
 func TestGenerateGooseStructMapperSourceNestedMapSlices(t *testing.T) {
 	source := []byte("package example\n" +
-		"type Account struct { Values map[string][][]int16 `json:\"values\"` }\n")
+		"type Account struct { Values map[string][][]int16 `json:\"values\"`; Pairs [][2]int16 `json:\"pairs\"`; Fixed map[string][2]string `json:\"fixed\"` }\n")
 	generated, err := GenerateGooseStructMapperSource(source, GooseStructMapperOptions{TypeName: "Account"})
 	if err != nil {
 		t.Fatalf("GenerateGooseStructMapperSource: %v", err)
@@ -317,6 +320,10 @@ func TestGenerateGooseStructMapperSourceNestedMapSlices(t *testing.T) {
 		"Values: X::Any = X::AnyNull()",
 		"X::AnyArrayLen(value_any_",
 		"X::AnyAsInt(array_item_",
+		"Pairs:  X::Any = X::AnyEmptyArray()",
+		"if !count_valid_",
+		"Fixed:  X::Any = X::AnyNull()",
+		"count_8 != 2 { return false; }",
 	} {
 		if !strings.Contains(generated, want) {
 			t.Errorf("generated mapper missing %q:\n%s", want, generated)
@@ -574,6 +581,17 @@ const gooseMapperCollectionsFixtureMain = `fn main() {
     let nested_runs_value = X::AnyArrayFinish(nested_runs);
     assert(X::AnyMapAppendString(nested_scores_builder, "practice", nested_runs_value));
     source.NestedScores = X::AnyMapFinish(nested_scores_builder);
+    let fixed_collection_values, fixed_collection_values_valid = X::AnyMapFromJson(
+        "{\"pairs\":[[-32768,32767]],\"scoresByName\":{\"practice\":[0,12]},\"namesByLabel\":{\"primary\":[\"first\",\"second\"]}}",
+    );
+    assert(fixed_collection_values_valid);
+    let fixed_score_pairs, fixed_score_pairs_found = X::AnyMapGetString(fixed_collection_values, "pairs");
+    let fixed_scores_by_name, fixed_scores_by_name_found = X::AnyMapGetString(fixed_collection_values, "scoresByName");
+    let fixed_names_by_label, fixed_names_by_label_found = X::AnyMapGetString(fixed_collection_values, "namesByLabel");
+    assert(fixed_score_pairs_found && fixed_scores_by_name_found && fixed_names_by_label_found);
+    source.FixedScorePairs = copy(fixed_score_pairs);
+    source.FixedScoresByName = copy(fixed_scores_by_name);
+    source.FixedNamesByLabel = copy(fixed_names_by_label);
     var labels_builder = X::AnyMapBegin();
     let primary_label = X::AnyString("music");
     assert(X::AnyMapAppendString(labels_builder, "primary", primary_label));
@@ -747,6 +765,20 @@ const gooseMapperCollectionsFixtureMain = `fn main() {
     assert(decoded_nested_found && decoded_nested_valid && decoded_nested_count == 2);
     assert(decoded_first_run_valid && decoded_first_run_count_valid && decoded_first_run_count == 2);
     assert(decoded_nested_score_valid && decoded_nested_score_ok && decoded_nested_score_i16 == -32768);
+    let decoded_fixed_pair, decoded_fixed_pair_valid = X::AnyArrayAt(decoded.FixedScorePairs, 0);
+    let decoded_fixed_pair_count, decoded_fixed_pair_count_valid = X::AnyArrayLen(decoded_fixed_pair);
+    let decoded_fixed_pair_score, decoded_fixed_pair_score_valid = X::AnyArrayAt(decoded_fixed_pair, 0);
+    let decoded_fixed_pair_score_i16, decoded_fixed_pair_score_ok = X::AnyAsInt(decoded_fixed_pair_score);
+    assert(decoded_fixed_pair_valid && decoded_fixed_pair_count_valid && decoded_fixed_pair_count == 2);
+    assert(decoded_fixed_pair_score_valid && decoded_fixed_pair_score_ok && decoded_fixed_pair_score_i16 == -32768);
+    let decoded_fixed_scores, decoded_fixed_scores_found = X::AnyMapGetString(decoded.FixedScoresByName, "practice");
+    let decoded_named_score, decoded_named_score_valid = X::AnyArrayAt(decoded_fixed_scores, 1);
+    let decoded_named_score_i16, decoded_named_score_ok = X::AnyAsInt(decoded_named_score);
+    assert(decoded_fixed_scores_found && decoded_named_score_valid && decoded_named_score_ok && decoded_named_score_i16 == 12);
+    let decoded_fixed_names, decoded_fixed_names_found = X::AnyMapGetString(decoded.FixedNamesByLabel, "primary");
+    let decoded_fixed_name, decoded_fixed_name_valid = X::AnyArrayAt(decoded_fixed_names, 1);
+    let decoded_fixed_name_text, decoded_fixed_name_ok = X::AnyAsString(decoded_fixed_name);
+    assert(decoded_fixed_names_found && decoded_fixed_name_valid && decoded_fixed_name_ok && decoded_fixed_name_text == "second");
     assert(X::AnyMapGetStringValue(decoded.Labels, "primary") == "music");
     assert(decoded.hasNickname && decoded.Nickname == "Kyz");
 
@@ -796,6 +828,14 @@ const gooseMapperCollectionsFixtureMain = `fn main() {
     assert(bad_score_group_valid && !AccountRecordFromAny(bad_score_group, decoded));
     let bad_nested_score, bad_nested_score_valid = X::AnyMapFromJson("{\"nestedScores\":{\"practice\":[[32768]]}}");
     assert(bad_nested_score_valid && !AccountRecordFromAny(bad_nested_score, decoded));
+    let bad_fixed_pair_length, bad_fixed_pair_length_valid = X::AnyMapFromJson("{\"fixedScorePairs\":[[1]]}");
+    assert(bad_fixed_pair_length_valid && !AccountRecordFromAny(bad_fixed_pair_length, decoded));
+    let bad_fixed_pair_score, bad_fixed_pair_score_valid = X::AnyMapFromJson("{\"fixedScorePairs\":[[0,32768]]}");
+    assert(bad_fixed_pair_score_valid && !AccountRecordFromAny(bad_fixed_pair_score, decoded));
+    let bad_fixed_map_score, bad_fixed_map_score_valid = X::AnyMapFromJson("{\"fixedScoresByName\":{\"practice\":[0,32768]}}");
+    assert(bad_fixed_map_score_valid && !AccountRecordFromAny(bad_fixed_map_score, decoded));
+    let bad_fixed_map_name_length, bad_fixed_map_name_length_valid = X::AnyMapFromJson("{\"fixedNamesByLabel\":{\"primary\":[\"one\"]}}");
+    assert(bad_fixed_map_name_length_valid && !AccountRecordFromAny(bad_fixed_map_name_length, decoded));
     let retained_nested_runs, retained_nested_found = X::AnyMapGetString(decoded.NestedScores, "practice");
     let retained_first_run, retained_first_run_valid = X::AnyArrayAt(retained_nested_runs, 0);
     let retained_first_score, retained_first_score_valid = X::AnyArrayAt(retained_first_run, 0);
@@ -807,6 +847,16 @@ const gooseMapperCollectionsFixtureMain = `fn main() {
     let rests, rests_found = X::AnyMapGetString(decoded.NestedScores, "rests");
     let nil_run, nil_run_valid = X::AnyArrayAt(rests, 0);
     assert(rests_found && nil_run_valid && X::AnyIsNull(nil_run));
+    let null_fixed_collection_values, null_fixed_collection_values_valid = X::AnyMapFromJson(
+        "{\"fixedScorePairs\":[null],\"fixedScoresByName\":{\"rest\":null},\"fixedNamesByLabel\":{\"rest\":null}}",
+    );
+    assert(null_fixed_collection_values_valid && AccountRecordFromAny(null_fixed_collection_values, decoded));
+    let null_fixed_pair, null_fixed_pair_valid = X::AnyArrayAt(decoded.FixedScorePairs, 0);
+    assert(null_fixed_pair_valid && X::AnyIsNull(null_fixed_pair));
+    let null_fixed_score, null_fixed_score_found = X::AnyMapGetString(decoded.FixedScoresByName, "rest");
+    let null_fixed_name, null_fixed_name_found = X::AnyMapGetString(decoded.FixedNamesByLabel, "rest");
+    assert(null_fixed_score_found && null_fixed_name_found);
+    assert(X::AnyIsNull(null_fixed_score) && X::AnyIsNull(null_fixed_name));
     let retained_scores, retained_scores_found = X::AnyMapGetString(decoded.ScoreGroups, "jazz");
     let retained_score, retained_score_valid = X::AnyArrayAt(retained_scores, 1);
     let retained_score_i64, retained_score_i64_valid = X::AnyAsInt(retained_score);
@@ -919,8 +969,8 @@ func TestGenerateGooseStructMapperSourceRejectsUnsupportedInput(t *testing.T) {
 		{name: "fixed array with non-literal length", source: "package p\nconst count = 2\ntype Wanted struct { A [count]int }", typeName: "Wanted", wantError: "fixed-size arrays require a non-negative integer literal length"},
 		{name: "zero-length fixed array", source: "package p\ntype Wanted struct { A [0]int }", typeName: "Wanted", wantError: "Goose does not support zero-length fixed arrays"},
 		{name: "fixed array of slices", source: "package p\ntype Wanted struct { A [2][]int }", typeName: "Wanted", wantError: "fixed-size arrays require supported scalar elements"},
-		{name: "slice of fixed arrays", source: "package p\ntype Wanted struct { A [][2]int }", typeName: "Wanted", wantError: "fixed-size arrays"},
-		{name: "map of fixed arrays", source: "package p\ntype Wanted struct { A map[string][2]int }", typeName: "Wanted", wantError: "map values cannot be pointers or fixed-size arrays"},
+		{name: "slice of pointer elements", source: "package p\ntype Wanted struct { A []*int }", typeName: "Wanted", wantError: "slices of pointers"},
+		{name: "map of pointer values", source: "package p\ntype Wanted struct { A map[string]*int }", typeName: "Wanted", wantError: "map values cannot be pointers"},
 		{name: "non-string map key", source: "package p\ntype Wanted struct { A map[int]string }", typeName: "Wanted", wantError: "only maps with string keys"},
 		{name: "JSON number", source: "package p\nimport \"encoding/json\"\ntype Wanted struct { A json.Number }", typeName: "Wanted", wantError: "unsupported Go field type json.Number"},
 		{name: "recursive struct", source: "package p\ntype Wanted struct { Child *Wanted }", typeName: "Wanted", wantError: "recursive struct"},

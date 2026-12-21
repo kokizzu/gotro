@@ -120,16 +120,18 @@ fn AuditRecordFromAny(value: X::Any&, out: AuditRecord&) -> bool {
     var mapped_4 = out.Fixed;
     let item_4, found_4 = X::AnyMapGetString(value, "fixed");
     if found_4 && !X::AnyIsNull(item_4) {
-        let count_6, count_valid_6 = X::AnyArrayLen(item_4);
-        if !count_valid_6 || count_6 != 2 { return false; }
-        for position_6 in count_6 {
-            let array_item_6, item_valid_6 = X::AnyArrayAt(item_4, position_6);
-            if !item_valid_6 { return false; }
-            var array_value_6: X::Timestamp = X::Timestamp { .. };
-            let decoded_7, valid_7 = X::ToTime(array_item_6);
-            if !valid_7 { return false; }
-            array_value_6 = decoded_7;
-            mapped_4[position_6] = array_value_6;
+        if !X::AnyIsNull(item_4) {
+            let count_6, count_valid_6 = X::AnyArrayLen(item_4);
+            if !count_valid_6 || count_6 != 2 { return false; }
+            for position_6 in count_6 {
+                let array_item_6, item_valid_6 = X::AnyArrayAt(item_4, position_6);
+                if !item_valid_6 { return false; }
+                var array_value_6: X::Timestamp = X::Timestamp { .. };
+                let decoded_7, valid_7 = X::ToTime(array_item_6);
+                if !valid_7 { return false; }
+                array_value_6 = decoded_7;
+                mapped_4[position_6] = array_value_6;
+            }
         }
     }
     out.When = mapped_0;

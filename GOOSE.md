@@ -1067,8 +1067,10 @@ cutset by decoded UTF-8 code points rather than individual bytes.
   `time.Duration` mapped to signed `i64` nanoseconds,
   and `time.Time` mapped to timestamps for scalar, pointer, slice, and fixed-array
   fields. Nested collection values are owned `X::Any` values and are checked
-  recursively against their Go field types; pointers and fixed-size arrays
-  inside collection elements remain unsupported. Map fields remain dynamic
+  recursively against their Go field types, including fixed-size scalar arrays
+  with literal lengths inside collections; pointers and fixed-size arrays of
+  nested structs or collections inside collection elements remain unsupported.
+  Map fields remain dynamic
   `X::Any` values; timestamp entries use
   `X::AnyTimestamp`. Timestamp extensions serialize as RFC3339 UTC strings in
   JSON, JSON5, and YAML helpers. Fixed
