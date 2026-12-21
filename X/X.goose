@@ -2103,6 +2103,16 @@ fn AnyToJson5(value: Any&) -> u8[>..], bool {
 }
 
 // ToJson5 is the Go-named entry point for explicitly represented values.
+fn ToJson5(value: u8[:]) -> u8[>..] { return S::ZJJ(value); }
+fn ToJson5(value: i64) -> u8[>..] { return I::ToS(value); }
+fn ToJson5(value: u8) -> u8[>..] { return I::UToS(value); }
+fn ToJson5(value: u16) -> u8[>..] { return I::UToS(value); }
+fn ToJson5(value: u32) -> u8[>..] { return I::UToS(value); }
+fn ToJson5(value: u64) -> u8[>..] { return I::UToS(value); }
+fn ToJson5(value: f32) -> u8[>..] { return F::ToS(value); }
+fn ToJson5(value: f64) -> u8[>..] { return F::ToS(value); }
+fn ToJson5(value: bool) -> u8[>..] { return B::ToS(value); }
+
 fn ToJson5(value: Any&) -> u8[>..], bool {
     return AnyToJson5(value);
 }

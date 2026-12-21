@@ -189,6 +189,9 @@ scalars, binary values, arrays, string-keyed maps, and integer-keyed maps; array
 and string-keyed maps use compact JSON, signed integer map keys remain bare, and
 unsigned map keys are quoted as JSON. `AnyMapAppend` and `AnyMapAppendInt`
 preserve positive signed-key intent with MessagePack's signed integer markers.
+Direct scalar `X::ToJson5` overloads accept strings, signed/unsigned integers
+through 64 bits, Float32/64, and bool; Float32 widens to Float64 before
+formatting, matching Go.
 For externally supplied MessagePack, that marker is the only available
 signedness information. The original Go static map type and reflection-based
 structs are unavailable; mixed or unsupported map keys and MessagePack

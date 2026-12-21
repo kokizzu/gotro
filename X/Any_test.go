@@ -122,6 +122,30 @@ func TestToJsonScalarWidths(t *testing.T) {
 	}
 }
 
+func TestToJson5ScalarWidths(t *testing.T) {
+	cases := []struct {
+		name  string
+		value any
+		want  string
+	}{
+		{name: "int8", value: int8(-7), want: "-7"},
+		{name: "int64", value: int64(-9223372036854775808), want: "-9223372036854775808"},
+		{name: "uint8", value: uint8(255), want: "255"},
+		{name: "uint64", value: ^uint64(0), want: "18446744073709551615"},
+		{name: "float32", value: float32(0.1), want: "0.10000000149011612"},
+		{name: "float64", value: float64(12.75), want: "12.75"},
+		{name: "bool", value: true, want: "true"},
+		{name: "string", value: "quote\"", want: "\"quote\\\"\""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := ToJson5(tc.value); got != tc.want {
+				t.Fatalf("ToJson5(%T) mismatch: want=%q got=%q", tc.value, tc.want, got)
+			}
+		})
+	}
+}
+
 func TestNarrowNumericConversions(t *testing.T) {
 	i8Value := int8(-7)
 	i16Value := int16(256)

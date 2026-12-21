@@ -70,6 +70,10 @@ fn main() {
     assert(X::ToJsonPretty(f32_value) == "0.1" && X::ToJsonPretty(true) == "true");
     assert(X::ToJsonPretty("quote\"") == "\"quote\\\"\"");
     assert(X::ToJsonPretty(i) == "-123" && X::ToJsonPretty(f) == "12.75");
+    assert(X::ToJson5(i8_value) == "-7" && X::ToJson5(i) == "-123");
+    assert(X::ToJson5(u8_value) == "255" && X::ToJson5(max_json_uint) == "18446744073709551615");
+    assert(X::ToJson5(f32_value) == "0.10000000149011612" && X::ToJson5(f) == "12.75");
+    assert(X::ToJson5(true) == "true" && X::ToJson5("quote\"") == "\"quote\\\"\"");
     assert(X::ToF(i8_value) == -7.0 && X::ToF(i16_value) == 256.0 && X::ToF(i32_value) == -257.0);
     assert(X::ToF(u8_value) == 255.0 && X::ToF(u16_value) == 256.0 && X::ToF(u32_value) == 65536.0);
     assert(X::ToF(f32_value) == f32_value);

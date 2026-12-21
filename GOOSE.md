@@ -491,8 +491,11 @@ unsupported input through a boolean result instead of Go's runtime type checks.
 represented values: nil becomes `''`, scalars and binary values use Go's
 `X.ToJson5` formatting, arrays and string-keyed maps use compact JSON, signed
 integer-keyed maps keep bare integer keys, and unsigned-keyed maps use JSON's
-quoted keys. `AnyMapAppend` and `AnyMapAppendInt` preserve positive signed-key
-intent with MessagePack's signed integer markers. For externally supplied
+quoted keys. Scalar `X::ToJson5` overloads cover strings, signed/unsigned
+integers through 64 bits, Float32/64, and bool; Float32 widens to Float64 before
+formatting, matching Go's `float32` branch. `AnyMapAppend` and
+`AnyMapAppendInt` preserve positive signed-key intent with MessagePack's signed
+integer markers. For externally supplied
 MessagePack, the marker is the only available signedness information; the
 original static Go map type and arbitrary struct fields cannot be recovered.
 Mixed or unsupported map keys and MessagePack extensions return `valid = false`.
