@@ -111,7 +111,10 @@ Goose also exposes owned `X::Any` variants: `QMapArrayAny`, `QArrayAny`,
 `QFirstArrayAny`, `QFirstMapAny`, `QStrMapMapAny`, `QStrIdxArrMapAny`,
 `QStrShiftArrMapAny`, and `QStrArrMapAny`, with parameterized overloads.
 `CQMapArrayAny`, `CQFirstMapAny`, and `CQStrMapMapAny` provide caller-owned
-cache variants; `CTQ*Any` adds a caller-selected TTL. Dynamic Any results retain
+cache variants; `CTQ*Any` adds a caller-selected TTL. Their Go-named checked
+aliases are `CQMapArrayChecked`, `CQFirstMapChecked`, `CQStrMapMapChecked`,
+`CTQMapArrayChecked`, `CTQFirstMapChecked`, and `CTQStrMapMapChecked`.
+Dynamic Any results retain
 nested values, SQL NULL, and large-integer precision. `AnyFromJsonExact` stores
 JSON integers in the signed or unsigned integer kinds when they fit, and keeps
 decimal/exponent numbers and integers outside 64-bit range as

@@ -4818,3 +4818,47 @@ fn CTQStrMapMapAny(
         pg_json_indexed_rows_sql(index, sql), value,
     );
 }
+
+// Checked aliases match Go's cached dynamic-projection names while retaining
+// Goose's caller-owned X::Any output and explicit PostgreSQL errors.
+fn CQMapArrayChecked(
+    cache: RamCache::Cache&, adapter: Adapter&, bucket: const u8[:], ram_key: const u8[:],
+    sql:   const u8[:], value: X::Any&,
+) -> bool, pg::Error[] {
+    return CQMapArrayAny(cache, adapter, bucket, ram_key, sql, value);
+}
+
+fn CQFirstMapChecked(
+    cache: RamCache::Cache&, adapter: Adapter&, bucket: const u8[:], ram_key: const u8[:],
+    sql:   const u8[:], value: X::Any&,
+) -> bool, pg::Error[] {
+    return CQFirstMapAny(cache, adapter, bucket, ram_key, sql, value);
+}
+
+fn CQStrMapMapChecked(
+    cache: RamCache::Cache&, adapter: Adapter&, bucket: const u8[:], ram_key: const u8[:],
+    index: const u8[:], sql: const u8[:], value: X::Any&,
+) -> bool, pg::Error[] {
+    return CQStrMapMapAny(cache, adapter, bucket, ram_key, index, sql, value);
+}
+
+fn CTQMapArrayChecked(
+    cache:  RamCache::Cache&, adapter: Adapter&, ttl_seconds: i64,
+    bucket: const u8[:], ram_key: const u8[:], sql: const u8[:], value: X::Any&,
+) -> bool, pg::Error[] {
+    return CTQMapArrayAny(cache, adapter, ttl_seconds, bucket, ram_key, sql, value);
+}
+
+fn CTQFirstMapChecked(
+    cache:  RamCache::Cache&, adapter: Adapter&, ttl_seconds: i64,
+    bucket: const u8[:], ram_key: const u8[:], sql: const u8[:], value: X::Any&,
+) -> bool, pg::Error[] {
+    return CTQFirstMapAny(cache, adapter, ttl_seconds, bucket, ram_key, sql, value);
+}
+
+fn CTQStrMapMapChecked(
+    cache:  RamCache::Cache&, adapter: Adapter&, ttl_seconds: i64,
+    bucket: const u8[:], ram_key: const u8[:], index: const u8[:], sql: const u8[:], value: X::Any&,
+) -> bool, pg::Error[] {
+    return CTQStrMapMapAny(cache, adapter, ttl_seconds, bucket, ram_key, index, sql, value);
+}

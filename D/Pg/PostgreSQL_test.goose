@@ -537,6 +537,72 @@ fn main() {
     assert(!disabled_custom_dynamic_valid && disabled_custom_dynamic_errors.len > 0);
     assert(RamCache::GetValue(query_cache, disabled_custom_dynamic_key).kind == Dummy::ValueKindJson);
 
+    let cached_alias_rows_key = Pg::query_cache_ttl_key("cached-alias", "rows", "dynamic-any-row-map");
+    seed_query_cache_json_ttl(query_cache, cached_alias_rows_key, "[{\"id\":7}]", true, 120);
+    var cached_alias_rows = X::Any { .. };
+    let cached_alias_rows_found, cached_alias_rows_errors = Pg::CQMapArrayChecked(
+        query_cache, adapter, "cached-alias", "rows", "SELECT 0::bigint", cached_alias_rows,
+    );
+    let cached_alias_rows_json, cached_alias_rows_json_ok = X::AnyToJson(cached_alias_rows);
+    assert(cached_alias_rows_found && cached_alias_rows_errors.len == 0);
+    assert(cached_alias_rows_json_ok && cached_alias_rows_json == "[{\"id\":7}]");
+
+    let cached_alias_first_key = Pg::query_cache_ttl_key("cached-alias", "first", "dynamic-any-first-map");
+    seed_query_cache_json_ttl(query_cache, cached_alias_first_key, "{\"score\":2.5}", true, 120);
+    var cached_alias_first = X::Any { .. };
+    let cached_alias_first_found, cached_alias_first_errors = Pg::CQFirstMapChecked(
+        query_cache, adapter, "cached-alias", "first", "SELECT 0::bigint", cached_alias_first,
+    );
+    let cached_alias_first_json, cached_alias_first_json_ok = X::AnyToJson(cached_alias_first);
+    assert(cached_alias_first_found && cached_alias_first_errors.len == 0);
+    assert(cached_alias_first_json_ok && cached_alias_first_json == "{\"score\":2.5}");
+
+    let cached_alias_map_map_key = Pg::query_cache_ttl_key("cached-alias", "map-map", "dynamic-any-string-map-map");
+    seed_query_cache_json_ttl(query_cache, cached_alias_map_map_key, "{\"alpha\":{\"id\":7}}", true, 120);
+    var cached_alias_map_map = X::Any { .. };
+    let cached_alias_map_map_found, cached_alias_map_map_errors = Pg::CQStrMapMapChecked(
+        query_cache, adapter, "cached-alias", "map-map", "id", "SELECT 0::bigint", cached_alias_map_map,
+    );
+    let cached_alias_map_map_json, cached_alias_map_map_json_ok = X::AnyToJson(cached_alias_map_map);
+    assert(cached_alias_map_map_found && cached_alias_map_map_errors.len == 0);
+    assert(cached_alias_map_map_json_ok && cached_alias_map_map_json == "{\"alpha\":{\"id\":7}}");
+
+    let custom_cached_alias_rows_key = Pg::query_cache_ttl_key(
+        "cached-alias", "custom-rows", "custom-dynamic-any-row-map",
+    );
+    seed_query_cache_json_ttl(query_cache, custom_cached_alias_rows_key, "[{\"id\":8}]", true, 120);
+    var custom_cached_alias_rows = X::Any { .. };
+    let custom_cached_alias_rows_found, custom_cached_alias_rows_errors = Pg::CTQMapArrayChecked(
+        query_cache, adapter, 120, "cached-alias", "custom-rows", "SELECT 0::bigint", custom_cached_alias_rows,
+    );
+    let custom_cached_alias_rows_json, custom_cached_alias_rows_json_ok = X::AnyToJson(custom_cached_alias_rows);
+    assert(custom_cached_alias_rows_found && custom_cached_alias_rows_errors.len == 0);
+    assert(custom_cached_alias_rows_json_ok && custom_cached_alias_rows_json == "[{\"id\":8}]");
+
+    let custom_cached_alias_first_key = Pg::query_cache_ttl_key(
+        "cached-alias", "custom-first", "custom-dynamic-any-first-map",
+    );
+    seed_query_cache_json_ttl(query_cache, custom_cached_alias_first_key, "{\"score\":3.5}", true, 120);
+    var custom_cached_alias_first = X::Any { .. };
+    let custom_cached_alias_first_found, custom_cached_alias_first_errors = Pg::CTQFirstMapChecked(
+        query_cache, adapter, 120, "cached-alias", "custom-first", "SELECT 0::bigint", custom_cached_alias_first,
+    );
+    let custom_cached_alias_first_json, custom_cached_alias_first_json_ok = X::AnyToJson(custom_cached_alias_first);
+    assert(custom_cached_alias_first_found && custom_cached_alias_first_errors.len == 0);
+    assert(custom_cached_alias_first_json_ok && custom_cached_alias_first_json == "{\"score\":3.5}");
+
+    let custom_cached_alias_map_map_key = Pg::query_cache_ttl_key(
+        "cached-alias", "custom-map-map", "custom-dynamic-any-string-map-map",
+    );
+    seed_query_cache_json_ttl(query_cache, custom_cached_alias_map_map_key, "{\"beta\":{\"id\":8}}", true, 120);
+    var custom_cached_alias_map_map = X::Any { .. };
+    let custom_cached_alias_map_map_found, custom_cached_alias_map_map_errors = Pg::CTQStrMapMapChecked(
+        query_cache, adapter, 120, "cached-alias", "custom-map-map", "id", "SELECT 0::bigint", custom_cached_alias_map_map,
+    );
+    let custom_cached_alias_map_map_json, custom_cached_alias_map_map_json_ok = X::AnyToJson(custom_cached_alias_map_map);
+    assert(custom_cached_alias_map_map_found && custom_cached_alias_map_map_errors.len == 0);
+    assert(custom_cached_alias_map_map_json_ok && custom_cached_alias_map_map_json == "{\"beta\":{\"id\":8}}");
+
     let cached_int_array, cached_int_array_valid, cached_int_array_errors = Pg::CQIntArr(query_cache, adapter, "scores", "shared-array", "SELECT 1::bigint");
     assert(cached_int_array_valid && cached_int_array_errors.len == 0);
     assert(cached_int_array.len == 3 && cached_int_array[0] == 1 && cached_int_array[1] == -2 && cached_int_array[2] == 3);
