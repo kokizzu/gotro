@@ -22,8 +22,11 @@ fn main() {
     }
     assert(port > 0 && port < 65536);
 
+    var combined_address: u8[>..] = [];
+    combined_address.append("127.0.0.1:");
+    combined_address.append(port_text);
     var session = Rd::RedisSession { .. };
-    let connect_error = Rd::RedisConnect(session, "127.0.0.1", port, "test-pass", 2, "ns:", 1000);
+    let connect_error = Rd::TryRedisSession(session, combined_address, "test-pass", 2, "ns:");
     assert(connect_error.code == 0 && session.connected);
 
     assert(Rd::RedisSetStr(session, "value", "A\r\nB\x00C").code == 0);

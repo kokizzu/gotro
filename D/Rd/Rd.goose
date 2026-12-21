@@ -828,6 +828,73 @@ fn RedisClusterConnect(session: RedisSession&, host: const u8[:], port: i64, pas
     return no_error();
 }
 
+fn redis_endpoint_parts(address: const u8[:], host: u8[>..]&, port: i64&) -> bool {
+    let endpoint = if address.len == 0 { "127.0.0.1:6379" } else { address };
+    if endpoint.len == 0 { return false; }
+
+    var host_start = 0;
+    var host_end = endpoint.len;
+    var port_start = -1;
+    if endpoint[0] == '[' {
+        var close_bracket = -1;
+        for index in endpoint.len {
+            if endpoint[index] == ']' { close_bracket = index; break; }
+        }
+        if close_bracket <= 1 || close_bracket + 1 >= endpoint.len { return false; }
+        if endpoint[close_bracket + 1] != ':' { return false; }
+        host_start = 1;
+        host_end = close_bracket;
+        port_start = close_bracket + 2;
+    } else {
+        var colon = -1;
+        for index in endpoint.len {
+            if endpoint[index] == ':' {
+                if colon >= 0 { return false; }
+                colon = index;
+            }
+        }
+        if colon <= 0 || colon + 1 >= endpoint.len { return false; }
+        host_end = colon;
+        port_start = colon + 1;
+    }
+
+    if host_end <= host_start || host_end - host_start > RedisMaxNodeHostBytes { return false; }
+    var parsed_port: i64 = RedisDefaultPort;
+    if port_start >= 0 {
+        if port_start >= endpoint.len { return false; }
+        parsed_port = 0;
+        for index in port_start..endpoint.len {
+            let digit = endpoint[index];
+            if digit < '0' || digit > '9' { return false; }
+            let number = (digit - '0') as i64;
+            if parsed_port > (65535 - number) / 10 { return false; }
+            parsed_port = parsed_port * 10 + number;
+        }
+        if parsed_port < 1 || parsed_port > 65535 { return false; }
+    }
+
+    host.clear();
+    host.append(endpoint[host_start..host_end]);
+    port = parsed_port;
+    return true;
+}
+
+// TryRedisSession mirrors Go's non-panicking constructor while storing the
+// session in caller-owned root storage. The address accepts host:port and
+// [IPv6]:port forms; an empty address uses Go's default endpoint.
+fn TryRedisSession(
+    session:  RedisSession&,
+    address:  const u8[:],
+    password: const u8[:],
+    database: i64,
+    prefix:   const u8[:],
+) -> http::Error {
+    var host: u8[>..] = [];
+    var port: i64     = RedisDefaultPort;
+    if !redis_endpoint_parts(address, host, port) { return protocol_error("Redis connection address"); }
+    return RedisConnect(session, host, port, password, database, prefix, 5000);
+}
+
 fn RedisCommand(session: RedisSession&, args: const u8[:][:]) -> RedisReply, http::Error {
     if session.cluster_mode && !session.topology_loaded {
         let connect_error = RedisEnsureConnected(session);

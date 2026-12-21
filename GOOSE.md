@@ -1575,6 +1575,12 @@ Both Go `RedisSession.Close` and Goose `Rd::Close` release session resources.
 Goose retains `Rd::RedisClose` as a compatibility alias. Rueidis rejects later
 calls through its closed-client error; Goose marks the session closed and
 returns an explicit error.
+Go's `TryRedisSession(host, pass, dbNum, prefix)` has a caller-owned Goose
+counterpart, `Rd::TryRedisSession(session&, address, password, database,
+prefix)`. It accepts Go's combined `host:port` form, including bracketed IPv6,
+uses Go's default endpoint for an empty address, and returns connection errors
+directly. Goose cannot return the root session value, so callers pass
+the storage explicitly.
 Go's legacy blocking Redis methods retain their original signatures, with
 additive `*Checked` variants for deletion, TTL, string/map/integer reads and
 writes, counters, and list operations that return Redis and transport errors
