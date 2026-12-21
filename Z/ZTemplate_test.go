@@ -183,6 +183,7 @@ func TestFalsePositive(t *testing.T) {
 
 func Test_TemplateHelpers(t *testing.T) {
 	tc := Z.FromString(`hello #{name}`)
+	assert.Equal(t, [][]byte{[]byte(`hello `), []byte{}}, tc.Parts)
 	buf := tc.ByteBuffer(M.SX{`name`: `A`})
 	assert.Equal(t, `hello A`, buf.String())
 	tc.Print() // coverage for debug print helper

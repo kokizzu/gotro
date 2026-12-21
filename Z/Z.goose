@@ -122,7 +122,7 @@ fn Reload(chain: TemplateChain&) -> TemplateChain, bool {
 }
 
 fn Print(chain: TemplateChain&) {
-    L::Print(chain.cache[chain.filename_len + 1..chain.filename_len + 1 + chain.source_len]);
+    for index in chain.segment_count { L::Print(template_debug_line(chain, index)); }
 }
 
 fn Render<V>(template: u8[:], values: dictionary<const u8[:], V>&) -> u8[>..] {
@@ -230,6 +230,15 @@ fn cache_i64(chain: TemplateChain&, offset: i64) -> i64 {
     let byte6 = (chain.cache[offset + 6] as u64) << 48;
     let byte7 = (chain.cache[offset + 7] as u64) << 56;
     return (byte0 | byte1 | byte2 | byte3 | byte4 | byte5 | byte6 | byte7) as! i64;
+}
+
+fn template_debug_line(chain: TemplateChain&, index: i64) -> u8[>..] {
+    if index < 0 || index >= chain.segment_count { return []; }
+    let source_at = chain.filename_len + 1;
+    let segment_at = source_at + chain.source_len + index * 32;
+    let part_start = cache_i64(chain, segment_at);
+    let part_end = cache_i64(chain, segment_at + 8);
+    return str(X::ToS(index), " ", chain.cache[source_at + part_start..source_at + part_end]);
 }
 
 fn parse_template(template: u8[:]) -> TemplateSegment[>..] {

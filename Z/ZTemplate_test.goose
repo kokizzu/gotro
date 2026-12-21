@@ -196,6 +196,8 @@ fn main() {
     assert(L::CreateFile(path, "hello #{name}"));
     let file_chain, parse_ok = Z::ParseFile(false, false, path);
     assert(parse_ok && Z::Str(file_chain, values) == "hello Tzuyu");
+    assert(Z::template_debug_line(file_chain, 0) == "0 hello ");
+    assert(Z::template_debug_line(file_chain, 1) == "1 ");
     let auto_chain, auto_parse_ok = Z::ParseFile(true, false, path);
     assert(auto_parse_ok && Z::Render(auto_chain, values) == "hello Tzuyu");
     let file_buffer = Z::ByteBuffer(file_chain, values);
