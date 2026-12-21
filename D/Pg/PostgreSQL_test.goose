@@ -780,10 +780,46 @@ fn main() {
     let _, text_int_map_ok, text_int_map_errors = Pg::QStrIntMap(adapter, "SELECT 'one', 2", text_int_map_storage);
     var bound_text_int_map_storage: u8[>..] = [];
     let _, bound_text_int_map_ok, bound_text_int_map_errors = Pg::QStrIntMap(adapter, "SELECT $1::text, $2::bigint", tuple_str_int_params, bound_text_int_map_storage);
+    let _, checked_int_int_map_ok, checked_int_int_map_errors = Pg::QIntIntMapChecked(adapter, "SELECT 1, 2");
+    let _, checked_bound_int_int_map_ok, checked_bound_int_int_map_errors = Pg::QIntIntMapChecked(
+        adapter, "SELECT $1::bigint, $2::bigint", tuple_query_params,
+    );
+    var checked_int_text_map_storage: u8[>..] = [];
+    let _, checked_int_text_map_ok, checked_int_text_map_errors = Pg::QIntStrMapChecked(
+        adapter, "SELECT 1, 'one'", checked_int_text_map_storage,
+    );
+    var checked_bound_int_text_map_storage: u8[>..] = [];
+    let _, checked_bound_int_text_map_ok, checked_bound_int_text_map_errors = Pg::QIntStrMapChecked(
+        adapter, "SELECT $1::bigint, $2::text", tuple_query_params, checked_bound_int_text_map_storage,
+    );
+    var checked_text_int_map_storage: u8[>..] = [];
+    let _, checked_text_int_map_ok, checked_text_int_map_errors = Pg::QStrIntMapChecked(
+        adapter, "SELECT 'one', 2", checked_text_int_map_storage,
+    );
+    var checked_bound_text_int_map_storage: u8[>..] = [];
+    let _, checked_bound_text_int_map_ok, checked_bound_text_int_map_errors = Pg::QStrIntMapChecked(
+        adapter, "SELECT $1::text, $2::bigint", tuple_str_int_params, checked_bound_text_int_map_storage,
+    );
+    var checked_text_text_map_storage: u8[>..] = [];
+    let _, checked_text_text_map_ok, checked_text_text_map_errors = Pg::QStrStrMapChecked(
+        adapter, "SELECT 'one', 'two'", checked_text_text_map_storage,
+    );
+    var checked_bound_text_text_map_storage: u8[>..] = [];
+    let _, checked_bound_text_text_map_ok, checked_bound_text_text_map_errors = Pg::QStrStrMapChecked(
+        adapter, "SELECT $1::text, $2::text", tuple_str_str_params, checked_bound_text_text_map_storage,
+    );
     assert(!int_int_map_ok && int_int_map_errors.len > 0 && !bound_int_int_map_ok && bound_int_int_map_errors.len > 0);
     assert(!int_text_map_ok && int_text_map_errors.len > 0 && !bound_int_text_map_ok && bound_int_text_map_errors.len > 0);
     assert(!text_text_map_ok && text_text_map_errors.len > 0 && !bound_text_text_map_ok && bound_text_text_map_errors.len > 0);
     assert(!text_int_map_ok && text_int_map_errors.len > 0 && !bound_text_int_map_ok && bound_text_int_map_errors.len > 0);
+    assert(!checked_int_int_map_ok && checked_int_int_map_errors.len > 0);
+    assert(!checked_bound_int_int_map_ok && checked_bound_int_int_map_errors.len > 0);
+    assert(!checked_int_text_map_ok && checked_int_text_map_errors.len > 0);
+    assert(!checked_bound_int_text_map_ok && checked_bound_int_text_map_errors.len > 0);
+    assert(!checked_text_int_map_ok && checked_text_int_map_errors.len > 0);
+    assert(!checked_bound_text_int_map_ok && checked_bound_text_int_map_errors.len > 0);
+    assert(!checked_text_text_map_ok && checked_text_text_map_errors.len > 0);
+    assert(!checked_bound_text_text_map_ok && checked_bound_text_text_map_errors.len > 0);
     let _, count_query_ok, count_query_errors = Pg::QCount(adapter, "SELECT 1");
     let _, id_query_ok, id_query_errors = Pg::QId(adapter, "users", "seven");
     let _, exists_query_ok, exists_query_errors = Pg::QExists(adapter, "users", 7);

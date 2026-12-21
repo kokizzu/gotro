@@ -2464,6 +2464,54 @@ fn QStrIntMap(adapter: Adapter&, sql: const u8[:], params: const pg::Params&, ke
     return values, valid && errors.len == 0, errors;
 }
 
+fn QIntIntMapChecked(
+    adapter: Adapter&, sql: const u8[:],
+) -> dictionary<i64, i64>, bool, pg::Error[] {
+    return QIntIntMap(adapter, sql);
+}
+
+fn QIntIntMapChecked(
+    adapter: Adapter&, sql: const u8[:], params: const pg::Params&,
+) -> dictionary<i64, i64>, bool, pg::Error[] {
+    return QIntIntMap(adapter, sql, params);
+}
+
+fn QIntStrMapChecked(
+    adapter: Adapter&, sql: const u8[:], text_storage: u8[>..]&,
+) -> dictionary<i64, const u8[:]>, bool, pg::Error[] {
+    return QIntStrMap(adapter, sql, text_storage);
+}
+
+fn QIntStrMapChecked(
+    adapter: Adapter&, sql: const u8[:], params: const pg::Params&, text_storage: u8[>..]&,
+) -> dictionary<i64, const u8[:]>, bool, pg::Error[] {
+    return QIntStrMap(adapter, sql, params, text_storage);
+}
+
+fn QStrIntMapChecked(
+    adapter: Adapter&, sql: const u8[:], key_storage: u8[>..]&,
+) -> dictionary<const u8[:], i64>, bool, pg::Error[] {
+    return QStrIntMap(adapter, sql, key_storage);
+}
+
+fn QStrIntMapChecked(
+    adapter: Adapter&, sql: const u8[:], params: const pg::Params&, key_storage: u8[>..]&,
+) -> dictionary<const u8[:], i64>, bool, pg::Error[] {
+    return QStrIntMap(adapter, sql, params, key_storage);
+}
+
+fn QStrStrMapChecked(
+    adapter: Adapter&, sql: const u8[:], text_storage: u8[>..]&,
+) -> dictionary<const u8[:], const u8[:]>, bool, pg::Error[] {
+    return QStrStrMap(adapter, sql, text_storage);
+}
+
+fn QStrStrMapChecked(
+    adapter: Adapter&, sql: const u8[:], params: const pg::Params&, text_storage: u8[>..]&,
+) -> dictionary<const u8[:], const u8[:]>, bool, pg::Error[] {
+    return QStrStrMap(adapter, sql, params, text_storage);
+}
+
 fn JsonIntArrayText(text: const u8[:]) -> i64[>..], bool {
     var values: i64[>..] = [];
     var tree = S::JsonTree { .. };

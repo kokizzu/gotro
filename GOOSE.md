@@ -977,6 +977,9 @@ for both `RDBMS` and `Tx`. They preserve Goose's last-row-wins duplicate-key
 behavior and zero-value entries for invalid rows, return partial maps on query
 read errors, bind query parameters, and render PostgreSQL booleans as `t`/`f`
 in string columns.
+Goose exposes the same exact `Pg::*Checked` names with and without
+`pg::Params`; readers that return string keys or values take caller-owned
+storage that must outlive them.
 Checked string arrays, pairs, and count/set maps use the same PostgreSQL text
 conversion, so boolean columns are `t` or `f` instead of Go's `true` or `false`.
 Unchecked pair readers also leave both return values zero when either scanned
