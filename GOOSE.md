@@ -1104,6 +1104,13 @@ cutset by decoded UTF-8 code points rather than individual bytes.
   at any pointer layer encodes as JSON `null`, while a non-nil chain encodes its
   leaf. Decoding follows Go JSON behavior and reconstructs a non-nil value for
   non-null input; JSON does not preserve the original pointer-layer shape.
+  With the default `json` tag namespace, the `string` option matches Go for
+  bool, integer, unsigned integer, float, string, and `encoding/json.Number`
+  fields, including pointer fields. It adds the JSON string layer and
+  validates that layer when decoding; Go ignores the option on other field
+  shapes, which the generator also leaves unchanged. Empty `json.Number`
+  fields encode as `0`, and float32 decoding rejects values outside float32's
+  finite range.
   Map fields remain dynamic `X::Any` values. JSON object names for integer-keyed
   maps are parsed as base-10 signed or unsigned integers, checked against the
   Go key type's width, and stored as integer MessagePack keys; equivalent

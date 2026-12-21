@@ -786,14 +786,16 @@ fn AccountRecordToAny(value: AccountRecord&) -> X::Any {
     }
     let field_36 = encoded_92;
     if !X::AnyMapAppendString(result, "emptyNames", field_36) { return X::Any { .. }; }
-    let encoded_96, valid_96 = X::AnyJsonNumber(value.Amount);
+    let number_source_96 = if value.Amount.len == 0 { "0" } else { value.Amount };
+    let encoded_96, valid_96 = X::AnyJsonNumber(number_source_96);
     if !valid_96 { return X::Any { .. }; }
     let field_37 = encoded_96;
     if !X::AnyMapAppendString(result, "amount", field_37) { return X::Any { .. }; }
     var array_97 = X::AnyArrayBegin();
     for position_97 in A::StringListLen(value.Numbers) {
         let element_97 = A::StringListAt(value.Numbers, position_97);
-        let encoded_98, valid_98 = X::AnyJsonNumber(element_97);
+        let number_source_98 = if element_97.len == 0 { "0" } else { element_97 };
+        let encoded_98, valid_98 = X::AnyJsonNumber(number_source_98);
         if !valid_98 { return X::Any { .. }; }
         if !X::AnyArrayAppend(array_97, encoded_98) { return X::Any { .. }; }
     }
@@ -804,7 +806,8 @@ fn AccountRecordToAny(value: AccountRecord&) -> X::Any {
     var array_99 = X::AnyArrayBegin();
     for position_99 in 2 {
         let element_99 = A::StringListAt(value.FixedAmounts, position_99);
-        let encoded_100, valid_100 = X::AnyJsonNumber(element_99);
+        let number_source_100 = if element_99.len == 0 { "0" } else { element_99 };
+        let encoded_100, valid_100 = X::AnyJsonNumber(number_source_100);
         if !valid_100 { return X::Any { .. }; }
         if !X::AnyArrayAppend(array_99, encoded_100) { return X::Any { .. }; }
     }
@@ -816,7 +819,8 @@ fn AccountRecordToAny(value: AccountRecord&) -> X::Any {
     if !X::AnyMapAppendString(result, "numberByName", field_40) { return X::Any { .. }; }
     var field_41 = X::AnyNull();
     if value.hasOptionalAmount {
-        let encoded_102, valid_102 = X::AnyJsonNumber(value.OptionalAmount);
+        let number_source_102 = if value.OptionalAmount.len == 0 { "0" } else { value.OptionalAmount };
+        let encoded_102, valid_102 = X::AnyJsonNumber(number_source_102);
         if !valid_102 { return X::Any { .. }; }
         field_41 = copy(encoded_102);
     }
@@ -1015,6 +1019,7 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
                 var array_value_18: f64 = 0.0;
                 let decoded_19, valid_19 = X::AnyAsFloat(array_item_18);
                 if !valid_19 { return false; }
+                if decoded_19 != decoded_19 || decoded_19 < -1.7976931348623157e308 || decoded_19 > 1.7976931348623157e308 { return false; }
                 array_value_18 = decoded_19;
                 mapped_11[position_18] = array_value_18;
             }

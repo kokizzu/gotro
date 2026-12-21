@@ -107,7 +107,7 @@ fn AccountRecordToAny(value: AccountRecord&) -> X::Any {
         if !X::AnyMapAppendString(result, "active", field_4) { return X::Any { .. }; }
     }
     if value.Score != 0 {
-        let encoded_5 = X::AnyFloat(value.Score);
+        let encoded_5 = X::AnyFloat32(value.Score);
         let field_5 = encoded_5;
         if !X::AnyMapAppendString(result, "score", field_5) { return X::Any { .. }; }
     }
@@ -583,6 +583,7 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
     if found_5 && !X::AnyIsNull(item_5) {
         let decoded_5, valid_5 = X::AnyAsFloat(item_5);
         if !valid_5 { return false; }
+        if decoded_5 != decoded_5 || decoded_5 < -3.4028234663852886e38 || decoded_5 > 3.4028234663852886e38 { return false; }
         mapped_5 = decoded_5 as! f32;
     }
     var mapped_6 = copy(out.Name);
@@ -1036,6 +1037,7 @@ fn main() {
         OptionalCount: 37,
         Name:          "Ada Lovelace",
         Data:          [],
+        ..
     };
     source.Details.Code = "embedded";
     source.hasPreferences = true;
@@ -1307,7 +1309,13 @@ fn main() {
     let invalid, invalid_valid = X::AnyMapFromJson("{\"id\":7,\"small\":128}");
     assert(invalid_valid && !AccountRecordFromAny(invalid, decoded));
     assert(decoded.ID == 18446744073709551615 && decoded.Small == -5);
+    let float32_overflow, float32_overflow_valid = X::AnyMapFromJson("{\"score\":3.5e38}");
+    var preserved_float32 = AccountRecord { .. };
+    preserved_float32.Score = 7.0;
+    assert(float32_overflow_valid && !AccountRecordFromAny(float32_overflow, preserved_float32));
+    assert(preserved_float32.Score == 7.0);
     let wrong_kind = X::AnyString("not an object");
     assert(!AccountRecordFromAny(wrong_kind, decoded));
+
     print("Gotro Goose generated typed struct mapper tests: ok");
 }

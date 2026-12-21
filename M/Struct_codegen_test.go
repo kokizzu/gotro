@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -35,6 +36,14 @@ func gooseMapperFixtureSource() []byte {
 		"OptionalCount **int32 `json:\"optionalCount\"`\n" +
 		"private string\n" +
 		"Omitted string `json:\"-\"`\n" +
+		"}\n")
+}
+
+func gooseMapperStringOptionFixtureSource() []byte {
+	return []byte("package example\n" +
+		"import \"encoding/json\"\n" +
+		"type StringOptions struct {\n" +
+		"Flag bool `json:\",string\"`; Signed int64 `json:\",string\"`; Unsigned uint64 `json:\",string\"`; Ratio float32 `json:\",string\"`; WideRatio float64 `json:\",string\"`; Text string `json:\",string\"`; Number json.Number `json:\",string\"`; Optional *int32 `json:\",string\"`; Omit int32 `json:\"omit,string,omitempty\"`; Values []int `json:\",string\"`\n" +
 		"}\n")
 }
 
@@ -148,6 +157,134 @@ func TestGenerateGooseStructMapperSourceOmitEmpty(t *testing.T) {
 		if !strings.Contains(generated, want) {
 			t.Errorf("generated mapper missing %q:\n%s", want, generated)
 		}
+	}
+}
+
+func TestGenerateGooseStructMapperSourceStringOption(t *testing.T) {
+	generated, err := GenerateGooseStructMapperSource(gooseMapperStringOptionFixtureSource(), GooseStructMapperOptions{
+		TypeName:      "StringOptions",
+		GooseTypeName: "StringOptionRecord",
+	})
+	if err != nil {
+		t.Fatalf("GenerateGooseStructMapperSource with string option: %v", err)
+	}
+	for _, want := range []string{
+		"X::AnyToJson(encoded_0)",
+		"X::AnyFloat32(value.Ratio)",
+		"X::AnyString(quoted_text_0)",
+		"X::AnyFromJsonExact(quoted_text_5)",
+		"X::AnyJsonNumber(number_source_6)",
+		"X::AnyJsonNumber(quoted_text_6)",
+		"X::AnyString(number_text_6)",
+		"X::AnyArrayBegin()",
+	} {
+		if !strings.Contains(generated, want) {
+			t.Errorf("generated mapper missing %q:\n%s", want, generated)
+		}
+	}
+	fixture, err := os.ReadFile("StructMapperStringOption_test.goose")
+	if err != nil {
+		t.Fatalf("read compiled Goose string option fixture: %v", err)
+	}
+	mainStart := bytes.Index(fixture, []byte("fn main() {"))
+	if mainStart < 0 || !bytes.Equal(fixture[:mainStart], []byte(generated)) {
+		t.Fatalf("compiled Goose string option fixture is stale; regenerate its generated section")
+	}
+	msgpackSource := []byte("package p\ntype Wanted struct { Count int64 `msgpack:\",string\"` }\n")
+	msgpackGenerated, err := GenerateGooseStructMapperSource(msgpackSource, GooseStructMapperOptions{
+		TypeName: "Wanted",
+		TagName:  "msgpack",
+	})
+	if err != nil {
+		t.Fatalf("GenerateGooseStructMapperSource with msgpack tags: %v", err)
+	}
+	if strings.Contains(msgpackGenerated, "quoted_text_0") {
+		t.Fatalf("JSON string option unexpectedly affected the msgpack tag namespace:\n%s", msgpackGenerated)
+	}
+}
+
+func TestGooseStructMapperJSONStringOptionOracle(t *testing.T) {
+	type quotedValues struct {
+		Flag      bool        `json:",string"`
+		Signed    int64       `json:",string"`
+		Unsigned  uint64      `json:",string"`
+		Ratio     float32     `json:",string"`
+		WideRatio float64     `json:",string"`
+		Text      string      `json:",string"`
+		Number    json.Number `json:",string"`
+		Omit      int32       `json:"omit,string,omitempty"`
+		Values    []int       `json:",string"`
+		Pointer   *int32      `json:",string"`
+	}
+	pointer := int32(7)
+	value := quotedValues{
+		Flag: true, Signed: -42, Unsigned: ^uint64(0), Ratio: 1e-7, WideRatio: 1e-7,
+		Text: `hello "world"`, Number: json.Number("1.20"), Values: []int{1, 2}, Pointer: &pointer,
+	}
+	encoded, err := json.Marshal(value)
+	if err != nil {
+		t.Fatalf("json.Marshal: %v", err)
+	}
+	const want = `{"Flag":"true","Signed":"-42","Unsigned":"18446744073709551615","Ratio":"1e-7","WideRatio":"1e-7","Text":"\"hello \\\"world\\\"\"","Number":"1.20","Values":[1,2],"Pointer":"7"}`
+	if string(encoded) != want {
+		t.Fatalf("json.Marshal = %s, want %s", encoded, want)
+	}
+	var decoded quotedValues
+	if err := json.Unmarshal(encoded, &decoded); err != nil {
+		t.Fatalf("json.Unmarshal round trip: %v", err)
+	}
+	if decoded.Flag != value.Flag || decoded.Signed != value.Signed || decoded.Unsigned != value.Unsigned ||
+		decoded.Ratio != value.Ratio || decoded.WideRatio != value.WideRatio || decoded.Text != value.Text || decoded.Number != value.Number ||
+		decoded.Omit != value.Omit || !reflect.DeepEqual(decoded.Values, value.Values) || decoded.Pointer == nil || *decoded.Pointer != pointer {
+		t.Fatalf("round trip = %#v, want %#v", decoded, value)
+	}
+	for _, input := range []string{
+		`{"Signed":42}`,
+		`{"Signed":"1.0"}`,
+		`{"Flag":"True"}`,
+		`{"Ratio":"3.5e38"}`,
+		`{"WideRatio":"1e400"}`,
+		`{"Text":"hello"}`,
+		`{"Text":" \"quoted\" "}`,
+		`{"Number":"not-a-number"}`,
+	} {
+		var got quotedValues
+		if err := json.Unmarshal([]byte(input), &got); err == nil {
+			t.Errorf("json.Unmarshal(%s) unexpectedly succeeded", input)
+		}
+	}
+	var permissiveQuotedNumbers struct {
+		Signed int64   `json:",string"`
+		Float  float64 `json:",string"`
+	}
+	if err := json.Unmarshal([]byte(`{"Signed":"00042","Float":"01.25"}`), &permissiveQuotedNumbers); err != nil {
+		t.Fatalf("json.Unmarshal accepts leading zeroes inside quoted numbers: %v", err)
+	}
+	if permissiveQuotedNumbers.Signed != 42 || permissiveQuotedNumbers.Float != 1.25 {
+		t.Fatalf("quoted leading-zero numbers = %#v", permissiveQuotedNumbers)
+	}
+	var plainFloat32 struct {
+		Score float32 `json:"Score"`
+	}
+	if err := json.Unmarshal([]byte(`{"Score":3.5e38}`), &plainFloat32); err == nil {
+		t.Fatal("json.Unmarshal accepted float32 overflow")
+	}
+	emptyNumber, err := json.Marshal(struct {
+		Number json.Number `json:",string"`
+	}{})
+	if err != nil || string(emptyNumber) != `{"Number":"0"}` {
+		t.Fatalf("zero json.Number with string option = %s, %v", emptyNumber, err)
+	}
+	quotedNullPointer := int32(13)
+	quotedNulls := quotedValues{
+		Flag: true, Signed: 42, Unsigned: 43, Ratio: 1.5, WideRatio: 2.5,
+		Text: "keep", Number: json.Number("3.25"), Pointer: &quotedNullPointer,
+	}
+	if err := json.Unmarshal([]byte(`{"Flag":"null","Signed":"null","Unsigned":"null","Ratio":"null","WideRatio":"null","Text":"null","Number":"null","Pointer":"null"}`), &quotedNulls); err != nil {
+		t.Fatalf("json.Unmarshal quoted null values: %v", err)
+	}
+	if !quotedNulls.Flag || quotedNulls.Signed != 42 || quotedNulls.Unsigned != 43 || quotedNulls.Ratio != 1.5 || quotedNulls.WideRatio != 2.5 || quotedNulls.Text != "keep" || quotedNulls.Number != "3.25" || quotedNulls.Pointer != nil {
+		t.Fatalf("quoted null values = %#v", quotedNulls)
 	}
 }
 
@@ -625,7 +762,7 @@ func TestGenerateGooseStructMapperSourceJSONNumber(t *testing.T) {
 	}
 	for _, want := range []string{
 		"Amount:",
-		"X::AnyJsonNumber(value.Amount)",
+		"X::AnyJsonNumber(number_source_0)",
 		"X::AnyAsJsonNumber(item_0)",
 	} {
 		if !strings.Contains(generated, want) {
@@ -1694,6 +1831,16 @@ func TestUpdateGooseStructMapperFixtures(t *testing.T) {
 	if err := updateGooseMapperFixture("StructMapperTime_test.goose", generated, gooseMapperTimeFixtureMain); err != nil {
 		t.Fatal(err)
 	}
+	generated, err = GenerateGooseStructMapperSource(gooseMapperStringOptionFixtureSource(), GooseStructMapperOptions{
+		TypeName:      "StringOptions",
+		GooseTypeName: "StringOptionRecord",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := updateGooseMapperFixture("StructMapperStringOption_test.goose", generated, gooseMapperStringOptionFixtureMain); err != nil {
+		t.Fatal(err)
+	}
 	generated, err = GenerateGooseStructMapperSource(gooseMapperMessagePackFixtureSource(), GooseStructMapperOptions{
 		TypeName:      "TtReply",
 		GooseTypeName: "TtReplyRecord",
@@ -1733,6 +1880,126 @@ func updateGooseMapperFixture(path, generated, newMain string) error {
 	}
 	return os.WriteFile(path, []byte(generated+newMain), 0644)
 }
+
+const gooseMapperStringOptionFixtureMain = `fn main() {
+    var source = StringOptionRecord { .. };
+    source.Flag = true;
+    source.Signed = -42;
+    source.Unsigned = 18446744073709551615;
+    source.Ratio = 1e-7;
+    source.WideRatio = 1e-7;
+    source.Text = "<abc>";
+    source.Number = "1.20";
+    source.Optional = 7;
+    source.hasOptional = true;
+    source.Omit = 9;
+    source.Values.push(1);
+    source.Values.push(2);
+
+    let encoded = StringOptionRecordToAny(source);
+    assert(X::AnyIsValid(encoded));
+    let flag_any, flag_found = X::AnyMapGetString(encoded, "Flag");
+    let flag_text, flag_valid = X::AnyAsString(flag_any);
+    let signed_any, signed_found = X::AnyMapGetString(encoded, "Signed");
+    let signed_text, signed_valid = X::AnyAsString(signed_any);
+    let unsigned_any, unsigned_found = X::AnyMapGetString(encoded, "Unsigned");
+    let unsigned_text, unsigned_valid = X::AnyAsString(unsigned_any);
+    let ratio_any, ratio_found = X::AnyMapGetString(encoded, "Ratio");
+    let ratio_text, ratio_valid = X::AnyAsString(ratio_any);
+    let wide_ratio_any, wide_ratio_found = X::AnyMapGetString(encoded, "WideRatio");
+    let wide_ratio_text, wide_ratio_valid = X::AnyAsString(wide_ratio_any);
+    let text_any, text_found = X::AnyMapGetString(encoded, "Text");
+    let text_text, text_valid = X::AnyAsString(text_any);
+    let number_any, number_found = X::AnyMapGetString(encoded, "Number");
+    let number_text, number_valid = X::AnyAsString(number_any);
+    let omit_any, omit_found = X::AnyMapGetString(encoded, "omit");
+    let omit_text, omit_valid = X::AnyAsString(omit_any);
+    let values_any, values_found = X::AnyMapGetString(encoded, "Values");
+    let values_count, values_valid = X::AnyArrayLen(values_any);
+    assert(flag_found && flag_valid && flag_text == "true");
+    assert(signed_found && signed_valid && signed_text == "-42");
+    assert(unsigned_found && unsigned_valid && unsigned_text == "18446744073709551615");
+    assert(ratio_found && ratio_valid && ratio_text == "1e-7");
+    assert(wide_ratio_found && wide_ratio_valid && wide_ratio_text == "1e-7");
+    assert(text_found && text_valid && text_text == "\"\\u003cabc\\u003e\"");
+    assert(number_found && number_valid && number_text == "1.20");
+    assert(omit_found && omit_valid && omit_text == "9");
+    assert(values_found && values_valid && values_count == 2);
+
+    var zero_source = StringOptionRecord { .. };
+    let zero_any = StringOptionRecordToAny(zero_source);
+    let zero_omit, zero_omit_found = X::AnyMapGetString(zero_any, "omit");
+    let zero_number, zero_number_found = X::AnyMapGetString(zero_any, "Number");
+    let zero_number_text, zero_number_valid = X::AnyAsString(zero_number);
+    assert(!zero_omit_found);
+    assert(zero_number_found && zero_number_valid && zero_number_text == "0");
+
+    let input, input_valid = X::AnyMapFromJson(
+        "{\"Flag\":\"false\",\"Signed\":\"-42\",\"Unsigned\":\"18446744073709551615\",\"Ratio\":\"1.25\",\"WideRatio\":\"1e-7\",\"Text\":\"\\\"\\\\u003cdecoded\\\\u003e\\\"\",\"Number\":\"1.20\",\"Optional\":\"7\",\"omit\":\"9\",\"Values\":[1,2]}",
+    );
+    var decoded = StringOptionRecord { .. };
+    assert(input_valid && StringOptionRecordFromAny(input, decoded));
+    assert(!decoded.Flag && decoded.Signed == -42);
+    assert(decoded.Unsigned == 18446744073709551615 && decoded.Ratio == 1.25 && decoded.WideRatio == 1e-7);
+    assert(decoded.Text == "<decoded>" && decoded.Number == "1.20");
+    assert(decoded.hasOptional && decoded.Optional == 7 && decoded.Omit == 9);
+    assert(decoded.Values.len == 2 && decoded.Values[1] == 2);
+
+    let leading_zero_input, leading_zero_valid = X::AnyMapFromJson(
+        "{\"Signed\":\"00042\",\"Ratio\":\"01.25\"}",
+    );
+    var leading_zero = StringOptionRecord { .. };
+    assert(leading_zero_valid && StringOptionRecordFromAny(leading_zero_input, leading_zero));
+    assert(leading_zero.Signed == 42 && leading_zero.Ratio == 1.25);
+
+    let null_input, null_valid = X::AnyMapFromJson("{\"Flag\":null,\"Optional\":null}");
+    var null_target = StringOptionRecord { .. };
+    null_target.Flag = true;
+    null_target.Optional = 12;
+    null_target.hasOptional = true;
+    assert(null_valid && StringOptionRecordFromAny(null_input, null_target));
+    assert(null_target.Flag && !null_target.hasOptional);
+
+    let quoted_null_input, quoted_null_valid = X::AnyMapFromJson(
+        "{\"Flag\":\"null\",\"Signed\":\"null\",\"Unsigned\":\"null\",\"Ratio\":\"null\",\"WideRatio\":\"null\",\"Text\":\"null\",\"Number\":\"null\",\"Optional\":\"null\"}",
+    );
+    var quoted_null_target = StringOptionRecord { .. };
+    quoted_null_target.Flag = true;
+    quoted_null_target.Signed = 42;
+    quoted_null_target.Unsigned = 43;
+    quoted_null_target.Ratio = 1.5;
+    quoted_null_target.WideRatio = 2.5;
+    quoted_null_target.Text = "keep";
+    quoted_null_target.Number = "3.25";
+    quoted_null_target.Optional = 13;
+    quoted_null_target.hasOptional = true;
+    assert(quoted_null_valid && StringOptionRecordFromAny(quoted_null_input, quoted_null_target));
+    assert(quoted_null_target.Flag && quoted_null_target.Signed == 42 && quoted_null_target.Unsigned == 43);
+    assert(quoted_null_target.Ratio == 1.5 && quoted_null_target.WideRatio == 2.5);
+    assert(quoted_null_target.Text == "keep" && quoted_null_target.Number == "3.25");
+    assert(!quoted_null_target.hasOptional);
+
+    let bad_integer, bad_integer_valid = X::AnyMapFromJson("{\"Signed\":\"1.0\"}");
+    let bad_bool, bad_bool_valid = X::AnyMapFromJson("{\"Flag\":\"True\"}");
+    let bad_text, bad_text_valid = X::AnyMapFromJson("{\"Text\":\"plain\"}");
+    let bad_text_whitespace, bad_text_whitespace_valid = X::AnyMapFromJson("{\"Text\":\" \\\"quoted\\\" \"}");
+    let bad_number, bad_number_valid = X::AnyMapFromJson("{\"Number\":\"01\"}");
+    let overflow_float, overflow_float_valid = X::AnyMapFromJson("{\"Ratio\":\"3.5e38\"}");
+    let overflow_wide_float, overflow_wide_float_valid = X::AnyMapFromJson("{\"WideRatio\":\"1e400\"}");
+    let unwrapped_integer, unwrapped_integer_valid = X::AnyMapFromJson("{\"Signed\":42}");
+    var preserved = StringOptionRecord { .. };
+    preserved.Signed = 77;
+    assert(bad_integer_valid && !StringOptionRecordFromAny(bad_integer, preserved));
+    assert(bad_bool_valid && !StringOptionRecordFromAny(bad_bool, preserved));
+    assert(bad_text_valid && !StringOptionRecordFromAny(bad_text, preserved));
+    assert(bad_text_whitespace_valid && !StringOptionRecordFromAny(bad_text_whitespace, preserved));
+    assert(bad_number_valid && !StringOptionRecordFromAny(bad_number, preserved));
+    assert(overflow_float_valid && !StringOptionRecordFromAny(overflow_float, preserved));
+    assert(overflow_wide_float_valid && !StringOptionRecordFromAny(overflow_wide_float, preserved));
+    assert(unwrapped_integer_valid && !StringOptionRecordFromAny(unwrapped_integer, preserved));
+    assert(preserved.Signed == 77);
+    print("Gotro Goose JSON string-tag mapper tests: ok");
+}`
 
 func TestGenerateGooseStructMapperSourceRejectsUnsupportedInput(t *testing.T) {
 	tests := []struct {

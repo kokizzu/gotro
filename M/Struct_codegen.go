@@ -32,6 +32,7 @@ type gooseStructMapperField struct {
 	pointer      bool
 	pointerDepth int
 	omitEmpty    bool
+	quoted       bool
 	min          string
 	max          string
 	length       int
@@ -87,6 +88,9 @@ type gooseStructMapperContext struct {
 // supported field kinds. Multi-level pointer fields with `omitempty` and
 // direct json.RawMessage fields with `omitempty` are rejected because the
 // generated representation cannot preserve the distinction those cases need.
+// For the json tag, `string` is honored for bool, numeric, string, and
+// encoding/json.Number fields, including pointer fields; unsupported field
+// shapes ignore it as encoding/json does.
 // Unexported fields and fields tagged `-` in the selected namespace are skipped.
 // Unsupported types return an error so fields never silently disappear.
 func GenerateGooseStructMapperSource(source []byte, options GooseStructMapperOptions) (string, error) {
@@ -243,34 +247,37 @@ func gooseMapperRelatedImport(xImportPath, packageName string) string {
 	return base + packageName + ref
 }
 
-func gooseMapperFieldKey(tag *ast.BasicLit, name, tagName string) (string, bool, bool, error) {
+func gooseMapperFieldKey(tag *ast.BasicLit, name, tagName string) (string, bool, bool, bool, error) {
 	if tag == nil {
-		return name, false, false, nil
+		return name, false, false, false, nil
 	}
 	text, err := strconv.Unquote(tag.Value)
 	if err != nil {
-		return "", false, false, fmt.Errorf("invalid struct tag: %w", err)
+		return "", false, false, false, fmt.Errorf("invalid struct tag: %w", err)
 	}
 	value, found := reflect.StructTag(text).Lookup(tagName)
 	if !found {
-		return name, false, false, nil
+		return name, false, false, false, nil
 	}
 	options := strings.Split(value, ",")
 	key := options[0]
 	omitEmpty := false
+	quoted := false
 	for _, option := range options[1:] {
 		if option == "omitempty" {
 			omitEmpty = true
-			break
+		}
+		if option == "string" {
+			quoted = true
 		}
 	}
 	if key == "-" {
-		return "", true, omitEmpty, nil
+		return "", true, omitEmpty, quoted, nil
 	}
 	if key == "" {
 		key = name
 	}
-	return key, false, omitEmpty, nil
+	return key, false, omitEmpty, quoted, nil
 }
 
 func (mapper *gooseStructMapperContext) collectStruct(goName, gooseName string) (*gooseStructMapperStruct, error) {
@@ -308,7 +315,7 @@ func (mapper *gooseStructMapperContext) collectStruct(goName, gooseName string) 
 			if !ast.IsExported(name.Name) {
 				continue
 			}
-			key, skip, omitEmpty, err := gooseMapperFieldKey(field.Tag, name.Name, mapper.tagName)
+			key, skip, omitEmpty, quoted, err := gooseMapperFieldKey(field.Tag, name.Name, mapper.tagName)
 			if err != nil {
 				return nil, fmt.Errorf("Goose struct mapper %s field %s: %w", goName, name.Name, err)
 			}
@@ -334,6 +341,7 @@ func (mapper *gooseStructMapperContext) collectStruct(goName, gooseName string) 
 			mappedField.name = name.Name
 			mappedField.key = key
 			mappedField.omitEmpty = omitEmpty
+			mappedField.quoted = mapper.tagName == "json" && quoted && (mappedField.kind == "bool" || mappedField.kind == "int" || mappedField.kind == "uint" || mappedField.kind == "float" || mappedField.kind == "string" || mappedField.kind == "json_number")
 			mapped.fields = append(mapped.fields, mappedField)
 		}
 	}
@@ -750,10 +758,24 @@ func gooseMapperWriteConverters(output *strings.Builder, mapped *gooseStructMapp
 			fmt.Fprintf(output, "    if found_%d {\n", index)
 			fmt.Fprintf(output, "        if X::AnyIsNull(item_%d) { present_%d = false; }\n", index, index)
 			fmt.Fprintf(output, "        else {\n")
-			if err := gooseMapperEmitDecode(output, field, fmt.Sprintf("item_%d", index), fmt.Sprintf("mapped_%d", index), &sequence, "            ", "false"); err != nil {
-				return err
+			if field.quoted {
+				quotedText := fmt.Sprintf("pointer_quoted_text_%d", index)
+				quotedValid := fmt.Sprintf("pointer_quoted_valid_%d", index)
+				fmt.Fprintf(output, "            let %s, %s = X::AnyAsString(item_%d);\n", quotedText, quotedValid, index)
+				fmt.Fprintf(output, "            if !%s { return false; }\n", quotedValid)
+				fmt.Fprintf(output, "            if %s == \"null\" { present_%d = false; }\n", quotedText, index)
+				fmt.Fprintf(output, "            else {\n")
+				if err := gooseMapperEmitDecode(output, field, fmt.Sprintf("item_%d", index), fmt.Sprintf("mapped_%d", index), &sequence, "                ", "false"); err != nil {
+					return err
+				}
+				fmt.Fprintf(output, "                present_%d = true;\n", index)
+				fmt.Fprintf(output, "            }\n")
+			} else {
+				if err := gooseMapperEmitDecode(output, field, fmt.Sprintf("item_%d", index), fmt.Sprintf("mapped_%d", index), &sequence, "            ", "false"); err != nil {
+					return err
+				}
+				fmt.Fprintf(output, "            present_%d = true;\n", index)
 			}
-			fmt.Fprintf(output, "            present_%d = true;\n", index)
 			output.WriteString("        }\n    }\n")
 		} else if field.kind == "slice" || field.kind == "string_slice" ||
 			field.kind == "struct_slice" || field.kind == "map" || field.kind == "dynamic_array" || field.kind == "fixed_dynamic_array" {
@@ -792,10 +814,39 @@ func gooseMapperEmitEncode(output *strings.Builder, field gooseStructMapperField
 	switch field.kind {
 	case "string", "binary", "bool", "int", "uint", "float", "timestamp":
 		fmt.Fprintf(output, "%slet %s = %s;\n", indent, result, gooseMapperEncodeScalar(field, value))
+		if field.quoted {
+			quotedText := fmt.Sprintf("quoted_text_%d", index)
+			quotedValid := fmt.Sprintf("quoted_valid_%d", index)
+			quotedValue := fmt.Sprintf("quoted_value_%d", index)
+			declaration := "let"
+			if field.kind == "float" {
+				declaration = "var"
+			}
+			fmt.Fprintf(output, "%s%s %s, %s = X::AnyToJson(%s);\n", indent, declaration, quotedText, quotedValid, result)
+			fmt.Fprintf(output, "%sif !%s { %s }\n", indent, quotedValid, failureReturn)
+			if field.kind == "float" {
+				fmt.Fprintf(output, "%sif %s.len >= 5 && %s[%s.len - 4] == 'e' && %s[%s.len - 3] == '-' && %s[%s.len - 2] == '0' {\n", indent, quotedText, quotedText, quotedText, quotedText, quotedText, quotedText, quotedText)
+				fmt.Fprintf(output, "%s    %s[%s.len - 2] = %s[%s.len - 1]; %s.pop();\n", indent, quotedText, quotedText, quotedText, quotedText, quotedText)
+				fmt.Fprintf(output, "%s}\n", indent)
+			}
+			fmt.Fprintf(output, "%slet %s = X::AnyString(%s);\n", indent, quotedValue, quotedText)
+			result = quotedValue
+		}
 	case "json_number":
+		numberSource := fmt.Sprintf("number_source_%d", index)
+		fmt.Fprintf(output, "%slet %s = if %s.len == 0 { \"0\" } else { %s };\n", indent, numberSource, value, value)
 		valid := fmt.Sprintf("valid_%d", index)
-		fmt.Fprintf(output, "%slet %s, %s = X::AnyJsonNumber(%s);\n", indent, result, valid, value)
+		fmt.Fprintf(output, "%slet %s, %s = X::AnyJsonNumber(%s);\n", indent, result, valid, numberSource)
 		fmt.Fprintf(output, "%sif !%s { %s }\n", indent, valid, failureReturn)
+		if field.quoted {
+			numberText := fmt.Sprintf("number_text_%d", index)
+			numberValid := fmt.Sprintf("number_valid_%d", index)
+			quotedValue := fmt.Sprintf("quoted_value_%d", index)
+			fmt.Fprintf(output, "%slet %s, %s = X::AnyAsJsonNumber(%s);\n", indent, numberText, numberValid, result)
+			fmt.Fprintf(output, "%sif !%s { %s }\n", indent, numberValid, failureReturn)
+			fmt.Fprintf(output, "%slet %s = X::AnyString(%s);\n", indent, quotedValue, numberText)
+			result = quotedValue
+		}
 	case "json_raw_message":
 		valid := fmt.Sprintf("valid_%d", index)
 		fmt.Fprintf(output, "%slet %s, %s = X::AnyFromJsonExact(%s);\n", indent, result, valid, value)
@@ -942,6 +993,9 @@ func gooseMapperEncodeScalar(field gooseStructMapperField, value string) string 
 	case "uint":
 		return "X::AnyUInt(" + value + ")"
 	case "float":
+		if field.gooseType == "f32" {
+			return "X::AnyFloat32(" + value + ")"
+		}
 		return "X::AnyFloat(" + value + ")"
 	case "timestamp":
 		return "X::AnyTimestamp(" + value + ")"
@@ -956,13 +1010,51 @@ func gooseMapperEmitDecode(output *strings.Builder, field gooseStructMapperField
 	failureReturn := "return " + failure + ";"
 	switch field.kind {
 	case "string", "binary", "bool", "int", "uint", "float":
-		gooseMapperDecodeScalar(output, field, source, target, index, indent, failure)
+		if field.quoted {
+			fmt.Fprintf(output, "%sif !X::AnyIsNull(%s) {\n", indent, source)
+			body := indent + "    "
+			quotedText := fmt.Sprintf("quoted_text_%d", index)
+			quotedValid := fmt.Sprintf("quoted_valid_%d", index)
+			fmt.Fprintf(output, "%slet %s, %s = X::AnyAsString(%s);\n", body, quotedText, quotedValid, source)
+			fmt.Fprintf(output, "%sif !%s { %s }\n", body, quotedValid, failureReturn)
+			decodeBody := body + "    "
+			fmt.Fprintf(output, "%sif %s != \"null\" {\n", body, quotedText)
+			if err := gooseMapperDecodeQuotedScalar(output, field, quotedText, target, index, decodeBody, failure); err != nil {
+				return err
+			}
+			fmt.Fprintf(output, "%s}\n", body)
+			fmt.Fprintf(output, "%s}\n", indent)
+		} else {
+			gooseMapperDecodeScalar(output, field, source, target, index, indent, failure)
+		}
 	case "json_number":
-		decoded := fmt.Sprintf("decoded_%d", index)
-		valid := fmt.Sprintf("valid_%d", index)
-		fmt.Fprintf(output, "%slet %s, %s = X::AnyAsJsonNumber(%s);\n", indent, decoded, valid, source)
-		fmt.Fprintf(output, "%sif !%s { %s }\n", indent, valid, failureReturn)
-		fmt.Fprintf(output, "%s%s = str(%s);\n", indent, target, decoded)
+		if field.quoted {
+			fmt.Fprintf(output, "%sif !X::AnyIsNull(%s) {\n", indent, source)
+			body := indent + "    "
+			quotedText := fmt.Sprintf("quoted_text_%d", index)
+			quotedValid := fmt.Sprintf("quoted_valid_%d", index)
+			numberValue := fmt.Sprintf("number_value_%d", index)
+			numberValid := fmt.Sprintf("number_valid_%d", index)
+			decoded := fmt.Sprintf("decoded_%d", index)
+			decodedValid := fmt.Sprintf("valid_%d", index)
+			fmt.Fprintf(output, "%slet %s, %s = X::AnyAsString(%s);\n", body, quotedText, quotedValid, source)
+			fmt.Fprintf(output, "%sif !%s { %s }\n", body, quotedValid, failureReturn)
+			fmt.Fprintf(output, "%sif %s != \"null\" {\n", body, quotedText)
+			numberBody := body + "    "
+			fmt.Fprintf(output, "%slet %s, %s = X::AnyJsonNumber(%s);\n", numberBody, numberValue, numberValid, quotedText)
+			fmt.Fprintf(output, "%sif !%s { %s }\n", numberBody, numberValid, failureReturn)
+			fmt.Fprintf(output, "%slet %s, %s = X::AnyAsJsonNumber(%s);\n", numberBody, decoded, decodedValid, numberValue)
+			fmt.Fprintf(output, "%sif !%s { %s }\n", numberBody, decodedValid, failureReturn)
+			fmt.Fprintf(output, "%s%s = str(%s);\n", numberBody, target, decoded)
+			fmt.Fprintf(output, "%s}\n", body)
+			fmt.Fprintf(output, "%s}\n", indent)
+		} else {
+			decoded := fmt.Sprintf("decoded_%d", index)
+			valid := fmt.Sprintf("valid_%d", index)
+			fmt.Fprintf(output, "%slet %s, %s = X::AnyAsJsonNumber(%s);\n", indent, decoded, valid, source)
+			fmt.Fprintf(output, "%sif !%s { %s }\n", indent, valid, failureReturn)
+			fmt.Fprintf(output, "%s%s = str(%s);\n", indent, target, decoded)
+		}
 	case "json_raw_message":
 		decoded := fmt.Sprintf("decoded_%d", index)
 		valid := fmt.Sprintf("valid_%d", index)
@@ -1387,6 +1479,13 @@ func gooseMapperDecodeScalar(output *strings.Builder, field gooseStructMapperFie
 	if field.kind == "uint" && field.max != "" {
 		fmt.Fprintf(output, "%sif %s > %s { %s }\n", indent, decoded, field.max, failureReturn)
 	}
+	if field.kind == "float" {
+		if field.gooseType == "f32" {
+			fmt.Fprintf(output, "%sif %s != %s || %s < -3.4028234663852886e38 || %s > 3.4028234663852886e38 { %s }\n", indent, decoded, decoded, decoded, decoded, failureReturn)
+		} else if field.gooseType == "f64" {
+			fmt.Fprintf(output, "%sif %s != %s || %s < -1.7976931348623157e308 || %s > 1.7976931348623157e308 { %s }\n", indent, decoded, decoded, decoded, decoded, failureReturn)
+		}
+	}
 	assign := decoded
 	switch field.kind {
 	case "string", "binary":
@@ -1397,6 +1496,64 @@ func gooseMapperDecodeScalar(output *strings.Builder, field gooseStructMapperFie
 		}
 	}
 	fmt.Fprintf(output, "%s%s = %s;\n", indent, target, assign)
+}
+
+func gooseMapperDecodeQuotedScalar(output *strings.Builder, field gooseStructMapperField, source, target string, index int, indent, failure string) error {
+	failureReturn := "return " + failure + ";"
+	switch field.kind {
+	case "string":
+		fmt.Fprintf(output, "%sif %s.len < 2 { %s }\n", indent, source, failureReturn)
+		fmt.Fprintf(output, "%sif %s[0] != '\"' || %s[%s.len - 1] != '\"' { %s }\n", indent, source, source, source, failureReturn)
+		decodedJSON := fmt.Sprintf("decoded_json_%d", index)
+		decodedJSONValid := fmt.Sprintf("decoded_json_valid_%d", index)
+		fmt.Fprintf(output, "%slet %s, %s = X::AnyFromJsonExact(%s);\n", indent, decodedJSON, decodedJSONValid, source)
+		fmt.Fprintf(output, "%sif !%s { %s }\n", indent, decodedJSONValid, failureReturn)
+		unquotedField := field
+		unquotedField.quoted = false
+		gooseMapperDecodeScalar(output, unquotedField, decodedJSON, target, index, indent, failure)
+	case "bool":
+		fmt.Fprintf(output, "%sif %s == \"true\" { %s = true; }\n", indent, source, target)
+		fmt.Fprintf(output, "%selse if %s == \"false\" { %s = false; }\n", indent, source, target)
+		fmt.Fprintf(output, "%selse { %s }\n", indent, failureReturn)
+	case "int", "uint", "float":
+		decoded := fmt.Sprintf("decoded_%d", index)
+		valid := fmt.Sprintf("valid_%d", index)
+		parseFunction := "parse_int"
+		if field.kind == "uint" {
+			parseFunction = "parse_uint"
+		} else if field.kind == "float" {
+			parseFunction = "parse_flt"
+		}
+		if field.kind == "int" || field.kind == "uint" {
+			fmt.Fprintf(output, "%sif %s.len == 0 || (%s[0] != '-' && (%s[0] < '0' || %s[0] > '9')) { %s }\n", indent, source, source, source, source, failureReturn)
+			fmt.Fprintf(output, "%slet %s, %s = %s(%s, 10);\n", indent, decoded, valid, parseFunction, source)
+		} else {
+			fmt.Fprintf(output, "%sif %s.len == 0 || (%s[0] != '-' && (%s[0] < '0' || %s[0] > '9')) { %s }\n", indent, source, source, source, source, failureReturn)
+			fmt.Fprintf(output, "%slet %s, %s = parse_flt(%s);\n", indent, decoded, valid, source)
+		}
+		fmt.Fprintf(output, "%sif !%s { %s }\n", indent, valid, failureReturn)
+		if field.kind == "int" && field.min != "" {
+			fmt.Fprintf(output, "%sif %s < %s || %s > %s { %s }\n", indent, decoded, field.min, decoded, field.max, failureReturn)
+		}
+		if field.kind == "uint" && field.max != "" {
+			fmt.Fprintf(output, "%sif %s > %s { %s }\n", indent, decoded, field.max, failureReturn)
+		}
+		if field.kind == "float" {
+			if field.gooseType == "f32" {
+				fmt.Fprintf(output, "%sif %s != %s || %s < -3.4028234663852886e38 || %s > 3.4028234663852886e38 { %s }\n", indent, decoded, decoded, decoded, decoded, failureReturn)
+			} else if field.gooseType == "f64" {
+				fmt.Fprintf(output, "%sif %s != %s || %s < -1.7976931348623157e308 || %s > 1.7976931348623157e308 { %s }\n", indent, decoded, decoded, decoded, decoded, failureReturn)
+			}
+		}
+		assign := decoded
+		if field.gooseType != "i64" && field.gooseType != "u64" && field.gooseType != "f64" {
+			assign += " as! " + field.gooseType
+		}
+		fmt.Fprintf(output, "%s%s = %s;\n", indent, target, assign)
+	default:
+		return fmt.Errorf("json string option is not supported for field kind %s", field.kind)
+	}
+	return nil
 }
 
 func gooseMapperZeroValue(field gooseStructMapperField) string {
