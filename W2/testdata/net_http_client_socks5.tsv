@@ -1,4 +1,5 @@
-# name|target scheme|target host|method|target path|status|sentinel header|sentinel value|proxy URL scheme
-http-ip|http|127.0.0.1|HEAD|/socks5/http-ip|200|X-Sentinel|socks5-http-ip-ok|socks5
-http-domain|http|localhost|HEAD|/socks5/http-domain|200|X-Sentinel|socks5-http-domain-ok|socks5h
-https-ip|https|127.0.0.1|HEAD|/socks5/https-ip|200|X-Sentinel|socks5-https-ip-ok|socks5h
+# name|target scheme|target host|method|target path|status|sentinel header|sentinel value|proxy URL scheme|proxy username|proxy password
+http-ip|http|127.0.0.1|HEAD|/socks5/http-ip|200|X-Sentinel|socks5-http-ip-ok|socks5|-|-
+http-domain|http|localhost|HEAD|/socks5/http-domain|200|X-Sentinel|socks5-http-domain-ok|socks5h|-|-
+https-ip|https|127.0.0.1|HEAD|/socks5/https-ip|200|X-Sentinel|socks5-https-ip-ok|socks5h|-|-
+http-auth|http|127.0.0.1|HEAD|/socks5/http-auth|200|X-Sentinel|socks5-http-auth-ok|socks5|test%40user|p%3Ass

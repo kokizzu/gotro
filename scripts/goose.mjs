@@ -5802,6 +5802,7 @@ async function runW2Socks5Integration() {
   const serverErrors = [];
   const tunnelRequests = [];
   const targetRequests = [];
+  let rejectedAuthCount = 0;
   const timeoutResponseClosures = [];
   const sockets = new Set();
   let child = null;
@@ -5846,22 +5847,47 @@ async function runW2Socks5Integration() {
     client.on('error', () => {});
     let pending = Buffer.alloc(0);
     let stage = 0;
+    let authenticated = false;
     const onData = (chunk) => {
       pending = Buffer.concat([pending, chunk]);
-      while (stage < 2) {
+      while (stage < 3) {
         if (stage === 0) {
           if (pending.length < 2) return;
           const methodCount = pending[1];
           if (pending.length < 2 + methodCount) return;
           const methods = pending.subarray(2, 2 + methodCount);
-          if (pending[0] !== 5 || !methods.includes(0)) {
+          const method = pending[0] === 5 && methods.includes(2) ? 2
+            : pending[0] === 5 && methods.includes(0) ? 0 : 0xff;
+          if (method === 0xff) {
             client.write(Buffer.from([5, 0xff]));
             client.destroy();
             return;
           }
           pending = pending.subarray(2 + methodCount);
-          client.write(Buffer.from([5, 0]));
-          stage = 1;
+          client.write(Buffer.from([5, method]));
+          authenticated = method === 2;
+          stage = method === 2 ? 1 : 2;
+          continue;
+        }
+        if (stage === 1) {
+          if (pending.length < 2) return;
+          const usernameLength = pending[1];
+          if (pending.length < 2 + usernameLength + 1) return;
+          const passwordLengthAt = 2 + usernameLength;
+          const passwordLength = pending[passwordLengthAt];
+          const authLength = passwordLengthAt + 1 + passwordLength;
+          if (pending.length < authLength) return;
+          const username = pending.subarray(2, passwordLengthAt).toString('utf8');
+          const password = pending.subarray(passwordLengthAt + 1, authLength).toString('utf8');
+          if (pending[0] !== 1 || username !== 'test@user' || password !== 'p:ss') {
+            rejectedAuthCount++;
+            client.write(Buffer.from([1, 1]));
+            client.destroy();
+            return;
+          }
+          pending = pending.subarray(authLength);
+          client.write(Buffer.from([1, 0]));
+          stage = 2;
           continue;
         }
         if (pending.length < 4) return;
@@ -5909,8 +5935,8 @@ async function runW2Socks5Integration() {
           client.destroy();
           return;
         }
-        tunnelRequests.push({ scheme: targetFields[1], host, port, addressType });
-        stage = 2;
+        tunnelRequests.push({ scheme: targetFields[1], host, port, addressType, authenticated });
+        stage = 3;
         client.pause();
         client.removeListener('data', onData);
         const target = net.connect({ host: '127.0.0.1', port });
@@ -5989,16 +6015,24 @@ async function runW2Socks5Integration() {
       new Promise((resolve) => setTimeout(() => resolve(false), 3000)),
     ]);
     if (!clientTimeoutClosed) throw new Error('SOCKS5 target sockets did not close after Client.Timeout');
-    if (rows.length !== 3 || targetRequests.length !== rows.length + 3 || tunnelRequests.length !== rows.length + 3 || serverErrors.length > 0) {
+    if (rows.length !== 4 || targetRequests.length !== rows.length + 3 || tunnelRequests.length !== rows.length + 3 || serverErrors.length > 0) {
       throw new Error(`SOCKS5 integration rows/tunnels/target requests = ${rows.length}/${JSON.stringify(tunnelRequests)}/${JSON.stringify(targetRequests)}; errors=${serverErrors.join('; ')}`);
     }
     for (const fields of rows) {
       const wantAddressType = fields[2] === 'localhost' ? 3 : 1;
-      const wantTunnelCount = fields[1] === 'http' && fields[2] === '127.0.0.1' ? 2 : 1;
+      const authenticatedTunnelCount = rows.filter((candidate) => candidate[1] === fields[1] &&
+        candidate[2] === fields[2] && candidate[9] !== '-').length;
+      const wantTunnelCount = (fields[1] === 'http' && fields[2] === '127.0.0.1' ? 2 : 1) + authenticatedTunnelCount;
       if (tunnelRequests.filter((request) => request.scheme === fields[1] && request.host === fields[2] && request.addressType === wantAddressType).length !== wantTunnelCount ||
           targetRequests.filter((request) => request.name === fields[0] && request.method === fields[3] && request.path === fields[4]).length !== 1) {
         throw new Error(`SOCKS5 ${fields[0]} did not traverse the expected verified tunnel count ${wantTunnelCount}: ${JSON.stringify({ tunnelRequests, targetRequests })}`);
       }
+    }
+    if (tunnelRequests.filter((request) => request.authenticated).length !== 1) {
+      throw new Error('SOCKS5 username/password authentication was not exercised exactly once');
+    }
+    if (rejectedAuthCount !== 1) {
+      throw new Error(`SOCKS5 invalid credentials were rejected ${rejectedAuthCount} times, want once`);
     }
     if (tunnelRequests.filter((request) => request.host === 'proxyenv.test' && request.addressType === 3).length !== 2 ||
         targetRequests.filter((request) => request.name === 'proxy-environment').length !== 1) {

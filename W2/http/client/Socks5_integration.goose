@@ -41,10 +41,19 @@ fn main() {
         let line = lines[line_index];
         if line.len == 0 || line[0] == '#' { continue; }
         let fields = S::Split(line, "|");
-        assert(fields.len == 9);
+        assert(fields.len == 11);
         let target_port = if fields[1] == "http" { http_port } else { tls_port };
         let target_url = str(fields[1], "://", fields[2], ":", target_port, fields[4]);
-        let proxy_url = str(fields[8], "://127.0.0.1:", socks_port);
+        var proxy_url: u8[>..] = [];
+        proxy_url.append(fields[8]);
+        proxy_url.append("://");
+        if fields[9] != "-" {
+            proxy_url.append(fields[9]);
+            proxy_url.append(":");
+            proxy_url.append(fields[10]);
+            proxy_url.append("@");
+        }
+        format(proxy_url, "127.0.0.1:", socks_port);
         var response = http::ClientResponse { .. };
         var request_error = http::Error { .. };
         if fields[1] == "https" {
@@ -67,7 +76,16 @@ fn main() {
         assert(response.body.len == 0);
         cases++;
     }
-    assert(cases == 3);
+    assert(cases == 4);
+
+    var rejected_auth_session = http::session(5000);
+    let rejected_auth_url = str("http://127.0.0.1:", http_port, "/socks5/http-auth");
+    let rejected_auth_response, rejected_auth_error = W2HttpClient::DoWithSOCKS5Proxy(
+        rejected_auth_session, "HEAD", rejected_auth_url,
+        str("socks5://bad:credential@127.0.0.1:", socks_port), [], "", "",
+    );
+    assert(rejected_auth_response.status == 0 && rejected_auth_error.call == "SOCKS5 authentication");
+    http::free(rejected_auth_session);
 
     var environment_session = http::session(5000);
     let environment_url = str("http://proxyenv.test:", http_port, "/socks5/proxy-env");

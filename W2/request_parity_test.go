@@ -5082,7 +5082,7 @@ func TestW2SharedNetHTTPClientHTTPProxyParity(t *testing.T) {
 }
 
 func TestW2SharedNetHTTPClientSOCKS5ProxyParity(t *testing.T) {
-	rows := readDelimitedParityRows(t, "net_http_client_socks5.tsv", 9, "|")
+	rows := readDelimitedParityRows(t, "net_http_client_socks5.tsv", 11, "|")
 	proxyURL, stopProxy := startW2SOCKS5Proxy(t)
 	defer stopProxy()
 
@@ -5104,7 +5104,11 @@ func TestW2SharedNetHTTPClientSOCKS5ProxyParity(t *testing.T) {
 			}
 			defer target.Close()
 
-			caseProxyURL := strings.Replace(proxyURL, "socks5://", fields[8]+"://", 1)
+			proxyAuthority := strings.TrimPrefix(proxyURL, "socks5://")
+			if fields[9] != "-" {
+				proxyAuthority = fields[9] + ":" + fields[10] + "@" + proxyAuthority
+			}
+			caseProxyURL := fields[8] + "://" + proxyAuthority
 			parsedProxy, err := url.Parse(caseProxyURL)
 			if err != nil {
 				t.Fatalf("parse SOCKS5 proxy URL: %v", err)
@@ -9306,15 +9310,57 @@ func serveW2SOCKS5Connection(t *testing.T, client net.Conn) {
 		return
 	}
 	noAuth := slices.Contains(methods, byte(0))
-	method := byte(0)
-	if !noAuth {
-		method = 0xff
+	usernamePassword := slices.Contains(methods, byte(2))
+	method := byte(0xff)
+	if usernamePassword {
+		method = 2
+	} else if noAuth {
+		method = 0
 	}
-	if _, err := client.Write([]byte{5, method}); err != nil || !noAuth {
+	if _, err := client.Write([]byte{5, method}); err != nil || method == 0xff {
 		if err != nil {
 			t.Errorf("write SOCKS5 method selection: %v", err)
 		}
 		return
+	}
+	if method == 2 {
+		var authHeader [2]byte
+		if _, err := io.ReadFull(client, authHeader[:]); err != nil {
+			t.Errorf("read SOCKS5 username/password header: %v", err)
+			return
+		}
+		username := make([]byte, int(authHeader[1]))
+		if authHeader[0] != 1 || len(username) == 0 {
+			t.Errorf("SOCKS5 username/password header = %v, want version 1 and nonempty username", authHeader)
+			return
+		}
+		if _, err := io.ReadFull(client, username); err != nil {
+			t.Errorf("read SOCKS5 username: %v", err)
+			return
+		}
+		var passwordLength [1]byte
+		if _, err := io.ReadFull(client, passwordLength[:]); err != nil {
+			t.Errorf("read SOCKS5 password length: %v", err)
+			return
+		}
+		password := make([]byte, int(passwordLength[0]))
+		if len(password) == 0 {
+			t.Errorf("SOCKS5 password is empty, want the shared authenticated test credential")
+			return
+		}
+		if _, err := io.ReadFull(client, password); err != nil {
+			t.Errorf("read SOCKS5 password: %v", err)
+			return
+		}
+		if string(username) != "test@user" || string(password) != "p:ss" {
+			t.Errorf("SOCKS5 credentials did not match the percent-decoded shared fixture")
+			_, _ = client.Write([]byte{1, 1})
+			return
+		}
+		if _, err := client.Write([]byte{1, 0}); err != nil {
+			t.Errorf("write SOCKS5 authentication success: %v", err)
+			return
+		}
 	}
 
 	var request [4]byte

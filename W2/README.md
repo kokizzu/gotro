@@ -689,17 +689,19 @@ closes the proxy socket, matching the cleanup behavior in
 `TestTransportProxyHTTPSConnectLeak`; the external Go parity test uses a
 short dialer read deadline because that Go test shortens an internal timer
 through a private hook, while Goose uses its session read timeout.
-`DoWithSOCKS5Proxy` supports `socks5://` and `socks5h://` URLs with the no-auth
-method for HTTP/1 requests. It sends IP literals as SOCKS address bytes and
-hostnames as domain names for proxy-side resolution; HTTPS uses the session's
-TLS trust and hostname checks. Each request opens a fresh tunnel. Username and
-password authentication and HTTP/2 are not implemented.
+`DoWithSOCKS5Proxy` supports `socks5://` and `socks5h://` URLs with either the
+no-auth method or RFC 1929 username/password authentication from URL userinfo.
+Userinfo is percent-decoded before authentication, and each credential must be
+1–255 bytes. It sends IP literals as SOCKS address bytes and hostnames as domain
+names for proxy-side resolution; HTTPS uses the session's TLS trust and
+hostname checks. Each request opens a fresh tunnel; HTTP/2 is not implemented.
 Shared Go/Goose cases cover HTTP and HTTPS proxies for HTTP targets, a
 `TestTransportProxy`-style CONNECT for GET and HEAD, target trust and hostname
 failures, static and callback-selected CONNECT-only headers, proxy URL
-credentials, and a proxy's 407 rejection. Three SOCKS5 cases cover HTTP over
-IPv4, HTTP with a DNS hostname, and HTTPS over IPv4, matching the HTTP/1 part of
-Go's `TestSOCKS5Proxy`. `ProxyFromEnvironment` reads `HTTP_PROXY`,
+credentials, and a proxy's 407 rejection. Four SOCKS5 cases cover HTTP over
+IPv4, HTTP with a DNS hostname, HTTPS over IPv4, and percent-decoded RFC 1929
+credentials, matching the HTTP/1 part of Go's `TestSOCKS5Proxy`.
+`ProxyFromEnvironment` reads `HTTP_PROXY`,
 `HTTPS_PROXY`, and `NO_PROXY`, preferring uppercase values and falling back to
 lowercase. It defaults a proxy written as `host[:port]` to `http://`, selects
 by target scheme, bypasses localhost/loopback, and supports `NO_PROXY` wildcard,

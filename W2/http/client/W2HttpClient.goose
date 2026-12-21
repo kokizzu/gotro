@@ -917,11 +917,11 @@ fn DoWithResponseHeaderTimeout(
     ) { event, cookies => FollowRedirect() };
 }
 
-// DoWithSOCKS5Proxy sends HTTP/1 requests through a SOCKS5 proxy. It uses the
-// no-authentication SOCKS5 method, asks the proxy to resolve DNS names, and
-// verifies TLS for HTTPS targets with the session's TLS context. Each request
-// opens a fresh proxy tunnel; HTTP/2 and SOCKS username/password auth are not
-// supported.
+// DoWithSOCKS5Proxy sends HTTP/1 requests through a SOCKS5 proxy. It supports
+// no-authentication and URL-userinfo username/password authentication, asks
+// the proxy to resolve DNS names, and verifies TLS for HTTPS targets with the
+// session's TLS context. Each request opens a fresh proxy tunnel; HTTP/2 is
+// not supported.
 fn DoWithSOCKS5Proxy(
     session:           http::Session&,
     method:            const u8[:],
@@ -2329,19 +2329,26 @@ fn w2_http_client_exchange_with_host_ascii<InfoCallback: fn(ClientCallbackEvent,
     var connection_url = parsed_url;
     var normalized_proxy_url:        u8[>..] = [];
     var normalized_socks5_proxy_url: u8[>..] = [];
-    var proxy_authorization:         u8[>..] = [];
-    var proxy_absolute_target:       u8[>..] = [];
+    var socks5_username:             u8[>..] = [];
+    var socks5_password:             u8[>..] = [];
+    var socks5_authenticated = false;
+    var proxy_authorization:   u8[>..] = [];
+    var proxy_absolute_target: u8[>..] = [];
     var socks5_proxy = false;
     var parsed_proxy = http::Url { .. };
     var proxy_connect = false;
     var proxy_connect_authority: u8[>..] = [];
     if proxy_url.len > 0 {
         if w2_http_client_is_socks5_url(proxy_url) {
-            if !w2_http_client_normalize_socks5_url(proxy_url, normalized_socks5_proxy_url) {
+            if !w2_http_client_prepare_socks5_url(
+                proxy_url, normalized_socks5_proxy_url, socks5_username, socks5_password, socks5_authenticated,
+            ) {
                 return response, w2_http_client_policy_error("SOCKS5 proxy URL");
             }
             let proxy, proxy_ok = http::parse_url(normalized_socks5_proxy_url);
-            if !proxy_ok || proxy.target != "/" || find(proxy.authority, "@") >= 0 {
+            let invalid_credentials = socks5_authenticated && (socks5_username.len == 0 ||
+                socks5_password.len == 0 || socks5_username.len > 255 || socks5_password.len > 255);
+            if !proxy_ok || proxy.target != "/" || invalid_credentials {
                 return response, w2_http_client_policy_error("SOCKS5 proxy URL");
             }
             parsed_proxy = proxy;
@@ -2423,7 +2430,9 @@ fn w2_http_client_exchange_with_host_ascii<InfoCallback: fn(ClientCallbackEvent,
         original_session_timeout, client_deadline_ms,
     );
     let open_error = if socks5_proxy {
-        w2_http_client_open_socks5_tunnel(session, parsed_proxy, parsed_url)
+        w2_http_client_open_socks5_tunnel(
+            session, parsed_proxy, parsed_url, socks5_username, socks5_password, socks5_authenticated,
+        )
     } else if proxy_connect {
         w2_http_client_open_proxy_tunnel(
             session, proxy_tls_layer, proxy_url, connection_url, parsed_url, proxy_connect_authority, proxy_connect_headers,
@@ -2757,6 +2766,51 @@ fn w2_http_client_normalize_socks5_url(url: const u8[:], normalized: u8[>..]&) -
     return true;
 }
 
+fn w2_http_client_prepare_socks5_url(
+    raw_url:        const u8[:],
+    normalized_url: u8[>..]&,
+    username:       u8[>..]&,
+    password:       u8[>..]&,
+    authenticated:  bool&,
+) -> bool {
+    var normalized_with_userinfo: u8[>..] = [];
+    if !w2_http_client_normalize_socks5_url(raw_url, normalized_with_userinfo) { return false; }
+    normalized_url = [];
+    normalized_url.append(normalized_with_userinfo);
+    username = [];
+    password = [];
+    authenticated = false;
+
+    let scheme_separator = find(normalized_with_userinfo, "://");
+    if scheme_separator < 0 { return false; }
+    let authority_start = scheme_separator + 3;
+    var authority_end = authority_start;
+    while authority_end < normalized_with_userinfo.len && normalized_with_userinfo[authority_end] != '/' &&
+        normalized_with_userinfo[authority_end] != '?' && normalized_with_userinfo[authority_end] != '#' {
+        authority_end++;
+    }
+    var at = -1;
+    for index in authority_end - authority_start {
+        if normalized_with_userinfo[authority_start + index] == '@' { at = authority_start + index; }
+    }
+    if at < 0 { return true; }
+
+    let user_info = normalized_with_userinfo[authority_start..at];
+    let password_separator = find(user_info, ":");
+    let encoded_username: const u8[:] = if password_separator < 0 { user_info }
+    else { user_info[..password_separator] };
+    let encoded_password: const u8[:] = if password_separator < 0 { "" }
+    else { user_info[password_separator + 1..] };
+    if !http::decode(encoded_username, username, false) || !http::decode(encoded_password, password, false) {
+        return false;
+    }
+    authenticated = true;
+    normalized_url = [];
+    normalized_url.append(normalized_with_userinfo[..authority_start]);
+    normalized_url.append(normalized_with_userinfo[at + 1..]);
+    return true;
+}
+
 fn w2_http_client_tls_server_name(target: http::Url, override: const u8[:]) -> u8[>..], bool {
     if !target.secure || override.len == 0 { return target.host, true; }
     let _, is_literal = http::address(override);
@@ -2798,16 +2852,24 @@ fn w2_http_client_open_tls_server_name(
 }
 
 fn w2_http_client_open_socks5_tunnel(
-    session: http::Session&,
-    proxy:   http::Url,
-    target:  http::Url,
+    session:       http::Session&,
+    proxy:         http::Url,
+    target:        http::Url,
+    username:      const u8[:],
+    password:      const u8[:],
+    authenticated: bool,
 ) -> http::Error {
     http::hangup(session);
     let socket, connect_error = http::connect(proxy.host, proxy.port, session.ms);
     if connect_error.code != 0 { return connect_error; }
     session.s = socket;
 
-    var greeting: u8[3] = [5, 1, 0];
+    var greeting:        u8[3] = [5, 1, 0];
+    var expected_method: u8    = 0;
+    if authenticated {
+        expected_method = 2;
+        greeting[2] = 2;
+    }
     let greeting_error = http::send_all(session.s, greeting, session.ms);
     if greeting_error.code != 0 {
         http::hangup(session);
@@ -2815,9 +2877,29 @@ fn w2_http_client_open_socks5_tunnel(
     }
     var greeting_response: u8[2] = [0; 2];
     if !w2_http_client_socks5_receive_exact(session, greeting_response, 2) ||
-        greeting_response[0] != 5 || greeting_response[1] != 0 {
+        greeting_response[0] != 5 || greeting_response[1] != expected_method {
         http::hangup(session);
         return w2_http_client_policy_error("SOCKS5 greeting");
+    }
+
+    if authenticated {
+        var auth_request: u8[>..] = [];
+        auth_request.push(1);
+        auth_request.push(username.len as! u8);
+        auth_request.append(username);
+        auth_request.push(password.len as! u8);
+        auth_request.append(password);
+        let auth_send_error = http::send_all(session.s, auth_request, session.ms);
+        if auth_send_error.code != 0 {
+            http::hangup(session);
+            return auth_send_error;
+        }
+        var auth_response: u8[2] = [0; 2];
+        if !w2_http_client_socks5_receive_exact(session, auth_response, 2) ||
+            auth_response[0] != 1 || auth_response[1] != 0 {
+            http::hangup(session);
+            return w2_http_client_policy_error("SOCKS5 authentication");
+        }
     }
 
     var connect_request: u8[>..] = [];
