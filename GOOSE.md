@@ -1919,9 +1919,14 @@ projection and decode into Go maps and slices; Go represents JSON numbers as
 the integer kinds when the JSON token fits signed or unsigned 64-bit range and
 preserves decimal/exponent tokens and larger integers as `AnyKindJsonNumber`.
 `AnyAsJsonNumber` returns that spelling exactly; `ToF` and the other numeric
-conversions remain available. Go's checked projection variants return
-`(value, valid, error)` to match Goose's parse-validity and query-error results;
-the existing panic-based Go methods remain. `Pg::QArrayTree` and
+conversions remain available. Goose exposes the Go `QArrayChecked`,
+`QFirstArrayChecked`, `QFirstMapChecked`, `QMapArrayChecked`,
+`QStrIdxArrMapChecked`, `QStrShiftArrMapChecked`, `QStrArrMapChecked`, and
+`QStrMapMapChecked` names over caller-owned `X::Any` outputs, with and without
+`pg::Params`. Its boolean and `pg::Error[]` report validity and query failures;
+the output parameter keeps dynamic-value ownership explicit. Go's checked
+projection variants return `(value, valid, error)`; its panic-based methods
+remain. `Pg::QArrayTree` and
 `Pg::QFirstArrayTree` return all rows or the first row as arrays in SELECT
 column order. `Pg::QStrIdxArrMapTree` indexes full row arrays by a zero-based
 result-column position. `Pg::QStrShiftArrMapTree` and its Go-name alias

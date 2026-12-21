@@ -820,6 +820,71 @@ fn main() {
     assert(!checked_bound_text_int_map_ok && checked_bound_text_int_map_errors.len > 0);
     assert(!checked_text_text_map_ok && checked_text_text_map_errors.len > 0);
     assert(!checked_bound_text_text_map_ok && checked_bound_text_text_map_errors.len > 0);
+    var checked_dynamic_projection = X::AnyNull();
+    let checked_array_ok, checked_array_errors = Pg::QArrayChecked(
+        adapter, "SELECT 1", checked_dynamic_projection,
+    );
+    let checked_bound_array_ok, checked_bound_array_errors = Pg::QArrayChecked(
+        adapter, "SELECT $1::text", tuple_query_params, checked_dynamic_projection,
+    );
+    let checked_first_map_ok, checked_first_map_errors = Pg::QFirstMapChecked(
+        adapter, "SELECT 1", checked_dynamic_projection,
+    );
+    let checked_bound_first_map_ok, checked_bound_first_map_errors = Pg::QFirstMapChecked(
+        adapter, "SELECT $1::text", tuple_query_params, checked_dynamic_projection,
+    );
+    let checked_first_array_ok, checked_first_array_errors = Pg::QFirstArrayChecked(
+        adapter, "SELECT 1", checked_dynamic_projection,
+    );
+    let checked_bound_first_array_ok, checked_bound_first_array_errors = Pg::QFirstArrayChecked(
+        adapter, "SELECT $1::text", tuple_query_params, checked_dynamic_projection,
+    );
+    let checked_map_array_ok, checked_map_array_errors = Pg::QMapArrayChecked(
+        adapter, "SELECT 1", checked_dynamic_projection,
+    );
+    let checked_bound_map_array_ok, checked_bound_map_array_errors = Pg::QMapArrayChecked(
+        adapter, "SELECT $1::text", tuple_query_params, checked_dynamic_projection,
+    );
+    let checked_indexed_array_map_ok, checked_indexed_array_map_errors = Pg::QStrIdxArrMapChecked(
+        adapter, 0, "SELECT 1", checked_dynamic_projection,
+    );
+    let checked_bound_indexed_array_map_ok, checked_bound_indexed_array_map_errors = Pg::QStrIdxArrMapChecked(
+        adapter, 0, "SELECT $1::text", tuple_query_params, checked_dynamic_projection,
+    );
+    let checked_shifted_array_map_ok, checked_shifted_array_map_errors = Pg::QStrShiftArrMapChecked(
+        adapter, "SELECT 1", checked_dynamic_projection,
+    );
+    let checked_bound_shifted_array_map_ok, checked_bound_shifted_array_map_errors = Pg::QStrShiftArrMapChecked(
+        adapter, "SELECT $1::text", tuple_query_params, checked_dynamic_projection,
+    );
+    let checked_array_map_ok, checked_array_map_errors = Pg::QStrArrMapChecked(
+        adapter, "SELECT 1", checked_dynamic_projection,
+    );
+    let checked_bound_array_map_ok, checked_bound_array_map_errors = Pg::QStrArrMapChecked(
+        adapter, "SELECT $1::text", tuple_query_params, checked_dynamic_projection,
+    );
+    let checked_map_map_ok, checked_map_map_errors = Pg::QStrMapMapChecked(
+        adapter, "id", "SELECT 1", checked_dynamic_projection,
+    );
+    let checked_bound_map_map_ok, checked_bound_map_map_errors = Pg::QStrMapMapChecked(
+        adapter, "id", "SELECT $1::text", tuple_query_params, checked_dynamic_projection,
+    );
+    assert(!checked_array_ok && checked_array_errors.len > 0);
+    assert(!checked_bound_array_ok && checked_bound_array_errors.len > 0);
+    assert(!checked_first_map_ok && checked_first_map_errors.len > 0);
+    assert(!checked_bound_first_map_ok && checked_bound_first_map_errors.len > 0);
+    assert(!checked_first_array_ok && checked_first_array_errors.len > 0);
+    assert(!checked_bound_first_array_ok && checked_bound_first_array_errors.len > 0);
+    assert(!checked_map_array_ok && checked_map_array_errors.len > 0);
+    assert(!checked_bound_map_array_ok && checked_bound_map_array_errors.len > 0);
+    assert(!checked_indexed_array_map_ok && checked_indexed_array_map_errors.len > 0);
+    assert(!checked_bound_indexed_array_map_ok && checked_bound_indexed_array_map_errors.len > 0);
+    assert(!checked_shifted_array_map_ok && checked_shifted_array_map_errors.len > 0);
+    assert(!checked_bound_shifted_array_map_ok && checked_bound_shifted_array_map_errors.len > 0);
+    assert(!checked_array_map_ok && checked_array_map_errors.len > 0);
+    assert(!checked_bound_array_map_ok && checked_bound_array_map_errors.len > 0);
+    assert(!checked_map_map_ok && checked_map_map_errors.len > 0);
+    assert(!checked_bound_map_map_ok && checked_bound_map_map_errors.len > 0);
     let _, count_query_ok, count_query_errors = Pg::QCount(adapter, "SELECT 1");
     let _, id_query_ok, id_query_errors = Pg::QId(adapter, "users", "seven");
     let _, exists_query_ok, exists_query_errors = Pg::QExists(adapter, "users", 7);

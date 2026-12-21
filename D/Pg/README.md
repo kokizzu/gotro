@@ -123,7 +123,9 @@ Checked variants `QArrayChecked`, `QFirstArrayChecked`, `QFirstMapChecked`,
 `QMapArrayChecked`, `QStrIdxArrMapChecked`, `QStrShiftArrMapChecked`,
 `QStrArrMapChecked`, and `QStrMapMapChecked` return `(value, valid, error)`.
 They report database failures as errors and malformed or unexpected JSON
-shapes as `valid=false` with no error, matching Goose's JSON-tree readers.
+shapes as `valid=false` with no error. Goose exposes the same exact names over
+caller-owned `X::Any` output, with and without `pg::Params`; its boolean and
+`pg::Error[]` report validity and query failures.
 `Tx` exposes the same checked projection shapes as `RDBMS`, including first-row
 map/array, all-row array/map, and keyed map/array results. The original
 panic-based methods remain available.

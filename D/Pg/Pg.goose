@@ -4475,6 +4475,92 @@ fn QStrArrMapAny(
     return QStrShiftArrMapAny(adapter, sql, params, value);
 }
 
+fn QArrayChecked(adapter: Adapter&, sql: const u8[:], value: X::Any&) -> bool, pg::Error[] {
+    return QArrayAny(adapter, sql, value);
+}
+
+fn QArrayChecked(
+    adapter: Adapter&, sql: const u8[:], params: const pg::Params&, value: X::Any&,
+) -> bool, pg::Error[] {
+    return QArrayAny(adapter, sql, params, value);
+}
+
+fn QFirstMapChecked(adapter: Adapter&, sql: const u8[:], value: X::Any&) -> bool, pg::Error[] {
+    return QFirstMapAny(adapter, sql, value);
+}
+
+fn QFirstMapChecked(
+    adapter: Adapter&, sql: const u8[:], params: const pg::Params&, value: X::Any&,
+) -> bool, pg::Error[] {
+    return QFirstMapAny(adapter, sql, params, value);
+}
+
+fn QFirstArrayChecked(adapter: Adapter&, sql: const u8[:], value: X::Any&) -> bool, pg::Error[] {
+    return QFirstArrayAny(adapter, sql, value);
+}
+
+fn QFirstArrayChecked(
+    adapter: Adapter&, sql: const u8[:], params: const pg::Params&, value: X::Any&,
+) -> bool, pg::Error[] {
+    return QFirstArrayAny(adapter, sql, params, value);
+}
+
+fn QMapArrayChecked(adapter: Adapter&, sql: const u8[:], value: X::Any&) -> bool, pg::Error[] {
+    return QMapArrayAny(adapter, sql, value);
+}
+
+fn QMapArrayChecked(
+    adapter: Adapter&, sql: const u8[:], params: const pg::Params&, value: X::Any&,
+) -> bool, pg::Error[] {
+    return QMapArrayAny(adapter, sql, params, value);
+}
+
+fn QStrIdxArrMapChecked(
+    adapter: Adapter&, key_index: i64, sql: const u8[:], value: X::Any&,
+) -> bool, pg::Error[] {
+    return QStrIdxArrMapAny(adapter, key_index, sql, value);
+}
+
+fn QStrIdxArrMapChecked(
+    adapter: Adapter&, key_index: i64, sql: const u8[:], params: const pg::Params&, value: X::Any&,
+) -> bool, pg::Error[] {
+    return QStrIdxArrMapAny(adapter, key_index, sql, params, value);
+}
+
+fn QStrShiftArrMapChecked(
+    adapter: Adapter&, sql: const u8[:], value: X::Any&,
+) -> bool, pg::Error[] {
+    return QStrShiftArrMapAny(adapter, sql, value);
+}
+
+fn QStrShiftArrMapChecked(
+    adapter: Adapter&, sql: const u8[:], params: const pg::Params&, value: X::Any&,
+) -> bool, pg::Error[] {
+    return QStrShiftArrMapAny(adapter, sql, params, value);
+}
+
+fn QStrArrMapChecked(adapter: Adapter&, sql: const u8[:], value: X::Any&) -> bool, pg::Error[] {
+    return QStrArrMapAny(adapter, sql, value);
+}
+
+fn QStrArrMapChecked(
+    adapter: Adapter&, sql: const u8[:], params: const pg::Params&, value: X::Any&,
+) -> bool, pg::Error[] {
+    return QStrArrMapAny(adapter, sql, params, value);
+}
+
+fn QStrMapMapChecked(
+    adapter: Adapter&, index: const u8[:], sql: const u8[:], value: X::Any&,
+) -> bool, pg::Error[] {
+    return QStrMapMapAny(adapter, index, sql, value);
+}
+
+fn QStrMapMapChecked(
+    adapter: Adapter&, index: const u8[:], sql: const u8[:], params: const pg::Params&, value: X::Any&,
+) -> bool, pg::Error[] {
+    return QStrMapMapAny(adapter, index, sql, params, value);
+}
+
 fn query_dynamic_tree(
     cache:       RamCache::Cache&, adapter: Adapter&, bucket: const u8[:], ram_key: const u8[:],
     result_kind: const u8[:], sql: const u8[:], tree: S::JsonTree&,
