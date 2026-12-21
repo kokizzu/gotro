@@ -49,7 +49,11 @@ recursively nested Tuple fields use the iterative reader when their terminal
 leaves are supported scalars or scalar arrays, within the 64-level bound.
 
 The Goose `D` namespace also exports Go's six adapter-name constants for
-Redis, Scylla, PostgreSQL, Dummy, ArangoDB, and Aerospike.
+Redis, Scylla, PostgreSQL, Dummy, ArangoDB, and Aerospike, plus `Z`, `ZZ`,
+`ZJ`, `ZI`, `ZLIKE`, and `ZS` aliases for the corresponding `S` SQL-literal
+helpers. `ZJ` matches Go's `D.ZJ` alias to `S.ZJJ`. Goose exposes these as
+statically bound functions; Go's package-level aliases are mutable function
+variables.
 
 | Go package | Goose coverage | Notes |
 | --- | --- | --- |

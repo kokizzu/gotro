@@ -11,6 +11,15 @@ const DUMMY:   u8[:] = "Du";
 const ARANGO:  u8[:] = "Ar";
 const AEROSP:  u8[:] = "As";
 
+// These mirror the default Go D aliases while keeping Goose's helpers
+// statically bound to S rather than mutable package-level function values.
+fn Z(value: u8[:]) -> u8[>..] { return S::Z(value); }
+fn ZZ(value: u8[:]) -> u8[>..] { return S::ZZ(value); }
+fn ZJ(value: u8[:]) -> u8[>..] { return S::ZJJ(value); }
+fn ZI(value: i64) -> u8[>..] { return S::ZI(value); }
+fn ZLIKE(value: u8[:]) -> u8[>..] { return S::ZLIKE(value); }
+fn ZS(value: u8[:]) -> u8[>..] { return S::ZS(value); }
+
 // These builders preserve Gotro's legacy quoted-IN syntax. They do not bind
 // parameters and must not be treated as safe substitutes for prepared queries.
 fn WhereIn(values: const u8[:][:]) -> u8[>..] {

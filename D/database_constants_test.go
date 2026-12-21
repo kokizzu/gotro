@@ -23,3 +23,25 @@ func TestAdapterNameConstants(t *testing.T) {
 		})
 	}
 }
+
+func TestQuoteAliases(t *testing.T) {
+	tests := []struct {
+		name string
+		got  string
+		want string
+	}{
+		{name: "Z", got: Z(" <tag> "), want: "'&lt;tag&gt;'"},
+		{name: "ZZ", got: ZZ(` "quoted" `), want: `"&quot;quoted&quot;"`},
+		{name: "ZJ", got: ZJ("a\"b\n"), want: `"a\"b\n"`},
+		{name: "ZI", got: ZI(-42), want: "'-42'"},
+		{name: "ZLIKE", got: ZLIKE(" 50% <x> "), want: "'%50\\% &lt;x&gt;%'"},
+		{name: "ZS", got: ZS(" <x> "), want: "' &lt;x&gt; '"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if test.got != test.want {
+				t.Fatalf("%s = %q, want %q", test.name, test.got, test.want)
+			}
+		})
+	}
+}

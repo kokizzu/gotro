@@ -19,6 +19,12 @@ fn main() {
     assert(D::DUMMY == "Du");
     assert(D::ARANGO == "Ar");
     assert(D::AEROSP == "As");
+    assert(D::Z(" <tag> ") == "'&lt;tag&gt;'");
+    assert(D::ZZ(" \"quoted\" ") == "\"&quot;quoted&quot;\"");
+    assert(D::ZJ("a\"b\n") == "\"a\\\"b\\n\"");
+    assert(D::ZI(-42) == "'-42'");
+    assert(D::ZLIKE(" 50% <x> ") == "'%50\\% &lt;x&gt;%'");
+    assert(D::ZS(" <x> ") == "' &lt;x&gt; '");
     assert(D::WhereIn(["a", "b"]) == " IN ('a','b')");
     assert(D::WhereIn(["O'Brien"]) == " IN ('O&apos;Brien')");
     assert(D::WhereInStrIds(["1", "2"]) == " IN ('1','2')");
