@@ -220,9 +220,11 @@ fn main() {
     assert(mixed_file_ok && mixed_file_result == "Tzuyu is true");
     assert(delete_file(path));
     let failed_reload, failed_reload_ok = Z::Reload(reloaded_chain);
-    assert(!failed_reload_ok && Z::Str(failed_reload, values) == "bye Tzuyu");
+    let failed_reload_text = Z::Str(failed_reload, values);
+    assert(!failed_reload_ok && find(failed_reload_text, "failed to stat the template: gotro-goose-template-") == 0);
     let missing_chain, missing_parse_ok = Z::ParseFile(false, false, str(path, ".missing"));
-    assert(!missing_parse_ok && Z::Str(missing_chain, values) == "");
+    let missing_parse_text = Z::Str(missing_chain, values);
+    assert(!missing_parse_ok && find(missing_parse_text, "failed to stat the template: gotro-goose-template-") == 0);
     let missing_result, missing_ok = Z::RenderFile(str(path, ".missing"), values);
     assert(!missing_ok && missing_result.len == 0);
 

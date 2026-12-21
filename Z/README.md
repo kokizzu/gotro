@@ -131,6 +131,10 @@ measurements rather than idle-system baselines. The benchmark target now runs
 both Goose modes; the earlier table omitted compiled Goose because the runner
 only invoked `goose run`.
 
+If a file disappears or cannot be read during auto-refresh, both implementations
+keep rendering the last successfully loaded template. An explicit `Reload` or
+initial `ParseFile` failure returns a diagnostic template and a failure result.
+
 ## Performance Optimization Tips
 
 - build/load the template once (`Z.ParseFile` or `Z.FromString`), call `.Render` multiple times

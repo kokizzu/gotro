@@ -304,3 +304,15 @@ func Test_ReloadBranches(t *testing.T) {
 		assert.Equal(t, `bye B`, nt2.Str(M.SX{`name`: `B`}))
 	})
 }
+
+func TestAutoRefreshKeepsLastGoodTemplateWhenFileIsRemoved(t *testing.T) {
+	path := filepath.Join(t.TempDir(), `auto-refresh.html`)
+	assert.NoError(t, os.WriteFile(path, []byte(`good #{name}`), 0644))
+
+	tc, err := Z.ParseFile(true, false, path)
+	assert.NoError(t, err)
+	assert.Equal(t, `good A`, tc.Str(M.SX{`name`: `A`}))
+
+	assert.NoError(t, os.Remove(path))
+	assert.Equal(t, `good B`, tc.Str(M.SX{`name`: `B`}))
+}

@@ -101,9 +101,15 @@ fn ParseFile(auto_refresh: bool, print_debug: bool, filename: u8[:]) -> Template
     chain.cache.append(filename);
     chain.cache.push(0);
     let modified_ns, stat_ok = file_mtime_ns(chain.cache[..chain.filename_len + 1]);
-    if !stat_ok { return chain, false; }
+    if !stat_ok {
+        set_template(chain, str("failed to stat the template: ", template_path_base(filename)), 0);
+        return chain, false;
+    }
     var source: u8[>..] = [];
-    if !read_file(chain.cache[..chain.filename_len], source) { return chain, false; }
+    if !read_file(chain.cache[..chain.filename_len], source) {
+        set_template(chain, str("template not found: ", template_path_base(filename)), modified_ns);
+        return chain, false;
+    }
     set_template(chain, source, modified_ns);
     return chain, true;
 }
@@ -112,11 +118,18 @@ fn Reload(chain: TemplateChain&) -> TemplateChain, bool {
     if chain.in_memory { return copy(chain), true; }
     let filename = chain.cache[..chain.filename_len];
     let modified_ns, stat_ok = file_mtime_ns(chain.cache[..chain.filename_len + 1]);
-    if !stat_ok { return copy(chain), false; }
+    if !stat_ok {
+        var failed = copy(chain);
+        set_template(failed, str("failed to stat the template: ", template_path_base(filename)), chain.modified_ns);
+        return failed, false;
+    }
     if template_mtime_unchanged(modified_ns, chain.modified_ns) { return copy(chain), true; }
     var updated = copy(chain);
     var source: u8[>..] = [];
-    if !read_file(filename, source) { return copy(chain), false; }
+    if !read_file(filename, source) {
+        set_template(updated, str("template not found: ", template_path_base(filename)), modified_ns);
+        return updated, false;
+    }
     set_template(updated, source, modified_ns);
     return updated, true;
 }
@@ -283,6 +296,16 @@ fn file_mtime_ns(path: u8[:]) -> i64, bool {
 // Match Go's Reload sentinel: a zero timestamp is never a cache hit.
 fn template_mtime_unchanged(modified_ns: i64, cached_ns: i64) -> bool {
     return modified_ns == cached_ns && modified_ns != 0;
+}
+
+fn template_path_base(path: const u8[:]) -> const u8[:] {
+    if path.len == 0 { return "."; }
+    var end = path.len;
+    while end > 0 && path[end - 1] == '/' { end--; }
+    if end == 0 { return "/"; }
+    var start = end;
+    while start > 0 && path[start - 1] != '/' { start--; }
+    return path[start..end];
 }
 
 fn render_chain<V>(chain: TemplateChain&, values: dictionary<const u8[:], V>&) -> u8[>..] {
