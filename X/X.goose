@@ -43,7 +43,7 @@ fn ToU(value: u8[:]) -> u64 {
         }
     }
     if !has_decimal_or_exponent { return 0; }
-    let decimal, decimal_ok = parse_flt(text);
+    let decimal, decimal_ok = S::AsF(text);
     if decimal_ok { return decimal as! u64; }
     return 0;
 }
@@ -62,7 +62,7 @@ fn ToByte(value: bool) -> u8 { if value { return 1; } return 0; }
 fn ToByte(value: u8[:]) -> u8 {
     let integer, integer_ok = parse_int(value, 10);
     if integer_ok { return integer as! u8; }
-    let decimal, decimal_ok = parse_flt(value);
+    let decimal, decimal_ok = S::AsF(value);
     if decimal_ok { return decimal as! u8; }
     return 0;
 }
@@ -81,7 +81,7 @@ fn ToI(value: bool) -> i64 { if value { return 1; } return 0; }
 fn ToI(value: u8[:]) -> i64 {
     let integer, integer_ok = parse_int(value, 10);
     if integer_ok { return integer; }
-    let decimal, decimal_ok = parse_flt(value);
+    let decimal, decimal_ok = S::AsF(value);
     if decimal_ok { return decimal as! i64; }
     return 0;
 }
@@ -98,7 +98,7 @@ fn ToF(value: u64) -> f64 { return value; }
 fn ToF(value: f32) -> f64 { return value; }
 fn ToF(value: bool) -> f64 { if value { return 1.0; } return 0.0; }
 fn ToF(value: u8[:]) -> f64 {
-    let parsed, ok = parse_flt(value);
+    let parsed, ok = S::AsF(value);
     if ok { return parsed; }
     return 0.0;
 }

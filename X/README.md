@@ -131,7 +131,10 @@ ToBool convert any data type to bool
 
 Goose scalar converters also accept the narrow signed and unsigned integer
 types and `float32`, matching Go's `ToBool`, `ToByte`, `ToF`, `ToI`, `ToS`, and
-`ToU` conversions.
+`ToU` conversions. Numeric text uses Go-compatible floating syntax for the
+fallback conversions, including hexadecimal floats, digit separators, and
+`Inf`/`Infinity`/`NaN`; invalid and range-overflow values use the same zero
+fallback as Go.
 
 #### func  ToByte
 

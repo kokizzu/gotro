@@ -72,6 +72,51 @@ func TestNumericConverters(t *testing.T) {
 	}
 }
 
+func TestTextNumericConvertersUseGoParseFloatSyntax(t *testing.T) {
+	if got := ToF("0x1.8p+1"); got != 3 {
+		t.Fatalf("ToF hexadecimal float mismatch: got %v", got)
+	}
+	if got := ToI("0x1.8p+1"); got != 3 {
+		t.Fatalf("ToI hexadecimal float mismatch: got %v", got)
+	}
+	if got := ToU("0x1.8p+1"); got != 3 {
+		t.Fatalf("ToU hexadecimal float mismatch: got %v", got)
+	}
+	if got := ToByte("0x1.8p+1"); got != 3 {
+		t.Fatalf("ToByte hexadecimal float mismatch: got %v", got)
+	}
+	if got := ToF("1_000.5"); got != 1000.5 {
+		t.Fatalf("ToF decimal separator mismatch: got %v", got)
+	}
+	if got := ToF("0x1_f.8p+1"); got != 63 {
+		t.Fatalf("ToF hexadecimal separator mismatch: got %v", got)
+	}
+	if got := ToF("Inf"); !math.IsInf(got, 1) {
+		t.Fatalf("ToF positive infinity mismatch: got %v", got)
+	}
+	if got := ToF("-Infinity"); !math.IsInf(got, -1) {
+		t.Fatalf("ToF negative infinity mismatch: got %v", got)
+	}
+	if got := ToF("+Infinity"); !math.IsInf(got, 1) {
+		t.Fatalf("ToF positive Infinity mismatch: got %v", got)
+	}
+	if got := ToF("NaN"); !math.IsNaN(got) {
+		t.Fatalf("ToF NaN mismatch: got %v", got)
+	}
+	if got := ToF("+NaN"); got != 0 {
+		t.Fatalf("ToF invalid signed NaN mismatch: got %v", got)
+	}
+	if got := ToF("nan"); !math.IsNaN(got) {
+		t.Fatalf("ToF lowercase NaN mismatch: got %v", got)
+	}
+	if got := ToF("infinity"); !math.IsInf(got, 1) {
+		t.Fatalf("ToF lowercase Infinity mismatch: got %v", got)
+	}
+	if got := ToF("1e1000"); got != 0 {
+		t.Fatalf("ToF range overflow must use the Go fallback value, got %v", got)
+	}
+}
+
 func TestToJsonStringEscaping(t *testing.T) {
 	cases := []struct {
 		name  string

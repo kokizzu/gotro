@@ -423,6 +423,10 @@ iteration, and string-keyed map updates. `X::ToI`, `ToU`, `ToF`, `ToS`, and
 `ToBool` have `X::Any` overloads. `ToBool` accepts strings using the same
 truthiness rules as Go; binary values return false like Go's unsupported
 `[]byte` input, including when the binary value is wrapped in MessagePack.
+Scalar text-to-number fallbacks use Go-compatible `strconv.ParseFloat`
+syntax, including hexadecimal floats, digit separators, and case-insensitive
+`Inf`/`Infinity`/`NaN`; invalid and range-overflow inputs use Go's zero
+fallback.
 `X::FromMsgp` also accepts direct scalar destinations, resizable byte buffers,
 `X::AnyArray`, and `A::MSX`; integer narrowing follows Go's truncating MessagePack
 casts, and each overload consumes the first value while ignoring trailing bytes.
