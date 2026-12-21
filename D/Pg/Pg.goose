@@ -3520,6 +3520,42 @@ fn DeleteCachedQuery(cache: RamCache::Cache&, bucket: const u8[:], ram_key: cons
     RamCache::DeletePrefix(cache, key);
 }
 
+fn query_cache_key_matches_ram_key(key: const u8[:], ram_key: const u8[:]) -> bool {
+    const prefix = "gotro:pg-cache:";
+    if !S::StartsWith(key, prefix) { return false; }
+    let rest = key[prefix.len..];
+
+    let bucket_length_end = find(rest, ":");
+    if bucket_length_end < 0 { return false; }
+    let bucket_length, bucket_length_ok = parse_int(rest[..bucket_length_end], 10);
+    if !bucket_length_ok || bucket_length < 0 || bucket_length > 65535 { return false; }
+    let bucket_start = bucket_length_end + 1;
+    if bucket_start > rest.len || bucket_length > rest.len - bucket_start { return false; }
+    let bucket_end = bucket_start + bucket_length;
+    if rest.len < bucket_end + 3 || rest[bucket_end..bucket_end + 3] != ":v:" { return false; }
+
+    let key_data = rest[bucket_end + 3..];
+    let key_length_end = find(key_data, ":");
+    if key_length_end < 0 { return false; }
+    let key_length, key_length_ok = parse_int(key_data[..key_length_end], 10);
+    if !key_length_ok || key_length < 0 || key_length != ram_key.len { return false; }
+    let key_start = key_length_end + 1;
+    if key_start > key_data.len || key_length > key_data.len - key_start { return false; }
+    let key_end = key_start + key_length;
+    if key_data[key_start..key_end] != ram_key { return false; }
+    return key_end == key_data.len || key_data[key_end] == ':';
+}
+
+// DeleteCachedQueriesByKey matches Go's legacy RamDel_ByQuery behavior: it
+// removes a literal entry with this key and all PostgreSQL query-cache entries
+// using it across buckets, without matching the same text inside another key
+// or bucket name. Returns the number of removed entries.
+fn DeleteCachedQueriesByKey(cache: RamCache::Cache&, ram_key: const u8[:]) -> i64 {
+    return RamCache::DeleteWhere(cache) { key =>
+        key == ram_key || query_cache_key_matches_ram_key(key, ram_key)
+    };
+}
+
 fn CQInt(
     cache: RamCache::Cache&, adapter: Adapter&, bucket: const u8[:], ram_key: const u8[:], sql: const u8[:],
 ) -> i64, bool, pg::Error[] {

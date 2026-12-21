@@ -25,8 +25,11 @@ explicit TTL. Those checked methods cache successful no-row results with
 `found=false`, avoid caching query errors, and bypass cache reads and writes
 when the custom TTL is nonpositive. `DeleteCachedQuery(bucket, key)` removes that
 bucket's entries, while the older `RamDel_ByQuery(key, query)` removes matching
-entries across buckets. Go uses a process-wide cache with a three-second
-default; Goose uses the caller-owned `RamCache::Cache` and its configured TTL.
+entries across buckets. Goose's `Pg::DeleteCachedQueriesByKey(cache, key)`
+matches that cross-bucket behavior, including the literal unscoped key, and
+returns the number of removed entries. Go uses a process-wide cache with a
+three-second default; Goose uses the caller-owned `RamCache::Cache` and its
+configured TTL.
 
 Go `RDBMS` and `Tx` both expose checked scalar readers `QStrChecked`,
 `QIntChecked`, `QFloatChecked`, and `QBoolChecked`. They return

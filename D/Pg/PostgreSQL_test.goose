@@ -562,6 +562,37 @@ fn main() {
     let invalidated_int, invalidated_int_found, invalidated_int_errors = Pg::CQInt(query_cache, adapter, "scores", "answer", "SELECT 42::bigint");
     assert(!invalidated_int_found && invalidated_int_errors.len > 0);
 
+    let cross_bucket_key = "cross-bucket-cache-key";
+    let cross_bucket_a_key = Pg::query_cache_key("cross-bucket-a", cross_bucket_key);
+    let cross_bucket_a_found = str(cross_bucket_a_key, ":found");
+    let cross_bucket_b_key = Pg::query_cache_key("cross-bucket-b", cross_bucket_key);
+    let cross_bucket_b_found = str(cross_bucket_b_key, ":found");
+    let cross_bucket_ttl_key = Pg::query_cache_ttl_key("cross-bucket-a", cross_bucket_key, "int");
+    let cross_bucket_ttl_found = str(cross_bucket_ttl_key, ":found");
+    let cross_bucket_suffix_key = Pg::query_cache_key("cross-bucket-a", str(cross_bucket_key, "-suffix"));
+    let cross_bucket_decoy_name = str("bucket:v:", cross_bucket_key.len, ":", cross_bucket_key);
+    let cross_bucket_decoy_key = Pg::query_cache_key(cross_bucket_decoy_name, "unrelated");
+    assert(RamCache::SetInt(query_cache, cross_bucket_key, 1));
+    assert(RamCache::SetInt(query_cache, cross_bucket_a_key, 2));
+    assert(RamCache::SetBool(query_cache, cross_bucket_a_found, true));
+    assert(RamCache::SetInt(query_cache, cross_bucket_b_key, 3));
+    assert(RamCache::SetBool(query_cache, cross_bucket_b_found, true));
+    assert(RamCache::SetValueTTL(query_cache, cross_bucket_ttl_key, Dummy::Int(4), 120));
+    assert(RamCache::SetValueTTL(query_cache, cross_bucket_ttl_found, Dummy::Bool(true), 120));
+    assert(RamCache::SetInt(query_cache, cross_bucket_suffix_key, 5));
+    assert(RamCache::SetInt(query_cache, cross_bucket_decoy_key, 6));
+    let cross_bucket_deleted = Pg::DeleteCachedQueriesByKey(query_cache, cross_bucket_key);
+    assert(cross_bucket_deleted == 7);
+    assert(RamCache::GetValue(query_cache, cross_bucket_key).kind == Dummy::ValueKindMissing);
+    assert(RamCache::GetValue(query_cache, cross_bucket_a_key).kind == Dummy::ValueKindMissing);
+    assert(RamCache::GetValue(query_cache, cross_bucket_a_found).kind == Dummy::ValueKindMissing);
+    assert(RamCache::GetValue(query_cache, cross_bucket_b_key).kind == Dummy::ValueKindMissing);
+    assert(RamCache::GetValue(query_cache, cross_bucket_b_found).kind == Dummy::ValueKindMissing);
+    assert(RamCache::GetValue(query_cache, cross_bucket_ttl_key).kind == Dummy::ValueKindMissing);
+    assert(RamCache::GetValue(query_cache, cross_bucket_ttl_found).kind == Dummy::ValueKindMissing);
+    assert(RamCache::GetValue(query_cache, cross_bucket_suffix_key).kind == Dummy::ValueKindInt);
+    assert(RamCache::GetValue(query_cache, cross_bucket_decoy_key).kind == Dummy::ValueKindInt);
+
     let _, exec_errors = Pg::Exec(adapter, "SELECT 1");
     assert(exec_errors.len > 0);
 

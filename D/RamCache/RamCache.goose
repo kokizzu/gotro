@@ -773,3 +773,19 @@ fn DeletePrefix(cache: Cache&, prefix: const u8[:]) -> i64 {
     }
     return deleted;
 }
+
+// DeleteWhere removes every active entry whose borrowed key matches the
+// callback. It is intended for infrequent grouped invalidation, not lookups.
+fn DeleteWhere<ShouldDelete: fn(const u8[:]) -> bool>(cache: Cache&) -> i64 {
+    var deleted = 0;
+    for index in cache.kinds.len {
+        if cache.kinds[index] == Dummy::ValueKindMissing { continue; }
+        let start = cache.key_offsets[index];
+        let end = start + cache.key_lengths[index];
+        if ShouldDelete(cache.key_bytes[start..end]) {
+            clear_slot(cache, index);
+            deleted += 1;
+        }
+    }
+    return deleted;
+}

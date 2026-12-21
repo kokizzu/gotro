@@ -776,9 +776,10 @@ results. The checked scalar helpers cache successful no-row results with
 `found=false` and avoid caching query errors; nonpositive custom TTL bypasses
 reads and writes. Go's `DeleteCachedQuery(bucket, ram_key)` removes one
 bucket/key, while its legacy `RamDel_ByQuery` deletes matching keys across
-buckets. Goose keeps a
-caller-owned cache; Go keeps the existing process-wide store with its fixed
-three-second default.
+buckets. Goose provides `Pg::DeleteCachedQueriesByKey(cache, ram_key)` for the
+same cross-bucket behavior, including deletion of a literal unscoped key; it
+returns the number of removed entries. Goose keeps a caller-owned cache; Go
+keeps the existing process-wide store with its fixed three-second default.
 
 `Pg::CQIntArr` and `Pg::CQStrArr` cache `QIntArr` and `QStrArr` results as
 validated JSON under type-specific keys. Cache hits rebuild owned Goose arrays
