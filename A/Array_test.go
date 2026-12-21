@@ -142,7 +142,7 @@ func TestToMsgpDynamicArrayWireParity(t *testing.T) {
 }
 
 func TestDynamicArraySerializationSupportsDeepNesting(t *testing.T) {
-	const depth = 8192
+	const depth = 10000
 	var nested any = int64(1)
 	for range depth {
 		nested = []any{nested}
@@ -163,6 +163,26 @@ func TestDynamicArraySerializationSupportsDeepNesting(t *testing.T) {
 	}
 	if got := ToMsgp(values); string(got) != string(wantMsgpack) {
 		t.Fatalf("deeply nested MessagePack mismatch: want % X, got % X", wantMsgpack, got)
+	}
+
+	var nestedMap any = map[string]any{"x": int64(1)}
+	for range depth - 1 {
+		nestedMap = []any{nestedMap}
+	}
+	mapValues := []any{nestedMap}
+	wantMapJSON, err := json.Marshal(mapValues)
+	if err != nil {
+		t.Fatalf("marshal deeply nested map JSON oracle: %v", err)
+	}
+	if got := ToJson(mapValues); got != string(wantMapJSON) {
+		t.Fatalf("deeply nested map JSON mismatch: want %q, got %q", wantMapJSON, got)
+	}
+	wantMapMsgpack, err := msgpack.Marshal(mapValues)
+	if err != nil {
+		t.Fatalf("marshal deeply nested map MessagePack oracle: %v", err)
+	}
+	if got := ToMsgp(mapValues); string(got) != string(wantMapMsgpack) {
+		t.Fatalf("deeply nested map MessagePack mismatch: want % X, got % X", wantMapMsgpack, got)
 	}
 }
 

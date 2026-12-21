@@ -612,11 +612,10 @@ payload. `A::XPushMessagePack` accepts only one complete valid MessagePack
 value, using the shared `A::MsgpValueEnd` scanner. The checked serializers
 distinguish failure from valid empty-array encoding; the existing
 `A::ToMsgp` and `X::AnyArrayToMsgp` remain convenience wrappers.
-The recursive `A::X` MessagePack validator and dynamic JSON serializer accept
-up to 8192 nested values; a deeper input is rejected before it is appended.
-The Go implementation accepts 10000-level values, while testing the Goose
-native recursion at that depth overflows its call stack. Removing this remaining
-depth difference safely would require iterative walkers.
+The MessagePack value-boundary scanner and dynamic JSON renderer use explicit
+frames and accept the Go JSON nesting limit of 10000 levels. Deeper values are
+rejected before they are appended. Tests cover deeply nested arrays and maps,
+and verify that over-limit inputs leave the destination unchanged.
 `X::AnyArrayToJson` and `X::AnyArrayToJsonPretty` return success flags; the
 Go-named `X::ToJson(AnyArray&)` and `X::ToJsonPretty(AnyArray&)` overloads are
 their convenience entry points for dynamic arrays. The packed map-array type

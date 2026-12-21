@@ -132,15 +132,31 @@ fn main() {
     assert(A::ToJson(deeply_nested_any) == deeply_nested_json);
 
     var max_depth_msgpack: u8[>..] = [];
-    for _ in 8192 { max_depth_msgpack.push(0x91); }
+    for _ in 10000 { max_depth_msgpack.push(0x91); }
     max_depth_msgpack.push(1);
     var max_depth_any = A::X { .. };
     assert(A::XPushMessagePack(max_depth_any, max_depth_msgpack));
     let max_depth_json = A::ToJson(max_depth_any);
-    assert(max_depth_json.len == 16387);
+    assert(max_depth_json.len == 20003);
     assert(max_depth_json[0] == '[' && max_depth_json[max_depth_json.len - 1] == ']');
+
+    var max_depth_map_msgpack: u8[>..] = [];
+    for _ in 9999 { max_depth_map_msgpack.push(0x91); }
+    max_depth_map_msgpack.push(0x81);
+    max_depth_map_msgpack.push(0xA1);
+    max_depth_map_msgpack.push('x');
+    max_depth_map_msgpack.push(1);
+    var expected_max_depth_map_json: u8[>..] = "[";
+    for _ in 9999 { expected_max_depth_map_json.push('['); }
+    expected_max_depth_map_json.append("{\"x\":1}");
+    for _ in 9999 { expected_max_depth_map_json.push(']'); }
+    expected_max_depth_map_json.push(']');
+    var max_depth_map_any = A::X { .. };
+    assert(A::XPushMessagePack(max_depth_map_any, max_depth_map_msgpack));
+    assert(A::ToJson(max_depth_map_any) == expected_max_depth_map_json);
+
     var over_max_depth_msgpack: u8[>..] = [];
-    for _ in 8193 { over_max_depth_msgpack.push(0x91); }
+    for _ in 10001 { over_max_depth_msgpack.push(0x91); }
     over_max_depth_msgpack.push(1);
     var over_max_depth_any = A::X { .. };
     assert(!A::XPushMessagePack(over_max_depth_any, over_max_depth_msgpack));

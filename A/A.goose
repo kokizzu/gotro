@@ -781,8 +781,8 @@ fn ToJsonStringList(values: StringList&) -> u8[>..] {
     return result;
 }
 
-// Keep the recursive native MessagePack walkers below the tested stack limit.
-const A_JSON_MSGP_MAX_DEPTH:   i64 = 8192;
+// Bound iterative Goose MessagePack walkers to Go's JSON nesting limit.
+const A_JSON_MSGP_MAX_DEPTH:   i64 = 10000;
 const A_JSON_MSGP_NIL:         i64 = 0;
 const A_JSON_MSGP_BOOL:        i64 = 1;
 const A_JSON_MSGP_INT:         i64 = 2;
@@ -794,6 +794,8 @@ const A_JSON_MSGP_ARRAY:       i64 = 7;
 const A_JSON_MSGP_MAP:         i64 = 8;
 const A_JSON_MSGP_EXTENSION:   i64 = 9;
 const A_JSON_MSGP_JSON_NUMBER: i8  = -2;
+const A_JSON_MSGP_FRAME_ARRAY: i64 = 1;
+const A_JSON_MSGP_FRAME_MAP:   i64 = 2;
 
 struct AJsonMsgpValue {
     kind:           i64  = A_JSON_MSGP_NIL,
@@ -1049,6 +1051,18 @@ struct AJsonMsgpKey {
     bytes_len:   i64 = 0,
 }
 
+struct AJsonMsgpFrame {
+    kind:               i64          = 0,
+    container_end:      i64          = 0,
+    remaining:          i64          = 0,
+    map_body_start:     i64          = 0,
+    map_count:          i64          = 0,
+    map_written:        i64          = 0,
+    previous_key:       AJsonMsgpKey = AJsonMsgpKey { .. },
+    previous_key_valid: bool         = false,
+    pending_key:        AJsonMsgpKey = AJsonMsgpKey { .. },
+}
+
 fn a_json_msgp_key(value: AJsonMsgpValue) -> AJsonMsgpKey, bool {
     if value.kind == A_JSON_MSGP_STRING {
         return AJsonMsgpKey {
@@ -1204,112 +1218,155 @@ fn a_json_append_msgp_timestamp(output: u8[>..]&, source: const u8[:], value: AJ
     return true;
 }
 
-recursive fn a_json_append_msgp_map(
-    source: const u8[:], value: AJsonMsgpValue, output: u8[>..]&, depth: i64,
-) -> i64, bool {
-    output.push('{');
-    var first = true;
-    var previous_key = AJsonMsgpKey { .. };
-    var previous_key_valid = false;
-    for _ in value.count {
-        var scan = value.next;
-        var candidate_key = AJsonMsgpKey { .. };
-        var candidate_value_offset: i64 = 0;
-        var candidate_index:        i64 = -1;
-        var candidate_valid = false;
-        for input_index in value.count {
-            let encoded_key, key_ok = a_json_msgp_value(source, scan);
-            if !key_ok { return scan, false; }
-            let key, key_supported = a_json_msgp_key(encoded_key);
-            if !key_supported { return scan, false; }
-            let item_offset = encoded_key.next;
-            let item_end, item_end_ok = msgp_value_end(source, item_offset, depth + 1);
-            if !item_end_ok || item_end <= item_offset { return scan, false; }
-            let after_previous = !previous_key_valid || a_json_msgp_key_compare(source, key, previous_key) > 0;
-            if after_previous {
-                let key_order = if candidate_valid { a_json_msgp_key_compare(source, key, candidate_key) } else { -1 };
-                if !candidate_valid || key_order < 0 || (key_order == 0 && input_index > candidate_index) {
-                    candidate_key = key;
-                    candidate_value_offset = item_offset;
-                    candidate_index = input_index;
-                    candidate_valid = true;
-                }
+fn a_json_next_msgp_map_entry(
+    source:       const u8[:], map_body_start: i64, map_count: i64,
+    previous_key: AJsonMsgpKey, previous_key_valid: bool,
+) -> AJsonMsgpKey, i64, i64, bool {
+    var scan = map_body_start;
+    var candidate_key = AJsonMsgpKey { .. };
+    var candidate_value_offset: i64 = 0;
+    var candidate_index:        i64 = -1;
+    var candidate_valid = false;
+    for input_index in map_count {
+        let encoded_key, key_ok = a_json_msgp_value(source, scan);
+        if !key_ok { return AJsonMsgpKey { .. }, 0, scan, false; }
+        let key, key_supported = a_json_msgp_key(encoded_key);
+        if !key_supported { return AJsonMsgpKey { .. }, 0, scan, false; }
+        let item_offset = encoded_key.next;
+        let item_end, item_end_ok = MsgpValueEnd(source, item_offset);
+        if !item_end_ok || item_end <= item_offset { return AJsonMsgpKey { .. }, 0, scan, false; }
+        let after_previous = !previous_key_valid || a_json_msgp_key_compare(source, key, previous_key) > 0;
+        if after_previous {
+            let key_order = if candidate_valid { a_json_msgp_key_compare(source, key, candidate_key) } else { -1 };
+            if !candidate_valid || key_order < 0 || (key_order == 0 && input_index > candidate_index) {
+                candidate_key = key;
+                candidate_value_offset = item_offset;
+                candidate_index = input_index;
+                candidate_valid = true;
             }
-            scan = item_end;
         }
-        if !candidate_valid { return value.next, false; }
-        if !first { output.push(','); }
-        first = false;
-        if !a_json_append_msgp_key(output, source, candidate_key) { return value.next, false; }
-        output.push(':');
-        let item_end, item_ok = a_json_append_msgp(source, candidate_value_offset, output, depth + 1);
-        if !item_ok || item_end <= candidate_value_offset { return value.next, false; }
-        previous_key = candidate_key;
-        previous_key_valid = true;
+        scan = item_end;
     }
-    output.push('}');
-    var end = value.next;
-    for _ in value.count {
-        let key, key_ok = a_json_msgp_value(source, end);
-        if !key_ok { return value.next, false; }
-        let next, next_ok = msgp_value_end(source, key.next, depth + 1);
-        if !next_ok || next <= key.next { return value.next, false; }
-        end = next;
-    }
-    return end, true;
+    return candidate_key, candidate_value_offset, scan, candidate_valid;
 }
 
-recursive fn a_json_append_msgp(source: const u8[:], offset: i64, output: u8[>..]&, depth: i64) -> i64, bool {
-    if depth > A_JSON_MSGP_MAX_DEPTH { return offset, false; }
-    let value, ok = a_json_msgp_value(source, offset);
-    if !ok { return offset, false; }
-    if value.kind == A_JSON_MSGP_NIL { output.append("null"); return value.next, true; }
-    if value.kind == A_JSON_MSGP_BOOL { json::format_bool(output, value.boolean); return value.next, true; }
-    if value.kind == A_JSON_MSGP_INT { json::format_int(output, value.signed); return value.next, true; }
-    if value.kind == A_JSON_MSGP_UINT { format_uint(output, value.unsigned); return value.next, true; }
-    if value.kind == A_JSON_MSGP_FLOAT {
-        if !is_finite(value.floating) { return offset, false; }
-        if value.float32 {
-            let float32_text = str(value.floating as! f32);
-            let float32_value, parsed = parse_flt(float32_text);
-            if !parsed { return offset, false; }
-            json_append_go_float(output, float32_value);
-        } else { json_append_go_float(output, value.floating); }
-        return value.next, true;
-    }
-    if value.kind == A_JSON_MSGP_STRING {
-        json_append_go_string(output, source[value.bytes_start..value.bytes_start + value.bytes_len]);
-        return value.next, true;
-    }
-    if value.kind == A_JSON_MSGP_BINARY {
-        var encoded: u8[>..] = [];
-        base64::encode(encoded, source[value.bytes_start..value.bytes_start + value.bytes_len]);
-        json_append_go_string(output, encoded);
-        return value.next, true;
-    }
-    if value.kind == A_JSON_MSGP_ARRAY {
-        output.push('[');
-        var cursor = value.next;
-        for index in value.count {
-            if index > 0 { output.push(','); }
-            let next, child_ok = a_json_append_msgp(source, cursor, output, depth + 1);
-            if !child_ok || next <= cursor { return offset, false; }
-            cursor = next;
+fn a_json_append_msgp(source: const u8[:], offset: i64, output: u8[>..]&) -> i64, bool {
+    var frames: AJsonMsgpFrame[>..] = [];
+    var cursor = offset;
+    var value_complete = false;
+    while true {
+        if !value_complete {
+            let value, ok = a_json_msgp_value(source, cursor);
+            if !ok { return offset, false; }
+            if value.kind == A_JSON_MSGP_NIL {
+                output.append("null"); cursor = value.next; value_complete = true;
+            } else if value.kind == A_JSON_MSGP_BOOL {
+                json::format_bool(output, value.boolean); cursor = value.next; value_complete = true;
+            } else if value.kind == A_JSON_MSGP_INT {
+                json::format_int(output, value.signed); cursor = value.next; value_complete = true;
+            } else if value.kind == A_JSON_MSGP_UINT {
+                format_uint(output, value.unsigned); cursor = value.next; value_complete = true;
+            } else if value.kind == A_JSON_MSGP_FLOAT {
+                if !is_finite(value.floating) { return offset, false; }
+                if value.float32 {
+                    let float32_text = str(value.floating as! f32);
+                    let float32_value, parsed = parse_flt(float32_text);
+                    if !parsed { return offset, false; }
+                    json_append_go_float(output, float32_value);
+                } else { json_append_go_float(output, value.floating); }
+                cursor = value.next; value_complete = true;
+            } else if value.kind == A_JSON_MSGP_STRING {
+                json_append_go_string(output, source[value.bytes_start..value.bytes_start + value.bytes_len]);
+                cursor = value.next; value_complete = true;
+            } else if value.kind == A_JSON_MSGP_BINARY {
+                var encoded: u8[>..] = [];
+                base64::encode(encoded, source[value.bytes_start..value.bytes_start + value.bytes_len]);
+                json_append_go_string(output, encoded);
+                cursor = value.next; value_complete = true;
+            } else if value.kind == A_JSON_MSGP_ARRAY {
+                if frames.len >= A_JSON_MSGP_MAX_DEPTH { return offset, false; }
+                output.push('[');
+                if value.count == 0 { output.push(']'); cursor = value.next; value_complete = true; }
+                else {
+                    frames.push(AJsonMsgpFrame {
+                        kind:               A_JSON_MSGP_FRAME_ARRAY,
+                        container_end:      0,
+                        remaining:          value.count,
+                        map_body_start:     0,
+                        map_count:          0,
+                        map_written:        0,
+                        previous_key:       AJsonMsgpKey { .. },
+                        previous_key_valid: false,
+                        pending_key:        AJsonMsgpKey { .. },
+                    });
+                    cursor = value.next;
+                }
+            } else if value.kind == A_JSON_MSGP_MAP {
+                if frames.len >= A_JSON_MSGP_MAX_DEPTH { return offset, false; }
+                output.push('{');
+                if value.count == 0 { output.push('}'); cursor = value.next; value_complete = true; }
+                else {
+                    let first_key, first_value_offset, map_end, first_ok = a_json_next_msgp_map_entry(
+                        source, value.next, value.count, AJsonMsgpKey { .. }, false,
+                    );
+                    if !first_ok { return offset, false; }
+                    frames.push(AJsonMsgpFrame {
+                        kind:               A_JSON_MSGP_FRAME_MAP,
+                        container_end:      map_end,
+                        remaining:          0,
+                        map_body_start:     value.next,
+                        map_count:          value.count,
+                        map_written:        0,
+                        previous_key:       AJsonMsgpKey { .. },
+                        previous_key_valid: false,
+                        pending_key:        first_key,
+                    });
+                    if !a_json_append_msgp_key(output, source, first_key) { return offset, false; }
+                    output.push(':');
+                    cursor = first_value_offset;
+                }
+            } else if value.kind == A_JSON_MSGP_EXTENSION {
+                if value.extension_type == A_JSON_MSGP_JSON_NUMBER {
+                    if value.bytes_start < 0 || value.bytes_len < 0 || value.bytes_start > source.len
+                        || value.bytes_len > source.len - value.bytes_start { return offset, false; }
+                    let number_text = source[value.bytes_start..value.bytes_start + value.bytes_len];
+                    if !a_json_number_text_valid(number_text) { return offset, false; }
+                    output.append(number_text);
+                    cursor = value.next; value_complete = true;
+                } else {
+                    if !a_json_append_msgp_timestamp(output, source, value) { return offset, false; }
+                    cursor = value.next; value_complete = true;
+                }
+            } else { return offset, false; }
+        } else {
+            if frames.len == 0 { return cursor, true; }
+            let frame_index = frames.len - 1;
+            var frame = frames[frame_index];
+            if frame.kind == A_JSON_MSGP_FRAME_ARRAY {
+                frame.remaining--;
+                if frame.remaining == 0 { output.push(']'); frames.pop(); }
+                else { output.push(','); frames[frame_index] = frame; value_complete = false; }
+            } else if frame.kind == A_JSON_MSGP_FRAME_MAP {
+                frame.previous_key = frame.pending_key;
+                frame.previous_key_valid = true;
+                frame.map_written++;
+                if frame.map_written == frame.map_count {
+                    output.push('}'); cursor = frame.container_end; frames.pop();
+                } else {
+                    let next_key, next_value_offset, _, next_ok = a_json_next_msgp_map_entry(
+                        source, frame.map_body_start, frame.map_count, frame.previous_key, frame.previous_key_valid,
+                    );
+                    if !next_ok { return offset, false; }
+                    frame.pending_key = next_key;
+                    frames[frame_index] = frame;
+                    output.push(',');
+                    if !a_json_append_msgp_key(output, source, next_key) { return offset, false; }
+                    output.push(':');
+                    cursor = next_value_offset;
+                    value_complete = false;
+                }
+            } else { return offset, false; }
         }
-        output.push(']');
-        return cursor, true;
-    }
-    if value.kind == A_JSON_MSGP_MAP { return a_json_append_msgp_map(source, value, output, depth); }
-    if value.kind == A_JSON_MSGP_EXTENSION {
-        if value.extension_type == A_JSON_MSGP_JSON_NUMBER {
-            if value.bytes_start < 0 || value.bytes_len < 0 || value.bytes_start > source.len
-                || value.bytes_len > source.len - value.bytes_start { return offset, false; }
-            let number_text = source[value.bytes_start..value.bytes_start + value.bytes_len];
-            if !a_json_number_text_valid(number_text) { return offset, false; }
-            output.append(number_text);
-            return value.next, true;
-        }
-        if a_json_append_msgp_timestamp(output, source, value) { return value.next, true; }
     }
     return offset, false;
 }
@@ -1350,7 +1407,7 @@ fn XToJsonChecked(values: X&) -> u8[>..], bool {
                 if !encoded_ok { return [], false; }
                 let encoded_end, complete = MsgpValueEnd(encoded, 0);
                 if !complete || encoded_end != encoded.len { return [], false; }
-                let item_end, item_ok = a_json_append_msgp(encoded, 0, output, 0);
+                let item_end, item_ok = a_json_append_msgp(encoded, 0, output);
                 if !item_ok || item_end != encoded.len { return [], false; }
             },
         }
@@ -1445,64 +1502,111 @@ fn msgpack_string(out: u8[>..]&, value: u8[:]) {
 // MsgpValueEnd returns the byte offset after one complete MessagePack value.
 // It rejects malformed markers, truncated fields, and excessive nesting.
 fn MsgpValueEnd(text: const u8[:], offset: i64) -> i64, bool {
-    return msgp_value_end(text, offset, 0);
-}
+    if offset < 0 || offset >= text.len { return offset, false; }
+    var remaining_children: i64[>..] = [];
+    var cursor = offset;
+    var value_complete = false;
+    while true {
+        if !value_complete {
+            if cursor < 0 || cursor >= text.len { return offset, false; }
+            let marker = text[cursor];
+            var next = cursor;
+            var child_count: i64 = -1;
+            if marker <= 0x7F || marker >= 0xE0 || marker == 0xC0 || marker == 0xC2 || marker == 0xC3 {
+                next = cursor + 1;
+            } else if marker >= 0xA0 && marker <= 0xBF {
+                let value_end, ok = msgp_checked_end(text, cursor + 1, marker & 0x1F);
+                if !ok { return offset, false; }
+                next = value_end;
+            } else if marker >= 0x90 && marker <= 0x9F {
+                child_count = marker & 0x0F;
+                next = cursor + 1;
+            } else if marker >= 0x80 && marker <= 0x8F {
+                child_count = (marker & 0x0F) * 2;
+                next = cursor + 1;
+            } else if marker == 0xCC || marker == 0xD0 {
+                let value_end, ok = msgp_checked_end(text, cursor + 1, 1);
+                if !ok { return offset, false; }
+                next = value_end;
+            } else if marker == 0xCD || marker == 0xD1 {
+                let value_end, ok = msgp_checked_end(text, cursor + 1, 2);
+                if !ok { return offset, false; }
+                next = value_end;
+            } else if marker == 0xCE || marker == 0xD2 || marker == 0xCA {
+                let value_end, ok = msgp_checked_end(text, cursor + 1, 4);
+                if !ok { return offset, false; }
+                next = value_end;
+            } else if marker == 0xCF || marker == 0xD3 || marker == 0xCB {
+                let value_end, ok = msgp_checked_end(text, cursor + 1, 8);
+                if !ok { return offset, false; }
+                next = value_end;
+            } else if marker == 0xC4 || marker == 0xD9 {
+                let length, ok = binary::read_u8(text, cursor + 1);
+                if !ok { return offset, false; }
+                let value_end, value_ok = msgp_checked_end(text, cursor + 2, length);
+                if !value_ok { return offset, false; }
+                next = value_end;
+            } else if marker == 0xC5 || marker == 0xDA || marker == 0xDC || marker == 0xDE {
+                let length, ok = binary::read_u16be(text, cursor + 1);
+                if !ok { return offset, false; }
+                if marker == 0xDC { child_count = length; next = cursor + 3; }
+                else if marker == 0xDE { child_count = length * 2; next = cursor + 3; }
+                else {
+                    let value_end, value_ok = msgp_checked_end(text, cursor + 3, length);
+                    if !value_ok { return offset, false; }
+                    next = value_end;
+                }
+            } else if marker == 0xC6 || marker == 0xDB || marker == 0xDD || marker == 0xDF {
+                let length, ok = binary::read_u32be(text, cursor + 1);
+                if !ok { return offset, false; }
+                if marker == 0xDD { child_count = length; next = cursor + 5; }
+                else if marker == 0xDF { child_count = (length as! i64) * 2; next = cursor + 5; }
+                else {
+                    let value_end, value_ok = msgp_checked_end(text, cursor + 5, length);
+                    if !value_ok { return offset, false; }
+                    next = value_end;
+                }
+            } else if marker == 0xD4 || marker == 0xD5 || marker == 0xD6 || marker == 0xD7 || marker == 0xD8 {
+                let length, start, ok = msgp_extension_length(text, cursor, marker);
+                if !ok { return offset, false; }
+                let value_end, value_ok = msgp_checked_end(text, start, length);
+                if !value_ok { return offset, false; }
+                next = value_end;
+            } else if marker == 0xC7 {
+                let length, ok = binary::read_u8(text, cursor + 1);
+                if !ok { return offset, false; }
+                let value_end, value_ok = msgp_checked_end(text, cursor + 3, length);
+                if !value_ok { return offset, false; }
+                next = value_end;
+            } else if marker == 0xC8 {
+                let length, ok = binary::read_u16be(text, cursor + 1);
+                if !ok { return offset, false; }
+                let value_end, value_ok = msgp_checked_end(text, cursor + 4, length);
+                if !value_ok { return offset, false; }
+                next = value_end;
+            } else if marker == 0xC9 {
+                let length, ok = binary::read_u32be(text, cursor + 1);
+                if !ok { return offset, false; }
+                let value_end, value_ok = msgp_checked_end(text, cursor + 6, length);
+                if !value_ok { return offset, false; }
+                next = value_end;
+            } else { return offset, false; }
 
-recursive fn msgp_value_end(text: const u8[:], offset: i64, depth: i64) -> i64, bool {
-    if depth > A_JSON_MSGP_MAX_DEPTH || offset < 0 || offset >= text.len { return offset, false; }
-    let marker = text[offset];
-    if marker <= 0x7F || marker >= 0xE0 || marker == 0xC0 || marker == 0xC2 || marker == 0xC3 {
-        return offset + 1, true;
-    }
-    if marker >= 0xA0 && marker <= 0xBF { return msgp_checked_end(text, offset + 1, marker & 0x1F); }
-    if marker >= 0x90 && marker <= 0x9F { return msgp_children_end(text, offset + 1, marker & 0x0F, depth); }
-    if marker >= 0x80 && marker <= 0x8F { return msgp_children_end(text, offset + 1, (marker & 0x0F) * 2, depth); }
-    if marker == 0xC1 { return offset, false; }
-    if marker == 0xCC || marker == 0xD0 { return msgp_checked_end(text, offset + 1, 1); }
-    if marker == 0xCD || marker == 0xD1 { return msgp_checked_end(text, offset + 1, 2); }
-    if marker == 0xCE || marker == 0xD2 || marker == 0xCA { return msgp_checked_end(text, offset + 1, 4); }
-    if marker == 0xCF || marker == 0xD3 || marker == 0xCB { return msgp_checked_end(text, offset + 1, 8); }
-    if marker == 0xC4 || marker == 0xD9 {
-        let length, ok = binary::read_u8(text, offset + 1);
-        if !ok { return offset, false; }
-        return msgp_checked_end(text, offset + 2, length);
-    }
-    if marker == 0xC5 || marker == 0xDA || marker == 0xDC || marker == 0xDE {
-        let length, ok = binary::read_u16be(text, offset + 1);
-        if !ok { return offset, false; }
-        if marker == 0xDC { return msgp_children_end(text, offset + 3, length, depth); }
-        if marker == 0xDE { return msgp_children_end(text, offset + 3, length * 2, depth); }
-        return msgp_checked_end(text, offset + 3, length);
-    }
-    if marker == 0xC6 || marker == 0xDB || marker == 0xDD || marker == 0xDF {
-        let length, ok = binary::read_u32be(text, offset + 1);
-        if !ok { return offset, false; }
-        if marker == 0xDD { return msgp_children_end(text, offset + 5, length, depth); }
-        if marker == 0xDF {
-            let item_count: i64 = length;
-            return msgp_children_end(text, offset + 5, item_count * 2, depth);
+            cursor = next;
+            if child_count >= 0 {
+                if remaining_children.len >= A_JSON_MSGP_MAX_DEPTH { return offset, false; }
+                if child_count > 0 {
+                    remaining_children.push(child_count);
+                    value_complete = false;
+                } else { value_complete = true; }
+            } else { value_complete = true; }
+        } else {
+            if remaining_children.len == 0 { return cursor, true; }
+            let parent = remaining_children.len - 1;
+            remaining_children[parent]--;
+            if remaining_children[parent] == 0 { remaining_children.pop(); }
+            else { value_complete = false; }
         }
-        return msgp_checked_end(text, offset + 5, length);
-    }
-    if marker == 0xD4 || marker == 0xD5 || marker == 0xD6 || marker == 0xD7 || marker == 0xD8 {
-        let length, start, ok = msgp_extension_length(text, offset, marker);
-        if !ok { return offset, false; }
-        return msgp_checked_end(text, start, length);
-    }
-    if marker == 0xC7 {
-        let length, ok = binary::read_u8(text, offset + 1);
-        if !ok { return offset, false; }
-        return msgp_checked_end(text, offset + 3, length);
-    }
-    if marker == 0xC8 {
-        let length, ok = binary::read_u16be(text, offset + 1);
-        if !ok { return offset, false; }
-        return msgp_checked_end(text, offset + 4, length);
-    }
-    if marker == 0xC9 {
-        let length, ok = binary::read_u32be(text, offset + 1);
-        if !ok { return offset, false; }
-        return msgp_checked_end(text, offset + 6, length);
     }
     return offset, false;
 }
@@ -1519,15 +1623,4 @@ fn msgp_extension_length(text: const u8[:], offset: i64, marker: u8) -> i64, i64
     if marker == 0xD7 { return 8, offset + 2, offset + 2 <= text.len; }
     if marker == 0xD8 { return 16, offset + 2, offset + 2 <= text.len; }
     return 0, offset, false;
-}
-
-recursive fn msgp_children_end(text: const u8[:], start: i64, count: i64, depth: i64) -> i64, bool {
-    if count < 0 || start < 0 || start > text.len || count > text.len - start { return start, false; }
-    var offset = start;
-    for _ in count {
-        let next, ok = msgp_value_end(text, offset, depth + 1);
-        if !ok { return offset, false; }
-        offset = next;
-    }
-    return offset, true;
 }
