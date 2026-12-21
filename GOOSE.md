@@ -1070,11 +1070,12 @@ cutset by decoded UTF-8 code points rather than individual bytes.
   `time.Duration` mapped to signed `i64` nanoseconds,
   and `time.Time` mapped to timestamps for scalar, pointer, slice, and fixed-array
   fields. Nested collection values are owned `X::Any` values and are checked
-  recursively against their Go field types, including fixed-size scalar arrays
-  and composite fixed arrays inside collection elements. Null struct elements
-  become zero-valued nested records;
-  nil slice/map elements remain null. Pointers inside collection elements
-  remain unsupported.
+  recursively against their Go field types, including fixed-size scalar arrays,
+  composite fixed arrays, and nullable pointer elements inside slices, maps, and
+  fixed arrays. A nil pointer remains null while a non-nil pointer to a zero value
+  retains that value; null non-pointer struct elements still become zero-valued
+  nested records, and nil slice/map elements remain null. Pointer-to-pointer
+  fields and pointer-to-pointer collection elements remain unsupported.
   Map fields remain dynamic
   `X::Any` values; timestamp entries use
   `X::AnyTimestamp`. Timestamp extensions serialize as RFC3339 UTC strings in

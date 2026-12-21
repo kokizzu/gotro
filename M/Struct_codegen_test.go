@@ -241,6 +241,11 @@ func gooseMapperCollectionsFixtureSource() []byte {
 		"FixedNamesByLabel map[string][2]string `json:\"fixedNamesByLabel\"`\n" +
 		"Labels map[LabelKey]string `json:\"labels\"`\n" +
 		"Nickname *string `json:\"nickname\"`\n" +
+		"NullableScores []*int16 `json:\"nullableScores\"`\n" +
+		"NullableContacts []*Address `json:\"nullableContacts\"`\n" +
+		"NullableNames map[string]*string `json:\"nullableNames\"`\n" +
+		"NullableScoreGroups map[string][]*int16 `json:\"nullableScoreGroups\"`\n" +
+		"FixedNullableScores [2]*int16 `json:\"fixedNullableScores\"`\n" +
 		"}\n")
 }
 
@@ -357,6 +362,28 @@ func TestGenerateGooseStructMapperSourceFixedCompositeArrays(t *testing.T) {
 		"Account_ChildFromAny(array_item_",
 		"X::AnyArrayLen(array_item_",
 		"X::AnyAsInt(array_item_",
+	} {
+		if !strings.Contains(generated, want) {
+			t.Errorf("generated mapper missing %q:\n%s", want, generated)
+		}
+	}
+}
+
+func TestGenerateGooseStructMapperSourceNullablePointerCollections(t *testing.T) {
+	source := []byte("package example\n" +
+		"type Child struct { Score int16 `json:\"score\"` }\n" +
+		"type Account struct { Scores []*int16 `json:\"scores\"`; Children []*Child `json:\"children\"`; Labels map[string]*string `json:\"labels\"`; Groups map[string][]*int16 `json:\"groups\"` }\n")
+	generated, err := GenerateGooseStructMapperSource(source, GooseStructMapperOptions{TypeName: "Account"})
+	if err != nil {
+		t.Fatalf("GenerateGooseStructMapperSource: %v", err)
+	}
+	for _, want := range []string{
+		"Scores:   X::Any = X::AnyEmptyArray()",
+		"Children: X::Any = X::AnyEmptyArray()",
+		"Labels:   X::Any = X::AnyNull()",
+		"Groups:   X::Any = X::AnyNull()",
+		"X::AnyIsNull(array_item_",
+		"Account_ChildFromAny(array_item_",
 	} {
 		if !strings.Contains(generated, want) {
 			t.Errorf("generated mapper missing %q:\n%s", want, generated)
@@ -1118,6 +1145,78 @@ const gooseMapperCollectionsFixtureMain = `fn main() {
     let null_map_patch, null_map_valid = X::AnyMapFromJson("{\"flags\":null}");
     assert(null_map_valid && AccountRecordFromAny(null_map_patch, decoded));
     assert(X::AnyKind(decoded.Flags) == X::AnyKindNil);
+    let nullable_pointer_patch, nullable_pointer_valid = X::AnyMapFromJson(
+        "{\"nullableScores\":[null,0,12],\"nullableContacts\":[null,{\"city\":\"Bandung\"}],\"nullableNames\":{\"empty\":\"\",\"missing\":null},\"nullableScoreGroups\":{\"scores\":[null,0,12],\"none\":null},\"fixedNullableScores\":[null,7]}",
+    );
+    assert(nullable_pointer_valid && AccountRecordFromAny(nullable_pointer_patch, decoded));
+    let nullable_scores_count, nullable_scores_ok = X::AnyArrayLen(decoded.NullableScores);
+    let nullable_score_nil, nullable_score_nil_ok = X::AnyArrayAt(decoded.NullableScores, 0);
+    let nullable_score_zero, nullable_score_zero_ok = X::AnyArrayAt(decoded.NullableScores, 1);
+    let nullable_score_zero_value, nullable_score_zero_value_ok = X::AnyAsInt(nullable_score_zero);
+    assert(nullable_scores_ok && nullable_scores_count == 3);
+    assert(nullable_score_nil_ok && X::AnyIsNull(nullable_score_nil));
+    assert(nullable_score_zero_ok && nullable_score_zero_value_ok && nullable_score_zero_value == 0);
+    let nullable_contacts_count, nullable_contacts_ok = X::AnyArrayLen(decoded.NullableContacts);
+    let nullable_contact_nil, nullable_contact_nil_ok = X::AnyArrayAt(decoded.NullableContacts, 0);
+    let nullable_contact_value, nullable_contact_value_ok = X::AnyArrayAt(decoded.NullableContacts, 1);
+    assert(nullable_contacts_ok && nullable_contacts_count == 2);
+    assert(nullable_contact_nil_ok && X::AnyIsNull(nullable_contact_nil));
+    assert(nullable_contact_value_ok && X::AnyMapGetStringValue(nullable_contact_value, "city") == "Bandung");
+    let nullable_empty_name, nullable_empty_name_found = X::AnyMapGetString(decoded.NullableNames, "empty");
+    let nullable_missing_name, nullable_missing_name_found = X::AnyMapGetString(decoded.NullableNames, "missing");
+    let nullable_empty_name_text, nullable_empty_name_ok = X::AnyAsString(nullable_empty_name);
+    assert(nullable_empty_name_found && nullable_empty_name_ok && nullable_empty_name_text == "");
+    assert(nullable_missing_name_found && X::AnyIsNull(nullable_missing_name));
+    let nullable_group, nullable_group_found = X::AnyMapGetString(decoded.NullableScoreGroups, "scores");
+    let nullable_group_nil, nullable_group_nil_ok = X::AnyArrayAt(nullable_group, 0);
+    let nullable_group_zero, nullable_group_zero_ok = X::AnyArrayAt(nullable_group, 1);
+    let nullable_group_zero_value, nullable_group_zero_value_ok = X::AnyAsInt(nullable_group_zero);
+    let nullable_empty_group, nullable_empty_group_found = X::AnyMapGetString(decoded.NullableScoreGroups, "none");
+    assert(nullable_group_found && nullable_group_nil_ok && X::AnyIsNull(nullable_group_nil));
+    assert(nullable_group_zero_ok && nullable_group_zero_value_ok && nullable_group_zero_value == 0);
+    assert(nullable_empty_group_found && X::AnyIsNull(nullable_empty_group));
+    let fixed_nullable_count, fixed_nullable_ok = X::AnyArrayLen(decoded.FixedNullableScores);
+    let fixed_nullable_nil, fixed_nullable_nil_ok = X::AnyArrayAt(decoded.FixedNullableScores, 0);
+    let fixed_nullable_value, fixed_nullable_value_ok = X::AnyArrayAt(decoded.FixedNullableScores, 1);
+    let fixed_nullable_value_i64, fixed_nullable_value_valid = X::AnyAsInt(fixed_nullable_value);
+    assert(fixed_nullable_ok && fixed_nullable_count == 2);
+    assert(fixed_nullable_nil_ok && X::AnyIsNull(fixed_nullable_nil));
+    assert(fixed_nullable_value_ok && fixed_nullable_value_valid && fixed_nullable_value_i64 == 7);
+    let nullable_roundtrip_any = AccountRecordToAny(decoded);
+    assert(X::AnyIsValid(nullable_roundtrip_any));
+    var nullable_roundtrip = AccountRecord { .. };
+    assert(AccountRecordFromAny(nullable_roundtrip_any, nullable_roundtrip));
+    let nullable_roundtrip_nil, nullable_roundtrip_nil_ok = X::AnyArrayAt(nullable_roundtrip.NullableScores, 0);
+    let nullable_roundtrip_zero, nullable_roundtrip_zero_ok = X::AnyArrayAt(nullable_roundtrip.NullableScores, 1);
+    let nullable_roundtrip_zero_value, nullable_roundtrip_zero_value_ok = X::AnyAsInt(nullable_roundtrip_zero);
+    let nullable_roundtrip_name, nullable_roundtrip_name_found = X::AnyMapGetString(nullable_roundtrip.NullableNames, "missing");
+    assert(nullable_roundtrip_nil_ok && X::AnyIsNull(nullable_roundtrip_nil));
+    assert(nullable_roundtrip_zero_ok && nullable_roundtrip_zero_value_ok && nullable_roundtrip_zero_value == 0);
+    assert(nullable_roundtrip_name_found && X::AnyIsNull(nullable_roundtrip_name));
+    let bad_nullable_score, bad_nullable_score_valid = X::AnyMapFromJson("{\"nullableScores\":[null,32768]}");
+    let bad_nullable_contact, bad_nullable_contact_valid = X::AnyMapFromJson("{\"nullableContacts\":[false]}");
+    let bad_nullable_name, bad_nullable_name_valid = X::AnyMapFromJson("{\"nullableNames\":{\"bad\":1}}");
+    let bad_nullable_group, bad_nullable_group_valid = X::AnyMapFromJson("{\"nullableScoreGroups\":{\"bad\":[true]}}");
+    let bad_fixed_nullable, bad_fixed_nullable_valid = X::AnyMapFromJson("{\"fixedNullableScores\":[null]}");
+    let bad_fixed_nullable_score, bad_fixed_nullable_score_valid = X::AnyMapFromJson("{\"fixedNullableScores\":[null,32768]}");
+    assert(bad_nullable_score_valid && !AccountRecordFromAny(bad_nullable_score, decoded));
+    assert(bad_nullable_contact_valid && !AccountRecordFromAny(bad_nullable_contact, decoded));
+    assert(bad_nullable_name_valid && !AccountRecordFromAny(bad_nullable_name, decoded));
+    assert(bad_nullable_group_valid && !AccountRecordFromAny(bad_nullable_group, decoded));
+    assert(bad_fixed_nullable_valid && !AccountRecordFromAny(bad_fixed_nullable, decoded));
+    assert(bad_fixed_nullable_score_valid && !AccountRecordFromAny(bad_fixed_nullable_score, decoded));
+    var invalid_nullable_score_source = AccountRecord { .. };
+    let invalid_nullable_score_array, invalid_nullable_score_found = X::AnyMapGetString(bad_nullable_score, "nullableScores");
+    assert(invalid_nullable_score_found);
+    invalid_nullable_score_source.NullableScores = copy(invalid_nullable_score_array);
+    let invalid_nullable_score_any = AccountRecordToAny(invalid_nullable_score_source);
+    assert(!X::AnyIsValid(invalid_nullable_score_any));
+    var invalid_nullable_name_source = AccountRecord { .. };
+    let invalid_nullable_name_map, invalid_nullable_name_found = X::AnyMapGetString(bad_nullable_name, "nullableNames");
+    assert(invalid_nullable_name_found);
+    invalid_nullable_name_source.NullableNames = copy(invalid_nullable_name_map);
+    let invalid_nullable_name_any = AccountRecordToAny(invalid_nullable_name_source);
+    assert(!X::AnyIsValid(invalid_nullable_name_any));
     print("Gotro Goose nested mapper tests: ok");
 }`
 
@@ -1207,12 +1306,12 @@ func TestGenerateGooseStructMapperSourceRejectsUnsupportedInput(t *testing.T) {
 		{name: "non-struct", source: "package p\ntype Wanted int", typeName: "Wanted", wantError: "not a struct"},
 		{name: "generic", source: "package p\ntype Wanted[T any] struct { A T }", typeName: "Wanted", wantError: "generic types"},
 		{name: "pointer to pointer", source: "package p\ntype Wanted struct { A **int }", typeName: "Wanted", wantError: "pointer-to-pointer"},
-		{name: "fixed array of pointer elements", source: "package p\ntype Wanted struct { A [2]*int }", typeName: "Wanted", wantError: "fixed-size arrays require supported scalar elements"},
+		{name: "fixed array of pointer-to-pointer elements", source: "package p\ntype Wanted struct { A [2]**int }", typeName: "Wanted", wantError: "pointer-to-pointer"},
 		{name: "fixed array with non-literal length", source: "package p\nconst count = 2\ntype Wanted struct { A [count]int }", typeName: "Wanted", wantError: "fixed-size arrays require a non-negative integer literal length"},
 		{name: "zero-length fixed array", source: "package p\ntype Wanted struct { A [0]int }", typeName: "Wanted", wantError: "Goose does not support zero-length fixed arrays"},
 		{name: "fixed array of unsupported elements", source: "package p\ntype Wanted struct { A [2]Unknown }", typeName: "Wanted", wantError: "unsupported Go field type Unknown"},
-		{name: "slice of pointer elements", source: "package p\ntype Wanted struct { A []*int }", typeName: "Wanted", wantError: "slices of pointers"},
-		{name: "map of pointer values", source: "package p\ntype Wanted struct { A map[string]*int }", typeName: "Wanted", wantError: "map values cannot be pointers"},
+		{name: "slice of pointer-to-pointer elements", source: "package p\ntype Wanted struct { A []**int }", typeName: "Wanted", wantError: "pointer-to-pointer"},
+		{name: "map of pointer-to-pointer values", source: "package p\ntype Wanted struct { A map[string]**int }", typeName: "Wanted", wantError: "pointer-to-pointer"},
 		{name: "non-string map key", source: "package p\ntype Wanted struct { A map[int]string }", typeName: "Wanted", wantError: "only maps with string keys"},
 		{name: "JSON number", source: "package p\nimport \"encoding/json\"\ntype Wanted struct { A json.Number }", typeName: "Wanted", wantError: "unsupported Go field type json.Number"},
 		{name: "recursive struct", source: "package p\ntype Wanted struct { Child *Wanted }", typeName: "Wanted", wantError: "recursive struct"},

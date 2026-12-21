@@ -24,40 +24,45 @@ struct AccountRecord_Address {
 }
 
 root struct AccountRecord {
-    Timeout:            i64,
-    hasOptionalTimeout: bool = false,
-    OptionalTimeout:    i64,
-    FixedScores:        i16[3],
-    FixedBytes:         u8[4],
-    FixedFlags:         bool[2],
-    FixedRates:         f64[2],
-    hasOptionalCodes:   bool = false,
-    OptionalCodes:      u16[2],
-    hasOptionalNames:   bool = false,
-    hasNickname:        bool = false,
-    Profile:            AccountRecord_Address,
-    Intervals:          i64[>..]      = [],
-    Timeouts:           X::Any        = X::AnyNull(),
-    Contacts:           X::Any        = X::AnyEmptyArray(),
-    Tags:               A::StringList = A::NewStringList(),
-    Scores:             i16[>..]      = [],
-    FixedNames:         A::StringList = AccountRecordFixedStringDefaults(2),
-    FixedContacts:      X::Any        = X::AnyNull(),
-    FixedContactGrid:   X::Any        = X::AnyNull(),
-    FixedScoreGroups:   X::Any        = X::AnyNull(),
-    FixedMatrix:        X::Any        = X::AnyNull(),
-    FixedTagGroups:     X::Any        = X::AnyNull(),
-    FixedScoreMaps:     X::Any        = X::AnyNull(),
-    OptionalNames:      A::StringList = AccountRecordFixedStringDefaults(2),
-    Flags:              X::Any        = X::AnyNull(),
-    Aliases:            X::Any        = X::AnyNull(),
-    ScoreGroups:        X::Any        = X::AnyNull(),
-    NestedScores:       X::Any        = X::AnyNull(),
-    FixedScorePairs:    X::Any        = X::AnyEmptyArray(),
-    FixedScoresByName:  X::Any        = X::AnyNull(),
-    FixedNamesByLabel:  X::Any        = X::AnyNull(),
-    Labels:             X::Any        = X::AnyNull(),
-    Nickname:           u8[>..]       = [],
+    Timeout:             i64,
+    hasOptionalTimeout:  bool = false,
+    OptionalTimeout:     i64,
+    FixedScores:         i16[3],
+    FixedBytes:          u8[4],
+    FixedFlags:          bool[2],
+    FixedRates:          f64[2],
+    hasOptionalCodes:    bool = false,
+    OptionalCodes:       u16[2],
+    hasOptionalNames:    bool = false,
+    hasNickname:         bool = false,
+    Profile:             AccountRecord_Address,
+    Intervals:           i64[>..]      = [],
+    Timeouts:            X::Any        = X::AnyNull(),
+    Contacts:            X::Any        = X::AnyEmptyArray(),
+    Tags:                A::StringList = A::NewStringList(),
+    Scores:              i16[>..]      = [],
+    FixedNames:          A::StringList = AccountRecordFixedStringDefaults(2),
+    FixedContacts:       X::Any        = X::AnyNull(),
+    FixedContactGrid:    X::Any        = X::AnyNull(),
+    FixedScoreGroups:    X::Any        = X::AnyNull(),
+    FixedMatrix:         X::Any        = X::AnyNull(),
+    FixedTagGroups:      X::Any        = X::AnyNull(),
+    FixedScoreMaps:      X::Any        = X::AnyNull(),
+    OptionalNames:       A::StringList = AccountRecordFixedStringDefaults(2),
+    Flags:               X::Any        = X::AnyNull(),
+    Aliases:             X::Any        = X::AnyNull(),
+    ScoreGroups:         X::Any        = X::AnyNull(),
+    NestedScores:        X::Any        = X::AnyNull(),
+    FixedScorePairs:     X::Any        = X::AnyEmptyArray(),
+    FixedScoresByName:   X::Any        = X::AnyNull(),
+    FixedNamesByLabel:   X::Any        = X::AnyNull(),
+    Labels:              X::Any        = X::AnyNull(),
+    Nickname:            u8[>..]       = [],
+    NullableScores:      X::Any        = X::AnyEmptyArray(),
+    NullableContacts:    X::Any        = X::AnyEmptyArray(),
+    NullableNames:       X::Any        = X::AnyNull(),
+    NullableScoreGroups: X::Any        = X::AnyNull(),
+    FixedNullableScores: X::Any        = X::AnyNull(),
 }
 
 fn AccountRecord_AddressToAny(value: AccountRecord_Address&) -> X::Any {
@@ -578,6 +583,138 @@ fn AccountRecordToAny(value: AccountRecord&) -> X::Any {
         field_29 = copy(encoded_71);
     }
     if !X::AnyMapAppendString(result, "nickname", field_29) { return X::Any { .. }; }
+    var validated_72 = X::AnyNull();
+    if X::AnyIsNull(value.NullableScores) { validated_72 = X::AnyNull(); }
+    else {
+        let count_73, count_valid_73 = X::AnyArrayLen(value.NullableScores);
+        if !count_valid_73 { return X::Any { .. }; }
+        for position_73 in count_73 {
+            let array_item_73, item_valid_73 = X::AnyArrayAt(value.NullableScores, position_73);
+            if !item_valid_73 { return X::Any { .. }; }
+            var array_value_73: i16 = 0;
+            if !X::AnyIsNull(array_item_73) {
+                let decoded_74, valid_74 = X::AnyAsInt(array_item_73);
+                if !valid_74 { return X::Any { .. }; }
+                if decoded_74 < -32768 || decoded_74 > 32767 { return X::Any { .. }; }
+                array_value_73 = decoded_74 as! i16;
+            }
+        }
+        validated_72 = copy(value.NullableScores);
+    }
+    let encoded_72 = copy(validated_72);
+    let field_30 = encoded_72;
+    if !X::AnyMapAppendString(result, "nullableScores", field_30) { return X::Any { .. }; }
+    var validated_75 = X::AnyNull();
+    if X::AnyIsNull(value.NullableContacts) { validated_75 = X::AnyNull(); }
+    else {
+        let count_76, count_valid_76 = X::AnyArrayLen(value.NullableContacts);
+        if !count_valid_76 { return X::Any { .. }; }
+        for position_76 in count_76 {
+            let array_item_76, item_valid_76 = X::AnyArrayAt(value.NullableContacts, position_76);
+            if !item_valid_76 { return X::Any { .. }; }
+            var array_value_76: AccountRecord_Address = AccountRecord_Address { .. };
+            if !X::AnyIsNull(array_item_76) {
+                if !X::AnyIsNull(array_item_76) {
+                    var nested_77 = AccountRecord_Address { .. };
+                    if !AccountRecord_AddressFromAny(array_item_76, nested_77) { return X::Any { .. }; }
+                    array_value_76 = copy(nested_77);
+                }
+            }
+        }
+        validated_75 = copy(value.NullableContacts);
+    }
+    let encoded_75 = copy(validated_75);
+    let field_31 = encoded_75;
+    if !X::AnyMapAppendString(result, "nullableContacts", field_31) { return X::Any { .. }; }
+    var validated_78 = X::AnyNull();
+    if X::AnyIsNull(value.NullableNames) { validated_78 = X::AnyNull(); }
+    else {
+        if X::AnyKind(value.NullableNames) != X::AnyKindMap { return X::Any { .. }; }
+        let count_79, count_valid_79 = X::AnyMapLen(value.NullableNames);
+        if !count_valid_79 { return X::Any { .. }; }
+        for position_79 in count_79 {
+            let key_any_79, value_any_79, entry_valid_79 = X::AnyMapEntry(value.NullableNames, position_79);
+            if !entry_valid_79 { return X::Any { .. }; }
+            let map_key_79, key_valid_79 = X::AnyAsString(key_any_79);
+            if !key_valid_79 { return X::Any { .. }; }
+            var map_value_79: u8[>..] = [];
+            if !X::AnyIsNull(value_any_79) {
+                let decoded_80, valid_80 = X::AnyAsString(value_any_79);
+                if !valid_80 { return X::Any { .. }; }
+                map_value_79 = str(decoded_80);
+            }
+        }
+        validated_78 = copy(value.NullableNames);
+    }
+    let encoded_78 = copy(validated_78);
+    let field_32 = encoded_78;
+    if !X::AnyMapAppendString(result, "nullableNames", field_32) { return X::Any { .. }; }
+    var validated_81 = X::AnyNull();
+    if X::AnyIsNull(value.NullableScoreGroups) { validated_81 = X::AnyNull(); }
+    else {
+        if X::AnyKind(value.NullableScoreGroups) != X::AnyKindMap { return X::Any { .. }; }
+        let count_82, count_valid_82 = X::AnyMapLen(value.NullableScoreGroups);
+        if !count_valid_82 { return X::Any { .. }; }
+        for position_82 in count_82 {
+            let key_any_82, value_any_82, entry_valid_82 = X::AnyMapEntry(value.NullableScoreGroups, position_82);
+            if !entry_valid_82 { return X::Any { .. }; }
+            let map_key_82, key_valid_82 = X::AnyAsString(key_any_82);
+            if !key_valid_82 { return X::Any { .. }; }
+            var map_value_82: X::Any = X::AnyEmptyArray();
+            if X::AnyIsNull(value_any_82) { map_value_82 = X::AnyNull(); }
+            else {
+                let count_83, count_valid_83 = X::AnyArrayLen(value_any_82);
+                if !count_valid_83 { return X::Any { .. }; }
+                for position_83 in count_83 {
+                    let array_item_83, item_valid_83 = X::AnyArrayAt(value_any_82, position_83);
+                    if !item_valid_83 { return X::Any { .. }; }
+                    var array_value_83: i16 = 0;
+                    if !X::AnyIsNull(array_item_83) {
+                        let decoded_84, valid_84 = X::AnyAsInt(array_item_83);
+                        if !valid_84 { return X::Any { .. }; }
+                        if decoded_84 < -32768 || decoded_84 > 32767 { return X::Any { .. }; }
+                        array_value_83 = decoded_84 as! i16;
+                    }
+                }
+                map_value_82 = copy(value_any_82);
+            }
+        }
+        validated_81 = copy(value.NullableScoreGroups);
+    }
+    let encoded_81 = copy(validated_81);
+    let field_33 = encoded_81;
+    if !X::AnyMapAppendString(result, "nullableScoreGroups", field_33) { return X::Any { .. }; }
+    var encoded_85 = X::AnyNull();
+    if X::AnyIsNull(value.FixedNullableScores) {
+        var fixed_array_85 = X::AnyArrayBegin();
+        for fixed_position_85 in 2 {
+            let fixed_child_85 = X::AnyNull();
+            if !X::AnyArrayAppend(fixed_array_85, fixed_child_85) { return X::Any { .. }; }
+        }
+        encoded_85 = X::AnyArrayFinish(fixed_array_85);
+    } else {
+        let fixed_count_85, fixed_count_valid_85 = X::AnyArrayLen(value.FixedNullableScores);
+        if !fixed_count_valid_85 || fixed_count_85 != 2 { return X::Any { .. }; }
+        var fixed_array_85 = X::AnyArrayBegin();
+        for fixed_position_85 in fixed_count_85 {
+            let fixed_element_85, fixed_item_valid_85 = X::AnyArrayAt(value.FixedNullableScores, fixed_position_85);
+            if !fixed_item_valid_85 { return X::Any { .. }; }
+            if X::AnyIsNull(fixed_element_85) && true {
+                if !X::AnyArrayAppend(fixed_array_85, fixed_element_85) { return X::Any { .. }; }
+            } else {
+                var fixed_value_85: i16 = 0;
+                let decoded_86, valid_86 = X::AnyAsInt(fixed_element_85);
+                if !valid_86 { return X::Any { .. }; }
+                if decoded_86 < -32768 || decoded_86 > 32767 { return X::Any { .. }; }
+                fixed_value_85 = decoded_86 as! i16;
+                let encoded_87 = X::AnyInt(fixed_value_85);
+                if !X::AnyArrayAppend(fixed_array_85, encoded_87) { return X::Any { .. }; }
+            }
+        }
+        encoded_85 = X::AnyArrayFinish(fixed_array_85);
+    }
+    let field_34 = encoded_85;
+    if !X::AnyMapAppendString(result, "fixedNullableScores", field_34) { return X::Any { .. }; }
     return X::AnyMapFinish(result);
 }
 
@@ -1380,6 +1517,132 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
             present_29 = true;
         }
     }
+    var mapped_30 = copy(out.NullableScores);
+    let item_30, found_30 = X::AnyMapGetString(value, "nullableScores");
+    if found_30 {
+        if X::AnyIsNull(item_30) { mapped_30 = X::AnyNull(); }
+        else {
+            let count_81, count_valid_81 = X::AnyArrayLen(item_30);
+            if !count_valid_81 { return false; }
+            for position_81 in count_81 {
+                let array_item_81, item_valid_81 = X::AnyArrayAt(item_30, position_81);
+                if !item_valid_81 { return false; }
+                var array_value_81: i16 = 0;
+                if !X::AnyIsNull(array_item_81) {
+                    let decoded_82, valid_82 = X::AnyAsInt(array_item_81);
+                    if !valid_82 { return false; }
+                    if decoded_82 < -32768 || decoded_82 > 32767 { return false; }
+                    array_value_81 = decoded_82 as! i16;
+                }
+            }
+            mapped_30 = copy(item_30);
+        }
+    }
+    var mapped_31 = copy(out.NullableContacts);
+    let item_31, found_31 = X::AnyMapGetString(value, "nullableContacts");
+    if found_31 {
+        if X::AnyIsNull(item_31) { mapped_31 = X::AnyNull(); }
+        else {
+            let count_83, count_valid_83 = X::AnyArrayLen(item_31);
+            if !count_valid_83 { return false; }
+            for position_83 in count_83 {
+                let array_item_83, item_valid_83 = X::AnyArrayAt(item_31, position_83);
+                if !item_valid_83 { return false; }
+                var array_value_83: AccountRecord_Address = AccountRecord_Address { .. };
+                if !X::AnyIsNull(array_item_83) {
+                    if !X::AnyIsNull(array_item_83) {
+                        var nested_84 = AccountRecord_Address { .. };
+                        if !AccountRecord_AddressFromAny(array_item_83, nested_84) { return false; }
+                        array_value_83 = copy(nested_84);
+                    }
+                }
+            }
+            mapped_31 = copy(item_31);
+        }
+    }
+    var mapped_32 = copy(out.NullableNames);
+    let item_32, found_32 = X::AnyMapGetString(value, "nullableNames");
+    if found_32 {
+        if X::AnyIsNull(item_32) { mapped_32 = X::AnyNull(); }
+        else {
+            if X::AnyKind(item_32) != X::AnyKindMap { return false; }
+            let count_85, count_valid_85 = X::AnyMapLen(item_32);
+            if !count_valid_85 { return false; }
+            for position_85 in count_85 {
+                let key_any_85, value_any_85, entry_valid_85 = X::AnyMapEntry(item_32, position_85);
+                if !entry_valid_85 { return false; }
+                let map_key_85, key_valid_85 = X::AnyAsString(key_any_85);
+                if !key_valid_85 { return false; }
+                var map_value_85: u8[>..] = [];
+                if !X::AnyIsNull(value_any_85) {
+                    let decoded_86, valid_86 = X::AnyAsString(value_any_85);
+                    if !valid_86 { return false; }
+                    map_value_85 = str(decoded_86);
+                }
+            }
+            mapped_32 = copy(item_32);
+        }
+    }
+    var mapped_33 = copy(out.NullableScoreGroups);
+    let item_33, found_33 = X::AnyMapGetString(value, "nullableScoreGroups");
+    if found_33 {
+        if X::AnyIsNull(item_33) { mapped_33 = X::AnyNull(); }
+        else {
+            if X::AnyKind(item_33) != X::AnyKindMap { return false; }
+            let count_87, count_valid_87 = X::AnyMapLen(item_33);
+            if !count_valid_87 { return false; }
+            for position_87 in count_87 {
+                let key_any_87, value_any_87, entry_valid_87 = X::AnyMapEntry(item_33, position_87);
+                if !entry_valid_87 { return false; }
+                let map_key_87, key_valid_87 = X::AnyAsString(key_any_87);
+                if !key_valid_87 { return false; }
+                var map_value_87: X::Any = X::AnyEmptyArray();
+                if X::AnyIsNull(value_any_87) { map_value_87 = X::AnyNull(); }
+                else {
+                    let count_88, count_valid_88 = X::AnyArrayLen(value_any_87);
+                    if !count_valid_88 { return false; }
+                    for position_88 in count_88 {
+                        let array_item_88, item_valid_88 = X::AnyArrayAt(value_any_87, position_88);
+                        if !item_valid_88 { return false; }
+                        var array_value_88: i16 = 0;
+                        if !X::AnyIsNull(array_item_88) {
+                            let decoded_89, valid_89 = X::AnyAsInt(array_item_88);
+                            if !valid_89 { return false; }
+                            if decoded_89 < -32768 || decoded_89 > 32767 { return false; }
+                            array_value_88 = decoded_89 as! i16;
+                        }
+                    }
+                    map_value_87 = copy(value_any_87);
+                }
+            }
+            mapped_33 = copy(item_33);
+        }
+    }
+    var mapped_34 = copy(out.FixedNullableScores);
+    let item_34, found_34 = X::AnyMapGetString(value, "fixedNullableScores");
+    if found_34 {
+        if !X::AnyIsNull(item_34) {
+            let count_90, count_valid_90 = X::AnyArrayLen(item_34);
+            if !count_valid_90 || count_90 != 2 { return false; }
+            var normalized_array_90 = X::AnyArrayBegin();
+            for position_90 in count_90 {
+                let array_item_90, item_valid_90 = X::AnyArrayAt(item_34, position_90);
+                if !item_valid_90 { return false; }
+                if X::AnyIsNull(array_item_90) && true {
+                    if !X::AnyArrayAppend(normalized_array_90, array_item_90) { return false; }
+                } else {
+                    var array_value_90: i16 = 0;
+                    let decoded_91, valid_91 = X::AnyAsInt(array_item_90);
+                    if !valid_91 { return false; }
+                    if decoded_91 < -32768 || decoded_91 > 32767 { return false; }
+                    array_value_90 = decoded_91 as! i16;
+                    let encoded_92 = X::AnyInt(array_value_90);
+                    if !X::AnyArrayAppend(normalized_array_90, encoded_92) { return false; }
+                }
+            }
+            mapped_34 = X::AnyArrayFinish(normalized_array_90);
+        }
+    }
     out.Profile = copy(mapped_0);
     out.Timeout = mapped_1;
     out.OptionalTimeout = mapped_2;
@@ -1414,6 +1677,11 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
     out.Labels = copy(mapped_28);
     out.Nickname = copy(mapped_29);
     out.hasNickname = present_29;
+    out.NullableScores = copy(mapped_30);
+    out.NullableContacts = copy(mapped_31);
+    out.NullableNames = copy(mapped_32);
+    out.NullableScoreGroups = copy(mapped_33);
+    out.FixedNullableScores = copy(mapped_34);
     return true;
 }
 
@@ -2028,5 +2296,77 @@ fn main() {
     let null_map_patch, null_map_valid = X::AnyMapFromJson("{\"flags\":null}");
     assert(null_map_valid && AccountRecordFromAny(null_map_patch, decoded));
     assert(X::AnyKind(decoded.Flags) == X::AnyKindNil);
+    let nullable_pointer_patch, nullable_pointer_valid = X::AnyMapFromJson(
+        "{\"nullableScores\":[null,0,12],\"nullableContacts\":[null,{\"city\":\"Bandung\"}],\"nullableNames\":{\"empty\":\"\",\"missing\":null},\"nullableScoreGroups\":{\"scores\":[null,0,12],\"none\":null},\"fixedNullableScores\":[null,7]}",
+    );
+    assert(nullable_pointer_valid && AccountRecordFromAny(nullable_pointer_patch, decoded));
+    let nullable_scores_count, nullable_scores_ok = X::AnyArrayLen(decoded.NullableScores);
+    let nullable_score_nil, nullable_score_nil_ok = X::AnyArrayAt(decoded.NullableScores, 0);
+    let nullable_score_zero, nullable_score_zero_ok = X::AnyArrayAt(decoded.NullableScores, 1);
+    let nullable_score_zero_value, nullable_score_zero_value_ok = X::AnyAsInt(nullable_score_zero);
+    assert(nullable_scores_ok && nullable_scores_count == 3);
+    assert(nullable_score_nil_ok && X::AnyIsNull(nullable_score_nil));
+    assert(nullable_score_zero_ok && nullable_score_zero_value_ok && nullable_score_zero_value == 0);
+    let nullable_contacts_count, nullable_contacts_ok = X::AnyArrayLen(decoded.NullableContacts);
+    let nullable_contact_nil, nullable_contact_nil_ok = X::AnyArrayAt(decoded.NullableContacts, 0);
+    let nullable_contact_value, nullable_contact_value_ok = X::AnyArrayAt(decoded.NullableContacts, 1);
+    assert(nullable_contacts_ok && nullable_contacts_count == 2);
+    assert(nullable_contact_nil_ok && X::AnyIsNull(nullable_contact_nil));
+    assert(nullable_contact_value_ok && X::AnyMapGetStringValue(nullable_contact_value, "city") == "Bandung");
+    let nullable_empty_name, nullable_empty_name_found = X::AnyMapGetString(decoded.NullableNames, "empty");
+    let nullable_missing_name, nullable_missing_name_found = X::AnyMapGetString(decoded.NullableNames, "missing");
+    let nullable_empty_name_text, nullable_empty_name_ok = X::AnyAsString(nullable_empty_name);
+    assert(nullable_empty_name_found && nullable_empty_name_ok && nullable_empty_name_text == "");
+    assert(nullable_missing_name_found && X::AnyIsNull(nullable_missing_name));
+    let nullable_group, nullable_group_found = X::AnyMapGetString(decoded.NullableScoreGroups, "scores");
+    let nullable_group_nil, nullable_group_nil_ok = X::AnyArrayAt(nullable_group, 0);
+    let nullable_group_zero, nullable_group_zero_ok = X::AnyArrayAt(nullable_group, 1);
+    let nullable_group_zero_value, nullable_group_zero_value_ok = X::AnyAsInt(nullable_group_zero);
+    let nullable_empty_group, nullable_empty_group_found = X::AnyMapGetString(decoded.NullableScoreGroups, "none");
+    assert(nullable_group_found && nullable_group_nil_ok && X::AnyIsNull(nullable_group_nil));
+    assert(nullable_group_zero_ok && nullable_group_zero_value_ok && nullable_group_zero_value == 0);
+    assert(nullable_empty_group_found && X::AnyIsNull(nullable_empty_group));
+    let fixed_nullable_count, fixed_nullable_ok = X::AnyArrayLen(decoded.FixedNullableScores);
+    let fixed_nullable_nil, fixed_nullable_nil_ok = X::AnyArrayAt(decoded.FixedNullableScores, 0);
+    let fixed_nullable_value, fixed_nullable_value_ok = X::AnyArrayAt(decoded.FixedNullableScores, 1);
+    let fixed_nullable_value_i64, fixed_nullable_value_valid = X::AnyAsInt(fixed_nullable_value);
+    assert(fixed_nullable_ok && fixed_nullable_count == 2);
+    assert(fixed_nullable_nil_ok && X::AnyIsNull(fixed_nullable_nil));
+    assert(fixed_nullable_value_ok && fixed_nullable_value_valid && fixed_nullable_value_i64 == 7);
+    let nullable_roundtrip_any = AccountRecordToAny(decoded);
+    assert(X::AnyIsValid(nullable_roundtrip_any));
+    var nullable_roundtrip = AccountRecord { .. };
+    assert(AccountRecordFromAny(nullable_roundtrip_any, nullable_roundtrip));
+    let nullable_roundtrip_nil, nullable_roundtrip_nil_ok = X::AnyArrayAt(nullable_roundtrip.NullableScores, 0);
+    let nullable_roundtrip_zero, nullable_roundtrip_zero_ok = X::AnyArrayAt(nullable_roundtrip.NullableScores, 1);
+    let nullable_roundtrip_zero_value, nullable_roundtrip_zero_value_ok = X::AnyAsInt(nullable_roundtrip_zero);
+    let nullable_roundtrip_name, nullable_roundtrip_name_found = X::AnyMapGetString(nullable_roundtrip.NullableNames, "missing");
+    assert(nullable_roundtrip_nil_ok && X::AnyIsNull(nullable_roundtrip_nil));
+    assert(nullable_roundtrip_zero_ok && nullable_roundtrip_zero_value_ok && nullable_roundtrip_zero_value == 0);
+    assert(nullable_roundtrip_name_found && X::AnyIsNull(nullable_roundtrip_name));
+    let bad_nullable_score, bad_nullable_score_valid = X::AnyMapFromJson("{\"nullableScores\":[null,32768]}");
+    let bad_nullable_contact, bad_nullable_contact_valid = X::AnyMapFromJson("{\"nullableContacts\":[false]}");
+    let bad_nullable_name, bad_nullable_name_valid = X::AnyMapFromJson("{\"nullableNames\":{\"bad\":1}}");
+    let bad_nullable_group, bad_nullable_group_valid = X::AnyMapFromJson("{\"nullableScoreGroups\":{\"bad\":[true]}}");
+    let bad_fixed_nullable, bad_fixed_nullable_valid = X::AnyMapFromJson("{\"fixedNullableScores\":[null]}");
+    let bad_fixed_nullable_score, bad_fixed_nullable_score_valid = X::AnyMapFromJson("{\"fixedNullableScores\":[null,32768]}");
+    assert(bad_nullable_score_valid && !AccountRecordFromAny(bad_nullable_score, decoded));
+    assert(bad_nullable_contact_valid && !AccountRecordFromAny(bad_nullable_contact, decoded));
+    assert(bad_nullable_name_valid && !AccountRecordFromAny(bad_nullable_name, decoded));
+    assert(bad_nullable_group_valid && !AccountRecordFromAny(bad_nullable_group, decoded));
+    assert(bad_fixed_nullable_valid && !AccountRecordFromAny(bad_fixed_nullable, decoded));
+    assert(bad_fixed_nullable_score_valid && !AccountRecordFromAny(bad_fixed_nullable_score, decoded));
+    var invalid_nullable_score_source = AccountRecord { .. };
+    let invalid_nullable_score_array, invalid_nullable_score_found = X::AnyMapGetString(bad_nullable_score, "nullableScores");
+    assert(invalid_nullable_score_found);
+    invalid_nullable_score_source.NullableScores = copy(invalid_nullable_score_array);
+    let invalid_nullable_score_any = AccountRecordToAny(invalid_nullable_score_source);
+    assert(!X::AnyIsValid(invalid_nullable_score_any));
+    var invalid_nullable_name_source = AccountRecord { .. };
+    let invalid_nullable_name_map, invalid_nullable_name_found = X::AnyMapGetString(bad_nullable_name, "nullableNames");
+    assert(invalid_nullable_name_found);
+    invalid_nullable_name_source.NullableNames = copy(invalid_nullable_name_map);
+    let invalid_nullable_name_any = AccountRecordToAny(invalid_nullable_name_source);
+    assert(!X::AnyIsValid(invalid_nullable_name_any));
     print("Gotro Goose nested mapper tests: ok");
 }
