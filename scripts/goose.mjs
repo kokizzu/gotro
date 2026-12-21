@@ -8118,12 +8118,12 @@ async function runW2MailIntegration() {
     const message = trustedPeer.messages[0];
     const foldedMessage = message.replace(/\r\n/g, '');
     for (const expected of [
-      'From: sender@example.test',
-      'To: sender@example.test',
+      'From: <sender@example.test>',
+      'To: <sender@example.test>',
       'Subject: SMTP integration\r\n',
       'multipart/mixed',
       'filename="note.txt"',
-      Buffer.from('<p>hello mail peer</p><br/>\n<br/>\n--<br/>\nSincerely,<br/>\nAutomated Software<br/>\nsender@example.test').toString('base64'),
+      Buffer.from('<p>hello mail peer</p><br/>\n<br/>\n--<br/>\nSincerely,<br/>\nAutomated Software<br/>\n <sender@example.test>').toString('base64'),
       Buffer.from('attachment-data').toString('base64'),
     ]) {
       if (!foldedMessage.includes(expected.replace(/\r\n/g, ''))) {

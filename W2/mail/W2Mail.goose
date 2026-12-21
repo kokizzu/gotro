@@ -78,8 +78,8 @@ fn Address(config: const SMTPConfig&) -> u8[>..] {
     return address;
 }
 
+// From matches Go's SmtpConfig.From, including the empty-name leading space.
 fn From(config: const SMTPConfig&) -> u8[>..] {
-    if config.Name.len == 0 { return str(config.Username); }
     return str(config.Name, " <", config.Username, ">");
 }
 
@@ -113,7 +113,7 @@ fn BuildMessage(message: const Message&) -> u8[>..], bool {
 
     var output: u8[>..] = [];
     output.append("From: ");
-    output.append(message.From);
+    mail_append_header_address(output, message.From);
     output.append("\r\n");
     if A::StringListLen(message.To) > 0 {
         output.append("To: ");

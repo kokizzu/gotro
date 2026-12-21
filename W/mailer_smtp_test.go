@@ -38,7 +38,6 @@ func TestMailerSendSyncBCCLocalFixture(t *testing.T) {
 	go serveSMTPFixture(listener, result)
 
 	config := &SmtpConfig{
-		Name:     "Tester",
 		Username: "sender@example.test",
 		Password: "fixture-password",
 		Hostname: "localhost",
@@ -72,9 +71,15 @@ func TestMailerSendSyncBCCLocalFixture(t *testing.T) {
 		}
 		for _, field := range []string{"From", "To"} {
 			address, err := mail.ParseAddress(message.Header.Get(field))
-			if err != nil || address.Name != "Tester" || address.Address != "sender@example.test" {
+			if err != nil || address.Name != "" || address.Address != "sender@example.test" {
 				t.Fatalf("%s header = %q, parse err = %v", field, message.Header.Get(field), err)
 			}
+			if !strings.Contains(got.message, field+": <sender@example.test>\r\n") {
+				t.Fatalf("raw %s header did not preserve empty-name formatting: %q", field, got.message)
+			}
+		}
+		if !strings.Contains(got.message, "Automated Software<br/>\r\n <sender@example.test>") {
+			t.Fatalf("HTML signature did not preserve empty-name formatting: %q", got.message)
 		}
 		if message.Header.Get("Bcc") != "" {
 			t.Fatalf("Bcc header leaked: %q", message.Header.Get("Bcc"))

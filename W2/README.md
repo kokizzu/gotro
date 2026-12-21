@@ -1695,6 +1695,9 @@ recipients, HTML signature, and optional file attachments. `SendMessage` and
 `SendRaw` accept an explicit Goose `Message`; `BuildMessage` creates MIME
 headers, encoded Unicode subjects, text/HTML alternatives, and base64
 attachments. Bcc addresses are never copied into message headers. The
+`From` helper preserves Go's `Name <Username>` string, including its leading
+space when `Name` is empty; message header rendering trims that space as Go's
+email MIME writer does. The
 `test-w2-mail` target uses Go and Goose tests plus local mock SMTP peers; it
 sends no external email and checks both trusted and hostname-mismatched TLS
 certificates.

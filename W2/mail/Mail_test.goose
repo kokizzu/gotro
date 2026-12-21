@@ -10,7 +10,9 @@ import W2Mail from ".";
 fn main() {
     let config = W2Mail::NewMailer("sender@example.test", "secret", "smtp.example.test", 587);
     assert(W2Mail::Address(config) == "smtp.example.test:587");
-    assert(W2Mail::From(config) == "sender@example.test");
+    assert(W2Mail::From(config) == " <sender@example.test>");
+    config.Name = "Tester";
+    assert(W2Mail::From(config) == "Tester <sender@example.test>");
     assert(config.RequireStartTLS);
 
     var message = W2Mail::Message { .. };

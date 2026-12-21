@@ -368,6 +368,9 @@ func TestQueryPostsRequestModelCoverage(t *testing.T) {
 
 func TestMailerCoverage(t *testing.T) {
 	m := NewMailer("u@example.com", "p", "127.0.0.1", 1)
+	if got := m.From(); got != " <u@example.com>" {
+		t.Fatalf("From() with empty Name = %q", got)
+	}
 	m.Name = "Tester"
 	if m.Address() != "127.0.0.1:1" || m.From() != "Tester <u@example.com>" || m.Auth() == nil {
 		t.Fatalf("mailer basic methods mismatch")
