@@ -252,7 +252,7 @@ test-postgres-session-parity:
 	$(MAKE) -s goose-test-postgres-integration
 
 test-postgres-query-cache-parity:
-	go test -count=1 ./D/Pg -run '^TestPostgreSQL(CachedScalar|CustomTTLScalar)CheckedParity$$|^TestPostgreSQLCachedCollectionCacheKeysParity$$'
+	go test -count=1 ./D/Pg -run '^TestPostgreSQL(CachedScalar|CustomTTLScalar)CheckedParity$$|^TestPostgreSQLCachedCollectionCacheKeysParity$$|^TestPostgreSQLCachedTypedCollectionsCheckedParity$$'
 	$(MAKE) -s goose-test-file TEST_FILE=D/Pg/PostgreSQL_test.goose
 
 # Go oracle and Goose tests for PostgreSQL field/table query metadata.

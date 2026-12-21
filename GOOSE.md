@@ -92,7 +92,11 @@ PostgreSQL cached dynamic projections expose Go-named checked aliases
 `CQMapArrayChecked`, `CQFirstMapChecked`, `CQStrMapMapChecked`,
 `CTQMapArrayChecked`, `CTQFirstMapChecked`, and `CTQStrMapMapChecked`. They
 forward to the owned `X::Any` APIs and retain Goose's explicit validity and
-`pg::Error[]` results.
+`pg::Error[]` results. Typed cached collections also expose `CQIntArrChecked`,
+`CQStrArrChecked`, `CQStrStrMapChecked`, `CQIntStrMapChecked`, and their
+`CTQ*Checked` custom-TTL counterparts. They preserve the typed result and
+validity flag, return query failures in `pg::Error[]`, and take caller-owned
+text storage for string-map keys and values.
 
 Goose W2 now exposes pure counterparts for Go's session helpers and request
 diagnostic formatters: `SessionString`, `SessionNewlineString`,

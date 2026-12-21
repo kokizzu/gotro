@@ -4202,6 +4202,61 @@ fn CTQIntStrMap(
     return values, valid, errors;
 }
 
+// Checked aliases preserve Go's cache-query names for typed collections.
+fn CQIntArrChecked(
+    cache: RamCache::Cache&, adapter: Adapter&, bucket: const u8[:], ram_key: const u8[:], sql: const u8[:],
+) -> i64[>..], bool, pg::Error[] {
+    return CQIntArr(cache, adapter, bucket, ram_key, sql);
+}
+
+fn CQStrArrChecked(
+    cache: RamCache::Cache&, adapter: Adapter&, bucket: const u8[:], ram_key: const u8[:], sql: const u8[:],
+) -> A::StringList, bool, pg::Error[] {
+    return CQStrArr(cache, adapter, bucket, ram_key, sql);
+}
+
+fn CQStrStrMapChecked(
+    cache:        RamCache::Cache&, adapter: Adapter&, bucket: const u8[:], ram_key: const u8[:], sql: const u8[:],
+    text_storage: u8[>..]&,
+) -> dictionary<const u8[:], const u8[:]>, bool, pg::Error[] {
+    return CQStrStrMap(cache, adapter, bucket, ram_key, sql, text_storage);
+}
+
+fn CQIntStrMapChecked(
+    cache:        RamCache::Cache&, adapter: Adapter&, bucket: const u8[:], ram_key: const u8[:], sql: const u8[:],
+    text_storage: u8[>..]&,
+) -> dictionary<i64, const u8[:]>, bool, pg::Error[] {
+    return CQIntStrMap(cache, adapter, bucket, ram_key, sql, text_storage);
+}
+
+fn CTQIntArrChecked(
+    cache:  RamCache::Cache&, adapter: Adapter&, ttl_seconds: i64,
+    bucket: const u8[:], ram_key: const u8[:], sql: const u8[:],
+) -> i64[>..], bool, pg::Error[] {
+    return CTQIntArr(cache, adapter, ttl_seconds, bucket, ram_key, sql);
+}
+
+fn CTQStrArrChecked(
+    cache:  RamCache::Cache&, adapter: Adapter&, ttl_seconds: i64,
+    bucket: const u8[:], ram_key: const u8[:], sql: const u8[:],
+) -> A::StringList, bool, pg::Error[] {
+    return CTQStrArr(cache, adapter, ttl_seconds, bucket, ram_key, sql);
+}
+
+fn CTQStrStrMapChecked(
+    cache:  RamCache::Cache&, adapter: Adapter&, ttl_seconds: i64,
+    bucket: const u8[:], ram_key: const u8[:], sql: const u8[:], text_storage: u8[>..]&,
+) -> dictionary<const u8[:], const u8[:]>, bool, pg::Error[] {
+    return CTQStrStrMap(cache, adapter, ttl_seconds, bucket, ram_key, sql, text_storage);
+}
+
+fn CTQIntStrMapChecked(
+    cache:  RamCache::Cache&, adapter: Adapter&, ttl_seconds: i64,
+    bucket: const u8[:], ram_key: const u8[:], sql: const u8[:], text_storage: u8[>..]&,
+) -> dictionary<i64, const u8[:]>, bool, pg::Error[] {
+    return CTQIntStrMap(cache, adapter, ttl_seconds, bucket, ram_key, sql, text_storage);
+}
+
 // PostgreSQL's JSON conversion is the Goose equivalent of Go's dynamic map
 // scan: unlike a statically typed dictionary, JsonTree can retain nested
 // objects, arrays, nulls, booleans, numbers, and strings. The returned tree

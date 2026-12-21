@@ -39,6 +39,14 @@ returns the number of removed entries. Go uses a process-wide cache with a
 three-second default; Goose uses the caller-owned `RamCache::Cache` and its
 configured TTL.
 
+Go's `CQIntArrChecked`, `CQStrArrChecked`, `CQStrStrMapChecked`, and
+`CQIntStrMapChecked` expose validity and query errors for typed collection
+caches. `CTQ*Checked` variants accept an explicit TTL. Goose exposes the same
+names and result shapes, returning `pg::Error[]`; its string-map methods take
+caller-owned text storage. Both cache the collection and its validity after a
+successful query, skip caching query errors, and bypass custom-TTL cache reads
+and writes for nonpositive TTLs.
+
 Go `RDBMS` and `Tx` both expose checked scalar readers `QStrChecked`,
 `QIntChecked`, `QFloatChecked`, and `QBoolChecked`. They return
 `(value, found, error)` with the same conversion rules as Goose's PostgreSQL

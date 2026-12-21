@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	"github.com/kokizzu/gotro/M"
 )
 
 type cachedQueryScalarKind uint8
@@ -101,6 +103,54 @@ func setCachedQueryScalar(bucket, key, query string, value cachedQueryScalar, tt
 		return
 	}
 	RamSetBool(bucket, cacheKey+":found", query, value.found, ttl)
+}
+
+func queryCacheCollectionKey(bucket, ramKey, resultKind string, customTTL bool) string {
+	if customTTL {
+		return queryCacheTTLKey(bucket, ramKey, resultKind)
+	}
+	return queryCacheKey(bucket, ramKey) + ":" + resultKind
+}
+
+func getCachedQueryCollection[T any](bucket, ramKey, resultKind string, ttl int64, customTTL bool) (T, bool, bool) {
+	var zero T
+	if ttl <= 0 {
+		return zero, false, false
+	}
+	key := queryCacheCollectionKey(bucket, ramKey, resultKind, customTTL)
+	RamExpired_ByBucket_ByKey(bucket, key)
+	RamExpired_ByBucket_ByKey(bucket, key+":found")
+	found, foundOK := CACHE.Get(key + ":found").(bool)
+	value, valueOK := CACHE.Get(key).(T)
+	if !foundOK || !valueOK {
+		return zero, false, false
+	}
+	return value, found, true
+}
+
+func setCachedQueryCollection[T any](bucket, ramKey, query, resultKind string, value T, found bool, ttl int64, customTTL bool) {
+	if ttl <= 0 {
+		return
+	}
+	key := queryCacheCollectionKey(bucket, ramKey, resultKind, customTTL)
+	RamSet_ByBucket_ByRamKey_ByQuery(bucket, key, query, value, ttl)
+	RamSetBool(bucket, key+":found", query, found, ttl)
+}
+
+func queryCachedCollectionChecked[T any](
+	bucket, ramKey, query, resultKind string,
+	ttl int64,
+	customTTL bool,
+	load func() (T, bool, error),
+) (T, bool, error) {
+	if value, found, hit := getCachedQueryCollection[T](bucket, ramKey, resultKind, ttl, customTTL); hit {
+		return value, found, nil
+	}
+	value, found, err := load()
+	if err == nil {
+		setCachedQueryCollection(bucket, ramKey, query, resultKind, value, found, ttl, customTTL)
+	}
+	return value, found, err
 }
 
 // DeleteCachedQuery removes one bucket/key's cached query results, including
@@ -280,4 +330,64 @@ func (db *RDBMS) CTQStrChecked(ttl int64, bucket, ramKey, query string) (string,
 		return cachedQueryScalar{kind: cachedQueryString, found: found, text: text}, err
 	})
 	return value.text, value.found, err
+}
+
+// CQIntArrChecked caches the checked integer-array result and its validity.
+func (db *RDBMS) CQIntArrChecked(bucket, ramKey, query string) ([]int64, bool, error) {
+	return queryCachedCollectionChecked(bucket, ramKey, query, "int-array", TTL, false, func() ([]int64, bool, error) {
+		return db.QIntArrChecked(query)
+	})
+}
+
+// CQStrArrChecked caches the checked string-array result and its validity.
+func (db *RDBMS) CQStrArrChecked(bucket, ramKey, query string) ([]string, bool, error) {
+	return queryCachedCollectionChecked(bucket, ramKey, query, "string-array", TTL, false, func() ([]string, bool, error) {
+		return db.QStrArrChecked(query)
+	})
+}
+
+// CQStrStrMapChecked caches the checked string-to-string map and its validity.
+func (db *RDBMS) CQStrStrMapChecked(bucket, ramKey, query string) (map[string]string, bool, error) {
+	value, found, err := queryCachedCollectionChecked(bucket, ramKey, query, "string-string-map", TTL, false, func() (M.SS, bool, error) {
+		return db.QStrStrMapChecked(query)
+	})
+	return map[string]string(value), found, err
+}
+
+// CQIntStrMapChecked caches the checked integer-to-string map and its validity.
+func (db *RDBMS) CQIntStrMapChecked(bucket, ramKey, query string) (map[int64]string, bool, error) {
+	value, found, err := queryCachedCollectionChecked(bucket, ramKey, query, "int-string-map", TTL, false, func() (M.IS, bool, error) {
+		return db.QIntStrMapChecked(query)
+	})
+	return map[int64]string(value), found, err
+}
+
+// CTQIntArrChecked is CQIntArrChecked with an explicit TTL. A nonpositive TTL bypasses cache reads and writes.
+func (db *RDBMS) CTQIntArrChecked(ttl int64, bucket, ramKey, query string) ([]int64, bool, error) {
+	return queryCachedCollectionChecked(bucket, ramKey, query, "int-array", ttl, true, func() ([]int64, bool, error) {
+		return db.QIntArrChecked(query)
+	})
+}
+
+// CTQStrArrChecked is CQStrArrChecked with an explicit TTL.
+func (db *RDBMS) CTQStrArrChecked(ttl int64, bucket, ramKey, query string) ([]string, bool, error) {
+	return queryCachedCollectionChecked(bucket, ramKey, query, "string-array", ttl, true, func() ([]string, bool, error) {
+		return db.QStrArrChecked(query)
+	})
+}
+
+// CTQStrStrMapChecked is CQStrStrMapChecked with an explicit TTL.
+func (db *RDBMS) CTQStrStrMapChecked(ttl int64, bucket, ramKey, query string) (map[string]string, bool, error) {
+	value, found, err := queryCachedCollectionChecked(bucket, ramKey, query, "string-string-map", ttl, true, func() (M.SS, bool, error) {
+		return db.QStrStrMapChecked(query)
+	})
+	return map[string]string(value), found, err
+}
+
+// CTQIntStrMapChecked is CQIntStrMapChecked with an explicit TTL.
+func (db *RDBMS) CTQIntStrMapChecked(ttl int64, bucket, ramKey, query string) (map[int64]string, bool, error) {
+	value, found, err := queryCachedCollectionChecked(bucket, ramKey, query, "int-string-map", ttl, true, func() (M.IS, bool, error) {
+		return db.QIntStrMapChecked(query)
+	})
+	return map[int64]string(value), found, err
 }

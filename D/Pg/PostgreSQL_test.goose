@@ -623,6 +623,59 @@ fn main() {
     assert(cached_int_map_valid && cached_int_map_errors.len == 0 && cached_int_map_storage.len > 0);
     assert(M::GetOr(cached_int_map, -7, "") == "negative" && M::GetOr(cached_int_map, 0, "") == "zero");
     assert(M::GetOr(cached_int_map, 9, "") == "nine");
+    let checked_cached_int_array, checked_cached_int_array_valid, checked_cached_int_array_errors = Pg::CQIntArrChecked(
+        query_cache, adapter, "scores", "shared-array", "SELECT 1::bigint",
+    );
+    assert(checked_cached_int_array_valid && checked_cached_int_array_errors.len == 0);
+    assert(checked_cached_int_array.len == 3 && checked_cached_int_array[1] == -2);
+    let checked_cached_str_array, checked_cached_str_array_valid, checked_cached_str_array_errors = Pg::CQStrArrChecked(
+        query_cache, adapter, "scores", "shared-array", "SELECT 'alpha'::text",
+    );
+    assert(checked_cached_str_array_valid && checked_cached_str_array_errors.len == 0);
+    assert(A::StringListLen(checked_cached_str_array) == 2 && A::StringListAt(checked_cached_str_array, 1) == "beta");
+    var checked_cached_str_map_storage: u8[>..] = [];
+    let checked_cached_str_map, checked_cached_str_map_valid, checked_cached_str_map_errors = Pg::CQStrStrMapChecked(
+        query_cache, adapter, "scores", "shared-array", "SELECT 'alpha'::text, 'one'::text", checked_cached_str_map_storage,
+    );
+    assert(checked_cached_str_map_valid && checked_cached_str_map_errors.len == 0);
+    assert(M::GetOr(checked_cached_str_map, "beta", "") == "two");
+    var checked_cached_int_map_storage: u8[>..] = [];
+    let checked_cached_int_map, checked_cached_int_map_valid, checked_cached_int_map_errors = Pg::CQIntStrMapChecked(
+        query_cache, adapter, "scores", "shared-array", "SELECT 7::bigint, 'seven'::text", checked_cached_int_map_storage,
+    );
+    assert(checked_cached_int_map_valid && checked_cached_int_map_errors.len == 0);
+    assert(M::GetOr(checked_cached_int_map, 9, "") == "nine");
+
+    let custom_cached_array_ttl = Pg::query_cache_ttl_key("custom-ttl", "shared-collections", "int-array");
+    assert(Pg::query_cache_set_json_ttl(query_cache, custom_cached_array_ttl, "[5,8,13]", true, 120));
+    let custom_cached_str_array_ttl = Pg::query_cache_ttl_key("custom-ttl", "shared-collections", "string-array");
+    assert(Pg::query_cache_set_json_ttl(query_cache, custom_cached_str_array_ttl, "[\"one\",\"two\"]", true, 120));
+    let custom_cached_str_map_ttl = Pg::query_cache_ttl_key("custom-ttl", "shared-collections", "string-string-map");
+    assert(Pg::query_cache_set_json_ttl(query_cache, custom_cached_str_map_ttl, "{\"one\":\"first\",\"two\":\"second\"}", true, 120));
+    let custom_cached_int_map_ttl = Pg::query_cache_ttl_key("custom-ttl", "shared-collections", "int-string-map");
+    assert(Pg::query_cache_set_json_ttl(query_cache, custom_cached_int_map_ttl, "{\"5\":\"five\",\"8\":\"eight\"}", true, 120));
+    let custom_checked_int_array, custom_checked_int_array_valid, custom_checked_int_array_errors = Pg::CTQIntArrChecked(
+        query_cache, adapter, 120, "custom-ttl", "shared-collections", "SELECT 0::bigint",
+    );
+    assert(custom_checked_int_array_valid && custom_checked_int_array_errors.len == 0);
+    assert(custom_checked_int_array.len == 3 && custom_checked_int_array[2] == 13);
+    let custom_checked_str_array, custom_checked_str_array_valid, custom_checked_str_array_errors = Pg::CTQStrArrChecked(
+        query_cache, adapter, 120, "custom-ttl", "shared-collections", "SELECT 'ignored'::text",
+    );
+    assert(custom_checked_str_array_valid && custom_checked_str_array_errors.len == 0);
+    assert(A::StringListLen(custom_checked_str_array) == 2 && A::StringListAt(custom_checked_str_array, 0) == "one");
+    var custom_checked_str_map_storage: u8[>..] = [];
+    let custom_checked_str_map, custom_checked_str_map_valid, custom_checked_str_map_errors = Pg::CTQStrStrMapChecked(
+        query_cache, adapter, 120, "custom-ttl", "shared-collections", "SELECT 'x'::text, 'ignored'::text", custom_checked_str_map_storage,
+    );
+    assert(custom_checked_str_map_valid && custom_checked_str_map_errors.len == 0);
+    assert(M::GetOr(custom_checked_str_map, "two", "") == "second");
+    var custom_checked_int_map_storage: u8[>..] = [];
+    let custom_checked_int_map, custom_checked_int_map_valid, custom_checked_int_map_errors = Pg::CTQIntStrMapChecked(
+        query_cache, adapter, 120, "custom-ttl", "shared-collections", "SELECT 0::bigint, 'ignored'::text", custom_checked_int_map_storage,
+    );
+    assert(custom_checked_int_map_valid && custom_checked_int_map_errors.len == 0);
+    assert(M::GetOr(custom_checked_int_map, 8, "") == "eight");
     Pg::DeleteCachedQuery(query_cache, "scores", "shared-array");
     assert(RamCache::GetValue(query_cache, query_cache_int_array_key).kind == Dummy::ValueKindMissing);
     assert(RamCache::GetValue(query_cache, query_cache_int_array_found_key).kind == Dummy::ValueKindMissing);
