@@ -31,7 +31,7 @@ fn ToU(value: f64) -> u64 { return value as! u64; }
 fn ToU(value: f32) -> u64 { return value as! u64; }
 fn ToU(value: bool) -> u64 { if value { return 1; } return 0; }
 fn ToU(value: u8[:]) -> u64 {
-    let text = trim(value);
+    let text = S::Trim(value);
     if text.len == 0 { return 0; }
     let integer, integer_ok = parse_uint(text, 10);
     if integer_ok { return integer; }

@@ -457,9 +457,10 @@ accept `i8/i16/i32`, `u8/u16/u32`, and `f32`. `X::ToS(f32)` widens exactly to
 uses Go-compatible Unicode trimming and lowercasing for string inputs. It
 returns true for a valid MessagePack timestamp, matching Go's nonempty
 `time.Time.String()` truthiness; malformed timestamp extensions return false.
-`X::ToU` trims surrounding whitespace, preserves exact unsigned integer text,
-accepts decimal/exponent text using Go's conversion path, and rejects a bare
-negative integer string instead of wrapping it to a large unsigned value.
+`X::ToU` trims surrounding Unicode whitespace and preserves exact unsigned
+integer text. It accepts decimal/exponent text using Go's conversion path and
+rejects a bare negative integer string instead of wrapping it to a large
+unsigned value.
 
 `X::AnyToJsonPretty` emits two-space-indented JSON for the supported explicit
 dynamic values and sorts object keys by their JSON text, matching Go's default

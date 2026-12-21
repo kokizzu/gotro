@@ -27,6 +27,9 @@ func TestNumericConverters(t *testing.T) {
 	if ToU(` 123 `) != 123 {
 		t.Fatalf("ToU should trim surrounding whitespace from numeric text")
 	}
+	if got := ToU("\u00a0123\u00a0"); got != 123 {
+		t.Fatalf("ToU should trim Unicode whitespace from numeric text, got %d", got)
+	}
 
 	b := uint8(255)
 	if ToByte(`255`) != 255 || ToByte(&b) != 255 || ToByte(nil) != 0 {

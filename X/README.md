@@ -290,9 +290,9 @@ func ToU(x any) uint64
 ```
 ToU convert any data type to uint
 
-Goose `X::ToU` trims surrounding whitespace and preserves exact unsigned
-integer text. It also accepts decimal/exponent text and rejects bare negative
-integer text instead of wrapping it to a large unsigned value.
+Goose `X::ToU` trims surrounding Unicode whitespace and preserves exact
+unsigned integer text. It also accepts decimal/exponent text and rejects bare
+negative integer text instead of wrapping it to a large unsigned value.
 
     var m any
     m = `123`
