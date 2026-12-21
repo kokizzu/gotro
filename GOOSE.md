@@ -1111,9 +1111,10 @@ cutset by decoded UTF-8 code points rather than individual bytes.
   not support mutable module globals. `Pg::SetDebug(adapter, enabled)` provides
   caller-owned query timing for successful `Pg::Query` calls that take at least
   100 ms, matching Go's default `Pg.DEBUG`/`RDBMS.QAll` threshold; each adapter
-  can be configured independently. Goose does not automatically instrument
-  cache hits or every higher-level model operation, so process-wide debug scope
-  remains a language-state/API difference.
+  can be configured independently. `RamCache::SetDebug(cache, enabled)` logs
+  caller-owned cache reads, misses, writes, observed expiry, and deletion events
+  without logging cached values. Goose's cache setting remains instance-scoped,
+  so Go's process-wide debug scope remains a language-state/API difference.
 - ClickHouse and Tarantool Goose modules provide the runtime clients and typed
   schema/migration operations. The Go `GenerateOrm` functions are host-language
   source generators that emit Go models, database-specific helpers, and Go

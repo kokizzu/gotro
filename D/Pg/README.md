@@ -19,6 +19,10 @@ Goose adapters disable query timing logs by default. Call
 least 100 ms, matching Go's default `Pg.DEBUG`/`RDBMS.QAll` threshold for that
 adapter. `Pg::DebugEnabled` reads the setting. Each caller-owned adapter keeps
 its own setting, so this works without mutable module-global state.
+For cache operations, call `RamCache::SetDebug(cache, true)` on the caller-owned
+query cache. It logs cache reads, misses, writes, observed expiry, and deletion
+events with keys but without cached values; the setting survives `Init` and
+`ClearAll` until explicitly changed.
 
 `Pg::ParamInt64Array`, `ParamInt32Array`, `ParamFloat64Array`,
 `ParamFloat32Array`, `ParamBoolArray`, `ParamStringArray`, and `ParamBytesArray`

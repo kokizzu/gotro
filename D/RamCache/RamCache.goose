@@ -4,6 +4,7 @@ import A from "../../A";
 import B from "../../B";
 import F from "../../F";
 import I from "../../I";
+import L from "../../L";
 import S from "../../S";
 import Dummy from "../Dummy";
 import X from "../../X";
@@ -67,6 +68,21 @@ root struct Cache {
     next_write:             i64      = 1,
     live_key_bytes:         i64      = 0,
     live_value_bytes:       i64      = 0,
+    debug_enabled:          bool     = false,
+}
+
+// SetDebug enables cache event logging for this caller-owned cache. Logs
+// include event names and keys, never cached values.
+fn SetDebug(cache: Cache&, enabled: bool) {
+    cache.debug_enabled = enabled;
+}
+
+fn DebugEnabled(cache: const Cache&) -> bool {
+    return cache.debug_enabled;
+}
+
+fn debug_cache_event(cache: Cache&, event: const u8[:], key: const u8[:]) {
+    if cache.debug_enabled { L::Print(str("RamCache ", event, ": ", key)); }
 }
 
 fn now_seconds() -> i64 {
@@ -543,7 +559,9 @@ fn store_with_ttl(
 }
 
 fn SetValue(cache: Cache&, key: const u8[:], value: Dummy::Value) -> bool {
-    return store_with_ttl(cache, key, copy(value), cache.ttl_seconds, now_seconds());
+    let stored = store_with_ttl(cache, key, copy(value), cache.ttl_seconds, now_seconds());
+    if stored { debug_cache_event(cache, "set", key); }
+    return stored;
 }
 
 fn SetValue(cache: Cache&, key: const u8[:], value: const u8[:]) -> bool {
@@ -564,7 +582,9 @@ fn SetValue(cache: Cache&, key: const u8[:], value: bool) -> bool {
 
 // SetValueTTL stores a supported typed value until its entry-specific expiry.
 fn SetValueTTL(cache: Cache&, key: const u8[:], value: Dummy::Value, ttl_seconds: i64) -> bool {
-    return store_with_ttl(cache, key, copy(value), ttl_seconds, now_seconds());
+    let stored = store_with_ttl(cache, key, copy(value), ttl_seconds, now_seconds());
+    if stored { debug_cache_event(cache, "set-ttl", key); }
+    return stored;
 }
 
 fn SetValueTTL(cache: Cache&, key: const u8[:], value: const u8[:], ttl_seconds: i64) -> bool {
@@ -641,11 +661,16 @@ fn SetJson(cache: Cache&, key: const u8[:], value: const u8[:]) {
 
 fn get_value_at(cache: Cache&, key: const u8[:], now: i64) -> Dummy::Value {
     let index = find(cache, key);
-    if index < 0 { return Dummy::Value { .. }; }
-    if cache.expires_at[index] <= now {
-        clear_slot(cache, index);
+    if index < 0 {
+        debug_cache_event(cache, "miss", key);
         return Dummy::Value { .. };
     }
+    if cache.expires_at[index] <= now {
+        clear_slot(cache, index);
+        debug_cache_event(cache, "expired", key);
+        return Dummy::Value { .. };
+    }
+    debug_cache_event(cache, "get", key);
     var text: u8[>..] = [];
     let start = cache.value_offsets[index];
     let length = cache.value_lengths[index];
@@ -754,7 +779,10 @@ fn GetJson(cache: Cache&, key: const u8[:]) -> u8[>..] {
 
 fn Delete(cache: Cache&, key: const u8[:]) {
     let index = find(cache, key);
-    if index >= 0 { clear_slot(cache, index); }
+    if index >= 0 {
+        clear_slot(cache, index);
+        debug_cache_event(cache, "delete", key);
+    }
 }
 
 // DeletePrefix removes every active entry whose stored key begins with prefix.
@@ -771,6 +799,7 @@ fn DeletePrefix(cache: Cache&, prefix: const u8[:]) -> i64 {
             deleted += 1;
         }
     }
+    if deleted > 0 { debug_cache_event(cache, "delete-prefix", prefix); }
     return deleted;
 }
 
@@ -788,5 +817,6 @@ fn DeleteWhere<ShouldDelete: fn(const u8[:]) -> bool>(cache: Cache&) -> i64 {
             deleted += 1;
         }
     }
+    if deleted > 0 { debug_cache_event(cache, "delete-where", ""); }
     return deleted;
 }
