@@ -63,6 +63,8 @@ root struct AccountRecord {
     NullableNames:       X::Any        = X::AnyNull(),
     NullableScoreGroups: X::Any        = X::AnyNull(),
     FixedNullableScores: X::Any        = X::AnyNull(),
+    EmptyScores:         X::Any        = X::AnyNull(),
+    EmptyNames:          X::Any        = X::AnyNull(),
 }
 
 fn AccountRecord_AddressToAny(value: AccountRecord_Address&) -> X::Any {
@@ -715,6 +717,69 @@ fn AccountRecordToAny(value: AccountRecord&) -> X::Any {
     }
     let field_34 = encoded_85;
     if !X::AnyMapAppendString(result, "fixedNullableScores", field_34) { return X::Any { .. }; }
+    var encoded_88 = X::AnyNull();
+    if X::AnyIsNull(value.EmptyScores) {
+        var fixed_array_88 = X::AnyArrayBegin();
+        for fixed_position_88 in 0 {
+            var fixed_element_88: i16 = 0;
+            let encoded_89 = X::AnyInt(fixed_element_88);
+            if !X::AnyArrayAppend(fixed_array_88, encoded_89) { return X::Any { .. }; }
+        }
+        encoded_88 = X::AnyArrayFinish(fixed_array_88);
+    } else {
+        let fixed_count_88, fixed_count_valid_88 = X::AnyArrayLen(value.EmptyScores);
+        if !fixed_count_valid_88 || fixed_count_88 != 0 { return X::Any { .. }; }
+        var fixed_array_88 = X::AnyArrayBegin();
+        for fixed_position_88 in fixed_count_88 {
+            let fixed_element_88, fixed_item_valid_88 = X::AnyArrayAt(value.EmptyScores, fixed_position_88);
+            if !fixed_item_valid_88 { return X::Any { .. }; }
+            if X::AnyIsNull(fixed_element_88) && false {
+                if !X::AnyArrayAppend(fixed_array_88, fixed_element_88) { return X::Any { .. }; }
+            } else {
+                var fixed_value_88: i16 = 0;
+                let decoded_90, valid_90 = X::AnyAsInt(fixed_element_88);
+                if !valid_90 { return X::Any { .. }; }
+                if decoded_90 < -32768 || decoded_90 > 32767 { return X::Any { .. }; }
+                fixed_value_88 = decoded_90 as! i16;
+                let encoded_91 = X::AnyInt(fixed_value_88);
+                if !X::AnyArrayAppend(fixed_array_88, encoded_91) { return X::Any { .. }; }
+            }
+        }
+        encoded_88 = X::AnyArrayFinish(fixed_array_88);
+    }
+    let field_35 = encoded_88;
+    if !X::AnyMapAppendString(result, "emptyScores", field_35) { return X::Any { .. }; }
+    var encoded_92 = X::AnyNull();
+    if X::AnyIsNull(value.EmptyNames) {
+        var fixed_array_92 = X::AnyArrayBegin();
+        for fixed_position_92 in 0 {
+            var fixed_element_92: u8[>..] = [];
+            let encoded_93 = X::AnyString(fixed_element_92);
+            if !X::AnyArrayAppend(fixed_array_92, encoded_93) { return X::Any { .. }; }
+        }
+        encoded_92 = X::AnyArrayFinish(fixed_array_92);
+    } else {
+        let fixed_count_92, fixed_count_valid_92 = X::AnyArrayLen(value.EmptyNames);
+        if !fixed_count_valid_92 || fixed_count_92 != 0 { return X::Any { .. }; }
+        var fixed_array_92 = X::AnyArrayBegin();
+        for fixed_position_92 in fixed_count_92 {
+            let fixed_element_92, fixed_item_valid_92 = X::AnyArrayAt(value.EmptyNames, fixed_position_92);
+            if !fixed_item_valid_92 { return X::Any { .. }; }
+            if X::AnyIsNull(fixed_element_92) && false {
+                if !X::AnyArrayAppend(fixed_array_92, fixed_element_92) { return X::Any { .. }; }
+            } else {
+                var fixed_value_92: u8[>..] = [];
+                let decoded_94, valid_94 = X::AnyAsString(fixed_element_92);
+                if !valid_94 { return X::Any { .. }; }
+                fixed_value_92 = str(decoded_94);
+                let encoded_95 = X::AnyString(fixed_value_92);
+                if !X::AnyArrayAppend(fixed_array_92, encoded_95) { return X::Any { .. }; }
+            }
+        }
+        encoded_92 = X::AnyArrayFinish(fixed_array_92);
+    }
+    let field_36 = encoded_92;
+    if !X::AnyMapAppendString(result, "emptyNames", field_36) { return X::Any { .. }; }
     return X::AnyMapFinish(result);
 }
 
@@ -1643,6 +1708,55 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
             mapped_34 = X::AnyArrayFinish(normalized_array_90);
         }
     }
+    var mapped_35 = copy(out.EmptyScores);
+    let item_35, found_35 = X::AnyMapGetString(value, "emptyScores");
+    if found_35 {
+        if !X::AnyIsNull(item_35) {
+            let count_93, count_valid_93 = X::AnyArrayLen(item_35);
+            if !count_valid_93 || count_93 != 0 { return false; }
+            var normalized_array_93 = X::AnyArrayBegin();
+            for position_93 in count_93 {
+                let array_item_93, item_valid_93 = X::AnyArrayAt(item_35, position_93);
+                if !item_valid_93 { return false; }
+                if X::AnyIsNull(array_item_93) && false {
+                    if !X::AnyArrayAppend(normalized_array_93, array_item_93) { return false; }
+                } else {
+                    var array_value_93: i16 = 0;
+                    let decoded_94, valid_94 = X::AnyAsInt(array_item_93);
+                    if !valid_94 { return false; }
+                    if decoded_94 < -32768 || decoded_94 > 32767 { return false; }
+                    array_value_93 = decoded_94 as! i16;
+                    let encoded_95 = X::AnyInt(array_value_93);
+                    if !X::AnyArrayAppend(normalized_array_93, encoded_95) { return false; }
+                }
+            }
+            mapped_35 = X::AnyArrayFinish(normalized_array_93);
+        }
+    }
+    var mapped_36 = copy(out.EmptyNames);
+    let item_36, found_36 = X::AnyMapGetString(value, "emptyNames");
+    if found_36 {
+        if !X::AnyIsNull(item_36) {
+            let count_96, count_valid_96 = X::AnyArrayLen(item_36);
+            if !count_valid_96 || count_96 != 0 { return false; }
+            var normalized_array_96 = X::AnyArrayBegin();
+            for position_96 in count_96 {
+                let array_item_96, item_valid_96 = X::AnyArrayAt(item_36, position_96);
+                if !item_valid_96 { return false; }
+                if X::AnyIsNull(array_item_96) && false {
+                    if !X::AnyArrayAppend(normalized_array_96, array_item_96) { return false; }
+                } else {
+                    var array_value_96: u8[>..] = [];
+                    let decoded_97, valid_97 = X::AnyAsString(array_item_96);
+                    if !valid_97 { return false; }
+                    array_value_96 = str(decoded_97);
+                    let encoded_98 = X::AnyString(array_value_96);
+                    if !X::AnyArrayAppend(normalized_array_96, encoded_98) { return false; }
+                }
+            }
+            mapped_36 = X::AnyArrayFinish(normalized_array_96);
+        }
+    }
     out.Profile = copy(mapped_0);
     out.Timeout = mapped_1;
     out.OptionalTimeout = mapped_2;
@@ -1682,6 +1796,8 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
     out.NullableNames = copy(mapped_32);
     out.NullableScoreGroups = copy(mapped_33);
     out.FixedNullableScores = copy(mapped_34);
+    out.EmptyScores = copy(mapped_35);
+    out.EmptyNames = copy(mapped_36);
     return true;
 }
 
@@ -1689,6 +1805,32 @@ fn main() {
     var zero_value = AccountRecord { .. };
     let zero_value_any = AccountRecordToAny(zero_value);
     assert(X::AnyIsValid(zero_value_any));
+    let zero_empty_scores, zero_empty_scores_found = X::AnyMapGetString(zero_value_any, "emptyScores");
+    let zero_empty_names, zero_empty_names_found = X::AnyMapGetString(zero_value_any, "emptyNames");
+    let zero_empty_score_count, zero_empty_scores_valid = X::AnyArrayLen(zero_empty_scores);
+    let zero_empty_name_count, zero_empty_names_valid = X::AnyArrayLen(zero_empty_names);
+    assert(zero_empty_scores_found && zero_empty_scores_valid && zero_empty_score_count == 0);
+    assert(zero_empty_names_found && zero_empty_names_valid && zero_empty_name_count == 0);
+    var zero_roundtrip = AccountRecord { .. };
+    assert(AccountRecordFromAny(zero_value_any, zero_roundtrip));
+    let zero_roundtrip_any = AccountRecordToAny(zero_roundtrip);
+    let roundtrip_empty_scores, roundtrip_empty_scores_found = X::AnyMapGetString(zero_roundtrip_any, "emptyScores");
+    let roundtrip_empty_count, roundtrip_empty_valid = X::AnyArrayLen(roundtrip_empty_scores);
+    assert(roundtrip_empty_scores_found && roundtrip_empty_valid && roundtrip_empty_count == 0);
+    let bad_empty_scores, bad_empty_scores_valid = X::AnyMapFromJson("{\"emptyScores\":[1]}");
+    assert(bad_empty_scores_valid && !AccountRecordFromAny(bad_empty_scores, zero_roundtrip));
+    let bad_empty_score_value, bad_empty_score_found = X::AnyMapGetString(bad_empty_scores, "emptyScores");
+    var invalid_empty_score_record = AccountRecord { .. };
+    invalid_empty_score_record.EmptyScores = copy(bad_empty_score_value);
+    let invalid_empty_score_any = AccountRecordToAny(invalid_empty_score_record);
+    assert(bad_empty_score_found && !X::AnyIsValid(invalid_empty_score_any));
+    let bad_empty_names, bad_empty_names_valid = X::AnyMapFromJson("{\"emptyNames\":[\"unexpected\"]}");
+    assert(bad_empty_names_valid && !AccountRecordFromAny(bad_empty_names, zero_roundtrip));
+    let bad_empty_name_value, bad_empty_name_found = X::AnyMapGetString(bad_empty_names, "emptyNames");
+    var invalid_empty_name_record = AccountRecord { .. };
+    invalid_empty_name_record.EmptyNames = copy(bad_empty_name_value);
+    let invalid_empty_name_any = AccountRecordToAny(invalid_empty_name_record);
+    assert(bad_empty_name_found && !X::AnyIsValid(invalid_empty_name_any));
     let zero_fixed_names, zero_fixed_names_found = X::AnyMapGetString(zero_value_any, "fixedNames");
     let zero_fixed_count, zero_fixed_valid = X::AnyArrayLen(zero_fixed_names);
     let zero_fixed_name_0, zero_fixed_name_0_valid = X::AnyArrayAt(zero_fixed_names, 0);

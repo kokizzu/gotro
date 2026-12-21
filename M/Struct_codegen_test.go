@@ -246,6 +246,8 @@ func gooseMapperCollectionsFixtureSource() []byte {
 		"NullableNames map[string]*string `json:\"nullableNames\"`\n" +
 		"NullableScoreGroups map[string][]*int16 `json:\"nullableScoreGroups\"`\n" +
 		"FixedNullableScores [2]*int16 `json:\"fixedNullableScores\"`\n" +
+		"EmptyScores [0]int16 `json:\"emptyScores\"`\n" +
+		"EmptyNames [0]string `json:\"emptyNames\"`\n" +
 		"}\n")
 }
 
@@ -365,6 +367,26 @@ func TestGenerateGooseStructMapperSourceFixedCompositeArrays(t *testing.T) {
 	} {
 		if !strings.Contains(generated, want) {
 			t.Errorf("generated mapper missing %q:\n%s", want, generated)
+		}
+	}
+}
+
+func TestGenerateGooseStructMapperSourceZeroLengthFixedArrays(t *testing.T) {
+	source := []byte("package p\ntype Wanted struct { Scores [0]int16 `json:\"scores\"`; Names [0]string `json:\"names\"` }")
+	generated, err := GenerateGooseStructMapperSource(source, GooseStructMapperOptions{TypeName: "Wanted"})
+	if err != nil {
+		t.Fatalf("GenerateGooseStructMapperSource: %v", err)
+	}
+	for _, want := range []string{
+		"Scores:",
+		"Names:",
+		"X::AnyArrayLen(value.Scores)",
+		"X::AnyArrayLen(value.Names)",
+		"!= 0 { return X::Any { .. }; }",
+		"!= 0 { return false; }",
+	} {
+		if !strings.Contains(generated, want) {
+			t.Errorf("generated mapper missing %q", want)
 		}
 	}
 }
@@ -538,6 +560,32 @@ const gooseMapperCollectionsFixtureMain = `fn main() {
     var zero_value = AccountRecord { .. };
     let zero_value_any = AccountRecordToAny(zero_value);
     assert(X::AnyIsValid(zero_value_any));
+    let zero_empty_scores, zero_empty_scores_found = X::AnyMapGetString(zero_value_any, "emptyScores");
+    let zero_empty_names, zero_empty_names_found = X::AnyMapGetString(zero_value_any, "emptyNames");
+    let zero_empty_score_count, zero_empty_scores_valid = X::AnyArrayLen(zero_empty_scores);
+    let zero_empty_name_count, zero_empty_names_valid = X::AnyArrayLen(zero_empty_names);
+    assert(zero_empty_scores_found && zero_empty_scores_valid && zero_empty_score_count == 0);
+    assert(zero_empty_names_found && zero_empty_names_valid && zero_empty_name_count == 0);
+    var zero_roundtrip = AccountRecord { .. };
+    assert(AccountRecordFromAny(zero_value_any, zero_roundtrip));
+    let zero_roundtrip_any = AccountRecordToAny(zero_roundtrip);
+    let roundtrip_empty_scores, roundtrip_empty_scores_found = X::AnyMapGetString(zero_roundtrip_any, "emptyScores");
+    let roundtrip_empty_count, roundtrip_empty_valid = X::AnyArrayLen(roundtrip_empty_scores);
+    assert(roundtrip_empty_scores_found && roundtrip_empty_valid && roundtrip_empty_count == 0);
+    let bad_empty_scores, bad_empty_scores_valid = X::AnyMapFromJson("{\"emptyScores\":[1]}");
+    assert(bad_empty_scores_valid && !AccountRecordFromAny(bad_empty_scores, zero_roundtrip));
+    let bad_empty_score_value, bad_empty_score_found = X::AnyMapGetString(bad_empty_scores, "emptyScores");
+    var invalid_empty_score_record = AccountRecord { .. };
+    invalid_empty_score_record.EmptyScores = copy(bad_empty_score_value);
+    let invalid_empty_score_any = AccountRecordToAny(invalid_empty_score_record);
+    assert(bad_empty_score_found && !X::AnyIsValid(invalid_empty_score_any));
+    let bad_empty_names, bad_empty_names_valid = X::AnyMapFromJson("{\"emptyNames\":[\"unexpected\"]}");
+    assert(bad_empty_names_valid && !AccountRecordFromAny(bad_empty_names, zero_roundtrip));
+    let bad_empty_name_value, bad_empty_name_found = X::AnyMapGetString(bad_empty_names, "emptyNames");
+    var invalid_empty_name_record = AccountRecord { .. };
+    invalid_empty_name_record.EmptyNames = copy(bad_empty_name_value);
+    let invalid_empty_name_any = AccountRecordToAny(invalid_empty_name_record);
+    assert(bad_empty_name_found && !X::AnyIsValid(invalid_empty_name_any));
     let zero_fixed_names, zero_fixed_names_found = X::AnyMapGetString(zero_value_any, "fixedNames");
     let zero_fixed_count, zero_fixed_valid = X::AnyArrayLen(zero_fixed_names);
     let zero_fixed_name_0, zero_fixed_name_0_valid = X::AnyArrayAt(zero_fixed_names, 0);
@@ -1308,7 +1356,6 @@ func TestGenerateGooseStructMapperSourceRejectsUnsupportedInput(t *testing.T) {
 		{name: "pointer to pointer", source: "package p\ntype Wanted struct { A **int }", typeName: "Wanted", wantError: "pointer-to-pointer"},
 		{name: "fixed array of pointer-to-pointer elements", source: "package p\ntype Wanted struct { A [2]**int }", typeName: "Wanted", wantError: "pointer-to-pointer"},
 		{name: "fixed array with non-literal length", source: "package p\nconst count = 2\ntype Wanted struct { A [count]int }", typeName: "Wanted", wantError: "fixed-size arrays require a non-negative integer literal length"},
-		{name: "zero-length fixed array", source: "package p\ntype Wanted struct { A [0]int }", typeName: "Wanted", wantError: "Goose does not support zero-length fixed arrays"},
 		{name: "fixed array of unsupported elements", source: "package p\ntype Wanted struct { A [2]Unknown }", typeName: "Wanted", wantError: "unsupported Go field type Unknown"},
 		{name: "slice of pointer-to-pointer elements", source: "package p\ntype Wanted struct { A []**int }", typeName: "Wanted", wantError: "pointer-to-pointer"},
 		{name: "map of pointer-to-pointer values", source: "package p\ntype Wanted struct { A map[string]**int }", typeName: "Wanted", wantError: "pointer-to-pointer"},

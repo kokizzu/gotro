@@ -1094,7 +1094,8 @@ cutset by decoded UTF-8 code points rather than individual bytes.
   byte arrays are numeric arrays, while byte slices retain the binary mapping.
   Fixed string arrays use `A::StringList` with exact-length validation. Fixed
   composite fixed arrays use dynamic arrays with exact-length validation and
-  recursively checked elements; zero-length arrays are rejected. Go map
+  recursively checked elements. Zero-length Go fixed arrays use empty `X::Any`
+  arrays and reject non-empty input. Go map
   fields use owning `X::Any` maps in the Goose record because Goose dictionaries borrow
   string keys. The generator honors the selected tag's field names and skips
   unexported fields and fields tagged `-` in that namespace. Unsupported field

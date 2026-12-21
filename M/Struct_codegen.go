@@ -341,12 +341,17 @@ func (mapper *gooseStructMapperContext) fieldType(expr ast.Expr, aliases map[str
 			if length > int64(int(^uint(0)>>1)) {
 				return gooseStructMapperField{}, fmt.Errorf("fixed-size array length exceeds the platform int range")
 			}
-			if length == 0 {
-				return gooseStructMapperField{}, fmt.Errorf("Goose does not support zero-length fixed arrays")
-			}
 			element, err := mapper.fieldType(value.Elt, aliases)
 			if err != nil {
 				return gooseStructMapperField{}, err
+			}
+			if length == 0 {
+				if !element.pointer && element.kind != "string" &&
+					!gooseMapperFixedArrayScalarKind(element.kind) &&
+					!gooseMapperFixedArrayCompositeKind(element.kind) {
+					return gooseStructMapperField{}, fmt.Errorf("fixed-size arrays require supported scalar or composite elements")
+				}
+				return gooseStructMapperField{gooseType: "X::Any", kind: "fixed_dynamic_array", resizable: true, element: &element}, nil
 			}
 			if !element.pointer && element.kind == "string" {
 				return gooseStructMapperField{
