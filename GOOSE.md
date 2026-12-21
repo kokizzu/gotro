@@ -1023,6 +1023,10 @@ cutset by decoded UTF-8 code points rather than individual bytes.
 - The old QLDB adapter is omitted because AWS has shut the service down. Several
   other `D/*` folders only provide Docker test helpers, not Gotro client
   adapters, so they are not missing Goose drivers.
+- Go's `D.DEBUG` and `D.Pg.DEBUG` are mutable process-wide switches. Goose does
+  not support mutable module globals, so it has no matching global PostgreSQL
+  debug switch; `L/log` is caller-owned and does not automatically instrument
+  PostgreSQL operations. This remains a language-state/API difference.
 - ClickHouse and Tarantool Goose modules provide the runtime clients and typed
   schema/migration operations. The Go `GenerateOrm` functions are host-language
   source generators that emit Go models, database-specific helpers, and Go
