@@ -57,6 +57,13 @@ between Goose threads. The ticket buffer is per live HTTP connection, so set
 for `TarantoolSelect` without narrowing values to a platform-sized integer.
 They reuse caller-owned byte buffers.
 
+`TarantoolCallAny` accepts one valid `X::Any` array for the dynamic argument
+list used by Go's `CallRequest.Args`. It encodes the array and sends
+`IPROTO_CALL`; `TarantoolCall` remains available for callers that already have
+one complete MessagePack argument array. `TarantoolCallAnyBody` exposes the
+same checked encoding without opening a connection. Empty arrays are valid;
+invalid values and non-array roots are rejected.
+
 `TarantoolResponseColumnMetadata` decodes one SQL column descriptor into the
 same name, type, collation, nullability, autoincrement, and span fields exposed
 by Go's Tarantool driver. Its string fields borrow the response tree. For

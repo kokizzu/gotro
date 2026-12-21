@@ -111,6 +111,11 @@ test-tarantool-column-metadata-parity:
 	go test -count=1 ./D/Tt -run '^TestTarantoolColumnMetadataRejectsEmptyMap$$'
 	$(MAKE) -s goose-test-file TEST_FILE=D/Tt/Tarantool_test.goose
 
+.PHONY: test-tarantool-call-any-parity
+test-tarantool-call-any-parity:
+	go test -count=1 ./X -run '^TestGoTarantoolCallArgumentArrayWireFixture$$'
+	$(MAKE) -s goose-test-file TEST_FILE=D/Tt/Tarantool_test.goose
+
 verify-core:
 	bash ./scripts/verify-core.sh
 

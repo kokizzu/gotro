@@ -144,7 +144,7 @@ fn main() {
     var dynamic_array_backing: u8[>..] = [0xFF];
     let dynamic_array_bind, dynamic_array_bind_ok = Tt::TarantoolBindAny(dynamic_array, dynamic_array_backing);
     assert(dynamic_array_bind_ok && dynamic_array_bind.kind == Tt::TarantoolBindMessagePack);
-    assert(dynamic_array_backing == "\x92\xF9\xA2ok");
+    assert(dynamic_array_backing == "\x92\xD3\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xF9\xA2ok");
 
     var dynamic_map_builder = X::AnyMapBegin();
     assert(X::AnyMapAppendString(dynamic_map_builder, "name", dynamic_text));
@@ -152,7 +152,7 @@ fn main() {
     let dynamic_map = X::AnyMapFinish(dynamic_map_builder);
     var dynamic_map_backing: u8[>..] = [];
     let dynamic_map_bind, dynamic_map_bind_ok = Tt::TarantoolBindAny(dynamic_map, dynamic_map_backing);
-    assert(dynamic_map_bind_ok && dynamic_map_bind.bytes_value == "\x82\xA4name\xA2ok\xA6values\x92\xF9\xA2ok");
+    assert(dynamic_map_bind_ok && dynamic_map_bind.bytes_value == "\x82\xA4name\xA2ok\xA6values\x92\xD3\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xF9\xA2ok");
     var dynamic_map_bind_entries: Tt::TarantoolBindMapEntry[1] = [
         Tt::TarantoolBindMapEntry { key: "payload", value: dynamic_map_bind },
     ];
@@ -160,7 +160,7 @@ fn main() {
         Tt::TarantoolBindMap { entries: dynamic_map_bind_entries },
     ];
     let dynamic_map_wire, dynamic_map_wire_ok = Tt::TarantoolSQLBindMaps(dynamic_map_binds);
-    assert(dynamic_map_wire_ok && dynamic_map_wire == "\x91\x81\xA7payload\x82\xA4name\xA2ok\xA6values\x92\xF9\xA2ok");
+    assert(dynamic_map_wire_ok && dynamic_map_wire == "\x91\x81\xA7payload\x82\xA4name\xA2ok\xA6values\x92\xD3\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xF9\xA2ok");
 
     var dynamic_scalars_builder = X::AnyArrayBegin();
     let dynamic_null = X::AnyNull();
@@ -178,7 +178,7 @@ fn main() {
     let dynamic_scalars = X::AnyArrayFinish(dynamic_scalars_builder);
     var dynamic_scalars_backing: u8[>..] = [];
     let _, dynamic_scalars_ok = Tt::TarantoolBindAny(dynamic_scalars, dynamic_scalars_backing);
-    assert(dynamic_scalars_ok && dynamic_scalars_backing == "\x96\xC0\xC3\xCD\x01\x2C\xCB\x3F\xF8\x00\x00\x00\x00\x00\x00\xC4\x02\x00\xFF\xD5\x05ab");
+    assert(dynamic_scalars_ok && dynamic_scalars_backing == "\x96\xC0\xC3\xCF\x00\x00\x00\x00\x00\x00\x01\x2C\xCB\x3F\xF8\x00\x00\x00\x00\x00\x00\xC4\x02\x00\xFF\xD5\x05ab");
 
     var invalid_dynamic_backing: u8[>..] = [0xFF];
     var invalid_dynamic:         X::Any  = X::Any { .. };
@@ -447,6 +447,28 @@ fn main() {
     assert(duplicate_index_validation.code == 22);
     let create_call, create_call_ok = Tt::TarantoolCallBody("box.schema.space.create", create_args);
     assert(create_call_ok && create_call == "\x82\x22\xB7box.schema.space.create\x21\x92\xA5songs\x82\xA6engine\xA5vinyl\xADif_not_exists\xC3");
+    var dynamic_call_args_builder = X::AnyArrayBegin();
+    let dynamic_call_arg_id = X::AnyInt(7);
+    let dynamic_call_arg_text = X::AnyString("ok");
+    assert(X::AnyArrayAppend(dynamic_call_args_builder, dynamic_call_arg_id));
+    assert(X::AnyArrayAppend(dynamic_call_args_builder, dynamic_call_arg_text));
+    let dynamic_call_args = X::AnyArrayFinish(dynamic_call_args_builder);
+    let dynamic_call, dynamic_call_ok = Tt::TarantoolCallAnyBody("box.execute", dynamic_call_args);
+    assert(dynamic_call_ok && dynamic_call == "\x82\x22\xABbox.execute\x21\x92\xD3\x00\x00\x00\x00\x00\x00\x00\x07\xA2ok");
+    var empty_call_args_builder = X::AnyArrayBegin();
+    let empty_call_args = X::AnyArrayFinish(empty_call_args_builder);
+    let empty_call, empty_call_ok = Tt::TarantoolCallAnyBody("box.execute", empty_call_args);
+    assert(empty_call_ok && empty_call == "\x82\x22\xABbox.execute\x21\x90");
+    let non_array_call_args = X::AnyString("not an array");
+    let _, non_array_call_ok = Tt::TarantoolCallAnyBody("box.execute", non_array_call_args);
+    assert(!non_array_call_ok);
+    var malformed_call_args = X::Any {
+        kind: X::AnyTag.MessagePack,
+        data: "\xC1",
+        ..
+    };
+    let _, malformed_call_ok = Tt::TarantoolCallAnyBody("box.execute", malformed_call_args);
+    assert(!malformed_call_ok);
     const schema_fields: const Tt::TarantoolSchemaField[2] = [
         Tt::TarantoolSchemaField { name: "id", type_name: "unsigned" },
         Tt::TarantoolSchemaField { name: "age", type_name: "integer" },

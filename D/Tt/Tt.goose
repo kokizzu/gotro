@@ -551,6 +551,14 @@ fn TarantoolCallBody(function_name: const u8[:], args: const u8[:]) -> u8[>..], 
     return body, true;
 }
 
+// TarantoolCallAnyBody adapts one caller-owned X::Any array to the dynamic
+// argument list accepted by Go's Tarantool CallRequest.Args.
+fn TarantoolCallAnyBody(function_name: const u8[:], args: X::Any&) -> u8[>..], bool {
+    if !X::AnyIsValid(args) || X::AnyKind(args) != X::AnyKindArray { return [], false; }
+    let encoded_args = X::AnyToMsgp(args);
+    return TarantoolCallBody(function_name, encoded_args);
+}
+
 fn TarantoolSchemaCreateSpaceArgs(space_name: const u8[:], engine: const u8[:]) -> u8[>..] {
     var args: u8[>..] = [];
     S::MsgpAppendArrayHeader(args, 2);
@@ -1420,6 +1428,14 @@ fn TarantoolPipeline<F: fn(u32, i64, const u8[:])>(
 
 fn TarantoolCall(client: Client&, function_name: const u8[:], args: const u8[:]) -> i64, u8[>..], http::Error {
     let body, valid = TarantoolCallBody(function_name, args);
+    if !valid { return 0, [], protocol_error("Tarantool call arguments"); }
+    return TarantoolRequest(client, IPROTO_CALL, body);
+}
+
+// TarantoolCallAny accepts dynamic arguments as one caller-owned X::Any array;
+// keep TarantoolCall for callers that already have encoded MessagePack.
+fn TarantoolCallAny(client: Client&, function_name: const u8[:], args: X::Any&) -> i64, u8[>..], http::Error {
+    let body, valid = TarantoolCallAnyBody(function_name, args);
     if !valid { return 0, [], protocol_error("Tarantool call arguments"); }
     return TarantoolRequest(client, IPROTO_CALL, body);
 }

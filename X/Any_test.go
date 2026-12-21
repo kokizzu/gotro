@@ -295,6 +295,23 @@ func TestGoMessagePackMatchesXAnyWireFixture(t *testing.T) {
 	}
 }
 
+func TestGoTarantoolCallArgumentArrayWireFixture(t *testing.T) {
+	args := []any{int64(7), "ok"}
+	want := []byte{0x92, 0xD3, 0, 0, 0, 0, 0, 0, 0, 7, 0xA2, 'o', 'k'}
+
+	got := ToMsgp(args)
+	if !bytes.Equal(got, want) {
+		t.Fatalf("Go dynamic call argument array = % X, want % X", got, want)
+	}
+	standard, err := msgpack.Marshal(args)
+	if err != nil {
+		t.Fatalf("msgpack.Marshal call argument array: %v", err)
+	}
+	if !bytes.Equal(standard, want) {
+		t.Fatalf("Go call argument array = % X, want % X", standard, want)
+	}
+}
+
 func TestToMsgpDynamic64BitIntegerWire(t *testing.T) {
 	value := []any{int64(-7), uint64(1)}
 	want := []byte{
