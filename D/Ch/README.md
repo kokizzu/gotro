@@ -48,9 +48,10 @@ statements as the Go helpers. The upsert builder applies the Go defaults
 `ReplacingMergeTree` and `CODEC(LZ4HC)`. `ClickHouseTypeConst` maps the Go
 `DataType` names to their `Ch.*` constant spellings. Schema names, types,
 engines, codecs, and partition/order expressions are trusted configuration,
-as in the Go implementation. `ClickHouseUpsertTable` executes the create,
-reads `system.columns` as JSON, and applies the Go adapter's ordinal rename,
-type-change, and append-column plan. `ClickHouseMigrateTables` and
+as in the Go implementation. `ClickHouseCreateTable` executes only the create
+statement, matching Go `Adapter.CreateTable`; `ClickHouseUpsertTable` executes
+the create, reads `system.columns` as JSON, and applies the Go adapter's ordinal
+rename, type-change, and append-column plan. `ClickHouseMigrateTables` and
 `ClickHouseCheckTables` take an explicit ordered slice of table migrations;
 `ClickHouseCreateMaterializedView` executes the matching view builder. These
 operations return `http::Error`, including ClickHouse exception codes sent in

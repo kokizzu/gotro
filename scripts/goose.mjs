@@ -2916,6 +2916,11 @@ async function runClickHouseHttpMigrationIntegration() {
   const expected = [
     {
       method: 'POST', url: '/?database=analytics',
+      body: 'CREATE TABLE IF NOT EXISTS direct (\nid UInt64 CODEC(LZ4),\ncreated_at DateTime CODEC(LZ4),\nuser_id UInt32 CODEC(LZ4)\n) ENGINE = MergeTree()\nORDER BY (id)',
+      response: '',
+    },
+    {
+      method: 'POST', url: '/?database=analytics',
       body: 'CREATE TABLE IF NOT EXISTS songs (\nid UInt64 CODEC(LZ4HC),\ncreated_at DateTime CODEC(LZ4HC),\nuser_id UInt32 CODEC(LZ4HC)\n) ENGINE = ReplacingMergeTree()\nORDER BY (id)',
       response: '',
     },
@@ -3001,7 +3006,7 @@ async function runClickHouseHttpMigrationIntegration() {
           || request.headers['x-clickhouse-user'] !== 'tester'
           || request.headers['x-clickhouse-key'] !== 'secret'
           || !(request.headers['content-type'] ?? '').startsWith('text/plain')) {
-        serverError = new Error(`Unexpected ClickHouse migration request ${requestCount + 1}: ${request.method} ${request.url}`);
+        serverError = new Error(`Unexpected ClickHouse migration request ${requestCount + 1}: ${request.method} ${request.url}; body=${JSON.stringify(actualBody)} expected=${JSON.stringify(expectedRequest?.body)}`);
         response.writeHead(500, { 'Content-Type': 'text/plain' });
         response.end('unexpected request');
         return;
@@ -8198,6 +8203,8 @@ if (operation === 'version') {
   }
 } else if (operation === 'test-clickhouse-native-integration') {
   await runClickHouseIntegration();
+} else if (operation === 'test-clickhouse-http-migration') {
+  await runClickHouseHttpMigrationIntegration();
 } else if (operation === 'test-clickhouse-http-pool') {
   await runClickHouseHttpPoolIntegration();
 } else if (operation === 'test-tarantool-pool') {
@@ -8265,5 +8272,5 @@ if (operation === 'version') {
 } else if (operation === 'test-redis-cluster-pool') {
   await runRedisClusterPoolIntegration();
 } else {
-  throw new Error('Usage: make goose-version | goose-fetch | goose-check | goose-test | goose-test-integration | goose-test-tarantool-pool | goose-test-tarantool-migration | goose-test-w2-http | goose-test-w2-http-client | goose-test-w2-http-client-socks5 | goose-test-clickhouse-http-pool | goose-test-postgres-integration | goose-test-postgres-pool | goose-test-meili-integration | goose-test-elasticsearch-integration | goose-test-redis | goose-test-redis-pool | goose-test-redis-cluster | goose-test-redis-cluster-pool | test-crypto-interoperability | goose-format | goose-format-file | goose-format-check | benchmark-z-template | benchmark-goose-any');
+  throw new Error('Usage: make goose-version | goose-fetch | goose-check | goose-test | goose-test-integration | goose-test-tarantool-pool | goose-test-tarantool-migration | goose-test-w2-http | goose-test-w2-http-client | goose-test-w2-http-client-socks5 | goose-test-clickhouse-native-integration | goose-test-clickhouse-migration | goose-test-clickhouse-http-pool | goose-test-postgres-integration | goose-test-postgres-pool | goose-test-meili-integration | goose-test-elasticsearch-integration | goose-test-redis | goose-test-redis-pool | goose-test-redis-cluster | goose-test-redis-cluster-pool | test-crypto-interoperability | goose-format | goose-format-file | goose-format-check | benchmark-z-template | benchmark-goose-any');
 }

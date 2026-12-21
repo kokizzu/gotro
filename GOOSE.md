@@ -693,6 +693,15 @@ optional caller-supplied function name; `S::ZT2` adds a trailing newline.
 Goose does not expose Go's runtime function name or stack walk, and these typed
 overloads do not accept Go's variadic `...string` directly.
 
+### ClickHouse HTTP schema operations
+
+`Ch::ClickHouseCreateTable` sends only the CREATE statement built from the
+provided table properties, matching Go `Adapter.CreateTable`. It returns the
+HTTP or ClickHouse SQL error and does not inspect or alter existing columns.
+`ClickHouseUpsertTable` retains the broader create-and-migrate behavior.
+The isolated HTTP peer test checks the execute-only request separately from
+schema migration.
+
 ### ClickHouse native inserts
 
 `ClickHouseNativeInsert` supports typed scalar columns and integer arrays from

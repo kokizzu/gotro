@@ -24,12 +24,23 @@ fn main() {
     ];
     const orders: const u8[:][>..] = ["id"];
     let props = Ch::ClickHouseTableProp { fields: fields, orders: orders };
+    const direct_orders: const u8[:][>..] = ["id"];
+    let direct_props = Ch::ClickHouseTableProp {
+        fields:        fields,
+        engine:        "MergeTree",
+        orders:        direct_orders,
+        default_codec: "CODEC(LZ4)",
+    };
     const tables: const Ch::ClickHouseTableMigration[2] = [
         Ch::ClickHouseTableMigration { name: "songs", props: props },
         Ch::ClickHouseTableMigration { name: "after_error", props: props },
     ];
 
     var session = http::session(2000);
+    let direct_create_error = Ch::ClickHouseCreateTable(
+        session, false, "127.0.0.1", port, "analytics", "tester", "secret", "direct", direct_props,
+    );
+    assert(direct_create_error.code == 0);
     let migration_error = Ch::ClickHouseMigrateTables(
         session, false, "127.0.0.1", port, "analytics", "tester", "secret", tables,
     );

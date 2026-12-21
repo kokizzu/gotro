@@ -387,6 +387,19 @@ fn clickhouse_schema_columns(
     return columns, clickhouse_no_error();
 }
 
+// ClickHouseCreateTable executes only the create-table statement, matching the
+// Go adapter's CreateTable operation without applying schema migrations.
+fn ClickHouseCreateTable(
+    session:    http::Session&, secure: bool, host: const u8[:], port: i64,
+    database:   const u8[:], user: const u8[:], password: const u8[:],
+    table_name: const u8[:], props: ClickHouseTableProp,
+) -> http::Error {
+    return clickhouse_query_checked(
+        session, secure, host, port, database, user, password,
+        ClickHouseCreateTableSQL(table_name, props), "ClickHouse CREATE TABLE",
+    );
+}
+
 fn ClickHouseUpsertTable(
     session:    http::Session&, secure: bool, host: const u8[:], port: i64,
     database:   const u8[:], user: const u8[:], password: const u8[:],

@@ -415,6 +415,11 @@ goose-test-w2-http: goose-fetch
 goose-test-clickhouse-native-integration: goose-fetch
 	node scripts/goose.mjs test-clickhouse-native-integration
 
+.PHONY: goose-test-clickhouse-migration
+# Focused Goose ClickHouse HTTP schema-migration peer integration test.
+goose-test-clickhouse-migration: goose-fetch
+	node scripts/goose.mjs test-clickhouse-http-migration
+
 goose-test-clickhouse-http-pool: goose-fetch
 	node scripts/goose.mjs test-clickhouse-http-pool
 
