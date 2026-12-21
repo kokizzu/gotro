@@ -20,6 +20,12 @@ func anyYAMLFixtureValue(name string) any {
 		return ^uint64(0)
 	case "float":
 		return float64(12.5)
+	case "float32":
+		return float32(1.2)
+	case "float32-integral":
+		return float32(12.0)
+	case "float32-array":
+		return []any{float32(1.2), float32(12.0)}
 	case "plain-string":
 		return "hello"
 	case "empty-string":

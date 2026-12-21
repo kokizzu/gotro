@@ -1025,7 +1025,9 @@ Positive and negative fixints decode like Go's `DecodeInterface` as `int8` and
 re-encode with the `int8` marker. `AnyFromMsgp` consumes the first value and
 ignores trailing bytes like Go `FromMsgp`; malformed first values still fail.
 `AnyFloat32(f32)` preserves Go's Float32 marker for constructed dynamic values;
-`AnyFloat(f64)` continues to emit Float64.
+`AnyFloat(f64)` continues to emit Float64. JSON and YAML render Float32 values
+at their original precision, while JSON5 follows Go `X.ToJson5`'s existing
+Float64-style formatting for `float32` inputs.
 Go native `int`/`uint` may use compact markers, which Goose's 64-bit fields do
 not distinguish from explicit 64-bit integers. Directly supplied compound and
 fallback values retain the first value's input bytes; container builders encode

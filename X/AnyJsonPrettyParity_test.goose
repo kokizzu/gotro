@@ -9,12 +9,7 @@ import S from "../S";
 import X from "../X";
 
 fn any_json_pretty_float32(value: f32) -> X::Any {
-    var msgpack: u8[>..] = [];
-    msgpack.push(0xCA);
-    binary::write_f32be(msgpack, value);
-    let encoded, valid = X::AnyFromMsgp(msgpack);
-    assert(valid);
-    return encoded;
+    return X::AnyFloat32(value);
 }
 
 fn any_json_pretty_fixture_value(name: const u8[:]) -> X::Any {

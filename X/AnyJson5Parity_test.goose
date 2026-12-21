@@ -18,11 +18,7 @@ fn any_json5_fixture_value(name: const u8[:]) -> X::Any {
     if name == "integral-float" { return X::AnyFloat(1000.0); }
     if name == "negative-zero-float" { return X::AnyFloat(-0.0); }
     if name == "small-float" { return X::AnyFloat(1e-7); }
-    if name == "float32-decimal" {
-        let value, valid = X::AnyFromMsgp("\xCA\x3D\xCC\xCC\xCD");
-        assert(valid);
-        return value;
-    }
+    if name == "float32-decimal" { return X::AnyFloat32(0.1); }
     if name == "nan" {
         let value, valid = X::AnyFromMsgp("\xCB\x7F\xF8\x00\x00\x00\x00\x00\x00");
         assert(valid);

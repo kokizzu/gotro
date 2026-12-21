@@ -14,6 +14,16 @@ fn any_yaml_fixture_value(name: const u8[:]) -> X::Any {
     if name == "int" { return X::AnyInt(-7); }
     if name == "uint" { return X::AnyUInt(18446744073709551615); }
     if name == "float" { return X::AnyFloat(12.5); }
+    if name == "float32" { return X::AnyFloat32(1.2); }
+    if name == "float32-integral" { return X::AnyFloat32(12.0); }
+    if name == "float32-array" {
+        var builder = X::AnyArrayBegin();
+        let first = X::AnyFloat32(1.2);
+        let second = X::AnyFloat32(12.0);
+        assert(X::AnyArrayAppend(builder, first));
+        assert(X::AnyArrayAppend(builder, second));
+        return X::AnyArrayFinish(builder);
+    }
     if name == "plain-string" { return X::AnyString("hello"); }
     if name == "empty-string" { return X::AnyString(""); }
     if name == "keyword-string" { return X::AnyString("true"); }
@@ -95,7 +105,7 @@ fn main() {
         }
         case_count++;
     }
-    assert(case_count == 27);
+    assert(case_count == 30);
 
     let invalid = X::AnyInvalid();
     let _, invalid_ok = X::AnyToYaml(invalid);

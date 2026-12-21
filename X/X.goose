@@ -2205,7 +2205,7 @@ fn x_any_yaml_append_key(source: const u8[:], key_offset: i64, out: u8[>..]&) ->
     return true;
 }
 
-fn x_any_yaml_append_scalar(source: const u8[:], value: S::MsgpValue, out: u8[>..]&) -> bool {
+fn x_any_yaml_append_scalar(source: const u8[:], offset: i64, value: S::MsgpValue, out: u8[>..]&) -> bool {
     if value.kind == AnyKindNil { out.append("null"); return true; }
     if value.kind == AnyKindBool {
         out.append(if value.boolean { "true" } else { "false" });
@@ -2217,7 +2217,7 @@ fn x_any_yaml_append_scalar(source: const u8[:], value: S::MsgpValue, out: u8[>.
         if value.floating != value.floating { out.append(".nan"); return true; }
         if value.floating > 0.0 && value.floating / 2.0 == value.floating { out.append(".inf"); return true; }
         if value.floating < 0.0 && value.floating / 2.0 == value.floating { out.append("-.inf"); return true; }
-        let rendered = str(value.floating);
+        let rendered = if source[offset] == 0xCA { str(value.floating as! f32) } else { str(value.floating) };
         out.append(rendered);
         if find(rendered, ".") < 0 && find(rendered, "e") < 0 && find(rendered, "E") < 0 {
             out.append(".0");
@@ -2390,7 +2390,7 @@ recursive fn x_any_yaml_render(
                 }
             } else {
                 out.append(": ");
-                if !x_any_yaml_append_scalar(source, child, out) { return offset, false; }
+                if !x_any_yaml_append_scalar(source, value_offset, child, out) { return offset, false; }
                 out.push('\n');
             }
             previous_key_offset = candidate_key_offset;
@@ -2401,7 +2401,7 @@ recursive fn x_any_yaml_render(
     }
 
     x_any_yaml_append_prefix(out, first_indent, first_dashes);
-    if !x_any_yaml_append_scalar(source, value, out) { return offset, false; }
+    if !x_any_yaml_append_scalar(source, offset, value, out) { return offset, false; }
     out.push('\n');
     return value.next, true;
 }
