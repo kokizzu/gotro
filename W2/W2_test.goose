@@ -1471,6 +1471,7 @@ fn main() {
     routes.push(W2::RouteSpec { Name: "RegexAlternatives", Method: "GET", Path: "/regex-alternatives/:code<regex(^AB|CD$)>", Handler: "handleCode", .. });
     routes.push(W2::RouteSpec { Name: "RegexWordBoundary", Method: "GET", Path: "/words/:value<regex(\\bfoo\\b)>", Handler: "handleCode", .. });
     routes.push(W2::RouteSpec { Name: "RegexInternalWordBoundary", Method: "GET", Path: "/words-internal/:value<regex(foo\\b-bar)>", Handler: "handleCode", .. });
+    routes.push(W2::RouteSpec { Name: "RegexNestedAlternativeWordBoundary", Method: "GET", Path: "/words-nested-alternative/:value<regex(foo(a|ab)\\b-bar)>", Handler: "handleCode", .. });
     routes.push(W2::RouteSpec { Name: "RegexLazyWordBoundary", Method: "GET", Path: "/words-lazy/:value<regex(^a+?\\b)>", Handler: "handleCode", .. });
     routes.push(W2::RouteSpec { Name: "RegexInternalLazyWordBoundary", Method: "GET", Path: "/words-internal-lazy/:value<regex(a+?\\b-b)>", Handler: "handleCode", .. });
     routes.push(W2::RouteSpec { Name: "XXX", Method: "*", Path: "/internal", Handler: "ignoredHandler", .. });
@@ -1534,6 +1535,8 @@ fn main() {
     assert(find(web, "fn w2_regex_exact_match(") >= 0);
     assert(find(web, "regex::find(compiled, value[start..])") >= 0);
     assert(find(web, "regex::compile(\"foo\")") >= 0);
+    assert(find(web, "regex::compile(\"fooa\")") >= 0);
+    assert(find(web, "regex::compile(\"fooab\")") >= 0);
     assert(find(web, "let w2_route_regex_parts_") >= 0);
     assert(find(web, "= [regex::compile(\"foo\"), regex::compile(\"-bar\")]") >= 0);
     assert(find(web, "regex::compile(\"a+\")") >= 0);

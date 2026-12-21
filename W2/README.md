@@ -285,12 +285,13 @@ between top-level regex pieces using Go's ASCII letters, digits, and underscore
 definition. Fiber's default case-insensitive registration lowercases regex
 source, so registered `\B` is also interpreted as `\b`. Boundaries inside
 simple, unquantified capture groups are supported by removing those groups
-before splitting the match around the boundary. Boundaries in special or
-quantified groups and in groups with nested alternatives remain unsupported.
-An interior boundary in a branch containing a nested alternative is rejected
-because Goose's regex API does not expose all match ranges needed to preserve
-Go backtracking. Boundaries in character classes are also unsupported. Lazy
-quantifiers are normalized to greedy equivalents for matching; route constraints
+before splitting the match around the boundary. Unquantified capture groups
+with alternatives touching a word boundary are expanded into equivalent
+top-level branches, so every candidate is checked. Expansion is limited to 64
+generated branches. Boundaries inside special or quantified groups remain
+unsupported because Goose's regex API does not expose all match ranges needed
+to preserve Go backtracking. Boundaries in character classes are also
+unsupported. Lazy quantifiers are normalized to greedy equivalents for matching; route constraints
 check match existence rather than captures. Fiber lowercases regex source before Go
 compiles it, so `(?U)` becomes invalid `(?u)` and cannot be registered.
 Other anchor placements and syntax not supported by Goose's regex library also

@@ -1654,6 +1654,12 @@ struct FiberRegexGroupSpan {
     quantified:      bool,
 }
 
+fn fiber_regex_copy_pattern(pattern: const u8[:]) -> u8[>..] {
+    var copied: u8[>..] = [];
+    copied.append(pattern);
+    return copied;
+}
+
 fn fiber_regex_flatten_boundary_groups(pattern: const u8[:]) -> u8[>..], bool, const u8[:] {
     let prefix_len = fiber_regex_inline_flag_prefix_len(pattern);
     var stack:  FiberRegexGroupFrame[>..] = [];
@@ -1745,6 +1751,131 @@ fn fiber_regex_flatten_boundary_groups(pattern: const u8[:]) -> u8[>..], bool, c
         if !remove[position] { flattened.push(pattern[position]); }
     }
     return flattened, true, "";
+}
+
+fn fiber_regex_alternative_touches_boundary(pattern: const u8[:], open: i64, close: i64) -> bool {
+    var in_class = false;
+    var index = open + 1;
+    while index < close {
+        let byte = pattern[index];
+        if byte == '\\' && index + 1 < close {
+            let escaped = pattern[index + 1];
+            if !in_class && (escaped == 'b' || escaped == 'B') { return true; }
+            index += 2;
+            continue;
+        }
+        if byte == '[' && !in_class { in_class = true; }
+        else if byte == ']' && in_class { in_class = false; }
+        index++;
+    }
+    if close + 3 <= pattern.len && pattern[close + 1] == '\\'
+        && (pattern[close + 2] == 'b' || pattern[close + 2] == 'B') { return true; }
+    return false;
+}
+
+fn fiber_regex_expand_one_alternative_group(pattern: const u8[:]) -> u8[>..], bool, bool {
+    var stack: FiberRegexGroupFrame[>..] = [];
+    var in_class = false;
+    var index = 0;
+    while index < pattern.len {
+        let byte = pattern[index];
+        if byte == '\\' && index + 1 < pattern.len {
+            index += 2;
+            continue;
+        }
+        if byte == '[' && !in_class { in_class = true; index++; continue; }
+        if byte == ']' && in_class { in_class = false; index++; continue; }
+        if in_class { index++; continue; }
+        if byte == '(' {
+            stack.push(FiberRegexGroupFrame {
+                open:            index,
+                has_alternative: false,
+                special:         index + 1 < pattern.len && pattern[index + 1] == '?',
+            });
+        } else if byte == '|' && stack.len > 0 {
+            stack[stack.len - 1].has_alternative = true;
+        } else if byte == ')' && stack.len > 0 {
+            let group = stack[stack.len - 1];
+            stack.pop();
+            var quantified = false;
+            if index + 1 < pattern.len {
+                let next = pattern[index + 1];
+                quantified = next == '*' || next == '+' || next == '?' || next == '{';
+            }
+            if group.has_alternative && !group.special && !quantified
+                && fiber_regex_alternative_touches_boundary(pattern, group.open, index) {
+                var alternatives: FiberRegexBranchSpan[>..] = [];
+                var part_start = group.open + 1;
+                var depth = 0;
+                var branch_class = false;
+                var part_at = group.open + 1;
+                while part_at < index {
+                    let part_byte = pattern[part_at];
+                    if part_byte == '\\' { part_at += if part_at + 1 < index { 2 } else { 1 }; continue; }
+                    if part_byte == '[' && !branch_class { branch_class = true; }
+                    else if part_byte == ']' && branch_class { branch_class = false; }
+                    else if !branch_class && part_byte == '(' { depth++; }
+                    else if !branch_class && part_byte == ')' { depth--; }
+                    else if !branch_class && depth == 0 && part_byte == '|' {
+                        alternatives.push(FiberRegexBranchSpan { start: part_start, end: part_at });
+                        part_start = part_at + 1;
+                    }
+                    part_at++;
+                }
+                alternatives.push(FiberRegexBranchSpan { start: part_start, end: index });
+                if alternatives.len > 64 { return [], true, false; }
+                var expanded: u8[>..] = [];
+                for alternative_index in alternatives.len {
+                    if alternative_index > 0 { expanded.push('|'); }
+                    let alternative = alternatives[alternative_index];
+                    expanded.append(pattern[..group.open]);
+                    expanded.append(pattern[alternative.start..alternative.end]);
+                    expanded.append(pattern[index + 1..]);
+                }
+                return expanded, true, true;
+            }
+        }
+        index++;
+    }
+    return fiber_regex_copy_pattern(pattern), false, true;
+}
+
+fn fiber_regex_expand_alternative_branch(pattern: const u8[:]) -> u8[>..], bool {
+    var current = fiber_regex_copy_pattern(pattern);
+    var depth = 0;
+    while depth < 32 {
+        let expanded, changed, expansion_ok = fiber_regex_expand_one_alternative_group(current);
+        if !expansion_ok { return [], false; }
+        if !changed { return current, true; }
+        let branches = fiber_regex_top_level_branches(expanded);
+        if branches.len > 64 { return [], false; }
+        current = copy(expanded);
+        depth++;
+    }
+    return [], false;
+}
+
+fn fiber_regex_expand_alternative_groups(pattern: const u8[:]) -> u8[>..], bool {
+    let prefix_len = fiber_regex_inline_flag_prefix_len(pattern);
+    let branches = fiber_regex_top_level_branches(pattern);
+    var expanded: u8[>..] = [];
+    if prefix_len > 0 { expanded.append(pattern[..prefix_len]); }
+    var output_count = 0;
+    for branch_index in branches.len {
+        let branch = branches[branch_index];
+        let content_start = if branch_index == 0 && prefix_len > 0 { branch.start + prefix_len } else { branch.start };
+        let expanded_branch, branch_ok = fiber_regex_expand_alternative_branch(pattern[content_start..branch.end]);
+        if !branch_ok { return fiber_regex_copy_pattern(pattern), false; }
+        let expanded_branches = fiber_regex_top_level_branches(expanded_branch);
+        if expanded_branches.len + output_count > 64 { return fiber_regex_copy_pattern(pattern), false; }
+        for expanded_index in expanded_branches.len {
+            if output_count > 0 { expanded.push('|'); }
+            let item = expanded_branches[expanded_index];
+            expanded.append(expanded_branch[item.start..item.end]);
+            output_count++;
+        }
+    }
+    return expanded, true;
 }
 
 fn fiber_regex_inline_flag_prefix_len(pattern: const u8[:]) -> i64 {
@@ -1913,13 +2044,19 @@ fn fiber_route_regex_pattern(piece: const u8[:]) -> const u8[:], bool {
 fn fiber_route_add_regex(route: CompiledFiberRoute&, pattern: const u8[:]) {
     for existing in route.Regexes { if !existing.IsBoundaryPart && existing.Pattern == pattern { return; } }
     let normalized_pattern = S::ToLower(pattern);
-    let branches = fiber_regex_top_level_branches(normalized_pattern);
-    let global_flag_prefix_len = fiber_regex_inline_flag_prefix_len(normalized_pattern);
+    let expanded_pattern, expansion_ok = fiber_regex_expand_alternative_groups(normalized_pattern);
+    if !expansion_ok {
+        route.Valid = false;
+        if route.Error.len == 0 { route.Error = "regex alternative expansion exceeds 64 branches"; }
+        return;
+    }
+    let branches = fiber_regex_top_level_branches(expanded_pattern);
+    let global_flag_prefix_len = fiber_regex_inline_flag_prefix_len(expanded_pattern);
     var branch_index = 0;
     for branch in branches {
         var branch_pattern: u8[>..] = [];
-        if branch_index > 0 && global_flag_prefix_len > 0 { branch_pattern.append(normalized_pattern[..global_flag_prefix_len]); }
-        branch_pattern.append(normalized_pattern[branch.start..branch.end]);
+        if branch_index > 0 && global_flag_prefix_len > 0 { branch_pattern.append(expanded_pattern[..global_flag_prefix_len]); }
+        branch_pattern.append(expanded_pattern[branch.start..branch.end]);
         let compiled_pattern, start_anchored, end_anchored, start_boundary, end_boundary, boundary_part_spans, anchors_supported, anchor_error = fiber_regex_compile_source(branch_pattern);
         var compile_error: u8[>..] = [];
         let compiled_source = if start_boundary > 0 || end_boundary > 0 || boundary_part_spans.len > 0 { fiber_regex_make_greedy(compiled_pattern) } else { copy(compiled_pattern) };
@@ -8527,14 +8664,21 @@ fn append_web_route_regex_globals(output: u8[>..]&, specs: const WebRegexSpec[:]
     for index in specs.len {
         let spec = specs[index];
         let normalized_pattern = S::ToLower(spec.Pattern);
-        let branches = fiber_regex_top_level_branches(normalized_pattern);
+        let expanded_pattern, expansion_ok = fiber_regex_expand_alternative_groups(normalized_pattern);
+        if !expansion_ok {
+            output.append("// W2 warning: regex alternative expansion exceeded 64 branches for ");
+            append_js_string(output, spec.Pattern);
+            output.append("; generated matching rejects this pattern.\n");
+            continue;
+        }
+        let branches = fiber_regex_top_level_branches(expanded_pattern);
         let branch = branches[spec.BranchIndex];
         var branch_pattern: u8[>..] = [];
         if spec.BranchIndex > 0 {
-            let global_flag_prefix_len = fiber_regex_inline_flag_prefix_len(normalized_pattern);
-            if global_flag_prefix_len > 0 { branch_pattern.append(normalized_pattern[..global_flag_prefix_len]); }
+            let global_flag_prefix_len = fiber_regex_inline_flag_prefix_len(expanded_pattern);
+            if global_flag_prefix_len > 0 { branch_pattern.append(expanded_pattern[..global_flag_prefix_len]); }
         }
-        branch_pattern.append(normalized_pattern[branch.start..branch.end]);
+        branch_pattern.append(expanded_pattern[branch.start..branch.end]);
         let compiled_pattern, _, _, _, _, boundary_part_spans, _, _ = fiber_regex_compile_source(branch_pattern);
         if !spec.Valid {
             output.append("// W2 warning: invalid or unsupported regex constraint ");

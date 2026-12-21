@@ -79,33 +79,57 @@ func TestFiberRouteConstraintInlineFlagAlternatives(t *testing.T) {
 }
 
 func TestFiberRouteConstraintNestedAlternativeWordBoundary(t *testing.T) {
-	app := fiber.New()
-	app.Get("/constraint/:value<regex(foo(a|ab)\\b-bar)>", func(c *fiber.Ctx) error {
-		return c.SendStatus(fiber.StatusNoContent)
-	})
-	request := httptest.NewRequest("GET", "/constraint/fooab-bar", nil)
-	response, err := app.Test(request, -1)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer response.Body.Close()
-	if response.StatusCode != fiber.StatusNoContent {
-		t.Fatalf("Fiber rejected nested alternative word-boundary case (HTTP %d)", response.StatusCode)
+	for _, tc := range []struct {
+		value string
+		want  bool
+	}{
+		{value: "fooa-bar", want: true},
+		{value: "fooab-bar", want: true},
+		{value: "fooac-bar", want: false},
+	} {
+		t.Run(tc.value, func(t *testing.T) {
+			app := fiber.New()
+			app.Get("/constraint/:value<regex(foo(a|ab)\\b-bar)>", func(c *fiber.Ctx) error {
+				return c.SendStatus(fiber.StatusNoContent)
+			})
+			request := httptest.NewRequest("GET", "/constraint/"+tc.value, nil)
+			response, err := app.Test(request, -1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer response.Body.Close()
+			got := response.StatusCode == fiber.StatusNoContent
+			if got != tc.want {
+				t.Fatalf("Fiber nested alternative word-boundary match = %t, want %t (HTTP %d)", got, tc.want, response.StatusCode)
+			}
+		})
 	}
 }
 
 func TestFiberRouteConstraintNestedAlternativeWordBoundaryAtEdge(t *testing.T) {
-	app := fiber.New()
-	app.Get("/constraint/:value<regex((a|ab)\\b-c)>", func(c *fiber.Ctx) error {
-		return c.SendStatus(fiber.StatusNoContent)
-	})
-	request := httptest.NewRequest("GET", "/constraint/ab-c", nil)
-	response, err := app.Test(request, -1)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer response.Body.Close()
-	if response.StatusCode != fiber.StatusNoContent {
-		t.Fatalf("Fiber rejected nested alternative word-boundary edge case (HTTP %d)", response.StatusCode)
+	for _, tc := range []struct {
+		value string
+		want  bool
+	}{
+		{value: "a-c", want: true},
+		{value: "ab-c", want: true},
+		{value: "ac-c", want: false},
+	} {
+		t.Run(tc.value, func(t *testing.T) {
+			app := fiber.New()
+			app.Get("/constraint/:value<regex((a|ab)\\b-c)>", func(c *fiber.Ctx) error {
+				return c.SendStatus(fiber.StatusNoContent)
+			})
+			request := httptest.NewRequest("GET", "/constraint/"+tc.value, nil)
+			response, err := app.Test(request, -1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer response.Body.Close()
+			got := response.StatusCode == fiber.StatusNoContent
+			if got != tc.want {
+				t.Fatalf("Fiber nested alternative word-boundary edge match = %t, want %t (HTTP %d)", got, tc.want, response.StatusCode)
+			}
+		})
 	}
 }

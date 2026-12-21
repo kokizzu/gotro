@@ -37,11 +37,35 @@ fn main() {
     assert(cases == 119);
 
     let nested_alternative = W2::CompileFiberRoute("/constraint/:value<regex(foo(a|ab)\\b-bar)>");
-    assert(!nested_alternative.Valid);
-    assert(find(nested_alternative.Error, "nested alternatives") >= 0);
+    assert(nested_alternative.Valid);
+    for value in ["fooa-bar", "fooab-bar", "fooac-bar"] {
+        let request_text = str("GET /constraint/", value, " HTTP/1.1\r\nHost: example.test\r\n\r\n");
+        let request, status = http::parse(request_text);
+        assert(status == 200);
+        let matched = W2::RouteMatchesCompiled(request, "GET", nested_alternative);
+        assert(matched == (value != "fooac-bar"));
+    }
     let nested_alternative_at_edge = W2::CompileFiberRoute("/constraint/:value<regex((a|ab)\\b-c)>");
-    assert(!nested_alternative_at_edge.Valid);
-    assert(find(nested_alternative_at_edge.Error, "nested alternatives") >= 0);
+    assert(nested_alternative_at_edge.Valid);
+    for value in ["a-c", "ab-c", "ac-c"] {
+        let request_text = str("GET /constraint/", value, " HTTP/1.1\r\nHost: example.test\r\n\r\n");
+        let request, status = http::parse(request_text);
+        assert(status == 200);
+        assert(W2::RouteMatchesCompiled(request, "GET", nested_alternative_at_edge) == (value != "ac-c"));
+    }
+
+    var wide_alternatives: u8[>..] = [];
+    for alternative_index in 65 {
+        if alternative_index > 0 { wide_alternatives.push('|'); }
+        wide_alternatives.push('x');
+    }
+    let wide_without_boundary_path = str("/constraint/:value<regex((", wide_alternatives, "))>");
+    let wide_without_boundary = W2::CompileFiberRoute(wide_without_boundary_path);
+    assert(wide_without_boundary.Valid);
+    let wide_with_boundary_path = str("/constraint/:value<regex((", wide_alternatives, ")\\b-y)>");
+    let wide_with_boundary = W2::CompileFiberRoute(wide_with_boundary_path);
+    assert(!wide_with_boundary.Valid);
+    assert(find(wide_with_boundary.Error, "exceeds 64 branches") >= 0);
 
     let inline_flag_route = W2::CompileFiberRoute("/constraint/:value<regex((?i)^ab$|cd)>");
     assert(inline_flag_route.Valid);
