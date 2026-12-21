@@ -1,10 +1,16 @@
 import std;
 import A from "../../A";
+import hash from "github.com/kaitk/goose-hash@v0.0.4";
 import http from "github.com/kaitk/goose-http@v0.5.10";
 import tls from "github.com/kaitk/goose-tls@v0.0.6";
 import http.client;
 import json;
 import os;
+import B from "../../B";
+import F from "../../F";
+import I from "../../I";
+import S from "../../S";
+import X from "../../X";
 import Es from ".";
 
 fn main() {
@@ -25,9 +31,11 @@ fn main() {
     assert(invalid_ping_error.call == "Elasticsearch ping JSON" && invalid_ping.status == 200);
     let status_ping, status_ping_error = Es::EsPing(session, str(base_url, "/status"));
     assert(status_ping_error.code == 0 && status_ping.status == 503);
+    var search_request, search_request_ok = X::AnyMapFromJson("{\"size\":10,\"query\":{\"match\":{\"title\":\"goose\"}}}");
+    assert(search_request_ok);
     var ids = A::NewStringList();
     var sources = A::NewStringList();
-    let response, error = Es::EsQueryRaw(session, base_url, "catalog", "{\"query\":{\"match\":{\"title\":\"goose\"}}}") { id, source =>
+    let response, error = Es::EsQueryAny(session, base_url, "catalog", search_request) { id, source =>
         A::StringListPush(ids, id);
         A::StringListPush(sources, source);
         false

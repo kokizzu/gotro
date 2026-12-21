@@ -3,6 +3,7 @@ import http from "github.com/kaitk/goose-http@v0.5.10";
 import tls from "github.com/kaitk/goose-tls@v0.0.6";
 import http.client;
 import json;
+import X from "../../X";
 
 namespace Es;
 
@@ -167,6 +168,28 @@ fn EsQueryRaw<F: fn(const u8[:], const u8[:]) -> bool>(session: http::Session&, 
     if response.status != 200 { return response, es_error("Elasticsearch search status", if response.status == 0 { 22 } else { response.status }); }
     let response_error = es_each_hit(response.body) { id, source => F(id, source) };
     return response, response_error;
+}
+
+fn es_query_any_map_valid(query: X::Any&) -> bool {
+    if X::AnyKind(query) != X::AnyKindMap { return false; }
+    let count, count_valid = X::AnyMapLen(query);
+    if !count_valid { return false; }
+    for index in count {
+        let key, _, entry_valid = X::AnyMapEntry(query, index);
+        if !entry_valid { return false; }
+        let _, key_is_string = X::AnyAsString(key);
+        if !key_is_string { return false; }
+    }
+    return true;
+}
+
+// EsQueryAny serializes a string-keyed X::Any query map and streams each
+// matching document through the same callback path as Go Adapter.QueryRaw.
+fn EsQueryAny<F: fn(const u8[:], const u8[:]) -> bool>(session: http::Session&, base_url: const u8[:], index: const u8[:], query: X::Any&) -> http::ClientResponse, http::Error {
+    if !es_query_any_map_valid(query) { return http::ClientResponse { .. }, es_error("Elasticsearch query input"); }
+    let query_json, query_valid = X::AnyMapToJson(query);
+    if !query_valid { return http::ClientResponse { .. }, es_error("Elasticsearch query input"); }
+    return EsQueryRaw(session, base_url, index, query_json) { id, source => F(id, source) };
 }
 
 fn EsClose(session: http::Session&) {

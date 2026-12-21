@@ -7799,6 +7799,7 @@ async function runPostgresPoolIntegration() {
 
 async function runElasticsearchIntegration() {
   const expectedQuery = '{"query":{"match":{"title":"goose"}}}';
+  const expectedAnyQuery = '{"query":{"match":{"title":"goose"}},"size":10}';
   const pingResponse = '{"name":"node","cluster_name":"gotro","version":{"number":"8.0.0"},"tagline":"You Know, for Search"}';
   const searchResponse = JSON.stringify({
     took: 3,
@@ -7814,7 +7815,7 @@ async function runElasticsearchIntegration() {
     { method: 'GET', url: '/', body: '', response: pingResponse },
     { method: 'GET', url: '/invalid/', body: '', response: 'not-json' },
     { method: 'GET', url: '/status/', body: '', status: 503, response: pingResponse },
-    { method: 'POST', url: '/catalog/_search', body: expectedQuery, response: searchResponse },
+    { method: 'POST', url: '/catalog/_search', body: expectedAnyQuery, response: searchResponse },
     { method: 'POST', url: '/catalog/_search', body: expectedQuery, response: searchResponse },
   ];
   let requestCount = 0;

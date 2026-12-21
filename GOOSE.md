@@ -1581,6 +1581,11 @@ HTTP status in the response for the caller to inspect. The Go `Connect1`
 constructor also starts the Elasticsearch client's `HEAD` health-check loop.
 Goose keeps the HTTP session caller-owned and does not start that background
 client lifecycle.
+`EsQueryAny` accepts a string-keyed `X::Any` query map, serializes it with
+Go-compatible JSON key ordering, and sends each `_id` and compact `_source`
+through the same callback behavior as Go `Adapter.QueryRaw`. It rejects
+non-map and non-string-key query roots before sending a request. A local peer
+checks that a map query produces the same JSON request body as Go's `M.SX`.
 
 `MeiliQueryAny` accepts an `X::Any` map for the dynamic search request and
 applies Go's request mutations: a non-empty query replaces `q`, while an empty
