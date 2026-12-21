@@ -34,6 +34,7 @@ type RamCache struct {
 	store         cmap.ConcurrentMap
 	defaultTTL    int64
 	nextMarker    uint64
+	debugEnabled  bool
 	mu            sync.RWMutex
 }
 
@@ -71,21 +72,51 @@ func NewRamCache(dur time.Duration, sizeMB int) *RamCache {
 	return res
 }
 
+// SetDebug enables caller-scoped cache event logging. It logs event names and
+// keys without logging cached values.
+func (r *RamCache) SetDebug(enabled bool) {
+	r.mu.Lock()
+	r.debugEnabled = enabled
+	r.mu.Unlock()
+}
+
+// DebugEnabled reports whether this cache currently logs debug events.
+func (r *RamCache) DebugEnabled() bool {
+	r.mu.RLock()
+	enabled := r.debugEnabled
+	r.mu.RUnlock()
+	return enabled
+}
+
+func (r *RamCache) debugCacheEvent(event, key string) {
+	if r.DebugEnabled() {
+		L.Print("RamCache " + event + ": " + key)
+	}
+}
+
 // Set stores value using the constructor's default TTL.
 func (r *RamCache) Set(key string, value any) {
-	r.SetValueTTL(key, value, r.defaultTTL)
+	r.SetValue(key, value)
 }
 
 // SetValue stores value using the constructor's default TTL.
 func (r *RamCache) SetValue(key string, value any) bool {
-	return r.SetValueTTL(key, value, r.defaultTTL)
+	stored := r.setValueTTLTagged(key, value, r.defaultTTL, false, false)
+	if stored {
+		r.debugCacheEvent("set", key)
+	}
+	return stored
 }
 
 // SetValueTTL stores value for ttlSeconds. It returns false for nonpositive
 // TTLs, timestamp overflow, keys longer than BigCache's uint16 key header, or
 // when BigCache cannot store its eviction marker.
 func (r *RamCache) SetValueTTL(key string, value any, ttlSeconds int64) bool {
-	return r.setValueTTLTagged(key, value, ttlSeconds, false, false)
+	stored := r.setValueTTLTagged(key, value, ttlSeconds, false, false)
+	if stored {
+		r.debugCacheEvent("set-ttl", key)
+	}
+	return stored
 }
 
 func (r *RamCache) setValueTTLTagged(key string, value any, ttlSeconds int64, isAny, isJSON bool) bool {
@@ -96,12 +127,20 @@ func (r *RamCache) setValueTTLTagged(key string, value any, ttlSeconds int64, is
 
 // SetAny stores a dynamic Go value using the constructor's default TTL.
 func (r *RamCache) SetAny(key string, value any) bool {
-	return r.SetAnyTTL(key, value, r.defaultTTL)
+	stored := r.setValueTTLTagged(key, value, r.defaultTTL, true, false)
+	if stored {
+		r.debugCacheEvent("set", key)
+	}
+	return stored
 }
 
 // SetAnyTTL mirrors Goose RamCache.SetAnyTTL. Go values are stored directly.
 func (r *RamCache) SetAnyTTL(key string, value any, ttlSeconds int64) bool {
-	return r.setValueTTLTagged(key, value, ttlSeconds, true, false)
+	stored := r.setValueTTLTagged(key, value, ttlSeconds, true, false)
+	if stored {
+		r.debugCacheEvent("set-ttl", key)
+	}
+	return stored
 }
 
 func (r *RamCache) setValueTTLAt(key string, value any, ttlSeconds, now int64) bool {
@@ -145,7 +184,11 @@ func (r *RamCache) SetJsonChecked(key, value string) bool {
 	if !json.Valid([]byte(value)) {
 		return false
 	}
-	return r.setValueTTLTagged(key, json.RawMessage(value), r.defaultTTL, false, true)
+	stored := r.setValueTTLTagged(key, json.RawMessage(value), r.defaultTTL, false, true)
+	if stored {
+		r.debugCacheEvent("set", key)
+	}
+	return stored
 }
 
 // SetJson stores valid JSON using the constructor's default TTL.
@@ -177,15 +220,18 @@ func (r *RamCache) getEntryAt(key string, now int64) (ramCacheValue, bool) {
 	value, ok := r.store.Get(key)
 	if !ok {
 		r.mu.RUnlock()
+		r.debugCacheEvent("miss", key)
 		return ramCacheValue{}, false
 	}
 	entry, ok := value.(ramCacheValue)
 	if !ok {
 		r.mu.RUnlock()
+		r.debugCacheEvent("miss", key)
 		return ramCacheValue{}, false
 	}
 	if entry.expiresAt > now {
 		r.mu.RUnlock()
+		r.debugCacheEvent("get", key)
 		return entry, true
 	}
 	r.mu.RUnlock()
@@ -193,22 +239,29 @@ func (r *RamCache) getEntryAt(key string, now int64) (ramCacheValue, bool) {
 	// Recheck after upgrading the lock so an expired read cannot delete a
 	// concurrently renewed value.
 	r.mu.Lock()
-	defer r.mu.Unlock()
 	value, ok = r.store.Get(key)
 	if !ok {
+		r.mu.Unlock()
+		r.debugCacheEvent("miss", key)
 		return ramCacheValue{}, false
 	}
 	entry, ok = value.(ramCacheValue)
 	if !ok {
+		r.mu.Unlock()
+		r.debugCacheEvent("miss", key)
 		return ramCacheValue{}, false
 	}
 	if entry.expiresAt > now {
+		r.mu.Unlock()
+		r.debugCacheEvent("get", key)
 		return entry, true
 	}
 	r.store.Remove(key)
 	if r.evictionLogic != nil {
 		L.IsError(r.evictionLogic.Delete(key), `RamCache.Get expired entry`)
 	}
+	r.mu.Unlock()
+	r.debugCacheEvent("expired", key)
 	return ramCacheValue{}, false
 }
 
@@ -413,11 +466,18 @@ func cacheToBool(value any) bool {
 }
 
 func (r *RamCache) Delete(key string) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.store.Remove(key)
-	if r.evictionLogic != nil {
-		L.IsError(r.evictionLogic.Delete(key), `RamCache.Delete`)
+	deleted := false
+	func() {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		_, deleted = r.store.Get(key)
+		r.store.Remove(key)
+		if r.evictionLogic != nil {
+			L.IsError(r.evictionLogic.Delete(key), `RamCache.Delete`)
+		}
+	}()
+	if deleted {
+		r.debugCacheEvent("delete", key)
 	}
 }
 
@@ -428,36 +488,46 @@ func (r *RamCache) DeleteWhere(predicate func(key string) bool) int64 {
 	if predicate == nil {
 		return 0
 	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
 	var deleted int64
-	for key := range r.store.Items() {
-		if !predicate(key) {
-			continue
+	func() {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		for key := range r.store.Items() {
+			if !predicate(key) {
+				continue
+			}
+			r.store.Remove(key)
+			if r.evictionLogic != nil {
+				L.IsError(r.evictionLogic.Delete(key), `RamCache.DeleteWhere`)
+			}
+			deleted++
 		}
-		r.store.Remove(key)
-		if r.evictionLogic != nil {
-			L.IsError(r.evictionLogic.Delete(key), `RamCache.DeleteWhere`)
-		}
-		deleted++
+	}()
+	if deleted > 0 {
+		r.debugCacheEvent("delete-where", "")
 	}
 	return deleted
 }
 
 // DeletePrefix removes entries whose original key starts with prefix.
 func (r *RamCache) DeletePrefix(prefix string) int64 {
-	r.mu.Lock()
-	defer r.mu.Unlock()
 	var deleted int64
-	for key := range r.store.Items() {
-		if !strings.HasPrefix(key, prefix) {
-			continue
+	func() {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		for key := range r.store.Items() {
+			if !strings.HasPrefix(key, prefix) {
+				continue
+			}
+			r.store.Remove(key)
+			if r.evictionLogic != nil {
+				L.IsError(r.evictionLogic.Delete(key), `RamCache.DeletePrefix`)
+			}
+			deleted++
 		}
-		r.store.Remove(key)
-		if r.evictionLogic != nil {
-			L.IsError(r.evictionLogic.Delete(key), `RamCache.DeletePrefix`)
-		}
-		deleted++
+	}()
+	if deleted > 0 {
+		r.debugCacheEvent("delete-prefix", prefix)
 	}
 	return deleted
 }

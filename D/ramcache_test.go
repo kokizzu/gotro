@@ -3,14 +3,156 @@ package D
 import (
 	"fmt"
 	"hash/fnv"
+	"io"
+	"os"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/allegro/bigcache"
 	cmap "github.com/orcaman/concurrent-map"
 )
+
+func captureRamCacheStdout(t *testing.T, fn func()) string {
+	t.Helper()
+	original := os.Stdout
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.Stdout = writer
+	defer func() {
+		os.Stdout = original
+		_ = writer.Close()
+		_ = reader.Close()
+	}()
+	fn()
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	output, err := io.ReadAll(reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := reader.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return string(output)
+}
+
+func TestRamCacheDebugEvents(t *testing.T) {
+	cache := NewRamCache(time.Minute, 1)
+	other := NewRamCache(time.Minute, 1)
+	defer cache.evictionLogic.Close()
+	defer other.evictionLogic.Close()
+
+	if cache.DebugEnabled() || other.DebugEnabled() {
+		t.Fatal("new RamCache instances must start with debug disabled")
+	}
+
+	output := captureRamCacheStdout(t, func() {
+		cache.SetDebug(true)
+		if !cache.DebugEnabled() || other.DebugEnabled() {
+			t.Fatal("debug setting must be scoped to one cache")
+		}
+		cache.Set("default", "value")
+		if !cache.SetAny("dynamic", map[string]int{"n": 1}) {
+			t.Fatal("SetAny failed")
+		}
+		if !cache.SetJsonChecked("json", `{"n":1}`) {
+			t.Fatal("SetJsonChecked failed")
+		}
+		if !cache.SetValueTTL("custom", "value", 30) {
+			t.Fatal("SetValueTTL failed")
+		}
+		if got := cache.Get("default"); got != "value" {
+			t.Fatalf("Get(default) = %#v, want value", got)
+		}
+		if got, ok := cache.GetAny("dynamic"); !ok || !reflect.DeepEqual(got, map[string]int{"n": 1}) {
+			t.Fatalf("GetAny(dynamic) = %#v, %v; want dynamic value, true", got, ok)
+		}
+		if got := cache.GetJson("json"); got != `{"n":1}` {
+			t.Fatalf("GetJson(json) = %q, want stored JSON", got)
+		}
+		_ = cache.Get("missing")
+		if !cache.setValueTTLAt("expired", "old", 1, 100) {
+			t.Fatal("set expired fixture failed")
+		}
+		if got := cache.getAt("expired", 101); got != nil {
+			t.Fatalf("expired value = %#v, want nil", got)
+		}
+		cache.Delete("custom")
+		cache.Delete("missing-delete")
+		cache.Set("prefix:one", "value")
+		if got := cache.DeletePrefix("prefix:"); got != 1 {
+			t.Fatalf("DeletePrefix removed %d entries, want 1", got)
+		}
+		cache.Set("predicate:one", "value")
+		if got := cache.DeleteWhere(func(key string) bool { return strings.HasPrefix(key, "predicate:") }); got != 1 {
+			t.Fatalf("DeleteWhere removed %d entries, want 1", got)
+		}
+		other.Set("quiet", "value")
+		_ = other.Get("quiet")
+		cache.ClearAll()
+		if !cache.DebugEnabled() {
+			t.Fatal("ClearAll must preserve the debug setting")
+		}
+		cache.SetDebug(false)
+		cache.Set("disabled", "value")
+		_ = cache.Get("disabled")
+	})
+
+	for _, event := range []string{
+		"RamCache set: default",
+		"RamCache set: dynamic",
+		"RamCache set: json",
+		"RamCache set-ttl: custom",
+		"RamCache get: default",
+		"RamCache get: dynamic",
+		"RamCache get: json",
+		"RamCache miss: missing",
+		"RamCache expired: expired",
+		"RamCache delete: custom",
+		"RamCache delete-prefix: prefix:",
+		"RamCache delete-where:",
+	} {
+		if !strings.Contains(output, event) {
+			t.Errorf("debug output missing %q:\n%s", event, output)
+		}
+	}
+	if strings.Contains(output, "RamCache delete: missing-delete") || strings.Contains(output, "value") {
+		t.Fatalf("debug output logged a missing delete or cached value:\n%s", output)
+	}
+	if strings.Contains(output, "RamCache set: quiet") || strings.Contains(output, "RamCache get: quiet") {
+		t.Fatalf("disabled cache emitted debug events:\n%s", output)
+	}
+	if strings.Contains(output, "RamCache set: disabled") || strings.Contains(output, "RamCache get: disabled") {
+		t.Fatalf("disabled debug setting emitted events:\n%s", output)
+	}
+}
+
+func TestRamCacheDebugToggleConcurrent(t *testing.T) {
+	cache := NewRamCache(time.Minute, 1)
+	defer cache.evictionLogic.Close()
+
+	var workers sync.WaitGroup
+	workers.Add(2)
+	go func() {
+		defer workers.Done()
+		for index := 0; index < 1000; index++ {
+			cache.SetDebug(index%2 == 0)
+		}
+	}()
+	go func() {
+		defer workers.Done()
+		for index := 0; index < 1000; index++ {
+			_ = cache.DebugEnabled()
+		}
+	}()
+	workers.Wait()
+}
 
 func TestRamCachePerEntryTTL(t *testing.T) {
 	cache := NewRamCache(time.Minute, 1)

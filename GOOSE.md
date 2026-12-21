@@ -795,6 +795,8 @@ Both Goose and Go `DummySession` reads enforce TTL deadlines without deleting an
 
 Go and Goose `D.RamCache` both apply the configured TTL by default and allow per-entry TTLs through `SetValueTTL` and `SetAnyTTL`. Goose `Set`, `SetValue`, and `SetValueTTL` accept strings, `i64`, `f64`, and bool directly while retaining the `Dummy::Value` overloads; callers use `SetAny` and `SetAnyTTL` for explicit dynamic `X::Any` values. The Go cache now also exposes Goose-matched `SetValue`, typed `SetStr`/`SetInt`/`SetFloat`/`SetBool`, `SetJson`/`SetJsonChecked`, `GetValue`, `GetAny`, typed getters, and `GetJson`, while preserving its generic `Set`/`Get` API. Both reject keys longer than 65,535 bytes before changing cache state; BigCache stores key lengths in a 16-bit header, and accepting a longer key would leave a truncated eviction marker. Go marks values passed to `SetAny` as dynamic and stores checked JSON as `json.RawMessage`; `GetJson` returns checked JSON text or JSON-encodes an explicit dynamic value, returning an empty string for values the JSON encoder cannot represent. Both check and remove expired values on reads. An unrelated insertion without capacity pressure does not sweep unaccessed expired entries in either implementation; capacity eviction may still remove an old entry. Go stores literal keys and arbitrary Go values; Goose uses caller-owned key/value arrays and explicit `X::Any` MessagePack values through `SetAny`/`SetAnyTTL`.
 
+Both Go `cache.SetDebug(enabled)` and Goose `RamCache::SetDebug(cache, enabled)` scope debug logging to one cache. They log successful writes, reads, misses, observed expiry, and deletion events with keys but not cached values. The setting survives Go `ClearAll` and Goose `ClearAll`/`Init` until disabled.
+
 Go configures BigCache with 1,024 FNV-1a shards, no background cleanup, a hard byte cap, and 1 MiB total initial queue allocation; BigCache defaults would preallocate about 286 MiB. Goose `Init` mirrors the shard count, FNV-1a placement, 1 KiB initial per-shard queue, capacity growth, and physical FIFO positions. Both include the four-byte record-length header in each marker cost, reserve a 36-byte gap when wrapping, retain costs for overwritten and deleted markers until FIFO eviction, and compare marker generations so stale overwrites cannot delete newer values. If a marker cannot fit in one shard's queue, both may evict that shard's old records before rejecting the write. Paired tests cover 1 MiB and 2 MiB wrap/growth traces and a marker whose encoded cost equals the shard capacity. `InitBytes` retains Goose's global byte-cap option. Stored value bytes are outside both caps, as in the Go concurrent map. Both expose `DeletePrefix` over literal keys. Goose has no automatic Go reflection or arbitrary Go-value representation.
 
 Go's `RamCache.DeleteWhere` and Goose's `RamCache::DeleteWhere` remove keys
@@ -1111,10 +1113,10 @@ cutset by decoded UTF-8 code points rather than individual bytes.
   not support mutable module globals. `Pg::SetDebug(adapter, enabled)` provides
   caller-owned query timing for successful `Pg::Query` calls that take at least
   100 ms, matching Go's default `Pg.DEBUG`/`RDBMS.QAll` threshold; each adapter
-  can be configured independently. `RamCache::SetDebug(cache, enabled)` logs
-  caller-owned cache reads, misses, writes, observed expiry, and deletion events
-  without logging cached values. Goose's cache setting remains instance-scoped,
-  so Go's process-wide debug scope remains a language-state/API difference.
+  can be configured independently. Both Go and Goose RamCache implementations
+  provide caller-scoped `SetDebug`/`DebugEnabled` controls and log cache reads,
+  misses, writes, observed expiry, and deletion events without logging cached
+  values.
 - ClickHouse and Tarantool Goose modules provide the runtime clients and typed
   schema/migration operations. The Go `GenerateOrm` functions are host-language
   source generators that emit Go models, database-specific helpers, and Go
