@@ -32,6 +32,7 @@ func gooseMapperFixtureSource() []byte {
 		"WideUnsigned map[uint64]string `json:\"wideUnsigned\"`\n" +
 		"Nested map[int16]map[uint8]string `json:\"nested\"`\n" +
 		"StringNested map[string]map[uint8]string `json:\"stringNested\"`\n" +
+		"OptionalCount **int32 `json:\"optionalCount\"`\n" +
 		"private string\n" +
 		"Omitted string `json:\"-\"`\n" +
 		"}\n")
@@ -52,17 +53,20 @@ func TestGenerateGooseStructMapperSource(t *testing.T) {
 		"import std;\nimport binary;\nimport dictionary;\nimport os;\nimport base64;\nimport hash from \"github.com/kaitk/goose-hash@v0.0.4\";\nimport json;\nimport A from \"../A\";\nimport B from \"../B\";\nimport F from \"../F\";\nimport I from \"../I\";\nimport S from \"../S\";\nimport X from \"../X\";",
 		"struct AccountRecord_Details {\n    Code: u8[>..] = [],\n}",
 		"root struct AccountRecord {",
-		"hasPreferences: bool = false,",
-		"ID:             u64,",
-		"Details:        AccountRecord_Details,",
-		"Preferences:    AccountRecord_Preferences,",
-		"Name:           u8[>..] = [],",
+		"hasPreferences:   bool = false,",
+		"hasOptionalCount: bool = false,",
+		"ID:               u64,",
+		"OptionalCount:    i32,",
+		"Details:          AccountRecord_Details,",
+		"Preferences:      AccountRecord_Preferences,",
+		"Name:             u8[>..] = [],",
 		`X::AnyMapAppendString(result, "details", field_0)`,
 		"AccountRecord_DetailsToAny(value.Details)",
 		"AccountRecord_DetailsFromAny(item_0, nested_0)",
 		"AccountRecord_PreferencesToAny(value.Preferences)",
 		"AccountRecord_PreferencesFromAny(item_1, nested_1)",
 		`X::AnyMapAppendString(result, "id", field_2)`,
+		`X::AnyMapAppendString(result, "optionalCount", field_14)`,
 		`X::AnyUInt(value.ID)`,
 		`X::AnyBinary(value.Data)`,
 		`if decoded_3 < -128 || decoded_3 > 127 { return false; }`,
@@ -91,6 +95,29 @@ func TestGenerateGooseStructMapperSource(t *testing.T) {
 	mainStart := bytes.Index(fixture, []byte("fn main() {"))
 	if mainStart < 0 || !bytes.Equal(fixture[:mainStart], []byte(generated)) {
 		t.Fatalf("compiled Goose mapper fixture is stale; regenerate its generated section\nwant:\n%s\ngot:\n%s", generated, fixture[:max(0, mainStart)])
+	}
+}
+
+func TestGenerateGooseStructMapperSourcePointerChains(t *testing.T) {
+	source := []byte("package example\n" +
+		"type Wanted struct {\n" +
+		"Scalar ***int16 `json:\"scalar\"`;\n" +
+		"Values []**int32 `json:\"values\"`;\n" +
+		"ByName map[string]***uint64 `json:\"byName\"`;\n" +
+		"}\n")
+	generated, err := GenerateGooseStructMapperSource(source, GooseStructMapperOptions{TypeName: "Wanted"})
+	if err != nil {
+		t.Fatalf("GenerateGooseStructMapperSource rejected pointer chains: %v", err)
+	}
+	for _, want := range []string{
+		"hasScalar: bool = false,",
+		"Scalar:    i16,",
+		"Values:    X::Any = X::AnyEmptyArray()",
+		"ByName:    X::Any = X::AnyNull()",
+	} {
+		if !strings.Contains(generated, want) {
+			t.Errorf("generated mapper missing %q:\n%s", want, generated)
+		}
 	}
 }
 
@@ -1688,12 +1715,8 @@ func TestGenerateGooseStructMapperSourceRejectsUnsupportedInput(t *testing.T) {
 		{name: "missing type", source: "package p\ntype Other struct { A int }", typeName: "Wanted", wantError: "was not found"},
 		{name: "non-struct", source: "package p\ntype Wanted int", typeName: "Wanted", wantError: "not a struct"},
 		{name: "generic", source: "package p\ntype Wanted[T any] struct { A T }", typeName: "Wanted", wantError: "generic types"},
-		{name: "pointer to pointer", source: "package p\ntype Wanted struct { A **int }", typeName: "Wanted", wantError: "pointer-to-pointer"},
-		{name: "fixed array of pointer-to-pointer elements", source: "package p\ntype Wanted struct { A [2]**int }", typeName: "Wanted", wantError: "pointer-to-pointer"},
 		{name: "fixed array with non-literal length", source: "package p\nconst count = 2\ntype Wanted struct { A [count]int }", typeName: "Wanted", wantError: "fixed-size arrays require a non-negative integer literal length"},
 		{name: "fixed array of unsupported elements", source: "package p\ntype Wanted struct { A [2]Unknown }", typeName: "Wanted", wantError: "unsupported Go field type Unknown"},
-		{name: "slice of pointer-to-pointer elements", source: "package p\ntype Wanted struct { A []**int }", typeName: "Wanted", wantError: "pointer-to-pointer"},
-		{name: "map of pointer-to-pointer values", source: "package p\ntype Wanted struct { A map[string]**int }", typeName: "Wanted", wantError: "pointer-to-pointer"},
 		{name: "unsupported map key", source: "package p\ntype Wanted struct { A map[float64]string }", typeName: "Wanted", wantError: "map keys must be string, signed integer, or unsigned integer"},
 		{name: "recursive struct", source: "package p\ntype Wanted struct { Child *Wanted }", typeName: "Wanted", wantError: "recursive struct"},
 		{name: "duplicate json key", source: "package p\ntype Wanted struct { A int `json:\"same\"`; B string `json:\"same\"` }", typeName: "Wanted", wantError: "duplicate map key"},

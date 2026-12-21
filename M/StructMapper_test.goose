@@ -22,21 +22,23 @@ struct AccountRecord_Preferences {
 }
 
 root struct AccountRecord {
-    hasPreferences: bool = false,
-    ID:             u64,
-    Small:          i8,
-    Active:         bool,
-    Score:          f32,
-    Details:        AccountRecord_Details,
-    Preferences:    AccountRecord_Preferences,
-    Name:           u8[>..] = [],
-    Data:           u8[>..] = [],
-    Labels:         X::Any  = X::AnyNull(),
-    Flags:          X::Any  = X::AnyNull(),
-    WideSigned:     X::Any  = X::AnyNull(),
-    WideUnsigned:   X::Any  = X::AnyNull(),
-    Nested:         X::Any  = X::AnyNull(),
-    StringNested:   X::Any  = X::AnyNull(),
+    hasPreferences:   bool = false,
+    ID:               u64,
+    Small:            i8,
+    Active:           bool,
+    Score:            f32,
+    hasOptionalCount: bool = false,
+    OptionalCount:    i32,
+    Details:          AccountRecord_Details,
+    Preferences:      AccountRecord_Preferences,
+    Name:             u8[>..] = [],
+    Data:             u8[>..] = [],
+    Labels:           X::Any  = X::AnyNull(),
+    Flags:            X::Any  = X::AnyNull(),
+    WideSigned:       X::Any  = X::AnyNull(),
+    WideUnsigned:     X::Any  = X::AnyNull(),
+    Nested:           X::Any  = X::AnyNull(),
+    StringNested:     X::Any  = X::AnyNull(),
 }
 
 fn AccountRecord_DetailsToAny(value: AccountRecord_Details&) -> X::Any {
@@ -503,6 +505,12 @@ fn AccountRecordToAny(value: AccountRecord&) -> X::Any {
     let encoded_33 = copy(validated_33);
     let field_13 = encoded_33;
     if !X::AnyMapAppendString(result, "stringNested", field_13) { return X::Any { .. }; }
+    var field_14 = X::AnyNull();
+    if value.hasOptionalCount {
+        let encoded_42 = X::AnyInt(value.OptionalCount);
+        field_14 = copy(encoded_42);
+    }
+    if !X::AnyMapAppendString(result, "optionalCount", field_14) { return X::Any { .. }; }
     return X::AnyMapFinish(result);
 }
 
@@ -967,6 +975,19 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
             mapped_13 = X::AnyMapFinish(string_map_builder_28);
         }
     }
+    var mapped_14 = out.OptionalCount;
+    var present_14 = out.hasOptionalCount;
+    let item_14, found_14 = X::AnyMapGetString(value, "optionalCount");
+    if found_14 {
+        if X::AnyIsNull(item_14) { present_14 = false; }
+        else {
+            let decoded_36, valid_36 = X::AnyAsInt(item_14);
+            if !valid_36 { return false; }
+            if decoded_36 < -2147483648 || decoded_36 > 2147483647 { return false; }
+            mapped_14 = decoded_36 as! i32;
+            present_14 = true;
+        }
+    }
     out.Details = copy(mapped_0);
     out.Preferences = copy(mapped_1);
     out.hasPreferences = present_1;
@@ -982,25 +1003,29 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
     out.WideUnsigned = copy(mapped_11);
     out.Nested = copy(mapped_12);
     out.StringNested = copy(mapped_13);
+    out.OptionalCount = mapped_14;
+    out.hasOptionalCount = present_14;
     return true;
 }
 
 fn main() {
     var source = AccountRecord {
-        ID:          18446744073709551615,
-        Small:       -9,
-        Active:      true,
-        Score:       3.25,
-        Details:     AccountRecord_Details { .. },
-        Preferences: AccountRecord_Preferences { .. },
-        Name:        "Ada Lovelace",
-        Data:        [],
+        ID:            18446744073709551615,
+        Small:         -9,
+        Active:        true,
+        Score:         3.25,
+        Details:       AccountRecord_Details { .. },
+        Preferences:   AccountRecord_Preferences { .. },
+        OptionalCount: 37,
+        Name:          "Ada Lovelace",
+        Data:          [],
     };
     source.Details.Code = "embedded";
     source.hasPreferences = true;
     source.Preferences.Locale = "id-ID";
     source.Data.push(0);
     source.Data.push(255);
+    source.hasOptionalCount = true;
 
     var labels_builder = X::AnyMapBegin();
     let negative_label = X::AnyString("negative");
@@ -1054,6 +1079,7 @@ fn main() {
     assert(X::AnyMapGetIntValue(value, "small") == -9);
     assert(X::AnyMapGetBoolValue(value, "active"));
     assert(X::AnyMapGetFloatValue(value, "score") == 3.25);
+    assert(X::AnyMapGetIntValue(value, "optionalCount") == 37);
     assert(X::AnyMapGetStringValue(value, "displayName") == "Ada Lovelace");
     let data_value, data_found = X::AnyMapGetString(value, "data");
     let data_bytes, data_valid = X::AnyAsBinary(data_value);
@@ -1108,6 +1134,7 @@ fn main() {
     assert(AccountRecordFromAny(value, decoded));
     assert(decoded.Details.Code == "embedded");
     assert(decoded.hasPreferences && decoded.Preferences.Locale == "id-ID");
+    assert(decoded.hasOptionalCount && decoded.OptionalCount == 37);
     assert(decoded.ID == source.ID && decoded.Small == source.Small);
     assert(decoded.Active && decoded.Score == source.Score && decoded.Name == source.Name);
     assert(decoded.Data.len == 2 && decoded.Data[0] == 0 && decoded.Data[1] == 255);
@@ -1118,6 +1145,11 @@ fn main() {
     let decoded_wide_signed_key, decoded_wide_signed_key_ok = X::AnyAsInt(decoded_wide_signed_key_any);
     assert(decoded_wide_signed_found && decoded_wide_signed_key_ok);
     assert(decoded_wide_signed_key == 9223372036854775807);
+
+    let null_pointer_patch, null_pointer_valid = X::AnyMapFromJson("{\"optionalCount\":null}");
+    var null_pointer_target = AccountRecord { OptionalCount: 99, hasOptionalCount: true, .. };
+    assert(null_pointer_valid && AccountRecordFromAny(null_pointer_patch, null_pointer_target));
+    assert(!null_pointer_target.hasOptionalCount);
 
     let patch, patch_valid = X::AnyMapFromJson(
         "{\"id\":18446744073709551615,\"displayName\":null,\"small\":-5,\"active\":false,\"unknown\":true}",

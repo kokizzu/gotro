@@ -1099,8 +1099,11 @@ cutset by decoded UTF-8 code points rather than individual bytes.
   scalar arrays, composite fixed arrays, and nullable pointer elements inside
   slices, maps, and fixed arrays. Nil pointers remain null, while non-nil pointers
   to zero values retain those values; null non-pointer struct elements still become zero-valued
-  nested records, and nil slice/map elements remain null. Pointer-to-pointer
-  fields and pointer-to-pointer collection elements remain unsupported.
+  nested records, and nil slice/map elements remain null. Pointer chains on
+  supported fields and collection elements use one nullable Goose value: a nil
+  at any pointer layer encodes as JSON `null`, while a non-nil chain encodes its
+  leaf. Decoding follows Go JSON behavior and reconstructs a non-nil value for
+  non-null input; JSON does not preserve the original pointer-layer shape.
   Map fields remain dynamic `X::Any` values. JSON object names for integer-keyed
   maps are parsed as base-10 signed or unsigned integers, checked against the
   Go key type's width, and stored as integer MessagePack keys; equivalent

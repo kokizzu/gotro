@@ -355,9 +355,9 @@ func (mapper *gooseStructMapperContext) fieldType(expr ast.Expr, aliases map[str
 		if err != nil {
 			return gooseStructMapperField{}, err
 		}
-		if mapped.pointer {
-			return gooseStructMapperField{}, fmt.Errorf("pointer-to-pointer fields are not supported")
-		}
+		// JSON preserves only null versus a value for pointer chains. The
+		// generated record uses one presence bit, so further pointer layers
+		// share the same representation as a single pointer.
 		mapped.pointer = true
 		return mapped, nil
 	case *ast.ArrayType:
