@@ -4643,6 +4643,21 @@ async function runW2HttpClientIntegration() {
           }
           response.setHeader('X-Seen-Cookie', request.headers.cookie);
           response.end('cookie-jar-ok');
+        } else if (parsed.pathname === '/cookie-jar-psl-start') {
+          if (request.headers.host !== 'foo.bar.co.uk' || request.headers.cookie) {
+            throw new Error(`PSL jar start Host/Cookie = ${request.headers.host}/${request.headers.cookie}, want foo.bar.co.uk/no cookie`);
+          }
+          response.writeHead(302, {
+            Location: '/cookie-jar-psl-final',
+            'Set-Cookie': 'blocked=bad; Domain=co.uk; Path=/',
+          });
+          response.end('cookie-jar-psl-start');
+        } else if (parsed.pathname === '/cookie-jar-psl-final') {
+          if (request.headers.host !== 'foo.bar.co.uk' || request.headers.cookie) {
+            throw new Error(`PSL jar redirect Host/Cookie = ${request.headers.host}/${request.headers.cookie}, want foo.bar.co.uk/no cookie`);
+          }
+          response.setHeader('X-Seen-Cookie', 'absent');
+          response.end('cookie-jar-psl-ok');
         } else if (parsed.pathname === '/cookie-jar-owned-start') {
           const want = 'session=old; branch="two words"';
           if (request.headers.cookie !== want) {

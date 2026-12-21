@@ -844,9 +844,13 @@ multi-array jar from inside a `DoWithCookieJar` callback. Use
 `DoWithOwnedCookieJar` to pass the store directly; it applies response cookies
 before following redirects and selects cookies for each next request. It owns
 copies of request fields so jar mutation cannot invalidate borrowed input. The
-jar has no public-suffix list, matching Go's
-`cookiejar.New(nil)` behavior; callers needing site isolation must supply a
-different policy. The 262-action shared Go/Goose fixture uses
+default jar matches Go's `cookiejar.New(nil)` behavior. `SetPublicSuffixRules`
+adds an owned ASCII public-suffix rule set using exact (`co.uk`), wildcard
+(`*.ck`), and exception (`!www.ck`) rules. Cookie acceptance and site keys use
+the configured rules, including during automatic redirects. Invalid rules and
+policy changes while cookies exist are rejected; `Reset` clears cookies but
+keeps the configured policy. Callers can supply the rules shipped with their
+chosen PSL implementation. The 262-action shared Go/Goose fixture uses
 Go's `net/http/cookiejar` as the oracle for default paths, nested subdomain
 scope, invalid and case-insensitive domain attributes, exact IP-domain
 matching, IDNA host/domain matching, malformed Unicode/IPv6 domain attributes,
@@ -855,7 +859,9 @@ path boundaries and ordering, expiry/deletion, secure localhost cookies,
 quoted values, and host canonicalization. It includes cases adapted from Go's
 `ChromiumBasics`, `ChromiumDomain`, and `ChromiumDeletion` tests, plus
 `TestIssue19384`'s empty/all-dot host regression. Tests that inject a custom
-`PublicSuffixList` do not apply to this nil-PSL-only API. Goose client
+`PublicSuffixList` use a custom Go PSL oracle and verify exact, wildcard,
+exception, public-suffix-host, and cross-site cases; a live redirect confirms
+that `Domain=co.uk` is rejected before the next request. Goose client
 integrations send cookies selected from a preloaded owned jar across
 automatic redirects and verify the final Cookie header; a second test exercises
 `DoWithOwnedCookieJar` replacing cookies automatically between redirect hops,

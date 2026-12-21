@@ -816,6 +816,20 @@ fn verify_owned_cookie_jar(session: http::Session&, base_url: const u8[:]) {
     assert(has_automatic_sent && automatic_sent == "session=two; branch=\"two words\"");
 }
 
+fn verify_owned_cookie_jar_public_suffix(session: http::Session&, base_url: const u8[:]) {
+    var jar = W2HttpCookieJar::CookieJar { .. };
+    var rules: const u8[:][>..] = ["co.uk"];
+    assert(W2HttpCookieJar::SetPublicSuffixRules(jar, rules));
+    var headers: W2Http::HeaderField[>..] = [];
+    headers.push(W2Http::HeaderField { Name: "Host", Value: "foo.bar.co.uk", HasValue: true });
+    let response, error = W2HttpClient::DoWithOwnedCookieJar(
+        session, jar, "GET", str(base_url, "/cookie-jar-psl-start"), headers, "", "",
+    );
+    assert(error.code == 0 && response.status == 200 && response.body == "cookie-jar-psl-ok");
+    let observed, has_observed = http::header(response, "X-Seen-Cookie");
+    assert(has_observed && observed == "absent");
+}
+
 fn verify_cookie_jar_explicit_mutation(session: http::Session&, base_url: const u8[:]) {
     var headers: W2Http::HeaderField[>..] = [];
     headers.push(W2Http::HeaderField {
@@ -1728,6 +1742,7 @@ fn main() {
     verify_redirect_policy_callbacks(session, base_url);
     verify_cookie_jar(session, base_url);
     verify_owned_cookie_jar(session, base_url);
+    verify_owned_cookie_jar_public_suffix(session, base_url);
     verify_cookie_jar_explicit_mutation(session, base_url);
     verify_cookie_jar_host_scope(session, port);
     verify_custom_host_redirect(session, base_url);

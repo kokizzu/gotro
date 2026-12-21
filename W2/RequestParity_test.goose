@@ -262,6 +262,64 @@ fn verify_cookiejar_storage_parity() {
     assert(expiry_jar.NameAt.len == 0);
 }
 
+fn verify_cookiejar_public_suffix_rules() {
+    var jar = W2HttpCookieJar::CookieJar { .. };
+    var invalid_rules: const u8[:][>..] = ["co..uk"];
+    assert(!W2HttpCookieJar::SetPublicSuffixRules(jar, invalid_rules));
+    var rules: const u8[:][>..] = ["CO.UK", "*.CK", "!WWW.CK", "!DEEP.WWW.CK"];
+    assert(W2HttpCookieJar::SetPublicSuffixRules(jar, rules));
+
+    var public_suffix_cookie: const u8[:][>..] = ["rejected=one; Domain=co.uk; Path=/"];
+    W2HttpCookieJar::SetCookiesAt(jar, "http://foo.bar.co.uk/", public_suffix_cookie, 100);
+    assert(jar.NameAt.len == 0);
+
+    var registrable_cookie: const u8[:][>..] = ["shared=ok; Domain=bar.co.uk; Path=/"];
+    W2HttpCookieJar::SetCookiesAt(jar, "http://foo.bar.co.uk/", registrable_cookie, 100);
+    var sibling_site: const u8[:][>..] = [];
+    W2HttpCookieJar::CookiesAt(jar, "http://sub.bar.co.uk/", sibling_site, 100);
+    assert(sibling_site.len == 3 && sibling_site[0] == "shared" && sibling_site[1] == "ok");
+    var other_site: const u8[:][>..] = [];
+    W2HttpCookieJar::CookiesAt(jar, "http://else.co.uk/", other_site, 100);
+    assert(other_site.len == 0);
+
+    var wildcard_cookie: const u8[:][>..] = ["wild=bad; Domain=b.ck; Path=/"];
+    W2HttpCookieJar::SetCookiesAt(jar, "http://a.b.ck/", wildcard_cookie, 100);
+    var wildcard_site: const u8[:][>..] = [];
+    W2HttpCookieJar::CookiesAt(jar, "http://b.ck/", wildcard_site, 100);
+    assert(wildcard_site.len == 0);
+
+    var exception_cookie: const u8[:][>..] = ["exception=ok; Domain=www.ck; Path=/"];
+    W2HttpCookieJar::SetCookiesAt(jar, "http://www.ck/", exception_cookie, 100);
+    var exception_subdomain: const u8[:][>..] = [];
+    W2HttpCookieJar::CookiesAt(jar, "http://sub.www.ck/", exception_subdomain, 100);
+    assert(exception_subdomain.len == 3 && exception_subdomain[0] == "exception");
+
+    var nested_exception_cookie: const u8[:][>..] = ["nested=ok; Domain=www.ck; Path=/"];
+    W2HttpCookieJar::SetCookiesAt(jar, "http://a.deep.www.ck/", nested_exception_cookie, 100);
+    var nested_exception_subdomain: const u8[:][>..] = [];
+    W2HttpCookieJar::CookiesAt(jar, "http://sub.deep.www.ck/", nested_exception_subdomain, 100);
+    assert(nested_exception_subdomain.len == 3 && nested_exception_subdomain[0] == "nested");
+    var outside_nested_exception: const u8[:][>..] = [];
+    W2HttpCookieJar::CookiesAt(jar, "http://sub.www.ck/", outside_nested_exception, 100);
+    assert(outside_nested_exception.len == 3 && outside_nested_exception[0] == "exception");
+
+    var public_suffix_host_cookie: const u8[:][>..] = ["root=only; Domain=co.uk; Path=/"];
+    W2HttpCookieJar::SetCookiesAt(jar, "http://co.uk/", public_suffix_host_cookie, 100);
+    var public_suffix_host: const u8[:][>..] = [];
+    W2HttpCookieJar::CookiesAt(jar, "http://co.uk/", public_suffix_host, 100);
+    assert(public_suffix_host.len == 3 && public_suffix_host[0] == "root");
+    var public_suffix_subdomain: const u8[:][>..] = [];
+    W2HttpCookieJar::CookiesAt(jar, "http://foo.co.uk/", public_suffix_subdomain, 100);
+    assert(public_suffix_subdomain.len == 0);
+
+    var cannot_change_live_policy: const u8[:][>..] = ["com"];
+    assert(!W2HttpCookieJar::SetPublicSuffixRules(jar, cannot_change_live_policy));
+    W2HttpCookieJar::Reset(jar);
+    var after_reset: const u8[:][>..] = ["blocked=bad; Domain=co.uk; Path=/"];
+    W2HttpCookieJar::SetCookiesAt(jar, "http://foo.bar.co.uk/", after_reset, 100);
+    assert(jar.NameAt.len == 0);
+}
+
 fn verify_net_http_byte_range_parity() {
     let fixture = L::ReadFile("W2/testdata/net_http_byte_ranges.tsv");
     assert(fixture.len > 0);
@@ -1381,6 +1439,7 @@ fn main() {
     verify_request_context_host_proto_parity();
     verify_route_param_json_map();
     verify_cookiejar_storage_parity();
+    verify_cookiejar_public_suffix_rules();
     verify_net_http_set_cookie_write();
     verify_net_http_byte_range_parity();
     verify_net_http_serve_content_parity();

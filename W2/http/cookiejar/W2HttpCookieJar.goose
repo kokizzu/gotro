@@ -9,32 +9,52 @@ namespace W2HttpCookieJar;
 let COOKIEJAR_URL_AUTHORITY_END = byte_set("/?#");
 let COOKIEJAR_URL_SUFFIX = byte_set("?#");
 
-// CookieJar is a worker-local in-memory jar. Like Go's nil-PSL jar, it buckets
-// entries by IP or the final two host labels; it has no public-suffix list, so
-// callers should not use it as a security boundary between registrable sites.
+// CookieJar is a worker-local in-memory jar. With no configured rules it
+// matches Go's nil-PSL bucketing. SetPublicSuffixRules installs an owned,
+// caller-supplied Public Suffix List rule set for domain validation and keys.
 root struct CookieJar {
-    Data:          u8[>..]   = [],
-    NameAt:        i64[>..]  = [],
-    NameLen:       i64[>..]  = [],
-    ValueAt:       i64[>..]  = [],
-    ValueLen:      i64[>..]  = [],
-    DomainAt:      i64[>..]  = [],
-    DomainLen:     i64[>..]  = [],
-    BucketAt:      i64[>..]  = [],
-    BucketLen:     i64[>..]  = [],
-    PathAt:        i64[>..]  = [],
-    PathLen:       i64[>..]  = [],
-    ExpiresAt:     i64[>..]  = [],
-    CreationOrder: i64[>..]  = [],
-    Persistent:    bool[>..] = [],
-    HostOnly:      bool[>..] = [],
-    Secure:        bool[>..] = [],
-    Quoted:        bool[>..] = [],
-    NextSequence:  i64       = 0,
-    GarbageBytes:  i64       = 0,
+    Data:              u8[>..]   = [],
+    NameAt:            i64[>..]  = [],
+    NameLen:           i64[>..]  = [],
+    ValueAt:           i64[>..]  = [],
+    ValueLen:          i64[>..]  = [],
+    DomainAt:          i64[>..]  = [],
+    DomainLen:         i64[>..]  = [],
+    BucketAt:          i64[>..]  = [],
+    BucketLen:         i64[>..]  = [],
+    PathAt:            i64[>..]  = [],
+    PathLen:           i64[>..]  = [],
+    ExpiresAt:         i64[>..]  = [],
+    CreationOrder:     i64[>..]  = [],
+    Persistent:        bool[>..] = [],
+    HostOnly:          bool[>..] = [],
+    Secure:            bool[>..] = [],
+    Quoted:            bool[>..] = [],
+    PublicSuffixRules: u8[>..]   = [],
+    NextSequence:      i64       = 0,
+    GarbageBytes:      i64       = 0,
 }
 
-// Reset clears the cookie store and its stable-order counter.
+// SetPublicSuffixRules normalizes and copies ASCII PSL rules into an empty jar.
+// Rules use the standard exact, wildcard, and exception forms (for example
+// "co.uk", "*.ck", and "!www.ck"). Empty rules restore Go's nil-PSL policy.
+// Rules are stored in the jar, so automatic redirects use the same policy.
+// The policy cannot change while entries exist; call Reset first.
+fn SetPublicSuffixRules(jar: CookieJar&, rules: const u8[:][>..]&) -> bool {
+    if jar.NameAt.len > 0 { return false; }
+    var encoded_rules: u8[>..] = [];
+    for rule in rules {
+        let normalized, valid = w2_cookiejar_normalize_public_suffix_rule(rule);
+        if !valid { return false; }
+        encoded_rules.append(normalized);
+        encoded_rules.push('\n');
+    }
+    jar.PublicSuffixRules = copy(encoded_rules);
+    return true;
+}
+
+// Reset clears cookies and their stable-order counter while retaining the
+// configured public-suffix policy.
 fn Reset(jar: CookieJar&) {
     jar.Data.resize(0, 0);
     jar.NameAt.resize(0, 0);
@@ -70,7 +90,7 @@ fn SetCookiesAt(
     let scheme, host, request_path, url_ok = w2_cookiejar_parse_url(url);
     if !url_ok || !w2_cookiejar_http_scheme(scheme) { return; }
     w2_cookiejar_prune(jar, now);
-    let bucket = w2_cookiejar_key(host);
+    let bucket = w2_cookiejar_key(host, jar.PublicSuffixRules);
     let default_path = w2_cookiejar_default_path(request_path);
     for line in set_cookie_lines {
         let cookie, parse_error = W2Http::ParseSetCookie(line);
@@ -80,7 +100,9 @@ fn SetCookiesAt(
         if name.len == 0 { continue; }
 
         let domain_attribute = W2Http::ParsedSetCookieDomain(cookie);
-        let domain, host_only, domain_ok = w2_cookiejar_domain(host, domain_attribute);
+        let domain, host_only, domain_ok = w2_cookiejar_domain(
+            host, domain_attribute, jar.PublicSuffixRules,
+        );
         if !domain_ok { continue; }
         let path_attribute = W2Http::ParsedSetCookiePath(cookie);
         var cookie_path: u8[>..] = [];
@@ -146,7 +168,7 @@ fn CookiesAt(jar: const CookieJar&, url: const u8[:], out: const u8[:][>..]&, no
     out.resize(0, "");
     let scheme, host, request_path, url_ok = w2_cookiejar_parse_url(url);
     if !url_ok || !w2_cookiejar_http_scheme(scheme) { return; }
-    let bucket = w2_cookiejar_key(host);
+    let bucket = w2_cookiejar_key(host, jar.PublicSuffixRules);
 
     var selected: i64[>..] = [];
     for index in jar.NameAt.len {
@@ -385,7 +407,9 @@ fn w2_cookiejar_path_match(request_path: const u8[:], cookie_path: const u8[:]) 
     return request_path.len > cookie_path.len && request_path[cookie_path.len] == '/';
 }
 
-fn w2_cookiejar_domain(host: const u8[:], attribute: const u8[:]) -> u8[>..], bool, bool {
+fn w2_cookiejar_domain(
+    host: const u8[:], attribute: const u8[:], public_suffix_rules: const u8[:],
+) -> u8[>..], bool, bool {
     if attribute.len == 0 { return str(host), true, true; }
     if w2_cookiejar_is_ip(host) {
         // net/http's Cookie parser rejects IPv6 literals in Domain attributes.
@@ -401,6 +425,13 @@ fn w2_cookiejar_domain(host: const u8[:], attribute: const u8[:]) -> u8[>..], bo
     for byte in domain {
         if byte >= 0x80 { return [], false, false; }
         canonical.push(w2_cookiejar_ascii_lower(byte));
+    }
+    if public_suffix_rules.len > 0 {
+        let public_suffix = w2_cookiejar_public_suffix(canonical, public_suffix_rules);
+        if public_suffix.len > 0 && !w2_cookiejar_has_dot_suffix(canonical, public_suffix) {
+            if host == canonical { return str(host), true, true; }
+            return [], false, false;
+        }
     }
     if host != canonical && !w2_cookiejar_has_dot_suffix(host, canonical) { return [], false, false; }
     return canonical, false, true;
@@ -424,14 +455,119 @@ fn w2_cookiejar_is_ip(host: const u8[:]) -> bool {
     return true;
 }
 
-fn w2_cookiejar_key(host: const u8[:]) -> u8[>..] {
+fn w2_cookiejar_key(host: const u8[:], public_suffix_rules: const u8[:]) -> u8[>..] {
     if w2_cookiejar_is_ip(host) { return str(host); }
+    if public_suffix_rules.len > 0 {
+        let suffix = w2_cookiejar_public_suffix(host, public_suffix_rules);
+        if suffix == host { return str(host); }
+        let suffix_start = host.len - suffix.len;
+        if suffix_start <= 0 || host[suffix_start - 1] != '.' { return str(host); }
+        var previous_dot = -1;
+        for index in suffix_start - 1 { if host[index] == '.' { previous_dot = index; } }
+        return str(host[previous_dot + 1..]);
+    }
     var last_dot = -1;
     for index in host.len { if host[index] == '.' { last_dot = index; } }
     if last_dot <= 0 { return str(host); }
     var previous_dot = -1;
     for index in last_dot { if host[index] == '.' { previous_dot = index; } }
     return str(host[previous_dot + 1..]);
+}
+
+fn w2_cookiejar_normalize_public_suffix_rule(rule: const u8[:]) -> u8[>..], bool {
+    var start:  i64     = 0;
+    var prefix: u8[>..] = [];
+    if starts_with(rule, "*.") { prefix = "*."; start = 2; }
+    else if starts_with(rule, "!") { prefix = "!"; start = 1; }
+    let domain = rule[start..];
+    if domain.len == 0 || domain.len > 253 || domain[0] == '.' || domain[domain.len - 1] == '.' {
+        return [], false;
+    }
+    if prefix == "!" && find(domain, ".") < 0 { return [], false; }
+
+    var label_start: i64 = 0;
+    for index in domain.len + 1 {
+        if index == domain.len || domain[index] == '.' {
+            if index == label_start || index - label_start > 63 { return [], false; }
+            if domain[label_start] == '-' || domain[index - 1] == '-' { return [], false; }
+            label_start = index + 1;
+        } else {
+            let byte = domain[index];
+            if !((byte >= 'a' && byte <= 'z') || (byte >= 'A' && byte <= 'Z') ||
+                (byte >= '0' && byte <= '9') || byte == '-') { return [], false; }
+        }
+    }
+
+    var normalized: u8[>..] = str(prefix);
+    for byte in domain { normalized.push(w2_cookiejar_ascii_lower(byte)); }
+    return normalized, true;
+}
+
+fn w2_cookiejar_public_suffix(
+    host: const u8[:], rules: const u8[:],
+) -> u8[>..] {
+    var last_dot: i64 = -1;
+    for index in host.len { if host[index] == '.' { last_dot = index; } }
+    var best:        u8[>..] = str(host[last_dot + 1..]);
+    var best_labels: i64     = 1;
+
+    var exception_labels: i64 = 0;
+    var rule_start:       i64 = 0;
+    while rule_start < rules.len {
+        var rule_end = rule_start;
+        while rule_end < rules.len && rules[rule_end] != '\n' { rule_end++; }
+        let rule = rules[rule_start..rule_end];
+        rule_start = rule_end + 1;
+        if !starts_with(rule, "!") { continue; }
+        let exception = rule[1..];
+        if host != exception && !w2_cookiejar_has_dot_suffix(host, exception) { continue; }
+        var exception_dot = -1;
+        for index in exception.len {
+            if exception[index] == '.' { exception_dot = index; break; }
+        }
+        if exception_dot >= 0 {
+            let labels = w2_cookiejar_label_count(exception);
+            if labels > exception_labels {
+                best = str(exception[exception_dot + 1..]);
+                exception_labels = labels;
+            }
+        }
+    }
+
+    if exception_labels == 0 {
+        rule_start = 0;
+        while rule_start < rules.len {
+            var rule_end = rule_start;
+            while rule_end < rules.len && rules[rule_end] != '\n' { rule_end++; }
+            let rule = rules[rule_start..rule_end];
+            rule_start = rule_end + 1;
+            if starts_with(rule, "!") { continue; }
+            if starts_with(rule, "*.") {
+                let base = rule[2..];
+                if !w2_cookiejar_has_dot_suffix(host, base) { continue; }
+                let separator = host.len - base.len - 1;
+                var candidate_start = separator;
+                while candidate_start > 0 && host[candidate_start - 1] != '.' { candidate_start--; }
+                let candidate = host[candidate_start..];
+                let candidate_labels = w2_cookiejar_label_count(candidate);
+                if candidate_labels > best_labels {
+                    best = str(candidate);
+                    best_labels = candidate_labels;
+                }
+                continue;
+            }
+            if host != rule && !w2_cookiejar_has_dot_suffix(host, rule) { continue; }
+            let labels = w2_cookiejar_label_count(rule);
+            if labels > best_labels { best = str(rule); best_labels = labels; }
+        }
+    }
+    return best;
+}
+
+fn w2_cookiejar_label_count(domain: const u8[:]) -> i64 {
+    var count: i64 = 1;
+    for byte in domain { if byte == '.' { count++; } }
+    return count;
 }
 
 fn w2_cookiejar_secure_local(domain: const u8[:]) -> bool {

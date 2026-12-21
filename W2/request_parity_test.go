@@ -3558,6 +3558,133 @@ func TestW2SharedCookieJarStorageParity(t *testing.T) {
 	}
 }
 
+type w2CustomCookieJarPSL struct{}
+
+func (w2CustomCookieJarPSL) String() string { return "w2-custom-cookie-jar-psl" }
+
+func (w2CustomCookieJarPSL) PublicSuffix(domain string) string {
+	domain = strings.ToLower(domain)
+	if domain == "deep.www.ck" || strings.HasSuffix(domain, ".deep.www.ck") {
+		return "www.ck"
+	}
+	if domain == "www.ck" || strings.HasSuffix(domain, ".www.ck") {
+		return "ck"
+	}
+	if domain == "co.uk" || strings.HasSuffix(domain, ".co.uk") {
+		return "co.uk"
+	}
+	if strings.HasSuffix(domain, ".ck") {
+		prefix := strings.TrimSuffix(domain, ".ck")
+		labelStart := strings.LastIndex(prefix, ".") + 1
+		return domain[labelStart:]
+	}
+	return domain[strings.LastIndex(domain, ".")+1:]
+}
+
+func TestW2CustomCookieJarPublicSuffixPolicy(t *testing.T) {
+	jar, err := cookiejar.New(&cookiejar.Options{PublicSuffixList: w2CustomCookieJarPSL{}})
+	if err != nil {
+		t.Fatalf("create custom-PSL cookie jar: %v", err)
+	}
+	set := func(rawURL, line string) {
+		t.Helper()
+		u, err := url.Parse(rawURL)
+		if err != nil {
+			t.Fatalf("parse cookie set URL %q: %v", rawURL, err)
+		}
+		cookie, err := http.ParseSetCookie(line)
+		if err != nil {
+			t.Fatalf("parse Set-Cookie %q: %v", line, err)
+		}
+		jar.SetCookies(u, []*http.Cookie{cookie})
+	}
+	header := func(rawURL string) string {
+		t.Helper()
+		u, err := url.Parse(rawURL)
+		if err != nil {
+			t.Fatalf("parse cookie lookup URL %q: %v", rawURL, err)
+		}
+		request := &http.Request{Header: make(http.Header)}
+		for _, cookie := range jar.Cookies(u) {
+			request.AddCookie(cookie)
+		}
+		return request.Header.Get("Cookie")
+	}
+
+	set("http://foo.bar.co.uk/", "rejected=one; Domain=co.uk; Path=/")
+	if got := header("http://foo.bar.co.uk/"); got != "" {
+		t.Fatalf("public-suffix cookie header = %q, want empty", got)
+	}
+	set("http://foo.bar.co.uk/", "shared=ok; Domain=bar.co.uk; Path=/")
+	if got := header("http://sub.bar.co.uk/"); got != "shared=ok" {
+		t.Fatalf("registrable-domain cookie header = %q, want shared=ok", got)
+	}
+	if got := header("http://else.co.uk/"); got != "" {
+		t.Fatalf("cross-site cookie header = %q, want empty", got)
+	}
+	set("http://a.b.ck/", "wild=bad; Domain=b.ck; Path=/")
+	if got := header("http://a.b.ck/"); got != "" {
+		t.Fatalf("wildcard-public-suffix cookie header = %q, want empty", got)
+	}
+	set("http://www.ck/", "exception=ok; Domain=www.ck; Path=/")
+	if got := header("http://sub.www.ck/"); got != "exception=ok" {
+		t.Fatalf("PSL exception cookie header = %q, want exception=ok", got)
+	}
+	set("http://a.deep.www.ck/", "nested=ok; Domain=www.ck; Path=/")
+	if got := header("http://sub.deep.www.ck/"); got != "nested=ok" {
+		t.Fatalf("nested PSL exception cookie header = %q, want nested=ok", got)
+	}
+	if got := header("http://sub.www.ck/"); got != "exception=ok" {
+		t.Fatalf("nested PSL exception cookie leaked across sites: %q", got)
+	}
+	set("http://co.uk/", "root=only; Domain=co.uk; Path=/")
+	if got := header("http://co.uk/"); got != "root=only" {
+		t.Fatalf("cookie on public-suffix host = %q, want root=only", got)
+	}
+	if got := header("http://foo.co.uk/"); got != "" {
+		t.Fatalf("public-suffix host cookie leaked to subdomain: %q", got)
+	}
+
+	redirectJar, err := cookiejar.New(&cookiejar.Options{PublicSuffixList: w2CustomCookieJarPSL{}})
+	if err != nil {
+		t.Fatalf("create redirect custom-PSL cookie jar: %v", err)
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
+		if request.Host != "foo.bar.co.uk" || request.Header.Get("Cookie") != "" {
+			http.Error(w, fmt.Sprintf("request Host/Cookie = %q/%q", request.Host, request.Header.Get("Cookie")), http.StatusBadRequest)
+			return
+		}
+		if request.URL.Path == "/psl-start" {
+			http.SetCookie(w, &http.Cookie{Name: "blocked", Value: "bad", Domain: "co.uk", Path: "/"})
+			http.Redirect(w, request, "/psl-final", http.StatusFound)
+			return
+		}
+		if request.URL.Path == "/psl-final" {
+			w.Header().Set("X-Seen-Cookie", "absent")
+			_, _ = io.WriteString(w, "cookie-jar-psl-ok")
+			return
+		}
+		http.NotFound(w, request)
+	}))
+	defer server.Close()
+	transport := &http.Transport{DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, network, server.Listener.Addr().String())
+	}}
+	defer transport.CloseIdleConnections()
+	response, err := (&http.Client{Transport: transport, Jar: redirectJar}).Get("http://foo.bar.co.uk/psl-start")
+	if err != nil {
+		t.Fatalf("follow custom-PSL cookie redirect: %v", err)
+	}
+	defer response.Body.Close()
+	body, err := io.ReadAll(response.Body)
+	if err != nil {
+		t.Fatalf("read custom-PSL cookie redirect response: %v", err)
+	}
+	if response.StatusCode != http.StatusOK || string(body) != "cookie-jar-psl-ok" || response.Header.Get("X-Seen-Cookie") != "absent" {
+		t.Fatalf("custom-PSL redirect response = %d %q cookie=%q", response.StatusCode, body, response.Header.Get("X-Seen-Cookie"))
+	}
+}
+
 func TestW2SharedNetHTTPClientHostRedirectParity(t *testing.T) {
 	var serverURL string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

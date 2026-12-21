@@ -405,23 +405,29 @@ callback order. `W2HttpCookieJar::CookieJar` is an optional in-memory store
 with host/domain/path matching, expiry, secure-cookie rules, and Go-compatible
 path/creation ordering; its 262-action shared fixture, including cases adapted
 from Go's `ChromiumBasics`, `ChromiumDomain`, `ChromiumDeletion`, and
-`TestIssue19384` tests, is checked against `net/http/cookiejar.New(nil)`. Tests
-that inject a custom `PublicSuffixList` do not apply to this nil-PSL-only API.
-The live redirect integration
-sends cookies selected from a preloaded jar and verifies the final request
-header.
+`TestIssue19384` tests, is checked against `net/http/cookiejar.New(nil)`. Call
+`SetPublicSuffixRules` to install owned canonical ASCII rules with standard
+exact (`co.uk`), wildcard (`*.ck`), and exception (`!www.ck`) forms. The jar
+applies them to domain-cookie rejection and site keys, and
+`DoWithOwnedCookieJar` retains the policy across automatic redirects. Invalid
+rules and policy changes while cookies exist are rejected; `Reset` clears
+cookies but retains the policy. A Go custom-PSL oracle checks exact, wildcard,
+exception, host-only public-suffix, and cross-site cases, and a live redirect
+confirms that a `Domain=co.uk` cookie is rejected before the next request. The
+live redirect integration also sends cookies selected from a preloaded jar and
+verifies the final request header.
 `DoWithOwnedCookieJar` also applies response cookies before automatic redirect
 requests and selects the updated values on each hop. `Cookies` skips expired
 entries without mutating the jar; a subsequent `SetCookies` call prunes them.
 Goose's ownership checker rejects mutating the same multi-array jar from inside
 a generic `DoWithCookieJar` callback, so that callback API remains for custom
-cookie sources. The jar has no
-public-suffix list, so callers needing site isolation must supply a different
-policy. One live client test uses a preloaded jar through automatic redirects;
-another stops at each redirect, applies its `Set-Cookie` response to the owned
-jar, then verifies the replacement cookie on the next hop. Shared redirect
-checks also cover explicit-cookie replacement/deletion, host-scoped callbacks
-across two hosts, and URL matching with a custom `Request.Host`.
+cookie sources. The default jar matches Go's nil-PSL behavior; callers needing
+site isolation can supply public-suffix rules. One live client test uses a
+preloaded jar through automatic redirects; another stops at each redirect,
+applies its `Set-Cookie` response to the owned jar, then verifies the
+replacement cookie on the next hop. Shared redirect checks also cover
+explicit-cookie replacement/deletion, host-scoped callbacks across two hosts,
+and URL matching with a custom `Request.Host`.
 `DoWithHTTPProxy` supports HTTP target URLs through explicit
 `http://` and `https://` proxies with absolute-form request targets and
 caller-supplied `Proxy-Authorization`; three shared cases compare plain and
