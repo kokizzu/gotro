@@ -586,11 +586,84 @@ fn FromMsgp(source: const u8[:], destination: AnyArray&) -> bool {
     return AnyArrayFromMsgp(destination, source[0..value.next]);
 }
 
+fn x_from_msgp_string_map(source: const u8[:]) -> Any, bool {
+    let root, root_valid = S::MsgpReadValue(source, 0);
+    if !root_valid || root.kind != S::MSGP_MAP { return Any { .. }, false; }
+    let count, cursor_start, header_valid = S::MsgpMapHeaderAt(source, 0);
+    if !header_valid { return Any { .. }, false; }
+    var last = dictionary<const u8[:], i64> {};
+    var cursor = cursor_start;
+    for index in count {
+        let key, key_valid = S::MsgpReadValue(source, cursor);
+        if !key_valid { return Any { .. }, false; }
+        let key_text = if key.kind == S::MSGP_STRING || key.kind == S::MSGP_BINARY {
+            source[key.bytes_start..key.bytes_start + key.bytes_len]
+        } else if key.kind == S::MSGP_NIL {
+            ""
+        } else { return Any { .. }, false; };
+        let item_value, item_value_valid = S::MsgpReadValue(source, key.next);
+        if !item_value_valid { return Any { .. }, false; }
+        last.insert(key_text, index);
+        cursor = item_value.next;
+    }
+    if cursor != source.len { return Any { .. }, false; }
+
+    var builder = AnyMapBegin();
+    cursor = cursor_start;
+    for index in count {
+        let key, key_valid = S::MsgpReadValue(source, cursor);
+        if !key_valid { return Any { .. }, false; }
+        let key_text = if key.kind == S::MSGP_STRING || key.kind == S::MSGP_BINARY {
+            source[key.bytes_start..key.bytes_start + key.bytes_len]
+        } else { "" };
+        let item_value, item_value_valid = S::MsgpReadValue(source, key.next);
+        if !item_value_valid { return Any { .. }, false; }
+        let last_index = last.get(key_text);
+        if last_index && last_index == index {
+            let item, item_valid = AnyFromMsgp(source[key.next..item_value.next]);
+            if !item_valid || !AnyMapAppendString(builder, key_text, item) { return Any { .. }, false; }
+        }
+        cursor = item_value.next;
+    }
+    return AnyMapFinish(builder), true;
+}
+
+// This direct FromMsgp overload follows Go's []map[string]any key conversion:
+// string, binary, and nil keys become strings, and duplicate converted keys
+// keep the last value. MSXFromMsgp remains the strict unique-string-key API.
+fn x_from_msgp_map_array(destination: A::MSX&, source: const u8[:]) -> bool {
+    let root, root_valid = S::MsgpReadValue(source, 0);
+    if !root_valid { return false; }
+    if root.kind == S::MSGP_NIL { MSXSetNull(destination); return true; }
+    if root.kind != S::MSGP_ARRAY { return false; }
+    let count, cursor_start, header_valid = S::MsgpArrayHeaderAt(source, 0);
+    if !header_valid { return false; }
+    var updated = A::MSX { .. };
+    var cursor = cursor_start;
+    for _ in count {
+        let item_value, item_valid = S::MsgpReadValue(source, cursor);
+        if !item_valid { return false; }
+        if item_value.kind == S::MSGP_NIL {
+            let nil_map = AnyNull();
+            if !MSXPush(updated, nil_map) { return false; }
+        } else {
+            let map_value, map_valid = x_from_msgp_string_map(source[cursor..item_value.next]);
+            if !map_valid || !MSXPush(updated, map_value) { return false; }
+        }
+        cursor = item_value.next;
+    }
+    if cursor != source.len { return false; }
+    destination.items = copy(updated.items);
+    destination.payloads = copy(updated.payloads);
+    destination.is_null = false;
+    return true;
+}
+
 fn FromMsgp(source: const u8[:], destination: A::MSX&) -> bool {
     let value, valid = S::MsgpReadValue(source, 0);
     if !valid { return false; }
     if value.kind != S::MSGP_NIL && value.kind != S::MSGP_ARRAY { return false; }
-    return MSXFromMsgp(destination, source[0..value.next]);
+    return x_from_msgp_map_array(destination, source[0..value.next]);
 }
 
 fn FromMsgp(source: const u8[:], destination: Any&) -> bool {

@@ -46,8 +46,9 @@ zeros scalar destinations and clears byte-buffer/array destinations; those
 slice-like Goose types cannot distinguish nil from empty, while `A::MSX` and
 `X::Any` retain explicit null state. Like Go, scalar destinations reset to zero
 on decode failure; incompatible root types leave existing byte-buffer and array
-destinations unchanged. `A::MSX` accepts nil elements and maps with unique
-string keys; its parser rejects duplicate or non-string map keys.
+destinations unchanged. For `A::MSX`, direct `FromMsgp` converts string, binary,
+and nil map keys to Go strings and keeps the last duplicate; lower-level
+`MSXFromMsgp` remains strict and rejects duplicate or non-string keys.
 
 #### func  ToAF
 

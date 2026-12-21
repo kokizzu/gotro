@@ -537,6 +537,51 @@ func TestFromMsgpTypedContainerDestinations(t *testing.T) {
 	}
 }
 
+func TestFromMsgpMapArrayMapKeySemantics(t *testing.T) {
+	initial := []map[string]any{{"old": int64(9)}}
+	tests := []struct {
+		name string
+		wire []byte
+		want []map[string]any
+		ok   bool
+	}{
+		{
+			name: "duplicate string key keeps the last value",
+			wire: []byte{0x91, 0x82, 0xA1, 'k', 0x01, 0xA1, 'k', 0x02},
+			want: []map[string]any{{"k": int8(2)}},
+			ok:   true,
+		},
+		{
+			name: "binary key converts to string",
+			wire: []byte{0x91, 0x81, 0xC4, 0x01, 'k', 0x03},
+			want: []map[string]any{{"k": int8(3)}},
+			ok:   true,
+		},
+		{
+			name: "nil key converts to empty string",
+			wire: []byte{0x91, 0x81, 0xC0, 0x04},
+			want: []map[string]any{{"": int8(4)}},
+			ok:   true,
+		},
+		{
+			name: "integer key is rejected without changing destination",
+			wire: []byte{0x91, 0x81, 0x01, 0x05},
+			want: initial,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := []map[string]any{{"old": int64(9)}}
+			if ok := FromMsgp(tt.wire, &got); ok != tt.ok {
+				t.Fatalf("FromMsgp ok = %t, want %t", ok, tt.ok)
+			}
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Fatalf("FromMsgp result = %#v, want %#v", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestStringBoolAndArrayConverters(t *testing.T) {
 	if ToS(12) != `12` || ToS(true) != `true` || ToS([]byte("abc")) != `abc` || ToS(testStringer{}) != `stringer` {
 		t.Fatalf("ToS mismatch")

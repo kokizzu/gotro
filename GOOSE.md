@@ -431,8 +431,9 @@ zeros scalar destinations and clears byte-buffer/array destinations; Goose's
 slice-like values do not distinguish nil from empty, while `A::MSX` and `X::Any`
 retain explicit null state. Scalar destinations reset to zero on decode failure;
 incompatible root types leave byte-buffer and array destinations unchanged,
-matching Go. `A::MSX` accepts nil elements and maps with unique string keys; its
-parser rejects duplicate or non-string map keys.
+matching Go. For `A::MSX`, direct `FromMsgp` converts string, binary, and nil
+map keys to Go strings and keeps the last duplicate; lower-level `MSXFromMsgp`
+remains strict and rejects duplicate or non-string keys.
 `AnyObjectArrayFromJson` and `AnyObjectArrayFromMsgp` validate arrays of
 objects or null elements and return owned values; null roots remain `AnyNull`.
 The object-array JSON decoder represents numbers as `Float64` like Go's
