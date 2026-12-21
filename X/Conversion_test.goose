@@ -636,6 +636,41 @@ fn main() {
     let added_value = X::AnyInt(42);
     assert(X::AnyMapSetString(any_map_edit, "new", added_value));
     assert(X::AnyMapGetIntValue(any_map_edit, "new") == 42);
+
+    var signed_set_builder = X::AnyIntegerMapBegin();
+    var signed_set_first = dictionary<u64, i64> {};
+    var signed_set_latest = dictionary<u64, i64> {};
+    let signed_old = X::AnyString("old");
+    let signed_duplicate = X::AnyString("duplicate");
+    assert(X::AnyIntegerMapSetInt(signed_set_builder, signed_set_first, signed_set_latest, 1, signed_old));
+    assert(X::AnyIntegerMapSetInt(signed_set_builder, signed_set_first, signed_set_latest, 1, signed_duplicate));
+    let signed_replacement = X::AnyString("new");
+    assert(X::AnyIntegerMapSetInt(signed_set_builder, signed_set_first, signed_set_latest, 1, signed_replacement));
+    var signed_set_map = X::AnyIntegerMapFinish(signed_set_builder, signed_set_first, signed_set_latest, false);
+    let signed_set_count, signed_set_count_ok = X::AnyMapLen(signed_set_map);
+    let signed_set_value, signed_set_found = X::AnyMapGetInt(signed_set_map, 1);
+    let signed_set_text, signed_set_text_ok = X::AnyAsString(signed_set_value);
+    assert(signed_set_count_ok && signed_set_count == 1);
+    assert(signed_set_found && signed_set_text_ok && signed_set_text == "new");
+
+    var unsigned_set_builder = X::AnyIntegerMapBegin();
+    var unsigned_set_first = dictionary<u64, i64> {};
+    var unsigned_set_latest = dictionary<u64, i64> {};
+    let unsigned_old = X::AnyString("old");
+    let unsigned_duplicate = X::AnyString("duplicate");
+    assert(X::AnyIntegerMapSetUInt(unsigned_set_builder, unsigned_set_first, unsigned_set_latest, 2, unsigned_old));
+    assert(X::AnyIntegerMapSetUInt(unsigned_set_builder, unsigned_set_first, unsigned_set_latest, 2, unsigned_duplicate));
+    let unsigned_replacement = X::AnyString("new");
+    assert(X::AnyIntegerMapSetUInt(unsigned_set_builder, unsigned_set_first, unsigned_set_latest, 2, unsigned_replacement));
+    var unsigned_set_map = X::AnyIntegerMapFinish(unsigned_set_builder, unsigned_set_first, unsigned_set_latest, true);
+    let unsigned_set_count, unsigned_set_count_ok = X::AnyMapLen(unsigned_set_map);
+    let unsigned_set_key, unsigned_set_value, unsigned_set_entry_ok = X::AnyMapEntry(unsigned_set_map, 0);
+    let unsigned_set_key_value, unsigned_set_key_ok = X::AnyAsUInt(unsigned_set_key);
+    let unsigned_set_text, unsigned_set_text_ok = X::AnyAsString(unsigned_set_value);
+    assert(unsigned_set_count_ok && unsigned_set_count == 1);
+    assert(unsigned_set_entry_ok && unsigned_set_key_ok && unsigned_set_key_value == 2);
+    assert(unsigned_set_text_ok && unsigned_set_text == "new");
+
     assert(X::AnyMapDeleteString(any_map_edit, "items"));
     let _, deleted_value_found = X::AnyMapGetString(any_map_edit, "items");
     assert(!deleted_value_found && !X::AnyMapDeleteString(any_map_edit, "missing"));

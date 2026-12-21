@@ -256,6 +256,11 @@ struct AnyMapBuilder {
     items: u8[>..] = [],
 }
 
+struct AnyIntegerMapBuilder {
+    count: i64     = 0,
+    items: u8[>..] = [],
+}
+
 // AnyNull and the scalar constructors avoid MessagePack work for scalar-only
 // operations. Signed integers use the same 64-bit slot as unsigned integers;
 // casting back preserves their two's-complement representation.
@@ -1102,6 +1107,100 @@ fn AnyMapFinish(builder: AnyMapBuilder&) -> Any {
     S::MsgpAppendMapHeader(encoded, builder.count);
     encoded.append(builder.items);
     return Any { kind: AnyTag.MessagePack, data: encoded, .. };
+}
+
+// AnyIntegerMapBegin starts a compact event builder. Callers provide indexed
+// key maps so unique insertions and duplicate replacement remain average O(1).
+fn AnyIntegerMapBegin() -> AnyIntegerMapBuilder {
+    return AnyIntegerMapBuilder { .. };
+}
+
+fn any_integer_map_set(
+    builder:         AnyIntegerMapBuilder&,
+    first_positions: dictionary<u64, i64>&,
+    latest_offsets:  dictionary<u64, i64>&,
+    key:             u64,
+    item:            Any&,
+    unsigned:        bool,
+) -> bool {
+    if !AnyIsValid(item) { return false; }
+    let first_position = first_positions.get(key);
+    if !first_position { first_positions.insert(key, builder.count + 1); }
+    if unsigned { any_msgp_append_uint64(builder.items, key); }
+    else { any_append_msgp_signed_map_key(builder.items, key as! i64); }
+    let value_offset = builder.items.len;
+    if !any_append_msgp(builder.items, item) { return false; }
+    latest_offsets.insert(key, value_offset + 1);
+    builder.count++;
+    return true;
+}
+
+fn AnyIntegerMapSetInt(
+    builder:         AnyIntegerMapBuilder&,
+    first_positions: dictionary<u64, i64>&,
+    latest_offsets:  dictionary<u64, i64>&,
+    key:             i64,
+    item:            Any&,
+) -> bool {
+    return any_integer_map_set(builder, first_positions, latest_offsets, key as! u64, item, false);
+}
+
+fn AnyIntegerMapSetUInt(
+    builder:         AnyIntegerMapBuilder&,
+    first_positions: dictionary<u64, i64>&,
+    latest_offsets:  dictionary<u64, i64>&,
+    key:             u64,
+    item:            Any&,
+) -> bool {
+    return any_integer_map_set(builder, first_positions, latest_offsets, key, item, true);
+}
+
+fn AnyIntegerMapFinish(
+    builder:         AnyIntegerMapBuilder&,
+    first_positions: dictionary<u64, i64>&,
+    latest_offsets:  dictionary<u64, i64>&,
+    unsigned:        bool,
+) -> Any {
+    var result = AnyMapBegin();
+    var cursor: i64 = 0;
+    for position in builder.count {
+        let encoded_key, key_valid = S::MsgpReadValue(builder.items, cursor);
+        if !key_valid { return Any { .. }; }
+        let encoded_item, item_valid = S::MsgpReadValue(builder.items, encoded_key.next);
+        if !item_valid { return Any { .. }; }
+        let key_any, key_any_valid = AnyFromMsgp(builder.items[cursor..encoded_key.next]);
+        if !key_any_valid { return Any { .. }; }
+        var integer_key: u64 = 0;
+        var signed_key:  i64 = 0;
+        if unsigned {
+            let key, valid = AnyAsUInt(key_any);
+            if !valid { return Any { .. }; }
+            integer_key = key;
+        } else {
+            let key, valid = AnyAsInt(key_any);
+            if !valid { return Any { .. }; }
+            signed_key = key;
+            integer_key = key as! u64;
+        }
+        let first_position = first_positions.get(integer_key);
+        if first_position && first_position == position + 1 {
+            let latest_offset = latest_offsets.get(integer_key);
+            if !latest_offset { return Any { .. }; }
+            let item_offset = latest_offset - 1;
+            let latest_item, latest_item_valid = S::MsgpReadValue(builder.items, item_offset);
+            if !latest_item_valid { return Any { .. }; }
+            let item, latest_value_valid = AnyFromMsgp(builder.items[item_offset..latest_item.next]);
+            if !latest_value_valid { return Any { .. }; }
+            if unsigned {
+                if !AnyMapAppendUInt(result, integer_key, item) { return Any { .. }; }
+            } else {
+                if !AnyMapAppendInt(result, signed_key, item) { return Any { .. }; }
+            }
+        }
+        cursor = encoded_item.next;
+    }
+    if cursor != builder.items.len { return Any { .. }; }
+    return AnyMapFinish(result);
 }
 
 fn AnyMapLen(value: Any&) -> i64, bool {

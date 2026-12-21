@@ -34,6 +34,7 @@ type gooseStructMapperField struct {
 	max       string
 	length    int
 	element   *gooseStructMapperField
+	mapKey    *gooseStructMapperField
 	nested    string
 }
 
@@ -54,7 +55,7 @@ type gooseStructMapperContext struct {
 }
 
 // GenerateGooseStructMapperSource emits a Goose record and typed converters
-// between that record and X::Any string-keyed maps. It parses Go source at
+// between that record and X::Any maps. It parses Go source at
 // generation time; generated Goose code has no reflection dependency. When
 // GenerateCryptoAdapters is enabled, it also emits typed AES and AES-GCM
 // decrypt helpers for the root record, using its configured tag namespace.
@@ -64,8 +65,9 @@ type gooseStructMapperContext struct {
 // fixed-size arrays with literal lengths and boolean, numeric, string, or
 // time.Time scalar elements, fixed-size arrays of
 // nested structs and supported collection values, slices of supported values
-// (including nested local structs), and string-keyed maps of supported
-// values are supported. Imported encoding/json.Number fields preserve exact
+// (including nested local structs), and maps with string, signed integer, or
+// unsigned integer keys and supported values are supported. Imported
+// encoding/json.Number fields preserve exact
 // JSON-number tokens through X::AnyJsonNumber and X::AnyAsJsonNumber in direct,
 // pointer, array, and slice fields; map values are checked while decoding.
 // Imported encoding/json.RawMessage fields use byte slices as their Goose
@@ -446,8 +448,11 @@ func (mapper *gooseStructMapperContext) fieldType(expr ast.Expr, aliases map[str
 		return mapped, nil
 	case *ast.MapType:
 		key, err := mapper.fieldType(value.Key, aliases)
-		if err != nil || key.kind != "string" {
-			return gooseStructMapperField{}, fmt.Errorf("only maps with string keys are supported")
+		if err != nil {
+			return gooseStructMapperField{}, err
+		}
+		if key.kind != "string" && key.kind != "int" && key.kind != "uint" {
+			return gooseStructMapperField{}, fmt.Errorf("map keys must be string, signed integer, or unsigned integer")
 		}
 		element, err := mapper.fieldType(value.Value, aliases)
 		if err != nil {
@@ -458,6 +463,7 @@ func (mapper *gooseStructMapperContext) fieldType(expr ast.Expr, aliases map[str
 			kind:      "map",
 			resizable: true,
 			element:   &element,
+			mapKey:    &key,
 		}, nil
 	case *ast.Ident:
 		if primitive, ok := gooseMapperPrimitive(value.Name); ok {
@@ -770,7 +776,7 @@ func gooseMapperEmitEncode(output *strings.Builder, field gooseStructMapperField
 		fmt.Fprintf(output, "%s}\n", indent)
 		fmt.Fprintf(output, "%slet %s = X::AnyArrayFinish(%s);\n", indent, result, builder)
 	case "map", "struct_slice", "dynamic_array":
-		if !gooseMapperFieldHasPointer(field) {
+		if !gooseMapperFieldHasPointer(field) && (field.kind != "map" || !gooseMapperFieldHasIntegerMapKey(field)) {
 			fmt.Fprintf(output, "%slet %s = copy(%s);\n", indent, result, value)
 			break
 		}
@@ -1082,23 +1088,127 @@ func gooseMapperEmitDecode(output *strings.Builder, field gooseStructMapperField
 		fmt.Fprintf(output, "%sif X::AnyKind(%s) != X::AnyKindMap { %s }\n", body, source, failureReturn)
 		fmt.Fprintf(output, "%slet %s, %s = X::AnyMapLen(%s);\n", body, count, valid, source)
 		fmt.Fprintf(output, "%sif !%s { %s }\n", body, valid, failureReturn)
+		integerBuilder := ""
+		integerPositions := ""
+		integerLatest := ""
+		stringBuilder := ""
+		normalizeMapValues := (field.mapKey != nil && field.mapKey.kind != "string") || gooseMapperFieldHasIntegerMapKey(*field.element)
+		if field.mapKey != nil && field.mapKey.kind != "string" {
+			integerBuilder = fmt.Sprintf("integer_map_builder_%d", index)
+			integerPositions = fmt.Sprintf("integer_map_positions_%d", index)
+			integerLatest = fmt.Sprintf("integer_map_latest_%d", index)
+			fmt.Fprintf(output, "%svar %s = X::AnyIntegerMapBegin();\n", body, integerBuilder)
+			fmt.Fprintf(output, "%svar %s = dictionary<u64, i64> {};\n", body, integerPositions)
+			fmt.Fprintf(output, "%svar %s = dictionary<u64, i64> {};\n", body, integerLatest)
+		} else if normalizeMapValues {
+			stringBuilder = fmt.Sprintf("string_map_builder_%d", index)
+			fmt.Fprintf(output, "%svar %s = X::AnyMapBegin();\n", body, stringBuilder)
+		}
 		fmt.Fprintf(output, "%sfor %s in %s {\n", body, position, count)
 		inner := body + "    "
 		fmt.Fprintf(output, "%slet %s, %s, entry_valid_%d = X::AnyMapEntry(%s, %s);\n", inner, keyAny, valueAny, index, source, position)
 		fmt.Fprintf(output, "%sif !entry_valid_%d { %s }\n", inner, index, failureReturn)
-		fmt.Fprintf(output, "%slet %s, key_valid_%d = X::AnyAsString(%s);\n", inner, key, index, keyAny)
-		fmt.Fprintf(output, "%sif !key_valid_%d { %s }\n", inner, index, failureReturn)
-		fmt.Fprintf(output, "%svar %s: %s = %s;\n", inner, mapValue, field.element.gooseType, gooseMapperZeroValue(*field.element))
-		if err := gooseMapperEmitDecodeCollectionElement(output, *field.element, valueAny, mapValue, sequence, inner, failure); err != nil {
-			return err
+		if integerBuilder == "" {
+			fmt.Fprintf(output, "%slet %s, key_valid_%d = X::AnyAsString(%s);\n", inner, key, index, keyAny)
+			fmt.Fprintf(output, "%sif !key_valid_%d { %s }\n", inner, index, failureReturn)
+		} else {
+			gooseMapperEmitDecodeMapKey(output, *field.mapKey, keyAny, index, inner, failure)
+		}
+		encodedMapValue := fmt.Sprintf("encoded_map_value_%d", index)
+		if normalizeMapValues {
+			fmt.Fprintf(output, "%svar %s = X::AnyNull();\n", inner, encodedMapValue)
+			nullableValue := gooseMapperNullableField(*field.element)
+			valueBody := inner
+			if nullableValue {
+				fmt.Fprintf(output, "%sif !X::AnyIsNull(%s) {\n", inner, valueAny)
+				valueBody += "    "
+			}
+			fmt.Fprintf(output, "%svar %s: %s = %s;\n", valueBody, mapValue, field.element.gooseType, gooseMapperZeroValue(*field.element))
+			if nullableValue {
+				if err := gooseMapperEmitDecodeCollectionElement(output, *field.element, valueAny, mapValue, sequence, valueBody, failure); err != nil {
+					return err
+				}
+			} else {
+				fmt.Fprintf(output, "%sif !X::AnyIsNull(%s) {\n", valueBody, valueAny)
+				if err := gooseMapperEmitDecodeCollectionElement(output, *field.element, valueAny, mapValue, sequence, valueBody+"    ", failure); err != nil {
+					return err
+				}
+				fmt.Fprintf(output, "%s}\n", valueBody)
+			}
+			encoded, err := gooseMapperEmitEncode(output, *field.element, mapValue, sequence, valueBody, failure)
+			if err != nil {
+				return err
+			}
+			fmt.Fprintf(output, "%s%s = copy(%s);\n", valueBody, encodedMapValue, encoded)
+			if nullableValue {
+				fmt.Fprintf(output, "%s}\n", inner)
+			}
+		} else {
+			fmt.Fprintf(output, "%svar %s: %s = %s;\n", inner, mapValue, field.element.gooseType, gooseMapperZeroValue(*field.element))
+			if err := gooseMapperEmitDecodeCollectionElement(output, *field.element, valueAny, mapValue, sequence, inner, failure); err != nil {
+				return err
+			}
+		}
+		if integerBuilder != "" {
+			setFunction := "AnyIntegerMapSetInt"
+			if field.mapKey.kind == "uint" {
+				setFunction = "AnyIntegerMapSetUInt"
+			}
+			fmt.Fprintf(output, "%sif !X::%s(%s, %s, %s, decoded_map_key_%d, %s) { %s }\n", inner, setFunction, integerBuilder, integerPositions, integerLatest, index, encodedMapValue, failureReturn)
+		} else if stringBuilder != "" {
+			fmt.Fprintf(output, "%sif !X::AnyMapAppendString(%s, %s, %s) { %s }\n", inner, stringBuilder, key, encodedMapValue, failureReturn)
 		}
 		fmt.Fprintf(output, "%s}\n", body)
-		fmt.Fprintf(output, "%s%s = copy(%s);\n", body, target, source)
+		if integerBuilder != "" {
+			unsigned := "false"
+			if field.mapKey.kind == "uint" {
+				unsigned = "true"
+			}
+			fmt.Fprintf(output, "%s%s = X::AnyIntegerMapFinish(%s, %s, %s, %s);\n", body, target, integerBuilder, integerPositions, integerLatest, unsigned)
+		} else if stringBuilder != "" {
+			fmt.Fprintf(output, "%s%s = X::AnyMapFinish(%s);\n", body, target, stringBuilder)
+		} else {
+			fmt.Fprintf(output, "%s%s = copy(%s);\n", body, target, source)
+		}
 		fmt.Fprintf(output, "%s}\n", indent)
 	default:
 		return fmt.Errorf("unsupported mapper value kind %q", field.kind)
 	}
 	return nil
+}
+
+func gooseMapperEmitDecodeMapKey(output *strings.Builder, field gooseStructMapperField, source string, index int, indent, failure string) {
+	failureReturn := "return " + failure + ";"
+	reader := "AnyAsInt"
+	parser := "parse_int"
+	gooseType := "i64"
+	if field.kind == "uint" {
+		reader = "AnyAsUInt"
+		parser = "parse_uint"
+		gooseType = "u64"
+	}
+	fmt.Fprintf(output, "%svar decoded_map_key_%d: %s = 0;\n", indent, index, gooseType)
+	fmt.Fprintf(output, "%svar map_key_valid_%d = false;\n", indent, index)
+	fmt.Fprintf(output, "%sif X::AnyKind(%s) == X::AnyKindString {\n", indent, source)
+	body := indent + "    "
+	fmt.Fprintf(output, "%slet map_key_text_%d, map_key_text_valid_%d = X::AnyAsString(%s);\n", body, index, index, source)
+	fmt.Fprintf(output, "%sif !map_key_text_valid_%d { %s }\n", body, index, failureReturn)
+	fmt.Fprintf(output, "%slet parsed_text_key_%d, parsed_text_key_valid_%d = %s(map_key_text_%d, 10);\n", body, index, index, parser, index)
+	fmt.Fprintf(output, "%sdecoded_map_key_%d = parsed_text_key_%d;\n", body, index, index)
+	fmt.Fprintf(output, "%smap_key_valid_%d = parsed_text_key_valid_%d;\n", body, index, index)
+	fmt.Fprintf(output, "%s} else {\n", indent)
+	body = indent + "    "
+	fmt.Fprintf(output, "%slet parsed_any_key_%d, parsed_any_key_valid_%d = X::%s(%s);\n", body, index, index, reader, source)
+	fmt.Fprintf(output, "%sdecoded_map_key_%d = parsed_any_key_%d;\n", body, index, index)
+	fmt.Fprintf(output, "%smap_key_valid_%d = parsed_any_key_valid_%d;\n", body, index, index)
+	fmt.Fprintf(output, "%s}\n", indent)
+	fmt.Fprintf(output, "%sif !map_key_valid_%d { %s }\n", indent, index, failureReturn)
+	if field.kind == "int" && field.min != "" {
+		fmt.Fprintf(output, "%sif decoded_map_key_%d < %s || decoded_map_key_%d > %s { %s }\n", indent, index, field.min, index, field.max, failureReturn)
+	}
+	if field.kind == "uint" && field.max != "" {
+		fmt.Fprintf(output, "%sif decoded_map_key_%d > %s { %s }\n", indent, index, field.max, failureReturn)
+	}
 }
 
 func gooseMapperFixedArrayScalarKind(kind string) bool {
@@ -1136,6 +1246,13 @@ func gooseMapperFieldHasPointer(field gooseStructMapperField) bool {
 		return true
 	}
 	return field.element != nil && gooseMapperFieldHasPointer(*field.element)
+}
+
+func gooseMapperFieldHasIntegerMapKey(field gooseStructMapperField) bool {
+	if field.kind == "map" && field.mapKey != nil && field.mapKey.kind != "string" {
+		return true
+	}
+	return field.element != nil && gooseMapperFieldHasIntegerMapKey(*field.element)
 }
 
 func gooseMapperEmitDecodeCollectionElement(output *strings.Builder, field gooseStructMapperField, source, target string, sequence *int, indent, failure string) error {

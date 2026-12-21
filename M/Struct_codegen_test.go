@@ -26,6 +26,12 @@ func gooseMapperFixtureSource() []byte {
 		"Score float32 `json:\"score\"`\n" +
 		"Name string `json:\"displayName,omitempty\"`\n" +
 		"Data []byte `json:\"data\"`\n" +
+		"Labels map[int16]string `json:\"labels\"`\n" +
+		"Flags map[uint8]bool `json:\"flags\"`\n" +
+		"WideSigned map[int64]string `json:\"wideSigned\"`\n" +
+		"WideUnsigned map[uint64]string `json:\"wideUnsigned\"`\n" +
+		"Nested map[int16]map[uint8]string `json:\"nested\"`\n" +
+		"StringNested map[string]map[uint8]string `json:\"stringNested\"`\n" +
 		"private string\n" +
 		"Omitted string `json:\"-\"`\n" +
 		"}\n")
@@ -85,6 +91,90 @@ func TestGenerateGooseStructMapperSource(t *testing.T) {
 	mainStart := bytes.Index(fixture, []byte("fn main() {"))
 	if mainStart < 0 || !bytes.Equal(fixture[:mainStart], []byte(generated)) {
 		t.Fatalf("compiled Goose mapper fixture is stale; regenerate its generated section\nwant:\n%s\ngot:\n%s", generated, fixture[:max(0, mainStart)])
+	}
+}
+
+func TestGenerateGooseStructMapperIntegerMapKeys(t *testing.T) {
+	generated, err := GenerateGooseStructMapperSource([]byte("package example\n"+
+		"type Wanted struct { Signed map[int16]string `json:\"signed\"`; Unsigned map[uint8]bool `json:\"unsigned\"` }\n"), GooseStructMapperOptions{
+		TypeName: "Wanted",
+	})
+	if err != nil {
+		t.Fatalf("GenerateGooseStructMapperSource with integer map keys: %v", err)
+	}
+	for _, want := range []string{
+		`parse_int(map_key_text_`,
+		`parse_uint(map_key_text_`,
+		`if decoded_map_key_0 < -32768 || decoded_map_key_0 > 32767 { return false; }`,
+		` > 255 { return false; }`,
+		`X::AnyIntegerMapSetInt(integer_map_builder_`,
+		`X::AnyIntegerMapSetUInt(integer_map_builder_`,
+	} {
+		if !strings.Contains(generated, want) {
+			t.Errorf("generated mapper missing %q:\n%s", want, generated)
+		}
+	}
+}
+
+func TestGenerateGooseStructMapperIntegerMapKeyWidths(t *testing.T) {
+	for _, keyType := range []string{
+		"int", "int8", "int16", "int32", "int64", "rune",
+		"uint", "uint8", "uint16", "uint32", "uint64", "uintptr", "byte",
+	} {
+		t.Run(keyType, func(t *testing.T) {
+			source := []byte("package example\ntype Wanted struct { Values map[" + keyType + "]bool }\n")
+			if _, err := GenerateGooseStructMapperSource(source, GooseStructMapperOptions{TypeName: "Wanted"}); err != nil {
+				t.Fatalf("GenerateGooseStructMapperSource with map[%s]bool: %v", keyType, err)
+			}
+		})
+	}
+}
+
+func TestGoStructMapperIntegerMapKeyOracle(t *testing.T) {
+	type Keys struct {
+		Signed       map[int16]string  `json:"signed"`
+		Unsigned     map[uint8]bool    `json:"unsigned"`
+		WideSigned   map[int64]string  `json:"wideSigned"`
+		WideUnsigned map[uint64]string `json:"wideUnsigned"`
+	}
+	value := Keys{
+		Signed:       map[int16]string{-7: "negative", 12: "positive"},
+		Unsigned:     map[uint8]bool{0: false, 255: true},
+		WideSigned:   map[int64]string{-9223372036854775808: "min", 9223372036854775807: "max"},
+		WideUnsigned: map[uint64]string{18446744073709551615: "max"},
+	}
+	mapped := ParseStruct(&value, FieldTag("json")).StructToMap(&value)
+	encoded, err := json.Marshal(mapped)
+	if err != nil {
+		t.Fatalf("marshal Go StructMapper integer-keyed maps: %v", err)
+	}
+	if got, want := string(encoded), `{"signed":{"-7":"negative","12":"positive"},"unsigned":{"0":false,"255":true},"wideSigned":{"-9223372036854775808":"min","9223372036854775807":"max"},"wideUnsigned":{"18446744073709551615":"max"}}`; got != want {
+		t.Fatalf("Go StructMapper integer-keyed map JSON = %s, want %s", got, want)
+	}
+
+	var duplicate Keys
+	if err := json.Unmarshal([]byte(`{"signed":{"1":"first","01":"middle","+1":"last"}}`), &duplicate); err != nil {
+		t.Fatalf("unmarshal Go integer-key aliases: %v", err)
+	}
+	if got := duplicate.Signed[1]; got != "last" || len(duplicate.Signed) != 1 {
+		t.Fatalf("Go integer-key aliases = %#v, want map[int16]string{1: \"last\"}", duplicate.Signed)
+	}
+	var nullValues Keys
+	if err := json.Unmarshal([]byte(`{"signed":{"1":null},"unsigned":{"0":null}}`), &nullValues); err != nil {
+		t.Fatalf("unmarshal Go null integer-map values: %v", err)
+	}
+	if nullValues.Signed[1] != "" || nullValues.Unsigned[0] {
+		t.Fatalf("Go null integer-map values = %#v, want empty string and false", nullValues)
+	}
+	for _, input := range []string{
+		`{"signed":{"32768":"too large"}}`,
+		`{"unsigned":{"-1":true}}`,
+		`{"unsigned":{"256":true}}`,
+	} {
+		var invalid Keys
+		if err := json.Unmarshal([]byte(input), &invalid); err == nil {
+			t.Errorf("Go encoding/json unexpectedly accepted invalid integer map key: %s", input)
+		}
 	}
 }
 
@@ -415,7 +505,7 @@ func TestGenerateGooseStructMapperSourceNestedMapSlices(t *testing.T) {
 		"Pairs:  X::Any = X::AnyEmptyArray()",
 		"if !count_valid_",
 		"Fixed:  X::Any = X::AnyNull()",
-		"count_8 != 2 { return false; }",
+		"!= 2 { return false; }",
 	} {
 		if !strings.Contains(generated, want) {
 			t.Errorf("generated mapper missing %q:\n%s", want, generated)
@@ -1604,7 +1694,7 @@ func TestGenerateGooseStructMapperSourceRejectsUnsupportedInput(t *testing.T) {
 		{name: "fixed array of unsupported elements", source: "package p\ntype Wanted struct { A [2]Unknown }", typeName: "Wanted", wantError: "unsupported Go field type Unknown"},
 		{name: "slice of pointer-to-pointer elements", source: "package p\ntype Wanted struct { A []**int }", typeName: "Wanted", wantError: "pointer-to-pointer"},
 		{name: "map of pointer-to-pointer values", source: "package p\ntype Wanted struct { A map[string]**int }", typeName: "Wanted", wantError: "pointer-to-pointer"},
-		{name: "non-string map key", source: "package p\ntype Wanted struct { A map[int]string }", typeName: "Wanted", wantError: "only maps with string keys"},
+		{name: "unsupported map key", source: "package p\ntype Wanted struct { A map[float64]string }", typeName: "Wanted", wantError: "map keys must be string, signed integer, or unsigned integer"},
 		{name: "recursive struct", source: "package p\ntype Wanted struct { Child *Wanted }", typeName: "Wanted", wantError: "recursive struct"},
 		{name: "duplicate json key", source: "package p\ntype Wanted struct { A int `json:\"same\"`; B string `json:\"same\"` }", typeName: "Wanted", wantError: "duplicate map key"},
 		{name: "bad syntax", source: "package p\ntype Wanted struct {", typeName: "Wanted", wantError: "parse Go mapper source"},

@@ -31,6 +31,12 @@ root struct AccountRecord {
     Preferences:    AccountRecord_Preferences,
     Name:           u8[>..] = [],
     Data:           u8[>..] = [],
+    Labels:         X::Any  = X::AnyNull(),
+    Flags:          X::Any  = X::AnyNull(),
+    WideSigned:     X::Any  = X::AnyNull(),
+    WideUnsigned:   X::Any  = X::AnyNull(),
+    Nested:         X::Any  = X::AnyNull(),
+    StringNested:   X::Any  = X::AnyNull(),
 }
 
 fn AccountRecord_DetailsToAny(value: AccountRecord_Details&) -> X::Any {
@@ -104,6 +110,399 @@ fn AccountRecordToAny(value: AccountRecord&) -> X::Any {
     let encoded_7 = X::AnyBinary(value.Data);
     let field_7 = encoded_7;
     if !X::AnyMapAppendString(result, "data", field_7) { return X::Any { .. }; }
+    var validated_8 = X::AnyNull();
+    if X::AnyIsNull(value.Labels) { validated_8 = X::AnyNull(); }
+    else {
+        if X::AnyKind(value.Labels) != X::AnyKindMap { return X::Any { .. }; }
+        let count_9, count_valid_9 = X::AnyMapLen(value.Labels);
+        if !count_valid_9 { return X::Any { .. }; }
+        var integer_map_builder_9 = X::AnyIntegerMapBegin();
+        var integer_map_positions_9 = dictionary<u64, i64> {};
+        var integer_map_latest_9 = dictionary<u64, i64> {};
+        for position_9 in count_9 {
+            let key_any_9, value_any_9, entry_valid_9 = X::AnyMapEntry(value.Labels, position_9);
+            if !entry_valid_9 { return X::Any { .. }; }
+            var decoded_map_key_9: i64 = 0;
+            var map_key_valid_9 = false;
+            if X::AnyKind(key_any_9) == X::AnyKindString {
+                let map_key_text_9, map_key_text_valid_9 = X::AnyAsString(key_any_9);
+                if !map_key_text_valid_9 { return X::Any { .. }; }
+                let parsed_text_key_9, parsed_text_key_valid_9 = parse_int(map_key_text_9, 10);
+                decoded_map_key_9 = parsed_text_key_9;
+                map_key_valid_9 = parsed_text_key_valid_9;
+            } else {
+                let parsed_any_key_9, parsed_any_key_valid_9 = X::AnyAsInt(key_any_9);
+                decoded_map_key_9 = parsed_any_key_9;
+                map_key_valid_9 = parsed_any_key_valid_9;
+            }
+            if !map_key_valid_9 { return X::Any { .. }; }
+            if decoded_map_key_9 < -32768 || decoded_map_key_9 > 32767 { return X::Any { .. }; }
+            var encoded_map_value_9 = X::AnyNull();
+            var map_value_9: u8[>..] = [];
+            if !X::AnyIsNull(value_any_9) {
+                let decoded_10, valid_10 = X::AnyAsString(value_any_9);
+                if !valid_10 { return X::Any { .. }; }
+                map_value_9 = str(decoded_10);
+            }
+            let encoded_11 = X::AnyString(map_value_9);
+            encoded_map_value_9 = copy(encoded_11);
+            if !X::AnyIntegerMapSetInt(integer_map_builder_9, integer_map_positions_9, integer_map_latest_9, decoded_map_key_9, encoded_map_value_9) { return X::Any { .. }; }
+        }
+        validated_8 = X::AnyIntegerMapFinish(integer_map_builder_9, integer_map_positions_9, integer_map_latest_9, false);
+    }
+    let encoded_8 = copy(validated_8);
+    let field_8 = encoded_8;
+    if !X::AnyMapAppendString(result, "labels", field_8) { return X::Any { .. }; }
+    var validated_12 = X::AnyNull();
+    if X::AnyIsNull(value.Flags) { validated_12 = X::AnyNull(); }
+    else {
+        if X::AnyKind(value.Flags) != X::AnyKindMap { return X::Any { .. }; }
+        let count_13, count_valid_13 = X::AnyMapLen(value.Flags);
+        if !count_valid_13 { return X::Any { .. }; }
+        var integer_map_builder_13 = X::AnyIntegerMapBegin();
+        var integer_map_positions_13 = dictionary<u64, i64> {};
+        var integer_map_latest_13 = dictionary<u64, i64> {};
+        for position_13 in count_13 {
+            let key_any_13, value_any_13, entry_valid_13 = X::AnyMapEntry(value.Flags, position_13);
+            if !entry_valid_13 { return X::Any { .. }; }
+            var decoded_map_key_13: u64 = 0;
+            var map_key_valid_13 = false;
+            if X::AnyKind(key_any_13) == X::AnyKindString {
+                let map_key_text_13, map_key_text_valid_13 = X::AnyAsString(key_any_13);
+                if !map_key_text_valid_13 { return X::Any { .. }; }
+                let parsed_text_key_13, parsed_text_key_valid_13 = parse_uint(map_key_text_13, 10);
+                decoded_map_key_13 = parsed_text_key_13;
+                map_key_valid_13 = parsed_text_key_valid_13;
+            } else {
+                let parsed_any_key_13, parsed_any_key_valid_13 = X::AnyAsUInt(key_any_13);
+                decoded_map_key_13 = parsed_any_key_13;
+                map_key_valid_13 = parsed_any_key_valid_13;
+            }
+            if !map_key_valid_13 { return X::Any { .. }; }
+            if decoded_map_key_13 > 255 { return X::Any { .. }; }
+            var encoded_map_value_13 = X::AnyNull();
+            var map_value_13: bool = false;
+            if !X::AnyIsNull(value_any_13) {
+                let decoded_14, valid_14 = X::AnyAsBool(value_any_13);
+                if !valid_14 { return X::Any { .. }; }
+                map_value_13 = decoded_14;
+            }
+            let encoded_15 = X::AnyBool(map_value_13);
+            encoded_map_value_13 = copy(encoded_15);
+            if !X::AnyIntegerMapSetUInt(integer_map_builder_13, integer_map_positions_13, integer_map_latest_13, decoded_map_key_13, encoded_map_value_13) { return X::Any { .. }; }
+        }
+        validated_12 = X::AnyIntegerMapFinish(integer_map_builder_13, integer_map_positions_13, integer_map_latest_13, true);
+    }
+    let encoded_12 = copy(validated_12);
+    let field_9 = encoded_12;
+    if !X::AnyMapAppendString(result, "flags", field_9) { return X::Any { .. }; }
+    var validated_16 = X::AnyNull();
+    if X::AnyIsNull(value.WideSigned) { validated_16 = X::AnyNull(); }
+    else {
+        if X::AnyKind(value.WideSigned) != X::AnyKindMap { return X::Any { .. }; }
+        let count_17, count_valid_17 = X::AnyMapLen(value.WideSigned);
+        if !count_valid_17 { return X::Any { .. }; }
+        var integer_map_builder_17 = X::AnyIntegerMapBegin();
+        var integer_map_positions_17 = dictionary<u64, i64> {};
+        var integer_map_latest_17 = dictionary<u64, i64> {};
+        for position_17 in count_17 {
+            let key_any_17, value_any_17, entry_valid_17 = X::AnyMapEntry(value.WideSigned, position_17);
+            if !entry_valid_17 { return X::Any { .. }; }
+            var decoded_map_key_17: i64 = 0;
+            var map_key_valid_17 = false;
+            if X::AnyKind(key_any_17) == X::AnyKindString {
+                let map_key_text_17, map_key_text_valid_17 = X::AnyAsString(key_any_17);
+                if !map_key_text_valid_17 { return X::Any { .. }; }
+                let parsed_text_key_17, parsed_text_key_valid_17 = parse_int(map_key_text_17, 10);
+                decoded_map_key_17 = parsed_text_key_17;
+                map_key_valid_17 = parsed_text_key_valid_17;
+            } else {
+                let parsed_any_key_17, parsed_any_key_valid_17 = X::AnyAsInt(key_any_17);
+                decoded_map_key_17 = parsed_any_key_17;
+                map_key_valid_17 = parsed_any_key_valid_17;
+            }
+            if !map_key_valid_17 { return X::Any { .. }; }
+            var encoded_map_value_17 = X::AnyNull();
+            var map_value_17: u8[>..] = [];
+            if !X::AnyIsNull(value_any_17) {
+                let decoded_18, valid_18 = X::AnyAsString(value_any_17);
+                if !valid_18 { return X::Any { .. }; }
+                map_value_17 = str(decoded_18);
+            }
+            let encoded_19 = X::AnyString(map_value_17);
+            encoded_map_value_17 = copy(encoded_19);
+            if !X::AnyIntegerMapSetInt(integer_map_builder_17, integer_map_positions_17, integer_map_latest_17, decoded_map_key_17, encoded_map_value_17) { return X::Any { .. }; }
+        }
+        validated_16 = X::AnyIntegerMapFinish(integer_map_builder_17, integer_map_positions_17, integer_map_latest_17, false);
+    }
+    let encoded_16 = copy(validated_16);
+    let field_10 = encoded_16;
+    if !X::AnyMapAppendString(result, "wideSigned", field_10) { return X::Any { .. }; }
+    var validated_20 = X::AnyNull();
+    if X::AnyIsNull(value.WideUnsigned) { validated_20 = X::AnyNull(); }
+    else {
+        if X::AnyKind(value.WideUnsigned) != X::AnyKindMap { return X::Any { .. }; }
+        let count_21, count_valid_21 = X::AnyMapLen(value.WideUnsigned);
+        if !count_valid_21 { return X::Any { .. }; }
+        var integer_map_builder_21 = X::AnyIntegerMapBegin();
+        var integer_map_positions_21 = dictionary<u64, i64> {};
+        var integer_map_latest_21 = dictionary<u64, i64> {};
+        for position_21 in count_21 {
+            let key_any_21, value_any_21, entry_valid_21 = X::AnyMapEntry(value.WideUnsigned, position_21);
+            if !entry_valid_21 { return X::Any { .. }; }
+            var decoded_map_key_21: u64 = 0;
+            var map_key_valid_21 = false;
+            if X::AnyKind(key_any_21) == X::AnyKindString {
+                let map_key_text_21, map_key_text_valid_21 = X::AnyAsString(key_any_21);
+                if !map_key_text_valid_21 { return X::Any { .. }; }
+                let parsed_text_key_21, parsed_text_key_valid_21 = parse_uint(map_key_text_21, 10);
+                decoded_map_key_21 = parsed_text_key_21;
+                map_key_valid_21 = parsed_text_key_valid_21;
+            } else {
+                let parsed_any_key_21, parsed_any_key_valid_21 = X::AnyAsUInt(key_any_21);
+                decoded_map_key_21 = parsed_any_key_21;
+                map_key_valid_21 = parsed_any_key_valid_21;
+            }
+            if !map_key_valid_21 { return X::Any { .. }; }
+            var encoded_map_value_21 = X::AnyNull();
+            var map_value_21: u8[>..] = [];
+            if !X::AnyIsNull(value_any_21) {
+                let decoded_22, valid_22 = X::AnyAsString(value_any_21);
+                if !valid_22 { return X::Any { .. }; }
+                map_value_21 = str(decoded_22);
+            }
+            let encoded_23 = X::AnyString(map_value_21);
+            encoded_map_value_21 = copy(encoded_23);
+            if !X::AnyIntegerMapSetUInt(integer_map_builder_21, integer_map_positions_21, integer_map_latest_21, decoded_map_key_21, encoded_map_value_21) { return X::Any { .. }; }
+        }
+        validated_20 = X::AnyIntegerMapFinish(integer_map_builder_21, integer_map_positions_21, integer_map_latest_21, true);
+    }
+    let encoded_20 = copy(validated_20);
+    let field_11 = encoded_20;
+    if !X::AnyMapAppendString(result, "wideUnsigned", field_11) { return X::Any { .. }; }
+    var validated_24 = X::AnyNull();
+    if X::AnyIsNull(value.Nested) { validated_24 = X::AnyNull(); }
+    else {
+        if X::AnyKind(value.Nested) != X::AnyKindMap { return X::Any { .. }; }
+        let count_25, count_valid_25 = X::AnyMapLen(value.Nested);
+        if !count_valid_25 { return X::Any { .. }; }
+        var integer_map_builder_25 = X::AnyIntegerMapBegin();
+        var integer_map_positions_25 = dictionary<u64, i64> {};
+        var integer_map_latest_25 = dictionary<u64, i64> {};
+        for position_25 in count_25 {
+            let key_any_25, value_any_25, entry_valid_25 = X::AnyMapEntry(value.Nested, position_25);
+            if !entry_valid_25 { return X::Any { .. }; }
+            var decoded_map_key_25: i64 = 0;
+            var map_key_valid_25 = false;
+            if X::AnyKind(key_any_25) == X::AnyKindString {
+                let map_key_text_25, map_key_text_valid_25 = X::AnyAsString(key_any_25);
+                if !map_key_text_valid_25 { return X::Any { .. }; }
+                let parsed_text_key_25, parsed_text_key_valid_25 = parse_int(map_key_text_25, 10);
+                decoded_map_key_25 = parsed_text_key_25;
+                map_key_valid_25 = parsed_text_key_valid_25;
+            } else {
+                let parsed_any_key_25, parsed_any_key_valid_25 = X::AnyAsInt(key_any_25);
+                decoded_map_key_25 = parsed_any_key_25;
+                map_key_valid_25 = parsed_any_key_valid_25;
+            }
+            if !map_key_valid_25 { return X::Any { .. }; }
+            if decoded_map_key_25 < -32768 || decoded_map_key_25 > 32767 { return X::Any { .. }; }
+            var encoded_map_value_25 = X::AnyNull();
+            if !X::AnyIsNull(value_any_25) {
+                var map_value_25: X::Any = X::AnyNull();
+                if X::AnyIsNull(value_any_25) { map_value_25 = X::AnyNull(); }
+                else {
+                    if X::AnyKind(value_any_25) != X::AnyKindMap { return X::Any { .. }; }
+                    let count_26, count_valid_26 = X::AnyMapLen(value_any_25);
+                    if !count_valid_26 { return X::Any { .. }; }
+                    var integer_map_builder_26 = X::AnyIntegerMapBegin();
+                    var integer_map_positions_26 = dictionary<u64, i64> {};
+                    var integer_map_latest_26 = dictionary<u64, i64> {};
+                    for position_26 in count_26 {
+                        let key_any_26, value_any_26, entry_valid_26 = X::AnyMapEntry(value_any_25, position_26);
+                        if !entry_valid_26 { return X::Any { .. }; }
+                        var decoded_map_key_26: u64 = 0;
+                        var map_key_valid_26 = false;
+                        if X::AnyKind(key_any_26) == X::AnyKindString {
+                            let map_key_text_26, map_key_text_valid_26 = X::AnyAsString(key_any_26);
+                            if !map_key_text_valid_26 { return X::Any { .. }; }
+                            let parsed_text_key_26, parsed_text_key_valid_26 = parse_uint(map_key_text_26, 10);
+                            decoded_map_key_26 = parsed_text_key_26;
+                            map_key_valid_26 = parsed_text_key_valid_26;
+                        } else {
+                            let parsed_any_key_26, parsed_any_key_valid_26 = X::AnyAsUInt(key_any_26);
+                            decoded_map_key_26 = parsed_any_key_26;
+                            map_key_valid_26 = parsed_any_key_valid_26;
+                        }
+                        if !map_key_valid_26 { return X::Any { .. }; }
+                        if decoded_map_key_26 > 255 { return X::Any { .. }; }
+                        var encoded_map_value_26 = X::AnyNull();
+                        var map_value_26: u8[>..] = [];
+                        if !X::AnyIsNull(value_any_26) {
+                            let decoded_27, valid_27 = X::AnyAsString(value_any_26);
+                            if !valid_27 { return X::Any { .. }; }
+                            map_value_26 = str(decoded_27);
+                        }
+                        let encoded_28 = X::AnyString(map_value_26);
+                        encoded_map_value_26 = copy(encoded_28);
+                        if !X::AnyIntegerMapSetUInt(integer_map_builder_26, integer_map_positions_26, integer_map_latest_26, decoded_map_key_26, encoded_map_value_26) { return X::Any { .. }; }
+                    }
+                    map_value_25 = X::AnyIntegerMapFinish(integer_map_builder_26, integer_map_positions_26, integer_map_latest_26, true);
+                }
+                var validated_29 = X::AnyNull();
+                if X::AnyIsNull(map_value_25) { validated_29 = X::AnyNull(); }
+                else {
+                    if X::AnyKind(map_value_25) != X::AnyKindMap { return X::Any { .. }; }
+                    let count_30, count_valid_30 = X::AnyMapLen(map_value_25);
+                    if !count_valid_30 { return X::Any { .. }; }
+                    var integer_map_builder_30 = X::AnyIntegerMapBegin();
+                    var integer_map_positions_30 = dictionary<u64, i64> {};
+                    var integer_map_latest_30 = dictionary<u64, i64> {};
+                    for position_30 in count_30 {
+                        let key_any_30, value_any_30, entry_valid_30 = X::AnyMapEntry(map_value_25, position_30);
+                        if !entry_valid_30 { return X::Any { .. }; }
+                        var decoded_map_key_30: u64 = 0;
+                        var map_key_valid_30 = false;
+                        if X::AnyKind(key_any_30) == X::AnyKindString {
+                            let map_key_text_30, map_key_text_valid_30 = X::AnyAsString(key_any_30);
+                            if !map_key_text_valid_30 { return X::Any { .. }; }
+                            let parsed_text_key_30, parsed_text_key_valid_30 = parse_uint(map_key_text_30, 10);
+                            decoded_map_key_30 = parsed_text_key_30;
+                            map_key_valid_30 = parsed_text_key_valid_30;
+                        } else {
+                            let parsed_any_key_30, parsed_any_key_valid_30 = X::AnyAsUInt(key_any_30);
+                            decoded_map_key_30 = parsed_any_key_30;
+                            map_key_valid_30 = parsed_any_key_valid_30;
+                        }
+                        if !map_key_valid_30 { return X::Any { .. }; }
+                        if decoded_map_key_30 > 255 { return X::Any { .. }; }
+                        var encoded_map_value_30 = X::AnyNull();
+                        var map_value_30: u8[>..] = [];
+                        if !X::AnyIsNull(value_any_30) {
+                            let decoded_31, valid_31 = X::AnyAsString(value_any_30);
+                            if !valid_31 { return X::Any { .. }; }
+                            map_value_30 = str(decoded_31);
+                        }
+                        let encoded_32 = X::AnyString(map_value_30);
+                        encoded_map_value_30 = copy(encoded_32);
+                        if !X::AnyIntegerMapSetUInt(integer_map_builder_30, integer_map_positions_30, integer_map_latest_30, decoded_map_key_30, encoded_map_value_30) { return X::Any { .. }; }
+                    }
+                    validated_29 = X::AnyIntegerMapFinish(integer_map_builder_30, integer_map_positions_30, integer_map_latest_30, true);
+                }
+                let encoded_29 = copy(validated_29);
+                encoded_map_value_25 = copy(encoded_29);
+            }
+            if !X::AnyIntegerMapSetInt(integer_map_builder_25, integer_map_positions_25, integer_map_latest_25, decoded_map_key_25, encoded_map_value_25) { return X::Any { .. }; }
+        }
+        validated_24 = X::AnyIntegerMapFinish(integer_map_builder_25, integer_map_positions_25, integer_map_latest_25, false);
+    }
+    let encoded_24 = copy(validated_24);
+    let field_12 = encoded_24;
+    if !X::AnyMapAppendString(result, "nested", field_12) { return X::Any { .. }; }
+    var validated_33 = X::AnyNull();
+    if X::AnyIsNull(value.StringNested) { validated_33 = X::AnyNull(); }
+    else {
+        if X::AnyKind(value.StringNested) != X::AnyKindMap { return X::Any { .. }; }
+        let count_34, count_valid_34 = X::AnyMapLen(value.StringNested);
+        if !count_valid_34 { return X::Any { .. }; }
+        var string_map_builder_34 = X::AnyMapBegin();
+        for position_34 in count_34 {
+            let key_any_34, value_any_34, entry_valid_34 = X::AnyMapEntry(value.StringNested, position_34);
+            if !entry_valid_34 { return X::Any { .. }; }
+            let map_key_34, key_valid_34 = X::AnyAsString(key_any_34);
+            if !key_valid_34 { return X::Any { .. }; }
+            var encoded_map_value_34 = X::AnyNull();
+            if !X::AnyIsNull(value_any_34) {
+                var map_value_34: X::Any = X::AnyNull();
+                if X::AnyIsNull(value_any_34) { map_value_34 = X::AnyNull(); }
+                else {
+                    if X::AnyKind(value_any_34) != X::AnyKindMap { return X::Any { .. }; }
+                    let count_35, count_valid_35 = X::AnyMapLen(value_any_34);
+                    if !count_valid_35 { return X::Any { .. }; }
+                    var integer_map_builder_35 = X::AnyIntegerMapBegin();
+                    var integer_map_positions_35 = dictionary<u64, i64> {};
+                    var integer_map_latest_35 = dictionary<u64, i64> {};
+                    for position_35 in count_35 {
+                        let key_any_35, value_any_35, entry_valid_35 = X::AnyMapEntry(value_any_34, position_35);
+                        if !entry_valid_35 { return X::Any { .. }; }
+                        var decoded_map_key_35: u64 = 0;
+                        var map_key_valid_35 = false;
+                        if X::AnyKind(key_any_35) == X::AnyKindString {
+                            let map_key_text_35, map_key_text_valid_35 = X::AnyAsString(key_any_35);
+                            if !map_key_text_valid_35 { return X::Any { .. }; }
+                            let parsed_text_key_35, parsed_text_key_valid_35 = parse_uint(map_key_text_35, 10);
+                            decoded_map_key_35 = parsed_text_key_35;
+                            map_key_valid_35 = parsed_text_key_valid_35;
+                        } else {
+                            let parsed_any_key_35, parsed_any_key_valid_35 = X::AnyAsUInt(key_any_35);
+                            decoded_map_key_35 = parsed_any_key_35;
+                            map_key_valid_35 = parsed_any_key_valid_35;
+                        }
+                        if !map_key_valid_35 { return X::Any { .. }; }
+                        if decoded_map_key_35 > 255 { return X::Any { .. }; }
+                        var encoded_map_value_35 = X::AnyNull();
+                        var map_value_35: u8[>..] = [];
+                        if !X::AnyIsNull(value_any_35) {
+                            let decoded_36, valid_36 = X::AnyAsString(value_any_35);
+                            if !valid_36 { return X::Any { .. }; }
+                            map_value_35 = str(decoded_36);
+                        }
+                        let encoded_37 = X::AnyString(map_value_35);
+                        encoded_map_value_35 = copy(encoded_37);
+                        if !X::AnyIntegerMapSetUInt(integer_map_builder_35, integer_map_positions_35, integer_map_latest_35, decoded_map_key_35, encoded_map_value_35) { return X::Any { .. }; }
+                    }
+                    map_value_34 = X::AnyIntegerMapFinish(integer_map_builder_35, integer_map_positions_35, integer_map_latest_35, true);
+                }
+                var validated_38 = X::AnyNull();
+                if X::AnyIsNull(map_value_34) { validated_38 = X::AnyNull(); }
+                else {
+                    if X::AnyKind(map_value_34) != X::AnyKindMap { return X::Any { .. }; }
+                    let count_39, count_valid_39 = X::AnyMapLen(map_value_34);
+                    if !count_valid_39 { return X::Any { .. }; }
+                    var integer_map_builder_39 = X::AnyIntegerMapBegin();
+                    var integer_map_positions_39 = dictionary<u64, i64> {};
+                    var integer_map_latest_39 = dictionary<u64, i64> {};
+                    for position_39 in count_39 {
+                        let key_any_39, value_any_39, entry_valid_39 = X::AnyMapEntry(map_value_34, position_39);
+                        if !entry_valid_39 { return X::Any { .. }; }
+                        var decoded_map_key_39: u64 = 0;
+                        var map_key_valid_39 = false;
+                        if X::AnyKind(key_any_39) == X::AnyKindString {
+                            let map_key_text_39, map_key_text_valid_39 = X::AnyAsString(key_any_39);
+                            if !map_key_text_valid_39 { return X::Any { .. }; }
+                            let parsed_text_key_39, parsed_text_key_valid_39 = parse_uint(map_key_text_39, 10);
+                            decoded_map_key_39 = parsed_text_key_39;
+                            map_key_valid_39 = parsed_text_key_valid_39;
+                        } else {
+                            let parsed_any_key_39, parsed_any_key_valid_39 = X::AnyAsUInt(key_any_39);
+                            decoded_map_key_39 = parsed_any_key_39;
+                            map_key_valid_39 = parsed_any_key_valid_39;
+                        }
+                        if !map_key_valid_39 { return X::Any { .. }; }
+                        if decoded_map_key_39 > 255 { return X::Any { .. }; }
+                        var encoded_map_value_39 = X::AnyNull();
+                        var map_value_39: u8[>..] = [];
+                        if !X::AnyIsNull(value_any_39) {
+                            let decoded_40, valid_40 = X::AnyAsString(value_any_39);
+                            if !valid_40 { return X::Any { .. }; }
+                            map_value_39 = str(decoded_40);
+                        }
+                        let encoded_41 = X::AnyString(map_value_39);
+                        encoded_map_value_39 = copy(encoded_41);
+                        if !X::AnyIntegerMapSetUInt(integer_map_builder_39, integer_map_positions_39, integer_map_latest_39, decoded_map_key_39, encoded_map_value_39) { return X::Any { .. }; }
+                    }
+                    validated_38 = X::AnyIntegerMapFinish(integer_map_builder_39, integer_map_positions_39, integer_map_latest_39, true);
+                }
+                let encoded_38 = copy(validated_38);
+                encoded_map_value_34 = copy(encoded_38);
+            }
+            if !X::AnyMapAppendString(string_map_builder_34, map_key_34, encoded_map_value_34) { return X::Any { .. }; }
+        }
+        validated_33 = X::AnyMapFinish(string_map_builder_34);
+    }
+    let encoded_33 = copy(validated_33);
+    let field_13 = encoded_33;
+    if !X::AnyMapAppendString(result, "stringNested", field_13) { return X::Any { .. }; }
     return X::AnyMapFinish(result);
 }
 
@@ -175,6 +574,399 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
         if !valid_7 { return false; }
         mapped_7 = str(decoded_7);
     }
+    var mapped_8 = copy(out.Labels);
+    let item_8, found_8 = X::AnyMapGetString(value, "labels");
+    if found_8 {
+        if X::AnyIsNull(item_8) { mapped_8 = X::AnyNull(); }
+        else {
+            if X::AnyKind(item_8) != X::AnyKindMap { return false; }
+            let count_8, count_valid_8 = X::AnyMapLen(item_8);
+            if !count_valid_8 { return false; }
+            var integer_map_builder_8 = X::AnyIntegerMapBegin();
+            var integer_map_positions_8 = dictionary<u64, i64> {};
+            var integer_map_latest_8 = dictionary<u64, i64> {};
+            for position_8 in count_8 {
+                let key_any_8, value_any_8, entry_valid_8 = X::AnyMapEntry(item_8, position_8);
+                if !entry_valid_8 { return false; }
+                var decoded_map_key_8: i64 = 0;
+                var map_key_valid_8 = false;
+                if X::AnyKind(key_any_8) == X::AnyKindString {
+                    let map_key_text_8, map_key_text_valid_8 = X::AnyAsString(key_any_8);
+                    if !map_key_text_valid_8 { return false; }
+                    let parsed_text_key_8, parsed_text_key_valid_8 = parse_int(map_key_text_8, 10);
+                    decoded_map_key_8 = parsed_text_key_8;
+                    map_key_valid_8 = parsed_text_key_valid_8;
+                } else {
+                    let parsed_any_key_8, parsed_any_key_valid_8 = X::AnyAsInt(key_any_8);
+                    decoded_map_key_8 = parsed_any_key_8;
+                    map_key_valid_8 = parsed_any_key_valid_8;
+                }
+                if !map_key_valid_8 { return false; }
+                if decoded_map_key_8 < -32768 || decoded_map_key_8 > 32767 { return false; }
+                var encoded_map_value_8 = X::AnyNull();
+                var map_value_8: u8[>..] = [];
+                if !X::AnyIsNull(value_any_8) {
+                    let decoded_9, valid_9 = X::AnyAsString(value_any_8);
+                    if !valid_9 { return false; }
+                    map_value_8 = str(decoded_9);
+                }
+                let encoded_10 = X::AnyString(map_value_8);
+                encoded_map_value_8 = copy(encoded_10);
+                if !X::AnyIntegerMapSetInt(integer_map_builder_8, integer_map_positions_8, integer_map_latest_8, decoded_map_key_8, encoded_map_value_8) { return false; }
+            }
+            mapped_8 = X::AnyIntegerMapFinish(integer_map_builder_8, integer_map_positions_8, integer_map_latest_8, false);
+        }
+    }
+    var mapped_9 = copy(out.Flags);
+    let item_9, found_9 = X::AnyMapGetString(value, "flags");
+    if found_9 {
+        if X::AnyIsNull(item_9) { mapped_9 = X::AnyNull(); }
+        else {
+            if X::AnyKind(item_9) != X::AnyKindMap { return false; }
+            let count_11, count_valid_11 = X::AnyMapLen(item_9);
+            if !count_valid_11 { return false; }
+            var integer_map_builder_11 = X::AnyIntegerMapBegin();
+            var integer_map_positions_11 = dictionary<u64, i64> {};
+            var integer_map_latest_11 = dictionary<u64, i64> {};
+            for position_11 in count_11 {
+                let key_any_11, value_any_11, entry_valid_11 = X::AnyMapEntry(item_9, position_11);
+                if !entry_valid_11 { return false; }
+                var decoded_map_key_11: u64 = 0;
+                var map_key_valid_11 = false;
+                if X::AnyKind(key_any_11) == X::AnyKindString {
+                    let map_key_text_11, map_key_text_valid_11 = X::AnyAsString(key_any_11);
+                    if !map_key_text_valid_11 { return false; }
+                    let parsed_text_key_11, parsed_text_key_valid_11 = parse_uint(map_key_text_11, 10);
+                    decoded_map_key_11 = parsed_text_key_11;
+                    map_key_valid_11 = parsed_text_key_valid_11;
+                } else {
+                    let parsed_any_key_11, parsed_any_key_valid_11 = X::AnyAsUInt(key_any_11);
+                    decoded_map_key_11 = parsed_any_key_11;
+                    map_key_valid_11 = parsed_any_key_valid_11;
+                }
+                if !map_key_valid_11 { return false; }
+                if decoded_map_key_11 > 255 { return false; }
+                var encoded_map_value_11 = X::AnyNull();
+                var map_value_11: bool = false;
+                if !X::AnyIsNull(value_any_11) {
+                    let decoded_12, valid_12 = X::AnyAsBool(value_any_11);
+                    if !valid_12 { return false; }
+                    map_value_11 = decoded_12;
+                }
+                let encoded_13 = X::AnyBool(map_value_11);
+                encoded_map_value_11 = copy(encoded_13);
+                if !X::AnyIntegerMapSetUInt(integer_map_builder_11, integer_map_positions_11, integer_map_latest_11, decoded_map_key_11, encoded_map_value_11) { return false; }
+            }
+            mapped_9 = X::AnyIntegerMapFinish(integer_map_builder_11, integer_map_positions_11, integer_map_latest_11, true);
+        }
+    }
+    var mapped_10 = copy(out.WideSigned);
+    let item_10, found_10 = X::AnyMapGetString(value, "wideSigned");
+    if found_10 {
+        if X::AnyIsNull(item_10) { mapped_10 = X::AnyNull(); }
+        else {
+            if X::AnyKind(item_10) != X::AnyKindMap { return false; }
+            let count_14, count_valid_14 = X::AnyMapLen(item_10);
+            if !count_valid_14 { return false; }
+            var integer_map_builder_14 = X::AnyIntegerMapBegin();
+            var integer_map_positions_14 = dictionary<u64, i64> {};
+            var integer_map_latest_14 = dictionary<u64, i64> {};
+            for position_14 in count_14 {
+                let key_any_14, value_any_14, entry_valid_14 = X::AnyMapEntry(item_10, position_14);
+                if !entry_valid_14 { return false; }
+                var decoded_map_key_14: i64 = 0;
+                var map_key_valid_14 = false;
+                if X::AnyKind(key_any_14) == X::AnyKindString {
+                    let map_key_text_14, map_key_text_valid_14 = X::AnyAsString(key_any_14);
+                    if !map_key_text_valid_14 { return false; }
+                    let parsed_text_key_14, parsed_text_key_valid_14 = parse_int(map_key_text_14, 10);
+                    decoded_map_key_14 = parsed_text_key_14;
+                    map_key_valid_14 = parsed_text_key_valid_14;
+                } else {
+                    let parsed_any_key_14, parsed_any_key_valid_14 = X::AnyAsInt(key_any_14);
+                    decoded_map_key_14 = parsed_any_key_14;
+                    map_key_valid_14 = parsed_any_key_valid_14;
+                }
+                if !map_key_valid_14 { return false; }
+                var encoded_map_value_14 = X::AnyNull();
+                var map_value_14: u8[>..] = [];
+                if !X::AnyIsNull(value_any_14) {
+                    let decoded_15, valid_15 = X::AnyAsString(value_any_14);
+                    if !valid_15 { return false; }
+                    map_value_14 = str(decoded_15);
+                }
+                let encoded_16 = X::AnyString(map_value_14);
+                encoded_map_value_14 = copy(encoded_16);
+                if !X::AnyIntegerMapSetInt(integer_map_builder_14, integer_map_positions_14, integer_map_latest_14, decoded_map_key_14, encoded_map_value_14) { return false; }
+            }
+            mapped_10 = X::AnyIntegerMapFinish(integer_map_builder_14, integer_map_positions_14, integer_map_latest_14, false);
+        }
+    }
+    var mapped_11 = copy(out.WideUnsigned);
+    let item_11, found_11 = X::AnyMapGetString(value, "wideUnsigned");
+    if found_11 {
+        if X::AnyIsNull(item_11) { mapped_11 = X::AnyNull(); }
+        else {
+            if X::AnyKind(item_11) != X::AnyKindMap { return false; }
+            let count_17, count_valid_17 = X::AnyMapLen(item_11);
+            if !count_valid_17 { return false; }
+            var integer_map_builder_17 = X::AnyIntegerMapBegin();
+            var integer_map_positions_17 = dictionary<u64, i64> {};
+            var integer_map_latest_17 = dictionary<u64, i64> {};
+            for position_17 in count_17 {
+                let key_any_17, value_any_17, entry_valid_17 = X::AnyMapEntry(item_11, position_17);
+                if !entry_valid_17 { return false; }
+                var decoded_map_key_17: u64 = 0;
+                var map_key_valid_17 = false;
+                if X::AnyKind(key_any_17) == X::AnyKindString {
+                    let map_key_text_17, map_key_text_valid_17 = X::AnyAsString(key_any_17);
+                    if !map_key_text_valid_17 { return false; }
+                    let parsed_text_key_17, parsed_text_key_valid_17 = parse_uint(map_key_text_17, 10);
+                    decoded_map_key_17 = parsed_text_key_17;
+                    map_key_valid_17 = parsed_text_key_valid_17;
+                } else {
+                    let parsed_any_key_17, parsed_any_key_valid_17 = X::AnyAsUInt(key_any_17);
+                    decoded_map_key_17 = parsed_any_key_17;
+                    map_key_valid_17 = parsed_any_key_valid_17;
+                }
+                if !map_key_valid_17 { return false; }
+                var encoded_map_value_17 = X::AnyNull();
+                var map_value_17: u8[>..] = [];
+                if !X::AnyIsNull(value_any_17) {
+                    let decoded_18, valid_18 = X::AnyAsString(value_any_17);
+                    if !valid_18 { return false; }
+                    map_value_17 = str(decoded_18);
+                }
+                let encoded_19 = X::AnyString(map_value_17);
+                encoded_map_value_17 = copy(encoded_19);
+                if !X::AnyIntegerMapSetUInt(integer_map_builder_17, integer_map_positions_17, integer_map_latest_17, decoded_map_key_17, encoded_map_value_17) { return false; }
+            }
+            mapped_11 = X::AnyIntegerMapFinish(integer_map_builder_17, integer_map_positions_17, integer_map_latest_17, true);
+        }
+    }
+    var mapped_12 = copy(out.Nested);
+    let item_12, found_12 = X::AnyMapGetString(value, "nested");
+    if found_12 {
+        if X::AnyIsNull(item_12) { mapped_12 = X::AnyNull(); }
+        else {
+            if X::AnyKind(item_12) != X::AnyKindMap { return false; }
+            let count_20, count_valid_20 = X::AnyMapLen(item_12);
+            if !count_valid_20 { return false; }
+            var integer_map_builder_20 = X::AnyIntegerMapBegin();
+            var integer_map_positions_20 = dictionary<u64, i64> {};
+            var integer_map_latest_20 = dictionary<u64, i64> {};
+            for position_20 in count_20 {
+                let key_any_20, value_any_20, entry_valid_20 = X::AnyMapEntry(item_12, position_20);
+                if !entry_valid_20 { return false; }
+                var decoded_map_key_20: i64 = 0;
+                var map_key_valid_20 = false;
+                if X::AnyKind(key_any_20) == X::AnyKindString {
+                    let map_key_text_20, map_key_text_valid_20 = X::AnyAsString(key_any_20);
+                    if !map_key_text_valid_20 { return false; }
+                    let parsed_text_key_20, parsed_text_key_valid_20 = parse_int(map_key_text_20, 10);
+                    decoded_map_key_20 = parsed_text_key_20;
+                    map_key_valid_20 = parsed_text_key_valid_20;
+                } else {
+                    let parsed_any_key_20, parsed_any_key_valid_20 = X::AnyAsInt(key_any_20);
+                    decoded_map_key_20 = parsed_any_key_20;
+                    map_key_valid_20 = parsed_any_key_valid_20;
+                }
+                if !map_key_valid_20 { return false; }
+                if decoded_map_key_20 < -32768 || decoded_map_key_20 > 32767 { return false; }
+                var encoded_map_value_20 = X::AnyNull();
+                if !X::AnyIsNull(value_any_20) {
+                    var map_value_20: X::Any = X::AnyNull();
+                    if X::AnyIsNull(value_any_20) { map_value_20 = X::AnyNull(); }
+                    else {
+                        if X::AnyKind(value_any_20) != X::AnyKindMap { return false; }
+                        let count_21, count_valid_21 = X::AnyMapLen(value_any_20);
+                        if !count_valid_21 { return false; }
+                        var integer_map_builder_21 = X::AnyIntegerMapBegin();
+                        var integer_map_positions_21 = dictionary<u64, i64> {};
+                        var integer_map_latest_21 = dictionary<u64, i64> {};
+                        for position_21 in count_21 {
+                            let key_any_21, value_any_21, entry_valid_21 = X::AnyMapEntry(value_any_20, position_21);
+                            if !entry_valid_21 { return false; }
+                            var decoded_map_key_21: u64 = 0;
+                            var map_key_valid_21 = false;
+                            if X::AnyKind(key_any_21) == X::AnyKindString {
+                                let map_key_text_21, map_key_text_valid_21 = X::AnyAsString(key_any_21);
+                                if !map_key_text_valid_21 { return false; }
+                                let parsed_text_key_21, parsed_text_key_valid_21 = parse_uint(map_key_text_21, 10);
+                                decoded_map_key_21 = parsed_text_key_21;
+                                map_key_valid_21 = parsed_text_key_valid_21;
+                            } else {
+                                let parsed_any_key_21, parsed_any_key_valid_21 = X::AnyAsUInt(key_any_21);
+                                decoded_map_key_21 = parsed_any_key_21;
+                                map_key_valid_21 = parsed_any_key_valid_21;
+                            }
+                            if !map_key_valid_21 { return false; }
+                            if decoded_map_key_21 > 255 { return false; }
+                            var encoded_map_value_21 = X::AnyNull();
+                            var map_value_21: u8[>..] = [];
+                            if !X::AnyIsNull(value_any_21) {
+                                let decoded_22, valid_22 = X::AnyAsString(value_any_21);
+                                if !valid_22 { return false; }
+                                map_value_21 = str(decoded_22);
+                            }
+                            let encoded_23 = X::AnyString(map_value_21);
+                            encoded_map_value_21 = copy(encoded_23);
+                            if !X::AnyIntegerMapSetUInt(integer_map_builder_21, integer_map_positions_21, integer_map_latest_21, decoded_map_key_21, encoded_map_value_21) { return false; }
+                        }
+                        map_value_20 = X::AnyIntegerMapFinish(integer_map_builder_21, integer_map_positions_21, integer_map_latest_21, true);
+                    }
+                    var validated_24 = X::AnyNull();
+                    if X::AnyIsNull(map_value_20) { validated_24 = X::AnyNull(); }
+                    else {
+                        if X::AnyKind(map_value_20) != X::AnyKindMap { return false; }
+                        let count_25, count_valid_25 = X::AnyMapLen(map_value_20);
+                        if !count_valid_25 { return false; }
+                        var integer_map_builder_25 = X::AnyIntegerMapBegin();
+                        var integer_map_positions_25 = dictionary<u64, i64> {};
+                        var integer_map_latest_25 = dictionary<u64, i64> {};
+                        for position_25 in count_25 {
+                            let key_any_25, value_any_25, entry_valid_25 = X::AnyMapEntry(map_value_20, position_25);
+                            if !entry_valid_25 { return false; }
+                            var decoded_map_key_25: u64 = 0;
+                            var map_key_valid_25 = false;
+                            if X::AnyKind(key_any_25) == X::AnyKindString {
+                                let map_key_text_25, map_key_text_valid_25 = X::AnyAsString(key_any_25);
+                                if !map_key_text_valid_25 { return false; }
+                                let parsed_text_key_25, parsed_text_key_valid_25 = parse_uint(map_key_text_25, 10);
+                                decoded_map_key_25 = parsed_text_key_25;
+                                map_key_valid_25 = parsed_text_key_valid_25;
+                            } else {
+                                let parsed_any_key_25, parsed_any_key_valid_25 = X::AnyAsUInt(key_any_25);
+                                decoded_map_key_25 = parsed_any_key_25;
+                                map_key_valid_25 = parsed_any_key_valid_25;
+                            }
+                            if !map_key_valid_25 { return false; }
+                            if decoded_map_key_25 > 255 { return false; }
+                            var encoded_map_value_25 = X::AnyNull();
+                            var map_value_25: u8[>..] = [];
+                            if !X::AnyIsNull(value_any_25) {
+                                let decoded_26, valid_26 = X::AnyAsString(value_any_25);
+                                if !valid_26 { return false; }
+                                map_value_25 = str(decoded_26);
+                            }
+                            let encoded_27 = X::AnyString(map_value_25);
+                            encoded_map_value_25 = copy(encoded_27);
+                            if !X::AnyIntegerMapSetUInt(integer_map_builder_25, integer_map_positions_25, integer_map_latest_25, decoded_map_key_25, encoded_map_value_25) { return false; }
+                        }
+                        validated_24 = X::AnyIntegerMapFinish(integer_map_builder_25, integer_map_positions_25, integer_map_latest_25, true);
+                    }
+                    let encoded_24 = copy(validated_24);
+                    encoded_map_value_20 = copy(encoded_24);
+                }
+                if !X::AnyIntegerMapSetInt(integer_map_builder_20, integer_map_positions_20, integer_map_latest_20, decoded_map_key_20, encoded_map_value_20) { return false; }
+            }
+            mapped_12 = X::AnyIntegerMapFinish(integer_map_builder_20, integer_map_positions_20, integer_map_latest_20, false);
+        }
+    }
+    var mapped_13 = copy(out.StringNested);
+    let item_13, found_13 = X::AnyMapGetString(value, "stringNested");
+    if found_13 {
+        if X::AnyIsNull(item_13) { mapped_13 = X::AnyNull(); }
+        else {
+            if X::AnyKind(item_13) != X::AnyKindMap { return false; }
+            let count_28, count_valid_28 = X::AnyMapLen(item_13);
+            if !count_valid_28 { return false; }
+            var string_map_builder_28 = X::AnyMapBegin();
+            for position_28 in count_28 {
+                let key_any_28, value_any_28, entry_valid_28 = X::AnyMapEntry(item_13, position_28);
+                if !entry_valid_28 { return false; }
+                let map_key_28, key_valid_28 = X::AnyAsString(key_any_28);
+                if !key_valid_28 { return false; }
+                var encoded_map_value_28 = X::AnyNull();
+                if !X::AnyIsNull(value_any_28) {
+                    var map_value_28: X::Any = X::AnyNull();
+                    if X::AnyIsNull(value_any_28) { map_value_28 = X::AnyNull(); }
+                    else {
+                        if X::AnyKind(value_any_28) != X::AnyKindMap { return false; }
+                        let count_29, count_valid_29 = X::AnyMapLen(value_any_28);
+                        if !count_valid_29 { return false; }
+                        var integer_map_builder_29 = X::AnyIntegerMapBegin();
+                        var integer_map_positions_29 = dictionary<u64, i64> {};
+                        var integer_map_latest_29 = dictionary<u64, i64> {};
+                        for position_29 in count_29 {
+                            let key_any_29, value_any_29, entry_valid_29 = X::AnyMapEntry(value_any_28, position_29);
+                            if !entry_valid_29 { return false; }
+                            var decoded_map_key_29: u64 = 0;
+                            var map_key_valid_29 = false;
+                            if X::AnyKind(key_any_29) == X::AnyKindString {
+                                let map_key_text_29, map_key_text_valid_29 = X::AnyAsString(key_any_29);
+                                if !map_key_text_valid_29 { return false; }
+                                let parsed_text_key_29, parsed_text_key_valid_29 = parse_uint(map_key_text_29, 10);
+                                decoded_map_key_29 = parsed_text_key_29;
+                                map_key_valid_29 = parsed_text_key_valid_29;
+                            } else {
+                                let parsed_any_key_29, parsed_any_key_valid_29 = X::AnyAsUInt(key_any_29);
+                                decoded_map_key_29 = parsed_any_key_29;
+                                map_key_valid_29 = parsed_any_key_valid_29;
+                            }
+                            if !map_key_valid_29 { return false; }
+                            if decoded_map_key_29 > 255 { return false; }
+                            var encoded_map_value_29 = X::AnyNull();
+                            var map_value_29: u8[>..] = [];
+                            if !X::AnyIsNull(value_any_29) {
+                                let decoded_30, valid_30 = X::AnyAsString(value_any_29);
+                                if !valid_30 { return false; }
+                                map_value_29 = str(decoded_30);
+                            }
+                            let encoded_31 = X::AnyString(map_value_29);
+                            encoded_map_value_29 = copy(encoded_31);
+                            if !X::AnyIntegerMapSetUInt(integer_map_builder_29, integer_map_positions_29, integer_map_latest_29, decoded_map_key_29, encoded_map_value_29) { return false; }
+                        }
+                        map_value_28 = X::AnyIntegerMapFinish(integer_map_builder_29, integer_map_positions_29, integer_map_latest_29, true);
+                    }
+                    var validated_32 = X::AnyNull();
+                    if X::AnyIsNull(map_value_28) { validated_32 = X::AnyNull(); }
+                    else {
+                        if X::AnyKind(map_value_28) != X::AnyKindMap { return false; }
+                        let count_33, count_valid_33 = X::AnyMapLen(map_value_28);
+                        if !count_valid_33 { return false; }
+                        var integer_map_builder_33 = X::AnyIntegerMapBegin();
+                        var integer_map_positions_33 = dictionary<u64, i64> {};
+                        var integer_map_latest_33 = dictionary<u64, i64> {};
+                        for position_33 in count_33 {
+                            let key_any_33, value_any_33, entry_valid_33 = X::AnyMapEntry(map_value_28, position_33);
+                            if !entry_valid_33 { return false; }
+                            var decoded_map_key_33: u64 = 0;
+                            var map_key_valid_33 = false;
+                            if X::AnyKind(key_any_33) == X::AnyKindString {
+                                let map_key_text_33, map_key_text_valid_33 = X::AnyAsString(key_any_33);
+                                if !map_key_text_valid_33 { return false; }
+                                let parsed_text_key_33, parsed_text_key_valid_33 = parse_uint(map_key_text_33, 10);
+                                decoded_map_key_33 = parsed_text_key_33;
+                                map_key_valid_33 = parsed_text_key_valid_33;
+                            } else {
+                                let parsed_any_key_33, parsed_any_key_valid_33 = X::AnyAsUInt(key_any_33);
+                                decoded_map_key_33 = parsed_any_key_33;
+                                map_key_valid_33 = parsed_any_key_valid_33;
+                            }
+                            if !map_key_valid_33 { return false; }
+                            if decoded_map_key_33 > 255 { return false; }
+                            var encoded_map_value_33 = X::AnyNull();
+                            var map_value_33: u8[>..] = [];
+                            if !X::AnyIsNull(value_any_33) {
+                                let decoded_34, valid_34 = X::AnyAsString(value_any_33);
+                                if !valid_34 { return false; }
+                                map_value_33 = str(decoded_34);
+                            }
+                            let encoded_35 = X::AnyString(map_value_33);
+                            encoded_map_value_33 = copy(encoded_35);
+                            if !X::AnyIntegerMapSetUInt(integer_map_builder_33, integer_map_positions_33, integer_map_latest_33, decoded_map_key_33, encoded_map_value_33) { return false; }
+                        }
+                        validated_32 = X::AnyIntegerMapFinish(integer_map_builder_33, integer_map_positions_33, integer_map_latest_33, true);
+                    }
+                    let encoded_32 = copy(validated_32);
+                    encoded_map_value_28 = copy(encoded_32);
+                }
+                if !X::AnyMapAppendString(string_map_builder_28, map_key_28, encoded_map_value_28) { return false; }
+            }
+            mapped_13 = X::AnyMapFinish(string_map_builder_28);
+        }
+    }
     out.Details = copy(mapped_0);
     out.Preferences = copy(mapped_1);
     out.hasPreferences = present_1;
@@ -184,6 +976,12 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
     out.Score = mapped_5;
     out.Name = copy(mapped_6);
     out.Data = copy(mapped_7);
+    out.Labels = copy(mapped_8);
+    out.Flags = copy(mapped_9);
+    out.WideSigned = copy(mapped_10);
+    out.WideUnsigned = copy(mapped_11);
+    out.Nested = copy(mapped_12);
+    out.StringNested = copy(mapped_13);
     return true;
 }
 
@@ -204,6 +1002,48 @@ fn main() {
     source.Data.push(0);
     source.Data.push(255);
 
+    var labels_builder = X::AnyMapBegin();
+    let negative_label = X::AnyString("negative");
+    let positive_label = X::AnyString("positive");
+    assert(X::AnyMapAppendInt(labels_builder, -7, negative_label));
+    assert(X::AnyMapAppendInt(labels_builder, 12, positive_label));
+    source.Labels = X::AnyMapFinish(labels_builder);
+
+    var flags_builder = X::AnyMapBegin();
+    let false_flag = X::AnyBool(false);
+    let true_flag = X::AnyBool(true);
+    assert(X::AnyMapAppendUInt(flags_builder, 0, false_flag));
+    assert(X::AnyMapAppendUInt(flags_builder, 255, true_flag));
+    source.Flags = X::AnyMapFinish(flags_builder);
+
+    var wide_signed_builder = X::AnyMapBegin();
+    let minimum_signed = X::AnyString("min");
+    let maximum_signed = X::AnyString("max");
+    assert(X::AnyMapAppendInt(wide_signed_builder, -9223372036854775808, minimum_signed));
+    assert(X::AnyMapAppendInt(wide_signed_builder, 9223372036854775807, maximum_signed));
+    source.WideSigned = X::AnyMapFinish(wide_signed_builder);
+
+    var wide_unsigned_builder = X::AnyMapBegin();
+    let maximum_unsigned = X::AnyString("max");
+    assert(X::AnyMapAppendUInt(wide_unsigned_builder, 18446744073709551615, maximum_unsigned));
+    source.WideUnsigned = X::AnyMapFinish(wide_unsigned_builder);
+
+    var nested_inner_builder = X::AnyIntegerMapBegin();
+    var nested_inner_first = dictionary<u64, i64> {};
+    var nested_inner_latest = dictionary<u64, i64> {};
+    let nested_leaf = X::AnyString("leaf");
+    assert(X::AnyIntegerMapSetUInt(nested_inner_builder, nested_inner_first, nested_inner_latest, 2, nested_leaf));
+    let nested_inner = X::AnyIntegerMapFinish(nested_inner_builder, nested_inner_first, nested_inner_latest, true);
+    var nested_outer_builder = X::AnyIntegerMapBegin();
+    var nested_outer_first = dictionary<u64, i64> {};
+    var nested_outer_latest = dictionary<u64, i64> {};
+    assert(X::AnyIntegerMapSetInt(nested_outer_builder, nested_outer_first, nested_outer_latest, -3, nested_inner));
+    source.Nested = X::AnyIntegerMapFinish(nested_outer_builder, nested_outer_first, nested_outer_latest, false);
+
+    let string_nested_json, string_nested_valid = X::AnyMapFromJson("{\"outer\":{\"3\":\"nested leaf\"}}");
+    assert(string_nested_valid);
+    source.StringNested = copy(string_nested_json);
+
     let value = AccountRecordToAny(source);
     assert(X::AnyKind(value) == X::AnyKindMap);
     let details, details_found = X::AnyMapGetString(value, "details");
@@ -219,6 +1059,50 @@ fn main() {
     let data_bytes, data_valid = X::AnyAsBinary(data_value);
     assert(data_found && data_valid && data_bytes.len == 2);
     assert(data_bytes[0] == 0 && data_bytes[1] == 255);
+    let labels, labels_found = X::AnyMapGetString(value, "labels");
+    let negative_label_value, negative_label_found = X::AnyMapGetInt(labels, -7);
+    let negative_label_text, negative_label_text_ok = X::AnyAsString(negative_label_value);
+    let flags, flags_found = X::AnyMapGetString(value, "flags");
+    let flags_count, flags_count_ok = X::AnyMapLen(flags);
+    let first_flag_key, first_flag_value, first_flag_ok = X::AnyMapEntry(flags, 0);
+    let second_flag_key, second_flag_value, second_flag_ok = X::AnyMapEntry(flags, 1);
+    let first_flag_number, first_flag_number_ok = X::AnyAsUInt(first_flag_key);
+    let first_flag_bool, first_flag_bool_ok = X::AnyAsBool(first_flag_value);
+    let second_flag_number, second_flag_number_ok = X::AnyAsUInt(second_flag_key);
+    let second_flag_bool, second_flag_bool_ok = X::AnyAsBool(second_flag_value);
+    assert(labels_found && negative_label_found && negative_label_text_ok && negative_label_text == "negative");
+    assert(flags_found && flags_count_ok && flags_count == 2);
+    assert(first_flag_ok && first_flag_number_ok && first_flag_number == 0);
+    assert(first_flag_bool_ok && !first_flag_bool);
+    assert(second_flag_ok && second_flag_number_ok && second_flag_number == 255);
+    assert(second_flag_bool_ok && second_flag_bool);
+    let wide_signed, wide_signed_found = X::AnyMapGetString(value, "wideSigned");
+    let minimum_signed_key_any, _, minimum_signed_found = X::AnyMapEntry(wide_signed, 0);
+    let minimum_signed_key, minimum_signed_key_ok = X::AnyAsInt(minimum_signed_key_any);
+    assert(wide_signed_found && minimum_signed_found && minimum_signed_key_ok);
+    assert(minimum_signed_key == -9223372036854775808);
+    let wide_unsigned, wide_unsigned_found = X::AnyMapGetString(value, "wideUnsigned");
+    let maximum_unsigned_key, maximum_unsigned_value, maximum_unsigned_found = X::AnyMapEntry(wide_unsigned, 0);
+    let maximum_unsigned_number, maximum_unsigned_number_ok = X::AnyAsUInt(maximum_unsigned_key);
+    let maximum_unsigned_text, maximum_unsigned_text_ok = X::AnyAsString(maximum_unsigned_value);
+    assert(wide_unsigned_found && maximum_unsigned_found && maximum_unsigned_number_ok);
+    assert(maximum_unsigned_number == 18446744073709551615);
+    assert(maximum_unsigned_text_ok && maximum_unsigned_text == "max");
+    let nested, nested_found = X::AnyMapGetString(value, "nested");
+    let nested_inner, nested_inner_found = X::AnyMapGetInt(nested, -3);
+    let nested_key, nested_value, nested_entry_ok = X::AnyMapEntry(nested_inner, 0);
+    let nested_key_value, nested_key_ok = X::AnyAsUInt(nested_key);
+    let nested_text, nested_text_ok = X::AnyAsString(nested_value);
+    assert(nested_found && nested_inner_found && nested_entry_ok && nested_key_ok && nested_key_value == 2);
+    assert(nested_text_ok && nested_text == "leaf");
+    let string_nested, string_nested_found = X::AnyMapGetString(value, "stringNested");
+    let string_nested_inner, string_nested_inner_found = X::AnyMapGetString(string_nested, "outer");
+    let string_nested_key, string_nested_value, string_nested_entry_found = X::AnyMapEntry(string_nested_inner, 0);
+    let string_nested_key_value, string_nested_key_ok = X::AnyAsUInt(string_nested_key);
+    let string_nested_text, string_nested_text_ok = X::AnyAsString(string_nested_value);
+    assert(string_nested_found && string_nested_inner_found && string_nested_entry_found);
+    assert(string_nested_key_ok && string_nested_key_value == 3);
+    assert(string_nested_text_ok && string_nested_text == "nested leaf");
 
     var decoded = AccountRecord { .. };
     assert(AccountRecordFromAny(value, decoded));
@@ -227,6 +1111,13 @@ fn main() {
     assert(decoded.ID == source.ID && decoded.Small == source.Small);
     assert(decoded.Active && decoded.Score == source.Score && decoded.Name == source.Name);
     assert(decoded.Data.len == 2 && decoded.Data[0] == 0 && decoded.Data[1] == 255);
+    let decoded_label, decoded_label_found = X::AnyMapGetInt(decoded.Labels, 12);
+    let decoded_label_text, decoded_label_text_ok = X::AnyAsString(decoded_label);
+    assert(decoded_label_found && decoded_label_text_ok && decoded_label_text == "positive");
+    let decoded_wide_signed_key_any, _, decoded_wide_signed_found = X::AnyMapEntry(decoded.WideSigned, 1);
+    let decoded_wide_signed_key, decoded_wide_signed_key_ok = X::AnyAsInt(decoded_wide_signed_key_any);
+    assert(decoded_wide_signed_found && decoded_wide_signed_key_ok);
+    assert(decoded_wide_signed_key == 9223372036854775807);
 
     let patch, patch_valid = X::AnyMapFromJson(
         "{\"id\":18446744073709551615,\"displayName\":null,\"small\":-5,\"active\":false,\"unknown\":true}",
@@ -234,6 +1125,101 @@ fn main() {
     assert(patch_valid && AccountRecordFromAny(patch, decoded));
     assert(decoded.ID == 18446744073709551615 && decoded.Small == -5 && !decoded.Active);
     assert(decoded.Name == "Ada Lovelace" && decoded.Data.len == 2 && decoded.Score == source.Score);
+
+    let integer_maps, integer_maps_valid = X::AnyMapFromJson(
+        "{\"labels\":{\"-7\":\"negative\",\"12\":\"positive\"},\"flags\":{\"0\":false,\"255\":true},\"wideSigned\":{\"-9223372036854775808\":\"min\",\"9223372036854775807\":\"max\"},\"wideUnsigned\":{\"18446744073709551615\":\"max\"},\"nested\":{\"-3\":{\"2\":\"leaf\"}},\"stringNested\":{\"outer\":{\"3\":\"nested leaf\"}}}",
+    );
+    var decoded_integer_maps = AccountRecord { .. };
+    assert(integer_maps_valid && AccountRecordFromAny(integer_maps, decoded_integer_maps));
+    let decoded_flags_key, decoded_flags_value, decoded_flags_entry_ok = X::AnyMapEntry(decoded_integer_maps.Flags, 1);
+    let decoded_flags_number, decoded_flags_number_ok = X::AnyAsUInt(decoded_flags_key);
+    let decoded_flags_bool, decoded_flags_bool_ok = X::AnyAsBool(decoded_flags_value);
+    assert(decoded_flags_entry_ok && decoded_flags_number_ok && decoded_flags_number == 255);
+    assert(decoded_flags_bool_ok && decoded_flags_bool);
+    let decoded_wide_unsigned_key, decoded_wide_unsigned_value, decoded_wide_unsigned_entry_ok = X::AnyMapEntry(decoded_integer_maps.WideUnsigned, 0);
+    let decoded_wide_unsigned_number, decoded_wide_unsigned_number_ok = X::AnyAsUInt(decoded_wide_unsigned_key);
+    let decoded_wide_unsigned_text, decoded_wide_unsigned_text_ok = X::AnyAsString(decoded_wide_unsigned_value);
+    assert(decoded_wide_unsigned_entry_ok && decoded_wide_unsigned_number_ok);
+    assert(decoded_wide_unsigned_number == 18446744073709551615);
+    assert(decoded_wide_unsigned_text_ok && decoded_wide_unsigned_text == "max");
+    let decoded_nested_inner, decoded_nested_found = X::AnyMapGetInt(decoded_integer_maps.Nested, -3);
+    let decoded_nested_key, decoded_nested_leaf, decoded_nested_entry_found = X::AnyMapEntry(decoded_nested_inner, 0);
+    let decoded_nested_key_value, decoded_nested_key_ok = X::AnyAsUInt(decoded_nested_key);
+    let decoded_nested_text, decoded_nested_text_ok = X::AnyAsString(decoded_nested_leaf);
+    assert(decoded_nested_found && decoded_nested_entry_found && decoded_nested_key_ok && decoded_nested_key_value == 2);
+    assert(decoded_nested_text_ok);
+    assert(decoded_nested_text == "leaf");
+    let decoded_string_nested_inner, decoded_string_nested_found = X::AnyMapGetString(decoded_integer_maps.StringNested, "outer");
+    let decoded_string_nested_key, decoded_string_nested_value, decoded_string_nested_entry_found = X::AnyMapEntry(decoded_string_nested_inner, 0);
+    let decoded_string_nested_key_value, decoded_string_nested_key_ok = X::AnyAsUInt(decoded_string_nested_key);
+    let decoded_string_nested_text, decoded_string_nested_text_ok = X::AnyAsString(decoded_string_nested_value);
+    assert(decoded_string_nested_found && decoded_string_nested_entry_found && decoded_string_nested_key_ok);
+    assert(decoded_string_nested_key_value == 3 && decoded_string_nested_text_ok);
+    assert(decoded_string_nested_text == "nested leaf");
+
+    let null_integer_map_values, null_integer_map_values_valid = X::AnyMapFromJson(
+        "{\"labels\":{\"3\":null},\"flags\":{\"9\":null}}",
+    );
+    var decoded_null_integer_map_values = AccountRecord { .. };
+    assert(null_integer_map_values_valid && AccountRecordFromAny(null_integer_map_values, decoded_null_integer_map_values));
+    let null_string_value, null_string_found = X::AnyMapGetInt(decoded_null_integer_map_values.Labels, 3);
+    let null_string_text, null_string_text_ok = X::AnyAsString(null_string_value);
+    let null_bool_key, null_bool_value, null_bool_found = X::AnyMapEntry(decoded_null_integer_map_values.Flags, 0);
+    let null_bool_key_value, null_bool_key_ok = X::AnyAsUInt(null_bool_key);
+    let null_bool, null_bool_ok = X::AnyAsBool(null_bool_value);
+    assert(null_string_found && null_string_text_ok && null_string_text.len == 0);
+    assert(null_bool_found && null_bool_key_ok && null_bool_key_value == 9);
+    assert(null_bool_ok && !null_bool);
+
+    let duplicate_integer_keys, duplicate_integer_keys_valid = X::AnyMapFromJson(
+        "{\"labels\":{\"1\":\"first\",\"01\":\"middle\",\"+1\":\"last\"}}",
+    );
+    var decoded_duplicate_integer_keys = AccountRecord { .. };
+    assert(duplicate_integer_keys_valid && AccountRecordFromAny(duplicate_integer_keys, decoded_duplicate_integer_keys));
+    let duplicate_labels_count, duplicate_labels_count_ok = X::AnyMapLen(decoded_duplicate_integer_keys.Labels);
+    let duplicate_labels_value, duplicate_labels_found = X::AnyMapGetInt(decoded_duplicate_integer_keys.Labels, 1);
+    let duplicate_labels_text, duplicate_labels_text_ok = X::AnyAsString(duplicate_labels_value);
+    assert(duplicate_labels_count_ok && duplicate_labels_count == 1);
+    assert(duplicate_labels_found && duplicate_labels_text_ok && duplicate_labels_text == "last");
+
+    var preserved_integer_map = AccountRecord { .. };
+    let preserved_label = X::AnyString("kept");
+    var preserved_labels_builder = X::AnyMapBegin();
+    assert(X::AnyMapAppendInt(preserved_labels_builder, 5, preserved_label));
+    preserved_integer_map.Labels = X::AnyMapFinish(preserved_labels_builder);
+    preserved_integer_map.ID = 99;
+    let invalid_integer_key, invalid_integer_key_valid = X::AnyMapFromJson(
+        "{\"id\":7,\"labels\":{\"not-an-int\":\"bad\"}}",
+    );
+    assert(invalid_integer_key_valid && !AccountRecordFromAny(invalid_integer_key, preserved_integer_map));
+    let preserved_label_value, preserved_label_found = X::AnyMapGetInt(preserved_integer_map.Labels, 5);
+    let preserved_label_text, preserved_label_text_ok = X::AnyAsString(preserved_label_value);
+    assert(preserved_integer_map.ID == 99 && preserved_label_found && preserved_label_text_ok && preserved_label_text == "kept");
+
+    let signed_integer_overflow, signed_integer_overflow_valid = X::AnyMapFromJson(
+        "{\"labels\":{\"32768\":\"too large\"}}",
+    );
+    let unsigned_negative, unsigned_negative_valid = X::AnyMapFromJson(
+        "{\"flags\":{\"-1\":true}}",
+    );
+    let unsigned_overflow, unsigned_overflow_valid = X::AnyMapFromJson(
+        "{\"flags\":{\"256\":true}}",
+    );
+    let wide_signed_overflow, wide_signed_overflow_valid = X::AnyMapFromJson(
+        "{\"wideSigned\":{\"9223372036854775808\":\"too large\"}}",
+    );
+    let wide_unsigned_overflow, wide_unsigned_overflow_valid = X::AnyMapFromJson(
+        "{\"wideUnsigned\":{\"18446744073709551616\":\"too large\"}}",
+    );
+    assert(signed_integer_overflow_valid && !AccountRecordFromAny(signed_integer_overflow, preserved_integer_map));
+    assert(unsigned_negative_valid && !AccountRecordFromAny(unsigned_negative, preserved_integer_map));
+    assert(unsigned_overflow_valid && !AccountRecordFromAny(unsigned_overflow, preserved_integer_map));
+    assert(wide_signed_overflow_valid && !AccountRecordFromAny(wide_signed_overflow, preserved_integer_map));
+    assert(wide_unsigned_overflow_valid && !AccountRecordFromAny(wide_unsigned_overflow, preserved_integer_map));
+    let preserved_after_invalid, preserved_after_invalid_found = X::AnyMapGetInt(preserved_integer_map.Labels, 5);
+    let preserved_after_invalid_text, preserved_after_invalid_text_ok = X::AnyAsString(preserved_after_invalid);
+    assert(preserved_integer_map.ID == 99 && preserved_after_invalid_found);
+    assert(preserved_after_invalid_text_ok && preserved_after_invalid_text == "kept");
 
     let invalid_preferences, invalid_preferences_valid = X::AnyMapFromJson("{\"preferences\":{\"locale\":false}}");
     var preserved_preferences = AccountRecord { .. };
