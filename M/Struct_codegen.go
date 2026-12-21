@@ -62,11 +62,12 @@ type gooseStructMapperContext struct {
 // Exported scalar fields (including imported time.Time), pointers to supported
 // fields, nested local structs, fixed-size arrays with literal lengths and
 // boolean, numeric, string, or time.Time scalar elements, slices of supported
-// values (including nested local structs), and string-keyed maps
-// of supported scalar values are supported. Go map fields use owned X::Any maps
-// in the generated record, preserving dynamic keys and values without borrowed
-// dictionary keys. Their values remain dynamic; time.Time entries must be
-// represented as X::AnyTimestamp values. TagName selects the Go struct tag
+// values (including nested local structs), and string-keyed maps of supported
+// values are supported. Nested collections that cannot be represented as
+// native Goose fields use owned X::Any values and are checked recursively
+// while decoding. Go map fields use owned X::Any maps in the generated record,
+// preserving dynamic keys and values without borrowed dictionary keys;
+// time.Time entries must be represented as X::AnyTimestamp values. TagName selects the Go struct tag
 // used for field names and exclusions, defaulting to `json`; set it to
 // `msgpack` for MessagePack records.
 // Unexported fields and fields tagged `-` in the selected namespace are skipped.
@@ -375,8 +376,8 @@ func (mapper *gooseStructMapperContext) fieldType(expr ast.Expr, aliases map[str
 		if err != nil {
 			return gooseStructMapperField{}, err
 		}
-		if element.pointer || element.kind == "slice" || element.kind == "map" || element.kind == "fixed_array" {
-			return gooseStructMapperField{}, fmt.Errorf("slices of pointers or nested collections are not supported")
+		if element.pointer || element.kind == "fixed_array" {
+			return gooseStructMapperField{}, fmt.Errorf("slices of pointers or fixed-size arrays are not supported")
 		}
 		if element.kind == "struct" {
 			// Goose does not allow growable records as native array elements.
@@ -386,6 +387,10 @@ func (mapper *gooseStructMapperContext) fieldType(expr ast.Expr, aliases map[str
 		}
 		if element.kind == "string" {
 			return gooseStructMapperField{gooseType: "A::StringList", kind: "string_slice", resizable: true, element: &element}, nil
+		}
+		if element.kind == "slice" || element.kind == "map" ||
+			element.kind == "fixed_string_array" || element.kind == "string_slice" || element.kind == "struct_slice" || element.kind == "dynamic_array" {
+			return gooseStructMapperField{gooseType: "X::Any", kind: "dynamic_array", resizable: true, element: &element}, nil
 		}
 		mapped := gooseStructMapperField{
 			gooseType: element.gooseType + "[>..]",
@@ -403,9 +408,8 @@ func (mapper *gooseStructMapperContext) fieldType(expr ast.Expr, aliases map[str
 		if err != nil {
 			return gooseStructMapperField{}, err
 		}
-		if element.pointer || element.kind == "struct" || element.kind == "map" || element.kind == "fixed_array" ||
-			(element.kind == "slice" && (element.element == nil || !gooseMapperScalarKind(element.element.kind))) {
-			return gooseStructMapperField{}, fmt.Errorf("map values must be supported scalars or one-dimensional scalar slices")
+		if element.pointer || element.kind == "fixed_array" {
+			return gooseStructMapperField{}, fmt.Errorf("map values cannot be pointers or fixed-size arrays")
 		}
 		return gooseStructMapperField{
 			gooseType: "X::Any",
@@ -544,6 +548,8 @@ func gooseMapperWriteStruct(output *strings.Builder, mapped *gooseStructMapperSt
 				defaultValue = "X::AnyNull()"
 			} else if field.kind == "struct_slice" {
 				defaultValue = "X::AnyEmptyArray()"
+			} else if field.kind == "dynamic_array" {
+				defaultValue = "X::AnyEmptyArray()"
 			}
 			writeField(field.name, field.gooseType, defaultValue, true)
 		}
@@ -586,7 +592,7 @@ func gooseMapperWriteConverters(output *strings.Builder, mapped *gooseStructMapp
 	sequence = 0
 	for index, field := range mapped.fields {
 		init := "out." + field.name
-		if field.kind == "string" || field.kind == "binary" || field.kind == "slice" || field.kind == "string_slice" || field.kind == "fixed_string_array" || field.kind == "struct" || field.kind == "struct_slice" || field.kind == "map" {
+		if field.kind == "string" || field.kind == "binary" || field.kind == "slice" || field.kind == "string_slice" || field.kind == "fixed_string_array" || field.kind == "struct" || field.kind == "struct_slice" || field.kind == "map" || field.kind == "dynamic_array" {
 			init = "copy(" + init + ")"
 		}
 		fmt.Fprintf(output, "    var mapped_%d = %s;\n", index, init)
@@ -603,14 +609,13 @@ func gooseMapperWriteConverters(output *strings.Builder, mapped *gooseStructMapp
 			}
 			fmt.Fprintf(output, "            present_%d = true;\n", index)
 			output.WriteString("        }\n    }\n")
-		} else if field.kind == "map" {
+		} else if field.kind == "slice" || field.kind == "string_slice" ||
+			field.kind == "struct_slice" || field.kind == "map" || field.kind == "dynamic_array" {
 			fmt.Fprintf(output, "    if found_%d {\n", index)
-			fmt.Fprintf(output, "        if X::AnyIsNull(item_%d) { mapped_%d = X::AnyNull(); }\n", index, index)
-			output.WriteString("        else {\n")
-			if err := gooseMapperEmitDecode(output, field, fmt.Sprintf("item_%d", index), fmt.Sprintf("mapped_%d", index), &sequence, "            "); err != nil {
+			if err := gooseMapperEmitDecode(output, field, fmt.Sprintf("item_%d", index), fmt.Sprintf("mapped_%d", index), &sequence, "        "); err != nil {
 				return err
 			}
-			output.WriteString("        }\n    }\n")
+			output.WriteString("    }\n")
 		} else {
 			fmt.Fprintf(output, "    if found_%d && !X::AnyIsNull(item_%d) {\n", index, index)
 			if err := gooseMapperEmitDecode(output, field, fmt.Sprintf("item_%d", index), fmt.Sprintf("mapped_%d", index), &sequence, "        "); err != nil {
@@ -688,6 +693,8 @@ func gooseMapperEmitEncode(output *strings.Builder, field gooseStructMapperField
 	case "map":
 		fmt.Fprintf(output, "%slet %s = copy(%s);\n", indent, result, value)
 	case "struct_slice":
+		fmt.Fprintf(output, "%slet %s = copy(%s);\n", indent, result, value)
+	case "dynamic_array":
 		fmt.Fprintf(output, "%slet %s = copy(%s);\n", indent, result, value)
 	default:
 		fmt.Fprintf(output, "%slet %s = X::AnyNull();\n", indent, result)
@@ -775,18 +782,23 @@ func gooseMapperEmitDecode(output *strings.Builder, field gooseStructMapperField
 		valid := fmt.Sprintf("count_valid_%d", index)
 		position := fmt.Sprintf("position_%d", index)
 		item := fmt.Sprintf("array_item_%d", index)
-		fmt.Fprintf(output, "%slet %s, %s = X::AnyArrayLen(%s);\n", indent, count, valid, source)
-		fmt.Fprintf(output, "%sif !%s { return false; }\n", indent, valid)
-		fmt.Fprintf(output, "%s%s.clear();\n", indent, target)
-		fmt.Fprintf(output, "%sfor %s in %s {\n", indent, position, count)
-		fmt.Fprintf(output, "%s    let %s, item_valid_%d = X::AnyArrayAt(%s, %s);\n", indent, item, index, source, position)
-		fmt.Fprintf(output, "%s    if !item_valid_%d { return false; }\n", indent, index)
+		fmt.Fprintf(output, "%sif X::AnyIsNull(%s) { %s.clear(); }\n", indent, source, target)
+		fmt.Fprintf(output, "%selse {\n", indent)
+		body := indent + "    "
+		fmt.Fprintf(output, "%slet %s, %s = X::AnyArrayLen(%s);\n", body, count, valid, source)
+		fmt.Fprintf(output, "%sif !%s { return false; }\n", body, valid)
+		fmt.Fprintf(output, "%s%s.clear();\n", body, target)
+		fmt.Fprintf(output, "%sfor %s in %s {\n", body, position, count)
+		inner := body + "    "
+		fmt.Fprintf(output, "%slet %s, item_valid_%d = X::AnyArrayAt(%s, %s);\n", inner, item, index, source, position)
+		fmt.Fprintf(output, "%sif !item_valid_%d { return false; }\n", inner, index)
 		value := fmt.Sprintf("array_value_%d", index)
-		fmt.Fprintf(output, "%s    var %s: %s = %s;\n", indent, value, field.element.gooseType, gooseMapperZeroValue(*field.element))
-		if err := gooseMapperEmitDecode(output, *field.element, item, value, sequence, indent+"    "); err != nil {
+		fmt.Fprintf(output, "%svar %s: %s = %s;\n", inner, value, field.element.gooseType, gooseMapperZeroValue(*field.element))
+		if err := gooseMapperEmitDecode(output, *field.element, item, value, sequence, inner); err != nil {
 			return err
 		}
-		fmt.Fprintf(output, "%s    %s.push(%s);\n", indent, target, value)
+		fmt.Fprintf(output, "%s%s.push(%s);\n", inner, target, value)
+		fmt.Fprintf(output, "%s}\n", body)
 		fmt.Fprintf(output, "%s}\n", indent)
 	case "string_slice":
 		count := fmt.Sprintf("count_%d", index)
@@ -794,35 +806,67 @@ func gooseMapperEmitDecode(output *strings.Builder, field gooseStructMapperField
 		position := fmt.Sprintf("position_%d", index)
 		item := fmt.Sprintf("array_item_%d", index)
 		decodedList := fmt.Sprintf("decoded_strings_%d", index)
-		fmt.Fprintf(output, "%slet %s, %s = X::AnyArrayLen(%s);\n", indent, count, valid, source)
-		fmt.Fprintf(output, "%sif !%s { return false; }\n", indent, valid)
-		fmt.Fprintf(output, "%svar %s = A::NewStringList();\n", indent, decodedList)
-		fmt.Fprintf(output, "%sfor %s in %s {\n", indent, position, count)
-		fmt.Fprintf(output, "%s    let %s, item_valid_%d = X::AnyArrayAt(%s, %s);\n", indent, item, index, source, position)
-		fmt.Fprintf(output, "%s    if !item_valid_%d { return false; }\n", indent, index)
+		fmt.Fprintf(output, "%sif X::AnyIsNull(%s) { %s = A::NewStringList(); }\n", indent, source, target)
+		fmt.Fprintf(output, "%selse {\n", indent)
+		body := indent + "    "
+		fmt.Fprintf(output, "%slet %s, %s = X::AnyArrayLen(%s);\n", body, count, valid, source)
+		fmt.Fprintf(output, "%sif !%s { return false; }\n", body, valid)
+		fmt.Fprintf(output, "%svar %s = A::NewStringList();\n", body, decodedList)
+		fmt.Fprintf(output, "%sfor %s in %s {\n", body, position, count)
+		inner := body + "    "
+		fmt.Fprintf(output, "%slet %s, item_valid_%d = X::AnyArrayAt(%s, %s);\n", inner, item, index, source, position)
+		fmt.Fprintf(output, "%sif !item_valid_%d { return false; }\n", inner, index)
 		value := fmt.Sprintf("array_value_%d", index)
-		fmt.Fprintf(output, "%s    var %s: u8[>..] = [];\n", indent, value)
-		if err := gooseMapperEmitDecode(output, *field.element, item, value, sequence, indent+"    "); err != nil {
+		fmt.Fprintf(output, "%svar %s: u8[>..] = [];\n", inner, value)
+		if err := gooseMapperEmitDecode(output, *field.element, item, value, sequence, inner); err != nil {
 			return err
 		}
-		fmt.Fprintf(output, "%s    A::StringListPush(%s, %s);\n", indent, decodedList, value)
+		fmt.Fprintf(output, "%sA::StringListPush(%s, %s);\n", inner, decodedList, value)
+		fmt.Fprintf(output, "%s}\n", body)
+		fmt.Fprintf(output, "%s%s = copy(%s);\n", body, target, decodedList)
 		fmt.Fprintf(output, "%s}\n", indent)
-		fmt.Fprintf(output, "%s%s = copy(%s);\n", indent, target, decodedList)
 	case "struct_slice":
 		count := fmt.Sprintf("count_%d", index)
 		valid := fmt.Sprintf("count_valid_%d", index)
 		position := fmt.Sprintf("position_%d", index)
 		item := fmt.Sprintf("array_item_%d", index)
 		decoded := fmt.Sprintf("nested_%d", index)
-		fmt.Fprintf(output, "%slet %s, %s = X::AnyArrayLen(%s);\n", indent, count, valid, source)
-		fmt.Fprintf(output, "%sif !%s { return false; }\n", indent, valid)
-		fmt.Fprintf(output, "%sfor %s in %s {\n", indent, position, count)
-		fmt.Fprintf(output, "%s    let %s, item_valid_%d = X::AnyArrayAt(%s, %s);\n", indent, item, index, source, position)
-		fmt.Fprintf(output, "%s    if !item_valid_%d { return false; }\n", indent, index)
-		fmt.Fprintf(output, "%s    var %s = %s { .. };\n", indent, decoded, field.element.nested)
-		fmt.Fprintf(output, "%s    if !%sFromAny(%s, %s) { return false; }\n", indent, field.element.nested, item, decoded)
+		fmt.Fprintf(output, "%sif X::AnyIsNull(%s) { %s = X::AnyNull(); }\n", indent, source, target)
+		fmt.Fprintf(output, "%selse {\n", indent)
+		body := indent + "    "
+		fmt.Fprintf(output, "%slet %s, %s = X::AnyArrayLen(%s);\n", body, count, valid, source)
+		fmt.Fprintf(output, "%sif !%s { return false; }\n", body, valid)
+		fmt.Fprintf(output, "%sfor %s in %s {\n", body, position, count)
+		inner := body + "    "
+		fmt.Fprintf(output, "%slet %s, item_valid_%d = X::AnyArrayAt(%s, %s);\n", inner, item, index, source, position)
+		fmt.Fprintf(output, "%sif !item_valid_%d { return false; }\n", inner, index)
+		fmt.Fprintf(output, "%svar %s = %s { .. };\n", inner, decoded, field.element.nested)
+		fmt.Fprintf(output, "%sif !%sFromAny(%s, %s) { return false; }\n", inner, field.element.nested, item, decoded)
+		fmt.Fprintf(output, "%s}\n", body)
+		fmt.Fprintf(output, "%s%s = copy(%s);\n", body, target, source)
 		fmt.Fprintf(output, "%s}\n", indent)
-		fmt.Fprintf(output, "%s%s = copy(%s);\n", indent, target, source)
+	case "dynamic_array":
+		count := fmt.Sprintf("count_%d", index)
+		valid := fmt.Sprintf("count_valid_%d", index)
+		position := fmt.Sprintf("position_%d", index)
+		item := fmt.Sprintf("array_item_%d", index)
+		fmt.Fprintf(output, "%sif X::AnyIsNull(%s) { %s = X::AnyNull(); }\n", indent, source, target)
+		fmt.Fprintf(output, "%selse {\n", indent)
+		body := indent + "    "
+		fmt.Fprintf(output, "%slet %s, %s = X::AnyArrayLen(%s);\n", body, count, valid, source)
+		fmt.Fprintf(output, "%sif !%s { return false; }\n", body, valid)
+		fmt.Fprintf(output, "%sfor %s in %s {\n", body, position, count)
+		inner := body + "    "
+		fmt.Fprintf(output, "%slet %s, item_valid_%d = X::AnyArrayAt(%s, %s);\n", inner, item, index, source, position)
+		fmt.Fprintf(output, "%sif !item_valid_%d { return false; }\n", inner, index)
+		value := fmt.Sprintf("array_value_%d", index)
+		fmt.Fprintf(output, "%svar %s: %s = %s;\n", inner, value, field.element.gooseType, gooseMapperZeroValue(*field.element))
+		if err := gooseMapperEmitDecode(output, *field.element, item, value, sequence, inner); err != nil {
+			return err
+		}
+		fmt.Fprintf(output, "%s}\n", body)
+		fmt.Fprintf(output, "%s%s = copy(%s);\n", body, target, source)
+		fmt.Fprintf(output, "%s}\n", indent)
 	case "map":
 		count := fmt.Sprintf("count_%d", index)
 		valid := fmt.Sprintf("count_valid_%d", index)
@@ -831,33 +875,29 @@ func gooseMapperEmitDecode(output *strings.Builder, field gooseStructMapperField
 		valueAny := fmt.Sprintf("value_any_%d", index)
 		key := fmt.Sprintf("map_key_%d", index)
 		mapValue := fmt.Sprintf("map_value_%d", index)
-		fmt.Fprintf(output, "%sif X::AnyKind(%s) != X::AnyKindMap { return false; }\n", indent, source)
-		fmt.Fprintf(output, "%slet %s, %s = X::AnyMapLen(%s);\n", indent, count, valid, source)
-		fmt.Fprintf(output, "%sif !%s { return false; }\n", indent, valid)
-		fmt.Fprintf(output, "%sfor %s in %s {\n", indent, position, count)
-		fmt.Fprintf(output, "%s    let %s, %s, entry_valid_%d = X::AnyMapEntry(%s, %s);\n", indent, keyAny, valueAny, index, source, position)
-		fmt.Fprintf(output, "%s    if !entry_valid_%d { return false; }\n", indent, index)
-		fmt.Fprintf(output, "%s    let %s, key_valid_%d = X::AnyAsString(%s);\n", indent, key, index, keyAny)
-		fmt.Fprintf(output, "%s    if !key_valid_%d { return false; }\n", indent, index)
-		fmt.Fprintf(output, "%s    var %s: %s = %s;\n", indent, mapValue, field.element.gooseType, gooseMapperZeroValue(*field.element))
-		if err := gooseMapperEmitDecode(output, *field.element, valueAny, mapValue, sequence, indent+"    "); err != nil {
+		fmt.Fprintf(output, "%sif X::AnyIsNull(%s) { %s = X::AnyNull(); }\n", indent, source, target)
+		fmt.Fprintf(output, "%selse {\n", indent)
+		body := indent + "    "
+		fmt.Fprintf(output, "%sif X::AnyKind(%s) != X::AnyKindMap { return false; }\n", body, source)
+		fmt.Fprintf(output, "%slet %s, %s = X::AnyMapLen(%s);\n", body, count, valid, source)
+		fmt.Fprintf(output, "%sif !%s { return false; }\n", body, valid)
+		fmt.Fprintf(output, "%sfor %s in %s {\n", body, position, count)
+		inner := body + "    "
+		fmt.Fprintf(output, "%slet %s, %s, entry_valid_%d = X::AnyMapEntry(%s, %s);\n", inner, keyAny, valueAny, index, source, position)
+		fmt.Fprintf(output, "%sif !entry_valid_%d { return false; }\n", inner, index)
+		fmt.Fprintf(output, "%slet %s, key_valid_%d = X::AnyAsString(%s);\n", inner, key, index, keyAny)
+		fmt.Fprintf(output, "%sif !key_valid_%d { return false; }\n", inner, index)
+		fmt.Fprintf(output, "%svar %s: %s = %s;\n", inner, mapValue, field.element.gooseType, gooseMapperZeroValue(*field.element))
+		if err := gooseMapperEmitDecode(output, *field.element, valueAny, mapValue, sequence, inner); err != nil {
 			return err
 		}
+		fmt.Fprintf(output, "%s}\n", body)
+		fmt.Fprintf(output, "%s%s = copy(%s);\n", body, target, source)
 		fmt.Fprintf(output, "%s}\n", indent)
-		fmt.Fprintf(output, "%s%s = copy(%s);\n", indent, target, source)
 	default:
 		return fmt.Errorf("unsupported mapper value kind %q", field.kind)
 	}
 	return nil
-}
-
-func gooseMapperScalarKind(kind string) bool {
-	switch kind {
-	case "string", "bool", "int", "uint", "float", "timestamp":
-		return true
-	default:
-		return false
-	}
 }
 
 func gooseMapperFixedArrayScalarKind(kind string) bool {
@@ -915,6 +955,10 @@ func gooseMapperZeroValue(field gooseStructMapperField) string {
 		return "A::NewStringList()"
 	case "struct_slice":
 		return "X::AnyEmptyArray()"
+	case "dynamic_array":
+		return "X::AnyEmptyArray()"
+	case "map":
+		return "X::AnyNull()"
 	case "bool":
 		return "false"
 	case "float":

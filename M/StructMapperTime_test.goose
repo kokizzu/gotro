@@ -79,18 +79,21 @@ fn AuditRecordFromAny(value: X::Any&, out: AuditRecord&) -> bool {
     }
     var mapped_2 = copy(out.History);
     let item_2, found_2 = X::AnyMapGetString(value, "history");
-    if found_2 && !X::AnyIsNull(item_2) {
-        let count_2, count_valid_2 = X::AnyArrayLen(item_2);
-        if !count_valid_2 { return false; }
-        mapped_2.clear();
-        for position_2 in count_2 {
-            let array_item_2, item_valid_2 = X::AnyArrayAt(item_2, position_2);
-            if !item_valid_2 { return false; }
-            var array_value_2: X::Timestamp = X::Timestamp { .. };
-            let decoded_3, valid_3 = X::ToTime(array_item_2);
-            if !valid_3 { return false; }
-            array_value_2 = decoded_3;
-            mapped_2.push(array_value_2);
+    if found_2 {
+        if X::AnyIsNull(item_2) { mapped_2.clear(); }
+        else {
+            let count_2, count_valid_2 = X::AnyArrayLen(item_2);
+            if !count_valid_2 { return false; }
+            mapped_2.clear();
+            for position_2 in count_2 {
+                let array_item_2, item_valid_2 = X::AnyArrayAt(item_2, position_2);
+                if !item_valid_2 { return false; }
+                var array_value_2: X::Timestamp = X::Timestamp { .. };
+                let decoded_3, valid_3 = X::ToTime(array_item_2);
+                if !valid_3 { return false; }
+                array_value_2 = decoded_3;
+                mapped_2.push(array_value_2);
+            }
         }
     }
     var mapped_3 = copy(out.ByName);
