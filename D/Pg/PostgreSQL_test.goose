@@ -891,6 +891,25 @@ fn main() {
     );
     assert(checked_tsv == "header\n" && checked_tsv_errors.len > 0);
     assert(checked_bound_tsv == "header\n" && checked_bound_tsv_errors.len > 0);
+    let checked_trigger_errors = Pg::InitTriggerChecked(adapter);
+    let checked_functions_errors = Pg::InitFunctionsChecked(adapter);
+    let checked_base_table_errors = Pg::CreateBaseTableChecked(adapter, "items", "");
+    let checked_sequence_errors = Pg::FixSerialSequenceChecked(adapter, "items");
+    var checked_base = Pg::Base { .. };
+    let checked_base_found, checked_base_valid, checked_base_errors = Pg::QBaseChecked(
+        adapter, checked_base, "items", 1,
+    );
+    let checked_unique_base_found, checked_unique_base_valid, checked_unique_base_errors = Pg::QBaseUniqChecked(
+        adapter, checked_base, "items", "one",
+    );
+    let checked_view_exists, checked_view_found, checked_view_errors = Pg::ViewExistsChecked(adapter, "items");
+    let checked_table_exists, checked_table_found, checked_table_errors = Pg::TableExistsChecked(adapter, "items");
+    assert(checked_trigger_errors.len > 0 && checked_functions_errors.len > 0);
+    assert(checked_base_table_errors.len > 0 && checked_sequence_errors.len > 0);
+    assert(!checked_base_found && !checked_base_valid && checked_base_errors.len > 0);
+    assert(!checked_unique_base_found && !checked_unique_base_valid && checked_unique_base_errors.len > 0);
+    assert(!checked_view_exists && !checked_view_found && checked_view_errors.len > 0);
+    assert(!checked_table_exists && !checked_table_found && checked_table_errors.len > 0);
     let _, count_query_ok, count_query_errors = Pg::QCount(adapter, "SELECT 1");
     let _, id_query_ok, id_query_errors = Pg::QId(adapter, "users", "seven");
     let _, exists_query_ok, exists_query_errors = Pg::QExists(adapter, "users", 7);

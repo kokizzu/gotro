@@ -785,7 +785,9 @@ panics or use a string return value to request rollback.
 adapter errors for 13-column Base reads. Go now has matching
 `RDBMS`/`Tx.QBaseChecked` and `QBaseUniqChecked` methods with bound lookup
 values and the same invalid-JSON handling; legacy Go Base readers preserve
-their signatures and panic on database or scan errors.
+their signatures and panic on database or scan errors. Goose also exposes
+`Pg::QBaseChecked` and `Pg::QBaseUniqChecked` as Go-name aliases over the
+caller-owned Base output.
 `Pg::DoDelete2` and `Pg::DoRestore2` load a `Pg::Base` and invoke a trailing
 policy callback; an empty returned string allows the soft delete or restore,
 while a nonempty message is appended to the caller-owned Ajax map and prevents
@@ -936,9 +938,12 @@ returns query and `ALTER SEQUENCE` failures after rolling back the active
 transaction, and returns begin/commit errors directly. The existing
 `FixSerialSequence` signature remains and panics on those errors, matching
 Go's legacy transaction style.
-Go's `ViewExistsChecked` and `TableExistsChecked` also bind relation names and
-return `(exists, found, error)` like Goose; their original bool-only methods
-remain as panic-on-database-error wrappers.
+Goose exposes `InitTriggerChecked`, `InitFunctionsChecked`,
+`CreateBaseTableChecked`, `FixSerialSequenceChecked`, `ViewExistsChecked`, and
+`TableExistsChecked` as exact Go-name aliases over its error-list operations.
+Go's `ViewExistsChecked` and `TableExistsChecked` bind relation names and
+return `(exists, found, error)`; their original bool-only methods remain as
+panic-on-database-error wrappers.
 Go `RDBMS` and `Tx` both expose `QIntChecked`, `QFloatChecked`, `QBoolChecked`,
 and `QStrChecked` with Goose's `(value, found, error)` shape and parameter
 support. If a later row read fails, the first row's value and `found` flag are

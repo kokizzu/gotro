@@ -1915,6 +1915,44 @@ fn TableExists(adapter: Adapter&, table_name: const u8[:]) -> bool, bool, pg::Er
     return count > 0, found, errors;
 }
 
+fn InitTriggerChecked(adapter: Adapter&) -> pg::Error[] {
+    return InitTrigger(adapter);
+}
+
+fn InitFunctionsChecked(adapter: Adapter&) -> pg::Error[] {
+    return InitFunctions(adapter);
+}
+
+fn CreateBaseTableChecked(
+    adapter: Adapter&, name: const u8[:], users_table: const u8[:],
+) -> pg::Error[] {
+    return CreateBaseTable(adapter, name, users_table);
+}
+
+fn FixSerialSequenceChecked(adapter: Adapter&, table: const u8[:]) -> pg::Error[] {
+    return FixSerialSequence(adapter, table);
+}
+
+fn QBaseChecked(
+    adapter: Adapter&, base: Base&, table: const u8[:], id: i64,
+) -> bool, bool, pg::Error[] {
+    return QBaseById(adapter, base, table, id);
+}
+
+fn QBaseUniqChecked(
+    adapter: Adapter&, base: Base&, table: const u8[:], unique_id: const u8[:],
+) -> bool, bool, pg::Error[] {
+    return QBaseByUnique(adapter, base, table, unique_id);
+}
+
+fn ViewExistsChecked(adapter: Adapter&, view_name: const u8[:]) -> bool, bool, pg::Error[] {
+    return ViewExists(adapter, view_name);
+}
+
+fn TableExistsChecked(adapter: Adapter&, table_name: const u8[:]) -> bool, bool, pg::Error[] {
+    return TableExists(adapter, table_name);
+}
+
 // QFloat reads the first column of the first row as a float64. The returned
 // value is copied before Query's row buffer expires.
 fn QFloat(adapter: Adapter&, sql: const u8[:]) -> f64, bool, pg::Error[] {

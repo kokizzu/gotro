@@ -188,7 +188,9 @@ Invalid or non-object JSON produces an empty `XData` map and `valid=false`;
 query and scan failures are returned as errors. Nonpositive IDs and empty
 unique IDs are valid missing lookups without a query. The legacy `QBase` and
 `QBaseUniq` methods retain their signatures and panic on database/scan errors,
-delegating through the checked transaction readers.
+delegating through the checked transaction readers. Goose exposes the same
+`Pg::QBaseChecked` and `Pg::QBaseUniqChecked` names with a caller-owned `Base`
+output and its `(found, valid, pg::Error[])` result.
 
 `Pg::JsonRow(adapter, table, id) { base => ... }` ports Go's
 `RDBMS.JsonRow`. Its callback receives the loaded `Pg::Base` (also when the
