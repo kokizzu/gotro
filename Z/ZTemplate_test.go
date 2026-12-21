@@ -316,3 +316,8 @@ func TestAutoRefreshKeepsLastGoodTemplateWhenFileIsRemoved(t *testing.T) {
 	assert.NoError(t, os.Remove(path))
 	assert.Equal(t, `good B`, tc.Str(M.SX{`name`: `B`}))
 }
+
+func TestFromStringDebugFilenameUsesCaller(t *testing.T) {
+	tc := Z.FromString(`hello #{name}`, true)
+	assert.True(t, strings.Contains(tc.Filename, `ZTemplate_test.go`))
+}

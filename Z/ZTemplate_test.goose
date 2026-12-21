@@ -168,6 +168,10 @@ fn main() {
     let updated_memory_chain = Z::ParseTemplate(memory_chain, "updated #{name}");
     assert(Z::Str(updated_memory_chain, values) == "updated Tzuyu");
     let debug_chain = Z::FromString("hello #{name}", true);
+    let debug_filename = debug_chain.cache[..debug_chain.filename_len];
+    assert(find(debug_filename, "ZTemplate_test.goose") >= 0);
+    var debug_keys: const u8[:][>..] = ["alpha", "beta"];
+    assert(Z::template_debug_key_list(debug_keys) == "[alpha beta]");
     assert(Z::Render(debug_chain, values) == "hello Tzuyu");
     let unchanged_memory_chain, memory_reload_ok = Z::Reload(updated_memory_chain);
     assert(memory_reload_ok && Z::Str(unchanged_memory_chain, values) == "updated Tzuyu");

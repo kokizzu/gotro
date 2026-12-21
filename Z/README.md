@@ -134,6 +134,8 @@ only invoked `goose run`.
 If a file disappears or cannot be read during auto-refresh, both implementations
 keep rendering the last successfully loaded template. An explicit `Reload` or
 initial `ParseFile` failure returns a diagnostic template and a failure result.
+In-memory debug labels use the call site, and missing/unused template keys are
+reported as grouped lists.
 
 ## Performance Optimization Tips
 

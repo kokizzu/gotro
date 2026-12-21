@@ -361,7 +361,8 @@ func FromString(template string, debugFlags ...bool) *TemplateChain {
 		ModTime:     fastime.Now(),
 	}
 	if printDebug {
-		caller := L.CallerInfo()
+		// Skip CallerInfo and FromString to record the caller of FromString.
+		caller := L.CallerInfo(2)
 		res.Filename = caller.FileName + `:` + I.ToStr(caller.Line)
 	} else {
 		res.Filename = template

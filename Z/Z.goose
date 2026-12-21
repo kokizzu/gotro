@@ -68,18 +68,26 @@ fn ValueBool(value: bool) -> TemplateValue {
 
 extern fn gotro_z_file_mtime_ns(path: const u8[:], modified_ns: i64&) -> i32;
 
-fn FromString(template: u8[:]) -> TemplateChain {
-    return FromString(template, false);
-}
-
-fn FromString(template: u8[:], print_debug: bool) -> TemplateChain {
+// Default source arguments preserve the FromString caller for debug labels.
+fn FromString(
+    template:    u8[:],
+    print_debug: bool        = false,
+    caller_file: const u8[:] = src_file(),
+    caller_line: i64         = src_line(),
+) -> TemplateChain {
     var chain = TemplateChain {
-        filename_len: template.len,
-        print_debug:  print_debug,
-        in_memory:    true,
-        cache:        [],
+        print_debug: print_debug,
+        in_memory:   true,
+        cache:       [],
     };
-    chain.cache.append(template);
+    if print_debug {
+        let debug_filename = str(caller_file, ":", caller_line);
+        chain.filename_len = debug_filename.len;
+        chain.cache.append(debug_filename);
+    } else {
+        chain.filename_len = template.len;
+        chain.cache.append(template);
+    }
     chain.cache.push(0);
     set_template(chain, template, 0);
     return chain;
@@ -350,13 +358,20 @@ fn render_chain<V>(chain: TemplateChain&, values: dictionary<const u8[:], V>&) -
         }
     }
     if chain.print_debug {
-        let missing_keys = M::SortedStringKeys(missing);
         let filename = chain.cache[..chain.filename_len];
-        for key in missing_keys { L::Print(str("Template parameter not found on ", filename, ": ", key)); }
         let value_keys = M::SortedStringKeys(values);
+        var unused = dictionary<const u8[:], bool> {};
         for key in value_keys {
             let was_used = used.get(key);
-            if !was_used { L::Print(str("Unused template parameter on ", filename, ": ", key)); }
+            if !was_used { unused.insert(key, true); }
+        }
+        let unused_keys = M::SortedStringKeys(unused);
+        if unused_keys.len > 0 {
+            L::Print(str("Unused template parameter on ", filename, " ", template_debug_key_list(unused_keys)));
+        }
+        let missing_keys = M::SortedStringKeys(missing);
+        if missing_keys.len > 0 {
+            L::Print(str("Template parameter not found on ", filename, " ", template_debug_key_list(missing_keys)));
         }
     }
     return result;
@@ -387,21 +402,43 @@ fn render_any_chain(chain: TemplateChain&, values: X::Any&) -> u8[>..] {
         }
     }
     if chain.print_debug {
-        let missing_keys = M::SortedStringKeys(missing);
         let filename = chain.cache[..chain.filename_len];
-        for key in missing_keys { L::Print(str("Template parameter not found on ", filename, ": ", key)); }
-        let count, is_map = X::AnyMapLen(values);
+        let value_keys, is_map = M::SortedKeys(values);
+        var unused_text: u8[>..] = [];
+        var unused_count = 0;
         if is_map {
-            for index in count {
-                let map_key, _, entry_ok = X::AnyMapEntry(values, index);
-                if !entry_ok { continue; }
-                let key, is_string = X::AnyAsString(map_key);
-                if !is_string { continue; }
+            for index in A::StringListLen(value_keys) {
+                let key = A::StringListAt(value_keys, index);
                 let was_used = used.get(key);
-                if !was_used { L::Print(str("Unused template parameter on ", filename, ": ", key)); }
+                if !was_used {
+                    if unused_count == 0 { unused_text.push('['); }
+                    else { unused_text.push(' '); }
+                    unused_text.append(key);
+                    unused_count++;
+                }
             }
         }
+        if unused_count > 0 {
+            unused_text.push(']');
+            L::Print(str("Unused template parameter on ", filename, " ", unused_text));
+        }
+        let missing_keys = M::SortedStringKeys(missing);
+        if missing_keys.len > 0 {
+            L::Print(str("Template parameter not found on ", filename, " ", template_debug_key_list(missing_keys)));
+        }
     }
+    return result;
+}
+
+// Match Go's fmt slice form used by L.Print for missing/unused keys.
+fn template_debug_key_list(keys: const u8[:][>..]&) -> u8[>..] {
+    var result: u8[>..] = [];
+    result.push('[');
+    for index in keys.len {
+        if index > 0 { result.push(' '); }
+        result.append(keys[index]);
+    }
+    result.push(']');
     return result;
 }
 
