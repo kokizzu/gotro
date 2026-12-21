@@ -441,7 +441,7 @@ non-loopback target, so `NO_PROXY` cannot mask proxy selection.
 `DoWithProxyFromEnvironment`
 selects HTTP/HTTPS proxies from the environment, including `NO_PROXY`; HTTP
 proxy URL credentials and SOCKS5 no-auth or RFC 1929 URL-userinfo credentials
-are also implemented.
+are also implemented for explicitly selected and environment-selected proxies.
 `DoWithClientTimeout` and its HTTP proxy, SOCKS5, and environment-selected
 variants apply one overall budget through connection setup, redirects, and
 buffered response reads. Shared direct and HTTP CONNECT timeout cases compare

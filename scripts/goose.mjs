@@ -5982,7 +5982,7 @@ async function runW2Socks5Integration() {
         GOTRO_W2_SOCKS5_HTTP_PORT: String(targetHttp.address().port),
         GOTRO_W2_SOCKS5_TLS_PORT: String(targetHttps.address().port),
         GOTRO_W2_SOCKS5_CA_PATH: certificate.certificatePath,
-        HTTP_PROXY: `socks5h://127.0.0.1:${socks5Server.address().port}`,
+        HTTP_PROXY: `socks5h://test%40user:p%3Ass@127.0.0.1:${socks5Server.address().port}`,
         http_proxy: '',
         HTTPS_PROXY: '',
         https_proxy: '',
@@ -6028,8 +6028,8 @@ async function runW2Socks5Integration() {
         throw new Error(`SOCKS5 ${fields[0]} did not traverse the expected verified tunnel count ${wantTunnelCount}: ${JSON.stringify({ tunnelRequests, targetRequests })}`);
       }
     }
-    if (tunnelRequests.filter((request) => request.authenticated).length !== 1) {
-      throw new Error('SOCKS5 username/password authentication was not exercised exactly once');
+    if (tunnelRequests.filter((request) => request.authenticated).length !== 3) {
+      throw new Error('SOCKS5 URL-userinfo authentication was not exercised for explicit and environment requests');
     }
     if (rejectedAuthCount !== 1) {
       throw new Error(`SOCKS5 invalid credentials were rejected ${rejectedAuthCount} times, want once`);

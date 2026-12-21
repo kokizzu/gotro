@@ -90,7 +90,8 @@ fn main() {
     var environment_session = http::session(5000);
     let environment_url = str("http://proxyenv.test:", http_port, "/socks5/proxy-env");
     let selected_environment_proxy, selection_error = W2HttpClient::ProxyFromEnvironment(environment_url);
-    assert(selection_error.code == 0 && selected_environment_proxy == str("socks5h://127.0.0.1:", socks_port));
+    assert(selection_error.code == 0 && selected_environment_proxy ==
+        str("socks5h://test%40user:p%3Ass@127.0.0.1:", socks_port));
     let environment_response, environment_error = W2HttpClient::DoWithProxyFromEnvironment(
         environment_session, "GET", environment_url, [], "", "", 3000,
     );

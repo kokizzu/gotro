@@ -1664,7 +1664,12 @@ fn w2_http_client_normalize_environment_proxy(raw: const u8[:], normalized: u8[>
     } else {
         url_for_validation = str(normalized);
     }
-    let parsed, valid = http::parse_url(url_for_validation);
+    var validation_url:        u8[>..] = [];
+    var ignored_authorization: u8[>..] = [];
+    if !w2_http_client_prepare_url_userinfo(url_for_validation, validation_url, ignored_authorization) {
+        return false;
+    }
+    let parsed, valid = http::parse_url(validation_url);
     return valid && parsed.host.len > 0;
 }
 

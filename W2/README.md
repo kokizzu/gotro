@@ -695,6 +695,8 @@ Userinfo is percent-decoded before authentication, and each credential must be
 1–255 bytes. It sends IP literals as SOCKS address bytes and hostnames as domain
 names for proxy-side resolution; HTTPS uses the session's TLS trust and
 hostname checks. Each request opens a fresh tunnel; HTTP/2 is not implemented.
+`DoWithProxyFromEnvironment` preserves SOCKS5 userinfo when selecting the
+environment proxy.
 Shared Go/Goose cases cover HTTP and HTTPS proxies for HTTP targets, a
 `TestTransportProxy`-style CONNECT for GET and HEAD, target trust and hostname
 failures, static and callback-selected CONNECT-only headers, proxy URL
