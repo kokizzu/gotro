@@ -668,6 +668,12 @@ fn IntKeysConcat<V>(values: dictionary<i64, V>&, separator: u8[:]) -> u8[>..] {
     return result;
 }
 
+// KeysConcat is the Go-named integer-keyed overload. IntKeysConcat remains
+// available for existing Goose callers.
+fn KeysConcat<V>(values: dictionary<i64, V>&, separator: u8[:]) -> u8[>..] {
+    return IntKeysConcat(values, separator);
+}
+
 fn KeysStartedWith<V>(values: dictionary<const u8[:], V>&, prefix: u8[:]) -> A::StringList {
     var result = A::NewStringList();
     values.each() { key, _ =>

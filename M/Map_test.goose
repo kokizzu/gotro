@@ -143,6 +143,20 @@ fn main() {
     assert(!invalid_dynamic_keys_ok && A::StringListLen(invalid_dynamic_keys) == 0);
     assert(!invalid_sorted_dynamic_keys_ok && A::StringListLen(invalid_sorted_dynamic_keys) == 0);
 
+    var integer_concat_values = dictionary<i64, i64> {};
+    assert(integer_concat_values.insert(-3, 7));
+    assert(integer_concat_values.insert(5, 9));
+    let integer_concat = M::KeysConcat(integer_concat_values, "|");
+    assert(integer_concat == "-3|5" || integer_concat == "5|-3");
+    assert(M::IntKeysConcat(integer_concat_values, "|") == integer_concat);
+    var empty_integer_concat_values = dictionary<i64, i64> {};
+    assert(M::KeysConcat(empty_integer_concat_values, "|").len == 0);
+    var integer_bool_concat_values = dictionary<i64, bool> {};
+    assert(integer_bool_concat_values.insert(-8, true));
+    assert(integer_bool_concat_values.insert(2, false));
+    let integer_bool_concat = M::KeysConcat(integer_bool_concat_values, ",");
+    assert(integer_bool_concat == "-8,2" || integer_bool_concat == "2,-8");
+
     let map_accessor_fixture = L::ReadFile("M/testdata/map_get_int_arr.json");
     assert(map_accessor_fixture.len > 0);
     var map_accessor_tree = S::JsonTree { .. };

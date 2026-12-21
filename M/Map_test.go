@@ -473,6 +473,17 @@ func TestOtherMapHelpers(t *testing.T) {
 	}
 }
 
+func TestIntegerMapKeysConcatParity(t *testing.T) {
+	ii := II{-3: 7, 5: 9}
+	testKeysConcatSet(t, ii.KeysConcat("|"), "|", map[string]bool{"-3": true, "5": true})
+	if got := (II{}).KeysConcat("|"); got != "" {
+		t.Fatalf("empty II.KeysConcat = %q, want empty", got)
+	}
+
+	ib := IB{-8: true, 2: false}
+	testKeysConcatSet(t, ib.KeysConcat(","), ",", map[string]bool{"-8": true, "2": true})
+}
+
 func TestIXToSXKeyBoundaries(t *testing.T) {
 	values := IX{
 		int64(-1 << 63):  "minimum",
