@@ -74,7 +74,8 @@ distinguishes no row from an empty row result, which the dynamic
 `Pg::QFirstStrArrChecked` alias with and without `pg::Params`.
 Checked pair readers `QIntStrChecked`, `QStrIntChecked`, and `QStrStrChecked`
 also match Goose's first-row validity and error results on both `RDBMS` and
-`Tx`; the existing panic-based Go methods remain available.
+`Tx`; the existing panic-based Go methods remain available. Goose exposes the
+same exact `Pg::*Checked` names, with and without `pg::Params`.
 Checked count/set readers `QIntCountMapChecked`, `QStrCountMapChecked`,
 `QIntBoolMapChecked`, and `QStrBoolMapChecked` return partial maps, validity,
 and query errors on both `RDBMS` and `Tx`.

@@ -695,8 +695,25 @@ fn main() {
     pg::param(tuple_str_str_params, "seven");
     pg::param(tuple_str_str_params, "eight");
     let _, _, bound_str_str_ok, bound_str_str_errors = Pg::QStrStr(adapter, "SELECT $1::text, $2::text", tuple_str_str_params);
+    let _, _, checked_int_str_ok, checked_int_str_errors = Pg::QIntStrChecked(adapter, "SELECT 1, 'one'");
+    let _, _, checked_str_int_ok, checked_str_int_errors = Pg::QStrIntChecked(adapter, "SELECT 'one', 1");
+    let _, _, checked_str_str_ok, checked_str_str_errors = Pg::QStrStrChecked(adapter, "SELECT 'one', 'two'");
+    let _, _, checked_bound_int_str_ok, checked_bound_int_str_errors = Pg::QIntStrChecked(
+        adapter, "SELECT $1::bigint, $2::text", tuple_query_params,
+    );
+    let _, _, checked_bound_str_int_ok, checked_bound_str_int_errors = Pg::QStrIntChecked(
+        adapter, "SELECT $1::text, $2::bigint", tuple_str_int_params,
+    );
+    let _, _, checked_bound_str_str_ok, checked_bound_str_str_errors = Pg::QStrStrChecked(
+        adapter, "SELECT $1::text, $2::text", tuple_str_str_params,
+    );
     assert(!int_str_ok && int_str_errors.len > 0 && !str_int_ok && str_int_errors.len > 0 && !str_str_ok && str_str_errors.len > 0);
     assert(!bound_int_str_ok && bound_int_str_errors.len > 0 && !bound_str_int_ok && bound_str_int_errors.len > 0 && !bound_str_str_ok && bound_str_str_errors.len > 0);
+    assert(!checked_int_str_ok && checked_int_str_errors.len > 0 && !checked_str_int_ok && checked_str_int_errors.len > 0);
+    assert(!checked_str_str_ok && checked_str_str_errors.len > 0);
+    assert(!checked_bound_int_str_ok && checked_bound_int_str_errors.len > 0);
+    assert(!checked_bound_str_int_ok && checked_bound_str_int_errors.len > 0);
+    assert(!checked_bound_str_str_ok && checked_bound_str_str_errors.len > 0);
     var count_int_params = pg::Params { .. };
     pg::param(count_int_params, 7);
     var count_str_params = pg::Params { .. };

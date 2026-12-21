@@ -961,7 +961,9 @@ Go `RDBMS` and `Tx` also expose checked pair readers `QIntStrChecked`,
 `QStrIntChecked`, and `QStrStrChecked`. They match Goose's first-row
 `(values, valid, error)` contract: wrong column counts, missing rows, NULLs, and
 invalid integer text return zero values with `valid=false`; later row errors
-are still returned after preserving the first row's values.
+are still returned after preserving the first row's values. Goose exposes the
+same `Pg::QIntStrChecked`, `QStrIntChecked`, and `QStrStrChecked` names as
+aliases, including `pg::Params` overloads.
 Go `RDBMS` and `Tx` also expose checked count/set readers
 `QIntCountMapChecked`, `QStrCountMapChecked`, `QIntBoolMapChecked`, and
 `QStrBoolMapChecked`. They return partial maps with a validity flag and query

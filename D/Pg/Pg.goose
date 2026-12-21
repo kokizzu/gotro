@@ -2624,6 +2624,36 @@ fn QStrStr(adapter: Adapter&, sql: const u8[:], params: const pg::Params&) -> u8
     return first, second, seen && valid && errors.len == 0, errors;
 }
 
+fn QIntStrChecked(adapter: Adapter&, sql: const u8[:]) -> i64, u8[>..], bool, pg::Error[] {
+    return QIntStr(adapter, sql);
+}
+
+fn QIntStrChecked(
+    adapter: Adapter&, sql: const u8[:], params: const pg::Params&,
+) -> i64, u8[>..], bool, pg::Error[] {
+    return QIntStr(adapter, sql, params);
+}
+
+fn QStrIntChecked(adapter: Adapter&, sql: const u8[:]) -> u8[>..], i64, bool, pg::Error[] {
+    return QStrInt(adapter, sql);
+}
+
+fn QStrIntChecked(
+    adapter: Adapter&, sql: const u8[:], params: const pg::Params&,
+) -> u8[>..], i64, bool, pg::Error[] {
+    return QStrInt(adapter, sql, params);
+}
+
+fn QStrStrChecked(adapter: Adapter&, sql: const u8[:]) -> u8[>..], u8[>..], bool, pg::Error[] {
+    return QStrStr(adapter, sql);
+}
+
+fn QStrStrChecked(
+    adapter: Adapter&, sql: const u8[:], params: const pg::Params&,
+) -> u8[>..], u8[>..], bool, pg::Error[] {
+    return QStrStr(adapter, sql, params);
+}
+
 fn Exec(adapter: Adapter&, sql: const u8[:]) -> i64, pg::Error[] {
     var rows = 0;
     let errors = pg::run() {
