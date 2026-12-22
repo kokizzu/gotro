@@ -2516,6 +2516,9 @@ fn AnyToJson5(value: Any&) -> u8[>..], bool {
 // ToJson5 is the Go-named entry point for explicitly represented values.
 fn ToJson5(value: u8[:]) -> u8[>..] { return S::ZJJ(value); }
 fn ToJson5(value: i64) -> u8[>..] { return I::ToS(value); }
+fn ToJson5(value: i8) -> u8[>..] { return I::ToS(value); }
+fn ToJson5(value: i16) -> u8[>..] { return I::ToS(value); }
+fn ToJson5(value: i32) -> u8[>..] { return I::ToS(value); }
 fn ToJson5(value: u8) -> u8[>..] { return I::UToS(value); }
 fn ToJson5(value: u16) -> u8[>..] { return I::UToS(value); }
 fn ToJson5(value: u32) -> u8[>..] { return I::UToS(value); }
@@ -2523,6 +2526,130 @@ fn ToJson5(value: u64) -> u8[>..] { return I::UToS(value); }
 fn ToJson5(value: f32) -> u8[>..] { return F::ToS(value); }
 fn ToJson5(value: f64) -> u8[>..] { return F::ToS(value); }
 fn ToJson5(value: bool) -> u8[>..] { return B::ToS(value); }
+
+fn x_json5_append_dictionary_value<V>(output: u8[>..]&, value: V) -> bool {
+    let encoded = ToJson(value);
+    if encoded.len == 0 { return false; }
+    output.append(encoded);
+    return true;
+}
+
+fn x_json5_string_dictionary<V>(values: dictionary<const u8[:], V>&) -> u8[>..], bool {
+    var keys: const u8[:][>..] = [];
+    values.each() { key, _ => keys.push(key); };
+    sort(keys) { left, right => x_any_json_pretty_string_less(left, right) };
+
+    var output: u8[>..] = [];
+    output.push('{');
+    for index in keys.len {
+        if index > 0 { output.push(','); }
+        let key = keys[index];
+        let value = values.get(key);
+        guard value else { return [], false; }
+        output.append(ToJson(key));
+        output.push(':');
+        if !x_json5_append_dictionary_value(output, value) { return [], false; }
+    }
+    output.push('}');
+    return output, true;
+}
+
+fn x_json5_integer_key_less(left: i64, right: i64) -> bool {
+    return x_any_json_pretty_string_less(I::ToS(left), I::ToS(right));
+}
+
+fn x_json5_unsigned_key_less(left: u64, right: u64) -> bool {
+    return x_any_json_pretty_string_less(I::UToS(left), I::UToS(right));
+}
+
+fn x_json5_integer_dictionary<V>(values: dictionary<i64, V>&) -> u8[>..], bool {
+    var keys: i64[>..] = [];
+    values.each() { key, _ => keys.push(key); };
+    sort(keys) { left, right => x_json5_integer_key_less(left, right) };
+
+    var output: u8[>..] = [];
+    output.push('{');
+    for index in keys.len {
+        if index > 0 { output.push(','); }
+        let key = keys[index];
+        let value = values.get(key);
+        guard value else { return [], false; }
+        output.append(ToJson(I::ToS(key)));
+        output.push(':');
+        if !x_json5_append_dictionary_value(output, value) { return [], false; }
+    }
+    output.push('}');
+    return output, true;
+}
+
+fn x_json5_unsigned_dictionary<V>(values: dictionary<u64, V>&) -> u8[>..], bool {
+    var keys: u64[>..] = [];
+    values.each() { key, _ => keys.push(key); };
+    sort(keys) { left, right => x_json5_unsigned_key_less(left, right) };
+
+    var output: u8[>..] = [];
+    output.push('{');
+    for index in keys.len {
+        if index > 0 { output.push(','); }
+        let key = keys[index];
+        let value = values.get(key);
+        guard value else { return [], false; }
+        output.append(ToJson(I::UToS(key)));
+        output.push(':');
+        if !x_json5_append_dictionary_value(output, value) { return [], false; }
+    }
+    output.push('}');
+    return output, true;
+}
+
+fn ToJson5<V>(values: dictionary<const u8[:], V>&) -> u8[>..], bool {
+    return x_json5_string_dictionary(values);
+}
+
+fn ToJson5<V>(values: dictionary<i64, V>&) -> u8[>..], bool {
+    return x_json5_integer_dictionary(values);
+}
+
+fn ToJson5<V>(values: dictionary<u64, V>&) -> u8[>..], bool {
+    return x_json5_unsigned_dictionary(values);
+}
+
+// Go's M.SI branch preserves its legacy single-quoted key spelling.
+fn ToJson5(values: dictionary<const u8[:], i64>&) -> u8[>..], bool {
+    var keys: const u8[:][>..] = [];
+    values.each() { key, _ => keys.push(key); };
+    sort(keys) { left, right => x_any_json_pretty_string_less(left, right) };
+
+    var output: u8[>..] = [];
+    output.push('{');
+    for index in keys.len {
+        if index > 0 { output.push(','); }
+        let key = keys[index];
+        let value = values.get(key);
+        guard value else { return [], false; }
+        output.append(S::Q(key));
+        output.push(':');
+        output.append(I::ToS(value));
+    }
+    output.push('}');
+    return output, true;
+}
+
+// Go's M.IB branch writes signed integer keys without JSON string quotes.
+fn ToJson5(values: dictionary<i64, bool>&) -> u8[>..], bool {
+    var output: u8[>..] = [];
+    output.push('{');
+    var first = true;
+    values.each() { key, value =>
+        if !first { output.push(','); }
+        first = false;
+        output.append(I::ToS(key));
+        output.push(':');
+        output.append(ToJson(value));
+    };
+    output.push('}');
+    return output, true;
+}
 
 fn ToJson5(values: AnyArray&) -> u8[>..], bool {
     return AnyArrayToJson(values);

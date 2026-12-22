@@ -166,4 +166,63 @@ fn main() {
     let unsupported_key_map = X::AnyMapFinish(unsupported_key_builder);
     let _, unsupported_key_ok = X::AnyToJson5(unsupported_key_map);
     assert(!unsupported_key_ok);
+
+    var integer_bool_map = dictionary<i64, bool> {};
+    integer_bool_map.insert(7, true);
+    let integer_bool_json5, integer_bool_ok = X::ToJson5(integer_bool_map);
+    assert(integer_bool_ok && integer_bool_json5 == "{7:true}");
+
+    var string_int_map = dictionary<const u8[:], i64> {};
+    string_int_map.insert("identifier", 7);
+    let string_int_json5, string_int_ok = X::ToJson5(string_int_map);
+    assert(string_int_ok && string_int_json5 == "{'identifier':7}");
+
+    var integer_int_map = dictionary<i64, i64> {};
+    integer_int_map.insert(2, 2);
+    integer_int_map.insert(10, 10);
+    let integer_int_json5, integer_int_ok = X::ToJson5(integer_int_map);
+    assert(integer_int_ok && integer_int_json5 == "{\"10\":10,\"2\":2}");
+
+    var integer_string_map = dictionary<i64, const u8[:]> {};
+    integer_string_map.insert(7, "seven");
+    let integer_string_json5, integer_string_ok = X::ToJson5(integer_string_map);
+    assert(integer_string_ok && integer_string_json5 == "{\"7\":\"seven\"}");
+
+    var string_string_map = dictionary<const u8[:], const u8[:]> {};
+    string_string_map.insert("z", "last");
+    string_string_map.insert("a", "first");
+    let string_string_json5, string_string_ok = X::ToJson5(string_string_map);
+    assert(string_string_ok && string_string_json5 == "{\"a\":\"first\",\"z\":\"last\"}");
+
+    var string_bool_map = dictionary<const u8[:], bool> {};
+    string_bool_map.insert("enabled", true);
+    let string_bool_json5, string_bool_ok = X::ToJson5(string_bool_map);
+    assert(string_bool_ok && string_bool_json5 == "{\"enabled\":true}");
+
+    var string_float_map = dictionary<const u8[:], f64> {};
+    string_float_map.insert("rate", 1.5);
+    let string_float_json5, string_float_ok = X::ToJson5(string_float_map);
+    assert(string_float_ok && string_float_json5 == "{\"rate\":1.5}");
+
+    var integer_float32_map = dictionary<i64, f32> {};
+    integer_float32_map.insert(7, 0.1);
+    let integer_float32_json5, integer_float32_ok = X::ToJson5(integer_float32_map);
+    assert(integer_float32_ok && integer_float32_json5 == "{\"7\":0.1}");
+
+    var unsigned_string_map = dictionary<u64, const u8[:]> {};
+    unsigned_string_map.insert(0xFFFFFFFFFFFFFFFF, "max");
+    let unsigned_string_json5, unsigned_string_ok = X::ToJson5(unsigned_string_map);
+    assert(unsigned_string_ok && unsigned_string_json5 == "{\"18446744073709551615\":\"max\"}");
+
+    var string_int8_map = dictionary<const u8[:], i8> {};
+    string_int8_map.insert("small", -8);
+    let string_int8_json5, string_int8_ok = X::ToJson5(string_int8_map);
+    assert(string_int8_ok && string_int8_json5 == "{\"small\":-8}");
+
+    let signed_byte: i8 = -8;
+    assert(X::ToJson5(signed_byte) == "-8");
+    let signed_short: i16 = -16;
+    assert(X::ToJson5(signed_short) == "-16");
+    let signed_i32: i32 = -32;
+    assert(X::ToJson5(signed_i32) == "-32");
 }

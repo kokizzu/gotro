@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/kokizzu/gotro/M"
 )
 
 func anyJSON5ParityFixtureValue(name string) any {
@@ -107,5 +109,34 @@ func TestAnyJson5ParityFixture(t *testing.T) {
 	}
 	if caseCount != 29 {
 		t.Fatalf("shared Go/Goose JSON5 fixture has %d cases, want 29", caseCount)
+	}
+}
+
+func TestToJson5TypedMapParity(t *testing.T) {
+	tests := []struct {
+		name  string
+		value any
+		want  string
+	}{
+		{name: "integer-bool-special", value: M.IB{7: true}, want: `{7:true}`},
+		{name: "string-int-special", value: M.SI{"identifier": 7}, want: `{'identifier':7}`},
+		{name: "integer-int-json-fallback", value: M.II{10: 10, 2: 2}, want: `{"10":10,"2":2}`},
+		{name: "integer-string-json-fallback", value: M.IS{7: "seven"}, want: `{"7":"seven"}`},
+		{name: "string-string-json-fallback", value: M.SS{"z": "last", "a": "first"}, want: `{"a":"first","z":"last"}`},
+		{name: "string-bool-json-fallback", value: M.SB{"enabled": true}, want: `{"enabled":true}`},
+		{name: "string-float-json-fallback", value: M.SF{"rate": 1.5}, want: `{"rate":1.5}`},
+		{name: "signed-int-float32-json-fallback", value: map[int64]float32{7: 0.1}, want: `{"7":0.1}`},
+		{name: "unsigned-int-string-json-fallback", value: map[uint64]string{^uint64(0): "max"}, want: `{"18446744073709551615":"max"}`},
+		{name: "string-int8-json-fallback", value: map[string]int8{"small": -8}, want: `{"small":-8}`},
+		{name: "signed-byte-scalar", value: int8(-8), want: `-8`},
+		{name: "signed-short-scalar", value: int16(-16), want: `-16`},
+		{name: "signed-int32-scalar", value: int32(-32), want: `-32`},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := ToJson5(test.value); got != test.want {
+				t.Fatalf("ToJson5(%T) = %q, want %q", test.value, got, test.want)
+			}
+		})
 	}
 }

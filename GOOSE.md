@@ -580,8 +580,12 @@ indentation, as with Go's `json.MarshalIndent`.
 Go-named converter entry points `X::ToJsonPretty`, `X::ToJson5`, and `X::ToYaml`
 delegate to their `AnyTo...` forms for explicit `X::Any` values and provide
 direct scalar overloads for strings, booleans, integer widths, and Float32/64.
-`X::ToJson5` and `X::ToYaml` also accept the existing `X::AnyArray` and
-`A::MSX` container types; these return a validity flag for unsupported contents.
+`X::ToJson5` also accepts `X::AnyArray`, `A::MSX`, and native dictionaries with
+string, signed-integer, or unsigned-integer keys and scalar/string values; its
+checked dictionary overloads sort keys as text and retain Go's typed-map
+branches for `i64`/bool keys and string/`i64` values. `X::ToYaml` also accepts
+the existing `X::AnyArray` and `A::MSX` container types; these return a validity
+flag for unsupported contents.
 The Float32 YAML overload preserves Float32 formatting; the `u8[:]` YAML
 overload is a string, while `X::AnyBinary` preserves Go's byte-slice sequence
 behavior. Goose's `X::ToAX` adapter copies an encoded array into `X::AnyArray`,
@@ -596,13 +600,15 @@ checks.
 represented values: nil becomes `''`, scalars and binary values use Go's
 `X.ToJson5` formatting, arrays and string-keyed maps use compact JSON, signed
 integer-keyed maps keep bare integer keys, and unsigned-keyed maps use JSON's
-quoted keys. Scalar `X::ToJson5` overloads cover strings, signed/unsigned
-integers through 64 bits, Float32/64, and bool; Float32 widens to Float64 before
-formatting, matching Go's `float32` branch. `AnyMapAppend` and
-`AnyMapAppendInt` preserve positive signed-key intent with MessagePack's signed
-integer markers. For externally supplied
-MessagePack, the marker is the only available signedness information; the
-original static Go map type and arbitrary struct fields cannot be recovered.
+quoted keys. Direct scalar `X::ToJson5` overloads cover strings, signed and
+unsigned integer widths through 64 bits, Float32/64, and bool; Float32 widens to
+Float64 before formatting, matching Go's `float32` branch. Typed dictionary
+overloads preserve Go's sorted JSON fallback, the `M.IB` bare signed-key form,
+and `M.SI`'s single-quoted key spelling. Non-finite dictionary floats return
+`valid = false`. `AnyMapAppend` and `AnyMapAppendInt` preserve positive
+signed-key intent with MessagePack's signed integer markers. For externally
+supplied MessagePack, the marker is the only available signedness information;
+the original static Go map type and arbitrary struct fields cannot be recovered.
 Mixed or unsupported map keys and MessagePack extensions return `valid = false`.
 For `X::ToS`, compound arrays and maps use this JSON5 representation when it is
 supported, matching Go's `X.ToS` fallback through `X.ToJson5`; mixed or

@@ -220,15 +220,18 @@ func ToJson5(x any) string
 ToJson5 convert to json5
 
 Goose provides `X::ToJson5` and `X::AnyToJson5` for explicit `X::Any` values,
-plus checked `ToJson5` overloads for `X::AnyArray` and `A::MSX`. It formats nil,
-scalars, binary values, arrays, string-keyed maps, and integer-keyed maps; arrays
-and string-keyed maps use compact JSON, signed integer map keys remain bare, and
-unsigned map keys are quoted as JSON. `AnyMapAppend` and `AnyMapAppendInt`
-preserve positive signed-key intent with MessagePack's signed integer markers.
-Direct scalar `X::ToJson5` overloads accept strings, signed/unsigned integers
-through 64 bits, Float32/64, and bool; Float32 widens to Float64 before
-formatting, matching Go.
-For externally supplied MessagePack, that marker is the only available
+checked overloads for `X::AnyArray` and `A::MSX`, and checked native dictionary
+overloads with string, signed-integer, or unsigned-integer keys and scalar or
+string values. These preserve Go's quoted JSON fallback and sorted key text;
+the `dictionary<i64, bool>` overload retains Go `M.IB`'s bare integer keys, and
+`dictionary<const u8[:], i64>` retains Go `M.SI`'s single-quoted keys. A
+non-finite float value returns `valid = false`. Arrays and string-keyed dynamic
+maps use compact JSON; signed integer keys in `X::Any` maps remain bare and
+unsigned keys are quoted. `AnyMapAppend` and `AnyMapAppendInt` preserve positive
+signed-key intent with MessagePack's signed integer markers. Direct scalar
+`X::ToJson5` overloads accept strings, signed/unsigned integers through 64 bits,
+Float32/64, and bool; Float32 widens to Float64 before formatting, matching Go.
+For externally supplied MessagePack, the marker is the only available
 signedness information. The original Go static map type and reflection-based
 structs are unavailable; mixed or unsupported map keys and MessagePack
 extensions return `valid = false`.
