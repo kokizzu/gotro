@@ -895,6 +895,19 @@ fn TryRedisSession(
     return RedisConnect(session, host, port, password, database, prefix, 5000);
 }
 
+// NewRedisSession preserves the Go constructor name with caller-owned root
+// storage and an explicit error result. Use TryRedisSession for the same
+// non-panicking behavior under the Go helper's checked name.
+fn NewRedisSession(
+    session:  RedisSession&,
+    address:  const u8[:],
+    password: const u8[:],
+    database: i64,
+    prefix:   const u8[:],
+) -> http::Error {
+    return TryRedisSession(session, address, password, database, prefix);
+}
+
 fn RedisCommand(session: RedisSession&, args: const u8[:][:]) -> RedisReply, http::Error {
     if session.cluster_mode && !session.topology_loaded {
         let connect_error = RedisEnsureConnected(session);

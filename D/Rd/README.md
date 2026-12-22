@@ -11,6 +11,13 @@ Goose also keeps `Rd::RedisClose` as a compatibility alias. Rueidis rejects
 later calls with its closed-client error; Goose returns an explicit session
 error.
 
+Go's `TryRedisSession` and `NewRedisSession` have Goose counterparts with
+caller-owned `RedisSession` storage. `Rd::TryRedisSession` and
+`Rd::NewRedisSession` accept a combined `host:port` address and return
+`http::Error`; Goose's `NewRedisSession` uses an explicit error result instead
+of Go's panic on failed construction. An empty address selects
+`127.0.0.1:6379` in both ports.
+
 Goose `RedisGetInt` matches Go `RedisSession.GetInt`: missing, empty, or
 malformed integer text returns zero without a conversion error. Redis transport
 and protocol failures still return an error. Call `RedisGetStr` and `S::AsI`

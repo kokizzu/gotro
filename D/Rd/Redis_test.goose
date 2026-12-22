@@ -25,6 +25,11 @@ fn main() {
     assert(invalid_endpoint_error.code != 0 && constructor_session.host.len == 0);
     let missing_port_error = Rd::TryRedisSession(constructor_session, "127.0.0.1", "", 0, "");
     assert(missing_port_error.code != 0 && constructor_session.host.len == 0);
+    var named_constructor_session = Rd::RedisSession { .. };
+    let named_constructor_error = Rd::NewRedisSession(
+        named_constructor_session, "127.0.0.1:not-a-port", "", 0, "",
+    );
+    assert(named_constructor_error.code != 0 && named_constructor_session.host.len == 0);
     var named_api_session = Rd::RedisSession { .. };
     named_api_session.closed = true;
     let named_api_error = Rd::DelChecked(named_api_session, "key");
