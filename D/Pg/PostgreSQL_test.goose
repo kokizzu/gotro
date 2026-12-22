@@ -551,6 +551,13 @@ fn main() {
     let cached_alias_rows_json, cached_alias_rows_json_ok = X::AnyToJson(cached_alias_rows);
     assert(cached_alias_rows_found && cached_alias_rows_errors.len == 0);
     assert(cached_alias_rows_json_ok && cached_alias_rows_json == "[{\"id\":7}]");
+    var cached_go_name_rows = X::Any { .. };
+    let cached_go_name_rows_found, cached_go_name_rows_errors = Pg::CQMapArray(
+        query_cache, adapter, "cached-alias", "rows", "SELECT 0::bigint", cached_go_name_rows,
+    );
+    let cached_go_name_rows_json, cached_go_name_rows_json_ok = X::AnyToJson(cached_go_name_rows);
+    assert(cached_go_name_rows_found && cached_go_name_rows_errors.len == 0);
+    assert(cached_go_name_rows_json_ok && cached_go_name_rows_json == "[{\"id\":7}]");
 
     let cached_alias_first_key = Pg::query_cache_ttl_key("cached-alias", "first", "dynamic-any-first-map");
     seed_query_cache_json_ttl(query_cache, cached_alias_first_key, "{\"score\":2.5}", true, 120);
@@ -561,6 +568,13 @@ fn main() {
     let cached_alias_first_json, cached_alias_first_json_ok = X::AnyToJson(cached_alias_first);
     assert(cached_alias_first_found && cached_alias_first_errors.len == 0);
     assert(cached_alias_first_json_ok && cached_alias_first_json == "{\"score\":2.5}");
+    var cached_go_name_first = X::Any { .. };
+    let cached_go_name_first_found, cached_go_name_first_errors = Pg::CQFirstMap(
+        query_cache, adapter, "cached-alias", "first", "SELECT 0::bigint", cached_go_name_first,
+    );
+    let cached_go_name_first_json, cached_go_name_first_json_ok = X::AnyToJson(cached_go_name_first);
+    assert(cached_go_name_first_found && cached_go_name_first_errors.len == 0);
+    assert(cached_go_name_first_json_ok && cached_go_name_first_json == "{\"score\":2.5}");
 
     let cached_alias_map_map_key = Pg::query_cache_ttl_key("cached-alias", "map-map", "dynamic-any-string-map-map");
     seed_query_cache_json_ttl(query_cache, cached_alias_map_map_key, "{\"alpha\":{\"id\":7}}", true, 120);
@@ -571,6 +585,13 @@ fn main() {
     let cached_alias_map_map_json, cached_alias_map_map_json_ok = X::AnyToJson(cached_alias_map_map);
     assert(cached_alias_map_map_found && cached_alias_map_map_errors.len == 0);
     assert(cached_alias_map_map_json_ok && cached_alias_map_map_json == "{\"alpha\":{\"id\":7}}");
+    var cached_go_name_map_map = X::Any { .. };
+    let cached_go_name_map_map_found, cached_go_name_map_map_errors = Pg::CQStrMapMap(
+        query_cache, adapter, "cached-alias", "map-map", "id", "SELECT 0::bigint", cached_go_name_map_map,
+    );
+    let cached_go_name_map_map_json, cached_go_name_map_map_json_ok = X::AnyToJson(cached_go_name_map_map);
+    assert(cached_go_name_map_map_found && cached_go_name_map_map_errors.len == 0);
+    assert(cached_go_name_map_map_json_ok && cached_go_name_map_map_json == "{\"alpha\":{\"id\":7}}");
 
     let custom_cached_alias_rows_key = Pg::query_cache_ttl_key(
         "cached-alias", "custom-rows", "custom-dynamic-any-row-map",
@@ -583,6 +604,13 @@ fn main() {
     let custom_cached_alias_rows_json, custom_cached_alias_rows_json_ok = X::AnyToJson(custom_cached_alias_rows);
     assert(custom_cached_alias_rows_found && custom_cached_alias_rows_errors.len == 0);
     assert(custom_cached_alias_rows_json_ok && custom_cached_alias_rows_json == "[{\"id\":8}]");
+    var custom_cached_go_name_rows = X::Any { .. };
+    let custom_cached_go_name_rows_found, custom_cached_go_name_rows_errors = Pg::CTQMapArray(
+        query_cache, adapter, 120, "cached-alias", "custom-rows", "SELECT 0::bigint", custom_cached_go_name_rows,
+    );
+    let custom_cached_go_name_rows_json, custom_cached_go_name_rows_json_ok = X::AnyToJson(custom_cached_go_name_rows);
+    assert(custom_cached_go_name_rows_found && custom_cached_go_name_rows_errors.len == 0);
+    assert(custom_cached_go_name_rows_json_ok && custom_cached_go_name_rows_json == "[{\"id\":8}]");
 
     let custom_cached_alias_first_key = Pg::query_cache_ttl_key(
         "cached-alias", "custom-first", "custom-dynamic-any-first-map",
@@ -595,6 +623,13 @@ fn main() {
     let custom_cached_alias_first_json, custom_cached_alias_first_json_ok = X::AnyToJson(custom_cached_alias_first);
     assert(custom_cached_alias_first_found && custom_cached_alias_first_errors.len == 0);
     assert(custom_cached_alias_first_json_ok && custom_cached_alias_first_json == "{\"score\":3.5}");
+    var custom_cached_go_name_first = X::Any { .. };
+    let custom_cached_go_name_first_found, custom_cached_go_name_first_errors = Pg::CTQFirstMap(
+        query_cache, adapter, 120, "cached-alias", "custom-first", "SELECT 0::bigint", custom_cached_go_name_first,
+    );
+    let custom_cached_go_name_first_json, custom_cached_go_name_first_json_ok = X::AnyToJson(custom_cached_go_name_first);
+    assert(custom_cached_go_name_first_found && custom_cached_go_name_first_errors.len == 0);
+    assert(custom_cached_go_name_first_json_ok && custom_cached_go_name_first_json == "{\"score\":3.5}");
 
     let custom_cached_alias_map_map_key = Pg::query_cache_ttl_key(
         "cached-alias", "custom-map-map", "custom-dynamic-any-string-map-map",
@@ -607,6 +642,13 @@ fn main() {
     let custom_cached_alias_map_map_json, custom_cached_alias_map_map_json_ok = X::AnyToJson(custom_cached_alias_map_map);
     assert(custom_cached_alias_map_map_found && custom_cached_alias_map_map_errors.len == 0);
     assert(custom_cached_alias_map_map_json_ok && custom_cached_alias_map_map_json == "{\"beta\":{\"id\":8}}");
+    var custom_cached_go_name_map_map = X::Any { .. };
+    let custom_cached_go_name_map_map_found, custom_cached_go_name_map_map_errors = Pg::CTQStrMapMap(
+        query_cache, adapter, 120, "cached-alias", "custom-map-map", "id", "SELECT 0::bigint", custom_cached_go_name_map_map,
+    );
+    let custom_cached_go_name_map_map_json, custom_cached_go_name_map_map_json_ok = X::AnyToJson(custom_cached_go_name_map_map);
+    assert(custom_cached_go_name_map_map_found && custom_cached_go_name_map_map_errors.len == 0);
+    assert(custom_cached_go_name_map_map_json_ok && custom_cached_go_name_map_map_json == "{\"beta\":{\"id\":8}}");
 
     let cached_int_array, cached_int_array_valid, cached_int_array_errors = Pg::CQIntArr(query_cache, adapter, "scores", "shared-array", "SELECT 1::bigint");
     assert(cached_int_array_valid && cached_int_array_errors.len == 0);
@@ -1010,6 +1052,69 @@ fn main() {
     assert(!checked_bound_array_map_ok && checked_bound_array_map_errors.len > 0);
     assert(!checked_map_map_ok && checked_map_map_errors.len > 0);
     assert(!checked_bound_map_map_ok && checked_bound_map_map_errors.len > 0);
+    var go_named_dynamic_projection = X::AnyNull();
+    let go_named_array_ok, go_named_array_errors = Pg::QArray(adapter, "SELECT 1", go_named_dynamic_projection);
+    let go_named_bound_array_ok, go_named_bound_array_errors = Pg::QArray(
+        adapter, "SELECT $1::text", tuple_query_params, go_named_dynamic_projection,
+    );
+    let go_named_first_map_ok, go_named_first_map_errors = Pg::QFirstMap(
+        adapter, "SELECT 1", go_named_dynamic_projection,
+    );
+    let go_named_bound_first_map_ok, go_named_bound_first_map_errors = Pg::QFirstMap(
+        adapter, "SELECT $1::text", tuple_query_params, go_named_dynamic_projection,
+    );
+    let go_named_first_array_ok, go_named_first_array_errors = Pg::QFirstArray(
+        adapter, "SELECT 1", go_named_dynamic_projection,
+    );
+    let go_named_bound_first_array_ok, go_named_bound_first_array_errors = Pg::QFirstArray(
+        adapter, "SELECT $1::text", tuple_query_params, go_named_dynamic_projection,
+    );
+    let go_named_map_array_ok, go_named_map_array_errors = Pg::QMapArray(
+        adapter, "SELECT 1", go_named_dynamic_projection,
+    );
+    let go_named_bound_map_array_ok, go_named_bound_map_array_errors = Pg::QMapArray(
+        adapter, "SELECT $1::text", tuple_query_params, go_named_dynamic_projection,
+    );
+    let go_named_indexed_map_ok, go_named_indexed_map_errors = Pg::QStrIdxArrMap(
+        adapter, 0, "SELECT 1", go_named_dynamic_projection,
+    );
+    let go_named_bound_indexed_map_ok, go_named_bound_indexed_map_errors = Pg::QStrIdxArrMap(
+        adapter, 0, "SELECT $1::text", tuple_query_params, go_named_dynamic_projection,
+    );
+    let go_named_shifted_map_ok, go_named_shifted_map_errors = Pg::QStrShiftArrMap(
+        adapter, "SELECT 1", go_named_dynamic_projection,
+    );
+    let go_named_bound_shifted_map_ok, go_named_bound_shifted_map_errors = Pg::QStrShiftArrMap(
+        adapter, "SELECT $1::text", tuple_query_params, go_named_dynamic_projection,
+    );
+    let go_named_row_map_ok, go_named_row_map_errors = Pg::QStrArrMap(
+        adapter, "SELECT 1", go_named_dynamic_projection,
+    );
+    let go_named_bound_row_map_ok, go_named_bound_row_map_errors = Pg::QStrArrMap(
+        adapter, "SELECT $1::text", tuple_query_params, go_named_dynamic_projection,
+    );
+    let go_named_string_map_ok, go_named_string_map_errors = Pg::QStrMapMap(
+        adapter, "id", "SELECT 1", go_named_dynamic_projection,
+    );
+    let go_named_bound_string_map_ok, go_named_bound_string_map_errors = Pg::QStrMapMap(
+        adapter, "id", "SELECT $1::text", tuple_query_params, go_named_dynamic_projection,
+    );
+    assert(!go_named_array_ok && go_named_array_errors.len > 0);
+    assert(!go_named_bound_array_ok && go_named_bound_array_errors.len > 0);
+    assert(!go_named_first_map_ok && go_named_first_map_errors.len > 0);
+    assert(!go_named_bound_first_map_ok && go_named_bound_first_map_errors.len > 0);
+    assert(!go_named_first_array_ok && go_named_first_array_errors.len > 0);
+    assert(!go_named_bound_first_array_ok && go_named_bound_first_array_errors.len > 0);
+    assert(!go_named_map_array_ok && go_named_map_array_errors.len > 0);
+    assert(!go_named_bound_map_array_ok && go_named_bound_map_array_errors.len > 0);
+    assert(!go_named_indexed_map_ok && go_named_indexed_map_errors.len > 0);
+    assert(!go_named_bound_indexed_map_ok && go_named_bound_indexed_map_errors.len > 0);
+    assert(!go_named_shifted_map_ok && go_named_shifted_map_errors.len > 0);
+    assert(!go_named_bound_shifted_map_ok && go_named_bound_shifted_map_errors.len > 0);
+    assert(!go_named_row_map_ok && go_named_row_map_errors.len > 0);
+    assert(!go_named_bound_row_map_ok && go_named_bound_row_map_errors.len > 0);
+    assert(!go_named_string_map_ok && go_named_string_map_errors.len > 0);
+    assert(!go_named_bound_string_map_ok && go_named_bound_string_map_errors.len > 0);
     let checked_tsv, checked_tsv_errors = Pg::QTsvChecked(adapter, "header\n", "SELECT 1");
     let checked_bound_tsv, checked_bound_tsv_errors = Pg::QTsvChecked(
         adapter, "header\n", "SELECT $1::text", count_str_params,

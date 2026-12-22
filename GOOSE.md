@@ -88,6 +88,15 @@ way to replace content while keeping the internal offset cache consistent.
 | `X` | Statically typed conversions plus explicit `X::Any` values and adapters over packed `A::X`, with JSON/MessagePack conversion, checked dynamic-array, string-map, and object-array decoding, nested array/map access, and string/integer-keyed map updates | Go-compatible dynamic decoders preserve null roots and MessagePack first-value semantics; object-array decoders also accept null elements. `AnyIntegerMapBuilder` indexes signed or unsigned keys and retains the last value for each key while preserving first insertion order. `X::Any` owns one dynamic value; `X::AnyArray` aliases the indexed `A::X` root type. Neither inspects custom structs at runtime; the Go-side `M.GenerateGooseStructMapperSource` emits explicit typed converters for supported fields. |
 | `Z` | `TemplateChain` construction from strings or files, cached marker offsets for `#{key}`, `/*!key*/`, `[/*key*/]`, and `{/*key*/}`, explicit reload, auto-refresh based on file modification time, and indexed literal-part debug printing; rendering from homogeneous scalar dictionaries, mixed `TemplateValue` dictionaries, or string-keyed `X::Any` maps, including stateless file rendering | The cache is stored in one growable byte buffer and updated in place. `ParseTemplate` updates the caller-owned chain and returns a value snapshot, matching Go's in-place mutation behavior. Auto-refresh stats on each render but reads and reparses only when the mtime changes; if a refresh fails, both Go and Goose retain the last successfully loaded template. Explicit `Reload` and initial `ParseFile` failures return a diagnostic template plus a failure result, matching Go's error-bearing template chain. `Print` lists each literal template part with its index, matching Go. `print_debug` uses the caller source location for in-memory templates and emits grouped, sorted missing/unused key lists. `TemplateValue` supports null, string, signed/unsigned integer, float, and boolean values. Homogeneous dictionaries accept every Goose integer width, `f32`/`f64`, strings, and booleans, matching Go's scalar `X.ToS` formatting. `ValueString` borrows its input bytes, which must remain alive through rendering. Custom Go values still need an explicit adapter. |
 
+PostgreSQL dynamic projections also expose Go's base helper names:
+`QArray`, `QFirstArray`, `QFirstMap`, `QMapArray`, `QStrIdxArrMap`,
+`QStrShiftArrMap`, `QStrArrMap`, and `QStrMapMap`, with matching query-param
+overloads. Cached projections expose `CQMapArray`, `CQFirstMap`, and
+`CQStrMapMap`, plus their custom-TTL `CTQ*` counterparts. These names forward
+to the existing `*Any` helpers and keep Goose's caller-owned `X::Any` result,
+validity flag, and `pg::Error[]` result model. The explicit `*Any` spellings
+remain available.
+
 PostgreSQL cached dynamic projections expose Go-named checked aliases
 `CQMapArrayChecked`, `CQFirstMapChecked`, `CQStrMapMapChecked`,
 `CTQMapArrayChecked`, `CTQFirstMapChecked`, and `CTQStrMapMapChecked`. They

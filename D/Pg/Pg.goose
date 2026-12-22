@@ -4603,6 +4603,84 @@ fn QStrArrMapAny(
     return QStrShiftArrMapAny(adapter, sql, params, value);
 }
 
+// The base names match Go's dynamic projection helpers. Goose keeps its
+// caller-owned X::Any output and explicit validity/error results.
+fn QArray(adapter: Adapter&, sql: const u8[:], value: X::Any&) -> bool, pg::Error[] {
+    return QArrayAny(adapter, sql, value);
+}
+
+fn QArray(adapter: Adapter&, sql: const u8[:], params: const pg::Params&, value: X::Any&) -> bool, pg::Error[] {
+    return QArrayAny(adapter, sql, params, value);
+}
+
+fn QFirstMap(adapter: Adapter&, sql: const u8[:], value: X::Any&) -> bool, pg::Error[] {
+    return QFirstMapAny(adapter, sql, value);
+}
+
+fn QFirstMap(adapter: Adapter&, sql: const u8[:], params: const pg::Params&, value: X::Any&) -> bool, pg::Error[] {
+    return QFirstMapAny(adapter, sql, params, value);
+}
+
+fn QFirstArray(adapter: Adapter&, sql: const u8[:], value: X::Any&) -> bool, pg::Error[] {
+    return QFirstArrayAny(adapter, sql, value);
+}
+
+fn QFirstArray(adapter: Adapter&, sql: const u8[:], params: const pg::Params&, value: X::Any&) -> bool, pg::Error[] {
+    return QFirstArrayAny(adapter, sql, params, value);
+}
+
+fn QMapArray(adapter: Adapter&, sql: const u8[:], value: X::Any&) -> bool, pg::Error[] {
+    return QMapArrayAny(adapter, sql, value);
+}
+
+fn QMapArray(adapter: Adapter&, sql: const u8[:], params: const pg::Params&, value: X::Any&) -> bool, pg::Error[] {
+    return QMapArrayAny(adapter, sql, params, value);
+}
+
+fn QStrIdxArrMap(
+    adapter: Adapter&, key_index: i64, sql: const u8[:], value: X::Any&,
+) -> bool, pg::Error[] {
+    return QStrIdxArrMapAny(adapter, key_index, sql, value);
+}
+
+fn QStrIdxArrMap(
+    adapter: Adapter&, key_index: i64, sql: const u8[:], params: const pg::Params&, value: X::Any&,
+) -> bool, pg::Error[] {
+    return QStrIdxArrMapAny(adapter, key_index, sql, params, value);
+}
+
+fn QStrShiftArrMap(adapter: Adapter&, sql: const u8[:], value: X::Any&) -> bool, pg::Error[] {
+    return QStrShiftArrMapAny(adapter, sql, value);
+}
+
+fn QStrShiftArrMap(
+    adapter: Adapter&, sql: const u8[:], params: const pg::Params&, value: X::Any&,
+) -> bool, pg::Error[] {
+    return QStrShiftArrMapAny(adapter, sql, params, value);
+}
+
+fn QStrArrMap(adapter: Adapter&, sql: const u8[:], value: X::Any&) -> bool, pg::Error[] {
+    return QStrArrMapAny(adapter, sql, value);
+}
+
+fn QStrArrMap(
+    adapter: Adapter&, sql: const u8[:], params: const pg::Params&, value: X::Any&,
+) -> bool, pg::Error[] {
+    return QStrArrMapAny(adapter, sql, params, value);
+}
+
+fn QStrMapMap(
+    adapter: Adapter&, index: const u8[:], sql: const u8[:], value: X::Any&,
+) -> bool, pg::Error[] {
+    return QStrMapMapAny(adapter, index, sql, value);
+}
+
+fn QStrMapMap(
+    adapter: Adapter&, index: const u8[:], sql: const u8[:], params: const pg::Params&, value: X::Any&,
+) -> bool, pg::Error[] {
+    return QStrMapMapAny(adapter, index, sql, params, value);
+}
+
 fn QArrayChecked(adapter: Adapter&, sql: const u8[:], value: X::Any&) -> bool, pg::Error[] {
     return QArrayAny(adapter, sql, value);
 }
@@ -4897,6 +4975,50 @@ fn CTQStrMapMapAny(
         cache, adapter, ttl_seconds, bucket, ram_key, "dynamic-any-string-map-map",
         pg_json_indexed_rows_sql(index, sql), value,
     );
+}
+
+// Cached base names match Go's dynamic projection helpers and retain Goose's
+// caller-owned X::Any output and explicit validity/error results.
+fn CQMapArray(
+    cache: RamCache::Cache&, adapter: Adapter&, bucket: const u8[:], ram_key: const u8[:],
+    sql:   const u8[:], value: X::Any&,
+) -> bool, pg::Error[] {
+    return CQMapArrayAny(cache, adapter, bucket, ram_key, sql, value);
+}
+
+fn CQFirstMap(
+    cache: RamCache::Cache&, adapter: Adapter&, bucket: const u8[:], ram_key: const u8[:],
+    sql:   const u8[:], value: X::Any&,
+) -> bool, pg::Error[] {
+    return CQFirstMapAny(cache, adapter, bucket, ram_key, sql, value);
+}
+
+fn CQStrMapMap(
+    cache: RamCache::Cache&, adapter: Adapter&, bucket: const u8[:], ram_key: const u8[:],
+    index: const u8[:], sql: const u8[:], value: X::Any&,
+) -> bool, pg::Error[] {
+    return CQStrMapMapAny(cache, adapter, bucket, ram_key, index, sql, value);
+}
+
+fn CTQMapArray(
+    cache:  RamCache::Cache&, adapter: Adapter&, ttl_seconds: i64,
+    bucket: const u8[:], ram_key: const u8[:], sql: const u8[:], value: X::Any&,
+) -> bool, pg::Error[] {
+    return CTQMapArrayAny(cache, adapter, ttl_seconds, bucket, ram_key, sql, value);
+}
+
+fn CTQFirstMap(
+    cache:  RamCache::Cache&, adapter: Adapter&, ttl_seconds: i64,
+    bucket: const u8[:], ram_key: const u8[:], sql: const u8[:], value: X::Any&,
+) -> bool, pg::Error[] {
+    return CTQFirstMapAny(cache, adapter, ttl_seconds, bucket, ram_key, sql, value);
+}
+
+fn CTQStrMapMap(
+    cache:  RamCache::Cache&, adapter: Adapter&, ttl_seconds: i64,
+    bucket: const u8[:], ram_key: const u8[:], index: const u8[:], sql: const u8[:], value: X::Any&,
+) -> bool, pg::Error[] {
+    return CTQStrMapMapAny(cache, adapter, ttl_seconds, bucket, ram_key, index, sql, value);
 }
 
 // Checked aliases match Go's cached dynamic-projection names while retaining
