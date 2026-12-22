@@ -1,5 +1,15 @@
 .PHONY: test-w2-cookie-limit test-w2-cookiejar-psl test-w2-diagnostics-parity test-w2-context-upload-parity
 .PHONY: test-w2-goose-input-bindings
+.PHONY: test-w2-breeze-codegen
+.PHONY: test-w2-breeze-fiber-compat
+
+# Focused checks for the additive Breeze emitter, method coverage, and route compatibility gate.
+test-w2-breeze-codegen:
+	go test -count=1 ./W2 -run '^(TestGenerateBreezeRoutes(UsesConfiguredMethodsAndBlockingHandlers|DefaultsToFiberMethodsAndRejectsUnsupportedRoutes|RejectsDuplicateMethods|AllowsOnlyNamedInlineRoutes)|TestBreezeWriterDoesNotChangeFiberOutput)$$'
+
+# Existing Fiber codegen characterization. This can surface unrelated older W2 test drift.
+test-w2-breeze-fiber-compat:
+	go test -count=1 ./W2 -run '^TestGenerateFiberCliApiDocsAndGraphql$$'
 
 # Exercise generated Go/Goose request binder source and its runtime fixture.
 test-w2-goose-input-bindings:

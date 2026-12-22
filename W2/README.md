@@ -38,6 +38,45 @@ you can use strategies in this [blog](//kokizzu.blogspot.com/2022/04/automatic-l
 
 ## Usage
 
+### Optional Breeze route generation
+
+`GenerateBreezeRoutes` writes a separate Breeze route file. It does not change
+`GenerateFiberAndCli`, `WriteWebRoutes`, the generated Fiber routes, or Gotro's
+root dependencies. Existing applications can continue using their current
+Fiber server and middleware.
+
+```go
+err := W2.GenerateBreezeRoutes(&W2.BreezeGeneratorConfig{
+	ProjectName:  PROJECT_NAME,
+	WebRoutesFile: "../main_restApi_breeze_routes.GEN.go",
+	// Methods defaults to Fiber v2's default request-method list.
+	// Methods: fiber.DefaultMethods,
+	// InlineRoutes: []string{"Health"}, // only when this route never blocks
+})
+if err != nil {
+	return err
+}
+```
+
+Breeze matches an exact method and pattern. The default list matches Fiber v2's
+default `RequestMethods`; pass `Methods` when the Fiber app uses a custom list.
+Every generated route uses `HandleBlocking` by default because a domain method
+may perform database, filesystem, or network I/O. List a route name in
+`InlineRoutes` only after confirming its handler and adapters are nonblocking.
+The emitter accepts static paths and standalone `:name` parameters. It returns
+an error for wildcard, optional, constrained, embedded, or otherwise ambiguous
+Fiber patterns so an opt-in migration cannot silently change matching.
+
+Breeze has its own `*breeze.Context` and no Fiber-style returned handler errors.
+The generated file therefore requires project adapters named
+`webApiBreezeTraceContext`, `webApiParseBreezeInput`, and
+`webApiHandleBreezeError`, plus `RequestCommon.FromBreezeCtx`,
+`RequestCommon.ToBreezeCtx`, and `ResponseCommon.ToBreezeCtx` methods. These
+adapters own query/body/form precedence, cookies, headers, uploads, response
+formatting, and error mapping. Middleware, static files, and server lifecycle
+remain app-level Breeze setup. The route emitter alone does not make an existing
+Fiber app a Breeze app.
+
 ### Generated JavaScript REST client
 
 Call `GenerateApiClient` from the domain directory to create
