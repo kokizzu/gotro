@@ -278,27 +278,50 @@ func TestGooseInputStringArrayMapType(t *testing.T) {
 	}
 }
 
-func TestGooseInputBindingsReportNestedRootStructLimit(t *testing.T) {
-	_, err := gooseInputBindingsSource(&RoutesArgs{
-		methodsPkgMap:  M.SS{"Echo": "dAuth"},
-		methodsPathMap: map[string]string{"Echo": "/echo"},
+func TestGooseInputBindingsUseAnyForNestedMultiResizableModel(t *testing.T) {
+	bindings, err := gooseInputBindingsSource(&RoutesArgs{
+		methodsPkgMap:  M.SS{"EchoDynamic": "dAuth"},
+		methodsPathMap: map[string]string{"EchoDynamic": "/echo-dynamic"},
 		inputFieldsByMethod: map[string][]StructField{
-			"Echo": {{Name: "Profile", Type: "rqAuth.User"}},
+			"EchoDynamic": {
+				{Name: "Profile", Type: "rqAuth.User", Tags: `json:"profile"`},
+				{Name: "Items", Type: "rqAuth.Label", IsArray: true, Tags: `json:"items"`},
+			},
 		},
 		models: &ModelArgs{fieldsByModel: map[string][]StructField{
 			"rqAuth.User": {
-				{Name: "Tags", Type: "string", IsArray: true},
-				{Name: "Scores", Type: "int64", IsArray: true},
-				{Name: "Preferences", Type: "rqAuth.Preferences"},
+				{Name: "Name", Type: "string", Tags: `json:"name"`},
+				{Name: "Preferences", Type: "rqAuth.Preferences", Tags: `json:"preferences"`},
 			},
 			"rqAuth.Preferences": {
 				{Name: "Flags", Type: "bool", IsArray: true},
 				{Name: "Metadata", Type: "string", MapKeyType: "string", IsMap: true},
 			},
+			"rqAuth.Label": {{Name: "Tags", Type: "string", IsArray: true}},
 		}},
-	}, []string{"Echo"}, "github.com/kokizzu/gotro/W2", "/api")
-	if err == nil || !strings.Contains(err.Error(), "Goose root structs can own multiple resizable fields but cannot be nested") {
-		t.Fatalf("nested Goose model should report the compiler's root-struct ownership limit, got %v", err)
+	}, []string{"EchoDynamic"}, "github.com/kokizzu/gotro/W2", "/api")
+	if err != nil {
+		t.Fatalf("nested Goose model with multiple collection paths should use the dynamic fallback: %v", err)
+	}
+	for _, want := range []string{
+		"root struct EchoDynamicGooseInput",
+		"fn BindEchoDynamicInput(",
+		"Profile: EchoDynamicGooseModel_rqAuth_User",
+		"Preferences: X::Any",
+		"Items: X::Any = X::AnyInvalid()",
+		"X::AnyFromJsonNode",
+		"W2::RequestModelEachFieldObject(node, model_field_1)",
+		"W2::RequestFieldJsonNode(storage, field_1)",
+		"var nested_value_0 = copy(out.Profile)",
+		"BindEchoDynamicGooseModel_rqAuth_UserPatch(nested_node_0, nested_value_0)",
+		"out.Profile = copy(nested_value_0)",
+	} {
+		if !strings.Contains(bindings, want) {
+			t.Fatalf("dynamic nested-model binding missing %q:\n%s", want, bindings)
+		}
+	}
+	if !strings.Contains(bindings, "struct EchoDynamicGooseModel_rqAuth_User {") || strings.Contains(bindings, "struct EchoDynamicGooseModel_rqAuth_Preferences {") {
+		t.Fatalf("dynamic fallback should keep representable parent models typed and omit the unsupported child:\n%s", bindings)
 	}
 }
 
@@ -796,10 +819,14 @@ type LoginStat struct {
 		`W2::RequestModelStringArray(node, model_field_0, out.Tags)`,
 		`W2::RequestModelEachModel(node, model_field_0)`,
 		`BindEchoGooseModel_rqAuth_Location(item_node_0, item_0)`,
-		`BindEchoGooseModel_rqAuth_PreferencesPatch(nested_node_11, out.Preferences)`,
-		`BindEchoGooseModel_rqAuth_LabelsPatch(nested_node_12, out.Labels)`,
-		`BindEchoGooseModel_rqAuth_HierarchyPatch(nested_node_13, out.Hierarchy)`,
-		`BindEchoGooseModel_rqAuth_DirectoryPatch(nested_node_14, out.Directory)`,
+		`BindEchoGooseModel_rqAuth_PreferencesPatch(nested_node_11, nested_value_11)`,
+		`out.Preferences = copy(nested_value_11)`,
+		`BindEchoGooseModel_rqAuth_LabelsPatch(nested_node_12, nested_value_12)`,
+		`out.Labels = copy(nested_value_12)`,
+		`BindEchoGooseModel_rqAuth_HierarchyPatch(nested_node_13, nested_value_13)`,
+		`out.Hierarchy = copy(nested_value_13)`,
+		`BindEchoGooseModel_rqAuth_DirectoryPatch(nested_node_14, nested_value_14)`,
+		`out.Directory = copy(nested_value_14)`,
 		`W2::RequestModelStringView(node, model_field_0)`,
 		`W2::RequestModelFieldIsNull(node, model_field_0)`,
 		`match node.val { Obj => {}, Null => { return true; }, _ => { return false; } }`,
@@ -837,7 +864,7 @@ type LoginStat struct {
 	if !strings.Contains(scalarBindings, "fn BindEchoInput(req: const http::Request&, body: const u8[:], out: EchoGooseInput&) -> bool") || strings.Contains(scalarBindings, "storage: W2::ParsedRequestInput&") {
 		t.Fatalf("scalar-only Goose input binder should keep its storage-free signature:\n%s", scalarBindings)
 	}
-	_, err = gooseInputBindingsSource(&RoutesArgs{
+	arrayBindings, err := gooseInputBindingsSource(&RoutesArgs{
 		methodsPkgMap:       M.SS{"Echo": "dAuth"},
 		methodsPathMap:      map[string]string{"Echo": "/echo/:userId/:slug"},
 		methodsUrlMap:       map[string][]string{"Echo": {"userId", "slug"}},
@@ -876,10 +903,10 @@ type LoginStat struct {
 			"rqAuth.User": {{Name: "Tags", Type: "string", IsArray: true}},
 		}},
 	}, []string{"Echo"}, "github.com/kokizzu/gotro/W2", "/api")
-	if err == nil || !strings.Contains(err.Error(), "fixed-size model elements") {
-		t.Fatalf("Goose model arrays with resizable element fields should fail clearly, got %v", err)
+	if err != nil || !strings.Contains(arrayBindings, "Profiles: X::Any") || !strings.Contains(arrayBindings, "X::AnyFromJsonNode") {
+		t.Fatalf("Goose model arrays with resizable elements should use the dynamic fallback, got err=%v:\n%s", err, arrayBindings)
 	}
-	_, err = gooseInputBindingsSource(&RoutesArgs{
+	nestedArrayBindings, err := gooseInputBindingsSource(&RoutesArgs{
 		methodsPkgMap:       M.SS{"Echo": "dAuth"},
 		methodsPathMap:      map[string]string{"Echo": "/echo"},
 		methodsUrlMap:       map[string][]string{},
@@ -889,10 +916,10 @@ type LoginStat struct {
 			"rqAuth.Child": {{Name: "Tags", Type: "string", IsArray: true}},
 		}},
 	}, []string{"Echo"}, "github.com/kokizzu/gotro/W2", "/api")
-	if err == nil || !strings.Contains(err.Error(), "resizable array elements") {
-		t.Fatalf("nested Goose arrays with resizable model elements should fail clearly, got %v", err)
+	if err != nil || !strings.Contains(nestedArrayBindings, "Children: X::Any") || !strings.Contains(nestedArrayBindings, "X::AnyFromJsonNode") {
+		t.Fatalf("nested Goose arrays with resizable elements should use the dynamic fallback, got err=%v:\n%s", err, nestedArrayBindings)
 	}
-	_, err = gooseInputBindingsSource(&RoutesArgs{
+	multiResizableBindings, err := gooseInputBindingsSource(&RoutesArgs{
 		methodsPkgMap:       M.SS{"Echo": "dAuth"},
 		methodsPathMap:      map[string]string{"Echo": "/echo"},
 		methodsUrlMap:       map[string][]string{},
@@ -904,7 +931,7 @@ type LoginStat struct {
 			},
 		}},
 	}, []string{"Echo"}, "github.com/kokizzu/gotro/W2", "/api")
-	if err == nil || !strings.Contains(err.Error(), "Goose root structs can own multiple resizable fields but cannot be nested") {
-		t.Fatalf("nested Goose model with multiple resizable fields should report its language limit, got %v", err)
+	if err != nil || !strings.Contains(multiResizableBindings, "Profile: X::Any") || !strings.Contains(multiResizableBindings, "X::AnyFromJsonNode") {
+		t.Fatalf("nested Goose model with multiple resizable fields should use the dynamic fallback, got err=%v:\n%s", err, multiResizableBindings)
 	}
 }

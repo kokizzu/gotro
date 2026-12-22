@@ -178,14 +178,15 @@ form values preserve order, `name[]` is accepted, form values replace query
 values, and malformed present values return `false`. Scalar body values
 override query values, and matched path parameters apply last to match Fiber.
 Goose string-array fields use `A::StringList`; read them with
-`A::StringListLen` and `A::StringListAt`. Routes with JSON maps or nested
-models containing strings take an extra caller-owned
+`A::StringListLen` and `A::StringListAt`. Routes with typed JSON maps or nested
+typed models containing borrowed strings take an extra caller-owned
 `W2::ParsedRequestInput&` argument. Initialize fresh storage for each bound
 request and keep it and the source body alive and unchanged while using bound
 string views; string arrays own their packed values, and numeric and boolean
 arrays are copied into the output root. Known nested Go models with supported
 scalar and collection fields are generated as typed Goose structs and bind
-recursively; nested strings borrow from the parsed request storage too.
+recursively when their layout fits Goose's nested-struct rules; nested strings
+borrow from the parsed request storage too.
 `map[string][]string` fields use `W2::StringArrayMap`; read a key with
 `W2::StringArrayMapTryGet`, which returns the string values and a separate
 flag for nil versus empty slices. Its values are stored in a compact owned
@@ -198,14 +199,19 @@ Repeated nested struct objects merge in source order. Null scalar and nested
 struct values leave previously decoded fields intact, matching Go's JSON
 decoder. Repeated map-valued fields retain earlier entries, with later values
 overwriting matching keys in source order; a later `null` map clears it.
-Top-level slices of known Go models bind from JSON arrays; null slices become
-empty and null elements become zero-valued models. A nested Goose model can
-contain at most one resizable collection path, which the generator places last.
-Goose permits multiple resizable fields only on `root struct`, but the compiler
-does not allow a root struct to be embedded in another struct; the generator
-therefore rejects models with multiple direct or nested collection paths with
-route and field context. Model arrays also require fixed-size element types, so
-a model with a resizable field cannot itself be used as an array element.
+Top-level slices of fixed-size known Go models bind from JSON arrays; null
+slices become empty and null elements become zero-valued models. If a nested
+model has multiple resizable collection paths, or a model array cannot use
+fixed-size elements, the generator stores the smallest unrepresentable subtree
+as an owned `X::Any` value instead of rejecting the route. Read its object
+fields with `X::AnyMapGetString` or `X::AnyMapGetStringValue`, and arrays with
+`X::AnyArrayLen` and `X::AnyArrayAt`. This fallback owns its MessagePack data
+and does not borrow request storage. It preserves the parsed JSON values, but
+does not validate nested values against the Go field types; repeated
+occurrences of a model object keep the last dynamic object instead of merging
+fields as Go's typed decoder does. `X::AnyFromJsonNode` also inherits the
+standard parser's numeric limits: integer tokens outside its signed `i64`
+range are rounded to `f64`, and nesting deeper than 64 containers is rejected.
 Unsupported collection types and custom Go types fail generation with route and
 field context.
 

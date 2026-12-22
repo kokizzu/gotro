@@ -1,4 +1,10 @@
 .PHONY: test-w2-cookie-limit test-w2-cookiejar-psl test-w2-diagnostics-parity test-w2-context-upload-parity
+.PHONY: test-w2-goose-input-bindings
+
+# Exercise generated Go/Goose request binder source and its runtime fixture.
+test-w2-goose-input-bindings:
+	go test -count=1 ./W2 -run '^TestGooseInputBindings'
+	$(MAKE) -s goose-test-file TEST_FILE=W2/GooseInputBinding_test.goose
 
 # Runtime contract tests for the generated W2 JavaScript REST client.
 test-w2-js-client:

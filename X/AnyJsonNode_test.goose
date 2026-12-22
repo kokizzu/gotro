@@ -38,6 +38,19 @@ fn main() {
     check_roundtrip("{\"name\":\"Ada\",\"items\":[null,true,-7,2.5,{\"nested\":[\"x\",\"y\"]}]}");
     check_roundtrip("{\"same\":1,\"same\":2}");
 
+    var subtree_nodes:   json::Node[>..] = [];
+    var subtree_decoded: u8[>..]         = [];
+    let subtree_root, subtree_error = json::parse("{\"first\":{\"value\":\"one\"},\"second\":{\"value\":\"two\"}}", subtree_nodes, subtree_decoded);
+    assert(subtree_error.len == 0 && subtree_root);
+    let first_subtree_node = subtree_root.first;
+    assert(first_subtree_node);
+    let sibling_node = first_subtree_node.next;
+    assert(sibling_node);
+    let first_subtree, first_subtree_valid = X::AnyFromJsonNode(first_subtree_node);
+    let first_subtree_count, first_subtree_is_map = X::AnyMapLen(first_subtree);
+    let _, sibling_found = X::AnyMapGetString(first_subtree, "second");
+    assert(first_subtree_valid && first_subtree_is_map && first_subtree_count == 1 && !sibling_found);
+
     var empty_nodes:   json::Node[>..] = [];
     var empty_decoded: u8[>..]         = [];
     let _, parse_error = json::parse("not JSON", empty_nodes, empty_decoded);

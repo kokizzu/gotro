@@ -2008,6 +2008,7 @@ fn AnyFromJsonNode(node: json::Node?) -> Any, bool {
     var after_containers: json::Node?[64] = [null; 64];
     var parent_is_object: bool[64]        = [false; 64];
     var depth:            i64             = 0;
+    var root_pending = true;
     loop {
         guard current && depth <= 64 else { return Any { .. }, false; }
         if depth > 0 {
@@ -2016,7 +2017,9 @@ fn AnyFromJsonNode(node: json::Node?) -> Any, bool {
             if parent_is_object[parent] { S::MsgpAppendString(encoded, current.key); }
             child_counts[parent]--;
         }
-        let following = current.next;
+        var following: json::Node? = null;
+        if !root_pending { following .= current.next; }
+        root_pending = false;
         match current.val {
             Null => { S::MsgpAppendNil(encoded); },
             Bool value => { S::MsgpAppendBool(encoded, value.v); },

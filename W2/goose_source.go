@@ -290,6 +290,7 @@ type gooseInputField struct {
 	isMap            bool
 	isStringArrayMap bool
 	isModel          bool
+	isAny            bool
 	isResizable      bool
 	modelName        string
 	needsStorage     bool
@@ -300,6 +301,7 @@ type gooseInputModel struct {
 	fields       []gooseInputField
 	needsStorage bool
 	isResizable  bool
+	isAny        bool
 }
 
 func gooseInputType(field StructField) (gooseInputField, bool) {
@@ -424,6 +426,17 @@ func gooseNestedModelTypeName(method, model string) string {
 	return method + "GooseModel_" + name.String()
 }
 
+func gooseAnyInputField(field StructField, modelName string) gooseInputField {
+	return gooseInputField{
+		field:       field,
+		gooseType:   "X::Any",
+		zero:        "X::AnyInvalid()",
+		isAny:       true,
+		isResizable: true,
+		modelName:   modelName,
+	}
+}
+
 func resolveGooseInputModel(method, modelName string, models *ModelArgs, cache map[string]*gooseInputModel, visiting map[string]bool, order *[]*gooseInputModel) (*gooseInputModel, error) {
 	if model := cache[modelName]; model != nil {
 		return model, nil
@@ -465,19 +478,21 @@ func resolveGooseInputModel(method, modelName string, models *ModelArgs, cache m
 				delete(visiting, modelName)
 				return nil, fmt.Errorf("nested model %s field %s: %w", modelName, field.Name, err)
 			}
-			if child.isResizable {
-				delete(visiting, modelName)
-				return nil, fmt.Errorf("nested model %s field %s has resizable array elements; Goose arrays require fixed-size model elements, so use W2::RequestModelEachModel to bind items one at a time", modelName, field.Name)
-			}
-			parsedField = gooseInputField{
-				field:        field,
-				gooseType:    child.typeName + "[>..]",
-				zero:         "[]",
-				isArray:      true,
-				isModel:      true,
-				isResizable:  true,
-				modelName:    childName,
-				needsStorage: child.needsStorage,
+			if child.isAny {
+				parsedField = gooseAnyInputField(field, childName)
+			} else if child.isResizable {
+				parsedField = gooseAnyInputField(field, childName)
+			} else {
+				parsedField = gooseInputField{
+					field:        field,
+					gooseType:    child.typeName + "[>..]",
+					zero:         "[]",
+					isArray:      true,
+					isModel:      true,
+					isResizable:  true,
+					modelName:    childName,
+					needsStorage: child.needsStorage,
+				}
 			}
 		} else if field.IsArray || field.IsMap {
 			delete(visiting, modelName)
@@ -494,14 +509,18 @@ func resolveGooseInputModel(method, modelName string, models *ModelArgs, cache m
 				delete(visiting, modelName)
 				return nil, fmt.Errorf("nested model %s field %s: %w", modelName, field.Name, err)
 			}
-			parsedField = gooseInputField{
-				field:        field,
-				gooseType:    child.typeName,
-				zero:         child.typeName + " { .. }",
-				isModel:      true,
-				isResizable:  child.isResizable,
-				modelName:    childName,
-				needsStorage: child.needsStorage,
+			if child.isAny {
+				parsedField = gooseAnyInputField(field, childName)
+			} else {
+				parsedField = gooseInputField{
+					field:        field,
+					gooseType:    child.typeName,
+					zero:         child.typeName + " { .. }",
+					isModel:      true,
+					isResizable:  child.isResizable,
+					modelName:    childName,
+					needsStorage: child.needsStorage,
+				}
 			}
 		}
 		model.fields = append(model.fields, parsedField)
@@ -514,10 +533,10 @@ func resolveGooseInputModel(method, modelName string, models *ModelArgs, cache m
 		}
 	}
 	if collectionFields > 1 {
-		delete(visiting, modelName)
-		return nil, fmt.Errorf("nested model %s has %d resizable collection paths; Goose root structs can own multiple resizable fields but cannot be nested", modelName, collectionFields)
+		model.isAny = true
+		model.needsStorage = false
 	}
-	model.isResizable = collectionFields == 1
+	model.isResizable = collectionFields > 0
 	delete(visiting, modelName)
 	cache[modelName] = model
 	*order = append(*order, model)
@@ -533,7 +552,7 @@ func resolveGooseInputField(method string, field StructField, models *ModelArgs,
 		model, err := resolveGooseInputModel(method, field.Type, models, cache, visiting, order)
 		if err == nil {
 			if model.isResizable {
-				return gooseInputField{}, fmt.Errorf("field %s (%s) contains resizable fields; Goose arrays require fixed-size model elements, so use W2::RequestFieldEachModel to bind items one at a time", field.Name, field.Type)
+				return gooseAnyInputField(field, field.Type), nil
 			}
 			return gooseInputField{
 				field:        field,
@@ -553,6 +572,9 @@ func resolveGooseInputField(method string, field StructField, models *ModelArgs,
 	model, err := resolveGooseInputModel(method, field.Type, models, cache, visiting, order)
 	if err != nil {
 		return gooseInputField{}, fmt.Errorf("field %s (%s): %w", field.Name, field.Type, err)
+	}
+	if model.isAny {
+		return gooseAnyInputField(field, field.Type), nil
 	}
 	return gooseInputField{
 		field:        field,
@@ -601,6 +623,36 @@ func emitGooseModelBinder(output *strings.Builder, model *gooseInputModel, model
 	for index, field := range model.fields {
 		fmt.Fprintf(output, "    let model_field_%d = W2::StructField { Name: %s, Type: %s, MapKeyType: %s, Tags: %s, Comment: %s, IsArray: %t, IsMap: %t };\n",
 			index, gooseQuote(field.field.Name), gooseQuote(field.field.Type), gooseQuote(field.field.MapKeyType), gooseQuote(field.field.Tags), gooseQuote(field.field.Comment), field.field.IsArray, field.field.IsMap)
+		if field.isAny {
+			if field.field.IsArray {
+				fmt.Fprintf(output, "    var any_value_%d = X::AnyInvalid();\n", index)
+				fmt.Fprintf(output, "    var any_found_%d = false;\n", index)
+				output.WriteString("    {\n")
+				fmt.Fprintf(output, "        let any_node_%d = W2::RequestModelFieldNode(node, model_field_%d);\n", index, index)
+				fmt.Fprintf(output, "        if any_node_%d {\n", index)
+				fmt.Fprintf(output, "            let parsed_any_value_%d, any_ok_%d = X::AnyFromJsonNode(any_node_%d);\n", index, index, index)
+				fmt.Fprintf(output, "            if !any_ok_%d { return false; }\n", index)
+				fmt.Fprintf(output, "            any_value_%d = copy(parsed_any_value_%d);\n", index, index)
+				fmt.Fprintf(output, "            any_found_%d = true;\n", index)
+				output.WriteString("        }\n    }\n")
+				fmt.Fprintf(output, "    if any_found_%d { out.%s = copy(any_value_%d); }\n", index, field.field.Name, index)
+			} else {
+				fmt.Fprintf(output, "    var any_value_%d = X::AnyInvalid();\n", index)
+				fmt.Fprintf(output, "    var any_valid_%d = true;\n", index)
+				fmt.Fprintf(output, "    var any_found_%d = false;\n", index)
+				fmt.Fprintf(output, "    let any_ok_%d, _ = W2::RequestModelEachFieldObject(node, model_field_%d) { any_node_%d =>\n", index, index, index)
+				output.WriteString("        match any_node_" + strconv.Itoa(index) + ".val {\n")
+				output.WriteString("            Null => {},\n")
+				output.WriteString("            Obj => {\n")
+				fmt.Fprintf(output, "                any_found_%d = true;\n", index)
+				fmt.Fprintf(output, "                let parsed_any_value_%d, any_node_ok_%d = X::AnyFromJsonNode(any_node_%d);\n", index, index, index)
+				fmt.Fprintf(output, "                if any_node_ok_%d { any_value_%d = copy(parsed_any_value_%d); } else { any_valid_%d = false; }\n", index, index, index, index)
+				output.WriteString("            },\n            _ => { any_valid_" + strconv.Itoa(index) + " = false; },\n        }\n    };\n")
+				fmt.Fprintf(output, "    if !any_ok_%d || !any_valid_%d { return false; }\n", index, index)
+				fmt.Fprintf(output, "    if any_found_%d { out.%s = copy(any_value_%d); }\n", index, field.field.Name, index)
+			}
+			continue
+		}
 		if field.isModel && field.isArray {
 			modelType := models[field.modelName].typeName
 			fmt.Fprintf(output, "    if W2::RequestModelFieldNode(node, model_field_%d) {\n", index)
@@ -616,11 +668,21 @@ func emitGooseModelBinder(output *strings.Builder, model *gooseInputModel, model
 		}
 		if field.isModel {
 			modelType := models[field.modelName].typeName
+			if models[field.modelName].isResizable {
+				fmt.Fprintf(output, "    var nested_value_%d = copy(out.%s);\n", index, field.field.Name)
+			}
 			fmt.Fprintf(output, "    var valid_%d = true;\n", index)
 			fmt.Fprintf(output, "    let nested_ok_%d, _ = W2::RequestModelEachFieldObject(node, model_field_%d) { nested_node_%d =>\n", index, index, index)
-			fmt.Fprintf(output, "        if !Bind%sPatch(nested_node_%d, out.%s) { valid_%d = false; }\n", modelType, index, field.field.Name, index)
+			nestedValue := "out." + field.field.Name
+			if models[field.modelName].isResizable {
+				nestedValue = fmt.Sprintf("nested_value_%d", index)
+			}
+			fmt.Fprintf(output, "        if !Bind%sPatch(nested_node_%d, %s) { valid_%d = false; }\n", modelType, index, nestedValue, index)
 			output.WriteString("    };\n")
 			fmt.Fprintf(output, "    if !nested_ok_%d || !valid_%d { return false; }\n", index, index)
+			if models[field.modelName].isResizable {
+				fmt.Fprintf(output, "    out.%s = copy(nested_value_%d);\n", field.field.Name, index)
+			}
 			continue
 		}
 		if field.isMap {
@@ -715,14 +777,20 @@ func gooseInputBindingsSource(routes *RoutesArgs, methods []string, importPath, 
 		typeName := method + "GooseInput"
 		functionName := "Bind" + method + "Input"
 		for _, model := range modelOrder {
-			emitGooseModelStruct(&output, model)
+			if !model.isAny {
+				emitGooseModelStruct(&output, model)
+			}
 		}
 		for _, model := range modelOrder {
-			emitGooseModelBinder(&output, model, modelCache)
+			if !model.isAny {
+				emitGooseModelBinder(&output, model, modelCache)
+			}
 		}
 		fmt.Fprintf(&output, "root struct %s {\n", typeName)
 		for _, field := range fields {
-			if field.isModel && field.isArray {
+			if field.isAny {
+				fmt.Fprintf(&output, "    %s: X::Any = X::AnyInvalid(),\n", field.field.Name)
+			} else if field.isModel && field.isArray {
 				fmt.Fprintf(&output, "    %s: %s = [],\n", field.field.Name, field.gooseType)
 			} else if field.isModel || field.isMap {
 				fmt.Fprintf(&output, "    %s: %s,\n", field.field.Name, field.gooseType)
@@ -762,6 +830,38 @@ func gooseInputBindingsSource(routes *RoutesArgs, methods []string, importPath, 
 		for index, field := range fields {
 			fmt.Fprintf(&output, "    let field_%d = W2::StructField { Name: %s, Type: %s, MapKeyType: %s, Tags: %s, Comment: %s, IsArray: %t, IsMap: %t };\n",
 				index, gooseQuote(field.field.Name), gooseQuote(field.field.Type), gooseQuote(field.field.MapKeyType), gooseQuote(field.field.Tags), gooseQuote(field.field.Comment), field.field.IsArray, field.field.IsMap)
+			if field.isAny {
+				if field.field.IsArray {
+					fmt.Fprintf(&output, "    var any_value_%d = X::AnyInvalid();\n", index)
+					fmt.Fprintf(&output, "    var any_found_%d = false;\n", index)
+					output.WriteString("    {\n")
+					fmt.Fprintf(&output, "        let any_node_%d = W2::RequestFieldJsonNode(%s, field_%d);\n", index, inputStorage, index)
+					fmt.Fprintf(&output, "        if any_node_%d {\n", index)
+					fmt.Fprintf(&output, "            let parsed_any_value_%d, any_ok_%d = X::AnyFromJsonNode(any_node_%d);\n", index, index, index)
+					fmt.Fprintf(&output, "            if !any_ok_%d { return false; }\n", index)
+					fmt.Fprintf(&output, "            any_value_%d = copy(parsed_any_value_%d);\n", index, index)
+					fmt.Fprintf(&output, "            any_found_%d = true;\n", index)
+					output.WriteString("        }\n    }\n")
+					fmt.Fprintf(&output, "    if any_found_%d { out.%s = copy(any_value_%d); }\n", index, field.field.Name, index)
+				} else {
+					fmt.Fprintf(&output, "    if W2::RequestFieldPresent(req, %s, field_%d) {\n", inputStorage, index)
+					fmt.Fprintf(&output, "        var any_value_%d = X::AnyInvalid();\n", index)
+					fmt.Fprintf(&output, "        var any_valid_%d = true;\n", index)
+					fmt.Fprintf(&output, "        var any_found_%d = false;\n", index)
+					fmt.Fprintf(&output, "        let any_ok_%d, any_present_%d = W2::RequestFieldEachFieldObject(%s, field_%d) { any_node_%d =>\n", index, index, inputStorage, index, index)
+					output.WriteString("            match any_node_" + strconv.Itoa(index) + ".val {\n")
+					output.WriteString("                Null => {},\n")
+					output.WriteString("                Obj => {\n")
+					fmt.Fprintf(&output, "                    any_found_%d = true;\n", index)
+					fmt.Fprintf(&output, "                    let parsed_any_value_%d, any_node_ok_%d = X::AnyFromJsonNode(any_node_%d);\n", index, index, index)
+					fmt.Fprintf(&output, "                    if any_node_ok_%d { any_value_%d = copy(parsed_any_value_%d); } else { any_valid_%d = false; }\n", index, index, index, index)
+					output.WriteString("                },\n                _ => { any_valid_" + strconv.Itoa(index) + " = false; },\n            }\n        };\n")
+					fmt.Fprintf(&output, "        if !any_ok_%d || !any_present_%d || !any_valid_%d { return false; }\n", index, index, index)
+					fmt.Fprintf(&output, "        if any_found_%d { out.%s = copy(any_value_%d); }\n", index, field.field.Name, index)
+					output.WriteString("    }\n")
+				}
+				continue
+			}
 			if field.isModel && field.isArray {
 				modelType := modelCache[field.modelName].typeName
 				fmt.Fprintf(&output, "    var valid_%d = true;\n", index)
@@ -772,11 +872,21 @@ func gooseInputBindingsSource(routes *RoutesArgs, methods []string, importPath, 
 				fmt.Fprintf(&output, "    if W2::RequestFieldPresent(req, %s, field_%d) && (!ok_%d || !valid_%d) { out.%s = []; return false; }\n", inputStorage, index, index, index, field.field.Name)
 			} else if field.isModel {
 				fmt.Fprintf(&output, "    if W2::RequestFieldPresent(req, %s, field_%d) {\n", inputStorage, index)
+				if modelCache[field.modelName].isResizable {
+					fmt.Fprintf(&output, "        var nested_value_%d = copy(out.%s);\n", index, field.field.Name)
+				}
 				fmt.Fprintf(&output, "        var valid_%d = true;\n", index)
 				fmt.Fprintf(&output, "        let nested_ok_%d, nested_present_%d = W2::RequestFieldEachFieldObject(%s, field_%d) { nested_node_%d =>\n", index, index, inputStorage, index, index)
-				fmt.Fprintf(&output, "            if !Bind%sPatch(nested_node_%d, out.%s) { valid_%d = false; }\n", modelCache[field.modelName].typeName, index, field.field.Name, index)
+				nestedValue := "out." + field.field.Name
+				if modelCache[field.modelName].isResizable {
+					nestedValue = fmt.Sprintf("nested_value_%d", index)
+				}
+				fmt.Fprintf(&output, "            if !Bind%sPatch(nested_node_%d, %s) { valid_%d = false; }\n", modelCache[field.modelName].typeName, index, nestedValue, index)
 				output.WriteString("        };\n")
 				fmt.Fprintf(&output, "        if !nested_ok_%d || !nested_present_%d || !valid_%d { return false; }\n", index, index, index)
+				if modelCache[field.modelName].isResizable {
+					fmt.Fprintf(&output, "        out.%s = copy(nested_value_%d);\n", field.field.Name, index)
+				}
 				output.WriteString("    }\n")
 			} else if field.isArray {
 				if field.field.Type == "string" {

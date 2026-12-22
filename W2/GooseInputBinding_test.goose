@@ -484,6 +484,84 @@ fn BindEchoInput(req: const http::Request&, body: const u8[:], out: EchoGooseInp
     return true;
 }
 
+struct EchoDynamicGooseModel_rqAuth_User {
+    Name:        const u8[:],
+    Preferences: X::Any,
+}
+
+fn BindEchoDynamicGooseModel_rqAuth_User(node: json::Node?, out: EchoDynamicGooseModel_rqAuth_User&) -> bool {
+    guard node else { return false; }
+    match node.val { Obj => {}, Null => { return true; }, _ => { return false; } }
+    out.Name = "";
+    out.Preferences = X::AnyInvalid();
+    return BindEchoDynamicGooseModel_rqAuth_UserPatch(node, out);
+}
+
+fn BindEchoDynamicGooseModel_rqAuth_UserPatch(node: json::Node?, out: EchoDynamicGooseModel_rqAuth_User&) -> bool {
+    guard node else { return false; }
+    match node.val { Obj => {}, Null => { return true; }, _ => { return false; } }
+    let model_field_0 = W2::StructField { Name: "Name", Type: "string", MapKeyType: "", Tags: "json:\"name\"", Comment: "", IsArray: false, IsMap: false };
+    let model_value_node_0 = W2::RequestModelScalarFieldNode(node, model_field_0);
+    if model_value_node_0 && !W2::RequestModelFieldIsNull(node, model_field_0) {
+        let model_value_0, model_ok_0 = W2::RequestModelStringView(node, model_field_0);
+        if !model_ok_0 { return false; }
+        out.Name = model_value_0;
+    }
+    let model_field_1 = W2::StructField { Name: "Preferences", Type: "rqAuth.Preferences", MapKeyType: "", Tags: "json:\"preferences\"", Comment: "", IsArray: false, IsMap: false };
+    var any_value_1 = X::AnyInvalid();
+    var any_valid_1 = true;
+    var any_found_1 = false;
+    let any_ok_1, _ = W2::RequestModelEachFieldObject(node, model_field_1) { any_node_1 =>
+        match any_node_1.val {
+            Null => {},
+            Obj => {
+                any_found_1 = true;
+                let parsed_any_value_1, any_node_ok_1 = X::AnyFromJsonNode(any_node_1);
+                if any_node_ok_1 { any_value_1 = copy(parsed_any_value_1); } else { any_valid_1 = false; }
+            },
+            _ => { any_valid_1 = false; },
+        }
+    };
+    if !any_ok_1 || !any_valid_1 { return false; }
+    if any_found_1 { out.Preferences = copy(any_value_1); }
+    return true;
+}
+
+root struct EchoDynamicGooseInput {
+    Profile: EchoDynamicGooseModel_rqAuth_User,
+    Items:   X::Any,
+}
+
+fn BindEchoDynamicInput(req: const http::Request&, body: const u8[:], out: EchoDynamicGooseInput&, storage: W2::ParsedRequestInput&) -> bool {
+    out.Profile = EchoDynamicGooseModel_rqAuth_User { .. };
+    out.Items = X::AnyInvalid();
+    if !W2::ParseRequestInput(req, body, storage) { return false; }
+    let field_0 = W2::StructField { Name: "Profile", Type: "rqAuth.User", MapKeyType: "", Tags: "json:\"profile\"", Comment: "", IsArray: false, IsMap: false };
+    let field_1 = W2::StructField { Name: "Items", Type: "rqAuth.Label", MapKeyType: "", Tags: "json:\"items\"", Comment: "", IsArray: true, IsMap: false };
+    if W2::RequestFieldPresent(req, storage, field_0) {
+        var nested_value_0 = copy(out.Profile);
+        var valid_0 = true;
+        let nested_ok_0, nested_present_0 = W2::RequestFieldEachFieldObject(storage, field_0) { nested_node_0 =>
+            if !BindEchoDynamicGooseModel_rqAuth_UserPatch(nested_node_0, nested_value_0) { valid_0 = false; }
+        };
+        if !nested_ok_0 || !nested_present_0 || !valid_0 { return false; }
+        out.Profile = copy(nested_value_0);
+    }
+    var any_value_1 = X::AnyInvalid();
+    var any_found_1 = false;
+    {
+        let any_node_1 = W2::RequestFieldJsonNode(storage, field_1);
+        if any_node_1 {
+            let parsed_any_value_1, any_ok_1 = X::AnyFromJsonNode(any_node_1);
+            if !any_ok_1 { return false; }
+            any_value_1 = copy(parsed_any_value_1);
+            any_found_1 = true;
+        }
+    }
+    if any_found_1 { out.Items = copy(any_value_1); }
+    return true;
+}
+
 fn main() {
     let request, status = http::parse("POST /api/echo/7/from-path?userId=8&slug=query&count=3&enabled=false HTTP/1.1\r\nHost: example.test\r\nContent-Type: application/json\r\n\r\n");
     assert(status == 200);
@@ -779,5 +857,48 @@ fn main() {
     assert(input.Counts.len == 2 && input.Counts[0] == 7 && input.Counts[1] == 8);
     assert(input.Ratios.len == 2 && input.Ratios[0] == 3.5 && input.Ratios[1] == 4.5);
     assert(input.Flags.len == 2 && !input.Flags[0] && input.Flags[1]);
+
+    let dynamic_request, dynamic_status = http::parse("POST /api/echo-dynamic HTTP/1.1\r\nHost: example.test\r\nContent-Type: application/json\r\n\r\n");
+    assert(dynamic_status == 200);
+    var dynamic_input = EchoDynamicGooseInput { .. };
+    var dynamic_storage = W2::ParsedRequestInput { .. };
+    assert(BindEchoDynamicInput(
+        dynamic_request,
+        "{\"profile\":{\"name\":\"Ada\",\"tags\":[\"guitar\",\"drums\"],\"preferences\":{\"flags\":[true,false],\"metadata\":{\"theme\":\"dark\"}}},\"items\":[{\"tags\":[\"one\",\"two\"]}]}",
+        dynamic_input, dynamic_storage,
+    ));
+    assert(dynamic_input.Profile.Name == "Ada");
+    let preferences = dynamic_input.Profile.Preferences;
+    assert(X::AnyKind(preferences) == X::AnyKindMap);
+    let preferences_found = X::AnyKind(preferences) == X::AnyKindMap;
+    let flags, flags_found = X::AnyMapGetString(preferences, "flags");
+    let second_flag_value, second_flag_found = X::AnyArrayAt(flags, 1);
+    let second_flag, second_flag_ok = X::AnyAsBool(second_flag_value);
+    let metadata, metadata_found = X::AnyMapGetString(preferences, "metadata");
+    let theme_value, theme_found = X::AnyMapGetString(metadata, "theme");
+    let theme, theme_ok = X::AnyAsString(theme_value);
+    assert(preferences_found && flags_found && second_flag_found && second_flag_ok && !second_flag);
+    assert(metadata_found && theme_found && theme_ok && theme == "dark");
+    let item_count, items_ok = X::AnyArrayLen(dynamic_input.Items);
+    let first_item, first_item_found = X::AnyArrayAt(dynamic_input.Items, 0);
+    let item_tags, item_tags_found = X::AnyMapGetString(first_item, "tags");
+    let item_tag_count, item_tags_ok = X::AnyArrayLen(item_tags);
+    assert(items_ok && item_count == 1 && first_item_found && item_tags_found && item_tags_ok && item_tag_count == 2);
+
+    var merged_dynamic_input = EchoDynamicGooseInput { .. };
+    var merged_dynamic_storage = W2::ParsedRequestInput { .. };
+    assert(BindEchoDynamicInput(dynamic_request, "{\"profile\":{\"preferences\":{\"theme\":\"dark\"}},\"profile\":{\"name\":\"Grace\"},\"profile\":{\"preferences\":null}}", merged_dynamic_input, merged_dynamic_storage));
+    assert(merged_dynamic_input.Profile.Name == "Grace");
+    let merged_theme_value, merged_theme_found = X::AnyMapGetString(merged_dynamic_input.Profile.Preferences, "theme");
+    let merged_theme, merged_theme_ok = X::AnyAsString(merged_theme_value);
+    assert(merged_theme_found && merged_theme_ok && merged_theme == "dark");
+
+    var invalid_dynamic_input = EchoDynamicGooseInput { .. };
+    var invalid_dynamic_storage = W2::ParsedRequestInput { .. };
+    assert(!BindEchoDynamicInput(dynamic_request, "{\"profile\":7}", invalid_dynamic_input, invalid_dynamic_storage));
+    var null_dynamic_input = EchoDynamicGooseInput { .. };
+    var null_dynamic_storage = W2::ParsedRequestInput { .. };
+    assert(BindEchoDynamicInput(dynamic_request, "{\"profile\":null}", null_dynamic_input, null_dynamic_storage));
+    assert(null_dynamic_input.Profile.Name == "" && X::AnyKind(null_dynamic_input.Profile.Preferences) == X::AnyKindInvalid);
     print("Gotro Goose W2 generated input binding tests: ok");
 }
