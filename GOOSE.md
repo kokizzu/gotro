@@ -2336,7 +2336,15 @@ for HTTP routes (see `D/Pg/README.md`). The pool's request `Ticket` lives in
 event state; call `pg::query` at each event and return from the handler on
 `pg::WAITS`. It supports one query per route, up to eight parameters, text rows,
 64 KiB responses, and TLS 1.3 with verified IP hosts; the event loop does not
-resolve DNS names. The Go PostgreSQL package provides
+resolve DNS names. Go's `D/Pg/Pgx_adapter.go` separately wraps the
+concurrency-safe `pgxpool.Pool` with `NewPool`, `WrapPool`, `Connect1`, and a
+caller-provided `Reconnect` function. Goose exposes no matching synchronous
+pool wrapper: its thread programs have private mutable state, while
+`Pg::Adapter` owns one blocking connection and `PgPool.goose` owns a per-worker
+event-loop pool with request tickets. Reopen a blocking Goose adapter by
+calling `Pg::Connect` with its URL and timeout. The different ownership and
+event models are a Goose runtime boundary; the supported paths are documented
+in `D/Pg/README.md`. The Go PostgreSQL package provides
 base-table creation, trigger/function setup, rename, and sequence-repair helpers;
 Goose ports those operations. It has no PostgreSQL ORM source generator or
 general schema migration engine to port. Goose has explicit ports for

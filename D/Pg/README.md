@@ -14,6 +14,17 @@ worker owns its pool. Keep one `pg::Ticket` in each request's state and call
 `pg::query` for every event; it returns `pg::WAITS` while that exchange waits
 and resumes it on `WAKE`.
 
+Go's `D/Pg/Pgx_adapter.go` is a separate wrapper around `pgxpool.Pool`:
+`NewPool`, `WrapPool`, and `Connect1` expose the Go driver's concurrency-safe
+pool and its configuration/lifecycle. Goose has no signature-compatible
+counterpart. Its thread programs do not share mutable memory, so a pool value
+cannot be shared across workers with `pgxpool` semantics. `Pg::Adapter` is for
+one blocking connection owned by its caller; `PgPool.goose` is an event-driven
+pool owned by one HTTP worker, with per-request tickets and explicit wake,
+timeout, and close events. Call `Pg::Connect` again with the caller's URL to
+reopen a blocking adapter. Do not treat either Goose API as a drop-in wrapper
+for Go's `NewPool`, `WrapPool`, `Connect1`, or `Reconnect` field.
+
 Goose adapters disable query timing logs by default. Call
 `Pg::SetDebug(adapter, true)` to log successful `Pg::Query` calls that take at
 least 100 ms, matching Go's default `Pg.DEBUG`/`RDBMS.QAll` threshold for that
