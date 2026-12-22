@@ -1643,16 +1643,24 @@ reject values outside Float32's finite range. Unsigned JSON map values above
 their exact integer tokens. Non-string keys and other composite or dynamic
 values remain unsupported. Map binding is JSON-only: Fiber's default schema
 decoder does not support maps in query or form values either.
-Nested model types can contain one resizable collection path, emitted last.
-Goose allows multiple resizable fields on a `root struct`, but the compiler
-does not allow root structs to be embedded, so generated nested models with
-multiple direct or nested collection paths are rejected with route and field
-context. Model arrays require fixed-size element types; unsupported collection
-types and custom Go types also fail generation. Strings inside nested models
-borrow from parsed request storage; keep both that storage and the source body
-alive while using them. JSON `null` follows Go value-struct behavior and leaves
-the freshly zeroed nested value unchanged. Mapping bound Goose values into Go
-domain structs and invoking Go/Fiber domain logic remain application-owned.
+Typed nested models can contain one resizable collection path, emitted last.
+When a nested model has multiple direct or nested collection paths, or a model
+array would need resizable elements, the generator uses an owned `X::Any`
+fallback for the smallest unrepresentable subtree instead of rejecting the
+route. Read fallback object fields with `X::AnyMapGetString` or
+`X::AnyMapGetStringValue`, and arrays with `X::AnyArrayLen` and
+`X::AnyArrayAt`. The fallback owns its MessagePack backing and does not borrow
+request storage. It preserves the parsed JSON values but does not validate
+nested values against the Go field types; repeated occurrences of a fallback
+model object keep the last dynamic object instead of merging fields as Go's
+typed decoder does. `X::AnyFromJsonNode` rounds integer tokens outside signed
+`i64` range to `f64` and rejects nesting deeper than 64 containers. Other
+unsupported collection types and custom Go types still fail generation.
+Strings in typed nested models borrow from parsed request storage; keep both
+that storage and the source body alive while using them. JSON `null` follows
+Go value-struct behavior and leaves previously decoded nested fields intact.
+Mapping bound Goose values into Go domain structs and invoking Go/Fiber domain
+logic remain application-owned.
 
 ### W2 request IDs and client IP
 
