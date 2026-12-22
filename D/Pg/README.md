@@ -339,9 +339,14 @@ host as the verification name; Goose's event-loop socket does not resolve DNS
 hostnames, so use an IP literal with a matching IP subject alternative name.
 The blocking `Pg::Adapter` offers TLS 1.3 and TLS 1.2, allowing the server to
 select TLS 1.2 when it has no TLS 1.3 support. The event-loop pool still uses
-`goose-tls` and supports TLS 1.3 only. A TLS 1.2 `tlsgoose` port for the pool
-is blocked by Goose's borrow check: `tlsgoose::client_feed` may resize global
-system roots while the route holds borrowed HTTP reply buffers.
+`goose-tls` and supports TLS 1.3 only. The `tlsgoose` pool port is currently
+rejected by Goose's borrow checker: `tlsgoose::client_feed` is treated as able
+to resize the global `SYSTEM_ROOTS` cache while an HTTP reply is borrowed, even
+when the client config uses an explicit root pool. Storing `tlsgoose::ClientConfig`
+beside the dynamic pool slots also requires a root struct, which cannot be
+returned by the existing by-value pool factory. Closing this gap safely needs
+an explicit-root feed API without the global-root mutation effect, or a
+deliberate caller-owned pool API extension.
 
 The pool opens connections as requests need them, queues requests when all
 slots are busy, and reconnects after idle peer closes. It supports one query
