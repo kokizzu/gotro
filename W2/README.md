@@ -77,6 +77,55 @@ formatting, and error mapping. Middleware, static files, and server lifecycle
 remain app-level Breeze setup. The route emitter alone does not make an existing
 Fiber app a Breeze app.
 
+The runnable side-by-side fixture lives in [`W2/breeze`](breeze/README.md).
+It keeps both framework dependencies in a nested module. The root Gotro module
+does not acquire Breeze, and existing `GenerateFiberAndCli` callers continue to
+emit the same Fiber output.
+
+| W2 backend | Handler and error contract | Route coverage | Runtime setup |
+| --- | --- | --- | --- |
+| Fiber v2 | `*fiber.Ctx` handler returns an error; Fiber owns the error handler | `app.All` uses Fiber's configured request methods and supports Fiber path syntax | Fiber middleware, static files, and shutdown APIs |
+| Breeze v1 | `*breeze.Context` handler returns no error; generated code calls app-owned error adapters | Exact method registration; by default W2 emits Fiber's default method list; only static paths and standalone `:name` parameters are accepted | Breeze middleware, static routes, and gnet lifecycle are app-owned |
+
+Treat Breeze as an explicit Go application migration. A project must add
+Breeze in its own module, implement the W2 request/response/context adapters,
+and configure middleware, static routes, and server lifecycle. Existing apps
+such as Street, Tacticduar, and Benakun stay on Fiber unless they opt into that
+migration. Fiber-specific route syntax that the emitter cannot map is rejected
+before output is written.
+
+Breeze v1.6.2's server type has no public `Stop` method. The integration fixture
+uses gnet's stop-by-address API with its unique listen port and separately
+shuts down the worker pool. This is a version-specific lifecycle constraint;
+the generated route file does not manage server shutdown. Breeze v2 requires a
+newer Go toolchain than this root module, so the fixture pins v1.6.2.
+
+#### Local route comparison
+
+The five-run median below compares the same generated `GET /api/echo/:user`
+route through Fiber v2.52.14 and Breeze v1.6.2 on an AMD Ryzen 9 5950X with Go
+1.26.11. Each run used four concurrent Go `net/http` clients for one second;
+Breeze used 32 gnet event loops. The latency percentiles come from a separate
+1,000-request sample at four clients. Go runtime CPU and memory include both
+client and server in the same test process; they are not server-only measures.
+The runtime memory figure is Go's runtime total-bytes metric, not OS RSS.
+
+| Backend | Throughput | ns/op | p50 | p95 | p99 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Fiber v2.52.14 | 54,189 req/s | 18,454 | 54.851 µs | 161.565 µs | 248.247 µs |
+| Breeze v1.6.2 | 31,248 req/s | 32,002 | 107.583 µs | 261.487 µs | 340.549 µs |
+
+| Backend | Runtime CPU/request | Peak heap | Peak runtime total | B/op | allocs/op |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Fiber v2.52.14 | 69.695 µs | 2.529 MiB | 17.87 MiB | 7,101 | 97 |
+| Breeze v1.6.2 | 127.273 µs | 6.246 MiB | 22.12 MiB | 6,558 | 97 |
+
+This run does not support the claim that Breeze is faster for this W2 route.
+The machine had elevated background load and near-full swap during measurement,
+so keep the figures as a local reference and repeat on an idle host before
+choosing a backend for production. Run `make -s benchmark-w2-breeze` to repeat
+the five-run comparison.
+
 ### Generated JavaScript REST client
 
 Call `GenerateApiClient` from the domain directory to create
