@@ -334,9 +334,13 @@ and host using system roots, or a PEM CA bundle read from `ca_path`. `prefer`
 tries TLS first and falls back to plaintext only when the server explicitly
 answers `N` to PostgreSQL's SSLRequest. `allow` tries plaintext first and
 retries with a fresh TLS connection if PostgreSQL startup fails. TLS handshake
-or certificate failures never downgrade. The TLS modes use the `pg::Config`
-host as the verification name; Goose's event-loop socket does not resolve DNS
-hostnames, so use an IP literal with a matching IP subject alternative name.
+or certificate failures never downgrade. The TLS modes use the original
+`pg::Config` host as the verification name. When `pool` or `pool_tls`
+constructs a worker pool, it resolves DNS names once before the worker enters
+the HTTP event loop. Each later socket connection is nonblocking and tries
+those resolved addresses in order. The worker keeps that address set for its
+lifetime; restart the worker to pick up DNS changes. IP literals and Unix
+socket paths keep their existing direct-connect behavior.
 The blocking `Pg::Adapter` offers TLS 1.3 and TLS 1.2, allowing the server to
 select TLS 1.2 when it has no TLS 1.3 support. The event-loop pool still uses
 `goose-tls` and supports TLS 1.3 only. The `tlsgoose` pool port is currently

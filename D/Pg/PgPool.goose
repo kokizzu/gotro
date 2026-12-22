@@ -39,6 +39,8 @@ import tls from "github.com/kaitk/goose-tls@v0.0.6";
 let POOL_INPUT = 65536;
 // The most requests that wait for a connection on one worker at once.
 let POOL_WAITERS = 1024;
+// goose-http's resolver returns up to eight 16-byte addresses.
+let POOL_RESOLVED_MAX = 8;
 // The tag of the mail that hands a connection to a request that waits for
 // one; its bytes are the connection's number.
 let POOL_TAG: i32 = 0x7067;
@@ -113,6 +115,7 @@ struct Ticket {
 struct Slot {
     s:             http::Socket      = http::Socket { .. },
     phase:         u8                = SLOT_CLOSED,
+    address_index: i64               = 0,
     tls_attempted: bool              = false,
     tls_conn:      tls::Conn         = tls::Conn { .. },
     tls_status:    i64               = -4,
@@ -134,10 +137,15 @@ struct Slot {
 // the worker that serves, with pool, and keep it last in the worker's state:
 // the connections end it.
 struct Pool {
-    cfg:       pg::Config,
-    tls_mode:  u8           = POOL_TLS_DISABLED,
-    tls_ctx:   tls::Context = tls::Context { .. },
-    tls_error: u8[..256],
+    cfg: pg::Config,
+    // Names are resolved while the worker constructs its pool, before the
+    // event loop starts. Each connection still uses nonblocking net_connect.
+    resolved:       u8[16 * POOL_RESOLVED_MAX],
+    resolved_count: i64          = 0,
+    resolve_error:  i32          = 0,
+    tls_mode:       u8           = POOL_TLS_DISABLED,
+    tls_ctx:        tls::Context = tls::Context { .. },
+    tls_error:      u8[..256],
     // Statement k is named "gp<k>"; its SQL is sql[ends[k - 1]..ends[k]].
     statements: i64 = 0,
     ends:       i32[STATEMENTS],
@@ -151,11 +159,34 @@ struct Pool {
     slots:  Slot[>..],
 }
 
+// Starts the next already-resolved address without blocking. address_index
+// stays on the in-flight address until connected() succeeds or fails.
+fn connect_resolved(p: const Pool&, s: Slot&, previous_error: i64) -> http::Error {
+    guard p.cfg.port > 0 && p.cfg.port < 65536 else {
+        return http::Error { call: "connect_start", code: http::EINVAL };
+    }
+    var code = previous_error;
+    while s.address_index < p.resolved_count {
+        let index = s.address_index;
+        let start = index * 16;
+        let fd = http::net_connect(p.resolved[start..start + 16], p.cfg.port as i32, 0);
+        if fd < 0 {
+            code = -fd;
+            s.address_index++;
+            continue;
+        }
+        s.s = http::Socket { fd: fd };
+        s.phase = SLOT_CONNECTING;
+        return http::Error { call: "connect", code: 0 };
+    }
+    return http::Error { call: "connect", code: code };
+}
+
 // A pool of size connections, at least one, to cfg's server, none open yet:
 // each opens when a request needs it. A pooled connection takes messages up
 // to POOL_INPUT - 1 bytes, or cfg.max_message if lower. A host that starts
-// with / is the directory of the server's Unix socket, as for pg::open; a
-// host name fails: goose-http's loop doesn't resolve names.
+// with / is the directory of the server's Unix socket, as for pg::open. A
+// hostname is resolved once here, before the pool's worker enters its loop.
 fn pool(cfg: pg::Config, size: i64) -> Pool {
     return pool_tls(cfg, size, "disable", "");
 }
@@ -166,6 +197,14 @@ fn pool(cfg: pg::Config, size: i64) -> Pool {
 fn pool_tls(cfg: pg::Config, size: i64, mode: const u8[:], ca_path: const u8[:]) -> Pool {
     var p = Pool { cfg: cfg, .. };
     p.cfg.max_message = min(cfg.max_message, POOL_INPUT - 1);
+    if cfg.host.len > 0 && cfg.host[0] != '/' {
+        let _, is_literal = http::literal(cfg.host);
+        if !is_literal {
+            let count = http::net_resolve(cfg.host, p.resolved);
+            if count > 0 { p.resolved_count = count; }
+            else { p.resolve_error = -count; }
+        }
+    }
     if mode == "disable" || mode.len == 0 {
         p.tls_mode = POOL_TLS_DISABLED;
     } else if mode == "prefer" {
@@ -332,6 +371,12 @@ fn pooled<R, W>(p: Pool&, t: Ticket&, out: http::Reply, kind: u8, data: const u8
     }
     if p.tls_error.len > 0 {
         return fails(p, t, pg::SQLCLIENT_UNABLE_TO_ESTABLISH_SQLCONNECTION, p.tls_error);
+    }
+    if p.resolve_error != 0 {
+        let where = socket_address(p.cfg);
+        return fails(p, t, pg::SQLCLIENT_UNABLE_TO_ESTABLISH_SQLCONNECTION,
+                     cant_connect(where, p.cfg.port,
+                                  http::Error { call: "resolve", code: p.resolve_error }));
     }
     if t.state == TICKET_QUEUED {
         guard kind == http::WAKE else { return WAITS; }
@@ -569,6 +614,15 @@ fn drive<R, W>(p: Pool&, t: Ticket&, out: http::Reply, ms: i64, sql: const u8[:]
         }
         if s.phase == SLOT_CLOSED {
             let where = socket_address(p.cfg);
+            if p.resolved_count > 0 {
+                s.address_index = 0;
+                let e = connect_resolved(p, s, http::ECONNREFUSED);
+                guard e.code == 0 else {
+                    return down(p, t, pg::SQLCLIENT_UNABLE_TO_ESTABLISH_SQLCONNECTION,
+                                cant_connect(where, p.cfg.port, e));
+                }
+                return wait(p, t, out, http::WRITABLE, ms);
+            }
             let sock, e = http::connect_start(where, p.cfg.port);
             guard e.code == 0 else { return down(p, t, pg::SQLCLIENT_UNABLE_TO_ESTABLISH_SQLCONNECTION, cant_connect(where, p.cfg.port, e)); }
             s.s = sock;
@@ -578,6 +632,17 @@ fn drive<R, W>(p: Pool&, t: Ticket&, out: http::Reply, ms: i64, sql: const u8[:]
         if s.phase == SLOT_CONNECTING {
             let e = http::connected(s.s);
             if e.code == http::EINPROGRESS { return wait(p, t, out, http::WRITABLE, ms); }
+            if e.code != 0 && p.resolved_count > 0 {
+                http::hangup(s.s);
+                s.address_index++;
+                let next = connect_resolved(p, s, e.code);
+                guard next.code == 0 else {
+                    let where = socket_address(p.cfg);
+                    return down(p, t, pg::SQLCLIENT_UNABLE_TO_ESTABLISH_SQLCONNECTION,
+                                cant_connect(where, p.cfg.port, next));
+                }
+                continue;
+            }
             guard e.code == 0 else {
                 let where = socket_address(p.cfg);
                 return down(p, t, pg::SQLCLIENT_UNABLE_TO_ESTABLISH_SQLCONNECTION, cant_connect(where, p.cfg.port, e));

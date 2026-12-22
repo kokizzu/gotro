@@ -7281,7 +7281,9 @@ async function runPostgresPoolIntegration() {
   const sockets = new Set();
   const counts = { sslRequest: 0, sslRefusal: 0, startup: 0, parse: 0, bind: 0, describe: 0, execute: 0, sync: 0, terminate: 0 };
   const tlsCounts = { sslRequest: 0, plainStartups: 0, handshake: 0, startup: 0, parse: 0, bind: 0, describe: 0, execute: 0, sync: 0, terminate: 0 };
-  const tlsCertificate = testCertificate('postgres-pool');
+  // The pool must connect to the resolved address while verifying TLS against
+  // the original database hostname, not against that address.
+  const tlsCertificate = testCertificate('postgres-pool', '127.0.0.2', ['LOCALHOST']);
   let tlsContext = nodeTls.createSecureContext({
     key: readFileSync(tlsCertificate.keyPath),
     cert: readFileSync(tlsCertificate.certificatePath),
@@ -7586,7 +7588,7 @@ async function runPostgresPoolIntegration() {
       cwd: root,
       env: {
         ...process.env,
-        GOTRO_PG_POOL_URL: `postgres://gotro@127.0.0.1:${dbPort}/gotro?sslmode=disable`,
+        GOTRO_PG_POOL_URL: `postgres://gotro@LOCALHOST:${dbPort}/gotro?sslmode=disable`,
         GOTRO_PG_POOL_SSLMODE: 'prefer',
         GOTRO_PG_POOL_HTTP_PORT: String(httpPort),
       },
@@ -7611,7 +7613,7 @@ async function runPostgresPoolIntegration() {
       request.once('error', reject);
       request.end();
     });
-    const failureCheck = async (targetDbPort, caPath, expectedText, sslMode = 'require') => {
+    const failureCheck = async (targetDbPort, caPath, expectedText, sslMode = 'require', host = '127.0.0.1') => {
       let httpPortForCheck = 0;
       for (let allocation = 0; allocation < 10; allocation++) {
         await new Promise((resolve, reject) => {
@@ -7632,7 +7634,7 @@ async function runPostgresPoolIntegration() {
         cwd: root,
         env: {
           ...process.env,
-          GOTRO_PG_POOL_URL: `postgres://gotro@127.0.0.1:${targetDbPort}/gotro?sslmode=disable`,
+          GOTRO_PG_POOL_URL: `postgres://gotro@${host}:${targetDbPort}/gotro?sslmode=disable`,
           GOTRO_PG_POOL_SSLMODE: sslMode,
           GOTRO_PG_POOL_CA: caPath,
           GOTRO_PG_POOL_HTTP_PORT: String(httpPortForCheck),
@@ -7729,7 +7731,7 @@ async function runPostgresPoolIntegration() {
       cwd: root,
       env: {
         ...process.env,
-        GOTRO_PG_POOL_URL: `postgres://gotro@127.0.0.1:${tlsDbPort}/gotro?sslmode=disable`,
+        GOTRO_PG_POOL_URL: `postgres://gotro@LOCALHOST:${tlsDbPort}/gotro?sslmode=disable`,
         GOTRO_PG_POOL_SSLMODE: 'require',
         GOTRO_PG_POOL_CA: tlsCertificate.certificatePath,
         GOTRO_PG_POOL_HTTP_PORT: String(tlsHttpPort),
@@ -7789,7 +7791,7 @@ async function runPostgresPoolIntegration() {
       cwd: root,
       env: {
         ...process.env,
-        GOTRO_PG_POOL_URL: `postgres://gotro@127.0.0.1:${tlsDbPort}/gotro?sslmode=disable`,
+        GOTRO_PG_POOL_URL: `postgres://gotro@LOCALHOST:${tlsDbPort}/gotro?sslmode=disable`,
         GOTRO_PG_POOL_SSLMODE: 'allow',
         GOTRO_PG_POOL_CA: tlsCertificate.certificatePath,
         GOTRO_PG_POOL_HTTP_PORT: String(allowHttpPort),
@@ -7846,7 +7848,7 @@ async function runPostgresPoolIntegration() {
       maxVersion: 'TLSv1.3',
     });
     ignoreExpectedTlsFailure = true;
-    await failureCheck(tlsDbPort, hostnameMismatchCertificate.certificatePath, 'PostgreSQL TLS handshake failed', 'allow');
+    await failureCheck(tlsDbPort, hostnameMismatchCertificate.certificatePath, 'PostgreSQL TLS handshake failed', 'allow', 'LOCALHOST');
     if (counts.sslRequest !== 3 || counts.sslRefusal !== 3 || tlsCounts.sslRequest !== 3
         || tlsCounts.plainStartups !== 2 || tlsCounts.startup !== 2 || tlsCounts.execute !== 2) {
       throw new Error(`PostgreSQL pool SSL refusal and hostname-verification counts differed: plain=${JSON.stringify(counts)}, tls=${JSON.stringify(tlsCounts)}`);
