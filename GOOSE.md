@@ -1139,14 +1139,20 @@ cutset by decoded UTF-8 code points rather than individual bytes.
   omits nil and retains an empty non-nil slice, while `omitempty` omits both.
   Generated fields start as `X::AnyNull()` for Go's nil zero value; assign
   `X::AnyEmptyArray()` to represent a non-nil empty slice.
+  Typed primitive, string, and byte slices also preserve nil versus non-nil empty
+  values. Generated records include an `isNil<Field>` flag for each such slice;
+  set it to `false` when assigning a non-nil empty slice manually. Generated
+  decoding updates this flag from JSON `null` versus an array/string; byte-slice
+  JSON strings use standard base64 decoding, matching `encoding/json`. One-level
+  pointer-to-slice fields combine the nil flag with `has<Field>` presence.
+  `omitzero` omits nil slices and retains non-nil empty slices; when combined with
+  `omitempty`, both nil and empty slices are omitted.
   Named scalar, map, fixed-array, and `X::Any`-backed slice types are supported when
   `GooseStructMapperOptions.PackageSources` contains every other non-test
   source file from the same package, proving that no custom `IsZero` method is
   present; without that complete method-set input, generation rejects named
   types. Nil maps and `X::Any`-backed slices are omitted while non-nil empty
-  values are retained unless `omitempty` is also present. Typed primitive,
-  string, and byte slices remain unsupported for `omitzero` because their
-  generated storage cannot distinguish nil from non-nil empty slices. Pointer
+  values are retained unless `omitempty` is also present. Pointer
   chains, composite fixed arrays, direct structs, custom `IsZero` methods, and
   named types with an unavailable method set remain unsupported.
   Unsupported field types fail generation instead of being silently dropped.

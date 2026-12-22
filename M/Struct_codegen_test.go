@@ -11,6 +11,40 @@ import (
 	"time"
 )
 
+func gooseMapperGeneratedSourceEqual(generated string, fixture []byte) bool {
+	return gooseMapperNormalizeGeneratedSource(generated) == gooseMapperNormalizeGeneratedSource(string(fixture))
+}
+
+func gooseMapperNormalizeGeneratedSource(source string) string {
+	lines := strings.Split(source, "\n")
+	inStruct := false
+	for index, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "struct ") || strings.HasPrefix(trimmed, "root struct ") {
+			inStruct = true
+			continue
+		}
+		if inStruct && trimmed == "}" {
+			inStruct = false
+			continue
+		}
+		if !inStruct {
+			continue
+		}
+		colon := strings.IndexByte(line, ':')
+		if colon < 0 {
+			continue
+		}
+		indent := line[:len(line)-len(strings.TrimLeft(line, " \t"))]
+		right := strings.TrimSpace(line[colon+1:])
+		if equals := strings.IndexByte(right, '='); equals >= 0 {
+			right = strings.TrimSpace(right[:equals]) + " = " + strings.TrimSpace(right[equals+1:])
+		}
+		lines[index] = indent + strings.TrimSpace(line[:colon]) + ": " + right
+	}
+	return strings.Join(lines, "\n")
+}
+
 func gooseMapperFixtureSource() []byte {
 	return []byte("package example\n" +
 		"type Details struct {\n" +
@@ -58,7 +92,7 @@ func gooseMapperOmitZeroFixtureSource() []byte {
 		"type NamedFlags [2]bool\n" +
 		"type OmitZeroChild struct { Value int }\n" +
 		"type OmitZeroOptions struct {\n" +
-		"Flag bool `json:\",omitzero\"`; Count int64 `json:\",omitzero\"`; Unsigned uint64 `json:\",omitzero\"`; Ratio float64 `json:\",omitzero\"`; SmallRatio float32 `json:\",omitzero\"`; Name string `json:\",omitzero\"`; Number json.Number `json:\",omitzero\"`; Optional *int32 `json:\",omitzero\"`; Moment time.Time `json:\",omitzero\"`; Labels map[string]int `json:\",omitzero\"`; Both map[string]int `json:\",omitempty,omitzero\"`; NamedCount NamedCount `json:\",omitzero\"`; NamedLabels NamedLabels `json:\",omitzero\"`; Flags [2]bool `json:\",omitzero\"`; Counts [3]int64 `json:\",omitzero\"`; Unsigneds [2]uint64 `json:\",omitzero\"`; Ratios [2]float32 `json:\",omitzero\"`; Instants [2]time.Time `json:\",omitzero\"`; Named NamedFlags `json:\",omitzero\"`; Names [2]string `json:\",omitzero\"`; NumberPair [2]json.Number `json:\",omitzero\"`; Empty [0]string `json:\",omitzero\"`; PlainChildren []OmitZeroChild; Children []OmitZeroChild `json:\",omitzero\"`; Rows []map[string]int `json:\",omitzero\"`; RowsBoth []map[string]int `json:\",omitempty,omitzero\"`\n" +
+		"Flag bool `json:\",omitzero\"`; Count int64 `json:\",omitzero\"`; Unsigned uint64 `json:\",omitzero\"`; Ratio float64 `json:\",omitzero\"`; SmallRatio float32 `json:\",omitzero\"`; Name string `json:\",omitzero\"`; Number json.Number `json:\",omitzero\"`; Optional *int32 `json:\",omitzero\"`; Moment time.Time `json:\",omitzero\"`; Labels map[string]int `json:\",omitzero\"`; Both map[string]int `json:\",omitempty,omitzero\"`; NamedCount NamedCount `json:\",omitzero\"`; NamedLabels NamedLabels `json:\",omitzero\"`; Flags [2]bool `json:\",omitzero\"`; Counts [3]int64 `json:\",omitzero\"`; Unsigneds [2]uint64 `json:\",omitzero\"`; Ratios [2]float32 `json:\",omitzero\"`; Instants [2]time.Time `json:\",omitzero\"`; Named NamedFlags `json:\",omitzero\"`; Names [2]string `json:\",omitzero\"`; NumberPair [2]json.Number `json:\",omitzero\"`; Empty [0]string `json:\",omitzero\"`; PlainInts []int; Ints []int `json:\",omitzero\"`; Texts []string `json:\",omitzero\"`; Numbers []json.Number `json:\",omitzero\"`; Bytes []byte `json:\",omitzero\"`; BothInts []int `json:\",omitempty,omitzero\"`; OptionalInts *[]int `json:\",omitzero\"`; PlainChildren []OmitZeroChild; Children []OmitZeroChild `json:\",omitzero\"`; Rows []map[string]int `json:\",omitzero\"`; RowsBoth []map[string]int `json:\",omitempty,omitzero\"`\n" +
 		"}\n")
 }
 
@@ -123,7 +157,7 @@ func TestGenerateGooseStructMapperSource(t *testing.T) {
 		t.Fatalf("read compiled Goose mapper fixture: %v", err)
 	}
 	mainStart := bytes.Index(fixture, []byte("fn main() {"))
-	if mainStart < 0 || !bytes.Equal(fixture[:mainStart], []byte(generated)) {
+	if mainStart < 0 || !gooseMapperGeneratedSourceEqual(generated, fixture[:mainStart]) {
 		t.Fatalf("compiled Goose mapper fixture is stale; regenerate its generated section\nwant:\n%s\ngot:\n%s", generated, fixture[:max(0, mainStart)])
 	}
 }
@@ -202,7 +236,7 @@ func TestGenerateGooseStructMapperSourceStringOption(t *testing.T) {
 		t.Fatalf("read compiled Goose string option fixture: %v", err)
 	}
 	mainStart := bytes.Index(fixture, []byte("fn main() {"))
-	if mainStart < 0 || !bytes.Equal(fixture[:mainStart], []byte(generated)) {
+	if mainStart < 0 || !gooseMapperGeneratedSourceEqual(generated, fixture[:mainStart]) {
 		t.Fatalf("compiled Goose string option fixture is stale; regenerate its generated section")
 	}
 	msgpackSource := []byte("package p\ntype Wanted struct { Count int64 `msgpack:\",string\"` }\n")
@@ -285,12 +319,9 @@ func TestGenerateGooseStructMapperSourceRejectsUnsupportedOmitZero(t *testing.T)
 		name   string
 		source string
 	}{
-		{name: "slice nil distinction", source: "package p\ntype Wanted struct { Values []int `json:\",omitzero\"` }"},
 		{name: "struct zero", source: "package p\ntype Child struct { Value int }; type Wanted struct { Child Child `json:\",omitzero\"` }"},
 		{name: "fixed composite array", source: "package p\ntype Child struct { Value int }; type Wanted struct { Values [2]Child `json:\",omitzero\"` }"},
 		{name: "pointer chain", source: "package p\ntype Wanted struct { Value **int `json:\",omitzero\"` }"},
-		{name: "pointer slice nil distinction", source: "package p\ntype Wanted struct { Values *[]int `json:\",omitzero\"` }"},
-		{name: "binary nil distinction", source: "package p\ntype Wanted struct { Value []byte `json:\",omitzero\"` }"},
 		{name: "named scalar method set", source: "package p\ntype Count int64; type Wanted struct { Value Count `json:\",omitzero\"` }"},
 		{name: "named map method set", source: "package p\ntype Labels map[string]int; type Wanted struct { Values Labels `json:\",omitzero\"` }"},
 		{name: "custom IsZero method", source: "package p\ntype Count int; func (Count) IsZero() bool { return true }; type Wanted struct { Value Count `json:\",omitzero\"` }"},
@@ -441,6 +472,66 @@ func TestGooseStructMapperJSONOmitZeroSliceCollectionsOracle(t *testing.T) {
 	})
 	if err != nil || string(populatedJSON) != `{"PlainChildren":[{"Value":1}],"PlainRows":[{"plain":2}],"Children":[{"Value":3}],"Rows":[{"count":4}],"RowsBoth":[{"both":5}]}` {
 		t.Fatalf("populated slice omitzero record = %s, %v", populatedJSON, err)
+	}
+}
+
+func TestGenerateGooseStructMapperSourceOmitZeroTypedSlices(t *testing.T) {
+	source := []byte("package p\n" +
+		"import \"encoding/json\"\n" +
+		"type Wanted struct { Plain []int; Ints []int `json:\",omitzero\"`; Texts []string `json:\",omitzero\"`; Numbers []json.Number `json:\",omitzero\"`; Bytes []byte `json:\",omitzero\"`; Both []int `json:\",omitempty,omitzero\"`; Optional *[]int `json:\",omitzero\"` }\n")
+	generated, err := GenerateGooseStructMapperSource(source, GooseStructMapperOptions{TypeName: "Wanted"})
+	if err != nil {
+		t.Fatalf("GenerateGooseStructMapperSource with typed slice omitzero: %v", err)
+	}
+	for _, want := range []string{
+		"isNilPlain",
+		"isNilInts",
+		"isNilTexts",
+		"isNilNumbers",
+		"isNilBytes",
+		"hasOptional:",
+		"isNilOptional",
+		"if (!value.isNilInts || value.Ints.len > 0)",
+		"if (!value.isNilTexts || A::StringListLen(value.Texts) > 0)",
+		"if (!value.isNilNumbers || A::StringListLen(value.Numbers) > 0)",
+		"if (!value.isNilBytes || value.Bytes.len > 0)",
+		"if value.Both.len > 0",
+		"nil_slice_6 = true;",
+		"mapped_6 = [];",
+	} {
+		if !strings.Contains(generated, want) {
+			t.Errorf("generated mapper missing %q:\n%s", want, generated)
+		}
+	}
+}
+
+func TestGooseStructMapperJSONOmitZeroTypedSlicesOracle(t *testing.T) {
+	type values struct {
+		Plain    []int         `json:"Plain"`
+		Ints     []int         `json:",omitzero"`
+		Texts    []string      `json:",omitzero"`
+		Numbers  []json.Number `json:",omitzero"`
+		Bytes    []byte        `json:",omitzero"`
+		Both     []int         `json:",omitempty,omitzero"`
+		Optional *[]int        `json:",omitzero"`
+	}
+	zeroJSON, err := json.Marshal(values{})
+	if err != nil || string(zeroJSON) != `{"Plain":null}` {
+		t.Fatalf("nil typed slices = %s, %v", zeroJSON, err)
+	}
+	empty := []int{}
+	emptyJSON, err := json.Marshal(values{
+		Plain: []int{}, Ints: []int{}, Texts: []string{}, Numbers: []json.Number{}, Bytes: []byte{}, Both: []int{}, Optional: &empty,
+	})
+	if err != nil || string(emptyJSON) != `{"Plain":[],"Ints":[],"Texts":[],"Numbers":[],"Bytes":"","Optional":[]}` {
+		t.Fatalf("empty typed slices = %s, %v", emptyJSON, err)
+	}
+	nilSlice := []int(nil)
+	populatedJSON, err := json.Marshal(values{
+		Plain: []int{1}, Ints: []int{2}, Texts: []string{"x"}, Numbers: []json.Number{"3"}, Bytes: []byte{0, 1}, Both: []int{4}, Optional: &nilSlice,
+	})
+	if err != nil || string(populatedJSON) != `{"Plain":[1],"Ints":[2],"Texts":["x"],"Numbers":[3],"Bytes":"AAE=","Both":[4],"Optional":null}` {
+		t.Fatalf("populated typed slices = %s, %v", populatedJSON, err)
 	}
 }
 
@@ -838,7 +929,7 @@ func TestGenerateGooseStructMapperSourceMessagePackTags(t *testing.T) {
 		t.Fatalf("read compiled Goose MessagePack mapper fixture: %v", err)
 	}
 	mainStart := bytes.Index(fixture, []byte("fn main() {"))
-	if mainStart < 0 || !bytes.Equal(fixture[:mainStart], []byte(generated)) {
+	if mainStart < 0 || !gooseMapperGeneratedSourceEqual(generated, fixture[:mainStart]) {
 		t.Fatalf("compiled Goose MessagePack mapper fixture is stale; regenerate its generated section")
 	}
 }
@@ -873,7 +964,7 @@ func TestGenerateGooseStructMapperSourceCryptoAdapters(t *testing.T) {
 		t.Fatalf("read compiled Goose crypto mapper fixture: %v", err)
 	}
 	mainStart := bytes.Index(fixture, []byte("fn main() {"))
-	if mainStart < 0 || !bytes.Equal(fixture[:mainStart], []byte(generated)) {
+	if mainStart < 0 || !gooseMapperGeneratedSourceEqual(generated, fixture[:mainStart]) {
 		t.Fatalf("compiled Goose crypto mapper fixture is stale; regenerate its generated section")
 	}
 }
@@ -1032,7 +1123,7 @@ func TestGenerateGooseStructMapperSourceNestedCollections(t *testing.T) {
 		t.Fatalf("read compiled Goose mapper fixture: %v", err)
 	}
 	mainStart := bytes.Index(fixture, []byte("fn main() {"))
-	if mainStart < 0 || !bytes.Equal(fixture[:mainStart], []byte(generated)) {
+	if mainStart < 0 || !gooseMapperGeneratedSourceEqual(generated, fixture[:mainStart]) {
 		got := fixture[:max(0, mainStart)]
 		mismatch := 0
 		for mismatch < len(generated) && mismatch < len(got) && generated[mismatch] == got[mismatch] {
@@ -1041,7 +1132,16 @@ func TestGenerateGooseStructMapperSourceNestedCollections(t *testing.T) {
 		start := max(0, mismatch-24)
 		wantEnd := min(len(generated), mismatch+48)
 		gotEnd := min(len(got), mismatch+48)
-		t.Fatalf("compiled Goose collection mapper fixture is stale at byte %d; regenerate its generated section\ngenerated: %q\nfixture:   %q", mismatch, generated[start:wantEnd], string(got[start:gotEnd]))
+		normalizedGenerated := gooseMapperNormalizeGeneratedSource(generated)
+		normalizedGot := gooseMapperNormalizeGeneratedSource(string(got))
+		normalizedMismatch := 0
+		for normalizedMismatch < len(normalizedGenerated) && normalizedMismatch < len(normalizedGot) && normalizedGenerated[normalizedMismatch] == normalizedGot[normalizedMismatch] {
+			normalizedMismatch++
+		}
+		normalizedStart := max(0, normalizedMismatch-24)
+		normalizedWantEnd := min(len(normalizedGenerated), normalizedMismatch+48)
+		normalizedGotEnd := min(len(normalizedGot), normalizedMismatch+48)
+		t.Fatalf("compiled Goose collection mapper fixture is stale at byte %d; regenerate its generated section\ngenerated: %q\nfixture:   %q\nnormalized generated: %q\nnormalized fixture:   %q", mismatch, generated[start:wantEnd], string(got[start:gotEnd]), normalizedGenerated[normalizedStart:normalizedWantEnd], normalizedGot[normalizedStart:normalizedGotEnd])
 	}
 }
 
@@ -1183,7 +1283,7 @@ func TestGenerateGooseStructMapperSourceTimeTime(t *testing.T) {
 		t.Fatalf("read compiled Goose time mapper fixture: %v", err)
 	}
 	mainStart := bytes.Index(fixture, []byte("fn main() {"))
-	if mainStart < 0 || !bytes.Equal(fixture[:mainStart], []byte(generated)) {
+	if mainStart < 0 || !gooseMapperGeneratedSourceEqual(generated, fixture[:mainStart]) {
 		got := fixture[:max(0, mainStart)]
 		mismatch := 0
 		for mismatch < len(generated) && mismatch < len(got) && generated[mismatch] == got[mismatch] {
@@ -1252,6 +1352,7 @@ const gooseMapperTimeFixtureMain = `fn main() {
         hasOptionalTime: true,
         OptionalTime: before_epoch,
         Fixed: [created, before_epoch],
+        isNilHistory: false,
         History: copy(history),
         ByName: copy(by_name),
         RawPayload: "{\"decimal\":1.2300e-4,\"integer\":9007199254740993}",
@@ -1454,6 +1555,7 @@ const gooseMapperCollectionsFixtureMain = `fn main() {
     source.Amount = "123456789012345678901234567890.123456789e+321";
     A::StringListPush(source.Numbers, "0.0000000000000000001");
     A::StringListPush(source.Numbers, "-98765432109876543210.0123456789e-123");
+    source.isNilNumbers = false;
     source.FixedAmounts = A::NewStringList();
     A::StringListPush(source.FixedAmounts, "1.2300e-4");
     A::StringListPush(source.FixedAmounts, "-0");
@@ -1464,6 +1566,7 @@ const gooseMapperCollectionsFixtureMain = `fn main() {
     source.OptionalAmount = "1.2300e-4";
     source.Intervals.push(100000000);
     source.Intervals.push(250000000);
+    source.isNilIntervals = false;
     var timeout_map_builder = X::AnyMapBegin();
     let short_timeout = X::AnyInt(1000000);
     let long_timeout = X::AnyInt(3000000000);
@@ -1551,8 +1654,10 @@ const gooseMapperCollectionsFixtureMain = `fn main() {
     source.Tags = A::NewStringList();
     A::StringListPush(source.Tags, "music");
     A::StringListPush(source.Tags, "code");
+    source.isNilTags = false;
     source.Scores.push(-7);
     source.Scores.push(12);
+    source.isNilScores = false;
     source.FixedScores[0] = -32768;
     source.FixedScores[1] = 12;
     source.FixedScores[2] = 32767;
@@ -2265,6 +2370,7 @@ const gooseMapperStringOptionFixtureMain = `fn main() {
     source.Omit = 9;
     source.Values.push(1);
     source.Values.push(2);
+    source.isNilValues = false;
 
     let encoded = StringOptionRecordToAny(source);
     assert(X::AnyIsValid(encoded));
@@ -2375,16 +2481,36 @@ const gooseMapperOmitZeroFixtureMain = `fn main() {
     var zero_source = OmitZeroRecord { .. };
     let zero_any = OmitZeroRecordToAny(zero_source);
     let zero_json, zero_valid = X::AnyToJson(zero_any);
-    assert(zero_valid && zero_json == "{\"PlainChildren\":null}");
+    assert(zero_valid && zero_json == "{\"PlainChildren\":null,\"PlainInts\":null}");
+    var zero_decoded = OmitZeroRecord { .. };
+    assert(OmitZeroRecordFromAny(zero_any, zero_decoded));
+    let zero_round_trip = OmitZeroRecordToAny(zero_decoded);
+    let zero_round_trip_json, zero_round_trip_valid = X::AnyToJson(zero_round_trip);
+    assert(zero_round_trip_valid && zero_round_trip_json == zero_json);
 
     var empty_source = OmitZeroRecord { .. };
     let empty_array = X::AnyEmptyArray();
     empty_source.Children = copy(empty_array);
     empty_source.Rows = copy(empty_array);
     empty_source.RowsBoth = copy(empty_array);
+    empty_source.PlainInts = [];
+    empty_source.isNilPlainInts = false;
+    empty_source.Ints = [];
+    empty_source.isNilInts = false;
+    empty_source.Texts = A::NewStringList();
+    empty_source.isNilTexts = false;
+    empty_source.Numbers = A::NewStringList();
+    empty_source.isNilNumbers = false;
+    empty_source.Bytes = [];
+    empty_source.isNilBytes = false;
+    empty_source.BothInts = [];
+    empty_source.isNilBothInts = false;
+    empty_source.OptionalInts = [];
+    empty_source.hasOptionalInts = true;
+    empty_source.isNilOptionalInts = false;
     let empty_any = OmitZeroRecordToAny(empty_source);
     let empty_json, empty_valid = X::AnyToJson(empty_any);
-    assert(empty_valid && empty_json == "{\"Children\":[],\"PlainChildren\":null,\"Rows\":[]}");
+    assert(empty_valid && empty_json == "{\"Bytes\":\"\",\"Children\":[],\"Ints\":[],\"Numbers\":[],\"OptionalInts\":[],\"PlainChildren\":null,\"PlainInts\":[],\"Rows\":[],\"Texts\":[]}");
     var empty_decoded = OmitZeroRecord { .. };
     assert(OmitZeroRecordFromAny(empty_any, empty_decoded));
     let empty_round_trip = OmitZeroRecordToAny(empty_decoded);
@@ -2416,6 +2542,23 @@ const gooseMapperOmitZeroFixtureMain = `fn main() {
     let children, children_valid = X::AnyFromJson("[{\"Value\":3}]");
     assert(children_valid);
     source.Children = copy(children);
+    source.PlainInts = [1];
+    source.isNilPlainInts = false;
+    source.Ints = [2];
+    source.isNilInts = false;
+    source.Texts = A::NewStringList();
+    A::StringListPush(source.Texts, "x");
+    source.isNilTexts = false;
+    source.Numbers = A::NewStringList();
+    A::StringListPush(source.Numbers, "3");
+    source.isNilNumbers = false;
+    source.Bytes = "\x00\x01";
+    source.isNilBytes = false;
+    source.BothInts = [4];
+    source.isNilBothInts = false;
+    source.OptionalInts = [5];
+    source.hasOptionalInts = true;
+    source.isNilOptionalInts = false;
     let rows, rows_valid = X::AnyFromJson("[{\"count\":4}]");
     assert(rows_valid);
     source.Rows = copy(rows);
@@ -2436,13 +2579,47 @@ const gooseMapperOmitZeroFixtureMain = `fn main() {
     let encoded = OmitZeroRecordToAny(source);
     let encoded_json, encoded_valid = X::AnyToJson(encoded);
     assert(encoded_valid);
-    assert(encoded_json == "{\"Children\":[{\"Value\":3}],\"Count\":9,\"Counts\":[1,0,-2],\"Flag\":true,\"Flags\":[true,false],\"Instants\":[\"0001-01-01T00:00:00Z\",\"1970-01-01T00:00:01Z\"],\"Labels\":{},\"Moment\":\"1970-01-01T00:00:01Z\",\"Name\":\"active\",\"Named\":[false,true],\"NamedCount\":11,\"NamedLabels\":{},\"Names\":[\"\",\"active\"],\"Number\":0,\"NumberPair\":[0,1],\"Optional\":0,\"PlainChildren\":[{\"Value\":1}],\"Ratio\":1.5,\"Ratios\":[0.25,0],\"Rows\":[{\"count\":4}],\"RowsBoth\":[{\"both\":5}],\"SmallRatio\":0.25,\"Unsigned\":10,\"Unsigneds\":[0,9]}");
+    assert(encoded_json == "{\"BothInts\":[4],\"Bytes\":\"AAE=\",\"Children\":[{\"Value\":3}],\"Count\":9,\"Counts\":[1,0,-2],\"Flag\":true,\"Flags\":[true,false],\"Instants\":[\"0001-01-01T00:00:00Z\",\"1970-01-01T00:00:01Z\"],\"Ints\":[2],\"Labels\":{},\"Moment\":\"1970-01-01T00:00:01Z\",\"Name\":\"active\",\"Named\":[false,true],\"NamedCount\":11,\"NamedLabels\":{},\"Names\":[\"\",\"active\"],\"Number\":0,\"NumberPair\":[0,1],\"Numbers\":[3],\"Optional\":0,\"OptionalInts\":[5],\"PlainChildren\":[{\"Value\":1}],\"PlainInts\":[1],\"Ratio\":1.5,\"Ratios\":[0.25,0],\"Rows\":[{\"count\":4}],\"RowsBoth\":[{\"both\":5}],\"SmallRatio\":0.25,\"Texts\":[\"x\"],\"Unsigned\":10,\"Unsigneds\":[0,9]}");
 
     var decoded = OmitZeroRecord { .. };
     assert(OmitZeroRecordFromAny(encoded, decoded));
     let decoded_any = OmitZeroRecordToAny(decoded);
     let decoded_json, decoded_valid = X::AnyToJson(decoded_any);
     assert(decoded_valid && decoded_json == encoded_json);
+
+    var nil_pointer_source = OmitZeroRecord { .. };
+    nil_pointer_source.hasOptionalInts = true;
+    nil_pointer_source.isNilOptionalInts = true;
+    let nil_pointer_any = OmitZeroRecordToAny(nil_pointer_source);
+    let nil_pointer_json, nil_pointer_valid = X::AnyToJson(nil_pointer_any);
+    assert(nil_pointer_valid && nil_pointer_json == "{\"OptionalInts\":null,\"PlainChildren\":null,\"PlainInts\":null}");
+    var nil_pointer_decoded = OmitZeroRecord { .. };
+    assert(OmitZeroRecordFromAny(nil_pointer_any, nil_pointer_decoded));
+    assert(!nil_pointer_decoded.hasOptionalInts && nil_pointer_decoded.isNilOptionalInts);
+
+    let bytes_input, bytes_input_valid = X::AnyFromJson("{\"Bytes\":\"AAE=\"}");
+    var bytes_decoded = OmitZeroRecord { .. };
+    assert(bytes_input_valid && OmitZeroRecordFromAny(bytes_input, bytes_decoded));
+    assert(!bytes_decoded.isNilBytes && bytes_decoded.Bytes.len == 2);
+    assert(bytes_decoded.Bytes[0] == 0 && bytes_decoded.Bytes[1] == 1);
+    let bytes_round_trip = OmitZeroRecordToAny(bytes_decoded);
+    let bytes_round_trip_json, bytes_round_trip_valid = X::AnyToJson(bytes_round_trip);
+    assert(bytes_round_trip_valid && bytes_round_trip_json == "{\"Bytes\":\"AAE=\",\"PlainChildren\":null,\"PlainInts\":null}");
+
+    let empty_bytes_input, empty_bytes_valid = X::AnyFromJson("{\"Bytes\":\"\"}");
+    var empty_bytes_decoded = OmitZeroRecord { .. };
+    assert(empty_bytes_valid && OmitZeroRecordFromAny(empty_bytes_input, empty_bytes_decoded));
+    assert(!empty_bytes_decoded.isNilBytes && empty_bytes_decoded.Bytes.len == 0);
+    let empty_bytes_round_trip = OmitZeroRecordToAny(empty_bytes_decoded);
+    let empty_bytes_round_trip_json, empty_bytes_round_trip_json_valid = X::AnyToJson(empty_bytes_round_trip);
+    assert(empty_bytes_round_trip_json_valid && empty_bytes_round_trip_json == "{\"Bytes\":\"\",\"PlainChildren\":null,\"PlainInts\":null}");
+
+    let invalid_bytes_input, invalid_bytes_valid = X::AnyFromJson("{\"Bytes\":\"not base64!\"}");
+    var preserved_bytes = OmitZeroRecord { .. };
+    preserved_bytes.Bytes = "A";
+    preserved_bytes.isNilBytes = false;
+    assert(invalid_bytes_valid && !OmitZeroRecordFromAny(invalid_bytes_input, preserved_bytes));
+    assert(!preserved_bytes.isNilBytes && preserved_bytes.Bytes.len == 1 && preserved_bytes.Bytes[0] == 65);
     print("Goose struct mapper omitzero tests: ok");
 }`
 

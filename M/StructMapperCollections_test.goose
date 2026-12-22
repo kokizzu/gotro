@@ -27,6 +27,9 @@ root struct AccountRecord {
     Timeout:             i64,
     hasOptionalTimeout:  bool = false,
     OptionalTimeout:     i64,
+    isNilIntervals:      bool = true,
+    isNilTags:           bool = true,
+    isNilScores:         bool = true,
     FixedScores:         i16[3],
     FixedBytes:          u8[4],
     FixedFlags:          bool[2],
@@ -35,6 +38,7 @@ root struct AccountRecord {
     OptionalCodes:       u16[2],
     hasOptionalNames:    bool = false,
     hasNickname:         bool = false,
+    isNilNumbers:        bool = true,
     hasOptionalAmount:   bool = false,
     Profile:             AccountRecord_Address,
     Intervals:           i64[>..]      = [],
@@ -108,721 +112,737 @@ fn AccountRecordToAny(value: AccountRecord&) -> X::Any {
         field_2 = copy(encoded_2);
     }
     if !X::AnyMapAppendString(result, "optionalTimeout", field_2) { return X::Any { .. }; }
-    var array_3 = X::AnyArrayBegin();
-    for element_3 in value.Intervals {
-        let encoded_4 = X::AnyInt(element_3);
-        if !X::AnyArrayAppend(array_3, encoded_4) { return X::Any { .. }; }
+    var encoded_3 = X::AnyNull();
+    if !value.isNilIntervals {
+        var array_4 = X::AnyArrayBegin();
+        for element_4 in value.Intervals {
+            let encoded_5 = X::AnyInt(element_4);
+            if !X::AnyArrayAppend(array_4, encoded_5) { return X::Any { .. }; }
+        }
+        let encoded_4 = X::AnyArrayFinish(array_4);
+        encoded_3 = copy(encoded_4);
     }
-    let encoded_3 = X::AnyArrayFinish(array_3);
     let field_3 = encoded_3;
     if !X::AnyMapAppendString(result, "intervals", field_3) { return X::Any { .. }; }
-    let encoded_5 = copy(value.Timeouts);
-    let field_4 = encoded_5;
+    let encoded_6 = copy(value.Timeouts);
+    let field_4 = encoded_6;
     if !X::AnyMapAppendString(result, "timeouts", field_4) { return X::Any { .. }; }
-    let encoded_6 = copy(value.Contacts);
-    let field_5 = encoded_6;
+    let encoded_7 = copy(value.Contacts);
+    let field_5 = encoded_7;
     if !X::AnyMapAppendString(result, "contacts", field_5) { return X::Any { .. }; }
-    var array_7 = X::AnyArrayBegin();
-    for position_7 in A::StringListLen(value.Tags) {
-        let element_7 = A::StringListAt(value.Tags, position_7);
-        let encoded_8 = X::AnyString(element_7);
-        if !X::AnyArrayAppend(array_7, encoded_8) { return X::Any { .. }; }
+    var encoded_8 = X::AnyNull();
+    if !value.isNilTags {
+        var array_9 = X::AnyArrayBegin();
+        for position_9 in A::StringListLen(value.Tags) {
+            let element_9 = A::StringListAt(value.Tags, position_9);
+            let encoded_10 = X::AnyString(element_9);
+            if !X::AnyArrayAppend(array_9, encoded_10) { return X::Any { .. }; }
+        }
+        let encoded_9 = X::AnyArrayFinish(array_9);
+        encoded_8 = copy(encoded_9);
     }
-    let encoded_7 = X::AnyArrayFinish(array_7);
-    let field_6 = encoded_7;
+    let field_6 = encoded_8;
     if !X::AnyMapAppendString(result, "tags", field_6) { return X::Any { .. }; }
-    var array_9 = X::AnyArrayBegin();
-    for element_9 in value.Scores {
-        let encoded_10 = X::AnyInt(element_9);
-        if !X::AnyArrayAppend(array_9, encoded_10) { return X::Any { .. }; }
+    var encoded_11 = X::AnyNull();
+    if !value.isNilScores {
+        var array_12 = X::AnyArrayBegin();
+        for element_12 in value.Scores {
+            let encoded_13 = X::AnyInt(element_12);
+            if !X::AnyArrayAppend(array_12, encoded_13) { return X::Any { .. }; }
+        }
+        let encoded_12 = X::AnyArrayFinish(array_12);
+        encoded_11 = copy(encoded_12);
     }
-    let encoded_9 = X::AnyArrayFinish(array_9);
-    let field_7 = encoded_9;
+    let field_7 = encoded_11;
     if !X::AnyMapAppendString(result, "scores", field_7) { return X::Any { .. }; }
-    var array_11 = X::AnyArrayBegin();
-    for position_11 in 3 {
-        let element_11 = value.FixedScores[position_11];
-        let encoded_12 = X::AnyInt(element_11);
-        if !X::AnyArrayAppend(array_11, encoded_12) { return X::Any { .. }; }
+    var array_14 = X::AnyArrayBegin();
+    for position_14 in 3 {
+        let element_14 = value.FixedScores[position_14];
+        let encoded_15 = X::AnyInt(element_14);
+        if !X::AnyArrayAppend(array_14, encoded_15) { return X::Any { .. }; }
     }
-    let encoded_11 = X::AnyArrayFinish(array_11);
-    let field_8 = encoded_11;
+    let encoded_14 = X::AnyArrayFinish(array_14);
+    let field_8 = encoded_14;
     if !X::AnyMapAppendString(result, "fixedScores", field_8) { return X::Any { .. }; }
-    var array_13 = X::AnyArrayBegin();
-    for position_13 in 4 {
-        let element_13 = value.FixedBytes[position_13];
-        let encoded_14 = X::AnyUInt(element_13);
-        if !X::AnyArrayAppend(array_13, encoded_14) { return X::Any { .. }; }
+    var array_16 = X::AnyArrayBegin();
+    for position_16 in 4 {
+        let element_16 = value.FixedBytes[position_16];
+        let encoded_17 = X::AnyUInt(element_16);
+        if !X::AnyArrayAppend(array_16, encoded_17) { return X::Any { .. }; }
     }
-    let encoded_13 = X::AnyArrayFinish(array_13);
-    let field_9 = encoded_13;
+    let encoded_16 = X::AnyArrayFinish(array_16);
+    let field_9 = encoded_16;
     if !X::AnyMapAppendString(result, "fixedBytes", field_9) { return X::Any { .. }; }
-    var array_15 = X::AnyArrayBegin();
-    for position_15 in 2 {
-        let element_15 = value.FixedFlags[position_15];
-        let encoded_16 = X::AnyBool(element_15);
-        if !X::AnyArrayAppend(array_15, encoded_16) { return X::Any { .. }; }
+    var array_18 = X::AnyArrayBegin();
+    for position_18 in 2 {
+        let element_18 = value.FixedFlags[position_18];
+        let encoded_19 = X::AnyBool(element_18);
+        if !X::AnyArrayAppend(array_18, encoded_19) { return X::Any { .. }; }
     }
-    let encoded_15 = X::AnyArrayFinish(array_15);
-    let field_10 = encoded_15;
+    let encoded_18 = X::AnyArrayFinish(array_18);
+    let field_10 = encoded_18;
     if !X::AnyMapAppendString(result, "fixedFlags", field_10) { return X::Any { .. }; }
-    var array_17 = X::AnyArrayBegin();
-    for position_17 in 2 {
-        let element_17 = value.FixedRates[position_17];
-        let encoded_18 = X::AnyFloat(element_17);
-        if !X::AnyArrayAppend(array_17, encoded_18) { return X::Any { .. }; }
+    var array_20 = X::AnyArrayBegin();
+    for position_20 in 2 {
+        let element_20 = value.FixedRates[position_20];
+        let encoded_21 = X::AnyFloat(element_20);
+        if !X::AnyArrayAppend(array_20, encoded_21) { return X::Any { .. }; }
     }
-    let encoded_17 = X::AnyArrayFinish(array_17);
-    let field_11 = encoded_17;
+    let encoded_20 = X::AnyArrayFinish(array_20);
+    let field_11 = encoded_20;
     if !X::AnyMapAppendString(result, "fixedRates", field_11) { return X::Any { .. }; }
     if A::StringListLen(value.FixedNames) != 2 { return X::Any { .. }; }
-    var array_19 = X::AnyArrayBegin();
-    for position_19 in 2 {
-        let element_19 = A::StringListAt(value.FixedNames, position_19);
-        let encoded_20 = X::AnyString(element_19);
-        if !X::AnyArrayAppend(array_19, encoded_20) { return X::Any { .. }; }
+    var array_22 = X::AnyArrayBegin();
+    for position_22 in 2 {
+        let element_22 = A::StringListAt(value.FixedNames, position_22);
+        let encoded_23 = X::AnyString(element_22);
+        if !X::AnyArrayAppend(array_22, encoded_23) { return X::Any { .. }; }
     }
-    let encoded_19 = X::AnyArrayFinish(array_19);
-    let field_12 = encoded_19;
+    let encoded_22 = X::AnyArrayFinish(array_22);
+    let field_12 = encoded_22;
     if !X::AnyMapAppendString(result, "fixedNames", field_12) { return X::Any { .. }; }
-    var encoded_21 = X::AnyNull();
+    var encoded_24 = X::AnyNull();
     if X::AnyIsNull(value.FixedContacts) {
-        var fixed_array_21 = X::AnyArrayBegin();
-        for fixed_position_21 in 2 {
-            var fixed_element_21: AccountRecord_Address = AccountRecord_Address { .. };
-            let encoded_22 = AccountRecord_AddressToAny(fixed_element_21);
-            if !X::AnyArrayAppend(fixed_array_21, encoded_22) { return X::Any { .. }; }
+        var fixed_array_24 = X::AnyArrayBegin();
+        for fixed_position_24 in 2 {
+            var fixed_element_24: AccountRecord_Address = AccountRecord_Address { .. };
+            let encoded_25 = AccountRecord_AddressToAny(fixed_element_24);
+            if !X::AnyArrayAppend(fixed_array_24, encoded_25) { return X::Any { .. }; }
         }
-        encoded_21 = X::AnyArrayFinish(fixed_array_21);
+        encoded_24 = X::AnyArrayFinish(fixed_array_24);
     } else {
-        let fixed_count_21, fixed_count_valid_21 = X::AnyArrayLen(value.FixedContacts);
-        if !fixed_count_valid_21 || fixed_count_21 != 2 { return X::Any { .. }; }
-        var fixed_array_21 = X::AnyArrayBegin();
-        for fixed_position_21 in fixed_count_21 {
-            let fixed_element_21, fixed_item_valid_21 = X::AnyArrayAt(value.FixedContacts, fixed_position_21);
-            if !fixed_item_valid_21 { return X::Any { .. }; }
-            if X::AnyIsNull(fixed_element_21) && false {
-                if !X::AnyArrayAppend(fixed_array_21, fixed_element_21) { return X::Any { .. }; }
+        let fixed_count_24, fixed_count_valid_24 = X::AnyArrayLen(value.FixedContacts);
+        if !fixed_count_valid_24 || fixed_count_24 != 2 { return X::Any { .. }; }
+        var fixed_array_24 = X::AnyArrayBegin();
+        for fixed_position_24 in fixed_count_24 {
+            let fixed_element_24, fixed_item_valid_24 = X::AnyArrayAt(value.FixedContacts, fixed_position_24);
+            if !fixed_item_valid_24 { return X::Any { .. }; }
+            if X::AnyIsNull(fixed_element_24) && false {
+                if !X::AnyArrayAppend(fixed_array_24, fixed_element_24) { return X::Any { .. }; }
             } else {
-                var fixed_value_21: AccountRecord_Address = AccountRecord_Address { .. };
-                if !X::AnyIsNull(fixed_element_21) {
-                    var nested_23 = AccountRecord_Address { .. };
-                    if !AccountRecord_AddressFromAny(fixed_element_21, nested_23) { return X::Any { .. }; }
-                    fixed_value_21 = copy(nested_23);
+                var fixed_value_24: AccountRecord_Address = AccountRecord_Address { .. };
+                if !X::AnyIsNull(fixed_element_24) {
+                    var nested_26 = AccountRecord_Address { .. };
+                    if !AccountRecord_AddressFromAny(fixed_element_24, nested_26) { return X::Any { .. }; }
+                    fixed_value_24 = copy(nested_26);
                 }
-                let encoded_24 = AccountRecord_AddressToAny(fixed_value_21);
-                if !X::AnyArrayAppend(fixed_array_21, encoded_24) { return X::Any { .. }; }
+                let encoded_27 = AccountRecord_AddressToAny(fixed_value_24);
+                if !X::AnyArrayAppend(fixed_array_24, encoded_27) { return X::Any { .. }; }
             }
         }
-        encoded_21 = X::AnyArrayFinish(fixed_array_21);
+        encoded_24 = X::AnyArrayFinish(fixed_array_24);
     }
-    let field_13 = encoded_21;
+    let field_13 = encoded_24;
     if !X::AnyMapAppendString(result, "fixedContacts", field_13) { return X::Any { .. }; }
-    var encoded_25 = X::AnyNull();
+    var encoded_28 = X::AnyNull();
     if X::AnyIsNull(value.FixedContactGrid) {
-        var fixed_array_25 = X::AnyArrayBegin();
-        for fixed_position_25 in 2 {
-            var fixed_element_25: X::Any = X::AnyNull();
-            var encoded_26 = X::AnyNull();
-            if X::AnyIsNull(fixed_element_25) {
-                var fixed_array_26 = X::AnyArrayBegin();
-                for fixed_position_26 in 2 {
-                    var fixed_element_26: AccountRecord_Address = AccountRecord_Address { .. };
-                    let encoded_27 = AccountRecord_AddressToAny(fixed_element_26);
-                    if !X::AnyArrayAppend(fixed_array_26, encoded_27) { return X::Any { .. }; }
+        var fixed_array_28 = X::AnyArrayBegin();
+        for fixed_position_28 in 2 {
+            var fixed_element_28: X::Any = X::AnyNull();
+            var encoded_29 = X::AnyNull();
+            if X::AnyIsNull(fixed_element_28) {
+                var fixed_array_29 = X::AnyArrayBegin();
+                for fixed_position_29 in 2 {
+                    var fixed_element_29: AccountRecord_Address = AccountRecord_Address { .. };
+                    let encoded_30 = AccountRecord_AddressToAny(fixed_element_29);
+                    if !X::AnyArrayAppend(fixed_array_29, encoded_30) { return X::Any { .. }; }
                 }
-                encoded_26 = X::AnyArrayFinish(fixed_array_26);
+                encoded_29 = X::AnyArrayFinish(fixed_array_29);
             } else {
-                let fixed_count_26, fixed_count_valid_26 = X::AnyArrayLen(fixed_element_25);
-                if !fixed_count_valid_26 || fixed_count_26 != 2 { return X::Any { .. }; }
-                var fixed_array_26 = X::AnyArrayBegin();
-                for fixed_position_26 in fixed_count_26 {
-                    let fixed_element_26, fixed_item_valid_26 = X::AnyArrayAt(fixed_element_25, fixed_position_26);
-                    if !fixed_item_valid_26 { return X::Any { .. }; }
-                    if X::AnyIsNull(fixed_element_26) && false {
-                        if !X::AnyArrayAppend(fixed_array_26, fixed_element_26) { return X::Any { .. }; }
+                let fixed_count_29, fixed_count_valid_29 = X::AnyArrayLen(fixed_element_28);
+                if !fixed_count_valid_29 || fixed_count_29 != 2 { return X::Any { .. }; }
+                var fixed_array_29 = X::AnyArrayBegin();
+                for fixed_position_29 in fixed_count_29 {
+                    let fixed_element_29, fixed_item_valid_29 = X::AnyArrayAt(fixed_element_28, fixed_position_29);
+                    if !fixed_item_valid_29 { return X::Any { .. }; }
+                    if X::AnyIsNull(fixed_element_29) && false {
+                        if !X::AnyArrayAppend(fixed_array_29, fixed_element_29) { return X::Any { .. }; }
                     } else {
-                        var fixed_value_26: AccountRecord_Address = AccountRecord_Address { .. };
-                        if !X::AnyIsNull(fixed_element_26) {
-                            var nested_28 = AccountRecord_Address { .. };
-                            if !AccountRecord_AddressFromAny(fixed_element_26, nested_28) { return X::Any { .. }; }
-                            fixed_value_26 = copy(nested_28);
+                        var fixed_value_29: AccountRecord_Address = AccountRecord_Address { .. };
+                        if !X::AnyIsNull(fixed_element_29) {
+                            var nested_31 = AccountRecord_Address { .. };
+                            if !AccountRecord_AddressFromAny(fixed_element_29, nested_31) { return X::Any { .. }; }
+                            fixed_value_29 = copy(nested_31);
                         }
-                        let encoded_29 = AccountRecord_AddressToAny(fixed_value_26);
-                        if !X::AnyArrayAppend(fixed_array_26, encoded_29) { return X::Any { .. }; }
+                        let encoded_32 = AccountRecord_AddressToAny(fixed_value_29);
+                        if !X::AnyArrayAppend(fixed_array_29, encoded_32) { return X::Any { .. }; }
                     }
                 }
-                encoded_26 = X::AnyArrayFinish(fixed_array_26);
+                encoded_29 = X::AnyArrayFinish(fixed_array_29);
             }
-            if !X::AnyArrayAppend(fixed_array_25, encoded_26) { return X::Any { .. }; }
+            if !X::AnyArrayAppend(fixed_array_28, encoded_29) { return X::Any { .. }; }
         }
-        encoded_25 = X::AnyArrayFinish(fixed_array_25);
+        encoded_28 = X::AnyArrayFinish(fixed_array_28);
     } else {
-        let fixed_count_25, fixed_count_valid_25 = X::AnyArrayLen(value.FixedContactGrid);
-        if !fixed_count_valid_25 || fixed_count_25 != 2 { return X::Any { .. }; }
-        var fixed_array_25 = X::AnyArrayBegin();
-        for fixed_position_25 in fixed_count_25 {
-            let fixed_element_25, fixed_item_valid_25 = X::AnyArrayAt(value.FixedContactGrid, fixed_position_25);
-            if !fixed_item_valid_25 { return X::Any { .. }; }
-            if X::AnyIsNull(fixed_element_25) && false {
-                if !X::AnyArrayAppend(fixed_array_25, fixed_element_25) { return X::Any { .. }; }
+        let fixed_count_28, fixed_count_valid_28 = X::AnyArrayLen(value.FixedContactGrid);
+        if !fixed_count_valid_28 || fixed_count_28 != 2 { return X::Any { .. }; }
+        var fixed_array_28 = X::AnyArrayBegin();
+        for fixed_position_28 in fixed_count_28 {
+            let fixed_element_28, fixed_item_valid_28 = X::AnyArrayAt(value.FixedContactGrid, fixed_position_28);
+            if !fixed_item_valid_28 { return X::Any { .. }; }
+            if X::AnyIsNull(fixed_element_28) && false {
+                if !X::AnyArrayAppend(fixed_array_28, fixed_element_28) { return X::Any { .. }; }
             } else {
-                var fixed_value_25: X::Any = X::AnyNull();
-                if !X::AnyIsNull(fixed_element_25) {
-                    let count_30, count_valid_30 = X::AnyArrayLen(fixed_element_25);
-                    if !count_valid_30 || count_30 != 2 { return X::Any { .. }; }
-                    var normalized_array_30 = X::AnyArrayBegin();
-                    for position_30 in count_30 {
-                        let array_item_30, item_valid_30 = X::AnyArrayAt(fixed_element_25, position_30);
-                        if !item_valid_30 { return X::Any { .. }; }
-                        if X::AnyIsNull(array_item_30) && false {
-                            if !X::AnyArrayAppend(normalized_array_30, array_item_30) { return X::Any { .. }; }
+                var fixed_value_28: X::Any = X::AnyNull();
+                if !X::AnyIsNull(fixed_element_28) {
+                    let count_33, count_valid_33 = X::AnyArrayLen(fixed_element_28);
+                    if !count_valid_33 || count_33 != 2 { return X::Any { .. }; }
+                    var normalized_array_33 = X::AnyArrayBegin();
+                    for position_33 in count_33 {
+                        let array_item_33, item_valid_33 = X::AnyArrayAt(fixed_element_28, position_33);
+                        if !item_valid_33 { return X::Any { .. }; }
+                        if X::AnyIsNull(array_item_33) && false {
+                            if !X::AnyArrayAppend(normalized_array_33, array_item_33) { return X::Any { .. }; }
                         } else {
-                            var array_value_30: AccountRecord_Address = AccountRecord_Address { .. };
-                            if !X::AnyIsNull(array_item_30) {
-                                var nested_31 = AccountRecord_Address { .. };
-                                if !AccountRecord_AddressFromAny(array_item_30, nested_31) { return X::Any { .. }; }
-                                array_value_30 = copy(nested_31);
+                            var array_value_33: AccountRecord_Address = AccountRecord_Address { .. };
+                            if !X::AnyIsNull(array_item_33) {
+                                var nested_34 = AccountRecord_Address { .. };
+                                if !AccountRecord_AddressFromAny(array_item_33, nested_34) { return X::Any { .. }; }
+                                array_value_33 = copy(nested_34);
                             }
-                            let encoded_32 = AccountRecord_AddressToAny(array_value_30);
-                            if !X::AnyArrayAppend(normalized_array_30, encoded_32) { return X::Any { .. }; }
+                            let encoded_35 = AccountRecord_AddressToAny(array_value_33);
+                            if !X::AnyArrayAppend(normalized_array_33, encoded_35) { return X::Any { .. }; }
                         }
                     }
-                    fixed_value_25 = X::AnyArrayFinish(normalized_array_30);
+                    fixed_value_28 = X::AnyArrayFinish(normalized_array_33);
                 }
-                var encoded_33 = X::AnyNull();
-                if X::AnyIsNull(fixed_value_25) {
-                    var fixed_array_33 = X::AnyArrayBegin();
-                    for fixed_position_33 in 2 {
-                        var fixed_element_33: AccountRecord_Address = AccountRecord_Address { .. };
-                        let encoded_34 = AccountRecord_AddressToAny(fixed_element_33);
-                        if !X::AnyArrayAppend(fixed_array_33, encoded_34) { return X::Any { .. }; }
+                var encoded_36 = X::AnyNull();
+                if X::AnyIsNull(fixed_value_28) {
+                    var fixed_array_36 = X::AnyArrayBegin();
+                    for fixed_position_36 in 2 {
+                        var fixed_element_36: AccountRecord_Address = AccountRecord_Address { .. };
+                        let encoded_37 = AccountRecord_AddressToAny(fixed_element_36);
+                        if !X::AnyArrayAppend(fixed_array_36, encoded_37) { return X::Any { .. }; }
                     }
-                    encoded_33 = X::AnyArrayFinish(fixed_array_33);
+                    encoded_36 = X::AnyArrayFinish(fixed_array_36);
                 } else {
-                    let fixed_count_33, fixed_count_valid_33 = X::AnyArrayLen(fixed_value_25);
-                    if !fixed_count_valid_33 || fixed_count_33 != 2 { return X::Any { .. }; }
-                    var fixed_array_33 = X::AnyArrayBegin();
-                    for fixed_position_33 in fixed_count_33 {
-                        let fixed_element_33, fixed_item_valid_33 = X::AnyArrayAt(fixed_value_25, fixed_position_33);
-                        if !fixed_item_valid_33 { return X::Any { .. }; }
-                        if X::AnyIsNull(fixed_element_33) && false {
-                            if !X::AnyArrayAppend(fixed_array_33, fixed_element_33) { return X::Any { .. }; }
+                    let fixed_count_36, fixed_count_valid_36 = X::AnyArrayLen(fixed_value_28);
+                    if !fixed_count_valid_36 || fixed_count_36 != 2 { return X::Any { .. }; }
+                    var fixed_array_36 = X::AnyArrayBegin();
+                    for fixed_position_36 in fixed_count_36 {
+                        let fixed_element_36, fixed_item_valid_36 = X::AnyArrayAt(fixed_value_28, fixed_position_36);
+                        if !fixed_item_valid_36 { return X::Any { .. }; }
+                        if X::AnyIsNull(fixed_element_36) && false {
+                            if !X::AnyArrayAppend(fixed_array_36, fixed_element_36) { return X::Any { .. }; }
                         } else {
-                            var fixed_value_33: AccountRecord_Address = AccountRecord_Address { .. };
-                            if !X::AnyIsNull(fixed_element_33) {
-                                var nested_35 = AccountRecord_Address { .. };
-                                if !AccountRecord_AddressFromAny(fixed_element_33, nested_35) { return X::Any { .. }; }
-                                fixed_value_33 = copy(nested_35);
+                            var fixed_value_36: AccountRecord_Address = AccountRecord_Address { .. };
+                            if !X::AnyIsNull(fixed_element_36) {
+                                var nested_38 = AccountRecord_Address { .. };
+                                if !AccountRecord_AddressFromAny(fixed_element_36, nested_38) { return X::Any { .. }; }
+                                fixed_value_36 = copy(nested_38);
                             }
-                            let encoded_36 = AccountRecord_AddressToAny(fixed_value_33);
-                            if !X::AnyArrayAppend(fixed_array_33, encoded_36) { return X::Any { .. }; }
+                            let encoded_39 = AccountRecord_AddressToAny(fixed_value_36);
+                            if !X::AnyArrayAppend(fixed_array_36, encoded_39) { return X::Any { .. }; }
                         }
                     }
-                    encoded_33 = X::AnyArrayFinish(fixed_array_33);
+                    encoded_36 = X::AnyArrayFinish(fixed_array_36);
                 }
-                if !X::AnyArrayAppend(fixed_array_25, encoded_33) { return X::Any { .. }; }
+                if !X::AnyArrayAppend(fixed_array_28, encoded_36) { return X::Any { .. }; }
             }
         }
-        encoded_25 = X::AnyArrayFinish(fixed_array_25);
+        encoded_28 = X::AnyArrayFinish(fixed_array_28);
     }
-    let field_14 = encoded_25;
+    let field_14 = encoded_28;
     if !X::AnyMapAppendString(result, "fixedContactGrid", field_14) { return X::Any { .. }; }
-    var encoded_37 = X::AnyNull();
+    var encoded_40 = X::AnyNull();
     if X::AnyIsNull(value.FixedScoreGroups) {
-        var fixed_array_37 = X::AnyArrayBegin();
-        for fixed_position_37 in 2 {
-            let fixed_child_37 = X::AnyNull();
-            if !X::AnyArrayAppend(fixed_array_37, fixed_child_37) { return X::Any { .. }; }
+        var fixed_array_40 = X::AnyArrayBegin();
+        for fixed_position_40 in 2 {
+            let fixed_child_40 = X::AnyNull();
+            if !X::AnyArrayAppend(fixed_array_40, fixed_child_40) { return X::Any { .. }; }
         }
-        encoded_37 = X::AnyArrayFinish(fixed_array_37);
+        encoded_40 = X::AnyArrayFinish(fixed_array_40);
     } else {
-        let fixed_count_37, fixed_count_valid_37 = X::AnyArrayLen(value.FixedScoreGroups);
-        if !fixed_count_valid_37 || fixed_count_37 != 2 { return X::Any { .. }; }
-        var fixed_array_37 = X::AnyArrayBegin();
-        for fixed_position_37 in fixed_count_37 {
-            let fixed_element_37, fixed_item_valid_37 = X::AnyArrayAt(value.FixedScoreGroups, fixed_position_37);
-            if !fixed_item_valid_37 { return X::Any { .. }; }
-            if X::AnyIsNull(fixed_element_37) && true {
-                if !X::AnyArrayAppend(fixed_array_37, fixed_element_37) { return X::Any { .. }; }
+        let fixed_count_40, fixed_count_valid_40 = X::AnyArrayLen(value.FixedScoreGroups);
+        if !fixed_count_valid_40 || fixed_count_40 != 2 { return X::Any { .. }; }
+        var fixed_array_40 = X::AnyArrayBegin();
+        for fixed_position_40 in fixed_count_40 {
+            let fixed_element_40, fixed_item_valid_40 = X::AnyArrayAt(value.FixedScoreGroups, fixed_position_40);
+            if !fixed_item_valid_40 { return X::Any { .. }; }
+            if X::AnyIsNull(fixed_element_40) && true {
+                if !X::AnyArrayAppend(fixed_array_40, fixed_element_40) { return X::Any { .. }; }
             } else {
-                var fixed_value_37: i16[>..] = [];
-                if X::AnyIsNull(fixed_element_37) { fixed_value_37.clear(); }
+                var fixed_value_40: i16[>..] = [];
+                if X::AnyIsNull(fixed_element_40) { fixed_value_40.clear(); }
                 else {
-                    let count_38, count_valid_38 = X::AnyArrayLen(fixed_element_37);
-                    if !count_valid_38 { return X::Any { .. }; }
-                    fixed_value_37.clear();
-                    for position_38 in count_38 {
-                        let array_item_38, item_valid_38 = X::AnyArrayAt(fixed_element_37, position_38);
-                        if !item_valid_38 { return X::Any { .. }; }
-                        var array_value_38: i16 = 0;
-                        let decoded_39, valid_39 = X::AnyAsInt(array_item_38);
-                        if !valid_39 { return X::Any { .. }; }
-                        if decoded_39 < -32768 || decoded_39 > 32767 { return X::Any { .. }; }
-                        array_value_38 = decoded_39 as! i16;
-                        fixed_value_37.push(array_value_38);
+                    let count_41, count_valid_41 = X::AnyArrayLen(fixed_element_40);
+                    if !count_valid_41 { return X::Any { .. }; }
+                    fixed_value_40.clear();
+                    for position_41 in count_41 {
+                        let array_item_41, item_valid_41 = X::AnyArrayAt(fixed_element_40, position_41);
+                        if !item_valid_41 { return X::Any { .. }; }
+                        var array_value_41: i16 = 0;
+                        let decoded_42, valid_42 = X::AnyAsInt(array_item_41);
+                        if !valid_42 { return X::Any { .. }; }
+                        if decoded_42 < -32768 || decoded_42 > 32767 { return X::Any { .. }; }
+                        array_value_41 = decoded_42 as! i16;
+                        fixed_value_40.push(array_value_41);
                     }
                 }
-                var array_40 = X::AnyArrayBegin();
-                for element_40 in fixed_value_37 {
-                    let encoded_41 = X::AnyInt(element_40);
-                    if !X::AnyArrayAppend(array_40, encoded_41) { return X::Any { .. }; }
+                var array_43 = X::AnyArrayBegin();
+                for element_43 in fixed_value_40 {
+                    let encoded_44 = X::AnyInt(element_43);
+                    if !X::AnyArrayAppend(array_43, encoded_44) { return X::Any { .. }; }
                 }
-                let encoded_40 = X::AnyArrayFinish(array_40);
-                if !X::AnyArrayAppend(fixed_array_37, encoded_40) { return X::Any { .. }; }
+                let encoded_43 = X::AnyArrayFinish(array_43);
+                if !X::AnyArrayAppend(fixed_array_40, encoded_43) { return X::Any { .. }; }
             }
         }
-        encoded_37 = X::AnyArrayFinish(fixed_array_37);
+        encoded_40 = X::AnyArrayFinish(fixed_array_40);
     }
-    let field_15 = encoded_37;
+    let field_15 = encoded_40;
     if !X::AnyMapAppendString(result, "fixedScoreGroups", field_15) { return X::Any { .. }; }
-    var encoded_42 = X::AnyNull();
+    var encoded_45 = X::AnyNull();
     if X::AnyIsNull(value.FixedMatrix) {
-        var fixed_array_42 = X::AnyArrayBegin();
-        for fixed_position_42 in 2 {
-            var fixed_element_42: i16[3] = [0, 0, 0];
-            var array_43 = X::AnyArrayBegin();
-            for position_43 in 3 {
-                let element_43 = fixed_element_42[position_43];
-                let encoded_44 = X::AnyInt(element_43);
-                if !X::AnyArrayAppend(array_43, encoded_44) { return X::Any { .. }; }
+        var fixed_array_45 = X::AnyArrayBegin();
+        for fixed_position_45 in 2 {
+            var fixed_element_45: i16[3] = [0, 0, 0];
+            var array_46 = X::AnyArrayBegin();
+            for position_46 in 3 {
+                let element_46 = fixed_element_45[position_46];
+                let encoded_47 = X::AnyInt(element_46);
+                if !X::AnyArrayAppend(array_46, encoded_47) { return X::Any { .. }; }
             }
-            let encoded_43 = X::AnyArrayFinish(array_43);
-            if !X::AnyArrayAppend(fixed_array_42, encoded_43) { return X::Any { .. }; }
+            let encoded_46 = X::AnyArrayFinish(array_46);
+            if !X::AnyArrayAppend(fixed_array_45, encoded_46) { return X::Any { .. }; }
         }
-        encoded_42 = X::AnyArrayFinish(fixed_array_42);
+        encoded_45 = X::AnyArrayFinish(fixed_array_45);
     } else {
-        let fixed_count_42, fixed_count_valid_42 = X::AnyArrayLen(value.FixedMatrix);
-        if !fixed_count_valid_42 || fixed_count_42 != 2 { return X::Any { .. }; }
-        var fixed_array_42 = X::AnyArrayBegin();
-        for fixed_position_42 in fixed_count_42 {
-            let fixed_element_42, fixed_item_valid_42 = X::AnyArrayAt(value.FixedMatrix, fixed_position_42);
-            if !fixed_item_valid_42 { return X::Any { .. }; }
-            if X::AnyIsNull(fixed_element_42) && false {
-                if !X::AnyArrayAppend(fixed_array_42, fixed_element_42) { return X::Any { .. }; }
+        let fixed_count_45, fixed_count_valid_45 = X::AnyArrayLen(value.FixedMatrix);
+        if !fixed_count_valid_45 || fixed_count_45 != 2 { return X::Any { .. }; }
+        var fixed_array_45 = X::AnyArrayBegin();
+        for fixed_position_45 in fixed_count_45 {
+            let fixed_element_45, fixed_item_valid_45 = X::AnyArrayAt(value.FixedMatrix, fixed_position_45);
+            if !fixed_item_valid_45 { return X::Any { .. }; }
+            if X::AnyIsNull(fixed_element_45) && false {
+                if !X::AnyArrayAppend(fixed_array_45, fixed_element_45) { return X::Any { .. }; }
             } else {
-                var fixed_value_42: i16[3] = [0, 0, 0];
-                if !X::AnyIsNull(fixed_element_42) {
-                    let count_45, count_valid_45 = X::AnyArrayLen(fixed_element_42);
-                    if !count_valid_45 || count_45 != 3 { return X::Any { .. }; }
-                    for position_45 in count_45 {
-                        let array_item_45, item_valid_45 = X::AnyArrayAt(fixed_element_42, position_45);
-                        if !item_valid_45 { return X::Any { .. }; }
-                        var array_value_45: i16 = 0;
-                        let decoded_46, valid_46 = X::AnyAsInt(array_item_45);
-                        if !valid_46 { return X::Any { .. }; }
-                        if decoded_46 < -32768 || decoded_46 > 32767 { return X::Any { .. }; }
-                        array_value_45 = decoded_46 as! i16;
-                        fixed_value_42[position_45] = array_value_45;
+                var fixed_value_45: i16[3] = [0, 0, 0];
+                if !X::AnyIsNull(fixed_element_45) {
+                    let count_48, count_valid_48 = X::AnyArrayLen(fixed_element_45);
+                    if !count_valid_48 || count_48 != 3 { return X::Any { .. }; }
+                    for position_48 in count_48 {
+                        let array_item_48, item_valid_48 = X::AnyArrayAt(fixed_element_45, position_48);
+                        if !item_valid_48 { return X::Any { .. }; }
+                        var array_value_48: i16 = 0;
+                        let decoded_49, valid_49 = X::AnyAsInt(array_item_48);
+                        if !valid_49 { return X::Any { .. }; }
+                        if decoded_49 < -32768 || decoded_49 > 32767 { return X::Any { .. }; }
+                        array_value_48 = decoded_49 as! i16;
+                        fixed_value_45[position_48] = array_value_48;
                     }
                 }
-                var array_47 = X::AnyArrayBegin();
-                for position_47 in 3 {
-                    let element_47 = fixed_value_42[position_47];
-                    let encoded_48 = X::AnyInt(element_47);
-                    if !X::AnyArrayAppend(array_47, encoded_48) { return X::Any { .. }; }
+                var array_50 = X::AnyArrayBegin();
+                for position_50 in 3 {
+                    let element_50 = fixed_value_45[position_50];
+                    let encoded_51 = X::AnyInt(element_50);
+                    if !X::AnyArrayAppend(array_50, encoded_51) { return X::Any { .. }; }
                 }
-                let encoded_47 = X::AnyArrayFinish(array_47);
-                if !X::AnyArrayAppend(fixed_array_42, encoded_47) { return X::Any { .. }; }
+                let encoded_50 = X::AnyArrayFinish(array_50);
+                if !X::AnyArrayAppend(fixed_array_45, encoded_50) { return X::Any { .. }; }
             }
         }
-        encoded_42 = X::AnyArrayFinish(fixed_array_42);
+        encoded_45 = X::AnyArrayFinish(fixed_array_45);
     }
-    let field_16 = encoded_42;
+    let field_16 = encoded_45;
     if !X::AnyMapAppendString(result, "fixedMatrix", field_16) { return X::Any { .. }; }
-    var encoded_49 = X::AnyNull();
+    var encoded_52 = X::AnyNull();
     if X::AnyIsNull(value.FixedTagGroups) {
-        var fixed_array_49 = X::AnyArrayBegin();
-        for fixed_position_49 in 2 {
-            let fixed_child_49 = X::AnyNull();
-            if !X::AnyArrayAppend(fixed_array_49, fixed_child_49) { return X::Any { .. }; }
+        var fixed_array_52 = X::AnyArrayBegin();
+        for fixed_position_52 in 2 {
+            let fixed_child_52 = X::AnyNull();
+            if !X::AnyArrayAppend(fixed_array_52, fixed_child_52) { return X::Any { .. }; }
         }
-        encoded_49 = X::AnyArrayFinish(fixed_array_49);
+        encoded_52 = X::AnyArrayFinish(fixed_array_52);
     } else {
-        let fixed_count_49, fixed_count_valid_49 = X::AnyArrayLen(value.FixedTagGroups);
-        if !fixed_count_valid_49 || fixed_count_49 != 2 { return X::Any { .. }; }
-        var fixed_array_49 = X::AnyArrayBegin();
-        for fixed_position_49 in fixed_count_49 {
-            let fixed_element_49, fixed_item_valid_49 = X::AnyArrayAt(value.FixedTagGroups, fixed_position_49);
-            if !fixed_item_valid_49 { return X::Any { .. }; }
-            if X::AnyIsNull(fixed_element_49) && true {
-                if !X::AnyArrayAppend(fixed_array_49, fixed_element_49) { return X::Any { .. }; }
+        let fixed_count_52, fixed_count_valid_52 = X::AnyArrayLen(value.FixedTagGroups);
+        if !fixed_count_valid_52 || fixed_count_52 != 2 { return X::Any { .. }; }
+        var fixed_array_52 = X::AnyArrayBegin();
+        for fixed_position_52 in fixed_count_52 {
+            let fixed_element_52, fixed_item_valid_52 = X::AnyArrayAt(value.FixedTagGroups, fixed_position_52);
+            if !fixed_item_valid_52 { return X::Any { .. }; }
+            if X::AnyIsNull(fixed_element_52) && true {
+                if !X::AnyArrayAppend(fixed_array_52, fixed_element_52) { return X::Any { .. }; }
             } else {
-                var fixed_value_49: A::StringList = A::NewStringList();
-                if X::AnyIsNull(fixed_element_49) { fixed_value_49 = A::NewStringList(); }
+                var fixed_value_52: A::StringList = A::NewStringList();
+                if X::AnyIsNull(fixed_element_52) { fixed_value_52 = A::NewStringList(); }
                 else {
-                    let count_50, count_valid_50 = X::AnyArrayLen(fixed_element_49);
-                    if !count_valid_50 { return X::Any { .. }; }
-                    var decoded_strings_50 = A::NewStringList();
-                    for position_50 in count_50 {
-                        let array_item_50, item_valid_50 = X::AnyArrayAt(fixed_element_49, position_50);
-                        if !item_valid_50 { return X::Any { .. }; }
-                        var array_value_50: u8[>..] = [];
-                        let decoded_51, valid_51 = X::AnyAsString(array_item_50);
-                        if !valid_51 { return X::Any { .. }; }
-                        array_value_50 = str(decoded_51);
-                        A::StringListPush(decoded_strings_50, array_value_50);
+                    let count_53, count_valid_53 = X::AnyArrayLen(fixed_element_52);
+                    if !count_valid_53 { return X::Any { .. }; }
+                    var decoded_strings_53 = A::NewStringList();
+                    for position_53 in count_53 {
+                        let array_item_53, item_valid_53 = X::AnyArrayAt(fixed_element_52, position_53);
+                        if !item_valid_53 { return X::Any { .. }; }
+                        var array_value_53: u8[>..] = [];
+                        let decoded_54, valid_54 = X::AnyAsString(array_item_53);
+                        if !valid_54 { return X::Any { .. }; }
+                        array_value_53 = str(decoded_54);
+                        A::StringListPush(decoded_strings_53, array_value_53);
                     }
-                    fixed_value_49 = copy(decoded_strings_50);
+                    fixed_value_52 = copy(decoded_strings_53);
                 }
-                var array_52 = X::AnyArrayBegin();
-                for position_52 in A::StringListLen(fixed_value_49) {
-                    let element_52 = A::StringListAt(fixed_value_49, position_52);
-                    let encoded_53 = X::AnyString(element_52);
-                    if !X::AnyArrayAppend(array_52, encoded_53) { return X::Any { .. }; }
+                var array_55 = X::AnyArrayBegin();
+                for position_55 in A::StringListLen(fixed_value_52) {
+                    let element_55 = A::StringListAt(fixed_value_52, position_55);
+                    let encoded_56 = X::AnyString(element_55);
+                    if !X::AnyArrayAppend(array_55, encoded_56) { return X::Any { .. }; }
                 }
-                let encoded_52 = X::AnyArrayFinish(array_52);
-                if !X::AnyArrayAppend(fixed_array_49, encoded_52) { return X::Any { .. }; }
+                let encoded_55 = X::AnyArrayFinish(array_55);
+                if !X::AnyArrayAppend(fixed_array_52, encoded_55) { return X::Any { .. }; }
             }
         }
-        encoded_49 = X::AnyArrayFinish(fixed_array_49);
+        encoded_52 = X::AnyArrayFinish(fixed_array_52);
     }
-    let field_17 = encoded_49;
+    let field_17 = encoded_52;
     if !X::AnyMapAppendString(result, "fixedTagGroups", field_17) { return X::Any { .. }; }
-    var encoded_54 = X::AnyNull();
+    var encoded_57 = X::AnyNull();
     if X::AnyIsNull(value.FixedScoreMaps) {
-        var fixed_array_54 = X::AnyArrayBegin();
-        for fixed_position_54 in 2 {
-            let fixed_child_54 = X::AnyNull();
-            if !X::AnyArrayAppend(fixed_array_54, fixed_child_54) { return X::Any { .. }; }
+        var fixed_array_57 = X::AnyArrayBegin();
+        for fixed_position_57 in 2 {
+            let fixed_child_57 = X::AnyNull();
+            if !X::AnyArrayAppend(fixed_array_57, fixed_child_57) { return X::Any { .. }; }
         }
-        encoded_54 = X::AnyArrayFinish(fixed_array_54);
+        encoded_57 = X::AnyArrayFinish(fixed_array_57);
     } else {
-        let fixed_count_54, fixed_count_valid_54 = X::AnyArrayLen(value.FixedScoreMaps);
-        if !fixed_count_valid_54 || fixed_count_54 != 2 { return X::Any { .. }; }
-        var fixed_array_54 = X::AnyArrayBegin();
-        for fixed_position_54 in fixed_count_54 {
-            let fixed_element_54, fixed_item_valid_54 = X::AnyArrayAt(value.FixedScoreMaps, fixed_position_54);
-            if !fixed_item_valid_54 { return X::Any { .. }; }
-            if X::AnyIsNull(fixed_element_54) && true {
-                if !X::AnyArrayAppend(fixed_array_54, fixed_element_54) { return X::Any { .. }; }
+        let fixed_count_57, fixed_count_valid_57 = X::AnyArrayLen(value.FixedScoreMaps);
+        if !fixed_count_valid_57 || fixed_count_57 != 2 { return X::Any { .. }; }
+        var fixed_array_57 = X::AnyArrayBegin();
+        for fixed_position_57 in fixed_count_57 {
+            let fixed_element_57, fixed_item_valid_57 = X::AnyArrayAt(value.FixedScoreMaps, fixed_position_57);
+            if !fixed_item_valid_57 { return X::Any { .. }; }
+            if X::AnyIsNull(fixed_element_57) && true {
+                if !X::AnyArrayAppend(fixed_array_57, fixed_element_57) { return X::Any { .. }; }
             } else {
-                var fixed_value_54: X::Any = X::AnyNull();
-                if X::AnyIsNull(fixed_element_54) { fixed_value_54 = X::AnyNull(); }
+                var fixed_value_57: X::Any = X::AnyNull();
+                if X::AnyIsNull(fixed_element_57) { fixed_value_57 = X::AnyNull(); }
                 else {
-                    if X::AnyKind(fixed_element_54) != X::AnyKindMap { return X::Any { .. }; }
-                    let count_55, count_valid_55 = X::AnyMapLen(fixed_element_54);
-                    if !count_valid_55 { return X::Any { .. }; }
-                    for position_55 in count_55 {
-                        let key_any_55, value_any_55, entry_valid_55 = X::AnyMapEntry(fixed_element_54, position_55);
-                        if !entry_valid_55 { return X::Any { .. }; }
-                        let map_key_55, key_valid_55 = X::AnyAsString(key_any_55);
-                        if !key_valid_55 { return X::Any { .. }; }
-                        var map_value_55: i16[>..] = [];
-                        if X::AnyIsNull(value_any_55) { map_value_55.clear(); }
+                    if X::AnyKind(fixed_element_57) != X::AnyKindMap { return X::Any { .. }; }
+                    let count_58, count_valid_58 = X::AnyMapLen(fixed_element_57);
+                    if !count_valid_58 { return X::Any { .. }; }
+                    for position_58 in count_58 {
+                        let key_any_58, value_any_58, entry_valid_58 = X::AnyMapEntry(fixed_element_57, position_58);
+                        if !entry_valid_58 { return X::Any { .. }; }
+                        let map_key_58, key_valid_58 = X::AnyAsString(key_any_58);
+                        if !key_valid_58 { return X::Any { .. }; }
+                        var map_value_58: i16[>..] = [];
+                        if X::AnyIsNull(value_any_58) { map_value_58.clear(); }
                         else {
-                            let count_56, count_valid_56 = X::AnyArrayLen(value_any_55);
-                            if !count_valid_56 { return X::Any { .. }; }
-                            map_value_55.clear();
-                            for position_56 in count_56 {
-                                let array_item_56, item_valid_56 = X::AnyArrayAt(value_any_55, position_56);
-                                if !item_valid_56 { return X::Any { .. }; }
-                                var array_value_56: i16 = 0;
-                                let decoded_57, valid_57 = X::AnyAsInt(array_item_56);
-                                if !valid_57 { return X::Any { .. }; }
-                                if decoded_57 < -32768 || decoded_57 > 32767 { return X::Any { .. }; }
-                                array_value_56 = decoded_57 as! i16;
-                                map_value_55.push(array_value_56);
+                            let count_59, count_valid_59 = X::AnyArrayLen(value_any_58);
+                            if !count_valid_59 { return X::Any { .. }; }
+                            map_value_58.clear();
+                            for position_59 in count_59 {
+                                let array_item_59, item_valid_59 = X::AnyArrayAt(value_any_58, position_59);
+                                if !item_valid_59 { return X::Any { .. }; }
+                                var array_value_59: i16 = 0;
+                                let decoded_60, valid_60 = X::AnyAsInt(array_item_59);
+                                if !valid_60 { return X::Any { .. }; }
+                                if decoded_60 < -32768 || decoded_60 > 32767 { return X::Any { .. }; }
+                                array_value_59 = decoded_60 as! i16;
+                                map_value_58.push(array_value_59);
                             }
                         }
                     }
-                    fixed_value_54 = copy(fixed_element_54);
+                    fixed_value_57 = copy(fixed_element_57);
                 }
-                let encoded_58 = copy(fixed_value_54);
-                if !X::AnyArrayAppend(fixed_array_54, encoded_58) { return X::Any { .. }; }
+                let encoded_61 = copy(fixed_value_57);
+                if !X::AnyArrayAppend(fixed_array_57, encoded_61) { return X::Any { .. }; }
             }
         }
-        encoded_54 = X::AnyArrayFinish(fixed_array_54);
+        encoded_57 = X::AnyArrayFinish(fixed_array_57);
     }
-    let field_18 = encoded_54;
+    let field_18 = encoded_57;
     if !X::AnyMapAppendString(result, "fixedScoreMaps", field_18) { return X::Any { .. }; }
     var field_19 = X::AnyNull();
     if value.hasOptionalCodes {
-        var array_59 = X::AnyArrayBegin();
-        for position_59 in 2 {
-            let element_59 = value.OptionalCodes[position_59];
-            let encoded_60 = X::AnyUInt(element_59);
-            if !X::AnyArrayAppend(array_59, encoded_60) { return X::Any { .. }; }
+        var array_62 = X::AnyArrayBegin();
+        for position_62 in 2 {
+            let element_62 = value.OptionalCodes[position_62];
+            let encoded_63 = X::AnyUInt(element_62);
+            if !X::AnyArrayAppend(array_62, encoded_63) { return X::Any { .. }; }
         }
-        let encoded_59 = X::AnyArrayFinish(array_59);
-        field_19 = copy(encoded_59);
+        let encoded_62 = X::AnyArrayFinish(array_62);
+        field_19 = copy(encoded_62);
     }
     if !X::AnyMapAppendString(result, "optionalCodes", field_19) { return X::Any { .. }; }
     var field_20 = X::AnyNull();
     if value.hasOptionalNames {
         if A::StringListLen(value.OptionalNames) != 2 { return X::Any { .. }; }
-        var array_61 = X::AnyArrayBegin();
-        for position_61 in 2 {
-            let element_61 = A::StringListAt(value.OptionalNames, position_61);
-            let encoded_62 = X::AnyString(element_61);
-            if !X::AnyArrayAppend(array_61, encoded_62) { return X::Any { .. }; }
+        var array_64 = X::AnyArrayBegin();
+        for position_64 in 2 {
+            let element_64 = A::StringListAt(value.OptionalNames, position_64);
+            let encoded_65 = X::AnyString(element_64);
+            if !X::AnyArrayAppend(array_64, encoded_65) { return X::Any { .. }; }
         }
-        let encoded_61 = X::AnyArrayFinish(array_61);
-        field_20 = copy(encoded_61);
+        let encoded_64 = X::AnyArrayFinish(array_64);
+        field_20 = copy(encoded_64);
     }
     if !X::AnyMapAppendString(result, "optionalNames", field_20) { return X::Any { .. }; }
-    let encoded_63 = copy(value.Flags);
-    let field_21 = encoded_63;
+    let encoded_66 = copy(value.Flags);
+    let field_21 = encoded_66;
     if !X::AnyMapAppendString(result, "flags", field_21) { return X::Any { .. }; }
-    let encoded_64 = copy(value.Aliases);
-    let field_22 = encoded_64;
+    let encoded_67 = copy(value.Aliases);
+    let field_22 = encoded_67;
     if !X::AnyMapAppendString(result, "aliases", field_22) { return X::Any { .. }; }
-    let encoded_65 = copy(value.ScoreGroups);
-    let field_23 = encoded_65;
+    let encoded_68 = copy(value.ScoreGroups);
+    let field_23 = encoded_68;
     if !X::AnyMapAppendString(result, "scoreGroups", field_23) { return X::Any { .. }; }
-    let encoded_66 = copy(value.NestedScores);
-    let field_24 = encoded_66;
+    let encoded_69 = copy(value.NestedScores);
+    let field_24 = encoded_69;
     if !X::AnyMapAppendString(result, "nestedScores", field_24) { return X::Any { .. }; }
-    let encoded_67 = copy(value.FixedScorePairs);
-    let field_25 = encoded_67;
+    let encoded_70 = copy(value.FixedScorePairs);
+    let field_25 = encoded_70;
     if !X::AnyMapAppendString(result, "fixedScorePairs", field_25) { return X::Any { .. }; }
-    let encoded_68 = copy(value.FixedScoresByName);
-    let field_26 = encoded_68;
+    let encoded_71 = copy(value.FixedScoresByName);
+    let field_26 = encoded_71;
     if !X::AnyMapAppendString(result, "fixedScoresByName", field_26) { return X::Any { .. }; }
-    let encoded_69 = copy(value.FixedNamesByLabel);
-    let field_27 = encoded_69;
+    let encoded_72 = copy(value.FixedNamesByLabel);
+    let field_27 = encoded_72;
     if !X::AnyMapAppendString(result, "fixedNamesByLabel", field_27) { return X::Any { .. }; }
-    let encoded_70 = copy(value.Labels);
-    let field_28 = encoded_70;
+    let encoded_73 = copy(value.Labels);
+    let field_28 = encoded_73;
     if !X::AnyMapAppendString(result, "labels", field_28) { return X::Any { .. }; }
     var field_29 = X::AnyNull();
     if value.hasNickname {
-        let encoded_71 = X::AnyString(value.Nickname);
-        field_29 = copy(encoded_71);
+        let encoded_74 = X::AnyString(value.Nickname);
+        field_29 = copy(encoded_74);
     }
     if !X::AnyMapAppendString(result, "nickname", field_29) { return X::Any { .. }; }
-    var validated_72 = X::AnyNull();
-    if X::AnyIsNull(value.NullableScores) { validated_72 = X::AnyNull(); }
-    else {
-        let count_73, count_valid_73 = X::AnyArrayLen(value.NullableScores);
-        if !count_valid_73 { return X::Any { .. }; }
-        for position_73 in count_73 {
-            let array_item_73, item_valid_73 = X::AnyArrayAt(value.NullableScores, position_73);
-            if !item_valid_73 { return X::Any { .. }; }
-            var array_value_73: i16 = 0;
-            if !X::AnyIsNull(array_item_73) {
-                let decoded_74, valid_74 = X::AnyAsInt(array_item_73);
-                if !valid_74 { return X::Any { .. }; }
-                if decoded_74 < -32768 || decoded_74 > 32767 { return X::Any { .. }; }
-                array_value_73 = decoded_74 as! i16;
-            }
-        }
-        validated_72 = copy(value.NullableScores);
-    }
-    let encoded_72 = copy(validated_72);
-    let field_30 = encoded_72;
-    if !X::AnyMapAppendString(result, "nullableScores", field_30) { return X::Any { .. }; }
     var validated_75 = X::AnyNull();
-    if X::AnyIsNull(value.NullableContacts) { validated_75 = X::AnyNull(); }
+    if X::AnyIsNull(value.NullableScores) { validated_75 = X::AnyNull(); }
     else {
-        let count_76, count_valid_76 = X::AnyArrayLen(value.NullableContacts);
+        let count_76, count_valid_76 = X::AnyArrayLen(value.NullableScores);
         if !count_valid_76 { return X::Any { .. }; }
         for position_76 in count_76 {
-            let array_item_76, item_valid_76 = X::AnyArrayAt(value.NullableContacts, position_76);
+            let array_item_76, item_valid_76 = X::AnyArrayAt(value.NullableScores, position_76);
             if !item_valid_76 { return X::Any { .. }; }
-            var array_value_76: AccountRecord_Address = AccountRecord_Address { .. };
+            var array_value_76: i16 = 0;
             if !X::AnyIsNull(array_item_76) {
-                if !X::AnyIsNull(array_item_76) {
-                    var nested_77 = AccountRecord_Address { .. };
-                    if !AccountRecord_AddressFromAny(array_item_76, nested_77) { return X::Any { .. }; }
-                    array_value_76 = copy(nested_77);
+                let decoded_77, valid_77 = X::AnyAsInt(array_item_76);
+                if !valid_77 { return X::Any { .. }; }
+                if decoded_77 < -32768 || decoded_77 > 32767 { return X::Any { .. }; }
+                array_value_76 = decoded_77 as! i16;
+            }
+        }
+        validated_75 = copy(value.NullableScores);
+    }
+    let encoded_75 = copy(validated_75);
+    let field_30 = encoded_75;
+    if !X::AnyMapAppendString(result, "nullableScores", field_30) { return X::Any { .. }; }
+    var validated_78 = X::AnyNull();
+    if X::AnyIsNull(value.NullableContacts) { validated_78 = X::AnyNull(); }
+    else {
+        let count_79, count_valid_79 = X::AnyArrayLen(value.NullableContacts);
+        if !count_valid_79 { return X::Any { .. }; }
+        for position_79 in count_79 {
+            let array_item_79, item_valid_79 = X::AnyArrayAt(value.NullableContacts, position_79);
+            if !item_valid_79 { return X::Any { .. }; }
+            var array_value_79: AccountRecord_Address = AccountRecord_Address { .. };
+            if !X::AnyIsNull(array_item_79) {
+                if !X::AnyIsNull(array_item_79) {
+                    var nested_80 = AccountRecord_Address { .. };
+                    if !AccountRecord_AddressFromAny(array_item_79, nested_80) { return X::Any { .. }; }
+                    array_value_79 = copy(nested_80);
                 }
             }
         }
-        validated_75 = copy(value.NullableContacts);
-    }
-    let encoded_75 = copy(validated_75);
-    let field_31 = encoded_75;
-    if !X::AnyMapAppendString(result, "nullableContacts", field_31) { return X::Any { .. }; }
-    var validated_78 = X::AnyNull();
-    if X::AnyIsNull(value.NullableNames) { validated_78 = X::AnyNull(); }
-    else {
-        if X::AnyKind(value.NullableNames) != X::AnyKindMap { return X::Any { .. }; }
-        let count_79, count_valid_79 = X::AnyMapLen(value.NullableNames);
-        if !count_valid_79 { return X::Any { .. }; }
-        for position_79 in count_79 {
-            let key_any_79, value_any_79, entry_valid_79 = X::AnyMapEntry(value.NullableNames, position_79);
-            if !entry_valid_79 { return X::Any { .. }; }
-            let map_key_79, key_valid_79 = X::AnyAsString(key_any_79);
-            if !key_valid_79 { return X::Any { .. }; }
-            var map_value_79: u8[>..] = [];
-            if !X::AnyIsNull(value_any_79) {
-                let decoded_80, valid_80 = X::AnyAsString(value_any_79);
-                if !valid_80 { return X::Any { .. }; }
-                map_value_79 = str(decoded_80);
-            }
-        }
-        validated_78 = copy(value.NullableNames);
+        validated_78 = copy(value.NullableContacts);
     }
     let encoded_78 = copy(validated_78);
-    let field_32 = encoded_78;
-    if !X::AnyMapAppendString(result, "nullableNames", field_32) { return X::Any { .. }; }
+    let field_31 = encoded_78;
+    if !X::AnyMapAppendString(result, "nullableContacts", field_31) { return X::Any { .. }; }
     var validated_81 = X::AnyNull();
-    if X::AnyIsNull(value.NullableScoreGroups) { validated_81 = X::AnyNull(); }
+    if X::AnyIsNull(value.NullableNames) { validated_81 = X::AnyNull(); }
     else {
-        if X::AnyKind(value.NullableScoreGroups) != X::AnyKindMap { return X::Any { .. }; }
-        let count_82, count_valid_82 = X::AnyMapLen(value.NullableScoreGroups);
+        if X::AnyKind(value.NullableNames) != X::AnyKindMap { return X::Any { .. }; }
+        let count_82, count_valid_82 = X::AnyMapLen(value.NullableNames);
         if !count_valid_82 { return X::Any { .. }; }
         for position_82 in count_82 {
-            let key_any_82, value_any_82, entry_valid_82 = X::AnyMapEntry(value.NullableScoreGroups, position_82);
+            let key_any_82, value_any_82, entry_valid_82 = X::AnyMapEntry(value.NullableNames, position_82);
             if !entry_valid_82 { return X::Any { .. }; }
             let map_key_82, key_valid_82 = X::AnyAsString(key_any_82);
             if !key_valid_82 { return X::Any { .. }; }
-            var map_value_82: X::Any = X::AnyNull();
-            if X::AnyIsNull(value_any_82) { map_value_82 = X::AnyNull(); }
-            else {
-                let count_83, count_valid_83 = X::AnyArrayLen(value_any_82);
-                if !count_valid_83 { return X::Any { .. }; }
-                for position_83 in count_83 {
-                    let array_item_83, item_valid_83 = X::AnyArrayAt(value_any_82, position_83);
-                    if !item_valid_83 { return X::Any { .. }; }
-                    var array_value_83: i16 = 0;
-                    if !X::AnyIsNull(array_item_83) {
-                        let decoded_84, valid_84 = X::AnyAsInt(array_item_83);
-                        if !valid_84 { return X::Any { .. }; }
-                        if decoded_84 < -32768 || decoded_84 > 32767 { return X::Any { .. }; }
-                        array_value_83 = decoded_84 as! i16;
-                    }
-                }
-                map_value_82 = copy(value_any_82);
+            var map_value_82: u8[>..] = [];
+            if !X::AnyIsNull(value_any_82) {
+                let decoded_83, valid_83 = X::AnyAsString(value_any_82);
+                if !valid_83 { return X::Any { .. }; }
+                map_value_82 = str(decoded_83);
             }
         }
-        validated_81 = copy(value.NullableScoreGroups);
+        validated_81 = copy(value.NullableNames);
     }
     let encoded_81 = copy(validated_81);
-    let field_33 = encoded_81;
-    if !X::AnyMapAppendString(result, "nullableScoreGroups", field_33) { return X::Any { .. }; }
-    var encoded_85 = X::AnyNull();
-    if X::AnyIsNull(value.FixedNullableScores) {
-        var fixed_array_85 = X::AnyArrayBegin();
-        for fixed_position_85 in 2 {
-            let fixed_child_85 = X::AnyNull();
-            if !X::AnyArrayAppend(fixed_array_85, fixed_child_85) { return X::Any { .. }; }
-        }
-        encoded_85 = X::AnyArrayFinish(fixed_array_85);
-    } else {
-        let fixed_count_85, fixed_count_valid_85 = X::AnyArrayLen(value.FixedNullableScores);
-        if !fixed_count_valid_85 || fixed_count_85 != 2 { return X::Any { .. }; }
-        var fixed_array_85 = X::AnyArrayBegin();
-        for fixed_position_85 in fixed_count_85 {
-            let fixed_element_85, fixed_item_valid_85 = X::AnyArrayAt(value.FixedNullableScores, fixed_position_85);
-            if !fixed_item_valid_85 { return X::Any { .. }; }
-            if X::AnyIsNull(fixed_element_85) && true {
-                if !X::AnyArrayAppend(fixed_array_85, fixed_element_85) { return X::Any { .. }; }
-            } else {
-                var fixed_value_85: i16 = 0;
-                let decoded_86, valid_86 = X::AnyAsInt(fixed_element_85);
-                if !valid_86 { return X::Any { .. }; }
-                if decoded_86 < -32768 || decoded_86 > 32767 { return X::Any { .. }; }
-                fixed_value_85 = decoded_86 as! i16;
-                let encoded_87 = X::AnyInt(fixed_value_85);
-                if !X::AnyArrayAppend(fixed_array_85, encoded_87) { return X::Any { .. }; }
+    let field_32 = encoded_81;
+    if !X::AnyMapAppendString(result, "nullableNames", field_32) { return X::Any { .. }; }
+    var validated_84 = X::AnyNull();
+    if X::AnyIsNull(value.NullableScoreGroups) { validated_84 = X::AnyNull(); }
+    else {
+        if X::AnyKind(value.NullableScoreGroups) != X::AnyKindMap { return X::Any { .. }; }
+        let count_85, count_valid_85 = X::AnyMapLen(value.NullableScoreGroups);
+        if !count_valid_85 { return X::Any { .. }; }
+        for position_85 in count_85 {
+            let key_any_85, value_any_85, entry_valid_85 = X::AnyMapEntry(value.NullableScoreGroups, position_85);
+            if !entry_valid_85 { return X::Any { .. }; }
+            let map_key_85, key_valid_85 = X::AnyAsString(key_any_85);
+            if !key_valid_85 { return X::Any { .. }; }
+            var map_value_85: X::Any = X::AnyNull();
+            if X::AnyIsNull(value_any_85) { map_value_85 = X::AnyNull(); }
+            else {
+                let count_86, count_valid_86 = X::AnyArrayLen(value_any_85);
+                if !count_valid_86 { return X::Any { .. }; }
+                for position_86 in count_86 {
+                    let array_item_86, item_valid_86 = X::AnyArrayAt(value_any_85, position_86);
+                    if !item_valid_86 { return X::Any { .. }; }
+                    var array_value_86: i16 = 0;
+                    if !X::AnyIsNull(array_item_86) {
+                        let decoded_87, valid_87 = X::AnyAsInt(array_item_86);
+                        if !valid_87 { return X::Any { .. }; }
+                        if decoded_87 < -32768 || decoded_87 > 32767 { return X::Any { .. }; }
+                        array_value_86 = decoded_87 as! i16;
+                    }
+                }
+                map_value_85 = copy(value_any_85);
             }
         }
-        encoded_85 = X::AnyArrayFinish(fixed_array_85);
+        validated_84 = copy(value.NullableScoreGroups);
     }
-    let field_34 = encoded_85;
-    if !X::AnyMapAppendString(result, "fixedNullableScores", field_34) { return X::Any { .. }; }
+    let encoded_84 = copy(validated_84);
+    let field_33 = encoded_84;
+    if !X::AnyMapAppendString(result, "nullableScoreGroups", field_33) { return X::Any { .. }; }
     var encoded_88 = X::AnyNull();
-    if X::AnyIsNull(value.EmptyScores) {
+    if X::AnyIsNull(value.FixedNullableScores) {
         var fixed_array_88 = X::AnyArrayBegin();
-        for fixed_position_88 in 0 {
-            var fixed_element_88: i16 = 0;
-            let encoded_89 = X::AnyInt(fixed_element_88);
-            if !X::AnyArrayAppend(fixed_array_88, encoded_89) { return X::Any { .. }; }
+        for fixed_position_88 in 2 {
+            let fixed_child_88 = X::AnyNull();
+            if !X::AnyArrayAppend(fixed_array_88, fixed_child_88) { return X::Any { .. }; }
         }
         encoded_88 = X::AnyArrayFinish(fixed_array_88);
     } else {
-        let fixed_count_88, fixed_count_valid_88 = X::AnyArrayLen(value.EmptyScores);
-        if !fixed_count_valid_88 || fixed_count_88 != 0 { return X::Any { .. }; }
+        let fixed_count_88, fixed_count_valid_88 = X::AnyArrayLen(value.FixedNullableScores);
+        if !fixed_count_valid_88 || fixed_count_88 != 2 { return X::Any { .. }; }
         var fixed_array_88 = X::AnyArrayBegin();
         for fixed_position_88 in fixed_count_88 {
-            let fixed_element_88, fixed_item_valid_88 = X::AnyArrayAt(value.EmptyScores, fixed_position_88);
+            let fixed_element_88, fixed_item_valid_88 = X::AnyArrayAt(value.FixedNullableScores, fixed_position_88);
             if !fixed_item_valid_88 { return X::Any { .. }; }
-            if X::AnyIsNull(fixed_element_88) && false {
+            if X::AnyIsNull(fixed_element_88) && true {
                 if !X::AnyArrayAppend(fixed_array_88, fixed_element_88) { return X::Any { .. }; }
             } else {
                 var fixed_value_88: i16 = 0;
-                let decoded_90, valid_90 = X::AnyAsInt(fixed_element_88);
-                if !valid_90 { return X::Any { .. }; }
-                if decoded_90 < -32768 || decoded_90 > 32767 { return X::Any { .. }; }
-                fixed_value_88 = decoded_90 as! i16;
-                let encoded_91 = X::AnyInt(fixed_value_88);
-                if !X::AnyArrayAppend(fixed_array_88, encoded_91) { return X::Any { .. }; }
+                let decoded_89, valid_89 = X::AnyAsInt(fixed_element_88);
+                if !valid_89 { return X::Any { .. }; }
+                if decoded_89 < -32768 || decoded_89 > 32767 { return X::Any { .. }; }
+                fixed_value_88 = decoded_89 as! i16;
+                let encoded_90 = X::AnyInt(fixed_value_88);
+                if !X::AnyArrayAppend(fixed_array_88, encoded_90) { return X::Any { .. }; }
             }
         }
         encoded_88 = X::AnyArrayFinish(fixed_array_88);
     }
-    let field_35 = encoded_88;
-    if !X::AnyMapAppendString(result, "emptyScores", field_35) { return X::Any { .. }; }
-    var encoded_92 = X::AnyNull();
-    if X::AnyIsNull(value.EmptyNames) {
-        var fixed_array_92 = X::AnyArrayBegin();
-        for fixed_position_92 in 0 {
-            var fixed_element_92: u8[>..] = [];
-            let encoded_93 = X::AnyString(fixed_element_92);
-            if !X::AnyArrayAppend(fixed_array_92, encoded_93) { return X::Any { .. }; }
+    let field_34 = encoded_88;
+    if !X::AnyMapAppendString(result, "fixedNullableScores", field_34) { return X::Any { .. }; }
+    var encoded_91 = X::AnyNull();
+    if X::AnyIsNull(value.EmptyScores) {
+        var fixed_array_91 = X::AnyArrayBegin();
+        for fixed_position_91 in 0 {
+            var fixed_element_91: i16 = 0;
+            let encoded_92 = X::AnyInt(fixed_element_91);
+            if !X::AnyArrayAppend(fixed_array_91, encoded_92) { return X::Any { .. }; }
         }
-        encoded_92 = X::AnyArrayFinish(fixed_array_92);
+        encoded_91 = X::AnyArrayFinish(fixed_array_91);
     } else {
-        let fixed_count_92, fixed_count_valid_92 = X::AnyArrayLen(value.EmptyNames);
-        if !fixed_count_valid_92 || fixed_count_92 != 0 { return X::Any { .. }; }
-        var fixed_array_92 = X::AnyArrayBegin();
-        for fixed_position_92 in fixed_count_92 {
-            let fixed_element_92, fixed_item_valid_92 = X::AnyArrayAt(value.EmptyNames, fixed_position_92);
-            if !fixed_item_valid_92 { return X::Any { .. }; }
-            if X::AnyIsNull(fixed_element_92) && false {
-                if !X::AnyArrayAppend(fixed_array_92, fixed_element_92) { return X::Any { .. }; }
+        let fixed_count_91, fixed_count_valid_91 = X::AnyArrayLen(value.EmptyScores);
+        if !fixed_count_valid_91 || fixed_count_91 != 0 { return X::Any { .. }; }
+        var fixed_array_91 = X::AnyArrayBegin();
+        for fixed_position_91 in fixed_count_91 {
+            let fixed_element_91, fixed_item_valid_91 = X::AnyArrayAt(value.EmptyScores, fixed_position_91);
+            if !fixed_item_valid_91 { return X::Any { .. }; }
+            if X::AnyIsNull(fixed_element_91) && false {
+                if !X::AnyArrayAppend(fixed_array_91, fixed_element_91) { return X::Any { .. }; }
             } else {
-                var fixed_value_92: u8[>..] = [];
-                let decoded_94, valid_94 = X::AnyAsString(fixed_element_92);
-                if !valid_94 { return X::Any { .. }; }
-                fixed_value_92 = str(decoded_94);
-                let encoded_95 = X::AnyString(fixed_value_92);
-                if !X::AnyArrayAppend(fixed_array_92, encoded_95) { return X::Any { .. }; }
+                var fixed_value_91: i16 = 0;
+                let decoded_93, valid_93 = X::AnyAsInt(fixed_element_91);
+                if !valid_93 { return X::Any { .. }; }
+                if decoded_93 < -32768 || decoded_93 > 32767 { return X::Any { .. }; }
+                fixed_value_91 = decoded_93 as! i16;
+                let encoded_94 = X::AnyInt(fixed_value_91);
+                if !X::AnyArrayAppend(fixed_array_91, encoded_94) { return X::Any { .. }; }
             }
         }
-        encoded_92 = X::AnyArrayFinish(fixed_array_92);
+        encoded_91 = X::AnyArrayFinish(fixed_array_91);
     }
-    let field_36 = encoded_92;
+    let field_35 = encoded_91;
+    if !X::AnyMapAppendString(result, "emptyScores", field_35) { return X::Any { .. }; }
+    var encoded_95 = X::AnyNull();
+    if X::AnyIsNull(value.EmptyNames) {
+        var fixed_array_95 = X::AnyArrayBegin();
+        for fixed_position_95 in 0 {
+            var fixed_element_95: u8[>..] = [];
+            let encoded_96 = X::AnyString(fixed_element_95);
+            if !X::AnyArrayAppend(fixed_array_95, encoded_96) { return X::Any { .. }; }
+        }
+        encoded_95 = X::AnyArrayFinish(fixed_array_95);
+    } else {
+        let fixed_count_95, fixed_count_valid_95 = X::AnyArrayLen(value.EmptyNames);
+        if !fixed_count_valid_95 || fixed_count_95 != 0 { return X::Any { .. }; }
+        var fixed_array_95 = X::AnyArrayBegin();
+        for fixed_position_95 in fixed_count_95 {
+            let fixed_element_95, fixed_item_valid_95 = X::AnyArrayAt(value.EmptyNames, fixed_position_95);
+            if !fixed_item_valid_95 { return X::Any { .. }; }
+            if X::AnyIsNull(fixed_element_95) && false {
+                if !X::AnyArrayAppend(fixed_array_95, fixed_element_95) { return X::Any { .. }; }
+            } else {
+                var fixed_value_95: u8[>..] = [];
+                let decoded_97, valid_97 = X::AnyAsString(fixed_element_95);
+                if !valid_97 { return X::Any { .. }; }
+                fixed_value_95 = str(decoded_97);
+                let encoded_98 = X::AnyString(fixed_value_95);
+                if !X::AnyArrayAppend(fixed_array_95, encoded_98) { return X::Any { .. }; }
+            }
+        }
+        encoded_95 = X::AnyArrayFinish(fixed_array_95);
+    }
+    let field_36 = encoded_95;
     if !X::AnyMapAppendString(result, "emptyNames", field_36) { return X::Any { .. }; }
-    let number_source_96 = if value.Amount.len == 0 { "0" } else { value.Amount };
-    let encoded_96, valid_96 = X::AnyJsonNumber(number_source_96);
-    if !valid_96 { return X::Any { .. }; }
-    let field_37 = encoded_96;
+    let number_source_99 = if value.Amount.len == 0 { "0" } else { value.Amount };
+    let encoded_99, valid_99 = X::AnyJsonNumber(number_source_99);
+    if !valid_99 { return X::Any { .. }; }
+    let field_37 = encoded_99;
     if !X::AnyMapAppendString(result, "amount", field_37) { return X::Any { .. }; }
-    var array_97 = X::AnyArrayBegin();
-    for position_97 in A::StringListLen(value.Numbers) {
-        let element_97 = A::StringListAt(value.Numbers, position_97);
-        let number_source_98 = if element_97.len == 0 { "0" } else { element_97 };
-        let encoded_98, valid_98 = X::AnyJsonNumber(number_source_98);
-        if !valid_98 { return X::Any { .. }; }
-        if !X::AnyArrayAppend(array_97, encoded_98) { return X::Any { .. }; }
+    var encoded_100 = X::AnyNull();
+    if !value.isNilNumbers {
+        var array_101 = X::AnyArrayBegin();
+        for position_101 in A::StringListLen(value.Numbers) {
+            let element_101 = A::StringListAt(value.Numbers, position_101);
+            let number_source_102 = if element_101.len == 0 { "0" } else { element_101 };
+            let encoded_102, valid_102 = X::AnyJsonNumber(number_source_102);
+            if !valid_102 { return X::Any { .. }; }
+            if !X::AnyArrayAppend(array_101, encoded_102) { return X::Any { .. }; }
+        }
+        let encoded_101 = X::AnyArrayFinish(array_101);
+        encoded_100 = copy(encoded_101);
     }
-    let encoded_97 = X::AnyArrayFinish(array_97);
-    let field_38 = encoded_97;
+    let field_38 = encoded_100;
     if !X::AnyMapAppendString(result, "numbers", field_38) { return X::Any { .. }; }
     if A::StringListLen(value.FixedAmounts) != 2 { return X::Any { .. }; }
-    var array_99 = X::AnyArrayBegin();
-    for position_99 in 2 {
-        let element_99 = A::StringListAt(value.FixedAmounts, position_99);
-        let number_source_100 = if element_99.len == 0 { "0" } else { element_99 };
-        let encoded_100, valid_100 = X::AnyJsonNumber(number_source_100);
-        if !valid_100 { return X::Any { .. }; }
-        if !X::AnyArrayAppend(array_99, encoded_100) { return X::Any { .. }; }
+    var array_103 = X::AnyArrayBegin();
+    for position_103 in 2 {
+        let element_103 = A::StringListAt(value.FixedAmounts, position_103);
+        let number_source_104 = if element_103.len == 0 { "0" } else { element_103 };
+        let encoded_104, valid_104 = X::AnyJsonNumber(number_source_104);
+        if !valid_104 { return X::Any { .. }; }
+        if !X::AnyArrayAppend(array_103, encoded_104) { return X::Any { .. }; }
     }
-    let encoded_99 = X::AnyArrayFinish(array_99);
-    let field_39 = encoded_99;
+    let encoded_103 = X::AnyArrayFinish(array_103);
+    let field_39 = encoded_103;
     if !X::AnyMapAppendString(result, "fixedAmounts", field_39) { return X::Any { .. }; }
-    let encoded_101 = copy(value.NumberByName);
-    let field_40 = encoded_101;
+    let encoded_105 = copy(value.NumberByName);
+    let field_40 = encoded_105;
     if !X::AnyMapAppendString(result, "numberByName", field_40) { return X::Any { .. }; }
     var field_41 = X::AnyNull();
     if value.hasOptionalAmount {
-        let number_source_102 = if value.OptionalAmount.len == 0 { "0" } else { value.OptionalAmount };
-        let encoded_102, valid_102 = X::AnyJsonNumber(number_source_102);
-        if !valid_102 { return X::Any { .. }; }
-        field_41 = copy(encoded_102);
+        let number_source_106 = if value.OptionalAmount.len == 0 { "0" } else { value.OptionalAmount };
+        let encoded_106, valid_106 = X::AnyJsonNumber(number_source_106);
+        if !valid_106 { return X::Any { .. }; }
+        field_41 = copy(encoded_106);
     }
     if !X::AnyMapAppendString(result, "optionalAmount", field_41) { return X::Any { .. }; }
     return X::AnyMapFinish(result);
@@ -859,8 +879,10 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
         }
     }
     var mapped_3 = copy(out.Intervals);
+    var nil_slice_3 = out.isNilIntervals;
     let item_3, found_3 = X::x_any_map_get_string_case_insensitive_except(value, "intervals", []);
     if found_3 {
+        nil_slice_3 = X::AnyIsNull(item_3);
         if X::AnyIsNull(item_3) { mapped_3.clear(); }
         else {
             let count_3, count_valid_3 = X::AnyArrayLen(item_3);
@@ -915,8 +937,10 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
         }
     }
     var mapped_6 = copy(out.Tags);
+    var nil_slice_6 = out.isNilTags;
     let item_6, found_6 = X::x_any_map_get_string_case_insensitive_except(value, "tags", []);
     if found_6 {
+        nil_slice_6 = X::AnyIsNull(item_6);
         if X::AnyIsNull(item_6) { mapped_6 = A::NewStringList(); }
         else {
             let count_8, count_valid_8 = X::AnyArrayLen(item_6);
@@ -935,8 +959,10 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
         }
     }
     var mapped_7 = copy(out.Scores);
+    var nil_slice_7 = out.isNilScores;
     let item_7, found_7 = X::x_any_map_get_string_case_insensitive_except(value, "scores", []);
     if found_7 {
+        nil_slice_7 = X::AnyIsNull(item_7);
         if X::AnyIsNull(item_7) { mapped_7.clear(); }
         else {
             let count_10, count_valid_10 = X::AnyArrayLen(item_7);
@@ -1811,8 +1837,10 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
         mapped_37 = str(decoded_99);
     }
     var mapped_38 = copy(out.Numbers);
+    var nil_slice_38 = out.isNilNumbers;
     let item_38, found_38 = X::x_any_map_get_string_case_insensitive_except(value, "numbers", []);
     if found_38 {
+        nil_slice_38 = X::AnyIsNull(item_38);
         if X::AnyIsNull(item_38) { mapped_38 = A::NewStringList(); }
         else {
             let count_100, count_valid_100 = X::AnyArrayLen(item_38);
@@ -1887,10 +1915,13 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
     out.OptionalTimeout = mapped_2;
     out.hasOptionalTimeout = present_2;
     out.Intervals = copy(mapped_3);
+    out.isNilIntervals = nil_slice_3;
     out.Timeouts = copy(mapped_4);
     out.Contacts = copy(mapped_5);
     out.Tags = copy(mapped_6);
+    out.isNilTags = nil_slice_6;
     out.Scores = copy(mapped_7);
+    out.isNilScores = nil_slice_7;
     out.FixedScores = mapped_8;
     out.FixedBytes = mapped_9;
     out.FixedFlags = mapped_10;
@@ -1925,6 +1956,7 @@ fn AccountRecordFromAny(value: X::Any&, out: AccountRecord&) -> bool {
     out.EmptyNames = copy(mapped_36);
     out.Amount = copy(mapped_37);
     out.Numbers = copy(mapped_38);
+    out.isNilNumbers = nil_slice_38;
     out.FixedAmounts = copy(mapped_39);
     out.NumberByName = copy(mapped_40);
     out.OptionalAmount = copy(mapped_41);
@@ -2015,6 +2047,7 @@ fn main() {
     source.Amount = "123456789012345678901234567890.123456789e+321";
     A::StringListPush(source.Numbers, "0.0000000000000000001");
     A::StringListPush(source.Numbers, "-98765432109876543210.0123456789e-123");
+    source.isNilNumbers = false;
     source.FixedAmounts = A::NewStringList();
     A::StringListPush(source.FixedAmounts, "1.2300e-4");
     A::StringListPush(source.FixedAmounts, "-0");
@@ -2025,6 +2058,7 @@ fn main() {
     source.OptionalAmount = "1.2300e-4";
     source.Intervals.push(100000000);
     source.Intervals.push(250000000);
+    source.isNilIntervals = false;
     var timeout_map_builder = X::AnyMapBegin();
     let short_timeout = X::AnyInt(1000000);
     let long_timeout = X::AnyInt(3000000000);
@@ -2112,8 +2146,10 @@ fn main() {
     source.Tags = A::NewStringList();
     A::StringListPush(source.Tags, "music");
     A::StringListPush(source.Tags, "code");
+    source.isNilTags = false;
     source.Scores.push(-7);
     source.Scores.push(12);
+    source.isNilScores = false;
     source.FixedScores[0] = -32768;
     source.FixedScores[1] = 12;
     source.FixedScores[2] = 32767;

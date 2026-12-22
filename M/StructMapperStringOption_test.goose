@@ -22,6 +22,7 @@ root struct StringOptionRecord {
     hasOptional: bool = false,
     Optional:    i32,
     Omit:        i32,
+    isNilValues: bool     = true,
     Text:        u8[>..]  = [],
     Number:      u8[>..]  = [],
     Values:      i64[>..] = [],
@@ -96,12 +97,16 @@ fn StringOptionRecordToAny(value: StringOptionRecord&) -> X::Any {
         let field_8 = quoted_value_8;
         if !X::AnyMapAppendString(result, "omit", field_8) { return X::Any { .. }; }
     }
-    var array_9 = X::AnyArrayBegin();
-    for element_9 in value.Values {
-        let encoded_10 = X::AnyInt(element_9);
-        if !X::AnyArrayAppend(array_9, encoded_10) { return X::Any { .. }; }
+    var encoded_9 = X::AnyNull();
+    if !value.isNilValues {
+        var array_10 = X::AnyArrayBegin();
+        for element_10 in value.Values {
+            let encoded_11 = X::AnyInt(element_10);
+            if !X::AnyArrayAppend(array_10, encoded_11) { return X::Any { .. }; }
+        }
+        let encoded_10 = X::AnyArrayFinish(array_10);
+        encoded_9 = copy(encoded_10);
     }
-    let encoded_9 = X::AnyArrayFinish(array_9);
     let field_9 = encoded_9;
     if !X::AnyMapAppendString(result, "Values", field_9) { return X::Any { .. }; }
     return X::AnyMapFinish(result);
@@ -253,8 +258,10 @@ fn StringOptionRecordFromAny(value: X::Any&, out: StringOptionRecord&) -> bool {
         }
     }
     var mapped_9 = copy(out.Values);
+    var nil_slice_9 = out.isNilValues;
     let item_9, found_9 = X::x_any_map_get_string_case_insensitive_except(value, "Values", []);
     if found_9 {
+        nil_slice_9 = X::AnyIsNull(item_9);
         if X::AnyIsNull(item_9) { mapped_9.clear(); }
         else {
             let count_9, count_valid_9 = X::AnyArrayLen(item_9);
@@ -282,6 +289,7 @@ fn StringOptionRecordFromAny(value: X::Any&, out: StringOptionRecord&) -> bool {
     out.hasOptional = present_7;
     out.Omit = mapped_8;
     out.Values = copy(mapped_9);
+    out.isNilValues = nil_slice_9;
     return true;
 }
 
@@ -299,6 +307,7 @@ fn main() {
     source.Omit = 9;
     source.Values.push(1);
     source.Values.push(2);
+    source.isNilValues = false;
 
     let encoded = StringOptionRecordToAny(source);
     assert(X::AnyIsValid(encoded));

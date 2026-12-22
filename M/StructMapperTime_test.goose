@@ -17,6 +17,7 @@ root struct AuditRecord {
     When:             X::Timestamp,
     hasOptionalTime:  bool = false,
     OptionalTime:     X::Timestamp,
+    isNilHistory:     bool = true,
     Fixed:            X::Timestamp[2],
     History:          X::Timestamp[>..] = [],
     ByName:           X::Any            = X::AnyNull(),
@@ -37,66 +38,70 @@ fn AuditRecordToAny(value: AuditRecord&) -> X::Any {
         field_1 = copy(encoded_1);
     }
     if !X::AnyMapAppendString(result, "optionalTime", field_1) { return X::Any { .. }; }
-    var array_2 = X::AnyArrayBegin();
-    for element_2 in value.History {
-        let encoded_3 = X::AnyTimestamp(element_2);
-        if !X::AnyArrayAppend(array_2, encoded_3) { return X::Any { .. }; }
+    var encoded_2 = X::AnyNull();
+    if !value.isNilHistory {
+        var array_3 = X::AnyArrayBegin();
+        for element_3 in value.History {
+            let encoded_4 = X::AnyTimestamp(element_3);
+            if !X::AnyArrayAppend(array_3, encoded_4) { return X::Any { .. }; }
+        }
+        let encoded_3 = X::AnyArrayFinish(array_3);
+        encoded_2 = copy(encoded_3);
     }
-    let encoded_2 = X::AnyArrayFinish(array_2);
     let field_2 = encoded_2;
     if !X::AnyMapAppendString(result, "history", field_2) { return X::Any { .. }; }
-    let encoded_4 = copy(value.ByName);
-    let field_3 = encoded_4;
+    let encoded_5 = copy(value.ByName);
+    let field_3 = encoded_5;
     if !X::AnyMapAppendString(result, "byName", field_3) { return X::Any { .. }; }
-    var array_5 = X::AnyArrayBegin();
-    for position_5 in 2 {
-        let element_5 = value.Fixed[position_5];
-        let encoded_6 = X::AnyTimestamp(element_5);
-        if !X::AnyArrayAppend(array_5, encoded_6) { return X::Any { .. }; }
+    var array_6 = X::AnyArrayBegin();
+    for position_6 in 2 {
+        let element_6 = value.Fixed[position_6];
+        let encoded_7 = X::AnyTimestamp(element_6);
+        if !X::AnyArrayAppend(array_6, encoded_7) { return X::Any { .. }; }
     }
-    let encoded_5 = X::AnyArrayFinish(array_5);
-    let field_4 = encoded_5;
+    let encoded_6 = X::AnyArrayFinish(array_6);
+    let field_4 = encoded_6;
     if !X::AnyMapAppendString(result, "fixed", field_4) { return X::Any { .. }; }
-    let encoded_7, valid_7 = X::AnyFromJsonExact(value.RawPayload);
-    if !valid_7 { return X::Any { .. }; }
-    let field_5 = encoded_7;
+    let encoded_8, valid_8 = X::AnyFromJsonExact(value.RawPayload);
+    if !valid_8 { return X::Any { .. }; }
+    let field_5 = encoded_8;
     if !X::AnyMapAppendString(result, "rawPayload", field_5) { return X::Any { .. }; }
-    let encoded_8 = copy(value.RawPayloads);
-    let field_6 = encoded_8;
+    let encoded_9 = copy(value.RawPayloads);
+    let field_6 = encoded_9;
     if !X::AnyMapAppendString(result, "rawPayloads", field_6) { return X::Any { .. }; }
-    var encoded_9 = X::AnyNull();
+    var encoded_10 = X::AnyNull();
     if X::AnyIsNull(value.FixedRawPayloads) {
-        var fixed_array_9 = X::AnyArrayBegin();
-        for fixed_position_9 in 2 {
-            let fixed_child_9 = X::AnyNull();
-            if !X::AnyArrayAppend(fixed_array_9, fixed_child_9) { return X::Any { .. }; }
+        var fixed_array_10 = X::AnyArrayBegin();
+        for fixed_position_10 in 2 {
+            let fixed_child_10 = X::AnyNull();
+            if !X::AnyArrayAppend(fixed_array_10, fixed_child_10) { return X::Any { .. }; }
         }
-        encoded_9 = X::AnyArrayFinish(fixed_array_9);
+        encoded_10 = X::AnyArrayFinish(fixed_array_10);
     } else {
-        let fixed_count_9, fixed_count_valid_9 = X::AnyArrayLen(value.FixedRawPayloads);
-        if !fixed_count_valid_9 || fixed_count_9 != 2 { return X::Any { .. }; }
-        var fixed_array_9 = X::AnyArrayBegin();
-        for fixed_position_9 in fixed_count_9 {
-            let fixed_element_9, fixed_item_valid_9 = X::AnyArrayAt(value.FixedRawPayloads, fixed_position_9);
-            if !fixed_item_valid_9 { return X::Any { .. }; }
-            if X::AnyIsNull(fixed_element_9) && true {
-                if !X::AnyArrayAppend(fixed_array_9, fixed_element_9) { return X::Any { .. }; }
+        let fixed_count_10, fixed_count_valid_10 = X::AnyArrayLen(value.FixedRawPayloads);
+        if !fixed_count_valid_10 || fixed_count_10 != 2 { return X::Any { .. }; }
+        var fixed_array_10 = X::AnyArrayBegin();
+        for fixed_position_10 in fixed_count_10 {
+            let fixed_element_10, fixed_item_valid_10 = X::AnyArrayAt(value.FixedRawPayloads, fixed_position_10);
+            if !fixed_item_valid_10 { return X::Any { .. }; }
+            if X::AnyIsNull(fixed_element_10) && true {
+                if !X::AnyArrayAppend(fixed_array_10, fixed_element_10) { return X::Any { .. }; }
             } else {
-                var fixed_value_9: u8[>..] = "null";
-                let decoded_10, valid_10 = X::AnyToJson(fixed_element_9);
-                if !valid_10 { return X::Any { .. }; }
-                fixed_value_9 = copy(decoded_10);
-                let encoded_11, valid_11 = X::AnyFromJsonExact(fixed_value_9);
+                var fixed_value_10: u8[>..] = "null";
+                let decoded_11, valid_11 = X::AnyToJson(fixed_element_10);
                 if !valid_11 { return X::Any { .. }; }
-                if !X::AnyArrayAppend(fixed_array_9, encoded_11) { return X::Any { .. }; }
+                fixed_value_10 = copy(decoded_11);
+                let encoded_12, valid_12 = X::AnyFromJsonExact(fixed_value_10);
+                if !valid_12 { return X::Any { .. }; }
+                if !X::AnyArrayAppend(fixed_array_10, encoded_12) { return X::Any { .. }; }
             }
         }
-        encoded_9 = X::AnyArrayFinish(fixed_array_9);
+        encoded_10 = X::AnyArrayFinish(fixed_array_10);
     }
-    let field_7 = encoded_9;
+    let field_7 = encoded_10;
     if !X::AnyMapAppendString(result, "fixedRawPayloads", field_7) { return X::Any { .. }; }
-    let encoded_12 = copy(value.RawPayloadByName);
-    let field_8 = encoded_12;
+    let encoded_13 = copy(value.RawPayloadByName);
+    let field_8 = encoded_13;
     if !X::AnyMapAppendString(result, "rawPayloadByName", field_8) { return X::Any { .. }; }
     return X::AnyMapFinish(result);
 }
@@ -123,8 +128,10 @@ fn AuditRecordFromAny(value: X::Any&, out: AuditRecord&) -> bool {
         }
     }
     var mapped_2 = copy(out.History);
+    var nil_slice_2 = out.isNilHistory;
     let item_2, found_2 = X::x_any_map_get_string_case_insensitive_except(value, "history", []);
     if found_2 {
+        nil_slice_2 = X::AnyIsNull(item_2);
         if X::AnyIsNull(item_2) { mapped_2.clear(); }
         else {
             let count_2, count_valid_2 = X::AnyArrayLen(item_2);
@@ -254,6 +261,7 @@ fn AuditRecordFromAny(value: X::Any&, out: AuditRecord&) -> bool {
     out.OptionalTime = mapped_1;
     out.hasOptionalTime = present_1;
     out.History = copy(mapped_2);
+    out.isNilHistory = nil_slice_2;
     out.ByName = copy(mapped_3);
     out.Fixed = mapped_4;
     out.RawPayload = copy(mapped_5);
@@ -289,6 +297,7 @@ fn main() {
         hasOptionalTime:  true,
         OptionalTime:     before_epoch,
         Fixed:            [created, before_epoch],
+        isNilHistory:     false,
         History:          copy(history),
         ByName:           copy(by_name),
         RawPayload:       "{\"decimal\":1.2300e-4,\"integer\":9007199254740993}",
