@@ -68,4 +68,32 @@ fn main() {
     let packed_number, packed_number_found = X::AnyArrayAt(packed_values, 0);
     assert(packed_number_found && X::AnyKind(packed_number) == X::AnyKindUInt);
     assert(!X::AnyArrayFromMsgp(packed_values, "\x90\x00") && X::AnyArrayLen(packed_values) == 1);
+
+    let alias_json_array, alias_json_array_ok = X::JsonAsArr("[1]");
+    let alias_json_array_len, alias_json_len_ok = X::AnyArrayLen(alias_json_array);
+    assert(alias_json_array_ok && alias_json_len_ok && alias_json_array_len == 1);
+    let alias_json_to_array = X::JsonToArr("[1]");
+    let alias_json_to_len, alias_json_to_len_ok = X::AnyArrayLen(alias_json_to_array);
+    assert(alias_json_to_len_ok && alias_json_to_len == 1);
+    let alias_json_null, alias_json_null_ok = X::JsonAsArr("null");
+    assert(alias_json_null_ok && X::AnyIsNull(alias_json_null));
+    let _, alias_json_wrong_root = X::JsonAsArr("{}");
+    assert(!alias_json_wrong_root);
+    let alias_json_empty = X::JsonToArr("[");
+    let alias_json_empty_len, alias_json_empty_ok = X::AnyArrayLen(alias_json_empty);
+    assert(alias_json_empty_ok && alias_json_empty_len == 0);
+
+    let alias_msgp_array, alias_msgp_array_ok = X::MsgpAsArr("\x91\x01");
+    let alias_msgp_array_len, alias_msgp_len_ok = X::AnyArrayLen(alias_msgp_array);
+    assert(alias_msgp_array_ok && alias_msgp_len_ok && alias_msgp_array_len == 1);
+    let alias_msgp_to_array = X::MsgpToArr("\x91\x01");
+    let alias_msgp_to_len, alias_msgp_to_len_ok = X::AnyArrayLen(alias_msgp_to_array);
+    assert(alias_msgp_to_len_ok && alias_msgp_to_len == 1);
+    let alias_msgp_null, alias_msgp_null_ok = X::MsgpAsArr("\xC0");
+    assert(alias_msgp_null_ok && X::AnyIsNull(alias_msgp_null));
+    let _, alias_msgp_wrong_root = X::MsgpAsArr("\x80");
+    assert(!alias_msgp_wrong_root);
+    let alias_msgp_empty = X::MsgpToArr("\x92\x01");
+    let alias_msgp_empty_len, alias_msgp_empty_ok = X::AnyArrayLen(alias_msgp_empty);
+    assert(alias_msgp_empty_ok && alias_msgp_empty_len == 0);
 }

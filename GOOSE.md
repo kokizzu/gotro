@@ -543,6 +543,13 @@ when merging an object into an explicit dynamic string-keyed map: imported
 numbers, including nested values, become `Float64`, while fields missing from
 the patch remain unchanged. Direct `X::AnyFromJson` continues to preserve
 integer tags.
+
+The Go-style `X::JsonAsMap`/`JsonToMap`, `JsonAsArr`/`JsonToArr`,
+`JsonAsObjArr`/`JsonToObjArr`, and matching `Msgp*` aliases wrap the owned
+decoders. `As` forms return `(X::Any, bool)`; `To` forms return an empty map or
+array for invalid input, while valid JSON `null` and MessagePack `nil` remain
+`AnyNull`. These names live in `X` because the dynamic return type is `X::Any`
+and `X` already imports `S`.
 Primitive `X::ToBool`, `ToByte`, `ToF`, `ToI`, `ToS`, and `ToU` overloads also
 accept `i8/i16/i32`, `u8/u16/u32`, and `f32`. `X::ToS(f32)` widens exactly to
 `f64` before formatting, matching Go's `float32` conversion path. `X::ToBool`

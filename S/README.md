@@ -46,16 +46,19 @@ MessagePack, and keeps the tree APIs for callers that prefer borrowed values:
 
 | Go helper family | Goose equivalent | Difference |
 | --- | --- | --- |
-| `JsonAsMap` / `JsonToMap` | `X::AnyStringMapFromJson` or `JsonAsMapTree` | Owned `X::Any` maps JSON numbers to `Float64` like Go and represents a `null` root as `AnyNull`; the tree borrows parsed JSON. Generic `X::AnyMapFromJson` retains exact integer values. |
-| `JsonAsArr` / `JsonToArr` | `X::AnyDynamicArrayFromJson` or `JsonAsArrTree` | Owned `X::Any` matches Go's `float64` JSON numbers and preserves a null root as `AnyNull`; the tree borrows parsed JSON. Packed `X::AnyArrayFromJson` retains its integer-preserving behavior. |
-| `JsonAsObjArr` / `JsonToObjArr` | `X::AnyObjectArrayFromJson` or `JsonAsObjArrTree` | Both validate object or null elements. `X::Any` owns nested values, returns a null root as `AnyNull`, and converts JSON numbers to `Float64` like Go; generic `X::AnyFromJson` retains its integer-preserving behavior. The tree borrows parsed JSON. |
-| `MsgpAsMap` / `MsgpToMap` | `X::AnyStringMapFromMsgp` or `MsgpAsMapTree` | The owned form reads the first value, accepts nil roots, and preserves Go's string/binary/nil key conversion and last-duplicate-wins lookup; the tree borrows the source bytes. Generic `X::AnyMapFromMsgp` retains heterogeneous keys and strict input validation. |
-| `MsgpAsArr` / `MsgpToArr` | `X::AnyDynamicArrayFromMsgp` or `MsgpAsArrTree` | Owned `X::Any` accepts nil roots and reads the first value; the tree borrows the source bytes. Packed `X::AnyArrayFromMsgp` retains strict full-input validation. |
-| `MsgpAsObjArr` / `MsgpToObjArr` | `X::AnyObjectArrayFromMsgp` or `MsgpAsObjArrTree` | Both accept string, binary, and nil map keys. `AnyMapGetString` / `MsgpTreeMapValue` return the last matching key after Go-compatible key conversion. `X::Any` owns the first MessagePack value and ignores trailing bytes like Go, with the tree validator's 64-level/one-million-node bounds; the tree borrows its source. |
+| `JsonAsMap` / `JsonToMap` | `X::JsonAsMap` / `X::JsonToMap` (`AnyStringMapFromJson`) or `JsonAsMapTree` | The owned aliases return `X::Any`, map JSON numbers to `Float64`, and preserve a valid `null` root as `AnyNull`; a `To` alias returns an empty map for invalid input. The tree borrows parsed JSON. Generic `X::AnyMapFromJson` retains exact integer values. |
+| `JsonAsArr` / `JsonToArr` | `X::JsonAsArr` / `X::JsonToArr` (`AnyDynamicArrayFromJson`) or `JsonAsArrTree` | The owned aliases match Go's `float64` JSON numbers and preserve a valid null root as `AnyNull`; a `To` alias returns an empty array for invalid input. The tree borrows parsed JSON. Packed `X::AnyArrayFromJson` retains its integer-preserving behavior. |
+| `JsonAsObjArr` / `JsonToObjArr` | `X::JsonAsObjArr` / `X::JsonToObjArr` (`AnyObjectArrayFromJson`) or `JsonAsObjArrTree` | Both validate object or null elements. `X::Any` owns nested values, returns a null root as `AnyNull`, and converts JSON numbers to `Float64` like Go; a `To` alias returns an empty array for invalid input. The tree borrows parsed JSON. |
+| `MsgpAsMap` / `MsgpToMap` | `X::MsgpAsMap` / `X::MsgpToMap` (`AnyStringMapFromMsgp`) or `MsgpAsMapTree` | The owned aliases read the first value, accept nil roots, and preserve Go's string/binary/nil key conversion and last-duplicate-wins lookup; a `To` alias returns an empty map for invalid input. The tree borrows the source bytes. Generic `X::AnyMapFromMsgp` retains heterogeneous keys. |
+| `MsgpAsArr` / `MsgpToArr` | `X::MsgpAsArr` / `X::MsgpToArr` (`AnyDynamicArrayFromMsgp`) or `MsgpAsArrTree` | The owned aliases accept nil roots and read the first value; a `To` alias returns an empty array for invalid input. The tree borrows the source bytes. Packed `X::AnyArrayFromMsgp` retains strict full-input validation. |
+| `MsgpAsObjArr` / `MsgpToObjArr` | `X::MsgpAsObjArr` / `X::MsgpToObjArr` (`AnyObjectArrayFromMsgp`) or `MsgpAsObjArrTree` | Both accept string, binary, and nil map keys. `AnyMapGetString` / `MsgpTreeMapValue` return the last matching key after Go-compatible key conversion. `X::Any` owns the first MessagePack value and ignores trailing bytes like Go, with the tree validator's 64-level/one-million-node bounds; a `To` alias returns an empty array for invalid input. The tree borrows its source. |
 
-The Go `As*` functions return `ok` for malformed input; `To*` helpers ignore
-decode errors and return the zero value. Goose tree functions consistently
-return a success flag, so callers should check it before reading the tree.
+The Goose `X::...As...` aliases return `(X::Any, bool)` so callers can check
+malformed input. The `X::...To...` aliases ignore decode errors and return the
+same empty-map or empty-array fallback as Go; valid JSON `null` and MessagePack
+`nil` remain `AnyNull`. The `X` namespace owns dynamic values and avoids an
+import cycle because `X` already imports `S`. Goose tree functions also return
+a success flag, so callers should check it before reading the tree.
 Goose's strict JSON tree, typed string-array and string-map readers, plus the
 JSON5 string-array reader, replace invalid UTF-8 bytes and unpaired `\uXXXX`
 surrogate escapes with U+FFFD, matching Go's JSON string decoding; valid

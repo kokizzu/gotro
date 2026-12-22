@@ -85,4 +85,32 @@ fn main() {
     let msgp_empty, msgp_empty_array_valid = X::AnyObjectArrayFromMsgp("\x90");
     let msgp_empty_count, msgp_empty_valid = X::AnyArrayLen(msgp_empty);
     assert(msgp_empty_array_valid && msgp_empty_valid && msgp_empty_count == 0);
+
+    let alias_json_objects, alias_json_objects_ok = X::JsonAsObjArr("[{\"x\":1},null]");
+    let alias_json_objects_len, alias_json_objects_len_ok = X::AnyArrayLen(alias_json_objects);
+    assert(alias_json_objects_ok && alias_json_objects_len_ok && alias_json_objects_len == 2);
+    let alias_json_to_objects = X::JsonToObjArr("[{}]");
+    let alias_json_to_len, alias_json_to_len_ok = X::AnyArrayLen(alias_json_to_objects);
+    assert(alias_json_to_len_ok && alias_json_to_len == 1);
+    let alias_json_null, alias_json_null_ok = X::JsonAsObjArr("null");
+    assert(alias_json_null_ok && X::AnyIsNull(alias_json_null));
+    let _, alias_json_wrong_element = X::JsonAsObjArr("[1]");
+    assert(!alias_json_wrong_element);
+    let alias_json_empty = X::JsonToObjArr("[1]");
+    let alias_json_empty_len, alias_json_empty_ok = X::AnyArrayLen(alias_json_empty);
+    assert(alias_json_empty_ok && alias_json_empty_len == 0);
+
+    let alias_msgp_objects, alias_msgp_objects_ok = X::MsgpAsObjArr("\x91\x81\xA1x\x01");
+    let alias_msgp_objects_len, alias_msgp_objects_len_ok = X::AnyArrayLen(alias_msgp_objects);
+    assert(alias_msgp_objects_ok && alias_msgp_objects_len_ok && alias_msgp_objects_len == 1);
+    let alias_msgp_to_objects = X::MsgpToObjArr("\x91\x80");
+    let alias_msgp_to_len, alias_msgp_to_len_ok = X::AnyArrayLen(alias_msgp_to_objects);
+    assert(alias_msgp_to_len_ok && alias_msgp_to_len == 1);
+    let alias_msgp_null, alias_msgp_null_ok = X::MsgpAsObjArr("\xC0");
+    assert(alias_msgp_null_ok && X::AnyIsNull(alias_msgp_null));
+    let _, alias_msgp_wrong_element = X::MsgpAsObjArr("\x91\x01");
+    assert(!alias_msgp_wrong_element);
+    let alias_msgp_empty = X::MsgpToObjArr("\x91\x01");
+    let alias_msgp_empty_len, alias_msgp_empty_ok = X::AnyArrayLen(alias_msgp_empty);
+    assert(alias_msgp_empty_ok && alias_msgp_empty_len == 0);
 }

@@ -71,6 +71,11 @@ explicit dynamic representation. It copies a valid MessagePack array into
 
 #### Goose checked object-array decoding
 
+`X::JsonAsObjArr` and `X::MsgpAsObjArr` are checked aliases for the owned
+decoders below. `X::JsonToObjArr` and `X::MsgpToObjArr` return an empty array
+when decoding or shape validation fails, matching Go's unchecked `To` helpers;
+valid null roots remain `AnyNull`.
+
 `X::AnyObjectArrayFromJson` and `X::AnyObjectArrayFromMsgp` return an owned
 `X::Any` plus a validity flag for `[]map[string]any`-shaped inputs. They accept
 a null root and null elements, and reject non-object elements. The object-array
@@ -91,6 +96,10 @@ MessagePack-tag mappers keep exact lookup.
 
 #### Goose Go-compatible dynamic-array decoding
 
+`X::JsonAsArr` and `X::MsgpAsArr` are checked-name aliases; `X::JsonToArr` and
+`X::MsgpToArr` return an empty array when decoding fails. Null roots remain
+`AnyNull` in both forms.
+
 `X::AnyDynamicArrayFromJson` and `X::AnyDynamicArrayFromMsgp` return an owned
 `X::Any` array plus a validity flag; null roots are returned as `AnyNull`.
 JSON numbers become `Float64`, matching Go's `[]any` JSON decoder. The
@@ -100,6 +109,10 @@ It uses the MessagePack tree's 64-level and one-million-node bounds. The packed
 and strict full-input behavior.
 
 #### Goose checked map decoding
+
+`X::JsonAsMap` and `X::MsgpAsMap` are checked-name aliases; `X::JsonToMap` and
+`X::MsgpToMap` return an empty map when decoding fails. Null roots remain
+`AnyNull` in both forms.
 
 `X::AnyStringMapFromJson` and `X::AnyStringMapFromMsgp` return an owned map
 plus a validity flag, matching Go's `S.JsonAsMap` and `S.MsgpAsMap` input

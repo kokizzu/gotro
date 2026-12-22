@@ -2063,6 +2063,70 @@ fn AnyObjectArrayFromMsgp(source: const u8[:]) -> Any, bool {
     return AnyFromMsgpTree(tree, root);
 }
 
+// The names below mirror S's Go dynamic-decoder helpers. The X namespace owns
+// dynamic values, so callers receive X::Any instead of Go interface values.
+fn JsonAsMap(source: const u8[:]) -> Any, bool {
+    return AnyStringMapFromJson(source);
+}
+
+fn MsgpAsMap(source: const u8[:]) -> Any, bool {
+    return AnyStringMapFromMsgp(source);
+}
+
+fn JsonToMap(source: const u8[:]) -> Any {
+    let value, valid = AnyStringMapFromJson(source);
+    if valid { return value; }
+    var empty = AnyMapBegin();
+    return AnyMapFinish(empty);
+}
+
+fn MsgpToMap(source: const u8[:]) -> Any {
+    let value, valid = AnyStringMapFromMsgp(source);
+    if valid { return value; }
+    var empty = AnyMapBegin();
+    return AnyMapFinish(empty);
+}
+
+fn JsonAsArr(source: const u8[:]) -> Any, bool {
+    return AnyDynamicArrayFromJson(source);
+}
+
+fn MsgpAsArr(source: const u8[:]) -> Any, bool {
+    return AnyDynamicArrayFromMsgp(source);
+}
+
+fn JsonToArr(source: const u8[:]) -> Any {
+    let value, valid = AnyDynamicArrayFromJson(source);
+    if valid { return value; }
+    return AnyEmptyArray();
+}
+
+fn MsgpToArr(source: const u8[:]) -> Any {
+    let value, valid = AnyDynamicArrayFromMsgp(source);
+    if valid { return value; }
+    return AnyEmptyArray();
+}
+
+fn JsonAsObjArr(source: const u8[:]) -> Any, bool {
+    return AnyObjectArrayFromJson(source);
+}
+
+fn MsgpAsObjArr(source: const u8[:]) -> Any, bool {
+    return AnyObjectArrayFromMsgp(source);
+}
+
+fn JsonToObjArr(source: const u8[:]) -> Any {
+    let value, valid = AnyObjectArrayFromJson(source);
+    if valid { return value; }
+    return AnyEmptyArray();
+}
+
+fn MsgpToObjArr(source: const u8[:]) -> Any {
+    let value, valid = AnyObjectArrayFromMsgp(source);
+    if valid { return value; }
+    return AnyEmptyArray();
+}
+
 fn AnyMapToJson(value: Any&) -> u8[>..], bool {
     if AnyKind(value) != AnyKindMap { return [], false; }
     return AnyToJson(value);

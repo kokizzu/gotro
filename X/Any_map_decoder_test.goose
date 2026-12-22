@@ -84,4 +84,36 @@ fn main() {
     assert(integer_key_map_valid && integer_key_found && integer_key_number_valid && integer_key_number == 2);
     let generic_map_with_trailing, generic_map_with_trailing_ok = X::AnyMapFromMsgp("\x80\x00");
     assert(generic_map_with_trailing_ok && X::AnyKind(generic_map_with_trailing) == X::AnyKindMap && X::AnyToMsgp(generic_map_with_trailing) == "\x80");
+
+    let alias_json_map, alias_json_map_ok = X::JsonAsMap("{\"n\":1}");
+    let alias_json_value, alias_json_found = X::AnyMapGetString(alias_json_map, "n");
+    let alias_json_number, alias_json_number_ok = X::AnyAsFloat(alias_json_value);
+    assert(alias_json_map_ok && alias_json_found && alias_json_number_ok && alias_json_number == 1.0);
+    let alias_json_to_map = X::JsonToMap("{\"n\":2}");
+    let alias_json_to_value, alias_json_to_found = X::AnyMapGetString(alias_json_to_map, "n");
+    let alias_json_to_number, alias_json_to_number_ok = X::AnyAsFloat(alias_json_to_value);
+    assert(alias_json_to_found && alias_json_to_number_ok && alias_json_to_number == 2.0);
+    let alias_json_null, alias_json_null_ok = X::JsonAsMap("null");
+    assert(alias_json_null_ok && X::AnyIsNull(alias_json_null));
+    let _, alias_json_wrong_root = X::JsonAsMap("[]");
+    assert(!alias_json_wrong_root);
+    let alias_json_empty = X::JsonToMap("{");
+    let alias_json_empty_len, alias_json_empty_ok = X::AnyMapLen(alias_json_empty);
+    assert(alias_json_empty_ok && alias_json_empty_len == 0);
+
+    let alias_msgp_map, alias_msgp_map_ok = X::MsgpAsMap("\x81\xA1x\x01");
+    let alias_msgp_value, alias_msgp_found = X::AnyMapGetString(alias_msgp_map, "x");
+    let alias_msgp_number, alias_msgp_number_ok = X::AnyAsInt(alias_msgp_value);
+    assert(alias_msgp_map_ok && alias_msgp_found && alias_msgp_number_ok && alias_msgp_number == 1);
+    let alias_msgp_to_map = X::MsgpToMap("\x81\xA1x\x03");
+    let alias_msgp_to_value, alias_msgp_to_found = X::AnyMapGetString(alias_msgp_to_map, "x");
+    let alias_msgp_to_number, alias_msgp_to_number_ok = X::AnyAsInt(alias_msgp_to_value);
+    assert(alias_msgp_to_found && alias_msgp_to_number_ok && alias_msgp_to_number == 3);
+    let alias_msgp_null, alias_msgp_null_ok = X::MsgpAsMap("\xC0");
+    assert(alias_msgp_null_ok && X::AnyIsNull(alias_msgp_null));
+    let _, alias_msgp_wrong_root = X::MsgpAsMap("\x91\x01");
+    assert(!alias_msgp_wrong_root);
+    let alias_msgp_empty = X::MsgpToMap("\x81");
+    let alias_msgp_empty_len, alias_msgp_empty_ok = X::AnyMapLen(alias_msgp_empty);
+    assert(alias_msgp_empty_ok && alias_msgp_empty_len == 0);
 }
