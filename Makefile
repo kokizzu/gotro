@@ -144,6 +144,7 @@ include make/redis.mk
 include make/z.mk
 include make/w2.mk
 include make/cache-cleanup.mk
+include make/goose-test-fixtures.mk
 
 # Shared Go/Goose coverage for scalar, nested map, and array getters.
 test-map-accessor-parity:
