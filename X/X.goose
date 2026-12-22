@@ -2621,10 +2621,63 @@ fn ToJson5(value: f32) -> u8[>..] { return F::ToS(value); }
 fn ToJson5(value: f64) -> u8[>..] { return F::ToS(value); }
 fn ToJson5(value: bool) -> u8[>..] { return B::ToS(value); }
 
-fn x_json_append_dictionary_value<V>(output: u8[>..]&, value: V) -> bool {
-    let encoded = ToJson(value);
+fn x_json_append_dictionary_encoded(output: u8[>..]&, encoded: const u8[:]) -> bool {
     if encoded.len == 0 { return false; }
     output.append(encoded);
+    return true;
+}
+
+fn x_json_append_dictionary_value(output: u8[>..]&, value: const u8[:]) -> bool {
+    return x_json_append_dictionary_encoded(output, ToJson(value));
+}
+fn x_json_append_dictionary_value(output: u8[>..]&, value: bool) -> bool {
+    return x_json_append_dictionary_encoded(output, ToJson(value));
+}
+fn x_json_append_dictionary_value(output: u8[>..]&, value: i8) -> bool {
+    return x_json_append_dictionary_encoded(output, ToJson(value));
+}
+fn x_json_append_dictionary_value(output: u8[>..]&, value: i16) -> bool {
+    return x_json_append_dictionary_encoded(output, ToJson(value));
+}
+fn x_json_append_dictionary_value(output: u8[>..]&, value: i32) -> bool {
+    return x_json_append_dictionary_encoded(output, ToJson(value));
+}
+fn x_json_append_dictionary_value(output: u8[>..]&, value: i64) -> bool {
+    return x_json_append_dictionary_encoded(output, ToJson(value));
+}
+fn x_json_append_dictionary_value(output: u8[>..]&, value: u8) -> bool {
+    return x_json_append_dictionary_encoded(output, ToJson(value));
+}
+fn x_json_append_dictionary_value(output: u8[>..]&, value: u16) -> bool {
+    return x_json_append_dictionary_encoded(output, ToJson(value));
+}
+fn x_json_append_dictionary_value(output: u8[>..]&, value: u32) -> bool {
+    return x_json_append_dictionary_encoded(output, ToJson(value));
+}
+fn x_json_append_dictionary_value(output: u8[>..]&, value: u64) -> bool {
+    return x_json_append_dictionary_encoded(output, ToJson(value));
+}
+fn x_json_append_dictionary_value(output: u8[>..]&, value: f32) -> bool {
+    return x_json_append_dictionary_encoded(output, ToJson(value));
+}
+fn x_json_append_dictionary_value(output: u8[>..]&, value: f64) -> bool {
+    return x_json_append_dictionary_encoded(output, ToJson(value));
+}
+fn x_json_append_dictionary_value(output: u8[>..]&, value: Any) -> bool {
+    let encoded, valid = AnyToJson(value);
+    if !valid { return false; }
+    output.append(encoded);
+    return true;
+}
+
+recursive fn x_json_append_dictionary_value<T>(output: u8[>..]&, values: const T[:]) -> bool {
+    output.push('[');
+    for index in values.len {
+        if index > 0 { output.push(','); }
+        let value = values[index];
+        if !x_json_append_dictionary_value(output, value) { return false; }
+    }
+    output.push(']');
     return true;
 }
 

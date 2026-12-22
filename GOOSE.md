@@ -583,9 +583,13 @@ Scalar `X::ToJson` overloads accept signed and unsigned integers through 64
 bits, Float32/Float64, booleans, and strings. Unsigned 64-bit values retain
 their full range, and Float32 uses Go's shortest Float32 JSON representation.
 `X::ToJson` also accepts native dictionaries with string, signed-integer, or
-unsigned-integer keys and supported scalar/string values. It quotes integer
-keys as JSON and sorts their text to match Go's JSON map encoding; a
-non-finite float leaves an empty result after Go's marshal error path.
+unsigned-integer keys. Values can be supported scalars and strings, or nested
+slices/fixed arrays of those values. Byte slices use explicit `X::AnyBinary` to
+retain Go's base64 JSON behavior, nil slices use `X::AnyNull`, and fixed byte
+arrays use an explicit `X::Any` array because native byte arrays are ambiguous
+with string slices. Integer keys are quoted as JSON and sorted by rendered text
+to match Go's map encoding; a non-finite float leaves an empty result after
+Go's marshal error path.
 `X::ToJsonPretty` has matching scalar overloads; scalar output has no added
 indentation, as with Go's `json.MarshalIndent`. It also accepts the same native
 typed dictionaries as `X::ToJson` and formats them with two-space indentation
@@ -595,9 +599,10 @@ Go-named converter entry points `X::ToJsonPretty`, `X::ToJson5`, and `X::ToYaml`
 delegate to their `AnyTo...` forms for explicit `X::Any` values and provide
 direct scalar overloads for strings, booleans, integer widths, and Float32/64.
 `X::ToJson5` also accepts `X::AnyArray`, `A::MSX`, and native dictionaries with
-string, signed-integer, or unsigned-integer keys and scalar/string values; its
-checked dictionary overloads sort keys as text and retain Go's typed-map
-branches for `i64`/bool keys and string/`i64` values. `X::ToYaml` also accepts
+string, signed-integer, or unsigned-integer keys and scalar, string, or nested
+slice/fixed-array values; its checked dictionary overloads sort keys as text
+and retain Go's typed-map branches for `i64`/bool keys and string/`i64` values.
+`X::ToYaml` also accepts
 native dictionaries with string, boolean, Float32/64, signed-integer, or
 unsigned-integer keys. Their values can be supported scalars and strings or
 nested slices/fixed arrays of those values, including non-finite floats and

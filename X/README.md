@@ -217,10 +217,16 @@ interface decoding to `float64` may round; larger integer tokens are rejected.
 Scalar Goose overloads also cover signed and unsigned integers through 64 bits,
 Float32/Float64, booleans, and strings. They preserve the full `uint64` range
 and use Go's shortest Float32 JSON representation. `X::ToJson` overloads also
-accept native dictionaries with string, signed-integer, or
-unsigned-integer keys and supported scalar/string values. They quote integer
-keys as JSON and sort their text like Go's `encoding/json`; a non-finite float
-leaves an empty result, matching Go's error-return path.
+accept native dictionaries with string, signed-integer, or unsigned-integer
+keys. Values can be supported scalars and strings, or nested slices/fixed
+arrays of those values; compact JSON, JSON5, and pretty JSON keep Go's array
+formatting and float widths. Byte slices use an explicit `X::AnyBinary` value
+to preserve Go's base64 JSON encoding, and nil typed slices use `X::AnyNull`
+because Goose slices do not distinguish nil from empty. Fixed byte arrays also
+use an explicit `X::Any` array because their native overload is ambiguous with
+a string slice. Integer keys are quoted as JSON and sorted by their rendered
+text; a non-finite float leaves an empty result, matching Go's marshal
+error-return path.
 `X::ToJsonPretty` accepts the same scalar types and emits the same text for a
 scalar value, matching Go's `json.MarshalIndent` behavior. It also accepts the
 same native typed dictionaries and emits Go-compatible two-space indentation
@@ -235,8 +241,9 @@ ToJson5 convert to json5
 
 Goose provides `X::ToJson5` and `X::AnyToJson5` for explicit `X::Any` values,
 checked overloads for `X::AnyArray` and `A::MSX`, and checked native dictionary
-overloads with string, signed-integer, or unsigned-integer keys and scalar or
-string values. These preserve Go's quoted JSON fallback and sorted key text;
+overloads with string, signed-integer, or unsigned-integer keys and scalar,
+string, or nested slice/fixed-array values. These preserve Go's quoted JSON
+fallback and sorted key text;
 the `dictionary<i64, bool>` overload retains Go `M.IB`'s bare integer keys, and
 `dictionary<const u8[:], i64>` retains Go `M.SI`'s single-quoted keys. A
 non-finite float value returns `valid = false`. Arrays and string-keyed dynamic
