@@ -1994,6 +1994,82 @@ fn AnyFromJson(source: const u8[:]) -> Any, bool {
     return AnyFromMsgp(normalized);
 }
 
+// AnyFromJsonNode converts a node from Goose's standard JSON parser to an
+// owned X::Any value. Nonnegative integers become UInt and negative values
+// become Int. The standard parser has already rounded values outside its
+// signed i64 range to f64, and it does not retain negative zero's sign. A
+// null node reference is invalid, while a JSON null node is valid.
+fn AnyFromJsonNode(node: json::Node?) -> Any, bool {
+    guard node else { return Any { .. }, false; }
+    var current: json::Node? = null;
+    current .= node;
+    var encoded:          u8[>..]         = [];
+    var child_counts:     i64[64]         = [0; 64];
+    var after_containers: json::Node?[64] = [null; 64];
+    var parent_is_object: bool[64]        = [false; 64];
+    var depth:            i64             = 0;
+    loop {
+        guard current && depth <= 64 else { return Any { .. }, false; }
+        if depth > 0 {
+            let parent = depth - 1;
+            if child_counts[parent] <= 0 { return Any { .. }, false; }
+            if parent_is_object[parent] { S::MsgpAppendString(encoded, current.key); }
+            child_counts[parent]--;
+        }
+        let following = current.next;
+        match current.val {
+            Null => { S::MsgpAppendNil(encoded); },
+            Bool value => { S::MsgpAppendBool(encoded, value.v); },
+            Int value => {
+                let item = if value.v >= 0 { AnyUInt(value.v as! u64) } else { AnyInt(value.v) };
+                if !any_append_msgp(encoded, item) { return Any { .. }, false; }
+            },
+            Num value => {
+                let item = AnyFloat(value.v);
+                if !any_append_msgp(encoded, item) { return Any { .. }, false; }
+            },
+            Str value => { S::MsgpAppendString(encoded, value.s); },
+            Arr value => {
+                S::MsgpAppendArrayHeader(encoded, value.count);
+                if value.count > 0 {
+                    if depth >= 64 { return Any { .. }, false; }
+                    child_counts[depth] = value.count;
+                    after_containers[depth] .= following;
+                    parent_is_object[depth] = false;
+                    depth++;
+                    current .= current.first;
+                    continue;
+                }
+            },
+            Obj value => {
+                S::MsgpAppendMapHeader(encoded, value.count);
+                if value.count > 0 {
+                    if depth >= 64 { return Any { .. }, false; }
+                    child_counts[depth] = value.count;
+                    after_containers[depth] .= following;
+                    parent_is_object[depth] = true;
+                    depth++;
+                    current .= current.first;
+                    continue;
+                }
+            },
+        }
+        current .= following;
+        while depth > 0 && child_counts[depth - 1] == 0 {
+            if current { return Any { .. }, false; }
+            current .= after_containers[depth - 1];
+            depth--;
+        }
+        if depth == 0 {
+            if current { return Any { .. }, false; }
+            var normalized: u8[>..] = [];
+            let end, normalized_ok = x_any_json_normalize_parsed_msgp(encoded, 0, normalized, 0);
+            if !normalized_ok || end != encoded.len { return Any { .. }, false; }
+            return AnyFromMsgp(normalized);
+        }
+    }
+}
+
 fn x_any_json_append_exact_number(output: u8[>..]&, token: const u8[:]) -> bool {
     if !x_any_json_number_text_valid(token) { return false; }
     let has_fraction_or_exponent = find(token, ".") >= 0 || find(token, "e") >= 0 || find(token, "E") >= 0;
