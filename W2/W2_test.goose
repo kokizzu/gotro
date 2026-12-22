@@ -1430,9 +1430,28 @@ fn main() {
     inputs.push(W2::StructField { Name: "UserId", Type: "uint64", Tags: "json:\",string\"", Comment: "path id", .. });
     inputs.push(W2::StructField { Name: "Password", Type: "string", Tags: "graphql:\"-\"", .. });
     inputs.push(W2::StructField { Name: "Name", Type: "string", .. });
+    inputs.push(W2::StructField { Name: "Count32", Type: "int32", .. });
+    inputs.push(W2::StructField { Name: "Ratio32", Type: "float32", .. });
+    inputs.push(W2::StructField { Name: "CompactId", Type: "uint16", .. });
+    inputs.push(W2::StructField { Name: "Count8", Type: "int8", .. });
+    inputs.push(W2::StructField { Name: "Count16", Type: "int16", .. });
+    inputs.push(W2::StructField { Name: "Count64", Type: "int64", .. });
+    inputs.push(W2::StructField { Name: "CountU", Type: "uint", .. });
+    inputs.push(W2::StructField { Name: "CountU8", Type: "uint8", .. });
+    inputs.push(W2::StructField { Name: "CountU16", Type: "uint16", .. });
+    inputs.push(W2::StructField { Name: "CountU32", Type: "uint32", .. });
+    inputs.push(W2::StructField { Name: "CountU64", Type: "uint64", .. });
+    inputs.push(W2::StructField { Name: "ByteCount", Type: "byte", .. });
+    inputs.push(W2::StructField { Name: "RuneCount", Type: "rune", .. });
+    inputs.push(W2::StructField { Name: "Address", Type: "uintptr", .. });
+    inputs.push(W2::StructField { Name: "Ratio64", Type: "float64", .. });
+    inputs.push(W2::StructField { Name: "OwnerBy", Type: "int8", .. });
+    inputs.push(W2::StructField { Name: "CountValues", Type: "int16", IsArray: true, .. });
     inputs.push(W2::StructField { Name: "Tags", Type: "string", IsArray: true, .. });
     inputs.push(W2::StructField { Name: "TagGroups", Type: "string", MapKeyType: "string", IsArray: true, IsMap: true, .. });
     inputs.push(W2::StructField { Name: "Metadata", Type: "string", MapKeyType: "string", IsMap: true, .. });
+    inputs.push(W2::StructField { Name: "MetadataCount", Type: "int64", MapKeyType: "string", IsMap: true, .. });
+    inputs.push(W2::StructField { Name: "CountGroups", Type: "int32", MapKeyType: "string", IsArray: true, IsMap: true, .. });
     inputs.push(W2::StructField { Name: "SessionToken", Type: "string", .. });
     var outputs: W2::StructField[>..] = [];
     outputs.push(W2::StructField { Name: "Ok", Type: "bool", .. });
@@ -1571,7 +1590,11 @@ fn main() {
 
     let graphql = W2::BuildGraphqlSDL(config);
     assert(find(graphql, "type Mutation {") >= 0);
-    assert(find(graphql, "Login(userId: ID, name: String, tags: [String], tagGroups: [String], metadata: String, sessionToken: String): LoginOut!") >= 0);
+    assert(find(graphql, "Login(userId: ID, name: String, count32: Int, ratio32: Float, compactId: ID,") >= 0);
+    assert(find(graphql, "tags: [String], tagGroups: [String], metadata: String, metadataCount: String, countGroups: [String], sessionToken: String): LoginOut!") >= 0);
+    for graphql_field in ["count8: Int", "count16: Int", "count64: Int", "countU: Int", "countU8: Int", "countU16: Int", "countU32: Int", "countU64: Int", "byteCount: Int", "runeCount: Int", "address: Int", "ratio64: Float", "ownerBy: ID", "countValues: [Int]"] {
+        assert(find(graphql, graphql_field) >= 0);
+    }
     assert(find(graphql, "password") == -1);
     assert(find(graphql, "accessToken") == -1);
     assert(find(graphql, "refreshToken") == -1);

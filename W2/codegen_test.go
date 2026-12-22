@@ -168,6 +168,43 @@ func TestWriteUrlAndGraphqlHelpers(t *testing.T) {
 	if got := r.graphqlType(&sfIntID, imports, types); got != "graphql.ID, // Int" {
 		t.Fatalf("graphqlType Int/Id mismatch: %q", got)
 	}
+	for _, test := range []struct {
+		name string
+		typ  string
+		want string
+	}{
+		{name: "Count", typ: "int", want: "graphql.Int"},
+		{name: "Count8", typ: "int8", want: "graphql.Int"},
+		{name: "Count16", typ: "int16", want: "graphql.Int"},
+		{name: "Count32", typ: "int32", want: "graphql.Int"},
+		{name: "Count64", typ: "int64", want: "graphql.Int"},
+		{name: "CountU", typ: "uint", want: "graphql.Int"},
+		{name: "CountU8", typ: "uint8", want: "graphql.Int"},
+		{name: "CountU16", typ: "uint16", want: "graphql.Int"},
+		{name: "CountU32", typ: "uint32", want: "graphql.Int"},
+		{name: "CountU64", typ: "uint64", want: "graphql.Int"},
+		{name: "ByteCount", typ: "byte", want: "graphql.Int"},
+		{name: "RuneCount", typ: "rune", want: "graphql.Int"},
+		{name: "Address", typ: "uintptr", want: "graphql.Int"},
+		{name: "Ratio32", typ: "float32", want: "graphql.Float"},
+		{name: "Ratio64", typ: "float64", want: "graphql.Float"},
+		{name: "UserId", typ: "uint64", want: "graphql.ID"},
+		{name: "CreatedBy", typ: "int32", want: "graphql.ID"},
+	} {
+		field := StructField{Name: test.name, Type: test.typ}
+		if got := r.graphqlType(&field, imports, types); !strings.HasPrefix(got, test.want) {
+			t.Errorf("graphqlType(%s %s) = %q, want prefix %q", test.name, test.typ, got, test.want)
+		}
+	}
+
+	sfNumericMap := StructField{Name: "Counts", Type: "int64", MapKeyType: "string", IsMap: true}
+	if got := r.graphqlType(&sfNumericMap, imports, types); !strings.HasPrefix(got, "graphql.String") {
+		t.Errorf("graphqlType map should use Goose's string representation: %q", got)
+	}
+	sfNumericMapArray := StructField{Name: "CountGroups", Type: "int32", MapKeyType: "string", IsMap: true, IsArray: true}
+	if got := r.graphqlType(&sfNumericMapArray, imports, types); !strings.HasPrefix(got, "graphql.NewList(graphql.String)") {
+		t.Errorf("graphqlType map-of-arrays should use Goose's list-of-string representation: %q", got)
+	}
 
 	sfCustomArr := StructField{Name: "Users", Type: "rqAuth.User", IsArray: true}
 	gotCustom := r.graphqlType(&sfCustomArr, imports, types)
@@ -899,7 +936,7 @@ type LoginStat struct {
 	if err == nil || !strings.Contains(err.Error(), "nested model rqAuth.User field Metadata") {
 		t.Fatalf("unsupported nested Goose map should fail with model and field context, got %v", err)
 	}
-	_, err = gooseInputBindingsSource(&RoutesArgs{
+	arrayBindings, err = gooseInputBindingsSource(&RoutesArgs{
 		methodsPkgMap:       M.SS{"Echo": "dAuth"},
 		methodsPathMap:      map[string]string{"Echo": "/echo"},
 		methodsUrlMap:       map[string][]string{},

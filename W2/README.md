@@ -200,6 +200,12 @@ GraphQL library can use Goose handlers as its execution layer without moving
 the business logic back into Go. The generated file is in `package main` and
 requires the same `GooseImportPath` as the generated W2 config source.
 
+The Go and Goose SDL generators map booleans to `Boolean`, strings and map
+fields to `String`, floating-point widths to `Float`, and integer widths and
+aliases (`byte`, `rune`, and `uintptr` included) to `Int`. Integer fields whose
+names end in `Id` or `By` use `ID`. Array wrappers remain lists, and map-of-array
+fields retain the existing `[String]` SDL representation in both generators.
+
 For example, adapt a generated resolver to a GraphQL field with
 `Resolve: func(p graphql.ResolveParams) (any, error) { return resolvers["Login"](p.Context, p.Args) }`.
 Pass a caller-owned `*http.Client`; when the adapter creates its own client it

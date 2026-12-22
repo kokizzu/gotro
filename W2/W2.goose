@@ -9450,6 +9450,14 @@ fn GraphqlModelName(name: const u8[:]) -> u8[>..] {
     return output;
 }
 
+fn graphql_integer_type(field_type: const u8[:]) -> bool {
+    return field_type == "int" || field_type == "int8" || field_type == "int16" ||
+        field_type == "int32" || field_type == "int64" || field_type == "uint" ||
+        field_type == "uint8" || field_type == "uint16" || field_type == "uint32" ||
+        field_type == "uint64" || field_type == "byte" || field_type == "rune" ||
+        field_type == "uintptr";
+}
+
 fn graphql_type(field: StructField, models: const ModelSpec[:]) -> u8[>..] {
     var output: u8[>..] = [];
     let model_index = FindModel(models, field.Type);
@@ -9458,11 +9466,9 @@ fn graphql_type(field: StructField, models: const ModelSpec[:]) -> u8[>..] {
     else if field.Type == "string" { output.append("String"); }
     else if field.Type == "bool" { output.append("Boolean"); }
     else if field.Type == "float32" || field.Type == "float64" { output.append("Float"); }
-    else if (field.Type == "int" || field.Type == "int32" || field.Type == "int64" ||
-        field.Type == "uint" || field.Type == "uint32" || field.Type == "uint64") &&
+    else if graphql_integer_type(field.Type) &&
         (ends_with(field.Name, "Id") || ends_with(field.Name, "By")) { output.append("ID"); }
-    else if field.Type == "int" || field.Type == "int32" || field.Type == "int64" ||
-        field.Type == "uint" || field.Type == "uint32" || field.Type == "uint64" { output.append("Int"); }
+    else if graphql_integer_type(field.Type) { output.append("Int"); }
     else { output.append("String"); }
     if field.IsArray {
         var wrapped: u8[>..] = [];

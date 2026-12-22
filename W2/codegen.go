@@ -1760,9 +1760,19 @@ func (r *RoutesArgs) writeApiClientProperties(buf *bytes.Buffer, properties []ap
 
 var graphqlTypes = map[string]string{
 	`int`:     `Int`,
-	`uint64`:  `Int`,
-	`uint32`:  `Int`,
+	`int8`:    `Int`,
+	`int16`:   `Int`,
+	`int32`:   `Int`,
 	`int64`:   `Int`,
+	`uint`:    `Int`,
+	`uint8`:   `Int`,
+	`uint16`:  `Int`,
+	`uint32`:  `Int`,
+	`uint64`:  `Int`,
+	`byte`:    `Int`,
+	`rune`:    `Int`,
+	`uintptr`: `Int`,
+	`float32`: `Float`,
 	`float64`: `Float`,
 	`string`:  `String`,
 	`bool`:    `Boolean`,
@@ -1770,15 +1780,18 @@ var graphqlTypes = map[string]string{
 
 func (r *RoutesArgs) graphqlType(sf *StructField, imports, types M.SB) (res string) {
 	typ := graphqlTypes[sf.Type]
+	if sf.IsMap {
+		// GraphQL has no map type. Keep the JSON-like map representation the
+		// Goose SDL uses; map-of-array fields still wrap this scalar below.
+		typ = `String`
+	}
 	defer func() {
 		if sf.IsArray {
 			res = `graphql.NewList(` + res + `)`
-		} else if sf.IsMap {
-			// TODO: handle this
 		}
 		res += `, // ` + r.graphqlTypeComment(sf)
 	}()
-	if sf.Type == `Int` && (S.EndsWith(sf.Name, `By`) || S.EndsWith(sf.Name, `Id`)) {
+	if !sf.IsMap && (typ == `Int` || sf.Type == `Int`) && (S.EndsWith(sf.Name, `By`) || S.EndsWith(sf.Name, `Id`)) {
 		return `graphql.ID`
 	}
 	if typ == `` {
