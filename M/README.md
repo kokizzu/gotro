@@ -745,6 +745,11 @@ text in that callback; Goose does not introspect Go runtime types.
 owned `A::StringList` values plus a success flag. They accept null as empty,
 require string keys, collapse duplicate encoded keys, and return bytewise-sorted
 unique keys; `Keys` is deterministic where Go's map order is unspecified.
+Typed dictionaries also have generic `Keys` and `SortedKeys` overloads that
+preserve the key type, matching Go's `SS`, `SX`, `IX`, `II`, and `IB` methods.
+Typed string-key results contain borrowed views into dictionary keys, so keep
+the source dictionary alive and unchanged while using them; dynamic `X::Any`
+map results own their string keys.
 `M::Set` inserts or replaces a value in an explicit string-keyed `X::Any` map
 and returns success; invalid roots, mixed/non-string keys, and invalid values
 are rejected without mutation.

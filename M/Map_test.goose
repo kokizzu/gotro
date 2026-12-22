@@ -143,6 +143,41 @@ fn main() {
     assert(!invalid_dynamic_keys_ok && A::StringListLen(invalid_dynamic_keys) == 0);
     assert(!invalid_sorted_dynamic_keys_ok && A::StringListLen(invalid_sorted_dynamic_keys) == 0);
 
+    var typed_string_keys_map = dictionary<const u8[:], const u8[:]> {};
+    assert(typed_string_keys_map.insert("z", "last"));
+    assert(typed_string_keys_map.insert("a", "first"));
+    assert(typed_string_keys_map.insert("m", "middle"));
+    let typed_string_keys = M::Keys(typed_string_keys_map);
+    assert(typed_string_keys.len == 3);
+    assert(contains(typed_string_keys, "a") && contains(typed_string_keys, "m") && contains(typed_string_keys, "z"));
+
+    var typed_bool_keys_map = dictionary<const u8[:], bool> {};
+    assert(typed_bool_keys_map.insert("ready", true));
+    assert(typed_bool_keys_map.insert("pending", false));
+    let typed_bool_keys = M::Keys(typed_bool_keys_map);
+    assert(typed_bool_keys.len == 2);
+    assert(contains(typed_bool_keys, "pending") && contains(typed_bool_keys, "ready"));
+
+    var typed_integer_keys_map = dictionary<i64, i64> {};
+    assert(typed_integer_keys_map.insert(-2, 9));
+    assert(typed_integer_keys_map.insert(3, 8));
+    assert(typed_integer_keys_map.insert(10, 7));
+    let typed_integer_keys = M::Keys(typed_integer_keys_map);
+    assert(typed_integer_keys.len == 3 && contains(typed_integer_keys, -2) && contains(typed_integer_keys, 3) && contains(typed_integer_keys, 10));
+
+    var typed_integer_bool_keys_map = dictionary<i64, bool> {};
+    assert(typed_integer_bool_keys_map.insert(-8, true));
+    assert(typed_integer_bool_keys_map.insert(2, false));
+    let typed_integer_bool_keys = M::Keys(typed_integer_bool_keys_map);
+    assert(typed_integer_bool_keys.len == 2 && contains(typed_integer_bool_keys, -8) && contains(typed_integer_bool_keys, 2));
+
+    var empty_typed_string_keys_map = dictionary<const u8[:], const u8[:]> {};
+    var empty_typed_integer_keys_map = dictionary<i64, bool> {};
+    let empty_typed_string_keys = M::Keys(empty_typed_string_keys_map);
+    let empty_typed_integer_keys = M::Keys(empty_typed_integer_keys_map);
+    assert(empty_typed_string_keys.len == 0);
+    assert(empty_typed_integer_keys.len == 0);
+
     var integer_concat_values = dictionary<i64, i64> {};
     assert(integer_concat_values.insert(-3, 7));
     assert(integer_concat_values.insert(5, 9));

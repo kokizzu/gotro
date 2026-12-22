@@ -151,6 +151,45 @@ func TestSXKeyCollections(t *testing.T) {
 	}
 }
 
+func TestTypedMapKeys(t *testing.T) {
+	wantStrings := []string{"a", "m", "z"}
+	for name, got := range map[string][]string{
+		"SS": (SS{"z": "last", "a": "first", "m": "middle"}).Keys(),
+		"SX": (SX{"z": 1, "a": 2, "m": 3}).Keys(),
+	} {
+		sort.Strings(got)
+		if !reflect.DeepEqual(got, wantStrings) {
+			t.Errorf("%s.Keys = %#v, want %#v", name, got, wantStrings)
+		}
+	}
+	wantInts := []int64{-2, 3, 10}
+	for name, got := range map[string][]int64{
+		"IX": (IX{-2: "negative", 3: "positive", 10: "ten"}).Keys(),
+		"II": (II{-2: 9, 3: 8, 10: 7}).Keys(),
+		"IB": (IB{-2: true, 3: false, 10: true}).Keys(),
+	} {
+		sort.Slice(got, func(i, j int) bool { return got[i] < got[j] })
+		if !reflect.DeepEqual(got, wantInts) {
+			t.Errorf("%s.Keys = %#v, want %#v", name, got, wantInts)
+		}
+	}
+	if got := (SS(nil)).Keys(); len(got) != 0 {
+		t.Errorf("nil SS.Keys = %#v, want empty", got)
+	}
+	if got := (SX(nil)).Keys(); len(got) != 0 {
+		t.Errorf("nil SX.Keys = %#v, want empty", got)
+	}
+	if got := (IX(nil)).Keys(); len(got) != 0 {
+		t.Errorf("nil IX.Keys = %#v, want empty", got)
+	}
+	if got := (II(nil)).Keys(); len(got) != 0 {
+		t.Errorf("nil II.Keys = %#v, want empty", got)
+	}
+	if got := (IB(nil)).Keys(); len(got) != 0 {
+		t.Errorf("nil IB.Keys = %#v, want empty", got)
+	}
+}
+
 func TestSXSet(t *testing.T) {
 	values := SX{"keep": true, "replace": int64(1)}
 	values.Set("replace", float64(2.5))
