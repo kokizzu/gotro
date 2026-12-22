@@ -2,6 +2,7 @@
 .NOTPARALLEL: benchmark-z-template
 .PHONY: test-x-any-time-parity
 .PHONY: test-x-any-msgp-typed-map-array-parity
+.PHONY: test-x-any-msgp-typed-map-array-decode-parity
 .PHONY: test-x-any-json-typed-map-array-parity
 .PHONY: test-time-iso-parity
 .PHONY: test-dummy-session-parity
@@ -381,6 +382,11 @@ test-x-any-msgp-parity:
 test-x-any-msgp-typed-map-array-parity:
 	go test -count=1 ./X -run '^TestToMsgpTypedMapArrayValuesParity$$'
 	$(MAKE) -s goose-test-file TEST_FILE=X/AnyMsgpTypedMapArrayParity_test.goose
+
+# Go/Goose MessagePack decoding parity for native typed-map array values.
+test-x-any-msgp-typed-map-array-decode-parity:
+	go test -count=1 ./X -run '^TestFromMsgpTypedMap(ArrayValues|FixedArrayShape|NestedFixedArray)Parity$$'
+	$(MAKE) -s goose-test-file TEST_FILE=X/AnyFromMsgpTypedMapArrayParity_test.goose
 
 # Go/Goose MessagePack typed-map decode and partial-failure parity.
 test-x-any-msgp-decode-parity:

@@ -60,6 +60,32 @@ func msgpTypedMapArrayFixtureValue(name string) any {
 	}
 }
 
+func msgpTypedMapArrayFixtureWire(t testing.TB, name string) []byte {
+	t.Helper()
+	file, err := os.Open("testdata/typed_map_array_msgp.tsv")
+	if err != nil {
+		t.Fatalf("open shared typed MessagePack array fixture: %v", err)
+	}
+	defer file.Close()
+	scanner := bufio.NewScanner(file)
+	for scanner.Scan() {
+		fields := strings.SplitN(scanner.Text(), "\t", 2)
+		if len(fields) != 2 || fields[0] != name {
+			continue
+		}
+		wire, err := hex.DecodeString(fields[1])
+		if err != nil {
+			t.Fatalf("decode typed MessagePack array fixture case %q: %v", name, err)
+		}
+		return wire
+	}
+	if err := scanner.Err(); err != nil {
+		t.Fatalf("read typed MessagePack array fixture: %v", err)
+	}
+	t.Fatalf("typed MessagePack array fixture case %q not found", name)
+	return nil
+}
+
 func TestToMsgpTypedMapArrayValuesParity(t *testing.T) {
 	file, err := os.Open("testdata/typed_map_array_msgp.tsv")
 	if err != nil {

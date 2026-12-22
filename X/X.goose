@@ -577,13 +577,47 @@ fn FromMsgp(source: const u8[:], destination: f64&) -> bool {
     return true;
 }
 
-fn x_msgp_decode_dictionary_item<T>(source: const u8[:], type_hint: T) -> T, bool {
+fn x_msgp_decode_dictionary_scalar_item<T>(source: const u8[:], type_hint: T) -> T, bool {
     let value, valid = S::MsgpReadValue(source, 0);
     if !valid { return default<T>(), false; }
     if value.kind == S::MSGP_NIL { return default<T>(), true; }
     var destination = default<T>();
     let decoded = FromMsgp(source, destination);
     return destination, decoded;
+}
+
+fn x_msgp_decode_dictionary_item(source: const u8[:], type_hint: bool) -> bool, bool { return x_msgp_decode_dictionary_scalar_item(source, type_hint); }
+fn x_msgp_decode_dictionary_item(source: const u8[:], type_hint: i8) -> i8, bool { return x_msgp_decode_dictionary_scalar_item(source, type_hint); }
+fn x_msgp_decode_dictionary_item(source: const u8[:], type_hint: i16) -> i16, bool { return x_msgp_decode_dictionary_scalar_item(source, type_hint); }
+fn x_msgp_decode_dictionary_item(source: const u8[:], type_hint: i32) -> i32, bool { return x_msgp_decode_dictionary_scalar_item(source, type_hint); }
+fn x_msgp_decode_dictionary_item(source: const u8[:], type_hint: i64) -> i64, bool { return x_msgp_decode_dictionary_scalar_item(source, type_hint); }
+fn x_msgp_decode_dictionary_item(source: const u8[:], type_hint: u8) -> u8, bool { return x_msgp_decode_dictionary_scalar_item(source, type_hint); }
+fn x_msgp_decode_dictionary_item(source: const u8[:], type_hint: u16) -> u16, bool { return x_msgp_decode_dictionary_scalar_item(source, type_hint); }
+fn x_msgp_decode_dictionary_item(source: const u8[:], type_hint: u32) -> u32, bool { return x_msgp_decode_dictionary_scalar_item(source, type_hint); }
+fn x_msgp_decode_dictionary_item(source: const u8[:], type_hint: u64) -> u64, bool { return x_msgp_decode_dictionary_scalar_item(source, type_hint); }
+fn x_msgp_decode_dictionary_item(source: const u8[:], type_hint: f32) -> f32, bool { return x_msgp_decode_dictionary_scalar_item(source, type_hint); }
+fn x_msgp_decode_dictionary_item(source: const u8[:], type_hint: f64) -> f64, bool { return x_msgp_decode_dictionary_scalar_item(source, type_hint); }
+fn x_msgp_decode_dictionary_item(source: const u8[:], type_hint: Any) -> Any, bool { return AnyFromMsgp(source); }
+
+recursive fn x_msgp_decode_dictionary_item<T>(source: const u8[:], type_hint: T[2]) -> T[2], bool {
+    let value, valid = S::MsgpReadValue(source, 0);
+    if !valid { return default<T[2]>(), false; }
+    if value.kind == S::MSGP_NIL { return default<T[2]>(), true; }
+    let count, cursor_start, header_valid = S::MsgpArrayHeaderAt(source, 0);
+    if !header_valid { return default<T[2]>(), false; }
+    var decoded_values = default<T[2]>();
+    var cursor = cursor_start;
+    for index in count {
+        let item_value, item_valid = S::MsgpReadValue(source, cursor);
+        if !item_valid { return default<T[2]>(), false; }
+        if index < 2 {
+            let item, item_decoded = x_msgp_decode_dictionary_item(source[cursor..item_value.next], default<T>());
+            if !item_decoded { return default<T[2]>(), false; }
+            decoded_values[index] = item;
+        }
+        cursor = item_value.next;
+    }
+    return decoded_values, true;
 }
 
 fn x_msgp_decode_dictionary_item(source: const u8[:], type_hint: const u8[:]) -> const u8[:], bool {

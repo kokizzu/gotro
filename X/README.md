@@ -39,9 +39,11 @@ ok := X.FromMsgp(`\x81\xa1A\x01`, &struct{ A int }{})
 Goose `X::FromMsgp` accepts `X::Any`, scalar booleans, signed/unsigned integer
 widths, Float32/64, resizable byte buffers, `X::AnyArray`, `A::MSX`, and native
 dictionaries with string, boolean, Float32/Float64, or signed/unsigned integer
-keys and scalar or string values. Narrow integer conversions match Go's
-MessagePack decoder, including truncating casts; decoding consumes the first
-value and ignores trailing bytes.
+keys and scalar or string values plus fixed two-element arrays of those values.
+Narrow integer conversions match Go's MessagePack decoder, including truncating
+casts; decoding consumes the first value and ignores trailing bytes. Goose
+cannot currently store a resizable typed slice as a native dictionary value;
+use `X::AnyMapFromMsgp` for variable-length array values.
 Goose has no reflection-based struct destination. A resizable `u8` buffer
 accepts both MessagePack string and binary values. MessagePack nil zeros scalar
 destinations and clears byte-buffer/array destinations; those slice-like Goose

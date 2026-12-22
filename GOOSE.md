@@ -1360,6 +1360,11 @@ typed slice; Goose slices do not distinguish nil from empty.
 Positive and negative fixints decode like Go's `DecodeInterface` as `int8` and
 re-encode with the `int8` marker. `AnyFromMsgp` consumes the first value and
 ignores trailing bytes like Go `FromMsgp`; malformed first values still fail.
+Typed-map decoding also accepts fixed two-element arrays of supported scalar
+and string values, preserving existing entries and Go's short/long array
+zero-fill or excess-element behavior. Goose cannot currently store a resizable
+typed slice as a native dictionary value; use `X::AnyMapFromMsgp` for
+variable-length array values.
 `AnyFloat32(f32)` preserves Go's Float32 marker for constructed dynamic values;
 `AnyFloat(f64)` continues to emit Float64. JSON and YAML render Float32 values
 at their original precision, while JSON5 follows Go `X.ToJson5`'s existing
