@@ -1158,7 +1158,9 @@ cutset by decoded UTF-8 code points rather than individual bytes.
   JSON `null`, including pointers to scalars, structs, and fixed arrays. Pointers
   to maps, slices, and raw JSON remain unsupported because `X::Any` cannot
   distinguish a nil pointer from a non-nil pointer to a nil payload. Native
-  typed-slice elements, raw JSON messages, and nested `json.Number` arrays also
+  slice elements preserve nil versus non-nil empty values through `X::AnyNull`
+  and an empty array or binary value; paired cases cover integer, string, and
+  byte slices. Direct raw JSON message elements and nested `json.Number` arrays
   remain unsupported. Direct fixed arrays of `json.Number` remain supported.
   Struct slices and nested collection slices
   stored as `X::Any` also preserve nil versus non-nil empty values: `omitzero`

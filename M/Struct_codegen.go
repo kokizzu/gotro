@@ -659,7 +659,7 @@ func gooseMapperFixedArrayOmitZeroSupported(field gooseStructMapperField) bool {
 		return value.kind != "binary" && !gooseMapperNullableField(value) && gooseMapperFixedArrayOmitZeroSupported(value)
 	}
 	switch field.kind {
-	case "bool", "int", "uint", "float", "string", "timestamp", "map", "struct", "struct_slice", "dynamic_array":
+	case "bool", "int", "uint", "float", "string", "timestamp", "binary", "slice", "string_slice", "map", "struct", "struct_slice", "dynamic_array":
 		return true
 	case "fixed_array":
 		return field.element != nil && gooseMapperFixedArrayOmitZeroSupported(*field.element)
@@ -1254,7 +1254,7 @@ func gooseMapperAnyFieldIsZero(
 		fmt.Fprintf(output, "%sif %s { %s = %sIsZero(%s); }\n", body, valid, zero, field.nested, decoded)
 		fmt.Fprintf(output, "%s}\n", indent)
 		return zero, nil
-	case "map", "struct_slice", "dynamic_array":
+	case "binary", "slice", "string_slice", "map", "struct_slice", "dynamic_array":
 		fmt.Fprintf(output, "%slet %s = X::AnyIsNull(%s);\n", indent, zero, value)
 		return zero, nil
 	case "fixed_array", "fixed_string_array", "fixed_dynamic_array":
@@ -2070,7 +2070,7 @@ func gooseMapperFixedArrayScalarKind(kind string) bool {
 
 func gooseMapperFixedArrayCompositeKind(kind string) bool {
 	switch kind {
-	case "struct", "fixed_array", "fixed_string_array", "fixed_dynamic_array", "slice", "map", "string_slice", "struct_slice", "dynamic_array", "json_raw_message":
+	case "struct", "fixed_array", "fixed_string_array", "fixed_dynamic_array", "binary", "slice", "map", "string_slice", "struct_slice", "dynamic_array", "json_raw_message":
 		return true
 	default:
 		return false
@@ -2082,7 +2082,7 @@ func gooseMapperNullableField(field gooseStructMapperField) bool {
 		return true
 	}
 	switch field.kind {
-	case "slice", "map", "string_slice", "struct_slice", "dynamic_array", "json_raw_message":
+	case "binary", "slice", "map", "string_slice", "struct_slice", "dynamic_array", "json_raw_message":
 		return true
 	default:
 		return false

@@ -110,7 +110,7 @@ func gooseMapperOmitZeroStructFixtureSource() []byte {
 func gooseMapperOmitZeroArrayFixtureSource() []byte {
 	return []byte("package example\n" +
 		"type ArrayChild struct { Count int; Enabled bool; Labels map[string]int }\n" +
-		"type Wanted struct { Children [2]ArrayChild `json:\",omitzero\"`; Groups [2][]ArrayChild `json:\",omitzero\"`; Matrix [2][2]int `json:\",omitzero\"`; Pointers [2]*int `json:\",omitzero\"`; PointerChildren [2]*ArrayChild `json:\",omitzero\"`; PointerMatrix [2][2]*int `json:\",omitzero\"` }\n")
+		"type Wanted struct { Children [2]ArrayChild `json:\",omitzero\"`; Groups [2][]ArrayChild `json:\",omitzero\"`; Matrix [2][2]int `json:\",omitzero\"`; Pointers [2]*int `json:\",omitzero\"`; PointerChildren [2]*ArrayChild `json:\",omitzero\"`; PointerMatrix [2][2]*int `json:\",omitzero\"`; Bytes [2][]byte `json:\",omitzero\"`; Ints [2][]int `json:\",omitzero\"`; Texts [2][]string `json:\",omitzero\"` }\n")
 }
 
 const gooseMapperOmitZeroStructFixtureMain = `fn main() {
@@ -180,6 +180,13 @@ const gooseMapperOmitZeroArrayFixtureMain = `fn main() {
     let all_nil_any = WantedToAny(all_nil_pointers);
     let all_nil_json, all_nil_json_valid = X::AnyToJson(all_nil_any);
     assert(all_nil_json_valid && all_nil_json == "{}");
+    let nil_int_slices, nil_int_slices_valid = X::AnyFromJsonExact("[null,null]");
+    assert(nil_int_slices_valid);
+    var all_nil_int_slices = Wanted { .. };
+    all_nil_int_slices.Ints = copy(nil_int_slices);
+    let all_nil_ints_any = WantedToAny(all_nil_int_slices);
+    let all_nil_ints_json, all_nil_ints_json_valid = X::AnyToJson(all_nil_ints_any);
+    assert(all_nil_ints_json_valid && all_nil_ints_json == "{}");
     let matrix, matrix_valid = X::AnyFromJsonExact("[[0,0],[1,0]]");
     assert(matrix_valid);
     value.Matrix = copy(matrix);
@@ -192,6 +199,15 @@ const gooseMapperOmitZeroArrayFixtureMain = `fn main() {
     let pointer_matrix, pointer_matrix_valid = X::AnyFromJsonExact("[[null,0],[null,null]]");
     assert(pointer_matrix_valid);
     value.PointerMatrix = copy(pointer_matrix);
+    let bytes, bytes_valid = X::AnyFromJsonExact("[null,\"\"]");
+    assert(bytes_valid);
+    value.Bytes = copy(bytes);
+    let int_slices, int_slices_valid = X::AnyFromJsonExact("[null,[]]");
+    assert(int_slices_valid);
+    value.Ints = copy(int_slices);
+    let text_slices, text_slices_valid = X::AnyFromJsonExact("[null,[]]");
+    assert(text_slices_valid);
+    value.Texts = copy(text_slices);
     var groups = X::AnyArrayBegin();
     let empty_group = X::AnyEmptyArray();
     let nil_group = X::AnyNull();
@@ -200,7 +216,7 @@ const gooseMapperOmitZeroArrayFixtureMain = `fn main() {
     value.Groups = X::AnyArrayFinish(groups);
     let encoded = WantedToAny(value);
     let encoded_json, encoded_valid = X::AnyToJson(encoded);
-    assert(encoded_valid && encoded_json == "{\"Children\":[{\"Count\":0,\"Enabled\":false,\"Labels\":null},{\"Count\":3,\"Enabled\":true,\"Labels\":null}],\"Groups\":[[],null],\"Matrix\":[[0,0],[1,0]],\"PointerChildren\":[null,{\"Count\":0,\"Enabled\":false,\"Labels\":null}],\"PointerMatrix\":[[null,0],[null,null]],\"Pointers\":[null,0]}");
+    assert(encoded_valid && encoded_json == "{\"Bytes\":[null,\"\"],\"Children\":[{\"Count\":0,\"Enabled\":false,\"Labels\":null},{\"Count\":3,\"Enabled\":true,\"Labels\":null}],\"Groups\":[[],null],\"Ints\":[null,[]],\"Matrix\":[[0,0],[1,0]],\"PointerChildren\":[null,{\"Count\":0,\"Enabled\":false,\"Labels\":null}],\"PointerMatrix\":[[null,0],[null,null]],\"Pointers\":[null,0],\"Texts\":[null,[]]}");
 
     var decoded = Wanted { .. };
     assert(WantedFromAny(encoded, decoded));
@@ -490,7 +506,6 @@ func TestGenerateGooseStructMapperSourceRejectsUnsupportedOmitZero(t *testing.T)
 	}{
 		{name: "struct without complete method set", source: "package p\ntype Child struct { Value int }; type Wanted struct { Child Child `json:\",omitzero\"` }"},
 		{name: "struct with custom IsZero method", source: "package p\ntype Child struct { Value int }; func (Child) IsZero() bool { return false }; type Wanted struct { Child Child `json:\",omitzero\"` }"},
-		{name: "fixed array with unsupported slice elements", source: "package p\ntype Wanted struct { Values [2][]int `json:\",omitzero\"` }"},
 		{name: "fixed array with pointer to nullable slice elements", source: "package p\ntype Wanted struct { Values [2]*[]int `json:\",omitzero\"` }"},
 		{name: "fixed array with pointer to nullable byte slice elements", source: "package p\ntype Wanted struct { Values [2]*[]byte `json:\",omitzero\"` }"},
 		{name: "nested fixed array with json.Number elements", source: "package p\nimport \"encoding/json\"; type Wanted struct { Values [2][2]json.Number `json:\",omitzero\"` }"},
@@ -725,6 +740,27 @@ func TestGooseStructMapperJSONOmitZeroPointerArraysOracle(t *testing.T) {
 	const want = `{"Pointers":[null,0],"Children":[null,{"Count":0,"Enabled":false,"Labels":null}],"PointerMatrix":[[null,0],[null,null]]}`
 	if err != nil || string(gotJSON) != want {
 		t.Fatalf("nonzero pointer arrays = %s, %v; want %s", gotJSON, err, want)
+	}
+}
+
+func TestGooseStructMapperJSONOmitZeroNativeSliceArraysOracle(t *testing.T) {
+	type values struct {
+		Bytes [2][]byte   `json:",omitzero"`
+		Ints  [2][]int    `json:",omitzero"`
+		Texts [2][]string `json:",omitzero"`
+	}
+	zeroJSON, err := json.Marshal(values{})
+	if err != nil || string(zeroJSON) != `{}` {
+		t.Fatalf("zero native-slice arrays = %s, %v", zeroJSON, err)
+	}
+	gotJSON, err := json.Marshal(values{
+		Bytes: [2][]byte{nil, {}},
+		Ints:  [2][]int{nil, {}},
+		Texts: [2][]string{nil, {}},
+	})
+	const want = `{"Bytes":[null,""],"Ints":[null,[]],"Texts":[null,[]]}`
+	if err != nil || string(gotJSON) != want {
+		t.Fatalf("nonzero native-slice arrays = %s, %v; want %s", gotJSON, err, want)
 	}
 }
 
