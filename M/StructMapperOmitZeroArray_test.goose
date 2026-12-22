@@ -20,9 +20,12 @@ struct Wanted_ArrayChild {
 }
 
 root struct Wanted {
-    Children: X::Any = X::AnyNull(),
-    Groups:   X::Any = X::AnyNull(),
-    Matrix:   X::Any = X::AnyNull(),
+    Children:        X::Any = X::AnyNull(),
+    Groups:          X::Any = X::AnyNull(),
+    Matrix:          X::Any = X::AnyNull(),
+    Pointers:        X::Any = X::AnyNull(),
+    PointerChildren: X::Any = X::AnyNull(),
+    PointerMatrix:   X::Any = X::AnyNull(),
 }
 
 fn Wanted_ArrayChildIsZero(value: Wanted_ArrayChild&) -> bool {
@@ -287,6 +290,235 @@ fn WantedToAny(value: Wanted&) -> X::Any {
         let field_2 = encoded_7;
         if !X::AnyMapAppendString(result, "Matrix", field_2) { return X::Any { .. }; }
     }
+    var composite_is_zero_3000 = X::AnyIsNull(value.Pointers);
+    if !composite_is_zero_3000 {
+        let composite_count_3000, composite_count_valid_3000 = X::AnyArrayLen(value.Pointers);
+        if composite_count_valid_3000 && composite_count_3000 == 2 {
+            composite_is_zero_3000 = true;
+            for composite_position_3000 in composite_count_3000 {
+                let composite_item_3000, composite_item_valid_3000 = X::AnyArrayAt(value.Pointers, composite_position_3000);
+                if !composite_item_valid_3000 { composite_is_zero_3000 = false; }
+                else {
+                    let composite_is_zero_3001 = X::AnyIsNull(composite_item_3000);
+                    if !(composite_is_zero_3001) { composite_is_zero_3000 = false; }
+                }
+            }
+        }
+    }
+    if !(composite_is_zero_3000) {
+        var encoded_14 = X::AnyNull();
+        if X::AnyIsNull(value.Pointers) {
+            var fixed_array_14 = X::AnyArrayBegin();
+            for fixed_position_14 in 2 {
+                let fixed_child_14 = X::AnyNull();
+                if !X::AnyArrayAppend(fixed_array_14, fixed_child_14) { return X::Any { .. }; }
+            }
+            encoded_14 = X::AnyArrayFinish(fixed_array_14);
+        } else {
+            let fixed_count_14, fixed_count_valid_14 = X::AnyArrayLen(value.Pointers);
+            if !fixed_count_valid_14 || fixed_count_14 != 2 { return X::Any { .. }; }
+            var fixed_array_14 = X::AnyArrayBegin();
+            for fixed_position_14 in fixed_count_14 {
+                let fixed_element_14, fixed_item_valid_14 = X::AnyArrayAt(value.Pointers, fixed_position_14);
+                if !fixed_item_valid_14 { return X::Any { .. }; }
+                if X::AnyIsNull(fixed_element_14) && true {
+                    if !X::AnyArrayAppend(fixed_array_14, fixed_element_14) { return X::Any { .. }; }
+                } else {
+                    var fixed_value_14: i64 = 0;
+                    let decoded_15, valid_15 = X::AnyAsInt(fixed_element_14);
+                    if !valid_15 { return X::Any { .. }; }
+                    fixed_value_14 = decoded_15;
+                    let encoded_16 = X::AnyInt(fixed_value_14);
+                    if !X::AnyArrayAppend(fixed_array_14, encoded_16) { return X::Any { .. }; }
+                }
+            }
+            encoded_14 = X::AnyArrayFinish(fixed_array_14);
+        }
+        let field_3 = encoded_14;
+        if !X::AnyMapAppendString(result, "Pointers", field_3) { return X::Any { .. }; }
+    }
+    var composite_is_zero_4000 = X::AnyIsNull(value.PointerChildren);
+    if !composite_is_zero_4000 {
+        let composite_count_4000, composite_count_valid_4000 = X::AnyArrayLen(value.PointerChildren);
+        if composite_count_valid_4000 && composite_count_4000 == 2 {
+            composite_is_zero_4000 = true;
+            for composite_position_4000 in composite_count_4000 {
+                let composite_item_4000, composite_item_valid_4000 = X::AnyArrayAt(value.PointerChildren, composite_position_4000);
+                if !composite_item_valid_4000 { composite_is_zero_4000 = false; }
+                else {
+                    let composite_is_zero_4001 = X::AnyIsNull(composite_item_4000);
+                    if !(composite_is_zero_4001) { composite_is_zero_4000 = false; }
+                }
+            }
+        }
+    }
+    if !(composite_is_zero_4000) {
+        var encoded_17 = X::AnyNull();
+        if X::AnyIsNull(value.PointerChildren) {
+            var fixed_array_17 = X::AnyArrayBegin();
+            for fixed_position_17 in 2 {
+                let fixed_child_17 = X::AnyNull();
+                if !X::AnyArrayAppend(fixed_array_17, fixed_child_17) { return X::Any { .. }; }
+            }
+            encoded_17 = X::AnyArrayFinish(fixed_array_17);
+        } else {
+            let fixed_count_17, fixed_count_valid_17 = X::AnyArrayLen(value.PointerChildren);
+            if !fixed_count_valid_17 || fixed_count_17 != 2 { return X::Any { .. }; }
+            var fixed_array_17 = X::AnyArrayBegin();
+            for fixed_position_17 in fixed_count_17 {
+                let fixed_element_17, fixed_item_valid_17 = X::AnyArrayAt(value.PointerChildren, fixed_position_17);
+                if !fixed_item_valid_17 { return X::Any { .. }; }
+                if X::AnyIsNull(fixed_element_17) && true {
+                    if !X::AnyArrayAppend(fixed_array_17, fixed_element_17) { return X::Any { .. }; }
+                } else {
+                    var fixed_value_17: Wanted_ArrayChild = Wanted_ArrayChild { .. };
+                    if !X::AnyIsNull(fixed_element_17) {
+                        var nested_18 = Wanted_ArrayChild { .. };
+                        if !Wanted_ArrayChildFromAny(fixed_element_17, nested_18) { return X::Any { .. }; }
+                        fixed_value_17 = copy(nested_18);
+                    }
+                    let encoded_19 = Wanted_ArrayChildToAny(fixed_value_17);
+                    if !X::AnyArrayAppend(fixed_array_17, encoded_19) { return X::Any { .. }; }
+                }
+            }
+            encoded_17 = X::AnyArrayFinish(fixed_array_17);
+        }
+        let field_4 = encoded_17;
+        if !X::AnyMapAppendString(result, "PointerChildren", field_4) { return X::Any { .. }; }
+    }
+    var composite_is_zero_5000 = X::AnyIsNull(value.PointerMatrix);
+    if !composite_is_zero_5000 {
+        let composite_count_5000, composite_count_valid_5000 = X::AnyArrayLen(value.PointerMatrix);
+        if composite_count_valid_5000 && composite_count_5000 == 2 {
+            composite_is_zero_5000 = true;
+            for composite_position_5000 in composite_count_5000 {
+                let composite_item_5000, composite_item_valid_5000 = X::AnyArrayAt(value.PointerMatrix, composite_position_5000);
+                if !composite_item_valid_5000 { composite_is_zero_5000 = false; }
+                else {
+                    var composite_is_zero_5001 = X::AnyIsNull(composite_item_5000);
+                    if !composite_is_zero_5001 {
+                        let composite_count_5001, composite_count_valid_5001 = X::AnyArrayLen(composite_item_5000);
+                        if composite_count_valid_5001 && composite_count_5001 == 2 {
+                            composite_is_zero_5001 = true;
+                            for composite_position_5001 in composite_count_5001 {
+                                let composite_item_5001, composite_item_valid_5001 = X::AnyArrayAt(composite_item_5000, composite_position_5001);
+                                if !composite_item_valid_5001 { composite_is_zero_5001 = false; }
+                                else {
+                                    let composite_is_zero_5002 = X::AnyIsNull(composite_item_5001);
+                                    if !(composite_is_zero_5002) { composite_is_zero_5001 = false; }
+                                }
+                            }
+                        }
+                    }
+                    if !(composite_is_zero_5001) { composite_is_zero_5000 = false; }
+                }
+            }
+        }
+    }
+    if !(composite_is_zero_5000) {
+        var encoded_20 = X::AnyNull();
+        if X::AnyIsNull(value.PointerMatrix) {
+            var fixed_array_20 = X::AnyArrayBegin();
+            for fixed_position_20 in 2 {
+                var fixed_element_20: X::Any = X::AnyNull();
+                var encoded_21 = X::AnyNull();
+                if X::AnyIsNull(fixed_element_20) {
+                    var fixed_array_21 = X::AnyArrayBegin();
+                    for fixed_position_21 in 2 {
+                        let fixed_child_21 = X::AnyNull();
+                        if !X::AnyArrayAppend(fixed_array_21, fixed_child_21) { return X::Any { .. }; }
+                    }
+                    encoded_21 = X::AnyArrayFinish(fixed_array_21);
+                } else {
+                    let fixed_count_21, fixed_count_valid_21 = X::AnyArrayLen(fixed_element_20);
+                    if !fixed_count_valid_21 || fixed_count_21 != 2 { return X::Any { .. }; }
+                    var fixed_array_21 = X::AnyArrayBegin();
+                    for fixed_position_21 in fixed_count_21 {
+                        let fixed_element_21, fixed_item_valid_21 = X::AnyArrayAt(fixed_element_20, fixed_position_21);
+                        if !fixed_item_valid_21 { return X::Any { .. }; }
+                        if X::AnyIsNull(fixed_element_21) && true {
+                            if !X::AnyArrayAppend(fixed_array_21, fixed_element_21) { return X::Any { .. }; }
+                        } else {
+                            var fixed_value_21: i64 = 0;
+                            let decoded_22, valid_22 = X::AnyAsInt(fixed_element_21);
+                            if !valid_22 { return X::Any { .. }; }
+                            fixed_value_21 = decoded_22;
+                            let encoded_23 = X::AnyInt(fixed_value_21);
+                            if !X::AnyArrayAppend(fixed_array_21, encoded_23) { return X::Any { .. }; }
+                        }
+                    }
+                    encoded_21 = X::AnyArrayFinish(fixed_array_21);
+                }
+                if !X::AnyArrayAppend(fixed_array_20, encoded_21) { return X::Any { .. }; }
+            }
+            encoded_20 = X::AnyArrayFinish(fixed_array_20);
+        } else {
+            let fixed_count_20, fixed_count_valid_20 = X::AnyArrayLen(value.PointerMatrix);
+            if !fixed_count_valid_20 || fixed_count_20 != 2 { return X::Any { .. }; }
+            var fixed_array_20 = X::AnyArrayBegin();
+            for fixed_position_20 in fixed_count_20 {
+                let fixed_element_20, fixed_item_valid_20 = X::AnyArrayAt(value.PointerMatrix, fixed_position_20);
+                if !fixed_item_valid_20 { return X::Any { .. }; }
+                if X::AnyIsNull(fixed_element_20) && false {
+                    if !X::AnyArrayAppend(fixed_array_20, fixed_element_20) { return X::Any { .. }; }
+                } else {
+                    var fixed_value_20: X::Any = X::AnyNull();
+                    if !X::AnyIsNull(fixed_element_20) {
+                        let count_24, count_valid_24 = X::AnyArrayLen(fixed_element_20);
+                        if !count_valid_24 || count_24 != 2 { return X::Any { .. }; }
+                        var normalized_array_24 = X::AnyArrayBegin();
+                        for position_24 in count_24 {
+                            let array_item_24, item_valid_24 = X::AnyArrayAt(fixed_element_20, position_24);
+                            if !item_valid_24 { return X::Any { .. }; }
+                            if X::AnyIsNull(array_item_24) && true {
+                                if !X::AnyArrayAppend(normalized_array_24, array_item_24) { return X::Any { .. }; }
+                            } else {
+                                var array_value_24: i64 = 0;
+                                let decoded_25, valid_25 = X::AnyAsInt(array_item_24);
+                                if !valid_25 { return X::Any { .. }; }
+                                array_value_24 = decoded_25;
+                                let encoded_26 = X::AnyInt(array_value_24);
+                                if !X::AnyArrayAppend(normalized_array_24, encoded_26) { return X::Any { .. }; }
+                            }
+                        }
+                        fixed_value_20 = X::AnyArrayFinish(normalized_array_24);
+                    }
+                    var encoded_27 = X::AnyNull();
+                    if X::AnyIsNull(fixed_value_20) {
+                        var fixed_array_27 = X::AnyArrayBegin();
+                        for fixed_position_27 in 2 {
+                            let fixed_child_27 = X::AnyNull();
+                            if !X::AnyArrayAppend(fixed_array_27, fixed_child_27) { return X::Any { .. }; }
+                        }
+                        encoded_27 = X::AnyArrayFinish(fixed_array_27);
+                    } else {
+                        let fixed_count_27, fixed_count_valid_27 = X::AnyArrayLen(fixed_value_20);
+                        if !fixed_count_valid_27 || fixed_count_27 != 2 { return X::Any { .. }; }
+                        var fixed_array_27 = X::AnyArrayBegin();
+                        for fixed_position_27 in fixed_count_27 {
+                            let fixed_element_27, fixed_item_valid_27 = X::AnyArrayAt(fixed_value_20, fixed_position_27);
+                            if !fixed_item_valid_27 { return X::Any { .. }; }
+                            if X::AnyIsNull(fixed_element_27) && true {
+                                if !X::AnyArrayAppend(fixed_array_27, fixed_element_27) { return X::Any { .. }; }
+                            } else {
+                                var fixed_value_27: i64 = 0;
+                                let decoded_28, valid_28 = X::AnyAsInt(fixed_element_27);
+                                if !valid_28 { return X::Any { .. }; }
+                                fixed_value_27 = decoded_28;
+                                let encoded_29 = X::AnyInt(fixed_value_27);
+                                if !X::AnyArrayAppend(fixed_array_27, encoded_29) { return X::Any { .. }; }
+                            }
+                        }
+                        encoded_27 = X::AnyArrayFinish(fixed_array_27);
+                    }
+                    if !X::AnyArrayAppend(fixed_array_20, encoded_27) { return X::Any { .. }; }
+                }
+            }
+            encoded_20 = X::AnyArrayFinish(fixed_array_20);
+        }
+        let field_5 = encoded_20;
+        if !X::AnyMapAppendString(result, "PointerMatrix", field_5) { return X::Any { .. }; }
+    }
     return X::AnyMapFinish(result);
 }
 
@@ -391,9 +623,130 @@ fn WantedFromAny(value: X::Any&, out: Wanted&) -> bool {
             mapped_2 = X::AnyArrayFinish(normalized_array_6);
         }
     }
+    var mapped_3 = copy(out.Pointers);
+    let item_3, found_3 = X::x_any_map_get_string_case_insensitive_except(value, "Pointers", []);
+    if found_3 {
+        if !X::AnyIsNull(item_3) {
+            let count_11, count_valid_11 = X::AnyArrayLen(item_3);
+            if !count_valid_11 || count_11 != 2 { return false; }
+            var normalized_array_11 = X::AnyArrayBegin();
+            for position_11 in count_11 {
+                let array_item_11, item_valid_11 = X::AnyArrayAt(item_3, position_11);
+                if !item_valid_11 { return false; }
+                if X::AnyIsNull(array_item_11) && true {
+                    if !X::AnyArrayAppend(normalized_array_11, array_item_11) { return false; }
+                } else {
+                    var array_value_11: i64 = 0;
+                    let decoded_12, valid_12 = X::AnyAsInt(array_item_11);
+                    if !valid_12 { return false; }
+                    array_value_11 = decoded_12;
+                    let encoded_13 = X::AnyInt(array_value_11);
+                    if !X::AnyArrayAppend(normalized_array_11, encoded_13) { return false; }
+                }
+            }
+            mapped_3 = X::AnyArrayFinish(normalized_array_11);
+        }
+    }
+    var mapped_4 = copy(out.PointerChildren);
+    let item_4, found_4 = X::x_any_map_get_string_case_insensitive_except(value, "PointerChildren", []);
+    if found_4 {
+        if !X::AnyIsNull(item_4) {
+            let count_14, count_valid_14 = X::AnyArrayLen(item_4);
+            if !count_valid_14 || count_14 != 2 { return false; }
+            var normalized_array_14 = X::AnyArrayBegin();
+            for position_14 in count_14 {
+                let array_item_14, item_valid_14 = X::AnyArrayAt(item_4, position_14);
+                if !item_valid_14 { return false; }
+                if X::AnyIsNull(array_item_14) && true {
+                    if !X::AnyArrayAppend(normalized_array_14, array_item_14) { return false; }
+                } else {
+                    var array_value_14: Wanted_ArrayChild = Wanted_ArrayChild { .. };
+                    if !X::AnyIsNull(array_item_14) {
+                        var nested_15 = Wanted_ArrayChild { .. };
+                        if !Wanted_ArrayChildFromAny(array_item_14, nested_15) { return false; }
+                        array_value_14 = copy(nested_15);
+                    }
+                    let encoded_16 = Wanted_ArrayChildToAny(array_value_14);
+                    if !X::AnyArrayAppend(normalized_array_14, encoded_16) { return false; }
+                }
+            }
+            mapped_4 = X::AnyArrayFinish(normalized_array_14);
+        }
+    }
+    var mapped_5 = copy(out.PointerMatrix);
+    let item_5, found_5 = X::x_any_map_get_string_case_insensitive_except(value, "PointerMatrix", []);
+    if found_5 {
+        if !X::AnyIsNull(item_5) {
+            let count_17, count_valid_17 = X::AnyArrayLen(item_5);
+            if !count_valid_17 || count_17 != 2 { return false; }
+            var normalized_array_17 = X::AnyArrayBegin();
+            for position_17 in count_17 {
+                let array_item_17, item_valid_17 = X::AnyArrayAt(item_5, position_17);
+                if !item_valid_17 { return false; }
+                if X::AnyIsNull(array_item_17) && false {
+                    if !X::AnyArrayAppend(normalized_array_17, array_item_17) { return false; }
+                } else {
+                    var array_value_17: X::Any = X::AnyNull();
+                    if !X::AnyIsNull(array_item_17) {
+                        let count_18, count_valid_18 = X::AnyArrayLen(array_item_17);
+                        if !count_valid_18 || count_18 != 2 { return false; }
+                        var normalized_array_18 = X::AnyArrayBegin();
+                        for position_18 in count_18 {
+                            let array_item_18, item_valid_18 = X::AnyArrayAt(array_item_17, position_18);
+                            if !item_valid_18 { return false; }
+                            if X::AnyIsNull(array_item_18) && true {
+                                if !X::AnyArrayAppend(normalized_array_18, array_item_18) { return false; }
+                            } else {
+                                var array_value_18: i64 = 0;
+                                let decoded_19, valid_19 = X::AnyAsInt(array_item_18);
+                                if !valid_19 { return false; }
+                                array_value_18 = decoded_19;
+                                let encoded_20 = X::AnyInt(array_value_18);
+                                if !X::AnyArrayAppend(normalized_array_18, encoded_20) { return false; }
+                            }
+                        }
+                        array_value_17 = X::AnyArrayFinish(normalized_array_18);
+                    }
+                    var encoded_21 = X::AnyNull();
+                    if X::AnyIsNull(array_value_17) {
+                        var fixed_array_21 = X::AnyArrayBegin();
+                        for fixed_position_21 in 2 {
+                            let fixed_child_21 = X::AnyNull();
+                            if !X::AnyArrayAppend(fixed_array_21, fixed_child_21) { return false; }
+                        }
+                        encoded_21 = X::AnyArrayFinish(fixed_array_21);
+                    } else {
+                        let fixed_count_21, fixed_count_valid_21 = X::AnyArrayLen(array_value_17);
+                        if !fixed_count_valid_21 || fixed_count_21 != 2 { return false; }
+                        var fixed_array_21 = X::AnyArrayBegin();
+                        for fixed_position_21 in fixed_count_21 {
+                            let fixed_element_21, fixed_item_valid_21 = X::AnyArrayAt(array_value_17, fixed_position_21);
+                            if !fixed_item_valid_21 { return false; }
+                            if X::AnyIsNull(fixed_element_21) && true {
+                                if !X::AnyArrayAppend(fixed_array_21, fixed_element_21) { return false; }
+                            } else {
+                                var fixed_value_21: i64 = 0;
+                                let decoded_22, valid_22 = X::AnyAsInt(fixed_element_21);
+                                if !valid_22 { return false; }
+                                fixed_value_21 = decoded_22;
+                                let encoded_23 = X::AnyInt(fixed_value_21);
+                                if !X::AnyArrayAppend(fixed_array_21, encoded_23) { return false; }
+                            }
+                        }
+                        encoded_21 = X::AnyArrayFinish(fixed_array_21);
+                    }
+                    if !X::AnyArrayAppend(normalized_array_17, encoded_21) { return false; }
+                }
+            }
+            mapped_5 = X::AnyArrayFinish(normalized_array_17);
+        }
+    }
     out.Children = copy(mapped_0);
     out.Groups = copy(mapped_1);
     out.Matrix = copy(mapped_2);
+    out.Pointers = copy(mapped_3);
+    out.PointerChildren = copy(mapped_4);
+    out.PointerMatrix = copy(mapped_5);
     return true;
 }
 
@@ -429,9 +782,25 @@ fn main() {
 
     var value = Wanted { .. };
     value.Children = X::AnyArrayFinish(child_array);
+    let nil_pointers, nil_pointers_valid = X::AnyFromJsonExact("[null,null]");
+    assert(nil_pointers_valid);
+    var all_nil_pointers = Wanted { .. };
+    all_nil_pointers.Pointers = copy(nil_pointers);
+    let all_nil_any = WantedToAny(all_nil_pointers);
+    let all_nil_json, all_nil_json_valid = X::AnyToJson(all_nil_any);
+    assert(all_nil_json_valid && all_nil_json == "{}");
     let matrix, matrix_valid = X::AnyFromJsonExact("[[0,0],[1,0]]");
     assert(matrix_valid);
     value.Matrix = copy(matrix);
+    let pointers, pointers_valid = X::AnyFromJsonExact("[null,0]");
+    assert(pointers_valid);
+    value.Pointers = copy(pointers);
+    let pointer_children, pointer_children_valid = X::AnyFromJsonExact("[null,{\"Count\":0,\"Enabled\":false,\"Labels\":null}]");
+    assert(pointer_children_valid);
+    value.PointerChildren = copy(pointer_children);
+    let pointer_matrix, pointer_matrix_valid = X::AnyFromJsonExact("[[null,0],[null,null]]");
+    assert(pointer_matrix_valid);
+    value.PointerMatrix = copy(pointer_matrix);
     var groups = X::AnyArrayBegin();
     let empty_group = X::AnyEmptyArray();
     let nil_group = X::AnyNull();
@@ -440,7 +809,7 @@ fn main() {
     value.Groups = X::AnyArrayFinish(groups);
     let encoded = WantedToAny(value);
     let encoded_json, encoded_valid = X::AnyToJson(encoded);
-    assert(encoded_valid && encoded_json == "{\"Children\":[{\"Count\":0,\"Enabled\":false,\"Labels\":null},{\"Count\":3,\"Enabled\":true,\"Labels\":null}],\"Groups\":[[],null],\"Matrix\":[[0,0],[1,0]]}");
+    assert(encoded_valid && encoded_json == "{\"Children\":[{\"Count\":0,\"Enabled\":false,\"Labels\":null},{\"Count\":3,\"Enabled\":true,\"Labels\":null}],\"Groups\":[[],null],\"Matrix\":[[0,0],[1,0]],\"PointerChildren\":[null,{\"Count\":0,\"Enabled\":false,\"Labels\":null}],\"PointerMatrix\":[[null,0],[null,null]],\"Pointers\":[null,0]}");
 
     var decoded = Wanted { .. };
     assert(WantedFromAny(encoded, decoded));

@@ -1154,10 +1154,12 @@ cutset by decoded UTF-8 code points rather than individual bytes.
   supported types are accepted. Composite fixed arrays tagged with `omitzero`
   are supported when their elements can be inspected exactly, including nested
   structs and fixed arrays, scalar values, maps, and `X::Any`-backed collection
-  values. Composite arrays containing pointer elements, native typed-slice
-  elements, raw JSON messages, or nested `json.Number` arrays remain unsupported
-  because their zero-value distinction cannot be preserved by the current Goose
-  representation. Direct fixed arrays of `json.Number` remain supported.
+  values. Pointer elements are supported when non-nil values cannot encode as
+  JSON `null`, including pointers to scalars, structs, and fixed arrays. Pointers
+  to maps, slices, and raw JSON remain unsupported because `X::Any` cannot
+  distinguish a nil pointer from a non-nil pointer to a nil payload. Native
+  typed-slice elements, raw JSON messages, and nested `json.Number` arrays also
+  remain unsupported. Direct fixed arrays of `json.Number` remain supported.
   Struct slices and nested collection slices
   stored as `X::Any` also preserve nil versus non-nil empty values: `omitzero`
   omits nil and retains an empty non-nil slice, while `omitempty` omits both.

@@ -647,7 +647,16 @@ func (mapper *gooseStructMapperContext) validateStructZeroFieldInspectable(field
 
 func gooseMapperFixedArrayOmitZeroSupported(field gooseStructMapperField) bool {
 	if field.pointer {
-		return false
+		// X::AnyNull distinguishes nil pointers from non-nil pointers only when
+		// the pointed-to value itself cannot encode as null. Nil maps, slices,
+		// and raw messages would otherwise collapse two different Go values.
+		if field.pointerDepth != 1 {
+			return false
+		}
+		value := field
+		value.pointer = false
+		value.pointerDepth = 0
+		return value.kind != "binary" && !gooseMapperNullableField(value) && gooseMapperFixedArrayOmitZeroSupported(value)
 	}
 	switch field.kind {
 	case "bool", "int", "uint", "float", "string", "timestamp", "map", "struct", "struct_slice", "dynamic_array":
@@ -1200,6 +1209,10 @@ func gooseMapperAnyFieldIsZero(
 	index := *sequence
 	*sequence = *sequence + 1
 	zero := fmt.Sprintf("composite_is_zero_%d", index)
+	if field.pointer {
+		fmt.Fprintf(output, "%slet %s = X::AnyIsNull(%s);\n", indent, zero, value)
+		return zero, nil
+	}
 	switch field.kind {
 	case "bool", "int", "uint", "float", "string":
 		reader := "AnyAsString"

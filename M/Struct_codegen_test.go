@@ -110,7 +110,7 @@ func gooseMapperOmitZeroStructFixtureSource() []byte {
 func gooseMapperOmitZeroArrayFixtureSource() []byte {
 	return []byte("package example\n" +
 		"type ArrayChild struct { Count int; Enabled bool; Labels map[string]int }\n" +
-		"type Wanted struct { Children [2]ArrayChild `json:\",omitzero\"`; Groups [2][]ArrayChild `json:\",omitzero\"`; Matrix [2][2]int `json:\",omitzero\"` }\n")
+		"type Wanted struct { Children [2]ArrayChild `json:\",omitzero\"`; Groups [2][]ArrayChild `json:\",omitzero\"`; Matrix [2][2]int `json:\",omitzero\"`; Pointers [2]*int `json:\",omitzero\"`; PointerChildren [2]*ArrayChild `json:\",omitzero\"`; PointerMatrix [2][2]*int `json:\",omitzero\"` }\n")
 }
 
 const gooseMapperOmitZeroStructFixtureMain = `fn main() {
@@ -173,9 +173,25 @@ const gooseMapperOmitZeroArrayFixtureMain = `fn main() {
 
     var value = Wanted { .. };
     value.Children = X::AnyArrayFinish(child_array);
+    let nil_pointers, nil_pointers_valid = X::AnyFromJsonExact("[null,null]");
+    assert(nil_pointers_valid);
+    var all_nil_pointers = Wanted { .. };
+    all_nil_pointers.Pointers = copy(nil_pointers);
+    let all_nil_any = WantedToAny(all_nil_pointers);
+    let all_nil_json, all_nil_json_valid = X::AnyToJson(all_nil_any);
+    assert(all_nil_json_valid && all_nil_json == "{}");
     let matrix, matrix_valid = X::AnyFromJsonExact("[[0,0],[1,0]]");
     assert(matrix_valid);
     value.Matrix = copy(matrix);
+    let pointers, pointers_valid = X::AnyFromJsonExact("[null,0]");
+    assert(pointers_valid);
+    value.Pointers = copy(pointers);
+    let pointer_children, pointer_children_valid = X::AnyFromJsonExact("[null,{\"Count\":0,\"Enabled\":false,\"Labels\":null}]");
+    assert(pointer_children_valid);
+    value.PointerChildren = copy(pointer_children);
+    let pointer_matrix, pointer_matrix_valid = X::AnyFromJsonExact("[[null,0],[null,null]]");
+    assert(pointer_matrix_valid);
+    value.PointerMatrix = copy(pointer_matrix);
     var groups = X::AnyArrayBegin();
     let empty_group = X::AnyEmptyArray();
     let nil_group = X::AnyNull();
@@ -184,7 +200,7 @@ const gooseMapperOmitZeroArrayFixtureMain = `fn main() {
     value.Groups = X::AnyArrayFinish(groups);
     let encoded = WantedToAny(value);
     let encoded_json, encoded_valid = X::AnyToJson(encoded);
-    assert(encoded_valid && encoded_json == "{\"Children\":[{\"Count\":0,\"Enabled\":false,\"Labels\":null},{\"Count\":3,\"Enabled\":true,\"Labels\":null}],\"Groups\":[[],null],\"Matrix\":[[0,0],[1,0]]}");
+    assert(encoded_valid && encoded_json == "{\"Children\":[{\"Count\":0,\"Enabled\":false,\"Labels\":null},{\"Count\":3,\"Enabled\":true,\"Labels\":null}],\"Groups\":[[],null],\"Matrix\":[[0,0],[1,0]],\"PointerChildren\":[null,{\"Count\":0,\"Enabled\":false,\"Labels\":null}],\"PointerMatrix\":[[null,0],[null,null]],\"Pointers\":[null,0]}");
 
     var decoded = Wanted { .. };
     assert(WantedFromAny(encoded, decoded));
@@ -475,7 +491,8 @@ func TestGenerateGooseStructMapperSourceRejectsUnsupportedOmitZero(t *testing.T)
 		{name: "struct without complete method set", source: "package p\ntype Child struct { Value int }; type Wanted struct { Child Child `json:\",omitzero\"` }"},
 		{name: "struct with custom IsZero method", source: "package p\ntype Child struct { Value int }; func (Child) IsZero() bool { return false }; type Wanted struct { Child Child `json:\",omitzero\"` }"},
 		{name: "fixed array with unsupported slice elements", source: "package p\ntype Wanted struct { Values [2][]int `json:\",omitzero\"` }"},
-		{name: "fixed array with pointer elements", source: "package p\ntype Wanted struct { Values [2]*int `json:\",omitzero\"` }"},
+		{name: "fixed array with pointer to nullable slice elements", source: "package p\ntype Wanted struct { Values [2]*[]int `json:\",omitzero\"` }"},
+		{name: "fixed array with pointer to nullable byte slice elements", source: "package p\ntype Wanted struct { Values [2]*[]byte `json:\",omitzero\"` }"},
 		{name: "nested fixed array with json.Number elements", source: "package p\nimport \"encoding/json\"; type Wanted struct { Values [2][2]json.Number `json:\",omitzero\"` }"},
 		{name: "named scalar method set", source: "package p\ntype Count int64; type Wanted struct { Value Count `json:\",omitzero\"` }"},
 		{name: "named map method set", source: "package p\ntype Labels map[string]int; type Wanted struct { Values Labels `json:\",omitzero\"` }"},
@@ -627,6 +644,7 @@ func TestGenerateGooseStructMapperSourceOmitZeroCompositeArrays(t *testing.T) {
 		"X::AnyArrayLen(value.Children)",
 		"Wanted_ArrayChildIsZero(composite_struct_",
 		"X::AnyArrayLen(value.Matrix)",
+		"X::AnyIsNull(composite_item_3000)",
 	} {
 		if !strings.Contains(generated, want) {
 			t.Errorf("generated mapper missing %q:\n%s", want, generated)
@@ -676,6 +694,37 @@ func TestGooseStructMapperJSONOmitZeroCompositeArraysOracle(t *testing.T) {
 	const want = `{"Children":[{"Count":0,"Enabled":false,"Labels":null},{"Count":3,"Enabled":true,"Labels":null}],"Groups":[[],null],"Matrix":[[0,0],[1,0]]}`
 	if err != nil || string(gotJSON) != want {
 		t.Fatalf("nonzero composite arrays = %s, %v; want %s", gotJSON, err, want)
+	}
+}
+
+func TestGooseStructMapperJSONOmitZeroPointerArraysOracle(t *testing.T) {
+	type child struct {
+		Count   int
+		Enabled bool
+		Labels  map[string]int
+	}
+	zeroJSON, err := json.Marshal(struct {
+		Pointers      [2]*int    `json:",omitzero"`
+		Children      [2]*child  `json:",omitzero"`
+		PointerMatrix [2][2]*int `json:",omitzero"`
+	}{})
+	if err != nil || string(zeroJSON) != `{}` {
+		t.Fatalf("zero pointer arrays = %s, %v", zeroJSON, err)
+	}
+
+	zero := 0
+	gotJSON, err := json.Marshal(struct {
+		Pointers      [2]*int    `json:",omitzero"`
+		Children      [2]*child  `json:",omitzero"`
+		PointerMatrix [2][2]*int `json:",omitzero"`
+	}{
+		Pointers:      [2]*int{nil, &zero},
+		Children:      [2]*child{nil, {}},
+		PointerMatrix: [2][2]*int{{nil, &zero}, {nil, nil}},
+	})
+	const want = `{"Pointers":[null,0],"Children":[null,{"Count":0,"Enabled":false,"Labels":null}],"PointerMatrix":[[null,0],[null,null]]}`
+	if err != nil || string(gotJSON) != want {
+		t.Fatalf("nonzero pointer arrays = %s, %v; want %s", gotJSON, err, want)
 	}
 }
 
