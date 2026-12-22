@@ -4,15 +4,19 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"mime/multipart"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime/metrics"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -212,10 +216,130 @@ func BenchmarkMatchedW2EchoRoute(b *testing.B) {
 				}
 			})
 			b.StopTimer()
+			b.ReportMetric(float64(b.N)/b.Elapsed().Seconds(), "req/s")
+			profile := sampleRouteProfile(b, client, url)
+			b.ReportMetric(float64(profile.p50), "p50-ns")
+			b.ReportMetric(float64(profile.p95), "p95-ns")
+			b.ReportMetric(float64(profile.p99), "p99-ns")
+			b.ReportMetric(profile.cpuNSPerRequest, "cpu-ns/req")
+			b.ReportMetric(float64(profile.peakHeap)/(1024*1024), "heap-peak-MiB")
+			b.ReportMetric(float64(profile.peakSys)/(1024*1024), "runtime-peak-MiB")
 			if err := server.stop(); err != nil {
 				b.Fatalf("server shutdown failed: %v", err)
 			}
 		})
+	}
+}
+
+type routeProfile struct {
+	p50             time.Duration
+	p95             time.Duration
+	p99             time.Duration
+	cpuNSPerRequest float64
+	peakHeap        uint64
+	peakSys         uint64
+}
+
+func sampleRouteProfile(tb testing.TB, client *http.Client, url string) routeProfile {
+	tb.Helper()
+	const workers = 4
+	const requestsPerWorker = 250
+	const cpuMetric = "/cpu/classes/total:cpu-seconds"
+	const heapMetric = "/memory/classes/heap/objects:bytes"
+	const sysMetric = "/memory/classes/total:bytes"
+
+	readRuntimeMetric := func(name string) float64 {
+		samples := []metrics.Sample{{Name: name}}
+		metrics.Read(samples)
+		return samples[0].Value.Float64()
+	}
+	readPeakMetrics := func() (uint64, uint64) {
+		samples := []metrics.Sample{{Name: heapMetric}, {Name: sysMetric}}
+		metrics.Read(samples)
+		return uint64(samples[0].Value.Uint64()), uint64(samples[1].Value.Uint64())
+	}
+
+	cpuBefore := readRuntimeMetric(cpuMetric)
+	peakHeap := atomic.Uint64{}
+	peakSys := atomic.Uint64{}
+	updatePeak := func() {
+		heap, sys := readPeakMetrics()
+		for old := peakHeap.Load(); heap > old && !peakHeap.CompareAndSwap(old, heap); old = peakHeap.Load() {
+		}
+		for old := peakSys.Load(); sys > old && !peakSys.CompareAndSwap(old, sys); old = peakSys.Load() {
+		}
+	}
+	updatePeak()
+	watchDone := make(chan struct{})
+	watchStopped := make(chan struct{})
+	go func() {
+		defer close(watchStopped)
+		ticker := time.NewTicker(10 * time.Millisecond)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-watchDone:
+				return
+			case <-ticker.C:
+				updatePeak()
+			}
+		}
+	}()
+
+	latencies := make([]time.Duration, 0, workers*requestsPerWorker)
+	latencyParts := make(chan []time.Duration, workers)
+	errors := make(chan error, workers)
+	var wait sync.WaitGroup
+	for worker := 0; worker < workers; worker++ {
+		wait.Add(1)
+		go func() {
+			defer wait.Done()
+			part := make([]time.Duration, 0, requestsPerWorker)
+			for request := 0; request < requestsPerWorker; request++ {
+				started := time.Now()
+				response, err := client.Get(url)
+				if err != nil {
+					errors <- err
+					return
+				}
+				_, _ = io.Copy(io.Discard, response.Body)
+				_ = response.Body.Close()
+				if response.StatusCode != http.StatusOK {
+					errors <- fmt.Errorf("unexpected status %d", response.StatusCode)
+					return
+				}
+				part = append(part, time.Since(started))
+			}
+			latencyParts <- part
+		}()
+	}
+	wait.Wait()
+	close(watchDone)
+	<-watchStopped
+	updatePeak()
+	for len(errors) > 0 {
+		tb.Fatal(<-errors)
+	}
+	close(latencyParts)
+	for part := range latencyParts {
+		latencies = append(latencies, part...)
+	}
+	if len(latencies) == 0 {
+		tb.Fatal("latency profile collected no requests")
+	}
+	sort.Slice(latencies, func(i, j int) bool { return latencies[i] < latencies[j] })
+	percentile := func(fraction float64) time.Duration {
+		index := int(float64(len(latencies)-1) * fraction)
+		return latencies[index]
+	}
+	cpuDelta := readRuntimeMetric(cpuMetric) - cpuBefore
+	return routeProfile{
+		p50:             percentile(0.50),
+		p95:             percentile(0.95),
+		p99:             percentile(0.99),
+		cpuNSPerRequest: cpuDelta * float64(time.Second) / float64(len(latencies)),
+		peakHeap:        peakHeap.Load(),
+		peakSys:         peakSys.Load(),
 	}
 }
 
@@ -251,6 +375,7 @@ func startFiberServer(tb testing.TB, staticDir string) runningServer {
 		once.Do(func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 			defer cancel()
+			client.CloseIdleConnections()
 			stopErr = app.ShutdownWithContext(ctx)
 			select {
 			case runErr := <-runDone:

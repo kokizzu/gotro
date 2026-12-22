@@ -18,7 +18,7 @@ case "$stage" in
 		go test -mod=mod -count=1 ./...
 		;;
 	benchmark)
-		go test -mod=mod -run '^$' -bench '^BenchmarkMatchedW2EchoRoute$' -benchtime=2s -count=5 .
+		go test -mod=mod -run '^$' -bench '^BenchmarkMatchedW2EchoRoute$' -benchtime=1s -count=5 -cpu=4 .
 		;;
 	*)
 		printf 'unknown Breeze integration stage: %s\n' "$stage" >&2
