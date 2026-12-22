@@ -34,6 +34,13 @@ fn main() {
         ContentType: "text/plain",
         Content:     "attachment-bytes",
     });
+    assert(W2Mail::AddAttachmentHeader(message, 0, "X-Part-Trace", "first"));
+    assert(W2Mail::AddAttachmentHeader(message, 0, "x-part-trace", "second"));
+    assert(W2Mail::AddAttachmentHeader(message, 0, "Content-Disposition", "inline; filename=\"custom-note.txt\""));
+    assert(W2Mail::AddAttachmentHeader(message, 0, "Content-ID", "<note@custom.test>"));
+    assert(W2Mail::AddAttachmentHeader(message, 0, "Content-Type", "application/custom"));
+    assert(!W2Mail::AddAttachmentHeader(message, -1, "X-Part-Trace", "bad-index"));
+    assert(!W2Mail::AddAttachmentHeader(message, 0, "Bad Header", "invalid-name"));
     assert(W2Mail::AddInlineAttachment(message, "pixel.png", "image/png", "pixel@example.test", "inline-bytes"));
 
     let wire, ok = W2Mail::BuildMessage(message);
@@ -54,6 +61,11 @@ fn main() {
     assert(find(wire, "multipart/related") >= 0);
     assert(find(wire, "Content-Disposition: inline; filename=\"pixel.png\"\r\n") >= 0);
     assert(find(wire, "Content-ID: <pixel@example.test>\r\n") >= 0);
+    assert(find(wire, "X-Part-Trace: first\r\n") >= 0);
+    assert(find(wire, "x-part-trace: second\r\n") >= 0);
+    assert(find(wire, "Content-Disposition: inline; filename=\"custom-note.txt\"\r\n") >= 0);
+    assert(find(wire, "Content-ID: <note@custom.test>\r\n") >= 0);
+    assert(find(wire, "application/custom") < 0);
     assert(find(wire, "attachment-bytes") < 0);
     assert(find(wire, "YXR0YWNobWVudC1ieXRlcw==") >= 0);
     assert(find(wire, "aW5saW5lLWJ5dGVz") >= 0);
@@ -109,6 +121,22 @@ fn main() {
     assert(related_ok && find(related_wire, "Content-Type: multipart/related; boundary=\"") >= 0);
     assert(find(related_wire, "Content-Type: application/octet-stream\r\n") >= 0);
     assert(find(related_wire, "Content-ID: <pixel.png>\r\n") >= 0);
+    assert(find(related_wire, "Content-Transfer-Encoding: base64\r\n") >= 0);
+
+    var default_part_headers = W2Mail::Message { .. };
+    default_part_headers.From = "sender@example.test";
+    default_part_headers.Text = "body";
+    A::StringListPush(default_part_headers.To, "recipient@example.test");
+    assert(W2Mail::AddAttachment(default_part_headers, "file.bin", "", "part-bytes"));
+    assert(W2Mail::AddAttachmentHeader(default_part_headers, 0, "Content-Disposition", ""));
+    assert(W2Mail::AddAttachmentHeader(default_part_headers, 0, "Content-ID", ""));
+    assert(W2Mail::AddAttachmentHeader(default_part_headers, 0, "Content-Transfer-Encoding", ""));
+    let default_part_wire, default_part_ok = W2Mail::BuildMessage(default_part_headers);
+    assert(default_part_ok);
+    assert(find(default_part_wire, "Content-Type: application/octet-stream\r\n") >= 0);
+    assert(find(default_part_wire, "Content-Disposition: attachment; filename=\"file.bin\"") >= 0);
+    assert(find(default_part_wire, "Content-ID: <file.bin>\r\n") >= 0);
+    assert(find(default_part_wire, "Content-Transfer-Encoding: base64\r\n") >= 0);
 
     var alternative_inline = W2Mail::Message { .. };
     alternative_inline.From = "sender@example.test";

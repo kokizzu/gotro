@@ -45,6 +45,11 @@ fn main() {
     message.Bcc = copy(bcc);
     let attachment_content = L::ReadFile(attachment_path);
     assert(W2Mail::AddAttachment(message, "note.txt", "text/plain", attachment_content));
+    assert(W2Mail::AddAttachmentHeader(message, 0, "X-Part-Trace", "smtp-first"));
+    assert(W2Mail::AddAttachmentHeader(message, 0, "x-part-trace", "smtp-second"));
+    assert(W2Mail::AddAttachmentHeader(message, 0, "Content-Disposition", "attachment; filename=\"custom-note.txt\""));
+    assert(W2Mail::AddAttachmentHeader(message, 0, "Content-ID", "<note@custom.test>"));
+    assert(W2Mail::AddAttachmentHeader(message, 0, "Content-Type", "application/custom"));
     assert(W2Mail::AddInlineAttachment(message, "pixel.png", "image/png", "pixel@example.test", "inline-data"));
     assert(W2Mail::AddHeader(message, "X-Gotro-Trace", "header-integration"));
     let send_error = W2Mail::SendMessage(config, message);

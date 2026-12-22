@@ -8184,7 +8184,10 @@ async function runW2MailIntegration() {
     }
     if (!(mimeRelated.children[1].headers.get('content-disposition') ?? '').startsWith('inline;')
       || mimeRelated.children[1].headers.get('content-id') !== '<pixel@example.test>'
-      || !(mimeRoot.children[1].headers.get('content-disposition') ?? '').startsWith('attachment;')) {
+      || mimeRoot.children[1].headers.get('content-disposition') !== 'attachment; filename="custom-note.txt"'
+      || mimeRoot.children[1].headers.get('content-id') !== '<note@custom.test>'
+      || mimeRoot.children[1].headers.get('content-type') !== 'text/plain'
+      || mimeRoot.children[1].headers.get('x-part-trace') !== 'smtp-first\nsmtp-second') {
       throw new Error('SMTP MIME related/ordinary attachment dispositions or Content-ID were misplaced');
     }
     const foldedMessage = message.replace(/\r\n/g, '');
@@ -8195,7 +8198,7 @@ async function runW2MailIntegration() {
       'X-Gotro-Trace: header-integration\r\n',
       'multipart/mixed',
       'multipart/related',
-      'filename="note.txt"',
+      'filename="custom-note.txt"',
       'Content-Disposition: inline; filename="pixel.png"',
       'Content-ID: <pixel@example.test>',
       Buffer.from('plain body').toString('base64'),
@@ -8217,7 +8220,7 @@ async function runW2MailIntegration() {
     if (!mismatchPeer.commands.includes('STARTTLS') || mismatchPeer.commands.some((command) => command.startsWith('AUTH PLAIN '))) {
       throw new Error('Goose did not reject the mismatched TLS certificate before authentication');
     }
-    console.log('Goose SMTP/MIME local-peer integration: STARTTLS, auth, Bcc, custom headers, inline/ordinary attachments, and certificate verification passed');
+    console.log('Goose SMTP/MIME local-peer integration: STARTTLS, auth, Bcc, message/part headers, inline/ordinary attachments, and certificate verification passed');
   } finally {
     if (child && child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
     for (const peer of peers) {
@@ -8243,7 +8246,8 @@ function parseMIMEEntity(raw) {
     const colon = line.indexOf(':');
     if (colon <= 0) throw new Error(`Malformed SMTP MIME header: ${line.slice(0, 80)}`);
     currentName = line.slice(0, colon).toLowerCase();
-    headers.set(currentName, line.slice(colon + 1).trim());
+    const value = line.slice(colon + 1).trim();
+    headers.set(currentName, headers.has(currentName) ? `${headers.get(currentName)}\n${value}` : value);
   }
   const entity = { headers, children: [] };
   const contentType = headers.get('content-type') ?? '';

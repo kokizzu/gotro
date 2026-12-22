@@ -20,7 +20,7 @@ struct HeaderField {
 }
 
 // Attachment borrows its fields from the caller; keep them alive through
-// BuildMessage or SendMessage.
+// BuildMessage or SendMessage. AddAttachmentHeader also borrows header strings.
 struct Attachment {
     Filename:    const u8[:],
     ContentType: const u8[:],
@@ -29,21 +29,28 @@ struct Attachment {
     Inline:      bool        = false,
 }
 
+struct AttachmentHeaderField {
+    AttachmentIndex: i64,
+    Name:            const u8[:],
+    Value:           const u8[:],
+}
+
 // Message keeps the envelope recipients separate from visible mail headers.
 // Bcc recipients are sent in RCPT TO but never written into the MIME message.
 root struct Message {
-    From:              u8[>..]          = [],
-    Sender:            u8[>..]          = [],
-    Subject:           u8[>..]          = [],
-    Text:              u8[>..]          = [],
-    HTML:              u8[>..]          = [],
-    To:                A::StringList    = A::StringList { count: 0, data: [] },
-    Cc:                A::StringList    = A::StringList { count: 0, data: [] },
-    Bcc:               A::StringList    = A::StringList { count: 0, data: [] },
-    ReplyTo:           A::StringList    = A::StringList { count: 0, data: [] },
-    Headers:           HeaderField[>..] = [],
-    Attachments:       Attachment[>..]  = [],
-    AttachmentStorage: u8[>..]          = [],
+    From:              u8[>..]                    = [],
+    Sender:            u8[>..]                    = [],
+    Subject:           u8[>..]                    = [],
+    Text:              u8[>..]                    = [],
+    HTML:              u8[>..]                    = [],
+    To:                A::StringList              = A::StringList { count: 0, data: [] },
+    Cc:                A::StringList              = A::StringList { count: 0, data: [] },
+    Bcc:               A::StringList              = A::StringList { count: 0, data: [] },
+    ReplyTo:           A::StringList              = A::StringList { count: 0, data: [] },
+    Headers:           HeaderField[>..]           = [],
+    Attachments:       Attachment[>..]            = [],
+    AttachmentHeaders: AttachmentHeaderField[>..] = [],
+    AttachmentStorage: u8[>..]                    = [],
 }
 
 // SMTPConfig contains caller-owned connection settings. RequireStartTLS is
@@ -123,6 +130,14 @@ fn AddInlineAttachment(
     return true;
 }
 
+// AddAttachmentHeader appends one custom MIME header to a zero-based attachment.
+fn AddAttachmentHeader(message: Message&, attachment_index: i64, name: const u8[:], value: const u8[:]) -> bool {
+    if attachment_index < 0 || attachment_index >= message.Attachments.len
+        || !mail_header_name_safe(name) || !mail_header_safe(value) { return false; }
+    message.AttachmentHeaders.push(AttachmentHeaderField { AttachmentIndex: attachment_index, Name: name, Value: value });
+    return true;
+}
+
 // AddHeader appends one MIME header. Repeated names are allowed; standard
 // message fields override their generated defaults. Bcc and body MIME fields
 // are reserved. Header injection is rejected.
@@ -133,7 +148,7 @@ fn AddHeader(message: Message&, name: const u8[:], value: const u8[:]) -> bool {
 }
 
 // BuildMessage creates a MIME message with base64 transfer encoding. It
-// supports text, HTML, multipart/alternative, and ordinary attachments.
+// supports text, HTML multipart alternatives, and ordinary or inline attachments.
 // Envelope-only Bcc values are deliberately omitted from the headers.
 fn BuildMessage(message: const Message&) -> u8[>..], bool {
     if message.From.len == 0 || !mail_header_safe(message.From) || !mail_message_has_recipients(message) { return [], false; }
@@ -150,6 +165,10 @@ fn BuildMessage(message: const Message&) -> u8[>..], bool {
             || !mail_header_safe(attachment.ContentType) { return [], false; }
         if attachment.ContentID.len > 0 && !mail_content_id_safe(attachment.ContentID) { return [], false; }
         if attachment.Inline && attachment.ContentID.len == 0 && !mail_content_id_safe(attachment.Filename) { return [], false; }
+    }
+    for header in message.AttachmentHeaders {
+        if header.AttachmentIndex < 0 || header.AttachmentIndex >= message.Attachments.len
+            || !mail_header_name_safe(header.Name) || !mail_header_safe(header.Value) { return [], false; }
     }
     for header in message.Headers {
         if !mail_header_name_safe(header.Name) || !mail_header_safe(header.Value) || mail_header_is_reserved(header.Name) {
@@ -220,7 +239,7 @@ fn BuildMessage(message: const Message&) -> u8[>..], bool {
             output.append(alternative);
             output.append("\"\r\n\r\n");
             if has_inline_attachments {
-                mail_append_alternative_related(output, alternative, message.Text, message.HTML, message.Attachments);
+                mail_append_alternative_related(output, alternative, message.Text, message.HTML, message.Attachments, message.AttachmentHeaders);
             } else {
                 mail_append_alternative(output, alternative, message.Text, message.HTML);
             }
@@ -231,14 +250,15 @@ fn BuildMessage(message: const Message&) -> u8[>..], bool {
             output.append("\r\nContent-Type: multipart/related; boundary=\"");
             output.append(related);
             output.append("\"\r\n\r\n");
-            mail_append_related_body(output, related, message.HTML, message.Attachments);
+            mail_append_related_body(output, related, message.HTML, message.Attachments, message.AttachmentHeaders);
         } else if has_text {
             mail_append_part(output, mixed, "text/plain; charset=UTF-8", message.Text);
         } else if has_html {
             mail_append_part(output, mixed, "text/html; charset=UTF-8", message.HTML);
         }
-        for attachment in message.Attachments {
-            if !attachment.Inline { mail_append_attachment(output, mixed, attachment); }
+        for attachment_index in message.Attachments.len {
+            let attachment = message.Attachments[attachment_index];
+            if !attachment.Inline { mail_append_attachment(output, mixed, attachment, message.AttachmentHeaders, attachment_index); }
         }
         output.append("--");
         output.append(mixed);
@@ -249,7 +269,7 @@ fn BuildMessage(message: const Message&) -> u8[>..], bool {
         output.append(alternative);
         output.append("\"\r\n\r\n");
         if has_inline_attachments {
-            mail_append_alternative_related(output, alternative, message.Text, message.HTML, message.Attachments);
+            mail_append_alternative_related(output, alternative, message.Text, message.HTML, message.Attachments, message.AttachmentHeaders);
         } else {
             mail_append_alternative(output, alternative, message.Text, message.HTML);
         }
@@ -258,7 +278,7 @@ fn BuildMessage(message: const Message&) -> u8[>..], bool {
         output.append("Content-Type: multipart/related; boundary=\"");
         output.append(related);
         output.append("\"\r\n\r\n");
-        mail_append_related_body(output, related, message.HTML, message.Attachments);
+        mail_append_related_body(output, related, message.HTML, message.Attachments, message.AttachmentHeaders);
     } else if has_html {
         output.append("Content-Type: text/html; charset=UTF-8\r\n");
         output.append("Content-Transfer-Encoding: base64\r\n\r\n");
@@ -459,7 +479,8 @@ fn mail_append_alternative(output: u8[>..]&, boundary: const u8[:], text_body: c
 }
 
 fn mail_append_alternative_related(
-    output: u8[>..]&, boundary: const u8[:], text_body: const u8[:], html_body: const u8[:], attachments: const Attachment[>..]&,
+    output:      u8[>..]&, boundary: const u8[:], text_body: const u8[:], html_body: const u8[:],
+    attachments: const Attachment[>..]&, attachment_headers: const AttachmentHeaderField[>..]&,
 ) {
     mail_append_part(output, boundary, "text/plain; charset=UTF-8", text_body);
     let related = mail_boundary("related");
@@ -468,16 +489,19 @@ fn mail_append_alternative_related(
     output.append("\r\nContent-Type: multipart/related; boundary=\"");
     output.append(related);
     output.append("\"\r\n\r\n");
-    mail_append_related_body(output, related, html_body, attachments);
+    mail_append_related_body(output, related, html_body, attachments, attachment_headers);
     output.append("--");
     output.append(boundary);
     output.append("--\r\n");
 }
 
-fn mail_append_related_body(output: u8[>..]&, boundary: const u8[:], html_body: const u8[:], attachments: const Attachment[>..]&) {
+fn mail_append_related_body(
+    output: u8[>..]&, boundary: const u8[:], html_body: const u8[:], attachments: const Attachment[>..]&, attachment_headers: const AttachmentHeaderField[>..]&,
+) {
     mail_append_part(output, boundary, "text/html; charset=UTF-8", html_body);
-    for attachment in attachments {
-        if attachment.Inline { mail_append_attachment(output, boundary, attachment); }
+    for attachment_index in attachments.len {
+        let attachment = attachments[attachment_index];
+        if attachment.Inline { mail_append_attachment(output, boundary, attachment, attachment_headers, attachment_index); }
     }
     output.append("--");
     output.append(boundary);
@@ -493,24 +517,80 @@ fn mail_append_part(output: u8[>..]&, boundary: const u8[:], content_type: const
     mail_append_base64(output, content);
 }
 
-fn mail_append_attachment(output: u8[>..]&, boundary: const u8[:], attachment: const Attachment&) {
+fn mail_append_attachment(
+    output:             u8[>..]&, boundary: const u8[:], attachment: const Attachment&,
+    attachment_headers: const AttachmentHeaderField[>..]&, attachment_index: i64,
+) {
     output.append("--");
     output.append(boundary);
     output.append("\r\nContent-Type: ");
     if attachment.ContentType.len > 0 { output.append(attachment.ContentType); }
     else { output.append("application/octet-stream"); }
-    output.append("\r\nContent-Transfer-Encoding: base64\r\nContent-Disposition: ");
-    if attachment.Inline { output.append("inline; filename=\""); }
-    else { output.append("attachment; filename=\""); }
-    for byte in attachment.Filename {
+    output.append("\r\n");
+    if !mail_append_attachment_custom_named_headers(output, attachment_headers, attachment_index, "Content-Disposition") {
+        output.append("Content-Disposition: ");
+        if attachment.Inline { output.append("inline; filename=\""); }
+        else { output.append("attachment; filename=\""); }
+        mail_append_attachment_filename(output, attachment.Filename);
+        output.append("\"\r\n");
+    }
+    if !mail_append_attachment_custom_named_headers(output, attachment_headers, attachment_index, "Content-ID") {
+        output.append("Content-ID: <");
+        if attachment.ContentID.len > 0 { output.append(attachment.ContentID); }
+        else { output.append(attachment.Filename); }
+        output.append(">\r\n");
+    }
+    if !mail_append_attachment_custom_named_headers(output, attachment_headers, attachment_index, "Content-Transfer-Encoding") {
+        output.append("Content-Transfer-Encoding: base64\r\n");
+    }
+    mail_append_attachment_other_headers(output, attachment_headers, attachment_index);
+    output.append("\r\n");
+    mail_append_base64(output, attachment.Content);
+}
+
+fn mail_append_attachment_custom_named_headers(
+    output: u8[>..]&, attachment_headers: const AttachmentHeaderField[>..]&, attachment_index: i64, name: const u8[:],
+) -> bool {
+    var found = false;
+    var use_custom = false;
+    for header in attachment_headers {
+        if header.AttachmentIndex == attachment_index && S::EqualsIgnoreCase(header.Name, name) {
+            if !found {
+                use_custom = header.Value.len > 0;
+                found = true;
+            }
+            if use_custom {
+                output.append(header.Name);
+                output.append(": ");
+                output.append(header.Value);
+                output.append("\r\n");
+            }
+        }
+    }
+    return use_custom;
+}
+
+fn mail_append_attachment_other_headers(
+    output: u8[>..]&, attachment_headers: const AttachmentHeaderField[>..]&, attachment_index: i64,
+) {
+    for header in attachment_headers {
+        if header.AttachmentIndex != attachment_index { continue; }
+        if S::EqualsIgnoreCase(header.Name, "Content-Type") || S::EqualsIgnoreCase(header.Name, "Content-Disposition")
+            || S::EqualsIgnoreCase(header.Name, "Content-ID") || S::EqualsIgnoreCase(header.Name, "Content-Transfer-Encoding") {
+            continue;
+        }
+        output.append(header.Name);
+        output.append(": ");
+        output.append(header.Value);
+        output.append("\r\n");
+    }
+}
+
+fn mail_append_attachment_filename(output: u8[>..]&, filename: const u8[:]) {
+    for byte in filename {
         if byte == '"' || byte == '\\' || byte < 32 || byte == 127 { output.push('_'); }
         else { output.push(byte); }
     }
-    output.append("\"\r\nContent-ID: <");
-    if attachment.ContentID.len > 0 { output.append(attachment.ContentID); }
-    else { output.append(attachment.Filename); }
-    output.append(">\r\n\r\n");
-    mail_append_base64(output, attachment.Content);
 }
 
 fn mail_append_base64(output: u8[>..]&, content: const u8[:]) {
