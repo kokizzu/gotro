@@ -3826,6 +3826,31 @@ fn ToMsgp(value: f64) -> u8[>..] {
     return encoded;
 }
 
+fn x_msgp_dictionary<K, V>(values: dictionary<K, V>&) -> u8[>..] {
+    var keys: K[>..] = [];
+    values.each() { key, _ => keys.push(key); };
+    var encoded: u8[>..] = [];
+    S::MsgpAppendMapHeader(encoded, keys.len);
+    for index in keys.len {
+        let key = keys[index];
+        let value = values.get(key);
+        guard value else { return []; }
+        encoded.append(ToMsgp(key));
+        encoded.append(ToMsgp(value));
+    }
+    return encoded;
+}
+
+fn ToMsgp<V>(values: dictionary<const u8[:], V>&) -> u8[>..] { return x_msgp_dictionary(values); }
+fn ToMsgp<V>(values: dictionary<i8, V>&) -> u8[>..] { return x_msgp_dictionary(values); }
+fn ToMsgp<V>(values: dictionary<i16, V>&) -> u8[>..] { return x_msgp_dictionary(values); }
+fn ToMsgp<V>(values: dictionary<i32, V>&) -> u8[>..] { return x_msgp_dictionary(values); }
+fn ToMsgp<V>(values: dictionary<i64, V>&) -> u8[>..] { return x_msgp_dictionary(values); }
+fn ToMsgp<V>(values: dictionary<u8, V>&) -> u8[>..] { return x_msgp_dictionary(values); }
+fn ToMsgp<V>(values: dictionary<u16, V>&) -> u8[>..] { return x_msgp_dictionary(values); }
+fn ToMsgp<V>(values: dictionary<u32, V>&) -> u8[>..] { return x_msgp_dictionary(values); }
+fn ToMsgp<V>(values: dictionary<u64, V>&) -> u8[>..] { return x_msgp_dictionary(values); }
+
 fn ToMsgp(values: AnyArray&) -> u8[>..] { return AnyArrayToMsgp(values); }
 fn ToMsgp(values: A::MSX&) -> u8[>..] { return MSXToMsgp(values); }
 

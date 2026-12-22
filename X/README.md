@@ -302,8 +302,11 @@ ToMsgp convert anything to Msgpack bytes
 Goose `X::ToMsgp` accepts strings, booleans, each signed and unsigned integer
 width, Float32/64, `X::Any`, `X::AnyArray`, and `A::MSX` directly. Its integer
 overloads preserve the same MessagePack markers as Go's values of those static
-widths. Goose's `u8[:]` overload encodes a string; use `X::AnyBinary` with
-`X::AnyToMsgp` for Go `[]byte` binary encoding.
+widths. It also accepts native dictionaries with string and signed/unsigned
+integer keys and values supported by the scalar overloads; map entry ordering
+is not a stable parity contract because Go maps are unordered. Goose's `u8[:]`
+overload encodes a string; use `X::AnyBinary` with `X::AnyToMsgp` for Go
+`[]byte` binary encoding.
 
 #### func  ToS
 

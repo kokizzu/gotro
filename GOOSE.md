@@ -594,6 +594,10 @@ native dictionaries with string, signed-integer, or unsigned-integer keys and
 supported scalar/string values, including non-finite floats. It matches Go's
 YAML key quoting and text ordering. The existing `X::AnyArray` and `A::MSX`
 overloads return a validity flag for unsupported contents.
+`X::ToMsgp` also accepts native dictionaries with string or signed/unsigned
+integer keys and scalar values, preserving static-width MessagePack markers.
+Map entry order is not a stable byte-level contract because Go maps are
+unordered.
 The Float32 YAML overload preserves Float32 formatting; the `u8[:]` YAML
 overload is a string, while `X::AnyBinary` preserves Go's byte-slice sequence
 behavior. Goose's `X::ToAX` adapter copies an encoded array into `X::AnyArray`,
