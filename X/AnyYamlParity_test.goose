@@ -147,6 +147,57 @@ fn main() {
     assert(scalar_float32_yaml == "1.2\n");
     assert(scalar_string_yaml == "hello\n");
 
+    var string_map = dictionary<const u8[:], i64> {};
+    string_map.insert("z", 2);
+    string_map.insert("a", 1);
+    assert(X::ToYaml(string_map) == "a: 1\nz: 2\n");
+
+    var signed_i8_map = dictionary<i8, const u8[:]> {};
+    signed_i8_map.insert(-2, "negative");
+    assert(X::ToYaml(signed_i8_map) == "\"-2\": negative\n");
+
+    var signed_i16_map = dictionary<i16, bool> {};
+    signed_i16_map.insert(3, true);
+    assert(X::ToYaml(signed_i16_map) == "\"3\": true\n");
+
+    var signed_i32_map = dictionary<i32, f32> {};
+    signed_i32_map.insert(2, 0.1);
+    assert(X::ToYaml(signed_i32_map) == "\"2\": 0.1\n");
+
+    var signed_i64_map = dictionary<i64, const u8[:]> {};
+    signed_i64_map.insert(2, "two");
+    signed_i64_map.insert(10, "ten");
+    assert(X::ToYaml(signed_i64_map) == "\"10\": ten\n\"2\": two\n");
+
+    var unsigned_u8_map = dictionary<u8, const u8[:]> {};
+    unsigned_u8_map.insert(5, "five");
+    assert(X::ToYaml(unsigned_u8_map) == "\"5\": five\n");
+
+    var unsigned_u16_map = dictionary<u16, i32> {};
+    unsigned_u16_map.insert(4, 4);
+    assert(X::ToYaml(unsigned_u16_map) == "\"4\": 4\n");
+
+    var unsigned_u32_map = dictionary<u32, const u8[:]> {};
+    unsigned_u32_map.insert(0xFFFFFFFF, "max32");
+    assert(X::ToYaml(unsigned_u32_map) == "\"4294967295\": max32\n");
+
+    var unsigned_u64_map = dictionary<u64, const u8[:]> {};
+    unsigned_u64_map.insert(0xFFFFFFFFFFFFFFFF, "max64");
+    assert(X::ToYaml(unsigned_u64_map) == "\"18446744073709551615\": max64\n");
+
+    var keyword_map = dictionary<const u8[:], bool> {};
+    keyword_map.insert("true", true);
+    assert(X::ToYaml(keyword_map) == "\"true\": true\n");
+
+    var non_finite_map = dictionary<const u8[:], f64> {};
+    non_finite_map.insert("negative", X::ToF("-Inf"));
+    non_finite_map.insert("positive", X::ToF("Inf"));
+    non_finite_map.insert("weird", X::ToF("NaN"));
+    assert(X::ToYaml(non_finite_map) == "negative: -.inf\npositive: .inf\nweird: .nan\n");
+
+    var empty_map = dictionary<const u8[:], i64> {};
+    assert(X::ToYaml(empty_map) == "{}\n");
+
     let invalid = X::AnyInvalid();
     let _, invalid_ok = X::AnyToYaml(invalid);
     assert(!invalid_ok);

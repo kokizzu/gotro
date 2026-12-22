@@ -590,8 +590,10 @@ direct scalar overloads for strings, booleans, integer widths, and Float32/64.
 string, signed-integer, or unsigned-integer keys and scalar/string values; its
 checked dictionary overloads sort keys as text and retain Go's typed-map
 branches for `i64`/bool keys and string/`i64` values. `X::ToYaml` also accepts
-the existing `X::AnyArray` and `A::MSX` container types; these return a validity
-flag for unsupported contents.
+native dictionaries with string, signed-integer, or unsigned-integer keys and
+supported scalar/string values, including non-finite floats. It matches Go's
+YAML key quoting and text ordering. The existing `X::AnyArray` and `A::MSX`
+overloads return a validity flag for unsupported contents.
 The Float32 YAML overload preserves Float32 formatting; the `u8[:]` YAML
 overload is a string, while `X::AnyBinary` preserves Go's byte-slice sequence
 behavior. Goose's `X::ToAX` adapter copies an encoded array into `X::AnyArray`,

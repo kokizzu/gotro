@@ -3,6 +3,7 @@ package X
 import (
 	"bufio"
 	"encoding/json"
+	"math"
 	"os"
 	"strings"
 	"testing"
@@ -144,6 +145,34 @@ func TestAnyYamlParityFixture(t *testing.T) {
 		t.Run("scalar/"+tc.name, func(t *testing.T) {
 			if got := ToYaml(tc.value); got != tc.want {
 				t.Fatalf("ToYaml(%T) = %q, want %q", tc.value, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestToYamlTypedMapParity(t *testing.T) {
+	tests := []struct {
+		name  string
+		value any
+		want  string
+	}{
+		{name: "string-keys-sorted", value: map[string]int64{"z": 2, "a": 1}, want: "a: 1\nz: 2\n"},
+		{name: "signed-byte-key", value: map[int8]string{-2: "negative"}, want: "\"-2\": negative\n"},
+		{name: "signed-short-key", value: map[int16]bool{3: true}, want: "\"3\": true\n"},
+		{name: "signed-int32-key", value: map[int32]float32{2: 0.1}, want: "\"2\": 0.1\n"},
+		{name: "signed-keys", value: map[int64]string{2: "two", 10: "ten"}, want: "\"10\": ten\n\"2\": two\n"},
+		{name: "unsigned-byte-key", value: map[uint8]string{5: "five"}, want: "\"5\": five\n"},
+		{name: "unsigned-short-key", value: map[uint16]int32{4: 4}, want: "\"4\": 4\n"},
+		{name: "unsigned-int32-key", value: map[uint32]string{^uint32(0): "max32"}, want: "\"4294967295\": max32\n"},
+		{name: "unsigned-maximum-key", value: map[uint64]string{^uint64(0): "max"}, want: "\"18446744073709551615\": max\n"},
+		{name: "quoted-yaml-key", value: map[string]bool{"true": true}, want: "\"true\": true\n"},
+		{name: "non-finite-float-values", value: map[string]float64{"negative": math.Inf(-1), "positive": math.Inf(1), "weird": math.NaN()}, want: "negative: -.inf\npositive: .inf\nweird: .nan\n"},
+		{name: "empty-map", value: map[string]int64{}, want: "{}\n"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := ToYaml(test.value); got != test.want {
+				t.Fatalf("ToYaml(%T) = %q, want %q", test.value, got, test.want)
 			}
 		})
 	}

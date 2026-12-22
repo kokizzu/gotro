@@ -3133,6 +3133,47 @@ fn ToYaml(value: u32) -> u8[>..] { return x_yaml_scalar(AnyUInt(value)); }
 fn ToYaml(value: u64) -> u8[>..] { return x_yaml_scalar(AnyUInt(value)); }
 fn ToYaml(value: f32) -> u8[>..] { return x_yaml_scalar(AnyFloat32(value)); }
 fn ToYaml(value: f64) -> u8[>..] { return x_yaml_scalar(AnyFloat(value)); }
+
+fn x_yaml_typed_value(value: const u8[:]) -> Any { return AnyString(value); }
+fn x_yaml_typed_value(value: bool) -> Any { return AnyBool(value); }
+fn x_yaml_typed_value(value: i8) -> Any { return AnyInt(value); }
+fn x_yaml_typed_value(value: i16) -> Any { return AnyInt(value); }
+fn x_yaml_typed_value(value: i32) -> Any { return AnyInt(value); }
+fn x_yaml_typed_value(value: i64) -> Any { return AnyInt(value); }
+fn x_yaml_typed_value(value: u8) -> Any { return AnyUInt(value); }
+fn x_yaml_typed_value(value: u16) -> Any { return AnyUInt(value); }
+fn x_yaml_typed_value(value: u32) -> Any { return AnyUInt(value); }
+fn x_yaml_typed_value(value: u64) -> Any { return AnyUInt(value); }
+fn x_yaml_typed_value(value: f32) -> Any { return AnyFloat32(value); }
+fn x_yaml_typed_value(value: f64) -> Any { return AnyFloat(value); }
+
+fn x_yaml_dictionary<K, V>(values: dictionary<K, V>&) -> u8[>..] {
+    var builder = AnyMapBegin();
+    var valid = true;
+    values.each() { key, value =>
+        if valid {
+            let any_key = x_yaml_typed_value(key);
+            let any_value = x_yaml_typed_value(value);
+            valid = AnyMapAppend(builder, any_key, any_value);
+        }
+    };
+    if !valid { return []; }
+    let dynamic_map = AnyMapFinish(builder);
+    let output, output_valid = AnyToYaml(dynamic_map);
+    if !output_valid { return []; }
+    return output;
+}
+
+fn ToYaml<V>(values: dictionary<const u8[:], V>&) -> u8[>..] { return x_yaml_dictionary(values); }
+fn ToYaml<V>(values: dictionary<i8, V>&) -> u8[>..] { return x_yaml_dictionary(values); }
+fn ToYaml<V>(values: dictionary<i16, V>&) -> u8[>..] { return x_yaml_dictionary(values); }
+fn ToYaml<V>(values: dictionary<i32, V>&) -> u8[>..] { return x_yaml_dictionary(values); }
+fn ToYaml<V>(values: dictionary<i64, V>&) -> u8[>..] { return x_yaml_dictionary(values); }
+fn ToYaml<V>(values: dictionary<u8, V>&) -> u8[>..] { return x_yaml_dictionary(values); }
+fn ToYaml<V>(values: dictionary<u16, V>&) -> u8[>..] { return x_yaml_dictionary(values); }
+fn ToYaml<V>(values: dictionary<u32, V>&) -> u8[>..] { return x_yaml_dictionary(values); }
+fn ToYaml<V>(values: dictionary<u64, V>&) -> u8[>..] { return x_yaml_dictionary(values); }
+
 fn ToYaml(values: AnyArray&) -> u8[>..], bool {
     let encoded, valid = AnyArrayToMsgpChecked(values);
     if !valid { return [], false; }

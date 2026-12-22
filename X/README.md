@@ -373,8 +373,11 @@ MessagePack extensions, nil keys, and maps with binary or compound keys return
 `valid = false`. The pinned Go YAML encoder panics on a nil interface map key.
 
 `X::ToYaml` also accepts scalar strings, booleans, signed and unsigned integer
-widths, and Float32/64 directly, plus checked overloads for `X::AnyArray` and
-`A::MSX`, returning the same YAML text as Go for supported values. Its `u8[:]`
-overload represents a string; use `X::AnyBinary` with `X::AnyToYaml` when the
-value should match Go's `[]byte` YAML sequence behavior. Goose still has no
-reflection-based struct conversion.
+widths, and Float32/64 directly, plus native dictionaries with string or
+signed/unsigned integer keys and supported scalar/string values, including
+non-finite floats. Dictionary keys use Go-compatible quoting and text order.
+Checked overloads for `X::AnyArray` and `A::MSX` return the same YAML text as Go
+for supported values.
+Its `u8[:]` overload represents a string; use `X::AnyBinary` with
+`X::AnyToYaml` when the value should match Go's `[]byte` YAML sequence behavior.
+Goose still has no reflection-based struct conversion.
