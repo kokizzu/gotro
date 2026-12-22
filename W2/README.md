@@ -375,6 +375,9 @@ checks `LegacyPublicSubdir`, `LegacyViewsSubdir`, `LegacyLogSubdir`, and
 `LegacyDefaultFileDirPerm` against W's path constants and initial `0755` mode.
 `LegacyDefaultErrorContent` and `LegacyDefaultLayoutContent` expose W's default
 HTML templates; the shared fixture checks their exact bytes by digest.
+`LegacyNanosecondsPerSecond` and `LegacyDefaultSessionKey` expose W's `NS2SEC`
+conversion factor and initial `SESS_KEY` value. Session expiry and renewal
+remain application-owned through `SessionOptions`.
 `PostsGetBool` preserves `W.Posts.GetBool`'s exact, case-sensitive false
 markers when applied to a decoded form value; use `W2Http::RequestPostFormValue`
 to retrieve that value from URL-encoded or multipart form data. Its `found`

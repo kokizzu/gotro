@@ -1690,7 +1690,14 @@ fn verify_legacy_globals_parity_fixture() {
             if fields[1] == "PUBLIC_SUBDIR" { assert(W2::LegacyPublicSubdir() == fields[2]); }
             else if fields[1] == "VIEWS_SUBDIR" { assert(W2::LegacyViewsSubdir() == fields[2]); }
             else if fields[1] == "LOG_SUBDIR" { assert(W2::LegacyLogSubdir() == fields[2]); }
+            else if fields[1] == "NS2SEC" {
+                let value, ok = parse_int(fields[2]);
+                assert(ok && W2::LegacyNanosecondsPerSecond() == value);
+            }
             else { assert(false); }
+        } else if fields[0] == "session_default" {
+            assert(fields[1] == "SESS_KEY");
+            assert(W2::LegacyDefaultSessionKey() == fields[2]);
         } else if fields[0] == "permission" {
             assert(fields[1] == "DEFAULT_FILEDIR_PERM");
             assert(W2::LegacyDefaultFileDirPerm() == 493);
@@ -1706,7 +1713,7 @@ fn verify_legacy_globals_parity_fixture() {
         } else { assert(false); }
         cases++;
     }
-    assert(cases == 38);
+    assert(cases == 40);
     for index in A::StringListLen(youtube_types) {
         let content_type = A::StringListAt(youtube_types, index);
         assert(W2::LegacyYouTubeMimeExtension(content_type).len > 0);

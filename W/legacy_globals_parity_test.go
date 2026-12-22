@@ -57,9 +57,16 @@ func TestLegacyGlobalsSharedParityFixture(t *testing.T) {
 				got = VIEWS_SUBDIR
 			case "LOG_SUBDIR":
 				got = LOG_SUBDIR
+			case "NS2SEC":
+				got = strconv.FormatInt(NS2SEC, 10)
 			default:
 				t.Fatalf("fixture line %d has unknown W constant %q", lineNumber+1, fields[1])
 			}
+		case "session_default":
+			if fields[1] != "SESS_KEY" {
+				t.Fatalf("fixture line %d has unknown W session default %q", lineNumber+1, fields[1])
+			}
+			got = SESS_KEY
 		case "permission":
 			if fields[1] != "DEFAULT_FILEDIR_PERM" {
 				t.Fatalf("fixture line %d has unknown W permission %q", lineNumber+1, fields[1])

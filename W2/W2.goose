@@ -8005,6 +8005,12 @@ fn LegacyLogSubdir() -> const u8[:] { return "logs/"; }
 // LegacyDefaultFileDirPerm returns W.DEFAULT_FILEDIR_PERM's initial 0755 mode.
 fn LegacyDefaultFileDirPerm() -> i64 { return 493; }
 
+// LegacyNanosecondsPerSecond returns W.NS2SEC's duration conversion factor.
+fn LegacyNanosecondsPerSecond() -> i64 { return 1000000000; }
+
+// LegacyDefaultSessionKey returns W.SESS_KEY's initial "SK" value.
+fn LegacyDefaultSessionKey() -> const u8[:] { return "SK"; }
+
 // LegacyDefaultErrorContent returns W.ERROR_DEFAULT_CONTENT byte-for-byte.
 fn LegacyDefaultErrorContent() -> u8[>..] {
     return str("\n", """

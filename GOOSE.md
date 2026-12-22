@@ -1160,8 +1160,11 @@ cutset by decoded UTF-8 code points rather than individual bytes.
   `LegacyViewsSubdir`, `LegacyLogSubdir`, and `LegacyDefaultFileDirPerm` expose
   the Go directory defaults and initial `0755` permission. `W2::LegacyDefaultErrorContent`
   and `LegacyDefaultLayoutContent` expose the exact default HTML templates,
-  checked byte-for-byte against Go through the shared digest fixture. Callers
-  who mutate Go's permission variable need caller-owned state in Goose.
+  checked byte-for-byte against Go through the shared digest fixture.
+  `LegacyNanosecondsPerSecond` and `LegacyDefaultSessionKey` expose the `NS2SEC`
+  conversion factor and initial `SESS_KEY` value. Session expiry and renewal
+  stay caller-owned through `SessionOptions`; callers who mutate Go globals
+  need equivalent caller-owned state in Goose.
 - Go's `D.DEBUG` and `D.Pg.DEBUG` are mutable process-wide switches. Goose does
   not support mutable module globals. `Pg::SetDebug(adapter, enabled)` provides
   caller-owned query timing for successful `Pg::Query` calls that take at least
