@@ -22,10 +22,12 @@ root struct OmitZeroRecord {
     hasOptional: bool = false,
     Optional:    i32,
     Moment:      X::Timestamp,
+    NamedCount:  i64,
     Name:        u8[>..] = [],
     Number:      u8[>..] = [],
     Labels:      X::Any  = X::AnyNull(),
     Both:        X::Any  = X::AnyNull(),
+    NamedLabels: X::Any  = X::AnyNull(),
 }
 
 fn OmitZeroRecordToAny(value: OmitZeroRecord&) -> X::Any {
@@ -98,6 +100,22 @@ fn OmitZeroRecordToAny(value: OmitZeroRecord&) -> X::Any {
         let encoded_10 = copy(value.Both);
         let field_10 = encoded_10;
         if !X::AnyMapAppendString(result, "Both", field_10) { return X::Any { .. }; }
+    }
+    if value.NamedCount != 0 {
+        let encoded_11 = X::AnyInt(value.NamedCount);
+        let field_11 = encoded_11;
+        if !X::AnyMapAppendString(result, "NamedCount", field_11) { return X::Any { .. }; }
+    }
+    var include_12 = false;
+    if !X::AnyIsNull(value.NamedLabels) {
+        let omit_count_12, omit_valid_12 = X::AnyMapLen(value.NamedLabels);
+        if !omit_valid_12 { return X::Any { .. }; }
+        include_12 = true;
+    }
+    if include_12 {
+        let encoded_12 = copy(value.NamedLabels);
+        let field_12 = encoded_12;
+        if !X::AnyMapAppendString(result, "NamedLabels", field_12) { return X::Any { .. }; }
     }
     return X::AnyMapFinish(result);
 }
@@ -217,6 +235,34 @@ fn OmitZeroRecordFromAny(value: X::Any&, out: OmitZeroRecord&) -> bool {
             mapped_10 = copy(item_10);
         }
     }
+    var mapped_11 = out.NamedCount;
+    let item_11, found_11 = X::x_any_map_get_string_case_insensitive_except(value, "NamedCount", []);
+    if found_11 && !X::AnyIsNull(item_11) {
+        let decoded_13, valid_13 = X::AnyAsInt(item_11);
+        if !valid_13 { return false; }
+        mapped_11 = decoded_13;
+    }
+    var mapped_12 = copy(out.NamedLabels);
+    let item_12, found_12 = X::x_any_map_get_string_case_insensitive_except(value, "NamedLabels", []);
+    if found_12 {
+        if X::AnyIsNull(item_12) { mapped_12 = X::AnyNull(); }
+        else {
+            if X::AnyKind(item_12) != X::AnyKindMap { return false; }
+            let count_14, count_valid_14 = X::AnyMapLen(item_12);
+            if !count_valid_14 { return false; }
+            for position_14 in count_14 {
+                let key_any_14, value_any_14, entry_valid_14 = X::AnyMapEntry(item_12, position_14);
+                if !entry_valid_14 { return false; }
+                let map_key_14, key_valid_14 = X::AnyAsString(key_any_14);
+                if !key_valid_14 { return false; }
+                var map_value_14: i64 = 0;
+                let decoded_15, valid_15 = X::AnyAsInt(value_any_14);
+                if !valid_15 { return false; }
+                map_value_14 = decoded_15;
+            }
+            mapped_12 = copy(item_12);
+        }
+    }
     out.Flag = mapped_0;
     out.Count = mapped_1;
     out.Unsigned = mapped_2;
@@ -229,6 +275,8 @@ fn OmitZeroRecordFromAny(value: X::Any&, out: OmitZeroRecord&) -> bool {
     out.Moment = mapped_8;
     out.Labels = copy(mapped_9);
     out.Both = copy(mapped_10);
+    out.NamedCount = mapped_11;
+    out.NamedLabels = copy(mapped_12);
     return true;
 }
 

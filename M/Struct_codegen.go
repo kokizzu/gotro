@@ -21,6 +21,11 @@ type GooseStructMapperOptions struct {
 	XImportPath            string
 	TagName                string // Go struct tag for field names; defaults to "json".
 	GenerateCryptoAdapters bool   // Emit typed AES and AES-GCM decrypt helpers for the root record.
+	// PackageSources contains every other non-test source file from the same Go
+	// package. A non-nil slice declares the method-set source complete and lets
+	// the generator accept named omitzero scalar/map types when no IsZero method
+	// is found. The selected type declarations and imports remain in source.
+	PackageSources [][]byte
 }
 
 type gooseStructMapperField struct {
@@ -49,15 +54,16 @@ type gooseStructMapperStruct struct {
 }
 
 type gooseStructMapperContext struct {
-	declarations map[string]ast.Expr
-	typeAliases  map[string]ast.Expr
-	imports      map[string]string
-	isZeroTypes  map[string]bool
-	structs      map[string]*gooseStructMapperStruct
-	visiting     map[string]bool
-	order        []*gooseStructMapperStruct
-	rootGoose    string
-	tagName      string
+	declarations           map[string]ast.Expr
+	typeAliases            map[string]ast.Expr
+	imports                map[string]string
+	isZeroTypes            map[string]bool
+	structs                map[string]*gooseStructMapperStruct
+	visiting               map[string]bool
+	order                  []*gooseStructMapperStruct
+	rootGoose              string
+	tagName                string
+	completePackageSources bool
 }
 
 // GenerateGooseStructMapperSource emits a Goose record and typed converters
@@ -90,7 +96,10 @@ type gooseStructMapperContext struct {
 // `msgpack` for MessagePack records. The generator honors `omitempty` for
 // supported field kinds. For JSON tags, `omitzero` supports built-in scalar
 // values, encoding/json.Number, time.Time, maps, and one-level pointers to
-// those values. Plain aliases to supported types are allowed. Shapes that
+// those values. Plain aliases to supported types are allowed. Named scalar
+// and map types are allowed with `omitzero` only when PackageSources contains
+// every other non-test source file in the same package, so the generator can
+// prove that no custom IsZero method exists. Shapes that
 // cannot preserve Go's exact zero value, including pointer chains, slices,
 // arrays, structs, custom IsZero methods, and named types whose full method set
 // is unavailable, fail generation. Multi-level pointer fields with
@@ -195,18 +204,35 @@ func GenerateGooseStructMapperSource(source []byte, options GooseStructMapperOpt
 			}
 		}
 	}
+	for index, packageSource := range options.PackageSources {
+		packageFile, err := parser.ParseFile(token.NewFileSet(), fmt.Sprintf("mapper_package_%d.go", index), packageSource, parser.AllErrors)
+		if err != nil {
+			return "", fmt.Errorf("parse Go mapper package source %d: %w", index, err)
+		}
+		if packageFile.Name.Name != file.Name.Name {
+			return "", fmt.Errorf("Goose struct mapper package source %d belongs to package %s, want %s", index, packageFile.Name.Name, file.Name.Name)
+		}
+		for _, decl := range packageFile.Decls {
+			if function, ok := decl.(*ast.FuncDecl); ok {
+				if receiver, ok := gooseMapperIsZeroReceiver(function); ok {
+					isZeroTypes[receiver] = true
+				}
+			}
+		}
+	}
 	if _, found := declarations[options.TypeName]; !found {
 		return "", fmt.Errorf("Goose struct mapper type %s was not found", options.TypeName)
 	}
 	mapper := gooseStructMapperContext{
-		declarations: declarations,
-		typeAliases:  typeAliases,
-		imports:      imports,
-		isZeroTypes:  isZeroTypes,
-		structs:      make(map[string]*gooseStructMapperStruct),
-		visiting:     make(map[string]bool),
-		rootGoose:    options.GooseTypeName,
-		tagName:      options.TagName,
+		declarations:           declarations,
+		typeAliases:            typeAliases,
+		imports:                imports,
+		isZeroTypes:            isZeroTypes,
+		structs:                make(map[string]*gooseStructMapperStruct),
+		visiting:               make(map[string]bool),
+		rootGoose:              options.GooseTypeName,
+		tagName:                options.TagName,
+		completePackageSources: options.PackageSources != nil,
 	}
 	root, err := mapper.collectStruct(options.TypeName, options.GooseTypeName)
 	if err != nil {
@@ -416,7 +442,7 @@ func (mapper *gooseStructMapperContext) hasUninspectableDefinedType(expr ast.Exp
 			continue
 		}
 		_, defined := mapper.declarations[name.Name]
-		return defined
+		return defined && !mapper.completePackageSources
 	}
 }
 
