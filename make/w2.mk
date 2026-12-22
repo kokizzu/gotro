@@ -2,6 +2,19 @@
 .PHONY: test-w2-goose-input-bindings
 .PHONY: test-w2-breeze-codegen
 .PHONY: test-w2-breeze-fiber-compat
+.PHONY: generate-w2-breeze-integration test-w2-breeze-integration benchmark-w2-breeze
+
+# Build the opt-in Breeze/Fiber fixture without adding Breeze to the root module.
+generate-w2-breeze-integration:
+	bash scripts/w2-breeze-integration.sh generate
+
+# Exercise generated Breeze and Fiber routes over local HTTP, including adapter parity and shutdown.
+test-w2-breeze-integration:
+	bash scripts/w2-breeze-integration.sh test
+
+# Measure the same generated echo endpoint through each local HTTP server.
+benchmark-w2-breeze:
+	bash scripts/w2-breeze-integration.sh benchmark
 
 # Focused checks for the additive Breeze emitter, method coverage, and route compatibility gate.
 test-w2-breeze-codegen:
