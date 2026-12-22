@@ -469,15 +469,15 @@ func TestGooseStructMapperJSONCaseInsensitiveFieldOracle(t *testing.T) {
 		}
 	}
 	type caseCollision struct {
-		Upper int `json:"ID"`
 		Lower int `json:"id"`
+		Upper int `json:"ID"`
 	}
 	var collision caseCollision
 	if err := json.Unmarshal([]byte(`{"Id":7}`), &collision); err != nil {
 		t.Fatalf("json.Unmarshal case-colliding field: %v", err)
 	}
-	if collision.Upper != 7 || collision.Lower != 0 {
-		t.Fatalf("case-colliding JSON fallback = %#v, want uppercase field to own fallback", collision)
+	if collision.Lower != 7 || collision.Upper != 0 {
+		t.Fatalf("case-colliding JSON fallback = %#v, want first declared field to own fallback", collision)
 	}
 	type unicodeRecord struct {
 		Sigma string `json:"Σ"`
@@ -489,14 +489,14 @@ func TestGooseStructMapperJSONCaseInsensitiveFieldOracle(t *testing.T) {
 }
 
 func TestGenerateGooseStructMapperJSONCaseInsensitiveCollision(t *testing.T) {
-	source := []byte("package example\ntype Wanted struct { Upper int `json:\"ID\"`; Lower int `json:\"id\"` }\n")
+	source := []byte("package example\ntype Wanted struct { Lower int `json:\"id\"`; Upper int `json:\"ID\"` }\n")
 	generated, err := GenerateGooseStructMapperSource(source, GooseStructMapperOptions{TypeName: "Wanted"})
 	if err != nil {
 		t.Fatalf("GenerateGooseStructMapperSource with case-colliding JSON names: %v", err)
 	}
 	for _, want := range []string{
-		`X::x_any_map_get_string_case_insensitive_except(value, "ID", ["id"])`,
-		`X::AnyMapGetString(value, "id")`,
+		`X::x_any_map_get_string_case_insensitive_except(value, "id", ["ID"])`,
+		`X::AnyMapGetString(value, "ID")`,
 	} {
 		if !strings.Contains(generated, want) {
 			t.Errorf("generated mapper missing %q:\n%s", want, generated)

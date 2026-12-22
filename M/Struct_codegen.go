@@ -321,20 +321,21 @@ func gooseMapperFieldKey(tag *ast.BasicLit, name, tagName string) (string, bool,
 // gooseMapperCaseInsensitiveLookup reports whether a JSON key may use the
 // encoding/json case-insensitive fallback. When multiple fields have keys
 // equal under Unicode simple case-folding, Go gives fallback matches to the
-// lexically first key; that field must ignore exact keys belonging to its
-// siblings, while the other fields continue to use exact matches only.
+// first field in its resolved field order; that field must ignore exact keys
+// belonging to its siblings, while the other fields continue to use exact
+// matches only.
 func gooseMapperCaseInsensitiveLookup(fields []gooseStructMapperField, index int) (bool, []string) {
 	if index < 0 || index >= len(fields) {
 		return false, nil
 	}
-	owner := index
+	owner := -1
 	collides := false
 	for other := range fields {
-		if other == index || !strings.EqualFold(fields[index].key, fields[other].key) {
+		if !strings.EqualFold(fields[index].key, fields[other].key) {
 			continue
 		}
 		collides = true
-		if fields[other].key < fields[owner].key {
+		if owner < 0 || other < owner {
 			owner = other
 		}
 	}
